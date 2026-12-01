@@ -52,6 +52,8 @@ var _cincin: Control
 var _cincin_hud: Control
 var _senarai_semak: PanelContainer
 var _butang_langkau: Button
+# Butang pengesahan dalam kad teks (langkah penutup sahaja).
+var _butang_sah: Button
 var _baris: Array[Label] = []
 
 var _langkah_semua: Array = []
@@ -171,6 +173,16 @@ func _senarai_langkah() -> Array:
 			"mula": Callable(self, "_rekod_lantai"),
 			"syarat": Callable(self, "_semak_lantai"),
 			"masa_maks": 240.0,
+		},
+		{
+			# Langkah penutup: tiada syarat, pemain tamatkan sendiri dengan
+			# butang "Got it" selepas membaca penerangan.
+			"id": "struktur",
+			"label": "Build on the floors",
+			"teks": "Every floor you build is a build zone.\nWalls, doors and furniture can all be placed on top of it —\npick one and tap a floor tile.",
+			"sasaran_dunia": Callable(self, "_pos_dunia_asteroid"),
+			"butang": "Got it",
+			"masa_maks": 600.0,
 		},
 	]
 
@@ -364,6 +376,7 @@ func _tunjuk_langkah(indeks: int) -> void:
 	_masa_langkah = 0.0
 	_aktif = true
 	_label_teks.text = str(_langkah_semua[indeks].get("teks", ""))
+	_letak_butang_sah(indeks)
 
 	# Langkah boleh sediakan nilai awal sendiri (cth. kiraan pintu).
 	var sediakan: Callable = _langkah_semua[indeks].get("mula", Callable())
@@ -526,13 +539,23 @@ func _bina_kad() -> void:
 	_kad.anchor_right = 0.5
 	_kad.anchor_top = 1.0
 	_kad.anchor_bottom = 1.0
-	_kad.offset_left = -124.0
-	_kad.offset_right = 124.0
-	_kad.offset_top = -104.0
+	_kad.offset_left = 0.0
+	_kad.offset_right = 0.0
+	_kad.offset_top = -14.0
 	_kad.offset_bottom = -14.0
+	# Kad membesar ke atas ikut kandungan, jadi langkah yang ada butang
+	# pengesahan tidak terpotong di luar skrin.
+	_kad.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_kad.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_kad.custom_minimum_size = Vector2(248.0, 0.0)
 	_kad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_kad.add_theme_stylebox_override("panel", _kotak_gaya())
 	_akar.add_child(_kad)
+
+	var susunan := VBoxContainer.new()
+	susunan.add_theme_constant_override("separation", 6)
+	susunan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kad.add_child(susunan)
 
 	_label_teks = Label.new()
 	_label_teks.text = ""
@@ -542,7 +565,33 @@ func _bina_kad() -> void:
 	_label_teks.add_theme_font_size_override("font_size", FON_TEKS)
 	_label_teks.add_theme_color_override("font_color", WARNA_TEKS)
 	_label_teks.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_kad.add_child(_label_teks)
+	susunan.add_child(_label_teks)
+
+	_butang_sah = Button.new()
+	_butang_sah.name = "ButangSah"
+	_butang_sah.text = "Got it"
+	_butang_sah.focus_mode = Control.FOCUS_NONE
+	_butang_sah.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_butang_sah.add_theme_font_size_override("font_size", FON_SENARAI)
+	_butang_sah.add_theme_color_override("font_color", WARNA_AKSEN)
+	_butang_sah.visible = false
+	_butang_sah.pressed.connect(_semak_butang_sah)
+	susunan.add_child(_butang_sah)
+
+
+# Butang pengesahan hanya muncul pada langkah yang tetapkan kunci "butang".
+func _letak_butang_sah(indeks: int) -> void:
+	if not is_instance_valid(_butang_sah):
+		return
+	var teks: String = str(_langkah_semua[indeks].get("butang", ""))
+	_butang_sah.text = teks
+	_butang_sah.visible = teks != ""
+
+
+# Pemain tekan "Got it" -> langkah ditutup dan tutorial tamat.
+func _semak_butang_sah() -> void:
+	if _aktif:
+		_lulus_langkah()
 
 
 func _letak_cincin(indeks: int) -> void:
