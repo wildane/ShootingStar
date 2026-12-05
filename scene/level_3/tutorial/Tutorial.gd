@@ -11,7 +11,9 @@ extends CanvasLayer
 #
 # Status tutorial disimpan dalam user://tutorial.json (bebas daripada slot
 # simpanan), jadi ia lepas sekali sahaja dan di-reset oleh
-# SaveManager.mula_permainan_baru().
+# SaveManager.mula_permainan_baru(). Setiap langkah yang lulus terus ditulis
+# ke fail itu, jadi New Game bermula dari langkah 1 manakala Load Game
+# menyambung semula pada langkah yang belum siap.
 # ==========================================================
 
 signal tamat
@@ -58,6 +60,8 @@ var _baris: Array[Label] = []
 
 var _langkah_semua: Array = []
 var _langkah: int = 0
+# Langkah pertama yang perlu dibuat semasa mula (hasil sambungan status).
+var _langkah_awal: int = 0
 var _masa_langkah: float = 0.0
 var _aktif: bool = false
 var _tamat: bool = false
@@ -107,6 +111,15 @@ func _ready() -> void:
 		return
 
 	_bina_ui()
+
+	# Sambung dari langkah yang belum siap. Kalau fail status kata semua
+	# langkah sudah lulus (cth. fail lama tanpa bendera selesai), tutorial
+	# tak perlu muncul langsung.
+	_langkah_awal = _indeks_kemajuan()
+	if _langkah_awal >= _langkah_semua.size():
+		queue_free()
+		return
+
 	set_process(false)
 	await _tunggu_pemain()
 	if not is_inside_tree():
@@ -364,7 +377,8 @@ func _mula_tutorial() -> void:
 	_akar.visible = true
 	_akar.modulate.a = 1.0
 	set_process(true)
-	_tunjuk_langkah(0)
+	print("[Tutorial] Sambung dari langkah %d/%d" % [_langkah_awal + 1, _langkah_semua.size()])
+	_tunjuk_langkah(_langkah_awal)
 
 
 func _tunjuk_langkah(indeks: int) -> void:
@@ -664,6 +678,14 @@ func _segarkan_senarai() -> void:
 # pemasangan ini, dan di-reset bila pemain mula permainan baharu.
 static func selesai() -> bool:
 	return bool(_baca_status().get("selesai", false))
+
+
+# Indeks langkah yang perlu disambung semula daripada status tersimpan.
+# Di-clamp supaya fail lama atau rosak tidak menyebabkan crash.
+func _indeks_kemajuan() -> int:
+	var data := Tutorial._baca_status()
+	var simpan := int(data.get("langkah", 0))
+	return clampi(simpan, 0, _langkah_semua.size())
 
 
 static func _baca_status() -> Dictionary:
