@@ -37,7 +37,7 @@ const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/Po
 @export_category("Sistem Kuasa")
 ## Kuasa yang diperlukan untuk turret berfungsi (W). Mesti dibekalkan oleh
 ## Power Inverter melalui PowerGrid; tanpa kuasa turret tidak menembak.
-@export var power_required: float = 1000.0
+@export var power_required: float = 200.0
 var has_power: bool = false
 var inverter_pembekal: Node2D = null
 
