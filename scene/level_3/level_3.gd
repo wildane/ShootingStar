@@ -225,6 +225,15 @@ func _bina_tutorial() -> void:
 	add_child(tutorial)
 
 
+# Butang "Reset Tutorial" dalam menu: status sudah dipadam oleh SaveMenu,
+# jadi bina semula tutorial serta-merta dari langkah pertama.
+func mula_tutorial_semula() -> void:
+	if is_instance_valid(tutorial):
+		tutorial.queue_free()
+		tutorial = null
+	_bina_tutorial()
+
+
 func _tutorial_tamat() -> void:
 	tutorial = null
 

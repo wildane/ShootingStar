@@ -185,6 +185,7 @@ func _bina_hub(panel: Control) -> void:
 
 	_hub.add_child(_butang_hub("Save Game", _on_hub_simpan))
 	_hub.add_child(_butang_hub("Load Game", _on_hub_muat))
+	_hub.add_child(_butang_hub("Reset Tutorial", _tanya_reset))
 	_hub.add_child(_butang_hub("New Game", _tanya_baru))
 	_hub.add_child(_butang_hub("Resume", _tutup))
 
@@ -469,6 +470,19 @@ func _tanya_baru() -> void:
 	_input_nama.visible = false
 	_papar_dialog()
 
+# Tutorial disimpan sebagai status global (user://tutorial.json), jadi butang
+# ini memadamkannya supaya tutorial bermula dari langkah pertama lagi.
+# Simpanan slot tidak disentuh.
+func _tanya_reset() -> void:
+	_dialog_tindakan = "reset"
+	_id_sasaran = ""
+	_dialog_tajuk.text = "RESET TUTORIAL"
+	_dialog_mesej.text = "Restart the tutorial from the first step?\nYour saves are not affected."
+	_butang_ya.text = "Reset"
+	_butang_tidak.visible = true
+	_input_nama.visible = false
+	_papar_dialog()
+
 # Mesej berjaya: satu butang OK sahaja.
 func _tunjuk_berjaya(id: String) -> void:
 	_dialog_tindakan = "berjaya"
@@ -502,6 +516,10 @@ func _dialog_ya() -> void:
 		await _pindah_ke_level()
 		return
 
+	if tindakan == "reset":
+		_reset_tutorial()
+		return
+
 	if tindakan == "muat":
 		SaveManager.tetapkan_slot(id_sasaran)
 		await _pindah_ke_level()
@@ -519,6 +537,15 @@ func _dialog_ya() -> void:
 		_tunjuk_berjaya(id)
 	else:
 		_status.text = "Cannot save right now"
+
+# Padam status tutorial, kemudian minta level membina semula tutorial dalam
+# sesi semasa supaya pemain boleh ulang terus tanpa muat semula level.
+func _reset_tutorial() -> void:
+	Tutorial.reset()
+	var level := get_parent()
+	if level != null and level.has_method("mula_tutorial_semula"):
+		level.call("mula_tutorial_semula")
+	_tutup()
 
 # Tutup menu dan tukar scene melalui perisai hitam autoload, supaya skrin
 # tidak terdedah kepada warna latar kelabu semasa level dimuatkan.
