@@ -273,26 +273,14 @@ func _bina_kad_jika_perlu() -> void:
 	susun.add_theme_constant_override("separation", 5)
 	_kad.add_child(susun)
 
-	# Baris tajuk: nama perabot di kiri, butang tutup (X) di kanan.
-	var kepala := HBoxContainer.new()
-	kepala.add_theme_constant_override("separation", 4)
-	susun.add_child(kepala)
-
+	# Tajuk kad: nama perabot (butang tutup duduk di bawah, sama macam panel
+	# perabot lain).
 	var judul := Label.new()
 	judul.text = _nama_perabot()
-	judul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	judul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	judul.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	judul.add_theme_font_size_override("font_size", 12)
-	kepala.add_child(judul)
-
-	var butang_tutup := Button.new()
-	butang_tutup.text = "X"
-	butang_tutup.tooltip_text = "Close"
-	butang_tutup.custom_minimum_size = Vector2(22.0, 20.0)
-	butang_tutup.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	butang_tutup.add_theme_font_size_override("font_size", 10)
-	butang_tutup.pressed.connect(tutup_kad)
-	kepala.add_child(butang_tutup)
+	susun.add_child(judul)
 
 	var penerangan := Label.new()
 	penerangan.text = _teks_penerangan()
@@ -333,6 +321,17 @@ func _bina_kad_jika_perlu() -> void:
 	_butang_bina.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_butang_bina.pressed.connect(_bina_sekarang)
 	butang.add_child(_butang_bina)
+
+	# Butang tutup sama macam panel perabot lain: butang "Close" selebar kad
+	# di bawah sekali. Ia cuma menutup kad; plan kekal di dunia.
+	var tutup := Button.new()
+	tutup.text = "Close"
+	tutup.tooltip_text = "Close"
+	tutup.focus_mode = Control.FOCUS_NONE
+	tutup.custom_minimum_size = Vector2(0.0, 20.0)
+	tutup.add_theme_font_size_override("font_size", 8)
+	tutup.pressed.connect(tutup_kad)
+	susun.add_child(tutup)
 
 func _bina_baris_bahan(data: Dictionary) -> HBoxContainer:
 	var baris := HBoxContainer.new()
