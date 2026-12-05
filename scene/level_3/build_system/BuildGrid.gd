@@ -8,6 +8,8 @@ extends Node2D
 ## 2. Tile pertama bebas di mana-mana dalam asteroid; tile seterusnya mesti
 ##    bersambung 4-jiran dengan tile sedia ada. Jadi tiada struktur terapung
 ##    dan tiada dinding terpencil di angkasa.
+## 3. Dinding dan pintu mesti dibina di atas lantai sedia ada di sel yang sama,
+##    bukan terus di permukaan asteroid.
 ##
 ## Lantai tidak berkolider (pemain terapung/berjalan di atasnya), tetapi
 ## setiap lantai menjadi zon bina (layer 3) supaya perabot boleh diletak di
@@ -370,6 +372,8 @@ func _pilih(jenis: int) -> void:
 		_status("Erase: tap a built tile to mark it. Go near to deconstruct and get the Steel back", true)
 	elif jenis == JENIS_REPAIR:
 		_status("Repair: tap a damaged tile to plan (1 Steel per missing HP). Go near to repair", true)
+	elif jenis == JENIS_DINDING or jenis == JENIS_PINTU:
+		_status("%s: tap a built floor to plan (%d Steel). Go near to build" % [NAMA_JENIS[jenis], kos_tile(jenis)], true)
 	else:
 		_status("%s: tap to plan (%d Steel). Go near to build" % [NAMA_JENIS[jenis], kos_tile(jenis)], true)
 
@@ -478,7 +482,10 @@ func letak(g: Vector2i) -> bool:
 	if _mod == JENIS_REPAIR:
 		return tanda_baiki(g)
 	if not boleh_bina(g):
-		_status("Can't build here: must be on the asteroid and touch your base")
+		if _mod == JENIS_DINDING or _mod == JENIS_PINTU:
+			_status("Can't build here: %s must stand on a built floor" % NAMA_JENIS[_mod])
+		else:
+			_status("Can't build here: must be on the asteroid and touch your base")
 		_bunyi("rancang_gagal", to_global(_tengah_sel(g)))
 		return false
 
@@ -889,7 +896,15 @@ func bilangan_tile(jenis: int = JENIS_LANTAI) -> int:
 
 
 func boleh_bina(g: Vector2i) -> bool:
-	if _tile.has(g) or _rancang.has(g):
+	if _rancang.has(g):
+		return false
+	var jenis_lama: int = int(_tile[g]) if _tile.has(g) else -1
+	if _mod == JENIS_DINDING or _mod == JENIS_PINTU:
+		# Dinding dan pintu mesti berdiri di atas lantai sedia ada, bukan terus
+		# di permukaan asteroid. Satu sel hanya simpan satu jenis tile, jadi
+		# lantai itu bertukar menjadi dinding/pintu apabila binaan siap.
+		return jenis_lama == JENIS_LANTAI and _atas_asteroid(_tengah_sel(g))
+	if jenis_lama >= 0:
 		return false
 	if not _atas_asteroid(_tengah_sel(g)):
 		return false
@@ -928,6 +943,15 @@ func _bina_kolider(g: Vector2i, jenis: int) -> void:
 	_badan_tile[g] = badan
 	if jenis == JENIS_PINTU:
 		_badan_pintu[g] = badan
+
+# Buang zon bina lantai (kalau ada) sebelum sel itu bertukar jadi dinding/pintu.
+func _buang_zon_lantai(g: Vector2i) -> void:
+	var zon: Area2D = _zon_lantai.get(g, null)
+	if zon != null and is_instance_valid(zon):
+		zon.queue_free()
+	_zon_lantai.erase(g)
+	if _badan_tile.get(g, null) == zon:
+		_badan_tile.erase(g)
 
 # Lantai tiada kolider, tetapi ia menjadi zon bina (layer 3) supaya preview
 # perabot menganggap sel ini sebagai lantai yang sah untuk membina.
@@ -1140,6 +1164,10 @@ func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 	_bina_kemajuan.erase(sasaran)
 	_tile[sasaran] = jenis
 	_hp_tile[sasaran] = hp_maks_tile(jenis)
+	# Dinding/pintu mengambil tempat lantai di sel yang sama: buang zon bina
+	# perabot lantai lama dahulu supaya tiada zon tertinggal di bawah dinding.
+	if jenis != JENIS_LANTAI:
+		_buang_zon_lantai(sasaran)
 	_bina_kolider(sasaran, jenis)
 	_status(NAMA_JENIS[jenis] + " built")
 	_bunyi("bina_siap", to_global(_tengah_sel(sasaran)), ISIPADU_BUNYI_SIAP)
