@@ -81,6 +81,9 @@ class KadSahkan extends Control:
 		butang_ya.pressed.connect(_tekan_ya)
 		baris.add_child(butang_ya)
 
+		# Bunyi klik sama seperti butang menu lain (Sfx memasang pada semua Button).
+		Sfx.pasang_klik(kad)
+
 	# Pemain batalkan: tutup dialog, tiada tindakan lain.
 	func _tekan_tidak() -> void:
 		_tutup()
