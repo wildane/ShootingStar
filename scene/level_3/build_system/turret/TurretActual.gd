@@ -21,11 +21,11 @@ const PELURU := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 
 @export_category("Sistem Tembakan")
 ## Jarak maksimum turret mula menembak (unit dunia).
-@export var jarak_tembak: float = 120.0
+@export var jarak_tembak: float = 200.0
 ## Jeda antara dua tembakan (saat).
-@export var sela_tembakan: float = 0.8
+@export var sela_tembakan: float = 2.0
 ## Kerosakan setiap peluru.
-@export var kerosakan: float = 10.0
+@export var kerosakan: float = 2.0
 ## Kelajuan laras berpusing ke arah musuh (rad/s).
 @export var kelajuan_pusing: float = 10.0
 ## Layer dinding/pintu yang menghalang garis tembakan.
