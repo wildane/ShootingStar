@@ -13,6 +13,7 @@ extends Node2D
 ## hasilan_kuasa), jadi tiada preview perlu diubah selain mencipta nod ini.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 
 ## Jarak pemain ke rancangan untuk kad boleh dibuka.
 const JARAK_DEKAT: float = 26.0
@@ -311,9 +312,9 @@ func _bina_kad_jika_perlu() -> void:
 	susun.add_child(butang)
 
 	var batal := Button.new()
-	batal.text = "Cancel plan"
+	batal.text = "Cancel"
 	batal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	batal.pressed.connect(_batal_rancangan)
+	batal.pressed.connect(_tanya_batal_rancangan)
 	butang.add_child(batal)
 
 	_butang_bina = Button.new()
@@ -441,6 +442,10 @@ func _bina_sekarang() -> void:
 	BahanBinaan.papar_iklan(_senarai_bahan(), pos + Vector2(0.0, -10.0), bangunan, -1)
 	PowerGrid.tanda_kotor_semua("bina_atau_roboh")
 	p.queue_free()
+
+# Buang plan mesti disahkan dahulu: plan yang dibuang hilang dari dunia.
+func _tanya_batal_rancangan() -> void:
+	DialogSahkan.tanya(self, "CANCEL PLAN", "Discard this plan?", "Discard", _batal_rancangan)
 
 func _batal_rancangan() -> void:
 	tutup_kad()

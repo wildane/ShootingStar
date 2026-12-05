@@ -4,6 +4,7 @@ extends StaticBody2D
 @onready var sprite = get_node_or_null("Sprite2D")
 @onready var area_penderia = get_node_or_null("Area2D")
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
@@ -719,7 +720,11 @@ func kos_bina() -> Array:
 		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 5},
 	]
 
-func _on_butang_demolish_pressed():
+func _on_butang_demolish_pressed() -> void:
+	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish this furniture?", "Demolish", _roboh_sekarang)
+
+func _roboh_sekarang() -> void:
 	print("Sistem Khas: Objek perabot telah dimusnahkan!")
 	# Perabot yang rosak dirobohkan tanpa pulangan bahan langsung.
 	if not REPAIR.rosak(self):

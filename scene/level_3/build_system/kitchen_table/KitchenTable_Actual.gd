@@ -5,6 +5,7 @@ extends StaticBody2D
 
 # LALUAN YANG DIBAIKI: Ditambah HBoxContainer mengikut struktur Scene Tree anda
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/MenuUI") 
 @onready var butang_tutup = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
@@ -140,7 +141,11 @@ func kos_bina() -> Array:
 		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 3},
 	]
 
-func _on_butang_demolish_pressed():
+func _on_butang_demolish_pressed() -> void:
+	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish this furniture?", "Demolish", _roboh_sekarang)
+
+func _roboh_sekarang() -> void:
 	print("Sistem Khas: Fabricator telah dimusnahkan!") # 🔴 LOG DIKEMAS KINI
 	# Pulangkan bahan bina (popup "+N <nama>") sebelum perabot dibuang.
 	BahanBinaan.pulangkan(self)

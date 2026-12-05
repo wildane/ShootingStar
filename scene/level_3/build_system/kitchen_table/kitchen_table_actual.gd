@@ -8,6 +8,7 @@ extends StaticBody2D
 @onready var sprite = get_node_or_null("Sprite2D")
 @onready var area_penderia = get_node_or_null("Area2D")
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const BulatanCraft := preload("res://scene/level_3/build_system/smelter/bulatan_craft.gd")
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
@@ -813,6 +814,10 @@ func kos_bina() -> Array:
 	]
 
 func _on_butang_demolish_pressed() -> void:
+	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish this furniture?", "Demolish", _roboh_sekarang)
+
+func _roboh_sekarang() -> void:
 	# Meja yang rosak dirobohkan tanpa pulangan bahan langsung.
 	if not REPAIR.rosak(self):
 		BahanBinaan.pulangkan(self)
