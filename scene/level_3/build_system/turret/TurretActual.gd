@@ -29,8 +29,10 @@ const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/Po
 @export var kerosakan: float = 2.0
 ## Kelajuan laras berpusing ke arah musuh (rad/s).
 @export var kelajuan_pusing: float = 10.0
-## Layer dinding/pintu yang menghalang garis tembakan.
-@export_flags_2d_physics var lapisan_penghalang: int = 2
+## Layer yang menghalang garis tembakan: dinding/pintu (2) dan persekitaran/
+## meteorit (8). Sama macam dron, turret tidak boleh menembak musuh di
+## sebaliknya kerana peluru akan pecah pada meteorit itu.
+@export_flags_2d_physics var lapisan_penghalang: int = 2 | 8
 
 @export_category("Sistem Kuasa")
 ## Kuasa yang diperlukan untuk turret berfungsi (W). Mesti dibekalkan oleh
@@ -130,7 +132,7 @@ func _cari_sasaran() -> Node2D:
 		terbaik = musuh
 	return terbaik
 
-# Ray dari turret ke musuh: dinding/pintu yang menghentikannya.
+# Ray dari turret ke musuh: dinding/pintu dan meteorit menghentikannya.
 func _garis_tembakan_clear(musuh: Node2D) -> bool:
 	var ruang := get_world_2d().direct_space_state
 	if ruang == null:
