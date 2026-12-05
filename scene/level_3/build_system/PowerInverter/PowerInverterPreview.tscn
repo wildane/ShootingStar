@@ -16,6 +16,7 @@ fail_mats_5 = "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"
 kuantiti_5 = 3
 fail_bangunan_sebenar_tscn = "res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn"
 nama_bangunan = "Power Inverter"
+penerangan_bangunan = "Stores power and feeds nearby machines."
 ikon_confirm = ExtResource("2_a8pgp")
 ikon_cancel = ExtResource("3_yvgds")
 saiz_butang = Vector2(32, 32)

@@ -1,0 +1,401 @@
+extends Node2D
+
+## Rancangan (plan) perabot: preview kekal hijau di tempat yang ditanda tanpa
+## menolak bahan. Bila pemain dekat dan ketuk rancangan, kad maklumat terbuka:
+## nama perabot, penerangan ringkas, bahan (ada/perlu) dan keperluan kuasa.
+## Butang Build hanya aktif bila semua bahan cukup; ketika itulah bahan
+## ditolak dan perabot sebenar didirikan.
+##
+## Skrip ini anak kepada preview perabot (BuildPreview.gd, fabricator_preview.gd,
+## SolarModule.gd). Semua data dibaca daripada preview melalui property sedia ada
+## (sprite, area_penderia, data_mats_terekstrak, nama_bangunan,
+## fail_bangunan_sebenar_tscn, penerangan_bangunan, keperluan_kuasa,
+## hasilan_kuasa), jadi tiada preview perlu diubah selain mencipta nod ini.
+
+const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+
+## Jarak pemain ke rancangan untuk kad boleh dibuka.
+const JARAK_DEKAT: float = 26.0
+## Toleransi tap di luar tapak supaya plan kecil mudah disentuh.
+const TOLERANSI_TAPAK: float = 8.0
+## Hijau pekat = rancangan sudah ditanda; hijau terang = pemain dekat.
+const WARNA_RANCANG: Color = Color(0.3, 1.0, 0.3, 0.72)
+const WARNA_DEKAT: Color = Color(0.5, 1.0, 0.55, 0.95)
+const WARNA_CUKUP: Color = Color(0.55, 1.0, 0.6, 1.0)
+const WARNA_KURANG: Color = Color(1.0, 0.42, 0.38, 1.0)
+const WARNA_TEKS_REDUP: Color = Color(0.62, 0.78, 0.88, 1.0)
+
+var aktif: bool = false
+
+var _dekat: bool = false
+var _terbuka: bool = false
+var _lapis: CanvasLayer
+var _akar: Control
+var _kad: PanelContainer
+var _butang_bina: Button
+var _baris: Array[Dictionary] = []
+var _kunci_bahan: String = ""
+
+func _ready() -> void:
+	set_process(false)
+	set_process_input(false)
+
+# ==========================================================
+# 🟢 MOD RANCANGAN (selepas preview diletak)
+# ==========================================================
+# Dipanggil oleh BuildManager selepas pemain tap/klik tempat yang sah.
+func mulakan() -> void:
+	if aktif:
+		return
+	var p := get_parent()
+	if p == null or not (p is Node2D):
+		return
+	aktif = true
+	_dekat = false
+	_warna_rancang()
+
+	var sprite = p.get("sprite")
+	if sprite is Sprite2D and sprite.texture == null:
+		aktif = false
+		return
+
+	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
+	# maklumat ada dalam kad, bukan lagi di bawah hologram.
+	var bekas = p.get("bekas_ui_utama")
+	if bekas is Control:
+		bekas.visible = false
+	var label_info = p.get("label_info")
+	if label_info is Label:
+		label_info.text = ""
+		p.set("teks_info_ditulis", "")
+
+	# Preview selesai: hentikan imbasan fizik preview (kekal hijau).
+	var area = p.get("area_penderia")
+	if area is Area2D:
+		area.monitoring = false
+		area.monitorable = false
+
+	set_process(true)
+	set_process_input(true)
+
+func _process(_delta: float) -> void:
+	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	var dekat: bool = pemain != null and is_instance_valid(pemain) \
+		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
+	if dekat != _dekat:
+		_dekat = dekat
+		_warna_rancang()
+	if not _terbuka:
+		return
+	if not _dekat:
+		tutup_kad()
+		return
+	# Bahan boleh berubah semasa kad dibuka (craft, buang item).
+	_segarkan_bahan()
+
+func _warna_rancang() -> void:
+	var sprite = get_parent().get("sprite")
+	if sprite is Sprite2D:
+		sprite.modulate = WARNA_DEKAT if _dekat else WARNA_RANCANG
+
+# ==========================================================
+# 👆 SENTUH / KLIK RANCANGAN
+# ==========================================================
+# Guna _input (bukan _unhandled_input) kerana AstroStateMachine menandakan tap
+# dunia sebagai handled lebih awal. Tap yang mula di atas UI dikecualikan.
+func _input(event: InputEvent) -> void:
+	if not aktif or _terbuka:
+		return
+	if BuildManager.mod_pembinaan or BuildGrid.mod_aktif:
+		return
+	var pos_skrin := Vector2(-1.0, -1.0)
+	if event is InputEventScreenTouch and event.pressed:
+		pos_skrin = event.position
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		pos_skrin = event.position
+	else:
+		return
+	var kawalan := get_viewport().gui_get_hovered_control()
+	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return
+	if not _dekat or not _dalam_tapak(pos_skrin):
+		return
+	buka_kad()
+	get_viewport().set_input_as_handled()
+
+func _dalam_tapak(pos_skrin: Vector2) -> bool:
+	var sprite = get_parent().get("sprite")
+	if not (sprite is Sprite2D) or sprite.texture == null:
+		return false
+	var kotak: Rect2 = sprite.get_rect()
+	var xf: Transform2D = sprite.global_transform
+	var sudut := [
+		xf * kotak.position,
+		xf * Vector2(kotak.end.x, kotak.position.y),
+		xf * kotak.end,
+		xf * Vector2(kotak.position.x, kotak.end.y),
+	]
+	var min_v: Vector2 = sudut[0]
+	var maks_v: Vector2 = sudut[0]
+	for t in sudut:
+		min_v = min_v.min(t)
+		maks_v = maks_v.max(t)
+	var dunia: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
+	return Rect2(min_v, maks_v - min_v).grow(TOLERANSI_TAPAK).has_point(dunia)
+
+# ==========================================================
+# 🪪 KAD MAKLUMAT
+# ==========================================================
+func buka_kad() -> void:
+	if not aktif:
+		return
+	_bina_kad_jika_perlu()
+	_segarkan_bahan()
+	_terbuka = true
+	_lapis.visible = true
+	Sfx.mainkan("menu_relau", -7.0)
+
+func tutup_kad() -> void:
+	_terbuka = false
+	if is_instance_valid(_lapis):
+		_lapis.visible = false
+
+func _bina_kad_jika_perlu() -> void:
+	if is_instance_valid(_kad):
+		return
+	_lapis = CanvasLayer.new()
+	_lapis.name = "KadRancangan"
+	_lapis.layer = 100
+	_lapis.visible = false
+	add_child(_lapis)
+
+	# Lapisan penuh lutsinar: tap di luar kad menutup kad, dan input dunia
+	# tidak tembus semasa kad dibuka.
+	_akar = Control.new()
+	_akar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_akar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_akar.gui_input.connect(_on_akar_input)
+	_lapis.add_child(_akar)
+
+	var pusat := CenterContainer.new()
+	pusat.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pusat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_akar.add_child(pusat)
+
+	_kad = PanelContainer.new()
+	_kad.name = "Kad"
+	_kad.custom_minimum_size = Vector2(236.0, 0.0)
+	_kad.mouse_filter = Control.MOUSE_FILTER_STOP
+	TemaPerabot.pasang(_kad)
+	pusat.add_child(_kad)
+
+	var susun := VBoxContainer.new()
+	susun.add_theme_constant_override("separation", 5)
+	_kad.add_child(susun)
+
+	var judul := Label.new()
+	judul.text = _nama_perabot()
+	judul.add_theme_font_size_override("font_size", 12)
+	susun.add_child(judul)
+
+	var penerangan := Label.new()
+	penerangan.text = _teks_penerangan()
+	penerangan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	penerangan.add_theme_font_size_override("font_size", 8)
+	penerangan.add_theme_color_override("font_color", WARNA_TEKS_REDUP)
+	susun.add_child(penerangan)
+
+	var tajuk_bahan := Label.new()
+	tajuk_bahan.text = "MATERIALS"
+	tajuk_bahan.add_theme_font_size_override("font_size", 7)
+	tajuk_bahan.add_theme_color_override("font_color", WARNA_TEKS_REDUP)
+	susun.add_child(tajuk_bahan)
+
+	_baris.clear()
+	for data in _senarai_bahan():
+		if typeof(data) == TYPE_DICTIONARY:
+			susun.add_child(_bina_baris_bahan(data))
+
+	var kuasa := Label.new()
+	kuasa.text = _teks_kuasa()
+	kuasa.add_theme_font_size_override("font_size", 8)
+	kuasa.add_theme_color_override("font_color", WARNA_TEKS_REDUP)
+	susun.add_child(kuasa)
+
+	var butang := HBoxContainer.new()
+	butang.add_theme_constant_override("separation", 6)
+	susun.add_child(butang)
+
+	var batal := Button.new()
+	batal.text = "Cancel plan"
+	batal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	batal.pressed.connect(_batal_rancangan)
+	butang.add_child(batal)
+
+	_butang_bina = Button.new()
+	_butang_bina.text = "Build"
+	_butang_bina.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_bina.pressed.connect(_bina_sekarang)
+	butang.add_child(_butang_bina)
+
+func _bina_baris_bahan(data: Dictionary) -> HBoxContainer:
+	var baris := HBoxContainer.new()
+	baris.add_theme_constant_override("separation", 4)
+
+	var ikon := TextureRect.new()
+	ikon.custom_minimum_size = Vector2(14.0, 14.0)
+	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var tekstur = data.get("ikon")
+	if tekstur is Texture2D:
+		ikon.texture = tekstur
+	baris.add_child(ikon)
+
+	var nama := Label.new()
+	nama.text = str(data.get("nama", ""))
+	nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nama.add_theme_font_size_override("font_size", 9)
+	baris.add_child(nama)
+
+	var jumlah := Label.new()
+	jumlah.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	jumlah.custom_minimum_size = Vector2(46.0, 0.0)
+	jumlah.add_theme_font_size_override("font_size", 9)
+	baris.add_child(jumlah)
+
+	_baris.append({
+		"id": str(data.get("id", "")),
+		"nama": str(data.get("nama", "")),
+		"perlu": int(data.get("diperlukan", 0)),
+		"label": jumlah,
+	})
+	return baris
+
+func _on_akar_input(event: InputEvent) -> void:
+	var tap: bool = (event is InputEventScreenTouch and event.pressed) \
+		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
+	if tap:
+		tutup_kad()
+
+# Kira semula "ada / perlu" setiap baris dan hidupkan butang Build hanya bila
+# semua bahan cukup. Butang kelabu (disabled) = bahan belum cukup.
+func _segarkan_bahan() -> void:
+	if not is_instance_valid(_butang_bina):
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	var cukup := true
+	var kunci := ""
+	for baris in _baris:
+		var perlu: int = int(baris.get("perlu", 0))
+		var ada: int = 0
+		if inv != null and inv.has_method("bilangan_item"):
+			ada = int(inv.bilangan_item(str(baris.get("id", ""))))
+		kunci += "%s:%d/%d;" % [str(baris.get("id", "")), ada, perlu]
+		if ada < perlu:
+			cukup = false
+	# Teks tidak ditulis semula setiap frame selagi jumlah bahan sama.
+	if kunci == _kunci_bahan:
+		return
+	_kunci_bahan = kunci
+	for baris in _baris:
+		var perlu: int = int(baris.get("perlu", 0))
+		var ada: int = 0
+		if inv != null and inv.has_method("bilangan_item"):
+			ada = int(inv.bilangan_item(str(baris.get("id", ""))))
+		var label = baris.get("label")
+		if label is Label:
+			label.text = "%d / %d" % [ada, perlu]
+			label.add_theme_color_override("font_color", WARNA_CUKUP if ada >= perlu else WARNA_KURANG)
+	_butang_bina.disabled = not cukup
+	_butang_bina.tooltip_text = "" if cukup else "Not enough materials"
+
+# ==========================================================
+# 🔨 BINA / BATAL
+# ==========================================================
+func _bina_sekarang() -> void:
+	var p := get_parent()
+	if p == null or not (p is Node2D):
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	# Semak semua dahulu, baru tolak: tiada bahan ditolak separuh jalan.
+	for baris in _baris:
+		if int(inv.bilangan_item(str(baris.get("id", "")))) < int(baris.get("perlu", 0)):
+			_segarkan_bahan()
+			return
+	var laluan := str(p.get("fail_bangunan_sebenar_tscn"))
+	var scene := load(laluan) as PackedScene
+	if scene == null:
+		return
+	for baris in _baris:
+		inv.tolak_item(str(baris.get("id", "")), int(baris.get("perlu", 0)))
+
+	var induk: Node = p.get_parent()
+	var pos: Vector2 = p.global_position
+	var bangunan := scene.instantiate() as Node2D
+	tutup_kad()
+	if induk == null:
+		p.queue_free()
+		return
+	induk.add_child(bangunan)
+	bangunan.global_position = pos
+	# Perabot siap didirikan: bunyi dan popup bahan yang sama seperti preview lama.
+	Sfx.mainkan_di("bina_siap", pos, -3.0)
+	BahanBinaan.papar_iklan(_senarai_bahan(), pos + Vector2(0.0, -10.0), bangunan, -1)
+	PowerGrid.tanda_kotor_semua("bina_atau_roboh")
+	p.queue_free()
+
+func _batal_rancangan() -> void:
+	tutup_kad()
+	Sfx.mainkan("menu_tutup", -7.0)
+	var p := get_parent()
+	if p != null:
+		p.queue_free()
+
+# ==========================================================
+# 📋 DATA DARIPADA PREVIEW
+# ==========================================================
+func _senarai_bahan() -> Array:
+	var p := get_parent()
+	if p == null:
+		return []
+	var senarai = p.get("data_mats_terekstrak")
+	if senarai is Array:
+		return senarai
+	return []
+
+func _nama_perabot() -> String:
+	var p := get_parent()
+	if p == null:
+		return "Furniture"
+	if p.has_method("_nama_bangunan_untuk_ui"):
+		var nama := str(p.call("_nama_bangunan_untuk_ui")).strip_edges()
+		if not nama.is_empty():
+			return nama
+	return "Furniture"
+
+func _teks_penerangan() -> String:
+	var p := get_parent()
+	if p == null or not ("penerangan_bangunan" in p):
+		return "No description yet."
+	var teks := str(p.get("penerangan_bangunan")).strip_edges()
+	if teks.is_empty():
+		return "No description yet."
+	return teks
+
+func _teks_kuasa() -> String:
+	var p := get_parent()
+	if p == null:
+		return "Power: -"
+	var perlu: float = 0.0
+	var hasil: float = 0.0
+	if "keperluan_kuasa" in p:
+		perlu = float(p.get("keperluan_kuasa"))
+	if "hasilan_kuasa" in p:
+		hasil = float(p.get("hasilan_kuasa"))
+	if perlu > 0.0:
+		return "Power: %d W" % int(perlu)
+	if hasil > 0.0:
+		return "Power: +%d W generated" % int(hasil)
+	return "Power: not required"

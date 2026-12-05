@@ -1,5 +1,7 @@
 extends Node2D
 
+const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
+
 @onready var sprite = $Sprite2D
 @onready var area_penderia = $Area2D 
 
@@ -31,6 +33,13 @@ extends Node2D
 # nama diambil daripada nama fail bangunan sebenar.
 @export var nama_bangunan: String = ""
 
+# Teks ringkas yang dipaparkan dalam kad rancangan.
+@export var penerangan_bangunan: String = ""
+# Kuasa yang digunakan perabot (W). 0 = tiada kuasa.
+@export var keperluan_kuasa: float = 0.0
+# Kuasa yang dijana (W) - untuk Solar Panel sahaja.
+@export var hasilan_kuasa: float = 0.0
+
 # --- SISTEM BUTANG UI TERAPUNG (EXPORT) ---
 @export_category("Tetapan Butang UI")
 @export var ikon_confirm: Texture2D
@@ -57,6 +66,9 @@ var label_info: Label = null
 var teks_info_ditulis: String = ""
 var ui_inventori: CanvasItem = null
 
+# Kad maklumat + mod rancangan selepas preview diletak (lihat RancanganPerabot.gd).
+var rancangan = null
+
 func _ready() -> void:
 	z_index = 100 
 	if sprite:
@@ -74,7 +86,14 @@ func _ready() -> void:
 	if has_node("/root/InventoryManager"):
 		get_node("/root/InventoryManager").inventory_dikemaskini.connect(semak_baki_inventori_dan_update_ui)
 
+	rancangan = RANCANGAN_PERABOT.new()
+	rancangan.name = "RancanganPerabot"
+	add_child(rancangan)
+
 func _physics_process(_delta: float) -> void:
+	# Rancangan sudah diletak: preview kekal hijau, tiada imbasan fizik lagi.
+	if rancangan != null and rancangan.aktif:
+		return
 	if mod_pembinaan_aktif():
 		imbas_menggunakan_skala_inspector()
 		semak_baki_inventori_dan_update_ui()
@@ -85,6 +104,9 @@ func mod_pembinaan_aktif() -> bool:
 	return is_instance_valid(area_penderia)
 
 func _draw() -> void:
+	# Bulatan jarak hanya untuk preview; rancangan kekal tanpa bulatan.
+	if rancangan != null and rancangan.aktif:
+		return
 	var warna_garisan = Color(1.0, 1.0, 1.0, 0.15)
 	draw_arc(Vector2.ZERO, JARAK_MAKSIMUM, 0, TAU, 64, warna_garisan, 2.0, true)
 
@@ -231,16 +253,10 @@ func semak_baki_inventori_dan_update_ui() -> void:
 				
 	ada_cukup_bahan = semua_bahan_cukup
 
-	if not ada_cukup_bahan:
-		butang_confirm.disabled = true
-		butang_confirm.modulate = Color(0.5, 0.5, 0.5, 0.5)
-	else:
-		if boleh_pasang:
-			butang_confirm.disabled = false
-			butang_confirm.modulate = Color(1.0, 1.0, 1.0, 1.0)
-		else:
-			butang_confirm.disabled = true
-			butang_confirm.modulate = Color(0.5, 0.5, 0.5, 0.5)
+	# Bahan tidak menghalang letak rancangan: ✓ aktif selagi tempat sah.
+	# Bahan hanya disemak dalam kad bila pemain dekat dan tekan Build.
+	butang_confirm.disabled = not boleh_pasang
+	butang_confirm.modulate = Color(1.0, 1.0, 1.0, 1.0) if boleh_pasang else Color(0.5, 0.5, 0.5, 0.5)
 
 	_kemas_kini_info_binaan()
 
@@ -274,12 +290,12 @@ func _kemas_kini_info_binaan() -> void:
 				break
 		teks += str(data["nama"]) + " " + str(ada) + "/" + str(int(data["diperlukan"])) + "\n"
 
-	if not ada_cukup_bahan:
-		teks += "Not enough materials"
-	elif boleh_pasang:
-		teks += "Can build here"
+	if not boleh_pasang:
+		teks += "Can't place here"
+	elif ada_cukup_bahan:
+		teks += "Tap to place plan"
 	else:
-		teks += "Can't build here"
+		teks += "Tap to place plan (materials missing)"
 
 	if teks != label_info.text:
 		label_info.text = teks
@@ -301,31 +317,21 @@ func kemas_kini_posisi_ui() -> void:
 	else:
 		bekas_ui_utama.position = Vector2((saiz_gambar.x / 2) - (saiz_ui_sebenar.x / 2), saiz_gambar.y + 15)
 
+# ✓ = letak RANCANGAN (hijau). Bahan belum ditolak di sini; bahan hanya
+# ditolak bila pemain dekat dan tekan Build dalam kad.
 func _on_butang_confirm_pressed() -> void:
-	if boleh_pasang and ada_cukup_bahan:
-		if fail_bangunan_sebenar_tscn.is_empty(): return
-
-		if has_node("/root/InventoryManager"):
-			var inv_mgr = get_node("/root/InventoryManager")
-			for data in data_mats_terekstrak:
-				inv_mgr.tolak_item(data["id"], data["diperlukan"])
-		
-		var bangunan_scene = load(fail_bangunan_sebenar_tscn)
-		if bangunan_scene:
-			var bangunan_baru = bangunan_scene.instantiate()
-			var gp_bangunan := global_position
-			get_parent().add_child(bangunan_baru)
-			bangunan_baru.global_position = gp_bangunan
-			# Perabot siap didirikan: bunyi siap bina yang sama seperti tile struktur.
-			Sfx.mainkan_di("bina_siap", bangunan_baru.global_position, -3.0)
-			# Popup "-N <nama>" semasa bahan ditolak; Demolish nanti ambil
-			# semula senarai bahan yang sama dari scene preview ini.
-			BahanBinaan.papar_iklan(data_mats_terekstrak, bangunan_baru.global_position + Vector2(0.0, -10.0), bangunan_baru, -1)
-		
-		queue_free()
+	if not boleh_pasang:
+		return
+	if is_instance_valid(BuildManager):
+		BuildManager.cuba_bina()
+	elif rancangan != null:
+		rancangan.mulakan()
 
 func _on_butang_cancel_pressed() -> void:
 	queue_free()
+	# Preview hilang sendiri: tamatkan mod bina supaya player boleh gerak.
+	if is_instance_valid(BuildManager):
+		BuildManager.tamatkan_pembinaan()
 
 # Tapak (footprint) modul dalam koordinat dunia, diambil daripada bentuk
 # kolider preview supaya semakan struktur guna saiz sebenar.

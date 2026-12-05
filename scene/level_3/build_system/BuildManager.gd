@@ -212,8 +212,9 @@ func sembunyi_butang_hologram() -> void:
 	if "bekas_butang" in hologram_aktif and is_instance_valid(hologram_aktif.bekas_butang):
 		hologram_aktif.bekas_butang.visible = false
 
-# Bina di posisi semasa (klik kiri mouse). Guna logik butang confirm hologram
-# supaya bahan dipotong dan bangunan sebenar di-spawn sama macam versi sentuh.
+# Tap/klik di posisi semasa meletakkan RANCANGAN (hijau), bukan terus membina.
+# Bahan tidak ditolak di sini: pemain kena dekat perabot dan tekan Build dalam
+# kad supaya bahan tak habis semata-mata kerana preview tersalah letak.
 func cuba_bina() -> void:
 	if not is_instance_valid(hologram_aktif):
 		return
@@ -221,20 +222,18 @@ func cuba_bina() -> void:
 	var boleh: bool = true
 	if "boleh_pasang" in hologram_aktif:
 		boleh = hologram_aktif.boleh_pasang
-	if "ada_cukup_bahan" in hologram_aktif:
-		boleh = boleh and hologram_aktif.ada_cukup_bahan
 
 	if not boleh:
-		print("Bina: tak boleh di sini (merah) atau bahan tak cukup")
+		print("Bina: tak boleh di sini (merah)")
 		return
 
-	if hologram_aktif.has_method("_on_butang_confirm_pressed"):
-		hologram_aktif._on_butang_confirm_pressed()
-	else:
-		print("Bina: preview ini tiada fungsi confirm")
+	var rancangan = hologram_aktif.get("rancangan")
+	if not (rancangan is Node) or not rancangan.has_method("mulakan"):
+		print("Bina: preview ini tiada sistem rancangan")
 		return
 
-	tamatkan_pembinaan()
+	rancangan.mulakan()
+	lepas_preview_rancangan()
 
 # Butang bangunan: tekan jenis yang SAMA = batal, jenis LAIN = tukar preview.
 func tukar_atau_batal_pembinaan(laluan_preview: String, laluan_actual: String) -> void:
@@ -265,6 +264,16 @@ func ikut_mouse(pos_skrin: Vector2) -> void:
 # ==========================================================
 # 🔨 CLEANUP & TERMINATION
 # ==========================================================
+# Tamat mod bina TANPA memadam nod preview: nod itu kekal sebagai rancangan
+# hijau yang boleh disentuh bila pemain dekat.
+func lepas_preview_rancangan() -> void:
+	mod_pembinaan = false
+	boleh_terima_sentuhan = false
+	laluan_preview_semasa = ""
+	jari_bina = -1
+	jarak_heretan = 0.0
+	hologram_aktif = null
+
 func tamatkan_pembinaan():
 	mod_pembinaan = false
 	boleh_terima_sentuhan = false

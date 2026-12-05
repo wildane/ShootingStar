@@ -14,6 +14,7 @@ fail_mats_5 = "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"
 kuantiti_5 = 3
 fail_bangunan_sebenar_tscn = "res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn"
 nama_bangunan = "Kitchen Table"
+penerangan_bangunan = "Cooks meals from ingredients to restore health."
 ikon_confirm = ExtResource("2_vuovr")
 ikon_cancel = ExtResource("3_5uwv1")
 saiz_butang = Vector2(32, 32)
