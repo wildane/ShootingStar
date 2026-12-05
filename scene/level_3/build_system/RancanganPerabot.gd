@@ -328,8 +328,9 @@ func _bina_kad_jika_perlu() -> void:
 	tutup.text = "Close"
 	tutup.tooltip_text = "Close"
 	tutup.focus_mode = Control.FOCUS_NONE
-	tutup.custom_minimum_size = Vector2(0.0, 20.0)
-	tutup.add_theme_font_size_override("font_size", 8)
+	# Tiada override saiz: butang ini ikut tema kad, jadi tinggi dan saiz
+	# fonnya sama dengan butang Cancel plan / Build.
+	tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tutup.pressed.connect(tutup_kad)
 	susun.add_child(tutup)
 
