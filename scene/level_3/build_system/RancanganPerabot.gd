@@ -67,6 +67,8 @@ func mulakan() -> bool:
 	_dekat = false
 	p.add_to_group(KUMPULAN_RANCANGAN)
 	_warna_rancang()
+	# Bunyi yang sama dengan plan wall/floor/door: pemain terus tahu plan diterima.
+	Sfx.mainkan_di("rancang_ok", p.global_position, -7.0)
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -268,10 +270,26 @@ func _bina_kad_jika_perlu() -> void:
 	susun.add_theme_constant_override("separation", 5)
 	_kad.add_child(susun)
 
+	# Baris tajuk: nama perabot di kiri, butang tutup (X) di kanan.
+	var kepala := HBoxContainer.new()
+	kepala.add_theme_constant_override("separation", 4)
+	susun.add_child(kepala)
+
 	var judul := Label.new()
 	judul.text = _nama_perabot()
+	judul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	judul.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	judul.add_theme_font_size_override("font_size", 12)
-	susun.add_child(judul)
+	kepala.add_child(judul)
+
+	var butang_tutup := Button.new()
+	butang_tutup.text = "X"
+	butang_tutup.tooltip_text = "Close"
+	butang_tutup.custom_minimum_size = Vector2(22.0, 20.0)
+	butang_tutup.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	butang_tutup.add_theme_font_size_override("font_size", 10)
+	butang_tutup.pressed.connect(tutup_kad)
+	kepala.add_child(butang_tutup)
 
 	var penerangan := Label.new()
 	penerangan.text = _teks_penerangan()
