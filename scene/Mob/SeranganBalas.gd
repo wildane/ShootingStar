@@ -128,6 +128,70 @@ func _lancar_serangan() -> bool:
 	serangan_bermula.emit(jumlah)
 	return true
 
+# ==========================================
+# SIMPAN / MUAT RAIDER
+# ==========================================
+# Raider hanya wujud daripada sistem serangan balas (tiada spawner yang
+# memulihkannya), jadi posisi dan HP setiap raider yang masih hidup disimpan
+# dalam slot. Husk biasa tidak disimpan di sini kerana MobSpawner sudah uruskan.
+func dapatkan_data_save() -> Dictionary:
+	var penyerang: Array = []
+	for nod in get_tree().get_nodes_in_group("Raider"):
+		var raider := nod as Node2D
+		if raider == null or not is_instance_valid(raider) or raider.is_queued_for_deletion():
+			continue
+		if bool(raider.get("sedang_mati")):
+			continue
+		penyerang.append({
+			"pos_x": raider.global_position.x,
+			"pos_y": raider.global_position.y,
+			"hp": int(raider.get("hp")),
+		})
+	return {"penyerang": penyerang}
+
+
+func muat_data_save(data: Dictionary) -> void:
+	var senarai_mentah: Variant = data.get("penyerang", [])
+	if not (senarai_mentah is Array) or scene_penyerang == null:
+		return
+	var senarai: Array = senarai_mentah
+	var scene_utama := get_tree().current_scene
+	if scene_utama == null:
+		return
+	var bekas: Node = scene_utama.get_node_or_null("Y_Sort_Container")
+	if bekas == null:
+		bekas = scene_utama
+
+	# Buang raider sedia ada supaya load tidak mencipta pendua.
+	for nod in get_tree().get_nodes_in_group("Raider"):
+		if nod is Node and is_instance_valid(nod):
+			nod.queue_free()
+
+	var pusat_bina: Vector2 = posisi_pangkalan
+	var grid := get_tree().get_first_node_in_group("BuildGrid")
+	if grid != null and grid.has_method("pusat_binaan"):
+		var pusat: Vector2 = grid.call("pusat_binaan")
+		if pusat != Vector2.ZERO:
+			pusat_bina = pusat
+
+	for data_raider: Dictionary in senarai:
+		var raider := scene_penyerang.instantiate() as Node2D
+		if raider == null:
+			continue
+		raider.set("mod_penyerang", true)
+		raider.set("posisi_pangkalan", pusat_bina)
+		# Raider yang disimpan sudah pernah muncul: jangan ulang animasi teleport.
+		raider.set("muncul_terus", true)
+		bekas.add_child(raider)
+		raider.global_position = Vector2(
+			float(data_raider.get("pos_x", 0.0)),
+			float(data_raider.get("pos_y", 0.0)))
+		var hp_simpan: int = int(data_raider.get("hp", 0))
+		if hp_simpan > 0:
+			raider.set("hp", mini(hp_simpan, int(raider.get("max_hp"))))
+	print("[SeranganBalas] %d raider dipulihkan dari simpanan" % senarai.size())
+
+
 # Pusat dan jejari asteroid pangkalan, serta pusat binaan pemain di atasnya.
 # Asteroid dipilih yang paling hampir dengan pusat binaan (atau posisi pangkalan
 # lalai kalau pemain belum membina apa-apa).

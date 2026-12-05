@@ -276,6 +276,12 @@ func _kumpul_data_state() -> Dictionary:
 	# gelombang selesai) dan pemasa yang disimpan hilang.
 	data_keseluruhan["threat"] = StorThreat.data_simpanan()
 
+	# 2d. Raider gelombang serangan balas yang masih hidup. Tiada spawner yang
+	# memulihkan mereka, jadi posisi dan HP disimpan bersama slot ini.
+	var serangan_balas = scene_utama.get_node_or_null("SeranganBalas")
+	if serangan_balas != null and serangan_balas.has_method("dapatkan_data_save"):
+		data_keseluruhan["raider"] = serangan_balas.call("dapatkan_data_save")
+
 	# 3. KEMAS KINI MUTLAK: Mencari MobSpawner DAN MeteoriteSpawner secara automatik
 	if scene_utama:
 		var semua_node = scene_utama.find_children("*", "Node2D", true, false)
@@ -471,6 +477,12 @@ func load_game(scene_aktif: Node = null):
 		var data_threat = saved_data.get("threat", {})
 		if data_threat is Dictionary:
 			StorThreat.pakai_data_simpanan(data_threat)
+
+	# 2d. Pulihkan raider gelombang yang masih hidup semasa simpan dibuat.
+	if saved_data.has("raider") and scene_utama != null:
+		var serangan_balas = scene_utama.get_node_or_null("SeranganBalas")
+		if serangan_balas != null and serangan_balas.has_method("muat_data_save"):
+			serangan_balas.call("muat_data_save", saved_data.get("raider", {}))
 
 	# 3. KEMAS KINI MUTLAK: Mengagihkan semula data kedudukan kepada MobSpawner dan MeteoriteSpawner
 	if scene_utama and saved_data.has("spawner_data"):

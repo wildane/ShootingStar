@@ -16,6 +16,9 @@ const KESAN_RETAK := preload("res://scene/level_3/build_system/KesanRetak.gd")
 
 ## Tempoh animasi teleport sebelum badan benar-benar muncul.
 @export var masa_teleport: float = 0.4
+## true bila raider dipulihkan dari simpanan: badan terus muncul tanpa kesan
+## teleport, jadi gelombang yang disimpan kekal sama selepas Load Game.
+@export var muncul_terus: bool = false
 
 # --- Serangan pangkalan ---
 ## Jarak untuk memusnahkan sasaran: raider tembak struktur (dinding/pintu/
@@ -55,9 +58,16 @@ func _ready() -> void:
 	collision_mask = 0
 	if sprite:
 		sprite.visible = false
-	# Spawner menetapkan posisi selepas add_child, jadi kesan teleport mesti
+	# Kumpulan ini dipakai sistem simpanan untuk mengenal pasti raider sahaja
+	# (husk biasa diuruskan MobSpawner).
+	if not is_in_group("Raider"):
+		add_to_group("Raider")
+	# Spawner menetapkan posisi selepas add_child, jadi urutan muncul mesti
 	# dimulakan selepas itu (deferred) supaya berlaku di tempat yang betul.
-	call_deferred("_mula_teleport")
+	if muncul_terus:
+		call_deferred("_mula_terus")
+	else:
+		call_deferred("_mula_teleport")
 
 func _physics_process(delta: float) -> void:
 	# Semasa berteleport raider belum wujud pada skrin: jangan bergerak,
@@ -84,6 +94,20 @@ func _mula_teleport() -> void:
 	if not is_instance_valid(self) or sedang_mati:
 		return
 	_keluar_dari_teleport()
+
+# Dipulihkan dari simpanan: tiada animasi/bunyi teleport, badan terus muncul
+# dan AI mula berjalan di posisi yang disimpan.
+func _mula_terus() -> void:
+	_dalam_teleport = false
+	_pos_terakhir = global_position
+	_masa_tersangkut = 0.0
+	collision_layer = _layer_asal
+	collision_mask = _mask_asal
+	if sprite:
+		sprite.visible = true
+		sprite.scale = skala_asas
+	set_physics_process(true)
+
 
 func _main_kesan(pada: Vector2) -> void:
 	var induk := get_parent()

@@ -71,6 +71,28 @@ func _jalan() -> void:
 	_semak(serangan.call("lancar_sekarang") == false, "Ready kedua tak spawn gelombang baru")
 	_semak(bekas.get_child_count() == bilangan, "jumlah raider tak bertambah")
 
+	# Simpan/muat raider: gelombang yang masih hidup mesti kekal selepas load.
+	var data_raider: Dictionary = serangan.call("dapatkan_data_save")
+	var senarai_simpan: Array = data_raider.get("penyerang", [])
+	_semak(senarai_simpan.size() == bilangan, "raider disimpan dalam data simpanan")
+	var hp_simpan: int = int(senarai_simpan[0].get("hp", 0)) if not senarai_simpan.is_empty() else 0
+	serangan.call("muat_data_save", data_raider)
+	var raider_hidup: Array = []
+	for nod in get_nodes_in_group("Raider"):
+		if nod is Node2D and is_instance_valid(nod) and not nod.is_queued_for_deletion():
+			raider_hidup.append(nod)
+	_semak(raider_hidup.size() == bilangan, "raider dipulihkan selepas muat simpanan (%d)" % raider_hidup.size())
+	var hp_kekal: bool = not raider_hidup.is_empty()
+	for raider in raider_hidup:
+		if int(raider.get("hp")) != hp_simpan:
+			hp_kekal = false
+	_semak(hp_kekal, "HP raider kekal selepas muat (%d)" % hp_simpan)
+	var semua_terus := true
+	for raider in raider_hidup:
+		if bool(raider.get("muncul_terus")) == false:
+			semua_terus = false
+	_semak(semua_terus, "raider yang dimuat terus muncul tanpa teleport")
+
 	# Butang Ready dalam menu ikut keadaan.
 	var menu: PanelContainer = load("res://scene/ui/MenuThreat.gd").new()
 	akar.add_child(menu)
