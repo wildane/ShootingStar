@@ -18,6 +18,9 @@ const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const JARAK_DEKAT: float = 26.0
 ## Toleransi tap di luar tapak supaya plan kecil mudah disentuh.
 const TOLERANSI_TAPAK: float = 8.0
+## Kumpulan preview yang sudah menjadi rancangan diletak. Digunakan untuk
+## menghalang plan baharu bertindih dengan plan sedia ada.
+const KUMPULAN_RANCANGAN: String = "RancanganPerabotDiletak"
 ## Hijau pekat = rancangan sudah ditanda; hijau terang = pemain dekat.
 const WARNA_RANCANG: Color = Color(0.3, 1.0, 0.3, 0.72)
 const WARNA_DEKAT: Color = Color(0.5, 1.0, 0.55, 0.95)
@@ -44,20 +47,26 @@ func _ready() -> void:
 # 🟢 MOD RANCANGAN (selepas preview diletak)
 # ==========================================================
 # Dipanggil oleh BuildManager selepas pemain tap/klik tempat yang sah.
-func mulakan() -> void:
+## Return true bila rancangan berjaya diletak. Gagal bila tempat itu sudah
+## diduduki rancangan lain (dua plan tak boleh bertindih).
+func mulakan() -> bool:
 	if aktif:
-		return
+		return true
 	var p := get_parent()
 	if p == null or not (p is Node2D):
-		return
-	aktif = true
-	_dekat = false
-	_warna_rancang()
+		return false
 
 	var sprite = p.get("sprite")
 	if sprite is Sprite2D and sprite.texture == null:
-		aktif = false
-		return
+		return false
+
+	if bertindih_rancangan_lain(p):
+		return false
+
+	aktif = true
+	_dekat = false
+	p.add_to_group(KUMPULAN_RANCANGAN)
+	_warna_rancang()
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -77,6 +86,7 @@ func mulakan() -> void:
 
 	set_process(true)
 	set_process_input(true)
+	return true
 
 func _process(_delta: float) -> void:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
@@ -142,6 +152,71 @@ func _dalam_tapak(pos_skrin: Vector2) -> bool:
 		maks_v = maks_v.max(t)
 	var dunia: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
 	return Rect2(min_v, maks_v - min_v).grow(TOLERANSI_TAPAK).has_point(dunia)
+
+# ==========================================================
+# 📐 SEMAKAN PERTINDIHAN
+# ==========================================================
+# Tapak dunia (AABB) sesebuah preview daripada bentuk kolider Area2D-nya.
+# Bentuk kolider digunakan supaya sama dengan semakan zon bina; sprite jadi
+# sandaran kalau tiada kolider.
+static func tapak_dunia(nod: Node) -> Rect2:
+	var hasil := Rect2()
+	var ada: bool = false
+	var area = nod.get("area_penderia")
+	if area is Area2D and is_instance_valid(area):
+		for anak in _semua_kolider(area):
+			if not (anak is CollisionShape2D) or anak.shape == null:
+				continue
+			var bentuk := anak as CollisionShape2D
+			var setempat: Rect2 = bentuk.shape.get_rect()
+			var kotak := _aabb_dari_transform(setempat, bentuk.global_transform)
+			hasil = kotak if not ada else hasil.merge(kotak)
+			ada = true
+	if ada:
+		return hasil
+
+	var sprite = nod.get("sprite")
+	if sprite is Sprite2D and sprite.texture != null:
+		return _aabb_dari_transform(sprite.get_rect(), sprite.global_transform)
+	return hasil
+
+static func _semua_kolider(nod: Node) -> Array[Node]:
+	var senarai: Array[Node] = []
+	for anak in nod.get_children():
+		if anak is CollisionShape2D:
+			senarai.append(anak)
+		else:
+			senarai.append_array(_semua_kolider(anak))
+	return senarai
+
+static func _aabb_dari_transform(kotak: Rect2, xf: Transform2D) -> Rect2:
+	var sudut := [
+		xf * kotak.position,
+		xf * Vector2(kotak.end.x, kotak.position.y),
+		xf * kotak.end,
+		xf * Vector2(kotak.position.x, kotak.end.y),
+	]
+	var min_v: Vector2 = sudut[0]
+	var maks_v: Vector2 = sudut[0]
+	for t in sudut:
+		min_v = min_v.min(t)
+		maks_v = maks_v.max(t)
+	return Rect2(min_v, maks_v - min_v)
+
+# Adakah tapak preview ini bertindih dengan rancangan yang sudah diletak?
+static func bertindih_rancangan_lain(nod: Node) -> bool:
+	var tapak := tapak_dunia(nod)
+	if tapak.size.x <= 0.0 or tapak.size.y <= 0.0:
+		return false
+	for lain in nod.get_tree().get_nodes_in_group(KUMPULAN_RANCANGAN):
+		if lain == nod or not is_instance_valid(lain):
+			continue
+		var tapak_lain := tapak_dunia(lain)
+		if tapak_lain.size.x <= 0.0 or tapak_lain.size.y <= 0.0:
+			continue
+		if tapak.intersects(tapak_lain):
+			return true
+	return false
 
 # ==========================================================
 # 🪪 KAD MAKLUMAT
@@ -351,6 +426,7 @@ func _batal_rancangan() -> void:
 	Sfx.mainkan("menu_tutup", -7.0)
 	var p := get_parent()
 	if p != null:
+		p.remove_from_group(KUMPULAN_RANCANGAN)
 		p.queue_free()
 
 # ==========================================================

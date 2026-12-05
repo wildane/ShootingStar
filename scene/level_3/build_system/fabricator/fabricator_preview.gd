@@ -293,10 +293,13 @@ func imbas_menggunakan_skala_inspector() -> void:
 	if not kena_halangan:
 		atas_lantai = ZonBina.semua_dalam_zon_bina(area_penderia)
 
-	if kena_halangan:
+	# Rancangan lain yang sudah diletak menghalang tempat ini supaya dua
+	# perabot tidak boleh dibina bertindan. Bahan tidak disemak di sini:
+	# plan boleh diletak walaupun bahan belum cukup.
+	if kena_halangan or RANCANGAN_PERABOT.bertindih_rancangan_lain(self):
 		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
 		boleh_pasang = false
-	elif atas_lantai and ada_cukup_bahan:
+	elif atas_lantai:
 		if sprite: sprite.modulate = Color(0.3, 1.0, 0.3, 0.5)
 		boleh_pasang = true
 	else:

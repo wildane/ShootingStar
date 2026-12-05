@@ -232,7 +232,11 @@ func cuba_bina() -> void:
 		print("Bina: preview ini tiada sistem rancangan")
 		return
 
-	rancangan.mulakan()
+	# mulakan() gagal bila tapak sudah diduduki rancangan lain (tak boleh
+	# bertindih). Preview kekal dalam mod bina supaya pemain boleh pindahkan.
+	if not bool(rancangan.mulakan()):
+		print("Bina: tempat ini sudah ada rancangan lain")
+		return
 	lepas_preview_rancangan()
 
 # Butang bangunan: tekan jenis yang SAMA = batal, jenis LAIN = tukar preview.
