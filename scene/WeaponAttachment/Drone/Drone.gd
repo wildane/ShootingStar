@@ -17,7 +17,10 @@ extends Node2D
 
 # === LAYER CONFIGURATION ====
 @export_group("Collision Layers Setup")
-@export_flags_2d_physics var layers_that_block: int = 2  
+# Layer dinding/pintu (2) DAN persekitaran/meteorit (8). Meteorit mesti
+# menghalang garis pandangan, kalau tidak dron menembak musuh di belakangnya
+# dan peluru hanya pecah pada meteorit itu.
+@export_flags_2d_physics var layers_that_block: int = 2 | 8
 @export_flags_2d_physics var layers_for_enemies: int = 1 
 
 var target_player: CharacterBody2D = null
@@ -122,6 +125,7 @@ func _is_line_of_sight_clear(enemy: Node2D) -> bool:
 			exclude_list.append(enemy_area.get_rid())
 			
 	query.exclude = exclude_list
+	# Wajib periksa badan penghalang: dinding, pintu dan meteorit/asteroid.
 	query.collision_mask = layers_that_block | layers_for_enemies
 	query.collide_with_bodies = true
 	query.collide_with_areas = false
