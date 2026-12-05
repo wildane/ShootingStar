@@ -41,6 +41,12 @@ const LANTAI_PERLU: int = 4
 # Berapa saat pemain mesti kekal dekat stesen cas sebelum langkah tenaga lulus.
 const MASA_CAS: float = 3.0
 
+# Senarai semak diletak di kanan skrin, di bawah bar hati & tenaga HUD.
+# Bar itu bermula pada offset_top 6 dengan tinggi HpBar.SAIZ_MENEGAK (68),
+# jadi 74 + 8 jarak = 82. Ia di kanan supaya tidak menutupi ikon hati.
+const JIDAR_SENARAI: float = 8.0
+const Y_SENARAI: float = 82.0
+
 const WARNA_AKSEN: Color = Color(0.40, 0.80, 0.92)
 const WARNA_TEKS: Color = Color(0.86, 0.95, 1.0)
 const WARNA_REDUP: Color = Color(0.55, 0.65, 0.75, 0.80)
@@ -495,7 +501,8 @@ func _bina_senarai_semak() -> void:
 
 	_senarai_semak = PanelContainer.new()
 	_senarai_semak.name = "SenaraiSemak"
-	_senarai_semak.position = Vector2(8.0, 8.0)
+	# Posisi sebenar ditetapkan oleh _tempat_senarai() selepas saiz panel
+	# diketahui, kerana panel berlabuh ke tepi kanan skrin.
 	_senarai_semak.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_senarai_semak.add_theme_stylebox_override("panel", _kotak_gaya())
 	_akar.add_child(_senarai_semak)
@@ -536,6 +543,9 @@ func _bina_senarai_semak() -> void:
 		_baris.append(label)
 
 	Sfx.pasang_klik(self)
+	# Kekalkan panel rapat ke tepi kanan bila saiz skrin berubah (cth. putar skrin).
+	if not _akar.resized.is_connected(_tempat_senarai):
+		_akar.resized.connect(_tempat_senarai)
 	_kemas_senarai()
 
 
@@ -544,6 +554,16 @@ func _kemas_senarai() -> void:
 	await get_tree().process_frame
 	if is_instance_valid(_senarai_semak):
 		_senarai_semak.size = _senarai_semak.get_combined_minimum_size()
+		_tempat_senarai()
+
+
+# Letak senarai semak di kanan skrin, di bawah bar hati & tenaga.
+func _tempat_senarai() -> void:
+	if not is_instance_valid(_senarai_semak) or not is_instance_valid(_akar):
+		return
+	_senarai_semak.position = Vector2(
+		_akar.size.x - _senarai_semak.size.x - JIDAR_SENARAI,
+		Y_SENARAI)
 
 
 func _bina_kad() -> void:
