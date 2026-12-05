@@ -508,7 +508,7 @@ func _bina_senarai_semak() -> void:
 	_akar.add_child(_senarai_semak)
 
 	var susunan := VBoxContainer.new()
-	susunan.add_theme_constant_override("separation", 3)
+	susunan.add_theme_constant_override("separation", 2)
 	_senarai_semak.add_child(susunan)
 
 	var baris_tajuk := HBoxContainer.new()
@@ -536,7 +536,10 @@ func _bina_senarai_semak() -> void:
 		var label := Label.new()
 		label.text = "[ ] " + str(data.get("label", ""))
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size = Vector2(168.0, 0.0)
+		# Lebar paksa dikecilkan (dulu 168) supaya kotak tidak menutup banyak
+		# skrin kanan. 80 masih memuatkan baris terpanjang dalam satu baris,
+		# jadi senarai kekal senang dibaca.
+		label.custom_minimum_size = Vector2(80.0, 0.0)
 		label.add_theme_font_size_override("font_size", FON_SENARAI)
 		label.add_theme_color_override("font_color", WARNA_REDUP)
 		susunan.add_child(label)
