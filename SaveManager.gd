@@ -4,6 +4,8 @@ signal semua_data_siap_di_load
 
 const BAR_HP_STRUKTUR := preload("res://scene/level_3/build_system/BarHpStruktur.gd")
 const KESAN_RETAK_STRUKTUR := preload("res://scene/level_3/build_system/KesanRetak.gd")
+# Untuk kumpulan plan yang masih berdiri (plan perabot belum dibina).
+const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
 
 # Simpanan berbilang slot: setiap slot satu fail JSON dalam user://saves/.
 # Nama dan masa setiap slot disimpan dalam katalog supaya boleh ditukar nama
@@ -226,6 +228,7 @@ func _kumpul_data_state() -> Dictionary:
 		"versi_simpanan": VERSI_SIMPANAN,
 		"inventory_items": [], 
 		"placed_objects": [],
+		"plans": [],
 		"spawner_data": {}
 	}
 	
@@ -256,6 +259,22 @@ func _kumpul_data_state() -> Dictionary:
 			if state_semasa is Node:
 				data_pemain["state"] = str((state_semasa as Node).name)
 		data_keseluruhan["player_data"] = data_pemain
+
+	# 1c. Rancangan perabot (plan hijau) yang masih berdiri dan belum dibina.
+	# Plan ialah preview yang kekal di dunia tanpa SaveComponent, jadi ia mesti
+	# disimpan berasingan supaya load boleh meletakkannya semula.
+	for nod in get_tree().get_nodes_in_group(RANCANGAN_PERABOT.KUMPULAN_RANCANGAN):
+		if not (nod is Node2D) or not nod.is_inside_tree():
+			continue
+		var laluan_preview := str(nod.scene_file_path)
+		if laluan_preview == "":
+			continue
+		var nod_dunia := nod as Node2D
+		data_keseluruhan["plans"].append({
+			"scene_path": laluan_preview,
+			"pos_x": nod_dunia.global_position.x,
+			"pos_y": nod_dunia.global_position.y,
+		})
 
 	# 2. Simpan Semua Objek Menggunakan SaveComponent
 	var y_sort_node = scene_utama.get_node_or_null("Y_Sort_Container")
@@ -472,6 +491,12 @@ func load_game(scene_aktif: Node = null):
 	if grid_bina != null and grid_bina.has_method("muat_data_save"):
 		grid_bina.call("muat_data_save", saved_data.get("build_grid", {}))
 
+	# 2b2. Pulihkan rancangan perabot (plan) yang masih berdiri. Plan kembali
+	# sebagai preview hijau di tempat asal, bukan perabot siap: bahan masih
+	# belum ditolak, jadi pemain boleh terus tekan Build bila dekat.
+	if y_sort_node:
+		_pulihkan_rancangan(y_sort_node, saved_data.get("plans", []))
+
 	# 2c. Pulihkan threat + baki pemasa serangan balas milik slot ini.
 	if saved_data.has("threat"):
 		var data_threat = saved_data.get("threat", {})
@@ -559,6 +584,7 @@ func _migrasi_data_simpanan(data: Dictionary) -> bool:
 	# keselamatan kalau kandungan dibuang tanpa naikkan VERSI_SIMPANAN.
 	berubah = _bersihkan_senarai_scene(data, "inventory_items") or berubah
 	berubah = _bersihkan_senarai_scene(data, "placed_objects") or berubah
+	berubah = _bersihkan_senarai_scene(data, "plans") or berubah
 	if versi < VERSI_SIMPANAN:
 		data["versi_simpanan"] = VERSI_SIMPANAN
 		berubah = true
@@ -587,6 +613,36 @@ func _tapisan_scene_wujud(senarai: Array) -> Array:
 	if bersih.size() < senarai.size():
 		print("[Save] %d entri basi dibuang daripada simpanan (scene tiada)." % (senarai.size() - bersih.size()))
 	return bersih
+
+# Cipta semula plan perabot daripada data simpanan: instantiate preview,
+# letak di posisi asal, kemudian hidupkan mod rancangan tanpa bunyi. Plan yang
+# scene-nya tiada atau bertindih dengan plan lain dibuang supaya dunia sah.
+func _pulihkan_rancangan(y_sort_node: Node, senarai) -> void:
+	if not (senarai is Array):
+		return
+	for data in senarai:
+		if not (data is Dictionary):
+			continue
+		var laluan := str(data.get("scene_path", ""))
+		if laluan == "" or not ResourceLoader.exists(laluan):
+			continue
+		var scene := load(laluan) as PackedScene
+		if scene == null:
+			continue
+		var nod := scene.instantiate() as Node2D
+		if nod == null:
+			continue
+		y_sort_node.add_child(nod)
+		nod.scene_file_path = laluan
+		nod.global_position = Vector2(float(data.get("pos_x", 0.0)), float(data.get("pos_y", 0.0)))
+		var rancangan = nod.get("rancangan")
+		if not (rancangan is Node) or not rancangan.has_method("mulakan"):
+			nod.queue_free()
+			continue
+		# bunyi=false: plan yang dipulihkan tidak berbunyi semasa load.
+		if not bool(rancangan.call("mulakan", false)):
+			push_warning("[Save] Plan di (%s, %s) tidak dapat dipulihkan (bertindih)." % [str(nod.global_position.x), str(nod.global_position.y)])
+			nod.queue_free()
 
 # Pulihkan HP/tenaga objek dunia daripada data simpanan.
 func _pakai_data_objek(nod: Node, data: Dictionary) -> void:

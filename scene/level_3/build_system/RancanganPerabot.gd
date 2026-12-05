@@ -46,10 +46,12 @@ func _ready() -> void:
 # ==========================================================
 # 🟢 MOD RANCANGAN (selepas preview diletak)
 # ==========================================================
-# Dipanggil oleh BuildManager selepas pemain tap/klik tempat yang sah.
+# Dipanggil oleh BuildManager selepas pemain tap/klik tempat yang sah, dan
+# oleh SaveManager semasa plan dipulihkan daripada fail simpanan.
 ## Return true bila rancangan berjaya diletak. Gagal bila tempat itu sudah
-## diduduki rancangan lain (dua plan tak boleh bertindih).
-func mulakan() -> bool:
+## diduduki rancangan lain (dua plan tak boleh bertindih). bunyi=false dipakai
+## semasa load supaya plan yang dipulihkan tidak berbunyi.
+func mulakan(bunyi: bool = true) -> bool:
 	if aktif:
 		return true
 	var p := get_parent()
@@ -68,7 +70,8 @@ func mulakan() -> bool:
 	p.add_to_group(KUMPULAN_RANCANGAN)
 	_warna_rancang()
 	# Bunyi yang sama dengan plan wall/floor/door: pemain terus tahu plan diterima.
-	Sfx.mainkan_di("rancang_ok", p.global_position, -7.0)
+	if bunyi:
+		Sfx.mainkan_di("rancang_ok", p.global_position, -7.0)
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.

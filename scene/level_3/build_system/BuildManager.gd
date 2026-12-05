@@ -43,6 +43,11 @@ func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_grou
 	var scene_preview = load(laluan_preview)
 	if scene_preview:
 		hologram_aktif = scene_preview.instantiate()
+
+		# Preview ini kekal di dunia sebagai rancangan selepas diletak. Laluan
+		# scene-nya disimpan supaya SaveManager boleh mencipta semula plan yang
+		# sama semasa load.
+		hologram_aktif.scene_file_path = laluan_preview
 		
 		# Masukkan fail bangunan sebenar ke dalam variabel export hologram secara dinamik
 		if "fail_bangunan_sebenar_tscn" in hologram_aktif:
