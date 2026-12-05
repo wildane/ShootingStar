@@ -10,6 +10,7 @@ const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 const PELURU := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
+const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 @onready var area_penderia: Area2D = get_node_or_null("Area2D")
@@ -30,6 +31,13 @@ const PELURU := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 @export var kelajuan_pusing: float = 10.0
 ## Layer dinding/pintu yang menghalang garis tembakan.
 @export_flags_2d_physics var lapisan_penghalang: int = 2
+
+@export_category("Sistem Kuasa")
+## Kuasa yang diperlukan untuk turret berfungsi (W). Mesti dibekalkan oleh
+## Power Inverter melalui PowerGrid; tanpa kuasa turret tidak menembak.
+@export var power_required: float = 1000.0
+var has_power: bool = false
+var inverter_pembekal: Node2D = null
 
 ## Sela semakan sasaran (saat) supaya carian tidak dibuat setiap frame.
 const SELA_CARI: float = 0.15
@@ -66,9 +74,21 @@ func _ready() -> void:
 	if sprite:
 		_skala_asal = sprite.scale
 	_bina_panel_repair()
+	_kemas_kini_warna_visual()
 	_kemas_kini_label_status()
+	# Daftar dengan grid kuasa: Power Inverter yang menghidupkan turret.
+	PowerGridRef.daftar_perabot(self)
+
+func _exit_tree() -> void:
+	PowerGridRef.nyahdaftar_perabot(self)
 
 func _physics_process(delta: float) -> void:
+	if not has_power:
+		# Tiada kuasa: turret tidak menembak dan tiada sasaran dikunci.
+		sasaran = null
+		_kemas_kini_label_status()
+		return
+
 	if _jeda > 0.0:
 		_jeda -= delta
 
@@ -159,6 +179,10 @@ func _kesan_tembakan() -> void:
 func _kemas_kini_label_status() -> void:
 	if label_status == null:
 		return
+	if not has_power:
+		label_status.text = "Power: OFF"
+		label_status.modulate = Color(1.0, 0.4, 0.4)
+		return
 	if is_instance_valid(sasaran):
 		label_status.text = "Target: locked"
 		label_status.modulate = Color(1.0, 0.55, 0.4)
@@ -182,6 +206,32 @@ func _bina_panel_repair() -> void:
 func _segarkan_repair() -> void:
 	if is_instance_valid(_panel_repair):
 		_panel_repair.segarkan()
+
+# ---- Sistem kuasa (dipanggil oleh PowerInverter) ----
+func set_power_status(status_elektrik: bool, pembekal: Node2D = null) -> void:
+	var pembekal_baru: Node2D = inverter_pembekal
+	if status_elektrik:
+		pembekal_baru = pembekal
+	else:
+		if inverter_pembekal == pembekal or pembekal == null:
+			pembekal_baru = null
+	if has_power == status_elektrik and inverter_pembekal == pembekal_baru:
+		return
+	has_power = status_elektrik
+	inverter_pembekal = pembekal_baru
+	if not has_power:
+		sasaran = null
+	_kemas_kini_warna_visual()
+	_kemas_kini_label_status()
+
+# Sprite diredupkan bila tiada kuasa supaya jelas turret tidak aktif.
+func _kemas_kini_warna_visual() -> void:
+	if sprite == null:
+		return
+	if has_power:
+		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	else:
+		sprite.modulate = Color(0.5, 0.5, 0.5, 1.0)
 
 # ---- Penderia player ----
 func _on_body_entered(body: Node2D):
@@ -270,6 +320,7 @@ func _roboh_sekarang() -> void:
 	player_dekat = false
 	if sprite:
 		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	PowerGridRef.nyahdaftar_perabot(self)
 	# Bunyi roboh siap yang sama macam nyahbina: perabot runtuh berkecai.
 	Sfx.mainkan_di("roboh_siap", global_position, -3.0)
 	queue_free()
