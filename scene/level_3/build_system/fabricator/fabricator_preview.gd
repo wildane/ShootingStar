@@ -78,7 +78,6 @@ func _ready() -> void:
 		area_penderia.monitorable = false
 		
 	ekstrak_info_bahan_manual()
-	sediakan_seluruh_ui_manual()
 	_sediakan_label_info()
 	semak_baki_inventori_dan_update_ui()
 	
@@ -155,64 +154,6 @@ func ekstrak_info_bahan_manual() -> void:
 			"scene_path": path,
 			"diperlukan": slot["kuantiti"]
 		})
-
-func sediakan_seluruh_ui_manual() -> void:
-	bekas_ui_utama = VBoxContainer.new()
-	bekas_ui_utama.alignment = BoxContainer.ALIGNMENT_CENTER
-	bekas_ui_utama.z_index = 105
-	add_child(bekas_ui_utama)
-	
-	# Nama bangunan: di bawah hologram, di atas senarai bahan
-	var lbl_nama = Label.new()
-	lbl_nama.name = "NamaBangunan"
-	lbl_nama.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_nama.text = _nama_bangunan_untuk_ui()
-	bekas_ui_utama.add_child(lbl_nama)
-	
-	bekas_semua_keperluan = VBoxContainer.new()
-	bekas_semua_keperluan.alignment = BoxContainer.ALIGNMENT_CENTER
-	bekas_ui_utama.add_child(bekas_semua_keperluan)
-	
-	# Hanya bina baris UI untuk slot yang ada isi sahaja
-	for data in data_mats_terekstrak:
-		var baris_mat = HBoxContainer.new()
-		baris_mat.alignment = BoxContainer.ALIGNMENT_CENTER
-		baris_mat.name = data["id"] 
-		
-		var t_rect = TextureRect.new()
-		t_rect.custom_minimum_size = Vector2(24, 24)
-		t_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t_rect.texture = data["ikon"]
-		baris_mat.add_child(t_rect)
-		
-		var lbl = Label.new()
-		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		baris_mat.add_child(lbl)
-		
-		bekas_semua_keperluan.add_child(baris_mat)
-	
-	# Bina Bahagian Butang
-	bekas_butang = HBoxContainer.new()
-	bekas_butang.alignment = BoxContainer.ALIGNMENT_CENTER
-	bekas_butang.add_theme_constant_override("separation", 20)
-	bekas_ui_utama.add_child(bekas_butang)
-	
-	butang_cancel = TextureButton.new()
-	butang_cancel.custom_minimum_size = saiz_butang
-	butang_cancel.ignore_texture_size = true
-	butang_cancel.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	if ikon_cancel: butang_cancel.texture_normal = ikon_cancel
-	butang_cancel.pressed.connect(_on_butang_cancel_pressed)
-	bekas_butang.add_child(butang_cancel)
-	
-	butang_confirm = TextureButton.new()
-	butang_confirm.custom_minimum_size = saiz_butang
-	butang_confirm.ignore_texture_size = true
-	butang_confirm.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	if ikon_confirm: butang_confirm.texture_normal = ikon_confirm
-	butang_confirm.pressed.connect(_on_butang_confirm_pressed)
-	bekas_butang.add_child(butang_confirm)
 
 func semak_baki_inventori_dan_update_ui() -> void:
 	if not is_instance_valid(bekas_ui_utama) or not sprite: return
