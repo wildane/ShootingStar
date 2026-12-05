@@ -34,6 +34,10 @@ const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/Po
 ## sebaliknya kerana peluru akan pecah pada meteorit itu.
 @export_flags_2d_physics var lapisan_penghalang: int = 2 | 8
 
+@export_category("Ketahanan")
+## HP turret: raider perlu 15 serangan lendir untuk memusnahkannya.
+@export var hp_maks: int = 15
+
 @export_category("Sistem Kuasa")
 ## Kuasa yang diperlukan untuk turret berfungsi (W). Mesti dibekalkan oleh
 ## Power Inverter melalui PowerGrid; tanpa kuasa turret tidak menembak.
@@ -72,6 +76,10 @@ func _ready() -> void:
 		TemaPerabot.pasang(menu_ui)
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
+
+	# HP turret disimpan sebagai meta yang dibaca oleh Raider dan RepairStruktur.
+	set_meta("hp_sasaran_maks", hp_maks)
+	set_meta("hp_serangan", hp_maks)
 
 	if sprite:
 		_skala_asal = sprite.scale
@@ -303,17 +311,18 @@ func _on_butang_tutup_pressed():
 	if menu_ui: menu_ui.hide()
 
 # Kos bina sebenar (dipaparkan dalam kad rancangan dan dipulangkan semasa
-# Demolish): 6 Basic Iron Ore + 3 Raw Silica + 2 Steel.
+# Demolish): 6 Basic Iron Ore + 3 Raw Silica + 2 Steel + 1 Cosmic Scale.
 func kos_bina() -> Array:
 	return [
 		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 6},
 		{"id": "item_0003", "nama": "Raw Silica", "ikon": load("res://scene/Item/0003RawSilica/Image_495.png"), "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "diperlukan": 3},
 		{"id": "item_0009", "nama": "Steel", "ikon": load("res://scene/Item/0009Steel/Image_steel.png"), "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "diperlukan": 2},
+		{"id": "item_0007", "nama": "Cosmic Scale", "ikon": load("res://scene/Item/0007CosmicScale/Image_176.png"), "scene_path": "res://scene/Item/0007CosmicScale/0007CosmicScale.tscn", "diperlukan": 1},
 	]
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
-	DialogSahkan.tanya(self, "DEMOLISH", "Demolish this furniture?", "Demolish", _roboh_sekarang)
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Turret?", "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
 	# Turret yang rosak dirobohkan tanpa pulangan bahan langsung.

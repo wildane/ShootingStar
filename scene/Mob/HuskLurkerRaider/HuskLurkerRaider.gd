@@ -330,8 +330,11 @@ func _hancurkan_sasaran(sasaran: Dictionary, badan_kena: Node = null) -> void:
 			_serang_nod(nod as Node)
 
 # Perabot ada HP (default 2): lendir pertama cuma cedera, lendir kedua baru pecah.
+# Perabot boleh tetapkan HP sendiri melalui meta "hp_sasaran_maks" (contoh:
+# Turret 15 HP), jadi raider tidak lagi menetapkan semua perabot 2 HP.
 func _serang_nod(nod: Node) -> void:
-	var baki: int = int(nod.get_meta("hp_serangan", hp_perabot)) - 1
+	var maks: int = maxi(1, int(nod.get_meta("hp_sasaran_maks", hp_perabot)))
+	var baki: int = int(nod.get_meta("hp_serangan", maks)) - 1
 	if baki <= 0:
 		nod.set_meta("hp_serangan", 0)
 		print("Raider: musnahkan ", nod.name)
@@ -352,11 +355,11 @@ func _serang_nod(nod: Node) -> void:
 		if spr != null and spr.texture != null:
 			saiz_retak = spr.texture.get_size() * spr.scale.abs()
 		KESAN_RETAK.papar(nod as Node2D, saiz_retak,
-			1.0 - float(baki) / float(maxi(1, hp_perabot)))
+			1.0 - float(baki) / float(maks))
 	Sfx.mainkan_di("retak", pos_retak, -6.0)
 	# Player nampak baki HP perabot sebelum ia pecah; HP maks turut disimpan
 	# supaya bar boleh dipulihkan selepas load.
 	if nod is Node2D:
-		nod.set_meta("hp_sasaran_maks", hp_perabot)
-		BAR_HP.papar(nod as Node2D, baki, hp_perabot)
-	print("Raider: %s kena lendir, HP tinggal %d/%d" % [nod.name, baki, hp_perabot])
+		nod.set_meta("hp_sasaran_maks", maks)
+		BAR_HP.papar(nod as Node2D, baki, maks)
+	print("Raider: %s kena lendir, HP tinggal %d/%d" % [nod.name, baki, maks])

@@ -22,6 +22,32 @@ const TOLERANSI_TAPAK: float = 8.0
 ## Kumpulan preview yang sudah menjadi rancangan diletak. Digunakan untuk
 ## menghalang plan baharu bertindih dengan plan sedia ada.
 const KUMPULAN_RANCANGAN: String = "RancanganPerabotDiletak"
+## Layer 5 (nilai 16) khas untuk halangan rancangan: hanya pemain ada layer
+## ini dalam collision_mask-nya. Peluru, musuh dan objek lain menembusinya.
+const LAYER_HALANG_PEMAIN: int = 16
+## Masa membina selepas butang Build ditekan, sama dengan dinding/lantai.
+const MASA_BINA: float = 0.9
+## Ketukan bunyi kerja diulang setiap jarak ini selagi membina.
+const JARAK_BUNYI_KERJA: float = 0.26
+const ISIPADU_BUNYI_KERJA: float = -7.0
+const ISIPADU_BUNYI_SIAP: float = -3.0
+
+## Bar kemajuan kecil di atas rancangan semasa perabot didirikan.
+class BarBina extends Node2D:
+	var kemajuan: float = 0.0
+
+	func _draw() -> void:
+		var lebar: float = 16.0
+		var tinggi: float = 3.0
+		var asas := Rect2(Vector2(-lebar * 0.5, 0.0), Vector2(lebar, tinggi))
+		draw_rect(asas, Color(0.05, 0.15, 0.05, 0.85))
+		var isi := Rect2(asas.position, Vector2(lebar * clampf(kemajuan, 0.0, 1.0), tinggi))
+		draw_rect(isi, Color(0.45, 1.0, 0.55, 0.95))
+
+	func set_kemajuan(nilai: float) -> void:
+		kemajuan = nilai
+		queue_redraw()
+
 ## Hijau pekat = rancangan sudah ditanda; hijau terang = pemain dekat.
 const WARNA_RANCANG: Color = Color(0.3, 1.0, 0.3, 0.72)
 const WARNA_DEKAT: Color = Color(0.5, 1.0, 0.55, 0.95)
@@ -39,6 +65,13 @@ var _kad: PanelContainer
 var _butang_bina: Button
 var _baris: Array[Dictionary] = []
 var _kunci_bahan: String = ""
+# Halangan fizikal rancangan: hanya pemain terlanggar, benda lain tembus.
+var _badan_halang: StaticBody2D = null
+# Kemajuan pembinaan selepas Build ditekan (bar + bunyi kerja).
+var _membina: bool = false
+var _kemajuan: float = 0.0
+var _masa_bunyi: float = 0.0
+var _bar_bina: Node2D = null
 
 func _ready() -> void:
 	set_process(false)
@@ -69,6 +102,7 @@ func mulakan(bunyi: bool = true) -> bool:
 	aktif = true
 	_dekat = false
 	p.add_to_group(KUMPULAN_RANCANGAN)
+	_pasang_halang_pemain(p)
 	_warna_rancang()
 	# Bunyi yang sama dengan plan wall/floor/door: pemain terus tahu plan diterima.
 	if bunyi:
@@ -94,7 +128,11 @@ func mulakan(bunyi: bool = true) -> bool:
 	set_process_input(true)
 	return true
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# Sedang membina: kad sudah ditutup, hanya bar kemajuan di dunia.
+	if _membina:
+		_kemas_kini_pembinaan(delta)
+		return
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	var dekat: bool = pemain != null and is_instance_valid(pemain) \
 		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
@@ -120,7 +158,7 @@ func _warna_rancang() -> void:
 # Guna _input (bukan _unhandled_input) kerana AstroStateMachine menandakan tap
 # dunia sebagai handled lebih awal. Tap yang mula di atas UI dikecualikan.
 func _input(event: InputEvent) -> void:
-	if not aktif or _terbuka:
+	if not aktif or _terbuka or _membina:
 		return
 	if BuildManager.mod_pembinaan or BuildGrid.mod_aktif:
 		return
@@ -409,9 +447,11 @@ func _segarkan_bahan() -> void:
 # ==========================================================
 # 🔨 BINA / BATAL
 # ==========================================================
+# Build ditekan: kad terus ditutup, bahan ditolak, kemudian kerja bina berjalan
+# di dunia dengan bar kemajuan dan bunyi kerja (sama macam dinding/lantai).
 func _bina_sekarang() -> void:
 	var p := get_parent()
-	if p == null or not (p is Node2D):
+	if p == null or not (p is Node2D) or _membina:
 		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
@@ -422,26 +462,107 @@ func _bina_sekarang() -> void:
 			_segarkan_bahan()
 			return
 	var laluan := str(p.get("fail_bangunan_sebenar_tscn"))
-	var scene := load(laluan) as PackedScene
-	if scene == null:
+	if load(laluan) == null:
 		return
+
+	tutup_kad()
 	for baris in _baris:
 		inv.tolak_item(str(baris.get("id", "")), int(baris.get("perlu", 0)))
 
+	_membina = true
+	_kemajuan = 0.0
+	_masa_bunyi = 0.0
+	_pasang_bar_bina()
+	_bunyi("bina", ISIPADU_BUNYI_KERJA)
+	set_process(true)
+
+func _pasang_bar_bina() -> void:
+	if is_instance_valid(_bar_bina):
+		return
+	_bar_bina = BarBina.new()
+	_bar_bina.name = "BarBina"
+	_bar_bina.position = Vector2(0.0, -12.0)
+	add_child(_bar_bina)
+
+func _buang_bar_bina() -> void:
+	if is_instance_valid(_bar_bina):
+		_bar_bina.queue_free()
+	_bar_bina = null
+
+func _kemas_kini_pembinaan(delta: float) -> void:
+	if get_parent() == null:
+		return
+	_kemajuan = clampf(_kemajuan + delta / MASA_BINA, 0.0, 1.0)
+	_masa_bunyi -= delta
+	if _masa_bunyi <= 0.0:
+		_masa_bunyi = JARAK_BUNYI_KERJA
+		_bunyi("bina", ISIPADU_BUNYI_KERJA)
+	if is_instance_valid(_bar_bina):
+		_bar_bina.set_kemajuan(_kemajuan)
+	if _kemajuan < 1.0:
+		return
+	_selesai_bina()
+
+func _selesai_bina() -> void:
+	_membina = false
+	_buang_bar_bina()
+	_buang_halang_pemain()
+	var p := get_parent()
+	if p == null or not (p is Node2D):
+		return
+	var scene := load(str(p.get("fail_bangunan_sebenar_tscn"))) as PackedScene
 	var induk: Node = p.get_parent()
 	var pos: Vector2 = p.global_position
-	var bangunan := scene.instantiate() as Node2D
-	tutup_kad()
-	if induk == null:
+	if scene == null or induk == null:
 		p.queue_free()
 		return
+	var bangunan := scene.instantiate() as Node2D
 	induk.add_child(bangunan)
 	bangunan.global_position = pos
 	# Perabot siap didirikan: bunyi dan popup bahan yang sama seperti preview lama.
-	Sfx.mainkan_di("bina_siap", pos, -3.0)
+	_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 	BahanBinaan.papar_iklan(_senarai_bahan(), pos + Vector2(0.0, -10.0), bangunan, -1)
 	PowerGrid.tanda_kotor_semua("bina_atau_roboh")
 	p.queue_free()
+
+# ----------------------------------------------------------
+# 🧱 HALANGAN RANCANGAN (PEMAIN SAHAJA)
+# ----------------------------------------------------------
+# Rancangan yang sudah diletak menghalang pemain berjalan menembusinya.
+# Layer 16 tidak ada dalam mask peluru, musuh atau objek lain, jadi semuanya
+# masih boleh melaluinya; plan lain pun tidak terkesan (semakan tindihan guna
+# kumpulan, bukan fizik).
+func _pasang_halang_pemain(p: Node2D) -> void:
+	if is_instance_valid(_badan_halang):
+		return
+	var tapak := tapak_dunia(p)
+	var saiz := tapak.size
+	if saiz.x <= 0.0 or saiz.y <= 0.0:
+		saiz = Vector2(14.0, 14.0)
+	var badan := StaticBody2D.new()
+	badan.name = "HalangPemain"
+	badan.collision_layer = LAYER_HALANG_PEMAIN
+	badan.collision_mask = 0
+	var bentuk := CollisionShape2D.new()
+	var segi := RectangleShape2D.new()
+	segi.size = saiz
+	bentuk.shape = segi
+	badan.add_child(bentuk)
+	add_child(badan)
+	_badan_halang = badan
+
+func _buang_halang_pemain() -> void:
+	if is_instance_valid(_badan_halang):
+		_badan_halang.queue_free()
+	_badan_halang = null
+
+# Bunyi melalui /root/Sfx (sama macam BuildGrid) supaya ujian headless selamat.
+func _bunyi(nama: String, isipadu_db: float = ISIPADU_BUNYI_KERJA) -> void:
+	var p := get_parent()
+	var pos: Vector2 = (p as Node2D).global_position if p is Node2D else global_position
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di(nama, pos, isipadu_db)
 
 # Buang plan mesti disahkan dahulu: plan yang dibuang hilang dari dunia.
 func _tanya_batal_rancangan() -> void:
@@ -449,6 +570,7 @@ func _tanya_batal_rancangan() -> void:
 
 func _batal_rancangan() -> void:
 	tutup_kad()
+	_buang_halang_pemain()
 	Sfx.mainkan("menu_tutup", -7.0)
 	var p := get_parent()
 	if p != null:

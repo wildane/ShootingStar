@@ -143,7 +143,7 @@ func kos_bina() -> Array:
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
-	DialogSahkan.tanya(self, "DEMOLISH", "Demolish this furniture?", "Demolish", _roboh_sekarang)
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Kitchen?", "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
 	print("Sistem Khas: Fabricator telah dimusnahkan!") # 🔴 LOG DIKEMAS KINI
