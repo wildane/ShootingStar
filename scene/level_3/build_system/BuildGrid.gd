@@ -91,6 +91,9 @@ var _badan_pintu: Dictionary = {} # Vector2i -> StaticBody2D
 var _badan_tile: Dictionary = {}  # Vector2i -> nod kolider/zon tile (body atau zon lantai)
 var _pintu_dekat: Dictionary = {} # Vector2i -> bool
 var _zon_lantai: Dictionary = {}  # Vector2i -> Area2D (zon bina perabot)
+# Sel yang dinding/pintunya berdiri di atas lantai. Bila struktur itu
+# dirobohkan atau dimusnahkan, lantai di bawahnya muncul semula.
+var _lantai_bawah: Dictionary = {} # Vector2i -> true
 
 # Tile dirancang (belum dibina) dan tanda nyahbina (belum dibuang).
 var _rancang: Dictionary = {}     # Vector2i -> jenis
@@ -638,8 +641,9 @@ func batal_semua_rancang() -> bool:
 # Buang semua tile: dipakai sebelum memuat semula grid dari fail simpanan.
 func kosongkan() -> void:
 	for g in _tile.keys().duplicate():
-		_buang_tile(g)
+		_buang_tile(g, false)
 	_tile.clear()
+	_lantai_bawah.clear()
 	_rancang.clear()
 	_bina_kemajuan.clear()
 	_padam_tanda.clear()
@@ -649,8 +653,10 @@ func kosongkan() -> void:
 	PowerGrid.tanda_kotor_semua("grid_kosongkan")
 	queue_redraw()
 
-# Buang satu tile siap sahaja (tanpa sentuh teks status).
-func _buang_tile(g: Vector2i) -> void:
+# Buang satu tile siap sahaja (tanpa sentuh teks status). `pulih_lantai = false`
+# dipakai semasa mengosongkan grid (muat semula simpanan) supaya tiada zon
+# lantai baharu dicipta untuk grid yang akan dibina semula.
+func _buang_tile(g: Vector2i, pulih_lantai: bool = true) -> void:
 	_tile.erase(g)
 	_hp_tile.erase(g)
 	_padam_tanda.erase(g)
@@ -672,6 +678,13 @@ func _buang_tile(g: Vector2i) -> void:
 	if zon != null and is_instance_valid(zon) and zon != nod_tile:
 		zon.queue_free()
 	_zon_lantai.erase(g)
+	# Dinding/pintu yang berdiri di atas lantai: lantai itu muncul balik
+	# selepas struktur di atasnya dirobohkan atau dimusnahkan.
+	if pulih_lantai and _lantai_bawah.has(g):
+		_lantai_bawah.erase(g)
+		_tile[g] = JENIS_LANTAI
+		_hp_tile[g] = HP_LANTAI
+		_bina_zon_lantai(g)
 
 # ==========================================
 # SIMPAN / MUAT TILE
@@ -680,7 +693,12 @@ func _buang_tile(g: Vector2i) -> void:
 func dapatkan_data_save() -> Dictionary:
 	var senarai: Array = []
 	for g in _tile:
-		senarai.append({"x": g.x, "y": g.y, "jenis": int(_tile[g]), "hp": hp_tile(g)})
+		var entri_tile: Dictionary = {"x": g.x, "y": g.y, "jenis": int(_tile[g]), "hp": hp_tile(g)}
+		# Lantai di bawah dinding/pintu diingati supaya ia muncul balik selepas
+		# struktur itu dirobohkan walaupun selepas muat semula simpanan.
+		if _lantai_bawah.has(g):
+			entri_tile["lantai"] = true
+		senarai.append(entri_tile)
 	var senarai_rancang: Array = []
 	for g in _rancang:
 		var entri: Dictionary = {"x": g.x, "y": g.y, "jenis": int(_rancang[g])}
@@ -718,6 +736,8 @@ func muat_data_save(data: Dictionary) -> void:
 		var g := Vector2i(int(item.get("x", 0)), int(item.get("y", 0)))
 		_tile[g] = jenis
 		_hp_tile[g] = clampi(int(item.get("hp", hp_maks_tile(jenis))), 1, hp_maks_tile(jenis))
+		if bool(item.get("lantai", false)) and jenis != JENIS_LANTAI:
+			_lantai_bawah[g] = true
 		_bina_kolider(g, jenis)
 	# Pulihkan tanda nyahbina (hanya untuk tile siap yang wujud).
 	for item in data.get("padam_tanda", []):
@@ -892,6 +912,9 @@ func bilangan_tile(jenis: int = JENIS_LANTAI) -> int:
 	for g in _tile:
 		if int(_tile[g]) == jenis:
 			jumlah += 1
+	# Lantai di bawah dinding/pintu masih lantai, jadi ia dikira juga.
+	if jenis == JENIS_LANTAI:
+		jumlah += _lantai_bawah.size()
 	return jumlah
 
 
@@ -1162,12 +1185,16 @@ func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 	var jenis := int(_rancang[sasaran])
 	_rancang.erase(sasaran)
 	_bina_kemajuan.erase(sasaran)
+	var ada_lantai_bawah: bool = int(_tile.get(sasaran, -1)) == JENIS_LANTAI
 	_tile[sasaran] = jenis
 	_hp_tile[sasaran] = hp_maks_tile(jenis)
 	# Dinding/pintu mengambil tempat lantai di sel yang sama: buang zon bina
-	# perabot lantai lama dahulu supaya tiada zon tertinggal di bawah dinding.
+	# perabot lantai lama dahulu supaya tiada zon tertinggal di bawah dinding,
+	# tetapi ingat lantai itu supaya ia muncul balik bila struktur dirobohkan.
 	if jenis != JENIS_LANTAI:
 		_buang_zon_lantai(sasaran)
+		if ada_lantai_bawah:
+			_lantai_bawah[sasaran] = true
 	_bina_kolider(sasaran, jenis)
 	_status(NAMA_JENIS[jenis] + " built")
 	_bunyi("bina_siap", to_global(_tengah_sel(sasaran)), ISIPADU_BUNYI_SIAP)
