@@ -240,6 +240,9 @@ func cuba_bina() -> void:
 		boleh = hologram_aktif.boleh_pasang
 
 	if not boleh:
+		# Bunyi tolakan yang sama macam plan wall/floor, supaya tap di tempat
+		# tidak sah terasa ditolak dan bukan sekadar tiada tindak balas.
+		_bunyi_gagal()
 		print("Bina: tak boleh di sini (merah)")
 		return
 
@@ -251,9 +254,19 @@ func cuba_bina() -> void:
 	# mulakan() gagal bila tapak sudah diduduki rancangan lain (tak boleh
 	# bertindih). Preview kekal dalam mod bina supaya pemain boleh pindahkan.
 	if not bool(rancangan.mulakan()):
+		_bunyi_gagal()
 		print("Bina: tempat ini sudah ada rancangan lain")
 		return
 	lepas_preview_rancangan()
+
+# Bunyi "rancang_gagal" di posisi preview: isyarat tap ditolak kerana tempat
+# itu merah (bukan di atas lantai, kena halangan atau bertindih plan lain).
+func _bunyi_gagal() -> void:
+	if not is_instance_valid(hologram_aktif):
+		return
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("rancang_gagal", hologram_aktif.global_position, -7.0)
 
 # Butang bangunan: tekan jenis yang SAMA = batal, jenis LAIN = tukar preview.
 func tukar_atau_batal_pembinaan(laluan_preview: String, laluan_actual: String) -> void:
