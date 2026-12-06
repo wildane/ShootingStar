@@ -38,6 +38,12 @@ const LAYER_HALANGAN: int = 2 | 8
 # Layer 3 (nilai 4) = zon bina. Preview perabot hanya boleh dipasang bila
 # ia bertindih dengan zon ini.
 const LAYER_ZON_BINA: int = 4
+# Layer 1 (nilai 1) = badan perabot siap (Turret, Solar Module, Smelter...).
+# Badan perabot diletak pada layer 1 | 2, jadi sel grid yang bertindih dengan
+# perabot tidak boleh dijadikan lantai/dinding/pintu. Pemain juga layer 1,
+# jadi badan pemain ditapis melalui kumpulan "Player".
+const MASK_BADAN_PERABOT: int = 1
+const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
 const JARAK_BUKA_PINTU: float = 22.0
 
 # Pembinaan / nyahbina: tile dirancang (hijau/merah) dahulu, kemudian dibina
@@ -485,7 +491,9 @@ func letak(g: Vector2i) -> bool:
 	if _mod == JENIS_REPAIR:
 		return tanda_baiki(g)
 	if not boleh_bina(g):
-		if _mod == JENIS_DINDING or _mod == JENIS_PINTU:
+		if ada_perabot_di_sel(g):
+			_status("Can't build here: furniture is in the way")
+		elif _mod == JENIS_DINDING or _mod == JENIS_PINTU:
 			_status("Can't build here: %s must stand on a built floor" % NAMA_JENIS[_mod])
 		else:
 			_status("Can't build here: must be on the asteroid and touch your base")
@@ -921,6 +929,11 @@ func bilangan_tile(jenis: int = JENIS_LANTAI) -> int:
 func boleh_bina(g: Vector2i) -> bool:
 	if _rancang.has(g):
 		return false
+	# Perabot bukan tile grid, jadi ia tidak wujud dalam _tile/_rancang. Tanpa
+	# semakan ini pemain boleh membina dinding di dalam perabot atau meletak
+	# lantai di bawah Solar Module.
+	if ada_perabot_di_sel(g):
+		return false
 	var jenis_lama: int = int(_tile[g]) if _tile.has(g) else -1
 	if _mod == JENIS_DINDING or _mod == JENIS_PINTU:
 		# Dinding dan pintu mesti berdiri di atas lantai sedia ada, bukan terus
@@ -936,6 +949,42 @@ func boleh_bina(g: Vector2i) -> bool:
 	for arah: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
 		var jiran: Vector2i = g + arah
 		if _tile.has(jiran) or _rancang.has(jiran):
+			return true
+	return false
+
+# Adakah sel grid ini diduduki perabot - sama ada yang sudah siap didirikan
+# atau yang masih berstatus rancangan (kad hijau)? Semakan dibuat pada ruang
+# dunia, kerana perabot boleh lebih besar daripada satu sel dan tidak disimpan
+# dalam grid.
+func ada_perabot_di_sel(g: Vector2i) -> bool:
+	var tengah := to_global(_tengah_sel(g))
+	var sel := Rect2(tengah - Vector2(SAIZ_SEL, SAIZ_SEL) * 0.5, Vector2(SAIZ_SEL, SAIZ_SEL))
+
+	# 1. Rancangan perabot yang sudah diletak tetapi belum dibina.
+	for nod in get_tree().get_nodes_in_group(RANCANGAN_PERABOT.KUMPULAN_RANCANGAN):
+		if not is_instance_valid(nod):
+			continue
+		var tapak: Rect2 = RANCANGAN_PERABOT.tapak_dunia(nod)
+		if tapak.size.x > 0.0 and tapak.size.y > 0.0 and tapak.intersects(sel):
+			return true
+
+	# 2. Perabot siap: imbas badan fizik pada layer perabot di kawasan sel ini.
+	var ruang := get_world_2d().direct_space_state
+	if ruang == null:
+		return false
+	var bentuk := RectangleShape2D.new()
+	bentuk.size = sel.size
+	var params := PhysicsShapeQueryParameters2D.new()
+	params.shape = bentuk
+	params.transform = Transform2D(0.0, tengah)
+	params.collision_mask = MASK_BADAN_PERABOT
+	params.collide_with_bodies = true
+	params.collide_with_areas = false
+	for hasil in ruang.intersect_shape(params, 8):
+		var badan := hasil.get("collider") as Node
+		# Pemain juga berada pada layer 1: dia tidak sepatutnya menghalang
+		# pembinaan di bawah kakinya sendiri.
+		if badan != null and is_instance_valid(badan) and not badan.is_in_group("Player"):
 			return true
 	return false
 
