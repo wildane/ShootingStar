@@ -18,6 +18,9 @@ const KESAN_RETAK := preload("res://scene/level_3/build_system/KesanRetak.gd")
 
 const KUNCI_HP: String = "hp_serangan"
 const KUNCI_MAKS: String = "hp_sasaran_maks"
+## Ditanda selagi animasi baiki berjalan: bahan sudah ditolak tetapi HP belum
+## dipulihkan, jadi panel baiki mesti menyembunyikan butang Repair.
+const KUNCI_SEDANG: String = "sedang_dibaiki"
 ## HP lalai perabot, sama dengan HuskLurkerRaider.hp_perabot.
 const HP_LALAI: int = 2
 
@@ -97,9 +100,16 @@ static func bilangan_dalam_beg(perabot: Node, id_barang: String) -> int:
 	return 0
 
 
-# Tolak bahan baiki, pulihkan HP penuh dan buang bar HP lama.
-static func baiki(perabot: Node) -> bool:
-	if not rosak(perabot):
+# Adakah animasi baiki sedang berjalan pada perabot ini?
+static func sedang_dibaiki(perabot: Node) -> bool:
+	return is_instance_valid(perabot) and perabot.has_meta(KUNCI_SEDANG)
+
+
+# Mula kerja baiki: tolak bahan sekarang, tetapi HP hanya dipulihkan selepas
+# animasi tamat (selesaikan_baiki). Sama macam dinding: kos ditolak bila kerja
+# bermula, bukan selepas siap.
+static func mula_baiki(perabot: Node) -> bool:
+	if not rosak(perabot) or sedang_dibaiki(perabot):
 		return false
 	var kos: Array = kos_repair(perabot)
 	if not cukup_bahan(perabot, kos):
@@ -111,7 +121,24 @@ static func baiki(perabot: Node) -> bool:
 		inv.call("tolak_item", str(data.get("id", "")), int(data.get("diperlukan", 0)))
 	if perabot is Node2D:
 		BAHAN.papar_iklan(kos, (perabot as Node2D).global_position + Vector2(0.0, -10.0), perabot, -1)
+	perabot.set_meta(KUNCI_SEDANG, true)
+	return true
+
+
+# Tamatkan kerja baiki: pulihkan HP penuh dan buang bar HP serta retak lama.
+static func selesaikan_baiki(perabot: Node) -> bool:
+	if not is_instance_valid(perabot):
+		return false
+	if perabot.has_meta(KUNCI_SEDANG):
+		perabot.remove_meta(KUNCI_SEDANG)
 	perabot.set_meta(KUNCI_HP, hp_maks(perabot))
 	BAR_HP.buang(perabot)
 	KESAN_RETAK.buang(perabot)
 	return true
+
+
+# Tolak bahan baiki, pulihkan HP penuh dan buang bar HP lama (serta-merta).
+static func baiki(perabot: Node) -> bool:
+	if not mula_baiki(perabot):
+		return false
+	return selesaikan_baiki(perabot)

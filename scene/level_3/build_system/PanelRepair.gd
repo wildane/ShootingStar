@@ -8,6 +8,9 @@ extends VBoxContainer
 ## diserang lagi.
 
 const RepairRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
+const AnimasiBaikiRef := preload("res://scene/level_3/build_system/AnimasiBaiki.gd")
+## Kedudukan bar kemajuan di atas perabot (unit tempatan perabot).
+const OFSET_BAR: Vector2 = Vector2(0.0, -14.0)
 
 const WARNA_CUKUP: Color = Color(0.5, 0.95, 0.62, 1.0)
 const WARNA_KURANG: Color = Color(1.0, 0.44, 0.44, 1.0)
@@ -74,6 +77,10 @@ func segarkan() -> void:
 	if not RepairRef.rosak(perabot):
 		visible = false
 		return
+	# Sedang dianimasikan baiki: kerja berjalan di dunia, bukan di menu.
+	if RepairRef.sedang_dibaiki(perabot):
+		visible = false
+		return
 	visible = true
 	var kos: Array = RepairRef.kos_repair(perabot)
 	_bina_slot(kos)
@@ -132,10 +139,57 @@ func _bina_slot(kos: Array) -> void:
 		_slot.append({"ikon": ikon, "label": label})
 
 
+# Repair ditekan: menu terus ditutup, kemudian kerja baiki berjalan di dunia
+# dengan bar kemajuan dan bunyi kerja (sama macam dinding/lantai).
 func _on_butang_pressed() -> void:
 	if perabot == null or not is_instance_valid(perabot):
 		return
-	if not RepairRef.baiki(perabot):
+	# Bahan ditolak di sini; HP dipulihkan hanya selepas animasi tamat.
+	if not RepairRef.mula_baiki(perabot):
 		return
+	_tutup_menu()
+	# Panel disembunyikan (kerja sedang berjalan) supaya butang tak boleh
+	# ditekan dua kali semasa animasi.
+	segarkan()
+	_mula_animasi()
+
+# Tutup menu perabot supaya animasi baiki di dunia kelihatan.
+func _tutup_menu() -> void:
+	if not is_instance_valid(perabot):
+		return
+	var menu: Node = perabot.find_child("MenuUI", true, false)
+	if menu is CanvasItem:
+		(menu as CanvasItem).hide()
+	_bunyi("menu_tutup", -7.0)
+
+# Bunyi melalui /root/Sfx supaya ujian headless tanpa autoload tidak gagal.
+func _bunyi(nama: String, isipadu_db: float) -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan"):
+		sfx.mainkan(nama, isipadu_db)
+
+func _mula_animasi() -> void:
+	var animasi = AnimasiBaikiRef.new()
+	animasi.name = "AnimasiBaiki"
+	animasi.position = _ofset_bar()
+	perabot.add_child(animasi)
+	animasi.selesai.connect(_on_animasi_selesai)
+
+# Bar kemajuan diletak sedikit di atas hujung atas sprite perabot, supaya
+# tidak menutup imej perabot (peti 2x2 lebih tinggi daripada turret).
+func _ofset_bar() -> Vector2:
+	var sprite = perabot.get("sprite")
+	if sprite is Sprite2D and sprite.texture != null:
+		var kotak: Rect2 = (sprite as Sprite2D).get_rect()
+		var xf: Transform2D = (sprite as Sprite2D).transform
+		var kiri: Vector2 = xf * kotak.position
+		var kanan: Vector2 = xf * Vector2(kotak.end.x, kotak.position.y)
+		return Vector2(0.0, minf(kiri.y, kanan.y) - 8.0)
+	return OFSET_BAR
+
+func _on_animasi_selesai() -> void:
+	if perabot == null or not is_instance_valid(perabot):
+		return
+	RepairRef.selesaikan_baiki(perabot)
 	segarkan()
 	selesai_baiki.emit()

@@ -131,8 +131,17 @@ func _jalan() -> void:
 	panel.segarkan()
 	_semak(butang != null and not butang.disabled, "butang Repair hidup bila bahan cukup")
 	butang.pressed.emit()
-	_semak(not REPAIR.rosak(perabot), "tekan butang Repair memulihkan HP")
-	_semak(not panel.visible, "panel Repair tersembunyi selepas baiki")
+	# Tekan Repair: bahan ditolak dan animasi baiki bermula dahulu, HP hanya
+	# pulih selepas animasi tamat (sama macam kerja baiki dinding).
+	_semak(REPAIR.sedang_dibaiki(perabot), "tekan butang Repair memulakan animasi baiki")
+	_semak(REPAIR.hp_baki(perabot) == 1, "HP belum pulih semasa animasi berjalan")
+	_semak(not panel.visible, "panel Repair tersembunyi semasa animasi baiki")
+	var masa_tunggu: float = 0.0
+	while REPAIR.sedang_dibaiki(perabot) and masa_tunggu < 4.0:
+		await create_timer(0.05).timeout
+		masa_tunggu += 0.05
+	_semak(not REPAIR.rosak(perabot), "HP pulih penuh selepas animasi baiki tamat")
+	_semak(not perabot.has_meta("sedang_dibaiki"), "tanda sedang_dibaiki dibuang selepas siap")
 
 	# --- 8. Demolish: perabot penuh pulangkan bahan, perabot rosak tidak ---
 	var adegan_meja := load("res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn")
