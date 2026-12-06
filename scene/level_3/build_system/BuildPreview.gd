@@ -75,7 +75,10 @@ func _ready() -> void:
 
 	if area_penderia:
 		area_penderia.monitoring = true
-		area_penderia.monitorable = false
+		# monitorable mesti kekal true: jika dimatikan, Godot tidak mendaftarkan
+		# area ini untuk pengesanan badan dan get_overlapping_bodies() sentiasa
+		# kosong, jadi preview boleh diletak bertindan dengan perabot siap.
+		area_penderia.monitorable = true
 		
 	ekstrak_info_bahan_manual()
 	_sediakan_label_info()
