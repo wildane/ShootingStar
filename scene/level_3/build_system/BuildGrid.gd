@@ -291,7 +291,24 @@ func _tukar_buka() -> void:
 	if _buka:
 		_batal()
 	else:
+		# Hanya satu sistem bina boleh aktif: preview perabot yang masih
+		# mengikut kursor mesti dibatalkan sebelum menu tile dibuka, kalau
+		# tidak tap dunia meletak plan perabot dan plan tile serentak.
+		_batal_preview_perabot()
 		_set_buka(true)
+
+# Batalkan preview perabot (BuildManager) yang masih aktif. BuildManager
+# dipanggil melalui /root supaya ujian headless tanpa autoload tidak gagal.
+func _batal_preview_perabot() -> void:
+	var bm := get_node_or_null("/root/BuildManager")
+	if bm != null and bm.mod_pembinaan and bm.has_method("batal_pembinaan"):
+		bm.batal_pembinaan()
+
+# Dipanggil BuildManager bila pemain memilih perabot: tutup mod bina tile
+# supaya tidak ada dua sistem bina berjalan pada masa yang sama.
+func tutup_mod() -> void:
+	if _buka or _mod >= 0:
+		_batal()
 
 func _set_buka(buka: bool) -> void:
 	_buka = buka
@@ -372,6 +389,8 @@ func _pilih(jenis: int) -> void:
 	if _mod == jenis:
 		_batal()
 		return
+	# Perabot dan tile tidak boleh dibina serentak.
+	_batal_preview_perabot()
 	_mod = jenis
 	mod_aktif = true
 	_ada_hantu = false

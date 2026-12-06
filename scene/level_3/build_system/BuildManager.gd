@@ -33,6 +33,10 @@ var _tekan_atas_ui_preview: bool = false
 func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_group: String = ""):
 	# 1. Bersihkan sebarang mod binaan lama yang tersangkut
 	tamatkan_pembinaan()
+
+	# Hanya satu sistem bina boleh aktif: tutup mod bina tile (BuildGrid)
+	# supaya plan lantai/dinding tidak berjalan serentak dengan perabot.
+	_tutup_mod_grid()
 	
 	# NOTA: Kita tidak lagi mengambil butang confirm/cancel statik lama dari current_scene
 	# kerana skrip fabricator_preview kini sudah mempunyai butang terapungnya sendiri.
@@ -100,6 +104,13 @@ func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_grou
 	# Mengelakkan pepijat (bug) klik berganda pada skrin peranti pintar
 	boleh_terima_sentuhan = false
 	get_tree().create_timer(0.2).timeout.connect(func(): boleh_terima_sentuhan = true)
+
+# Tutup mod bina tile (BuildGrid) jika sedang aktif. BuildGrid dicari
+# melalui kumpulan supaya BuildManager tidak bergantung pada laluan nod.
+func _tutup_mod_grid() -> void:
+	for grid in get_tree().get_nodes_in_group("BuildGrid"):
+		if grid.has_method("tutup_mod"):
+			grid.tutup_mod()
 
 # ==========================================================
 # 🛡️ JARING KESELAMATAN
