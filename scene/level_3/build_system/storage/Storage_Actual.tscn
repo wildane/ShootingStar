@@ -51,10 +51,12 @@ layout_mode = 2
 alignment = 1
 theme_override_constants/separation = 3
 
-[node name="Title" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
+[node name="Carian" type="LineEdit" parent="CanvasLayer/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 22)
 layout_mode = 2
-text = "Storage"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 10
+placeholder_text = " Search..."
+clear_button_enabled = true
 
 [node name="LabelSimpanan" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2
@@ -71,6 +73,29 @@ layout_mode = 2
 size_flags_horizontal = 3
 alignment = 1
 
+[node name="PagerSimpanan" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="SebelumSimpanan" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan"]
+custom_minimum_size = Vector2(30, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 9
+text = "<"
+
+[node name="HalamanSimpanan" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 8
+text = "1/1"
+vertical_alignment = 1
+
+[node name="SelepasSimpanan" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan"]
+custom_minimum_size = Vector2(30, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 9
+text = ">"
+
 [node name="LabelBeg" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2
 text = "INVENTORY"
@@ -85,6 +110,29 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 alignment = 1
+
+[node name="PagerBeg" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="SebelumBeg" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/PagerBeg"]
+custom_minimum_size = Vector2(30, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 9
+text = "<"
+
+[node name="HalamanBeg" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/PagerBeg"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 8
+text = "1/1"
+vertical_alignment = 1
+
+[node name="SelepasBeg" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/PagerBeg"]
+custom_minimum_size = Vector2(30, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 9
+text = ">"
 
 [node name="Keterangan" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
 custom_minimum_size = Vector2(0, 50)

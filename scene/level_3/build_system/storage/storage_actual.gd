@@ -19,18 +19,18 @@ const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 
-## Grid 10 kolum x 6 baris. Saiz slot dikira sendiri supaya muat dalam panel.
-const KOLUM_GRID: int = 10
-const BARIS_GRID: int = 6
+## Grid 5 kolum x 4 baris setiap halaman. Saiz slot dikira sendiri supaya
+## muat dalam panel, jadi ikon boleh dibesarkan.
+const KOLUM_GRID: int = 5
+const BARIS_GRID: int = 4
+const SLOT_SESEHALAMAN: int = KOLUM_GRID * BARIS_GRID
 ## Jarak antara slot dan ruang simpanan untuk bar skrol menegak.
 const JIDAR_GRID: int = 2
 const JIDAR_SKROL: float = 10.0
 ## Had saiz slot (piksel) supaya ikon tidak terlalu besar atau terlalu kecil.
-const SAIZ_SLOT_MIN: float = 10.0
-const SAIZ_SLOT_MAKS: float = 26.0
-const SAIZ_SLOT_LALAI: float = 22.0
-## Bilangan slot minimum supaya grid nampak penuh walaupun peti kosong.
-const SLOT_MINIMUM: int = KOLUM_GRID * BARIS_GRID
+const SAIZ_SLOT_MIN: float = 12.0
+const SAIZ_SLOT_MAKS: float = 44.0
+const SAIZ_SLOT_LALAI: float = 32.0
 ## Sela masa maksimum antara dua tap pada slot yang sama (saat).
 const SELA_DOUBLE_TAP: float = 0.35
 ## Jarak jari/tetikus mesti bergerak sebelum ia dikira seretan (piksel).
@@ -73,6 +73,24 @@ class SlotGrid extends PanelContainer:
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
 @onready var butang_demolish = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
+@onready var carian: LineEdit = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/Carian")
+@onready var pager_simpanan: HBoxContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan")
+@onready var butang_sebelum_simpanan: Button = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan/SebelumSimpanan")
+@onready var label_halaman_simpanan: Label = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan/HalamanSimpanan")
+@onready var butang_selepas_simpanan: Button = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan/SelepasSimpanan")
+@onready var pager_beg: HBoxContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerBeg")
+@onready var butang_sebelum_beg: Button = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerBeg/SebelumBeg")
+@onready var label_halaman_beg: Label = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerBeg/HalamanBeg")
+@onready var butang_selepas_beg: Button = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/PagerBeg/SelepasBeg")
 
 ## Grid dibina dalam kod supaya isinya mudah dibina semula.
 var grid_simpanan: GridContainer = null
@@ -87,6 +105,10 @@ var _ukuran_slot: float = SAIZ_SLOT_LALAI
 ## Barang yang sedang dipaparkan dalam ruang Description.
 var _id_keterangan: String = ""
 var _dari_simpanan_keterangan: bool = false
+## Halaman grid semasa dan teks carian (menapis kedua-dua grid).
+var _halaman_simpanan: int = 0
+var _halaman_beg: int = 0
+var _teks_carian: String = ""
 ## Keadaan tap/seret semasa pada slot.
 var _slot_ditekan = null
 var _titik_mula: Vector2 = Vector2.ZERO
@@ -117,6 +139,15 @@ func _ready() -> void:
 		menu_ui.visibility_changed.connect(_on_menu_keterlihatan)
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
+	if carian: carian.text_changed.connect(_on_carian_berubah)
+	if butang_sebelum_simpanan:
+		butang_sebelum_simpanan.pressed.connect(_tukar_halaman_simpanan.bind(-1))
+	if butang_selepas_simpanan:
+		butang_selepas_simpanan.pressed.connect(_tukar_halaman_simpanan.bind(1))
+	if butang_sebelum_beg:
+		butang_sebelum_beg.pressed.connect(_tukar_halaman_beg.bind(-1))
+	if butang_selepas_beg:
+		butang_selepas_beg.pressed.connect(_tukar_halaman_beg.bind(1))
 
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv and inv.has_signal("inventory_dikemaskini"):
@@ -217,7 +248,7 @@ func _segarkan_repair() -> void:
 # 📋 GRID SIMPANAN / BEG
 # ==========================================================
 # Bina semula dua grid slot: isi peti (tiada had jenis) dan isi beg pemain.
-# Slot kosong pelengkap ditambah supaya setiap baris grid penuh.
+# Setiap grid memaparkan satu halaman 5 x 4 slot; halaman lain melalui pager.
 func _kemas_kini_senarai() -> void:
 	# Slot lama dibuang serta-merta: objeknya tidak sah selepas ini, jadi
 	# keadaan tap/seret perlu direset.
@@ -230,33 +261,24 @@ func _kemas_kini_senarai() -> void:
 				grid.remove_child(anak)
 				anak.queue_free()
 
-	if is_instance_valid(grid_simpanan):
-		for entri in simpanan:
-			grid_simpanan.add_child(_bina_slot(entri, true))
-		for _i in _bilangan_slot_kosong(simpanan.size()):
-			grid_simpanan.add_child(_bina_slot_kosong())
-
-	if is_instance_valid(grid_beg):
-		var inv = get_node_or_null("/root/InventoryManager")
-		var bilangan: int = 0
-		if inv != null:
-			for barang in inv.senarai_barang:
-				if typeof(barang) != TYPE_DICTIONARY:
-					continue
-				if int(barang.get("kuantiti", 0)) <= 0:
-					continue
-				grid_beg.add_child(_bina_slot(barang, false))
-				bilangan += 1
-		for _i in _bilangan_slot_kosong(bilangan):
-			grid_beg.add_child(_bina_slot_kosong())
+	var senarai_simpanan: Array = _senarai_simpanan_ditapis()
+	var senarai_beg: Array = _senarai_beg_ditapis()
+	_halaman_simpanan = _halaman_sah(_halaman_simpanan, senarai_simpanan.size())
+	_halaman_beg = _halaman_sah(_halaman_beg, senarai_beg.size())
+	_isi_grid(grid_simpanan, senarai_simpanan, _halaman_simpanan, true)
+	_isi_grid(grid_beg, senarai_beg, _halaman_beg, false)
+	_kemas_kini_pager(pager_simpanan, butang_sebelum_simpanan, label_halaman_simpanan,
+		butang_selepas_simpanan, senarai_simpanan.size(), _halaman_simpanan)
+	_kemas_kini_pager(pager_beg, butang_sebelum_beg, label_halaman_beg,
+		butang_selepas_beg, senarai_beg.size(), _halaman_beg)
 
 	# Jumlah barang mungkin berubah: Description sedia ada dikemas kini, bukan
 	# dikosongkan, supaya pemain nampak baki kepingan selepas pindah 1-1.
 	_segarkan_keterangan()
 
-# Saiz slot dikira daripada ruang sebenar panel: 10 kolum x 6 baris mesti muat,
+# Saiz slot dikira daripada ruang sebenar panel: 5 kolum x 4 baris mesti muat,
 # jadi panel kecil automatik dapat slot lebih kecil. Ruang bar skrol disimpan
-# awal supaya grid tidak terpotong bila kandungan melebihi 6 baris.
+# awal supaya grid tidak terpotong kalau kandungan melebihi satu halaman.
 func _kira_ukuran_slot() -> float:
 	var rujukan: ScrollContainer = scroll_simpanan
 	if not is_instance_valid(rujukan):
@@ -280,7 +302,7 @@ func _saiz_hantu() -> Vector2:
 	return Vector2(_ukuran_slot, _ukuran_slot) + Vector2(6, 6)
 
 func _jidar_ikon_slot() -> int:
-	return maxi(1, int(round(_ukuran_slot * 0.2)))
+	return maxi(1, int(round(_ukuran_slot * 0.1)))
 
 func _saiz_fon_slot() -> int:
 	return clampi(int(round(_ukuran_slot * 0.33)), 5, 9)
@@ -294,14 +316,81 @@ func _on_grid_resized() -> void:
 		return
 	_kemas_kini_senarai()
 
-# Bilangan slot kosong supaya grid ada sekurang-kurangnya SLOT_MINIMUM slot
-# dan setiap baris penuh.
-func _bilangan_slot_kosong(terisi: int) -> int:
-	var jumlah: int = maxi(terisi, SLOT_MINIMUM)
-	var baki: int = jumlah % KOLUM_GRID
-	if baki != 0:
-		jumlah += KOLUM_GRID - baki
-	return jumlah - terisi
+# Carian menapis kedua-dua grid: nama barang mesti mengandungi teks carian.
+func _sepadan_carian(nama: String) -> bool:
+	return _teks_carian.is_empty() or _teks_carian in nama.to_lower()
+
+func _senarai_simpanan_ditapis() -> Array:
+	var hasil: Array = []
+	for entri in simpanan:
+		if _sepadan_carian(str(entri.get("nama", ""))):
+			hasil.append(entri)
+	return hasil
+
+func _senarai_beg_ditapis() -> Array:
+	var hasil: Array = []
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return hasil
+	for barang in inv.senarai_barang:
+		if typeof(barang) != TYPE_DICTIONARY:
+			continue
+		if int(barang.get("kuantiti", 0)) <= 0:
+			continue
+		if _sepadan_carian(str(barang.get("nama", ""))):
+			hasil.append(barang)
+	return hasil
+
+func _bilangan_halaman(jumlah: int) -> int:
+	return maxi(1, ceili(float(jumlah) / float(SLOT_SESEHALAMAN)))
+
+func _halaman_sah(halaman: int, jumlah: int) -> int:
+	return clampi(halaman, 0, _bilangan_halaman(jumlah) - 1)
+
+# Satu halaman grid: slot berisi untuk barang halaman ini dan slot kosong
+# selebihnya, supaya grid sentiasa 5 x 4 dan saiz ikon tidak berubah.
+func _isi_grid(grid: GridContainer, senarai: Array, halaman: int, dari_simpanan: bool) -> void:
+	if not is_instance_valid(grid):
+		return
+	var mula: int = halaman * SLOT_SESEHALAMAN
+	for i in range(SLOT_SESEHALAMAN):
+		var indeks: int = mula + i
+		if indeks < senarai.size():
+			grid.add_child(_bina_slot(senarai[indeks], dari_simpanan))
+		else:
+			grid.add_child(_bina_slot_kosong())
+
+# Pager sentiasa memakan satu baris supaya tinggi menu (dan saiz ikon) tidak
+# berubah; anak panah hanya aktif bila ada lebih daripada satu halaman.
+func _kemas_kini_pager(pager, butang_sebelum, label_halaman, butang_selepas,
+		jumlah: int, halaman: int) -> void:
+	if not is_instance_valid(pager):
+		return
+	var jumlah_halaman: int = _bilangan_halaman(jumlah)
+	if is_instance_valid(label_halaman):
+		label_halaman.text = "%d/%d" % [halaman + 1, jumlah_halaman]
+	if is_instance_valid(butang_sebelum):
+		butang_sebelum.disabled = halaman <= 0
+	if is_instance_valid(butang_selepas):
+		butang_selepas.disabled = halaman >= jumlah_halaman - 1
+
+func _on_carian_berubah(teks: String) -> void:
+	_teks_carian = teks.strip_edges().to_lower()
+	_halaman_simpanan = 0
+	_halaman_beg = 0
+	_slot_tap_terakhir = null
+	_kemas_kini_senarai()
+
+func _tukar_halaman_simpanan(langkah: int) -> void:
+	_halaman_simpanan = _halaman_sah(_halaman_simpanan + langkah,
+		_senarai_simpanan_ditapis().size())
+	_kemas_kini_senarai()
+	Sfx.mainkan("klik", -8.0)
+
+func _tukar_halaman_beg(langkah: int) -> void:
+	_halaman_beg = _halaman_sah(_halaman_beg + langkah, _senarai_beg_ditapis().size())
+	_kemas_kini_senarai()
+	Sfx.mainkan("klik", -8.0)
 
 # Satu slot grid: ikon kecil di tengah dan jumlah di penjuru bawah kanan.
 func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
@@ -738,6 +827,11 @@ func _on_body_exited(body: Node2D):
 func _on_menu_keterlihatan() -> void:
 	if menu_ui == null or not menu_ui.visible:
 		_selesai_seret()
+		_halaman_simpanan = 0
+		_halaman_beg = 0
+		if is_instance_valid(carian):
+			carian.text = ""
+		_teks_carian = ""
 
 # ==========================================================
 # 🖱️ INPUT: SERETAN SLOT DAN KLIK PERABOT
