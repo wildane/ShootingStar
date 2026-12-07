@@ -2,10 +2,11 @@ extends StaticBody2D
 
 ## Storage: perabot simpanan bersaiz 2x2 jubin lantai (4 tile).
 ##
-## Pemain berdiri dekat dan tap peti untuk buka menu simpanan: barang dari beg
-## boleh dimasukkan (Store) dan diambil balik (Take). Kandungan disimpan di
-## dalam nod ini, jadi bila peti dimusnahkan raider atau dirobohkan pemain,
-## semua barang di dalamnya hilang terus - ia bukan peti selamat.
+## Pemain berdiri dekat dan tap peti untuk buka menu simpanan. Isi peti dan beg
+## dipaparkan sebagai grid slot macam menu inventori: tap slot peti untuk ambil
+## barang, tap slot beg untuk simpan barang. Kandungan disimpan di dalam nod ini,
+## jadi bila peti dimusnahkan raider atau dirobohkan pemain, semua barang di
+## dalamnya hilang terus - ia bukan peti selamat.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
@@ -15,20 +16,25 @@ const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 ## Maksimum jenis barang yang boleh disimpan. Satu slot = satu jenis, bukan
 ## satu keping: 200 Steel dalam satu slot tetap dikira satu slot.
 const SLOT_MAKS: int = 8
+## Grid slot: saiz satu slot (piksel) dan bilangan slot setiap baris.
+const UKURAN_SLOT: Vector2 = Vector2(32, 32)
+const KOLUM_GRID: int = 4
 ## Sela minimum antara dua tap pada perabot (saat).
 const SELA_MASA_MINIMUM: float = 0.2
 const WARNA_TEKS_REDUP: Color = Color(0.62, 0.78, 0.88, 1.0)
 const WARNA_AMARAN: Color = Color(1.0, 0.55, 0.5, 1.0)
+const WARNA_SLOT: Color = Color(0.054, 0.145, 0.211, 0.8)
+const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 @onready var area_penderia: Area2D = get_node_or_null("Area2D")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 @onready var label_status = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/LabelStatus")
-@onready var baris_simpanan: VBoxContainer = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan/BarisSimpanan")
-@onready var baris_beg: VBoxContainer = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/ScrollBeg/BarisBeg")
+@onready var grid_simpanan: GridContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan/CenterSimpanan/GridSimpanan")
+@onready var grid_beg: GridContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/ScrollBeg/CenterBeg/GridBeg")
 @onready var butang_tutup = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
 @onready var butang_demolish = get_node_or_null(
@@ -81,86 +87,108 @@ func _segarkan_repair() -> void:
 		_panel_repair.segarkan()
 
 # ==========================================================
-# 📋 SENARAI SIMPANAN / BEG
+# 📋 GRID SIMPANAN / BEG
 # ==========================================================
-# Bina semula dua senarai: barang dalam peti (butang Take) dan barang dalam
-# beg pemain (butang Store). Hanya dipanggil bila kandungan berubah, bukan
+# Bina semula dua grid slot: isi peti (lengkap SLOT_MAKS slot, kosong disorot
+# gelap) dan isi beg pemain. Hanya dipanggil bila kandungan berubah, bukan
 # setiap frame.
 func _kemas_kini_senarai() -> void:
-	if is_instance_valid(baris_simpanan):
-		for anak in baris_simpanan.get_children():
-			anak.queue_free()
-	if is_instance_valid(baris_beg):
-		for anak in baris_beg.get_children():
-			anak.queue_free()
+	for grid in [grid_simpanan, grid_beg]:
+		if is_instance_valid(grid):
+			for anak in grid.get_children():
+				# Tanggalkan serta-merta supaya slot lama tak bertindih dengan
+				# slot baharu dalam frame yang sama.
+				grid.remove_child(anak)
+				anak.queue_free()
 
-	if is_instance_valid(baris_simpanan):
-		if simpanan.is_empty():
-			baris_simpanan.add_child(_label_kosong("Nothing stored"))
-		for entri in simpanan:
-			baris_simpanan.add_child(
-				_bina_baris(entri, "Take", _ambil.bind(str(entri.get("id", "")))))
+	if is_instance_valid(grid_simpanan):
+		for i in SLOT_MAKS:
+			if i < simpanan.size():
+				var entri: Dictionary = simpanan[i]
+				grid_simpanan.add_child(_bina_slot(
+					entri, true, _ambil.bind(str(entri.get("id", "")))))
+			else:
+				grid_simpanan.add_child(_bina_slot_kosong())
 
-	if is_instance_valid(baris_beg):
+	if is_instance_valid(grid_beg):
 		var inv = get_node_or_null("/root/InventoryManager")
-		var ada_barang: bool = false
+		var bilangan: int = 0
 		if inv != null:
 			for barang in inv.senarai_barang:
 				if typeof(barang) != TYPE_DICTIONARY:
 					continue
 				if int(barang.get("kuantiti", 0)) <= 0:
 					continue
-				ada_barang = true
-				baris_beg.add_child(
-					_bina_baris(barang, "Store", _simpan.bind(str(barang.get("id", "")))))
-		if not ada_barang:
-			baris_beg.add_child(_label_kosong("Backpack is empty"))
+				grid_beg.add_child(_bina_slot(
+					barang, false, _simpan.bind(str(barang.get("id", "")))))
+				bilangan += 1
+		# Slot kosong pelengkap supaya grid beg sentiasa nampak baris penuh.
+		var perlu_kosong: int = 0
+		if bilangan == 0:
+			perlu_kosong = KOLUM_GRID
+		elif bilangan % KOLUM_GRID != 0:
+			perlu_kosong = KOLUM_GRID - (bilangan % KOLUM_GRID)
+		for _i in perlu_kosong:
+			grid_beg.add_child(_bina_slot_kosong())
 
 	_papar_status()
 
-func _label_kosong(teks: String) -> Label:
-	var label := Label.new()
-	label.text = teks
-	label.add_theme_font_size_override("font_size", 8)
-	label.add_theme_color_override("font_color", WARNA_TEKS_REDUP)
-	return label
-
-# Satu baris barang: ikon, nama, kuantiti dan butang Store / Take.
-func _bina_baris(data: Dictionary, teks_butang: String, tindakan: Callable) -> HBoxContainer:
-	var baris := HBoxContainer.new()
-	baris.add_theme_constant_override("separation", 3)
+# Satu slot grid: ikon barang dan jumlah di penjuru bawah kanan.
+func _bina_slot(data: Dictionary, dari_simpanan: bool, tindakan: Callable) -> PanelContainer:
+	var slot := _bina_slot_kosong()
 
 	var ikon := TextureRect.new()
-	ikon.custom_minimum_size = Vector2(12, 12)
 	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tekstur = data.get("ikon")
 	if tekstur is Texture2D:
 		ikon.texture = tekstur
-	baris.add_child(ikon)
+	slot.add_child(ikon)
 
-	var nama := Label.new()
-	nama.text = str(data.get("nama", "Item"))
-	nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nama.clip_text = true
-	nama.add_theme_font_size_override("font_size", 8)
-	baris.add_child(nama)
-
-	var jumlah := Label.new()
-	jumlah.text = "x%d" % int(data.get("kuantiti", 0))
-	jumlah.custom_minimum_size = Vector2(30, 0)
+	var jumlah: Label = Label.new()
+	jumlah.text = str(int(data.get("kuantiti", 0)))
+	jumlah.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	jumlah.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	jumlah.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	jumlah.add_theme_font_size_override("font_size", 8)
-	jumlah.add_theme_color_override("font_color", WARNA_TEKS_REDUP)
-	baris.add_child(jumlah)
+	jumlah.add_theme_color_override("font_outline_color", Color.BLACK)
+	jumlah.add_theme_constant_override("outline_size", 4)
+	slot.add_child(jumlah)
 
-	var butang := Button.new()
-	butang.text = teks_butang
-	butang.focus_mode = Control.FOCUS_NONE
-	butang.add_theme_font_size_override("font_size", 8)
-	butang.pressed.connect(tindakan)
-	baris.add_child(butang)
-	return baris
+	slot.tooltip_text = "%s (x%d)\n%s" % [
+		str(data.get("nama", "Item")),
+		int(data.get("kuantiti", 0)),
+		"Click to take" if dari_simpanan else "Click to store",
+	]
+	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slot.gui_input.connect(_on_slot_gui_input.bind(tindakan))
+	return slot
+
+# Slot kosong: kotak gelap berbempel cyan, tiada tindakan.
+func _bina_slot_kosong() -> PanelContainer:
+	var slot := PanelContainer.new()
+	slot.custom_minimum_size = UKURAN_SLOT
+	slot.mouse_filter = Control.MOUSE_FILTER_STOP
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = WARNA_SLOT
+	gaya.border_color = WARNA_BINGKAI_SLOT
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	gaya.set_content_margin_all(2.0)
+	slot.add_theme_stylebox_override("panel", gaya)
+	return slot
+
+func _on_slot_gui_input(event: InputEvent, tindakan: Callable) -> void:
+	var klik: bool = (event is InputEventScreenTouch and event.pressed) or (
+		event is InputEventMouseButton
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and event.pressed)
+	if not klik:
+		return
+	# Klik slot tidak perlu sampai ke klik perabot di belakang menu.
+	get_viewport().set_input_as_handled()
+	tindakan.call()
 
 func _papar_status() -> void:
 	if not is_instance_valid(label_status):
@@ -256,7 +284,7 @@ func _laluan_ikon(ikon) -> String:
 	return ""
 
 func _on_inventori_berubah() -> void:
-	# Beg berubah semasa menu dibuka (item drop, craft): senarai perlu disegarkan.
+	# Beg berubah semasa menu dibuka (item drop, craft): grid perlu disegarkan.
 	if menu_ui != null and menu_ui.visible:
 		_kemas_kini_senarai()
 
