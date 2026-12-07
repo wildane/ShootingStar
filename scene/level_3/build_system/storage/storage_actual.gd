@@ -56,8 +56,12 @@ class SlotGrid extends PanelContainer:
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 @onready var label_status = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/LabelStatus")
-@onready var label_keterangan = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/LabelKeterangan")
+@onready var ikon_keterangan: TextureRect = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/IkonKeterangan")
+@onready var label_nama: Label = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/LabelNama")
+@onready var label_butiran: Label = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/LabelButiran")
 @onready var center_simpanan: HBoxContainer = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan/CenterSimpanan")
 @onready var center_beg: HBoxContainer = get_node_or_null(
@@ -456,15 +460,31 @@ func _selesai_seret() -> void:
 	if is_instance_valid(_sorotan_sasaran):
 		_sorotan_sasaran.visible = false
 
+# Ruang Description bersaiz tetap: ikon besar, nama dan butiran. Kandungan
+# berubah ikut barang tetapi tinggi ruang tidak, jadi grid tidak mengecil atau
+# membesar bila sesuatu slot ditekan.
 func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
-	if not is_instance_valid(label_keterangan):
+	if not is_instance_valid(label_nama):
 		return
-	label_keterangan.text = "Name: %s\nID: %s\nAmount: %d units\nLocation: %s" % [
-		str(data.get("nama", "Item")),
-		str(data.get("id", "-")),
-		int(data.get("kuantiti", 0)),
-		"Storage" if dari_simpanan else "Backpack",
-	]
+	var ikon = data.get("ikon")
+	if is_instance_valid(ikon_keterangan):
+		ikon_keterangan.texture = ikon if ikon is Texture2D else null
+	label_nama.text = str(data.get("nama", "Item"))
+	if is_instance_valid(label_butiran):
+		# Satu baris supaya butiran tidak terpotong bila ruang tetap 58 px.
+		label_butiran.text = "ID: %s  •  %d units  •  %s" % [
+			str(data.get("id", "-")),
+			int(data.get("kuantiti", 0)),
+			"Storage" if dari_simpanan else "Backpack",
+		]
+
+func _kosongkan_keterangan() -> void:
+	if is_instance_valid(ikon_keterangan):
+		ikon_keterangan.texture = null
+	if is_instance_valid(label_nama):
+		label_nama.text = TEKS_KETERANGAN_KOSONG
+	if is_instance_valid(label_butiran):
+		label_butiran.text = ""
 
 func _papar_status() -> void:
 	if not is_instance_valid(label_status):
@@ -522,8 +542,7 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + 1)
 	_dalam_pindah = false
 
-	if is_instance_valid(label_keterangan):
-		label_keterangan.text = TEKS_KETERANGAN_KOSONG
+	_kosongkan_keterangan()
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 

@@ -40,9 +40,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -132.0
-offset_top = -228.0
+offset_top = -234.0
 offset_right = 132.0
-offset_bottom = 228.0
+offset_bottom = 234.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -91,12 +91,38 @@ layout_mode = 2
 size_flags_horizontal = 3
 alignment = 1
 
-[node name="LabelKeterangan" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
-custom_minimum_size = Vector2(0, 40)
+[node name="Keterangan" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
-theme_override_font_sizes/font_size = 8
+mouse_filter = 2
+theme_override_constants/separation = 6
+clip_contents = true
+
+[node name="IkonKeterangan" type="TextureRect" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TeksKeterangan" type="VBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 1
+
+[node name="LabelNama" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
 text = "Tap a slot for details."
 autowrap_mode = 3
+max_lines_visible = 2
+
+[node name="LabelButiran" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 8
+autowrap_mode = 3
+max_lines_visible = 2
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2
