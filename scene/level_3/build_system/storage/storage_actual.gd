@@ -324,6 +324,13 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	jidar.add_child(ikon)
 	slot.add_child(jidar)
 
+	# Jumlah diletak di bucu kanan bawah slot. Label diletak dalam lapisan
+	# penuh slot dan teksnya diratakan ke kanan bawah, jadi angka sentiasa
+	# rapat pada bucu walaupun saiz slot berubah.
+	var lapisan := Control.new()
+	lapisan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(lapisan)
+
 	var jumlah := Label.new()
 	jumlah.text = str(int(data.get("kuantiti", 0)))
 	jumlah.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -331,8 +338,11 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	jumlah.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	jumlah.add_theme_font_size_override("font_size", _saiz_fon_slot())
 	jumlah.add_theme_color_override("font_outline_color", Color.BLACK)
-	jumlah.add_theme_constant_override("outline_size", 4)
-	slot.add_child(jumlah)
+	jumlah.add_theme_constant_override("outline_size", 2)
+	lapisan.add_child(jumlah)
+	# Label memenuhi lapisan slot dan teks dirapatkan ke kanan bawah, jadi
+	# angka sentiasa berada di bucu kanan bawah slot.
+	jumlah.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	slot.tooltip_text = str(data.get("nama", "Item"))
 	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
