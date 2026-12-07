@@ -1068,13 +1068,20 @@ func _bina_zon_lantai(g: Vector2i) -> void:
 # ==========================================
 # PEMBINAAN / NYAHBINA BERASASKAN JARAK
 # ==========================================
+# Sumber bahan bina: pemain (beg) dan Storage yang berada dalam kawasan bina
+# yang sama dengan pemain. Bina tile hanya berlaku bila pemain dekat tile itu.
+func _sumber_bahan() -> Node:
+	for nod in get_tree().get_nodes_in_group("Player"):
+		if is_instance_valid(nod):
+			return nod
+	return self
+
 func _ada_keluli(banyak: int = 1) -> bool:
-	var inv = get_node_or_null("/root/InventoryManager")
-	return inv != null and inv.bilangan_item(ID_KELULI) >= banyak
+	return BahanBinaan.bilangan_tersedia(_sumber_bahan(), ID_KELULI) >= banyak
 
 func _tolak_keluli(banyak: int = 1) -> bool:
-	var inv = get_node_or_null("/root/InventoryManager")
-	return inv != null and inv.tolak_item(ID_KELULI, banyak)
+	return BahanBinaan.tolak_bahan(_sumber_bahan(),
+		[{"id": ID_KELULI, "diperlukan": banyak}])
 
 # Pulangkan Steel ke beg. tambah_item hanya menambah 1 keping setiap panggilan,
 # jadi keping yang dipulangkan diulang satu demi satu.

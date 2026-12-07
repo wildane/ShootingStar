@@ -620,6 +620,36 @@ func _kosongkan_keterangan() -> void:
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
 
+# ==========================================================
+# 🔗 API BAHAN UNTUK SISTEM BINA / BAIKI / CRAFT
+# ==========================================================
+# Bilangan satu jenis bahan yang ada dalam peti.
+func bilangan_storan(id_barang: String) -> int:
+	var entri = _cari_entri(id_barang)
+	if entri == null:
+		return 0
+	return int(entri.get("kuantiti", 0))
+
+# Ambil sehingga `banyak` keping dari peti (bukan 1-1). Pulangkan bilangan
+# yang benar-benar diambil supaya pemanggil tahu bakinya.
+func ambil_storan(id_barang: String, banyak: int) -> int:
+	if banyak <= 0:
+		return 0
+	var entri = _cari_entri(id_barang)
+	if entri == null:
+		return 0
+	var ada: int = int(entri.get("kuantiti", 0))
+	var ambil: int = mini(ada, banyak)
+	if ambil <= 0:
+		return 0
+	entri.set("kuantiti", ada - ambil)
+	if int(entri.get("kuantiti", 0)) <= 0:
+		simpanan.erase(entri)
+	# Menu peti mungkin sedang dibuka: isinya perlu dikemas kini.
+	if menu_ui != null and menu_ui.visible and not _seret_aktif:
+		_kemas_kini_senarai()
+	return ambil
+
 # Entri simpanan untuk satu id barang (null jika belum ada).
 func _cari_entri(id: String):
 	for entri in simpanan:

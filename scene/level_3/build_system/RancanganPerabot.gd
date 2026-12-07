@@ -417,14 +417,12 @@ func _on_akar_input(event: InputEvent) -> void:
 func _segarkan_bahan() -> void:
 	if not is_instance_valid(_butang_bina):
 		return
-	var inv = get_node_or_null("/root/InventoryManager")
+	var sumber := get_parent()
 	var cukup := true
 	var kunci := ""
 	for baris in _baris:
 		var perlu: int = int(baris.get("perlu", 0))
-		var ada: int = 0
-		if inv != null and inv.has_method("bilangan_item"):
-			ada = int(inv.bilangan_item(str(baris.get("id", ""))))
+		var ada: int = BahanBinaan.bilangan_tersedia(sumber, str(baris.get("id", "")))
 		kunci += "%s:%d/%d;" % [str(baris.get("id", "")), ada, perlu]
 		if ada < perlu:
 			cukup = false
@@ -434,9 +432,7 @@ func _segarkan_bahan() -> void:
 	_kunci_bahan = kunci
 	for baris in _baris:
 		var perlu: int = int(baris.get("perlu", 0))
-		var ada: int = 0
-		if inv != null and inv.has_method("bilangan_item"):
-			ada = int(inv.bilangan_item(str(baris.get("id", ""))))
+		var ada: int = BahanBinaan.bilangan_tersedia(sumber, str(baris.get("id", "")))
 		var label = baris.get("label")
 		if label is Label:
 			label.text = "%d / %d" % [ada, perlu]
@@ -453,21 +449,24 @@ func _bina_sekarang() -> void:
 	var p := get_parent()
 	if p == null or not (p is Node2D) or _membina:
 		return
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv == null:
-		return
-	# Semak semua dahulu, baru tolak: tiada bahan ditolak separuh jalan.
+	# Bahan boleh datang dari beg atau dari Storage berdekatan.
+	var kos: Array = []
 	for baris in _baris:
-		if int(inv.bilangan_item(str(baris.get("id", "")))) < int(baris.get("perlu", 0)):
-			_segarkan_bahan()
-			return
+		kos.append({
+			"id": str(baris.get("id", "")),
+			"diperlukan": int(baris.get("perlu", 0)),
+		})
+	# Semak semua dahulu, baru tolak: tiada bahan ditolak separuh jalan.
+	if not BahanBinaan.cukup_bahan(p, kos):
+		_segarkan_bahan()
+		return
 	var laluan := str(p.get("fail_bangunan_sebenar_tscn"))
 	if load(laluan) == null:
 		return
 
 	tutup_kad()
-	for baris in _baris:
-		inv.tolak_item(str(baris.get("id", "")), int(baris.get("perlu", 0)))
+	if not BahanBinaan.tolak_bahan(p, kos):
+		return
 
 	_membina = true
 	_kemajuan = 0.0

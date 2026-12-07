@@ -558,10 +558,8 @@ func _muat_ikon(laluan: String) -> Texture2D:
 
 
 func _bahan_cukup(resipi: Dictionary) -> bool:
-	for bahan in resipi["bahan"]:
-		if _bilangan_dalam_beg(bahan["id"]) < int(bahan["kuantiti"]):
-			return false
-	return true
+	# Bahan boleh datang dari beg atau dari Storage berdekatan.
+	return BahanBinaan.cukup_bahan(self, resipi["bahan"])
 
 
 # Kemas kini kad resipi, kotak stats dan butang craft
@@ -602,7 +600,7 @@ func _kemas_kini_craft() -> void:
 				ikon.texture = _muat_ikon(str(data_bahan.get("ikon", "")))
 			var lbl: Label = kad["label_bahan"][j]
 			if lbl:
-				var ada := _bilangan_dalam_beg(str(data_bahan["id"]))
+				var ada := BahanBinaan.bilangan_tersedia(self, str(data_bahan["id"]))
 				var perlu := int(data_bahan["kuantiti"])
 				lbl.text = "%d/%d" % [perlu, ada]
 				lbl.add_theme_color_override("font_color", Color(0.5, 1.0, 0.55, 1.0) if ada >= perlu else Color(1.0, 0.45, 0.45, 1.0))
@@ -670,9 +668,9 @@ func _on_butang_craft_pressed() -> void:
 		print("Fabricator: InventoryManager tidak dijumpai!")
 		return
 
-	# 1. Potong bahan
-	for bahan in resipi["bahan"]:
-		inv.tolak_item(bahan["id"], int(bahan["kuantiti"]))
+	# 1. Potong bahan (beg dulu, kemudian Storage berdekatan)
+	if not BahanBinaan.tolak_bahan(self, resipi["bahan"]):
+		return
 
 	# 2. Masukkan hasil ke dalam beg (dron membuka pilihan dron di HUD).
 	# Resipi boleh tetapkan "hasil" untuk keluarkan lebih dari satu unit;

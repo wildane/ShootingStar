@@ -33,6 +33,90 @@ static func bahan_binaan(bangunan: Node) -> Array:
 	return _peta_bahan.get(laluan, [])
 
 
+# ==========================================================
+# 🧺 SUMBER BAHAN: BEG PEMAIN + STORAGE BERDEKATAN
+# ==========================================================
+## Radius "kawasan bina yang sama": peti Storage yang jaraknya dalam radius ini
+## daripada bangunan/stesen yang menggunakan bahan dikira berada di kawasan
+## yang sama, jadi bahannya boleh dipakai.
+const JARAK_STORAGE: float = 96.0
+
+
+# Semua Storage yang sah dalam kawasan bina yang sama dengan `sumber`.
+static func storan_berdekatan(sumber: Node) -> Array:
+	var hasil: Array = []
+	if not is_instance_valid(sumber) or not (sumber is Node2D):
+		return hasil
+	var pokok := sumber.get_tree()
+	if pokok == null:
+		return hasil
+	var pos: Vector2 = (sumber as Node2D).global_position
+	for nod in pokok.get_nodes_in_group("Furniture"):
+		if not is_instance_valid(nod) or nod == sumber or not (nod is Node2D):
+			continue
+		if not nod.has_method("bilangan_storan") or not nod.has_method("ambil_storan"):
+			continue
+		if (nod as Node2D).global_position.distance_to(pos) <= JARAK_STORAGE:
+			hasil.append(nod)
+	return hasil
+
+
+# Jumlah satu bahan yang boleh dipakai: beg pemain + Storage berdekatan.
+static func bilangan_tersedia(sumber: Node, id_barang: String) -> int:
+	if id_barang.is_empty() or not is_instance_valid(sumber):
+		return 0
+	var jumlah: int = 0
+	var inv = sumber.get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		jumlah += int(inv.bilangan_item(id_barang))
+	for peti in storan_berdekatan(sumber):
+		jumlah += int(peti.bilangan_storan(id_barang))
+	return jumlah
+
+
+# Adakah semua bahan dalam senarai cukup (beg + Storage berdekatan)?
+# Setiap baris boleh guna kunci "diperlukan" atau "kuantiti".
+static func cukup_bahan(sumber: Node, senarai: Array) -> bool:
+	for data in senarai:
+		if typeof(data) != TYPE_DICTIONARY:
+			continue
+		if bilangan_tersedia(sumber, str(data.get("id", ""))) < _perlu(data):
+			return false
+	return true
+
+
+# Tolak bahan: beg pemain dahulu, kemudian Storage berdekatan. Semua dah
+# disemak sebelum apa-apa ditolak, jadi tiada tolakan separuh jalan.
+static func tolak_bahan(sumber: Node, senarai: Array) -> bool:
+	if not cukup_bahan(sumber, senarai):
+		return false
+	var inv = sumber.get_node_or_null("/root/InventoryManager") if is_instance_valid(sumber) else null
+	for data in senarai:
+		if typeof(data) != TYPE_DICTIONARY:
+			continue
+		var id: String = str(data.get("id", ""))
+		var baki: int = _perlu(data)
+		if baki <= 0:
+			continue
+		if inv != null:
+			var dari_beg: int = mini(int(inv.bilangan_item(id)), baki)
+			if dari_beg > 0 and inv.tolak_item(id, dari_beg):
+				baki -= dari_beg
+		for peti in storan_berdekatan(sumber):
+			if baki <= 0:
+				break
+			baki -= int(peti.ambil_storan(id, baki))
+		if inv != null:
+			inv.kemas_kini_selepas_batch()
+	return true
+
+
+static func _perlu(data: Dictionary) -> int:
+	if data.has("diperlukan"):
+		return int(data.get("diperlukan", 0))
+	return int(data.get("kuantiti", 0))
+
+
 # Popup terapung bagi setiap bahan. tanda = -1 semasa bahan ditolak (merah),
 # +1 semasa bahan dipulangkan (hijau). Setiap bahan disusun bertingkat supaya
 # popup tidak bertindih.

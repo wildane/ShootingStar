@@ -337,9 +337,13 @@ func _bilangan_dalam_beg(id_item: String) -> int:
 		return 0
 	return inv.bilangan_item(id_item)
 
+# Bahan resipi boleh datang dari beg atau dari Storage berdekatan.
+func _bilangan_bahan(id_item: String) -> int:
+	return BahanBinaan.bilangan_tersedia(self, id_item)
+
 func _bahan_cukup(banyak: int = 1) -> bool:
 	for bahan in _bahan_resipi():
-		if _bilangan_dalam_beg(bahan["id"]) < int(bahan["kuantiti"]) * banyak:
+		if _bilangan_bahan(bahan["id"]) < int(bahan["kuantiti"]) * banyak:
 			return false
 	return true
 
@@ -347,7 +351,7 @@ func _maks_unit() -> int:
 	var maks: int = 99
 	for bahan in _bahan_resipi():
 		var perlu: int = maxi(1, int(bahan["kuantiti"]))
-		maks = mini(maks, int(floor(float(_bilangan_dalam_beg(bahan["id"])) / float(perlu))))
+		maks = mini(maks, int(floor(float(_bilangan_bahan(bahan["id"])) / float(perlu))))
 	return maxi(0, maks)
 
 func _on_kurang_pressed() -> void:
@@ -420,15 +424,9 @@ func _on_butang_masak_pressed() -> void:
 	_mula_unit()
 
 func _tolak_bahan_satu_unit() -> bool:
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv == null:
-		return false
-	for bahan in _bahan_resipi():
-		if inv.bilangan_item(bahan["id"]) < int(bahan["kuantiti"]):
-			return false
-	for bahan in _bahan_resipi():
-		inv.tolak_item(bahan["id"], int(bahan["kuantiti"]))
-	return true
+	# Semua bahan disemak dahulu (beg + Storage berdekatan) supaya tiada
+	# tolakan separa.
+	return BahanBinaan.tolak_bahan(self, _bahan_resipi())
 
 func _mula_unit() -> void:
 	sedang_masak = true
@@ -655,7 +653,7 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 			kad["ikon_bahan"][i].texture = ikon
 		_tulis_bilangan(
 			kad["label_bahan"][i],
-			_bilangan_dalam_beg(str(data_bahan["id"])),
+			_bilangan_bahan(str(data_bahan["id"])),
 			int(data_bahan["kuantiti"]) * unit_paparan,
 			true
 		)

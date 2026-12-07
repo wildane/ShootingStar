@@ -83,7 +83,8 @@ static func kos_repair(perabot: Node) -> Array:
 static func cukup_bahan(perabot: Node, kos: Array = []) -> bool:
 	var senarai: Array = kos if not kos.is_empty() else kos_repair(perabot)
 	for data in senarai:
-		if bilangan_dalam_beg(perabot, str(data.get("id", ""))) < int(data.get("diperlukan", 0)):
+		# Bahan boleh datang dari beg atau dari Storage berdekatan.
+		if BAHAN.bilangan_tersedia(perabot, str(data.get("id", ""))) < int(data.get("diperlukan", 0)):
 			return false
 	return true
 
@@ -114,11 +115,8 @@ static func mula_baiki(perabot: Node) -> bool:
 	var kos: Array = kos_repair(perabot)
 	if not cukup_bahan(perabot, kos):
 		return false
-	var inv: Node = perabot.get_node_or_null("/root/InventoryManager")
-	if inv == null:
+	if not BAHAN.tolak_bahan(perabot, kos):
 		return false
-	for data in kos:
-		inv.call("tolak_item", str(data.get("id", "")), int(data.get("diperlukan", 0)))
 	if perabot is Node2D:
 		BAHAN.papar_iklan(kos, (perabot as Node2D).global_position + Vector2(0.0, -10.0), perabot, -1)
 	perabot.set_meta(KUNCI_SEDANG, true)
