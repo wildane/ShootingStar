@@ -7,7 +7,9 @@ extends Control
 # --- EXPORTED CONFIGURATIONS ---
 @export var ukuran_slot : Vector2 = Vector2(64, 64)
 @export var saiz_fon_stack : int = 14
-@export var had_maksimum_slot : int = 24
+## Grid 10 kolum x 6 baris. Slot dikecilkan sendiri supaya muat dalam panel.
+@export var bilangan_kolum : int = 10
+@export var bilangan_baris : int = 6
 
 # Pembolehubah rujukan node utama
 var close_button: Button = null
@@ -22,6 +24,9 @@ func _ready():
 	
 	close_button = find_child("CloseButton", true, false) as Button
 	grid_container = find_child("GridContainer", true, false) as GridContainer
+	if grid_container != null:
+		grid_container.columns = bilangan_kolum
+		_kemas_kini_ukuran_slot()
 	
 	if has_node("%InfoText"):
 		info_label = get_node("%InfoText") as Label
@@ -34,9 +39,9 @@ func _ready():
 	search_line_edit.name = "Search"
 	search_line_edit.placeholder_text = " Search..."
 	search_line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	search_line_edit.add_theme_font_size_override("font_size", saiz_fon_stack)
+	search_line_edit.add_theme_font_size_override("font_size", 10)
 	search_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	search_line_edit.custom_minimum_size = Vector2(0, ukuran_slot.y)
+	search_line_edit.custom_minimum_size = Vector2(0, 22)
 	search_line_edit.virtual_keyboard_enabled = true
 	search_line_edit.text_changed.connect(_on_search_text_changed)
 	
@@ -78,6 +83,21 @@ func show_inventory():
 	_kosongkan_info()
 	kemaskini_paparan_barang()
 
+# Saiz slot dikira daripada lebar panel supaya 10 kolum sentiasa muat; skrin
+# kecil dapat slot lebih kecil. 6 baris ialah paparan minimum grid.
+func _kemas_kini_ukuran_slot() -> void:
+	if grid_container == null:
+		return
+	grid_container.columns = bilangan_kolum
+	var panel := find_child("MarginContainer", true, false) as Control
+	var lebar: float = 150.0
+	if panel != null and panel.size.x > 0.0:
+		lebar = panel.size.x
+	var jarak: float = float(grid_container.get_theme_constant("h_separation")) * float(bilangan_kolum - 1)
+	var sisi: float = clampf(floorf((lebar - jarak) / float(bilangan_kolum)), 10.0, 24.0)
+	ukuran_slot = Vector2(sisi, sisi)
+	saiz_fon_stack = clampi(int(round(sisi * 0.4)), 5, 9)
+
 func kemaskini_paparan_barang():
 	if grid_container == null:
 		return
@@ -85,7 +105,8 @@ func kemaskini_paparan_barang():
 	# show_inventory() dipanggil, jadi tiada kos semasa bermain.
 	if not is_visible_in_tree():
 		return
-		
+	_kemas_kini_ukuran_slot()
+
 	for child in grid_container.get_children():
 		child.queue_free()
 	
@@ -102,7 +123,8 @@ func kemaskini_paparan_barang():
 			
 	print("UI Beg: Membina grid penuh. Barangan sepadan carian = ", senarai_ditapis.size())
 	
-	for i in range(had_maksimum_slot):
+	var jumlah_slot: int = maxi(bilangan_kolum * bilangan_baris, senarai_ditapis.size())
+	for i in range(jumlah_slot):
 		var slot_tapak = PanelContainer.new()
 		slot_tapak.custom_minimum_size = ukuran_slot 
 		slot_tapak.mouse_filter = Control.MOUSE_FILTER_STOP

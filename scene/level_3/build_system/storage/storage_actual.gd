@@ -19,12 +19,18 @@ const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 
-## Grid slot: saiz satu slot, jarak ikon dari tepi slot dan bilangan kolum.
-const UKURAN_SLOT: Vector2 = Vector2(30, 30)
-const JIDAR_IKON: int = 6
-const KOLUM_GRID: int = 4
+## Grid 10 kolum x 6 baris. Saiz slot dikira sendiri supaya muat dalam panel.
+const KOLUM_GRID: int = 10
+const BARIS_GRID: int = 6
+## Jarak antara slot dan ruang simpanan untuk bar skrol menegak.
+const JIDAR_GRID: int = 2
+const JIDAR_SKROL: float = 10.0
+## Had saiz slot (piksel) supaya ikon tidak terlalu besar atau terlalu kecil.
+const SAIZ_SLOT_MIN: float = 10.0
+const SAIZ_SLOT_MAKS: float = 26.0
+const SAIZ_SLOT_LALAI: float = 22.0
 ## Bilangan slot minimum supaya grid nampak penuh walaupun peti kosong.
-const SLOT_MINIMUM: int = 8
+const SLOT_MINIMUM: int = KOLUM_GRID * BARIS_GRID
 ## Sela masa maksimum antara dua tap pada slot yang sama (saat).
 const SELA_DOUBLE_TAP: float = 0.35
 ## Jarak jari/tetikus mesti bergerak sebelum ia dikira seretan (piksel).
@@ -73,6 +79,8 @@ var simpanan: Array[Dictionary] = []
 var player_dekat: bool = false
 var masa_ketikan_terakhir: float = 0.0
 var _panel_repair = null
+## Saiz slot semasa; dikira semula bila panel berubah saiz.
+var _ukuran_slot: float = SAIZ_SLOT_LALAI
 ## Keadaan tap/seret semasa pada slot.
 var _slot_ditekan = null
 var _titik_mula: Vector2 = Vector2.ZERO
@@ -112,6 +120,9 @@ func _ready() -> void:
 	_bina_grid()
 	_bina_lapisan_seret()
 	_bina_panel_repair()
+	for skrol in [scroll_simpanan, scroll_beg]:
+		if is_instance_valid(skrol):
+			skrol.resized.connect(_on_grid_resized)
 	_kemas_kini_senarai()
 
 # Grid slot dibina sekali di sini; isinya dibina semula bila kandungan berubah.
@@ -148,7 +159,7 @@ func _bina_lapisan_seret() -> void:
 	_hantu = Control.new()
 	_hantu.name = "HantuIkon"
 	_hantu.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hantu.size = UKURAN_SLOT + Vector2(6, 6)
+	_hantu.size = _saiz_hantu()
 	_hantu.modulate = Color(1.0, 1.0, 1.0, 0.9)
 	_hantu.visible = false
 	_lapisan_seret.add_child(_hantu)
@@ -173,8 +184,8 @@ func _bina_lapisan_seret() -> void:
 func _cipta_grid() -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = KOLUM_GRID
-	grid.add_theme_constant_override("h_separation", 3)
-	grid.add_theme_constant_override("v_separation", 3)
+	grid.add_theme_constant_override("h_separation", JIDAR_GRID)
+	grid.add_theme_constant_override("v_separation", JIDAR_GRID)
 	# Klik pada ruang kosong antara slot tidak perlu disekat.
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return grid
@@ -206,6 +217,7 @@ func _kemas_kini_senarai() -> void:
 	# keadaan tap/seret perlu direset.
 	_selesai_seret()
 	_slot_tap_terakhir = null
+	_kemas_kini_ukuran_slot()
 	for grid in [grid_simpanan, grid_beg]:
 		if is_instance_valid(grid):
 			for anak in grid.get_children():
@@ -234,6 +246,46 @@ func _kemas_kini_senarai() -> void:
 
 	_papar_status()
 
+# Saiz slot dikira daripada ruang sebenar panel: 10 kolum x 6 baris mesti muat,
+# jadi panel kecil automatik dapat slot lebih kecil. Ruang bar skrol disimpan
+# awal supaya grid tidak terpotong bila kandungan melebihi 6 baris.
+func _kira_ukuran_slot() -> float:
+	var rujukan: ScrollContainer = scroll_simpanan
+	if not is_instance_valid(rujukan):
+		rujukan = scroll_beg
+	if not is_instance_valid(rujukan) or rujukan.size.x <= 0.0 or rujukan.size.y <= 0.0:
+		return SAIZ_SLOT_LALAI
+	var lebar: float = rujukan.size.x - JIDAR_SKROL - JIDAR_GRID * (KOLUM_GRID - 1)
+	var tinggi: float = rujukan.size.y - JIDAR_GRID * (BARIS_GRID - 1)
+	var sisi: float = minf(lebar / KOLUM_GRID, tinggi / BARIS_GRID)
+	return clampf(sisi, SAIZ_SLOT_MIN, SAIZ_SLOT_MAKS)
+
+func _kemas_kini_ukuran_slot() -> void:
+	var sisi: float = _kira_ukuran_slot()
+	if absf(sisi - _ukuran_slot) < 0.5:
+		return
+	_ukuran_slot = sisi
+	if is_instance_valid(_hantu):
+		_hantu.size = _saiz_hantu()
+
+func _saiz_hantu() -> Vector2:
+	return Vector2(_ukuran_slot, _ukuran_slot) + Vector2(6, 6)
+
+func _jidar_ikon_slot() -> int:
+	return maxi(1, int(round(_ukuran_slot * 0.2)))
+
+func _saiz_fon_slot() -> int:
+	return clampi(int(round(_ukuran_slot * 0.33)), 5, 9)
+
+# Panel berubah saiz (skrin telefon berbeza): slot dikira semula dan grid
+# dibina semula supaya ikon sentiasa muat.
+func _on_grid_resized() -> void:
+	if _seret_aktif or _dalam_pindah:
+		return
+	if absf(_kira_ukuran_slot() - _ukuran_slot) < 0.5:
+		return
+	_kemas_kini_senarai()
+
 # Bilangan slot kosong supaya grid ada sekurang-kurangnya SLOT_MINIMUM slot
 # dan setiap baris penuh.
 func _bilangan_slot_kosong(terisi: int) -> int:
@@ -253,7 +305,7 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	var jidar := MarginContainer.new()
 	jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for sisi in ["left", "top", "right", "bottom"]:
-		jidar.add_theme_constant_override("margin_" + sisi, JIDAR_IKON)
+		jidar.add_theme_constant_override("margin_" + sisi, _jidar_ikon_slot())
 	var ikon := TextureRect.new()
 	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -269,7 +321,7 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	jumlah.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	jumlah.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	jumlah.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	jumlah.add_theme_font_size_override("font_size", 8)
+	jumlah.add_theme_font_size_override("font_size", _saiz_fon_slot())
 	jumlah.add_theme_color_override("font_outline_color", Color.BLACK)
 	jumlah.add_theme_constant_override("outline_size", 4)
 	slot.add_child(jumlah)
@@ -287,7 +339,7 @@ func _bina_slot_kosong() -> SlotGrid:
 	return slot
 
 func _hiaskan_slot(slot: SlotGrid) -> void:
-	slot.custom_minimum_size = UKURAN_SLOT
+	slot.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)
 	var gaya := StyleBoxFlat.new()
 	gaya.bg_color = WARNA_SLOT
 	gaya.border_color = WARNA_BINGKAI_SLOT

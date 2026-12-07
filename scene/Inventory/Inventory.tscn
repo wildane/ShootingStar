@@ -6,9 +6,8 @@
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("1_hs0w2")
-ukuran_slot = Vector2(18.75, 18.75)
-saiz_fon_stack = 5
-had_maksimum_slot = 100
+ukuran_slot = Vector2(15, 15)
+saiz_fon_stack = 6
 
 [node name="MarginContainer" type="MarginContainer" parent="." unique_id=1569211303]
 custom_minimum_size = Vector2(150, 150)
