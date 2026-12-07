@@ -3,48 +3,110 @@ extends StaticBody2D
 ## Storage: perabot simpanan bersaiz 2x2 jubin lantai (4 tile).
 ##
 ## Pemain berdiri dekat dan tap peti untuk buka menu simpanan. Isi peti dan beg
-## dipaparkan sebagai grid slot macam menu inventori: tap slot peti untuk ambil
-## barang, tap slot beg untuk simpan barang. Kandungan disimpan di dalam nod ini,
-## jadi bila peti dimusnahkan raider atau dirobohkan pemain, semua barang di
-## dalamnya hilang terus - ia bukan peti selamat.
+## dipaparkan sebagai grid slot macam menu inventori:
+##   - tap slot        : papar keterangan barang di ruang Description
+##   - double tap slot : pindah 1 keping (peti <-> beg), ulang untuk 1-1
+##   - seret slot      : pindah seluruh stack ke grid sebelah
+## Slot peti tiada had: grid membesar ikut bilangan jenis barang.
+## Kandungan disimpan di dalam nod ini, jadi bila peti dimusnahkan raider atau
+## dirobohkan pemain, semua barang di dalamnya hilang terus - ia bukan peti
+## selamat.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 
-## Maksimum jenis barang yang boleh disimpan. Satu slot = satu jenis, bukan
-## satu keping: 200 Steel dalam satu slot tetap dikira satu slot.
-const SLOT_MAKS: int = 8
-## Grid slot: saiz satu slot (piksel) dan bilangan slot setiap baris.
-const UKURAN_SLOT: Vector2 = Vector2(32, 32)
+## Grid slot: saiz satu slot, jarak ikon dari tepi slot dan bilangan kolum.
+const UKURAN_SLOT: Vector2 = Vector2(30, 30)
+const JIDAR_IKON: int = 6
 const KOLUM_GRID: int = 4
+## Bilangan slot kosong minimum supaya grid nampak penuh walaupun peti kosong.
+const SLOT_MINIMUM: int = 8
+## Sela masa maksimum antara dua tap pada slot yang sama (saat).
+const SELA_DOUBLE_TAP: float = 0.35
 ## Sela minimum antara dua tap pada perabot (saat).
 const SELA_MASA_MINIMUM: float = 0.2
 const WARNA_TEKS_REDUP: Color = Color(0.62, 0.78, 0.88, 1.0)
 const WARNA_AMARAN: Color = Color(1.0, 0.55, 0.5, 1.0)
 const WARNA_SLOT: Color = Color(0.054, 0.145, 0.211, 0.8)
 const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
+const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
+
+## Satu slot grid. Tap = keterangan, double tap = pindah 1 keping, seret =
+## pindah semua dalam stack.
+class SlotGrid extends PanelContainer:
+	var induk = null
+	var data: Dictionary = {}
+	var dari_simpanan: bool = false
+
+	func _get_drag_data(_pos: Vector2):
+		if induk == null:
+			return null
+		var id := str(data.get("id", ""))
+		if id.is_empty():
+			return null
+		var pratonton := TextureRect.new()
+		pratonton.custom_minimum_size = Vector2(24, 24)
+		pratonton.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pratonton.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var ikon = data.get("ikon")
+		if ikon is Texture2D:
+			pratonton.texture = ikon
+		set_drag_preview(pratonton)
+		return {"id": id, "dari_simpanan": dari_simpanan}
+
+
+## Grid yang menerima seretan stack dari grid sebelah.
+class GridSasaran extends GridContainer:
+	var induk = null
+	var sasaran_simpanan: bool = false
+
+	func _can_drop_data(_pos: Vector2, data) -> bool:
+		if induk == null or typeof(data) != TYPE_DICTIONARY:
+			return false
+		# Hanya terima seretan dari grid seberang (beg <-> peti).
+		return bool(data.get("dari_simpanan", false)) != sasaran_simpanan
+
+	func _drop_data(_pos: Vector2, data) -> void:
+		var id := str(data.get("id", "")) if typeof(data) == TYPE_DICTIONARY else ""
+		if id.is_empty():
+			return
+		if sasaran_simpanan:
+			induk._simpan(id)
+		else:
+			induk._ambil(id)
+
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 @onready var area_penderia: Area2D = get_node_or_null("Area2D")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 @onready var label_status = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/LabelStatus")
-@onready var grid_simpanan: GridContainer = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan/CenterSimpanan/GridSimpanan")
-@onready var grid_beg: GridContainer = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/ScrollBeg/CenterBeg/GridBeg")
+@onready var label_keterangan = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/LabelKeterangan")
+@onready var center_simpanan: HBoxContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan/CenterSimpanan")
+@onready var center_beg: HBoxContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/ScrollBeg/CenterBeg")
 @onready var butang_tutup = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
 @onready var butang_demolish = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
 
+## Grid dibina dalam kod supaya kelas GridSasaran (drag & drop) boleh dipakai.
+var grid_simpanan: GridSasaran = null
+var grid_beg: GridSasaran = null
 ## Kandungan peti: setiap entri {id, nama, ikon, ikon_path, scene_path, kuantiti}.
 var simpanan: Array[Dictionary] = []
 var player_dekat: bool = false
 var masa_ketikan_terakhir: float = 0.0
 var _panel_repair = null
+## Slot dan masa tap terakhir untuk kesan double tap.
+var _slot_terakhir = null
+var _masa_tap_terakhir: float = 0.0
+## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
+var _dalam_pindah: bool = false
 
 func _ready() -> void:
 	add_to_group("Furniture")
@@ -66,8 +128,28 @@ func _ready() -> void:
 		if not inv.inventory_dikemaskini.is_connected(_on_inventori_berubah):
 			inv.inventory_dikemaskini.connect(_on_inventori_berubah)
 
+	_bina_grid()
 	_bina_panel_repair()
 	_kemas_kini_senarai()
+
+# Grid slot dibina sekali di sini; isinya dibina semula bila kandungan berubah.
+func _bina_grid() -> void:
+	if center_simpanan != null and grid_simpanan == null:
+		grid_simpanan = _cipta_grid(true)
+		center_simpanan.add_child(grid_simpanan)
+	if center_beg != null and grid_beg == null:
+		grid_beg = _cipta_grid(false)
+		center_beg.add_child(grid_beg)
+
+func _cipta_grid(untuk_simpanan: bool) -> GridSasaran:
+	var grid := GridSasaran.new()
+	grid.induk = self
+	grid.sasaran_simpanan = untuk_simpanan
+	grid.columns = KOLUM_GRID
+	grid.add_theme_constant_override("h_separation", 3)
+	grid.add_theme_constant_override("v_separation", 3)
+	grid.mouse_filter = Control.MOUSE_FILTER_PASS
+	return grid
 
 # Panel baiki: bahan repair + butang Repair di atas butang tutup/demolish.
 func _bina_panel_repair() -> void:
@@ -89,26 +171,25 @@ func _segarkan_repair() -> void:
 # ==========================================================
 # 📋 GRID SIMPANAN / BEG
 # ==========================================================
-# Bina semula dua grid slot: isi peti (lengkap SLOT_MAKS slot, kosong disorot
-# gelap) dan isi beg pemain. Hanya dipanggil bila kandungan berubah, bukan
-# setiap frame.
+# Bina semula dua grid slot: isi peti (tiada had jenis) dan isi beg pemain.
+# Slot kosong pelengkap ditambah supaya setiap baris grid penuh.
 func _kemas_kini_senarai() -> void:
+	# Slot lama dibuang serta-merta: objeknya tidak sah selepas ini, jadi
+	# rekod double tap perlu direset.
+	_slot_terakhir = null
+	_masa_tap_terakhir = 0.0
 	for grid in [grid_simpanan, grid_beg]:
 		if is_instance_valid(grid):
 			for anak in grid.get_children():
-				# Tanggalkan serta-merta supaya slot lama tak bertindih dengan
-				# slot baharu dalam frame yang sama.
 				grid.remove_child(anak)
 				anak.queue_free()
 
 	if is_instance_valid(grid_simpanan):
-		for i in SLOT_MAKS:
-			if i < simpanan.size():
-				var entri: Dictionary = simpanan[i]
-				grid_simpanan.add_child(_bina_slot(
-					entri, true, _ambil.bind(str(entri.get("id", "")))))
-			else:
-				grid_simpanan.add_child(_bina_slot_kosong())
+		for entri in simpanan:
+			grid_simpanan.add_child(_bina_slot(
+				entri, true, _ambil.bind(str(entri.get("id", "")))))
+		for _i in _bilangan_slot_kosong(simpanan.size()):
+			grid_simpanan.add_child(_bina_slot_kosong())
 
 	if is_instance_valid(grid_beg):
 		var inv = get_node_or_null("/root/InventoryManager")
@@ -122,29 +203,41 @@ func _kemas_kini_senarai() -> void:
 				grid_beg.add_child(_bina_slot(
 					barang, false, _simpan.bind(str(barang.get("id", "")))))
 				bilangan += 1
-		# Slot kosong pelengkap supaya grid beg sentiasa nampak baris penuh.
-		var perlu_kosong: int = 0
-		if bilangan == 0:
-			perlu_kosong = KOLUM_GRID
-		elif bilangan % KOLUM_GRID != 0:
-			perlu_kosong = KOLUM_GRID - (bilangan % KOLUM_GRID)
-		for _i in perlu_kosong:
+		for _i in _bilangan_slot_kosong(bilangan):
 			grid_beg.add_child(_bina_slot_kosong())
 
 	_papar_status()
 
-# Satu slot grid: ikon barang dan jumlah di penjuru bawah kanan.
-func _bina_slot(data: Dictionary, dari_simpanan: bool, tindakan: Callable) -> PanelContainer:
-	var slot := _bina_slot_kosong()
+# Bilangan slot kosong supaya grid ada sekurang-kurangnya SLOT_MINIMUM slot
+# dan setiap baris penuh.
+func _bilangan_slot_kosong(terisi: int) -> int:
+	var jumlah: int = maxi(terisi, SLOT_MINIMUM)
+	var baki: int = jumlah % KOLUM_GRID
+	if baki != 0:
+		jumlah += KOLUM_GRID - baki
+	return jumlah - terisi
 
+# Satu slot grid: ikon kecil di tengah dan jumlah di penjuru bawah kanan.
+func _bina_slot(data: Dictionary, dari_simpanan: bool, tindakan: Callable) -> SlotGrid:
+	var slot := SlotGrid.new()
+	slot.induk = self
+	slot.data = data
+	slot.dari_simpanan = dari_simpanan
+	_hiaskan_slot(slot)
+
+	var jidar := MarginContainer.new()
+	jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for sisi in ["left", "top", "right", "bottom"]:
+		jidar.add_theme_constant_override("margin_" + sisi, JIDAR_IKON)
 	var ikon := TextureRect.new()
+	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tekstur = data.get("ikon")
 	if tekstur is Texture2D:
 		ikon.texture = tekstur
-	slot.add_child(ikon)
+	jidar.add_child(ikon)
+	slot.add_child(jidar)
 
 	var jumlah: Label = Label.new()
 	jumlah.text = str(int(data.get("kuantiti", 0)))
@@ -156,47 +249,72 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool, tindakan: Callable) -> Pa
 	jumlah.add_theme_constant_override("outline_size", 4)
 	slot.add_child(jumlah)
 
-	slot.tooltip_text = "%s (x%d)\n%s" % [
-		str(data.get("nama", "Item")),
-		int(data.get("kuantiti", 0)),
-		"Click to take" if dari_simpanan else "Click to store",
-	]
+	slot.tooltip_text = str(data.get("nama", "Item"))
 	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	slot.gui_input.connect(_on_slot_gui_input.bind(tindakan))
+	slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	return slot
 
 # Slot kosong: kotak gelap berbempel cyan, tiada tindakan.
-func _bina_slot_kosong() -> PanelContainer:
-	var slot := PanelContainer.new()
+func _bina_slot_kosong() -> SlotGrid:
+	var slot := SlotGrid.new()
+	slot.induk = self
+	_hiaskan_slot(slot)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return slot
+
+func _hiaskan_slot(slot: SlotGrid) -> void:
 	slot.custom_minimum_size = UKURAN_SLOT
-	slot.mouse_filter = Control.MOUSE_FILTER_STOP
 	var gaya := StyleBoxFlat.new()
 	gaya.bg_color = WARNA_SLOT
 	gaya.border_color = WARNA_BINGKAI_SLOT
 	gaya.set_border_width_all(1)
 	gaya.set_corner_radius_all(3)
-	gaya.set_content_margin_all(2.0)
+	gaya.set_content_margin_all(1.0)
 	slot.add_theme_stylebox_override("panel", gaya)
-	return slot
 
-func _on_slot_gui_input(event: InputEvent, tindakan: Callable) -> void:
-	var klik: bool = (event is InputEventScreenTouch and event.pressed) or (
-		event is InputEventMouseButton
-		and event.button_index == MOUSE_BUTTON_LEFT
-		and event.pressed)
-	if not klik:
+# Tap = papar keterangan. Double tap = pindah 1 keping. Seret = pindah semua.
+func _on_slot_gui_input(event: InputEvent, slot) -> void:
+	var tekan: bool = false
+	var klik_dua: bool = false
+	if event is InputEventScreenTouch:
+		tekan = event.pressed
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		tekan = event.pressed
+		klik_dua = event.double_click
+	if not tekan:
 		return
 	# Klik slot tidak perlu sampai ke klik perabot di belakang menu.
 	get_viewport().set_input_as_handled()
-	tindakan.call()
+
+	var masa := Time.get_ticks_msec() / 1000.0
+	var tap_kedua: bool = klik_dua or (
+		_slot_terakhir == slot and masa - _masa_tap_terakhir <= SELA_DOUBLE_TAP)
+	if tap_kedua:
+		_slot_terakhir = null
+		_masa_tap_terakhir = 0.0
+		_pindah_satu(slot.data, slot.dari_simpanan)
+		return
+	_slot_terakhir = slot
+	_masa_tap_terakhir = masa
+	_papar_keterangan(slot.data, slot.dari_simpanan)
+
+func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
+	if not is_instance_valid(label_keterangan):
+		return
+	label_keterangan.text = "Name: %s\nID: %s\nAmount: %d units\nLocation: %s" % [
+		str(data.get("nama", "Item")),
+		str(data.get("id", "-")),
+		int(data.get("kuantiti", 0)),
+		"Storage" if dari_simpanan else "Backpack",
+	]
 
 func _papar_status() -> void:
 	if not is_instance_valid(label_status):
 		return
-	label_status.text = "%d / %d slots used" % [simpanan.size(), SLOT_MAKS]
+	label_status.text = "%d kinds stored" % simpanan.size()
 	label_status.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
-# Mesej sementara pada baris status (contoh: peti penuh).
+# Mesej sementara pada baris status.
 func _status(teks: String, amaran: bool = false) -> void:
 	if not is_instance_valid(label_status):
 		return
@@ -211,22 +329,71 @@ func _cari_entri(id: String):
 	return null
 
 # ==========================================================
-# 📥 SIMPAN / AMBIL BARANG
+# 📥 PINDAH BARANG (1 KEPING / SEMUA STACK)
 # ==========================================================
-# Masukkan SEMUA kepingan satu jenis barang dari beg ke dalam peti. Barang
-# dalam peti dianggap dipindahkan sepenuhnya: beg tidak menyimpan salinan.
+# Pindah SATU keping: peti -> beg (dari_simpanan) atau beg -> peti.
+func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	var id := str(data.get("id", ""))
+	if inv == null or id.is_empty():
+		return
+
+	_dalam_pindah = true
+	if dari_simpanan:
+		var entri = _cari_entri(id)
+		if entri == null:
+			_dalam_pindah = false
+			return
+		inv.tambah_item({
+			"id": id,
+			"nama": str(entri.get("nama", "Item")),
+			"ikon": entri.get("ikon"),
+			"scene_path": str(entri.get("scene_path", "")),
+		}, true)
+		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - 1)
+		if int(entri.get("kuantiti", 0)) <= 0:
+			simpanan.erase(entri)
+		inv.kemas_kini_selepas_batch()
+	else:
+		if int(inv.bilangan_item(id)) <= 0:
+			_dalam_pindah = false
+			return
+		if not inv.tolak_item(id, 1):
+			_dalam_pindah = false
+			return
+		var entri = _cari_entri(id)
+		if entri == null:
+			entri = {
+				"id": id,
+				"nama": str(data.get("nama", "Item")),
+				"ikon": data.get("ikon"),
+				"ikon_path": _laluan_ikon(data.get("ikon")),
+				"scene_path": str(data.get("scene_path", "")),
+				"kuantiti": 0,
+			}
+			simpanan.append(entri)
+		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + 1)
+	_dalam_pindah = false
+
+	# Keterangan ikut kuantiti terkini; kosongkan jika slot dah tiada.
+	var entri_semasa = _cari_entri(id)
+	if entri_semasa != null:
+		_papar_keterangan(entri_semasa, true)
+	elif is_instance_valid(label_keterangan):
+		label_keterangan.text = TEKS_KETERANGAN_KOSONG
+
+	Sfx.mainkan("klik", -8.0)
+	_kemas_kini_senarai()
+
+# Masukkan SEMUA kepingan satu jenis barang dari beg ke dalam peti (seret
+# stack). Barang dalam peti dianggap dipindahkan sepenuhnya: beg tidak
+# menyimpan salinan.
 func _simpan(id: String) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null or id.is_empty():
 		return
 	var ada: int = int(inv.bilangan_item(id))
 	if ada <= 0:
-		return
-
-	var entri = _cari_entri(id)
-	if entri == null and simpanan.size() >= SLOT_MAKS:
-		_status("Storage is full (%d slots)" % SLOT_MAKS, true)
-		Sfx.mainkan("rancang_gagal", -7.0)
 		return
 
 	# Data barang diambil dari beg supaya ikon dan scene_path boleh disimpan.
@@ -238,9 +405,11 @@ func _simpan(id: String) -> void:
 	if sumber.is_empty():
 		return
 
+	_dalam_pindah = true
 	if not inv.tolak_item(id, ada):
+		_dalam_pindah = false
 		return
-
+	var entri = _cari_entri(id)
 	if entri == null:
 		entri = {
 			"id": id,
@@ -251,11 +420,12 @@ func _simpan(id: String) -> void:
 			"kuantiti": 0,
 		}
 		simpanan.append(entri)
-	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + ada
+	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + ada)
+	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
-# Ambil semula semua kepingan satu jenis barang dari peti ke beg.
+# Ambil semula SEMUA kepingan satu jenis barang dari peti ke beg (seret stack).
 func _ambil(id: String) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
@@ -264,6 +434,7 @@ func _ambil(id: String) -> void:
 	if entri == null:
 		return
 	var banyak: int = int(entri.get("kuantiti", 0))
+	_dalam_pindah = true
 	if banyak > 0:
 		# tambah_item menambah 1 keping setiap panggilan, jadi diulang.
 		for _i in banyak:
@@ -275,6 +446,7 @@ func _ambil(id: String) -> void:
 			}, true)
 		inv.kemas_kini_selepas_batch()
 	simpanan.erase(entri)
+	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
@@ -285,6 +457,9 @@ func _laluan_ikon(ikon) -> String:
 
 func _on_inventori_berubah() -> void:
 	# Beg berubah semasa menu dibuka (item drop, craft): grid perlu disegarkan.
+	# Semasa pemindahan peti <-> beg, grid disegarkan sekali di hujung sahaja.
+	if _dalam_pindah:
+		return
 	if menu_ui != null and menu_ui.visible:
 		_kemas_kini_senarai()
 
