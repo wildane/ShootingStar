@@ -40,9 +40,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -132.0
-offset_top = -234.0
+offset_top = -236.0
 offset_right = 132.0
-offset_bottom = 234.0
+offset_bottom = 236.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -54,11 +54,6 @@ theme_override_constants/separation = 3
 [node name="Title" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2
 text = "Storage"
-horizontal_alignment = 1
-
-[node name="LabelStatus" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
-layout_mode = 2
-text = "0 / 8 slots used"
 horizontal_alignment = 1
 
 [node name="LabelSimpanan" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
@@ -92,7 +87,7 @@ size_flags_horizontal = 3
 alignment = 1
 
 [node name="Keterangan" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6

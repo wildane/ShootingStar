@@ -55,7 +55,6 @@ class SlotGrid extends PanelContainer:
 @onready var area_penderia: Area2D = get_node_or_null("Area2D")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
-@onready var label_status = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/LabelStatus")
 @onready var ikon_keterangan: TextureRect = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/IkonKeterangan")
 @onready var label_nama: Label = get_node_or_null(
@@ -85,6 +84,9 @@ var masa_ketikan_terakhir: float = 0.0
 var _panel_repair = null
 ## Saiz slot semasa; dikira semula bila panel berubah saiz.
 var _ukuran_slot: float = SAIZ_SLOT_LALAI
+## Barang yang sedang dipaparkan dalam ruang Description.
+var _id_keterangan: String = ""
+var _dari_simpanan_keterangan: bool = false
 ## Keadaan tap/seret semasa pada slot.
 var _slot_ditekan = null
 var _titik_mula: Vector2 = Vector2.ZERO
@@ -248,7 +250,9 @@ func _kemas_kini_senarai() -> void:
 		for _i in _bilangan_slot_kosong(bilangan):
 			grid_beg.add_child(_bina_slot_kosong())
 
-	_papar_status()
+	# Jumlah barang mungkin berubah: Description sedia ada dikemas kini, bukan
+	# dikosongkan, supaya pemain nampak baki kepingan selepas pindah 1-1.
+	_segarkan_keterangan()
 
 # Saiz slot dikira daripada ruang sebenar panel: 10 kolum x 6 baris mesti muat,
 # jadi panel kecil automatik dapat slot lebih kecil. Ruang bar skrol disimpan
@@ -464,6 +468,8 @@ func _selesai_seret() -> void:
 # berubah ikut barang tetapi tinggi ruang tidak, jadi grid tidak mengecil atau
 # membesar bila sesuatu slot ditekan.
 func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
+	_id_keterangan = str(data.get("id", ""))
+	_dari_simpanan_keterangan = dari_simpanan
 	if not is_instance_valid(label_nama):
 		return
 	var ikon = data.get("ikon")
@@ -471,25 +477,49 @@ func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
 	label_nama.text = str(data.get("nama", "Item"))
 	if is_instance_valid(label_butiran):
-		# Satu baris supaya butiran tidak terpotong bila ruang tetap 58 px.
-		label_butiran.text = "ID: %s  •  %d units  •  %s" % [
-			str(data.get("id", "-")),
-			int(data.get("kuantiti", 0)),
-			"Storage" if dari_simpanan else "Backpack",
-		]
+		label_butiran.text = "%d units" % int(data.get("kuantiti", 0))
+
+# Kemas kini Description untuk barang yang sama selepas barang berpindah:
+# jumlah terbaru dipaparkan dan ruang hanya dikosongkan bila barang itu sudah
+# tiada di kedua-dua belah.
+func _segarkan_keterangan() -> void:
+	if _id_keterangan.is_empty():
+		return
+	var data = _cari_data_keterangan(_dari_simpanan_keterangan)
+	if data != null:
+		_papar_keterangan(data, _dari_simpanan_keterangan)
+		return
+	data = _cari_data_keterangan(not _dari_simpanan_keterangan)
+	if data != null:
+		_papar_keterangan(data, not _dari_simpanan_keterangan)
+		return
+	_kosongkan_keterangan()
+
+# Data barang yang dipaparkan, dicari di peti atau di beg (null jika tiada).
+func _cari_data_keterangan(dari_simpanan: bool):
+	if dari_simpanan:
+		var entri = _cari_entri(_id_keterangan)
+		if entri != null and int(entri.get("kuantiti", 0)) > 0:
+			return entri
+		return null
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return null
+	for barang in inv.senarai_barang:
+		if typeof(barang) == TYPE_DICTIONARY \
+				and str(barang.get("id", "")) == _id_keterangan \
+				and int(barang.get("kuantiti", 0)) > 0:
+			return barang
+	return null
 
 func _kosongkan_keterangan() -> void:
+	_id_keterangan = ""
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = null
 	if is_instance_valid(label_nama):
 		label_nama.text = TEKS_KETERANGAN_KOSONG
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
-
-func _papar_status() -> void:
-	if not is_instance_valid(label_status):
-		return
-	label_status.text = "%d kinds stored" % simpanan.size()
 
 # Entri simpanan untuk satu id barang (null jika belum ada).
 func _cari_entri(id: String):
@@ -542,7 +572,6 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + 1)
 	_dalam_pindah = false
 
-	_kosongkan_keterangan()
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
