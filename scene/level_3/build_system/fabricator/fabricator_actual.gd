@@ -558,7 +558,7 @@ func _muat_ikon(laluan: String) -> Texture2D:
 
 
 func _bahan_cukup(resipi: Dictionary) -> bool:
-	# Bahan boleh datang dari beg atau dari Storage berdekatan.
+	# Bahan boleh datang dari beg atau dari Storage dalam zon bina yang sama.
 	return BahanBinaan.cukup_bahan(self, resipi["bahan"])
 
 
@@ -668,7 +668,7 @@ func _on_butang_craft_pressed() -> void:
 		print("Fabricator: InventoryManager tidak dijumpai!")
 		return
 
-	# 1. Potong bahan (beg dulu, kemudian Storage berdekatan)
+	# 1. Potong bahan (beg dulu, kemudian Storage dalam zon bina yang sama)
 	if not BahanBinaan.tolak_bahan(self, resipi["bahan"]):
 		return
 

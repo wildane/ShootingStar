@@ -614,7 +614,8 @@ func baiki_tile(g: Vector2i) -> bool:
 		_status(NAMA_JENIS[jenis] + " is already intact")
 		return false
 	var kos: int = (maks - hp_tile(g)) * KOS_BAIKI
-	if not _ada_keluli(kos) or not _tolak_keluli(kos):
+	var pos_tile := to_global(_tengah_sel(g))
+	if not _ada_keluli(kos, pos_tile) or not _tolak_keluli(kos, pos_tile):
 		_status("Need %d %s to repair %s" % [kos, NAMA_KELULI, NAMA_JENIS[jenis]])
 		return false
 	_hp_tile[g] = maks
@@ -1068,20 +1069,21 @@ func _bina_zon_lantai(g: Vector2i) -> void:
 # ==========================================
 # PEMBINAAN / NYAHBINA BERASASKAN JARAK
 # ==========================================
-# Sumber bahan bina: pemain (beg) dan Storage yang berada dalam kawasan bina
-# yang sama dengan pemain. Bina tile hanya berlaku bila pemain dekat tile itu.
+# Sumber bahan bina: pemain (beg) dan Storage yang berada pada zon bina yang
+# sama dengan tile yang sedang dibina/dibaiki. Bina tile hanya berlaku bila
+# pemain dekat tile itu, jadi posisi rujukan ialah sel tile, bukan pemain.
 func _sumber_bahan() -> Node:
 	for nod in get_tree().get_nodes_in_group("Player"):
 		if is_instance_valid(nod):
 			return nod
 	return self
 
-func _ada_keluli(banyak: int = 1) -> bool:
-	return BahanBinaan.bilangan_tersedia(_sumber_bahan(), ID_KELULI) >= banyak
+func _ada_keluli(banyak: int = 1, pos_rujukan: Vector2 = Vector2.INF) -> bool:
+	return BahanBinaan.bilangan_tersedia(_sumber_bahan(), ID_KELULI, pos_rujukan) >= banyak
 
-func _tolak_keluli(banyak: int = 1) -> bool:
+func _tolak_keluli(banyak: int = 1, pos_rujukan: Vector2 = Vector2.INF) -> bool:
 	return BahanBinaan.tolak_bahan(_sumber_bahan(),
-		[{"id": ID_KELULI, "diperlukan": banyak}])
+		[{"id": ID_KELULI, "diperlukan": banyak}], pos_rujukan)
 
 # Pulangkan Steel ke beg. tambah_item hanya menambah 1 keping setiap panggilan,
 # jadi keping yang dipulangkan diulang satu demi satu.
@@ -1240,11 +1242,12 @@ func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 
 	# Mula binaan: tolak Steel ikut jenis tile sekarang.
 	var kos_bina: int = kos_tile(int(_rancang[sasaran]))
+	var pos_sasaran := to_global(_tengah_sel(sasaran))
 	if not sudah_bermula:
-		if not _ada_keluli(kos_bina):
+		if not _ada_keluli(kos_bina, pos_sasaran):
 			_status("Need %d %s to build %s" % [kos_bina, NAMA_KELULI, NAMA_JENIS[int(_rancang[sasaran])]])
 			return
-		if not _tolak_keluli(kos_bina):
+		if not _tolak_keluli(kos_bina, pos_sasaran):
 			return
 		_bina_kemajuan[sasaran] = 0.0
 		_bunyi_kerja_masa = 0.0
@@ -1378,7 +1381,8 @@ func _kemas_kini_baiki(delta: float, pos_pemain: Vector2) -> void:
 	var jenis := int(_tile.get(sasaran, JENIS_LANTAI))
 	if not sudah_bermula:
 		var kos: int = kos_repair_tile(sasaran)
-		if not _ada_keluli(kos) or not _tolak_keluli(kos):
+		var pos_tile := to_global(_tengah_sel(sasaran))
+		if not _ada_keluli(kos, pos_tile) or not _tolak_keluli(kos, pos_tile):
 			_status("Need %d %s to repair %s" % [kos, NAMA_KELULI, NAMA_JENIS[jenis]])
 			return
 		_baiki_kemajuan[sasaran] = 0.0
@@ -1574,6 +1578,44 @@ func _draw() -> void:
 			warna = Color(0.35, 0.66, 1.0, 0.32) if sah else Color(1.0, 0.35, 0.35, 0.30)
 		draw_rect(rect, warna)
 		draw_rect(rect, warna.lightened(0.4), false, 2.0)
+
+# ==========================================
+# ZON BINA (RUJUKAN SUMBER BAHAN)
+# ==========================================
+# Adakah dua posisi dunia berada pada zon bina yang sama? Zon bina ialah
+# kumpulan lantai yang bersambung 4-jiran. Lantai yang masih berstatus
+# rancangan dikira juga, jadi plan yang akan bercantum dengan zon sedia ada
+# boleh memakai bahan dari Storage dalam zon itu.
+func zon_sama(pos_a: Vector2, pos_b: Vector2) -> bool:
+	var mula := _sel_dari_dunia(to_local(pos_a))
+	var sasaran := _sel_dari_dunia(to_local(pos_b))
+	if not _sel_zon_bina(mula) or not _sel_zon_bina(sasaran):
+		return false
+	if mula == sasaran:
+		return true
+	var dilawati: Dictionary = {mula: true}
+	var tindanan: Array = [mula]
+	while not tindanan.is_empty():
+		var cur: Vector2i = tindanan.pop_back()
+		for arah: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+			var jiran: Vector2i = cur + arah
+			if dilawati.has(jiran) or not _sel_zon_bina(jiran):
+				continue
+			if jiran == sasaran:
+				return true
+			dilawati[jiran] = true
+			tindanan.append(jiran)
+	return false
+
+# Sel sebahagian zon bina: lantai siap, lantai di bawah dinding/pintu, atau
+# lantai yang masih dirancang.
+func _sel_zon_bina(g: Vector2i) -> bool:
+	if _lantai_bawah.has(g):
+		return true
+	if int(_tile.get(g, -1)) == JENIS_LANTAI:
+		return true
+	return int(_rancang.get(g, -1)) == JENIS_LANTAI
+
 
 # ==========================================
 # UTILITI

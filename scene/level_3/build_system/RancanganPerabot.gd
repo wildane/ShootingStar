@@ -449,7 +449,7 @@ func _bina_sekarang() -> void:
 	var p := get_parent()
 	if p == null or not (p is Node2D) or _membina:
 		return
-	# Bahan boleh datang dari beg atau dari Storage berdekatan.
+	# Bahan boleh datang dari beg atau dari Storage dalam zon bina yang sama.
 	var kos: Array = []
 	for baris in _baris:
 		kos.append({

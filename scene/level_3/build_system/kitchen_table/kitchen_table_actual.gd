@@ -337,7 +337,7 @@ func _bilangan_dalam_beg(id_item: String) -> int:
 		return 0
 	return inv.bilangan_item(id_item)
 
-# Bahan resipi boleh datang dari beg atau dari Storage berdekatan.
+# Bahan resipi boleh datang dari beg atau dari Storage dalam zon bina yang sama.
 func _bilangan_bahan(id_item: String) -> int:
 	return BahanBinaan.bilangan_tersedia(self, id_item)
 
@@ -424,7 +424,7 @@ func _on_butang_masak_pressed() -> void:
 	_mula_unit()
 
 func _tolak_bahan_satu_unit() -> bool:
-	# Semua bahan disemak dahulu (beg + Storage berdekatan) supaya tiada
+	# Semua bahan disemak dahulu (beg + Storage dalam zon bina yang sama) supaya tiada
 	# tolakan separa.
 	return BahanBinaan.tolak_bahan(self, _bahan_resipi())
 

@@ -34,61 +34,65 @@ static func bahan_binaan(bangunan: Node) -> Array:
 
 
 # ==========================================================
-# 🧺 SUMBER BAHAN: BEG PEMAIN + STORAGE BERDEKATAN
+# 🧺 SUMBER BAHAN: BEG PEMAIN + STORAGE DALAM ZON BINA SAMA
 # ==========================================================
-## Radius "kawasan bina yang sama": peti Storage yang jaraknya dalam radius ini
-## daripada bangunan/stesen yang menggunakan bahan dikira berada di kawasan
-## yang sama, jadi bahannya boleh dipakai.
-const JARAK_STORAGE: float = 96.0
-
-
-# Semua Storage yang sah dalam kawasan bina yang sama dengan `sumber`.
-static func storan_berdekatan(sumber: Node) -> Array:
+## Storage mesti berada pada zon bina (kumpulan lantai yang bersambung
+## 4-jiran) yang sama dengan bangunan/stesen yang menggunakan bahan. Tiada
+## had jarak: peti di hujung pangkalan tetap boleh dipakai asalkan lantainya
+## bercantum dengan lantai stesen itu.
+static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF) -> Array:
 	var hasil: Array = []
 	if not is_instance_valid(sumber) or not (sumber is Node2D):
 		return hasil
 	var pokok := sumber.get_tree()
 	if pokok == null:
 		return hasil
-	var pos: Vector2 = (sumber as Node2D).global_position
+	var grid := pokok.get_first_node_in_group("BuildGrid")
+	if grid == null or not grid.has_method("zon_sama"):
+		return hasil
+	var pos: Vector2 = pos_rujukan
+	if pos == Vector2.INF:
+		pos = (sumber as Node2D).global_position
 	for nod in pokok.get_nodes_in_group("Furniture"):
 		if not is_instance_valid(nod) or nod == sumber or not (nod is Node2D):
 			continue
 		if not nod.has_method("bilangan_storan") or not nod.has_method("ambil_storan"):
 			continue
-		if (nod as Node2D).global_position.distance_to(pos) <= JARAK_STORAGE:
+		if grid.zon_sama(pos, (nod as Node2D).global_position):
 			hasil.append(nod)
 	return hasil
 
 
-# Jumlah satu bahan yang boleh dipakai: beg pemain + Storage berdekatan.
-static func bilangan_tersedia(sumber: Node, id_barang: String) -> int:
+# Jumlah satu bahan yang boleh dipakai: beg pemain + Storage dalam zon bina
+# yang sama. `pos_rujukan` membolehkan grid tile memakai sel sasaran, bukan
+# posisi pemain yang mungkin berdiri di luar lantai.
+static func bilangan_tersedia(sumber: Node, id_barang: String, pos_rujukan: Vector2 = Vector2.INF) -> int:
 	if id_barang.is_empty() or not is_instance_valid(sumber):
 		return 0
 	var jumlah: int = 0
 	var inv = sumber.get_node_or_null("/root/InventoryManager")
 	if inv != null:
 		jumlah += int(inv.bilangan_item(id_barang))
-	for peti in storan_berdekatan(sumber):
+	for peti in storan_zona_sama(sumber, pos_rujukan):
 		jumlah += int(peti.bilangan_storan(id_barang))
 	return jumlah
 
 
-# Adakah semua bahan dalam senarai cukup (beg + Storage berdekatan)?
+# Adakah semua bahan dalam senarai cukup (beg + Storage dalam zon sama)?
 # Setiap baris boleh guna kunci "diperlukan" atau "kuantiti".
-static func cukup_bahan(sumber: Node, senarai: Array) -> bool:
+static func cukup_bahan(sumber: Node, senarai: Array, pos_rujukan: Vector2 = Vector2.INF) -> bool:
 	for data in senarai:
 		if typeof(data) != TYPE_DICTIONARY:
 			continue
-		if bilangan_tersedia(sumber, str(data.get("id", ""))) < _perlu(data):
+		if bilangan_tersedia(sumber, str(data.get("id", "")), pos_rujukan) < _perlu(data):
 			return false
 	return true
 
 
-# Tolak bahan: beg pemain dahulu, kemudian Storage berdekatan. Semua dah
-# disemak sebelum apa-apa ditolak, jadi tiada tolakan separuh jalan.
-static func tolak_bahan(sumber: Node, senarai: Array) -> bool:
-	if not cukup_bahan(sumber, senarai):
+# Tolak bahan: beg pemain dahulu, kemudian Storage dalam zon bina yang sama.
+# Semua dah disemak sebelum apa-apa ditolak, jadi tiada tolakan separuh jalan.
+static func tolak_bahan(sumber: Node, senarai: Array, pos_rujukan: Vector2 = Vector2.INF) -> bool:
+	if not cukup_bahan(sumber, senarai, pos_rujukan):
 		return false
 	var inv = sumber.get_node_or_null("/root/InventoryManager") if is_instance_valid(sumber) else null
 	for data in senarai:
@@ -102,7 +106,7 @@ static func tolak_bahan(sumber: Node, senarai: Array) -> bool:
 			var dari_beg: int = mini(int(inv.bilangan_item(id)), baki)
 			if dari_beg > 0 and inv.tolak_item(id, dari_beg):
 				baki -= dari_beg
-		for peti in storan_berdekatan(sumber):
+		for peti in storan_zona_sama(sumber, pos_rujukan):
 			if baki <= 0:
 				break
 			baki -= int(peti.ambil_storan(id, baki))

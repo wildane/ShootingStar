@@ -83,7 +83,7 @@ static func kos_repair(perabot: Node) -> Array:
 static func cukup_bahan(perabot: Node, kos: Array = []) -> bool:
 	var senarai: Array = kos if not kos.is_empty() else kos_repair(perabot)
 	for data in senarai:
-		# Bahan boleh datang dari beg atau dari Storage berdekatan.
+		# Bahan boleh datang dari beg atau dari Storage dalam zon bina yang sama.
 		if BAHAN.bilangan_tersedia(perabot, str(data.get("id", ""))) < int(data.get("diperlukan", 0)):
 			return false
 	return true
