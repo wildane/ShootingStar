@@ -8,6 +8,8 @@ extends StaticBody2D
 ##   - double tap slot : pindah 1 keping (peti <-> beg), ulang untuk 1-1
 ##   - seret slot      : pindah seluruh stack ke grid sebelah
 ## Slot peti tiada had: grid membesar ikut bilangan jenis barang.
+## Seretan dikesan sendiri (bukan drag terbina Godot) supaya sama-sama jalan
+## dengan tetikus dan sentuhan.
 ## Kandungan disimpan di dalam nod ini, jadi bila peti dimusnahkan raider atau
 ## dirobohkan pemain, semua barang di dalamnya hilang terus - ia bukan peti
 ## selamat.
@@ -21,61 +23,23 @@ const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 const UKURAN_SLOT: Vector2 = Vector2(30, 30)
 const JIDAR_IKON: int = 6
 const KOLUM_GRID: int = 4
-## Bilangan slot kosong minimum supaya grid nampak penuh walaupun peti kosong.
+## Bilangan slot minimum supaya grid nampak penuh walaupun peti kosong.
 const SLOT_MINIMUM: int = 8
 ## Sela masa maksimum antara dua tap pada slot yang sama (saat).
 const SELA_DOUBLE_TAP: float = 0.35
+## Jarak jari/tetikus mesti bergerak sebelum ia dikira seretan (piksel).
+const JARAK_SERET: float = 12.0
 ## Sela minimum antara dua tap pada perabot (saat).
 const SELA_MASA_MINIMUM: float = 0.2
-const WARNA_TEKS_REDUP: Color = Color(0.62, 0.78, 0.88, 1.0)
-const WARNA_AMARAN: Color = Color(1.0, 0.55, 0.5, 1.0)
 const WARNA_SLOT: Color = Color(0.054, 0.145, 0.211, 0.8)
 const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
 const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 
-## Satu slot grid. Tap = keterangan, double tap = pindah 1 keping, seret =
-## pindah semua dalam stack.
+## Satu slot grid yang berisi barang. Tiada butang: semua tindakan melalui tap
+## dan seretan yang dikesan oleh storage_actual.gd.
 class SlotGrid extends PanelContainer:
-	var induk = null
 	var data: Dictionary = {}
 	var dari_simpanan: bool = false
-
-	func _get_drag_data(_pos: Vector2):
-		if induk == null:
-			return null
-		var id := str(data.get("id", ""))
-		if id.is_empty():
-			return null
-		var pratonton := TextureRect.new()
-		pratonton.custom_minimum_size = Vector2(24, 24)
-		pratonton.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pratonton.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		var ikon = data.get("ikon")
-		if ikon is Texture2D:
-			pratonton.texture = ikon
-		set_drag_preview(pratonton)
-		return {"id": id, "dari_simpanan": dari_simpanan}
-
-
-## Grid yang menerima seretan stack dari grid sebelah.
-class GridSasaran extends GridContainer:
-	var induk = null
-	var sasaran_simpanan: bool = false
-
-	func _can_drop_data(_pos: Vector2, data) -> bool:
-		if induk == null or typeof(data) != TYPE_DICTIONARY:
-			return false
-		# Hanya terima seretan dari grid seberang (beg <-> peti).
-		return bool(data.get("dari_simpanan", false)) != sasaran_simpanan
-
-	func _drop_data(_pos: Vector2, data) -> void:
-		var id := str(data.get("id", "")) if typeof(data) == TYPE_DICTIONARY else ""
-		if id.is_empty():
-			return
-		if sasaran_simpanan:
-			induk._simpan(id)
-		else:
-			induk._ambil(id)
 
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
@@ -94,16 +58,19 @@ class GridSasaran extends GridContainer:
 @onready var butang_demolish = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
 
-## Grid dibina dalam kod supaya kelas GridSasaran (drag & drop) boleh dipakai.
-var grid_simpanan: GridSasaran = null
-var grid_beg: GridSasaran = null
+## Grid dibina dalam kod supaya isinya mudah dibina semula.
+var grid_simpanan: GridContainer = null
+var grid_beg: GridContainer = null
 ## Kandungan peti: setiap entri {id, nama, ikon, ikon_path, scene_path, kuantiti}.
 var simpanan: Array[Dictionary] = []
 var player_dekat: bool = false
 var masa_ketikan_terakhir: float = 0.0
 var _panel_repair = null
-## Slot dan masa tap terakhir untuk kesan double tap.
-var _slot_terakhir = null
+## Keadaan tap/seret semasa pada slot.
+var _slot_ditekan = null
+var _titik_mula: Vector2 = Vector2.ZERO
+var _seret_aktif: bool = false
+var _slot_tap_terakhir = null
 var _masa_tap_terakhir: float = 0.0
 ## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
 var _dalam_pindah: bool = false
@@ -135,20 +102,19 @@ func _ready() -> void:
 # Grid slot dibina sekali di sini; isinya dibina semula bila kandungan berubah.
 func _bina_grid() -> void:
 	if center_simpanan != null and grid_simpanan == null:
-		grid_simpanan = _cipta_grid(true)
+		grid_simpanan = _cipta_grid()
 		center_simpanan.add_child(grid_simpanan)
 	if center_beg != null and grid_beg == null:
-		grid_beg = _cipta_grid(false)
+		grid_beg = _cipta_grid()
 		center_beg.add_child(grid_beg)
 
-func _cipta_grid(untuk_simpanan: bool) -> GridSasaran:
-	var grid := GridSasaran.new()
-	grid.induk = self
-	grid.sasaran_simpanan = untuk_simpanan
+func _cipta_grid() -> GridContainer:
+	var grid := GridContainer.new()
 	grid.columns = KOLUM_GRID
 	grid.add_theme_constant_override("h_separation", 3)
 	grid.add_theme_constant_override("v_separation", 3)
-	grid.mouse_filter = Control.MOUSE_FILTER_PASS
+	# Klik pada ruang kosong antara slot tidak perlu disekat.
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return grid
 
 # Panel baiki: bahan repair + butang Repair di atas butang tutup/demolish.
@@ -175,9 +141,10 @@ func _segarkan_repair() -> void:
 # Slot kosong pelengkap ditambah supaya setiap baris grid penuh.
 func _kemas_kini_senarai() -> void:
 	# Slot lama dibuang serta-merta: objeknya tidak sah selepas ini, jadi
-	# rekod double tap perlu direset.
-	_slot_terakhir = null
-	_masa_tap_terakhir = 0.0
+	# keadaan tap/seret perlu direset.
+	_slot_ditekan = null
+	_slot_tap_terakhir = null
+	_seret_aktif = false
 	for grid in [grid_simpanan, grid_beg]:
 		if is_instance_valid(grid):
 			for anak in grid.get_children():
@@ -186,8 +153,7 @@ func _kemas_kini_senarai() -> void:
 
 	if is_instance_valid(grid_simpanan):
 		for entri in simpanan:
-			grid_simpanan.add_child(_bina_slot(
-				entri, true, _ambil.bind(str(entri.get("id", "")))))
+			grid_simpanan.add_child(_bina_slot(entri, true))
 		for _i in _bilangan_slot_kosong(simpanan.size()):
 			grid_simpanan.add_child(_bina_slot_kosong())
 
@@ -200,8 +166,7 @@ func _kemas_kini_senarai() -> void:
 					continue
 				if int(barang.get("kuantiti", 0)) <= 0:
 					continue
-				grid_beg.add_child(_bina_slot(
-					barang, false, _simpan.bind(str(barang.get("id", "")))))
+				grid_beg.add_child(_bina_slot(barang, false))
 				bilangan += 1
 		for _i in _bilangan_slot_kosong(bilangan):
 			grid_beg.add_child(_bina_slot_kosong())
@@ -218,9 +183,8 @@ func _bilangan_slot_kosong(terisi: int) -> int:
 	return jumlah - terisi
 
 # Satu slot grid: ikon kecil di tengah dan jumlah di penjuru bawah kanan.
-func _bina_slot(data: Dictionary, dari_simpanan: bool, tindakan: Callable) -> SlotGrid:
+func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
-	slot.induk = self
 	slot.data = data
 	slot.dari_simpanan = dari_simpanan
 	_hiaskan_slot(slot)
@@ -239,7 +203,7 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool, tindakan: Callable) -> Sl
 	jidar.add_child(ikon)
 	slot.add_child(jidar)
 
-	var jumlah: Label = Label.new()
+	var jumlah := Label.new()
 	jumlah.text = str(int(data.get("kuantiti", 0)))
 	jumlah.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	jumlah.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -257,7 +221,6 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool, tindakan: Callable) -> Sl
 # Slot kosong: kotak gelap berbempel cyan, tiada tindakan.
 func _bina_slot_kosong() -> SlotGrid:
 	var slot := SlotGrid.new()
-	slot.induk = self
 	_hiaskan_slot(slot)
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return slot
@@ -272,29 +235,44 @@ func _hiaskan_slot(slot: SlotGrid) -> void:
 	gaya.set_content_margin_all(1.0)
 	slot.add_theme_stylebox_override("panel", gaya)
 
-# Tap = papar keterangan. Double tap = pindah 1 keping. Seret = pindah semua.
-func _on_slot_gui_input(event: InputEvent, slot) -> void:
-	var tekan: bool = false
-	var klik_dua: bool = false
-	if event is InputEventScreenTouch:
-		tekan = event.pressed
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		tekan = event.pressed
-		klik_dua = event.double_click
+# Tekan slot bermula di sini (menerusi emulasi mouse untuk sentuhan). Lepas
+# dan gerakan diproses dalam _input supaya sentuhan asli pun dikenali.
+func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
+	var tekan: bool = (event is InputEventMouseButton
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and event.pressed)
 	if not tekan:
 		return
-	# Klik slot tidak perlu sampai ke klik perabot di belakang menu.
 	get_viewport().set_input_as_handled()
+	_slot_ditekan = slot
+	_titik_mula = slot.get_global_transform() * event.position
+	_seret_aktif = false
+
+# Tap didaftar pada lepas: tap kedua cepat pada slot sama = pindah 1 keping.
+func _selesai_tekan(pos: Vector2) -> void:
+	var slot = _slot_ditekan
+	var seret: bool = _seret_aktif
+	_slot_ditekan = null
+	_seret_aktif = false
+	if not is_instance_valid(slot):
+		return
+
+	if seret:
+		if grid_simpanan.get_global_rect().has_point(pos):
+			if not slot.dari_simpanan:
+				_simpan(str(slot.data.get("id", "")))
+		elif grid_beg.get_global_rect().has_point(pos):
+			if slot.dari_simpanan:
+				_ambil(str(slot.data.get("id", "")))
+		return
 
 	var masa := Time.get_ticks_msec() / 1000.0
-	var tap_kedua: bool = klik_dua or (
-		_slot_terakhir == slot and masa - _masa_tap_terakhir <= SELA_DOUBLE_TAP)
-	if tap_kedua:
-		_slot_terakhir = null
+	if _slot_tap_terakhir == slot and masa - _masa_tap_terakhir <= SELA_DOUBLE_TAP:
+		_slot_tap_terakhir = null
 		_masa_tap_terakhir = 0.0
 		_pindah_satu(slot.data, slot.dari_simpanan)
 		return
-	_slot_terakhir = slot
+	_slot_tap_terakhir = slot
 	_masa_tap_terakhir = masa
 	_papar_keterangan(slot.data, slot.dari_simpanan)
 
@@ -312,14 +290,6 @@ func _papar_status() -> void:
 	if not is_instance_valid(label_status):
 		return
 	label_status.text = "%d kinds stored" % simpanan.size()
-	label_status.modulate = Color(1.0, 1.0, 1.0, 1.0)
-
-# Mesej sementara pada baris status.
-func _status(teks: String, amaran: bool = false) -> void:
-	if not is_instance_valid(label_status):
-		return
-	label_status.text = teks
-	label_status.modulate = WARNA_AMARAN if amaran else Color(1.0, 1.0, 1.0, 1.0)
 
 # Entri simpanan untuk satu id barang (null jika belum ada).
 func _cari_entri(id: String):
@@ -355,9 +325,6 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 			simpanan.erase(entri)
 		inv.kemas_kini_selepas_batch()
 	else:
-		if int(inv.bilangan_item(id)) <= 0:
-			_dalam_pindah = false
-			return
 		if not inv.tolak_item(id, 1):
 			_dalam_pindah = false
 			return
@@ -375,13 +342,8 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + 1)
 	_dalam_pindah = false
 
-	# Keterangan ikut kuantiti terkini; kosongkan jika slot dah tiada.
-	var entri_semasa = _cari_entri(id)
-	if entri_semasa != null:
-		_papar_keterangan(entri_semasa, true)
-	elif is_instance_valid(label_keterangan):
+	if is_instance_valid(label_keterangan):
 		label_keterangan.text = TEKS_KETERANGAN_KOSONG
-
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
@@ -435,15 +397,15 @@ func _ambil(id: String) -> void:
 		return
 	var banyak: int = int(entri.get("kuantiti", 0))
 	_dalam_pindah = true
+	# tambah_item menambah 1 keping setiap panggilan, jadi diulang.
+	for _i in banyak:
+		inv.tambah_item({
+			"id": id,
+			"nama": str(entri.get("nama", "Item")),
+			"ikon": entri.get("ikon"),
+			"scene_path": str(entri.get("scene_path", "")),
+		}, true)
 	if banyak > 0:
-		# tambah_item menambah 1 keping setiap panggilan, jadi diulang.
-		for _i in banyak:
-			inv.tambah_item({
-				"id": id,
-				"nama": str(entri.get("nama", "Item")),
-				"ikon": entri.get("ikon"),
-				"scene_path": str(entri.get("scene_path", "")),
-			}, true)
 		inv.kemas_kini_selepas_batch()
 	simpanan.erase(entri)
 	_dalam_pindah = false
@@ -530,15 +492,56 @@ func _on_body_entered(body: Node2D):
 func _on_body_exited(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = false
+		_slot_ditekan = null
+		_seret_aktif = false
 		if menu_ui: menu_ui.hide()
 
-# =========================
-# Klik mouse pada PC
-# =========================
+# ==========================================================
+# 🖱️ INPUT: SERETAN SLOT DAN KLIK PERABOT
+# ==========================================================
+# _input berjalan sebelum GUI, jadi gerakan dan lepas jari boleh dikesan di
+# sini untuk kedua-dua tetikus dan sentuhan.
+func _input(event: InputEvent) -> void:
+	if _slot_ditekan != null and _kendali_slot(event):
+		return
+	_klik_perabot(event)
+
+# Kendalikan gerakan/lepas semasa jari atau tetikus masih menekan slot.
+func _kendali_slot(event: InputEvent) -> bool:
+	var pos := Vector2.ZERO
+	var bergerak: bool = false
+	var tamat: bool = false
+
+	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		pos = event.position
+		bergerak = true
+	elif event is InputEventScreenDrag:
+		pos = event.position
+		bergerak = true
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
+			and not event.pressed:
+		pos = event.position
+		tamat = true
+	elif event is InputEventScreenTouch and not event.pressed:
+		pos = event.position
+		tamat = true
+	else:
+		return false
+
+	if bergerak:
+		if pos.distance_to(_titik_mula) > JARAK_SERET:
+			_seret_aktif = true
+		get_viewport().set_input_as_handled()
+		return true
+
+	_selesai_tekan(pos)
+	get_viewport().set_input_as_handled()
+	return true
+
 # AstroStateMachine menandakan klik kiri sebagai "handled", jadi physics
 # picking Area2D tidak pernah mencetus input_event perabot. _input berjalan
 # lebih awal, jadi klik dihantar sebagai sentuhan maya (sama macam perabot lain).
-func _input(event: InputEvent) -> void:
+func _klik_perabot(event: InputEvent) -> void:
 	var klik := event as InputEventMouseButton
 	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
 		return
