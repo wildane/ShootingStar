@@ -79,7 +79,7 @@ static func kos_repair(perabot: Node) -> Array:
 	return hasil
 
 
-# Adakah beg pemain cukup untuk semua bahan baiki?
+# Adakah bahan baiki cukup (beg + Storage dalam zon bina yang sama)?
 static func cukup_bahan(perabot: Node, kos: Array = []) -> bool:
 	var senarai: Array = kos if not kos.is_empty() else kos_repair(perabot)
 	for data in senarai:
@@ -89,16 +89,13 @@ static func cukup_bahan(perabot: Node, kos: Array = []) -> bool:
 	return true
 
 
-static func bilangan_dalam_beg(perabot: Node, id_barang: String) -> int:
+# Jumlah satu bahan yang boleh dipakai untuk baiki: beg pemain + Storage
+# dalam zon bina yang sama. Panel Repair mesti guna nilai yang sama dengan
+# mula_baiki(), kalau tidak butang Repair kelabu walaupun bahan ada di peti.
+static func bilangan_boleh_pakai(perabot: Node, id_barang: String) -> int:
 	if id_barang.is_empty() or not is_instance_valid(perabot):
 		return 0
-	var inv: Node = perabot.get_node_or_null("/root/InventoryManager")
-	if inv == null:
-		return 0
-	for barang in inv.get("senarai_barang"):
-		if barang is Dictionary and str(barang.get("id", "")) == id_barang:
-			return int(barang.get("kuantiti", 0))
-	return 0
+	return BAHAN.bilangan_tersedia(perabot, id_barang)
 
 
 # Adakah animasi baiki sedang berjalan pada perabot ini?

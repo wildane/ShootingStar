@@ -69,7 +69,8 @@ func _sedia_nod() -> void:
 	add_child(_butang)
 
 
-# Segarkan paparan ikut HP dan isi beg semasa. Sembunyi bila perabot penuh.
+# Segarkan paparan ikut HP dan bahan semasa (beg + Storage dalam zon bina
+# yang sama). Sembunyi bila perabot penuh.
 func segarkan() -> void:
 	if perabot == null or not is_instance_valid(perabot):
 		visible = false
@@ -91,7 +92,7 @@ func segarkan() -> void:
 			break
 		var data: Dictionary = kos[i]
 		var perlu: int = int(data.get("diperlukan", 0))
-		var ada: int = RepairRef.bilangan_dalam_beg(perabot, str(data.get("id", "")))
+		var ada: int = RepairRef.bilangan_boleh_pakai(perabot, str(data.get("id", "")))
 		var label: Label = _slot[i]["label"]
 		label.text = "%d/%d" % [ada, perlu]
 		label.add_theme_color_override("font_color", WARNA_CUKUP if ada >= perlu else WARNA_KURANG)
