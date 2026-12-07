@@ -33,6 +33,9 @@ const JARAK_SERET: float = 12.0
 const SELA_MASA_MINIMUM: float = 0.2
 const WARNA_SLOT: Color = Color(0.054, 0.145, 0.211, 0.8)
 const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
+## Warna sorotan grid yang akan menerima stack semasa seret.
+const WARNA_SOROT_SASAR: Color = Color(0.36, 0.9, 1, 0.18)
+const WARNA_BINGKAI_SASAR: Color = Color(0.36, 0.9, 1, 0.9)
 const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 
 ## Satu slot grid yang berisi barang. Tiada butang: semua tindakan melalui tap
@@ -53,6 +56,10 @@ class SlotGrid extends PanelContainer:
 	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan/CenterSimpanan")
 @onready var center_beg: HBoxContainer = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/ScrollBeg/CenterBeg")
+@onready var scroll_simpanan: ScrollContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan")
+@onready var scroll_beg: ScrollContainer = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/ScrollBeg")
 @onready var butang_tutup = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
 @onready var butang_demolish = get_node_or_null(
@@ -72,6 +79,12 @@ var _titik_mula: Vector2 = Vector2.ZERO
 var _seret_aktif: bool = false
 var _slot_tap_terakhir = null
 var _masa_tap_terakhir: float = 0.0
+## Lapisan bantuan seret: ikon terapung ikut jari dan sorotan grid sasaran.
+var _lapisan_seret: Control = null
+var _hantu: Control = null
+var _hantu_ikon: TextureRect = null
+var _hantu_jumlah: Label = null
+var _sorotan_sasaran: Panel = null
 ## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
 var _dalam_pindah: bool = false
 
@@ -87,6 +100,7 @@ func _ready() -> void:
 	if menu_ui:
 		menu_ui.hide()
 		TemaPerabot.pasang(menu_ui)
+		menu_ui.visibility_changed.connect(_on_menu_keterlihatan)
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
 
@@ -96,6 +110,7 @@ func _ready() -> void:
 			inv.inventory_dikemaskini.connect(_on_inventori_berubah)
 
 	_bina_grid()
+	_bina_lapisan_seret()
 	_bina_panel_repair()
 	_kemas_kini_senarai()
 
@@ -107,6 +122,53 @@ func _bina_grid() -> void:
 	if center_beg != null and grid_beg == null:
 		grid_beg = _cipta_grid()
 		center_beg.add_child(grid_beg)
+
+# Lapisan bantuan seret: anak CanvasLayer yang sama dengan menu tetapi di
+# atasnya, jadi ikon terapung tidak terpotong ScrollContainer.
+func _bina_lapisan_seret() -> void:
+	if menu_ui == null or _lapisan_seret != null:
+		return
+	_lapisan_seret = Control.new()
+	_lapisan_seret.name = "LapisanSeret"
+	_lapisan_seret.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lapisan_seret.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu_ui.get_parent().add_child(_lapisan_seret)
+
+	_sorotan_sasaran = Panel.new()
+	_sorotan_sasaran.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sorotan_sasaran.visible = false
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = WARNA_SOROT_SASAR
+	gaya.border_color = WARNA_BINGKAI_SASAR
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	_sorotan_sasaran.add_theme_stylebox_override("panel", gaya)
+	_lapisan_seret.add_child(_sorotan_sasaran)
+
+	_hantu = Control.new()
+	_hantu.name = "HantuIkon"
+	_hantu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hantu.size = UKURAN_SLOT + Vector2(6, 6)
+	_hantu.modulate = Color(1.0, 1.0, 1.0, 0.9)
+	_hantu.visible = false
+	_lapisan_seret.add_child(_hantu)
+
+	_hantu_ikon = TextureRect.new()
+	_hantu_ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hantu_ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hantu_ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_hantu_ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hantu.add_child(_hantu_ikon)
+
+	_hantu_jumlah = Label.new()
+	_hantu_jumlah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hantu_jumlah.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hantu_jumlah.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hantu_jumlah.add_theme_font_size_override("font_size", 9)
+	_hantu_jumlah.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hantu_jumlah.add_theme_constant_override("outline_size", 4)
+	_hantu_jumlah.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hantu.add_child(_hantu_jumlah)
 
 func _cipta_grid() -> GridContainer:
 	var grid := GridContainer.new()
@@ -142,9 +204,8 @@ func _segarkan_repair() -> void:
 func _kemas_kini_senarai() -> void:
 	# Slot lama dibuang serta-merta: objeknya tidak sah selepas ini, jadi
 	# keadaan tap/seret perlu direset.
-	_slot_ditekan = null
+	_selesai_seret()
 	_slot_tap_terakhir = null
-	_seret_aktif = false
 	for grid in [grid_simpanan, grid_beg]:
 		if is_instance_valid(grid):
 			for anak in grid.get_children():
@@ -252,18 +313,17 @@ func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 func _selesai_tekan(pos: Vector2) -> void:
 	var slot = _slot_ditekan
 	var seret: bool = _seret_aktif
-	_slot_ditekan = null
-	_seret_aktif = false
+	_selesai_seret()
 	if not is_instance_valid(slot):
 		return
 
 	if seret:
-		if grid_simpanan.get_global_rect().has_point(pos):
-			if not slot.dari_simpanan:
-				_simpan(str(slot.data.get("id", "")))
-		elif grid_beg.get_global_rect().has_point(pos):
-			if slot.dari_simpanan:
-				_ambil(str(slot.data.get("id", "")))
+		# Tindakan ikut grid sasaran yang sama dengan sorotan yang dipaparkan.
+		var sasaran = _grid_sasaran_untuk(slot, pos)
+		if sasaran == grid_simpanan:
+			_simpan(str(slot.data.get("id", "")))
+		elif sasaran == grid_beg:
+			_ambil(str(slot.data.get("id", "")))
 		return
 
 	var masa := Time.get_ticks_msec() / 1000.0
@@ -275,6 +335,74 @@ func _selesai_tekan(pos: Vector2) -> void:
 	_slot_tap_terakhir = slot
 	_masa_tap_terakhir = masa
 	_papar_keterangan(slot.data, slot.dari_simpanan)
+
+# Seretan bermula: ikon barang diangkat ke lapisan bantuan supaya pemain
+# nampak apa yang dipegang dan berapa banyak kepingannya.
+func _mula_seret() -> void:
+	var slot = _slot_ditekan
+	if not is_instance_valid(slot):
+		return
+	_seret_aktif = true
+	if not is_instance_valid(_hantu):
+		return
+	var ikon = slot.data.get("ikon")
+	_hantu_ikon.visible = ikon is Texture2D
+	_hantu_ikon.texture = ikon if ikon is Texture2D else null
+	_hantu_jumlah.text = str(int(slot.data.get("kuantiti", 0)))
+	_hantu.visible = true
+
+# Ikon terapung diikutkan pada hujung jari/tetikus, sedikit ke atas supaya
+# tidak tertutup jari, dan sorotan grid sasaran dikemas kini.
+func _gerak_seret(pos: Vector2) -> void:
+	if is_instance_valid(_hantu):
+		_hantu.global_position = pos - _hantu.size * 0.5 - Vector2(0, 20)
+	_kemas_kini_sasaran(pos)
+
+# Seret dari peti hanya boleh masuk beg dan sebaliknya, jadi grid asal tidak
+# pernah disorot: pemain nampak terus di mana stack akan mendarat.
+func _grid_sasaran_untuk(slot, pos: Vector2):
+	if not is_instance_valid(slot):
+		return null
+	var sasaran = grid_beg if slot.dari_simpanan else grid_simpanan
+	if not is_instance_valid(sasaran):
+		return null
+	var kotak: Rect2 = _kawasan_nampak(sasaran)
+	if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+		return null
+	if not kotak.has_point(pos):
+		return null
+	return sasaran
+
+# Bahagian grid yang benar-benar kelihatan dalam ScrollContainer (grid tanpa
+# had boleh lebih besar daripada kawasan skrol).
+func _kawasan_nampak(grid) -> Rect2:
+	var kotak: Rect2 = grid.get_global_rect()
+	var skrol = scroll_simpanan if grid == grid_simpanan else scroll_beg
+	if is_instance_valid(skrol):
+		kotak = kotak.intersection(skrol.get_global_rect())
+	return kotak
+
+func _kemas_kini_sasaran(pos: Vector2) -> void:
+	if not is_instance_valid(_sorotan_sasaran):
+		return
+	var sasaran = _grid_sasaran_untuk(_slot_ditekan, pos)
+	if sasaran == null:
+		_sorotan_sasaran.visible = false
+		return
+	var kotak: Rect2 = _kawasan_nampak(sasaran)
+	_sorotan_sasaran.global_position = kotak.position
+	_sorotan_sasaran.size = kotak.size
+	_sorotan_sasaran.visible = true
+
+# Lepas atau batal seretan: keadaan dan semua bantuan visual dikosongkan.
+# Dipanggil juga bila menu ditutup supaya ikon tidak tertinggal di skrin.
+func _selesai_seret() -> void:
+	_slot_ditekan = null
+	_seret_aktif = false
+	if is_instance_valid(_hantu):
+		_hantu.visible = false
+	if is_instance_valid(_sorotan_sasaran):
+		_sorotan_sasaran.visible = false
 
 func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
 	if not is_instance_valid(label_keterangan):
@@ -492,9 +620,14 @@ func _on_body_entered(body: Node2D):
 func _on_body_exited(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = false
-		_slot_ditekan = null
-		_seret_aktif = false
+		_selesai_seret()
 		if menu_ui: menu_ui.hide()
+
+# Menu ditutup (butang Close, tap peti lagi, pemain beredar): seretan semasa
+# dibatalkan terus supaya hantu dan sorotan tidak kekal di skrin.
+func _on_menu_keterlihatan() -> void:
+	if menu_ui == null or not menu_ui.visible:
+		_selesai_seret()
 
 # ==========================================================
 # 🖱️ INPUT: SERETAN SLOT DAN KLIK PERABOT
@@ -529,8 +662,10 @@ func _kendali_slot(event: InputEvent) -> bool:
 		return false
 
 	if bergerak:
-		if pos.distance_to(_titik_mula) > JARAK_SERET:
-			_seret_aktif = true
+		if not _seret_aktif and pos.distance_to(_titik_mula) > JARAK_SERET:
+			_mula_seret()
+		if _seret_aktif:
+			_gerak_seret(pos)
 		get_viewport().set_input_as_handled()
 		return true
 
