@@ -50,6 +50,7 @@ var sarang: Node2D = null
 var _slot: Array[Dictionary] = []
 var _kosong: bool = false
 var _masa_semua: float = 0.0
+var _pemain_mati: bool = false
 
 
 func _ready() -> void:
@@ -67,6 +68,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_semak_pemain_mati()
+
+	# Bantuan ratu bukan ahli slot, jadi kematiannya tidak memanggil
+	# _on_lebah_mati; semak di sini supaya timer 5 minit tetap bermula.
+	if not _kosong and _semua_mati():
+		_mula_kosong()
+		return
+
 	# Koloni musnah: kira detik sampai semua lebah lahir semula.
 	if _kosong:
 		_masa_semua = maxf(_masa_semua - delta, 0.0)
@@ -234,6 +243,10 @@ func _semua_mati() -> bool:
 	for data in _slot:
 		if data["hidup"]:
 			return false
+	# Bantuan ratu bukan ahli slot; selagi ada lebah hidup, koloni belum musnah.
+	for l in get_tree().get_nodes_in_group("Lebah"):
+		if is_instance_valid(l) and not l.is_dying:
+			return false
 	return _slot.size() > 0
 
 
@@ -256,12 +269,61 @@ func _lahir_semula_koloni() -> void:
 	for i in _slot.size():
 		if not _slot[i]["hidup"]:
 			_lahir(i)
+	# Kitaran baru: sarang melahirkan ratu dengan HP penuh di sarangnya.
+	if not _ada_slot_ratu():
+		var posisi: Vector2 = sarang.global_position if _sah_sarang() else global_position
+		_slot.append({
+			"scene": RATU,
+			"besar": true,
+			"hidup": false,
+			"baki": 0.0,
+			"posisi": posisi,
+		})
+		_lahir(_slot.size() - 1)
+	if _sah_sarang() and "ratu_keluar" in sarang:
+		sarang.ratu_keluar = true
 	if _sah_sarang():
 		if sarang.has_method("set_pasif"):
 			sarang.set_pasif(false)
 		if sarang.has_method("tenang"):
 			sarang.tenang()
 	print("[BiomeLebah] koloni lahir semula: ", bilangan_hidup(), " lebah")
+
+
+func _ada_slot_ratu() -> bool:
+	for data in _slot:
+		if data["scene"] == RATU:
+			return true
+	return false
+
+
+## Pemain mati: semua lebah berhenti menyerang dan pulang ke sarang, kemarahan
+## dibuang, dan kitaran respawn ratu bermula semula supaya sarang membina
+## koloni baru selepas timernya habis.
+func _semak_pemain_mati() -> void:
+	var pemain := get_tree().get_first_node_in_group("Player")
+	var mati: bool = false
+	if is_instance_valid(pemain):
+		var hc: Node = pemain.get_node_or_null("HealthComponent")
+		if hc != null and ("is_dead" in hc):
+			mati = bool(hc.is_dead)
+	if mati and not _pemain_mati:
+		_pemain_mati = true
+		_pulangkan_koloni()
+	elif not mati and _pemain_mati:
+		_pemain_mati = false
+
+
+func _pulangkan_koloni() -> void:
+	for l in get_tree().get_nodes_in_group("Lebah"):
+		if is_instance_valid(l) and not l.is_dying and l.has_method("_patah_balik"):
+			l._patah_balik()
+	for data in _slot:
+		if data["hidup"]:
+			continue
+		if data["scene"] == RATU:
+			data["baki"] = masa_respawn_besar
+	print("[BiomeLebah] pemain mati: koloni pulang, kitaran sarang bermula semula")
 
 
 func bilangan_hidup() -> int:

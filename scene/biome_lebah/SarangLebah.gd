@@ -137,7 +137,10 @@ func paparkan_pemasa(baki: float) -> void:
 func _bina_pemasa() -> void:
 	_label_pemasa = Label.new()
 	_label_pemasa.name = "PemasaRespawn"
-	_label_pemasa.position = Vector2(-36.0, -96.0)
+	# Terletak betul-betul di atas badan sarang, bukan melayang jauh di atasnya.
+	_label_pemasa.position = Vector2(-46.0, -54.0)
+	_label_pemasa.custom_minimum_size = Vector2(92.0, 18.0)
+	_label_pemasa.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label_pemasa.z_as_relative = false
 	_label_pemasa.z_index = 20
 	_label_pemasa.visible = false
@@ -160,7 +163,15 @@ func _semak_ratu() -> void:
 	ratu_keluar = true
 	var ratu = scene_ratu.instantiate()
 	ibu.add_child(ratu)
-	ratu.global_position = global_position + Vector2(randf_range(-30.0, 30.0), -70.0)
+	# Lahir di dalam sarang tetapi di sisi yang jauh daripada pemain, supaya
+	# badan ratu tidak muncul tepat pada pemain dan menolaknya.
+	var hala := Vector2.UP
+	var pemain := get_tree().get_first_node_in_group("Player")
+	if is_instance_valid(pemain):
+		var jauh: Vector2 = global_position - pemain.global_position
+		if jauh.length() > 1.0:
+			hala = jauh.normalized()
+	ratu.global_position = global_position + hala.rotated(randf_range(-0.6, 0.6)) * randf_range(24.0, 44.0)
 	if ibu.has_method("daftar_ratu"):
 		ibu.daftar_ratu(ratu)
 	Sfx.mainkan_di("ratu", global_position, -5.0)

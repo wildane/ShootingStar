@@ -66,6 +66,16 @@ signal mati
 ## Rehat antara dua sengatan.
 @export var jeda_sengat: float = 0.9
 
+@export_group("Ratu")
+## Scene pekerja yang dilahirkan ratu sebagai serangan jauh.
+@export var scene_pekerja: PackedScene
+## Ratu boleh melahirkan bantuan selagi pemain dalam jarak ini.
+@export var jarak_serang_jauh: float = 420.0
+## Rehat antara dua kelahiran bantuan.
+@export var jeda_bantuan: float = 5.0
+## Bilangan bantuan yang boleh hidup serentak.
+@export var maks_bantuan: int = 3
+
 @export_group("Tolakan")
 ## Pemain menolak lebah: lebah bergerak sejauh ini (px/s) apabila badan
 ## pemain menyentuhnya. Sengatan pula tidak lagi menolak pemain.
@@ -82,6 +92,8 @@ var current_speed: float = 0.0
 var _fasa: String = "ke_bunga"
 var _masa_hinggap: float = 0.0
 var _masa_sengat: float = 0.0
+var _masa_bantuan: float = 0.0
+var _pemain_dikecualikan: Node = null
 var _masa_ubah: float = 0.0
 var _masa_fasa: float = 0.0
 var _marah: float = 0.0
@@ -124,6 +136,8 @@ func _ready() -> void:
 		_jejari_badan = (_bentuk.shape as CircleShape2D).radius
 	if spesies == "pengawal":
 		add_to_group("PengawalLebah")
+	if spesies == "ratu":
+		call_deferred("_nyahkan_perlanggaran_pemain")
 	if sprite:
 		_skala_asal = sprite.scale
 	_masa_sengat = randf_range(0.0, 0.6)
@@ -169,6 +183,8 @@ func _physics_process(delta: float) -> void:
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
+	if spesies == "ratu" and pemain != null and pemain != _pemain_dikecualikan:
+		_nyahkan_perlanggaran_pemain()
 	_kemas_kini_tolakan(delta)
 	current_speed = 0.0
 
@@ -296,11 +312,41 @@ func _proses_pengawal(delta: float) -> void:
 # ---- ratu ------------------------------------------------------------
 
 func _proses_ratu(delta: float) -> void:
-	if _dalam_jangkauan_serang() and is_instance_valid(pemain) \
-			and global_position.distance_to(pemain.global_position) <= radius_kesedaran:
-		_serang_atau_kejar(pemain, kelajuan_kejar * 0.8, delta)
+	_masa_bantuan = maxf(_masa_bantuan - delta, 0.0)
+	var sarang_marah: bool = _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah()
+	var dekat: bool = is_instance_valid(pemain) and global_position.distance_to(pemain.global_position) <= radius_kesedaran
+	# Melee macam pengawal (sengat 3 damage), sambil melahirkan bantuan jauh.
+	if _dalam_jangkauan_serang() and (_marah > 0.0 or sarang_marah or dekat):
+		_lahir_bantuan()
+		_serang_atau_kejar(pemain, kelajuan_kejar * 0.85, delta)
 		return
 	_jaga_sarang(delta, 52.0)
+
+
+## Serangan jauh ratu: setiap beberapa saat dia melahirkan pekerja yang terus
+## menyerang pemain, jadi pemain tetap ditekan walaupun berdiri jauh dari ratu.
+func _lahir_bantuan() -> void:
+	if _masa_bantuan > 0.0 or scene_pekerja == null or not is_instance_valid(pemain):
+		return
+	if global_position.distance_to(pemain.global_position) > jarak_serang_jauh:
+		return
+	var hidup: int = 0
+	for b in get_tree().get_nodes_in_group("BantuanRatu"):
+		if is_instance_valid(b) and not (b as Lebah).is_dying:
+			hidup += 1
+	if hidup >= maks_bantuan:
+		return
+	var ibu := get_parent()
+	if ibu == null:
+		return
+	_masa_bantuan = jeda_bantuan
+	var baharu = scene_pekerja.instantiate()
+	ibu.add_child(baharu)
+	baharu.global_position = global_position + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0))
+	baharu.add_to_group("BantuanRatu")
+	if baharu.has_method("jadi_marah"):
+		baharu.jadi_marah(12.0)
+	Sfx.mainkan_di("ratu", baharu.global_position, -12.0, 1.1)
 
 
 # ---- pergerakan bersama ---------------------------------------------
@@ -520,6 +566,9 @@ func hentikan_serangan() -> void:
 ## perlahan-lahan supaya lebah tersesar sedikit, bukan terpelanting.
 func _kemas_kini_tolakan(delta: float) -> void:
 	_tolakan = _tolakan.lerp(Vector2.ZERO, 1.0 - exp(-7.0 * delta))
+	# Ratu tidak menolak pemain dan pemain tidak menolak ratu.
+	if spesies == "ratu":
+		return
 	# Ketika melantun, lebah sengaja melintas dekat badan pemain; jangan
 	# biarkan tolakan ini menolaknya keluar dari laluan sengatan.
 	if _fasa_serang == "lantun" or is_dying or not is_instance_valid(pemain):
@@ -784,6 +833,18 @@ func matikan() -> void:
 	# pemain boleh berundur dan lebah boleh patah balik.
 	if _sah(sarang) and sarang.has_method("bangunkan"):
 		sarang.bangunkan(30.0)
+
+
+## Badan ratu dan pemain tidak berlanggar: ratu tidak menolak pemain dan
+## pemain tidak menolak ratu (peluru masih boleh mengenai ratu).
+func _nyahkan_perlanggaran_pemain() -> void:
+	var p := get_tree().get_first_node_in_group("Player")
+	if p == null or not is_instance_valid(p) or not (p is PhysicsBody2D):
+		return
+	add_collision_exception_with(p)
+	if p.has_method("add_collision_exception_with"):
+		p.add_collision_exception_with(self)
+	_pemain_dikecualikan = p
 
 
 func _sah(nod) -> bool:

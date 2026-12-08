@@ -1,18 +1,21 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
 [ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_ratu.png" id="2_tex"]
 [ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
 [ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahRatu.tscn" id="5_mayat"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahPekerja.tscn" id="6_pekerja"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
 radius = 15.0
 
 [node name="LebahRatu" type="CharacterBody2D" groups=["enemy"]]
+
 collision_layer = 128
 collision_mask = 65546
 script = ExtResource("1_lebah")
 spesies = "ratu"
+scene_pekerja = ExtResource("6_pekerja")
 kelajuan_ziarah = 30.0
 kelajuan_kejar = 74.0
 jarak_sarang = 380.0
