@@ -52,11 +52,7 @@ extends CharacterBody2D
 ## jarak_sarang). Tanpanya pemain boleh menembak dari luar sempadan sarang
 ## dan lebah pulang tanpa membalas.
 @export var jarak_marah: float = 860.0
-## Lebah yang sedang pulang pun berpatah balik menyengat bila pemain
-## mendekati sebanyak ini. Nilai ini mesti lebih besar daripada jarak
-## tembakan drone (150) supaya tiada tembakan percuma pada lebah yang
-## membelakangkan pemain.
-@export var jarak_balas: float = 240.0
+
 ## Radius sengatan ketika melantun (jarak pusat ke pusat).
 @export var jarak_sengat: float = 15.0
 ## Lebihan jarak supaya sengatan yang hampir-hampir kena tetap dikira.
@@ -163,9 +159,11 @@ func _physics_process(delta: float) -> void:
 	_masa_sengat = maxf(_masa_sengat - delta, 0.0)
 	var marah_sebelum: float = _marah
 	_marah = maxf(_marah - delta, 0.0)
-	# Kemarahan tamat atau pemain sudah jauh: lebah "patah balik", meluru
-	# pulang ke sarang tanpa melayan pemain lagi.
-	if marah_sebelum > 0.0 and _marah <= 0.0:
+	# Patah balik: selepas bertarung (atau pemain keluar jangkauan) lebah
+	# terus pulang dan mengabaikan pemain sampai ia sampai ke sarang.
+	if marah_sebelum > 0.0 and _marah <= 0.0 and _sah(sarang) \
+			and (_fasa_serang != "" \
+				or global_position.distance_to(sarang.global_position) > jarak_sarang):
 		_mula_pulang_deras()
 	if _marah > 0.0 and not _pulang_deras and _sah(sarang) \
 			and global_position.distance_to(sarang.global_position) > jarak_marah:
@@ -595,13 +593,9 @@ func _jejak_lantun(delta: float) -> void:
 
 
 ## Boleh menyerang pemain sekarang? Semasa marah jangkauan dilebarkan ke
-## jarak_marah. Kalau pemain menghampiri badan lebah, lebah yang sedang pulang
-## pun berpatah balik menyerang, jadi "tembak dan lari" tidak lagi menjadi
-## cara mudah membunuh lebah.
+## jarak_marah. Lebah yang sudah patah balik tidak lagi dipanggil fungsi ini
+## kerana ia pulang tanpa melayan pemain.
 func _dalam_jangkauan_serang() -> bool:
-	if is_instance_valid(pemain) \
-			and global_position.distance_to(pemain.global_position) <= jarak_balas:
-		return true
 	if not _sah(sarang):
 		return true
 	var jangkauan: float = jarak_marah if _marah > 0.0 else jarak_sarang
@@ -652,6 +646,13 @@ func _mula_pulang_deras() -> void:
 
 
 func _sampai_sarang() -> void:
+	# Sampai rumah: tenang semula dan buat rutin biasa. Lebah hanya
+	# menyerang lagi bila pemain datang balik dan menembak.
+	_marah = 0.0
+	_fasa_serang = ""
+	_amaran = 0.0
+	if sprite:
+		sprite.modulate = Color.WHITE
 	if spesies == "pekerja":
 		membawa_madu = false
 		_pilih_bunga()
@@ -756,11 +757,9 @@ func bangunkan_koloni(masa: float = 10.0) -> void:
 # Dipanggil HealthComponent bila lebah cedera.
 func jadi_marah(masa: float = 6.0) -> void:
 	_marah = maxf(_marah, masa)
-	# Ditembak masa pulang: berhenti melarikan diri dan balas, jadi pemain
-	# tidak boleh menembak lebah yang sedang pulang tanpa dibalas.
-	_pulang_deras = false
-	_masa_pulang = 0.0
-	if spesies == "pekerja":
+	# Ditembak semasa pulang pun ia tidak berpatah balik; ia terus pulang dan
+	# hanya bertindak semula selepas sampai ke sarang.
+	if spesies == "pekerja" and not _pulang_deras:
 		_fasa = "ke_sarang" if membawa_madu else "ke_bunga"
 
 
