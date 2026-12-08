@@ -1,0 +1,36 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_pengawal.png" id="2_tex"]
+[ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
+radius = 11.0
+
+[node name="LebahPengawal" type="CharacterBody2D" groups=["enemy"]]
+collision_layer = 128
+collision_mask = 65546
+script = ExtResource("1_lebah")
+spesies = "pengawal"
+kelajuan_ziarah = 38.0
+kelajuan_kejar = 88.0
+jarak_sarang = 560.0
+radius_kesedaran = 150.0
+jarak_sengat = 16.0
+damage_sengat = 2
+jeda_sengat = 0.85
+tolakan_sengat = 22.0
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
+scale = Vector2(0.06, 0.06)
+texture = ExtResource("2_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+rotation = 1.5707964
+shape = SubResource("CircleShape2D_badan")
+
+[node name="HealthComponent" type="Node2D" parent="."]
+script = ExtResource("3_hp")
+max_hp = 6
+jumlah_harvest_mayat = 3

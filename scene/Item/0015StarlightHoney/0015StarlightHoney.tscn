@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/Item/item.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://scene/Item/0015StarlightHoney/Image_starlight_honey.png" id="2_ikon"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_madu"]
+size = Vector2(280.0, 300.0)
+
+[node name="Barang" type="Area2D"]
+scale = Vector2(0.05, 0.05)
+script = ExtResource("1_item")
+id_barang = "item_0015"
+nama_barang = "Starlight Honey"
+category = "Common"
+description = "Golden honey distilled from alien nectar. The starlight bees work the hive all cycle for a single jar."
+ikon_barang = ExtResource("2_ikon")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_ikon")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_madu")

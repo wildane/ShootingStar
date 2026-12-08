@@ -1,0 +1,30 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/MayatMob.gd" id="1_mayat"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/mayat_lebah.png" id="2_tekstur"]
+[ext_resource type="Script" path="res://scene/Mob/DropComponent.gd" id="3_drop"]
+[ext_resource type="PackedScene" path="res://scene/Item/0018RoyalJelly/0018RoyalJelly.tscn" id="4_royal"]
+[ext_resource type="PackedScene" path="res://scene/Item/0017Beeswax/0017Beeswax.tscn" id="5_wax"]
+[ext_resource type="PackedScene" path="res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn" id="6_madu"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_mayat"]
+radius = 20.0
+
+[node name="MayatLebahRatu" type="Area2D"]
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("1_mayat")
+jumlah_harvest = 6
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
+scale = Vector2(0.075, 0.075)
+texture = ExtResource("2_tekstur")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_mayat")
+
+[node name="DropComponent" type="Node2D" parent="."]
+script = ExtResource("3_drop")
+drop_scenes = Array[PackedScene]([ExtResource("4_royal"), ExtResource("5_wax"), ExtResource("6_madu")])
+drop_percentages = Array[float]([50.0, 30.0, 20.0])

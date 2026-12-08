@@ -1,0 +1,31 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scene/biome_lebah/SarangLebah.gd" id="1_sarang"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/sarang_lebah.png" id="2_tex"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahPengawal.tscn" id="3_pengawal"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahRatu.tscn" id="4_ratu"]
+[ext_resource type="Script" path="res://scene/Mob/DropComponent.gd" id="5_drop"]
+[ext_resource type="PackedScene" path="res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn" id="6_madu"]
+[ext_resource type="PackedScene" path="res://scene/Item/0017Beeswax/0017Beeswax.tscn" id="7_wax"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_sarang"]
+radius = 44.0
+
+[node name="SarangLebah" type="Area2D"]
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("1_sarang")
+scene_pengawal = ExtResource("3_pengawal")
+scene_ratu = ExtResource("4_ratu")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+scale = Vector2(0.18, 0.18)
+texture = ExtResource("2_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_sarang")
+
+[node name="DropComponent" type="Node2D" parent="."]
+script = ExtResource("5_drop")
+drop_scenes = Array[PackedScene]([ExtResource("6_madu"), ExtResource("7_wax")])
+drop_percentages = Array[float]([70.0, 30.0])

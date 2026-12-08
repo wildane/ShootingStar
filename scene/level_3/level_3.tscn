@@ -54,6 +54,8 @@
 
 [ext_resource type="Script" path="res://scene/Mob/SeranganBalas.gd" id="45_serangan"]
 
+[ext_resource type="PackedScene" path="res://scene/biome_lebah/BiomeLebah.tscn" id="80_biome_lebah"]
+
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_fs2q3"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_jvfsc"]
@@ -656,3 +658,6 @@ mob_scene = ExtResource("33_husk")
 spawn_radius = 60.0
 respawn_time = 25.0
 metadata/_edit_lock_ = true
+
+[node name="BiomeLebah" parent="." instance=ExtResource("80_biome_lebah")]
+position = Vector2(980, -1240)

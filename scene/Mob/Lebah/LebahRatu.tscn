@@ -1,0 +1,42 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_ratu.png" id="2_tex"]
+[ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahPengawal.tscn" id="4_pengawal"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahRatu.tscn" id="5_mayat"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
+radius = 15.0
+
+[node name="LebahRatu" type="CharacterBody2D" groups=["enemy"]]
+collision_layer = 128
+collision_mask = 65546
+script = ExtResource("1_lebah")
+spesies = "ratu"
+kelajuan_ziarah = 30.0
+kelajuan_kejar = 74.0
+jarak_sarang = 620.0
+radius_kesedaran = 185.0
+jarak_sengat = 20.0
+damage_sengat = 3
+jeda_sengat = 1.1
+tolakan_sengat = 26.0
+scene_pengawal = ExtResource("4_pengawal")
+jeda_lahir = 7.0
+maks_pengawal = 4
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
+scale = Vector2(0.09, 0.09)
+texture = ExtResource("2_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+rotation = 1.5707964
+shape = SubResource("CircleShape2D_badan")
+
+[node name="HealthComponent" type="Node2D" parent="."]
+script = ExtResource("3_hp")
+max_hp = 24
+mayat_scene = ExtResource("5_mayat")
+jumlah_harvest_mayat = 6

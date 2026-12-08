@@ -53,6 +53,10 @@ func _ready() -> void:
 	_sedia("menu_kajian")
 	_sedia("menu_tutup")
 	_sedia("klik")
+	_sedia("lebah")
+	_sedia("lebah_sengat")
+	_sedia("madu")
+	_sedia("ratu")
 	_sedia("menu_buka")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
@@ -302,6 +306,15 @@ func _jana(nama: String) -> AudioStreamWAV:
 		return _jana_retak()
 	# Bunyi UI menu (klik, buka, tutup) guna bunyi yang sama seperti membuka
 	# menu meja dapur, supaya semua menu berbunyi seragam.
+	# Bunyi biome lebah.
+	if nama == "lebah":
+		return _jana_lebah()
+	if nama == "lebah_sengat":
+		return _jana_lebah_sengat()
+	if nama == "madu":
+		return _jana_madu()
+	if nama == "ratu":
+		return _jana_ratu()
 	if nama == "klik" or nama == "menu_buka" or nama == "menu_tutup":
 		return _jana_menu("menu_dapur")
 	# Menu perabot: satu bunyi per jenis (lihat _jana_menu).
@@ -1071,4 +1084,113 @@ func _jana_menu(nama: String) -> AudioStreamWAV:
 	else:
 		return null
 	_normal(s, 0.85)
+	return _ke_stream(s, false)
+
+
+# ---- Bunyi lebah: dengung sayap --------------------------------------
+
+func _jana_lebah() -> AudioStreamWAV:
+	var tempoh: float = 0.42
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa1: float = 0.0
+	var fasa2: float = 0.0
+	var fasa3: float = 0.0
+	var lulus: float = 0.0
+	var a_putih: float = clampf(TAU * 1400.0 / float(KADAR), 0.0, 1.0)
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		# Kepakan sayap berdenyut (dengung klasik lebah).
+		var f: float = 168.0 + 16.0 * sin(TAU * 3.2 * t)
+		fasa1 += TAU * f / float(KADAR)
+		fasa2 += TAU * (f * 1.5) / float(KADAR)
+		fasa3 += TAU * (f * 0.5) / float(KADAR)
+		var putih: float = randf_range(-1.0, 1.0)
+		lulus += a_putih * (putih - lulus)
+		var dengung: float = sin(fasa1) * 0.62 + sin(fasa2) * 0.2 + sin(fasa3) * 0.3
+		var getar: float = 0.55 + 0.45 * sin(TAU * 23.0 * t)
+		var sampul: float = sin(PI * clampf(maju, 0.0, 1.0))
+		s[i] = (dengung * getar + lulus * 0.22) * sampul
+	_lulus_rendah(s, 2800.0)
+	_normal(s, 0.85)
+	return _ke_stream(s, false)
+
+
+# ---- Bunyi sengatan: zap tajam + klik ---------------------------------
+
+func _jana_lebah_sengat() -> AudioStreamWAV:
+	var tempoh: float = 0.20
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		var f: float = lerpf(1500.0, 240.0, pow(maju, 0.55))
+		fasa += TAU * f / float(KADAR)
+		var badan: float = (sin(fasa) + 0.35 * sin(fasa * 2.03)) * exp(-t * 17.0)
+		var klik: float = randf_range(-1.0, 1.0) * exp(-t * 160.0) * 0.55
+		s[i] = badan * 0.75 + klik
+	_lulus_rendah(s, 6200.0)
+	_normal(s, 0.9)
+	return _ke_stream(s, false)
+
+
+# ---- Bunyi madu: blup manis + kilau -----------------------------------
+
+func _jana_madu() -> AudioStreamWAV:
+	var tempoh: float = 0.34
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	var fasa_kilau: float = 0.0
+	var lembap: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		var f: float = lerpf(520.0, 128.0, pow(maju, 0.7))
+		fasa += TAU * f / float(KADAR)
+		# Gelembung kecil di dalam bunyi blup.
+		var gelembung: float = 0.18 * sin(TAU * 15.0 * t) * exp(-t * 5.0)
+		var badan: float = (sin(fasa) + gelembung) * exp(-t * 8.0)
+		lembap = lembap * 0.7 + randf_range(-1.0, 1.0) * 0.3
+		fasa_kilau += TAU * 1760.0 / float(KADAR)
+		var kilau: float = sin(fasa_kilau) * exp(-t * 26.0) * 0.2
+		s[i] = badan * 0.8 + lembap * exp(-t * 16.0) * 0.25 + kilau
+	_lulus_rendah(s, 4200.0)
+	_normal(s, 0.85)
+	return _ke_stream(s, false)
+
+
+# ---- Bunyi ratu: hon rendah + gemersik sayap -------------------------
+
+func _jana_ratu() -> AudioStreamWAV:
+	var tempoh: float = 1.25
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa_rendah: float = 0.0
+	var fasa_tengah: float = 0.0
+	var fasa_tinggi: float = 0.0
+	var lulus: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		var naik: float = 1.0 - exp(-t * 9.0)
+		var turun: float = exp(-t * 3.0)
+		fasa_rendah += TAU * (62.0 + 3.0 * sin(TAU * 4.5 * t)) / float(KADAR)
+		fasa_tengah += TAU * (93.0 + 4.0 * sin(TAU * 5.5 * t)) / float(KADAR)
+		fasa_tinggi += TAU * 196.0 / float(KADAR)
+		lulus += clampf(TAU * 900.0 / float(KADAR), 0.0, 1.0) * (randf_range(-1.0, 1.0) - lulus)
+		var hon: float = sin(fasa_rendah) * 0.6 + sin(fasa_tengah) * 0.3 + sin(fasa_tinggi) * 0.16
+		var sayap: float = lulus * 0.5 * (0.6 + 0.4 * sin(TAU * 19.0 * t))
+		s[i] = (hon * naik * turun + sayap * naik * exp(-t * 2.0)) * sin(PI * clampf(maju, 0.0, 1.0))
+	_lulus_rendah(s, 3000.0)
+	_gema(s, 0.11, 0.24)
+	_gema(s, 0.23, 0.14)
+	_normal(s, 0.92)
 	return _ke_stream(s, false)
