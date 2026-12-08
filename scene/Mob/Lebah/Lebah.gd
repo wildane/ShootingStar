@@ -164,10 +164,10 @@ func _physics_process(delta: float) -> void:
 	if marah_sebelum > 0.0 and _marah <= 0.0 and _sah(sarang) \
 			and (_fasa_serang != "" \
 				or global_position.distance_to(sarang.global_position) > jarak_sarang):
-		_mula_pulang_deras()
+		_patah_balik()
 	if _marah > 0.0 and not _pulang_deras and _sah(sarang) \
 			and global_position.distance_to(sarang.global_position) > jarak_marah:
-		_mula_pulang_deras()
+		_patah_balik()
 	_hentam = maxf(_hentam - delta, 0.0)
 	_tersentak = maxf(_tersentak - delta, 0.0)
 	_masa_lahir += delta
@@ -632,7 +632,7 @@ func _proses_pulang_deras(delta: float) -> void:
 	current_speed = kelajuan_pulang
 
 
-func _mula_pulang_deras() -> void:
+func _mula_pulang_deras(bersuara: bool = true) -> void:
 	if _pulang_deras or not _sah(sarang):
 		return
 	_pulang_deras = true
@@ -642,7 +642,26 @@ func _mula_pulang_deras() -> void:
 	if sprite:
 		sprite.modulate = Color.WHITE
 	_set_pose(Vector2.ONE, 9.0)
-	Sfx.mainkan_di("lebah", global_position, -18.0, 1.2)
+	if bersuara:
+		Sfx.mainkan_di("lebah", global_position, -18.0, 1.2)
+
+
+## Satu lebah patah balik = seluruh koloni ikut pulang. Kemarahan semua lebah
+## dan sarang dikosongkan supaya tiada sesiapa terus menyerang atau melahirkan
+## pengawal; semua terbang pulang ke sarang, kemudian buat rutin biasa sampai
+## pemain datang menembak lagi.
+func _patah_balik() -> void:
+	_marah = 0.0
+	_mula_pulang_deras()
+	for nod in get_tree().get_nodes_in_group("Lebah"):
+		if nod == self or not is_instance_valid(nod) or not (nod is Lebah):
+			continue
+		if nod.is_dying:
+			continue
+		nod._marah = 0.0
+		nod._mula_pulang_deras(false)
+	if _sah(sarang) and sarang.has_method("tenang"):
+		sarang.tenang()
 
 
 func _sampai_sarang() -> void:

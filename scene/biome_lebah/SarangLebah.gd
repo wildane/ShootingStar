@@ -113,6 +113,14 @@ func bangunkan(masa: float = 10.0) -> void:
 	Sfx.mainkan_di("lebah_amaran", global_position, -8.0)
 
 
+## Koloni tenang: berhenti melahirkan pengawal dan berhenti menyerang.
+## Dipanggil lebah yang patah balik (lihat Lebah._patah_balik).
+func tenang() -> void:
+	if habis:
+		return
+	marah = 0.0
+
+
 func marah_penuh() -> void:
 	marah = 999.0
 
