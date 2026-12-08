@@ -5,6 +5,8 @@ extends Node
 
 var hp: int = 10
 var is_dead: bool = false
+## Cheat mode: serangan tidak mengurangkan HP langsung.
+var kebal: bool = false
 var active_hit_tween: Tween = null
 
 @onready var player = get_parent()
@@ -160,6 +162,7 @@ func _papar_kesan_perisai() -> void:
 
 func take_damage(amount: float) -> void:
 	if is_dead: return
+	if kebal: return
 
 	# Perisai magnetik menyerap serangan penuh sebelum HP dikurangkan.
 	if _cuba_serap_dengan_perisai():

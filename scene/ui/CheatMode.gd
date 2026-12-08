@@ -3,7 +3,13 @@ extends Control
 const IKON_TENGKORAK: Texture2D = preload("res://scene/ui/cheat_skull.svg")
 const JARAK_POPUP_Y := 22.0
 
-var aktif := false
+## Mod butang (berkitar setiap tekan):
+## 0 = OFF, 1 = MATS sahaja, 2 = HP + tenaga beku.
+enum Modo { OFF, MATS_SAHAJA, HP_TENAGA_BEKU }
+
+var modo: int = Modo.OFF
+## Kunci HP/tenaga sedang dipasang pada pemain.
+var _kunci_aktif: bool = false
 # id_barang -> jadual drop penuh (Array[PackedScene]).
 # Jadual dikumpul daripada setiap DropComponent yang pernah masuk tree,
 # jadi cheat tidak bergantung pada musuh yang masih hidup di sebelah item.
@@ -53,19 +59,56 @@ func _ready() -> void:
 	call_deferred("_imbas_jadual_drop")
 
 func _togol() -> void:
-	aktif = not aktif
+	modo = (modo + 1) % 3
 	_kemas_status()
+	_kemas_kunci_hp_tenaga()
 
 func _kemas_status() -> void:
-	if is_instance_valid(_status):
-		_status.text = "ON" if aktif else "OFF"
-		_status.add_theme_color_override("font_color", Color(0.3, 1.0, 0.55) if aktif else Color(1.0, 0.45, 0.45))
+	if not is_instance_valid(_status):
+		return
+	match modo:
+		Modo.MATS_SAHAJA:
+			_status.text = "MATS"
+			_status.add_theme_color_override("font_color", Color(0.3, 1.0, 0.55))
+		Modo.HP_TENAGA_BEKU:
+			_status.text = "HP+EN"
+			_status.add_theme_color_override("font_color", Color(0.45, 0.9, 1.0))
+		_:
+			_status.text = "OFF"
+			_status.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
+
+
+## Pasang / cabut kunci HP & tenaga ikut mod semasa. Dipanggil setiap frame
+## supaya kunci berpindah ke pemain baru (contoh selepas respawn).
+func _process(_delta: float) -> void:
+	if modo == Modo.HP_TENAGA_BEKU:
+		_kemas_kunci_hp_tenaga()
+
+
+func _kemas_kunci_hp_tenaga() -> void:
+	var kunci: bool = modo == Modo.HP_TENAGA_BEKU
+	var pemain := get_tree().get_first_node_in_group("Player")
+	if not is_instance_valid(pemain):
+		return
+	var hc: Node = pemain.get_node_or_null("HealthComponent")
+	if hc != null and ("kebal" in hc):
+		if kunci and not _kunci_aktif:
+			# Hidupkan cheat: isi penuh dulu, selepas itu nilainya beku.
+			if "hp" in hc and "max_hp" in hc:
+				hc.hp = int(hc.max_hp)
+		hc.kebal = kunci
+	var tenaga: Node = pemain.get_node_or_null("EnergyComponent")
+	if tenaga != null and ("tenaga_beku" in tenaga):
+		if kunci and not _kunci_aktif and "max_energy" in tenaga:
+			tenaga.tenaga = float(tenaga.max_energy)
+		tenaga.tenaga_beku = kunci
+	_kunci_aktif = kunci
 
 func _on_node_added(nod: Node) -> void:
 	# Jadual drop didaftar walaupun cheat belum dihidupkan.
 	if "drop_scenes" in nod:
 		_daftar_jadual(nod)
-	if not aktif or not (nod is Area2D) or not (nod is Node2D) or not ("id_barang" in nod):
+	if modo != Modo.MATS_SAHAJA or not (nod is Area2D) or not (nod is Node2D) or not ("id_barang" in nod):
 		return
 	# DropComponent queue_free() item itu serta-merta selepas spawn, jadi nod
 	# tidak sah lagi bila deferred call berjalan. Ambil data yang perlu sekarang
@@ -102,7 +145,7 @@ func _daftar_jadual(komponen: Node) -> void:
 		_jadual_drop[id] = jadual
 
 func _ganjar_semua_drop(id_drop: String, pusat_drop: Vector2) -> void:
-	if not aktif:
+	if modo != Modo.MATS_SAHAJA:
 		return
 	var jadual: Array = _jadual_drop.get(id_drop, [])
 	if jadual.is_empty():
@@ -125,7 +168,7 @@ func _ganjar_semua_drop(id_drop: String, pusat_drop: Vector2) -> void:
 	var ada_item := false
 	var indeks_popup := 0
 	for adegan in jadual:
-		if not aktif or not is_instance_valid(inventori):
+		if modo != Modo.MATS_SAHAJA or not is_instance_valid(inventori):
 			break
 		if adegan == null:
 			continue

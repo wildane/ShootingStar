@@ -14,6 +14,8 @@ extends Node
 @export var masa_rehat: float = 1.0         # tunggu sebelum mula cas
 
 var tenaga: float = 100.0
+## Cheat mode: tenaga tidak berkurang (gerak/tembak) dan tidak dicas.
+var tenaga_beku: bool = false
 var _baki_rehat: float = 0.0
 var kadar_cas_semasa: float = 0.0           # kadar cas sebenar, untuk paparan HUD
 var _stesen_cas: Array[Node] = []           # Charging Station yang sedang mengecas
@@ -24,6 +26,9 @@ func _ready() -> void:
 	set_process(true)
 
 func _process(delta: float) -> void:
+	if tenaga_beku:
+		kadar_cas_semasa = 0.0
+		return
 	kadar_cas_semasa = _kira_kadar_cas()
 	if _baki_rehat > 0.0:
 		_baki_rehat -= delta
@@ -65,6 +70,8 @@ func ada_tenaga() -> bool:
 
 ## Panggil setiap frame semasa pemain bergerak.
 func guna_gerak(delta: float) -> void:
+	if tenaga_beku:
+		return
 	if tenaga <= 0.0:
 		return
 	tenaga = maxf(0.0, tenaga - kos_gerak_sesaat * delta)
@@ -72,6 +79,8 @@ func guna_gerak(delta: float) -> void:
 
 ## Cuba bayar kos tembakan. Pulangkan true jika tembakan dibenarkan.
 func guna_tembakan(kos: float = -1.0) -> bool:
+	if tenaga_beku:
+		return true
 	var kos_sebenar: float = kos_tembakan if kos < 0.0 else kos
 	if tenaga < kos_sebenar:
 		return false
