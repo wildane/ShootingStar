@@ -8,10 +8,14 @@ extends CharacterBody2D
 ## Setiap lebah mencari nod dalam kumpulan "SarangLebah" terdekat, jadi ia
 ## tak perlu dirujuk secara manual dalam scene.
 ##
-## Serangan dibuat dalam tiga fasa supaya nampak hidup dan boleh dielak:
-##   bersedia -> badan mengecut ke belakang, dengung naik sebagai amaran.
-##   lantun   -> meluru laju ke posisi pemain; hanya fasa ini boleh mencederakan.
-##   pulih    -> berundur sedikit sebelum menyusun serangan seterusnya.
+## Serangan ikut prinsip animasi game aksi (Hollow Knight, Dead Cells,
+## Street Fighter): telegraf jelas -> hentaman sepantas kilat -> follow-through.
+##   bersedia -> badan menguncup (squash) sambil undur, warna jadi panas dan
+##               dengung naik. Pemain dapat ~0.25-0.5s untuk mengelak.
+##   lantun   -> badan memanjang (stretch) dan meluru; hanya fasa ini cedera.
+##               Bayang jejak (smear) ditinggalkan supaya laju nampak laju.
+##   hentam   -> hitstop 0.06s: badan beku dan mampat pada saat sengat kena.
+##   pulih    -> masih meluru sedikit (follow-through) sebelum undur semula.
 
 @export_group("Jenis Lebah")
 @export_enum("pekerja", "pengawal", "ratu") var spesies: String = "pekerja"
@@ -33,6 +37,9 @@ extends CharacterBody2D
 @export var ganda_lantun: float = 3.6
 ## Masa berundur selepas sengatan sebelum mula mengejar semula.
 @export var masa_pulih: float = 0.42
+## Lama badan beku (hitstop) ketika sengat kena. 0.05-0.08 terasa berat;
+## lebih lama daripada itu pula nampak macam lag.
+@export var masa_hentam: float = 0.06
 
 @export_group("Pertahanan")
 @export var radius_kesedaran: float = 110.0
@@ -73,7 +80,20 @@ var _masa_fasa_serang: float = 0.0
 var _arah_lantun: Vector2 = Vector2.RIGHT
 var _laju_lantun: float = 0.0
 var _kena_sengat: bool = false
-var _tween_serang: Tween = null
+var _hentam: float = 0.0
+var _masa_jejak: float = 0.0
+var _kepak: float = 0.0
+var _skala_pose: Vector2 = Vector2.ONE
+var _skala_sasaran: Vector2 = Vector2.ONE
+var _laju_pose: float = 9.0
+var _amaran: float = 0.0
+
+# Pose badan (squash & stretch). Sprite diputar 90 darjah, jadi paksi Y
+# sprite = paksi badan (hidung ke sengat): Y>1 memanjang, X<1 menirus.
+const POSE_REGANG: Vector2 = Vector2(1.18, 0.82)
+const POSE_LURU: Vector2 = Vector2(0.8, 1.28)
+const POSE_HENTAM: Vector2 = Vector2(1.32, 0.7)
+const WARNA_AMARAN: Color = Color(1.45, 0.72, 0.35, 1.0)
 
 @onready var sprite: Sprite2D = $Sprite2D
 
@@ -112,16 +132,25 @@ func _physics_process(delta: float) -> void:
 		return
 	_masa_sengat = maxf(_masa_sengat - delta, 0.0)
 	_marah = maxf(_marah - delta, 0.0)
+	_hentam = maxf(_hentam - delta, 0.0)
 	_masa_lahir += delta
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
 	current_speed = 0.0
 
+	# Hitstop: badan beku sekejap pada saat sengatan kena. Inilah yang buat
+	# hentaman terasa berat, bukan sekadar sentuh.
+	if _hentam > 0.0:
+		velocity = Vector2.ZERO
+		_animasi_badan(delta)
+		return
+
 	# Kitaran serangan mengawal sepenuhnya pergerakan sementara ia berjalan.
 	if _fasa_serang != "":
 		_proses_serangan(pemain, delta)
 		_gerak(delta)
+		_animasi_badan(delta)
 		return
 
 	match spesies:
@@ -134,6 +163,7 @@ func _physics_process(delta: float) -> void:
 		_:
 			_merayau(delta, kelajuan_ziarah)
 	_gerak(delta)
+	_animasi_badan(delta)
 
 
 func _gerak(delta: float) -> void:
@@ -159,12 +189,11 @@ func _proses_pekerja(delta: float) -> void:
 			# Hinggap pada bunga: badan berdenyut sambil mengumpul nektar.
 			current_speed = 5.0
 			_arah_hover(delta, 1.8)
-			if sprite:
-				sprite.scale = _skala_asal * (1.0 + 0.08 * sin(_masa_fasa * 9.0))
+			var denyut: float = sin(_masa_fasa * 9.0)
+			_set_pose(Vector2(1.0 + 0.08 * denyut, 1.0 - 0.05 * denyut), 9.0)
 			_masa_hinggap -= delta
 			if _masa_hinggap <= 0.0:
-				if sprite:
-					sprite.scale = _skala_asal
+				_set_pose(Vector2.ONE, 9.0)
 				membawa_madu = true
 				_fasa = "ke_sarang"
 				Sfx.mainkan_di("lebah", global_position, -18.0, 1.25)
@@ -314,15 +343,20 @@ func _proses_serangan(target: Node2D, delta: float) -> void:
 	_masa_fasa_serang -= delta
 	match _fasa_serang:
 		"bersedia":
-			# Menarik badan ke belakang sambil mengecut: isyarat sebelum sengat.
-			current_speed = 10.0
+			# Amaran: badan menguncup dan undur sedikit, tetapi masih menghadap
+			# pemain (macam menarik anak panah, bukan pusing belakang).
+			current_speed = -26.0
 			if is_instance_valid(target):
-				_pusing_ke(global_position - target.global_position, delta, 8.0)
+				_pusing_ke(target.global_position - global_position, delta, 10.0)
+			_amaran = minf(_amaran + delta / maxf(masa_bersedia, 0.01), 1.0)
+			if sprite:
+				sprite.modulate = Color.WHITE.lerp(WARNA_AMARAN, _amaran)
 			if _masa_fasa_serang <= 0.0:
 				_mula_lantun(target)
 		"lantun":
 			move_direction = _arah_lantun
 			current_speed = _laju_lantun
+			_jejak_lantun(delta)
 			if is_instance_valid(target) \
 					and global_position.distance_to(target.global_position) <= jarak_sengat:
 				_sengat(target)
@@ -330,26 +364,36 @@ func _proses_serangan(target: Node2D, delta: float) -> void:
 			elif _masa_fasa_serang <= 0.0:
 				_akhir_lantun()
 		"pulih":
-			current_speed = 16.0
+			# Follow-through: badan masih meluru ke hadapan sedikit (makin
+			# perlahan), baru undur sambil kekal menghadap pemain.
+			var maju: float = 1.0 - clampf(_masa_fasa_serang / maxf(masa_pulih, 0.01), 0.0, 1.0)
+			move_direction = _arah_lantun
+			if maju < 0.35:
+				current_speed = _laju_lantun * 0.3 * (1.0 - maju / 0.35)
+			else:
+				current_speed = -14.0
+			if maju > 0.35 and sprite:
+				sprite.modulate = sprite.modulate.lerp(Color.WHITE, 10.0 * delta)
 			if _masa_fasa_serang <= 0.0:
 				_fasa_serang = ""
+				_amaran = 0.0
+				_set_pose(Vector2.ONE, 9.0)
+				if sprite:
+					sprite.modulate = Color.WHITE
 
 
 func _mula_bersedia(target: Node2D) -> void:
 	_fasa_serang = "bersedia"
 	_masa_fasa_serang = masa_bersedia * randf_range(0.9, 1.15)
 	_kena_sengat = false
+	_amaran = 0.0
 	if is_instance_valid(target):
 		var arah: Vector2 = target.global_position - global_position
 		if arah != Vector2.ZERO:
 			move_direction = arah.normalized()
-	if sprite:
-		_hentikan_tween_serang()
-		_tween_serang = create_tween()
-		_tween_serang.tween_property(sprite, "scale", _skala_asal * 0.8, masa_bersedia * 0.9) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	# Dengung naik: amaran bahawa sengatan sedang datang.
-	Sfx.mainkan_di("lebah", global_position, -12.0, 1.5)
+	_set_pose(POSE_REGANG, 16.0)
+	# Dengung naik: amaran bunyi, sampingan pose yang jelas.
+	Sfx.mainkan_di("lebah_amaran", global_position, -11.0)
 
 
 func _mula_lantun(target: Node2D) -> void:
@@ -368,39 +412,76 @@ func _mula_lantun(target: Node2D) -> void:
 			_arah_lantun = arah.normalized()
 	move_direction = _arah_lantun
 	current_speed = _laju_lantun
-	if sprite:
-		_hentikan_tween_serang()
-		sprite.scale = _skala_asal * 1.12
+	# Pose "luru": badan memanjang dan menirus, sama macam pose hujung
+	# hayunan dalam animasi serangan pedang. Ia ditukar serta-merta.
+	_skala_pose = POSE_REGANG
+	_set_pose(POSE_LURU, 46.0)
+	_masa_jejak = 0.0
 
 
 func _akhir_lantun() -> void:
 	_fasa_serang = "pulih"
 	_masa_fasa_serang = masa_pulih
 	_masa_sengat = jeda_sengat
-	move_direction = -_arah_lantun
-	# Elakkan lebah terpantul laju pada frame pertama fasa pulih.
-	current_speed = 0.0
-	if sprite:
-		_hentikan_tween_serang()
-		_tween_serang = create_tween()
-		_tween_serang.tween_property(sprite, "scale", _skala_asal, 0.18) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
-# Dipanggil HealthComponent sebelum animasi mati, supaya tween sengatan
-# tidak bertembung dengan tween kematian.
+# Dipanggil HealthComponent sebelum animasi mati, supaya pose serangan tidak
+# bertembung dengan animasi kematian.
 func hentikan_serangan() -> void:
 	_fasa_serang = ""
 	_masa_fasa_serang = 0.0
-	_hentikan_tween_serang()
+	_hentam = 0.0
+	_amaran = 0.0
+	_skala_pose = Vector2.ONE
+	_skala_sasaran = Vector2.ONE
 	if sprite:
 		sprite.scale = _skala_asal
+		sprite.modulate = Color.WHITE
 
 
-func _hentikan_tween_serang() -> void:
-	if _tween_serang != null and _tween_serang.is_valid():
-		_tween_serang.kill()
-	_tween_serang = null
+# ---- animasi badan ---------------------------------------------------
+
+## Tukar pose. Laju besar = bertukar hampir serta-merta (kena pada frame
+## hentaman); laju kecil = pose mengalir masuk (amaran, pulih).
+func _set_pose(pose: Vector2, laju: float) -> void:
+	_skala_sasaran = pose
+	_laju_pose = laju
+
+
+## Squash & stretch + kepak sayap. Kepak berdenyut sikit sepanjang masa
+## supaya lebah tidak pernah kelihatan beku, walaupun pose sedang menahan.
+func _animasi_badan(delta: float) -> void:
+	if sprite == null:
+		return
+	_skala_pose = _skala_pose.lerp(_skala_sasaran, 1.0 - exp(-_laju_pose * delta))
+	_kepak += delta * 26.0
+	var denyut: float = 0.04 * sin(_kepak)
+	sprite.scale = _skala_asal * Vector2(_skala_pose.x * (1.0 - denyut),
+			_skala_pose.y * (1.0 + denyut))
+
+
+## Bayang jejak (smear) semasa melantun: salinan sprite yang pudar. Teknik
+## animasi 2D lama untuk menunjukkan gerakan laju tanpa banyak frame.
+func _jejak_lantun(delta: float) -> void:
+	_masa_jejak -= delta
+	if _masa_jejak > 0.0 or sprite == null or sprite.texture == null:
+		return
+	_masa_jejak = 0.035
+	var ibu := get_parent()
+	if not (ibu is Node2D):
+		return
+	var hantu := Sprite2D.new()
+	hantu.texture = sprite.texture
+	hantu.global_position = global_position
+	hantu.global_rotation = global_rotation + sprite.rotation
+	hantu.scale = sprite.scale
+	hantu.modulate = Color(1.0, 0.86, 0.5, 0.4)
+	ibu.add_child(hantu)
+	var tw := hantu.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(hantu, "modulate:a", 0.0, 0.16)
+	tw.tween_property(hantu, "scale", hantu.scale * 0.75, 0.16)
+	tw.finished.connect(hantu.queue_free)
 
 
 func _dekat_sarang() -> bool:
@@ -413,6 +494,11 @@ func _sengat(target: Node2D) -> void:
 	if _kena_sengat or not is_instance_valid(target):
 		return
 	_kena_sengat = true
+	# Hentaman: badan mampat, beku sekejap, dan berkilat putih.
+	_hentam = masa_hentam
+	_set_pose(POSE_HENTAM, 60.0)
+	if sprite:
+		sprite.modulate = Color(2.0, 1.6, 1.0, 1.0)
 	Sfx.mainkan_di("lebah_sengat", global_position, -8.0)
 	var hc = target.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):

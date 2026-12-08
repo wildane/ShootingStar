@@ -54,6 +54,7 @@ func _ready() -> void:
 	_sedia("menu_tutup")
 	_sedia("klik")
 	_sedia("lebah")
+	_sedia("lebah_amaran")
 	_sedia("lebah_sengat")
 	_sedia("madu")
 	_sedia("ratu")
@@ -309,6 +310,8 @@ func _jana(nama: String) -> AudioStreamWAV:
 	# Bunyi biome lebah.
 	if nama == "lebah":
 		return _jana_lebah()
+	if nama == "lebah_amaran":
+		return _jana_lebah_amaran()
 	if nama == "lebah_sengat":
 		return _jana_lebah_sengat()
 	if nama == "madu":
@@ -1119,6 +1122,30 @@ func _jana_lebah() -> AudioStreamWAV:
 
 
 # ---- Bunyi sengatan: zap tajam + klik ---------------------------------
+
+# Dengung amaran: nada naik 190 -> 380 Hz sambil amplitud membesar.
+# Bunyi ini yang beri pemain isyarat "sengatan datang" sebelum lantunan.
+func _jana_lebah_amaran() -> AudioStreamWAV:
+	var tempoh: float = 0.5
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa1: float = 0.0
+	var fasa2: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		var f: float = lerpf(190.0, 380.0, maju * maju)
+		fasa1 += TAU * f / float(KADAR)
+		fasa2 += TAU * (f * 1.5) / float(KADAR)
+		var amp: float = 0.25 + 0.75 * maju
+		var bunyi: float = sin(fasa1) * 0.55 + sin(fasa2) * 0.22
+		# Sedikit gelombang persegi supaya terdengar "marah", bukan nada tulen.
+		bunyi += signf(sin(fasa1)) * 0.1
+		s[i] = bunyi * amp * 0.5
+	_normal(s, 0.85)
+	return _ke_stream(s, false)
+
 
 func _jana_lebah_sengat() -> AudioStreamWAV:
 	var tempoh: float = 0.20
