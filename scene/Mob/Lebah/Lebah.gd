@@ -44,6 +44,15 @@ extends CharacterBody2D
 
 @export_group("Pertahanan")
 @export var radius_kesedaran: float = 110.0
+## Semasa marah, lebah mengejar sejauh ini dari sarang (bukan hanya
+## jarak_sarang). Tanpanya pemain boleh menembak dari luar sempadan sarang
+## dan lebah pulang tanpa membalas.
+@export var jarak_marah: float = 860.0
+## Lebah yang sedang pulang pun berpatah balik menyengat bila pemain
+## mendekati sebanyak ini. Nilai ini mesti lebih besar daripada jarak
+## tembakan drone (150) supaya tiada tembakan percuma pada lebah yang
+## membelakangkan pemain.
+@export var jarak_balas: float = 240.0
 ## Radius sengatan ketika melantun (jarak pusat ke pusat).
 @export var jarak_sengat: float = 15.0
 ## Lebihan jarak supaya sengatan yang hampir-hampir kena tetap dikira.
@@ -212,7 +221,7 @@ func _gerak(delta: float) -> void:
 # ---- pekerja ---------------------------------------------------------
 
 func _proses_pekerja(delta: float) -> void:
-	if _marah > 0.0 and _dekat_sarang():
+	if _marah > 0.0 and _dalam_jangkauan_serang():
 		_serang_atau_kejar(pemain, kelajuan_kejar, delta)
 		return
 
@@ -264,7 +273,7 @@ func _proses_pekerja(delta: float) -> void:
 func _proses_pengawal(delta: float) -> void:
 	var sarang_marah: bool = _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah()
 	var dekat: bool = is_instance_valid(pemain) and global_position.distance_to(pemain.global_position) <= radius_kesedaran
-	if _dekat_sarang() and (_marah > 0.0 or sarang_marah or dekat):
+	if _dalam_jangkauan_serang() and (_marah > 0.0 or sarang_marah or dekat):
 		_serang_atau_kejar(pemain, kelajuan_kejar, delta)
 		return
 	_jaga_sarang(delta, 74.0)
@@ -276,7 +285,7 @@ func _proses_ratu(delta: float) -> void:
 	if _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah() and _masa_lahir >= jeda_lahir:
 		_masa_lahir = 0.0
 		_lahir_pengawal()
-	if _dekat_sarang() and is_instance_valid(pemain) \
+	if _dalam_jangkauan_serang() and is_instance_valid(pemain) \
 			and global_position.distance_to(pemain.global_position) <= radius_kesedaran:
 		_serang_atau_kejar(pemain, kelajuan_kejar * 0.8, delta)
 		return
@@ -357,6 +366,9 @@ func _pilih_bunga() -> void:
 func _serang_atau_kejar(target: Node2D, laju: float, delta: float) -> void:
 	if not is_instance_valid(target):
 		return
+	# Sedang bertarung: kekalkan kemarahan sekejap supaya lebah tidak
+	# tiba-tiba pulang ke sarang di tengah-tengah pertarungan.
+	_marah = maxf(_marah, 3.0)
 	var j: float = global_position.distance_to(target.global_position)
 	if _masa_sengat > 0.0 and j < jarak_mula_serang * 2.0:
 		# Baru lepas menyengat: berlegar sedikit jauh, jangan lekat pada pemain.
@@ -559,6 +571,20 @@ func _jejak_lantun(delta: float) -> void:
 	tw.tween_property(hantu, "modulate:a", 0.0, 0.16)
 	tw.tween_property(hantu, "scale", hantu.scale * 0.75, 0.16)
 	tw.finished.connect(hantu.queue_free)
+
+
+## Boleh menyerang pemain sekarang? Semasa marah jangkauan dilebarkan ke
+## jarak_marah. Kalau pemain menghampiri badan lebah, lebah yang sedang pulang
+## pun berpatah balik menyerang, jadi "tembak dan lari" tidak lagi menjadi
+## cara mudah membunuh lebah.
+func _dalam_jangkauan_serang() -> bool:
+	if is_instance_valid(pemain) \
+			and global_position.distance_to(pemain.global_position) <= jarak_balas:
+		return true
+	if not _sah(sarang):
+		return true
+	var jangkauan: float = jarak_marah if _marah > 0.0 else jarak_sarang
+	return global_position.distance_to(sarang.global_position) <= jangkauan
 
 
 func _dekat_sarang() -> bool:
