@@ -16,10 +16,7 @@ signal madu_habis
 @export var madu_ratu_keluar: int = 2
 
 @export_group("Pertahanan")
-@export var scene_pengawal: PackedScene
 @export var scene_ratu: PackedScene
-@export var maks_pengawal: int = 4
-@export var sela_lahir_pengawal: float = 2.2
 @export var masa_marah: float = 9.0
 
 @export_group("Bunyi")
@@ -29,11 +26,13 @@ var madu: int = 0
 var marah: float = 0.0
 var ratu_keluar: bool = false
 var habis: bool = false
+## Sarang pasif semasa seluruh koloni mati (timer respawn 5 minit).
+var pasif: bool = false
 
 var _masa: float = 0.0
 var _pemain_di_dalam: bool = false
-var _masa_lahir: float = 0.0
 var _masa_dengung: float = 0.0
+var _label_pemasa: Label = null
 var _skala_asal: Vector2 = Vector2.ONE
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
@@ -45,6 +44,7 @@ func _ready() -> void:
 	if sprite:
 		_skala_asal = sprite.scale
 	_masa_dengung = randf_range(1.0, sela_dengung)
+	_bina_pemasa()
 	body_entered.connect(_on_masuk)
 	area_entered.connect(_on_masuk)
 	body_exited.connect(_on_keluar)
@@ -53,7 +53,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	marah = maxf(marah - delta, 0.0)
-	_masa_lahir += delta
 
 	# Dengung koloni yang bekerja di dalam sarang.
 	_masa_dengung -= delta
@@ -68,10 +67,6 @@ func _process(delta: float) -> void:
 			_masa = 0.0
 			harvest()
 
-	# Sarang terus melahirkan pengawal selagi marah.
-	if marah > 0.0 and not habis and _masa_lahir >= sela_lahir_pengawal:
-		_masa_lahir = 0.0
-		_lahir_pengawal()
 
 
 # Satu kutipan madu. Dipanggil oleh pemain (sentuh) atau oleh lebah pekerja
@@ -86,7 +81,6 @@ func harvest() -> void:
 	marah = masa_marah
 	Sfx.mainkan_di("madu", global_position, -7.0)
 	_denyut()
-	_lahir_pengawal()
 	_semak_ratu()
 	if madu <= 0:
 		_habis()
@@ -100,33 +94,59 @@ func tambah_madu(banyak: int) -> void:
 
 
 func ada_marah() -> bool:
-	return marah > 0.0 or habis
+	if pasif:
+		return false
+	return marah > 0.0
 
 
 ## Koloni dibangunkan (ada lebah ditembak): sarang marah serta-merta,
 ## melahirkan seorang pengawal, dan berdengung sebagai amaran.
 func bangunkan(masa: float = 10.0) -> void:
-	if habis:
+	if habis or pasif:
 		return
 	marah = maxf(marah, masa)
-	_lahir_pengawal()
 	Sfx.mainkan_di("lebah_amaran", global_position, -8.0)
 
 
 ## Koloni tenang: berhenti melahirkan pengawal dan berhenti menyerang.
 ## Dipanggil lebah yang patah balik (lihat Lebah._patah_balik).
 func tenang() -> void:
-	if habis:
-		return
 	marah = 0.0
-
-
-func marah_penuh() -> void:
-	marah = 999.0
 
 
 func baki_madu() -> int:
 	return madu
+
+
+## Sarang pasif: tiada amaran, tiada serangan. Timer respawn dipaparkan.
+func set_pasif(nilai: bool) -> void:
+	pasif = nilai
+	marah = 0.0
+	if _label_pemasa != null:
+		_label_pemasa.visible = nilai
+
+
+## Kemas kini teks timer respawn (baki saat).
+func paparkan_pemasa(baki: float) -> void:
+	if _label_pemasa == null:
+		return
+	var saat: int = int(ceilf(maxf(baki, 0.0)))
+	_label_pemasa.text = "%02d:%02d" % [saat / 60, saat % 60]
+
+
+func _bina_pemasa() -> void:
+	_label_pemasa = Label.new()
+	_label_pemasa.name = "PemasaRespawn"
+	_label_pemasa.position = Vector2(-36.0, -96.0)
+	_label_pemasa.z_as_relative = false
+	_label_pemasa.z_index = 20
+	_label_pemasa.visible = false
+	_label_pemasa.text = "05:00"
+	_label_pemasa.add_theme_font_size_override("font_size", 18)
+	_label_pemasa.add_theme_color_override("font_color", Color(1.0, 0.86, 0.4))
+	_label_pemasa.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.02, 0.95))
+	_label_pemasa.add_theme_constant_override("outline_size", 5)
+	add_child(_label_pemasa)
 
 
 func _semak_ratu() -> void:
@@ -141,25 +161,10 @@ func _semak_ratu() -> void:
 	var ratu = scene_ratu.instantiate()
 	ibu.add_child(ratu)
 	ratu.global_position = global_position + Vector2(randf_range(-30.0, 30.0), -70.0)
+	if ibu.has_method("daftar_ratu"):
+		ibu.daftar_ratu(ratu)
 	Sfx.mainkan_di("ratu", global_position, -5.0)
 	print("[SarangLebah] Ratu lebah keluar mempertahankan sarang!")
-
-
-func _lahir_pengawal() -> void:
-	if scene_pengawal == null:
-		return
-	if get_tree().get_nodes_in_group("PengawalLebah").size() >= maks_pengawal:
-		return
-	var ibu := get_parent()
-	if ibu == null:
-		return
-	var pengawal = scene_pengawal.instantiate()
-	ibu.add_child(pengawal)
-	var arah := Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)).normalized()
-	pengawal.global_position = global_position + arah * randf_range(30.0, 60.0)
-	if pengawal.has_method("jadi_marah"):
-		pengawal.jadi_marah(10.0)
-	Sfx.mainkan_di("lebah", pengawal.global_position, -13.0, 0.9)
 
 
 func _habis() -> void:
@@ -169,7 +174,8 @@ func _habis() -> void:
 	madu = 0
 	if sprite:
 		sprite.modulate = Color(0.62, 0.56, 0.5, 1.0)
-	marah_penuh()
+	# Sarang habis dijarah: koloni mengamuk 30s, kemudian boleh tenang semula.
+	marah = maxf(marah, 30.0)
 	Sfx.mainkan_di("pecah", global_position, -6.0)
 	_serpihan_madu()
 	var drop := get_node_or_null("DropComponent")

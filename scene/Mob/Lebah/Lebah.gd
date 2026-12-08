@@ -17,6 +17,9 @@ extends CharacterBody2D
 ##   hentam   -> hitstop 0.06s: badan beku dan mampat pada saat sengat kena.
 ##   pulih    -> masih meluru sedikit (follow-through) sebelum undur semula.
 
+## Dihantar sebaik lebah mula mati; biome guna ini untuk jadual respawn.
+signal mati
+
 @export_group("Jenis Lebah")
 @export_enum("pekerja", "pengawal", "ratu") var spesies: String = "pekerja"
 
@@ -51,7 +54,7 @@ extends CharacterBody2D
 ## Semasa marah, lebah mengejar sejauh ini dari sarang (bukan hanya
 ## jarak_sarang). Tanpanya pemain boleh menembak dari luar sempadan sarang
 ## dan lebah pulang tanpa membalas.
-@export var jarak_marah: float = 860.0
+@export var jarak_marah: float = 520.0
 
 ## Radius sengatan ketika melantun (jarak pusat ke pusat).
 @export var jarak_sengat: float = 15.0
@@ -68,12 +71,6 @@ extends CharacterBody2D
 ## pemain menyentuhnya. Sengatan pula tidak lagi menolak pemain.
 @export var dorongan_pemain: float = 80.0
 
-@export_group("Ratu")
-## Scene pengawal yang dilahirkan ratu / sarang (diisi pada scene ratu).
-@export var scene_pengawal: PackedScene
-@export var jeda_lahir: float = 8.0
-@export var maks_pengawal: int = 4
-
 var is_dying: bool = false
 var sarang: Node2D = null
 var bunga: Node2D = null
@@ -85,7 +82,6 @@ var current_speed: float = 0.0
 var _fasa: String = "ke_bunga"
 var _masa_hinggap: float = 0.0
 var _masa_sengat: float = 0.0
-var _masa_lahir: float = 0.0
 var _masa_ubah: float = 0.0
 var _masa_fasa: float = 0.0
 var _marah: float = 0.0
@@ -170,7 +166,6 @@ func _physics_process(delta: float) -> void:
 		_patah_balik()
 	_hentam = maxf(_hentam - delta, 0.0)
 	_tersentak = maxf(_tersentak - delta, 0.0)
-	_masa_lahir += delta
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
@@ -301,9 +296,6 @@ func _proses_pengawal(delta: float) -> void:
 # ---- ratu ------------------------------------------------------------
 
 func _proses_ratu(delta: float) -> void:
-	if _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah() and _masa_lahir >= jeda_lahir:
-		_masa_lahir = 0.0
-		_lahir_pengawal()
 	if _dalam_jangkauan_serang() and is_instance_valid(pemain) \
 			and global_position.distance_to(pemain.global_position) <= radius_kesedaran:
 		_serang_atau_kejar(pemain, kelajuan_kejar * 0.8, delta)
@@ -782,31 +774,16 @@ func jadi_marah(masa: float = 6.0) -> void:
 		_fasa = "ke_sarang" if membawa_madu else "ke_bunga"
 
 
-func _lahir_pengawal() -> void:
-	if scene_pengawal == null:
-		return
-	if get_tree().get_nodes_in_group("PengawalLebah").size() >= maks_pengawal:
-		return
-	var ibu := get_parent()
-	if ibu == null:
-		return
-	var baharu = scene_pengawal.instantiate()
-	ibu.add_child(baharu)
-	baharu.global_position = global_position + Vector2(randf_range(-26.0, 26.0), randf_range(-26.0, 26.0))
-	if baharu.has_method("jadi_marah"):
-		baharu.jadi_marah(8.0)
-	Sfx.mainkan_di("lebah", baharu.global_position, -14.0, 0.85)
-
-
 # Dipanggil HealthComponent sebelum lebah hilang.
 func matikan() -> void:
+	emit_signal("mati")
 	if spesies != "ratu":
 		return
 	Sfx.mainkan_di("ratu", global_position, -7.0, 0.95)
-	if _sah(sarang) and sarang.has_method("marah_penuh"):
-		sarang.marah_penuh()
-	for i in 2:
-		_lahir_pengawal()
+	# Ratu mati: koloni mengamuk 30s, tetapi masih boleh tenang semula supaya
+	# pemain boleh berundur dan lebah boleh patah balik.
+	if _sah(sarang) and sarang.has_method("bangunkan"):
+		sarang.bangunkan(30.0)
 
 
 func _sah(nod) -> bool:
