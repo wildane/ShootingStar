@@ -25,6 +25,10 @@ extends CharacterBody2D
 @export var kelajuan_kejar: float = 80.0
 @export var jarak_sarang: float = 520.0
 @export var masa_ubah_arah: float = 2.4
+## Kelajuan meluru pulang selepas "patah balik". Jauh lebih laju daripada
+## kelajuan_kejar supaya pemain tidak dapat mengejar lebah yang membelakangkan
+## dia untuk menembaknya.
+@export var kelajuan_pulang: float = 240.0
 
 @export_group("Serangan")
 ## Jarak untuk mula menarik badan ke belakang (amaran) sebelum menyengat.
@@ -89,6 +93,8 @@ var _masa_lahir: float = 0.0
 var _masa_ubah: float = 0.0
 var _masa_fasa: float = 0.0
 var _marah: float = 0.0
+var _pulang_deras: bool = false
+var _masa_pulang: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
 
 # Keadaan kitaran serangan.
@@ -155,7 +161,15 @@ func _physics_process(delta: float) -> void:
 	if is_dying:
 		return
 	_masa_sengat = maxf(_masa_sengat - delta, 0.0)
+	var marah_sebelum: float = _marah
 	_marah = maxf(_marah - delta, 0.0)
+	# Kemarahan tamat atau pemain sudah jauh: lebah "patah balik", meluru
+	# pulang ke sarang tanpa melayan pemain lagi.
+	if marah_sebelum > 0.0 and _marah <= 0.0:
+		_mula_pulang_deras()
+	if _marah > 0.0 and not _pulang_deras and _sah(sarang) \
+			and global_position.distance_to(sarang.global_position) > jarak_marah:
+		_mula_pulang_deras()
 	_hentam = maxf(_hentam - delta, 0.0)
 	_tersentak = maxf(_tersentak - delta, 0.0)
 	_masa_lahir += delta
@@ -169,6 +183,13 @@ func _physics_process(delta: float) -> void:
 	# hentaman terasa berat, bukan sekadar sentuh.
 	if _hentam > 0.0:
 		velocity = Vector2.ZERO
+		_animasi_badan(delta)
+		return
+
+	# Patah balik: abaikan pemain sepenuhnya sehingga sampai ke sarang.
+	if _pulang_deras:
+		_proses_pulang_deras(delta)
+		_gerak(delta)
 		_animasi_badan(delta)
 		return
 
@@ -587,6 +608,57 @@ func _dalam_jangkauan_serang() -> bool:
 	return global_position.distance_to(sarang.global_position) <= jangkauan
 
 
+## Patah balik: lebah meluru lurus ke sarang dengan kelajuan_pulang dan
+## mengabaikan pemain (tidak mengejar, tidak menyengat). Pemain tidak sempat
+## mengejar untuk menembaknya, jadi lebah yang pulang bukan lagi sasaran
+## percuma.
+func _proses_pulang_deras(delta: float) -> void:
+	if not _sah(sarang):
+		_pulang_deras = false
+		return
+	_masa_pulang += delta
+	var jauh: float = global_position.distance_to(sarang.global_position)
+	if jauh <= jarak_sengat + 12.0:
+		_pulang_deras = false
+		_masa_pulang = 0.0
+		_sampai_sarang()
+		return
+	# Keselamatan: kalau tersangkut pada dinding, jangan terkunci selamanya.
+	if _masa_pulang > 6.0:
+		_pulang_deras = false
+		_masa_pulang = 0.0
+		return
+	# Pusing lebih pantas daripada biasa (14 rad/s): lebah terus membelakangkan
+	# pemain, bukan melengkung lama-lama sebelum pulang.
+	var arah: Vector2 = sarang.global_position - global_position
+	if arah.length() < 1.0:
+		current_speed = 0.0
+		return
+	_pusing_ke(arah, delta, 14.0)
+	current_speed = kelajuan_pulang
+
+
+func _mula_pulang_deras() -> void:
+	if _pulang_deras or not _sah(sarang):
+		return
+	_pulang_deras = true
+	_masa_pulang = 0.0
+	_fasa_serang = ""
+	_amaran = 0.0
+	if sprite:
+		sprite.modulate = Color.WHITE
+	_set_pose(Vector2.ONE, 9.0)
+	Sfx.mainkan_di("lebah", global_position, -18.0, 1.2)
+
+
+func _sampai_sarang() -> void:
+	if spesies == "pekerja":
+		membawa_madu = false
+		_pilih_bunga()
+	else:
+		_fasa = "jaga"
+
+
 func _dekat_sarang() -> bool:
 	if not _sah(sarang):
 		return true
@@ -684,6 +756,10 @@ func bangunkan_koloni(masa: float = 10.0) -> void:
 # Dipanggil HealthComponent bila lebah cedera.
 func jadi_marah(masa: float = 6.0) -> void:
 	_marah = maxf(_marah, masa)
+	# Ditembak masa pulang: berhenti melarikan diri dan balas, jadi pemain
+	# tidak boleh menembak lebah yang sedang pulang tanpa dibalas.
+	_pulang_deras = false
+	_masa_pulang = 0.0
 	if spesies == "pekerja":
 		_fasa = "ke_sarang" if membawa_madu else "ke_bunga"
 
