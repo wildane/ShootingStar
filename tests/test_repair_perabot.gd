@@ -40,6 +40,32 @@ func _peta_perlu(kos: Array) -> Dictionary:
 	return peta
 
 
+# Demolish perabot kini melalui dialog pengesahan: bahan hanya dipulangkan
+# selepas pemain tekan butang "Demolish". Ujian menekan butang dialog itu
+# seperti pemain, jadi aliran sebenar (dialog -> pulangkan bahan -> buang
+# perabot) tetap diuji dan semakan tidak dilonggarkan.
+func _roboh(perabot: Node) -> void:
+	perabot.call("_on_butang_demolish_pressed")
+	var lapis: Node = perabot.get_node_or_null("DialogSahkan")
+	_semak(lapis != null, "%s: dialog pengesahan Demolish dibuka" % perabot.name)
+	if lapis == null:
+		return
+	var butang: Button = _cari_butang(lapis, "Demolish")
+	_semak(butang != null, "%s: dialog ada butang Demolish" % perabot.name)
+	if butang != null:
+		butang.pressed.emit()
+
+
+func _cari_butang(nod: Node, teks: String) -> Button:
+	if nod is Button and (nod as Button).text == teks:
+		return nod
+	for anak in nod.get_children():
+		var jumpa := _cari_butang(anak, teks)
+		if jumpa != null:
+			return jumpa
+	return null
+
+
 func _isi_beg(inv: Node, id_barang: String, banyak: int) -> void:
 	inv.senarai_barang.clear()
 	inv.tambah_item({"id": id_barang, "nama": id_barang, "kuantiti": banyak}, true)
@@ -148,7 +174,8 @@ func _jalan() -> void:
 	inv.senarai_barang.clear()
 	var meja_penuh: Node2D = adegan_meja.instantiate()
 	akar.add_child(meja_penuh)
-	meja_penuh.call("_on_butang_demolish_pressed")
+	meja_penuh.name = "MejaPenuh"
+	_roboh(meja_penuh)
 	_semak(inv.bilangan_item("item_0002") == 1 and inv.bilangan_item("item_0001") == 3,
 		"meja penuh yang dirobohkan pulangkan semua bahan bina")
 
@@ -157,7 +184,8 @@ func _jalan() -> void:
 	akar.add_child(meja_rosak)
 	meja_rosak.set_meta("hp_sasaran_maks", 2)
 	meja_rosak.set_meta("hp_serangan", 1)
-	meja_rosak.call("_on_butang_demolish_pressed")
+	meja_rosak.name = "MejaRosak"
+	_roboh(meja_rosak)
 	_semak(inv.senarai_barang.is_empty(), "meja rosak yang dirobohkan tak pulangkan bahan langsung")
 
 	# --- 8b. Solar & inverter: penuh pulangkan bahan, rosak tak pulangkan ---
@@ -169,7 +197,8 @@ func _jalan() -> void:
 		inv.senarai_barang.clear()
 		var modul_penuh: Node2D = load(str(data_solar["laluan"])).instantiate()
 		akar.add_child(modul_penuh)
-		modul_penuh.call("_on_butang_demolish_pressed")
+		modul_penuh.name = "%sPenuh" % str(data_solar["nama"])
+		_roboh(modul_penuh)
 		_semak(inv.bilangan_item(str(data_solar["id"])) == int(data_solar["banyak"]),
 			"%s penuh yang dirobohkan pulangkan semua bahan bina" % str(data_solar["nama"]))
 
@@ -178,7 +207,8 @@ func _jalan() -> void:
 		akar.add_child(modul_rosak)
 		modul_rosak.set_meta("hp_sasaran_maks", 2)
 		modul_rosak.set_meta("hp_serangan", 1)
-		modul_rosak.call("_on_butang_demolish_pressed")
+		modul_rosak.name = "%sRosak" % str(data_solar["nama"])
+		_roboh(modul_rosak)
 		_semak(inv.senarai_barang.is_empty(),
 			"%s rosak yang dirobohkan tak pulangkan bahan langsung" % str(data_solar["nama"]))
 
