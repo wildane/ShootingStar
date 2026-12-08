@@ -12,6 +12,8 @@ extends Area2D
 
 @export var jumlah_harvest: int = 5
 @export var sela_harvest: float = 1.0
+## Masa mayat muncul secara pudar selepas ikan mati.
+@export var masa_muncul: float = 0.3
 
 var _baki: int = 0
 var _pemain_di_dalam: bool = false
@@ -29,6 +31,12 @@ func _ready() -> void:
 	if _sprite:
 		_skala_asal = _sprite.scale
 		_warna_asal = _sprite.modulate
+		# Mayat muncul dengan pudar lembut, bukan terus "pop".
+		_sprite.modulate.a = 0.0
+		var muncul := create_tween()
+		muncul.tween_property(_sprite, "modulate:a", _warna_asal.a, masa_muncul)
+		# Apungan dimulakan selepas orientasi terakhir ditetapkan oleh pemanggil.
+		call_deferred("_mula_apung")
 	body_entered.connect(_on_objek_masuk)
 	body_exited.connect(_on_objek_keluar)
 	area_entered.connect(_on_objek_masuk)
@@ -43,6 +51,31 @@ func _process(delta: float) -> void:
 	if _masa >= sela_harvest:
 		_masa = 0.0
 		harvest()
+
+
+# Mayat terapung perlahan: badan bergolek sedikit dan sprite naik-turun halus,
+# supaya nampak seperti bangkai hanyut di angkasa.
+func _mula_apung() -> void:
+	if not is_inside_tree():
+		return
+	var rotasi_asas := rotation
+	var golek := create_tween().set_loops()
+	golek.tween_property(self, "rotation", rotasi_asas - 0.06, 2.4) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	golek.tween_property(self, "rotation", rotasi_asas + 0.06, 2.4) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	golek.tween_property(self, "rotation", rotasi_asas, 2.4) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	if _sprite:
+		var asas := _sprite.position
+		var apung := create_tween().set_loops()
+		apung.tween_property(_sprite, "position", asas + Vector2(0, -2.0), 1.8) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		apung.tween_property(_sprite, "position", asas + Vector2(0, 2.0), 1.8) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		apung.tween_property(_sprite, "position", asas, 1.8) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 # Satu ketukan harvest: tolak baki, bunyikan ketukan lombong, dan jatuhkan

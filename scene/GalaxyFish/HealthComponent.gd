@@ -31,6 +31,8 @@ func take_damage(amount: float) -> void:
 			tw.tween_property(parent_fish.sprite, "modulate", Color(2.0, 0.3, 0.3, 1.0), 0.1)
 			tw.tween_property(parent_fish.sprite, "modulate", Color.WHITE, 0.2)
 
+# Animasi mati: ikan tersentak, kemudian perlahan-lahan berpusing ke posisi
+# perut ke atas sambil hanyut sedikit, sebelum bertukar menjadi mayat.
 func play_death_sequence() -> void:
 	parent_fish.is_dying = true
 	Sfx.mainkan_di("letupan", parent_fish.global_position, -10.0, 1.15)
@@ -39,25 +41,51 @@ func play_death_sequence() -> void:
 		var area = parent_fish.get_node("DetectionArea")
 		area.set_deferred("monitoring", false)
 		area.set_deferred("monitorable", false)
-	
-	if parent_fish.sprite:
-		var tw = create_tween().set_loops(4)
-		tw.tween_property(parent_fish.sprite, "modulate", Color(5.0, 5.0, 5.0, 1.0), 0.05)
-		tw.tween_property(parent_fish.sprite, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.05)
-		
-		var fade_tw = create_tween()
-		fade_tw.tween_property(parent_fish.sprite, "modulate:a", 0.0, 0.5)
-		
-	await get_tree().create_timer(0.5).timeout
-	
+
+	var sprite: Sprite2D = parent_fish.sprite
+	var rotasi_awal: float = parent_fish.rotation
+	var arah: Vector2 = parent_fish.move_direction
+	if arah == Vector2.ZERO:
+		arah = Vector2.RIGHT
+	var posisi_akhir: Vector2 = parent_fish.global_position + arah.normalized() * 16.0
+	# Golek ikut arah badan supaya pusingan nampak natural, bukan selalu ke kanan.
+	var arah_golek: float = 1.0 if arah.x >= 0.0 else -1.0
+
+	_bunga_mati()
+
+	if sprite:
+		# Kilat putih pendek pada saat kena tembakan terakhir.
+		var kilat := create_tween()
+		kilat.tween_property(sprite, "modulate", Color(2.4, 2.4, 2.4, 1.0), 0.06)
+		kilat.tween_property(sprite, "modulate", Color(0.85, 0.9, 0.85, 1.0), 0.24)
+
+		# Badan terbalik perlahan (cermin sisi badan) + hanyut sedikit ikut
+		# arah renang terakhir. Sprite mayat memang sudah digambar perut ke
+		# atas, jadi silang-lindah nanti nampak sama.
+		var mati := create_tween().set_parallel(true)
+		mati.tween_property(sprite, "scale:x", -absf(sprite.scale.x), 0.5) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		mati.tween_property(parent_fish, "rotation", rotasi_awal + 0.12 * arah_golek, 0.9) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		mati.tween_property(parent_fish, "global_position", posisi_akhir, 0.9) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	await get_tree().create_timer(0.9).timeout
+
 	# Tinggalkan mayat: semua hasil ikan kini datang daripada harvest mayat,
 	# bukan drop terus semasa mati.
 	tinggal_mayat()
+
+	# Silang-lindah lembut: ikan pudar sementara mayat muncul.
+	if sprite:
+		var pudar := create_tween()
+		pudar.tween_property(sprite, "modulate:a", 0.0, 0.3)
+	await get_tree().create_timer(0.3).timeout
 	parent_fish.queue_free()
 
 
-# Spawn mayat di posisi ikan mati. Jumlah harvest diset sebelum mayat masuk
-# pokok supaya _ready mayat terus membaca nilai yang betul.
+# Spawn mayat di posisi dan orientasi terakhir ikan. Jumlah harvest diset
+# sebelum mayat masuk pokok supaya _ready mayat terus membaca nilai yang betul.
 func tinggal_mayat() -> void:
 	var ibu := parent_fish.get_parent()
 	if ibu == null:
@@ -71,3 +99,29 @@ func tinggal_mayat() -> void:
 		(mayat as Node2D).global_position = parent_fish.global_position
 		# Mayat kekal pada orientasi terakhir ikan sebelum mati.
 		(mayat as Node2D).global_rotation = parent_fish.global_rotation
+
+
+# Serpihan tenaga kecil yang keluar bila ikan mati.
+func _bunga_mati() -> void:
+	var ibu := parent_fish.get_parent()
+	if ibu == null:
+		return
+	var bunga := CPUParticles2D.new()
+	bunga.amount = 14
+	bunga.lifetime = 0.6
+	bunga.one_shot = true
+	bunga.explosiveness = 1.0
+	bunga.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	bunga.emission_sphere_radius = 8.0
+	bunga.direction = Vector2(0, -1)
+	bunga.spread = 180.0
+	bunga.gravity = Vector2.ZERO
+	bunga.initial_velocity_min = 20.0
+	bunga.initial_velocity_max = 60.0
+	bunga.scale_amount_min = 0.4
+	bunga.scale_amount_max = 1.0
+	bunga.color = Color(0.6, 0.85, 0.95, 0.9)
+	ibu.add_child(bunga)
+	bunga.global_position = parent_fish.global_position
+	bunga.emitting = true
+	bunga.finished.connect(bunga.queue_free)
