@@ -27,8 +27,9 @@ const RATU: PackedScene = preload("res://scene/Mob/Lebah/LebahRatu.tscn")
 @export_group("Isi Biome")
 @export var jumlah_bunga: int = 8
 @export var jumlah_kristal: int = 12
-@export var jumlah_pekerja: int = 6
-@export var jumlah_pengawal: int = 2
+# 3 lebah besar (pengawal) + 2 lebah kecil (pekerja) ialah pasukan awal.
+@export var jumlah_pekerja: int = 2
+@export var jumlah_pengawal: int = 3
 @export var jumlah_debu: int = 44
 
 @export_group("Respawn")
