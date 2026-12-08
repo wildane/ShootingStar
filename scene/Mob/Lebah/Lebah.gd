@@ -31,7 +31,8 @@ extends CharacterBody2D
 @export var jarak_mula_serang: float = 36.0
 ## Lama amaran. Semakin lama, semakin senang pemain mengelak.
 @export var masa_bersedia: float = 0.34
-## Lama lantunan laju ke arah pemain.
+## Tempoh minimum lantunan laju ke arah pemain. Tempoh sebenar dipanjangkan
+## ikut jarak, jadi sengatan tetap sampai walaupun lebah sudah berundur.
 @export var masa_lantun: float = 0.16
 ## Gandaan kelajuan semasa lantunan (kelajuan_kejar * ganda_lantun).
 @export var ganda_lantun: float = 3.6
@@ -45,11 +46,18 @@ extends CharacterBody2D
 @export var radius_kesedaran: float = 110.0
 ## Radius sengatan ketika melantun (jarak pusat ke pusat).
 @export var jarak_sengat: float = 15.0
+## Lebihan jarak supaya sengatan yang hampir-hampir kena tetap dikira.
+## Badan lebah selebar ~30px, jadi larian yang melintas 1-3px dari badan
+## memang patut dikira kena; tanpanya pemain rasa serangan "tak kena".
+@export var toleransi_sengat: float = 5.0
 @export var damage_sengat: int = 1
 ## Rehat antara dua sengatan.
 @export var jeda_sengat: float = 0.9
-## Kekuatan tolakan pemain ketika disengat.
-@export var tolakan_sengat: float = 18.0
+
+@export_group("Tolakan")
+## Pemain menolak lebah: lebah bergerak sejauh ini (px/s) apabila badan
+## pemain menyentuhnya. Sengatan pula tidak lagi menolak pemain.
+@export var dorongan_pemain: float = 80.0
 
 @export_group("Ratu")
 ## Scene pengawal yang dilahirkan ratu / sarang (diisi pada scene ratu).
@@ -81,6 +89,10 @@ var _arah_lantun: Vector2 = Vector2.RIGHT
 var _laju_lantun: float = 0.0
 var _kena_sengat: bool = false
 var _hentam: float = 0.0
+var _lantun_habis: bool = false
+var _tolakan: Vector2 = Vector2.ZERO
+var _tersentak: float = 0.0
+var _jejari_badan: float = 10.0
 var _masa_jejak: float = 0.0
 var _kepak: float = 0.0
 var _skala_pose: Vector2 = Vector2.ONE
@@ -96,10 +108,13 @@ const POSE_HENTAM: Vector2 = Vector2(1.32, 0.7)
 const WARNA_AMARAN: Color = Color(1.45, 0.72, 0.35, 1.0)
 
 @onready var sprite: Sprite2D = $Sprite2D
+@onready var _bentuk: CollisionShape2D = $CollisionShape2D
 
 
 func _ready() -> void:
 	add_to_group("Lebah")
+	if _bentuk != null and _bentuk.shape is CircleShape2D:
+		_jejari_badan = (_bentuk.shape as CircleShape2D).radius
 	if spesies == "pengawal":
 		add_to_group("PengawalLebah")
 	if sprite:
@@ -133,10 +148,12 @@ func _physics_process(delta: float) -> void:
 	_masa_sengat = maxf(_masa_sengat - delta, 0.0)
 	_marah = maxf(_marah - delta, 0.0)
 	_hentam = maxf(_hentam - delta, 0.0)
+	_tersentak = maxf(_tersentak - delta, 0.0)
 	_masa_lahir += delta
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
+	_kemas_kini_tolakan(delta)
 	current_speed = 0.0
 
 	# Hitstop: badan beku sekejap pada saat sengatan kena. Inilah yang buat
@@ -167,9 +184,24 @@ func _physics_process(delta: float) -> void:
 
 
 func _gerak(delta: float) -> void:
-	velocity = move_direction * current_speed
+	var sebelum: Vector2 = global_position
+	# Semasa tersentak (ditolak pemain), lebah hampir berhenti mengejar
+	# sekejap supaya tolakan itu jelas kelihatan, bukan dilawan AI.
+	var laju: float = current_speed
+	if _tersentak > 0.0 and _fasa_serang != "lantun":
+		laju *= 0.15
+	velocity = move_direction * laju + _tolakan
 	if velocity != Vector2.ZERO:
 		move_and_slide()
+		# Sengatan diuji pada seluruh laluan frame ini, bukan hanya posisi
+		# hujung. Lantunan laju boleh melangkau pemain di antara dua frame
+		# (dan itulah punca sengatan kadang-kadang tidak mengena).
+		if _fasa_serang == "lantun" and not _kena_sengat:
+			_cuba_sengat_laluan(sebelum)
+		if _lantun_habis:
+			_lantun_habis = false
+			if _fasa_serang == "lantun":
+				_akhir_lantun()
 		if get_slide_collision_count() > 0:
 			move_direction = move_direction.bounce(get_slide_collision(0).get_normal()).normalized()
 			_masa_ubah = 0.0
@@ -357,12 +389,15 @@ func _proses_serangan(target: Node2D, delta: float) -> void:
 			move_direction = _arah_lantun
 			current_speed = _laju_lantun
 			_jejak_lantun(delta)
-			if is_instance_valid(target) \
-					and global_position.distance_to(target.global_position) <= jarak_sengat:
+			if is_instance_valid(target) and global_position.distance_to(target.global_position) \
+					<= jarak_sengat + toleransi_sengat:
 				_sengat(target)
 				_akhir_lantun()
 			elif _masa_fasa_serang <= 0.0:
-				_akhir_lantun()
+				# Jangan tamat di sini: biar langkah frame ini bergerak dan
+				# diuji dahulu, baru _gerak menutup lantunan. Tanpanya lebah
+				# berhenti ~6px lebih awal dan sengatan hampir kena terlepas.
+				_lantun_habis = true
 		"pulih":
 			# Follow-through: badan masih meluru ke hadapan sedikit (makin
 			# perlahan), baru undur sambil kekal menghadap pemain.
@@ -402,14 +437,30 @@ func _mula_lantun(target: Node2D) -> void:
 	_kena_sengat = false
 	_laju_lantun = kelajuan_kejar * ganda_lantun
 	_arah_lantun = move_direction
+	_lantun_habis = false
+	var jarak: float = 0.0
 	if is_instance_valid(target):
-		# Sasarkan sedikit ke hadapan arah pemain bergerak.
+		jarak = global_position.distance_to(target.global_position)
+		# Sasarkan sedikit ke hadapan arah pemain bergerak. Tapi tolakan
+		# sengatan boleh melonjakkan halaju pemain jauh melebihi larian biasa
+		# (~50px/s), dan sasaran hadapan yang terlalu jauh itulah yang membuat
+		# lantunan melintas di sebelah pemain. Jadi hadkan lead.
 		var titik: Vector2 = target.global_position
 		if target is CharacterBody2D:
-			titik += (target as CharacterBody2D).velocity * 0.12
+			var laju_pemain: Vector2 = (target as CharacterBody2D).velocity
+			if laju_pemain.length() > 90.0:
+				laju_pemain = laju_pemain.normalized() * 90.0
+			titik += laju_pemain * 0.1
 		var arah: Vector2 = titik - global_position
 		if arah != Vector2.ZERO:
 			_arah_lantun = arah.normalized()
+	# Amaran tadi membuat lebah berundur, jadi jarak sebenar boleh jadi lebih
+	# jauh daripada jarak_mula_serang. Kalau tempoh lantun tetap, ia tamat
+	# sebelum sengat sampai - itu punca serangan "tak kena". Jadi tempoh
+	# dikira daripada jarak yang perlu dilalui (dengan lebihan sikit).
+	if jarak > 0.0:
+		var tempoh: float = (jarak + jarak_sengat + 6.0) / maxf(_laju_lantun, 1.0)
+		_masa_fasa_serang = clampf(tempoh, masa_lantun, masa_lantun * 2.5)
 	move_direction = _arah_lantun
 	current_speed = _laju_lantun
 	# Pose "luru": badan memanjang dan menirus, sama macam pose hujung
@@ -431,12 +482,38 @@ func hentikan_serangan() -> void:
 	_fasa_serang = ""
 	_masa_fasa_serang = 0.0
 	_hentam = 0.0
+	_lantun_habis = false
 	_amaran = 0.0
 	_skala_pose = Vector2.ONE
 	_skala_sasaran = Vector2.ONE
 	if sprite:
 		sprite.scale = _skala_asal
 		sprite.modulate = Color.WHITE
+
+
+# ---- tolakan badan ---------------------------------------------------
+
+## Pemain menolak lebah apabila badannya menyentuh lebah. Tolakan diredup
+## perlahan-lahan supaya lebah tersesar sedikit, bukan terpelanting.
+func _kemas_kini_tolakan(delta: float) -> void:
+	_tolakan = _tolakan.lerp(Vector2.ZERO, 1.0 - exp(-7.0 * delta))
+	# Ketika melantun, lebah sengaja melintas dekat badan pemain; jangan
+	# biarkan tolakan ini menolaknya keluar dari laluan sengatan.
+	if _fasa_serang == "lantun" or is_dying or not is_instance_valid(pemain):
+		return
+	var offset: Vector2 = global_position - pemain.global_position
+	var jarak: float = offset.length()
+	var sentuh: float = _jejari_badan + 8.0
+	if jarak >= sentuh or jarak <= 0.001:
+		return
+	var laju_pemain: float = 0.0
+	if pemain is CharacterBody2D:
+		laju_pemain = (pemain as CharacterBody2D).velocity.length()
+	# Pemain yang berjalan menolak lebih kuat; pemain yang berdiri pada badan
+	# lebah tetap mendorongnya keluar perlahan-lahan.
+	var dorong: float = maxf(laju_pemain * 1.8, dorongan_pemain)
+	_tolakan = (offset / jarak) * dorong
+	_tersentak = 0.2
 
 
 # ---- animasi badan ---------------------------------------------------
@@ -506,16 +583,31 @@ func _sengat(target: Node2D) -> void:
 	elif target.has_method("take_damage"):
 		target.take_damage(damage_sengat)
 
-	# Tolak pemain melalui velocity, bukan tween global_position: pergerakan
-	# kekal melalui move_and_slide dan tidak menembusi dinding.
-	var arah: Vector2 = target.global_position - global_position
-	if arah == Vector2.ZERO:
-		arah = Vector2.RIGHT
-	arah = arah.normalized()
-	if target is CharacterBody2D:
-		(target as CharacterBody2D).velocity += arah * tolakan_sengat * 7.0
+	# Pemain tidak ditolak oleh sengatan; hanya kesan visual/bunyi dan
+	# goncangan kamera yang menandakan hentaman.
 	_kesan_sengat(target.global_position)
 	_goncang_kamera()
+
+
+## Uji sama ada pemain berada dalam jarak sengat di mana-mana titik pada
+## laluan lebah sepanjang frame ini.
+func _cuba_sengat_laluan(sebelum: Vector2) -> void:
+	if not is_instance_valid(pemain):
+		return
+	var radius: float = jarak_sengat + toleransi_sengat
+	if _jarak_ke_segmen(pemain.global_position, sebelum, global_position) <= radius:
+		_sengat(pemain)
+		_akhir_lantun()
+
+
+## Jarak terdekat antara satu titik dengan segmen A-B.
+func _jarak_ke_segmen(titik: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab: Vector2 = b - a
+	var panjang: float = ab.length_squared()
+	if panjang <= 0.0001:
+		return titik.distance_to(a)
+	var t: float = clampf((titik - a).dot(ab) / panjang, 0.0, 1.0)
+	return titik.distance_to(a + ab * t)
 
 
 # Percikan kecil pada titik sengatan supaya pukulan nampak bersambung.

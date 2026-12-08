@@ -27,7 +27,6 @@ masa_lantun = 0.2
 ganda_lantun = 3.2
 masa_pulih = 0.55
 
-tolakan_sengat = 26.0
 scene_pengawal = ExtResource("4_pengawal")
 jeda_lahir = 7.0
 maks_pengawal = 4
