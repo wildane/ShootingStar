@@ -67,14 +67,21 @@ signal mati
 @export var jeda_sengat: float = 0.9
 
 @export_group("Ratu")
-## Scene pekerja yang dilahirkan ratu sebagai serangan jauh.
-@export var scene_pekerja: PackedScene
-## Ratu boleh melahirkan bantuan selagi pemain dalam jarak ini.
+## Serangan jauh ratu: sengat yang ditembak lurus ke arah pemain.
+@export var scene_sengat: PackedScene
+@export var kelajuan_sengat: float = 320.0
+@export var damage_sengat_jauh: int = 1
+## Rehat antara dua tembakan sengat.
+@export var jeda_sengat_jauh: float = 2.2
+## Ratu hanya menembak dan memanggil bantuan selagi pemain dalam jarak ini.
 @export var jarak_serang_jauh: float = 420.0
-## Rehat antara dua kelahiran bantuan.
-@export var jeda_bantuan: float = 5.0
-## Bilangan bantuan yang boleh hidup serentak.
-@export var maks_bantuan: int = 3
+## Gerombolan bantuan ratu: 3 lebah besar (pengawal) + 2 lebah kecil (pekerja).
+@export var scene_pekerja: PackedScene
+@export var scene_pengawal: PackedScene
+@export var jumlah_bantuan_besar: int = 3
+@export var jumlah_bantuan_kecil: int = 2
+## Rehat sebelum ratu memanggil gerombolan baharu selepas semua bantuan mati.
+@export var jeda_bantuan: float = 20.0
 
 @export_group("Tolakan")
 ## Pemain menolak lebah: lebah bergerak sejauh ini (px/s) apabila badan
@@ -93,6 +100,7 @@ var _fasa: String = "ke_bunga"
 var _masa_hinggap: float = 0.0
 var _masa_sengat: float = 0.0
 var _masa_bantuan: float = 0.0
+var _masa_sengat_jauh: float = 0.0
 var _pemain_dikecualikan: Node = null
 var _masa_ubah: float = 0.0
 var _masa_fasa: float = 0.0
@@ -313,20 +321,56 @@ func _proses_pengawal(delta: float) -> void:
 
 func _proses_ratu(delta: float) -> void:
 	_masa_bantuan = maxf(_masa_bantuan - delta, 0.0)
+	_masa_sengat_jauh = maxf(_masa_sengat_jauh - delta, 0.0)
 	var sarang_marah: bool = _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah()
 	var dekat: bool = is_instance_valid(pemain) and global_position.distance_to(pemain.global_position) <= radius_kesedaran
-	# Melee macam pengawal (sengat 3 damage), sambil melahirkan bantuan jauh.
-	if _dalam_jangkauan_serang() and (_marah > 0.0 or sarang_marah or dekat):
+	var marah: bool = _marah > 0.0 or sarang_marah or dekat
+	# Serangan jauh: sengat ditembak ke arah pemain.
+	_tembak_sengat(marah)
+	# Melee macam pengawal (sengat 3 damage), sambil memanggil bantuan.
+	if _dalam_jangkauan_serang() and marah:
 		_lahir_bantuan()
 		_serang_atau_kejar(pemain, kelajuan_kejar * 0.85, delta)
 		return
+	# Pemain masih dalam jarak serang jauh: ratu kekal di sarang dan menembak,
+	# sambil memanggil gerombolan bantuan.
+	if marah and is_instance_valid(pemain) \
+			and global_position.distance_to(pemain.global_position) <= jarak_serang_jauh:
+		_lahir_bantuan()
 	_jaga_sarang(delta, 52.0)
 
 
-## Serangan jauh ratu: setiap beberapa saat dia melahirkan pekerja yang terus
-## menyerang pemain, jadi pemain tetap ditekan walaupun berdiri jauh dari ratu.
+## Serangan jauh ratu: sengat terbang lurus ke arah pemain. Ia bukan melee,
+## jadi pemain yang berdiri jauh dari sarang tetap ditekan.
+func _tembak_sengat(marah: bool) -> void:
+	if not marah or _masa_sengat_jauh > 0.0 or scene_sengat == null:
+		return
+	if not is_instance_valid(pemain) or _pulang_deras:
+		return
+	if global_position.distance_to(pemain.global_position) > jarak_serang_jauh:
+		return
+	var ibu := get_parent()
+	if ibu == null:
+		return
+	_masa_sengat_jauh = jeda_sengat_jauh
+	var sengat = scene_sengat.instantiate()
+	ibu.add_child(sengat)
+	var hala: Vector2 = (pemain.global_position - global_position)
+	if hala == Vector2.ZERO:
+		hala = move_direction
+	sengat.global_position = global_position + hala.normalized() * (_jejari_badan + 8.0)
+	if "kelajuan" in sengat:
+		sengat.kelajuan = kelajuan_sengat
+	if sengat.has_method("tembak"):
+		sengat.tembak(hala, damage_sengat_jauh)
+	# Pose regang sekejap sebagai isyarat ratu melepaskan sengat.
+	_set_pose(POSE_REGANG, 40.0)
+
+
+## Gerombolan bantuan ratu: 3 lebah besar (pengawal) + 2 lebah kecil (pekerja)
+## lahir serentak, dan hanya dipanggil semula selepas semuanya mati.
 func _lahir_bantuan() -> void:
-	if _masa_bantuan > 0.0 or scene_pekerja == null or not is_instance_valid(pemain):
+	if _masa_bantuan > 0.0 or not is_instance_valid(pemain):
 		return
 	if global_position.distance_to(pemain.global_position) > jarak_serang_jauh:
 		return
@@ -334,19 +378,34 @@ func _lahir_bantuan() -> void:
 	for b in get_tree().get_nodes_in_group("BantuanRatu"):
 		if is_instance_valid(b) and not (b as Lebah).is_dying:
 			hidup += 1
-	if hidup >= maks_bantuan:
+	if hidup > 0:
 		return
 	var ibu := get_parent()
 	if ibu == null:
 		return
 	_masa_bantuan = jeda_bantuan
-	var baharu = scene_pekerja.instantiate()
+	var jumlah: int = jumlah_bantuan_besar + jumlah_bantuan_kecil
+	var indeks: int = 0
+	for i in jumlah_bantuan_besar:
+		indeks = _lahir_satu_bantuan(ibu, scene_pengawal, indeks, jumlah, true)
+	for i in jumlah_bantuan_kecil:
+		indeks = _lahir_satu_bantuan(ibu, scene_pekerja, indeks, jumlah, false)
+	Sfx.mainkan_di("ratu", global_position, -12.0, 1.1)
+
+
+## Lahirkan satu bantuan pada bulatan kecil sekeliling ratu.
+func _lahir_satu_bantuan(ibu: Node, adegan: PackedScene, indeks: int, jumlah: int, besar: bool) -> int:
+	if adegan == null:
+		return indeks
+	var baharu = adegan.instantiate()
 	ibu.add_child(baharu)
-	baharu.global_position = global_position + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0))
+	var sudut: float = TAU * float(indeks) / float(maxi(1, jumlah))
+	var jarak: float = 26.0 if besar else 20.0
+	baharu.global_position = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
 	baharu.add_to_group("BantuanRatu")
 	if baharu.has_method("jadi_marah"):
 		baharu.jadi_marah(12.0)
-	Sfx.mainkan_di("ratu", baharu.global_position, -12.0, 1.1)
+	return indeks + 1
 
 
 # ---- pergerakan bersama ---------------------------------------------

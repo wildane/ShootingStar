@@ -1,10 +1,12 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
 [ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_ratu.png" id="2_tex"]
 [ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
 [ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahRatu.tscn" id="5_mayat"]
 [ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahPekerja.tscn" id="6_pekerja"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahPengawal.tscn" id="7_pengawal"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/SengatRatu.tscn" id="8_sengat"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
 radius = 15.0
@@ -16,6 +18,15 @@ collision_mask = 65546
 script = ExtResource("1_lebah")
 spesies = "ratu"
 scene_pekerja = ExtResource("6_pekerja")
+scene_pengawal = ExtResource("7_pengawal")
+scene_sengat = ExtResource("8_sengat")
+kelajuan_sengat = 320.0
+damage_sengat_jauh = 1
+jeda_sengat_jauh = 2.2
+jarak_serang_jauh = 420.0
+jumlah_bantuan_besar = 3
+jumlah_bantuan_kecil = 2
+jeda_bantuan = 20.0
 kelajuan_ziarah = 30.0
 kelajuan_kejar = 74.0
 jarak_sarang = 380.0
