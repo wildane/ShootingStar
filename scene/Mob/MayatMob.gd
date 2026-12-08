@@ -1,0 +1,131 @@
+class_name MayatMob
+extends Area2D
+
+## Mayat mob yang boleh di-harvest pemain.
+##
+## Bilangan harvest ikut HP maksimum mob yang mati (contoh HP 5 = 5 kali
+## harvest). Setiap harvest berjalan seperti melombong meteorit: satu ketukan
+## segera bila pemain menyentuh mayat, kemudian satu ketukan setiap
+## `sela_harvest` saat selagi pemain masih di dalam kawasan mayat. Setiap
+## ketukan memberi satu item daripada DropComponent mayat itu, dan mayat hilang
+## selepas harvest terakhir.
+
+@export var jumlah_harvest: int = 5
+@export var sela_harvest: float = 1.0
+
+var _baki: int = 0
+var _pemain_di_dalam: bool = false
+var _masa: float = 0.0
+var _skala_asal: Vector2 = Vector2.ONE
+var _warna_asal: Color = Color.WHITE
+
+@onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
+
+
+func _ready() -> void:
+	# Kumpulan ini berguna untuk ujian/sistem lain mencari mayat di dunia.
+	add_to_group("Mayat")
+	_baki = maxi(jumlah_harvest, 0)
+	if _sprite:
+		_skala_asal = _sprite.scale
+		_warna_asal = _sprite.modulate
+	body_entered.connect(_on_objek_masuk)
+	body_exited.connect(_on_objek_keluar)
+	area_entered.connect(_on_objek_masuk)
+	area_exited.connect(_on_objek_keluar)
+
+
+func _process(delta: float) -> void:
+	if not _pemain_di_dalam or _baki <= 0:
+		_masa = 0.0
+		return
+	_masa += delta
+	if _masa >= sela_harvest:
+		_masa = 0.0
+		harvest()
+
+
+# Satu ketukan harvest: tolak baki, bunyikan ketukan lombong, dan jatuhkan
+# satu item daripada senarai drop mayat.
+func harvest() -> void:
+	if _baki <= 0:
+		return
+	_baki -= 1
+	_ketuk()
+	Sfx.mainkan_di("lombong", global_position, -4.0)
+	var drop := get_node_or_null("DropComponent")
+	if drop != null and drop.has_method("trigger_drop"):
+		drop.trigger_drop()
+	if _baki <= 0:
+		_hancur()
+
+
+# Sisa harvest yang masih ada dalam mayat ini.
+func baki_harvest() -> int:
+	return _baki
+
+
+# Sentuhan kecil pada sprite supaya setiap ketukan nampak dan terasa.
+func _ketuk() -> void:
+	if _sprite == null:
+		return
+	var tw := create_tween()
+	tw.tween_property(_sprite, "scale", _skala_asal * 1.12, 0.06)
+	tw.parallel().tween_property(_sprite, "modulate", Color(1.6, 1.6, 1.6, 1.0), 0.06)
+	tw.tween_property(_sprite, "scale", _skala_asal, 0.12)
+	tw.parallel().tween_property(_sprite, "modulate", _warna_asal, 0.12)
+
+
+func _on_objek_masuk(target: Node2D) -> void:
+	if not _ialah_pemain(target) or _pemain_di_dalam:
+		return
+	_pemain_di_dalam = true
+	_masa = 0.0
+	# Ketukan pertama serta-merta, sama macam meteorit yang terus dipukul
+	# sebaik pemain menyentuhnya.
+	harvest()
+
+
+func _on_objek_keluar(target: Node2D) -> void:
+	if _ialah_pemain(target):
+		_pemain_di_dalam = false
+		_masa = 0.0
+
+
+func _ialah_pemain(target: Node2D) -> bool:
+	if target == null:
+		return false
+	return target.is_in_group("Player") or target.name == "Player" or target.name == "SpaceShip"
+
+
+# Mayat habis di-harvest: bunyi pecah, serpihan kecil, kemudian dibuang.
+func _hancur() -> void:
+	Sfx.mainkan_di("pecah", global_position, -4.0)
+	_serpihan()
+	queue_free()
+
+
+# Serpihan pucat terbang keluar bila mayat habis.
+func _serpihan() -> void:
+	var ibu := get_parent()
+	if ibu == null:
+		return
+	var bunga := CPUParticles2D.new()
+	bunga.position = position
+	bunga.amount = 10
+	bunga.lifetime = 0.45
+	bunga.one_shot = true
+	bunga.explosiveness = 1.0
+	bunga.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	bunga.emission_sphere_radius = 10.0
+	bunga.direction = Vector2(0, -1)
+	bunga.spread = 180.0
+	bunga.gravity = Vector2.ZERO
+	bunga.initial_velocity_min = 30.0
+	bunga.initial_velocity_max = 70.0
+	bunga.scale_amount_min = 0.4
+	bunga.scale_amount_max = 1.0
+	bunga.color = Color(0.62, 0.68, 0.62)
+	ibu.add_child(bunga)
+	bunga.emitting = true
+	bunga.finished.connect(bunga.queue_free)

@@ -5,7 +5,11 @@ extends Node
 @export var panic_duration: float = 1.5
 
 var hp: int = 5
-@onready var parent_fish = get_parent() 
+@onready var parent_fish = get_parent()
+
+# Mayat yang ditinggalkan di tempat ikan mati. Mayat itu boleh di-harvest
+# pemain; bilangan harvest ikut HP maksimum ikan (HP 5 = 5 kali harvest).
+const MAYAT_GALAXY_FISH := preload("res://scene/Mob/MayatGalaxyFish.tscn")
 
 func _ready() -> void:
 	hp = max_hp
@@ -46,9 +50,22 @@ func play_death_sequence() -> void:
 		
 	await get_tree().create_timer(0.5).timeout
 	
-	if parent_fish.has_node("DropComponent"):
-		parent_fish.get_node("DropComponent").trigger_drop()
-	else:
-		print("Galaxy Fish Error: Node anak 'DropComponent' tidak dijumpai!")
-		
+	# Tinggalkan mayat: semua hasil ikan kini datang daripada harvest mayat,
+	# bukan drop terus semasa mati.
+	tinggal_mayat()
 	parent_fish.queue_free()
+
+
+# Spawn mayat di posisi ikan mati. Jumlah harvest diset sebelum mayat masuk
+# pokok supaya _ready mayat terus membaca nilai yang betul.
+func tinggal_mayat() -> void:
+	var ibu := parent_fish.get_parent()
+	if ibu == null:
+		return
+	var mayat := MAYAT_GALAXY_FISH.instantiate()
+	if mayat == null:
+		return
+	mayat.jumlah_harvest = maxi(max_hp, 1)
+	ibu.add_child(mayat)
+	if mayat is Node2D:
+		(mayat as Node2D).global_position = parent_fish.global_position
