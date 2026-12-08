@@ -644,6 +644,17 @@ func _goncang_kamera() -> void:
 		kamera.goncang(3.5, 0.22)
 
 
+## Satu lebah ditembak: seluruh koloni bangkit menyerang. Dipanggil oleh
+## HealthComponent setiap kali ada lebah cedera (termasuk tembakan drone).
+func bangunkan_koloni(masa: float = 10.0) -> void:
+	for nod in get_tree().get_nodes_in_group("Lebah"):
+		if nod == self or not is_instance_valid(nod) or not (nod is Lebah):
+			continue
+		(nod as Lebah).jadi_marah(masa)
+	if _sah(sarang) and sarang.has_method("bangunkan"):
+		sarang.bangunkan(masa)
+
+
 # Dipanggil HealthComponent bila lebah cedera.
 func jadi_marah(masa: float = 6.0) -> void:
 	_marah = maxf(_marah, masa)

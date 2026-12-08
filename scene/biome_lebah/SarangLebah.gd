@@ -103,6 +103,16 @@ func ada_marah() -> bool:
 	return marah > 0.0 or habis
 
 
+## Koloni dibangunkan (ada lebah ditembak): sarang marah serta-merta,
+## melahirkan seorang pengawal, dan berdengung sebagai amaran.
+func bangunkan(masa: float = 10.0) -> void:
+	if habis:
+		return
+	marah = maxf(marah, masa)
+	_lahir_pengawal()
+	Sfx.mainkan_di("lebah_amaran", global_position, -8.0)
+
+
 func marah_penuh() -> void:
 	marah = 999.0
 
