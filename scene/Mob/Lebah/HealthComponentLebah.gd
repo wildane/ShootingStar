@@ -41,6 +41,8 @@ func take_damage(amount: float) -> void:
 
 func play_death_sequence() -> void:
 	lebah.is_dying = true
+	if lebah.has_method("hentikan_serangan"):
+		lebah.hentikan_serangan()
 	Sfx.mainkan_di(bunyi_cedera, lebah.global_position, -11.0, 0.85)
 	if lebah.has_method("matikan"):
 		lebah.matikan()

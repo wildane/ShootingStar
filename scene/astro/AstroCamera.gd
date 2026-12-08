@@ -143,3 +143,20 @@ func _handle_pinch() -> void:
 
 	zoom = Vector2(new_zoom, new_zoom)
 	last_pinch_distance = dist
+
+# ==========================================================
+# GONCANGAN KAMERA (SENGATAN LEBAN)
+# ==========================================================
+# Offset kamera digoncang sedikit setiap kali pemain disengat.
+var _tween_goncang: Tween = null
+
+func goncang(kekuatan: float = 3.0, tempoh: float = 0.22) -> void:
+	if _tween_goncang != null and _tween_goncang.is_valid():
+		_tween_goncang.kill()
+	_tween_goncang = create_tween()
+	var langkah: int = 5
+	var setiap: float = tempoh / float(langkah + 1)
+	for i in langkah:
+		var baki: float = kekuatan * (1.0 - float(i) / float(langkah))
+		_tween_goncang.tween_property(self, "offset", Vector2(randf_range(-baki, baki), randf_range(-baki, baki)), setiap)
+	_tween_goncang.tween_property(self, "offset", Vector2.ZERO, setiap)

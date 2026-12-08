@@ -7,6 +7,11 @@ extends CharacterBody2D
 ## - ratu    : menjaga sarang, melahirkan pengawal, menyengat dengan kuat.
 ## Setiap lebah mencari nod dalam kumpulan "SarangLebah" terdekat, jadi ia
 ## tak perlu dirujuk secara manual dalam scene.
+##
+## Serangan dibuat dalam tiga fasa supaya nampak hidup dan boleh dielak:
+##   bersedia -> badan mengecut ke belakang, dengung naik sebagai amaran.
+##   lantun   -> meluru laju ke posisi pemain; hanya fasa ini boleh mencederakan.
+##   pulih    -> berundur sedikit sebelum menyusun serangan seterusnya.
 
 @export_group("Jenis Lebah")
 @export_enum("pekerja", "pengawal", "ratu") var spesies: String = "pekerja"
@@ -17,11 +22,26 @@ extends CharacterBody2D
 @export var jarak_sarang: float = 520.0
 @export var masa_ubah_arah: float = 2.4
 
+@export_group("Serangan")
+## Jarak untuk mula menarik badan ke belakang (amaran) sebelum menyengat.
+@export var jarak_mula_serang: float = 36.0
+## Lama amaran. Semakin lama, semakin senang pemain mengelak.
+@export var masa_bersedia: float = 0.34
+## Lama lantunan laju ke arah pemain.
+@export var masa_lantun: float = 0.16
+## Gandaan kelajuan semasa lantunan (kelajuan_kejar * ganda_lantun).
+@export var ganda_lantun: float = 3.6
+## Masa berundur selepas sengatan sebelum mula mengejar semula.
+@export var masa_pulih: float = 0.42
+
 @export_group("Pertahanan")
 @export var radius_kesedaran: float = 110.0
+## Radius sengatan ketika melantun (jarak pusat ke pusat).
 @export var jarak_sengat: float = 15.0
 @export var damage_sengat: int = 1
+## Rehat antara dua sengatan.
 @export var jeda_sengat: float = 0.9
+## Kekuatan tolakan pemain ketika disengat.
 @export var tolakan_sengat: float = 18.0
 
 @export_group("Ratu")
@@ -46,6 +66,14 @@ var _masa_ubah: float = 0.0
 var _masa_fasa: float = 0.0
 var _marah: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
+
+# Keadaan kitaran serangan.
+var _fasa_serang: String = ""
+var _masa_fasa_serang: float = 0.0
+var _arah_lantun: Vector2 = Vector2.RIGHT
+var _laju_lantun: float = 0.0
+var _kena_sengat: bool = false
+var _tween_serang: Tween = null
 
 @onready var sprite: Sprite2D = $Sprite2D
 
@@ -89,6 +117,13 @@ func _physics_process(delta: float) -> void:
 
 	pemain = get_tree().get_first_node_in_group("Player")
 	current_speed = 0.0
+
+	# Kitaran serangan mengawal sepenuhnya pergerakan sementara ia berjalan.
+	if _fasa_serang != "":
+		_proses_serangan(pemain, delta)
+		_gerak(delta)
+		return
+
 	match spesies:
 		"pekerja":
 			_proses_pekerja(delta)
@@ -116,7 +151,7 @@ func _gerak(delta: float) -> void:
 
 func _proses_pekerja(delta: float) -> void:
 	if _marah > 0.0 and _dekat_sarang():
-		_kejar(pemain, kelajuan_kejar, delta)
+		_serang_atau_kejar(pemain, kelajuan_kejar, delta)
 		return
 
 	match _fasa:
@@ -169,7 +204,7 @@ func _proses_pengawal(delta: float) -> void:
 	var sarang_marah: bool = _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah()
 	var dekat: bool = is_instance_valid(pemain) and global_position.distance_to(pemain.global_position) <= radius_kesedaran
 	if _dekat_sarang() and (_marah > 0.0 or sarang_marah or dekat):
-		_kejar(pemain, kelajuan_kejar, delta)
+		_serang_atau_kejar(pemain, kelajuan_kejar, delta)
 		return
 	_jaga_sarang(delta, 74.0)
 
@@ -182,7 +217,7 @@ func _proses_ratu(delta: float) -> void:
 		_lahir_pengawal()
 	if _dekat_sarang() and is_instance_valid(pemain) \
 			and global_position.distance_to(pemain.global_position) <= radius_kesedaran:
-		_kejar(pemain, kelajuan_kejar * 0.8, delta)
+		_serang_atau_kejar(pemain, kelajuan_kejar * 0.8, delta)
 		return
 	_jaga_sarang(delta, 52.0)
 
@@ -199,27 +234,24 @@ func _jaga_sarang(delta: float, jejari: float) -> void:
 	_hala_ke(sasaran, kelajuan_ziarah * 0.9, delta)
 
 
-func _kejar(target: Node2D, laju: float, delta: float) -> void:
-	if not is_instance_valid(target):
-		return
-	var j: float = global_position.distance_to(target.global_position)
-	if j <= jarak_sengat:
-		move_direction = (target.global_position - global_position).normalized()
-		_sengat(target)
-		# Berundur sedikit selepas menyengat supaya tidak tersangkut.
-		move_direction = -move_direction
-		current_speed = laju * 0.55
-		return
-	_hala_ke(target.global_position, laju, delta)
-
-
 func _hala_ke(titik: Vector2, laju: float, delta: float) -> void:
 	var arah: Vector2 = titik - global_position
 	if arah.length() < 1.0:
 		current_speed = 0.0
 		return
-	move_direction = move_direction.lerp(arah.normalized(), clampf(6.0 * delta, 0.0, 1.0)).normalized()
+	_pusing_ke(arah, delta)
 	current_speed = laju
+
+
+# Pusing move_direction ke arah sasaran dengan had darjah sesaat. Lerp biasa
+# tidak boleh pusing 180 darjah (vektor bertentangan akan sentiasa ternormal
+# kembali ke arah lama), jadi lebah akan terus terbang menjauhi pemain.
+func _pusing_ke(arah: Vector2, delta: float, laju_pusing: float = 7.0) -> void:
+	if arah == Vector2.ZERO:
+		return
+	var sudut: float = move_direction.angle_to(arah)
+	var had: float = laju_pusing * delta
+	move_direction = move_direction.rotated(clampf(sudut, -had, had)).normalized()
 
 
 func _merayau(delta: float, laju: float) -> void:
@@ -258,7 +290,118 @@ func _pilih_bunga() -> void:
 	_fasa = "ke_bunga"
 
 
-# ---- pertahanan ------------------------------------------------------
+# ---- serangan (amaran -> lantun -> pulih) ---------------------------
+
+## Mengejar pemain; bila cukup dekat, mula kitaran sengatan.
+func _serang_atau_kejar(target: Node2D, laju: float, delta: float) -> void:
+	if not is_instance_valid(target):
+		return
+	var j: float = global_position.distance_to(target.global_position)
+	if _masa_sengat > 0.0 and j < jarak_mula_serang * 2.0:
+		# Baru lepas menyengat: berlegar sedikit jauh, jangan lekat pada pemain.
+		var jauh: Vector2 = (global_position - target.global_position).normalized()
+		if jauh == Vector2.ZERO:
+			jauh = Vector2.RIGHT
+		_hala_ke(global_position + jauh * 40.0, laju * 0.75, delta)
+		return
+	if j <= jarak_mula_serang:
+		_mula_bersedia(target)
+		return
+	_hala_ke(target.global_position, laju, delta)
+
+
+func _proses_serangan(target: Node2D, delta: float) -> void:
+	_masa_fasa_serang -= delta
+	match _fasa_serang:
+		"bersedia":
+			# Menarik badan ke belakang sambil mengecut: isyarat sebelum sengat.
+			current_speed = 10.0
+			if is_instance_valid(target):
+				_pusing_ke(global_position - target.global_position, delta, 8.0)
+			if _masa_fasa_serang <= 0.0:
+				_mula_lantun(target)
+		"lantun":
+			move_direction = _arah_lantun
+			current_speed = _laju_lantun
+			if is_instance_valid(target) \
+					and global_position.distance_to(target.global_position) <= jarak_sengat:
+				_sengat(target)
+				_akhir_lantun()
+			elif _masa_fasa_serang <= 0.0:
+				_akhir_lantun()
+		"pulih":
+			current_speed = 16.0
+			if _masa_fasa_serang <= 0.0:
+				_fasa_serang = ""
+
+
+func _mula_bersedia(target: Node2D) -> void:
+	_fasa_serang = "bersedia"
+	_masa_fasa_serang = masa_bersedia * randf_range(0.9, 1.15)
+	_kena_sengat = false
+	if is_instance_valid(target):
+		var arah: Vector2 = target.global_position - global_position
+		if arah != Vector2.ZERO:
+			move_direction = arah.normalized()
+	if sprite:
+		_hentikan_tween_serang()
+		_tween_serang = create_tween()
+		_tween_serang.tween_property(sprite, "scale", _skala_asal * 0.8, masa_bersedia * 0.9) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# Dengung naik: amaran bahawa sengatan sedang datang.
+	Sfx.mainkan_di("lebah", global_position, -12.0, 1.5)
+
+
+func _mula_lantun(target: Node2D) -> void:
+	_fasa_serang = "lantun"
+	_masa_fasa_serang = masa_lantun
+	_kena_sengat = false
+	_laju_lantun = kelajuan_kejar * ganda_lantun
+	_arah_lantun = move_direction
+	if is_instance_valid(target):
+		# Sasarkan sedikit ke hadapan arah pemain bergerak.
+		var titik: Vector2 = target.global_position
+		if target is CharacterBody2D:
+			titik += (target as CharacterBody2D).velocity * 0.12
+		var arah: Vector2 = titik - global_position
+		if arah != Vector2.ZERO:
+			_arah_lantun = arah.normalized()
+	move_direction = _arah_lantun
+	current_speed = _laju_lantun
+	if sprite:
+		_hentikan_tween_serang()
+		sprite.scale = _skala_asal * 1.12
+
+
+func _akhir_lantun() -> void:
+	_fasa_serang = "pulih"
+	_masa_fasa_serang = masa_pulih
+	_masa_sengat = jeda_sengat
+	move_direction = -_arah_lantun
+	# Elakkan lebah terpantul laju pada frame pertama fasa pulih.
+	current_speed = 0.0
+	if sprite:
+		_hentikan_tween_serang()
+		_tween_serang = create_tween()
+		_tween_serang.tween_property(sprite, "scale", _skala_asal, 0.18) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+# Dipanggil HealthComponent sebelum animasi mati, supaya tween sengatan
+# tidak bertembung dengan tween kematian.
+func hentikan_serangan() -> void:
+	_fasa_serang = ""
+	_masa_fasa_serang = 0.0
+	_hentikan_tween_serang()
+	if sprite:
+		sprite.scale = _skala_asal
+
+
+func _hentikan_tween_serang() -> void:
+	if _tween_serang != null and _tween_serang.is_valid():
+		_tween_serang.kill()
+	_tween_serang = null
+
 
 func _dekat_sarang() -> bool:
 	if not _sah(sarang):
@@ -267,22 +410,60 @@ func _dekat_sarang() -> bool:
 
 
 func _sengat(target: Node2D) -> void:
-	if _masa_sengat > 0.0 or not is_instance_valid(target):
+	if _kena_sengat or not is_instance_valid(target):
 		return
-	_masa_sengat = jeda_sengat
-	Sfx.mainkan_di("lebah_sengat", global_position, -9.0)
+	_kena_sengat = true
+	Sfx.mainkan_di("lebah_sengat", global_position, -8.0)
 	var hc = target.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):
 		hc.take_damage(damage_sengat)
 	elif target.has_method("take_damage"):
 		target.take_damage(damage_sengat)
-	# Tolak pemain sedikit supaya sengatan terasa.
-	var arah: Vector2 = (target.global_position - global_position).normalized()
+
+	# Tolak pemain melalui velocity, bukan tween global_position: pergerakan
+	# kekal melalui move_and_slide dan tidak menembusi dinding.
+	var arah: Vector2 = target.global_position - global_position
 	if arah == Vector2.ZERO:
 		arah = Vector2.RIGHT
-	var tw := create_tween()
-	tw.tween_property(target, "global_position", target.global_position + arah * tolakan_sengat, 0.15) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	arah = arah.normalized()
+	if target is CharacterBody2D:
+		(target as CharacterBody2D).velocity += arah * tolakan_sengat * 7.0
+	_kesan_sengat(target.global_position)
+	_goncang_kamera()
+
+
+# Percikan kecil pada titik sengatan supaya pukulan nampak bersambung.
+func _kesan_sengat(titik: Vector2) -> void:
+	var ibu := get_parent()
+	if not (ibu is Node2D):
+		return
+	var percikan := CPUParticles2D.new()
+	percikan.position = (ibu as Node2D).to_local(titik)
+	percikan.amount = 9
+	percikan.lifetime = 0.32
+	percikan.one_shot = true
+	percikan.explosiveness = 1.0
+	percikan.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
+	percikan.emission_sphere_radius = 3.0
+	percikan.direction = Vector2.ZERO
+	percikan.spread = 180.0
+	percikan.gravity = Vector2.ZERO
+	percikan.initial_velocity_min = 45.0
+	percikan.initial_velocity_max = 120.0
+	percikan.scale_amount_min = 0.7
+	percikan.scale_amount_max = 1.6
+	percikan.color = Color(1.0, 0.84, 0.36, 0.95)
+	ibu.add_child(percikan)
+	percikan.emitting = true
+	percikan.finished.connect(percikan.queue_free)
+
+
+func _goncang_kamera() -> void:
+	if not is_instance_valid(pemain):
+		return
+	var kamera = pemain.get_node_or_null("Camera2D")
+	if kamera != null and kamera.has_method("goncang"):
+		kamera.goncang(3.5, 0.22)
 
 
 # Dipanggil HealthComponent bila lebah cedera.

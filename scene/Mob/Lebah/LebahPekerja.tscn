@@ -19,6 +19,12 @@ radius_kesedaran = 46.0
 jarak_sengat = 13.0
 damage_sengat = 1
 jeda_sengat = 1.1
+jarak_mula_serang = 30.0
+masa_bersedia = 0.4
+masa_lantun = 0.16
+ganda_lantun = 3.0
+masa_pulih = 0.5
+
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 rotation = 1.5707964
