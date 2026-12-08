@@ -17,6 +17,7 @@ script = ExtResource("1_mayat")
 jumlah_harvest = 5
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
 scale = Vector2(0.05, 0.05)
 texture = ExtResource("2_tekstur")
 

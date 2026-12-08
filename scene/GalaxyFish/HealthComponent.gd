@@ -69,3 +69,5 @@ func tinggal_mayat() -> void:
 	ibu.add_child(mayat)
 	if mayat is Node2D:
 		(mayat as Node2D).global_position = parent_fish.global_position
+		# Mayat kekal pada orientasi terakhir ikan sebelum mati.
+		(mayat as Node2D).global_rotation = parent_fish.global_rotation
