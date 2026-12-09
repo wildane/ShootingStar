@@ -9,7 +9,7 @@
 [ext_resource type="PackedScene" path="res://scene/Mob/Lebah/SengatRatu.tscn" id="8_sengat"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
-radius = 45.0
+radius = 23.0
 
 [node name="LebahRatu" type="CharacterBody2D" groups=["enemy"]]
 
@@ -32,10 +32,10 @@ kelajuan_kejar = 74.0
 jarak_sarang = 290.0
 jarak_marah = 340.0
 radius_kesedaran = 185.0
-jarak_sengat = 45.0
+jarak_sengat = 23.0
 damage_sengat = 3
 jeda_sengat = 1.1
-jarak_mula_serang = 90.0
+jarak_mula_serang = 45.0
 masa_bersedia = 0.5
 masa_lantun = 0.2
 ganda_lantun = 3.2
@@ -44,7 +44,7 @@ jarak_regen = 160.0
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 rotation = 1.5707964
-scale = Vector2(0.27, 0.27)
+scale = Vector2(0.135, 0.135)
 texture = ExtResource("2_tex")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
