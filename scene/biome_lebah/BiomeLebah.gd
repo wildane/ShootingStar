@@ -200,7 +200,10 @@ func _bina_lebah(ki: int, scene: PackedScene, bilangan: int, besar: bool) -> voi
 	var pusat: Vector2 = (_koloni[ki]["sarang"] as Node2D).global_position
 	for i in bilangan:
 		var sudut := rng.randf() * TAU
-		var jarak := rng.randf_range(40.0, 150.0)
+		# Pekerja mula bertaburan jauh di seluruh biome. Pengawal kekal
+		# dekat sarang kerana tugasnya menjaga.
+		var jarak := rng.randf_range(40.0, 150.0) if besar \
+			else rng.randf_range(150.0, jejari_biome * 0.9)
 		slot.append({
 			"scene": scene,
 			"besar": besar,

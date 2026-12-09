@@ -29,9 +29,7 @@ func _ready() -> void:
 func take_damage(amount: float) -> void:
 	if lebah.is_dying:
 		return
-	# Satu tembakan pun cukup untuk membangunkan seluruh sarang.
-	if lebah.has_method("bangunkan_koloni"):
-		lebah.bangunkan_koloni(10.0)
+	# Hanya lebah yang ditembak ini yang marah; koloni tidak dibangunkan.
 	hp -= int(amount)
 	print("Lebah (", lebah.spesies, ") HP: ", hp, "/", max_hp)
 

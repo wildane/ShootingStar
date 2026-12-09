@@ -52,12 +52,6 @@ signal mati
 @export var masa_hentam: float = 0.06
 
 @export_group("Pertahanan")
-@export var radius_kesedaran: float = 110.0
-## Semasa marah, lebah mengejar sejauh ini dari sarang (bukan hanya
-## jarak_sarang). Sengaja dikekalkan dekat dengan sarang supaya pertarungan
-## tidak berlarutan jauh ke luar dan lebah senang ditembak.
-@export var jarak_marah: float = 300.0
-
 ## Radius sengatan ketika melantun (jarak pusat ke pusat).
 @export var jarak_sengat: float = 15.0
 ## Lebihan jarak supaya sengatan yang hampir-hampir kena tetap dikira.
@@ -194,12 +188,8 @@ func _physics_process(delta: float) -> void:
 	_marah = maxf(_marah - delta, 0.0)
 	# Patah balik: selepas bertarung (atau pemain keluar jangkauan) lebah
 	# terus pulang dan mengabaikan pemain sampai ia sampai ke sarang.
-	if marah_sebelum > 0.0 and _marah <= 0.0 and _sah(sarang) \
-			and (_fasa_serang != "" \
-				or global_position.distance_to(sarang.global_position) > jarak_sarang):
-		_patah_balik()
-	if _marah > 0.0 and not _pulang_deras and _sah(sarang) \
-			and global_position.distance_to(sarang.global_position) > jarak_marah:
+	# Kemarahan tamat (masa, bukan jarak): barulah lebah pulang.
+	if marah_sebelum > 0.0 and _marah <= 0.0 and _sah(sarang):
 		_patah_balik()
 	_hentam = maxf(_hentam - delta, 0.0)
 	_tersentak = maxf(_tersentak - delta, 0.0)
@@ -339,9 +329,9 @@ func _proses_pekerja(delta: float) -> void:
 # ---- pengawal --------------------------------------------------------
 
 func _proses_pengawal(delta: float) -> void:
-	var sarang_marah: bool = _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah()
-	var dekat: bool = is_instance_valid(pemain) and global_position.distance_to(pemain.global_position) <= radius_kesedaran
-	if _dalam_jangkauan_serang() and (_marah > 0.0 or sarang_marah or dekat):
+	# Hanya pengawal yang ditembak menyerang. Pengawal lain terus berjaga
+	# walaupun pemain berdiri betul-betul di depan sarang.
+	if _marah > 0.0 and is_instance_valid(pemain):
 		_serang_atau_kejar(pemain, kelajuan_kejar, delta)
 		return
 	_jaga_sarang(delta, 74.0)
@@ -352,13 +342,13 @@ func _proses_pengawal(delta: float) -> void:
 func _proses_ratu(delta: float) -> void:
 	_masa_bantuan = maxf(_masa_bantuan - delta, 0.0)
 	_masa_sengat_jauh = maxf(_masa_sengat_jauh - delta, 0.0)
-	var sarang_marah: bool = _sah(sarang) and sarang.has_method("ada_marah") and sarang.ada_marah()
-	var dekat: bool = is_instance_valid(pemain) and global_position.distance_to(pemain.global_position) <= radius_kesedaran
-	var marah: bool = _marah > 0.0 or sarang_marah or dekat
+	# Ratu hanya menyerang bila dia sendiri ditembak, bukan kerana pemain
+	# datang dekat atau kerana madu dikutip.
+	var marah: bool = _marah > 0.0
 	# Serangan jauh: sengat ditembak ke arah pemain.
 	_tembak_sengat(marah)
 	# Melee macam pengawal (sengat 3 damage), sambil memanggil bantuan.
-	if _dalam_jangkauan_serang() and marah:
+	if marah and is_instance_valid(pemain) and _dalam_jangkauan_serang():
 		_lahir_bantuan()
 		_serang_atau_kejar(pemain, kelajuan_kejar * 0.85, delta)
 		return
@@ -494,8 +484,7 @@ func _pilih_bunga() -> void:
 	for nod in get_tree().get_nodes_in_group("BungaNektar"):
 		if not (nod is Node2D) or not is_instance_valid(nod):
 			continue
-		if _sah(sarang) and (nod as Node2D).global_position.distance_to(sarang.global_position) > jarak_sarang:
-			continue
+		# Tiada had jarak: pekerja boleh terbang ke bunga di seluruh biome.
 		calon.append(nod)
 	if calon.is_empty():
 		bunga = null
@@ -722,9 +711,6 @@ func _jejak_lantun(delta: float) -> void:
 	tw.finished.connect(hantu.queue_free)
 
 
-## Boleh menyerang pemain sekarang? Semasa marah jangkauan dilebarkan ke
-## jarak_marah. Lebah yang sudah patah balik tidak lagi dipanggil fungsi ini
-## kerana ia pulang tanpa melayan pemain.
 ## Pemain yang sudah mati tidak dikira sebagai sasaran. Nod pemain masih wujud
 ## dalam scene sehingga butang respawn ditekan, jadi komponen HP disemak.
 func _pemain_masih_hidup(target: Node) -> bool:
@@ -732,10 +718,9 @@ func _pemain_masih_hidup(target: Node) -> bool:
 
 
 func _dalam_jangkauan_serang() -> bool:
-	if not _sah(sarang):
-		return true
-	var jangkauan: float = jarak_marah if _marah > 0.0 else jarak_sarang
-	return global_position.distance_to(sarang.global_position) <= jangkauan
+	# Tiada had jarak dari sarang: lebah yang marah terus mengejar pemain
+	# sehingga kemarahannya tamat, walaupun jauh dari sarang.
+	return true
 
 
 ## Patah balik: lebah meluru lurus ke sarang dengan kelajuan_pulang dan
@@ -919,19 +904,6 @@ func _goncang_kamera() -> void:
 
 ## Satu lebah ditembak: seluruh koloni bangkit menyerang. Dipanggil oleh
 ## HealthComponent setiap kali ada lebah cedera (termasuk tembakan drone).
-func bangunkan_koloni(masa: float = 10.0) -> void:
-	for nod in get_tree().get_nodes_in_group("Lebah"):
-		if nod == self or not is_instance_valid(nod) or not (nod is Lebah):
-			continue
-		# Hanya koloni yang sama (sarang sama) yang bangkit. Koloni lain
-		# tenang sampai pemain menembak mereka pula.
-		if nod.sarang != sarang:
-			continue
-		(nod as Lebah).jadi_marah(masa)
-	if _sah(sarang) and sarang.has_method("bangunkan"):
-		sarang.bangunkan(masa)
-
-
 # Dipanggil HealthComponent bila lebah cedera.
 func jadi_marah(masa: float = 6.0) -> void:
 	_marah = maxf(_marah, masa)
