@@ -47,6 +47,9 @@ func _on_body_entered(body: Node) -> void:
 	# Jangan cedera sesama sendiri.
 	if body.is_in_group("Lebah") or body.is_in_group("enemy") or body.is_in_group("enemies"):
 		return
+	# Pemain mati masih dalam scene: sengat terbang lepas, tidak kena sesiapa.
+	if not SasaranPemain.hidup(body):
+		return
 	if body is StaticBody2D:
 		_hilang()
 		return

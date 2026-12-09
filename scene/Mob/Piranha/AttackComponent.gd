@@ -51,7 +51,7 @@ func execute_bite_attack(target_player: Node2D) -> void:
 	attack_tween.tween_callback(func(): parent_entity.set("is_attacking_dash", false))
 
 	# --- 🌟 MENCEDERAKAN PLAYER SECARA AUTOMATIK 🌟 ---
-	if is_instance_valid(target_player):
+	if is_instance_valid(target_player) and SasaranPemain.hidup(target_player):
 		# Jika player mempunyai HealthComponent
 		if target_player.has_node("HealthComponent"):
 			target_player.get_node("HealthComponent").take_damage(bite_damage)

@@ -76,6 +76,10 @@ func _on_body_entered(body: Node) -> void:
 	if body.is_in_group("enemy") or body.is_in_group("enemies"):
 		return
 
+	# Pemain mati masih dalam scene: lendir terbang lepas, tidak kena sesiapa.
+	if not SasaranPemain.hidup(body):
+		return
+
 	# Dinding / objek pejal -> lendir pecah (dan struktur yang kena hancur)
 	if body is StaticBody2D:
 		badan_kena = body
