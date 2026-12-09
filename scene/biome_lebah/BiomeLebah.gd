@@ -46,7 +46,6 @@ const SERPIHAN_TEX: Texture2D = preload("res://scene/biome_lebah/serpihan_kapal.
 const BATU_LOMBONG: PackedScene = preload("res://scene/biome_lebah/BatuLombongBiome.tscn")
 
 const SKRIP_KRITTER: Script = preload("res://scene/biome_lebah/CritterBiome.gd")
-const SKRIP_SUMBER: Script = preload("res://scene/biome_lebah/SumberBiome.gd")
 
 ## Semua meteorit dalam jarak ini dari sarang dibuang dan diganti batu lombong.
 const JARAK_SARANG_BERSIH: float = 420.0
@@ -368,29 +367,21 @@ func _bina_kritter() -> void:
 			kritter.global_position = _posisi_bebas(120.0, jejari_biome * 0.9, 70.0)
 
 
-## Sumber yang boleh dilombong atau dikutip semasa mengembara.
+## Sumber biome dilombong macam batu lombong: ketukan berulang, tiada item.
 func _bina_sumber() -> void:
 	var jenis: Array = [
-		{"tex": BIJIH_TEX, "nama": "Bijih Asteroid", "bil": jumlah_bijih,
-			"skala": Vector2(0.11, 0.16), "masa": 1.3, "bunyi": "lombong",
-			"warna": Color(1.0, 0.96, 0.88)},
-		{"tex": SERPIHAN_TEX, "nama": "Serpihan Kapal", "bil": jumlah_serpihan,
-			"skala": Vector2(0.10, 0.15), "masa": 1.0, "bunyi": "lombong",
-			"warna": Color(1.0, 0.95, 0.92)},
+		{"tex": BIJIH_TEX, "nama": "BijihAsteroid", "bil": jumlah_bijih,
+			"skala": Vector2(0.11, 0.16)},
+		{"tex": SERPIHAN_TEX, "nama": "SerpihanKapal", "bil": jumlah_serpihan,
+			"skala": Vector2(0.10, 0.15)},
 	]
 	for j in jenis:
 		for i in int(j["bil"]):
-			var sumber: Area2D = SKRIP_SUMBER.new()
-			sumber.name = "%s%d" % [String(j["nama"]).replace(" ", ""), i + 1]
+			var sumber: Area2D = BATU_LOMBONG.instantiate()
+			sumber.name = "%s%d" % [j["nama"], i + 1]
 			sumber.set("tekstur", j["tex"])
-			sumber.set("nama_sumber", j["nama"])
 			sumber.set("skala", rng.randf_range((j["skala"] as Vector2).x, (j["skala"] as Vector2).y))
-			sumber.set("masa_kutip", j["masa"])
-			sumber.set("bunyi_kerja", j["bunyi"])
-			sumber.set("warna", j["warna"])
 			sumber.rotation = rng.randf() * TAU
-			# Di belakang pemain dan lebah supaya pemain tidak hilang di sebalik batu.
-			sumber.z_index = -2
 			add_child(sumber)
 			sumber.global_position = _posisi_bebas(180.0, jejari_biome * 0.92, 150.0)
 
@@ -418,7 +409,7 @@ func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float) -> Vec
 
 
 ## Kristal tenaga dilombong macam batu lombong: ketukan berulang, tiada item.
-## Kristal ini berdiri tegak (tiada putaran rawak) supaya tapaknya di bawah.
+## Kristal ini tiada tapak, jadi ia boleh berpusing penuh tanpa nampak terbalik.
 func _bina_kristal_lombong() -> void:
 	for i in jumlah_kristal_tenaga:
 		var kristal: Area2D = BATU_LOMBONG.instantiate()
@@ -426,6 +417,8 @@ func _bina_kristal_lombong() -> void:
 		kristal.set("tekstur", KRISTAL_TENAGA_TEX)
 		kristal.set("skala", rng.randf_range(0.12, 0.15))
 		kristal.set("hp_maks", 5)
+		# Kristal tiada tapak, jadi putaran penuh 360 darjah nampak betul.
+		kristal.rotation = rng.randf() * TAU
 		add_child(kristal)
 		kristal.global_position = _posisi_bebas(160.0, jejari_biome * 0.92, 150.0)
 
