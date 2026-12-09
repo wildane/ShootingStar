@@ -14,7 +14,6 @@ collision_layer = 0
 collision_mask = 1
 script = ExtResource("1_sarang")
 scene_ratu = ExtResource("3_ratu")
-nama_koloni = "KOLONI MAGMA"
 bunyi_dengung = "lebah_magma"
 bunyi_amaran = "lebah_amaran_magma"
 bunyi_ratu = "ratu_magma"

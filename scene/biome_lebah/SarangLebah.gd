@@ -28,10 +28,6 @@ signal madu_habis
 @export var bunyi_ratu: String = "ratu"
 @export var bunyi_habis: String = "pecah"
 
-@export_group("Papan Nama")
-## Nama koloni yang dipaparkan di atas sarang (kosong = tiada label).
-@export var nama_koloni: String = ""
-
 var madu: int = 0
 var marah: float = 0.0
 var ratu_keluar: bool = false
@@ -55,7 +51,6 @@ func _ready() -> void:
 		_skala_asal = sprite.scale
 	_masa_dengung = randf_range(1.0, sela_dengung)
 	_bina_pemasa()
-	_bina_nama()
 	body_entered.connect(_on_masuk)
 	area_entered.connect(_on_masuk)
 	body_exited.connect(_on_keluar)
@@ -161,25 +156,6 @@ func _bina_pemasa() -> void:
 	_label_pemasa.add_theme_color_override("font_outline_color", Color(0.08, 0.05, 0.02, 0.95))
 	_label_pemasa.add_theme_constant_override("outline_size", 5)
 	add_child(_label_pemasa)
-
-
-## Label nama koloni di atas sarang supaya pemain tahu koloni mana dia lawan.
-func _bina_nama() -> void:
-	if nama_koloni.strip_edges().is_empty():
-		return
-	var label := Label.new()
-	label.name = "NamaKoloni"
-	label.position = Vector2(-90.0, -78.0)
-	label.custom_minimum_size = Vector2(180.0, 20.0)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.z_as_relative = false
-	label.z_index = 20
-	label.text = nama_koloni.to_upper()
-	label.add_theme_font_size_override("font_size", 15)
-	label.add_theme_color_override("font_color", Color(0.92, 0.98, 1.0))
-	label.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.08, 0.95))
-	label.add_theme_constant_override("outline_size", 4)
-	add_child(label)
 
 
 func _semak_ratu() -> void:
