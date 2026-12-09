@@ -52,15 +52,15 @@ const SKRIP_SUMBER: Script = preload("res://scene/biome_lebah/SumberBiome.gd")
 @export var jarak_bunga_maks: float = 520.0
 
 @export_group("Isi Biome")
-@export var jumlah_bunga: int = 16
-@export var jumlah_kristal: int = 20
+@export var jumlah_bunga: int = 12
+@export var jumlah_kristal: int = 12
 @export var jumlah_debu: int = 60
-@export var jumlah_kumbang: int = 5
-@export var jumlah_capung: int = 4
-@export var jumlah_ngengat: int = 3
-@export var jumlah_bijih: int = 5
-@export var jumlah_kristal_tenaga: int = 5
-@export var jumlah_serpihan: int = 4
+@export var jumlah_kumbang: int = 4
+@export var jumlah_capung: int = 3
+@export var jumlah_ngengat: int = 2
+@export var jumlah_bijih: int = 3
+@export var jumlah_kristal_tenaga: int = 3
+@export var jumlah_serpihan: int = 2
 
 @export_group("Respawn")
 ## Lebah kecil (pekerja) kembali selepas masa ini.
@@ -77,6 +77,8 @@ var rng := RandomNumberGenerator.new()
 ## Setiap koloni: sarang, skrip lebah, scene ratu, senarai slot dan timer.
 var _koloni: Array[Dictionary] = []
 var _pemain_mati: bool = false
+## Titik isi biome yang sudah diduduki, supaya tiada yang bertindih.
+var _terpakai: Array[Vector2] = []
 
 
 func _ready() -> void:
@@ -170,6 +172,7 @@ func _bina_koloni() -> void:
 		var sarang: Node2D = (t["sarang"] as PackedScene).instantiate()
 		add_child(sarang)
 		sarang.global_position = global_position + (t["pos"] as Vector2)
+		_terpakai.append(sarang.global_position)
 		_koloni.append({
 			"sarang": sarang,
 			"nama": t["nama"],
@@ -206,13 +209,11 @@ func _bina_bunga() -> void:
 		var bunga := Sprite2D.new()
 		bunga.name = "BungaNektar%d" % (i + 1)
 		bunga.texture = BUNGA_TEX
-		bunga.scale = Vector2.ONE * rng.randf_range(0.18, 0.28)
+		bunga.scale = Vector2.ONE * rng.randf_range(0.15, 0.22)
 		bunga.z_index = -2
 		bunga.rotation = rng.randf() * TAU
 		add_child(bunga)
-		var sudut := rng.randf() * TAU
-		var jarak := rng.randf_range(jarak_bunga_min, jarak_bunga_maks)
-		bunga.global_position = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+		bunga.global_position = _posisi_bebas(jarak_bunga_min, jarak_bunga_maks, 95.0)
 		bunga.add_to_group("BungaNektar")
 
 		# Bunga bergoyang perlahan dan berdenyut cahaya.
@@ -237,14 +238,12 @@ func _bina_kristal() -> void:
 		var kristal := Sprite2D.new()
 		kristal.name = "KristalMadu%d" % (i + 1)
 		kristal.texture = KRISTAL_TEX
-		kristal.scale = Vector2.ONE * rng.randf_range(0.14, 0.26)
+		kristal.scale = Vector2.ONE * rng.randf_range(0.12, 0.20)
 		kristal.z_index = -3
 		kristal.rotation = rng.randf() * TAU
 		kristal.modulate = Color(1.0, 0.95, 0.82, 0.95)
 		add_child(kristal)
-		var sudut := rng.randf() * TAU
-		var jarak := rng.randf_range(90.0, jejari_biome * 0.95)
-		kristal.global_position = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+		kristal.global_position = _posisi_bebas(90.0, jejari_biome * 0.95, 85.0)
 		kristal.add_to_group("KristalMadu")
 
 
@@ -292,23 +291,21 @@ func _bina_kritter() -> void:
 			kritter.set("warna", j["warna"])
 			kritter.set("bunyi", j["bunyi"])
 			kritter.set("sela_bunyi", rng.randf_range((j["sela"] as Vector2).x, (j["sela"] as Vector2).y))
-			var sudut := rng.randf() * TAU
-			var jarak := rng.randf_range(120.0, jejari_biome * 0.9)
 			add_child(kritter)
-			kritter.global_position = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+			kritter.global_position = _posisi_bebas(120.0, jejari_biome * 0.9, 70.0)
 
 
 ## Sumber yang boleh dilombong atau dikutip semasa mengembara.
 func _bina_sumber() -> void:
 	var jenis: Array = [
 		{"tex": BIJIH_TEX, "nama": "Bijih Asteroid", "bil": jumlah_bijih,
-			"skala": Vector2(0.2, 0.32), "masa": 1.3, "bunyi": "lombong",
+			"skala": Vector2(0.11, 0.16), "masa": 1.3, "bunyi": "lombong",
 			"warna": Color(1.0, 0.96, 0.88)},
 		{"tex": KRISTAL_TENAGA_TEX, "nama": "Kristal Tenaga", "bil": jumlah_kristal_tenaga,
-			"skala": Vector2(0.16, 0.26), "masa": 0.9, "bunyi": "lombong",
+			"skala": Vector2(0.09, 0.13), "masa": 0.9, "bunyi": "lombong",
 			"warna": Color(0.9, 0.95, 1.0)},
 		{"tex": SERPIHAN_TEX, "nama": "Serpihan Kapal", "bil": jumlah_serpihan,
-			"skala": Vector2(0.18, 0.28), "masa": 1.0, "bunyi": "lombong",
+			"skala": Vector2(0.10, 0.15), "masa": 1.0, "bunyi": "lombong",
 			"warna": Color(1.0, 0.95, 0.92)},
 	]
 	for j in jenis:
@@ -322,10 +319,32 @@ func _bina_sumber() -> void:
 			sumber.set("bunyi_kerja", j["bunyi"])
 			sumber.set("warna", j["warna"])
 			sumber.rotation = rng.randf() * TAU
-			var sudut := rng.randf() * TAU
-			var jarak := rng.randf_range(160.0, jejari_biome * 0.92)
+			# Di belakang pemain dan lebah supaya pemain tidak hilang di sebalik batu.
+			sumber.z_index = -2
 			add_child(sumber)
-			sumber.global_position = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+			sumber.global_position = _posisi_bebas(180.0, jejari_biome * 0.92, 150.0)
+
+
+## Cari tempat kosong dalam biome supaya isi tidak bertindih.
+## `jarak_min`/`jarak_maks` ialah jarak dari pusat biome, `jarak_gap` jarak
+## minimum antara satu isi dengan isi lain.
+func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float) -> Vector2:
+	for cubaan in 30:
+		var sudut := rng.randf() * TAU
+		var jarak := rng.randf_range(jarak_min, jarak_maks)
+		var titik: Vector2 = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+		var bebas: bool = true
+		for lain in _terpakai:
+			if titik.distance_to(lain) < jarak_gap:
+				bebas = false
+				break
+		if bebas:
+			_terpakai.append(titik)
+			return titik
+	# Biome sudah penuh: guna tempat terakhir sahaja daripada bertindih teruk.
+	var guna: Vector2 = global_position + Vector2(cos(rng.randf() * TAU), sin(rng.randf() * TAU)) * jarak_maks
+	_terpakai.append(guna)
+	return guna
 
 
 # ---- respawn per koloni ----------------------------------------------
