@@ -111,6 +111,8 @@ var _marah: float = 0.0
 var _pulang_deras: bool = false
 var _masa_pulang: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
+# Pemain yang sudah dikecualikan daripada perlanggaran fizikal lebah ini.
+var _pemain_dikecualikan: Node = null
 
 # Keadaan kitaran serangan.
 var _fasa_serang: String = ""
@@ -149,6 +151,7 @@ func _ready() -> void:
 		_skala_asal = sprite.scale
 	_masa_sengat = randf_range(0.0, 0.6)
 	_pilih_arah()
+	call_deferred("_kecualikan_pemain_awal")
 	call_deferred("_cari_sarang")
 
 
@@ -185,6 +188,10 @@ func _physics_process(delta: float) -> void:
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
+	# Pemain tidak boleh menolak lebah dan lebah tidak boleh menolak pemain.
+	# Pengecualian dibuat sekali sahaja untuk setiap nod pemain.
+	if pemain != null and pemain != _pemain_dikecualikan:
+		_nyahkan_perlanggaran_pemain(pemain)
 	# Pemain mati masih berada dalam scene sementara menunggu respawn.
 	# Lebah mesti abaikan dia, kalau tidak mereka menyengat tempat kosong.
 	if not _pemain_masih_hidup(pemain):
@@ -882,6 +889,22 @@ func matikan() -> void:
 	# pemain boleh berundur dan lebah boleh patah balik.
 	if _sah(sarang) and sarang.has_method("bangunkan"):
 		sarang.bangunkan(30.0)
+
+
+## Semua lebah (pekerja, pengawal, ratu) berkongsi layer musuh seperti mob
+## lain, tetapi badan mereka tidak berlanggar dengan pemain. Pengecualian
+## dua hala ini yang membuat pemain boleh tembus dan tiada tolakan.
+func _nyahkan_perlanggaran_pemain(p: Node) -> void:
+	if p == null or not is_instance_valid(p) or not (p is PhysicsBody2D):
+		return
+	add_collision_exception_with(p)
+	if p.has_method("add_collision_exception_with"):
+		p.add_collision_exception_with(self)
+	_pemain_dikecualikan = p
+
+
+func _kecualikan_pemain_awal() -> void:
+	_nyahkan_perlanggaran_pemain(get_tree().get_first_node_in_group("Player"))
 
 
 func _sah(nod) -> bool:
