@@ -56,12 +56,12 @@ const JARAK_SARANG_BERSIH: float = 420.0
 @export var jarak_bunga_maks: float = 520.0
 
 @export_group("Isi Biome")
-@export var jumlah_bunga: int = 12
+@export var jumlah_bunga: int = 16
 @export var jumlah_kristal: int = 12
 @export var jumlah_debu: int = 60
-@export var jumlah_kumbang: int = 4
-@export var jumlah_capung: int = 3
-@export var jumlah_ngengat: int = 2
+@export var jumlah_kumbang: int = 7
+@export var jumlah_capung: int = 6
+@export var jumlah_ngengat: int = 4
 @export var jumlah_bijih: int = 3
 @export var jumlah_kristal_tenaga: int = 3
 @export var jumlah_serpihan: int = 2
@@ -363,8 +363,10 @@ func _bina_kritter() -> void:
 			kritter.set("warna", j["warna"])
 			kritter.set("bunyi", j["bunyi"])
 			kritter.set("sela_bunyi", rng.randf_range((j["sela"] as Vector2).x, (j["sela"] as Vector2).y))
+			# Jarak jelajah lebih luas supaya kritter bergerak, bukan setompok.
+			kritter.set("jarak_roam", rng.randf_range(150.0, 260.0))
 			add_child(kritter)
-			kritter.global_position = _posisi_bebas(120.0, jejari_biome * 0.9, 70.0)
+			kritter.global_position = _posisi_bebas(240.0, jejari_biome * 0.95, 190.0)
 
 
 ## Sumber biome dilombong macam batu lombong: ketukan berulang, tiada item.
