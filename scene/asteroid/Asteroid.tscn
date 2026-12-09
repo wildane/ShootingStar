@@ -4,6 +4,7 @@
 [ext_resource type="Texture2D" path="res://scene/asteroid/asteroid_surface.png" id="2_tex"]
 
 [node name="Asteroid" type="Node2D"]
+z_index = -3
 script = ExtResource("1_ast")
 
 [node name="Permukaan" type="Polygon2D" parent="."]

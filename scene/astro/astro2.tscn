@@ -16,6 +16,8 @@ radius = 4.0
 height = 14.0
 
 [node name="Astro2" type="CharacterBody2D" unique_id=1307357202 groups=["Player"]]
+z_index = 10
+z_as_relative = false
 y_sort_enabled = true
 collision_mask = 154
 script = ExtResource("1_qs8qy")
