@@ -47,6 +47,9 @@ func _physics_process(delta: float) -> void:
 		target_player = get_tree().current_scene.find_child("SpaceShip", true, false)
 	if target_player == null:
 		target_player = get_tree().current_scene.find_child("Player", true, false)
+	# Pemain mati masih dalam scene: jangan diserang.
+	if not SasaranPemain.hidup(target_player):
+		target_player = null
 
 	var player_nearby: bool = false
 	if is_instance_valid(target_player):

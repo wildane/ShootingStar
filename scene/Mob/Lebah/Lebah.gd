@@ -728,12 +728,7 @@ func _jejak_lantun(delta: float) -> void:
 ## Pemain yang sudah mati tidak dikira sebagai sasaran. Nod pemain masih wujud
 ## dalam scene sehingga butang respawn ditekan, jadi komponen HP disemak.
 func _pemain_masih_hidup(target: Node) -> bool:
-	if not is_instance_valid(target):
-		return false
-	var hc: Node = target.get_node_or_null("HealthComponent")
-	if hc != null and ("is_dead" in hc) and bool(hc.is_dead):
-		return false
-	return true
+	return SasaranPemain.hidup(target)
 
 
 func _dalam_jangkauan_serang() -> bool:

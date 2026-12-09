@@ -257,6 +257,9 @@ func _cari_player() -> Node2D:
 	var player: Node2D = get_tree().get_first_node_in_group("Player")
 	if player == null and get_tree().current_scene:
 		player = get_tree().current_scene.find_child("SpaceShip", true, false)
+	# Pemain mati masih dalam scene: jangan diserang.
+	if not SasaranPemain.hidup(player):
+		return null
 	return player
 
 func _sedia_tembak(delta: float, player: Node2D) -> void:

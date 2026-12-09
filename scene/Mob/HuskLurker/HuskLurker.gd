@@ -102,6 +102,9 @@ func _physics_process(delta: float) -> void:
 	var player: Node2D = get_tree().get_first_node_in_group("Player")
 	if player == null and get_tree().current_scene:
 		player = get_tree().current_scene.find_child("SpaceShip", true, false)
+	# Pemain mati masih dalam scene: jangan diserang.
+	if not SasaranPemain.hidup(player):
+		player = null
 
 	var jarak: float = 999999.0
 	if is_instance_valid(player):

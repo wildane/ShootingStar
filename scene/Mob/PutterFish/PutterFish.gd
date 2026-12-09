@@ -104,6 +104,9 @@ func _semak_jarak_aktif_mutlak(radius: float) -> void:
 		current_player = get_tree().current_scene.find_child("SpaceShip", true, false)
 	if current_player == null:
 		current_player = get_tree().current_scene.find_child("Player", true, false)
+	# Pemain mati masih dalam scene: jangan diserang.
+	if not SasaranPemain.hidup(current_player):
+		current_player = null
 		
 	if is_instance_valid(current_player):
 		var dist_sq = global_position.distance_squared_to(current_player.global_position)

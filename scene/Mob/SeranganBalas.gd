@@ -228,6 +228,9 @@ func _cari_player() -> Node2D:
 		var scene_utama := get_tree().current_scene
 		if scene_utama != null:
 			player = scene_utama.find_child("SpaceShip", true, false) as Node2D
+	# Pemain mati masih dalam scene: jangan diserang.
+	if not SasaranPemain.hidup(player):
+		return null
 	return player
 
 # Titik spawn rawak di keliling asteroid (sedikit di luar tepi batu) supaya
