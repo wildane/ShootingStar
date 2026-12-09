@@ -15,6 +15,7 @@ const BUNGA_TEX: Texture2D = preload("res://scene/biome_lebah/bunga_nektar.png")
 const KRISTAL_TEX: Texture2D = preload("res://scene/biome_lebah/kristal_madu.png")
 const NEBULA_TEX: Texture2D = preload("res://scene/biome_lebah/nebula_lebah.png")
 const SARANG: PackedScene = preload("res://scene/biome_lebah/SarangLebah.tscn")
+const NEBULA_SHADER: Shader = preload("res://scene/biome_lebah/nebula_lebah.gdshader")
 const PEKERJA: PackedScene = preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const PENGAWAL: PackedScene = preload("res://scene/Mob/Lebah/LebahPengawal.tscn")
 const RATU: PackedScene = preload("res://scene/Mob/Lebah/LebahRatu.tscn")
@@ -101,6 +102,11 @@ func _bina_nebula() -> void:
 	latar.z_index = -20
 	latar.modulate = Color(1.0, 0.95, 0.88, 0.72)
 	latar.scale = Vector2(1.7, 1.7)
+	# Topeng awan: tepi imej segi empat dipotong bergumpal supaya sempadan
+	# biome tidak nampak lurus macam petak.
+	var bahan := ShaderMaterial.new()
+	bahan.shader = NEBULA_SHADER
+	latar.material = bahan
 	add_child(latar)
 
 
