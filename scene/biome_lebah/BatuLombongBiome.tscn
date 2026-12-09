@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scene/biome_lebah/BatuLombongBiome.gd" id="1_batu"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/bijih_asteroid.png" id="2_tex"]
+
+[node name="BatuLombong" type="Area2D"]
+z_index = -2
+script = ExtResource("1_batu")
+tekstur = ExtResource("2_tex")
+skala = 0.12

@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://daojmo1fo5f81" path="res://scene/meteorite/meteoritecluster.gd" id="1_cm68p"]
 [ext_resource type="PackedScene" uid="uid://bhnkyceij5y2e" path="res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn" id="2_4aq2k"]
 [ext_resource type="Script" uid="uid://dq8xh2v4xrros" path="res://scene/Mob/DropComponent.gd" id="3_6dogh"]
-[ext_resource type="Texture2D" path="res://scene/meteorite/bijih_biru.png" id="3_7ge6p"]
+[ext_resource type="Texture2D" uid="uid://b2scm0ercabv8" path="res://scene/meteorite/Image_316.png" id="3_7ge6p"]
 [ext_resource type="PackedScene" uid="uid://b3cj8p80hxayv" path="res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn" id="3_ew88e"]
 [ext_resource type="PackedScene" uid="uid://dabfa1g2ettth" path="res://scene/Item/0003RawSilica/0003RawSilica.tscn" id="4_3mue4"]
 [ext_resource type="PackedScene" uid="uid://dnqvr5tac1ttl" path="res://scene/Item/0004Geode/0004Geode.tscn" id="5_spwsc"]

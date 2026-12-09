@@ -43,8 +43,13 @@ const BIJIH_TEX: Texture2D = preload("res://scene/biome_lebah/bijih_asteroid.png
 const KRISTAL_TENAGA_TEX: Texture2D = preload("res://scene/biome_lebah/kristal_tenaga.png")
 const SERPIHAN_TEX: Texture2D = preload("res://scene/biome_lebah/serpihan_kapal.png")
 
+const BATU_LOMBONG: PackedScene = preload("res://scene/biome_lebah/BatuLombongBiome.tscn")
+
 const SKRIP_KRITTER: Script = preload("res://scene/biome_lebah/CritterBiome.gd")
 const SKRIP_SUMBER: Script = preload("res://scene/biome_lebah/SumberBiome.gd")
+
+## Semua meteorit dalam jarak ini dari sarang dibuang dan diganti batu lombong.
+const JARAK_SARANG_BERSIH: float = 420.0
 
 @export_group("Saiz Biome")
 @export var jejari_biome: float = 700.0
@@ -86,6 +91,8 @@ func _ready() -> void:
 	rng.seed = benih
 	_bina_nebula()
 	_bina_koloni()
+	_bersih_meteorit_dekat_sarang()
+	_bina_batu_lombong()
 	_bina_bunga()
 	_bina_kristal()
 	_bina_debu()
@@ -202,6 +209,71 @@ func _bina_lebah(ki: int, scene: PackedScene, bilangan: int, besar: bool) -> voi
 			"posisi": pusat + Vector2(cos(sudut), sin(sudut)) * jarak,
 		})
 		_lahir(ki, slot.size() - 1)
+
+
+## Meteorit yang berlegar dekat sarang dibuang: spawnernya dipadam dan
+## meteorit sedia ada di situ dibuang, supaya kawasan sarang bersih.
+func _bersih_meteorit_dekat_sarang() -> void:
+	var dibuang: int = 0
+	var akar := get_tree().current_scene
+	if akar != null:
+		for nod in akar.find_children("*", "", true, false):
+			if not nod is Node2D:
+				continue
+			if not nod.has_method("spawn_meteorite_at_position"):
+				continue
+			if _dekat_sarang((nod as Node2D).global_position):
+				nod.queue_free()
+				dibuang += 1
+	for m in get_tree().get_nodes_in_group("Meteorit"):
+		if not is_instance_valid(m) or not m is Node2D:
+			continue
+		if _dekat_sarang((m as Node2D).global_position):
+			m.queue_free()
+			dibuang += 1
+	if dibuang > 0:
+		print("[BiomeLebah] ", dibuang, " meteorit dekat sarang dibuang")
+
+
+func _dekat_sarang(posisi: Vector2) -> bool:
+	for k in _koloni:
+		var sarang = k["sarang"]
+		if _sah(sarang) and posisi.distance_to((sarang as Node2D).global_position) < JARAK_SARANG_BERSIH:
+			return true
+	return false
+
+
+## Satu batu lombong dekat setiap sarang (ganti meteorit yang dibuang).
+## Batu ini tiada item jatuh, tetapi cara melombongnya sama.
+func _bina_batu_lombong() -> void:
+	for k in _koloni:
+		var sarang = k["sarang"]
+		if not _sah(sarang):
+			continue
+		var batu: Area2D = BATU_LOMBONG.instantiate()
+		batu.name = "BatuLombong" + String(k["nama"])
+		add_child(batu)
+		var pusat: Vector2 = (sarang as Node2D).global_position
+		var titik: Vector2 = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
+		# Pastikan batu tidak bertindih dengan sarang atau isi lain.
+		for cubaan in 12:
+			if not _dekat_titik(titik, 120.0):
+				break
+			titik = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
+		batu.global_position = titik
+		_terpakai.append(titik)
+
+
+func _arah_rawak() -> Vector2:
+	var sudut := rng.randf() * TAU
+	return Vector2(cos(sudut), sin(sudut))
+
+
+func _dekat_titik(titik: Vector2, jarak: float) -> bool:
+	for lain in _terpakai:
+		if titik.distance_to(lain) < jarak:
+			return true
+	return false
 
 
 func _bina_bunga() -> void:
