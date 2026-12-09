@@ -92,11 +92,6 @@ signal mati
 ## Cukup besar untuk meliputi bulatan jaga pengawal dan ratu.
 @export var jarak_regen: float = 150.0
 
-@export_group("Tolakan")
-## Pemain menolak lebah: lebah bergerak sejauh ini (px/s) apabila badan
-## pemain menyentuhnya. Sengatan pula tidak lagi menolak pemain.
-@export var dorongan_pemain: float = 80.0
-
 var is_dying: bool = false
 var sarang: Node2D = null
 var bunga: Node2D = null
@@ -126,8 +121,6 @@ var _laju_lantun: float = 0.0
 var _kena_sengat: bool = false
 var _hentam: float = 0.0
 var _lantun_habis: bool = false
-var _tolakan: Vector2 = Vector2.ZERO
-var _tersentak: float = 0.0
 var _jejari_badan: float = 10.0
 var _masa_jejak: float = 0.0
 var _kepak: float = 0.0
@@ -192,7 +185,6 @@ func _physics_process(delta: float) -> void:
 	if marah_sebelum > 0.0 and _marah <= 0.0 and _sah(sarang):
 		_patah_balik()
 	_hentam = maxf(_hentam - delta, 0.0)
-	_tersentak = maxf(_tersentak - delta, 0.0)
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
@@ -211,7 +203,6 @@ func _physics_process(delta: float) -> void:
 	# Pemain baru (selepas scene dimuat semula) dikecualikan semula.
 	if pemain != null and pemain != _pemain_dikecualikan:
 		_nyahkan_perlanggaran_pemain()
-	_kemas_kini_tolakan(delta)
 	current_speed = 0.0
 
 	# Hitstop: badan beku sekejap pada saat sengatan kena. Inilah yang buat
@@ -253,12 +244,9 @@ func _physics_process(delta: float) -> void:
 
 func _gerak(delta: float) -> void:
 	var sebelum: Vector2 = global_position
-	# Semasa tersentak (ditolak pemain), lebah hampir berhenti mengejar
-	# sekejap supaya tolakan itu jelas kelihatan, bukan dilawan AI.
 	var laju: float = current_speed
-	if _tersentak > 0.0 and _fasa_serang != "lantun":
-		laju *= 0.15
-	velocity = move_direction * laju + _tolakan
+	# Badan pemain tidak menolak lebah dan badan lebah tidak menolak pemain.
+	velocity = move_direction * laju
 	if velocity != Vector2.ZERO:
 		move_and_slide()
 		# Sengatan diuji pada seluruh laluan frame ini, bukan hanya posisi
@@ -643,30 +631,6 @@ func hentikan_serangan() -> void:
 
 ## Pemain menolak lebah apabila badannya menyentuh lebah. Tolakan diredup
 ## perlahan-lahan supaya lebah tersesar sedikit, bukan terpelanting.
-func _kemas_kini_tolakan(delta: float) -> void:
-	_tolakan = _tolakan.lerp(Vector2.ZERO, 1.0 - exp(-7.0 * delta))
-	# Ratu tidak menolak pemain dan pemain tidak menolak ratu.
-	if spesies == "ratu":
-		return
-	# Ketika melantun, lebah sengaja melintas dekat badan pemain; jangan
-	# biarkan tolakan ini menolaknya keluar dari laluan sengatan.
-	if _fasa_serang == "lantun" or is_dying or not is_instance_valid(pemain):
-		return
-	var offset: Vector2 = global_position - pemain.global_position
-	var jarak: float = offset.length()
-	var sentuh: float = _jejari_badan + 8.0
-	if jarak >= sentuh or jarak <= 0.001:
-		return
-	var laju_pemain: float = 0.0
-	if pemain is CharacterBody2D:
-		laju_pemain = (pemain as CharacterBody2D).velocity.length()
-	# Pemain yang berjalan menolak lebih kuat; pemain yang berdiri pada badan
-	# lebah tetap mendorongnya keluar perlahan-lahan.
-	var dorong: float = maxf(laju_pemain * 1.8, dorongan_pemain)
-	_tolakan = (offset / jarak) * dorong
-	_tersentak = 0.2
-
-
 # ---- animasi badan ---------------------------------------------------
 
 ## Tukar pose. Laju besar = bertukar hampir serta-merta (kena pada frame
