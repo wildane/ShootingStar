@@ -101,3 +101,7 @@ func tinggal_mayat() -> void:
 	if mayat is Node2D:
 		(mayat as Node2D).global_position = lebah.global_position
 		(mayat as Node2D).global_rotation = lebah.global_rotation
+	# Mayat guna tekstur dan saiz lebah hidup supaya bentuknya sama.
+	var sprite: Sprite2D = lebah.sprite
+	if sprite and mayat.has_method("guna_rupa"):
+		mayat.guna_rupa(sprite, lebah._skala_asal)

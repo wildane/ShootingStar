@@ -43,6 +43,24 @@ func _ready() -> void:
 	area_exited.connect(_on_objek_keluar)
 
 
+## Mayat ikut rupa sprite lebah yang mati: tekstur, saiz dan putaran sama,
+## jadi bentuknya nampak macam lebah masa hidup. Panggil selepas mayat
+## dimasukkan ke dalam pokok scen.
+func guna_rupa(sprite_asal: Sprite2D, skala: Vector2) -> void:
+	if _sprite == null or sprite_asal == null:
+		return
+	_sprite.texture = sprite_asal.texture
+	_sprite.hframes = sprite_asal.hframes
+	_sprite.vframes = sprite_asal.vframes
+	_sprite.frame = sprite_asal.frame
+	_sprite.flip_h = sprite_asal.flip_h
+	_sprite.flip_v = sprite_asal.flip_v
+	_sprite.offset = sprite_asal.offset
+	_sprite.rotation = sprite_asal.rotation
+	_skala_asal = skala
+	_sprite.scale = skala
+
+
 func _process(delta: float) -> void:
 	if not _pemain_di_dalam or _baki <= 0:
 		_masa = 0.0
