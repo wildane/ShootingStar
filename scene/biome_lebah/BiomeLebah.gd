@@ -98,6 +98,7 @@ func _ready() -> void:
 	_bina_debu()
 	_bina_kritter()
 	_bina_sumber()
+	_bina_kristal_lombong()
 	var jumlah_lebah: int = 0
 	for k in _koloni:
 		jumlah_lebah += (k["slot"] as Array).size()
@@ -373,9 +374,6 @@ func _bina_sumber() -> void:
 		{"tex": BIJIH_TEX, "nama": "Bijih Asteroid", "bil": jumlah_bijih,
 			"skala": Vector2(0.11, 0.16), "masa": 1.3, "bunyi": "lombong",
 			"warna": Color(1.0, 0.96, 0.88)},
-		{"tex": KRISTAL_TENAGA_TEX, "nama": "Kristal Tenaga", "bil": jumlah_kristal_tenaga,
-			"skala": Vector2(0.09, 0.13), "masa": 0.9, "bunyi": "lombong",
-			"warna": Color(0.9, 0.95, 1.0)},
 		{"tex": SERPIHAN_TEX, "nama": "Serpihan Kapal", "bil": jumlah_serpihan,
 			"skala": Vector2(0.10, 0.15), "masa": 1.0, "bunyi": "lombong",
 			"warna": Color(1.0, 0.95, 0.92)},
@@ -417,6 +415,19 @@ func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float) -> Vec
 	var guna: Vector2 = global_position + Vector2(cos(rng.randf() * TAU), sin(rng.randf() * TAU)) * jarak_maks
 	_terpakai.append(guna)
 	return guna
+
+
+## Kristal tenaga dilombong macam batu lombong: ketukan berulang, tiada item.
+## Kristal ini berdiri tegak (tiada putaran rawak) supaya tapaknya di bawah.
+func _bina_kristal_lombong() -> void:
+	for i in jumlah_kristal_tenaga:
+		var kristal: Area2D = BATU_LOMBONG.instantiate()
+		kristal.name = "KristalTenaga%d" % (i + 1)
+		kristal.set("tekstur", KRISTAL_TENAGA_TEX)
+		kristal.set("skala", rng.randf_range(0.12, 0.15))
+		kristal.set("hp_maks", 5)
+		add_child(kristal)
+		kristal.global_position = _posisi_bebas(160.0, jejari_biome * 0.92, 150.0)
 
 
 # ---- respawn per koloni ----------------------------------------------
