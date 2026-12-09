@@ -206,6 +206,18 @@ func _physics_process(delta: float) -> void:
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
+	# Pemain mati masih berada dalam scene sementara menunggu respawn.
+	# Lebah mesti abaikan dia, kalau tidak mereka menyengat tempat kosong.
+	if not _pemain_masih_hidup(pemain):
+		pemain = null
+		if _fasa_serang != "":
+			_fasa_serang = ""
+			_amaran = 0.0
+			_kena_sengat = false
+			_lantun_habis = false
+			move_direction = Vector2.ZERO
+			if sprite:
+				sprite.modulate = Color.WHITE
 	if spesies == "ratu" and pemain != null and pemain != _pemain_dikecualikan:
 		_nyahkan_perlanggaran_pemain()
 	_kemas_kini_tolakan(delta)
@@ -713,6 +725,17 @@ func _jejak_lantun(delta: float) -> void:
 ## Boleh menyerang pemain sekarang? Semasa marah jangkauan dilebarkan ke
 ## jarak_marah. Lebah yang sudah patah balik tidak lagi dipanggil fungsi ini
 ## kerana ia pulang tanpa melayan pemain.
+## Pemain yang sudah mati tidak dikira sebagai sasaran. Nod pemain masih wujud
+## dalam scene sehingga butang respawn ditekan, jadi komponen HP disemak.
+func _pemain_masih_hidup(target: Node) -> bool:
+	if not is_instance_valid(target):
+		return false
+	var hc: Node = target.get_node_or_null("HealthComponent")
+	if hc != null and ("is_dead" in hc) and bool(hc.is_dead):
+		return false
+	return true
+
+
 func _dalam_jangkauan_serang() -> bool:
 	if not _sah(sarang):
 		return true
