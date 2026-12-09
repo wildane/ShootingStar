@@ -21,6 +21,16 @@ signal madu_habis
 
 @export_group("Bunyi")
 @export var sela_dengung: float = 4.5
+## Nama bunyi dengung sarang. Setiap koloni guna bunyi sendiri, jadi
+## mendengar dengung sudah cukup untuk tahu koloni mana yang dekat.
+@export var bunyi_dengung: String = "lebah"
+@export var bunyi_amaran: String = "lebah_amaran"
+@export var bunyi_ratu: String = "ratu"
+@export var bunyi_habis: String = "pecah"
+
+@export_group("Papan Nama")
+## Nama koloni yang dipaparkan di atas sarang (kosong = tiada label).
+@export var nama_koloni: String = ""
 
 var madu: int = 0
 var marah: float = 0.0
@@ -45,6 +55,7 @@ func _ready() -> void:
 		_skala_asal = sprite.scale
 	_masa_dengung = randf_range(1.0, sela_dengung)
 	_bina_pemasa()
+	_bina_nama()
 	body_entered.connect(_on_masuk)
 	area_entered.connect(_on_masuk)
 	body_exited.connect(_on_keluar)
@@ -59,7 +70,7 @@ func _process(delta: float) -> void:
 	if _masa_dengung <= 0.0:
 		_masa_dengung = sela_dengung + randf_range(-1.2, 1.8)
 		if not habis:
-			Sfx.mainkan_di("lebah", global_position, -26.0, 0.8)
+			Sfx.mainkan_di(bunyi_dengung, global_position, -26.0, 0.8)
 
 	if _pemain_di_dalam and not habis:
 		_masa += delta
@@ -105,7 +116,7 @@ func bangunkan(masa: float = 10.0) -> void:
 	if habis or pasif:
 		return
 	marah = maxf(marah, masa)
-	Sfx.mainkan_di("lebah_amaran", global_position, -8.0)
+	Sfx.mainkan_di(bunyi_amaran, global_position, -8.0)
 
 
 ## Koloni tenang: berhenti melahirkan pengawal dan berhenti menyerang.
@@ -152,6 +163,25 @@ func _bina_pemasa() -> void:
 	add_child(_label_pemasa)
 
 
+## Label nama koloni di atas sarang supaya pemain tahu koloni mana dia lawan.
+func _bina_nama() -> void:
+	if nama_koloni.strip_edges().is_empty():
+		return
+	var label := Label.new()
+	label.name = "NamaKoloni"
+	label.position = Vector2(-90.0, -78.0)
+	label.custom_minimum_size = Vector2(180.0, 20.0)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.z_as_relative = false
+	label.z_index = 20
+	label.text = nama_koloni.to_upper()
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_color_override("font_color", Color(0.92, 0.98, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.08, 0.95))
+	label.add_theme_constant_override("outline_size", 4)
+	add_child(label)
+
+
 func _semak_ratu() -> void:
 	if ratu_keluar or scene_ratu == null:
 		return
@@ -174,7 +204,7 @@ func _semak_ratu() -> void:
 	ratu.global_position = global_position + hala.rotated(randf_range(-0.6, 0.6)) * randf_range(24.0, 44.0)
 	if ibu.has_method("daftar_ratu"):
 		ibu.daftar_ratu(ratu)
-	Sfx.mainkan_di("ratu", global_position, -5.0)
+	Sfx.mainkan_di(bunyi_ratu, global_position, -5.0)
 	print("[SarangLebah] Ratu lebah keluar mempertahankan sarang!")
 
 
@@ -187,7 +217,7 @@ func _habis() -> void:
 		sprite.modulate = Color(0.62, 0.56, 0.5, 1.0)
 	# Sarang habis dijarah: koloni mengamuk 30s, kemudian boleh tenang semula.
 	marah = maxf(marah, 30.0)
-	Sfx.mainkan_di("pecah", global_position, -6.0)
+	Sfx.mainkan_di(bunyi_habis, global_position, -6.0)
 	_serpihan_madu()
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):

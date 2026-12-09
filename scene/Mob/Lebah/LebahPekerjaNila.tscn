@@ -1,0 +1,49 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_pekerja_nila.png" id="2_tex"]
+[ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahNila.tscn" id="4_mayat"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
+radius = 9.0
+
+[node name="LebahPekerjaNila" type="CharacterBody2D" groups=["enemy"]]
+collision_layer = 128
+collision_mask = 65546
+script = ExtResource("1_lebah")
+spesies = "pekerja"
+kelajuan_ziarah = 46.0
+kelajuan_kejar = 100.0
+jarak_sarang = 240.0
+jarak_marah = 290.0
+radius_kesedaran = 66.0
+jarak_sengat = 13.0
+damage_sengat = 1
+jeda_sengat = 0.65
+jarak_mula_serang = 32.0
+masa_bersedia = 0.26
+masa_lantun = 0.15
+ganda_lantun = 3.4
+masa_pulih = 0.4
+jarak_regen = 150.0
+bunyi_dengung = "lebah_nila"
+bunyi_amaran = "lebah_amaran_nila"
+bunyi_sengat = "sengat_nila"
+bunyi_ratu = "ratu_nila"
+
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
+scale = Vector2(0.043, 0.043)
+texture = ExtResource("2_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+rotation = 1.5707964
+shape = SubResource("CircleShape2D_badan")
+
+[node name="HealthComponent" type="Node2D" parent="."]
+script = ExtResource("3_hp")
+max_hp = 6
+mayat_scene = ExtResource("4_mayat")
+jumlah_harvest_mayat = 1

@@ -85,6 +85,14 @@ signal mati
 ## Rehat sebelum ratu memanggil gerombolan baharu selepas semua bantuan mati.
 @export var jeda_bantuan: float = 20.0
 
+@export_group("Bunyi")
+## Nama bunyi dalam Sfx. Setiap koloni guna bunyi sendiri supaya serangan
+## koloni Nila, Magma dan Amber boleh dibezakan dengan telinga.
+@export var bunyi_dengung: String = "lebah"
+@export var bunyi_amaran: String = "lebah_amaran"
+@export var bunyi_sengat: String = "lebah_sengat"
+@export var bunyi_ratu: String = "ratu"
+
 @export_group("Pemulihan")
 ## Robot pulih nyawa bila ia tenang dan berada dalam jarak ini dari sarang.
 ## Cukup besar untuk meliputi bulatan jaga pengawal dan ratu.
@@ -285,7 +293,7 @@ func _proses_pekerja(delta: float) -> void:
 				_set_pose(Vector2.ONE, 9.0)
 				membawa_madu = true
 				_fasa = "ke_sarang"
-				Sfx.mainkan_di("lebah", global_position, -18.0, 1.25)
+				Sfx.mainkan_di(bunyi_dengung, global_position, -18.0, 1.25)
 		"ke_sarang":
 			if not _sah(sarang):
 				_cari_sarang()
@@ -309,7 +317,7 @@ func _proses_pekerja(delta: float) -> void:
 				_fasa = "kutip"
 				_masa_hinggap = 1.1
 				_masa_fasa = 0.0
-				Sfx.mainkan_di("lebah", global_position, -20.0, 1.05)
+				Sfx.mainkan_di(bunyi_dengung, global_position, -20.0, 1.05)
 			else:
 				_hala_ke(bunga.global_position, kelajuan_ziarah, delta)
 		_:
@@ -400,7 +408,7 @@ func _lahir_bantuan() -> void:
 		indeks = _lahir_satu_bantuan(ibu, scene_pengawal, indeks, jumlah, true)
 	for i in jumlah_bantuan_kecil:
 		indeks = _lahir_satu_bantuan(ibu, scene_pekerja, indeks, jumlah, false)
-	Sfx.mainkan_di("ratu", global_position, -12.0, 1.1)
+	Sfx.mainkan_di(bunyi_ratu, global_position, -12.0, 1.1)
 
 
 ## Lahirkan satu bantuan pada bulatan kecil sekeliling ratu.
@@ -566,7 +574,7 @@ func _mula_bersedia(target: Node2D) -> void:
 			move_direction = arah.normalized()
 	_set_pose(POSE_REGANG, 16.0)
 	# Dengung naik: amaran bunyi, sampingan pose yang jelas.
-	Sfx.mainkan_di("lebah_amaran", global_position, -11.0)
+	Sfx.mainkan_di(bunyi_amaran, global_position, -11.0)
 
 
 func _mula_lantun(target: Node2D) -> void:
@@ -753,7 +761,7 @@ func _mula_pulang_deras(bersuara: bool = true) -> void:
 		sprite.modulate = Color.WHITE
 	_set_pose(Vector2.ONE, 9.0)
 	if bersuara:
-		Sfx.mainkan_di("lebah", global_position, -18.0, 1.2)
+		Sfx.mainkan_di(bunyi_dengung, global_position, -18.0, 1.2)
 
 
 ## Satu lebah patah balik = seluruh koloni ikut pulang. Kemarahan semua lebah
@@ -767,6 +775,8 @@ func _patah_balik() -> void:
 		if nod == self or not is_instance_valid(nod) or not (nod is Lebah):
 			continue
 		if nod.is_dying:
+			continue
+		if nod.sarang != sarang:
 			continue
 		nod._marah = 0.0
 		nod._mula_pulang_deras(false)
@@ -818,7 +828,7 @@ func _sengat(target: Node2D) -> void:
 	_set_pose(POSE_HENTAM, 60.0)
 	if sprite:
 		sprite.modulate = Color(2.0, 1.6, 1.0, 1.0)
-	Sfx.mainkan_di("lebah_sengat", global_position, -8.0)
+	Sfx.mainkan_di(bunyi_sengat, global_position, -8.0)
 	var hc = target.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):
 		hc.take_damage(damage_sengat)
@@ -892,6 +902,10 @@ func bangunkan_koloni(masa: float = 10.0) -> void:
 	for nod in get_tree().get_nodes_in_group("Lebah"):
 		if nod == self or not is_instance_valid(nod) or not (nod is Lebah):
 			continue
+		# Hanya koloni yang sama (sarang sama) yang bangkit. Koloni lain
+		# tenang sampai pemain menembak mereka pula.
+		if nod.sarang != sarang:
+			continue
 		(nod as Lebah).jadi_marah(masa)
 	if _sah(sarang) and sarang.has_method("bangunkan"):
 		sarang.bangunkan(masa)
@@ -911,7 +925,7 @@ func matikan() -> void:
 	emit_signal("mati")
 	if spesies != "ratu":
 		return
-	Sfx.mainkan_di("ratu", global_position, -7.0, 0.95)
+	Sfx.mainkan_di(bunyi_ratu, global_position, -7.0, 0.95)
 	# Ratu mati: koloni mengamuk 30s, tetapi masih boleh tenang semula supaya
 	# pemain boleh berundur dan lebah boleh patah balik.
 	if _sah(sarang) and sarang.has_method("bangunkan"):

@@ -1,0 +1,49 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_pengawal_magma.png" id="2_tex"]
+[ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahMagma.tscn" id="4_mayat"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
+radius = 12.0
+
+[node name="LebahPengawalMagma" type="CharacterBody2D" groups=["enemy"]]
+collision_layer = 128
+collision_mask = 65546
+script = ExtResource("1_lebah")
+spesies = "pengawal"
+kelajuan_ziarah = 34.0
+kelajuan_kejar = 78.0
+jarak_sarang = 250.0
+jarak_marah = 290.0
+radius_kesedaran = 165.0
+jarak_sengat = 24.0
+damage_sengat = 3
+jeda_sengat = 1.1
+jarak_mula_serang = 58.0
+masa_bersedia = 0.38
+masa_lantun = 0.16
+ganda_lantun = 3.6
+masa_pulih = 0.46
+jarak_regen = 175.0
+bunyi_dengung = "lebah_magma"
+bunyi_amaran = "lebah_amaran_magma"
+bunyi_sengat = "sengat_magma"
+bunyi_ratu = "ratu_magma"
+
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
+scale = Vector2(0.07, 0.07)
+texture = ExtResource("2_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+rotation = 1.5707964
+shape = SubResource("CircleShape2D_badan")
+
+[node name="HealthComponent" type="Node2D" parent="."]
+script = ExtResource("3_hp")
+max_hp = 24
+mayat_scene = ExtResource("4_mayat")
+jumlah_harvest_mayat = 1

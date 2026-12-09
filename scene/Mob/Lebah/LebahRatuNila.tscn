@@ -1,0 +1,62 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_ratu_nila.png" id="2_tex"]
+[ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahNila.tscn" id="4_mayat"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahPekerjaNila.tscn" id="5_pekerja"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/LebahPengawalNila.tscn" id="6_pengawal"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/SengatRatu.tscn" id="7_sengat"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
+radius = 23.0
+
+[node name="LebahRatuNila" type="CharacterBody2D" groups=["enemy"]]
+collision_layer = 128
+collision_mask = 65546
+script = ExtResource("1_lebah")
+spesies = "ratu"
+scene_pekerja = ExtResource("5_pekerja")
+scene_pengawal = ExtResource("6_pengawal")
+scene_sengat = ExtResource("7_sengat")
+kelajuan_sengat = 420.0
+damage_sengat_jauh = 2
+jeda_sengat_jauh = 1.4
+jarak_serang_jauh = 380.0
+jumlah_bantuan_besar = 2
+jumlah_bantuan_kecil = 3
+jeda_bantuan = 14.0
+kelajuan_ziarah = 40.0
+kelajuan_kejar = 96.0
+jarak_sarang = 300.0
+jarak_marah = 350.0
+radius_kesedaran = 190.0
+jarak_sengat = 23.0
+damage_sengat = 2
+jeda_sengat = 0.8
+jarak_mula_serang = 46.0
+masa_bersedia = 0.42
+masa_lantun = 0.18
+ganda_lantun = 3.4
+masa_pulih = 0.48
+jarak_regen = 170.0
+bunyi_dengung = "lebah_nila"
+bunyi_amaran = "lebah_amaran_nila"
+bunyi_sengat = "sengat_nila"
+bunyi_ratu = "ratu_nila"
+
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
+scale = Vector2(0.15, 0.15)
+texture = ExtResource("2_tex")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+rotation = 1.5707964
+shape = SubResource("CircleShape2D_badan")
+
+[node name="HealthComponent" type="Node2D" parent="."]
+script = ExtResource("3_hp")
+max_hp = 40
+mayat_scene = ExtResource("4_mayat")
+jumlah_harvest_mayat = 1

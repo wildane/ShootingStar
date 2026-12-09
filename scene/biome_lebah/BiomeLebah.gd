@@ -1,55 +1,81 @@
 extends Node2D
 
 ## Biome lebah: dibina sepenuhnya dalam kod supaya mudah dialih dan dilaras.
-## Terdiri daripada nebula latar, satu sarang besar, bunga nektar, kristal
-## madu hiasan, koloni lebah pekerja + pengawal, dan debu madu yang hanyut.
+## Biome ini ada TIGA koloni robot yang masing-masing ada sarang, PNG, warna,
+## bunyi, bilangan lebah dan ratu sendiri:
+##   Amber  - koloni asal, seimbang.
+##   Nila   - pantas dan rapuh, dengung tinggi, banyak lebah kecil.
+##   Magma  - berat dan tebal, dengung rendah, sengat kuat.
+## Selain koloni, biome ada penghuni kecil (kumbang, capung, ngengat) dan
+## sumber yang boleh dilombong (bijih asteroid, kristal tenaga, serpihan kapal).
 ##
-## Biome juga menguruskan respawn koloni (bilangan lebah adalah tetap):
+## Respawn per koloni (bilangan lebah setiap koloni adalah tetap):
 ## - pekerja (lebah kecil) kembali selepas `masa_respawn_kecil` (1 minit),
 ## - pengawal dan ratu (lebah besar) selepas `masa_respawn_besar` (2 minit),
-## - bila SEMUA lebah mati, sarang sunyi selama `masa_respawn_semua` (5 minit)
-##   supaya pemain boleh menghampiri sarang, kemudian seluruh koloni lahir
-##   semula seperti asal.
+## - bila SEMUA lebah satu koloni mati, sarang koloni itu sunyi selama
+##   `masa_respawn_semua` (5 minit) sebelum koloninya lahir semula.
 
 const BUNGA_TEX: Texture2D = preload("res://scene/biome_lebah/bunga_nektar.png")
 const KRISTAL_TEX: Texture2D = preload("res://scene/biome_lebah/kristal_madu.png")
 const NEBULA_TEX: Texture2D = preload("res://scene/biome_lebah/nebula_lebah.png")
-const SARANG: PackedScene = preload("res://scene/biome_lebah/SarangLebah.tscn")
-const PEKERJA: PackedScene = preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
-const PENGAWAL: PackedScene = preload("res://scene/Mob/Lebah/LebahPengawal.tscn")
-const RATU: PackedScene = preload("res://scene/Mob/Lebah/LebahRatu.tscn")
+
+const SARANG_AMBER: PackedScene = preload("res://scene/biome_lebah/SarangLebah.tscn")
+const SARANG_NILA: PackedScene = preload("res://scene/biome_lebah/SarangLebahNila.tscn")
+const SARANG_MAGMA: PackedScene = preload("res://scene/biome_lebah/SarangLebahMagma.tscn")
+
+const PEKERJA_AMBER: PackedScene = preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const PENGAWAL_AMBER: PackedScene = preload("res://scene/Mob/Lebah/LebahPengawal.tscn")
+const RATU_AMBER: PackedScene = preload("res://scene/Mob/Lebah/LebahRatu.tscn")
+
+const PEKERJA_NILA: PackedScene = preload("res://scene/Mob/Lebah/LebahPekerjaNila.tscn")
+const PENGAWAL_NILA: PackedScene = preload("res://scene/Mob/Lebah/LebahPengawalNila.tscn")
+const RATU_NILA: PackedScene = preload("res://scene/Mob/Lebah/LebahRatuNila.tscn")
+
+const PEKERJA_MAGMA: PackedScene = preload("res://scene/Mob/Lebah/LebahPekerjaMagma.tscn")
+const PENGAWAL_MAGMA: PackedScene = preload("res://scene/Mob/Lebah/LebahPengawalMagma.tscn")
+const RATU_MAGMA: PackedScene = preload("res://scene/Mob/Lebah/LebahRatuMagma.tscn")
+
+const KUMBANG_TEX: Texture2D = preload("res://scene/biome_lebah/kumbang_robot.png")
+const CAPUNG_TEX: Texture2D = preload("res://scene/biome_lebah/capung_robot.png")
+const NGENGAT_TEX: Texture2D = preload("res://scene/biome_lebah/ngengat_robot.png")
+
+const BIJIH_TEX: Texture2D = preload("res://scene/biome_lebah/bijih_asteroid.png")
+const KRISTAL_TENAGA_TEX: Texture2D = preload("res://scene/biome_lebah/kristal_tenaga.png")
+const SERPIHAN_TEX: Texture2D = preload("res://scene/biome_lebah/serpihan_kapal.png")
+
+const SKRIP_KRITTER: Script = preload("res://scene/biome_lebah/CritterBiome.gd")
+const SKRIP_SUMBER: Script = preload("res://scene/biome_lebah/SumberBiome.gd")
 
 @export_group("Saiz Biome")
-@export var jejari_biome: float = 430.0
+@export var jejari_biome: float = 700.0
 @export var jarak_bunga_min: float = 140.0
-@export var jarak_bunga_maks: float = 300.0
+@export var jarak_bunga_maks: float = 520.0
 
 @export_group("Isi Biome")
-@export var jumlah_bunga: int = 8
-@export var jumlah_kristal: int = 12
-@export var jumlah_pekerja: int = 6
-@export var jumlah_pengawal: int = 2
-@export var jumlah_debu: int = 44
+@export var jumlah_bunga: int = 16
+@export var jumlah_kristal: int = 20
+@export var jumlah_debu: int = 60
+@export var jumlah_kumbang: int = 5
+@export var jumlah_capung: int = 4
+@export var jumlah_ngengat: int = 3
+@export var jumlah_bijih: int = 5
+@export var jumlah_kristal_tenaga: int = 5
+@export var jumlah_serpihan: int = 4
 
 @export_group("Respawn")
 ## Lebah kecil (pekerja) kembali selepas masa ini.
 @export var masa_respawn_kecil: float = 60.0
 ## Lebah besar (pengawal, ratu) kembali selepas masa ini.
 @export var masa_respawn_besar: float = 120.0
-## Bila semua lebah mati, sarang sunyi selama ini sebelum koloni lahir semula.
+## Bila semua lebah satu koloni mati, sarang koloni itu sunyi selama ini.
 @export var masa_respawn_semua: float = 300.0
 
 @export_group("Benih")
 @export var benih: int = 20261208
 
 var rng := RandomNumberGenerator.new()
-var sarang: Node2D = null
-
-# Setiap lebah ada satu slot: scene, sama ada lebah besar, posisi lahir, dan
-# baki masa sebelum ia lahir semula (0 = sedang hidup).
-var _slot: Array[Dictionary] = []
-var _kosong: bool = false
-var _masa_semua: float = 0.0
+## Setiap koloni: sarang, skrip lebah, scene ratu, senarai slot dan timer.
+var _koloni: Array[Dictionary] = []
 var _pemain_mati: bool = false
 
 
@@ -57,42 +83,54 @@ func _ready() -> void:
 	add_to_group("BiomeLebah")
 	rng.seed = benih
 	_bina_nebula()
-	_bina_sarang()
+	_bina_koloni()
 	_bina_bunga()
 	_bina_kristal()
-	_bina_lebah(PEKERJA, jumlah_pekerja, false)
-	_bina_lebah(PENGAWAL, jumlah_pengawal, true)
 	_bina_debu()
-	print("[BiomeLebah] siap: ", jumlah_bunga, " bunga, ", jumlah_pekerja, " pekerja, ",
-			jumlah_pengawal, " pengawal")
+	_bina_kritter()
+	_bina_sumber()
+	var jumlah_lebah: int = 0
+	for k in _koloni:
+		jumlah_lebah += (k["slot"] as Array).size()
+	print("[BiomeLebah] siap: ", jumlah_bunga, " bunga, ", _koloni.size(), " koloni, ",
+			jumlah_lebah, " lebah")
 
 
 func _process(delta: float) -> void:
 	_semak_pemain_mati()
+	for ki in _koloni.size():
+		_proses_koloni(ki, delta)
 
+
+func _proses_koloni(ki: int, delta: float) -> void:
+	var k: Dictionary = _koloni[ki]
 	# Bantuan ratu bukan ahli slot, jadi kematiannya tidak memanggil
 	# _on_lebah_mati; semak di sini supaya timer 5 minit tetap bermula.
-	if not _kosong and _semua_mati():
-		_mula_kosong()
+	if not k["kosong"] and _semua_mati(ki):
+		_mula_kosong(ki)
 		return
 
-	# Koloni musnah: kira detik sampai semua lebah lahir semula.
-	if _kosong:
-		_masa_semua = maxf(_masa_semua - delta, 0.0)
-		if _sah_sarang() and sarang.has_method("paparkan_pemasa"):
-			sarang.paparkan_pemasa(_masa_semua)
-		if _masa_semua <= 0.0:
-			_lahir_semula_koloni()
+	# Koloni musnah: kira detik sampai semua lebah koloni itu lahir semula.
+	if k["kosong"]:
+		k["masa_semua"] = maxf(float(k["masa_semua"]) - delta, 0.0)
+		var sarang = k["sarang"]
+		if _sah(sarang) and sarang.has_method("paparkan_pemasa"):
+			sarang.paparkan_pemasa(k["masa_semua"])
+		if k["masa_semua"] <= 0.0:
+			_lahir_semula_koloni(ki)
 		return
 
-	for i in _slot.size():
-		var data: Dictionary = _slot[i]
+	var slot: Array = k["slot"]
+	for i in slot.size():
+		var data: Dictionary = slot[i]
 		if data["hidup"]:
 			continue
-		data["baki"] -= delta
+		data["baki"] = float(data["baki"]) - delta
 		if data["baki"] <= 0.0:
-			_lahir(i)
+			_lahir(ki, i)
 
+
+# ---- pembinaan biome --------------------------------------------------
 
 func _bina_nebula() -> void:
 	var latar := Sprite2D.new()
@@ -106,10 +144,61 @@ func _bina_nebula() -> void:
 	add_child(latar)
 
 
-func _bina_sarang() -> void:
-	sarang = SARANG.instantiate()
-	add_child(sarang)
-	sarang.global_position = global_position + Vector2(0.0, -20.0)
+## Tiga koloni, setiap satu di tempat sendiri dalam biome.
+func _bina_koloni() -> void:
+	var takrif: Array = [
+		{
+			"nama": "Amber",
+			"sarang": SARANG_AMBER, "pekerja": PEKERJA_AMBER,
+			"pengawal": PENGAWAL_AMBER, "ratu": RATU_AMBER,
+			"pos": Vector2(0.0, -320.0), "pekerja_bil": 6, "pengawal_bil": 2,
+		},
+		{
+			"nama": "Nila",
+			"sarang": SARANG_NILA, "pekerja": PEKERJA_NILA,
+			"pengawal": PENGAWAL_NILA, "ratu": RATU_NILA,
+			"pos": Vector2(-440.0, 240.0), "pekerja_bil": 8, "pengawal_bil": 3,
+		},
+		{
+			"nama": "Magma",
+			"sarang": SARANG_MAGMA, "pekerja": PEKERJA_MAGMA,
+			"pengawal": PENGAWAL_MAGMA, "ratu": RATU_MAGMA,
+			"pos": Vector2(440.0, 240.0), "pekerja_bil": 5, "pengawal_bil": 2,
+		},
+	]
+	for t in takrif:
+		var sarang: Node2D = (t["sarang"] as PackedScene).instantiate()
+		add_child(sarang)
+		sarang.global_position = global_position + (t["pos"] as Vector2)
+		_koloni.append({
+			"sarang": sarang,
+			"nama": t["nama"],
+			"pekerja": t["pekerja"],
+			"pengawal": t["pengawal"],
+			"ratu": t["ratu"],
+			"slot": [],
+			"kosong": false,
+			"masa_semua": 0.0,
+		})
+		var ki: int = _koloni.size() - 1
+		_bina_lebah(ki, t["pekerja"], int(t["pekerja_bil"]), false)
+		_bina_lebah(ki, t["pengawal"], int(t["pengawal_bil"]), true)
+
+
+func _bina_lebah(ki: int, scene: PackedScene, bilangan: int, besar: bool) -> void:
+	var slot: Array = _koloni[ki]["slot"]
+	var pusat: Vector2 = (_koloni[ki]["sarang"] as Node2D).global_position
+	for i in bilangan:
+		var sudut := rng.randf() * TAU
+		var jarak := rng.randf_range(40.0, 150.0)
+		slot.append({
+			"scene": scene,
+			"besar": besar,
+			"hidup": true,
+			"baki": 0.0,
+			"posisi": pusat + Vector2(cos(sudut), sin(sudut)) * jarak,
+		})
+		_lahir(ki, slot.size() - 1)
 
 
 func _bina_bunga() -> void:
@@ -159,21 +248,6 @@ func _bina_kristal() -> void:
 		kristal.add_to_group("KristalMadu")
 
 
-func _bina_lebah(scene: PackedScene, bilangan: int, besar: bool) -> void:
-	for i in bilangan:
-		var sudut := rng.randf() * TAU
-		var jarak := rng.randf_range(40.0, 150.0)
-		var posisi: Vector2 = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
-		_slot.append({
-			"scene": scene,
-			"besar": besar,
-			"hidup": true,
-			"baki": 0.0,
-			"posisi": posisi,
-		})
-		_lahir(_slot.size() - 1)
-
-
 func _bina_debu() -> void:
 	var debu := CPUParticles2D.new()
 	debu.name = "DebuMadu"
@@ -195,13 +269,73 @@ func _bina_debu() -> void:
 	debu.emitting = true
 
 
-# ---- respawn koloni --------------------------------------------------
+## Penghuni kecil: robot kumbang, capung dan ngengat yang terbang bebas.
+func _bina_kritter() -> void:
+	var jenis: Array = [
+		{"tex": KUMBANG_TEX, "nama": "Kumbang", "bil": jumlah_kumbang,
+			"skala": Vector2(0.07, 0.11), "laju": Vector2(12.0, 24.0),
+			"bunyi": "kumbang", "sela": Vector2(5.0, 9.0), "warna": Color(1.0, 1.0, 1.0)},
+		{"tex": CAPUNG_TEX, "nama": "Capung", "bil": jumlah_capung,
+			"skala": Vector2(0.08, 0.12), "laju": Vector2(46.0, 80.0),
+			"bunyi": "capung", "sela": Vector2(3.0, 6.0), "warna": Color(1.0, 1.0, 1.0)},
+		{"tex": NGENGAT_TEX, "nama": "Ngengat", "bil": jumlah_ngengat,
+			"skala": Vector2(0.06, 0.1), "laju": Vector2(16.0, 30.0),
+			"bunyi": "ngengat", "sela": Vector2(7.0, 12.0), "warna": Color(0.95, 0.92, 1.0)},
+	]
+	for j in jenis:
+		for i in int(j["bil"]):
+			var kritter: Node2D = SKRIP_KRITTER.new()
+			kritter.name = "%s%d" % [j["nama"], i + 1]
+			kritter.set("tekstur", j["tex"])
+			kritter.set("skala", rng.randf_range((j["skala"] as Vector2).x, (j["skala"] as Vector2).y))
+			kritter.set("kelajuan", rng.randf_range((j["laju"] as Vector2).x, (j["laju"] as Vector2).y))
+			kritter.set("warna", j["warna"])
+			kritter.set("bunyi", j["bunyi"])
+			kritter.set("sela_bunyi", rng.randf_range((j["sela"] as Vector2).x, (j["sela"] as Vector2).y))
+			var sudut := rng.randf() * TAU
+			var jarak := rng.randf_range(120.0, jejari_biome * 0.9)
+			add_child(kritter)
+			kritter.global_position = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+
+
+## Sumber yang boleh dilombong atau dikutip semasa mengembara.
+func _bina_sumber() -> void:
+	var jenis: Array = [
+		{"tex": BIJIH_TEX, "nama": "Bijih Asteroid", "bil": jumlah_bijih,
+			"skala": Vector2(0.2, 0.32), "masa": 1.3, "bunyi": "lombong",
+			"warna": Color(1.0, 0.96, 0.88)},
+		{"tex": KRISTAL_TENAGA_TEX, "nama": "Kristal Tenaga", "bil": jumlah_kristal_tenaga,
+			"skala": Vector2(0.16, 0.26), "masa": 0.9, "bunyi": "lombong",
+			"warna": Color(0.9, 0.95, 1.0)},
+		{"tex": SERPIHAN_TEX, "nama": "Serpihan Kapal", "bil": jumlah_serpihan,
+			"skala": Vector2(0.18, 0.28), "masa": 1.0, "bunyi": "lombong",
+			"warna": Color(1.0, 0.95, 0.92)},
+	]
+	for j in jenis:
+		for i in int(j["bil"]):
+			var sumber: Area2D = SKRIP_SUMBER.new()
+			sumber.name = "%s%d" % [String(j["nama"]).replace(" ", ""), i + 1]
+			sumber.set("tekstur", j["tex"])
+			sumber.set("nama_sumber", j["nama"])
+			sumber.set("skala", rng.randf_range((j["skala"] as Vector2).x, (j["skala"] as Vector2).y))
+			sumber.set("masa_kutip", j["masa"])
+			sumber.set("bunyi_kerja", j["bunyi"])
+			sumber.set("warna", j["warna"])
+			sumber.rotation = rng.randf() * TAU
+			var sudut := rng.randf() * TAU
+			var jarak := rng.randf_range(160.0, jejari_biome * 0.92)
+			add_child(sumber)
+			sumber.global_position = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+
+
+# ---- respawn per koloni ----------------------------------------------
 
 ## Lahirkan lebah bagi satu slot.
-func _lahir(indeks: int) -> void:
-	if indeks < 0 or indeks >= _slot.size():
+func _lahir(ki: int, indeks: int) -> void:
+	var slot: Array = _koloni[ki]["slot"]
+	if indeks < 0 or indeks >= slot.size():
 		return
-	var data: Dictionary = _slot[indeks]
+	var data: Dictionary = slot[indeks]
 	var adegan: PackedScene = data["scene"]
 	var lebah = adegan.instantiate()
 	add_child(lebah)
@@ -209,7 +343,7 @@ func _lahir(indeks: int) -> void:
 	data["hidup"] = true
 	data["baki"] = 0.0
 	if lebah.has_signal("mati"):
-		lebah.mati.connect(_on_lebah_mati.bind(indeks))
+		lebah.mati.connect(_on_lebah_mati.bind(ki, indeks))
 
 
 ## Ratu yang keluar dari sarang juga dikira ahli koloni supaya kematiannya
@@ -217,91 +351,128 @@ func _lahir(indeks: int) -> void:
 func daftar_ratu(ratu: Node2D) -> void:
 	if ratu == null:
 		return
-	var indeks: int = _slot.size()
-	_slot.append({
-		"scene": RATU,
+	var ki: int = _koloni_ratu(ratu)
+	if ki < 0:
+		return
+	var slot: Array = _koloni[ki]["slot"]
+	var indeks: int = slot.size()
+	slot.append({
+		"scene": _koloni[ki]["ratu"],
 		"besar": true,
 		"hidup": true,
 		"baki": 0.0,
 		"posisi": ratu.global_position,
 	})
 	if ratu.has_signal("mati"):
-		ratu.mati.connect(_on_lebah_mati.bind(indeks))
+		ratu.mati.connect(_on_lebah_mati.bind(ki, indeks))
 
 
-func _on_lebah_mati(indeks: int) -> void:
-	if indeks < 0 or indeks >= _slot.size():
+## Cari koloni bagi seekor ratu: ikut sarangnya, atau sarang terdekat.
+func _koloni_ratu(ratu: Node2D) -> int:
+	if "sarang" in ratu and ratu.sarang != null:
+		for ki in _koloni.size():
+			if _koloni[ki]["sarang"] == ratu.sarang:
+				return ki
+	var terbaik: int = -1
+	var jarak_terbaik: float = INF
+	for ki in _koloni.size():
+		var sarang = _koloni[ki]["sarang"]
+		if not _sah(sarang):
+			continue
+		var j: float = ratu.global_position.distance_to((sarang as Node2D).global_position)
+		if j < jarak_terbaik:
+			jarak_terbaik = j
+			terbaik = ki
+	return terbaik
+
+
+func _on_lebah_mati(ki: int, indeks: int) -> void:
+	if ki < 0 or ki >= _koloni.size():
 		return
-	var data: Dictionary = _slot[indeks]
+	var slot: Array = _koloni[ki]["slot"]
+	if indeks < 0 or indeks >= slot.size():
+		return
+	var data: Dictionary = slot[indeks]
 	if not data["hidup"]:
 		return
 	data["hidup"] = false
 	data["baki"] = masa_respawn_besar if data["besar"] else masa_respawn_kecil
-	if _semua_mati():
-		_mula_kosong()
+	if _semua_mati(ki):
+		_mula_kosong(ki)
 
 
-func _semua_mati() -> bool:
-	for data in _slot:
+func _semua_mati(ki: int) -> bool:
+	var k: Dictionary = _koloni[ki]
+	var slot: Array = k["slot"]
+	for data in slot:
 		if data["hidup"]:
 			return false
-	# Bantuan ratu bukan ahli slot; selagi ada lebah hidup, koloni belum musnah.
+	# Bantuan ratu bukan ahli slot; selagi ada lebah koloni ini hidup,
+	# koloni belum musnah. Lebah koloni lain tidak dikira.
+	var sarang = k["sarang"]
 	for l in get_tree().get_nodes_in_group("Lebah"):
-		if is_instance_valid(l) and not l.is_dying:
+		if is_instance_valid(l) and not l.is_dying and l.sarang == sarang:
 			return false
-	return _slot.size() > 0
+	return slot.size() > 0
 
 
-func _mula_kosong() -> void:
-	if _kosong:
+func _mula_kosong(ki: int) -> void:
+	var k: Dictionary = _koloni[ki]
+	if k["kosong"]:
 		return
-	_kosong = true
-	_masa_semua = masa_respawn_semua
+	k["kosong"] = true
+	k["masa_semua"] = masa_respawn_semua
 	# Tiada siapa tinggal untuk menyerang; sarang pasif supaya pemain boleh
 	# menghampiri dan menunggu detik respawn.
-	if _sah_sarang() and sarang.has_method("set_pasif"):
+	var sarang = k["sarang"]
+	if _sah(sarang) and sarang.has_method("set_pasif"):
 		sarang.set_pasif(true)
-	Sfx.mainkan_di("lebah_amaran", global_position, -14.0, 0.7)
-	print("[BiomeLebah] seluruh koloni mati; sarang sunyi ", masa_respawn_semua, "s")
+	if _sah(sarang):
+		Sfx.mainkan_di(sarang.bunyi_amaran, (sarang as Node2D).global_position, -14.0, 0.7)
+	print("[BiomeLebah] koloni ", k["nama"], " musnah; sarang sunyi ",
+			masa_respawn_semua, "s")
 
 
-func _lahir_semula_koloni() -> void:
-	_kosong = false
-	_masa_semua = 0.0
-	for i in _slot.size():
-		if not _slot[i]["hidup"]:
-			_lahir(i)
+func _lahir_semula_koloni(ki: int) -> void:
+	var k: Dictionary = _koloni[ki]
+	k["kosong"] = false
+	k["masa_semua"] = 0.0
+	var slot: Array = k["slot"]
+	var sarang = k["sarang"]
+	for i in slot.size():
+		if not slot[i]["hidup"]:
+			_lahir(ki, i)
 	# Kitaran baru: sarang melahirkan ratu dengan HP penuh di sarangnya.
-	if not _ada_slot_ratu():
-		var posisi: Vector2 = sarang.global_position if _sah_sarang() else global_position
-		_slot.append({
-			"scene": RATU,
+	if not _ada_slot_ratu(ki):
+		var posisi: Vector2 = (sarang as Node2D).global_position if _sah(sarang) else global_position
+		slot.append({
+			"scene": k["ratu"],
 			"besar": true,
 			"hidup": false,
 			"baki": 0.0,
 			"posisi": posisi,
 		})
-		_lahir(_slot.size() - 1)
-	if _sah_sarang() and "ratu_keluar" in sarang:
-		sarang.ratu_keluar = true
-	if _sah_sarang():
+		_lahir(ki, slot.size() - 1)
+	if _sah(sarang):
 		if sarang.has_method("set_pasif"):
 			sarang.set_pasif(false)
 		if sarang.has_method("tenang"):
 			sarang.tenang()
-	print("[BiomeLebah] koloni lahir semula: ", bilangan_hidup(), " lebah")
+		if "ratu_keluar" in sarang:
+			sarang.ratu_keluar = true
+	print("[BiomeLebah] koloni ", k["nama"], " lahir semula: ", _bilangan_koloni(ki), " lebah")
 
 
-func _ada_slot_ratu() -> bool:
-	for data in _slot:
-		if data["scene"] == RATU:
+func _ada_slot_ratu(ki: int) -> bool:
+	var ratu: PackedScene = _koloni[ki]["ratu"]
+	for data in _koloni[ki]["slot"]:
+		if data["scene"] == ratu:
 			return true
 	return false
 
 
 ## Pemain mati: semua lebah berhenti menyerang dan pulang ke sarang, kemarahan
-## dibuang, dan kitaran respawn ratu bermula semula supaya sarang membina
-## koloni baru selepas timernya habis.
+## dibuang, dan kitaran respawn ratu setiap koloni bermula semula.
 func _semak_pemain_mati() -> void:
 	var pemain := get_tree().get_first_node_in_group("Player")
 	var mati: bool = false
@@ -320,21 +491,31 @@ func _pulangkan_koloni() -> void:
 	for l in get_tree().get_nodes_in_group("Lebah"):
 		if is_instance_valid(l) and not l.is_dying and l.has_method("_patah_balik"):
 			l._patah_balik()
-	for data in _slot:
-		if data["hidup"]:
-			continue
-		if data["scene"] == RATU:
-			data["baki"] = masa_respawn_besar
-	print("[BiomeLebah] pemain mati: koloni pulang, kitaran sarang bermula semula")
+	for ki in _koloni.size():
+		var k: Dictionary = _koloni[ki]
+		var ratu: PackedScene = k["ratu"]
+		for data in k["slot"]:
+			if data["hidup"]:
+				continue
+			if data["scene"] == ratu:
+				data["baki"] = masa_respawn_besar
+	print("[BiomeLebah] pemain mati: semua koloni pulang, kitaran sarang bermula semula")
 
 
 func bilangan_hidup() -> int:
 	var bil: int = 0
-	for data in _slot:
+	for ki in _koloni.size():
+		bil += _bilangan_koloni(ki)
+	return bil
+
+
+func _bilangan_koloni(ki: int) -> int:
+	var bil: int = 0
+	for data in _koloni[ki]["slot"]:
 		if data["hidup"]:
 			bil += 1
 	return bil
 
 
-func _sah_sarang() -> bool:
-	return sarang != null and is_instance_valid(sarang)
+func _sah(nod) -> bool:
+	return nod != null and is_instance_valid(nod) and (nod as Node).is_inside_tree()

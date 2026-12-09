@@ -58,6 +58,21 @@ func _ready() -> void:
 	_sedia("lebah_sengat")
 	_sedia("madu")
 	_sedia("ratu")
+	# Koloni Nila (sian sejuk, dengung tinggi dan pantas).
+	_sedia("lebah_nila")
+	_sedia("lebah_amaran_nila")
+	_sedia("sengat_nila")
+	_sedia("ratu_nila")
+	# Koloni Magma (dengung rendah dan berat).
+	_sedia("lebah_magma")
+	_sedia("lebah_amaran_magma")
+	_sedia("sengat_magma")
+	_sedia("ratu_magma")
+	# Penghuni kecil dan sumber biome.
+	_sedia("kumbang")
+	_sedia("capung")
+	_sedia("ngengat")
+	_sedia("kutip")
 	_sedia("menu_buka")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
@@ -318,6 +333,31 @@ func _jana(nama: String) -> AudioStreamWAV:
 		return _jana_madu()
 	if nama == "ratu":
 		return _jana_ratu()
+	# Varian koloni: frekuensi berbeza supaya setiap sarang ada suara sendiri.
+	if nama == "lebah_nila":
+		return _jana_lebah(258.0, 34.0, 0.32)
+	if nama == "lebah_amaran_nila":
+		return _jana_lebah_amaran(310.0, 640.0)
+	if nama == "sengat_nila":
+		return _jana_lebah_sengat(2100.0, 420.0)
+	if nama == "ratu_nila":
+		return _jana_ratu(86.0, 129.0, 268.0)
+	if nama == "lebah_magma":
+		return _jana_lebah(102.0, 14.0, 0.52)
+	if nama == "lebah_amaran_magma":
+		return _jana_lebah_amaran(108.0, 205.0)
+	if nama == "sengat_magma":
+		return _jana_lebah_sengat(980.0, 120.0)
+	if nama == "ratu_magma":
+		return _jana_ratu(44.0, 66.0, 132.0)
+	if nama == "kumbang":
+		return _jana_kumbang()
+	if nama == "capung":
+		return _jana_capung()
+	if nama == "ngengat":
+		return _jana_ngengat()
+	if nama == "kutip":
+		return _jana_kutip()
 	if nama == "klik" or nama == "menu_buka" or nama == "menu_tutup":
 		return _jana_menu("menu_dapur")
 	# Menu perabot: satu bunyi per jenis (lihat _jana_menu).
@@ -1092,8 +1132,8 @@ func _jana_menu(nama: String) -> AudioStreamWAV:
 
 # ---- Bunyi lebah: dengung sayap --------------------------------------
 
-func _jana_lebah() -> AudioStreamWAV:
-	var tempoh: float = 0.42
+func _jana_lebah(f_dasar: float = 168.0, getar_hz: float = 23.0,
+		tempoh: float = 0.42) -> AudioStreamWAV:
 	var n: int = int(KADAR * tempoh)
 	var s := PackedFloat32Array()
 	s.resize(n)
@@ -1106,14 +1146,14 @@ func _jana_lebah() -> AudioStreamWAV:
 		var t: float = float(i) / float(KADAR)
 		var maju: float = t / tempoh
 		# Kepakan sayap berdenyut (dengung klasik lebah).
-		var f: float = 168.0 + 16.0 * sin(TAU * 3.2 * t)
+		var f: float = f_dasar + 16.0 * sin(TAU * 3.2 * t)
 		fasa1 += TAU * f / float(KADAR)
 		fasa2 += TAU * (f * 1.5) / float(KADAR)
 		fasa3 += TAU * (f * 0.5) / float(KADAR)
 		var putih: float = randf_range(-1.0, 1.0)
 		lulus += a_putih * (putih - lulus)
 		var dengung: float = sin(fasa1) * 0.62 + sin(fasa2) * 0.2 + sin(fasa3) * 0.3
-		var getar: float = 0.55 + 0.45 * sin(TAU * 23.0 * t)
+		var getar: float = 0.55 + 0.45 * sin(TAU * getar_hz * t)
 		var sampul: float = sin(PI * clampf(maju, 0.0, 1.0))
 		s[i] = (dengung * getar + lulus * 0.22) * sampul
 	_lulus_rendah(s, 2800.0)
@@ -1125,7 +1165,7 @@ func _jana_lebah() -> AudioStreamWAV:
 
 # Dengung amaran: nada naik 190 -> 380 Hz sambil amplitud membesar.
 # Bunyi ini yang beri pemain isyarat "sengatan datang" sebelum lantunan.
-func _jana_lebah_amaran() -> AudioStreamWAV:
+func _jana_lebah_amaran(f1: float = 190.0, f2: float = 380.0) -> AudioStreamWAV:
 	var tempoh: float = 0.5
 	var n: int = int(KADAR * tempoh)
 	var s := PackedFloat32Array()
@@ -1135,7 +1175,7 @@ func _jana_lebah_amaran() -> AudioStreamWAV:
 	for i in n:
 		var t: float = float(i) / float(KADAR)
 		var maju: float = t / tempoh
-		var f: float = lerpf(190.0, 380.0, maju * maju)
+		var f: float = lerpf(f1, f2, maju * maju)
 		fasa1 += TAU * f / float(KADAR)
 		fasa2 += TAU * (f * 1.5) / float(KADAR)
 		var amp: float = 0.25 + 0.75 * maju
@@ -1147,7 +1187,7 @@ func _jana_lebah_amaran() -> AudioStreamWAV:
 	return _ke_stream(s, false)
 
 
-func _jana_lebah_sengat() -> AudioStreamWAV:
+func _jana_lebah_sengat(f_besar: float = 1500.0, f_kecil: float = 240.0) -> AudioStreamWAV:
 	var tempoh: float = 0.20
 	var n: int = int(KADAR * tempoh)
 	var s := PackedFloat32Array()
@@ -1156,7 +1196,7 @@ func _jana_lebah_sengat() -> AudioStreamWAV:
 	for i in n:
 		var t: float = float(i) / float(KADAR)
 		var maju: float = t / tempoh
-		var f: float = lerpf(1500.0, 240.0, pow(maju, 0.55))
+		var f: float = lerpf(f_besar, f_kecil, pow(maju, 0.55))
 		fasa += TAU * f / float(KADAR)
 		var badan: float = (sin(fasa) + 0.35 * sin(fasa * 2.03)) * exp(-t * 17.0)
 		var klik: float = randf_range(-1.0, 1.0) * exp(-t * 160.0) * 0.55
@@ -1195,7 +1235,8 @@ func _jana_madu() -> AudioStreamWAV:
 
 # ---- Bunyi ratu: hon rendah + gemersik sayap -------------------------
 
-func _jana_ratu() -> AudioStreamWAV:
+func _jana_ratu(f_rendah: float = 62.0, f_tengah: float = 93.0,
+		f_tinggi: float = 196.0) -> AudioStreamWAV:
 	var tempoh: float = 1.25
 	var n: int = int(KADAR * tempoh)
 	var s := PackedFloat32Array()
@@ -1209,9 +1250,9 @@ func _jana_ratu() -> AudioStreamWAV:
 		var maju: float = t / tempoh
 		var naik: float = 1.0 - exp(-t * 9.0)
 		var turun: float = exp(-t * 3.0)
-		fasa_rendah += TAU * (62.0 + 3.0 * sin(TAU * 4.5 * t)) / float(KADAR)
-		fasa_tengah += TAU * (93.0 + 4.0 * sin(TAU * 5.5 * t)) / float(KADAR)
-		fasa_tinggi += TAU * 196.0 / float(KADAR)
+		fasa_rendah += TAU * (f_rendah + 3.0 * sin(TAU * 4.5 * t)) / float(KADAR)
+		fasa_tengah += TAU * (f_tengah + 4.0 * sin(TAU * 5.5 * t)) / float(KADAR)
+		fasa_tinggi += TAU * f_tinggi / float(KADAR)
 		lulus += clampf(TAU * 900.0 / float(KADAR), 0.0, 1.0) * (randf_range(-1.0, 1.0) - lulus)
 		var hon: float = sin(fasa_rendah) * 0.6 + sin(fasa_tengah) * 0.3 + sin(fasa_tinggi) * 0.16
 		var sayap: float = lulus * 0.5 * (0.6 + 0.4 * sin(TAU * 19.0 * t))
@@ -1220,4 +1261,83 @@ func _jana_ratu() -> AudioStreamWAV:
 	_gema(s, 0.11, 0.24)
 	_gema(s, 0.23, 0.14)
 	_normal(s, 0.92)
+	return _ke_stream(s, false)
+
+
+# ---- Penghuni kecil biome: kumbang, capung, ngengat -------------------
+
+# Kumbang: klik cengkerik pendek dan rendah.
+func _jana_kumbang() -> AudioStreamWAV:
+	var tempoh: float = 0.26
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var f: float = lerpf(540.0, 320.0, t / tempoh)
+		fasa += TAU * f / float(KADAR)
+		var klik: float = randf_range(-1.0, 1.0) * exp(-t * 220.0)
+		var badan: float = sin(fasa) * exp(-t * 34.0) * 0.6
+		s[i] = badan + klik * 0.35
+	_lulus_rendah(s, 3200.0)
+	_normal(s, 0.8)
+	return _ke_stream(s, false)
+
+
+# Capung: kepakan sayap laju dan nipis.
+func _jana_capung() -> AudioStreamWAV:
+	var tempoh: float = 0.34
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var lulus: float = 0.0
+	var a: float = clampf(TAU * 2600.0 / float(KADAR), 0.0, 1.0)
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		lulus += a * (randf_range(-1.0, 1.0) - lulus)
+		var getar: float = 0.35 + 0.65 * absf(sin(TAU * 46.0 * t))
+		var sampul: float = sin(PI * clampf(maju, 0.0, 1.0))
+		s[i] = lulus * getar * sampul * 1.6
+	_lulus_rendah(s, 5200.0)
+	_normal(s, 0.55)
+	return _ke_stream(s, false)
+
+
+# Ngengat: desiran lembut dengan kilau tinggi.
+func _jana_ngengat() -> AudioStreamWAV:
+	var tempoh: float = 0.6
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	var fasa_kilau: float = 0.0
+	var lulus: float = 0.0
+	var a: float = clampf(TAU * 900.0 / float(KADAR), 0.0, 1.0)
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		fasa += TAU * 132.0 / float(KADAR)
+		fasa_kilau += TAU * 1320.0 / float(KADAR)
+		lulus += a * (randf_range(-1.0, 1.0) - lulus)
+		var desir: float = lulus * 0.5 + sin(fasa) * 0.22
+		var kilau: float = sin(fasa_kilau) * 0.1 * exp(-t * 3.0)
+		s[i] = (desir + kilau) * sin(PI * clampf(maju, 0.0, 1.0))
+	_lulus_rendah(s, 3600.0)
+	_normal(s, 0.6)
+	return _ke_stream(s, false)
+
+
+# Kutipan sumber: dua nada naik yang bersih.
+func _jana_kutip() -> AudioStreamWAV:
+	var tempoh: float = 0.3
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	_tambah_nada(s, KADAR, 0.0, 880.0, 0.16, 0.34, 22.0)
+	_tambah_nada(s, KADAR, 0.09, 1320.0, 0.2, 0.3, 18.0)
+	_gema(s, 0.1, 0.18)
+	_lulus_rendah(s, 6000.0)
+	_normal(s, 0.75)
 	return _ke_stream(s, false)
