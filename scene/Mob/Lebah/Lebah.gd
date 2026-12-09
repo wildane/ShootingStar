@@ -764,24 +764,27 @@ func _mula_pulang_deras(bersuara: bool = true) -> void:
 		Sfx.mainkan_di(bunyi_dengung, global_position, -18.0, 1.2)
 
 
-## Satu lebah patah balik = seluruh koloni ikut pulang. Kemarahan semua lebah
-## dan sarang dikosongkan supaya tiada sesiapa terus menyerang atau melahirkan
-## pengawal; semua terbang pulang ke sarang, kemudian buat rutin biasa sampai
-## pemain datang menembak lagi.
+## Hanya lebah ini yang patah balik. Lebah lain kekal dengan tugasan masing-
+## masing: pekerja terus mengutip nektar dan pengawal yang belum menyerang
+## terus berjaga. Sarang hanya jadi tenang bila tiada lebah lain yang masih
+## bertarung, supaya tiada siapa pulang secara tiba-tiba.
 func _patah_balik() -> void:
 	_marah = 0.0
 	_mula_pulang_deras()
+	if _sah(sarang) and sarang.has_method("tenang") and not _ada_lebah_bertarung():
+		sarang.tenang()
+
+
+## Masih ada lebah lain dalam koloni yang sama sedang marah atau menyerang?
+func _ada_lebah_bertarung() -> bool:
 	for nod in get_tree().get_nodes_in_group("Lebah"):
 		if nod == self or not is_instance_valid(nod) or not (nod is Lebah):
 			continue
-		if nod.is_dying:
+		if nod.is_dying or nod.sarang != sarang:
 			continue
-		if nod.sarang != sarang:
-			continue
-		nod._marah = 0.0
-		nod._mula_pulang_deras(false)
-	if _sah(sarang) and sarang.has_method("tenang"):
-		sarang.tenang()
+		if nod._marah > 0.0 or nod._fasa_serang != "":
+			return true
+	return false
 
 
 ## Pemulihan nyawa: hanya berlaku bila robot tidak marah, tidak menyerang,
