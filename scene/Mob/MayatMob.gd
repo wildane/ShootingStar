@@ -15,10 +15,19 @@ extends Area2D
 ## Masa mayat muncul secara pudar selepas ikan mati.
 @export var masa_muncul: float = 0.3
 
+@export_group("Animasi Mati")
+## Lembaran PNG bingkai-demi-bingkai untuk mayat ini. Kosong = rupa statik.
+## Bingkai disusun ke kanan, setiap satu selebar tekstur dibahagi `bingkai_animasi`.
+@export var animasi_mati: Texture2D = null
+@export var bingkai_animasi: int = 10
+@export var fps_animasi: float = 15.0
+
 var _baki: int = 0
 var _pemain_di_dalam: bool = false
 var _masa: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
+var _main_anim: bool = false
+var _masa_bingkai: float = 0.0
 var _warna_asal: Color = Color.WHITE
 
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
@@ -30,6 +39,8 @@ func _ready() -> void:
 	_baki = maxi(jumlah_harvest, 0)
 	if _sprite:
 		_skala_asal = _sprite.scale
+		if animasi_mati != null:
+			_mula_animasi()
 		_warna_asal = _sprite.modulate
 		# Mayat muncul dengan pudar lembut, bukan terus "pop".
 		_sprite.modulate.a = 0.0
@@ -49,6 +60,14 @@ func _ready() -> void:
 func guna_rupa(sprite_asal: Sprite2D, skala: Vector2) -> void:
 	if _sprite == null or sprite_asal == null:
 		return
+	# Mayat beranimasi guna lembaran sendiri: jangan salin tekstur lebah hidup.
+	if animasi_mati != null:
+		_sprite.offset = sprite_asal.offset
+		_sprite.rotation = sprite_asal.rotation
+		_skala_asal = skala
+		_sprite.scale = skala
+		_mula_animasi()
+		return
 	_sprite.texture = sprite_asal.texture
 	_sprite.hframes = sprite_asal.hframes
 	_sprite.vframes = sprite_asal.vframes
@@ -61,7 +80,33 @@ func guna_rupa(sprite_asal: Sprite2D, skala: Vector2) -> void:
 	_sprite.scale = skala
 
 
+## Pasang lembaran animasi mati dan mula semula dari bingkai pertama.
+func _mula_animasi() -> void:
+	if _sprite == null:
+		return
+	_sprite.texture = animasi_mati
+	_sprite.hframes = maxi(bingkai_animasi, 1)
+	_sprite.vframes = 1
+	_sprite.frame = 0
+	_masa_bingkai = 0.0
+	_main_anim = true
+
+
+# Jalan bingkai animasi mati sekali sahaja, kemudian kekal pada bingkai akhir.
+func _langkah_animasi(delta: float) -> void:
+	_masa_bingkai += delta
+	var bingkai := int(_masa_bingkai * fps_animasi)
+	var akhir := maxi(bingkai_animasi, 1) - 1
+	if bingkai >= akhir:
+		_sprite.frame = akhir
+		_main_anim = false
+	else:
+		_sprite.frame = bingkai
+
+
 func _process(delta: float) -> void:
+	if _main_anim and _sprite:
+		_langkah_animasi(delta)
 	if not _pemain_di_dalam or _baki <= 0:
 		_masa = 0.0
 		return
