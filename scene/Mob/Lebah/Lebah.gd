@@ -85,6 +85,11 @@ signal mati
 ## Rehat sebelum ratu memanggil gerombolan baharu selepas semua bantuan mati.
 @export var jeda_bantuan: float = 20.0
 
+@export_group("Pemulihan")
+## Robot pulih nyawa bila ia tenang dan berada dalam jarak ini dari sarang.
+## Cukup besar untuk meliputi bulatan jaga pengawal dan ratu.
+@export var jarak_regen: float = 150.0
+
 @export_group("Tolakan")
 ## Pemain menolak lebah: lebah bergerak sejauh ini (px/s) apabila badan
 ## pemain menyentuhnya. Sengatan pula tidak lagi menolak pemain.
@@ -211,6 +216,9 @@ func _physics_process(delta: float) -> void:
 		_gerak(delta)
 		_animasi_badan(delta)
 		return
+
+	# Robot yang pulang dan tenang dekat sarang memulih nyawanya semula.
+	_proses_pemulihan(delta)
 
 	# Kitaran serangan mengawal sepenuhnya pergerakan sementara ia berjalan.
 	if _fasa_serang != "":
@@ -764,6 +772,20 @@ func _patah_balik() -> void:
 		nod._mula_pulang_deras(false)
 	if _sah(sarang) and sarang.has_method("tenang"):
 		sarang.tenang()
+
+
+## Pemulihan nyawa: hanya berlaku bila robot tidak marah, tidak menyerang,
+## tidak meluru pulang, dan sudah dekat dengan sarang.
+func _proses_pemulihan(delta: float) -> void:
+	if is_dying or _pulang_deras or _marah > 0.0 or _fasa_serang != "":
+		return
+	if not _sah(sarang):
+		return
+	if global_position.distance_to(sarang.global_position) > jarak_regen:
+		return
+	var hc = get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("pulih"):
+		hc.pulih(delta)
 
 
 func _sampai_sarang() -> void:

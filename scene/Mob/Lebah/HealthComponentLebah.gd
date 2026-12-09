@@ -6,6 +6,10 @@ extends Node
 @export_group("Health Settings")
 @export var max_hp: int = 10
 
+@export_group("Pemulihan")
+## Nyawa yang pulih setiap saat bila robot tenang dekat sarang.
+@export var regen_saat: float = 3.0
+
 @export_group("Mayat")
 @export var mayat_scene: PackedScene = preload("res://scene/Mob/Lebah/MayatLebah.tscn")
 @export var jumlah_harvest_mayat: int = 2
@@ -14,6 +18,7 @@ extends Node
 @export var bunyi_cedera: String = "lebah_sengat"
 
 var hp: int = 10
+var _simpan_regen: float = 0.0
 @onready var lebah = get_parent()
 
 
@@ -40,6 +45,20 @@ func take_damage(amount: float) -> void:
 		var tw := create_tween()
 		tw.tween_property(lebah.sprite, "modulate", Color(2.0, 0.45, 0.35, 1.0), 0.08)
 		tw.tween_property(lebah.sprite, "modulate", Color.WHITE, 0.18)
+
+
+## Pulih sedikit demi sedikit. Dipanggil Lebah hanya semasa robot tenang dan
+## berada dekat sarang, jadi kerosakan kekal sampai ia balik bercas.
+func pulih(delta: float) -> void:
+	if lebah.is_dying or hp >= max_hp:
+		_simpan_regen = 0.0
+		return
+	_simpan_regen += regen_saat * delta
+	if _simpan_regen < 1.0:
+		return
+	var tambah: int = int(_simpan_regen)
+	_simpan_regen -= float(tambah)
+	hp = mini(max_hp, hp + tambah)
 
 
 func play_death_sequence() -> void:
