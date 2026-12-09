@@ -4,7 +4,7 @@ extends Node
 ## yang boleh di-harvest (macam mayat Galactic Fish), kemudian hilang.
 
 @export_group("Health Settings")
-@export var max_hp: int = 3
+@export var max_hp: int = 10
 
 @export_group("Mayat")
 @export var mayat_scene: PackedScene = preload("res://scene/Mob/Lebah/MayatLebah.tscn")
@@ -13,7 +13,7 @@ extends Node
 @export_group("Bunyi")
 @export var bunyi_cedera: String = "lebah_sengat"
 
-var hp: int = 3
+var hp: int = 10
 @onready var lebah = get_parent()
 
 

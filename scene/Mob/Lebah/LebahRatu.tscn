@@ -52,6 +52,6 @@ shape = SubResource("CircleShape2D_badan")
 
 [node name="HealthComponent" type="Node2D" parent="."]
 script = ExtResource("3_hp")
-max_hp = 24
+max_hp = 50
 mayat_scene = ExtResource("5_mayat")
 jumlah_harvest_mayat = 6
