@@ -153,8 +153,8 @@ func _ready() -> void:
 		_jejari_badan = (_bentuk.shape as CircleShape2D).radius
 	if spesies == "pengawal":
 		add_to_group("PengawalLebah")
-	if spesies == "ratu":
-		call_deferred("_nyahkan_perlanggaran_pemain")
+	# Semua lebah: pemain boleh tembus, tiada lebah yang jadi dinding.
+	call_deferred("_nyahkan_perlanggaran_pemain")
 	if sprite:
 		_skala_asal = sprite.scale
 	_masa_sengat = randf_range(0.0, 0.6)
@@ -208,7 +208,8 @@ func _physics_process(delta: float) -> void:
 			move_direction = Vector2.ZERO
 			if sprite:
 				sprite.modulate = Color.WHITE
-	if spesies == "ratu" and pemain != null and pemain != _pemain_dikecualikan:
+	# Pemain baru (selepas scene dimuat semula) dikecualikan semula.
+	if pemain != null and pemain != _pemain_dikecualikan:
 		_nyahkan_perlanggaran_pemain()
 	_kemas_kini_tolakan(delta)
 	current_speed = 0.0
@@ -927,6 +928,8 @@ func matikan() -> void:
 
 ## Badan ratu dan pemain tidak berlanggar: ratu tidak menolak pemain dan
 ## pemain tidak menolak ratu (peluru masih boleh mengenai ratu).
+## Pemain boleh tembus semua lebah: perlanggaran fizikal kedua-dua pihak
+## dikecualikan, jadi tiada lebah yang menyekat atau menolak pemain.
 func _nyahkan_perlanggaran_pemain() -> void:
 	var p := get_tree().get_first_node_in_group("Player")
 	if p == null or not is_instance_valid(p) or not (p is PhysicsBody2D):
