@@ -92,6 +92,12 @@ signal mati
 ## Cukup besar untuk meliputi bulatan jaga pengawal dan ratu.
 @export var jarak_regen: float = 150.0
 
+@export_group("Animasi Terbang")
+## Bilangan bingkai dalam lembaran terbang (susun ke kanan). 1 = statik.
+## Sayap dikepak dengan menukar bingkai, bukan dengan ubah saiz sprite.
+@export var bingkai_terbang: int = 1
+@export var fps_terbang: float = 14.0
+
 var is_dying: bool = false
 var sarang: Node2D = null
 var bunga: Node2D = null
@@ -111,8 +117,7 @@ var _marah: float = 0.0
 var _pulang_deras: bool = false
 var _masa_pulang: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
-# Pemain yang sudah dikecualikan daripada perlanggaran fizikal lebah ini.
-var _pemain_dikecualikan: Node = null
+var _masa_terbang: float = 0.0
 
 # Keadaan kitaran serangan.
 var _fasa_serang: String = ""
@@ -149,9 +154,12 @@ func _ready() -> void:
 		add_to_group("PengawalLebah")
 	if sprite:
 		_skala_asal = sprite.scale
+		if bingkai_terbang > 1:
+			sprite.hframes = bingkai_terbang
+			sprite.vframes = 1
+			sprite.frame = 0
 	_masa_sengat = randf_range(0.0, 0.6)
 	_pilih_arah()
-	call_deferred("_kecualikan_pemain_awal")
 	call_deferred("_cari_sarang")
 
 
@@ -188,10 +196,6 @@ func _physics_process(delta: float) -> void:
 	_masa_fasa += delta
 
 	pemain = get_tree().get_first_node_in_group("Player")
-	# Pemain tidak boleh menolak lebah dan lebah tidak boleh menolak pemain.
-	# Pengecualian dibuat sekali sahaja untuk setiap nod pemain.
-	if pemain != null and pemain != _pemain_dikecualikan:
-		_nyahkan_perlanggaran_pemain(pemain)
 	# Pemain mati masih berada dalam scene sementara menunggu respawn.
 	# Lebah mesti abaikan dia, kalau tidak mereka menyengat tempat kosong.
 	if not _pemain_masih_hidup(pemain):
@@ -649,6 +653,9 @@ func _animasi_badan(delta: float) -> void:
 	_skala_pose = _skala_pose.lerp(_skala_sasaran, 1.0 - exp(-_laju_pose * delta))
 	_kepak += delta * 26.0
 	var denyut: float = 0.04 * sin(_kepak)
+	if bingkai_terbang > 1:
+		_masa_terbang += delta
+		sprite.frame = int(_masa_terbang * fps_terbang) % bingkai_terbang
 	sprite.scale = _skala_asal * Vector2(_skala_pose.x * (1.0 - denyut),
 			_skala_pose.y * (1.0 + denyut))
 
@@ -665,6 +672,13 @@ func _jejak_lantun(delta: float) -> void:
 		return
 	var hantu := Sprite2D.new()
 	hantu.texture = sprite.texture
+	# Salin potongan bingkai, kalau tidak hantu papar seluruh lembaran animasi.
+	hantu.hframes = sprite.hframes
+	hantu.vframes = sprite.vframes
+	hantu.frame = sprite.frame
+	hantu.flip_h = sprite.flip_h
+	hantu.flip_v = sprite.flip_v
+	hantu.offset = sprite.offset
 	hantu.global_position = global_position
 	hantu.global_rotation = global_rotation + sprite.rotation
 	hantu.scale = sprite.scale
@@ -891,21 +905,9 @@ func matikan() -> void:
 		sarang.bangunkan(30.0)
 
 
-## Semua lebah (pekerja, pengawal, ratu) berkongsi layer musuh seperti mob
-## lain, tetapi badan mereka tidak berlanggar dengan pemain. Pengecualian
-## dua hala ini yang membuat pemain boleh tembus dan tiada tolakan.
-func _nyahkan_perlanggaran_pemain(p: Node) -> void:
-	if p == null or not is_instance_valid(p) or not (p is PhysicsBody2D):
-		return
-	add_collision_exception_with(p)
-	if p.has_method("add_collision_exception_with"):
-		p.add_collision_exception_with(self)
-	_pemain_dikecualikan = p
-
-
-func _kecualikan_pemain_awal() -> void:
-	_nyahkan_perlanggaran_pemain(get_tree().get_first_node_in_group("Player"))
-
-
+## Semua lebah (pekerja, pengawal, ratu) berada pada layer musuh seperti mob
+## lain, jadi badan pemain berhenti pada lebah dan tidak boleh tembus.
+## Mask lebah tidak mengandungi layer badan pemain (1), jadi lebah tidak
+## menolak pemain dan pemain juga tidak menolak lebah: dua-dua hanya berhenti.
 func _sah(nod) -> bool:
 	return nod != null and is_instance_valid(nod) and (nod as Node).is_inside_tree()

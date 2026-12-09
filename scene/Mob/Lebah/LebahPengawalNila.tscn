@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
-[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_pengawal_nila.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/animasi/lebah_pengawal_nila_terbang.png" id="2_tex"]
 [ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
 [ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahPengawalNila.tscn" id="4_mayat"]
 
@@ -29,6 +29,8 @@ bunyi_dengung = "lebah_nila"
 bunyi_amaran = "lebah_amaran_nila"
 bunyi_sengat = "sengat_nila"
 bunyi_ratu = "ratu_nila"
+bingkai_terbang = 6
+fps_terbang = 14.0
 
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
