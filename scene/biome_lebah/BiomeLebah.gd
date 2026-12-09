@@ -568,8 +568,8 @@ func _ada_slot_ratu(ki: int) -> bool:
 	return false
 
 
-## Pemain mati: semua lebah berhenti menyerang dan pulang ke sarang, kemarahan
-## dibuang, dan kitaran respawn ratu setiap koloni bermula semula.
+## Pemain mati: kitaran respawn ratu setiap koloni bermula semula.
+## Lebah TIDAK dipaksa pulang; pekerja dan pengawal terus buat kerja biasa.
 func _semak_pemain_mati() -> void:
 	var pemain := get_tree().get_first_node_in_group("Player")
 	var mati: bool = false
@@ -585,9 +585,6 @@ func _semak_pemain_mati() -> void:
 
 
 func _pulangkan_koloni() -> void:
-	for l in get_tree().get_nodes_in_group("Lebah"):
-		if is_instance_valid(l) and not l.is_dying and l.has_method("_patah_balik"):
-			l._patah_balik()
 	for ki in _koloni.size():
 		var k: Dictionary = _koloni[ki]
 		var ratu: PackedScene = k["ratu"]
@@ -596,7 +593,7 @@ func _pulangkan_koloni() -> void:
 				continue
 			if data["scene"] == ratu:
 				data["baki"] = masa_respawn_besar
-	print("[BiomeLebah] pemain mati: semua koloni pulang, kitaran sarang bermula semula")
+	print("[BiomeLebah] pemain mati: kitaran respawn ratu bermula semula")
 
 
 func bilangan_hidup() -> int:
