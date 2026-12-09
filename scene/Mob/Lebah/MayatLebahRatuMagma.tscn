@@ -1,0 +1,32 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/MayatMob.gd" id="1_mayat"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/animasi/mayat_ratu_magma_mati.png" id="2_anim"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_ratu_magma.png" id="3_tekstur"]
+[ext_resource type="Script" path="res://scene/Mob/DropComponent.gd" id="4_drop"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_mayat"]
+radius = 20.0
+
+[node name="MayatLebahRatuMagma" type="Area2D"]
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("1_mayat")
+jumlah_harvest = 1
+masa_muncul = 0.1
+animasi_mati = ExtResource("2_anim")
+bingkai_animasi = 10
+fps_animasi = 15.0
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+rotation = 1.5707964
+scale = Vector2(0.075, 0.075)
+texture = ExtResource("3_tekstur")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_mayat")
+
+[node name="DropComponent" type="Node2D" parent="."]
+script = ExtResource("4_drop")
+drop_scenes = Array[PackedScene]([])
+drop_percentages = Array[float]([])

@@ -1,8 +1,9 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
-[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_pengawal.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/animasi/lebah_pengawal_terbang.png" id="2_tex"]
 [ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahPengawal.tscn" id="4_mayat"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
 radius = 11.0
@@ -24,6 +25,8 @@ masa_lantun = 0.14
 ganda_lantun = 4.0
 masa_pulih = 0.38
 jarak_regen = 170.0
+bingkai_terbang = 6
+fps_terbang = 14.0
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 rotation = 1.5707964
@@ -37,4 +40,5 @@ shape = SubResource("CircleShape2D_badan")
 [node name="HealthComponent" type="Node2D" parent="."]
 script = ExtResource("3_hp")
 max_hp = 15
+mayat_scene = ExtResource("4_mayat")
 jumlah_harvest_mayat = 3

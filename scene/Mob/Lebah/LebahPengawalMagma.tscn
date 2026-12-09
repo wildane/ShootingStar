@@ -1,9 +1,9 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scene/Mob/Lebah/Lebah.gd" id="1_lebah"]
-[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/lebah_pengawal_magma.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://scene/Mob/Lebah/animasi/lebah_pengawal_magma_terbang.png" id="2_tex"]
 [ext_resource type="Script" path="res://scene/Mob/Lebah/HealthComponentLebah.gd" id="3_hp"]
-[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahMagma.tscn" id="4_mayat"]
+[ext_resource type="PackedScene" path="res://scene/Mob/Lebah/MayatLebahPengawalMagma.tscn" id="4_mayat"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_badan"]
 radius = 12.0
@@ -25,11 +25,12 @@ masa_lantun = 0.16
 ganda_lantun = 3.6
 masa_pulih = 0.46
 jarak_regen = 175.0
+bingkai_terbang = 6
+fps_terbang = 14.0
 bunyi_dengung = "lebah_magma"
 bunyi_amaran = "lebah_amaran_magma"
 bunyi_sengat = "sengat_magma"
 bunyi_ratu = "ratu_magma"
-
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 rotation = 1.5707964
