@@ -26,7 +26,9 @@ signal mati
 @export_group("Pergerakan")
 @export var kelajuan_ziarah: float = 34.0
 @export var kelajuan_kejar: float = 80.0
-@export var jarak_sarang: float = 520.0
+## Had jauh lebah dari sarang ketika merayau atau selepas menyerang.
+## Kecil supaya pertarungan kekal dekat dengan sarang.
+@export var jarak_sarang: float = 340.0
 @export var masa_ubah_arah: float = 2.4
 ## Kelajuan meluru pulang selepas "patah balik". Jauh lebih laju daripada
 ## kelajuan_kejar supaya pemain tidak dapat mengejar lebah yang membelakangkan
@@ -52,9 +54,9 @@ signal mati
 @export_group("Pertahanan")
 @export var radius_kesedaran: float = 110.0
 ## Semasa marah, lebah mengejar sejauh ini dari sarang (bukan hanya
-## jarak_sarang). Tanpanya pemain boleh menembak dari luar sempadan sarang
-## dan lebah pulang tanpa membalas.
-@export var jarak_marah: float = 520.0
+## jarak_sarang). Sengaja dikekalkan dekat dengan sarang supaya pertarungan
+## tidak berlarutan jauh ke luar dan lebah senang ditembak.
+@export var jarak_marah: float = 300.0
 
 ## Radius sengatan ketika melantun (jarak pusat ke pusat).
 @export var jarak_sengat: float = 15.0
@@ -74,7 +76,7 @@ signal mati
 ## Rehat antara dua tembakan sengat.
 @export var jeda_sengat_jauh: float = 2.2
 ## Ratu hanya menembak dan memanggil bantuan selagi pemain dalam jarak ini.
-@export var jarak_serang_jauh: float = 420.0
+@export var jarak_serang_jauh: float = 330.0
 ## Gerombolan bantuan ratu: 3 lebah besar (pengawal) + 2 lebah kecil (pekerja).
 @export var scene_pekerja: PackedScene
 @export var scene_pengawal: PackedScene
