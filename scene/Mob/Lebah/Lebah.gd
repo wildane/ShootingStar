@@ -205,7 +205,9 @@ func _physics_process(delta: float) -> void:
 			_amaran = 0.0
 			_kena_sengat = false
 			_lantun_habis = false
-			move_direction = Vector2.ZERO
+			# Arah terbang TIDAK dikosongkan. Vektor sifar tidak boleh dipusing
+			# semula oleh _pusing_ke (sudutnya sentiasa 0), jadi lebah akan
+			# kaku selama-lamanya. Biar lebah terus ikut arah terakhirnya.
 			if sprite:
 				sprite.modulate = Color.WHITE
 	current_speed = 0.0
@@ -248,6 +250,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _gerak(delta: float) -> void:
+	# Jaring keselamatan: arah sifar bermakna lebah tidak boleh bergerak
+	# (dan tidak boleh dipusing semula), jadi pilih arah baharu.
+	if move_direction.length_squared() < 0.0001:
+		_pilih_arah()
 	var sebelum: Vector2 = global_position
 	var laju: float = current_speed
 	# Badan pemain tidak menolak lebah dan badan lebah tidak menolak pemain.
@@ -448,6 +454,11 @@ func _hala_ke(titik: Vector2, laju: float, delta: float) -> void:
 # kembali ke arah lama), jadi lebah akan terus terbang menjauhi pemain.
 func _pusing_ke(arah: Vector2, delta: float, laju_pusing: float = 7.0) -> void:
 	if arah == Vector2.ZERO:
+		return
+	# Keselamatan: arah sifar tidak boleh dipusing (angle_to sifar = 0), jadi
+	# lebah akan kaku. Ambil arah sasaran terus bila itu berlaku.
+	if move_direction.length_squared() < 0.0001:
+		move_direction = arah.normalized()
 		return
 	var sudut: float = move_direction.angle_to(arah)
 	var had: float = laju_pusing * delta
