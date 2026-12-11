@@ -11,7 +11,7 @@ const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.p
 
 @export var kelajuan: float = 95.0
 ## Jarak sentuh pemain ke kapal untuk menu boleh dibuka.
-const JARAK_DEKAT: float = 40.0
+const JARAK_DEKAT: float = 56.0
 
 var _dipandu: bool = false
 var _pemain: Node2D = null
@@ -121,7 +121,7 @@ func _dekat_pemain() -> bool:
 
 func _tap_kapal(pos_skrin: Vector2) -> bool:
 	var dunia: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
-	return Rect2(global_position - Vector2(14.0, 14.0), Vector2(28.0, 28.0)).has_point(dunia)
+	return Rect2(global_position - Vector2(22.0, 22.0), Vector2(44.0, 44.0)).has_point(dunia)
 
 func _tutup_menu() -> void:
 	_menu.visible = false
