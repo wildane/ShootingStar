@@ -213,6 +213,11 @@ var _sprite: Sprite2D = null
 var _menara: Array[MenaraRailgun] = []
 var _ekzos: ApiEkzos = null
 var _lapis: CanvasLayer = null
+## Badan fizik kapal (blok untuk peluru, lendir dan mob).
+var _fizik: StaticBody2D = null
+# Lapisan/mask asal pemain, dipulihkan selepas turun dari kapal.
+var _lapisan_pemain: int = -1
+var _mask_pemain: int = -1
 var _butang_board: Button = null
 var _butang_railgun: Button = null
 ## Rail gun hidup atau mati. Butang toggle mengubah nilai ini.
@@ -259,6 +264,7 @@ func _ready() -> void:
 
 	_bina_menara()
 	_bina_ekzos()
+	_bina_fizik()
 
 	_lapis = CanvasLayer.new()
 	_lapis.name = "CanvasLayer"
@@ -278,6 +284,22 @@ func _bina_menara() -> void:
 		_badan.add_child(menara)
 		_menara.append(menara)
 
+# Badan fizik kapal: lapisan wall (2) supaya lendir dan peluru berhenti pada
+# kapal, bukan menembusi pemain yang sedang bersembunyi di dalamnya.
+func _bina_fizik() -> void:
+	var fizik := StaticBody2D.new()
+	fizik.name = "BadanFizik"
+	fizik.collision_layer = 2
+	fizik.collision_mask = 0
+	var bentuk := CollisionShape2D.new()
+	bentuk.name = "CollisionShape2D"
+	var bulatan := CircleShape2D.new()
+	bulatan.radius = 12.0
+	bentuk.shape = bulatan
+	fizik.add_child(bentuk)
+	add_child(fizik)
+	_fizik = fizik
+
 func _bina_ekzos() -> void:
 	_ekzos = ApiEkzos.new()
 	_ekzos.name = "ApiEkzos"
@@ -295,11 +317,11 @@ func _bina_butang_sisi() -> void:
 	kolum.anchor_left = 1.0
 	kolum.anchor_right = 1.0
 	# Bar HP/tenaga berakhir pada 74 px dari atas (6 + 68). Lajur butang
-	# bermula sedikit di bawahnya supaya tidak bertindih.
+	# bermula betul-betul di bawahnya supaya tidak bertindih.
 	kolum.anchor_top = 0.0
 	kolum.anchor_bottom = 0.0
-	kolum.offset_top = 82.0
-	kolum.offset_bottom = 82.0
+	kolum.offset_top = 76.0
+	kolum.offset_bottom = 76.0
 	kolum.offset_left = -58.0
 	kolum.offset_right = -12.0
 	kolum.grow_vertical = Control.GROW_DIRECTION_END
@@ -407,6 +429,11 @@ func _naik() -> void:
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	_dipandu = true
 	_sedang_board = true
+	# Pemain tidak boleh melombong semasa menaiki kapal. Badan fiziknya
+	# dimatikan supaya mayat/meteorit tidak lagi mengesan sentuhan.
+	_set_fizik_pemain(false)
+	if not pemain.is_in_group("DalamKapal"):
+		pemain.add_to_group("DalamKapal")
 	pemain.velocity = Vector2.ZERO
 	if _mesin_state != null:
 		_mesin_state.set_process_unhandled_input(false)
@@ -473,9 +500,29 @@ func _keluar() -> void:
 	pemain.scale = Vector2.ONE
 	pemain.modulate = Color.WHITE
 	_sedang_board = false
+	# Pemain boleh melombong semula selepas turun.
+	if pemain.is_in_group("DalamKapal"):
+		pemain.remove_from_group("DalamKapal")
+	_set_fizik_pemain(true)
 	if _mesin_state != null and is_instance_valid(_mesin_state):
 		_mesin_state.set_process_unhandled_input(true)
 		_mesin_state.set_physics_process(true)
+
+## Hidup/matikan badan fizik pemain semasa naik dan turun kapal.
+func _set_fizik_pemain(aktif: bool) -> void:
+	if _pemain == null or not is_instance_valid(_pemain) or not (_pemain is CollisionObject2D):
+		return
+	var badan := _pemain as CollisionObject2D
+	if aktif:
+		if _lapisan_pemain >= 0:
+			badan.set_deferred("collision_layer", _lapisan_pemain)
+			badan.set_deferred("collision_mask", _mask_pemain)
+		return
+	if _lapisan_pemain < 0:
+		_lapisan_pemain = badan.collision_layer
+		_mask_pemain = badan.collision_mask
+	badan.set_deferred("collision_layer", 0)
+	badan.set_deferred("collision_mask", 0)
 
 ## Kesan cahaya teleport di tengah kapal.
 func _mainkan_kesan(masuk: bool) -> void:
@@ -683,6 +730,9 @@ func _cari_musuh() -> Node2D:
 func _laluan_jelas(musuh: Node2D) -> bool:
 	var query := PhysicsRayQueryParameters2D.create(global_position, musuh.global_position)
 	query.collision_mask = layers_that_block | layers_for_enemies
+	# Abaikan badan fizik kapal sendiri, kalau tidak ray sentiasa terhalang.
+	if _fizik != null and is_instance_valid(_fizik):
+		query.exclude = [_fizik.get_rid()]
 	query.collide_with_bodies = true
 	query.collide_with_areas = false
 	var hasil := get_world_2d().direct_space_state.intersect_ray(query)

@@ -43,6 +43,18 @@ func _kena(objek: Node) -> void:
 			sasaran.take_damage(damage)
 		if is_instance_valid(sasaran):
 			DamageNumber.tunjuk(sasaran, sasaran.global_position, damage)
+
+		# Bar HP musuh muncul sama macam tembakan dron pemain.
+		var hp_sekarang: int = -1
+		var hp_maks: int = -1
+		if "hp" in sumber_hp and "max_hp" in sumber_hp:
+			hp_sekarang = int(sumber_hp.hp)
+			hp_maks = int(sumber_hp.max_hp)
+		elif "hp" in sasaran and "max_hp" in sasaran:
+			hp_sekarang = int(sasaran.hp)
+			hp_maks = int(sasaran.max_hp)
+		if hp_maks > 0 and is_instance_valid(sasaran):
+			DamageNumber.tunjuk_hp(sasaran, hp_sekarang, hp_maks)
 		queue_free()
 		return
 

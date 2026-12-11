@@ -196,4 +196,7 @@ func _on_keluar(target: Node2D) -> void:
 func _ialah_pemain(target: Node2D) -> bool:
 	if target == null:
 		return false
-	return target.is_in_group("Player") or target.name == "Player" or target.name == "SpaceShip"
+	# Pemain dalam kapal tidak boleh melombong. Dia kena turun dulu.
+	if target.is_in_group("DalamKapal"):
+		return false
+	return target.is_in_group("Player") or target.name == "Player"

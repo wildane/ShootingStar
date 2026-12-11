@@ -140,7 +140,10 @@ func _jatuhkan_item() -> void:
 		print("Sistem Meteor: AMARAN! Tiada DropComponent diletakkan sebagai anak di Inspector!")
 
 func _on_objek_masuk(target: Node2D) -> void:
-	if target.name == "Player" or target.is_in_group("Player") or target.name == "SpaceShip":
+	# Pemain dalam kapal tidak boleh melombong. Dia kena turun dulu.
+	if target.is_in_group("DalamKapal"):
+		return
+	if target.name == "Player" or target.is_in_group("Player"):
 		if target.has_meta("batu_lombong_aktif"):
 			var meteor_lain = target.get_meta("batu_lombong_aktif")
 			if is_instance_valid(meteor_lain) and meteor_lain != self:
@@ -152,7 +155,7 @@ func _on_objek_masuk(target: Node2D) -> void:
 		take_damage() 
 
 func _on_objek_keluar(target: Node2D) -> void:
-	if target.name == "Player" or target.is_in_group("Player") or target.name == "SpaceShip":
+	if target.name == "Player" or target.is_in_group("Player"):
 		if target.has_meta("batu_lombong_aktif") and target.get_meta("batu_lombong_aktif") == self:
 			target.remove_meta("batu_lombong_aktif")
 			
