@@ -7,6 +7,39 @@ extends Node2D
 ## joystick sentuh, klik/tap untuk gerak, dan WASD. Butang Exit di penjuru
 ## kiri atas mengeluarkan pemain semula.
 
+## Api ekzos di belakang kapal. Panjang api ikut kelajuan kapal: makin laju,
+## makin panjang. Api berkelip sedikit supaya nampak hidup.
+class ApiEkzos:
+	extends Node2D
+
+	## Kedudukan muncung enjin dalam ruang tempatan badan kapal.
+	const ENJIN: Array[Vector2] = [Vector2(-4.0, 13.0), Vector2(0.0, 13.0), Vector2(4.0, 13.0)]
+	const WARNA_LUAR := Color(0.30, 0.70, 1.0, 0.55)
+	const WARNA_TENGAH := Color(0.55, 0.92, 1.0, 0.9)
+	const WARNA_TERAS := Color(1.0, 1.0, 1.0, 0.95)
+
+	var intensiti: float = 0.0
+	var panjang_maks: float = 11.0
+	var masa: float = 0.0
+
+	func _draw() -> void:
+		if intensiti <= 0.02:
+			return
+		# Kelip kecil supaya api nampak bergerak.
+		var kelip: float = 0.85 + 0.15 * sin(masa * 34.0)
+		var panjang: float = 2.0 + panjang_maks * intensiti * kelip
+		for muncung in ENJIN:
+			var hujung: Vector2 = muncung + Vector2(0.0, panjang)
+			draw_colored_polygon(
+				PackedVector2Array([muncung + Vector2(-2.0, 0.0), muncung + Vector2(2.0, 0.0),
+					hujung + Vector2(0.8, 0.0), hujung + Vector2(-0.8, 0.0)]),
+				WARNA_LUAR)
+			draw_colored_polygon(
+				PackedVector2Array([muncung + Vector2(-1.2, 0.0), muncung + Vector2(1.2, 0.0),
+					hujung + Vector2(0.4, -1.0), hujung + Vector2(-0.4, -1.0)]),
+				WARNA_TENGAH)
+			draw_line(muncung, muncung + Vector2(0.0, panjang * 0.45), WARNA_TERAS, 1.4)
+
 ## Kilat kecil di hujung laras. Ia menyala sekejap kemudian hilang sendiri.
 class KilatMuncung:
 	extends Node2D
@@ -100,6 +133,13 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 @export var jarak_menara: float = 8.0
 ## Kelajuan menara berpusing menuju musuh.
 @export var kelajuan_pusing_menara: float = 12.0
+@export_group("Api Ekzos")
+## Panjang maksimum api ekzos (px) bila kapal terbang laju penuh.
+@export var panjang_ekzos: float = 11.0
+## Saiz api ekzos ikut kelajuan semasa: 0 = berhenti, 1 = laju penuh.
+var _intensiti_ekzos: float = 0.0
+var _masa_api: float = 0.0
+
 ## Laras mesti dalam sudut ini (darjah) sebelum menembak. Ini menjamin muncung
 ## dan peluru menghala ke arah yang sama.
 @export var toleransi_laras: float = 6.0
@@ -113,6 +153,7 @@ var _mesin_state: Node = null
 var _badan: Node2D = null
 var _sprite: Sprite2D = null
 var _menara: Array[MenaraRailgun] = []
+var _ekzos: ApiEkzos = null
 var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
 var _butang_board: Button = null
@@ -147,6 +188,7 @@ func _ready() -> void:
 	_badan.add_child(_sprite)
 
 	_bina_menara()
+	_bina_ekzos()
 
 	_lapis = CanvasLayer.new()
 	_lapis.name = "CanvasLayer"
@@ -164,6 +206,12 @@ func _bina_menara() -> void:
 		menara.position = Vector2(jarak_menara * tanda, 0.0)
 		_badan.add_child(menara)
 		_menara.append(menara)
+
+func _bina_ekzos() -> void:
+	_ekzos = ApiEkzos.new()
+	_ekzos.name = "ApiEkzos"
+	_ekzos.panjang_maks = panjang_ekzos
+	_badan.add_child(_ekzos)
 
 func _bina_menu() -> void:
 	_menu = PanelContainer.new()
@@ -404,6 +452,9 @@ func _physics_process(delta: float) -> void:
 			_badan.rotation = lerp_angle(_badan.rotation,
 				arah.angle() + PI * 0.5, rotation_speed * delta)
 
+	# Api ekzos: panjang ikut kelajuan sebenar kapal.
+	_kemas_kini_ekzos(arah, delta)
+
 	# Senjata: dua menara rail gun berpusing 360 darjah. Tembak hanya bila ada
 	# musuh dalam jarak dan laluan lurus bebas dinding.
 	if _masa_tembak > 0.0:
@@ -415,6 +466,19 @@ func _physics_process(delta: float) -> void:
 			_masa_tembak = sela_tembakan
 
 	_ikut_pemain()
+
+func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
+	if _ekzos == null or not is_instance_valid(_ekzos):
+		return
+	_masa_api += delta
+	# Nisbah kelajuan semasa berbanding kelajuan maksimum kapal.
+	var sasaran: float = 0.0
+	if arah.length() > 0.01:
+		sasaran = clampf(arah.length(), 0.0, 1.0)
+	_intensiti_ekzos = move_toward(_intensiti_ekzos, sasaran, 3.0 * delta)
+	_ekzos.intensiti = _intensiti_ekzos
+	_ekzos.masa = _masa_api
+	_ekzos.queue_redraw()
 
 # Arah muncung kapal (hadapan kapal).
 func _arah_hadapan() -> Vector2:
