@@ -306,6 +306,50 @@ static func sel_rangkaian_nod(tree: SceneTree, nod: Node2D) -> Dictionary:
 			hasil[sel] = true
 	return hasil
 
+# --- Rangkaian panel solar ---
+
+const TOLERAN_SENTUH_SOLAR: float = 6.0
+
+static func _radius_solar_inverter(solar: Node2D, inv: Node2D) -> float:
+	if "jarak_cantuman" in solar:
+		return float(solar.jarak_cantuman)
+	if "radius_inverter_to_solar" in inv:
+		return float(inv.radius_inverter_to_solar)
+	return 300.0
+
+# Segi empat panel solar di dunia (ikut saiz sprite yang dilukis).
+static func _rect_solar(solar: Node2D) -> Rect2:
+	var sprite = solar.get("sprite")
+	if not (sprite is Sprite2D):
+		sprite = solar.get_node_or_null("Sprite2D")
+	if sprite is Sprite2D and (sprite as Sprite2D).texture != null:
+		var saiz: Vector2 = (sprite as Sprite2D).texture.get_size() * (sprite as Sprite2D).global_scale.abs()
+		return Rect2((sprite as Sprite2D).global_position - saiz * 0.5, saiz)
+	return Rect2(solar.global_position - Vector2(32.0, 32.0), Vector2(64.0, 64.0))
+
+# Kumpulan panel solar yang bersentuhan atau bertindih sesama sendiri.
+static func _kumpulan_solar(semua_solar: Array) -> Array:
+	var hasil: Array = []
+	var dilawati: Dictionary = {}
+	for mula in semua_solar:
+		if dilawati.has(mula):
+			continue
+		var kumpulan: Array = []
+		var tindanan: Array = [mula]
+		dilawati[mula] = true
+		while not tindanan.is_empty():
+			var semasa: Node2D = tindanan.pop_back()
+			kumpulan.append(semasa)
+			var kawasan: Rect2 = _rect_solar(semasa).grow(TOLERAN_SENTUH_SOLAR)
+			for lain in semua_solar:
+				if dilawati.has(lain) or not (lain is Node2D):
+					continue
+				if kawasan.intersects(_rect_solar(lain)):
+					dilawati[lain] = true
+					tindanan.append(lain)
+		hasil.append(kumpulan)
+	return hasil
+
 # --- Proses utama ---
 
 static func perlu_kira() -> bool:
@@ -352,41 +396,44 @@ static func proses(tree: SceneTree, paksa: bool = false) -> void:
 	for inv: Node2D in inverters:
 		kuasa_inverter[inv.get_instance_id()] = 0.0
 
-	for solar: Node2D in semua_solar:
+	# Panel solar yang bersentuhan dianggap satu rangkaian: cukup satu panel
+	# dekat inverter, semua panel dalam rangkaian itu ikut menerima kuasa
+	# daripadanya (walaupun panel lain jauh dari inverter).
+	for kumpulan in _kumpulan_solar(semua_solar):
 		var terbaik: Node2D = null
 		var jarak_terbaik_sq := INF
-		for inv: Node2D in inverters:
-			var radius := 300.0
-			if "jarak_cantuman" in solar:
-				radius = float(solar.jarak_cantuman)
-			elif "radius_inverter_to_solar" in inv:
-				radius = float(inv.radius_inverter_to_solar)
-			var dsq := solar.global_position.distance_squared_to(inv.global_position)
-			if dsq > radius * radius:
-				continue
-			var id_inv := inv.get_instance_id()
-			var id_terbaik := terbaik.get_instance_id() if terbaik != null else -1
-			if dsq < jarak_terbaik_sq or (is_equal_approx(dsq, jarak_terbaik_sq) and (terbaik == null or id_inv < id_terbaik)):
-				terbaik = inv
-				jarak_terbaik_sq = dsq
+		for panel in kumpulan:
+			var solar: Node2D = panel
+			for inv: Node2D in inverters:
+				var radius := _radius_solar_inverter(solar, inv)
+				var dsq := solar.global_position.distance_squared_to(inv.global_position)
+				if dsq > radius * radius:
+					continue
+				var id_inv := inv.get_instance_id()
+				var id_terbaik := terbaik.get_instance_id() if terbaik != null else -1
+				if dsq < jarak_terbaik_sq or (is_equal_approx(dsq, jarak_terbaik_sq) and (terbaik == null or id_inv < id_terbaik)):
+					terbaik = inv
+					jarak_terbaik_sq = dsq
 
-		if terbaik != null:
-			if solar.has_method("set_owner_inverter"):
-				solar.set_owner_inverter(terbaik)
-			else:
-				solar.inverter_pembeli = terbaik
-			var watt := 100.0
-			if "power_production" in solar:
-				watt = float(solar.power_production)
-			var id_terbaik_inv := terbaik.get_instance_id()
-			kuasa_inverter[id_terbaik_inv] = float(kuasa_inverter.get(id_terbaik_inv, 0.0)) + watt
-		else:
-			var pemilik = solar.inverter_pembeli if "inverter_pembeli" in solar else null
-			if pemilik != null:
-				if is_instance_valid(pemilik) and solar.has_method("release_owner_inverter"):
-					solar.release_owner_inverter(pemilik)
+		for panel in kumpulan:
+			var solar: Node2D = panel
+			if terbaik != null:
+				if solar.has_method("set_owner_inverter"):
+					solar.set_owner_inverter(terbaik)
 				else:
-					solar.inverter_pembeli = null
+					solar.inverter_pembeli = terbaik
+				var watt := 100.0
+				if "power_production" in solar:
+					watt = float(solar.power_production)
+				var id_terbaik_inv := terbaik.get_instance_id()
+				kuasa_inverter[id_terbaik_inv] = float(kuasa_inverter.get(id_terbaik_inv, 0.0)) + watt
+			else:
+				var pemilik = solar.inverter_pembeli if "inverter_pembeli" in solar else null
+				if pemilik != null:
+					if is_instance_valid(pemilik) and solar.has_method("release_owner_inverter"):
+						solar.release_owner_inverter(pemilik)
+					else:
+						solar.inverter_pembeli = null
 
 	# 2) Kumpul inverter ikut rangkaian struktur.
 	var bekalan_rangkaian: Dictionary = {} # komp_id -> float

@@ -76,6 +76,7 @@ func _jalankan() -> void:
 	await _uji_zon_bina_sedia()
 	await _uji_solar_terdekat()
 	await _uji_solar_luar_radius()
+	await _uji_solar_bersentuhan()
 	await _uji_rangkaian_terpisah()
 	await _uji_tiada_inverter_bersihkan()
 	await _uji_nyahdaftar_solar()
@@ -253,6 +254,27 @@ func _uji_solar_luar_radius() -> void:
 	_assert("solar luar radius tidak assign", s.inverter_pembeli == null)
 	_assert("perabot tiada kuasa", not p.has_power)
 	_bersih(p); _bersih(s); _bersih(inv); _bersih(grid)
+	await create_timer(0.05).timeout
+
+func _uji_solar_bersentuhan() -> void:
+	print("Ujian panel solar bersentuhan ikut sambung")
+	PowerGridRef.reset()
+	var grid := _buat_grid()
+	_isi_lantai(grid, Vector2i(0, 0), Vector2i(30, 1))
+	var inv := _buat_inverter(Vector2(16, 16))
+	var dekat := _buat_solar(Vector2(100, 16), 100.0)
+	var jauh := _buat_solar(Vector2(164, 16), 100.0) # bersentuhan dengan panel dekat
+	dekat.jarak_cantuman = 120.0
+	jauh.jarak_cantuman = 120.0
+	_proses()
+	_assert("panel bersentuhan ikut bersambung", jauh.inverter_pembeli == inv)
+	_assert("bekalan gabungan dua panel", inv.total_power_supply == 200.0)
+	# Panel yang terpisah jauh tidak ikut rangkaian.
+	var terpisah := _buat_solar(Vector2(400, 16), 100.0)
+	terpisah.jarak_cantuman = 120.0
+	_proses()
+	_assert("panel terpisah kekal tiada pemilik", terpisah.inverter_pembeli == null)
+	_bersih(terpisah); _bersih(jauh); _bersih(dekat); _bersih(inv); _bersih(grid)
 	await create_timer(0.05).timeout
 
 func _uji_rangkaian_terpisah() -> void:
