@@ -41,6 +41,47 @@ class ApiEkzos:
 				WARNA_TENGAH)
 			draw_line(muncung, muncung + Vector2(0.0, panjang * 0.45), WARNA_TERAS, 1.4)
 
+## Kesan teleport semasa naik atau keluar kapal: gelang cahaya mengembang,
+## tiang cahaya nipis, dan percikan yang bergerak masuk atau keluar.
+class KesanTeleport:
+	extends Node2D
+
+	const WARNA := Color(0.45, 0.9, 1.0, 1.0)
+	const TEMPOH: float = 0.45
+
+	## true = percikan bergerak masuk (naik), false = keluar (turun).
+	var masuk: bool = true
+	var _masa: float = 0.0
+
+	func _ready() -> void:
+		z_index = 6
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		_masa += delta
+		queue_redraw()
+		if _masa >= TEMPOH:
+			queue_free()
+
+	func _draw() -> void:
+		var t: float = clampf(_masa / TEMPOH, 0.0, 1.0)
+		var pudar: float = 1.0 - t
+		# Gelang mengembang dari tengah kapal.
+		for i in 2:
+			var jejari: float = 5.0 + (16.0 + 7.0 * i) * t
+			draw_arc(Vector2.ZERO, jejari, 0.0, TAU, 28,
+				Color(WARNA.r, WARNA.g, WARNA.b, pudar * (0.75 - 0.25 * i)), 1.8)
+		# Tiang cahaya menegak nipis.
+		var tinggi: float = 24.0 * (0.5 + 0.5 * pudar)
+		draw_line(Vector2(0.0, -tinggi), Vector2(0.0, tinggi),
+			Color(WARNA.r, WARNA.g, WARNA.b, pudar * 0.45), 2.0)
+		# Percikan kecil: masuk ke tengah atau keluar dari tengah.
+		for i in 6:
+			var sudut: float = TAU * float(i) / 6.0 + t * 1.6
+			var jarak: float = lerpf(22.0, 2.0, t) if masuk else lerpf(2.0, 22.0, t)
+			var titik := Vector2(cos(sudut), sin(sudut)) * jarak
+			draw_circle(titik, 1.4, Color(WARNA.r, WARNA.g, WARNA.b, pudar))
+
 ## Kilat kecil di hujung laras. Ia menyala sekejap kemudian hilang sendiri.
 class KilatMuncung:
 	extends Node2D
@@ -180,6 +221,8 @@ var _railgun_aktif: bool = true
 var _ui_dekat: bool = false
 var _ui_dipandu: bool = false
 var _ui_railgun: bool = true
+## true semasa animasi naik/keluar berjalan. Elak tekan berganda.
+var _sedang_board: bool = false
 
 const IKON_BOARD: Texture2D = preload("res://scene/ui/board_icon.svg")
 const IKON_UNBOARD: Texture2D = preload("res://scene/ui/unboard_icon.svg")
@@ -251,8 +294,12 @@ func _bina_butang_sisi() -> void:
 	kolum.name = "ButangSisi"
 	kolum.anchor_left = 1.0
 	kolum.anchor_right = 1.0
-	kolum.anchor_top = 0.20
-	kolum.anchor_bottom = 0.20
+	# Bar HP/tenaga berakhir pada 74 px dari atas (6 + 68). Lajur butang
+	# bermula sedikit di bawahnya supaya tidak bertindih.
+	kolum.anchor_top = 0.0
+	kolum.anchor_bottom = 0.0
+	kolum.offset_top = 82.0
+	kolum.offset_bottom = 82.0
 	kolum.offset_left = -58.0
 	kolum.offset_right = -12.0
 	kolum.grow_vertical = Control.GROW_DIRECTION_END
@@ -354,40 +401,97 @@ func _dekat_pemain() -> bool:
 # ----------------------------------------------------------
 func _naik() -> void:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
-	if pemain == null or not is_instance_valid(pemain):
+	if pemain == null or not is_instance_valid(pemain) or _sedang_board:
 		return
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	_dipandu = true
-	_butang_board.visible = true
-	pemain.visible = false
+	_sedang_board = true
 	pemain.velocity = Vector2.ZERO
 	if _mesin_state != null:
 		_mesin_state.set_process_unhandled_input(false)
 		_mesin_state.set_physics_process(false)
 	_kosongkan_sentuhan()
-	_ikut_pemain()
 	_masa_tembak = 0.0
 	_segarkan_butang()
 	Sfx.mainkan("kapal_board", -6.0)
+	_mainkan_kesan(true)
+	_pulsa_badan()
+
+	# Animasi: pemain ditarik masuk ke kapal sambil mengecil dan pudar.
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pemain, "global_position", global_position, 0.28) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_property(pemain, "scale", Vector2(0.15, 0.15), 0.28) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_property(pemain, "modulate:a", 0.0, 0.24)
+	await tw.finished
+
+	if pemain != null and is_instance_valid(pemain):
+		pemain.visible = false
+		pemain.scale = Vector2.ONE
+		pemain.modulate = Color.WHITE
+	_sedang_board = false
+	_ikut_pemain()
 	set_physics_process(true)
 	set_process_unhandled_input(true)
 
 func _keluar() -> void:
+	if _sedang_board:
+		return
 	_dipandu = false
 	_musuh = null
 	_kosongkan_sentuhan()
 	_segarkan_butang()
 	set_physics_process(false)
 	set_process_unhandled_input(false)
-	if _pemain != null and is_instance_valid(_pemain):
-		_pemain.visible = true
-		_pemain.global_position = global_position + Vector2(0.0, 26.0)
-		_pemain.velocity = Vector2.ZERO
-		if _mesin_state != null:
-			_mesin_state.set_process_unhandled_input(true)
-			_mesin_state.set_physics_process(true)
 	Sfx.mainkan("kapal_unboard", -6.0)
+	_mainkan_kesan(false)
+	_pulsa_badan()
+
+	var pemain := _pemain
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	_sedang_board = true
+	# Animasi: pemain muncul dari kapal sambil membesar dan terang semula.
+	var tempat := global_position + Vector2(0.0, 26.0)
+	pemain.global_position = global_position
+	pemain.velocity = Vector2.ZERO
+	pemain.visible = true
+	pemain.scale = Vector2(0.15, 0.15)
+	pemain.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pemain, "global_position", tempat, 0.28) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pemain, "scale", Vector2.ONE, 0.26) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pemain, "modulate:a", 1.0, 0.26)
+	await tw.finished
+
+	pemain.scale = Vector2.ONE
+	pemain.modulate = Color.WHITE
+	_sedang_board = false
+	if _mesin_state != null and is_instance_valid(_mesin_state):
+		_mesin_state.set_process_unhandled_input(true)
+		_mesin_state.set_physics_process(true)
+
+## Kesan cahaya teleport di tengah kapal.
+func _mainkan_kesan(masuk: bool) -> void:
+	var kesan := KesanTeleport.new()
+	kesan.name = "KesanTeleport"
+	kesan.masuk = masuk
+	add_child(kesan)
+
+## Kapal membesar sedikit sekejap sebagai tindak balas pada animasi.
+func _pulsa_badan() -> void:
+	if _badan == null or not is_instance_valid(_badan):
+		return
+	_badan.scale = Vector2.ONE
+	var tw := create_tween()
+	tw.tween_property(_badan, "scale", Vector2(1.16, 1.16), 0.09)
+	tw.tween_property(_badan, "scale", Vector2.ONE, 0.16)
 
 func _ikut_pemain() -> void:
 	if _pemain != null and is_instance_valid(_pemain):
