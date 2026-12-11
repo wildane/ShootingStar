@@ -77,6 +77,11 @@ func _ready() -> void:
 	# Kilang angkasa: bunyi konsol dan enjin kapal kecil.
 	_sedia("kapal_enjin")
 	_sedia("kapal_tembak")
+	# Bunyi butang sisi kapal: setiap ikon ada bunyi sendiri.
+	_sedia("kapal_board")
+	_sedia("kapal_unboard")
+	_sedia("railgun_on")
+	_sedia("railgun_off")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
 	_mula_ambien_kawasan()
@@ -365,6 +370,14 @@ func _jana(nama: String) -> AudioStreamWAV:
 		return _jana_kapal_enjin()
 	if nama == "kapal_tembak":
 		return _jana_kapal_tembak()
+	if nama == "kapal_board":
+		return _jana_kapal_board()
+	if nama == "kapal_unboard":
+		return _jana_kapal_unboard()
+	if nama == "railgun_on":
+		return _jana_railgun_on()
+	if nama == "railgun_off":
+		return _jana_railgun_off()
 	if nama == "klik" or nama == "menu_buka" or nama == "menu_tutup":
 		return _jana_menu("menu_dapur")
 	# Menu perabot: satu bunyi per jenis (lihat _jana_menu).
@@ -1377,6 +1390,109 @@ func _jana_kapal_tembak() -> AudioStreamWAV:
 	_lulus_rendah(s, 4800.0)
 	_gema(s, 0.05, 0.24)
 	_normal(s, 0.85)
+	return _ke_stream(s, false)
+
+
+# Naik kapal: kunci palka logam ditutup, kemudian enjin dihidupkan.
+func _jana_kapal_board() -> AudioStreamWAV:
+	var tempoh: float = 0.55
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa_enjin: float = 0.0
+	var lulus: float = 0.0
+	var a: float = clampf(TAU * 900.0 / float(KADAR), 0.0, 1.0)
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		# Kunci palka: dua ketukan logam pendek di awal.
+		var ketuk_1: float = randf_range(-1.0, 1.0) * exp(-t * 95.0) * 0.75
+		var ketuk_2: float = 0.0
+		if t >= 0.11:
+			var t2: float = t - 0.11
+			ketuk_2 = randf_range(-1.0, 1.0) * exp(-t2 * 120.0) * 0.6
+		# Enjin hidup: dengung naik dari 70 ke 150 Hz.
+		var maju: float = clampf(t / 0.45, 0.0, 1.0)
+		fasa_enjin += TAU * lerpf(70.0, 150.0, maju) / float(KADAR)
+		lulus += a * (randf_range(-1.0, 1.0) - lulus)
+		var nyala: float = (1.0 - exp(-t * 5.0)) * exp(-t * 3.0)
+		var enjin: float = (sin(fasa_enjin) * 0.6 + lulus * 0.5) * nyala
+		s[i] = ketuk_1 + ketuk_2 + enjin * 0.7
+	_lulus_rendah(s, 3000.0)
+	_normal(s, 0.86)
+	return _ke_stream(s, false)
+
+
+# Keluar kapal: palka terbuka (desis tekanan) dan enjin mati.
+func _jana_kapal_unboard() -> AudioStreamWAV:
+	var tempoh: float = 0.45
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	var desis: float = 0.0
+	var a_tinggi: float = clampf(TAU * 3600.0 / float(KADAR), 0.0, 1.0)
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		# Desis udara keluar dari palka.
+		desis += a_tinggi * (randf_range(-1.0, 1.0) - desis)
+		var hembus: float = desis * (1.0 - exp(-t * 40.0)) * exp(-t * 9.0) * 1.4
+		# Dengung enjin turun dan mati.
+		var maju: float = clampf(t / 0.4, 0.0, 1.0)
+		fasa += TAU * lerpf(150.0, 58.0, maju) / float(KADAR)
+		var enjin: float = sin(fasa) * exp(-t * 6.0) * 0.35
+		# Ketukan palka dibuka.
+		var ketuk: float = randf_range(-1.0, 1.0) * exp(-t * 140.0) * 0.5
+		s[i] = hembus + enjin + ketuk
+	_lulus_rendah(s, 5200.0)
+	_normal(s, 0.84)
+	return _ke_stream(s, false)
+
+
+# Rail gun dihidupkan: cas tenaga naik, tamat dengan "ting" terang.
+func _jana_railgun_on() -> AudioStreamWAV:
+	var tempoh: float = 0.42
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	var fasa_ting: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = clampf(t / 0.30, 0.0, 1.0)
+		# Cas: frekuensi memanjat dari 220 ke 900 Hz.
+		fasa += TAU * lerpf(220.0, 900.0, maju * maju) / float(KADAR)
+		var cas: float = (sin(fasa) + 0.3 * sin(fasa * 2.0)) * (1.0 - exp(-t * 18.0)) * exp(-t * 7.0) * 0.5
+		# Kilau siap: nada tinggi pada hujung cas.
+		var ting: float = 0.0
+		if t >= 0.26:
+			var t2: float = t - 0.26
+			fasa_ting += TAU * 1560.0 / float(KADAR)
+			ting = sin(fasa_ting) * exp(-t2 * 22.0) * 0.42
+		s[i] = cas + ting
+	_lulus_rendah(s, 7500.0)
+	_gema(s, 0.06, 0.2)
+	_normal(s, 0.85)
+	return _ke_stream(s, false)
+
+
+# Rail gun dimatikan: tenaga turun dan mati, dengan klik geganti.
+func _jana_railgun_off() -> AudioStreamWAV:
+	var tempoh: float = 0.36
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = clampf(t / 0.32, 0.0, 1.0)
+		# Frekuensi jatuh 820 ke 120 Hz.
+		fasa += TAU * lerpf(820.0, 120.0, pow(maju, 0.6)) / float(KADAR)
+		var turun: float = (sin(fasa) + 0.25 * sin(fasa * 2.0)) * exp(-t * 8.0) * 0.55
+		# Klik geganti di awal.
+		var klik: float = randf_range(-1.0, 1.0) * exp(-t * 180.0) * 0.45
+		s[i] = turun + klik
+	_lulus_rendah(s, 4200.0)
+	_normal(s, 0.8)
 	return _ke_stream(s, false)
 
 # Kutipan sumber: dua nada naik yang bersih.

@@ -2,10 +2,11 @@ extends Node2D
 
 ## Kapal angkasa kecil (2x2 tile).
 ##
-## Pemain sentuh kapal untuk buka menu, kemudian tekan Board. Semasa memandu,
-## pemain disembunyi dan kapal bergerak dengan kawalan yang sama seperti pemain:
-## joystick sentuh, klik/tap untuk gerak, dan WASD. Butang Exit di penjuru
-## kiri atas mengeluarkan pemain semula.
+## Bila pemain dekat kapal, satu ikon kapal muncul di tepi kanan skrin. Tekan
+## ikon itu untuk naik. Ikon yang sama bertukar jadi ikon keluar, dan butang
+## kawalan kapal (contoh rail gun) muncul di bawahnya. Semasa memandu, pemain
+## disembunyi dan kapal bergerak dengan kawalan yang sama seperti pemain:
+## joystick sentuh, klik/tap untuk gerak, dan WASD.
 
 ## Api ekzos di belakang kapal. Panjang api ikut kelajuan kapal: makin laju,
 ## makin panjang. Api berkelip sedikit supaya nampak hidup.
@@ -72,6 +73,16 @@ class MenaraRailgun:
 	const WARNA_KELULI := Color(0.44, 0.48, 0.55, 1.0)
 	const WARNA_CAHAYA := Color(0.42, 0.86, 1.0, 1.0)
 
+	## Bila palsu, menara kelihatan mati: tiada cahaya dan tidak menembak.
+	var aktif: bool = true
+
+	## Hidupkan atau matikan cahaya menara.
+	func set_aktif(nyala: bool) -> void:
+		if aktif == nyala:
+			return
+		aktif = nyala
+		queue_redraw()
+
 	## Halakan laras ke sudut tempatan yang diberi. Laras menghala ke -Y.
 	func halakan_rot(sudut: float, delta: float, kelajuan: float) -> void:
 		rotation = lerp_angle(rotation, sudut, clampf(kelajuan * delta, 0.0, 1.0))
@@ -93,14 +104,20 @@ class MenaraRailgun:
 		kesan.nyala()
 
 	func _draw() -> void:
-		draw_rect(Rect2(-1.5, -PANJANG_LARAS, 3.0, PANJANG_LARAS), WARNA_BESI)
-		draw_rect(Rect2(-1.0, -PANJANG_LARAS + 1.0, 2.0, PANJANG_LARAS - 1.0), WARNA_KELULI)
-		draw_rect(Rect2(-1.0, -PANJANG_LARAS - 2.0, 2.0, 2.0), WARNA_CAHAYA)
-		draw_circle(Vector2.ZERO, 4.0, WARNA_BESI)
-		draw_circle(Vector2.ZERO, 3.0, WARNA_KELULI)
-		draw_circle(Vector2.ZERO, 1.6, WARNA_CAHAYA)
+		# Bila hidup: halo biru nipis di sekeliling pangkal, macam menyala.
+		if aktif:
+			draw_circle(Vector2.ZERO, 6.2, Color(0.42, 0.86, 1.0, 0.18))
+			draw_circle(Vector2.ZERO, 4.9, Color(0.42, 0.86, 1.0, 0.22))
+		var warna_besi: Color = WARNA_BESI if aktif else Color(0.16, 0.17, 0.20, 1.0)
+		var warna_keluli: Color = WARNA_KELULI if aktif else Color(0.28, 0.30, 0.33, 1.0)
+		var warna_cahaya: Color = WARNA_CAHAYA if aktif else Color(0.33, 0.35, 0.38, 1.0)
+		draw_rect(Rect2(-1.5, -PANJANG_LARAS, 3.0, PANJANG_LARAS), warna_besi)
+		draw_rect(Rect2(-1.0, -PANJANG_LARAS + 1.0, 2.0, PANJANG_LARAS - 1.0), warna_keluli)
+		draw_rect(Rect2(-1.0, -PANJANG_LARAS - 2.0, 2.0, 2.0), warna_cahaya)
+		draw_circle(Vector2.ZERO, 4.0, warna_besi)
+		draw_circle(Vector2.ZERO, 3.0, warna_keluli)
+		draw_circle(Vector2.ZERO, 1.6, warna_cahaya)
 
-const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
 const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 
@@ -155,11 +172,21 @@ var _sprite: Sprite2D = null
 var _menara: Array[MenaraRailgun] = []
 var _ekzos: ApiEkzos = null
 var _lapis: CanvasLayer = null
-var _menu: PanelContainer = null
 var _butang_board: Button = null
-var _butang_keluar: Button = null
-var masa_ketikan_terakhir: float = 0.0
-const SELA_MASA_MINIMUM: float = 0.2
+var _butang_railgun: Button = null
+## Rail gun hidup atau mati. Butang toggle mengubah nilai ini.
+var _railgun_aktif: bool = true
+# Simpan keadaan UI terakhir supaya gaya butang tidak dibina semula tiap frame.
+var _ui_dekat: bool = false
+var _ui_dipandu: bool = false
+var _ui_railgun: bool = true
+
+const IKON_BOARD: Texture2D = preload("res://scene/ui/board_icon.svg")
+const IKON_UNBOARD: Texture2D = preload("res://scene/ui/unboard_icon.svg")
+const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
+const WARNA_BOARD := Color(0.37, 0.83, 1.0)
+const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
+const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
 
 # Keadaan kawalan sentuh, sama seperti AstroBaseState.
 var _touches: Dictionary = {}
@@ -195,8 +222,8 @@ func _ready() -> void:
 	_lapis.layer = 10
 	add_child(_lapis)
 
-	_bina_menu()
-	_bina_butang_keluar()
+	_bina_butang_sisi()
+	_segarkan_butang()
 
 func _bina_menara() -> void:
 	_menara.clear()
@@ -204,6 +231,7 @@ func _bina_menara() -> void:
 		var menara := MenaraRailgun.new()
 		menara.name = "RailgunKiri" if tanda < 0.0 else "RailgunKanan"
 		menara.position = Vector2(jarak_menara * tanda, 0.0)
+		menara.set_aktif(_railgun_aktif)
 		_badan.add_child(menara)
 		_menara.append(menara)
 
@@ -213,88 +241,113 @@ func _bina_ekzos() -> void:
 	_ekzos.panjang_maks = panjang_ekzos
 	_badan.add_child(_ekzos)
 
-func _bina_menu() -> void:
-	_menu = PanelContainer.new()
-	_menu.name = "MenuUI"
-	_menu.custom_minimum_size = Vector2(140.0, 0.0)
-	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_menu.visible = false
-	TemaPerabot.pasang(_menu)
-	_lapis.add_child(_menu)
-
-	var susun := VBoxContainer.new()
-	susun.add_theme_constant_override("separation", 4)
-	_menu.add_child(susun)
-
-	var tajuk := Label.new()
-	tajuk.text = "Small Spaceship"
-	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tajuk.add_theme_font_size_override("font_size", 10)
-	susun.add_child(tajuk)
-
-	_butang_board = Button.new()
-	_butang_board.name = "ButangBoard"
-	_butang_board.text = "Board"
-	_butang_board.pressed.connect(_naik)
-	susun.add_child(_butang_board)
-
-	var tutup := Button.new()
-	tutup.text = "Close"
-	tutup.pressed.connect(_tutup_menu)
-	susun.add_child(tutup)
-
-	if Sfx != null and Sfx.has_method("pasang_klik"):
-		Sfx.pasang_klik(_menu)
-
-func _bina_butang_keluar() -> void:
-	_butang_keluar = Button.new()
-	_butang_keluar.name = "ButangKeluar"
-	_butang_keluar.text = "Exit"
-	_butang_keluar.custom_minimum_size = Vector2(48.0, 22.0)
-	_butang_keluar.position = Vector2(8.0, 8.0)
-	_butang_keluar.visible = false
-	_butang_keluar.pressed.connect(_keluar)
-	_lapis.add_child(_butang_keluar)
-
 # ----------------------------------------------------------
-# SENTUH KAPAL UNTUK MENU
+# BUTANG SISI: ikon kapal dan kawalan kapal (menegak)
 # ----------------------------------------------------------
-func _input(event: InputEvent) -> void:
+# Satu lajur menegak di tepi kanan skrin. Butang atas ialah ikon kapal
+# (naik/keluar). Butang di bawahnya muncul hanya semasa memandu.
+func _bina_butang_sisi() -> void:
+	var kolum := VBoxContainer.new()
+	kolum.name = "ButangSisi"
+	kolum.anchor_left = 1.0
+	kolum.anchor_right = 1.0
+	kolum.anchor_top = 0.20
+	kolum.anchor_bottom = 0.20
+	kolum.offset_left = -58.0
+	kolum.offset_right = -12.0
+	kolum.grow_vertical = Control.GROW_DIRECTION_END
+	kolum.add_theme_constant_override("separation", 10)
+	kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lapis.add_child(kolum)
+
+	_butang_board = _buat_butang("ButangBoard", IKON_BOARD)
+	_butang_board.pressed.connect(_togol_board)
+	kolum.add_child(_butang_board)
+
+	_butang_railgun = _buat_butang("ButangRailgun", IKON_RAILGUN)
+	_butang_railgun.visible = false
+	_butang_railgun.pressed.connect(_togol_railgun)
+	kolum.add_child(_butang_railgun)
+
+func _buat_butang(nama: String, ikon: Texture2D) -> Button:
+	var butang := Button.new()
+	butang.name = nama
+	butang.icon = ikon
+	butang.expand_icon = true
+	butang.flat = true
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.custom_minimum_size = Vector2(46.0, 46.0)
+	return butang
+
+# Gaya butang: menyala = sempadan terang + cahaya, mati = kelabu malap.
+func _gaya_butang(warna: Color, menyala: bool) -> StyleBoxFlat:
+	var gaya := StyleBoxFlat.new()
+	gaya.set_border_width_all(2)
+	gaya.set_corner_radius_all(10)
+	gaya.set_content_margin_all(8.0)
+	if menyala:
+		gaya.bg_color = Color(0.06, 0.16, 0.24, 0.85)
+		gaya.border_color = warna
+		gaya.shadow_color = Color(warna.r, warna.g, warna.b, 0.45)
+		gaya.shadow_size = 7
+	else:
+		gaya.bg_color = Color(0.05, 0.06, 0.08, 0.7)
+		gaya.border_color = Color(0.32, 0.36, 0.40, 0.85)
+	return gaya
+
+func _letak_gaya(butang: Button, warna: Color, menyala: bool) -> void:
+	butang.add_theme_stylebox_override("normal", _gaya_butang(warna, menyala))
+	butang.add_theme_stylebox_override("hover", _gaya_butang(warna, menyala))
+	butang.add_theme_stylebox_override("pressed", _gaya_butang(warna.darkened(0.2), menyala))
+	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	butang.modulate = Color.WHITE if menyala else Color(1.0, 1.0, 1.0, 0.62)
+
+# Kemas kini rupa butang ikut keadaan semasa.
+func _segarkan_butang() -> void:
+	_ui_dekat = _dekat_pemain()
+	_ui_dipandu = _dipandu
+	_ui_railgun = _railgun_aktif
+	if _butang_board != null and is_instance_valid(_butang_board):
+		_butang_board.visible = _dipandu or _ui_dekat
+		_butang_board.icon = IKON_UNBOARD if _dipandu else IKON_BOARD
+		_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true)
+	if _butang_railgun != null and is_instance_valid(_butang_railgun):
+		_butang_railgun.visible = _dipandu
+		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
+
+# Butang ikon yang sama untuk naik dan keluar.
+func _togol_board() -> void:
 	if _dipandu:
+		_keluar()
+	else:
+		_naik()
+
+# Hidup/matikan rail gun. Bila mati, menara tidak menyala dan tidak menembak.
+func _togol_railgun() -> void:
+	_railgun_aktif = not _railgun_aktif
+	for menara in _menara:
+		if is_instance_valid(menara):
+			menara.set_aktif(_railgun_aktif)
+	if not _railgun_aktif:
+		_musuh = null
+	_segarkan_butang()
+	if _railgun_aktif:
+		Sfx.mainkan("railgun_on", -6.0)
+	else:
+		Sfx.mainkan("railgun_off", -6.0)
+
+# Butang hanya nampak bila pemain dekat kapal (atau sedang memandu).
+func _process(_delta: float) -> void:
+	if _butang_board == null or not is_instance_valid(_butang_board):
 		return
-	var tap: bool = (event is InputEventScreenTouch and event.pressed) \
-		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
-	if not tap:
-		return
-	if _menu != null and _menu.visible:
-		return
-	var kawalan := get_viewport().gui_get_hovered_control()
-	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-		return
-	if not _dekat_pemain() or not _tap_kapal(event.position):
-		return
-	var masa := Time.get_ticks_msec() / 1000.0
-	if masa - masa_ketikan_terakhir < SELA_MASA_MINIMUM:
-		return
-	masa_ketikan_terakhir = masa
-	_menu.visible = true
-	Sfx.mainkan("menu_fabrikasi", -7.0)
-	get_viewport().set_input_as_handled()
+	var dekat: bool = _dekat_pemain()
+	if dekat != _ui_dekat or _dipandu != _ui_dipandu or _railgun_aktif != _ui_railgun:
+		_segarkan_butang()
 
 func _dekat_pemain() -> bool:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	return pemain != null and is_instance_valid(pemain) \
 		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
-
-func _tap_kapal(pos_skrin: Vector2) -> bool:
-	var dunia: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
-	return Rect2(global_position - Vector2(22.0, 22.0), Vector2(44.0, 44.0)).has_point(dunia)
-
-func _tutup_menu() -> void:
-	_menu.visible = false
-	Sfx.mainkan("menu_tutup", -7.0)
 
 # ----------------------------------------------------------
 # NAIK / KELUAR
@@ -306,8 +359,7 @@ func _naik() -> void:
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	_dipandu = true
-	_menu.visible = false
-	_butang_keluar.visible = true
+	_butang_board.visible = true
 	pemain.visible = false
 	pemain.velocity = Vector2.ZERO
 	if _mesin_state != null:
@@ -316,8 +368,8 @@ func _naik() -> void:
 	_kosongkan_sentuhan()
 	_ikut_pemain()
 	_masa_tembak = 0.0
-	Sfx.mainkan("menu_tutup", -7.0)
-	Sfx.mainkan_di("kapal_enjin", global_position, -6.0)
+	_segarkan_butang()
+	Sfx.mainkan("kapal_board", -6.0)
 	set_physics_process(true)
 	set_process_unhandled_input(true)
 
@@ -325,7 +377,7 @@ func _keluar() -> void:
 	_dipandu = false
 	_musuh = null
 	_kosongkan_sentuhan()
-	_butang_keluar.visible = false
+	_segarkan_butang()
 	set_physics_process(false)
 	set_process_unhandled_input(false)
 	if _pemain != null and is_instance_valid(_pemain):
@@ -335,7 +387,7 @@ func _keluar() -> void:
 		if _mesin_state != null:
 			_mesin_state.set_process_unhandled_input(true)
 			_mesin_state.set_physics_process(true)
-	Sfx.mainkan("menu_tutup", -7.0)
+	Sfx.mainkan("kapal_unboard", -6.0)
 
 func _ikut_pemain() -> void:
 	if _pemain != null and is_instance_valid(_pemain):
@@ -457,13 +509,16 @@ func _physics_process(delta: float) -> void:
 
 	# Senjata: dua menara rail gun berpusing 360 darjah. Tembak hanya bila ada
 	# musuh dalam jarak dan laluan lurus bebas dinding.
-	if _masa_tembak > 0.0:
-		_masa_tembak -= delta
-	_musuh = _cari_musuh()
-	_halakan_menara(delta)
-	if is_instance_valid(_musuh) and _masa_tembak <= 0.0:
-		if _tembak(_musuh):
-			_masa_tembak = sela_tembakan
+	if _railgun_aktif:
+		if _masa_tembak > 0.0:
+			_masa_tembak -= delta
+		_musuh = _cari_musuh()
+		_halakan_menara(delta)
+		if is_instance_valid(_musuh) and _masa_tembak <= 0.0:
+			if _tembak(_musuh):
+				_masa_tembak = sela_tembakan
+	else:
+		_musuh = null
 
 	_ikut_pemain()
 
