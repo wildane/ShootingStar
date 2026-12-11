@@ -7,6 +7,28 @@ extends Node2D
 ## joystick sentuh, klik/tap untuk gerak, dan WASD. Butang Exit di penjuru
 ## kiri atas mengeluarkan pemain semula.
 
+## Kilat kecil di hujung laras. Ia menyala sekejap kemudian hilang sendiri.
+class KilatMuncung:
+	extends Node2D
+
+	const WARNA_TERAS := Color(1.0, 1.0, 1.0, 1.0)
+	const WARNA_CAHAYA := Color(0.45, 0.88, 1.0, 0.85)
+
+	func _draw() -> void:
+		# Bintang kecil yang menghala ke hadapan laras (-Y).
+		draw_line(Vector2(0.0, 5.0), Vector2(0.0, -6.0), WARNA_TERAS, 1.4)
+		draw_line(Vector2(-4.0, 2.0), Vector2(4.0, -2.0), WARNA_CAHAYA, 1.2)
+		draw_line(Vector2(-2.5, 4.0), Vector2(2.5, -1.0), WARNA_CAHAYA, 1.2)
+		draw_circle(Vector2(0.0, 0.0), 2.2, WARNA_CAHAYA)
+
+	func nyala() -> void:
+		scale = Vector2(1.3, 1.3)
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(self, "scale", Vector2(0.3, 0.3), 0.12)
+		tw.tween_property(self, "modulate:a", 0.0, 0.12)
+		tw.chain().tween_callback(queue_free)
+
 ## Menara rail gun kecil: pangkal bulat dan laras panjang. Ia berpusing bebas
 ## 360 darjah untuk menghala ke musuh.
 class MenaraRailgun:
@@ -17,15 +39,25 @@ class MenaraRailgun:
 	const WARNA_KELULI := Color(0.44, 0.48, 0.55, 1.0)
 	const WARNA_CAHAYA := Color(0.42, 0.86, 1.0, 1.0)
 
-	## Halakan laras ke arah unit. Laras menghala ke -Y dalam ruang tempatan.
-	func halakan(arah: Vector2, delta: float, kelajuan: float) -> void:
-		if arah.length() < 0.001:
-			return
-		rotation = lerp_angle(rotation, arah.angle() + PI * 0.5, clampf(kelajuan * delta, 0.0, 1.0))
+	## Halakan laras ke sudut tempatan yang diberi. Laras menghala ke -Y.
+	func halakan_rot(sudut: float, delta: float, kelajuan: float) -> void:
+		rotation = lerp_angle(rotation, sudut, clampf(kelajuan * delta, 0.0, 1.0))
+
+	## Arah laras dalam ruang tempatan menara (-Y) ditukar ke arah dunia.
+	func arah_laras() -> Vector2:
+		return Vector2.UP.rotated(global_rotation)
 
 	## Titik hujung laras dalam koordinat dunia.
 	func muncung() -> Vector2:
 		return to_global(Vector2(0.0, -PANJANG_LARAS))
+
+	## Kilat kecil di hujung laras.
+	func kilat() -> void:
+		var kesan := KilatMuncung.new()
+		kesan.name = "KilatMuncung"
+		kesan.position = Vector2(0.0, -PANJANG_LARAS - 1.0)
+		add_child(kesan)
+		kesan.nyala()
 
 	func _draw() -> void:
 		draw_rect(Rect2(-1.5, -PANJANG_LARAS, 3.0, PANJANG_LARAS), WARNA_BESI)
@@ -68,6 +100,9 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 @export var jarak_menara: float = 8.0
 ## Kelajuan menara berpusing menuju musuh.
 @export var kelajuan_pusing_menara: float = 12.0
+## Laras mesti dalam sudut ini (darjah) sebelum menembak. Ini menjamin muncung
+## dan peluru menghala ke arah yang sama.
+@export var toleransi_laras: float = 6.0
 
 ## Jarak sentuh pemain ke kapal untuk menu boleh dibuka.
 const JARAK_DEKAT: float = 56.0
@@ -376,8 +411,8 @@ func _physics_process(delta: float) -> void:
 	_musuh = _cari_musuh()
 	_halakan_menara(delta)
 	if is_instance_valid(_musuh) and _masa_tembak <= 0.0:
-		_masa_tembak = sela_tembakan
-		_tembak(_musuh)
+		if _tembak(_musuh):
+			_masa_tembak = sela_tembakan
 
 	_ikut_pemain()
 
@@ -393,10 +428,16 @@ func _halakan_menara(delta: float) -> void:
 	for menara in _menara:
 		if not is_instance_valid(menara):
 			continue
+		var sasaran_arah: Vector2 = _arah_hadapan()
 		if is_instance_valid(_musuh):
-			menara.halakan(_musuh.global_position - menara.global_position, delta, kelajuan_pusing_menara)
-		else:
-			menara.halakan(_arah_hadapan(), delta, kelajuan_pusing_menara)
+			sasaran_arah = _musuh.global_position - menara.global_position
+		if sasaran_arah.length() < 0.001:
+			continue
+		# rotation menara adalah tempatan kepada badan, jadi tolak putaran badan.
+		var sudut: float = sasaran_arah.angle() + PI * 0.5
+		if _badan != null:
+			sudut -= _badan.rotation
+		menara.halakan_rot(sudut, delta, kelajuan_pusing_menara)
 
 # Musuh terdekat dalam detection_range dengan laluan lurus bebas dinding.
 # Pandangan 360 darjah kerana menara rail gun boleh berpusing penuh.
@@ -427,25 +468,34 @@ func _laluan_jelas(musuh: Node2D) -> bool:
 	var kena = hasil.get("collider")
 	return kena == musuh or (kena != null and kena.get_parent() == musuh)
 
-func _tembak(musuh: Node2D) -> void:
+## Tembak satu peluru dari setiap menara yang larasnya sudah menghala ke musuh.
+## Peluru ikut arah laras, jadi muncung dan peluru sentiasa searah.
+## Pulangkan true kalau sekurang-kurangnya satu peluru keluar.
+func _tembak(musuh: Node2D) -> bool:
 	var induk: Node = get_tree().current_scene
 	if induk == null:
 		induk = get_parent()
 	if induk == null:
-		return
-	var arah_ganti: Vector2 = (musuh.global_position - global_position).normalized()
-	if arah_ganti == Vector2.ZERO:
-		arah_ganti = _arah_hadapan()
-	# Satu peluru dari muncung setiap menara rail gun.
+		return false
+	var ditembak: bool = false
 	for menara in _menara:
 		if not is_instance_valid(menara):
 			continue
 		var muncung: Vector2 = menara.muncung()
-		# Setiap peluru menghala ke musuh dari muncungnya sendiri supaya tepat
-		# walaupun musuh kecil, sama seperti peluru dron.
-		var arah: Vector2 = (musuh.global_position - muncung).normalized()
+		var arah_laras: Vector2 = menara.arah_laras()
+		var ke_musuh: Vector2 = musuh.global_position - muncung
+		if ke_musuh.length() < 0.001:
+			continue
+		# Jangan tembak selagi laras belum menghala ke musuh. Ini elak peluru
+		# keluar ke arah lain daripada muncung.
+		if absf(arah_laras.angle_to(ke_musuh)) > deg_to_rad(toleransi_laras):
+			continue
 		var peluru = PELURU.instantiate()
 		induk.add_child(peluru)
 		peluru.global_position = muncung
-		peluru.arah = arah if arah != Vector2.ZERO else arah_ganti
-	Sfx.mainkan_di("kapal_tembak", global_position, -9.0)
+		peluru.arah = arah_laras
+		menara.kilat()
+		ditembak = true
+	if ditembak:
+		Sfx.mainkan_di("kapal_tembak", global_position, -9.0)
+	return ditembak
