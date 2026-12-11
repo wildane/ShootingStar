@@ -37,6 +37,14 @@ const SELA_MASA_MINIMUM: float = 0.2
 ## Panel baiki di atas butang menu (kelihatan hanya bila inverter rosak).
 var _panel_repair = null
 
+## Kad kuasa dalam menu: angka guna/bekalan/baki, kiraan panel solar yang
+## tersambung, dan senarai perabot yang menerima kuasa dari inverter ini.
+var _kad_kuasa: VBoxContainer = null
+var _label_ringkasan: Label = null
+var _senarai_perabot: VBoxContainer = null
+var _baris_perabot: Array[Dictionary] = []
+var _tandatangan_perabot: String = "<belum>"
+
 var masa_semakan_terakhir: float = 0.0
 const SELA_MASA_SEMAKAN: float = 0.15
 
@@ -79,6 +87,7 @@ func _ready():
 	if bt_tutup: bt_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if bt_demo: bt_demo.pressed.connect(_on_butang_demolish_pressed)
 	_bina_panel_repair()
+	_bina_kad_kuasa()
 
 	_grid_kotor = true
 	_kemas_kini_paparan_skrin()
@@ -116,6 +125,193 @@ func _kemas_kini_paparan_skrin() -> void:
 	if baki_tenaga < 0: bacaan_kuasa.modulate = warna_overload
 	elif baki_tenaga == 0 and total_power_supply == 0: bacaan_kuasa.modulate = warna_kosong
 	else: bacaan_kuasa.modulate = warna_selamat
+	_kemas_kini_kad_kuasa()
+
+# =========================
+# Kad kuasa dalam menu inverter
+# =========================
+# Baris pertama: kuasa digunakan, kuasa tersedia, baki yang tidak digunakan,
+# dan bilangan panel solar yang tersambung. Di bawahnya: setiap perabot yang
+# menerima kuasa dari inverter ini, dengan ikon sprite perabot itu.
+func _bina_kad_kuasa() -> void:
+	if _kad_kuasa != null and is_instance_valid(_kad_kuasa):
+		return
+	var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
+	if menu_ui == null:
+		return
+	var vbox := menu_ui.get_node_or_null("VBoxContainer")
+	if vbox == null:
+		return
+
+	_kad_kuasa = VBoxContainer.new()
+	_kad_kuasa.name = "KadKuasa"
+	_kad_kuasa.add_theme_constant_override("separation", 1)
+	vbox.add_child(_kad_kuasa)
+	vbox.move_child(_kad_kuasa, 1)
+
+	_label_ringkasan = Label.new()
+	_label_ringkasan.name = "RingkasanKuasa"
+	_label_ringkasan.add_theme_font_size_override("font_size", 8)
+	_kad_kuasa.add_child(_label_ringkasan)
+
+	_senarai_perabot = VBoxContainer.new()
+	_senarai_perabot.name = "SenaraiPerabot"
+	_senarai_perabot.add_theme_constant_override("separation", 1)
+	_kad_kuasa.add_child(_senarai_perabot)
+
+
+func _kemas_kini_kad_kuasa() -> void:
+	if not is_instance_valid(_label_ringkasan):
+		return
+	var guna := int(roundf(total_power_requirement))
+	var ada := int(roundf(total_power_supply))
+	var baki := int(roundf(baki_tenaga))
+	var solar := _bilangan_solar_tersambung()
+	_label_ringkasan.text = "Power used: %dW\nPower available: %dW\nPower balance: %dW\nSolar panels: %d" % [guna, ada, baki, solar]
+	_label_ringkasan.add_theme_color_override("font_color", _warna_ringkasan())
+	_kemas_kini_senarai_perabot()
+
+
+func _warna_ringkasan() -> Color:
+	if total_power_supply <= 0.0:
+		return warna_kosong
+	if baki_tenaga < 0.0:
+		return warna_overload
+	return warna_selamat
+
+
+func _bilangan_solar_tersambung() -> int:
+	var tree := get_tree()
+	if tree == null:
+		return 0
+	var bilangan := 0
+	for solar in tree.get_nodes_in_group("SolarModule"):
+		if is_instance_valid(solar) and "inverter_pembeli" in solar and solar.inverter_pembeli == self:
+			bilangan += 1
+	return bilangan
+
+
+# Perabot yang memang menerima kuasa dari inverter ini (PowerGrid memberi
+# pembekal rangkaian pertama, jadi ia sama dengan senarai yang menyala).
+func _perabot_tersambung() -> Array:
+	var hasil: Array = []
+	var tree := get_tree()
+	if tree == null:
+		return hasil
+	for perabot in tree.get_nodes_in_group("Furniture"):
+		if not is_instance_valid(perabot) or perabot.is_queued_for_deletion():
+			continue
+		if not ("power_required" in perabot):
+			continue
+		var pembekal = perabot.inverter_pembekal if "inverter_pembekal" in perabot else null
+		if pembekal != self:
+			continue
+		hasil.append(perabot)
+	hasil.sort_custom(func(a, b): return _nama_perabot(a) < _nama_perabot(b))
+	return hasil
+
+
+func _kemas_kini_senarai_perabot() -> void:
+	if not is_instance_valid(_senarai_perabot):
+		return
+	var senarai := _perabot_tersambung()
+	var cap := ""
+	for p in senarai:
+		cap += "%d|" % p.get_instance_id()
+	if cap != _tandatangan_perabot:
+		_tandatangan_perabot = cap
+		for anak in _senarai_perabot.get_children():
+			_senarai_perabot.remove_child(anak)
+			anak.queue_free()
+		_baris_perabot.clear()
+		if senarai.is_empty():
+			var kosong := Label.new()
+			kosong.name = "TiadaPerabot"
+			kosong.text = "No furniture connected"
+			kosong.add_theme_font_size_override("font_size", 7)
+			_senarai_perabot.add_child(kosong)
+		else:
+			for p in senarai:
+				_baris_perabot.append(_bina_baris_perabot(p))
+
+	# Watt dan status boleh berubah tanpa senarai berubah.
+	for baris in _baris_perabot:
+		var perabot: Node = baris["perabot"]
+		if not is_instance_valid(perabot):
+			continue
+		var perlu := int(roundf(float(perabot.power_required)))
+		var hidup: bool = "has_power" in perabot and bool(perabot.has_power)
+		var label_watt: Label = baris["watt"]
+		var label_status: Label = baris["status"]
+		label_watt.text = "%dW" % perlu
+		label_status.text = "ON" if hidup else "OFF"
+		label_status.add_theme_color_override("font_color", warna_selamat if hidup else warna_kosong)
+
+
+func _bina_baris_perabot(perabot: Node) -> Dictionary:
+	var baris := HBoxContainer.new()
+	baris.name = "Perabot_" + str(perabot.name)
+	baris.add_theme_constant_override("separation", 3)
+
+	var ikon := TextureRect.new()
+	ikon.custom_minimum_size = Vector2(12, 12)
+	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon.texture = _ikon_perabot(perabot)
+	baris.add_child(ikon)
+
+	var label_nama := Label.new()
+	label_nama.text = _nama_perabot(perabot)
+	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nama.clip_text = true
+	label_nama.add_theme_font_size_override("font_size", 7)
+	baris.add_child(label_nama)
+
+	var label_watt := Label.new()
+	label_watt.add_theme_font_size_override("font_size", 7)
+	baris.add_child(label_watt)
+
+	var label_status := Label.new()
+	label_status.custom_minimum_size = Vector2(20, 0)
+	label_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label_status.add_theme_font_size_override("font_size", 7)
+	baris.add_child(label_status)
+
+	_senarai_perabot.add_child(baris)
+	return {"perabot": perabot, "watt": label_watt, "status": label_status}
+
+
+# Ikon perabot: tekstur Sprite2D yang sama dengan rupa perabot di dunia.
+func _ikon_perabot(perabot: Node) -> Texture2D:
+	var sprite = perabot.get("sprite")
+	if sprite is Sprite2D and (sprite as Sprite2D).texture != null:
+		return (sprite as Sprite2D).texture
+	var anak := perabot.get_node_or_null("Sprite2D")
+	if anak is Sprite2D:
+		return (anak as Sprite2D).texture
+	return null
+
+
+# Nama perabot: guna nama_bangunan bila ada, jika tidak nama fail scene
+# ("ResearchTable_Actual.tscn" -> "Research Table").
+func _nama_perabot(perabot: Node) -> String:
+	if "nama_bangunan" in perabot:
+		var nama := str(perabot.nama_bangunan).strip_edges()
+		if not nama.is_empty():
+			return nama
+	var pangkal := str(perabot.scene_file_path).get_file().get_basename()
+	pangkal = pangkal.trim_suffix("_Actual").trim_suffix("Actual")
+	var teks := ""
+	for i in pangkal.length():
+		var huruf := pangkal[i]
+		if i > 0 and huruf == huruf.to_upper() and huruf != huruf.to_lower():
+			var sebelum := pangkal[i - 1]
+			if sebelum == sebelum.to_lower() and sebelum != sebelum.to_upper():
+				teks += " "
+		teks += huruf
+	teks = teks.strip_edges()
+	return teks if not teks.is_empty() else "Furniture"
+
 
 func _kemas_kini_status_perabot_tiada_kuasa() -> void:
 	for perabot in get_tree().get_nodes_in_group("Furniture"):
@@ -197,6 +393,7 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 			if menu_ui.visible:
 				Sfx.mainkan("menu_inverter", -7.0)
 				_segarkan_repair()
+				_kemas_kini_kad_kuasa()
 		get_viewport().set_input_as_handled()
 
 func _on_butang_tutup_pressed():
