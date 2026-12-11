@@ -110,11 +110,9 @@ var _jumlah_batch: int = 0
 var _unit_selesai: int = 0
 
 # Hasil craft disimpan di inventori perabot ini dahulu, bukan terus ke beg.
-# Pemain sentuh ikon hasil dua kali untuk ambil ke dalam beg.
+# Pemain sentuh ikon hasil untuk ambil ke dalam beg.
 var inventori_perabot: Array[Dictionary] = []
 var _hasil_slot: Array[Dictionary] = []
-var _hasil_terakhir: int = -1
-var _hasil_masa_terakhir: float = -1.0
 var butang_maks: Button = null
 # Cincin kemajuan di atas relau (ikon item + "1/7")
 var _bulatan: Node2D = null
@@ -731,7 +729,7 @@ func _bina_hasil_perabot() -> void:
 		slot.name = "SlotHasil%d" % i
 		slot.custom_minimum_size = Vector2(21, 17)
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
-		slot.tooltip_text = "Touch twice to take"
+		slot.tooltip_text = "Touch to take"
 		slot.gui_input.connect(_on_slot_hasil_input.bind(i))
 		var gaya := StyleBoxFlat.new()
 		gaya.bg_color = Color(0.043, 0.10, 0.15, 0.92)
@@ -776,13 +774,6 @@ func _bina_hasil_perabot() -> void:
 		baris.add_child(slot)
 		_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
 
-	var petunjuk := Label.new()
-	petunjuk.text = "x2 tap"
-	petunjuk.add_theme_font_size_override("font_size", 5)
-	petunjuk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	petunjuk.add_theme_color_override("font_color", Color(0.45, 0.6, 0.7, 1))
-	baris.add_child(petunjuk)
-
 	vbox.add_child(baris)
 	var senarai := vbox.get_node_or_null("SenaraiResipi")
 	if senarai:
@@ -819,19 +810,13 @@ func _kemas_kini_hasil() -> void:
 		var bil: Label = _hasil_slot[i]["bil"]
 		bil.text = str(int(barang.get("kuantiti", 0)))
 
-# Sentuh dua kali ikon hasil untuk pindahkan semua barang ke dalam beg.
+# Satu sentuh ikon hasil terus pindahkan semua barang ke dalam beg.
 func _on_slot_hasil_input(event: InputEvent, indeks: int) -> void:
 	var sentuh: bool = event is InputEventScreenTouch and event.pressed
 	var klik: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
-	if not (sentuh or klik) or indeks < 0 or indeks >= inventori_perabot.size():
+	if not (sentuh or klik):
 		return
-	var masa := Time.get_ticks_msec() / 1000.0
-	if _hasil_terakhir == indeks and masa - _hasil_masa_terakhir <= 0.4:
-		_hasil_terakhir = -1
-		_ambil_hasil(indeks)
-		return
-	_hasil_terakhir = indeks
-	_hasil_masa_terakhir = masa
+	_ambil_hasil(indeks)
 
 func _ambil_hasil(indeks: int) -> void:
 	if indeks < 0 or indeks >= inventori_perabot.size():

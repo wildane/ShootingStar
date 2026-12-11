@@ -98,6 +98,10 @@ var _butang_craft: Button = null
 var _panel_repair = null
 var _pilihan_craft: int = 0
 var _cache_ikon: Dictionary = {}
+# Hasil craft disimpan di inventori perabot ini dahulu, bukan terus ke beg.
+# Pemain sentuh ikon hasil untuk ambil ke dalam beg.
+var inventori_perabot: Array[Dictionary] = []
+var _hasil_slot: Array[Dictionary] = []
 func _ready():
 	# 1. Masuk group perabot
 	add_to_group("Furniture") 
@@ -291,6 +295,8 @@ func _bina_kandungan_craft(vbox: Node) -> void:
 	var senarai := _semua_resipi()
 	for i in senarai.size():
 		_senarai_kad.add_child(_bina_kad(i, senarai[i]))
+
+	_bina_hasil_perabot()
 
 	# Kotak maklumat dron terpilih: stats + keterangan (boleh scroll).
 	var kotak_info := PanelContainer.new()
@@ -530,7 +536,15 @@ func _bilangan_dalam_beg(id_item: String) -> int:
 
 
 func _sudah_punya(id_item: String) -> bool:
-	return _bilangan_dalam_beg(id_item) > 0
+	return _bilangan_dalam_beg(id_item) > 0 or _bilangan_di_perabot(id_item) > 0
+
+# Bilangan barang jenis ini yang masih menunggu di inventori perabot.
+func _bilangan_di_perabot(id_item: String) -> int:
+	var jumlah := 0
+	for barang in inventori_perabot:
+		if str(barang.get("id", "")) == id_item:
+			jumlah += int(barang.get("kuantiti", 0))
+	return jumlah
 
 
 # Resipi boleh diulang walaupun barangnya sudah ada (contoh: Magnetic Shield
@@ -566,6 +580,7 @@ func _bahan_cukup(resipi: Dictionary) -> bool:
 func _kemas_kini_craft() -> void:
 	if is_instance_valid(_panel_repair):
 		_panel_repair.segarkan()
+	_kemas_kini_hasil()
 	if _kotak_craft == null or _kad_dron.is_empty():
 		return
 
@@ -585,7 +600,7 @@ func _kemas_kini_craft() -> void:
 			ikon_keluar.self_modulate = Color(0.35, 1.0, 0.45) if sudah else resipi["warna"]
 		var kiraan: Label = kad["label_keluar"]
 		if kiraan:
-			kiraan.text = str(_bilangan_dalam_beg(str(resipi["id"])))
+			kiraan.text = str(_bilangan_dalam_beg(str(resipi["id"])) + _bilangan_di_perabot(str(resipi["id"])))
 
 		var bahan: Array = resipi["bahan"]
 		for j in kad["slot_bahan"].size():
@@ -663,33 +678,168 @@ func _on_butang_craft_pressed() -> void:
 		_tulis_info("Not enough materials for " + str(resipi["nama"]))
 		return
 
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv == null:
-		print("Fabricator: InventoryManager tidak dijumpai!")
-		return
-
 	# 1. Potong bahan (beg dulu, kemudian Storage dalam zon bina yang sama)
 	if not BahanBinaan.tolak_bahan(self, resipi["bahan"]):
 		return
 
-	# 2. Masukkan hasil ke dalam beg (dron membuka pilihan dron di HUD).
-	# Resipi boleh tetapkan "hasil" untuk keluarkan lebih dari satu unit;
-	# tambah_item hanya menambah 1 setiap panggilan, jadi ulang ikut jumlah.
-	var jumlah_hasil: int = maxi(int(resipi.get("hasil", 1)), 1)
-	var ikon_hasil: Texture2D = _ikon_resipi(resipi)
-	for n in jumlah_hasil:
-		inv.tambah_item({
-			"id": resipi["id"],
-			"nama": resipi["nama"],
-			"ikon": ikon_hasil,
-			"scene_path": resipi["item"],
-		}, true)
-	inv.kemas_kini_selepas_batch()
+	# 2. Hasil masuk inventori perabot dahulu. Pemain ambilnya ke dalam beg
+	# dengan sentuh ikon output.
+	_masukkan_hasil({
+		"id": resipi["id"],
+		"nama": resipi["nama"],
+		"ikon": str(resipi.get("ikon_slot", IKON_DRON)),
+		"scene_path": resipi["item"],
+		"kuantiti": maxi(int(resipi.get("hasil", 1)), 1),
+	})
 
 	_kemas_kini_craft()
 	_tulis_info(str(resipi.get("nota_siap", str(resipi["nama"]) + " crafted! Select it from the drone button.")))
 	print("Fabricator: ", resipi["nama"], " selesai dibuat")
 
+
+# ==========================================================
+# INVENTORI PERABOT (HASIL CRAFT)
+# ==========================================================
+# Baris "Output" di bawah senarai kad. Satu sentuh ikon hasil terus
+# memindahkan semua barang jenis itu ke dalam beg pemain.
+func _bina_hasil_perabot() -> void:
+	if _kotak_craft == null:
+		return
+	var baris := HBoxContainer.new()
+	baris.name = "HasilPerabot"
+	baris.add_theme_constant_override("separation", 2)
+
+	var tajuk := Label.new()
+	tajuk.text = "Output"
+	tajuk.add_theme_font_size_override("font_size", 7)
+	tajuk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tajuk.add_theme_color_override("font_color", Color(0.55, 0.72, 0.82, 1))
+	baris.add_child(tajuk)
+
+	for i in 4:
+		var slot := PanelContainer.new()
+		slot.name = "SlotHasil%d" % i
+		slot.custom_minimum_size = Vector2(21, 17)
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.tooltip_text = "Touch to take"
+		slot.gui_input.connect(_on_slot_hasil_input.bind(i))
+		var gaya := StyleBoxFlat.new()
+		gaya.bg_color = Color(0.043, 0.10, 0.15, 0.92)
+		gaya.border_color = Color(0.36, 0.9, 1, 0.45)
+		gaya.set_border_width_all(1)
+		gaya.set_corner_radius_all(2)
+		slot.add_theme_stylebox_override("panel", gaya)
+
+		var kandungan := Control.new()
+		kandungan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(kandungan)
+
+		var ikon := TextureRect.new()
+		ikon.name = "IkonHasil"
+		ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ikon.offset_left = 1.0
+		ikon.offset_top = 1.0
+		ikon.offset_right = -1.0
+		ikon.offset_bottom = -1.0
+		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		kandungan.add_child(ikon)
+
+		var bil := Label.new()
+		bil.name = "BilanganHasil"
+		bil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		bil.offset_left = -14.0
+		bil.offset_top = -10.0
+		bil.offset_right = -1.0
+		bil.offset_bottom = 1.0
+		bil.add_theme_font_size_override("font_size", 6)
+		bil.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.07, 1))
+		bil.add_theme_constant_override("outline_size", 2)
+		bil.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		bil.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		bil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		kandungan.add_child(bil)
+
+		slot.visible = false
+		baris.add_child(slot)
+		_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
+
+	_kotak_craft.add_child(baris)
+	if _senarai_kad:
+		_kotak_craft.move_child(baris, _senarai_kad.get_index() + 1)
+
+# Masukkan satu produk ke inventori perabot (stack ikut id).
+func _masukkan_hasil(produk: Dictionary) -> void:
+	var id := str(produk["id"])
+	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
+	for barang in inventori_perabot:
+		if str(barang["id"]) == id:
+			barang["kuantiti"] = int(barang["kuantiti"]) + banyak
+			_kemas_kini_hasil()
+			return
+	inventori_perabot.append({
+		"id": id,
+		"nama": str(produk["nama"]),
+		"ikon": str(produk["ikon"]),
+		"scene_path": str(produk.get("scene_path", "")),
+		"kuantiti": banyak,
+	})
+	_kemas_kini_hasil()
+
+func _kemas_kini_hasil() -> void:
+	for i in _hasil_slot.size():
+		var slot: Control = _hasil_slot[i]["slot"]
+		if i >= inventori_perabot.size():
+			slot.visible = false
+			continue
+		var barang: Dictionary = inventori_perabot[i]
+		slot.visible = true
+		var ikon: TextureRect = _hasil_slot[i]["ikon"]
+		ikon.texture = _muat_ikon(str(barang.get("ikon", "")))
+		var bil: Label = _hasil_slot[i]["bil"]
+		bil.text = str(int(barang.get("kuantiti", 0)))
+
+# Satu sentuh ikon hasil terus pindahkan semua barang ke dalam beg.
+func _on_slot_hasil_input(event: InputEvent, indeks: int) -> void:
+	var sentuh: bool = event is InputEventScreenTouch and event.pressed
+	var klik: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	if not (sentuh or klik):
+		return
+	_ambil_hasil(indeks)
+
+func _ambil_hasil(indeks: int) -> void:
+	if indeks < 0 or indeks >= inventori_perabot.size():
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var barang: Dictionary = inventori_perabot[indeks]
+	var ikon: Texture2D = _muat_ikon(str(barang.get("ikon", "")))
+	for _i in int(barang.get("kuantiti", 1)):
+		inv.tambah_item({
+			"id": str(barang["id"]),
+			"nama": str(barang["nama"]),
+			"ikon": ikon,
+			"scene_path": str(barang.get("scene_path", "")),
+		}, true)
+	inventori_perabot.remove_at(indeks)
+	inv.kemas_kini_selepas_batch()
+	_kemas_kini_craft()
+
+# Hasil yang belum diambil mesti ikut tersimpan.
+func get_data_simpanan_tambahan() -> Dictionary:
+	if inventori_perabot.is_empty():
+		return {}
+	return {"fabrikator_hasil": inventori_perabot.duplicate(true)}
+
+func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
+	inventori_perabot.clear()
+	for barang in data.get("fabrikator_hasil", []):
+		if barang is Dictionary and barang.has("id"):
+			inventori_perabot.append(barang.duplicate(true))
+	_kemas_kini_hasil()
 
 func _tulis_info(teks: String) -> void:
 	var adegan := get_tree().current_scene
