@@ -27,6 +27,12 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 @export var papan_kekunci_aktif: bool = true
 
 @export_group("Senjata Kapal")
+## Jarak kapal mengesan musuh. Sama konsep dengan dron: tembak hanya bila
+## ada musuh dalam jarak ini dan laluan lurus tidak terhalang.
+@export var detection_range: float = 220.0
+# Lapisan dinding/pintu (2) dan persekitaran/meteorit (8) menghalang tembakan.
+@export_flags_2d_physics var layers_that_block: int = 2 | 8
+@export_flags_2d_physics var layers_for_enemies: int = 1
 ## Setiap sela ini kapal tembak dua peluru: satu di sebelah kanan, satu di
 ## sebelah kiri. 1.0 = sekali sesaat.
 @export var sela_tembakan: float = 1.0
@@ -55,6 +61,7 @@ var _joystick_arah: Vector2 = Vector2.ZERO
 var _sasaran: Vector2 = Vector2.ZERO
 var _ada_sasaran: bool = false
 var _masa_tembak: float = 0.0
+var _musuh: Node2D = null
 
 func _ready() -> void:
 	add_to_group("Spaceship")
@@ -184,6 +191,7 @@ func _naik() -> void:
 
 func _keluar() -> void:
 	_dipandu = false
+	_musuh = null
 	_kosongkan_sentuhan()
 	_butang_keluar.visible = false
 	set_physics_process(false)
@@ -312,18 +320,50 @@ func _physics_process(delta: float) -> void:
 			_sprite.rotation = lerp_angle(_sprite.rotation,
 				arah.angle() + PI * 0.5, rotation_speed * delta)
 
-	# Senjata: tembak dua peluru pada sela tetap, satu kiri satu kanan.
-	_masa_tembak -= delta
-	if _masa_tembak <= 0.0:
+	# Senjata: hanya tembak bila ada musuh dalam jarak dan laluan jelas.
+	if _masa_tembak > 0.0:
+		_masa_tembak -= delta
+	_musuh = _cari_musuh()
+	if is_instance_valid(_musuh) and _masa_tembak <= 0.0:
 		_masa_tembak = sela_tembakan
-		_tembak()
+		_tembak(_musuh)
 
 	_ikut_pemain()
 
-func _tembak() -> void:
-	var arah: Vector2 = Vector2.UP
-	if _sprite != null:
-		arah = Vector2.UP.rotated(_sprite.rotation)
+# Musuh terdekat dalam detection_range dengan laluan lurus bebas dinding.
+func _cari_musuh() -> Node2D:
+	var terdekat: Node2D = null
+	var jarak_terdekat: float = detection_range
+	for calon in get_tree().get_nodes_in_group("enemy"):
+		if not is_instance_valid(calon) or calon is not Node2D:
+			continue
+		if calon.get("is_dying") == true:
+			continue
+		var jarak: float = global_position.distance_to(calon.global_position)
+		if jarak < jarak_terdekat and _laluan_jelas(calon):
+			jarak_terdekat = jarak
+			terdekat = calon
+	return terdekat
+
+func _laluan_jelas(musuh: Node2D) -> bool:
+	var query := PhysicsRayQueryParameters2D.create(global_position, musuh.global_position)
+	query.collision_mask = layers_that_block | layers_for_enemies
+	query.collide_with_bodies = true
+	query.collide_with_areas = false
+	var hasil := get_world_2d().direct_space_state.intersect_ray(query)
+	if hasil.is_empty():
+		return true
+	var kena = hasil.get("collider")
+	return kena == musuh or (kena != null and kena.get_parent() == musuh)
+
+func _tembak(musuh: Node2D) -> void:
+	# Arah peluru terus ke musuh, sama seperti dron. Muncung tetap di kiri dan
+	# kanan kapal.
+	var arah: Vector2 = (musuh.global_position - global_position).normalized()
+	if arah == Vector2.ZERO:
+		arah = Vector2.UP
+		if _sprite != null:
+			arah = Vector2.UP.rotated(_sprite.rotation)
 	var sisi: Vector2 = Vector2(-arah.y, arah.x)
 	var induk: Node = get_tree().current_scene
 	if induk == null:

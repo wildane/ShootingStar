@@ -4,7 +4,7 @@ extends Area2D
 ## Arah ditetapkan oleh kapal melalui `arah` sebelum peluru bergerak.
 
 @export var speed: float = 340.0
-@export var damage: float = 12.0
+@export var damage: float = 1.0
 @export var max_range: float = 280.0
 
 var arah: Vector2 = Vector2.UP
