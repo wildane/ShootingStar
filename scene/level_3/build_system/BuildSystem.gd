@@ -45,6 +45,7 @@ const NAMA_IKON: Dictionary = {
 	"ChargingStationButton": "Charger",
 	"TurretButton": "Turret",
 	"StorageButton": "Storage",
+	"SpaceFactoryButton": "Factory",
 }
 
 func _tambah_label_ikon() -> void:

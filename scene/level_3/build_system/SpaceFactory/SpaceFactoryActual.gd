@@ -1,0 +1,374 @@
+extends StaticBody2D
+
+## Kilang angkasa (Space Factory).
+##
+## Perabot besar 8x8 tile (128 px) yang diletak di angkasa, sama konsep dengan
+## panel solar (tidak perlu lantai). Pemain boleh berjalan di dalam dewan ini.
+## Konsol di dinding dalam membuka menu blueprint. Bila blueprint dipilih,
+## hologram muncul di ruang bina 5x5 di tengah. Tekan Build untuk menolak bahan,
+## dan selepas kerja bina siap, kapal sebenar muncul di ruang itu.
+
+const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
+const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
+const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
+
+const TEKSTUR := preload("res://scene/level_3/build_system/SpaceFactory/spac_factory.png")
+const TEKSTUR_KONSOL := preload("res://scene/level_3/build_system/SpaceFactory/konsol.png")
+const TEKSTUR_KAPAL := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
+const SCENE_KAPAL := "res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn"
+
+## Saiz dewan (tile 16 px).
+const SAIZ_DEWAN: float = 128.0
+const TEBAL_DINDING: float = 16.0
+## Ruang bina hologram 5x5 tile.
+const SAIZ_RUANG_BINA: float = 80.0
+## Jarak pemain ke konsol untuk menu boleh dibuka.
+const JARAK_KONSOL: float = 90.0
+const MASA_BINA: float = 3.0
+const SELA_BUNYI_KERJA: float = 0.35
+
+## Senarai blueprint yang pemain ada. Buat masa ini semua tersedia; nanti
+## boleh dikunci ikut item blueprint yang dijumpai.
+const BLUEPRINT: Array[Dictionary] = [
+	{
+		"id": "kapal_kecil",
+		"nama": "Small Spaceship",
+		"penerangan": "Small 2x2 ship. Board it to fly around.",
+		"kos": [
+			{"id": "item_0009", "nama": "Steel", "diperlukan": 25},
+			{"id": "item_0003", "nama": "Raw Silica", "diperlukan": 10},
+		],
+	},
+]
+
+var player_dekat: bool = false
+var masa_ketikan_terakhir: float = 0.0
+const SELA_MASA_MINIMUM: float = 0.2
+
+var _lapis: CanvasLayer = null
+var _menu: PanelContainer = null
+var _senarai_blueprint: VBoxContainer = null
+var _butang_bina: Button = null
+var _label_kos: Label = null
+var _bar: ProgressBar = null
+var _pilihan: int = 0
+var _membina: bool = false
+var _kemajuan: float = 0.0
+var _masa_bunyi: float = 0.0
+var _hologram: Sprite2D = null
+var _masa_hologram: float = 0.0
+var _panel_repair = null
+
+func _ready() -> void:
+	add_to_group("SpaceFactory")
+	collision_layer = 2
+	collision_mask = 0
+	_bina_rupa()
+	_bina_menu()
+	_bina_panel_repair()
+	set_process(false)
+
+# ----------------------------------------------------------
+# RUPA: sprite dewan, dinding dan konsol
+# ----------------------------------------------------------
+func _bina_rupa() -> void:
+	var sprite := Sprite2D.new()
+	sprite.name = "Sprite2D"
+	sprite.texture = TEKSTUR
+	sprite.scale = Vector2(0.5, 0.5)
+	add_child(sprite)
+
+	# Dinding perimeter 1 tile. Dinding bawah ada pintu masuk di tengah.
+	var separuh: float = SAIZ_DEWAN * 0.5
+	var dinding := [
+		Vector2(SAIZ_DEWAN, TEBAL_DINDING),
+		Vector2(SAIZ_DEWAN, TEBAL_DINDING),
+		Vector2(TEBAL_DINDING, SAIZ_DEWAN),
+		Vector2(TEBAL_DINDING, SAIZ_DEWAN),
+		Vector2(40.0, TEBAL_DINDING),
+		Vector2(40.0, TEBAL_DINDING),
+	]
+	var posisi := [
+		Vector2(0.0, -separuh + TEBAL_DINDING * 0.5),
+		Vector2(0.0, separuh - TEBAL_DINDING * 0.5),
+		Vector2(-separuh + TEBAL_DINDING * 0.5, 0.0),
+		Vector2(separuh - TEBAL_DINDING * 0.5, 0.0),
+		Vector2(-34.0, separuh - TEBAL_DINDING * 0.5),
+		Vector2(34.0, separuh - TEBAL_DINDING * 0.5),
+	]
+	for i in dinding.size():
+		var bentuk := CollisionShape2D.new()
+		var segi := RectangleShape2D.new()
+		segi.size = dinding[i]
+		bentuk.shape = segi
+		bentuk.position = posisi[i]
+		add_child(bentuk)
+
+	# Konsol interaktif di dinding dalam (atas).
+	var konsol := Area2D.new()
+	konsol.name = "Konsol"
+	konsol.position = Vector2(0.0, -46.0)
+	konsol.collision_layer = 0
+	konsol.collision_mask = 0
+	konsol.input_pickable = true
+	var bentuk_k := CollisionShape2D.new()
+	var segi_k := RectangleShape2D.new()
+	segi_k.size = Vector2(32.0, 24.0)
+	bentuk_k.shape = segi_k
+	konsol.add_child(bentuk_k)
+	var sprite_k := Sprite2D.new()
+	sprite_k.texture = TEKSTUR_KONSOL
+	sprite_k.scale = Vector2(0.5, 0.5)
+	konsol.add_child(sprite_k)
+	add_child(konsol)
+
+	# Hologram kapal di ruang bina 5x5.
+	_hologram = Sprite2D.new()
+	_hologram.name = "HologramKapal"
+	_hologram.texture = TEKSTUR_KAPAL
+	_hologram.scale = Vector2(0.25, 0.25)
+	_hologram.position = Vector2(0.0, 4.0)
+	_hologram.modulate = Color(0.35, 0.9, 1.0, 0.55)
+	_hologram.visible = false
+	add_child(_hologram)
+
+# ----------------------------------------------------------
+# MENU KONSOL
+# ----------------------------------------------------------
+func _bina_menu() -> void:
+	_lapis = CanvasLayer.new()
+	_lapis.name = "CanvasLayer"
+	_lapis.layer = 10
+	add_child(_lapis)
+
+	_menu = PanelContainer.new()
+	_menu.name = "MenuUI"
+	_menu.custom_minimum_size = Vector2(200.0, 120.0)
+	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_menu.visible = false
+	TemaPerabot.pasang(_menu)
+	_lapis.add_child(_menu)
+
+	var susun := VBoxContainer.new()
+	susun.add_theme_constant_override("separation", 4)
+	_menu.add_child(susun)
+
+	var tajuk := Label.new()
+	tajuk.text = "Space Factory"
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tajuk.add_theme_font_size_override("font_size", 11)
+	susun.add_child(tajuk)
+
+	var label_bp := Label.new()
+	label_bp.text = "BLUEPRINTS"
+	label_bp.add_theme_font_size_override("font_size", 7)
+	label_bp.add_theme_color_override("font_color", Color(0.62, 0.78, 0.88, 1))
+	susun.add_child(label_bp)
+
+	_senarai_blueprint = VBoxContainer.new()
+	_senarai_blueprint.name = "SenaraiBlueprint"
+	_senarai_blueprint.add_theme_constant_override("separation", 2)
+	susun.add_child(_senarai_blueprint)
+
+	var rangka := VBoxContainer.new()
+	rangka.add_theme_constant_override("separation", 1)
+	for i in BLUEPRINT.size():
+		var butang := Button.new()
+		butang.name = "Blueprint%d" % i
+		butang.text = str(BLUEPRINT[i]["nama"])
+		butang.pressed.connect(_pilih_blueprint.bind(i))
+		rangka.add_child(butang)
+	_senarai_blueprint.add_child(rangka)
+
+	_label_kos = Label.new()
+	_label_kos.name = "KosBlueprint"
+	_label_kos.add_theme_font_size_override("font_size", 8)
+	_label_kos.visible = false
+	susun.add_child(_label_kos)
+
+	_bar = ProgressBar.new()
+	_bar.name = "BarBina"
+	_bar.max_value = 1.0
+	_bar.value = 0.0
+	_bar.custom_minimum_size = Vector2(0.0, 8.0)
+	_bar.visible = false
+	susun.add_child(_bar)
+
+	var baris := HBoxContainer.new()
+	baris.add_theme_constant_override("separation", 4)
+	susun.add_child(baris)
+
+	var tutup := Button.new()
+	tutup.text = "Close"
+	tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tutup.pressed.connect(_tutup_menu)
+	baris.add_child(tutup)
+
+	var demolish := Button.new()
+	demolish.text = "Demolish"
+	demolish.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	demolish.pressed.connect(_on_demolish)
+	baris.add_child(demolish)
+
+	_butang_bina = Button.new()
+	_butang_bina.name = "ButangBina"
+	_butang_bina.text = "Build"
+	_butang_bina.disabled = true
+	_butang_bina.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_bina.pressed.connect(_mula_bina)
+	susun.add_child(_butang_bina)
+
+	if Sfx != null and Sfx.has_method("pasang_klik"):
+		Sfx.pasang_klik(_menu)
+
+func _bina_panel_repair() -> void:
+	if _menu == null:
+		return
+	_panel_repair = PANEL_REPAIR.new()
+	_menu.get_child(0).add_child(_panel_repair)
+	_menu.get_child(0).move_child(_panel_repair, 2)
+	_panel_repair.sediakan(self)
+
+# ----------------------------------------------------------
+# INTERAKSI KONSOL
+# ----------------------------------------------------------
+func _input(event: InputEvent) -> void:
+	var tap: bool = (event is InputEventScreenTouch and event.pressed) \
+		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
+	if not tap:
+		return
+	if _menu != null and _menu.visible:
+		return
+	var kawalan := get_viewport().gui_get_hovered_control()
+	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return
+	if not _dekat_pemain() or not _tap_konsol(event.position):
+		return
+	var masa := Time.get_ticks_msec() / 1000.0
+	if masa - masa_ketikan_terakhir < SELA_MASA_MINIMUM:
+		return
+	masa_ketikan_terakhir = masa
+	_buka_menu()
+	get_viewport().set_input_as_handled()
+
+func _dekat_pemain() -> bool:
+	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	return pemain != null and is_instance_valid(pemain) \
+		and global_position.distance_to(pemain.global_position) <= JARAK_KONSOL
+
+func _tap_konsol(pos_skrin: Vector2) -> bool:
+	var dunia: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
+	var pusat: Vector2 = to_global(Vector2(0.0, -46.0))
+	return Rect2(pusat - Vector2(20.0, 16.0), Vector2(40.0, 32.0)).has_point(dunia)
+
+func _buka_menu() -> void:
+	_menu.visible = true
+	_segarkan_menu()
+	Sfx.mainkan("menu_fabrikasi", -7.0)
+
+func _tutup_menu() -> void:
+	_menu.visible = false
+	Sfx.mainkan("menu_tutup", -7.0)
+
+# ----------------------------------------------------------
+# BLUEPRINT
+# ----------------------------------------------------------
+func _pilih_blueprint(indeks: int) -> void:
+	_pilihan = clampi(indeks, 0, BLUEPRINT.size() - 1)
+	_hologram.visible = true
+	_masa_hologram = 0.0
+	set_process(true)
+	Sfx.mainkan("klik", -7.0)
+	_segarkan_menu()
+
+func _segarkan_menu() -> void:
+	if _butang_bina == null:
+		return
+	var bp: Dictionary = BLUEPRINT[_pilihan]
+	var teks := ""
+	var cukup := true
+	for bahan in bp["kos"]:
+		var ada: int = BahanBinaan.bilangan_tersedia(self, str(bahan["id"]))
+		var perlu: int = int(bahan["diperlukan"])
+		teks += "%s %d/%d\n" % [str(bahan["nama"]), ada, perlu]
+		if ada < perlu:
+			cukup = false
+	_label_kos.text = teks.strip_edges()
+	_butang_bina.disabled = _membina or not cukup
+	_butang_bina.tooltip_text = "" if cukup else "Not enough materials"
+
+func _mula_bina() -> void:
+	if _membina:
+		return
+	var bp: Dictionary = BLUEPRINT[_pilihan]
+	if not BahanBinaan.cukup_bahan(self, bp["kos"]):
+		_segarkan_menu()
+		return
+	if not BahanBinaan.tolak_bahan(self, bp["kos"]):
+		return
+	_membina = true
+	_kemajuan = 0.0
+	_masa_bunyi = 0.0
+	_bar.visible = true
+	_bar.value = 0.0
+	_butang_bina.disabled = true
+	set_process(true)
+
+func _process(delta: float) -> void:
+	if _hologram != null and _hologram.visible:
+		_masa_hologram += delta
+		_hologram.modulate.a = 0.4 + 0.2 * sin(_masa_hologram * 3.0)
+	if not _membina:
+		if not _hologram.visible:
+			set_process(false)
+		return
+	_kemajuan = clampf(_kemajuan + delta / MASA_BINA, 0.0, 1.0)
+	_bar.value = _kemajuan
+	_masa_bunyi -= delta
+	if _masa_bunyi <= 0.0:
+		_masa_bunyi = SELA_BUNYI_KERJA
+		Sfx.mainkan_di("bina", to_global(Vector2(0.0, SAIZ_RUANG_BINA * 0.5)), -7.0)
+	if _kemajuan >= 1.0:
+		_selesai_bina()
+
+func _selesai_bina() -> void:
+	_membina = false
+	_bar.visible = false
+	_hologram.visible = false
+	Sfx.mainkan_di("bina_siap", global_position, -3.0)
+	var adegan := load(SCENE_KAPAL) as PackedScene
+	if adegan == null:
+		return
+	var induk: Node = get_parent()
+	var kapal := adegan.instantiate() as Node2D
+	if induk == null:
+		return
+	induk.add_child(kapal)
+	kapal.global_position = to_global(Vector2(0.0, 4.0))
+	_segarkan_menu()
+
+# ----------------------------------------------------------
+# DEMOLISH
+# ----------------------------------------------------------
+func _on_demolish() -> void:
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Space Factory?", "Demolish", _roboh)
+
+func _roboh() -> void:
+	if not REPAIR.rosak(self):
+		BahanBinaan.pulangkan(self)
+	Sfx.mainkan_di("roboh_siap", global_position, -3.0)
+	queue_free()
+
+func _exit_tree() -> void:
+	pass
+
+# Kos bina kilang, dipakai oleh BahanBinaan.pulangkan semasa demolish.
+func kos_bina() -> Array:
+	return [
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 20},
+		{"id": "item_0003", "nama": "Raw Silica", "ikon": load("res://scene/Item/0003RawSilica/Image_495.png"), "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "diperlukan": 10},
+		{"id": "item_0009", "nama": "Steel", "ikon": load("res://scene/Item/0009Steel/Image_steel.png"), "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "diperlukan": 10},
+	]

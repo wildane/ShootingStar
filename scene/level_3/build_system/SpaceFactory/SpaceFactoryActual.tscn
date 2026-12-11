@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.gd" id="1_kilang"]
+[ext_resource type="Script" path="res://scene/level_3/build_system/SaveComponent.gd" id="2_simpan"]
+
+[node name="SpaceFactoryActual" type="StaticBody2D"]
+y_sort_enabled = true
+collision_layer = 2
+collision_mask = 0
+script = ExtResource("1_kilang")
+
+[node name="SaveComponent" type="Node2D" parent="."]
+script = ExtResource("2_simpan")

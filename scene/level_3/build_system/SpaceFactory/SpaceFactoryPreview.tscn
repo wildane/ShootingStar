@@ -1,0 +1,35 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/level_3/build_system/SpaceFactory/SpaceFactoryPreview.gd" id="1_preview"]
+[ext_resource type="Texture2D" path="res://scene/level_3/build_system/SpaceFactory/spac_factory.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://scene/level_3/build_system/Image_98.png" id="3_ok"]
+[ext_resource type="Texture2D" path="res://scene/level_3/build_system/Image_810.png" id="4_batal"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_tapak"]
+size = Vector2(128, 128)
+
+[node name="SpaceFactoryPreview" type="Node2D"]
+script = ExtResource("1_preview")
+fail_mats_1 = "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"
+kuantiti_1 = 20
+fail_mats_2 = "res://scene/Item/0003RawSilica/0003RawSilica.tscn"
+kuantiti_2 = 10
+fail_mats_3 = "res://scene/Item/0009Steel/Steel.tscn"
+kuantiti_3 = 10
+fail_bangunan_sebenar_tscn = "res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn"
+nama_bangunan = "Space Factory"
+penerangan_bangunan = "Big factory hall. Use the console to pick a blueprint and build it inside."
+ikon_confirm = ExtResource("3_ok")
+ikon_cancel = ExtResource("4_batal")
+saiz_butang = Vector2(32, 32)
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+scale = Vector2(0.5, 0.5)
+texture = ExtResource("2_tex")
+
+[node name="Area2D" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 15
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Area2D"]
+shape = SubResource("RectangleShape2D_tapak")

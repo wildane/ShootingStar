@@ -74,6 +74,8 @@ func _ready() -> void:
 	_sedia("ngengat")
 	_sedia("kutip")
 	_sedia("menu_buka")
+	# Kilang angkasa: bunyi konsol dan enjin kapal kecil.
+	_sedia("kapal_enjin")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
 	_mula_ambien_kawasan()
@@ -358,6 +360,8 @@ func _jana(nama: String) -> AudioStreamWAV:
 		return _jana_ngengat()
 	if nama == "kutip":
 		return _jana_kutip()
+	if nama == "kapal_enjin":
+		return _jana_kapal_enjin()
 	if nama == "klik" or nama == "menu_buka" or nama == "menu_tutup":
 		return _jana_menu("menu_dapur")
 	# Menu perabot: satu bunyi per jenis (lihat _jana_menu).
@@ -1328,6 +1332,27 @@ func _jana_ngengat() -> AudioStreamWAV:
 	_normal(s, 0.6)
 	return _ke_stream(s, false)
 
+
+# Enjin kapal kecil: raungan rendah yang naik dan hilang.
+func _jana_kapal_enjin() -> AudioStreamWAV:
+	var tempoh: float = 0.9
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	var lulus: float = 0.0
+	var a: float = clampf(TAU * 1400.0 / float(KADAR), 0.0, 1.0)
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		var f: float = lerpf(88.0, 146.0, maju)
+		fasa += TAU * f / float(KADAR)
+		lulus += a * (randf_range(-1.0, 1.0) - lulus)
+		var enjin: float = (sin(fasa) + 0.4 * sin(fasa * 2.0)) * 0.5 + lulus * 0.7
+		s[i] = enjin * (1.0 - exp(-t * 7.0)) * exp(-t * 2.2) * sin(PI * clampf(maju, 0.0, 1.0))
+	_lulus_rendah(s, 2600.0)
+	_normal(s, 0.85)
+	return _ke_stream(s, false)
 
 # Kutipan sumber: dua nada naik yang bersih.
 func _jana_kutip() -> AudioStreamWAV:

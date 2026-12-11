@@ -49,6 +49,9 @@
 [ext_resource type="PackedScene" path="res://scene/level_3/build_system/ChargingStation/ChargingStationActual.tscn" id="74_neut_cas"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/neutral/charging_station_neutral.gd" id="75_neut_cas_script"]
 
+[ext_resource type="Texture2D" path="res://scene/level_3/build_system/SpaceFactory/spac_factory_icon.png" id="48_kilang"]
+[ext_resource type="Script" path="res://scene/level_3/build_system/space_factory.gd" id="49_kilang"]
+
 [ext_resource type="Script" path="res://scene/ui/ButangThreat.gd" id="43_butang"]
 [ext_resource type="Texture2D" path="res://scene/ui/threat_icon.png" id="44_threatikon"]
 
@@ -324,6 +327,15 @@ expand_icon = true
 script = ExtResource("14_rnch0")
 PREVIEW = "res://scene/level_3/build_system/storage/Storage_Preview.tscn"
 ACTUAL = "res://scene/level_3/build_system/storage/Storage_Actual.tscn"
+
+[node name="SpaceFactoryButton" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer/BuildSystem/HBoxContainer/ItemsPanel/MarginContainer/HBoxContainer"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+icon = ExtResource("48_kilang")
+flat = true
+icon_alignment = 1
+expand_icon = true
+script = ExtResource("49_kilang")
 
 [node name="InventoryButton" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer" unique_id=1263275639 node_paths=PackedStringArray("inventory_ui")]
 custom_minimum_size = Vector2(32, 32)
