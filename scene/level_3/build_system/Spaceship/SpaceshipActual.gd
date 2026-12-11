@@ -7,6 +7,34 @@ extends Node2D
 ## joystick sentuh, klik/tap untuk gerak, dan WASD. Butang Exit di penjuru
 ## kiri atas mengeluarkan pemain semula.
 
+## Menara rail gun kecil: pangkal bulat dan laras panjang. Ia berpusing bebas
+## 360 darjah untuk menghala ke musuh.
+class MenaraRailgun:
+	extends Node2D
+
+	const PANJANG_LARAS: float = 9.0
+	const WARNA_BESI := Color(0.20, 0.22, 0.27, 1.0)
+	const WARNA_KELULI := Color(0.44, 0.48, 0.55, 1.0)
+	const WARNA_CAHAYA := Color(0.42, 0.86, 1.0, 1.0)
+
+	## Halakan laras ke arah unit. Laras menghala ke -Y dalam ruang tempatan.
+	func halakan(arah: Vector2, delta: float, kelajuan: float) -> void:
+		if arah.length() < 0.001:
+			return
+		rotation = lerp_angle(rotation, arah.angle() + PI * 0.5, clampf(kelajuan * delta, 0.0, 1.0))
+
+	## Titik hujung laras dalam koordinat dunia.
+	func muncung() -> Vector2:
+		return to_global(Vector2(0.0, -PANJANG_LARAS))
+
+	func _draw() -> void:
+		draw_rect(Rect2(-1.5, -PANJANG_LARAS, 3.0, PANJANG_LARAS), WARNA_BESI)
+		draw_rect(Rect2(-1.0, -PANJANG_LARAS + 1.0, 2.0, PANJANG_LARAS - 1.0), WARNA_KELULI)
+		draw_rect(Rect2(-1.0, -PANJANG_LARAS - 2.0, 2.0, 2.0), WARNA_CAHAYA)
+		draw_circle(Vector2.ZERO, 4.0, WARNA_BESI)
+		draw_circle(Vector2.ZERO, 3.0, WARNA_KELULI)
+		draw_circle(Vector2.ZERO, 1.6, WARNA_CAHAYA)
+
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
 const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
@@ -30,17 +58,16 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 ## Jarak kapal mengesan musuh. Sama konsep dengan dron: tembak hanya bila
 ## ada musuh dalam jarak ini dan laluan lurus tidak terhalang.
 @export var detection_range: float = 220.0
-## Separuh sudut kon tembakan (darjah) di hadapan muncung. Musuh di luar kon
-## ini tidak dikesan walaupun dekat.
-@export var sudut_tembakan: float = 40.0
 # Lapisan dinding/pintu (2) dan persekitaran/meteorit (8) menghalang tembakan.
 @export_flags_2d_physics var layers_that_block: int = 2 | 8
 @export_flags_2d_physics var layers_for_enemies: int = 1
-## Setiap sela ini kapal tembak dua peluru: satu di sebelah kanan, satu di
-## sebelah kiri. 1.0 = sekali sesaat.
+## Setiap sela ini kedua-dua menara rail gun tembak: satu peluru setiap
+## menara. 1.0 = sekali sesaat.
 @export var sela_tembakan: float = 1.0
-## Jarak muncung kiri/kanan dari tengah kapal.
-@export var jarak_muncung: float = 9.0
+## Jarak lekapan menara rail gun dari tengah kapal (kiri dan kanan).
+@export var jarak_menara: float = 8.0
+## Kelajuan menara berpusing menuju musuh.
+@export var kelajuan_pusing_menara: float = 12.0
 
 ## Jarak sentuh pemain ke kapal untuk menu boleh dibuka.
 const JARAK_DEKAT: float = 56.0
@@ -48,7 +75,9 @@ const JARAK_DEKAT: float = 56.0
 var _dipandu: bool = false
 var _pemain: Node2D = null
 var _mesin_state: Node = null
+var _badan: Node2D = null
 var _sprite: Sprite2D = null
+var _menara: Array[MenaraRailgun] = []
 var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
 var _butang_board: Button = null
@@ -70,11 +99,19 @@ func _ready() -> void:
 	add_to_group("Spaceship")
 	z_index = 5
 
+	# Badan kapal berputar mengikut arah terbang. Sprite dan menara adalah
+	# anak badan, jadi semuanya berpusing bersama.
+	_badan = Node2D.new()
+	_badan.name = "Badan"
+	add_child(_badan)
+
 	_sprite = Sprite2D.new()
 	_sprite.name = "Sprite2D"
 	_sprite.texture = TEKSTUR
 	_sprite.scale = Vector2(0.25, 0.25)
-	add_child(_sprite)
+	_badan.add_child(_sprite)
+
+	_bina_menara()
 
 	_lapis = CanvasLayer.new()
 	_lapis.name = "CanvasLayer"
@@ -83,6 +120,15 @@ func _ready() -> void:
 
 	_bina_menu()
 	_bina_butang_keluar()
+
+func _bina_menara() -> void:
+	_menara.clear()
+	for tanda in [-1.0, 1.0]:
+		var menara := MenaraRailgun.new()
+		menara.name = "RailgunKiri" if tanda < 0.0 else "RailgunKanan"
+		menara.position = Vector2(jarak_menara * tanda, 0.0)
+		_badan.add_child(menara)
+		_menara.append(menara)
 
 func _bina_menu() -> void:
 	_menu = PanelContainer.new()
@@ -319,14 +365,16 @@ func _physics_process(delta: float) -> void:
 
 	if arah.length() > 0.01:
 		global_position += arah * kelajuan * delta
-		if _sprite != null:
-			_sprite.rotation = lerp_angle(_sprite.rotation,
+		if _badan != null:
+			_badan.rotation = lerp_angle(_badan.rotation,
 				arah.angle() + PI * 0.5, rotation_speed * delta)
 
-	# Senjata: hanya tembak bila ada musuh di hadapan muncung dan laluan jelas.
+	# Senjata: dua menara rail gun berpusing 360 darjah. Tembak hanya bila ada
+	# musuh dalam jarak dan laluan lurus bebas dinding.
 	if _masa_tembak > 0.0:
 		_masa_tembak -= delta
 	_musuh = _cari_musuh()
+	_halakan_menara(delta)
 	if is_instance_valid(_musuh) and _masa_tembak <= 0.0:
 		_masa_tembak = sela_tembakan
 		_tembak(_musuh)
@@ -335,28 +383,33 @@ func _physics_process(delta: float) -> void:
 
 # Arah muncung kapal (hadapan kapal).
 func _arah_hadapan() -> Vector2:
-	if _sprite == null:
+	if _badan == null:
 		return Vector2.UP
-	return Vector2.UP.rotated(_sprite.rotation)
+	return Vector2.UP.rotated(_badan.rotation)
 
-# Musuh terdekat DI HADAPAN muncung (dalam kon) dan laluan lurus bebas dinding.
-# Musuh di sebelah atau di belakang kapal tidak dikesan.
+func _halakan_menara(delta: float) -> void:
+	if _menara.is_empty():
+		return
+	for menara in _menara:
+		if not is_instance_valid(menara):
+			continue
+		if is_instance_valid(_musuh):
+			menara.halakan(_musuh.global_position - menara.global_position, delta, kelajuan_pusing_menara)
+		else:
+			menara.halakan(_arah_hadapan(), delta, kelajuan_pusing_menara)
+
+# Musuh terdekat dalam detection_range dengan laluan lurus bebas dinding.
+# Pandangan 360 darjah kerana menara rail gun boleh berpusing penuh.
 func _cari_musuh() -> Node2D:
 	var terdekat: Node2D = null
 	var jarak_terdekat: float = detection_range
-	var hadapan: Vector2 = _arah_hadapan()
-	var had_sudut: float = deg_to_rad(sudut_tembakan)
 	for calon in get_tree().get_nodes_in_group("enemy"):
 		if not is_instance_valid(calon) or calon is not Node2D:
 			continue
 		if calon.get("is_dying") == true:
 			continue
-		var ke_musuh: Vector2 = calon.global_position - global_position
-		var jarak: float = ke_musuh.length()
+		var jarak: float = global_position.distance_to(calon.global_position)
 		if jarak <= 0.01 or jarak >= jarak_terdekat:
-			continue
-		# Sudut antara muncung dan musuh mesti dalam kon.
-		if absf(hadapan.angle_to(ke_musuh)) > had_sudut:
 			continue
 		if _laluan_jelas(calon) and jarak < jarak_terdekat:
 			jarak_terdekat = jarak
@@ -375,27 +428,24 @@ func _laluan_jelas(musuh: Node2D) -> bool:
 	return kena == musuh or (kena != null and kena.get_parent() == musuh)
 
 func _tembak(musuh: Node2D) -> void:
-	# Arah peluru terus ke musuh, sama seperti dron. Muncung tetap di kiri dan
-	# kanan kapal.
-	var arah: Vector2 = (musuh.global_position - global_position).normalized()
-	if arah == Vector2.ZERO:
-		arah = Vector2.UP
-		if _sprite != null:
-			arah = Vector2.UP.rotated(_sprite.rotation)
-	var sisi: Vector2 = Vector2(-arah.y, arah.x)
 	var induk: Node = get_tree().current_scene
 	if induk == null:
 		induk = get_parent()
 	if induk == null:
 		return
-	for tanda in [-1.0, 1.0]:
-		var muncung: Vector2 = global_position + sisi * jarak_muncung * tanda + arah * 6.0
+	var arah_ganti: Vector2 = (musuh.global_position - global_position).normalized()
+	if arah_ganti == Vector2.ZERO:
+		arah_ganti = _arah_hadapan()
+	# Satu peluru dari muncung setiap menara rail gun.
+	for menara in _menara:
+		if not is_instance_valid(menara):
+			continue
+		var muncung: Vector2 = menara.muncung()
+		# Setiap peluru menghala ke musuh dari muncungnya sendiri supaya tepat
+		# walaupun musuh kecil, sama seperti peluru dron.
+		var arah: Vector2 = (musuh.global_position - muncung).normalized()
 		var peluru = PELURU.instantiate()
 		induk.add_child(peluru)
 		peluru.global_position = muncung
-		# Setiap peluru menghala ke musuh dari muncungnya sendiri, jadi kedua-dua
-		# peluru bertemu di musuh (sama seperti dron). Kalau guna arah kapal
-		# sahaja, peluru lepas di sebelah musuh kecil.
-		var arah_peluru: Vector2 = (musuh.global_position - muncung).normalized()
-		peluru.arah = arah_peluru if arah_peluru != Vector2.ZERO else arah
+		peluru.arah = arah if arah != Vector2.ZERO else arah_ganti
 	Sfx.mainkan_di("kapal_tembak", global_position, -9.0)

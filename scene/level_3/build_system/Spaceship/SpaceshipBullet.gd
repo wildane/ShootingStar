@@ -3,9 +3,9 @@ extends Area2D
 ## Peluru kapal angkasa kecil. Dimiliki kapal: hanya kapal yang menembaknya.
 ## Arah ditetapkan oleh kapal melalui `arah` sebelum peluru bergerak.
 
-@export var speed: float = 340.0
+@export var speed: float = 600.0
 @export var damage: float = 1.0
-@export var max_range: float = 280.0
+@export var max_range: float = 460.0
 
 var arah: Vector2 = Vector2.UP
 var _titik_mula: Vector2 = Vector2.ZERO
