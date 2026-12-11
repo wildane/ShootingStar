@@ -18,7 +18,7 @@ radius = 14.0
 collision_layer = 0
 collision_mask = 1
 script = ExtResource("1_mayat")
-jumlah_harvest = 1
+jumlah_harvest = 4
 masa_muncul = 0.1
 animasi_mati = ExtResource("2_anim")
 bingkai_animasi = 10
@@ -35,4 +35,4 @@ shape = SubResource("CircleShape2D_mayat")
 [node name="DropComponent" type="Node2D" parent="."]
 script = ExtResource("4_drop")
 drop_scenes = Array[PackedScene]([ExtResource("9_bahagian0"), ExtResource("9_bahagian1"), ExtResource("9_bahagian2"), ExtResource("9_bahagian3"), ExtResource("9_bahagian4"), ExtResource("9_bahagian5")])
-drop_percentages = Array[float]([50.0, 30.0, 5.0, 6.0, 5.0, 4.0])
+drop_percentages = Array[float]([35.0, 25.0, 8.0, 12.0, 10.0, 10.0])

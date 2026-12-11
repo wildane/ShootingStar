@@ -58,4 +58,4 @@ shape = SubResource("CircleShape2D_badan")
 script = ExtResource("3_hp")
 max_hp = 40
 mayat_scene = ExtResource("4_mayat")
-jumlah_harvest_mayat = 1
+jumlah_harvest_mayat = 12

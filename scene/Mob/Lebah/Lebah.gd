@@ -643,6 +643,24 @@ func hentikan_serangan() -> void:
 		sprite.modulate = Color.WHITE
 
 
+## Pemain mati: lebah berhenti menyerang dan pulang ke sarang tanpa bunyi.
+## Dipanggil BiomeLebah supaya tiada ancaman menunggu pemain di tempat respawn.
+func tenang_dan_pulang() -> void:
+	if is_dying:
+		return
+	_marah = 0.0
+	_hentam = 0.0
+	_fasa_serang = ""
+	_amaran = 0.0
+	_kena_sengat = false
+	_lantun_habis = false
+	_skala_pose = Vector2.ONE
+	_skala_sasaran = Vector2.ONE
+	if sprite:
+		sprite.modulate = Color.WHITE
+	_mula_pulang_deras(false)
+
+
 # ---- tolakan badan ---------------------------------------------------
 
 ## Pemain menolak lebah apabila badannya menyentuh lebah. Tolakan diredup

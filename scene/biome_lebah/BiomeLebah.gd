@@ -587,16 +587,36 @@ func _semak_pemain_mati() -> void:
 		_pemain_mati = false
 
 
+## Pemain mati: semua lebah berhenti menyerang dan pulang ke sarang, bantuan
+## ratu dibuang, dan sarang tenang semula. Jadi tiada lebah marah yang menunggu
+## pemain di tempat respawn. Kitaran respawn ratu setiap koloni juga bermula semula.
 func _pulangkan_koloni() -> void:
+	var lebah_tenang: int = 0
+	for l in get_tree().get_nodes_in_group("Lebah"):
+		if not is_instance_valid(l) or not (l is Lebah) or (l as Lebah).is_dying:
+			continue
+		(l as Lebah).tenang_dan_pulang()
+		lebah_tenang += 1
+	# Gerombolan bantuan ratu hanya wujud untuk menyerang; buang semuanya supaya
+	# tiada penyerang tinggal di sekitar tempat respawn.
+	var bantuan_dibuang: int = 0
+	for b in get_tree().get_nodes_in_group("BantuanRatu"):
+		if is_instance_valid(b):
+			b.queue_free()
+			bantuan_dibuang += 1
 	for ki in _koloni.size():
 		var k: Dictionary = _koloni[ki]
+		var sarang = k["sarang"]
+		if _sah(sarang) and sarang.has_method("tenang"):
+			sarang.tenang()
 		var ratu: PackedScene = k["ratu"]
 		for data in k["slot"]:
 			if data["hidup"]:
 				continue
 			if data["scene"] == ratu:
 				data["baki"] = masa_respawn_besar
-	print("[BiomeLebah] pemain mati: kitaran respawn ratu bermula semula")
+	print("[BiomeLebah] pemain mati: ", lebah_tenang, " lebah tenang dan pulang, ",
+			bantuan_dibuang, " bantuan dibuang, kitaran ratu bermula semula")
 
 
 func bilangan_hidup() -> int:
