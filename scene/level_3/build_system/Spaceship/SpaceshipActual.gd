@@ -30,6 +30,9 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 ## Jarak kapal mengesan musuh. Sama konsep dengan dron: tembak hanya bila
 ## ada musuh dalam jarak ini dan laluan lurus tidak terhalang.
 @export var detection_range: float = 220.0
+## Separuh sudut kon tembakan (darjah) di hadapan muncung. Musuh di luar kon
+## ini tidak dikesan walaupun dekat.
+@export var sudut_tembakan: float = 40.0
 # Lapisan dinding/pintu (2) dan persekitaran/meteorit (8) menghalang tembakan.
 @export_flags_2d_physics var layers_that_block: int = 2 | 8
 @export_flags_2d_physics var layers_for_enemies: int = 1
@@ -320,7 +323,7 @@ func _physics_process(delta: float) -> void:
 			_sprite.rotation = lerp_angle(_sprite.rotation,
 				arah.angle() + PI * 0.5, rotation_speed * delta)
 
-	# Senjata: hanya tembak bila ada musuh dalam jarak dan laluan jelas.
+	# Senjata: hanya tembak bila ada musuh di hadapan muncung dan laluan jelas.
 	if _masa_tembak > 0.0:
 		_masa_tembak -= delta
 	_musuh = _cari_musuh()
@@ -330,17 +333,32 @@ func _physics_process(delta: float) -> void:
 
 	_ikut_pemain()
 
-# Musuh terdekat dalam detection_range dengan laluan lurus bebas dinding.
+# Arah muncung kapal (hadapan kapal).
+func _arah_hadapan() -> Vector2:
+	if _sprite == null:
+		return Vector2.UP
+	return Vector2.UP.rotated(_sprite.rotation)
+
+# Musuh terdekat DI HADAPAN muncung (dalam kon) dan laluan lurus bebas dinding.
+# Musuh di sebelah atau di belakang kapal tidak dikesan.
 func _cari_musuh() -> Node2D:
 	var terdekat: Node2D = null
 	var jarak_terdekat: float = detection_range
+	var hadapan: Vector2 = _arah_hadapan()
+	var had_sudut: float = deg_to_rad(sudut_tembakan)
 	for calon in get_tree().get_nodes_in_group("enemy"):
 		if not is_instance_valid(calon) or calon is not Node2D:
 			continue
 		if calon.get("is_dying") == true:
 			continue
-		var jarak: float = global_position.distance_to(calon.global_position)
-		if jarak < jarak_terdekat and _laluan_jelas(calon):
+		var ke_musuh: Vector2 = calon.global_position - global_position
+		var jarak: float = ke_musuh.length()
+		if jarak <= 0.01 or jarak >= jarak_terdekat:
+			continue
+		# Sudut antara muncung dan musuh mesti dalam kon.
+		if absf(hadapan.angle_to(ke_musuh)) > had_sudut:
+			continue
+		if _laluan_jelas(calon) and jarak < jarak_terdekat:
 			jarak_terdekat = jarak
 			terdekat = calon
 	return terdekat
@@ -371,8 +389,13 @@ func _tembak(musuh: Node2D) -> void:
 	if induk == null:
 		return
 	for tanda in [-1.0, 1.0]:
+		var muncung: Vector2 = global_position + sisi * jarak_muncung * tanda + arah * 6.0
 		var peluru = PELURU.instantiate()
 		induk.add_child(peluru)
-		peluru.global_position = global_position + sisi * jarak_muncung * tanda + arah * 6.0
-		peluru.arah = arah
+		peluru.global_position = muncung
+		# Setiap peluru menghala ke musuh dari muncungnya sendiri, jadi kedua-dua
+		# peluru bertemu di musuh (sama seperti dron). Kalau guna arah kapal
+		# sahaja, peluru lepas di sebelah musuh kecil.
+		var arah_peluru: Vector2 = (musuh.global_position - muncung).normalized()
+		peluru.arah = arah_peluru if arah_peluru != Vector2.ZERO else arah
 	Sfx.mainkan_di("kapal_tembak", global_position, -9.0)

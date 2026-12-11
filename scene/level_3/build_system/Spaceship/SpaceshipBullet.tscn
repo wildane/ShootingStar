@@ -9,7 +9,7 @@ height = 9.0
 
 [node name="SpaceshipBullet" type="Area2D"]
 collision_layer = 65536
-collision_mask = 11
+collision_mask = 138
 monitorable = false
 script = ExtResource("1_peluru")
 
