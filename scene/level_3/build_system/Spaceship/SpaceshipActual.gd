@@ -420,6 +420,35 @@ func _process(_delta: float) -> void:
 	if dekat != _ui_dekat or _dipandu != _ui_dipandu or _railgun_aktif != _ui_railgun:
 		_segarkan_butang()
 
+## Kapal sedang dipandu? Musuh guna ini untuk tahu kapal ialah sasaran.
+func dipandu() -> bool:
+	return _dipandu
+
+## RID badan fizik kapal. Musuh kecualikan RID ini semasa semak penglihatan,
+## kalau tidak kapal sendiri dianggap dinding.
+func rid_badan() -> RID:
+	if _fizik != null and is_instance_valid(_fizik):
+		return _fizik.get_rid()
+	return RID()
+
+## Musuh menembak atau menyengat kapal: kerosakan dihantar kepada pemain yang
+## sedang memandu, sebab kapal ialah badannya semasa terbang.
+func take_damage(jumlah: float) -> void:
+	if _pemain == null or not is_instance_valid(_pemain):
+		return
+	var hc: Node = _pemain.get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("take_damage"):
+		hc.take_damage(jumlah)
+	_kilat_kena()
+
+## Kilat merah sekejap pada badan kapal bila kena tembak.
+func _kilat_kena() -> void:
+	if _badan == null or not is_instance_valid(_badan):
+		return
+	_badan.modulate = Color(1.7, 0.55, 0.55)
+	var tw := create_tween()
+	tw.tween_property(_badan, "modulate", Color.WHITE, 0.18)
+
 func _dekat_pemain() -> bool:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	return pemain != null and is_instance_valid(pemain) \

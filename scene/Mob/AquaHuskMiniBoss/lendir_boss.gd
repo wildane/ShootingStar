@@ -89,6 +89,13 @@ func _on_body_entered(body: Node) -> void:
 	if not SasaranPemain.hidup(body):
 		return
 
+	# Kapal angkasa: badan fiziknya menerima kerosakan untuk pemain di dalam.
+	if body.has_method("take_damage"):
+		body.take_damage(kerosakan)
+		print("LendirBoss: kena kapal! (-", kerosakan, " hp)")
+		_pecah()
+		return
+
 	# Dinding / objek pejal -> pecah
 	if body is StaticBody2D:
 		_pecah()

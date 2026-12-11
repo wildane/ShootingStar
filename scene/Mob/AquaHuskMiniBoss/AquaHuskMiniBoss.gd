@@ -236,31 +236,13 @@ func _pulihkan_darah() -> void:
 
 # ---------- PENGLIHATAN ----------
 func _boleh_nampak(player: Node2D) -> bool:
-	# Ada dinding antara boss dan player -> tak nampak (tak boleh aggro/tembak)
-	var dunia := get_world_2d()
-	if dunia == null:
-		return true
-
-	var query := PhysicsRayQueryParameters2D.create(
-		global_position,
-		player.global_position,
-		layer_penghalang_penglihatan,
-		[get_rid()]
-	)
-	query.collide_with_areas = false
-	query.collide_with_bodies = true
-
-	var hasil: Dictionary = dunia.direct_space_state.intersect_ray(query)
-	return hasil.is_empty()
+	# Ada dinding antara boss dan player -> tak nampak (tak boleh aggro/tembak).
+	# Badan kapal sasaran tidak dikira dinding.
+	return not SasaranPemain.ada_halangan(self, player, layer_penghalang_penglihatan)
 
 func _cari_player() -> Node2D:
-	var player: Node2D = get_tree().get_first_node_in_group("Player")
-	if player == null and get_tree().current_scene:
-		player = get_tree().current_scene.find_child("SpaceShip", true, false)
-	# Pemain mati masih dalam scene: jangan diserang.
-	if not SasaranPemain.hidup(player):
-		return null
-	return player
+	# Kapal yang dipandu jadi sasaran semasa pemain terbang.
+	return SasaranPemain.cari(get_tree())
 
 func _sedia_tembak(delta: float, player: Node2D) -> void:
 	if telegraf > 0.0:

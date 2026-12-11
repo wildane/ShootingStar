@@ -195,7 +195,8 @@ func _physics_process(delta: float) -> void:
 	_hentam = maxf(_hentam - delta, 0.0)
 	_masa_fasa += delta
 
-	pemain = get_tree().get_first_node_in_group("Player")
+	# Kapal yang dipandu jadi sasaran semasa pemain terbang.
+	pemain = SasaranPemain.cari(get_tree())
 	# Pemain mati masih berada dalam scene sementara menunggu respawn.
 	# Lebah mesti abaikan dia, kalau tidak mereka menyengat tempat kosong.
 	if not _pemain_masih_hidup(pemain):

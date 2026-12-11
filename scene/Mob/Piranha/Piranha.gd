@@ -47,15 +47,8 @@ func _lock_spawn_position() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dying: return 
 
-	# Cari rujukan player di dalam group atau scene root
-	target_player = get_tree().get_first_node_in_group("Player")
-	if target_player == null:
-		target_player = get_tree().current_scene.find_child("SpaceShip", true, false)
-	if target_player == null:
-		target_player = get_tree().current_scene.find_child("Player", true, false)
-	# Pemain mati masih dalam scene: jangan diserang.
-	if not SasaranPemain.hidup(target_player):
-		target_player = null
+	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
+	target_player = SasaranPemain.cari(get_tree())
 
 	# Kira jarak antara piranha dan player
 	var player_in_detection_range: bool = false

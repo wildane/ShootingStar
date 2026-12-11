@@ -99,12 +99,8 @@ func _physics_process(delta: float) -> void:
 	if cooldown_lendir > 0.0:
 		cooldown_lendir -= delta
 
-	var player: Node2D = get_tree().get_first_node_in_group("Player")
-	if player == null and get_tree().current_scene:
-		player = get_tree().current_scene.find_child("SpaceShip", true, false)
-	# Pemain mati masih dalam scene: jangan diserang.
-	if not SasaranPemain.hidup(player):
-		player = null
+	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
+	var player: Node2D = SasaranPemain.cari(get_tree())
 
 	var jarak: float = 999999.0
 	if is_instance_valid(player):
@@ -250,21 +246,9 @@ func _gerak_penyerang(delta: float, player: Node2D, jarak: float, nampak: bool) 
 	return chase_speed
 
 func _boleh_nampak(player: Node2D) -> bool:
-	var dunia := get_world_2d()
-	if dunia == null:
-		return true
-
-	var query := PhysicsRayQueryParameters2D.create(
-		global_position,
-		player.global_position,
-		layer_penghalang_penglihatan,
-		[get_rid()]
-	)
-	query.collide_with_areas = false
-	query.collide_with_bodies = true
-
-	var hasil: Dictionary = dunia.direct_space_state.intersect_ray(query)
-	return hasil.is_empty()
+	# Dinding menyekat penglihatan. Badan kapal sasaran tidak dikira dinding,
+	# kalau tidak husk tak nampak pemain yang sedang memandu kapal.
+	return not SasaranPemain.ada_halangan(self, player, layer_penghalang_penglihatan)
 
 func _dekat_sempadan() -> bool:
 	var margin: float = jarak_amaran_sempadan

@@ -99,14 +99,8 @@ func _handle_physics_bounce() -> void:
 		wander_timer = 0.0
 
 func _semak_jarak_aktif_mutlak(radius: float) -> void:
-	var current_player = get_tree().get_first_node_in_group("Player")
-	if current_player == null:
-		current_player = get_tree().current_scene.find_child("SpaceShip", true, false)
-	if current_player == null:
-		current_player = get_tree().current_scene.find_child("Player", true, false)
-	# Pemain mati masih dalam scene: jangan diserang.
-	if not SasaranPemain.hidup(current_player):
-		current_player = null
+	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
+	var current_player = SasaranPemain.cari(get_tree())
 		
 	if is_instance_valid(current_player):
 		var dist_sq = global_position.distance_squared_to(current_player.global_position)
