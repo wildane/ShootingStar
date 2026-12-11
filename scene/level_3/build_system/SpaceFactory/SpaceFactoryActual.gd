@@ -79,23 +79,25 @@ func _bina_rupa() -> void:
 	sprite.scale = Vector2(0.5, 0.5)
 	add_child(sprite)
 
-	# Dinding perimeter 1 tile. Dinding bawah ada pintu masuk di tengah.
+	# Dinding perimeter 1 tile. Dinding bawah dibahagi dua supaya ada pintu
+	# masuk 28 px di tengah. Tiada dinding penuh di bawah: kalau ada, pemain
+	# tidak boleh masuk ke dalam dewan.
 	var separuh: float = SAIZ_DEWAN * 0.5
+	var lebar_pintu: float = 28.0
+	var lebar_bawah: float = separuh - lebar_pintu * 0.5
 	var dinding := [
 		Vector2(SAIZ_DEWAN, TEBAL_DINDING),
-		Vector2(SAIZ_DEWAN, TEBAL_DINDING),
 		Vector2(TEBAL_DINDING, SAIZ_DEWAN),
 		Vector2(TEBAL_DINDING, SAIZ_DEWAN),
-		Vector2(40.0, TEBAL_DINDING),
-		Vector2(40.0, TEBAL_DINDING),
+		Vector2(lebar_bawah, TEBAL_DINDING),
+		Vector2(lebar_bawah, TEBAL_DINDING),
 	]
 	var posisi := [
 		Vector2(0.0, -separuh + TEBAL_DINDING * 0.5),
-		Vector2(0.0, separuh - TEBAL_DINDING * 0.5),
 		Vector2(-separuh + TEBAL_DINDING * 0.5, 0.0),
 		Vector2(separuh - TEBAL_DINDING * 0.5, 0.0),
-		Vector2(-34.0, separuh - TEBAL_DINDING * 0.5),
-		Vector2(34.0, separuh - TEBAL_DINDING * 0.5),
+		Vector2(-(lebar_pintu * 0.5 + lebar_bawah * 0.5), separuh - TEBAL_DINDING * 0.5),
+		Vector2(lebar_pintu * 0.5 + lebar_bawah * 0.5, separuh - TEBAL_DINDING * 0.5),
 	]
 	for i in dinding.size():
 		var bentuk := CollisionShape2D.new()
