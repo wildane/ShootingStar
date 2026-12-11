@@ -106,6 +106,8 @@ var _rancang: Dictionary = {}     # Vector2i -> jenis
 var _bina_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang dibina)
 var _padam_tanda: Dictionary = {} # Vector2i -> true (ditanda untuk nyahbina)
 var _padam_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang nyahbina)
+# Sel rangkaian kuasa yang disorot (biru) dari menu inverter.
+var _sel_sorotan_kuasa: Dictionary = {} # Vector2i -> true
 # Tile rosak yang dirancang untuk dibaiki (highlight biru) dan kemajuannya.
 var _baiki_tanda: Dictionary = {} # Vector2i -> true
 var _baiki_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang dibaiki)
@@ -159,6 +161,11 @@ var _iklan_keluli_masa: Array[float] = []
 var _iklan_keluli_goyang: Array[float] = []
 var _iklan_keluli_pemain: Node2D = null
 var _ada_iklan_keluli: bool = false
+
+# Sorotan biru pada tile rangkaian kuasa (dipanggil menu inverter).
+func set_sorotan_kuasa(sel: Dictionary) -> void:
+	_sel_sorotan_kuasa = sel
+	queue_redraw()
 
 func _ready() -> void:
 	add_to_group("BuildGrid")
@@ -1520,6 +1527,14 @@ func _draw() -> void:
 				var isi := Rect2(rect.position.x + 1, rect.end.y - 4, (rect.size.x - 2) * clampf(kemajuan, 0.0, 1.0), 3)
 				draw_rect(Rect2(rect.position.x + 1, rect.end.y - 4, rect.size.x - 2, 3), Color(0.15, 0.05, 0.05, 0.8))
 				draw_rect(isi, Color(1.0, 0.45, 0.35, 0.95))
+
+	# Sorotan sambungan kuasa (butang di menu inverter): tile rangkaian biru.
+	for g in _sel_sorotan_kuasa:
+		if not _tile.has(g):
+			continue
+		var rect_sorot := Rect2(Vector2(g) * SAIZ_SEL, saiz)
+		draw_rect(rect_sorot, Color(0.25, 0.6, 1.0, 0.38))
+		draw_rect(rect_sorot, Color(0.55, 0.8, 1.0, 0.95), false, 1.5)
 
 	# Tanda baiki (biru) + bar kemajuan: tile rosak menunggu player dekat.
 	for g in _baiki_tanda:

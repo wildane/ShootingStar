@@ -45,6 +45,11 @@ var _senarai_perabot: VBoxContainer = null
 var _baris_perabot: Array[Dictionary] = []
 var _tandatangan_perabot: String = "<belum>"
 
+## Butang papar/sembunyi sambungan: panel solar milik inverter ini dan
+## lantai grid pada rangkaian yang sama menyala biru.
+var _butang_sambungan: Button = null
+var _sambungan_ditunjuk: bool = false
+
 var masa_semakan_terakhir: float = 0.0
 const SELA_MASA_SEMAKAN: float = 0.15
 
@@ -154,6 +159,15 @@ func _bina_kad_kuasa() -> void:
 	_label_ringkasan.add_theme_font_size_override("font_size", 8)
 	_kad_kuasa.add_child(_label_ringkasan)
 
+	# Butang toggle: tekan = tunjuk sambungan (biru), tekan lagi = sembunyi.
+	_butang_sambungan = Button.new()
+	_butang_sambungan.name = "ButangSambungan"
+	_butang_sambungan.text = "Show connections"
+	_butang_sambungan.toggle_mode = true
+	_butang_sambungan.add_theme_font_size_override("font_size", 8)
+	_butang_sambungan.pressed.connect(_on_butang_sambungan_pressed)
+	_kad_kuasa.add_child(_butang_sambungan)
+
 	_senarai_perabot = VBoxContainer.new()
 	_senarai_perabot.name = "SenaraiPerabot"
 	_senarai_perabot.add_theme_constant_override("separation", 1)
@@ -170,6 +184,57 @@ func _kemas_kini_kad_kuasa() -> void:
 	_label_ringkasan.text = "Power used: %dW\nPower available: %dW\nPower balance: %dW\nSolar panels: %d" % [guna, ada, baki, solar]
 	_label_ringkasan.add_theme_color_override("font_color", _warna_ringkasan())
 	_kemas_kini_senarai_perabot()
+	# Pemilikan solar boleh berubah semasa menu dibuka; segarkan sorotan.
+	if _sambungan_ditunjuk:
+		_kemas_kini_sorotan_solar()
+
+
+# =========================
+# Sorotan sambungan kuasa
+# =========================
+func _on_butang_sambungan_pressed() -> void:
+	Sfx.mainkan("klik", -7.0)
+	_sambungan_ditunjuk = _butang_sambungan.button_pressed
+	_butang_sambungan.text = "Hide connections" if _sambungan_ditunjuk else "Show connections"
+	_kemas_kini_sorotan_sambungan()
+
+
+# Hidupkan/matikan sorotan biru pada panel solar dan lantai grid.
+func _kemas_kini_sorotan_sambungan() -> void:
+	_kemas_kini_sorotan_solar()
+	var tree := get_tree()
+	if tree == null:
+		return
+	var grid := PowerGridRef._get_build_grid(tree)
+	if grid == null or not grid.has_method("set_sorotan_kuasa"):
+		return
+	var sel: Dictionary = {}
+	if _sambungan_ditunjuk:
+		sel = PowerGridRef.sel_rangkaian_nod(tree, self)
+	grid.set_sorotan_kuasa(sel)
+
+
+# Panel solar yang menyumbang kuasa kepada inverter ini menyala biru.
+func _kemas_kini_sorotan_solar() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	for solar in tree.get_nodes_in_group("SolarModule"):
+		if not is_instance_valid(solar) or not solar.has_method("set_sorotan_kuasa"):
+			continue
+		var milik: bool = "inverter_pembeli" in solar and solar.inverter_pembeli == self
+		solar.set_sorotan_kuasa(_sambungan_ditunjuk and milik)
+
+
+# Tutup sorotan bila menu ditutup supaya dunia kembali warna asal.
+func _tutup_sorotan_sambungan() -> void:
+	if not _sambungan_ditunjuk:
+		return
+	_sambungan_ditunjuk = false
+	if is_instance_valid(_butang_sambungan):
+		_butang_sambungan.set_pressed_no_signal(false)
+		_butang_sambungan.text = "Show connections"
+	_kemas_kini_sorotan_sambungan()
 
 
 func _warna_ringkasan() -> Color:
@@ -334,6 +399,7 @@ func _on_body_exited(body: Node2D):
 		if sprite: sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 		if menu_ui: menu_ui.hide()
+		_tutup_sorotan_sambungan()
 
 # =========================
 # Klik mouse pada PC
@@ -394,12 +460,15 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 				Sfx.mainkan("menu_inverter", -7.0)
 				_segarkan_repair()
 				_kemas_kini_kad_kuasa()
+			else:
+				_tutup_sorotan_sambungan()
 		get_viewport().set_input_as_handled()
 
 func _on_butang_tutup_pressed():
 	Sfx.mainkan("menu_tutup", -7.0)
 	var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 	if menu_ui: menu_ui.hide()
+	_tutup_sorotan_sambungan()
 
 # Panel baiki: bahan repair + butang Repair di atas butang tutup/demolish.
 func _bina_panel_repair() -> void:
@@ -436,6 +505,7 @@ func _roboh_sekarang() -> void:
 	if not REPAIR.rosak(self):
 		BahanBinaan.pulangkan(self)
 	_kemas_kini_status_perabot_tiada_kuasa()
+	_tutup_sorotan_sambungan()
 	_bebaskan_semua_solar_milik_saya()
 	player_dekat = false
 	if sprite: sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
@@ -449,6 +519,7 @@ func _exit_tree() -> void:
 	var tree = get_tree()
 	if tree == null:
 		return
+	_tutup_sorotan_sambungan()
 	for solar in tree.get_nodes_in_group("SolarModule"):
 		if is_instance_valid(solar) and solar.inverter_pembeli == self:
 			solar.release_owner_inverter(self)

@@ -284,6 +284,28 @@ static func _komponen_nod_zon(nod: Node2D, grid: Node, komponen: Dictionary, zon
 			return int(info["komp"])
 	return -1
 
+# --- Sorotan rangkaian ---
+
+# Semua sel BuildGrid yang berada pada rangkaian kuasa yang sama dengan nod
+# ini. Menu inverter memakainya untuk menyalakan lantai rangkaian warna biru.
+static func sel_rangkaian_nod(tree: SceneTree, nod: Node2D) -> Dictionary:
+	var hasil: Dictionary = {}
+	if tree == null or nod == null or not _nod_sah(nod):
+		return hasil
+	var grid := _get_build_grid(tree)
+	if grid == null or not ("_tile" in grid):
+		return hasil
+	var tile: Dictionary = grid._tile
+	var komponen := _bina_komponen(tile)
+	var zon_info := _senarai_zon(tree, grid, komponen, tile)
+	var komp := _komponen_nod_zon(nod, grid, komponen, zon_info)
+	if komp < 0:
+		return hasil
+	for sel in komponen.keys():
+		if int(komponen[sel]) == komp:
+			hasil[sel] = true
+	return hasil
+
 # --- Proses utama ---
 
 static func perlu_kira() -> bool:

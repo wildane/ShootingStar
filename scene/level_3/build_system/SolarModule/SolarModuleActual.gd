@@ -18,6 +18,8 @@ const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 @export var jarak_cantuman: float = 150.0
 
 var inverter_pembeli: Node2D = null
+## Sorotan biru dari menu inverter (panel ini menyumbang kuasa kepadanya).
+var _sorotan_kuasa: bool = false
 ## Panel baiki di atas butang menu (kelihatan hanya bila solar rosak).
 var _panel_repair = null
 var player_dekat: bool = false
@@ -46,15 +48,28 @@ func release_owner_inverter(inverter: Node2D) -> void:
 	if inverter_pembeli == inverter:
 		inverter_pembeli = null
 
+# Nyalakan/matikan sorotan biru pada panel ini. Warna hijau "player dekat"
+# diutamakan hanya bila tiada sorotan.
+func set_sorotan_kuasa(aktif: bool) -> void:
+	_sorotan_kuasa = aktif
+	if not is_instance_valid(sprite):
+		return
+	if aktif:
+		sprite.modulate = Color(0.35, 0.65, 1.0, 1.0)
+	elif player_dekat:
+		sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
+	else:
+		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+
 func _on_body_entered(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = true
-		if sprite: sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
+		if sprite and not _sorotan_kuasa: sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
 
 func _on_body_exited(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = false
-		if sprite: sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		if sprite and not _sorotan_kuasa: sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		if menu_ui: menu_ui.hide() 
 
 # =========================
