@@ -28,6 +28,15 @@ const JARAK_KONSOL: float = 90.0
 const MASA_BINA: float = 3.0
 const SELA_BUNYI_KERJA: float = 0.35
 
+## Pintu masuk di dinding bawah. Ia melebar automatik bila kapal dekat supaya
+## kapal 2x2 boleh masuk dan keluar tanpa tersangkut.
+const LEBAR_PINTU_BIASA: float = 28.0
+const LEBAR_PINTU_BESAR: float = 96.0
+## Jarak kapal ke pintu untuk pintu mula terbuka (px).
+const JARAK_PINTU_AUTO: float = 84.0
+## Berapa cepat pintu terbuka atau tertutup (0..1 sesaat).
+const LAJU_PINTU: float = 1.8
+
 ## Senarai blueprint yang pemain ada. Buat masa ini semua tersedia; nanti
 ## boleh dikunci ikut item blueprint yang dijumpai.
 const BLUEPRINT: Array[Dictionary] = [
@@ -59,6 +68,10 @@ var _masa_bunyi: float = 0.0
 var _hologram: Sprite2D = null
 var _masa_hologram: float = 0.0
 var _panel_repair = null
+## Dua keping dinding bawah di kiri dan kanan pintu.
+var _dinding_bawah: Array[CollisionShape2D] = []
+## 0 = pintu biasa (28 px), 1 = pintu terbuka luas (96 px).
+var _bukaan_pintu: float = 0.0
 
 func _ready() -> void:
 	add_to_group("SpaceFactory")
@@ -68,6 +81,7 @@ func _ready() -> void:
 	_bina_menu()
 	_bina_panel_repair()
 	set_process(false)
+	set_physics_process(true)
 
 # ----------------------------------------------------------
 # RUPA: sprite dewan, dinding dan konsol
@@ -83,7 +97,7 @@ func _bina_rupa() -> void:
 	# masuk 28 px di tengah. Tiada dinding penuh di bawah: kalau ada, pemain
 	# tidak boleh masuk ke dalam dewan.
 	var separuh: float = SAIZ_DEWAN * 0.5
-	var lebar_pintu: float = 28.0
+	var lebar_pintu: float = LEBAR_PINTU_BIASA
 	var lebar_bawah: float = separuh - lebar_pintu * 0.5
 	var dinding := [
 		Vector2(SAIZ_DEWAN, TEBAL_DINDING),
@@ -106,6 +120,9 @@ func _bina_rupa() -> void:
 		bentuk.shape = segi
 		bentuk.position = posisi[i]
 		add_child(bentuk)
+		# Dua keping dinding bawah (indeks 3 dan 4) ialah daun pintu.
+		if i >= 3:
+			_dinding_bawah.append(bentuk)
 
 	# Konsol interaktif di dinding dalam (atas).
 	var konsol := Area2D.new()
@@ -134,6 +151,43 @@ func _bina_rupa() -> void:
 	_hologram.modulate = Color(0.35, 0.9, 1.0, 0.55)
 	_hologram.visible = false
 	add_child(_hologram)
+
+# ----------------------------------------------------------
+# PINTU AUTO: lebar bila kapal dekat
+# ----------------------------------------------------------
+func _physics_process(delta: float) -> void:
+	_kemas_kini_pintu(delta)
+
+## Pintu bawah melebar bila kapal hampir, dan mengecil semula bila kapal jauh.
+func _kemas_kini_pintu(delta: float) -> void:
+	if _dinding_bawah.is_empty():
+		return
+	var sasaran: float = 1.0 if _kapal_dekat_pintu() else 0.0
+	_bukaan_pintu = move_toward(_bukaan_pintu, sasaran, LAJU_PINTU * delta)
+	var lebar_pintu: float = lerpf(LEBAR_PINTU_BIASA, LEBAR_PINTU_BESAR, _bukaan_pintu)
+	var separuh: float = SAIZ_DEWAN * 0.5
+	var lebar_bawah: float = separuh - lebar_pintu * 0.5
+	var jarak_pusat: float = lebar_pintu * 0.5 + lebar_bawah * 0.5
+	for i in _dinding_bawah.size():
+		var bentuk := _dinding_bawah[i]
+		if not is_instance_valid(bentuk):
+			continue
+		var segi := bentuk.shape as RectangleShape2D
+		if segi == null:
+			continue
+		# set_deferred supaya perubahan bentuk selamat semasa fizik.
+		segi.set_deferred("size", Vector2(lebar_bawah, TEBAL_DINDING))
+		bentuk.set_deferred("position", Vector2(-jarak_pusat if i == 0 else jarak_pusat,
+			separuh - TEBAL_DINDING * 0.5))
+
+## Kapal dalam jarak pintu bawah?
+func _kapal_dekat_pintu() -> bool:
+	var pusat: Vector2 = to_global(Vector2(0.0, SAIZ_DEWAN * 0.5 - TEBAL_DINDING * 0.5))
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if kapal is Node2D and is_instance_valid(kapal):
+			if kapal.global_position.distance_to(pusat) <= JARAK_PINTU_AUTO:
+				return true
+	return false
 
 # ----------------------------------------------------------
 # MENU KONSOL

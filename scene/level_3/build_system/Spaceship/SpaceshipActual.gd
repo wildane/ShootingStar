@@ -682,28 +682,48 @@ func _physics_process(delta: float) -> void:
 	_ikut_pemain()
 
 ## Gerak kapal dengan semakan bentuk (bulatan) pada mask yang sama dengan
-## pemain. Kalau ada halangan, kapal bergerak hanya sebahagian yang selamat.
+## pemain. Bila terkena dinding, baki gerakan dibuang komponen yang menuju
+## dinding, jadi kapal gelongsor ikut permukaan, sama seperti pemain.
 func _gerak_kapal(jarak_gerak: Vector2) -> void:
-	if jarak_gerak.length() <= 0.001:
-		return
-	var ruang := get_world_2d().direct_space_state
-	var param := PhysicsShapeQueryParameters2D.new()
-	var bentuk := CircleShape2D.new()
-	bentuk.radius = JEJARI_GERAK
-	param.shape = bentuk
-	param.transform = Transform2D(0.0, global_position)
-	param.motion = jarak_gerak
-	param.collision_mask = MASK_GERAK
-	# Abaikan badan fizik kapal sendiri, kalau tidak ia sentiasa terhalang.
+	var baki: Vector2 = jarak_gerak
+	# Beberapa langkah supaya kapal boleh gelongsor dari satu dinding ke
+	# dinding lain dalam satu frame (contoh: sudut bilik).
+	for _langkah in 3:
+		if baki.length() <= 0.001:
+			return
+		var param := PhysicsShapeQueryParameters2D.new()
+		var bentuk := CircleShape2D.new()
+		bentuk.radius = JEJARI_GERAK
+		param.shape = bentuk
+		param.transform = Transform2D(0.0, global_position)
+		param.motion = baki
+		param.collision_mask = MASK_GERAK
+		param.exclude = _kecuali_sendiri()
+		var ruang := get_world_2d().direct_space_state
+		# cast_motion pulangkan [bahagian selamat, bahagian tidak selamat].
+		var hasil: PackedFloat32Array = ruang.cast_motion(param)
+		if hasil.size() < 2:
+			return
+		global_position += baki * hasil[0]
+		# Tiada halangan pada baki jarak: gerakan selesai.
+		if hasil[0] >= 0.999:
+			return
+		var maklumat: Dictionary = ruang.get_rest_info(param)
+		if maklumat.is_empty():
+			return
+		var normal: Vector2 = maklumat.get("normal", Vector2.ZERO)
+		if normal == Vector2.ZERO:
+			return
+		# Gelongsor: buang gerakan yang masuk ke dalam dinding.
+		baki = (baki * (1.0 - hasil[0])).slide(normal)
+
+## Badan fizik kapal sendiri mesti dikecualikan, kalau tidak ia sentiasa
+## dianggap halangan.
+func _kecuali_sendiri() -> Array[RID]:
 	var kecuali: Array[RID] = []
 	if _fizik != null and is_instance_valid(_fizik):
 		kecuali.append(_fizik.get_rid())
-	param.exclude = kecuali
-	# cast_motion pulangkan [bahagian selamat, bahagian tidak selamat].
-	var hasil: PackedFloat32Array = ruang.cast_motion(param)
-	if hasil.size() < 2:
-		return
-	global_position += jarak_gerak * hasil[0]
+	return kecuali
 
 func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
 	if _ekzos == null or not is_instance_valid(_ekzos):
