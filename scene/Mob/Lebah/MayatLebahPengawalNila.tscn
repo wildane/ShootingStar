@@ -35,4 +35,4 @@ shape = SubResource("CircleShape2D_mayat")
 [node name="DropComponent" type="Node2D" parent="."]
 script = ExtResource("4_drop")
 drop_scenes = Array[PackedScene]([ExtResource("9_bahagian0"), ExtResource("9_bahagian1"), ExtResource("9_bahagian2"), ExtResource("9_bahagian3"), ExtResource("9_bahagian4"), ExtResource("9_bahagian5")])
-drop_percentages = Array[float]([60.0, 30.0, 2.0, 3.0, 2.0, 2.0])
+drop_percentages = Array[float]([50.0, 30.0, 5.0, 6.0, 5.0, 4.0])
