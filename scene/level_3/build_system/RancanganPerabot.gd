@@ -135,7 +135,7 @@ func _process(delta: float) -> void:
 		return
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	var dekat: bool = pemain != null and is_instance_valid(pemain) \
-		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
+		and global_position.distance_to(pemain.global_position) <= _jarak_dekat()
 	if dekat != _dekat:
 		_dekat = dekat
 		_warna_rancang()
@@ -151,6 +151,14 @@ func _warna_rancang() -> void:
 	var sprite = get_parent().get("sprite")
 	if sprite is Sprite2D:
 		sprite.modulate = WARNA_DEKAT if _dekat else WARNA_RANCANG
+
+# Jarak dekat ikut saiz perabot. Perabot besar (contoh kilang angkasa 8x8)
+# menetapkan "jarak_dekat" sendiri; perabot kecil kekal 26 px.
+func _jarak_dekat() -> float:
+	var p := get_parent()
+	if p != null and "jarak_dekat" in p:
+		return maxf(JARAK_DEKAT, float(p.get("jarak_dekat")))
+	return JARAK_DEKAT
 
 # ==========================================================
 # 👆 SENTUH / KLIK RANCANGAN

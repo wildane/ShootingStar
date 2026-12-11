@@ -7,6 +7,10 @@ extends "res://scene/level_3/build_system/SolarModule/SolarModule.gd"
 ## dan tanpa perabot lain. Kilang tidak perlukan sambungan kuasa, jadi hologram
 ## sentiasa biru selagi tempat itu sah.
 
+## Jarak pemain ke rancangan untuk kad Build boleh dibuka. Kilang besar, jadi
+## pemain hanya boleh berdiri di tepi tapak 128 px.
+var jarak_dekat: float = 100.0
+
 # Kilang sentiasa dianggap bersambung kuasa supaya semakan tempat parent
 # (SolarModule.gd) hanya bergantung pada ruang kosong.
 func _semak_sambungan_kuasa() -> void:
