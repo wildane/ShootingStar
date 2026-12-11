@@ -3,21 +3,34 @@ extends Node2D
 ## Kapal angkasa kecil (2x2 tile).
 ##
 ## Pemain sentuh kapal untuk buka menu, kemudian tekan Board. Semasa memandu,
-## pemain disembunyi dan kapal bergerak ke arah jari/klik yang ditahan.
-## Butang Exit di penjuru kanan atas mengeluarkan pemain semula.
+## pemain disembunyi dan kapal bergerak dengan kawalan yang sama seperti pemain:
+## joystick sentuh, klik/tap untuk gerak, dan WASD. Butang Exit di penjuru
+## kiri atas mengeluarkan pemain semula.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
 
-@export var kelajuan: float = 95.0
+@export_group("Pergerakan Kapal")
+@export var kelajuan: float = 120.0
+@export var rotation_speed: float = 12.0
+
+@export_group("Tetapan Joystick")
+@export var joystick_range: float = 60.0
+@export var deadzone: float = 0.1
+
+@export_group("Klik Untuk Gerak")
+@export var click_to_move: bool = true
+@export var jarak_berhenti: float = 4.0
+
+@export_group("Papan Kekunci (WASD)")
+@export var papan_kekunci_aktif: bool = true
+
 ## Jarak sentuh pemain ke kapal untuk menu boleh dibuka.
 const JARAK_DEKAT: float = 56.0
 
 var _dipandu: bool = false
 var _pemain: Node2D = null
 var _mesin_state: Node = null
-var _sasaran: Vector2 = Vector2.ZERO
-var _ada_sasaran: bool = false
 var _sprite: Sprite2D = null
 var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
@@ -25,6 +38,14 @@ var _butang_board: Button = null
 var _butang_keluar: Button = null
 var masa_ketikan_terakhir: float = 0.0
 const SELA_MASA_MINIMUM: float = 0.2
+
+# Keadaan kawalan sentuh, sama seperti AstroBaseState.
+var _touches: Dictionary = {}
+var _joystick_id: int = -1
+var _joystick_pusat: Vector2 = Vector2.ZERO
+var _joystick_arah: Vector2 = Vector2.ZERO
+var _sasaran: Vector2 = Vector2.ZERO
+var _ada_sasaran: bool = false
 
 func _ready() -> void:
 	add_to_group("Spaceship")
@@ -144,6 +165,7 @@ func _naik() -> void:
 	if _mesin_state != null:
 		_mesin_state.set_process_unhandled_input(false)
 		_mesin_state.set_physics_process(false)
+	_kosongkan_sentuhan()
 	_ikut_pemain()
 	Sfx.mainkan("menu_tutup", -7.0)
 	Sfx.mainkan_di("kapal_enjin", global_position, -6.0)
@@ -152,7 +174,7 @@ func _naik() -> void:
 
 func _keluar() -> void:
 	_dipandu = false
-	_ada_sasaran = false
+	_kosongkan_sentuhan()
 	_butang_keluar.visible = false
 	set_physics_process(false)
 	set_process_unhandled_input(false)
@@ -170,39 +192,114 @@ func _ikut_pemain() -> void:
 		_pemain.global_position = global_position
 
 # ----------------------------------------------------------
-# MEMANDU: tahan jari/klik pada skrin untuk terbang ke arah itu
+# KAWALAN MEMANDU: joystick sentuh, klik/tap gerak, WASD
 # ----------------------------------------------------------
+func _kosongkan_sentuhan() -> void:
+	_touches.clear()
+	_joystick_id = -1
+	_joystick_pusat = Vector2.ZERO
+	_joystick_arah = Vector2.ZERO
+	_ada_sasaran = false
+
+# Klik kiri + herek mouse ditukar jadi sentuhan maya (jari 0), sama seperti
+# AstroStateMachine, supaya joystick sentuh berfungsi di desktop.
+func _input_sentuhan(event: InputEvent) -> InputEvent:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var sentuhan := InputEventScreenTouch.new()
+		sentuhan.index = 0
+		sentuhan.position = event.position
+		sentuhan.pressed = event.pressed
+		return sentuhan
+	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		var heret := InputEventScreenDrag.new()
+		heret.index = 0
+		heret.position = event.position
+		heret.relative = event.relative
+		return heret
+	return event
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not _dipandu:
 		return
-	var dunia: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * event.position
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			_sasaran = dunia
-			_ada_sasaran = true
+	var ev := _input_sentuhan(event)
+
+	if ev is InputEventScreenTouch:
+		# Sentuhan yang dibatalkan sistem dikira lepas jari.
+		if ev.pressed and not ev.canceled:
+			_touches[ev.index] = ev.position
+			if _joystick_id == -1:
+				_joystick_id = ev.index
+				_joystick_pusat = ev.position
+				_joystick_arah = Vector2.ZERO
+				# CLICK TO MOVE: tekan = terbang ke titik yang ditekan.
+				if click_to_move:
+					_sasaran = _skrin_ke_dunia(ev.position)
+					_ada_sasaran = true
 		else:
-			_ada_sasaran = false
-	elif event is InputEventScreenDrag:
-		_sasaran = dunia
-		_ada_sasaran = true
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			_sasaran = dunia
-			_ada_sasaran = true
-		else:
-			_ada_sasaran = false
+			_touches.erase(ev.index)
+			if ev.index == _joystick_id:
+				_joystick_id = -1
+				_joystick_arah = Vector2.ZERO
+
+	elif ev is InputEventScreenDrag:
+		# Abaikan drag jari hantu (tiada rekod tekan).
+		if not _touches.has(ev.index):
+			return
+		_touches[ev.index] = ev.position
+		if ev.index == _joystick_id:
+			var delta: Vector2 = ev.position - _joystick_pusat
+			if delta.length() > joystick_range:
+				delta = delta.limit_length(joystick_range)
+			var normalized: Vector2 = delta / joystick_range
+			if normalized.length() < deadzone:
+				_joystick_arah = Vector2.ZERO
+			else:
+				_joystick_arah = normalized
+				_ada_sasaran = false # joystick ambil alih kawalan
+
+func arah_papan_kekunci() -> Vector2:
+	if not papan_kekunci_aktif:
+		return Vector2.ZERO
+	var arah := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_A):
+		arah.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D):
+		arah.x += 1.0
+	if Input.is_physical_key_pressed(KEY_W):
+		arah.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_S):
+		arah.y += 1.0
+	if arah == Vector2.ZERO:
+		return Vector2.ZERO
+	return arah.normalized()
+
+func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
 
 func _physics_process(delta: float) -> void:
 	if not _dipandu:
 		return
-	if _ada_sasaran:
-		var arah: Vector2 = _sasaran - global_position
-		var jarak: float = arah.length()
-		if jarak > 3.0:
-			var halaju: Vector2 = arah / jarak * kelajuan
-			global_position += halaju * delta
-			if _sprite != null:
-				_sprite.rotation = halaju.angle() + PI * 0.5
-		elif jarak > 0.0:
+
+	# Joystick sentuh diutamakan, kemudian WASD.
+	var arah: Vector2 = _joystick_arah
+	if arah.length() <= 0.01:
+		arah = arah_papan_kekunci()
+		if arah != Vector2.ZERO:
+			_ada_sasaran = false
+
+	# CLICK TO MOVE: kalau tiada arahan manual, pergi ke titik yang ditekan.
+	if arah.length() == 0.0 and _ada_sasaran:
+		var ke_sasaran: Vector2 = _sasaran - global_position
+		if ke_sasaran.length() <= jarak_berhenti:
+			_ada_sasaran = false
 			global_position = _sasaran
+		else:
+			arah = ke_sasaran.normalized()
+
+	if arah.length() > 0.01:
+		global_position += arah * kelajuan * delta
+		if _sprite != null:
+			_sprite.rotation = lerp_angle(_sprite.rotation,
+				arah.angle() + PI * 0.5, rotation_speed * delta)
+
 	_ikut_pemain()
