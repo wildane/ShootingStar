@@ -30,7 +30,7 @@ const SELA_BUNYI_KERJA: float = 0.35
 
 ## Pintu masuk di dinding bawah. Ia melebar automatik bila kapal dekat supaya
 ## kapal 2x2 boleh masuk dan keluar tanpa tersangkut.
-const LEBAR_PINTU_BIASA: float = 28.0
+const LEBAR_PINTU_BIASA: float = 72.0
 const LEBAR_PINTU_BESAR: float = 96.0
 ## Jarak kapal ke pintu untuk pintu mula terbuka (px).
 const JARAK_PINTU_AUTO: float = 84.0
