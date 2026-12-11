@@ -50,6 +50,15 @@ var boleh_pasang: bool = false
 var ada_cukup_bahan: bool = false
 const JARAK_MAKSIMUM: float = 150.0
 
+# Jarak sambungan solar ke inverter. Nilai sebenar dibaca daripada
+# SolarModuleActual.jarak_cantuman supaya bulatan sentiasa ikut peraturan
+# PowerGrid, bukan nilai bertulis yang boleh terpesong.
+const JARAK_SAMBUNGAN_DEFAULT: float = 150.0
+# Toleransi sentuh antara panel, sama dengan PowerGrid.TOLERAN_SENTUH_SOLAR.
+const TOLERAN_SENTUH_SOLAR: float = 6.0
+
+var _jarak_sambungan: float = JARAK_SAMBUNGAN_DEFAULT
+
 # --- ELEMEN UI DI BAWAH HOLOGRAM ---
 var bekas_ui_utama: VBoxContainer                     
 var bekas_semua_keperluan: VBoxContainer              
@@ -82,6 +91,7 @@ func _ready() -> void:
 		area_penderia.monitorable = true
 		
 	ekstrak_info_bahan_manual()
+	_jarak_sambungan = _baca_jarak_sambungan()
 	_sediakan_label_info()
 	semak_baki_inventori_dan_update_ui()
 	
@@ -106,11 +116,57 @@ func mod_pembinaan_aktif() -> bool:
 	return is_instance_valid(area_penderia)
 
 func _draw() -> void:
-	# Bulatan jarak hanya untuk preview; rancangan kekal tanpa bulatan.
+	# Rancangan kekal tanpa bulatan bantuan.
 	if rancangan != null and rancangan.aktif:
 		return
-	var warna_garisan = Color(1.0, 1.0, 1.0, 0.15)
-	draw_arc(Vector2.ZERO, JARAK_MAKSIMUM, 0, TAU, 64, warna_garisan, 2.0, true)
+
+	# Bulatan biru = jarak sambungan kuasa, dipusatkan pada inverter terdekat.
+	# Letak panel di dalam bulatan ini supaya ia menerima kuasa inverter itu.
+	var inverter := _inverter_terdekat()
+	if inverter != null:
+		var skala: float = maxf(0.001, global_scale.abs().x)
+		draw_arc(
+			to_local(inverter.global_position),
+			_jarak_sambungan / skala,
+			0.0, TAU, 96,
+			Color(0.35, 0.75, 1.0, 0.45), 2.0 / skala, true
+		)
+
+	# Kotak biru = kawasan sentuh panel. Panel jiran mesti bertindih dengan
+	# kotak ini (atau rantaian panel lain) supaya ikut bersambung.
+	var saiz: Vector2 = _rect_tapak().size
+	draw_rect(
+		Rect2(-saiz * 0.5, saiz).grow(TOLERAN_SENTUH_SOLAR),
+		Color(0.35, 0.75, 1.0, 0.30), false, 1.5
+	)
+
+# Baca jarak_cantuman daripada scene panel sebenar supaya nilai sentiasa sama.
+func _baca_jarak_sambungan() -> float:
+	if fail_bangunan_sebenar_tscn.is_empty():
+		return JARAK_SAMBUNGAN_DEFAULT
+	var adegan = load(fail_bangunan_sebenar_tscn)
+	if adegan == null:
+		return JARAK_SAMBUNGAN_DEFAULT
+	var nod = adegan.instantiate()
+	var jarak: float = JARAK_SAMBUNGAN_DEFAULT
+	if nod != null and "jarak_cantuman" in nod:
+		jarak = float(nod.jarak_cantuman)
+	if nod != null:
+		nod.free()
+	return jarak
+
+# Inverter terdekat dengan preview; nilainya menentukan bulatan yang dilukis.
+func _inverter_terdekat() -> Node2D:
+	var terdekat: Node2D = null
+	var jarak_terdekat := INF
+	for nod in get_tree().get_nodes_in_group("PowerInverter"):
+		if not (nod is Node2D) or not is_instance_valid(nod):
+			continue
+		var jarak := global_position.distance_squared_to((nod as Node2D).global_position)
+		if jarak < jarak_terdekat:
+			jarak_terdekat = jarak
+		terdekat = nod
+	return terdekat
 
 func _nama_bangunan_untuk_ui() -> String:
 	var nama = nama_bangunan.strip_edges()
