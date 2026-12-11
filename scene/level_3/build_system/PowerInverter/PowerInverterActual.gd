@@ -226,7 +226,8 @@ func _kemas_kini_sorotan_solar() -> void:
 		solar.set_sorotan_kuasa(_sambungan_ditunjuk and milik)
 
 
-# Tutup sorotan bila menu ditutup supaya dunia kembali warna asal.
+# Sorotan kekal hidup bila menu ditutup. Ia hanya dimatikan bila butang
+# Hide connections ditekan, atau bila inverter dirobohkan.
 func _tutup_sorotan_sambungan() -> void:
 	if not _sambungan_ditunjuk:
 		return
@@ -235,6 +236,15 @@ func _tutup_sorotan_sambungan() -> void:
 		_butang_sambungan.set_pressed_no_signal(false)
 		_butang_sambungan.text = "Show connections"
 	_kemas_kini_sorotan_sambungan()
+
+
+# Butang mesti ikut keadaan sorotan sebenar bila menu dibuka semula, kerana
+# sorotan masih hidup walaupun menu sudah ditutup.
+func _selaraskan_butang_sambungan() -> void:
+	if not is_instance_valid(_butang_sambungan):
+		return
+	_butang_sambungan.set_pressed_no_signal(_sambungan_ditunjuk)
+	_butang_sambungan.text = "Hide connections" if _sambungan_ditunjuk else "Show connections"
 
 
 func _warna_ringkasan() -> Color:
@@ -399,7 +409,6 @@ func _on_body_exited(body: Node2D):
 		if sprite: sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
 		var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 		if menu_ui: menu_ui.hide()
-		_tutup_sorotan_sambungan()
 
 # =========================
 # Klik mouse pada PC
@@ -459,16 +468,14 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 			if menu_ui.visible:
 				Sfx.mainkan("menu_inverter", -7.0)
 				_segarkan_repair()
+				_selaraskan_butang_sambungan()
 				_kemas_kini_kad_kuasa()
-			else:
-				_tutup_sorotan_sambungan()
 		get_viewport().set_input_as_handled()
 
 func _on_butang_tutup_pressed():
 	Sfx.mainkan("menu_tutup", -7.0)
 	var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 	if menu_ui: menu_ui.hide()
-	_tutup_sorotan_sambungan()
 
 # Panel baiki: bahan repair + butang Repair di atas butang tutup/demolish.
 func _bina_panel_repair() -> void:
