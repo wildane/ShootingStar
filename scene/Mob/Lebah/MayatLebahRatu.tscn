@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scene/Mob/MayatMob.gd" id="1_mayat"]
 [ext_resource type="Texture2D" path="res://scene/Mob/Lebah/animasi/mayat_ratu_mati.png" id="2_anim"]
@@ -7,6 +7,10 @@
 [ext_resource type="PackedScene" path="res://scene/Item/0018RoyalJelly/0018RoyalJelly.tscn" id="5_drop0"]
 [ext_resource type="PackedScene" path="res://scene/Item/0017Beeswax/0017Beeswax.tscn" id="5_drop1"]
 [ext_resource type="PackedScene" path="res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn" id="5_drop2"]
+[ext_resource type="PackedScene" path="res://scene/Item/0019AmberBeeHead/0019AmberBeeHead.tscn" id="9_bahagian0"]
+[ext_resource type="PackedScene" path="res://scene/Item/0020AmberBeeBody/0020AmberBeeBody.tscn" id="9_bahagian1"]
+[ext_resource type="PackedScene" path="res://scene/Item/0021AmberBeeLeg/0021AmberBeeLeg.tscn" id="9_bahagian2"]
+[ext_resource type="PackedScene" path="res://scene/Item/0022AmberBeeWing/0022AmberBeeWing.tscn" id="9_bahagian3"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_mayat"]
 radius = 20.0
@@ -31,5 +35,5 @@ shape = SubResource("CircleShape2D_mayat")
 
 [node name="DropComponent" type="Node2D" parent="."]
 script = ExtResource("4_drop")
-drop_scenes = Array[PackedScene]([ExtResource("5_drop0"), ExtResource("5_drop1"), ExtResource("5_drop2")])
-drop_percentages = Array[float]([50.0, 30.0, 35.0])
+drop_scenes = Array[PackedScene]([ExtResource("5_drop0"), ExtResource("5_drop1"), ExtResource("5_drop2"), ExtResource("9_bahagian0"), ExtResource("9_bahagian1"), ExtResource("9_bahagian2"), ExtResource("9_bahagian3")])
+drop_percentages = Array[float]([42.0, 26.0, 25.0, 1.0, 1.0, 1.0, 1.0])

@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/Item/item.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://scene/Item/0030MagmaBeeWing/Image_magma_bee_wing.png" id="2_ikon"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bahagian"]
+size = Vector2(300.0, 300.0)
+
+[node name="Barang" type="Area2D"]
+scale = Vector2(0.05, 0.05)
+script = ExtResource("1_item")
+id_barang = "item_0030"
+nama_barang = "Magma Bee Wing"
+category = "Bee Part"
+description = "Thin membrane wing of a Magma colony bee. Hard to tear, and rarely found whole."
+ikon_barang = ExtResource("2_ikon")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_ikon")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_bahagian")
