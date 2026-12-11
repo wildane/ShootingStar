@@ -3,7 +3,7 @@ extends StaticBody2D
 ## Relau pelebur: 2 Basic Iron Ore + 1 Meteorite Ice -> 1 Steel,
 ## atau 5 Meteorite Ice -> 1 Bottle of Water + 1 Oxygen Can.
 ## Semasa melebur, sprite berdenyut warna relau dan ada cahaya api di mulut.
-## Menu ada ikon bahan, pilihan kuantiti (batch) dan iklan terapung "+1".
+## Menu ada ikon bahan, pilihan kuantiti (batch), butang Max dan inventori hasil.
 
 @onready var sprite = get_node_or_null("Sprite2D")
 @onready var area_penderia = get_node_or_null("Area2D")
@@ -28,13 +28,6 @@ const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 
 
 const MASA_LEBUR: float = 3.0
-
-# Animasi iklan terapung "+1": naik dengan laju tetap dan pudar licin sampai
-# habis, jadi ia tidak nampak tersekat sebelum hilang.
-const MASA_IKLAN: float = 0.65
-const JARAK_IKLAN: float = 10.0
-const IKLAN_Y_ASAL: float = -26.0
-const IKLAN_MULA_PUDAR: float = 0.35
 
 const ID_STEEL := "item_0009"
 const LALUAN_STEEL := "res://scene/Item/0009Steel/Steel.tscn"
@@ -116,16 +109,13 @@ var _baki_batch: int = 0
 var _jumlah_batch: int = 0
 var _unit_selesai: int = 0
 
-# Bekas iklan terapung "+1" (dalam dunia, jadi ia ikut kamera)
-var _lapis_terapung: Node2D = null
-var _iklan: HBoxContainer = null
-var _iklan_ikon: TextureRect = null
-var _iklan_teks: Label = null
-var _iklan_masa: float = -1.0
-var _iklan_x: float = 0.0
-# Baris iklan yang menunggu giliran. Keluaran berbilang (air + oksigen)
-# dipaparkan satu-satu, bukan sekali gus.
-var _iklan_baris: Array[Dictionary] = []
+# Hasil craft disimpan di inventori perabot ini dahulu, bukan terus ke beg.
+# Pemain sentuh ikon hasil dua kali untuk ambil ke dalam beg.
+var inventori_perabot: Array[Dictionary] = []
+var _hasil_slot: Array[Dictionary] = []
+var _hasil_terakhir: int = -1
+var _hasil_masa_terakhir: float = -1.0
+var butang_maks: Button = null
 # Cincin kemajuan di atas relau (ikon item + "1/7")
 var _bulatan: Node2D = null
 var _tekstur_steel: Texture2D = null
@@ -156,9 +146,10 @@ func _ready() -> void:
 	_pasang_ikon()
 	_pasang_gaya_kad()
 	_bina_cahaya()
-	_bina_lapis_terapung()
 	_bina_bulatan()
 	_bina_panel_repair()
+	_bina_hasil_perabot()
+	_bina_butang_maks()
 	_kemas_kini_ui()
 	_kemas_kini_warna_visual()
 
@@ -363,39 +354,6 @@ func _bina_cahaya() -> void:
 	add_child(_cahaya)
 	move_child(_cahaya, 0)
 
-# Bekas iklan terapung "+1 Steel". Ia anak Node2D dalam dunia supaya iklan
-# kekal atas relau walaupun kamera/pemain bergerak.
-func _bina_lapis_terapung() -> void:
-	_lapis_terapung = Node2D.new()
-	_lapis_terapung.name = "HudSmelterTerapung"
-	_lapis_terapung.z_index = 100
-	add_child(_lapis_terapung)
-
-	# Iklan "+1" dibina SEKALI dan diguna semula. Membina Control baru
-	# (HBox + ikon + Label) setiap unit menyebabkan lag singkat setiap kali
-	# satu Steel siap, kerana setiap Control baru perlu layout + shaping teks.
-	_iklan = HBoxContainer.new()
-	_iklan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_iklan.add_theme_constant_override("separation", 1)
-	_iklan.visible = false
-	_lapis_terapung.add_child(_iklan)
-
-	_iklan_ikon = TextureRect.new()
-	_iklan_ikon.texture = _tekstur_steel
-	_iklan_ikon.custom_minimum_size = Vector2(7, 7)
-	_iklan_ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_iklan_ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_iklan_ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_iklan.add_child(_iklan_ikon)
-
-	_iklan_teks = Label.new()
-	_iklan_teks.text = "+1"
-	_iklan_teks.add_theme_font_size_override("font_size", 7)
-	_iklan_teks.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55, 1.0))
-	_iklan_teks.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.09, 0.95))
-	_iklan_teks.add_theme_constant_override("outline_size", 3)
-	_iklan.add_child(_iklan_teks)
-
 # ==========================================================
 # CRAFT
 # ==========================================================
@@ -443,17 +401,25 @@ func _on_tambah_pressed() -> void:
 # Bahan sudah ditolak dari beg semasa batch bermula, jadi batch yang belum
 # siap perlu disimpan; tanpa ini steel yang masih tertunggak hilang selepas load.
 func get_data_simpanan_tambahan() -> Dictionary:
-	if not sedang_lebur or _baki_batch <= 0:
-		return {}
-	return {
-		"smelter_resipi": resipi_semasa,
-		"smelter_baki_batch": _baki_batch,
-		"smelter_jumlah_batch": _jumlah_batch,
-		"smelter_unit_selesai": _unit_selesai,
-		"smelter_masa_berlalu": masa_berlalu,
-	}
+	var data: Dictionary = {}
+	# Hasil yang belum diambil mesti ikut tersimpan.
+	if not inventori_perabot.is_empty():
+		data["smelter_hasil"] = inventori_perabot.duplicate(true)
+	if sedang_lebur and _baki_batch > 0:
+		data["smelter_resipi"] = resipi_semasa
+		data["smelter_baki_batch"] = _baki_batch
+		data["smelter_jumlah_batch"] = _jumlah_batch
+		data["smelter_unit_selesai"] = _unit_selesai
+		data["smelter_masa_berlalu"] = masa_berlalu
+	return data
 
 func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
+	# Pulihkan hasil tersimpan dahulu, walaupun tiada batch tertunggak.
+	inventori_perabot.clear()
+	for barang in data.get("smelter_hasil", []):
+		if barang is Dictionary and barang.has("id"):
+			inventori_perabot.append(barang.duplicate(true))
+	_kemas_kini_hasil()
 	var baki := int(data.get("smelter_baki_batch", 0))
 	if baki <= 0:
 		return
@@ -523,7 +489,6 @@ func _mula_unit() -> void:
 
 # Animasi relau + kemajuan peleburan.
 func _process(delta: float) -> void:
-	_kemas_kini_iklan(delta)
 	if not sedang_lebur:
 		return
 	masa_berlalu += delta
@@ -548,20 +513,10 @@ func _process(delta: float) -> void:
 # Satu unit siap: masukkan semua keluaran resipi, iklan terapung, sambung unit
 # seterusnya. Resipi air menghasilkan dua item serentak.
 func _selesai_unit() -> void:
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv:
-		# senyap=true: jangan pancar isyarat inventori setiap unit (itu membina
-		# semula UI semua perabot). Isyarat dipancar sekali bila batch habis.
-		for produk in _keluaran_resipi():
-			var ikon_produk: Texture2D = _muat_ikon(str(produk["ikon"]))
-			for _i in int(produk.get("kuantiti", 1)):
-				inv.tambah_item({
-					"id": str(produk["id"]),
-					"nama": str(produk["nama"]),
-					"ikon": ikon_produk,
-					"scene_path": str(produk["scene_path"]),
-				}, true)
-	_apung_hasil()
+	# Hasil masuk inventori perabot dahulu. Pemain ambilnya ke dalam beg
+	# dengan sentuh dua kali pada ikon hasil.
+	for produk in _keluaran_resipi():
+		_masukkan_hasil(produk)
 	_baki_batch -= 1
 	_unit_selesai += 1
 	_kosongkan_bar_kad()
@@ -596,71 +551,9 @@ func _selesai_unit() -> void:
 	kuantiti_pilihan = 1
 	_kosongkan_bar_kad()
 	_kemas_kini_ui()
+	var inv = get_node_or_null("/root/InventoryManager")
 	if inv:
 		inv.kemas_kini_selepas_batch()
-
-# Iklan terapung ikon keluaran + "+1" di atas relau, naik lalu pudar.
-# Guna semula node yang sudah ada: tiada Control baru setiap unit.
-# Setiap produk dalam resipi masuk baris giliran sendiri, jadi air + oksigen
-# muncul bergilir ("+1 Bottle of Water", kemudian "+1 Oxygen Can").
-func _apung_hasil() -> void:
-	if _iklan == null:
-		return
-	for produk in _keluaran_resipi():
-		_iklan_baris.append({
-			"ikon": _muat_ikon(str(produk["ikon"])),
-			"teks": "+%d %s" % [int(produk.get("kuantiti", 1)), str(produk["nama"])],
-		})
-	# Iklan yang masih naik biarkan habis dulu; baris baru menunggu giliran.
-	if _iklan_masa >= 0.0:
-		return
-	_seterusnya_iklan()
-
-# Papar baris iklan seterusnya (satu ikon + satu teks), atau sembunyikan iklan
-# bila giliran habis.
-func _seterusnya_iklan() -> void:
-	if _iklan == null:
-		return
-	if _iklan_baris.is_empty():
-		_iklan_masa = -1.0
-		_iklan.visible = false
-		return
-	var baris: Dictionary = _iklan_baris.pop_front()
-	var ikon: Texture2D = baris["ikon"]
-	_iklan_ikon.texture = ikon
-	_iklan_ikon.visible = ikon != null
-	# Label hanya diukur semula bila teksnya berubah; teks sama tidak perlu
-	# susun atur semula setiap unit.
-	var teks: String = str(baris["teks"])
-	if _iklan_teks.text != teks:
-		_iklan_teks.text = teks
-		_iklan.reset_size()
-	_iklan_x = -_iklan.size.x * 0.5 + randf_range(-2.0, 2.0)
-	_iklan_masa = 0.0
-	_iklan.modulate.a = 1.0
-	_iklan.position = Vector2(_iklan_x, IKLAN_Y_ASAL)
-	_iklan.visible = true
-
-# Animasi iklan dikira sendiri tiap frame (tanpa Tween): tiada Tween baru
-# setiap unit, dan iklan terus naik sehingga pupus supaya tidak nampak
-# tersekat pada penghujung pudar.
-func _kemas_kini_iklan(delta: float) -> void:
-	if _iklan_masa < 0.0:
-		return
-	_iklan_masa += delta
-	var t: float = _iklan_masa / MASA_IKLAN
-	if t >= 1.0:
-		# Ada baris menunggu: terus papar yang seterusnya di kedudukan asal.
-		if not _iklan_baris.is_empty():
-			_seterusnya_iklan()
-			return
-		_iklan_masa = -1.0
-		_iklan.modulate.a = 0.0
-		_iklan.visible = false
-		return
-	_iklan.position = Vector2(_iklan_x, IKLAN_Y_ASAL - JARAK_IKLAN * t)
-	var p: float = clampf((t - IKLAN_MULA_PUDAR) / (1.0 - IKLAN_MULA_PUDAR), 0.0, 1.0)
-	_iklan.modulate.a = 1.0 - (p * p * (3.0 - 2.0 * p))
 
 # Kemas kini menu: ikon + bilangan bahan, keluaran, status, pilihan kuantiti, butang.
 func _kemas_kini_ui() -> void:
@@ -691,6 +584,8 @@ func _kemas_kini_ui() -> void:
 		butang_kurang.disabled = sedang_lebur or kuantiti_pilihan <= 1
 	if butang_tambah:
 		butang_tambah.disabled = sedang_lebur or kuantiti_pilihan >= maks
+	if butang_maks:
+		butang_maks.disabled = sedang_lebur or maks <= 1
 
 	if label_status:
 		if REPAIR.rosak(self):
@@ -718,6 +613,7 @@ func _kemas_kini_ui() -> void:
 			butang_lebur.disabled = (not has_power) or (not _bahan_cukup()) or REPAIR.rosak(self)
 
 	_kemas_progres()
+	_kemas_kini_hasil()
 
 # Cincin kemajuan di kanan kad: penuh untuk SATU unit, kemudian mula semula.
 # Cincin hanya wujud secara visual semasa relau melebur; kad menganggur tiada
@@ -807,6 +703,176 @@ func _tulis_bilangan(label: Label, ada: int, perlu: int, aktif: bool = true) -> 
 		label.add_theme_color_override("font_color", WARNA_CUKUP)
 	else:
 		label.add_theme_color_override("font_color", WARNA_KURANG)
+
+# ==========================================================
+# INVENTORI PERABOT (HASIL CRAFT)
+# ==========================================================
+# Hasil craft disimpan dahulu di perabot ini, bukan terus ke beg pemain.
+# Pemain kena sentuh ikon hasil dua kali untuk ambil barang ke dalam beg.
+func _bina_hasil_perabot() -> void:
+	if menu_ui == null:
+		return
+	var vbox := menu_ui.get_node_or_null("VBoxContainer")
+	if vbox == null:
+		return
+	var baris := HBoxContainer.new()
+	baris.name = "HasilPerabot"
+	baris.add_theme_constant_override("separation", 2)
+
+	var tajuk := Label.new()
+	tajuk.text = "Output"
+	tajuk.add_theme_font_size_override("font_size", 7)
+	tajuk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tajuk.add_theme_color_override("font_color", Color(0.55, 0.72, 0.82, 1))
+	baris.add_child(tajuk)
+
+	for i in 4:
+		var slot := PanelContainer.new()
+		slot.name = "SlotHasil%d" % i
+		slot.custom_minimum_size = Vector2(21, 17)
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.tooltip_text = "Touch twice to take"
+		slot.gui_input.connect(_on_slot_hasil_input.bind(i))
+		var gaya := StyleBoxFlat.new()
+		gaya.bg_color = Color(0.043, 0.10, 0.15, 0.92)
+		gaya.border_color = Color(0.36, 0.9, 1, 0.45)
+		gaya.set_border_width_all(1)
+		gaya.set_corner_radius_all(2)
+		slot.add_theme_stylebox_override("panel", gaya)
+
+		var kandungan := Control.new()
+		kandungan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(kandungan)
+
+		var ikon := TextureRect.new()
+		ikon.name = "IkonHasil"
+		ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ikon.offset_left = 1.0
+		ikon.offset_top = 1.0
+		ikon.offset_right = -1.0
+		ikon.offset_bottom = -1.0
+		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		kandungan.add_child(ikon)
+
+		var bil := Label.new()
+		bil.name = "BilanganHasil"
+		bil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		bil.offset_left = -14.0
+		bil.offset_top = -10.0
+		bil.offset_right = -1.0
+		bil.offset_bottom = 1.0
+		bil.add_theme_font_size_override("font_size", 6)
+		bil.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.07, 1))
+		bil.add_theme_constant_override("outline_size", 2)
+		bil.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		bil.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		bil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		kandungan.add_child(bil)
+
+		slot.visible = false
+		baris.add_child(slot)
+		_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
+
+	var petunjuk := Label.new()
+	petunjuk.text = "x2 tap"
+	petunjuk.add_theme_font_size_override("font_size", 5)
+	petunjuk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	petunjuk.add_theme_color_override("font_color", Color(0.45, 0.6, 0.7, 1))
+	baris.add_child(petunjuk)
+
+	vbox.add_child(baris)
+	var senarai := vbox.get_node_or_null("SenaraiResipi")
+	if senarai:
+		vbox.move_child(baris, senarai.get_index() + 1)
+
+# Masukkan satu produk ke inventori perabot (stack ikut id).
+func _masukkan_hasil(produk: Dictionary) -> void:
+	var id := str(produk["id"])
+	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
+	for barang in inventori_perabot:
+		if str(barang["id"]) == id:
+			barang["kuantiti"] = int(barang["kuantiti"]) + banyak
+			_kemas_kini_hasil()
+			return
+	inventori_perabot.append({
+		"id": id,
+		"nama": str(produk["nama"]),
+		"ikon": str(produk["ikon"]),
+		"scene_path": str(produk.get("scene_path", "")),
+		"kuantiti": banyak,
+	})
+	_kemas_kini_hasil()
+
+func _kemas_kini_hasil() -> void:
+	for i in _hasil_slot.size():
+		var slot: Control = _hasil_slot[i]["slot"]
+		if i >= inventori_perabot.size():
+			slot.visible = false
+			continue
+		var barang: Dictionary = inventori_perabot[i]
+		slot.visible = true
+		var ikon: TextureRect = _hasil_slot[i]["ikon"]
+		ikon.texture = _muat_ikon(str(barang.get("ikon", "")))
+		var bil: Label = _hasil_slot[i]["bil"]
+		bil.text = str(int(barang.get("kuantiti", 0)))
+
+# Sentuh dua kali ikon hasil untuk pindahkan semua barang ke dalam beg.
+func _on_slot_hasil_input(event: InputEvent, indeks: int) -> void:
+	var sentuh: bool = event is InputEventScreenTouch and event.pressed
+	var klik: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	if not (sentuh or klik) or indeks < 0 or indeks >= inventori_perabot.size():
+		return
+	var masa := Time.get_ticks_msec() / 1000.0
+	if _hasil_terakhir == indeks and masa - _hasil_masa_terakhir <= 0.4:
+		_hasil_terakhir = -1
+		_ambil_hasil(indeks)
+		return
+	_hasil_terakhir = indeks
+	_hasil_masa_terakhir = masa
+
+func _ambil_hasil(indeks: int) -> void:
+	if indeks < 0 or indeks >= inventori_perabot.size():
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var barang: Dictionary = inventori_perabot[indeks]
+	var ikon: Texture2D = _muat_ikon(str(barang.get("ikon", "")))
+	for _i in int(barang.get("kuantiti", 1)):
+		inv.tambah_item({
+			"id": str(barang["id"]),
+			"nama": str(barang["nama"]),
+			"ikon": ikon,
+			"scene_path": str(barang.get("scene_path", "")),
+		}, true)
+	inventori_perabot.remove_at(indeks)
+	inv.kemas_kini_selepas_batch()
+	_kemas_kini_ui()
+
+# Butang Max: terus set kuantiti ke maksimum yang bahan benarkan.
+func _bina_butang_maks() -> void:
+	if menu_ui == null:
+		return
+	var baris := menu_ui.get_node_or_null("VBoxContainer/BarisKuantiti")
+	if baris == null:
+		return
+	butang_maks = Button.new()
+	butang_maks.name = "ButangMaks"
+	butang_maks.custom_minimum_size = Vector2(26, 18)
+	butang_maks.add_theme_font_size_override("font_size", 7)
+	butang_maks.text = "Max"
+	butang_maks.pressed.connect(_on_maks_pressed)
+	baris.add_child(butang_maks)
+
+func _on_maks_pressed() -> void:
+	if sedang_lebur:
+		return
+	kuantiti_pilihan = maxi(1, _maks_unit())
+	_reset_paparan_batch()
+	_kemas_kini_ui()
 
 # ==========================================================
 # SISTEM KUASA
