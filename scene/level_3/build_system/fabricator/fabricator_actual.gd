@@ -766,6 +766,16 @@ func _bina_hasil_perabot() -> void:
 		baris.add_child(slot)
 		_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
 
+	# Butang kecil untuk ambil semua barang sekaligus.
+	var butang_ambil := Button.new()
+	butang_ambil.name = "ButangAmbilSemua"
+	butang_ambil.custom_minimum_size = Vector2(38, 17)
+	butang_ambil.add_theme_font_size_override("font_size", 6)
+	butang_ambil.text = "Take All"
+	butang_ambil.tooltip_text = "Take all output"
+	butang_ambil.pressed.connect(_ambil_semua_hasil)
+	baris.add_child(butang_ambil)
+
 	_kotak_craft.add_child(baris)
 	if _senarai_kad:
 		_kotak_craft.move_child(baris, _senarai_kad.get_index() + 1)
@@ -825,6 +835,26 @@ func _ambil_hasil(indeks: int) -> void:
 			"scene_path": str(barang.get("scene_path", "")),
 		}, true)
 	inventori_perabot.remove_at(indeks)
+	inv.kemas_kini_selepas_batch()
+	_kemas_kini_craft()
+
+# Satu sentuh "Take All": pindahkan semua hasil craft ke dalam beg.
+func _ambil_semua_hasil() -> void:
+	if inventori_perabot.is_empty():
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	for barang in inventori_perabot:
+		var ikon: Texture2D = _muat_ikon(str(barang.get("ikon", "")))
+		for _i in int(barang.get("kuantiti", 1)):
+			inv.tambah_item({
+				"id": str(barang["id"]),
+				"nama": str(barang["nama"]),
+				"ikon": ikon,
+				"scene_path": str(barang.get("scene_path", "")),
+			}, true)
+	inventori_perabot.clear()
 	inv.kemas_kini_selepas_batch()
 	_kemas_kini_craft()
 
