@@ -205,6 +205,13 @@ var _masa_api: float = 0.0
 ## Jarak sentuh pemain ke kapal untuk menu boleh dibuka.
 const JARAK_DEKAT: float = 56.0
 
+## Mask perlanggaran kapal. Sama dengan mask pemain (astro2.tscn = 154) supaya
+## kapal terhenti pada dinding dan halangan yang sama seperti pemain.
+const MASK_GERAK: int = 154
+
+## Jejari badan kapal untuk semakan perlanggaran (px).
+const JEJARI_GERAK: float = 12.0
+
 var _dipandu: bool = false
 var _pemain: Node2D = null
 var _mesin_state: Node = null
@@ -645,12 +652,13 @@ func _physics_process(delta: float) -> void:
 		var ke_sasaran: Vector2 = _sasaran - global_position
 		if ke_sasaran.length() <= jarak_berhenti:
 			_ada_sasaran = false
-			global_position = _sasaran
 		else:
 			arah = ke_sasaran.normalized()
 
 	if arah.length() > 0.01:
-		global_position += arah * kelajuan * delta
+		# Gerak dengan semakan perlanggaran, jadi kapal berhenti pada dinding
+		# dan halangan, sama seperti pemain. Kapal tidak menembusi apa-apa.
+		_gerak_kapal(arah * kelajuan * delta)
 		if _badan != null:
 			_badan.rotation = lerp_angle(_badan.rotation,
 				arah.angle() + PI * 0.5, rotation_speed * delta)
@@ -672,6 +680,30 @@ func _physics_process(delta: float) -> void:
 		_musuh = null
 
 	_ikut_pemain()
+
+## Gerak kapal dengan semakan bentuk (bulatan) pada mask yang sama dengan
+## pemain. Kalau ada halangan, kapal bergerak hanya sebahagian yang selamat.
+func _gerak_kapal(jarak_gerak: Vector2) -> void:
+	if jarak_gerak.length() <= 0.001:
+		return
+	var ruang := get_world_2d().direct_space_state
+	var param := PhysicsShapeQueryParameters2D.new()
+	var bentuk := CircleShape2D.new()
+	bentuk.radius = JEJARI_GERAK
+	param.shape = bentuk
+	param.transform = Transform2D(0.0, global_position)
+	param.motion = jarak_gerak
+	param.collision_mask = MASK_GERAK
+	# Abaikan badan fizik kapal sendiri, kalau tidak ia sentiasa terhalang.
+	var kecuali: Array[RID] = []
+	if _fizik != null and is_instance_valid(_fizik):
+		kecuali.append(_fizik.get_rid())
+	param.exclude = kecuali
+	# cast_motion pulangkan [bahagian selamat, bahagian tidak selamat].
+	var hasil: PackedFloat32Array = ruang.cast_motion(param)
+	if hasil.size() < 2:
+		return
+	global_position += jarak_gerak * hasil[0]
 
 func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
 	if _ekzos == null or not is_instance_valid(_ekzos):
