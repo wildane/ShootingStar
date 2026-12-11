@@ -1,6 +1,7 @@
 extends Node2D
 
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
+const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 
 @onready var sprite = $Sprite2D
 @onready var area_penderia = $Area2D 
@@ -59,6 +60,16 @@ const TOLERAN_SENTUH_SOLAR: float = 6.0
 
 var _jarak_sambungan: float = JARAK_SAMBUNGAN_DEFAULT
 
+# jarak_cantuman pada preview supaya PowerGrid mengira preview dengan peraturan
+# yang sama seperti panel sebenar.
+var jarak_cantuman: float = JARAK_SAMBUNGAN_DEFAULT
+
+# Hasil semakan: true bila panel ini akan bersambung kuasa (dalam julat
+# inverter atau bersentuh panel lain yang bersambung).
+var _ada_sambungan: bool = false
+# Inverter yang akan membekalkan kuasa kepada panel ini (null bila tiada).
+var _inverter_penyambung: Node2D = null
+
 # --- ELEMEN UI DI BAWAH HOLOGRAM ---
 var bekas_ui_utama: VBoxContainer                     
 var bekas_semua_keperluan: VBoxContainer              
@@ -92,6 +103,7 @@ func _ready() -> void:
 		
 	ekstrak_info_bahan_manual()
 	_jarak_sambungan = _baca_jarak_sambungan()
+	jarak_cantuman = _jarak_sambungan
 	_sediakan_label_info()
 	semak_baki_inventori_dan_update_ui()
 	
@@ -107,6 +119,7 @@ func _physics_process(_delta: float) -> void:
 	if rancangan != null and rancangan.aktif:
 		return
 	if mod_pembinaan_aktif():
+		_semak_sambungan_kuasa()
 		imbas_menggunakan_skala_inspector()
 		semak_baki_inventori_dan_update_ui()
 		kemas_kini_posisi_ui()
@@ -120,24 +133,32 @@ func _draw() -> void:
 	if rancangan != null and rancangan.aktif:
 		return
 
-	# Bulatan biru = jarak sambungan kuasa, dipusatkan pada inverter terdekat.
-	# Letak panel di dalam bulatan ini supaya ia menerima kuasa inverter itu.
-	var inverter := _inverter_terdekat()
-	if inverter != null:
-		var skala: float = maxf(0.001, global_scale.abs().x)
+	var skala: float = maxf(0.001, global_scale.abs().x)
+
+	# Satu bulatan untuk setiap inverter dalam level. Inverter yang akan
+	# menyambung panel ini dilukis lebih terang.
+	for inv in get_tree().get_nodes_in_group("PowerInverter"):
+		if not (inv is Node2D) or not is_instance_valid(inv):
+			continue
+		var jejari: float = PowerGridRef._radius_solar_inverter(self, inv) / skala
+		var warna := Color(0.35, 0.75, 1.0, 0.35)
+		var tebal := 2.0 / skala
+		if inv == _inverter_penyambung:
+			warna = Color(0.1, 0.6, 1.0, 0.9)
+			tebal = 3.0 / skala
 		draw_arc(
-			to_local(inverter.global_position),
-			_jarak_sambungan / skala,
-			0.0, TAU, 96,
-			Color(0.35, 0.75, 1.0, 0.45), 2.0 / skala, true
+			to_local((inv as Node2D).global_position),
+			jejari,
+			0.0, TAU, 96, warna, tebal, true
 		)
 
-	# Kotak biru = kawasan sentuh panel. Panel jiran mesti bertindih dengan
-	# kotak ini (atau rantaian panel lain) supaya ikut bersambung.
+	# Kotak = kawasan sentuh panel jiran. Biru = sudah bersambung,
+	# merah = belum bersambung.
+	var warna_kotak := Color(0.35, 0.75, 1.0, 0.45) if _ada_sambungan else Color(1.0, 0.35, 0.35, 0.6)
 	var saiz: Vector2 = _rect_tapak().size
 	draw_rect(
 		Rect2(-saiz * 0.5, saiz).grow(TOLERAN_SENTUH_SOLAR),
-		Color(0.35, 0.75, 1.0, 0.30), false, 1.5
+		warna_kotak, false, 1.5
 	)
 
 # Baca jarak_cantuman daripada scene panel sebenar supaya nilai sentiasa sama.
@@ -155,18 +176,41 @@ func _baca_jarak_sambungan() -> float:
 		nod.free()
 	return jarak
 
-# Inverter terdekat dengan preview; nilainya menentukan bulatan yang dilukis.
-func _inverter_terdekat() -> Node2D:
-	var terdekat: Node2D = null
-	var jarak_terdekat := INF
-	for nod in get_tree().get_nodes_in_group("PowerInverter"):
-		if not (nod is Node2D) or not is_instance_valid(nod):
+# Preview bersama semua panel siap, dikumpulkan dengan peraturan yang sama
+# seperti PowerGrid (panel bersentuhan = satu rangkaian).
+func _kumpulan_saya() -> Array:
+	var semua: Array = [self]
+	for nod in get_tree().get_nodes_in_group("SolarModule"):
+		if nod is Node2D and is_instance_valid(nod) and nod != self:
+			semua.append(nod)
+	for kumpulan in PowerGridRef._kumpulan_solar(semua):
+		if kumpulan.has(self):
+			return kumpulan
+	return [self]
+
+# Semak sama ada panel ini akan bersambung kuasa. Panel di dalam julat
+# inverter bersambung; panel bersentuh panel lain ikut bersambung melalui
+# rantaian. Hasilnya menentukan warna hologram.
+func _semak_sambungan_kuasa() -> void:
+	_ada_sambungan = false
+	_inverter_penyambung = null
+	if get_tree() == null:
+		return
+	var jarak_terbaik := INF
+	for panel in _kumpulan_saya():
+		if not (panel is Node2D):
 			continue
-		var jarak := global_position.distance_squared_to((nod as Node2D).global_position)
-		if jarak < jarak_terdekat:
-			jarak_terdekat = jarak
-		terdekat = nod
-	return terdekat
+		for inv in get_tree().get_nodes_in_group("PowerInverter"):
+			if not (inv is Node2D) or not is_instance_valid(inv):
+				continue
+			var jejari: float = PowerGridRef._radius_solar_inverter(panel, inv)
+			var dsq: float = (panel as Node2D).global_position.distance_squared_to((inv as Node2D).global_position)
+			if dsq > jejari * jejari:
+				continue
+			_ada_sambungan = true
+			if dsq < jarak_terbaik:
+				jarak_terbaik = dsq
+				_inverter_penyambung = inv
 
 func _nama_bangunan_untuk_ui() -> String:
 	var nama = nama_bangunan.strip_edges()
@@ -294,6 +338,8 @@ func _kemas_kini_info_binaan() -> void:
 
 	if not boleh_pasang:
 		teks += "Can't place here"
+	elif not _ada_sambungan:
+		teks += "No power connection"
 	elif ada_cukup_bahan:
 		teks += "Tap to place plan"
 	else:
@@ -409,9 +455,14 @@ func imbas_menggunakan_skala_inspector() -> void:
 	# ==========================================
 	# KEPUTUSAN MUTLAK WARNA HOLOGRAM
 	# ==========================================
+	# Biru = akan bersambung kuasa (julat inverter atau sentuh panel lain).
+	# Merah = tidak bersambung, atau tempat tidak sah.
 	if kena_zon_disekat:
 		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
 		boleh_pasang = false
+	elif _ada_sambungan:
+		if sprite: sprite.modulate = Color(0.3, 0.7, 1.0, 0.5)
+		boleh_pasang = true
 	else:
-		if sprite: sprite.modulate = Color(0.3, 1.0, 0.3, 0.5)
+		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
 		boleh_pasang = true
