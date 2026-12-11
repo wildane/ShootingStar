@@ -9,6 +9,7 @@ extends Node2D
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
+const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 
 @export_group("Pergerakan Kapal")
 @export var kelajuan: float = 120.0
@@ -24,6 +25,13 @@ const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.p
 
 @export_group("Papan Kekunci (WASD)")
 @export var papan_kekunci_aktif: bool = true
+
+@export_group("Senjata Kapal")
+## Setiap sela ini kapal tembak dua peluru: satu di sebelah kanan, satu di
+## sebelah kiri. 1.0 = sekali sesaat.
+@export var sela_tembakan: float = 1.0
+## Jarak muncung kiri/kanan dari tengah kapal.
+@export var jarak_muncung: float = 9.0
 
 ## Jarak sentuh pemain ke kapal untuk menu boleh dibuka.
 const JARAK_DEKAT: float = 56.0
@@ -46,6 +54,7 @@ var _joystick_pusat: Vector2 = Vector2.ZERO
 var _joystick_arah: Vector2 = Vector2.ZERO
 var _sasaran: Vector2 = Vector2.ZERO
 var _ada_sasaran: bool = false
+var _masa_tembak: float = 0.0
 
 func _ready() -> void:
 	add_to_group("Spaceship")
@@ -167,6 +176,7 @@ func _naik() -> void:
 		_mesin_state.set_physics_process(false)
 	_kosongkan_sentuhan()
 	_ikut_pemain()
+	_masa_tembak = 0.0
 	Sfx.mainkan("menu_tutup", -7.0)
 	Sfx.mainkan_di("kapal_enjin", global_position, -6.0)
 	set_physics_process(true)
@@ -302,4 +312,27 @@ func _physics_process(delta: float) -> void:
 			_sprite.rotation = lerp_angle(_sprite.rotation,
 				arah.angle() + PI * 0.5, rotation_speed * delta)
 
+	# Senjata: tembak dua peluru pada sela tetap, satu kiri satu kanan.
+	_masa_tembak -= delta
+	if _masa_tembak <= 0.0:
+		_masa_tembak = sela_tembakan
+		_tembak()
+
 	_ikut_pemain()
+
+func _tembak() -> void:
+	var arah: Vector2 = Vector2.UP
+	if _sprite != null:
+		arah = Vector2.UP.rotated(_sprite.rotation)
+	var sisi: Vector2 = Vector2(-arah.y, arah.x)
+	var induk: Node = get_tree().current_scene
+	if induk == null:
+		induk = get_parent()
+	if induk == null:
+		return
+	for tanda in [-1.0, 1.0]:
+		var peluru = PELURU.instantiate()
+		induk.add_child(peluru)
+		peluru.global_position = global_position + sisi * jarak_muncung * tanda + arah * 6.0
+		peluru.arah = arah
+	Sfx.mainkan_di("kapal_tembak", global_position, -9.0)

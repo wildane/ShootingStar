@@ -76,6 +76,7 @@ func _ready() -> void:
 	_sedia("menu_buka")
 	# Kilang angkasa: bunyi konsol dan enjin kapal kecil.
 	_sedia("kapal_enjin")
+	_sedia("kapal_tembak")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
 	_mula_ambien_kawasan()
@@ -362,6 +363,8 @@ func _jana(nama: String) -> AudioStreamWAV:
 		return _jana_kutip()
 	if nama == "kapal_enjin":
 		return _jana_kapal_enjin()
+	if nama == "kapal_tembak":
+		return _jana_kapal_tembak()
 	if nama == "klik" or nama == "menu_buka" or nama == "menu_tutup":
 		return _jana_menu("menu_dapur")
 	# Menu perabot: satu bunyi per jenis (lihat _jana_menu).
@@ -1351,6 +1354,28 @@ func _jana_kapal_enjin() -> AudioStreamWAV:
 		var enjin: float = (sin(fasa) + 0.4 * sin(fasa * 2.0)) * 0.5 + lulus * 0.7
 		s[i] = enjin * (1.0 - exp(-t * 7.0)) * exp(-t * 2.2) * sin(PI * clampf(maju, 0.0, 1.0))
 	_lulus_rendah(s, 2600.0)
+	_normal(s, 0.85)
+	return _ke_stream(s, false)
+
+# Meriam kapal kecil: dua denyut laser naik yang ringkas.
+func _jana_kapal_tembak() -> AudioStreamWAV:
+	var tempoh: float = 0.18
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa: float = 0.0
+	var fasa_bawah: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = t / tempoh
+		var f: float = lerpf(1800.0, 620.0, pow(maju, 0.4))
+		fasa += TAU * f / float(KADAR)
+		fasa_bawah += TAU * (f * 0.5) / float(KADAR)
+		var laser: float = sin(fasa) + 0.35 * sin(fasa_bawah)
+		var desir: float = randf_range(-1.0, 1.0) * exp(-t * 90.0) * 0.3
+		s[i] = (laser * 0.7 + desir) * exp(-t * 16.0)
+	_lulus_rendah(s, 4800.0)
+	_gema(s, 0.05, 0.24)
 	_normal(s, 0.85)
 	return _ke_stream(s, false)
 
