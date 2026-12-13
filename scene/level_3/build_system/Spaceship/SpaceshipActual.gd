@@ -210,9 +210,16 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 ## Tenaga maksimum kapal.
 @export var tenaga_maks: float = 100.0
 ## Tenaga yang dipakai setiap saat semasa kapal bergerak.
-@export var tenaga_gerak_saat: float = 12.0
+## Nilai lama 12.0: tenaga penuh (100) habis dalam 8.3 saat. Nilai 5.0
+## memberi 20 saat, jadi kapal boleh bergerak lebih lama tetapi masih habis
+## kalau pemain terus bergerak.
+@export var tenaga_gerak_saat: float = 5.0
 ## Tenaga yang dipakai setiap tembakan (satu voli dari kedua-dua menara).
-@export var kos_tenaga_tembakan: float = 4.0
+## Nilai lama 4.0. Kapal menembak setiap 1.0 saat dan pulih 6/s selepas jeda
+## 0.6 saat, jadi semasa berhenti ia pulih ~2.4 tenaga antara dua voli.
+## Kos mesti lebih besar daripada 2.4 supaya tenaga masih boleh habis kalau
+## pemain menembak tanpa henti. Nilai 3.0 memberi turun bersih 0.6/s.
+@export var kos_tenaga_tembakan: float = 3.0
 ## Tenaga yang pulih setiap saat bila kapal berhenti.
 @export var tenaga_pulih_saat: float = 6.0
 ## Jeda sebelum tenaga mula pulih selepas kapal berhenti (saat).
@@ -279,6 +286,9 @@ const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
 ## Saiz ikon HP/tenaga pada skrin (px).
 const SAIZ_IKON_STATUS: float = 28.0
 
+## Cheat mode: HP dan tenaga kapal kekal penuh dan kapal tidak rosak.
+## Dihidupkan oleh CheatMode (mod HP+EN) melalui set_cheat_penuh().
+var _cheat_penuh: bool = false
 ## HP kapal semasa. 0 = kapal rosak.
 var hp: float = 0.0
 ## Tenaga kapal semasa. 0 = tidak boleh bergerak atau menembak.
@@ -585,6 +595,10 @@ func _togol_railgun() -> void:
 
 # Butang hanya nampak bila pemain dekat kapal (atau sedang memandu).
 func _process(_delta: float) -> void:
+	# Cheat HP+EN: kekalkan HP dan tenaga kapal penuh setiap frame, termasuk
+	# selepas kapal rosak atau selepas ia dibaiki.
+	if _cheat_penuh:
+		_pulihkan_penuh()
 	_kemas_kini_status()
 	if _butang_board == null or not is_instance_valid(_butang_board):
 		return
@@ -602,9 +616,41 @@ func dipandu() -> bool:
 func rid_badan() -> RID:
 	return get_rid()
 
+## Hidupkan/matikan cheat HP+EN pada kapal. Semasa hidup, HP dan tenaga
+## kekal penuh dan kapal tidak rosak. Bila dimatikan, nilai berfungsi biasa.
+func set_cheat_penuh(aktif: bool) -> void:
+	if aktif == _cheat_penuh:
+		return
+	_cheat_penuh = aktif
+	if aktif:
+		_pulihkan_penuh()
+		_segarkan_butang()
+
+## Isi HP dan tenaga kapal ke maksimum. Kalau kapal sudah rosak, hidupkan
+## semula (sama seperti selepas baiki) supaya cheat berkesan dalam semua
+## keadaan.
+func _pulihkan_penuh() -> void:
+	hp = hp_maks
+	tenaga = tenaga_maks
+	if not _rosak:
+		return
+	_rosak = false
+	_railgun_aktif = true
+	for menara in _menara:
+		if is_instance_valid(menara):
+			menara.set_aktif(true)
+	if _sprite != null and is_instance_valid(_sprite):
+		_sprite.texture = TEKSTUR
+	if _badan != null and is_instance_valid(_badan):
+		_badan.modulate = Color.WHITE
+	_segarkan_butang()
+
 ## Musuh menembak atau menyengat kapal: HP KAPAL yang turun, bukan HP pemain.
 ## Pemain duduk di dalam kapal, jadi dia tidak cedera selagi kapal berfungsi.
 func take_damage(jumlah: float) -> void:
+	if _cheat_penuh:
+		_pulihkan_penuh()
+		return
 	if _rosak:
 		return
 	hp = maxf(0.0, hp - maxf(0.0, jumlah))

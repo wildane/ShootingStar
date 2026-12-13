@@ -102,6 +102,12 @@ func _kemas_kunci_hp_tenaga() -> void:
 		if kunci and not _kunci_aktif and "max_energy" in tenaga:
 			tenaga.tenaga = float(tenaga.max_energy)
 		tenaga.tenaga_beku = kunci
+	# Kapal juga: HP dan tenaga kapal kekal penuh semasa cheat hidup,
+	# termasuk semasa pemain berjalan, memandu, kapal cedera atau selepas
+	# kapal dibaiki.
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if is_instance_valid(kapal) and kapal.has_method("set_cheat_penuh"):
+			kapal.call("set_cheat_penuh", kunci)
 	_kunci_aktif = kunci
 
 func _on_node_added(nod: Node) -> void:
