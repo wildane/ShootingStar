@@ -1,4 +1,4 @@
-extends Node2D
+extends CharacterBody2D
 
 ## Kapal angkasa kecil (2x2 tile).
 ##
@@ -217,10 +217,6 @@ const MASK_GERAK: int = 154
 ## meteorit dan dinding kilang walaupun badan fizik sudah berhenti.
 const JEJARI_GERAK: float = 16.0
 
-## Jarak maksimum satu langkah gerakan (px). Gerakan yang lebih panjang
-## dipecahkan kepada beberapa langkah supaya bucu dinding nipis tidak terlepas
-## pada kelajuan tinggi atau bila frame perlahan.
-const LANGKAH_MAKS: float = 8.0
 
 var _dipandu: bool = false
 var _pemain: Node2D = null
@@ -231,7 +227,7 @@ var _menara: Array[MenaraRailgun] = []
 var _ekzos: ApiEkzos = null
 var _lapis: CanvasLayer = null
 ## Badan fizik kapal (blok untuk peluru, lendir dan mob).
-var _fizik: StaticBody2D = null
+
 # Lapisan/mask asal pemain, dipulihkan selepas turun dari kapal.
 var _lapisan_pemain: int = -1
 var _mask_pemain: int = -1
@@ -281,7 +277,7 @@ func _ready() -> void:
 
 	_bina_menara()
 	_bina_ekzos()
-	_bina_fizik()
+	_sedia_badan_fizik()
 
 	_lapis = CanvasLayer.new()
 	_lapis.name = "CanvasLayer"
@@ -301,21 +297,25 @@ func _bina_menara() -> void:
 		_badan.add_child(menara)
 		_menara.append(menara)
 
-# Badan fizik kapal: lapisan wall (2) supaya lendir dan peluru berhenti pada
-# kapal, bukan menembusi pemain yang sedang bersembunyi di dalamnya.
-func _bina_fizik() -> void:
-	var fizik := StaticBody2D.new()
-	fizik.name = "BadanFizik"
-	fizik.collision_layer = 2
-	fizik.collision_mask = 0
-	var bentuk := CollisionShape2D.new()
-	bentuk.name = "CollisionShape2D"
+# Badan fizik kapal. Kapal itu sendiri ialah CharacterBody2D, jadi ia disekat
+# oleh dinding, meteorit dan objek pejal melalui move_and_slide(). Sebelum ini
+# badan fizik ialah StaticBody2D berasingan dan kedudukan kapal ditulis terus,
+# jadi halangan hanya disemak oleh satu query manual.
+#
+# Lapisan wall (2) dikekalkan supaya lendir dan peluru berhenti pada kapal,
+# bukan menembusi pemain yang bersembunyi di dalamnya.
+func _sedia_badan_fizik() -> void:
+	collision_layer = 2
+	collision_mask = MASK_GERAK
+	motion_mode = MOTION_MODE_FLOATING
+	var bentuk := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk == null:
+		bentuk = CollisionShape2D.new()
+		bentuk.name = "CollisionShape2D"
+		add_child(bentuk)
 	var bulatan := CircleShape2D.new()
-	bulatan.radius = 12.0
+	bulatan.radius = JEJARI_GERAK
 	bentuk.shape = bulatan
-	fizik.add_child(bentuk)
-	add_child(fizik)
-	_fizik = fizik
 
 func _bina_ekzos() -> void:
 	_ekzos = ApiEkzos.new()
@@ -437,9 +437,7 @@ func dipandu() -> bool:
 ## RID badan fizik kapal. Musuh kecualikan RID ini semasa semak penglihatan,
 ## kalau tidak kapal sendiri dianggap dinding.
 func rid_badan() -> RID:
-	if _fizik != null and is_instance_valid(_fizik):
-		return _fizik.get_rid()
-	return RID()
+	return get_rid()
 
 ## Musuh menembak atau menyengat kapal: kerosakan dihantar kepada pemain yang
 ## sedang memandu, sebab kapal ialah badannya semasa terbang.
@@ -726,54 +724,14 @@ func _physics_process(delta: float) -> void:
 func _gerak_kapal(jarak_gerak: Vector2) -> void:
 	if jarak_gerak.length() <= 0.001:
 		return
-	# Pecahkan gerakan kepada langkah kecil (maks 8 px).
-	var bilangan: int = maxi(1, ceili(jarak_gerak.length() / LANGKAH_MAKS))
-	var serpihan: Vector2 = jarak_gerak / float(bilangan)
-	for _i in bilangan:
-		_gelongsor(serpihan)
-
-## Satu langkah gerakan: cast_motion berterusan, kemudian gelongsor ikut
-## permukaan yang kena.
-func _gelongsor(jarak_gerak: Vector2) -> void:
-	var baki: Vector2 = jarak_gerak
-	# Beberapa langkah supaya kapal boleh gelongsor dari satu dinding ke
-	# dinding lain dalam satu frame (contoh: sudut bilik).
-	for _langkah in 3:
-		if baki.length() <= 0.001:
-			return
-		var param := PhysicsShapeQueryParameters2D.new()
-		var bentuk := CircleShape2D.new()
-		bentuk.radius = JEJARI_GERAK
-		param.shape = bentuk
-		param.transform = Transform2D(0.0, global_position)
-		param.motion = baki
-		param.collision_mask = MASK_GERAK
-		param.exclude = _kecuali_sendiri()
-		var ruang := get_world_2d().direct_space_state
-		# cast_motion pulangkan [bahagian selamat, bahagian tidak selamat].
-		var hasil: PackedFloat32Array = ruang.cast_motion(param)
-		if hasil.size() < 2:
-			return
-		global_position += baki * hasil[0]
-		# Tiada halangan pada baki jarak: gerakan selesai.
-		if hasil[0] >= 0.999:
-			return
-		var maklumat: Dictionary = ruang.get_rest_info(param)
-		if maklumat.is_empty():
-			return
-		var normal: Vector2 = maklumat.get("normal", Vector2.ZERO)
-		if normal == Vector2.ZERO:
-			return
-		# Gelongsor: buang gerakan yang masuk ke dalam dinding.
-		baki = (baki * (1.0 - hasil[0])).slide(normal)
-
-## Badan fizik kapal sendiri mesti dikecualikan, kalau tidak ia sentiasa
-## dianggap halangan.
-func _kecuali_sendiri() -> Array[RID]:
-	var kecuali: Array[RID] = []
-	if _fizik != null and is_instance_valid(_fizik):
-		kecuali.append(_fizik.get_rid())
-	return kecuali
+	var delta: float = get_physics_process_delta_time()
+	if delta <= 0.0:
+		return
+	# Kapal bergerak sebagai CharacterBody2D sebenar. move_and_slide() yang
+	# menyekat kapal pada dinding kilang, meteorit, perabot dan mob, dan ia
+	# menggelongsor ikut permukaan. Tiada lagi tulisan global_position terus.
+	velocity = jarak_gerak / delta
+	move_and_slide()
 
 func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
 	if _ekzos == null or not is_instance_valid(_ekzos):
@@ -837,8 +795,7 @@ func _laluan_jelas(musuh: Node2D) -> bool:
 	var query := PhysicsRayQueryParameters2D.create(global_position, musuh.global_position)
 	query.collision_mask = layers_that_block | layers_for_enemies
 	# Abaikan badan fizik kapal sendiri, kalau tidak ray sentiasa terhalang.
-	if _fizik != null and is_instance_valid(_fizik):
-		query.exclude = [_fizik.get_rid()]
+	query.exclude = [get_rid()]
 	query.collide_with_bodies = true
 	query.collide_with_areas = false
 	var hasil := get_world_2d().direct_space_state.intersect_ray(query)
@@ -873,6 +830,10 @@ func _tembak(musuh: Node2D) -> bool:
 		induk.add_child(peluru)
 		peluru.global_position = muncung
 		peluru.arah = arah_laras
+		# Kapal kini badan fizik sebenar pada layer dinding, jadi peluru sendiri
+		# mesti dikecualikan supaya ia tidak memecah pada badan kapal.
+		if peluru.has_method("add_collision_exception_with"):
+			peluru.add_collision_exception_with(self)
 		menara.kilat()
 		ditembak = true
 	if ditembak:

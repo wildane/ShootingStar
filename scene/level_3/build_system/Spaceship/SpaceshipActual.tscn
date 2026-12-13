@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scene/level_3/build_system/Spaceship/SpaceshipActual.gd" id="1_kapal"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/SaveComponent.gd" id="2_simpan"]
 
-[node name="SpaceshipActual" type="Node2D"]
+[node name="SpaceshipActual" type="CharacterBody2D"]
 z_index = 5
 script = ExtResource("1_kapal")
 
