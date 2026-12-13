@@ -42,6 +42,10 @@ func _physics_process(_delta):
 			melanggar_player = true
 			break # Jumpa player! Terus sekat binaan
 
+	# 🚫 Zon larangan bina (contoh: dalam Space Factory)
+	if not melanggar_dinding and ZonBinaan.tapak_kena_zon(area_penderia):
+		melanggar_dinding = true
+
 	# Keputusan warna modulasi dan mengemas kini status kelayakan binaan
 	# 🎯 TAPISAN KETAT: Mesti atas lantai (> 0), TIADA dinding, DAN TIADA player
 	if kaunter_lantai > 0 and not melanggar_dinding and not melanggar_player:

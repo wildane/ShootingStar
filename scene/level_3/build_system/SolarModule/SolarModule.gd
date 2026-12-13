@@ -424,6 +424,13 @@ func imbas_menggunakan_skala_inspector() -> void:
 			boleh_pasang = false
 			return
 
+	# Zon larangan bina (contoh: dalam Space Factory). Sebarang bahagian tapak
+	# yang masuk zon sudah cukup untuk menolak panel solar.
+	if ZonBinaan.tapak_kena_zon(area_penderia):
+		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
+		boleh_pasang = false
+		return
+
 	# Rancangan perabot lain (termasuk panel solar lain) menghalang tempat ini.
 	if RANCANGAN_PERABOT.bertindih_rancangan_lain(self):
 		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)

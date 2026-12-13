@@ -12,23 +12,26 @@ extends CanvasLayer
 ## aggressive, keluar jarak, atau mati. Satu ikon sahaja bagi setiap mob, dan
 ## ikon disusun supaya tidak bertindih bila banyak mob berdekatan.
 
-## Butang bulat kecil. Ia mengendalikan sentuhan sendiri (bukan _gui_input)
-## supaya jari kedua masih boleh menekan ikon semasa jari lain memandu.
+## Butang ikon papan sasaran. Ia mengendalikan sentuhan sendiri (bukan
+## _gui_input) supaya jari kedua masih boleh menekan ikon semasa jari lain
+## memandu.
+##
+## Gambar dipaparkan kecil (36 px) tetapi kotak sentuh 44 px, supaya senang
+## ditekan dengan jari.
 class IkonBulat extends Control:
 	signal ditekan
 
-	var _masa: float = 0.0
+	const TEKSTUR: Texture2D = preload("res://assets/ui/ikon_tembak.png")
+	## Saiz gambar yang dipaparkan (px).
+	const SAIZ_GAMBAR: float = 36.0
+	## Saiz kotak sentuh (px). Mesti sekurang-kurangnya 44 px.
+	const SAIZ_SENTUH: float = 44.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size = Vector2(JenisMob.SAIZ_IKON, JenisMob.SAIZ_IKON)
+		size = Vector2(SAIZ_SENTUH, SAIZ_SENTUH)
 		custom_minimum_size = size
 		pivot_offset = size * 0.5
-		set_process(true)
-
-	func _process(delta: float) -> void:
-		_masa += delta
-		queue_redraw()
 
 	func _input(event: InputEvent) -> void:
 		var pos := Vector2.ZERO
@@ -49,18 +52,11 @@ class IkonBulat extends Control:
 			ditekan.emit()
 
 	func _draw() -> void:
-		var pusat: Vector2 = size * 0.5
-		var jejari: float = minf(size.x, size.y) * 0.5 - 2.0
-		# Gegelang berdenyut sedikit supaya mata tertarik.
-		var nadi: float = 1.0 + 0.06 * sin(_masa * 5.0)
-		draw_circle(pusat, jejari * nadi, Color(0.86, 0.12, 0.16, 0.92))
-		draw_arc(pusat, jejari * nadi, 0.0, TAU, 28, Color(1, 1, 1, 0.95), 2.0)
-		# Silang sasaran.
-		draw_line(pusat + Vector2(-jejari * 0.45, 0.0), pusat + Vector2(jejari * 0.45, 0.0),
-			Color(1, 1, 1, 0.95), 2.0)
-		draw_line(pusat + Vector2(0.0, -jejari * 0.45), pusat + Vector2(0.0, jejari * 0.45),
-			Color(1, 1, 1, 0.95), 2.0)
-		draw_circle(pusat, jejari * 0.18, Color(1, 1, 1, 0.95))
+		# Ikon papan sasaran (tiga bulatan merah + crosshair) dari PNG.
+		# Ia diletak di tengah kotak sentuh supaya jari tetap selesa.
+		var saiz_gambar := Vector2(SAIZ_GAMBAR, SAIZ_GAMBAR)
+		var rect := Rect2((size - saiz_gambar) * 0.5, saiz_gambar)
+		draw_texture_rect(TEKSTUR, rect, false)
 
 
 ## Jarak ikon di atas kepala mob (px skrin).
@@ -195,7 +191,7 @@ func _ada_garis_pandang(mob: Node2D) -> bool:
 
 ## Cari tempat kosong untuk satu ikon. Pulang {} kalau semua tempat bertindih.
 func _cari_tempat(asas: Vector2, petak: Array[Rect2]) -> Dictionary:
-	var saiz := Vector2(JenisMob.SAIZ_IKON, JenisMob.SAIZ_IKON)
+	var saiz := Vector2(IkonBulat.SAIZ_SENTUH, IkonBulat.SAIZ_SENTUH)
 	var pos_asas: Vector2 = asas + Vector2(-saiz.x * 0.5, -JARAK_ATAS - saiz.y)
 	var calon: Array[Vector2] = [
 		pos_asas,

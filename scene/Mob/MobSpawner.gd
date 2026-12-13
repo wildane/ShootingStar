@@ -103,6 +103,10 @@ func posisi_sah_untuk_mob(titik: Vector2) -> bool:
 		return false
 	if terlalu_dekat_kumpulan(titik, "enemy", jarak_selamat_mob):
 		return false
+	# Zon larangan spawn (contoh: dalam Space Factory). Jangan spawn di bawah
+	# perabot, mesin atau dalam dinding kawasan itu.
+	if ZonBinaan.bulatan_kena_zon(get_world_2d(), titik, jejari_kolider_mob):
+		return false
 	return not bertindih_dinding(titik)
 
 func terlalu_dekat_kumpulan(titik: Vector2, kumpulan: String, jarak_min: float) -> bool:

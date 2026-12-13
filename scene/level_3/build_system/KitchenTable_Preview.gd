@@ -52,6 +52,10 @@ func imbas_menggunakan_skala_inspector() -> void:
 	if not kena_halangan:
 		atas_lantai = ZonBina.semua_dalam_zon_bina(area_penderia)
 
+	# Zon larangan bina (contoh: dalam Space Factory).
+	if not kena_halangan and ZonBinaan.tapak_kena_zon(area_penderia):
+		kena_halangan = true
+
 	# 4. KEPUTUSAN MUTLAK WARNA HOLOGRAM KITCHEN TABLE
 	if kena_halangan:
 		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5) # MERAH (Disekat)

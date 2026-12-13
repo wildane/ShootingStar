@@ -48,6 +48,8 @@ const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPe
 
 var boleh_pasang: bool = false
 var ada_cukup_bahan: bool = false
+# Sebab penempatan ditolak, untuk mesej ringkas pada panel info.
+var sebab_tolak: String = ""
 
 # --- ELEMEN UI DI BAWAH HOLOGRAM ---
 var bekas_ui_utama: VBoxContainer                     
@@ -226,7 +228,7 @@ func _kemas_kini_info_binaan() -> void:
 		teks += str(data["nama"]) + " " + str(ada) + "/" + str(int(data["diperlukan"])) + "\n"
 
 	if not boleh_pasang:
-		teks += "Can't place here"
+		teks += sebab_tolak if not sebab_tolak.is_empty() else "Can't place here"
 	elif ada_cukup_bahan:
 		teks += "Tap to place plan"
 	else:
@@ -301,15 +303,23 @@ func imbas_menggunakan_skala_inspector() -> void:
 	if not kena_halangan:
 		atas_lantai = ZonBina.semua_dalam_zon_bina(area_penderia)
 
+	# Zon larangan bina (contoh: dalam Space Factory). Sebarang bahagian tapak
+	# yang masuk zon sudah cukup untuk menolak. Berlaku untuk SEMUA jenis
+	# binaan, bukan solar sahaja.
+	var dalam_zon: bool = ZonBinaan.tapak_kena_zon(area_penderia)
+
 	# Rancangan lain yang sudah diletak menghalang tempat ini supaya dua
 	# perabot tidak boleh dibina bertindan. Bahan tidak disemak di sini:
 	# plan boleh diletak walaupun bahan belum cukup.
-	if kena_halangan or RANCANGAN_PERABOT.bertindih_rancangan_lain(self):
+	if kena_halangan or dalam_zon or RANCANGAN_PERABOT.bertindih_rancangan_lain(self):
 		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
 		boleh_pasang = false
+		sebab_tolak = "No building inside the factory" if dalam_zon else ""
 	elif atas_lantai:
 		if sprite: sprite.modulate = Color(0.3, 1.0, 0.3, 0.5)
 		boleh_pasang = true
+		sebab_tolak = ""
 	else:
+		sebab_tolak = ""
 		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
 		boleh_pasang = false

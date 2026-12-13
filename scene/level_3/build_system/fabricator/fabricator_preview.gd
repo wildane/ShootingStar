@@ -296,6 +296,10 @@ func imbas_menggunakan_skala_inspector() -> void:
 	if not kena_halangan:
 		atas_lantai = ZonBina.semua_dalam_zon_bina(area_penderia)
 
+	# Zon larangan bina (contoh: dalam Space Factory).
+	if not kena_halangan and ZonBinaan.tapak_kena_zon(area_penderia):
+		kena_halangan = true
+
 	# Rancangan lain yang sudah diletak menghalang tempat ini supaya dua
 	# perabot tidak boleh dibina bertindan. Bahan tidak disemak di sini:
 	# plan boleh diletak walaupun bahan belum cukup.

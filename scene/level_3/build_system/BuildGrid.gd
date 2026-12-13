@@ -961,6 +961,9 @@ func boleh_bina(g: Vector2i) -> bool:
 	# lantai di bawah Solar Module.
 	if ada_perabot_di_sel(g):
 		return false
+	# Zon larangan bina (contoh: dalam Space Factory): tiada tile di sini.
+	if ZonBinaan.titik_dalam_zon(get_world_2d(), to_global(_tengah_sel(g))):
+		return false
 	var jenis_lama: int = int(_tile[g]) if _tile.has(g) else -1
 	if _mod == JENIS_DINDING or _mod == JENIS_PINTU:
 		# Dinding dan pintu mesti berdiri di atas lantai sedia ada, bukan terus

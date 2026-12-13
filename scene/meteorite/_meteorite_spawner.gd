@@ -67,10 +67,22 @@ func _draw() -> void:
 
 func spawn_meteorite_at_random() -> void:
 	if not meteorite_scene: return
-	var random_angle = randf() * TAU
-	var random_distance = randf() * spawn_radius
-	var spawn_pos = Vector2(cos(random_angle), sin(random_angle)) * random_distance
-	spawn_meteorite_at_position(global_position + spawn_pos)
+	var titik := _cari_titik_bebas()
+	if titik == Vector2.INF:
+		# Semua cubaan jatuh dalam zon larangan: jangan spawn di situ.
+		return
+	spawn_meteorite_at_position(titik)
+
+# Titik rawak dalam bulatan spawner yang tidak berada dalam zon larangan bina
+# (contoh: dalam Space Factory). Pulang Vector2.INF kalau tiada titik bebas.
+func _cari_titik_bebas() -> Vector2:
+	for _cubaan in range(20):
+		var sudut: float = randf() * TAU
+		var jarak: float = randf() * spawn_radius
+		var calon: Vector2 = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
+		if not ZonBinaan.bulatan_kena_zon(get_world_2d(), calon, 24.0):
+			return calon
+	return Vector2.INF
 
 func spawn_meteorite_at_position(global_pos: Vector2) -> void:
 	if not meteorite_scene: return

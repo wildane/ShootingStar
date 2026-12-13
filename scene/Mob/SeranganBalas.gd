@@ -238,15 +238,32 @@ func _cari_player() -> Node2D:
 # supaya penyerang tidak tersangkut dalam batu.
 func _posisi_spawn(indeks: int, jumlah: int, pusat: Vector2, jejari: float) -> Vector2:
 	var jumlah_selamat: int = maxi(1, jumlah)
-	for _cubaan in range(10):
-		var sudut: float = TAU * float(indeks) / float(jumlah_selamat) + randf_range(-0.35, 0.35)
+	# Cuba sudut rawak dahulu, kemudian semua arah penuh. Titik yang jatuh
+	# dalam zon larangan (contoh: dalam Space Factory) atau dalam dinding
+	# ditolak dan titik lain dicari.
+	for _cubaan in range(24):
+		var sudut: float = TAU * float(indeks) / float(jumlah_selamat) + randf_range(-0.5, 0.5)
 		var jarak: float = jejari + randf_range(jarak_min_spawn, maxf(jarak_min_spawn, tambahan_jarak_spawn))
 		var calon: Vector2 = pusat + Vector2.RIGHT.rotated(sudut) * jarak
-		if not _dalam_dinding(calon):
+		if _posisi_sah(calon):
 			return calon
+	# Cuba sekeliling penuh pada jarak tetap.
+	for i in range(16):
+		var sudut_penuh: float = TAU * float(i) / 16.0
+		var calon2: Vector2 = pusat + Vector2.RIGHT.rotated(sudut_penuh) \
+			* (jejari + maxf(jarak_min_spawn, tambahan_jarak_spawn))
+		if _posisi_sah(calon2):
+			return calon2
 
 	var sudut_asas: float = TAU * float(indeks) / float(jumlah_selamat)
 	return pusat + Vector2.RIGHT.rotated(sudut_asas) * (jejari + jarak_min_spawn)
+
+# Titik spawn sah: tiada dinding pejal dan tiada zon larangan bina/spawn.
+func _posisi_sah(titik: Vector2) -> bool:
+	if _dalam_dinding(titik):
+		return false
+	var dunia := get_viewport().find_world_2d() if get_viewport() != null else null
+	return not ZonBinaan.bulatan_kena_zon(dunia, titik, jejari_kolider_spawn)
 
 func _dalam_dinding(titik: Vector2) -> bool:
 	var dunia := get_viewport().find_world_2d() if get_viewport() != null else null

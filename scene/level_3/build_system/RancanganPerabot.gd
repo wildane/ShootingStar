@@ -99,6 +99,13 @@ func mulakan(bunyi: bool = true) -> bool:
 	if bertindih_rancangan_lain(p):
 		return false
 
+	# Zon larangan bina (contoh: dalam Space Factory). Penjaga terakhir: walaupun
+	# preview terlepas imbasan, rancangan tetap tidak boleh diletak dalam zon.
+	var area_p = p.get("area_penderia")
+	if area_p is Area2D and ZonBinaan.tapak_kena_zon(area_p):
+		print("RancanganPerabot: tapak dalam zon larangan bina")
+		return false
+
 	aktif = true
 	_dekat = false
 	p.add_to_group(KUMPULAN_RANCANGAN)

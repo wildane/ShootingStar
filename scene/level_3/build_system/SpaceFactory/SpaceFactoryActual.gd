@@ -124,6 +124,13 @@ func _bina_rupa() -> void:
 		if i >= 3:
 			_dinding_bawah.append(bentuk)
 
+	# Zon larangan bina dan spawn: SELURUH ruang dalam dewan, termasuk ruang
+	# tempat kapal duduk. Ia Area2D penanda sahaja (layer 6), tiada badan fizik
+	# pejal, jadi pemain dan kapal masih boleh masuk dan keluar ikut pintu.
+	# Saiz 96x96 = dewan 128 px tolak dinding 16 px di setiap sisi.
+	var saiz_dalam: float = SAIZ_DEWAN - TEBAL_DINDING * 2.0
+	ZonBinaan.cipta_segi(self, "ZonBinaan", Vector2(saiz_dalam, saiz_dalam))
+
 	# Konsol interaktif di dinding dalam (atas).
 	var konsol := Area2D.new()
 	konsol.name = "Konsol"
