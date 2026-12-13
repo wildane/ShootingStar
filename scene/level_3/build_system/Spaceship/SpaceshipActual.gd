@@ -198,6 +198,21 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 @export var jarak_menara: float = 8.0
 ## Kelajuan menara berpusing menuju musuh.
 @export var kelajuan_pusing_menara: float = 12.0
+@export_group("HP dan Tenaga Kapal")
+## HP maksimum kapal. HP ini BERASINGAN daripada HP pemain: serangan pada
+## kapal menolak HP kapal, bukan HP pemain.
+@export var hp_maks: float = 50.0
+## Tenaga maksimum kapal.
+@export var tenaga_maks: float = 100.0
+## Tenaga yang dipakai setiap saat semasa kapal bergerak.
+@export var tenaga_gerak_saat: float = 12.0
+## Tenaga yang dipakai setiap tembakan (satu voli dari kedua-dua menara).
+@export var kos_tenaga_tembakan: float = 4.0
+## Tenaga yang pulih setiap saat bila kapal berhenti.
+@export var tenaga_pulih_saat: float = 6.0
+## Jeda sebelum tenaga mula pulih selepas kapal berhenti (saat).
+@export var tenaga_jeda_pulih: float = 0.6
+
 @export_group("Api Ekzos")
 ## Panjang maksimum api ekzos (px) bila kapal terbang laju penuh.
 @export var panjang_ekzos: float = 11.0
@@ -253,6 +268,23 @@ const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
 const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
+const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
+const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
+## Saiz ikon HP/tenaga pada skrin (px).
+const SAIZ_IKON_STATUS: float = 28.0
+
+## HP kapal semasa. 0 = kapal rosak.
+var hp: float = 0.0
+## Tenaga kapal semasa. 0 = tidak boleh bergerak atau menembak.
+var tenaga: float = 0.0
+## Kapal sudah rosak: tidak boleh bergerak, menembak atau dinaiki lagi.
+var _rosak: bool = false
+## Masa kapal sudah berhenti (untuk pemulihan tenaga).
+var _masa_rehat: float = 0.0
+var _baris_hp: Control = null
+var _label_hp: Label = null
+var _baris_tenaga: Control = null
+var _label_tenaga: Label = null
 
 # Keadaan kawalan sentuh, sama seperti AstroBaseState.
 var _touches: Dictionary = {}
@@ -280,6 +312,8 @@ func _ready() -> void:
 	_sprite.scale = Vector2(0.25, 0.25)
 	_badan.add_child(_sprite)
 
+	hp = hp_maks
+	tenaga = tenaga_maks
 	_bina_menara()
 	_bina_ekzos()
 	_sedia_badan_fizik()
@@ -360,6 +394,58 @@ func _bina_butang_sisi() -> void:
 	_butang_railgun.pressed.connect(_togol_railgun)
 	kolum.add_child(_butang_railgun)
 
+	# Status kapal: ikon HP + nombor di bawah ikon toggle senjata, kemudian
+	# ikon tenaga + nombor di bawah HP. Susunan menegak, jarak kecil.
+	var baris_hp := _buat_baris_status("BarisHP", IKON_HP)
+	_baris_hp = baris_hp
+	_baris_hp.visible = false
+	_label_hp = _baris_hp.get_node_or_null("Nilai")
+	kolum.add_child(_baris_hp)
+
+	var baris_tenaga := _buat_baris_status("BarisTenaga", IKON_TENAGA)
+	_baris_tenaga = baris_tenaga
+	_baris_tenaga.visible = false
+	_label_tenaga = _baris_tenaga.get_node_or_null("Nilai")
+	kolum.add_child(_baris_tenaga)
+	_kemas_kini_status()
+
+## Satu baris status: ikon 28 px + nombor di sebelahnya.
+func _buat_baris_status(nama: String, ikon: Texture2D) -> HBoxContainer:
+	var baris := HBoxContainer.new()
+	baris.name = nama
+	baris.add_theme_constant_override("separation", 4)
+	baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gambar := TextureRect.new()
+	gambar.name = "Ikon"
+	gambar.texture = ikon
+	gambar.custom_minimum_size = Vector2(SAIZ_IKON_STATUS, SAIZ_IKON_STATUS)
+	gambar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gambar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gambar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(gambar)
+	var nilai := Label.new()
+	nilai.name = "Nilai"
+	nilai.text = ""
+	nilai.add_theme_font_size_override("font_size", 12)
+	nilai.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(nilai)
+	return baris
+
+## Nombor HP dan tenaga sentiasa nampak semasa memandu, contoh 50/50 dan
+## 100/100. Warna jadi merah bila rendah atau habis.
+func _kemas_kini_status() -> void:
+	if _label_hp != null and is_instance_valid(_label_hp):
+		var teks_hp: String = "%d/%d" % [int(round(hp)), int(round(hp_maks))]
+		if _label_hp.text != teks_hp:
+			_label_hp.text = teks_hp
+		_label_hp.modulate = Color(1.0, 0.42, 0.38) if hp <= hp_maks * 0.3 else Color.WHITE
+	if _label_tenaga != null and is_instance_valid(_label_tenaga):
+		var teks_t: String = "%d/%d" % [int(round(tenaga)), int(round(tenaga_maks))]
+		if _label_tenaga.text != teks_t:
+			_label_tenaga.text = teks_t
+		_label_tenaga.modulate = Color(1.0, 0.78, 0.35) if tenaga <= tenaga_maks * 0.3 else Color.WHITE
+
 func _buat_butang(nama: String, ikon: Texture2D) -> Button:
 	var butang := Button.new()
 	butang.name = nama
@@ -403,8 +489,14 @@ func _segarkan_butang() -> void:
 		_butang_board.icon = IKON_UNBOARD if _dipandu else IKON_BOARD
 		_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true)
 	if _butang_railgun != null and is_instance_valid(_butang_railgun):
-		_butang_railgun.visible = _dipandu
+		_butang_railgun.visible = _dipandu and not _rosak
 		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
+	# Baris HP dan tenaga hanya nampak semasa memandu.
+	if _baris_hp != null and is_instance_valid(_baris_hp):
+		_baris_hp.visible = _dipandu
+	if _baris_tenaga != null and is_instance_valid(_baris_tenaga):
+		_baris_tenaga.visible = _dipandu
+	_kemas_kini_status()
 
 # Butang ikon yang sama untuk naik dan keluar.
 func _togol_board() -> void:
@@ -429,6 +521,7 @@ func _togol_railgun() -> void:
 
 # Butang hanya nampak bila pemain dekat kapal (atau sedang memandu).
 func _process(_delta: float) -> void:
+	_kemas_kini_status()
 	if _butang_board == null or not is_instance_valid(_butang_board):
 		return
 	var dekat: bool = _dekat_pemain()
@@ -444,15 +537,37 @@ func dipandu() -> bool:
 func rid_badan() -> RID:
 	return get_rid()
 
-## Musuh menembak atau menyengat kapal: kerosakan dihantar kepada pemain yang
-## sedang memandu, sebab kapal ialah badannya semasa terbang.
+## Musuh menembak atau menyengat kapal: HP KAPAL yang turun, bukan HP pemain.
+## Pemain duduk di dalam kapal, jadi dia tidak cedera selagi kapal berfungsi.
 func take_damage(jumlah: float) -> void:
-	if _pemain == null or not is_instance_valid(_pemain):
+	if _rosak:
 		return
-	var hc: Node = _pemain.get_node_or_null("HealthComponent")
-	if hc != null and hc.has_method("take_damage"):
-		hc.take_damage(jumlah)
+	hp = maxf(0.0, hp - maxf(0.0, jumlah))
 	_kilat_kena()
+	_kemas_kini_status()
+	if hp <= 0.0:
+		_rosakkan_kapal()
+
+## Kapal habis HP: ia rosak. Kapal berhenti, tidak menembak, dan pemain
+## diturunkan dengan HP pemain yang masih ada. Kapal tidak boleh dinaiki lagi.
+func _rosakkan_kapal() -> void:
+	if _rosak:
+		return
+	_rosak = true
+	hp = 0.0
+	_musuh = null
+	_railgun_aktif = false
+	for menara in _menara:
+		if is_instance_valid(menara):
+			menara.set_aktif(false)
+	velocity = Vector2.ZERO
+	_kemas_kini_ekzos(Vector2.ZERO, 0.0)
+	if _badan != null and is_instance_valid(_badan):
+		_badan.modulate = Color(0.55, 0.5, 0.5)
+	Sfx.mainkan_di("roboh_siap", global_position, -4.0)
+	_kemas_kini_status()
+	if _dipandu:
+		_keluar()
 
 ## Kilat merah sekejap pada badan kapal bila kena tembak.
 func _kilat_kena() -> void:
@@ -473,6 +588,9 @@ func _dekat_pemain() -> bool:
 func _naik() -> void:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	if pemain == null or not is_instance_valid(pemain) or _sedang_board:
+		return
+	# Kapal rosak tidak boleh dinaiki lagi.
+	if _rosak:
 		return
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
@@ -698,20 +816,39 @@ func _physics_process(delta: float) -> void:
 		else:
 			arah = ke_sasaran.normalized()
 
+	# Tenaga: bergerak makan tenaga setiap saat. Bila tenaga habis, kapal
+	# tidak boleh bergerak atau menembak sehingga tenaga pulih.
+	var bergerak: bool = false
 	if arah.length() > 0.01:
-		# Gerak dengan semakan perlanggaran, jadi kapal berhenti pada dinding
-		# dan halangan, sama seperti pemain. Kapal tidak menembusi apa-apa.
-		_gerak_kapal(arah * kelajuan * delta)
-		if _badan != null:
-			_badan.rotation = lerp_angle(_badan.rotation,
-				arah.angle() + PI * 0.5, rotation_speed * delta)
+		if tenaga > 0.0:
+			# Gerak dengan semakan perlanggaran, jadi kapal berhenti pada dinding
+			# dan halangan, sama seperti pemain. Kapal tidak menembusi apa-apa.
+			_gerak_kapal(arah * kelajuan * delta)
+			if _badan != null:
+				_badan.rotation = lerp_angle(_badan.rotation,
+					arah.angle() + PI * 0.5, rotation_speed * delta)
+			tenaga = maxf(0.0, tenaga - tenaga_gerak_saat * delta)
+			bergerak = true
+		else:
+			# Tenaga habis: kapal berhenti. Arahan masih disimpan, jadi ia
+			# bergerak semula sendiri selepas tenaga pulih sedikit.
+			velocity = Vector2.ZERO
+			_ada_sasaran = false
+
+	# Pemulihan tenaga: hanya bila kapal berhenti, selepas jeda pendek.
+	if bergerak:
+		_masa_rehat = 0.0
+	else:
+		_masa_rehat += delta
+		if _masa_rehat >= tenaga_jeda_pulih:
+			tenaga = minf(tenaga_maks, tenaga + tenaga_pulih_saat * delta)
 
 	# Api ekzos: panjang ikut kelajuan sebenar kapal.
-	_kemas_kini_ekzos(arah, delta)
+	_kemas_kini_ekzos(arah if bergerak else Vector2.ZERO, delta)
 
 	# Senjata: dua menara rail gun berpusing 360 darjah. Tembak hanya bila ada
 	# musuh dalam jarak dan laluan lurus bebas dinding.
-	if _railgun_aktif:
+	if _railgun_aktif and tenaga > 0.0:
 		if _masa_tembak > 0.0:
 			_masa_tembak -= delta
 		_musuh = _cari_musuh()
@@ -721,6 +858,8 @@ func _physics_process(delta: float) -> void:
 				_masa_tembak = sela_tembakan
 	else:
 		_musuh = null
+
+	_kemas_kini_status()
 
 	_ikut_pemain()
 
@@ -801,7 +940,7 @@ func _cari_musuh() -> Node2D:
 ## sedang dipandu DAN rail gun dihidupkan. Garis pandang guna ray senjata
 ## kapal sendiri (_laluan_jelas).
 func boleh_sasar(mob: Node2D) -> bool:
-	if not _dipandu or not _railgun_aktif:
+	if _rosak or not _dipandu or not _railgun_aktif:
 		return false
 	if _menara.is_empty():
 		return false
@@ -818,7 +957,7 @@ func boleh_sasar(mob: Node2D) -> bool:
 func tembak_ke(mob: Node2D) -> bool:
 	if not boleh_sasar(mob):
 		return false
-	if _masa_tembak > 0.0:
+	if _masa_tembak > 0.0 or tenaga < kos_tenaga_tembakan:
 		return false
 	for menara in _menara:
 		if not is_instance_valid(menara):
@@ -852,6 +991,8 @@ func _laluan_jelas(musuh: Node2D) -> bool:
 ## Peluru ikut arah laras, jadi muncung dan peluru sentiasa searah.
 ## Pulangkan true kalau sekurang-kurangnya satu peluru keluar.
 func _tembak(musuh: Node2D) -> bool:
+	if tenaga <= 0.0 or tenaga < kos_tenaga_tembakan:
+		return false
 	var induk: Node = get_tree().current_scene
 	if induk == null:
 		induk = get_parent()
@@ -881,5 +1022,10 @@ func _tembak(musuh: Node2D) -> bool:
 		menara.kilat()
 		ditembak = true
 	if ditembak:
+		tenaga = maxf(0.0, tenaga - kos_tenaga_tembakan)
+		# Tembakan menahan pemulihan tenaga sekejap, jadi menembak sambil
+		# berhenti masih menghabiskan tenaga.
+		_masa_rehat = 0.0
+		_kemas_kini_status()
 		Sfx.mainkan_di("kapal_tembak", global_position, -9.0)
 	return ditembak

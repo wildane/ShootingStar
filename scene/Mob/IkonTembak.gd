@@ -105,7 +105,11 @@ func _process(_delta: float) -> void:
 	var skrin: Rect2 = get_viewport().get_visible_rect()
 	for item in calon:
 		var mob: Node2D = item["mob"]
-		var asas: Vector2 = mob.get_global_transform_with_canvas().origin
+		# Ikon dilukis dalam ruang skrin (CanvasLayer), jadi kedudukan dunia
+		# mesti ditukar dengan transform kamera/kanvas. Guna transform kanvas
+		# viewport, sama seperti Tutorial dan DropComponent. Jangan guna
+		# global_position mentah.
+		var asas: Vector2 = get_viewport().get_canvas_transform() * mob.global_position
 		if not skrin.has_point(asas):
 			continue
 		var tempat: Dictionary = _cari_tempat(asas, petak)
@@ -147,7 +151,9 @@ func _senjata_untuk(mob: Node2D) -> Node:
 ## Cari tempat kosong untuk satu ikon. Pulang {} kalau semua tempat bertindih.
 func _cari_tempat(asas: Vector2, petak: Array[Rect2]) -> Dictionary:
 	var saiz := Vector2(IkonBulat.SAIZ_SENTUH, IkonBulat.SAIZ_SENTUH)
-	var pos_asas: Vector2 = asas + Vector2(-saiz.x * 0.5, -JARAK_ATAS - saiz.y)
+	# Pusat ikon mesti JARAK_ATAS di atas pusat mob. Tolak separuh saiz kerana
+	# Position ialah bucu kiri atas kotak sentuh.
+	var pos_asas: Vector2 = asas - Vector2(saiz.x * 0.5, JARAK_ATAS + saiz.y * 0.5)
 	var calon: Array[Vector2] = [
 		pos_asas,
 		pos_asas + Vector2(-saiz.x * LANGKAH_SISI, 0.0),
