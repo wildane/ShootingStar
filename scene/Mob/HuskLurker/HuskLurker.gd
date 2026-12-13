@@ -279,7 +279,8 @@ func _set_tembus(aktif: bool) -> void:
 	if aktif == sedang_tembus:
 		return
 	sedang_tembus = aktif
-	collision_mask = 0 if aktif else mask_asal
+	# Semasa menembus dinding, player mesti kekal menghalang: layer 1 sahaja.
+	collision_mask = 1 if aktif else mask_asal
 
 func _buat_query_dinding(pos: Vector2) -> PhysicsShapeQueryParameters2D:
 	var bentuk := CircleShape2D.new()

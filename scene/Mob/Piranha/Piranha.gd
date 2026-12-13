@@ -78,7 +78,6 @@ func _physics_process(delta: float) -> void:
 			is_chasing = false
 			is_frenzy = false
 			is_attacking_dash = false 
-			set_collision_mask_value(1, true)
 			sprite.modulate = Color.WHITE
 
 	# 2. Jika sedang balik sarang, kunci state ini sehingga masuk ke dalam home_arrival_radius
@@ -91,7 +90,6 @@ func _physics_process(delta: float) -> void:
 	elif player_in_detection_range and not is_frenzy:
 		if not is_chasing:
 			is_chasing = true
-			set_collision_mask_value(1, false)
 
 	# --- 🌟 LOGIK PERTUKARAN WARNA JINGGA SEMASA CHASE / FRENZY 🌟 ---
 	if is_chasing or is_frenzy:
@@ -128,9 +126,7 @@ func _physics_process(delta: float) -> void:
 				
 		if frenzy_timer <= 0: 
 			is_frenzy = false
-			if not is_instance_valid(target_player):
-				set_collision_mask_value(1, true)
-		
+
 	elif is_chasing:
 		if is_instance_valid(target_player):
 			var dir_to_player = (target_player.global_position - global_position).normalized()
@@ -145,7 +141,6 @@ func _physics_process(delta: float) -> void:
 				move_direction = lerp(move_direction, dir_to_player, 7.0 * delta).normalized()
 		else:
 			is_chasing = false
-			set_collision_mask_value(1, true)
 			_pick_random_direction()
 
 	elif is_returning_home:
@@ -192,5 +187,4 @@ func trigger_frenzy_movement() -> void:
 	is_chasing = false
 	is_returning_home = false
 	frenzy_timer = 2.0
-	set_collision_mask_value(1, false)
 	_pick_random_direction()

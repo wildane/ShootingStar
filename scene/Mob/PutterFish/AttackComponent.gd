@@ -2,7 +2,6 @@ extends Node
 
 @export_group("Attack Settings")
 @export var bite_damage: int = 10             # Jumlah damage setiap kali bersentuhan
-@export var knockback_distance: float = 25.0  # Jarak tolak player ke belakang
 
 @export_group("Pufferfish Custom Settings")
 @export var detection_radius: float = 20.0    # Jarak 20px untuk terus aktif
@@ -30,17 +29,8 @@ func execute_bite_attack(target_player: Node2D) -> void:
 		elif "health" in target_player:
 			target_player.health -= bite_damage
 
-	# --- LOGIK SENTAKAN LUARAN (KNOCKBACK PLAYER) ---
-	if is_instance_valid(target_player):
-		var knockback_direction: Vector2 = (target_player.global_position - parent_entity.global_position).normalized()
-		var target_knockback_pos: Vector2 = target_player.global_position + (knockback_direction * knockback_distance)
-		
-		var knockback_tween = parent_entity.create_tween()
-		knockback_tween.tween_property(target_player, "global_position", target_knockback_pos, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		
-		if "target_pos" in target_player:
-			target_player.target_pos = target_knockback_pos
-
+	# Knockback dibuang: mob tidak menolak player. Collision kekal menghalang
+	# kedua-dua badan, jadi tiada siapa tersorong.
 	# --- KEMPISKAN BALIK VISUAL SECARA AUTOMATIK ---
 	var deflate_tween = parent_entity.create_tween()
 	deflate_tween.tween_interval(0.2) 
