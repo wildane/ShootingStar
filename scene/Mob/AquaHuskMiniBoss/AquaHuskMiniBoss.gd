@@ -117,23 +117,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		masa_hilang_pandangan += delta
 
-	_kemas_kawasan(player)
 	_kemas_keadaan(player, jarak)
 	_jalankan_gerak(delta, player, jarak)
 	_animasi(delta)
 
-# Ambien kawasan: bila player hampiri sarang AquaHusk, ambien angkasa bertukar
-# jadi versi perlahan muzik boss. Boss mula mengejar -> muzik boss penuh ambil alih.
-func _kemas_kawasan(player: Node2D) -> void:
-	if not is_instance_valid(player):
-		return
-	var dalam: bool = titik_asal.distance_to(player.global_position) <= jarak_kawasan
-	Sfx.kawasan_bos(dalam)
-
 func _exit_tree() -> void:
-	# Jangan tinggalkan ambien kawasan hidup bila scene ditukar.
-	Sfx.kawasan_bos(false)
-	Sfx.muzik_bos(false)
+	# Jangan tinggalkan muzik lawan hidup bila scene ditukar.
+	Sfx.muzik_lawan(false)
 
 func _kemas_keadaan(player: Node2D, jarak: float) -> void:
 	# Leash dikira dari SARANG, bukan dari player - sebab itu boss tak boleh
@@ -180,9 +170,6 @@ func _kemas_keadaan(player: Node2D, jarak: float) -> void:
 				_pulihkan_darah()
 				print("AquaHuskMiniBoss: kembali bertugas di ", titik_asal)
 
-	# Muzik rancak hanya masa boss betul-betul menyerang.
-	if keadaan != keadaan_lama:
-		Sfx.muzik_bos(keadaan == Keadaan.KEJAR)
 
 func _jalankan_gerak(delta: float, player: Node2D, jarak: float) -> void:
 	var gandaan_laju: float = gandaan_laju_marah if sedang_marah else 1.0
@@ -318,7 +305,6 @@ func take_damage(amount: float) -> void:
 
 func _mati() -> void:
 	sedang_mati = true
-	Sfx.muzik_bos(false)
 	Sfx.mainkan_di("letupan", global_position, -4.0, 0.8)
 	keadaan = Keadaan.DUDUK
 	telegraf = 0.0
@@ -356,7 +342,6 @@ func _mati() -> void:
 	_sedia_hidup(false)
 
 func _sedia_hidup(pertama_kali: bool) -> void:
-	Sfx.muzik_bos(false)
 	sedang_mati = false
 	sedang_marah = false
 	keadaan = Keadaan.DUDUK

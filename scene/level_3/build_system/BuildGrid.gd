@@ -1175,11 +1175,23 @@ func _apung_keluli(banyak: int) -> void:
 	_kemas_kini_iklan_keluli(0.0)
 
 func _process(delta: float) -> void:
+	_kemas_kunci_gerak()
 	_kemas_kini_iklan_keluli(delta)
 	if _status_masa > 0.0:
 		_status_masa -= delta
 		if _status_masa <= 0.0 and _label_status != null:
 			_label_status.text = ""
+
+# Bina / roboh / baiki tile sedang berjalan: grid masuk kumpulan aksi supaya
+# pemain berhenti (lihat AstroAntaramuka.gerak_disekat).
+func _kemas_kunci_gerak() -> void:
+	var aktif: bool = not (_bina_kemajuan.is_empty() and _padam_kemajuan.is_empty() and _baiki_kemajuan.is_empty())
+	if aktif == is_in_group(&"AksiSekatGerak"):
+		return
+	if aktif:
+		add_to_group(&"AksiSekatGerak")
+	else:
+		remove_from_group(&"AksiSekatGerak")
 
 # Animasi iklan dikira sendiri: posisi disemak semula setiap frame dari
 # kedudukan pemain, jadi iklan ikut pemain/kamera sepanjang hayatnya.

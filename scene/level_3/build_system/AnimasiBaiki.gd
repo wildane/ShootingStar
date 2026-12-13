@@ -25,6 +25,9 @@ var _masa_bunyi: float = 0.0
 
 func _ready() -> void:
 	z_index = 55
+	# Kerja baiki berjalan: pemain berhenti sampai bar penuh (lihat
+	# AstroAntaramuka.gerak_disekat).
+	add_to_group(&"AksiSekatGerak")
 	# Ketukan pertama terus kedengaran sebaik bar muncul.
 	_bunyi("baiki", ISIPADU_BUNYI_KERJA)
 
@@ -38,6 +41,7 @@ func _process(delta: float) -> void:
 	if kemajuan >= 1.0:
 		set_process(false)
 		_bunyi("baiki_siap", ISIPADU_BUNYI_SIAP)
+		remove_from_group(&"AksiSekatGerak")
 		selesai.emit()
 		queue_free()
 

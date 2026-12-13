@@ -83,6 +83,22 @@ func warisi_kawalan_sentuh(julat_joystick: float, zon_mati: float) -> Dictionary
 	return hasil
 
 # ==========================================================
+# AKSI YANG MENAHAN PEMAIN (bina / roboh / baiki)
+# ==========================================================
+# Nod aksi (BuildGrid, RancanganPerabot, AnimasiBaiki) masuk kumpulan ini
+# hanya selagi kerja berjalan. Pemain berhenti sepenuhnya semasa itu dan
+# boleh bergerak semula sebaik nod keluar dari kumpulan.
+const KUMPULAN_AKSI: StringName = &"AksiSekatGerak"
+
+func gerak_disekat() -> bool:
+	if astro == null or not astro.is_inside_tree():
+		return false
+	var pokok := astro.get_tree()
+	if pokok == null:
+		return false
+	return pokok.get_first_node_in_group(KUMPULAN_AKSI) != null
+
+# ==========================================================
 # JET PACK (Zarah api di belakang SpriteAngkasa)
 # Semasa sprite angkasa disembunyikan (dalam asteroid), zarah jet boleh
 # "tersangkut" di tempat lama. Setiap kali state bertukar, jet dimatikan

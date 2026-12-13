@@ -90,6 +90,10 @@ func kendalikan_input(event: InputEvent) -> void:
 	if not astro or not astro.get_meta("local", false):
 		return
 
+	# Aksi bina/roboh/baiki sedang berjalan: input gerak diabaikan.
+	if gerak_disekat():
+		return
+
 	if event is InputEventScreenTouch:
 		# Sentuhan yang dibatalkan sistem (touchcancel pelayar) dikira lepas jari.
 		if event.pressed and not event.canceled:
@@ -156,6 +160,14 @@ func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 
 func kemas_kini_fizik(delta: float) -> void:
 	if not astro or not astro.get_meta("local", false):
+		return
+
+	# Aksi bina/roboh/baiki masih berjalan: player berhenti sepenuhnya.
+	if gerak_disekat():
+		joystick_dir = Vector2.ZERO
+		joystick_active = false
+		ada_target = false
+		astro.velocity = Vector2.ZERO
 		return
 
 	# Mod bina sedang aktif: player berhenti sepenuhnya (tak gerak / tak pusing)

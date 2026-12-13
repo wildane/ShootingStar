@@ -13,19 +13,21 @@ const PUNCAK: float = 32000.0
 const BILANGAN_PEMAIN: int = 4  # supaya bunyi boleh bertindih
 const TEMPOH_AMBIEN: float = 14.0
 const KADAR_AMBIEN: int = 11025  # lebih rendah supaya penjanaan pantas
-# Muzik lawan boss sengaja lebih kuat daripada ambien biasa.
-const ISIPADU_BOS: float = 6.0
+# Muzik lawan sengaja lebih kuat daripada ambien biasa.
+const ISIPADU_LAWAN: float = 6.0
 const ISIPADU_AMBIEN: float = -13.0
-const ISIPADU_KAWASAN: float = -11.0
+# Saat tanpa serangan baru sebelum muzik lawan berhenti dan ambien kembali.
+const TEMPOH_LAWAN: float = 4.0
 
 var _pemain: Dictionary = {}
 var _giliran: Dictionary = {}
 var _aliran: Dictionary = {}
 var _ambien: AudioStreamPlayer = null
-var _ambien_kawasan: AudioStreamPlayer = null
-var _muzik_bos: AudioStreamPlayer = null
-var _dalam_kawasan: bool = false
+var _muzik_lawan: AudioStreamPlayer = null
 var _tween_ambien: Tween = null
+# Jam tempatan dan masa serangan mob terakhir (untuk muzik lawan).
+var _jam: float = 0.0
+var _masa_serangan: float = -1000.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -84,8 +86,7 @@ func _ready() -> void:
 	_sedia("railgun_off")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
-	_mula_ambien_kawasan()
-	_mula_muzik_bos()
+	_mula_muzik_lawan()
 
 # Pasang bunyi klik pada semua butang di bawah `akar`, termasuk butang yang
 # dibina dalam kod. Panggil semula setiap kali senarai butang dibina semula.
@@ -131,67 +132,70 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 	pemain.finished.connect(pemain.queue_free)
 	pemain.play()
 
-# ---- Ambien: ruang angkasa + kawasan AquaHusk ------------------------
+# ---- Ambien ruang angkasa --------------------------------------------
+# Masuk kawasan AquaHusk tidak menukar ambien lagi; muzik kawasan itu kini
+# dipakai sebagai muzik lawan (lihat muzik_lawan()).
 
 func _ambien_semasa() -> AudioStreamPlayer:
-	return _ambien_kawasan if _dalam_kawasan else _ambien
-
-# Player masuk/keluar kawasan AquaHusk: ambien angkasa bertukar jadi versi
-# perlahan muzik boss. Muzik boss penuh mengatasinya bila boss menyerang.
-func kawasan_bos(nyala: bool) -> void:
-	if _dalam_kawasan == nyala:
-		return
-	_dalam_kawasan = nyala
-	if _muzik_bos != null and _muzik_bos.playing:
-		# Muzik boss sedang main; muzik_bos(false) nanti pilih ambien betul.
-		return
-	_tukar_ambien(_ambien_semasa(), 1.2)
+	return _ambien
 
 func _tukar_ambien(sasaran: AudioStreamPlayer, masa: float) -> void:
 	if _tween_ambien != null and _tween_ambien.is_valid():
 		_tween_ambien.kill()
-	for p in [_ambien, _ambien_kawasan]:
-		if p == null or p == sasaran:
-			continue
-		if p.playing:
-			p.stop()
-	if sasaran == null:
+	if _ambien == null:
 		return
-	var isipadu: float = ISIPADU_KAWASAN if sasaran == _ambien_kawasan else ISIPADU_AMBIEN
-	sasaran.volume_db = -40.0
-	if not sasaran.playing:
-		sasaran.play()
+	if sasaran == null:
+		_tween_ambien = create_tween()
+		_tween_ambien.tween_property(_ambien, "volume_db", -40.0, masa)
+		return
+	_ambien.volume_db = -40.0
+	if not _ambien.playing:
+		_ambien.play()
 	_tween_ambien = create_tween()
-	_tween_ambien.tween_property(sasaran, "volume_db", isipadu, masa)
+	_tween_ambien.tween_property(_ambien, "volume_db", ISIPADU_AMBIEN, masa)
 
-# Muzik rancak semasa boss menyerang.
-func muzik_bos(nyala: bool) -> void:
-	if _muzik_bos == null:
+# Muzik lawan: main bila mob aggressive menyerang pemain.
+func muzik_lawan(nyala: bool) -> void:
+	if _muzik_lawan == null:
 		return
 	if nyala:
-		if not _muzik_bos.playing:
-			# Pudar masuk ringkas supaya masuk lawan boss terasa "meledak".
-			_muzik_bos.volume_db = -12.0
-			_muzik_bos.play()
+		if not _muzik_lawan.playing:
+			# Pudar masuk ringkas supaya serangan terasa tiba-tiba.
+			_muzik_lawan.volume_db = -12.0
+			_muzik_lawan.play()
 			var naik := create_tween()
-			naik.tween_property(_muzik_bos, "volume_db", ISIPADU_BOS, 0.7)
-		# Ambien dimatikan sepenuhnya semasa muzik boss main.
-		_tukar_ambien(null, 0.0)
+			naik.tween_property(_muzik_lawan, "volume_db", ISIPADU_LAWAN, 0.7)
+			# Ambien direndam semasa muzik lawan main.
+			_tukar_ambien(null, 0.25)
 	else:
-		if _muzik_bos.playing:
-			_muzik_bos.stop()
-		# Balik ke ambien yang betul: kawasan AquaHusk atau ruang angkasa.
-		_tukar_ambien(_ambien_semasa(), 0.9)
+		if _muzik_lawan.playing:
+			_muzik_lawan.stop()
+		# Kembali ke ambien ruang angkasa.
+		_tukar_ambien(_ambien, 0.9)
 
-func _mula_muzik_bos() -> void:
-	var stream := _jana_rancak()
+## Pemain diserang mob aggressive: mula muzik lawan dan tambah masa serangan.
+## Mob passive tidak memanggil ini kerana ia tidak menyerang pemain.
+func lapor_serangan() -> void:
+	_masa_serangan = _jam
+	muzik_lawan(true)
+
+# Tiada serangan baru selama TEMPOH_LAWAN saat: muzik lawan berhenti.
+func _process(delta: float) -> void:
+	_jam += delta
+	if _muzik_lawan != null and _muzik_lawan.playing:
+		if _jam - _masa_serangan >= TEMPOH_LAWAN:
+			muzik_lawan(false)
+
+func _mula_muzik_lawan() -> void:
+	# Versi perlahan muzik kawasan AquaHusk kini dipakai sebagai muzik lawan.
+	var stream := _jana_kawasan_bos()
 	if stream == null:
 		return
-	_muzik_bos = AudioStreamPlayer.new()
-	_muzik_bos.stream = stream
-	_muzik_bos.volume_db = ISIPADU_BOS
-	_muzik_bos.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_muzik_bos)
+	_muzik_lawan = AudioStreamPlayer.new()
+	_muzik_lawan.stream = stream
+	_muzik_lawan.volume_db = ISIPADU_LAWAN
+	_muzik_lawan.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_muzik_lawan)
 
 func ambien_aktif(nyala: bool) -> void:
 	var p := _ambien_semasa()
@@ -217,16 +221,6 @@ func _mula_ambien() -> void:
 	_ambien.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_ambien)
 	_ambien.play()
-
-func _mula_ambien_kawasan() -> void:
-	var stream := _jana_kawasan_bos()
-	if stream == null:
-		return
-	_ambien_kawasan = AudioStreamPlayer.new()
-	_ambien_kawasan.stream = stream
-	_ambien_kawasan.volume_db = -40.0
-	_ambien_kawasan.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_ambien_kawasan)
 
 # ---- Peralatan bunyi -------------------------------------------------
 
@@ -749,7 +743,7 @@ func _jana_rancak(bpm: float = 172.0, drive: float = 6.0, sasaran: float = 0.50)
 	_normal(s, sasaran)
 	return _ke_stream(s, true, kadar)
 
-# Versi perlahan muzik boss untuk kawasan AquaHusk (sebelum boss bangun).
+# Versi perlahan muzik kawasan AquaHusk: kini muzik lawan (muzik_lawan).
 func _jana_kawasan_bos() -> AudioStreamWAV:
 	return _jana_rancak(124.0, 3.0, 0.55)
 

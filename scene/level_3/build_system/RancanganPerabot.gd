@@ -484,6 +484,8 @@ func _bina_sekarang() -> void:
 		return
 
 	_membina = true
+	# Bina perabot berjalan: pemain berhenti sampai kerja siap.
+	add_to_group(&"AksiSekatGerak")
 	_kemajuan = 0.0
 	_masa_bunyi = 0.0
 	_pasang_bar_bina()
@@ -519,6 +521,8 @@ func _kemas_kini_pembinaan(delta: float) -> void:
 
 func _selesai_bina() -> void:
 	_membina = false
+	# Kerja siap: pemain boleh bergerak semula.
+	remove_from_group(&"AksiSekatGerak")
 	_buang_bar_bina()
 	_buang_halang_pemain()
 	var p := get_parent()

@@ -162,6 +162,15 @@ func kemas_kini_fizik(delta: float) -> void:
 			astro.global_position = astro.global_position.lerp(astro.target_pos, 15.0 * delta)
 		return
 
+	# Aksi bina/roboh/baiki masih berjalan: player berhenti sepenuhnya.
+	if gerak_disekat():
+		joystick_dir = Vector2.ZERO
+		joystick_active = false
+		ada_target = false
+		astro.velocity = Vector2.ZERO
+		set_jet_aktif(false)
+		return
+
 	# Mod bina sedang aktif: player berhenti sepenuhnya (tak gerak / tak pusing)
 	if mod_bina_aktif():
 		ada_target = false
