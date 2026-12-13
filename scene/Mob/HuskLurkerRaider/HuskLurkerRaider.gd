@@ -152,6 +152,9 @@ func _gerak_penyerang(delta: float, player: Node2D, jarak: float, nampak: bool) 
 	# serangan sahaja setiap kitaran (jangan tembak player + struktur serentak).
 	if is_instance_valid(player) and nampak and jarak <= jarak_tembak:
 		_tembak_player(player)
+		# Sudah dalam jarak tembak player: berhenti dan tembak dari sini,
+		# sama macam boss AquaHusk.
+		return 0.0
 
 	# Tersangkut pada dinding? Raider berhenti di tempat yang sama walaupun
 	# sepatutnya berjalan: musnahkan tile dinding terdekat supaya laluan terbuka,
