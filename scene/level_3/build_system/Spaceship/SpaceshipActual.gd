@@ -165,6 +165,11 @@ class MenaraRailgun:
 		draw_circle(Vector2.ZERO, 1.6, warna_cahaya)
 
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
+## Sprite kapal rosak: lubang, retak, asap dan api kecil. Digunakan bila HP 0.
+const TEKSTUR_ROSAK := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual_rosak.png")
+## Animasi baiki, sama yang dipakai repair perabot dan dinding.
+const ANIMASI_BAIKI := preload("res://scene/level_3/build_system/AnimasiBaiki.gd")
+const IKON_REPAIR: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_repair.png")
 const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 
 @export_group("Pergerakan Kapal")
@@ -268,6 +273,7 @@ const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
 const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
+const WARNA_REPAIR := Color(0.55, 0.92, 0.55)
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
 ## Saiz ikon HP/tenaga pada skrin (px).
@@ -281,6 +287,10 @@ var tenaga: float = 0.0
 var _rosak: bool = false
 ## Masa kapal sudah berhenti (untuk pemulihan tenaga).
 var _masa_rehat: float = 0.0
+## true semasa animasi baiki kapal berjalan.
+var _membaiki: bool = false
+## Keadaan rosak terakhir yang dilukis pada butang (untuk kemas kini UI).
+var _ui_rosak: bool = false
 var _baris_hp: Control = null
 var _label_hp: Label = null
 var _baris_tenaga: Control = null
@@ -410,10 +420,12 @@ func _bina_butang_sisi() -> void:
 	_kemas_kini_status()
 
 ## Satu baris status: ikon 28 px + nombor di sebelahnya.
-func _buat_baris_status(nama: String, ikon: Texture2D) -> HBoxContainer:
-	var baris := HBoxContainer.new()
+func _buat_baris_status(nama: String, ikon: Texture2D) -> VBoxContainer:
+	var baris := VBoxContainer.new()
 	baris.name = nama
-	baris.add_theme_constant_override("separation", 4)
+	# Jarak kecil antara ikon dan nombor.
+	baris.add_theme_constant_override("separation", 1)
+	baris.alignment = BoxContainer.ALIGNMENT_CENTER
 	baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var gambar := TextureRect.new()
 	gambar.name = "Ikon"
@@ -421,13 +433,16 @@ func _buat_baris_status(nama: String, ikon: Texture2D) -> HBoxContainer:
 	gambar.custom_minimum_size = Vector2(SAIZ_IKON_STATUS, SAIZ_IKON_STATUS)
 	gambar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	gambar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gambar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	gambar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(gambar)
 	var nilai := Label.new()
 	nilai.name = "Nilai"
 	nilai.text = ""
-	nilai.add_theme_font_size_override("font_size", 12)
-	nilai.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Fon kecil supaya "100/100" muat dalam lebar ikon 28 px.
+	nilai.add_theme_font_size_override("font_size", 7)
+	nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nilai.size_flags_horizontal = Control.SIZE_FILL
 	nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(nilai)
 	return baris
@@ -484,10 +499,20 @@ func _segarkan_butang() -> void:
 	_ui_dekat = _dekat_pemain()
 	_ui_dipandu = _dipandu
 	_ui_railgun = _railgun_aktif
+	_ui_rosak = _rosak
 	if _butang_board != null and is_instance_valid(_butang_board):
-		_butang_board.visible = _dipandu or _ui_dekat
-		_butang_board.icon = IKON_UNBOARD if _dipandu else IKON_BOARD
-		_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true)
+		if _rosak:
+			# Kapal rosak: butang naik bertukar jadi butang repair, dan hanya
+			# muncul bila pemain dekat.
+			_butang_board.visible = _ui_dekat
+			_butang_board.icon = IKON_REPAIR
+			_letak_gaya(_butang_board, WARNA_REPAIR, not _membaiki)
+			_butang_board.disabled = _membaiki
+		else:
+			_butang_board.visible = _dipandu or _ui_dekat
+			_butang_board.icon = IKON_UNBOARD if _dipandu else IKON_BOARD
+			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true)
+			_butang_board.disabled = false
 	if _butang_railgun != null and is_instance_valid(_butang_railgun):
 		_butang_railgun.visible = _dipandu and not _rosak
 		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
@@ -500,10 +525,49 @@ func _segarkan_butang() -> void:
 
 # Butang ikon yang sama untuk naik dan keluar.
 func _togol_board() -> void:
+	# Kapal rosak: butang ini ialah butang repair, bukan butang naik.
+	if _rosak:
+		_mula_baiki_kapal()
+		return
 	if _dipandu:
 		_keluar()
 	else:
 		_naik()
+
+# ----------------------------------------------------------
+# BAIKI KAPAL ROSAK
+# ----------------------------------------------------------
+# Animasi sama dengan repair perabot/dinding: AnimasiBaiki.gd (bar kemajuan
+# 0.9 saat + bunyi sepana). HP hanya pulih selepas animasi tamat. Repair
+# dinding tidak menyekat gerakan pemain, jadi repair kapal juga tidak.
+func _mula_baiki_kapal() -> void:
+	if not _rosak or _membaiki:
+		return
+	if not _dekat_pemain():
+		return
+	_membaiki = true
+	_segarkan_butang()
+	var animasi = ANIMASI_BAIKI.new()
+	animasi.name = "AnimasiBaiki"
+	animasi.position = Vector2(0.0, -22.0)
+	add_child(animasi)
+	animasi.selesai.connect(_selesai_baiki_kapal)
+
+func _selesai_baiki_kapal() -> void:
+	_membaiki = false
+	hp = hp_maks
+	_rosak = false
+	if _sprite != null and is_instance_valid(_sprite):
+		_sprite.texture = TEKSTUR
+	if _badan != null and is_instance_valid(_badan):
+		_badan.modulate = Color.WHITE
+	_railgun_aktif = true
+	for menara in _menara:
+		if is_instance_valid(menara):
+			menara.set_aktif(true)
+	_kemas_kini_status()
+	_segarkan_butang()
+	Sfx.mainkan_di("baiki_siap", global_position, -3.0)
 
 # Hidup/matikan rail gun. Bila mati, menara tidak menyala dan tidak menembak.
 func _togol_railgun() -> void:
@@ -525,7 +589,8 @@ func _process(_delta: float) -> void:
 	if _butang_board == null or not is_instance_valid(_butang_board):
 		return
 	var dekat: bool = _dekat_pemain()
-	if dekat != _ui_dekat or _dipandu != _ui_dipandu or _railgun_aktif != _ui_railgun:
+	if dekat != _ui_dekat or _dipandu != _ui_dipandu or _railgun_aktif != _ui_railgun \
+			or _rosak != _ui_rosak:
 		_segarkan_butang()
 
 ## Kapal sedang dipandu? Musuh guna ini untuk tahu kapal ialah sasaran.
@@ -562,8 +627,10 @@ func _rosakkan_kapal() -> void:
 			menara.set_aktif(false)
 	velocity = Vector2.ZERO
 	_kemas_kini_ekzos(Vector2.ZERO, 0.0)
+	if _sprite != null and is_instance_valid(_sprite):
+		_sprite.texture = TEKSTUR_ROSAK
 	if _badan != null and is_instance_valid(_badan):
-		_badan.modulate = Color(0.55, 0.5, 0.5)
+		_badan.modulate = Color.WHITE
 	Sfx.mainkan_di("roboh_siap", global_position, -4.0)
 	_kemas_kini_status()
 	if _dipandu:
@@ -811,6 +878,11 @@ func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 
 func _physics_process(delta: float) -> void:
 	if not _dipandu:
+		return
+	# Kapal rosak tidak bergerak dan tidak menembak, walaupun pemain masih
+	# di dalam (contoh rosak semasa animasi naik kapal).
+	if _rosak:
+		velocity = Vector2.ZERO
 		return
 
 	# Joystick sentuh diutamakan, kemudian WASD.
