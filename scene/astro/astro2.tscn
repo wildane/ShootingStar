@@ -12,14 +12,19 @@
 [ext_resource type="Script" uid="uid://dqkn6007w8ogd" path="res://scene/astro/AstroLockOnComponent.gd" id="10_njerb"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_nfbhb"]
-radius = 4.0
-height = 14.0
+radius = 6.0
+height = 18.0
 
 [node name="Astro2" type="CharacterBody2D" unique_id=1307357202 groups=["Player"]]
 z_index = 10
 z_as_relative = false
 y_sort_enabled = true
+collision_layer = 1
 collision_mask = 154
+; Pemain bergerak bebas di angkasa (tiada lantai), jadi mod terapung dipakai.
+; Mod lalai (GROUNDED) menganggap dinding sebagai lantai dan boleh menyebabkan
+; pemain tersangkut atau terpelanting pada dinding.
+motion_mode = 1
 script = ExtResource("1_qs8qy")
 
 [node name="StateMachine" type="Node2D" parent="." unique_id=1096450177 node_paths=PackedStringArray("state_awal")]

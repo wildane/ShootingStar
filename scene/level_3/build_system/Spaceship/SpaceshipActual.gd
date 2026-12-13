@@ -182,7 +182,9 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 ## ada musuh dalam jarak ini dan laluan lurus tidak terhalang.
 @export var detection_range: float = 220.0
 # Lapisan dinding/pintu (2) dan persekitaran/meteorit (8) menghalang tembakan.
-@export_flags_2d_physics var layers_that_block: int = 2 | 8
+# Nilai bit: dinding = 2, meteorit/alam sekitar (layer 8) = 128. Nilai lama
+# `2 | 8` tersasar ke layer 4, jadi meteorit tidak menghalang tembakan.
+@export_flags_2d_physics var layers_that_block: int = 2 | 128
 @export_flags_2d_physics var layers_for_enemies: int = 1
 ## Setiap sela ini kedua-dua menara rail gun tembak: satu peluru setiap
 ## menara. 1.0 = sekali sesaat.
@@ -209,8 +211,16 @@ const JARAK_DEKAT: float = 56.0
 ## kapal terhenti pada dinding dan halangan yang sama seperti pemain.
 const MASK_GERAK: int = 154
 
-## Jejari badan kapal untuk semakan perlanggaran (px).
-const JEJARI_GERAK: float = 12.0
+## Jejari badan kapal untuk semakan perlanggaran (px). Sprite kapal 128 px
+## dengan skala 0.25 = 32 px lebar, jadi jejari separuh lebar ialah 16 px.
+## Nilai lama 12 px menyebabkan separuh badan kapal kelihatan masuk ke dalam
+## meteorit dan dinding kilang walaupun badan fizik sudah berhenti.
+const JEJARI_GERAK: float = 16.0
+
+## Jarak maksimum satu langkah gerakan (px). Gerakan yang lebih panjang
+## dipecahkan kepada beberapa langkah supaya bucu dinding nipis tidak terlepas
+## pada kelajuan tinggi atau bila frame perlahan.
+const LANGKAH_MAKS: float = 8.0
 
 var _dipandu: bool = false
 var _pemain: Node2D = null
@@ -714,6 +724,17 @@ func _physics_process(delta: float) -> void:
 ## pemain. Bila terkena dinding, baki gerakan dibuang komponen yang menuju
 ## dinding, jadi kapal gelongsor ikut permukaan, sama seperti pemain.
 func _gerak_kapal(jarak_gerak: Vector2) -> void:
+	if jarak_gerak.length() <= 0.001:
+		return
+	# Pecahkan gerakan kepada langkah kecil (maks 8 px).
+	var bilangan: int = maxi(1, ceili(jarak_gerak.length() / LANGKAH_MAKS))
+	var serpihan: Vector2 = jarak_gerak / float(bilangan)
+	for _i in bilangan:
+		_gelongsor(serpihan)
+
+## Satu langkah gerakan: cast_motion berterusan, kemudian gelongsor ikut
+## permukaan yang kena.
+func _gelongsor(jarak_gerak: Vector2) -> void:
 	var baki: Vector2 = jarak_gerak
 	# Beberapa langkah supaya kapal boleh gelongsor dari satu dinding ke
 	# dinding lain dalam satu frame (contoh: sudut bilik).

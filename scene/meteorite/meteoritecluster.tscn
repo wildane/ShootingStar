@@ -15,9 +15,8 @@
 [sub_resource type="CircleShape2D" id="CircleShape2D_rbqd8"]
 radius = 26.019224
 
-[sub_resource type="CapsuleShape2D" id="CapsuleShape2D_cm68p"]
-radius = 23.282835
-height = 50.864986
+[sub_resource type="CircleShape2D" id="CircleShape2D_cm68p"]
+radius = 25.5
 
 [node name="Meteorite" type="Area2D" unique_id=2134363012 groups=["enemies"]]
 z_index = -2
@@ -52,15 +51,15 @@ texture = ExtResource("9_crk4")
 scale = Vector2(0.99999994, 0.99999994)
 shape = SubResource("CircleShape2D_rbqd8")
 
+; Kolider pejal meteorit: bulatan 25.5 px supaya sama dengan saiz sprite
+; (256 px x skala 0.2 = 51.2 px lebar). Sebelum ini kapsul 46.6 x 50.9 px yang
+; diputarkan, jadi kapal nampak separuh masuk ke dalam batu bila berhenti.
 [node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1231067074]
-rotation = 0.042142887
 collision_layer = 8
-collision_mask = 8
+collision_mask = 0
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=1368350732]
-rotation = -0.8703809
-scale = Vector2(0.99999994, 0.99999994)
-shape = SubResource("CapsuleShape2D_cm68p")
+shape = SubResource("CircleShape2D_cm68p")
 
 [node name="SparkVFX" type="CPUParticles2D" parent="." unique_id=1174516914]
 emitting = false

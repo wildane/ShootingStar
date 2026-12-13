@@ -63,7 +63,10 @@ func _ready() -> void:
 		spark_vfx.emitting = false
 		spark_vfx.visible = false
 
-func _process(delta: float) -> void:
+# Pergerakan dibuat dalam tick fizik, bukan tick render. Badan pejal meteorit
+# (StaticBody2D) mesti bergerak pada masa yang sama dengan pemain supaya
+# pengesanan perlanggaran tidak menggunakan posisi lama.
+func _physics_process(delta: float) -> void:
 	global_position += direction * speed * delta
 	rotate(rotation_speed * delta)
 	
