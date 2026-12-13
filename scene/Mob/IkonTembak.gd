@@ -65,6 +65,9 @@ class IkonBulat extends Control:
 
 ## Jarak ikon di atas kepala mob (px skrin).
 const JARAK_ATAS: float = 26.0
+## Layer yang menghalang garis pandang ikon. Nilai bit: layer 2 (dinding
+## factory dan dinding dunia) = 2, layer 4 (alam sekitar/meteorit) = 8.
+const MASK_PENGHALANG: int = 2 | 8
 ## Jarak ikon dari kepala mob bila ikon merebut tempat yang sama.
 const LANGKAH_SISI: float = 1.0
 
@@ -91,6 +94,10 @@ func _process(_delta: float) -> void:
 		var jarak: float = mob.global_position.distance_to(pusat.global_position)
 		if jarak > JenisMob.JARAK_IKON:
 			continue
+		# Ikon hanya keluar kalau ada garis pandang yang jelas dari sekurang-
+		# kurangnya satu senjata (dron, turret atau kapal yang dipandu).
+		if not _ada_garis_pandang(mob):
+			continue
 		calon.append({"mob": mob, "jarak": jarak})
 
 	# Mob paling dekat dapat tempat pertama, jadi ikon yang bertindih
@@ -116,6 +123,75 @@ func _process(_delta: float) -> void:
 		kekal[id] = true
 
 	_bersihkan(kekal)
+
+## Ada garis pandang yang jelas dari mana-mana senjata ke mob? Ray yang
+## terkena dinding (layer 2) atau alam sekitar/meteorit (layer 4) bermakna
+## mob itu terlindung, jadi tiada ikon.
+func _ada_garis_pandang(mob: Node2D) -> bool:
+	var dunia := get_viewport().world_2d
+	if dunia == null:
+		return true
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return true
+
+	var asal: Array[Dictionary] = []
+	# Kapal yang dipandu (rail gun kapal).
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not (kapal is CollisionObject2D) or not is_instance_valid(kapal):
+			continue
+		if not kapal.has_method("dipandu") or not bool(kapal.call("dipandu")):
+			continue
+		asal.append({"pos": (kapal as Node2D).global_position,
+			"rid": (kapal as CollisionObject2D).get_rid()})
+	# Dron yang menempel pada pemain.
+	for dron in get_tree().get_nodes_in_group("Drone"):
+		if not (dron is Node2D) or not is_instance_valid(dron):
+			continue
+		var rid_dron := RID()
+		if dron is CollisionObject2D:
+			rid_dron = (dron as CollisionObject2D).get_rid()
+		asal.append({"pos": (dron as Node2D).global_position, "rid": rid_dron})
+	# Turret yang memang boleh menembak mob ini (dalam jarak tembaknya).
+	for turret in get_tree().get_nodes_in_group("Turret"):
+		if not (turret is Node2D) or not is_instance_valid(turret):
+			continue
+		var julat: float = float(turret.get("jarak_tembak")) if "jarak_tembak" in turret else 0.0
+		if julat <= 0.0:
+			continue
+		if (turret as Node2D).global_position.distance_to(mob.global_position) > julat:
+			continue
+		var rid_turret := RID()
+		if turret is CollisionObject2D:
+			rid_turret = (turret as CollisionObject2D).get_rid()
+		asal.append({"pos": (turret as Node2D).global_position, "rid": rid_turret})
+	# Tiada senjata khusus: guna posisi pemain (dron berlegar dekat pemain).
+	if asal.is_empty():
+		var pusat: Node2D = SasaranPemain.cari(get_tree())
+		if pusat == null:
+			return false
+		asal.append({"pos": pusat.global_position, "rid": RID()})
+
+	var rid_mob := RID()
+	if mob is CollisionObject2D:
+		rid_mob = (mob as CollisionObject2D).get_rid()
+
+	for item in asal:
+		var kecuali: Array[RID] = []
+		var rid_senjata: RID = item["rid"]
+		if rid_senjata.is_valid():
+			kecuali.append(rid_senjata)
+		# Jangan biar badan mob itu sendiri dianggap penghalang pertama.
+		if rid_mob.is_valid():
+			kecuali.append(rid_mob)
+		var query := PhysicsRayQueryParameters2D.create(
+			item["pos"], mob.global_position, MASK_PENGHALANG, kecuali)
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		if ruang.intersect_ray(query).is_empty():
+			return true
+	return false
+
 
 ## Cari tempat kosong untuk satu ikon. Pulang {} kalau semua tempat bertindih.
 func _cari_tempat(asas: Vector2, petak: Array[Rect2]) -> Dictionary:

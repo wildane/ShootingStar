@@ -33,6 +33,7 @@ var cooldown_timer: float = 0.0
 @onready var sprite = $Sprite2D 
 
 func _ready():
+	add_to_group("Drone")
 	target_player = get_tree().get_first_node_in_group("Player")
 
 func _physics_process(delta):

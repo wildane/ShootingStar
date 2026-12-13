@@ -8,6 +8,11 @@ extends CharacterBody2D
 ## disembunyi dan kapal bergerak dengan kawalan yang sama seperti pemain:
 ## joystick sentuh, klik/tap untuk gerak, dan WASD.
 
+## Terbang ke tempat yang disentuh pada tanah: DIMATIKAN. Tukar kepada true
+## untuk hidupkan semula. Kawalan lain (joystick, WASD, naik/turun kapal,
+## tembak, pusing, zoom kamera dan UI) tidak terjejas.
+var boleh_gerak_klik: bool = false
+
 ## Api ekzos di belakang kapal. Panjang api ikut kelajuan kapal: makin laju,
 ## makin panjang. Api berkelip sedikit supaya nampak hidup.
 class ApiEkzos:
@@ -629,7 +634,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_joystick_pusat = ev.position
 				_joystick_arah = Vector2.ZERO
 				# CLICK TO MOVE: tekan = terbang ke titik yang ditekan.
-				if click_to_move:
+				# Dimatikan oleh boleh_gerak_klik.
+				if boleh_gerak_klik and click_to_move:
 					_sasaran = _skrin_ke_dunia(ev.position)
 					_ada_sasaran = true
 		else:
@@ -685,7 +691,7 @@ func _physics_process(delta: float) -> void:
 			_ada_sasaran = false
 
 	# CLICK TO MOVE: kalau tiada arahan manual, pergi ke titik yang ditekan.
-	if arah.length() == 0.0 and _ada_sasaran:
+	if boleh_gerak_klik and arah.length() == 0.0 and _ada_sasaran:
 		var ke_sasaran: Vector2 = _sasaran - global_position
 		if ke_sasaran.length() <= jarak_berhenti:
 			_ada_sasaran = false

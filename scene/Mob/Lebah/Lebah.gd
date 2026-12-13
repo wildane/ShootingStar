@@ -226,10 +226,11 @@ func _physics_process(delta: float) -> void:
 	current_speed = 0.0
 
 	# PERATURAN JENIS MOB: lebah neutral yang sudah marah kembali tenang bila
-	# pemain mati (serta-merta) atau hilang selama 12 saat (termasuk pemain
-	# yang masuk kapal). Jenis asal kekal NEUTRAL.
+	# pemain mati (serta-merta) atau hilang selama 12 saat. Kapal yang dipandu
+	# DIKIRA sebagai pemain, jadi masuk kapal bukan sebab untuk berhenti.
+	# Jenis asal kekal NEUTRAL.
 	if jenis == JenisMob.Jenis.AGGRESSIVE and jenis_asal == JenisMob.Jenis.NEUTRAL:
-		if _pemain_mati() or _pemain_dalam_kapal(pemain):
+		if _pemain_mati():
 			kembali_neutral()
 		elif pemain == null:
 			_masa_tanpa_pemain += delta
@@ -568,7 +569,7 @@ func _proses_serangan(target: Node2D, delta: float) -> void:
 			current_speed = _laju_lantun
 			_jejak_lantun(delta)
 			if is_instance_valid(target) and global_position.distance_to(target.global_position) \
-					<= jarak_sengat + toleransi_sengat:
+					<= jarak_sengat + toleransi_sengat + _jejari_sasaran(target):
 				_sengat(target)
 				_akhir_lantun()
 			elif _masa_fasa_serang <= 0.0:
@@ -890,10 +891,29 @@ func _sengat(target: Node2D) -> void:
 func _cuba_sengat_laluan(sebelum: Vector2) -> void:
 	if not is_instance_valid(pemain):
 		return
-	var radius: float = jarak_sengat + toleransi_sengat
+	var radius: float = jarak_sengat + toleransi_sengat + _jejari_sasaran(pemain)
 	if _jarak_ke_segmen(pemain.global_position, sebelum, global_position) <= radius:
 		_sengat(pemain)
 		_akhir_lantun()
+
+
+## Jejari badan sasaran. Kapal ialah badan fizik bulatan 16 px, jadi lebah
+## mesti menyengat 16 px lebih awal supaya sengat sampai ke badan kapal dan
+## bukan berhenti pada badannya sendiri.
+func _jejari_sasaran(target: Node) -> float:
+	if target == null or not is_instance_valid(target):
+		return 0.0
+	var bentuk := target.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk == null or bentuk.shape == null:
+		return 0.0
+	var s = bentuk.shape
+	if s is CircleShape2D:
+		return (s as CircleShape2D).radius
+	if s is CapsuleShape2D:
+		return (s as CapsuleShape2D).radius
+	if s is RectangleShape2D:
+		return (s as RectangleShape2D).size.length() * 0.5
+	return 0.0
 
 
 ## Jarak terdekat antara satu titik dengan segmen A-B.
@@ -978,11 +998,6 @@ func kembali_neutral() -> void:
 func _pemain_mati() -> bool:
 	var nod := get_tree().get_first_node_in_group("Player")
 	return nod != null and not SasaranPemain.hidup(nod)
-
-
-## Pemain sedang memandu kapal? Lebah neutral menganggapnya hilang.
-func _pemain_dalam_kapal(target: Node) -> bool:
-	return target != null and is_instance_valid(target) and target.is_in_group("Spaceship")
 
 
 # Dipanggil HealthComponent sebelum lebah hilang.
