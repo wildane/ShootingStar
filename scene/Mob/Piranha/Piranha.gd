@@ -35,9 +35,17 @@ var is_returning_home: bool = false
 var is_dying: bool = false 
 var is_attacking_dash: bool = false           # Diperlukan oleh AttackComponent untuk menyekat fizik
 
+## Jenis mob: piranha terus mengejar dan menggigit pemain bila nampak dia,
+## jadi jenis asalnya AGGRESSIVE.
+@export_group("Jenis Mob")
+@export var jenis_asal: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
+var jenis: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
+var keadaan: JenisMob.Keadaan = JenisMob.Keadaan.TENANG
+
 @onready var sprite: Sprite2D = $Sprite2D
 
 func _ready() -> void:
+	jenis = jenis_asal
 	call_deferred("_lock_spawn_position")
 	_pick_random_direction()
 
@@ -92,6 +100,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		if sprite.modulate != Color.WHITE:
 			sprite.modulate = Color.WHITE
+
+	# Keadaan jenis mob (TENANG / KEJAR / SERANG).
+	if is_frenzy or (is_chasing and distance_to_player <= bite_radius):
+		keadaan = JenisMob.Keadaan.SERANG
+	elif is_chasing:
+		keadaan = JenisMob.Keadaan.KEJAR
+	else:
+		keadaan = JenisMob.Keadaan.TENANG
 
 	# --- EXECUTE STATES ---
 	var force_stop: bool = false 

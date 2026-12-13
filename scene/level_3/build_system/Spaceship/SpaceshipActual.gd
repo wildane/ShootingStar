@@ -821,6 +821,10 @@ func _cari_musuh() -> Node2D:
 			continue
 		if calon.get("is_dying") == true:
 			continue
+		# Mob NEUTRAL tidak ditembak automatik oleh rail gun. Ia jadi sasaran
+		# selepas pemain menekan ikon tembak (jenis bertukar AGGRESSIVE).
+		if not JenisMob.boleh_tembak_auto(calon):
+			continue
 		var jarak: float = global_position.distance_to(calon.global_position)
 		if jarak <= 0.01 or jarak >= jarak_terdekat:
 			continue

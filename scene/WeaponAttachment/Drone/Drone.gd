@@ -96,6 +96,10 @@ func _find_closest_enemy():
 
 	for enemy in all_enemies:
 		if is_instance_valid(enemy) and not enemy.get("is_dying"):
+			# Mob NEUTRAL tidak ditembak automatik. Ia jadi sasaran selepas
+			# pemain menekan ikon tembak (jenis bertukar AGGRESSIVE).
+			if not JenisMob.boleh_tembak_auto(enemy):
+				continue
 			var distance = target_player.global_position.distance_to(enemy.global_position)
 			if distance < shortest_distance:
 				# Semak laluan lurus bebas dinding dari pusat Player

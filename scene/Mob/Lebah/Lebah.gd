@@ -23,6 +23,17 @@ signal mati
 @export_group("Jenis Lebah")
 @export_enum("pekerja", "pengawal", "ratu") var spesies: String = "pekerja"
 
+@export_group("Jenis Mob")
+## Jenis asal lebah. Lebah tidak menyerang selagi tidak dicederakan, jadi
+## jenis asalnya NEUTRAL. Jenis asal tidak pernah ditukar secara kekal.
+@export var jenis_asal: JenisMob.Jenis = JenisMob.Jenis.NEUTRAL
+## Jenis semasa. Bertukar AGGRESSIVE bila lebah dicederakan.
+var jenis: JenisMob.Jenis = JenisMob.Jenis.NEUTRAL
+## Keadaan tingkah laku semasa.
+var keadaan: JenisMob.Keadaan = JenisMob.Keadaan.TENANG
+## Masa tanpa pemain sejak pemain terakhir dikesan.
+var _masa_tanpa_pemain: float = 0.0
+
 @export_group("Pergerakan")
 @export var kelajuan_ziarah: float = 34.0
 @export var kelajuan_kejar: float = 80.0
@@ -148,6 +159,7 @@ const WARNA_AMARAN: Color = Color(1.45, 0.72, 0.35, 1.0)
 
 func _ready() -> void:
 	add_to_group("Lebah")
+	jenis = jenis_asal
 	if _bentuk != null and _bentuk.shape is CircleShape2D:
 		_jejari_badan = (_bentuk.shape as CircleShape2D).radius
 	if spesies == "pengawal":
@@ -212,6 +224,19 @@ func _physics_process(delta: float) -> void:
 			if sprite:
 				sprite.modulate = Color.WHITE
 	current_speed = 0.0
+
+	# PERATURAN JENIS MOB: lebah neutral yang sudah marah kembali tenang bila
+	# pemain mati (serta-merta) atau hilang selama 12 saat (termasuk pemain
+	# yang masuk kapal). Jenis asal kekal NEUTRAL.
+	if jenis == JenisMob.Jenis.AGGRESSIVE and jenis_asal == JenisMob.Jenis.NEUTRAL:
+		if _pemain_mati() or _pemain_dalam_kapal(pemain):
+			kembali_neutral()
+		elif pemain == null:
+			_masa_tanpa_pemain += delta
+			if _masa_tanpa_pemain >= JenisMob.MASA_HILANG_PEMAIN:
+				kembali_neutral()
+		else:
+			_masa_tanpa_pemain = 0.0
 
 	# Hitstop: badan beku sekejap pada saat sengatan kena. Inilah yang buat
 	# hentaman terasa berat, bukan sekadar sentuh.
@@ -820,6 +845,9 @@ func _sampai_sarang() -> void:
 	_marah = 0.0
 	_fasa_serang = ""
 	_amaran = 0.0
+	jenis = jenis_asal
+	keadaan = JenisMob.Keadaan.TENANG
+	_masa_tanpa_pemain = 0.0
 	if sprite:
 		sprite.modulate = Color.WHITE
 	if spesies == "pekerja":
@@ -916,11 +944,45 @@ func _goncang_kamera() -> void:
 ## HealthComponent setiap kali ada lebah cedera (termasuk tembakan drone).
 # Dipanggil HealthComponent bila lebah cedera.
 func jadi_marah(masa: float = 6.0) -> void:
+	if is_dying:
+		return
 	_marah = maxf(_marah, masa)
+	# Mob neutral yang dicederakan terus jadi AGGRESSIVE dan balas serang.
+	jenis = JenisMob.Jenis.AGGRESSIVE
+	keadaan = JenisMob.Keadaan.SERANG
+	_masa_tanpa_pemain = 0.0
 	# Ditembak semasa pulang pun ia tidak berpatah balik; ia terus pulang dan
 	# hanya bertindak semula selepas sampai ke sarang.
 	if spesies == "pekerja" and not _pulang_deras:
 		_fasa = "ke_sarang" if membawa_madu else "ke_bunga"
+
+
+## Dipanggil ikon tembak: pemain mahu lebah neutral ini ditembak. Lebah terus
+## jadi aggressive dan membalas.
+func jadi_aggressive() -> void:
+	jadi_marah(JenisMob.MASA_HILANG_PEMAIN)
+
+
+## Kembali ke jenis asal (NEUTRAL) dan tenang semula. Hanya berkesan untuk
+## mob yang asalnya NEUTRAL; jenis asal tidak pernah ditukar.
+func kembali_neutral() -> void:
+	if is_dying or jenis_asal != JenisMob.Jenis.NEUTRAL:
+		return
+	jenis = JenisMob.Jenis.NEUTRAL
+	keadaan = JenisMob.Keadaan.TENANG
+	_masa_tanpa_pemain = 0.0
+	tenang_dan_pulang()
+
+
+## Pemain dalam scene sudah mati (menunggu respawn)?
+func _pemain_mati() -> bool:
+	var nod := get_tree().get_first_node_in_group("Player")
+	return nod != null and not SasaranPemain.hidup(nod)
+
+
+## Pemain sedang memandu kapal? Lebah neutral menganggapnya hilang.
+func _pemain_dalam_kapal(target: Node) -> bool:
+	return target != null and is_instance_valid(target) and target.is_in_group("Spaceship")
 
 
 # Dipanggil HealthComponent sebelum lebah hilang.

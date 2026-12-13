@@ -1,0 +1,87 @@
+class_name JenisMob
+extends RefCounted
+
+## Tiga jenis mob dan empat keadaan yang dikongsi oleh semua sistem
+## (senjata, ikon tembak dan skrip mob sendiri).
+##
+## PASSIVE    - tidak menyerang pemain. Bila ditembak, lari daripada penembak
+##              selama MASA_LARI saat, kemudian tenang semula berhampiran
+##              tempat asal.
+## NEUTRAL    - tenang selagi tidak dicederakan. Bila ditembak sekali, terus
+##              jadi AGGRESSIVE dan balas serang.
+## AGGRESSIVE - terus mengejar dan menyerang pemain bila pemain masuk jarak
+##              deria, tanpa perlu ditembak.
+##
+## Keadaan:
+## TENANG - tidak mengejar sesiapa.
+## LARI   - lari daripada penembak (mob passive sahaja).
+## KEJAR  - bergerak menuju pemain.
+## SERANG - dalam jarak serangan.
+
+enum Jenis { PASSIVE, NEUTRAL, AGGRESSIVE }
+enum Keadaan { TENANG, LARI, KEJAR, SERANG }
+
+## Mob passive lari selama ini selepas ditembak.
+const MASA_LARI: float = 3.0
+## Mob neutral kembali tenang selepas kehilangan pemain selama ini.
+const MASA_HILANG_PEMAIN: float = 12.0
+## Jarak pemain untuk ikon tembak mob neutral muncul. Ikut jarak tembakan
+## dron (150 px): ikon tidak muncul untuk mob yang masih di luar jangkauan
+## senjata automatik.
+const JARAK_IKON: float = 150.0
+## Saiz ikon tembak pada skrin (px).
+const SAIZ_IKON: float = 36.0
+
+static func nama_jenis(jenis: int) -> String:
+	match jenis:
+		Jenis.PASSIVE:
+			return "PASSIVE"
+		Jenis.NEUTRAL:
+			return "NEUTRAL"
+		Jenis.AGGRESSIVE:
+			return "AGGRESSIVE"
+	return "AGGRESSIVE"
+
+static func nama_keadaan(keadaan: int) -> String:
+	match keadaan:
+		Keadaan.TENANG:
+			return "TENANG"
+		Keadaan.LARI:
+			return "LARI"
+		Keadaan.KEJAR:
+			return "KEJAR"
+		Keadaan.SERANG:
+			return "SERANG"
+	return "TENANG"
+
+## Jenis semasa mob. Nod yang tiada medan `jenis` dianggap AGGRESSIVE, iaitu
+## tingkah laku lama: semua senjata automatik menembaknya.
+static func jenis_nod(nod: Node) -> int:
+	if nod == null or not is_instance_valid(nod):
+		return Jenis.AGGRESSIVE
+	if not ("jenis" in nod):
+		return Jenis.AGGRESSIVE
+	var nilai = nod.get("jenis")
+	if typeof(nilai) != TYPE_INT:
+		return Jenis.AGGRESSIVE
+	return int(nilai)
+
+## Keadaan semasa mob (TENANG kalau nod tiada medan `keadaan`).
+static func keadaan_nod(nod: Node) -> int:
+	if nod == null or not is_instance_valid(nod) or not ("keadaan" in nod):
+		return Keadaan.TENANG
+	var nilai = nod.get("keadaan")
+	if typeof(nilai) != TYPE_INT:
+		return Keadaan.TENANG
+	return int(nilai)
+
+## Boleh ditembak secara automatik? Mob NEUTRAL tidak, sehingga pemain
+## menekan ikon tembak dan mob itu bertukar jadi AGGRESSIVE.
+static func boleh_tembak_auto(nod: Node) -> bool:
+	return jenis_nod(nod) != Jenis.NEUTRAL
+
+static func neutral(nod: Node) -> bool:
+	return jenis_nod(nod) == Jenis.NEUTRAL
+
+static func pasif(nod: Node) -> bool:
+	return jenis_nod(nod) == Jenis.PASSIVE

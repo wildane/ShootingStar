@@ -22,10 +22,18 @@ var is_inflated: bool = false
 var is_returning_home: bool = false
 var is_dying: bool = false 
 
+## Jenis mob: puffer fish tidak mengejar sesiapa. Ia hanya menggigit bila
+## pemain menyentuhnya, jadi ia passive.
+@export_group("Jenis Mob")
+@export var jenis_asal: JenisMob.Jenis = JenisMob.Jenis.PASSIVE
+var jenis: JenisMob.Jenis = JenisMob.Jenis.PASSIVE
+var keadaan: JenisMob.Keadaan = JenisMob.Keadaan.TENANG
+
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var attack_comp: Node = $AttackComponent
 
 func _ready() -> void:
+	jenis = jenis_asal
 	call_deferred("_lock_spawn_position")
 	_pick_random_direction()
 

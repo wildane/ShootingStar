@@ -13,6 +13,9 @@ var overlay_gelap: ColorRect
 # Panel SAVE/LOAD yang sedang dibuka (null kalau tiada).
 var _menu_simpan: SaveMenu = null
 
+# Pengurus ikon tembak untuk mob NEUTRAL.
+var ikon_tembak: IkonTembak = null
+
 # Nod tutorial pemain baharu (senarai semak + coach mark).
 var tutorial: Tutorial = null
 
@@ -29,6 +32,7 @@ func _ready() -> void:
 	_bina_butang_menu()
 	_bina_butang_peta()
 	_bina_tutorial()
+	_bina_ikon_tembak()
 	
 	# 2. Hubungkan isyarat daripada JSON
 	if not SaveManager.semua_data_siap_di_load.is_connected(proses_selesai_load_json):
@@ -36,6 +40,16 @@ func _ready() -> void:
 	
 	# 3. Panggil fungsi load JSON untuk mula menyusun perabot
 	SaveManager.load_game()
+
+## Satu pengurus ikon tembak dalam level. Ikon hanya muncul untuk mob NEUTRAL
+## yang berada dalam jarak tembakan.
+func _bina_ikon_tembak() -> void:
+	if is_instance_valid(ikon_tembak):
+		return
+	ikon_tembak = IkonTembak.new()
+	ikon_tembak.name = "IkonTembak"
+	add_child(ikon_tembak)
+
 
 func _bina_hud_hp_pemain() -> void:
 	var canvas = get_node_or_null("CanvasLayer")

@@ -1,6 +1,11 @@
 extends AstroAntaramuka
 class_name AstroBaseState
 
+## Gerak bila tekan tanah (click to move): DIMATIKAN. Tukar kepada true untuk
+## hidupkan semula. Kawalan lain (joystick, WASD, ikon tembak, UI) tidak
+## terjejas.
+var boleh_gerak_klik: bool = false
+
 # ==========================================================
 # EXPORTS (BOLEH LARAS DI INSPECTOR BASESTATE)
 # ==========================================================
@@ -100,8 +105,9 @@ func kendalikan_input(event: InputEvent) -> void:
 				joystick_dir = Vector2.ZERO
 				
 				# CLICK TO MOVE: tekan = jalan ke titik yang ditekan
-				# (dimatikan semasa mod bina supaya klik digunakan untuk letak bangunan)
-				if click_to_move and not mod_bina_aktif():
+				# (dimatikan semasa mod bina supaya klik digunakan untuk letak bangunan,
+				# dan dimatikan terus oleh boleh_gerak_klik)
+				if boleh_gerak_klik and click_to_move and not mod_bina_aktif():
 					pos_target = _skrin_ke_dunia(event.position)
 					ada_target = true
 		else:
@@ -165,7 +171,7 @@ func kemas_kini_fizik(delta: float) -> void:
 		ada_target = false # WASD batalkan click-to-move
 
 	# CLICK TO MOVE: jika joystick tak disentuh, jalan ke titik yang diklik
-	if arah.length() == 0.0 and ada_target:
+	if boleh_gerak_klik and arah.length() == 0.0 and ada_target:
 		var ke_target: Vector2 = pos_target - astro.global_position
 		if ke_target.length() <= jarak_berhenti:
 			ada_target = false # dah sampai

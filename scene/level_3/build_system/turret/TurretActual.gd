@@ -131,6 +131,10 @@ func _cari_sasaran() -> Node2D:
 		# Musuh yang sedang mati tidak perlu ditembak lagi.
 		if musuh.get("is_dying") == true or musuh.get("sedang_mati") == true:
 			continue
+		# Mob NEUTRAL tidak ditembak automatik oleh turret sama seperti dron
+		# dan kapal. Ia jadi sasaran selepas pemain menekan ikon tembak.
+		if not JenisMob.boleh_tembak_auto(musuh):
+			continue
 		var jarak: float = global_position.distance_to(musuh.global_position)
 		if jarak > jarak_terbaik:
 			continue

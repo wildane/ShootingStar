@@ -48,6 +48,14 @@ extends CharacterBody2D
 @export_group("Visual")
 @export var chase_color: Color = Color(1.0, 0.45, 0.35)
 
+## Jenis mob: husk terus mengejar pemain bila nampak dia, jadi jenis asalnya
+## AGGRESSIVE. Jenis ini kekal walaupun pemain mati atau hilang; husk hanya
+## berhenti mengejar (keadaan TENANG).
+@export_group("Jenis Mob")
+@export var jenis_asal: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
+var jenis: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
+var keadaan: JenisMob.Keadaan = JenisMob.Keadaan.TENANG
+
 var hp: int = 3
 var rumah: Vector2 = Vector2.ZERO
 var arah: Vector2 = Vector2.RIGHT
@@ -77,6 +85,7 @@ var kilat: float = 0.0
 @onready var sprite: Sprite2D = $Sprite2D
 
 func _ready() -> void:
+	jenis = jenis_asal
 	hp = max_hp
 	mask_asal = collision_mask
 	# Gabung dalam kedua-dua group supaya kena tembak bullet player DAN dron
@@ -152,6 +161,13 @@ func _physics_process(delta: float) -> void:
 		sedang_kejar = nampak_player or (is_instance_valid(player) and masih_ingat_player and jarak <= detection_radius)
 	else:
 		sedang_kejar = false
+
+	# Keadaan jenis mob. Husk kekal AGGRESSIVE; bila tiada pemain ia cuma
+	# berhenti mengejar.
+	if sedang_kejar and is_instance_valid(player):
+		keadaan = JenisMob.Keadaan.SERANG if jarak <= jarak_tembak else JenisMob.Keadaan.KEJAR
+	else:
+		keadaan = JenisMob.Keadaan.TENANG
 
 	var kelajuan_sasaran: float = wander_speed
 
