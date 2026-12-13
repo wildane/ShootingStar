@@ -797,6 +797,44 @@ func _cari_musuh() -> Node2D:
 			terdekat = calon
 	return terdekat
 
+## Boleh tembak mob ini sekarang? Dipakai oleh ikon tembak. Hanya bila kapal
+## sedang dipandu DAN rail gun dihidupkan. Garis pandang guna ray senjata
+## kapal sendiri (_laluan_jelas).
+func boleh_sasar(mob: Node2D) -> bool:
+	if not _dipandu or not _railgun_aktif:
+		return false
+	if _menara.is_empty():
+		return false
+	if mob == null or not is_instance_valid(mob):
+		return false
+	if global_position.distance_to(mob.global_position) > detection_range:
+		return false
+	return _laluan_jelas(mob)
+
+## Lepaskan SATU tembakan ke arah mob (dipanggil ikon tembak). Laras dipusing
+## terus ke mob, jadi peluru keluar dari muncung ke arah sasaran.
+## Mob TIDAK ditukar jadi aggressive di sini. Ia jadi aggressive hanya bila
+## peluru betul-betul kena.
+func tembak_ke(mob: Node2D) -> bool:
+	if not boleh_sasar(mob):
+		return false
+	if _masa_tembak > 0.0:
+		return false
+	for menara in _menara:
+		if not is_instance_valid(menara):
+			continue
+		var arah: Vector2 = mob.global_position - menara.global_position
+		if arah.length() < 0.001:
+			continue
+		var sudut: float = arah.angle() + PI * 0.5
+		if _badan != null:
+			sudut -= _badan.rotation
+		menara.rotation = sudut
+	if _tembak(mob):
+		_masa_tembak = sela_tembakan
+		return true
+	return false
+
 func _laluan_jelas(musuh: Node2D) -> bool:
 	var query := PhysicsRayQueryParameters2D.create(global_position, musuh.global_position)
 	query.collision_mask = layers_that_block | layers_for_enemies

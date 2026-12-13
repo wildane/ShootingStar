@@ -61,13 +61,11 @@ class IkonBulat extends Control:
 
 ## Jarak ikon di atas kepala mob (px skrin).
 const JARAK_ATAS: float = 26.0
-## Layer yang menghalang garis pandang ikon. Nilai bit: layer 2 (dinding
-## factory dan dinding dunia) = 2, layer 4 (alam sekitar/meteorit) = 8.
-const MASK_PENGHALANG: int = 2 | 8
 ## Jarak ikon dari kepala mob bila ikon merebut tempat yang sama.
 const LANGKAH_SISI: float = 1.0
 
 var _ikon: Dictionary = {}  # id instance mob -> IkonBulat
+var _senjata: Dictionary = {}  # id instance mob -> senjata aktif yang boleh tembak
 
 func _ready() -> void:
 	layer = 12
@@ -90,11 +88,13 @@ func _process(_delta: float) -> void:
 		var jarak: float = mob.global_position.distance_to(pusat.global_position)
 		if jarak > JenisMob.JARAK_IKON:
 			continue
-		# Ikon hanya keluar kalau ada garis pandang yang jelas dari sekurang-
-		# kurangnya satu senjata (dron, turret atau kapal yang dipandu).
-		if not _ada_garis_pandang(mob):
+		# Ikon hanya keluar kalau ada SEKURANG-KURANGNYA SATU senjata aktif
+		# (dron yang dipakai atau rail gun kapal yang dihidupkan) yang boleh
+		# menembak mob ini. Garis pandang guna ray senjata itu sendiri.
+		var senjata: Node = _senjata_untuk(mob)
+		if senjata == null:
 			continue
-		calon.append({"mob": mob, "jarak": jarak})
+		calon.append({"mob": mob, "jarak": jarak, "senjata": senjata})
 
 	# Mob paling dekat dapat tempat pertama, jadi ikon yang bertindih
 	# dibuang mengikut keutamaan jarak.
@@ -115,78 +115,33 @@ func _process(_delta: float) -> void:
 		var butang: Control = _dapat_ikon(id)
 		butang.position = (tempat["rect"] as Rect2).position
 		butang.visible = true
+		_senjata[id] = item["senjata"]
 		petak.append(tempat["rect"])
 		kekal[id] = true
 
 	_bersihkan(kekal)
 
-## Ada garis pandang yang jelas dari mana-mana senjata ke mob? Ray yang
-## terkena dinding (layer 2) atau alam sekitar/meteorit (layer 4) bermakna
-## mob itu terlindung, jadi tiada ikon.
-func _ada_garis_pandang(mob: Node2D) -> bool:
-	var dunia := get_viewport().world_2d
-	if dunia == null:
-		return true
-	var ruang := dunia.direct_space_state
-	if ruang == null:
-		return true
-
-	var asal: Array[Dictionary] = []
-	# Kapal yang dipandu (rail gun kapal).
-	for kapal in get_tree().get_nodes_in_group("Spaceship"):
-		if not (kapal is CollisionObject2D) or not is_instance_valid(kapal):
-			continue
-		if not kapal.has_method("dipandu") or not bool(kapal.call("dipandu")):
-			continue
-		asal.append({"pos": (kapal as Node2D).global_position,
-			"rid": (kapal as CollisionObject2D).get_rid()})
-	# Dron yang menempel pada pemain.
+## Senjata AKTIF pertama yang boleh menembak mob ini, atau null.
+##
+## Yang dikira aktif:
+##   - dron yang sedang dipakai (nod dalam kumpulan "Drone", kelihatan dan
+##     pemain masih hidup),
+##   - kapal yang sedang dipandu dan rail gun-nya dihidupkan.
+## Dron dalam inventori (tiada nod) dan rail gun yang dimatikan tidak dikira.
+## Garis pandang disemak oleh ray senjata itu sendiri (boleh_sasar), bukan
+## ray tambahan di sini.
+func _senjata_untuk(mob: Node2D) -> Node:
 	for dron in get_tree().get_nodes_in_group("Drone"):
-		if not (dron is Node2D) or not is_instance_valid(dron):
+		if not is_instance_valid(dron):
 			continue
-		var rid_dron := RID()
-		if dron is CollisionObject2D:
-			rid_dron = (dron as CollisionObject2D).get_rid()
-		asal.append({"pos": (dron as Node2D).global_position, "rid": rid_dron})
-	# Turret yang memang boleh menembak mob ini (dalam jarak tembaknya).
-	for turret in get_tree().get_nodes_in_group("Turret"):
-		if not (turret is Node2D) or not is_instance_valid(turret):
+		if dron.has_method("boleh_sasar") and bool(dron.call("boleh_sasar", mob)):
+			return dron
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal):
 			continue
-		var julat: float = float(turret.get("jarak_tembak")) if "jarak_tembak" in turret else 0.0
-		if julat <= 0.0:
-			continue
-		if (turret as Node2D).global_position.distance_to(mob.global_position) > julat:
-			continue
-		var rid_turret := RID()
-		if turret is CollisionObject2D:
-			rid_turret = (turret as CollisionObject2D).get_rid()
-		asal.append({"pos": (turret as Node2D).global_position, "rid": rid_turret})
-	# Tiada senjata khusus: guna posisi pemain (dron berlegar dekat pemain).
-	if asal.is_empty():
-		var pusat: Node2D = SasaranPemain.cari(get_tree())
-		if pusat == null:
-			return false
-		asal.append({"pos": pusat.global_position, "rid": RID()})
-
-	var rid_mob := RID()
-	if mob is CollisionObject2D:
-		rid_mob = (mob as CollisionObject2D).get_rid()
-
-	for item in asal:
-		var kecuali: Array[RID] = []
-		var rid_senjata: RID = item["rid"]
-		if rid_senjata.is_valid():
-			kecuali.append(rid_senjata)
-		# Jangan biar badan mob itu sendiri dianggap penghalang pertama.
-		if rid_mob.is_valid():
-			kecuali.append(rid_mob)
-		var query := PhysicsRayQueryParameters2D.create(
-			item["pos"], mob.global_position, MASK_PENGHALANG, kecuali)
-		query.collide_with_bodies = true
-		query.collide_with_areas = false
-		if ruang.intersect_ray(query).is_empty():
-			return true
-	return false
+		if kapal.has_method("boleh_sasar") and bool(kapal.call("boleh_sasar", mob)):
+			return kapal
+	return null
 
 
 ## Cari tempat kosong untuk satu ikon. Pulang {} kalau semua tempat bertindih.
@@ -219,18 +174,23 @@ func _dapat_ikon(id: int) -> Control:
 	_ikon[id] = butang
 	return butang
 
-## Pemain tekan ikon: mob neutral terus jadi aggressive dan senjata automatik
-## mula menembaknya.
+## Pemain tekan ikon: lepaskan SATU tembakan daripada senjata aktif yang
+## mengesan mob ini. Mob TIDAK ditukar jadi aggressive di sini.
+## Kalau peluru kena, mob cedera dan jadi aggressive sendiri.
+## Kalau peluru tidak kena, mob kekal neutral dan ikon keluar semula.
 func _tekan(id: int) -> void:
 	var mob: Node = instance_from_id(id)
-	if mob == null or not is_instance_valid(mob):
+	if mob == null or not is_instance_valid(mob) or not (mob is Node2D):
 		return
-	if mob.has_method("jadi_aggressive"):
-		mob.call("jadi_aggressive")
-	elif "jenis" in mob:
-		mob.set("jenis", JenisMob.Jenis.AGGRESSIVE)
-	if _ikon.has(id) and is_instance_valid(_ikon[id]):
-		_ikon[id].visible = false
+	var senjata: Node = _senjata.get(id)
+	if senjata == null or not is_instance_valid(senjata):
+		return
+	if not senjata.has_method("tembak_ke"):
+		return
+	if not bool(senjata.call("tembak_ke", mob)):
+		# Tenaga habis, senjata bertenang atau tiada garis pandang: tiada
+		# tembakan. Ikon kekal supaya pemain boleh cuba lagi.
+		return
 
 ## Buang ikon yang mobnya sudah tiada, sudah aggressive, sudah mati atau
 ## keluar jarak.
@@ -242,6 +202,7 @@ func _bersihkan(kekal: Dictionary) -> void:
 		if is_instance_valid(butang):
 			butang.queue_free()
 		_ikon.erase(id)
+		_senjata.erase(id)
 
 ## Mob masih hidup dan masih boleh ditembak?
 func _mob_hidup(mob: Node) -> bool:

@@ -146,28 +146,65 @@ func _is_line_of_sight_clear(enemy: Node2D) -> bool:
 			
 	return true
 
-func shoot_bullet():
-	if bullet_scene:
-		# Tembakan memakai tenaga player
-		if is_instance_valid(target_player):
-			var tenaga = target_player.get_node_or_null("EnergyComponent")
-			if tenaga and not tenaga.guna_tembakan(kos_tenaga_tembakan):
-				return
+## Boleh tembak mob ini sekarang? Dipakai oleh ikon tembak.
+## Dron yang tidak aktif (tiada dalam scene atau tersembunyi) tidak boleh,
+## dan mob di belakang dinding atau meteorit tidak boleh (ray dron sendiri).
+func boleh_sasar(mob: Node2D) -> bool:
+	if not is_inside_tree() or not is_visible_in_tree():
+		return false
+	if bullet_scene == null:
+		return false
+	if not is_instance_valid(target_player) or not SasaranPemain.hidup(target_player):
+		return false
+	if mob == null or not is_instance_valid(mob):
+		return false
+	if target_player.global_position.distance_to(mob.global_position) > detection_range:
+		return false
+	# Ray dron sendiri: dinding, pintu dan meteorit menyekat pandangan.
+	return _is_line_of_sight_clear(mob)
 
-		var bullet = bullet_scene.instantiate()
-		get_tree().current_scene.add_child(bullet)
-		bullet.global_position = global_position
-		# Hala peluru terus ke musuh supaya tembakan tepat walaupun dron
-		# masih berpusing/bergerak ke posisi orbit terdekat.
-		if is_instance_valid(current_enemy):
-			bullet.global_rotation = (current_enemy.global_position - global_position).angle()
-		else:
-			bullet.global_rotation = global_rotation
-		# Peluru ikut julat drone ini: hilang bila sampai detection_range
-		if "max_range" in bullet:
-			bullet.max_range = detection_range
-		Sfx.mainkan_di("tembakan", global_position, -7.0)
-		_shake_drone_sprite()
+## Lepaskan SATU tembakan ke arah mob ini (dipanggil ikon tembak).
+## Mob TIDAK ditukar jadi aggressive di sini. Ia jadi aggressive hanya bila
+## peluru betul-betul kena dan HealthComponent mob itu menerima kerosakan.
+func tembak_ke(mob: Node2D) -> bool:
+	if cooldown_timer > 0.0:
+		return false
+	if not boleh_sasar(mob):
+		return false
+	if not _lepas_peluru(mob):
+		return false
+	cooldown_timer = shoot_cooldown
+	return true
+
+func shoot_bullet() -> void:
+	_lepas_peluru(current_enemy)
+
+## Keluarkan satu peluru ke arah sasaran (atau ikut hala muncung kalau tiada
+## sasaran). Pulang true kalau peluru benar-benar keluar.
+func _lepas_peluru(sasaran: Node2D) -> bool:
+	if bullet_scene == null:
+		return false
+	# Tembakan memakai tenaga player
+	if is_instance_valid(target_player):
+		var tenaga = target_player.get_node_or_null("EnergyComponent")
+		if tenaga and not tenaga.guna_tembakan(kos_tenaga_tembakan):
+			return false
+
+	var bullet = bullet_scene.instantiate()
+	get_tree().current_scene.add_child(bullet)
+	bullet.global_position = global_position
+	# Hala peluru terus ke musuh supaya tembakan tepat walaupun dron
+	# masih berpusing/bergerak ke posisi orbit terdekat.
+	if is_instance_valid(sasaran):
+		bullet.global_rotation = (sasaran.global_position - global_position).angle()
+	else:
+		bullet.global_rotation = global_rotation
+	# Peluru ikut julat drone ini: hilang bila sampai detection_range
+	if "max_range" in bullet:
+		bullet.max_range = detection_range
+	Sfx.mainkan_di("tembakan", global_position, -7.0)
+	_shake_drone_sprite()
+	return true
 
 func _shake_drone_sprite():
 	if sprite:
