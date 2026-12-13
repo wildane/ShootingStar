@@ -150,7 +150,7 @@ func _is_line_of_sight_clear(enemy: Node2D) -> bool:
 ## Dron yang tidak aktif (tiada dalam scene atau tersembunyi) tidak boleh,
 ## dan mob di belakang dinding atau meteorit tidak boleh (ray dron sendiri).
 func boleh_sasar(mob: Node2D) -> bool:
-	if not is_inside_tree() or not is_visible_in_tree():
+	if not is_inside_tree() or not is_visible_in_tree() or is_queued_for_deletion():
 		return false
 	if bullet_scene == null:
 		return false

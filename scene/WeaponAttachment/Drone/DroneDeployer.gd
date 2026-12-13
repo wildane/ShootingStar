@@ -14,6 +14,8 @@ extends Button
 # Hanya SATU dron boleh aktif pada satu masa
 var active_drone: Node2D = null
 var active_index: int = -1
+## true bila pemain sedang memandu kapal: dron dimatikan dan toggle ditolak.
+var _dalam_kapal: bool = false
 
 var _opsi: HBoxContainer
 var _butang_jenis: Dictionary = {} # indeks dron -> Button
@@ -27,6 +29,7 @@ const WARNA_OFF: Color = Color(0.62, 0.66, 0.72, 0.95)
 
 
 func _ready() -> void:
+	add_to_group("DroneDeployer")
 	pressed.connect(_on_self_pressed)
 	if spawn_icon:
 		icon = spawn_icon
@@ -157,7 +160,25 @@ func _isi_butang_jenis() -> void:
 # Butang utama:
 # - Dron aktif  -> tekan = matikan dron (ikon jadi kelabu semula)
 # - Dron OFF    -> tekan = buka baris pilihan jenis dron yang sudah dibuat
+## Dipanggil kapal bila pemain masuk atau keluar kapal.
+## Masuk kapal: dron terus dimatikan (tidak lagi senjata aktif).
+## Keluar kapal: dron kekal mati, pemain kena aktifkan semula sendiri.
+func set_dalam_kapal(nilai: bool) -> void:
+	if _dalam_kapal == nilai:
+		return
+	_dalam_kapal = nilai
+	if nilai:
+		_matikan_drone()
+		tutup_menu()
+	_susun_tanda_aktif()
+
+
 func _on_self_pressed() -> void:
+	# Semasa memandu kapal, dron tidak dibenarkan. Tekan ditolak dengan mesej.
+	if _dalam_kapal:
+		tutup_menu()
+		_tunjuk_hint("Drone is off while piloting the ship")
+		return
 	if active_index >= 0:
 		_matikan_drone()
 		tutup_menu()
@@ -266,6 +287,13 @@ func _susun_tanda_aktif() -> void:
 		var b: Button = _butang_jenis[i]
 		b.set_pressed_no_signal(i == active_index)
 		b.modulate = Color.WHITE if i == active_index else Color(0.55, 0.55, 0.55, 0.85)
+
+	# Semasa dalam kapal, butang utama sentiasa kelabu (dron tidak dibenarkan).
+	if _dalam_kapal:
+		if spawn_icon:
+			icon = spawn_icon
+		self_modulate = WARNA_OFF
+		return
 
 	# Butang utama ikut jenis dron yang sedang aktif; OFF = kelabu
 	if active_index >= 0 and _butang_jenis.has(active_index):

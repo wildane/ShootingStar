@@ -577,6 +577,12 @@ func _kilat_kena() -> void:
 	var tw := create_tween()
 	tw.tween_property(_badan, "modulate", Color.WHITE, 0.18)
 
+## Beritahu semua butang dron sama ada pemain sedang memandu kapal.
+func _set_dron_dalam_kapal(dalam: bool) -> void:
+	for d in get_tree().get_nodes_in_group("DroneDeployer"):
+		if d.has_method("set_dalam_kapal"):
+			d.call("set_dalam_kapal", dalam)
+
 func _dekat_pemain() -> bool:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	return pemain != null and is_instance_valid(pemain) \
@@ -594,6 +600,9 @@ func _naik() -> void:
 		return
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
+	# Dron dimatikan serta-merta. Ia bukan senjata aktif semasa memandu, jadi
+	# ia tidak menembak dan ikon tembak tidak keluar daripadanya.
+	_set_dron_dalam_kapal(true)
 	_dipandu = true
 	_sedang_board = true
 	# Pemain tidak boleh melombong semasa menaiki kapal. Badan fiziknya
@@ -634,6 +643,9 @@ func _naik() -> void:
 func _keluar() -> void:
 	if _sedang_board:
 		return
+	# Butang dron dibenarkan semula, tetapi dron kekal mati: pemain kena
+	# aktifkan semula sendiri.
+	_set_dron_dalam_kapal(false)
 	_dipandu = false
 	_musuh = null
 	_kosongkan_sentuhan()
