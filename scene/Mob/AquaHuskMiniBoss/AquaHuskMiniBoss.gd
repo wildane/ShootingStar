@@ -182,6 +182,12 @@ func _jalankan_gerak(delta: float, player: Node2D, jarak: float) -> void:
 		# Terus kejar tanpa henti - tembak sambil bergerak, bukan berhenti
 		arah_gerak = arah_hadap
 		laju = kelajuan_kejar * gandaan_laju
+		# Sudah bersentuhan: berhenti dan serang dari sini. Jangan berjalan
+		# masuk ke badan player/kapal; enjin fizik akan menolak boss keluar
+		# dan ia nampak macam "ditolak" oleh player.
+		if jarak <= JenisMob.jarak_sentuh(self, player):
+			laju = 0.0
+			arah_gerak = Vector2.ZERO
 
 		# Tembak hanya bila player kelihatan - jangan tembus dinding
 		if jarak <= jarak_serang and nampak_player:

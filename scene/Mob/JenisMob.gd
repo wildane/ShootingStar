@@ -37,6 +37,34 @@ const SAIZ_IKON: float = 36.0
 ## yang belum marah tidak masuk kumpulan ini.
 const KUMPULAN_MENGEJAR: StringName = &"MobMengejar"
 
+## Jarak sentuh antara dua badan fizik: jejari badan A + jejari badan B + 2 px.
+## Mob berhenti pada jarak ini supaya ia tidak berjalan masuk ke badan player
+## atau kapal (enjin fizik akan menolaknya keluar dan ia nampak "ditolak").
+static func jarak_sentuh(a: Node, b: Node) -> float:
+	if a == null or b == null:
+		return 16.0
+	return _jejari_badan(a) + _jejari_badan(b) + 2.0
+
+static func _jejari_badan(nod: Node) -> float:
+	var bentuk := _cari_bentuk(nod)
+	if bentuk is CircleShape2D:
+		return (bentuk as CircleShape2D).radius
+	if bentuk is CapsuleShape2D:
+		var kapsul := bentuk as CapsuleShape2D
+		return kapsul.radius + kapsul.height * 0.5
+	if bentuk is RectangleShape2D:
+		return minf((bentuk as RectangleShape2D).size.x, (bentuk as RectangleShape2D).size.y) * 0.5
+	return 8.0
+
+static func _cari_bentuk(nod: Node) -> Shape2D:
+	for anak in nod.get_children():
+		if anak is CollisionShape2D and (anak as CollisionShape2D).shape != null:
+			return (anak as CollisionShape2D).shape
+		var dalam := _cari_bentuk(anak)
+		if dalam != null:
+			return dalam
+	return null
+
 ## Tanda/nyah tanda mob dalam senarai pusat. Selamat dipanggil setiap frame.
 static func set_mengejar(mob: Node, mengejar: bool) -> void:
 	if mob == null or not mob.is_inside_tree():

@@ -177,11 +177,17 @@ func _physics_process(delta: float) -> void:
 		kelajuan_sasaran = _gerak_penyerang(delta, player, jarak, nampak_player)
 	elif sedang_kejar and is_instance_valid(player):
 		var arah_ke_player: Vector2 = (player.global_position - global_position).normalized()
-		arah = arah.lerp(arah_ke_player, 7.0 * delta).normalized()
+		# Lerp antara arah bertentangan tepat (180 darjah) tidak berpusing, jadi
+		# husk lari menjauhi player dan nampak macam "ditolak". Pusing terus
+		# bila sudutnya terlalu lebar.
+		if arah.dot(arah_ke_player) < -0.95:
+			arah = arah_ke_player
+		else:
+			arah = arah.lerp(arah_ke_player, 7.0 * delta).normalized()
 
 		# Histerisis: berhenti bila dekat, mula gerak balik hanya bila player jauh sikit.
 		# Ini elak ia berhenti-bergerak-berhenti setiap frame.
-		if jarak <= jarak_berhenti:
+		if jarak <= maxf(jarak_berhenti, JenisMob.jarak_sentuh(self, player)):
 			berhenti_menembak = true
 		elif jarak >= jarak_berhenti + 45.0:
 			berhenti_menembak = false
@@ -259,7 +265,12 @@ func _gerak_penyerang(delta: float, player: Node2D, jarak: float, nampak: bool) 
 		else:
 			arah = arah.lerp(arah_sasaran, 6.0 * delta).normalized()
 
-	if dekat_sasaran <= 26.0:
+	# Berhenti pada jarak sentuh bila sasaran ialah player/kapal, supaya tidak
+	# berjalan masuk ke badannya.
+	var jarak_berhenti_penyerang: float = 26.0
+	if is_instance_valid(player) and sasaran == player.global_position:
+		jarak_berhenti_penyerang = maxf(jarak_berhenti_penyerang, JenisMob.jarak_sentuh(self, player))
+	if dekat_sasaran <= jarak_berhenti_penyerang:
 		return 0.0
 	return chase_speed
 

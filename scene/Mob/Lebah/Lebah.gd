@@ -546,7 +546,7 @@ func _serang_atau_kejar(target: Node2D, laju: float, delta: float) -> void:
 			jauh = Vector2.RIGHT
 		_hala_ke(global_position + jauh * 40.0, laju * 0.75, delta)
 		return
-	if j <= jarak_mula_serang:
+	if j <= maxf(jarak_mula_serang, JenisMob.jarak_sentuh(self, target)):
 		_mula_bersedia(target)
 		return
 	_hala_ke(target.global_position, laju, delta)

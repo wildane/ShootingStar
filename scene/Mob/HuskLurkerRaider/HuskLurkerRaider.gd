@@ -182,6 +182,11 @@ func _gerak_penyerang(delta: float, player: Node2D, jarak: float, nampak: bool) 
 		posisi = _sasaran.get("posisi", posisi_pangkalan)
 
 	var jarak_sasaran: float = global_position.distance_to(posisi)
+	# Sudah bersentuhan dengan player/kapal: berhenti dan serang dari sini.
+	# Jangan berjalan masuk ke badannya, kalau tidak enjin fizik menolak raider
+	# keluar dan ia nampak macam "ditolak" oleh player.
+	if is_instance_valid(player) and jarak_sasaran <= JenisMob.jarak_sentuh(self, player):
+		return 0.0
 	_hala_ke(posisi, delta)
 
 	# Sasaran sudah dalam jarak tembak: berhenti di tempat dan tembak lendir
