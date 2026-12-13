@@ -169,8 +169,6 @@ func take_damage(amount: float) -> void:
 		return
 	
 	hp -= int(amount)
-	# Mob menyerang pemain: muzik lawan main (berhenti bila serangan tamat).
-	Sfx.lapor_serangan()
 	print("PLAYER HP -> Hits left: ", hp, " / ", max_hp)
 
 	# Nombor damage terapung di atas player (HP kekal dipaparkan di HUD skrin)

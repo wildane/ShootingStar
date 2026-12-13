@@ -32,6 +32,22 @@ const JARAK_IKON: float = 150.0
 ## Saiz ikon tembak pada skrin (px).
 const SAIZ_IKON: float = 36.0
 
+## Kumpulan pusat: mob aggressive yang SEDANG mengejar atau menyerang pemain.
+## Sfx menyemak kumpulan ini untuk muzik lawan. Mob passive dan mob neutral
+## yang belum marah tidak masuk kumpulan ini.
+const KUMPULAN_MENGEJAR: StringName = &"MobMengejar"
+
+## Tanda/nyah tanda mob dalam senarai pusat. Selamat dipanggil setiap frame.
+static func set_mengejar(mob: Node, mengejar: bool) -> void:
+	if mob == null or not mob.is_inside_tree():
+		return
+	if mengejar == mob.is_in_group(KUMPULAN_MENGEJAR):
+		return
+	if mengejar:
+		mob.add_to_group(KUMPULAN_MENGEJAR)
+	else:
+		mob.remove_from_group(KUMPULAN_MENGEJAR)
+
 static func nama_jenis(jenis: int) -> String:
 	match jenis:
 		Jenis.PASSIVE:

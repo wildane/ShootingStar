@@ -118,6 +118,7 @@ func _physics_process(delta: float) -> void:
 		masa_hilang_pandangan += delta
 
 	_kemas_keadaan(player, jarak)
+	JenisMob.set_mengejar(self, keadaan == Keadaan.KEJAR)
 	_jalankan_gerak(delta, player, jarak)
 	_animasi(delta)
 

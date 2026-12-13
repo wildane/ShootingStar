@@ -173,18 +173,21 @@ func muzik_lawan(nyala: bool) -> void:
 		# Kembali ke ambien ruang angkasa.
 		_tukar_ambien(_ambien, 0.9)
 
-## Pemain diserang mob aggressive: mula muzik lawan dan tambah masa serangan.
-## Mob passive tidak memanggil ini kerana ia tidak menyerang pemain.
-func lapor_serangan() -> void:
-	_masa_serangan = _jam
-	muzik_lawan(true)
-
-# Tiada serangan baru selama TEMPOH_LAWAN saat: muzik lawan berhenti.
+# Muzik lawan dikawal senarai pusat JenisMob.KUMPULAN_MENGEJAR: mob
+# aggressive masuk senarai ini sebaik mula mengejar pemain, sebelum ia
+# menyentuh atau mencederakan pemain. Mob passive/neutral tidak masuk.
 func _process(delta: float) -> void:
 	_jam += delta
-	if _muzik_lawan != null and _muzik_lawan.playing:
-		if _jam - _masa_serangan >= TEMPOH_LAWAN:
-			muzik_lawan(false)
+	if _muzik_lawan == null or not is_inside_tree():
+		return
+	var ada_mengejar: bool = not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
+	if ada_mengejar:
+		_masa_serangan = _jam
+		if not _muzik_lawan.playing:
+			muzik_lawan(true)
+	elif _muzik_lawan.playing and _jam - _masa_serangan >= TEMPOH_LAWAN:
+		# Tiada lagi mob mengejar selama TEMPOH_LAWAN saat.
+		muzik_lawan(false)
 
 func _mula_muzik_lawan() -> void:
 	# Versi perlahan muzik kawasan AquaHusk kini dipakai sebagai muzik lawan.

@@ -106,6 +106,8 @@ func _physics_process(delta: float) -> void:
 		keadaan = JenisMob.Keadaan.KEJAR
 	else:
 		keadaan = JenisMob.Keadaan.TENANG
+	# Muzik lawan: piranha masuk senarai sebaik mula mengejar pemain.
+	JenisMob.set_mengejar(self, keadaan != JenisMob.Keadaan.TENANG)
 
 	# --- EXECUTE STATES ---
 	var force_stop: bool = false 

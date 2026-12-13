@@ -168,6 +168,8 @@ func _physics_process(delta: float) -> void:
 		keadaan = JenisMob.Keadaan.SERANG if jarak <= jarak_tembak else JenisMob.Keadaan.KEJAR
 	else:
 		keadaan = JenisMob.Keadaan.TENANG
+	# Muzik lawan: husk masuk senarai sebaik mula mengejar pemain.
+	JenisMob.set_mengejar(self, keadaan != JenisMob.Keadaan.TENANG)
 
 	var kelajuan_sasaran: float = wander_speed
 

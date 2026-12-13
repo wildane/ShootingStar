@@ -224,6 +224,8 @@ func _physics_process(delta: float) -> void:
 			if sprite:
 				sprite.modulate = Color.WHITE
 	current_speed = 0.0
+	# Muzik lawan: lebah yang marah dan sedang mengejar pemain masuk senarai.
+	JenisMob.set_mengejar(self, _marah > 0.0 and is_instance_valid(pemain) and not _pulang_deras)
 
 	# PERATURAN JENIS MOB: lebah neutral yang sudah marah kembali tenang bila
 	# pemain mati (serta-merta) atau hilang selama 12 saat. Kapal yang dipandu
