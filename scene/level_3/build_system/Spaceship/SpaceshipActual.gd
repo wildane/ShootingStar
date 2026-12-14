@@ -282,12 +282,15 @@ var _latar_inventori: ColorRect = null
 var _railgun_aktif: bool = true
 # Simpan keadaan UI terakhir supaya gaya butang tidak dibina semula tiap frame.
 var _ui_dekat: bool = false
+## Kapal ini kapal paling dekat dengan pemain (butang Board hanya untuknya).
+var _ui_terdekat: bool = false
 var _ui_dipandu: bool = false
 var _ui_railgun: bool = true
 ## true semasa animasi naik/keluar berjalan. Elak tekan berganda.
 var _sedang_board: bool = false
 
-const IKON_BOARD: Texture2D = preload("res://scene/ui/board_icon.svg")
+## Ikon butang Board TIDAK ditetapkan: ia diambil daripada sprite kapal itu
+## sendiri (_tekstur_board), jadi kapal jenis lain terus guna PNG-nya.
 const IKON_UNBOARD: Texture2D = preload("res://scene/ui/unboard_icon.svg")
 const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
 ## Ikon butang inventori kapal: kotak berjejari cyan, gaya sama dengan ikon
@@ -430,7 +433,7 @@ func _bina_butang_sisi() -> void:
 	kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lapis.add_child(kolum)
 
-	_butang_board = _buat_butang("ButangBoard", IKON_BOARD)
+	_butang_board = _buat_butang("ButangBoard", _tekstur_board())
 	_butang_board.tooltip_text = "Board"
 	_butang_board.pressed.connect(_togol_board)
 	kolum.add_child(_butang_board)
@@ -515,11 +518,11 @@ func _buat_butang(nama: String, ikon: Texture2D) -> Button:
 	return butang
 
 # Gaya butang: menyala = sempadan terang + cahaya, mati = kelabu malap.
-func _gaya_butang(warna: Color, menyala: bool) -> StyleBoxFlat:
+func _gaya_butang(warna: Color, menyala: bool, jidar: float = 8.0) -> StyleBoxFlat:
 	var gaya := StyleBoxFlat.new()
 	gaya.set_border_width_all(2)
 	gaya.set_corner_radius_all(10)
-	gaya.set_content_margin_all(8.0)
+	gaya.set_content_margin_all(jidar)
 	if menyala:
 		gaya.bg_color = Color(0.06, 0.16, 0.24, 0.85)
 		gaya.border_color = warna
@@ -530,16 +533,17 @@ func _gaya_butang(warna: Color, menyala: bool) -> StyleBoxFlat:
 		gaya.border_color = Color(0.32, 0.36, 0.40, 0.85)
 	return gaya
 
-func _letak_gaya(butang: Button, warna: Color, menyala: bool) -> void:
-	butang.add_theme_stylebox_override("normal", _gaya_butang(warna, menyala))
-	butang.add_theme_stylebox_override("hover", _gaya_butang(warna, menyala))
-	butang.add_theme_stylebox_override("pressed", _gaya_butang(warna.darkened(0.2), menyala))
+func _letak_gaya(butang: Button, warna: Color, menyala: bool, jidar: float = 8.0) -> void:
+	butang.add_theme_stylebox_override("normal", _gaya_butang(warna, menyala, jidar))
+	butang.add_theme_stylebox_override("hover", _gaya_butang(warna, menyala, jidar))
+	butang.add_theme_stylebox_override("pressed", _gaya_butang(warna.darkened(0.2), menyala, jidar))
 	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	butang.modulate = Color.WHITE if menyala else Color(1.0, 1.0, 1.0, 0.62)
 
 # Kemas kini rupa butang ikut keadaan semasa.
 func _segarkan_butang() -> void:
 	_ui_dekat = _dekat_pemain()
+	_ui_terdekat = _ui_dekat and _kapal_terdekat()
 	_ui_dipandu = _dipandu
 	_ui_railgun = _railgun_aktif
 	_ui_rosak = _rosak
@@ -552,10 +556,15 @@ func _segarkan_butang() -> void:
 			_letak_gaya(_butang_board, WARNA_REPAIR, not _membaiki)
 			_butang_board.disabled = _membaiki
 		else:
-			_butang_board.visible = _dipandu or _ui_dekat
-			_butang_board.icon = IKON_UNBOARD if _dipandu else IKON_BOARD
+			# Hanya kapal TERDEKAT tunjuk butang Board, supaya dua kapal
+			# berdekatan tidak bertindih butang dan ikon ikut kapal terdekat.
+			_butang_board.visible = _dipandu or _ui_terdekat
+			_butang_board.icon = IKON_UNBOARD if _dipandu else _tekstur_board()
 			_butang_board.tooltip_text = "Exit" if _dipandu else "Board"
-			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true)
+			# Ikon PNG kapal hampir memenuhi butang 46 px; margin bingkai
+			# dikecilkan supaya kapal jelas. Nisbah PNG dikekal (expand_icon).
+			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true,
+				2.0 if not _dipandu else 8.0)
 			_butang_board.disabled = false
 	if _butang_inventori != null and is_instance_valid(_butang_inventori):
 		_butang_inventori.visible = _dipandu and not _rosak
@@ -807,7 +816,11 @@ func _process(_delta: float) -> void:
 	if _butang_board == null or not is_instance_valid(_butang_board):
 		return
 	var dekat: bool = _dekat_pemain()
-	if dekat != _ui_dekat or _dipandu != _ui_dipandu or _railgun_aktif != _ui_railgun \
+	# Kapal terdekat boleh bertukar walaupun keadaan "dekat" tidak berubah
+	# (pemain berjalan antara dua kapal), jadi ia juga disemak setiap bingkai.
+	var terdekat: bool = dekat and _kapal_terdekat()
+	if dekat != _ui_dekat or terdekat != _ui_terdekat \
+			or _dipandu != _ui_dipandu or _railgun_aktif != _ui_railgun \
 			or _rosak != _ui_rosak:
 		_segarkan_butang()
 
@@ -904,6 +917,28 @@ func _dekat_pemain() -> bool:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	return pemain != null and is_instance_valid(pemain) \
 		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
+
+## Tekstur ikon butang Board: PNG/sprite kapal ini sendiri. Ikon diambil
+## daripada Sprite2D kapal, bukan nilai tetap, jadi kapal jenis lain yang
+## memakai PNG berbeza terus dapat ikon yang betul.
+func _tekstur_board() -> Texture2D:
+	if _sprite != null and is_instance_valid(_sprite) and _sprite.texture != null:
+		return _sprite.texture
+	return TEKSTUR
+
+## True bila kapal ini yang paling dekat dengan pemain. Dua kapal berdekatan:
+## hanya kapal terdekat memaparkan butang Board.
+func _kapal_terdekat() -> bool:
+	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	var jarak_ini: float = global_position.distance_to(pemain.global_position)
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal) or kapal == self or not (kapal is Node2D):
+			continue
+		if (kapal as Node2D).global_position.distance_to(pemain.global_position) < jarak_ini:
+			return false
+	return true
 
 # ----------------------------------------------------------
 # NAIK / KELUAR
