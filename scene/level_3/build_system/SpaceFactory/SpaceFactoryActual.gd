@@ -22,9 +22,10 @@ const SAIZ_DEWAN: float = 128.0
 const TEBAL_DINDING: float = 16.0
 ## Ruang bina hologram 5x5 tile.
 const SAIZ_RUANG_BINA: float = 80.0
-## Jarak pemain ke konsol supaya skrin menyala (px). Konsol kini di dinding
-## atas, jadi pemain mesti datang dekat dinding itu.
-const JARAK_NYALA: float = 34.0
+## Jarak sebenar dari PUSAT pemain ke PUSAT konsol supaya skrin menyala (px).
+## 16 px lebih kurang satu panjang konsol: pemain mesti hampir menyentuh
+## konsol. Nilai lama 34 px terlalu jauh, jadi skrin menyala dari jauh.
+const JARAK_NYALA: float = 16.0
 ## Konsol kini sebahagian PNG kilang: monitor kecil pada dinding atas dewan.
 ## Lukisan PNG (98..158, 28..62) = 60 x 34 px PNG, iaitu 30 x 17 px dalam
 ## permainan. Tengahnya di sini.
@@ -82,7 +83,6 @@ var _hologram: Sprite2D = null
 var _masa_hologram: float = 0.0
 ## Konsol: Area2D untuk ketukan dan zon jarak. Lukisannya dari PNG kilang.
 var _konsol: Area2D = null
-var _zon_nyala: Area2D = null
 ## Lapisan warna di atas kawasan skrin dalam PNG; menyala bila pemain dekat.
 var _cahaya: Polygon2D = null
 ## Sinar lembut di sekeliling skrin (gradien dijana dalam kod).
@@ -205,19 +205,6 @@ func _bina_rupa() -> void:
 	_sinar.visible = false
 	add_child(_sinar)
 
-	# Zon jarak (Area2D, bukan badan fizik): menyala bila pemain masuk.
-	# Mask 1 = layer pemain. Layer 0 = tiada apa-apa boleh melanggar zon ini.
-	_zon_nyala = Area2D.new()
-	_zon_nyala.name = "ZonNyala"
-	_zon_nyala.collision_layer = 0
-	_zon_nyala.collision_mask = 1
-	_zon_nyala.monitoring = true
-	var bentuk_z := CollisionShape2D.new()
-	var bulatan_z := CircleShape2D.new()
-	bulatan_z.radius = JARAK_NYALA
-	bentuk_z.shape = bulatan_z
-	_zon_nyala.add_child(bentuk_z)
-	_konsol.add_child(_zon_nyala)
 	add_child(_konsol)
 
 	# Hologram kapal di ruang bina 5x5.
@@ -237,22 +224,25 @@ func _physics_process(delta: float) -> void:
 	_kemas_kini_pintu(delta)
 	_kemas_kini_nyala()
 
-## Konsol menyala bila pemain dalam JARAK_NYALA, padam semula bila pemain jauh.
+## Jarak sebenar (px) dari pemain terdekat ke pusat konsol, diukur setiap
+## bingkai fizik. INF bila tiada pemain dalam scene.
+func _jarak_pemain() -> float:
+	var pusat: Vector2 = to_global(POSISI_KONSOL)
+	var jarak: float = INF
+	for pemain in get_tree().get_nodes_in_group("Player"):
+		if pemain is Node2D and is_instance_valid(pemain):
+			jarak = minf(jarak, (pemain as Node2D).global_position.distance_to(pusat))
+	return jarak
+
+## Konsol menyala bila jarak sebenar pemain ke konsol <= JARAK_NYALA.
+## Bila jauh, skrin dan sinar dipadam sepenuhnya (visible = false).
 func _kemas_kini_nyala() -> void:
-	if _zon_nyala == null or not is_instance_valid(_zon_nyala):
-		return
-	var ada_pemain := false
-	for badan in _zon_nyala.get_overlapping_bodies():
-		if _ialah_pemain(badan):
-			ada_pemain = true
-			break
-	if ada_pemain == menyala:
-		return
-	menyala = ada_pemain
+	var dekat: bool = _jarak_pemain() <= JARAK_NYALA
+	menyala = dekat
 	if _cahaya != null:
-		_cahaya.visible = menyala
+		_cahaya.visible = dekat
 	if _sinar != null:
-		_sinar.visible = menyala
+		_sinar.visible = dekat
 
 func _ialah_pemain(badan: Node) -> bool:
 	if badan == null or not is_instance_valid(badan):
@@ -409,10 +399,15 @@ func _input(event: InputEvent) -> void:
 	# Satu tindakan bagi setiap bingkai.
 	if not KetukanDunia.mula_tindakan():
 		return
-	# Konsol hanya membuka menu bila ia menyala (pemain dekat). Ketukan pada
-	# konsol padam tetap ditelan supaya pemain tidak berjalan ke arah konsol
-	# dan bukan membuka menu.
-	if not menyala:
+	# Konsol hanya membuka menu bila ia menyala (pemain dekat). Jarak disemak
+	# semula di sini, bukan hanya nilai bingkai lepas. Ketukan pada konsol
+	# padam tetap ditelan supaya pemain tidak berjalan ke arah konsol.
+	if _jarak_pemain() > JARAK_NYALA:
+		menyala = false
+		if _cahaya != null:
+			_cahaya.visible = false
+		if _sinar != null:
+			_sinar.visible = false
 		get_viewport().set_input_as_handled()
 		return
 	_buka_menu()
