@@ -128,6 +128,13 @@ var _bekas_output: VBoxContainer = null
 ## Setiap baris ialah satu HBoxContainer berisi kotak output.
 var _baris_output: Array = []
 var butang_maks: Button = null
+# Kawalan halaman kad resipi (kiri/kanan + penanda halaman).
+var _butang_sebelum: Button = null
+var _butang_seterusnya: Button = null
+var _label_halaman: Label = null
+# Saiz kotak output yang sedang dipakai, untuk kesan perubahan lebar panel.
+var _saiz_slot_semasa: Vector2 = Vector2.ZERO
+var _halaman_resipi: int = 0
 # Cincin kemajuan di atas relau (ikon item + "1/7")
 var _bulatan: Node2D = null
 var _tekstur_steel: Texture2D = null
@@ -272,6 +279,8 @@ func _pilih_resipi(indeks: int) -> void:
 	if sedang_lebur:
 		return
 	indeks = clampi(indeks, 0, senarai_resipi.size() - 1)
+	_halaman_resipi = indeks
+	_kemas_halaman_resipi()
 	if indeks == resipi_semasa:
 		return
 	resipi_semasa = indeks
@@ -290,6 +299,92 @@ func _sedia_kad() -> void:
 		var panel: Control = kad_ui[i]["panel"]
 		if panel:
 			panel.gui_input.connect(_on_kad_input.bind(i))
+	_bina_kawalan_halaman()
+	_kemas_halaman_resipi()
+
+# ==========================================================
+# HALAMAN KAD RESIPI
+# ==========================================================
+# Satu kad setiap halaman. Dengan dua resipi, ada dua halaman: 1/2 dan 2/2.
+# Resipi yang dipaparkan ialah resipi yang dipilih untuk craft.
+func _jumlah_halaman() -> int:
+	return maxi(1, kad_ui.size())
+
+func _bina_kawalan_halaman() -> void:
+	if menu_ui == null or _label_halaman != null:
+		return
+	var vbox := menu_ui.get_node_or_null("VBoxContainer")
+	var senarai := menu_ui.get_node_or_null("VBoxContainer/SenaraiResipi")
+	if vbox == null or senarai == null:
+		return
+	var baris := HBoxContainer.new()
+	baris.name = "HalamanResipi"
+	baris.add_theme_constant_override("separation", 3)
+
+	_label_halaman = Label.new()
+	_label_halaman.name = "LabelHalaman"
+	_label_halaman.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label_halaman.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label_halaman.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_label_halaman.add_theme_font_size_override("font_size", 7)
+	_label_halaman.text = "1/1"
+	baris.add_child(_label_halaman)
+
+	_butang_sebelum = Button.new()
+	_butang_sebelum.name = "ButangSebelum"
+	_butang_sebelum.custom_minimum_size = Vector2(20, 16)
+	_butang_sebelum.add_theme_font_size_override("font_size", 8)
+	_butang_sebelum.text = "<"
+	_butang_sebelum.tooltip_text = "Previous recipe"
+	_butang_sebelum.pressed.connect(_on_halaman_sebelum)
+	baris.add_child(_butang_sebelum)
+
+	_butang_seterusnya = Button.new()
+	_butang_seterusnya.name = "ButangSeterusnya"
+	_butang_seterusnya.custom_minimum_size = Vector2(20, 16)
+	_butang_seterusnya.add_theme_font_size_override("font_size", 8)
+	_butang_seterusnya.text = ">"
+	_butang_seterusnya.tooltip_text = "Next recipe"
+	_butang_seterusnya.pressed.connect(_on_halaman_seterusnya)
+	baris.add_child(_butang_seterusnya)
+
+	vbox.add_child(baris)
+	vbox.move_child(baris, senarai.get_index())
+
+func _on_halaman_sebelum() -> void:
+	_tukar_halaman(-1)
+
+func _on_halaman_seterusnya() -> void:
+	_tukar_halaman(1)
+
+# Tukar halaman: kad yang dipaparkan terus jadi resipi pilihan.
+func _tukar_halaman(langkah: int) -> void:
+	if sedang_lebur:
+		return
+	_halaman_resipi = clampi(_halaman_resipi + langkah, 0, _jumlah_halaman() - 1)
+	if _halaman_resipi != resipi_semasa:
+		resipi_semasa = _halaman_resipi
+		kuantiti_pilihan = 1
+		_reset_paparan_batch()
+		_bingkai_resipi = -1
+	_kemas_halaman_resipi()
+	_kemas_kini_ui()
+
+# Hanya kad pada halaman semasa dipaparkan; anak panah dimatikan di hujung.
+func _kemas_halaman_resipi() -> void:
+	if kad_ui.is_empty():
+		return
+	_halaman_resipi = clampi(_halaman_resipi, 0, _jumlah_halaman() - 1)
+	for i in kad_ui.size():
+		var panel: Control = kad_ui[i]["panel"]
+		if panel:
+			panel.visible = i == _halaman_resipi
+	if _label_halaman:
+		_label_halaman.text = "%d/%d" % [_halaman_resipi + 1, _jumlah_halaman()]
+	if _butang_sebelum:
+		_butang_sebelum.disabled = _halaman_resipi <= 0
+	if _butang_seterusnya:
+		_butang_seterusnya.disabled = _halaman_resipi >= _jumlah_halaman() - 1
 
 func _rujuk_kad(nama_kad: String) -> Dictionary:
 	var akar: String = "CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/%s" % nama_kad
@@ -900,10 +995,13 @@ func _lebar_baris_output() -> float:
 		lebar = 256.0
 	return lebar
 
+# Lima kotak setiap baris, dua baris (10 kotak). Semua kotak sentiasa
+# kelihatan, termasuk kotak kosong.
+const JUMLAH_BARIS_OUTPUT: int = 2
+const KOTAK_SEBARIS: int = 5
+
 func _slot_sebaris() -> int:
-	var lebar: float = _lebar_baris_output()
-	var bil: int = int(floor((lebar + float(JARAK_SLOT_OUTPUT)) / (SAIZ_SLOT_MAKS.x + float(JARAK_SLOT_OUTPUT))))
-	return clampi(bil, 3, 5)
+	return KOTAK_SEBARIS
 
 # Saiz satu kotak besar: lebar dibahagi sama rata dalam satu baris.
 func _saiz_slot_output() -> Vector2:
@@ -913,7 +1011,7 @@ func _saiz_slot_output() -> Vector2:
 	return Vector2(clampf(lebar_slot, SAIZ_SLOT_MIN.x, SAIZ_SLOT_MAKS.x), SAIZ_SLOT_MAKS.y)
 
 func _jumlah_slot_output() -> int:
-	return _slot_sebaris()
+	return JUMLAH_BARIS_OUTPUT * _slot_sebaris()
 
 # Menu dibuka atau ditutup: susun semula bilangan kotak output.
 func _on_menu_keterlihatan() -> void:
@@ -926,7 +1024,8 @@ func _kemas_bilangan_slot_output() -> void:
 		return
 	if not _bekas_output.is_inside_tree():
 		return
-	if _jumlah_slot_output() == _hasil_slot.size():
+	if _jumlah_slot_output() == _hasil_slot.size() \
+		and _saiz_slot_output().is_equal_approx(_saiz_slot_semasa):
 		return
 	# Bina semula baris: data inventori_perabot kekal.
 	for baris in _baris_output:
@@ -950,7 +1049,10 @@ func _bina_hasil_perabot() -> void:
 	var bekas := VBoxContainer.new()
 	bekas.name = "HasilPerabot"
 	bekas.add_theme_constant_override("separation", JARAK_SLOT_OUTPUT)
-	bekas.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# Ruang lebihan diberi kepada bekas ini, dan kotak disusun ke BAWAH:
+	# kotak output duduk betul-betul di atas baris butang kuantiti/Max.
+	bekas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bekas.alignment = BoxContainer.ALIGNMENT_END
 	_bekas_output = bekas
 	_bina_slot_output()
 	vbox.add_child(bekas)
@@ -968,7 +1070,8 @@ func _bina_slot_output() -> void:
 		return
 	var per_baris: int = _slot_sebaris()
 	var saiz_slot: Vector2 = _saiz_slot_output()
-	var jumlah_baris: int = 1
+	_saiz_slot_semasa = saiz_slot
+	var jumlah_baris: int = JUMLAH_BARIS_OUTPUT
 	for b in jumlah_baris:
 		var baris := HBoxContainer.new()
 		baris.name = "BarisOutput%d" % b
