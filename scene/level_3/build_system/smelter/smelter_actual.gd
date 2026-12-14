@@ -67,7 +67,7 @@ var senarai_resipi: Array[Dictionary] = [
 	{
 		"nama": "Steel",
 		"bahan": [
-			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 2, "ikon": LALUAN_BESI},
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 3, "ikon": LALUAN_BESI},
 			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 1, "ikon": LALUAN_AIS},
 		],
 		"keluaran": [
