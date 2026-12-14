@@ -365,7 +365,7 @@ func _ready() -> void:
 
 	_sprite = Sprite2D.new()
 	_sprite.name = "Sprite2D"
-	_sprite.texture = TEKSTUR
+	_sprite.texture = _tekstur_kapal()
 	_sprite.scale = Vector2(0.25, 0.25)
 	_badan.add_child(_sprite)
 
@@ -383,6 +383,57 @@ func _ready() -> void:
 	_bina_butang_sisi()
 	_bina_panel_inventori()
 	_segarkan_butang()
+
+## PNG kapal ini. Kapal jenis lain menukar kaedah ini kepada PNG sendiri.
+func _tekstur_kapal() -> Texture2D:
+	return TEKSTUR
+
+## PNG kapal rosak. Kapal jenis lain menukar kaedah ini kepada PNG sendiri.
+func _tekstur_rosak() -> Texture2D:
+	return TEKSTUR_ROSAK
+
+## Bina butang senjata di lajur butang sisi. Kapal kecil guna rail gun;
+## kapal lombong menggantikannya dengan butang Mining Tool.
+func _buat_butang_senjata(kolum: VBoxContainer) -> void:
+	_butang_railgun = _buat_butang("ButangRailgun", IKON_RAILGUN)
+	_butang_railgun.visible = false
+	_butang_railgun.pressed.connect(_togol_railgun)
+	kolum.add_child(_butang_railgun)
+
+## Kemas kini rupa butang senjata (hidup/mati) ikut keadaan semasa.
+func _segarkan_butang_senjata() -> void:
+	if _butang_railgun != null and is_instance_valid(_butang_railgun):
+		_butang_railgun.visible = _dipandu and not _rosak
+		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
+
+## Keadaan senjata berubah sejak segar semula terakhir? Butang disegarkan.
+func _senjata_ui_berubah() -> bool:
+	return _railgun_aktif != _ui_railgun
+
+## Senjata dimatikan bila kapal rosak.
+func _matikan_senjata() -> void:
+	_railgun_aktif = false
+	for menara in _menara:
+		if is_instance_valid(menara):
+			menara.set_aktif(false)
+
+## Senjata dilepas bila pemain keluar dari kapal.
+func _senjata_dilepas() -> void:
+	pass
+
+## Logik senjata setiap bingkai fizik. Kapal kecil menembak;
+## kapal lombong melombong (lihat MiningShipActual.gd).
+func _kemas_kini_senjata(delta: float) -> void:
+	if _railgun_aktif and tenaga > 0.0:
+		if _masa_tembak > 0.0:
+			_masa_tembak -= delta
+		_musuh = _cari_musuh()
+		_halakan_menara(delta)
+		if is_instance_valid(_musuh) and _masa_tembak <= 0.0:
+			if _tembak(_musuh):
+				_masa_tembak = sela_tembakan
+	else:
+		_musuh = null
 
 func _bina_menara() -> void:
 	_menara.clear()
@@ -455,10 +506,7 @@ func _bina_butang_sisi() -> void:
 	_butang_inventori.pressed.connect(_togol_panel_inventori)
 	kolum.add_child(_butang_inventori)
 
-	_butang_railgun = _buat_butang("ButangRailgun", IKON_RAILGUN)
-	_butang_railgun.visible = false
-	_butang_railgun.pressed.connect(_togol_railgun)
-	kolum.add_child(_butang_railgun)
+	_buat_butang_senjata(kolum)
 
 	# Status kapal: ikon HP + nombor di bawah ikon toggle senjata, kemudian
 	# ikon tenaga + nombor di bawah HP. Susunan menegak, jarak kecil.
@@ -593,9 +641,7 @@ func _segarkan_butang() -> void:
 		# Kapal rosak: panel inventori ditutup supaya tidak tergantung terbuka.
 		if not _butang_inventori.visible:
 			_tutup_panel_inventori()
-	if _butang_railgun != null and is_instance_valid(_butang_railgun):
-		_butang_railgun.visible = _dipandu and not _rosak
-		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
+	_segarkan_butang_senjata()
 	# Baris HP dan tenaga hanya nampak semasa memandu.
 	if _baris_hp != null and is_instance_valid(_baris_hp):
 		_baris_hp.visible = _dipandu
@@ -866,7 +912,7 @@ func _selesai_baiki_kapal() -> void:
 	hp = hp_maks
 	_rosak = false
 	if _sprite != null and is_instance_valid(_sprite):
-		_sprite.texture = TEKSTUR
+		_sprite.texture = _tekstur_kapal()
 	if _badan != null and is_instance_valid(_badan):
 		_badan.modulate = Color.WHITE
 	_railgun_aktif = true
@@ -905,7 +951,7 @@ func _process(_delta: float) -> void:
 	# (pemain berjalan antara dua kapal), jadi ia juga disemak setiap bingkai.
 	var terdekat: bool = dekat and _kapal_terdekat()
 	if dekat != _ui_dekat or terdekat != _ui_terdekat \
-			or _dipandu != _ui_dipandu or _railgun_aktif != _ui_railgun \
+			or _dipandu != _ui_dipandu or _senjata_ui_berubah() \
 			or _rosak != _ui_rosak:
 		_segarkan_butang()
 
@@ -942,7 +988,7 @@ func _pulihkan_penuh() -> void:
 		if is_instance_valid(menara):
 			menara.set_aktif(true)
 	if _sprite != null and is_instance_valid(_sprite):
-		_sprite.texture = TEKSTUR
+		_sprite.texture = _tekstur_kapal()
 	if _badan != null and is_instance_valid(_badan):
 		_badan.modulate = Color.WHITE
 	_segarkan_butang()
@@ -969,14 +1015,11 @@ func _rosakkan_kapal() -> void:
 	_rosak = true
 	hp = 0.0
 	_musuh = null
-	_railgun_aktif = false
-	for menara in _menara:
-		if is_instance_valid(menara):
-			menara.set_aktif(false)
+	_matikan_senjata()
 	velocity = Vector2.ZERO
 	_kemas_kini_ekzos(Vector2.ZERO, 0.0)
 	if _sprite != null and is_instance_valid(_sprite):
-		_sprite.texture = TEKSTUR_ROSAK
+		_sprite.texture = _tekstur_rosak()
 	if _badan != null and is_instance_valid(_badan):
 		_badan.modulate = Color.WHITE
 	Sfx.mainkan_di("roboh_siap", global_position, -4.0)
@@ -1091,6 +1134,7 @@ func _keluar() -> void:
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
 	_musuh = null
+	_senjata_dilepas()
 	_kosongkan_sentuhan()
 	_segarkan_butang()
 	set_physics_process(false)
@@ -1308,16 +1352,9 @@ func _physics_process(delta: float) -> void:
 
 	# Senjata: dua menara rail gun berpusing 360 darjah. Tembak hanya bila ada
 	# musuh dalam jarak dan laluan lurus bebas dinding.
-	if _railgun_aktif and tenaga > 0.0:
-		if _masa_tembak > 0.0:
-			_masa_tembak -= delta
-		_musuh = _cari_musuh()
-		_halakan_menara(delta)
-		if is_instance_valid(_musuh) and _masa_tembak <= 0.0:
-			if _tembak(_musuh):
-				_masa_tembak = sela_tembakan
-	else:
-		_musuh = null
+	# Kapal lombong menukar blok ini dengan alat melombong (lihat
+	# MiningShipActual.gd), jadi logik tembakan kekal di sini sahaja.
+	_kemas_kini_senjata(delta)
 
 	_kemas_kini_status()
 
