@@ -35,6 +35,16 @@ const LALUAN_OKSIGEN := "res://scene/Item/0011OxygenCan/OxygenCan.tscn"
 const IKON_OKSIGEN := "res://scene/Item/0011OxygenCan/Image_oxygen_can.png"
 const LALUAN_BESI := "res://scene/Item/0001BasicIronOre/Image_959.png"
 const LALUAN_AIS := "res://scene/Item/0002MeteoriteIce/Image_393.png"
+const ID_SHIELD := "item_0014"
+const IKON_SHIELD := "res://scene/Item/0014MagneticShield/Image_shield.png"
+const LALUAN_SHIELD := "res://scene/Item/0014MagneticShield/MagneticShield.tscn"
+const IKON_SKALA := "res://scene/Item/0007CosmicScale/Image_176.png"
+const LALUAN_SKALA := "res://scene/Item/0007CosmicScale/0007CosmicScale.tscn"
+const ID_PIL := "item_0013"
+const IKON_PIL := "res://scene/Item/0013HPPill/Image_hp_pill.png"
+const LALUAN_PIL := "res://scene/Item/0013HPPill/HPPill.tscn"
+const IKON_MADU := "res://scene/Item/0015StarlightHoney/Image_starlight_honey.png"
+const LALUAN_MADU := "res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn"
 
 const WARNA_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
 const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
@@ -72,6 +82,26 @@ var senarai_resipi: Array[Dictionary] = [
 		"keluaran": [
 			{"id": ID_AIR, "nama": "Bottle of Water", "kuantiti": 1, "ikon": IKON_AIR, "scene_path": LALUAN_AIR},
 			{"id": ID_OKSIGEN, "nama": "Oxygen Can", "kuantiti": 1, "ikon": IKON_OKSIGEN, "scene_path": LALUAN_OKSIGEN},
+		],
+	},
+	{
+		"nama": "Magnetic Shield",
+		"bahan": [
+			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 3, "ikon": IKON_STEEL},
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": IKON_SKALA},
+		],
+		"keluaran": [
+			{"id": ID_SHIELD, "nama": "Magnetic Shield", "kuantiti": 1, "ikon": IKON_SHIELD, "scene_path": LALUAN_SHIELD},
+		],
+	},
+	{
+		"nama": "HP Pill",
+		"bahan": [
+			{"id": ID_OKSIGEN, "nama": "Oxygen Can", "kuantiti": 2, "ikon": IKON_OKSIGEN},
+			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": IKON_MADU},
+		],
+		"keluaran": [
+			{"id": ID_PIL, "nama": "HP Pill", "kuantiti": 1, "ikon": IKON_PIL, "scene_path": LALUAN_PIL},
 		],
 	},
 ]
@@ -162,6 +192,7 @@ func _ready() -> void:
 	_sedia_kad()
 	_pasang_ikon()
 	_pasang_gaya_kad()
+	_pasang_gaya_tajuk()
 	_bina_cahaya()
 	_bina_bulatan()
 	_bina_panel_repair()
@@ -305,6 +336,41 @@ func _keluaran_resipi() -> Array:
 func _nama_keluaran() -> String:
 	return str(_keluaran_resipi()[0]["nama"])
 
+# Tajuk panel: tebal, glow biru di belakang teks, dan saiz 12.
+# Tiada fail fon dalam projek, jadi ketebalan dibuat dengan FontVariation.
+func _pasang_gaya_tajuk() -> void:
+	var tajuk := menu_ui.get_node_or_null("VBoxContainer/Header/Tajuk") as Label
+	if tajuk == null:
+		return
+	var tebal := FontVariation.new()
+	tebal.base_font = tajuk.get_theme_font("font")
+	tebal.variation_embolden = 0.7
+	tajuk.add_theme_font_override("font", tebal)
+	tajuk.add_theme_font_size_override("font_size", 12)
+	tajuk.add_theme_color_override("font_color", Color(0.9, 0.98, 1, 1))
+	tajuk.add_theme_color_override("font_outline_color", Color(0.03, 0.09, 0.13, 1))
+	tajuk.add_theme_constant_override("outline_size", 1)
+
+	# Glow: label kedua di belakang tajuk, teks sama, outline biru tebal.
+	var induk: Control = tajuk.get_parent()
+	var glow := induk.get_node_or_null("TajukGlow") as Label
+	if glow == null:
+		glow = Label.new()
+		glow.name = "TajukGlow"
+		induk.add_child(glow)
+		induk.move_child(glow, tajuk.get_index())
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glow.text = tajuk.text
+	glow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glow.vertical_alignment = tajuk.vertical_alignment
+	glow.clip_text = true
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.add_theme_font_override("font", tebal)
+	glow.add_theme_font_size_override("font_size", 12)
+	glow.add_theme_color_override("font_color", Color(0.37, 0.83, 1.0, 0.55))
+	glow.add_theme_color_override("font_outline_color", Color(0.37, 0.83, 1.0, 0.5))
+	glow.add_theme_constant_override("outline_size", 5)
+
 # Tukar resipi hanya bila relau menganggur; perubahan ini juga mengemas kini
 # ikon bahan/keluaran pada menu.
 func _pilih_resipi(indeks: int) -> void:
@@ -324,6 +390,8 @@ func _sedia_kad() -> void:
 	kad_ui = [
 		_rujuk_kad("KadSteel"),
 		_rujuk_kad("KadAir"),
+		_rujuk_kad("KadShield"),
+		_rujuk_kad("KadPil"),
 	]
 	for i in kad_ui.size():
 		var panel: Control = kad_ui[i]["panel"]
@@ -350,9 +418,9 @@ func _sedia_kad() -> void:
 # ==========================================================
 # HALAMAN KAD RESIPI
 # ==========================================================
-# Dua kad setiap halaman. Dengan dua resipi sekarang: satu halaman (1/1).
-# Kad tambahan pada masa depan akan menambah halaman secara automatik.
-const KAD_SEHALAMAN: int = 2
+# Empat kad setiap halaman. Senarai resipi 262 px tinggi: 4 x 60 px + 3 x 6 px
+# jarak = 258 px, jadi empat kad muat tanpa memotong kad.
+const KAD_SEHALAMAN: int = 4
 
 func _jumlah_halaman() -> int:
 	return maxi(1, int(ceil(float(kad_ui.size()) / float(KAD_SEHALAMAN))))
