@@ -92,6 +92,9 @@ const SELA_MASA_MINIMUM: float = 0.2
 # fon + susun atur semula setiap kali. 20 Hz sudah cukup licin.
 const SELA_UI: float = 0.05
 var _ui_tick: float = 0.0
+# Mesej ringkas sementara pada baris status (contoh "Output full").
+var _pesan_sementara: String = ""
+var _gen_pesan: int = 0
 
 # Keadaan peleburan
 var sedang_lebur: bool = false
@@ -389,7 +392,7 @@ func _on_kurang_pressed() -> void:
 func _on_tambah_pressed() -> void:
 	if sedang_lebur:
 		return
-	kuantiti_pilihan = mini(maxi(1, _maks_unit()), kuantiti_pilihan + 1)
+	kuantiti_pilihan = mini(99, kuantiti_pilihan + 1)
 	_reset_paparan_batch()
 	_kemas_kini_ui()
 
@@ -426,7 +429,10 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 	_baki_batch = baki
 	_jumlah_batch = maxi(baki, int(data.get("smelter_jumlah_batch", baki)))
 	_unit_selesai = clampi(int(data.get("smelter_unit_selesai", 0)), 0, _jumlah_batch - baki)
-	_mula_unit()
+	if not _mula_unit():
+		_baki_batch = 0
+		_jumlah_batch = 0
+		_unit_selesai = 0
 	# Sambung dari kemajuan tersimpan (tidak melebihi satu unit penuh).
 	masa_berlalu = clampf(float(data.get("smelter_masa_berlalu", 0.0)), 0.0, MASA_LEBUR - 0.01)
 	_kemas_progres(clampf(masa_berlalu / MASA_LEBUR, 0.0, 1.0))
@@ -455,27 +461,89 @@ func _on_butang_lebur_pressed() -> void:
 	var maks: int = _maks_unit()
 	if maks <= 0:
 		return
-	kuantiti_pilihan = clampi(kuantiti_pilihan, 1, maks)
+	# Jangan potong kuantiti yang diminta: craft ikut bahan yang ada dan
+	# pemain diberitahu berapa kitaran sahaja yang dapat dibuat.
+	kuantiti_pilihan = clampi(kuantiti_pilihan, 1, 99)
 	# Simpan nilai dulu: tolak_item memancar isyarat inventori yang boleh
 	# mengubah kuantiti_pilihan.
-	var banyak: int = kuantiti_pilihan
-	# Hanya unit pertama dibayar sekarang; unit seterusnya dibayar satu demi
-	# satu selepas setiap unit siap.
-	if not _tolak_bahan_satu_unit():
+	var minta: int = kuantiti_pilihan
+	var dapat: int = mini(minta, _maks_unit())
+	if dapat <= 0:
 		return
-	_jumlah_batch = banyak
-	_baki_batch = banyak
+	# SEMUA bahan untuk semua kitaran dipindah ke slot output dahulu. Selepas
+	# ini craft tidak menyentuh beg pemain atau Storage lagi.
+	if not _pindah_bahan_ke_output(dapat):
+		return
+	_jumlah_batch = dapat
+	_baki_batch = dapat
 	_unit_selesai = 0
-	_mula_unit()
+	if not _mula_unit():
+		_baki_batch = 0
+		_jumlah_batch = 0
+		return
+	if dapat < minta:
+		_tunjuk_pesan("Only %d cycle(s): not enough materials" % dapat)
 
-# Tolak bahan untuk SATU unit sahaja. Dipanggil bila batch bermula dan setiap
-# kali satu unit siap, supaya bahan untuk 10 unit tidak ditolak sekaligus.
+# Bilangan satu jenis barang dalam slot output (bahan atau hasil).
+func _bilangan_output(id_barang: String) -> int:
+	for barang in inventori_perabot:
+		if str(barang.get("id", "")) == id_barang:
+			return int(barang.get("kuantiti", 0))
+	return 0
+
+# Ada ruang untuk semua jenis dalam senarai? Jenis yang sudah ada dalam slot
+# output tidak memerlukan slot baharu.
+func _ada_ruang_untuk(senarai: Array) -> bool:
+	var jenis: Array = []
+	for barang in inventori_perabot:
+		jenis.append(str(barang.get("id", "")))
+	for data in senarai:
+		var id: String = str(data["id"])
+		if id in jenis:
+			continue
+		if jenis.size() >= _hasil_slot.size():
+			return false
+		jenis.append(id)
+	return true
+
+# Semua bahan satu kitaran ada dalam slot output?
+func _bahan_output_cukup() -> bool:
+	for bahan in _bahan_resipi():
+		if _bilangan_output(str(bahan["id"])) < int(bahan["kuantiti"]):
+			return false
+	return true
+
+# Tolak SATU unit setiap bahan resipi daripada slot output. Craft hanya makan
+# dari sini, bukan dari beg pemain atau Storage.
 func _tolak_bahan_satu_unit() -> bool:
-	# Semua bahan disemak dahulu (beg + Storage dalam zon bina yang sama) supaya tiada
-	# tolakan separa.
-	return BahanBinaan.tolak_bahan(self, _bahan_resipi())
+	if not _bahan_output_cukup():
+		return false
+	for bahan in _bahan_resipi():
+		var id: String = str(bahan["id"])
+		var perlu: int = int(bahan["kuantiti"])
+		for i in range(inventori_perabot.size() - 1, -1, -1):
+			var barang: Dictionary = inventori_perabot[i]
+			if str(barang.get("id", "")) != id:
+				continue
+			var baki: int = int(barang.get("kuantiti", 0)) - perlu
+			if baki > 0:
+				barang["kuantiti"] = baki
+			else:
+				inventori_perabot.remove_at(i)
+			break
+	_kemas_kini_hasil()
+	return true
 
-func _mula_unit() -> void:
+# Ruang untuk hasil resipi? Dipakai sebelum bahan dimakan, jadi bahan tidak
+# hilang bila slot output penuh.
+func _boleh_muat_keluaran() -> bool:
+	return _ada_ruang_untuk(_keluaran_resipi())
+
+# Mula satu kitaran. Bahan mesti sudah ada dalam slot output dan ada ruang
+# untuk hasil. Pulangkan false bila kitaran tidak boleh bermula.
+func _mula_unit() -> bool:
+	if not _bahan_output_cukup() or not _boleh_muat_keluaran():
+		return false
 	sedang_lebur = true
 	masa_berlalu = 0.0
 	masa_hiasan = 0.0
@@ -483,6 +551,83 @@ func _mula_unit() -> void:
 	if _cahaya:
 		_cahaya.visible = true
 	_kosongkan_bar_kad()
+	_kemas_kini_ui()
+	return true
+
+# Pindahkan bahan untuk `unit` kitaran ke slot output. Beg pemain dahulu,
+# kemudian Storage dalam zon bina yang sama. Tiada bahan diambil selepas ini
+# sehingga pemain tekan Craft lagi.
+func _pindah_bahan_ke_output(unit: int) -> bool:
+	if unit <= 0:
+		return false
+	if not _ada_ruang_untuk(_bahan_resipi()):
+		_tunjuk_pesan("Output full")
+		return false
+	var inv = get_node_or_null("/root/InventoryManager")
+	var peti_senarai: Array = BahanBinaan.storan_zona_sama(self)
+	for bahan in _bahan_resipi():
+		var id: String = str(bahan["id"])
+		var perlu: int = int(bahan["kuantiti"]) * unit
+		var dipindah: int = 0
+		if perlu > 0 and inv != null:
+			var dari_beg: int = mini(perlu, int(inv.bilangan_item(id)))
+			if dari_beg > 0 and inv.tolak_item(id, dari_beg):
+				dipindah += dari_beg
+				perlu -= dari_beg
+		for peti in peti_senarai:
+			if perlu <= 0:
+				break
+			var ambil: int = int(peti.ambil_storan(id, perlu))
+			if ambil > 0:
+				dipindah += ambil
+				perlu -= ambil
+		if dipindah > 0:
+			_masukkan_hasil({
+				"id": id,
+				"nama": str(bahan.get("nama", "Item")),
+				"ikon": str(bahan.get("ikon", "")),
+				"scene_path": str(bahan.get("scene_path", "")),
+				"kuantiti": dipindah,
+			})
+	if inv != null:
+		inv.kemas_kini_selepas_batch()
+	_kemas_kini_hasil()
+	return true
+
+# Hentikan batch serta-merta tanpa memakan bahan. Bahan yang sudah ada dalam
+# slot output kekal di situ untuk pemain ambil balik.
+func _batalkan_kitaran(pesan: String) -> void:
+	_baki_batch = 0
+	_jumlah_batch = 0
+	_unit_selesai = 0
+	sedang_lebur = false
+	masa_berlalu = 0.0
+	_berhenti_selepas_unit = false
+	kuantiti_pilihan = 1
+	if sprite:
+		sprite.modulate = Color.WHITE
+		sprite.scale = _skala_asal
+	if _cahaya:
+		_cahaya.visible = false
+	_kosongkan_bar_kad()
+	if _bulatan:
+		_bulatan.visible = false
+		_bulatan.set_kemajuan(0.0, "0/1")
+	if not pesan.is_empty():
+		_tunjuk_pesan(pesan)
+	_kemas_kini_warna_visual()
+	_kemas_kini_ui()
+
+# Mesej ringkas pada baris status selama 2.5 saat.
+func _tunjuk_pesan(teks: String) -> void:
+	_pesan_sementara = teks
+	_gen_pesan += 1
+	var gen: int = _gen_pesan
+	_kemas_kini_ui()
+	await get_tree().create_timer(2.5).timeout
+	if not is_instance_valid(self) or gen != _gen_pesan:
+		return
+	_pesan_sementara = ""
 	_kemas_kini_ui()
 
 # Animasi relau + kemajuan peleburan.
@@ -511,8 +656,16 @@ func _process(delta: float) -> void:
 # Satu unit siap: masukkan semua keluaran resipi, iklan terapung, sambung unit
 # seterusnya. Resipi air menghasilkan dua item serentak.
 func _selesai_unit() -> void:
-	# Hasil masuk inventori perabot dahulu. Pemain ambilnya ke dalam beg
-	# dengan sentuh ikon hasil.
+	# Slot output penuh: berhenti SEBELUM bahan dimakan, jadi tiada bahan hilang.
+	if not _boleh_muat_keluaran():
+		_batalkan_kitaran("Output full. Craft stopped")
+		return
+	# Bahan kitaran ini diambil dari slot output. Kalau pemain sudah ambil balik
+	# bahan itu, craft berhenti dan bahan TIDAK diambil semula dari beg.
+	if not _tolak_bahan_satu_unit():
+		_batalkan_kitaran("Not enough materials in output. Craft stopped")
+		return
+	# Hasil masuk slot output juga. Pemain ambilnya dengan sentuh slot.
 	for produk in _keluaran_resipi():
 		_masukkan_hasil(produk)
 	_baki_batch -= 1
@@ -523,15 +676,13 @@ func _selesai_unit() -> void:
 		# Stop diminta pemain: unit ini tetap dikira, batch tamat di sini.
 		if _berhenti_selepas_unit:
 			_baki_batch = 0
-		# Bayar unit seterusnya sekarang (bukan di awal batch). Kalau bahan
-		# tidak cukup lagi, batch berhenti di sini.
-		elif _tolak_bahan_satu_unit():
-			masa_berlalu = 0.0
-			masa_hiasan = 0.0
+		elif _mula_unit():
 			print("Smelter: 1 %s dihasilkan (%d/%d)" % [_nama_keluaran(), _unit_selesai, _jumlah_batch])
 			_kemas_kini_ui()
 			return
-		_baki_batch = 0
+		else:
+			_baki_batch = 0
+			_tunjuk_pesan("Materials in output used up")
 
 	sedang_lebur = false
 	masa_berlalu = 0.0
@@ -559,7 +710,10 @@ func _kemas_kini_ui() -> void:
 		_panel_repair.segarkan()
 	var maks: int = _maks_unit()
 	if not sedang_lebur:
-		kuantiti_pilihan = clampi(kuantiti_pilihan, 1, maxi(1, maks))
+		# Kuantiti yang diminta TIDAK dipotong senyap kepada maksimum bahan.
+		# Pemain boleh minta 99 walaupun bahan hanya cukup untuk 40; bila
+		# Craft ditekan, sistem beritahu berapa kitaran yang dapat dibuat.
+		kuantiti_pilihan = clampi(kuantiti_pilihan, 1, 99)
 	# Semasa batch berjalan, papar bahan yang masih perlu dibayar untuk baki
 	# batch. Unit yang sedang dilebur sudah dibayar, jadi tolak satu unit.
 	var unit_paparan: int = maxi(0, _baki_batch - 1) if sedang_lebur else kuantiti_pilihan
@@ -581,12 +735,15 @@ func _kemas_kini_ui() -> void:
 	if butang_kurang:
 		butang_kurang.disabled = sedang_lebur or kuantiti_pilihan <= 1
 	if butang_tambah:
-		butang_tambah.disabled = sedang_lebur or kuantiti_pilihan >= maks
+		butang_tambah.disabled = sedang_lebur or kuantiti_pilihan >= 99
 	if butang_maks:
 		butang_maks.disabled = sedang_lebur or maks <= 1
 
 	if label_status:
-		if REPAIR.rosak(self):
+		if not _pesan_sementara.is_empty():
+			label_status.text = _pesan_sementara
+			label_status.add_theme_color_override("font_color", WARNA_KURANG)
+		elif REPAIR.rosak(self):
 			label_status.text = "Damaged"
 			label_status.add_theme_color_override("font_color", WARNA_KURANG)
 		elif not has_power:
@@ -666,7 +823,7 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 			kad["ikon_bahan"][i].texture = ikon
 		_tulis_bilangan(
 			kad["label_bahan"][i],
-			_bilangan_bahan(str(data_bahan["id"])),
+			_bilangan_bahan(str(data_bahan["id"])) + _bilangan_output(str(data_bahan["id"])),
 			int(data_bahan["kuantiti"]) * unit_paparan,
 			indeks == resipi_semasa
 		)
@@ -717,13 +874,8 @@ func _bina_hasil_perabot() -> void:
 	baris.name = "HasilPerabot"
 	baris.add_theme_constant_override("separation", 2)
 
-	var tajuk := Label.new()
-	tajuk.text = "Output"
-	tajuk.add_theme_font_size_override("font_size", 7)
-	tajuk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tajuk.add_theme_color_override("font_color", Color(0.55, 0.72, 0.82, 1))
-	baris.add_child(tajuk)
-
+	# Tiada teks tajuk: baris hanya kotak slot kosong yang menunggu bahan atau
+	# hasil craft. Susunan dan saiz baris tidak berubah.
 	for i in 4:
 		var slot := PanelContainer.new()
 		slot.name = "SlotHasil%d" % i
@@ -770,34 +922,31 @@ func _bina_hasil_perabot() -> void:
 		bil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		kandungan.add_child(bil)
 
-		slot.visible = false
+		# Slot kosong sentiasa kelihatan: ia bersedia menerima bahan atau hasil.
+		slot.visible = true
 		baris.add_child(slot)
 		_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
-
-	# Butang kecil untuk ambil semua barang sekaligus.
-	var butang_ambil := Button.new()
-	butang_ambil.name = "ButangAmbilSemua"
-	butang_ambil.custom_minimum_size = Vector2(38, 17)
-	butang_ambil.add_theme_font_size_override("font_size", 6)
-	butang_ambil.text = "Take All"
-	butang_ambil.tooltip_text = "Take all output"
-	butang_ambil.pressed.connect(_ambil_semua_hasil)
-	baris.add_child(butang_ambil)
 
 	vbox.add_child(baris)
 	var senarai := vbox.get_node_or_null("SenaraiResipi")
 	if senarai:
 		vbox.move_child(baris, senarai.get_index() + 1)
 
-# Masukkan satu produk ke inventori perabot (stack ikut id).
-func _masukkan_hasil(produk: Dictionary) -> void:
+# Masukkan satu produk atau bahan ke slot output (stack ikut id). Pulangkan
+# false bila semua slot penuh, supaya craft boleh berhenti tanpa kehilangan
+# bahan.
+func _masukkan_hasil(produk: Dictionary) -> bool:
 	var id := str(produk["id"])
+	if id.is_empty():
+		return false
 	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
 	for barang in inventori_perabot:
 		if str(barang["id"]) == id:
 			barang["kuantiti"] = int(barang["kuantiti"]) + banyak
 			_kemas_kini_hasil()
-			return
+			return true
+	if inventori_perabot.size() >= _hasil_slot.size():
+		return false
 	inventori_perabot.append({
 		"id": id,
 		"nama": str(produk["nama"]),
@@ -806,18 +955,21 @@ func _masukkan_hasil(produk: Dictionary) -> void:
 		"kuantiti": banyak,
 	})
 	_kemas_kini_hasil()
+	return true
 
 func _kemas_kini_hasil() -> void:
 	for i in _hasil_slot.size():
 		var slot: Control = _hasil_slot[i]["slot"]
+		var ikon: TextureRect = _hasil_slot[i]["ikon"]
+		var bil: Label = _hasil_slot[i]["bil"]
+		# Semua slot kekal kelihatan: kosong = kotak gelap tanpa ikon.
+		slot.visible = true
 		if i >= inventori_perabot.size():
-			slot.visible = false
+			ikon.texture = null
+			bil.text = ""
 			continue
 		var barang: Dictionary = inventori_perabot[i]
-		slot.visible = true
-		var ikon: TextureRect = _hasil_slot[i]["ikon"]
 		ikon.texture = _muat_ikon(str(barang.get("ikon", "")))
-		var bil: Label = _hasil_slot[i]["bil"]
 		bil.text = str(int(barang.get("kuantiti", 0)))
 
 # Satu sentuh ikon hasil terus pindahkan semua barang ke dalam beg.
@@ -844,26 +996,6 @@ func _ambil_hasil(indeks: int) -> void:
 			"scene_path": str(barang.get("scene_path", "")),
 		}, true)
 	inventori_perabot.remove_at(indeks)
-	inv.kemas_kini_selepas_batch()
-	_kemas_kini_ui()
-
-# Satu sentuh "Take All": pindahkan semua hasil craft ke dalam beg.
-func _ambil_semua_hasil() -> void:
-	if inventori_perabot.is_empty():
-		return
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv == null:
-		return
-	for barang in inventori_perabot:
-		var ikon: Texture2D = _muat_ikon(str(barang.get("ikon", "")))
-		for _i in int(barang.get("kuantiti", 1)):
-			inv.tambah_item({
-				"id": str(barang["id"]),
-				"nama": str(barang["nama"]),
-				"ikon": ikon,
-				"scene_path": str(barang.get("scene_path", "")),
-			}, true)
-	inventori_perabot.clear()
 	inv.kemas_kini_selepas_batch()
 	_kemas_kini_ui()
 
