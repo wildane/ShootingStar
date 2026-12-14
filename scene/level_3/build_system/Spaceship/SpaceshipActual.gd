@@ -275,9 +275,15 @@ var _butang_board: Button = null
 var _butang_railgun: Button = null
 ## Butang inventori kapal: muncul hanya semasa memandu, di bawah butang Exit.
 var _butang_inventori: Button = null
-## Panel inventori kapal (gaya vault) dan latar gelapnya.
-var _panel_inventori: PanelContainer = null
+## Panel inventori kapal (gaya Storage) dan latar gelapnya.
+var _panel_inventori: Control = null
 var _latar_inventori: ColorRect = null
+## Isi inventori kapal INI sahaja: setiap entri
+## {id, nama, ikon, ikon_path, scene_path, kuantiti}. Setiap kapal ada
+## senarai sendiri, jadi barang kapal A tidak muncul dalam kapal B.
+## Inventori ini HANYA menyimpan: tiada sambungan ke craft, BuildGrid atau
+## bekalan bahan perabot.
+var simpanan: Array[Dictionary] = []
 ## Rail gun hidup atau mati. Butang toggle mengubah nilai ini.
 var _railgun_aktif: bool = true
 # Simpan keadaan UI terakhir supaya gaya butang tidak dibina semula tiap frame.
@@ -297,12 +303,13 @@ const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
 ## board/unboard.
 const IKON_INVENTORI: Texture2D = preload("res://scene/ui/ship_inventory_icon.svg")
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
-## Panel inventori kapal guna saiz panel vault/storage (264 x 472 px).
+## Panel inventori kapal guna saiz panel Storage (264 x 472 px).
 const SAIZ_PANEL_INVENTORI := Vector2(264.0, 472.0)
-## Grid slot kosong dalam panel inventori (sama 5 x 4 dengan panel vault).
-const KOLUM_INVENTORI: int = 5
-const BARIS_INVENTORI: int = 4
-const SAIZ_SLOT_INVENTORI: float = 44.0
+## Kapasiti inventori kapal: bilangan JENIS barang. 40 jenis = 2 halaman grid
+## 5 x 4. Bila kapal penuh, barang baharu tidak dapat masuk.
+const KAPASITI_JENIS_SIMPANAN: int = 40
+## Panel UI inventori kapal (gaya Storage: dua grid, pager, keterangan).
+const PanelInventoriKapal := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
@@ -583,11 +590,10 @@ func _segarkan_butang() -> void:
 	_kemas_kini_status()
 
 # ----------------------------------------------------------
-# INVENTORI KAPAL: IKON DI BAWAH EXIT + PANEL GAYA VAULT
+# INVENTORI KAPAL: IKON DI BAWAH EXIT + PANEL GAYA STORAGE
 # ----------------------------------------------------------
-# Kapal belum ada bekas barang sendiri, jadi panel ini kosong: tajuk
-# "SHIP INVENTORY", grid slot kosong dan butang Close. Tiada logik pindah
-# barang (menunggu keputusan Wildan).
+# Panel ini hanya MENYIMPAN barang. Ia tidak memberi bahan kepada sistem bina,
+# craft atau smelter, jadi perabot tetap tidak boleh ambil barang dari kapal.
 func _bina_panel_inventori() -> void:
 	var lapis := CanvasLayer.new()
 	lapis.name = "LapisInventori"
@@ -603,75 +609,15 @@ func _bina_panel_inventori() -> void:
 	_latar_inventori.visible = false
 	lapis.add_child(_latar_inventori)
 
-	_panel_inventori = PanelContainer.new()
-	_panel_inventori.name = "PanelInventori"
-	_panel_inventori.custom_minimum_size = SAIZ_PANEL_INVENTORI
-	_panel_inventori.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_panel_inventori.offset_left = -SAIZ_PANEL_INVENTORI.x * 0.5
-	_panel_inventori.offset_top = -SAIZ_PANEL_INVENTORI.y * 0.5
-	_panel_inventori.offset_right = SAIZ_PANEL_INVENTORI.x * 0.5
-	_panel_inventori.offset_bottom = SAIZ_PANEL_INVENTORI.y * 0.5
-	_panel_inventori.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel_inventori.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_panel_inventori.visible = false
-	TemaPerabot.pasang(_panel_inventori)
-	lapis.add_child(_panel_inventori)
-
-	var susun := VBoxContainer.new()
-	susun.name = "VBoxContainer"
-	susun.add_theme_constant_override("separation", 4)
-	_panel_inventori.add_child(susun)
-
-	var tajuk := Label.new()
-	tajuk.name = "Tajuk"
-	tajuk.text = "SHIP INVENTORY"
-	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tajuk.add_theme_font_size_override("font_size", 20)
-	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
-	susun.add_child(tajuk)
-
-	var nota := Label.new()
-	nota.name = "Nota"
-	nota.text = "The ship has no storage yet."
-	nota.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nota.add_theme_font_size_override("font_size", 9)
-	nota.add_theme_color_override("font_color", Color(0.6, 0.78, 0.88, 1.0))
-	susun.add_child(nota)
-
-	# Grid slot kosong, 5 kolum x 4 baris: sama susunan dengan panel vault.
-	var tengah := CenterContainer.new()
-	tengah.name = "TengahGrid"
-	tengah.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	susun.add_child(tengah)
-
-	var grid := GridContainer.new()
-	grid.name = "GridKapal"
-	grid.columns = KOLUM_INVENTORI
-	grid.add_theme_constant_override("h_separation", 2)
-	grid.add_theme_constant_override("v_separation", 2)
-	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tengah.add_child(grid)
-	for _i in KOLUM_INVENTORI * BARIS_INVENTORI:
-		grid.add_child(_slot_inventori_kosong())
-
-	var butang_tutup := Button.new()
-	butang_tutup.name = "ButangTutup"
-	butang_tutup.text = "Close"
-	butang_tutup.custom_minimum_size = Vector2(0.0, 30.0)
-	butang_tutup.pressed.connect(_tutup_panel_inventori)
-	susun.add_child(butang_tutup)
-
-func _slot_inventori_kosong() -> Panel:
-	var slot := Panel.new()
-	slot.custom_minimum_size = Vector2(SAIZ_SLOT_INVENTORI, SAIZ_SLOT_INVENTORI)
-	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.054, 0.145, 0.211, 0.8)
-	gaya.border_color = Color(0.36, 0.9, 1, 0.35)
-	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(3)
-	slot.add_theme_stylebox_override("panel", gaya)
-	return slot
+	# Panel gaya Storage: grid isi kapal di atas, grid beg pemain di bawah,
+	# pager, ruang keterangan dan butang Close.
+	var panel = PanelInventoriKapal.new()
+	panel.name = "PanelInventori"
+	panel.visible = false
+	lapis.add_child(panel)
+	panel.sediakan(self)
+	panel.ditutup.connect(_tutup_panel_inventori)
+	_panel_inventori = panel
 
 func _togol_panel_inventori() -> void:
 	if _panel_inventori == null:
@@ -687,6 +633,131 @@ func _tutup_panel_inventori() -> void:
 		_panel_inventori.visible = false
 	if _latar_inventori != null:
 		_latar_inventori.visible = false
+
+# ----------------------------------------------------------
+# STORAN KAPAL: HANYA SIMPAN BARANG
+# ----------------------------------------------------------
+# Kapal menyimpan barang sahaja. Tiada fungsi "ambil bahan" di sini, jadi
+# sistem bina, craft, smelter dan perabot tidak boleh guna isi kapal.
+## Bilangan satu jenis barang dalam inventori kapal ini.
+func bilangan_simpanan(id_barang: String) -> int:
+	var entri = _cari_entri_simpanan(id_barang)
+	if entri == null:
+		return 0
+	return int(entri.get("kuantiti", 0))
+
+## Boleh simpan barang ini? Jenis baharu hanya diterima bila ada ruang.
+func boleh_simpan(id_barang: String) -> bool:
+	if _cari_entri_simpanan(id_barang) != null:
+		return true
+	return simpanan.size() < KAPASITI_JENIS_SIMPANAN
+
+## Masukkan `banyak` keping ke inventori kapal. Pulangkan bilangan yang masuk
+## (0 bila kapal penuh), jadi pemanggil tahu bila barang patut jatuh ke lantai.
+func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
+	if banyak <= 0:
+		return 0
+	var id: String = str(data.get("id", ""))
+	if id.is_empty():
+		return 0
+	var entri = _cari_entri_simpanan(id)
+	if entri == null:
+		if simpanan.size() >= KAPASITI_JENIS_SIMPANAN:
+			return 0
+		entri = {
+			"id": id,
+			"nama": str(data.get("nama", "Item")),
+			"ikon": data.get("ikon"),
+			"ikon_path": _laluan_ikon(data.get("ikon")),
+			"scene_path": str(data.get("scene_path", "")),
+			"kuantiti": 0,
+		}
+		simpanan.append(entri)
+	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + banyak)
+	return banyak
+
+## Ambil sehingga `banyak` keping dari inventori kapal. Pulangkan bilangan yang
+## benar-benar diambil.
+func tolak_simpanan(id_barang: String, banyak: int) -> int:
+	if banyak <= 0:
+		return 0
+	var entri = _cari_entri_simpanan(id_barang)
+	if entri == null:
+		return 0
+	var ada: int = int(entri.get("kuantiti", 0))
+	var ambil: int = mini(ada, banyak)
+	if ambil <= 0:
+		return 0
+	entri.set("kuantiti", ada - ambil)
+	if int(entri.get("kuantiti", 0)) <= 0:
+		simpanan.erase(entri)
+	return ambil
+
+func _cari_entri_simpanan(id_barang: String):
+	for entri in simpanan:
+		if str(entri.get("id", "")) == id_barang:
+			return entri
+	return null
+
+func _laluan_ikon(ikon) -> String:
+	if ikon is Texture2D and not ikon.resource_path.is_empty():
+		return ikon.resource_path
+	return ""
+
+## Ikon dipulihkan dari laluan tekstur; kalau tiada, baca semula dari scene item.
+func _muat_ikon_simpanan(ikon_path: String, scene_path: String) -> Texture2D:
+	if not ikon_path.is_empty() and ResourceLoader.exists(ikon_path):
+		return load(ikon_path) as Texture2D
+	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+		return null
+	var scene := load(scene_path) as PackedScene
+	if scene == null:
+		return null
+	var item := scene.instantiate()
+	if item == null:
+		return null
+	var ikon = null
+	if "ikon_barang" in item:
+		ikon = item.get("ikon_barang")
+	item.free()
+	return ikon as Texture2D
+
+## Isi inventori kapal ikut masuk fail simpanan melalui SaveComponent.
+func get_data_simpanan_tambahan() -> Dictionary:
+	if simpanan.is_empty():
+		return {}
+	var senarai: Array = []
+	for entri in simpanan:
+		senarai.append({
+			"id": str(entri.get("id", "")),
+			"nama": str(entri.get("nama", "")),
+			"ikon_path": str(entri.get("ikon_path", "")),
+			"scene_path": str(entri.get("scene_path", "")),
+			"kuantiti": int(entri.get("kuantiti", 0)),
+		})
+	return {"simpanan_kapal": senarai}
+
+func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
+	simpanan.clear()
+	for entri in data.get("simpanan_kapal", []):
+		if typeof(entri) != TYPE_DICTIONARY:
+			continue
+		var banyak: int = int(entri.get("kuantiti", 0))
+		if banyak <= 0:
+			continue
+		var ikon_path := str(entri.get("ikon_path", ""))
+		var scene_path := str(entri.get("scene_path", ""))
+		simpanan.append({
+			"id": str(entri.get("id", "")),
+			"nama": str(entri.get("nama", "")),
+			"ikon": _muat_ikon_simpanan(ikon_path, scene_path),
+			"ikon_path": ikon_path,
+			"scene_path": scene_path,
+			"kuantiti": banyak,
+		})
+	if _panel_inventori != null and is_instance_valid(_panel_inventori) \
+			and _panel_inventori.visible:
+		_panel_inventori.call("segarkan")
 
 # ----------------------------------------------------------
 # SENTUH BADAN KAPAL = NAIK

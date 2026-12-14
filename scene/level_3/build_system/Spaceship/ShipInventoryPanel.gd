@@ -1,0 +1,780 @@
+extends PanelContainer
+
+## Panel inventori kapal: rupa dan susunan sama dengan panel Storage.
+##
+## Atas  : grid "SHIP INVENTORY" (isi kapal)
+## Bawah : grid "PLAYER INVENTORY" (isi beg pemain)
+##
+## Cara pindah barang sama seperti Storage:
+##   - tap slot        : papar keterangan barang di ruang Description
+##   - double tap slot : pindah 1 keping (kapal <-> beg)
+##   - seret slot      : pindah seluruh stack ke grid sebelah
+##
+## Panel ini HANYA menyimpan barang. Ia tidak memberi bahan kepada sistem
+## bina, craft, smelter atau perabot lain.
+
+const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+
+## Grid 5 kolum x 4 baris setiap halaman.
+const KOLUM_GRID: int = 5
+const BARIS_GRID: int = 4
+const SLOT_SESEHALAMAN: int = KOLUM_GRID * BARIS_GRID
+const JIDAR_GRID: int = 2
+const JIDAR_SKROL: float = 10.0
+const SAIZ_SLOT_MIN: float = 12.0
+const SAIZ_SLOT_MAKS: float = 44.0
+const SAIZ_SLOT_LALAI: float = 32.0
+## Saiz panel sama dengan panel Storage (264 x 472 px).
+const SAIZ_PANEL := Vector2(264.0, 472.0)
+const SELA_DOUBLE_TAP: float = 0.35
+const JARAK_SERET: float = 12.0
+const WARNA_SLOT: Color = Color(0.054, 0.145, 0.211, 0.8)
+const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
+const WARNA_SOROT_SASAR: Color = Color(0.36, 0.9, 1, 0.18)
+const WARNA_BINGKAI_SASAR: Color = Color(0.36, 0.9, 1, 0.9)
+const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
+
+## Satu slot grid berisi barang.
+class SlotGrid extends PanelContainer:
+	var data: Dictionary = {}
+	var dari_kapal: bool = false
+
+
+signal ditutup
+
+## Kapal pemilik panel ini. Kapal menyimpan array `simpanan`.
+var kapal: Node = null
+
+var grid_kapal: GridContainer = null
+var grid_beg: GridContainer = null
+var scroll_kapal: ScrollContainer = null
+var scroll_beg: ScrollContainer = null
+var ikon_keterangan: TextureRect = null
+var label_nama: Label = null
+var label_butiran: Label = null
+var pager_kapal: HBoxContainer = null
+var butang_sebelum_kapal: Button = null
+var label_halaman_kapal: Label = null
+var butang_selepas_kapal: Button = null
+var pager_beg: HBoxContainer = null
+var butang_sebelum_beg: Button = null
+var label_halaman_beg: Label = null
+var butang_selepas_beg: Button = null
+
+var _ukuran_slot: float = SAIZ_SLOT_LALAI
+var _id_keterangan: String = ""
+var _dari_kapal_keterangan: bool = false
+var _halaman_kapal: int = 0
+var _halaman_beg: int = 0
+var _slot_ditekan = null
+var _titik_mula: Vector2 = Vector2.ZERO
+var _seret_aktif: bool = false
+var _slot_tap_terakhir = null
+var _masa_tap_terakhir: float = 0.0
+var _lapisan_seret: Control = null
+var _hantu: Control = null
+var _hantu_ikon: TextureRect = null
+var _hantu_jumlah: Label = null
+var _sorotan_sasaran: Panel = null
+var _dalam_pindah: bool = false
+
+## Sediakan panel untuk satu kapal. UI dibina sekali sahaja.
+func sediakan(kapal_pemilik: Node) -> void:
+	kapal = kapal_pemilik
+	name = "PanelInventori"
+	custom_minimum_size = SAIZ_PANEL
+	TemaPerabot.pasang(self)
+	# Tengah skrin, saiz tetap sama dengan panel Storage (264 x 472 px).
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	offset_left = -SAIZ_PANEL.x * 0.5
+	offset_top = -SAIZ_PANEL.y * 0.5
+	offset_right = SAIZ_PANEL.x * 0.5
+	offset_bottom = SAIZ_PANEL.y * 0.5
+	_bina_ui()
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null and inv.has_signal("inventory_dikemaskini"):
+		if not inv.inventory_dikemaskini.is_connected(_on_inventori_berubah):
+			inv.inventory_dikemaskini.connect(_on_inventori_berubah)
+	for skrol in [scroll_kapal, scroll_beg]:
+		if is_instance_valid(skrol):
+			skrol.resized.connect(_on_grid_resized)
+	visibility_changed.connect(_on_keterlihatan)
+	segarkan()
+
+func _bina_ui() -> void:
+	var susun := VBoxContainer.new()
+	susun.name = "VBoxContainer"
+	susun.alignment = BoxContainer.ALIGNMENT_BEGIN
+	susun.add_theme_constant_override("separation", 3)
+	add_child(susun)
+
+	var tajuk := Label.new()
+	tajuk.name = "LabelSimpanan"
+	tajuk.text = "SHIP INVENTORY"
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	susun.add_child(tajuk)
+
+	scroll_kapal = ScrollContainer.new()
+	scroll_kapal.name = "ScrollSimpanan"
+	scroll_kapal.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_kapal.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	susun.add_child(scroll_kapal)
+
+	var tengah_kapal := HBoxContainer.new()
+	tengah_kapal.name = "CenterSimpanan"
+	tengah_kapal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tengah_kapal.alignment = BoxContainer.ALIGNMENT_CENTER
+	scroll_kapal.add_child(tengah_kapal)
+
+	grid_kapal = _cipta_grid("GridKapal")
+	tengah_kapal.add_child(grid_kapal)
+
+	pager_kapal = HBoxContainer.new()
+	pager_kapal.name = "PagerSimpanan"
+	pager_kapal.alignment = BoxContainer.ALIGNMENT_CENTER
+	pager_kapal.add_theme_constant_override("separation", 8)
+	susun.add_child(pager_kapal)
+	butang_sebelum_kapal = _cipta_anak_panah("SebelumSimpanan", "<", -1,
+		_tukar_halaman_kapal)
+	pager_kapal.add_child(butang_sebelum_kapal)
+	label_halaman_kapal = Label.new()
+	label_halaman_kapal.name = "HalamanSimpanan"
+	label_halaman_kapal.text = "1/1"
+	label_halaman_kapal.add_theme_font_size_override("font_size", 8)
+	label_halaman_kapal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pager_kapal.add_child(label_halaman_kapal)
+	butang_selepas_kapal = _cipta_anak_panah("SelepasSimpanan", ">", 1,
+		_tukar_halaman_kapal)
+	pager_kapal.add_child(butang_selepas_kapal)
+
+	var tajuk_beg := Label.new()
+	tajuk_beg.name = "LabelBeg"
+	tajuk_beg.text = "PLAYER INVENTORY"
+	tajuk_beg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	susun.add_child(tajuk_beg)
+
+	scroll_beg = ScrollContainer.new()
+	scroll_beg.name = "ScrollBeg"
+	scroll_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_beg.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	susun.add_child(scroll_beg)
+
+	var tengah_beg := HBoxContainer.new()
+	tengah_beg.name = "CenterBeg"
+	tengah_beg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tengah_beg.alignment = BoxContainer.ALIGNMENT_CENTER
+	scroll_beg.add_child(tengah_beg)
+
+	grid_beg = _cipta_grid("GridBeg")
+	tengah_beg.add_child(grid_beg)
+
+	pager_beg = HBoxContainer.new()
+	pager_beg.name = "PagerBeg"
+	pager_beg.alignment = BoxContainer.ALIGNMENT_CENTER
+	pager_beg.add_theme_constant_override("separation", 8)
+	susun.add_child(pager_beg)
+	butang_sebelum_beg = _cipta_anak_panah("SebelumBeg", "<", -1, _tukar_halaman_beg)
+	pager_beg.add_child(butang_sebelum_beg)
+	label_halaman_beg = Label.new()
+	label_halaman_beg.name = "HalamanBeg"
+	label_halaman_beg.text = "1/1"
+	label_halaman_beg.add_theme_font_size_override("font_size", 8)
+	label_halaman_beg.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pager_beg.add_child(label_halaman_beg)
+	butang_selepas_beg = _cipta_anak_panah("SelepasBeg", ">", 1, _tukar_halaman_beg)
+	pager_beg.add_child(butang_selepas_beg)
+
+	var kotak_keterangan := HBoxContainer.new()
+	kotak_keterangan.name = "Keterangan"
+	kotak_keterangan.custom_minimum_size = Vector2(0.0, 50.0)
+	kotak_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kotak_keterangan.add_theme_constant_override("separation", 6)
+	kotak_keterangan.clip_contents = true
+	susun.add_child(kotak_keterangan)
+
+	ikon_keterangan = TextureRect.new()
+	ikon_keterangan.name = "IkonKeterangan"
+	ikon_keterangan.custom_minimum_size = Vector2(40.0, 40.0)
+	ikon_keterangan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ikon_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ikon_keterangan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_keterangan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	kotak_keterangan.add_child(ikon_keterangan)
+
+	var teks := VBoxContainer.new()
+	teks.name = "TeksKeterangan"
+	teks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	teks.add_theme_constant_override("separation", 1)
+	kotak_keterangan.add_child(teks)
+
+	label_nama = Label.new()
+	label_nama.name = "LabelNama"
+	label_nama.theme_type_variation = &""
+	label_nama.add_theme_font_size_override("font_size", 10)
+	label_nama.text = TEKS_KETERANGAN_KOSONG
+	label_nama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_nama.max_lines_visible = 2
+	teks.add_child(label_nama)
+
+	label_butiran = Label.new()
+	label_butiran.name = "LabelButiran"
+	label_butiran.add_theme_font_size_override("font_size", 8)
+	label_butiran.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_butiran.max_lines_visible = 2
+	teks.add_child(label_butiran)
+
+	var baris_butang := HBoxContainer.new()
+	baris_butang.name = "HBoxContainer"
+	baris_butang.alignment = BoxContainer.ALIGNMENT_CENTER
+	susun.add_child(baris_butang)
+
+	var butang_tutup := Button.new()
+	butang_tutup.name = "ButtonTutup"
+	butang_tutup.text = "Close"
+	butang_tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	butang_tutup.pressed.connect(_on_tutup)
+	baris_butang.add_child(butang_tutup)
+
+func _cipta_grid(nama: String) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.name = nama
+	grid.columns = KOLUM_GRID
+	grid.add_theme_constant_override("h_separation", JIDAR_GRID)
+	grid.add_theme_constant_override("v_separation", JIDAR_GRID)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return grid
+
+func _cipta_anak_panah(nama: String, teks: String, langkah: int,
+		sasaran: Callable) -> Button:
+	var butang := Button.new()
+	butang.name = nama
+	butang.text = teks
+	butang.custom_minimum_size = Vector2(30.0, 18.0)
+	butang.add_theme_font_size_override("font_size", 9)
+	butang.pressed.connect(sasaran.bind(langkah))
+	return butang
+
+func _on_tutup() -> void:
+	ditutup.emit()
+
+# ==========================================================
+# GRID: ISI KAPAL DAN ISI BEG
+# ==========================================================
+## Bina semula kedua-dua grid dan pager. Dipanggil bila panel dibuka, bila
+## barang berpindah, dan bila beg berubah.
+func segarkan() -> void:
+	_selesai_seret()
+	_slot_tap_terakhir = null
+	_kemas_kini_ukuran_slot()
+	for grid in [grid_kapal, grid_beg]:
+		if not is_instance_valid(grid):
+			continue
+		for anak in grid.get_children():
+			grid.remove_child(anak)
+			anak.queue_free()
+
+	var senarai_kapal: Array = _senarai_kapal()
+	var senarai_beg: Array = _senarai_beg()
+	_halaman_kapal = clampi(_halaman_kapal, 0, _bilangan_halaman(senarai_kapal.size()) - 1)
+	_halaman_beg = clampi(_halaman_beg, 0, _bilangan_halaman(senarai_beg.size()) - 1)
+	_isi_grid(grid_kapal, senarai_kapal, _halaman_kapal, true)
+	_isi_grid(grid_beg, senarai_beg, _halaman_beg, false)
+	_kemas_kini_pager(butang_sebelum_kapal, label_halaman_kapal, butang_selepas_kapal,
+		senarai_kapal.size(), _halaman_kapal)
+	_kemas_kini_pager(butang_sebelum_beg, label_halaman_beg, butang_selepas_beg,
+		senarai_beg.size(), _halaman_beg)
+	_segarkan_keterangan()
+
+func _senarai_kapal() -> Array:
+	var hasil: Array = []
+	if kapal == null or not is_instance_valid(kapal):
+		return hasil
+	var simpanan = kapal.get("simpanan")
+	if simpanan == null:
+		return hasil
+	for entri in simpanan:
+		if typeof(entri) != TYPE_DICTIONARY:
+			continue
+		if int(entri.get("kuantiti", 0)) <= 0:
+			continue
+		hasil.append(entri)
+	return hasil
+
+func _senarai_beg() -> Array:
+	var hasil: Array = []
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return hasil
+	for barang in inv.senarai_barang:
+		if typeof(barang) != TYPE_DICTIONARY:
+			continue
+		if int(barang.get("kuantiti", 0)) <= 0:
+			continue
+		hasil.append(barang)
+	return hasil
+
+func _bilangan_halaman(jumlah: int) -> int:
+	return maxi(1, ceili(float(jumlah) / float(SLOT_SESEHALAMAN)))
+
+func _kira_ukuran_slot() -> float:
+	var rujukan: ScrollContainer = scroll_kapal
+	if not is_instance_valid(rujukan):
+		rujukan = scroll_beg
+	if not is_instance_valid(rujukan) or rujukan.size.x <= 0.0 or rujukan.size.y <= 0.0:
+		return SAIZ_SLOT_LALAI
+	var lebar: float = rujukan.size.x - JIDAR_SKROL - JIDAR_GRID * (KOLUM_GRID - 1)
+	var tinggi: float = rujukan.size.y - JIDAR_GRID * (BARIS_GRID - 1)
+	var sisi: float = minf(lebar / KOLUM_GRID, tinggi / BARIS_GRID)
+	return clampf(sisi, SAIZ_SLOT_MIN, SAIZ_SLOT_MAKS)
+
+func _kemas_kini_ukuran_slot() -> void:
+	var sisi: float = _kira_ukuran_slot()
+	if absf(sisi - _ukuran_slot) < 0.5:
+		return
+	_ukuran_slot = sisi
+	if is_instance_valid(_hantu):
+		_hantu.size = Vector2(_ukuran_slot, _ukuran_slot) + Vector2(6, 6)
+
+func _on_grid_resized() -> void:
+	if _seret_aktif or _dalam_pindah:
+		return
+	if absf(_kira_ukuran_slot() - _ukuran_slot) < 0.5:
+		return
+	segarkan()
+
+func _isi_grid(grid: GridContainer, senarai: Array, halaman: int,
+		dari_kapal: bool) -> void:
+	if not is_instance_valid(grid):
+		return
+	var mula: int = halaman * SLOT_SESEHALAMAN
+	for i in range(SLOT_SESEHALAMAN):
+		var indeks: int = mula + i
+		if indeks < senarai.size():
+			grid.add_child(_bina_slot(senarai[indeks], dari_kapal))
+		else:
+			grid.add_child(_bina_slot_kosong())
+
+func _kemas_kini_pager(butang_sebelum: Button, label_halaman: Label,
+		butang_selepas: Button, jumlah: int, halaman: int) -> void:
+	var jumlah_halaman: int = _bilangan_halaman(jumlah)
+	if is_instance_valid(label_halaman):
+		label_halaman.text = "%d/%d" % [halaman + 1, jumlah_halaman]
+	if is_instance_valid(butang_sebelum):
+		butang_sebelum.disabled = halaman <= 0
+	if is_instance_valid(butang_selepas):
+		butang_selepas.disabled = halaman >= jumlah_halaman - 1
+
+func _tukar_halaman_kapal(langkah: int) -> void:
+	_halaman_kapal = clampi(_halaman_kapal + langkah, 0,
+		_bilangan_halaman(_senarai_kapal().size()) - 1)
+	segarkan()
+	Sfx.mainkan("klik", -8.0)
+
+func _tukar_halaman_beg(langkah: int) -> void:
+	_halaman_beg = clampi(_halaman_beg + langkah, 0,
+		_bilangan_halaman(_senarai_beg().size()) - 1)
+	segarkan()
+	Sfx.mainkan("klik", -8.0)
+
+func _jidar_ikon_slot() -> int:
+	return maxi(1, int(round(_ukuran_slot * 0.1)))
+
+func _saiz_fon_slot() -> int:
+	return clampi(int(round(_ukuran_slot * 0.33)), 5, 9)
+
+func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
+	var slot := SlotGrid.new()
+	slot.data = data
+	slot.dari_kapal = dari_kapal
+	_hiaskan_slot(slot)
+
+	var jidar := MarginContainer.new()
+	jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for sisi in ["left", "top", "right", "bottom"]:
+		jidar.add_theme_constant_override("margin_" + sisi, _jidar_ikon_slot())
+	var ikon := TextureRect.new()
+	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var tekstur = data.get("ikon")
+	if tekstur is Texture2D:
+		ikon.texture = tekstur
+	jidar.add_child(ikon)
+	slot.add_child(jidar)
+
+	var lapisan := Control.new()
+	lapisan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(lapisan)
+
+	var jumlah := Label.new()
+	jumlah.text = str(int(data.get("kuantiti", 0)))
+	jumlah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jumlah.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	jumlah.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	jumlah.add_theme_font_size_override("font_size", _saiz_fon_slot())
+	jumlah.add_theme_color_override("font_outline_color", Color.BLACK)
+	jumlah.add_theme_constant_override("outline_size", 2)
+	jumlah.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lapisan.add_child(jumlah)
+
+	slot.tooltip_text = str(data.get("nama", "Item"))
+	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slot.gui_input.connect(_on_slot_gui_input.bind(slot))
+	return slot
+
+func _bina_slot_kosong() -> SlotGrid:
+	var slot := SlotGrid.new()
+	_hiaskan_slot(slot)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return slot
+
+func _hiaskan_slot(slot: SlotGrid) -> void:
+	slot.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = WARNA_SLOT
+	gaya.border_color = WARNA_BINGKAI_SLOT
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	gaya.set_content_margin_all(1.0)
+	slot.add_theme_stylebox_override("panel", gaya)
+
+# ==========================================================
+# TAP, DOUBLE TAP DAN SERET
+# ==========================================================
+func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
+	var tekan: bool = (event is InputEventMouseButton
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and event.pressed)
+	if not tekan:
+		return
+	get_viewport().set_input_as_handled()
+	_slot_ditekan = slot
+	_titik_mula = slot.get_global_transform() * event.position
+	_seret_aktif = false
+
+func _input(event: InputEvent) -> void:
+	if not visible or _slot_ditekan == null:
+		return
+	if not _kendali_slot(event):
+		return
+	get_viewport().set_input_as_handled()
+
+func _kendali_slot(event: InputEvent) -> bool:
+	var pos := Vector2.ZERO
+	var bergerak: bool = false
+	var tamat: bool = false
+
+	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		pos = event.position
+		bergerak = true
+	elif event is InputEventScreenDrag:
+		pos = event.position
+		bergerak = true
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
+			and not event.pressed:
+		pos = event.position
+		tamat = true
+	elif event is InputEventScreenTouch and not event.pressed:
+		pos = event.position
+		tamat = true
+	else:
+		return false
+
+	if bergerak:
+		if not _seret_aktif and pos.distance_to(_titik_mula) > JARAK_SERET:
+			_mula_seret()
+		if _seret_aktif:
+			_gerak_seret(pos)
+		return true
+
+	_selesai_tekan(pos)
+	return true
+
+func _selesai_tekan(pos: Vector2) -> void:
+	var slot = _slot_ditekan
+	var seret: bool = _seret_aktif
+	_selesai_seret()
+	if not is_instance_valid(slot):
+		return
+
+	if seret:
+		var sasaran = _grid_sasaran_untuk(slot, pos)
+		if sasaran == grid_kapal:
+			_simpan(slot.data)
+		elif sasaran == grid_beg:
+			_ambil(slot.data)
+		return
+
+	var masa := Time.get_ticks_msec() / 1000.0
+	if _slot_tap_terakhir == slot and masa - _masa_tap_terakhir <= SELA_DOUBLE_TAP:
+		_slot_tap_terakhir = null
+		_masa_tap_terakhir = 0.0
+		_pindah_satu(slot.data, slot.dari_kapal)
+		return
+	_slot_tap_terakhir = slot
+	_masa_tap_terakhir = masa
+	_papar_keterangan(slot.data, slot.dari_kapal)
+
+func _bina_lapisan_seret() -> void:
+	if _lapisan_seret != null or not is_inside_tree():
+		return
+	var induk := get_parent()
+	if induk == null:
+		return
+	_lapisan_seret = Control.new()
+	_lapisan_seret.name = "LapisanSeret"
+	_lapisan_seret.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lapisan_seret.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	induk.add_child(_lapisan_seret)
+
+	_sorotan_sasaran = Panel.new()
+	_sorotan_sasaran.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sorotan_sasaran.visible = false
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = WARNA_SOROT_SASAR
+	gaya.border_color = WARNA_BINGKAI_SASAR
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	_sorotan_sasaran.add_theme_stylebox_override("panel", gaya)
+	_lapisan_seret.add_child(_sorotan_sasaran)
+
+	_hantu = Control.new()
+	_hantu.name = "HantuIkon"
+	_hantu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hantu.size = Vector2(_ukuran_slot, _ukuran_slot) + Vector2(6, 6)
+	_hantu.modulate = Color(1.0, 1.0, 1.0, 0.9)
+	_hantu.visible = false
+	_lapisan_seret.add_child(_hantu)
+
+	_hantu_ikon = TextureRect.new()
+	_hantu_ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hantu_ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hantu_ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_hantu_ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hantu.add_child(_hantu_ikon)
+
+	_hantu_jumlah = Label.new()
+	_hantu_jumlah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hantu_jumlah.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hantu_jumlah.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_hantu_jumlah.add_theme_font_size_override("font_size", 9)
+	_hantu_jumlah.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hantu_jumlah.add_theme_constant_override("outline_size", 4)
+	_hantu_jumlah.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hantu.add_child(_hantu_jumlah)
+
+func _mula_seret() -> void:
+	var slot = _slot_ditekan
+	if not is_instance_valid(slot):
+		return
+	if _lapisan_seret == null:
+		_bina_lapisan_seret()
+	_seret_aktif = true
+	if not is_instance_valid(_hantu):
+		return
+	var ikon = slot.data.get("ikon")
+	_hantu_ikon.visible = ikon is Texture2D
+	_hantu_ikon.texture = ikon if ikon is Texture2D else null
+	_hantu_jumlah.text = str(int(slot.data.get("kuantiti", 0)))
+	_hantu.visible = true
+
+func _gerak_seret(pos: Vector2) -> void:
+	if is_instance_valid(_hantu):
+		_hantu.global_position = pos - _hantu.size * 0.5 - Vector2(0, 20)
+	_kemas_kini_sasaran(pos)
+
+func _grid_sasaran_untuk(slot, pos: Vector2):
+	if not is_instance_valid(slot):
+		return null
+	var sasaran = grid_beg if slot.dari_kapal else grid_kapal
+	if not is_instance_valid(sasaran):
+		return null
+	var kotak: Rect2 = _kawasan_nampak(sasaran)
+	if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+		return null
+	if not kotak.has_point(pos):
+		return null
+	return sasaran
+
+func _kawasan_nampak(grid) -> Rect2:
+	var kotak: Rect2 = grid.get_global_rect()
+	var skrol = scroll_kapal if grid == grid_kapal else scroll_beg
+	if is_instance_valid(skrol):
+		kotak = kotak.intersection(skrol.get_global_rect())
+	return kotak
+
+func _kemas_kini_sasaran(pos: Vector2) -> void:
+	if not is_instance_valid(_sorotan_sasaran):
+		return
+	var sasaran = _grid_sasaran_untuk(_slot_ditekan, pos)
+	if sasaran == null:
+		_sorotan_sasaran.visible = false
+		return
+	var kotak: Rect2 = _kawasan_nampak(sasaran)
+	_sorotan_sasaran.global_position = kotak.position
+	_sorotan_sasaran.size = kotak.size
+	_sorotan_sasaran.visible = true
+
+func _selesai_seret() -> void:
+	_slot_ditekan = null
+	_seret_aktif = false
+	if is_instance_valid(_hantu):
+		_hantu.visible = false
+	if is_instance_valid(_sorotan_sasaran):
+		_sorotan_sasaran.visible = false
+
+# ==========================================================
+# KETERANGAN BARANG
+# ==========================================================
+func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
+	_id_keterangan = str(data.get("id", ""))
+	_dari_kapal_keterangan = dari_kapal
+	var ikon = data.get("ikon")
+	if is_instance_valid(ikon_keterangan):
+		ikon_keterangan.texture = ikon if ikon is Texture2D else null
+	if is_instance_valid(label_nama):
+		label_nama.text = str(data.get("nama", "Item"))
+	if is_instance_valid(label_butiran):
+		label_butiran.text = "%d units" % int(data.get("kuantiti", 0))
+
+func _segarkan_keterangan() -> void:
+	if _id_keterangan.is_empty():
+		return
+	var data = _cari_data_keterangan(_dari_kapal_keterangan)
+	if data != null:
+		_papar_keterangan(data, _dari_kapal_keterangan)
+		return
+	data = _cari_data_keterangan(not _dari_kapal_keterangan)
+	if data != null:
+		_papar_keterangan(data, not _dari_kapal_keterangan)
+		return
+	_kosongkan_keterangan()
+
+func _cari_data_keterangan(dari_kapal: bool):
+	var senarai: Array = _senarai_kapal() if dari_kapal else _senarai_beg()
+	for entri in senarai:
+		if str(entri.get("id", "")) == _id_keterangan:
+			return entri
+	return null
+
+func _kosongkan_keterangan() -> void:
+	_id_keterangan = ""
+	if is_instance_valid(ikon_keterangan):
+		ikon_keterangan.texture = null
+	if is_instance_valid(label_nama):
+		label_nama.text = TEKS_KETERANGAN_KOSONG
+	if is_instance_valid(label_butiran):
+		label_butiran.text = ""
+
+# ==========================================================
+# PINDAH BARANG (1 KEPING / SEMUA STACK)
+# ==========================================================
+## Pindah satu keping: kapal -> beg atau beg -> kapal.
+func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	var id := str(data.get("id", ""))
+	if inv == null or id.is_empty():
+		return
+	var kapal_ok: bool = kapal != null and is_instance_valid(kapal)
+
+	_dalam_pindah = true
+	if dari_kapal:
+		if not kapal_ok or int(kapal.call("tolak_simpanan", id, 1)) <= 0:
+			_dalam_pindah = false
+			return
+		inv.tambah_item({
+			"id": id,
+			"nama": str(data.get("nama", "Item")),
+			"ikon": data.get("ikon"),
+			"scene_path": str(data.get("scene_path", "")),
+		}, true)
+		inv.kemas_kini_selepas_batch()
+	else:
+		if not kapal_ok or not bool(kapal.call("boleh_simpan", id)):
+			_dalam_pindah = false
+			return
+		if not inv.tolak_item(id, 1):
+			_dalam_pindah = false
+			return
+		kapal.call("tambah_simpanan", {
+			"id": id,
+			"nama": str(data.get("nama", "Item")),
+			"ikon": data.get("ikon"),
+			"scene_path": str(data.get("scene_path", "")),
+		}, 1)
+	_dalam_pindah = false
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+
+## Seret stack: masukkan SEMUA kepingan jenis ini dari beg ke kapal.
+func _simpan(data: Dictionary) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	var id := str(data.get("id", ""))
+	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
+		return
+	if not bool(kapal.call("boleh_simpan", id)):
+		return
+	var ada: int = int(inv.bilangan_item(id))
+	if ada <= 0:
+		return
+
+	var sumber: Dictionary = {}
+	for barang in inv.senarai_barang:
+		if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
+			sumber = barang
+			break
+	if sumber.is_empty():
+		return
+
+	_dalam_pindah = true
+	if not inv.tolak_item(id, ada):
+		_dalam_pindah = false
+		return
+	kapal.call("tambah_simpanan", {
+		"id": id,
+		"nama": str(sumber.get("nama", "Item")),
+		"ikon": sumber.get("ikon"),
+		"scene_path": str(sumber.get("scene_path", "")),
+	}, ada)
+	_dalam_pindah = false
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+
+## Seret stack: ambil SEMUA kepingan jenis ini dari kapal ke beg.
+func _ambil(data: Dictionary) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	var id := str(data.get("id", ""))
+	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
+		return
+	var banyak: int = int(kapal.call("tolak_simpanan", id, 999999))
+	if banyak <= 0:
+		return
+	_dalam_pindah = true
+	for _i in banyak:
+		inv.tambah_item({
+			"id": id,
+			"nama": str(data.get("nama", "Item")),
+			"ikon": data.get("ikon"),
+			"scene_path": str(data.get("scene_path", "")),
+		}, true)
+	inv.kemas_kini_selepas_batch()
+	_dalam_pindah = false
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+
+func _on_inventori_berubah() -> void:
+	if _dalam_pindah or not visible:
+		return
+	segarkan()
+
+## Panel ditutup atau disembunyikan: bersihkan bantuan seret dan kembali ke
+## halaman pertama.
+func _on_keterlihatan() -> void:
+	if visible:
+		segarkan()
+		return
+	_selesai_seret()
+	_halaman_kapal = 0
+	_halaman_beg = 0
