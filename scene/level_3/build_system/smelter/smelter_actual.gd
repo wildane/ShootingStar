@@ -120,8 +120,10 @@ var _hasil_slot: Array[Dictionary] = []
 ## Saiz satu kotak output dan jarak antara kotak (tidak berubah).
 const SAIZ_SLOT_OUTPUT := Vector2(21.0, 17.0)
 const JARAK_SLOT_OUTPUT: int = 2
-## Baris HBox yang memegang kotak output.
-var _baris_output: HBoxContainer = null
+## Bekas VBox yang memegang baris kotak output.
+var _bekas_output: VBoxContainer = null
+## Setiap baris ialah satu HBoxContainer berisi kotak output.
+var _baris_output: Array = []
 var butang_maks: Button = null
 # Cincin kemajuan di atas relau (ikon item + "1/7")
 var _bulatan: Node2D = null
@@ -895,10 +897,28 @@ func _lebar_baris_output() -> float:
 		lebar = 256.0
 	return lebar
 
-func _kira_bilangan_slot_output() -> int:
+func _slot_sebaris() -> int:
 	var lebar: float = _lebar_baris_output()
 	var bil: int = int(floor((lebar + JARAK_SLOT_OUTPUT) / (SAIZ_SLOT_OUTPUT.x + JARAK_SLOT_OUTPUT)))
 	return clampi(bil, 4, 24)
+
+# Tinggi ruang output yang ada untuk kotak. Bekas output mengisi ruang yang
+# tinggal dalam panel, jadi tiada ruang kosong besar di bawah kotak.
+func _tinggi_ruang_output() -> float:
+	var tinggi: float = 0.0
+	if _bekas_output != null and is_instance_valid(_bekas_output):
+		tinggi = _bekas_output.size.y
+	if tinggi <= 0.0:
+		tinggi = SAIZ_SLOT_OUTPUT.y * 2.0 + JARAK_SLOT_OUTPUT
+	return tinggi
+
+func _bilangan_baris_output() -> int:
+	var per_baris: float = SAIZ_SLOT_OUTPUT.y + float(JARAK_SLOT_OUTPUT)
+	var baris: int = int(floor((_tinggi_ruang_output() + JARAK_SLOT_OUTPUT) / per_baris))
+	return clampi(baris, 1, 20)
+
+func _jumlah_slot_output() -> int:
+	return _bilangan_baris_output() * _slot_sebaris()
 
 # Menu dibuka atau ditutup: susun semula bilangan kotak output.
 func _on_menu_keterlihatan() -> void:
@@ -907,16 +927,18 @@ func _on_menu_keterlihatan() -> void:
 
 # Semak semula bilangan kotak selepas susun atur (saiz panel boleh berubah).
 func _kemas_bilangan_slot_output() -> void:
-	if _baris_output == null or not is_instance_valid(_baris_output):
+	if _bekas_output == null or not is_instance_valid(_bekas_output):
 		return
-	if not _baris_output.is_inside_tree():
+	if not _bekas_output.is_inside_tree():
 		return
-	if _kira_bilangan_slot_output() == _hasil_slot.size():
+	if _jumlah_slot_output() == _hasil_slot.size():
 		return
 	# Bina semula baris: data inventori_perabot kekal.
-	for anak in _baris_output.get_children():
-		_baris_output.remove_child(anak)
-		anak.queue_free()
+	for baris in _baris_output:
+		if is_instance_valid(baris):
+			_bekas_output.remove_child(baris)
+			baris.queue_free()
+	_baris_output.clear()
 	_hasil_slot.clear()
 	_bina_slot_output()
 
@@ -928,74 +950,86 @@ func _bina_hasil_perabot() -> void:
 	var vbox := menu_ui.get_node_or_null("VBoxContainer")
 	if vbox == null:
 		return
-	var baris := HBoxContainer.new()
-	baris.name = "HasilPerabot"
-	baris.add_theme_constant_override("separation", JARAK_SLOT_OUTPUT)
-	_baris_output = baris
+	# Bekas menegak: setiap baris ialah HBox kotak output. Ia mengisi ruang
+	# yang tinggal dalam panel, jadi bilangan baris ikut ruang sebenar.
+	var bekas := VBoxContainer.new()
+	bekas.name = "HasilPerabot"
+	bekas.add_theme_constant_override("separation", JARAK_SLOT_OUTPUT)
+	bekas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_bekas_output = bekas
 	_bina_slot_output()
-	vbox.add_child(baris)
+	vbox.add_child(bekas)
 	var senarai := vbox.get_node_or_null("SenaraiResipi")
 	if senarai:
-		vbox.move_child(baris, senarai.get_index() + 1)
-	# Lebar sebenar hanya diketahui selepas susun atur: kira semula bilangan
-	# kotak supaya tiada ruang kosong di hujung kanan.
+		vbox.move_child(bekas, senarai.get_index() + 1)
+	# Lebar dan tinggi sebenar hanya diketahui selepas susun atur: kira semula
+	# bilangan kotak supaya ruang terisi penuh.
 	call_deferred("_kemas_bilangan_slot_output")
 
-# Bina kotak output ke dalam baris sedia ada. Bilangan kotak dikira daripada
-# lebar baris; saiz kotak dan jarak kekal sama.
+# Bina baris kotak output ke dalam bekas. Bilangan baris dan bilangan kotak
+# setiap baris dikira daripada ruang sebenar; saiz kotak dan jarak kekal.
 func _bina_slot_output() -> void:
-	if _baris_output == null or not is_instance_valid(_baris_output):
+	if _bekas_output == null or not is_instance_valid(_bekas_output):
 		return
-	for i in _kira_bilangan_slot_output():
-		var slot := PanelContainer.new()
-		slot.name = "SlotHasil%d" % i
-		slot.custom_minimum_size = SAIZ_SLOT_OUTPUT
-		slot.mouse_filter = Control.MOUSE_FILTER_STOP
-		slot.tooltip_text = "Touch to take"
-		slot.gui_input.connect(_on_slot_hasil_input.bind(i))
-		var gaya := StyleBoxFlat.new()
-		gaya.bg_color = Color(0.043, 0.10, 0.15, 0.92)
-		gaya.border_color = Color(0.36, 0.9, 1, 0.45)
-		gaya.set_border_width_all(1)
-		gaya.set_corner_radius_all(2)
-		slot.add_theme_stylebox_override("panel", gaya)
+	var per_baris: int = _slot_sebaris()
+	var jumlah_baris: int = _bilangan_baris_output()
+	for b in jumlah_baris:
+		var baris := HBoxContainer.new()
+		baris.name = "BarisOutput%d" % b
+		baris.add_theme_constant_override("separation", JARAK_SLOT_OUTPUT)
+		_bekas_output.add_child(baris)
+		_baris_output.append(baris)
+		for i in per_baris:
+			var indeks: int = b * per_baris + i
+			var slot := PanelContainer.new()
+			slot.name = "SlotHasil%d" % indeks
+			slot.custom_minimum_size = SAIZ_SLOT_OUTPUT
+			slot.mouse_filter = Control.MOUSE_FILTER_STOP
+			slot.tooltip_text = "Touch to take"
+			slot.gui_input.connect(_on_slot_hasil_input.bind(indeks))
+			var gaya := StyleBoxFlat.new()
+			gaya.bg_color = Color(0.043, 0.10, 0.15, 0.92)
+			gaya.border_color = Color(0.36, 0.9, 1, 0.45)
+			gaya.set_border_width_all(1)
+			gaya.set_corner_radius_all(2)
+			slot.add_theme_stylebox_override("panel", gaya)
 
-		var kandungan := Control.new()
-		kandungan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(kandungan)
+			var kandungan := Control.new()
+			kandungan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			slot.add_child(kandungan)
 
-		var ikon := TextureRect.new()
-		ikon.name = "IkonHasil"
-		ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		ikon.offset_left = 1.0
-		ikon.offset_top = 1.0
-		ikon.offset_right = -1.0
-		ikon.offset_bottom = -1.0
-		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		kandungan.add_child(ikon)
+			var ikon := TextureRect.new()
+			ikon.name = "IkonHasil"
+			ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			ikon.offset_left = 1.0
+			ikon.offset_top = 1.0
+			ikon.offset_right = -1.0
+			ikon.offset_bottom = -1.0
+			ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			kandungan.add_child(ikon)
 
-		var bil := Label.new()
-		bil.name = "BilanganHasil"
-		bil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		bil.offset_left = -14.0
-		bil.offset_top = -10.0
-		bil.offset_right = -1.0
-		bil.offset_bottom = 1.0
-		bil.add_theme_font_size_override("font_size", 6)
-		bil.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.07, 1))
-		bil.add_theme_constant_override("outline_size", 2)
-		bil.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		bil.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-		bil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		kandungan.add_child(bil)
+			var bil := Label.new()
+			bil.name = "BilanganHasil"
+			bil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+			bil.offset_left = -14.0
+			bil.offset_top = -10.0
+			bil.offset_right = -1.0
+			bil.offset_bottom = 1.0
+			bil.add_theme_font_size_override("font_size", 6)
+			bil.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.07, 1))
+			bil.add_theme_constant_override("outline_size", 2)
+			bil.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			bil.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			bil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			kandungan.add_child(bil)
 
-		# Slot kosong sentiasa kelihatan: ia bersedia menerima bahan atau hasil.
-		slot.visible = true
-		_baris_output.add_child(slot)
-		_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
+			# Slot kosong sentiasa kelihatan: ia bersedia menerima bahan atau hasil.
+			slot.visible = true
+			baris.add_child(slot)
+			_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
 
 # Masukkan satu produk atau bahan ke slot output (stack ikut id). Pulangkan
 # false bila semua slot penuh, supaya craft boleh berhenti tanpa kehilangan

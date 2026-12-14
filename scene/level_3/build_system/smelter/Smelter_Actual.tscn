@@ -51,7 +51,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="MenuUI" type="PanelContainer" parent="CanvasLayer/Pusat"]
-custom_minimum_size = Vector2(168, 296)
+custom_minimum_size = Vector2(264, 472)
 layout_mode = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI"]
@@ -463,7 +463,7 @@ script = ExtResource("9_cincin")
 
 [node name="Ruang" type="Control" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
 layout_mode = 2
-size_flags_vertical = 3
+size_flags_vertical = 1
 mouse_filter = 2
 
 [node name="BarisKuantiti" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
