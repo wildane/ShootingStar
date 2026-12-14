@@ -273,6 +273,11 @@ var _lapisan_pemain: int = -1
 var _mask_pemain: int = -1
 var _butang_board: Button = null
 var _butang_railgun: Button = null
+## Butang inventori kapal: muncul hanya semasa memandu, di bawah butang Exit.
+var _butang_inventori: Button = null
+## Panel inventori kapal (gaya vault) dan latar gelapnya.
+var _panel_inventori: PanelContainer = null
+var _latar_inventori: ColorRect = null
 ## Rail gun hidup atau mati. Butang toggle mengubah nilai ini.
 var _railgun_aktif: bool = true
 # Simpan keadaan UI terakhir supaya gaya butang tidak dibina semula tiap frame.
@@ -285,9 +290,20 @@ var _sedang_board: bool = false
 const IKON_BOARD: Texture2D = preload("res://scene/ui/board_icon.svg")
 const IKON_UNBOARD: Texture2D = preload("res://scene/ui/unboard_icon.svg")
 const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
+## Ikon butang inventori kapal: kotak berjejari cyan, gaya sama dengan ikon
+## board/unboard.
+const IKON_INVENTORI: Texture2D = preload("res://scene/ui/ship_inventory_icon.svg")
+const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+## Panel inventori kapal guna saiz panel vault/storage (264 x 472 px).
+const SAIZ_PANEL_INVENTORI := Vector2(264.0, 472.0)
+## Grid slot kosong dalam panel inventori (sama 5 x 4 dengan panel vault).
+const KOLUM_INVENTORI: int = 5
+const BARIS_INVENTORI: int = 4
+const SAIZ_SLOT_INVENTORI: float = 44.0
 const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
+const WARNA_INVENTORI := Color(0.37, 0.83, 1.0)
 const WARNA_REPAIR := Color(0.55, 0.92, 0.55)
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
@@ -352,6 +368,7 @@ func _ready() -> void:
 	add_child(_lapis)
 
 	_bina_butang_sisi()
+	_bina_panel_inventori()
 	_segarkan_butang()
 
 func _bina_menara() -> void:
@@ -414,8 +431,16 @@ func _bina_butang_sisi() -> void:
 	_lapis.add_child(kolum)
 
 	_butang_board = _buat_butang("ButangBoard", IKON_BOARD)
+	_butang_board.tooltip_text = "Board"
 	_butang_board.pressed.connect(_togol_board)
 	kolum.add_child(_butang_board)
+
+	# Inventori kapal: betul-betul DI BAWAH butang Exit semasa memandu.
+	_butang_inventori = _buat_butang("ButangInventori", IKON_INVENTORI)
+	_butang_inventori.tooltip_text = "Ship Inventory"
+	_butang_inventori.visible = false
+	_butang_inventori.pressed.connect(_togol_panel_inventori)
+	kolum.add_child(_butang_inventori)
 
 	_butang_railgun = _buat_butang("ButangRailgun", IKON_RAILGUN)
 	_butang_railgun.visible = false
@@ -529,8 +554,15 @@ func _segarkan_butang() -> void:
 		else:
 			_butang_board.visible = _dipandu or _ui_dekat
 			_butang_board.icon = IKON_UNBOARD if _dipandu else IKON_BOARD
+			_butang_board.tooltip_text = "Exit" if _dipandu else "Board"
 			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true)
 			_butang_board.disabled = false
+	if _butang_inventori != null and is_instance_valid(_butang_inventori):
+		_butang_inventori.visible = _dipandu and not _rosak
+		_letak_gaya(_butang_inventori, WARNA_INVENTORI, true)
+		# Kapal rosak: panel inventori ditutup supaya tidak tergantung terbuka.
+		if not _butang_inventori.visible:
+			_tutup_panel_inventori()
 	if _butang_railgun != null and is_instance_valid(_butang_railgun):
 		_butang_railgun.visible = _dipandu and not _rosak
 		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
@@ -540,6 +572,112 @@ func _segarkan_butang() -> void:
 	if _baris_tenaga != null and is_instance_valid(_baris_tenaga):
 		_baris_tenaga.visible = _dipandu
 	_kemas_kini_status()
+
+# ----------------------------------------------------------
+# INVENTORI KAPAL: IKON DI BAWAH EXIT + PANEL GAYA VAULT
+# ----------------------------------------------------------
+# Kapal belum ada bekas barang sendiri, jadi panel ini kosong: tajuk
+# "SHIP INVENTORY", grid slot kosong dan butang Close. Tiada logik pindah
+# barang (menunggu keputusan Wildan).
+func _bina_panel_inventori() -> void:
+	var lapis := CanvasLayer.new()
+	lapis.name = "LapisInventori"
+	# Di atas bar butang sisi (layer 10) supaya butang tidak tertutup panel.
+	lapis.layer = 12
+	add_child(lapis)
+
+	_latar_inventori = ColorRect.new()
+	_latar_inventori.name = "LatarInventori"
+	_latar_inventori.color = Color(0.0, 0.0, 0.0, 0.55)
+	_latar_inventori.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_latar_inventori.mouse_filter = Control.MOUSE_FILTER_STOP
+	_latar_inventori.visible = false
+	lapis.add_child(_latar_inventori)
+
+	_panel_inventori = PanelContainer.new()
+	_panel_inventori.name = "PanelInventori"
+	_panel_inventori.custom_minimum_size = SAIZ_PANEL_INVENTORI
+	_panel_inventori.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_panel_inventori.offset_left = -SAIZ_PANEL_INVENTORI.x * 0.5
+	_panel_inventori.offset_top = -SAIZ_PANEL_INVENTORI.y * 0.5
+	_panel_inventori.offset_right = SAIZ_PANEL_INVENTORI.x * 0.5
+	_panel_inventori.offset_bottom = SAIZ_PANEL_INVENTORI.y * 0.5
+	_panel_inventori.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel_inventori.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_panel_inventori.visible = false
+	TemaPerabot.pasang(_panel_inventori)
+	lapis.add_child(_panel_inventori)
+
+	var susun := VBoxContainer.new()
+	susun.name = "VBoxContainer"
+	susun.add_theme_constant_override("separation", 4)
+	_panel_inventori.add_child(susun)
+
+	var tajuk := Label.new()
+	tajuk.name = "Tajuk"
+	tajuk.text = "SHIP INVENTORY"
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tajuk.add_theme_font_size_override("font_size", 20)
+	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
+	susun.add_child(tajuk)
+
+	var nota := Label.new()
+	nota.name = "Nota"
+	nota.text = "The ship has no storage yet."
+	nota.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nota.add_theme_font_size_override("font_size", 9)
+	nota.add_theme_color_override("font_color", Color(0.6, 0.78, 0.88, 1.0))
+	susun.add_child(nota)
+
+	# Grid slot kosong, 5 kolum x 4 baris: sama susunan dengan panel vault.
+	var tengah := CenterContainer.new()
+	tengah.name = "TengahGrid"
+	tengah.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	susun.add_child(tengah)
+
+	var grid := GridContainer.new()
+	grid.name = "GridKapal"
+	grid.columns = KOLUM_INVENTORI
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
+	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tengah.add_child(grid)
+	for _i in KOLUM_INVENTORI * BARIS_INVENTORI:
+		grid.add_child(_slot_inventori_kosong())
+
+	var butang_tutup := Button.new()
+	butang_tutup.name = "ButangTutup"
+	butang_tutup.text = "Close"
+	butang_tutup.custom_minimum_size = Vector2(0.0, 30.0)
+	butang_tutup.pressed.connect(_tutup_panel_inventori)
+	susun.add_child(butang_tutup)
+
+func _slot_inventori_kosong() -> Panel:
+	var slot := Panel.new()
+	slot.custom_minimum_size = Vector2(SAIZ_SLOT_INVENTORI, SAIZ_SLOT_INVENTORI)
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.054, 0.145, 0.211, 0.8)
+	gaya.border_color = Color(0.36, 0.9, 1, 0.35)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	slot.add_theme_stylebox_override("panel", gaya)
+	return slot
+
+func _togol_panel_inventori() -> void:
+	if _panel_inventori == null:
+		return
+	var buka: bool = not _panel_inventori.visible
+	_panel_inventori.visible = buka
+	if _latar_inventori != null:
+		_latar_inventori.visible = buka
+	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)
+
+func _tutup_panel_inventori() -> void:
+	if _panel_inventori != null:
+		_panel_inventori.visible = false
+	if _latar_inventori != null:
+		_latar_inventori.visible = false
 
 # ----------------------------------------------------------
 # SENTUH BADAN KAPAL = NAIK
@@ -822,6 +960,7 @@ func _naik() -> void:
 func _keluar() -> void:
 	if _sedang_board:
 		return
+	_tutup_panel_inventori()
 	# Butang dron dibenarkan semula, tetapi dron kekal mati: pemain kena
 	# aktifkan semula sendiri.
 	_set_dron_dalam_kapal(false)
