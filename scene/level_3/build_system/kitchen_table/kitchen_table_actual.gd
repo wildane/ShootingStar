@@ -25,8 +25,8 @@ func _ready() -> void:
 		{
 			"nama": "Protein Drink",
 			"bahan": [
-				{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 3, "ikon": IKON_AIR},
-				{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 2, "ikon": LALUAN_FILLET},
+				{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": IKON_AIR},
+				{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": LALUAN_FILLET},
 			],
 			"keluaran": [
 				{"id": ID_PROTEIN, "nama": "Protein Drink", "kuantiti": 1, "ikon": IKON_PROTEIN, "scene_path": LALUAN_PROTEIN},

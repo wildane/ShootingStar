@@ -77,7 +77,7 @@ var senarai_resipi: Array[Dictionary] = [
 	{
 		"nama": "Water + Oxygen",
 		"bahan": [
-			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 5, "ikon": LALUAN_AIS},
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 2, "ikon": LALUAN_AIS},
 		],
 		"keluaran": [
 			{"id": ID_AIR, "nama": "Bottle of Water", "kuantiti": 1, "ikon": IKON_AIR, "scene_path": LALUAN_AIR},
@@ -481,6 +481,7 @@ func _rujuk_kad(nama_kad: String) -> Dictionary:
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan1/BilBahan1"),
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan2/BilBahan2"),
 		],
+		"wadah_bahan": get_node_or_null(isi + "/Kiri/Bawah/Bahan"),
 		"butang_kurang": get_node_or_null(isi + "/Kuantiti/Stepper/ButangKurang"),
 		"label_kuantiti": get_node_or_null(isi + "/Kuantiti/Stepper/LabelKuantiti"),
 		"butang_tambah": get_node_or_null(isi + "/Kuantiti/Stepper/ButangTambah"),
@@ -1088,6 +1089,17 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 	var resipi: Dictionary = senarai_resipi[indeks]
 	var bahan: Array = resipi["bahan"]
 	var keluaran: Array = resipi["keluaran"]
+
+	# Resipi satu bahan: ikon dan teks di tengah lajur bahan, jadi tiada ruang
+	# kosong di tempat bahan kedua. Dua bahan kekal rapat ke kiri.
+	var lajur_bahan: BoxContainer = kad.get("wadah_bahan")
+	if lajur_bahan != null and lajur_bahan.get_child_count() > 0:
+		var baris_bahan: BoxContainer = lajur_bahan.get_child(0) as BoxContainer
+		if baris_bahan != null:
+			if bahan.size() == 1:
+				baris_bahan.alignment = BoxContainer.ALIGNMENT_CENTER
+			else:
+				baris_bahan.alignment = BoxContainer.ALIGNMENT_BEGIN
 
 	for i in kad["slot_bahan"].size():
 		var wadah_bahan: Control = kad["slot_bahan"][i]
