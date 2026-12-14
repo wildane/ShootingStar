@@ -336,40 +336,26 @@ func _keluaran_resipi() -> Array:
 func _nama_keluaran() -> String:
 	return str(_keluaran_resipi()[0]["nama"])
 
-# Tajuk panel: tebal, glow biru di belakang teks, dan saiz 12.
-# Tiada fail fon dalam projek, jadi ketebalan dibuat dengan FontVariation.
+# Tajuk panel: fon biasa, tanpa tebal dan tanpa glow, saiz 12, di tengah.
+# Label glow lama dibuang jika ada, jadi tajuk hanya satu label bersih.
 func _pasang_gaya_tajuk() -> void:
 	var tajuk := menu_ui.get_node_or_null("VBoxContainer/Header/Tajuk") as Label
 	if tajuk == null:
 		return
-	var tebal := FontVariation.new()
-	tebal.base_font = tajuk.get_theme_font("font")
-	tebal.variation_embolden = 0.7
-	tajuk.add_theme_font_override("font", tebal)
+	var induk: Control = tajuk.get_parent()
+	var glow := induk.get_node_or_null("TajukGlow")
+	if glow:
+		induk.remove_child(glow)
+		glow.queue_free()
+	# Fon biasa: buang sebarang FontVariation tebal dan outline.
+	tajuk.remove_theme_font_override("font")
+	tajuk.remove_theme_color_override("font_outline_color")
 	tajuk.add_theme_font_size_override("font_size", 12)
 	tajuk.add_theme_color_override("font_color", Color(0.9, 0.98, 1, 1))
-	tajuk.add_theme_color_override("font_outline_color", Color(0.03, 0.09, 0.13, 1))
-	tajuk.add_theme_constant_override("outline_size", 1)
-
-	# Glow: label kedua di belakang tajuk, teks sama, outline biru tebal.
-	var induk: Control = tajuk.get_parent()
-	var glow := induk.get_node_or_null("TajukGlow") as Label
-	if glow == null:
-		glow = Label.new()
-		glow.name = "TajukGlow"
-		induk.add_child(glow)
-		induk.move_child(glow, tajuk.get_index())
-	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	glow.text = tajuk.text
-	glow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	glow.vertical_alignment = tajuk.vertical_alignment
-	glow.clip_text = true
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	glow.add_theme_font_override("font", tebal)
-	glow.add_theme_font_size_override("font_size", 12)
-	glow.add_theme_color_override("font_color", Color(0.37, 0.83, 1.0, 0.55))
-	glow.add_theme_color_override("font_outline_color", Color(0.37, 0.83, 1.0, 0.5))
-	glow.add_theme_constant_override("outline_size", 5)
+	tajuk.add_theme_constant_override("outline_size", 0)
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tajuk.clip_text = true
+	tajuk.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 
 # Tukar resipi hanya bila relau menganggur; perubahan ini juga mengemas kini
 # ikon bahan/keluaran pada menu.
