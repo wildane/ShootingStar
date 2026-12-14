@@ -18,12 +18,8 @@ const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 @onready var butang_tutup = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
 @onready var butang_demolish = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
 @onready var label_status = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/Header/LabelStatus")
-# Rujukan nod bagi setiap kad resipi (KadSteel, KadAir). Kad yang diklik jadi
-# resipi aktif; kad lain hanya tunjuk bahan + kiraan keluaran.
-@onready var label_kuantiti = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/BarisKuantiti/LabelKuantiti")
-@onready var label_maks = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/BarisKuantiti/LabelMaks")
-@onready var butang_kurang = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/BarisKuantiti/ButangKurang")
-@onready var butang_tambah = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/BarisKuantiti/ButangTambah")
+# Kawalan kuantiti dan butang Craft ada di dalam setiap kad resipi, jadi ia
+# dirujuk melalui kad_ui (lihat _rujuk_kad), bukan sebagai nod tetap.
 
 
 const MASA_LEBUR: float = 3.0
@@ -127,7 +123,6 @@ const KOTAK_SEBARIS: int = 5
 var _bekas_output: VBoxContainer = null
 ## Setiap baris ialah satu HBoxContainer berisi kotak output.
 var _baris_output: Array = []
-var butang_maks: Button = null
 # Kawalan halaman kad resipi (kiri/kanan + penanda halaman).
 var _butang_sebelum: Button = null
 var _butang_seterusnya: Button = null
@@ -153,8 +148,6 @@ func _ready() -> void:
 
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
-	if butang_kurang: butang_kurang.pressed.connect(_on_kurang_pressed)
-	if butang_tambah: butang_tambah.pressed.connect(_on_tambah_pressed)
 
 	if sprite:
 		_skala_asal = sprite.scale
@@ -166,7 +159,6 @@ func _ready() -> void:
 	_bina_bulatan()
 	_bina_panel_repair()
 	_bina_kotak_output()
-	_bina_butang_maks()
 	_kemas_kini_ui()
 	_kemas_kini_warna_visual()
 
@@ -195,16 +187,18 @@ func _pasang_gaya_kad() -> void:
 
 # Butang Craft dalam setiap baris: gaya emas seperti reference.
 func _gaya_craft(b: Button) -> void:
+	if b == null:
+		return
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.66, 0.49, 0.16, 1.0)
-	normal.border_color = Color(1.0, 0.86, 0.52, 1.0)
+	normal.bg_color = Color(0.12, 0.38, 0.72, 1.0)
+	normal.border_color = Color(0.45, 0.78, 1.0, 1.0)
 	normal.set_border_width_all(1)
 	normal.set_corner_radius_all(4)
 	normal.set_content_margin_all(2.0)
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color(0.8, 0.62, 0.22, 1.0)
+	hover.bg_color = Color(0.18, 0.5, 0.88, 1.0)
 	var pressed := normal.duplicate() as StyleBoxFlat
-	pressed.bg_color = Color(0.5, 0.36, 0.11, 1.0)
+	pressed.bg_color = Color(0.08, 0.28, 0.55, 1.0)
 	var disabled := normal.duplicate() as StyleBoxFlat
 	disabled.bg_color = Color(0.12, 0.15, 0.19, 1.0)
 	disabled.border_color = Color(0.34, 0.4, 0.46, 0.7)
@@ -216,9 +210,9 @@ func _gaya_craft(b: Button) -> void:
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("disabled", disabled)
 	b.add_theme_stylebox_override("focus", fokus)
-	b.add_theme_color_override("font_color", Color(0.06, 0.05, 0.02, 1.0))
-	b.add_theme_color_override("font_hover_color", Color(0.04, 0.03, 0.01, 1.0))
-	b.add_theme_color_override("font_pressed_color", Color(1, 0.97, 0.9, 1.0))
+	b.add_theme_color_override("font_color", Color(0.94, 0.98, 1.0, 1.0))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1.0))
+	b.add_theme_color_override("font_pressed_color", Color(0.86, 0.95, 1.0, 1.0))
 	b.add_theme_color_override("font_disabled_color", Color(0.42, 0.48, 0.54, 1.0))
 
 # Panel baiki: bahan repair + butang Repair di atas senarai resipi.
@@ -301,6 +295,18 @@ func _sedia_kad() -> void:
 		var butang: Button = kad_ui[i]["butang_craft"]
 		if butang:
 			butang.pressed.connect(_on_craft_baris.bind(i))
+		var kurang: Button = kad_ui[i]["butang_kurang"]
+		if kurang:
+			kurang.pressed.connect(_on_kurang_kad.bind(i))
+		var tambah: Button = kad_ui[i]["butang_tambah"]
+		if tambah:
+			tambah.pressed.connect(_on_tambah_kad.bind(i))
+		var maks: Button = kad_ui[i]["butang_maks"]
+		if maks:
+			maks.pressed.connect(_on_maks_kad.bind(i))
+		var batal: Button = kad_ui[i]["butang_cancel"]
+		if batal:
+			batal.pressed.connect(_on_cancel_kad.bind(i))
 	_bina_kawalan_halaman()
 	_kemas_halaman_resipi()
 
@@ -364,39 +370,33 @@ func _kemas_halaman_resipi() -> void:
 
 func _rujuk_kad(nama_kad: String) -> Dictionary:
 	var akar: String = "CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/%s" % nama_kad
+	var isi: String = akar + "/VBox"
 	return {
 		"panel": get_node_or_null(akar),
-		"nama": get_node_or_null(akar + "/HBox/Tengah/NamaResipi"),
+		"nama": get_node_or_null(isi + "/BarisAtas/NamaResipi"),
+		"label_keluaran": get_node_or_null(isi + "/BarisAtas/BilKeluaran"),
+		"ikon_keluaran": get_node_or_null(isi + "/BarisAtas/IkonHasil"),
 		"slot_bahan": [
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan1"),
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan2"),
+			get_node_or_null(isi + "/BarisBahan/Bahan1"),
+			get_node_or_null(isi + "/BarisBahan/Bahan2"),
 		],
 		"ikon_bahan": [
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan1/IkonBahan1"),
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan2/IkonBahan2"),
+			get_node_or_null(isi + "/BarisBahan/Bahan1/IkonBahan1"),
+			get_node_or_null(isi + "/BarisBahan/Bahan2/IkonBahan2"),
 		],
 		"label_bahan": [
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan1/Lencana1/BilBahan1"),
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan2/Lencana2/BilBahan2"),
+			get_node_or_null(isi + "/BarisBahan/Bahan1/BilBahan1"),
+			get_node_or_null(isi + "/BarisBahan/Bahan2/BilBahan2"),
 		],
-		"lencana_bahan": [
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan1/Lencana1"),
-			get_node_or_null(akar + "/HBox/Tengah/Bahan/Bahan2/Lencana2"),
-		],
-		"slot_keluaran": [
-			get_node_or_null(akar + "/HBox/Kiri"),
-			null,
-		],
-		"ikon_keluaran": [
-			get_node_or_null(akar + "/HBox/Kiri/Bingkai/IkonKeluaran"),
-			null,
-		],
-		"label_keluaran": [
-			get_node_or_null(akar + "/HBox/Kiri/Lencana/LabelLencana"),
-			null,
-		],
-		"butang_craft": get_node_or_null(akar + "/HBox/ButangCraftBaris"),
-		"kemajuan": null,
+		"butang_kurang": get_node_or_null(isi + "/BarisKuantiti/ButangKurang"),
+		"label_kuantiti": get_node_or_null(isi + "/BarisKuantiti/LabelKuantiti"),
+		"butang_tambah": get_node_or_null(isi + "/BarisKuantiti/ButangTambah"),
+		"label_maks": get_node_or_null(isi + "/BarisKuantiti/LabelMaks"),
+		"butang_maks": get_node_or_null(isi + "/ButangMaks"),
+		"butang_craft": get_node_or_null(isi + "/ButangCraftBaris"),
+		"baris_craft": get_node_or_null(isi + "/BarisCraft"),
+		"bar_kemajuan": get_node_or_null(isi + "/BarisCraft/BarKemajuan"),
+		"butang_cancel": get_node_or_null(isi + "/BarisCraft/ButangCancel"),
 	}
 
 func _on_kad_input(event: InputEvent, indeks: int) -> void:
@@ -412,7 +412,7 @@ func _gaya_kad(dipilih: bool) -> StyleBoxFlat:
 	gaya.border_color = Color(0.45, 0.92, 1, 0.95) if dipilih else Color(0.2, 0.4, 0.5, 0.55)
 	gaya.set_border_width_all(1)
 	gaya.set_corner_radius_all(3)
-	gaya.set_content_margin_all(8.0)
+	gaya.set_content_margin_all(4.0)
 	return gaya
 
 func _kemas_bingkai_kad() -> void:
@@ -484,25 +484,59 @@ func _unit_dari_output() -> int:
 # Berapa unit boleh dilebur dengan bahan dalam beg + Storage sekarang. Nilai
 # ini dipakai oleh label "max" dan butang Max.
 func _maks_unit() -> int:
+	return _maks_unit_resipi(resipi_semasa)
+
+# Sama seperti _maks_unit, tetapi untuk kad tertentu (setiap kad ada butang Max).
+func _maks_unit_resipi(indeks: int) -> int:
+	if indeks < 0 or indeks >= senarai_resipi.size():
+		return 0
 	var maks: int = 99
-	for bahan in _bahan_resipi():
+	for bahan in senarai_resipi[indeks]["bahan"]:
 		var perlu: int = maxi(1, int(bahan["kuantiti"]))
 		maks = mini(maks, int(floor(float(_bilangan_bahan(bahan["id"])) / float(perlu))))
 	return maxi(0, maks)
 
-func _on_kurang_pressed() -> void:
+# Tukar kad yang dipilih tanpa resipi terpilih berubah diam-diam.
+func _jadikan_aktif(indeks: int) -> bool:
 	if sedang_lebur:
+		return indeks == resipi_semasa
+	indeks = clampi(indeks, 0, senarai_resipi.size() - 1)
+	if indeks != resipi_semasa:
+		resipi_semasa = indeks
+		kuantiti_pilihan = 1
+		_reset_paparan_batch()
+		_bingkai_resipi = -1
+		_kemas_bingkai_kad()
+	return true
+
+func _on_kurang_kad(indeks: int) -> void:
+	if not _jadikan_aktif(indeks):
 		return
 	kuantiti_pilihan = maxi(1, kuantiti_pilihan - 1)
 	_reset_paparan_batch()
 	_kemas_kini_ui()
 
-func _on_tambah_pressed() -> void:
-	if sedang_lebur:
+func _on_tambah_kad(indeks: int) -> void:
+	if not _jadikan_aktif(indeks):
 		return
 	kuantiti_pilihan = mini(99, kuantiti_pilihan + 1)
 	_reset_paparan_batch()
 	_kemas_kini_ui()
+
+# Butang Max dalam kad: kuantiti = kitaran paling banyak yang bahan kad itu
+# benarkan sekarang.
+func _on_maks_kad(indeks: int) -> void:
+	if not _jadikan_aktif(indeks):
+		return
+	kuantiti_pilihan = clampi(_maks_unit_resipi(indeks), 1, 99)
+	_reset_paparan_batch()
+	_kemas_kini_ui()
+
+# Butang Cancel dalam kad: hentikan batch serta-merta.
+func _on_cancel_kad(indeks: int) -> void:
+	if not sedang_lebur or indeks != resipi_semasa:
+		return
+	_batalkan_kitaran("Cancelled")
 
 # ==========================================================
 # SIMPAN / MUAT STATE LEBUR
@@ -840,19 +874,7 @@ func _kemas_kini_ui() -> void:
 		# Cincin di atas relau ikut ikon keluaran resipi yang dipilih.
 		_bulatan.tekstur = _muat_ikon(str(_keluaran_resipi()[0]["ikon"]))
 
-	if label_kuantiti:
-		# Sama asas dengan paparan bahan: semasa lebur ia bilangan unit yang
-		# tinggal, supaya kuantiti × resipi sepadan dengan nombor keperluan.
-		label_kuantiti.text = str(unit_paparan)
-	if label_maks:
-		# Nilai sebenar yang bahan benarkan, bukan 99 tetap.
-		label_maks.text = "max %d" % maks
-	if butang_kurang:
-		butang_kurang.disabled = sedang_lebur or kuantiti_pilihan <= 1
-	if butang_tambah:
-		butang_tambah.disabled = sedang_lebur or kuantiti_pilihan >= 99
-	if butang_maks:
-		butang_maks.disabled = sedang_lebur or maks <= 1
+	_kemas_kawalan_kad(maks)
 
 	if label_status:
 		if not _pesan_sementara.is_empty():
@@ -875,22 +897,6 @@ func _kemas_kini_ui() -> void:
 			label_status.text = "Idle"
 			label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
 
-	for i in kad_ui.size():
-		var butang: Button = kad_ui[i]["butang_craft"]
-		if butang == null:
-			continue
-		var aktif: bool = i == resipi_semasa
-		if sedang_lebur:
-			if aktif:
-				butang.text = "Stopping" if _berhenti_selepas_unit else "Stop"
-				butang.disabled = _berhenti_selepas_unit
-			else:
-				butang.text = "Craft"
-				butang.disabled = true
-		else:
-			butang.text = "Craft"
-			butang.disabled = (not has_power) or (not _bahan_cukup_resipi(i)) or REPAIR.rosak(self)
-
 	_kemas_progres()
 	_kemas_kini_hasil()
 
@@ -899,31 +905,59 @@ func _kemas_kini_ui() -> void:
 # cincin (teks kosong = lukis tiada apa-apa).
 func _kemas_progres(nisbah: float = 0.0) -> void:
 	var jumlah: int = maxi(1, _jumlah_batch if _jumlah_batch > 0 else kuantiti_pilihan)
-	var teks: String = ""
 	var nilai: float = 0.0
+	var teks: String = ""
 	if sedang_lebur:
+		# Kemajuan keseluruhan batch: unit siap + pecahan unit semasa.
+		var pecahan: float = clampf(nisbah, 0.0, 1.0)
+		nilai = clampf((float(_unit_selesai) + pecahan) / float(jumlah), 0.0, 1.0) * 100.0
 		teks = "%d/%d" % [mini(_unit_selesai + 1, jumlah), jumlah]
-		nilai = clampf(nisbah, 0.0, 1.0)
 
-	# Hanya kad aktif tunjuk cincin, dan hanya semasa melebur.
 	for i in kad_ui.size():
-		var cincin = kad_ui[i]["kemajuan"]
-		if cincin:
-			if i == resipi_semasa:
-				cincin.set_kemajuan(nilai, teks)
-			else:
-				cincin.set_kemajuan(0.0, "")
+		var bar: ProgressBar = kad_ui[i]["bar_kemajuan"]
+		if bar:
+			bar.value = nilai if i == resipi_semasa else 0.0
 	if _bulatan:
 		_bulatan.visible = sedang_lebur
 		var teks_bulatan: String = teks if sedang_lebur else "0/%d" % kuantiti_pilihan
-		_bulatan.set_kemajuan(nilai, teks_bulatan)
+		_bulatan.set_kemajuan(clampf(nisbah, 0.0, 1.0) if sedang_lebur else 0.0, teks_bulatan)
 
-# Kosongkan cincin kemajuan semua kad (mula/henti unit).
+# Kosongkan bar kemajuan semua kad (mula/henti unit).
 func _kosongkan_bar_kad() -> void:
 	for kad in kad_ui:
-		var cincin = kad["kemajuan"]
-		if cincin:
-			cincin.set_kemajuan(0.0, "")
+		var bar: ProgressBar = kad["bar_kemajuan"]
+		if bar:
+			bar.value = 0.0
+
+# Kawalan dalam setiap kad: baris - n +, teks max, butang Max, butang Craft.
+# Kad yang sedang memproses tunjuk bar kemajuan + Cancel dalam tempat Craft.
+func _kemas_kawalan_kad(maks_aktif: int) -> void:
+	for i in kad_ui.size():
+		var kad: Dictionary = kad_ui[i]
+		var aktif: bool = i == resipi_semasa
+		var kuantiti: int = kuantiti_pilihan if aktif else 1
+		var maks_kad: int = _maks_unit_resipi(i) if not sedang_lebur else maks_aktif
+		if kad["label_kuantiti"]:
+			kad["label_kuantiti"].text = str(kuantiti)
+		if kad["label_maks"]:
+			kad["label_maks"].text = "max %d" % maks_kad
+		if kad["butang_kurang"]:
+			kad["butang_kurang"].disabled = sedang_lebur or kuantiti <= 1
+		if kad["butang_tambah"]:
+			kad["butang_tambah"].disabled = sedang_lebur or kuantiti >= 99
+		if kad["butang_maks"]:
+			kad["butang_maks"].disabled = sedang_lebur or maks_kad <= 1
+
+		var memproses: bool = sedang_lebur and aktif
+		if kad["butang_craft"]:
+			kad["butang_craft"].visible = not memproses
+			if sedang_lebur:
+				kad["butang_craft"].disabled = true
+			else:
+				kad["butang_craft"].text = "Craft"
+				kad["butang_craft"].disabled = (not has_power) or (not _bahan_cukup_resipi(i)) or REPAIR.rosak(self)
+		if kad["baris_craft"]:
+			kad["baris_craft"].visible = memproses
 
 func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 	if indeks < 0 or indeks >= kad_ui.size() or indeks >= senarai_resipi.size():
@@ -947,55 +981,24 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 			kad["ikon_bahan"][i].texture = ikon
 		var ada_bahan: int = _bilangan_bahan(str(data_bahan["id"])) + _bilangan_output(str(data_bahan["id"]))
 		var perlu_bahan: int = int(data_bahan["kuantiti"]) * unit_paparan
-		_tulis_bilangan(kad["label_bahan"][i], ada_bahan, perlu_bahan, indeks == resipi_semasa)
-		_warna_lencana(kad["lencana_bahan"][i], ada_bahan >= perlu_bahan)
+		_tulis_bilangan(kad["label_bahan"][i], ada_bahan, perlu_bahan)
 
-	for i in kad["slot_keluaran"].size():
-		var wadah_keluar: Control = kad["slot_keluaran"][i]
-		if wadah_keluar == null:
-			continue
-		if i >= keluaran.size():
-			wadah_keluar.visible = false
-			continue
-		wadah_keluar.visible = true
-		var data_keluaran: Dictionary = keluaran[i]
-		var ikon_keluar: Texture2D = _muat_ikon(str(data_keluaran["ikon"]))
-		if ikon_keluar and kad["ikon_keluaran"][i]:
-			kad["ikon_keluaran"][i].texture = ikon_keluar
-		if kad["label_keluaran"][i]:
-			kad["label_keluaran"][i].text = str(_bilangan_bahan(str(data_keluaran["id"])))
+	if kad["ikon_keluaran"] and not keluaran.is_empty():
+		var ikon_keluar: Texture2D = _muat_ikon(str(keluaran[0]["ikon"]))
+		if ikon_keluar:
+			kad["ikon_keluaran"].texture = ikon_keluar
+	if kad["label_keluaran"] and not keluaran.is_empty():
+		kad["label_keluaran"].text = str(_bilangan_bahan(str(keluaran[0]["id"])))
 
 	if kad["nama"]:
 		kad["nama"].text = str(resipi["nama"])
 
-# Warna lencana bahan: merah bila bahan tidak cukup, biru gelap bila cukup.
-func _warna_lencana(lencana: PanelContainer, cukup: bool) -> void:
-	if lencana == null:
-		return
-	var gaya := StyleBoxFlat.new()
-	if cukup:
-		gaya.bg_color = Color(0.05, 0.16, 0.21, 0.98)
-		gaya.border_color = Color(0.35, 0.7, 0.82, 0.9)
-	else:
-		gaya.bg_color = Color(0.44, 0.1, 0.12, 0.98)
-		gaya.border_color = Color(0.95, 0.38, 0.38, 0.95)
-	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(4)
-	gaya.content_margin_left = 2.0
-	gaya.content_margin_right = 2.0
-	lencana.add_theme_stylebox_override("panel", gaya)
-
-func _tulis_bilangan(label: Label, ada: int, perlu: int, aktif: bool = true) -> void:
+# Teks bahan tanpa kotak: "perlu/tersedia", cth. "2/1088". Merah bila kurang.
+func _tulis_bilangan(label: Label, ada: int, perlu: int) -> void:
 	if label == null:
 		return
-	# Lencana kecil hanya tunjuk kuantiti yang diperlukan, cth. "5".
-	label.text = str(perlu)
-	if aktif and sedang_lebur:
-		label.add_theme_color_override("font_color", WARNA_SEDANG)
-	elif ada >= perlu:
-		label.add_theme_color_override("font_color", WARNA_CUKUP)
-	else:
-		label.add_theme_color_override("font_color", WARNA_KURANG)
+	label.text = "%d/%d" % [perlu, ada]
+	label.add_theme_color_override("font_color", WARNA_KURANG if ada < perlu else WARNA_MAKLUMAT)
 
 # ==========================================================
 # INVENTORI PERABOT (HASIL CRAFT)
@@ -1165,28 +1168,6 @@ func _ambil_hasil(indeks: int) -> void:
 	_kemas_kini_ui()
 
 # Butang Max: terus set kuantiti ke maksimum yang bahan benarkan.
-func _bina_butang_maks() -> void:
-	if menu_ui == null:
-		return
-	var baris := menu_ui.get_node_or_null("VBoxContainer/BarisKuantiti")
-	if baris == null:
-		return
-	butang_maks = Button.new()
-	butang_maks.name = "ButangMaks"
-	butang_maks.custom_minimum_size = Vector2(26, 18)
-	butang_maks.add_theme_font_size_override("font_size", 7)
-	butang_maks.text = "Max"
-	butang_maks.pressed.connect(_on_maks_pressed)
-	baris.add_child(butang_maks)
-
-func _on_maks_pressed() -> void:
-	if sedang_lebur:
-		return
-	# Max = kitaran paling banyak yang bahan benarkan ketika ini.
-	kuantiti_pilihan = clampi(_maks_unit(), 1, 99)
-	_reset_paparan_batch()
-	_kemas_kini_ui()
-
 # ==========================================================
 # SISTEM KUASA
 # ==========================================================
