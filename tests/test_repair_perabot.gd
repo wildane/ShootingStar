@@ -214,9 +214,9 @@ func _jalan() -> void:
 
 	# --- 9. Menu setiap perabot: panel Repair ada, butang craft mati bila rosak ---
 	var senarai_menu: Array = [
-		{"nama": "Kitchen", "laluan": "res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn", "panel": "CanvasLayer/Pusat/MenuUI/VBoxContainer/PanelRepair", "kemas": "_kemas_kini_ui", "butang": "CanvasLayer/Pusat/MenuUI/VBoxContainer/ButangCraft"},
-		{"nama": "Smelter", "laluan": "res://scene/level_3/build_system/smelter/Smelter_Actual.tscn", "panel": "CanvasLayer/Pusat/MenuUI/VBoxContainer/PanelRepair", "kemas": "_kemas_kini_ui", "butang": "CanvasLayer/Pusat/MenuUI/VBoxContainer/ButangCraft"},
-		{"nama": "Fabricator", "laluan": "res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn", "panel": "CanvasLayer/MenuUI/VBoxContainer/PanelRepair", "kemas": "_kemas_kini_craft", "butang": "CanvasLayer/MenuUI/VBoxContainer/KandunganCraftDron/ButangCraft"},
+		{"nama": "Kitchen", "laluan": "res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn", "panel": "CanvasLayer/Pusat/MenuUI/VBoxContainer/PanelRepair", "kemas": "_kemas_kini_ui", "butang": "CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/ButangCraftBaris"},
+		{"nama": "Smelter", "laluan": "res://scene/level_3/build_system/smelter/Smelter_Actual.tscn", "panel": "CanvasLayer/Pusat/MenuUI/VBoxContainer/PanelRepair", "kemas": "_kemas_kini_ui", "butang": "CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/ButangCraftBaris"},
+		{"nama": "Fabricator", "laluan": "res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn", "panel": "CanvasLayer/Pusat/MenuUI/VBoxContainer/PanelRepair", "kemas": "_kemas_kini_ui", "butang": "CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/ButangCraftBaris"},
 		{"nama": "Research", "laluan": "res://scene/level_3/build_system/research_table/ResearchTable_Actual.tscn", "panel": "CanvasLayer/MenuUI/VBoxContainer/PanelRepair", "kemas": "_segarkan_repair", "butang": ""},
 		{"nama": "Charging", "laluan": "res://scene/level_3/build_system/ChargingStation/ChargingStationActual.tscn", "panel": "CanvasLayer/MenuUI/VBoxContainer/PanelRepair", "kemas": "_segarkan_repair", "butang": ""},
 		{"nama": "Solar", "laluan": "res://scene/level_3/build_system/SolarModule/SolarModuleActual.tscn", "panel": "CanvasLayer/MenuUI/VBoxContainer/PanelRepair", "kemas": "_segarkan_repair", "butang": ""},

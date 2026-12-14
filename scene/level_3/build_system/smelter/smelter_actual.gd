@@ -106,6 +106,9 @@ var senarai_resipi: Array[Dictionary] = [
 	},
 ]
 var resipi_semasa: int = 0
+# Nama stesen untuk dialog. Kitchen dan Fabricator guna skrip ini sebagai asas,
+# jadi setiap stesen boleh tukar nama tanpa ubah kod lain.
+var nama_stesen: String = "Smelter"
 # Panel baiki di atas senarai resipi (kelihatan hanya bila relau rosak).
 var _panel_repair = null
 # Ikon dimuatkan sekali sahaja (laluan -> tekstur) dan diguna semula oleh menu,
@@ -1423,7 +1426,7 @@ func kos_bina() -> Array:
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
-	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Smelter?", "Demolish", _roboh_sekarang)
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish %s?" % nama_stesen, "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
 	# Relau yang rosak dirobohkan tanpa pulangan bahan langsung.
