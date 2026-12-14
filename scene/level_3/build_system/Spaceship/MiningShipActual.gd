@@ -26,14 +26,51 @@ const WARNA_ALAT_LOMBONG := Color(0.37, 0.83, 1.0, 1.0)
 ## Mayat mob ada kumpulan sendiri ("Mayat") dan TIDAK disenaraikan di sini.
 const KUMPULAN_LOMBONG: Array[String] = ["Meteorit", "BatuLombong"]
 
+## Gegaran kecil badan kapal semasa gerudi mengetuk (px).
+const GEGAR_LOMBONG: float = 0.9
+
+## Gerudi berpusing di hadapan kapal. Ia menyala glow biru dan berputar
+## semasa melombong, dan hilang bila alat dimatikan atau objek hilang.
+class GerudiBerputar:
+	extends Node2D
+
+	const WARNA := Color(0.37, 0.83, 1.0, 1.0)
+	var hidup: bool = false
+	var _masa: float = 0.0
+	var _sudut: float = 0.0
+
+	func _ready() -> void:
+		z_index = 1
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		if not hidup:
+			return
+		_masa += delta
+		_sudut += delta * 16.0
+		queue_redraw()
+
+	func _draw() -> void:
+		if not hidup:
+			return
+		# Glow biru berdenyut di sekeliling mata gerudi.
+		var denyut: float = 0.75 + 0.25 * sin(_masa * 12.0)
+		draw_circle(Vector2.ZERO, 8.0, Color(WARNA.r, WARNA.g, WARNA.b, 0.16 * denyut))
+		draw_circle(Vector2.ZERO, 5.5, Color(WARNA.r, WARNA.g, WARNA.b, 0.30 * denyut))
+		# Mata gerudi: tiga bilah yang berpusing.
+		for i in 3:
+			var sudut: float = _sudut + TAU * float(i) / 3.0
+			draw_line(Vector2.ZERO, Vector2(cos(sudut), sin(sudut)) * 6.0,
+				Color(0.62, 0.94, 1.0, 0.95), 1.8)
+		draw_circle(Vector2.ZERO, 1.8, Color(1.0, 1.0, 1.0, 0.95))
+
 @export_group("Alat Melombong")
 ## Jarak dekat dari pusat kapal ke pusat objek lombong (px). Objek di luar
 ## jarak ini tidak dilombong.
 @export var jarak_lombong: float = 64.0
-## Selang antara dua ketukan gerudi (saat). Meteorit projek ini menerima satu
-## ketukan setiap 1.0 saat semasa pemain melombong, jadi 0.6 saat menjadikan
-## kapal lombong lebih pantas sedikit.
-@export var sela_lombong: float = 0.6
+## Selang antara dua ketukan gerudi (saat). Satu ketukan = satu popup "+1"
+## dan satu drop. 0.5 saat = dua popup sesaat.
+@export var sela_lombong: float = 0.5
 ## HP objek yang ditolak setiap ketukan.
 @export var kerosakan_lombong: int = 1
 
@@ -45,10 +82,24 @@ var _ui_alat: bool = false
 ## Objek lombong yang sedang diketuk gerudi.
 var _sasaran_lombong: Node2D = null
 var _masa_lombong: float = 0.0
+## Gerudi berpusing di hadapan kapal (rupa sahaja, tiada fizik).
+var _gerudi: GerudiBerputar = null
 
 # ----------------------------------------------------------
-# Rupa: PNG sendiri
+# Rupa: PNG sendiri + gerudi berpusing di hadapan
 # ----------------------------------------------------------
+## Gerudi dipasang selepas badan kapal dibina oleh induk.
+func _ready() -> void:
+	super()
+	if _badan == null or not is_instance_valid(_badan):
+		return
+	_gerudi = GerudiBerputar.new()
+	_gerudi.name = "Gerudi"
+	# Hadapan kapal ialah -Y dalam ruang badan kapal.
+	_gerudi.position = Vector2(0.0, -17.0)
+	_badan.add_child(_gerudi)
+
+
 func _tekstur_kapal() -> Texture2D:
 	return TEKSTUR_LOMBONG
 
@@ -92,6 +143,7 @@ func _matikan_senjata() -> void:
 	_ui_alat = false
 	_sasaran_lombong = null
 	_masa_lombong = 0.0
+	_set_gerudi_aktif(false)
 
 
 ## Alat dimatikan bila pemain keluar dari kapal, sama seperti rail gun berhenti.
@@ -99,6 +151,7 @@ func _senjata_dilepas() -> void:
 	_alat_aktif = false
 	_sasaran_lombong = null
 	_masa_lombong = 0.0
+	_set_gerudi_aktif(false)
 
 
 func _togol_alat_lombong() -> void:
@@ -106,6 +159,7 @@ func _togol_alat_lombong() -> void:
 	if not _alat_aktif:
 		_sasaran_lombong = null
 		_masa_lombong = 0.0
+		_set_gerudi_aktif(false)
 	_segarkan_butang()
 	if _alat_aktif:
 		Sfx.mainkan("railgun_on", -6.0)
@@ -118,9 +172,10 @@ func _togol_alat_lombong() -> void:
 ## Setiap bingkai fizik: cari objek lombong terdekat dalam jarak, kemudian
 ## ketuk gerudi setiap `sela_lombong` saat. Bila alat mati, tiada lombong.
 func _kemas_kini_senjata(delta: float) -> void:
-	if not _alat_aktif or _rosak:
+	if not _alat_aktif or _rosak or not _dipandu:
 		_sasaran_lombong = null
 		_masa_lombong = 0.0
+		_set_gerudi_aktif(false)
 		return
 	var calon := _cari_bahan_lombong()
 	if calon != _sasaran_lombong:
@@ -128,7 +183,11 @@ func _kemas_kini_senjata(delta: float) -> void:
 		_masa_lombong = 0.0
 	if _sasaran_lombong == null or not is_instance_valid(_sasaran_lombong):
 		_sasaran_lombong = null
+		_set_gerudi_aktif(false)
 		return
+	# Gerudi menyala, berputar dan kapal bergegar sedikit semasa melombong.
+	_set_gerudi_aktif(true)
+	_gegar_badan(GEGAR_LOMBONG)
 	_masa_lombong += delta
 	while _masa_lombong >= sela_lombong and is_instance_valid(_sasaran_lombong):
 		_masa_lombong -= sela_lombong
@@ -137,6 +196,25 @@ func _kemas_kini_senjata(delta: float) -> void:
 
 ## Objek lombong terdekat dalam jarak_lombong. Hanya kumpulan lombong yang
 ## disemak, jadi mob hidup dan mayat mob tidak pernah jadi sasaran.
+## Gegaran kecil badan kapal semasa gerudi mengetuk.
+func _gegar_badan(kekuatan: float) -> void:
+	if _badan == null or not is_instance_valid(_badan):
+		return
+	_badan.position = Vector2(randf_range(-kekuatan, kekuatan),
+		randf_range(-kekuatan, kekuatan))
+
+
+## Hidupkan atau matikan rupa gerudi. Bila mati, kedudukan badan dipulihkan.
+func _set_gerudi_aktif(aktif: bool) -> void:
+	if _gerudi != null and is_instance_valid(_gerudi):
+		_gerudi.hidup = aktif
+		_gerudi.queue_redraw()
+	if aktif:
+		return
+	if _badan != null and is_instance_valid(_badan):
+		_badan.position = Vector2.ZERO
+
+
 func _cari_bahan_lombong() -> Node2D:
 	var terdekat: Node2D = null
 	var jarak_terdekat: float = jarak_lombong
@@ -177,14 +255,14 @@ func _ketuk_sasaran() -> void:
 	if baki > 0:
 		return
 	# Objek pecah: meteorit guna destroy(), batu lombong guna hancur().
-	var titik: Vector2 = sasaran.global_position
+	# Tiada serpihan dan tiada popup "Batu pecah": objek terus hilang.
 	if sasaran.has_method("destroy"):
 		sasaran.call("destroy")
 	elif sasaran.has_method("hancur"):
 		sasaran.call("hancur")
 	_sasaran_lombong = null
 	_masa_lombong = 0.0
-	DropComponent.tunjuk_popup_terapung(null, "Batu pecah", titik, self)
+	_set_gerudi_aktif(false)
 
 
 ## Hasil lombong masuk inventori KAPAL ini, bukan beg pemain. Item dipilih

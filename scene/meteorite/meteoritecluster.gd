@@ -13,7 +13,8 @@ var max_radius: float = 300.0
 var global_center_position: Vector2 = Vector2.ZERO
 
 # Pembolehubah untuk Mekanik Perlombongan (Mining HP)
-var hp: int = 5
+# 10 ketukan = 10 drop setiap meteorit (satu drop setiap ketukan).
+var hp: int = 10
 var is_being_mined: bool = false
 var mine_timer: float = 0.0
 
@@ -22,7 +23,7 @@ var mine_timer: float = 0.0
 var jumlah_dilombong: int = 0
 
 # Retak yang muncul sikit-sikit bila HP berkurang
-var hp_maks: int = 5
+var hp_maks: int = 10
 var _keretakan: Array[Sprite2D] = []
 
 # Gegaran sikit masa sedang dilombong (dan sentakan kecil setiap ketukan)
@@ -171,10 +172,9 @@ func _on_objek_keluar(target: Node2D) -> void:
 func destroy() -> void:
 	print("Sistem Meteor: Meteor hancur!")
 	Sfx.mainkan_di("pecah", global_position, -3.0)
-	
-	# Peledakan serpihan sebelum hilang
-	_serpihan_letup()
-	
+
+	# Tiada serpihan atau pecahan: meteor terus hilang bila HP habis.
+
 	# Pembersihan metadata keselamatan
 	var players = get_tree().get_nodes_in_group("Player")
 	for p in players:

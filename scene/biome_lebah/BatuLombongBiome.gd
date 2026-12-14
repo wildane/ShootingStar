@@ -128,10 +128,10 @@ func _kilat() -> void:
 		_spark.visible = true
 
 
-## Batu pecah. Tiada item dijatuhkan (drop kosong).
+## Batu hancur. Tiada item dijatuhkan (drop kosong) dan tiada serpihan:
+## batu terus hilang bila HP habis.
 func hancur() -> void:
 	Sfx.mainkan_di("pecah", global_position, -3.0)
-	_serpihan_letup()
 	_lepas_pemain()
 	queue_free()
 

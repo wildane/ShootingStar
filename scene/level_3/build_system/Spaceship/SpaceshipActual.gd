@@ -614,15 +614,18 @@ func _segarkan_butang() -> void:
 	if _butang_board != null and is_instance_valid(_butang_board):
 		if _rosak:
 			# Kapal rosak: butang naik bertukar jadi butang repair, dan hanya
-			# muncul bila pemain dekat.
-			_butang_board.visible = _ui_dekat
+			# muncul bila pemain dekat dan tiada kapal lain yang dipandu.
+			_butang_board.visible = _ui_dekat and not _pemain_dalam_kapal_lain()
 			_butang_board.icon = IKON_REPAIR
 			_letak_gaya(_butang_board, WARNA_REPAIR, not _membaiki)
 			_butang_board.disabled = _membaiki
 		else:
 			# Hanya kapal TERDEKAT tunjuk butang Board, supaya dua kapal
 			# berdekatan tidak bertindih butang dan ikon ikut kapal terdekat.
-			_butang_board.visible = _dipandu or _ui_terdekat
+			# Bila pemain sudah dalam kapal lain, butang Board kapal ini
+			# disembunyi: pemain mesti keluar kapal dahulu.
+			_butang_board.visible = _dipandu or (_ui_terdekat \
+				and not _pemain_dalam_kapal_lain())
 			# Bentuk ikut PNG kapal ini; warna ikut fungsi butang: biru glow
 			# untuk Board dan oren glow untuk Exit. Tekstur berwarna dijana
 			# sekali sahaja daripada PNG kapal itu (lihat IkonWarna.gd).
@@ -1059,6 +1062,24 @@ func _tekstur_board() -> Texture2D:
 func _ikon_warna(warna: Color, jenis: String) -> Texture2D:
 	return IkonWarna.ikon(_tekstur_board(), warna, jenis)
 
+## Pemain sudah berada dalam kapal LAIN? Hanya satu kapal boleh aktif pada
+## satu masa, jadi kapal ini tidak menawarkan butang Board.
+func _pemain_dalam_kapal_lain() -> bool:
+	if _dipandu:
+		return false
+	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	return pemain != null and is_instance_valid(pemain) and pemain.is_in_group("DalamKapal")
+
+## Ada kapal lain yang sedang dipandu? Semakan keselamatan supaya hanya satu
+## kapal aktif walaupun group DalamKapal belum dikemas kini.
+func _kapal_lain_dipandu() -> bool:
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if kapal == self or not is_instance_valid(kapal):
+			continue
+		if kapal.has_method("dipandu") and bool(kapal.call("dipandu")):
+			return true
+	return false
+
 ## True bila kapal ini yang paling dekat dengan pemain. Dua kapal berdekatan:
 ## hanya kapal terdekat memaparkan butang Board.
 func _kapal_terdekat() -> bool:
@@ -1082,6 +1103,11 @@ func _naik() -> void:
 		return
 	# Kapal rosak tidak boleh dinaiki lagi.
 	if _rosak:
+		return
+	# Hanya satu kapal aktif pada satu masa. Bila pemain sudah dalam kapal
+	# (termasuk kapal ini), tekan kapal lain tidak membuat apa-apa. Pemain
+	# mesti keluar kapal dahulu melalui butang Exit.
+	if pemain.is_in_group("DalamKapal") or _kapal_lain_dipandu():
 		return
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
@@ -1240,12 +1266,23 @@ func _input_sentuhan(event: InputEvent) -> InputEvent:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _dipandu:
 		return
+	# Semasa mencubit dua jari untuk zoom, kapal tidak menerima kawalan:
+	# zoom hanya ubah kamera, kapal dan pemain tidak bergerak.
+	if _cubit_zoom_aktif():
+		_kosongkan_sentuhan()
+		return
 	var ev := _input_sentuhan(event)
 
 	if ev is InputEventScreenTouch:
 		# Sentuhan yang dibatalkan sistem dikira lepas jari.
 		if ev.pressed and not ev.canceled:
 			_touches[ev.index] = ev.position
+			# Jari kedua = cubitan zoom. Joystick dibatalkan supaya kapal
+			# berhenti semasa zoom, sama seperti mode angkasa dan base state.
+			if _touches.size() >= 2:
+				_joystick_id = -1
+				_joystick_arah = Vector2.ZERO
+				_ada_sasaran = false
 			if _joystick_id == -1:
 				_joystick_id = ev.index
 				_joystick_pusat = ev.position
@@ -1266,6 +1303,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _touches.has(ev.index):
 			return
 		_touches[ev.index] = ev.position
+		# Dua jari pada skrin = cubitan zoom. Jangan gerakkan kapal.
+		if _touches.size() >= 2:
+			_joystick_arah = Vector2.ZERO
+			return
 		if ev.index == _joystick_id:
 			var delta: Vector2 = ev.position - _joystick_pusat
 			if delta.length() > joystick_range:
@@ -1296,6 +1337,14 @@ func arah_papan_kekunci() -> Vector2:
 func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 	return get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
 
+## Kamera sedang mencubit dua jari untuk zoom? Zoom hanya ubah kamera, jadi
+## kapal tidak bergerak dan pemain tidak bergerak semasa zoom in / zoom out.
+func _cubit_zoom_aktif() -> bool:
+	if _pemain == null or not is_instance_valid(_pemain):
+		return false
+	var kamera = _pemain.get_node_or_null("Camera2D")
+	return kamera != null and bool(kamera.get("pinch_mode"))
+
 func _physics_process(delta: float) -> void:
 	if not _dipandu:
 		return
@@ -1303,6 +1352,12 @@ func _physics_process(delta: float) -> void:
 	# di dalam (contoh rosak semasa animasi naik kapal).
 	if _rosak:
 		velocity = Vector2.ZERO
+		return
+	# Semasa zoom (cubitan dua jari), kamera sahaja bergerak.
+	if _cubit_zoom_aktif():
+		velocity = Vector2.ZERO
+		_kemas_kini_ekzos(Vector2.ZERO, delta)
+		_ikut_pemain()
 		return
 
 	# Joystick sentuh diutamakan, kemudian WASD.
