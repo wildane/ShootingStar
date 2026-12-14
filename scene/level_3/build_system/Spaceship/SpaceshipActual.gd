@@ -318,8 +318,10 @@ const WARNA_INVENTORI := Color(0.37, 0.83, 1.0)
 const WARNA_REPAIR := Color(0.55, 0.92, 0.55)
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
-## Saiz ikon HP/tenaga pada skrin (px).
-const SAIZ_IKON_STATUS: float = 28.0
+## Saiz ikon HP/tenaga pada skrin (px), sama dengan kotak ikon butang lain.
+const SAIZ_IKON_STATUS: float = 30.0
+## Margin bingkai untuk setiap ikon butang: 46 - 2 x 8 = kotak ikon 30 px.
+const JIDAR_IKON_BUTANG: float = 8.0
 
 ## Cheat mode: HP dan tenaga kapal kekal penuh dan kapal tidak rosak.
 ## Dihidupkan oleh CheatMode (mod HP+EN) melalui set_cheat_penuh().
@@ -532,7 +534,7 @@ func _buat_butang(nama: String, ikon: Texture2D) -> Button:
 	return butang
 
 # Gaya butang: menyala = sempadan terang + cahaya, mati = kelabu malap.
-func _gaya_butang(warna: Color, menyala: bool, jidar: float = 8.0) -> StyleBoxFlat:
+func _gaya_butang(warna: Color, menyala: bool, jidar: float = JIDAR_IKON_BUTANG) -> StyleBoxFlat:
 	var gaya := StyleBoxFlat.new()
 	gaya.set_border_width_all(2)
 	gaya.set_corner_radius_all(10)
@@ -547,7 +549,7 @@ func _gaya_butang(warna: Color, menyala: bool, jidar: float = 8.0) -> StyleBoxFl
 		gaya.border_color = Color(0.32, 0.36, 0.40, 0.85)
 	return gaya
 
-func _letak_gaya(butang: Button, warna: Color, menyala: bool, jidar: float = 8.0) -> void:
+func _letak_gaya(butang: Button, warna: Color, menyala: bool, jidar: float = JIDAR_IKON_BUTANG) -> void:
 	butang.add_theme_stylebox_override("normal", _gaya_butang(warna, menyala, jidar))
 	butang.add_theme_stylebox_override("hover", _gaya_butang(warna, menyala, jidar))
 	butang.add_theme_stylebox_override("pressed", _gaya_butang(warna.darkened(0.2), menyala, jidar))
@@ -579,10 +581,11 @@ func _segarkan_butang() -> void:
 			_butang_board.icon = _ikon_warna(IkonWarna.OREN, "kapal_oren") if _dipandu \
 				else _ikon_warna(IkonWarna.BIRU, "kapal_biru")
 			_butang_board.tooltip_text = "Exit" if _dipandu else "Board"
-			# Ikon PNG kapal hampir memenuhi butang 46 px; margin bingkai
-			# dikecilkan supaya kapal jelas. Nisbah PNG dikekal (expand_icon).
+			# Margin bingkai SAMA dengan butang lain (8 px), supaya ikon kapal
+			# sama besar dengan ikon Ship Inventory, Railgun, HP dan tenaga.
+			# Nisbah PNG dikekal (expand_icon).
 			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true,
-				2.0 if not _dipandu else 8.0)
+				JIDAR_IKON_BUTANG)
 			_butang_board.disabled = false
 	if _butang_inventori != null and is_instance_valid(_butang_inventori):
 		_butang_inventori.visible = _dipandu and not _rosak
