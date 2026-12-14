@@ -32,7 +32,7 @@ func _ready():
 		area_penderia.input_pickable = true
 		area_penderia.body_entered.connect(_on_body_entered)
 		area_penderia.body_exited.connect(_on_body_exited)
-		area_penderia.input_event.connect(_on_area_input_event)
+		# Laluan input_event Area2D tidak disambung: _input sahaja (satu laluan).
 	if menu_ui:
 		menu_ui.hide()
 		TemaPerabot.pasang(menu_ui)
@@ -80,22 +80,24 @@ func _on_body_exited(body: Node2D):
 # perabot tidak pernah dicetus pada PC. _input berjalan lebih awal, jadi klik
 # dihantar ke pengendali sedia ada sebagai sentuhan maya.
 func _input(event: InputEvent) -> void:
-	var klik := event as InputEventMouseButton
-	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
+	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
+	# tiruan daripada sentuhan ditolak, jadi satu ketukan tidak menjadi dua.
+	var pos := KetukanDunia.posisi_ketukan(event)
+	if pos == Vector2.INF:
 		return
 	if not player_dekat or area_penderia == null:
 		return
-	# Jangan rampas klik yang sepatutnya milik butang/panel UI.
+	# Jangan rampas ketukan yang sepatutnya milik butang/panel UI.
 	var kawalan := get_viewport().gui_get_hovered_control()
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		return
-	if not _klik_dalam_kawasan(klik.position):
+	if KunciMenuSentuh.dalam_menu(menu_ui, pos):
 		return
-	if KetukanDunia.ketukan_kembar(klik.position):
+	if not _klik_dalam_kawasan(pos):
 		return
 	var sentuhan := InputEventScreenTouch.new()
 	sentuhan.index = 0
-	sentuhan.position = klik.position
+	sentuhan.position = pos
 	sentuhan.pressed = true
 	_on_area_input_event(get_viewport(), sentuhan, 0)
 	get_viewport().set_input_as_handled()
@@ -120,18 +122,16 @@ func _klik_dalam_kawasan(pos_skrin: Vector2) -> bool:
 func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 	var ada_sentuhan = (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed)
 	if ada_sentuhan and player_dekat:
-		if KetukanDunia.ketukan_kembar(event.position):
+		# Satu tindakan bagi setiap bingkai: event kedua bagi ketukan sama ditelan.
+		if not KetukanDunia.mula_tindakan():
 			return
-		var masa_sekarang = Time.get_ticks_msec() / 1000.0
-		if masa_sekarang - masa_ketikan_terakhir < SELA_MASA_MINIMUM: return
-		masa_ketikan_terakhir = masa_sekarang
-		KetukanDunia.tanda_buka(event.position)
 		if menu_ui:
 			# Menu yang sedang terbuka akan ditutup: mainkan bunyi tutup generik.
 			if menu_ui.visible:
 				Sfx.mainkan("menu_tutup", -7.0)
 			menu_ui.visible = !menu_ui.visible
 			if menu_ui.visible:
+				KunciMenuSentuh.kunci(menu_ui)
 				Sfx.mainkan("menu_solar", -7.0)
 				_segarkan_repair()
 		get_viewport().set_input_as_handled()

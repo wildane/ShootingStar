@@ -556,16 +556,10 @@ func _segarkan_butang() -> void:
 # tempat yang ditekan". Butang UI diutamakan: klik pada butang/panel tidak
 # sampai ke sini.
 func _input(event: InputEvent) -> void:
-	var pos := Vector2.ZERO
-	if event is InputEventScreenTouch:
-		if not event.pressed or event.canceled:
-			return
-		pos = event.position
-	elif event is InputEventMouseButton:
-		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
-			return
-		pos = event.position
-	else:
+	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
+	# tiruan daripada sentuhan ditolak, jadi satu ketukan tidak menjadi dua.
+	var pos := KetukanDunia.posisi_ketukan(event)
+	if pos == Vector2.INF:
 		return
 	if not _tekan_badan_kapal(pos):
 		return

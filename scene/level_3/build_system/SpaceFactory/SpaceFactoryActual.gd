@@ -427,21 +427,22 @@ func _bina_panel_repair() -> void:
 # INTERAKSI KONSOL
 # ----------------------------------------------------------
 func _input(event: InputEvent) -> void:
-	var tap: bool = (event is InputEventScreenTouch and event.pressed) \
-		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
-	if not tap:
+	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
+	# tiruan daripada sentuhan ditolak, jadi satu ketukan tidak menjadi dua.
+	var pos := KetukanDunia.posisi_ketukan(event)
+	if pos == Vector2.INF:
 		return
 	if _menu != null and _menu.visible:
 		return
 	var kawalan := get_viewport().gui_get_hovered_control()
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		return
-	var dalam_konsol: bool = _tap_konsol(event.position)
-	var dalam_dinding: bool = _tap_dinding(event.position)
+	var dalam_konsol: bool = _tap_konsol(pos)
+	var dalam_dinding: bool = _tap_dinding(pos)
 	if not dalam_konsol and not dalam_dinding:
 		return
-	var masa := Time.get_ticks_msec() / 1000.0
-	if masa - masa_ketikan_terakhir < SELA_MASA_MINIMUM:
+	# Satu tindakan bagi setiap bingkai.
+	if not KetukanDunia.mula_tindakan():
 		return
 	var boleh_buka: bool = false
 	if dalam_konsol:
@@ -457,7 +458,6 @@ func _input(event: InputEvent) -> void:
 		boleh_buka = _dekat_pemain()
 	if not boleh_buka:
 		return
-	masa_ketikan_terakhir = masa
 	_buka_menu()
 	get_viewport().set_input_as_handled()
 
@@ -480,6 +480,8 @@ func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
 func _buka_menu() -> void:
 	_menu.visible = true
 	_segarkan_menu()
+	# Sentuhan pembuka tidak boleh terus menekan butang di dalam menu.
+	KunciMenuSentuh.kunci(_menu)
 	Sfx.mainkan("menu_fabrikasi", -7.0)
 
 func _tutup_menu() -> void:

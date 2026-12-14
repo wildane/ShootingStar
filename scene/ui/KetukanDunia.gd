@@ -1,56 +1,66 @@
 class_name KetukanDunia
 extends RefCounted
 
-## Penapis ketukan untuk objek dunia yang membuka menu (perabot, bangunan,
-## pintu, konsol).
+## Penapis ketukan untuk objek dunia yang membuka menu (perabot, kilang, konsol).
 ##
-## Satu ketukan boleh sampai ke objek itu DUA kali:
-##   1. melalui _input, iaitu klik tetikus atau tetikus maya daripada sentuhan
-##      (emulate_mouse_from_touch pada telefon), dan
-##   2. melalui physics picking Area2D (isyarat input_event) untuk sentuhan
-##      sebenar.
+## PUNCA KETUKAN BERGANDA PADA TELEFON
+## Satu ketukan fizikal pada skrin menghasilkan DUA event:
+##   1. InputEventScreenTouch (sentuhan sebenar), dan
+##   2. InputEventMouseButton tiruan, kerana emulate_mouse_from_touch = true.
+## Perabot pula menerima sentuhan melalui DUA laluan:
+##   1. _input (klik tetikus, termasuk tetikus tiruan daripada sentuhan), dan
+##   2. physics picking Area2D (isyarat input_event) untuk sentuhan sebenar.
+## Jadi satu ketukan boleh sampai dua kali: menu dibuka oleh event pertama,
+## kemudian event kedua (atau salinan lewat) menekan butang Close kerana menu
+## sudah kelihatan. Jeda masa tidak boleh dipercayai: bila telefon tersekat,
+## salinan kedua diproses lewat dan terlepas daripada jeda itu.
 ##
-## Penapis masa 0.2 s dalam setiap perabot menahan salinan kedua selagi kedua-
-## dua sampai dalam 0.2 s. Bila telefon tersekat, physics picking untuk sentuhan
-## yang sama boleh diproses lebih lewat, jadi salinan kedua terlepas dan menu
-## yang baru dibuka terus ditutup semula.
-##
-## Rekod di sini menandakan gerak isyarat yang sudah membuka menu. Salinan
-## kedua pada posisi yang sama dalam JEDA_KEMBAR detik ditelan sekali. Ketukan
-## baharu selepas itu berjalan seperti biasa, dan ketukan di tempat lain tidak
-## terjejas langsung.
-
-## Tempoh salinan kedua masih dianggap gerak isyarat yang sama (saat).
-const JEDA_KEMBAR: float = 0.25
-## Beza posisi skrin yang masih dikira ketukan yang sama (px).
-const TOLERANSI: float = 8.0
-
-static var _pos: Vector2 = Vector2.INF
-static var _masa: int = -100000
-static var _ada: bool = false
+## PEMBAIKAN (STRUKTUR, BUKAN MASA)
+##   1. Satu laluan sahaja: _input. Isyarat input_event Area2D tidak disambung
+##      lagi pada perabot.
+##   2. Tetikus tiruan daripada sentuhan (device = -1) ditolak, jadi satu
+##      ketukan di telefon hanya dihantar sekali.
+##   3. Satu tindakan ketukan untuk satu bingkai. Event kedua bagi ketukan yang
+##      sama tiba dalam bingkai yang sama, jadi ia ditelan.
+##   4. Menu yang baru dibuka dikunci dengan KunciMenuSentuh untuk baki bingkai
+##      itu, supaya sentuhan pembuka tidak boleh menekan butang di dalamnya.
 
 
-## Tandakan bahawa satu ketukan di pos ini baru sahaja mengendalikan objek.
-static func tanda_buka(pos: Vector2) -> void:
-	_pos = pos
-	_masa = Time.get_ticks_msec()
-	_ada = true
+## Posisi ketukan (koordinat skrin) untuk event ini. Vector2.INF bila event ini
+## bukan ketukan tekan yang patut dikendalikan oleh objek dunia.
+static func posisi_ketukan(event: InputEvent) -> Vector2:
+	if event is InputEventScreenTouch:
+		var sentuhan := event as InputEventScreenTouch
+		return sentuhan.position if sentuhan.pressed else Vector2.INF
+	if event is InputEventMouseButton:
+		var klik := event as InputEventMouseButton
+		if not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
+			return Vector2.INF
+		# Tetikus tiruan daripada sentuhan: sentuhan sebenar sudah dihantar.
+		if klik.device == InputEvent.DEVICE_ID_EMULATION:
+			return Vector2.INF
+		return klik.position
+	return Vector2.INF
 
 
-## Benar bila ketukan ini ialah salinan kedua bagi gerak isyarat yang sama.
-## Salinan itu ditelan sekali, jadi ketukan seterusnya berjalan seperti biasa.
-static func ketukan_kembar(pos: Vector2) -> bool:
-	if not _ada:
+## Benar untuk ketukan tekan yang patut dikendalikan (tanpa lihat bingkai).
+static func ketukan_sah(event: InputEvent) -> bool:
+	return posisi_ketukan(event) != Vector2.INF
+
+
+static var _bingkai_terakhir: int = -1
+
+
+## Tempah tindakan untuk bingkai ini. Hanya satu tindakan ketukan dibenarkan
+## dalam satu bingkai, jadi event kedua bagi ketukan yang sama ditelan.
+static func mula_tindakan() -> bool:
+	var bingkai := Engine.get_process_frames()
+	if bingkai == _bingkai_terakhir:
 		return false
-	if Time.get_ticks_msec() - _masa > int(JEDA_KEMBAR * 1000.0):
-		_ada = false
-		return false
-	if pos.distance_to(_pos) > TOLERANSI:
-		return false
-	_ada = false
+	_bingkai_terakhir = bingkai
 	return true
 
 
-## Buang rekod (contoh: menu ditutup atau pemain jauh dari objek).
-static func lupakan() -> void:
-	_ada = false
+## Buang tempahan bingkai (contoh: ketukan tidak mengubah apa-apa).
+static func lupakan_tindakan() -> void:
+	_bingkai_terakhir = -1
