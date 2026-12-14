@@ -101,6 +101,19 @@ func _physics_process(delta: float) -> void:
 				spark_vfx.emitting = false
 				spark_vfx.visible = false
 
+## Sentakan kecil bila gerudi Mining Ship mengetuk. Hanya rupa (sprite dan
+## lapisan retak) yang bergerak; kedudukan global tidak berubah, jadi meteor
+## tidak hanyut.
+func gegar_dari_kapal() -> void:
+	_gegar_kuat = maxf(_gegar_kuat, GEGAR_KETUKAN)
+
+
+## Hentikan sentakan serta-merta dan pulangkan rupa ke tempat asal.
+func hentikan_gegar() -> void:
+	_gegar_kuat = 0.0
+	_set_gegar(Vector2.ZERO)
+
+
 # Alih sprite meteor dan lapisan retak serentak supaya nampak bergegar.
 func _set_gegar(ofset: Vector2) -> void:
 	if sprite:

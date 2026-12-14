@@ -32,7 +32,8 @@ const GEGAR_LOMBONG: float = 0.9
 ## Gerudi di hadapan kapal. Bila Mining Tool hidup, gerudi menyala glow biru
 ## dan alur spiralnya bergerak ke bawah pada paksi panjang gerudi, jadi ia
 ## nampak berpusing seperti mengorek masuk. Bila ada objek lombong, gerudi
-## menujah ke hadapan sedikit berulang kali dan kapal bergegar.
+## menujah ke hadapan sedikit berulang kali, kapal bergegar dan objek lombong
+## turut tersentak setiap ketukan.
 class GerudiBerputar:
 	extends Node2D
 
@@ -45,12 +46,14 @@ class GerudiBerputar:
 	const LAJU_TUJAH := 6.0
 	## Jarak tujah gerudi ke arah batu (px). Fixed.
 	const JARAK_TUJAH := 2.5
-	## Bentuk gerudi: hujung menunjuk -Y (hadapan kapal), pangkal di belakang.
-	const HUJUNG_Y := -9.0
-	const PANGKAL_Y := 6.0
-	const LEBAR_PANGKAL := 4.2
+	## Bentuk gerudi: hujung menunjuk -Y (hadapan kapal), pangkal di muncung
+	## kapal. Saiz ini ikut gerudi dalam PNG (32 px) supaya tidak terlalu
+	## panjang dan tidak menembusi badan kapal.
+	const HUJUNG_Y := -5.0
+	const PANGKAL_Y := 4.0
+	const LEBAR_PANGKAL := 2.2
 	## Jarak antara dua alur spiral pada badan gerudi (px).
-	const JARAK_ALUR := 4.0
+	const JARAK_ALUR := 2.5
 
 	var hidup: bool = false
 	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
@@ -85,16 +88,11 @@ class GerudiBerputar:
 			return
 		var denyut: float = 0.75 + 0.25 * sin(_masa * 12.0)
 		# Glow biru pada mata gerudi di hujung hadapan.
-		draw_circle(Vector2(0.0, HUJUNG_Y), 8.0, Color(WARNA.r, WARNA.g, WARNA.b, 0.16 * denyut))
-		draw_circle(Vector2(0.0, HUJUNG_Y), 5.0, Color(WARNA.r, WARNA.g, WARNA.b, 0.30 * denyut))
-		# Badan gerudi: kon yang mengecil ke hadapan.
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(-LEBAR_PANGKAL, PANGKAL_Y),
-			Vector2(LEBAR_PANGKAL, PANGKAL_Y),
-			Vector2(0.0, HUJUNG_Y),
-		]), Color(0.30, 0.36, 0.44, 0.95))
+		draw_circle(Vector2(0.0, HUJUNG_Y), 5.5, Color(WARNA.r, WARNA.g, WARNA.b, 0.18 * denyut))
+		draw_circle(Vector2(0.0, HUJUNG_Y), 3.5, Color(WARNA.r, WARNA.g, WARNA.b, 0.34 * denyut))
 		# Alur spiral: bergerak ke bawah badan gerudi dan miring bergilir,
 		# jadi nampak berpusing pada paksi panjang, bukan seperti kipas.
+		# Gerudi asal dalam PNG kekal kelihatan di bawah alur ini.
 		var panjang: float = PANGKAL_Y - HUJUNG_Y
 		var i: int = 0
 		while true:
@@ -102,14 +100,12 @@ class GerudiBerputar:
 			if y > PANGKAL_Y:
 				break
 			var lebar: float = LEBAR_PANGKAL * (y - HUJUNG_Y) / panjang
-			var miring: float = 1.6 * sin(float(i) * 2.1 + _alur * 1.4)
+			var miring: float = 0.8 * sin(float(i) * 2.1 + _alur * 1.4)
 			draw_line(Vector2(-lebar, y - miring), Vector2(lebar, y + miring),
-				Color(0.62, 0.94, 1.0, 0.95), 1.2)
+				Color(0.62, 0.94, 1.0, 0.95), 1.0)
 			i += 1
-		# Paksi gerudi dan mata gerudi di hujung.
-		draw_line(Vector2(0.0, HUJUNG_Y + 1.0), Vector2(0.0, PANGKAL_Y),
-			Color(1.0, 1.0, 1.0, 0.45), 1.0)
-		draw_circle(Vector2(0.0, HUJUNG_Y), 1.8, Color(1.0, 1.0, 1.0, 0.95))
+		# Mata gerudi di hujung.
+		draw_circle(Vector2(0.0, HUJUNG_Y), 1.3, Color(1.0, 1.0, 1.0, 0.95))
 
 @export_group("Alat Melombong")
 ## Jarak dekat dari pusat kapal ke pusat objek lombong (px). Objek di luar
@@ -131,6 +127,8 @@ var _sasaran_lombong: Node2D = null
 var _masa_lombong: float = 0.0
 ## Gerudi berpusing di hadapan kapal (rupa sahaja, tiada fizik).
 var _gerudi: GerudiBerputar = null
+## Objek lombong yang sedang bergegar kerana ketukan gerudi.
+var _sasaran_gegar: Node2D = null
 
 # ----------------------------------------------------------
 # Rupa: PNG sendiri + gerudi berpusing di hadapan
@@ -142,8 +140,9 @@ func _ready() -> void:
 		return
 	_gerudi = GerudiBerputar.new()
 	_gerudi.name = "Gerudi"
-	# Hadapan kapal ialah -Y dalam ruang badan kapal.
-	_gerudi.position = Vector2(0.0, -17.0)
+	# Hadapan kapal ialah -Y dalam ruang badan kapal. Gerudi diletak pada
+	# muncung supaya pangkalnya tertutup badan kapal.
+	_gerudi.position = Vector2(0.0, -10.0)
 	_badan.add_child(_gerudi)
 
 
@@ -253,6 +252,27 @@ func _gegar_badan(kekuatan: float) -> void:
 		randf_range(-kekuatan, kekuatan))
 
 
+## Sentakan kecil objek lombong setiap ketukan gerudi kapal. Hanya rupa objek
+## yang bergerak; kedudukan globalnya tidak diubah, jadi ia tidak hanyut.
+func _gegar_ketukan_sasaran(sasaran: Node2D) -> void:
+	if sasaran == null or not is_instance_valid(sasaran):
+		return
+	if not sasaran.has_method("gegar_dari_kapal"):
+		return
+	_sasaran_gegar = sasaran
+	sasaran.call("gegar_dari_kapal")
+
+
+## Hentikan sentakan objek lombong serta-merta: alat dimatikan atau objek hilang.
+func _hentikan_gegar_sasaran() -> void:
+	var sasaran := _sasaran_gegar
+	_sasaran_gegar = null
+	if sasaran == null or not is_instance_valid(sasaran):
+		return
+	if sasaran.has_method("hentikan_gegar"):
+		sasaran.call("hentikan_gegar")
+
+
 ## Hidupkan atau matikan rupa gerudi. Bila mati, kedudukan badan dipulihkan.
 func _set_gerudi_aktif(aktif: bool) -> void:
 	if _gerudi != null and is_instance_valid(_gerudi):
@@ -265,6 +285,7 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 		_badan.position = Vector2.ZERO
 	if _gerudi != null and is_instance_valid(_gerudi):
 		_gerudi.menyentuh = false
+	_hentikan_gegar_sasaran()
 
 
 ## Gerudi menusuk objek (putaran laju + tujah) atau hanya berpusing perlahan.
@@ -312,6 +333,7 @@ func _ketuk_sasaran() -> void:
 	Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
 	_beri_hasil(sasaran)
 	if baki > 0:
+		_gegar_ketukan_sasaran(sasaran)
 		return
 	# Objek pecah: meteorit guna destroy(), batu lombong guna hancur().
 	# Tiada serpihan dan tiada popup "Batu pecah": objek terus hilang.
