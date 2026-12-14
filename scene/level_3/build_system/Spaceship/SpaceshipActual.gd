@@ -209,17 +209,21 @@ const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBul
 @export var hp_maks: float = 50.0
 ## Tenaga maksimum kapal.
 @export var tenaga_maks: float = 100.0
+## Kos tenaga semasa bergerak dan semasa menembak dibandingkan dengan regen:
+## kapal pulih 6/s selepas jeda 0.6 saat, dan menembak setiap 1.0 saat,
+## jadi antara dua voli pemain pulih ~2.4 tenaga. Kos tembakan mesti LEBIH
+## BESAR daripada 2.4, kalau tidak tenaga tidak pernah habis semasa menembak
+## sambil berhenti. Nilai 2.8 memberi turun bersih 0.4/s.
+##
 ## Tenaga yang dipakai setiap saat semasa kapal bergerak.
-## Nilai lama 12.0: tenaga penuh (100) habis dalam 8.3 saat. Nilai 5.0
-## memberi 20 saat, jadi kapal boleh bergerak lebih lama tetapi masih habis
-## kalau pemain terus bergerak.
-@export var tenaga_gerak_saat: float = 5.0
+## Sejarah: 12.0 (habis dalam 8.3 saat) -> 5.0 (20 saat) -> 2.5 (40 saat).
+## Wildan kata turun 5.0 masih mendadak, jadi nilai diturunkan lagi ke 2.5.
+@export var tenaga_gerak_saat: float = 2.5
 ## Tenaga yang dipakai setiap tembakan (satu voli dari kedua-dua menara).
-## Nilai lama 4.0. Kapal menembak setiap 1.0 saat dan pulih 6/s selepas jeda
-## 0.6 saat, jadi semasa berhenti ia pulih ~2.4 tenaga antara dua voli.
-## Kos mesti lebih besar daripada 2.4 supaya tenaga masih boleh habis kalau
-## pemain menembak tanpa henti. Nilai 3.0 memberi turun bersih 0.6/s.
-@export var kos_tenaga_tembakan: float = 3.0
+## Sejarah: 4.0 -> 3.0 -> 2.8. Nilai 2.8 masih melebihi pulihan 2.4 antara
+## dua voli, jadi tenaga masih turun walaupun kapal berhenti dan menembak
+## tanpa henti. Ia tidak boleh diturunkan sampai 2.4 atau lebih rendah.
+@export var kos_tenaga_tembakan: float = 2.8
 ## Tenaga yang pulih setiap saat bila kapal berhenti.
 @export var tenaga_pulih_saat: float = 6.0
 ## Jeda sebelum tenaga mula pulih selepas kapal berhenti (saat).
@@ -248,6 +252,10 @@ const MASK_GERAK: int = 154
 ## Nilai lama 12 px menyebabkan separuh badan kapal kelihatan masuk ke dalam
 ## meteorit dan dinding kilang walaupun badan fizik sudah berhenti.
 const JEJARI_GERAK: float = 16.0
+
+## Toleransi sentuhan pada badan kapal (px). Jari tidak perlu tepat pada
+## pusat badan: jejari badan (16 px) + toleransi kecil ini.
+const JARAK_TEKAN_BADAN: float = 4.0
 
 
 var _dipandu: bool = false
@@ -532,6 +540,70 @@ func _segarkan_butang() -> void:
 	if _baris_tenaga != null and is_instance_valid(_baris_tenaga):
 		_baris_tenaga.visible = _dipandu
 	_kemas_kini_status()
+
+# ----------------------------------------------------------
+# SENTUH BADAN KAPAL = NAIK
+# ----------------------------------------------------------
+# Selain butang board, pemain boleh menekan badan kapal itu sendiri untuk
+# naik. Kawasan sentuh guna bentuk perlanggaran yang sudah ada pada kapal
+# (CollisionShape2D bulatan, JEJARI_GERAK), jadi tiada kawasan baharu yang
+# bertindih dengan kawalan lain.
+#
+# Guna _input (bukan _unhandled_input) kerana AstroStateMachine menandakan
+# klik sebagai handled dalam _unhandled_input. _input berjalan lebih awal, dan
+# set_input_as_handled() di sini menghentikan arahan gerak klik (click to move)
+# dan tembakan, jadi tekan pada kapal sentiasa jadi naik, bukan "jalan ke
+# tempat yang ditekan". Butang UI diutamakan: klik pada butang/panel tidak
+# sampai ke sini.
+func _input(event: InputEvent) -> void:
+	var pos := Vector2.ZERO
+	if event is InputEventScreenTouch:
+		if not event.pressed or event.canceled:
+			return
+		pos = event.position
+	elif event is InputEventMouseButton:
+		if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+			return
+		pos = event.position
+	else:
+		return
+	if not _tekan_badan_kapal(pos):
+		return
+	get_viewport().set_input_as_handled()
+
+## Tekan pada badan kapal, sama seperti butang board. Pulangkan true kalau
+## pemain betul-betul naik kapal (input ditelan oleh pemanggil).
+func _tekan_badan_kapal(pos_skrin: Vector2) -> bool:
+	# Butang dan panel UI mengutamakan klik mereka sendiri.
+	var kawalan := get_viewport().gui_get_hovered_control()
+	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return false
+	# Semasa memandu, sentuhan pada kapal ialah arahan gerak biasa, dan
+	# semasa animasi naik/keluar tekan berganda diabaikan.
+	if _dipandu or _sedang_board:
+		return false
+	# Kapal rosak tidak boleh dinaiki. Peraturan sedia ada dikekalkan: pemain
+	# mesti baiki dahulu melalui butang repair (butang board bertukar jadi
+	# butang repair bila kapal rosak), jadi tekan pada badan kapal tidak buat
+	# apa-apa.
+	if _rosak:
+		return false
+	if not _dalam_badan_kapal(pos_skrin):
+		return false
+	# Hanya pemain yang cukup dekat, peraturan yang sama dengan butang board.
+	if not _dekat_pemain():
+		return false
+	_naik()
+	return true
+
+## Titik skrin berada di dalam badan kapal? Guna bentuk perlanggaran sedia ada.
+func _dalam_badan_kapal(pos_skrin: Vector2) -> bool:
+	var titik: Vector2 = to_local(_skrin_ke_dunia(pos_skrin))
+	var jejari: float = JEJARI_GERAK
+	var bentuk := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk != null and bentuk.shape is CircleShape2D:
+		jejari = (bentuk.shape as CircleShape2D).radius
+	return titik.length() <= jejari + JARAK_TEKAN_BADAN
 
 # Butang ikon yang sama untuk naik dan keluar.
 func _togol_board() -> void:
