@@ -118,8 +118,11 @@ var _unit_selesai: int = 0
 var inventori_perabot: Array[Dictionary] = []
 var _hasil_slot: Array[Dictionary] = []
 ## Saiz satu kotak output dan jarak antara kotak (tidak berubah).
-const SAIZ_SLOT_OUTPUT := Vector2(21.0, 17.0)
-const JARAK_SLOT_OUTPUT: int = 2
+# Kotak output besar: satu baris, kira-kira 5 kotak. Saiz kotak dikira
+# daripada lebar baris sebenar supaya baris penuh sampai hujung kanan.
+const SAIZ_SLOT_MAKS := Vector2(48.0, 40.0)
+const SAIZ_SLOT_MIN := Vector2(30.0, 30.0)
+const JARAK_SLOT_OUTPUT: int = 3
 ## Bekas VBox yang memegang baris kotak output.
 var _bekas_output: VBoxContainer = null
 ## Setiap baris ialah satu HBoxContainer berisi kotak output.
@@ -899,26 +902,18 @@ func _lebar_baris_output() -> float:
 
 func _slot_sebaris() -> int:
 	var lebar: float = _lebar_baris_output()
-	var bil: int = int(floor((lebar + JARAK_SLOT_OUTPUT) / (SAIZ_SLOT_OUTPUT.x + JARAK_SLOT_OUTPUT)))
-	return clampi(bil, 4, 24)
+	var bil: int = int(floor((lebar + float(JARAK_SLOT_OUTPUT)) / (SAIZ_SLOT_MAKS.x + float(JARAK_SLOT_OUTPUT))))
+	return clampi(bil, 3, 5)
 
-# Tinggi ruang output yang ada untuk kotak. Bekas output mengisi ruang yang
-# tinggal dalam panel, jadi tiada ruang kosong besar di bawah kotak.
-func _tinggi_ruang_output() -> float:
-	var tinggi: float = 0.0
-	if _bekas_output != null and is_instance_valid(_bekas_output):
-		tinggi = _bekas_output.size.y
-	if tinggi <= 0.0:
-		tinggi = SAIZ_SLOT_OUTPUT.y * 2.0 + JARAK_SLOT_OUTPUT
-	return tinggi
-
-func _bilangan_baris_output() -> int:
-	var per_baris: float = SAIZ_SLOT_OUTPUT.y + float(JARAK_SLOT_OUTPUT)
-	var baris: int = int(floor((_tinggi_ruang_output() + JARAK_SLOT_OUTPUT) / per_baris))
-	return clampi(baris, 1, 20)
+# Saiz satu kotak besar: lebar dibahagi sama rata dalam satu baris.
+func _saiz_slot_output() -> Vector2:
+	var bil: int = _slot_sebaris()
+	var lebar: float = _lebar_baris_output() - float(JARAK_SLOT_OUTPUT) * float(bil - 1)
+	var lebar_slot: float = floor(maxf(lebar, float(bil)) / float(bil))
+	return Vector2(clampf(lebar_slot, SAIZ_SLOT_MIN.x, SAIZ_SLOT_MAKS.x), SAIZ_SLOT_MAKS.y)
 
 func _jumlah_slot_output() -> int:
-	return _bilangan_baris_output() * _slot_sebaris()
+	return _slot_sebaris()
 
 # Menu dibuka atau ditutup: susun semula bilangan kotak output.
 func _on_menu_keterlihatan() -> void:
@@ -955,7 +950,7 @@ func _bina_hasil_perabot() -> void:
 	var bekas := VBoxContainer.new()
 	bekas.name = "HasilPerabot"
 	bekas.add_theme_constant_override("separation", JARAK_SLOT_OUTPUT)
-	bekas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bekas.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_bekas_output = bekas
 	_bina_slot_output()
 	vbox.add_child(bekas)
@@ -972,7 +967,8 @@ func _bina_slot_output() -> void:
 	if _bekas_output == null or not is_instance_valid(_bekas_output):
 		return
 	var per_baris: int = _slot_sebaris()
-	var jumlah_baris: int = _bilangan_baris_output()
+	var saiz_slot: Vector2 = _saiz_slot_output()
+	var jumlah_baris: int = 1
 	for b in jumlah_baris:
 		var baris := HBoxContainer.new()
 		baris.name = "BarisOutput%d" % b
@@ -983,7 +979,7 @@ func _bina_slot_output() -> void:
 			var indeks: int = b * per_baris + i
 			var slot := PanelContainer.new()
 			slot.name = "SlotHasil%d" % indeks
-			slot.custom_minimum_size = SAIZ_SLOT_OUTPUT
+			slot.custom_minimum_size = saiz_slot
 			slot.mouse_filter = Control.MOUSE_FILTER_STOP
 			slot.tooltip_text = "Touch to take"
 			slot.gui_input.connect(_on_slot_hasil_input.bind(indeks))
@@ -1014,11 +1010,11 @@ func _bina_slot_output() -> void:
 			var bil := Label.new()
 			bil.name = "BilanganHasil"
 			bil.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-			bil.offset_left = -14.0
-			bil.offset_top = -10.0
-			bil.offset_right = -1.0
+			bil.offset_left = -20.0
+			bil.offset_top = -13.0
+			bil.offset_right = -2.0
 			bil.offset_bottom = 1.0
-			bil.add_theme_font_size_override("font_size", 6)
+			bil.add_theme_font_size_override("font_size", 8)
 			bil.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.07, 1))
 			bil.add_theme_constant_override("outline_size", 2)
 			bil.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
