@@ -49,6 +49,12 @@ const Z_LANTAI: int = -2
 const Z_KONSOL: int = 2
 const MASA_BINA: float = 3.0
 const SELA_BUNYI_KERJA: float = 0.35
+## Saiz panel menu, SAMA dengan panel vault/storage (Storage_Actual.tscn:
+## offset -132..132 dan -236..236). Skrin permainan 280 x 480 px, jadi panel
+## ini muat pada telefon.
+const SAIZ_PANEL := Vector2(264.0, 472.0)
+## Bilangan kad kosong ("Coming soon") di bawah kad kapal.
+const BILANGAN_KAD_KOSONG: int = 2
 
 ## Pintu masuk di dinding bawah. Ia melebar automatik bila kapal dekat supaya
 ## kapal 2x2 boleh masuk dan keluar tanpa tersangkut.
@@ -109,6 +115,8 @@ var _masa_hologram: float = 0.0
 var _label_tap: Label = null
 ## Mesej ringkas di bawah skrin (contoh "A ship is already in the factory").
 var _pesan: Label = null
+## Kotak latar mesej ringkas supaya teks kekal jelas di atas panel besar.
+var _kotak_pesan: PanelContainer = null
 var _gen_pesan: int = 0
 var _cache_ikon: Dictionary = {}
 ## Konsol: Area2D untuk ketukan dan zon jarak. Lukisannya dari PNG kilang.
@@ -386,17 +394,17 @@ func _bina_menu() -> void:
 
 	_menu = PanelContainer.new()
 	_menu.name = "MenuUI"
-	_menu.custom_minimum_size = Vector2(196.0, 118.0)
+	# Saiz dan kedudukan panel vault: tengah skrin, 264 x 472 px.
+	_menu.custom_minimum_size = SAIZ_PANEL
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_menu.offset_left = -SAIZ_PANEL.x * 0.5
+	_menu.offset_top = -SAIZ_PANEL.y * 0.5
+	_menu.offset_right = SAIZ_PANEL.x * 0.5
+	_menu.offset_bottom = SAIZ_PANEL.y * 0.5
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_menu.visible = false
 	TemaPerabot.pasang(_menu)
-	# Padding bingkai dikecilkan supaya kad muat pada skrin telefon.
-	var bingkai := (_menu.theme.get_stylebox("panel", "PanelContainer") as StyleBox).duplicate()
-	if bingkai != null:
-		bingkai.set_content_margin_all(5.0)
-		_menu.add_theme_stylebox_override("panel", bingkai)
 	_lapis.add_child(_menu)
 
 	var susun := VBoxContainer.new()
@@ -406,9 +414,10 @@ func _bina_menu() -> void:
 
 	var tajuk := Label.new()
 	tajuk.name = "Tajuk"
-	tajuk.text = "Space Factory"
+	tajuk.text = "SPACE FACTORY"
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tajuk.add_theme_font_size_override("font_size", 11)
+	tajuk.add_theme_font_size_override("font_size", 20)
+	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
 	susun.add_child(tajuk)
 
 	# Kad kapal: ikon, nama, penerangan dan SEMUA bahan. TIADA slot output
@@ -432,7 +441,7 @@ func _bina_menu() -> void:
 	var ikon_kapal := TextureRect.new()
 	ikon_kapal.name = "IkonKapal"
 	ikon_kapal.texture = TEKSTUR_KAPAL
-	ikon_kapal.custom_minimum_size = Vector2(30.0, 30.0)
+	ikon_kapal.custom_minimum_size = Vector2(48.0, 48.0)
 	ikon_kapal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon_kapal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ikon_kapal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -448,16 +457,16 @@ func _bina_menu() -> void:
 	_label_nama = Label.new()
 	_label_nama.name = "NamaKapal"
 	_label_nama.text = str(bp["nama"])
-	_label_nama.add_theme_font_size_override("font_size", 9)
+	_label_nama.add_theme_font_size_override("font_size", 13)
 	maklumat.add_child(_label_nama)
 
 	_label_penerangan = Label.new()
 	_label_penerangan.name = "Penerangan"
 	_label_penerangan.text = str(bp["penerangan"])
-	_label_penerangan.add_theme_font_size_override("font_size", 6)
+	_label_penerangan.add_theme_font_size_override("font_size", 9)
 	_label_penerangan.add_theme_color_override("font_color", WARNA_MAKLUMAT)
 	_label_penerangan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label_penerangan.custom_minimum_size = Vector2(120.0, 0.0)
+	_label_penerangan.custom_minimum_size = Vector2(140.0, 0.0)
 	maklumat.add_child(_label_penerangan)
 
 	var senarai_bahan := VBoxContainer.new()
@@ -473,7 +482,7 @@ func _bina_menu() -> void:
 		senarai_bahan.add_child(baris_bahan)
 
 		var ikon_bahan := TextureRect.new()
-		ikon_bahan.custom_minimum_size = Vector2(10.0, 10.0)
+		ikon_bahan.custom_minimum_size = Vector2(14.0, 14.0)
 		ikon_bahan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ikon_bahan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ikon_bahan.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -482,7 +491,7 @@ func _bina_menu() -> void:
 		baris_bahan.add_child(ikon_bahan)
 
 		var label_bahan := Label.new()
-		label_bahan.add_theme_font_size_override("font_size", 7)
+		label_bahan.add_theme_font_size_override("font_size", 10)
 		baris_bahan.add_child(label_bahan)
 
 		_baris_bahan.append({
@@ -494,9 +503,9 @@ func _bina_menu() -> void:
 
 	_label_status = Label.new()
 	_label_status.name = "StatusKad"
-	_label_status.add_theme_font_size_override("font_size", 7)
+	_label_status.add_theme_font_size_override("font_size", 10)
 	_label_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_label_status.custom_minimum_size = Vector2(120.0, 0.0)
+	_label_status.custom_minimum_size = Vector2(140.0, 0.0)
 	maklumat.add_child(_label_status)
 
 	# Butang Craft di dalam kad. Ia hanya menolak bahan dan memunculkan
@@ -515,10 +524,24 @@ func _bina_menu() -> void:
 	_butang_batal.name = "ButangBatal"
 	_butang_batal.text = "Cancel hologram"
 	_butang_batal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_butang_batal.add_theme_font_size_override("font_size", 8)
+	_butang_batal.add_theme_font_size_override("font_size", 10)
+	_butang_batal.custom_minimum_size = Vector2(0.0, 24.0)
 	_butang_batal.visible = false
 	_butang_batal.pressed.connect(_batal_hologram)
 	isi_kad.add_child(_butang_batal)
+
+	# Dua kad kosong sebagai ruang untuk blueprint lain nanti. Ia sengaja
+	# malap dan bertanda "Coming soon": belum ada isi sebenar.
+	for i in BILANGAN_KAD_KOSONG:
+		_kad_placeholder("%d" % (i + 1))
+
+	# Pengisi menghulur supaya baris Close/Demolish sentiasa di dasar panel,
+	# sama seperti butang besar panel vault.
+	var pengisi := Control.new()
+	pengisi.name = "Pengisi"
+	pengisi.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pengisi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	susun.add_child(pengisi)
 
 	var baris := HBoxContainer.new()
 	baris.name = "BarisButang"
@@ -528,6 +551,7 @@ func _bina_menu() -> void:
 	var tutup := Button.new()
 	tutup.name = "ButangTutup"
 	tutup.text = "Close"
+	tutup.custom_minimum_size = Vector2(0.0, 30.0)
 	tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tutup.pressed.connect(_tutup_menu)
 	baris.add_child(tutup)
@@ -535,29 +559,70 @@ func _bina_menu() -> void:
 	var demolish := Button.new()
 	demolish.name = "ButangDemolish"
 	demolish.text = "Demolish"
+	demolish.custom_minimum_size = Vector2(0.0, 30.0)
 	demolish.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	demolish.pressed.connect(_on_demolish)
 	baris.add_child(demolish)
 
-	# Mesej ringkas di bawah skrin (contoh "A ship is already in the factory").
+	# Mesej ringkas (contoh "A ship is already in the factory"). Panel menu
+	# kini menutup hampir seluruh skrin, jadi mesej diletak dalam kotak gelap
+	# di tengah skrin sebagai toast, bukan di bawah skrin.
+	_kotak_pesan = PanelContainer.new()
+	_kotak_pesan.name = "KotakMesej"
+	_kotak_pesan.set_anchors_preset(Control.PRESET_CENTER)
+	_kotak_pesan.offset_left = -120.0
+	_kotak_pesan.offset_right = 120.0
+	_kotak_pesan.offset_top = 86.0
+	_kotak_pesan.offset_bottom = 114.0
+	_kotak_pesan.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_kotak_pesan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gaya_pesan := StyleBoxFlat.new()
+	gaya_pesan.bg_color = Color(0.02, 0.06, 0.1, 0.92)
+	gaya_pesan.border_color = Color(1.0, 0.6, 0.45, 0.8)
+	gaya_pesan.set_border_width_all(1)
+	gaya_pesan.set_corner_radius_all(4)
+	gaya_pesan.set_content_margin_all(4.0)
+	_kotak_pesan.add_theme_stylebox_override("panel", gaya_pesan)
+	_kotak_pesan.visible = false
+	_lapis.add_child(_kotak_pesan)
+
 	_pesan = Label.new()
 	_pesan.name = "Mesej"
-	_pesan.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_pesan.offset_left = -110.0
-	_pesan.offset_right = 110.0
-	_pesan.offset_top = -70.0
-	_pesan.offset_bottom = -52.0
 	_pesan.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_pesan.add_theme_font_size_override("font_size", 8)
-	_pesan.add_theme_color_override("font_color", Color(1.0, 0.6, 0.45, 1.0))
-	_pesan.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 1.0))
-	_pesan.add_theme_constant_override("outline_size", 3)
+	_pesan.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pesan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pesan.add_theme_font_size_override("font_size", 10)
+	_pesan.add_theme_color_override("font_color", Color(1.0, 0.75, 0.55, 1.0))
 	_pesan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pesan.visible = false
-	_lapis.add_child(_pesan)
+	_kotak_pesan.add_child(_pesan)
 
 	if Sfx != null and Sfx.has_method("pasang_klik"):
 		Sfx.pasang_klik(_menu)
+
+# Kad kosong untuk blueprint yang belum ada. Bingkai malap dan teks
+# "Coming soon" di tengah: pemain tahu ruang ini masih kosong.
+func _kad_placeholder(nama: String) -> PanelContainer:
+	var kad := PanelContainer.new()
+	kad.name = "KadKosong" + nama
+	kad.custom_minimum_size = Vector2(0.0, 54.0)
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.031, 0.082, 0.13, 0.55)
+	gaya.border_color = Color(0.36, 0.9, 1, 0.22)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	gaya.set_content_margin_all(4.0)
+	kad.add_theme_stylebox_override("panel", gaya)
+
+	var label := Label.new()
+	label.name = "TeksKosong"
+	label.text = "Coming soon"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 11)
+	label.add_theme_color_override("font_color", Color(0.45, 0.62, 0.7, 0.75))
+	kad.add_child(label)
+	_menu.get_child(0).add_child(kad)
+	return kad
 
 # Kad gelap dengan bingkai cyan: sama gaya dengan kad resipi smelter.
 func _gaya_kad() -> StyleBoxFlat:
@@ -827,12 +892,13 @@ func _mesej(teks: String) -> void:
 	_gen_pesan += 1
 	var gen: int = _gen_pesan
 	_pesan.text = teks
-	_pesan.visible = true
+	if _kotak_pesan != null:
+		_kotak_pesan.visible = true
 	await get_tree().create_timer(2.5).timeout
-	if not is_instance_valid(self) or _pesan == null:
+	if not is_instance_valid(self) or _kotak_pesan == null:
 		return
 	if gen == _gen_pesan:
-		_pesan.visible = false
+		_kotak_pesan.visible = false
 
 # ----------------------------------------------------------
 # DEMOLISH
