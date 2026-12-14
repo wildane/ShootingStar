@@ -28,12 +28,21 @@ const SAIZ_RUANG_BINA: float = 80.0
 const JARAK_KONSOL: float = 90.0
 ## Jarak pemain ke konsol supaya konsol menyala (px).
 const JARAK_NYALA: float = 48.0
-## Kedudukan konsol: di hadapan dinding dalam atas dewan.
-const POSISI_KONSOL := Vector2(0.0, -46.0)
-## Kotak ketukan konsol (koordinat tempatan), ikut rupa sprite 32x32 px.
-const KOTAK_KONSOL := Rect2(-19.0, -60.0, 38.0, 30.0)
+## Kedudukan konsol: di pangkal dinding dalam atas dewan, di atas lantai.
+const POSISI_KONSOL := Vector2(0.0, -24.0)
+## Saiz lukisan konsol. 64 px x 0.75 = 48 px, jelas pada skrin telefon.
+const SKALA_KONSOL: float = 0.75
+## Kotak ketukan konsol (koordinat tempatan badan kilang), ikut rupa 48x48 px.
+const KOTAK_KONSOL := Rect2(-24.0, -49.0, 48.0, 50.0)
 ## Kotak ketukan dinding di atas konsol: laluan lama masih berfungsi.
-const KOTAK_DINDING := Rect2(-30.0, -66.0, 60.0, 13.0)
+const KOTAK_DINDING := Rect2(-34.0, -70.0, 68.0, 18.0)
+## Susunan lukisan. Lantai di belakang semua, konsol di hadapan lantai.
+const Z_LANTAI: int = -2
+const Z_KONSOL: int = 2
+## Bingkai terang di belakang konsol: kontras terhadap lantai gelap.
+const WARNA_BINGKAI_TERANG := Color(0.32, 0.86, 1.0, 1.0)
+const WARNA_BINGKAI_SURAM := Color(0.16, 0.42, 0.52, 1.0)
+const WARNA_BINGKAI_DALAM := Color(0.07, 0.13, 0.17, 1.0)
 const MASA_BINA: float = 3.0
 const SELA_BUNYI_KERJA: float = 0.35
 
@@ -83,6 +92,11 @@ var _konsol: Area2D = null
 var _zon_nyala: Area2D = null
 var _sprite_konsol_mati: Sprite2D = null
 var _sprite_konsol_hidup: Sprite2D = null
+## Bingkai luar (terang) dan dalam (gelap) di belakang konsol.
+var _bingkai_luar: Polygon2D = null
+var _bingkai_dalam: Polygon2D = null
+## Cahaya lembut di belakang konsol; menyala bila pemain dekat.
+var _cahaya: Sprite2D = null
 var _panel_repair = null
 ## Dua keping dinding bawah di kiri dan kanan pintu.
 var _dinding_bawah: Array[CollisionShape2D] = []
@@ -107,6 +121,10 @@ func _bina_rupa() -> void:
 	sprite.name = "Sprite2D"
 	sprite.texture = TEKSTUR
 	sprite.scale = Vector2(0.5, 0.5)
+	# Scene ini y_sort_enabled: anak dengan Y lebih kecil dilukis dahulu.
+	# Lantai (Y=0) dulu menutup konsol (Y=-30). z_index kecil memaksa lantai
+	# di belakang semua lukisan lain dalam dewan.
+	sprite.z_index = Z_LANTAI
 	add_child(sprite)
 
 	# Dinding perimeter 1 tile. Dinding bawah dibahagi dua supaya ada pintu
@@ -155,23 +173,65 @@ func _bina_rupa() -> void:
 	_konsol.collision_layer = 0
 	_konsol.collision_mask = 0
 	_konsol.input_pickable = true
+	# z_index tinggi: konsol mesti di atas lantai dan bingkai dinding.
+	_konsol.z_index = Z_KONSOL
 	var bentuk_k := CollisionShape2D.new()
 	var segi_k := RectangleShape2D.new()
-	segi_k.size = Vector2(32.0, 28.0)
+	segi_k.size = Vector2(36.0, 36.0)
 	bentuk_k.shape = segi_k
 	_konsol.add_child(bentuk_k)
+
+	# Cahaya lembut di belakang bingkai (hanya satu tekstur gradien).
+	var gradien := Gradient.new()
+	gradien.set_color(0, Color(0.35, 0.9, 1.0, 0.55))
+	gradien.set_color(1, Color(0.35, 0.9, 1.0, 0.0))
+	var tex_cahaya := GradientTexture2D.new()
+	tex_cahaya.gradient = gradien
+	tex_cahaya.fill = GradientTexture2D.FILL_RADIAL
+	tex_cahaya.fill_from = Vector2(0.5, 0.5)
+	tex_cahaya.fill_to = Vector2(1.0, 0.5)
+	tex_cahaya.width = 64
+	tex_cahaya.height = 64
+	_cahaya = Sprite2D.new()
+	_cahaya.name = "CahayaKonsol"
+	_cahaya.texture = tex_cahaya
+	_cahaya.scale = Vector2(2.0, 2.0)
+	_cahaya.z_index = -2
+	_cahaya.visible = false
+	_konsol.add_child(_cahaya)
+
+	# Bingkai terang: kontras jelas terhadap lantai dewan yang gelap.
+	_bingkai_luar = Polygon2D.new()
+	_bingkai_luar.name = "BingkaiLuar"
+	_bingkai_luar.polygon = PackedVector2Array([
+		Vector2(-22.0, -22.0), Vector2(22.0, -22.0),
+		Vector2(22.0, 22.0), Vector2(-22.0, 22.0),
+	])
+	_bingkai_luar.color = WARNA_BINGKAI_SURAM
+	_bingkai_luar.z_index = -1
+	_konsol.add_child(_bingkai_luar)
+
+	_bingkai_dalam = Polygon2D.new()
+	_bingkai_dalam.name = "BingkaiDalam"
+	_bingkai_dalam.polygon = PackedVector2Array([
+		Vector2(-19.0, -19.0), Vector2(19.0, -19.0),
+		Vector2(19.0, 19.0), Vector2(-19.0, 19.0),
+	])
+	_bingkai_dalam.color = WARNA_BINGKAI_DALAM
+	_bingkai_dalam.z_index = -1
+	_konsol.add_child(_bingkai_dalam)
 
 	# Dua rupa: lampu padam dan skrin menyala.
 	_sprite_konsol_mati = Sprite2D.new()
 	_sprite_konsol_mati.name = "KonsolMati"
 	_sprite_konsol_mati.texture = TEKSTUR_KONSOL_MATI
-	_sprite_konsol_mati.scale = Vector2(0.5, 0.5)
+	_sprite_konsol_mati.scale = Vector2(SKALA_KONSOL, SKALA_KONSOL)
 	_konsol.add_child(_sprite_konsol_mati)
 
 	_sprite_konsol_hidup = Sprite2D.new()
 	_sprite_konsol_hidup.name = "KonsolHidup"
 	_sprite_konsol_hidup.texture = TEKSTUR_KONSOL_HIDUP
-	_sprite_konsol_hidup.scale = Vector2(0.5, 0.5)
+	_sprite_konsol_hidup.scale = Vector2(SKALA_KONSOL, SKALA_KONSOL)
 	_sprite_konsol_hidup.visible = false
 	_konsol.add_child(_sprite_konsol_hidup)
 
@@ -223,6 +283,10 @@ func _kemas_kini_nyala() -> void:
 		_sprite_konsol_mati.visible = not menyala
 	if _sprite_konsol_hidup != null:
 		_sprite_konsol_hidup.visible = menyala
+	if _bingkai_luar != null:
+		_bingkai_luar.color = WARNA_BINGKAI_TERANG if menyala else WARNA_BINGKAI_SURAM
+	if _cahaya != null:
+		_cahaya.visible = menyala
 
 func _ialah_pemain(badan: Node) -> bool:
 	if badan == null or not is_instance_valid(badan):
