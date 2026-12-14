@@ -44,6 +44,7 @@ const LALUAN_AIS := "res://scene/Item/0002MeteoriteIce/Image_393.png"
 const WARNA_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
 const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
 const WARNA_SEDANG := Color(0.72, 0.86, 0.95, 1.0)
+const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
 
 # Senarai resipi relau. Setiap resipi ada bahan (yang ditolak dari beg untuk
 # satu unit) dan keluaran (item yang dimasukkan ke beg setiap unit siap).
@@ -116,6 +117,11 @@ var _unit_selesai: int = 0
 # Pemain sentuh ikon hasil untuk ambil ke dalam beg.
 var inventori_perabot: Array[Dictionary] = []
 var _hasil_slot: Array[Dictionary] = []
+## Saiz satu kotak output dan jarak antara kotak (tidak berubah).
+const SAIZ_SLOT_OUTPUT := Vector2(21.0, 17.0)
+const JARAK_SLOT_OUTPUT: int = 2
+## Baris HBox yang memegang kotak output.
+var _baris_output: HBoxContainer = null
 var butang_maks: Button = null
 # Cincin kemajuan di atas relau (ikon item + "1/7")
 var _bulatan: Node2D = null
@@ -133,6 +139,9 @@ func _ready() -> void:
 	if menu_ui:
 		menu_ui.hide()
 		TemaPerabot.pasang(menu_ui)
+		# Lebar sebenar baris output hanya diketahui selepas susun atur, jadi
+		# bilangan kotak dikira semula setiap kali menu dibuka.
+		menu_ui.visibility_changed.connect(_on_menu_keterlihatan)
 
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
@@ -374,7 +383,16 @@ func _bahan_cukup(banyak: int = 1) -> bool:
 			return false
 	return true
 
-# Berapa unit boleh dilebur dengan bahan dalam beg sekarang.
+# Berapa kitaran bahan dalam slot output masih benarkan (dipakai semasa craft).
+func _unit_dari_output() -> int:
+	var maks: int = 99
+	for bahan in _bahan_resipi():
+		var perlu: int = maxi(1, int(bahan["kuantiti"]))
+		maks = mini(maks, int(floor(float(_bilangan_output(str(bahan["id"]))) / float(perlu))))
+	return clampi(maks, 0, 99)
+
+# Berapa unit boleh dilebur dengan bahan dalam beg + Storage sekarang. Nilai
+# ini dipakai oleh label "max" dan butang Max.
 func _maks_unit() -> int:
 	var maks: int = 99
 	for bahan in _bahan_resipi():
@@ -481,8 +499,6 @@ func _on_butang_lebur_pressed() -> void:
 		_baki_batch = 0
 		_jumlah_batch = 0
 		return
-	if dapat < minta:
-		_tunjuk_pesan("Only %d cycle(s): not enough materials" % dapat)
 
 # Bilangan satu jenis barang dalam slot output (bahan atau hasil).
 func _bilangan_output(id_barang: String) -> int:
@@ -539,10 +555,13 @@ func _tolak_bahan_satu_unit() -> bool:
 func _boleh_muat_keluaran() -> bool:
 	return _ada_ruang_untuk(_keluaran_resipi())
 
-# Mula satu kitaran. Bahan mesti sudah ada dalam slot output dan ada ruang
-# untuk hasil. Pulangkan false bila kitaran tidak boleh bermula.
+# Mula satu kitaran. Bahan untuk kitaran ini ditolak DAHULU daripada slot
+# output, kemudian craft berjalan. Kalau bahan tidak cukup atau tiada ruang
+# untuk hasil, kitaran tidak bermula dan tiada bahan ditolak.
 func _mula_unit() -> bool:
-	if not _bahan_output_cukup() or not _boleh_muat_keluaran():
+	if not _boleh_muat_keluaran():
+		return false
+	if not _tolak_bahan_satu_unit():
 		return false
 	sedang_lebur = true
 	masa_berlalu = 0.0
@@ -656,16 +675,8 @@ func _process(delta: float) -> void:
 # Satu unit siap: masukkan semua keluaran resipi, iklan terapung, sambung unit
 # seterusnya. Resipi air menghasilkan dua item serentak.
 func _selesai_unit() -> void:
-	# Slot output penuh: berhenti SEBELUM bahan dimakan, jadi tiada bahan hilang.
-	if not _boleh_muat_keluaran():
-		_batalkan_kitaran("Output full. Craft stopped")
-		return
-	# Bahan kitaran ini diambil dari slot output. Kalau pemain sudah ambil balik
-	# bahan itu, craft berhenti dan bahan TIDAK diambil semula dari beg.
-	if not _tolak_bahan_satu_unit():
-		_batalkan_kitaran("Not enough materials in output. Craft stopped")
-		return
-	# Hasil masuk slot output juga. Pemain ambilnya dengan sentuh slot.
+	# Bahan kitaran ini sudah ditolak semasa kitaran bermula (_mula_unit).
+	# Hasil masuk slot output. Pemain ambilnya dengan sentuh slot.
 	for produk in _keluaran_resipi():
 		_masukkan_hasil(produk)
 	_baki_batch -= 1
@@ -681,8 +692,8 @@ func _selesai_unit() -> void:
 			_kemas_kini_ui()
 			return
 		else:
+			# Bahan dalam slot output tidak cukup atau tiada ruang: berhenti.
 			_baki_batch = 0
-			_tunjuk_pesan("Materials in output used up")
 
 	sedang_lebur = false
 	masa_berlalu = 0.0
@@ -708,7 +719,9 @@ func _selesai_unit() -> void:
 func _kemas_kini_ui() -> void:
 	if is_instance_valid(_panel_repair):
 		_panel_repair.segarkan()
-	var maks: int = _maks_unit()
+	# Semasa craft, bahan sudah dalam slot output: papar baki kitaran yang
+	# bahan itu benarkan. Sebelum craft, kira dari beg + Storage.
+	var maks: int = _unit_dari_output() if sedang_lebur else _maks_unit()
 	if not sedang_lebur:
 		# Kuantiti yang diminta TIDAK dipotong senyap kepada maksimum bahan.
 		# Pemain boleh minta 99 walaupun bahan hanya cukup untuk 40; bila
@@ -731,6 +744,7 @@ func _kemas_kini_ui() -> void:
 		# tinggal, supaya kuantiti × resipi sepadan dengan nombor keperluan.
 		label_kuantiti.text = str(unit_paparan)
 	if label_maks:
+		# Nilai sebenar yang bahan benarkan, bukan 99 tetap.
 		label_maks.text = "max %d" % maks
 	if butang_kurang:
 		butang_kurang.disabled = sedang_lebur or kuantiti_pilihan <= 1
@@ -756,8 +770,9 @@ func _kemas_kini_ui() -> void:
 			label_status.text = "Ready"
 			label_status.add_theme_color_override("font_color", WARNA_CUKUP)
 		else:
-			label_status.text = "Need materials"
-			label_status.add_theme_color_override("font_color", WARNA_KURANG)
+			# Jangan tunjuk mesej bahan tidak cukup di bahagian status.
+			label_status.text = "Idle"
+			label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
 
 	if butang_lebur:
 		if sedang_lebur:
@@ -862,8 +877,51 @@ func _tulis_bilangan(label: Label, ada: int, perlu: int, aktif: bool = true) -> 
 # ==========================================================
 # INVENTORI PERABOT (HASIL CRAFT)
 # ==========================================================
+# Bilangan kotak output yang muat dalam lebar baris. Saiz kotak dan jarak
+# kekal; hanya bilangan kotak berubah supaya baris penuh sampai hujung kanan.
+func _lebar_baris_output() -> float:
+	var lebar: float = 0.0
+	if menu_ui != null:
+		var vbox := menu_ui.get_node_or_null("VBoxContainer")
+		if vbox != null:
+			lebar = vbox.size.x
+	if lebar <= 0.0 and menu_ui != null:
+		var bingkai := menu_ui.get_theme_stylebox("panel", "PanelContainer") as StyleBox
+		var jidar: float = 8.0
+		if bingkai != null:
+			jidar = bingkai.get_content_margin(SIDE_LEFT) + bingkai.get_content_margin(SIDE_RIGHT)
+		lebar = menu_ui.size.x - jidar
+	if lebar <= 0.0:
+		lebar = 256.0
+	return lebar
+
+func _kira_bilangan_slot_output() -> int:
+	var lebar: float = _lebar_baris_output()
+	var bil: int = int(floor((lebar + JARAK_SLOT_OUTPUT) / (SAIZ_SLOT_OUTPUT.x + JARAK_SLOT_OUTPUT)))
+	return clampi(bil, 4, 24)
+
+# Menu dibuka atau ditutup: susun semula bilangan kotak output.
+func _on_menu_keterlihatan() -> void:
+	if menu_ui != null and menu_ui.visible:
+		call_deferred("_kemas_bilangan_slot_output")
+
+# Semak semula bilangan kotak selepas susun atur (saiz panel boleh berubah).
+func _kemas_bilangan_slot_output() -> void:
+	if _baris_output == null or not is_instance_valid(_baris_output):
+		return
+	if not _baris_output.is_inside_tree():
+		return
+	if _kira_bilangan_slot_output() == _hasil_slot.size():
+		return
+	# Bina semula baris: data inventori_perabot kekal.
+	for anak in _baris_output.get_children():
+		_baris_output.remove_child(anak)
+		anak.queue_free()
+	_hasil_slot.clear()
+	_bina_slot_output()
+
 # Hasil craft disimpan dahulu di perabot ini, bukan terus ke beg pemain.
-# Pemain sentuh ikon hasil atau butang Take All untuk ambil barang.
+# Pemain sentuh ikon hasil untuk ambil barang.
 func _bina_hasil_perabot() -> void:
 	if menu_ui == null:
 		return
@@ -872,14 +930,26 @@ func _bina_hasil_perabot() -> void:
 		return
 	var baris := HBoxContainer.new()
 	baris.name = "HasilPerabot"
-	baris.add_theme_constant_override("separation", 2)
+	baris.add_theme_constant_override("separation", JARAK_SLOT_OUTPUT)
+	_baris_output = baris
+	_bina_slot_output()
+	vbox.add_child(baris)
+	var senarai := vbox.get_node_or_null("SenaraiResipi")
+	if senarai:
+		vbox.move_child(baris, senarai.get_index() + 1)
+	# Lebar sebenar hanya diketahui selepas susun atur: kira semula bilangan
+	# kotak supaya tiada ruang kosong di hujung kanan.
+	call_deferred("_kemas_bilangan_slot_output")
 
-	# Tiada teks tajuk: baris hanya kotak slot kosong yang menunggu bahan atau
-	# hasil craft. Susunan dan saiz baris tidak berubah.
-	for i in 4:
+# Bina kotak output ke dalam baris sedia ada. Bilangan kotak dikira daripada
+# lebar baris; saiz kotak dan jarak kekal sama.
+func _bina_slot_output() -> void:
+	if _baris_output == null or not is_instance_valid(_baris_output):
+		return
+	for i in _kira_bilangan_slot_output():
 		var slot := PanelContainer.new()
 		slot.name = "SlotHasil%d" % i
-		slot.custom_minimum_size = Vector2(21, 17)
+		slot.custom_minimum_size = SAIZ_SLOT_OUTPUT
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.tooltip_text = "Touch to take"
 		slot.gui_input.connect(_on_slot_hasil_input.bind(i))
@@ -924,13 +994,8 @@ func _bina_hasil_perabot() -> void:
 
 		# Slot kosong sentiasa kelihatan: ia bersedia menerima bahan atau hasil.
 		slot.visible = true
-		baris.add_child(slot)
+		_baris_output.add_child(slot)
 		_hasil_slot.append({"slot": slot, "ikon": ikon, "bil": bil})
-
-	vbox.add_child(baris)
-	var senarai := vbox.get_node_or_null("SenaraiResipi")
-	if senarai:
-		vbox.move_child(baris, senarai.get_index() + 1)
 
 # Masukkan satu produk atau bahan ke slot output (stack ikut id). Pulangkan
 # false bila semua slot penuh, supaya craft boleh berhenti tanpa kehilangan
@@ -1017,7 +1082,8 @@ func _bina_butang_maks() -> void:
 func _on_maks_pressed() -> void:
 	if sedang_lebur:
 		return
-	kuantiti_pilihan = maxi(1, _maks_unit())
+	# Max = kitaran paling banyak yang bahan benarkan ketika ini.
+	kuantiti_pilihan = clampi(_maks_unit(), 1, 99)
 	_reset_paparan_batch()
 	_kemas_kini_ui()
 
@@ -1142,6 +1208,7 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 		if menu_ui.visible:
 			KunciMenuSentuh.kunci(menu_ui)
 			Sfx.mainkan("menu_relau", -7.0)
+			_kemas_bilangan_slot_output()
 			_kemas_kini_ui()
 	get_viewport().set_input_as_handled()
 
