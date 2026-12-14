@@ -425,6 +425,7 @@ func _rujuk_kad(nama_kad: String) -> Dictionary:
 		"kuantiti": get_node_or_null(isi + "/Kuantiti"),
 		"butang_craft": get_node_or_null(isi + "/ButangCraftBaris"),
 		"baris_craft": get_node_or_null(isi + "/BarisCraft"),
+		"label_unit": get_node_or_null(isi + "/BarisCraft/LabelUnit"),
 		"bar_kemajuan": get_node_or_null(isi + "/BarisCraft/BarKemajuan"),
 		"butang_cancel": get_node_or_null(isi + "/BarisCraft/ButangCancel"),
 	}
@@ -488,18 +489,24 @@ func _bilangan_dalam_beg(id_item: String) -> int:
 func _bilangan_bahan(id_item: String) -> int:
 	return BahanBinaan.bilangan_tersedia(self, id_item)
 
+# Jumlah bahan yang boleh dipakai untuk craft: beg + Storage + kotak output
+# relau ini sendiri. Bahan dipindah ke kotak output sebelum kitaran bermula,
+# jadi tanpa kotak output kiraan menjadi 0 walaupun bahan sudah ada di situ.
+func _bilangan_sedia(id_item: String) -> int:
+	return _bilangan_bahan(id_item) + _bilangan_output(id_item)
+
 # Bahan cukup untuk satu resipi tertentu (dipakai oleh butang Craft baris).
 func _bahan_cukup_resipi(indeks: int) -> bool:
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return false
 	for bahan in senarai_resipi[indeks]["bahan"]:
-		if _bilangan_bahan(str(bahan["id"])) < int(bahan["kuantiti"]):
+		if _bilangan_sedia(str(bahan["id"])) < int(bahan["kuantiti"]):
 			return false
 	return true
 
 func _bahan_cukup(banyak: int = 1) -> bool:
 	for bahan in _bahan_resipi():
-		if _bilangan_bahan(bahan["id"]) < int(bahan["kuantiti"]) * banyak:
+		if _bilangan_sedia(bahan["id"]) < int(bahan["kuantiti"]) * banyak:
 			return false
 	return true
 
@@ -523,7 +530,7 @@ func _maks_unit_resipi(indeks: int) -> int:
 	var maks: int = 99
 	for bahan in senarai_resipi[indeks]["bahan"]:
 		var perlu: int = maxi(1, int(bahan["kuantiti"]))
-		maks = mini(maks, int(floor(float(_bilangan_bahan(bahan["id"])) / float(perlu))))
+		maks = mini(maks, int(floor(float(_bilangan_sedia(bahan["id"])) / float(perlu))))
 	return maxi(0, maks)
 
 # Tukar kad yang dipilih tanpa resipi terpilih berubah diam-diam.
@@ -947,6 +954,9 @@ func _kemas_progres(nisbah: float = 0.0) -> void:
 		var bar: ProgressBar = kad_ui[i]["bar_kemajuan"]
 		if bar:
 			bar.value = nilai if i == resipi_semasa else 0.0
+		var label_unit: Label = kad_ui[i]["label_unit"]
+		if label_unit:
+			label_unit.text = teks if i == resipi_semasa and sedang_lebur else ""
 	if _bulatan:
 		_bulatan.visible = sedang_lebur
 		var teks_bulatan: String = teks if sedang_lebur else "0/%d" % kuantiti_pilihan
@@ -958,6 +968,9 @@ func _kosongkan_bar_kad() -> void:
 		var bar: ProgressBar = kad["bar_kemajuan"]
 		if bar:
 			bar.value = 0.0
+		var label_unit: Label = kad["label_unit"]
+		if label_unit:
+			label_unit.text = ""
 
 # Kawalan dalam setiap kad: baris - n +, teks max, butang Max, butang Craft.
 # Kad yang sedang memproses tunjuk bar kemajuan + Cancel dalam tempat Craft.
@@ -1013,7 +1026,7 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 		var ikon: Texture2D = _muat_ikon(str(data_bahan["ikon"]))
 		if ikon and kad["ikon_bahan"][i]:
 			kad["ikon_bahan"][i].texture = ikon
-		var ada_bahan: int = _bilangan_bahan(str(data_bahan["id"])) + _bilangan_output(str(data_bahan["id"]))
+		var ada_bahan: int = _bilangan_sedia(str(data_bahan["id"]))
 		var perlu_bahan: int = int(data_bahan["kuantiti"]) * unit_paparan
 		_tulis_bilangan(kad["label_bahan"][i], ada_bahan, perlu_bahan)
 
