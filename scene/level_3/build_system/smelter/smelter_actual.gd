@@ -41,6 +41,16 @@ const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
 const WARNA_SEDANG := Color(0.72, 0.86, 0.95, 1.0)
 const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
 
+# Warna label status relau. Satu status untuk seluruh relau, bukan satu kad.
+const WARNA_STATUS := {
+	"READY": Color(0.44, 0.86, 0.52, 1.0),
+	"CRAFTING": Color(0.37, 0.83, 1.0, 1.0),
+	"CANCELLING": Color(0.37, 0.83, 1.0, 1.0),
+	"NO POWER": Color(1.0, 0.69, 0.35, 1.0),
+	"NEED MATERIALS": Color(1.0, 0.44, 0.44, 1.0),
+	"OUTPUT FULL": Color(1.0, 0.44, 0.44, 1.0),
+}
+
 # Senarai resipi relau. Setiap resipi ada bahan (yang ditolak dari beg untuk
 # satu unit) dan keluaran (item yang dimasukkan ke beg setiap unit siap).
 var senarai_resipi: Array[Dictionary] = [
@@ -88,9 +98,6 @@ const SELA_MASA_MINIMUM: float = 0.2
 # fon + susun atur semula setiap kali. 20 Hz sudah cukup licin.
 const SELA_UI: float = 0.05
 var _ui_tick: float = 0.0
-# Mesej ringkas sementara pada baris status (contoh "Output full").
-var _pesan_sementara: String = ""
-var _gen_pesan: int = 0
 
 # Keadaan peleburan
 var sedang_lebur: bool = false
@@ -767,8 +774,8 @@ func _mula_unit() -> bool:
 func _pindah_bahan_ke_output(unit: int) -> bool:
 	if unit <= 0:
 		return false
+	# Status label sudah tunjuk "OUTPUT FULL" bila ini berlaku.
 	if not _ada_ruang_untuk(_bahan_resipi()):
-		_tunjuk_pesan("Output full")
 		return false
 	var inv = get_node_or_null("/root/InventoryManager")
 	var peti_senarai: Array = BahanBinaan.storan_zona_sama(self)
@@ -820,21 +827,7 @@ func _batalkan_kitaran(pesan: String) -> void:
 	if _bulatan:
 		_bulatan.visible = false
 		_bulatan.set_kemajuan(0.0, "0/1")
-	if not pesan.is_empty():
-		_tunjuk_pesan(pesan)
 	_kemas_kini_warna_visual()
-	_kemas_kini_ui()
-
-# Mesej ringkas pada baris status selama 2.5 saat.
-func _tunjuk_pesan(teks: String) -> void:
-	_pesan_sementara = teks
-	_gen_pesan += 1
-	var gen: int = _gen_pesan
-	_kemas_kini_ui()
-	await get_tree().create_timer(2.5).timeout
-	if not is_instance_valid(self) or gen != _gen_pesan:
-		return
-	_pesan_sementara = ""
 	_kemas_kini_ui()
 
 # Animasi relau + kemajuan peleburan.
@@ -929,29 +922,32 @@ func _kemas_kini_ui() -> void:
 
 	_kemas_kawalan_kad(maks)
 
-	if label_status:
-		if not _pesan_sementara.is_empty():
-			label_status.text = _pesan_sementara
-			label_status.add_theme_color_override("font_color", WARNA_KURANG)
-		elif REPAIR.rosak(self):
-			label_status.text = "Damaged"
-			label_status.add_theme_color_override("font_color", WARNA_KURANG)
-		elif not has_power:
-			label_status.text = "No power"
-			label_status.add_theme_color_override("font_color", WARNA_KURANG)
-		elif sedang_lebur:
-			label_status.text = "Smelting %d/%d" % [_unit_selesai + 1, maxi(1, _jumlah_batch)]
-			label_status.add_theme_color_override("font_color", WARNA_SEDANG)
-		elif _bahan_cukup():
-			label_status.text = "Ready"
-			label_status.add_theme_color_override("font_color", WARNA_CUKUP)
-		else:
-			# Jangan tunjuk mesej bahan tidak cukup di bahagian status.
-			label_status.text = "Idle"
-			label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
-
+	_kemas_status()
 	_kemas_progres()
 	_kemas_kini_hasil()
+
+# Keadaan seluruh relau, satu status pada satu masa. Keutamaan: craft yang
+# sedang berjalan didahulukan, kemudian kuasa, ruang output, bahan.
+func _status_relau() -> String:
+	if sedang_lebur and _berhenti_selepas_unit:
+		return "CANCELLING"
+	if sedang_lebur:
+		return "CRAFTING"
+	if not has_power:
+		return "NO POWER"
+	if _maks_unit() > 0 and not _ada_ruang_untuk(_bahan_resipi()):
+		return "OUTPUT FULL"
+	if not _bahan_cukup_resipi(resipi_semasa):
+		return "NEED MATERIALS"
+	return "READY"
+
+func _kemas_status() -> void:
+	if label_status == null:
+		return
+	var status: String = _status_relau()
+	if label_status.text != status:
+		label_status.text = status
+	label_status.add_theme_color_override("font_color", WARNA_STATUS[status])
 
 # Cincin kemajuan di kanan kad: penuh untuk SATU unit, kemudian mula semula.
 # Cincin hanya wujud secara visual semasa relau melebur; kad menganggur tiada
@@ -1186,6 +1182,7 @@ func _kemas_kini_hasil() -> void:
 		ikon.texture = _muat_ikon(str(barang.get("ikon", "")))
 		bil.text = str(int(barang.get("kuantiti", 0)))
 		slot.set_meta("id_barang", str(barang.get("id", "")))
+	_kemas_status()
 
 # Satu ketuk pada satu kotak memindahkan isi kotak ITU sahaja ke beg.
 # PUNCA BUG: satu ketukan di telefon datang dua kali (sentuhan sebenar +
