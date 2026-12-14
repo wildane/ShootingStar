@@ -140,6 +140,42 @@ static func papar_iklan(bahan: Array, pos_dunia: Vector2, sumber: Node, tanda: i
 
 # Pulangkan semua bahan bina bangunan ini ke inventori, kemudian tunjuk popup
 # "+N <nama>". Bangunan yang previewnya tiada hanya dibuang tanpa pulangan.
+## Pulangkan senarai bahan (format sama seperti kos_bina) ke inventori pemain,
+## bersama popup "+N". Dipakai bila kerja yang sudah dibayar dibatalkan, contoh
+## hologram kapal yang dibatalkan sebelum dibina.
+static func pulangkan_senarai(sumber: Node, senarai: Array, pos_dunia: Vector2 = Vector2.INF) -> void:
+	if not is_instance_valid(sumber) or senarai.is_empty():
+		return
+	var inv = sumber.get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var pos: Vector2 = pos_dunia
+	if pos == Vector2.INF and sumber is Node2D:
+		pos = (sumber as Node2D).global_position
+	var iklan: Array = []
+	for data in senarai:
+		if typeof(data) != TYPE_DICTIONARY:
+			continue
+		var ikon = data.get("ikon")
+		var tekstur: Texture2D = ikon if ikon is Texture2D else null
+		if tekstur == null and ikon is String and ResourceLoader.exists(str(ikon)):
+			tekstur = load(str(ikon))
+		var banyak: int = _perlu(data)
+		for _n in banyak:
+			inv.tambah_item({
+				"id": str(data.get("id", "")),
+				"nama": str(data.get("nama", "")),
+				"ikon": tekstur,
+				"scene_path": str(data.get("scene_path", "")),
+			}, true)
+		var salinan: Dictionary = data.duplicate()
+		salinan["ikon"] = tekstur
+		salinan["diperlukan"] = banyak
+		iklan.append(salinan)
+	inv.kemas_kini_selepas_batch()
+	papar_iklan(iklan, pos, sumber, 1)
+
+
 static func pulangkan(bangunan: Node) -> void:
 	var bahan := bahan_binaan(bangunan)
 	if bahan.is_empty():

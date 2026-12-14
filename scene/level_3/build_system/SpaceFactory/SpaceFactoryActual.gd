@@ -4,9 +4,10 @@ extends StaticBody2D
 ##
 ## Perabot besar 8x8 tile (128 px) yang diletak di angkasa, sama konsep dengan
 ## panel solar (tidak perlu lantai). Pemain boleh berjalan di dalam dewan ini.
-## Konsol di dinding dalam membuka menu blueprint. Bila blueprint dipilih,
-## hologram muncul di ruang bina 5x5 di tengah. Tekan Build untuk menolak bahan,
-## dan selepas kerja bina siap, kapal sebenar muncul di ruang itu.
+## Konsol di dinding dalam membuka menu kad kapal. Tekan Craft untuk menolak
+## bahan dan memunculkan hologram di ruang bina 5x5 di tengah. Pemain mesti
+## pergi dekat hologram dan ketuknya untuk mula bina; selepas kerja bina siap,
+## kapal sebenar muncul di ruang itu.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
@@ -26,6 +27,15 @@ const SAIZ_RUANG_BINA: float = 80.0
 ## 16 px lebih kurang satu panjang konsol: pemain mesti hampir menyentuh
 ## konsol. Nilai lama 34 px terlalu jauh, jadi skrin menyala dari jauh.
 const JARAK_NYALA: float = 16.0
+## Jarak sebenar dari PUSAT pemain ke PUSAT hologram supaya ketukan hologram
+## mula membina (px). Sama dengan jarak nyala konsol.
+const JARAK_HOLOGRAM: float = 16.0
+## Kotak ketukan hologram dalam ruang tempatan kilang (hologram di (0, 4)).
+const KOTAK_HOLOGRAM := Rect2(-18.0, -14.0, 36.0, 36.0)
+## Warna kiraan bahan pada kad: hijau bila cukup, merah bila kurang.
+const WARNA_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
+const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
+const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
 ## Konsol kini sebahagian PNG kilang: monitor kecil pada dinding atas dewan.
 ## Lukisan PNG (98..158, 28..62) = 60 x 34 px PNG, iaitu 30 x 17 px dalam
 ## permainan. Tengahnya di sini.
@@ -57,8 +67,16 @@ const BLUEPRINT: Array[Dictionary] = [
 		"nama": "Small Spaceship",
 		"penerangan": "Small 2x2 ship. Board it to fly around.",
 		"kos": [
-			{"id": "item_0009", "nama": "Steel", "diperlukan": 25},
-			{"id": "item_0003", "nama": "Raw Silica", "diperlukan": 10},
+			{
+				"id": "item_0009", "nama": "Steel", "diperlukan": 25,
+				"ikon": "res://scene/Item/0009Steel/Image_steel.png",
+				"scene_path": "res://scene/Item/0009Steel/Steel.tscn",
+			},
+			{
+				"id": "item_0003", "nama": "Raw Silica", "diperlukan": 10,
+				"ikon": "res://scene/Item/0003RawSilica/Image_495.png",
+				"scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn",
+			},
 		],
 	},
 ]
@@ -71,16 +89,28 @@ const SELA_MASA_MINIMUM: float = 0.2
 
 var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
-var _senarai_blueprint: VBoxContainer = null
-var _butang_bina: Button = null
-var _label_kos: Label = null
+var _kad: PanelContainer = null
+var _label_nama: Label = null
+var _label_penerangan: Label = null
+var _label_status: Label = null
+## Setiap baris bahan pada kad: label, id, nama dan keperluan.
+var _baris_bahan: Array[Dictionary] = []
+var _butang_craft: Button = null
+var _butang_batal: Button = null
 var _bar: ProgressBar = null
-var _pilihan: int = 0
+## Hologram sudah dibayar (bahan ditolak) dan menunggu pemain ketuk.
+var _hologram_aktif: bool = false
 var _membina: bool = false
 var _kemajuan: float = 0.0
 var _masa_bunyi: float = 0.0
 var _hologram: Sprite2D = null
 var _masa_hologram: float = 0.0
+## Teks "Tap to build" di atas hologram; kelihatan hanya bila pemain dekat.
+var _label_tap: Label = null
+## Mesej ringkas di bawah skrin (contoh "A ship is already in the factory").
+var _pesan: Label = null
+var _gen_pesan: int = 0
+var _cache_ikon: Dictionary = {}
 ## Konsol: Area2D untuk ketukan dan zon jarak. Lukisannya dari PNG kilang.
 var _konsol: Area2D = null
 ## Lapisan warna di atas kawasan skrin dalam PNG; menyala bila pemain dekat.
@@ -217,12 +247,50 @@ func _bina_rupa() -> void:
 	_hologram.visible = false
 	add_child(_hologram)
 
+	# Bar kemajuan bina diletak di dunia (di atas hologram), bukan dalam menu,
+	# supaya ia kelihatan selepas menu konsol ditutup.
+	_bar = ProgressBar.new()
+	_bar.name = "BarBina"
+	_bar.max_value = 1.0
+	_bar.value = 0.0
+	_bar.position = Vector2(-30.0, -18.0)
+	_bar.size = Vector2(60.0, 5.0)
+	_bar.custom_minimum_size = Vector2(60.0, 5.0)
+	_bar.z_index = 6
+	_bar.visible = false
+	TemaPerabot.pasang(_bar)
+	add_child(_bar)
+
+	# Petunjuk kecil di atas hologram: hanya muncul bila pemain dalam
+	# JARAK_HOLOGRAM dari pusat hologram.
+	_label_tap = Label.new()
+	_label_tap.name = "PetunjukHologram"
+	_label_tap.text = "Tap to build"
+	_label_tap.position = Vector2(-26.0, -30.0)
+	_label_tap.size = Vector2(52.0, 9.0)
+	_label_tap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_tap.add_theme_font_size_override("font_size", 6)
+	_label_tap.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0, 1.0))
+	_label_tap.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.1, 1.0))
+	_label_tap.add_theme_constant_override("outline_size", 2)
+	_label_tap.z_index = 6
+	_label_tap.visible = false
+	add_child(_label_tap)
+
 # ----------------------------------------------------------
 # PINTU AUTO: lebar bila kapal dekat
 # ----------------------------------------------------------
 func _physics_process(delta: float) -> void:
 	_kemas_kini_pintu(delta)
 	_kemas_kini_nyala()
+	_kemas_kini_hologram()
+
+## Petunjuk "Tap to build" hanya kelihatan bila hologram aktif dan pemain
+## dalam JARAK_HOLOGRAM dari pusat hologram.
+func _kemas_kini_hologram() -> void:
+	if _label_tap == null:
+		return
+	_label_tap.visible = _hologram_aktif and _jarak_hologram() <= JARAK_HOLOGRAM
 
 ## Jarak sebenar (px) dari pemain terdekat ke pusat konsol, diukur setiap
 ## bingkai fizik. INF bila tiada pemain dalam scene.
@@ -233,6 +301,33 @@ func _jarak_pemain() -> float:
 		if pemain is Node2D and is_instance_valid(pemain):
 			jarak = minf(jarak, (pemain as Node2D).global_position.distance_to(pusat))
 	return jarak
+
+## Jarak sebenar (px) dari pemain terdekat ke pusat hologram, diukur setiap
+## bingkai fizik. INF bila tiada pemain dalam scene.
+func _jarak_hologram() -> float:
+	var pusat: Vector2 = to_global(Vector2(0.0, 4.0))
+	var jarak: float = INF
+	for pemain in get_tree().get_nodes_in_group("Player"):
+		if pemain is Node2D and is_instance_valid(pemain):
+			jarak = minf(jarak, (pemain as Node2D).global_position.distance_to(pusat))
+	return jarak
+
+## Adakah sudah ada kapal lain di dalam kawasan kilang atau dalam mana-mana
+## zon binaan? Semakan ini menghalang dua kapal bertindih di ruang bina.
+func _ada_kapal_dalam_kilang() -> bool:
+	var separuh: float = SAIZ_DEWAN * 0.5
+	var tengah: Vector2 = to_global(Vector2.ZERO)
+	var kotak := Rect2(tengah - Vector2(separuh, separuh), Vector2(SAIZ_DEWAN, SAIZ_DEWAN))
+	var dunia: World2D = get_world_2d()
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		var titik: Vector2 = (kapal as Node2D).global_position
+		if kotak.has_point(titik):
+			return true
+		if ZonBinaan.titik_dalam_zon(dunia, titik):
+			return true
+	return false
 
 ## Konsol menyala bila jarak sebenar pemain ke konsol <= JARAK_NYALA.
 ## Bila jauh, skrin dan sinar dipadam sepenuhnya (visible = false).
@@ -291,85 +386,230 @@ func _bina_menu() -> void:
 
 	_menu = PanelContainer.new()
 	_menu.name = "MenuUI"
-	_menu.custom_minimum_size = Vector2(200.0, 120.0)
+	_menu.custom_minimum_size = Vector2(196.0, 118.0)
 	_menu.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_menu.visible = false
 	TemaPerabot.pasang(_menu)
+	# Padding bingkai dikecilkan supaya kad muat pada skrin telefon.
+	var bingkai := (_menu.theme.get_stylebox("panel", "PanelContainer") as StyleBox).duplicate()
+	if bingkai != null:
+		bingkai.set_content_margin_all(5.0)
+		_menu.add_theme_stylebox_override("panel", bingkai)
 	_lapis.add_child(_menu)
 
 	var susun := VBoxContainer.new()
-	susun.add_theme_constant_override("separation", 4)
+	susun.name = "VBoxContainer"
+	susun.add_theme_constant_override("separation", 3)
 	_menu.add_child(susun)
 
 	var tajuk := Label.new()
+	tajuk.name = "Tajuk"
 	tajuk.text = "Space Factory"
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tajuk.add_theme_font_size_override("font_size", 11)
 	susun.add_child(tajuk)
 
-	var label_bp := Label.new()
-	label_bp.text = "BLUEPRINTS"
-	label_bp.add_theme_font_size_override("font_size", 7)
-	label_bp.add_theme_color_override("font_color", Color(0.62, 0.78, 0.88, 1))
-	susun.add_child(label_bp)
+	# Kad kapal: ikon, nama, penerangan dan SEMUA bahan. TIADA slot output
+	# kerana output ialah hologram di dalam dewan.
+	var bp: Dictionary = BLUEPRINT[0]
+	_kad = PanelContainer.new()
+	_kad.name = "KadKapal"
+	_kad.add_theme_stylebox_override("panel", _gaya_kad())
+	susun.add_child(_kad)
 
-	_senarai_blueprint = VBoxContainer.new()
-	_senarai_blueprint.name = "SenaraiBlueprint"
-	_senarai_blueprint.add_theme_constant_override("separation", 2)
-	susun.add_child(_senarai_blueprint)
+	var isi_kad := VBoxContainer.new()
+	isi_kad.name = "KandunganKad"
+	isi_kad.add_theme_constant_override("separation", 3)
+	_kad.add_child(isi_kad)
 
-	var rangka := VBoxContainer.new()
-	rangka.add_theme_constant_override("separation", 1)
-	for i in BLUEPRINT.size():
-		var butang := Button.new()
-		butang.name = "Blueprint%d" % i
-		butang.text = str(BLUEPRINT[i]["nama"])
-		butang.pressed.connect(_pilih_blueprint.bind(i))
-		rangka.add_child(butang)
-	_senarai_blueprint.add_child(rangka)
+	var baris_atas := HBoxContainer.new()
+	baris_atas.name = "BarisAtas"
+	baris_atas.add_theme_constant_override("separation", 6)
+	isi_kad.add_child(baris_atas)
 
-	_label_kos = Label.new()
-	_label_kos.name = "KosBlueprint"
-	_label_kos.add_theme_font_size_override("font_size", 8)
-	_label_kos.visible = false
-	susun.add_child(_label_kos)
+	var ikon_kapal := TextureRect.new()
+	ikon_kapal.name = "IkonKapal"
+	ikon_kapal.texture = TEKSTUR_KAPAL
+	ikon_kapal.custom_minimum_size = Vector2(30.0, 30.0)
+	ikon_kapal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_kapal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon_kapal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ikon_kapal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	baris_atas.add_child(ikon_kapal)
 
-	_bar = ProgressBar.new()
-	_bar.name = "BarBina"
-	_bar.max_value = 1.0
-	_bar.value = 0.0
-	_bar.custom_minimum_size = Vector2(0.0, 8.0)
-	_bar.visible = false
-	susun.add_child(_bar)
+	var maklumat := VBoxContainer.new()
+	maklumat.name = "Maklumat"
+	maklumat.add_theme_constant_override("separation", 1)
+	maklumat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	baris_atas.add_child(maklumat)
+
+	_label_nama = Label.new()
+	_label_nama.name = "NamaKapal"
+	_label_nama.text = str(bp["nama"])
+	_label_nama.add_theme_font_size_override("font_size", 9)
+	maklumat.add_child(_label_nama)
+
+	_label_penerangan = Label.new()
+	_label_penerangan.name = "Penerangan"
+	_label_penerangan.text = str(bp["penerangan"])
+	_label_penerangan.add_theme_font_size_override("font_size", 6)
+	_label_penerangan.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+	_label_penerangan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label_penerangan.custom_minimum_size = Vector2(120.0, 0.0)
+	maklumat.add_child(_label_penerangan)
+
+	var senarai_bahan := VBoxContainer.new()
+	senarai_bahan.name = "Bahan"
+	senarai_bahan.add_theme_constant_override("separation", 0)
+	maklumat.add_child(senarai_bahan)
+
+	_baris_bahan.clear()
+	for data in bp["kos"]:
+		var baris_bahan := HBoxContainer.new()
+		baris_bahan.name = "Bahan" + str(data["nama"]).replace(" ", "")
+		baris_bahan.add_theme_constant_override("separation", 3)
+		senarai_bahan.add_child(baris_bahan)
+
+		var ikon_bahan := TextureRect.new()
+		ikon_bahan.custom_minimum_size = Vector2(10.0, 10.0)
+		ikon_bahan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon_bahan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ikon_bahan.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ikon_bahan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ikon_bahan.texture = _muat_ikon(str(data.get("ikon", "")))
+		baris_bahan.add_child(ikon_bahan)
+
+		var label_bahan := Label.new()
+		label_bahan.add_theme_font_size_override("font_size", 7)
+		baris_bahan.add_child(label_bahan)
+
+		_baris_bahan.append({
+			"label": label_bahan,
+			"id": str(data["id"]),
+			"nama": str(data["nama"]),
+			"perlu": int(data["diperlukan"]),
+		})
+
+	_label_status = Label.new()
+	_label_status.name = "StatusKad"
+	_label_status.add_theme_font_size_override("font_size", 7)
+	_label_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label_status.custom_minimum_size = Vector2(120.0, 0.0)
+	maklumat.add_child(_label_status)
+
+	# Butang Craft di dalam kad. Ia hanya menolak bahan dan memunculkan
+	# hologram; kapal dibina kemudian dengan ketukan pada hologram.
+	_butang_craft = Button.new()
+	_butang_craft.name = "ButangCraft"
+	_butang_craft.text = "Craft"
+	_butang_craft.disabled = true
+	_butang_craft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_craft.pressed.connect(_on_craft)
+	_gaya_butang_utama(_butang_craft)
+	isi_kad.add_child(_butang_craft)
+
+	# Batal hologram: pulangkan bahan yang sudah dibayar pada langkah Craft.
+	_butang_batal = Button.new()
+	_butang_batal.name = "ButangBatal"
+	_butang_batal.text = "Cancel hologram"
+	_butang_batal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_batal.add_theme_font_size_override("font_size", 8)
+	_butang_batal.visible = false
+	_butang_batal.pressed.connect(_batal_hologram)
+	isi_kad.add_child(_butang_batal)
 
 	var baris := HBoxContainer.new()
+	baris.name = "BarisButang"
 	baris.add_theme_constant_override("separation", 4)
 	susun.add_child(baris)
 
 	var tutup := Button.new()
+	tutup.name = "ButangTutup"
 	tutup.text = "Close"
 	tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tutup.pressed.connect(_tutup_menu)
 	baris.add_child(tutup)
 
 	var demolish := Button.new()
+	demolish.name = "ButangDemolish"
 	demolish.text = "Demolish"
 	demolish.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	demolish.pressed.connect(_on_demolish)
 	baris.add_child(demolish)
 
-	_butang_bina = Button.new()
-	_butang_bina.name = "ButangBina"
-	_butang_bina.text = "Build"
-	_butang_bina.disabled = true
-	_butang_bina.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_butang_bina.pressed.connect(_mula_bina)
-	susun.add_child(_butang_bina)
+	# Mesej ringkas di bawah skrin (contoh "A ship is already in the factory").
+	_pesan = Label.new()
+	_pesan.name = "Mesej"
+	_pesan.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_pesan.offset_left = -110.0
+	_pesan.offset_right = 110.0
+	_pesan.offset_top = -70.0
+	_pesan.offset_bottom = -52.0
+	_pesan.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pesan.add_theme_font_size_override("font_size", 8)
+	_pesan.add_theme_color_override("font_color", Color(1.0, 0.6, 0.45, 1.0))
+	_pesan.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.08, 1.0))
+	_pesan.add_theme_constant_override("outline_size", 3)
+	_pesan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pesan.visible = false
+	_lapis.add_child(_pesan)
 
 	if Sfx != null and Sfx.has_method("pasang_klik"):
 		Sfx.pasang_klik(_menu)
+
+# Kad gelap dengan bingkai cyan: sama gaya dengan kad resipi smelter.
+func _gaya_kad() -> StyleBoxFlat:
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.031, 0.082, 0.13, 0.95)
+	gaya.border_color = Color(0.45, 0.92, 1, 0.95)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	gaya.set_content_margin_all(4.0)
+	return gaya
+
+# Butang Craft biru terang seperti butang Craft smelter.
+func _gaya_butang_utama(butang: Button) -> void:
+	if butang == null:
+		return
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.24, 0.64, 0.8, 1.0)
+	normal.border_color = Color(0.72, 0.98, 1, 1)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(5)
+	normal.set_content_margin_all(4.0)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.33, 0.78, 0.95, 1.0)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.16, 0.5, 0.65, 1.0)
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.09, 0.17, 0.22, 1.0)
+	disabled.border_color = Color(0.28, 0.45, 0.53, 0.6)
+	var fokus := normal.duplicate() as StyleBoxFlat
+	fokus.draw_center = false
+	fokus.bg_color = Color(0, 0, 0, 0)
+	butang.add_theme_stylebox_override("normal", normal)
+	butang.add_theme_stylebox_override("hover", hover)
+	butang.add_theme_stylebox_override("pressed", pressed)
+	butang.add_theme_stylebox_override("disabled", disabled)
+	butang.add_theme_stylebox_override("focus", fokus)
+	butang.add_theme_color_override("font_color", Color(0.02, 0.09, 0.13, 1))
+	butang.add_theme_color_override("font_hover_color", Color(0.01, 0.05, 0.08, 1))
+	butang.add_theme_color_override("font_pressed_color", Color(0.75, 0.95, 1, 1))
+	butang.add_theme_color_override("font_disabled_color", Color(0.4, 0.52, 0.6, 1))
+
+# Ikon dimuatkan sekali sahaja dan diguna semula oleh kad dan popup bahan.
+func _muat_ikon(laluan: String) -> Texture2D:
+	if laluan.is_empty():
+		return null
+	if _cache_ikon.has(laluan):
+		return _cache_ikon[laluan]
+	if not ResourceLoader.exists(laluan):
+		return null
+	var tekstur: Texture2D = load(laluan)
+	_cache_ikon[laluan] = tekstur
+	return tekstur
 
 func _bina_panel_repair() -> void:
 	if _menu == null:
@@ -392,6 +632,13 @@ func _input(event: InputEvent) -> void:
 		return
 	var kawalan := get_viewport().gui_get_hovered_control()
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return
+	# Hologram dahulu: ketukan pada hologram mula membina kapal.
+	if _hologram_aktif and KOTAK_HOLOGRAM.has_point(_ke_tempatan(pos)):
+		if not KetukanDunia.mula_tindakan():
+			return
+		_ketuk_hologram()
+		get_viewport().set_input_as_handled()
 		return
 	# Kawasan ketukan HANYA konsol dalam PNG, bukan seluruh dinding.
 	if not _tap_konsol(pos):
@@ -432,81 +679,160 @@ func _tutup_menu() -> void:
 	Sfx.mainkan("menu_tutup", -7.0)
 
 # ----------------------------------------------------------
-# BLUEPRINT
+# KAD KAPAL: CRAFT, BATAL, DAN KETUKAN HOLOGRAM
 # ----------------------------------------------------------
-func _pilih_blueprint(indeks: int) -> void:
-	_pilihan = clampi(indeks, 0, BLUEPRINT.size() - 1)
-	_hologram.visible = true
-	_masa_hologram = 0.0
-	set_process(true)
-	Sfx.mainkan("klik", -7.0)
-	_segarkan_menu()
-
+## Segarkan kad: kiraan bahan (hijau/merah), status dan butang Craft.
 func _segarkan_menu() -> void:
-	if _butang_bina == null:
+	if _butang_craft == null:
 		return
-	var bp: Dictionary = BLUEPRINT[_pilihan]
-	var teks := ""
-	var cukup := true
-	for bahan in bp["kos"]:
-		var ada: int = BahanBinaan.bilangan_tersedia(self, str(bahan["id"]))
-		var perlu: int = int(bahan["diperlukan"])
-		teks += "%s %d/%d\n" % [str(bahan["nama"]), ada, perlu]
+	var bp: Dictionary = BLUEPRINT[0]
+	var kurang: Array[String] = []
+	for i in _baris_bahan.size():
+		var baris: Dictionary = _baris_bahan[i]
+		var ada: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
+		var perlu: int = int(baris["perlu"])
+		var label: Label = baris["label"]
+		if label != null:
+			label.text = "%s %d/%d" % [str(baris["nama"]), ada, perlu]
+			label.add_theme_color_override("font_color", WARNA_CUKUP if ada >= perlu else WARNA_KURANG)
 		if ada < perlu:
-			cukup = false
-	_label_kos.text = teks.strip_edges()
-	_butang_bina.disabled = _membina or not cukup
-	_butang_bina.tooltip_text = "" if cukup else "Not enough materials"
+			kurang.append("%d %s" % [perlu - ada, str(baris["nama"])])
+	if _label_nama != null:
+		_label_nama.text = str(bp["nama"])
+	if _label_status != null:
+		if _membina:
+			_label_status.text = "Building..."
+			_label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+		elif _hologram_aktif:
+			_label_status.text = "Hologram ready. Go to the hologram and tap it to build."
+			_label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+		elif kurang.is_empty():
+			_label_status.text = "Ready"
+			_label_status.add_theme_color_override("font_color", WARNA_CUKUP)
+		else:
+			_label_status.text = "Not enough materials. Need " + ", ".join(kurang)
+			_label_status.add_theme_color_override("font_color", WARNA_KURANG)
+	_butang_craft.disabled = _membina or _hologram_aktif or not kurang.is_empty()
+	_butang_craft.tooltip_text = "" if kurang.is_empty() else "Not enough materials"
+	if _butang_batal != null:
+		_butang_batal.visible = _hologram_aktif
 
-func _mula_bina() -> void:
-	if _membina:
+## Craft: tolak bahan SEKALI sahaja, kemudian munculkan hologram. Kapal belum
+## dibina di sini; pemain mesti ketuk hologram itu nanti.
+func _on_craft() -> void:
+	if _membina or _hologram_aktif:
 		return
-	var bp: Dictionary = BLUEPRINT[_pilihan]
+	var bp: Dictionary = BLUEPRINT[0]
 	if not BahanBinaan.cukup_bahan(self, bp["kos"]):
 		_segarkan_menu()
 		return
 	if not BahanBinaan.tolak_bahan(self, bp["kos"]):
+		_segarkan_menu()
+		return
+	_hologram_aktif = true
+	_hologram.visible = true
+	_masa_hologram = 0.0
+	_bar.visible = false
+	_bar.value = 0.0
+	set_process(true)
+	_segarkan_menu()
+	Sfx.mainkan("klik", -7.0)
+	_tutup_menu()
+	_mesej("Hologram created. Tap it to build.")
+
+## Batal hologram: bahan yang dibayar pada langkah Craft dipulangkan.
+## Kerja bina yang sudah bermula tidak boleh dibatalkan.
+func _batal_hologram() -> void:
+	if not _hologram_aktif or _membina:
+		return
+	_hologram_aktif = false
+	_hologram.visible = false
+	_bar.visible = false
+	_kemajuan = 0.0
+	if _label_tap != null:
+		_label_tap.visible = false
+	BahanBinaan.pulangkan_senarai(self, BLUEPRINT[0]["kos"], to_global(Vector2(0.0, 4.0)))
+	Sfx.mainkan("menu_tutup", -7.0)
+	_mesej("Hologram cancelled. Materials returned.")
+	_segarkan_menu()
+
+## Ketukan pada hologram: mula bina hanya bila pemain dekat dan tiada kapal
+## lain di dalam kilang. Bahan TIDAK ditolak lagi (sudah dibayar pada Craft).
+func _ketuk_hologram() -> void:
+	if not _hologram_aktif or _membina:
+		return
+	if _jarak_hologram() > JARAK_HOLOGRAM:
+		_mesej("Move closer to the hologram to build.")
+		return
+	if _ada_kapal_dalam_kilang():
+		_mesej("A ship is already in the factory")
 		return
 	_membina = true
 	_kemajuan = 0.0
 	_masa_bunyi = 0.0
 	_bar.visible = true
 	_bar.value = 0.0
-	_butang_bina.disabled = true
+	if _label_tap != null:
+		_label_tap.visible = false
 	set_process(true)
+	Sfx.mainkan("klik", -7.0)
 
 func _process(delta: float) -> void:
 	if _hologram != null and _hologram.visible:
 		_masa_hologram += delta
 		_hologram.modulate.a = 0.4 + 0.2 * sin(_masa_hologram * 3.0)
 	if not _membina:
-		if not _hologram.visible:
+		if _hologram == null or not _hologram.visible:
 			set_process(false)
 		return
 	_kemajuan = clampf(_kemajuan + delta / MASA_BINA, 0.0, 1.0)
-	_bar.value = _kemajuan
+	if _bar != null:
+		_bar.value = _kemajuan
 	_masa_bunyi -= delta
 	if _masa_bunyi <= 0.0:
 		_masa_bunyi = SELA_BUNYI_KERJA
-		Sfx.mainkan_di("bina", to_global(Vector2(0.0, SAIZ_RUANG_BINA * 0.5)), -7.0)
+		Sfx.mainkan_di("bina", to_global(Vector2(0.0, 4.0)), -7.0)
 	if _kemajuan >= 1.0:
 		_selesai_bina()
 
 func _selesai_bina() -> void:
 	_membina = false
+	_hologram_aktif = false
 	_bar.visible = false
 	_hologram.visible = false
+	if _label_tap != null:
+		_label_tap.visible = false
 	Sfx.mainkan_di("bina_siap", global_position, -3.0)
 	var adegan := load(SCENE_KAPAL) as PackedScene
 	if adegan == null:
+		_mesej("Could not load the ship scene.")
+		_segarkan_menu()
 		return
 	var induk: Node = get_parent()
-	var kapal := adegan.instantiate() as Node2D
 	if induk == null:
+		_mesej("Could not place the ship here.")
+		_segarkan_menu()
 		return
+	var kapal := adegan.instantiate() as Node2D
 	induk.add_child(kapal)
 	kapal.global_position = to_global(Vector2(0.0, 4.0))
+	_mesej("Spaceship built.")
 	_segarkan_menu()
+
+## Mesej ringkas di bawah skrin; hilang sendiri selepas 2.5 saat. Hanya mesej
+## terbaru kekal (generasi dikira supaya mesej lama tidak memadam mesej baru).
+func _mesej(teks: String) -> void:
+	if _pesan == null:
+		return
+	_gen_pesan += 1
+	var gen: int = _gen_pesan
+	_pesan.text = teks
+	_pesan.visible = true
+	await get_tree().create_timer(2.5).timeout
+	if not is_instance_valid(self) or _pesan == null:
+		return
+	if gen == _gen_pesan:
+		_pesan.visible = false
 
 # ----------------------------------------------------------
 # DEMOLISH
@@ -521,7 +847,11 @@ func _roboh() -> void:
 	queue_free()
 
 func _exit_tree() -> void:
-	pass
+	# Kilang dibuang (demolish atau tukar level) semasa hologram masih menunggu:
+	# bahan yang sudah dibayar dipulangkan supaya pemain tidak rugi.
+	if _hologram_aktif:
+		_hologram_aktif = false
+		BahanBinaan.pulangkan_senarai(self, BLUEPRINT[0]["kos"], global_position)
 
 # Kos bina kilang, dipakai oleh BahanBinaan.pulangkan semasa demolish.
 func kos_bina() -> Array:
