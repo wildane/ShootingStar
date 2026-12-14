@@ -154,6 +154,8 @@ func _ready() -> void:
 		# Lebar sebenar baris output hanya diketahui selepas susun atur, jadi
 		# bilangan kotak dikira semula setiap kali menu dibuka.
 		menu_ui.visibility_changed.connect(_on_menu_keterlihatan)
+		# Lebar panel boleh berubah selepas susun atur: kira semula saiz kotak.
+		menu_ui.resized.connect(_on_menu_saiz_berubah)
 
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
@@ -1013,10 +1015,22 @@ func _saiz_slot_output() -> Vector2:
 func _jumlah_slot_output() -> int:
 	return JUMLAH_BARIS_OUTPUT * _slot_sebaris()
 
+func _on_menu_saiz_berubah() -> void:
+	call_deferred("_kemas_bilangan_slot_output")
+
 # Menu dibuka atau ditutup: susun semula bilangan kotak output.
 func _on_menu_keterlihatan() -> void:
 	if menu_ui != null and menu_ui.visible:
-		call_deferred("_kemas_bilangan_slot_output")
+		_kemas_slot_selepas_susun()
+
+# Saiz sebenar panel hanya diketahui selepas susun atur selesai, jadi tunggu
+# dua bingkai sebelum kira saiz kotak output.
+func _kemas_slot_selepas_susun() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(self) or menu_ui == null or not menu_ui.visible:
+		return
+	_kemas_bilangan_slot_output()
 
 # Semak semula bilangan kotak selepas susun atur (saiz panel boleh berubah).
 func _kemas_bilangan_slot_output() -> void:
@@ -1165,18 +1179,39 @@ func _kemas_kini_hasil() -> void:
 		if i >= inventori_perabot.size():
 			ikon.texture = null
 			bil.text = ""
+			slot.set_meta("id_barang", "")
 			continue
 		var barang: Dictionary = inventori_perabot[i]
 		ikon.texture = _muat_ikon(str(barang.get("ikon", "")))
 		bil.text = str(int(barang.get("kuantiti", 0)))
+		slot.set_meta("id_barang", str(barang.get("id", "")))
 
-# Satu sentuh ikon hasil terus pindahkan semua barang ke dalam beg.
+# Satu ketuk pada satu kotak memindahkan isi kotak ITU sahaja ke beg.
+# PUNCA BUG: satu ketukan di telefon datang dua kali (sentuhan sebenar +
+# tetikus tiruan), jadi kotak yang sama diambil dua kali dan kotak jiran
+# turut kosong. Sekarang hanya ketukan sah (KetukanDunia) dan satu tindakan
+# bagi setiap bingkai diterima.
 func _on_slot_hasil_input(event: InputEvent, indeks: int) -> void:
-	var sentuh: bool = event is InputEventScreenTouch and event.pressed
-	var klik: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
-	if not (sentuh or klik):
+	if not KetukanDunia.ketukan_sah(event):
 		return
-	_ambil_hasil(indeks)
+	if not KetukanDunia.mula_tindakan():
+		return
+	if indeks < 0 or indeks >= _hasil_slot.size():
+		return
+	# Ambil ikut id barang dalam kotak yang ditekan, bukan ikut nombor kotak:
+	# senarai boleh berubah selepas kotak lain diambil.
+	var slot: Control = _hasil_slot[indeks]["slot"]
+	var id: String = str(slot.get_meta("id_barang", "")) if slot != null else ""
+	if id.is_empty():
+		return
+	var lokasi: int = -1
+	for i in inventori_perabot.size():
+		if str(inventori_perabot[i].get("id", "")) == id:
+			lokasi = i
+			break
+	if lokasi < 0:
+		return
+	_ambil_hasil(lokasi)
 
 func _ambil_hasil(indeks: int) -> void:
 	if indeks < 0 or indeks >= inventori_perabot.size():
