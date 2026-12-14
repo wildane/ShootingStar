@@ -403,20 +403,19 @@ func _rujuk_kad(nama_kad: String) -> Dictionary:
 	var isi: String = akar + "/Baris"
 	return {
 		"panel": get_node_or_null(akar),
-		"nama": get_node_or_null(isi + "/NamaResipi"),
-		"label_keluaran": get_node_or_null(isi + "/Kiri/BilKeluaran"),
+		"nama": get_node_or_null(isi + "/Kiri/NamaResipi"),
 		"ikon_keluaran": get_node_or_null(isi + "/Kiri/IkonHasil"),
 		"slot_bahan": [
-			get_node_or_null(isi + "/Bahan1"),
-			get_node_or_null(isi + "/Bahan2"),
+			get_node_or_null(isi + "/Bahan/Bahan1"),
+			get_node_or_null(isi + "/Bahan/Bahan2"),
 		],
 		"ikon_bahan": [
-			get_node_or_null(isi + "/Bahan1/IkonBahan1"),
-			get_node_or_null(isi + "/Bahan2/IkonBahan2"),
+			get_node_or_null(isi + "/Bahan/Bahan1/IkonBahan1"),
+			get_node_or_null(isi + "/Bahan/Bahan2/IkonBahan2"),
 		],
 		"label_bahan": [
-			get_node_or_null(isi + "/Bahan1/BilBahan1"),
-			get_node_or_null(isi + "/Bahan2/BilBahan2"),
+			get_node_or_null(isi + "/Bahan/Bahan1/BilBahan1"),
+			get_node_or_null(isi + "/Bahan/Bahan2/BilBahan2"),
 		],
 		"butang_kurang": get_node_or_null(isi + "/Kuantiti/Stepper/ButangKurang"),
 		"label_kuantiti": get_node_or_null(isi + "/Kuantiti/Stepper/LabelKuantiti"),
@@ -1022,9 +1021,6 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 		var ikon_keluar: Texture2D = _muat_ikon(str(keluaran[0]["ikon"]))
 		if ikon_keluar:
 			kad["ikon_keluaran"].texture = ikon_keluar
-	if kad["label_keluaran"] and not keluaran.is_empty():
-		kad["label_keluaran"].text = str(_bilangan_bahan(str(keluaran[0]["id"])))
-
 	if kad["nama"]:
 		kad["nama"].text = str(resipi["nama"])
 

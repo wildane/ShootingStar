@@ -98,46 +98,41 @@ theme_override_constants/separation = 2
 
 [node name="Kiri" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris"]
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="IkonHasil" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Kiri"]
-custom_minimum_size = Vector2(32, 32)
+[node name="NamaResipi" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Kiri"]
+custom_minimum_size = Vector2(78, 0)
 layout_mode = 2
 mouse_filter = 2
-texture = ExtResource("4_steel")
-expand_mode = 1
-stretch_mode = 5
-texture_filter = 1
-
-[node name="BilKeluaran" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Kiri"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_font_sizes/font_size = 8
-theme_override_colors/font_color = Color(0.72, 0.86, 0.95, 1)
-text = "0"
-horizontal_alignment = 1
-
-[node name="NamaResipi" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_font_sizes/font_size = 9
+theme_override_font_sizes/font_size = 10
 theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.07, 1)
 theme_override_constants/outline_size = 1
 text = "Steel"
 clip_text = true
 text_overrun_behavior = 3
 
-[node name="Bahan1" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris"]
+[node name="IkonHasil" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Kiri"]
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
-size_flags_vertical = 4
+size_flags_horizontal = 0
 mouse_filter = 2
-theme_override_constants/separation = 1
+texture = ExtResource("4_steel")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
 
-[node name="IkonBahan1" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan1"]
+[node name="Bahan" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Bahan1" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="IkonBahan1" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan/Bahan1"]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
@@ -147,22 +142,21 @@ expand_mode = 1
 stretch_mode = 5
 texture_filter = 1
 
-[node name="BilBahan1" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan1"]
+[node name="BilBahan1" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan/Bahan1"]
 custom_minimum_size = Vector2(14, 0)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 8
 text = "2/0"
-horizontal_alignment = 1
+horizontal_alignment = 0
 
-[node name="Bahan2" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris"]
+[node name="Bahan2" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan"]
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
-[node name="IkonBahan2" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan2"]
+[node name="IkonBahan2" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan/Bahan2"]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
@@ -172,18 +166,17 @@ expand_mode = 1
 stretch_mode = 5
 texture_filter = 1
 
-[node name="BilBahan2" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan2"]
+[node name="BilBahan2" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Bahan/Bahan2"]
 custom_minimum_size = Vector2(14, 0)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 8
 text = "1/0"
-horizontal_alignment = 1
+horizontal_alignment = 0
 
 [node name="Kuantiti" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris"]
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 2
 
@@ -193,7 +186,7 @@ mouse_filter = 2
 theme_override_constants/separation = 2
 
 [node name="ButangKurang" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Kuantiti/Stepper"]
-custom_minimum_size = Vector2(24, 24)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
 text = "-"
@@ -207,7 +200,7 @@ text = "1"
 horizontal_alignment = 1
 
 [node name="ButangTambah" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris/Kuantiti/Stepper"]
-custom_minimum_size = Vector2(24, 24)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
 text = "+"
@@ -230,7 +223,7 @@ size_flags_vertical = 4
 theme_override_font_sizes/font_size = 8
 theme_override_colors/font_color = Color(0.55, 0.72, 0.82, 1)
 text = "max 1"
-horizontal_alignment = 2
+horizontal_alignment = 0
 
 [node name="ButangCraftBaris" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSteel/Baris"]
 custom_minimum_size = Vector2(44, 26)
@@ -271,46 +264,41 @@ theme_override_constants/separation = 2
 
 [node name="Kiri" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris"]
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="IkonHasil" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Kiri"]
-custom_minimum_size = Vector2(32, 32)
+[node name="NamaResipi" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Kiri"]
+custom_minimum_size = Vector2(78, 0)
 layout_mode = 2
 mouse_filter = 2
-texture = ExtResource("7_air")
-expand_mode = 1
-stretch_mode = 5
-texture_filter = 1
-
-[node name="BilKeluaran" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Kiri"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_font_sizes/font_size = 8
-theme_override_colors/font_color = Color(0.72, 0.86, 0.95, 1)
-text = "0"
-horizontal_alignment = 1
-
-[node name="NamaResipi" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_font_sizes/font_size = 9
+theme_override_font_sizes/font_size = 10
 theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.07, 1)
 theme_override_constants/outline_size = 1
 text = "Water + Oxygen"
 clip_text = true
 text_overrun_behavior = 3
 
-[node name="Bahan1" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris"]
+[node name="IkonHasil" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Kiri"]
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
-size_flags_vertical = 4
+size_flags_horizontal = 0
 mouse_filter = 2
-theme_override_constants/separation = 1
+texture = ExtResource("7_air")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
 
-[node name="IkonBahan1" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan1"]
+[node name="Bahan" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Bahan1" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="IkonBahan1" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan/Bahan1"]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
@@ -320,23 +308,22 @@ expand_mode = 1
 stretch_mode = 5
 texture_filter = 1
 
-[node name="BilBahan1" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan1"]
+[node name="BilBahan1" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan/Bahan1"]
 custom_minimum_size = Vector2(14, 0)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 8
 text = "5/0"
-horizontal_alignment = 1
+horizontal_alignment = 0
 
-[node name="Bahan2" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris"]
+[node name="Bahan2" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan"]
 visible = false
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 2
 
-[node name="IkonBahan2" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan2"]
+[node name="IkonBahan2" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan/Bahan2"]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
@@ -346,18 +333,17 @@ expand_mode = 1
 stretch_mode = 5
 texture_filter = 1
 
-[node name="BilBahan2" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan2"]
+[node name="BilBahan2" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Bahan/Bahan2"]
 custom_minimum_size = Vector2(14, 0)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_font_sizes/font_size = 8
 text = "0/0"
-horizontal_alignment = 1
+horizontal_alignment = 0
 
 [node name="Kuantiti" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris"]
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 2
 
@@ -367,7 +353,7 @@ mouse_filter = 2
 theme_override_constants/separation = 2
 
 [node name="ButangKurang" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Kuantiti/Stepper"]
-custom_minimum_size = Vector2(24, 24)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
 text = "-"
@@ -381,7 +367,7 @@ text = "1"
 horizontal_alignment = 1
 
 [node name="ButangTambah" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris/Kuantiti/Stepper"]
-custom_minimum_size = Vector2(24, 24)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
 text = "+"
@@ -404,7 +390,7 @@ size_flags_vertical = 4
 theme_override_font_sizes/font_size = 8
 theme_override_colors/font_color = Color(0.55, 0.72, 0.82, 1)
 text = "max 1"
-horizontal_alignment = 2
+horizontal_alignment = 0
 
 [node name="ButangCraftBaris" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir/Baris"]
 custom_minimum_size = Vector2(44, 26)
