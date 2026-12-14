@@ -436,16 +436,19 @@ func _on_kad_input(event: InputEvent, indeks: int) -> void:
 		return
 	_pilih_resipi(indeks)
 
-# Gaya kad resipi: kad aktif ada bingkai cyan terang, kad lain malap.
-func _gaya_kad(dipilih: bool) -> StyleBoxFlat:
+# Gaya kad resipi: tiada kotak dan tiada latar. Kad telus, jadi latar panel
+# kelihatan di belakangnya. Jarak dalam kad dikekalkan supaya susunan tidak
+# berubah.
+func _gaya_kad(_dipilih: bool) -> StyleBoxFlat:
 	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.031, 0.082, 0.13, 0.95) if dipilih else Color(0.024, 0.062, 0.094, 0.9)
-	gaya.border_color = Color(0.45, 0.92, 1, 0.95) if dipilih else Color(0.2, 0.4, 0.5, 0.55)
-	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(3)
+	gaya.bg_color = Color(0, 0, 0, 0)
+	gaya.draw_center = false
+	gaya.set_border_width_all(0)
+	gaya.set_corner_radius_all(0)
 	gaya.set_content_margin_all(3.0)
 	return gaya
 
+# Kad dipilih ditanda dengan warna nama yang terang, bukan dengan kotak.
 func _kemas_bingkai_kad() -> void:
 	if _bingkai_resipi == resipi_semasa:
 		return
@@ -454,6 +457,10 @@ func _kemas_bingkai_kad() -> void:
 		var panel: PanelContainer = kad_ui[i]["panel"]
 		if panel:
 			panel.add_theme_stylebox_override("panel", _gaya_kad(i == resipi_semasa))
+		var nama: Label = kad_ui[i]["nama"]
+		if nama:
+			var warna := Color(1, 1, 1, 1) if i == resipi_semasa else Color(1, 1, 1, 0.45)
+			nama.add_theme_color_override("font_color", warna)
 
 # Cahaya api di muncung relau (dibina dalam kod, tiada aset tambahan).
 func _bina_cahaya() -> void:
