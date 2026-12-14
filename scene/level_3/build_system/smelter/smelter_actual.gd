@@ -404,8 +404,8 @@ func _rujuk_kad(nama_kad: String) -> Dictionary:
 	return {
 		"panel": get_node_or_null(akar),
 		"nama": get_node_or_null(isi + "/NamaResipi"),
-		"label_keluaran": get_node_or_null(isi + "/BilKeluaran"),
-		"ikon_keluaran": get_node_or_null(isi + "/IkonHasil"),
+		"label_keluaran": get_node_or_null(isi + "/Kiri/BilKeluaran"),
+		"ikon_keluaran": get_node_or_null(isi + "/Kiri/IkonHasil"),
 		"slot_bahan": [
 			get_node_or_null(isi + "/Bahan1"),
 			get_node_or_null(isi + "/Bahan2"),
@@ -418,11 +418,12 @@ func _rujuk_kad(nama_kad: String) -> Dictionary:
 			get_node_or_null(isi + "/Bahan1/BilBahan1"),
 			get_node_or_null(isi + "/Bahan2/BilBahan2"),
 		],
-		"butang_kurang": get_node_or_null(isi + "/ButangKurang"),
-		"label_kuantiti": get_node_or_null(isi + "/LabelKuantiti"),
-		"butang_tambah": get_node_or_null(isi + "/ButangTambah"),
-		"label_maks": get_node_or_null(isi + "/LabelMaks"),
-		"butang_maks": get_node_or_null(isi + "/ButangMaks"),
+		"butang_kurang": get_node_or_null(isi + "/Kuantiti/Stepper/ButangKurang"),
+		"label_kuantiti": get_node_or_null(isi + "/Kuantiti/Stepper/LabelKuantiti"),
+		"butang_tambah": get_node_or_null(isi + "/Kuantiti/Stepper/ButangTambah"),
+		"label_maks": get_node_or_null(isi + "/Kuantiti/Bawah/LabelMaks"),
+		"butang_maks": get_node_or_null(isi + "/Kuantiti/Bawah/ButangMaks"),
+		"kuantiti": get_node_or_null(isi + "/Kuantiti"),
 		"butang_craft": get_node_or_null(isi + "/ButangCraftBaris"),
 		"baris_craft": get_node_or_null(isi + "/BarisCraft"),
 		"bar_kemajuan": get_node_or_null(isi + "/BarisCraft/BarKemajuan"),
@@ -938,9 +939,9 @@ func _kemas_progres(nisbah: float = 0.0) -> void:
 	var nilai: float = 0.0
 	var teks: String = ""
 	if sedang_lebur:
-		# Kemajuan keseluruhan batch: unit siap + pecahan unit semasa.
-		var pecahan: float = clampf(nisbah, 0.0, 1.0)
-		nilai = clampf((float(_unit_selesai) + pecahan) / float(jumlah), 0.0, 1.0) * 100.0
+		# Bar menunjukkan SATU unit sahaja: kosong -> penuh, kemudian mula
+		# semula untuk unit seterusnya. Batch masih berjalan unit demi unit.
+		nilai = clampf(nisbah, 0.0, 1.0) * 100.0
 		teks = "%d/%d" % [mini(_unit_selesai + 1, jumlah), jumlah]
 
 	for i in kad_ui.size():
@@ -981,9 +982,8 @@ func _kemas_kawalan_kad(maks_aktif: int) -> void:
 		# Satu baris sahaja: semasa memproses, kawalan kuantiti + Max + Craft
 		# diganti bar kemajuan + Cancel pada ruang yang sama. Kad tidak meninggi.
 		var memproses: bool = sedang_lebur and aktif
-		for kunci in ["butang_kurang", "label_kuantiti", "butang_tambah", "label_maks", "butang_maks"]:
-			if kad[kunci]:
-				kad[kunci].visible = not memproses
+		if kad["kuantiti"]:
+			kad["kuantiti"].visible = not memproses
 		if kad["butang_craft"]:
 			kad["butang_craft"].visible = not memproses
 			if sedang_lebur:
