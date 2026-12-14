@@ -184,6 +184,36 @@ func _pasang_gaya_kad() -> void:
 		var b: Button = kad["butang_craft"]
 		if b:
 			_gaya_craft(b)
+		for kecil in [kad["butang_kurang"], kad["butang_tambah"]]:
+			_gaya_butang_kecil(kecil)
+
+# Butang - dan + dalam baris kad: gaya padat (margin kecil) supaya saiz kekal
+# 18 x 18 px dan baris tidak meninggi.
+func _gaya_butang_kecil(b: Button) -> void:
+	if b == null:
+		return
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.054, 0.145, 0.211, 0.92)
+	normal.border_color = Color(0.36, 0.9, 1, 0.7)
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(3)
+	normal.set_content_margin_all(1.0)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.098, 0.278, 0.38, 0.96)
+	hover.border_color = Color(0.5, 0.97, 1, 1)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.2, 0.55, 0.68, 1)
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(0.05, 0.09, 0.13, 0.7)
+	disabled.border_color = Color(0.25, 0.42, 0.5, 0.5)
+	var fokus := normal.duplicate() as StyleBoxFlat
+	fokus.draw_center = false
+	fokus.bg_color = Color(0, 0, 0, 0)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("disabled", disabled)
+	b.add_theme_stylebox_override("focus", fokus)
 
 # Butang Craft dalam setiap baris: gaya emas seperti reference.
 func _gaya_craft(b: Button) -> void:
@@ -370,28 +400,28 @@ func _kemas_halaman_resipi() -> void:
 
 func _rujuk_kad(nama_kad: String) -> Dictionary:
 	var akar: String = "CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/%s" % nama_kad
-	var isi: String = akar + "/VBox"
+	var isi: String = akar + "/Baris"
 	return {
 		"panel": get_node_or_null(akar),
-		"nama": get_node_or_null(isi + "/BarisAtas/NamaResipi"),
-		"label_keluaran": get_node_or_null(isi + "/BarisAtas/BilKeluaran"),
-		"ikon_keluaran": get_node_or_null(isi + "/BarisAtas/IkonHasil"),
+		"nama": get_node_or_null(isi + "/NamaResipi"),
+		"label_keluaran": get_node_or_null(isi + "/BilKeluaran"),
+		"ikon_keluaran": get_node_or_null(isi + "/IkonHasil"),
 		"slot_bahan": [
-			get_node_or_null(isi + "/BarisBahan/Bahan1"),
-			get_node_or_null(isi + "/BarisBahan/Bahan2"),
+			get_node_or_null(isi + "/Bahan1"),
+			get_node_or_null(isi + "/Bahan2"),
 		],
 		"ikon_bahan": [
-			get_node_or_null(isi + "/BarisBahan/Bahan1/IkonBahan1"),
-			get_node_or_null(isi + "/BarisBahan/Bahan2/IkonBahan2"),
+			get_node_or_null(isi + "/Bahan1/IkonBahan1"),
+			get_node_or_null(isi + "/Bahan2/IkonBahan2"),
 		],
 		"label_bahan": [
-			get_node_or_null(isi + "/BarisBahan/Bahan1/BilBahan1"),
-			get_node_or_null(isi + "/BarisBahan/Bahan2/BilBahan2"),
+			get_node_or_null(isi + "/Bahan1/BilBahan1"),
+			get_node_or_null(isi + "/Bahan2/BilBahan2"),
 		],
-		"butang_kurang": get_node_or_null(isi + "/BarisKuantiti/ButangKurang"),
-		"label_kuantiti": get_node_or_null(isi + "/BarisKuantiti/LabelKuantiti"),
-		"butang_tambah": get_node_or_null(isi + "/BarisKuantiti/ButangTambah"),
-		"label_maks": get_node_or_null(isi + "/BarisKuantiti/LabelMaks"),
+		"butang_kurang": get_node_or_null(isi + "/ButangKurang"),
+		"label_kuantiti": get_node_or_null(isi + "/LabelKuantiti"),
+		"butang_tambah": get_node_or_null(isi + "/ButangTambah"),
+		"label_maks": get_node_or_null(isi + "/LabelMaks"),
 		"butang_maks": get_node_or_null(isi + "/ButangMaks"),
 		"butang_craft": get_node_or_null(isi + "/ButangCraftBaris"),
 		"baris_craft": get_node_or_null(isi + "/BarisCraft"),
@@ -412,7 +442,7 @@ func _gaya_kad(dipilih: bool) -> StyleBoxFlat:
 	gaya.border_color = Color(0.45, 0.92, 1, 0.95) if dipilih else Color(0.2, 0.4, 0.5, 0.55)
 	gaya.set_border_width_all(1)
 	gaya.set_corner_radius_all(3)
-	gaya.set_content_margin_all(4.0)
+	gaya.set_content_margin_all(3.0)
 	return gaya
 
 func _kemas_bingkai_kad() -> void:
@@ -948,7 +978,12 @@ func _kemas_kawalan_kad(maks_aktif: int) -> void:
 		if kad["butang_maks"]:
 			kad["butang_maks"].disabled = sedang_lebur or maks_kad <= 1
 
+		# Satu baris sahaja: semasa memproses, kawalan kuantiti + Max + Craft
+		# diganti bar kemajuan + Cancel pada ruang yang sama. Kad tidak meninggi.
 		var memproses: bool = sedang_lebur and aktif
+		for kunci in ["butang_kurang", "label_kuantiti", "butang_tambah", "label_maks", "butang_maks"]:
+			if kad[kunci]:
+				kad[kunci].visible = not memproses
 		if kad["butang_craft"]:
 			kad["butang_craft"].visible = not memproses
 			if sedang_lebur:
