@@ -297,7 +297,8 @@ var _sedang_board: bool = false
 
 ## Ikon butang Board TIDAK ditetapkan: ia diambil daripada sprite kapal itu
 ## sendiri (_tekstur_board), jadi kapal jenis lain terus guna PNG-nya.
-const IKON_UNBOARD: Texture2D = preload("res://scene/ui/unboard_icon.svg")
+## Ikon berwarna + glow: bentuk ikut PNG kapal, warna ikut fungsi butang.
+const IkonWarna := preload("res://scene/ui/IkonWarna.gd")
 const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
 ## Ikon butang inventori kapal: kotak berjejari cyan, gaya sama dengan ikon
 ## board/unboard.
@@ -459,13 +460,15 @@ func _bina_butang_sisi() -> void:
 
 	# Status kapal: ikon HP + nombor di bawah ikon toggle senjata, kemudian
 	# ikon tenaga + nombor di bawah HP. Susunan menegak, jarak kecil.
-	var baris_hp := _buat_baris_status("BarisHP", IKON_HP)
+	var baris_hp := _buat_baris_status("BarisHP",
+		IkonWarna.ikon(IKON_HP, IkonWarna.BIRU, "hp_biru"))
 	_baris_hp = baris_hp
 	_baris_hp.visible = false
 	_label_hp = _baris_hp.get_node_or_null("Nilai")
 	kolum.add_child(_baris_hp)
 
-	var baris_tenaga := _buat_baris_status("BarisTenaga", IKON_TENAGA)
+	var baris_tenaga := _buat_baris_status("BarisTenaga",
+		IkonWarna.ikon(IKON_TENAGA, IkonWarna.BIRU, "tenaga_biru"))
 	_baris_tenaga = baris_tenaga
 	_baris_tenaga.visible = false
 	_label_tenaga = _baris_tenaga.get_node_or_null("Nilai")
@@ -494,6 +497,10 @@ func _buat_baris_status(nama: String, ikon: Texture2D) -> VBoxContainer:
 	nilai.text = ""
 	# Fon kecil supaya "100/100" muat dalam lebar ikon 28 px.
 	nilai.add_theme_font_size_override("font_size", 7)
+	# Nombor kekal putih dengan garis luar gelap supaya jelas di atas ikon biru.
+	nilai.add_theme_color_override("font_color", Color(0.96, 0.99, 1.0, 1.0))
+	nilai.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.1, 1.0))
+	nilai.add_theme_constant_override("outline_size", 3)
 	nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nilai.size_flags_horizontal = Control.SIZE_FILL
 	nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -566,7 +573,11 @@ func _segarkan_butang() -> void:
 			# Hanya kapal TERDEKAT tunjuk butang Board, supaya dua kapal
 			# berdekatan tidak bertindih butang dan ikon ikut kapal terdekat.
 			_butang_board.visible = _dipandu or _ui_terdekat
-			_butang_board.icon = IKON_UNBOARD if _dipandu else _tekstur_board()
+			# Bentuk ikut PNG kapal ini; warna ikut fungsi butang: biru glow
+			# untuk Board dan oren glow untuk Exit. Tekstur berwarna dijana
+			# sekali sahaja daripada PNG kapal itu (lihat IkonWarna.gd).
+			_butang_board.icon = _ikon_warna(IkonWarna.OREN, "kapal_oren") if _dipandu \
+				else _ikon_warna(IkonWarna.BIRU, "kapal_biru")
 			_butang_board.tooltip_text = "Exit" if _dipandu else "Board"
 			# Ikon PNG kapal hampir memenuhi butang 46 px; margin bingkai
 			# dikecilkan supaya kapal jelas. Nisbah PNG dikekal (expand_icon).
@@ -996,6 +1007,11 @@ func _tekstur_board() -> Texture2D:
 	if _sprite != null and is_instance_valid(_sprite) and _sprite.texture != null:
 		return _sprite.texture
 	return TEKSTUR
+
+## Ikon berwarna + glow daripada PNG kapal ini sendiri. Kapal jenis lain
+## (PNG berbeza) dijana sendiri, jadi ikon sentiasa ikut bentuk kapal itu.
+func _ikon_warna(warna: Color, jenis: String) -> Texture2D:
+	return IkonWarna.ikon(_tekstur_board(), warna, jenis)
 
 ## True bila kapal ini yang paling dekat dengan pemain. Dua kapal berdekatan:
 ## hanya kapal terdekat memaparkan butang Board.
