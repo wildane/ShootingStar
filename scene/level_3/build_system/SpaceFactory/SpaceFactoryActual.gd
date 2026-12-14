@@ -14,8 +14,6 @@ const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 
 const TEKSTUR := preload("res://scene/level_3/build_system/SpaceFactory/spac_factory.png")
-const TEKSTUR_KONSOL_MATI := preload("res://scene/level_3/build_system/SpaceFactory/konsol_mati.png")
-const TEKSTUR_KONSOL_HIDUP := preload("res://scene/level_3/build_system/SpaceFactory/konsol_hidup.png")
 const TEKSTUR_KAPAL := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
 const SCENE_KAPAL := "res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn"
 
@@ -24,25 +22,20 @@ const SAIZ_DEWAN: float = 128.0
 const TEBAL_DINDING: float = 16.0
 ## Ruang bina hologram 5x5 tile.
 const SAIZ_RUANG_BINA: float = 80.0
-## Jarak pemain ke tengah kilang untuk menu boleh dibuka (laluan tap dinding).
-const JARAK_KONSOL: float = 90.0
-## Jarak pemain ke konsol supaya konsol menyala (px).
-const JARAK_NYALA: float = 48.0
-## Kedudukan konsol: di pangkal dinding dalam atas dewan, di atas lantai.
-const POSISI_KONSOL := Vector2(0.0, -24.0)
-## Saiz lukisan konsol. 64 px x 0.75 = 48 px, jelas pada skrin telefon.
-const SKALA_KONSOL: float = 0.75
-## Kotak ketukan konsol (koordinat tempatan badan kilang), ikut rupa 48x48 px.
-const KOTAK_KONSOL := Rect2(-24.0, -49.0, 48.0, 50.0)
-## Kotak ketukan dinding di atas konsol: laluan lama masih berfungsi.
-const KOTAK_DINDING := Rect2(-34.0, -70.0, 68.0, 18.0)
-## Susunan lukisan. Lantai di belakang semua, konsol di hadapan lantai.
+## Jarak pemain ke konsol supaya skrin menyala (px). Konsol kini di dinding
+## atas, jadi pemain mesti datang dekat dinding itu.
+const JARAK_NYALA: float = 34.0
+## Konsol kini sebahagian PNG kilang: monitor kecil pada dinding atas dewan.
+## Lukisan PNG (98..158, 28..62) = 60 x 34 px PNG, iaitu 30 x 17 px dalam
+## permainan. Tengahnya di sini.
+const POSISI_KONSOL := Vector2(0.0, -41.5)
+## Kotak ketukan: HANYA kawasan konsol dalam PNG, bukan seluruh dinding.
+const KOTAK_KONSOL := Rect2(-15.0, -50.0, 30.0, 17.0)
+## Kawasan skrin dalam PNG: dipakai untuk lapisan cahaya bila pemain dekat.
+const KOTAK_SKRIN := Rect2(-13.0, -45.5, 26.0, 7.5)
+## Susunan lukisan. Lantai di belakang semua, cahaya konsol di hadapannya.
 const Z_LANTAI: int = -2
 const Z_KONSOL: int = 2
-## Bingkai terang di belakang konsol: kontras terhadap lantai gelap.
-const WARNA_BINGKAI_TERANG := Color(0.32, 0.86, 1.0, 1.0)
-const WARNA_BINGKAI_SURAM := Color(0.16, 0.42, 0.52, 1.0)
-const WARNA_BINGKAI_DALAM := Color(0.07, 0.13, 0.17, 1.0)
 const MASA_BINA: float = 3.0
 const SELA_BUNYI_KERJA: float = 0.35
 
@@ -87,16 +80,13 @@ var _kemajuan: float = 0.0
 var _masa_bunyi: float = 0.0
 var _hologram: Sprite2D = null
 var _masa_hologram: float = 0.0
-## Konsol: Area2D untuk ketukan, zon jarak, dan dua sprite (mati / hidup).
+## Konsol: Area2D untuk ketukan dan zon jarak. Lukisannya dari PNG kilang.
 var _konsol: Area2D = null
 var _zon_nyala: Area2D = null
-var _sprite_konsol_mati: Sprite2D = null
-var _sprite_konsol_hidup: Sprite2D = null
-## Bingkai luar (terang) dan dalam (gelap) di belakang konsol.
-var _bingkai_luar: Polygon2D = null
-var _bingkai_dalam: Polygon2D = null
-## Cahaya lembut di belakang konsol; menyala bila pemain dekat.
-var _cahaya: Sprite2D = null
+## Lapisan warna di atas kawasan skrin dalam PNG; menyala bila pemain dekat.
+var _cahaya: Polygon2D = null
+## Sinar lembut di sekeliling skrin (gradien dijana dalam kod).
+var _sinar: Sprite2D = null
 var _panel_repair = null
 ## Dua keping dinding bawah di kiri dan kanan pintu.
 var _dinding_bawah: Array[CollisionShape2D] = []
@@ -165,26 +155,40 @@ func _bina_rupa() -> void:
 	var saiz_dalam: float = SAIZ_DEWAN - TEBAL_DINDING * 2.0
 	ZonBinaan.cipta_segi(self, "ZonBinaan", Vector2(saiz_dalam, saiz_dalam))
 
-	# Konsol (PC) di hadapan dinding dalam atas. Ia Area2D sahaja: layer 0 dan
-	# mask 0, jadi ia tidak menyekat pemain, tembakan, mob, dron atau meteorit.
+	# Konsol: lukisannya sudah ada dalam PNG kilang, jadi di sini hanya kawasan
+	# ketukan (Area2D tanpa collision: layer 0 dan mask 0, tidak menyekat
+	# pemain, tembakan, mob, dron atau meteorit) dan lapisan cahaya skrin.
 	_konsol = Area2D.new()
 	_konsol.name = "Konsol"
 	_konsol.position = POSISI_KONSOL
 	_konsol.collision_layer = 0
 	_konsol.collision_mask = 0
 	_konsol.input_pickable = true
-	# z_index tinggi: konsol mesti di atas lantai dan bingkai dinding.
-	_konsol.z_index = Z_KONSOL
 	var bentuk_k := CollisionShape2D.new()
 	var segi_k := RectangleShape2D.new()
-	segi_k.size = Vector2(36.0, 36.0)
+	segi_k.size = KOTAK_KONSOL.size
 	bentuk_k.shape = segi_k
 	_konsol.add_child(bentuk_k)
 
-	# Cahaya lembut di belakang bingkai (hanya satu tekstur gradien).
+	# Skrin menyala: satu lapisan warna di atas kawasan skrin dalam PNG.
+	# Tiada PNG baharu; lapisan ini hanya muncul bila pemain dekat.
+	_cahaya = Polygon2D.new()
+	_cahaya.name = "SkrinMenyala"
+	_cahaya.polygon = PackedVector2Array([
+		KOTAK_SKRIN.position,
+		Vector2(KOTAK_SKRIN.end.x, KOTAK_SKRIN.position.y),
+		KOTAK_SKRIN.end,
+		Vector2(KOTAK_SKRIN.position.x, KOTAK_SKRIN.end.y),
+	])
+	_cahaya.color = Color(0.45, 0.92, 1.0, 0.6)
+	_cahaya.z_index = Z_KONSOL
+	_cahaya.visible = false
+	add_child(_cahaya)
+
+	# Sinar lembut di sekeliling skrin (gradien dijana dalam kod, tiada PNG).
 	var gradien := Gradient.new()
-	gradien.set_color(0, Color(0.35, 0.9, 1.0, 0.55))
-	gradien.set_color(1, Color(0.35, 0.9, 1.0, 0.0))
+	gradien.set_color(0, Color(0.4, 0.9, 1.0, 0.35))
+	gradien.set_color(1, Color(0.4, 0.9, 1.0, 0.0))
 	var tex_cahaya := GradientTexture2D.new()
 	tex_cahaya.gradient = gradien
 	tex_cahaya.fill = GradientTexture2D.FILL_RADIAL
@@ -192,48 +196,14 @@ func _bina_rupa() -> void:
 	tex_cahaya.fill_to = Vector2(1.0, 0.5)
 	tex_cahaya.width = 64
 	tex_cahaya.height = 64
-	_cahaya = Sprite2D.new()
-	_cahaya.name = "CahayaKonsol"
-	_cahaya.texture = tex_cahaya
-	_cahaya.scale = Vector2(2.0, 2.0)
-	_cahaya.z_index = -2
-	_cahaya.visible = false
-	_konsol.add_child(_cahaya)
-
-	# Bingkai terang: kontras jelas terhadap lantai dewan yang gelap.
-	_bingkai_luar = Polygon2D.new()
-	_bingkai_luar.name = "BingkaiLuar"
-	_bingkai_luar.polygon = PackedVector2Array([
-		Vector2(-22.0, -22.0), Vector2(22.0, -22.0),
-		Vector2(22.0, 22.0), Vector2(-22.0, 22.0),
-	])
-	_bingkai_luar.color = WARNA_BINGKAI_SURAM
-	_bingkai_luar.z_index = -1
-	_konsol.add_child(_bingkai_luar)
-
-	_bingkai_dalam = Polygon2D.new()
-	_bingkai_dalam.name = "BingkaiDalam"
-	_bingkai_dalam.polygon = PackedVector2Array([
-		Vector2(-19.0, -19.0), Vector2(19.0, -19.0),
-		Vector2(19.0, 19.0), Vector2(-19.0, 19.0),
-	])
-	_bingkai_dalam.color = WARNA_BINGKAI_DALAM
-	_bingkai_dalam.z_index = -1
-	_konsol.add_child(_bingkai_dalam)
-
-	# Dua rupa: lampu padam dan skrin menyala.
-	_sprite_konsol_mati = Sprite2D.new()
-	_sprite_konsol_mati.name = "KonsolMati"
-	_sprite_konsol_mati.texture = TEKSTUR_KONSOL_MATI
-	_sprite_konsol_mati.scale = Vector2(SKALA_KONSOL, SKALA_KONSOL)
-	_konsol.add_child(_sprite_konsol_mati)
-
-	_sprite_konsol_hidup = Sprite2D.new()
-	_sprite_konsol_hidup.name = "KonsolHidup"
-	_sprite_konsol_hidup.texture = TEKSTUR_KONSOL_HIDUP
-	_sprite_konsol_hidup.scale = Vector2(SKALA_KONSOL, SKALA_KONSOL)
-	_sprite_konsol_hidup.visible = false
-	_konsol.add_child(_sprite_konsol_hidup)
+	_sinar = Sprite2D.new()
+	_sinar.name = "SinarKonsol"
+	_sinar.texture = tex_cahaya
+	_sinar.position = KOTAK_SKRIN.get_center()
+	_sinar.scale = Vector2(0.7, 0.42)
+	_sinar.z_index = Z_KONSOL - 1
+	_sinar.visible = false
+	add_child(_sinar)
 
 	# Zon jarak (Area2D, bukan badan fizik): menyala bila pemain masuk.
 	# Mask 1 = layer pemain. Layer 0 = tiada apa-apa boleh melanggar zon ini.
@@ -279,14 +249,10 @@ func _kemas_kini_nyala() -> void:
 	if ada_pemain == menyala:
 		return
 	menyala = ada_pemain
-	if _sprite_konsol_mati != null:
-		_sprite_konsol_mati.visible = not menyala
-	if _sprite_konsol_hidup != null:
-		_sprite_konsol_hidup.visible = menyala
-	if _bingkai_luar != null:
-		_bingkai_luar.color = WARNA_BINGKAI_TERANG if menyala else WARNA_BINGKAI_SURAM
 	if _cahaya != null:
 		_cahaya.visible = menyala
+	if _sinar != null:
+		_sinar.visible = menyala
 
 func _ialah_pemain(badan: Node) -> bool:
 	if badan == null or not is_instance_valid(badan):
@@ -437,42 +403,24 @@ func _input(event: InputEvent) -> void:
 	var kawalan := get_viewport().gui_get_hovered_control()
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		return
-	var dalam_konsol: bool = _tap_konsol(pos)
-	var dalam_dinding: bool = _tap_dinding(pos)
-	if not dalam_konsol and not dalam_dinding:
+	# Kawasan ketukan HANYA konsol dalam PNG, bukan seluruh dinding.
+	if not _tap_konsol(pos):
 		return
 	# Satu tindakan bagi setiap bingkai.
 	if not KetukanDunia.mula_tindakan():
 		return
-	var boleh_buka: bool = false
-	if dalam_konsol:
-		# Konsol hanya membuka menu bila ia menyala (pemain dekat).
-		# Ketukan pada konsol padam tetap ditelan supaya pemain tidak berjalan
-		# ke arah konsol dan bukan membuka menu.
-		boleh_buka = menyala
-		if not boleh_buka:
-			get_viewport().set_input_as_handled()
-			return
-	else:
-		# Laluan lama: tap dinding di atas konsol masih membuka menu yang sama.
-		boleh_buka = _dekat_pemain()
-	if not boleh_buka:
+	# Konsol hanya membuka menu bila ia menyala (pemain dekat). Ketukan pada
+	# konsol padam tetap ditelan supaya pemain tidak berjalan ke arah konsol
+	# dan bukan membuka menu.
+	if not menyala:
+		get_viewport().set_input_as_handled()
 		return
 	_buka_menu()
 	get_viewport().set_input_as_handled()
 
-func _dekat_pemain() -> bool:
-	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
-	return pemain != null and is_instance_valid(pemain) \
-		and global_position.distance_to(pemain.global_position) <= JARAK_KONSOL
-
-## Ketukan pada badan konsol (skrin, kekunci dan tapak).
+## Ketukan pada konsol dalam PNG.
 func _tap_konsol(pos_skrin: Vector2) -> bool:
 	return KOTAK_KONSOL.has_point(_ke_tempatan(pos_skrin))
-
-## Ketukan pada dinding di sekeliling konsol (laluan lama, masih berfungsi).
-func _tap_dinding(pos_skrin: Vector2) -> bool:
-	return KOTAK_DINDING.has_point(_ke_tempatan(pos_skrin))
 
 func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
 	return to_local(get_viewport().get_canvas_transform().affine_inverse() * pos_skrin)
