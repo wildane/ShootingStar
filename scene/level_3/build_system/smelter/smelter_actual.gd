@@ -569,11 +569,20 @@ func _on_maks_kad(indeks: int) -> void:
 	_reset_paparan_batch()
 	_kemas_kini_ui()
 
-# Butang Cancel dalam kad: hentikan batch serta-merta.
+# Butang Cancel dalam kad. Bahan untuk unit yang sedang diproses sudah ditolak
+# dari kotak output, jadi unit itu disiapkan dahulu (hasil masuk kotak output)
+# dan batch berhenti selepasnya. Unit seterusnya tidak bermula. Kalau tiada
+# unit berjalan (tiada bahan ditolak lagi), batch berhenti serta-merta.
 func _on_cancel_kad(indeks: int) -> void:
-	if not sedang_lebur or indeks != resipi_semasa:
+	if indeks != resipi_semasa:
 		return
-	_batalkan_kitaran("Cancelled")
+	if not sedang_lebur or _baki_batch <= 0:
+		_batalkan_kitaran("Cancelled")
+		return
+	if _berhenti_selepas_unit:
+		return
+	_berhenti_selepas_unit = true
+	_kemas_kini_ui()
 
 # ==========================================================
 # SIMPAN / MUAT STATE LEBUR
@@ -1005,6 +1014,12 @@ func _kemas_kawalan_kad(maks_aktif: int) -> void:
 				kad["butang_craft"].disabled = (not has_power) or (not _bahan_cukup_resipi(i)) or REPAIR.rosak(self)
 		if kad["baris_craft"]:
 			kad["baris_craft"].visible = memproses
+		if kad["butang_cancel"]:
+			# Semasa menunggu unit semasa siap, butang tunjuk "Cancelling" dan
+			# tidak boleh ditekan lagi.
+			var menunggu: bool = memproses and _berhenti_selepas_unit
+			kad["butang_cancel"].text = "Cancelling" if menunggu else "Cancel"
+			kad["butang_cancel"].disabled = menunggu
 
 func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 	if indeks < 0 or indeks >= kad_ui.size() or indeks >= senarai_resipi.size():
