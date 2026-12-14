@@ -56,35 +56,16 @@ func trigger_drop() -> void:
 		"scene_path": path_b
 	}
 	
-		# --- ANIMASI +1 TERAPUNG, MELEKAT PADA POSISI DUNIA ---
-	var pos_dunia: Vector2 = barang_baru.global_position
-	var ikon_tex: Texture2D = ikon_b if ikon_b is Texture2D else null
-	barang_baru.queue_free()
-
-	# Pemain sedang memandu kapal: barang masuk inventori kapal itu dahulu,
-	# bukan beg pemain. Kalau kapal penuh, laluan biasa di bawah dijalankan.
-	var kapal := _kapal_dipandu()
-	if kapal != null and kapal.has_method("tambah_simpanan"):
-		if int(kapal.call("tambah_simpanan", data_barang, 1)) > 0:
-			tunjuk_popup_terapung(ikon_tex, "+1 %s" % str(nama_b), pos_dunia, self)
-			return
-
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager and inv_manager.has_method("tambah_item"):
 		inv_manager.tambah_item(data_barang)
 		print("DropComponent: Data berjaya dihantar ke InventoryManager!")
-
+	
+	# --- ANIMASI +1 TERAPUNG, MELEKAT PADA POSISI DUNIA ---
+	var pos_dunia: Vector2 = barang_baru.global_position
+	var ikon_tex: Texture2D = ikon_b if ikon_b is Texture2D else null
+	barang_baru.queue_free()
 	tunjuk_popup_terapung(ikon_tex, "+1 %s" % str(nama_b), pos_dunia, self)
-
-## Kapal yang sedang dipandu pemain, atau null bila pemain berjalan kaki.
-## Guna ini supaya barang drop masuk kapal, bukan beg pemain.
-func _kapal_dipandu() -> Node:
-	for nod in get_tree().get_nodes_in_group("Spaceship"):
-		if not is_instance_valid(nod) or not nod.has_method("dipandu"):
-			continue
-		if bool(nod.call("dipandu")):
-			return nod
-	return null
 
 # Warna popup: hijau untuk item masuk, merah untuk item ditolak.
 const WARNA_POPUP_TAMBAH := Color(0.45, 1.0, 0.55, 1.0)
