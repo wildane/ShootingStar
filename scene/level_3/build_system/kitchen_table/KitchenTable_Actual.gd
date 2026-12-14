@@ -71,6 +71,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _klik_dalam_kawasan(klik.position):
 		return
+	if KetukanDunia.ketukan_kembar(klik.position):
+		return
 	var sentuhan := InputEventScreenTouch.new()
 	sentuhan.index = 0
 	sentuhan.position = klik.position
@@ -101,6 +103,8 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 	
 	if ada_sentuhan and player_dekat:
 		# KOD DIKEMAS KINI: Dapatkan masa semasa permainan berjalan (dalam saat)
+		if KetukanDunia.ketukan_kembar(event.position):
+			return
 		var masa_sekarang = Time.get_ticks_msec() / 1000.0
 		
 		# JIKA JANGKA MASA KETIKAN TERLALU CEPAT, ABAIKAN INPUT KEDUA TERSEBUT
@@ -109,6 +113,7 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 			
 		# Kemas kini masa ketikan rasmi yang berjaya diterima
 		masa_ketikan_terakhir = masa_sekarang
+		KetukanDunia.tanda_buka(event.position)
 		
 		if menu_ui:
 			# Jalankan suis togol buka/tutup

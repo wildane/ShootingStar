@@ -274,6 +274,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _klik_dalam_kawasan(klik.position):
 		return
+	if KetukanDunia.ketukan_kembar(klik.position):
+		return
 	var sentuhan := InputEventScreenTouch.new()
 	sentuhan.index = 0
 	sentuhan.position = klik.position
@@ -297,9 +299,12 @@ func _klik_dalam_kawasan(pos_skrin: Vector2) -> bool:
 func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 	var ada_sentuhan = (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed)
 	if ada_sentuhan and player_dekat:
+		if KetukanDunia.ketukan_kembar(event.position):
+			return
 		var masa_sekarang = Time.get_ticks_msec() / 1000.0
 		if masa_sekarang - masa_ketikan_terakhir < SELA_MASA_MINIMUM: return
 		masa_ketikan_terakhir = masa_sekarang
+		KetukanDunia.tanda_buka(event.position)
 		if menu_ui:
 			_kemas_kini_label_status()
 			if menu_ui.visible:
