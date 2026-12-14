@@ -29,40 +29,87 @@ const KUMPULAN_LOMBONG: Array[String] = ["Meteorit", "BatuLombong"]
 ## Gegaran kecil badan kapal semasa gerudi mengetuk (px).
 const GEGAR_LOMBONG: float = 0.9
 
-## Gerudi berpusing di hadapan kapal. Ia menyala glow biru dan berputar
-## semasa melombong, dan hilang bila alat dimatikan atau objek hilang.
+## Gerudi di hadapan kapal. Bila Mining Tool hidup, gerudi menyala glow biru
+## dan alur spiralnya bergerak ke bawah pada paksi panjang gerudi, jadi ia
+## nampak berpusing seperti mengorek masuk. Bila ada objek lombong, gerudi
+## menujah ke hadapan sedikit berulang kali dan kapal bergegar.
 class GerudiBerputar:
 	extends Node2D
 
 	const WARNA := Color(0.37, 0.83, 1.0, 1.0)
+	## Laju alur spiral bergerak ke bawah semasa mengorek (px/saat). Fixed.
+	const LAJU_ALUR := 14.0
+	## Laju alur spiral bila alat hidup tetapi tiada objek lombong. Fixed.
+	const LAJU_ALUR_LAHAN := 5.0
+	## Kitaran tujah ke hadapan sesaat. Fixed.
+	const LAJU_TUJAH := 6.0
+	## Jarak tujah gerudi ke arah batu (px). Fixed.
+	const JARAK_TUJAH := 2.5
+	## Bentuk gerudi: hujung menunjuk -Y (hadapan kapal), pangkal di belakang.
+	const HUJUNG_Y := -9.0
+	const PANGKAL_Y := 6.0
+	const LEBAR_PANGKAL := 4.2
+	## Jarak antara dua alur spiral pada badan gerudi (px).
+	const JARAK_ALUR := 4.0
+
 	var hidup: bool = false
+	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
+	var menyentuh: bool = false
 	var _masa: float = 0.0
-	var _sudut: float = 0.0
+	## Berapa jauh alur sudah bergerak ke bawah (px), sentiasa 0..JARAK_ALUR.
+	var _alur: float = 0.0
+	## Kedudukan asal gerudi pada badan kapal. Tujah bermula dari sini.
+	var _asal: Vector2 = Vector2.ZERO
 
 	func _ready() -> void:
 		z_index = 1
+		_asal = position
 		set_process(true)
 
 	func _process(delta: float) -> void:
 		if not hidup:
 			return
 		_masa += delta
-		_sudut += delta * 16.0
+		var laju: float = LAJU_ALUR if menyentuh else LAJU_ALUR_LAHAN
+		_alur = fmod(_alur + delta * laju, JARAK_ALUR)
+		# Tujah: gerudi maju ke arah batu lalu berundur, hanya bila menyentuh.
+		if menyentuh:
+			var tujah: float = 0.5 - 0.5 * cos(_masa * TAU * LAJU_TUJAH)
+			position = _asal + Vector2(0.0, -JARAK_TUJAH * tujah)
+		else:
+			position = _asal
 		queue_redraw()
 
 	func _draw() -> void:
 		if not hidup:
 			return
-		# Glow biru berdenyut di sekeliling mata gerudi.
 		var denyut: float = 0.75 + 0.25 * sin(_masa * 12.0)
-		draw_circle(Vector2.ZERO, 8.0, Color(WARNA.r, WARNA.g, WARNA.b, 0.16 * denyut))
-		draw_circle(Vector2.ZERO, 5.5, Color(WARNA.r, WARNA.g, WARNA.b, 0.30 * denyut))
-		# Mata gerudi: tiga bilah yang berpusing.
-		for i in 3:
-			var sudut: float = _sudut + TAU * float(i) / 3.0
-			draw_line(Vector2.ZERO, Vector2(cos(sudut), sin(sudut)) * 6.0,
-				Color(0.62, 0.94, 1.0, 0.95), 1.8)
-		draw_circle(Vector2.ZERO, 1.8, Color(1.0, 1.0, 1.0, 0.95))
+		# Glow biru pada mata gerudi di hujung hadapan.
+		draw_circle(Vector2(0.0, HUJUNG_Y), 8.0, Color(WARNA.r, WARNA.g, WARNA.b, 0.16 * denyut))
+		draw_circle(Vector2(0.0, HUJUNG_Y), 5.0, Color(WARNA.r, WARNA.g, WARNA.b, 0.30 * denyut))
+		# Badan gerudi: kon yang mengecil ke hadapan.
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-LEBAR_PANGKAL, PANGKAL_Y),
+			Vector2(LEBAR_PANGKAL, PANGKAL_Y),
+			Vector2(0.0, HUJUNG_Y),
+		]), Color(0.30, 0.36, 0.44, 0.95))
+		# Alur spiral: bergerak ke bawah badan gerudi dan miring bergilir,
+		# jadi nampak berpusing pada paksi panjang, bukan seperti kipas.
+		var panjang: float = PANGKAL_Y - HUJUNG_Y
+		var i: int = 0
+		while true:
+			var y: float = HUJUNG_Y + _alur + float(i) * JARAK_ALUR
+			if y > PANGKAL_Y:
+				break
+			var lebar: float = LEBAR_PANGKAL * (y - HUJUNG_Y) / panjang
+			var miring: float = 1.6 * sin(float(i) * 2.1 + _alur * 1.4)
+			draw_line(Vector2(-lebar, y - miring), Vector2(lebar, y + miring),
+				Color(0.62, 0.94, 1.0, 0.95), 1.2)
+			i += 1
+		# Paksi gerudi dan mata gerudi di hujung.
+		draw_line(Vector2(0.0, HUJUNG_Y + 1.0), Vector2(0.0, PANGKAL_Y),
+			Color(1.0, 1.0, 1.0, 0.45), 1.0)
+		draw_circle(Vector2(0.0, HUJUNG_Y), 1.8, Color(1.0, 1.0, 1.0, 0.95))
 
 @export_group("Alat Melombong")
 ## Jarak dekat dari pusat kapal ke pusat objek lombong (px). Objek di luar
@@ -181,12 +228,14 @@ func _kemas_kini_senjata(delta: float) -> void:
 	if calon != _sasaran_lombong:
 		_sasaran_lombong = calon
 		_masa_lombong = 0.0
+	# Alat hidup: gerudi sentiasa menyala. Tanpa objek ia berpusing perlahan
+	# sahaja; dengan objek ia berputar laju, menujah dan menggegar kapal.
+	_set_gerudi_aktif(true)
 	if _sasaran_lombong == null or not is_instance_valid(_sasaran_lombong):
 		_sasaran_lombong = null
-		_set_gerudi_aktif(false)
+		_set_gerudi_menyentuh(false)
 		return
-	# Gerudi menyala, berputar dan kapal bergegar sedikit semasa melombong.
-	_set_gerudi_aktif(true)
+	_set_gerudi_menyentuh(true)
 	_gegar_badan(GEGAR_LOMBONG)
 	_masa_lombong += delta
 	while _masa_lombong >= sela_lombong and is_instance_valid(_sasaran_lombong):
@@ -208,11 +257,21 @@ func _gegar_badan(kekuatan: float) -> void:
 func _set_gerudi_aktif(aktif: bool) -> void:
 	if _gerudi != null and is_instance_valid(_gerudi):
 		_gerudi.hidup = aktif
+		_gerudi.menyentuh = aktif and _gerudi.menyentuh
 		_gerudi.queue_redraw()
 	if aktif:
 		return
 	if _badan != null and is_instance_valid(_badan):
 		_badan.position = Vector2.ZERO
+	if _gerudi != null and is_instance_valid(_gerudi):
+		_gerudi.menyentuh = false
+
+
+## Gerudi menusuk objek (putaran laju + tujah) atau hanya berpusing perlahan.
+func _set_gerudi_menyentuh(sentuh: bool) -> void:
+	if _gerudi == null or not is_instance_valid(_gerudi):
+		return
+	_gerudi.menyentuh = sentuh
 
 
 func _cari_bahan_lombong() -> Node2D:
