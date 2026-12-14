@@ -14,7 +14,8 @@ const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 
 const TEKSTUR := preload("res://scene/level_3/build_system/SpaceFactory/spac_factory.png")
-const TEKSTUR_KONSOL := preload("res://scene/level_3/build_system/SpaceFactory/konsol.png")
+const TEKSTUR_KONSOL_MATI := preload("res://scene/level_3/build_system/SpaceFactory/konsol_mati.png")
+const TEKSTUR_KONSOL_HIDUP := preload("res://scene/level_3/build_system/SpaceFactory/konsol_hidup.png")
 const TEKSTUR_KAPAL := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
 const SCENE_KAPAL := "res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn"
 
@@ -23,8 +24,16 @@ const SAIZ_DEWAN: float = 128.0
 const TEBAL_DINDING: float = 16.0
 ## Ruang bina hologram 5x5 tile.
 const SAIZ_RUANG_BINA: float = 80.0
-## Jarak pemain ke konsol untuk menu boleh dibuka.
+## Jarak pemain ke tengah kilang untuk menu boleh dibuka (laluan tap dinding).
 const JARAK_KONSOL: float = 90.0
+## Jarak pemain ke konsol supaya konsol menyala (px).
+const JARAK_NYALA: float = 48.0
+## Kedudukan konsol: di hadapan dinding dalam atas dewan.
+const POSISI_KONSOL := Vector2(0.0, -46.0)
+## Kotak ketukan konsol (koordinat tempatan), ikut rupa sprite 32x32 px.
+const KOTAK_KONSOL := Rect2(-19.0, -60.0, 38.0, 30.0)
+## Kotak ketukan dinding di atas konsol: laluan lama masih berfungsi.
+const KOTAK_DINDING := Rect2(-30.0, -66.0, 60.0, 13.0)
 const MASA_BINA: float = 3.0
 const SELA_BUNYI_KERJA: float = 0.35
 
@@ -52,6 +61,8 @@ const BLUEPRINT: Array[Dictionary] = [
 ]
 
 var player_dekat: bool = false
+## Konsol sedang menyala (pemain dalam JARAK_NYALA).
+var menyala: bool = false
 var masa_ketikan_terakhir: float = 0.0
 const SELA_MASA_MINIMUM: float = 0.2
 
@@ -67,6 +78,11 @@ var _kemajuan: float = 0.0
 var _masa_bunyi: float = 0.0
 var _hologram: Sprite2D = null
 var _masa_hologram: float = 0.0
+## Konsol: Area2D untuk ketukan, zon jarak, dan dua sprite (mati / hidup).
+var _konsol: Area2D = null
+var _zon_nyala: Area2D = null
+var _sprite_konsol_mati: Sprite2D = null
+var _sprite_konsol_hidup: Sprite2D = null
 var _panel_repair = null
 ## Dua keping dinding bawah di kiri dan kanan pintu.
 var _dinding_bawah: Array[CollisionShape2D] = []
@@ -131,23 +147,48 @@ func _bina_rupa() -> void:
 	var saiz_dalam: float = SAIZ_DEWAN - TEBAL_DINDING * 2.0
 	ZonBinaan.cipta_segi(self, "ZonBinaan", Vector2(saiz_dalam, saiz_dalam))
 
-	# Konsol interaktif di dinding dalam (atas).
-	var konsol := Area2D.new()
-	konsol.name = "Konsol"
-	konsol.position = Vector2(0.0, -46.0)
-	konsol.collision_layer = 0
-	konsol.collision_mask = 0
-	konsol.input_pickable = true
+	# Konsol (PC) di hadapan dinding dalam atas. Ia Area2D sahaja: layer 0 dan
+	# mask 0, jadi ia tidak menyekat pemain, tembakan, mob, dron atau meteorit.
+	_konsol = Area2D.new()
+	_konsol.name = "Konsol"
+	_konsol.position = POSISI_KONSOL
+	_konsol.collision_layer = 0
+	_konsol.collision_mask = 0
+	_konsol.input_pickable = true
 	var bentuk_k := CollisionShape2D.new()
 	var segi_k := RectangleShape2D.new()
-	segi_k.size = Vector2(32.0, 24.0)
+	segi_k.size = Vector2(32.0, 28.0)
 	bentuk_k.shape = segi_k
-	konsol.add_child(bentuk_k)
-	var sprite_k := Sprite2D.new()
-	sprite_k.texture = TEKSTUR_KONSOL
-	sprite_k.scale = Vector2(0.5, 0.5)
-	konsol.add_child(sprite_k)
-	add_child(konsol)
+	_konsol.add_child(bentuk_k)
+
+	# Dua rupa: lampu padam dan skrin menyala.
+	_sprite_konsol_mati = Sprite2D.new()
+	_sprite_konsol_mati.name = "KonsolMati"
+	_sprite_konsol_mati.texture = TEKSTUR_KONSOL_MATI
+	_sprite_konsol_mati.scale = Vector2(0.5, 0.5)
+	_konsol.add_child(_sprite_konsol_mati)
+
+	_sprite_konsol_hidup = Sprite2D.new()
+	_sprite_konsol_hidup.name = "KonsolHidup"
+	_sprite_konsol_hidup.texture = TEKSTUR_KONSOL_HIDUP
+	_sprite_konsol_hidup.scale = Vector2(0.5, 0.5)
+	_sprite_konsol_hidup.visible = false
+	_konsol.add_child(_sprite_konsol_hidup)
+
+	# Zon jarak (Area2D, bukan badan fizik): menyala bila pemain masuk.
+	# Mask 1 = layer pemain. Layer 0 = tiada apa-apa boleh melanggar zon ini.
+	_zon_nyala = Area2D.new()
+	_zon_nyala.name = "ZonNyala"
+	_zon_nyala.collision_layer = 0
+	_zon_nyala.collision_mask = 1
+	_zon_nyala.monitoring = true
+	var bentuk_z := CollisionShape2D.new()
+	var bulatan_z := CircleShape2D.new()
+	bulatan_z.radius = JARAK_NYALA
+	bentuk_z.shape = bulatan_z
+	_zon_nyala.add_child(bentuk_z)
+	_konsol.add_child(_zon_nyala)
+	add_child(_konsol)
 
 	# Hologram kapal di ruang bina 5x5.
 	_hologram = Sprite2D.new()
@@ -164,6 +205,29 @@ func _bina_rupa() -> void:
 # ----------------------------------------------------------
 func _physics_process(delta: float) -> void:
 	_kemas_kini_pintu(delta)
+	_kemas_kini_nyala()
+
+## Konsol menyala bila pemain dalam JARAK_NYALA, padam semula bila pemain jauh.
+func _kemas_kini_nyala() -> void:
+	if _zon_nyala == null or not is_instance_valid(_zon_nyala):
+		return
+	var ada_pemain := false
+	for badan in _zon_nyala.get_overlapping_bodies():
+		if _ialah_pemain(badan):
+			ada_pemain = true
+			break
+	if ada_pemain == menyala:
+		return
+	menyala = ada_pemain
+	if _sprite_konsol_mati != null:
+		_sprite_konsol_mati.visible = not menyala
+	if _sprite_konsol_hidup != null:
+		_sprite_konsol_hidup.visible = menyala
+
+func _ialah_pemain(badan: Node) -> bool:
+	if badan == null or not is_instance_valid(badan):
+		return false
+	return badan.is_in_group("Player") or badan.name == "Player"
 
 ## Pintu bawah melebar bila kapal hampir, dan mengecil semula bila kapal jauh.
 func _kemas_kini_pintu(delta: float) -> void:
@@ -308,10 +372,26 @@ func _input(event: InputEvent) -> void:
 	var kawalan := get_viewport().gui_get_hovered_control()
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		return
-	if not _dekat_pemain() or not _tap_konsol(event.position):
+	var dalam_konsol: bool = _tap_konsol(event.position)
+	var dalam_dinding: bool = _tap_dinding(event.position)
+	if not dalam_konsol and not dalam_dinding:
 		return
 	var masa := Time.get_ticks_msec() / 1000.0
 	if masa - masa_ketikan_terakhir < SELA_MASA_MINIMUM:
+		return
+	var boleh_buka: bool = false
+	if dalam_konsol:
+		# Konsol hanya membuka menu bila ia menyala (pemain dekat).
+		# Ketukan pada konsol padam tetap ditelan supaya pemain tidak berjalan
+		# ke arah konsol dan bukan membuka menu.
+		boleh_buka = menyala
+		if not boleh_buka:
+			get_viewport().set_input_as_handled()
+			return
+	else:
+		# Laluan lama: tap dinding di atas konsol masih membuka menu yang sama.
+		boleh_buka = _dekat_pemain()
+	if not boleh_buka:
 		return
 	masa_ketikan_terakhir = masa
 	_buka_menu()
@@ -322,10 +402,16 @@ func _dekat_pemain() -> bool:
 	return pemain != null and is_instance_valid(pemain) \
 		and global_position.distance_to(pemain.global_position) <= JARAK_KONSOL
 
+## Ketukan pada badan konsol (skrin, kekunci dan tapak).
 func _tap_konsol(pos_skrin: Vector2) -> bool:
-	var dunia: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
-	var pusat: Vector2 = to_global(Vector2(0.0, -46.0))
-	return Rect2(pusat - Vector2(20.0, 16.0), Vector2(40.0, 32.0)).has_point(dunia)
+	return KOTAK_KONSOL.has_point(_ke_tempatan(pos_skrin))
+
+## Ketukan pada dinding di sekeliling konsol (laluan lama, masih berfungsi).
+func _tap_dinding(pos_skrin: Vector2) -> bool:
+	return KOTAK_DINDING.has_point(_ke_tempatan(pos_skrin))
+
+func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
+	return to_local(get_viewport().get_canvas_transform().affine_inverse() * pos_skrin)
 
 func _buka_menu() -> void:
 	_menu.visible = true
