@@ -118,11 +118,12 @@ var _unit_selesai: int = 0
 var inventori_perabot: Array[Dictionary] = []
 var _hasil_slot: Array[Dictionary] = []
 ## Saiz satu kotak output dan jarak antara kotak (tidak berubah).
-# Kotak output besar: satu baris, kira-kira 5 kotak. Saiz kotak dikira
-# daripada lebar baris sebenar supaya baris penuh sampai hujung kanan.
-const SAIZ_SLOT_MAKS := Vector2(48.0, 40.0)
-const SAIZ_SLOT_MIN := Vector2(30.0, 30.0)
+# Kotak output: nilai TETAP. 10 kotak (2 baris x 5), saiz 48 x 40 px, jarak
+# 3 px. Tiada kod yang mengira semula saiz atau bilangan pada masa jalan.
+const SAIZ_SLOT_OUTPUT := Vector2(48.0, 40.0)
 const JARAK_SLOT_OUTPUT: int = 3
+const JUMLAH_BARIS_OUTPUT: int = 2
+const KOTAK_SEBARIS: int = 5
 ## Bekas VBox yang memegang baris kotak output.
 var _bekas_output: VBoxContainer = null
 ## Setiap baris ialah satu HBoxContainer berisi kotak output.
@@ -132,8 +133,6 @@ var butang_maks: Button = null
 var _butang_sebelum: Button = null
 var _butang_seterusnya: Button = null
 var _label_halaman: Label = null
-# Saiz kotak output yang sedang dipakai, untuk kesan perubahan lebar panel.
-var _saiz_slot_semasa: Vector2 = Vector2.ZERO
 var _halaman_resipi: int = 0
 # Cincin kemajuan di atas relau (ikon item + "1/7")
 var _bulatan: Node2D = null
@@ -151,11 +150,7 @@ func _ready() -> void:
 	if menu_ui:
 		menu_ui.hide()
 		TemaPerabot.pasang(menu_ui)
-		# Lebar sebenar baris output hanya diketahui selepas susun atur, jadi
-		# bilangan kotak dikira semula setiap kali menu dibuka.
-		menu_ui.visibility_changed.connect(_on_menu_keterlihatan)
-		# Lebar panel boleh berubah selepas susun atur: kira semula saiz kotak.
-		menu_ui.resized.connect(_on_menu_saiz_berubah)
+
 
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
@@ -172,7 +167,7 @@ func _ready() -> void:
 	_bina_cahaya()
 	_bina_bulatan()
 	_bina_panel_repair()
-	_bina_hasil_perabot()
+	_bina_kotak_output()
 	_bina_butang_maks()
 	_kemas_kini_ui()
 	_kemas_kini_warna_visual()
@@ -281,8 +276,6 @@ func _pilih_resipi(indeks: int) -> void:
 	if sedang_lebur:
 		return
 	indeks = clampi(indeks, 0, senarai_resipi.size() - 1)
-	_halaman_resipi = indeks
-	_kemas_halaman_resipi()
 	if indeks == resipi_semasa:
 		return
 	resipi_semasa = indeks
@@ -307,51 +300,25 @@ func _sedia_kad() -> void:
 # ==========================================================
 # HALAMAN KAD RESIPI
 # ==========================================================
-# Satu kad setiap halaman. Dengan dua resipi, ada dua halaman: 1/2 dan 2/2.
-# Resipi yang dipaparkan ialah resipi yang dipilih untuk craft.
+# Dua kad setiap halaman. Dengan dua resipi sekarang: satu halaman (1/1).
+# Kad tambahan pada masa depan akan menambah halaman secara automatik.
+const KAD_SEHALAMAN: int = 2
+
 func _jumlah_halaman() -> int:
-	return maxi(1, kad_ui.size())
+	return maxi(1, int(ceil(float(kad_ui.size()) / float(KAD_SEHALAMAN))))
 
 func _bina_kawalan_halaman() -> void:
 	if menu_ui == null or _label_halaman != null:
 		return
-	var vbox := menu_ui.get_node_or_null("VBoxContainer")
-	var senarai := menu_ui.get_node_or_null("VBoxContainer/SenaraiResipi")
-	if vbox == null or senarai == null:
-		return
-	var baris := HBoxContainer.new()
-	baris.name = "HalamanResipi"
-	baris.add_theme_constant_override("separation", 3)
-
-	_label_halaman = Label.new()
-	_label_halaman.name = "LabelHalaman"
-	_label_halaman.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label_halaman.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_label_halaman.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label_halaman.add_theme_font_size_override("font_size", 7)
-	_label_halaman.text = "1/1"
-	baris.add_child(_label_halaman)
-
-	_butang_sebelum = Button.new()
-	_butang_sebelum.name = "ButangSebelum"
-	_butang_sebelum.custom_minimum_size = Vector2(20, 16)
-	_butang_sebelum.add_theme_font_size_override("font_size", 8)
-	_butang_sebelum.text = "<"
-	_butang_sebelum.tooltip_text = "Previous recipe"
-	_butang_sebelum.pressed.connect(_on_halaman_sebelum)
-	baris.add_child(_butang_sebelum)
-
-	_butang_seterusnya = Button.new()
-	_butang_seterusnya.name = "ButangSeterusnya"
-	_butang_seterusnya.custom_minimum_size = Vector2(20, 16)
-	_butang_seterusnya.add_theme_font_size_override("font_size", 8)
-	_butang_seterusnya.text = ">"
-	_butang_seterusnya.tooltip_text = "Next recipe"
-	_butang_seterusnya.pressed.connect(_on_halaman_seterusnya)
-	baris.add_child(_butang_seterusnya)
-
-	vbox.add_child(baris)
-	vbox.move_child(baris, senarai.get_index())
+	_label_halaman = menu_ui.get_node_or_null("VBoxContainer/HalamanResipi/LabelHalaman") as Label
+	_butang_sebelum = menu_ui.get_node_or_null("VBoxContainer/HalamanResipi/ButangSebelum") as Button
+	_butang_seterusnya = menu_ui.get_node_or_null("VBoxContainer/HalamanResipi/ButangSeterusnya") as Button
+	if _butang_sebelum:
+		_butang_sebelum.tooltip_text = "Previous page"
+		_butang_sebelum.pressed.connect(_on_halaman_sebelum)
+	if _butang_seterusnya:
+		_butang_seterusnya.tooltip_text = "Next page"
+		_butang_seterusnya.pressed.connect(_on_halaman_seterusnya)
 
 func _on_halaman_sebelum() -> void:
 	_tukar_halaman(-1)
@@ -380,7 +347,7 @@ func _kemas_halaman_resipi() -> void:
 	for i in kad_ui.size():
 		var panel: Control = kad_ui[i]["panel"]
 		if panel:
-			panel.visible = i == _halaman_resipi
+			panel.visible = int(i / KAD_SEHALAMAN) == _halaman_resipi
 	if _label_halaman:
 		_label_halaman.text = "%d/%d" % [_halaman_resipi + 1, _jumlah_halaman()]
 	if _butang_sebelum:
@@ -398,12 +365,12 @@ func _rujuk_kad(nama_kad: String) -> Dictionary:
 			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan2"),
 		],
 		"ikon_bahan": [
-			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan1/IkonBahan1"),
-			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan2/IkonBahan2"),
+			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan1/Isi/IkonBahan1"),
+			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan2/Isi/IkonBahan2"),
 		],
 		"label_bahan": [
-			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan1/BilBahan1"),
-			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan2/BilBahan2"),
+			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan1/Isi/BilBahan1"),
+			get_node_or_null(akar + "/HBox/Maklumat/Bahan/Bahan2/Isi/BilBahan2"),
 		],
 		"slot_keluaran": [
 			get_node_or_null(akar + "/HBox/Kiri/IkonBekas/Slot1"),
@@ -433,7 +400,7 @@ func _gaya_kad(dipilih: bool) -> StyleBoxFlat:
 	gaya.border_color = Color(0.45, 0.92, 1, 0.95) if dipilih else Color(0.2, 0.4, 0.5, 0.55)
 	gaya.set_border_width_all(1)
 	gaya.set_corner_radius_all(3)
-	gaya.set_content_margin_all(3.0)
+	gaya.set_content_margin_all(8.0)
 	return gaya
 
 func _kemas_bingkai_kad() -> void:
@@ -979,112 +946,23 @@ func _tulis_bilangan(label: Label, ada: int, perlu: int, aktif: bool = true) -> 
 # ==========================================================
 # INVENTORI PERABOT (HASIL CRAFT)
 # ==========================================================
-# Bilangan kotak output yang muat dalam lebar baris. Saiz kotak dan jarak
-# kekal; hanya bilangan kotak berubah supaya baris penuh sampai hujung kanan.
-func _lebar_baris_output() -> float:
-	var lebar: float = 0.0
-	if menu_ui != null:
-		var vbox := menu_ui.get_node_or_null("VBoxContainer")
-		if vbox != null:
-			lebar = vbox.size.x
-	if lebar <= 0.0 and menu_ui != null:
-		var bingkai := menu_ui.get_theme_stylebox("panel", "PanelContainer") as StyleBox
-		var jidar: float = 8.0
-		if bingkai != null:
-			jidar = bingkai.get_content_margin(SIDE_LEFT) + bingkai.get_content_margin(SIDE_RIGHT)
-		lebar = menu_ui.size.x - jidar
-	if lebar <= 0.0:
-		lebar = 256.0
-	return lebar
-
-# Lima kotak setiap baris, dua baris (10 kotak). Semua kotak sentiasa
-# kelihatan, termasuk kotak kosong.
-const JUMLAH_BARIS_OUTPUT: int = 2
-const KOTAK_SEBARIS: int = 5
-
-func _slot_sebaris() -> int:
-	return KOTAK_SEBARIS
-
-# Saiz satu kotak besar: lebar dibahagi sama rata dalam satu baris.
-func _saiz_slot_output() -> Vector2:
-	var bil: int = _slot_sebaris()
-	var lebar: float = _lebar_baris_output() - float(JARAK_SLOT_OUTPUT) * float(bil - 1)
-	var lebar_slot: float = floor(maxf(lebar, float(bil)) / float(bil))
-	return Vector2(clampf(lebar_slot, SAIZ_SLOT_MIN.x, SAIZ_SLOT_MAKS.x), SAIZ_SLOT_MAKS.y)
-
-func _jumlah_slot_output() -> int:
-	return JUMLAH_BARIS_OUTPUT * _slot_sebaris()
-
-func _on_menu_saiz_berubah() -> void:
-	call_deferred("_kemas_bilangan_slot_output")
-
-# Menu dibuka atau ditutup: susun semula bilangan kotak output.
-func _on_menu_keterlihatan() -> void:
-	if menu_ui != null and menu_ui.visible:
-		_kemas_slot_selepas_susun()
-
-# Saiz sebenar panel hanya diketahui selepas susun atur selesai, jadi tunggu
-# dua bingkai sebelum kira saiz kotak output.
-func _kemas_slot_selepas_susun() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if not is_instance_valid(self) or menu_ui == null or not menu_ui.visible:
-		return
-	_kemas_bilangan_slot_output()
-
-# Semak semula bilangan kotak selepas susun atur (saiz panel boleh berubah).
-func _kemas_bilangan_slot_output() -> void:
-	if _bekas_output == null or not is_instance_valid(_bekas_output):
-		return
-	if not _bekas_output.is_inside_tree():
-		return
-	if _jumlah_slot_output() == _hasil_slot.size() \
-		and _saiz_slot_output().is_equal_approx(_saiz_slot_semasa):
-		return
-	# Bina semula baris: data inventori_perabot kekal.
-	for baris in _baris_output:
-		if is_instance_valid(baris):
-			_bekas_output.remove_child(baris)
-			baris.queue_free()
-	_baris_output.clear()
-	_hasil_slot.clear()
-	_bina_slot_output()
-
 # Hasil craft disimpan dahulu di perabot ini, bukan terus ke beg pemain.
-# Pemain sentuh ikon hasil untuk ambil barang.
-func _bina_hasil_perabot() -> void:
+# Pemain sentuh ikon hasil untuk ambil barang. Bekas "BekasKotakOutput" sudah
+# ada dalam scene dengan saiz tetap, jadi tiada susun atur semula.
+func _bina_kotak_output() -> void:
 	if menu_ui == null:
 		return
-	var vbox := menu_ui.get_node_or_null("VBoxContainer")
-	if vbox == null:
+	_bekas_output = menu_ui.get_node_or_null("VBoxContainer/BekasKotakOutput") as VBoxContainer
+	if _bekas_output == null:
 		return
-	# Bekas menegak: setiap baris ialah HBox kotak output. Ia mengisi ruang
-	# yang tinggal dalam panel, jadi bilangan baris ikut ruang sebenar.
-	var bekas := VBoxContainer.new()
-	bekas.name = "HasilPerabot"
-	bekas.add_theme_constant_override("separation", JARAK_SLOT_OUTPUT)
-	# Ruang lebihan diberi kepada bekas ini, dan kotak disusun ke BAWAH:
-	# kotak output duduk betul-betul di atas baris butang kuantiti/Max.
-	bekas.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	bekas.alignment = BoxContainer.ALIGNMENT_END
-	_bekas_output = bekas
 	_bina_slot_output()
-	vbox.add_child(bekas)
-	var senarai := vbox.get_node_or_null("SenaraiResipi")
-	if senarai:
-		vbox.move_child(bekas, senarai.get_index() + 1)
-	# Lebar dan tinggi sebenar hanya diketahui selepas susun atur: kira semula
-	# bilangan kotak supaya ruang terisi penuh.
-	call_deferred("_kemas_bilangan_slot_output")
 
 # Bina baris kotak output ke dalam bekas. Bilangan baris dan bilangan kotak
 # setiap baris dikira daripada ruang sebenar; saiz kotak dan jarak kekal.
 func _bina_slot_output() -> void:
 	if _bekas_output == null or not is_instance_valid(_bekas_output):
 		return
-	var per_baris: int = _slot_sebaris()
-	var saiz_slot: Vector2 = _saiz_slot_output()
-	_saiz_slot_semasa = saiz_slot
+	var per_baris: int = KOTAK_SEBARIS
 	var jumlah_baris: int = JUMLAH_BARIS_OUTPUT
 	for b in jumlah_baris:
 		var baris := HBoxContainer.new()
@@ -1096,7 +974,7 @@ func _bina_slot_output() -> void:
 			var indeks: int = b * per_baris + i
 			var slot := PanelContainer.new()
 			slot.name = "SlotHasil%d" % indeks
-			slot.custom_minimum_size = saiz_slot
+			slot.custom_minimum_size = SAIZ_SLOT_OUTPUT
 			slot.mouse_filter = Control.MOUSE_FILTER_STOP
 			slot.tooltip_text = "Touch to take"
 			slot.gui_input.connect(_on_slot_hasil_input.bind(indeks))
@@ -1376,7 +1254,6 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 		if menu_ui.visible:
 			KunciMenuSentuh.kunci(menu_ui)
 			Sfx.mainkan("menu_relau", -7.0)
-			_kemas_bilangan_slot_output()
 			_kemas_kini_ui()
 	get_viewport().set_input_as_handled()
 
