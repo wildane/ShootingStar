@@ -337,6 +337,56 @@ func _uji_dunia_level3() -> void:
 		await _tunggu(400)
 		var masih_di_klien := bekas_musuh != null and bekas_musuh.get_node_or_null("MusuhServer_%s" % id_uji_m) != null
 		_semak(not masih_di_klien, "klien buang musuh yang mati di server")
+	# Uji sync animasi mine: klien lain nampak kapal lombong pemain jauh hidup,
+	# kemudian hilang bila pemain berhenti melombong.
+	var mw = level.get_node_or_null("MultiplayerWorld")
+	var id_lombong := id_lain
+	var kapal_ada := func() -> bool:
+		var k = mw.get("_kapal_jauh").get(id_lombong) if mw != null else null
+		return k != null and is_instance_valid(k)
+	lain.send_text(JSON.stringify({"type": "pos", "x": 300.0, "y": 320.0,
+		"lombong": {"hidup": true, "menyentuh": true, "warna": "5ed4ff", "warna_alur": "9ef0ff"}}))
+	var mine_ok := false
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and not mine_ok:
+		lain.poll()
+		await get_tree().process_frame
+		if kapal_ada.call():
+			var k = mw.get("_kapal_jauh")[id_lombong]
+			var gerudi = k.get_node_or_null("Badan/Gerudi")
+			if gerudi != null and bool(gerudi.get("hidup")) and bool(gerudi.get("menyentuh")):
+				mine_ok = true
+	_semak(mine_ok, "klien nampak animasi mine pemain jauh (gerudi hidup + menyentuh)")
+	if kapal_ada.call():
+		var k2 = mw.get("_kapal_jauh")[id_lombong]
+		_semak(k2.global_position.distance_to(Vector2(300.0, 320.0)) < 120.0, "kapal lombong pemain jauh ikut posisi pemain")
+		_semak(not k2.is_in_group("Spaceship"), "kapal pemain jauh tidak masuk kumpulan Spaceship tempatan")
+	lain.send_text(JSON.stringify({"type": "pos", "x": 300.0, "y": 320.0,
+		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""}}))
+	var berhenti_ok := false
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and not berhenti_ok:
+		lain.poll()
+		await get_tree().process_frame
+		if not kapal_ada.call():
+			berhenti_ok = true
+	_semak(berhenti_ok, "animasi mine berhenti bila pemain jauh berhenti melombong")
+	# Pemain putus semasa mine: tiada kesan tersangkut.
+	lain.send_text(JSON.stringify({"type": "pos", "x": 300.0, "y": 320.0,
+		"lombong": {"hidup": true, "menyentuh": true, "warna": "", "warna_alur": ""}}))
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and not kapal_ada.call():
+		lain.poll()
+		await get_tree().process_frame
+	_semak(kapal_ada.call(), "kapal lombong muncul semula sebelum putus")
+	lain.close()
+	var putus_ok := false
+	akhir = Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < akhir and not putus_ok:
+		await get_tree().process_frame
+		if not kapal_ada.call() and not mw.get("_pemain_jauh").has(id_lombong):
+			putus_ok = true
+	_semak(putus_ok, "tiada kesan mine tersangkut selepas pemain putus")
 	# Benih biome sama dengan server.
 	var biome = level.get_node_or_null("BiomeLebah")
 	_semak(biome != null and int(biome.rng.seed) == NetworkManager.seed_dunia, "biome guna benih dunia yang sama dengan server")
@@ -347,13 +397,20 @@ func _uji_dunia_level3() -> void:
 		if c != null and c.get_child_count() > 0:
 			ada_tempatan = true
 	_semak(not ada_tempatan, "spawner meteorit tempatan diam dalam multiplayer")
-	# Ambil snapshot meteorit daripada server melalui klien kedua.
+	# Ambil snapshot meteorit daripada server melalui klien kedua. Klien kedua
+	# sudah ditutup, jadi sambung klien baharu untuk ujian meteorit.
+	var met := WebSocketPeer.new()
+	met.connect_to_url(URL)
+	akhir = Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < akhir and met.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		met.poll()
+		await get_tree().process_frame
 	var senarai_server: Array = []
-	akhir = Time.get_ticks_msec() + 3000
+	akhir = Time.get_ticks_msec() + 4000
 	while Time.get_ticks_msec() < akhir and senarai_server.is_empty():
-		lain.poll()
-		while lain.get_available_packet_count() > 0:
-			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+		met.poll()
+		while met.get_available_packet_count() > 0:
+			var d = JSON.parse_string(met.get_packet().get_string_from_utf8())
 			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
 				var m = d.get("meteorit", [])
 				if typeof(m) == TYPE_ARRAY and m.size() > 0:
@@ -368,9 +425,9 @@ func _uji_dunia_level3() -> void:
 	var senarai_terbaru: Array = senarai_server
 	akhir = Time.get_ticks_msec() + 1500
 	while Time.get_ticks_msec() < akhir:
-		lain.poll()
-		while lain.get_available_packet_count() > 0:
-			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+		met.poll()
+		while met.get_available_packet_count() > 0:
+			var d = JSON.parse_string(met.get_packet().get_string_from_utf8())
 			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
 				var m = d.get("meteorit", [])
 				if typeof(m) == TYPE_ARRAY:
@@ -408,9 +465,9 @@ func _uji_dunia_level3() -> void:
 		var hp_server := -1
 		akhir = Time.get_ticks_msec() + 2000
 		while Time.get_ticks_msec() < akhir and hp_server < 0:
-			lain.poll()
-			while lain.get_available_packet_count() > 0:
-				var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			met.poll()
+			while met.get_available_packet_count() > 0:
+				var d = JSON.parse_string(met.get_packet().get_string_from_utf8())
 				if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
 					for item in d.get("meteorit", []):
 						if str(int(item.get("id", 0))) == id_uji:
@@ -426,9 +483,9 @@ func _uji_dunia_level3() -> void:
 		var masih_ada := true
 		akhir = Time.get_ticks_msec() + 2000
 		while Time.get_ticks_msec() < akhir and masih_ada:
-			lain.poll()
-			while lain.get_available_packet_count() > 0:
-				var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			met.poll()
+			while met.get_available_packet_count() > 0:
+				var d = JSON.parse_string(met.get_packet().get_string_from_utf8())
 				if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
 					masih_ada = false
 					for item in d.get("meteorit", []):
@@ -440,6 +497,7 @@ func _uji_dunia_level3() -> void:
 		var masih_di_klien := bekas_met != null and bekas_met.get_node_or_null("MeteoritServer_%s" % id_uji) != null
 		_semak(not masih_di_klien, "klien buang meteorit yang dimusnahkan server")
 	lain.close()
+	met.close()
 	level.queue_free()
 	await _tunggu(100)
 	NetworkManager.putuskan()

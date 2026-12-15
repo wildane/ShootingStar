@@ -12,12 +12,15 @@ const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
 const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
 const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const JARAK_HANTAR := 0.05
 
 var _pemain_jauh: Dictionary = {} # id -> Node2D
 var _posisi_sasaran: Dictionary = {} # id -> Vector2
 var _state_jauh: Dictionary = {} # id -> "base" / "angkasa"
 var _putaran_jauh: Dictionary = {} # id -> {rot, rot_visual}
+var _lombong_jauh: Dictionary = {} # id -> {hidup, menyentuh, warna, warna_alur}
+var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_musuh: Node2D = null
@@ -60,7 +63,26 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"rot": pemain.rotation,
 		"rot_visual": _rotasi_visual(pemain),
 		"state": _state_pemain(pemain),
+		"lombong": _keadaan_lombong_sendiri(pemain),
 	})
+
+## Keadaan alat lombong pemain tempatan. Pemain di dalam kapal lombong
+## memakai keadaan kapal itu; pemain berjalan kaki sentiasa tidak melombong.
+func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
+	var kosong := {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""}
+	if not pemain.is_in_group("DalamKapal"):
+		return kosong
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
+			continue
+		if not kapal.has_method("keadaan_lombong"):
+			continue
+		if not kapal.has_method("dipandu") or not bool(kapal.call("dipandu")):
+			continue
+		var k = kapal.call("keadaan_lombong")
+		if typeof(k) == TYPE_DICTIONARY:
+			return k
+	return kosong
 
 ## Rotasi sprite yang sedang kelihatan (SpriteBase di pangkalan, SpriteAngkasa
 ## di angkasa) supaya pemain lain nampak arah hadapan yang sama.
@@ -91,6 +113,7 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 		nod.global_position = nod.global_position.lerp(sasaran, minf(1.0, 15.0 * delta))
 		_kemas_kini_state_jauh(id, nod)
 		_putar_pemain_jauh(id, nod)
+		_kemas_kini_lombong_jauh(id, nod)
 
 func _on_world_update(players: Dictionary) -> void:
 	var masih_ada := {}
@@ -108,6 +131,8 @@ func _on_world_update(players: Dictionary) -> void:
 			"rot": float(data.get("rot", 0.0)),
 			"rot_visual": float(data.get("rot_visual", float(data.get("rot", 0.0)))),
 		}
+		var l = data.get("lombong", {})
+		_lombong_jauh[id] = l if typeof(l) == TYPE_DICTIONARY else {}
 		# Pemain yang baru masuk: terus letak di posisi server (tiada lerp dari bucu).
 		if not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id]):
 			_posisi_sasaran[id] = pos
@@ -140,6 +165,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_pemain_jauh[id] = pemain
 	_kemas_kini_state_jauh(id, pemain)
 	_putar_pemain_jauh(id, pemain)
+	_kemas_kini_lombong_jauh(id, pemain)
 
 ## Samakan state visual pemain jauh dengan state daripada server.
 func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
@@ -284,6 +310,40 @@ func _buang_musuh(id: String) -> void:
 	_musuh.erase(id)
 	_musuh_sasaran.erase(id)
 
+## Cermin kapal lombong pemain jauh: kapal muncul bila alat lombong hidup
+## (pemain sedang memandu kapal), dan hilang bila pemain berhenti melombong.
+func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
+	var l: Dictionary = _lombong_jauh.get(id, {})
+	var hidup := bool(l.get("hidup", false))
+	var menyentuh := bool(l.get("menyentuh", false))
+	var warna := str(l.get("warna", ""))
+	var warna_alur := str(l.get("warna_alur", ""))
+	var kapal = _kapal_jauh.get(id)
+	if not hidup:
+		if kapal != null and is_instance_valid(kapal):
+			kapal.queue_free()
+		_kapal_jauh.erase(id)
+		return
+	if kapal == null or not is_instance_valid(kapal):
+		kapal = KAPAL_LOMBONG_SCENE.instantiate() as Node2D
+		if kapal == null:
+			return
+		kapal.name = "KapalJauh_%s" % id
+		kapal.set_meta("dari_server", true)
+		kapal.set_meta("id_jauh", id)
+		var ysort := get_parent().get_node_or_null("Y_Sort_Container")
+		if ysort == null:
+			ysort = get_parent()
+		ysort.add_child(kapal)
+		_kapal_jauh[id] = kapal
+	if kapal.has_method("set_keadaan_lombong"):
+		kapal.call("set_keadaan_lombong", true, menyentuh, warna, warna_alur)
+	# Kapal ikut posisi dan putaran pemain yang memandunya.
+	kapal.global_position = nod.global_position
+	var badan = kapal.get_node_or_null("Badan")
+	if badan is Node2D:
+		(badan as Node2D).rotation = nod.rotation
+
 func _on_kesan_update(data: Dictionary) -> void:
 	if str(data.get("kesan", "")) != "gate":
 		return
@@ -327,6 +387,11 @@ func _buang_pemain_jauh(id: String) -> void:
 	_posisi_sasaran.erase(id)
 	_state_jauh.erase(id)
 	_putaran_jauh.erase(id)
+	_lombong_jauh.erase(id)
+	var kapal = _kapal_jauh.get(id)
+	if kapal != null and is_instance_valid(kapal):
+		kapal.queue_free()
+	_kapal_jauh.erase(id)
 
 func _on_dunia_update(data: Dictionary) -> void:
 	var senarai = data.get("meteorit", [])
@@ -414,3 +479,8 @@ func _on_terputus() -> void:
 		_buang_meteorit(id)
 	for id in _musuh.keys():
 		_buang_musuh(id)
+	for id in _kapal_jauh.keys():
+		var kapal = _kapal_jauh[id]
+		if kapal != null and is_instance_valid(kapal):
+			kapal.queue_free()
+	_kapal_jauh.clear()

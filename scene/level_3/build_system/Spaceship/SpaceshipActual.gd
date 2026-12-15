@@ -375,7 +375,11 @@ var _masa_tembak: float = 0.0
 var _musuh: Node2D = null
 
 func _ready() -> void:
-	add_to_group("Spaceship")
+	# Kapal cermin pemain jauh tidak masuk kumpulan Spaceship: ia bukan
+	# kapal tempatan, jadi butang Board/Scrap dan semakan kapal terdekat
+	# tidak boleh terkesan olehnya.
+	if not get_meta("dari_server", false):
+		add_to_group("Spaceship")
 	z_index = 5
 
 	# Badan kapal berputar mengikut arah terbang. Sprite dan menara adalah
@@ -1035,6 +1039,10 @@ func _togol_railgun() -> void:
 
 # Butang hanya nampak bila pemain dekat kapal (atau sedang memandu).
 func _process(_delta: float) -> void:
+	# Kapal cermin pemain jauh: tiada UI, tiada semakan pemain tempatan.
+	if get_meta("dari_server", false):
+		_kemas_kini_status()
+		return
 	# Cheat HP+EN: kekalkan HP dan tenaga kapal penuh setiap frame, termasuk
 	# selepas kapal rosak atau selepas ia dibaiki.
 	if _cheat_penuh:
@@ -1146,6 +1154,8 @@ func _set_dron_dalam_kapal(dalam: bool) -> void:
 			d.call("set_dalam_kapal", dalam)
 
 func _dekat_pemain() -> bool:
+	if get_meta("dari_server", false):
+		return false
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	return pemain != null and is_instance_valid(pemain) \
 		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
@@ -1184,6 +1194,8 @@ func _kapal_lain_dipandu() -> bool:
 	for kapal in get_tree().get_nodes_in_group("Spaceship"):
 		if kapal == self or not is_instance_valid(kapal):
 			continue
+		if kapal.get_meta("dari_server", false):
+			continue
 		if kapal.has_method("dipandu") and bool(kapal.call("dipandu")):
 			return true
 	return false
@@ -1191,12 +1203,16 @@ func _kapal_lain_dipandu() -> bool:
 ## True bila kapal ini yang paling dekat dengan pemain. Dua kapal berdekatan:
 ## hanya kapal terdekat memaparkan butang Board.
 func _kapal_terdekat() -> bool:
+	if get_meta("dari_server", false):
+		return false
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	if pemain == null or not is_instance_valid(pemain):
 		return false
 	var jarak_ini: float = global_position.distance_to(pemain.global_position)
 	for kapal in get_tree().get_nodes_in_group("Spaceship"):
 		if not is_instance_valid(kapal) or kapal == self or not (kapal is Node2D):
+			continue
+		if kapal.get_meta("dari_server", false):
 			continue
 		if (kapal as Node2D).global_position.distance_to(pemain.global_position) < jarak_ini:
 			return false
@@ -1458,6 +1474,8 @@ func _cubit_zoom_aktif() -> bool:
 	return kamera != null and bool(kamera.get("pinch_mode"))
 
 func _physics_process(delta: float) -> void:
+	if get_meta("dari_server", false):
+		return
 	if not _dipandu:
 		return
 	# Kapal rosak tidak bergerak dan tidak menembak, walaupun pemain masih

@@ -290,6 +290,39 @@ func jenis_kapal() -> String:
 	return "kapal_lombong"
 
 
+## Keadaan alat lombong untuk multiplayer. Klien lain mainkan rupa gerudi
+## yang sama (glow, alur, tujah, gegaran badan) daripada nilai ini.
+func keadaan_lombong() -> Dictionary:
+	var menyentuh: bool = _gerudi != null and is_instance_valid(_gerudi) and _gerudi.menyentuh
+	return {
+		"hidup": _alat_aktif and not _rosak and _dipandu,
+		"menyentuh": menyentuh,
+		"warna": _gerudi.warna.to_html(false) if _gerudi != null and is_instance_valid(_gerudi) else "",
+		"warna_alur": _gerudi.warna_alur.to_html(false) if _gerudi != null and is_instance_valid(_gerudi) else "",
+	}
+
+
+## Cermin keadaan alat lombong daripada pemain lain. Tiada logik lombong:
+## hanya rupa gerudi yang dimainkan.
+func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", warna_alur_html: String = "") -> void:
+	if _gerudi == null or not is_instance_valid(_gerudi):
+		return
+	if warna_html != "":
+		_gerudi.warna = Color.html(warna_html)
+	if warna_alur_html != "":
+		_gerudi.warna_alur = Color.html(warna_alur_html)
+	_gerudi.hidup = hidup
+	_gerudi.menyentuh = hidup and menyentuh
+	_gerudi.queue_redraw()
+	if not hidup:
+		if _badan != null and is_instance_valid(_badan):
+			_badan.position = Vector2.ZERO
+		return
+	if menyentuh and _badan != null and is_instance_valid(_badan):
+		_badan.position = Vector2(randf_range(-GEGAR_LOMBONG, GEGAR_LOMBONG),
+			randf_range(-GEGAR_LOMBONG, GEGAR_LOMBONG))
+
+
 ## Level upgrade semasa (0 = belum ada, 1..10 = level).
 func level_upgrade(id: String) -> int:
 	return int(_level_upgrade.get(id, 0))

@@ -80,6 +80,7 @@ func _process(delta: float) -> void:
 			"ws": ws, "pos": Vector2.ZERO, "pos_dihantar": false,
 			"lokasi": lokasi_simpan, "nama": "", "state": "base",
 			"rot": 0.0, "rot_visual": 0.0, "siap": false,
+			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
 		}
 		print("[Server] Sambungan baharu id=%d" % id)
 
@@ -148,6 +149,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_klien[id]["rot"] = float(data.get("rot", 0.0))
 				if data.has("rot_visual"):
 					_klien[id]["rot_visual"] = float(data.get("rot_visual", 0.0))
+				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
+					var l: Dictionary = data["lombong"]
+					_klien[id]["lombong"] = {
+						"hidup": bool(l.get("hidup", false)),
+						"menyentuh": bool(l.get("menyentuh", false)),
+						"warna": str(l.get("warna", "")),
+						"warna_alur": str(l.get("warna_alur", "")),
+					}
 		"nama":
 			if _klien.has(id):
 				_klien[id]["nama"] = str(data.get("nama", ""))
@@ -178,6 +187,7 @@ func _hantar_world() -> void:
 		players[str(id)] = {
 			"x": p.x, "y": p.y, "nama": str(klien["nama"]), "state": str(klien["state"]),
 			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
+			"lombong": klien.get("lombong", {}),
 		}
 	var data := {"type": "world", "players": players}
 	for id in _klien.keys():
