@@ -91,8 +91,16 @@ func _jalan() -> void:
 	var hujung_kiri: Vector2 = kiri[1]
 	var hujung_kanan: Vector2 = kanan[1]
 	var lebar_pangkal: float = pangkal_kanan.x - pangkal_kiri.x
-	_semak(lebar_pangkal >= 14.0 and lebar_pangkal <= 16.0,
-		"b1: lebar pangkal V %.2f px (14-16 px, menyelubungi gerudi)" % lebar_pangkal)
+	_semak(lebar_pangkal >= 8.0 and lebar_pangkal <= 10.0,
+		"b1: lebar pangkal V %.2f px (8-10 px, ikut lebar gerudi)" % lebar_pangkal)
+	_semak(absf(pangkal_kiri.y - float(gerudi.PANGKAL_Y)) <= 0.001
+		and absf(pangkal_kanan.y - float(gerudi.PANGKAL_Y)) <= 0.001,
+		"b1b: pangkal V tepat di paras pangkal gerudi (y %.2f = %.2f)"
+		% [pangkal_kiri.y, gerudi.PANGKAL_Y])
+	_semak(absf(pangkal_kiri.x + lebar_pangkal * 0.5) <= 0.001
+		and absf(pangkal_kanan.x - lebar_pangkal * 0.5) <= 0.001,
+		"b1c: pangkal V simetri kiri-kanan pada paksi gerudi (x +/- %.2f)"
+		% (lebar_pangkal * 0.5))
 	_semak(absf(pangkal_kiri.x + pangkal_kanan.x) <= 0.001
 		and absf(pangkal_kiri.y - pangkal_kanan.y) <= 0.001,
 		"b2: pangkal V mendatar dan berpusat pada gerudi")

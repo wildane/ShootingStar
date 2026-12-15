@@ -104,6 +104,18 @@ func _lebar_luar(a: Image, b: Image, y: int) -> int:
 	return kanan - kiri + 1
 
 
+## Kedudukan glow paling kiri dan paling kanan pada satu baris (x skrin).
+func _tepi_glow(a: Image, b: Image, y: int) -> Vector2i:
+	var kiri: int = -1
+	var kanan: int = -1
+	for x in range(10, SAIZ_VP - 10):
+		if _ialah_glow(a.get_pixel(x, y), b.get_pixel(x, y)):
+			if kiri < 0:
+				kiri = x
+			kanan = x
+	return Vector2i(kiri, kanan)
+
+
 func _bil_piksel_glow(a: Image, b: Image, y: int) -> int:
 	var bil: int = 0
 	for x in range(10, SAIZ_VP - 10):
@@ -161,7 +173,7 @@ func _jalan() -> void:
 	var tengah_kosong: int = 0
 	var tengah_sampel: int = 0
 	# Baris 54 (dekat pangkal lebar) jauh daripada alur spiral dan halo tepi.
-	for dx in [-3, -2, -1, 1, 2, 3]:
+	for dx in [-1, 1]:
 		var x: int = int(PUSAT.x) + dx
 		var a: Color = img_mati.get_pixel(x, 54)
 		var b: Color = img_hidup.get_pixel(x, 54)
@@ -225,6 +237,49 @@ func _jalan() -> void:
 	var titik_pangkal_mati: bool = _beza(img_mati.get_pixel(int(PUSAT.x) - 7, 54), WARNA_LATAR) <= 0.12 \
 		and _beza(img_mati.get_pixel(int(PUSAT.x) + 7, 54), WARNA_LATAR) <= 0.12
 	_semak(titik_pangkal_mati, "p9: alat mati, tiada piksel glow di kawasan garisan V")
+
+	# (f) Simetri kiri-kanan pada paksi gerudi (x = 60).
+	var simetri_ok: bool = true
+	for y in [47, 48, 50, 52, 53, 54]:
+		var tepi: Vector2i = _tepi_glow(img_mati, img_hidup, y)
+		var tengah_garis: float = (float(tepi.x) + float(tepi.y)) * 0.5
+		print("  simetri y=%d kiri=%d kanan=%d tengah=%.1f" % [y, tepi.x, tepi.y, tengah_garis])
+		if tepi.x < 0 or absf(tengah_garis - PUSAT.x) > 1.0:
+			simetri_ok = false
+	_semak(simetri_ok, "p10: garisan kiri dan kanan simetri pada paksi gerudi (x=60)")
+
+	# (g) Pangkal V di paras pangkal gerudi (y = 50 + PANGKAL_Y = 54).
+	var baris_pangkal_gerudi: int = 50 + int(gerudi.PANGKAL_Y)
+	_semak(baris_pangkal_gerudi == 54 and _bil_piksel_glow(img_mati, img_hidup, baris_pangkal_gerudi) > 0,
+		"p11: garisan V ada di paras pangkal gerudi (y=%d)" % baris_pangkal_gerudi)
+	var glow_bawah: int = 0
+	for y in range(baris_pangkal_gerudi + 2, 60):
+		glow_bawah += _bil_piksel_glow(img_mati, img_hidup, y)
+	_semak(glow_bawah == 0, "p11b: tiada glow di bawah pangkal gerudi")
+
+	# (h) Tiada jurang antara garisan V dengan badan gerudi pada baris pangkal:
+	# cari tepi kiri/kanan sprite kapal, kemudian piksel bersebelahan dengannya
+	# mesti glow (bukan latar kosong).
+	var sprite_kiri: int = -1
+	var sprite_kanan: int = -1
+	for x in range(40, 80):
+		if _beza(img_mati.get_pixel(x, baris_pangkal_gerudi), WARNA_LATAR) > 0.06:
+			if sprite_kiri < 0:
+				sprite_kiri = x
+			sprite_kanan = x
+	var jurang_kiri: bool = false
+	var jurang_kanan: bool = false
+	if sprite_kiri > 0:
+		var a_k: Color = img_mati.get_pixel(sprite_kiri - 1, baris_pangkal_gerudi)
+		var b_k: Color = img_hidup.get_pixel(sprite_kiri - 1, baris_pangkal_gerudi)
+		jurang_kiri = _ialah_glow(a_k, b_k)
+	if sprite_kanan > 0 and sprite_kanan < SAIZ_VP - 1:
+		var a_n: Color = img_mati.get_pixel(sprite_kanan + 1, baris_pangkal_gerudi)
+		var b_n: Color = img_hidup.get_pixel(sprite_kanan + 1, baris_pangkal_gerudi)
+		jurang_kanan = _ialah_glow(a_n, b_n)
+	_semak(sprite_kiri > 0 and sprite_kanan > sprite_kiri and jurang_kiri and jurang_kanan,
+		"p12: tiada jurang antara garisan V dengan badan gerudi (sprite x=%d..%d, kiri=%s kanan=%s)"
+		% [sprite_kiri, sprite_kanan, jurang_kiri, jurang_kanan])
 
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)

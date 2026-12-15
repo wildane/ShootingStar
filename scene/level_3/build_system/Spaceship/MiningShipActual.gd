@@ -88,22 +88,24 @@ class GerudiBerputar:
 	## gerudi dekat badan kapal) dan menirus ke satu titik di hujung gerudi.
 	## Kawasan dalam V kosong dan telus (tiada isian). Saiz tetap; koordinat
 	## dalam ruang tempatan gerudi jadi ia ikut putaran dan kedudukan gerudi.
-	const GLOW_PANGKAL_Y := PANGKAL_Y + 0.5
+	## Pangkal V tepat di pangkal gerudi (muncung badan kapal), hujung tepat
+	## di hujung gerudi.
+	const GLOW_PANGKAL_Y := PANGKAL_Y
 	const GLOW_HUJUNG_Y := HUJUNG_Y
-	## Setengah lebar pangkal V (px). Penuh 15 px = 14-16 px.
-	const GLOW_LEBAR_PANGKAL := 7.5
+	## Setengah lebar pangkal V (px). Penuh 9 px = ikut lebar gerudi (~8-10 px).
+	const GLOW_LEBAR_PANGKAL := 4.5
 	## Tebal garisan (px): teras nipis terang dengan dua lapis halo pudar.
 	const GLOW_TEBAL_TERAS := 1.0
-	const GLOW_TEBAL_HALO := 2.8
-	const GLOW_TEBAL_HALO_LUAR := 4.4
+	const GLOW_TEBAL_HALO := 2.4
+	const GLOW_TEBAL_HALO_LUAR := 3.6
 	## Alpha rendah untuk halo supaya nampak bercahaya, bukan pepejal.
 	const GLOW_ALFA_TERAS := 0.95
 	const GLOW_ALFA_HALO := 0.26
 	const GLOW_ALFA_HALO_LUAR := 0.12
 	## Halo dipendekkan sedikit sebelum titik hujung supaya hujung V kekal
 	## tajam (dua garisan teras bertemu) tanpa bonggol cahaya berbentuk dot.
-	const GLOW_PENDEK_HALO := 3.2
-	const GLOW_PENDEK_HALO_LUAR := 4.6
+	const GLOW_PENDEK_HALO := 2.6
+	const GLOW_PENDEK_HALO_LUAR := 3.6
 
 	var hidup: bool = false
 	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
