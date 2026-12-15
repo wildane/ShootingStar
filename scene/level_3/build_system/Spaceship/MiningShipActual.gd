@@ -32,12 +32,24 @@ const WARNA_ALUR_UPGRADE := Color(1.0, 0.52, 0.46, 0.95)
 ## Mayat mob ada kumpulan sendiri ("Mayat") dan TIDAK disenaraikan di sini.
 const KUMPULAN_LOMBONG: Array[String] = ["Meteorit", "BatuLombong"]
 
+## Kumpulan mob hidup yang boleh dicederakan gerudi selepas upgrade. Semua
+## jenis mob (husk, raider, lebah, ikan, bos) berada dalam kumpulan "enemy";
+## kumpulan lain disertakan sebagai jaring keselamatan. "enemies" TIDAK
+## disenaraikan kerana meteorit juga berada dalam kumpulan itu.
+const KUMPULAN_MOB: Array[String] = ["enemy", "Raider", "Lebah"]
+
 ## Gegaran kecil badan kapal semasa gerudi mengetuk (px).
 const GEGAR_LOMBONG: float = 0.9
 
 ## Jidar sentuhan di hujung gerudi (px). Lombong hanya mula bila hujung
 ## gerudi berada dalam jidar ini dari sempadan objek lombong. Fixed.
 const SENTUH_JIDAR: float = 2.0
+
+## Jidar tambahan untuk mob hidup (px). Kapal dan badan mob berhenti pada
+## jarak jejari masing-masing, jadi hujung gerudi tetap sedikit di luar
+## sempadan mob walaupun kapal sedang menekan mob itu. Jidar ini memastikan
+## gerudi dianggap bersentuhan dan merosakkan mob secara berterusan.
+const JIDAR_MOB: float = 10.0
 
 ## Kedudukan hujung gerudi dalam ruang badan kapal (px). Gerudi diletak pada
 ## y = -10 dan hujungnya (GerudiBerputar.HUJUNG_Y) ialah -5, jadi hujung gerudi
@@ -648,14 +660,19 @@ func _cari_bahan_lombong() -> Node2D:
 	# Upgrade membuka mayat mob dan mob hidup sebagai sasaran gerudi.
 	if _upgrade_gerudi:
 		kumpulan.append("Mayat")
-		kumpulan.append("enemy")
+		for kumpulan_mob in KUMPULAN_MOB:
+			kumpulan.append(kumpulan_mob)
+	var sudah: Dictionary = {}
 	for kumpulan_semasa in kumpulan:
 		for calon in get_tree().get_nodes_in_group(kumpulan_semasa):
 			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
 				continue
 			if (calon as Node).is_queued_for_deletion():
 				continue
-			if calon.is_in_group("Mayat") or calon.is_in_group("enemy"):
+			if sudah.has(calon):
+				continue
+			sudah[calon] = true
+			if calon.is_in_group("Mayat") or _ialah_mob(calon):
 				if not _upgrade_gerudi or not _adalah_sasaran_upgrade(calon):
 					continue
 			elif not ("hp" in calon):
@@ -665,6 +682,8 @@ func _cari_bahan_lombong() -> Node2D:
 				continue
 			# Syarat sebenar: hujung gerudi mesti menyentuh sempadan objek.
 			var jarak: float = _jarak_hujung_ke_sempadan(objek)
+			if _ialah_mob(objek):
+				jarak -= JIDAR_MOB
 			if jarak > SENTUH_JIDAR or jarak >= jarak_terdekat:
 				continue
 			jarak_terdekat = jarak
@@ -681,21 +700,38 @@ func _adalah_mayat_boleh_lombong(calon: Node) -> bool:
 	return int(calon.call("baki_harvest")) > 0
 
 
+## Nod ini mob hidup (bukan mayat, kapal, pemain atau binaan)?
+func _ialah_mob(calon: Node) -> bool:
+	if calon == null or not is_instance_valid(calon):
+		return false
+	if calon.is_in_group("Mayat"):
+		return false
+	for kumpulan_mob in KUMPULAN_MOB:
+		if calon.is_in_group(kumpulan_mob):
+			return true
+	return false
+
+
 ## Mob hidup yang boleh dicederakan gerudi selepas upgrade. Sokong mob yang
-## ada take_damage pada akar (HuskLurker) atau pada HealthComponent (Lebah).
+## ada take_damage pada akar (HuskLurker, bos) atau pada HealthComponent
+## (Lebah, Piranha, PutterFish).
 func _adalah_mob_hidup(calon: Node) -> bool:
-	if not calon.is_in_group("enemy"):
+	if not _ialah_mob(calon):
+		return false
+	if calon.is_queued_for_deletion():
+		return false
+	if "_dalam_teleport" in calon and bool(calon.get("_dalam_teleport")):
+		return false
+	if "sedang_mati" in calon and bool(calon.get("sedang_mati")):
+		return false
+	if "is_dying" in calon and bool(calon.get("is_dying")):
 		return false
 	if calon.has_method("take_damage"):
-		if bool(calon.get("sedang_mati")):
-			return false
 		if "hp" in calon and int(calon.get("hp")) <= 0:
 			return false
 		return true
 	var hc: Node = calon.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):
-		if bool(calon.get("is_dying")):
-			return false
 		if "hp" in hc and int(hc.get("hp")) <= 0:
 			return false
 		return true
@@ -713,20 +749,25 @@ func _ketuk_sasaran() -> void:
 	if sasaran == null or not is_instance_valid(sasaran):
 		_sasaran_lombong = null
 		return
-	# Mayat mob: satu ketukan = satu harvest, drop macam biasa.
+	# Mayat mob: satu ketukan = satu harvest. Drop masuk inventori KAPAL,
+	# bukan beg pemain, dan mayat tidak memanggil DropComponent pemain.
 	if sasaran.is_in_group("Mayat"):
 		if not _upgrade_gerudi or not _adalah_mayat_boleh_lombong(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 			return
-		sasaran.call("harvest")
+		if sasaran.has_method("harvest_untuk_kapal"):
+			sasaran.call("harvest_untuk_kapal")
+		else:
+			sasaran.call("harvest")
+		_beri_hasil(sasaran)
 		if not is_instance_valid(sasaran) or sasaran.is_queued_for_deletion() \
 				or not _adalah_mayat_boleh_lombong(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 		return
 	# Mob hidup: satu ketukan = satu serangan gerudi dengan damage sedia ada.
-	if sasaran.is_in_group("enemy"):
+	if _ialah_mob(sasaran):
 		if not _upgrade_gerudi or not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0

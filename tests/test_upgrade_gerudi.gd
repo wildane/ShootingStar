@@ -15,6 +15,11 @@ const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFact
 const KAPAL_KECIL := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
+const RAIDER := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
+const LEBAN := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const PIRANHA := preload("res://scene/Mob/Piranha/Piranha.tscn")
+const PUTTER := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
+const BOS := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
 const MAYAT := preload("res://scene/Mob/MayatGalaxyFish.tscn")
 const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
 const WARNA_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
@@ -48,6 +53,32 @@ func _jumlah_item(inv: Node) -> int:
 	return jumlah
 
 
+func _jumlah_simpanan(kapal: Node) -> int:
+	var jumlah: int = 0
+	for entri in kapal.get("simpanan"):
+		jumlah += int(entri.get("kuantiti", 0))
+	return jumlah
+
+
+func _hp_mob(mob: Node) -> int:
+	if "hp" in mob:
+		return int(mob.get("hp"))
+	var hc: Node = mob.get_node_or_null("HealthComponent")
+	if hc != null and "hp" in hc:
+		return int(hc.get("hp"))
+	return -1
+
+
+func _mob_mati(mob: Node) -> bool:
+	if mob == null or not is_instance_valid(mob):
+		return true
+	if "sedang_mati" in mob and bool(mob.get("sedang_mati")):
+		return true
+	if "is_dying" in mob and bool(mob.get("is_dying")):
+		return true
+	return _hp_mob(mob) <= 0
+
+
 func _tekan_tab(kilang: Node, indeks: int) -> void:
 	var butang: Array = kilang.get("_butang_tab")
 	(butang[indeks] as Button).pressed.emit()
@@ -76,9 +107,7 @@ func _lombong(kapal: Node2D, saat: float) -> void:
 		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
 
 
-func _buat_husk(ibu: Node2D, pos: Vector2) -> CharacterBody2D:
-	var husk: CharacterBody2D = HUSK.instantiate()
-	ibu.add_child(husk)
+func _tetapkan_husk(husk: CharacterBody2D, pos: Vector2, max_hp: int) -> void:
 	husk.global_position = pos
 	husk.set("zona_batas", Rect2(-5000.0, -5000.0, 10000.0, 10000.0))
 	husk.set("pintu_masuk", Vector2(0.0, 99999.0))
@@ -86,11 +115,46 @@ func _buat_husk(ibu: Node2D, pos: Vector2) -> CharacterBody2D:
 	husk.set("max_radius", 99999.0)
 	husk.set("detection_radius", 0.0)
 	husk.set("jarak_tembak", -1.0)
-	husk.set("max_hp", 5)
-	husk.set("hp", 5)
+	husk.set("hp", max_hp)
 	husk.set_physics_process(false)
 	husk.set_process(false)
+
+
+func _buat_husk(ibu: Node2D, pos: Vector2) -> CharacterBody2D:
+	var husk: CharacterBody2D = HUSK.instantiate()
+	husk.set("max_hp", 5)
+	ibu.add_child(husk)
+	_tetapkan_husk(husk, pos, 5)
 	return husk
+
+
+func _buat_raider(ibu: Node2D, pos: Vector2) -> CharacterBody2D:
+	var raider: CharacterBody2D = RAIDER.instantiate()
+	raider.set("muncul_terus", true)
+	raider.set("max_hp", 3)
+	ibu.add_child(raider)
+	_tetapkan_husk(raider, pos, 3)
+	raider.set("_dalam_teleport", false)
+	return raider
+
+
+func _buat_mob_hp(scene: PackedScene, ibu: Node2D, pos: Vector2, max_hp: int) -> Node2D:
+	var mob: Node2D = scene.instantiate()
+	ibu.add_child(mob)
+	mob.global_position = pos
+	mob.set_physics_process(false)
+	mob.set_process(false)
+	if "max_hp" in mob:
+		mob.set("max_hp", max_hp)
+	if "hp" in mob:
+		mob.set("hp", max_hp)
+	var hc: Node = mob.get_node_or_null("HealthComponent")
+	if hc != null:
+		if "max_hp" in hc:
+			hc.set("max_hp", max_hp)
+		if "hp" in hc:
+			hc.set("hp", max_hp)
+	return mob
 
 
 func _merah(warna: Color) -> bool:
@@ -249,24 +313,54 @@ func _jalan() -> void:
 		"g1: kapal tanpa upgrade, glow V dan alur kekal biru (%s, %s)"
 		% [str(gerudi_biru.get("warna")), str(gerudi_biru.get("warna_alur"))])
 
-	# Mob hidup dekat hujung gerudi: tanpa upgrade tidak cedera.
-	var husk: CharacterBody2D = _buat_husk(self, Vector2(0.0, -19.0))
+	# Mayat mob disimpan jauh dahulu, hanya dibawa dekat semasa ujian mayat.
 	var mayat: Area2D = MAYAT.instantiate()
 	mayat.set("jumlah_harvest", 2)
 	add_child(mayat)
 	mayat.global_position = Vector2(900.0, 900.0)
 	await get_tree().process_frame
-	_lombong(kapal, 1.0)
-	_semak(int(husk.get("hp")) == 5 and kapal.get("_sasaran_lombong") == null,
-		"g2: tanpa upgrade gerudi tidak mencederakan mob hidup (HP %d)" % int(husk.get("hp")))
-	husk.global_position = Vector2(900.0, 900.0)
+
+	# Semua jenis mob hidup, jauh dari gerudi buat masa ini.
+	var husk: CharacterBody2D = _buat_husk(self, Vector2(900.0, 900.0))
+	var raider: CharacterBody2D = _buat_raider(self, Vector2(900.0, 900.0))
+	var lebah: Node2D = _buat_mob_hp(LEBAN, self, Vector2(900.0, 900.0), 3)
+	var piranha: Node2D = _buat_mob_hp(PIRANHA, self, Vector2(900.0, 900.0), 3)
+	var putter: Node2D = _buat_mob_hp(PUTTER, self, Vector2(900.0, 900.0), 3)
+	var bos: Node2D = _buat_mob_hp(BOS, self, Vector2(900.0, 900.0), 3)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var senarai_mob: Array = [
+		["husk", husk], ["raider", raider], ["lebah", lebah],
+		["piranha", piranha], ["putter", putter], ["bos", bos],
+	]
+
+	# Tanpa upgrade: tiada mob hidup cedera walaupun gerudi menyentuhnya.
+	var semua_tak_cedera: bool = true
+	for item in senarai_mob:
+		var mob: Node2D = item[1]
+		mob.set_physics_process(false)
+		mob.set_process(false)
+		var hp_awal_mob: int = _hp_mob(mob)
+		mob.global_position = Vector2(0.0, -19.0)
+		await get_tree().process_frame
+		_lombong(kapal, 0.8)
+		if _hp_mob(mob) != hp_awal_mob or _mob_mati(mob):
+			semua_tak_cedera = false
+			print("  tanpa upgrade cedera: ", item[0], " hp=", _hp_mob(mob))
+		mob.global_position = Vector2(900.0, 900.0)
+	await get_tree().process_frame
+	_lombong(kapal, 0.2)
+	_semak(semua_tak_cedera and kapal.get("_sasaran_lombong") == null,
+		"g2: tanpa upgrade gerudi tidak mencederakan mana-mana mob hidup")
 
 	# Mayat mob dekat hujung gerudi: tanpa upgrade tidak dilombong.
 	mayat.global_position = Vector2(0.0, -28.0)
 	await get_tree().process_frame
 	var jumlah_awal: int = _jumlah_item(inv)
+	var simpanan_awal: int = _jumlah_simpanan(kapal)
 	_lombong(kapal, 1.0)
 	_semak(int(mayat.call("baki_harvest")) == 2 and _jumlah_item(inv) == jumlah_awal
+		and _jumlah_simpanan(kapal) == simpanan_awal
 		and kapal.get("_sasaran_lombong") == null,
 		"g3: tanpa upgrade gerudi tidak melombong mayat mob")
 
@@ -275,23 +369,63 @@ func _jalan() -> void:
 	_semak(_merah(gerudi_biru.get("warna")) and _merah(gerudi_biru.get("warna_alur")),
 		"g4: selepas upgrade glow V dan alur menjadi merah")
 	mayat.global_position = Vector2(900.0, -900.0)
-	husk.global_position = Vector2(0.0, -19.0)
+	await get_tree().process_frame
+
+	# Husk: jarak sentuh fizikal kapal-mob (~29 px) mesti tetap kena, dan
+	# damage mesti berulang setiap ketukan sehingga husk mati.
+	_tetapkan_husk(husk, Vector2(0.0, -29.0), 5)
 	await get_tree().process_frame
 	_lombong(kapal, 0.6)
 	_semak(int(husk.get("hp")) == 4 and kapal.get("_sasaran_lombong") == husk,
-		"g5: selepas upgrade gerudi mencederakan mob hidup (HP 5 -> %d)" % int(husk.get("hp")))
-
-	# Upgrade: gerudi melombong mayat mob dan dapat drop macam biasa.
+		"g5: selepas upgrade gerudi cedera husk pada jarak sentuh (HP 5 -> %d)" % int(husk.get("hp")))
+	_lombong(kapal, 0.6)
+	_semak(int(husk.get("hp")) == 3,
+		"g5b: damage berterusan semasa gerudi bersentuhan (HP -> %d)" % int(husk.get("hp")))
+	_lombong(kapal, 2.0)
+	_semak(_mob_mati(husk), "g5c: husk mati bila HP habis (HP %d)" % int(husk.get("hp")))
 	husk.global_position = Vector2(900.0, 900.0)
+
+	# Setiap jenis mob lain: HP berkurang berulang dan akhirnya mati.
+	var semua_mati: bool = true
+	for i in range(1, senarai_mob.size()):
+		var nama_mob: String = str(senarai_mob[i][0])
+		var mob: Node2D = senarai_mob[i][1]
+		mob.global_position = Vector2(0.0, -19.0)
+		await get_tree().process_frame
+		var hp_awal_mob: int = _hp_mob(mob)
+		_lombong(kapal, 0.6)
+		var hp_selepas_satu: int = _hp_mob(mob)
+		_lombong(kapal, 2.4)
+		var mati: bool = _mob_mati(mob)
+		print("  %s: hp awal=%d, selepas 1 ketukan=%d, mati=%s, hp akhir=%d"
+			% [nama_mob, hp_awal_mob, hp_selepas_satu, str(mati), _hp_mob(mob)])
+		if hp_selepas_satu >= hp_awal_mob or not mati:
+			semua_mati = false
+		mob.global_position = Vector2(900.0, 900.0)
+		await get_tree().process_frame
+		_lombong(kapal, 0.2)
+	_semak(semua_mati, "g5d: raider, lebah, piranha, putterfish dan bos cedera berulang lalu mati")
+
+	# Upgrade: gerudi melombong mayat mob; drop masuk inventori KAPAL, bukan
+	# beg pemain.
+	await get_tree().process_frame
+	_lombong(kapal, 0.2)
+	var jumlah_pemain_awal: int = _jumlah_item(inv)
+	var jumlah_kapal_awal: int = _jumlah_simpanan(kapal)
 	mayat.global_position = Vector2(0.0, -28.0)
 	await get_tree().process_frame
 	_lombong(kapal, 0.6)
-	_semak(int(mayat.call("baki_harvest")) == 1 and _jumlah_item(inv) == jumlah_awal + 1,
-		"g6: selepas upgrade satu ketukan melombong mayat dan beri 1 drop")
+	_semak(int(mayat.call("baki_harvest")) == 1
+		and _jumlah_simpanan(kapal) == jumlah_kapal_awal + 1
+		and _jumlah_item(inv) == jumlah_pemain_awal,
+		"g6: lombong mayat -> 1 drop masuk inventori kapal, bukan pemain (kapal %d, pemain %d)"
+		% [_jumlah_simpanan(kapal), _jumlah_item(inv)])
 	_lombong(kapal, 0.6)
-	_semak(int(mayat.call("baki_harvest")) == 0 and _jumlah_item(inv) == jumlah_awal + 2
+	_semak(int(mayat.call("baki_harvest")) == 0
+		and _jumlah_simpanan(kapal) == jumlah_kapal_awal + 2
+		and _jumlah_item(inv) == jumlah_pemain_awal
 		and mayat.is_queued_for_deletion(),
-		"g7: ketukan kedua menghabiskan mayat dan beri drop terakhir")
+		"g7: ketukan kedua habiskan mayat -> drop ke inventori kapal, pemain tidak berubah")
 
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)

@@ -142,7 +142,7 @@ func _mula_apung() -> void:
 
 
 # Satu ketukan harvest: tolak baki, bunyikan ketukan lombong, dan jatuhkan
-# satu item daripada senarai drop mayat.
+# satu item daripada senarai drop mayat ke beg pemain.
 func harvest() -> void:
 	if _baki <= 0:
 		return
@@ -152,6 +152,19 @@ func harvest() -> void:
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):
 		drop.trigger_drop()
+	if _baki <= 0:
+		_hancur()
+
+
+## Satu ketukan harvest oleh Mining Ship: baki dan kesan ketukan sama seperti
+## harvest pemain, tetapi drop TIDAK dihantar ke InventoryManager pemain.
+## Kapal memanggil ini lalu menyimpan item drop dalam inventori kapal sendiri.
+func harvest_untuk_kapal() -> void:
+	if _baki <= 0:
+		return
+	_baki -= 1
+	_ketuk()
+	Sfx.mainkan_di("lombong", global_position, -4.0)
 	if _baki <= 0:
 		_hancur()
 
