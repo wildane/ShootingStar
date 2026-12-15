@@ -231,8 +231,9 @@ func _jalan() -> void:
 		"u6: Mining Ship dalam kilang -> kad Upgrade kelihatan")
 	_semak((kad_u["nama"] as Label).text == "Reinforced Drill",
 		"u7: nama upgrade (%s)" % (kad_u["nama"] as Label).text)
-	_semak((kad_u["ikon"] as TextureRect).texture.resource_path.contains("mining_ship.png"),
-		"u8: ikon kad Upgrade guna PNG Mining Ship")
+	_semak((kad_u["ikon"] as TextureRect).texture.resource_path \
+			.ends_with("icons/upgrade_reinforced_drill.png"),
+		"u8: ikon kad Upgrade guna PNG gerudi merah (upgrade_reinforced_drill.png)")
 	var label_map: Dictionary = _peta_label(kad_u)
 	_semak(label_map.get("Steel", "") == "Steel 10/10"
 		and label_map.get("Raw Silica", "") == "Raw Silica 6/6"

@@ -147,7 +147,6 @@ const UPGRADE: Array[Dictionary] = [
 	{
 		"id": "gerudi",
 		"nama": NAMA_UPGRADE,
-		"ikon_kad": "res://scene/level_3/build_system/Spaceship/mining_ship.png",
 		"ikon": UpgradeLombong.IKON_GERUDI,
 		"teks": TEKS_PENERANGAN_UPGRADE,
 		"kos": KOS_UPGRADE,
@@ -229,6 +228,8 @@ var _kad_upgrade_senarai: Array[Dictionary] = []
 var _indeks_upgrade: int = 0
 ## Bekas kad upgrade untuk halaman semasa (bukan ScrollContainer).
 var _bekas_upgrade: VBoxContainer = null
+## Header kapal (ikon + nama Mining Ship) di atas kad pertama tab Upgrade.
+var _kepala_upgrade: HBoxContainer = null
 ## Kawalan halaman kad upgrade: < [1/2] > di tengah.
 var _kawalan_halaman_upgrade: HBoxContainer = null
 var _butang_halaman_upgrade_sebelum: Button = null
@@ -846,6 +847,37 @@ func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 	susun.add_child(bekas)
 	_bekas_upgrade = bekas
 
+	# Header kapal di atas kad pertama: ikon Mining Ship dan nama kapal. Header
+	# ini kekal kelihatan walaupun semua kad disembunyikan semasa popup dibuka.
+	var kepala := HBoxContainer.new()
+	kepala.name = "KepalaKapalUpgrade"
+	kepala.alignment = BoxContainer.ALIGNMENT_CENTER
+	kepala.add_theme_constant_override("separation", 4)
+	kepala.custom_minimum_size = Vector2(0.0, 24.0)
+	kepala.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bekas.add_child(kepala)
+	_kepala_upgrade = kepala
+
+	var ikon_kepala := TextureRect.new()
+	ikon_kepala.name = "IkonKapalUpgrade"
+	ikon_kepala.texture = _muat_ikon("res://scene/level_3/build_system/Spaceship/mining_ship.png")
+	ikon_kepala.custom_minimum_size = Vector2(24.0, 24.0)
+	ikon_kepala.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_kepala.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon_kepala.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ikon_kepala.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ikon_kepala.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kepala.add_child(ikon_kepala)
+
+	var nama_kepala := Label.new()
+	nama_kepala.name = "NamaKapalUpgrade"
+	nama_kepala.text = "Mining Ship"
+	nama_kepala.add_theme_font_size_override("font_size", 10)
+	nama_kepala.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nama_kepala.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	nama_kepala.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kepala.add_child(nama_kepala)
+
 	_kad_upgrade_senarai.clear()
 	for i in UPGRADE.size():
 		var up: Dictionary = UPGRADE[i]
@@ -941,18 +973,29 @@ func _tukar_halaman_upgrade(langkah: int) -> void:
 	Sfx.mainkan("klik", -7.0)
 
 
+## Ada popup upgrade (penerangan atau pengesahan) sedang dibuka?
+func _ada_popup_upgrade() -> bool:
+	return (_popup_upgrade != null and _popup_upgrade.visible) \
+		or (_popup_pengesahan != null and _popup_pengesahan.visible)
+
+
 ## Papar hanya kad pada halaman semasa; kawalan halaman di tengah. Tiada
 ## kad terpotong kerana 4 kad setiap halaman muat penuh dalam bekas 281 px.
+## Bila popup upgrade dibuka, SEMUA kad disembunyikan; hanya header kapal
+## (ikon + nama Mining Ship) kekal kelihatan di belakang popup.
 func _kemas_halaman_upgrade() -> void:
 	var ada_kapal: bool = _kapal_upgrade != null and _tab_semasa == 2
+	var popup_terbuka: bool = _ada_popup_upgrade()
 	_halaman_upgrade = clampi(_halaman_upgrade, 0, _jumlah_halaman_upgrade() - 1)
 	for i in _kad_upgrade_senarai.size():
 		var panel: Control = _kad_upgrade_senarai[i].get("panel")
 		if panel != null:
-			panel.visible = ada_kapal \
+			panel.visible = ada_kapal and not popup_terbuka \
 				and int(i / KAD_UPGRADE_SEHALAMAN) == _halaman_upgrade
 	if _bekas_upgrade != null:
 		_bekas_upgrade.visible = ada_kapal
+	if _kepala_upgrade != null:
+		_kepala_upgrade.visible = ada_kapal
 	if _kawalan_halaman_upgrade != null:
 		_kawalan_halaman_upgrade.visible = ada_kapal and _jumlah_halaman_upgrade() > 1
 	if _label_halaman_upgrade != null:
@@ -1245,6 +1288,7 @@ func _buka_popup_upgrade(indeks: int) -> void:
 		_popup_teks_level.text = _teks_level_upgrade(str(up["id"]), _level_semua_kapal(_kapal_upgrade))
 	_popup_upgrade.visible = true
 	_lapis.move_child(_popup_upgrade, -1)
+	_kemas_halaman_upgrade()
 
 
 ## Tekan kad Upgrade: pilih upgrade itu dan buka popup penerangannya.
@@ -1268,6 +1312,7 @@ func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
 func _tutup_popup_upgrade() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
+	_kemas_halaman_upgrade()
 
 
 ## Tekan butang Upgrade: semak semua syarat dahulu, kemudian buka popup
@@ -1316,6 +1361,7 @@ func _buka_popup_pengesahan_upgrade(up: Dictionary, level_arus: int, kos: Array)
 		_pengesahan_kos.text = "\n".join(baris)
 	_popup_pengesahan.visible = true
 	_lapis.move_child(_popup_pengesahan, -1)
+	_kemas_halaman_upgrade()
 
 
 ## Cancel: tutup popup pengesahan, tiada bahan ditolak dan level kekal.
@@ -1334,6 +1380,7 @@ func _sah_pengesahan_upgrade() -> void:
 func _tutup_popup_pengesahan_upgrade() -> void:
 	if _popup_pengesahan != null:
 		_popup_pengesahan.visible = false
+	_kemas_halaman_upgrade()
 
 
 ## Kad kos generik untuk Repair dan Upgrade: 68 px, tanpa kotak, tiada latar.

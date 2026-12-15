@@ -4,8 +4,11 @@ extends Node2D
 # (bukan scroll) dan halaman kad resipi Smelter.
 #
 # Bahagian:
-#   A : kad Upgrade dan kawalan halaman (5 kad, 2 setiap halaman, tiada scroll)
-#   B : ikon PNG 128x128 lutsinar dipakai dalam kad dan popup; popup pejal
+#   A : kad Upgrade dan kawalan halaman (5 kad, 4 setiap halaman, tiada scroll)
+#       serta header kapal (ikon + nama Mining Ship) di atas kad pertama
+#   B : ikon PNG 128x128 lutsinar dipakai dalam kad dan popup; ikon kad
+#       Reinforced Drill ialah ikon drill merah; popup pejal dan semua kad
+#       tersembunyi semasa popup dibuka (hanya header kapal kelihatan)
 #   C : beli Level 1 setiap upgrade, kos naik ikut level, butang "Upgrade",
 #       mati bila bahan kurang dan bila Level 10
 #   D : kesan sebenar pada Level 1, 5 dan 10 (tenaga, HP, hasil, damage)
@@ -317,6 +320,41 @@ func _jalan() -> void:
 		and not (kad_list[4]["panel"] as Control).visible,
 		"a6: anak panah < kembali ke halaman 1/2 dengan kad 1-4")
 
+	# --- A7: header kapal di atas kad 1; susun atur kekal dalam panel ---
+	var kepala: HBoxContainer = kilang.get("_kepala_upgrade")
+	var ikon_kepala: TextureRect = _cari_nod(kilang, "IkonKapalUpgrade") as TextureRect
+	var nama_kepala: Label = _cari_nod(kilang, "NamaKapalUpgrade") as Label
+	var r_kepala: Rect2 = kepala.get_global_rect() if kepala != null else Rect2()
+	var r_kad1: Rect2 = (kad_list[0]["panel"] as Control).get_global_rect()
+	var r_kad4: Rect2 = (kad_list[3]["panel"] as Control).get_global_rect()
+	var r_nav2: Rect2 = nav_u.get_global_rect()
+	var r_btn2: Rect2 = butang.get_global_rect()
+	var kepala_ok: bool = kepala != null and kepala.visible \
+		and ikon_kepala != null and ikon_kepala.texture != null \
+		and ikon_kepala.texture.resource_path.contains("mining_ship.png") \
+		and nama_kepala != null and nama_kepala.text == "Mining Ship" \
+		and r_kepala.position.y >= r_menu.position.y - 0.01 \
+		and r_kepala.end.y <= r_kad1.position.y + 0.01 \
+		and absf((r_kepala.position.x + r_kepala.size.x * 0.5) \
+			- (r_menu.position.x + r_menu.size.x * 0.5)) <= 1.0
+	_semak(kepala_ok,
+		"a7: header kapal (ikon Mining Ship + nama 'Mining Ship') di tengah atas kad 1")
+	var susun_ok: bool = r_kad1.position.y >= r_kepala.end.y - 0.01 \
+		and r_kad4.end.y <= r_nav2.position.y + 0.01 \
+		and r_nav2.end.y <= r_btn2.position.y + 0.01 \
+		and r_btn2.end.y <= r_menu.end.y + 0.01 \
+		and r_btn2.position.y - r_nav2.end.y <= 8.0
+	for i in 4:
+		var rk2: Rect2 = (kad_list[i]["panel"] as Control).get_global_rect()
+		if rk2.position.y < r_menu.position.y - 0.01 or rk2.end.y > r_menu.end.y + 0.01:
+			susun_ok = false
+		if i < 3:
+			var rk_next: Rect2 = (kad_list[i + 1]["panel"] as Control).get_global_rect()
+			if rk2.end.y > rk_next.position.y + 0.01:
+				susun_ok = false
+	_semak(susun_ok,
+		"a7b: kad, baris halaman dan butang Upgrade kekal dalam panel; kad tidak bertindih baris halaman")
+
 	# --- B1: PNG 128x128 latar lutsinar ---
 	var png_ok: bool = true
 	for laluan in IKON_4_BAHARU:
@@ -366,6 +404,11 @@ func _jalan() -> void:
 		var tutup: Button = _cari_nod(popup, "ButangTutupPopup") as Button
 		var r_popup: Rect2 = popup.get_global_rect()
 		var r_latar: Rect2 = latar.get_global_rect() if latar != null else Rect2()
+		var kad_semua_tersembunyi: bool = true
+		for kad_t in kad_list:
+			if (kad_t["panel"] as Control).visible:
+				kad_semua_tersembunyi = false
+		var kepala_kekal: bool = kepala != null and kepala.visible
 		var popup_ok: bool = popup.visible and tajuk != null and tajuk.text == NAMA[i] \
 			and ikon != null and ikon.texture != null \
 			and ikon.texture.resource_path == IKON[i] \
@@ -378,30 +421,56 @@ func _jalan() -> void:
 			and r_latar.size.x >= r_popup.size.x - 0.01 \
 			and r_latar.size.y >= r_popup.size.y - 0.01 \
 			and latar.get_parent().get_child(0) == latar \
-			and tutup != null and tutup.text == "Close"
-		_semak(popup_ok, "b2%d: popup %s ada tajuk, ikon PNG, teks, level semasa/seterusnya, latar pejal tanpa border"
+			and tutup != null and tutup.text == "Close" \
+			and kad_semua_tersembunyi and kepala_kekal
+		_semak(popup_ok,
+			"b2%d: popup %s ada tajuk, ikon PNG, teks, level, latar pejal; semua kad tersembunyi, hanya header kapal kelihatan"
 			% [i + 1, NAMA[i]])
 		if tutup != null:
 			tutup.pressed.emit()
 			await get_tree().process_frame
-		_semak(not popup.visible and menu_u.visible,
-			"b3%d: Close menutup popup %s" % [i + 1, NAMA[i]])
+		var kad_pulih: bool = true
+		var hal_kini: int = int(kilang.get("_halaman_upgrade"))
+		for j in 5:
+			if (kad_list[j]["panel"] as Control).visible != (int(j / 4) == hal_kini):
+				kad_pulih = false
+		_semak(not popup.visible and menu_u.visible and kad_pulih \
+				and kepala != null and kepala.visible,
+			"b3%d: Close menutup popup %s dan kad halaman semasa kembali kelihatan"
+			% [i + 1, NAMA[i]])
 
-	# Ikon kad: 4 upgrade baharu guna PNG baharu; Reinforced Drill tidak berubah.
+	# Ikon kad: Reinforced Drill guna ikon drill merah; 4 upgrade lain guna PNG
+	# baharu masing-masing.
 	var kad_ikon_ok: bool = true
 	for i in 5:
 		var panel: PanelContainer = _papar_kad(kilang, i)
 		await get_tree().process_frame
 		var ikon_kad: TextureRect = kad_list[i]["ikon"]
-		if i == 0:
-			if ikon_kad.texture == null \
-					or not ikon_kad.texture.resource_path.contains("mining_ship.png"):
-				kad_ikon_ok = false
-		elif ikon_kad.texture == null or ikon_kad.texture.resource_path != IKON[i]:
+		if ikon_kad.texture == null or ikon_kad.texture.resource_path != IKON[i]:
 			kad_ikon_ok = false
+		elif i == 0:
+			var img_g: Image = ikon_kad.texture.get_image()
+			if img_g == null:
+				kad_ikon_ok = false
+			else:
+				if img_g.is_compressed():
+					img_g.decompress()
+				img_g.convert(Image.FORMAT_RGBA8)
+				var merah: int = 0
+				var jumlah: int = 0
+				for gy in range(0, img_g.get_height(), 2):
+					for gx in range(0, img_g.get_width(), 2):
+						var c: Color = img_g.get_pixel(gx, gy)
+						if c.a > 0.5:
+							jumlah += 1
+							if c.r > 0.25 and c.r > c.g + 0.08 and c.r > c.b + 0.08:
+								merah += 1
+				if jumlah == 0 or float(merah) / float(jumlah) < 0.6:
+					kad_ikon_ok = false
 		if not panel.visible:
 			kad_ikon_ok = false
-	_semak(kad_ikon_ok, "b4: kad guna PNG baharu untuk 4 upgrade; ikon Reinforced Drill tidak diubah")
+	_semak(kad_ikon_ok,
+		"b4: ikon kad Reinforced Drill ialah ikon drill merah; 4 upgrade lain guna PNG baharu")
 
 	# --- C: kos naik ikut level (fungsi bersama) ---
 	var kos_naik_ok: bool = true
@@ -452,6 +521,10 @@ func _jalan() -> void:
 			and p_kos.text.contains("Steel x %d" % KOS_L1[i][0]) \
 			and p_kos.text.contains("Raw Silica x %d" % KOS_L1[i][1]) \
 			and p_kos.text.contains("Meteorite Ice x %d" % KOS_L1[i][2])
+		var kad_sah_tersembunyi: bool = true
+		for kad_t in kad_list:
+			if (kad_t["panel"] as Control).visible:
+				kad_sah_tersembunyi = false
 		var popup_ok: bool = popup_sah != null and popup_sah.visible \
 			and p_tajuk != null and p_tajuk.text == NAMA[i] \
 			and p_level != null and p_level.text == sah_teks \
@@ -464,8 +537,10 @@ func _jalan() -> void:
 			and int(kapal.call("level_upgrade", ID[i])) == 0 \
 			and inv.bilangan_item("item_0009") == KOS_L1[i][0] \
 			and inv.bilangan_item("item_0003") == KOS_L1[i][1] \
-			and inv.bilangan_item("item_0002") == KOS_L1[i][2]
-		_semak(popup_ok, "c3b%d: tekan Upgrade -> popup pengesahan %s, %s, kos betul, belum tolak bahan"
+			and inv.bilangan_item("item_0002") == KOS_L1[i][2] \
+			and kad_sah_tersembunyi and kepala != null and kepala.visible
+		_semak(popup_ok,
+			"c3b%d: tekan Upgrade -> popup pengesahan %s, %s, kos betul, semua kad tersembunyi, belum tolak bahan"
 			% [i + 1, NAMA[i], sah_teks])
 		if i == 0:
 			# Cancel: tiada bahan ditolak dan level kekal.
@@ -475,8 +550,9 @@ func _jalan() -> void:
 				and int(kapal.call("level_upgrade", ID[i])) == 0 \
 				and inv.bilangan_item("item_0009") == KOS_L1[i][0] \
 				and inv.bilangan_item("item_0003") == KOS_L1[i][1] \
-				and inv.bilangan_item("item_0002") == KOS_L1[i][2],
-				"c3c: Cancel -> popup tutup, bahan tidak ditolak dan level kekal 0")
+				and inv.bilangan_item("item_0002") == KOS_L1[i][2] \
+				and (kad_list[i]["panel"] as Control).visible and kepala.visible,
+				"c3c: Cancel -> popup tutup, kad kembali kelihatan, bahan tidak ditolak dan level kekal 0")
 			butang.pressed.emit()
 			await get_tree().process_frame
 			await get_tree().process_frame
@@ -486,7 +562,8 @@ func _jalan() -> void:
 		await get_tree().process_frame
 		_semak(int(kapal.call("level_upgrade", ID[i])) == 1 and label_level.text == "Lv 1/10" \
 			and status.text == "Upgraded" and butang.disabled and not popup_sah.visible \
-			and inv.bilangan_item("item_0009") == 0,
+			and inv.bilangan_item("item_0009") == 0 \
+			and (kad_list[i]["panel"] as Control).visible and kepala.visible,
 			"c4%d: sahkan Upgrade %s -> bahan ditolak, Level 1 (Lv 1/10), status Upgraded, butang mati"
 			% [i + 1, NAMA[i]])
 		# Kos Level 2 mesti lebih tinggi dan sepadan dengan jadual.
