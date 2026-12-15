@@ -12,6 +12,8 @@ extends Node2D
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const METEORIT := preload("res://scene/meteorite/meteoritecluster.tscn")
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
+const LEBAN := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const PUTTER := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
 
 var lulus: bool = true
 
@@ -41,6 +43,34 @@ func _buat_husk(pos: Vector2, max_hp: int) -> CharacterBody2D:
 	husk.set_physics_process(false)
 	husk.set_process(false)
 	return husk
+
+
+func _buat_mob_hp(scene: PackedScene, pos: Vector2, max_hp: int) -> Node2D:
+	var mob: Node2D = scene.instantiate()
+	add_child(mob)
+	mob.global_position = pos
+	mob.set_physics_process(false)
+	mob.set_process(false)
+	if "max_hp" in mob:
+		mob.set("max_hp", max_hp)
+	if "hp" in mob:
+		mob.set("hp", max_hp)
+	var hc: Node = mob.get_node_or_null("HealthComponent")
+	if hc != null:
+		if "max_hp" in hc:
+			hc.set("max_hp", max_hp)
+		if "hp" in hc:
+			hc.set("hp", max_hp)
+	return mob
+
+
+func _hp_mob(mob: Node) -> int:
+	if "hp" in mob:
+		return int(mob.get("hp"))
+	var hc: Node = mob.get_node_or_null("HealthComponent")
+	if hc != null and "hp" in hc:
+		return int(hc.get("hp"))
+	return -1
 
 
 func _lombong(kapal: Node2D, saat: float) -> void:
@@ -114,9 +144,16 @@ func _jalan() -> void:
 	meteor.set_process(false)
 	meteor.set_physics_process(false)
 	var hp_meteor_awal: int = int(meteor.get("hp"))
+
+	# Mob bukan musuh (lebah neutral dan pufferfish passive) dalam kawasan AOE:
+	# tidak boleh dicederakan oleh gerudi upgrade.
+	var bukan_musuh: Array[Node2D] = [
+		_buat_mob_hp(LEBAN, Vector2(12.0, -20.0), 10),
+		_buat_mob_hp(PUTTER, Vector2(-14.0, -22.0), 10),
+	]
 	await get_tree().process_frame
 
-	# --- a1: satu ketukan cedera semua mob berdekatan serentak ---
+	# --- a1: satu ketukan cedera semua musuh berdekatan serentak ---
 	_lombong(kapal, 0.6)
 	var semua_cedera: bool = true
 	for mob in dekat:
@@ -129,6 +166,12 @@ func _jalan() -> void:
 	_semak(int(meteor.get("hp")) == hp_meteor_awal,
 		"a3: objek lombong dalam kawasan tidak terjejas oleh AOE (HP %d -> %d)"
 		% [hp_meteor_awal, int(meteor.get("hp"))])
+	var bukan_musuh_selamat: bool = true
+	for mob in bukan_musuh:
+		if _hp_mob(mob) != 10 or _ada_bar_hp(mob):
+			bukan_musuh_selamat = false
+	_semak(bukan_musuh_selamat,
+		"a3b: mob neutral/passive dalam kawasan AOE tidak dicederakan")
 
 	# --- a5: teks damage dan bar HP keluar untuk setiap mob yang terkena ---
 	var semua_bar: bool = true
@@ -153,8 +196,13 @@ func _jalan() -> void:
 		if int(mob.get("hp")) != 4:
 			ketukan_kedua = false
 	_semak(ketukan_kedua, "a4b: ketukan kedua selepas 0.5 saat tolak 3 lagi setiap mob (7 -> 4)")
-	_semak(int(jauh.get("hp")) == 10 and int(meteor.get("hp")) == hp_meteor_awal,
-		"a4c: mob jauh dan objek lombong masih tidak terjejas selepas ketukan kedua")
+	var bukan_musuh_kekal: bool = true
+	for mob in bukan_musuh:
+		if _hp_mob(mob) != 10:
+			bukan_musuh_kekal = false
+	_semak(int(jauh.get("hp")) == 10 and int(meteor.get("hp")) == hp_meteor_awal
+		and bukan_musuh_kekal,
+		"a4c: mob jauh, objek lombong dan mob bukan musuh masih tidak terjejas")
 
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)
