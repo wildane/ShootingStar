@@ -1,13 +1,16 @@
 extends Node2D
 
-# Ujian api ekzos Mining Ship semasa menggerudi:
-#   - Mining Tool hidup + gerudi bekerja: api kecil di belakang kapal wujud,
-#     guna ApiEkzos yang sama (warna/saiz/gaya), berdenyut ikut masa.
-#   - Mining Tool mati: api hilang (intensiti 0), tingkah laku asal kekal.
-#   - Kapal bergerak biasa: api ikut kelajuan seperti biasa.
-#   - Api di belakang kapal mengikut putaran badan dan tidak menutup glow V.
+# Ujian api ekzos Mining Ship:
+#   1. Kapal bergerak (Mining Tool hidup atau mati): api ikut kelajuan seperti biasa.
+#   2. Kapal berhenti + Mining Tool hidup + gerudi menggerudi objek lombong
+#      (sasaran sah + gerudi menujah, sama dengan keadaan gegaran): api kecil
+#      keluar di belakang kapal.
+#   3. Kapal berhenti + Mining Tool hidup tetapi tiada objek: tiada api.
+#   4. Kapal berhenti + Mining Tool mati: tiada api.
 
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const METEORIT := preload("res://scene/meteorite/meteoritecluster.tscn")
+const JEJARI_METEORIT: float = 25.5
 
 var lulus: bool = true
 
@@ -22,24 +25,49 @@ func _semak(syarat: bool, mesej: String) -> void:
 		lulus = false
 
 
-func _sedia_kapal() -> Node2D:
+func _buat_meteorit(ibu: Node2D, pos: Vector2) -> Node2D:
+	var meteor: Node2D = METEORIT.instantiate()
+	ibu.add_child(meteor)
+	meteor.set("direction", Vector2.ZERO)
+	meteor.set("speed", 0.0)
+	meteor.set("rotation_speed", 0.0)
+	meteor.set("max_radius", 1000000.0)
+	meteor.global_position = pos
+	meteor.set("global_center_position", pos)
+	meteor.rotation = 0.0
+	meteor.set_process(false)
+	meteor.set_physics_process(false)
+	return meteor
+
+
+func _pindah_meteorit(meteor: Node2D, pos: Vector2) -> void:
+	meteor.global_position = pos
+	meteor.set("global_center_position", pos)
+
+
+func _sedia_kapal(ibu: Node2D) -> Node2D:
 	var kapal: Node2D = KAPAL_LOMBONG.instantiate()
-	add_child(kapal)
+	ibu.add_child(kapal)
 	kapal.set_physics_process(false)
 	kapal.set_process(false)
 	kapal.set("_dipandu", true)
 	return kapal
 
 
+## Urutan sama seperti SpaceshipActual._physics_process: ekzos dulu, kemudian senjata.
 func _langkah(kapal: Node2D, arah: Vector2, bingkai: int, dt: float = 1.0 / 60.0) -> void:
 	for _i in bingkai:
-		# Urutan sama seperti SpaceshipActual._physics_process.
 		kapal.call("_kemas_kini_ekzos", arah, dt)
 		kapal.call("_kemas_kini_senjata", dt)
 
 
 func _jalan() -> void:
-	var kapal: Node2D = _sedia_kapal()
+	var akar := Node2D.new()
+	akar.name = "LevelUjian"
+	add_child(akar)
+	await get_tree().process_frame
+
+	var kapal: Node2D = _sedia_kapal(akar)
 	await get_tree().process_frame
 	var ekzos: Node2D = kapal.get("_ekzos")
 	var gerudi: Node2D = kapal.get("_gerudi")
@@ -58,94 +86,117 @@ func _jalan() -> void:
 			di_belakang = false
 	_semak(di_belakang, "e3: muncung api di belakang kapal (+Y dalam badan kapal)")
 
-	# Mining Tool mati, kapal berhenti: tiada api (tingkah laku asal).
+	# --- Peraturan 4: berhenti + Mining Tool mati -> tiada api ---
 	_langkah(kapal, Vector2.ZERO, 30)
 	_semak(float(ekzos.get("intensiti")) <= 0.01,
-		"a1: Mining Tool mati & kapal berhenti, tiada api (intensiti %.3f)" % float(ekzos.get("intensiti")))
+		"r4: berhenti + Mining Tool mati, tiada api (intensiti %.3f)" % float(ekzos.get("intensiti")))
 
-	# Mining Tool hidup, kapal berhenti: api kecil keluar di belakang.
+	# --- Peraturan 3: berhenti + Mining Tool hidup tetapi tiada objek -> tiada api ---
 	kapal.set("_alat_aktif", true)
 	_langkah(kapal, Vector2.ZERO, 60)
-	_semak(gerudi.get("hidup") == true, "b1: Mining Tool hidup, gerudi bekerja")
+	_semak(gerudi.get("hidup") == true, "r3: Mining Tool hidup, gerudi berpusing")
+	_semak(kapal.get("_sasaran_lombong") == null and gerudi.get("menyentuh") == false,
+		"r3: tiada objek lombong dalam jangkauan gerudi")
+	_semak(float(ekzos.get("intensiti")) <= 0.01,
+		"r3: berhenti + Mining Tool hidup tetapi tiada objek, tiada api (intensiti %.3f)"
+		% float(ekzos.get("intensiti")))
+
+	# --- Peraturan 2: berhenti + Mining Tool hidup + gerudi menggerudi objek -> api kecil ---
+	# Hujung gerudi (0, -15) masuk 5 px ke dalam meteorit (jejari 25.5).
+	var meteor: Node2D = _buat_meteorit(akar, Vector2(0.0, -(JEJARI_METEORIT + 15.0 - 5.0)))
+	await get_tree().process_frame
+	_langkah(kapal, Vector2.ZERO, 60)
+	_semak(kapal.get("_sasaran_lombong") == meteor and gerudi.get("menyentuh") == true,
+		"r2: gerudi benar-benar menggerudi objek lombong (sasaran sah + menujah)")
+	_semak(kapal.get("_sasaran_gegar") == meteor,
+		"r2: keadaan aktif menggerudi sama dengan gegaran kapal/objek")
 	var intensiti: float = float(ekzos.get("intensiti"))
 	var sasaran: float = float(kapal.EKZOS_LOMBONG_INTENSITI)
-	_semak(intensiti > 0.2 and intensiti <= float(kapal.get("panjang_ekzos")) and absf(intensiti - sasaran) <= 0.01,
-		"b2: api menggerudi wujud dengan intensiti kecil %.2f (sasaran %.2f)" % [intensiti, sasaran])
-	# Panjang api = 2 + panjang_maks * intensiti * kelip (sama seperti ApiEkzos).
+	_semak(intensiti > 0.2 and absf(intensiti - sasaran) <= 0.01,
+		"r2: berhenti + menggerudi objek, api kecil wujud (intensiti %.2f, sasaran %.2f)"
+		% [intensiti, sasaran])
 	var panjang_kecil: float = 2.0 + float(ekzos.get("panjang_maks")) * intensiti * 0.85
 	var panjang_besar: float = 2.0 + float(ekzos.get("panjang_maks")) * intensiti * 1.0
 	_semak(panjang_kecil >= 3.5 and panjang_besar <= 8.0,
-		"b3: api kecil dan halus (%.1f-%.1f px, tidak menutup sprite 32 px)" % [panjang_kecil, panjang_besar])
+		"r2: api kecil dan halus (%.1f-%.1f px, tidak menutup sprite 32 px)" % [panjang_kecil, panjang_besar])
 	_semak(panjang_besar < 2.0 + float(ekzos.get("panjang_maks")),
-		"b4: api menggerudi lebih pendek daripada api bergerak penuh")
-	# Berdenyut/beranimasi: masa bertambah dan nilai kelip berubah.
+		"r2: api menggerudi lebih pendek daripada api bergerak penuh")
 	var masa1: float = float(ekzos.get("masa"))
 	_langkah(kapal, Vector2.ZERO, 10)
 	var masa2: float = float(ekzos.get("masa"))
-	_semak(masa2 > masa1, "b5: api beranimasi (masa %.3f -> %.3f)" % [masa1, masa2])
+	_semak(masa2 > masa1, "r2: api beranimasi/berdenyut (masa %.3f -> %.3f)" % [masa1, masa2])
 	var kelip1: float = 0.85 + 0.15 * sin(masa1 * 34.0)
 	var kelip2: float = 0.85 + 0.15 * sin(masa2 * 34.0)
-	_semak(absf(kelip2 - kelip1) > 0.005 or absf(masa2 - masa1) > 0.1,
-		"b6: kelip api berubah (%.3f -> %.3f)" % [kelip1, kelip2])
-	# Warna dan gaya sama: guna kelas ApiEkzos yang sama (WARNA_LUAR/TENGAH/TERAS).
+	_semak(absf(kelip2 - kelip1) > 0.005, "r2: kelip api berubah (%.3f -> %.3f)" % [kelip1, kelip2])
 	_semak(ekzos.WARNA_LUAR == Color(0.30, 0.70, 1.0, 0.55)
 		and ekzos.WARNA_TENGAH == Color(0.55, 0.92, 1.0, 0.9)
 		and ekzos.WARNA_TERAS == Color(1.0, 1.0, 1.0, 0.95),
-		"b7: warna api sama dengan api kapal bergerak")
+		"r2: warna api sama dengan api kapal bergerak")
 
-	# Kedudukan: api di belakang kapal dan ikut putaran badan.
+	# Api di belakang kapal dan ikut putaran badan.
 	var enjin_tengah := Vector2(0.0, 13.0)
-	var sebelum: Vector2 = ekzos.to_global(enjin_tengah)
 	badan.rotation = PI * 0.5
 	var selepas: Vector2 = ekzos.to_global(enjin_tengah)
 	_semak(selepas.distance_to(badan.to_global(enjin_tengah)) <= 0.01,
-		"c1: api ikut putaran badan kapal")
-	var arah_keluar: Vector2 = (selepas - kapal.global_position).normalized()
+		"r2: api ikut putaran badan kapal")
+	var arah_keluar: Vector2 = (selepas - badan.global_position).normalized()
 	var arah_belakang: Vector2 = Vector2.DOWN.rotated(PI * 0.5)
 	_semak(arah_keluar.dot(arah_belakang) > 0.99,
-		"c2: api berada di belakang kapal mengikut arah putaran badan")
+		"r2: api berada di belakang kapal mengikut arah putaran badan")
 	badan.rotation = 0.0
 
-	# Tidak menutup glow V atau alur spiral biru: gerudi dilukis di atas api.
+	# Glow V dan alur spiral tidak ditutup api.
 	_semak(int(gerudi.z_index) > int(ekzos.z_index),
-		"c3: gerudi (z %d) di atas api ekzos (z %d)" % [int(gerudi.z_index), int(ekzos.z_index)])
-	_semak(int(gerudi.z_index) > int(sprite.z_index), "c4: gerudi kekal di atas sprite kapal")
+		"r2: gerudi (z %d) di atas api ekzos (z %d)" % [int(gerudi.z_index), int(ekzos.z_index)])
+	_semak(int(gerudi.z_index) > int(sprite.z_index), "r2: gerudi kekal di atas sprite kapal")
 	var glow: Dictionary = gerudi.call("glow_v")
 	_semak(not glow.is_empty() and absf(float(glow.get("lebar_pangkal", 0.0)) - 9.0) <= 0.001,
-		"c5: glow V gerudi kekal (lebar pangkal %.1f px, tiada perubahan)" % float(glow.get("lebar_pangkal", 0.0)))
+		"r2: glow V gerudi kekal (lebar pangkal %.1f px)" % float(glow.get("lebar_pangkal", 0.0)))
 
-	# Mining Tool dimatikan: api hilang, gerudi berhenti.
-	kapal.call("_togol_alat_lombong")
+	# Objek lombong dijauhkan (Mining Tool masih hidup, kapal masih berhenti):
+	# api mesti padam semula.
+	_pindah_meteorit(meteor, Vector2(0.0, -300.0))
 	_langkah(kapal, Vector2.ZERO, 60)
-	_semak(kapal.get("_alat_aktif") == false and gerudi.get("hidup") == false,
-		"d1: Mining Tool dimatikan, gerudi berhenti")
+	_semak(gerudi.get("hidup") == true and kapal.get("_sasaran_lombong") == null,
+		"r3b: Mining Tool masih hidup, objek dijauhkan, tiada sasaran")
 	_semak(float(ekzos.get("intensiti")) <= 0.01,
-		"d2: api hilang bila Mining Tool dimatikan (intensiti %.3f)" % float(ekzos.get("intensiti")))
+		"r3b: gerudi tidak menggerudi objek, api padam (intensiti %.3f)"
+		% float(ekzos.get("intensiti")))
 
-	# Kapal bergerak biasa (Mining Tool mati): api ikut kelajuan seperti biasa.
-	kapal.set("_joystick_arah", Vector2(0.0, -1.0))
+	# --- Peraturan 1: kapal bergerak tanpa Mining Tool -> api ikut kelajuan ---
+	kapal.call("_togol_alat_lombong")
+	_semak(kapal.get("_alat_aktif") == false and gerudi.get("hidup") == false,
+		"r1: Mining Tool dimatikan, gerudi berhenti")
+	kapal.set("_joystick_arah", Vector2(0.0, 1.0))
 	var posisi_awal: Vector2 = kapal.global_position
 	for _i in 30:
 		kapal.call("_physics_process", 1.0 / 60.0)
 	var bergerak: float = kapal.global_position.distance_to(posisi_awal)
-	_semak(bergerak > 10.0, "m1: kapal bergerak biasa masih berfungsi (bergerak %.1f px)" % bergerak)
+	_semak(bergerak > 10.0, "r1: kapal bergerak biasa berfungsi (bergerak %.1f px)" % bergerak)
 	_semak(float(ekzos.get("intensiti")) >= 0.9,
-		"m2: api kapal bergerak biasa kekal penuh (intensiti %.2f)" % float(ekzos.get("intensiti")))
+		"r1: kapal bergerak tanpa Mining Tool, api penuh (intensiti %.2f)"
+		% float(ekzos.get("intensiti")))
 	kapal.set("_joystick_arah", Vector2.ZERO)
 	for _i in 30:
 		kapal.call("_kemas_kini_ekzos", Vector2.ZERO, 1.0 / 60.0)
 	_semak(float(ekzos.get("intensiti")) <= 0.01,
-		"m3: kapal berhenti tanpa Mining Tool, api padam semula")
+		"r4b: kapal berhenti tanpa Mining Tool, api padam semula")
 
-	# Bergerak sambil menggerudi: api tidak dikurangkan, gerudi kekal hidup.
+	# --- Peraturan 1 lagi: kapal bergerak sambil Mining Tool hidup -> api biasa ---
 	kapal.set("_alat_aktif", true)
-	kapal.set("_joystick_arah", Vector2(0.0, -1.0))
+	kapal.set("_joystick_arah", Vector2(0.0, 1.0))
 	for _i in 40:
 		kapal.call("_physics_process", 1.0 / 60.0)
 	_semak(gerudi.get("hidup") == true and float(ekzos.get("intensiti")) >= 0.9,
-		"m4: bergerak sambil menggerudi - gerudi hidup, api penuh (intensiti %.2f)"
+		"r1b: bergerak sambil Mining Tool hidup, api biasa (intensiti %.2f)"
 		% float(ekzos.get("intensiti")))
 	kapal.set("_joystick_arah", Vector2.ZERO)
+	# Berhenti semula tanpa objek lombong: api padam walaupun Mining Tool hidup.
+	for _i in 30:
+		kapal.call("_physics_process", 1.0 / 60.0)
+	_semak(float(ekzos.get("intensiti")) <= 0.01,
+		"r3c: berhenti + Mining Tool hidup tanpa objek, tiada api (intensiti %.3f)"
+		% float(ekzos.get("intensiti")))
 
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)
