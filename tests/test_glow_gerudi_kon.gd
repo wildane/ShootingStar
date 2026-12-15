@@ -129,14 +129,16 @@ func _jalan() -> void:
 	var y_pangkal: float = float(gerudi.GLOW_PANGKAL_Y)
 	var y_hujung: float = float(gerudi.GLOW_HUJUNG_Y)
 	_semak(y_pangkal > y_hujung, "a5: pangkal kon lebih dekat badan kapal, hujung di hadapan")
-	_semak(absf(y_hujung - float(gerudi.HUJUNG_Y)) <= 2.0,
-		"a6: kon meliputi hujung gerudi")
+	var panjang_kon: float = y_pangkal - y_hujung
+	_semak(y_hujung < float(gerudi.HUJUNG_Y) and absf(panjang_kon - 21.0) <= 3.0,
+		"a6: kon melepasi hujung gerudi, panjang %.2f px (20-24 px)" % panjang_kon)
 	var lebar_pangkal: float = _lebar_hujung(titik, y_pangkal)
 	var lebar_hujung: float = _lebar_hujung(titik, y_hujung)
 	_semak(lebar_pangkal < 0.01, "a7: kon sempit (apex) di pangkal")
-	_semak(lebar_hujung >= float(gerudi.LEBAR_PANGKAL) * 1.5
-		and lebar_hujung <= float(gerudi.LEBAR_PANGKAL) * 2.5,
-		"a8: lebar hujung kon ~1.5-2 kali lebar gerudi (setengah %.2f px)" % lebar_hujung)
+	# LEBAR_PANGKAL ialah setengah lebar gerudi; lebar penuh = 2 x nilai itu.
+	var nisbah_lebar: float = lebar_hujung / float(gerudi.LEBAR_PANGKAL)
+	_semak(nisbah_lebar >= 3.0 and lebar_hujung * 2.0 >= 14.0 and lebar_hujung * 2.0 <= 16.0,
+		"a8: lebar hujung kon %.2f px (%.2f kali lebar gerudi)" % [lebar_hujung * 2.0, nisbah_lebar])
 
 	# Warna sian dan gradasi alpha.
 	var biru_ok: bool = true
@@ -148,7 +150,7 @@ func _jalan() -> void:
 	var a_tengah: float = _alpha_tengah(warna, titik)
 	var a_tepi: float = _alpha_tepi(warna, titik)
 	var a_pangkal: float = warna[0].a
-	_semak(a_tengah > 0.05, "b2: tengah glow terang (alpha %.3f)" % a_tengah)
+	_semak(a_tengah > 0.5, "b2: tengah glow terang (alpha %.3f)" % a_tengah)
 	_semak(a_tengah > a_tepi * 2.0, "b3: tepi glow lebih pudar daripada tengah")
 	_semak(a_tepi <= 0.001, "b4: alpha di tepi kon kosong (lembut ke sifar)")
 	_semak(a_pangkal < a_tengah, "b5: pangkal glow pudar berbanding hujung")

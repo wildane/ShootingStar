@@ -84,18 +84,20 @@ class GerudiBerputar:
 	const LEBAR_PANGKAL := 2.2
 	## Jarak antara dua alur spiral pada badan gerudi (px).
 	const JARAK_ALUR := 2.5
-	## Glow berbentuk kon V yang menyelubungi gerudi: sempit di pangkal (dekat
-	## badan kapal) dan melebar ke arah hujung gerudi. Saiz tetap (fixed),
-	## tidak menutup badan kapal. Koordinat dalam ruang tempatan gerudi.
+	## Glow berbentuk kon V yang menyelubungi gerudi: sempit di pangkal (di
+	## muncung badan kapal) dan melebar ke arah hujung, melepasi hujung gerudi
+	## sedikit supaya bentuk V jelas kelihatan pada skrin kecil. Saiz tetap
+	## (fixed); koordinat dalam ruang tempatan gerudi.
 	const GLOW_PANGKAL_Y := PANGKAL_Y + 0.5
-	const GLOW_HUJUNG_Y := HUJUNG_Y - 1.5
-	## Setengah lebar kon di hujung (px). Penuh 8 px = ~1.8 kali lebar gerudi.
-	const GLOW_LEBAR_HUJUNG := 4.0
+	## Hujung kon 11.5 px melepasi mata gerudi: panjang kon 21 px.
+	const GLOW_HUJUNG_Y := HUJUNG_Y - 11.5
+	## Setengah lebar kon di hujung (px). Penuh 15 px = ~3.4 kali lebar gerudi.
+	const GLOW_LEBAR_HUJUNG := 7.5
 	## Bilangan jalur melintang untuk gradasi lembut dari tengah ke tepi.
-	const GLOW_JALUR := 6
+	const GLOW_JALUR := 8
 	## Alpha glow: paling terang di tengah, pudar ke tepi dan ke pangkal.
-	const GLOW_ALFA_TENGAH := 0.42
-	const GLOW_ALFA_PANGKAL := 0.10
+	const GLOW_ALFA_TENGAH := 0.72
+	const GLOW_ALFA_PANGKAL := 0.12
 
 	var hidup: bool = false
 	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
@@ -107,7 +109,8 @@ class GerudiBerputar:
 	var _asal: Vector2 = Vector2.ZERO
 
 	func _ready() -> void:
-		z_index = 1
+		# Di atas sprite kapal (z 0) supaya kon kelihatan sepenuhnya.
+		z_index = 2
 		_asal = position
 		set_process(true)
 
@@ -161,7 +164,7 @@ class GerudiBerputar:
 	func _draw() -> void:
 		if not hidup:
 			return
-		var denyut: float = 0.75 + 0.25 * sin(_masa * 12.0)
+		var denyut: float = 0.88 + 0.12 * sin(_masa * 12.0)
 		# Glow kon V biru sian: kon luar yang lembut dan kon dalam yang lebih
 		# terang di tengah. Bentuk dan saiz kekal; ia ikut kedudukan dan
 		# putaran gerudi kerana dilukis dalam ruang tempatan gerudi.
