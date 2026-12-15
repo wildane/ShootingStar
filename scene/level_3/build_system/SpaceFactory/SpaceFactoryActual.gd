@@ -249,6 +249,9 @@ var _pengesahan_level: Label = null
 var _pengesahan_kos: Label = null
 var _butang_sah_pengesahan: Button = null
 var _butang_batal_pengesahan: Button = null
+## Kawalan popup penerangan diabaikan sementara sehingga sentuhan baharu bermula.
+var _popup_penerangan_terkunci: bool = false
+var _popup_penerangan_kunci: Array = []
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
 ## Mining Ship tunggal di dalam kilang yang boleh di-upgrade (null bila tiada).
@@ -1006,6 +1009,49 @@ func _kemas_halaman_upgrade() -> void:
 		_butang_halaman_upgrade_seterusnya.disabled = _halaman_upgrade >= _jumlah_halaman_upgrade() - 1
 
 
+## Kunci kawalan popup penerangan supaya sentuhan pembuka kad tidak menekan
+## butang Close. Kunci dilepas bila sentuhan baharu bermula (lihat _input).
+func _kunci_popup_penerangan() -> void:
+	if _popup_upgrade == null:
+		return
+	_lepas_kunci_popup_penerangan()
+	_popup_penerangan_terkunci = true
+	_kumpul_kunci_popup(_popup_upgrade, _popup_penerangan_kunci)
+
+
+func _kumpul_kunci_popup(nod: Node, simpan: Array) -> void:
+	for anak in nod.get_children():
+		if anak is Control:
+			var kawalan := anak as Control
+			simpan.append([kawalan, kawalan.mouse_filter])
+			kawalan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_kumpul_kunci_popup(anak, simpan)
+
+
+func _lepas_kunci_popup_penerangan() -> void:
+	if not _popup_penerangan_terkunci and _popup_penerangan_kunci.is_empty():
+		return
+	_popup_penerangan_terkunci = false
+	for item in _popup_penerangan_kunci:
+		var kawalan: Control = item[0]
+		if is_instance_valid(kawalan):
+			kawalan.mouse_filter = item[1]
+	_popup_penerangan_kunci.clear()
+
+
+## Benar bila event ini sentuhan/tetikus baharu yang menekan (bukan tetikus
+## tiruan daripada sentuhan yang sama).
+func _sentuh_baharu_popup(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch:
+		var sentuhan := event as InputEventScreenTouch
+		return sentuhan.pressed and sentuhan.index == 0
+	if event is InputEventMouseButton:
+		var klik := event as InputEventMouseButton
+		return klik.pressed and klik.button_index == MOUSE_BUTTON_LEFT \
+			and klik.device != InputEvent.DEVICE_ID_EMULATION
+	return false
+
+
 ## Popup penerangan upgrade: tajuk, ikon di kiri, teks di kanan, butang Close.
 ## Latar belakang PEJAL (warna panel game, alpha 1.0) tanpa border atau bingkai,
 ## jadi kad dan tulisan panel di belakang tidak kelihatan menembusi popup.
@@ -1288,6 +1334,7 @@ func _buka_popup_upgrade(indeks: int) -> void:
 		_popup_teks_level.text = _teks_level_upgrade(str(up["id"]), _level_semua_kapal(_kapal_upgrade))
 	_popup_upgrade.visible = true
 	_lapis.move_child(_popup_upgrade, -1)
+	_kunci_popup_penerangan()
 	_kemas_halaman_upgrade()
 
 
@@ -1312,6 +1359,7 @@ func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
 func _tutup_popup_upgrade() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
+	_lepas_kunci_popup_penerangan()
 	_kemas_halaman_upgrade()
 
 
@@ -1668,6 +1716,9 @@ func _bina_panel_repair() -> void:
 # INTERAKSI KONSOL
 # ----------------------------------------------------------
 func _input(event: InputEvent) -> void:
+	# Lepas kunci popup penerangan hanya bila sentuhan baharu bermula.
+	if _popup_penerangan_terkunci and _sentuh_baharu_popup(event):
+		_lepas_kunci_popup_penerangan()
 	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
 	# tiruan daripada sentuhan ditolak, jadi satu ketukan tidak menjadi dua.
 	var pos := KetukanDunia.posisi_ketukan(event)
@@ -1718,6 +1769,7 @@ func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
 func _buka_menu() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
+	_lepas_kunci_popup_penerangan()
 	_tutup_popup_pengesahan_upgrade()
 	_menu.visible = true
 	_segarkan_menu()
@@ -1728,6 +1780,7 @@ func _buka_menu() -> void:
 func _tutup_menu() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
+	_lepas_kunci_popup_penerangan()
 	_tutup_popup_pengesahan_upgrade()
 	_menu.visible = false
 	Sfx.mainkan("menu_tutup", -7.0)
