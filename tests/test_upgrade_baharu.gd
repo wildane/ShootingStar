@@ -275,6 +275,18 @@ func _jalan() -> void:
 		and r0.end.y <= r1.position.y + 0.01,
 		"a4: 2 kad dalam halaman tidak terpotong dan tiada bertindih (panel %.0f x %.0f)"
 		% [menu_u.size.x, menu_u.size.y])
+	var nav_u: HBoxContainer = kilang.get("_kawalan_halaman_upgrade")
+	var r_nav: Rect2 = nav_u.get_global_rect()
+	var r_btn: Rect2 = butang.get_global_rect()
+	var tengah_nav: float = r_nav.position.x + r_nav.size.x * 0.5
+	var tengah_menu: float = r_menu.position.x + r_menu.size.x * 0.5
+	_semak(nav_u.visible and nav_u.get_parent() == butang.get_parent() \
+		and nav_u.get_index() + 1 == butang.get_index() \
+		and r_nav.end.y <= r_btn.position.y + 0.01 \
+		and r_btn.position.y - r_nav.end.y <= 8.0 \
+		and absf(tengah_nav - tengah_menu) <= 1.0,
+		"a4b: baris halaman di tengah TEPAT di atas butang Upgrade (nav bawah %.1f <= butang atas %.1f)"
+		% [r_nav.end.y, r_btn.position.y])
 	btn_next.pressed.emit()
 	await get_tree().process_frame
 	var hal2: bool = label_hal.text == "2/3" and (kad_list[2]["panel"] as Control).visible \

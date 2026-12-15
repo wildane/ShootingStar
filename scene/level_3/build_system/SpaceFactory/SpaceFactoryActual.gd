@@ -612,13 +612,17 @@ func _bina_menu() -> void:
 	_butang_batal.pressed.connect(_batal_hologram)
 	susun.add_child(_butang_batal)
 
-	# Pengisi menghulur supaya butang Craft dan baris Close/Demolish sentiasa
-	# di dasar panel, sama seperti butang besar panel vault.
+	# Pengisi menghulur supaya baris halaman Upgrade, butang Craft dan baris
+	# Close/Demolish sentiasa di dasar panel, sama seperti panel vault.
 	var pengisi := Control.new()
 	pengisi.name = "Pengisi"
 	pengisi.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pengisi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	susun.add_child(pengisi)
+
+	# Kawalan halaman < [1/3] > untuk kad Upgrade, di tengah dan TEPAT di atas
+	# butang Upgrade (hanya kelihatan dalam tab Upgrade bila ada Mining Ship).
+	_bina_kawalan_halaman_upgrade(susun)
 
 	# Butang Craft lebar satu baris penuh, TEPAT di atas baris Close/Demolish.
 	# Ia hanya menolak bahan dan memunculkan hologram; kapal dibina kemudian
@@ -861,7 +865,10 @@ func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 		if i == 0:
 			_kad_upgrade = kad
 
-	# Kawalan halaman: < [1/3] > di tengah, hanya untuk tab Upgrade.
+
+## Kawalan halaman < [1/3] > di tengah, diletak dalam baris VBox utama TEPAT
+## di atas butang Upgrade. Baris ini tersembunyi pada tab lain.
+func _bina_kawalan_halaman_upgrade(susun: VBoxContainer) -> void:
 	var nav := HBoxContainer.new()
 	nav.name = "HalamanUpgrade"
 	nav.alignment = BoxContainer.ALIGNMENT_CENTER
