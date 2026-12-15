@@ -102,8 +102,9 @@ func _jalan() -> void:
 		% (ikon.texture.resource_path if ikon != null and ikon.texture != null else "tiada"))
 	_semak(teks != null and teks.text.contains("3 damage")
 		and teks.text.contains("0.5 seconds") and teks.text.contains("area attack")
-		and teks.text.contains("husks, raiders and the husk boss"),
-		"p2d: popup ada teks penerangan Inggeris yang lengkap")
+		and teks.text.ends_with("It can also mine mob corpses.")
+		and not teks.text.contains("including"),
+		"p2d: popup ada teks penerangan Inggeris yang lengkap dan berhenti pada corpses")
 	_semak(butang_tutup != null and butang_tutup.text == "Close",
 		"p2e: popup ada butang Close")
 	_semak(menu.visible, "p2f: panel Space Factory masih terbuka di belakang popup")

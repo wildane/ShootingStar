@@ -54,7 +54,7 @@ const SELA_BUNYI_KERJA: float = 0.35
 const SAIZ_PANEL := Vector2(264.0, 472.0)
 ## Ikon popup penerangan upgrade Reinforced Drill (PNG lutsinar 128 x 128).
 const IKON_UPGRADE_GERUDI: String = "res://scene/level_3/build_system/icons/upgrade_reinforced_drill.png"
-const TEKS_PENERANGAN_UPGRADE: String = "Reinforced Drill strengthens the Mining Ship's drill with a red glow. It damages every living mob around the drill tip: 3 damage every 0.5 seconds in an area attack. It can also mine mob corpses, including husks, raiders and the husk boss."
+const TEKS_PENERANGAN_UPGRADE: String = "Reinforced Drill strengthens the Mining Ship's drill with a red glow. It damages every living mob around the drill tip: 3 damage every 0.5 seconds in an area attack. It can also mine mob corpses."
 
 ## Saiz ikon kad: PNG kapal 128 x 128 dipaparkan 32 px, sama dengan saiz kapal
 ## dalam permainan (sprite 128 px x skala 0.25).
