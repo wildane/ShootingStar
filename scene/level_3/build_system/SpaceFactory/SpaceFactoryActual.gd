@@ -197,10 +197,10 @@ const UPGRADE: Array[Dictionary] = [
 		],
 	},
 ]
-## Halaman kad Upgrade: 2 kad setiap halaman (2 x 68 px + 3 px = 139 px).
-## Lima upgrade = 3 halaman (1/3, 2/3, 3/3), tiada scroll dan tiada kad terpotong.
-const KAD_UPGRADE_SEHALAMAN: int = 2
-const TINGGI_HALAMAN_UPGRADE: float = 139.0
+## Halaman kad Upgrade: 4 kad setiap halaman (4 x 68 px + 3 x 3 px = 281 px).
+## Lima upgrade = 2 halaman (1/2, 2/2), tiada scroll dan tiada kad terpotong.
+const KAD_UPGRADE_SEHALAMAN: int = 4
+const TINGGI_HALAMAN_UPGRADE: float = 281.0
 ## Warna latar pejal popup (warna panel game, tanpa lutsinar dan tanpa border).
 const WARNA_LATAR_POPUP := Color(0.043, 0.11, 0.165, 1.0)
 
@@ -229,7 +229,7 @@ var _kad_upgrade_senarai: Array[Dictionary] = []
 var _indeks_upgrade: int = 0
 ## Bekas kad upgrade untuk halaman semasa (bukan ScrollContainer).
 var _bekas_upgrade: VBoxContainer = null
-## Kawalan halaman kad upgrade: < [1/3] > di tengah.
+## Kawalan halaman kad upgrade: < [1/2] > di tengah.
 var _kawalan_halaman_upgrade: HBoxContainer = null
 var _butang_halaman_upgrade_sebelum: Button = null
 var _butang_halaman_upgrade_seterusnya: Button = null
@@ -620,7 +620,7 @@ func _bina_menu() -> void:
 	pengisi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	susun.add_child(pengisi)
 
-	# Kawalan halaman < [1/3] > untuk kad Upgrade, di tengah dan TEPAT di atas
+	# Kawalan halaman < [1/2] > untuk kad Upgrade, di tengah dan TEPAT di atas
 	# butang Upgrade (hanya kelihatan dalam tab Upgrade bila ada Mining Ship).
 	_bina_kawalan_halaman_upgrade(susun)
 
@@ -826,8 +826,8 @@ func _bina_kad_repair(susun: VBoxContainer) -> void:
 	_kad_repair = _bina_kad_kos(susun, "KadRepair")
 
 
-## Bina kad tab Upgrade: semua upgrade Mining Ship dalam halaman (2 kad
-## setiap halaman) dengan kawalan halaman < [1/3] > di tengah. Tiada
+## Bina kad tab Upgrade: semua upgrade Mining Ship dalam halaman (4 kad
+## setiap halaman) dengan kawalan halaman < [1/2] > di tengah. Tiada
 ## ScrollContainer, tiada drag dan tiada kad terpotong.
 func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 	var bekas := VBoxContainer.new()
@@ -866,7 +866,7 @@ func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 			_kad_upgrade = kad
 
 
-## Kawalan halaman < [1/3] > di tengah, diletak dalam baris VBox utama TEPAT
+## Kawalan halaman < [1/2] > di tengah, diletak dalam baris VBox utama TEPAT
 ## di atas butang Upgrade. Baris ini tersembunyi pada tab lain.
 func _bina_kawalan_halaman_upgrade(susun: VBoxContainer) -> void:
 	var nav := HBoxContainer.new()
@@ -909,7 +909,7 @@ func _bina_kawalan_halaman_upgrade(susun: VBoxContainer) -> void:
 	_butang_halaman_upgrade_seterusnya = seterusnya
 
 
-## Bilangan halaman kad upgrade (5 kad, 2 setiap halaman = 3 halaman).
+## Bilangan halaman kad upgrade (5 kad, 4 setiap halaman = 2 halaman).
 func _jumlah_halaman_upgrade() -> int:
 	return maxi(1, int(ceil(float(UPGRADE.size()) / float(KAD_UPGRADE_SEHALAMAN))))
 
@@ -935,7 +935,7 @@ func _tukar_halaman_upgrade(langkah: int) -> void:
 
 
 ## Papar hanya kad pada halaman semasa; kawalan halaman di tengah. Tiada
-## kad terpotong kerana 2 kad setiap halaman muat penuh dalam bekas 139 px.
+## kad terpotong kerana 4 kad setiap halaman muat penuh dalam bekas 281 px.
 func _kemas_halaman_upgrade() -> void:
 	var ada_kapal: bool = _kapal_upgrade != null and _tab_semasa == 2
 	_halaman_upgrade = clampi(_halaman_upgrade, 0, _jumlah_halaman_upgrade() - 1)

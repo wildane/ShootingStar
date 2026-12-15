@@ -211,7 +211,7 @@ func _pergi_halaman(kilang: Node, target: int) -> void:
 
 
 func _papar_kad(kilang: Node, indeks: int) -> PanelContainer:
-	_pergi_halaman(kilang, int(indeks / 2))
+	_pergi_halaman(kilang, int(indeks / 4))
 	var kad: Dictionary = kilang.get("_kad_upgrade_senarai")[indeks]
 	return kad["panel"]
 
@@ -245,7 +245,7 @@ func _jalan() -> void:
 	_semak(tiada_scroll and semua_tersembunyi and butang.disabled,
 		"a1: tiada ScrollContainer; tanpa Mining Ship -> 5 kad tersembunyi, butang mati")
 
-	# --- A2: dengan Mining Ship -> 5 kad dalam 3 halaman (2 setiap halaman) ---
+	# --- A2: dengan Mining Ship -> 5 kad dalam 2 halaman (4 + 1 kad) ---
 	var kapal: Node2D = _buat_kapal(kilang.global_position)
 	await get_tree().process_frame
 	kilang.call("_segarkan_menu")
@@ -258,22 +258,28 @@ func _jalan() -> void:
 			nama_betul = false
 	_semak(kad_list.size() == 5 and nama_betul and not _ada_scroll(kilang),
 		"a2: 5 kad upgrade wujud, nama betul, masih tiada ScrollContainer")
-	var hal_ok: bool = label_hal != null and label_hal.text == "1/3" \
+	var hal_ok: bool = label_hal != null and label_hal.text == "1/2" \
 		and btn_prev != null and btn_prev.disabled \
-		and btn_next != null and not btn_next.disabled \
-		and (kad_list[0]["panel"] as Control).visible and (kad_list[1]["panel"] as Control).visible
-	for i in range(2, 5):
-		if (kad_list[i]["panel"] as Control).visible:
+		and btn_next != null and not btn_next.disabled
+	for i in 4:
+		if not (kad_list[i]["panel"] as Control).visible:
 			hal_ok = false
-	_semak(hal_ok, "a3: halaman 1/3 papar kad 1-2 sahaja, kawalan < > ada di tengah")
+	if (kad_list[4]["panel"] as Control).visible:
+		hal_ok = false
+	_semak(hal_ok, "a3: halaman 1/2 papar kad 1-4 sahaja, kawalan < > ada di tengah")
 	var r_menu: Rect2 = menu_u.get_global_rect()
-	var r0: Rect2 = (kad_list[0]["panel"] as Control).get_global_rect()
-	var r1: Rect2 = (kad_list[1]["panel"] as Control).get_global_rect()
-	_semak(menu_u.size.is_equal_approx(Vector2(264.0, 472.0)) \
-		and absf(r0.size.y - 68.0) <= 0.01 and absf(r1.size.y - 68.0) <= 0.01 \
-		and r0.position.y >= r_menu.position.y - 0.01 and r1.end.y <= r_menu.end.y + 0.01 \
-		and r0.end.y <= r1.position.y + 0.01,
-		"a4: 2 kad dalam halaman tidak terpotong dan tiada bertindih (panel %.0f x %.0f)"
+	var r_sebelum: Rect2 = Rect2()
+	var kad_4_ok: bool = true
+	for i in 4:
+		var rk: Rect2 = (kad_list[i]["panel"] as Control).get_global_rect()
+		if absf(rk.size.y - 68.0) > 0.01 or rk.position.y < r_menu.position.y - 0.01 \
+				or rk.end.y > r_menu.end.y + 0.01:
+			kad_4_ok = false
+		if i > 0 and r_sebelum.end.y > rk.position.y + 0.01:
+			kad_4_ok = false
+		r_sebelum = rk
+	_semak(menu_u.size.is_equal_approx(Vector2(264.0, 472.0)) and kad_4_ok,
+		"a4: 4 kad dalam halaman tidak terpotong dan tiada bertindih (panel %.0f x %.0f)"
 		% [menu_u.size.x, menu_u.size.y])
 	var nav_u: HBoxContainer = kilang.get("_kawalan_halaman_upgrade")
 	var r_nav: Rect2 = nav_u.get_global_rect()
@@ -289,21 +295,20 @@ func _jalan() -> void:
 		% [r_nav.end.y, r_btn.position.y])
 	btn_next.pressed.emit()
 	await get_tree().process_frame
-	var hal2: bool = label_hal.text == "2/3" and (kad_list[2]["panel"] as Control).visible \
-		and (kad_list[3]["panel"] as Control).visible and not (kad_list[0]["panel"] as Control).visible \
-		and not btn_prev.disabled and not btn_next.disabled
-	_semak(hal2, "a5: halaman 2/3 papar kad 3-4")
-	btn_next.pressed.emit()
-	await get_tree().process_frame
 	var r4: Rect2 = (kad_list[4]["panel"] as Control).get_global_rect()
-	var hal3: bool = label_hal.text == "3/3" and (kad_list[4]["panel"] as Control).visible \
-		and not (kad_list[2]["panel"] as Control).visible and btn_next.disabled \
+	var hal2: bool = label_hal.text == "2/2" and (kad_list[4]["panel"] as Control).visible \
+		and not btn_prev.disabled and btn_next.disabled \
 		and r4.end.y <= r_menu.end.y + 0.01
-	_semak(hal3, "a6: halaman 3/3 papar kad 5, anak panah seterusnya mati")
+	for i in 4:
+		if (kad_list[i]["panel"] as Control).visible:
+			hal2 = false
+	_semak(hal2, "a5: halaman 2/2 papar kad 5 sahaja, anak panah seterusnya mati")
 	btn_prev.pressed.emit()
 	await get_tree().process_frame
-	_semak(label_hal.text == "2/3" and (kad_list[2]["panel"] as Control).visible,
-		"a7: anak panah < kembali ke halaman 2/3")
+	_semak(label_hal.text == "1/2" and (kad_list[0]["panel"] as Control).visible \
+		and (kad_list[3]["panel"] as Control).visible \
+		and not (kad_list[4]["panel"] as Control).visible,
+		"a6: anak panah < kembali ke halaman 1/2 dengan kad 1-4")
 
 	# --- B1: PNG 128x128 latar lutsinar ---
 	var png_ok: bool = true
