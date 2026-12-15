@@ -392,36 +392,32 @@ func _jalan() -> void:
 	husk.global_position = Vector2(900.0, 900.0)
 	_jauhkan_mayat(mayat)
 
-	# Setiap musuh lain (AGGRESSIVE): HP berkurang berulang dan akhirnya mati.
-	# Mob neutral (lebah) dan passive (pufferfish) bukan musuh: tidak dicederakan.
+	# Setiap jenis mob lain, termasuk neutral (lebah) dan passive (pufferfish):
+	# HP berkurang berulang dan akhirnya mati.
 	var semua_mati: bool = true
-	var bukan_musuh_selamat: bool = true
+	var neutral_passive_cedera: bool = true
 	for i in range(1, senarai_mob.size()):
 		var nama_mob: String = str(senarai_mob[i][0])
 		var mob: Node2D = senarai_mob[i][1]
 		mob.global_position = Vector2(0.0, -19.0)
 		await get_tree().process_frame
 		var hp_awal_mob: int = _hp_mob(mob)
-		var musuh: bool = JenisMob.jenis_nod(mob) == JenisMob.Jenis.AGGRESSIVE
 		_lombong(kapal, 0.6)
 		var hp_selepas_satu: int = _hp_mob(mob)
-		if not musuh:
-			if hp_selepas_satu != hp_awal_mob or _mob_mati(mob):
-				bukan_musuh_selamat = false
-				print("  bukan musuh cedera: ", nama_mob, " hp=", hp_selepas_satu)
-		else:
-			_lombong(kapal, 2.4)
-			var mati: bool = _mob_mati(mob)
-			print("  %s: hp awal=%d, selepas 1 ketukan=%d, mati=%s, hp akhir=%d"
-				% [nama_mob, hp_awal_mob, hp_selepas_satu, str(mati), _hp_mob(mob)])
-			if hp_selepas_satu >= hp_awal_mob or not mati:
-				semua_mati = false
+		_lombong(kapal, 2.4)
+		var mati: bool = _mob_mati(mob)
+		print("  %s: hp awal=%d, selepas 1 ketukan=%d, mati=%s, hp akhir=%d"
+			% [nama_mob, hp_awal_mob, hp_selepas_satu, str(mati), _hp_mob(mob)])
+		if hp_selepas_satu >= hp_awal_mob or not mati:
+			semua_mati = false
+			if nama_mob == "lebah" or nama_mob == "putter":
+				neutral_passive_cedera = false
 		mob.global_position = Vector2(900.0, 900.0)
 		_jauhkan_mayat(mayat)
 		await get_tree().process_frame
 		_lombong(kapal, 0.2)
-	_semak(semua_mati, "g5d: raider, piranha dan bos cedera berulang lalu mati")
-	_semak(bukan_musuh_selamat, "g5e: lebah neutral dan pufferfish passive tidak dicederakan gerudi")
+	_semak(semua_mati, "g5d: raider, lebah, piranha, putterfish dan bos cedera berulang lalu mati")
+	_semak(neutral_passive_cedera, "g5e: lebah neutral dan pufferfish passive turut dicederakan gerudi")
 
 	# Upgrade: gerudi melombong mayat mob; drop masuk inventori KAPAL, bukan
 	# beg pemain.

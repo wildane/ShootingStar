@@ -145,15 +145,15 @@ func _jalan() -> void:
 	meteor.set_physics_process(false)
 	var hp_meteor_awal: int = int(meteor.get("hp"))
 
-	# Mob bukan musuh (lebah neutral dan pufferfish passive) dalam kawasan AOE:
-	# tidak boleh dicederakan oleh gerudi upgrade.
-	var bukan_musuh: Array[Node2D] = [
+	# Mob neutral (lebah) dan passive (pufferfish) dalam kawasan AOE: turut
+	# dicederakan oleh gerudi upgrade seperti mob lain.
+	var neutral_passive: Array[Node2D] = [
 		_buat_mob_hp(LEBAN, Vector2(12.0, -20.0), 10),
 		_buat_mob_hp(PUTTER, Vector2(-14.0, -22.0), 10),
 	]
 	await get_tree().process_frame
 
-	# --- a1: satu ketukan cedera semua musuh berdekatan serentak ---
+	# --- a1: satu ketukan cedera semua mob berdekatan serentak ---
 	_lombong(kapal, 0.6)
 	var semua_cedera: bool = true
 	for mob in dekat:
@@ -161,17 +161,24 @@ func _jalan() -> void:
 			semua_cedera = false
 			print("  mob dekat HP=", int(mob.get("hp")))
 	_semak(semua_cedera, "a1: satu ketukan gerudi upgrade cedera 3 mob berdekatan serentak (10 -> 7)")
+	var neutral_passive_cedera: bool = true
+	for mob in neutral_passive:
+		if _hp_mob(mob) != 7:
+			neutral_passive_cedera = false
+			print("  mob neutral/passive HP=", _hp_mob(mob))
+	_semak(neutral_passive_cedera,
+		"a1b: mob neutral (lebah) dan passive (pufferfish) turut cedera (10 -> 7)")
 	_semak(int(jauh.get("hp")) == 10,
 		"a2: mob jauh di luar kawasan AOE tidak cedera (HP %d)" % int(jauh.get("hp")))
 	_semak(int(meteor.get("hp")) == hp_meteor_awal,
 		"a3: objek lombong dalam kawasan tidak terjejas oleh AOE (HP %d -> %d)"
 		% [hp_meteor_awal, int(meteor.get("hp"))])
-	var bukan_musuh_selamat: bool = true
-	for mob in bukan_musuh:
-		if _hp_mob(mob) != 10 or _ada_bar_hp(mob):
-			bukan_musuh_selamat = false
-	_semak(bukan_musuh_selamat,
-		"a3b: mob neutral/passive dalam kawasan AOE tidak dicederakan")
+	var neutral_passive_bar: bool = true
+	for mob in neutral_passive:
+		if not _ada_bar_hp(mob):
+			neutral_passive_bar = false
+	_semak(neutral_passive_bar,
+		"a3b: bar HP keluar untuk mob neutral/passive yang cedera")
 
 	# --- a5: teks damage dan bar HP keluar untuk setiap mob yang terkena ---
 	var semua_bar: bool = true
@@ -179,7 +186,7 @@ func _jalan() -> void:
 		if not _ada_bar_hp(mob):
 			semua_bar = false
 	var popup: int = _bil_popup_damage()
-	_semak(semua_bar and popup >= dekat.size(),
+	_semak(semua_bar and popup >= dekat.size() + neutral_passive.size(),
 		"a5: teks damage (%d popup) dan bar HP keluar untuk setiap mob yang terkena (bar=%s)"
 		% [popup, str(semua_bar)])
 
@@ -196,13 +203,13 @@ func _jalan() -> void:
 		if int(mob.get("hp")) != 4:
 			ketukan_kedua = false
 	_semak(ketukan_kedua, "a4b: ketukan kedua selepas 0.5 saat tolak 3 lagi setiap mob (7 -> 4)")
-	var bukan_musuh_kekal: bool = true
-	for mob in bukan_musuh:
-		if _hp_mob(mob) != 10:
-			bukan_musuh_kekal = false
+	var neutral_passive_dua: bool = true
+	for mob in neutral_passive:
+		if _hp_mob(mob) != 4:
+			neutral_passive_dua = false
 	_semak(int(jauh.get("hp")) == 10 and int(meteor.get("hp")) == hp_meteor_awal
-		and bukan_musuh_kekal,
-		"a4c: mob jauh, objek lombong dan mob bukan musuh masih tidak terjejas")
+		and neutral_passive_dua,
+		"a4c: mob jauh dan objek lombong masih tidak terjejas; mob neutral/passive turut turun ke 4")
 
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)

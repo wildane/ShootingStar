@@ -723,16 +723,12 @@ func _ialah_mob(calon: Node) -> bool:
 	return false
 
 
-## Mob hidup yang boleh dicederakan gerudi selepas upgrade. Hanya musuh
-## (kumpulan "enemy" dan jenis AGGRESSIVE); mob NEUTRAL atau PASSIVE tidak
-## dicederakan. Sokong mob yang ada take_damage pada akar (HuskLurker, bos)
-## atau pada HealthComponent (Lebah, Piranha, PutterFish).
+## Mob hidup yang boleh dicederakan gerudi selepas upgrade. Semua mob hidup
+## dikira, termasuk mob NEUTRAL dan PASSIVE. Sokong mob yang ada take_damage
+## pada akar (HuskLurker, bos) atau pada HealthComponent (Lebah, Piranha,
+## PutterFish).
 func _adalah_mob_hidup(calon: Node) -> bool:
 	if not _ialah_mob(calon):
-		return false
-	if not calon.is_in_group("enemy"):
-		return false
-	if JenisMob.jenis_nod(calon) != JenisMob.Jenis.AGGRESSIVE:
 		return false
 	if calon.is_queued_for_deletion():
 		return false
@@ -843,8 +839,8 @@ func _hp_dan_maks_mob(mob: Node) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## Semua musuh hidup dalam kawasan AOE di sekeliling hujung gerudi. Hanya
-## enemy yang disenaraikan; mob neutral/passive, mayat dan objek lombong tidak.
+## Semua mob hidup dalam kawasan AOE di sekeliling hujung gerudi, termasuk
+## mob neutral dan passive. Mayat dan objek lombong tidak disenaraikan.
 func _mob_dalam_aoe() -> Array[Node2D]:
 	var hasil: Array[Node2D] = []
 	var pusat: Vector2 = _hujung_gerudi()
