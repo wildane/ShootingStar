@@ -52,12 +52,14 @@ const SELA_BUNYI_KERJA: float = 0.35
 ## offset -132..132 dan -236..236). Skrin permainan 280 x 480 px, jadi panel
 ## ini muat pada telefon.
 const SAIZ_PANEL := Vector2(264.0, 472.0)
-## Bilangan kad kosong ("Coming soon") di bawah kad kapal. Tiga kad padat
-## masih muat dalam panel 472 px.
-const BILANGAN_KAD_KOSONG: int = 2
 ## Saiz ikon kad: PNG kapal 128 x 128 dipaparkan 32 px, sama dengan saiz kapal
 ## dalam permainan (sprite 128 px x skala 0.25).
 const SAIZ_IKON_KAPAL: float = 32.0
+## Tinggi tetap setiap kad kapal (px). Semua kad sama tinggi walaupun
+## bilangan bahan berbeza, jadi susunan tidak berubah bila kad ditukar.
+const TINGGI_KAD: float = 68.0
+## Saiz ikon bahan pada kad (px).
+const SAIZ_IKON_BAHAN: float = 10.0
 
 ## Pintu masuk di dinding bawah. Ia melebar automatik bila kapal dekat supaya
 ## kapal 2x2 boleh masuk dan keluar tanpa tersangkut.
@@ -103,14 +105,14 @@ const BLUEPRINT: Array[Dictionary] = [
 				"scene_path": "res://scene/Item/0009Steel/Steel.tscn",
 			},
 			{
-				"id": "item_0003", "nama": "Raw Silica", "diperlukan": 12,
-				"ikon": "res://scene/Item/0003RawSilica/Image_495.png",
-				"scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn",
-			},
-			{
 				"id": "item_0002", "nama": "Meteorite Ice", "diperlukan": 4,
 				"ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png",
 				"scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn",
+			},
+			{
+				"id": "item_0003", "nama": "Raw Silica", "diperlukan": 12,
+				"ikon": "res://scene/Item/0003RawSilica/Image_495.png",
+				"scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn",
 			},
 		],
 	},
@@ -124,22 +126,13 @@ const SELA_MASA_MINIMUM: float = 0.2
 
 var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
-var _kad: PanelContainer = null
-var _label_nama: Label = null
 ## Blueprint yang sedang dipilih pada kad (0 = kapal kecil, 1 = kapal lombong).
 var _indeks_bp: int = 0
 ## Blueprint yang sudah dibayar dan sedang menunggu hologram/bina.
 var _bp_hologram: int = 0
-## Wadah baris bahan pada kad; dibina semula bila blueprint ditukar.
-var _senarai_bahan_kad: VBoxContainer = null
-## Ikon kapal pada kad.
-var _ikon_kad: TextureRect = null
-## Butang pilih blueprint (satu butang bagi setiap blueprint).
-var _butang_pilih: Array[Button] = []
-
-var _label_status: Label = null
-## Setiap baris bahan pada kad: label, id, nama dan keperluan.
-var _baris_bahan: Array[Dictionary] = []
+## Satu entri bagi setiap kad kapal: {panel, ikon, nama, status, bahan}.
+## Setiap kad mempunyai senarai bahan sendiri; tiada kad dibina semula.
+var _kad_senarai: Array[Dictionary] = []
 var _butang_craft: Button = null
 var _butang_batal: Button = null
 var _bar: ProgressBar = null
@@ -459,84 +452,33 @@ func _bina_menu() -> void:
 	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
 	susun.add_child(tajuk)
 
-	# Baris pilih kapal: satu butang bagi setiap blueprint. Kad di bawah
-	# sentiasa tunjuk blueprint yang dipilih.
-	var baris_pilih := HBoxContainer.new()
-	baris_pilih.name = "PilihKapal"
-	baris_pilih.add_theme_constant_override("separation", 3)
-	susun.add_child(baris_pilih)
-	_butang_pilih.clear()
+	# Senarai kad kapal: satu paparan sahaja, tiada tab. Small Spaceship
+	# dahulu, kemudian Mining Ship di bawahnya. Setiap kad boleh diketuk
+	# untuk pilih dan mempunyai senarai bahan sendiri.
 	for i in BLUEPRINT.size():
-		var butang_pilih := Button.new()
-		butang_pilih.name = "Pilih%d" % i
-		butang_pilih.text = str(BLUEPRINT[i]["nama"])
-		butang_pilih.custom_minimum_size = Vector2(0.0, 20.0)
-		butang_pilih.add_theme_font_size_override("font_size", 8)
-		butang_pilih.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		butang_pilih.pressed.connect(_pilih_bp.bind(i))
-		_gaya_butang_utama(butang_pilih)
-		baris_pilih.add_child(butang_pilih)
-		_butang_pilih.append(butang_pilih)
+		_bina_kad(susun, i)
 
-	# Kad kapal: ikon, nama, penerangan dan SEMUA bahan. TIADA slot output
-	# kerana output ialah hologram di dalam dewan.
-	var bp: Dictionary = _bp()
-	# Kad padat gaya kad smelter: satu baris tajuk + status, kemudian satu
-	# baris bagi setiap bahan. Tiada penerangan, tiada padding besar.
-	_kad = PanelContainer.new()
-	_kad.name = "KadKapal"
-	_kad.add_theme_stylebox_override("panel", _gaya_kad())
-	susun.add_child(_kad)
+	# Batal hologram: pulangkan bahan yang sudah dibayar pada langkah Craft.
+	_butang_batal = Button.new()
+	_butang_batal.name = "ButangBatal"
+	_butang_batal.text = "Cancel hologram"
+	_butang_batal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_batal.add_theme_font_size_override("font_size", 10)
+	_butang_batal.custom_minimum_size = Vector2(0.0, 24.0)
+	_butang_batal.visible = false
+	_butang_batal.pressed.connect(_batal_hologram)
+	susun.add_child(_butang_batal)
 
-	var isi_kad := VBoxContainer.new()
-	isi_kad.name = "KandunganKad"
-	isi_kad.add_theme_constant_override("separation", 1)
-	_kad.add_child(isi_kad)
+	# Pengisi menghulur supaya butang Craft dan baris Close/Demolish sentiasa
+	# di dasar panel, sama seperti butang besar panel vault.
+	var pengisi := Control.new()
+	pengisi.name = "Pengisi"
+	pengisi.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pengisi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	susun.add_child(pengisi)
 
-	var baris_atas := HBoxContainer.new()
-	baris_atas.name = "BarisAtas"
-	baris_atas.add_theme_constant_override("separation", 4)
-	isi_kad.add_child(baris_atas)
-
-	# Ikon guna PNG kapal sebenar yang sama dengan sprite dalam permainan.
-	var ikon_kapal := TextureRect.new()
-	ikon_kapal.name = "IkonKapal"
-	_ikon_kad = ikon_kapal
-	ikon_kapal.texture = _muat_ikon(str(bp["tekstur"]))
-	ikon_kapal.custom_minimum_size = Vector2(SAIZ_IKON_KAPAL, SAIZ_IKON_KAPAL)
-	ikon_kapal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ikon_kapal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ikon_kapal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	ikon_kapal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	baris_atas.add_child(ikon_kapal)
-
-	_label_nama = Label.new()
-	_label_nama.name = "NamaKapal"
-	_label_nama.text = str(bp["nama"])
-	_label_nama.add_theme_font_size_override("font_size", 10)
-	_label_nama.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label_nama.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	baris_atas.add_child(_label_nama)
-
-	# Status ringkas di kanan atas, satu baris dengan nama kad.
-	_label_status = Label.new()
-	_label_status.name = "StatusKad"
-	_label_status.add_theme_font_size_override("font_size", 8)
-	_label_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_label_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	baris_atas.add_child(_label_status)
-
-	var senarai_bahan := VBoxContainer.new()
-	senarai_bahan.name = "Bahan"
-	senarai_bahan.add_theme_constant_override("separation", 0)
-	isi_kad.add_child(senarai_bahan)
-	_senarai_bahan_kad = senarai_bahan
-	_bina_baris_bahan_kad()
-
-	# Butang Craft lebar di BAWAH kad, gaya butang biru lebar smelter. Ia
-	# hanya menolak bahan dan memunculkan hologram; kapal dibina kemudian
+	# Butang Craft lebar satu baris penuh, TEPAT di atas baris Close/Demolish.
+	# Ia hanya menolak bahan dan memunculkan hologram; kapal dibina kemudian
 	# dengan ketukan pada hologram.
 	_butang_craft = Button.new()
 	_butang_craft.name = "ButangCraft"
@@ -548,31 +490,6 @@ func _bina_menu() -> void:
 	_butang_craft.pressed.connect(_on_craft)
 	_gaya_butang_utama(_butang_craft)
 	susun.add_child(_butang_craft)
-
-	# Batal hologram: pulangkan bahan yang sudah dibayar pada langkah Craft.
-	_butang_batal = Button.new()
-	_butang_batal.name = "ButangBatal"
-	_butang_batal.text = "Cancel hologram"
-	_butang_batal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_butang_batal.add_theme_font_size_override("font_size", 10)
-	_butang_batal.custom_minimum_size = Vector2(0.0, 24.0)
-	_butang_batal.visible = false
-	_butang_batal.pressed.connect(_batal_hologram)
-	# Di luar kad: kad kekal padat walaupun butang ini muncul.
-	susun.add_child(_butang_batal)
-
-	# Kad kosong sebagai ruang untuk blueprint lain nanti. Ia sengaja malap
-	# dan bertanda "Coming soon": belum ada isi sebenar.
-	for i in BILANGAN_KAD_KOSONG:
-		_kad_placeholder("%d" % (i + 1))
-
-	# Pengisi menghulur supaya baris Close/Demolish sentiasa di dasar panel,
-	# sama seperti butang besar panel vault.
-	var pengisi := Control.new()
-	pengisi.name = "Pengisi"
-	pengisi.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pengisi.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	susun.add_child(pengisi)
 
 	var baris := HBoxContainer.new()
 	baris.name = "BarisButang"
@@ -630,41 +547,126 @@ func _bina_menu() -> void:
 	if Sfx != null and Sfx.has_method("pasang_klik"):
 		Sfx.pasang_klik(_menu)
 
-## Baris bahan pada kad dibina semula bila blueprint ditukar. Guna blueprint
-## yang sedang dipilih supaya kiraan bahan dan butang Craft sentiasa sepadan.
-func _bina_baris_bahan_kad() -> void:
-	if _senarai_bahan_kad == null:
-		return
-	for anak in _senarai_bahan_kad.get_children():
-		_senarai_bahan_kad.remove_child(anak)
-		anak.queue_free()
-	_baris_bahan.clear()
-	var bp: Dictionary = _bp()
-	for data in bp["kos"]:
-		var baris_bahan := HBoxContainer.new()
-		baris_bahan.name = "Bahan" + str(data["nama"]).replace(" ", "")
-		baris_bahan.add_theme_constant_override("separation", 3)
-		_senarai_bahan_kad.add_child(baris_bahan)
+## Bina satu kad kapal: ikon, nama, status dan senarai bahan dalam jadual
+## dua lajur (lajur kiri dan kanan sama lebar, jarak sela tetap). Kad
+## tanpa kotak dan tanpa latar, sama gaya kad resipi smelter.
+func _bina_kad(susun: VBoxContainer, indeks: int) -> void:
+	var bp: Dictionary = BLUEPRINT[indeks]
+	var kad := PanelContainer.new()
+	kad.name = "KadKapal%d" % indeks
+	kad.add_theme_stylebox_override("panel", _gaya_kad())
+	kad.custom_minimum_size = Vector2(0.0, TINGGI_KAD)
+	kad.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	kad.mouse_filter = Control.MOUSE_FILTER_STOP
+	kad.gui_input.connect(_on_kad_input.bind(indeks))
+	susun.add_child(kad)
+
+	var isi_kad := VBoxContainer.new()
+	isi_kad.name = "KandunganKad"
+	isi_kad.add_theme_constant_override("separation", 2)
+	isi_kad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kad.add_child(isi_kad)
+
+	var baris_atas := HBoxContainer.new()
+	baris_atas.name = "BarisAtas"
+	baris_atas.custom_minimum_size = Vector2(0.0, SAIZ_IKON_KAPAL)
+	baris_atas.add_theme_constant_override("separation", 4)
+	baris_atas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	isi_kad.add_child(baris_atas)
+
+	# Ikon guna PNG kapal sebenar yang sama dengan sprite dalam permainan.
+	var ikon_kapal := TextureRect.new()
+	ikon_kapal.name = "IkonKapal"
+	ikon_kapal.texture = _muat_ikon(str(bp["tekstur"]))
+	ikon_kapal.custom_minimum_size = Vector2(SAIZ_IKON_KAPAL, SAIZ_IKON_KAPAL)
+	ikon_kapal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_kapal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon_kapal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ikon_kapal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ikon_kapal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_atas.add_child(ikon_kapal)
+
+	var label_nama := Label.new()
+	label_nama.name = "NamaKapal"
+	label_nama.text = str(bp["nama"])
+	label_nama.add_theme_font_size_override("font_size", 10)
+	label_nama.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label_nama.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_atas.add_child(label_nama)
+
+	var label_status := Label.new()
+	label_status.name = "StatusKad"
+	label_status.add_theme_font_size_override("font_size", 8)
+	label_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_atas.add_child(label_status)
+
+	# Jadual bahan dua lajur. Setiap lajur sama lebar (EXPAND_FILL) dengan
+	# jarak sela tetap 8 px. Bahan diisi baris demi baris: bahan 0 di kiri
+	# baris 1, bahan 1 di kanan baris 1, bahan 2 di kiri baris 2.
+	var jadual := HBoxContainer.new()
+	jadual.name = "JadualBahan"
+	jadual.add_theme_constant_override("separation", 8)
+	jadual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	jadual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	isi_kad.add_child(jadual)
+
+	var lajur: Array[VBoxContainer] = []
+	for k in 2:
+		var kolum := VBoxContainer.new()
+		kolum.name = "LajurKiri" if k == 0 else "LajurKanan"
+		kolum.add_theme_constant_override("separation", 2)
+		kolum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kolum.size_flags_stretch_ratio = 1.0
+		kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		jadual.add_child(kolum)
+		lajur.append(kolum)
+
+	var baris_bahan: Array[Dictionary] = []
+	var kos: Array = bp["kos"]
+	for j in kos.size():
+		var data: Dictionary = kos[j]
+		var baris := HBoxContainer.new()
+		baris.name = "Bahan" + str(data["nama"]).replace(" ", "")
+		baris.add_theme_constant_override("separation", 3)
+		baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lajur[j % 2].add_child(baris)
 
 		var ikon_bahan := TextureRect.new()
-		ikon_bahan.custom_minimum_size = Vector2(10.0, 10.0)
+		ikon_bahan.custom_minimum_size = Vector2(SAIZ_IKON_BAHAN, SAIZ_IKON_BAHAN)
 		ikon_bahan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ikon_bahan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ikon_bahan.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ikon_bahan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ikon_bahan.texture = _muat_ikon(str(data.get("ikon", "")))
-		baris_bahan.add_child(ikon_bahan)
+		ikon_bahan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		baris.add_child(ikon_bahan)
 
 		var label_bahan := Label.new()
+		label_bahan.name = "LabelBahan"
 		label_bahan.add_theme_font_size_override("font_size", 8)
-		baris_bahan.add_child(label_bahan)
+		label_bahan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label_bahan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		baris.add_child(label_bahan)
 
-		_baris_bahan.append({
+		baris_bahan.append({
 			"label": label_bahan,
 			"id": str(data["id"]),
 			"nama": str(data["nama"]),
 			"perlu": int(data["diperlukan"]),
 		})
+
+	_kad_senarai.append({
+		"panel": kad,
+		"ikon": ikon_kapal,
+		"nama": label_nama,
+		"status": label_status,
+		"bahan": baris_bahan,
+	})
 
 
 ## Blueprint yang sedang dipilih pada kad.
@@ -672,7 +674,15 @@ func _bp() -> Dictionary:
 	return BLUEPRINT[clampi(_indeks_bp, 0, BLUEPRINT.size() - 1)]
 
 
-## Tukar blueprint pada kad. Tidak dibenarkan semasa hologram menunggu atau
+## Ketukan pada kad: pilih kapal itu. Craft kemudian guna kapal yang dipilih.
+func _on_kad_input(event: InputEvent, indeks: int) -> void:
+	var klik := event as InputEventMouseButton
+	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
+		return
+	_pilih_bp(indeks)
+
+
+## Tukar kad yang dipilih. Tidak dibenarkan semasa hologram menunggu atau
 ## semasa kapal sedang dibina, supaya bahan yang sudah dibayar tidak keliru.
 func _pilih_bp(indeks: int) -> void:
 	if indeks == _indeks_bp or _membina or _hologram_aktif:
@@ -680,47 +690,19 @@ func _pilih_bp(indeks: int) -> void:
 	if indeks < 0 or indeks >= BLUEPRINT.size():
 		return
 	_indeks_bp = indeks
-	if _ikon_kad != null:
-		_ikon_kad.texture = _muat_ikon(str(_bp()["tekstur"]))
-	_bina_baris_bahan_kad()
 	_segarkan_menu()
 	Sfx.mainkan("klik", -7.0)
 
 
-# Kad kosong untuk blueprint yang belum ada. Bingkai malap dan teks
-# "Coming soon" di tengah: pemain tahu ruang ini masih kosong.
-func _kad_placeholder(nama: String) -> PanelContainer:
-	var kad := PanelContainer.new()
-	kad.name = "KadKosong" + nama
-	# Cukup tinggi untuk satu baris teks sahaja, sama gaya kad padat.
-	kad.custom_minimum_size = Vector2(0.0, 20.0)
-	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.031, 0.082, 0.13, 0.55)
-	gaya.border_color = Color(0.36, 0.9, 1, 0.22)
-	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(3)
-	gaya.set_content_margin_all(4.0)
-	kad.add_theme_stylebox_override("panel", gaya)
-
-	var label := Label.new()
-	label.name = "TeksKosong"
-	label.text = "Coming soon"
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size", 8)
-	label.add_theme_color_override("font_color", Color(0.45, 0.62, 0.7, 0.75))
-	kad.add_child(label)
-	_menu.get_child(0).add_child(kad)
-	return kad
-
-# Kad gelap dengan bingkai cyan: sama gaya dengan kad resipi smelter.
+# Kad tanpa kotak, tanpa bingkai dan tanpa latar: sama gaya kad resipi
+# smelter. Latar panel kelihatan di belakang kad.
 func _gaya_kad() -> StyleBoxFlat:
 	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.031, 0.082, 0.13, 0.95)
-	gaya.border_color = Color(0.45, 0.92, 1, 0.95)
-	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(3)
-	gaya.set_content_margin_all(4.0)
+	gaya.bg_color = Color(0, 0, 0, 0)
+	gaya.draw_center = false
+	gaya.set_border_width_all(0)
+	gaya.set_corner_radius_all(0)
+	gaya.set_content_margin_all(3.0)
 	return gaya
 
 # Butang Craft biru terang seperti butang Craft smelter.
@@ -835,53 +817,56 @@ func _tutup_menu() -> void:
 # ----------------------------------------------------------
 # KAD KAPAL: CRAFT, BATAL, DAN KETUKAN HOLOGRAM
 # ----------------------------------------------------------
-## Segarkan kad: kiraan bahan (hijau/merah), status dan butang Craft.
+## Segarkan semua kad: kiraan bahan (hijau/merah), status setiap kad,
+## tanda kad dipilih, dan butang Craft (hanya untuk kad yang dipilih).
 func _segarkan_menu() -> void:
 	if _butang_craft == null:
 		return
-	var bp: Dictionary = _bp()
-	# Tab pilih kapal: butang blueprint aktif menyala, dan semua tab dikunci
-	# semasa hologram menunggu atau semasa kapal sedang dibina.
-	for i in _butang_pilih.size():
-		var tab: Button = _butang_pilih[i]
-		if tab == null or not is_instance_valid(tab):
-			continue
-		tab.disabled = _membina or _hologram_aktif
-		tab.modulate = Color.WHITE if i == _indeks_bp else Color(1.0, 1.0, 1.0, 0.55)
-	var kurang: Array[String] = []
-	for i in _baris_bahan.size():
-		var baris: Dictionary = _baris_bahan[i]
-		var ada: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
-		var perlu: int = int(baris["perlu"])
-		var label: Label = baris["label"]
-		if label != null:
-			label.text = "%s %d/%d" % [str(baris["nama"]), ada, perlu]
-			label.add_theme_color_override("font_color", WARNA_CUKUP if ada >= perlu else WARNA_KURANG)
-		if ada < perlu:
-			kurang.append("%d %s" % [perlu - ada, str(baris["nama"])])
-	if _label_nama != null:
-		_label_nama.text = str(bp["nama"])
-	if _label_status != null:
-		if _membina:
-			_label_status.text = "Building..."
-			_label_status.tooltip_text = "The ship is being built at the hologram."
-			_label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
-		elif _hologram_aktif:
-			_label_status.text = "Hologram ready"
-			_label_status.tooltip_text = "Go to the hologram and tap it to build."
-			_label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
-		elif kurang.is_empty():
-			_label_status.text = "Ready"
-			_label_status.tooltip_text = "Tap Craft to make a hologram."
-			_label_status.add_theme_color_override("font_color", WARNA_CUKUP)
-		else:
-			# Status pendek supaya muat di kanan atas kad; senarai bahan yang
-			# kurang ada pada tooltip dan baris bahan merah di bawahnya.
-			_label_status.text = "Not enough materials"
-			_label_status.tooltip_text = "Need " + ", ".join(kurang)
-			_label_status.add_theme_color_override("font_color", WARNA_KURANG)
-	_butang_craft.disabled = _membina or _hologram_aktif or not kurang.is_empty()
-	_butang_craft.tooltip_text = "" if kurang.is_empty() else "Not enough materials"
+	if _kad_senarai.is_empty():
+		return
+	var kurang_pilih: Array[String] = []
+	for i in _kad_senarai.size():
+		var kad: Dictionary = _kad_senarai[i]
+		var dipilih: bool = i == _indeks_bp
+		var label_nama: Label = kad["nama"]
+		var ikon: TextureRect = kad["ikon"]
+		if label_nama != null:
+			label_nama.add_theme_color_override("font_color",
+				Color(1.0, 1.0, 1.0, 1.0) if dipilih else Color(1.0, 1.0, 1.0, 0.45))
+		if ikon != null:
+			ikon.modulate = Color(1.0, 1.0, 1.0, 1.0) if dipilih else Color(1.0, 1.0, 1.0, 0.4)
+		var kurang: Array[String] = []
+		for baris in kad["bahan"]:
+			var ada: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
+			var perlu: int = int(baris["perlu"])
+			var label: Label = baris["label"]
+			if label != null:
+				label.text = "%s %d/%d" % [str(baris["nama"]), ada, perlu]
+				label.add_theme_color_override("font_color", WARNA_CUKUP if ada >= perlu else WARNA_KURANG)
+			if ada < perlu:
+				kurang.append("%d %s" % [perlu - ada, str(baris["nama"])])
+		if dipilih:
+			kurang_pilih = kurang
+		var label_status: Label = kad["status"]
+		if label_status != null:
+			if i == _bp_hologram and _membina:
+				label_status.text = "Building..."
+				label_status.tooltip_text = "The ship is being built at the hologram."
+				label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+			elif i == _bp_hologram and _hologram_aktif:
+				label_status.text = "Hologram ready"
+				label_status.tooltip_text = "Go to the hologram and tap it to build."
+				label_status.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+			elif kurang.is_empty():
+				label_status.text = "Ready"
+				label_status.tooltip_text = "Tap Craft to make a hologram."
+				label_status.add_theme_color_override("font_color", WARNA_CUKUP)
+			else:
+				label_status.text = "Not enough materials"
+				label_status.tooltip_text = "Need " + ", ".join(kurang)
+				label_status.add_theme_color_override("font_color", WARNA_KURANG)
+	_butang_craft.disabled = _membina or _hologram_aktif or not kurang_pilih.is_empty()
+	_butang_craft.tooltip_text = "" if kurang_pilih.is_empty() else "Not enough materials"
 	if _butang_batal != null:
 		_butang_batal.visible = _hologram_aktif
 
