@@ -242,6 +242,12 @@ var _popup_tajuk: Label = null
 var _popup_ikon: TextureRect = null
 var _popup_teks: Label = null
 var _popup_teks_level: Label = null
+var _popup_pengesahan: Control = null
+var _pengesahan_tajuk: Label = null
+var _pengesahan_level: Label = null
+var _pengesahan_kos: Label = null
+var _butang_sah_pengesahan: Button = null
+var _butang_batal_pengesahan: Button = null
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
 ## Mining Ship tunggal di dalam kilang yang boleh di-upgrade (null bila tiada).
@@ -682,6 +688,7 @@ func _bina_menu() -> void:
 	_lapis.add_child(_kotak_pesan)
 
 	_bina_popup_upgrade()
+	_bina_popup_pengesahan_upgrade()
 
 	_pesan = Label.new()
 	_pesan.name = "Mesej"
@@ -1065,6 +1072,104 @@ func _bina_popup_upgrade() -> void:
 	susun.add_child(_butang_tutup_popup)
 
 
+## Popup pengesahan sebelum upgrade: nama upgrade, level semasa -> level
+## seterusnya dan senarai kos bahan. Gaya sama macam popup penerangan: latar
+## pejal tanpa border, teks bahasa Inggeris, dua butang Upgrade dan Cancel.
+func _bina_popup_pengesahan_upgrade() -> void:
+	var popup := Control.new()
+	popup.name = "PopupPengesahanUpgrade"
+	popup.theme = TemaPerabot.bina_tema()
+	popup.custom_minimum_size = Vector2(244.0, 0.0)
+	popup.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	popup.offset_left = -122.0
+	popup.offset_right = 122.0
+	popup.offset_top = -82.0
+	popup.offset_bottom = 82.0
+	popup.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	popup.grow_vertical = Control.GROW_DIRECTION_BOTH
+	popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	popup.visible = false
+	_popup_pengesahan = popup
+	_lapis.add_child(popup)
+
+	var latar := ColorRect.new()
+	latar.name = "LatarPopupPengesahan"
+	latar.color = WARNA_LATAR_POPUP
+	latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	latar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup.add_child(latar)
+
+	var margin := MarginContainer.new()
+	margin.name = "MarginPengesahan"
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup.add_child(margin)
+
+	var susun := VBoxContainer.new()
+	susun.name = "KandunganPengesahan"
+	susun.add_theme_constant_override("separation", 6)
+	margin.add_child(susun)
+
+	var tajuk := Label.new()
+	tajuk.name = "TajukPengesahan"
+	tajuk.text = str(UPGRADE[0]["nama"])
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tajuk.add_theme_font_size_override("font_size", 14)
+	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
+	susun.add_child(tajuk)
+	_pengesahan_tajuk = tajuk
+
+	var label_level := Label.new()
+	label_level.name = "LevelPengesahan"
+	label_level.text = ""
+	label_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label_level.add_theme_font_size_override("font_size", 11)
+	label_level.add_theme_color_override("font_color", Color(0.62, 0.9, 1.0, 1.0))
+	label_level.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	susun.add_child(label_level)
+	_pengesahan_level = label_level
+
+	var label_kos := Label.new()
+	label_kos.name = "KosPengesahan"
+	label_kos.text = ""
+	label_kos.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_kos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_kos.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	label_kos.add_theme_font_size_override("font_size", 9)
+	label_kos.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	susun.add_child(label_kos)
+	_pengesahan_kos = label_kos
+
+	var baris := HBoxContainer.new()
+	baris.name = "BarisButangPengesahan"
+	baris.add_theme_constant_override("separation", 6)
+	baris.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	susun.add_child(baris)
+
+	_butang_batal_pengesahan = Button.new()
+	_butang_batal_pengesahan.name = "ButangBatalPengesahan"
+	_butang_batal_pengesahan.text = "Cancel"
+	_butang_batal_pengesahan.custom_minimum_size = Vector2(0.0, 26.0)
+	_butang_batal_pengesahan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_batal_pengesahan.add_theme_font_size_override("font_size", 10)
+	_butang_batal_pengesahan.pressed.connect(_batal_pengesahan_upgrade)
+	baris.add_child(_butang_batal_pengesahan)
+
+	_butang_sah_pengesahan = Button.new()
+	_butang_sah_pengesahan.name = "ButangSahPengesahan"
+	_butang_sah_pengesahan.text = "Upgrade"
+	_butang_sah_pengesahan.custom_minimum_size = Vector2(0.0, 26.0)
+	_butang_sah_pengesahan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_sah_pengesahan.add_theme_font_size_override("font_size", 10)
+	_gaya_butang_utama(_butang_sah_pengesahan)
+	_butang_sah_pengesahan.pressed.connect(_sah_pengesahan_upgrade)
+	baris.add_child(_butang_sah_pengesahan)
+
+
 ## Level upgrade kapal (0 bila tiada kapal atau belum dimiliki).
 func _level_kapal_upgrade(kapal: Node, id: String) -> int:
 	if kapal == null or not is_instance_valid(kapal) or not kapal.has_method("level_upgrade"):
@@ -1151,6 +1256,8 @@ func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
 		return
 	if _popup_upgrade == null or _popup_upgrade.visible:
 		return
+	if _popup_pengesahan != null and _popup_pengesahan.visible:
+		return
 	_indeks_upgrade = clampi(indeks, 0, UPGRADE.size() - 1)
 	_segarkan_menu()
 	_buka_popup_upgrade(indeks)
@@ -1161,6 +1268,72 @@ func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
 func _tutup_popup_upgrade() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
+
+
+## Tekan butang Upgrade: semak semua syarat dahulu, kemudian buka popup
+## pengesahan. Tiada bahan ditolak dan tiada level naik di sini. Bila butang
+## mati (bahan tak cukup atau Level 10), popup tidak dibuka.
+func _minta_pengesahan_upgrade() -> void:
+	if _tab_semasa != 2 or _membina or _hologram_aktif:
+		return
+	_kapal_upgrade = _kapal_tunggal_dalam_kilang()
+	if _kapal_upgrade == null or not is_instance_valid(_kapal_upgrade):
+		_segarkan_menu()
+		return
+	if not _kapal_upgrade.has_method("jenis_kapal") \
+			or str(_kapal_upgrade.call("jenis_kapal")) != "kapal_lombong" \
+			or not _kapal_upgrade.has_method("naik_level_upgrade"):
+		_kapal_upgrade = null
+		_segarkan_menu()
+		return
+	var up: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
+	var id_up: String = str(up["id"])
+	var level_arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
+	if level_arus >= UpgradeLombong.LEVEL_MAKS:
+		_segarkan_menu()
+		return
+	var kos: Array = UpgradeLombong.kos_untuk_naik(id_up, level_arus)
+	if kos.is_empty() or not BahanBinaan.cukup_bahan(self, kos):
+		_segarkan_menu()
+		return
+	_buka_popup_pengesahan_upgrade(up, level_arus, kos)
+	Sfx.mainkan("klik", -7.0)
+
+
+## Isi dan buka popup pengesahan upgrade di atas semua panel lain.
+func _buka_popup_pengesahan_upgrade(up: Dictionary, level_arus: int, kos: Array) -> void:
+	if _popup_pengesahan == null:
+		return
+	if _pengesahan_tajuk != null:
+		_pengesahan_tajuk.text = str(up["nama"])
+	if _pengesahan_level != null:
+		_pengesahan_level.text = "Lv %d/%d \u2192 Lv %d/%d" % [level_arus,
+			UpgradeLombong.LEVEL_MAKS, level_arus + 1, UpgradeLombong.LEVEL_MAKS]
+	if _pengesahan_kos != null:
+		var baris: Array[String] = ["Materials to deduct:"]
+		for data in kos:
+			baris.append("%s x %d" % [str(data["nama"]), int(data["diperlukan"])])
+		_pengesahan_kos.text = "\n".join(baris)
+	_popup_pengesahan.visible = true
+	_lapis.move_child(_popup_pengesahan, -1)
+
+
+## Cancel: tutup popup pengesahan, tiada bahan ditolak dan level kekal.
+func _batal_pengesahan_upgrade() -> void:
+	_tutup_popup_pengesahan_upgrade()
+	Sfx.mainkan("klik", -7.0)
+
+
+## Upgrade pada popup pengesahan: tutup popup, kemudian tolak bahan dan naik
+## level melalui _on_upgrade (yang menyemak syarat sekali lagi).
+func _sah_pengesahan_upgrade() -> void:
+	_tutup_popup_pengesahan_upgrade()
+	_on_upgrade()
+
+
+func _tutup_popup_pengesahan_upgrade() -> void:
+	if _popup_pengesahan != null:
+		_popup_pengesahan.visible = false
 
 
 ## Kad kos generik untuk Repair dan Upgrade: 68 px, tanpa kotak, tiada latar.
@@ -1498,6 +1671,7 @@ func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
 func _buka_menu() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
+	_tutup_popup_pengesahan_upgrade()
 	_menu.visible = true
 	_segarkan_menu()
 	# Sentuhan pembuka tidak boleh terus menekan butang di dalam menu.
@@ -1507,6 +1681,7 @@ func _buka_menu() -> void:
 func _tutup_menu() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
+	_tutup_popup_pengesahan_upgrade()
 	_menu.visible = false
 	Sfx.mainkan("menu_tutup", -7.0)
 
@@ -1688,7 +1863,7 @@ func _segarkan_menu() -> void:
 						status_u.add_theme_color_override("font_color", WARNA_KURANG)
 				else:
 					status_u.text = "Ready"
-					status_u.tooltip_text = "Tap Level Up to reach Lv %d." % mini(level + 1, UpgradeLombong.LEVEL_MAKS)
+					status_u.tooltip_text = "Tap Upgrade to reach Lv %d." % mini(level + 1, UpgradeLombong.LEVEL_MAKS)
 					status_u.add_theme_color_override("font_color", WARNA_CUKUP)
 			if i == _indeks_upgrade:
 				kurang_upgrade = kurang_kad
@@ -1718,7 +1893,7 @@ func _segarkan_menu() -> void:
 				and level_pilih < UpgradeLombong.LEVEL_MAKS \
 				and kurang_upgrade.is_empty() and not (_membina or _hologram_aktif)
 		_butang_craft.disabled = not boleh_u
-		_butang_craft.text = "Level Up" if boleh_u else "Upgrade"
+		_butang_craft.text = "Upgrade"
 		if _kapal_upgrade == null:
 			_butang_craft.tooltip_text = "Place a Mining Ship inside the factory."
 		elif level_pilih >= UpgradeLombong.LEVEL_MAKS:
@@ -1740,7 +1915,7 @@ func _on_butang_utama() -> void:
 	if _tab_semasa == 1:
 		_on_repair()
 	elif _tab_semasa == 2:
-		_on_upgrade()
+		_minta_pengesahan_upgrade()
 	else:
 		_on_craft()
 

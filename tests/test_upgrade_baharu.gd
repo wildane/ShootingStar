@@ -6,7 +6,7 @@ extends Node2D
 # Bahagian:
 #   A : kad Upgrade dan kawalan halaman (5 kad, 2 setiap halaman, tiada scroll)
 #   B : ikon PNG 128x128 lutsinar dipakai dalam kad dan popup; popup pejal
-#   C : beli Level 1 setiap upgrade, kos naik ikut level, butang "Level Up",
+#   C : beli Level 1 setiap upgrade, kos naik ikut level, butang "Upgrade",
 #       mati bila bahan kurang dan bila Level 10
 #   D : kesan sebenar pada Level 1, 5 dan 10 (tenaga, HP, hasil, damage)
 #   E : keluar/masuk kilang, simpanan kekal, musnah hilangkan semua upgrade
@@ -232,6 +232,10 @@ func _jalan() -> void:
 	var label_hal: Label = kilang.get("_label_halaman_upgrade")
 	var btn_prev: Button = kilang.get("_butang_halaman_upgrade_sebelum")
 	var btn_next: Button = kilang.get("_butang_halaman_upgrade_seterusnya")
+	var popup_sah: Control = kilang.get("_popup_pengesahan")
+	var btn_sah: Button = kilang.get("_butang_sah_pengesahan")
+	var btn_batal: Button = kilang.get("_butang_batal_pengesahan")
+	var inv: Node = get_node("/root/InventoryManager")
 	_tekan_tab(kilang, 2)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -242,8 +246,11 @@ func _jalan() -> void:
 	for kad in kad_list:
 		if (kad["panel"] as Control).visible:
 			semua_tersembunyi = false
-	_semak(tiada_scroll and semua_tersembunyi and butang.disabled,
-		"a1: tiada ScrollContainer; tanpa Mining Ship -> 5 kad tersembunyi, butang mati")
+	butang.pressed.emit()
+	await get_tree().process_frame
+	_semak(tiada_scroll and semua_tersembunyi and butang.disabled \
+		and popup_sah != null and not popup_sah.visible,
+		"a1: tiada ScrollContainer; tanpa Mining Ship -> 5 kad tersembunyi, butang mati dan tiada popup")
 
 	# --- A2: dengan Mining Ship -> 5 kad dalam 2 halaman (4 + 1 kad) ---
 	var kapal: Node2D = _buat_kapal(kilang.global_position)
@@ -412,7 +419,7 @@ func _jalan() -> void:
 			kos_naik_ok = false
 	_semak(kos_naik_ok, "c1: kos bahan setiap upgrade naik ikut level 1 -> 10; Level 10 tiada kos lagi")
 
-	# --- C2: beli Level 1 setiap upgrade melalui kad + butang Level Up ---
+	# --- C2: beli Level 1 setiap upgrade melalui kad + butang Upgrade + popup pengesahan ---
 	for i in 5:
 		var kad: Dictionary = kad_list[i]
 		var panel: PanelContainer = _papar_kad(kilang, i)
@@ -430,14 +437,58 @@ func _jalan() -> void:
 		await get_tree().process_frame
 		var peta1: Dictionary = _peta_kos(kad)
 		_semak(peta1 == _peta_dari_tiga(KOS_L1[i]) and status.text == "Ready" \
-			and not butang.disabled and butang.text == "Level Up",
-			"c3%d: %s Level 1 -> kos betul, status Ready, butang Level Up aktif" % [i + 1, NAMA[i]])
+			and not butang.disabled and butang.text == "Upgrade",
+			"c3%d: %s Level 1 -> kos betul, status Ready, butang Upgrade aktif" % [i + 1, NAMA[i]])
 		butang.pressed.emit()
 		await get_tree().process_frame
 		await get_tree().process_frame
+		var p_tajuk: Label = _cari_nod(popup_sah, "TajukPengesahan") as Label
+		var p_level: Label = _cari_nod(popup_sah, "LevelPengesahan") as Label
+		var p_kos: Label = _cari_nod(popup_sah, "KosPengesahan") as Label
+		var p_latar: ColorRect = _cari_nod(popup_sah, "LatarPopupPengesahan") as ColorRect
+		var sah_teks: String = "Lv 0/10 \u2192 Lv 1/10"
+		var kos_teks_ok: bool = p_kos != null \
+			and p_kos.text.contains("Materials to deduct") \
+			and p_kos.text.contains("Steel x %d" % KOS_L1[i][0]) \
+			and p_kos.text.contains("Raw Silica x %d" % KOS_L1[i][1]) \
+			and p_kos.text.contains("Meteorite Ice x %d" % KOS_L1[i][2])
+		var popup_ok: bool = popup_sah != null and popup_sah.visible \
+			and p_tajuk != null and p_tajuk.text == NAMA[i] \
+			and p_level != null and p_level.text == sah_teks \
+			and kos_teks_ok \
+			and not (popup_sah is PanelContainer) and not (popup_sah is Panel) \
+			and not _ada_nod_kotak(popup_sah) \
+			and p_latar != null and p_latar.color.a >= 0.999 \
+			and btn_sah != null and btn_sah.text == "Upgrade" \
+			and btn_batal != null and btn_batal.text == "Cancel" \
+			and int(kapal.call("level_upgrade", ID[i])) == 0 \
+			and inv.bilangan_item("item_0009") == KOS_L1[i][0] \
+			and inv.bilangan_item("item_0003") == KOS_L1[i][1] \
+			and inv.bilangan_item("item_0002") == KOS_L1[i][2]
+		_semak(popup_ok, "c3b%d: tekan Upgrade -> popup pengesahan %s, %s, kos betul, belum tolak bahan"
+			% [i + 1, NAMA[i], sah_teks])
+		if i == 0:
+			# Cancel: tiada bahan ditolak dan level kekal.
+			btn_batal.pressed.emit()
+			await get_tree().process_frame
+			_semak(not popup_sah.visible \
+				and int(kapal.call("level_upgrade", ID[i])) == 0 \
+				and inv.bilangan_item("item_0009") == KOS_L1[i][0] \
+				and inv.bilangan_item("item_0003") == KOS_L1[i][1] \
+				and inv.bilangan_item("item_0002") == KOS_L1[i][2],
+				"c3c: Cancel -> popup tutup, bahan tidak ditolak dan level kekal 0")
+			butang.pressed.emit()
+			await get_tree().process_frame
+			await get_tree().process_frame
+		_semak(popup_sah.visible, "c3d%d: popup pengesahan boleh dibuka semula" % [i + 1])
+		btn_sah.pressed.emit()
+		await get_tree().process_frame
+		await get_tree().process_frame
 		_semak(int(kapal.call("level_upgrade", ID[i])) == 1 and label_level.text == "Lv 1/10" \
-			and status.text == "Upgraded" and butang.disabled,
-			"c4%d: beli %s -> Level 1 (Lv 1/10), status Upgraded, butang mati" % [i + 1, NAMA[i]])
+			and status.text == "Upgraded" and butang.disabled and not popup_sah.visible \
+			and inv.bilangan_item("item_0009") == 0,
+			"c4%d: sahkan Upgrade %s -> bahan ditolak, Level 1 (Lv 1/10), status Upgraded, butang mati"
+			% [i + 1, NAMA[i]])
 		# Kos Level 2 mesti lebih tinggi dan sepadan dengan jadual.
 		_set_bahan(999, 999, 999)
 		kilang.call("_segarkan_menu")
@@ -448,8 +499,8 @@ func _jalan() -> void:
 			if int(peta2[nama_b]) <= int(KOS_L1[i][["Steel", "Raw Silica", "Meteorite Ice"].find(nama_b)]):
 				kos2_ok = false
 		_semak(kos2_ok and status.text == "Ready" and not butang.disabled \
-			and butang.text == "Level Up",
-			"c5%d: selepas Level 1, %s papar kos Level 2 yang lebih tinggi dan butang Level Up aktif"
+			and butang.text == "Upgrade",
+			"c5%d: selepas Level 1, %s papar kos Level 2 yang lebih tinggi dan butang Upgrade aktif"
 			% [i + 1, NAMA[i]])
 		# Reinforced Drill: beli Level 2 untuk ujian level dalam popup/simpanan.
 		if i == 0:
@@ -458,10 +509,14 @@ func _jalan() -> void:
 			await get_tree().process_frame
 			butang.pressed.emit()
 			await get_tree().process_frame
+			_semak(popup_sah.visible and p_level != null and p_level.text == "Lv 1/10 \u2192 Lv 2/10",
+				"c6: tekan Upgrade Level 2 -> popup pengesahan tunjuk Lv 1/10 \u2192 Lv 2/10")
+			btn_sah.pressed.emit()
+			await get_tree().process_frame
 			await get_tree().process_frame
 			_semak(int(kapal.call("level_upgrade", "gerudi")) == 2 \
 				and label_level.text == "Lv 2/10",
-				"c6: beli Level 2 Reinforced Drill -> Lv 2/10")
+				"c6b: sahkan Level 2 Reinforced Drill -> Lv 2/10")
 		_set_bahan(0, 0, 0)
 		kilang.call("_segarkan_menu")
 		await get_tree().process_frame
@@ -695,10 +750,13 @@ func _jalan() -> void:
 	for baris in kad0["bahan"]:
 		if (baris["baris"] as Control).visible:
 			kos_tersembunyi = false
+	butang.pressed.emit()
+	await get_tree().process_frame
 	_semak((kad0["level"] as Label).text == "Lv 10/10" \
 		and (kad0["status"] as Label).text == "Max Level" \
-		and butang.disabled and kos_tersembunyi,
-		"e7: Level 10 -> kad Lv 10/10, status Max Level, tiada kos lagi, butang mati")
+		and butang.disabled and butang.text == "Upgrade" and kos_tersembunyi \
+		and not popup_sah.visible,
+		"e7: Level 10 -> kad Lv 10/10, status Max Level, tiada kos lagi, butang mati dan tiada popup")
 	_klik_kad(panel0)
 	await get_tree().process_frame
 	await get_tree().process_frame

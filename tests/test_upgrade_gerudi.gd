@@ -240,8 +240,8 @@ func _jalan() -> void:
 		"u9: kos upgrade Steel 10, Raw Silica 6, Meteorite Ice 2 (%s)" % str(label_map))
 	var status_u: Label = kad_u["status"]
 	_semak(status_u.text == "Ready" and status_u.get_theme_color("font_color").is_equal_approx(WARNA_CUKUP)
-		and not butang.disabled and butang.text == "Level Up",
-		"u10: bahan cukup -> status Ready dan butang Level Up aktif")
+		and not butang.disabled and butang.text == "Upgrade",
+		"u10: bahan cukup -> status Ready dan butang Upgrade aktif")
 
 	# Bahan kurang sedikit: masih mati.
 	_set_bahan(9, 6, 2)
@@ -252,17 +252,25 @@ func _jalan() -> void:
 		"u11: bahan kurang -> butang Upgrade mati dan status merah")
 	butang.pressed.emit()
 	await get_tree().process_frame
-	_semak(not bool(lombong.call("sudah_upgrade_gerudi")),
-		"u12: bahan kurang tidak membeli upgrade")
+	var popup_sah: Control = kilang.get("_popup_pengesahan")
+	_semak(not bool(lombong.call("sudah_upgrade_gerudi")) \
+		and (popup_sah == null or not popup_sah.visible),
+		"u12: bahan kurang -> butang mati tidak buka popup pengesahan dan tidak membeli upgrade")
 
-	# Beli upgrade.
+	# Beli upgrade: tekan Upgrade -> popup pengesahan -> tekan Upgrade dalam popup.
 	_set_bahan(10, 6, 2)
 	kilang.call("_segarkan_menu")
 	await get_tree().process_frame
 	butang.pressed.emit()
 	await get_tree().process_frame
-	_semak(bool(lombong.call("sudah_upgrade_gerudi")),
-		"u13: tekan Upgrade -> Mining Ship ditanda sudah di-upgrade")
+	var sah_tampil: bool = popup_sah != null and popup_sah.visible \
+		and not bool(lombong.call("sudah_upgrade_gerudi"))
+	_semak(sah_tampil, "u12b: tekan Upgrade -> popup pengesahan keluar dahulu, belum beli")
+	(kilang.get("_butang_sah_pengesahan") as Button).pressed.emit()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_semak(bool(lombong.call("sudah_upgrade_gerudi")) and not popup_sah.visible,
+		"u13: sahkan Upgrade -> Mining Ship ditanda sudah di-upgrade")
 	_semak(inv.bilangan_item("item_0009") == 0 and inv.bilangan_item("item_0003") == 0
 		and inv.bilangan_item("item_0002") == 0,
 		"u14: bahan upgrade ditolak (Steel 0, Raw Silica 0, Ice 0)")
