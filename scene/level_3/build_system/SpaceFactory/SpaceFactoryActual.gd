@@ -105,14 +105,14 @@ const BLUEPRINT: Array[Dictionary] = [
 				"scene_path": "res://scene/Item/0009Steel/Steel.tscn",
 			},
 			{
-				"id": "item_0002", "nama": "Meteorite Ice", "diperlukan": 4,
-				"ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png",
-				"scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn",
-			},
-			{
 				"id": "item_0003", "nama": "Raw Silica", "diperlukan": 12,
 				"ikon": "res://scene/Item/0003RawSilica/Image_495.png",
 				"scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn",
+			},
+			{
+				"id": "item_0002", "nama": "Meteorite Ice", "diperlukan": 4,
+				"ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png",
+				"scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn",
 			},
 		],
 	},
@@ -606,8 +606,9 @@ func _bina_kad(susun: VBoxContainer, indeks: int) -> void:
 	baris_atas.add_child(label_status)
 
 	# Jadual bahan dua lajur. Setiap lajur sama lebar (EXPAND_FILL) dengan
-	# jarak sela tetap 8 px. Bahan diisi baris demi baris: bahan 0 di kiri
-	# baris 1, bahan 1 di kanan baris 1, bahan 2 di kiri baris 2.
+	# jarak sela tetap 8 px. Dua bahan pertama sentiasa di lajur KIRI bertindih
+	# atas-bawah (baris 1 dan baris 2). Lajur kanan kosong selagi kad hanya
+	# ada dua bahan; bahan ketiga dan seterusnya masuk lajur kanan.
 	var jadual := HBoxContainer.new()
 	jadual.name = "JadualBahan"
 	jadual.add_theme_constant_override("separation", 8)
@@ -634,7 +635,8 @@ func _bina_kad(susun: VBoxContainer, indeks: int) -> void:
 		baris.name = "Bahan" + str(data["nama"]).replace(" ", "")
 		baris.add_theme_constant_override("separation", 3)
 		baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lajur[j % 2].add_child(baris)
+		var lajur_ke: int = 0 if j < 2 else 1
+		lajur[lajur_ke].add_child(baris)
 
 		var ikon_bahan := TextureRect.new()
 		ikon_bahan.custom_minimum_size = Vector2(SAIZ_IKON_BAHAN, SAIZ_IKON_BAHAN)

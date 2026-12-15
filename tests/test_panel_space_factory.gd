@@ -200,6 +200,29 @@ func _jalan() -> void:
 	_semak(rs.position.x >= kk.position.x - 0.5 and ri.end.x <= kn.end.x + 0.5,
 		"j7: lajur kiri dan kanan tinggal dalam kad tanpa terpotong")
 
+	# 6b) Kad Small (2 bahan): kedua-dua bahan di lajur kiri (baris 1, baris 2),
+	# lajur kanan kosong.
+	var panel_s: PanelContainer = panel0
+	var kolum_kiri_s: VBoxContainer = panel_s.find_child("LajurKiri", true, false) as VBoxContainer
+	var kolum_kanan_s: VBoxContainer = panel_s.find_child("LajurKanan", true, false) as VBoxContainer
+	var row_steel_s: HBoxContainer = panel_s.find_child("BahanSteel", true, false) as HBoxContainer
+	var row_raw_s: HBoxContainer = panel_s.find_child("BahanRawSilica", true, false) as HBoxContainer
+	_semak(kolum_kiri_s != null and kolum_kanan_s != null,
+		"j8: kad Small ada lajur kiri dan kanan")
+	_semak(kolum_kiri_s.get_child_count() == 2 and kolum_kanan_s.get_child_count() == 0,
+		"j9: kad Small ada tepat 2 baris bahan di lajur kiri, lajur kanan kosong (%d, %d)"
+		% [kolum_kiri_s.get_child_count(), kolum_kanan_s.get_child_count()])
+	var rss: Rect2 = row_steel_s.get_global_rect()
+	var rrs: Rect2 = row_raw_s.get_global_rect()
+	print("UKURAN baris Small: Steel=%s RawSilica=%s" % [rss, rrs])
+	_semak(row_steel_s.get_parent() == kolum_kiri_s and row_raw_s.get_parent() == kolum_kiri_s,
+		"j10: Steel dan Raw Silica kedua-duanya dalam lajur kiri")
+	_semak(absf(rss.position.x - rrs.position.x) <= 0.5 and rrs.position.y > rss.end.y,
+		"j11: Raw Silica baris 2 sejajar di bawah Steel, bukan di sebelah kanan (x %.1f = %.1f, y %.1f > %.1f)"
+		% [rrs.position.x, rss.position.x, rrs.position.y, rss.end.y])
+	_semak(rrs.position.x < row_ice.get_global_rect().position.x - 10.0,
+		"j12: lajur kanan kad Small di sebelah kanan lajur kiri tetapi tiada bahan")
+
 	# 7) Status bahan merah bila tak cukup, Craft disabled.
 	var status0: Label = kad0["status"]
 	var status1: Label = kad1["status"]
