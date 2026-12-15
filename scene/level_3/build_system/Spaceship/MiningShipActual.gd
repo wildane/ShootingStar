@@ -232,6 +232,10 @@ func _ready() -> void:
 	_badan.add_child(_gerudi)
 
 
+func jenis_kapal() -> String:
+	return "kapal_lombong"
+
+
 func _tekstur_kapal() -> Texture2D:
 	return TEKSTUR_LOMBONG
 

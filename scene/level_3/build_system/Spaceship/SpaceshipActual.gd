@@ -167,9 +167,6 @@ class MenaraRailgun:
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
 ## Sprite kapal rosak: lubang, retak, asap dan api kecil. Digunakan bila HP 0.
 const TEKSTUR_ROSAK := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual_rosak.png")
-## Animasi baiki, sama yang dipakai repair perabot dan dinding.
-const ANIMASI_BAIKI := preload("res://scene/level_3/build_system/AnimasiBaiki.gd")
-const IKON_REPAIR: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_repair.png")
 const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 
 @export_group("Pergerakan Kapal")
@@ -319,7 +316,6 @@ const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
 const WARNA_INVENTORI := Color(0.37, 0.83, 1.0)
-const WARNA_REPAIR := Color(0.55, 0.92, 0.55)
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
 ## Saiz ikon HP/tenaga pada skrin (px), sama dengan kotak ikon butang lain.
@@ -338,8 +334,6 @@ var tenaga: float = 0.0
 var _rosak: bool = false
 ## Masa kapal sudah berhenti (untuk pemulihan tenaga).
 var _masa_rehat: float = 0.0
-## true semasa animasi baiki kapal berjalan.
-var _membaiki: bool = false
 ## Keadaan rosak terakhir yang dilukis pada butang (untuk kemas kini UI).
 var _ui_rosak: bool = false
 var _baris_hp: Control = null
@@ -618,12 +612,10 @@ func _segarkan_butang() -> void:
 	_ui_dalam_lain = _pemain_dalam_kapal_lain()
 	if _butang_board != null and is_instance_valid(_butang_board):
 		if _rosak:
-			# Kapal rosak: butang naik bertukar jadi butang repair, dan hanya
-			# muncul bila pemain dekat dan tiada kapal lain yang dipandu.
-			_butang_board.visible = _ui_dekat and not _pemain_dalam_kapal_lain()
-			_butang_board.icon = IKON_REPAIR
-			_letak_gaya(_butang_board, WARNA_REPAIR, not _membaiki)
-			_butang_board.disabled = _membaiki
+			# Kapal rosak: tiada butang repair pada kapal. Kapal hanya boleh
+			# dibaiki di Space Factory melalui tab Repair.
+			_butang_board.visible = false
+			_butang_board.disabled = true
 		else:
 			# Hanya kapal TERDEKAT tunjuk butang Board, supaya dua kapal
 			# berdekatan tidak bertindih butang dan ikon ikut kapal terdekat.
@@ -887,9 +879,8 @@ func _dalam_badan_kapal(pos_skrin: Vector2) -> bool:
 
 # Butang ikon yang sama untuk naik dan keluar.
 func _togol_board() -> void:
-	# Kapal rosak: butang ini ialah butang repair, bukan butang naik.
+	# Kapal rosak tidak boleh dinaiki atau dibaiki dari sini.
 	if _rosak:
-		_mula_baiki_kapal()
 		return
 	if _dipandu:
 		_keluar()
@@ -897,39 +888,26 @@ func _togol_board() -> void:
 		_naik()
 
 # ----------------------------------------------------------
-# BAIKI KAPAL ROSAK
+# BAIKI KAPAL (HANYA MELALUI SPACE FACTORY)
 # ----------------------------------------------------------
-# Animasi sama dengan repair perabot/dinding: AnimasiBaiki.gd (bar kemajuan
-# 0.9 saat + bunyi sepana). HP hanya pulih selepas animasi tamat. Repair
-# dinding tidak menyekat gerakan pemain, jadi repair kapal juga tidak.
-func _mula_baiki_kapal() -> void:
-	if not _rosak or _membaiki:
-		return
-	if not _dekat_pemain():
-		return
-	_membaiki = true
-	_segarkan_butang()
-	var animasi = ANIMASI_BAIKI.new()
-	animasi.name = "AnimasiBaiki"
-	animasi.position = Vector2(0.0, -22.0)
-	add_child(animasi)
-	animasi.selesai.connect(_selesai_baiki_kapal)
+## ID blueprint kapal ini. Kapal lombong menukar nilai ini kepada "kapal_lombong".
+func jenis_kapal() -> String:
+	return "kapal_kecil"
 
-func _selesai_baiki_kapal() -> void:
-	_membaiki = false
-	hp = hp_maks
-	_rosak = false
-	if _sprite != null and is_instance_valid(_sprite):
-		_sprite.texture = _tekstur_kapal()
-	if _badan != null and is_instance_valid(_badan):
-		_badan.modulate = Color.WHITE
-	_railgun_aktif = true
-	for menara in _menara:
-		if is_instance_valid(menara):
-			menara.set_aktif(true)
+## Kapal rosak atau HP kurang daripada HP maksimum?
+func perlu_baiki() -> bool:
+	return _rosak or hp < hp_maks - 0.001
+
+## Pulihkan kapal sepenuhnya: HP penuh, PNG normal dan tidak rosak lagi.
+## Hanya dipanggil oleh panel Repair Space Factory (atau cheat/ujian).
+func baiki_penuh() -> void:
+	_pulihkan_penuh()
 	_kemas_kini_status()
 	_segarkan_butang()
-	Sfx.mainkan_di("baiki_siap", global_position, -3.0)
+
+## Nama lama untuk ujian sedia ada; kini hanya memulihkan kapal penuh.
+func _selesai_baiki_kapal() -> void:
+	baiki_penuh()
 
 # Hidup/matikan rail gun. Bila mati, menara tidak menyala dan tidak menembak.
 func _togol_railgun() -> void:

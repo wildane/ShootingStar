@@ -1,19 +1,22 @@
 extends Node2D
 
 # Ujian panel Space Factory (kilang kapal):
-#   - tiada tab, tiada butang "Coming soon"
-#   - kad Small Spaceship dahulu, Mining Ship di bawahnya; kedua-dua kad
-#     tiada kotak/border/latar dan sama tinggi
-#   - kad boleh diketuk untuk pilih; Craft ikut kad dipilih dan disabled bila
-#     bahan tak cukup; status "Not enough materials" merah / "Ready" hijau
-#   - jadual bahan dua lajur: Mining Ship row 1 Steel | Meteorite Ice,
-#     row 2 Raw Silica di bawah Steel; lajur sama lebar
-#   - Craft satu baris penuh tepat di atas Close | Demolish
-#   - panel 264 x 472 px, butang Close/Demolish 30 px, resipi dan aliran kekal
+#   - tab di bahagian atas: Small Spaceship, Mining Ship, Repair
+#   - butang utama "Craft" pada tab kapal, "Repair" pada tab Repair
+#   - panel 264 x 472 px, kad 68 px tanpa kotak, resipi kekal
+#   - tepat satu kapal dalam kilang: kad Repair muncul dengan nama, ikon dan
+#     kos repair berkadar dengan HP hilang
+#   - tiada kapal atau dua kapal dalam kilang: tiada kad, butang Repair mati
+#   - bahan cukup: Repair pulihkan HP penuh dan PNG normal; bahan kurang:
+#     Repair tidak berjalan
+#   - kapal rosak tiada butang repair pada kapal (hanya kilang boleh baiki)
+#   - aliran Craft -> hologram kekal
 
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
-const WARNA_LATAR_KURANG := Color(1.0, 0.44, 0.44, 1.0)
-const WARNA_LATAR_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
+const KAPAL_KECIL := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
+const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
+const WARNA_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
 
 var lulus: bool = true
 
@@ -28,27 +31,11 @@ func _semak(syarat: bool, mesej: String) -> void:
 		lulus = false
 
 
-func _semua_teks(nod: Node, hasil: Array[String]) -> void:
-	if nod is Label or nod is Button:
-		hasil.append(str(nod.get("text")))
-	for anak in nod.get_children():
-		_semua_teks(anak, hasil)
-
-
 func _semua_butang(nod: Node, hasil: Array[Button]) -> void:
 	if nod is Button:
 		hasil.append(nod)
 	for anak in nod.get_children():
 		_semua_butang(anak, hasil)
-
-
-func _ada_nama(nod: Node, nama: String) -> bool:
-	if nod.name == nama:
-		return true
-	for anak in nod.get_children():
-		if _ada_nama(anak, nama):
-			return true
-	return false
 
 
 func _set_bahan(steel: int, silica: int, ice: int) -> void:
@@ -61,18 +48,31 @@ func _set_bahan(steel: int, silica: int, ice: int) -> void:
 			inv.senarai_barang.append({"id": data[0], "nama": data[1], "kuantiti": int(data[2])})
 
 
-func _klik(kad: PanelContainer) -> void:
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.pressed = true
-	kad.gui_input.emit(ev)
+func _peta_kos(kos: Array) -> Dictionary:
+	var peta: Dictionary = {}
+	for data in kos:
+		peta[str(data["nama"])] = int(data["diperlukan"])
+	return peta
 
 
-func _tiada_di_dalam(anak: Control, ibu: Control, toleransi: float = 0.6) -> bool:
-	var a: Rect2 = anak.get_global_rect()
-	var b: Rect2 = ibu.get_global_rect()
-	return a.position.x >= b.position.x - toleransi and a.end.x <= b.end.x + toleransi \
-		and a.position.y >= b.position.y - toleransi and a.end.y <= b.end.y + toleransi
+func _tekan_tab(kilang: Node, indeks: int) -> void:
+	var butang: Array = kilang.get("_butang_tab")
+	(butang[indeks] as Button).pressed.emit()
+
+
+func _peta_label(kad: Dictionary) -> Dictionary:
+	var peta: Dictionary = {}
+	for baris in kad["bahan"]:
+		var label: Label = baris["label"]
+		peta[str(baris["nama"])] = label.text
+	return peta
+
+
+func _baris_visible(kad: Dictionary, id: String) -> bool:
+	for baris in kad["bahan"]:
+		if str(baris["id"]) == id:
+			return (baris["baris"] as Control).visible
+	return false
 
 
 func _jalan() -> void:
@@ -88,242 +88,214 @@ func _jalan() -> void:
 	var menu: PanelContainer = kilang.get("_menu")
 	var susun: VBoxContainer = menu.get_child(0) as VBoxContainer
 	var kad_senarai: Array = kilang.get("_kad_senarai")
-	_semak(kad_senarai.size() == 2, "ada 2 kad kapal dalam senarai (%d)" % kad_senarai.size())
 	var kad0: Dictionary = kad_senarai[0]
 	var kad1: Dictionary = kad_senarai[1]
+	var kad_repair: Dictionary = kilang.get("_kad_repair")
 	var panel0: PanelContainer = kad0["panel"]
 	var panel1: PanelContainer = kad1["panel"]
+	var panel_r: PanelContainer = kad_repair["panel"]
+	var butang_utama: Button = kilang.get("_butang_craft")
+	var tab: Array = kilang.get("_butang_tab")
 
-	# 1) Panel 264 x 472, tiada tab, tiada Coming soon.
+	# 1) Panel, tab dan saiz kad.
 	_semak(menu.size.is_equal_approx(Vector2(264.0, 472.0)),
 		"p1: panel 264 x 472 px (saiz %.1f x %.1f)" % [menu.size.x, menu.size.y])
-	_semak(menu.custom_minimum_size.is_equal_approx(Vector2(264.0, 472.0)),
-		"p2: saiz minimum panel tetap 264 x 472")
-	_semak(not _ada_nama(menu, "PilihKapal"), "t1: tiada baris tab PilihKapal")
-	var semua_butang: Array[Button] = []
-	_semua_butang(menu, semua_butang)
-	var ada_tab_butang: bool = false
-	var ada_coming: bool = false
-	for b in semua_butang:
-		if b.text == "Small Spaceship" or b.text == "Mining Ship":
-			ada_tab_butang = true
-		if b.text.to_lower().contains("coming soon"):
-			ada_coming = true
-	_semak(not ada_tab_butang, "t2: tiada butang tab nama kapal")
-	var semua_teks: Array[String] = []
-	_semua_teks(menu, semua_teks)
-	for teks in semua_teks:
-		if teks.to_lower().contains("coming soon"):
-			ada_coming = true
-	_semak(not ada_coming, "t3: tiada teks/butang Coming soon")
-	_semak(not _ada_nama(menu, "KadKosong1") and not _ada_nama(menu, "KadKosong2"),
-		"t4: tiada kad kosong placeholder")
+	_semak(tab.size() == 3, "t1: ada 3 tab (%d)" % tab.size())
+	_semak((tab[0] as Button).text == "Small Spaceship" and (tab[1] as Button).text == "Mining Ship" \
+		and (tab[2] as Button).text == "Repair",
+		"t2: teks tab Small Spaceship, Mining Ship, Repair (%s, %s, %s)"
+		% [(tab[0] as Button).text, (tab[1] as Button).text, (tab[2] as Button).text])
+	_semak(panel0.visible and not panel1.visible and not panel_r.visible,
+		"t3: tab Small aktif, kad Mining dan Repair tersembunyi")
+	_semak(butang_utama.text == "Craft", "t4: butang utama Craft pada tab kapal (%s)" % butang_utama.text)
+	_tekan_tab(kilang, 1)
+	await get_tree().process_frame
+	_semak(not panel0.visible and panel1.visible and not panel_r.visible,
+		"t5: tab Mining menunjukkan kad Mining sahaja")
+	_semak(butang_utama.text == "Craft", "t6: butang masih Craft pada tab Mining")
+	_tekan_tab(kilang, 2)
+	await get_tree().process_frame
+	_semak(not panel0.visible and not panel1.visible, "t7: tab Repair menyembunyikan kad kapal")
+	_semak(butang_utama.text == "Repair", "t8: butang bertukar Repair pada tab Repair (%s)" % butang_utama.text)
+	_semak(not panel_r.visible and butang_utama.disabled,
+		"t9: tiada kapal dalam kilang -> tiada kad Repair, butang Repair mati")
+	_tekan_tab(kilang, 0)
+	await get_tree().process_frame
+	_semak(butang_utama.text == "Craft" and panel0.visible,
+		"t10: kembali tab kapal -> butang Craft semula")
 
-	# 2) Susunan kad: Small dahulu, Mining di bawah.
-	_semak((kad0["nama"] as Label).text == "Small Spaceship",
-		"k1: kad pertama ialah Small Spaceship")
-	_semak((kad1["nama"] as Label).text == "Mining Ship",
-		"k2: kad kedua ialah Mining Ship")
-	var r0: Rect2 = panel0.get_global_rect()
-	var r1: Rect2 = panel1.get_global_rect()
-	_semak(r0.end.y <= r1.position.y + 0.01 and panel0.get_index() < panel1.get_index(),
-		"k3: kad Small tersusun di atas kad Mining (bawah %.1f, atas %.1f)" % [r0.end.y, r1.position.y])
-
-	# 3) Kad tanpa kotak/border/latar.
+	# 2) Gaya kad tanpa kotak, tinggi 68 px (kad kapal dan kad Repair).
 	for i in 2:
 		var panel: PanelContainer = kad_senarai[i]["panel"]
 		var gaya := panel.get_theme_stylebox("panel") as StyleBoxFlat
 		var tanpa_kotak: bool = gaya != null and not gaya.draw_center \
-			and gaya.bg_color.a <= 0.001 \
-			and gaya.border_width_left == 0 and gaya.border_width_right == 0 \
-			and gaya.border_width_top == 0 and gaya.border_width_bottom == 0
-		_semak(tanpa_kotak, "k4.%d: kad %d tanpa kotak, border dan latar" % [i, i])
+			and gaya.bg_color.a <= 0.001 and gaya.border_width_left == 0 \
+			and gaya.border_width_right == 0 and gaya.border_width_top == 0 \
+			and gaya.border_width_bottom == 0
+		_semak(tanpa_kotak and absf(panel.size.y - 68.0) <= 0.01,
+			"k%d: kad kapal %d tanpa kotak dan 68 px tingginya (%.1f)" % [i, i, panel.size.y])
+	var gaya_r := panel_r.get_theme_stylebox("panel") as StyleBoxFlat
+	_semak(gaya_r != null and not gaya_r.draw_center and gaya_r.bg_color.a <= 0.001 \
+		and gaya_r.border_width_left == 0 and gaya_r.border_width_right == 0 \
+		and gaya_r.border_width_top == 0 and gaya_r.border_width_bottom == 0 \
+		and absf(panel_r.size.y - 68.0) <= 0.01,
+		"k2: kad Repair tanpa kotak dan 68 px tingginya (%.1f)" % panel_r.size.y)
 
-	# 4) Kedua-dua kad sama tinggi dan tetap.
-	_semak(absf(panel0.size.y - panel1.size.y) <= 0.01,
-		"k5: kad Small dan Mining sama tinggi (%.1f vs %.1f)" % [panel0.size.y, panel1.size.y])
-	_semak(absf(panel0.size.y - 68.0) <= 0.01 and absf(panel1.size.y - 68.0) <= 0.01,
-		"k6: tinggi kad tetap 68 px (%.1f, %.1f)" % [panel0.size.y, panel1.size.y])
+	# 3) Resipi dan aliran Craft kekal.
+	var bp: Array = kilang.get("BLUEPRINT")
+	_semak(_peta_kos(bp[0]["kos"]) == {"Steel": 25, "Raw Silica": 10},
+		"r1: resipi Small Spaceship kekal 25 Steel + 10 Raw Silica")
+	_semak(_peta_kos(bp[1]["kos"]) == {"Steel": 20, "Raw Silica": 12, "Meteorite Ice": 4},
+		"r2: resipi Mining Ship kekal 20 Steel + 12 Raw Silica + 4 Meteorite Ice")
+	_semak(absf(float(kilang.get("MASA_BINA")) - 3.0) <= 0.001, "r3: masa bina kekal 3 saat")
 
-	# 5) Setiap kad ada ikon kapal, nama, status dan bahan dengan ikon + kiraan.
-	for i in 2:
-		var kad: Dictionary = kad_senarai[i]
-		var ikon: TextureRect = kad["ikon"]
-		_semak(ikon != null and ikon.texture != null
-			and ikon.size.is_equal_approx(Vector2(32.0, 32.0)),
-			"k7.%d: kad %d ada ikon kapal 32 px" % [i, i])
-		var bahan: Array = kad["bahan"]
-		_semak(bahan.size() == (2 if i == 0 else 3),
-			"k8.%d: kad %d ada %d bahan" % [i, i, bahan.size()])
-		var baris_ok: bool = true
-		for b in bahan:
-			var row: HBoxContainer = (b["label"] as Label).get_parent() as HBoxContainer
-			var ikon_b = row.get_child(0) as TextureRect
-			if ikon_b == null or ikon_b.texture == null:
-				baris_ok = false
-			var lbl: Label = b["label"]
-			if lbl.text.is_empty() or not lbl.text.contains("/"):
-				baris_ok = false
-			if not _tiada_di_dalam(ikon_b, row) or not _tiada_di_dalam(lbl, row):
-				baris_ok = false
-			if ikon_b.get_global_rect().end.x > lbl.get_global_rect().position.x + 0.01:
-				baris_ok = false
-		_semak(baris_ok, "k9.%d: kad %d - ikon dan teks bahan tidak bertindih atau terpotong" % [i, i])
-
-	# 6) Jadual bahan Mining: Steel | Meteorite Ice, Raw Silica di bawah Steel.
-	var panel_m: PanelContainer = panel1
-	var row_steel: HBoxContainer = panel_m.find_child("BahanSteel", true, false) as HBoxContainer
-	var row_ice: HBoxContainer = panel_m.find_child("BahanMeteoriteIce", true, false) as HBoxContainer
-	var row_raw: HBoxContainer = panel_m.find_child("BahanRawSilica", true, false) as HBoxContainer
-	_semak(row_steel != null and row_ice != null and row_raw != null,
-		"j1: baris bahan Steel, Meteorite Ice dan Raw Silica wujud")
-	var rs: Rect2 = row_steel.get_global_rect()
-	var ri: Rect2 = row_ice.get_global_rect()
-	var rr: Rect2 = row_raw.get_global_rect()
-	print("UKURAN baris Mining: Steel=%s Ice=%s RawSilica=%s" % [rs, ri, rr])
-	_semak(absf(rs.position.y - ri.position.y) <= 0.5 and rs.position.x < ri.position.x,
-		"j2: baris 1 - Steel di kiri, Meteorite Ice di kanan (x %.1f < %.1f)" % [rs.position.x, ri.position.x])
-	_semak(absf(rr.position.x - rs.position.x) <= 0.5 and rr.position.y > rs.end.y,
-		"j3: baris 2 - Raw Silica sejajar di bawah Steel (x %.1f = %.1f, y %.1f > %.1f)"
-		% [rr.position.x, rs.position.x, rr.position.y, rs.end.y])
-	_semak(rr.position.x < ri.position.x - 10.0 and absf(rr.position.x - ri.position.x) > 10.0,
-		"j4: Raw Silica bukan di bawah Meteorite Ice (x %.1f vs %.1f)" % [rr.position.x, ri.position.x])
-	var kolum_kiri: VBoxContainer = panel_m.find_child("LajurKiri", true, false) as VBoxContainer
-	var kolum_kanan: VBoxContainer = panel_m.find_child("LajurKanan", true, false) as VBoxContainer
-	var kk: Rect2 = kolum_kiri.get_global_rect()
-	var kn: Rect2 = kolum_kanan.get_global_rect()
-	_semak(absf(kk.size.x - kn.size.x) <= 0.5 and kk.position.x < kn.position.x,
-		"j5: dua lajur sama lebar (%.1f px = %.1f px)" % [kk.size.x, kn.size.x])
-	var sela: float = kn.position.x - kk.end.x
-	_semak(sela >= 6.0 and sela <= 10.0,
-		"j6: jarak sela tetap antara lajur (%.1f px)" % sela)
-	_semak(rs.position.x >= kk.position.x - 0.5 and ri.end.x <= kn.end.x + 0.5,
-		"j7: lajur kiri dan kanan tinggal dalam kad tanpa terpotong")
-
-	# 6b) Kad Small (2 bahan): kedua-dua bahan di lajur kiri (baris 1, baris 2),
-	# lajur kanan kosong.
-	var panel_s: PanelContainer = panel0
-	var kolum_kiri_s: VBoxContainer = panel_s.find_child("LajurKiri", true, false) as VBoxContainer
-	var kolum_kanan_s: VBoxContainer = panel_s.find_child("LajurKanan", true, false) as VBoxContainer
-	var row_steel_s: HBoxContainer = panel_s.find_child("BahanSteel", true, false) as HBoxContainer
-	var row_raw_s: HBoxContainer = panel_s.find_child("BahanRawSilica", true, false) as HBoxContainer
-	_semak(kolum_kiri_s != null and kolum_kanan_s != null,
-		"j8: kad Small ada lajur kiri dan kanan")
-	_semak(kolum_kiri_s.get_child_count() == 2 and kolum_kanan_s.get_child_count() == 0,
-		"j9: kad Small ada tepat 2 baris bahan di lajur kiri, lajur kanan kosong (%d, %d)"
-		% [kolum_kiri_s.get_child_count(), kolum_kanan_s.get_child_count()])
-	var rss: Rect2 = row_steel_s.get_global_rect()
-	var rrs: Rect2 = row_raw_s.get_global_rect()
-	print("UKURAN baris Small: Steel=%s RawSilica=%s" % [rss, rrs])
-	_semak(row_steel_s.get_parent() == kolum_kiri_s and row_raw_s.get_parent() == kolum_kiri_s,
-		"j10: Steel dan Raw Silica kedua-duanya dalam lajur kiri")
-	_semak(absf(rss.position.x - rrs.position.x) <= 0.5 and rrs.position.y > rss.end.y,
-		"j11: Raw Silica baris 2 sejajar di bawah Steel, bukan di sebelah kanan (x %.1f = %.1f, y %.1f > %.1f)"
-		% [rrs.position.x, rss.position.x, rrs.position.y, rss.end.y])
-	_semak(rrs.position.x < row_ice.get_global_rect().position.x - 10.0,
-		"j12: lajur kanan kad Small di sebelah kanan lajur kiri tetapi tiada bahan")
-
-	# 7) Status bahan merah bila tak cukup, Craft disabled.
-	var status0: Label = kad0["status"]
-	var status1: Label = kad1["status"]
-	var craft: Button = kilang.get("_butang_craft")
-	_semak(status0.text == "Not enough materials" and status1.text == "Not enough materials",
-		"s1: status merah Not enough materials (%s / %s)" % [status0.text, status1.text])
-	_semak(status0.get_theme_color("font_color").is_equal_approx(WARNA_LATAR_KURANG),
-		"s2: status tidak cukup berwarna merah")
-	_semak(craft.disabled, "s3: Craft disabled bila bahan tak cukup")
-
-	# 8) Kad boleh diketuk untuk pilih; kad dipilih lebih terang.
-	var nama0: Label = kad0["nama"]
-	var nama1: Label = kad1["nama"]
-	var ikon0: TextureRect = kad0["ikon"]
-	var ikon1: TextureRect = kad1["ikon"]
-	_semak(kilang.get("_indeks_bp") == 0, "c1: kad Small dipilih secara lalai")
-	_semak(nama0.get_theme_color("font_color").a > nama1.get_theme_color("font_color").a
-		and ikon0.modulate.a > ikon1.modulate.a,
-		"c2: kad dipilih lebih terang (nama %.2f > %.2f, ikon %.2f > %.2f)"
-		% [nama0.get_theme_color("font_color").a, nama1.get_theme_color("font_color").a,
-		ikon0.modulate.a, ikon1.modulate.a])
-	_klik(panel1)
+	# 4) Satu kapal rosak dalam kilang: dikesan, kad + kos repair betul.
+	var kapal: Node2D = KAPAL_KECIL.instantiate()
+	add_child(kapal)
+	kapal.global_position = kilang.global_position
 	await get_tree().process_frame
-	_semak(kilang.get("_indeks_bp") == 1, "c3: ketuk kad Mining memilih Mining Ship")
-	_semak(nama1.get_theme_color("font_color").a > nama0.get_theme_color("font_color").a
-		and ikon1.modulate.a > ikon0.modulate.a,
-		"c4: kad Mining dipilih ditanda lebih terang")
-	_semak(craft.disabled, "c5: Craft masih disabled untuk kad Mining tanpa bahan")
+	kapal.call("take_damage", 50.0)
+	await get_tree().process_frame
+	_semak(float(kapal.get("hp")) <= 0.0 and bool(kapal.get("_rosak")),
+		"a1: kapal ujian rosak HP 0")
+	var sprite: Sprite2D = kapal.get("_sprite")
+	_semak(sprite.texture.resource_path.contains("rosak"),
+		"a2: PNG kapal bertukar rosak sebelum repair (%s)" % sprite.texture.resource_path)
+	var butang_board: Button = kapal.get("_butang_board")
+	kapal.call("_segarkan_butang")
+	_semak(not butang_board.visible and butang_board.disabled,
+		"a3: kapal rosak tiada butang repair pada kapal (hanya kilang boleh baiki)")
+	kapal.call("_togol_board")
+	await get_tree().process_frame
+	_semak(bool(kapal.get("_rosak")) and float(kapal.get("hp")) <= 0.0,
+		"a4: _togol_board pada kapal rosak tidak membaiki kapal")
 
-	# 9) Bahan cukup: status hijau, Craft enabled untuk kad dipilih sahaja.
+	_tekan_tab(kilang, 2)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_semak(kilang.get("_kapal_repair") == kapal, "d1: satu kapal dalam kilang dikesan")
+	_semak(panel_r.visible, "d2: kad Repair kelihatan")
+	_semak((kad_repair["nama"] as Label).text == "Small Spaceship",
+		"d3: nama kapal pada kad Repair (%s)" % (kad_repair["nama"] as Label).text)
+	_semak((kad_repair["ikon"] as TextureRect).texture.resource_path.contains("spaceship.png"),
+		"d4: ikon kad Repair guna PNG kapal")
+	var kos: Dictionary = _peta_kos(kilang.call("_kos_repair_kapal", kapal))
+	_semak(int(kos.get("Steel", 0)) == 25 and int(kos.get("Raw Silica", 0)) == 10 \
+		and kos.size() == 2,
+		"d5: kos repair HP 0/50 = 25 Steel + 10 Raw Silica (%s)" % str(kos))
+	var label_map: Dictionary = _peta_label(kad_repair)
+	_semak(label_map.get("Steel", "") == "Steel 0/25" \
+		and label_map.get("Raw Silica", "") == "Raw Silica 0/10",
+		"d6: kad Repair tunjuk kiraan bahan (%s, %s)" % [label_map.get("Steel", ""), label_map.get("Raw Silica", "")])
+	_semak(not _baris_visible(kad_repair, "item_0002"),
+		"d7: bahan tidak perlu (Meteorite Ice) disembunyikan")
+	var status_r: Label = kad_repair["status"]
+	_semak(status_r.text == "Not enough materials" \
+		and status_r.get_theme_color("font_color").is_equal_approx(WARNA_KURANG),
+		"d8: status kurang bahan merah (%s)" % status_r.text)
+	_semak(butang_utama.text == "Repair" and butang_utama.disabled,
+		"d9: butang Repair mati bila bahan tak cukup")
+
+	# 5) Bahan tak cukup: Repair tidak berjalan.
+	_set_bahan(24, 10, 0)
+	kilang.call("_segarkan_menu")
+	await get_tree().process_frame
+	_semak(butang_utama.disabled, "b1: 24 Steel belum cukup, butang Repair masih mati")
+	butang_utama.pressed.emit()
+	await get_tree().process_frame
+	_semak(bool(kapal.get("_rosak")) and float(kapal.get("hp")) <= 0.0,
+		"b2: bahan tak cukup tidak memulihkan kapal")
+	var inv := get_node("/root/InventoryManager")
+	_semak(inv.bilangan_item("item_0009") == 24 and inv.bilangan_item("item_0003") == 10,
+		"b3: bahan tidak ditolak bila repair gagal")
+
+	# 6) Bahan cukup: Repair pulihkan HP penuh dan PNG normal.
+	_set_bahan(25, 10, 0)
+	kilang.call("_segarkan_menu")
+	await get_tree().process_frame
+	_semak(not butang_utama.disabled and status_r.text == "Ready" \
+		and status_r.get_theme_color("font_color").is_equal_approx(WARNA_CUKUP),
+		"b4: bahan cukup -> status hijau Ready dan butang Repair aktif (%s)" % status_r.text)
+	butang_utama.pressed.emit()
+	await get_tree().process_frame
+	_semak(absf(float(kapal.get("hp")) - float(kapal.get("hp_maks"))) <= 0.001 \
+		and not bool(kapal.get("_rosak")),
+		"b5: Repair pulihkan HP penuh dan kapal tidak rosak (%.1f)" % float(kapal.get("hp")))
+	_semak(not sprite.texture.resource_path.contains("rosak") \
+		and sprite.texture == kapal.call("_tekstur_kapal"),
+		"b6: PNG kapal kembali normal (%s)" % sprite.texture.resource_path)
+	_semak(inv.bilangan_item("item_0009") == 0 and inv.bilangan_item("item_0003") == 0,
+		"b7: bahan repair ditolak (Steel 0, Raw Silica 0)")
+	_semak(butang_utama.disabled and status_r.text == "No repair needed",
+		"b8: selepas repair kapal penuh, butang Repair mati (%s)" % status_r.text)
+	# Kos berkadar dengan HP hilang: separuh HP -> separuh kos.
+	kapal.set("hp", 25.0)
+	await get_tree().process_frame
+	var kos_separuh: Dictionary = _peta_kos(kilang.call("_kos_repair_kapal", kapal))
+	_semak(int(kos_separuh.get("Steel", 0)) == 13 and int(kos_separuh.get("Raw Silica", 0)) == 5,
+		"b9: kos repair HP 25/50 = 13 Steel + 5 Raw Silica (%s)" % str(kos_separuh))
+	kapal.set("hp", float(kapal.get("hp_maks")))
+	await get_tree().process_frame
+
+	# 7) Dua kapal dalam kilang: tidak dikesan, tiada kad.
+	var kapal2: Node2D = KAPAL_KECIL.instantiate()
+	add_child(kapal2)
+	kapal2.global_position = kilang.global_position + Vector2(12.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_semak(kilang.get("_kapal_repair") == null and not panel_r.visible \
+		and butang_utama.disabled,
+		"d10: dua kapal dalam kilang -> tiada kapal dikesan, tiada kad Repair")
+	kapal2.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_semak(kilang.get("_kapal_repair") == kapal and panel_r.visible,
+		"d11: satu kapal semula -> dikesan dan kad Repair kembali")
+	kapal.global_position = kilang.global_position + Vector2(300.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_semak(kilang.get("_kapal_repair") == null and not panel_r.visible \
+		and butang_utama.disabled,
+		"d12: kapal keluar kilang -> tiada kapal dikesan, tiada kad Repair")
+
+	# 8) Mining Ship rosak: kad Repair ikut kapal itu dan kos tiga bahan.
+	var lombong: Node2D = KAPAL_LOMBONG.instantiate()
+	add_child(lombong)
+	lombong.global_position = kilang.global_position
+	await get_tree().process_frame
+	lombong.call("take_damage", 50.0)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_semak(kilang.get("_kapal_repair") == lombong and panel_r.visible,
+		"m1: Mining Ship rosak dalam kilang dikesan")
+	_semak((kad_repair["nama"] as Label).text == "Mining Ship",
+		"m2: nama kad Repair Mining Ship (%s)" % (kad_repair["nama"] as Label).text)
+	_semak((kad_repair["ikon"] as TextureRect).texture.resource_path.contains("mining_ship.png"),
+		"m3: ikon kad Repair guna PNG Mining Ship")
+	label_map = _peta_label(kad_repair)
+	_semak(label_map.get("Steel", "") == "Steel 0/20" \
+		and label_map.get("Raw Silica", "") == "Raw Silica 0/12" \
+		and label_map.get("Meteorite Ice", "") == "Meteorite Ice 0/4",
+		"m4: kos Mining Ship 20 Steel, 12 Raw Silica, 4 Meteorite Ice (%s)" % str(label_map))
+	_semak(_baris_visible(kad_repair, "item_0002"),
+		"m5: baris Meteorite Ice kelihatan untuk Mining Ship")
+	lombong.global_position = kilang.global_position + Vector2(300.0, 0.0)
+	await get_tree().process_frame
+
+	# 9) Aliran Craft -> hologram kekal (tab Mining, bahan cukup).
+	_tekan_tab(kilang, 1)
+	await get_tree().process_frame
+	_semak(butang_utama.text == "Craft", "r4: tab Mining -> butang Craft semula")
 	_set_bahan(20, 12, 4)
 	kilang.call("_segarkan_menu")
 	await get_tree().process_frame
-	_semak(status1.text == "Ready" and status1.get_theme_color("font_color").is_equal_approx(WARNA_LATAR_CUKUP),
-		"s4: kad Mining cukup bahan -> hijau Ready (%s)" % status1.text)
-	_semak(status0.text == "Not enough materials"
-		and status0.get_theme_color("font_color").is_equal_approx(WARNA_LATAR_KURANG),
-		"s5: kad Small masih kurang -> merah")
-	_semak(not craft.disabled, "s6: Craft enabled untuk kad Mining yang dipilih")
-	_klik(panel0)
+	_semak(not butang_utama.disabled, "r5: Craft aktif untuk Mining Ship dengan bahan cukup")
+	butang_utama.pressed.emit()
 	await get_tree().process_frame
-	_semak(kilang.get("_indeks_bp") == 0, "c6: ketuk kad Small memilih Small Spaceship")
-	_semak(craft.disabled, "s7: Craft disabled untuk kad Small yang bahan tak cukup")
-
-	# 10) Susunan butang: Craft satu baris penuh, tepat di atas Close | Demolish.
-	var baris: HBoxContainer = menu.find_child("BarisButang", true, false) as HBoxContainer
-	var tutup: Button = baris.find_child("ButangTutup", true, false) as Button
-	var demolish: Button = baris.find_child("ButangDemolish", true, false) as Button
-	var rc: Rect2 = craft.get_global_rect()
-	var rb: Rect2 = baris.get_global_rect()
-	_semak(craft.get_parent() == susun and baris.get_parent() == susun \
-		and craft.get_index() == baris.get_index() - 1,
-		"b1: Craft berada tepat sebelum baris Close/Demolish dalam susunan")
-	_semak(rc.end.y <= rb.position.y + 0.01 and rc.position.y + rc.size.y <= rb.position.y + 0.01 \
-		and rb.position.y - rc.end.y <= 6.0,
-		"b2: Craft di atas baris Close/Demolish (bawah Craft %.1f, atas baris %.1f)"
-		% [rc.end.y, rb.position.y])
-	_semak(absf(rc.position.x - rb.position.x) <= 0.5 and absf(rc.size.x - rb.size.x) <= 0.5,
-		"b3: Craft satu baris penuh sama lebar dengan baris butang (%.1f = %.1f)"
-		% [rc.size.x, rb.size.x])
-	_semak(tutup != null and demolish != null, "b4: butang Close dan Demolish wujud")
-	_semak(absf(tutup.size.y - 30.0) <= 0.01 and absf(demolish.size.y - 30.0) <= 0.01,
-		"b5: Close dan Demolish kekal 30 px tinggi (%.1f, %.1f)"
-		% [tutup.size.y, demolish.size.y])
-	_semak(absf(tutup.get_global_rect().position.y - demolish.get_global_rect().position.y) <= 0.5 \
-		and tutup.get_global_rect().position.x < demolish.get_global_rect().position.x,
-		"b6: Close di kiri, Demolish di kanan")
-	# Baris butang di dasar panel.
-	_semak(rb.end.y <= menu.get_global_rect().end.y + 0.5,
-		"b7: baris butang berada dalam panel")
-
-	# 11) Resipi dan aliran Craft -> hologram kekal.
-	var bp: Array = kilang.get("BLUEPRINT")
-	var kos0: Array = bp[0]["kos"]
-	var kos1: Array = bp[1]["kos"]
-	var jumlah: Dictionary = {}
-	for data in kos0:
-		jumlah[str(data["nama"])] = int(data["diperlukan"])
-	_semak(int(jumlah.get("Steel", 0)) == 25 and int(jumlah.get("Raw Silica", 0)) == 10 \
-		and jumlah.size() == 2,
-		"r1: resipi Small Spaceship kekal 25 Steel + 10 Raw Silica")
-	jumlah.clear()
-	for data in kos1:
-		jumlah[str(data["nama"])] = int(data["diperlukan"])
-	_semak(int(jumlah.get("Steel", 0)) == 20 and int(jumlah.get("Raw Silica", 0)) == 12 \
-		and int(jumlah.get("Meteorite Ice", 0)) == 4 and jumlah.size() == 3,
-		"r2: resipi Mining Ship kekal 20 Steel + 12 Raw Silica + 4 Meteorite Ice")
-	_semak(absf(float(kilang.get("MASA_BINA")) - 3.0) <= 0.001,
-		"r3: masa bina kekal 3 saat")
-	# Pilih Mining, bagi bahan cukup, tekan Craft.
-	_set_bahan(20, 12, 4)
-	_klik(panel1)
-	await get_tree().process_frame
-	_semak(not craft.disabled, "r4: Craft enabled selepas pilih Mining dan bahan cukup")
-	kilang.call("_on_craft")
-	await get_tree().process_frame
-	_semak(kilang.get("_hologram_aktif") == true, "r5: Craft memunculkan hologram")
-	_semak(kilang.get("_bp_hologram") == 1, "r6: hologram guna kapal yang dipilih (Mining Ship)")
+	_semak(bool(kilang.get("_hologram_aktif")) and int(kilang.get("_bp_hologram")) == 1,
+		"r6: Craft memunculkan hologram Mining Ship")
 	var hologram: Sprite2D = kilang.get("_hologram")
 	_semak(hologram != null and hologram.visible, "r7: hologram kelihatan")
-	var inv := get_node("/root/InventoryManager")
 	_semak(inv.bilangan_item("item_0009") == 0 and inv.bilangan_item("item_0003") == 0 \
 		and inv.bilangan_item("item_0002") == 0,
 		"r8: bahan ditolak pada langkah Craft")

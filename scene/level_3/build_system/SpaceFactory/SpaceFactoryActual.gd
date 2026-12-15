@@ -118,6 +118,14 @@ const BLUEPRINT: Array[Dictionary] = [
 	},
 ]
 
+## Bahan yang boleh dipakai untuk baiki kapal di kilang. Susunan sama dengan
+## kad resipi: dua bahan pertama di lajur kiri, bahan ketiga di lajur kanan.
+const BAHAN_REPAIR: Array[Dictionary] = [
+	{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png"},
+	{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png"},
+	{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png"},
+]
+
 var player_dekat: bool = false
 ## Konsol sedang menyala (pemain dalam JARAK_NYALA).
 var menyala: bool = false
@@ -128,6 +136,14 @@ var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
 ## Blueprint yang sedang dipilih pada kad (0 = kapal kecil, 1 = kapal lombong).
 var _indeks_bp: int = 0
+## Tab aktif: 0 = Small Spaceship, 1 = Mining Ship, 2 = Repair.
+var _tab_semasa: int = 0
+## Butang tab di bahagian atas panel.
+var _butang_tab: Array[Button] = []
+## Kad tab Repair: {panel, ikon, nama, status, bahan}.
+var _kad_repair: Dictionary = {}
+## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
+var _kapal_repair: Node2D = null
 ## Blueprint yang sudah dibayar dan sedang menunggu hologram/bina.
 var _bp_hologram: int = 0
 ## Satu entri bagi setiap kad kapal: {panel, ikon, nama, status, bahan}.
@@ -324,6 +340,8 @@ func _physics_process(delta: float) -> void:
 	_kemas_kini_pintu(delta)
 	_kemas_kini_nyala()
 	_kemas_kini_hologram()
+	if _menu != null and _menu.visible:
+		_segarkan_menu()
 
 ## Petunjuk "Tap to build" hanya kelihatan bila hologram aktif dan pemain
 ## dalam JARAK_HOLOGRAM dari pusat hologram.
@@ -452,11 +470,33 @@ func _bina_menu() -> void:
 	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
 	susun.add_child(tajuk)
 
-	# Senarai kad kapal: satu paparan sahaja, tiada tab. Small Spaceship
-	# dahulu, kemudian Mining Ship di bawahnya. Setiap kad boleh diketuk
-	# untuk pilih dan mempunyai senarai bahan sendiri.
+	# Baris tab: Small Spaceship, Mining Ship dan Repair. Hanya kad tab
+	# aktif yang dipaparkan.
+	var baris_tab := HBoxContainer.new()
+	baris_tab.name = "PilihKapal"
+	baris_tab.add_theme_constant_override("separation", 3)
+	susun.add_child(baris_tab)
+	_butang_tab.clear()
+	var nama_tab: Array[String] = []
+	for i in BLUEPRINT.size():
+		nama_tab.append(str(BLUEPRINT[i]["nama"]))
+	nama_tab.append("Repair")
+	for i in nama_tab.size():
+		var butang_tab := Button.new()
+		butang_tab.name = "Pilih%d" % i if i < BLUEPRINT.size() else "PilihRepair"
+		butang_tab.text = nama_tab[i]
+		butang_tab.custom_minimum_size = Vector2(0.0, 20.0)
+		butang_tab.add_theme_font_size_override("font_size", 8)
+		butang_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		butang_tab.pressed.connect(_pilih_tab.bind(i))
+		_gaya_butang_utama(butang_tab)
+		baris_tab.add_child(butang_tab)
+		_butang_tab.append(butang_tab)
+
+	# Kad setiap blueprint dan kad Repair (satu paparan ikut tab aktif).
 	for i in BLUEPRINT.size():
 		_bina_kad(susun, i)
+	_bina_kad_repair(susun)
 
 	# Batal hologram: pulangkan bahan yang sudah dibayar pada langkah Craft.
 	_butang_batal = Button.new()
@@ -487,7 +527,7 @@ func _bina_menu() -> void:
 	_butang_craft.custom_minimum_size = Vector2(0.0, 22.0)
 	_butang_craft.add_theme_font_size_override("font_size", 10)
 	_butang_craft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_butang_craft.pressed.connect(_on_craft)
+	_butang_craft.pressed.connect(_on_butang_utama)
 	_gaya_butang_utama(_butang_craft)
 	susun.add_child(_butang_craft)
 
@@ -671,6 +711,121 @@ func _bina_kad(susun: VBoxContainer, indeks: int) -> void:
 	})
 
 
+## Bina kad tab Repair: ikon, nama kapal, status dan kos repair ikut HP hilang.
+## Gaya sama dengan kad resipi (68 px, tiada kotak/border/latar).
+func _bina_kad_repair(susun: VBoxContainer) -> void:
+	var kad := PanelContainer.new()
+	kad.name = "KadRepair"
+	kad.add_theme_stylebox_override("panel", _gaya_kad())
+	kad.custom_minimum_size = Vector2(0.0, TINGGI_KAD)
+	kad.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	kad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kad.visible = false
+	susun.add_child(kad)
+
+	var isi_kad := VBoxContainer.new()
+	isi_kad.name = "KandunganKad"
+	isi_kad.add_theme_constant_override("separation", 2)
+	isi_kad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kad.add_child(isi_kad)
+
+	var baris_atas := HBoxContainer.new()
+	baris_atas.name = "BarisAtas"
+	baris_atas.custom_minimum_size = Vector2(0.0, SAIZ_IKON_KAPAL)
+	baris_atas.add_theme_constant_override("separation", 4)
+	baris_atas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	isi_kad.add_child(baris_atas)
+
+	var ikon_kapal := TextureRect.new()
+	ikon_kapal.name = "IkonKapal"
+	ikon_kapal.custom_minimum_size = Vector2(SAIZ_IKON_KAPAL, SAIZ_IKON_KAPAL)
+	ikon_kapal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_kapal.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon_kapal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ikon_kapal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ikon_kapal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_atas.add_child(ikon_kapal)
+
+	var label_nama := Label.new()
+	label_nama.name = "NamaKapal"
+	label_nama.add_theme_font_size_override("font_size", 10)
+	label_nama.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label_nama.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_atas.add_child(label_nama)
+
+	var label_status := Label.new()
+	label_status.name = "StatusKad"
+	label_status.add_theme_font_size_override("font_size", 8)
+	label_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_atas.add_child(label_status)
+
+	var jadual := HBoxContainer.new()
+	jadual.name = "JadualBahan"
+	jadual.add_theme_constant_override("separation", 8)
+	jadual.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	jadual.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	isi_kad.add_child(jadual)
+
+	var lajur: Array[VBoxContainer] = []
+	for k in 2:
+		var kolum := VBoxContainer.new()
+		kolum.name = "LajurKiri" if k == 0 else "LajurKanan"
+		kolum.add_theme_constant_override("separation", 2)
+		kolum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kolum.size_flags_stretch_ratio = 1.0
+		kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		jadual.add_child(kolum)
+		lajur.append(kolum)
+
+	var baris_bahan: Array[Dictionary] = []
+	for j in BAHAN_REPAIR.size():
+		var data: Dictionary = BAHAN_REPAIR[j]
+		var baris := HBoxContainer.new()
+		baris.name = "Bahan" + str(data["nama"]).replace(" ", "")
+		baris.add_theme_constant_override("separation", 3)
+		baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var lajur_ke: int = 0 if j < 2 else 1
+		lajur[lajur_ke].add_child(baris)
+		baris.visible = false
+
+		var ikon_bahan := TextureRect.new()
+		ikon_bahan.name = "IkonBahan"
+		ikon_bahan.custom_minimum_size = Vector2(SAIZ_IKON_BAHAN, SAIZ_IKON_BAHAN)
+		ikon_bahan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon_bahan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ikon_bahan.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ikon_bahan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ikon_bahan.texture = _muat_ikon(str(data.get("ikon", "")))
+		ikon_bahan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		baris.add_child(ikon_bahan)
+
+		var label_bahan := Label.new()
+		label_bahan.name = "LabelBahan"
+		label_bahan.add_theme_font_size_override("font_size", 8)
+		label_bahan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label_bahan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		baris.add_child(label_bahan)
+
+		baris_bahan.append({
+			"baris": baris,
+			"label": label_bahan,
+			"id": str(data["id"]),
+			"nama": str(data["nama"]),
+		})
+
+	_kad_repair = {
+		"panel": kad,
+		"ikon": ikon_kapal,
+		"nama": label_nama,
+		"status": label_status,
+		"bahan": baris_bahan,
+	}
+
 ## Blueprint yang sedang dipilih pada kad.
 func _bp() -> Dictionary:
 	return BLUEPRINT[clampi(_indeks_bp, 0, BLUEPRINT.size() - 1)]
@@ -684,16 +839,85 @@ func _on_kad_input(event: InputEvent, indeks: int) -> void:
 	_pilih_bp(indeks)
 
 
-## Tukar kad yang dipilih. Tidak dibenarkan semasa hologram menunggu atau
-## semasa kapal sedang dibina, supaya bahan yang sudah dibayar tidak keliru.
-func _pilih_bp(indeks: int) -> void:
-	if indeks == _indeks_bp or _membina or _hologram_aktif:
+## Pilih tab: 0 = Small Spaceship, 1 = Mining Ship, 2 = Repair.
+func _pilih_tab(indeks: int) -> void:
+	if indeks < 0 or indeks > BLUEPRINT.size():
 		return
-	if indeks < 0 or indeks >= BLUEPRINT.size():
+	if indeks == _tab_semasa:
 		return
-	_indeks_bp = indeks
+	if _membina or _hologram_aktif:
+		return
+	_tab_semasa = indeks
+	if indeks < BLUEPRINT.size():
+		_indeks_bp = indeks
 	_segarkan_menu()
 	Sfx.mainkan("klik", -7.0)
+
+
+## Nama lama: pilih kad kapal bermaksud pilih tab kapal itu.
+func _pilih_bp(indeks: int) -> void:
+	_pilih_tab(indeks)
+
+
+## Kapal tunggal yang berada di dalam bangunan kilang. Pulangkan null bila
+## tiada kapal atau lebih daripada satu kapal (tiada kapal dikesan).
+func _kapal_tunggal_dalam_kilang() -> Node2D:
+	var separuh: float = SAIZ_DEWAN * 0.5
+	var tengah: Vector2 = to_global(Vector2.ZERO)
+	var kotak := Rect2(tengah - Vector2(separuh, separuh), Vector2(SAIZ_DEWAN, SAIZ_DEWAN))
+	var calon: Node2D = null
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		if (kapal as Node).is_queued_for_deletion():
+			continue
+		if not kotak.has_point((kapal as Node2D).global_position):
+			continue
+		if calon != null:
+			return null
+		calon = kapal as Node2D
+	return calon
+
+
+## Indeks blueprint bagi kapal ini (0 = Small Spaceship, 1 = Mining Ship).
+func _indeks_kapal(kapal: Node) -> int:
+	var jenis: String = ""
+	if kapal != null and kapal.has_method("jenis_kapal"):
+		jenis = str(kapal.call("jenis_kapal"))
+	for i in BLUEPRINT.size():
+		if str(BLUEPRINT[i]["id"]) == jenis:
+			return i
+		if kapal is Node and str(BLUEPRINT[i]["scene"]) == str(kapal.get("scene_file_path")):
+			return i
+	return 0
+
+
+## Kos repair kapal: kos bina kapal itu × nisbah HP yang hilang. Setiap bahan
+## dibundarkan seperti RepairStruktur: 0.5 atau lebih naik, 0.4 atau kurang
+## turun. Kapal penuh HP tiada kos.
+func _kos_repair_kapal(kapal: Node) -> Array:
+	var hasil: Array = []
+	if kapal == null or not is_instance_valid(kapal):
+		return hasil
+	var maks: float = float(kapal.get("hp_maks"))
+	var hp_semasa: float = float(kapal.get("hp"))
+	var rosak: bool = bool(kapal.get("_rosak"))
+	if maks <= 0.0:
+		return hasil
+	var nisbah: float = clampf((maks - hp_semasa) / maks, 0.0, 1.0)
+	if rosak and hp_semasa <= 0.0:
+		nisbah = 1.0
+	if nisbah <= 0.0:
+		return hasil
+	var bp: Dictionary = BLUEPRINT[_indeks_kapal(kapal)]
+	for data in bp["kos"]:
+		var perlu: int = roundi(float(data["diperlukan"]) * nisbah)
+		if perlu <= 0:
+			continue
+		var salinan: Dictionary = (data as Dictionary).duplicate()
+		salinan["diperlukan"] = perlu
+		hasil.append(salinan)
+	return hasil
 
 
 # Kad tanpa kotak, tanpa bingkai dan tanpa latar: sama gaya kad resipi
@@ -754,7 +978,8 @@ func _bina_panel_repair() -> void:
 		return
 	_panel_repair = PANEL_REPAIR.new()
 	_menu.get_child(0).add_child(_panel_repair)
-	_menu.get_child(0).move_child(_panel_repair, 3)
+	# Selepas tajuk, baris tab, dua kad kapal dan kad Repair; sebelum butang.
+	_menu.get_child(0).move_child(_panel_repair, 5)
 	_panel_repair.sediakan(self)
 
 # ----------------------------------------------------------
@@ -826,9 +1051,20 @@ func _segarkan_menu() -> void:
 		return
 	if _kad_senarai.is_empty():
 		return
+	# Tab: aktif menyala, lain malap; dikunci semasa hologram menunggu/bina.
+	for i in _butang_tab.size():
+		var tab: Button = _butang_tab[i]
+		if tab == null or not is_instance_valid(tab):
+			continue
+		tab.disabled = _membina or _hologram_aktif
+		tab.modulate = Color.WHITE if i == _tab_semasa else Color(1.0, 1.0, 1.0, 0.55)
+
 	var kurang_pilih: Array[String] = []
 	for i in _kad_senarai.size():
 		var kad: Dictionary = _kad_senarai[i]
+		var panel: PanelContainer = kad["panel"]
+		if panel != null:
+			panel.visible = _tab_semasa == i
 		var dipilih: bool = i == _indeks_bp
 		var label_nama: Label = kad["nama"]
 		var ikon: TextureRect = kad["ikon"]
@@ -867,15 +1103,116 @@ func _segarkan_menu() -> void:
 				label_status.text = "Not enough materials"
 				label_status.tooltip_text = "Need " + ", ".join(kurang)
 				label_status.add_theme_color_override("font_color", WARNA_KURANG)
-	_butang_craft.disabled = _membina or _hologram_aktif or not kurang_pilih.is_empty()
-	_butang_craft.tooltip_text = "" if kurang_pilih.is_empty() else "Not enough materials"
+
+	# Kad Repair: hanya tepat satu kapal di dalam kilang.
+	_kapal_repair = _kapal_tunggal_dalam_kilang()
+	var kos_repair: Array = []
+	var kurang_repair: Array[String] = []
+	var kad_r: Dictionary = _kad_repair
+	var panel_r: PanelContainer = kad_r.get("panel")
+	if panel_r != null:
+		panel_r.visible = _tab_semasa == 2 and _kapal_repair != null
+	if _kapal_repair != null and not kad_r.is_empty():
+		var bp_r: Dictionary = BLUEPRINT[_indeks_kapal(_kapal_repair)]
+		var ikon_r: TextureRect = kad_r.get("ikon")
+		if ikon_r != null:
+			var tekstur_kad: Texture2D = _muat_ikon(str(bp_r["tekstur"]))
+			ikon_r.texture = tekstur_kad
+		var nama_r: Label = kad_r.get("nama")
+		if nama_r != null:
+			nama_r.text = str(bp_r["nama"])
+		kos_repair = _kos_repair_kapal(_kapal_repair)
+		var peta: Dictionary = {}
+		for data in kos_repair:
+			peta[str(data["id"])] = int(data["diperlukan"])
+		for baris in kad_r["bahan"]:
+			var row: Control = baris.get("baris")
+			var perlu_r: int = int(peta.get(str(baris["id"]), 0))
+			if row != null:
+				row.visible = perlu_r > 0
+			if perlu_r <= 0:
+				continue
+			var ada_r: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
+			var lbl_r: Label = baris["label"]
+			if lbl_r != null:
+				lbl_r.text = "%s %d/%d" % [str(baris["nama"]), ada_r, perlu_r]
+				lbl_r.add_theme_color_override("font_color", WARNA_CUKUP if ada_r >= perlu_r else WARNA_KURANG)
+			if ada_r < perlu_r:
+				kurang_repair.append("%d %s" % [perlu_r - ada_r, str(baris["nama"])])
+		var status_r: Label = kad_r.get("status")
+		if status_r != null:
+			if kos_repair.is_empty():
+				status_r.text = "No repair needed"
+				status_r.tooltip_text = "This ship is already at full HP."
+				status_r.add_theme_color_override("font_color", WARNA_CUKUP)
+			elif kurang_repair.is_empty():
+				status_r.text = "Ready"
+				status_r.tooltip_text = "Tap Repair to repair this ship."
+				status_r.add_theme_color_override("font_color", WARNA_CUKUP)
+			else:
+				status_r.text = "Not enough materials"
+				status_r.tooltip_text = "Need " + ", ".join(kurang_repair)
+				status_r.add_theme_color_override("font_color", WARNA_KURANG)
+
+	if _tab_semasa == 2:
+		_butang_craft.text = "Repair"
+		var boleh: bool = _kapal_repair != null and not kos_repair.is_empty() \
+			and kurang_repair.is_empty() and not (_membina or _hologram_aktif)
+		_butang_craft.disabled = not boleh
+		if _kapal_repair == null:
+			_butang_craft.tooltip_text = "Place exactly one ship inside the factory."
+		elif kos_repair.is_empty():
+			_butang_craft.tooltip_text = "This ship does not need repair."
+		elif not kurang_repair.is_empty():
+			_butang_craft.tooltip_text = "Not enough materials"
+		else:
+			_butang_craft.tooltip_text = ""
+	else:
+		_butang_craft.text = "Craft"
+		_butang_craft.disabled = _membina or _hologram_aktif or not kurang_pilih.is_empty()
+		_butang_craft.tooltip_text = "" if kurang_pilih.is_empty() else "Not enough materials"
 	if _butang_batal != null:
 		_butang_batal.visible = _hologram_aktif
+
+## Butang utama di dasar panel: Repair pada tab Repair, Craft pada tab kapal.
+func _on_butang_utama() -> void:
+	if _tab_semasa == 2:
+		_on_repair()
+	else:
+		_on_craft()
+
+## Repair kapal tunggal yang dikesan di dalam kilang. Tolak bahan, pulihkan
+## HP penuh dan PNG normal.
+func _on_repair() -> void:
+	if _tab_semasa != 2 or _membina or _hologram_aktif:
+		return
+	_kapal_repair = _kapal_tunggal_dalam_kilang()
+	if _kapal_repair == null or not is_instance_valid(_kapal_repair):
+		_segarkan_menu()
+		return
+	var kos: Array = _kos_repair_kapal(_kapal_repair)
+	if kos.is_empty():
+		_segarkan_menu()
+		return
+	if not BahanBinaan.cukup_bahan(self, kos):
+		_segarkan_menu()
+		return
+	if not BahanBinaan.tolak_bahan(self, kos):
+		_segarkan_menu()
+		return
+	if _kapal_repair.has_method("baiki_penuh"):
+		_kapal_repair.call("baiki_penuh")
+	else:
+		_kapal_repair.set("hp", float(_kapal_repair.get("hp_maks")))
+		_kapal_repair.set("_rosak", false)
+	Sfx.mainkan_di("baiki_siap", global_position, -3.0)
+	_mesej("Ship repaired.")
+	_segarkan_menu()
 
 ## Craft: tolak bahan SEKALI sahaja, kemudian munculkan hologram. Kapal belum
 ## dibina di sini; pemain mesti ketuk hologram itu nanti.
 func _on_craft() -> void:
-	if _membina or _hologram_aktif:
+	if _tab_semasa == 2 or _membina or _hologram_aktif:
 		return
 	var bp: Dictionary = _bp()
 	if not BahanBinaan.cukup_bahan(self, bp["kos"]):
