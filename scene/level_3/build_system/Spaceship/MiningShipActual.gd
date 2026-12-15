@@ -359,6 +359,23 @@ func _hentikan_gegar_badan() -> void:
 	_badan.position = Vector2.ZERO
 
 
+## Api ekzos semasa menggerudi: kekuatan kecil tetap (0..1). Api ini guna
+## ApiEkzos yang sama seperti kapal bergerak, jadi warna dan gayanya sama.
+const EKZOS_LOMBONG_INTENSITI: float = 0.4
+
+
+## Api ekzos kapal lombong. Bila Mining Tool hidup dan gerudi bekerja, api
+## kecil keluar di belakang kapal walaupun kapal berhenti. Bila kapal sedang
+## bergerak, kekuatan api ikut kelajuan seperti biasa (tidak dikurangkan).
+## Bila Mining Tool mati, tingkah laku asal dikekalkan sepenuhnya.
+func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
+	if _alat_aktif and not _rosak and _dipandu \
+			and _gerudi != null and is_instance_valid(_gerudi) and _gerudi.hidup:
+		if arah.length() < EKZOS_LOMBONG_INTENSITI:
+			arah = Vector2(0.0, -EKZOS_LOMBONG_INTENSITI)
+	super(arah, delta)
+
+
 ## Sentakan kecil objek lombong setiap ketukan gerudi kapal. Hanya rupa objek
 ## yang bergerak; kedudukan globalnya tidak diubah, jadi ia tidak hanyut.
 func _gegar_ketukan_sasaran(sasaran: Node2D) -> void:
