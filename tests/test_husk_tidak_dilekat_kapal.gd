@@ -1,10 +1,11 @@
 extends Node2D
 
-# Ujian husk tidak melekat/diseret oleh kapal atau ditolak oleh pemain:
-#   - Kapal (Spaceship dan MiningShip) yang bergerak ke arah husk tidak
-#     menyeret atau menggerakkan husk, dan husk tidak menjadi anak kapal.
-#   - Pemain berjalan ke arah husk tidak menolak husk.
-#   - Husk masih boleh diserang (peluru dan take_damage), masih mati, dan
+# Ujian husk PEJAL tetapi tidak boleh ditolak/diseret:
+#   - Kapal (Spaceship dan MiningShip) yang bergerak ke arah husk berhenti/
+#     terhalang pada husk dan tidak boleh menembusinya.
+#   - Pemain berjalan ke arah husk juga terhalang dan tidak tembus.
+#   - Kedudukan husk tidak berubah langsung selepas perlanggaran.
+#   - Husk masih boleh diserang peluru, masih mati dan menjatuhkan item, dan
 #     masih bergerak sendiri (AI merayau).
 
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
@@ -34,14 +35,16 @@ func _buat_husk(ibu: Node2D, pos: Vector2, pegun: bool = true) -> CharacterBody2
 	husk.pintu_masuk = Vector2(0.0, 99999.0)
 	husk.jarak_pintu = 1.0
 	husk.max_radius = 99999.0
-	husk.detection_radius = 0.0
-	husk.jarak_tembak = -1.0
 	if pegun:
-		# Husk tetap menjalankan move_and_slide setiap bingkai, jadi jika ada
-		# pelepasan fizik daripada perlanggaran, ia tetap akan berlaku.
+		husk.detection_radius = 0.0
+		husk.jarak_tembak = -1.0
 		husk.wander_speed = 0.0
 		husk.chase_speed = 0.0
 		husk.home_speed = 0.0
+	else:
+		# AI aktif: husk nampak dan mengejar sasaran, tetapi tidak menembak.
+		husk.detection_radius = 220.0
+		husk.jarak_tembak = -1.0
 	return husk
 
 
@@ -79,39 +82,60 @@ func _buat_kapal(scene: PackedScene, ibu: Node2D, pos: Vector2) -> CharacterBody
 	return kapal
 
 
-func _uji_kapal_seret(scene: PackedScene, nama: String, akar: Node2D) -> void:
+# Kapal dari kiri dan dari kanan: mesti berhenti pada husk dan tidak tembus.
+func _uji_kapal_pejal(scene: PackedScene, nama: String, akar: Node2D) -> void:
 	var husk: CharacterBody2D = _buat_husk(akar, Vector2(60.0, -500.0))
 	var kapal: CharacterBody2D = _buat_kapal(scene, akar, Vector2(0.0, -500.0))
 	await get_tree().physics_frame
-	var pos_awal: Vector2 = husk.global_position
-	var seretan_maks: float = 0.0
+	var pos_h_awal: Vector2 = husk.global_position
+	var gerak_husk: float = 0.0
 	kapal.set("_dipandu", true)
 
-	# Kapal memandu ke kanan, melanggar husk, kemudian patah balik ke kiri.
-	for arah in [Vector2.RIGHT, Vector2.LEFT]:
-		kapal.set("_joystick_arah", arah)
-		for i in range(90):
-			await get_tree().physics_frame
-			seretan_maks = maxf(seretan_maks, husk.global_position.distance_to(pos_awal))
-	kapal.set("_joystick_arah", Vector2.ZERO)
-	await get_tree().physics_frame
-	seretan_maks = maxf(seretan_maks, husk.global_position.distance_to(pos_awal))
+	# Dari kiri: kapal memandu ke kanan ke arah husk.
+	kapal.set("_joystick_arah", Vector2.RIGHT)
+	var x_maks: float = -99999.0
+	for i in range(90):
+		await get_tree().physics_frame
+		x_maks = maxf(x_maks, kapal.global_position.x)
+		gerak_husk = maxf(gerak_husk, husk.global_position.distance_to(pos_h_awal))
+	_semak(x_maks <= 37.0 and x_maks >= 25.0,
+		"%s dari kiri: kapal berhenti di husk, tidak tembus (x maks %.2f px, had %.0f)" % [nama, x_maks, 35.0])
+	_semak(gerak_husk < 0.001,
+		"%s dari kiri: husk tidak bergerak langsung (gerak %.4f px)" % [nama, gerak_husk])
 
-	_semak(seretan_maks < 1.0,
-		"%s: husk tidak diseret semasa kapal melanggar (gerak maks %.2f px)" % [nama, seretan_maks])
-	_semak(husk.get_parent() == akar,
+	# Patah balik ke kiri: kapal mesti boleh bergerak pergi.
+	kapal.set("_joystick_arah", Vector2.LEFT)
+	for i in range(60):
+		await get_tree().physics_frame
+	_semak(kapal.global_position.x < -20.0,
+		"%s: kapal boleh bergerak pergi selepas berhenti (x %.1f px)" % [nama, kapal.global_position.x])
+	_semak(husk.global_position.distance_to(pos_h_awal) < 0.001,
+		"%s: husk masih tidak bergerak selepas kapal pergi" % nama)
+
+	# Dari kanan: letak kapal di sebelah kanan husk, pandu ke kiri.
+	kapal.set("_joystick_arah", Vector2.ZERO)
+	kapal.global_position = Vector2(120.0, -500.0)
+	await get_tree().physics_frame
+	kapal.set("_joystick_arah", Vector2.LEFT)
+	var x_min: float = 99999.0
+	for i in range(90):
+		await get_tree().physics_frame
+		x_min = minf(x_min, kapal.global_position.x)
+		gerak_husk = maxf(gerak_husk, husk.global_position.distance_to(pos_h_awal))
+	_semak(x_min >= 83.0 and x_min <= 95.0,
+		"%s dari kanan: kapal berhenti di husk, tidak tembus (x min %.2f px, had %.0f)" % [nama, x_min, 85.0])
+	_semak(gerak_husk < 0.001,
+		"%s dari kanan: husk tidak bergerak langsung (gerak %.4f px)" % [nama, gerak_husk])
+	_semak(husk.get_parent() == akar and not kapal.is_ancestor_of(husk),
 		"%s: husk tidak menjadi anak kapal" % nama)
-	_semak(not kapal.is_ancestor_of(husk),
-		"%s: kapal bukan induk husk" % nama)
 
 	kapal.queue_free()
 	husk.queue_free()
 	await get_tree().physics_frame
 
 
-# Senario sebenar: husk AI aktif (mengejar kapal yang dipandu) dan kapal
-# melanggar husk dari hadapan. Kapal mesti boleh terus bergerak melepasi husk;
-# husk tidak boleh melekat atau terseret bersama kapal.
+# Husk AI aktif mengejar kapal yang dipandu. Kapal melanggar husk: kapal mesti
+# berhenti pada husk dan tidak tembus; husk tidak terseret.
 func _uji_kapal_langgar_husk_ai(scene: PackedScene, nama: String, akar: Node2D) -> void:
 	var pemain: CharacterBody2D = _buat_pemain(akar, Vector2(0.0, -500.0))
 	pemain.add_to_group("DalamKapal")
@@ -125,20 +149,20 @@ func _uji_kapal_langgar_husk_ai(scene: PackedScene, nama: String, akar: Node2D) 
 
 	kapal.set("_joystick_arah", Vector2.RIGHT)
 	var x_maks: float = -99999.0
-	var jarak_maks: float = 0.0
+	var jarak_min: float = 99999.0
 	for i in range(240):
 		await get_tree().physics_frame
 		x_maks = maxf(x_maks, kapal.global_position.x)
-		jarak_maks = maxf(jarak_maks, kapal.global_position.distance_to(husk.global_position))
+		jarak_min = minf(jarak_min, kapal.global_position.distance_to(husk.global_position))
 	kapal.set("_joystick_arah", Vector2.ZERO)
 	await get_tree().physics_frame
 
-	# Kapal bergerak 120 px/s selama 4 saat: mesti melepasi husk (x > 250)
-	# kalau husk tidak menyekat atau melekat pada kapal.
-	_semak(x_maks > 250.0,
-		"%s (husk AI): kapal melepasi husk tanpa tersekat/melekat (x maks %.1f px)" % [nama, x_maks])
-	_semak(jarak_maks > 100.0,
-		"%s (husk AI): husk tidak kekal melekat pada kapal (jarak maks %.1f px)" % [nama, jarak_maks])
+	# Kapal mesti berhenti pada husk (x < 100) dan tidak pernah menembusi
+	# husk (jarak pusat tidak kurang daripada jejari 16 + 9 = 25 px).
+	_semak(x_maks < 100.0,
+		"%s (husk AI): kapal berhenti di husk, tidak tembus (x maks %.1f px)" % [nama, x_maks])
+	_semak(jarak_min >= 24.0,
+		"%s (husk AI): kapal tidak menembusi husk (jarak min pusat %.2f px)" % [nama, jarak_min])
 
 	kapal.queue_free()
 	husk.queue_free()
@@ -152,46 +176,59 @@ func _jalan() -> void:
 	add_child(akar)
 	await get_tree().process_frame
 
-	# 1) Kapal kecil dan kapal lombong tidak menyeret husk.
-	await _uji_kapal_seret(KAPAL, "Spaceship", akar)
-	await _uji_kapal_seret(KAPAL_LOMBONG, "MiningShip", akar)
-	# 1b) Dengan husk AI aktif, kapal yang melanggar husk tidak tersekat dan
-	# husk tidak melekat/terseret.
+	# 1) Kapal kecil dan kapal lombong terhalang pada husk, husk tidak bergerak.
+	await _uji_kapal_pejal(KAPAL, "Spaceship", akar)
+	await _uji_kapal_pejal(KAPAL_LOMBONG, "MiningShip", akar)
+	# 1b) Dengan husk AI aktif, kapal tetap berhenti dan tidak tembus.
 	await _uji_kapal_langgar_husk_ai(KAPAL, "Spaceship", akar)
 	await _uji_kapal_langgar_husk_ai(KAPAL_LOMBONG, "MiningShip", akar)
 
-	# 2) Pemain berjalan ke arah husk tidak menolak husk.
+	# 2) Pemain berjalan ke arah husk terhalang dan tidak tembus; husk tidak
+	# bergerak langsung.
 	var husk_p: CharacterBody2D = _buat_husk(akar, Vector2(60.0, 100.0))
 	var pemain: CharacterBody2D = _buat_pemain(akar, Vector2(0.0, 100.0))
 	await get_tree().physics_frame
 	var pos_p_awal: Vector2 = husk_p.global_position
-	var tolak_maks: float = 0.0
+	var gerak_husk_p: float = 0.0
 	var x_pemain_maks: float = -99999.0
 	for i in range(120):
 		pemain.velocity = Vector2(80.0, 0.0)
 		pemain.move_and_slide()
 		await get_tree().physics_frame
-		tolak_maks = maxf(tolak_maks, husk_p.global_position.distance_to(pos_p_awal))
+		gerak_husk_p = maxf(gerak_husk_p, husk_p.global_position.distance_to(pos_p_awal))
 		x_pemain_maks = maxf(x_pemain_maks, pemain.global_position.x)
-	# Pemain patah balik.
+	_semak(x_pemain_maks <= 46.0 and x_pemain_maks >= 40.0,
+		"Pemain: pemain berhenti di husk, tidak tembus (x maks %.2f px, had %.0f)" % [x_pemain_maks, 45.0])
+	_semak(gerak_husk_p < 0.001,
+		"Pemain: husk tidak ditolak atau bergerak langsung (gerak %.4f px)" % gerak_husk_p)
+	# Pemain patah balik: mesti boleh bergerak pergi, husk tetap diam.
+	var x_pemain_min: float = 99999.0
 	for i in range(120):
 		pemain.velocity = Vector2(-80.0, 0.0)
 		pemain.move_and_slide()
 		await get_tree().physics_frame
-		tolak_maks = maxf(tolak_maks, husk_p.global_position.distance_to(pos_p_awal))
-	_semak(tolak_maks < 1.0,
-		"Pemain: husk tidak ditolak semasa pemain melanggar (gerak maks %.2f px)" % tolak_maks)
-	_semak(x_pemain_maks > 140.0,
-		"Pemain: pemain tidak tersekat pada husk (x maks %.1f px)" % x_pemain_maks)
+		gerak_husk_p = maxf(gerak_husk_p, husk_p.global_position.distance_to(pos_p_awal))
+		x_pemain_min = minf(x_pemain_min, pemain.global_position.x)
+	_semak(x_pemain_min < 0.0,
+		"Pemain: pemain boleh bergerak pergi selepas berhenti (x min %.1f px)" % x_pemain_min)
+	_semak(gerak_husk_p < 0.001,
+		"Pemain: husk kekal diam selepas pemain bergerak pergi (gerak %.4f px)" % gerak_husk_p)
 	if pemain.is_in_group("Player"):
 		pemain.remove_from_group("Player")
 	pemain.queue_free()
 	husk_p.queue_free()
 	await get_tree().physics_frame
 
-	# 3) Husk masih boleh diserang peluru dan mati seperti biasa.
+	# 3) Husk pejal pada lapisan 16, badan husk pada lapisan 128 (untuk peluru).
 	var husk_s: CharacterBody2D = _buat_husk(akar, Vector2(-300.0, -500.0))
 	await get_tree().physics_frame
+	var penghalang = husk_s.get("_penghalang")
+	_semak(penghalang is StaticBody2D and (penghalang as StaticBody2D).collision_layer == 16,
+		"Husk ada penghalang pejal StaticBody2D pada lapisan 16")
+	_semak(husk_s.collision_layer == 128,
+		"Badan husk kekal pada lapisan 128 untuk peluru")
+
+	# 4) Husk masih boleh diserang peluru, mati, dan jatuh item.
 	var hp_awal: int = int(husk_s.hp)
 	var peluru: Area2D = PELURU.instantiate()
 	peluru.set("arah", Vector2.RIGHT)
@@ -202,13 +239,24 @@ func _jalan() -> void:
 		await get_tree().physics_frame
 	_semak(is_instance_valid(husk_s) and int(husk_s.hp) == hp_awal - 1,
 		"Husk masih diserang peluru (HP %d -> %d)" % [hp_awal, int(husk_s.hp) if is_instance_valid(husk_s) else -999])
-	# Serangan langsung sehingga mati.
+
+	var inv: Node = get_node_or_null("/root/InventoryManager")
+	var item_awal: int = 0
+	if inv != null and inv.has_method("bilangan_item"):
+		item_awal = int(inv.call("bilangan_item", "item_0008"))
 	husk_s.take_damage(float(husk_s.max_hp) + 1.0)
 	_semak(bool(husk_s.get("sedang_mati")) == true, "Husk masih boleh mati bila HP habis")
+	await get_tree().physics_frame
+	_semak(penghalang.collision_layer == 0,
+		"Penghalang husk hilang selepas husk mati (lapisan 0)")
 	await get_tree().create_timer(0.6).timeout
 	_semak(not is_instance_valid(husk_s), "Husk hilang selepas mati")
+	if inv != null and inv.has_method("bilangan_item"):
+		var item_akhir: int = int(inv.call("bilangan_item", "item_0008"))
+		_semak(item_akhir == item_awal + 1,
+			"Husk masih jatuh item Husk Slime (bilangan %d -> %d)" % [item_awal, item_akhir])
 
-	# 4) Husk masih bergerak sendiri (AI merayau) tanpa disentuh apa-apa.
+	# 5) Husk masih bergerak sendiri (AI merayau) tanpa disentuh apa-apa.
 	var husk_m: CharacterBody2D = _buat_husk(akar, Vector2(0.0, 400.0), false)
 	await get_tree().physics_frame
 	var pos_m_awal: Vector2 = husk_m.global_position

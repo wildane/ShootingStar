@@ -75,6 +75,15 @@ var sedang_tembus: bool = false
 # menyeret husk bersama-sama.
 var _dikecualikan: Array[Node] = []
 
+# Penghalang pejal untuk kapal dan pemain. Ia berada pada lapisan perabot
+# (16): kapal dan pemain memeriksa lapisan itu, jadi mereka berhenti pada
+# husk. Peluru tidak memeriksa lapisan ini, jadi peluru tetap kena badan husk
+# (lapisan 128). Badan husk sendiri tidak berlanggar dengan penghalang ini,
+# dan ia dikecualikan daripada kapal/pemain, jadi husk pejal tetapi tidak
+# boleh ditolak atau diseret.
+const LAYER_PENGHALANG: int = 16
+var _penghalang: StaticBody2D = null
+
 # Pergerakan licin (anti-tersentak)
 var arah_sasaran: Vector2 = Vector2.RIGHT
 var kelajuan_semasa: float = 0.0
@@ -99,6 +108,7 @@ func _ready() -> void:
 	if not is_in_group("enemies"):
 		add_to_group("enemies")
 	skala_asas = sprite.scale if sprite else Vector2.ONE
+	_bina_penghalang()
 	call_deferred("_tetapkan_rumah")
 	pilih_arah_rawak()
 	print("HuskLurker: muncul di ", global_position)
@@ -302,10 +312,37 @@ func _set_tembus(aktif: bool) -> void:
 	# Semasa menembus dinding, player mesti kekal menghalang: layer 1 sahaja.
 	collision_mask = 1 if aktif else mask_asal
 
-# Husk tidak boleh berlanggar dengan kapal atau pemain, jadi mereka tidak
-# dapat menolak atau menyeret husk. Pengecualian dipasang dua hala supaya
-# kapal/pemain juga tidak tersekat pada husk. Badan baharu (kapal dibina
-# kemudian atau pemain yang muncul) terus dikecualikan pada bingkai berikutnya.
+# Bina penghalang pejal (StaticBody2D) yang mengikut kedudukan husk.
+# Jejari sama dengan badan husk supaya kapal/pemain berhenti tepat di
+# permukaan husk.
+func _bina_penghalang() -> void:
+	var jejari: float = 9.0
+	var bentuk_husk := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk_husk != null and bentuk_husk.shape is CircleShape2D:
+		jejari = (bentuk_husk.shape as CircleShape2D).radius
+	_penghalang = StaticBody2D.new()
+	_penghalang.name = "Penghalang"
+	_penghalang.collision_layer = LAYER_PENGHALANG
+	_penghalang.collision_mask = 0
+	var bentuk := CollisionShape2D.new()
+	var bulatan := CircleShape2D.new()
+	bulatan.radius = jejari
+	bentuk.shape = bulatan
+	_penghalang.add_child(bentuk)
+	add_child(_penghalang)
+
+# Hidup/matikan penghalang pejal husk (contoh: semasa raider berteport atau
+# selepas husk mati, husk tidak boleh menghalang sesiapa).
+func _set_penghalang_aktif(aktif: bool) -> void:
+	if _penghalang == null or not is_instance_valid(_penghalang):
+		return
+	_penghalang.set_deferred("collision_layer", LAYER_PENGHALANG if aktif else 0)
+	_penghalang.set_deferred("collision_mask", 0)
+
+# Badan husk dikecualikan daripada kapal dan pemain supaya husk tidak boleh
+# ditolak atau diseret. Penghalang pejal di atas yang menghentikan kapal dan
+# pemain. Pengecualian dipasang dua hala; badan baharu (kapal dibina kemudian
+# atau pemain yang muncul) terus dikecualikan pada bingkai berikutnya.
 func _kemas_kini_pengecualian() -> void:
 	var masih_sah: Array[Node] = []
 	for nod in _dikecualikan:
@@ -429,6 +466,7 @@ func _mati() -> void:
 			serangan.daftar_bunuh_husk(global_position)
 	set_deferred("collision_layer", 0)
 	set_deferred("collision_mask", 0)
+	_set_penghalang_aktif(false)
 	velocity = Vector2.ZERO
 	print("HuskLurker: musnah")
 

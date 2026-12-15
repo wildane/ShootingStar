@@ -56,6 +56,7 @@ func _ready() -> void:
 	set_physics_process(false)
 	collision_layer = 0
 	collision_mask = 0
+	_set_penghalang_aktif(false)
 	if sprite:
 		sprite.visible = false
 	# Kumpulan ini dipakai sistem simpanan untuk mengenal pasti raider sahaja
@@ -84,6 +85,7 @@ func _mula_teleport() -> void:
 		sprite.visible = false
 	collision_layer = 0
 	collision_mask = 0
+	_set_penghalang_aktif(false)
 
 	var pusat: Vector2 = global_position
 	_main_kesan(pusat)
@@ -103,6 +105,7 @@ func _mula_terus() -> void:
 	_masa_tersangkut = 0.0
 	collision_layer = _layer_asal
 	collision_mask = _mask_asal
+	_set_penghalang_aktif(true)
 	if sprite:
 		sprite.visible = true
 		sprite.scale = skala_asas
@@ -125,6 +128,7 @@ func _keluar_dari_teleport() -> void:
 	_masa_tersangkut = 0.0
 	collision_layer = _layer_asal
 	collision_mask = _mask_asal
+	_set_penghalang_aktif(true)
 	# sprite.modulate dikawal oleh animasi HuskLurker setiap frame, jadi
 	# kilau muncul cukup dengan menyembunyi/menunjukkan sprite.
 	if sprite:
