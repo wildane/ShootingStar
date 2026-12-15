@@ -398,15 +398,30 @@ func _bebaskan_semua_solar_milik_saya() -> void:
 		if is_instance_valid(solar) and solar.inverter_pembeli == self:
 			solar.release_owner_inverter(self)
 
+## Sorotan hijau hanya untuk pemain berjalan kaki, bukan semasa menaiki kapal.
+func _kemas_kini_warna_visual() -> void:
+	if sprite == null:
+		return
+	if player_dekat and KetukanDunia.pemain_berjalan_kaki(self):
+		sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
+	else:
+		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+
+
+func _process(_delta: float) -> void:
+	if player_dekat:
+		_kemas_kini_warna_visual()
+
+
 func _on_body_entered(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = true
-		if sprite: sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
+		_kemas_kini_warna_visual()
 
 func _on_body_exited(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = false
-		if sprite: sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		_kemas_kini_warna_visual()
 		var menu_ui = get_node_or_null("CanvasLayer/MenuUI")
 		if menu_ui: menu_ui.hide()
 

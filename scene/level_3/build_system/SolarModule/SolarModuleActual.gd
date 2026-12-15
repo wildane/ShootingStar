@@ -52,24 +52,35 @@ func release_owner_inverter(inverter: Node2D) -> void:
 # diutamakan hanya bila tiada sorotan.
 func set_sorotan_kuasa(aktif: bool) -> void:
 	_sorotan_kuasa = aktif
+	_kemas_kini_warna_visual()
+
+
+## Biru (sorotan kuasa) diutamakan; jika tiada, hijau hanya untuk pemain
+## berjalan kaki, bukan semasa menaiki kapal.
+func _kemas_kini_warna_visual() -> void:
 	if not is_instance_valid(sprite):
 		return
-	if aktif:
+	if _sorotan_kuasa:
 		sprite.modulate = Color(0.35, 0.65, 1.0, 1.0)
-	elif player_dekat:
+	elif player_dekat and KetukanDunia.pemain_berjalan_kaki(self):
 		sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
 	else:
 		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
 
+
+func _process(_delta: float) -> void:
+	if player_dekat:
+		_kemas_kini_warna_visual()
+
 func _on_body_entered(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = true
-		if sprite and not _sorotan_kuasa: sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
+		_kemas_kini_warna_visual()
 
 func _on_body_exited(body: Node2D):
 	if body is CharacterBody2D:
 		player_dekat = false
-		if sprite and not _sorotan_kuasa: sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		_kemas_kini_warna_visual()
 		if menu_ui: menu_ui.hide() 
 
 # =========================

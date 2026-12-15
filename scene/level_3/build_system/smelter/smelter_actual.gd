@@ -891,6 +891,10 @@ func _batalkan_kitaran(pesan: String) -> void:
 # Animasi relau + kemajuan peleburan.
 func _process(delta: float) -> void:
 	if not sedang_lebur:
+		# Sorotan hijau "player dekat" hanya untuk pemain berjalan kaki; bila
+		# pemain menaiki kapal, sorotan padam serta-merta.
+		if player_dekat:
+			_kemas_kini_warna_visual()
 		return
 	masa_berlalu += delta
 	masa_hiasan += delta
@@ -1349,7 +1353,7 @@ func _kemas_kini_warna_visual() -> void:
 		return
 	if sedang_lebur:
 		return # animasi lebur kawal warna
-	if player_dekat:
+	if player_dekat and KetukanDunia.pemain_berjalan_kaki(self):
 		sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
 	elif has_power:
 		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)

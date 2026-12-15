@@ -149,12 +149,20 @@ func set_power_status(status_elektrik: bool, pembekal: Node2D = null) -> void:
 
 func _kemas_kini_warna_visual() -> void:
 	if not sprite: return
-	if player_dekat:
+	# Sorotan hijau hanya untuk pemain berjalan kaki, bukan dari dalam kapal.
+	if player_dekat and KetukanDunia.pemain_berjalan_kaki(self):
 		sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
 	elif has_power:
 		sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	else:
 		sprite.modulate = Color(0.45, 0.45, 0.45, 1.0)
+
+
+## Warna sentiasa diselaraskan semasa pemain dekat: hijau bila berjalan kaki,
+## padam serta-merta bila pemain menaiki kapal.
+func _process(_delta: float) -> void:
+	if player_dekat:
+		_kemas_kini_warna_visual()
 
 func _kemas_kini_label_status() -> void:
 	if label_status == null: return

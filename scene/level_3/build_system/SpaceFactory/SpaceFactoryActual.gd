@@ -400,10 +400,12 @@ func _ada_kapal_dalam_kilang() -> bool:
 			return true
 	return false
 
-## Konsol menyala bila jarak sebenar pemain ke konsol <= JARAK_NYALA.
-## Bila jauh, skrin dan sinar dipadam sepenuhnya (visible = false).
+## Konsol menyala bila pemain BERJALAN KAKI dekat konsol (jarak <= JARAK_NYALA).
+## Semasa pemain menaiki kapal, konsol tidak menyala walaupun pemain dekat.
+## Bila jauh atau dalam kapal, skrin dan sinar dipadam (visible = false).
 func _kemas_kini_nyala() -> void:
-	var dekat: bool = _jarak_pemain() <= JARAK_NYALA
+	var dekat: bool = KetukanDunia.pemain_berjalan_kaki(self) \
+		and _jarak_pemain() <= JARAK_NYALA
 	menyala = dekat
 	if _cahaya != null:
 		_cahaya.visible = dekat

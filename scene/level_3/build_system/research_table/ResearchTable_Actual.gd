@@ -81,13 +81,21 @@ func set_power_status(status_elektrik: bool, pembekal: Node2D = null) -> void:
 # 🔴 Sistem Visual Feedback
 func _kemas_kini_warna_visual() -> void:
 	if not sprite: return
-	if player_dekat: 
-		sprite.modulate = Color(0.3, 1.0, 0.3, 1.0) 
+	# Sorotan hijau hanya untuk pemain berjalan kaki, bukan dari dalam kapal.
+	if player_dekat and KetukanDunia.pemain_berjalan_kaki(self):
+		sprite.modulate = Color(0.3, 1.0, 0.3, 1.0)
 	else:
-		if has_power: 
-			sprite.modulate = Color(1.0, 1.0, 1.0, 1.0) 
-		else: 
-			sprite.modulate = Color(0.4, 0.4, 0.4, 1.0) 
+		if has_power:
+			sprite.modulate = Color(1.0, 1.0, 1.0, 1.0)
+		else:
+			sprite.modulate = Color(0.4, 0.4, 0.4, 1.0)
+
+
+## Semasa pemain dekat, warna sentiasa diselaraskan: hijau bila berjalan kaki,
+## padam serta-merta bila pemain menaiki kapal.
+func _process(_delta: float) -> void:
+	if player_dekat:
+		_kemas_kini_warna_visual()
 
 # 🔴 Penderia Jarak Player
 func _on_body_entered(body: Node2D):
