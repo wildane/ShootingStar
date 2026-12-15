@@ -84,20 +84,26 @@ class GerudiBerputar:
 	const LEBAR_PANGKAL := 2.2
 	## Jarak antara dua alur spiral pada badan gerudi (px).
 	const JARAK_ALUR := 2.5
-	## Glow berbentuk kon V yang menyelubungi gerudi: sempit di pangkal (di
-	## muncung badan kapal) dan melebar ke arah hujung, melepasi hujung gerudi
-	## sedikit supaya bentuk V jelas kelihatan pada skrin kecil. Saiz tetap
-	## (fixed); koordinat dalam ruang tempatan gerudi.
+	## Glow berbentuk GARISAN V sian: lebar di pangkal (menyelubungi pangkal
+	## gerudi dekat badan kapal) dan menirus ke satu titik di hujung gerudi.
+	## Kawasan dalam V kosong dan telus (tiada isian). Saiz tetap; koordinat
+	## dalam ruang tempatan gerudi jadi ia ikut putaran dan kedudukan gerudi.
 	const GLOW_PANGKAL_Y := PANGKAL_Y + 0.5
-	## Hujung kon 11.5 px melepasi mata gerudi: panjang kon 21 px.
-	const GLOW_HUJUNG_Y := HUJUNG_Y - 11.5
-	## Setengah lebar kon di hujung (px). Penuh 15 px = ~3.4 kali lebar gerudi.
-	const GLOW_LEBAR_HUJUNG := 7.5
-	## Bilangan jalur melintang untuk gradasi lembut dari tengah ke tepi.
-	const GLOW_JALUR := 8
-	## Alpha glow: paling terang di tengah, pudar ke tepi dan ke pangkal.
-	const GLOW_ALFA_TENGAH := 0.72
-	const GLOW_ALFA_PANGKAL := 0.12
+	const GLOW_HUJUNG_Y := HUJUNG_Y
+	## Setengah lebar pangkal V (px). Penuh 15 px = 14-16 px.
+	const GLOW_LEBAR_PANGKAL := 7.5
+	## Tebal garisan (px): teras nipis terang dengan dua lapis halo pudar.
+	const GLOW_TEBAL_TERAS := 1.0
+	const GLOW_TEBAL_HALO := 2.8
+	const GLOW_TEBAL_HALO_LUAR := 4.4
+	## Alpha rendah untuk halo supaya nampak bercahaya, bukan pepejal.
+	const GLOW_ALFA_TERAS := 0.95
+	const GLOW_ALFA_HALO := 0.26
+	const GLOW_ALFA_HALO_LUAR := 0.12
+	## Halo dipendekkan sedikit sebelum titik hujung supaya hujung V kekal
+	## tajam (dua garisan teras bertemu) tanpa bonggol cahaya berbentuk dot.
+	const GLOW_PENDEK_HALO := 3.2
+	const GLOW_PENDEK_HALO_LUAR := 4.6
 
 	var hidup: bool = false
 	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
@@ -128,50 +134,44 @@ class GerudiBerputar:
 			position = _asal
 		queue_redraw()
 
-	## Geometri glow kon V dalam ruang tempatan gerudi. Setiap 3 titik ialah
-	## satu segi tiga: apex sempit di pangkal, tapak lebar di hujung gerudi.
-	## Warna ikut titik: tengah terang, tepi dan pangkal pudar (alpha rendah).
+	## Geometri glow GARISAN V dalam ruang tempatan gerudi. Dua garisan:
+	## kiri dari (-GLOW_LEBAR_PANGKAL, GLOW_PANGKAL_Y) ke titik hujung
+	## (0, GLOW_HUJUNG_Y), kanan cermin daripadanya. Tiada titik isi padu.
 	## Pulangan kosong bila gerudi mati, jadi glow hilang bersama gerudi.
-	func glow_kon(setengah: float = GLOW_LEBAR_HUJUNG,
-			alfa_tengah: float = GLOW_ALFA_TENGAH,
-			alfa_pangkal: float = GLOW_ALFA_PANGKAL) -> Dictionary:
-		var titik := PackedVector2Array()
-		var warna := PackedColorArray()
-		if not hidup or setengah <= 0.0:
-			return {"titik": titik, "warna": warna, "segitiga": 0}
-		var akar := Vector2(0.0, GLOW_PANGKAL_Y)
-		for i in GLOW_JALUR:
-			var x0: float = -setengah + 2.0 * setengah * float(i) / float(GLOW_JALUR)
-			var x1: float = -setengah + 2.0 * setengah * float(i + 1) / float(GLOW_JALUR)
-			var t0: float = 1.0 - absf(x0) / setengah
-			var t1: float = 1.0 - absf(x1) / setengah
-			titik.append(akar)
-			titik.append(Vector2(x0, GLOW_HUJUNG_Y))
-			titik.append(Vector2(x1, GLOW_HUJUNG_Y))
-			warna.append(Color(WARNA.r, WARNA.g, WARNA.b, alfa_pangkal))
-			warna.append(Color(WARNA.r, WARNA.g, WARNA.b, alfa_tengah * t0))
-			warna.append(Color(WARNA.r, WARNA.g, WARNA.b, alfa_tengah * t1))
-		return {"titik": titik, "warna": warna, "segitiga": GLOW_JALUR}
-
-	func _lukis_kon(glow: Dictionary) -> void:
-		var titik: PackedVector2Array = glow["titik"]
-		var warna: PackedColorArray = glow["warna"]
-		for i in int(glow["segitiga"]):
-			var j: int = i * 3
-			draw_polygon(PackedVector2Array([titik[j], titik[j + 1], titik[j + 2]]),
-				PackedColorArray([warna[j], warna[j + 1], warna[j + 2]]))
+	func glow_v() -> Dictionary:
+		if not hidup:
+			return {}
+		var hujung := Vector2(0.0, GLOW_HUJUNG_Y)
+		return {
+			"kiri": [Vector2(-GLOW_LEBAR_PANGKAL, GLOW_PANGKAL_Y), hujung],
+			"kanan": [Vector2(GLOW_LEBAR_PANGKAL, GLOW_PANGKAL_Y), hujung],
+			"titik_hujung": hujung,
+			"lebar_pangkal": GLOW_LEBAR_PANGKAL * 2.0,
+		}
 
 	func _draw() -> void:
 		if not hidup:
 			return
 		var denyut: float = 0.88 + 0.12 * sin(_masa * 12.0)
-		# Glow kon V biru sian: kon luar yang lembut dan kon dalam yang lebih
-		# terang di tengah. Bentuk dan saiz kekal; ia ikut kedudukan dan
-		# putaran gerudi kerana dilukis dalam ruang tempatan gerudi.
-		_lukis_kon(glow_kon(GLOW_LEBAR_HUJUNG, GLOW_ALFA_TENGAH * denyut,
-			GLOW_ALFA_PANGKAL * denyut))
-		_lukis_kon(glow_kon(GLOW_LEBAR_HUJUNG * 0.45, GLOW_ALFA_TENGAH * 1.15 * denyut,
-			GLOW_ALFA_PANGKAL * 0.8 * denyut))
+		# Glow GARISAN V sian: dua garisan nipis bercahaya dari pangkal lebar
+		# ke satu titik tajam di hujung gerudi. Hanya garisan dilukis; dalam V
+		# kekal kosong. Ia ikut kedudukan dan putaran gerudi kerana dilukis
+		# dalam ruang tempatan gerudi.
+		var v: Dictionary = glow_v()
+		if not v.is_empty():
+			for sisi in ["kiri", "kanan"]:
+				var garisan: Array = v[sisi]
+				var mula: Vector2 = garisan[0]
+				var hujung: Vector2 = garisan[1]
+				var arah: Vector2 = (hujung - mula).normalized()
+				draw_line(mula, hujung - arah * GLOW_PENDEK_HALO_LUAR,
+					Color(WARNA.r, WARNA.g, WARNA.b, GLOW_ALFA_HALO_LUAR * denyut),
+					GLOW_TEBAL_HALO_LUAR, true)
+				draw_line(mula, hujung - arah * GLOW_PENDEK_HALO,
+					Color(WARNA.r, WARNA.g, WARNA.b, GLOW_ALFA_HALO * denyut),
+					GLOW_TEBAL_HALO, true)
+				draw_line(mula, hujung, Color(minf(WARNA.r * 1.4, 1.0), minf(WARNA.g * 1.08, 1.0),
+					1.0, GLOW_ALFA_TERAS * denyut), GLOW_TEBAL_TERAS, true)
 		# Alur spiral: bergerak ke bawah badan gerudi dan miring bergilir,
 		# jadi nampak berpusing pada paksi panjang, bukan seperti kipas.
 		# Gerudi asal dalam PNG kekal kelihatan di bawah alur ini.
@@ -186,8 +186,7 @@ class GerudiBerputar:
 			draw_line(Vector2(-lebar, y - miring), Vector2(lebar, y + miring),
 				Color(0.62, 0.94, 1.0, 0.95), 1.0)
 			i += 1
-		# Mata gerudi di hujung.
-		draw_circle(Vector2(0.0, HUJUNG_Y), 1.3, Color(1.0, 1.0, 1.0, 0.95))
+		# Tiada titik bulat di hujung: hujung V ialah dua garisan yang bertemu.
 
 @export_group("Alat Melombong")
 ## Jarak penapis murah dari pusat kapal ke pusat objek lombong (px). Nilai ini

@@ -1,19 +1,15 @@
 extends Node2D
 
-# Ujian glow gerudi Mining Ship:
-#   (a) Glow berbentuk kon V: sempit di pangkal, lebar di hujung, bukan bulatan.
-#   (b) Warna biru sian, tengah lebih terang, tepi dan pangkal pudar (alpha).
-#   (c) Saiz kon tetap (fixed) walaupun gerudi menujah.
-#   (d) Kon ikut putaran kapal dan kedudukan gerudi.
-#   (e) Glow hilang bila Mining Tool dimatikan atau gerudi hilang.
-#   (f) Keadaan lombong sedia ada dikekalkan (tujah 2.5 px, ketukan 0.5 saat,
-#       sepuluh HP/kadar drop, tembus 8 px, sentuh hujung gerudi sahaja).
+# Ujian glow gerudi Mining Ship (bentuk GARISAN V):
+#   (a) Glow ialah dua garisan V: lebar di pangkal (14-16 px), menirus ke satu
+#       titik tajam di hujung gerudi. Bukan isi padu, tiada segi tiga.
+#   (b) Saiz tetap walaupun gerudi menujah.
+#   (c) Garisan ikut putaran dan kedudukan gerudi.
+#   (d) Glow hilang bila Mining Tool dimatikan; wizard lain (alur spiral,
+#       tujah 2.5 px, ketukan 0.5 saat, tembus 8 px, sentuh hujung) kekal.
 
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const METEORIT := preload("res://scene/meteorite/meteoritecluster.tscn")
-
-const WARNA_SIAN := Color(0.37, 0.83, 1.0, 1.0)
-const JEJARI_METEORIT: float = 25.5
 
 var lulus: bool = true
 
@@ -59,35 +55,6 @@ func _lombong(kapal: Node2D, saat: float) -> void:
 		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
 
 
-func _lebar_hujung(titik: PackedVector2Array, y: float) -> float:
-	var maks: float = 0.0
-	for p in titik:
-		if absf(p.y - y) < 0.001:
-			maks = maxf(maks, absf(p.x))
-	return maks
-
-
-func _alpha_tengah(warna: PackedColorArray, titik: PackedVector2Array) -> float:
-	var maks: float = 0.0
-	for i in titik.size():
-		if titik[i].x == 0.0 and absf(titik[i].y - float(titik[1].y)) < 0.001:
-			maks = maxf(maks, warna[i].a)
-	return maks
-
-
-func _alpha_tepi(warna: PackedColorArray, titik: PackedVector2Array) -> float:
-	var maks: float = 0.0
-	var y_hujung: float = float(titik[1].y)
-	var setengah: float = 0.0
-	for p in titik:
-		if absf(p.y - y_hujung) < 0.001:
-			setengah = maxf(setengah, absf(p.x))
-	for i in titik.size():
-		if absf(titik[i].y - y_hujung) < 0.001 and absf(absf(titik[i].x) - setengah) < 0.001:
-			maks = maxf(maks, warna[i].a)
-	return maks
-
-
 func _jalan() -> void:
 	var akar := Node2D.new()
 	akar.name = "LevelUjianGlow"
@@ -98,96 +65,87 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	var gerudi: Node2D = kapal.get("_gerudi")
 	var badan: Node2D = kapal.get("_badan")
-	_semak(gerudi != null and is_instance_valid(gerudi), "gerudi wujud sebagai anak badan kapal")
+	var sprite: Sprite2D = kapal.get("_sprite")
+	_semak(gerudi != null and is_instance_valid(gerudi), "g0: gerudi wujud sebagai anak badan kapal")
 
 	# Alat mati: tiada glow.
-	_semak((gerudi.call("glow_kon")["titik"] as PackedVector2Array).is_empty(),
-		"a1: alat mati, tiada geometri glow")
+	_semak((gerudi.call("glow_v") as Dictionary).is_empty(),
+		"a0: alat mati, tiada geometri glow")
 
-	# Alat hidup tanpa sasaran: glow kon V wujud.
+	# Alat hidup tanpa sasaran: glow garisan V wujud.
 	kapal.set("_alat_aktif", true)
 	_lombong(kapal, 1.0 / 60.0)
 	gerudi.call("_process", 1.0 / 60.0)
-	var glow: Dictionary = gerudi.call("glow_kon")
-	var titik: PackedVector2Array = glow["titik"]
-	var warna: PackedColorArray = glow["warna"]
-	_semak(titik.size() == int(glow["segitiga"]) * 3 and titik.size() >= 18,
-		"a2: glow terdiri daripada segi tiga kon (%d titik)" % titik.size())
-	_semak(warna.size() == titik.size(), "a3: setiap titik ada warna")
+	var v: Dictionary = gerudi.call("glow_v")
+	_semak(not v.is_empty(), "a1: glow garisan V wujud bila alat hidup")
+	_semak(v.has("kiri") and v.has("kanan"), "a2: glow ada garisan kiri dan kanan")
+	_semak(not v.has("titik") and not v.has("segitiga"),
+		"a3: glow tiada geometri isi padu (tiada titik/segi tiga)")
+	_semak(gerudi.z_index > sprite.z_index,
+		"a4: glow dilukis di atas sprite kapal (z %d > %d)" % [gerudi.z_index, sprite.z_index])
 
-	# Bentuk kon V: dua aras y sahaja (apex pangkal dan tapak hujung), bukan bulatan.
-	var aras_y: Array[float] = []
-	for p in titik:
-		var ada: bool = false
-		for y in aras_y:
-			if absf(p.y - y) < 0.001:
-				ada = true
-				break
-		if not ada:
-			aras_y.append(p.y)
-	_semak(aras_y.size() == 2, "a4: glow hanya dua aras y (kon V, bukan bulatan)")
-	var y_pangkal: float = float(gerudi.GLOW_PANGKAL_Y)
-	var y_hujung: float = float(gerudi.GLOW_HUJUNG_Y)
-	_semak(y_pangkal > y_hujung, "a5: pangkal kon lebih dekat badan kapal, hujung di hadapan")
-	var panjang_kon: float = y_pangkal - y_hujung
-	_semak(y_hujung < float(gerudi.HUJUNG_Y) and absf(panjang_kon - 21.0) <= 3.0,
-		"a6: kon melepasi hujung gerudi, panjang %.2f px (20-24 px)" % panjang_kon)
-	var lebar_pangkal: float = _lebar_hujung(titik, y_pangkal)
-	var lebar_hujung: float = _lebar_hujung(titik, y_hujung)
-	_semak(lebar_pangkal < 0.01, "a7: kon sempit (apex) di pangkal")
-	# LEBAR_PANGKAL ialah setengah lebar gerudi; lebar penuh = 2 x nilai itu.
-	var nisbah_lebar: float = lebar_hujung / float(gerudi.LEBAR_PANGKAL)
-	_semak(nisbah_lebar >= 3.0 and lebar_hujung * 2.0 >= 14.0 and lebar_hujung * 2.0 <= 16.0,
-		"a8: lebar hujung kon %.2f px (%.2f kali lebar gerudi)" % [lebar_hujung * 2.0, nisbah_lebar])
-
-	# Warna sian dan gradasi alpha.
-	var biru_ok: bool = true
-	for c in warna:
-		if absf(c.r - WARNA_SIAN.r) > 0.01 or absf(c.g - WARNA_SIAN.g) > 0.01 \
-				or absf(c.b - WARNA_SIAN.b) > 0.01:
-			biru_ok = false
-	_semak(biru_ok, "b1: warna glow kekal biru sian")
-	var a_tengah: float = _alpha_tengah(warna, titik)
-	var a_tepi: float = _alpha_tepi(warna, titik)
-	var a_pangkal: float = warna[0].a
-	_semak(a_tengah > 0.5, "b2: tengah glow terang (alpha %.3f)" % a_tengah)
-	_semak(a_tengah > a_tepi * 2.0, "b3: tepi glow lebih pudar daripada tengah")
-	_semak(a_tepi <= 0.001, "b4: alpha di tepi kon kosong (lembut ke sifar)")
-	_semak(a_pangkal < a_tengah, "b5: pangkal glow pudar berbanding hujung")
-
-	# Kon tidak menutup badan kapal: tiada titik glow di belakang pangkal.
-	var maks_y: float = -INF
-	for p in titik:
-		maks_y = maxf(maks_y, p.y)
-	_semak(maks_y <= float(gerudi.PANGKAL_Y) + 1.0,
-		"a9: glow tidak masuk ke badan kapal (y maks %.2f)" % maks_y)
+	var kiri: Array = v["kiri"]
+	var kanan: Array = v["kanan"]
+	var pangkal_kiri: Vector2 = kiri[0]
+	var pangkal_kanan: Vector2 = kanan[0]
+	var hujung_kiri: Vector2 = kiri[1]
+	var hujung_kanan: Vector2 = kanan[1]
+	var lebar_pangkal: float = pangkal_kanan.x - pangkal_kiri.x
+	_semak(lebar_pangkal >= 14.0 and lebar_pangkal <= 16.0,
+		"b1: lebar pangkal V %.2f px (14-16 px, menyelubungi gerudi)" % lebar_pangkal)
+	_semak(absf(pangkal_kiri.x + pangkal_kanan.x) <= 0.001
+		and absf(pangkal_kiri.y - pangkal_kanan.y) <= 0.001,
+		"b2: pangkal V mendatar dan berpusat pada gerudi")
+	_semak(hujung_kiri.is_equal_approx(hujung_kanan) and absf(hujung_kiri.x) <= 0.001,
+		"b3: dua garisan bertemu tepat di satu titik hujung (x %.2f)" % hujung_kiri.x)
+	_semak(hujung_kiri.y < pangkal_kiri.y,
+		"b4: V menirus ke hadapan (hujung y %.2f < pangkal y %.2f)"
+		% [hujung_kiri.y, pangkal_kiri.y])
+	_semak(absf(hujung_kiri.y - float(gerudi.HUJUNG_Y)) <= 0.001,
+		"b5: titik hujung V tepat di hujung gerudi (y %.2f)" % hujung_kiri.y)
+	_semak(float(v["lebar_pangkal"]) == lebar_pangkal,
+		"b6: lebar pangkal dilaporkan sepadan (%.2f px)" % lebar_pangkal)
+	_semak(pangkal_kiri.x < hujung_kiri.x and pangkal_kanan.x > hujung_kanan.x,
+		"b7: garisan kiri dan kanan menuju ke dalam (bentuk V)")
+	# Halo: ada lapisan nipis berganda dengan alpha rendah.
+	var tebal_teras: float = float(gerudi.GLOW_TEBAL_TERAS)
+	var tebal_halo: float = float(gerudi.GLOW_TEBAL_HALO)
+	var tebal_luar: float = float(gerudi.GLOW_TEBAL_HALO_LUAR)
+	_semak(tebal_luar > tebal_halo and tebal_halo > tebal_teras and tebal_teras <= 1.2,
+		"b8: garisan teras nipis (%.1f) dengan halo lebih lebar (%.1f, %.1f)"
+		% [tebal_teras, tebal_halo, tebal_luar])
+	_semak(float(gerudi.GLOW_ALFA_TERAS) > 0.8
+		and float(gerudi.GLOW_ALFA_HALO) <= 0.35 and float(gerudi.GLOW_ALFA_HALO_LUAR) <= 0.2,
+		"b9: teras terang (%.2f), halo alpha rendah (%.2f / %.2f)"
+		% [gerudi.GLOW_ALFA_TERAS, gerudi.GLOW_ALFA_HALO, gerudi.GLOW_ALFA_HALO_LUAR])
 
 	# Saiz tetap walaupun beberapa bingkai berlalu.
-	var setengah_tetap: float = lebar_hujung
 	for _i in 20:
 		gerudi.call("_process", 1.0 / 60.0)
-	var glow2: Dictionary = gerudi.call("glow_kon")
-	_semak(absf(_lebar_hujung(glow2["titik"], y_hujung) - setengah_tetap) < 0.001,
-		"c1: saiz kon tetap selepas beberapa bingkai")
+	var v2: Dictionary = gerudi.call("glow_v")
+	_semak(absf(float(v2["lebar_pangkal"]) - lebar_pangkal) <= 0.001,
+		"c1: saiz V tetap selepas beberapa bingkai")
 	_semak(gerudi.scale == Vector2.ONE, "c2: skala gerudi tidak berubah (saiz tetap)")
 
 	# Ikut putaran kapal dan kedudukan gerudi.
-	var kiri_atas := (_gerudi_global(gerudi, titik[0]))
 	badan.rotation = PI * 0.5
 	gerudi.call("_process", 1.0 / 60.0)
-	var glow3: Dictionary = gerudi.call("glow_kon")
-	var t3: PackedVector2Array = glow3["titik"]
-	_semak(t3.size() > 0, "d0: glow wujud selepas putaran kapal")
-	var apex_global: Vector2 = _gerudi_global(gerudi, t3[0])
-	var hujung_global: Vector2 = _gerudi_global(gerudi, Vector2(0.0, float(gerudi.GLOW_HUJUNG_Y)))
-	var paksi: Vector2 = hujung_global - apex_global
+	var v3: Dictionary = gerudi.call("glow_v")
+	var kiri3: Array = v3["kiri"]
+	var kanan3: Array = v3["kanan"]
+	var pk_global: Vector2 = gerudi.to_global(kiri3[0])
+	var pn_global: Vector2 = gerudi.to_global(kanan3[0])
+	var h_global: Vector2 = gerudi.to_global(kiri3[1])
+	var tengah_pangkal: Vector2 = (pk_global + pn_global) * 0.5
+	var paksi: Vector2 = h_global - tengah_pangkal
 	var jangka: Vector2 = Vector2(0.0, float(gerudi.GLOW_HUJUNG_Y) - float(gerudi.GLOW_PANGKAL_Y)).rotated(PI * 0.5)
 	_semak(paksi.normalized().dot(jangka.normalized()) > 0.999,
-		"d1: paksi kon ikut putaran kapal 90 darjah")
-	_semak(apex_global.distance_to(kiri_atas) > 1.0,
-		"d2: kedudukan kon berubah bersama putaran badan")
-	_semak(apex_global.distance_to(badan.to_global(gerudi.position + Vector2(0.0, y_pangkal))) < 0.01,
-		"d3: kon diletak pada kedudukan gerudi semasa")
+		"d1: paksi V ikut putaran kapal 90 darjah")
+	_semak(pk_global.distance_to(gerudi.to_global(Vector2(-lebar_pangkal * 0.5, float(gerudi.GLOW_PANGKAL_Y)))) < 0.01
+		and h_global.distance_to(gerudi.to_global(Vector2(0.0, float(gerudi.GLOW_HUJUNG_Y)))) < 0.01,
+		"d2: garisan V ikut kedudukan gerudi semasa")
+	_semak(h_global.distance_to(badan.to_global(gerudi.position + Vector2(0.0, float(gerudi.GLOW_HUJUNG_Y)))) < 0.01,
+		"d3: titik hujung V diletak pada hujung gerudi dalam badan kapal")
 
 	# Tujah gerudi: glow ikut kedudukan gerudi.
 	var meteor: Node2D = _buat_meteorit(akar, Vector2(0.0, -20.0))
@@ -203,25 +161,30 @@ func _jalan() -> void:
 		if gerudi.position.distance_to(kedudukan_awal) > 0.5:
 			berubah = true
 	_semak(berubah, "d4: gerudi menujah (kedudukan berubah)")
-	var tujah_maks: float = absf(gerudi.position.y - float(gerudi._asal.y))
-	_semak(absf(float(gerudi.JARAK_TUJAH) - 2.5) < 0.001,
-		"f1: tujah gerudi kekal 2.5 px")
-	var t4: PackedVector2Array = (gerudi.call("glow_kon")["titik"] as PackedVector2Array)
-	_semak(_gerudi_global(gerudi, t4[0]).distance_to(
-		badan.to_global(gerudi.position + Vector2(0.0, y_pangkal))) < 0.01,
+	_semak(absf(float(gerudi.JARAK_TUJAH) - 2.5) < 0.001, "f1: tujah gerudi kekal 2.5 px")
+	var v4: Dictionary = gerudi.call("glow_v")
+	var h4: Vector2 = gerudi.to_global((v4["kiri"] as Array)[1])
+	_semak(h4.distance_to(badan.to_global(gerudi.position + Vector2(0.0, float(gerudi.GLOW_HUJUNG_Y)))) < 0.01,
 		"d5: glow ikut kedudukan gerudi yang menujah")
+
+	# Alur spiral kekal: bergerak dan berputar seperti sebelumnya.
+	_semak(absf(float(gerudi.JARAK_ALUR) - 2.5) < 0.001 and absf(float(gerudi.LAJU_ALUR) - 14.0) < 0.001
+		and absf(float(gerudi.LEBAR_PANGKAL) - 2.2) < 0.001,
+		"g1: tetapan alur spiral kekal (lebar 2.2, jarak 2.5, laju 14)")
+	gerudi.set("_alur", 0.0)
+	gerudi.call("_process", 0.1)
+	_semak(float(gerudi.get("_alur")) > 0.0, "g2: alur spiral masih bergerak")
 
 	# Kadar dan syarat sentuh kekal.
 	_semak(absf(float(kapal.get("sela_lombong")) - 0.5) < 0.001, "f2: kadar ketukan kekal 0.5 saat")
 	_semak(absf(float(kapal.get("TEMBUS_MENDALAM")) - 8.0) < 0.001, "f3: had tembus kekal 8 px")
 	_semak(int(meteor.get("hp_maks")) == 10, "f4: meteorit kekal 10 HP / 10 drop")
-	# Hujung gerudi jauh (pusat kapal dekat): tiada ketukan walaupun glow wujud.
 	kapal.global_position = Vector2.ZERO
 	meteor.global_position = Vector2(0.0, -60.0)
 	meteor.set("global_center_position", Vector2(0.0, -60.0))
 	_lombong(kapal, 1.5)
 	_semak(int(meteor.get("hp")) == 10, "f5: hujung gerudi tidak sentuh, HP meteorit kekal")
-	_semak(not (gerudi.call("glow_kon")["titik"] as PackedVector2Array).is_empty(),
+	_semak(not (gerudi.call("glow_v") as Dictionary).is_empty(),
 		"f6: glow tetap wujud bila alat hidup walaupun tiada sentuhan")
 
 	# Alat dimatikan: glow hilang.
@@ -229,13 +192,13 @@ func _jalan() -> void:
 	gerudi.call("_process", 1.0 / 60.0)
 	_semak(kapal.get("_alat_aktif") == false, "e1: Mining Tool dimatikan")
 	_semak(gerudi.get("hidup") == false, "e2: gerudi berhenti")
-	_semak((gerudi.call("glow_kon")["titik"] as PackedVector2Array).is_empty(),
+	_semak((gerudi.call("glow_v") as Dictionary).is_empty(),
 		"e3: glow hilang bila alat dimatikan")
 
-	# Gerudi hilang: glow tidak dilukis dan tiada ralat.
+	# Gerudi hilang: tiada ralat skrip.
 	kapal.call("_togol_alat_lombong")
 	_lombong(kapal, 1.0 / 60.0)
-	_semak(not (gerudi.call("glow_kon")["titik"] as PackedVector2Array).is_empty(),
+	_semak(not (gerudi.call("glow_v") as Dictionary).is_empty(),
 		"e4: glow hidup semula bila alat dihidupkan")
 	gerudi.queue_free()
 	await get_tree().process_frame
@@ -244,7 +207,3 @@ func _jalan() -> void:
 
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)
-
-
-func _gerudi_global(gerudi: Node2D, titik_tempatan: Vector2) -> Vector2:
-	return gerudi.to_global(titik_tempatan)
