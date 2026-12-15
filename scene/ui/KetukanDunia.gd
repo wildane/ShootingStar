@@ -48,6 +48,19 @@ static func ketukan_sah(event: InputEvent) -> bool:
 	return posisi_ketukan(event) != Vector2.INF
 
 
+## Benar bila pemain sedang berjalan kaki (bukan dalam kapal). Konsol dan
+## perabot dunia hanya boleh diakses bila pemain berjalan kaki; semasa
+## menaiki kapal, pemain tersembunyi masih berada dekat konsol, jadi tanpa
+## semakan ini konsol di dalam bangunan tetap boleh dibuka dari dalam kapal.
+static func pemain_berjalan_kaki(dari: Node) -> bool:
+	if dari == null or not is_instance_valid(dari) or not dari.is_inside_tree():
+		return true
+	for pemain in dari.get_tree().get_nodes_in_group("Player"):
+		if pemain != null and is_instance_valid(pemain) and pemain.is_in_group("DalamKapal"):
+			return false
+	return true
+
+
 static var _bingkai_terakhir: int = -1
 
 

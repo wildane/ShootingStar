@@ -164,6 +164,10 @@ class MenaraRailgun:
 		draw_circle(Vector2.ZERO, 3.0, warna_keluli)
 		draw_circle(Vector2.ZERO, 1.6, warna_cahaya)
 
+## Inventori kapal berubah (tambah/tolak). Panel inventori kapal yang sedang
+## terbuka menyambung isyarat ini supaya paparan dikemas kini serta-merta.
+signal simpanan_dikemaskini
+
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
 ## Sprite kapal rosak: lubang, retak, asap dan api kecil. Digunakan bila HP 0.
 const TEKSTUR_ROSAK := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual_rosak.png")
@@ -773,6 +777,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 		}
 		simpanan.append(entri)
 	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + banyak)
+	simpanan_dikemaskini.emit()
 	return banyak
 
 ## Ambil sehingga `banyak` keping dari inventori kapal. Pulangkan bilangan yang
@@ -790,6 +795,7 @@ func tolak_simpanan(id_barang: String, banyak: int) -> int:
 	entri.set("kuantiti", ada - ambil)
 	if int(entri.get("kuantiti", 0)) <= 0:
 		simpanan.erase(entri)
+	simpanan_dikemaskini.emit()
 	return ambil
 
 func _cari_entri_simpanan(id_barang: String):
@@ -854,6 +860,7 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 			"scene_path": scene_path,
 			"kuantiti": banyak,
 		})
+	simpanan_dikemaskini.emit()
 	if _panel_inventori != null and is_instance_valid(_panel_inventori) \
 			and _panel_inventori.visible:
 		_panel_inventori.call("segarkan")

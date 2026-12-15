@@ -123,6 +123,10 @@ var _hantu_jumlah: Label = null
 var _sorotan_sasaran: Panel = null
 ## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
 var _dalam_pindah: bool = false
+## Tandatangan kandungan terakhir yang dipaparkan. Panel menyemaknya setiap
+## bingkai semasa terbuka supaya perubahan dari luar (smelter, lombong, dll.)
+## terus muncul tanpa perlu tutup dan buka semula.
+var _tanda_data: Array = []
 
 func _ready() -> void:
 	add_to_group("Furniture")
@@ -249,6 +253,35 @@ func _segarkan_repair() -> void:
 # ==========================================================
 # Bina semula dua grid slot: isi peti (tiada had jenis) dan isi beg pemain.
 # Setiap grid memaparkan satu halaman 5 x 4 slot; halaman lain melalui pager.
+## Tandatangan ringkas kandungan peti dan beg pemain.
+func _tanda_semasa() -> Array:
+	var tanda: Array = []
+	for entri in simpanan:
+		tanda.append("s:%s:%d" % [str(entri.get("id", "")), int(entri.get("kuantiti", 0))])
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		for barang in inv.senarai_barang:
+			if typeof(barang) == TYPE_DICTIONARY:
+				tanda.append("b:%s:%d" % [str(barang.get("id", "")), int(barang.get("kuantiti", 0))])
+	return tanda
+
+
+## Kemas kini panel secara realtime semasa terbuka: kandungan peti atau beg
+## berubah dari mana-mana sumber, grid dan keterangan terus disegarkan.
+## Bila pemain menaiki kapal, menu ditutup kerana konsol hanya untuk pemain
+## yang berjalan kaki.
+func _process(_delta: float) -> void:
+	if menu_ui == null or not menu_ui.visible:
+		return
+	if not KetukanDunia.pemain_berjalan_kaki(self):
+		menu_ui.hide()
+		return
+	if _dalam_pindah or _seret_aktif or _slot_ditekan != null:
+		return
+	if _tanda_semasa() != _tanda_data:
+		_kemas_kini_senarai()
+
+
 func _kemas_kini_senarai() -> void:
 	# Slot lama dibuang serta-merta: objeknya tidak sah selepas ini, jadi
 	# keadaan tap/seret perlu direset.
@@ -275,6 +308,7 @@ func _kemas_kini_senarai() -> void:
 	# Jumlah barang mungkin berubah: Description sedia ada dikemas kini, bukan
 	# dikosongkan, supaya pemain nampak baki kepingan selepas pindah 1-1.
 	_segarkan_keterangan()
+	_tanda_data = _tanda_semasa()
 
 # Saiz slot dikira daripada ruang sebenar panel: 5 kolum x 4 baris mesti muat,
 # jadi panel kecil automatik dapat slot lebih kecil. Ruang bar skrol disimpan
@@ -916,6 +950,10 @@ func _klik_perabot(event: InputEvent) -> void:
 	var pos := KetukanDunia.posisi_ketukan(event)
 	if pos == Vector2.INF:
 		return
+	# Konsol hanya boleh diakses bila pemain berjalan kaki, bukan dari dalam
+	# kapal. Semak sebelum jarak dan kawasan supaya ketukan tidak memetik apa-apa.
+	if not KetukanDunia.pemain_berjalan_kaki(self):
+		return
 	if not player_dekat or area_penderia == null:
 		return
 	var kawalan := get_viewport().gui_get_hovered_control()
@@ -947,7 +985,7 @@ func _klik_dalam_kawasan(pos_skrin: Vector2) -> bool:
 
 func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 	var ada_sentuhan = (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed)
-	if ada_sentuhan and player_dekat:
+	if ada_sentuhan and player_dekat and KetukanDunia.pemain_berjalan_kaki(self):
 		# Satu tindakan bagi setiap bingkai: event kedua bagi ketukan sama ditelan.
 		if not KetukanDunia.mula_tindakan():
 			return

@@ -190,6 +190,9 @@ func _input(event: InputEvent) -> void:
 	var pos := KetukanDunia.posisi_ketukan(event)
 	if pos == Vector2.INF:
 		return
+	# Konsol hanya boleh diakses bila pemain berjalan kaki, bukan dari dalam kapal.
+	if not KetukanDunia.pemain_berjalan_kaki(self):
+		return
 	if not player_dekat or area_penderia == null:
 		return
 	# Jangan rampas ketukan yang sepatutnya milik butang/panel UI.
@@ -226,7 +229,7 @@ func _klik_dalam_kawasan(pos_skrin: Vector2) -> bool:
 # =========================
 func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 	var ada_sentuhan = (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed)
-	if ada_sentuhan and player_dekat:
+	if ada_sentuhan and player_dekat and KetukanDunia.pemain_berjalan_kaki(self):
 		# Satu tindakan bagi setiap bingkai: event kedua bagi ketukan sama ditelan.
 		if not KetukanDunia.mula_tindakan():
 			return

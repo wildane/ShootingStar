@@ -77,6 +77,10 @@ var _hantu_ikon: TextureRect = null
 var _hantu_jumlah: Label = null
 var _sorotan_sasaran: Panel = null
 var _dalam_pindah: bool = false
+## Tandatangan kandungan terakhir yang dipaparkan. Panel menyemaknya setiap
+## bingkai semasa terbuka supaya barang yang masuk semasa melombong (atau dari
+## sumber lain) terus muncul tanpa perlu tutup dan buka semula.
+var _tanda_data: Array = []
 
 ## Sediakan panel untuk satu kapal. UI dibina sekali sahaja.
 func sediakan(kapal_pemilik: Node) -> void:
@@ -262,6 +266,34 @@ func _on_tutup() -> void:
 # ==========================================================
 # GRID: ISI KAPAL DAN ISI BEG
 # ==========================================================
+## Tandatangan ringkas kandungan kapal dan beg pemain.
+func _tanda_semasa() -> Array:
+	var tanda: Array = []
+	if kapal != null and is_instance_valid(kapal):
+		var simpanan = kapal.get("simpanan")
+		if simpanan != null:
+			for entri in simpanan:
+				if typeof(entri) == TYPE_DICTIONARY:
+					tanda.append("k:%s:%d" % [str(entri.get("id", "")), int(entri.get("kuantiti", 0))])
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		for barang in inv.senarai_barang:
+			if typeof(barang) == TYPE_DICTIONARY:
+				tanda.append("b:%s:%d" % [str(barang.get("id", "")), int(barang.get("kuantiti", 0))])
+	return tanda
+
+
+## Kemas kini panel secara realtime semasa terbuka: perubahan inventori kapal
+## (contoh hasil lombong masuk) atau beg terus dipaparkan.
+func _process(_delta: float) -> void:
+	if not visible or _dalam_pindah:
+		return
+	if _seret_aktif or _slot_ditekan != null:
+		return
+	if _tanda_semasa() != _tanda_data:
+		segarkan()
+
+
 ## Bina semula kedua-dua grid dan pager. Dipanggil bila panel dibuka, bila
 ## barang berpindah, dan bila beg berubah.
 func segarkan() -> void:
@@ -286,6 +318,7 @@ func segarkan() -> void:
 	_kemas_kini_pager(butang_sebelum_beg, label_halaman_beg, butang_selepas_beg,
 		senarai_beg.size(), _halaman_beg)
 	_segarkan_keterangan()
+	_tanda_data = _tanda_semasa()
 
 func _senarai_kapal() -> Array:
 	var hasil: Array = []

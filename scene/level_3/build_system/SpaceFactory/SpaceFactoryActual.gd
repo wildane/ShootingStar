@@ -1023,6 +1023,9 @@ func _input(event: InputEvent) -> void:
 	var pos := KetukanDunia.posisi_ketukan(event)
 	if pos == Vector2.INF:
 		return
+	# Konsol dan hologram hanya untuk pemain berjalan kaki, bukan dari dalam kapal.
+	if not KetukanDunia.pemain_berjalan_kaki(self):
+		return
 	if _menu != null and _menu.visible:
 		return
 	var kawalan := get_viewport().gui_get_hovered_control()
