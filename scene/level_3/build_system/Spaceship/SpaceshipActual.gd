@@ -292,6 +292,10 @@ var _ui_dekat: bool = false
 var _ui_terdekat: bool = false
 var _ui_dipandu: bool = false
 var _ui_railgun: bool = true
+## Pemain berada dalam kapal lain (dalam kumpulan DalamKapal). Disimpan supaya
+## butang Board dikemas kini walaupun hanya keadaan ini berubah, contohnya
+## selepas Exit membuang pemain dari kumpulan DalamKapal.
+var _ui_dalam_lain: bool = false
 ## true semasa animasi naik/keluar berjalan. Elak tekan berganda.
 var _sedang_board: bool = false
 
@@ -611,6 +615,7 @@ func _segarkan_butang() -> void:
 	_ui_dipandu = _dipandu
 	_ui_railgun = _railgun_aktif
 	_ui_rosak = _rosak
+	_ui_dalam_lain = _pemain_dalam_kapal_lain()
 	if _butang_board != null and is_instance_valid(_butang_board):
 		if _rosak:
 			# Kapal rosak: butang naik bertukar jadi butang repair, dan hanya
@@ -953,9 +958,10 @@ func _process(_delta: float) -> void:
 	# Kapal terdekat boleh bertukar walaupun keadaan "dekat" tidak berubah
 	# (pemain berjalan antara dua kapal), jadi ia juga disemak setiap bingkai.
 	var terdekat: bool = dekat and _kapal_terdekat()
+	var dalam_lain: bool = _pemain_dalam_kapal_lain()
 	if dekat != _ui_dekat or terdekat != _ui_terdekat \
 			or _dipandu != _ui_dipandu or _senjata_ui_berubah() \
-			or _rosak != _ui_rosak:
+			or _rosak != _ui_rosak or dalam_lain != _ui_dalam_lain:
 		_segarkan_butang()
 
 ## Kapal sedang dipandu? Musuh guna ini untuk tahu kapal ialah sasaran.
@@ -1199,6 +1205,10 @@ func _keluar() -> void:
 	if _mesin_state != null and is_instance_valid(_mesin_state):
 		_mesin_state.set_process_unhandled_input(true)
 		_mesin_state.set_physics_process(true)
+	# Kemas kini butang serta-merta selepas pemain keluar dari kumpulan
+	# DalamKapal: pemain sudah berada dekat kapal, jadi butang Board mesti
+	# terus muncul tanpa perlu bergerak jauh dan patah balik.
+	_segarkan_butang()
 
 ## Hidup/matikan badan fizik pemain semasa naik dan turun kapal.
 func _set_fizik_pemain(aktif: bool) -> void:
