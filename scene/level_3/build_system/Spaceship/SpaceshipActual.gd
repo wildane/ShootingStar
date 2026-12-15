@@ -1362,6 +1362,7 @@ func _physics_process(delta: float) -> void:
 	# di dalam (contoh rosak semasa animasi naik kapal).
 	if _rosak:
 		velocity = Vector2.ZERO
+		_kemas_kini_ekzos(Vector2.ZERO, delta)
 		return
 	# Semasa zoom (cubitan dua jari), kamera sahaja bergerak.
 	if _cubit_zoom_aktif():
@@ -1444,6 +1445,15 @@ func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
 	if _ekzos == null or not is_instance_valid(_ekzos):
 		return
 	_masa_api += delta
+	# Kapal rosak atau HP habis: api mesti padam serta-merta, walaupun kapal
+	# masih bergerak atau arah diberikan. Api tidak menyala semula sehingga
+	# kapal dibaiki (HP > 0 dan tidak rosak).
+	if _rosak or hp <= 0.0:
+		_intensiti_ekzos = 0.0
+		_ekzos.intensiti = 0.0
+		_ekzos.masa = _masa_api
+		_ekzos.queue_redraw()
+		return
 	# Nisbah kelajuan semasa berbanding kelajuan maksimum kapal.
 	var sasaran: float = 0.0
 	if arah.length() > 0.01:

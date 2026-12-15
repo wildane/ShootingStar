@@ -198,5 +198,78 @@ func _jalan() -> void:
 		"r3c: berhenti + Mining Tool hidup tanpa objek, tiada api (intensiti %.3f)"
 		% float(ekzos.get("intensiti")))
 
+	# --- Peraturan 5: kapal rosak / HP 0 semasa bergerak -> tiada api langsung ---
+	kapal.set("_alat_aktif", false)
+	kapal.set("_dipandu", true)
+	kapal.set("_joystick_arah", Vector2(0.0, 1.0))
+	for _i in 40:
+		kapal.call("_physics_process", 1.0 / 60.0)
+	_semak(float(ekzos.get("intensiti")) >= 0.9,
+		"r5: kapal hidup bergerak, api exhaust menyala (intensiti %.2f)"
+		% float(ekzos.get("intensiti")))
+	var hp_sebelum: float = float(kapal.get("hp"))
+	kapal.call("take_damage", float(kapal.get("hp_maks")) + 1.0)
+	_semak(hp_sebelum > 0.0 and float(kapal.get("hp")) <= 0.0 and bool(kapal.get("_rosak")),
+		"r5: HP kapal habis (%.1f -> %.1f), kapal rosak" % [hp_sebelum, float(kapal.get("hp"))])
+	_semak(float(ekzos.get("intensiti")) <= 0.01,
+		"r5: api exhaust padam serta-merta bila HP habis (intensiti %.3f)"
+		% float(ekzos.get("intensiti")))
+	# Kapal masih dalam keadaan bergerak/arahan diberikan: api mesti kekal padam.
+	kapal.set("_dipandu", true)
+	kapal.set("_joystick_arah", Vector2(0.0, 1.0))
+	var intensiti_rosak_maks: float = 0.0
+	for _i in 60:
+		kapal.call("_physics_process", 1.0 / 60.0)
+		kapal.call("_kemas_kini_ekzos", Vector2(0.0, 1.0), 1.0 / 60.0)
+		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
+		intensiti_rosak_maks = maxf(intensiti_rosak_maks, float(ekzos.get("intensiti")))
+	_semak(kapal.velocity.length() <= 0.01,
+		"r5: kapal rosak berhenti bergerak walaupun joystick ditolak")
+	_semak(intensiti_rosak_maks <= 0.01,
+		"r5: kapal rosak/HP 0 tiada api exhaust langsung (intensiti maks %.3f)"
+		% intensiti_rosak_maks)
+	# Baiki kapal: api hanya boleh menyala semula selepas kapal hidup (HP > 0).
+	kapal.call("_selesai_baiki_kapal")
+	_semak(float(kapal.get("hp")) > 0.0 and not bool(kapal.get("_rosak")),
+		"r5: kapal dibaiki, HP pulih dan tidak rosak")
+	kapal.set("_dipandu", true)
+	kapal.set("_joystick_arah", Vector2(0.0, 1.0))
+	for _i in 40:
+		kapal.call("_physics_process", 1.0 / 60.0)
+	_semak(float(ekzos.get("intensiti")) >= 0.9,
+		"r5: selepas dibaiki dan hidup, api exhaust menyala semula (intensiti %.2f)"
+		% float(ekzos.get("intensiti")))
+	kapal.set("_joystick_arah", Vector2.ZERO)
+	for _i in 30:
+		kapal.call("_kemas_kini_ekzos", Vector2.ZERO, 1.0 / 60.0)
+	_semak(float(ekzos.get("intensiti")) <= 0.01,
+		"r5: kapal hidup berhenti, api padam biasa (intensiti %.3f)"
+		% float(ekzos.get("intensiti")))
+
+	# --- Peraturan 5b: kapal rosak semasa menggerudi -> api gerudi juga padam ---
+	kapal.global_position = Vector2.ZERO
+	kapal.velocity = Vector2.ZERO
+	(kapal.get("_badan") as Node2D).rotation = 0.0
+	_pindah_meteorit(meteor, Vector2(0.0, -(JEJARI_METEORIT + 15.0 - 5.0)))
+	kapal.set("_alat_aktif", true)
+	kapal.set("_dipandu", true)
+	await get_tree().process_frame
+	_langkah(kapal, Vector2.ZERO, 60)
+	_semak(float(ekzos.get("intensiti")) > 0.2,
+		"r5b: kapal hidup menggerudi, api kecil wujud (intensiti %.2f)"
+		% float(ekzos.get("intensiti")))
+	kapal.call("take_damage", float(kapal.get("hp_maks")) + 1.0)
+	_semak(bool(kapal.get("_rosak")) and float(ekzos.get("intensiti")) <= 0.01,
+		"r5b: HP habis semasa menggerudi, api gerudi padam serta-merta (intensiti %.3f)"
+		% float(ekzos.get("intensiti")))
+	kapal.set("_dipandu", true)
+	kapal.set("_alat_aktif", true)
+	for _i in 40:
+		kapal.call("_kemas_kini_ekzos", Vector2.ZERO, 1.0 / 60.0)
+		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
+	_semak(float(ekzos.get("intensiti")) <= 0.01 and gerudi.get("hidup") == false,
+		"r5b: kapal rosak tiada api walaupun Mining Tool masih hidup (intensiti %.3f)"
+		% float(ekzos.get("intensiti")))
+
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)
