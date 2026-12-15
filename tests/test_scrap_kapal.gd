@@ -148,7 +148,7 @@ func _jalan() -> void:
 		and bool(kapal.get("_rosak")),
 		"f2: kapal dalam factory tidak boleh di-scrap")
 	kilang.call("_buka_menu")
-	kilang.call("_pilih_tab", 2)
+	kilang.call("_pilih_tab", 1)
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	_semak(kilang.get("_kapal_repair") == kapal and bool(kilang.get("_hologram_aktif")) == false,

@@ -136,7 +136,7 @@ var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
 ## Blueprint yang sedang dipilih pada kad (0 = kapal kecil, 1 = kapal lombong).
 var _indeks_bp: int = 0
-## Tab aktif: 0 = Small Spaceship, 1 = Mining Ship, 2 = Repair.
+## Tab aktif: 0 = Build (dua kad kapal), 1 = Repair.
 var _tab_semasa: int = 0
 ## Butang tab di bahagian atas panel.
 var _butang_tab: Array[Button] = []
@@ -470,20 +470,17 @@ func _bina_menu() -> void:
 	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
 	susun.add_child(tajuk)
 
-	# Baris tab: Small Spaceship, Mining Ship dan Repair. Hanya kad tab
-	# aktif yang dipaparkan.
+	# Dua tab sahaja: Build dan Repair. Tab Build memaparkan kedua-dua kad
+	# kapal (Small Spaceship di atas, Mining Ship di bawah).
 	var baris_tab := HBoxContainer.new()
 	baris_tab.name = "PilihKapal"
 	baris_tab.add_theme_constant_override("separation", 3)
 	susun.add_child(baris_tab)
 	_butang_tab.clear()
-	var nama_tab: Array[String] = []
-	for i in BLUEPRINT.size():
-		nama_tab.append(str(BLUEPRINT[i]["nama"]))
-	nama_tab.append("Repair")
+	var nama_tab: Array[String] = ["Build", "Repair"]
 	for i in nama_tab.size():
 		var butang_tab := Button.new()
-		butang_tab.name = "Pilih%d" % i if i < BLUEPRINT.size() else "PilihRepair"
+		butang_tab.name = "PilihBuild" if i == 0 else "PilihRepair"
 		butang_tab.text = nama_tab[i]
 		butang_tab.custom_minimum_size = Vector2(0.0, 20.0)
 		butang_tab.add_theme_font_size_override("font_size", 8)
@@ -839,24 +836,28 @@ func _on_kad_input(event: InputEvent, indeks: int) -> void:
 	_pilih_bp(indeks)
 
 
-## Pilih tab: 0 = Small Spaceship, 1 = Mining Ship, 2 = Repair.
+## Pilih tab: 0 = Build, 1 = Repair.
 func _pilih_tab(indeks: int) -> void:
-	if indeks < 0 or indeks > BLUEPRINT.size():
+	if indeks < 0 or indeks > 1:
 		return
 	if indeks == _tab_semasa:
 		return
 	if _membina or _hologram_aktif:
 		return
 	_tab_semasa = indeks
-	if indeks < BLUEPRINT.size():
-		_indeks_bp = indeks
 	_segarkan_menu()
 	Sfx.mainkan("klik", -7.0)
 
 
-## Nama lama: pilih kad kapal bermaksud pilih tab kapal itu.
+## Ketuk kad kapal pada tab Build untuk pilih kapal yang akan di-Craft.
 func _pilih_bp(indeks: int) -> void:
-	_pilih_tab(indeks)
+	if _tab_semasa != 0 or _membina or _hologram_aktif:
+		return
+	if indeks == _indeks_bp or indeks < 0 or indeks >= BLUEPRINT.size():
+		return
+	_indeks_bp = indeks
+	_segarkan_menu()
+	Sfx.mainkan("klik", -7.0)
 
 
 ## Titik dunia berada di dalam bangunan kilang?
@@ -1070,7 +1071,7 @@ func _segarkan_menu() -> void:
 		var kad: Dictionary = _kad_senarai[i]
 		var panel: PanelContainer = kad["panel"]
 		if panel != null:
-			panel.visible = _tab_semasa == i
+			panel.visible = _tab_semasa == 0
 		var dipilih: bool = i == _indeks_bp
 		var label_nama: Label = kad["nama"]
 		var ikon: TextureRect = kad["ikon"]
@@ -1117,7 +1118,7 @@ func _segarkan_menu() -> void:
 	var kad_r: Dictionary = _kad_repair
 	var panel_r: PanelContainer = kad_r.get("panel")
 	if panel_r != null:
-		panel_r.visible = _tab_semasa == 2 and _kapal_repair != null
+		panel_r.visible = _tab_semasa == 1 and _kapal_repair != null
 	if _kapal_repair != null and not kad_r.is_empty():
 		var bp_r: Dictionary = BLUEPRINT[_indeks_kapal(_kapal_repair)]
 		var ikon_r: TextureRect = kad_r.get("ikon")
@@ -1160,7 +1161,7 @@ func _segarkan_menu() -> void:
 				status_r.tooltip_text = "Need " + ", ".join(kurang_repair)
 				status_r.add_theme_color_override("font_color", WARNA_KURANG)
 
-	if _tab_semasa == 2:
+	if _tab_semasa == 1:
 		_butang_craft.text = "Repair"
 		var boleh: bool = _kapal_repair != null and not kos_repair.is_empty() \
 			and kurang_repair.is_empty() and not (_membina or _hologram_aktif)
@@ -1182,7 +1183,7 @@ func _segarkan_menu() -> void:
 
 ## Butang utama di dasar panel: Repair pada tab Repair, Craft pada tab kapal.
 func _on_butang_utama() -> void:
-	if _tab_semasa == 2:
+	if _tab_semasa == 1:
 		_on_repair()
 	else:
 		_on_craft()
@@ -1190,7 +1191,7 @@ func _on_butang_utama() -> void:
 ## Repair kapal tunggal yang dikesan di dalam kilang. Tolak bahan, pulihkan
 ## HP penuh dan PNG normal.
 func _on_repair() -> void:
-	if _tab_semasa != 2 or _membina or _hologram_aktif:
+	if _tab_semasa != 1 or _membina or _hologram_aktif:
 		return
 	_kapal_repair = _kapal_tunggal_dalam_kilang()
 	if _kapal_repair == null or not is_instance_valid(_kapal_repair):
@@ -1218,7 +1219,7 @@ func _on_repair() -> void:
 ## Craft: tolak bahan SEKALI sahaja, kemudian munculkan hologram. Kapal belum
 ## dibina di sini; pemain mesti ketuk hologram itu nanti.
 func _on_craft() -> void:
-	if _tab_semasa == 2 or _membina or _hologram_aktif:
+	if _tab_semasa == 1 or _membina or _hologram_aktif:
 		return
 	var bp: Dictionary = _bp()
 	if not BahanBinaan.cukup_bahan(self, bp["kos"]):

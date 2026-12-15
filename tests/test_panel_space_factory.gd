@@ -1,8 +1,10 @@
 extends Node2D
 
 # Ujian panel Space Factory (kilang kapal):
-#   - tab di bahagian atas: Small Spaceship, Mining Ship, Repair
-#   - butang utama "Craft" pada tab kapal, "Repair" pada tab Repair
+#   - hanya 2 tab di bahagian atas: Build dan Repair
+#   - tab Build papar dua kad (Small Spaceship atas, Mining Ship bawah) dan
+#     kad boleh diketuk untuk pilih; butang utama "Craft"
+#   - butang utama bertukar "Repair" pada tab Repair
 #   - panel 264 x 472 px, kad 68 px tanpa kotak, resipi kekal
 #   - tepat satu kapal dalam kilang: kad Repair muncul dengan nama, ikon dan
 #     kos repair berkadar dengan HP hilang
@@ -60,6 +62,13 @@ func _tekan_tab(kilang: Node, indeks: int) -> void:
 	(butang[indeks] as Button).pressed.emit()
 
 
+func _klik(kad: PanelContainer) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	kad.gui_input.emit(ev)
+
+
 func _peta_label(kad: Dictionary) -> Dictionary:
 	var peta: Dictionary = {}
 	for baris in kad["bahan"]:
@@ -100,29 +109,42 @@ func _jalan() -> void:
 	# 1) Panel, tab dan saiz kad.
 	_semak(menu.size.is_equal_approx(Vector2(264.0, 472.0)),
 		"p1: panel 264 x 472 px (saiz %.1f x %.1f)" % [menu.size.x, menu.size.y])
-	_semak(tab.size() == 3, "t1: ada 3 tab (%d)" % tab.size())
-	_semak((tab[0] as Button).text == "Small Spaceship" and (tab[1] as Button).text == "Mining Ship" \
-		and (tab[2] as Button).text == "Repair",
-		"t2: teks tab Small Spaceship, Mining Ship, Repair (%s, %s, %s)"
-		% [(tab[0] as Button).text, (tab[1] as Button).text, (tab[2] as Button).text])
-	_semak(panel0.visible and not panel1.visible and not panel_r.visible,
-		"t3: tab Small aktif, kad Mining dan Repair tersembunyi")
-	_semak(butang_utama.text == "Craft", "t4: butang utama Craft pada tab kapal (%s)" % butang_utama.text)
+	_semak(tab.size() == 2, "t1: hanya ada 2 tab (%d)" % tab.size())
+	_semak((tab[0] as Button).text == "Build" and (tab[1] as Button).text == "Repair",
+		"t2: teks tab tepat Build dan Repair (%s, %s)"
+		% [(tab[0] as Button).text, (tab[1] as Button).text])
+	_semak(panel0.visible and panel1.visible and not panel_r.visible,
+		"t3: tab Build tunjuk dua kad kapal, kad Repair tersembunyi")
+	var r0: Rect2 = panel0.get_global_rect()
+	var r1: Rect2 = panel1.get_global_rect()
+	_semak(r0.end.y <= r1.position.y + 0.01 and panel0.get_index() < panel1.get_index(),
+		"t3b: kad Small di atas kad Mining (bawah %.1f, atas %.1f)" % [r0.end.y, r1.position.y])
+	_semak(butang_utama.text == "Craft", "t4: butang utama Craft pada tab Build (%s)" % butang_utama.text)
+	_semak((kad0["nama"] as Label).text == "Small Spaceship" \
+		and (kad1["nama"] as Label).text == "Mining Ship",
+		"t4b: kad pertama Small Spaceship, kad kedua Mining Ship")
+	# Kad boleh diketuk untuk pilih.
+	_semak(kilang.get("_indeks_bp") == 0, "t4c: kad Small dipilih secara lalai")
+	_klik(panel1)
+	await get_tree().process_frame
+	_semak(kilang.get("_indeks_bp") == 1, "t4d: ketuk kad Mining memilih Mining Ship")
+	var nama0: Label = kad0["nama"]
+	var nama1: Label = kad1["nama"]
+	_semak(nama1.get_theme_color("font_color").a > nama0.get_theme_color("font_color").a,
+		"t4e: kad Mining dipilih ditanda lebih terang")
+	_klik(panel0)
+	await get_tree().process_frame
+	_semak(kilang.get("_indeks_bp") == 0, "t4f: ketuk kad Small memilih Small Spaceship")
 	_tekan_tab(kilang, 1)
 	await get_tree().process_frame
-	_semak(not panel0.visible and panel1.visible and not panel_r.visible,
-		"t5: tab Mining menunjukkan kad Mining sahaja")
-	_semak(butang_utama.text == "Craft", "t6: butang masih Craft pada tab Mining")
-	_tekan_tab(kilang, 2)
-	await get_tree().process_frame
-	_semak(not panel0.visible and not panel1.visible, "t7: tab Repair menyembunyikan kad kapal")
+	_semak(not panel0.visible and not panel1.visible, "t7: tab Repair menyembunyikan kad Build")
 	_semak(butang_utama.text == "Repair", "t8: butang bertukar Repair pada tab Repair (%s)" % butang_utama.text)
 	_semak(not panel_r.visible and butang_utama.disabled,
 		"t9: tiada kapal dalam kilang -> tiada kad Repair, butang Repair mati")
 	_tekan_tab(kilang, 0)
 	await get_tree().process_frame
-	_semak(butang_utama.text == "Craft" and panel0.visible,
-		"t10: kembali tab kapal -> butang Craft semula")
+	_semak(butang_utama.text == "Craft" and panel0.visible and panel1.visible,
+		"t10: kembali tab Build -> dua kad dan butang Craft semula")
 
 	# 2) Gaya kad tanpa kotak, tinggi 68 px (kad kapal dan kad Repair).
 	for i in 2:
@@ -170,7 +192,7 @@ func _jalan() -> void:
 	_semak(bool(kapal.get("_rosak")) and float(kapal.get("hp")) <= 0.0,
 		"a4: _togol_board pada kapal rosak tidak membaiki kapal")
 
-	_tekan_tab(kilang, 2)
+	_tekan_tab(kilang, 1)
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	_semak(kilang.get("_kapal_repair") == kapal, "d1: satu kapal dalam kilang dikesan")
@@ -282,10 +304,13 @@ func _jalan() -> void:
 	lombong.global_position = kilang.global_position + Vector2(300.0, 0.0)
 	await get_tree().process_frame
 
-	# 9) Aliran Craft -> hologram kekal (tab Mining, bahan cukup).
-	_tekan_tab(kilang, 1)
+	# 9) Aliran Craft -> hologram kekal (tab Build, pilih Mining, bahan cukup).
+	_tekan_tab(kilang, 0)
 	await get_tree().process_frame
-	_semak(butang_utama.text == "Craft", "r4: tab Mining -> butang Craft semula")
+	_klik(panel1)
+	await get_tree().process_frame
+	_semak(butang_utama.text == "Craft" and kilang.get("_indeks_bp") == 1,
+		"r4: tab Build -> butang Craft semula dan Mining Ship dipilih")
 	_set_bahan(20, 12, 4)
 	kilang.call("_segarkan_menu")
 	await get_tree().process_frame
