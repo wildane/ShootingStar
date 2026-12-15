@@ -84,6 +84,18 @@ class GerudiBerputar:
 	const LEBAR_PANGKAL := 2.2
 	## Jarak antara dua alur spiral pada badan gerudi (px).
 	const JARAK_ALUR := 2.5
+	## Glow berbentuk kon V yang menyelubungi gerudi: sempit di pangkal (dekat
+	## badan kapal) dan melebar ke arah hujung gerudi. Saiz tetap (fixed),
+	## tidak menutup badan kapal. Koordinat dalam ruang tempatan gerudi.
+	const GLOW_PANGKAL_Y := PANGKAL_Y + 0.5
+	const GLOW_HUJUNG_Y := HUJUNG_Y - 1.5
+	## Setengah lebar kon di hujung (px). Penuh 8 px = ~1.8 kali lebar gerudi.
+	const GLOW_LEBAR_HUJUNG := 4.0
+	## Bilangan jalur melintang untuk gradasi lembut dari tengah ke tepi.
+	const GLOW_JALUR := 6
+	## Alpha glow: paling terang di tengah, pudar ke tepi dan ke pangkal.
+	const GLOW_ALFA_TENGAH := 0.42
+	const GLOW_ALFA_PANGKAL := 0.10
 
 	var hidup: bool = false
 	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
@@ -113,13 +125,50 @@ class GerudiBerputar:
 			position = _asal
 		queue_redraw()
 
+	## Geometri glow kon V dalam ruang tempatan gerudi. Setiap 3 titik ialah
+	## satu segi tiga: apex sempit di pangkal, tapak lebar di hujung gerudi.
+	## Warna ikut titik: tengah terang, tepi dan pangkal pudar (alpha rendah).
+	## Pulangan kosong bila gerudi mati, jadi glow hilang bersama gerudi.
+	func glow_kon(setengah: float = GLOW_LEBAR_HUJUNG,
+			alfa_tengah: float = GLOW_ALFA_TENGAH,
+			alfa_pangkal: float = GLOW_ALFA_PANGKAL) -> Dictionary:
+		var titik := PackedVector2Array()
+		var warna := PackedColorArray()
+		if not hidup or setengah <= 0.0:
+			return {"titik": titik, "warna": warna, "segitiga": 0}
+		var akar := Vector2(0.0, GLOW_PANGKAL_Y)
+		for i in GLOW_JALUR:
+			var x0: float = -setengah + 2.0 * setengah * float(i) / float(GLOW_JALUR)
+			var x1: float = -setengah + 2.0 * setengah * float(i + 1) / float(GLOW_JALUR)
+			var t0: float = 1.0 - absf(x0) / setengah
+			var t1: float = 1.0 - absf(x1) / setengah
+			titik.append(akar)
+			titik.append(Vector2(x0, GLOW_HUJUNG_Y))
+			titik.append(Vector2(x1, GLOW_HUJUNG_Y))
+			warna.append(Color(WARNA.r, WARNA.g, WARNA.b, alfa_pangkal))
+			warna.append(Color(WARNA.r, WARNA.g, WARNA.b, alfa_tengah * t0))
+			warna.append(Color(WARNA.r, WARNA.g, WARNA.b, alfa_tengah * t1))
+		return {"titik": titik, "warna": warna, "segitiga": GLOW_JALUR}
+
+	func _lukis_kon(glow: Dictionary) -> void:
+		var titik: PackedVector2Array = glow["titik"]
+		var warna: PackedColorArray = glow["warna"]
+		for i in int(glow["segitiga"]):
+			var j: int = i * 3
+			draw_polygon(PackedVector2Array([titik[j], titik[j + 1], titik[j + 2]]),
+				PackedColorArray([warna[j], warna[j + 1], warna[j + 2]]))
+
 	func _draw() -> void:
 		if not hidup:
 			return
 		var denyut: float = 0.75 + 0.25 * sin(_masa * 12.0)
-		# Glow biru pada mata gerudi di hujung hadapan.
-		draw_circle(Vector2(0.0, HUJUNG_Y), 5.5, Color(WARNA.r, WARNA.g, WARNA.b, 0.18 * denyut))
-		draw_circle(Vector2(0.0, HUJUNG_Y), 3.5, Color(WARNA.r, WARNA.g, WARNA.b, 0.34 * denyut))
+		# Glow kon V biru sian: kon luar yang lembut dan kon dalam yang lebih
+		# terang di tengah. Bentuk dan saiz kekal; ia ikut kedudukan dan
+		# putaran gerudi kerana dilukis dalam ruang tempatan gerudi.
+		_lukis_kon(glow_kon(GLOW_LEBAR_HUJUNG, GLOW_ALFA_TENGAH * denyut,
+			GLOW_ALFA_PANGKAL * denyut))
+		_lukis_kon(glow_kon(GLOW_LEBAR_HUJUNG * 0.45, GLOW_ALFA_TENGAH * 1.15 * denyut,
+			GLOW_ALFA_PANGKAL * 0.8 * denyut))
 		# Alur spiral: bergerak ke bawah badan gerudi dan miring bergilir,
 		# jadi nampak berpusing pada paksi panjang, bukan seperti kipas.
 		# Gerudi asal dalam PNG kekal kelihatan di bawah alur ini.
