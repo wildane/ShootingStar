@@ -10,8 +10,11 @@ extends "res://scene/level_3/build_system/Spaceship/SpaceshipActual.gd"
 ##   3. Butang rail gun diganti dengan butang "Mining Tool".
 ##
 ## Bila Mining Tool hidup, kapal melombong objek lombong yang dekat (meteorit
-## dan batu lombong). Mayat mob, mob hidup dan binaan TIDAK boleh dilombong.
-## Hasil masuk inventori kapal itu sendiri (simpanan kapal).
+## dan batu lombong). Tanpa upgrade, mayat mob, mob hidup dan binaan TIDAK
+## boleh dilombong. Upgrade Reinforced Drill (dibeli di tab Upgrade Space
+## Factory) menukar glow V dan alur gerudi menjadi merah, membolehkan gerudi
+## mencederakan mob hidup dan melombong mayat mob. Hasil lombong masuk
+## inventori kapal itu sendiri (simpanan kapal).
 
 ## PNG kapal lombong: badan perak, jalur oren dan gerudi di hadapan.
 const TEKSTUR_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/mining_ship.png")
@@ -20,6 +23,9 @@ const TEKSTUR_LOMBONG_ROSAK := preload("res://scene/level_3/build_system/Spacesh
 ## Ikon butang Mining Tool: gerudi sian dengan glow biru.
 const IKON_ALAT_LOMBONG := preload("res://scene/ui/mining_tool_icon.png")
 const WARNA_ALAT_LOMBONG := Color(0.37, 0.83, 1.0, 1.0)
+## Warna glow V dan alur gerudi selepas upgrade: merah.
+const WARNA_UPGRADE := Color(1.0, 0.22, 0.22, 1.0)
+const WARNA_ALUR_UPGRADE := Color(1.0, 0.52, 0.46, 0.95)
 
 ## Kumpulan objek yang boleh dilombong. "Meteorit" = meteorit yang hanyut,
 ## "BatuLombong" = batu, bijih, kristal tenaga dan serpihan kapal di biome.
@@ -68,6 +74,7 @@ class GerudiBerputar:
 	extends Node2D
 
 	const WARNA := Color(0.37, 0.83, 1.0, 1.0)
+	const WARNA_ALUR_BIRU := Color(0.62, 0.94, 1.0, 0.95)
 	## Laju alur spiral bergerak ke bawah semasa mengorek (px/saat). Fixed.
 	const LAJU_ALUR := 14.0
 	## Laju alur spiral bila alat hidup tetapi tiada objek lombong. Fixed.
@@ -106,6 +113,10 @@ class GerudiBerputar:
 	## tajam (dua garisan teras bertemu) tanpa bonggol cahaya berbentuk dot.
 	const GLOW_PENDEK_HALO := 2.6
 	const GLOW_PENDEK_HALO_LUAR := 3.6
+
+	## Warna semasa glow V dan alur. Bertukar merah selepas upgrade.
+	var warna: Color = WARNA
+	var warna_alur: Color = WARNA_ALUR_BIRU
 
 	var hidup: bool = false
 	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
@@ -167,13 +178,13 @@ class GerudiBerputar:
 				var hujung: Vector2 = garisan[1]
 				var arah: Vector2 = (hujung - mula).normalized()
 				draw_line(mula, hujung - arah * GLOW_PENDEK_HALO_LUAR,
-					Color(WARNA.r, WARNA.g, WARNA.b, GLOW_ALFA_HALO_LUAR * denyut),
+					Color(warna.r, warna.g, warna.b, GLOW_ALFA_HALO_LUAR * denyut),
 					GLOW_TEBAL_HALO_LUAR, true)
 				draw_line(mula, hujung - arah * GLOW_PENDEK_HALO,
-					Color(WARNA.r, WARNA.g, WARNA.b, GLOW_ALFA_HALO * denyut),
+					Color(warna.r, warna.g, warna.b, GLOW_ALFA_HALO * denyut),
 					GLOW_TEBAL_HALO, true)
-				draw_line(mula, hujung, Color(minf(WARNA.r * 1.4, 1.0), minf(WARNA.g * 1.08, 1.0),
-					1.0, GLOW_ALFA_TERAS * denyut), GLOW_TEBAL_TERAS, true)
+				draw_line(mula, hujung, Color(minf(warna.r * 1.4, 1.0), minf(warna.g * 1.08, 1.0),
+					minf(warna.b * 1.08, 1.0), GLOW_ALFA_TERAS * denyut), GLOW_TEBAL_TERAS, true)
 		# Alur spiral: bergerak ke bawah badan gerudi dan miring bergilir,
 		# jadi nampak berpusing pada paksi panjang, bukan seperti kipas.
 		# Gerudi asal dalam PNG kekal kelihatan di bawah alur ini.
@@ -186,7 +197,7 @@ class GerudiBerputar:
 			var lebar: float = LEBAR_PANGKAL * (y - HUJUNG_Y) / panjang
 			var miring: float = 0.8 * sin(float(i) * 2.1 + _alur * 1.4)
 			draw_line(Vector2(-lebar, y - miring), Vector2(lebar, y + miring),
-				Color(0.62, 0.94, 1.0, 0.95), 1.0)
+				warna_alur, 1.0)
 			i += 1
 		# Tiada titik bulat di hujung: hujung V ialah dua garisan yang bertemu.
 
@@ -200,6 +211,10 @@ class GerudiBerputar:
 @export var sela_lombong: float = 0.5
 ## HP objek yang ditolak setiap ketukan.
 @export var kerosakan_lombong: int = 1
+
+## True selepas upgrade Reinforced Drill dibeli di Space Factory. Kekal
+## melalui simpanan; hilang bila kapal musnah (HP 0) atau discrap.
+var _upgrade_gerudi: bool = false
 
 var _butang_lombong: Button = null
 ## Mining Tool hidup atau mati. Butang toggle mengubah nilai ini.
@@ -230,10 +245,53 @@ func _ready() -> void:
 	# muncung supaya pangkalnya tertutup badan kapal.
 	_gerudi.position = Vector2(0.0, -10.0)
 	_badan.add_child(_gerudi)
+	_kemas_kini_warna_gerudi()
 
 
 func jenis_kapal() -> String:
 	return "kapal_lombong"
+
+
+## True bila Mining Ship ini sudah mempunyai upgrade gerudi.
+func sudah_upgrade_gerudi() -> bool:
+	return _upgrade_gerudi
+
+
+## Pasang upgrade gerudi: warna glow V dan alur bertukar merah, dan gerudi
+## boleh mencederakan mob hidup serta melombong mayat mob.
+func pasang_upgrade_gerudi() -> void:
+	_upgrade_gerudi = true
+	_kemas_kini_warna_gerudi()
+
+
+func _kemas_kini_warna_gerudi() -> void:
+	if _gerudi == null or not is_instance_valid(_gerudi):
+		return
+	_gerudi.warna = WARNA_UPGRADE if _upgrade_gerudi else GerudiBerputar.WARNA
+	_gerudi.warna_alur = WARNA_ALUR_UPGRADE if _upgrade_gerudi else GerudiBerputar.WARNA_ALUR_BIRU
+	_gerudi.queue_redraw()
+
+
+## Kapal musnah (HP 0): upgrade hilang bersama kapal yang rosak.
+func _rosakkan_kapal() -> void:
+	super()
+	if not _upgrade_gerudi:
+		return
+	_upgrade_gerudi = false
+	_kemas_kini_warna_gerudi()
+
+
+## Upgrade ikut masuk fail simpanan melalui SaveComponent.
+func get_data_simpanan_tambahan() -> Dictionary:
+	var data: Dictionary = super()
+	data["upgrade_gerudi"] = _upgrade_gerudi
+	return data
+
+
+func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
+	super(data)
+	_upgrade_gerudi = bool(data.get("upgrade_gerudi", false))
+	_kemas_kini_warna_gerudi()
 
 
 func kos_bina() -> Array:
@@ -353,8 +411,6 @@ func _kemas_kini_senjata(delta: float) -> void:
 		_ketuk_sasaran()
 
 
-## Objek lombong terdekat dalam jarak_lombong. Hanya kumpulan lombong yang
-## disemak, jadi mob hidup dan mayat mob tidak pernah jadi sasaran.
 ## Gegaran kecil badan kapal semasa gerudi mengetuk.
 func _gegar_badan(kekuatan: float) -> void:
 	if _badan == null or not is_instance_valid(_badan):
@@ -588,16 +644,21 @@ func _hujung_gerudi_menyentuh(objek: Node2D) -> bool:
 func _cari_bahan_lombong() -> Node2D:
 	var terdekat: Node2D = null
 	var jarak_terdekat: float = INF
-	for kumpulan in KUMPULAN_LOMBONG:
-		for calon in get_tree().get_nodes_in_group(kumpulan):
+	var kumpulan: Array[String] = ["Meteorit", "BatuLombong"]
+	# Upgrade membuka mayat mob dan mob hidup sebagai sasaran gerudi.
+	if _upgrade_gerudi:
+		kumpulan.append("Mayat")
+		kumpulan.append("enemy")
+	for kumpulan_semasa in kumpulan:
+		for calon in get_tree().get_nodes_in_group(kumpulan_semasa):
 			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
 				continue
 			if (calon as Node).is_queued_for_deletion():
 				continue
-			# Mayat dan mob tidak boleh dilombong (peringkat keselamatan).
 			if calon.is_in_group("Mayat") or calon.is_in_group("enemy"):
-				continue
-			if not ("hp" in calon):
+				if not _upgrade_gerudi or not _adalah_sasaran_upgrade(calon):
+					continue
+			elif not ("hp" in calon):
 				continue
 			var objek := calon as Node2D
 			if global_position.distance_to(objek.global_position) > _jarak_semak():
@@ -611,12 +672,70 @@ func _cari_bahan_lombong() -> Node2D:
 	return terdekat
 
 
+## Mayat mob yang masih ada hasil harvest boleh dilombong gerudi selepas upgrade.
+func _adalah_mayat_boleh_lombong(calon: Node) -> bool:
+	if not calon.is_in_group("Mayat"):
+		return false
+	if not calon.has_method("harvest") or not calon.has_method("baki_harvest"):
+		return false
+	return int(calon.call("baki_harvest")) > 0
+
+
+## Mob hidup yang boleh dicederakan gerudi selepas upgrade. Sokong mob yang
+## ada take_damage pada akar (HuskLurker) atau pada HealthComponent (Lebah).
+func _adalah_mob_hidup(calon: Node) -> bool:
+	if not calon.is_in_group("enemy"):
+		return false
+	if calon.has_method("take_damage"):
+		if bool(calon.get("sedang_mati")):
+			return false
+		if "hp" in calon and int(calon.get("hp")) <= 0:
+			return false
+		return true
+	var hc: Node = calon.get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("take_damage"):
+		if bool(calon.get("is_dying")):
+			return false
+		if "hp" in hc and int(hc.get("hp")) <= 0:
+			return false
+		return true
+	return false
+
+
+func _adalah_sasaran_upgrade(calon: Node) -> bool:
+	return _adalah_mayat_boleh_lombong(calon) or _adalah_mob_hidup(calon)
+
+
 ## Satu ketukan gerudi: tolak HP objek, tunjuk retak/kilat, dan beri hasil.
 ## Bila HP habis, objek pecah dan hilang.
 func _ketuk_sasaran() -> void:
 	var sasaran := _sasaran_lombong
 	if sasaran == null or not is_instance_valid(sasaran):
 		_sasaran_lombong = null
+		return
+	# Mayat mob: satu ketukan = satu harvest, drop macam biasa.
+	if sasaran.is_in_group("Mayat"):
+		if not _upgrade_gerudi or not _adalah_mayat_boleh_lombong(sasaran):
+			_sasaran_lombong = null
+			_masa_lombong = 0.0
+			return
+		sasaran.call("harvest")
+		if not is_instance_valid(sasaran) or sasaran.is_queued_for_deletion() \
+				or not _adalah_mayat_boleh_lombong(sasaran):
+			_sasaran_lombong = null
+			_masa_lombong = 0.0
+		return
+	# Mob hidup: satu ketukan = satu serangan gerudi dengan damage sedia ada.
+	if sasaran.is_in_group("enemy"):
+		if not _upgrade_gerudi or not _adalah_mob_hidup(sasaran):
+			_sasaran_lombong = null
+			_masa_lombong = 0.0
+			return
+		_serang_mob(sasaran)
+		Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
+		if not _adalah_mob_hidup(sasaran):
+			_sasaran_lombong = null
+			_masa_lombong = 0.0
 		return
 	var baki: int = int(sasaran.get("hp")) - kerosakan_lombong
 	sasaran.set("hp", maxi(baki, 0))
@@ -639,6 +758,17 @@ func _ketuk_sasaran() -> void:
 	_sasaran_lombong = null
 	_masa_lombong = 0.0
 	_set_gerudi_aktif(false)
+
+
+## Serang satu mob hidup dengan satu ketukan gerudi.
+func _serang_mob(mob: Node2D) -> void:
+	var damage: float = float(kerosakan_lombong)
+	if mob.has_method("take_damage"):
+		mob.call("take_damage", damage)
+		return
+	var hc: Node = mob.get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("take_damage"):
+		hc.call("take_damage", damage)
 
 
 ## Hasil lombong masuk inventori KAPAL ini, bukan beg pemain. Item dipilih

@@ -126,6 +126,15 @@ const BAHAN_REPAIR: Array[Dictionary] = [
 	{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png"},
 ]
 
+## Upgrade gerudi Mining Ship: nama dan kos bahan. Kad Upgrade guna susunan
+## bahan yang sama seperti kad Repair (dua lajur, 68 px, tiada kotak).
+const NAMA_UPGRADE: String = "Reinforced Drill"
+const KOS_UPGRADE: Array[Dictionary] = [
+	{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 10},
+	{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 6},
+	{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "diperlukan": 2},
+]
+
 var player_dekat: bool = false
 ## Konsol sedang menyala (pemain dalam JARAK_NYALA).
 var menyala: bool = false
@@ -136,14 +145,18 @@ var _lapis: CanvasLayer = null
 var _menu: PanelContainer = null
 ## Blueprint yang sedang dipilih pada kad (0 = kapal kecil, 1 = kapal lombong).
 var _indeks_bp: int = 0
-## Tab aktif: 0 = Build (dua kad kapal), 1 = Repair.
+## Tab aktif: 0 = Build (dua kad kapal), 1 = Repair, 2 = Upgrade.
 var _tab_semasa: int = 0
 ## Butang tab di bahagian atas panel.
 var _butang_tab: Array[Button] = []
 ## Kad tab Repair: {panel, ikon, nama, status, bahan}.
 var _kad_repair: Dictionary = {}
+## Kad tab Upgrade: {panel, ikon, nama, status, bahan}.
+var _kad_upgrade: Dictionary = {}
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
+## Mining Ship tunggal di dalam kilang yang boleh di-upgrade (null bila tiada).
+var _kapal_upgrade: Node2D = null
 ## Blueprint yang sudah dibayar dan sedang menunggu hologram/bina.
 var _bp_hologram: int = 0
 ## Satu entri bagi setiap kad kapal: {panel, ikon, nama, status, bahan}.
@@ -470,17 +483,18 @@ func _bina_menu() -> void:
 	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
 	susun.add_child(tajuk)
 
-	# Dua tab sahaja: Build dan Repair. Tab Build memaparkan kedua-dua kad
+	# Tiga tab: Build, Repair dan Upgrade. Tab Build memaparkan kedua-dua kad
 	# kapal (Small Spaceship di atas, Mining Ship di bawah).
 	var baris_tab := HBoxContainer.new()
 	baris_tab.name = "PilihKapal"
 	baris_tab.add_theme_constant_override("separation", 3)
 	susun.add_child(baris_tab)
 	_butang_tab.clear()
-	var nama_tab: Array[String] = ["Build", "Repair"]
+	var nama_tab: Array[String] = ["Build", "Repair", "Upgrade"]
+	var nama_nod_tab: Array[String] = ["PilihBuild", "PilihRepair", "PilihUpgrade"]
 	for i in nama_tab.size():
 		var butang_tab := Button.new()
-		butang_tab.name = "PilihBuild" if i == 0 else "PilihRepair"
+		butang_tab.name = nama_nod_tab[i]
 		butang_tab.text = nama_tab[i]
 		butang_tab.custom_minimum_size = Vector2(0.0, 20.0)
 		butang_tab.add_theme_font_size_override("font_size", 8)
@@ -490,10 +504,11 @@ func _bina_menu() -> void:
 		baris_tab.add_child(butang_tab)
 		_butang_tab.append(butang_tab)
 
-	# Kad setiap blueprint dan kad Repair (satu paparan ikut tab aktif).
+	# Kad setiap blueprint, kad Repair dan kad Upgrade (satu paparan ikut tab).
 	for i in BLUEPRINT.size():
 		_bina_kad(susun, i)
 	_bina_kad_repair(susun)
+	_bina_kad_upgrade(susun)
 
 	# Batal hologram: pulangkan bahan yang sudah dibayar pada langkah Craft.
 	_butang_batal = Button.new()
@@ -711,8 +726,18 @@ func _bina_kad(susun: VBoxContainer, indeks: int) -> void:
 ## Bina kad tab Repair: ikon, nama kapal, status dan kos repair ikut HP hilang.
 ## Gaya sama dengan kad resipi (68 px, tiada kotak/border/latar).
 func _bina_kad_repair(susun: VBoxContainer) -> void:
+	_kad_repair = _bina_kad_kos(susun, "KadRepair")
+
+
+## Bina kad tab Upgrade: ikon Mining Ship, nama upgrade, status dan kos.
+func _bina_kad_upgrade(susun: VBoxContainer) -> void:
+	_kad_upgrade = _bina_kad_kos(susun, "KadUpgrade")
+
+
+## Kad kos generik untuk Repair dan Upgrade: 68 px, tanpa kotak, tiada latar.
+func _bina_kad_kos(susun: VBoxContainer, nama_kad: String) -> Dictionary:
 	var kad := PanelContainer.new()
-	kad.name = "KadRepair"
+	kad.name = nama_kad
 	kad.add_theme_stylebox_override("panel", _gaya_kad())
 	kad.custom_minimum_size = Vector2(0.0, TINGGI_KAD)
 	kad.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -815,7 +840,7 @@ func _bina_kad_repair(susun: VBoxContainer) -> void:
 			"nama": str(data["nama"]),
 		})
 
-	_kad_repair = {
+	return {
 		"panel": kad,
 		"ikon": ikon_kapal,
 		"nama": label_nama,
@@ -836,9 +861,9 @@ func _on_kad_input(event: InputEvent, indeks: int) -> void:
 	_pilih_bp(indeks)
 
 
-## Pilih tab: 0 = Build, 1 = Repair.
+## Pilih tab: 0 = Build, 1 = Repair, 2 = Upgrade.
 func _pilih_tab(indeks: int) -> void:
-	if indeks < 0 or indeks > 1:
+	if indeks < 0 or indeks > 2:
 		return
 	if indeks == _tab_semasa:
 		return
@@ -1161,6 +1186,59 @@ func _segarkan_menu() -> void:
 				status_r.tooltip_text = "Need " + ", ".join(kurang_repair)
 				status_r.add_theme_color_override("font_color", WARNA_KURANG)
 
+	# Kad Upgrade: hanya Mining Ship di dalam kilang. Kad tunjuk status
+	# "Upgraded" bila kapal itu sudah di-upgrade.
+	_kapal_upgrade = null
+	if _kapal_repair != null and _kapal_repair.has_method("jenis_kapal") \
+			and str(_kapal_repair.call("jenis_kapal")) == "kapal_lombong":
+		_kapal_upgrade = _kapal_repair
+	var kad_u: Dictionary = _kad_upgrade
+	var panel_u: PanelContainer = kad_u.get("panel")
+	if panel_u != null:
+		panel_u.visible = _tab_semasa == 2 and _kapal_upgrade != null
+	var kurang_upgrade: Array[String] = []
+	var sudah_upgrade: bool = false
+	if _kapal_upgrade != null and not kad_u.is_empty():
+		sudah_upgrade = _kapal_upgrade.has_method("sudah_upgrade_gerudi") \
+				and bool(_kapal_upgrade.call("sudah_upgrade_gerudi"))
+		var ikon_u: TextureRect = kad_u.get("ikon")
+		if ikon_u != null:
+			ikon_u.texture = _muat_ikon("res://scene/level_3/build_system/Spaceship/mining_ship.png")
+		var nama_u: Label = kad_u.get("nama")
+		if nama_u != null:
+			nama_u.text = NAMA_UPGRADE
+		var peta_u: Dictionary = {}
+		for data_u in KOS_UPGRADE:
+			peta_u[str(data_u["id"])] = int(data_u["diperlukan"])
+		for baris in kad_u["bahan"]:
+			var row_u: Control = baris.get("baris")
+			var perlu_u: int = int(peta_u.get(str(baris["id"]), 0))
+			if row_u != null:
+				row_u.visible = perlu_u > 0
+			if perlu_u <= 0:
+				continue
+			var ada_u: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
+			var lbl_u: Label = baris["label"]
+			if lbl_u != null:
+				lbl_u.text = "%s %d/%d" % [str(baris["nama"]), ada_u, perlu_u]
+				lbl_u.add_theme_color_override("font_color", WARNA_CUKUP if ada_u >= perlu_u else WARNA_KURANG)
+			if ada_u < perlu_u:
+				kurang_upgrade.append("%d %s" % [perlu_u - ada_u, str(baris["nama"])])
+		var status_u: Label = kad_u.get("status")
+		if status_u != null:
+			if sudah_upgrade:
+				status_u.text = "Upgraded"
+				status_u.tooltip_text = "This ship already has the drill upgrade."
+				status_u.add_theme_color_override("font_color", WARNA_CUKUP)
+			elif kurang_upgrade.is_empty():
+				status_u.text = "Ready"
+				status_u.tooltip_text = "Tap Upgrade to install the drill upgrade."
+				status_u.add_theme_color_override("font_color", WARNA_CUKUP)
+			else:
+				status_u.text = "Not enough materials"
+				status_u.tooltip_text = "Need " + ", ".join(kurang_upgrade)
+				status_u.add_theme_color_override("font_color", WARNA_KURANG)
+
 	if _tab_semasa == 1:
 		_butang_craft.text = "Repair"
 		var boleh: bool = _kapal_repair != null and not kos_repair.is_empty() \
@@ -1174,6 +1252,19 @@ func _segarkan_menu() -> void:
 			_butang_craft.tooltip_text = "Not enough materials"
 		else:
 			_butang_craft.tooltip_text = ""
+	elif _tab_semasa == 2:
+		_butang_craft.text = "Upgrade"
+		var boleh_u: bool = _kapal_upgrade != null and not sudah_upgrade \
+				and kurang_upgrade.is_empty() and not (_membina or _hologram_aktif)
+		_butang_craft.disabled = not boleh_u
+		if _kapal_upgrade == null:
+			_butang_craft.tooltip_text = "Place a Mining Ship inside the factory."
+		elif sudah_upgrade:
+			_butang_craft.tooltip_text = "This ship already has the drill upgrade."
+		elif not kurang_upgrade.is_empty():
+			_butang_craft.tooltip_text = "Not enough materials"
+		else:
+			_butang_craft.tooltip_text = ""
 	else:
 		_butang_craft.text = "Craft"
 		_butang_craft.disabled = _membina or _hologram_aktif or not kurang_pilih.is_empty()
@@ -1181,10 +1272,13 @@ func _segarkan_menu() -> void:
 	if _butang_batal != null:
 		_butang_batal.visible = _hologram_aktif
 
-## Butang utama di dasar panel: Repair pada tab Repair, Craft pada tab kapal.
+## Butang utama di dasar panel: Repair pada tab Repair, Upgrade pada tab
+## Upgrade, Craft pada tab Build.
 func _on_butang_utama() -> void:
 	if _tab_semasa == 1:
 		_on_repair()
+	elif _tab_semasa == 2:
+		_on_upgrade()
 	else:
 		_on_craft()
 
@@ -1216,10 +1310,40 @@ func _on_repair() -> void:
 	_mesej("Ship repaired.")
 	_segarkan_menu()
 
+## Upgrade Mining Ship yang berada di dalam kilang. Tolak bahan upgrade dan
+## pasang upgrade gerudi pada kapal itu.
+func _on_upgrade() -> void:
+	if _tab_semasa != 2 or _membina or _hologram_aktif:
+		return
+	_kapal_upgrade = _kapal_tunggal_dalam_kilang()
+	if _kapal_upgrade == null or not is_instance_valid(_kapal_upgrade):
+		_segarkan_menu()
+		return
+	if not _kapal_upgrade.has_method("jenis_kapal") \
+			or str(_kapal_upgrade.call("jenis_kapal")) != "kapal_lombong" \
+			or not _kapal_upgrade.has_method("pasang_upgrade_gerudi"):
+		_kapal_upgrade = null
+		_segarkan_menu()
+		return
+	if bool(_kapal_upgrade.call("sudah_upgrade_gerudi")):
+		_segarkan_menu()
+		return
+	if not BahanBinaan.cukup_bahan(self, KOS_UPGRADE):
+		_segarkan_menu()
+		return
+	if not BahanBinaan.tolak_bahan(self, KOS_UPGRADE):
+		_segarkan_menu()
+		return
+	_kapal_upgrade.call("pasang_upgrade_gerudi")
+	Sfx.mainkan_di("baiki_siap", _kapal_upgrade.global_position, -4.0)
+	_mesej("Mining Ship upgraded.")
+	_segarkan_menu()
+
+
 ## Craft: tolak bahan SEKALI sahaja, kemudian munculkan hologram. Kapal belum
 ## dibina di sini; pemain mesti ketuk hologram itu nanti.
 func _on_craft() -> void:
-	if _tab_semasa == 1 or _membina or _hologram_aktif:
+	if _tab_semasa != 0 or _membina or _hologram_aktif:
 		return
 	var bp: Dictionary = _bp()
 	if not BahanBinaan.cukup_bahan(self, bp["kos"]):

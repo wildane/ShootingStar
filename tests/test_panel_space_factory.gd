@@ -1,10 +1,11 @@
 extends Node2D
 
 # Ujian panel Space Factory (kilang kapal):
-#   - hanya 2 tab di bahagian atas: Build dan Repair
+#   - 3 tab di bahagian atas: Build, Repair dan Upgrade
 #   - tab Build papar dua kad (Small Spaceship atas, Mining Ship bawah) dan
 #     kad boleh diketuk untuk pilih; butang utama "Craft"
-#   - butang utama bertukar "Repair" pada tab Repair
+#   - butang utama bertukar "Repair" pada tab Repair dan "Upgrade" pada tab
+#     Upgrade; tanpa Mining Ship dalam kilang kad Upgrade tersembunyi
 #   - panel 264 x 472 px, kad 68 px tanpa kotak, resipi kekal
 #   - tepat satu kapal dalam kilang: kad Repair muncul dengan nama, ikon dan
 #     kos repair berkadar dengan HP hilang
@@ -100,21 +101,24 @@ func _jalan() -> void:
 	var kad0: Dictionary = kad_senarai[0]
 	var kad1: Dictionary = kad_senarai[1]
 	var kad_repair: Dictionary = kilang.get("_kad_repair")
+	var kad_upgrade: Dictionary = kilang.get("_kad_upgrade")
 	var panel0: PanelContainer = kad0["panel"]
 	var panel1: PanelContainer = kad1["panel"]
 	var panel_r: PanelContainer = kad_repair["panel"]
+	var panel_u: PanelContainer = kad_upgrade["panel"]
 	var butang_utama: Button = kilang.get("_butang_craft")
 	var tab: Array = kilang.get("_butang_tab")
 
 	# 1) Panel, tab dan saiz kad.
 	_semak(menu.size.is_equal_approx(Vector2(264.0, 472.0)),
 		"p1: panel 264 x 472 px (saiz %.1f x %.1f)" % [menu.size.x, menu.size.y])
-	_semak(tab.size() == 2, "t1: hanya ada 2 tab (%d)" % tab.size())
-	_semak((tab[0] as Button).text == "Build" and (tab[1] as Button).text == "Repair",
-		"t2: teks tab tepat Build dan Repair (%s, %s)"
-		% [(tab[0] as Button).text, (tab[1] as Button).text])
-	_semak(panel0.visible and panel1.visible and not panel_r.visible,
-		"t3: tab Build tunjuk dua kad kapal, kad Repair tersembunyi")
+	_semak(tab.size() == 3, "t1: ada 3 tab (%d)" % tab.size())
+	_semak((tab[0] as Button).text == "Build" and (tab[1] as Button).text == "Repair" \
+		and (tab[2] as Button).text == "Upgrade",
+		"t2: teks tab tepat Build, Repair, Upgrade (%s, %s, %s)"
+		% [(tab[0] as Button).text, (tab[1] as Button).text, (tab[2] as Button).text])
+	_semak(panel0.visible and panel1.visible and not panel_r.visible and not panel_u.visible,
+		"t3: tab Build tunjuk dua kad kapal, kad Repair dan Upgrade tersembunyi")
 	var r0: Rect2 = panel0.get_global_rect()
 	var r1: Rect2 = panel1.get_global_rect()
 	_semak(r0.end.y <= r1.position.y + 0.01 and panel0.get_index() < panel1.get_index(),
@@ -141,6 +145,12 @@ func _jalan() -> void:
 	_semak(butang_utama.text == "Repair", "t8: butang bertukar Repair pada tab Repair (%s)" % butang_utama.text)
 	_semak(not panel_r.visible and butang_utama.disabled,
 		"t9: tiada kapal dalam kilang -> tiada kad Repair, butang Repair mati")
+	_tekan_tab(kilang, 2)
+	await get_tree().process_frame
+	_semak(not panel0.visible and not panel1.visible and not panel_r.visible and not panel_u.visible,
+		"t9b: tab Upgrade tanpa Mining Ship -> tiada kad")
+	_semak(butang_utama.text == "Upgrade" and butang_utama.disabled,
+		"t9c: butang Upgrade menunggu Mining Ship dalam kilang")
 	_tekan_tab(kilang, 0)
 	await get_tree().process_frame
 	_semak(butang_utama.text == "Craft" and panel0.visible and panel1.visible,
@@ -162,6 +172,12 @@ func _jalan() -> void:
 		and gaya_r.border_width_top == 0 and gaya_r.border_width_bottom == 0 \
 		and absf(panel_r.size.y - 68.0) <= 0.01,
 		"k2: kad Repair tanpa kotak dan 68 px tingginya (%.1f)" % panel_r.size.y)
+	var gaya_u := panel_u.get_theme_stylebox("panel") as StyleBoxFlat
+	_semak(gaya_u != null and not gaya_u.draw_center and gaya_u.bg_color.a <= 0.001 \
+		and gaya_u.border_width_left == 0 and gaya_u.border_width_right == 0 \
+		and gaya_u.border_width_top == 0 and gaya_u.border_width_bottom == 0 \
+		and absf(panel_u.size.y - 68.0) <= 0.01,
+		"k3: kad Upgrade tanpa kotak dan 68 px tingginya (%.1f)" % panel_u.size.y)
 
 	# 3) Resipi dan aliran Craft kekal.
 	var bp: Array = kilang.get("BLUEPRINT")
