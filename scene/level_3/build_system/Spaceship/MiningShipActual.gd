@@ -29,6 +29,26 @@ const KUMPULAN_LOMBONG: Array[String] = ["Meteorit", "BatuLombong"]
 ## Gegaran kecil badan kapal semasa gerudi mengetuk (px).
 const GEGAR_LOMBONG: float = 0.9
 
+## Lapisan fizik objek lombong. Meteorit dan batu lombong (batu sarang, bijih,
+## kristal tenaga, serpihan kapal) semuanya pada layer 8. Hanya bit inilah yang
+## dibuka sementara supaya gerudi boleh masuk ke dalam objek lombong. Dinding,
+## perabot, binaan dan pintu kekal pejal kerana layer mereka tidak disentuh.
+const LAYER_LOMBONG: int = 8
+
+## Berapa dalam badan kapal dibenarkan masuk ke dalam objek lombong (px).
+## Fixed. Pusat kapal berhenti pada (jejari objek + JEJARI_GERAK - nilai ini),
+## jadi hujung gerudi masuk kira-kira 7 px ke dalam permukaan batu dan kapal
+## tidak melepasi ke sebelah sana.
+const TEMBUS_MENDALAM: float = 8.0
+
+## Jarak tambahan supaya kapal betul-betul terlepas dari objek selepas alat
+## dimatikan (px). Fixed.
+const JIDAR_KELUAR: float = 0.5
+
+## Maksimum kapal ditolak keluar dari objek lombong dalam satu bingkai (px).
+## Fixed.
+const TOLAK_KELUAR_MAKS: float = 32.0
+
 ## Gerudi di hadapan kapal. Bila Mining Tool hidup, gerudi menyala glow biru
 ## dan alur spiralnya bergerak ke bawah pada paksi panjang gerudi, jadi ia
 ## nampak berpusing seperti mengorek masuk. Bila ada objek lombong, gerudi
@@ -129,6 +149,8 @@ var _masa_lombong: float = 0.0
 var _gerudi: GerudiBerputar = null
 ## Objek lombong yang sedang bergegar kerana ketukan gerudi.
 var _sasaran_gegar: Node2D = null
+## true semasa gerudi dibenarkan menembus objek lombong (Mining Tool hidup).
+var _tembus_aktif: bool = false
 
 # ----------------------------------------------------------
 # Rupa: PNG sendiri + gerudi berpusing di hadapan
@@ -212,6 +234,13 @@ func _togol_alat_lombong() -> void:
 	else:
 		Sfx.mainkan("railgun_off", -6.0)
 
+## Setiap bingkai fizik: had tembus objek lombong disemak SELEPAS kapal
+## bergerak, supaya gerudi berhenti tepat di dalam batu.
+func _physics_process(delta: float) -> void:
+	super(delta)
+	_kawal_tembus()
+
+
 # ----------------------------------------------------------
 # MELOMBONG
 # ----------------------------------------------------------
@@ -279,6 +308,7 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 		_gerudi.hidup = aktif
 		_gerudi.menyentuh = aktif and _gerudi.menyentuh
 		_gerudi.queue_redraw()
+	_set_tembus(aktif)
 	if aktif:
 		return
 	if _badan != null and is_instance_valid(_badan):
@@ -293,6 +323,126 @@ func _set_gerudi_menyentuh(sentuh: bool) -> void:
 	if _gerudi == null or not is_instance_valid(_gerudi):
 		return
 	_gerudi.menyentuh = sentuh
+
+
+# ----------------------------------------------------------
+# TEMBUS OBJEK LOMBONG: GERUDI MASUK KE DALAM BATU
+# ----------------------------------------------------------
+## Alat hidup: layer objek lombong dibuka dari mask kapal, jadi gerudi boleh
+## masuk ke dalam batu. Alat mati: mask dipulihkan dan kapal ditolak keluar,
+## jadi kapal tidak tersangkut dalam collision lama.
+func _set_tembus(aktif: bool) -> void:
+	if aktif == _tembus_aktif:
+		return
+	_tembus_aktif = aktif
+	if aktif:
+		collision_mask = MASK_GERAK & ~LAYER_LOMBONG
+		return
+	collision_mask = MASK_GERAK
+	_tolak_keluar_lombong()
+
+
+## Had tembus disemak setiap bingkai fizik. Hanya Mining Ship yang dipandu.
+func _kawal_tembus() -> void:
+	if not _dipandu:
+		return
+	if _tembus_aktif:
+		_had_tembus()
+	else:
+		_tolak_keluar_lombong()
+
+
+## Pusat kapal tidak dibenarkan lebih dekat daripada
+## (jejari objek + JEJARI_GERAK - TEMBUS_MENDALAM) ke pusat objek lombong.
+## Jadi badan kapal masuk 8 px sahaja ke dalam batu.
+func _had_tembus() -> void:
+	for _ulang in 2:
+		var ditolak: bool = false
+		for calon in _senarai_lombong_dekat():
+			var objek := calon as Node2D
+			var arah: Vector2 = global_position - objek.global_position
+			var jarak: float = arah.length()
+			var had: float = _jejari_lombong(calon) + JEJARI_GERAK - TEMBUS_MENDALAM
+			if jarak >= had:
+				continue
+			global_position += _arah_tolak(arah, jarak) * (had - jarak)
+			ditolak = true
+		if not ditolak:
+			return
+
+
+## Tolak kapal keluar dari objek lombong supaya tidak tersangkut dalam
+## collision lama selepas alat dimatikan atau objek habis.
+func _tolak_keluar_lombong() -> void:
+	for _ulang in 2:
+		var ditolak: bool = false
+		for calon in _senarai_lombong_dekat():
+			var objek := calon as Node2D
+			var arah: Vector2 = global_position - objek.global_position
+			var jarak: float = arah.length()
+			var had: float = _jejari_lombong(calon) + JEJARI_GERAK + JIDAR_KELUAR
+			if jarak >= had:
+				continue
+			global_position += _arah_tolak(arah, jarak) * minf(had - jarak, TOLAK_KELUAR_MAKS)
+			ditolak = true
+		if not ditolak:
+			return
+
+
+## Arah menolak kapal keluar dari objek. Bila pusat bertindih tepat, guna
+## arah hadapan kapal.
+func _arah_tolak(arah: Vector2, jarak: float) -> Vector2:
+	if jarak <= 0.001:
+		return Vector2.UP
+	return arah / jarak
+
+
+## Senarai objek lombong yang cukup dekat untuk menyentuh kapal. Objek lain
+## (jauh) tidak disemak, jadi semakan ini murah walaupun banyak meteorit.
+func _senarai_lombong_dekat() -> Array[Node2D]:
+	var senarai: Array[Node2D] = []
+	var jarak_semak: float = jarak_lombong + 48.0
+	for kumpulan in KUMPULAN_LOMBONG:
+		for calon in get_tree().get_nodes_in_group(kumpulan):
+			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
+				continue
+			var objek := calon as Node2D
+			if objek.is_queued_for_deletion():
+				continue
+			if objek.is_in_group("Mayat") or objek.is_in_group("enemy"):
+				continue
+			if not ("hp" in objek):
+				continue
+			if global_position.distance_to(objek.global_position) > jarak_semak:
+				continue
+			senarai.append(objek)
+	return senarai
+
+
+## Jejari fizik objek lombong (px). Badan pejal StaticBody2D diutamakan kerana
+## itulah sempadan yang menghalang kapal (meteorit 25.5 px, batu 22 px).
+## Bila tiada bulatan, guna JEJARI_GERAK supaya tembus kekal kecil.
+func _jejari_lombong(objek: Node) -> float:
+	for anak in objek.get_children():
+		if anak is CollisionObject2D:
+			var jejari: float = _jejari_anak_bentuk(anak)
+			if jejari > 0.0:
+				return jejari
+	var jejari_luar: float = _jejari_anak_bentuk(objek)
+	if jejari_luar > 0.0:
+		return jejari_luar
+	return JEJARI_GERAK
+
+
+## Jejari bulatan perlanggaran pertama dalam senarai anak `ibu`.
+func _jejari_anak_bentuk(ibu: Node) -> float:
+	for anak in ibu.get_children():
+		if not (anak is CollisionShape2D):
+			continue
+		var bentuk = (anak as CollisionShape2D).shape
+		if bentuk is CircleShape2D:
+			return (bentuk as CircleShape2D).radius * (anak as Node2D).global_scale.x
+	return 0.0
 
 
 func _cari_bahan_lombong() -> Node2D:
