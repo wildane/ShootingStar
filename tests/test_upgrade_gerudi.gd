@@ -240,8 +240,8 @@ func _jalan() -> void:
 		"u9: kos upgrade Steel 10, Raw Silica 6, Meteorite Ice 2 (%s)" % str(label_map))
 	var status_u: Label = kad_u["status"]
 	_semak(status_u.text == "Ready" and status_u.get_theme_color("font_color").is_equal_approx(WARNA_CUKUP)
-		and not butang.disabled and butang.text == "Upgrade",
-		"u10: bahan cukup -> status Ready dan butang Upgrade aktif")
+		and not butang.disabled and butang.text == "Level Up",
+		"u10: bahan cukup -> status Ready dan butang Level Up aktif")
 
 	# Bahan kurang sedikit: masih mati.
 	_set_bahan(9, 6, 2)

@@ -13,6 +13,7 @@ const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
+const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
 
 const TEKSTUR := preload("res://scene/level_3/build_system/SpaceFactory/spac_factory.png")
 const TEKSTUR_KAPAL := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
@@ -139,22 +140,23 @@ const KOS_UPGRADE: Array[Dictionary] = [
 	{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "diperlukan": 2},
 ]
 
-## Semua upgrade Mining Ship dalam tab Upgrade. Susunan menegak; kad boleh
-## ditatal. Setiap entri ada id, nama, ikon kad/popup, teks penerangan dan kos.
+## Semua upgrade Mining Ship dalam tab Upgrade. Setiap satu ada Level 1..10.
+## Kad disusun menegak dalam halaman (bukan scroll); setiap kad tunjuk level
+## semasa dan kos untuk naik ke level seterusnya.
 const UPGRADE: Array[Dictionary] = [
 	{
 		"id": "gerudi",
 		"nama": NAMA_UPGRADE,
 		"ikon_kad": "res://scene/level_3/build_system/Spaceship/mining_ship.png",
-		"ikon": IKON_UPGRADE_GERUDI,
+		"ikon": UpgradeLombong.IKON_GERUDI,
 		"teks": TEKS_PENERANGAN_UPGRADE,
 		"kos": KOS_UPGRADE,
 	},
 	{
 		"id": "efisien_tenaga",
 		"nama": "Efficient Energy",
-		"ikon": "res://assets/ui/ikon_energy.png",
-		"teks": "Efficient Energy reduces the Mining Ship's energy use by 20% while moving. The ship can fly 25% longer on a full energy bar.",
+		"ikon": UpgradeLombong.IKON_EFISIEN,
+		"teks": "Efficient Energy reduces the Mining Ship's energy use while moving. Each level saves more energy, so the ship can fly longer on a full energy bar.",
 		"kos": [
 			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 8},
 			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 8},
@@ -164,8 +166,8 @@ const UPGRADE: Array[Dictionary] = [
 	{
 		"id": "reinforced_hull",
 		"nama": "Reinforced Hull",
-		"ikon": "res://assets/ui/ikon_hp.png",
-		"teks": "Reinforced Hull adds 25 max HP to the Mining Ship (50 to 75) and restores its HP to the new maximum.",
+		"ikon": UpgradeLombong.IKON_HULL,
+		"teks": "Reinforced Hull adds 25 max HP per level to the Mining Ship and restores its HP to the new maximum.",
 		"kos": [
 			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 12},
 			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 4},
@@ -175,8 +177,8 @@ const UPGRADE: Array[Dictionary] = [
 	{
 		"id": "harvest_module",
 		"nama": "Harvest Module",
-		"ikon": "res://scene/Item/0004Geode/Image_129.png",
-		"teks": "Harvest Module increases mining yield by 25%. Every mined object and mob corpse gives more drops over time: 5 drops for every 4 taps.",
+		"ikon": UpgradeLombong.IKON_HARVEST,
+		"teks": "Harvest Module increases mining yield by 25% per level. Every mined object and mob corpse gives more drops over time.",
 		"kos": [
 			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 10},
 			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 8},
@@ -186,8 +188,8 @@ const UPGRADE: Array[Dictionary] = [
 	{
 		"id": "power_drill",
 		"nama": "Power Drill",
-		"ikon": "res://assets/ui/ikon_tembak.png",
-		"teks": "Power Drill adds 2 damage to every drill hit on mobs (3 to 5 damage per hit). The area attack still hits every mob around the drill tip.",
+		"ikon": UpgradeLombong.IKON_POWER,
+		"teks": "Power Drill adds 2 damage to every drill hit on mobs per level. The area attack still hits every mob around the drill tip.",
 		"kos": [
 			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 12},
 			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 10},
@@ -195,6 +197,10 @@ const UPGRADE: Array[Dictionary] = [
 		],
 	},
 ]
+## Halaman kad Upgrade: 2 kad setiap halaman (2 x 68 px + 3 px = 139 px).
+## Lima upgrade = 3 halaman (1/3, 2/3, 3/3), tiada scroll dan tiada kad terpotong.
+const KAD_UPGRADE_SEHALAMAN: int = 2
+const TINGGI_HALAMAN_UPGRADE: float = 139.0
 ## Warna latar pejal popup (warna panel game, tanpa lutsinar dan tanpa border).
 const WARNA_LATAR_POPUP := Color(0.043, 0.11, 0.165, 1.0)
 
@@ -221,14 +227,21 @@ var _kad_upgrade: Dictionary = {}
 var _kad_upgrade_senarai: Array[Dictionary] = []
 ## Indeks upgrade yang dipilih (0 = Reinforced Drill).
 var _indeks_upgrade: int = 0
-## Bekas tatal untuk senarai kad upgrade.
-var _skrol_upgrade: ScrollContainer = null
+## Bekas kad upgrade untuk halaman semasa (bukan ScrollContainer).
+var _bekas_upgrade: VBoxContainer = null
+## Kawalan halaman kad upgrade: < [1/3] > di tengah.
+var _kawalan_halaman_upgrade: HBoxContainer = null
+var _butang_halaman_upgrade_sebelum: Button = null
+var _butang_halaman_upgrade_seterusnya: Button = null
+var _label_halaman_upgrade: Label = null
+var _halaman_upgrade: int = 0
 ## Popup penerangan upgrade (di atas panel Space Factory).
 var _popup_upgrade: Control = null
 var _butang_tutup_popup: Button = null
 var _popup_tajuk: Label = null
 var _popup_ikon: TextureRect = null
 var _popup_teks: Label = null
+var _popup_teks_level: Label = null
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
 ## Mining Ship tunggal di dalam kilang yang boleh di-upgrade (null bila tiada).
@@ -809,39 +822,131 @@ func _bina_kad_repair(susun: VBoxContainer) -> void:
 	_kad_repair = _bina_kad_kos(susun, "KadRepair")
 
 
-## Bina kad tab Upgrade: semua upgrade Mining Ship dalam senarai menegak
-## yang boleh ditatal (ScrollContainer), gaya kad sama macam kad sedia ada.
+## Bina kad tab Upgrade: semua upgrade Mining Ship dalam halaman (2 kad
+## setiap halaman) dengan kawalan halaman < [1/3] > di tengah. Tiada
+## ScrollContainer, tiada drag dan tiada kad terpotong.
 func _bina_kad_upgrade(susun: VBoxContainer) -> void:
-	var skrol := ScrollContainer.new()
-	skrol.name = "SkrolUpgrade"
-	skrol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	skrol.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	skrol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	skrol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	skrol.custom_minimum_size = Vector2(0.0, 120.0)
-	skrol.visible = false
-	susun.add_child(skrol)
-	_skrol_upgrade = skrol
-
-	var senarai := VBoxContainer.new()
-	senarai.name = "SenaraiUpgrade"
-	senarai.add_theme_constant_override("separation", 3)
-	senarai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	skrol.add_child(senarai)
+	var bekas := VBoxContainer.new()
+	bekas.name = "SenaraiUpgrade"
+	bekas.add_theme_constant_override("separation", 3)
+	bekas.custom_minimum_size = Vector2(0.0, TINGGI_HALAMAN_UPGRADE)
+	bekas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bekas.visible = false
+	susun.add_child(bekas)
+	_bekas_upgrade = bekas
 
 	_kad_upgrade_senarai.clear()
 	for i in UPGRADE.size():
 		var up: Dictionary = UPGRADE[i]
 		var nama_nod: String = "KadUpgrade" if i == 0 else "KadUpgrade%d" % (i + 1)
-		var kad: Dictionary = _bina_kad_kos(senarai, nama_nod)
+		var kad: Dictionary = _bina_kad_kos(bekas, nama_nod)
 		kad["id"] = str(up["id"])
 		var panel: PanelContainer = kad.get("panel")
 		if panel != null:
 			panel.mouse_filter = Control.MOUSE_FILTER_STOP
 			panel.gui_input.connect(_on_kad_upgrade_input.bind(i))
+		# Label level (Lv X/10) diletak di lajur kanan kos, bawah baris bahan
+		# ketiga, supaya tinggi kad 68 px dan susunan bahan tidak berubah.
+		var lajur: Array = kad.get("lajur", [])
+		if lajur.size() > 1:
+			var label_level := Label.new()
+			label_level.name = "LabelLevel"
+			label_level.text = "Lv 0/%d" % UpgradeLombong.LEVEL_MAKS
+			label_level.add_theme_font_size_override("font_size", 8)
+			label_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			label_level.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			(lajur[1] as VBoxContainer).add_child(label_level)
+			kad["level"] = label_level
 		_kad_upgrade_senarai.append(kad)
 		if i == 0:
 			_kad_upgrade = kad
+
+	# Kawalan halaman: < [1/3] > di tengah, hanya untuk tab Upgrade.
+	var nav := HBoxContainer.new()
+	nav.name = "HalamanUpgrade"
+	nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_theme_constant_override("separation", 8)
+	nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nav.custom_minimum_size = Vector2(0.0, 20.0)
+	nav.visible = false
+	susun.add_child(nav)
+	_kawalan_halaman_upgrade = nav
+
+	var sebelum := Button.new()
+	sebelum.name = "ButangHalamanSebelumUpgrade"
+	sebelum.text = "<"
+	sebelum.custom_minimum_size = Vector2(24.0, 18.0)
+	sebelum.focus_mode = Control.FOCUS_NONE
+	sebelum.add_theme_font_size_override("font_size", 9)
+	sebelum.pressed.connect(_on_halaman_upgrade_sebelum)
+	nav.add_child(sebelum)
+	_butang_halaman_upgrade_sebelum = sebelum
+
+	var label_hal := Label.new()
+	label_hal.name = "LabelHalamanUpgrade"
+	label_hal.text = "1/%d" % _jumlah_halaman_upgrade()
+	label_hal.add_theme_font_size_override("font_size", 9)
+	label_hal.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label_hal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nav.add_child(label_hal)
+	_label_halaman_upgrade = label_hal
+
+	var seterusnya := Button.new()
+	seterusnya.name = "ButangHalamanSeterusnyaUpgrade"
+	seterusnya.text = ">"
+	seterusnya.custom_minimum_size = Vector2(24.0, 18.0)
+	seterusnya.focus_mode = Control.FOCUS_NONE
+	seterusnya.add_theme_font_size_override("font_size", 9)
+	seterusnya.pressed.connect(_on_halaman_upgrade_seterusnya)
+	nav.add_child(seterusnya)
+	_butang_halaman_upgrade_seterusnya = seterusnya
+
+
+## Bilangan halaman kad upgrade (5 kad, 2 setiap halaman = 3 halaman).
+func _jumlah_halaman_upgrade() -> int:
+	return maxi(1, int(ceil(float(UPGRADE.size()) / float(KAD_UPGRADE_SEHALAMAN))))
+
+
+func _on_halaman_upgrade_sebelum() -> void:
+	_tukar_halaman_upgrade(-1)
+
+
+func _on_halaman_upgrade_seterusnya() -> void:
+	_tukar_halaman_upgrade(1)
+
+
+## Tukar halaman kad upgrade. Kad pertama pada halaman baharu jadi pilihan.
+func _tukar_halaman_upgrade(langkah: int) -> void:
+	var baharu: int = clampi(_halaman_upgrade + langkah, 0, _jumlah_halaman_upgrade() - 1)
+	if baharu == _halaman_upgrade:
+		return
+	_halaman_upgrade = baharu
+	var mula: int = _halaman_upgrade * KAD_UPGRADE_SEHALAMAN
+	_indeks_upgrade = clampi(mula, 0, UPGRADE.size() - 1)
+	_segarkan_menu()
+	Sfx.mainkan("klik", -7.0)
+
+
+## Papar hanya kad pada halaman semasa; kawalan halaman di tengah. Tiada
+## kad terpotong kerana 2 kad setiap halaman muat penuh dalam bekas 139 px.
+func _kemas_halaman_upgrade() -> void:
+	var ada_kapal: bool = _kapal_upgrade != null and _tab_semasa == 2
+	_halaman_upgrade = clampi(_halaman_upgrade, 0, _jumlah_halaman_upgrade() - 1)
+	for i in _kad_upgrade_senarai.size():
+		var panel: Control = _kad_upgrade_senarai[i].get("panel")
+		if panel != null:
+			panel.visible = ada_kapal \
+				and int(i / KAD_UPGRADE_SEHALAMAN) == _halaman_upgrade
+	if _bekas_upgrade != null:
+		_bekas_upgrade.visible = ada_kapal
+	if _kawalan_halaman_upgrade != null:
+		_kawalan_halaman_upgrade.visible = ada_kapal and _jumlah_halaman_upgrade() > 1
+	if _label_halaman_upgrade != null:
+		_label_halaman_upgrade.text = "%d/%d" % [_halaman_upgrade + 1, _jumlah_halaman_upgrade()]
+	if _butang_halaman_upgrade_sebelum != null:
+		_butang_halaman_upgrade_sebelum.disabled = _halaman_upgrade <= 0
+	if _butang_halaman_upgrade_seterusnya != null:
+		_butang_halaman_upgrade_seterusnya.disabled = _halaman_upgrade >= _jumlah_halaman_upgrade() - 1
 
 
 ## Popup penerangan upgrade: tajuk, ikon di kiri, teks di kanan, butang Close.
@@ -931,6 +1036,18 @@ func _bina_popup_upgrade() -> void:
 	baris.add_child(teks)
 	_popup_teks = teks
 
+	# Teks kesan level semasa dan level seterusnya (bahasa Inggeris).
+	var teks_level := Label.new()
+	teks_level.name = "TeksLevelPopup"
+	teks_level.text = ""
+	teks_level.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	teks_level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	teks_level.add_theme_font_size_override("font_size", 9)
+	teks_level.add_theme_color_override("font_color", Color(0.62, 0.9, 1.0, 1.0))
+	teks_level.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	susun.add_child(teks_level)
+	_popup_teks_level = teks_level
+
 	_butang_tutup_popup = Button.new()
 	_butang_tutup_popup.name = "ButangTutupPopup"
 	_butang_tutup_popup.text = "Close"
@@ -939,6 +1056,65 @@ func _bina_popup_upgrade() -> void:
 	_butang_tutup_popup.add_theme_font_size_override("font_size", 10)
 	_butang_tutup_popup.pressed.connect(_tutup_popup_upgrade)
 	susun.add_child(_butang_tutup_popup)
+
+
+## Level upgrade kapal (0 bila tiada kapal atau belum dimiliki).
+func _level_kapal_upgrade(kapal: Node, id: String) -> int:
+	if kapal == null or not is_instance_valid(kapal) or not kapal.has_method("level_upgrade"):
+		return 0
+	return int(kapal.call("level_upgrade", id))
+
+
+## Semua level upgrade kapal sebagai kamus {id: level}.
+func _level_semua_kapal(kapal: Node) -> Dictionary:
+	var hasil: Dictionary = {}
+	for id in UpgradeLombong.ID:
+		hasil[id] = _level_kapal_upgrade(kapal, id)
+	return hasil
+
+
+## Kesan satu upgrade pada satu level dalam bahasa Inggeris (untuk popup).
+func _kesan_upgrade(id: String, level: int, levels: Dictionary) -> String:
+	match id:
+		"gerudi":
+			if level <= 0:
+				return "not owned"
+			var dmg: int = UpgradeLombong.damage_gerudi(level, int(levels.get("power_drill", 0)))
+			return "%d damage every 0.5 seconds in an area attack; can mine mob corpses" % dmg
+		"efisien_tenaga":
+			if level <= 0:
+				return "not owned"
+			return "%d%% less energy while moving" % int(round(UpgradeLombong.tokokan_tenaga(level) * 100.0))
+		"reinforced_hull":
+			if level <= 0:
+				return "not owned"
+			return "+%d max HP (%d HP maximum)" % [25 * level, int(round(UpgradeLombong.hp_maks(level)))]
+		"harvest_module":
+			if level <= 0:
+				return "not owned"
+			return "+%d%% mining yield" % int(round(UpgradeLombong.peratus_harvest(level) * 100.0))
+		"power_drill":
+			if level <= 0:
+				return "not owned"
+			var dmg2: int = UpgradeLombong.damage_gerudi(int(levels.get("gerudi", 0)), level)
+			return "+%d drill damage to mobs (%d damage per hit)" % [UpgradeLombong.bonus_power_drill(level), dmg2]
+	return ""
+
+
+## Teks popup: kesan pada level semasa dan kesan pada level seterusnya.
+func _teks_level_upgrade(id: String, levels: Dictionary) -> String:
+	var arus: int = int(levels.get(id, 0))
+	var maks: int = UpgradeLombong.LEVEL_MAKS
+	if arus >= maks:
+		return "Current (Lv %d/%d): %s.\nNext: maximum level reached." \
+			% [arus, maks, _kesan_upgrade(id, arus, levels)]
+	var arus_teks: String
+	if arus <= 0:
+		arus_teks = "Current: not owned."
+	else:
+		arus_teks = "Current (Lv %d/%d): %s." % [arus, maks, _kesan_upgrade(id, arus, levels)]
+	return "%s\nNext (Lv %d/%d): %s." % [arus_teks, arus + 1, maks,
+		_kesan_upgrade(id, arus + 1, levels)]
 
 
 ## Isi popup dengan maklumat upgrade ke-indeks dan bukanya di atas panel.
@@ -953,6 +1129,8 @@ func _buka_popup_upgrade(indeks: int) -> void:
 		_popup_teks.text = str(up["teks"])
 	if _popup_ikon != null:
 		_popup_ikon.texture = _muat_ikon(str(up["ikon"]))
+	if _popup_teks_level != null:
+		_popup_teks_level.text = _teks_level_upgrade(str(up["id"]), _level_semua_kapal(_kapal_upgrade))
 	_popup_upgrade.visible = true
 	_lapis.move_child(_popup_upgrade, -1)
 
@@ -1090,6 +1268,7 @@ func _bina_kad_kos(susun: VBoxContainer, nama_kad: String) -> Dictionary:
 		"nama": label_nama,
 		"status": label_status,
 		"bahan": baris_bahan,
+		"lajur": lajur,
 	}
 
 ## Blueprint yang sedang dipilih pada kad.
@@ -1437,25 +1616,23 @@ func _segarkan_menu() -> void:
 				status_r.tooltip_text = "Need " + ", ".join(kurang_repair)
 				status_r.add_theme_color_override("font_color", WARNA_KURANG)
 
-	# Kad Upgrade: semua upgrade Mining Ship, hanya bila ada Mining Ship di
-	# dalam kilang. Setiap kad tunjuk status "Upgraded" bila kapal itu sudah
-	# ada upgrade berkenaan; kad yang dipilih menentukan upgrade yang dibeli.
+	# Kad Upgrade: semua upgrade Mining Ship ikut level (Lv X/10), hanya bila
+	# ada Mining Ship di dalam kilang. Kad tunjuk level semasa dan kos untuk
+	# naik ke level seterusnya; kad yang terlebih masuk halaman berikutnya.
 	_kapal_upgrade = null
 	if _kapal_repair != null and _kapal_repair.has_method("jenis_kapal") \
 			and str(_kapal_repair.call("jenis_kapal")) == "kapal_lombong":
 		_kapal_upgrade = _kapal_repair
-	if _skrol_upgrade != null:
-		_skrol_upgrade.visible = _tab_semasa == 2 and _kapal_upgrade != null
 	var kurang_upgrade: Array[String] = []
-	var sudah_upgrade: bool = false
+	var level_pilih: int = 0
 	var up_pilih: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
 	if _kapal_upgrade != null:
+		var levels: Dictionary = _level_semua_kapal(_kapal_upgrade)
 		for i in _kad_upgrade_senarai.size():
 			var kad_u: Dictionary = _kad_upgrade_senarai[i]
 			var up: Dictionary = UPGRADE[i]
-			var panel_u: PanelContainer = kad_u.get("panel")
-			if panel_u != null:
-				panel_u.visible = _tab_semasa == 2
+			var id_up: String = str(up["id"])
+			var level: int = int(levels.get(id_up, 0))
 			var ikon_u: TextureRect = kad_u.get("ikon")
 			if ikon_u != null:
 				var laluan_ikon: String = str(up.get("ikon_kad", up["ikon"]))
@@ -1465,8 +1642,12 @@ func _segarkan_menu() -> void:
 				nama_u.text = str(up["nama"])
 				nama_u.add_theme_color_override("font_color",
 					Color(1.0, 1.0, 1.0, 1.0) if i == _indeks_upgrade else Color(1.0, 1.0, 1.0, 0.55))
+			var label_level: Label = kad_u.get("level")
+			if label_level != null:
+				label_level.text = "Lv %d/%d" % [level, UpgradeLombong.LEVEL_MAKS]
+			var kos_naik: Array = UpgradeLombong.kos_untuk_naik(id_up, level)
 			var peta_u: Dictionary = {}
-			for data_u in up["kos"]:
+			for data_u in kos_naik:
 				peta_u[str(data_u["id"])] = int(data_u["diperlukan"])
 			var kurang_kad: Array[String] = []
 			for baris in kad_u["bahan"]:
@@ -1483,29 +1664,34 @@ func _segarkan_menu() -> void:
 					lbl_u.add_theme_color_override("font_color", WARNA_CUKUP if ada_u >= perlu_u else WARNA_KURANG)
 				if ada_u < perlu_u:
 					kurang_kad.append("%d %s" % [perlu_u - ada_u, str(baris["nama"])])
-			var sudah_kad: bool = _kapal_sudah_upgrade(_kapal_upgrade, str(up["id"]))
 			var status_u: Label = kad_u.get("status")
 			if status_u != null:
-				if sudah_kad:
-					status_u.text = "Upgraded"
-					status_u.tooltip_text = "This ship already has %s." % str(up["nama"])
-					status_u.add_theme_color_override("font_color", WARNA_CUKUP)
-				elif kurang_kad.is_empty():
-					status_u.text = "Ready"
-					status_u.tooltip_text = "Tap Upgrade to install %s." % str(up["nama"])
-					status_u.add_theme_color_override("font_color", WARNA_CUKUP)
+				if level >= UpgradeLombong.LEVEL_MAKS:
+					status_u.text = "Max Level"
+					status_u.tooltip_text = "%s is at maximum level." % str(up["nama"])
+					status_u.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+				elif not kurang_kad.is_empty():
+					if level > 0:
+						status_u.text = "Upgraded"
+						status_u.tooltip_text = "Need %s for the next level." % ", ".join(kurang_kad)
+						status_u.add_theme_color_override("font_color", WARNA_CUKUP)
+					else:
+						status_u.text = "Not enough materials"
+						status_u.tooltip_text = "Need " + ", ".join(kurang_kad)
+						status_u.add_theme_color_override("font_color", WARNA_KURANG)
 				else:
-					status_u.text = "Not enough materials"
-					status_u.tooltip_text = "Need " + ", ".join(kurang_kad)
-					status_u.add_theme_color_override("font_color", WARNA_KURANG)
+					status_u.text = "Ready"
+					status_u.tooltip_text = "Tap Level Up to reach Lv %d." % mini(level + 1, UpgradeLombong.LEVEL_MAKS)
+					status_u.add_theme_color_override("font_color", WARNA_CUKUP)
 			if i == _indeks_upgrade:
 				kurang_upgrade = kurang_kad
-				sudah_upgrade = sudah_kad
+				level_pilih = level
 	else:
 		for kad_u in _kad_upgrade_senarai:
 			var panel_u: PanelContainer = kad_u.get("panel")
 			if panel_u != null:
 				panel_u.visible = false
+	_kemas_halaman_upgrade()
 
 	if _tab_semasa == 1:
 		_butang_craft.text = "Repair"
@@ -1521,14 +1707,15 @@ func _segarkan_menu() -> void:
 		else:
 			_butang_craft.tooltip_text = ""
 	elif _tab_semasa == 2:
-		_butang_craft.text = "Upgrade"
-		var boleh_u: bool = _kapal_upgrade != null and not sudah_upgrade \
+		var boleh_u: bool = _kapal_upgrade != null \
+				and level_pilih < UpgradeLombong.LEVEL_MAKS \
 				and kurang_upgrade.is_empty() and not (_membina or _hologram_aktif)
 		_butang_craft.disabled = not boleh_u
+		_butang_craft.text = "Level Up" if boleh_u else "Upgrade"
 		if _kapal_upgrade == null:
 			_butang_craft.tooltip_text = "Place a Mining Ship inside the factory."
-		elif sudah_upgrade:
-			_butang_craft.tooltip_text = "This ship already has %s." % str(up_pilih["nama"])
+		elif level_pilih >= UpgradeLombong.LEVEL_MAKS:
+			_butang_craft.tooltip_text = "%s is at maximum level." % str(up_pilih["nama"])
 		elif not kurang_upgrade.is_empty():
 			_butang_craft.tooltip_text = "Not enough materials"
 		else:
@@ -1585,8 +1772,8 @@ func _kapal_sudah_upgrade(kapal: Node, id: String) -> bool:
 	return bool(kapal.call("sudah_upgrade", id))
 
 
-## Upgrade Mining Ship yang berada di dalam kilang. Tolak bahan upgrade yang
-## dipilih (kad ditekan) dan pasang upgrade itu pada kapal.
+## Upgrade Mining Ship yang berada di dalam kilang. Tolak bahan untuk level
+## seterusnya upgrade yang dipilih (kad ditekan) dan naikkan level upgrade itu.
 func _on_upgrade() -> void:
 	if _tab_semasa != 2 or _membina or _hologram_aktif:
 		return
@@ -1596,23 +1783,24 @@ func _on_upgrade() -> void:
 		return
 	if not _kapal_upgrade.has_method("jenis_kapal") \
 			or str(_kapal_upgrade.call("jenis_kapal")) != "kapal_lombong" \
-			or not _kapal_upgrade.has_method("pasang_upgrade"):
+			or not _kapal_upgrade.has_method("naik_level_upgrade"):
 		_kapal_upgrade = null
 		_segarkan_menu()
 		return
 	var up: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
 	var id_up: String = str(up["id"])
-	if _kapal_sudah_upgrade(_kapal_upgrade, id_up):
+	var level_arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
+	if level_arus >= UpgradeLombong.LEVEL_MAKS:
 		_segarkan_menu()
 		return
-	var kos: Array = up["kos"]
-	if not BahanBinaan.cukup_bahan(self, kos):
+	var kos: Array = UpgradeLombong.kos_untuk_naik(id_up, level_arus)
+	if kos.is_empty() or not BahanBinaan.cukup_bahan(self, kos):
 		_segarkan_menu()
 		return
 	if not BahanBinaan.tolak_bahan(self, kos):
 		_segarkan_menu()
 		return
-	_kapal_upgrade.call("pasang_upgrade", id_up)
+	_kapal_upgrade.call("naik_level_upgrade", id_up)
 	Sfx.mainkan_di("baiki_siap", _kapal_upgrade.global_position, -4.0)
 	_mesej("Mining Ship upgraded.")
 	_segarkan_menu()

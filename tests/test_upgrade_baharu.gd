@@ -1,41 +1,44 @@
 extends Node2D
 
-# Ujian 5 upgrade Mining Ship dalam tab Upgrade Space Factory:
-#   - kelima-lima kad (Reinforced Drill, Efficient Energy, Reinforced Hull,
-#     Harvest Module, Power Drill) hanya muncul bila Mining Ship dalam kilang
-#   - senarai kad boleh ditatal (ScrollContainer)
-#   - setiap kad membuka popup dengan tajuk, ikon dan teks; latar pejal tanpa
-#     border dan butang Close menutupnya
-#   - setiap upgrade boleh dibeli dengan bahan cukup, status "Upgraded" dan
-#     butang mati; kekal bila keluar/masuk kilang dan ikut simpanan; hilang
-#     bila kapal musnah
-#   - kesan: tenaga bergerak kurang 20%, HP maksimum +25 (50 -> 75) dan HP
-#     semasa ikut penuh, hasil lombong +25% (5 drop bagi 4 ketukan), damage
-#     gerudi kepada mob 3 -> 5; objek lombong kekal 1 damage setiap ketukan
+# Ujian upgrade Mining Ship sistem level 1-10, ikon PNG baharu, halaman kad
+# (bukan scroll) dan halaman kad resipi Smelter.
+#
+# Bahagian:
+#   A : kad Upgrade dan kawalan halaman (5 kad, 2 setiap halaman, tiada scroll)
+#   B : ikon PNG 128x128 lutsinar dipakai dalam kad dan popup; popup pejal
+#   C : beli Level 1 setiap upgrade, kos naik ikut level, butang "Level Up",
+#       mati bila bahan kurang dan bila Level 10
+#   D : kesan sebenar pada Level 1, 5 dan 10 (tenaga, HP, hasil, damage)
+#   E : keluar/masuk kilang, simpanan kekal, musnah hilangkan semua upgrade
+#   F : Smelter guna halaman (bukan scroll), 10 kotak output dan panel kekal
 
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
+const LEBAN := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const METEORIT := preload("res://scene/meteorite/meteoritecluster.tscn")
 const STEEL := preload("res://scene/Item/0009Steel/Steel.tscn")
+const UL := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
 
 const NAMA := ["Reinforced Drill", "Efficient Energy", "Reinforced Hull", "Harvest Module", "Power Drill"]
 const ID := ["gerudi", "efisien_tenaga", "reinforced_hull", "harvest_module", "power_drill"]
 const IKON := [
 	"res://scene/level_3/build_system/icons/upgrade_reinforced_drill.png",
-	"res://assets/ui/ikon_energy.png",
-	"res://assets/ui/ikon_hp.png",
-	"res://scene/Item/0004Geode/Image_129.png",
-	"res://assets/ui/ikon_tembak.png",
+	"res://scene/level_3/build_system/icons/upgrade_efficient_energy.png",
+	"res://scene/level_3/build_system/icons/upgrade_reinforced_hull.png",
+	"res://scene/level_3/build_system/icons/upgrade_harvest_module.png",
+	"res://scene/level_3/build_system/icons/upgrade_power_drill.png",
 ]
-# Kos setiap upgrade ikut susunan Steel, Raw Silica, Meteorite Ice.
-const KOS := [
-	[10, 6, 2],
-	[8, 8, 2],
-	[12, 4, 3],
-	[10, 8, 4],
-	[12, 10, 4],
+const IKON_4_BAHARU := [
+	"res://scene/level_3/build_system/icons/upgrade_efficient_energy.png",
+	"res://scene/level_3/build_system/icons/upgrade_reinforced_hull.png",
+	"res://scene/level_3/build_system/icons/upgrade_harvest_module.png",
+	"res://scene/level_3/build_system/icons/upgrade_power_drill.png",
 ]
+# Kos Level 1 dan Level 2 (Steel, Raw Silica, Meteorite Ice).
+const KOS_L1 := [[10, 6, 2], [8, 8, 2], [12, 4, 3], [10, 8, 4], [12, 10, 4]]
+const KOS_L2 := [[15, 9, 3], [12, 12, 3], [18, 6, 5], [15, 12, 6], [18, 15, 6]]
 
 var lulus: bool = true
 
@@ -79,6 +82,15 @@ func _cari_nod(nod: Node, nama: String) -> Node:
 		if hasil != null:
 			return hasil
 	return null
+
+
+func _ada_scroll(nod: Node) -> bool:
+	if nod is ScrollContainer:
+		return true
+	for anak in nod.get_children():
+		if _ada_scroll(anak):
+			return true
+	return false
 
 
 func _ada_nod_kotak(nod: Node) -> bool:
@@ -125,6 +137,28 @@ func _buat_husk(pos: Vector2, max_hp: int) -> CharacterBody2D:
 	return husk
 
 
+func _buat_lebah(pos: Vector2, max_hp: int) -> Node2D:
+	var lebah: Node2D = LEBAN.instantiate()
+	add_child(lebah)
+	lebah.global_position = pos
+	lebah.set_physics_process(false)
+	lebah.set_process(false)
+	var hc: Node = lebah.get_node_or_null("HealthComponent")
+	if hc != null:
+		hc.set("max_hp", max_hp)
+		hc.set("hp", max_hp)
+	return lebah
+
+
+func _hp_mob(mob: Node) -> int:
+	var hc: Node = mob.get_node_or_null("HealthComponent")
+	if hc != null and "hp" in hc:
+		return int(hc.get("hp"))
+	if "hp" in mob:
+		return int(mob.get("hp"))
+	return -1
+
+
 func _lombong(kapal: Node2D, saat: float) -> void:
 	var bingkai: int = int(round(saat * 60.0))
 	for _i in bingkai:
@@ -140,6 +174,48 @@ func _buat_kapal(pos: Vector2) -> Node2D:
 	return kapal
 
 
+func _naik_ke(kapal: Node2D, id: String, target: int) -> void:
+	while int(kapal.call("level_upgrade", id)) < target:
+		kapal.call("naik_level_upgrade", id)
+
+
+func _peta_kos(kad: Dictionary) -> Dictionary:
+	var peta: Dictionary = {}
+	for baris in kad["bahan"]:
+		var label: Label = baris["label"]
+		if label == null or not (baris["baris"] as Control).visible:
+			continue
+		var keping: PackedStringArray = label.text.split("/")
+		if keping.size() == 2:
+			peta[str(baris["nama"])] = int(keping[1])
+	return peta
+
+
+func _peta_dari_tiga(tiga: Array) -> Dictionary:
+	return {"Steel": int(tiga[0]), "Raw Silica": int(tiga[1]), "Meteorite Ice": int(tiga[2])}
+
+
+func _pergi_halaman(kilang: Node, target: int) -> void:
+	var sebelum: Button = kilang.get("_butang_halaman_upgrade_sebelum")
+	var seterusnya: Button = kilang.get("_butang_halaman_upgrade_seterusnya")
+	if sebelum != null:
+		for _i in 6:
+			if sebelum.disabled:
+				break
+			sebelum.pressed.emit()
+	if seterusnya != null:
+		for _i in target:
+			if seterusnya.disabled:
+				break
+			seterusnya.pressed.emit()
+
+
+func _papar_kad(kilang: Node, indeks: int) -> PanelContainer:
+	_pergi_halaman(kilang, int(indeks / 2))
+	var kad: Dictionary = kilang.get("_kad_upgrade_senarai")[indeks]
+	return kad["panel"]
+
+
 func _jalan() -> void:
 	_set_bahan(0, 0, 0)
 	var kilang: Node2D = KILANG.instantiate()
@@ -150,55 +226,110 @@ func _jalan() -> void:
 	kilang.call("_buka_menu")
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var kad_senarai: Array = kilang.get("_kad_upgrade_senarai")
-	var skrol: ScrollContainer = kilang.get("_skrol_upgrade")
+	var kad_list: Array = kilang.get("_kad_upgrade_senarai")
 	var butang: Button = kilang.get("_butang_craft")
+	var menu_u: PanelContainer = kilang.get("_menu")
+	var label_hal: Label = kilang.get("_label_halaman_upgrade")
+	var btn_prev: Button = kilang.get("_butang_halaman_upgrade_sebelum")
+	var btn_next: Button = kilang.get("_butang_halaman_upgrade_seterusnya")
 	_tekan_tab(kilang, 2)
 	await get_tree().process_frame
 	await get_tree().process_frame
 
-	# Tanpa Mining Ship: kelima-lima kad dan senarai tatal tersembunyi.
-	var semua_tersembunyi: bool = kad_senarai.size() == 5 and skrol != null
-	for kad in kad_senarai:
+	# --- A1: tiada ScrollContainer di seluruh kilang; tanpa kapal tiada kad ---
+	var tiada_scroll: bool = not _ada_scroll(kilang) and not _ada_scroll(menu_u)
+	var semua_tersembunyi: bool = kad_list.size() == 5
+	for kad in kad_list:
 		if (kad["panel"] as Control).visible:
 			semua_tersembunyi = false
-	_semak(semua_tersembunyi and skrol != null and not skrol.visible and butang.disabled,
-		"b1: tanpa Mining Ship -> 5 kad Upgrade dan senarai tatal tersembunyi, butang mati")
+	_semak(tiada_scroll and semua_tersembunyi and butang.disabled,
+		"a1: tiada ScrollContainer; tanpa Mining Ship -> 5 kad tersembunyi, butang mati")
 
-	# Dengan Mining Ship: kelima-lima kad, nama dan senarai boleh ditatal.
+	# --- A2: dengan Mining Ship -> 5 kad dalam 3 halaman (2 setiap halaman) ---
 	var kapal: Node2D = _buat_kapal(kilang.global_position)
 	await get_tree().process_frame
 	kilang.call("_segarkan_menu")
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var semua_nampak: bool = kad_senarai.size() == 5
 	var nama_betul: bool = true
-	for i in kad_senarai.size():
-		var kad: Dictionary = kad_senarai[i]
-		if not (kad["panel"] as Control).visible:
-			semua_nampak = false
-		var label_nama: Label = kad["nama"]
+	for i in kad_list.size():
+		var label_nama: Label = kad_list[i]["nama"]
 		if label_nama == null or label_nama.text != NAMA[i]:
 			nama_betul = false
-	_semak(semua_nampak and skrol.visible and nama_betul,
-		"b2: Mining Ship dalam kilang -> 5 kad Upgrade kelihatan dengan nama betul")
-	var menu_u: PanelContainer = kilang.get("_menu")
-	var r_skrol: Rect2 = skrol.get_global_rect()
+	_semak(kad_list.size() == 5 and nama_betul and not _ada_scroll(kilang),
+		"a2: 5 kad upgrade wujud, nama betul, masih tiada ScrollContainer")
+	var hal_ok: bool = label_hal != null and label_hal.text == "1/3" \
+		and btn_prev != null and btn_prev.disabled \
+		and btn_next != null and not btn_next.disabled \
+		and (kad_list[0]["panel"] as Control).visible and (kad_list[1]["panel"] as Control).visible
+	for i in range(2, 5):
+		if (kad_list[i]["panel"] as Control).visible:
+			hal_ok = false
+	_semak(hal_ok, "a3: halaman 1/3 papar kad 1-2 sahaja, kawalan < > ada di tengah")
 	var r_menu: Rect2 = menu_u.get_global_rect()
-	var senarai_u: Control = skrol.get_node("SenaraiUpgrade")
-	var muat: bool = r_skrol.position.y >= r_menu.position.y - 0.01 \
-		and r_skrol.end.y <= r_menu.end.y + 0.01 \
-		and senarai_u.size.y >= 5.0 * 68.0 - 1.0
-	_semak(skrol.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED
-		and menu_u.size.is_equal_approx(Vector2(264.0, 472.0)) and muat,
-		"b3: senarai 5 kad Upgrade muat dalam panel dan boleh ditatal menegak (skrol %.0f x %.0f, kandungan %.0f, panel %.0f x %.0f)"
-		% [skrol.size.x, skrol.size.y, senarai_u.size.y, menu_u.size.x, menu_u.size.y])
+	var r0: Rect2 = (kad_list[0]["panel"] as Control).get_global_rect()
+	var r1: Rect2 = (kad_list[1]["panel"] as Control).get_global_rect()
+	_semak(menu_u.size.is_equal_approx(Vector2(264.0, 472.0)) \
+		and absf(r0.size.y - 68.0) <= 0.01 and absf(r1.size.y - 68.0) <= 0.01 \
+		and r0.position.y >= r_menu.position.y - 0.01 and r1.end.y <= r_menu.end.y + 0.01 \
+		and r0.end.y <= r1.position.y + 0.01,
+		"a4: 2 kad dalam halaman tidak terpotong dan tiada bertindih (panel %.0f x %.0f)"
+		% [menu_u.size.x, menu_u.size.y])
+	btn_next.pressed.emit()
+	await get_tree().process_frame
+	var hal2: bool = label_hal.text == "2/3" and (kad_list[2]["panel"] as Control).visible \
+		and (kad_list[3]["panel"] as Control).visible and not (kad_list[0]["panel"] as Control).visible \
+		and not btn_prev.disabled and not btn_next.disabled
+	_semak(hal2, "a5: halaman 2/3 papar kad 3-4")
+	btn_next.pressed.emit()
+	await get_tree().process_frame
+	var r4: Rect2 = (kad_list[4]["panel"] as Control).get_global_rect()
+	var hal3: bool = label_hal.text == "3/3" and (kad_list[4]["panel"] as Control).visible \
+		and not (kad_list[2]["panel"] as Control).visible and btn_next.disabled \
+		and r4.end.y <= r_menu.end.y + 0.01
+	_semak(hal3, "a6: halaman 3/3 papar kad 5, anak panah seterusnya mati")
+	btn_prev.pressed.emit()
+	await get_tree().process_frame
+	_semak(label_hal.text == "2/3" and (kad_list[2]["panel"] as Control).visible,
+		"a7: anak panah < kembali ke halaman 2/3")
 
-	# Semak setiap upgrade: popup, beli, status dan bahan ditolak.
+	# --- B1: PNG 128x128 latar lutsinar ---
+	var png_ok: bool = true
+	for laluan in IKON_4_BAHARU:
+		if not ResourceLoader.exists(laluan):
+			png_ok = false
+			continue
+		var tex: Texture2D = load(laluan)
+		var img: Image = tex.get_image()
+		if img == null:
+			png_ok = false
+			continue
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		if img.get_width() != 128 or img.get_height() != 128:
+			png_ok = false
+		for p in [Vector2i(0, 0), Vector2i(127, 0), Vector2i(0, 127), Vector2i(127, 127)]:
+			if img.get_pixelv(p).a > 0.001:
+				png_ok = false
+		var ada_lutsinar: bool = false
+		var ada_legap: bool = false
+		for y in range(0, 128, 4):
+			for x in range(0, 128, 4):
+				var a: float = img.get_pixel(x, y).a
+				if a <= 0.001:
+					ada_lutsinar = true
+				elif a >= 0.99:
+					ada_legap = true
+		if not ada_lutsinar or not ada_legap:
+			png_ok = false
+	_semak(png_ok, "b1: 4 PNG baharu 128x128 dengan latar lutsinar (sudut alpha 0)")
+
+	# --- B2: popup setiap upgrade: tajuk, ikon, teks, level semasa/seterusnya,
+	# latar pejal tanpa border, Close ---
 	for i in 5:
-		var kad: Dictionary = kad_senarai[i]
-		var panel: PanelContainer = kad["panel"]
-		var status: Label = kad["status"]
+		var panel: PanelContainer = _papar_kad(kilang, i)
+		await get_tree().process_frame
 		_klik_kad(panel)
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -206,180 +337,399 @@ func _jalan() -> void:
 		var tajuk: Label = _cari_nod(popup, "TajukPopup") as Label
 		var ikon: TextureRect = _cari_nod(popup, "IkonUpgrade") as TextureRect
 		var teks: Label = _cari_nod(popup, "TeksPenerangan") as Label
-		var tutup: Button = _cari_nod(popup, "ButangTutupPopup") as Button
+		var teks_level: Label = _cari_nod(popup, "TeksLevelPopup") as Label
 		var latar: ColorRect = _cari_nod(popup, "LatarPopup") as ColorRect
+		var tutup: Button = _cari_nod(popup, "ButangTutupPopup") as Button
 		var r_popup: Rect2 = popup.get_global_rect()
 		var r_latar: Rect2 = latar.get_global_rect() if latar != null else Rect2()
-		var latar_pejal: bool = latar != null and latar.color.a >= 0.999 \
-			and r_latar.size.x >= r_popup.size.x - 0.01 \
-			and r_latar.size.y >= r_popup.size.y - 0.01 \
-			and latar.get_parent().get_child(0) == latar
 		var popup_ok: bool = popup.visible and tajuk != null and tajuk.text == NAMA[i] \
 			and ikon != null and ikon.texture != null \
 			and ikon.texture.resource_path == IKON[i] \
 			and teks != null and teks.text.length() > 20 \
+			and teks_level != null and teks_level.text.contains("Current") \
+			and teks_level.text.contains("Next (Lv 1/10)") \
 			and not (popup is PanelContainer) and not (popup is Panel) \
-			and not _ada_nod_kotak(popup) \
-			and not popup.has_theme_stylebox_override("panel") and latar_pejal \
+			and not _ada_nod_kotak(popup) and not popup.has_theme_stylebox_override("panel") \
+			and latar != null and latar.color.a >= 0.999 \
+			and r_latar.size.x >= r_popup.size.x - 0.01 \
+			and r_latar.size.y >= r_popup.size.y - 0.01 \
+			and latar.get_parent().get_child(0) == latar \
 			and tutup != null and tutup.text == "Close"
-		_semak(popup_ok,
-			"b4%d: popup %s buka dengan tajuk, ikon, teks, latar pejal tanpa border dan Close"
+		_semak(popup_ok, "b2%d: popup %s ada tajuk, ikon PNG, teks, level semasa/seterusnya, latar pejal tanpa border"
 			% [i + 1, NAMA[i]])
 		if tutup != null:
 			tutup.pressed.emit()
 			await get_tree().process_frame
-		_semak(not popup.visible and kilang.get("_menu").visible,
-			"b5%d: Close menutup popup %s dan panel kilang kekal terbuka" % [i + 1, NAMA[i]])
+		_semak(not popup.visible and menu_u.visible,
+			"b3%d: Close menutup popup %s" % [i + 1, NAMA[i]])
 
-		# Kad yang ditekan menjadi pilihan; bahan cukup -> status Ready & aktif.
-		_set_bahan(KOS[i][0], KOS[i][1], KOS[i][2])
+	# Ikon kad: 4 upgrade baharu guna PNG baharu; Reinforced Drill tidak berubah.
+	var kad_ikon_ok: bool = true
+	for i in 5:
+		var panel: PanelContainer = _papar_kad(kilang, i)
+		await get_tree().process_frame
+		var ikon_kad: TextureRect = kad_list[i]["ikon"]
+		if i == 0:
+			if ikon_kad.texture == null \
+					or not ikon_kad.texture.resource_path.contains("mining_ship.png"):
+				kad_ikon_ok = false
+		elif ikon_kad.texture == null or ikon_kad.texture.resource_path != IKON[i]:
+			kad_ikon_ok = false
+		if not panel.visible:
+			kad_ikon_ok = false
+	_semak(kad_ikon_ok, "b4: kad guna PNG baharu untuk 4 upgrade; ikon Reinforced Drill tidak diubah")
+
+	# --- C: kos naik ikut level (fungsi bersama) ---
+	var kos_naik_ok: bool = true
+	for id in ID:
+		var sebelum: Dictionary = {}
+		for lvl in range(1, 11):
+			var kos: Array = UL.kos_level(id, lvl)
+			for baris in kos:
+				var nama_b: String = str(baris["nama"])
+				var perlu: int = int(baris["diperlukan"])
+				if lvl > 1 and perlu <= int(sebelum.get(nama_b, 0)):
+					kos_naik_ok = false
+				sebelum[nama_b] = perlu
+		if not (UL.kos_untuk_naik(id, 10) as Array).is_empty():
+			kos_naik_ok = false
+	_semak(kos_naik_ok, "c1: kos bahan setiap upgrade naik ikut level 1 -> 10; Level 10 tiada kos lagi")
+
+	# --- C2: beli Level 1 setiap upgrade melalui kad + butang Level Up ---
+	for i in 5:
+		var kad: Dictionary = kad_list[i]
+		var panel: PanelContainer = _papar_kad(kilang, i)
+		await get_tree().process_frame
+		_klik_kad(panel)
+		await get_tree().process_frame
+		(kilang.get("_butang_tutup_popup") as Button).pressed.emit()
+		await get_tree().process_frame
+		var label_level: Label = kad["level"]
+		var status: Label = kad["status"]
+		_semak(label_level != null and label_level.text == "Lv 0/10",
+			"c2%d: kad %s tunjuk Lv 0/10 sebelum dibeli" % [i + 1, NAMA[i]])
+		_set_bahan(KOS_L1[i][0], KOS_L1[i][1], KOS_L1[i][2])
 		kilang.call("_segarkan_menu")
 		await get_tree().process_frame
-		_semak(int(kilang.get("_indeks_upgrade")) == i and status.text == "Ready"
-			and not butang.disabled,
-			"b6%d: kad %s dipilih, status Ready, butang Upgrade aktif" % [i + 1, NAMA[i]])
-		var sebelum: Vector2 = kapal.global_position
-		# Kesan khas sebelum beli: HP rendah untuk ujian Hull, hasil tanpa modul.
-		if i == 2:
-			kapal.set("hp", 30.0)
+		var peta1: Dictionary = _peta_kos(kad)
+		_semak(peta1 == _peta_dari_tiga(KOS_L1[i]) and status.text == "Ready" \
+			and not butang.disabled and butang.text == "Level Up",
+			"c3%d: %s Level 1 -> kos betul, status Ready, butang Level Up aktif" % [i + 1, NAMA[i]])
 		butang.pressed.emit()
 		await get_tree().process_frame
 		await get_tree().process_frame
-		_semak(bool(kapal.call("sudah_upgrade", ID[i])) and status.text == "Upgraded"
-			and butang.disabled,
-			"b7%d: beli %s berjaya (status Upgraded, butang mati)" % [i + 1, NAMA[i]])
+		_semak(int(kapal.call("level_upgrade", ID[i])) == 1 and label_level.text == "Lv 1/10" \
+			and status.text == "Upgraded" and butang.disabled,
+			"c4%d: beli %s -> Level 1 (Lv 1/10), status Upgraded, butang mati" % [i + 1, NAMA[i]])
+		# Kos Level 2 mesti lebih tinggi dan sepadan dengan jadual.
+		_set_bahan(999, 999, 999)
+		kilang.call("_segarkan_menu")
+		await get_tree().process_frame
+		var peta2: Dictionary = _peta_kos(kad)
+		var kos2_ok: bool = peta2 == _peta_dari_tiga(KOS_L2[i])
+		for nama_b in peta2.keys():
+			if int(peta2[nama_b]) <= int(KOS_L1[i][["Steel", "Raw Silica", "Meteorite Ice"].find(nama_b)]):
+				kos2_ok = false
+		_semak(kos2_ok and status.text == "Ready" and not butang.disabled \
+			and butang.text == "Level Up",
+			"c5%d: selepas Level 1, %s papar kos Level 2 yang lebih tinggi dan butang Level Up aktif"
+			% [i + 1, NAMA[i]])
+		# Reinforced Drill: beli Level 2 untuk ujian level dalam popup/simpanan.
+		if i == 0:
+			_set_bahan(KOS_L2[i][0], KOS_L2[i][1], KOS_L2[i][2])
+			kilang.call("_segarkan_menu")
+			await get_tree().process_frame
+			butang.pressed.emit()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			_semak(int(kapal.call("level_upgrade", "gerudi")) == 2 \
+				and label_level.text == "Lv 2/10",
+				"c6: beli Level 2 Reinforced Drill -> Lv 2/10")
 		_set_bahan(0, 0, 0)
 		kilang.call("_segarkan_menu")
 		await get_tree().process_frame
-		_semak(kapal.global_position == sebelum and status.text == "Upgraded",
-			"b8%d: bahan %s ditolak penuh dan kapal kekal di tempat" % [i + 1, NAMA[i]])
 
-	# Keluar/masuk kilang: semua upgrade kekal dan kad tunjuk Upgraded.
-	kapal.global_position = kilang.global_position + Vector2(300.0, 0.0)
+	# --- D: kesan sebenar Level 1, 5 dan 10 pada kapal ujian ---
+	var uji: Node2D = _buat_kapal(Vector2(3000.0, 0.0))
 	await get_tree().process_frame
-	kilang.call("_segarkan_menu")
-	await get_tree().process_frame
-	var kad_hilang: bool = not skrol.visible
-	for kad in kad_senarai:
-		if (kad["panel"] as Control).visible:
-			kad_hilang = false
-	for i in 5:
-		if not bool(kapal.call("sudah_upgrade", ID[i])):
-			kad_hilang = false
-	_semak(kad_hilang and butang.disabled,
-		"b9: kapal keluar kilang -> kad tersembunyi, semua upgrade kekal pada kapal")
-	kapal.global_position = kilang.global_position
-	await get_tree().process_frame
-	kilang.call("_segarkan_menu")
-	await get_tree().process_frame
-	var semua_upgraded: bool = true
-	for i in 5:
-		if (kad_senarai[i]["status"] as Label).text != "Upgraded":
-			semua_upgraded = false
-	_semak(semua_upgraded and butang.disabled,
-		"b10: kapal masuk semula -> kelima-lima kad tunjuk Upgraded, butang Upgrade mati")
+	_semak(absf(float(uji.call("_kos_tenaga_gerak")) - 2.5) <= 0.001 \
+		and absf(float(uji.get("hp_maks")) - 50.0) <= 0.01 \
+		and int(uji.call("_kerosakan_mob_berkesan")) == 3,
+		"d0: tanpa upgrade -> tenaga 2.5/s, HP maksimum 50, damage asas 3")
 
-	# --- Kesan setiap upgrade ---
-	_semak(absf(float(kapal.call("_kos_tenaga_gerak")) - 2.0) <= 0.001,
-		"e1: Efficient Energy kurangkan tenaga bergerak 20%% (2.5 -> %.2f/s)"
-		% float(kapal.call("_kos_tenaga_gerak")))
-	_semak(absf(float(kapal.get("hp_maks")) - 75.0) <= 0.01
-		and absf(float(kapal.get("hp")) - 75.0) <= 0.01,
-		"e2: Reinforced Hull naikkan HP maksimum 50 -> %.0f dan HP semasa %.0f"
-		% [float(kapal.get("hp_maks")), float(kapal.get("hp"))])
-	var label_hp: Label = kapal.get("_label_hp")
-	var label_tenaga: Label = kapal.get("_label_tenaga")
-	_semak(label_hp != null and label_hp.text == "75/75"
-		and label_tenaga != null and label_tenaga.text == "100/100",
-		"e3: paparan HUD HP/tenaga dikemas kini (%s, %s)"
-		% [label_hp.text if label_hp != null else "tiada",
-			label_tenaga.text if label_tenaga != null else "tiada"])
+	# Efficient Energy: Lv1 2.0/s, Lv5 1.5/s, Lv10 0.875/s.
+	_naik_ke(uji, "efisien_tenaga", 1)
+	var e1: float = float(uji.call("_kos_tenaga_gerak"))
+	_naik_ke(uji, "efisien_tenaga", 5)
+	var e5: float = float(uji.call("_kos_tenaga_gerak"))
+	_naik_ke(uji, "efisien_tenaga", 10)
+	var e10: float = float(uji.call("_kos_tenaga_gerak"))
+	_semak(absf(e1 - 2.0) <= 0.001 and absf(e5 - 1.5) <= 0.001 and absf(e10 - 0.875) <= 0.001,
+		"d1: Efficient Energy Lv1=%.3f, Lv5=%.3f, Lv10=%.3f tenaga/s" % [e1, e5, e10])
 
-	# Harvest Module: 5 drop bagi 4 ketukan (sebelum ini 4 drop bagi 4 ketukan).
-	var kapal_harvest: Node2D = _buat_kapal(Vector2(3000.0, 0.0))
+	# Reinforced Hull: Lv1 75, Lv5 175, Lv10 300 HP maksimum dan HP penuh.
+	_naik_ke(uji, "reinforced_hull", 1)
+	var h1: float = float(uji.get("hp_maks"))
+	_naik_ke(uji, "reinforced_hull", 5)
+	var h5: float = float(uji.get("hp_maks"))
+	_naik_ke(uji, "reinforced_hull", 10)
+	var h10: float = float(uji.get("hp_maks"))
+	var hp_penuh: bool = absf(float(uji.get("hp")) - h10) <= 0.01
+	var label_hp: Label = uji.get("_label_hp")
+	_semak(absf(h1 - 75.0) <= 0.01 and absf(h5 - 175.0) <= 0.01 \
+		and absf(h10 - 300.0) <= 0.01 and hp_penuh \
+		and label_hp != null and label_hp.text == "300/300",
+		"d2: Reinforced Hull Lv1=%.0f, Lv5=%.0f, Lv10=%.0f HP maksimum (HUD %s)"
+		% [h1, h5, h10, label_hp.text if label_hp != null else "tiada"])
+
+	# Harvest Module: Lv1 4 ketukan=5 drop, Lv10 4 ketukan=14 drop.
+	var uji_hasil: Node2D = _buat_kapal(Vector2(3000.0, 0.0))
 	await get_tree().process_frame
 	var stub := _buat_stub_drop()
 	for _k in 4:
-		kapal_harvest.call("_beri_hasil", stub)
-	_semak(_jumlah_simpanan(kapal_harvest) == 4,
-		"e4: tanpa Harvest Module 4 ketukan = 4 drop (%d)" % _jumlah_simpanan(kapal_harvest))
-	kapal_harvest.call("pasang_upgrade", "harvest_module")
-	(kapal_harvest.get("simpanan") as Array).clear()
+		uji_hasil.call("_beri_hasil", stub)
+	var tanpa_h: int = _jumlah_simpanan(uji_hasil)
+	(uji_hasil.get("simpanan") as Array).clear()
+	_naik_ke(uji_hasil, "harvest_module", 1)
 	for _k in 4:
-		kapal_harvest.call("_beri_hasil", stub)
-	_semak(_jumlah_simpanan(kapal_harvest) == 5,
-		"e5: Harvest Module +25%% -> 4 ketukan = 5 drop (%d)"
-		% _jumlah_simpanan(kapal_harvest))
+		uji_hasil.call("_beri_hasil", stub)
+	var h_lv1: int = _jumlah_simpanan(uji_hasil)
+	(uji_hasil.get("simpanan") as Array).clear()
+	_naik_ke(uji_hasil, "harvest_module", 5)
+	uji_hasil.set("_hasil_terkumpul", 0.0)
+	for _k in 4:
+		uji_hasil.call("_beri_hasil", stub)
+	var h_lv5: int = _jumlah_simpanan(uji_hasil)
+	(uji_hasil.get("simpanan") as Array).clear()
+	_naik_ke(uji_hasil, "harvest_module", 10)
+	uji_hasil.set("_hasil_terkumpul", 0.0)
+	for _k in 4:
+		uji_hasil.call("_beri_hasil", stub)
+	var h_lv10: int = _jumlah_simpanan(uji_hasil)
+	_semak(tanpa_h == 4 and h_lv1 == 5 and h_lv5 == 9 and h_lv10 == 14,
+		"d3: Harvest Module 4 ketukan -> tanpa=%d, Lv1=%d, Lv5=%d, Lv10=%d drop"
+		% [tanpa_h, h_lv1, h_lv5, h_lv10])
 
-	# Power Drill: damage mob 3 -> 5; AOE kekal kena, objek lombong kekal 1.
-	kapal.set("_dipandu", true)
-	kapal.set("_alat_aktif", true)
-	_set_ujian_lombong(kapal)
-	var husk: CharacterBody2D = _buat_husk(kapal.global_position + Vector2(0.0, -19.0), 20)
+	# Damage gerudi: Lv1 gerudi=3, Lv1 power=5, Lv5+Lv5=17, Lv10+Lv10=32.
+	_naik_ke(uji, "gerudi", 1)
+	uji.call("naik_level_upgrade", "gerudi") # pastikan tidak melebihi; uji hanya level
+	var uji_dmg: Node2D = _buat_kapal(Vector2(3500.0, 0.0))
+	await get_tree().process_frame
+	_naik_ke(uji_dmg, "gerudi", 1)
+	var dm1: int = int(uji_dmg.call("_kerosakan_mob_berkesan"))
+	_naik_ke(uji_dmg, "power_drill", 1)
+	var dm_p1: int = int(uji_dmg.call("_kerosakan_mob_berkesan"))
+	_naik_ke(uji_dmg, "gerudi", 5)
+	_naik_ke(uji_dmg, "power_drill", 5)
+	var dm5: int = int(uji_dmg.call("_kerosakan_mob_berkesan"))
+	_naik_ke(uji_dmg, "gerudi", 10)
+	_naik_ke(uji_dmg, "power_drill", 10)
+	var dm10: int = int(uji_dmg.call("_kerosakan_mob_berkesan"))
+	_semak(dm1 == 3 and dm_p1 == 5 and dm5 == 17 and dm10 == 32,
+		"d4: damage gerudi Lv1=%d, Power Lv1=%d, Lv5+Lv5=%d, Lv10+Lv10=%d"
+		% [dm1, dm_p1, dm5, dm10])
+
+	# Damage sebenar pada husk (Lv5+Lv5 tolak 17) dan AOE Level 10 kena semua
+	# mob (termasuk lebah neutral) tolak 32.
+	var uji_l5: Node2D = _buat_kapal(Vector2(3600.0, 0.0))
+	await get_tree().process_frame
+	_naik_ke(uji_l5, "gerudi", 5)
+	_naik_ke(uji_l5, "power_drill", 5)
+	uji_l5.set("_dipandu", true)
+	uji_l5.set("_alat_aktif", true)
+	uji_l5.set("_sasaran_lombong", null)
+	uji_l5.set("_masa_lombong", 0.0)
+	var husk5: CharacterBody2D = _buat_husk(uji_l5.global_position + Vector2(0.0, -19.0), 100)
 	await get_tree().process_frame
 	await get_tree().physics_frame
-	_lombong(kapal, 0.6)
-	_semak(int(husk.get("hp")) == 15,
-		"e6: Power Drill +2 damage -> satu ketukan tolak 5 (20 -> %d)" % int(husk.get("hp")))
-	husk.global_position = Vector2(900.0, 900.0)
+	_lombong(uji_l5, 0.6)
+	var hp5: int = int(husk5.get("hp"))
+	husk5.global_position = Vector2(900.0, 900.0)
+	uji_l5.set("_sasaran_lombong", null)
+	uji_l5.set("_masa_lombong", 0.0)
 	await get_tree().process_frame
-	_lombong(kapal, 0.2)
+	_lombong(uji_l5, 0.2)
+	uji_dmg.set("_dipandu", true)
+	uji_dmg.set("_alat_aktif", true)
+	uji_dmg.set("_sasaran_lombong", null)
+	uji_dmg.set("_masa_lombong", 0.0)
+	var husk_a: CharacterBody2D = _buat_husk(uji_dmg.global_position + Vector2(0.0, -19.0), 100)
+	var husk_b: CharacterBody2D = _buat_husk(uji_dmg.global_position + Vector2(20.0, -22.0), 100)
+	var lebah: Node2D = _buat_lebah(uji_dmg.global_position + Vector2(-18.0, -24.0), 100)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	_lombong(uji_dmg, 0.6)
+	_semak(hp5 == 83 and int(husk_a.get("hp")) == 68 \
+		and int(husk_b.get("hp")) == 68 and _hp_mob(lebah) == 68,
+		"d5: husk Lv5+Lv5 100->%d; AOE Lv10 100->%d/%d dan lebah neutral 100->%d"
+		% [hp5, int(husk_a.get("hp")), int(husk_b.get("hp")), _hp_mob(lebah)])
+	husk_a.global_position = Vector2(900.0, 900.0)
+	husk_b.global_position = Vector2(900.0, 900.0)
+	lebah.global_position = Vector2(900.0, 900.0)
+	uji_dmg.set("_sasaran_lombong", null)
+	uji_dmg.set("_masa_lombong", 0.0)
+	await get_tree().process_frame
+	_lombong(uji_dmg, 0.2)
 
+	# Objek lombong kekal 1 damage setiap ketukan walaupun Level 10.
 	var meteor: Node2D = METEORIT.instantiate()
 	add_child(meteor)
 	meteor.set("direction", Vector2.ZERO)
 	meteor.set("speed", 0.0)
 	meteor.set("rotation_speed", 0.0)
 	meteor.set("max_radius", 1000000.0)
-	meteor.global_position = kapal.global_position + Vector2(0.0, -19.0)
-	meteor.set("global_center_position", kapal.global_position + Vector2(0.0, -19.0))
+	meteor.global_position = uji_dmg.global_position + Vector2(0.0, -19.0)
+	meteor.set("global_center_position", uji_dmg.global_position + Vector2(0.0, -19.0))
 	meteor.rotation = 0.0
 	meteor.set_process(false)
 	meteor.set_physics_process(false)
 	var hp_meteor: int = int(meteor.get("hp"))
 	await get_tree().process_frame
-	_lombong(kapal, 0.6)
+	_lombong(uji_dmg, 0.6)
 	_semak(int(meteor.get("hp")) == hp_meteor - 1,
-		"e7: objek lombong kekal 1 damage setiap ketukan (%d -> %d)"
+		"d6: objek lombong kekal 1 damage setiap ketukan pada Level 10 (%d -> %d)"
 		% [hp_meteor, int(meteor.get("hp"))])
 	meteor.global_position = Vector2(900.0, 900.0)
 
-	# --- Simpanan dan kemusnahan ---
+	# --- E: popup di Level 2 tunjuk kesan semasa dan seterusnya ---
+	var panel0: PanelContainer = _papar_kad(kilang, 0)
+	await get_tree().process_frame
+	_klik_kad(panel0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var popup_e: Control = kilang.get("_popup_upgrade")
+	var teks_lvl_e: Label = _cari_nod(popup_e, "TeksLevelPopup") as Label
+	_semak(teks_lvl_e != null and teks_lvl_e.text.contains("Current (Lv 2/10)") \
+		and teks_lvl_e.text.contains("Next (Lv 3/10)") \
+		and teks_lvl_e.text.contains("damage every 0.5"),
+		"e1: popup Reinforced Drill Lv2 tunjuk kesan semasa dan Lv3 seterusnya")
+	(kilang.get("_butang_tutup_popup") as Button).pressed.emit()
+	await get_tree().process_frame
+
+	# --- E2: keluar/masuk kilang, simpanan kekal, musnah hilangkan upgrade ---
+	var level_awal: Dictionary = {}
+	for i in 5:
+		level_awal[ID[i]] = int(kapal.call("level_upgrade", ID[i]))
+	kapal.global_position = kilang.global_position + Vector2(300.0, 0.0)
+	await get_tree().process_frame
+	kilang.call("_segarkan_menu")
+	await get_tree().process_frame
+	var kad_hilang: bool = not (kilang.get("_bekas_upgrade") as Control).visible
+	for kad in kad_list:
+		if (kad["panel"] as Control).visible:
+			kad_hilang = false
+	var level_kekal: bool = true
+	for i in 5:
+		if int(kapal.call("level_upgrade", ID[i])) != int(level_awal[ID[i]]):
+			level_kekal = false
+	_semak(kad_hilang and level_kekal and butang.disabled,
+		"e2: kapal keluar kilang -> kad tersembunyi, semua level upgrade kekal pada kapal")
+	kapal.global_position = kilang.global_position
+	await get_tree().process_frame
+	kilang.call("_segarkan_menu")
+	await get_tree().process_frame
+	_semak((kilang.get("_bekas_upgrade") as Control).visible \
+		and (kad_list[0]["level"] as Label).text == "Lv 2/10" \
+		and (kad_list[1]["level"] as Label).text == "Lv 1/10",
+		"e3: kapal masuk semula -> kad Upgrade kembali dengan level Lv 2/10 dan Lv 1/10")
+
 	var data_simpan: Dictionary = kapal.get_node("SaveComponent").get_data()
-	var simpan_lengkap: bool = true
-	for kunci in ["upgrade_gerudi", "upgrade_efisien_tenaga", "upgrade_reinforced_hull",
-			"upgrade_harvest_module", "upgrade_power_drill"]:
-		if not bool(data_simpan.get(kunci, false)):
-			simpan_lengkap = false
-	_semak(simpan_lengkap, "e8: data simpanan menyimpan kelima-lima upgrade")
+	var simpan_level_ok: bool = true
+	for i in 5:
+		if data_simpan.get("level_upgrade_" + ID[i], -1) != level_awal[ID[i]]:
+			simpan_level_ok = false
+	_semak(simpan_level_ok, "e4: data simpanan menyimpan level upgrade setiap upgrade (%s)" % str(level_awal))
 	var kapal_simpan: Node2D = _buat_kapal(Vector2(4000.0, 0.0))
 	await get_tree().process_frame
 	kapal_simpan.call("pakai_data_simpanan_tambahan", data_simpan)
 	await get_tree().process_frame
-	var simpan_ok: bool = true
+	var dimuat_ok: bool = true
 	for i in 5:
-		if not bool(kapal_simpan.call("sudah_upgrade", ID[i])):
-			simpan_ok = false
-	_semak(simpan_ok and absf(float(kapal_simpan.get("hp_maks")) - 75.0) <= 0.01
-		and absf(float(kapal_simpan.call("_kos_tenaga_gerak")) - 2.0) <= 0.001
-		and int(kapal_simpan.call("_kerosakan_mob_berkesan")) == 5,
-		"e9: kapal dimuat semula kekal semua upgrade dan kesannya (HP 75, tenaga 2.0, damage 5)")
+		if int(kapal_simpan.call("level_upgrade", ID[i])) != int(level_awal[ID[i]]):
+			dimuat_ok = false
+	_semak(dimuat_ok and absf(float(kapal_simpan.get("hp_maks")) - 75.0) <= 0.01 \
+		and absf(float(kapal_simpan.call("_kos_tenaga_gerak")) - 2.0) <= 0.001 \
+		and int(kapal_simpan.call("_kerosakan_mob_berkesan")) == 6,
+		"e5: kapal dimuat semula kekal level dan kesan (HP 75, tenaga 2.0, damage 6)")
 	kapal_simpan.call("take_damage", 999.0)
 	await get_tree().process_frame
 	var hilang_semua: bool = true
 	for i in 5:
-		if bool(kapal_simpan.call("sudah_upgrade", ID[i])):
+		if int(kapal_simpan.call("level_upgrade", ID[i])) != 0:
 			hilang_semua = false
-	_semak(hilang_semua and absf(float(kapal_simpan.get("hp_maks")) - 50.0) <= 0.01
-		and absf(float(kapal_simpan.call("_kos_tenaga_gerak")) - 2.5) <= 0.001
+	_semak(hilang_semua and absf(float(kapal_simpan.get("hp_maks")) - 50.0) <= 0.01 \
+		and absf(float(kapal_simpan.call("_kos_tenaga_gerak")) - 2.5) <= 0.001 \
 		and int(kapal_simpan.call("_kerosakan_mob_berkesan")) == 3,
-		"e10: kapal musnah -> semua upgrade hilang, HP maksimum 50, tenaga 2.5, damage 3")
+		"e6: kapal musnah -> semua level upgrade hilang (HP 50, tenaga 2.5, damage 3)")
+
+	# --- E7: Level 10 -> kad tunjuk Lv 10/10, status Max Level, butang mati ---
+	_naik_ke(kapal, "gerudi", 10)
+	panel0 = _papar_kad(kilang, 0)
+	await get_tree().process_frame
+	_klik_kad(panel0)
+	await get_tree().process_frame
+	(kilang.get("_butang_tutup_popup") as Button).pressed.emit()
+	await get_tree().process_frame
+	_set_bahan(999, 999, 999)
+	kilang.call("_segarkan_menu")
+	await get_tree().process_frame
+	var kad0: Dictionary = kad_list[0]
+	var kos_tersembunyi: bool = true
+	for baris in kad0["bahan"]:
+		if (baris["baris"] as Control).visible:
+			kos_tersembunyi = false
+	_semak((kad0["level"] as Label).text == "Lv 10/10" \
+		and (kad0["status"] as Label).text == "Max Level" \
+		and butang.disabled and kos_tersembunyi,
+		"e7: Level 10 -> kad Lv 10/10, status Max Level, tiada kos lagi, butang mati")
+	_klik_kad(panel0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var teks_lvl_max: Label = _cari_nod(kilang.get("_popup_upgrade"), "TeksLevelPopup") as Label
+	_semak(teks_lvl_max != null and teks_lvl_max.text.contains("Current (Lv 10/10)") \
+		and teks_lvl_max.text.contains("Next: maximum level reached"),
+		"e8: popup Level 10 tunjuk kesan Lv 10/10 dan maksimum dicapai")
+	(kilang.get("_butang_tutup_popup") as Button).pressed.emit()
+	await get_tree().process_frame
+
+	# --- F: Smelter guna halaman (bukan scroll), 10 kotak output, panel sama ---
+	var smelter: Node2D = SMELTER.instantiate()
+	add_child(smelter)
+	smelter.global_position = Vector2(-800.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var menu_s: PanelContainer = smelter.get("menu_ui")
+	if menu_s != null:
+		menu_s.visible = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var kad_s: Array = smelter.get("kad_ui")
+	var label_s: Label = smelter.get("_label_halaman")
+	var btn_prev_s: Button = smelter.get("_butang_sebelum")
+	var btn_next_s: Button = smelter.get("_butang_seterusnya")
+	var slot_s: Array = smelter.get("_hasil_slot")
+	var r_menu_s: Rect2 = menu_s.get_global_rect() if menu_s != null else Rect2()
+	var semua_kad_s: bool = kad_s.size() == 4
+	for kad in kad_s:
+		var ps: Control = kad["panel"]
+		if ps == null or not ps.visible:
+			semua_kad_s = false
+		else:
+			var rs: Rect2 = ps.get_global_rect()
+			if rs.position.y < r_menu_s.position.y - 0.01 or rs.end.y > r_menu_s.end.y + 0.01:
+				semua_kad_s = false
+	var kawalan_ok: bool = true
+	if kad_s.size() > 0:
+		for kunci in ["butang_craft", "butang_kurang", "butang_tambah", "butang_maks"]:
+			if kad_s[0].get(kunci) == null:
+				kawalan_ok = false
+	_semak(not _ada_scroll(smelter) and label_s != null and label_s.text == "1/1" \
+		and btn_prev_s != null and btn_next_s != null \
+		and menu_s != null and menu_s.size.is_equal_approx(Vector2(264.0, 472.0)),
+		"f1: Smelter tiada ScrollContainer, ada kawalan halaman 1/1, panel 264 x 472")
+	_semak(semua_kad_s and kawalan_ok and slot_s.size() == 10 \
+		and smelter.get("butang_tutup") != null and smelter.get("butang_demolish") != null,
+		"f2: 4 kad resipi Smelter muat dalam panel, 10 kotak output, kuantiti/Max/Craft/Close/Demolish kekal")
 
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)
-
-
-## Pastikan tiada sasaran lama atau pemasa lombong menghalang ketukan baharu.
-func _set_ujian_lombong(kapal: Node2D) -> void:
-	kapal.set("_sasaran_lombong", null)
-	kapal.set("_masa_lombong", 0.0)

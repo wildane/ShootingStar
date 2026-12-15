@@ -1,5 +1,7 @@
 extends "res://scene/level_3/build_system/Spaceship/SpaceshipActual.gd"
 
+const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
+
 ## Kapal lombong (2x2 tile).
 ##
 ## Logik SAMA dengan kapal kecil: gerak, tenaga, HP, boarding, keluar kapal,
@@ -235,26 +237,16 @@ class GerudiBerputar:
 ## `kerosakan_lombong` supaya kadar melombong objek tidak berubah.
 @export var kerosakan_mob: int = 3
 
-## True selepas upgrade Reinforced Drill dibeli di Space Factory. Kekal
-## melalui simpanan; hilang bila kapal musnah (HP 0) atau discrap.
-var _upgrade_gerudi: bool = false
-
-## Upgrade lain Mining Ship. Setiap satu kekal melalui simpanan dan hilang
-## bila kapal musnah/discrap, sama seperti Reinforced Drill.
-var _upgrade_efisien_tenaga: bool = false
-var _upgrade_reinforced_hull: bool = false
-var _upgrade_harvest_module: bool = false
-var _upgrade_power_drill: bool = false
-
-## Kesan setiap upgrade.
-## Efficient Energy: kurang 20% tenaga semasa bergerak (faktor 0.8).
-const TOKOKAN_TENAGA_EFISIEN: float = 0.8
-## Reinforced Hull: tambah 25 HP maksimum (50 -> 75).
-const BONUS_HP_HULL: float = 25.0
-## Harvest Module: tambah 25% hasil lombong (5 drop bagi setiap 4 ketukan).
-const BONUS_HASIL_HARVEST: float = 0.25
-## Power Drill: tambah 2 damage gerudi kepada mob setiap ketukan (3 -> 5).
-const BONUS_KEROSAKAN_POWER_DRILL: int = 2
+## Level setiap upgrade Mining Ship (0 = belum ada, 1..10 = level semasa).
+## Setiap level kekal melalui simpanan; semua level hilang bila kapal musnah
+## (HP 0) atau discrap.
+var _level_upgrade: Dictionary = {
+	"gerudi": 0,
+	"efisien_tenaga": 0,
+	"reinforced_hull": 0,
+	"harvest_module": 0,
+	"power_drill": 0,
+}
 
 ## HP maksimum asas kapal (sebelum upgrade Reinforced Hull).
 var _hp_maks_asas: float = 50.0
@@ -298,107 +290,111 @@ func jenis_kapal() -> String:
 	return "kapal_lombong"
 
 
-## True bila Mining Ship ini sudah mempunyai upgrade gerudi.
-func sudah_upgrade_gerudi() -> bool:
-	return _upgrade_gerudi
+## Level upgrade semasa (0 = belum ada, 1..10 = level).
+func level_upgrade(id: String) -> int:
+	return int(_level_upgrade.get(id, 0))
 
 
-## Pasang upgrade gerudi: warna glow V dan alur bertukar merah, dan gerudi
-## boleh mencederakan mob hidup serta melombong mayat mob.
-func pasang_upgrade_gerudi() -> void:
-	_upgrade_gerudi = true
-	_kemas_kini_warna_gerudi()
-
-
-## Adakah kapal ini sudah ada upgrade dengan id ini?
+## Adakah kapal ini sudah ada upgrade dengan id ini (level >= 1)?
 func sudah_upgrade(id: String) -> bool:
-	match id:
-		"gerudi":
-			return _upgrade_gerudi
-		"efisien_tenaga":
-			return _upgrade_efisien_tenaga
-		"reinforced_hull":
-			return _upgrade_reinforced_hull
-		"harvest_module":
-			return _upgrade_harvest_module
-		"power_drill":
-			return _upgrade_power_drill
-	return false
+	return level_upgrade(id) > 0
+
+
+## True bila Mining Ship ini sudah mempunyai upgrade gerudi (level >= 1).
+func sudah_upgrade_gerudi() -> bool:
+	return sudah_upgrade("gerudi")
 
 
 func sudah_upgrade_efisien_tenaga() -> bool:
-	return _upgrade_efisien_tenaga
+	return sudah_upgrade("efisien_tenaga")
 
 
 func sudah_upgrade_reinforced_hull() -> bool:
-	return _upgrade_reinforced_hull
+	return sudah_upgrade("reinforced_hull")
 
 
 func sudah_upgrade_harvest_module() -> bool:
-	return _upgrade_harvest_module
+	return sudah_upgrade("harvest_module")
 
 
 func sudah_upgrade_power_drill() -> bool:
-	return _upgrade_power_drill
+	return sudah_upgrade("power_drill")
 
 
-## Pasang upgrade mengikut id (dipanggil Space Factory selepas bahan ditolak).
-func pasang_upgrade(id: String) -> void:
+## Naikkan level upgrade `id` sebanyak 1 (maksimum Level 10). Pulangkan level
+## baharu. Dipanggil Space Factory selepas bahan untuk level itu ditolak.
+func naik_level_upgrade(id: String) -> int:
+	if not _level_upgrade.has(id):
+		return 0
+	var arus: int = int(_level_upgrade[id])
+	if arus >= UpgradeLombong.LEVEL_MAKS:
+		return arus
+	var baharu: int = arus + 1
+	_level_upgrade[id] = baharu
 	match id:
 		"gerudi":
-			pasang_upgrade_gerudi()
-		"efisien_tenaga":
-			pasang_upgrade_efisien_tenaga()
+			# Warna glow merah hanya menandakan upgrade gerudi sudah dimiliki.
+			_kemas_kini_warna_gerudi()
 		"reinforced_hull":
-			pasang_upgrade_reinforced_hull()
-		"harvest_module":
-			pasang_upgrade_harvest_module()
-		"power_drill":
-			pasang_upgrade_power_drill()
+			var asas: float = _hp_maks_asas if _hp_maks_asas > 0.0 else 50.0
+			hp_maks = asas + UpgradeLombong.hp_maks(baharu) - 50.0
+			hp = hp_maks
+			_kemas_kini_status()
+			_segarkan_butang()
+	return baharu
 
 
-## Efficient Energy: kurangkan penggunaan tenaga semasa bergerak 20%.
+## Pasang/set upgrade mengikut id. Sama dengan naik satu level; dikekalkan
+## untuk panggilan lama dan ujian.
+func pasang_upgrade(id: String) -> void:
+	naik_level_upgrade(id)
+
+
+## Pasang upgrade gerudi Level 1: warna glow V dan alur bertukar merah, dan
+## gerudi boleh mencederakan mob hidup serta melombong mayat mob.
+func pasang_upgrade_gerudi() -> void:
+	if level_upgrade("gerudi") <= 0:
+		naik_level_upgrade("gerudi")
+
+
 func pasang_upgrade_efisien_tenaga() -> void:
-	_upgrade_efisien_tenaga = true
+	naik_level_upgrade("efisien_tenaga")
 
 
-## Reinforced Hull: tambah 25 HP maksimum dan isi HP ke maksimum baharu.
 func pasang_upgrade_reinforced_hull() -> void:
-	if _upgrade_reinforced_hull:
-		return
-	_upgrade_reinforced_hull = true
-	hp_maks = _hp_maks_asas + BONUS_HP_HULL
-	hp = hp_maks
-	_kemas_kini_status()
-	_segarkan_butang()
+	naik_level_upgrade("reinforced_hull")
 
 
-## Harvest Module: tambah 25% hasil lombong setiap objek dan mayat mob.
 func pasang_upgrade_harvest_module() -> void:
-	_upgrade_harvest_module = true
+	naik_level_upgrade("harvest_module")
 
 
-## Power Drill: tambah 2 damage gerudi kepada mob setiap ketukan (3 -> 5).
 func pasang_upgrade_power_drill() -> void:
-	_upgrade_power_drill = true
+	naik_level_upgrade("power_drill")
 
 
-## Kos tenaga bergerak bagi kapal ini. Efficient Energy kurangkan 20%.
+## Kos tenaga bergerak bagi kapal ini. Efficient Energy kurangkan ikut level.
 func _kos_tenaga_gerak() -> float:
-	var kadar: float = TOKOKAN_TENAGA_EFISIEN if _upgrade_efisien_tenaga else 1.0
+	var kadar: float = UpgradeLombong.faktor_tenaga(level_upgrade("efisien_tenaga"))
 	return tenaga_gerak_saat * kadar
 
 
-## Damage gerudi kepada mob hidup setiap ketukan. Power Drill tambah 2.
+## Damage gerudi kepada mob hidup setiap ketukan. Reinforced Drill dan Power
+## Drill menambah damage ikut level masing-masing.
 func _kerosakan_mob_berkesan() -> int:
-	return kerosakan_mob + (BONUS_KEROSAKAN_POWER_DRILL if _upgrade_power_drill else 0)
+	var lvl_gerudi: int = level_upgrade("gerudi")
+	var bonus_gerudi: int = 0
+	if lvl_gerudi > 1:
+		bonus_gerudi = lvl_gerudi - 1
+	return kerosakan_mob + bonus_gerudi + UpgradeLombong.bonus_power_drill(level_upgrade("power_drill"))
 
 
 func _kemas_kini_warna_gerudi() -> void:
 	if _gerudi == null or not is_instance_valid(_gerudi):
 		return
-	_gerudi.warna = WARNA_UPGRADE if _upgrade_gerudi else GerudiBerputar.WARNA
-	_gerudi.warna_alur = WARNA_ALUR_UPGRADE if _upgrade_gerudi else GerudiBerputar.WARNA_ALUR_BIRU
+	var ada: bool = sudah_upgrade("gerudi")
+	_gerudi.warna = WARNA_UPGRADE if ada else GerudiBerputar.WARNA
+	_gerudi.warna_alur = WARNA_ALUR_UPGRADE if ada else GerudiBerputar.WARNA_ALUR_BIRU
 	_gerudi.queue_redraw()
 
 
@@ -406,13 +402,11 @@ func _kemas_kini_warna_gerudi() -> void:
 ## HP maksimum kembali ke nilai asas.
 func _rosakkan_kapal() -> void:
 	super()
-	var ada_upgrade: bool = _upgrade_gerudi or _upgrade_efisien_tenaga \
-			or _upgrade_reinforced_hull or _upgrade_harvest_module or _upgrade_power_drill
-	_upgrade_gerudi = false
-	_upgrade_efisien_tenaga = false
-	_upgrade_reinforced_hull = false
-	_upgrade_harvest_module = false
-	_upgrade_power_drill = false
+	var ada_upgrade: bool = false
+	for id in UpgradeLombong.ID:
+		if int(_level_upgrade.get(id, 0)) > 0:
+			ada_upgrade = true
+		_level_upgrade[id] = 0
 	hp_maks = _hp_maks_asas if _hp_maks_asas > 0.0 else 50.0
 	_hasil_terkumpul = 0.0
 	_kemas_kini_warna_gerudi()
@@ -421,26 +415,35 @@ func _rosakkan_kapal() -> void:
 		_segarkan_butang()
 
 
-## Semua upgrade ikut masuk fail simpanan melalui SaveComponent.
+## Semua level upgrade ikut masuk fail simpanan melalui SaveComponent. Kunci
+## bool lama (upgrade_gerudi dll.) dikekalkan untuk keserasian data lama.
 func get_data_simpanan_tambahan() -> Dictionary:
 	var data: Dictionary = super()
-	data["upgrade_gerudi"] = _upgrade_gerudi
-	data["upgrade_efisien_tenaga"] = _upgrade_efisien_tenaga
-	data["upgrade_reinforced_hull"] = _upgrade_reinforced_hull
-	data["upgrade_harvest_module"] = _upgrade_harvest_module
-	data["upgrade_power_drill"] = _upgrade_power_drill
+	for id in UpgradeLombong.ID:
+		data["level_upgrade_" + id] = level_upgrade(id)
+	data["upgrade_gerudi"] = sudah_upgrade("gerudi")
+	data["upgrade_efisien_tenaga"] = sudah_upgrade("efisien_tenaga")
+	data["upgrade_reinforced_hull"] = sudah_upgrade("reinforced_hull")
+	data["upgrade_harvest_module"] = sudah_upgrade("harvest_module")
+	data["upgrade_power_drill"] = sudah_upgrade("power_drill")
 	return data
 
 
 func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 	super(data)
-	_upgrade_gerudi = bool(data.get("upgrade_gerudi", false))
-	_upgrade_efisien_tenaga = bool(data.get("upgrade_efisien_tenaga", false))
-	_upgrade_reinforced_hull = bool(data.get("upgrade_reinforced_hull", false))
-	_upgrade_harvest_module = bool(data.get("upgrade_harvest_module", false))
-	_upgrade_power_drill = bool(data.get("upgrade_power_drill", false))
+	for id in UpgradeLombong.ID:
+		var lvl: int = 0
+		var kunci_level: String = "level_upgrade_" + id
+		if data.has(kunci_level):
+			lvl = clampi(int(data.get(kunci_level, 0)), 0, UpgradeLombong.LEVEL_MAKS)
+		else:
+			# Data simpanan lama: bool true bermakna Level 1.
+			var kunci_bool: String = "upgrade_" + id
+			if bool(data.get(kunci_bool, false)):
+				lvl = 1
+		_level_upgrade[id] = lvl
 	var asas: float = _hp_maks_asas if _hp_maks_asas > 0.0 else 50.0
-	hp_maks = asas + (BONUS_HP_HULL if _upgrade_reinforced_hull else 0.0)
+	hp_maks = asas + (UpgradeLombong.hp_maks(level_upgrade("reinforced_hull")) - 50.0)
 	if data.has("hp"):
 		hp = clampf(float(data["hp"]), 0.0, hp_maks)
 	_kemas_kini_warna_gerudi()
@@ -800,7 +803,7 @@ func _cari_bahan_lombong() -> Node2D:
 	var jarak_terdekat: float = INF
 	var kumpulan: Array[String] = ["Meteorit", "BatuLombong"]
 	# Upgrade membuka mayat mob dan mob hidup sebagai sasaran gerudi.
-	if _upgrade_gerudi:
+	if sudah_upgrade("gerudi"):
 		kumpulan.append("Mayat")
 		for kumpulan_mob in KUMPULAN_MOB:
 			kumpulan.append(kumpulan_mob)
@@ -815,7 +818,7 @@ func _cari_bahan_lombong() -> Node2D:
 				continue
 			sudah[calon] = true
 			if calon.is_in_group("Mayat") or _ialah_mob(calon):
-				if not _upgrade_gerudi or not _adalah_sasaran_upgrade(calon):
+				if not sudah_upgrade("gerudi") or not _adalah_sasaran_upgrade(calon):
 					continue
 			elif not ("hp" in calon):
 				continue
@@ -895,7 +898,7 @@ func _ketuk_sasaran() -> void:
 	# Mayat mob: satu ketukan = satu harvest. Drop masuk inventori KAPAL,
 	# bukan beg pemain, dan mayat tidak memanggil DropComponent pemain.
 	if sasaran.is_in_group("Mayat"):
-		if not _upgrade_gerudi or not _adalah_mayat_boleh_lombong(sasaran):
+		if not sudah_upgrade("gerudi") or not _adalah_mayat_boleh_lombong(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 			return
@@ -912,7 +915,7 @@ func _ketuk_sasaran() -> void:
 	# Mob hidup: satu ketukan = serangan AOE gerudi kepada SEMUA mob hidup
 	# dalam kawasan di sekeliling hujung gerudi dengan damage sedia ada.
 	if _ialah_mob(sasaran):
-		if not _upgrade_gerudi or not _adalah_mob_hidup(sasaran):
+		if not sudah_upgrade("gerudi") or not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 			return
@@ -1005,15 +1008,16 @@ func _serang_mob(mob: Node2D) -> void:
 
 ## Hasil lombong masuk inventori KAPAL ini, bukan beg pemain. Item dipilih
 ## daripada DropComponent objek itu, sama jadual dengan lombong pemain.
-## Harvest Module menambah 25% hasil: pecahan dikumpul, jadi setiap 4 ketukan
-## memberi 5 drop (pukul rata +25%).
+## Harvest Module menambah hasil ikut level (+25% setiap level): pecahan
+## dikumpul, jadi Lv1 memberi 5 drop bagi setiap 4 ketukan.
 func _beri_hasil(sasaran: Node) -> void:
 	var data := _pilih_drop(sasaran)
 	if data.is_empty():
 		return
 	var jumlah: int = 1
-	if _upgrade_harvest_module:
-		_hasil_terkumpul += 1.0 + BONUS_HASIL_HARVEST
+	var kadar: float = UpgradeLombong.pengganda_harvest(level_upgrade("harvest_module"))
+	if kadar > 1.0001:
+		_hasil_terkumpul += kadar
 		jumlah = int(floor(_hasil_terkumpul + 0.0001))
 		_hasil_terkumpul = maxf(0.0, _hasil_terkumpul - float(jumlah))
 	var banyak: int = tambah_simpanan(data, jumlah)
