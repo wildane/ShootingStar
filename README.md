@@ -66,7 +66,7 @@ godot --headless --path . res://server/server.tscn -- --port=8765
 ```
 
 2. Dalam game: menu utama → **Multiplayer** → isi alamat
-   alamat lalai `ws://shootingstar.ddns.net:8765` (boleh tukar kepada `ws://<ip-pc>:8765` atau `ws://127.0.0.1:8765`) → **Connect**. Tekan **Multiplayer** akan terus cuba bersambung ke alamat lalai.
+   alamat lalai `wss://shootingstar.ddns.net` (boleh tukar kepada `ws://<ip-pc>:8765` atau `ws://127.0.0.1:8765`) → **Connect**. Tekan **Multiplayer** akan terus cuba bersambung ke alamat lalai.
 
 3. Pemain lain yang guna export Web perlu alamat `wss://` jika halaman
    dihoskan melalui HTTPS, atau hos halaman melalui HTTP untuk ujian LAN.

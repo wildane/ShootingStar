@@ -294,8 +294,8 @@ autowrap_mode = 2
 
 [node name="InputAlamat" type="LineEdit" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
 layout_mode = 2
-text = "ws://shootingstar.ddns.net:8765"
-placeholder_text = "ws://shootingstar.ddns.net:8765"
+text = "wss://shootingstar.ddns.net"
+placeholder_text = "wss://shootingstar.ddns.net"
 max_length = 200
 
 [node name="Status" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]

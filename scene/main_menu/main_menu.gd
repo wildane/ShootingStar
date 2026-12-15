@@ -7,7 +7,7 @@ extends CanvasLayer
 @export var tempoh_fade: float = 0.8
 
 ## Alamat lalai multiplayer. Tekan Multiplayer terus cuba bersambung ke sini.
-const ALAMAT_MULTIPLAYER_LALAI := "ws://shootingstar.ddns.net:8765"
+const ALAMAT_MULTIPLAYER_LALAI := "wss://shootingstar.ddns.net"
 
 @onready var halaman_menu: Control = $UIRoot/HalamanMenu
 @onready var halaman_muat: Control = $UIRoot/HalamanMuat
