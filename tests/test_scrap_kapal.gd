@@ -96,6 +96,11 @@ func _jalan() -> void:
 
 	var butang_board: Button = kapal.get("_butang_board")
 	var butang_scrap: Button = kapal.get("_butang_scrap")
+	_semak(absf(float(kapal.JARAK_SCRAP) - 28.0) <= 0.001 \
+		and absf(float(kapal.JARAK_DEKAT) - 56.0) <= 0.001 \
+		and float(kapal.JARAK_SCRAP) < float(kapal.JARAK_DEKAT),
+		"j0: jarak Scrap dekat %.0f px, jarak boarding kekal %.0f px"
+		% [float(kapal.JARAK_SCRAP), float(kapal.JARAK_DEKAT)])
 	_semak(butang_scrap != null and is_instance_valid(butang_scrap),
 		"b0: butang Scrap wujud")
 	_semak(butang_scrap != null and butang_scrap.custom_minimum_size == Vector2(46.0, 46.0) \
@@ -127,10 +132,34 @@ func _jalan() -> void:
 		and gaya_scrap.border_color.g < 0.4 and gaya_scrap.border_color.b < 0.4,
 		"r7: bingkai glow butang Scrap merah")
 
-	# Pemain jauh: butang Scrap hilang.
+	# Pemain jauh: butang Scrap hilang dan scrap tidak boleh dilakukan.
 	pemain.global_position = Vector2(0.0, 120.0)
 	_kemas(kapal)
-	_semak(not butang_scrap.visible, "r8: pemain jauh -> butang Scrap hilang")
+	_semak(not butang_scrap.visible,
+		"r8: pemain jauh -> butang Scrap hilang")
+	kapal.call("_on_scrap")
+	await get_tree().process_frame
+	_semak(not bool(kapal.get("_sedang_scrap")) and is_instance_valid(kapal) \
+		and kapal.get_node_or_null("AnimasiScrap") == null,
+		"r8b: pemain jauh tidak boleh scrap (tiada animasi/kesan)")
+	# Masih dalam julat boarding (56 px) tetapi jauh dari sentuhan Scrap (28 px).
+	pemain.global_position = Vector2(0.0, 40.0)
+	_kemas(kapal)
+	_semak(not butang_scrap.visible,
+		"r8c: 40 px (masih julat boarding) -> butang Scrap tetap hilang")
+	kapal.call("_on_scrap")
+	await get_tree().process_frame
+	_semak(not bool(kapal.get("_sedang_scrap")),
+		"r8d: 40 px dari kapal musnah -> scrap tidak boleh")
+	# Bukan dekat sempadan Scrap: 27 px keluar, 29 px hilang.
+	pemain.global_position = Vector2(0.0, 27.0)
+	_kemas(kapal)
+	_semak(butang_scrap.visible,
+		"r8e: 27 px (hampir sentuh) -> butang Scrap muncul")
+	pemain.global_position = Vector2(0.0, 29.0)
+	_kemas(kapal)
+	_semak(not butang_scrap.visible,
+		"r8f: 29 px (di luar JARAK_SCRAP) -> butang Scrap hilang")
 	# Pemain dekat semula: butang Scrap muncul.
 	pemain.global_position = Vector2(0.0, 26.0)
 	_kemas(kapal)

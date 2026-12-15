@@ -239,8 +239,14 @@ var _masa_api: float = 0.0
 ## dan peluru menghala ke arah yang sama.
 @export var toleransi_laras: float = 6.0
 
-## Jarak sentuh pemain ke kapal untuk menu boleh dibuka.
+## Jarak sentuh pemain ke kapal untuk menu boleh dibuka (boarding/Exit).
+## Nilai ini TIDAK dipakai oleh Scrap.
 const JARAK_DEKAT: float = 56.0
+
+## Jarak pemain untuk butang Scrap: hampir menyentuh badan kapal musnah.
+## Badan kapal berjejari 16 px + pemain 6 px = bersentuh pada 22 px; 28 px
+## memberi sedikit toleransi sentuhan tetapi jauh lebih dekat daripada boarding.
+const JARAK_SCRAP: float = 28.0
 
 ## Mask perlanggaran kapal. Sama dengan mask pemain (astro2.tscn = 154) supaya
 ## kapal terhenti pada dinding dan halangan yang sama seperti pemain.
@@ -291,6 +297,8 @@ var _railgun_aktif: bool = true
 var _ui_dekat: bool = false
 ## Kapal ini kapal paling dekat dengan pemain (butang Board hanya untuknya).
 var _ui_terdekat: bool = false
+## Pemain berada dalam jarak sentuh Scrap (JARAK_SCRAP) dengan kapal ini.
+var _ui_dekat_scrap: bool = false
 var _ui_dipandu: bool = false
 var _ui_railgun: bool = true
 ## Pemain berada dalam kapal lain (dalam kumpulan DalamKapal). Disimpan supaya
@@ -626,6 +634,7 @@ func _letak_gaya(butang: Button, warna: Color, menyala: bool, jidar: float = JID
 func _segarkan_butang() -> void:
 	_ui_dekat = _dekat_pemain()
 	_ui_terdekat = _ui_dekat and _kapal_terdekat()
+	_ui_dekat_scrap = _dekat_scrap_pemain()
 	_ui_dipandu = _dipandu
 	_ui_railgun = _railgun_aktif
 	_ui_rosak = _rosak
@@ -657,7 +666,7 @@ func _segarkan_butang() -> void:
 				JIDAR_IKON_BUTANG)
 			_butang_board.disabled = false
 	if _butang_scrap != null and is_instance_valid(_butang_scrap):
-		var boleh_scrap: bool = _rosak and not _sedang_scrap and _ui_dekat \
+		var boleh_scrap: bool = _rosak and not _sedang_scrap and _ui_dekat_scrap \
 			and _ui_terdekat and not _pemain_dalam_kapal_lain() and not _ui_dalam_kilang
 		_butang_scrap.visible = boleh_scrap
 		_butang_scrap.disabled = not boleh_scrap
@@ -951,7 +960,7 @@ func kos_bina() -> Array:
 func _on_scrap() -> void:
 	if not _rosak or _sedang_scrap:
 		return
-	if not _dekat_pemain() or _pemain_dalam_kapal_lain():
+	if not _dekat_scrap_pemain() or _pemain_dalam_kapal_lain():
 		return
 	if _dalam_kilang():
 		_segarkan_butang()
@@ -1027,12 +1036,16 @@ func _process(_delta: float) -> void:
 	if _butang_board == null or not is_instance_valid(_butang_board):
 		return
 	var dekat: bool = _dekat_pemain()
+	# Jarak Scrap berasingan daripada boarding: ikon Scrap mesti muncul/hilang
+	# bila pemain melintasi JARAK_SCRAP walaupun boarding "dekat" tidak berubah.
+	var dekat_scrap: bool = _dekat_scrap_pemain()
 	# Kapal terdekat boleh bertukar walaupun keadaan "dekat" tidak berubah
 	# (pemain berjalan antara dua kapal), jadi ia juga disemak setiap bingkai.
 	var terdekat: bool = dekat and _kapal_terdekat()
 	var dalam_lain: bool = _pemain_dalam_kapal_lain()
 	var dalam_kilang: bool = _dalam_kilang()
-	if dekat != _ui_dekat or terdekat != _ui_terdekat \
+	if dekat != _ui_dekat or dekat_scrap != _ui_dekat_scrap \
+			or terdekat != _ui_terdekat \
 			or _dipandu != _ui_dipandu or _senjata_ui_berubah() \
 			or _rosak != _ui_rosak or dalam_lain != _ui_dalam_lain \
 			or dalam_kilang != _ui_dalam_kilang:
@@ -1128,6 +1141,13 @@ func _dekat_pemain() -> bool:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	return pemain != null and is_instance_valid(pemain) \
 		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
+
+## Scrap perlukan pemain hampir menyentuh badan kapal musnah (JARAK_SCRAP),
+## berasingan daripada jarak boarding JARAK_DEKAT.
+func _dekat_scrap_pemain() -> bool:
+	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	return pemain != null and is_instance_valid(pemain) \
+		and global_position.distance_to(pemain.global_position) <= JARAK_SCRAP
 
 ## Tekstur ikon butang Board: PNG/sprite kapal ini sendiri. Ikon diambil
 ## daripada Sprite2D kapal, bukan nilai tetap, jadi kapal jenis lain yang
