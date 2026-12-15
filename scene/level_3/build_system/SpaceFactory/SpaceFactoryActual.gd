@@ -158,7 +158,7 @@ var _kad_repair: Dictionary = {}
 ## Kad tab Upgrade: {panel, ikon, nama, status, bahan}.
 var _kad_upgrade: Dictionary = {}
 ## Popup penerangan upgrade (di atas panel Space Factory).
-var _popup_upgrade: PanelContainer = null
+var _popup_upgrade: Control = null
 var _butang_tutup_popup: Button = null
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
@@ -750,21 +750,30 @@ func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 
 
 ## Popup penerangan upgrade: tajuk, ikon di kiri, teks di kanan, butang Close.
+## Tiada kotak, bingkai atau latar: MarginContainer lutsinar tanpa gaya panel,
+## jadi kandungan dipaparkan terus di atas panel Space Factory.
 ## Saiz 244 x 210 px supaya muat skrin telefon 280 x 480 tanpa terkeluar.
 func _bina_popup_upgrade() -> void:
-	_popup_upgrade = PanelContainer.new()
-	_popup_upgrade.name = "PopupUpgrade"
-	_popup_upgrade.theme = TemaPerabot.bina_tema()
-	_popup_upgrade.custom_minimum_size = Vector2(244.0, 0.0)
-	_popup_upgrade.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_popup_upgrade.offset_left = -122.0
-	_popup_upgrade.offset_right = 122.0
-	_popup_upgrade.offset_top = -105.0
-	_popup_upgrade.offset_bottom = 105.0
-	_popup_upgrade.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_popup_upgrade.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_popup_upgrade.mouse_filter = Control.MOUSE_FILTER_STOP
-	_popup_upgrade.visible = false
+	var popup := MarginContainer.new()
+	popup.name = "PopupUpgrade"
+	popup.theme = TemaPerabot.bina_tema()
+	popup.custom_minimum_size = Vector2(244.0, 0.0)
+	popup.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	popup.offset_left = -122.0
+	popup.offset_right = 122.0
+	popup.offset_top = -105.0
+	popup.offset_bottom = 105.0
+	popup.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	popup.grow_vertical = Control.GROW_DIRECTION_BOTH
+	# Margin 8 px sama seperti margin kandungan panel asal supaya susun atur
+	# kandungan tidak berubah.
+	popup.add_theme_constant_override("margin_left", 8)
+	popup.add_theme_constant_override("margin_right", 8)
+	popup.add_theme_constant_override("margin_top", 8)
+	popup.add_theme_constant_override("margin_bottom", 8)
+	popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	popup.visible = false
+	_popup_upgrade = popup
 	_lapis.add_child(_popup_upgrade)
 
 	var susun := VBoxContainer.new()

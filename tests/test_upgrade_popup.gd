@@ -6,6 +6,8 @@ extends Node2D
 #   p3 : popup muat skrin 280 x 480; ikon di kiri tidak bertindih teks
 #   p4 : tekan Close -> popup tutup, panel Space Factory masih terbuka
 #   p5 : tab Build/Repair tidak terjejas selepas popup ditutup
+#   p6 : popup tiada kotak/border (bukan PanelContainer, tiada PanelContainer
+#        atau Panel dalam popup, tiada gaya panel berbingkai)
 
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
@@ -46,6 +48,15 @@ func _klik_kad(kad: PanelContainer) -> void:
 	kad.gui_input.emit(ev)
 
 
+func _ada_nod_kotak(nod: Node) -> bool:
+	for anak in nod.get_children():
+		if anak is PanelContainer or anak is Panel:
+			return true
+		if _ada_nod_kotak(anak):
+			return true
+	return false
+
+
 func _cari_nod(nod: Node, nama: String) -> Node:
 	if nod.name == nama:
 		return nod
@@ -73,7 +84,7 @@ func _jalan() -> void:
 	await get_tree().process_frame
 
 	var menu: PanelContainer = kilang.get("_menu")
-	var popup: PanelContainer = kilang.get("_popup_upgrade")
+	var popup: Control = kilang.get("_popup_upgrade")
 	var kad_u: Dictionary = kilang.get("_kad_upgrade")
 	var panel_u: PanelContainer = kad_u["panel"]
 	_tekan_tab(kilang, 2)
@@ -124,6 +135,15 @@ func _jalan() -> void:
 	var r_popup: Rect2 = popup.get_global_rect()
 	_semak(r_popup.position.y >= 0.0 and r_popup.end.y <= get_viewport().get_visible_rect().size.y + 0.01,
 		"p3c: popup berada sepenuhnya di dalam skrin")
+
+	# Popup tiada kotak/border: bukan PanelContainer dan tiada nod PanelContainer
+	# atau Panel di dalamnya, serta tiada gaya panel di atasnya.
+	var ada_kotak: bool = popup is PanelContainer or popup is Panel
+	var ada_kotak_anak: bool = _ada_nod_kotak(popup)
+	_semak(not ada_kotak and not ada_kotak_anak and popup is MarginContainer
+		and not popup.has_theme_stylebox_override("panel"),
+		"p6: popup tiada kotak/border (nod kotak=%s, anak kotak=%s)"
+		% [str(ada_kotak), str(ada_kotak_anak)])
 
 	# Tekan Close -> popup tutup sahaja; panel kilang kekal terbuka.
 	butang_tutup.pressed.emit()
