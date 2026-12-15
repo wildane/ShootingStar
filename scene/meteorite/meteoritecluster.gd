@@ -68,6 +68,9 @@ func _ready() -> void:
 # (StaticBody2D) mesti bergerak pada masa yang sama dengan pemain supaya
 # pengesanan perlanggaran tidak menggunakan posisi lama.
 func _physics_process(delta: float) -> void:
+	# Meteorit cermin daripada server: posisi diurus oleh MultiplayerWorld.
+	if get_meta("dari_server", false):
+		return
 	global_position += direction * speed * delta
 	rotate(rotation_speed * delta)
 	

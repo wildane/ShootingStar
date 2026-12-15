@@ -42,6 +42,10 @@ func _ready() -> void:
 	
 	await get_tree().process_frame
 	
+	# Klien multiplayer: meteorit diurus oleh server, bukan spawner tempatan.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		return
+	
 	if not is_loaded_from_save:
 		target_count = randi_range(min_meteorites, max_meteorites)
 		for i in range(target_count):

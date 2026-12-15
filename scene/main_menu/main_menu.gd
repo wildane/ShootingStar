@@ -345,7 +345,8 @@ func _on_network_init(_data) -> void:
 	if not _menyambung_multiplayer:
 		return
 	NetworkManager.aktif = true
-	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat)
+	seed(NetworkManager.seed_dunia)
+	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat, " benih=", NetworkManager.seed_dunia)
 	label_status.text = "Connected"
 	_ke_level()
 

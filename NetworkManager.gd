@@ -8,6 +8,7 @@ signal init_received(data)
 signal sambungan_berjaya
 signal sambungan_gagal
 signal terputus
+signal dunia_update(data)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -15,6 +16,10 @@ var username := ""
 var alamat := ""
 var aktif := false
 var is_ready := false
+## Benih dunia daripada server (0 = belum ada / mod single player).
+var seed_dunia := 0
+## true dalam proses server headless yang memiliki simulasi dunia.
+var mod_server := false
 
 var _menyambung := false
 
@@ -64,10 +69,14 @@ func _process(_delta):
 				continue
 			if str(data.get("type", "")) == "init":
 				user_id = str(data.get("id", ""))
+				if data.has("seed"):
+					seed_dunia = int(data["seed"])
 				init_received.emit(data)
 			elif str(data.get("type", "")) == "world":
 				if data.has("players"):
 					world_update.emit(data["players"])
+			elif str(data.get("type", "")) == "dunia":
+				dunia_update.emit(data)
 	elif keadaan == WebSocketPeer.STATE_CLOSED:
 		var pernah_bersambung := is_ready
 		socket = null

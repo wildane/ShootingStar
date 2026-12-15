@@ -87,7 +87,11 @@ var _terpakai: Array[Vector2] = []
 
 func _ready() -> void:
 	add_to_group("BiomeLebah")
-	rng.seed = benih
+	# Dunia multiplayer guna benih daripada server supaya semua objek biome sama.
+	if (NetworkManager.aktif or NetworkManager.mod_server) and NetworkManager.seed_dunia != 0:
+		rng.seed = NetworkManager.seed_dunia
+	else:
+		rng.seed = benih
 	_bina_nebula()
 	_bina_koloni()
 	_bersih_meteorit_dekat_sarang()

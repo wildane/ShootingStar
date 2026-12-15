@@ -129,7 +129,9 @@ func _uji_dunia_level3() -> void:
 	_semak(_init_diterima, "klien dunia multiplayer bersambung")
 	if not _init_diterima:
 		return
+	_semak(NetworkManager.seed_dunia != 0, "klien terima benih dunia daripada server (%d)" % NetworkManager.seed_dunia)
 	NetworkManager.aktif = true
+	seed(NetworkManager.seed_dunia)
 	var level = load("res://scene/level_3/level_3.tscn").instantiate()
 	add_child(level)
 	await _tunggu(500)
@@ -163,6 +165,48 @@ func _uji_dunia_level3() -> void:
 		_semak(jarak < 5.0, "posisi pemain jauh ikut server (jarak %.1f)" % jarak)
 		_semak(jauh.get_node_or_null("Camera2D") == null, "pemain jauh tiada kamera")
 		_semak(not jauh.is_in_group("Player"), "pemain jauh bukan dalam kumpulan Player")
+	# Benih biome sama dengan server.
+	var biome = level.get_node_or_null("BiomeLebah")
+	_semak(biome != null and int(biome.rng.seed) == NetworkManager.seed_dunia, "biome guna benih dunia yang sama dengan server")
+	# Spawner meteorit tempatan tidak spawn dalam multiplayer.
+	var ada_tempatan := false
+	for sp in level.get_node("MeteoriteSpawnerContainer").get_children():
+		var c = sp.get_node_or_null("Container")
+		if c != null and c.get_child_count() > 0:
+			ada_tempatan = true
+	_semak(not ada_tempatan, "spawner meteorit tempatan diam dalam multiplayer")
+	# Ambil snapshot meteorit daripada server melalui klien kedua.
+	var senarai_server: Array = []
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and senarai_server.is_empty():
+		lain.poll()
+		while lain.get_available_packet_count() > 0:
+			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
+				var m = d.get("meteorit", [])
+				if typeof(m) == TYPE_ARRAY and m.size() > 0:
+					senarai_server = m
+		await get_tree().process_frame
+	_semak(senarai_server.size() > 0, "server siarkan meteorit (%d)" % senarai_server.size())
+	await _tunggu(600)
+	var bekas_met = level.get_node_or_null("MeteoritServer")
+	var jumlah_met: int = bekas_met.get_child_count() if bekas_met != null else 0
+	_semak(jumlah_met == senarai_server.size(), "klien spawn meteorit sama bilangan (%d/%d)" % [jumlah_met, senarai_server.size()])
+	var semua_ikut := true
+	for item in senarai_server:
+		var id := str(int(item.get("id", 0)))
+		var nod = bekas_met.get_node_or_null("MeteoritServer_%s" % id) if bekas_met != null else null
+		if nod == null:
+			_semak(false, "meteorit %s tiada dalam klien" % id)
+			semua_ikut = false
+			continue
+		var pos_srv := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		var pos_klien: Vector2 = (nod as Node2D).global_position
+		var jarak_met := pos_klien.distance_to(pos_srv)
+		if jarak_met > 40.0:
+			print("[DEBUG] meteorit %s jarak %.1f srv=%s klien=%s" % [id, jarak_met, pos_srv, pos_klien])
+			semua_ikut = false
+	_semak(semua_ikut, "semua meteorit klien ikut posisi server")
 	lain.close()
 	level.queue_free()
 	await _tunggu(100)

@@ -25,6 +25,10 @@ var kamera_peta: Camera2D
 var peta: MapOverlay
 
 func _ready() -> void:
+	# Server headless pemilik dunia: hanya simulasi objek dunia, tiada UI,
+	# save atau pemain tempatan.
+	if NetworkManager.mod_server:
+		return
 	# 1. Bina lapisan hitam pekat bersiap sedia di bawah lapisan menu (Alpha = 1.0)
 	bina_overlay_mula()
 	_bina_hud_hp_pemain()
