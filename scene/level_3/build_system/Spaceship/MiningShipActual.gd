@@ -29,6 +29,16 @@ const KUMPULAN_LOMBONG: Array[String] = ["Meteorit", "BatuLombong"]
 ## Gegaran kecil badan kapal semasa gerudi mengetuk (px).
 const GEGAR_LOMBONG: float = 0.9
 
+## Jidar sentuhan di hujung gerudi (px). Lombong hanya mula bila hujung
+## gerudi berada dalam jidar ini dari sempadan objek lombong. Fixed.
+const SENTUH_JIDAR: float = 2.0
+
+## Kedudukan hujung gerudi dalam ruang badan kapal (px). Gerudi diletak pada
+## y = -10 dan hujungnya (GerudiBerputar.HUJUNG_Y) ialah -5, jadi hujung gerudi
+## berada 15 px di hadapan pusat badan kapal. Tujah kecil gerudi (rupa sahaja)
+## tidak dikira supaya sasaran tidak berkelip.
+const HUJUNG_GERUDI := Vector2(0.0, -15.0)
+
 ## Lapisan fizik objek lombong. Meteorit dan batu lombong (batu sarang, bijih,
 ## kristal tenaga, serpihan kapal) semuanya pada layer 8. Hanya bit inilah yang
 ## dibuka sementara supaya gerudi boleh masuk ke dalam objek lombong. Dinding,
@@ -128,8 +138,9 @@ class GerudiBerputar:
 		draw_circle(Vector2(0.0, HUJUNG_Y), 1.3, Color(1.0, 1.0, 1.0, 0.95))
 
 @export_group("Alat Melombong")
-## Jarak dekat dari pusat kapal ke pusat objek lombong (px). Objek di luar
-## jarak ini tidak dilombong.
+## Jarak penapis murah dari pusat kapal ke pusat objek lombong (px). Nilai ini
+## BUKAN syarat melombong: ia hanya menghadkan objek yang disemak. Syarat
+## sebenar ialah hujung gerudi menyentuh sempadan objek (SENTUH_JIDAR).
 @export var jarak_lombong: float = 64.0
 ## Selang antara dua ketukan gerudi (saat). Satu ketukan = satu popup "+1"
 ## dan satu drop. 0.5 saat = dua popup sesaat.
@@ -244,8 +255,9 @@ func _physics_process(delta: float) -> void:
 # ----------------------------------------------------------
 # MELOMBONG
 # ----------------------------------------------------------
-## Setiap bingkai fizik: cari objek lombong terdekat dalam jarak, kemudian
-## ketuk gerudi setiap `sela_lombong` saat. Bila alat mati, tiada lombong.
+## Setiap bingkai fizik: cari objek lombong yang hujung gerudinya SENTUH,
+## kemudian ketuk gerudi setiap `sela_lombong` saat. Bila alat mati, tiada
+## lombong.
 func _kemas_kini_senjata(delta: float) -> void:
 	if not _alat_aktif or _rosak or not _dipandu:
 		_sasaran_lombong = null
@@ -254,14 +266,19 @@ func _kemas_kini_senjata(delta: float) -> void:
 		return
 	var calon := _cari_bahan_lombong()
 	if calon != _sasaran_lombong:
+		# Sasaran bertukar atau hilang: sentakan objek lama dihentikan.
+		_hentikan_gegar_sasaran()
 		_sasaran_lombong = calon
 		_masa_lombong = 0.0
-	# Alat hidup: gerudi sentiasa menyala. Tanpa objek ia berpusing perlahan
-	# sahaja; dengan objek ia berputar laju, menujah dan menggegar kapal.
+	# Alat hidup: gerudi sentiasa menyala. Bila hujung gerudi TIDAK menyentuh
+	# batu, gerudi hanya berpusing perlahan: tiada ketukan, tiada popup,
+	# tiada gegaran dan HP objek tidak berkurang.
 	_set_gerudi_aktif(true)
 	if _sasaran_lombong == null or not is_instance_valid(_sasaran_lombong):
 		_sasaran_lombong = null
 		_set_gerudi_menyentuh(false)
+		_hentikan_gegar_sasaran()
+		_hentikan_gegar_badan()
 		return
 	_set_gerudi_menyentuh(true)
 	_gegar_badan(GEGAR_LOMBONG)
@@ -279,6 +296,14 @@ func _gegar_badan(kekuatan: float) -> void:
 		return
 	_badan.position = Vector2(randf_range(-kekuatan, kekuatan),
 		randf_range(-kekuatan, kekuatan))
+
+
+## Hentikan gegaran badan kapal serta-merta: hujung gerudi tidak lagi
+## menyentuh batu, jadi kapal tidak boleh terus bergegar.
+func _hentikan_gegar_badan() -> void:
+	if _badan == null or not is_instance_valid(_badan):
+		return
+	_badan.position = Vector2.ZERO
 
 
 ## Sentakan kecil objek lombong setiap ketukan gerudi kapal. Hanya rupa objek
@@ -401,7 +426,7 @@ func _arah_tolak(arah: Vector2, jarak: float) -> Vector2:
 ## (jauh) tidak disemak, jadi semakan ini murah walaupun banyak meteorit.
 func _senarai_lombong_dekat() -> Array[Node2D]:
 	var senarai: Array[Node2D] = []
-	var jarak_semak: float = jarak_lombong + 48.0
+	var jarak_semak: float = _jarak_semak()
 	for kumpulan in KUMPULAN_LOMBONG:
 		for calon in get_tree().get_nodes_in_group(kumpulan):
 			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
@@ -445,9 +470,39 @@ func _jejari_anak_bentuk(ibu: Node) -> float:
 	return 0.0
 
 
+## Jarak penapis murah dari pusat kapal ke pusat objek lombong (px). Hujung
+## gerudi hanya 15 px di hadapan pusat, jadi objek jauh tidak mungkin
+## bersentuh. Nilai ini BUKAN syarat melombong.
+func _jarak_semak() -> float:
+	return jarak_lombong + 48.0
+
+
+## Kedudukan hujung gerudi dalam dunia. Gerudi ialah anak badan kapal, jadi
+## kedudukannya ikut putaran badan. Badan kapal yang tiada (contoh semasa ujian)
+## guna arah hadapan kapal.
+func _hujung_gerudi() -> Vector2:
+	if _badan != null and is_instance_valid(_badan):
+		return _badan.to_global(HUJUNG_GERUDI)
+	return global_position + Vector2.UP.rotated(rotation) * absf(HUJUNG_GERUDI.y)
+
+
+## Jarak dari hujung gerudi ke SEMPADAN objek lombong (px), bukan ke pusat
+## kapal. Negatif bermakna hujung gerudi sudah masuk ke dalam batu.
+func _jarak_hujung_ke_sempadan(objek: Node2D) -> float:
+	return _hujung_gerudi().distance_to(objek.global_position) - _jejari_lombong(objek)
+
+
+## Hujung gerudi benar-benar menyentuh permukaan objek lombong?
+func _hujung_gerudi_menyentuh(objek: Node2D) -> bool:
+	return _jarak_hujung_ke_sempadan(objek) <= SENTUH_JIDAR
+
+
+## Objek lombong yang hujung gerudinya sentuh dan paling hampir. Objek yang
+## hujung gerudi tidak sentuh TIDAK dipulangkan, jadi tiada ketukan, tiada
+## popup dan HP objek kekal. Jarak pusat kapal hanya penapis murah.
 func _cari_bahan_lombong() -> Node2D:
 	var terdekat: Node2D = null
-	var jarak_terdekat: float = jarak_lombong
+	var jarak_terdekat: float = INF
 	for kumpulan in KUMPULAN_LOMBONG:
 		for calon in get_tree().get_nodes_in_group(kumpulan):
 			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
@@ -459,10 +514,15 @@ func _cari_bahan_lombong() -> Node2D:
 				continue
 			if not ("hp" in calon):
 				continue
-			var jarak: float = global_position.distance_to((calon as Node2D).global_position)
-			if jarak <= jarak_terdekat:
-				jarak_terdekat = jarak
-				terdekat = calon
+			var objek := calon as Node2D
+			if global_position.distance_to(objek.global_position) > _jarak_semak():
+				continue
+			# Syarat sebenar: hujung gerudi mesti menyentuh sempadan objek.
+			var jarak: float = _jarak_hujung_ke_sempadan(objek)
+			if jarak > SENTUH_JIDAR or jarak >= jarak_terdekat:
+				continue
+			jarak_terdekat = jarak
+			terdekat = objek
 	return terdekat
 
 
