@@ -83,6 +83,16 @@ func _uji_dua_klien() -> void:
 				id_b = str(d.get("id", ""))
 		await get_tree().process_frame
 	_semak(id_a != "" and id_b != "" and id_a != id_b, "server hantar init id berbeza (%s, %s)" % [id_a, id_b])
+	# Klien baru belum hantar posisi: server tidak siarkan dia di (0,0).
+	b.poll()
+	var ada_sifar := false
+	while b.get_available_packet_count() > 0:
+		var d = JSON.parse_string(b.get_packet().get_string_from_utf8())
+		if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "world":
+			var pl: Dictionary = d.get("players", {})
+			if pl.has(id_a) or pl.has(id_b):
+				ada_sifar = true
+	_semak(not ada_sifar, "server tidak siarkan pemain baru di (0,0) sebelum posisi dihantar")
 	a.send_text(JSON.stringify({"type": "pos", "x": 111.0, "y": 222.0}))
 	b.send_text(JSON.stringify({"type": "pos", "x": 333.0, "y": 444.0}))
 	var jumpa := false
@@ -150,6 +160,17 @@ func _uji_dunia_level3() -> void:
 		lain.poll()
 		await get_tree().process_frame
 	_semak(lain.get_ready_state() == WebSocketPeer.STATE_OPEN, "klien kedua bersambung")
+	# Dapatkan id klien kedua daripada mesej init.
+	var id_lain := ""
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and id_lain == "":
+		lain.poll()
+		while lain.get_available_packet_count() > 0:
+			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "init":
+				id_lain = str(d.get("id", ""))
+		await get_tree().process_frame
+	_semak(id_lain != "", "klien kedua dapat id (%s)" % id_lain)
 	lain.send_text(JSON.stringify({"type": "pos", "x": 300.0, "y": 320.0}))
 	var jauh: Node2D = null
 	akhir = Time.get_ticks_msec() + 3000
@@ -157,7 +178,7 @@ func _uji_dunia_level3() -> void:
 		lain.poll()
 		await get_tree().process_frame
 		for anak in level.get_node("Y_Sort_Container").get_children():
-			if str(anak.name).begins_with("PemainJauh_"):
+			if str(anak.name) == "PemainJauh_%s" % id_lain:
 				jauh = anak
 	if jauh != null:
 		await _tunggu(400)
@@ -167,6 +188,90 @@ func _uji_dunia_level3() -> void:
 		_semak(jarak < 5.0, "posisi pemain jauh ikut server (jarak %.1f)" % jarak)
 		_semak(jauh.get_node_or_null("Camera2D") == null, "pemain jauh tiada kamera")
 		_semak(not jauh.is_in_group("Player"), "pemain jauh bukan dalam kumpulan Player")
+	# Uji orientasi pemain jauh jangan kaku satu arah. Tunggu sehingga server
+	# siarkan rot_visual yang dihantar (mesej world berkala).
+	var rot_ok := false
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and not rot_ok:
+		lain.send_text(JSON.stringify({"type": "pos", "x": 300.0, "y": 320.0, "rot_visual": 1.25}))
+		lain.poll()
+		while lain.get_available_packet_count() > 0:
+			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "world":
+				var pl: Dictionary = d.get("players", {})
+				if pl.has(id_lain) and absf(float((pl[id_lain] as Dictionary).get("rot_visual", 0.0)) - 1.25) < 0.01:
+					rot_ok = true
+		await _tunggu(60)
+	_semak(rot_ok, "server siarkan rot_visual pemain")
+	await _tunggu(300)
+	var sprite_base_jauh = jauh.get_node_or_null("SpriteBase") if jauh != null else null
+	_semak(sprite_base_jauh != null and absf(sprite_base_jauh.rotation - 1.25) < 0.05, "orientasi SpriteBase pemain jauh ikut pemain asal (%.2f)" % (sprite_base_jauh.rotation if sprite_base_jauh != null else -99.0))
+	# Uji state Angkasa pemain jauh.
+	for _i in 3:
+		lain.send_text(JSON.stringify({"type": "pos", "x": 360.0, "y": 280.0, "state": "angkasa", "rot_visual": -0.75}))
+		await _tunggu(120)
+	var sm_jauh = jauh.get_node_or_null("StateMachine") if jauh != null else null
+	var sprite_angkasa = jauh.get_node_or_null("SpriteAngkasa") if jauh != null else null
+	var sprite_base = jauh.get_node_or_null("SpriteBase") if jauh != null else null
+	var state_ok := false
+	akhir = Time.get_ticks_msec() + 2500
+	while Time.get_ticks_msec() < akhir and not state_ok:
+		lain.poll()
+		await get_tree().process_frame
+		if sm_jauh != null and sprite_angkasa != null and sprite_base != null:
+			var semasa = sm_jauh.get("state_sekarang")
+			if semasa != null and str(semasa.name) == "AngkasaState" and sprite_angkasa.visible and not sprite_base.visible:
+				state_ok = true
+	_semak(state_ok, "state pemain jauh bertukar ke AngkasaState (sprite angkasa)")
+	_semak(sprite_angkasa != null and absf(sprite_angkasa.rotation - (-0.75)) < 0.05, "orientasi SpriteAngkasa pemain jauh ikut pemain asal")
+	# Uji kesan gate: dua hujung animasi dan pemain jauh melompat ke posisi baharu.
+	await _tunggu(150)
+	lain.send_text(JSON.stringify({"type": "kesan", "kesan": "gate", "x": 360.0, "y": 280.0, "nx": 144.0, "ny": 128.0}))
+	var kesan_ok := false
+	akhir = Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < akhir and not kesan_ok:
+		lain.poll()
+		await get_tree().process_frame
+		var ada_lama := false
+		var ada_baru := false
+		for anak in level.get_node("Y_Sort_Container").get_children():
+			var skrip := anak.get_script() as Script
+			if skrip != null and str(skrip.resource_path).ends_with("KesanTeleport.gd"):
+				var pos_kesan: Vector2 = (anak as Node2D).global_position
+				if pos_kesan.distance_to(Vector2(360.0, 280.0)) < 2.0:
+					ada_lama = true
+				if pos_kesan.distance_to(Vector2(144.0, 128.0)) < 2.0:
+					ada_baru = true
+		if ada_lama and ada_baru and jauh != null and jauh.global_position.distance_to(Vector2(144.0, 128.0)) < 2.0:
+			kesan_ok = true
+	_semak(kesan_ok, "kesan teleport gate dipaparkan di kedua-dua hujung dan pemain jauh berpindah")
+	# Uji state pemain tempatan dihantar ke server.
+	if local != null:
+		var sm_lokal = local.get_node_or_null("StateMachine")
+		if sm_lokal != null:
+			var state_angkasa_lokal = sm_lokal.get_node_or_null("AngkasaState")
+			if state_angkasa_lokal != null:
+				sm_lokal.call("tukar_state", state_angkasa_lokal)
+	var state_server_ok := false
+	akhir = Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < akhir and not state_server_ok:
+		lain.poll()
+		while lain.get_available_packet_count() > 0:
+			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "world":
+				var players: Dictionary = d.get("players", {})
+				if players.has(NetworkManager.user_id):
+					var me: Dictionary = players[NetworkManager.user_id]
+					if str(me.get("state", "")) == "angkasa":
+						state_server_ok = true
+		await get_tree().process_frame
+	_semak(state_server_ok, "state Angkasa pemain tempatan dihantar ke server")
+	if local != null:
+		var sm_lokal2 = local.get_node_or_null("StateMachine")
+		if sm_lokal2 != null:
+			var state_base_lokal = sm_lokal2.get_node_or_null("BaseState")
+			if state_base_lokal != null:
+				sm_lokal2.call("tukar_state", state_base_lokal)
 	# Benih biome sama dengan server.
 	var biome = level.get_node_or_null("BiomeLebah")
 	_semak(biome != null and int(biome.rng.seed) == NetworkManager.seed_dunia, "biome guna benih dunia yang sama dengan server")

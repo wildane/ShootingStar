@@ -153,6 +153,14 @@ func _teleport_badan(body: Node2D, pos_baru: Vector2) -> void:
 	_main_kesan(body, pos_baru, true)
 	Sfx.mainkan_di("teleport", pos_baru, -10.0, 1.08)
 	_kelip_badan(body)
+	# Pemain tempatan guna gate: beritahu server supaya klien lain mainkan
+	# animasi teleport yang sama di kedua-dua hujung pintu.
+	if body.get_meta("local", false) and NetworkManager.aktif and not NetworkManager.mod_server:
+		NetworkManager.send({
+			"type": "kesan", "kesan": "gate",
+			"x": pos_lama.x, "y": pos_lama.y,
+			"nx": pos_baru.x, "ny": pos_baru.y,
+		})
 
 
 func _main_kesan(body: Node2D, pada: Vector2, muncul: bool) -> void:

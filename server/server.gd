@@ -9,6 +9,11 @@ const PORT_LALAI := 8765
 const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
+## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
+## terus muncul di lokasi terakhir (bukan posisi (0,0)).
+const FAIL_LOKASI := "user://pemain_lokasi.json"
+const JARAK_SIMPAN_LOKASI := 2.0
+const SELANG_SIMPAN_LOKASI := 5.0
 
 var _tcp := TCPServer.new()
 var _klien: Dictionary = {} # id -> {ws, pos, nama, siap}
@@ -18,6 +23,9 @@ var _masa_dunia := 0.0
 var _seed_dunia := 0
 var _dunia: Node = null
 var _id_objek := 1
+var _lokasi_klien: Dictionary = {} # id -> Vector2 (lokasi tersimpan)
+var _masa_simpan := 0.0
+var _kotor := false
 
 func _ready() -> void:
 	var port := PORT_LALAI
@@ -39,6 +47,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	print("[Server] Mendengar di ws://0.0.0.0:%d" % port)
+	_muat_lokasi()
 	# Mulakan simulasi dunia sebagai pemilik.
 	NetworkManager.mod_server = true
 	NetworkManager.seed_dunia = _seed_dunia
@@ -63,7 +72,12 @@ func _process(delta: float) -> void:
 			continue
 		var id := _id_seterusnya
 		_id_seterusnya += 1
-		_klien[id] = {"ws": ws, "pos": Vector2.ZERO, "nama": "", "siap": false}
+		var lokasi_simpan: Vector2 = _lokasi_klien.get(str(id), Vector2.ZERO)
+		_klien[id] = {
+			"ws": ws, "pos": Vector2.ZERO, "pos_dihantar": false,
+			"lokasi": lokasi_simpan, "nama": "", "state": "base",
+			"rot": 0.0, "rot_visual": 0.0, "siap": false,
+		}
 		print("[Server] Sambungan baharu id=%d" % id)
 
 	for id in _klien.keys():
@@ -96,6 +110,11 @@ func _process(delta: float) -> void:
 		_masa_dunia = 0.0
 		_hantar_dunia()
 
+	_masa_simpan += delta
+	if _kotor and _masa_simpan >= SELANG_SIMPAN_LOKASI:
+		_masa_simpan = 0.0
+		_simpan_lokasi()
+
 func _mesej_masuk(id: int, teks: String) -> void:
 	var data = JSON.parse_string(teks)
 	if typeof(data) != TYPE_DICTIONARY:
@@ -103,10 +122,30 @@ func _mesej_masuk(id: int, teks: String) -> void:
 	match str(data.get("type", "")):
 		"pos":
 			if _klien.has(id):
-				_klien[id]["pos"] = Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+				var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+				_klien[id]["pos"] = pos_baru
+				_klien[id]["pos_dihantar"] = true
+				# Simpan lokasi terakhir pemain (ikut id klien).
+				var lokasi_lama: Vector2 = _klien[id]["lokasi"]
+				if pos_baru.distance_to(lokasi_lama) >= JARAK_SIMPAN_LOKASI:
+					_klien[id]["lokasi"] = pos_baru
+					_kotor = true
+				if data.has("state"):
+					var state_baru := str(data.get("state", "base"))
+					if state_baru == "angkasa":
+						_klien[id]["state"] = "angkasa"
+					else:
+						_klien[id]["state"] = "base"
+				if data.has("rot"):
+					_klien[id]["rot"] = float(data.get("rot", 0.0))
+				if data.has("rot_visual"):
+					_klien[id]["rot_visual"] = float(data.get("rot_visual", 0.0))
 		"nama":
 			if _klien.has(id):
 				_klien[id]["nama"] = str(data.get("nama", ""))
+		"kesan":
+			if str(data.get("kesan", "")) == "gate":
+				_hantar_kesan_gate(id, data)
 		"lombong":
 			_lombong_meteorit(int(data.get("id", 0)))
 
@@ -123,12 +162,33 @@ func _hantar_world() -> void:
 		var klien: Dictionary = _klien[id]
 		if not klien["siap"]:
 			continue
+		if not klien["pos_dihantar"]:
+			continue
 		var p: Vector2 = klien["pos"]
-		players[str(id)] = {"x": p.x, "y": p.y, "nama": str(klien["nama"])}
+		players[str(id)] = {
+			"x": p.x, "y": p.y, "nama": str(klien["nama"]), "state": str(klien["state"]),
+			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
+		}
 	var data := {"type": "world", "players": players}
 	for id in _klien.keys():
 		if _klien[id]["siap"]:
 			_hantar(id, data)
+
+## Kesan gate: hantar kedudukan lama dan baharu kepada semua klien supaya
+## animasi teleport kelihatan di peranti lain.
+func _hantar_kesan_gate(id: int, data: Dictionary) -> void:
+	var kesan := {
+		"type": "kesan",
+		"kesan": "gate",
+		"id": str(id),
+		"x": float(data.get("x", 0.0)),
+		"y": float(data.get("y", 0.0)),
+		"nx": float(data.get("nx", 0.0)),
+		"ny": float(data.get("ny", 0.0)),
+	}
+	for id_lain in _klien.keys():
+		if _klien[id_lain]["siap"]:
+			_hantar(id_lain, kesan)
 
 ## Snapshot objek dunia yang dimiliki server. Meteorit diberi id stabil
 ## supaya klien boleh spawn/buang mengikut keadaan server.
@@ -183,7 +243,43 @@ func _lombong_meteorit(id_met: int) -> void:
 				m.call("take_damage", false)
 				return
 
+## Simpan lokasi terakhir semua pemain ke fail (ikut id klien).
+func _muat_lokasi() -> void:
+	_lokasi_klien.clear()
+	if not FileAccess.file_exists(FAIL_LOKASI):
+		return
+	var f := FileAccess.open(FAIL_LOKASI, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for kunci in data.keys():
+		var v = data[kunci]
+		if typeof(v) == TYPE_DICTIONARY:
+			_lokasi_klien[str(kunci)] = Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0)))
+	print("[Server] %d lokasi pemain dimuatkan" % _lokasi_klien.size())
+
+func _simpan_lokasi() -> void:
+	_kotor = false
+	var data := {}
+	for kunci in _lokasi_klien.keys():
+		var p: Vector2 = _lokasi_klien[kunci]
+		data[kunci] = {"x": p.x, "y": p.y}
+	# Juga simpan lokasi semasa klien yang masih bersambung.
+	for id in _klien.keys():
+		if _klien[id]["pos_dihantar"]:
+			var p: Vector2 = _klien[id]["lokasi"]
+			data[str(id)] = {"x": p.x, "y": p.y}
+	var f := FileAccess.open(FAIL_LOKASI, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
 func _exit_tree() -> void:
+	_simpan_lokasi()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]
 		ws.close()

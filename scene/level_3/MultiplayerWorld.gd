@@ -7,10 +7,13 @@ extends Node
 
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
 const METEOR_SCENE := preload("res://scene/meteorite/meteoritecluster.tscn")
+const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
 const JARAK_HANTAR := 0.05
 
 var _pemain_jauh: Dictionary = {} # id -> Node2D
 var _posisi_sasaran: Dictionary = {} # id -> Vector2
+var _state_jauh: Dictionary = {} # id -> "base" / "angkasa"
+var _putaran_jauh: Dictionary = {} # id -> {rot, rot_visual}
 var _meteorit: Dictionary = {} # id_server -> Node2D
 var _meteorit_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_meteorit: Node2D = null
@@ -19,6 +22,7 @@ var _masa_hantar := 0.0
 func _ready() -> void:
 	NetworkManager.world_update.connect(_on_world_update)
 	NetworkManager.dunia_update.connect(_on_dunia_update)
+	NetworkManager.kesan_update.connect(_on_kesan_update)
 	NetworkManager.terputus.connect(_on_terputus)
 
 func _physics_process(delta: float) -> void:
@@ -40,7 +44,34 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 	var pemain := _pemain_tempatan()
 	if pemain == null:
 		return
-	NetworkManager.send({"type": "pos", "x": pemain.global_position.x, "y": pemain.global_position.y})
+	NetworkManager.send({
+		"type": "pos",
+		"x": pemain.global_position.x,
+		"y": pemain.global_position.y,
+		"rot": pemain.rotation,
+		"rot_visual": _rotasi_visual(pemain),
+		"state": _state_pemain(pemain),
+	})
+
+## Rotasi sprite yang sedang kelihatan (SpriteBase di pangkalan, SpriteAngkasa
+## di angkasa) supaya pemain lain nampak arah hadapan yang sama.
+func _rotasi_visual(pemain: Node2D) -> float:
+	if _state_pemain(pemain) == "angkasa":
+		var angkasa := pemain.get_node_or_null("SpriteAngkasa") as Node2D
+		if angkasa != null and angkasa.visible:
+			return angkasa.rotation
+	var base := pemain.get_node_or_null("SpriteBase") as Node2D
+	if base != null:
+		return base.rotation
+	return pemain.rotation
+
+func _state_pemain(pemain: Node2D) -> String:
+	var sm = pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		var semasa = sm.get("state_sekarang")
+		if semasa != null and str(semasa.name).to_lower().contains("angkasa"):
+			return "angkasa"
+	return "base"
 
 func _gerakkan_pemain_jauh(delta: float) -> void:
 	for id in _pemain_jauh.keys():
@@ -49,6 +80,8 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 			continue
 		var sasaran: Vector2 = _posisi_sasaran.get(id, nod.global_position)
 		nod.global_position = nod.global_position.lerp(sasaran, minf(1.0, 15.0 * delta))
+		_kemas_kini_state_jauh(id, nod)
+		_putar_pemain_jauh(id, nod)
 
 func _on_world_update(players: Dictionary) -> void:
 	var masih_ada := {}
@@ -61,9 +94,17 @@ func _on_world_update(players: Dictionary) -> void:
 		if typeof(data) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-		_posisi_sasaran[id] = pos
-		if not _pemain_jauh.has(id):
+		_state_jauh[id] = "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
+		_putaran_jauh[id] = {
+			"rot": float(data.get("rot", 0.0)),
+			"rot_visual": float(data.get("rot_visual", float(data.get("rot", 0.0)))),
+		}
+		# Pemain yang baru masuk: terus letak di posisi server (tiada lerp dari bucu).
+		if not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id]):
+			_posisi_sasaran[id] = pos
 			_spawn_pemain_jauh(id, pos)
+		else:
+			_posisi_sasaran[id] = pos
 	for id in _pemain_jauh.keys():
 		if not masih_ada.has(id):
 			_buang_pemain_jauh(id)
@@ -73,11 +114,14 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	pemain.name = "PemainJauh_%s" % id
 	pemain.set_meta("local", false)
 	pemain.set_meta("id_jauh", id)
-	pemain.position = pos
 	var ysort := get_parent().get_node_or_null("Y_Sort_Container")
 	if ysort == null:
 		ysort = get_parent()
+	# Tambah ke pokok dahulu, kemudian set posisi global supaya tiada
+	# pergerakan palsu dari (0,0) (bucu kiri skrin) ke lokasi server.
+	pemain.position = Vector2.ZERO
 	ysort.add_child(pemain)
+	pemain.global_position = pos
 	# Pemain jauh bukan pemain tempatan: jangan kongsi kumpulan Player.
 	if pemain.is_in_group("Player"):
 		pemain.remove_from_group("Player")
@@ -85,6 +129,80 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	if kamera != null:
 		kamera.queue_free()
 	_pemain_jauh[id] = pemain
+	_kemas_kini_state_jauh(id, pemain)
+	_putar_pemain_jauh(id, pemain)
+
+## Samakan state visual pemain jauh dengan state daripada server.
+func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
+	var sm = nod.get_node_or_null("StateMachine")
+	if sm == null:
+		return
+	var nama_state := "angkasa" if str(_state_jauh.get(id, "base")) == "angkasa" else "base"
+	var nama_nod := "AngkasaState" if nama_state == "angkasa" else "BaseState"
+	var semasa = sm.get("state_sekarang")
+	if semasa == null or str(semasa.name) != nama_nod:
+		var state_baru = sm.get_node_or_null(nama_nod)
+		if state_baru != null:
+			sm.call("tukar_state", state_baru)
+	# Posisi pemain jauh diurus MultiplayerWorld; jangan biar fizik state
+	# (terutama AngkasaState) tarik dia balik ke posisi spawn.
+	sm.set_physics_process(false)
+
+## Putar sprite pemain jauh ikut orientasi yang dihantar pemain asal.
+func _putar_pemain_jauh(id: String, nod: Node2D) -> void:
+	var r: Dictionary = _putaran_jauh.get(id, {})
+	if r.is_empty():
+		return
+	var rot_visual: float = float(r.get("rot_visual", nod.rotation))
+	nod.rotation = float(r.get("rot", nod.rotation))
+	if _state_jauh.get(id, "base") == "angkasa":
+		var angkasa := nod.get_node_or_null("SpriteAngkasa") as Node2D
+		if angkasa != null:
+			angkasa.rotation = rot_visual
+	else:
+		var base := nod.get_node_or_null("SpriteBase") as Node2D
+		if base != null:
+			base.rotation = rot_visual
+		# BaseState memutar CollisionShape2D bersama sprite; samakan supaya
+		# pemain jauh tidak nampak kaku pada satu arah.
+		var kolider := nod.get_node_or_null("CollisionShape2D") as Node2D
+		if kolider != null:
+			kolider.rotation = rot_visual
+
+func _on_kesan_update(data: Dictionary) -> void:
+	if str(data.get("kesan", "")) != "gate":
+		return
+	var id := str(data.get("id", ""))
+	if id == "" or id == NetworkManager.user_id:
+		return
+	var pos_lama := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var pos_baru := Vector2(float(data.get("nx", 0.0)), float(data.get("ny", 0.0)))
+	_main_kesan_gate(pos_lama, false)
+	_main_kesan_gate(pos_baru, true)
+	var nod = _pemain_jauh.get(id)
+	if nod == null or not is_instance_valid(nod):
+		return
+	_posisi_sasaran[id] = pos_baru
+	nod.global_position = pos_baru
+	_kelip_badan_jauh(nod)
+
+func _main_kesan_gate(pada: Vector2, muncul: bool) -> void:
+	var kesan := KESAN_TELEPORT.new() as Node2D
+	if kesan == null:
+		return
+	kesan.muncul = muncul
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	induk.add_child(kesan)
+	kesan.global_position = pada
+
+func _kelip_badan_jauh(nod: Node2D) -> void:
+	var asal: Color = nod.modulate
+	nod.modulate = Color(2.0, 2.0, 2.0, 0.35)
+	var tw := nod.create_tween()
+	tw.tween_property(nod, "modulate", Color(2.0, 2.0, 2.0, 1.0), 0.12)
+	tw.tween_property(nod, "modulate", asal, 0.2)
 
 func _buang_pemain_jauh(id: String) -> void:
 	var nod = _pemain_jauh.get(id)
@@ -92,6 +210,8 @@ func _buang_pemain_jauh(id: String) -> void:
 		nod.queue_free()
 	_pemain_jauh.erase(id)
 	_posisi_sasaran.erase(id)
+	_state_jauh.erase(id)
+	_putaran_jauh.erase(id)
 
 func _on_dunia_update(data: Dictionary) -> void:
 	var senarai = data.get("meteorit", [])
