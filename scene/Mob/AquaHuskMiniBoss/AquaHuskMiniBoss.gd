@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+
 # ==========================================================
 # AQUA HUSK MINI BOSS - penjaga TheAquaHusk (starting zone)
 #
@@ -330,6 +332,9 @@ func _mati() -> void:
 
 	print("AquaHuskMiniBoss: tumbang, respawn dalam ", respawn_time, "s")
 
+	# Tinggalkan mayat boleh lombong (item tidak terus masuk inventori).
+	_tinggalkan_mayat()
+
 	if sprite:
 		var tw := create_tween()
 		tw.set_parallel(true)
@@ -350,6 +355,24 @@ func _mati() -> void:
 
 	# Muncul semula di titik asal yang SAMA
 	_sedia_hidup(false)
+
+## Cipta mayat boleh lombong di kedudukan kematian boss. Mayat guna tekstur
+## dan saiz sprite boss, dan boleh dilombong pemain atau gerudi Mining Ship.
+func _tinggalkan_mayat() -> void:
+	var ibu := get_parent()
+	if ibu == null or MAYAT_HUSK == null:
+		return
+	var mayat = MAYAT_HUSK.instantiate()
+	if mayat == null:
+		return
+	mayat.jumlah_harvest = maxi(max_hp, 1)
+	ibu.add_child(mayat)
+	if mayat is Node2D:
+		(mayat as Node2D).global_position = global_position
+		(mayat as Node2D).global_rotation = global_rotation
+	if sprite and mayat.has_method("guna_rupa"):
+		mayat.guna_rupa(sprite, skala_asas)
+
 
 func _sedia_hidup(pertama_kali: bool) -> void:
 	sedang_mati = false

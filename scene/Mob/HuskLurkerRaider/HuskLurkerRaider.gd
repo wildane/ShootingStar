@@ -5,7 +5,8 @@ extends "res://scene/Mob/HuskLurker/HuskLurker.gd"
 #
 # Sama seperti HuskLurker biasa (stat, AI, lendir) tetapi:
 #   - badan hijau, lendir kuning (aset berasingan)
-#   - mati tidak menjatuhkan apa-apa (scene tiada DropComponent)
+#   - mati meninggalkan mayat boleh lombong (sama macam husk biasa); item
+#     tidak terus masuk ke inventori pemain
 #   - masa muncul: animasi teleport (sama seperti pintu) + bunyi
 #     teleport, kemudian baru badan kelihatan dan mula bergerak
 # ==========================================================

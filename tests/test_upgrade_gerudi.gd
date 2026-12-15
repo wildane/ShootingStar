@@ -79,6 +79,15 @@ func _mob_mati(mob: Node) -> bool:
 	return _hp_mob(mob) <= 0
 
 
+## Pindahkan semua mayat (kecuali mayat ujian asal) jauh dari gerudi supaya
+## mayat baharu daripada mob yang mati tidak mengganggu ketukan seterusnya.
+func _jauhkan_mayat(kecuali: Node = null) -> void:
+	for m in get_tree().get_nodes_in_group("Mayat"):
+		if m == kecuali or not (m is Node2D) or not is_instance_valid(m):
+			continue
+		(m as Node2D).global_position = Vector2(1400.0, 1400.0)
+
+
 func _tekan_tab(kilang: Node, indeks: int) -> void:
 	var butang: Array = kilang.get("_butang_tab")
 	(butang[indeks] as Button).pressed.emit()
@@ -376,14 +385,12 @@ func _jalan() -> void:
 	_tetapkan_husk(husk, Vector2(0.0, -29.0), 5)
 	await get_tree().process_frame
 	_lombong(kapal, 0.6)
-	_semak(int(husk.get("hp")) == 4 and kapal.get("_sasaran_lombong") == husk,
-		"g5: selepas upgrade gerudi cedera husk pada jarak sentuh (HP 5 -> %d)" % int(husk.get("hp")))
+	_semak(int(husk.get("hp")) == 2 and kapal.get("_sasaran_lombong") == husk,
+		"g5: selepas upgrade gerudi cedera husk 3 damage pada jarak sentuh (HP 5 -> %d)" % int(husk.get("hp")))
 	_lombong(kapal, 0.6)
-	_semak(int(husk.get("hp")) == 3,
-		"g5b: damage berterusan semasa gerudi bersentuhan (HP -> %d)" % int(husk.get("hp")))
-	_lombong(kapal, 2.0)
-	_semak(_mob_mati(husk), "g5c: husk mati bila HP habis (HP %d)" % int(husk.get("hp")))
+	_semak(_mob_mati(husk), "g5b: ketukan kedua habiskan HP husk (HP %d)" % int(husk.get("hp")))
 	husk.global_position = Vector2(900.0, 900.0)
+	_jauhkan_mayat(mayat)
 
 	# Setiap jenis mob lain: HP berkurang berulang dan akhirnya mati.
 	var semua_mati: bool = true
@@ -402,6 +409,7 @@ func _jalan() -> void:
 		if hp_selepas_satu >= hp_awal_mob or not mati:
 			semua_mati = false
 		mob.global_position = Vector2(900.0, 900.0)
+		_jauhkan_mayat(mayat)
 		await get_tree().process_frame
 		_lombong(kapal, 0.2)
 	_semak(semua_mati, "g5d: raider, lebah, piranha, putterfish dan bos cedera berulang lalu mati")

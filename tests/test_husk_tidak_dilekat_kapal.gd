@@ -5,8 +5,8 @@ extends Node2D
 #     terhalang pada husk dan tidak boleh menembusinya.
 #   - Pemain berjalan ke arah husk juga terhalang dan tidak tembus.
 #   - Kedudukan husk tidak berubah langsung selepas perlanggaran.
-#   - Husk masih boleh diserang peluru, masih mati dan menjatuhkan item, dan
-#     masih bergerak sendiri (AI merayau).
+#   - Husk masih boleh diserang peluru, mati meninggalkan mayat boleh lombong
+#     (item tidak terus masuk inventori), dan masih bergerak sendiri (AI merayau).
 
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const KAPAL := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
@@ -228,7 +228,7 @@ func _jalan() -> void:
 	_semak(husk_s.collision_layer == 128,
 		"Badan husk kekal pada lapisan 128 untuk peluru")
 
-	# 4) Husk masih boleh diserang peluru, mati, dan jatuh item.
+	# 4) Husk masih boleh diserang peluru, mati, dan meninggalkan mayat.
 	var hp_awal: int = int(husk_s.hp)
 	var peluru: Area2D = PELURU.instantiate()
 	peluru.set("arah", Vector2.RIGHT)
@@ -253,8 +253,14 @@ func _jalan() -> void:
 	_semak(not is_instance_valid(husk_s), "Husk hilang selepas mati")
 	if inv != null and inv.has_method("bilangan_item"):
 		var item_akhir: int = int(inv.call("bilangan_item", "item_0008"))
-		_semak(item_akhir == item_awal + 1,
-			"Husk masih jatuh item Husk Slime (bilangan %d -> %d)" % [item_awal, item_akhir])
+		_semak(item_akhir == item_awal,
+			"Husk tidak lagi drop terus ke inventori (bilangan %d -> %d)" % [item_awal, item_akhir])
+	var mayat_husk: Array = []
+	for m in get_tree().get_nodes_in_group("Mayat"):
+		if m != null and is_instance_valid(m) and (m as Node).is_inside_tree():
+			mayat_husk.append(m)
+	_semak(mayat_husk.size() >= 1,
+		"Husk mati meninggalkan mayat boleh lombong (%d mayat)" % mayat_husk.size())
 
 	# 5) Husk masih bergerak sendiri (AI merayau) tanpa disentuh apa-apa.
 	var husk_m: CharacterBody2D = _buat_husk(akar, Vector2(0.0, 400.0), false)

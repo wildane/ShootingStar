@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+
 # ==========================================================
 # HUSK LURKER - binatang gua TheAquaHusk
 # Merayau perlahan, kejar player bila nampak, tembak lendir dari jauh, lepas tu balik sarang.
@@ -470,10 +472,9 @@ func _mati() -> void:
 	velocity = Vector2.ZERO
 	print("HuskLurker: musnah")
 
-	# Drop 1 Husk Slime (100% chance)
-	var drop := get_node_or_null("DropComponent")
-	if drop != null and drop.has_method("trigger_drop"):
-		drop.trigger_drop()
+	# Tinggalkan mayat yang boleh dilombong; item TIDAK terus masuk ke
+	# inventori pemain. Mayat guna tekstur mob ini (husk, raider, dll.).
+	_tinggalkan_mayat()
 
 	if sprite:
 		var tw := create_tween()
@@ -482,3 +483,21 @@ func _mati() -> void:
 		tw.tween_property(sprite, "scale", Vector2(0.4, 0.4), 0.45)
 	await get_tree().create_timer(0.45).timeout
 	queue_free()
+
+
+## Cipta mayat boleh lombong di kedudukan kematian. Mayat mewarisi tekstur
+## dan saiz sprite mob, dan boleh dilombong pemain atau gerudi Mining Ship.
+func _tinggalkan_mayat() -> void:
+	var ibu := get_parent()
+	if ibu == null or MAYAT_HUSK == null:
+		return
+	var mayat = MAYAT_HUSK.instantiate()
+	if mayat == null:
+		return
+	mayat.jumlah_harvest = maxi(max_hp, 1)
+	ibu.add_child(mayat)
+	if mayat is Node2D:
+		(mayat as Node2D).global_position = global_position
+		(mayat as Node2D).global_rotation = global_rotation
+	if sprite and mayat.has_method("guna_rupa"):
+		mayat.guna_rupa(sprite, skala_asas)

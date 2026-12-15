@@ -82,22 +82,22 @@ func _jalan() -> void:
 	kapal.set("_dipandu", true)
 	kapal.set("_alat_aktif", true)
 	kapal.call("pasang_upgrade_gerudi")
-	var husk: CharacterBody2D = _buat_husk(Vector2(0.0, -19.0), 5)
+	var husk: CharacterBody2D = _buat_husk(Vector2(0.0, -19.0), 10)
 	await get_tree().process_frame
 
-	_semak(_bilangan_teks("1") == 0 and husk.get_node_or_null(DamageNumber.NAMA_NODE_HP) == null,
+	_semak(_bilangan_teks("3") == 0 and husk.get_node_or_null(DamageNumber.NAMA_NODE_HP) == null,
 		"d0: sebelum cedera tiada teks damage dan tiada bar HP")
 
-	# Ketukan pertama: HP 5 -> 4, teks "1" keluar, bar HP muncul 4/5.
+	# Ketukan pertama: HP 10 -> 7, teks "3" keluar, bar HP muncul 7/10.
 	_lombong(kapal, 0.6)
-	_semak(int(husk.get("hp")) == 4 and _bilangan_teks("1") == 1,
-		"d1: ketukan gerudi papar teks damage 1 (HP %d, teks %s)"
+	_semak(int(husk.get("hp")) == 7 and _bilangan_teks("3") == 1,
+		"d1: ketukan gerudi papar teks damage 3 (HP %d, teks %s)"
 		% [int(husk.get("hp")), str(_teks_damage())])
 	var penunjuk: Node = husk.get_node_or_null(DamageNumber.NAMA_NODE_HP)
 	var bar: HpBar = penunjuk.get_node_or_null("BarHp") if penunjuk != null else null
-	_semak(penunjuk != null and bar != null and bar._teks.text == "4/5"
-		and absf(bar._nisbah_semasa - 0.8) <= 0.01,
-		"d2: bar HP muncul di atas husk dan tunjuk 4/5")
+	_semak(penunjuk != null and bar != null and bar._teks.text == "7/10"
+		and absf(bar._nisbah_semasa - 0.7) <= 0.01,
+		"d2: bar HP muncul di atas husk dan tunjuk 7/10")
 
 	# Bar ikut mob bergerak.
 	husk.global_position = Vector2(120.0, -50.0)
@@ -110,14 +110,14 @@ func _jalan() -> void:
 	husk.global_position = Vector2(0.0, -19.0)
 	await get_tree().process_frame
 
-	# Ketukan kedua: HP 4 -> 3, bar turun ke 3/5, teks damage baharu keluar.
+	# Ketukan kedua: HP 7 -> 4, bar turun ke 4/10, teks damage baharu keluar.
 	_lombong(kapal, 0.6)
-	_semak(int(husk.get("hp")) == 3 and _bilangan_teks("1") >= 2,
+	_semak(int(husk.get("hp")) == 4 and _bilangan_teks("3") >= 2,
 		"d4: ketukan kedua papar teks damage lagi (HP %d, teks %s)"
 		% [int(husk.get("hp")), str(_teks_damage())])
-	_semak(is_instance_valid(penunjuk) and bar._teks.text == "3/5"
-		and absf(bar._nisbah_semasa - 0.6) <= 0.01,
-		"d5: bar HP turun ke 3/5 bila HP berkurang")
+	_semak(is_instance_valid(penunjuk) and bar._teks.text == "4/10"
+		and absf(bar._nisbah_semasa - 0.4) <= 0.01,
+		"d5: bar HP turun ke 4/10 bila HP berkurang")
 
 	# Teruskan sampai husk mati: bar HP hilang.
 	_lombong(kapal, 2.5)

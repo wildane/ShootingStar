@@ -221,8 +221,13 @@ class GerudiBerputar:
 ## Selang antara dua ketukan gerudi (saat). Satu ketukan = satu popup "+1"
 ## dan satu drop. 0.5 saat = dua popup sesaat.
 @export var sela_lombong: float = 0.5
-## HP objek yang ditolak setiap ketukan.
+## HP objek lombong yang ditolak setiap ketukan. Kekal 1 untuk meteorit dan
+## objek mineable lain; nilai ini TIDAK dipakai untuk mob hidup.
 @export var kerosakan_lombong: int = 1
+## Damage kepada MOB HIDUP setiap ketukan gerudi selepas upgrade. Kadar
+## ketukan kekal `sela_lombong` (0.5 saat). Berasingan daripada
+## `kerosakan_lombong` supaya kadar melombong objek tidak berubah.
+@export var kerosakan_mob: int = 3
 
 ## True selepas upgrade Reinforced Drill dibeli di Space Factory. Kekal
 ## melalui simpanan; hilang bila kapal musnah (HP 0) atau discrap.
@@ -773,7 +778,7 @@ func _ketuk_sasaran() -> void:
 			_masa_lombong = 0.0
 			return
 		_serang_mob(sasaran)
-		DamageNumber.tunjuk(sasaran, sasaran.global_position, float(kerosakan_lombong))
+		DamageNumber.tunjuk(sasaran, sasaran.global_position, float(kerosakan_mob))
 		var masih_hidup: bool = _adalah_mob_hidup(sasaran)
 		if masih_hidup:
 			var hp_mob: Vector2i = _hp_dan_maks_mob(sasaran)
@@ -823,7 +828,7 @@ func _hp_dan_maks_mob(mob: Node) -> Vector2i:
 
 ## Serang satu mob hidup dengan satu ketukan gerudi.
 func _serang_mob(mob: Node2D) -> void:
-	var damage: float = float(kerosakan_lombong)
+	var damage: float = float(kerosakan_mob)
 	if mob.has_method("take_damage"):
 		mob.call("take_damage", damage)
 		return
