@@ -859,6 +859,12 @@ func _pilih_bp(indeks: int) -> void:
 	_pilih_tab(indeks)
 
 
+## Titik dunia berada di dalam bangunan kilang?
+func ada_di_dalam(titik: Vector2) -> bool:
+	var separuh: float = SAIZ_DEWAN * 0.5
+	var tengah: Vector2 = to_global(Vector2.ZERO)
+	return Rect2(tengah - Vector2(separuh, separuh), Vector2(SAIZ_DEWAN, SAIZ_DEWAN)).has_point(titik)
+
 ## Kapal tunggal yang berada di dalam bangunan kilang. Pulangkan null bila
 ## tiada kapal atau lebih daripada satu kapal (tiada kapal dikesan).
 func _kapal_tunggal_dalam_kilang() -> Node2D:

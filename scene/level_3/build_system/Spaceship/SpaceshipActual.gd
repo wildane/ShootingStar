@@ -168,6 +168,8 @@ const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.p
 ## Sprite kapal rosak: lubang, retak, asap dan api kecil. Digunakan bila HP 0.
 const TEKSTUR_ROSAK := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual_rosak.png")
 const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
+## Animasi scrap kapal musnah, sama gaya dengan kerja nyahbina dinding/perabot.
+const ANIMASI_SCRAP := preload("res://scene/level_3/build_system/AnimasiScrap.gd")
 
 @export_group("Pergerakan Kapal")
 @export var kelajuan: float = 120.0
@@ -269,6 +271,8 @@ var _lapis: CanvasLayer = null
 var _lapisan_pemain: int = -1
 var _mask_pemain: int = -1
 var _butang_board: Button = null
+## Butang Scrap di kedudukan butang Board, hanya untuk kapal musnah di luar kilang.
+var _butang_scrap: Button = null
 var _butang_railgun: Button = null
 ## Butang inventori kapal: muncul hanya semasa memandu, di bawah butang Exit.
 var _butang_inventori: Button = null
@@ -304,6 +308,8 @@ const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
 ## Ikon butang inventori kapal: kotak berjejari cyan, gaya sama dengan ikon
 ## board/unboard.
 const IKON_INVENTORI: Texture2D = preload("res://scene/ui/ship_inventory_icon.svg")
+## Ikon butang Scrap: PNG generik kapal pecah merah + glow merah (semua kapal).
+const IKON_SCRAP: Texture2D = preload("res://scene/ui/ikon_kapal_scrap_merah.png")
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 ## Panel inventori kapal guna saiz panel Storage (264 x 472 px).
 const SAIZ_PANEL_INVENTORI := Vector2(264.0, 472.0)
@@ -316,6 +322,7 @@ const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
 const WARNA_INVENTORI := Color(0.37, 0.83, 1.0)
+const WARNA_SCRAP := Color(1.0, 0.27, 0.27, 1.0)
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
 ## Saiz ikon HP/tenaga pada skrin (px), sama dengan kotak ikon butang lain.
@@ -336,6 +343,10 @@ var _rosak: bool = false
 var _masa_rehat: float = 0.0
 ## Keadaan rosak terakhir yang dilukis pada butang (untuk kemas kini UI).
 var _ui_rosak: bool = false
+## Kapal berada di dalam bangunan Space Factory (untuk butang Scrap).
+var _ui_dalam_kilang: bool = false
+## true semasa animasi scrap berjalan.
+var _sedang_scrap: bool = false
 var _baris_hp: Control = null
 var _label_hp: Label = null
 var _baris_tenaga: Control = null
@@ -497,6 +508,15 @@ func _bina_butang_sisi() -> void:
 	_butang_board.pressed.connect(_togol_board)
 	kolum.add_child(_butang_board)
 
+	# Butang Scrap: kedudukan sama seperti butang Board (atas lajur kanan),
+	# hanya kelihatan untuk kapal musnah di luar Space Factory.
+	_butang_scrap = _buat_butang("ButangScrap", IKON_SCRAP)
+	_butang_scrap.tooltip_text = "Scrap"
+	_butang_scrap.visible = false
+	_butang_scrap.disabled = true
+	_butang_scrap.pressed.connect(_on_scrap)
+	kolum.add_child(_butang_scrap)
+
 	# Inventori kapal: betul-betul DI BAWAH butang Exit semasa memandu.
 	_butang_inventori = _buat_butang("ButangInventori", IKON_INVENTORI)
 	_butang_inventori.tooltip_text = "Ship Inventory"
@@ -610,6 +630,7 @@ func _segarkan_butang() -> void:
 	_ui_railgun = _railgun_aktif
 	_ui_rosak = _rosak
 	_ui_dalam_lain = _pemain_dalam_kapal_lain()
+	_ui_dalam_kilang = _dalam_kilang()
 	if _butang_board != null and is_instance_valid(_butang_board):
 		if _rosak:
 			# Kapal rosak: tiada butang repair pada kapal. Kapal hanya boleh
@@ -635,6 +656,15 @@ func _segarkan_butang() -> void:
 			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true,
 				JIDAR_IKON_BUTANG)
 			_butang_board.disabled = false
+	if _butang_scrap != null and is_instance_valid(_butang_scrap):
+		var boleh_scrap: bool = _rosak and not _sedang_scrap and _ui_dekat \
+			and _ui_terdekat and not _pemain_dalam_kapal_lain() and not _ui_dalam_kilang
+		_butang_scrap.visible = boleh_scrap
+		_butang_scrap.disabled = not boleh_scrap
+		if boleh_scrap:
+			_butang_scrap.icon = IKON_SCRAP
+			_butang_scrap.tooltip_text = "Scrap"
+			_letak_gaya(_butang_scrap, WARNA_SCRAP, true, JIDAR_IKON_BUTANG)
 	if _butang_inventori != null and is_instance_valid(_butang_inventori):
 		_butang_inventori.visible = _dipandu and not _rosak
 		_letak_gaya(_butang_inventori, WARNA_INVENTORI, true)
@@ -888,6 +918,70 @@ func _togol_board() -> void:
 		_naik()
 
 # ----------------------------------------------------------
+# SCRAP KAPAL MUSNAH (HANYA DI LUAR SPACE FACTORY)
+# ----------------------------------------------------------
+## Kapal berada di dalam bangunan Space Factory? Guna sempadan bangunan yang
+## sama dengan pengesanan Repair di SpaceFactoryActual.
+func _dalam_kilang() -> bool:
+	if not is_inside_tree():
+		return false
+	for kilang in get_tree().get_nodes_in_group("SpaceFactory"):
+		if kilang == null or not is_instance_valid(kilang):
+			continue
+		if kilang.has_method("ada_di_dalam"):
+			if bool(kilang.call("ada_di_dalam", global_position)):
+				return true
+		elif kilang is Node2D:
+			var separuh: float = 64.0
+			var kotak := Rect2((kilang as Node2D).global_position - Vector2(separuh, separuh),
+				Vector2(separuh * 2.0, separuh * 2.0))
+			if kotak.has_point(global_position):
+				return true
+	return false
+
+## Kos bina asal kapal (dipakai untuk 10% pulangan bahan scrap).
+func kos_bina() -> Array:
+	return [
+		{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "diperlukan": 25},
+		{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "diperlukan": 10},
+	]
+
+## Tekan butang Scrap: mula animasi demolish; kapal hilang dan bahan
+## dipulangkan hanya pada penghujung animasi (_selesai_scrap).
+func _on_scrap() -> void:
+	if not _rosak or _sedang_scrap:
+		return
+	if not _dekat_pemain() or _pemain_dalam_kapal_lain():
+		return
+	if _dalam_kilang():
+		_segarkan_butang()
+		return
+	_sedang_scrap = true
+	_segarkan_butang()
+	var animasi = ANIMASI_SCRAP.new()
+	animasi.name = "AnimasiScrap"
+	animasi.position = Vector2(0.0, -22.0)
+	add_child(animasi)
+	animasi.selesai.connect(_selesai_scrap)
+
+## Scrap siap: pulangkan 10% bahan binaan asal (bundarkan ke bawah), kemudian
+## buang kapal. Guna BahanBinaan.pulangkan_senarai, cara yang sama dengan
+## pulangan bahan demolish/batal hologram.
+func _selesai_scrap() -> void:
+	_sedang_scrap = false
+	var senarai: Array = []
+	for data in kos_bina():
+		var asal: int = int(data.get("diperlukan", 0))
+		var banyak: int = int(floor(float(asal * 10) / 100.0))
+		if banyak <= 0:
+			continue
+		var salinan: Dictionary = (data as Dictionary).duplicate()
+		salinan["diperlukan"] = banyak
+		senarai.append(salinan)
+	BahanBinaan.pulangkan_senarai(self, senarai, global_position + Vector2(0.0, -10.0))
+	queue_free()
+
+# ----------------------------------------------------------
 # BAIKI KAPAL (HANYA MELALUI SPACE FACTORY)
 # ----------------------------------------------------------
 ## ID blueprint kapal ini. Kapal lombong menukar nilai ini kepada "kapal_lombong".
@@ -937,9 +1031,11 @@ func _process(_delta: float) -> void:
 	# (pemain berjalan antara dua kapal), jadi ia juga disemak setiap bingkai.
 	var terdekat: bool = dekat and _kapal_terdekat()
 	var dalam_lain: bool = _pemain_dalam_kapal_lain()
+	var dalam_kilang: bool = _dalam_kilang()
 	if dekat != _ui_dekat or terdekat != _ui_terdekat \
 			or _dipandu != _ui_dipandu or _senjata_ui_berubah() \
-			or _rosak != _ui_rosak or dalam_lain != _ui_dalam_lain:
+			or _rosak != _ui_rosak or dalam_lain != _ui_dalam_lain \
+			or dalam_kilang != _ui_dalam_kilang:
 		_segarkan_butang()
 
 ## Kapal sedang dipandu? Musuh guna ini untuk tahu kapal ialah sasaran.

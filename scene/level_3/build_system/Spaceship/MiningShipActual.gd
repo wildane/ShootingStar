@@ -236,6 +236,14 @@ func jenis_kapal() -> String:
 	return "kapal_lombong"
 
 
+func kos_bina() -> Array:
+	return [
+		{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "diperlukan": 20},
+		{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "diperlukan": 12},
+		{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn", "diperlukan": 4},
+	]
+
+
 func _tekstur_kapal() -> Texture2D:
 	return TEKSTUR_LOMBONG
 
