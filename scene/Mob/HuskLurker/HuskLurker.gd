@@ -70,6 +70,11 @@ var timer_hilang_pandangan: float = 0.0
 var mask_asal: int = 3
 var sedang_tembus: bool = false
 
+# Badan (kapal dan pemain) yang husk tidak boleh berlanggar dengannya.
+# Tanpa ini, kapal/pemain yang bergerak menyentuh husk akan menolak atau
+# menyeret husk bersama-sama.
+var _dikecualikan: Array[Node] = []
+
 # Pergerakan licin (anti-tersentak)
 var arah_sasaran: Vector2 = Vector2.RIGHT
 var kelajuan_semasa: float = 0.0
@@ -104,6 +109,8 @@ func _tetapkan_rumah() -> void:
 func _physics_process(delta: float) -> void:
 	if sedang_mati:
 		return
+
+	_kemas_kini_pengecualian()
 
 	if cooldown_lendir > 0.0:
 		cooldown_lendir -= delta
@@ -295,6 +302,42 @@ func _set_tembus(aktif: bool) -> void:
 	# Semasa menembus dinding, player mesti kekal menghalang: layer 1 sahaja.
 	collision_mask = 1 if aktif else mask_asal
 
+# Husk tidak boleh berlanggar dengan kapal atau pemain, jadi mereka tidak
+# dapat menolak atau menyeret husk. Pengecualian dipasang dua hala supaya
+# kapal/pemain juga tidak tersekat pada husk. Badan baharu (kapal dibina
+# kemudian atau pemain yang muncul) terus dikecualikan pada bingkai berikutnya.
+func _kemas_kini_pengecualian() -> void:
+	var masih_sah: Array[Node] = []
+	for nod in _dikecualikan:
+		if is_instance_valid(nod) and nod is PhysicsBody2D:
+			masih_sah.append(nod)
+	_dikecualikan = masih_sah
+
+	var calon: Array[Node] = []
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		calon.append(kapal)
+	var pemain := get_tree().get_first_node_in_group("Player")
+	if pemain != null:
+		calon.append(pemain)
+	for nod in calon:
+		if not (nod is PhysicsBody2D) or not is_instance_valid(nod):
+			continue
+		if nod == self or _dikecualikan.has(nod):
+			continue
+		_dikecualikan.append(nod)
+		add_collision_exception_with(nod)
+		(nod as PhysicsBody2D).add_collision_exception_with(self)
+
+# RID semua kapal dalam scene. Kapal berada pada lapisan dinding (2), jadi
+# kapal mesti dikecualikan daripada semakan dinding: husk yang dilanggar
+# kapal tidak boleh dianggap "dalam dinding".
+func _rid_kapal() -> Array[RID]:
+	var senarai: Array[RID] = []
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if is_instance_valid(kapal) and kapal is CollisionObject2D:
+			senarai.append((kapal as CollisionObject2D).get_rid())
+	return senarai
+
 func _buat_query_dinding(pos: Vector2) -> PhysicsShapeQueryParameters2D:
 	var bentuk := CircleShape2D.new()
 	bentuk.radius = 8.0
@@ -302,7 +345,9 @@ func _buat_query_dinding(pos: Vector2) -> PhysicsShapeQueryParameters2D:
 	query.shape = bentuk
 	query.transform = Transform2D(0.0, pos)
 	query.collision_mask = 2  # Layer dinding
-	query.exclude = [get_rid()]
+	var kecuali: Array[RID] = [get_rid()]
+	kecuali.append_array(_rid_kapal())
+	query.exclude = kecuali
 	query.collide_with_areas = false
 	query.collide_with_bodies = true
 	return query

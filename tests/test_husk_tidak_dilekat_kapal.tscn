@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/test_husk_tidak_dilekat_kapal.gd" id="1_uji"]
+
+[node name="UjiHuskTidakDilekatKapal" type="Node2D"]
+script = ExtResource("1_uji")
