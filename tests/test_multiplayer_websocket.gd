@@ -207,6 +207,50 @@ func _uji_dunia_level3() -> void:
 			print("[DEBUG] meteorit %s jarak %.1f srv=%s klien=%s" % [id, jarak_met, pos_srv, pos_klien])
 			semua_ikut = false
 	_semak(semua_ikut, "semua meteorit klien ikut posisi server")
+	# Uji perlombongan disahkan server: HP turun, pecah dan hilang di klien.
+	var id_uji := str(int(senarai_server[0].get("id", 0))) if senarai_server.size() > 0 else "0"
+	var hp_awal := -1
+	for item in senarai_server:
+		if str(int(item.get("id", 0))) == id_uji:
+			hp_awal = int(item.get("hp", 10))
+	var nod_uji = bekas_met.get_node_or_null("MeteoritServer_%s" % id_uji) if bekas_met != null else null
+	_semak(nod_uji != null and hp_awal > 0, "meteorit ujian ada (id %s, hp %d)" % [id_uji, hp_awal])
+	if nod_uji != null and hp_awal > 0:
+		(nod_uji as Node).call("take_damage")
+		await _tunggu(350)
+		var hp_server := -1
+		akhir = Time.get_ticks_msec() + 2000
+		while Time.get_ticks_msec() < akhir and hp_server < 0:
+			lain.poll()
+			while lain.get_available_packet_count() > 0:
+				var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+				if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
+					for item in d.get("meteorit", []):
+						if str(int(item.get("id", 0))) == id_uji:
+							hp_server = int(item.get("hp", -1))
+			await get_tree().process_frame
+		_semak(hp_server == hp_awal - 1, "server turunkan HP meteorit (%d -> %d)" % [hp_awal, hp_server])
+		for i in max(hp_awal - 1, 0):
+			if is_instance_valid(nod_uji):
+				(nod_uji as Node).call("take_damage")
+			await _tunggu(60)
+		await _tunggu(400)
+		var masih_ada := true
+		akhir = Time.get_ticks_msec() + 2000
+		while Time.get_ticks_msec() < akhir and masih_ada:
+			lain.poll()
+			while lain.get_available_packet_count() > 0:
+				var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+				if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
+					masih_ada = false
+					for item in d.get("meteorit", []):
+						if str(int(item.get("id", 0))) == id_uji:
+							masih_ada = true
+			await get_tree().process_frame
+		_semak(not masih_ada, "server buang meteorit selepas HP habis")
+		await _tunggu(350)
+		var masih_di_klien := bekas_met != null and bekas_met.get_node_or_null("MeteoritServer_%s" % id_uji) != null
+		_semak(not masih_di_klien, "klien buang meteorit yang dimusnahkan server")
 	lain.close()
 	level.queue_free()
 	await _tunggu(100)

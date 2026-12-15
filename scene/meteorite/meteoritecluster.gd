@@ -68,19 +68,20 @@ func _ready() -> void:
 # (StaticBody2D) mesti bergerak pada masa yang sama dengan pemain supaya
 # pengesanan perlanggaran tidak menggunakan posisi lama.
 func _physics_process(delta: float) -> void:
-	# Meteorit cermin daripada server: posisi diurus oleh MultiplayerWorld.
-	if get_meta("dari_server", false):
-		return
-	global_position += direction * speed * delta
-	rotate(rotation_speed * delta)
-	
-	var jarak_dari_pusat = global_position.distance_to(global_center_position)
-	
-	if jarak_dari_pusat > max_radius:
-		global_position = global_center_position + (global_position - global_center_position).normalized() * max_radius
-		direction = (global_center_position - global_position).normalized()
-		direction = (direction + Vector2(randf_range(-0.1, 0.1), randf_range(-0.1, 0.1))).normalized()
+	var cermin: bool = bool(get_meta("dari_server", false))
+	if not cermin:
+		global_position += direction * speed * delta
+		rotate(rotation_speed * delta)
+		
+		var jarak_dari_pusat = global_position.distance_to(global_center_position)
+		
+		if jarak_dari_pusat > max_radius:
+			global_position = global_center_position + (global_position - global_center_position).normalized() * max_radius
+			direction = (global_center_position - global_position).normalized()
+			direction = (direction + Vector2(randf_range(-0.1, 0.1), randf_range(-0.1, 0.1))).normalized()
 
+	# Perlombongan tetap berjalan pada meteorit cermin: HP disahkan oleh
+	# server melalui mesej "lombong".
 	if is_being_mined:
 		_gegar_kuat = maxf(_gegar_kuat, GEGAR_LOMBONG)
 		mine_timer += delta
@@ -138,7 +139,9 @@ func _kilat() -> void:
 		spark_vfx.emitting = true
 		spark_vfx.visible = true
 
-func take_damage() -> void:
+## jatuhkan_item = false dipakai server bila klien yang melombong; klien
+## itu sendiri yang menjatuhkan item secara tempatan.
+func take_damage(jatuhkan_item: bool = true) -> void:
 	hp -= 1
 	jumlah_dilombong += 1
 	print("MELOMBONG -> Baki HP Meteorite: ", hp)
@@ -147,7 +150,10 @@ func take_damage() -> void:
 	_kilat()
 	_gegar_kuat = maxf(_gegar_kuat, GEGAR_KETUKAN)
 	Sfx.mainkan_di("lombong", global_position, -4.0)
-	_jatuhkan_item()
+	if jatuhkan_item:
+		_jatuhkan_item()
+	if get_meta("dari_server", false):
+		NetworkManager.send({"type": "lombong", "id": int(get_meta("id_server", 0))})
 	
 	if hp <= 0:
 		destroy()

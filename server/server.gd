@@ -107,6 +107,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 		"nama":
 			if _klien.has(id):
 				_klien[id]["nama"] = str(data.get("nama", ""))
+		"lombong":
+			_lombong_meteorit(int(data.get("id", 0)))
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -162,6 +164,24 @@ func _hantar_dunia() -> void:
 	for id in _klien.keys():
 		if _klien[id]["siap"]:
 			_hantar(id, data)
+
+## Klien melombong meteorit: server yang tentukan HP, pecah dan respawn.
+func _lombong_meteorit(id_met: int) -> void:
+	if _dunia == null or not is_instance_valid(_dunia) or id_met <= 0:
+		return
+	var bekas := _dunia.get_node_or_null("MeteoriteSpawnerContainer")
+	if bekas == null:
+		return
+	for spawner in bekas.get_children():
+		var kandungan := spawner.get_node_or_null("Container")
+		if kandungan == null:
+			continue
+		for m in kandungan.get_children():
+			if not is_instance_valid(m) or m.is_queued_for_deletion():
+				continue
+			if int(m.get_meta("id_net", 0)) == id_met:
+				m.call("take_damage", false)
+				return
 
 func _exit_tree() -> void:
 	for id in _klien.keys():
