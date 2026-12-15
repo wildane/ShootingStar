@@ -41,6 +41,8 @@ func _uji_menu() -> void:
 		butang.emit_signal("pressed")
 		await get_tree().process_frame
 		_semak(halaman.visible and not menu.halaman_menu.visible, "tekan Multiplayer buka halaman berasingan")
+		var input_alamat = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputAlamat")
+		_semak(input_alamat != null and input_alamat.text == "ws://shootingstar.ddns.net:8765", "alamat lalai multiplayer ialah ws://shootingstar.ddns.net:8765")
 		menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/Kembali").emit_signal("pressed")
 		await get_tree().process_frame
 		_semak(menu.halaman_menu.visible and not halaman.visible, "tekan Back balik ke menu utama")

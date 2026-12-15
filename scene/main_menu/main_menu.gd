@@ -6,6 +6,9 @@ extends CanvasLayer
 @export var scene_sasaran: PackedScene
 @export var tempoh_fade: float = 0.8
 
+## Alamat lalai multiplayer. Tekan Multiplayer terus cuba bersambung ke sini.
+const ALAMAT_MULTIPLAYER_LALAI := "ws://shootingstar.ddns.net:8765"
+
 @onready var halaman_menu: Control = $UIRoot/HalamanMenu
 @onready var halaman_muat: Control = $UIRoot/HalamanMuat
 @onready var senarai_slot: VBoxContainer = $UIRoot/HalamanMuat/Panel/Isi/SenaraiSlot
@@ -312,12 +315,15 @@ func _tunjuk_halaman_multiplayer() -> void:
 	halaman_menu.visible = false
 	halaman_muat.visible = false
 	halaman_multiplayer.visible = true
+	# Terus cuba sambung ke alamat lalai; pengguna boleh ubah alamat jika gagal.
+	input_alamat.text = ALAMAT_MULTIPLAYER_LALAI
+	_on_sambung()
 
 func _on_kembali_multiplayer() -> void:
-	if not NetworkManager.aktif:
-		NetworkManager.putuskan()
+	NetworkManager.putuskan()
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
+	label_status.text = ""
 	halaman_multiplayer.visible = false
 	halaman_menu.visible = true
 
