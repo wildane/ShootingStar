@@ -1099,6 +1099,7 @@ func take_damage(jumlah: float) -> void:
 		return
 	hp = maxf(0.0, hp - maxf(0.0, jumlah))
 	_kilat_kena()
+	DamageNumber.tunjuk(self, global_position, jumlah)
 	_kemas_kini_status()
 	if hp <= 0.0:
 		_rosakkan_kapal()

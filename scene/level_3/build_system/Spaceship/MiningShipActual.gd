@@ -773,8 +773,16 @@ func _ketuk_sasaran() -> void:
 			_masa_lombong = 0.0
 			return
 		_serang_mob(sasaran)
+		DamageNumber.tunjuk(sasaran, sasaran.global_position, float(kerosakan_lombong))
+		var masih_hidup: bool = _adalah_mob_hidup(sasaran)
+		if masih_hidup:
+			var hp_mob: Vector2i = _hp_dan_maks_mob(sasaran)
+			if hp_mob.y > 0:
+				DamageNumber.tunjuk_hp(sasaran, hp_mob.x, hp_mob.y)
+		else:
+			DamageNumber.buang_hp(sasaran)
 		Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
-		if not _adalah_mob_hidup(sasaran):
+		if not masih_hidup:
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 		return
@@ -799,6 +807,18 @@ func _ketuk_sasaran() -> void:
 	_sasaran_lombong = null
 	_masa_lombong = 0.0
 	_set_gerudi_aktif(false)
+
+
+## HP semasa dan HP maksimum mob: ambil daripada HealthComponent (Lebah,
+## Piranha, PutterFish) atau terus daripada akar mob (HuskLurker, bos).
+func _hp_dan_maks_mob(mob: Node) -> Vector2i:
+	var sumber: Array = [mob.get_node_or_null("HealthComponent"), mob]
+	for nod in sumber:
+		if nod == null or not is_instance_valid(nod):
+			continue
+		if "hp" in nod and "max_hp" in nod:
+			return Vector2i(int(nod.get("hp")), int(nod.get("max_hp")))
+	return Vector2i(-1, -1)
 
 
 ## Serang satu mob hidup dengan satu ketukan gerudi.

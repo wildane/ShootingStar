@@ -39,7 +39,8 @@ static func tunjuk(dari_node: Node, pos_dunia: Vector2, jumlah: float) -> void:
 		induk = dari_node
 
 	var teks := Label.new()
-	teks.text = str(int(round(jumlah)))
+	var nilai: int = int(round(jumlah))
+	teks.text = str(nilai) if nilai > 0 else "NO DAMAGE"
 
 	var gaya := LabelSettings.new()
 	gaya.font_size = SAIZ_FON
@@ -70,10 +71,27 @@ static func tunjuk(dari_node: Node, pos_dunia: Vector2, jumlah: float) -> void:
 	tw.tween_callback(nombor.queue_free)
 
 ## Papar/kemas kini label HP (contoh: 3/4) di atas musuh. Hilang jika tiada damage baharu.
+## Buang bar HP serta-merta (contoh: mob mati).
+static func buang_hp(musuh: Node) -> void:
+	if musuh == null or not is_instance_valid(musuh):
+		return
+	var penunjuk: Node = musuh.get_node_or_null(NAMA_NODE_HP)
+	if penunjuk == null or not is_instance_valid(penunjuk):
+		return
+	if penunjuk.has_meta("tween_hp"):
+		var tw_lama = penunjuk.get_meta("tween_hp")
+		if tw_lama is Tween and is_instance_valid(tw_lama):
+			tw_lama.kill()
+		penunjuk.remove_meta("tween_hp")
+	penunjuk.queue_free()
+
 static func tunjuk_hp(musuh: Node, hp_sekarang: int, hp_maks: int) -> void:
 	if not is_instance_valid(musuh):
 		return
 	if hp_maks <= 0:
+		return
+	if hp_sekarang <= 0:
+		buang_hp(musuh)
 		return
 
 	var penunjuk: DamageNumber = musuh.get_node_or_null(NAMA_NODE_HP)
