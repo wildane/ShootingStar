@@ -10,8 +10,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	target_pos = global_position
 	
-	# Aktifkan kamera tempatan secara terus untuk ujian
-	if camera:
+	# Aktifkan kamera hanya untuk pemain tempatan (bukan pemain jauh).
+	if camera and get_meta("local", true):
 		camera.make_current()
 		camera.enabled = true
 

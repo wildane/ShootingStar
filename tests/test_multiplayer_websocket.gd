@@ -1,0 +1,170 @@
+extends Node
+
+## Ujian headless: butang Multiplayer dalam menu dan relay server WebSocket.
+## Jalankan server dahulu: godot --headless --path . res://server/server.tscn
+
+const URL := "ws://127.0.0.1:8765"
+
+var _lulus := true
+var _init_diterima := false
+
+func _semak(syarat: bool, mesej: String) -> void:
+	if not syarat:
+		_lulus = false
+		print("[GAGAL] ", mesej)
+	else:
+		print("[OK] ", mesej)
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+func _ready() -> void:
+	await _uji_menu()
+	await _uji_dua_klien()
+	await _uji_network_manager()
+	await _uji_dunia_level3()
+	print("LULUS=%s" % _lulus)
+	get_tree().quit(0 if _lulus else 1)
+
+func _uji_menu() -> void:
+	var menu = load("res://scene/main_menu/main_menu.tscn").instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	var butang = menu.get_node_or_null("UIRoot/HalamanMenu/PanelLatar/Kotak/Multiplayer")
+	_semak(butang != null, "butang Multiplayer ada dalam menu utama")
+	var halaman = menu.get_node_or_null("UIRoot/HalamanMultiplayer")
+	_semak(halaman != null and not halaman.visible, "halaman Multiplayer tersembunyi pada mulanya")
+	_semak(menu.get_node_or_null("UIRoot/HalamanMuat") != null, "halaman save single player masih ada")
+	if butang != null:
+		butang.emit_signal("pressed")
+		await get_tree().process_frame
+		_semak(halaman.visible and not menu.halaman_menu.visible, "tekan Multiplayer buka halaman berasingan")
+		menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/Kembali").emit_signal("pressed")
+		await get_tree().process_frame
+		_semak(menu.halaman_menu.visible and not halaman.visible, "tekan Back balik ke menu utama")
+	menu.queue_free()
+	await get_tree().process_frame
+
+func _klien_baru() -> WebSocketPeer:
+	var ws := WebSocketPeer.new()
+	ws.connect_to_url(URL)
+	return ws
+
+func _uji_dua_klien() -> void:
+	var a := _klien_baru()
+	var b := _klien_baru()
+	var akhir := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < akhir:
+		a.poll()
+		b.poll()
+		if a.get_ready_state() == WebSocketPeer.STATE_OPEN and b.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			break
+		await get_tree().process_frame
+	_semak(a.get_ready_state() == WebSocketPeer.STATE_OPEN and b.get_ready_state() == WebSocketPeer.STATE_OPEN, "dua klien bersambung ke server")
+	if a.get_ready_state() != WebSocketPeer.STATE_OPEN or b.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	var id_a := ""
+	var id_b := ""
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and (id_a == "" or id_b == ""):
+		a.poll()
+		b.poll()
+		while a.get_available_packet_count() > 0:
+			var d = JSON.parse_string(a.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "init":
+				id_a = str(d.get("id", ""))
+		while b.get_available_packet_count() > 0:
+			var d = JSON.parse_string(b.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "init":
+				id_b = str(d.get("id", ""))
+		await get_tree().process_frame
+	_semak(id_a != "" and id_b != "" and id_a != id_b, "server hantar init id berbeza (%s, %s)" % [id_a, id_b])
+	a.send_text(JSON.stringify({"type": "pos", "x": 111.0, "y": 222.0}))
+	b.send_text(JSON.stringify({"type": "pos", "x": 333.0, "y": 444.0}))
+	var jumpa := false
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and not jumpa:
+		a.poll()
+		b.poll()
+		while b.get_available_packet_count() > 0:
+			var d = JSON.parse_string(b.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "world":
+				var players: Dictionary = d.get("players", {})
+				if players.has(id_a) and players.has(id_b):
+					var pa: Dictionary = players[id_a]
+					var pb: Dictionary = players[id_b]
+					if is_equal_approx(float(pa.get("x", 0.0)), 111.0) and is_equal_approx(float(pb.get("y", 0.0)), 444.0):
+						jumpa = true
+		await get_tree().process_frame
+	_semak(jumpa, "server siarkan posisi kedua-dua klien")
+	a.close()
+	b.close()
+
+func _on_init_diterima(_d) -> void:
+	_init_diterima = true
+
+func _uji_network_manager() -> void:
+	await _tunggu(100)
+	_init_diterima = false
+	NetworkManager.init_received.connect(_on_init_diterima, CONNECT_ONE_SHOT)
+	var ralat := NetworkManager.connect_server(URL)
+	_semak(ralat == OK, "NetworkManager.connect_server mula sambungan")
+	var akhir := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < akhir and not _init_diterima:
+		await get_tree().process_frame
+	_semak(_init_diterima and NetworkManager.user_id != "", "NetworkManager terima init dan simpan user_id")
+	NetworkManager.putuskan()
+	await _tunggu(100)
+
+func _uji_dunia_level3() -> void:
+	await _tunggu(100)
+	_init_diterima = false
+	NetworkManager.init_received.connect(_on_init_diterima, CONNECT_ONE_SHOT)
+	NetworkManager.connect_server(URL)
+	var akhir := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < akhir and not _init_diterima:
+		await get_tree().process_frame
+	_semak(_init_diterima, "klien dunia multiplayer bersambung")
+	if not _init_diterima:
+		return
+	NetworkManager.aktif = true
+	var level = load("res://scene/level_3/level_3.tscn").instantiate()
+	add_child(level)
+	await _tunggu(500)
+	_semak(level.has_node("MultiplayerWorld"), "MultiplayerWorld dibina dalam level_3")
+	var local = null
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p.get_meta("local", false):
+			local = p
+	_semak(local != null, "pemain tempatan wujud dalam multiplayer")
+	var lain := WebSocketPeer.new()
+	lain.connect_to_url(URL)
+	akhir = Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < akhir and lain.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		lain.poll()
+		await get_tree().process_frame
+	_semak(lain.get_ready_state() == WebSocketPeer.STATE_OPEN, "klien kedua bersambung")
+	lain.send_text(JSON.stringify({"type": "pos", "x": 300.0, "y": 320.0}))
+	var jauh: Node2D = null
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and jauh == null:
+		lain.poll()
+		await get_tree().process_frame
+		for anak in level.get_node("Y_Sort_Container").get_children():
+			if str(anak.name).begins_with("PemainJauh_"):
+				jauh = anak
+	if jauh != null:
+		await _tunggu(400)
+	_semak(jauh != null, "pemain jauh di-spawn dalam level_3")
+	if jauh != null:
+		var jarak := jauh.global_position.distance_to(Vector2(300.0, 320.0))
+		_semak(jarak < 5.0, "posisi pemain jauh ikut server (jarak %.1f)" % jarak)
+		_semak(jauh.get_node_or_null("Camera2D") == null, "pemain jauh tiada kamera")
+		_semak(not jauh.is_in_group("Player"), "pemain jauh bukan dalam kumpulan Player")
+	lain.close()
+	level.queue_free()
+	await _tunggu(100)
+	NetworkManager.putuskan()
+	await _tunggu(100)

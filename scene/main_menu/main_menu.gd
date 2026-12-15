@@ -13,6 +13,10 @@ extends CanvasLayer
 @onready var label_kosong: Label = $UIRoot/HalamanMuat/Panel/Isi/Kosong
 @onready var butang_teruskan: Button = $UIRoot/HalamanMenu/PanelLatar/Kotak/Teruskan
 @onready var label_mesej: Label = $UIRoot/Mesej
+@onready var halaman_multiplayer: Control = $UIRoot/HalamanMultiplayer
+@onready var input_alamat: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputAlamat
+@onready var label_status: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/Status
+@onready var butang_sambung: Button = $UIRoot/HalamanMultiplayer/Panel/Isi/Sambung
 
 # Dialog gaya neon panel (pilihan slot, tukar nama, padam).
 var _lapis_dialog: Control
@@ -26,6 +30,7 @@ var _dialog_modo: String = ""
 var _id_dialog: String = ""
 var _sibuk: bool = false
 var _tween_mesej: Tween
+var _menyambung_multiplayer: bool = false
 
 # Navigasi halaman untuk senarai simpanan (bar scroll tidak boleh diskrol
 # dengan jari pada skrin sentuh).
@@ -46,6 +51,13 @@ func _ready() -> void:
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/PermainanBaru.pressed.connect(_on_permainan_baru)
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/Muat.pressed.connect(_tunjuk_halaman_muat)
 	$UIRoot/HalamanMuat/Panel/Isi/Kembali.pressed.connect(_tunjuk_halaman_menu)
+	$UIRoot/HalamanMenu/PanelLatar/Kotak/Multiplayer.pressed.connect(_tunjuk_halaman_multiplayer)
+	butang_sambung.pressed.connect(_on_sambung)
+	$UIRoot/HalamanMultiplayer/Panel/Isi/Kembali.pressed.connect(_on_kembali_multiplayer)
+	NetworkManager.sambungan_berjaya.connect(_on_network_bersambung)
+	NetworkManager.sambungan_gagal.connect(_on_network_gagal)
+	NetworkManager.init_received.connect(_on_network_init)
+	NetworkManager.terputus.connect(_on_network_terputus)
 
 	_tunjuk_halaman_menu()
 	label_mesej.modulate.a = 0.0
@@ -241,6 +253,7 @@ func _tutup_dialog() -> void:
 # BUTANG MENU
 # ==========================================
 func _on_teruskan() -> void:
+	NetworkManager.putuskan()
 	var id := SaveManager.slot_terbaru()
 	if id == "":
 		_mesej("No saves yet")
@@ -250,6 +263,7 @@ func _on_teruskan() -> void:
 	_ke_level()
 
 func _on_permainan_baru() -> void:
+	NetworkManager.putuskan()
 	SaveManager.mula_permainan_baru()
 	print("[Menu] Permainan baru dimulakan")
 	_ke_level()
@@ -277,11 +291,76 @@ func _tunjuk_halaman_muat() -> void:
 
 func _tunjuk_halaman_menu() -> void:
 	# Bunyi hanya bila kembali dari halaman Muat, bukan semasa scene dibuka.
-	if halaman_muat.visible:
+	if halaman_muat.visible or halaman_multiplayer.visible:
 		Sfx.mainkan("menu_buka", -7.0)
 	halaman_muat.visible = false
+	halaman_multiplayer.visible = false
 	halaman_menu.visible = true
 	butang_teruskan.disabled = not SaveManager.ada_simpanan()
+
+# ==========================================
+# HALAMAN MULTIPLAYER
+# Berasingan daripada slot save single player.
+# ==========================================
+func _tunjuk_halaman_multiplayer() -> void:
+	Sfx.mainkan("menu_buka", -7.0)
+	if not NetworkManager.aktif:
+		NetworkManager.putuskan()
+	_menyambung_multiplayer = false
+	butang_sambung.disabled = false
+	label_status.text = ""
+	halaman_menu.visible = false
+	halaman_muat.visible = false
+	halaman_multiplayer.visible = true
+
+func _on_kembali_multiplayer() -> void:
+	if not NetworkManager.aktif:
+		NetworkManager.putuskan()
+	_menyambung_multiplayer = false
+	butang_sambung.disabled = false
+	halaman_multiplayer.visible = false
+	halaman_menu.visible = true
+
+func _on_sambung() -> void:
+	if _menyambung_multiplayer or _sibuk:
+		return
+	var url := input_alamat.text.strip_edges()
+	if not (url.begins_with("ws://") or url.begins_with("wss://")):
+		label_status.text = "Address must start with ws:// or wss://"
+		return
+	_menyambung_multiplayer = true
+	butang_sambung.disabled = true
+	label_status.text = "Connecting..."
+	var ralat := NetworkManager.connect_server(url)
+	if ralat != OK:
+		_menyambung_multiplayer = false
+		butang_sambung.disabled = false
+		label_status.text = "Cannot connect"
+
+func _on_network_bersambung() -> void:
+	if halaman_multiplayer.visible:
+		label_status.text = "Connected. Waiting for server..."
+
+func _on_network_init(_data) -> void:
+	if not _menyambung_multiplayer:
+		return
+	NetworkManager.aktif = true
+	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat)
+	label_status.text = "Connected"
+	_ke_level()
+
+func _on_network_gagal() -> void:
+	_menyambung_multiplayer = false
+	butang_sambung.disabled = false
+	if halaman_multiplayer.visible:
+		label_status.text = "Connection failed"
+
+func _on_network_terputus() -> void:
+	NetworkManager.aktif = false
+	_menyambung_multiplayer = false
+	butang_sambung.disabled = false
+	if halaman_multiplayer.visible:
+		label_status.text = "Disconnected"
 
 func _bina_pager() -> void:
 	_butang_sebelum = Button.new()
@@ -367,6 +446,7 @@ func _buka_dialog_pilihan(id: String) -> void:
 	_buka_dialog("pilihan")
 
 func _pilih_slot(id: String) -> void:
+	NetworkManager.putuskan()
 	SaveManager.tetapkan_slot(id)
 	print("[Menu] Muat slot: ", SaveManager.nama_slot(id))
 	_ke_level()

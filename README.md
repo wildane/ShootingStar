@@ -54,6 +54,26 @@ Pilihan B — melalui ZIP (paling mudah, tiada app tambahan):
 Lepas projek dibuka, tekan Play untuk test game. Xogot juga boleh
 **Export → Web** untuk main melalui link browser.
 
+## Multiplayer (WebSocket)
+
+Fail `NetworkManager.gd` (autoload) dan menu **Multiplayer** di menu utama
+berasingan daripada slot save single player.
+
+1. Hidupkan server headless di PC:
+
+```bash
+godot --headless --path . res://server/server.tscn -- --port=8765
+```
+
+2. Dalam game: menu utama → **Multiplayer** → isi alamat
+   `ws://<ip-pc>:8765` (PC sendiri: `ws://127.0.0.1:8765`) → **Connect**.
+
+3. Pemain lain yang guna export Web perlu alamat `wss://` jika halaman
+   dihoskan melalui HTTPS, atau hos halaman melalui HTTP untuk ujian LAN.
+
+Server ini hanya menyiarkan posisi pemain (ujian dua pemain). Dunia, musuh
+dan binaan belum disinkronkan.
+
 ## Nota
 
 - `.godot/` (cache import) tidak di-commit — ia dijana semula oleh Godot/Xogot.

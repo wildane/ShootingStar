@@ -316,6 +316,9 @@ func _kumpul_data_state() -> Dictionary:
 # Butang SIMPAN: tulis semula slot aktif. Slot baharu dicipta hanya kalau
 # permainan ini belum ada slot langsung (permainan baru yang belum disimpan).
 func save_game() -> bool:
+	# Multiplayer tidak guna slot save single player.
+	if NetworkManager.aktif:
+		return false
 	# Slot autosave tidak ditimpa oleh simpan manual: sesi yang dimulakan dari
 	# autosave akan dapat slot simpanan sendiri.
 	if slot_aktif == "" or SLOT_AUTOSAVE.has(slot_aktif):
@@ -329,6 +332,9 @@ func save_game() -> bool:
 # Slot dipilih ikut masa: slot kosong dahulu (1 -> 2 -> 3), kemudian slot
 # dengan simpanan paling lama ditulis semula supaya 3 slot sentiasa berputar.
 func save_autosave() -> bool:
+	# Multiplayer tidak guna slot save single player.
+	if NetworkManager.aktif:
+		return false
 	var id := _slot_autosave_berikut()
 	var data := _kumpul_data_state()
 	if data.is_empty():
@@ -341,6 +347,9 @@ func save_autosave() -> bool:
 
 # Simpan manual ke slot tertentu (dipilih dalam panel SAVE dalam game).
 func simpan_ke_slot(id: String) -> bool:
+	# Multiplayer tidak guna slot save single player.
+	if NetworkManager.aktif:
+		return false
 	var data := _kumpul_data_state()
 	if data.is_empty():
 		return false
@@ -351,6 +360,9 @@ func simpan_ke_slot(id: String) -> bool:
 
 # Simpan ke slot baharu (butang New Save). Pulangkan id slot, "" kalau gagal.
 func simpan_slot_baru(nama: String = "") -> String:
+	# Multiplayer tidak guna slot save single player.
+	if NetworkManager.aktif:
+		return ""
 	var id := cipta_slot_baru(nama)
 	if not simpan_ke_slot(id):
 		return ""

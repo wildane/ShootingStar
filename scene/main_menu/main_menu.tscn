@@ -123,9 +123,9 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -125.0
-offset_top = -140.0
+offset_top = -155.0
 offset_right = 125.0
-offset_bottom = 110.0
+offset_bottom = 135.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = ExtResource("3_panel")
@@ -165,6 +165,10 @@ text = "New Game"
 [node name="Muat" type="Button" parent="UIRoot/HalamanMenu/PanelLatar/Kotak"]
 layout_mode = 2
 text = "Load Game"
+
+[node name="Multiplayer" type="Button" parent="UIRoot/HalamanMenu/PanelLatar/Kotak"]
+layout_mode = 2
+text = "Multiplayer"
 
 [node name="HalamanMuat" type="Control" parent="UIRoot"]
 visible = false
@@ -232,6 +236,80 @@ horizontal_alignment = 1
 autowrap_mode = 2
 
 [node name="Kembali" type="Button" parent="UIRoot/HalamanMuat/Panel/Isi"]
+layout_mode = 2
+text = "Back"
+
+[node name="HalamanMultiplayer" type="Control" parent="UIRoot"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="NinePatchRect" parent="UIRoot/HalamanMultiplayer"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -125.0
+offset_top = -150.0
+offset_right = 125.0
+offset_bottom = 150.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = ExtResource("3_panel")
+patch_margin_left = 40
+patch_margin_top = 40
+patch_margin_right = 40
+patch_margin_bottom = 40
+
+[node name="Isi" type="VBoxContainer" parent="UIRoot/HalamanMultiplayer/Panel"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 48.0
+offset_top = 48.0
+offset_right = -48.0
+offset_bottom = -48.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="Tajuk" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "MULTIPLAYER"
+horizontal_alignment = 1
+
+[node name="Arahan" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+layout_mode = 2
+text = "Server address (ws:// or wss://)"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="InputAlamat" type="LineEdit" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+layout_mode = 2
+text = "ws://127.0.0.1:8765"
+placeholder_text = "ws://127.0.0.1:8765"
+max_length = 200
+
+[node name="Status" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+layout_mode = 2
+size_flags_vertical = 3
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="Sambung" type="Button" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+layout_mode = 2
+text = "Connect"
+
+[node name="Kembali" type="Button" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
 layout_mode = 2
 text = "Back"
 

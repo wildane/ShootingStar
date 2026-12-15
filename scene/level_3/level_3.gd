@@ -31,13 +31,18 @@ func _ready() -> void:
 	_bina_peta()
 	_bina_butang_menu()
 	_bina_butang_peta()
-	_bina_tutorial()
+	if not NetworkManager.aktif:
+		_bina_tutorial()
 	_bina_ikon_tembak()
 	
 	# 2. Hubungkan isyarat daripada JSON
 	if not SaveManager.semua_data_siap_di_load.is_connected(proses_selesai_load_json):
 		SaveManager.semua_data_siap_di_load.connect(proses_selesai_load_json)
 	
+	# 3. Mod multiplayer tidak guna save single player: terus mula dunia.
+	if NetworkManager.aktif:
+		proses_selesai_load_json()
+		return
 	# 3. Panggil fungsi load JSON untuk mula menyusun perabot
 	SaveManager.load_game()
 
@@ -111,22 +116,37 @@ func spawn_local() -> void:
 		
 	local_player = player_scene.instantiate()
 	local_player.set_meta("local", true)
-	# Guna kedudukan simpanan; kalau tiada, titik mula asal.
-	local_player.global_position = SaveManager.posisi_awal_player(Vector2(141, 250))
-	# Tetapkan state simpanan SEBELUM masuk tree supaya StateMachine tidak
-	# kembali ke BaseState selepas _ready.
-	var nama_state := SaveManager.nama_state_player()
-	if nama_state != "":
-		var sm = local_player.get_node_or_null("StateMachine")
-		if sm != null:
-			var state_simpan = sm.get_node_or_null(NodePath(nama_state))
-			if state_simpan != null:
-				sm.set("state_awal", state_simpan)
+	if NetworkManager.aktif:
+		# Mod multiplayer: kedudukan mula tetap, bukan dari save single player.
+		local_player.global_position = Vector2(141, 250)
+	else:
+		# Guna kedudukan simpanan; kalau tiada, titik mula asal.
+		local_player.global_position = SaveManager.posisi_awal_player(Vector2(141, 250))
+		# Tetapkan state simpanan SEBELUM masuk tree supaya StateMachine tidak
+		# kembali ke BaseState selepas _ready.
+		var nama_state := SaveManager.nama_state_player()
+		if nama_state != "":
+			var sm = local_player.get_node_or_null("StateMachine")
+			if sm != null:
+				var state_simpan = sm.get_node_or_null(NodePath(nama_state))
+				if state_simpan != null:
+					sm.set("state_awal", state_simpan)
 	
 	ysort.add_child(local_player)
-	# Pulihkan HP dan tenaga pemain yang disimpan.
-	SaveManager.pakai_data_player(local_player)
+	if NetworkManager.aktif:
+		_bina_dunia_multiplayer()
+	else:
+		# Pulihkan HP dan tenaga pemain yang disimpan.
+		SaveManager.pakai_data_player(local_player)
 	print("[World] Local spawned ✔")
+
+func _bina_dunia_multiplayer() -> void:
+	if has_node("MultiplayerWorld"):
+		return
+	var dunia := Node.new()
+	dunia.name = "MultiplayerWorld"
+	dunia.set_script(load("res://scene/level_3/MultiplayerWorld.gd"))
+	add_child(dunia)
 
 # Memudar skrin hitam kepada terang semula (Fade Out skrin hitam)
 func mulakan_fade_terang() -> void:
