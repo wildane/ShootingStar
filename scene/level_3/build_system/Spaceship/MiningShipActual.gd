@@ -51,6 +51,12 @@ const SENTUH_JIDAR: float = 2.0
 ## gerudi dianggap bersentuhan dan merosakkan mob secara berterusan.
 const JIDAR_MOB: float = 10.0
 
+## Jejari AOE serangan gerudi upgrade terhadap mob HIDUP (px), diukur dari
+## hujung gerudi ke pusat mob. Satu ketukan gerudi memberi damage kepada
+## semua mob hidup dalam kawasan ini serentak. Objek lombong dan mayat tidak
+## terjejas oleh AOE; mereka kekal diserang satu per satu.
+const JEJARI_AOE_MOB: float = 56.0
+
 ## Kedudukan hujung gerudi dalam ruang badan kapal (px). Gerudi diletak pada
 ## y = -10 dan hujungnya (GerudiBerputar.HUJUNG_Y) ialah -5, jadi hujung gerudi
 ## berada 15 px di hadapan pusat badan kapal. Tujah kecil gerudi (rupa sahaja)
@@ -771,23 +777,29 @@ func _ketuk_sasaran() -> void:
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 		return
-	# Mob hidup: satu ketukan = satu serangan gerudi dengan damage sedia ada.
+	# Mob hidup: satu ketukan = serangan AOE gerudi kepada SEMUA mob hidup
+	# dalam kawasan di sekeliling hujung gerudi dengan damage sedia ada.
 	if _ialah_mob(sasaran):
 		if not _upgrade_gerudi or not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 			return
-		_serang_mob(sasaran)
-		DamageNumber.tunjuk(sasaran, sasaran.global_position, float(kerosakan_mob))
-		var masih_hidup: bool = _adalah_mob_hidup(sasaran)
-		if masih_hidup:
-			var hp_mob: Vector2i = _hp_dan_maks_mob(sasaran)
-			if hp_mob.y > 0:
-				DamageNumber.tunjuk_hp(sasaran, hp_mob.x, hp_mob.y)
-		else:
-			DamageNumber.buang_hp(sasaran)
+		var terkena: Array[Node2D] = _mob_dalam_aoe()
+		if terkena.is_empty():
+			terkena.append(sasaran)
+		for mob in terkena:
+			if not is_instance_valid(mob) or not _adalah_mob_hidup(mob):
+				continue
+			_serang_mob(mob)
+			DamageNumber.tunjuk(mob, mob.global_position, float(kerosakan_mob))
+			if _adalah_mob_hidup(mob):
+				var hp_mob: Vector2i = _hp_dan_maks_mob(mob)
+				if hp_mob.y > 0:
+					DamageNumber.tunjuk_hp(mob, hp_mob.x, hp_mob.y)
+			else:
+				DamageNumber.buang_hp(mob)
 		Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
-		if not masih_hidup:
+		if not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 		return
@@ -824,6 +836,27 @@ func _hp_dan_maks_mob(mob: Node) -> Vector2i:
 		if "hp" in nod and "max_hp" in nod:
 			return Vector2i(int(nod.get("hp")), int(nod.get("max_hp")))
 	return Vector2i(-1, -1)
+
+
+## Semua mob hidup dalam kawasan AOE di sekeliling hujung gerudi. Hanya mob
+## hidup (bukan mayat, objek lombong atau binaan) yang disenaraikan.
+func _mob_dalam_aoe() -> Array[Node2D]:
+	var hasil: Array[Node2D] = []
+	var pusat: Vector2 = _hujung_gerudi()
+	var sudah: Dictionary = {}
+	for kumpulan_mob in KUMPULAN_MOB:
+		for calon in get_tree().get_nodes_in_group(kumpulan_mob):
+			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
+				continue
+			if sudah.has(calon):
+				continue
+			sudah[calon] = true
+			if not _adalah_mob_hidup(calon):
+				continue
+			var mob := calon as Node2D
+			if pusat.distance_to(mob.global_position) <= JEJARI_AOE_MOB:
+				hasil.append(mob)
+	return hasil
 
 
 ## Serang satu mob hidup dengan satu ketukan gerudi.
