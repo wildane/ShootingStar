@@ -52,6 +52,10 @@ const SELA_BUNYI_KERJA: float = 0.35
 ## offset -132..132 dan -236..236). Skrin permainan 280 x 480 px, jadi panel
 ## ini muat pada telefon.
 const SAIZ_PANEL := Vector2(264.0, 472.0)
+## Ikon popup penerangan upgrade Reinforced Drill (PNG lutsinar 128 x 128).
+const IKON_UPGRADE_GERUDI: String = "res://scene/level_3/build_system/icons/upgrade_reinforced_drill.png"
+const TEKS_PENERANGAN_UPGRADE: String = "Reinforced Drill strengthens the Mining Ship's drill with a red glow. It damages every living mob around the drill tip: 3 damage every 0.5 seconds in an area attack. It can also mine mob corpses, including husks, raiders and the husk boss."
+
 ## Saiz ikon kad: PNG kapal 128 x 128 dipaparkan 32 px, sama dengan saiz kapal
 ## dalam permainan (sprite 128 px x skala 0.25).
 const SAIZ_IKON_KAPAL: float = 32.0
@@ -153,6 +157,9 @@ var _butang_tab: Array[Button] = []
 var _kad_repair: Dictionary = {}
 ## Kad tab Upgrade: {panel, ikon, nama, status, bahan}.
 var _kad_upgrade: Dictionary = {}
+## Popup penerangan upgrade (di atas panel Space Factory).
+var _popup_upgrade: PanelContainer = null
+var _butang_tutup_popup: Button = null
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
 ## Mining Ship tunggal di dalam kilang yang boleh di-upgrade (null bila tiada).
@@ -588,6 +595,8 @@ func _bina_menu() -> void:
 	_kotak_pesan.visible = false
 	_lapis.add_child(_kotak_pesan)
 
+	_bina_popup_upgrade()
+
 	_pesan = Label.new()
 	_pesan.name = "Mesej"
 	_pesan.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -734,6 +743,98 @@ func _bina_kad_repair(susun: VBoxContainer) -> void:
 ## Bina kad tab Upgrade: ikon Mining Ship, nama upgrade, status dan kos.
 func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 	_kad_upgrade = _bina_kad_kos(susun, "KadUpgrade")
+	var panel: PanelContainer = _kad_upgrade.get("panel")
+	if panel != null:
+		panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		panel.gui_input.connect(_on_kad_upgrade_input)
+
+
+## Popup penerangan upgrade: tajuk, ikon di kiri, teks di kanan, butang Close.
+## Saiz 244 x 210 px supaya muat skrin telefon 280 x 480 tanpa terkeluar.
+func _bina_popup_upgrade() -> void:
+	_popup_upgrade = PanelContainer.new()
+	_popup_upgrade.name = "PopupUpgrade"
+	_popup_upgrade.theme = TemaPerabot.bina_tema()
+	_popup_upgrade.custom_minimum_size = Vector2(244.0, 0.0)
+	_popup_upgrade.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_popup_upgrade.offset_left = -122.0
+	_popup_upgrade.offset_right = 122.0
+	_popup_upgrade.offset_top = -105.0
+	_popup_upgrade.offset_bottom = 105.0
+	_popup_upgrade.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_popup_upgrade.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_popup_upgrade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_popup_upgrade.visible = false
+	_lapis.add_child(_popup_upgrade)
+
+	var susun := VBoxContainer.new()
+	susun.name = "KandunganPopup"
+	susun.add_theme_constant_override("separation", 6)
+	_popup_upgrade.add_child(susun)
+
+	var tajuk := Label.new()
+	tajuk.name = "TajukPopup"
+	tajuk.text = NAMA_UPGRADE
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tajuk.add_theme_font_size_override("font_size", 14)
+	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
+	susun.add_child(tajuk)
+
+	var baris := HBoxContainer.new()
+	baris.name = "BarisPenerangan"
+	baris.add_theme_constant_override("separation", 8)
+	baris.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	susun.add_child(baris)
+
+	var ikon := TextureRect.new()
+	ikon.name = "IkonUpgrade"
+	ikon.texture = _muat_ikon(IKON_UPGRADE_GERUDI)
+	ikon.custom_minimum_size = Vector2(64.0, 64.0)
+	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ikon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(ikon)
+
+	var teks := Label.new()
+	teks.name = "TeksPenerangan"
+	teks.text = TEKS_PENERANGAN_UPGRADE
+	teks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	teks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	teks.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	teks.add_theme_font_size_override("font_size", 9)
+	teks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(teks)
+
+	_butang_tutup_popup = Button.new()
+	_butang_tutup_popup.name = "ButangTutupPopup"
+	_butang_tutup_popup.text = "Close"
+	_butang_tutup_popup.custom_minimum_size = Vector2(0.0, 26.0)
+	_butang_tutup_popup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_tutup_popup.add_theme_font_size_override("font_size", 10)
+	_butang_tutup_popup.pressed.connect(_tutup_popup_upgrade)
+	susun.add_child(_butang_tutup_popup)
+
+
+## Tekan kad Upgrade (Reinforced Drill): buka popup penerangan di atas panel.
+func _on_kad_upgrade_input(event: InputEvent) -> void:
+	var klik := event as InputEventMouseButton
+	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _tab_semasa != 2 or _menu == null or not _menu.visible:
+		return
+	if _popup_upgrade == null or _popup_upgrade.visible:
+		return
+	_popup_upgrade.visible = true
+	_lapis.move_child(_popup_upgrade, -1)
+	Sfx.mainkan("klik", -7.0)
+
+
+## Tutup popup penerangan sahaja; panel Space Factory kekal terbuka.
+func _tutup_popup_upgrade() -> void:
+	if _popup_upgrade != null:
+		_popup_upgrade.visible = false
 
 
 ## Kad kos generik untuk Repair dan Upgrade: 68 px, tanpa kotak, tiada latar.
@@ -1068,6 +1169,8 @@ func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
 	return to_local(get_viewport().get_canvas_transform().affine_inverse() * pos_skrin)
 
 func _buka_menu() -> void:
+	if _popup_upgrade != null:
+		_popup_upgrade.visible = false
 	_menu.visible = true
 	_segarkan_menu()
 	# Sentuhan pembuka tidak boleh terus menekan butang di dalam menu.
@@ -1075,6 +1178,8 @@ func _buka_menu() -> void:
 	Sfx.mainkan("menu_fabrikasi", -7.0)
 
 func _tutup_menu() -> void:
+	if _popup_upgrade != null:
+		_popup_upgrade.visible = false
 	_menu.visible = false
 	Sfx.mainkan("menu_tutup", -7.0)
 
