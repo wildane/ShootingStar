@@ -229,10 +229,11 @@ func _uji_dunia_level3() -> void:
 						if str(int(item.get("id", 0))) == id_uji:
 							hp_server = int(item.get("hp", -1))
 			await get_tree().process_frame
-		_semak(hp_server == hp_awal - 1, "server turunkan HP meteorit (%d -> %d)" % [hp_awal, hp_server])
-		for i in max(hp_awal - 1, 0):
-			if is_instance_valid(nod_uji):
-				(nod_uji as Node).call("take_damage")
+		_semak(hp_server == hp_awal - 2, "server turunkan HP meteorit (%d -> %d)" % [hp_awal, hp_server])
+		for i in 10:
+			if not is_instance_valid(nod_uji):
+				break
+			(nod_uji as Node).call("take_damage")
 			await _tunggu(60)
 		await _tunggu(400)
 		var masih_ada := true

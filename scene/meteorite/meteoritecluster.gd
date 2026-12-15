@@ -13,8 +13,11 @@ var max_radius: float = 300.0
 var global_center_position: Vector2 = Vector2.ZERO
 
 # Pembolehubah untuk Mekanik Perlombongan (Mining HP)
-# 10 ketukan = 10 drop setiap meteorit (satu drop setiap ketukan).
+# 10 unit HP = 1 drop setiap unit. Pemain berjalan kaki tolak 2 HP setiap
+# ketukan (5 ketukan = 5 drop); kapal lombong tolak 1 HP setiap 0.5 saat
+# (10 ketukan = 10 drop).
 var hp: int = 10
+const HP_SETIAP_KETUKAN_PEMAIN: int = 2
 var is_being_mined: bool = false
 var mine_timer: float = 0.0
 
@@ -125,9 +128,10 @@ func _set_gegar(ofset: Vector2) -> void:
 	for retak in _keretakan:
 		retak.position = ofset
 
-# Retak ditambah satu lapis setiap kali HP berkurang.
+# Retak ditambah mengikut nisbah HP yang hilang (1 hingga 4 lapis).
 func _kemas_kini_keretakan() -> void:
-	var hilang := clampi(hp_maks - hp, 0, _keretakan.size())
+	var nisbah: float = float(hp_maks - hp) / float(maxi(hp_maks, 1))
+	var hilang: int = clampi(ceili(nisbah * float(_keretakan.size())), 0, _keretakan.size())
 	for i in _keretakan.size():
 		_keretakan[i].visible = i < hilang
 
@@ -142,7 +146,7 @@ func _kilat() -> void:
 ## jatuhkan_item = false dipakai server bila klien yang melombong; klien
 ## itu sendiri yang menjatuhkan item secara tempatan.
 func take_damage(jatuhkan_item: bool = true) -> void:
-	hp -= 1
+	hp = maxi(hp - HP_SETIAP_KETUKAN_PEMAIN, 0)
 	jumlah_dilombong += 1
 	print("MELOMBONG -> Baki HP Meteorite: ", hp)
 	
