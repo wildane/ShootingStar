@@ -8,12 +8,19 @@ extends Node
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
 const METEOR_SCENE := preload("res://scene/meteorite/meteoritecluster.tscn")
 const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
+const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
+const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
+const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
+const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const JARAK_HANTAR := 0.05
 
 var _pemain_jauh: Dictionary = {} # id -> Node2D
 var _posisi_sasaran: Dictionary = {} # id -> Vector2
 var _state_jauh: Dictionary = {} # id -> "base" / "angkasa"
 var _putaran_jauh: Dictionary = {} # id -> {rot, rot_visual}
+var _musuh: Dictionary = {} # id_server -> Node2D
+var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
+var _bekas_musuh: Node2D = null
 var _meteorit: Dictionary = {} # id_server -> Node2D
 var _meteorit_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_meteorit: Node2D = null
@@ -23,12 +30,14 @@ func _ready() -> void:
 	NetworkManager.world_update.connect(_on_world_update)
 	NetworkManager.dunia_update.connect(_on_dunia_update)
 	NetworkManager.kesan_update.connect(_on_kesan_update)
+	NetworkManager.musuh_update.connect(_on_musuh_update)
 	NetworkManager.terputus.connect(_on_terputus)
 
 func _physics_process(delta: float) -> void:
 	_hantar_posisi_sendiri(delta)
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
+	_gerakkan_musuh(delta)
 
 func _pemain_tempatan() -> Node2D:
 	for p in get_tree().get_nodes_in_group("Player"):
@@ -169,6 +178,112 @@ func _putar_pemain_jauh(id: String, nod: Node2D) -> void:
 		if kolider != null:
 			kolider.rotation = rot_visual
 
+# ==========================================================
+# MUSUH (dimiliki server)
+# ==========================================================
+func _on_musuh_update(data: Dictionary) -> void:
+	var senarai = data.get("musuh", [])
+	if typeof(senarai) != TYPE_ARRAY:
+		return
+	var wujud := {}
+	for item in senarai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var id := str(int(item.get("id", 0)))
+		if id == "0" or wujud.has(id):
+			continue
+		wujud[id] = true
+		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		var rot := float(item.get("rot", 0.0))
+		var hp := int(item.get("hp", 1))
+		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp}
+		if not _musuh.has(id) or not is_instance_valid(_musuh[id]):
+			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp)
+		else:
+			_kemas_kini_musuh(_musuh[id], hp)
+	# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
+	for id in _musuh.keys():
+		if not wujud.has(id):
+			_buang_musuh(id)
+
+func _dapat_bekas_musuh() -> Node2D:
+	if _bekas_musuh != null and is_instance_valid(_bekas_musuh):
+		return _bekas_musuh
+	var nod := Node2D.new()
+	nod.name = "MusuhServer"
+	get_parent().add_child(nod)
+	_bekas_musuh = nod
+	return nod
+
+func _scene_musuh(jenis: String) -> PackedScene:
+	if jenis.begins_with("lebah:"):
+		var laluan := jenis.trim_prefix("lebah:")
+		if ResourceLoader.exists(laluan):
+			return load(laluan) as PackedScene
+		return LEBAH_SCENE
+	match jenis:
+		"raider":
+			return RAIDER_SCENE
+		"boss":
+			return BOSS_SCENE
+		"lebah":
+			return LEBAH_SCENE
+		_:
+			return HUSK_SCENE
+
+func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int) -> void:
+	var scene := _scene_musuh(jenis)
+	if scene == null:
+		return
+	var musuh := scene.instantiate() as Node2D
+	if musuh == null:
+		return
+	musuh.name = "MusuhServer_%s" % id
+	musuh.set_meta("dari_server", true)
+	musuh.set_meta("id_server", id)
+	# Cermin visual sahaja: jangan biar AI, spawner atau serangan balas
+	# tempatan menggerakkan musuh ini.
+	_dapat_bekas_musuh().add_child(musuh)
+	# Keluarkan dari kumpulan AI SELEPAS masuk pokok: skrip mob menambah
+	# kumpulan itu dalam _ready().
+	for kumpulan in ["enemy", "enemies", "Raider", "Lebah", "PengawalLebah", "Mayat"]:
+		if musuh.is_in_group(kumpulan):
+			musuh.remove_from_group(kumpulan)
+	musuh.set_physics_process(false)
+	musuh.set_process(false)
+	musuh.global_position = pos
+	musuh.global_rotation = rot
+	_kemas_kini_musuh(musuh, hp)
+	_musuh[id] = musuh
+
+func _kemas_kini_musuh(nod, hp: int) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if nod.get("hp") != null:
+		nod.set("hp", hp)
+	var hc: Node = nod.get_node_or_null("HealthComponent")
+	if hc != null and hc.get("hp") != null:
+		hc.set("hp", hp)
+
+func _gerakkan_musuh(delta: float) -> void:
+	for id in _musuh.keys():
+		var nod = _musuh.get(id)
+		if nod == null or not is_instance_valid(nod):
+			continue
+		var sasaran: Dictionary = _musuh_sasaran.get(id, {})
+		if sasaran.is_empty():
+			continue
+		var laju := minf(1.0, 15.0 * delta)
+		nod.global_position = nod.global_position.lerp(sasaran["pos"], laju)
+		nod.global_rotation = lerp_angle(nod.global_rotation, float(sasaran["rot"]), laju)
+
+func _buang_musuh(id: String) -> void:
+	var nod = _musuh.get(id)
+	if nod != null and is_instance_valid(nod):
+		nod.queue_free()
+	_musuh.erase(id)
+	_musuh_sasaran.erase(id)
+
 func _on_kesan_update(data: Dictionary) -> void:
 	if str(data.get("kesan", "")) != "gate":
 		return
@@ -297,3 +412,5 @@ func _on_terputus() -> void:
 		_buang_pemain_jauh(id)
 	for id in _meteorit.keys():
 		_buang_meteorit(id)
+	for id in _musuh.keys():
+		_buang_musuh(id)

@@ -10,6 +10,7 @@ signal sambungan_gagal
 signal terputus
 signal dunia_update(data)
 signal kesan_update(data)
+signal musuh_update(data)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -80,6 +81,8 @@ func _process(_delta):
 				dunia_update.emit(data)
 			elif str(data.get("type", "")) == "kesan":
 				kesan_update.emit(data)
+			elif str(data.get("type", "")) == "musuh":
+				musuh_update.emit(data)
 	elif keadaan == WebSocketPeer.STATE_CLOSED:
 		var pernah_bersambung := is_ready
 		socket = null

@@ -57,7 +57,11 @@ func _ready() -> void:
 		spawner_id = name
 		
 	await get_tree().process_frame
-	
+
+	# Klien multiplayer: musuh diurus oleh server, bukan spawner tempatan.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		return
+
 	if not is_loaded_from_save:
 		target_count = randi_range(min_mobs, max_mobs)
 		for i in range(target_count):

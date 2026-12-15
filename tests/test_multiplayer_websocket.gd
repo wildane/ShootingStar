@@ -272,6 +272,71 @@ func _uji_dunia_level3() -> void:
 			var state_base_lokal = sm_lokal2.get_node_or_null("BaseState")
 			if state_base_lokal != null:
 				sm_lokal2.call("tukar_state", state_base_lokal)
+	# Uji sync musuh: server siarkan musuh, klien spawn cermin, HP ikut server,
+	# dan musuh hilang di klien selepas server mematikannya.
+	var senarai_musuh: Array = []
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and senarai_musuh.is_empty():
+		lain.poll()
+		while lain.get_available_packet_count() > 0:
+			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "musuh":
+				var m = d.get("musuh", [])
+				if typeof(m) == TYPE_ARRAY and m.size() > 0:
+					senarai_musuh = m
+		await get_tree().process_frame
+	_semak(senarai_musuh.size() > 0, "server siarkan musuh (%d)" % senarai_musuh.size())
+	await _tunggu(500)
+	var bekas_musuh = level.get_node_or_null("MusuhServer")
+	var jumlah_musuh: int = bekas_musuh.get_child_count() if bekas_musuh != null else 0
+	_semak(jumlah_musuh == senarai_musuh.size(), "klien spawn musuh sama bilangan (%d/%d)" % [jumlah_musuh, senarai_musuh.size()])
+	var musuh_ikut := true
+	for item in senarai_musuh:
+		var id_m := str(int(item.get("id", 0)))
+		var nod_m = bekas_musuh.get_node_or_null("MusuhServer_%s" % id_m) if bekas_musuh != null else null
+		if nod_m == null:
+			musuh_ikut = false
+			continue
+		var pos_m := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		if (nod_m as Node2D).global_position.distance_to(pos_m) > 120.0:
+			musuh_ikut = false
+		if nod_m.is_in_group("enemy") or nod_m.is_in_group("Lebah"):
+			musuh_ikut = false
+	_semak(musuh_ikut, "musuh klien ikut posisi server dan tiada AI tempatan")
+	# HP dan kematian ikut server.
+	var calon_m: Dictionary = {}
+	var jarak_maks := -1.0
+	for item in senarai_musuh:
+		var p_m := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		var j_m: float = p_m.distance_to(Vector2(144.0, 200.0))
+		if j_m > jarak_maks:
+			jarak_maks = j_m
+			calon_m = item
+	var id_uji_m := str(int(calon_m.get("id", 0)))
+	var hp_awal_m := int(calon_m.get("hp", 0))
+	var nod_uji_m = bekas_musuh.get_node_or_null("MusuhServer_%s" % id_uji_m) if bekas_musuh != null else null
+	_semak(nod_uji_m != null and hp_awal_m > 0, "musuh ujian ada (id %s, hp %d)" % [id_uji_m, hp_awal_m])
+	if nod_uji_m != null and hp_awal_m > 0:
+		for _i in hp_awal_m:
+			lain.send_text(JSON.stringify({"type": "musuh", "id": int(id_uji_m)}))
+			await _tunggu(40)
+		await _tunggu(500)
+		var masih_m := true
+		akhir = Time.get_ticks_msec() + 2500
+		while Time.get_ticks_msec() < akhir and masih_m:
+			lain.poll()
+			while lain.get_available_packet_count() > 0:
+				var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+				if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "musuh":
+					masih_m = false
+					for item in d.get("musuh", []):
+						if str(int(item.get("id", 0))) == id_uji_m:
+							masih_m = true
+			await get_tree().process_frame
+		_semak(not masih_m, "server buang musuh selepas HP habis")
+		await _tunggu(400)
+		var masih_di_klien := bekas_musuh != null and bekas_musuh.get_node_or_null("MusuhServer_%s" % id_uji_m) != null
+		_semak(not masih_di_klien, "klien buang musuh yang mati di server")
 	# Benih biome sama dengan server.
 	var biome = level.get_node_or_null("BiomeLebah")
 	_semak(biome != null and int(biome.rng.seed) == NetworkManager.seed_dunia, "biome guna benih dunia yang sama dengan server")
@@ -298,9 +363,24 @@ func _uji_dunia_level3() -> void:
 	await _tunggu(600)
 	var bekas_met = level.get_node_or_null("MeteoritServer")
 	var jumlah_met: int = bekas_met.get_child_count() if bekas_met != null else 0
-	_semak(jumlah_met == senarai_server.size(), "klien spawn meteorit sama bilangan (%d/%d)" % [jumlah_met, senarai_server.size()])
+	# Meteorit boleh respawn di server antara snapshot dan semakan, jadi bandingkan
+	# dengan snapshot terbaharu daripada server.
+	var senarai_terbaru: Array = senarai_server
+	akhir = Time.get_ticks_msec() + 1500
+	while Time.get_ticks_msec() < akhir:
+		lain.poll()
+		while lain.get_available_packet_count() > 0:
+			var d = JSON.parse_string(lain.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "dunia":
+				var m = d.get("meteorit", [])
+				if typeof(m) == TYPE_ARRAY:
+					senarai_terbaru = m
+		await get_tree().process_frame
+	await _tunggu(300)
+	jumlah_met = bekas_met.get_child_count() if bekas_met != null else 0
+	_semak(jumlah_met == senarai_terbaru.size(), "klien spawn meteorit sama bilangan (%d/%d)" % [jumlah_met, senarai_terbaru.size()])
 	var semua_ikut := true
-	for item in senarai_server:
+	for item in senarai_terbaru:
 		var id := str(int(item.get("id", 0)))
 		var nod = bekas_met.get_node_or_null("MeteoritServer_%s" % id) if bekas_met != null else null
 		if nod == null:

@@ -8,6 +8,7 @@ extends Node
 const PORT_LALAI := 8765
 const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
+const JARAK_MUSUH := 0.1
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
@@ -26,6 +27,8 @@ var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # id -> Vector2 (lokasi tersimpan)
 var _masa_simpan := 0.0
 var _kotor := false
+var _masa_musuh := 0.0
+var _id_musuh := 1
 
 func _ready() -> void:
 	var port := PORT_LALAI
@@ -110,6 +113,11 @@ func _process(delta: float) -> void:
 		_masa_dunia = 0.0
 		_hantar_dunia()
 
+	_masa_musuh += delta
+	if _masa_musuh >= JARAK_MUSUH:
+		_masa_musuh = 0.0
+		_hantar_musuh()
+
 	_masa_simpan += delta
 	if _kotor and _masa_simpan >= SELANG_SIMPAN_LOKASI:
 		_masa_simpan = 0.0
@@ -148,6 +156,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				_hantar_kesan_gate(id, data)
 		"lombong":
 			_lombong_meteorit(int(data.get("id", 0)))
+		"musuh":
+			_lombong_musuh(int(data.get("id", 0)))
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -277,6 +287,77 @@ func _simpan_lokasi() -> void:
 		return
 	f.store_string(JSON.stringify(data))
 	f.close()
+
+## Nilai boleh jadi null bila properti tiada pada nod; anggap false.
+func _benar(nilai) -> bool:
+	if nilai == null:
+		return false
+	return bool(nilai)
+
+## Semua musuh hidup yang dimiliki server: husk, boss dan lebah biome.
+func _senarai_musuh() -> Array:
+	var senarai: Array = []
+	if _dunia == null or not is_instance_valid(_dunia):
+		return senarai
+	for nod in _dunia.find_children("*", "", true, false):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
+			continue
+		if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
+			continue
+		var hp_nilai = nod.get("hp")
+		if hp_nilai == null:
+			var hc := nod.get_node_or_null("HealthComponent")
+			if hc != null:
+				hp_nilai = hc.get("hp")
+		if hp_nilai == null:
+			continue
+		if not nod.has_meta("id_net"):
+			nod.set_meta("id_net", _id_musuh)
+			_id_musuh += 1
+		var jenis := "husk"
+		if nod.is_in_group("Lebah"):
+			jenis = "lebah"
+			if nod.get_script() != null:
+				var laluan: String = str(nod.scene_file_path)
+				if laluan != "":
+					jenis = "lebah:" + laluan
+		elif str(nod.get("mod_penyerang")) == "true" or nod.is_in_group("Raider"):
+			jenis = "raider"
+		elif nod.get_script() != null and str(nod.get_script().resource_path).contains("AquaHuskMiniBoss"):
+			jenis = "boss"
+		var n: Node2D = nod
+		senarai.append({
+			"id": int(nod.get_meta("id_net")),
+			"jenis": jenis,
+			"x": n.global_position.x,
+			"y": n.global_position.y,
+			"rot": n.global_rotation,
+			"hp": int(hp_nilai),
+		})
+	return senarai
+
+func _hantar_musuh() -> void:
+	var data := {"type": "musuh", "musuh": _senarai_musuh()}
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
+## Klien menembak musuh: server yang tentukan HP dan kematian.
+func _lombong_musuh(id_musuh: int) -> void:
+	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
+		return
+	for nod in _dunia.find_children("*", "", true, false):
+		if not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if int(nod.get_meta("id_net", 0)) != id_musuh:
+			continue
+		if nod.has_method("take_damage"):
+			nod.call("take_damage", 1.0)
+		elif nod.get_node_or_null("HealthComponent") != null:
+			nod.get_node("HealthComponent").call("take_damage", 1.0)
+		return
 
 func _exit_tree() -> void:
 	_simpan_lokasi()
