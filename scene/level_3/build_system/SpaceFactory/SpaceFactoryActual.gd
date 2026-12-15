@@ -249,12 +249,6 @@ var _pengesahan_level: Label = null
 var _pengesahan_kos: Label = null
 var _butang_sah_pengesahan: Button = null
 var _butang_batal_pengesahan: Button = null
-## Penghadang input penuh + latar pejal panel semasa popup upgrade terbuka.
-var _penghadang_popup: Control = null
-var _latar_panel_popup: ColorRect = null
-## Kawalan popup dikunci (mouse_filter IGNORE) sehingga sentuhan baharu bermula.
-var _popup_terkunci: bool = false
-var _popup_kunci: Array = []
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
 ## Mining Ship tunggal di dalam kilang yang boleh di-upgrade (null bila tiada).
@@ -694,7 +688,6 @@ func _bina_menu() -> void:
 	_kotak_pesan.visible = false
 	_lapis.add_child(_kotak_pesan)
 
-	_bina_penghadang_popup()
 	_bina_popup_upgrade()
 	_bina_popup_pengesahan_upgrade()
 
@@ -970,8 +963,6 @@ func _on_halaman_upgrade_seterusnya() -> void:
 
 ## Tukar halaman kad upgrade. Kad pertama pada halaman baharu jadi pilihan.
 func _tukar_halaman_upgrade(langkah: int) -> void:
-	if _ada_popup_upgrade():
-		return
 	var baharu: int = clampi(_halaman_upgrade + langkah, 0, _jumlah_halaman_upgrade() - 1)
 	if baharu == _halaman_upgrade:
 		return
@@ -1013,92 +1004,6 @@ func _kemas_halaman_upgrade() -> void:
 		_butang_halaman_upgrade_sebelum.disabled = _halaman_upgrade <= 0
 	if _butang_halaman_upgrade_seterusnya != null:
 		_butang_halaman_upgrade_seterusnya.disabled = _halaman_upgrade >= _jumlah_halaman_upgrade() - 1
-
-
-## Penghadang input penuh dan latar pejal sebesar panel Space Factory.
-## Ia menghalang semua sentuhan sampai ke panel belakang (tab, kad, halaman,
-## Upgrade, Close, Demolish) dan menutup penuh kandungan panel semasa popup
-## terbuka. Popup sendiri diletak di atasnya.
-func _bina_penghadang_popup() -> void:
-	var penghadang := Control.new()
-	penghadang.name = "PenghadangPopup"
-	penghadang.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	penghadang.mouse_filter = Control.MOUSE_FILTER_STOP
-	penghadang.visible = false
-	_lapis.add_child(penghadang)
-	_penghadang_popup = penghadang
-
-	var latar := ColorRect.new()
-	latar.name = "LatarPanelPopup"
-	latar.color = WARNA_LATAR_POPUP
-	latar.set_anchors_preset(Control.PRESET_CENTER)
-	latar.offset_left = -SAIZ_PANEL.x * 0.5
-	latar.offset_top = -SAIZ_PANEL.y * 0.5
-	latar.offset_right = SAIZ_PANEL.x * 0.5
-	latar.offset_bottom = SAIZ_PANEL.y * 0.5
-	latar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	penghadang.add_child(latar)
-	_latar_panel_popup = latar
-
-
-## Tunjuk penghadang bila ada popup upgrade terbuka; sorok bila tiada.
-func _kemas_penghadang_popup() -> void:
-	if _penghadang_popup == null:
-		return
-	var terbuka: bool = _ada_popup_upgrade()
-	_penghadang_popup.visible = terbuka
-	if terbuka and _lapis != null:
-		_lapis.move_child(_penghadang_popup, -1)
-
-
-## Kunci semua kawalan dalam popup: sentuhan pembuka tidak boleh menekan
-## butang popup. Kunci dilepas pada sentuhan baharu seterusnya (lihat _input).
-func _kunci_popup(nod: Control) -> void:
-	if nod == null:
-		return
-	_lepas_kunci_popup()
-	_popup_terkunci = true
-	_popup_kunci.clear()
-	_kumpul_kunci_popup(nod, _popup_kunci)
-
-
-func _kumpul_kunci_popup(nod: Node, simpan: Array) -> void:
-	for anak in nod.get_children():
-		if anak is Control:
-			var kawalan := anak as Control
-			simpan.append([kawalan, kawalan.mouse_filter])
-			kawalan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_kumpul_kunci_popup(anak, simpan)
-
-
-func _lepas_kunci_popup() -> void:
-	if not _popup_terkunci and _popup_kunci.is_empty():
-		return
-	_popup_terkunci = false
-	for item in _popup_kunci:
-		var kawalan: Control = item[0]
-		if is_instance_valid(kawalan):
-			kawalan.mouse_filter = item[1]
-	_popup_kunci.clear()
-
-
-## Benar bila event ini ialah sentuhan/tetikus baharu yang menekan (bukan
-## tetikus tiruan daripada sentuhan yang sama). Kunci popup dilepas di sini.
-func _popup_lepas_sentuh(event: InputEvent) -> bool:
-	if event is InputEventScreenTouch:
-		var sentuhan := event as InputEventScreenTouch
-		return sentuhan.pressed and sentuhan.index == 0
-	if event is InputEventMouseButton:
-		var klik := event as InputEventMouseButton
-		return klik.pressed and klik.button_index == MOUSE_BUTTON_LEFT \
-			and klik.device != InputEvent.DEVICE_ID_EMULATION
-	if event is InputEventMouseMotion:
-		# Tetikus bergerak tanpa butang ditekan: selamat dilepas supaya hover
-		# dan klik seterusnya boleh sampai ke butang popup.
-		var gerak := event as InputEventMouseMotion
-		return gerak.button_mask == 0 \
-			and gerak.device != InputEvent.DEVICE_ID_EMULATION
-	return false
 
 
 ## Popup penerangan upgrade: tajuk, ikon di kiri, teks di kanan, butang Close.
@@ -1381,13 +1286,9 @@ func _buka_popup_upgrade(indeks: int) -> void:
 		_popup_ikon.texture = _muat_ikon(str(up["ikon"]))
 	if _popup_teks_level != null:
 		_popup_teks_level.text = _teks_level_upgrade(str(up["id"]), _level_semua_kapal(_kapal_upgrade))
-	if _popup_pengesahan != null:
-		_popup_pengesahan.visible = false
 	_popup_upgrade.visible = true
-	_kemas_halaman_upgrade()
-	_kemas_penghadang_popup()
 	_lapis.move_child(_popup_upgrade, -1)
-	_kunci_popup(_popup_upgrade)
+	_kemas_halaman_upgrade()
 
 
 ## Tekan kad Upgrade: pilih upgrade itu dan buka popup penerangannya.
@@ -1411,9 +1312,7 @@ func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
 func _tutup_popup_upgrade() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
-	_lepas_kunci_popup()
 	_kemas_halaman_upgrade()
-	_kemas_penghadang_popup()
 
 
 ## Tekan butang Upgrade: semak semua syarat dahulu, kemudian buka popup
@@ -1422,10 +1321,6 @@ func _tutup_popup_upgrade() -> void:
 func _minta_pengesahan_upgrade() -> void:
 	if _tab_semasa != 2 or _membina or _hologram_aktif:
 		return
-	if _popup_pengesahan != null and _popup_pengesahan.visible:
-		return
-	if _popup_upgrade != null and _popup_upgrade.visible:
-		_popup_upgrade.visible = false
 	_kapal_upgrade = _kapal_tunggal_dalam_kilang()
 	if _kapal_upgrade == null or not is_instance_valid(_kapal_upgrade):
 		_segarkan_menu()
@@ -1464,13 +1359,9 @@ func _buka_popup_pengesahan_upgrade(up: Dictionary, level_arus: int, kos: Array)
 		for data in kos:
 			baris.append("%s x %d" % [str(data["nama"]), int(data["diperlukan"])])
 		_pengesahan_kos.text = "\n".join(baris)
-	if _popup_upgrade != null:
-		_popup_upgrade.visible = false
 	_popup_pengesahan.visible = true
-	_kemas_halaman_upgrade()
-	_kemas_penghadang_popup()
 	_lapis.move_child(_popup_pengesahan, -1)
-	_kunci_popup(_popup_pengesahan)
+	_kemas_halaman_upgrade()
 
 
 ## Cancel: tutup popup pengesahan, tiada bahan ditolak dan level kekal.
@@ -1489,9 +1380,7 @@ func _sah_pengesahan_upgrade() -> void:
 func _tutup_popup_pengesahan_upgrade() -> void:
 	if _popup_pengesahan != null:
 		_popup_pengesahan.visible = false
-	_lepas_kunci_popup()
 	_kemas_halaman_upgrade()
-	_kemas_penghadang_popup()
 
 
 ## Kad kos generik untuk Repair dan Upgrade: 68 px, tanpa kotak, tiada latar.
@@ -1624,8 +1513,6 @@ func _on_kad_input(event: InputEvent, indeks: int) -> void:
 
 ## Pilih tab: 0 = Build, 1 = Repair, 2 = Upgrade.
 func _pilih_tab(indeks: int) -> void:
-	if _ada_popup_upgrade():
-		return
 	if indeks < 0 or indeks > 2:
 		return
 	if indeks == _tab_semasa:
@@ -1639,8 +1526,6 @@ func _pilih_tab(indeks: int) -> void:
 
 ## Ketuk kad kapal pada tab Build untuk pilih kapal yang akan di-Craft.
 func _pilih_bp(indeks: int) -> void:
-	if _ada_popup_upgrade():
-		return
 	if _tab_semasa != 0 or _membina or _hologram_aktif:
 		return
 	if indeks == _indeks_bp or indeks < 0 or indeks >= BLUEPRINT.size():
@@ -1783,10 +1668,6 @@ func _bina_panel_repair() -> void:
 # INTERAKSI KONSOL
 # ----------------------------------------------------------
 func _input(event: InputEvent) -> void:
-	# Lepas kunci popup hanya bila sentuhan baharu bermula (bukan sentuhan
-	# atau tetikus tiruan daripada ketukan yang membuka popup).
-	if _popup_terkunci and _popup_lepas_sentuh(event):
-		_lepas_kunci_popup()
 	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
 	# tiruan daripada sentuhan ditolak, jadi satu ketukan tidak menjadi dua.
 	var pos := KetukanDunia.posisi_ketukan(event)
@@ -1837,11 +1718,7 @@ func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
 func _buka_menu() -> void:
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
-	if _popup_pengesahan != null:
-		_popup_pengesahan.visible = false
-	_lepas_kunci_popup()
-	_kemas_halaman_upgrade()
-	_kemas_penghadang_popup()
+	_tutup_popup_pengesahan_upgrade()
 	_menu.visible = true
 	_segarkan_menu()
 	# Sentuhan pembuka tidak boleh terus menekan butang di dalam menu.
@@ -1849,8 +1726,9 @@ func _buka_menu() -> void:
 	Sfx.mainkan("menu_fabrikasi", -7.0)
 
 func _tutup_menu() -> void:
-	if _ada_popup_upgrade():
-		return
+	if _popup_upgrade != null:
+		_popup_upgrade.visible = false
+	_tutup_popup_pengesahan_upgrade()
 	_menu.visible = false
 	Sfx.mainkan("menu_tutup", -7.0)
 
@@ -2081,8 +1959,6 @@ func _segarkan_menu() -> void:
 ## Butang utama di dasar panel: Repair pada tab Repair, Upgrade pada tab
 ## Upgrade, Craft pada tab Build.
 func _on_butang_utama() -> void:
-	if _ada_popup_upgrade():
-		return
 	if _tab_semasa == 1:
 		_on_repair()
 	elif _tab_semasa == 2:
@@ -2093,8 +1969,6 @@ func _on_butang_utama() -> void:
 ## Repair kapal tunggal yang dikesan di dalam kilang. Tolak bahan, pulihkan
 ## HP penuh dan PNG normal.
 func _on_repair() -> void:
-	if _ada_popup_upgrade():
-		return
 	if _tab_semasa != 1 or _membina or _hologram_aktif:
 		return
 	_kapal_repair = _kapal_tunggal_dalam_kilang()
@@ -2130,8 +2004,6 @@ func _kapal_sudah_upgrade(kapal: Node, id: String) -> bool:
 ## Upgrade Mining Ship yang berada di dalam kilang. Tolak bahan untuk level
 ## seterusnya upgrade yang dipilih (kad ditekan) dan naikkan level upgrade itu.
 func _on_upgrade() -> void:
-	if _ada_popup_upgrade():
-		return
 	if _tab_semasa != 2 or _membina or _hologram_aktif:
 		return
 	_kapal_upgrade = _kapal_tunggal_dalam_kilang()
@@ -2166,8 +2038,6 @@ func _on_upgrade() -> void:
 ## Craft: tolak bahan SEKALI sahaja, kemudian munculkan hologram. Kapal belum
 ## dibina di sini; pemain mesti ketuk hologram itu nanti.
 func _on_craft() -> void:
-	if _ada_popup_upgrade():
-		return
 	if _tab_semasa != 0 or _membina or _hologram_aktif:
 		return
 	var bp: Dictionary = _bp()
@@ -2193,8 +2063,6 @@ func _on_craft() -> void:
 ## Batal hologram: bahan yang dibayar pada langkah Craft dipulangkan.
 ## Kerja bina yang sudah bermula tidak boleh dibatalkan.
 func _batal_hologram() -> void:
-	if _ada_popup_upgrade():
-		return
 	if not _hologram_aktif or _membina:
 		return
 	_hologram_aktif = false
@@ -2291,8 +2159,6 @@ func _mesej(teks: String) -> void:
 # DEMOLISH
 # ----------------------------------------------------------
 func _on_demolish() -> void:
-	if _ada_popup_upgrade():
-		return
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Space Factory?", "Demolish", _roboh)
 
 func _roboh() -> void:
