@@ -6,8 +6,8 @@ extends Node2D
 #   p3 : popup muat skrin 280 x 480; ikon di kiri tidak bertindih teks
 #   p4 : tekan Close -> popup tutup, panel Space Factory masih terbuka
 #   p5 : tab Build/Repair tidak terjejas selepas popup ditutup
-#   p6 : popup tiada kotak/border (bukan PanelContainer, tiada PanelContainer
-#        atau Panel dalam popup, tiada gaya panel berbingkai)
+#   p6 : popup ada latar belakang PEJAL (opaque, warna panel game) tanpa border
+#        atau kotak (bukan PanelContainer, tiada PanelContainer/Panel dalam popup)
 
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
@@ -136,14 +136,20 @@ func _jalan() -> void:
 	_semak(r_popup.position.y >= 0.0 and r_popup.end.y <= get_viewport().get_visible_rect().size.y + 0.01,
 		"p3c: popup berada sepenuhnya di dalam skrin")
 
-	# Popup tiada kotak/border: bukan PanelContainer dan tiada nod PanelContainer
-	# atau Panel di dalamnya, serta tiada gaya panel di atasnya.
+	# Popup ada latar pejal tanpa kotak/border: bukan PanelContainer dan tiada
+	# nod PanelContainer atau Panel di dalamnya, serta tiada gaya panel di atasnya.
 	var ada_kotak: bool = popup is PanelContainer or popup is Panel
 	var ada_kotak_anak: bool = _ada_nod_kotak(popup)
-	_semak(not ada_kotak and not ada_kotak_anak and popup is MarginContainer
-		and not popup.has_theme_stylebox_override("panel"),
-		"p6: popup tiada kotak/border (nod kotak=%s, anak kotak=%s)"
-		% [str(ada_kotak), str(ada_kotak_anak)])
+	var latar: ColorRect = _cari_nod(popup, "LatarPopup") as ColorRect
+	var r_latar: Rect2 = latar.get_global_rect() if latar != null else Rect2()
+	var latar_pejal: bool = latar != null and latar.color.a >= 0.999 \
+		and r_latar.size.x >= saiz_popup.x - 0.01 and r_latar.size.y >= saiz_popup.y - 0.01 \
+		and latar.get_parent().get_child(0) == latar
+	_semak(not ada_kotak and not ada_kotak_anak and not popup.has_theme_stylebox_override("panel")
+		and latar_pejal,
+		"p6: popup ada latar pejal tanpa kotak/border (latar=%s, alpha=%.2f, nod kotak=%s, anak kotak=%s)"
+		% [str(latar != null), latar.color.a if latar != null else -1.0,
+			str(ada_kotak), str(ada_kotak_anak)])
 
 	# Tekan Close -> popup tutup sahaja; panel kilang kekal terbuka.
 	butang_tutup.pressed.emit()

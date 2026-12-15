@@ -139,6 +139,65 @@ const KOS_UPGRADE: Array[Dictionary] = [
 	{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "diperlukan": 2},
 ]
 
+## Semua upgrade Mining Ship dalam tab Upgrade. Susunan menegak; kad boleh
+## ditatal. Setiap entri ada id, nama, ikon kad/popup, teks penerangan dan kos.
+const UPGRADE: Array[Dictionary] = [
+	{
+		"id": "gerudi",
+		"nama": NAMA_UPGRADE,
+		"ikon_kad": "res://scene/level_3/build_system/Spaceship/mining_ship.png",
+		"ikon": IKON_UPGRADE_GERUDI,
+		"teks": TEKS_PENERANGAN_UPGRADE,
+		"kos": KOS_UPGRADE,
+	},
+	{
+		"id": "efisien_tenaga",
+		"nama": "Efficient Energy",
+		"ikon": "res://assets/ui/ikon_energy.png",
+		"teks": "Efficient Energy reduces the Mining Ship's energy use by 20% while moving. The ship can fly 25% longer on a full energy bar.",
+		"kos": [
+			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 8},
+			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 8},
+			{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "diperlukan": 2},
+		],
+	},
+	{
+		"id": "reinforced_hull",
+		"nama": "Reinforced Hull",
+		"ikon": "res://assets/ui/ikon_hp.png",
+		"teks": "Reinforced Hull adds 25 max HP to the Mining Ship (50 to 75) and restores its HP to the new maximum.",
+		"kos": [
+			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 12},
+			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 4},
+			{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "diperlukan": 3},
+		],
+	},
+	{
+		"id": "harvest_module",
+		"nama": "Harvest Module",
+		"ikon": "res://scene/Item/0004Geode/Image_129.png",
+		"teks": "Harvest Module increases mining yield by 25%. Every mined object and mob corpse gives more drops over time: 5 drops for every 4 taps.",
+		"kos": [
+			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 10},
+			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 8},
+			{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "diperlukan": 4},
+		],
+	},
+	{
+		"id": "power_drill",
+		"nama": "Power Drill",
+		"ikon": "res://assets/ui/ikon_tembak.png",
+		"teks": "Power Drill adds 2 damage to every drill hit on mobs (3 to 5 damage per hit). The area attack still hits every mob around the drill tip.",
+		"kos": [
+			{"id": "item_0009", "nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png", "diperlukan": 12},
+			{"id": "item_0003", "nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "diperlukan": 10},
+			{"id": "item_0002", "nama": "Meteorite Ice", "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "diperlukan": 4},
+		],
+	},
+]
+## Warna latar pejal popup (warna panel game, tanpa lutsinar dan tanpa border).
+const WARNA_LATAR_POPUP := Color(0.043, 0.11, 0.165, 1.0)
+
 var player_dekat: bool = false
 ## Konsol sedang menyala (pemain dalam JARAK_NYALA).
 var menyala: bool = false
@@ -155,11 +214,21 @@ var _tab_semasa: int = 0
 var _butang_tab: Array[Button] = []
 ## Kad tab Repair: {panel, ikon, nama, status, bahan}.
 var _kad_repair: Dictionary = {}
-## Kad tab Upgrade: {panel, ikon, nama, status, bahan}.
+## Kad tab Upgrade pilihan pertama (Reinforced Drill): {panel, ikon, nama,
+## status, bahan}. Kekal untuk keserasian ujian sedia ada.
 var _kad_upgrade: Dictionary = {}
+## Semua kad upgrade dalam tab Upgrade, ikut susunan UPGRADE.
+var _kad_upgrade_senarai: Array[Dictionary] = []
+## Indeks upgrade yang dipilih (0 = Reinforced Drill).
+var _indeks_upgrade: int = 0
+## Bekas tatal untuk senarai kad upgrade.
+var _skrol_upgrade: ScrollContainer = null
 ## Popup penerangan upgrade (di atas panel Space Factory).
 var _popup_upgrade: Control = null
 var _butang_tutup_popup: Button = null
+var _popup_tajuk: Label = null
+var _popup_ikon: TextureRect = null
+var _popup_teks: Label = null
 ## Kapal tunggal yang dikesan di dalam kilang (null bila tiada atau lebih 1).
 var _kapal_repair: Node2D = null
 ## Mining Ship tunggal di dalam kilang yang boleh di-upgrade (null bila tiada).
@@ -740,21 +809,47 @@ func _bina_kad_repair(susun: VBoxContainer) -> void:
 	_kad_repair = _bina_kad_kos(susun, "KadRepair")
 
 
-## Bina kad tab Upgrade: ikon Mining Ship, nama upgrade, status dan kos.
+## Bina kad tab Upgrade: semua upgrade Mining Ship dalam senarai menegak
+## yang boleh ditatal (ScrollContainer), gaya kad sama macam kad sedia ada.
 func _bina_kad_upgrade(susun: VBoxContainer) -> void:
-	_kad_upgrade = _bina_kad_kos(susun, "KadUpgrade")
-	var panel: PanelContainer = _kad_upgrade.get("panel")
-	if panel != null:
-		panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		panel.gui_input.connect(_on_kad_upgrade_input)
+	var skrol := ScrollContainer.new()
+	skrol.name = "SkrolUpgrade"
+	skrol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	skrol.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	skrol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skrol.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	skrol.custom_minimum_size = Vector2(0.0, 120.0)
+	skrol.visible = false
+	susun.add_child(skrol)
+	_skrol_upgrade = skrol
+
+	var senarai := VBoxContainer.new()
+	senarai.name = "SenaraiUpgrade"
+	senarai.add_theme_constant_override("separation", 3)
+	senarai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skrol.add_child(senarai)
+
+	_kad_upgrade_senarai.clear()
+	for i in UPGRADE.size():
+		var up: Dictionary = UPGRADE[i]
+		var nama_nod: String = "KadUpgrade" if i == 0 else "KadUpgrade%d" % (i + 1)
+		var kad: Dictionary = _bina_kad_kos(senarai, nama_nod)
+		kad["id"] = str(up["id"])
+		var panel: PanelContainer = kad.get("panel")
+		if panel != null:
+			panel.mouse_filter = Control.MOUSE_FILTER_STOP
+			panel.gui_input.connect(_on_kad_upgrade_input.bind(i))
+		_kad_upgrade_senarai.append(kad)
+		if i == 0:
+			_kad_upgrade = kad
 
 
 ## Popup penerangan upgrade: tajuk, ikon di kiri, teks di kanan, butang Close.
-## Tiada kotak, bingkai atau latar: MarginContainer lutsinar tanpa gaya panel,
-## jadi kandungan dipaparkan terus di atas panel Space Factory.
+## Latar belakang PEJAL (warna panel game, alpha 1.0) tanpa border atau bingkai,
+## jadi kad dan tulisan panel di belakang tidak kelihatan menembusi popup.
 ## Saiz 244 x 210 px supaya muat skrin telefon 280 x 480 tanpa terkeluar.
 func _bina_popup_upgrade() -> void:
-	var popup := MarginContainer.new()
+	var popup := Control.new()
 	popup.name = "PopupUpgrade"
 	popup.theme = TemaPerabot.bina_tema()
 	popup.custom_minimum_size = Vector2(244.0, 0.0)
@@ -765,29 +860,47 @@ func _bina_popup_upgrade() -> void:
 	popup.offset_bottom = 105.0
 	popup.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	popup.grow_vertical = Control.GROW_DIRECTION_BOTH
-	# Margin 8 px sama seperti margin kandungan panel asal supaya susun atur
-	# kandungan tidak berubah.
-	popup.add_theme_constant_override("margin_left", 8)
-	popup.add_theme_constant_override("margin_right", 8)
-	popup.add_theme_constant_override("margin_top", 8)
-	popup.add_theme_constant_override("margin_bottom", 8)
 	popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	popup.visible = false
 	_popup_upgrade = popup
 	_lapis.add_child(_popup_upgrade)
 
+	# Latar pejal tanpa border: menutup penuh kawasan popup supaya kandungan
+	# panel Space Factory di belakang tidak menembusi teks penerangan.
+	var latar := ColorRect.new()
+	latar.name = "LatarPopup"
+	latar.color = WARNA_LATAR_POPUP
+	latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	latar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup.add_child(latar)
+
+	# Margin 8 px sama seperti margin kandungan panel asal supaya susun atur
+	# kandungan tidak berubah.
+	var margin := MarginContainer.new()
+	margin.name = "MarginPopup"
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	popup.add_child(margin)
+
 	var susun := VBoxContainer.new()
 	susun.name = "KandunganPopup"
 	susun.add_theme_constant_override("separation", 6)
-	_popup_upgrade.add_child(susun)
+	margin.add_child(susun)
+
+	var up_awal: Dictionary = UPGRADE[0]
 
 	var tajuk := Label.new()
 	tajuk.name = "TajukPopup"
-	tajuk.text = NAMA_UPGRADE
+	tajuk.text = str(up_awal["nama"])
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tajuk.add_theme_font_size_override("font_size", 14)
 	tajuk.add_theme_color_override("font_color", Color(0.72, 0.97, 1.0, 1.0))
 	susun.add_child(tajuk)
+	_popup_tajuk = tajuk
 
 	var baris := HBoxContainer.new()
 	baris.name = "BarisPenerangan"
@@ -797,7 +910,7 @@ func _bina_popup_upgrade() -> void:
 
 	var ikon := TextureRect.new()
 	ikon.name = "IkonUpgrade"
-	ikon.texture = _muat_ikon(IKON_UPGRADE_GERUDI)
+	ikon.texture = _muat_ikon(str(up_awal["ikon"]))
 	ikon.custom_minimum_size = Vector2(64.0, 64.0)
 	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -805,16 +918,18 @@ func _bina_popup_upgrade() -> void:
 	ikon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(ikon)
+	_popup_ikon = ikon
 
 	var teks := Label.new()
 	teks.name = "TeksPenerangan"
-	teks.text = TEKS_PENERANGAN_UPGRADE
+	teks.text = str(up_awal["teks"])
 	teks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	teks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	teks.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	teks.add_theme_font_size_override("font_size", 9)
 	teks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(teks)
+	_popup_teks = teks
 
 	_butang_tutup_popup = Button.new()
 	_butang_tutup_popup.name = "ButangTutupPopup"
@@ -826,8 +941,24 @@ func _bina_popup_upgrade() -> void:
 	susun.add_child(_butang_tutup_popup)
 
 
-## Tekan kad Upgrade (Reinforced Drill): buka popup penerangan di atas panel.
-func _on_kad_upgrade_input(event: InputEvent) -> void:
+## Isi popup dengan maklumat upgrade ke-indeks dan bukanya di atas panel.
+func _buka_popup_upgrade(indeks: int) -> void:
+	if _popup_upgrade == null:
+		return
+	var i: int = clampi(indeks, 0, UPGRADE.size() - 1)
+	var up: Dictionary = UPGRADE[i]
+	if _popup_tajuk != null:
+		_popup_tajuk.text = str(up["nama"])
+	if _popup_teks != null:
+		_popup_teks.text = str(up["teks"])
+	if _popup_ikon != null:
+		_popup_ikon.texture = _muat_ikon(str(up["ikon"]))
+	_popup_upgrade.visible = true
+	_lapis.move_child(_popup_upgrade, -1)
+
+
+## Tekan kad Upgrade: pilih upgrade itu dan buka popup penerangannya.
+func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
 	var klik := event as InputEventMouseButton
 	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -835,8 +966,9 @@ func _on_kad_upgrade_input(event: InputEvent) -> void:
 		return
 	if _popup_upgrade == null or _popup_upgrade.visible:
 		return
-	_popup_upgrade.visible = true
-	_lapis.move_child(_popup_upgrade, -1)
+	_indeks_upgrade = clampi(indeks, 0, UPGRADE.size() - 1)
+	_segarkan_menu()
+	_buka_popup_upgrade(indeks)
 	Sfx.mainkan("klik", -7.0)
 
 
@@ -1305,58 +1437,75 @@ func _segarkan_menu() -> void:
 				status_r.tooltip_text = "Need " + ", ".join(kurang_repair)
 				status_r.add_theme_color_override("font_color", WARNA_KURANG)
 
-	# Kad Upgrade: hanya Mining Ship di dalam kilang. Kad tunjuk status
-	# "Upgraded" bila kapal itu sudah di-upgrade.
+	# Kad Upgrade: semua upgrade Mining Ship, hanya bila ada Mining Ship di
+	# dalam kilang. Setiap kad tunjuk status "Upgraded" bila kapal itu sudah
+	# ada upgrade berkenaan; kad yang dipilih menentukan upgrade yang dibeli.
 	_kapal_upgrade = null
 	if _kapal_repair != null and _kapal_repair.has_method("jenis_kapal") \
 			and str(_kapal_repair.call("jenis_kapal")) == "kapal_lombong":
 		_kapal_upgrade = _kapal_repair
-	var kad_u: Dictionary = _kad_upgrade
-	var panel_u: PanelContainer = kad_u.get("panel")
-	if panel_u != null:
-		panel_u.visible = _tab_semasa == 2 and _kapal_upgrade != null
+	if _skrol_upgrade != null:
+		_skrol_upgrade.visible = _tab_semasa == 2 and _kapal_upgrade != null
 	var kurang_upgrade: Array[String] = []
 	var sudah_upgrade: bool = false
-	if _kapal_upgrade != null and not kad_u.is_empty():
-		sudah_upgrade = _kapal_upgrade.has_method("sudah_upgrade_gerudi") \
-				and bool(_kapal_upgrade.call("sudah_upgrade_gerudi"))
-		var ikon_u: TextureRect = kad_u.get("ikon")
-		if ikon_u != null:
-			ikon_u.texture = _muat_ikon("res://scene/level_3/build_system/Spaceship/mining_ship.png")
-		var nama_u: Label = kad_u.get("nama")
-		if nama_u != null:
-			nama_u.text = NAMA_UPGRADE
-		var peta_u: Dictionary = {}
-		for data_u in KOS_UPGRADE:
-			peta_u[str(data_u["id"])] = int(data_u["diperlukan"])
-		for baris in kad_u["bahan"]:
-			var row_u: Control = baris.get("baris")
-			var perlu_u: int = int(peta_u.get(str(baris["id"]), 0))
-			if row_u != null:
-				row_u.visible = perlu_u > 0
-			if perlu_u <= 0:
-				continue
-			var ada_u: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
-			var lbl_u: Label = baris["label"]
-			if lbl_u != null:
-				lbl_u.text = "%s %d/%d" % [str(baris["nama"]), ada_u, perlu_u]
-				lbl_u.add_theme_color_override("font_color", WARNA_CUKUP if ada_u >= perlu_u else WARNA_KURANG)
-			if ada_u < perlu_u:
-				kurang_upgrade.append("%d %s" % [perlu_u - ada_u, str(baris["nama"])])
-		var status_u: Label = kad_u.get("status")
-		if status_u != null:
-			if sudah_upgrade:
-				status_u.text = "Upgraded"
-				status_u.tooltip_text = "This ship already has the drill upgrade."
-				status_u.add_theme_color_override("font_color", WARNA_CUKUP)
-			elif kurang_upgrade.is_empty():
-				status_u.text = "Ready"
-				status_u.tooltip_text = "Tap Upgrade to install the drill upgrade."
-				status_u.add_theme_color_override("font_color", WARNA_CUKUP)
-			else:
-				status_u.text = "Not enough materials"
-				status_u.tooltip_text = "Need " + ", ".join(kurang_upgrade)
-				status_u.add_theme_color_override("font_color", WARNA_KURANG)
+	var up_pilih: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
+	if _kapal_upgrade != null:
+		for i in _kad_upgrade_senarai.size():
+			var kad_u: Dictionary = _kad_upgrade_senarai[i]
+			var up: Dictionary = UPGRADE[i]
+			var panel_u: PanelContainer = kad_u.get("panel")
+			if panel_u != null:
+				panel_u.visible = _tab_semasa == 2
+			var ikon_u: TextureRect = kad_u.get("ikon")
+			if ikon_u != null:
+				var laluan_ikon: String = str(up.get("ikon_kad", up["ikon"]))
+				ikon_u.texture = _muat_ikon(laluan_ikon)
+			var nama_u: Label = kad_u.get("nama")
+			if nama_u != null:
+				nama_u.text = str(up["nama"])
+				nama_u.add_theme_color_override("font_color",
+					Color(1.0, 1.0, 1.0, 1.0) if i == _indeks_upgrade else Color(1.0, 1.0, 1.0, 0.55))
+			var peta_u: Dictionary = {}
+			for data_u in up["kos"]:
+				peta_u[str(data_u["id"])] = int(data_u["diperlukan"])
+			var kurang_kad: Array[String] = []
+			for baris in kad_u["bahan"]:
+				var row_u: Control = baris.get("baris")
+				var perlu_u: int = int(peta_u.get(str(baris["id"]), 0))
+				if row_u != null:
+					row_u.visible = perlu_u > 0
+				if perlu_u <= 0:
+					continue
+				var ada_u: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
+				var lbl_u: Label = baris["label"]
+				if lbl_u != null:
+					lbl_u.text = "%s %d/%d" % [str(baris["nama"]), ada_u, perlu_u]
+					lbl_u.add_theme_color_override("font_color", WARNA_CUKUP if ada_u >= perlu_u else WARNA_KURANG)
+				if ada_u < perlu_u:
+					kurang_kad.append("%d %s" % [perlu_u - ada_u, str(baris["nama"])])
+			var sudah_kad: bool = _kapal_sudah_upgrade(_kapal_upgrade, str(up["id"]))
+			var status_u: Label = kad_u.get("status")
+			if status_u != null:
+				if sudah_kad:
+					status_u.text = "Upgraded"
+					status_u.tooltip_text = "This ship already has %s." % str(up["nama"])
+					status_u.add_theme_color_override("font_color", WARNA_CUKUP)
+				elif kurang_kad.is_empty():
+					status_u.text = "Ready"
+					status_u.tooltip_text = "Tap Upgrade to install %s." % str(up["nama"])
+					status_u.add_theme_color_override("font_color", WARNA_CUKUP)
+				else:
+					status_u.text = "Not enough materials"
+					status_u.tooltip_text = "Need " + ", ".join(kurang_kad)
+					status_u.add_theme_color_override("font_color", WARNA_KURANG)
+			if i == _indeks_upgrade:
+				kurang_upgrade = kurang_kad
+				sudah_upgrade = sudah_kad
+	else:
+		for kad_u in _kad_upgrade_senarai:
+			var panel_u: PanelContainer = kad_u.get("panel")
+			if panel_u != null:
+				panel_u.visible = false
 
 	if _tab_semasa == 1:
 		_butang_craft.text = "Repair"
@@ -1379,7 +1528,7 @@ func _segarkan_menu() -> void:
 		if _kapal_upgrade == null:
 			_butang_craft.tooltip_text = "Place a Mining Ship inside the factory."
 		elif sudah_upgrade:
-			_butang_craft.tooltip_text = "This ship already has the drill upgrade."
+			_butang_craft.tooltip_text = "This ship already has %s." % str(up_pilih["nama"])
 		elif not kurang_upgrade.is_empty():
 			_butang_craft.tooltip_text = "Not enough materials"
 		else:
@@ -1429,8 +1578,15 @@ func _on_repair() -> void:
 	_mesej("Ship repaired.")
 	_segarkan_menu()
 
-## Upgrade Mining Ship yang berada di dalam kilang. Tolak bahan upgrade dan
-## pasang upgrade gerudi pada kapal itu.
+## Adakah kapal ini sudah ada upgrade dengan id ini?
+func _kapal_sudah_upgrade(kapal: Node, id: String) -> bool:
+	if kapal == null or not kapal.has_method("sudah_upgrade"):
+		return false
+	return bool(kapal.call("sudah_upgrade", id))
+
+
+## Upgrade Mining Ship yang berada di dalam kilang. Tolak bahan upgrade yang
+## dipilih (kad ditekan) dan pasang upgrade itu pada kapal.
 func _on_upgrade() -> void:
 	if _tab_semasa != 2 or _membina or _hologram_aktif:
 		return
@@ -1440,20 +1596,23 @@ func _on_upgrade() -> void:
 		return
 	if not _kapal_upgrade.has_method("jenis_kapal") \
 			or str(_kapal_upgrade.call("jenis_kapal")) != "kapal_lombong" \
-			or not _kapal_upgrade.has_method("pasang_upgrade_gerudi"):
+			or not _kapal_upgrade.has_method("pasang_upgrade"):
 		_kapal_upgrade = null
 		_segarkan_menu()
 		return
-	if bool(_kapal_upgrade.call("sudah_upgrade_gerudi")):
+	var up: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
+	var id_up: String = str(up["id"])
+	if _kapal_sudah_upgrade(_kapal_upgrade, id_up):
 		_segarkan_menu()
 		return
-	if not BahanBinaan.cukup_bahan(self, KOS_UPGRADE):
+	var kos: Array = up["kos"]
+	if not BahanBinaan.cukup_bahan(self, kos):
 		_segarkan_menu()
 		return
-	if not BahanBinaan.tolak_bahan(self, KOS_UPGRADE):
+	if not BahanBinaan.tolak_bahan(self, kos):
 		_segarkan_menu()
 		return
-	_kapal_upgrade.call("pasang_upgrade_gerudi")
+	_kapal_upgrade.call("pasang_upgrade", id_up)
 	Sfx.mainkan_di("baiki_siap", _kapal_upgrade.global_position, -4.0)
 	_mesej("Mining Ship upgraded.")
 	_segarkan_menu()

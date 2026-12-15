@@ -1499,7 +1499,7 @@ func _physics_process(delta: float) -> void:
 			if _badan != null:
 				_badan.rotation = lerp_angle(_badan.rotation,
 					arah.angle() + PI * 0.5, rotation_speed * delta)
-			tenaga = maxf(0.0, tenaga - tenaga_gerak_saat * delta)
+			tenaga = maxf(0.0, tenaga - _kos_tenaga_gerak() * delta)
 			bergerak = true
 		else:
 			# Tenaga habis: kapal berhenti. Arahan masih disimpan, jadi ia
@@ -1527,6 +1527,12 @@ func _physics_process(delta: float) -> void:
 	_kemas_kini_status()
 
 	_ikut_pemain()
+
+## Kos tenaga semasa bergerak (setiap saat). Kapal jenis lain boleh menukar
+## nilai ini, contohnya Mining Ship dengan upgrade Efficient Energy.
+func _kos_tenaga_gerak() -> float:
+	return tenaga_gerak_saat
+
 
 ## Gerak kapal dengan semakan bentuk (bulatan) pada mask yang sama dengan
 ## pemain. Bila terkena dinding, baki gerakan dibuang komponen yang menuju
