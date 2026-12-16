@@ -179,6 +179,9 @@ func _process(_delta):
 				pos_tersimpan = {}
 				if data.has("pos_tersimpan") and typeof(data["pos_tersimpan"]) == TYPE_DICTIONARY:
 					pos_tersimpan = data["pos_tersimpan"]
+				inventori_tersimpan = []
+				if data.has("inventori") and typeof(data["inventori"]) == TYPE_ARRAY:
+					inventori_tersimpan = data["inventori"]
 				init_received.emit(data)
 			elif str(data.get("type", "")) == "world":
 				if data.has("players"):
@@ -191,6 +194,10 @@ func _process(_delta):
 				musuh_update.emit(data)
 			elif str(data.get("type", "")) == "drop":
 				drop_update.emit(data)
+			elif str(data.get("type", "")) == "inventori":
+				if data.has("items") and typeof(data["items"]) == TYPE_ARRAY:
+					inventori_tersimpan = data["items"]
+					inventori_update.emit(data)
 			elif str(data.get("type", "")) == "ralat":
 				print("[Network] Ralat: ", str(data.get("mesej", "")))
 				sambungan_gagal.emit()
