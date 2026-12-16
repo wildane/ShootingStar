@@ -82,6 +82,8 @@ var grid_tersimpan: Dictionary = {}
 var power_tersimpan: Dictionary = {}
 ## Cache plan inverter (untuk klien yang join lewat / sebelum MultiplayerWorld siap).
 var plan_tersimpan: Array = []
+## Cache solar panel (untuk klien yang join lewat).
+var solar_tersimpan: Array = []
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
@@ -133,6 +135,7 @@ func putuskan() -> void:
 	grid_tersimpan = {}
 	power_tersimpan = {}
 	plan_tersimpan = []
+	solar_tersimpan = []
 	_reset_penanda_sesi()
 
 func send(data: Dictionary) -> void:
@@ -260,6 +263,15 @@ func _process(_delta):
 							plan_tersimpan.remove_at(_i)
 						else:
 							_i += 1
+				elif _k == "solar_bina":
+					var _sp := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _dup2 := false
+					for _e2 in solar_tersimpan:
+						if abs(float(_e2.get("x", 0.0)) - float(_sp["x"])) <= 8.0 and abs(float(_e2.get("y", 0.0)) - float(_sp["y"])) <= 8.0:
+							_dup2 = true
+							break
+					if not _dup2:
+						solar_tersimpan.append(_sp)
 				kesan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)

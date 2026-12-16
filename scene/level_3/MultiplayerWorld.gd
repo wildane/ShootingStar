@@ -84,6 +84,8 @@ func _ready() -> void:
 	# Pulih plan inverter yang mungkin tiba sebelum MultiplayerWorld sedia.
 	for _pp in NetworkManager.plan_tersimpan:
 		_main_kesan_inverter_plan({"x": float(_pp.get("x", 0.0)), "y": float(_pp.get("y", 0.0))})
+	for _sp in NetworkManager.solar_tersimpan:
+		_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0))})
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -814,6 +816,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "inverter_plan_hapus":
 		_main_kesan_inverter_plan_hapus(data)
 		return
+	if jenis == "solar_bina":
+		_main_kesan_solar_bina(data)
+		return
 	if jenis == "inverter_hp":
 		_main_kesan_inverter_hp(data)
 		return
@@ -881,6 +886,23 @@ func _main_kesan_inverter_plan(data: Dictionary) -> void:
 			ok = bool(r.call("mulakan", false, false))
 	if not ok:
 		preview.queue_free()
+
+func _main_kesan_solar_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Elak duplikasi.
+	for s in get_tree().get_nodes_in_group("SolarModule"):
+		if is_instance_valid(s) and s is Node2D and (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/SolarModule/SolarModuleActual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var solar := scene.instantiate() as Node2D
+	induk.add_child(solar)
+	solar.global_position = pos
+	solar.set_meta("server_spawned", true)
 
 func _main_kesan_inverter_plan_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

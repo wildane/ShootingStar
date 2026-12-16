@@ -19,6 +19,7 @@ const InverterActualRef := preload("res://scene/level_3/build_system/PowerInvert
 const FAIL_LOKASI := "user://pemain_lokasi.json"
 const FAIL_INVERTER := "user://inverter_state.json"
 const FAIL_PLAN := "user://inverter_plan_state.json"
+const FAIL_SOLAR := "user://solar_state.json"
 ## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
 ## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
 ## hanya hantar tindakan buang/pindah item.
@@ -61,6 +62,7 @@ var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
 var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
 var _plan_inverter: Array = [] # Array of {x, y}
+var _solar: Array = [] # Array of {x, y}
 var _inventori_kotor := false
 var _masa_simpan := 0.0
 var _kotor := false
@@ -121,6 +123,7 @@ func _ready() -> void:
 	_muat_grid()
 	_muat_inverter()
 	_muat_plan()
+	_muat_solar()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
@@ -203,6 +206,9 @@ func _process(delta: float) -> void:
 				# Hantar plan inverter sedia ada.
 				for p in _plan_inverter:
 					_hantar(id, {"type": "kesan", "kesan": "inverter_plan", "x": float(p["x"]), "y": float(p["y"])})
+				# Hantar solar panel sedia ada.
+				for s in _solar:
+					_hantar(id, {"type": "kesan", "kesan": "solar_bina", "x": float(s["x"]), "y": float(s["y"])})
 				var grid_init := _grid_nod()
 				if grid_init != null:
 					_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
@@ -440,6 +446,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inverter_bina(id, data)
 		"inverter_plan":
 			_inverter_plan(id, data)
+		"solar_bina":
+			_solar_bina(id, data)
 		"inverter_plan_hapus":
 			_inverter_plan_hapus(id, data)
 		"inverter_repair":
@@ -1218,6 +1226,41 @@ func _simpan_plan() -> void:
 		return
 	f.store_string(JSON.stringify(_plan_inverter))
 	f.close()
+
+func _muat_solar() -> void:
+	_solar.clear()
+	if not FileAccess.file_exists(FAIL_SOLAR):
+		return
+	var f := FileAccess.open(FAIL_SOLAR, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for e in data:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		_solar.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0))})
+	print("[Server] %d solar dimuatkan" % _solar.size())
+
+func _simpan_solar() -> void:
+	var f := FileAccess.open(FAIL_SOLAR, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_solar))
+	f.close()
+
+func _solar_bina(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Elak duplikat
+	for s in _solar:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			return
+	_solar.append({"x": pos.x, "y": pos.y})
+	_simpan_solar()
+	for kid in _klien.keys():
+		_hantar(int(kid), {"type": "kesan", "kesan": "solar_bina", "x": pos.x, "y": pos.y})
 
 func _inverter_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
