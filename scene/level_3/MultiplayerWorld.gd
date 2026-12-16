@@ -821,6 +821,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "solar_bina":
 		_main_kesan_solar_bina(data)
 		return
+	if jenis == "solar_hp":
+		_main_kesan_solar_hp(data)
+		return
 	if jenis == "solar_hapus":
 		_main_kesan_solar_hapus(data)
 		return
@@ -962,6 +965,22 @@ func _main_kesan_solar_hapus(data: Dictionary) -> void:
 		s.queue_free()
 		return
 
+func _main_kesan_solar_hp(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for s in get_tree().get_nodes_in_group("SolarModule"):
+		if not is_instance_valid(s) or not (s is Node2D):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		s.set_meta("hp_serangan", int(data.get("hp", 2)))
+		var bhp = load("res://scene/level_3/build_system/BarHP.gd")
+		if bhp != null:
+			bhp.buang(s)
+		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
+		if ret != null:
+			ret.buang(s)
+		return
+
 func _main_kesan_solar_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	# Buang plan solar jika ada.
@@ -985,6 +1004,12 @@ func _main_kesan_solar_bina(data: Dictionary) -> void:
 	induk.add_child(solar)
 	solar.global_position = pos
 	solar.set_meta("server_spawned", true)
+	var hp_val := int(data.get("hp", 2))
+	solar.set_meta("hp_serangan", hp_val)
+	var hpmax := hp_val
+	if hpmax < 1:
+		hpmax = 2
+	solar.set_meta("hp_sasaran_maks", hpmax)
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di("bina_siap", pos, -3.0)

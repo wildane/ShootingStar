@@ -212,7 +212,7 @@ func _process(delta: float) -> void:
 					_hantar(id, {"type": "kesan", "kesan": "inverter_plan", "x": float(p["x"]), "y": float(p["y"])})
 				# Hantar solar panel sedia ada.
 				for s in _solar:
-					_hantar(id, {"type": "kesan", "kesan": "solar_bina", "x": float(s["x"]), "y": float(s["y"])})
+					_hantar(id, {"type": "kesan", "kesan": "solar_bina", "x": float(s["x"]), "y": float(s["y"]), "hp": int(s.get("hp", 2))})
 				# Hantar plan solar sedia ada.
 				for p in _plan_solar:
 					_hantar(id, {"type": "kesan", "kesan": "solar_plan", "x": float(p["x"]), "y": float(p["y"])})
@@ -461,6 +461,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_solar_plan_hapus(id, data)
 		"solar_demolish":
 			_solar_demolish(id, data)
+		"solar_repair":
+			_solar_repair(id, data)
 		"inverter_plan_hapus":
 			_inverter_plan_hapus(id, data)
 		"inverter_repair":
@@ -1254,7 +1256,7 @@ func _muat_solar() -> void:
 	for e in data:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
-		_solar.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0))})
+		_solar.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0)), "hp": int(e.get("hp", 2))})
 	print("[Server] %d solar dimuatkan" % _solar.size())
 
 func _simpan_solar() -> void:
@@ -1296,6 +1298,53 @@ func _solar_plan(id: int, data: Dictionary) -> void:
 	_simpan_solar_plan()
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "solar_plan", "x": pos.x, "y": pos.y})
+
+func _solar_repair(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var solar: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("SolarModule"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				solar = n
+				break
+	if solar == null:
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((solar as Node2D).global_position) > 200.0:
+			return
+	if not RepairStrukturRef.rosak(solar):
+		return
+	var kos := RepairStrukturRef.kos_repair(solar)
+	for d in kos:
+		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+			return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d.get("id", "")), int(d.get("diperlukan", 0))):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik.get("diperlukan", 0)))
+			_hantar_inventori(id)
+			return
+	var hp_maks := RepairStrukturRef.hp_maks(solar)
+	solar.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
+	# Simpan HP ke state.
+	for s in _solar:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			s["hp"] = hp_maks
+	_simpan_solar()
+	_hantar_inventori(id)
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "solar_hp", "x": pos.x, "y": pos.y, "hp": hp_maks})
 
 func _solar_demolish(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
@@ -1409,11 +1458,16 @@ func _solar_bina(id: int, data: Dictionary) -> void:
 	induk.add_child(solar)
 	solar.global_position = pos
 	solar.set_meta("server_spawned", true)
+	var hp_maks := 2
+	if RepairStrukturRef != null:
+		hp_maks = RepairStrukturRef.hp_maks(solar)
+	solar.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
+	solar.set_meta(RepairStrukturRef.KUNCI_MAKS, hp_maks)
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
-			_hantar(cid, {"type": "kesan", "kesan": "solar_bina", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "solar_bina", "x": pos.x, "y": pos.y, "hp": hp_maks})
 	_hantar_inventori(id)
-	_solar.append({"x": pos.x, "y": pos.y})
+	_solar.append({"x": pos.x, "y": pos.y, "hp": hp_maks})
 	_simpan_solar()
 	# Buang plan solar jika ada pada posisi ini.
 	var i := 0

@@ -147,7 +147,10 @@ func _on_butang_pressed() -> void:
 		return
 	# Multiplayer: hantar permintaan repair ke server; server yang sahkan.
 	if NetworkManager.aktif and not NetworkManager.mod_server:
-		NetworkManager.send({"type": "inverter_repair", "x": (perabot as Node2D).global_position.x, "y": (perabot as Node2D).global_position.y})
+		var jenis_repair := "inverter_repair"
+		if is_instance_valid(perabot) and perabot.is_in_group("SolarModule"):
+			jenis_repair = "solar_repair"
+		NetworkManager.send({"type": jenis_repair, "x": (perabot as Node2D).global_position.x, "y": (perabot as Node2D).global_position.y})
 		_tutup_menu()
 		return
 	# Bahan ditolak di sini; HP dipulihkan hanya selepas animasi tamat.
