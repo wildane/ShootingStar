@@ -29,8 +29,6 @@ const MET_MINE_PERLAWATAN := 3
 const TEMPOH_LAWATAN := 25.0
 ## Tempoh melombong satu meteorit (saat).
 const TEMPOH_MINE := 10.0
-## Tempoh jalan-jalan dalam base sebelum keluar semula (saat).
-const TEMPOH_JALAN_BASE := 3.0
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
 const KUNCI_AWAL := Vector2(144.0, 20.0)
 ## Titik berdiri di gate dari sisi base: Doorway di (141, 186), badan pintu
@@ -310,7 +308,6 @@ func _cari_gate() -> void:
 		_log("Gate dijumpai di (%.0f, %.0f)" % [_gate.global_position.x, _gate.global_position.y])
 
 var _smelter: Node2D = null
-var _steel_siap := 0
 var _steel_diminta := 0
 
 func _cari_smelter() -> void:
@@ -330,6 +327,16 @@ func _kira_inventori(id_item: String) -> int:
 
 func _cukup_bahan_10() -> bool:
 	return _kira_inventori(ID_BESI) >= BESI_PER_STEEL * SASARAN_STEEL and _kira_inventori(ID_AIS) >= AIS_PER_STEEL * SASARAN_STEEL
+
+func _kira_output_steel() -> int:
+	var k = NetworkManager.smelter_tersimpan
+	if typeof(k) != TYPE_DICTIONARY:
+		return 0
+	var total := 0
+	for e in k.get("hasil", []):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_STEEL:
+			total += int(e.get("kuantiti", 0))
+	return total
 
 # ==========================================================
 # RAYCAST HALANGAN (DUNIA FIZIK)
@@ -840,19 +847,19 @@ func _kitaran() -> void:
 func _pusingan_base() -> void:
 	# Sahkan craft terdahulu yang sudah siap (tanpa tunggu).
 	_sahkan_craft_siap()
-	# Jika sasaran 10 Steel belum siap, semak bahan dulu.
-	if _steel_siap < SASARAN_STEEL:
+	# Kira Steel dalam output smelter; top-up kalau kurang dari 10.
+	var output := _kira_output_steel()
+	var need := SASARAN_STEEL - output
+	if need > 0:
 		var besi := _kira_inventori(ID_BESI)
 		var ais := _kira_inventori(ID_AIS)
-		var perlu := SASARAN_STEEL - _steel_siap
-		_log("Status Steel: siap=%d/%d bahan besi=%d/%d ais=%d/%d" % [_steel_siap, SASARAN_STEEL, besi, BESI_PER_STEEL * perlu, ais, AIS_PER_STEEL * perlu])
-		if besi >= BESI_PER_STEEL * perlu and ais >= AIS_PER_STEEL * perlu:
+		var boleh := mini(int(floor(float(besi) / float(BESI_PER_STEEL))), int(floor(float(ais) / float(AIS_PER_STEEL))))
+		if boleh > 0:
+			_log("Output Steel %d/%d; top-up sebelum keluar gate" % [output, SASARAN_STEEL])
 			await _craft_steel_di_base()
-			if _steel_siap >= SASARAN_STEEL:
-				_log("Sasaran 10 Steel selesai. Teruskan kitaran biasa (tanpa ambil output).")
-			await _jalan_jalan_base()
-			return
-		_log("Bahan belum cukup untuk %d Steel; keluar ke angkasa untuk mine meteorit" % perlu)
+		else:
+			_log("Output Steel %d/%d; bahan tak cukup (besi=%d/%d ais=%d/%d); keluar mine" % [output, SASARAN_STEEL, besi, BESI_PER_STEEL * need, ais, AIS_PER_STEEL * need])
+	_log("Semak output sebelum keluar gate: Steel=%d/%d" % [_kira_output_steel(), SASARAN_STEEL])
 
 	_log("Pusingan base: keluar melalui gate")
 	await _pergi_dan_guna_gate(true)
@@ -868,19 +875,19 @@ func _pusingan_base() -> void:
 			_nama_state(), _pemain.global_position.x, _pemain.global_position.y])
 		await get_tree().physics_frame
 		return
-	# Selepas balik base, cuba craft jika bahan sudah cukup.
-	if _steel_siap < SASARAN_STEEL:
+	# Selepas balik base, top-up jika bahan cukup. Tiada jalan-jalan dalam base.
+	_sahkan_craft_siap()
+	var output2 := _kira_output_steel()
+	var need2 := SASARAN_STEEL - output2
+	if need2 > 0:
 		var besi2 := _kira_inventori(ID_BESI)
 		var ais2 := _kira_inventori(ID_AIS)
-		var perlu2 := SASARAN_STEEL - _steel_siap
-		_log("Balik base. Semak bahan: besi=%d/%d ais=%d/%d" % [besi2, BESI_PER_STEEL * perlu2, ais2, AIS_PER_STEEL * perlu2])
-		if besi2 >= BESI_PER_STEEL * perlu2 and ais2 >= AIS_PER_STEEL * perlu2:
-			_log("Cukup bahan %d Steel. Pergi ke smelter." % perlu2)
+		var boleh2 := mini(int(floor(float(besi2) / float(BESI_PER_STEEL))), int(floor(float(ais2) / float(AIS_PER_STEEL))))
+		if boleh2 > 0:
+			_log("Balik base. Output Steel %d/%d; top-up" % [output2, SASARAN_STEEL])
 			await _craft_steel_di_base()
 		else:
-			_log("Bahan belum cukup; akan mine lagi pusingan seterusnya.")
-	await _jalan_jalan_base()
-
+			_log("Balik base. Output Steel %d/%d; bahan tak cukup; akan mine lagi." % [output2, SASARAN_STEEL])
 func _di_base() -> bool:
 	var n := _nama_state()
 	return n == "BaseState" or n == "AstroBaseState"
@@ -900,24 +907,33 @@ func _mine_di_angkasa() -> void:
 	var dikira := 0
 	var sasaran := MET_MINE_PERLAWATAN
 	var tempoh := TEMPOH_LAWATAN
-	# Bila bahan Steel belum cukup, mine lebih lama untuk kumpul bahan.
-	if _steel_siap < SASARAN_STEEL:
-		var perlu := SASARAN_STEEL - _steel_siap
-		var besi := _kira_inventori(ID_BESI)
-		var ais := _kira_inventori(ID_AIS)
-		if besi < BESI_PER_STEEL * perlu or ais < AIS_PER_STEEL * perlu:
+	# Mine lebih lama jika output Steel (termasuk craft pending) masih kurang dari 10
+	# dan bahan tak cukup untuk top-up.
+	var output_mine := _kira_output_steel() + _steel_diminta
+	var need_mine := SASARAN_STEEL - output_mine
+	if need_mine > 0:
+		var besi0 := _kira_inventori(ID_BESI)
+		var ais0 := _kira_inventori(ID_AIS)
+		var boleh0 := mini(int(floor(float(besi0) / float(BESI_PER_STEEL))), int(floor(float(ais0) / float(AIS_PER_STEEL))))
+		if boleh0 < need_mine:
 			sasaran = 8
 			tempoh = 60.0
-			_log("Perlu bahan Steel: mine sehingga cukup (sasaran lawatan %d meteorit)" % sasaran)
+			_log("Perlu bahan Steel: mine sehingga cukup (output %d/%d, sasaran lawatan %d meteorit)" % [output_mine, SASARAN_STEEL, sasaran])
 	var titik_ronda := [KUNCI_AWAL, Vector2(80.0, -20.0), Vector2(220.0, 40.0), Vector2(144.0, 90.0), KUNCI_AWAL]
 	var ronda_i := 0
 	while dikira < sasaran and Time.get_ticks_msec() - mula < int(tempoh * 1000.0):
-		# Henti awal jika bahan sudah cukup.
-		if _steel_siap < SASARAN_STEEL:
-			var perlu2 := SASARAN_STEEL - _steel_siap
-			if _kira_inventori(ID_BESI) >= BESI_PER_STEEL * perlu2 and _kira_inventori(ID_AIS) >= AIS_PER_STEEL * perlu2:
-				_log("Cukup bahan %d Steel (besi=%d ais=%d); balik ke base" % [perlu2, _kira_inventori(ID_BESI), _kira_inventori(ID_AIS)])
-				break
+		# Henti awal jika output Steel (termasuk craft pending) sudah cukup.
+		var output2m := _kira_output_steel() + _steel_diminta
+		var need2m := SASARAN_STEEL - output2m
+		if need2m <= 0:
+			_log("Output Steel cukup (%d/%d); balik ke base" % [output2m, SASARAN_STEEL])
+			break
+		var besi2m := _kira_inventori(ID_BESI)
+		var ais2m := _kira_inventori(ID_AIS)
+		var boleh2m := mini(int(floor(float(besi2m) / float(BESI_PER_STEEL))), int(floor(float(ais2m) / float(AIS_PER_STEEL))))
+		if boleh2m >= need2m:
+			_log("Cukup bahan %d Steel (besi=%d ais=%d); balik ke base" % [need2m, besi2m, ais2m])
+			break
 		var id_met := _cari_meteorit(false)
 		if id_met == "":
 			# Jangan berdiri tunggu spawner: cari lebih jauh dan terus bergerak.
@@ -1060,39 +1076,39 @@ func _tunggu_smelter_siap(minta: int) -> void:
 
 func _sahkan_craft_siap() -> void:
 	# Jika craft dihantar sebelum ini dan smelter sudah tidak sedang, anggap batch siap.
-	# Bot TIDAK ambil output; cuma kemas kini kiraan sasaran.
+	# Bot TIDAK ambil output; output kekal dalam kotak output untuk pemain.
 	if _steel_diminta <= 0:
 		return
 	if _smelter_sedang():
 		_log("Smelter masih craft; semak lagi nanti (diminta=%d)" % _steel_diminta)
 		return
-	_steel_siap += _steel_diminta
-	_log("Craft Steel disahkan siap: +%d (jumlah %d/%d). Output dibiarkan untuk pemain." % [_steel_diminta, _steel_siap, SASARAN_STEEL])
+	_log("Craft Steel siap masuk output: +%d (output kini %d/%d). Output dibiarkan untuk pemain." % [_steel_diminta, _kira_output_steel(), SASARAN_STEEL])
 	_steel_diminta = 0
 
 func _craft_steel_di_base() -> void:
-	# Kemas kini kiraan jika craft sebelumnya sudah siap (semak bila balik base).
+	# Top-up output smelter supaya ada 10 Steel. Bot tak ambil output.
 	_sahkan_craft_siap()
-	if _steel_siap >= SASARAN_STEEL:
-		return
 	if not is_instance_valid(_smelter):
 		_cari_smelter()
 	if _smelter == null:
 		_log("Smelter tidak dijumpai; langkau craft")
 		return
-	# Jika smelter sedang dipakai, jangan tunggu berdiri; teruskan kitaran biasa.
 	if _smelter_sedang():
 		_log("Smelter sedang craft; jangan tunggu, teruskan kitaran (semak semula bila balik base)")
+		return
+	var output := _kira_output_steel()
+	var perlu := SASARAN_STEEL - output
+	if perlu <= 0:
+		_log("Output Steel sudah cukup (%d/%d); tak perlu craft." % [output, SASARAN_STEEL])
 		return
 	var besi := _kira_inventori(ID_BESI)
 	var ais := _kira_inventori(ID_AIS)
 	var boleh := mini(int(floor(float(besi) / float(BESI_PER_STEEL))), int(floor(float(ais) / float(AIS_PER_STEEL))))
-	var perlu := SASARAN_STEEL - _steel_siap
 	var minta := mini(perlu, boleh)
 	if minta <= 0:
-		_log("Bahan tak cukup untuk Steel (besi=%d/%d ais=%d/%d)" % [besi, BESI_PER_STEEL * perlu, ais, AIS_PER_STEEL * perlu])
+		_log("Bahan tak cukup untuk top-up Steel (output=%d/%d besi=%d/%d ais=%d/%d)" % [output, SASARAN_STEEL, besi, BESI_PER_STEEL * perlu, ais, AIS_PER_STEEL * perlu])
 		return
-	_log("Cukup bahan untuk craft Steel: besi=%d ais=%d (perlukan %d besi + %d ais untuk %d Steel)" % [besi, ais, BESI_PER_STEEL * minta, AIS_PER_STEEL * minta, minta])
+	_log("Top-up Steel: output=%d/%d, craft %d (besi=%d ais=%d)" % [output, SASARAN_STEEL, minta, besi, ais])
 	var titik: Vector2 = _smelter.global_position + Vector2(0.0, 18.0)
 	_log("Jalan ke smelter (%.0f, %.0f) untuk craft %d Steel" % [titik.x, titik.y, minta])
 	await _jalan_ke(titik, 10.0, 12.0, "smelter")
@@ -1103,22 +1119,4 @@ func _craft_steel_di_base() -> void:
 	NetworkManager.smelter_aksi({"aksi": "craft", "resipi": RESIPI_STEEL, "kuantiti": minta})
 	_steel_diminta += minta
 	_log("Craft %d Steel dihantar (smelter_aksi). TAK tunggu, TAK ambil output; teruskan kitaran." % minta)
-	# Beri masa singkat untuk server terima, kemudian terus bergerak.
 	await get_tree().physics_frame
-
-## Jalan-jalan sekejap dalam base dengan WASD, kemudian kembali dekat gate.
-func _jalan_jalan_base() -> void:
-	_log("Jalan-jalan dalam base %.0f saat" % TEMPOH_JALAN_BASE)
-	_lepas_semua_wasd()
-	await get_tree().physics_frame
-	var akhir := Time.get_ticks_msec() + int(TEMPOH_JALAN_BASE * 1000.0)
-	var gilir := 0
-	var titik := [JALAN_BASE_A, JALAN_BASE_B, JALAN_BASE_A, TITIK_GATE_BASE]
-	while Time.get_ticks_msec() < akhir:
-		var sasaran: Vector2 = titik[gilir % titik.size()]
-		await _jalan_ke(sasaran, 6.0, 3.0, "jalan base")
-		gilir += 1
-		if _pemain.global_position.distance_to(TITIK_GATE_BASE) < 6.0 and gilir % titik.size() == 0:
-			await get_tree().physics_frame
-	_log("Selesai jalan-jalan dalam base di (%.0f, %.0f)" % [
-		_pemain.global_position.x, _pemain.global_position.y])
