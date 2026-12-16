@@ -801,6 +801,38 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "inverter_hapus":
 		_main_kesan_inverter_hapus(data)
 		return
+	if jenis == "inverter_bina":
+		_main_kesan_inverter_bina(data)
+		return
+
+func _main_kesan_inverter_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Buang rancangan (plan) yang sepadan, jika ada.
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D):
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			var p = r.get_parent()
+			if is_instance_valid(p):
+				p.queue_free()
+			else:
+				r.queue_free()
+	# Elak duplikasi jika inverter sudah wujud.
+	for inv in get_tree().get_nodes_in_group("PowerInverter"):
+		if is_instance_valid(inv) and inv is Node2D and (inv as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var inv := scene.instantiate() as Node2D
+	induk.add_child(inv)
+	inv.global_position = pos
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
 
 func _main_kesan_inverter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

@@ -479,6 +479,14 @@ func _bina_sekarang() -> void:
 	if load(laluan) == null:
 		return
 
+	# Multiplayer: inverter bina server-authoritative. Klien hantar permintaan,
+	# server yang potong bahan dan spawn. Tiada tolak bahan lokal.
+	if NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverterActual"):
+		tutup_kad()
+		NetworkManager.send({"type": "inverter_bina", "x": p.global_position.x, "y": p.global_position.y})
+		p.queue_free()
+		return
+
 	tutup_kad()
 	if not BahanBinaan.tolak_bahan(p, kos):
 		return

@@ -17,6 +17,7 @@ const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruk
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
+const FAIL_INVERTER := "user://inverter_state.json"
 ## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
 ## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
 ## hanya hantar tindakan buang/pindah item.
@@ -116,6 +117,7 @@ func _ready() -> void:
 	_dunia.name = "Dunia"
 	add_child(_dunia)
 	_muat_grid()
+	_muat_inverter()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
@@ -418,6 +420,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_build_cancel_rancang(id)
 		"inverter_demolish":
 			_inverter_demolish(id, data)
+		"inverter_bina":
+			_inverter_bina(id, data)
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -1117,6 +1121,87 @@ func _hantar_power() -> void:
 		if _klien[id]["siap"]:
 			_hantar(id, data)
 
+func _muat_inverter() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	if not FileAccess.file_exists(FAIL_INVERTER):
+		return
+	var f := FileAccess.open(FAIL_INVERTER, FileAccess.READ)
+	if f == null:
+		return
+	var teks := f.get_as_text()
+	f.close()
+	var data = JSON.parse_string(teks)
+	if typeof(data) != TYPE_ARRAY:
+		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var scene := load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn") as PackedScene
+	if scene == null:
+		return
+	for e in data:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var inv := scene.instantiate() as Node2D
+		induk.add_child(inv)
+		inv.global_position = Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		inv.set_meta("server_spawned", true)
+
+func _simpan_inverter() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var senarai: Array = []
+	for n in _dunia.get_nodes_in_group("PowerInverter"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if n.is_queued_for_deletion():
+			continue
+		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
+	var f := FileAccess.open(FAIL_INVERTER, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(senarai))
+	f.close()
+
+func _inverter_bina(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to(pos) > 200.0:
+			return
+	for n in _dunia.get_nodes_in_group("PowerInverter"):
+		if is_instance_valid(n) and n is Node2D and (n as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	if not _tolak_bahan_inventori(email, "item_0002", 2):
+		return
+	if not _tolak_bahan_inventori(email, "item_0001", 3):
+		_inventori_tambah(email, {"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"}, 2)
+		return
+	var scene := load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn") as PackedScene
+	if scene == null:
+		_inventori_tambah(email, {"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"}, 2)
+		_inventori_tambah(email, {"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"}, 3)
+		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var inv := scene.instantiate() as Node2D
+	induk.add_child(inv)
+	inv.global_position = pos
+	inv.set_meta("server_spawned", true)
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "inverter_bina", "x": pos.x, "y": pos.y})
+	_simpan_inverter()
+
 func _inverter_demolish(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
@@ -1148,6 +1233,7 @@ func _inverter_demolish(id: int, data: Dictionary) -> void:
 	PowerGridRef.nyahdaftar_inverter(inv)
 	var ipos := (inv as Node2D).global_position
 	inv.queue_free()
+	_simpan_inverter()
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
 			_hantar(cid, {"type": "kesan", "kesan": "inverter_hapus", "x": ipos.x, "y": ipos.y})
