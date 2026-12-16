@@ -12,6 +12,7 @@ signal dunia_update(data)
 signal kesan_update(data)
 signal musuh_update(data)
 signal drop_update(data)
+signal inventori_update(data)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -65,6 +66,8 @@ var is_ready := false
 var seed_dunia := 0
 ## Lokasi terakhir pemain ini daripada server: {x, y, state} atau {} bila tiada.
 var pos_tersimpan: Dictionary = {}
+## Inventori pemain ini daripada server: Array {id, nama, ikon_path, scene_path, kuantiti}.
+var inventori_tersimpan: Array = []
 ## true dalam proses server headless yang memiliki simulasi dunia.
 var mod_server := false
 
@@ -93,6 +96,7 @@ func putuskan() -> void:
 	aktif = false
 	user_id = ""
 	pos_tersimpan = {}
+	inventori_tersimpan = []
 
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
@@ -133,6 +137,22 @@ static func ikon_item(data_barang: Dictionary) -> Texture2D:
 		if t != null:
 			return t
 	return ikon_dari_scene(str(data_barang.get("scene_path", "")))
+
+## Hantar tindakan buang item ke server: server yang sahkan stok.
+func inventori_buang(id_barang: String, jumlah: int = 1) -> void:
+	if id_barang == "" or jumlah <= 0:
+		return
+	send({"type": "inventori_buang", "id": id_barang, "jumlah": jumlah})
+
+## Hantar tindakan pindah item: arah "ke_kapal" atau "ke_beg".
+func inventori_pindah(id_barang: String, jumlah: int, arah: String) -> void:
+	if id_barang == "" or jumlah <= 0:
+		return
+	send({"type": "inventori_pindah", "id": id_barang, "jumlah": jumlah, "arah": arah})
+
+## Minta server hantar semula inventori (selepas beg tempatan ubah).
+func inventori_minta() -> void:
+	send({"type": "inventori_minta"})
 
 func _process(_delta):
 	if socket == null:

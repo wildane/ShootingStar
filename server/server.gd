@@ -13,6 +13,10 @@ const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
+## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
+## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
+## hanya hantar tindakan buang/pindah item.
+const FAIL_INVENTORI := "user://pemain_inventori.json"
 const JARAK_SIMPAN_LOKASI := 2.0
 const SELANG_SIMPAN_LOKASI := 2.0
 ## Klien mesti hantar email sah dalam masa ini selepas bersambung.
@@ -28,6 +32,8 @@ var _seed_dunia := 0
 var _dunia: Node = null
 var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
+var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
+var _inventori_kotor := false
 var _masa_simpan := 0.0
 var _kotor := false
 var _masa_musuh := 0.0
@@ -54,6 +60,7 @@ func _ready() -> void:
 		return
 	print("[Server] Mendengar di ws://0.0.0.0:%d" % port)
 	_muat_lokasi()
+	_muat_inventori()
 	# Mulakan simulasi dunia sebagai pemilik.
 	NetworkManager.mod_server = true
 	NetworkManager.seed_dunia = _seed_dunia
@@ -203,6 +210,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_lombong_meteorit(id, int(data.get("id", 0)))
 		"musuh":
 			_lombong_musuh(int(data.get("id", 0)))
+		"inventori_buang":
+			_inventori_buang(id, data)
+		"inventori_pindah":
+			_inventori_pindah(id, data)
+		"inventori_minta":
+			_hantar_inventori(id)
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -310,6 +323,13 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			if drop.is_empty():
 				return
 			var jumlah_drop := 1
+			# Server pemilik inventori: sebagai tambahan kpd drop, item juga
+			# disimpan dalam inventori pemilik email (ikut join), kemudian
+			# inventori baharu dihantar supaya paparan klien segerak.
+			var email := _email_klien(id_klien)
+			if email != "":
+				_inventori_tambah(email, drop, jumlah_drop)
+				_hantar_inventori(id_klien)
 			_hantar(id_klien, {"type": "drop", "item": drop, "jumlah": jumlah_drop, "id": id_met})
 			return
 
@@ -513,10 +533,168 @@ func _lombong_musuh(id_musuh: int) -> void:
 			nod.get_node("HealthComponent").call("take_damage", 1.0)
 		return
 
+## Email klien yang sah, atau "" bila belum join / email tidak sah.
+func _email_klien(id: int) -> String:
+	if not _klien.has(id):
+		return ""
+	var email := str(_klien[id].get("email", ""))
+	if email == "" or not SkripNetwork.email_sah(email):
+		return ""
+	return email
+
+func _konteks_inventori_email(email: String) -> Array:
+	if _inventori_klien.has(email) and typeof(_inventori_klien[email]) == TYPE_ARRAY:
+		return (_inventori_klien[email] as Array).duplicate(true)
+	return []
+
+## Server tambah item ke inventori pemilik email (hanya dari drop yang lulus).
+func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void:
+	if jumlah <= 0:
+		return
+	var senarai: Array = _konteks_inventori_email(email)
+	var id_item := str(item.get("id", ""))
+	if id_item == "" or id_item == "<null>":
+		return
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			e["kuantiti"] = int(e.get("kuantiti", 1)) + jumlah
+			_inventori_klien[email] = senarai
+			_inventori_kotor = true
+			_simpan_inventori()
+			return
+	senarai.append({
+		"id": id_item,
+		"nama": str(item.get("nama", "Item")),
+		"ikon_path": str(item.get("ikon_path", "")),
+		"scene_path": str(item.get("scene_path", "")),
+		"kuantiti": jumlah,
+	})
+	_inventori_klien[email] = senarai
+	_inventori_kotor = true
+	_simpan_inventori()
+
+## Hantar inventori semasa (server-authoritative) kepada klien pemilik.
+func _hantar_inventori(id: int) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	_hantar(id, {"type": "inventori", "items": _konteks_inventori_email(email)})
+
+## Klien minta buang item (cth buang 1). Server semak stok dahulu.
+func _inventori_buang(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var id_item := str(data.get("id", ""))
+	var jumlah := int(data.get("jumlah", 1))
+	if id_item == "" or jumlah <= 0:
+		_hantar_inventori(id)
+		return
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada < jumlah:
+			_hantar_inventori(id)
+			return
+		e["kuantiti"] = ada - jumlah
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		_hantar_inventori(id)
+		return
+	_hantar_inventori(id)
+
+## Klien minta pindah item antara beg dan kapal: {id, jumlah, arah}.
+## Arah "ke_kapal" tolak dari beg jika stok cukup. Arah "ke_beg" hanya jika
+## ada sumber stok di kapal; klien tidak hantar inventori kapal penuh, jadi
+## server tolak (dan hantar inventori semula) jika tiada bukti stok.
+func _inventori_pindah(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var id_item := str(data.get("id", ""))
+	var jumlah := int(data.get("jumlah", 1))
+	var arah := str(data.get("arah", ""))
+	if id_item == "" or jumlah <= 0 or not (arah == "ke_kapal" or arah == "ke_beg"):
+		_hantar_inventori(id)
+		return
+	var senarai: Array = _konteks_inventori_email(email)
+	if arah == "ke_kapal":
+		for i in senarai.size():
+			var e = senarai[i]
+			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+				continue
+			var ada := int(e.get("kuantiti", 0))
+			if ada < jumlah:
+				_hantar_inventori(id)
+				return
+			e["kuantiti"] = ada - jumlah
+			if int(e["kuantiti"]) <= 0:
+				senarai.remove_at(i)
+			_inventori_klien[email] = senarai
+			_inventori_kotor = true
+			_simpan_inventori()
+			_hantar_inventori(id)
+			return
+	# ke_beg (atau tiada stok): tolak dan pulangkan inventori baharu.
+	_hantar_inventori(id)
+
+## Simpan inventori ke fail (ikut email).
+func _simpan_inventori() -> void:
+	_inventori_kotor = false
+	var data := {}
+	for email in _inventori_klien.keys():
+		data[email] = _inventori_klien[email]
+	var f := FileAccess.open(FAIL_INVENTORI, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+func _muat_inventori() -> void:
+	_inventori_klien.clear()
+	if not FileAccess.file_exists(FAIL_INVENTORI):
+		return
+	var f := FileAccess.open(FAIL_INVENTORI, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for kunci in data.keys():
+		var email := str(kunci)
+		var v = data[kunci]
+		if not SkripNetwork.email_sah(email) or typeof(v) != TYPE_ARRAY:
+			continue
+		var senarai: Array = []
+		for e in v:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var id_item := str(e.get("id", ""))
+			var kuantiti := int(e.get("kuantiti", 0))
+			if id_item == "" or id_item == "<null>" or kuantiti <= 0:
+				continue
+			senarai.append({
+				"id": id_item,
+				"nama": str(e.get("nama", "Item")),
+				"ikon_path": str(e.get("ikon_path", "")),
+				"scene_path": str(e.get("scene_path", "")),
+				"kuantiti": kuantiti,
+			})
+		_inventori_klien[email] = senarai
+	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())
+
 func _exit_tree() -> void:
 	for id in _klien.keys():
 		_simpan_lokasi_klien(id)
 	_simpan_lokasi()
+	_simpan_inventori()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]
 		ws.close()

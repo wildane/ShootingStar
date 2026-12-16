@@ -57,6 +57,12 @@ var _bekas_meteorit: Node2D = null
 var _masa_hantar := 0.0
 ## Lokasi tersimpan (daripada init) belum dipakai pada pemain tempatan.
 var _pos_tersimpan_dipaka := false
+## Inventori tersimpan (daripada init server) sudah diisi ke beg pemain.
+var _inventori_tersimpan_dipaka := false
+## Server sudah hantar "init" (termasuk inventori, walaupun kosong) untuk sesi ini.
+var _init_diterima := false
+## Penghalang semasa kita sendiri ubah beg (tambah dari drop / pulihkan).
+var _mengemas_kini_inventori := false
 
 func _ready() -> void:
 	NetworkManager.world_update.connect(_on_world_update)
@@ -64,10 +70,16 @@ func _ready() -> void:
 	NetworkManager.kesan_update.connect(_on_kesan_update)
 	NetworkManager.musuh_update.connect(_on_musuh_update)
 	NetworkManager.drop_update.connect(_on_drop_update)
+	NetworkManager.inventori_update.connect(_on_inventori_update)
+	NetworkManager.init_received.connect(_on_init_diterima)
 	NetworkManager.terputus.connect(_on_terputus)
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv != null and inv.has_signal("inventory_dikemaskini"):
+		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
 
 func _physics_process(delta: float) -> void:
 	_pakai_pos_tersimpan()
+	_pakai_inventori_tersimpan()
 	_hantar_posisi_sendiri(delta)
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
@@ -965,18 +977,14 @@ func _on_drop_update(data: Dictionary) -> void:
 		return
 	var kapal := _kapal_lombong_dipandu()
 	if kapal != null:
+		# Mining Ship tempatan: inventori kapal masih tempatan.
 		var masuk: int = int(kapal.call("tambah_simpanan", {
 			"id": id_item, "nama": nama, "ikon": ikon_tex, "scene_path": scene_path,
 		}, 1))
 		if masuk <= 0:
 			return
-	else:
-		var inv := get_node_or_null("/root/InventoryManager")
-		if inv == null or not inv.has_method("tambah_item"):
-			return
-		inv.call("tambah_item", {
-			"id": id_item, "nama": nama, "ikon": ikon_tex, "scene_path": scene_path,
-		})
+	# Beg pemain: server sudah tambah ke inventori ikut email dan hantar mesej
+	# "inventori"; _on_inventori_update yang isi beg (jangan tambah dua kali).
 	var id_met := str(int(data.get("id", 0)))
 	var pos_dunia := Vector2.ZERO
 	var met = _meteorit.get(id_met)
@@ -1102,7 +1110,85 @@ func _buang_meteorit(id: String) -> void:
 	_meteorit.erase(id)
 	_meteorit_sasaran.erase(id)
 
+## Bina entri beg daripada data inventori server.
+func _entri_inventori_server(item: Dictionary) -> Dictionary:
+	var id_item := str(item.get("id", ""))
+	if id_item == "" or id_item == "<null>":
+		return {}
+	var bersih := {
+		"id": id_item,
+		"nama": str(item.get("nama", "Item")),
+		"ikon_path": str(item.get("ikon_path", "")),
+		"scene_path": str(item.get("scene_path", "")),
+		"kuantiti": max(1, int(item.get("kuantiti", 1))),
+	}
+	var ikon: Texture2D = NetworkManager.ikon_item(bersih)
+	if ikon == null:
+		ikon = NetworkManager.ikon_dari_scene(str(bersih["scene_path"]))
+		if ikon == null:
+			return {}
+	return {"id": id_item, "nama": bersih["nama"], "ikon": ikon, "scene_path": bersih["scene_path"], "kuantiti": bersih["kuantiti"]}
+
+## Isi beg pemain daripada inventori tersimpan server (email ini), sekali saja.
+## Pemain baharu (senarai kosong) kekal dengan beg kosong, bukan beg lama.
+func _pakai_inventori_tersimpan() -> void:
+	if _inventori_tersimpan_dipaka:
+		return
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	if not NetworkManager.aktif:
+		return
+	# Tunggu init tiba: init sentiasa membawa "inventori" (walaupun []).
+	if not _init_diterima:
+		return
+	_isikan_beg_daripada_server(NetworkManager.inventori_tersimpan)
+	_inventori_tersimpan_dipaka = true
+	print("[Multiplayer] Inventori tersimpan dipakai: %d jenis barang" % inv.senarai_barang.size())
+
+## Ganti beg pemain dengan senarai inventori server (server pemilik sah).
+func _isikan_beg_daripada_server(senarai_mentah) -> void:
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var senarai: Array = senarai_mentah if typeof(senarai_mentah) == TYPE_ARRAY else []
+	var baru: Array = []
+	for item in senarai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var entri := _entri_inventori_server(item)
+		if not entri.is_empty():
+			baru.append(entri)
+	_mengemas_kini_inventori = true
+	inv._memulihkan = true
+	var lama: Array = inv.senarai_barang if inv.get("senarai_barang") != null else []
+	lama.clear()
+	lama.append_array(baru)
+	inv.emit_signal("inventory_dikemaskini")
+	inv._memulihkan = false
+	_mengemas_kini_inventori = false
+
+## Server hantar inventori baharu (selepas drop / buang / pindah): ganti beg.
+func _on_inventori_update(data: Dictionary) -> void:
+	var senarai = data.get("items", [])
+	if typeof(senarai) != TYPE_ARRAY:
+		senarai = NetworkManager.inventori_tersimpan
+	_isikan_beg_daripada_server(senarai)
+	_inventori_tersimpan_dipaka = true
+
+## Klien tempatan ubah beg (cth tolak_item dari UI): beritahu server, jangan
+## hantar inventori penuh. Server yang sahkan dan pulangkan inventori baharu.
+func _on_inventori_berubah() -> void:
+	# InventoryManager sendiri sudah hantar inventori_buang (tolak_item) atau
+	# inventori_minta (tambah_item). Di sini tiada apa-apa perlu dibuat supaya
+	# tidak hantar mesej bertindih.
+	pass
+
+func _on_init_diterima(_data) -> void:
+	_init_diterima = true
+
 func _on_terputus() -> void:
+	_init_diterima = false
 	_hentikan_semua_kesan_meteorit()
 	for id in _pemain_jauh.keys():
 		_buang_pemain_jauh(id)

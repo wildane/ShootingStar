@@ -7,6 +7,9 @@ signal inventory_dikemaskini
 
 var senarai_barang : Array = []
 
+## false semasa pulih dari server atau batch: elak beritahu server berulang.
+var _memulihkan := false
+
 # Kira berapa banyak satu item ada dalam beg (0 jika tiada)
 func bilangan_item(id_barang: String) -> int:
 	for barang in senarai_barang:
@@ -26,6 +29,8 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 			# hujung (lihat kemas_kini_selepas_batch), bukan setiap item.
 			if not senyap:
 				inventory_dikemaskini.emit()
+				if not _memulihkan and has_node("/root/NetworkManager") and NetworkManager.aktif and NetworkManager.is_ready and not NetworkManager.mod_server:
+					NetworkManager.inventori_minta()
 				print("Sistem Stacking: Kuantiti ", barang.get("nama"), " bertambah menjadi ", barang["kuantiti"])
 			return true
             
@@ -39,6 +44,8 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 	senarai_barang.append(data_barang)
 	if not senyap:
 		inventory_dikemaskini.emit()
+		if not _memulihkan and has_node("/root/NetworkManager") and NetworkManager.aktif and NetworkManager.is_ready and not NetworkManager.mod_server:
+			NetworkManager.inventori_minta()
 		print("Sistem: Barang baru dimasukkan ke slot kosong: ", data_barang.get("nama"))
 	return true
 
@@ -50,6 +57,11 @@ func kemas_kini_selepas_batch() -> void:
 	inventory_dikemaskini.emit()
 
 func tolak_item(id_barang: String, kuantiti_ditolak: int) -> bool:
+	# Mod multiplayer: beg dimiliki server. Jangan tolak tempatan; hantar
+	# tindakan buang dan tunggu inventori baharu daripada server.
+	if not _memulihkan and has_node("/root/NetworkManager") and NetworkManager.aktif and NetworkManager.is_ready and not NetworkManager.mod_server:
+		NetworkManager.inventori_buang(id_barang, kuantiti_ditolak)
+		return true
 	# 1. GUNAKAN GELUNG KE BELAKANG (REVERSE LOOP) UNTUK PEMADAMAN SELAMAT
 	for i in range(senarai_barang.size() - 1, -1, -1):
 		var barang = senarai_barang[i]
