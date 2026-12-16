@@ -14,6 +14,7 @@ signal musuh_update(data)
 signal drop_update(data)
 signal inventori_update(data)
 signal smelter_update(data)
+signal vital_update(vital)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -71,6 +72,9 @@ var pos_tersimpan: Dictionary = {}
 var inventori_tersimpan: Array = []
 ## Keadaan smelter base daripada server: {keadaan: {...}} atau {}.
 var smelter_tersimpan: Dictionary = {}
+## HP dan tenaga pemain ini daripada server (nilai rasmi):
+## {hp, max_hp, tenaga, max_energy, mati, ...} atau {} bila tiada.
+var vital_tersimpan: Dictionary = {}
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
@@ -118,6 +122,7 @@ func putuskan() -> void:
 	pos_tersimpan = {}
 	inventori_tersimpan = []
 	smelter_tersimpan = {}
+	vital_tersimpan = {}
 	_reset_penanda_sesi()
 
 func send(data: Dictionary) -> void:
@@ -207,6 +212,9 @@ func _process(_delta):
 				pos_tersimpan = {}
 				if data.has("pos_tersimpan") and typeof(data["pos_tersimpan"]) == TYPE_DICTIONARY:
 					pos_tersimpan = data["pos_tersimpan"]
+				vital_tersimpan = {}
+				if data.has("vital") and typeof(data["vital"]) == TYPE_DICTIONARY:
+					vital_tersimpan = data["vital"]
 				inventori_tersimpan = []
 				inventori_dari_init = false
 				if data.has("inventori") and typeof(data["inventori"]) == TYPE_ARRAY:
@@ -234,6 +242,12 @@ func _process(_delta):
 				if data.has("keadaan") and typeof(data["keadaan"]) == TYPE_DICTIONARY:
 					smelter_tersimpan = data["keadaan"]
 				smelter_update.emit(data)
+			elif str(data.get("type", "")) == "vital":
+				# Nilai rasmi HP/tenaga daripada server (hanya ke klien pemilik).
+				var v = data.get("vital", data)
+				if typeof(v) == TYPE_DICTIONARY:
+					vital_tersimpan = v
+					vital_update.emit(v)
 			elif str(data.get("type", "")) == "ralat":
 				print("[Network] Ralat: ", str(data.get("mesej", "")))
 				sambungan_gagal.emit()

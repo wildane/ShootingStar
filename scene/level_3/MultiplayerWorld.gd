@@ -63,8 +63,11 @@ var _inventori_tersimpan_dipaka := false
 var _init_diterima := false
 ## Penghalang semasa kita sendiri ubah beg (tambah dari drop / pulihkan).
 var _mengemas_kini_inventori := false
+## HP dan tenaga pemain tempatan sudah dipasang mod rangkaian (server-side).
+var _vital_dipaka := false
 
 func _ready() -> void:
+	add_to_group("MultiplayerWorld")
 	NetworkManager.world_update.connect(_on_world_update)
 	NetworkManager.dunia_update.connect(_on_dunia_update)
 	NetworkManager.kesan_update.connect(_on_kesan_update)
@@ -74,6 +77,7 @@ func _ready() -> void:
 	NetworkManager.smelter_update.connect(_on_smelter_update)
 	NetworkManager.init_received.connect(_on_init_diterima)
 	NetworkManager.terputus.connect(_on_terputus)
+	NetworkManager.vital_update.connect(_on_vital_update)
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -81,6 +85,7 @@ func _ready() -> void:
 	# semak penanda NetworkManager terus dan pulihkan beg/lokasi sekarang.
 	_semak_init_dari_penanda()
 	_pakai_inventori_tersimpan()
+	_pakai_vital()
 
 ## Pulihkan penanda init daripada NetworkManager bila signal init_received
 ## terlepas (mesej init diproses sebelum _ready). Ini yang menyebabkan beg
@@ -97,10 +102,12 @@ func _semak_init_dari_penanda() -> void:
 		# server (termasuk login semula). Tiada pendua: beg diganti.
 		_inventori_tersimpan_dipaka = false
 		_pos_tersimpan_dipaka = false
+		_vital_dipaka = false
 
 func _physics_process(delta: float) -> void:
 	_pakai_pos_tersimpan()
 	_pakai_inventori_tersimpan()
+	_pakai_vital()
 	_hantar_posisi_sendiri(delta)
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
@@ -1220,6 +1227,9 @@ func _on_init_diterima(data) -> void:
 	# Selaraskan semula flag apabila init tiba (termasuk login semula): beg
 	# mesti diisi semula daripada inventori server, bukan ditinggal kosong.
 	_inventori_tersimpan_dipaka = false
+	_vital_dipaka = false
+	# Terapkan HP/tenaga server sebelum beg (sama macam init).
+	_pakai_vital()
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return
@@ -1238,10 +1248,85 @@ func _senarai_inventori_init(data) -> Array:
 		return data["inventori"]
 	return NetworkManager.inventori_tersimpan
 
+## HP dan tenaga tempatan: server pemilik nilai rasmi. Komponen HP/tenaga
+## klien tidak meregen/tolak sendiri; nilai datang dari mesej "vital" server.
+func _komponen_vital(pemain: Node) -> Dictionary:
+	var hc: Node = pemain.get_node_or_null("HealthComponent")
+	var ec: Node = pemain.get_node_or_null("EnergyComponent")
+	return {"hc": hc, "ec": ec}
+
+func _pakai_vital() -> void:
+	if _vital_dipaka:
+		return
+	if not NetworkManager.aktif:
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return
+	_semak_init_dari_penanda()
+	if not _init_diterima and not bool(NetworkManager.get("init_diterima")):
+		return
+	var vital: Dictionary = NetworkManager.vital_tersimpan
+	if vital.is_empty():
+		return
+	_vital_dipaka = true
+	var k: Dictionary = _komponen_vital(pemain)
+	var hc = k["hc"]
+	var ec = k["ec"]
+	if hc != null:
+		hc.set("rangkaian", true)
+		if "hp" in hc and "max_hp" in hc:
+			hc.set("max_hp", maxi(int(vital.get("max_hp", hc.get("max_hp"))), 1))
+		hc.call("pakai_hp_server", int(vital.get("hp", 1)), bool(vital.get("mati", false)))
+	if ec != null:
+		ec.set("rangkaian", true)
+		ec.set("_regen_server", true)
+		if "max_energy" in ec:
+			ec.set("max_energy", maxf(float(vital.get("max_energy", ec.get("max_energy"))), 1.0))
+		ec.call("pakai_nilai_server", float(vital.get("tenaga", 0.0)))
+	print("[Multiplayer] HP/tenaga server dipakai: hp=%d tenaga=%.1f" % [
+		int(vital.get("hp", 0)), float(vital.get("tenaga", 0.0))])
+
+## Terima nilai rasmi HP/tenaga dari server (init dan setiap perubahan).
+func _on_vital_update(vital) -> void:
+	if typeof(vital) != TYPE_DICTIONARY:
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return
+	var k: Dictionary = _komponen_vital(pemain)
+	var hc = k["hc"]
+	var ec = k["ec"]
+	if hc == null or ec == null:
+		return
+	hc.set("rangkaian", true)
+	ec.set("rangkaian", true)
+	ec.set("_regen_server", true)
+	if "max_hp" in hc:
+		hc.set("max_hp", maxi(int(vital.get("max_hp", hc.get("max_hp"))), 1))
+	hc.call("pakai_hp_server", int(vital.get("hp", 1)), bool(vital.get("mati", false)))
+	if "max_energy" in ec:
+		ec.set("max_energy", maxf(float(vital.get("max_energy", ec.get("max_energy"))), 1.0))
+	ec.call("pakai_nilai_server", float(vital.get("tenaga", 0.0)))
+	_vital_dipaka = true
+
+## Hantar tindakan/tolakan HP-tenaga ke server. Server yang sahkan.
+## Pulang true bila permintaan dihantar (untuk kelulusan segera tembakan).
+func hantar_vital(aksi: Dictionary) -> bool:
+	if not NetworkManager.aktif or not NetworkManager.is_ready:
+		return false
+	if not NetworkManager.mod_server and NetworkManager.socket == null:
+		return false
+	var mesej := aksi.duplicate()
+	mesej["type"] = "vital_gerak"
+	NetworkManager.send(mesej)
+	return true
+
 func _on_terputus() -> void:
 	_init_diterima = false
 	_pos_tersimpan_dipaka = false
 	_inventori_tersimpan_dipaka = false
+	_vital_dipaka = false
 	_hentikan_semua_kesan_meteorit()
 	for id in _pemain_jauh.keys():
 		_buang_pemain_jauh(id)

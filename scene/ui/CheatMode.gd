@@ -94,12 +94,13 @@ func _kemas_kunci_hp_tenaga() -> void:
 	if hc != null and ("kebal" in hc):
 		if kunci and not _kunci_aktif:
 			# Hidupkan cheat: isi penuh dulu, selepas itu nilainya beku.
-			if "hp" in hc and "max_hp" in hc:
+			# Multiplayer: HP dimiliki server, jangan tetapkan nilai tempatan.
+			if "hp" in hc and "max_hp" in hc and not bool(hc.get("rangkaian")):
 				hc.hp = int(hc.max_hp)
 		hc.kebal = kunci
 	var tenaga: Node = pemain.get_node_or_null("EnergyComponent")
 	if tenaga != null and ("tenaga_beku" in tenaga):
-		if kunci and not _kunci_aktif and "max_energy" in tenaga:
+		if kunci and not _kunci_aktif and "max_energy" in tenaga and not bool(tenaga.get("rangkaian")):
 			tenaga.tenaga = float(tenaga.max_energy)
 		tenaga.tenaga_beku = kunci
 	# Kapal juga: HP dan tenaga kapal kekal penuh semasa cheat hidup,

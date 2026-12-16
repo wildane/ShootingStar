@@ -105,8 +105,16 @@ func _on_respawn_pressed() -> void:
 	player.global_position = respawn_position
 	
 	if is_instance_valid(_cached_health_component):
-		_cached_health_component.hp = _cached_health_component.max_hp
-		_cached_health_component.is_dead = false
+		if bool(_cached_health_component.get("rangkaian")) and not NetworkManager.mod_server:
+			# Multiplayer: HP penuh datang dari server (vital_respawn).
+			var penghantar := get_tree().get_first_node_in_group("MultiplayerWorld")
+			if penghantar != null and penghantar.has_method("hantar_vital"):
+				penghantar.call("hantar_vital", {"aksi": "respawn"})
+			else:
+				NetworkManager.send({"type": "vital_respawn"})
+		else:
+			_cached_health_component.hp = _cached_health_component.max_hp
+			_cached_health_component.is_dead = false
 		
 	if is_instance_valid(_cached_target_sprite):
 		_cached_target_sprite.modulate = Color.WHITE

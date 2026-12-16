@@ -43,6 +43,9 @@ const WARNA_PERISAI := Color(0.6, 1.0, 1.0, 1.0)
 # Gelembung bulat bercahaya di sekeliling pemain (bukan ikon petak).
 const SKRIP_KESAN_PERISAI: GDScript = preload("res://scene/astro/ShieldVisual.gd")
 var _kesan_perisai: Node2D = null
+## Multiplayer: HP dimiliki server. Klien hanya papar nilai rasmi dan hantar
+## permintaan (makan HP Pill / Protein Drink, respawn) ke server.
+var rangkaian := false
 
 func _ready() -> void:
 	hp = max_hp
@@ -50,14 +53,79 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _baki_cooldown_pulih > 0.0:
 		_baki_cooldown_pulih = maxf(_baki_cooldown_pulih - delta, 0.0)
-	_cuba_pulih_hp()
+	if not rangkaian:
+		_cuba_pulih_hp()
 	_kemas_kini_kesan_perisai()
 
+## Tetapkan HP rasmi dari server (multiplayer).
+func pakai_hp_server(nilai: int, mati: bool = false) -> void:
+	hp = clampi(nilai, 0, max_hp)
+	if mati and not is_dead:
+		is_dead = true
+		play_player_mati_visual_sahaja()
+	elif not mati and is_dead:
+		is_dead = false
+		player.set_physics_process(true)
+		player.set_process(true)
+		if player is CharacterBody2D:
+			(player as CharacterBody2D).set_collision_layer_value(1, true)
+			(player as CharacterBody2D).set_collision_mask_value(1, true)
+			var sprite := _find_player_sprite()
+			if is_instance_valid(sprite):
+				sprite.modulate = Color.WHITE
+
+## Multiplayer: visual mati tanpa menetapkan HP (HP sudah ditetapkan server).
+func play_player_mati_visual_sahaja() -> void:
+	if active_hit_tween and active_hit_tween.is_valid():
+		active_hit_tween.kill()
+	player.set_physics_process(false)
+	player.set_process(false)
+	if player is CharacterBody2D:
+		player.velocity = Vector2.ZERO
+		player.set_collision_layer_value(1, false)
+		player.set_collision_mask_value(1, false)
+	var target_sprite = _find_player_sprite()
+	if is_instance_valid(target_sprite):
+		var tw = create_tween().set_loops(4)
+		tw.tween_property(target_sprite, "modulate", Color(5.0, 5.0, 5.0, 1.0), 0.05)
+		tw.tween_property(target_sprite, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.05)
+		var fade_tw = create_tween()
+		fade_tw.tween_property(target_sprite, "modulate:a", 0.0, 0.5)
+	if player.has_node("RespawnComponent"):
+		player.get_node("RespawnComponent").execute_player_respawn(self, target_sprite)
+
 func _cuba_pulih_hp() -> void:
+	# Multiplayer: server yang tentukan makan HP Pill / Protein Drink.
+	if rangkaian:
+		_cuba_pulih_rangkaian()
+		return
 	# Pil diutamakan untuk luka besar supaya 3 HP tidak membazir.
 	if _cuba_makan_pil():
 		return
 	_cuba_minum_protein()
+
+# Multiplayer: minta server makan item (server semak stok dan cooldown).
+func _cuba_pulih_rangkaian() -> void:
+	if not _boleh_pulih():
+		return
+	if max_hp - hp >= PEMULIHAN_PIL:
+		if InventoryManager.bilangan_item(ID_HP_PILL) <= 0:
+			return
+		if _minta_vital({"aksi": "makan_pil"}):
+			_baki_cooldown_pulih = COOLDOWN_PULIH
+			DropComponent.tunjuk_popup_bahan(IKON_HP_PILL, -1, NAMA_HP_PILL, player.global_position, player)
+		return
+	if InventoryManager.bilangan_item(ID_PROTEIN_DRINK) <= 0:
+		return
+	if _minta_vital({"aksi": "minum_protein"}):
+		_baki_cooldown_pulih = COOLDOWN_PULIH
+		DropComponent.tunjuk_popup_bahan(IKON_PROTEIN_DRINK, -1, NAMA_PROTEIN_DRINK, player.global_position, player)
+
+func _minta_vital(data: Dictionary) -> bool:
+	var penghantar := get_tree().get_first_node_in_group("MultiplayerWorld")
+	if penghantar == null or not penghantar.has_method("hantar_vital"):
+		return false
+	return bool(penghantar.call("hantar_vital", data))
 
 func _boleh_pulih() -> bool:
 	if not is_inside_tree() or is_dead or hp <= 0 or hp >= max_hp:
@@ -163,6 +231,10 @@ func _papar_kesan_perisai() -> void:
 func take_damage(amount: float) -> void:
 	if is_dead: return
 	if kebal: return
+	# Multiplayer: HP rasmi di server. Minta server kurangkan HP.
+	if rangkaian:
+		_minta_vital({"aksi": "kerosakan", "jumlah": float(amount)})
+		return
 
 	# Perisai magnetik menyerap serangan penuh sebelum HP dikurangkan.
 	if _cuba_serap_dengan_perisai():
@@ -217,6 +289,11 @@ func _trigger_hit_flash_effect(sprite_node: Node2D) -> void:
 
 func play_player_death_sequence() -> void:
 	is_dead = true
+	if rangkaian:
+		# HP 0 ditetapkan oleh server (mesej vital); visual mati sama seperti
+		# single player, respawn diminta ke server.
+		play_player_mati_visual_sahaja()
+		return
 	
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()
