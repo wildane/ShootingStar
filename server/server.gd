@@ -12,6 +12,8 @@ const JARAK_MUSUH := 0.1
 const JARAK_SMELTER := 0.1
 const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
+const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
@@ -414,6 +416,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_build_cancel_padam(id)
 		"build_cancel_rancang":
 			_build_cancel_rancang(id)
+		"inverter_demolish":
+			_inverter_demolish(id, data)
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -1112,6 +1116,41 @@ func _hantar_power() -> void:
 	for id in _klien.keys():
 		if _klien[id]["siap"]:
 			_hantar(id, data)
+
+func _inverter_demolish(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var inv: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_nodes_in_group("PowerInverter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				inv = n
+				break
+	if inv == null:
+		return
+	# Semak jarak pemain ke inverter.
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((inv as Node2D).global_position) > 200.0:
+			return
+	var damaged := RepairStrukturRef.rosak(inv)
+	if not damaged:
+		var refund := [
+			{"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn", "jumlah": 2},
+			{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 3},
+		]
+		for it in refund:
+			_inventori_tambah(email, it, int(it["jumlah"]))
+	PowerGridRef.nyahdaftar_inverter(inv)
+	var ipos := (inv as Node2D).global_position
+	inv.queue_free()
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "inverter_hapus", "x": ipos.x, "y": ipos.y})
 
 # ==========================================================
 # HP DAN TENAGA PEMAIN/BOT (NILAI RASMI SERVER, IKUT EMAIL)

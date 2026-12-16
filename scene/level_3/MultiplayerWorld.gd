@@ -798,6 +798,25 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "gate":
 		_on_kesan_gate(data)
 		return
+	if jenis == "inverter_hapus":
+		_main_kesan_inverter_hapus(data)
+		return
+
+func _main_kesan_inverter_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for inv in get_tree().get_nodes_in_group("PowerInverter"):
+		if not is_instance_valid(inv) or not (inv is Node2D):
+			continue
+		if (inv as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_inverter(inv)
+		inv.queue_free()
+		return
 
 func _on_kesan_gate(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
