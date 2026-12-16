@@ -815,11 +815,8 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
-			var p = r.get_parent()
-			if is_instance_valid(p):
-				p.queue_free()
-			else:
-				r.queue_free()
+			# r ialah preview perabot itu sendiri, bukan parentnya.
+			r.queue_free()
 	# Elak duplikasi jika inverter sudah wujud.
 	for inv in get_tree().get_nodes_in_group("PowerInverter"):
 		if is_instance_valid(inv) and inv is Node2D and (inv as Node2D).global_position.distance_to(pos) <= 8.0:
