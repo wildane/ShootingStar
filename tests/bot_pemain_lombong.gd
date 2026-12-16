@@ -110,6 +110,7 @@ var _kunci_terakhir: Array = []
 var _ruang: PhysicsDirectSpaceState2D = null
 var _bentuk_grid := CircleShape2D.new()
 var _laluan_raycast: Dictionary = {} # Vector2i sel -> bool lapang (cache)
+var _masa_cas_gagal := 0
 
 func _ready() -> void:
 	_bentuk_grid.radius = JEJARI_LALUAN
@@ -964,31 +965,56 @@ func _tunggu_tenaga_pulih(sasaran: float, sebab: String) -> void:
 	_log("Tenaga pulih: %.0f/%.0f" % [_tenaga(), _tenaga_maks()])
 
 func _cas_di_stesen(sasaran: float, sebab: String) -> void:
+	if Time.get_ticks_msec() - _masa_cas_gagal < 20000:
+		_log("Cas baru-baru ini gagal; tunggu %ds sebelum cuba lagi." % int((20000 - (Time.get_ticks_msec() - _masa_cas_gagal)) / 1000.0))
+		await _tunggu(2.0)
+		return
 	var stesen := _cari_stesen_cas()
 	if stesen == null:
 		_log("Stesen cas tidak dijumpai (%s/%s): %s. Tunggu diam." % [NAMA_KUMPULAN_CAS, NAMA_NOD_CAS, sebab])
 		await _tunggu_tenaga_pulih(sasaran, sebab)
 		return
 	var pos := stesen.global_position
+	# Sasaran jalan: titik lapang berdekatan stesen (bukan tengah stesen, kerana stesen ialah halangan pejal).
+	var sasaran_jalan := pos
+	if _pemain != null:
+		var jarak_bot := _pemain.global_position.distance_to(pos)
+		if jarak_bot > JARAK_CAS:
+			var arah := (_pemain.global_position - pos)
+			if arah.length() < 0.01:
+				arah = Vector2.UP
+			arah = arah.normalized()
+			sasaran_jalan = pos + arah * (JARAK_CAS - 4.0)
 	_log("Tenaga %.0f/%.0f: %s. Pergi ke stesen cas (%.0f, %.0f) sampai %.0f." % [
 		_tenaga(), _tenaga_maks(), sebab, pos.x, pos.y, sasaran])
+	var gagal_jalan := 0
 	if _pemain != null and _pemain.global_position.distance_to(pos) > JARAK_CAS:
-		var tiba := await _jalan_ke(pos, JARAK_CAS, 20.0, "stesen cas")
+		var tiba := await _jalan_ke(sasaran_jalan, 4.0, 20.0, "stesen cas")
 		if not tiba:
-			_log("Belum sampai stesen cas (jarak %.0f); cuba tunggu di sini." % [
-				_pemain.global_position.distance_to(pos) if _pemain != null else -1.0])
+			gagal_jalan += 1
+			_log("Belum sampai stesen cas (jarak %.0f); cuba tunggu di sini (%d)." % [
+				_pemain.global_position.distance_to(pos) if _pemain != null else -1.0, gagal_jalan])
 	_lepas_semua_wasd()
+	var gelung_tunggu := 0
 	while NetworkManager.socket != null and _tenaga() < sasaran:
 		# Kekal dekat stesen cas; jangan tekan WASD.
 		_lepas_semua_wasd()
 		if _pemain != null and stesen != null and is_instance_valid(stesen):
 			var jarak := _pemain.global_position.distance_to(stesen.global_position)
 			if jarak > JARAK_CAS + 6.0:
-				await _jalan_ke(stesen.global_position, JARAK_CAS, 8.0, "stesen cas")
+				gelung_tunggu += 1
+				_log("Belum dalam radius cas (jarak %.0f); cuba jalan semula (%d)." % [jarak, gelung_tunggu])
+				var tiba2 := await _jalan_ke(sasaran_jalan, 4.0, 8.0, "stesen cas")
 				_lepas_semua_wasd()
+				if not tiba2:
+					gagal_jalan += 1
+				if gagal_jalan >= 3:
+					_log("Tak boleh sampai stesen cas selepas %d cubaan; berhenti tunggu/teruskan kitaran." % gagal_jalan)
+					_masa_cas_gagal = Time.get_ticks_msec()
+					break
 		await _tunggu(0.5)
 	_lepas_semua_wasd()
-	_log("Cas selesai: tenaga %.0f/%.0f (sasaran %.0f)." % [_tenaga(), _tenaga_maks(), sasaran])
+	_log("Status cas: tenaga %.0f/%.0f (sasaran %.0f)." % [_tenaga(), _tenaga_maks(), sasaran])
 
 func _urus_tenaga(selepas_kosong: bool = false) -> bool:
 	# Pulangkan true jika tenaga sudah cukup untuk kerja.
