@@ -21,8 +21,8 @@ const TEMPOH_BERHENTI := 2.0
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
 const KUNCI_AWAL := Vector2(144.0, 20.0)
 ## Titik berdiri di gate: Doorway di (141, 186), Area2D meliputi
-## x 131..151, y 148..195. Dipilih 12 px di bawah pusat pintu.
-const TITIK_GATE := Vector2(141.0, 198.0)
+## x 131..151, y 154..197. Dipilih di tengah badan pintu.
+const TITIK_GATE := Vector2(141.0, 188.0)
 ## Jarak sentuh meteorit (badan 6 + sempadan meteorit 25.5 + sedikit).
 const JARAK_SENTUH := 30.0
 ## Julat meteorit "kawasan kunci" (dekat gate).
@@ -324,7 +324,7 @@ func _pergi_dan_guna_gate() -> void:
 		return
 	# Berdiri di tapak gate (Area2D meliputi x 131..151, y 148..195).
 	_log("Jalan WASD ke gate (%.0f, %.0f) state=%s" % [TITIK_GATE.x, TITIK_GATE.y, _nama_state()])
-	var tiba := await _jalan_ke(TITIK_GATE, 4.0, 14.0)
+	var tiba := await _jalan_ke(TITIK_GATE, 3.0, 14.0)
 	if not tiba:
 		_log("Belum sampai gate; cuba lagi")
 		await _tunggu(0.5)
