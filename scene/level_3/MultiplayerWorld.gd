@@ -12,6 +12,12 @@ const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
 const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
 const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const FISH_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
+const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
+const PUTTER_SCENE := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
+## Pergerakan pemain jauh (px sesaat) yang dianggap "sedang bergerak" untuk
+## api jetpack. State angkasa laju maksimum 50 px/s; nilai ini di bawahnya.
+const JARAK_BERGERAK_JAUH := 1.2
 const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const JARAK_HANTAR := 0.05
 ## Kesan kilat meteorit cermin (warna putih sekejap) bila pemain lain melombong.
@@ -25,6 +31,8 @@ var _posisi_sasaran: Dictionary = {} # id -> Vector2
 var _state_jauh: Dictionary = {} # id -> "base" / "angkasa"
 var _putaran_jauh: Dictionary = {} # id -> {rot, rot_visual}
 var _lombong_jauh: Dictionary = {} # id -> {hidup, menyentuh, warna, warna_alur, meteorit, ...}
+var _bergerak_jauh: Dictionary = {} # id -> bool (pemain jauh sedang bergerak)
+var _pos_terakhir_jauh: Dictionary = {} # id -> Vector2 (jejak kedudukan untuk gerak)
 var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilombong
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _musuh: Dictionary = {} # id_server -> Node2D
@@ -75,6 +83,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"rot": pemain.rotation,
 		"rot_visual": _rotasi_visual(pemain),
 		"state": _state_pemain(pemain),
+		"bergerak": bool(pemain.velocity.length() > 4.0) if pemain is CharacterBody2D else false,
 		"lombong": _keadaan_lombong_sendiri(pemain),
 	})
 
@@ -194,11 +203,22 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 		var nod = _pemain_jauh[id]
 		if not is_instance_valid(nod):
 			continue
+		# Pemain jauh sendiri tidak boleh berlanggar dengan mob cermin: badannya
+		# tetap pejal pada mob tempatan melainkan dikecualikan supaya mob
+		# tidak boleh menolaknya atau diseret olehnya (sama macam husk).
+		_kecualikan_mob_jauh(nod)
 		var sasaran: Vector2 = _posisi_sasaran.get(id, nod.global_position)
+		var pos_sebelum: Vector2 = nod.global_position
 		nod.global_position = nod.global_position.lerp(sasaran, minf(1.0, 15.0 * delta))
+		# Simpan kadar gerak sebenar supaya api jetpack ikut gerakan yang
+		# kelihatan (sasaran bergerak / pemain bergerak), bukan nilai lama.
+		if delta > 0.0:
+			var kadar: float = nod.global_position.distance_to(pos_sebelum) / delta
+			_bergerak_jauh[id] = kadar > JARAK_BERGERAK_JAUH
 		_kemas_kini_state_jauh(id, nod)
 		_putar_pemain_jauh(id, nod)
 		_kemas_kini_lombong_jauh(id, nod)
+		_kemas_kini_jet_jauh(id, nod)
 
 func _on_world_update(players: Dictionary) -> void:
 	var masih_ada := {}
@@ -218,6 +238,8 @@ func _on_world_update(players: Dictionary) -> void:
 		}
 		var l = data.get("lombong", {})
 		_lombong_jauh[id] = l if typeof(l) == TYPE_DICTIONARY else {}
+		if data.has("bergerak"):
+			_bergerak_jauh[id] = bool(data.get("bergerak", false))
 		var met_baru = _meteorit_dari_lombong(l)
 		var met_lama := str(_sasaran_meteorit_jauh.get(id, ""))
 		if met_baru != "":
@@ -268,9 +290,26 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	if kamera != null:
 		kamera.queue_free()
 	_pemain_jauh[id] = pemain
+	_pos_terakhir_jauh[id] = pos
 	_kemas_kini_state_jauh(id, pemain)
 	_putar_pemain_jauh(id, pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
+	_kemas_kini_jet_jauh(id, pemain)
+
+## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
+## tidak saling menolak (pemain jauh memakai lapisan badan pemain 1, badan
+## cermin memakai lapisan mob 128). Dipasang dua hala, sekali sahaja.
+func _kecualikan_mob_jauh(nod: Node2D) -> void:
+	if not (nod is PhysicsBody2D):
+		return
+	for id in _musuh.keys():
+		var m = _musuh.get(id)
+		if m == null or not is_instance_valid(m) or not (m is PhysicsBody2D):
+			continue
+		if not nod.has_meta("kecuali_mob_%s" % str(id)):
+			(nod as PhysicsBody2D).add_collision_exception_with(m)
+			(m as PhysicsBody2D).add_collision_exception_with(nod)
+			nod.set_meta("kecuali_mob_%s" % str(id), true)
 
 ## Samakan state visual pemain jauh dengan state daripada server.
 func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
@@ -287,6 +326,14 @@ func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
 	# Posisi pemain jauh diurus MultiplayerWorld; jangan biar fizik state
 	# (terutama AngkasaState) tarik dia balik ke posisi spawn.
 	sm.set_physics_process(false)
+	# Api jetpack dimatikan bila bertukar ke base; _kemas_kini_jet_jauh yang
+	# menyalakannya semasa bergerak di angkasa.
+	if nama_state != "angkasa":
+		var jet := nod.get_node_or_null("SpriteAngkasa/JetThruster") as CPUParticles2D
+		if jet != null and jet.emitting:
+			jet.emitting = false
+			jet.restart()
+			jet.emitting = false
 	# Pastikan sprite yang betul kelihatan mengikut state sebenar. State
 	# masuk_state() menyembunyikan sprite lain, tetapi jangan bergantung
 	# pada urutan isyarat; semak terus setiap bingkai.
@@ -306,6 +353,24 @@ func _samakan_sprite_state(nod: Node2D, nama_state: String) -> void:
 			base.visible = true
 		if angkasa != null and angkasa.visible:
 			angkasa.visible = false
+
+## Hidupkan/matikan api jetpack pemain jauh sama seperti single player:
+## api hanya menyala dalam AngkasaState bila pemain itu bergerak, dan
+## berhenti bila dia berhenti. Kesan single player (AstroAngkasaState.set_jet_aktif)
+## tidak diubah; pemain jauh memakai node JetThruster yang sama.
+func _kemas_kini_jet_jauh(id: String, nod: Node2D) -> void:
+	var jet := nod.get_node_or_null("SpriteAngkasa/JetThruster") as CPUParticles2D
+	if jet == null:
+		return
+	var di_angkasa: bool = str(_state_jauh.get(id, "base")) == "angkasa"
+	var bergerak: bool = bool(_bergerak_jauh.get(id, false)) and di_angkasa
+	if bergerak:
+		if not jet.emitting:
+			jet.emitting = true
+	elif jet.emitting:
+		jet.emitting = false
+		jet.restart()
+		jet.emitting = false
 
 ## Putar sprite pemain jauh ikut orientasi yang dihantar pemain asal.
 func _putar_pemain_jauh(id: String, nod: Node2D) -> void:
@@ -378,6 +443,12 @@ func _scene_musuh(jenis: String) -> PackedScene:
 			return BOSS_SCENE
 		"lebah":
 			return LEBAH_SCENE
+		"fish":
+			return FISH_SCENE
+		"piranha":
+			return PIRANHA_SCENE
+		"putter":
+			return PUTTER_SCENE
 		_:
 			return HUSK_SCENE
 
@@ -401,6 +472,15 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int) 
 			musuh.remove_from_group(kumpulan)
 	musuh.set_physics_process(false)
 	musuh.set_process(false)
+	# Mob cermin tidak boleh menolak pemain tempatan dan pemain tidak boleh
+	# menolak mob: badan cermin tidak berlanggar dengan lapisan badan pemain
+	# (1) atau liputan fizik lain. Visual tetap ikut kedudukan server.
+	musuh.collision_layer = 0
+	musuh.collision_mask = 0
+	var penghalang := musuh.get_node_or_null("Penghalang") as StaticBody2D
+	if penghalang != null:
+		penghalang.collision_layer = 0
+		penghalang.collision_mask = 0
 	musuh.global_position = pos
 	musuh.global_rotation = rot
 	_kemas_kini_musuh(musuh, hp)
@@ -681,6 +761,8 @@ func _buang_pemain_jauh(id: String) -> void:
 	_state_jauh.erase(id)
 	_putaran_jauh.erase(id)
 	_lombong_jauh.erase(id)
+	_bergerak_jauh.erase(id)
+	_pos_terakhir_jauh.erase(id)
 	_sasaran_meteorit_jauh.erase(id)
 	var kapal = _kapal_jauh.get(id)
 	if kapal != null and is_instance_valid(kapal):
@@ -775,6 +857,8 @@ func _on_terputus() -> void:
 		_buang_meteorit(id)
 	for id in _musuh.keys():
 		_buang_musuh(id)
+	_bergerak_jauh.clear()
+	_pos_terakhir_jauh.clear()
 	for id in _kapal_jauh.keys():
 		var kapal = _kapal_jauh[id]
 		if kapal != null and is_instance_valid(kapal):

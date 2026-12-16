@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 		_klien[id] = {
 			"ws": ws, "pos": Vector2.ZERO, "pos_dihantar": false,
 			"lokasi": lokasi_simpan, "nama": "", "state": "base",
-			"rot": 0.0, "rot_visual": 0.0, "siap": false,
+			"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
 			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
 		}
 		print("[Server] Sambungan baharu id=%d" % id)
@@ -149,6 +149,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_klien[id]["rot"] = float(data.get("rot", 0.0))
 				if data.has("rot_visual"):
 					_klien[id]["rot_visual"] = float(data.get("rot_visual", 0.0))
+				if data.has("bergerak"):
+					_klien[id]["bergerak"] = bool(data.get("bergerak", false))
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
 					var l: Dictionary = data["lombong"]
 					_klien[id]["lombong"] = {
@@ -190,6 +192,7 @@ func _hantar_world() -> void:
 		players[str(id)] = {
 			"x": p.x, "y": p.y, "nama": str(klien["nama"]), "state": str(klien["state"]),
 			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
+			"bergerak": bool(klien.get("bergerak", false)),
 			"lombong": klien.get("lombong", {}),
 		}
 	var data := {"type": "world", "players": players}
@@ -329,17 +332,7 @@ func _senarai_musuh() -> Array:
 		if not nod.has_meta("id_net"):
 			nod.set_meta("id_net", _id_musuh)
 			_id_musuh += 1
-		var jenis := "husk"
-		if nod.is_in_group("Lebah"):
-			jenis = "lebah"
-			if nod.get_script() != null:
-				var laluan: String = str(nod.scene_file_path)
-				if laluan != "":
-					jenis = "lebah:" + laluan
-		elif str(nod.get("mod_penyerang")) == "true" or nod.is_in_group("Raider"):
-			jenis = "raider"
-		elif nod.get_script() != null and str(nod.get_script().resource_path).contains("AquaHuskMiniBoss"):
-			jenis = "boss"
+		var jenis := _jenis_musuh(nod)
 		var n: Node2D = nod
 		senarai.append({
 			"id": int(nod.get_meta("id_net")),
@@ -350,6 +343,31 @@ func _senarai_musuh() -> Array:
 			"hp": int(hp_nilai),
 		})
 	return senarai
+
+## Jenis mob yang dihantar ke klien. Ikut scene sebenar mob (sama macam
+## single player): fish (GalaxyFish), piranha, putter, husk, raider, boss,
+## atau lebah:<laluan scene>. Klien memuat scene daripada nama jenis ini.
+func _jenis_musuh(nod: Node) -> String:
+	if nod.is_in_group("Lebah"):
+		var laluan_lebah: String = str(nod.scene_file_path)
+		if laluan_lebah != "":
+			return "lebah:" + laluan_lebah
+		return "lebah"
+	var laluan: String = str(nod.scene_file_path)
+	if laluan.contains("Piranha"):
+		return "piranha"
+	if laluan.contains("PutterFish"):
+		return "putter"
+	if laluan.contains("GalaxyFish"):
+		return "fish"
+	if laluan.contains("AquaHuskMiniBoss"):
+		return "boss"
+	var skrip = nod.get_script()
+	if skrip != null and str(skrip.resource_path).contains("AquaHuskMiniBoss"):
+		return "boss"
+	if nod.is_in_group("Raider") or str(nod.get("mod_penyerang")) == "true" or laluan.contains("HuskLurkerRaider"):
+		return "raider"
+	return "husk"
 
 func _hantar_musuh() -> void:
 	var data := {"type": "musuh", "musuh": _senarai_musuh()}
