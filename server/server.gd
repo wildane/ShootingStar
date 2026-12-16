@@ -12,10 +12,8 @@ const JARAK_MUSUH := 0.1
 const JARAK_SMELTER := 0.1
 const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
-const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const InverterActualRef := preload("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
-const BahanBinaanRef := preload("res://scene/level_3/build_system/BahanBinaan.gd")
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
@@ -1112,7 +1110,7 @@ func _hantar_smelter() -> void:
 func _data_power() -> Dictionary:
 	var senarai: Array = []
 	if _dunia != null and is_instance_valid(_dunia):
-		for nod in _dunia.get_nodes_in_group("PowerInverter"):
+		for nod in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
 			if not is_instance_valid(nod):
 				continue
 			if not (nod is Node2D):
@@ -1163,7 +1161,7 @@ func _simpan_inverter() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var senarai: Array = []
-	for n in _dunia.get_nodes_in_group("PowerInverter"):
+	for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
 		if not is_instance_valid(n) or not (n is Node2D):
 			continue
 		if not bool(n.get_meta("server_spawned", false)):
@@ -1186,10 +1184,10 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 		return
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
-		if ppos.distance_to(pos) > 500.0:
+		if ppos.distance_to(pos) > 200.0:
 			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
 			return
-	for n in _dunia.get_nodes_in_group("PowerInverter"):
+	for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
 		if is_instance_valid(n) and n is Node2D and (n as Node2D).global_position.distance_to(pos) <= 8.0:
 			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
@@ -1234,7 +1232,7 @@ func _inverter_repair(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var inv: Node = null
 	if _dunia != null and is_instance_valid(_dunia):
-		for n in _dunia.get_nodes_in_group("PowerInverter"):
+		for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
 			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
@@ -1274,7 +1272,7 @@ func _inverter_demolish(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var inv: Node = null
 	if _dunia != null and is_instance_valid(_dunia):
-		for n in _dunia.get_nodes_in_group("PowerInverter"):
+		for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
 			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
@@ -1289,26 +1287,26 @@ func _inverter_demolish(id: int, data: Dictionary) -> void:
 			return
 	var damaged := RepairStrukturRef.rosak(inv)
 	if not damaged:
-		var kos := BahanBinaanRef.bahan_binaan(inv)
-		for data in kos:
-			if typeof(data) != TYPE_DICTIONARY:
+		var kos := BahanBinaan.bahan_binaan(inv)
+		for bahan in kos:
+			if typeof(bahan) != TYPE_DICTIONARY:
 				continue
 			var item := {
-				"id": str(data.get("id", "")),
-				"nama": str(data.get("nama", "")),
+				"id": str(bahan.get("id", "")),
+				"nama": str(bahan.get("nama", "")),
 				"ikon_path": "",
-				"scene_path": str(data.get("scene_path", "")),
+				"scene_path": str(bahan.get("scene_path", "")),
 			}
 			# ikon_path dari kos_bina_data jika ada
 			var d2 := {}
 			for kd in InverterActualRef.kos_bina_data():
-				if str(kd.get("id", "")) == str(data.get("id", "")):
+				if str(kd.get("id", "")) == str(bahan.get("id", "")):
 					d2 = kd
 					break
 			if not d2.is_empty():
 				item["ikon_path"] = str(d2.get("ikon_path", ""))
-			_inventori_tambah(email, item, int(data.get("diperlukan", 0)))
-	PowerGridRef.nyahdaftar_inverter(inv)
+			_inventori_tambah(email, item, int(bahan.get("diperlukan", 0)))
+	PowerGrid.nyahdaftar_inverter(inv)
 	var ipos := (inv as Node2D).global_position
 	inv.queue_free()
 	_simpan_inverter()
