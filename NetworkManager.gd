@@ -16,6 +16,7 @@ signal inventori_update(data)
 signal smelter_update(data)
 signal vital_update(vital)
 signal grid_update(data)
+signal power_update(data)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -77,6 +78,7 @@ var smelter_tersimpan: Dictionary = {}
 ## {hp, max_hp, tenaga, max_energy, mati, ...} atau {} bila tiada.
 var vital_tersimpan: Dictionary = {}
 var grid_tersimpan: Dictionary = {}
+var power_tersimpan: Dictionary = {}
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
@@ -126,6 +128,7 @@ func putuskan() -> void:
 	smelter_tersimpan = {}
 	vital_tersimpan = {}
 	grid_tersimpan = {}
+	power_tersimpan = {}
 	_reset_penanda_sesi()
 
 func send(data: Dictionary) -> void:
@@ -252,6 +255,10 @@ func _process(_delta):
 				if data.has("data") and typeof(data["data"]) == TYPE_DICTIONARY:
 					grid_tersimpan = data["data"]
 				grid_update.emit(data)
+			elif str(data.get("type", "")) == "power":
+				if data.has("data") and typeof(data["data"]) == TYPE_DICTIONARY:
+					power_tersimpan = data["data"]
+				power_update.emit(data)
 			elif str(data.get("type", "")) == "vital":
 				# Nilai rasmi HP/tenaga daripada server (hanya ke klien pemilik).
 				var v = data.get("vital", data)

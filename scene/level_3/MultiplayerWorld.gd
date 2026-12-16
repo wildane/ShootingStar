@@ -79,6 +79,7 @@ func _ready() -> void:
 	NetworkManager.terputus.connect(_on_terputus)
 	NetworkManager.vital_update.connect(_on_vital_update)
 	NetworkManager.grid_update.connect(_on_grid_update)
+	NetworkManager.power_update.connect(_on_power_update)
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -88,6 +89,7 @@ func _ready() -> void:
 	_pakai_inventori_tersimpan()
 	_pakai_vital()
 	_pakai_grid()
+	_pakai_power()
 
 ## Pulihkan penanda init daripada NetworkManager bila signal init_received
 ## terlepas (mesej init diproses sebelum _ready). Ini yang menyebabkan beg
@@ -1324,6 +1326,43 @@ func _on_grid_update(data) -> void:
 	if grid == null:
 		return
 	grid.call("muat_data_save", payload)
+
+func _pakai_power() -> void:
+	var data = NetworkManager.power_tersimpan
+	if typeof(data) != TYPE_DICTIONARY or data.is_empty():
+		return
+	_pakai_keadaan_power(data)
+
+func _on_power_update(data) -> void:
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var payload = data.get("data", data)
+	if typeof(payload) != TYPE_DICTIONARY or payload.is_empty():
+		return
+	NetworkManager.power_tersimpan = payload
+	_pakai_keadaan_power(payload)
+
+func _pakai_keadaan_power(payload: Dictionary) -> void:
+	var senarai = payload.get("inverters", [])
+	if typeof(senarai) != TYPE_ARRAY:
+		return
+	for info in senarai:
+		if typeof(info) != TYPE_DICTIONARY:
+			continue
+		var pos := Vector2(float(info.get("x", 0.0)), float(info.get("y", 0.0)))
+		for inv in get_tree().get_nodes_in_group("PowerInverter"):
+			if not is_instance_valid(inv) or not (inv is Node2D):
+				continue
+			if (inv as Node2D).global_position.distance_to(pos) > 4.0:
+				continue
+			if "total_power_supply" in inv:
+				inv.total_power_supply = float(info.get("supply", 0.0))
+			if "total_power_requirement" in inv:
+				inv.total_power_requirement = float(info.get("req", 0.0))
+			if "baki_tenaga" in inv:
+				inv.baki_tenaga = float(info.get("baki", 0.0))
+			if inv.has_method("_kemas_kini_paparan_skrin"):
+				inv._kemas_kini_paparan_skrin()
 
 func _on_vital_update(vital) -> void:
 	if typeof(vital) != TYPE_DICTIONARY:

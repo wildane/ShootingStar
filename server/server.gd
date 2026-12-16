@@ -10,6 +10,7 @@ const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
 const JARAK_MUSUH := 0.1
 const JARAK_SMELTER := 0.1
+const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
@@ -65,6 +66,7 @@ var _id_musuh := 1
 var _smelter: Dictionary = {}
 var _masa_smelter := 0.0
 var _smelter_kotor := false
+var _masa_power := 0.0
 ## HP dan tenaga ikut email: {hp, max_hp, tenaga, max_energy, hantu, baki_rehat,
 ## cooldown_pulih} - nilai rasmi server, dimuat dari FAIL_VITAL.
 var _vital_klien: Dictionary = {}
@@ -180,6 +182,7 @@ func _process(delta: float) -> void:
 					_hantar(id, _data_dunia())
 					_hantar_world()
 					_hantar_smelter_kepada(id)
+					_hantar_power_kepada(id)
 					var grid_init := _grid_nod()
 					if grid_init != null:
 						_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
@@ -212,6 +215,11 @@ func _process(delta: float) -> void:
 		_masa_smelter = 0.0
 		_smelter_kotor = false
 		_hantar_smelter()
+
+	_masa_power += delta
+	if _masa_power >= JARAK_POWER:
+		_masa_power = 0.0
+		_hantar_power()
 
 	_masa_simpan += delta
 	if _kotor and _masa_simpan >= SELANG_SIMPAN_LOKASI:
@@ -1082,6 +1090,29 @@ func _hantar_smelter() -> void:
 		if _klien[id]["siap"]:
 			_hantar(id, data)
 
+func _data_power() -> Dictionary:
+	var senarai: Array = []
+	if _dunia != null and is_instance_valid(_dunia):
+		for nod in _dunia.get_nodes_in_group("PowerInverter"):
+			if not is_instance_valid(nod):
+				continue
+			if not (nod is Node2D):
+				continue
+			senarai.append({
+				"x": (nod as Node2D).global_position.x,
+				"y": (nod as Node2D).global_position.y,
+				"supply": float(nod.get("total_power_supply")) if "total_power_supply" in nod else 0.0,
+				"req": float(nod.get("total_power_requirement")) if "total_power_requirement" in nod else 0.0,
+				"baki": float(nod.get("baki_tenaga")) if "baki_tenaga" in nod else 0.0,
+			})
+	return {"type": "power", "data": {"inverters": senarai}}
+
+func _hantar_power() -> void:
+	var data := _data_power()
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
 # ==========================================================
 # HP DAN TENAGA PEMAIN/BOT (NILAI RASMI SERVER, IKUT EMAIL)
 # Formula sama dengan single player:
@@ -1392,6 +1423,9 @@ func _muat_vital() -> void:
 
 func _hantar_smelter_kepada(id: int) -> void:
 	_hantar(id, _data_smelter())
+
+func _hantar_power_kepada(id: int) -> void:
+	_hantar(id, _data_power())
 
 func _bilangan_jumlah(keadaan: Dictionary, id_item: String) -> int:
 	var jumlah := 0
