@@ -17,6 +17,7 @@ signal smelter_update(data)
 signal vital_update(vital)
 signal grid_update(data)
 signal power_update(data)
+signal ralat_server(mesej)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -271,8 +272,9 @@ func _process(_delta):
 			elif str(data.get("type", "")) == "pong":
 				pass
 			elif str(data.get("type", "")) == "ralat":
-				print("[Network] Ralat: ", str(data.get("mesej", "")))
-				sambungan_gagal.emit()
+				var mesej := str(data.get("mesej", ""))
+				print("[Network] Ralat: ", mesej)
+				ralat_server.emit(mesej)
 	elif keadaan == WebSocketPeer.STATE_CLOSED:
 		var pernah_bersambung := is_ready
 		socket = null

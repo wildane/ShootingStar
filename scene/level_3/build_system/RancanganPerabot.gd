@@ -85,7 +85,7 @@ func _ready() -> void:
 ## Return true bila rancangan berjaya diletak. Gagal bila tempat itu sudah
 ## diduduki rancangan lain (dua plan tak boleh bertindih). bunyi=false dipakai
 ## semasa load supaya plan yang dipulihkan tidak berbunyi.
-func mulakan(bunyi: bool = true) -> bool:
+func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 	if aktif:
 		return true
 	var p := get_parent()
@@ -114,6 +114,12 @@ func mulakan(bunyi: bool = true) -> bool:
 	# Bunyi yang sama dengan plan wall/floor/door: pemain terus tahu plan diterima.
 	if bunyi:
 		Sfx.mainkan_di("rancang_ok", p.global_position, -7.0)
+	# Multiplayer: simpan plan di server supaya kekal selepas reconnect.
+	if hantar_server and NetworkManager.aktif and not NetworkManager.mod_server:
+		var v = p.get("fail_bangunan_sebenar_tscn")
+		var laluan := "" if v == null else str(v)
+		if laluan.contains("PowerInverter"):
+			NetworkManager.send({"type": "inverter_plan", "x": p.global_position.x, "y": p.global_position.y})
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -478,10 +484,6 @@ func _bina_sekarang() -> void:
 	# Multiplayer: inverter bina server-authoritative. Klien hantar permintaan,
 	# server yang potong bahan dan spawn. Tiada tolak bahan lokal.
 	if NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
-		# Semak bahan cukup secara lokal untuk maklum balas segera.
-		if not BahanBinaan.cukup_bahan(p, kos):
-			_segarkan_bahan()
-			return
 		tutup_kad()
 		NetworkManager.send({"type": "inverter_bina", "x": p.global_position.x, "y": p.global_position.y})
 		# Plan kekal sehingga server sahkan dan siar inverter_bina.
@@ -605,6 +607,11 @@ func _batal_rancangan() -> void:
 	Sfx.mainkan("menu_tutup", -7.0)
 	var p := get_parent()
 	if p != null:
+		if NetworkManager.aktif and not NetworkManager.mod_server:
+			var v = p.get("fail_bangunan_sebenar_tscn")
+			var laluan := "" if v == null else str(v)
+			if laluan.contains("PowerInverter"):
+				NetworkManager.send({"type": "inverter_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 		p.remove_from_group(KUMPULAN_RANCANGAN)
 		p.queue_free()
 

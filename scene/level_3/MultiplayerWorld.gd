@@ -80,6 +80,7 @@ func _ready() -> void:
 	NetworkManager.vital_update.connect(_on_vital_update)
 	NetworkManager.grid_update.connect(_on_grid_update)
 	NetworkManager.power_update.connect(_on_power_update)
+	NetworkManager.ralat_server.connect(_on_ralat_server)
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -801,8 +802,12 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "inverter_hapus":
 		_main_kesan_inverter_hapus(data)
 		return
-	if jenis == "inverter_bina":
-		_main_kesan_inverter_bina(data)
+	if jenis == 	"inverter_bina":
+			_main_kesan_inverter_bina(data)
+		"inverter_plan":
+			_main_kesan_inverter_plan(data)
+		"inverter_plan_hapus":
+			_main_kesan_inverter_plan_hapus(data)
 		return
 	if jenis == "inverter_hp":
 		_main_kesan_inverter_hp(data)
@@ -833,6 +838,36 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di("bina_siap", pos, -3.0)
+
+func _main_kesan_inverter_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Elak duplikasi.
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if is_instance_valid(r) and r is Node2D and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var preview_scene := load("res://scene/level_3/build_system/PowerInverter/PowerInverterPreview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	# Aktifkan rancangan (plan) tanpa bunyi.
+	var ok := false
+	if preview.get("rancangan") != null:
+		var r = preview.get("rancangan")
+		if r != null and r.has_method("mulakan"):
+			ok = bool(r.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_inverter_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if is_instance_valid(r) and r is Node2D and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
 
 func _main_kesan_inverter_hp(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1399,6 +1434,12 @@ func _pakai_power() -> void:
 	if typeof(data) != TYPE_DICTIONARY or data.is_empty():
 		return
 	_pakai_keadaan_power(data)
+
+func _on_ralat_server(mesej: String) -> void:
+	print("[MP] Ralat server: ", mesej)
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan"):
+		sfx.mainkan("rancang_gagal", -5.0)
 
 func _on_power_update(data) -> void:
 	if typeof(data) != TYPE_DICTIONARY:

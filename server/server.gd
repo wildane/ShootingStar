@@ -18,6 +18,7 @@ const InverterActualRef := preload("res://scene/level_3/build_system/PowerInvert
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
 const FAIL_INVERTER := "user://inverter_state.json"
+const FAIL_PLAN := "user://inverter_plan_state.json"
 ## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
 ## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
 ## hanya hantar tindakan buang/pindah item.
@@ -59,6 +60,7 @@ var _dunia: Node = null
 var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
 var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
+var _plan_inverter: Array = [] # Array of {x, y}
 var _inventori_kotor := false
 var _masa_simpan := 0.0
 var _kotor := false
@@ -118,6 +120,7 @@ func _ready() -> void:
 	add_child(_dunia)
 	_muat_grid()
 	_muat_inverter()
+	_muat_plan()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
@@ -197,7 +200,10 @@ func _process(delta: float) -> void:
 							if n.is_queued_for_deletion():
 								continue
 							_hantar(id, {"type": "kesan", "kesan": "inverter_bina", "x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
-					var grid_init := _grid_nod()
+				# Hantar plan inverter sedia ada.
+				for p in _plan_inverter:
+					_hantar(id, {"type": "kesan", "kesan": "inverter_plan", "x": float(p["x"]), "y": float(p["y"])})
+				var grid_init := _grid_nod()
 					if grid_init != null:
 						_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
 				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
@@ -432,6 +438,10 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inverter_demolish(id, data)
 		"inverter_bina":
 			_inverter_bina(id, data)
+		"inverter_plan":
+			_inverter_plan(id, data)
+		"inverter_plan_hapus":
+			_inverter_plan_hapus(id, data)
 		"inverter_repair":
 			_inverter_repair(id, data)
 
@@ -1185,12 +1195,77 @@ func _simpan_inverter() -> void:
 	f.store_string(JSON.stringify(senarai))
 	f.close()
 
+func _muat_plan() -> void:
+	_plan_inverter.clear()
+	if not FileAccess.file_exists(FAIL_PLAN):
+		return
+	var f := FileAccess.open(FAIL_PLAN, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for e in data:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		_plan_inverter.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0))})
+	print("[Server] %d plan inverter dimuatkan" % _plan_inverter.size())
+
+func _simpan_plan() -> void:
+	var f := FileAccess.open(FAIL_PLAN, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_plan_inverter))
+	f.close()
+
+func _inverter_plan(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Elak duplikat
+	for p in _plan_inverter:
+		if Vector2(float(p["x"]), float(p["y"])).distance_to(pos) <= 8.0:
+			return
+	_plan_inverter.append({"x": pos.x, "y": pos.y})
+	_simpan_plan()
+	# Siar ke semua klien
+	for kid in _klien.keys():
+		_hantar(int(kid), {"type": "kesan", "kesan": "inverter_plan", "x": pos.x, "y": pos.y})
+
+func _hapus_plan_pada(pos: Vector2) -> void:
+	var i := 0
+	var buang := false
+	while i < _plan_inverter.size():
+		if Vector2(float(_plan_inverter[i]["x"]), float(_plan_inverter[i]["y"])).distance_to(pos) <= 8.0:
+			_plan_inverter.remove_at(i)
+			buang = true
+		else:
+			i += 1
+	if buang:
+		_simpan_plan()
+		for cid in _klien.keys():
+			if _klien[cid]["siap"]:
+				_hantar(int(cid), {"type": "kesan", "kesan": "inverter_plan_hapus", "x": pos.x, "y": pos.y})
+
+func _inverter_plan_hapus(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var i := 0
+	while i < _plan_inverter.size():
+		if Vector2(float(_plan_inverter[i]["x"]), float(_plan_inverter[i]["y"])).distance_to(pos) <= 8.0:
+			_plan_inverter.remove_at(i)
+		else:
+			i += 1
+	_simpan_plan()
+	for kid in _klien.keys():
+		_hantar(int(kid), {"type": "kesan", "kesan": "inverter_plan_hapus", "x": pos.x, "y": pos.y})
+
 func _inverter_bina(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
+		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	if _dunia == null or not is_instance_valid(_dunia):
+		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
@@ -1205,7 +1280,7 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 	# Semak bahan dulu
 	for d in kos:
 		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
-			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup: " + str(d["id"])})
 			return
 	# Tolak bahan (sumber kos sama dengan singleplayer)
 	var ditolak: Array = []
@@ -1233,6 +1308,7 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 		if _klien[cid]["siap"]:
 			_hantar(cid, {"type": "kesan", "kesan": "inverter_bina", "x": pos.x, "y": pos.y})
 	_hantar_inventori(id)
+	_hapus_plan_pada(pos)
 	_simpan_inverter()
 
 func _inverter_repair(id: int, data: Dictionary) -> void:
