@@ -720,8 +720,19 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 				gelung_tersangkut += 1
 				_log("Tersangkut (replan) di (%.0f, %.0f) ke %s; keluar ke ruang lapang (cubaan %d)" % [
 					_pemain.global_position.x, _pemain.global_position.y, nama, gelung_tersangkut])
-				# Keluar ke ruang lapang, tapi ke arah sasaran (bukan rawak).
-				var keluar_r := _pos_lapang_keluar(_pemain.global_position, sasaran)
+				# Keluar ke arah sasaran dulu (elak ayunan kiri-kanan).
+				var arah_sasar := (sasaran - _pemain.global_position)
+				if arah_sasar.length() < 0.01:
+					arah_sasar = Vector2.DOWN
+				arah_sasar = arah_sasar.normalized()
+				var keluar_r := Vector2.ZERO
+				for jarak_k in [44.0, 64.0, 28.0]:
+					var calon_k := _pemain.global_position + arah_sasar * jarak_k
+					if not _ada_halangan_di(calon_k, MASK_GRID, 8.0):
+						keluar_r = calon_k
+						break
+				if keluar_r == Vector2.ZERO:
+					keluar_r = _pos_lapang_keluar(_pemain.global_position, sasaran)
 				if keluar_r != Vector2.ZERO:
 					var akhir_keluar_r := Time.get_ticks_msec() + 1200
 					while Time.get_ticks_msec() < akhir_keluar_r and _pemain.global_position.distance_to(keluar_r) > 6.0:
