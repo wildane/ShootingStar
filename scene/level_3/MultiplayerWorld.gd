@@ -51,6 +51,8 @@ var _meteorit: Dictionary = {} # id_server -> Node2D
 var _meteorit_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_meteorit: Node2D = null
 var _masa_hantar := 0.0
+## Lokasi tersimpan (daripada init) belum dipakai pada pemain tempatan.
+var _pos_tersimpan_dipaka := false
 
 func _ready() -> void:
 	NetworkManager.world_update.connect(_on_world_update)
@@ -60,6 +62,7 @@ func _ready() -> void:
 	NetworkManager.terputus.connect(_on_terputus)
 
 func _physics_process(delta: float) -> void:
+	_pakai_pos_tersimpan()
 	_hantar_posisi_sendiri(delta)
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
@@ -255,6 +258,36 @@ func _pemain_tempatan() -> Node2D:
 		if p is Node2D and p.get_meta("local", false):
 			return p
 	return null
+
+## Letak pemain tempatan di lokasi terakhir (x, y, state) daripada server
+## sekali sahaja. Pemain baharu (tiada pos_tersimpan) kekal di default base.
+## Ganti pos pemain tempatan dengan yang diminta state (exit/enter state).
+## State (cth. BaseState) mungkin tetapkan semula posisi ke spawn; kita
+## pulihkan posisi tersimpan selepas state diaktifkan.
+func _pakai_pos_tersimpan() -> void:
+	if _pos_tersimpan_dipaka:
+		return
+	var data: Dictionary = NetworkManager.pos_tersimpan
+	if data.is_empty():
+		# init belum tiba atau email ini tiada rekod; tunggu.
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return
+	_pos_tersimpan_dipaka = true
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var nama_state := "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
+	var sm = pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		var nama_nod := "AngkasaState" if nama_state == "angkasa" else "BaseState"
+		var state_baru = sm.get_node_or_null(nama_nod)
+		if state_baru != null:
+			sm.call("tukar_state", state_baru)
+	pemain.global_position = pos
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	_samakan_sprite_state(pemain, nama_state)
+	print("[Multiplayer] Lokasi tersimpan dipakai: %s %.1f,%.1f" % [nama_state, pos.x, pos.y])
 
 func _hantar_posisi_sendiri(delta: float) -> void:
 	_masa_hantar += delta

@@ -62,6 +62,8 @@ var aktif := false
 var is_ready := false
 ## Benih dunia daripada server (0 = belum ada / mod single player).
 var seed_dunia := 0
+## Lokasi terakhir pemain ini daripada server: {x, y, state} atau {} bila tiada.
+var pos_tersimpan: Dictionary = {}
 ## true dalam proses server headless yang memiliki simulasi dunia.
 var mod_server := false
 
@@ -89,6 +91,7 @@ func putuskan() -> void:
 	_menyambung = false
 	aktif = false
 	user_id = ""
+	pos_tersimpan = {}
 
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
@@ -119,6 +122,9 @@ func _process(_delta):
 				user_id = str(data.get("id", ""))
 				if data.has("seed"):
 					seed_dunia = int(data["seed"])
+				pos_tersimpan = {}
+				if data.has("pos_tersimpan") and typeof(data["pos_tersimpan"]) == TYPE_DICTIONARY:
+					pos_tersimpan = data["pos_tersimpan"]
 				init_received.emit(data)
 			elif str(data.get("type", "")) == "world":
 				if data.has("players"):

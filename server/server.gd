@@ -14,7 +14,7 @@ const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
 const JARAK_SIMPAN_LOKASI := 2.0
-const SELANG_SIMPAN_LOKASI := 5.0
+const SELANG_SIMPAN_LOKASI := 2.0
 ## Klien mesti hantar email sah dalam masa ini selepas bersambung.
 const MASA_JOIN_MS := 10000
 const SkripNetwork := preload("res://NetworkManager.gd")
@@ -27,7 +27,7 @@ var _masa_dunia := 0.0
 var _seed_dunia := 0
 var _dunia: Node = null
 var _id_objek := 1
-var _lokasi_klien: Dictionary = {} # id -> Vector2 (lokasi tersimpan)
+var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
 var _masa_simpan := 0.0
 var _kotor := false
 var _masa_musuh := 0.0
@@ -78,10 +78,9 @@ func _process(delta: float) -> void:
 			continue
 		var id := _id_seterusnya
 		_id_seterusnya += 1
-		var lokasi_simpan: Vector2 = _lokasi_klien.get(str(id), Vector2.ZERO)
 		_klien[id] = {
 			"ws": ws, "pos": Vector2.ZERO, "pos_dihantar": false,
-			"lokasi": lokasi_simpan, "nama": "", "state": "base",
+			"lokasi": Vector2.ZERO, "nama": "", "state": "base",
 			"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
 			"email": "", "masa_mula": Time.get_ticks_msec(),
 			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
@@ -101,15 +100,22 @@ func _process(delta: float) -> void:
 			if not klien["siap"]:
 				if str(klien.get("email", "")) != "":
 					klien["siap"] = true
-					_hantar(id, {"type": "init", "id": str(id), "seed": _seed_dunia})
+					var init := {"type": "init", "id": str(id), "seed": _seed_dunia}
+					var email := str(klien.get("email", ""))
+					if _lokasi_klien.has(email):
+						init["pos_tersimpan"] = _lokasi_klien[email]
+					_hantar(id, init)
 					_hantar(id, _data_dunia())
 					_hantar_world()
 				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
 					ws.close(1008, "Valid email required")
 		elif keadaan == WebSocketPeer.STATE_CLOSED:
 			print("[Server] Klien keluar id=%d" % id)
+			_simpan_lokasi_klien(id)
 			_klien.erase(id)
 			_hantar_world()
+			if _kotor:
+				_simpan_lokasi()
 
 	_masa_hantar += delta
 	if _masa_hantar >= JARAK_HANTAR:
@@ -145,6 +151,11 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					var nama := SkripNetwork.nama_sah(str(data.get("name", data.get("nama", ""))))
 					_klien[id]["nama"] = nama
 					print("[Server] Klien id=%d email=%s nama=%s" % [id, email, nama])
+					# Lokasi terakhir ikut email: pemain masuk semula di tempat sama.
+					if _lokasi_klien.has(email):
+						var rekod: Dictionary = _lokasi_klien[email]
+						_klien[id]["lokasi"] = Vector2(float(rekod.get("x", 0.0)), float(rekod.get("y", 0.0)))
+						_klien[id]["state"] = "angkasa" if str(rekod.get("state", "base")) == "angkasa" else "base"
 				else:
 					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
 					var ws: WebSocketPeer = _klien[id]["ws"]
@@ -154,17 +165,17 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 				_klien[id]["pos"] = pos_baru
 				_klien[id]["pos_dihantar"] = true
-				# Simpan lokasi terakhir pemain (ikut id klien).
+				# Simpan lokasi terakhir pemain (ikut email).
 				var lokasi_lama: Vector2 = _klien[id]["lokasi"]
 				if pos_baru.distance_to(lokasi_lama) >= JARAK_SIMPAN_LOKASI:
 					_klien[id]["lokasi"] = pos_baru
 					_kotor = true
 				if data.has("state"):
 					var state_baru := str(data.get("state", "base"))
-					if state_baru == "angkasa":
-						_klien[id]["state"] = "angkasa"
-					else:
-						_klien[id]["state"] = "base"
+					var state_bersih := "angkasa" if state_baru == "angkasa" else "base"
+					if state_bersih != str(_klien[id]["state"]):
+						_klien[id]["state"] = state_bersih
+						_kotor = true
 				if data.has("rot"):
 					_klien[id]["rot"] = float(data.get("rot", 0.0))
 				if data.has("rot_visual"):
@@ -289,7 +300,7 @@ func _lombong_meteorit(id_met: int) -> void:
 				m.call("take_damage", false)
 				return
 
-## Simpan lokasi terakhir semua pemain ke fail (ikut id klien).
+## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:
 	_lokasi_klien.clear()
 	if not FileAccess.file_exists(FAIL_LOKASI):
@@ -304,20 +315,40 @@ func _muat_lokasi() -> void:
 	for kunci in data.keys():
 		var v = data[kunci]
 		if typeof(v) == TYPE_DICTIONARY:
-			_lokasi_klien[str(kunci)] = Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0)))
+			_lokasi_klien[str(kunci)] = {
+				"x": float(v.get("x", 0.0)),
+				"y": float(v.get("y", 0.0)),
+				"state": "angkasa" if str(v.get("state", "base")) == "angkasa" else "base",
+			}
 	print("[Server] %d lokasi pemain dimuatkan" % _lokasi_klien.size())
+
+## Salin lokasi semasa satu klien ke rekod ikut email (sebelum klien dibuang).
+func _simpan_lokasi_klien(id: int) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	var email := str(klien.get("email", ""))
+	if email == "" or not SkripNetwork.email_sah(email):
+		return
+	if not klien["pos_dihantar"]:
+		return
+	var p: Vector2 = klien["lokasi"]
+	_lokasi_klien[email] = {"x": p.x, "y": p.y, "state": str(klien["state"])}
+	_kotor = true
 
 func _simpan_lokasi() -> void:
 	_kotor = false
-	var data := {}
-	for kunci in _lokasi_klien.keys():
-		var p: Vector2 = _lokasi_klien[kunci]
-		data[kunci] = {"x": p.x, "y": p.y}
-	# Juga simpan lokasi semasa klien yang masih bersambung.
+	# Simpan lokasi semasa klien yang masih bersambung (ikut email).
 	for id in _klien.keys():
-		if _klien[id]["pos_dihantar"]:
-			var p: Vector2 = _klien[id]["lokasi"]
-			data[str(id)] = {"x": p.x, "y": p.y}
+		var klien: Dictionary = _klien[id]
+		var email := str(klien.get("email", ""))
+		if email == "" or not SkripNetwork.email_sah(email) or not klien["pos_dihantar"]:
+			continue
+		var p: Vector2 = klien["lokasi"]
+		_lokasi_klien[email] = {"x": p.x, "y": p.y, "state": str(klien["state"])}
+	var data := {}
+	for email in _lokasi_klien.keys():
+		data[email] = _lokasi_klien[email]
 	var f := FileAccess.open(FAIL_LOKASI, FileAccess.WRITE)
 	if f == null:
 		return
@@ -411,6 +442,8 @@ func _lombong_musuh(id_musuh: int) -> void:
 		return
 
 func _exit_tree() -> void:
+	for id in _klien.keys():
+		_simpan_lokasi_klien(id)
 	_simpan_lokasi()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]
