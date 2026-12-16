@@ -115,6 +115,18 @@ var _baiki_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang dibaiki)
 # Kira detik bunyi kerja seterusnya; dikongsi kerana hanya satu tile dikerjakan
 # pada satu masa.
 var _bunyi_kerja_masa: float = 0.0
+# Smoothing kemajuan pada klien multiplayer: nilai server terakhir dan masa
+# terima, supaya bar/alfa animation licin antara snapshot 0.2 s. Hanya
+# digunakan bila _mp_klien() true.
+var _bina_kemajuan_terima: Dictionary = {}
+var _bina_kemajuan_masa_terima: Dictionary = {}
+var _bina_kemajuan_aktif: Dictionary = {}
+var _padam_kemajuan_terima: Dictionary = {}
+var _padam_kemajuan_masa_terima: Dictionary = {}
+var _padam_kemajuan_aktif: Dictionary = {}
+var _baiki_kemajuan_terima: Dictionary = {}
+var _baiki_kemajuan_masa_terima: Dictionary = {}
+var _baiki_kemajuan_aktif: Dictionary = {}
 
 # Teks status sementara ("Wall built", "Constructing...") hilang sendiri selepas
 # beberapa saat supaya tidak tertinggal di skrin bila menu rumah sudah ditutup
@@ -717,6 +729,15 @@ func kosongkan() -> void:
 	_padam_kemajuan.clear()
 	_baiki_tanda.clear()
 	_baiki_kemajuan.clear()
+	_bina_kemajuan_terima.clear()
+	_bina_kemajuan_masa_terima.clear()
+	_bina_kemajuan_aktif.clear()
+	_padam_kemajuan_terima.clear()
+	_padam_kemajuan_masa_terima.clear()
+	_padam_kemajuan_aktif.clear()
+	_baiki_kemajuan_terima.clear()
+	_baiki_kemajuan_masa_terima.clear()
+	_baiki_kemajuan_aktif.clear()
 	PowerGrid.tanda_kotor_semua("grid_kosongkan")
 	queue_redraw()
 
@@ -846,13 +867,26 @@ func muat_data_save(data: Dictionary) -> void:
 		if not padam_baru.has(g):
 			_padam_tanda.erase(g)
 			_padam_kemajuan.erase(g)
+			_padam_kemajuan_terima.erase(g)
+			_padam_kemajuan_masa_terima.erase(g)
+			_padam_kemajuan_aktif.erase(g)
 	for g in padam_baru:
 		if not _tile.has(g):
 			continue
 		var item: Dictionary = padam_baru[g]
 		_padam_tanda[g] = true
 		if item.has("kemajuan"):
-			_padam_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+			var _prog_p := clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+			_padam_kemajuan[g] = _prog_p
+			var _prog_p_lama := float(_padam_kemajuan_terima.get(g, -1.0))
+			_padam_kemajuan_terima[g] = _prog_p
+			_padam_kemajuan_masa_terima[g] = Time.get_ticks_msec() / 1000.0
+			_padam_kemajuan_aktif[g] = (_prog_p_lama < 0.0) or (_prog_p > _prog_p_lama + 0.001)
+		else:
+			_padam_kemajuan.erase(g)
+			_padam_kemajuan_terima.erase(g)
+			_padam_kemajuan_masa_terima.erase(g)
+			_padam_kemajuan_aktif.erase(g)
 
 	# Tanda baiki.
 	var baiki_baru: Dictionary = {}
@@ -865,13 +899,26 @@ func muat_data_save(data: Dictionary) -> void:
 		if not baiki_baru.has(g):
 			_baiki_tanda.erase(g)
 			_baiki_kemajuan.erase(g)
+			_baiki_kemajuan_terima.erase(g)
+			_baiki_kemajuan_masa_terima.erase(g)
+			_baiki_kemajuan_aktif.erase(g)
 	for g in baiki_baru:
 		if not boleh_baiki(g):
 			continue
 		var item: Dictionary = baiki_baru[g]
 		_baiki_tanda[g] = true
 		if item.has("kemajuan"):
-			_baiki_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+			var _prog_b := clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+			_baiki_kemajuan[g] = _prog_b
+			var _prog_b_lama := float(_baiki_kemajuan_terima.get(g, -1.0))
+			_baiki_kemajuan_terima[g] = _prog_b
+			_baiki_kemajuan_masa_terima[g] = Time.get_ticks_msec() / 1000.0
+			_baiki_kemajuan_aktif[g] = (_prog_b_lama < 0.0) or (_prog_b > _prog_b_lama + 0.001)
+		else:
+			_baiki_kemajuan.erase(g)
+			_baiki_kemajuan_terima.erase(g)
+			_baiki_kemajuan_masa_terima.erase(g)
+			_baiki_kemajuan_aktif.erase(g)
 
 	# Rancangan (boleh bertindih dengan lantai).
 	var rancang_baru: Dictionary = {}
@@ -887,6 +934,9 @@ func muat_data_save(data: Dictionary) -> void:
 		if not rancang_baru.has(g):
 			_rancang.erase(g)
 			_bina_kemajuan.erase(g)
+			_bina_kemajuan_terima.erase(g)
+			_bina_kemajuan_masa_terima.erase(g)
+			_bina_kemajuan_aktif.erase(g)
 	for g in rancang_baru:
 		var info: Dictionary = rancang_baru[g]
 		var jenis := int(info["jenis"])
@@ -903,9 +953,17 @@ func muat_data_save(data: Dictionary) -> void:
 			continue
 		_rancang[g] = jenis
 		if item.has("kemajuan"):
-			_bina_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+			var _prog_r := clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+			_bina_kemajuan[g] = _prog_r
+			var _prog_r_lama := float(_bina_kemajuan_terima.get(g, -1.0))
+			_bina_kemajuan_terima[g] = _prog_r
+			_bina_kemajuan_masa_terima[g] = Time.get_ticks_msec() / 1000.0
+			_bina_kemajuan_aktif[g] = (_prog_r_lama < 0.0) or (_prog_r > _prog_r_lama + 0.001)
 		else:
 			_bina_kemajuan.erase(g)
+			_bina_kemajuan_terima.erase(g)
+			_bina_kemajuan_masa_terima.erase(g)
+			_bina_kemajuan_aktif.erase(g)
 
 	PowerGrid.tanda_kotor_semua("grid_muat")
 	queue_redraw()
@@ -1664,6 +1722,42 @@ func _bunyi_kerja(nama: String, g: Vector2i, delta: float) -> void:
 	_bunyi_kerja_masa = JARAK_BUNYI_KERJA
 	_bunyi(nama, to_global(_tengah_sel(g)))
 
+## Licinkan kemajuan bina/nyahbina/baiki pada klien multiplayer antara
+## snapshot server: guna nilai server terakhir sebagai anchor dan majukan ikut
+## masa pada kadar yang sama (MASA_BINA). Server tetap betulkan state akhir.
+func _kemas_kini_kemajuan_klien(delta: float) -> void:
+	var sekarang := Time.get_ticks_msec() / 1000.0
+	for g in _bina_kemajuan.keys().duplicate():
+		var terima := float(_bina_kemajuan_terima.get(g, -1.0))
+		if terima < 0.0:
+			continue
+		if bool(_bina_kemajuan_aktif.get(g, false)):
+			var masa_terima := float(_bina_kemajuan_masa_terima.get(g, sekarang))
+			var nilai := terima + (sekarang - masa_terima) / MASA_BINA
+			_bina_kemajuan[g] = clampf(nilai, 0.0, 0.99)
+		else:
+			_bina_kemajuan[g] = terima
+	for g in _padam_kemajuan.keys().duplicate():
+		var terima := float(_padam_kemajuan_terima.get(g, -1.0))
+		if terima < 0.0:
+			continue
+		if bool(_padam_kemajuan_aktif.get(g, false)):
+			var masa_terima := float(_padam_kemajuan_masa_terima.get(g, sekarang))
+			var nilai := terima + (sekarang - masa_terima) / MASA_BINA
+			_padam_kemajuan[g] = clampf(nilai, 0.0, 0.99)
+		else:
+			_padam_kemajuan[g] = terima
+	for g in _baiki_kemajuan.keys().duplicate():
+		var terima := float(_baiki_kemajuan_terima.get(g, -1.0))
+		if terima < 0.0:
+			continue
+		if bool(_baiki_kemajuan_aktif.get(g, false)):
+			var masa_terima := float(_baiki_kemajuan_masa_terima.get(g, sekarang))
+			var nilai := terima + (sekarang - masa_terima) / MASA_BINA
+			_baiki_kemajuan[g] = clampf(nilai, 0.0, 0.99)
+		else:
+			_baiki_kemajuan[g] = terima
+
 func _physics_process(delta: float) -> void:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	var pos_pemain := Vector2(INF, INF)
@@ -1680,7 +1774,11 @@ func _physics_process(delta: float) -> void:
 		_kemas_kini_baiki(delta, pos_pemain)
 	else:
 		# Klien multiplayer tidak jalankan logik pembinaan (server authority),
-		# tetapi bunyi kerja masih dimainkan ikut kemajuan yang disync.
+		# tetapi kemajuan yang disync dilicinkan ikut masa (interpolasi) supaya
+		# bar/alfa animation tidak tersekat-sekat antara snapshot 0.2 s.
+		_kemas_kini_kemajuan_klien(delta)
+		if not (_bina_kemajuan.is_empty() and _padam_kemajuan.is_empty() and _baiki_kemajuan.is_empty()):
+			queue_redraw()
 		if not _bina_kemajuan.is_empty():
 			_bunyi_kerja("bina", _bina_kemajuan.keys()[0], delta)
 		elif not _padam_kemajuan.is_empty():
