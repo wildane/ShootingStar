@@ -702,6 +702,13 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 						]
 						# Utamakan arah ke titik selamat.
 						var titik_selamat := GATE_POS if _di_base() else Vector2(141.0, 120.0)
+						# Jika tersangkut di sisi kanan dinding base (bumbung/bucu), pergi bawah dulu lalu masuk ke tengah.
+						if not _di_base() and pos.x > 205.0 and pos.y < 175.0:
+							titik_selamat = Vector2(170.0, 300.0)
+						elif not _di_base() and pos.x > 205.0 and pos.y >= 175.0:
+							titik_selamat = Vector2(141.0, 250.0)
+						elif not _di_base() and pos.x < 75.0 and pos.y < 175.0:
+							titik_selamat = Vector2(110.0, 300.0)
 						if pos.distance_to(titik_selamat) < 20.0:
 							titik_selamat = Vector2(141.0, 100.0)
 						var arah_ke_selamat := (titik_selamat - pos)
