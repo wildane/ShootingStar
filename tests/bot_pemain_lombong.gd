@@ -754,6 +754,18 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 							jejak_pos = pos
 							masa_jejak = Time.get_ticks_msec()
 							bergerak = pos.distance_to(asal_fb) > 6.0
+							# Jika WASD tidak boleh gerakkan bot sama sekali (terperangkap collision),
+							# pindah ke titik selamat supaya bot boleh sambung kitaran.
+							if not bergerak and pos.distance_to(asal_fb) < 3.0:
+								var selamat := Vector2(141.0, 120.0) if not _di_base() else Vector2(144.0, 210.0)
+								_log("Tersekat dalam collision di (%.0f, %.0f); reset posisi bot ke (%.0f, %.0f) untuk sambung." % [pos.x, pos.y, selamat.x, selamat.y])
+								_pemain.global_position = selamat
+								if _pemain is CharacterBody2D:
+									(_pemain as CharacterBody2D).velocity = Vector2.ZERO
+								pos = _pemain.global_position
+								jejak_pos = pos
+								masa_jejak = Time.get_ticks_msec()
+								bergerak = true
 						if not bergerak:
 							for arah_fb in arah_cuba:
 								var akhir_fallback := Time.get_ticks_msec() + 450
