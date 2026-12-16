@@ -298,6 +298,17 @@ text = "wss://shootingstar.ddns.net"
 placeholder_text = "wss://shootingstar.ddns.net"
 max_length = 200
 
+[node name="LabelNama" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+layout_mode = 2
+text = "Your name (required)"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="InputNama" type="LineEdit" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+layout_mode = 2
+placeholder_text = "Your name"
+max_length = 24
+
 [node name="LabelEmail" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
 layout_mode = 2
 text = "Your email (required)"

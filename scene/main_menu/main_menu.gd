@@ -9,6 +9,9 @@ extends CanvasLayer
 ## Alamat lalai multiplayer. Tekan Multiplayer terus cuba bersambung ke sini.
 const ALAMAT_MULTIPLAYER_LALAI := "wss://shootingstar.ddns.net"
 const SkripNetwork := preload("res://NetworkManager.gd")
+## Email dan nama pemain multiplayer disimpan setempat supaya borang sudah
+## terisi bila dibuka semula.
+const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
 
 @onready var halaman_menu: Control = $UIRoot/HalamanMenu
 @onready var halaman_muat: Control = $UIRoot/HalamanMuat
@@ -19,6 +22,7 @@ const SkripNetwork := preload("res://NetworkManager.gd")
 @onready var label_mesej: Label = $UIRoot/Mesej
 @onready var halaman_multiplayer: Control = $UIRoot/HalamanMultiplayer
 @onready var input_alamat: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputAlamat
+@onready var input_nama: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputNama
 @onready var input_email: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail
 @onready var label_status: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/Status
 @onready var butang_sambung: Button = $UIRoot/HalamanMultiplayer/Panel/Isi/Sambung
@@ -317,9 +321,33 @@ func _tunjuk_halaman_multiplayer() -> void:
 	halaman_menu.visible = false
 	halaman_muat.visible = false
 	halaman_multiplayer.visible = true
-	# Pemain perlu isi email dahulu sebelum boleh connect.
+	# Pemain perlu isi nama dan email dahulu sebelum boleh connect. Nilai
+	# yang disimpan setempat diisi semula supaya tidak perlu taip lagi.
 	input_alamat.text = ALAMAT_MULTIPLAYER_LALAI
-	input_email.text = ""
+	var identiti := _muat_identiti()
+	input_nama.text = str(identiti.get("nama", ""))
+	input_email.text = str(identiti.get("email", ""))
+	if input_nama.text.strip_edges() == "":
+		input_nama.grab_focus()
+	elif input_email.text.strip_edges() == "":
+		input_email.grab_focus()
+
+## Baca nama dan email pemain yang disimpan setempat. Kamus kosong bila tiada.
+func _muat_identiti() -> Dictionary:
+	var cfg := ConfigFile.new()
+	if cfg.load(FAIL_IDENTITI) != OK:
+		return {}
+	return {
+		"nama": str(cfg.get_value("multiplayer", "nama", "")),
+		"email": str(cfg.get_value("multiplayer", "email", "")),
+	}
+
+## Simpan nama dan email pemain yang baru ditaip.
+func _simpan_identiti(nama: String, email: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("multiplayer", "nama", nama)
+	cfg.set_value("multiplayer", "email", email)
+	cfg.save(FAIL_IDENTITI)
 
 func _on_kembali_multiplayer() -> void:
 	NetworkManager.putuskan()
@@ -337,16 +365,24 @@ func _on_sambung() -> void:
 		label_status.text = "Address must start with ws:// or wss://"
 		return
 	var email := input_email.text.strip_edges()
+	if input_nama.text.strip_edges() == "":
+		label_status.text = "Enter your name"
+		return
 	if email == "":
 		label_status.text = "Enter your email"
 		return
 	if not SkripNetwork.email_sah(email):
 		label_status.text = "Enter a valid email"
 		return
+	# Nama yang sah disimpan; nama kosong atau terlalu panjang jadi "Player".
+	var nama := SkripNetwork.nama_sah(input_nama.text)
+	input_nama.text = nama
+	input_email.text = email
+	_simpan_identiti(nama, email)
 	_menyambung_multiplayer = true
 	butang_sambung.disabled = true
 	label_status.text = "Connecting..."
-	var ralat := NetworkManager.connect_server(url, email)
+	var ralat := NetworkManager.connect_server(url, email, nama)
 	if ralat != OK:
 		_menyambung_multiplayer = false
 		butang_sambung.disabled = false

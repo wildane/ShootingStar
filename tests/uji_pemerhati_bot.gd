@@ -56,7 +56,7 @@ func _kesan_gate_ada(level: Node, pada: Vector2) -> bool:
 func _uji() -> void:
 	_init_diterima = false
 	NetworkManager.init_received.connect(_on_init, CONNECT_ONE_SHOT)
-	var ralat := NetworkManager.connect_server(_url)
+	var ralat := NetworkManager.connect_server(_url, "bot@shootingstar.test", "PesaTheBot")
 	_semak(ralat == OK, "pemerhati mula sambungan ke %s" % _url)
 	var akhir := Time.get_ticks_msec() + 6000
 	while Time.get_ticks_msec() < akhir and not _init_diterima:

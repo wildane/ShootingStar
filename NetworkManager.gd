@@ -16,7 +16,29 @@ var socket: WebSocketPeer = null
 var user_id := ""
 var username := ""
 var email := ""
+var nama := ""
 var alamat := ""
+
+## Nama pemain: ruang di hujung dibuang, ruang berpanjangan jadi satu ruang,
+## aksara kawalan dibuang. Kosong atau terlalu panjang jadi "Player".
+const NAMA_LALAI := "Player"
+const NAMA_MAKS := 16
+static func nama_sah(nilai: String) -> String:
+	var teks := ""
+	for c in nilai.strip_edges():
+		if c.unicode_at(0) < 32 or c.unicode_at(0) == 127:
+			continue
+		if c == " " or c == "\t":
+			if teks != "" and not teks.ends_with(" "):
+				teks += " "
+			continue
+		teks += c
+	teks = teks.strip_edges()
+	if teks.length() > NAMA_MAKS:
+		teks = teks.substr(0, NAMA_MAKS).strip_edges()
+	if teks == "":
+		return NAMA_LALAI
+	return teks
 
 ## Semak format email ringkas: ada @ dan domain dengan titik.
 static func email_sah(nilai: String) -> bool:
@@ -45,10 +67,11 @@ var mod_server := false
 
 var _menyambung := false
 
-func connect_server(url: String, email_pemain: String = "") -> Error:
+func connect_server(url: String, email_pemain: String = "", nama_pemain: String = "") -> Error:
 	putuskan()
 	alamat = url
 	email = email_pemain.strip_edges()
+	nama = nama_sah(nama_pemain)
 	_menyambung = true
 	socket = WebSocketPeer.new()
 	var ralat := socket.connect_to_url(url)
@@ -84,8 +107,8 @@ func _process(_delta):
 			is_ready = true
 			_menyambung = false
 			print("[Network] READY")
-			# Hantar email pemain dahulu; server hanya hantar init selepas ini.
-			socket.send_text(JSON.stringify({"type": "join", "email": email}))
+			# Hantar email dan nama pemain dahulu; server hanya hantar init selepas ini.
+			socket.send_text(JSON.stringify({"type": "join", "email": email, "name": nama}))
 			sambungan_berjaya.emit()
 		while socket.get_available_packet_count() > 0:
 			var msg := socket.get_packet().get_string_from_utf8()

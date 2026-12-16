@@ -233,12 +233,13 @@ func _klik_dunia(pos_dunia: Vector2) -> void:
 # ==========================================================
 # SAMBUNGAN DAN PEMAIN
 # ==========================================================
-## Email sah untuk join (server wajib email sah sebelum hantar init).
+## Email sah dan nama bot untuk join (server wajib email sah sebelum hantar init).
 const EMAIL_BOT := "bot@shootingstar.test"
+const NAMA_BOT := "PesaTheBot"
 
 func _sambung() -> bool:
-	_log("Sambung ke %s (email %s)" % [_url, EMAIL_BOT])
-	if NetworkManager.connect_server(_url, EMAIL_BOT) != OK:
+	_log("Sambung ke %s (email %s, nama %s)" % [_url, EMAIL_BOT, NAMA_BOT])
+	if NetworkManager.connect_server(_url, EMAIL_BOT, NAMA_BOT) != OK:
 		return false
 	var akhir := Time.get_ticks_msec() + 8000
 	while Time.get_ticks_msec() < akhir and NetworkManager.user_id == "":

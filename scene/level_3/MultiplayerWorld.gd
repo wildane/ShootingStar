@@ -23,6 +23,15 @@ const JARAK_HANTAR := 0.05
 ## Kesan kilat meteorit cermin (warna putih sekejap) bila pemain lain melombong.
 const WARNA_KILAT_METEORIT := Color(1.8, 1.8, 1.8)
 const MASA_KILAT_METEORIT := 0.09
+## Label nama di atas karakter pemain (diri sendiri dan pemain jauh).
+const JARAK_LABEL_NAMA := 22.0
+const SAIZ_FON_NAMA := 8
+const NAMA_MAKS := 16
+## Jarak mendatar minimum antara dua label nama supaya tidak bertindih.
+const JARAK_LABEL_MIN := 46.0
+## Label nama: id pemain -> Label (id "" untuk pemain tempatan).
+var _label_nama: Dictionary = {}
+var _nama_pemain: Dictionary = {} # id -> nama (daripada server, atau nama bot)
 ## Templat partikel percikan api meteorit.
 var _percikan_meteorit: CPUParticles2D = null
 
@@ -56,6 +65,185 @@ func _physics_process(delta: float) -> void:
 	_gerakkan_meteorit(delta)
 	_gerakkan_musuh(delta)
 	_kemas_kini_kesan_meteorit(delta)
+	_kemas_kini_semua_label_nama()
+
+# ==========================================================
+# LABEL NAMA PEMAIN
+# Reka bentuk label mirip HUD: latar gelap lut sinar dengan bingkai biru
+# neon. Label ialah Node2D berasingan dalam Y_Sort_Container, bukan anak
+# pemain, jadi rupa, skala dan fizik karakter tidak berubah. Kedudukan
+# dikemas kini setiap bingkai fizik dan label bertindih dielak.
+# ==========================================================
+## Nama bersih untuk label. Kosong atau terlalu panjang jadi "Player".
+func _nama_bersih(nilai: String) -> String:
+	var teks := ""
+	for c in nilai.strip_edges():
+		if c.unicode_at(0) < 32 or c.unicode_at(0) == 127:
+			continue
+		if c == " " or c == "\t":
+			if teks != "" and not teks.ends_with(" "):
+				teks += " "
+			continue
+		teks += c
+	teks = teks.strip_edges()
+	if teks.length() > NAMA_MAKS:
+		teks = teks.substr(0, NAMA_MAKS).strip_edges()
+	if teks == "":
+		return "Player"
+	return teks
+
+func _dapat_label_nama(id: String) -> Label:
+	var lbl = _label_nama.get(id)
+	if lbl != null and is_instance_valid(lbl):
+		return lbl
+	var lbl_baru := Label.new()
+	lbl_baru.name = "LabelNama_%s" % (id if id != "" else "tempatan")
+	lbl_baru.z_index = 40
+	lbl_baru.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_baru.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_baru.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Saiz sendiri ikut teks; tidak mengambil ruang klik.
+	lbl_baru.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	lbl_baru.offset_left = 0.0
+	lbl_baru.offset_top = 0.0
+	lbl_baru.offset_right = 0.0
+	lbl_baru.offset_bottom = 0.0
+	# Teks ringkas: elak nama berganda terlalu panjang di skrin kecil.
+	lbl_baru.add_theme_font_size_override("font_size", SAIZ_FON_NAMA)
+	lbl_baru.add_theme_color_override("font_color", Color(0.86, 0.97, 1.0, 1.0))
+	lbl_baru.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.7))
+	lbl_baru.add_theme_constant_override("shadow_offset_x", 1)
+	lbl_baru.add_theme_constant_override("shadow_offset_y", 1)
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.03, 0.09, 0.14, 0.72)
+	gaya.border_color = Color(0.36, 0.9, 1.0, 0.55)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	gaya.content_margin_left = 3.0
+	gaya.content_margin_right = 3.0
+	gaya.content_margin_top = 0.0
+	gaya.content_margin_bottom = 0.0
+	lbl_baru.add_theme_stylebox_override("normal", gaya)
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	induk.add_child(lbl_baru)
+	_label_nama[id] = lbl_baru
+	return lbl_baru
+
+## Tetapkan teks label (hanya bila berubah).
+func _tetapkan_label_nama(id: String, nama_mentah: String) -> void:
+	var nama := _nama_bersih(nama_mentah)
+	var lbl := _dapat_label_nama(id)
+	if lbl.text != nama:
+		lbl.text = nama
+		lbl.reset_size()
+
+## Pemain sedang berada dalam kapal (badannya disembunyikan oleh kapal) atau
+## sedang menaiki kapal: label nama tidak ditunjuk.
+func _pemain_kapal(pemain: Node2D) -> bool:
+	if pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false)):
+		return true
+	return not pemain.visible
+
+## Diri sendiri: nama daripada NetworkManager (nama yang dihantar masa join).
+func _kemas_kini_label_sendiri() -> void:
+	var pemain := _pemain_tempatan()
+	if pemain == null or not is_instance_valid(pemain) or _pemain_kapal(pemain):
+		_buang_label_nama("")
+		return
+	_tetapkan_label_nama("", str(NetworkManager.get("nama")))
+	_label_untuk("", pemain)
+
+## Label untuk satu pemain jauh.
+func _kemas_kini_label_jauh(id: String) -> void:
+	var nod = _pemain_jauh.get(id)
+	if nod == null or not is_instance_valid(nod) or _pemain_kapal(nod):
+		_buang_label_nama(id)
+		return
+	_tetapkan_label_nama(id, str(_nama_pemain.get(id, "")))
+	_label_untuk(id, nod)
+
+func _buang_label_nama(id: String) -> void:
+	var lbl = _label_nama.get(id)
+	if lbl != null and is_instance_valid(lbl):
+		lbl.queue_free()
+	_label_nama.erase(id)
+
+## Kemas kini semua label nama: kedudukan, saiz dan elak tindihan.
+func _kemas_kini_semua_label_nama() -> void:
+	_kemas_kini_label_sendiri()
+	for id in _pemain_jauh.keys():
+		_kemas_kini_label_jauh(str(id))
+	# Bersihkan label pemain yang sudah tiada.
+	for id in _label_nama.keys():
+		var id_s := str(id)
+		if id_s == "":
+			continue
+		if not _pemain_jauh.has(id_s) or not is_instance_valid(_pemain_jauh[id_s]):
+			_buang_label_nama(id_s)
+	_elak_tindih_label()
+
+## Letak label di atas kepala pemain dan kemas kini sizenya.
+func _label_untuk(id: String, pemain: Node2D) -> void:
+	var lbl = _label_nama.get(id)
+	if lbl == null or not is_instance_valid(lbl):
+		return
+	# Saiz label hanya dikemas kini bila teks berubah (bukan tiap bingkai).
+	var saiz: Vector2 = lbl.size
+	if saiz.x <= 0.0:
+		lbl.reset_size()
+		saiz = lbl.size
+	lbl.position = Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - JARAK_LABEL_NAMA - saiz.y)
+
+func _kotak_label(lbl: Label) -> Rect2:
+	return Rect2(lbl.position, lbl.size)
+
+## Elak label nama bertindih: label yang lebih rendah (y lebih besar) naik
+## sedikit demi sedikit sehingga tidak bersilang dengan label lain.
+func _elak_tindih_label() -> void:
+	var senarai: Array = []
+	for id in _label_nama.keys():
+		var lbl = _label_nama[id]
+		if lbl != null and is_instance_valid(lbl) and lbl.visible:
+			senarai.append(lbl)
+	# Kira semula kedudukan asas dahulu supaya tindihan tidak melekat.
+	for lbl in senarai:
+		var id_dari_lbl := _id_label_lain(lbl)
+		if id_dari_lbl == "":
+			continue
+		var pemain: Node2D = null
+		if id_dari_lbl == "__tempatan__":
+			pemain = _pemain_tempatan()
+		else:
+			pemain = _pemain_jauh.get(id_dari_lbl)
+		if pemain != null and is_instance_valid(pemain):
+			var saiz: Vector2 = (lbl as Label).size
+			(lbl as Label).position = Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - JARAK_LABEL_NAMA - saiz.y)
+	# Label paling bawah diletak dahulu, kemudian label lain diangkat.
+	senarai.sort_custom(func(a: Label, b: Label) -> bool:
+		return a.position.y > b.position.y)
+	var tetap: Array = []
+	for lbl in senarai:
+		var l: Label = lbl
+		for cubaan in range(4):
+			var kotak := _kotak_label(l)
+			var kena := false
+			for lain in tetap:
+				if kotak.grow(2.0).intersects(_kotak_label(lain)):
+					kena = true
+					break
+			if not kena:
+				break
+			l.position.y -= l.size.y + 2.0
+		tetap.append(l)
+
+## Id bagi satu Label (untuk pemain tempatan pulangkan "__tempatan__").
+func _id_label_lain(lbl: Label) -> String:
+	for id in _label_nama.keys():
+		if _label_nama[id] == lbl:
+			return "__tempatan__" if str(id) == "" else str(id)
+	return ""
 
 ## Pemain dalam kapal (termasuk bot yang keluar dari kumpulan DalamKapal
 ## untuk mode berjalan kaki).
@@ -219,6 +407,7 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 		_putar_pemain_jauh(id, nod)
 		_kemas_kini_lombong_jauh(id, nod)
 		_kemas_kini_jet_jauh(id, nod)
+		_kemas_kini_label_jauh(id)
 
 func _on_world_update(players: Dictionary) -> void:
 	var masih_ada := {}
@@ -238,6 +427,7 @@ func _on_world_update(players: Dictionary) -> void:
 		}
 		var l = data.get("lombong", {})
 		_lombong_jauh[id] = l if typeof(l) == TYPE_DICTIONARY else {}
+		_nama_pemain[id] = str(data.get("nama", ""))
 		if data.has("bergerak"):
 			_bergerak_jauh[id] = bool(data.get("bergerak", false))
 		var met_baru = _meteorit_dari_lombong(l)
@@ -295,6 +485,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_putar_pemain_jauh(id, pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
 	_kemas_kini_jet_jauh(id, pemain)
+	_kemas_kini_label_jauh(id)
 
 ## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
 ## tidak saling menolak (pemain jauh memakai lapisan badan pemain 1, badan
@@ -764,6 +955,8 @@ func _buang_pemain_jauh(id: String) -> void:
 	_bergerak_jauh.erase(id)
 	_pos_terakhir_jauh.erase(id)
 	_sasaran_meteorit_jauh.erase(id)
+	_nama_pemain.erase(id)
+	_buang_label_nama(id)
 	var kapal = _kapal_jauh.get(id)
 	if kapal != null and is_instance_valid(kapal):
 		kapal.queue_free()
@@ -859,6 +1052,12 @@ func _on_terputus() -> void:
 		_buang_musuh(id)
 	_bergerak_jauh.clear()
 	_pos_terakhir_jauh.clear()
+	_nama_pemain.clear()
+	for id in _label_nama.keys():
+		var lbl = _label_nama[id]
+		if lbl != null and is_instance_valid(lbl):
+			lbl.queue_free()
+	_label_nama.clear()
 	for id in _kapal_jauh.keys():
 		var kapal = _kapal_jauh[id]
 		if kapal != null and is_instance_valid(kapal):

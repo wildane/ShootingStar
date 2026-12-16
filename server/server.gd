@@ -141,7 +141,10 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				var email := str(data.get("email", "")).strip_edges()
 				if SkripNetwork.email_sah(email):
 					_klien[id]["email"] = email
-					print("[Server] Klien id=%d email=%s" % [id, email])
+					# Nama dibersihkan; kosong atau terlalu panjang jadi "Player".
+					var nama := SkripNetwork.nama_sah(str(data.get("name", data.get("nama", ""))))
+					_klien[id]["nama"] = nama
+					print("[Server] Klien id=%d email=%s nama=%s" % [id, email, nama])
 				else:
 					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
 					var ws: WebSocketPeer = _klien[id]["ws"]
@@ -181,7 +184,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					}
 		"nama":
 			if _klien.has(id):
-				_klien[id]["nama"] = str(data.get("nama", ""))
+				_klien[id]["nama"] = SkripNetwork.nama_sah(str(data.get("nama", "")))
 		"kesan":
 			if str(data.get("kesan", "")) == "gate":
 				_hantar_kesan_gate(id, data)

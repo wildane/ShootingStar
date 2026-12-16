@@ -121,7 +121,7 @@ func _uji_network_manager() -> void:
 	await _tunggu(100)
 	_init_diterima = false
 	NetworkManager.init_received.connect(_on_init_diterima, CONNECT_ONE_SHOT)
-	var ralat := NetworkManager.connect_server(URL)
+	var ralat := NetworkManager.connect_server(URL, "pemain@shootingstar.test", "Pemain")
 	_semak(ralat == OK, "NetworkManager.connect_server mula sambungan")
 	var akhir := Time.get_ticks_msec() + 4000
 	while Time.get_ticks_msec() < akhir and not _init_diterima:
