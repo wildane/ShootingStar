@@ -830,6 +830,125 @@ func _titik_gate(ke_angkasa: bool) -> Vector2:
 		return TITIK_GATE_BASE
 	return TITIK_GATE_ANGKASA
 
+## Waypoint tetap untuk masuk/keluar base melalui gate.
+## Bot mesti ikut urutan waypoint (WASD sahaja), bukan wall-follow buta.
+func _waypoint_gate(ke_angkasa: bool) -> Array:
+	# ke_angkasa=true: bot dalam base (y > 186) -> berdiri bawah gate lalu klik.
+	# ke_angkasa=false: bot di angkasa (y <= 186) -> berdiri atas gate lalu klik.
+	if ke_angkasa:
+		var pos := _pemain.global_position if _pemain != null else Vector2(141, 220)
+		var laluan: Array = []
+		# Jika tersasar sangat (atas gate / sisi), turun ke koridor bawah dulu.
+		if pos.y < 190.0:
+			# Di atas paras pintu: elak badan pintu (x 131..151, y 172..184).
+			var sisi_x := 120.0 if pos.x <= 141.0 else 162.0
+			laluan.append(Vector2(sisi_x, pos.y))
+			laluan.append(Vector2(sisi_x, 210.0))
+		# Tarik ke koridor tengah base dulu supaya tidak sangkut di dinding sisi.
+		if pos.x > 160.0:
+			laluan.append(Vector2(160.0, maxf(pos.y, 215.0)))
+			laluan.append(Vector2(141.0, 225.0))
+		elif pos.x < 122.0:
+			laluan.append(Vector2(122.0, maxf(pos.y, 215.0)))
+			laluan.append(Vector2(141.0, 225.0))
+		else:
+			laluan.append(Vector2(141.0, 225.0))
+		# Laluan masuk gate: bawah bukaan -> titik berdiri (y>186, dalam Area2D).
+		laluan.append(Vector2(141.0, 206.0))
+		laluan.append(Vector2(141.0, 197.0))
+		return laluan
+	# Masuk ke base dari angkasa: bot mesti berada di sisi atas (y <= 186) dalam Area2D.
+	var pos2 := _pemain.global_position if _pemain != null else Vector2(141, 120)
+	var laluan2: Array = []
+	# Dinding kanan/kiri menutup x~80..200 dari y~133..314. Jika bot di bawah
+	# paras dinding (y > 170) atau di poket sisi, kena naik dulu melepasi
+	# dinding, baru lintas ke lajur gate.
+	var di_poket_kanan := pos2.x > 195.0 and pos2.y > 170.0
+	var di_poket_kiri := pos2.x < 85.0 and pos2.y > 170.0
+	if di_poket_kanan or di_poket_kiri or pos2.y > 186.0:
+		var x_sisi := 218.0 if di_poket_kanan or pos2.x > 141.0 else 62.0
+		if di_poket_kiri:
+			x_sisi = 62.0
+		# 1) Naik dulu melepasi dinding (y < 130) pada x selamat (jangan lintas
+		#    dinding secara mendatar pada y dalam julat dinding).
+		laluan2.append(Vector2(x_sisi, 120.0))
+		# 2) Lintas ke lajur gate di atas dinding.
+		laluan2.append(Vector2(141.0, 120.0))
+	elif absf(pos2.x - 141.0) > 28.0:
+		# Jauh di sisi atas: jajar ke lajur gate pada y selamat.
+		var y_selamat := minf(pos2.y, 140.0)
+		laluan2.append(Vector2(pos2.x, y_selamat))
+		laluan2.append(Vector2(141.0, y_selamat))
+	# Laluan masuk dari atas: titik luar -> tengah bukaan -> titik berdiri (y<=186).
+	laluan2.append(Vector2(141.0, 145.0))
+	laluan2.append(Vector2(141.0, 158.0))
+	laluan2.append(Vector2(141.0, 162.0))
+	return laluan2
+
+## Gerak WASD ke satu waypoint. Bila tersekat dinding, cuba slide sisi
+## (kiri/kanan relatif arah sasaran) atau undur sedikit, kemudian sambung.
+## Tiada teleport, tiada A*.
+func _jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 6.0, label: String = "") -> bool:
+	if _pemain == null:
+		return false
+	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
+	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var sisi: int = 1
+	var jejak: Vector2 = _pemain.global_position
+	var masa_jejak: int = Time.get_ticks_msec()
+	while Time.get_ticks_msec() < akhir:
+		if _pemain == null or not is_instance_valid(_pemain):
+			return false
+		var pos: Vector2 = _pemain.global_position
+		if pos.distance_to(sasaran) <= julat:
+			_lepas_semua_wasd()
+			return true
+		var arah_sasar: Vector2 = (sasaran - pos).normalized()
+		var gerak: float = float(await _gerak_arah(arah_sasar, 0.12))
+		pos = _pemain.global_position
+		if pos.distance_to(sasaran) <= julat:
+			_lepas_semua_wasd()
+			return true
+		if gerak >= 1.5:
+			if Time.get_ticks_msec() - masa_jejak >= 900:
+				jejak = pos
+				masa_jejak = Time.get_ticks_msec()
+			continue
+		# Tersekat: cuba slide sisi secara bergilir, bukan pusing rawak.
+		_lepas_semua_wasd()
+		var berjaya := false
+		for s_dir in [sisi, -sisi]:
+			var sisi_arah := Vector2(-arah_sasar.y, arah_sasar.x) * float(s_dir)
+			for langkah in [sisi_arah, sisi_arah + arah_sasar * 0.4, arah_sasar.rotated(0.8 * float(s_dir)), arah_sasar.rotated(-0.8 * float(s_dir))]:
+				if langkah.length() < 0.01:
+					continue
+				var calon: Vector2 = (langkah as Vector2).normalized()
+				if _halangan_di(pos + calon * 12.0):
+					continue
+				var g2: float = float(await _gerak_arah(calon, 0.18))
+				pos = _pemain.global_position
+				if pos.distance_to(sasaran) <= julat:
+					_lepas_semua_wasd()
+					return true
+				if g2 >= 1.5:
+					berjaya = true
+					sisi = int(s_dir)
+					break
+			if berjaya:
+				break
+		if not berjaya:
+			# Undur sedikit dari halangan, kemudian cuba lagi ke sasaran.
+			var undur := -arah_sasar
+			await _gerak_arah(undur, 0.12)
+		if Time.get_ticks_msec() - masa_jejak >= 1200:
+			if _pemain.global_position.distance_to(jejak) < 4.0:
+				sisi = -sisi
+				_log("Sangkut ke waypoint %s di (%.0f, %.0f); tukar sisi." % [nama, pos.x, pos.y])
+			jejak = _pemain.global_position
+			masa_jejak = Time.get_ticks_msec()
+	_lepas_semua_wasd()
+	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 4.0
+
 ## Jalan WASD ke titik gate yang betul dan klik pintu. doorway_actual.gd yang
 ## mengesan klik, menukar state dan memainkan kesan teleport.
 func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
@@ -838,50 +957,39 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	if _gate == null or _pemain == null:
 		return
 	var label := "keluar ke angkasa" if ke_angkasa else "masuk ke base"
-	var calon: Array = CALON_GATE_ANGKASA if not ke_angkasa else CALON_GATE_BASE
-	if not bool(_gate.get("player_in_range")):
-		# Pilih satu calon sahaja (yang paling dekat) dan jalan terus ke situ.
-		# Jangan tukar arah setiap frame; elak ayunan.
-		var sasaran_calon: Vector2 = calon[0]
-		var jarak_terdekat := INF
-		for c in calon:
-			var d: float = _pemain.global_position.distance_to(c as Vector2)
-			if d < jarak_terdekat:
-				jarak_terdekat = d
-				sasaran_calon = c as Vector2
-		_log("Jalan WASD ke gate (%s) titik=(%.0f, %.0f) state=%s" % [
-			label, sasaran_calon.x, sasaran_calon.y, _nama_state()])
-		# Jalan ke kawasan gate (Area2D), bukan titik tepat.
-		var tiba_area := false
-		var akhir_gate := Time.get_ticks_msec() + 15000
-		while Time.get_ticks_msec() < akhir_gate and not bool(_gate.get("player_in_range")):
-			# Cuba jalan ke calon yang dipilih.
-			var tiba := await _jalan_ke(sasaran_calon, 6.0, 4.0, "gate %s" % label)
-			_lepas_semua_wasd()
-			await get_tree().physics_frame
-			await get_tree().physics_frame
-			if bool(_gate.get("player_in_range")):
-				tiba_area = true
-				break
-			# Kalau tak sampai, cuba calon seterusnya sekali sahaja.
-			if not tiba:
-				var idx := calon.find(sasaran_calon)
-				if idx >= 0 and idx + 1 < calon.size():
-					sasaran_calon = calon[idx + 1] as Vector2
-					_log("Cuba calon seterusnya (%.0f, %.0f)" % [sasaran_calon.x, sasaran_calon.y])
-					await get_tree().physics_frame
-		if not bool(_gate.get("player_in_range")):
-			_log("Belum capai Area2D gate (%.0f, %.0f); cuba lagi" % [
-				_pemain.global_position.x, _pemain.global_position.y])
-			await get_tree().physics_frame
+	var waypoints: Array = _waypoint_gate(ke_angkasa)
+	_log("Gate %s: ikut %d waypoint" % [label, waypoints.size()])
+	for i in range(waypoints.size()):
+		if _gate == null or not is_instance_valid(_gate) or _pemain == null:
 			return
+		# Jika sudah dalam Area2D gate, jangan paksa waypoint jauh; terus klik.
+		if bool(_gate.get("player_in_range")):
+			_log("Sudah dalam Area2D gate sebelum waypoint %d (%s)." % [i + 1, label])
+			break
+		var wp: Vector2 = waypoints[i]
+		_log("Waypoint %d/%d gate %s: (%.0f, %.0f) dari (%.0f, %.0f)" % [
+			i + 1, waypoints.size(), label, wp.x, wp.y,
+			_pemain.global_position.x, _pemain.global_position.y])
+		await _jalan_ke_waypoint(wp, 6.0, 7.0, "gate wp%d %s" % [i + 1, label])
+		_lepas_semua_wasd()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	# Pastikan betul-betul dalam julat gate.
+	if not bool(_gate.get("player_in_range")):
+		var titik_akhir: Vector2 = Vector2(141.0, 196.0) if ke_angkasa else Vector2(141.0, 160.0)
+		_log("Belum dalam Area2D gate (%s); cuba titik akhir (%.0f, %.0f)." % [label, titik_akhir.x, titik_akhir.y])
+		await _jalan_ke_waypoint(titik_akhir, 5.0, 6.0, "gate akhir %s" % label)
+		_lepas_semua_wasd()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	if not bool(_gate.get("player_in_range")):
+		_log("Gagal capai Area2D gate (%s) di (%.0f, %.0f) state=%s" % [
+			label, _pemain.global_position.x, _pemain.global_position.y, _nama_state()])
+		return
 	await get_tree().physics_frame
 	var pos_sebelum: Vector2 = _pemain.global_position
-	# Klik badan pintu (pusat sprite 8 px di atas posisi nod pintu). Cubaan
-	# berulang sehingga berhasil; player_in_range (body_entered) kadang
-	# tercetus lewat beberapa bingkai selepas pemain tiba.
 	var pusat_klik: Vector2 = _gate.global_position + Vector2(0.0, -8.0)
-	var akhir := Time.get_ticks_msec() + 6000
+	var akhir: int = Time.get_ticks_msec() + 6000
 	var berjaya := false
 	while Time.get_ticks_msec() < akhir:
 		await _klik_dunia(pusat_klik)
@@ -895,8 +1003,9 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 			label, pos_sebelum.x, pos_sebelum.y, _pemain.global_position.x,
 			_pemain.global_position.y, _nama_state()])
 	else:
-		_log("Klik gate tiada kesan (%s); posisi masih (%.0f, %.0f)" % [
-			label, _pemain.global_position.x, _pemain.global_position.y])
+		_log("Klik gate tiada kesan (%s); posisi masih (%.0f, %.0f) state=%s in_range=%s" % [
+			label, _pemain.global_position.x, _pemain.global_position.y,
+			_nama_state(), str(_gate.get("player_in_range"))])
 	await get_tree().physics_frame
 
 func _smelter_sedang() -> bool:
