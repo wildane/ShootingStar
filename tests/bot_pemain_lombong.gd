@@ -24,8 +24,8 @@ const KUNCI_AWAL := Vector2(144.0, 20.0)
 ## x 131..151, y 154..197. Badan pintu menghalang pemain pada y ~198,
 ## iaitu di pinggir bawah kawasan Area2D.
 const TITIK_GATE := Vector2(141.0, 198.0)
-## Jarak sentuh meteorit (badan 6 + sempadan meteorit 25.5 + sedikit).
-const JARAK_SENTUH := 30.0
+## Jarak sentuh meteorit: badan pejal meteorit 25.5 + badan pemain 6 + sedikit.
+const JARAK_SENTUH := 36.0
 ## Julat meteorit "kawasan kunci" (dekat gate).
 const JARAK_LAWATAN := 140.0
 ## Jarak dianggap sampai ke titik sasaran.
@@ -272,9 +272,8 @@ func _kitaran() -> void:
 		if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
 			await _pergi_dan_guna_gate()
 			continue
-		# Selepas satu pusingan mine di angkasa: jalan balik ke gate dan klik
-		# gate untuk masuk semula ke pangkalan (BaseState).
 		# Di angkasa: jalan WASD ke meteorit dan klik meteorit untuk melombong.
+		# Kitaran berulang: setiap meteorit pecah, bot cari sasaran seterusnya.
 		var id_met := _cari_meteorit(false)
 		if id_met == "":
 			_log("Tiada meteorit dekat gate; tunggu spawner")
@@ -288,7 +287,6 @@ func _kitaran() -> void:
 		else:
 			_kosong_kali = 0
 		await _pergi_dan_lombong(id_met)
-		await _pergi_dan_guna_gate()
 
 ## Jalan WASD ke tepi meteorit dan klik meteorit. Klik pada meteorit ialah
 ## input pemain sebenar (sentuhan), bukan metadata.
