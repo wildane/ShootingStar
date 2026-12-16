@@ -156,6 +156,9 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						"menyentuh": bool(l.get("menyentuh", false)),
 						"warna": str(l.get("warna", "")),
 						"warna_alur": str(l.get("warna_alur", "")),
+						"meteorit": int(l.get("meteorit", 0)),
+						"x": float(l.get("x", 0.0)),
+						"y": float(l.get("y", 0.0)),
 					}
 		"nama":
 			if _klien.has(id):

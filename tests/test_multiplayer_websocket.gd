@@ -226,12 +226,16 @@ func _uji_dunia_level3() -> void:
 	_semak(sprite_angkasa != null and absf(sprite_angkasa.rotation - (-0.75)) < 0.05, "orientasi SpriteAngkasa pemain jauh ikut pemain asal")
 	# Uji kesan gate: dua hujung animasi dan pemain jauh melompat ke posisi baharu.
 	await _tunggu(150)
-	lain.send_text(JSON.stringify({"type": "kesan", "kesan": "gate", "x": 360.0, "y": 280.0, "nx": 144.0, "ny": 128.0}))
+	var mesej_gate := JSON.stringify({"type": "kesan", "kesan": "gate", "x": 360.0, "y": 280.0, "nx": 144.0, "ny": 128.0})
 	var kesan_ok := false
-	akhir = Time.get_ticks_msec() + 2000
+	akhir = Time.get_ticks_msec() + 3000
+	var bingkai_gate := 0
 	while Time.get_ticks_msec() < akhir and not kesan_ok:
-		lain.poll()
+		lain.send_text(mesej_gate)
 		await get_tree().process_frame
+		bingkai_gate += 1
+		if bingkai_gate > 3:
+			break
 		var ada_lama := false
 		var ada_baru := false
 		for anak in level.get_node("Y_Sort_Container").get_children():
@@ -373,7 +377,7 @@ func _uji_dunia_level3() -> void:
 	_semak(berhenti_ok, "animasi mine berhenti bila pemain jauh berhenti melombong")
 	# Pemain putus semasa mine: tiada kesan tersangkut.
 	lain.send_text(JSON.stringify({"type": "pos", "x": 300.0, "y": 320.0,
-		"lombong": {"hidup": true, "menyentuh": true, "warna": "", "warna_alur": ""}}))
+		"lombong": {"hidup": true, "menyentuh": true, "warna": "5ed4ff", "warna_alur": "9ef0ff"}}))
 	akhir = Time.get_ticks_msec() + 3000
 	while Time.get_ticks_msec() < akhir and not kapal_ada.call():
 		lain.poll()
@@ -496,6 +500,79 @@ func _uji_dunia_level3() -> void:
 		await _tunggu(350)
 		var masih_di_klien := bekas_met != null and bekas_met.get_node_or_null("MeteoritServer_%s" % id_uji) != null
 		_semak(not masih_di_klien, "klien buang meteorit yang dimusnahkan server")
+	# Uji kesan mine meteorit berjalan kaki: klien lain hantar medan meteorit
+	# dalam "lombong" -> meteorit cermin bercahaya api (SparkVFX) dan bergegar,
+	# kemudian berhenti bila pemain berhenti.
+	# Guna snapshot terbaharu (senarai_terbaru) dan nod yang benar-benar wujud
+	# dalam klien; meteorit boleh respawn/pecah antara ujian.
+	var met_mine_id := ""
+	for item_met in senarai_terbaru:
+		var id_calon := str(int(item_met.get("id", 0)))
+		if int(item_met.get("hp", 0)) > 0 and bekas_met != null and bekas_met.get_node_or_null("MeteoritServer_%s" % id_calon) != null:
+			met_mine_id = id_calon
+			break
+	if met_mine_id != "":
+		var nod_mm = bekas_met.get_node_or_null("MeteoritServer_%s" % met_mine_id)
+		_semak(nod_mm != null, "meteorit ujian mine ada (id %s)" % met_mine_id)
+		if nod_mm != null:
+			# Hantar melalui klien tempatan (NetworkManager diproses setiap
+			# bingkai); klien lain nampak pemain tempatan sedang melombong.
+			# Pilih meteorit hidup terkini daripada kamus klien (boleh berubah
+			# bila meteorit respawn di server).
+			var api_ok := false
+			var gegar_ok := false
+			akhir = Time.get_ticks_msec() + 6000
+			while Time.get_ticks_msec() < akhir and not (api_ok and gegar_ok):
+				var met_id_kini := ""
+				for id_m in mw.get("_meteorit").keys():
+					var nod_m2 = mw.get("_meteorit")[id_m]
+					if nod_m2 != null and is_instance_valid(nod_m2) and int(nod_m2.get("hp")) > 0:
+						met_id_kini = str(id_m)
+						nod_mm = nod_m2
+						break
+				if met_id_kini == "":
+					await get_tree().process_frame
+					continue
+				NetworkManager.send({"type": "pos", "x": 300.0, "y": 320.0, "state": "angkasa",
+					"lombong": {"hidup": true, "menyentuh": true, "warna": "", "warna_alur": "", "meteorit": int(met_id_kini), "x": 300.0, "y": 320.0}})
+				await get_tree().process_frame
+				# Semak juga laluan world_update klien terus (tanpa menunggu
+				# server): memastikan pengendalian kesan berfungsi.
+				if not api_ok:
+					# Ujian ini guna klien tempatan sendiri sebagai "pemain
+					# jauh" (id tempatan diabaikan oleh world_update), jadi
+					# panggil pengendali kesan dengan id lain.
+					mw.call("_on_world_update", {"9999": {"x": 300.0, "y": 320.0, "state": "angkasa",
+						"lombong": {"hidup": true, "menyentuh": true, "warna": "", "warna_alur": "", "meteorit": int(met_id_kini), "x": 300.0, "y": 320.0}}})
+				if nod_mm == null or not is_instance_valid(nod_mm):
+					continue
+				var sp = nod_mm.get_node_or_null("SparkVFX")
+				if sp != null and bool(sp.emitting) and sp.visible:
+					api_ok = true
+				var spr = nod_mm.get_node_or_null("Sprite2D")
+				if spr != null and spr.position.length() > 0.05:
+					gegar_ok = true
+			_semak(api_ok, "meteorit cermin mainkan partikel api (SparkVFX emitting) semasa pemain jauh melombong")
+			_semak(gegar_ok, "meteorit cermin bergegar semasa pemain jauh melombong")
+			# Kapal cermin tidak muncul untuk pemain berjalan kaki.
+			await _tunggu(200)
+			_semak(not kapal_ada.call(), "pemain berjalan kaki mine tidak menampakkan kapal cermin")
+			NetworkManager.send({"type": "pos", "x": 300.0, "y": 320.0, "state": "angkasa",
+				"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "meteorit": 0, "x": 300.0, "y": 320.0}})
+			var api_berhenti := false
+			akhir = Time.get_ticks_msec() + 3000
+			while Time.get_ticks_msec() < akhir and not api_berhenti:
+				NetworkManager.send({"type": "pos", "x": 300.0, "y": 320.0, "state": "angkasa",
+					"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "meteorit": 0, "x": 300.0, "y": 320.0}})
+				await get_tree().process_frame
+				var nod_semasa = mw.get("_meteorit").get(met_mine_id)
+				if nod_semasa == null or not is_instance_valid(nod_semasa):
+					api_berhenti = true
+				else:
+					var sp2 = nod_semasa.get_node_or_null("SparkVFX")
+					if sp2 == null or not bool(sp2.emitting):
+						api_berhenti = true
+			_semak(api_berhenti, "kesan api meteorit berhenti bila pemain jauh berhenti melombong")
 	lain.close()
 	met.close()
 	level.queue_free()

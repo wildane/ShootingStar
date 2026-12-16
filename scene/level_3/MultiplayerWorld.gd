@@ -14,12 +14,18 @@ const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.t
 const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const JARAK_HANTAR := 0.05
+## Kesan kilat meteorit cermin (warna putih sekejap) bila pemain lain melombong.
+const WARNA_KILAT_METEORIT := Color(1.8, 1.8, 1.8)
+const MASA_KILAT_METEORIT := 0.09
+## Templat partikel percikan api meteorit.
+var _percikan_meteorit: CPUParticles2D = null
 
 var _pemain_jauh: Dictionary = {} # id -> Node2D
 var _posisi_sasaran: Dictionary = {} # id -> Vector2
 var _state_jauh: Dictionary = {} # id -> "base" / "angkasa"
 var _putaran_jauh: Dictionary = {} # id -> {rot, rot_visual}
-var _lombong_jauh: Dictionary = {} # id -> {hidup, menyentuh, warna, warna_alur}
+var _lombong_jauh: Dictionary = {} # id -> {hidup, menyentuh, warna, warna_alur, meteorit, ...}
+var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilombong
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
@@ -41,6 +47,12 @@ func _physics_process(delta: float) -> void:
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
 	_gerakkan_musuh(delta)
+	_kemas_kini_kesan_meteorit(delta)
+
+## Pemain dalam kapal (termasuk bot yang keluar dari kumpulan DalamKapal
+## untuk mode berjalan kaki).
+func _dalam_kapal(pemain: Node2D) -> bool:
+	return pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false))
 
 func _pemain_tempatan() -> Node2D:
 	for p in get_tree().get_nodes_in_group("Player"):
@@ -67,22 +79,95 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 	})
 
 ## Keadaan alat lombong pemain tempatan. Pemain di dalam kapal lombong
-## memakai keadaan kapal itu; pemain berjalan kaki sentiasa tidak melombong.
+## memakai keadaan kapal itu; pemain berjalan kaki memakai posisi badannya
+## dan meteorit yang sedang disentuhnya. Pemain lain memakai nilai ini untuk
+## memainkan kesan meteorit (bercahaya api, retak, bergegar).
 func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
-	var kosong := {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""}
-	if not pemain.is_in_group("DalamKapal"):
+	var kosong := {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "meteorit": 0, "x": 0.0, "y": 0.0}
+	if _dalam_kapal(pemain):
+		for kapal in get_tree().get_nodes_in_group("Spaceship"):
+			if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
+				continue
+			if not kapal.has_method("keadaan_lombong"):
+				continue
+			if not kapal.has_method("dipandu") or not bool(kapal.call("dipandu")):
+				continue
+			var k = kapal.call("keadaan_lombong")
+			if typeof(k) == TYPE_DICTIONARY:
+				var hasil: Dictionary = k.duplicate()
+				hasil["x"] = pemain.global_position.x
+				hasil["y"] = pemain.global_position.y
+				return hasil
 		return kosong
-	for kapal in get_tree().get_nodes_in_group("Spaceship"):
-		if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
+	# Pemain berjalan kaki di angkasa: melombong meteorit yang bersentuhan.
+	if _state_pemain(pemain) != "angkasa":
+		return kosong
+	var met := _meteorit_disentuh_pemain(pemain)
+	if met == "":
+		return kosong
+	# Pemain berjalan kaki merosakkan 2 HP setiap ketukan (sela 1.0 s). Hanya
+	# ketuk bila perlombongan aktif (sentuh atau bot menanda sedang melombong).
+	if bool(pemain.get_meta("lombong_aktif", false)) or not _ada_penanda_bot(pemain):
+		_ketuk_meteorit_tempatan(pemain, met)
+	return {
+		"hidup": true, "menyentuh": true, "warna": "", "warna_alur": "",
+		"meteorit": int(met),
+		"x": pemain.global_position.x, "y": pemain.global_position.y,
+	}
+
+## Bot/pemain headless menanda dirinya sedang melombong (bukan sentuhan fizik).
+func _ada_penanda_bot(pemain: Node2D) -> bool:
+	return pemain.has_meta("lombong_bot")
+
+## Pemain berjalan kaki: setiap 1 saat, tolak 2 HP meteorit cermin melalui
+## server dan mainkan kesan kilat + gegaran (sama seperti single player).
+func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
+	var met = _meteorit.get(id_met)
+	if met == null or not is_instance_valid(met):
+		return
+	var masa: float = Time.get_ticks_msec() / 1000.0
+	var akhir: float = float(pemain.get_meta("masa_ketuk_meteorit", 0.0))
+	if masa - akhir < 1.0:
+		return
+	pemain.set_meta("masa_ketuk_meteorit", masa)
+	var hp_semasa := int(met.get("hp")) if met.get("hp") != null else 10
+	if hp_semasa <= 0:
+		return
+	# Kilat + gegaran tempatan serta-merta.
+	_kilat_meteorit(id_met)
+	if met.has_method("gegar_dari_kapal"):
+		met.call("gegar_dari_kapal")
+	# Kurang HP di klien hanya untuk rupa retak (server tetap pemilik HP).
+	if met.get("hp") != null:
+		met.set("hp", maxi(hp_semasa - 2, 0))
+		_kemas_kini_keretakan_meteorit(met)
+	NetworkManager.send({"type": "lombong", "id": int(id_met)})
+
+## Id server meteorit cermin yang sedang disentuh badan pemain berjalan kaki.
+## Jarak sentuh 34 px: jejari badan pemain (6 px) + sempadan meteorit (25.5 px).
+func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
+	var jarak_terdekat: float = INF
+	var terdekat := ""
+	if bool(pemain.get_meta("batu_dilombong", false)):
+		# Bot/pemain sedang melombong meteorit yang ditanda.
+		var id_ditanda := str(pemain.get_meta("meteorit_lombong", ""))
+		if id_ditanda != "":
+			var met_tanda = _meteorit.get(id_ditanda)
+			if met_tanda != null and is_instance_valid(met_tanda):
+				if (met_tanda as Node2D).global_position.distance_to(pemain.global_position) <= 48.0:
+					return id_ditanda
+	for id in _meteorit.keys():
+		var met = _meteorit[id]
+		if met == null or not is_instance_valid(met) or not (met is Node2D):
 			continue
-		if not kapal.has_method("keadaan_lombong"):
+		var pos := (met as Node2D).global_position
+		var d: float = pemain.global_position.distance_to(pos)
+		if d > 46.0:
 			continue
-		if not kapal.has_method("dipandu") or not bool(kapal.call("dipandu")):
-			continue
-		var k = kapal.call("keadaan_lombong")
-		if typeof(k) == TYPE_DICTIONARY:
-			return k
-	return kosong
+		if d < jarak_terdekat:
+			jarak_terdekat = d
+			terdekat = id
+	return terdekat
 
 ## Rotasi sprite yang sedang kelihatan (SpriteBase di pangkalan, SpriteAngkasa
 ## di angkasa) supaya pemain lain nampak arah hadapan yang sama.
@@ -133,12 +218,32 @@ func _on_world_update(players: Dictionary) -> void:
 		}
 		var l = data.get("lombong", {})
 		_lombong_jauh[id] = l if typeof(l) == TYPE_DICTIONARY else {}
+		var met_baru = _meteorit_dari_lombong(l)
+		var met_lama := str(_sasaran_meteorit_jauh.get(id, ""))
+		if met_baru != "":
+			_sasaran_meteorit_jauh[id] = met_baru
+			# Mesej pos dihantar setiap 0.05 s; jangan ulang kilat setiap kali.
+			# Kesan dimulakan sekali dan dikekalkan oleh _kemas_kini_kesan_meteorit.
+			var met_nod = _meteorit.get(met_baru)
+			if met_nod == null or not is_instance_valid(met_nod):
+				# Meteorit belum tiba (spawn dari server lewat): cuba lagi
+				# pada bingkai seterusnya selagi pemain masih melombong.
+				_sasaran_meteorit_jauh.erase(id)
+			elif met_lama != met_baru or not _meteorit_aktif_kesan.has(met_baru):
+				_mula_kesan_meteorit(met_baru, met_nod, id)
+			else:
+				_memas_kini_spark_meteorit(met_nod)
+		else:
+			_sasaran_meteorit_jauh.erase(id)
+			if met_lama != "" and str(_meteorit_aktif_kesan.get(met_lama, "")) == id:
+				_hentikan_kesan_meteorit(met_lama)
 		# Pemain yang baru masuk: terus letak di posisi server (tiada lerp dari bucu).
 		if not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id]):
 			_posisi_sasaran[id] = pos
 			_spawn_pemain_jauh(id, pos)
 		else:
 			_posisi_sasaran[id] = pos
+			_kemas_kini_state_jauh(id, _pemain_jauh[id])
 	for id in _pemain_jauh.keys():
 		if not masih_ada.has(id):
 			_buang_pemain_jauh(id)
@@ -182,6 +287,25 @@ func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
 	# Posisi pemain jauh diurus MultiplayerWorld; jangan biar fizik state
 	# (terutama AngkasaState) tarik dia balik ke posisi spawn.
 	sm.set_physics_process(false)
+	# Pastikan sprite yang betul kelihatan mengikut state sebenar. State
+	# masuk_state() menyembunyikan sprite lain, tetapi jangan bergantung
+	# pada urutan isyarat; semak terus setiap bingkai.
+	_samakan_sprite_state(nod, nama_state)
+
+## Sprite angkasa untuk state angkasa, sprite base untuk state base.
+func _samakan_sprite_state(nod: Node2D, nama_state: String) -> void:
+	var angkasa := nod.get_node_or_null("SpriteAngkasa") as Node2D
+	var base := nod.get_node_or_null("SpriteBase") as Node2D
+	if nama_state == "angkasa":
+		if angkasa != null and not angkasa.visible:
+			angkasa.visible = true
+		if base != null and base.visible:
+			base.visible = false
+	else:
+		if base != null and not base.visible:
+			base.visible = true
+		if angkasa != null and angkasa.visible:
+			angkasa.visible = false
 
 ## Putar sprite pemain jauh ikut orientasi yang dihantar pemain asal.
 func _putar_pemain_jauh(id: String, nod: Node2D) -> void:
@@ -314,7 +438,11 @@ func _buang_musuh(id: String) -> void:
 ## (pemain sedang memandu kapal), dan hilang bila pemain berhenti melombong.
 func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
 	var l: Dictionary = _lombong_jauh.get(id, {})
-	var hidup := bool(l.get("hidup", false))
+	# Kapal lombong cermin hanya untuk pemain yang memandu kapal: keadaannya
+	# ada warna gerudi ("warna") dan medan meteorit tiada / 0. Pemain berjalan
+	# kaki yang melombong meteorit tidak memakai kapal.
+	var guna_kapal := bool(l.get("hidup", false)) and str(l.get("warna", "")) != "" or (bool(l.get("hidup", false)) and str(l.get("warna_alur", "")) != "")
+	var hidup := guna_kapal
 	var menyentuh := bool(l.get("menyentuh", false))
 	var warna := str(l.get("warna", ""))
 	var warna_alur := str(l.get("warna_alur", ""))
@@ -345,8 +473,15 @@ func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
 		(badan as Node2D).rotation = nod.rotation
 
 func _on_kesan_update(data: Dictionary) -> void:
-	if str(data.get("kesan", "")) != "gate":
+	var jenis := str(data.get("kesan", ""))
+	if jenis == "lombong":
+		_main_kesan_lombong(data)
 		return
+	if jenis == "gate":
+		_on_kesan_gate(data)
+		return
+
+func _on_kesan_gate(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
 	if id == "" or id == NetworkManager.user_id:
 		return
@@ -379,6 +514,164 @@ func _kelip_badan_jauh(nod: Node2D) -> void:
 	tw.tween_property(nod, "modulate", Color(2.0, 2.0, 2.0, 1.0), 0.12)
 	tw.tween_property(nod, "modulate", asal, 0.2)
 
+## Id meteorit cermin daripada medan "lombong" mesej pos; "" bila tiada.
+func _meteorit_dari_lombong(l) -> String:
+	if typeof(l) != TYPE_DICTIONARY:
+		return ""
+	if not bool(l.get("hidup", false)):
+		return ""
+	var id := int(l.get("meteorit", 0))
+	if id <= 0:
+		return ""
+	return str(id)
+
+func _hentikan_semua_kesan_meteorit() -> void:
+	for id_met in _meteorit_aktif_kesan.keys():
+		_hentikan_kesan_meteorit(str(id_met))
+	_meteorit_aktif_kesan.clear()
+
+## Himpunan meteorit cermin yang sedang dilombong oleh pemain jauh.
+## id_met -> id pemain. Dipakai untuk membersihkan kesan bila pemain
+## berhenti atau putus.
+var _meteorit_aktif_kesan: Dictionary = {} # id_met -> id_pemain
+
+## Hentikan semua kesan meteorit yang pemainnya tiada dalam senarai aktif.
+func _kemas_kini_kesan_meteorit(_delta: float) -> void:
+	for id_met in _meteorit_aktif_kesan.keys():
+		var id_pemain := str(_meteorit_aktif_kesan[id_met])
+		var hidup := false
+		if _pemain_jauh.has(id_pemain) and is_instance_valid(_pemain_jauh[id_pemain]):
+			if str(_sasaran_meteorit_jauh.get(id_pemain, "")) == str(id_met):
+				hidup = true
+		if not hidup:
+			_hentikan_kesan_meteorit(str(id_met))
+			_meteorit_aktif_kesan.erase(id_met)
+	# Gegaran berterusan untuk meteorit yang masih dilombong.
+	for id_met in _meteorit_aktif_kesan.keys():
+		var met = _meteorit.get(str(id_met))
+		if met != null and is_instance_valid(met):
+			_kemas_kini_meteorit_dilombong(met)
+			_memas_kini_spark_meteorit(met)
+	# Jika meteorit yang sedang dilombong hilang dari senarai (respawn/pecah),
+	# tetapkan semula penanda supaya laporan pos seterusnya memulakan kesan.
+	_padam_sasaran_hilang()
+
+func _padam_sasaran_hilang() -> void:
+	for id in _sasaran_meteorit_jauh.keys():
+		var id_met := str(_sasaran_meteorit_jauh[id])
+		if id_met != "" and not _meteorit.has(id_met):
+			_sasaran_meteorit_jauh.erase(id)
+
+## Setiap bingkai semasa dilombong: gegar kecil seperti ketukan gerudi.
+func _kemas_kini_meteorit_dilombong(met: Node2D) -> void:
+	if not met.has_method("gegar_dari_kapal"):
+		return
+	# Gegaran berterusan lembut; gegar_dari_kapal menetapkan kekuatan tetap.
+	if not met.has_meta("_gegar_berterusan"):
+		met.set_meta("_gegar_berterusan", true)
+	met.call("gegar_dari_kapal")
+
+## Mula mainkan kesan mine pada meteorit cermin yang sama macam single player:
+## partikel percikan api (SparkVFX), kilat sprite pendek, dan gegaran.
+func _mula_kesan_meteorit(id_met: String, met: Node2D, id_pemain: String) -> void:
+	_meteorit_aktif_kesan[id_met] = id_pemain
+	_kemas_kini_keretakan_meteorit(met)
+	_kilat_meteorit(id_met)
+	_kemas_kini_meteorit_dilombong(met)
+
+## Pastikan SparkVFX meteorit cermin kekal emitting/visible semasa dilombong.
+func _memas_kini_spark_meteorit(met: Node2D) -> void:
+	var spark := met.get_node_or_null("SparkVFX") as CPUParticles2D
+	if spark != null:
+		if not spark.emitting:
+			spark.emitting = true
+		if not spark.visible:
+			spark.visible = true
+
+## Kilat putih pendek pada sprite meteorit, seperti _kilat() single player.
+func _kilat_meteorit(id_met: String) -> void:
+	var met = _meteorit.get(id_met)
+	if met == null or not is_instance_valid(met):
+		return
+	var spark := met.get_node_or_null("SparkVFX") as CPUParticles2D
+	if spark == null:
+		spark = _cipta_percikan_meteorit(met)
+	if spark != null:
+		spark.emitting = true
+		spark.visible = true
+	var sprite := met.get_node_or_null("Sprite2D") as Sprite2D
+	if sprite != null:
+		sprite.modulate = WARNA_KILAT_METEORIT
+	met.set_meta("_kilat_masa", MASA_KILAT_METEORIT)
+	var balas := func():
+		await get_tree().create_timer(MASA_KILAT_METEORIT).timeout
+		if not is_instance_valid(met):
+			return
+		met.remove_meta("_kilat_masa")
+		var sp := met.get_node_or_null("Sprite2D") as Sprite2D
+		if sp != null:
+			sp.modulate = Color.WHITE
+		var pa := met.get_node_or_null("SparkVFX") as CPUParticles2D
+		if pa != null and not _meteorit_aktif_kesan.has(id_met):
+			pa.emitting = false
+			pa.visible = false
+	balas.call()
+
+## Retak ikut HP semasa meteorit cermin dilombong.
+func _kemas_kini_keretakan_meteorit(met: Node2D) -> void:
+	if met.has_method("_kemas_kini_keretakan"):
+		met.call("_kemas_kini_keretakan")
+
+## Partikel api percikan untuk meteorit cermin (salinan tetapan SparkVFX
+## meteorit single player).
+func _cipta_percikan_meteorit(met: Node2D) -> CPUParticles2D:
+	if _percikan_meteorit == null or not is_instance_valid(_percikan_meteorit):
+		var contoh: CPUParticles2D = null
+		var adegan_met := METEOR_SCENE.instantiate() as Node2D
+		if adegan_met != null:
+			contoh = adegan_met.get_node_or_null("SparkVFX") as CPUParticles2D
+			if contoh != null:
+				_percikan_meteorit = contoh.duplicate() as CPUParticles2D
+			adegan_met.free()
+	if _percikan_meteorit == null:
+		return null
+	var spark := _percikan_meteorit.duplicate() as CPUParticles2D
+	spark.name = "SparkVFX"
+	spark.emitting = false
+	spark.visible = false
+	met.add_child(spark)
+	return spark
+
+## Hentikan kesan semua meteorit (bila tiada pemain melombong / putus).
+func _hentikan_kesan_meteorit(id_met: String) -> void:
+	var met = _meteorit.get(id_met)
+	if met != null and is_instance_valid(met):
+		var spark := met.get_node_or_null("SparkVFX") as CPUParticles2D
+		if spark != null:
+			spark.emitting = false
+			spark.visible = false
+		var sprite := met.get_node_or_null("Sprite2D") as Sprite2D
+		if sprite != null:
+			sprite.modulate = Color.WHITE
+		if met.has_method("hentikan_gegar"):
+			met.call("hentikan_gegar")
+		if met.has_method("_kemas_kini_keretakan"):
+			met.call("_kemas_kini_keretakan")
+	_meteorit_aktif_kesan.erase(id_met)
+
+## Kesan ketukan daripada mesej "lombong" server: meteorit yang dilombong
+## berkelip sekejap dan bergegar, walaupun pemain belum menetap di sana.
+func _main_kesan_lombong(data: Dictionary) -> void:
+	var id_met := str(int(data.get("id", 0)))
+	if id_met == "0" or id_met == "":
+		return
+	var met = _meteorit.get(id_met)
+	if met == null or not is_instance_valid(met):
+		return
+	_kilat_meteorit(id_met)
+	if met.has_method("gegar_dari_kapal"):
+		met.call("gegar_dari_kapal")
+
 func _buang_pemain_jauh(id: String) -> void:
 	var nod = _pemain_jauh.get(id)
 	if nod != null and is_instance_valid(nod):
@@ -388,6 +681,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	_state_jauh.erase(id)
 	_putaran_jauh.erase(id)
 	_lombong_jauh.erase(id)
+	_sasaran_meteorit_jauh.erase(id)
 	var kapal = _kapal_jauh.get(id)
 	if kapal != null and is_instance_valid(kapal):
 		kapal.queue_free()
@@ -466,6 +760,7 @@ func _gerakkan_meteorit(delta: float) -> void:
 		nod.rotation = lerp_angle(nod.rotation, float(sasaran["rot"]), laju)
 
 func _buang_meteorit(id: String) -> void:
+	_hentikan_kesan_meteorit(id)
 	var nod = _meteorit.get(id)
 	if nod != null and is_instance_valid(nod):
 		nod.queue_free()
@@ -473,6 +768,7 @@ func _buang_meteorit(id: String) -> void:
 	_meteorit_sasaran.erase(id)
 
 func _on_terputus() -> void:
+	_hentikan_semua_kesan_meteorit()
 	for id in _pemain_jauh.keys():
 		_buang_pemain_jauh(id)
 	for id in _meteorit.keys():
