@@ -356,7 +356,7 @@ func _data_drop_server(barang: Node, laluan_scene: String) -> Dictionary:
 	if ikon_tex is Texture2D:
 		var rp: String = (ikon_tex as Texture2D).resource_path
 		if rp.begins_with("res://") and ResourceLoader.exists(rp):
-			icon_path = rp
+			ikon_path = rp
 	if ikon_path == "":
 		# Simpan sumber ikon: nama fail PNG/tekstur dalam scene item.
 		return {
