@@ -471,10 +471,6 @@ func _bina_sekarang() -> void:
 			"id": str(baris.get("id", "")),
 			"diperlukan": int(baris.get("perlu", 0)),
 		})
-	# Semak semua dahulu, baru tolak: tiada bahan ditolak separuh jalan.
-	if not BahanBinaan.cukup_bahan(p, kos):
-		_segarkan_bahan()
-		return
 	var laluan := str(p.get("fail_bangunan_sebenar_tscn"))
 	if load(laluan) == null:
 		return
@@ -482,9 +478,18 @@ func _bina_sekarang() -> void:
 	# Multiplayer: inverter bina server-authoritative. Klien hantar permintaan,
 	# server yang potong bahan dan spawn. Tiada tolak bahan lokal.
 	if NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
+		# Semak bahan cukup secara lokal untuk maklum balas segera.
+		if not BahanBinaan.cukup_bahan(p, kos):
+			_segarkan_bahan()
+			return
 		tutup_kad()
 		NetworkManager.send({"type": "inverter_bina", "x": p.global_position.x, "y": p.global_position.y})
 		# Plan kekal sehingga server sahkan dan siar inverter_bina.
+		return
+
+	# Semak semua dahulu, baru tolak: tiada bahan ditolak separuh jalan.
+	if not BahanBinaan.cukup_bahan(p, kos):
+		_segarkan_bahan()
 		return
 
 	tutup_kad()

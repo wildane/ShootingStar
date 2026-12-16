@@ -187,6 +187,16 @@ func _process(delta: float) -> void:
 					_hantar_world()
 					_hantar_smelter_kepada(id)
 					_hantar_power_kepada(id)
+					# Hantar inverter yang sedia ada (server-spawned) supaya klien join nampak.
+					if _dunia != null and is_instance_valid(_dunia):
+						for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
+							if not is_instance_valid(n) or not (n is Node2D):
+								continue
+							if not bool(n.get_meta("server_spawned", false)):
+								continue
+							if n.is_queued_for_deletion():
+								continue
+							_hantar(id, {"type": "kesan", "kesan": "inverter_bina", "x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
 					var grid_init := _grid_nod()
 					if grid_init != null:
 						_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
