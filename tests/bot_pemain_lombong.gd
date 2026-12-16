@@ -749,7 +749,10 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 			await get_tree().physics_frame
 			continue
 		_tekan_wasd(kunci)
-		await get_tree().physics_frame
+		# Tekan beberapa frame supaya kelajuan bina (lerp acceleration).
+		for _i in 6:
+			await get_tree().physics_frame
+			_tekan_wasd(kunci)
 
 		# Kesan tersangkut: posisi hampir tidak berubah.
 		var pos_kini: Vector2 = _pemain.global_position
