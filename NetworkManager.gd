@@ -248,6 +248,11 @@ func _process(_delta):
 				if typeof(v) == TYPE_DICTIONARY:
 					vital_tersimpan = v
 					vital_update.emit(v)
+			elif str(data.get("type", "")) == "ping":
+				if socket != null and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+					socket.send_text(JSON.stringify({"type": "pong"}))
+			elif str(data.get("type", "")) == "pong":
+				pass
 			elif str(data.get("type", "")) == "ralat":
 				print("[Network] Ralat: ", str(data.get("mesej", "")))
 				sambungan_gagal.emit()

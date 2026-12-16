@@ -39,6 +39,10 @@ const JARAK_SIMPAN_LOKASI := 2.0
 const SELANG_SIMPAN_LOKASI := 2.0
 ## Klien mesti hantar email sah dalam masa ini selepas bersambung.
 const MASA_JOIN_MS := 10000
+## Had masa senyap sebelum server hantar ping (ms).
+const MASA_HEARTBEAT_MS := 5000
+## Had masa senyap sebelum klien dianggap mati (ms).
+const MASA_TIMEOUT_MS := 15000
 const SkripNetwork := preload("res://NetworkManager.gd")
 
 var _tcp := TCPServer.new()
@@ -121,6 +125,7 @@ func _process(delta: float) -> void:
 			"lokasi": Vector2.ZERO, "nama": "", "state": "base",
 			"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
 			"email": "", "masa_mula": Time.get_ticks_msec(),
+			"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
 			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
 			"vital_masa": 0.0,
 		}
@@ -135,7 +140,21 @@ func _process(delta: float) -> void:
 		var keadaan := ws.get_ready_state()
 		if keadaan == WebSocketPeer.STATE_OPEN:
 			while ws.get_available_packet_count() > 0:
+				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+				_klien[id]["menunggu_pong"] = false
 				_mesej_masuk(id, ws.get_packet().get_string_from_utf8())
+			# Semak had masa senyap: heartbeat / timeout.
+			var senyap_ms := Time.get_ticks_msec() - int(_klien[id].get("masa_aktiviti", _klien[id].get("masa_mula", 0)))
+			if senyap_ms > MASA_TIMEOUT_MS:
+				print("[Server] Klien timeout id=%d" % id)
+				_buang_klien(id, "heartbeat timeout")
+				continue
+			if senyap_ms > MASA_HEARTBEAT_MS and not bool(_klien[id].get("menunggu_pong", false)):
+				_hantar(id, {"type": "ping"})
+				_klien[id]["menunggu_pong"] = true
+			if not _klien.has(id):
+				continue
+			klien = _klien[id]
 			if not klien["siap"]:
 				if str(klien.get("email", "")) != "":
 					klien["siap"] = true
@@ -156,16 +175,11 @@ func _process(delta: float) -> void:
 					_hantar_smelter_kepada(id)
 				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
 					ws.close(1008, "Valid email required")
+					_buang_klien(id, "tiada email")
 		elif keadaan == WebSocketPeer.STATE_CLOSED:
-			print("[Server] Klien keluar id=%d" % id)
-			_simpan_lokasi_klien(id)
-			_simpan_vital_klien(id)
-			_klien.erase(id)
-			_hantar_world()
-			if _kotor:
-				_simpan_lokasi()
-			if _vital_kotor:
-				_simpan_vital()
+			if _klien.has(id):
+				print("[Server] Klien keluar id=%d" % id)
+				_buang_klien(id, "sambungan tertutup")
 
 	_masa_hantar += delta
 	if _masa_hantar >= JARAK_HANTAR:
@@ -208,7 +222,17 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			if _klien.has(id):
 				var email := str(data.get("email", "")).strip_edges()
 				if SkripNetwork.email_sah(email):
+					# Buang klien lama yang memakai email sama (hanya satu watak per email).
+					var ids_lama: Array = []
+					for id_lain in _klien.keys():
+						if int(id_lain) == id:
+							continue
+						if str(_klien[id_lain].get("email", "")) == email:
+							ids_lama.append(id_lain)
+					for id_lain in ids_lama:
+						_buang_klien(int(id_lain), "email sama")
 					_klien[id]["email"] = email
+					_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
 					# Nama dibersihkan; kosong atau terlalu panjang jadi "Player".
 					var nama := SkripNetwork.nama_sah(str(data.get("name", data.get("nama", ""))))
 					_klien[id]["nama"] = nama
@@ -222,6 +246,15 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
 					var ws: WebSocketPeer = _klien[id]["ws"]
 					ws.close(1008, "Valid email is required")
+		"ping":
+			if _klien.has(id):
+				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+				_klien[id]["menunggu_pong"] = false
+				_hantar(id, {"type": "pong"})
+		"pong":
+			if _klien.has(id):
+				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+				_klien[id]["menunggu_pong"] = false
 		"pos":
 			if _klien.has(id):
 				var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -595,6 +628,25 @@ func _lombong_musuh(id_musuh: int) -> void:
 		elif nod.get_node_or_null("HealthComponent") != null:
 			nod.get_node("HealthComponent").call("take_damage", 1.0)
 		return
+
+## Buang klien: simpan lokasi/vital, tutup soket, keluarkan dari senarai,
+## siar world baharu supaya tidak kekal dalam snapshot.
+func _buang_klien(id: int, sebab: String = "") -> void:
+	if not _klien.has(id):
+		return
+	if sebab != "":
+		print("[Server] Buang klien id=%d (%s)" % [id, sebab])
+	_simpan_lokasi_klien(id)
+	_simpan_vital_klien(id)
+	var ws: WebSocketPeer = _klien[id]["ws"]
+	if ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+		ws.close(1000, sebab if sebab != "" else "Disconnect")
+	_klien.erase(id)
+	_hantar_world()
+	if _kotor:
+		_simpan_lokasi()
+	if _vital_kotor:
+		_simpan_vital()
 
 ## Email klien yang sah, atau "" bila belum join / email tidak sah.
 func _email_klien(id: int) -> String:
