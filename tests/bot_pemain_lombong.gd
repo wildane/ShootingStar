@@ -1013,10 +1013,16 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 	var titik_mine := met.global_position
 	var tiba := await _jalan_grid(titik_mine, JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
 	if not tiba:
-		_log("Belum sampai meteorit %s (jarak %.0f); cuba lagi" % [
-			id_met, _pemain.global_position.distance_to(met.global_position)])
-		_pemain.set_meta("meteorit_gagal", id_met)
-		_pemain.set_meta("meteorit_gagal_masa", Time.get_ticks_msec() / 1000.0)
+		met = _meteorit(id_met)
+		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
+			_log("Meteorit %s hilang/pecah semasa laluan; pilih semula" % id_met)
+			_sasaran_kunci_id = ""
+			return false
+		if _pemain != null and is_instance_valid(_pemain):
+			_log("Belum sampai meteorit %s (jarak %.0f); cuba lagi" % [
+				id_met, _pemain.global_position.distance_to(met.global_position)])
+			_pemain.set_meta("meteorit_gagal", id_met)
+			_pemain.set_meta("meteorit_gagal_masa", Time.get_ticks_msec() / 1000.0)
 		_sasaran_gagal_kali += 1
 		if _sasaran_gagal_kali >= 2:
 			_log("Laluan ke %s gagal %d kali; tukar sasaran sekali" % [id_met, _sasaran_gagal_kali])
@@ -1024,6 +1030,14 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 			_sasaran_kunci_id = ""
 		return false
 	_lepas_semua_wasd()
+	met = _meteorit(id_met)
+	if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
+		_log("Meteorit %s pecah semasa ketibaan; terus cari meteorit seterusnya" % id_met)
+		_sasaran_kunci_id = ""
+		return true
+	if _pemain == null or not is_instance_valid(_pemain):
+		_sasaran_kunci_id = ""
+		return false
 	_log("Tiba dekat meteorit %s (%.0f, %.0f) pemain=(%.0f, %.0f); klik untuk melombong" % [
 		id_met, met.global_position.x, met.global_position.y,
 		_pemain.global_position.x, _pemain.global_position.y])
@@ -1032,11 +1046,15 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 	var klik_seterusnya := Time.get_ticks_msec() + int(SELA_KLIK_MINE * 1000.0)
 	while Time.get_ticks_msec() < akhir:
 		met = _meteorit(id_met)
-		if met == null:
+		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
 			_log("Meteorit %s pecah; terus cari meteorit seterusnya" % id_met)
 			_lepas_semua_wasd()
 			_sasaran_kunci_id = ""
 			return true
+		if _pemain == null or not is_instance_valid(_pemain):
+			_lepas_semua_wasd()
+			_sasaran_kunci_id = ""
+			return false
 		# Kekal dalam jalur sentuh: geser dengan WASD bila meteorit hanyut.
 		var ke: Vector2 = met.global_position - _pemain.global_position
 		if ke.length() > JARAK_SENTUH:
@@ -1046,7 +1064,8 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 			_tekan_wasd(_kunci_untuk_arah(ke if ke.length() > 0.01 else Vector2.RIGHT))
 		if Time.get_ticks_msec() >= klik_seterusnya:
 			klik_seterusnya += int(SELA_KLIK_MINE * 1000.0)
-			await _klik_dunia(met.global_position)
+			if met != null and is_instance_valid(met) and not met.is_queued_for_deletion():
+				await _klik_dunia(met.global_position)
 		await get_tree().physics_frame
 	_lepas_semua_wasd()
 	_log("Mine tamat tanpa pecah; teruskan")
