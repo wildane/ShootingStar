@@ -271,6 +271,9 @@ func _kitaran() -> void:
 		# pemain. Pintu yang teleport pemain keluar ke AngkasaState.
 		if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
 			await _pergi_dan_guna_gate()
+			continue
+		# Selepas satu pusingan mine di angkasa: jalan balik ke gate dan klik
+		# gate untuk masuk semula ke pangkalan (BaseState).
 		# Di angkasa: jalan WASD ke meteorit dan klik meteorit untuk melombong.
 		var id_met := _cari_meteorit(false)
 		if id_met == "":
@@ -285,6 +288,7 @@ func _kitaran() -> void:
 		else:
 			_kosong_kali = 0
 		await _pergi_dan_lombong(id_met)
+		await _pergi_dan_guna_gate()
 
 ## Jalan WASD ke tepi meteorit dan klik meteorit. Klik pada meteorit ialah
 ## input pemain sebenar (sentuhan), bukan metadata.
@@ -294,7 +298,8 @@ func _pergi_dan_lombong(id_met: String) -> void:
 		return
 	var tiba := await _jalan_ke(met.global_position, JARAK_SENTUH, 14.0)
 	if not tiba:
-		_log("Belum sampai meteorit %s; cuba lagi" % id_met)
+		_log("Belum sampai meteorit %s (jarak %.0f); cuba lagi" % [
+			id_met, _pemain.global_position.distance_to(met.global_position)])
 		_pemain.set_meta("meteorit_gagal", id_met)
 		_pemain.set_meta("meteorit_gagal_masa", Time.get_ticks_msec() / 1000.0)
 		await _tunggu(1.0)
