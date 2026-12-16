@@ -15,9 +15,12 @@ const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 const FAIL_LOKASI := "user://pemain_lokasi.json"
 const JARAK_SIMPAN_LOKASI := 2.0
 const SELANG_SIMPAN_LOKASI := 5.0
+## Klien mesti hantar email sah dalam masa ini selepas bersambung.
+const MASA_JOIN_MS := 10000
+const SkripNetwork := preload("res://NetworkManager.gd")
 
 var _tcp := TCPServer.new()
-var _klien: Dictionary = {} # id -> {ws, pos, nama, siap}
+var _klien: Dictionary = {} # id -> {ws, pos, nama, email, siap}
 var _id_seterusnya := 1
 var _masa_hantar := 0.0
 var _masa_dunia := 0.0
@@ -80,6 +83,7 @@ func _process(delta: float) -> void:
 			"ws": ws, "pos": Vector2.ZERO, "pos_dihantar": false,
 			"lokasi": lokasi_simpan, "nama": "", "state": "base",
 			"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
+			"email": "", "masa_mula": Time.get_ticks_msec(),
 			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
 		}
 		print("[Server] Sambungan baharu id=%d" % id)
@@ -95,10 +99,13 @@ func _process(delta: float) -> void:
 			while ws.get_available_packet_count() > 0:
 				_mesej_masuk(id, ws.get_packet().get_string_from_utf8())
 			if not klien["siap"]:
-				klien["siap"] = true
-				_hantar(id, {"type": "init", "id": str(id), "seed": _seed_dunia})
-				_hantar(id, _data_dunia())
-				_hantar_world()
+				if str(klien.get("email", "")) != "":
+					klien["siap"] = true
+					_hantar(id, {"type": "init", "id": str(id), "seed": _seed_dunia})
+					_hantar(id, _data_dunia())
+					_hantar_world()
+				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
+					ws.close(1008, "Valid email required")
 		elif keadaan == WebSocketPeer.STATE_CLOSED:
 			print("[Server] Klien keluar id=%d" % id)
 			_klien.erase(id)
@@ -129,6 +136,16 @@ func _mesej_masuk(id: int, teks: String) -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		return
 	match str(data.get("type", "")):
+		"join":
+			if _klien.has(id):
+				var email := str(data.get("email", "")).strip_edges()
+				if SkripNetwork.email_sah(email):
+					_klien[id]["email"] = email
+					print("[Server] Klien id=%d email=%s" % [id, email])
+				else:
+					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
+					var ws: WebSocketPeer = _klien[id]["ws"]
+					ws.close(1008, "Valid email is required")
 		"pos":
 			if _klien.has(id):
 				var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

@@ -15,7 +15,27 @@ signal musuh_update(data)
 var socket: WebSocketPeer = null
 var user_id := ""
 var username := ""
+var email := ""
 var alamat := ""
+
+## Semak format email ringkas: ada @ dan domain dengan titik.
+static func email_sah(nilai: String) -> bool:
+	var e := nilai.strip_edges()
+	if e == "" or e.contains(" ") or e.contains("\t"):
+		return false
+	var bahagian := e.split("@")
+	if bahagian.size() != 2:
+		return false
+	var lokal := bahagian[0]
+	var domain := bahagian[1]
+	if lokal == "" or domain == "":
+		return false
+	if not domain.contains("."):
+		return false
+	for label in domain.split("."):
+		if label == "":
+			return false
+	return true
 var aktif := false
 var is_ready := false
 ## Benih dunia daripada server (0 = belum ada / mod single player).
@@ -25,9 +45,10 @@ var mod_server := false
 
 var _menyambung := false
 
-func connect_server(url: String) -> Error:
+func connect_server(url: String, email_pemain: String = "") -> Error:
 	putuskan()
 	alamat = url
+	email = email_pemain.strip_edges()
 	_menyambung = true
 	socket = WebSocketPeer.new()
 	var ralat := socket.connect_to_url(url)
@@ -63,6 +84,8 @@ func _process(_delta):
 			is_ready = true
 			_menyambung = false
 			print("[Network] READY")
+			# Hantar email pemain dahulu; server hanya hantar init selepas ini.
+			socket.send_text(JSON.stringify({"type": "join", "email": email}))
 			sambungan_berjaya.emit()
 		while socket.get_available_packet_count() > 0:
 			var msg := socket.get_packet().get_string_from_utf8()
@@ -83,6 +106,9 @@ func _process(_delta):
 				kesan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)
+			elif str(data.get("type", "")) == "ralat":
+				print("[Network] Ralat: ", str(data.get("mesej", "")))
+				sambungan_gagal.emit()
 	elif keadaan == WebSocketPeer.STATE_CLOSED:
 		var pernah_bersambung := is_ready
 		socket = null

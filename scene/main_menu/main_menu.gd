@@ -8,6 +8,7 @@ extends CanvasLayer
 
 ## Alamat lalai multiplayer. Tekan Multiplayer terus cuba bersambung ke sini.
 const ALAMAT_MULTIPLAYER_LALAI := "wss://shootingstar.ddns.net"
+const SkripNetwork := preload("res://NetworkManager.gd")
 
 @onready var halaman_menu: Control = $UIRoot/HalamanMenu
 @onready var halaman_muat: Control = $UIRoot/HalamanMuat
@@ -18,6 +19,7 @@ const ALAMAT_MULTIPLAYER_LALAI := "wss://shootingstar.ddns.net"
 @onready var label_mesej: Label = $UIRoot/Mesej
 @onready var halaman_multiplayer: Control = $UIRoot/HalamanMultiplayer
 @onready var input_alamat: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputAlamat
+@onready var input_email: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail
 @onready var label_status: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/Status
 @onready var butang_sambung: Button = $UIRoot/HalamanMultiplayer/Panel/Isi/Sambung
 
@@ -315,9 +317,9 @@ func _tunjuk_halaman_multiplayer() -> void:
 	halaman_menu.visible = false
 	halaman_muat.visible = false
 	halaman_multiplayer.visible = true
-	# Terus cuba sambung ke alamat lalai; pengguna boleh ubah alamat jika gagal.
+	# Pemain perlu isi email dahulu sebelum boleh connect.
 	input_alamat.text = ALAMAT_MULTIPLAYER_LALAI
-	_on_sambung()
+	input_email.text = ""
 
 func _on_kembali_multiplayer() -> void:
 	NetworkManager.putuskan()
@@ -334,10 +336,17 @@ func _on_sambung() -> void:
 	if not (url.begins_with("ws://") or url.begins_with("wss://")):
 		label_status.text = "Address must start with ws:// or wss://"
 		return
+	var email := input_email.text.strip_edges()
+	if email == "":
+		label_status.text = "Enter your email"
+		return
+	if not SkripNetwork.email_sah(email):
+		label_status.text = "Enter a valid email"
+		return
 	_menyambung_multiplayer = true
 	butang_sambung.disabled = true
 	label_status.text = "Connecting..."
-	var ralat := NetworkManager.connect_server(url)
+	var ralat := NetworkManager.connect_server(url, email)
 	if ralat != OK:
 		_menyambung_multiplayer = false
 		butang_sambung.disabled = false
