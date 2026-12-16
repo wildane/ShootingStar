@@ -104,6 +104,7 @@ var _lantai_bawah: Dictionary = {} # Vector2i -> true
 # Tile dirancang (belum dibina) dan tanda nyahbina (belum dibuang).
 var _rancang: Dictionary = {}     # Vector2i -> jenis
 var _bina_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang dibina)
+var _data_sebelum_sync: Dictionary = {}
 var _padam_tanda: Dictionary = {} # Vector2i -> true (ditanda untuk nyahbina)
 var _padam_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang nyahbina)
 # Sel rangkaian kuasa yang disorot (biru) dari menu inverter.
@@ -791,39 +792,89 @@ func dapatkan_data_save() -> Dictionary:
 # Bina semula tile dari fail simpanan. Grid dikosongkan dahulu supaya tiada
 # tile berganda kalau fungsi ini dipanggil dua kali.
 func muat_data_save(data: Dictionary) -> void:
-	kosongkan()
-	var senarai: Array = data.get("tiles", [])
-	for item in senarai:
+	# Simpan snapshot sebelum sync supaya klien boleh mainkan kesan (bunyi/
+	# iklan Steel) apabila binaan/nyahbina/baiki siap di server.
+	_data_sebelum_sync = dapatkan_data_save()
+
+	# Parse tile baharu tanpa kosongkan keseluruhan grid (elak flicker).
+	var tile_baru: Dictionary = {}
+	for item in data.get("tiles", []):
 		if typeof(item) != TYPE_DICTIONARY:
 			continue
 		var jenis := int(item.get("jenis", JENIS_LANTAI))
 		if jenis < JENIS_LANTAI or jenis > JENIS_PINTU:
 			continue
 		var g := Vector2i(int(item.get("x", 0)), int(item.get("y", 0)))
+		tile_baru[g] = {
+			"jenis": jenis,
+			"hp": clampi(int(item.get("hp", hp_maks_tile(jenis))), 1, hp_maks_tile(jenis)),
+			"lantai": bool(item.get("lantai", false)) and jenis != JENIS_LANTAI,
+		}
+
+	# Buang tile yang hilang atau berubah.
+	for g in _tile.keys().duplicate():
+		if not tile_baru.has(g):
+			_buang_tile(g, false)
+			continue
+		var info: Dictionary = tile_baru[g]
+		var jenis_lama := int(_tile[g])
+		var hp_lama := int(_hp_tile.get(g, hp_maks_tile(jenis_lama)))
+		var lantai_lama := _lantai_bawah.has(g)
+		if jenis_lama != int(info["jenis"]) or hp_lama != int(info["hp"]) or lantai_lama != bool(info["lantai"]):
+			_buang_tile(g, false)
+
+	# Tambah tile baharu.
+	for g in tile_baru:
+		if _tile.has(g):
+			continue
+		var info: Dictionary = tile_baru[g]
+		var jenis := int(info["jenis"])
 		_tile[g] = jenis
-		_hp_tile[g] = clampi(int(item.get("hp", hp_maks_tile(jenis))), 1, hp_maks_tile(jenis))
-		if bool(item.get("lantai", false)) and jenis != JENIS_LANTAI:
+		_hp_tile[g] = int(info["hp"])
+		if bool(info["lantai"]):
 			_lantai_bawah[g] = true
 		_bina_kolider(g, jenis)
-	# Pulihkan tanda nyahbina (hanya untuk tile siap yang wujud).
+
+	# Tanda nyahbina.
+	var padam_baru: Dictionary = {}
 	for item in data.get("padam_tanda", []):
 		if typeof(item) != TYPE_DICTIONARY:
 			continue
 		var g := Vector2i(int(item.get("x", 0)), int(item.get("y", 0)))
-		if _tile.has(g):
-			_padam_tanda[g] = true
-			if item.has("kemajuan"):
-				_padam_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
-	# Pulihkan tanda baiki biru (hanya untuk tile rosak yang wujud).
+		padam_baru[g] = item
+	for g in _padam_tanda.keys().duplicate():
+		if not padam_baru.has(g):
+			_padam_tanda.erase(g)
+			_padam_kemajuan.erase(g)
+	for g in padam_baru:
+		if not _tile.has(g):
+			continue
+		var item: Dictionary = padam_baru[g]
+		_padam_tanda[g] = true
+		if item.has("kemajuan"):
+			_padam_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+
+	# Tanda baiki.
+	var baiki_baru: Dictionary = {}
 	for item in data.get("baiki_tanda", []):
 		if typeof(item) != TYPE_DICTIONARY:
 			continue
 		var g := Vector2i(int(item.get("x", 0)), int(item.get("y", 0)))
-		if boleh_baiki(g):
-			_baiki_tanda[g] = true
-			if item.has("kemajuan"):
-				_baiki_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
-	# Pulihkan rancangan (hanya sel kosong di atas asteroid).
+		baiki_baru[g] = item
+	for g in _baiki_tanda.keys().duplicate():
+		if not baiki_baru.has(g):
+			_baiki_tanda.erase(g)
+			_baiki_kemajuan.erase(g)
+	for g in baiki_baru:
+		if not boleh_baiki(g):
+			continue
+		var item: Dictionary = baiki_baru[g]
+		_baiki_tanda[g] = true
+		if item.has("kemajuan"):
+			_baiki_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+
+	# Rancangan (boleh bertindih dengan lantai).
+	var rancang_baru: Dictionary = {}
 	for item in data.get("rancang", []):
 		if typeof(item) != TYPE_DICTIONARY:
 			continue
@@ -831,16 +882,149 @@ func muat_data_save(data: Dictionary) -> void:
 		if jenis < JENIS_LANTAI or jenis > JENIS_PINTU:
 			continue
 		var g := Vector2i(int(item.get("x", 0)), int(item.get("y", 0)))
-		if not _tile.has(g) and not _rancang.has(g):
-			_rancang[g] = jenis
-			if item.has("kemajuan"):
-				_bina_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+		rancang_baru[g] = {"jenis": jenis, "item": item}
+	for g in _rancang.keys().duplicate():
+		if not rancang_baru.has(g):
+			_rancang.erase(g)
+			_bina_kemajuan.erase(g)
+	for g in rancang_baru:
+		var info: Dictionary = rancang_baru[g]
+		var jenis := int(info["jenis"])
+		var item: Dictionary = info["item"]
+		var boleh := false
+		if not _tile.has(g):
+			boleh = true
+		elif int(_tile.get(g, -1)) == JENIS_LANTAI and (jenis == JENIS_DINDING or jenis == JENIS_PINTU):
+			boleh = true
+		if not boleh:
+			if _rancang.has(g):
+				_rancang.erase(g)
+				_bina_kemajuan.erase(g)
+			continue
+		_rancang[g] = jenis
+		if item.has("kemajuan"):
+			_bina_kemajuan[g] = clampf(float(item.get("kemajuan", 0.0)), 0.0, 0.99)
+		else:
+			_bina_kemajuan.erase(g)
+
 	PowerGrid.tanda_kotor_semua("grid_muat")
 	queue_redraw()
 	_papar_bar_hp_rosak()
+	_kesan_sync_selesai(data)
 
 # Struktur yang masih cedera (HP < maks) tunjuk bar HP semula selepas load,
 # supaya player tahu mana yang rosak walaupun raid sudah lama tamat.
+# Kesan klien selepas terima snapshot server: bunyi siap dan iklan Steel.
+# Ini memberi rasa seperti singleplayer walaupun logik jalan di server.
+func _kesan_sync_selesai(data_baru: Dictionary) -> void:
+	var _mp := false
+	if has_node("/root/NetworkManager"):
+		var nm = get_node("/root/NetworkManager")
+		_mp = bool(nm.get("aktif")) and not bool(nm.get("mod_server"))
+	if not _mp:
+		return
+	var lama: Dictionary = _data_sebelum_sync
+	if lama.is_empty():
+		return
+	var tile_lama: Dictionary = {}
+	var tile_baru: Dictionary = {}
+	var hp_lama: Dictionary = {}
+	for t in lama.get("tiles", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		var g := Vector2i(int(t.get("x",0)), int(t.get("y",0)))
+		tile_lama[g] = int(t.get("jenis", -1))
+		hp_lama[g] = int(t.get("hp", hp_maks_tile(int(t.get("jenis", -1)))))
+	for t in data_baru.get("tiles", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		var g := Vector2i(int(t.get("x",0)), int(t.get("y",0)))
+		tile_baru[g] = int(t.get("jenis", -1))
+
+	var plan_lama: Dictionary = {}
+	var plan_baru: Dictionary = {}
+	for t in lama.get("rancang", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		plan_lama[Vector2i(int(t.get("x",0)), int(t.get("y",0)))] = int(t.get("jenis", -1))
+	for t in data_baru.get("rancang", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		plan_baru[Vector2i(int(t.get("x",0)), int(t.get("y",0)))] = int(t.get("jenis", -1))
+
+	var padam_lama: Dictionary = {}
+	var padam_baru: Dictionary = {}
+	for t in lama.get("padam_tanda", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		padam_lama[Vector2i(int(t.get("x",0)), int(t.get("y",0)))] = true
+	for t in data_baru.get("padam_tanda", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		padam_baru[Vector2i(int(t.get("x",0)), int(t.get("y",0)))] = true
+
+	var baiki_lama: Dictionary = {}
+	var baiki_baru: Dictionary = {}
+	for t in lama.get("baiki_tanda", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		baiki_lama[Vector2i(int(t.get("x",0)), int(t.get("y",0)))] = true
+	for t in data_baru.get("baiki_tanda", []):
+		if typeof(t) != TYPE_DICTIONARY: continue
+		baiki_baru[Vector2i(int(t.get("x",0)), int(t.get("y",0)))] = true
+
+	# Binaan siap: ada plan lama, kini jadi tile.
+	for g in plan_lama.keys():
+		if not plan_baru.has(g) and tile_baru.has(g) and int(tile_baru[g]) == int(plan_lama[g]):
+			_apung_keluli(-kos_tile(int(plan_lama[g])))
+			_bunyi("bina_siap", to_global(_tengah_sel(g)), -6.0)
+
+	# Rancangan baru mula dibina (server mula progress) => kesan mula bina.
+	# (Bunyi kerja dikendalikan dalam _process.)
+	for g in plan_baru.keys():
+		var ada_mula_baru: bool = false
+		for t in data_baru.get("rancang", []):
+			if typeof(t) == TYPE_DICTIONARY and Vector2i(int(t.get("x",0)), int(t.get("y",0))) == g and t.has("kemajuan"):
+				ada_mula_baru = true
+				break
+		var ada_mula_lama: bool = false
+		for t in lama.get("rancang", []):
+			if typeof(t) == TYPE_DICTIONARY and Vector2i(int(t.get("x",0)), int(t.get("y",0))) == g and t.has("kemajuan"):
+				ada_mula_lama = true
+				break
+		if ada_mula_baru and not ada_mula_lama:
+			_bunyi("bina", to_global(_tengah_sel(g)))
+
+	# Demolish siap: tile lama hilang, tanda padam lama hilang.
+	for g in padam_lama.keys():
+		if not padam_baru.has(g) and tile_lama.has(g) and not tile_baru.has(g):
+			var jenis_lama := int(tile_lama[g])
+			if int(hp_lama.get(g, 0)) >= hp_maks_tile(jenis_lama):
+				_apung_keluli(kos_tile(jenis_lama))
+			_bunyi("roboh_siap", to_global(_tengah_sel(g)), -3.0)
+
+	# Demolish siap: dinding/pintu menjadi lantai asal (lantai_bawah).
+	for g in padam_lama.keys():
+		if not padam_baru.has(g) and tile_lama.has(g) and tile_baru.has(g):
+			var jenis_lama := int(tile_lama[g])
+			var jenis_baru := int(tile_baru[g])
+			if jenis_lama != JENIS_LANTAI and jenis_baru == JENIS_LANTAI:
+				if int(hp_lama.get(g, 0)) >= hp_maks_tile(jenis_lama):
+					_apung_keluli(kos_tile(jenis_lama))
+				_bunyi("roboh_siap", to_global(_tengah_sel(g)), -3.0)
+
+	# Repair siap: tanda baiki lama hilang, tile masih ada.
+	for g in baiki_lama.keys():
+		if not baiki_baru.has(g) and tile_baru.has(g):
+			var jenis := int(tile_baru[g])
+			var hp_sebelum := int(hp_lama.get(g, hp_maks_tile(jenis)))
+			var kos := (hp_maks_tile(jenis) - hp_sebelum) * KOS_BAIKI
+			if kos <= 0:
+				kos = KOS_BAIKI
+			_apung_keluli(-kos)
+			_bunyi("baiki_siap", to_global(_tengah_sel(g)), -3.0)
+
+	# Mula roboh / mula baiki.
+	for g in padam_baru.keys():
+		if not padam_lama.has(g):
+			pass
+	for g in baiki_baru.keys():
+		if not baiki_lama.has(g):
+			pass
+
 func _papar_bar_hp_rosak() -> void:
 	for g in _tile:
 		var maks: int = hp_maks_tile(int(_tile[g]))
@@ -1142,6 +1326,7 @@ func _pulangkan_keluli(banyak: int = 1) -> void:
 			"id": ID_KELULI,
 			"nama": NAMA_KELULI,
 			"ikon": ikon_tex,
+			"ikon_path": IKON_KELULI,
 			"scene_path": LALUAN_KELULI,
 		})
 
@@ -1493,6 +1678,15 @@ func _physics_process(delta: float) -> void:
 		_kemas_kini_pembinaan(delta, pos_pemain)
 		_kemas_kini_nyahbina(delta, pos_pemain)
 		_kemas_kini_baiki(delta, pos_pemain)
+	else:
+		# Klien multiplayer tidak jalankan logik pembinaan (server authority),
+		# tetapi bunyi kerja masih dimainkan ikut kemajuan yang disync.
+		if not _bina_kemajuan.is_empty():
+			_bunyi_kerja("bina", _bina_kemajuan.keys()[0], delta)
+		elif not _padam_kemajuan.is_empty():
+			_bunyi_kerja("roboh", _padam_kemajuan.keys()[0], delta)
+		elif not _baiki_kemajuan.is_empty():
+			_bunyi_kerja("baiki", _baiki_kemajuan.keys()[0], delta)
 
 	if _badan_pintu.is_empty():
 		return
