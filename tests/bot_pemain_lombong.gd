@@ -95,6 +95,10 @@ const HAD_GRID := 1600
 const TENAGA_KE_CHARGER := 50.0
 const TENAGA_PULIH_MIN := 30.0
 const TENAGA_PENUH := 100.0
+## Stesen cas sebenar di level_3 (ChargingStationNeutral).
+const NAMA_KUMPULAN_CAS := "StesenCas"
+const NAMA_NOD_CAS := "ChargingStationNeutral"
+const JARAK_CAS := 20.0
 
 var _url := "ws://127.0.0.1:8765"
 var _level: Node = null
@@ -840,9 +844,21 @@ func _tenaga_maks() -> float:
 		return float(v["max_energy"])
 	return TENAGA_PENUH
 
+func _cari_stesen_cas() -> Node2D:
+	if _level == null or not is_instance_valid(_level):
+		return null
+	var senarai := get_tree().get_nodes_in_group(NAMA_KUMPULAN_CAS)
+	for n in senarai:
+		if n is Node2D and is_instance_valid(n):
+			return n as Node2D
+	var nod := _level.find_child(NAMA_NOD_CAS, true, false)
+	if nod is Node2D and is_instance_valid(nod):
+		return nod as Node2D
+	return null
+
 func _tunggu_tenaga_pulih(sasaran: float, sebab: String) -> void:
 	_lepas_semua_wasd()
-	_log("Tenaga %.0f/%.0f: %s. Tiada stesen charger dalam level; tunggu diam (tanpa WASD) sampai %.0f." % [
+	_log("Tenaga %.0f/%.0f: %s. Tunggu diam (tanpa WASD) sampai %.0f." % [
 		_tenaga(), _tenaga_maks(), sebab, sasaran])
 	while NetworkManager.socket != null and _tenaga() < sasaran:
 		_lepas_semua_wasd()
@@ -850,20 +866,51 @@ func _tunggu_tenaga_pulih(sasaran: float, sebab: String) -> void:
 	_lepas_semua_wasd()
 	_log("Tenaga pulih: %.0f/%.0f" % [_tenaga(), _tenaga_maks()])
 
+func _cas_di_stesen(sasaran: float, sebab: String) -> void:
+	var stesen := _cari_stesen_cas()
+	if stesen == null:
+		_log("Stesen cas tidak dijumpai (%s/%s): %s. Tunggu diam." % [NAMA_KUMPULAN_CAS, NAMA_NOD_CAS, sebab])
+		await _tunggu_tenaga_pulih(sasaran, sebab)
+		return
+	var pos := stesen.global_position
+	_log("Tenaga %.0f/%.0f: %s. Pergi ke stesen cas (%.0f, %.0f) sampai %.0f." % [
+		_tenaga(), _tenaga_maks(), sebab, pos.x, pos.y, sasaran])
+	if _pemain != null and _pemain.global_position.distance_to(pos) > JARAK_CAS:
+		var tiba := await _jalan_ke(pos, JARAK_CAS, 20.0, "stesen cas")
+		if not tiba:
+			_log("Belum sampai stesen cas (jarak %.0f); cuba tunggu di sini." % [
+				_pemain.global_position.distance_to(pos) if _pemain != null else -1.0])
+	_lepas_semua_wasd()
+	while NetworkManager.socket != null and _tenaga() < sasaran:
+		# Kekal dekat stesen cas; jangan tekan WASD.
+		_lepas_semua_wasd()
+		if _pemain != null and stesen != null and is_instance_valid(stesen):
+			var jarak := _pemain.global_position.distance_to(stesen.global_position)
+			if jarak > JARAK_CAS + 6.0:
+				await _jalan_ke(stesen.global_position, JARAK_CAS, 8.0, "stesen cas")
+				_lepas_semua_wasd()
+		await _tunggu(0.5)
+	_lepas_semua_wasd()
+	_log("Cas selesai: tenaga %.0f/%.0f (sasaran %.0f)." % [_tenaga(), _tenaga_maks(), sasaran])
+
 func _urus_tenaga(selepas_kosong: bool = false) -> bool:
 	# Pulangkan true jika tenaga sudah cukup untuk kerja.
 	var e := _tenaga()
 	if e <= 0.0 or selepas_kosong:
 		# Tenaga kosong: jangan tekan WASD sampai tenaga naik ke 30.
 		await _tunggu_tenaga_pulih(TENAGA_PULIH_MIN, "tenaga kosong")
-		# Selepas 30 boleh bergerak balik ke base/charger.
-		# Tiada charger dalam level: bila sudah di base, tunggu sampai 100.
+		# Selepas 30 boleh bergerak balik ke stesen cas.
 		if _di_base():
-			await _tunggu_tenaga_pulih(TENAGA_PENUH, "sudah 30 di base; tunggu penuh (tiada charger)")
+			await _cas_di_stesen(TENAGA_PENUH, "sudah 30; cas sampai penuh")
+		else:
+			_log("Tenaga pulih ke 30 di luar base; balik ke base untuk cas.")
 		return true
 	if e <= TENAGA_KE_CHARGER:
-		# Tenaga <= 50: patut ke charger sampai 100. Tiada charger, jadi tunggu diam.
-		await _tunggu_tenaga_pulih(TENAGA_PENUH, "tenaga <= 50; perlu charge sampai 100")
+		# Tenaga <= 50: balik base jika perlu, jalan ke stesen cas, tunggu sampai 100.
+		if _di_base():
+			await _cas_di_stesen(TENAGA_PENUH, "tenaga <= 50; perlu cas sampai 100")
+		else:
+			_log("Tenaga <= 50 di luar base; perlu balik ke base untuk cas.")
 		return true
 	return true
 
