@@ -459,6 +459,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_solar_plan(id, data)
 		"solar_plan_hapus":
 			_solar_plan_hapus(id, data)
+		"solar_demolish":
+			_solar_demolish(id, data)
 		"inverter_plan_hapus":
 			_inverter_plan_hapus(id, data)
 		"inverter_repair":
@@ -1294,6 +1296,61 @@ func _solar_plan(id: int, data: Dictionary) -> void:
 	_simpan_solar_plan()
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "solar_plan", "x": pos.x, "y": pos.y})
+
+func _solar_demolish(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var solar: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("SolarModule"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				solar = n
+				break
+	if solar == null:
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((solar as Node2D).global_position) > 200.0:
+			return
+	var damaged := RepairStrukturRef.rosak(solar)
+	if not damaged:
+		var kos := BahanBinaan.bahan_binaan(solar)
+		for bahan in kos:
+			if typeof(bahan) != TYPE_DICTIONARY:
+				continue
+			var item := {
+				"id": str(bahan.get("id", "")),
+				"nama": str(bahan.get("nama", "")),
+				"ikon_path": "",
+				"scene_path": str(bahan.get("scene_path", "")),
+			}
+			var d2 := {}
+			for kd in SolarActualRef.kos_bina_data():
+				if str(kd.get("id", "")) == str(bahan.get("id", "")):
+					d2 = kd
+					break
+			if not d2.is_empty():
+				item["ikon_path"] = str(d2.get("ikon_path", ""))
+			_inventori_tambah(email, item, int(bahan.get("diperlukan", 0)))
+	PowerGrid.nyahdaftar_solar(solar)
+	var spos := (solar as Node2D).global_position
+	solar.queue_free()
+	# Buang dari state.
+	var i := 0
+	while i < _solar.size():
+		if Vector2(float(_solar[i]["x"]), float(_solar[i]["y"])).distance_to(spos) <= 8.0:
+			_solar.remove_at(i)
+		else:
+			i += 1
+	_simpan_solar()
+	_hantar_inventori(id)
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "solar_hapus", "x": spos.x, "y": spos.y, "rosak": damaged})
 
 func _solar_plan_hapus(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

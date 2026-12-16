@@ -821,6 +821,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "solar_bina":
 		_main_kesan_solar_bina(data)
 		return
+	if jenis == "solar_hapus":
+		_main_kesan_solar_hapus(data)
+		return
 	if jenis == "solar_plan":
 		_main_kesan_solar_plan(data)
 		return
@@ -928,6 +931,36 @@ func _main_kesan_solar_plan_hapus(data: Dictionary) -> void:
 		var lr := str(r.get("fail_bangunan_sebenar_tscn"))
 		if lr.contains("SolarModule") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			r.queue_free()
+
+func _main_kesan_solar_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("SolarModule"):
+		if not is_instance_valid(s) or not (s is Node2D):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_solar(s)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			var solar_script = load("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
+			if bahan_script != null and solar_script != null and solar_script.has_method("kos_bina_data"):
+				var kos := []
+				for d in solar_script.kos_bina_data():
+					var ikon = null
+					var ipath := str(d.get("ikon_path", ""))
+					if ipath != "":
+						ikon = load(ipath)
+					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
 
 func _main_kesan_solar_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

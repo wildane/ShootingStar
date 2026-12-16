@@ -194,6 +194,10 @@ func _on_butang_demolish_pressed() -> void:
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Solar Module?", "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
+	# Multiplayer: hantar permintaan ke server; server yang sahkan dan siar perubahan.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		NetworkManager.send({"type": "solar_demolish", "x": global_position.x, "y": global_position.y})
+		return
 	# Pulangkan bahan bina (popup "+N <nama>") sebelum modul dibuang.
 	# Modul solar yang rosak dirobohkan tanpa pulangan bahan langsung.
 	if not REPAIR.rosak(self):
