@@ -1363,13 +1363,31 @@ func _kemas_kini_warna_visual() -> void:
 # ==========================================================
 # PENDERIA & INPUT
 # ==========================================================
+## Hanya pemain TEMPATAN boleh buka/tutup menu dan menetapkan player_dekat.
+## Puppet pemain jauh (MultiplayerWorld set meta local=false dan id_jauh) dan
+## bot ialah CharacterBody2D juga; mereka tidak boleh sentuh menu pemain ini.
+func _pemain_tempatan(body: Node2D) -> bool:
+	if not (body is CharacterBody2D):
+		return false
+	if body.has_meta("dari_server") and bool(body.get_meta("dari_server", false)):
+		return false
+	if body.has_meta("id_jauh"):
+		return false
+	if body.get_meta("local", false):
+		return true
+	# Single player tiada meta local: pemain tunggal dalam kumpulan Player.
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p == body:
+			return true
+	return false
+
 func _on_body_entered(body: Node2D) -> void:
-	if body is CharacterBody2D:
+	if _pemain_tempatan(body):
 		player_dekat = true
 		_kemas_kini_warna_visual()
 
 func _on_body_exited(body: Node2D) -> void:
-	if body is CharacterBody2D:
+	if _pemain_tempatan(body):
 		player_dekat = false
 		_kemas_kini_warna_visual()
 		if menu_ui:
@@ -1386,6 +1404,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if not player_dekat or area_penderia == null:
 		return
+	# Menu hanya untuk pemain tempatan: abaikan input bila bukan dia.
+	if not _pemain_tempatan_ada():
+		return
 	var kawalan := get_viewport().gui_get_hovered_control()
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		return
@@ -1399,6 +1420,13 @@ func _input(event: InputEvent) -> void:
 	sentuhan.pressed = true
 	_on_area_input_event(get_viewport(), sentuhan, 0)
 	get_viewport().set_input_as_handled()
+
+## Ada pemain tempatan berdekatan relau ini (dan dia pemain tempatan sahaja).
+func _pemain_tempatan_ada() -> bool:
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is CharacterBody2D and p.get_meta("local", false) and not p.has_meta("id_jauh"):
+			return true
+	return NetworkManager.aktif == false
 
 func _klik_dalam_kawasan(pos_skrin: Vector2) -> bool:
 	var titik: Vector2 = area_penderia.to_local(get_canvas_transform().affine_inverse() * pos_skrin)
@@ -1416,6 +1444,8 @@ func _klik_dalam_kawasan(pos_skrin: Vector2) -> bool:
 func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -> void:
 	var ada_sentuhan = (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed)
 	if not ada_sentuhan or not player_dekat or not KetukanDunia.pemain_berjalan_kaki(self):
+		return
+	if not _pemain_tempatan_ada():
 		return
 	# Satu tindakan bagi setiap bingkai: event kedua bagi ketukan yang sama ditelan.
 	if not KetukanDunia.mula_tindakan():
