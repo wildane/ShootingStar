@@ -67,6 +67,17 @@ const SELA_KLIK_MINE := 1.0
 ## Keluasan base: dinding kiri x~89, kanan x~191, y ~144..344.
 const JALAN_BASE_A := Vector2(120.0, 270.0)
 const JALAN_BASE_B := Vector2(160.0, 270.0)
+## Titik berdiri dekat smelter base (SmelterNeutral di Y_Sort_Container).
+const TITIK_SMELTER := Vector2(165.0, 250.0)
+
+## Craft Steel di smelter: 10 unit, jangan ambil output (untuk pemain).
+const SASARAN_STEEL := 10
+const ID_BESI := "item_0001"
+const ID_AIS := "item_0002"
+const ID_STEEL := "item_0009"
+const RESIPI_STEEL := 0
+const BESI_PER_STEEL := 3
+const AIS_PER_STEEL := 1
 
 const KUNCI_WASD := [KEY_W, KEY_A, KEY_S, KEY_D]
 
@@ -286,6 +297,7 @@ func _sedia_pemain() -> void:
 	_log("Pemain dijumpai di (%.0f, %.0f) state=%s" % [
 		_pemain.global_position.x, _pemain.global_position.y, _nama_state()])
 	_cari_gate()
+	_cari_smelter()
 
 func _cari_gate() -> void:
 	_gate = null
@@ -297,6 +309,27 @@ func _cari_gate() -> void:
 		_gate = _level.get_node_or_null("Y_Sort_Container/Doorway") as Node2D
 	if _gate != null:
 		_log("Gate dijumpai di (%.0f, %.0f)" % [_gate.global_position.x, _gate.global_position.y])
+
+var _smelter: Node2D = null
+var _steel_siap := 0
+
+func _cari_smelter() -> void:
+	_smelter = null
+	if _level != null:
+		_smelter = _level.get_node_or_null("Y_Sort_Container/SmelterNeutral") as Node2D
+	if _smelter != null:
+		_log("Smelter dijumpai di (%.0f, %.0f)" % [_smelter.global_position.x, _smelter.global_position.y])
+
+func _kira_inventori(id_item: String) -> int:
+	for e in NetworkManager.inventori_tersimpan:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		if str(e.get("id", "")) == id_item:
+			return int(e.get("kuantiti", 0))
+	return 0
+
+func _cukup_bahan_10() -> bool:
+	return _kira_inventori(ID_BESI) >= BESI_PER_STEEL * SASARAN_STEEL and _kira_inventori(ID_AIS) >= AIS_PER_STEEL * SASARAN_STEEL
 
 # ==========================================================
 # RAYCAST HALANGAN (DUNIA FIZIK)
@@ -805,6 +838,20 @@ func _kitaran() -> void:
 ## sisi angkasa dan klik gate untuk masuk base semula, kemudian jalan-jalan
 ## sekejap dalam base.
 func _pusingan_base() -> void:
+	# Jika sasaran 10 Steel belum siap, semak bahan dulu.
+	if _steel_siap < SASARAN_STEEL:
+		var besi := _kira_inventori(ID_BESI)
+		var ais := _kira_inventori(ID_AIS)
+		var perlu := SASARAN_STEEL - _steel_siap
+		_log("Status Steel: siap=%d/%d bahan besi=%d/%d ais=%d/%d" % [_steel_siap, SASARAN_STEEL, besi, BESI_PER_STEEL * perlu, ais, AIS_PER_STEEL * perlu])
+		if besi >= BESI_PER_STEEL * perlu and ais >= AIS_PER_STEEL * perlu:
+			await _craft_steel_di_base()
+			if _steel_siap >= SASARAN_STEEL:
+				_log("Sasaran 10 Steel selesai. Teruskan kitaran biasa (tanpa ambil output).")
+			await _jalan_jalan_base()
+			return
+		_log("Bahan belum cukup untuk %d Steel; keluar ke angkasa untuk mine meteorit" % perlu)
+
 	_log("Pusingan base: keluar melalui gate")
 	await _pergi_dan_guna_gate(true)
 	if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
@@ -819,6 +866,17 @@ func _pusingan_base() -> void:
 			_nama_state(), _pemain.global_position.x, _pemain.global_position.y])
 		await _tunggu(1.0)
 		return
+	# Selepas balik base, cuba craft jika bahan sudah cukup.
+	if _steel_siap < SASARAN_STEEL:
+		var besi2 := _kira_inventori(ID_BESI)
+		var ais2 := _kira_inventori(ID_AIS)
+		var perlu2 := SASARAN_STEEL - _steel_siap
+		_log("Balik base. Semak bahan: besi=%d/%d ais=%d/%d" % [besi2, BESI_PER_STEEL * perlu2, ais2, AIS_PER_STEEL * perlu2])
+		if besi2 >= BESI_PER_STEEL * perlu2 and ais2 >= AIS_PER_STEEL * perlu2:
+			_log("Cukup bahan %d Steel. Pergi ke smelter." % perlu2)
+			await _craft_steel_di_base()
+		else:
+			_log("Bahan belum cukup; akan mine lagi pusingan seterusnya.")
 	await _jalan_jalan_base()
 
 func _di_base() -> bool:
@@ -838,7 +896,24 @@ func _pusingan_angkasa() -> void:
 func _mine_di_angkasa() -> void:
 	var mula := Time.get_ticks_msec()
 	var dikira := 0
-	while dikira < MET_MINE_PERLAWATAN and Time.get_ticks_msec() - mula < int(TEMPOH_LAWATAN * 1000.0):
+	var sasaran := MET_MINE_PERLAWATAN
+	var tempoh := TEMPOH_LAWATAN
+	# Bila bahan Steel belum cukup, mine lebih lama untuk kumpul bahan.
+	if _steel_siap < SASARAN_STEEL:
+		var perlu := SASARAN_STEEL - _steel_siap
+		var besi := _kira_inventori(ID_BESI)
+		var ais := _kira_inventori(ID_AIS)
+		if besi < BESI_PER_STEEL * perlu or ais < AIS_PER_STEEL * perlu:
+			sasaran = 8
+			tempoh = 60.0
+			_log("Perlu bahan Steel: mine sehingga cukup (sasaran lawatan %d meteorit)" % sasaran)
+	while dikira < sasaran and Time.get_ticks_msec() - mula < int(tempoh * 1000.0):
+		# Henti awal jika bahan sudah cukup.
+		if _steel_siap < SASARAN_STEEL:
+			var perlu2 := SASARAN_STEEL - _steel_siap
+			if _kira_inventori(ID_BESI) >= BESI_PER_STEEL * perlu2 and _kira_inventori(ID_AIS) >= AIS_PER_STEEL * perlu2:
+				_log("Cukup bahan %d Steel (besi=%d ais=%d); balik ke base" % [perlu2, _kira_inventori(ID_BESI), _kira_inventori(ID_AIS)])
+				break
 		var id_met := _cari_meteorit(false)
 		if id_met == "":
 			_log("Tiada meteorit dekat gate; tunggu spawner")
@@ -963,6 +1038,68 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		_log("Klik gate tiada kesan (%s); posisi masih (%.0f, %.0f)" % [
 			label, _pemain.global_position.x, _pemain.global_position.y])
 	await _tunggu(0.4)
+
+func _smelter_sedang() -> bool:
+	var k = NetworkManager.smelter_tersimpan
+	return typeof(k) == TYPE_DICTIONARY and bool(k.get("sedang", false))
+
+func _tunggu_smelter_siap(minta: int) -> void:
+	var akhir := Time.get_ticks_msec() + int((maxi(minta, 1) * 8 + 20) * 1000)
+	while Time.get_ticks_msec() < akhir:
+		if NetworkManager.socket == null:
+			return
+		var k = NetworkManager.smelter_tersimpan
+		if typeof(k) == TYPE_DICTIONARY and not bool(k.get("sedang", false)):
+			return
+		await _tunggu(0.5)
+	_log("Amaran: tunggu smelter tamat masa")
+
+func _craft_steel_di_base() -> void:
+	if _steel_siap >= SASARAN_STEEL:
+		return
+	if not is_instance_valid(_smelter):
+		_cari_smelter()
+	if _smelter == null:
+		_log("Smelter tidak dijumpai; langkau craft")
+		return
+	# Tunggu giliran jika smelter sedang dipakai.
+	if _smelter_sedang():
+		_log("Smelter sedang sibuk; tunggu siap")
+		await _tunggu_smelter_siap(SASARAN_STEEL)
+	var besi := _kira_inventori(ID_BESI)
+	var ais := _kira_inventori(ID_AIS)
+	var boleh := mini(int(floor(float(besi) / float(BESI_PER_STEEL))), int(floor(float(ais) / float(AIS_PER_STEEL))))
+	var perlu := SASARAN_STEEL - _steel_siap
+	var minta := mini(perlu, boleh)
+	if minta <= 0:
+		_log("Bahan tak cukup untuk Steel (besi=%d/%d ais=%d/%d)" % [besi, BESI_PER_STEEL * perlu, ais, AIS_PER_STEEL * perlu])
+		return
+	_log("Cukup bahan untuk craft Steel: besi=%d ais=%d (perlukan %d besi + %d ais untuk %d Steel)" % [besi, ais, BESI_PER_STEEL * minta, AIS_PER_STEEL * minta, minta])
+	var titik: Vector2 = _smelter.global_position + Vector2(0.0, 18.0)
+	_log("Jalan ke smelter (%.0f, %.0f) untuk craft %d Steel" % [titik.x, titik.y, minta])
+	await _jalan_ke(titik, 10.0, 12.0, "smelter")
+	_lepas_semua_wasd()
+	await _tunggu(0.3)
+	# Hantar aksi server (smelter base dikongsi). Jangan ambil output.
+	NetworkManager.smelter_aksi({"aksi": "pilih_resipi", "resipi": RESIPI_STEEL, "kuantiti": minta})
+	await _tunggu(0.2)
+	NetworkManager.smelter_aksi({"aksi": "craft", "resipi": RESIPI_STEEL, "kuantiti": minta})
+	_log("Craft %d Steel dihantar ke server (smelter_aksi). Tunggu siap..." % minta)
+	# Tunggu server mula proses.
+	var mula_tunggu := Time.get_ticks_msec() + 4000
+	while Time.get_ticks_msec() < mula_tunggu and not _smelter_sedang():
+		await _tunggu(0.2)
+	# Jika masih tak mula, mungkin bahan/server tolak; semak sekali lagi.
+	if not _smelter_sedang():
+		var k = NetworkManager.smelter_tersimpan
+		_log("Smelter belum mula craft (keadaan=%s). Semak bahan/inventori." % str(k))
+		# Jangan gelung tanpa had; cuba lagi nanti bila bahan cukup.
+		return
+	await _tunggu_smelter_siap(minta)
+	_steel_siap += minta
+	_log("Siap craft %d Steel (jumlah sasaran siap dihantar: %d/%d). TAK ambil output; biar dalam kotak output untuk pemain." % [minta, _steel_siap, SASARAN_STEEL])
+	# Pastikan tiada aksi ambil dihantar.
+	await _tunggu(0.5)
 
 ## Jalan-jalan sekejap dalam base dengan WASD, kemudian kembali dekat gate.
 func _jalan_jalan_base() -> void:
