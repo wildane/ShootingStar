@@ -15,6 +15,7 @@ const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const InverterActualRef := preload("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
 const SolarActualRef := preload("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
+const PowerGrid := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
@@ -1253,10 +1254,27 @@ func _muat_solar() -> void:
 	f.close()
 	if typeof(data) != TYPE_ARRAY:
 		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var scene := load("res://scene/level_3/build_system/SolarModule/SolarModuleActual.tscn") as PackedScene
 	for e in data:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
-		_solar.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0)), "hp": int(e.get("hp", 2))})
+		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		var hp_val := int(e.get("hp", 2))
+		_solar.append({"x": pos.x, "y": pos.y, "hp": hp_val})
+		if scene == null or induk == null:
+			continue
+		var solar := scene.instantiate() as Node2D
+		induk.add_child(solar)
+		solar.global_position = pos
+		solar.set_meta("server_spawned", true)
+		solar.set_meta("hp_serangan", hp_val)
+		var hpmax := hp_val
+		if hpmax < 1:
+			hpmax = 2
+		solar.set_meta("hp_sasaran_maks", hpmax)
 	print("[Server] %d solar dimuatkan" % _solar.size())
 
 func _simpan_solar() -> void:
@@ -1400,6 +1418,8 @@ func _solar_demolish(id: int, data: Dictionary) -> void:
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
 			_hantar(cid, {"type": "kesan", "kesan": "solar_hapus", "x": spos.x, "y": spos.y, "rosak": damaged})
+	PowerGrid.tanda_kotor_semua("solar_demolish")
+	_hantar_power()
 
 func _solar_plan_hapus(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1479,6 +1499,8 @@ func _solar_bina(id: int, data: Dictionary) -> void:
 	_simpan_solar_plan()
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "solar_plan_hapus", "x": pos.x, "y": pos.y})
+	PowerGrid.tanda_kotor_semua("solar_bina")
+	_hantar_power()
 
 func _inverter_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
