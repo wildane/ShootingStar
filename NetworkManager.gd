@@ -80,6 +80,8 @@ var smelter_tersimpan: Dictionary = {}
 var vital_tersimpan: Dictionary = {}
 var grid_tersimpan: Dictionary = {}
 var power_tersimpan: Dictionary = {}
+## Cache inverter sedia ada (untuk klien yang join lewat / sebelum MultiplayerWorld siap).
+var inverter_tersimpan: Array = []
 ## Cache plan inverter (untuk klien yang join lewat / sebelum MultiplayerWorld siap).
 var plan_tersimpan: Array = []
 ## Cache solar panel (untuk klien yang join lewat).
@@ -136,6 +138,7 @@ func putuskan() -> void:
 	vital_tersimpan = {}
 	grid_tersimpan = {}
 	power_tersimpan = {}
+	inverter_tersimpan = []
 	plan_tersimpan = []
 	solar_tersimpan = []
 	solar_plan_tersimpan = []
@@ -234,6 +237,12 @@ func _process(_delta):
 				grid_tersimpan = {}
 				if data.has("grid") and typeof(data["grid"]) == TYPE_DICTIONARY:
 					grid_tersimpan = data["grid"]
+				# Reset cache plan/solar/inverter supaya snapshot server semasa join
+				# menjadi sumber kebenaran (elak entri lama tersangkut).
+				inverter_tersimpan = []
+				plan_tersimpan = []
+				solar_tersimpan = []
+				solar_plan_tersimpan = []
 				inventori_tersimpan = []
 				inventori_dari_init = false
 				if data.has("inventori") and typeof(data["inventori"]) == TYPE_ARRAY:
@@ -267,10 +276,11 @@ func _process(_delta):
 						else:
 							_i += 1
 				elif _k == "solar_bina":
-					var _sp := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _sp := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0)), "hp": int(data.get("hp", 2))}
 					var _dup2 := false
 					for _e2 in solar_tersimpan:
 						if abs(float(_e2.get("x", 0.0)) - float(_sp["x"])) <= 8.0 and abs(float(_e2.get("y", 0.0)) - float(_sp["y"])) <= 8.0:
+							_e2["hp"] = _sp["hp"]
 							_dup2 = true
 							break
 					if not _dup2:
@@ -300,6 +310,39 @@ func _process(_delta):
 							solar_tersimpan.remove_at(_i3)
 						else:
 							_i3 += 1
+				elif _k == "inverter_bina":
+					var _ib := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0)), "hp": int(data.get("hp", 5))}
+					var _dup4 := false
+					for _e4 in inverter_tersimpan:
+						if abs(float(_e4.get("x", 0.0)) - float(_ib["x"])) <= 8.0 and abs(float(_e4.get("y", 0.0)) - float(_ib["y"])) <= 8.0:
+							_dup4 = true
+							break
+					if not _dup4:
+						inverter_tersimpan.append(_ib)
+					# Inverter yang berjaya dibina bukan lagi plan.
+					var _ii := 0
+					while _ii < plan_tersimpan.size():
+						if abs(float(plan_tersimpan[_ii].get("x", 0.0)) - float(_ib["x"])) <= 8.0 and abs(float(plan_tersimpan[_ii].get("y", 0.0)) - float(_ib["y"])) <= 8.0:
+							plan_tersimpan.remove_at(_ii)
+						else:
+							_ii += 1
+				elif _k == "inverter_hapus":
+					var _ih := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _i4 := 0
+					while _i4 < inverter_tersimpan.size():
+						if abs(float(inverter_tersimpan[_i4].get("x", 0.0)) - float(_ih["x"])) <= 8.0 and abs(float(inverter_tersimpan[_i4].get("y", 0.0)) - float(_ih["y"])) <= 8.0:
+							inverter_tersimpan.remove_at(_i4)
+						else:
+							_i4 += 1
+				# Solar bina juga padam plan di posisi sama (snapshot boleh sampai ikut urutan lain).
+				if _k == "solar_bina":
+					var _sbp := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _is := 0
+					while _is < solar_plan_tersimpan.size():
+						if abs(float(solar_plan_tersimpan[_is].get("x", 0.0)) - float(_sbp["x"])) <= 8.0 and abs(float(solar_plan_tersimpan[_is].get("y", 0.0)) - float(_sbp["y"])) <= 8.0:
+							solar_plan_tersimpan.remove_at(_is)
+						else:
+							_is += 1
 				kesan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)

@@ -81,13 +81,16 @@ func _ready() -> void:
 	NetworkManager.grid_update.connect(_on_grid_update)
 	NetworkManager.power_update.connect(_on_power_update)
 	NetworkManager.ralat_server.connect(_on_ralat_server)
-	# Pulih plan inverter yang mungkin tiba sebelum MultiplayerWorld sedia.
-	for _pp in NetworkManager.plan_tersimpan:
-		_main_kesan_inverter_plan({"x": float(_pp.get("x", 0.0)), "y": float(_pp.get("y", 0.0))})
-	for _sp in NetworkManager.solar_tersimpan:
-		_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0))})
-	for _spl in NetworkManager.solar_plan_tersimpan:
-		_main_kesan_solar_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
+	# Reset registry kuasa klien supaya nod lama (termasuk queued) tidak kekal.
+	var _pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+	if _pg != null and _pg.has_method("reset"):
+		_pg.reset()
+	# Jika init sudah tiba sebelum _ready, bersihkan ghost lama dulu, kemudian
+	# replay cache (cache sudah berisi snapshot server jika sempat diterima).
+	if bool(NetworkManager.get("init_diterima")):
+		_bersihkan_state_server_klien()
+	# Pulih cache yang mungkin sudah tiba sebelum MultiplayerWorld sedia.
+	_replay_cache_server()
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -881,9 +884,11 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 
 func _main_kesan_inverter_plan(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-	# Elak duplikasi.
+	# Elak duplikasi (termasuk nod yang sedang queue_free).
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
-		if is_instance_valid(r) and r is Node2D and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			return
 	var preview_scene := load("res://scene/level_3/build_system/PowerInverter/PowerInverterPreview.tscn") as PackedScene
 	if preview_scene == null:
@@ -906,7 +911,9 @@ func _main_kesan_inverter_plan(data: Dictionary) -> void:
 func _main_kesan_solar_plan(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
-		if is_instance_valid(r) and r is Node2D and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			var lr := str(r.get("fail_bangunan_sebenar_tscn"))
 			if lr.contains("SolarModule"):
 				return
@@ -931,7 +938,7 @@ func _main_kesan_solar_plan(data: Dictionary) -> void:
 func _main_kesan_solar_plan_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
-		if not is_instance_valid(r) or not (r is Node2D):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
 			continue
 		var lr := str(r.get("fail_bangunan_sebenar_tscn"))
 		if lr.contains("SolarModule") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
@@ -1044,7 +1051,9 @@ func _main_kesan_solar_bina(data: Dictionary) -> void:
 func _main_kesan_inverter_plan_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
-		if is_instance_valid(r) and r is Node2D and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			r.queue_free()
 
 func _main_kesan_inverter_hp(data: Dictionary) -> void:
@@ -1536,6 +1545,9 @@ func _on_inventori_berubah() -> void:
 
 func _on_init_diterima(data) -> void:
 	_init_diterima = true
+	# Join/reconnect: buang nod/plan server-lama pada klien supaya snapshot
+	# server yang seterusnya jadi sumber kebenaran (elak ghost).
+	_bersihkan_state_server_klien()
 	if not NetworkManager.inventori_dari_init and typeof(data) == TYPE_DICTIONARY and data.has("inventori"):
 		NetworkManager.inventori_dari_init = true
 	# Selaraskan semula flag apabila init tiba (termasuk login semula): beg
@@ -1737,3 +1749,42 @@ func _on_terputus() -> void:
 		if kapal != null and is_instance_valid(kapal):
 			kapal.queue_free()
 	_kapal_jauh.clear()
+
+func _replay_cache_server() -> void:
+	# Replay cache terkini (snapshot server yang sudah diproses NetworkManager).
+	for _ib in NetworkManager.inverter_tersimpan:
+		_main_kesan_inverter_bina({"x": float(_ib.get("x", 0.0)), "y": float(_ib.get("y", 0.0))})
+	for _pp in NetworkManager.plan_tersimpan:
+		_main_kesan_inverter_plan({"x": float(_pp.get("x", 0.0)), "y": float(_pp.get("y", 0.0))})
+	for _sp in NetworkManager.solar_tersimpan:
+		_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0)), "hp": int(_sp.get("hp", 2))})
+	for _spl in NetworkManager.solar_plan_tersimpan:
+		_main_kesan_solar_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
+
+func _bersihkan_state_server_klien() -> void:
+	# Buang plan hijau inverter/solar yang mungkin tersangkut dari sesi/join lama.
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D):
+			continue
+		var laluan_r := str(r.get("fail_bangunan_sebenar_tscn"))
+		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule"):
+			r.queue_free()
+	# Buang inverter/solar yang pernah dispawn oleh server (akan diganti oleh snapshot).
+	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+	for s in get_tree().get_nodes_in_group("SolarModule"):
+		if not is_instance_valid(s) or not (s is Node2D):
+			continue
+		if bool(s.get_meta("server_spawned", false)):
+			if pg != null:
+				pg.nyahdaftar_solar(s)
+			s.queue_free()
+	for inv in get_tree().get_nodes_in_group("PowerInverter"):
+		if not is_instance_valid(inv) or not (inv is Node2D):
+			continue
+		if bool(inv.get_meta("server_spawned", false)):
+			if pg != null:
+				pg.nyahdaftar_inverter(inv)
+			inv.queue_free()
+	# Reset registry kuasa supaya nod lama tidak dikira.
+	if pg != null and pg.has_method("reset"):
+		pg.reset()
