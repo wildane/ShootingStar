@@ -86,6 +86,8 @@ func _ready() -> void:
 		_main_kesan_inverter_plan({"x": float(_pp.get("x", 0.0)), "y": float(_pp.get("y", 0.0))})
 	for _sp in NetworkManager.solar_tersimpan:
 		_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0))})
+	for _spl in NetworkManager.solar_plan_tersimpan:
+		_main_kesan_solar_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -819,6 +821,12 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "solar_bina":
 		_main_kesan_solar_bina(data)
 		return
+	if jenis == "solar_plan":
+		_main_kesan_solar_plan(data)
+		return
+	if jenis == "solar_plan_hapus":
+		_main_kesan_solar_plan_hapus(data)
+		return
 	if jenis == "inverter_hp":
 		_main_kesan_inverter_hp(data)
 		return
@@ -886,6 +894,32 @@ func _main_kesan_inverter_plan(data: Dictionary) -> void:
 			ok = bool(r.call("mulakan", false, false))
 	if not ok:
 		preview.queue_free()
+
+func _main_kesan_solar_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if is_instance_valid(r) and r is Node2D and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			var lr := str(r.get("fail_bangunan_sebenar_tscn"))
+			if lr.contains("SolarModule"):
+				return
+	var preview_scene := load("res://scene/level_3/build_system/SolarModule/SolarModulePreview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+
+func _main_kesan_solar_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D):
+			continue
+		var lr := str(r.get("fail_bangunan_sebenar_tscn"))
+		if lr.contains("SolarModule") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
 
 func _main_kesan_solar_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

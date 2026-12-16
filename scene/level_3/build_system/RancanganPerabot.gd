@@ -132,6 +132,8 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 		var laluan := "" if v == null else str(v)
 		if laluan.contains("PowerInverter"):
 			NetworkManager.send({"type": "inverter_plan", "x": p.global_position.x, "y": p.global_position.y})
+		if laluan.contains("SolarModule"):
+			NetworkManager.send({"type": "solar_plan", "x": p.global_position.x, "y": p.global_position.y})
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -650,6 +652,8 @@ func _batal_rancangan() -> void:
 			var laluan := "" if v == null else str(v)
 			if laluan.contains("PowerInverter"):
 				NetworkManager.send({"type": "inverter_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
+			if laluan.contains("SolarModule"):
+				NetworkManager.send({"type": "solar_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 		p.remove_from_group(KUMPULAN_RANCANGAN)
 		p.queue_free()
 

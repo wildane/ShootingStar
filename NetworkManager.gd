@@ -84,6 +84,8 @@ var power_tersimpan: Dictionary = {}
 var plan_tersimpan: Array = []
 ## Cache solar panel (untuk klien yang join lewat).
 var solar_tersimpan: Array = []
+## Cache plan solar.
+var solar_plan_tersimpan: Array = []
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
@@ -136,6 +138,7 @@ func putuskan() -> void:
 	power_tersimpan = {}
 	plan_tersimpan = []
 	solar_tersimpan = []
+	solar_plan_tersimpan = []
 	_reset_penanda_sesi()
 
 func send(data: Dictionary) -> void:
@@ -272,6 +275,23 @@ func _process(_delta):
 							break
 					if not _dup2:
 						solar_tersimpan.append(_sp)
+				elif _k == "solar_plan":
+					var _pp2 := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _dup3 := false
+					for _e3 in solar_plan_tersimpan:
+						if abs(float(_e3.get("x", 0.0)) - float(_pp2["x"])) <= 8.0 and abs(float(_e3.get("y", 0.0)) - float(_pp2["y"])) <= 8.0:
+							_dup3 = true
+							break
+					if not _dup3:
+						solar_plan_tersimpan.append(_pp2)
+				elif _k == "solar_plan_hapus":
+					var _hp2 := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _i2 := 0
+					while _i2 < solar_plan_tersimpan.size():
+						if abs(float(solar_plan_tersimpan[_i2].get("x", 0.0)) - float(_hp2["x"])) <= 8.0 and abs(float(solar_plan_tersimpan[_i2].get("y", 0.0)) - float(_hp2["y"])) <= 8.0:
+							solar_plan_tersimpan.remove_at(_i2)
+						else:
+							_i2 += 1
 				kesan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)
