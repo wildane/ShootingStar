@@ -331,13 +331,21 @@ func _pergi_dan_guna_gate() -> void:
 		return
 	_lepas_semua_wasd()
 	await get_tree().physics_frame
-	await get_tree().physics_frame
 	var pos_sebelum: Vector2 = _pemain.global_position
-	# Klik badan pintu (pusat sprite 8 px di atas posisi nod pintu).
+	# Klik badan pintu (pusat sprite 8 px di atas posisi nod pintu). Cubaan
+	# berulang sehingga berhasil; player_in_range (body_entered) kadang
+	# tercetus lewat beberapa bingkai selepas pemain tiba.
 	var pusat_klik: Vector2 = _gate.global_position + Vector2(0.0, -8.0)
-	await _klik_dunia(pusat_klik)
-	await _tunggu(0.3)
-	if _pemain.global_position.distance_to(pos_sebelum) > 40.0:
+	var akhir := Time.get_ticks_msec() + 4000
+	var berjaya := false
+	while Time.get_ticks_msec() < akhir:
+		await _klik_dunia(pusat_klik)
+		await _tunggu(0.25)
+		if _pemain.global_position.distance_to(pos_sebelum) > 40.0:
+			berjaya = true
+			break
+		await get_tree().physics_frame
+	if berjaya:
 		_log("GATE digunakan: (%.0f, %.0f) -> (%.0f, %.0f) state=%s" % [
 			pos_sebelum.x, pos_sebelum.y, _pemain.global_position.x, _pemain.global_position.y,
 			_nama_state()])
