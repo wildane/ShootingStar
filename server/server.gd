@@ -71,6 +71,9 @@ var _vital_klien: Dictionary = {}
 var _vital_kotor := false
 var _masa_simpan_vital := 0.0
 var _masa_vital := 0.0
+var _grid_kotor := false
+var _masa_grid := 0.0
+var _dummy_pemain: Node2D = null
 
 func _ready() -> void:
 	var port := PORT_LALAI
@@ -108,6 +111,7 @@ func _ready() -> void:
 	_dunia = scene_dunia.instantiate()
 	_dunia.name = "Dunia"
 	add_child(_dunia)
+	_muat_grid()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
@@ -159,6 +163,9 @@ func _process(delta: float) -> void:
 				if str(klien.get("email", "")) != "":
 					klien["siap"] = true
 					var init := {"type": "init", "id": str(id), "seed": _seed_dunia}
+					var grid_init2 := _grid_nod()
+					if grid_init2 != null:
+						init["grid"] = grid_init2.call("dapatkan_data_save")
 					var email := str(klien.get("email", ""))
 					if _lokasi_klien.has(email):
 						init["pos_tersimpan"] = _lokasi_klien[email]
@@ -173,6 +180,9 @@ func _process(delta: float) -> void:
 					_hantar(id, _data_dunia())
 					_hantar_world()
 					_hantar_smelter_kepada(id)
+					var grid_init := _grid_nod()
+					if grid_init != null:
+						_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
 				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
 					ws.close(1008, "Valid email required")
 					_buang_klien(id, "tiada email")
@@ -212,6 +222,84 @@ func _process(delta: float) -> void:
 	if _vital_kotor and _masa_simpan_vital >= SELANG_SIMPAN_VITAL:
 		_masa_simpan_vital = 0.0
 		_simpan_vital()
+
+	# Grid binaan: pacu pembinaan/nyahbina/baiki ikut pemain terdekat, dan
+	# siar state bila berubah.
+	var grid_pacu := _grid_nod()
+	if grid_pacu != null and not _klien.is_empty():
+		# Pilih klien yang paling dekat dengan mana-mana rancangan/tanda.
+		var pending: Array = []
+		var rancang = grid_pacu.get("_rancang")
+		if typeof(rancang) == TYPE_DICTIONARY:
+			for g in rancang.keys():
+				pending.append(g)
+		var padam = grid_pacu.get("_padam_tanda")
+		if typeof(padam) == TYPE_DICTIONARY:
+			for g in padam.keys():
+				pending.append(g)
+		var baiki = grid_pacu.get("_baiki_tanda")
+		if typeof(baiki) == TYPE_DICTIONARY:
+			for g in baiki.keys():
+				pending.append(g)
+		var pilih_id := -1
+		var pilih_pos := Vector2.ZERO
+		var pilih_email := ""
+		var best := INF
+		for id in _klien.keys():
+			if not _klien[id].get("siap", false):
+				continue
+			var pos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+			var dmin := INF
+			for g in pending:
+				var gc: Vector2 = grid_pacu.to_global(grid_pacu.call("_tengah_sel", g))
+				dmin = minf(dmin, pos.distance_to(gc))
+			if pending.is_empty():
+				dmin = 0.0
+			if dmin < best:
+				best = dmin
+				pilih_id = int(id)
+				pilih_pos = pos
+				pilih_email = str(_klien[id].get("email", ""))
+		if pilih_id == -1:
+			for id in _klien.keys():
+				if _klien[id].get("siap", false):
+					pilih_id = int(id)
+					pilih_pos = _klien[id].get("pos", Vector2.ZERO)
+					pilih_email = str(_klien[id].get("email", ""))
+					break
+		if pilih_id != -1:
+			var inv := get_node_or_null("/root/InventoryManager")
+			if inv != null and SkripNetwork.email_sah(pilih_email):
+				inv.set("senarai_barang", _konteks_inventori_email(pilih_email).duplicate(true))
+				inv.set("_memulihkan", true)
+			if _dummy_pemain == null or not is_instance_valid(_dummy_pemain):
+				_dummy_pemain = Node2D.new()
+				_dummy_pemain.add_to_group("Player")
+				if _dunia != null and is_instance_valid(_dunia):
+					_dunia.add_child(_dummy_pemain)
+			if is_instance_valid(_dummy_pemain):
+				_dummy_pemain.global_position = pilih_pos
+			grid_pacu.call("_kemas_kini_pembinaan", delta, pilih_pos)
+			grid_pacu.call("_kemas_kini_nyahbina", delta, pilih_pos)
+			grid_pacu.call("_kemas_kini_baiki", delta, pilih_pos)
+			_grid_kotor = true
+			if inv != null and SkripNetwork.email_sah(pilih_email):
+				var senarai: Variant = inv.get("senarai_barang")
+				_inventori_klien[pilih_email] = senarai.duplicate(true) if typeof(senarai) == TYPE_ARRAY else _inventori_klien.get(pilih_email, [])
+				_inventori_kotor = true
+				_simpan_inventori()
+				for id2 in _klien.keys():
+					if str(_klien[id2].get("email", "")) == pilih_email and _klien[id2].get("siap", false):
+						_hantar_inventori(id2)
+			if inv != null:
+				inv.set("_memulihkan", false)
+
+	_masa_grid += delta
+	if _grid_kotor and _masa_grid >= 0.2:
+		_masa_grid = 0.0
+		_grid_kotor = false
+		_hantar_grid_semua()
+		_simpan_grid()
 
 func _mesej_masuk(id: int, teks: String) -> void:
 	var data = JSON.parse_string(teks)
@@ -312,6 +400,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_vital_aksi(id, data)
 		"vital_respawn":
 			_vital_respawn(id, data)
+		"build_tap":
+			_build_tap(id, data)
+		"build_cancel_padam":
+			_build_cancel_padam(id)
+		"build_cancel_rancang":
+			_build_cancel_rancang(id)
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -864,6 +958,7 @@ const SMELTER_RESIPI: Array = [
 	},
 ]
 const FAIL_SMELTER := "user://smelter_base.json"
+const FAIL_GRID := "user://grid_binaan.json"
 
 func _smelter_kosong() -> Dictionary:
 	return {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": []}
@@ -917,6 +1012,39 @@ func _muat_smelter() -> void:
 				for k in data.keys():
 					_smelter[k] = data[k]
 	_smelter_bersihkan()
+
+func _grid_nod() -> Node:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return null
+	return _dunia.get_node_or_null("BuildGrid")
+
+func _muat_grid() -> void:
+	var grid := _grid_nod()
+	if grid == null:
+		return
+	if not FileAccess.file_exists(FAIL_GRID):
+		return
+	var f := FileAccess.open(FAIL_GRID, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	grid.call("muat_data_save", data)
+	print("[Server] Grid binaan dimuatkan")
+
+func _simpan_grid() -> void:
+	_grid_kotor = false
+	var grid := _grid_nod()
+	if grid == null:
+		return
+	var data = grid.call("dapatkan_data_save")
+	var f := FileAccess.open(FAIL_GRID, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
 
 func _simpan_smelter() -> void:
 	var data := _smelter.duplicate(true)
@@ -1503,12 +1631,120 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 		return
 	_hantar_smelter_kepada(id)
 
+## Sediakan InventoryManager tempatan dengan inventori pemain email ini,
+## supaya BuildGrid (BahanBinaan) boleh semak/tolak bahan seperti single player.
+func _grid_sediakan_inventori(email: String) -> Node:
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return null
+	if SkripNetwork.email_sah(email):
+		inv.set("senarai_barang", _konteks_inventori_email(email).duplicate(true))
+		inv.set("_memulihkan", true)
+	return inv
+
+func _grid_simpan_inventori(email: String, inv: Node, id_klien: int) -> void:
+	if inv == null or not SkripNetwork.email_sah(email):
+		return
+	var senarai: Variant = inv.get("senarai_barang")
+	_inventori_klien[email] = senarai.duplicate(true) if typeof(senarai) == TYPE_ARRAY else _inventori_klien.get(email, [])
+	_inventori_kotor = true
+	_simpan_inventori()
+	_hantar_inventori(id_klien)
+
+func _build_tap(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var grid := _grid_nod()
+	if grid == null:
+		return
+	var jenis := int(data.get("jenis", 0))
+	var g := Vector2i(int(data.get("x", 0)), int(data.get("y", 0)))
+	var inv := _grid_sediakan_inventori(email)
+	if _dummy_pemain == null or not is_instance_valid(_dummy_pemain):
+		_dummy_pemain = Node2D.new()
+		_dummy_pemain.add_to_group("Player")
+		if _dunia != null and is_instance_valid(_dunia):
+			_dunia.add_child(_dummy_pemain)
+	if _klien.has(id):
+		_dummy_pemain.global_position = _klien[id].get("pos", Vector2.ZERO)
+	grid.set("_mod", jenis)
+	grid.set("mod_aktif", true)
+	var ok := bool(grid.call("letak", g))
+	grid.set("_mod", -1)
+	grid.set("mod_aktif", false)
+	_grid_simpan_inventori(email, inv, id)
+	if inv != null:
+		inv.set("_memulihkan", false)
+	if ok:
+		_grid_kotor = true
+		_hantar_grid_semua()
+		_simpan_grid()
+
+func _build_cancel_padam(id: int) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var grid := _grid_nod()
+	if grid == null:
+		return
+	var inv := _grid_sediakan_inventori(email)
+	if _klien.has(id) and (_dummy_pemain == null or not is_instance_valid(_dummy_pemain)):
+		_dummy_pemain = Node2D.new()
+		_dummy_pemain.add_to_group("Player")
+		if _dunia != null and is_instance_valid(_dunia):
+			_dunia.add_child(_dummy_pemain)
+	if _klien.has(id) and is_instance_valid(_dummy_pemain):
+		_dummy_pemain.global_position = _klien[id].get("pos", Vector2.ZERO)
+	var ok := bool(grid.call("batal_semua_padam"))
+	_grid_simpan_inventori(email, inv, id)
+	if inv != null:
+		inv.set("_memulihkan", false)
+	if ok:
+		_grid_kotor = true
+		_hantar_grid_semua()
+		_simpan_grid()
+
+func _build_cancel_rancang(id: int) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var grid := _grid_nod()
+	if grid == null:
+		return
+	var inv := _grid_sediakan_inventori(email)
+	if _klien.has(id) and (_dummy_pemain == null or not is_instance_valid(_dummy_pemain)):
+		_dummy_pemain = Node2D.new()
+		_dummy_pemain.add_to_group("Player")
+		if _dunia != null and is_instance_valid(_dunia):
+			_dunia.add_child(_dummy_pemain)
+	if _klien.has(id) and is_instance_valid(_dummy_pemain):
+		_dummy_pemain.global_position = _klien[id].get("pos", Vector2.ZERO)
+	var ok := bool(grid.call("batal_semua_rancang"))
+	_grid_simpan_inventori(email, inv, id)
+	if inv != null:
+		inv.set("_memulihkan", false)
+	if ok:
+		_grid_kotor = true
+		_hantar_grid_semua()
+		_simpan_grid()
+
+func _hantar_grid_semua() -> void:
+	var grid := _grid_nod()
+	if grid == null:
+		return
+	var data := {"type": "grid", "data": grid.call("dapatkan_data_save")}
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
 func _exit_tree() -> void:
 	for id in _klien.keys():
 		_simpan_lokasi_klien(id)
 	_simpan_lokasi()
 	_simpan_inventori()
 	_simpan_smelter()
+	_simpan_grid()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]
 		ws.close()

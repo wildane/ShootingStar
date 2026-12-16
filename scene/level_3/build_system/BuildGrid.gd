@@ -392,6 +392,22 @@ func _tema_butang(margin: float = 4.0) -> Theme:
 # ==========================================
 # MOD BINA
 # ==========================================
+func _mp_klien() -> bool:
+	if not has_node("/root/NetworkManager"):
+		return false
+	var nm = get_node("/root/NetworkManager")
+	return bool(nm.get("aktif")) and bool(nm.get("is_ready")) and not bool(nm.get("mod_server"))
+
+func _hantar_bina(g: Vector2i) -> void:
+	if not has_node("/root/NetworkManager"):
+		return
+	get_node("/root/NetworkManager").send({
+		"type": "build_tap",
+		"x": g.x,
+		"y": g.y,
+		"jenis": _mod,
+	})
+
 func _pilih(jenis: int) -> void:
 	if _mod == jenis:
 		_batal()
@@ -512,6 +528,9 @@ func _letak_dari_skrin(pos_skrin: Vector2) -> void:
 func letak(g: Vector2i) -> bool:
 	if _mod < 0:
 		return false
+	if _mp_klien():
+		_hantar_bina(g)
+		return true
 	if _mod == JENIS_ERASE:
 		return padam(g)
 	if _mod == JENIS_REPAIR:
@@ -536,6 +555,9 @@ func letak(g: Vector2i) -> bool:
 
 # Buang tile (dan kolidernya) dari grid. Boleh dipanggil terus untuk ujian.
 func padam(g: Vector2i) -> bool:
+	if _mp_klien():
+		get_node("/root/NetworkManager").send({"type": "build_tap", "x": g.x, "y": g.y, "jenis": JENIS_ERASE})
+		return true
 	# Batal rancangan: jika pembinaan sudah bermula, pulangkan bahan.
 	if _rancang.has(g):
 		var sedang_bina := _bina_kemajuan.has(g)
@@ -586,6 +608,9 @@ func boleh_baiki(g: Vector2i) -> bool:
 # nyahbina: tiada apa-apa berlaku sehingga pemain cukup dekat. Tap sekali lagi
 # pada tanda yang sama membatalkan rancangan itu.
 func tanda_baiki(g: Vector2i) -> bool:
+	if _mp_klien():
+		get_node("/root/NetworkManager").send({"type": "build_tap", "x": g.x, "y": g.y, "jenis": JENIS_REPAIR})
+		return true
 	if not boleh_baiki(g):
 		if _tile.has(g):
 			_status(NAMA_JENIS[int(_tile[g])] + " is already intact")
@@ -641,6 +666,9 @@ func baiki_tile(g: Vector2i) -> bool:
 # Batalkan semua tanda nyahbina (highlight merah). Tiada bahan terlibat kerana
 # nyahbina belum menolak apa-apa bahan.
 func batal_semua_padam() -> bool:
+	if _mp_klien():
+		get_node("/root/NetworkManager").send({"type": "build_cancel_padam"})
+		return true
 	var bil: int = _padam_tanda.size()
 	if bil == 0:
 		_status("No deconstruction marks to cancel")
@@ -654,6 +682,9 @@ func batal_semua_padam() -> bool:
 # Batalkan semua rancangan binaan (highlight hijau). Rancangan yang sudah mula
 # dibina memulangkan Steel ikut jenis tile kerana bahan sudah ditolak.
 func batal_semua_rancang() -> bool:
+	if _mp_klien():
+		get_node("/root/NetworkManager").send({"type": "build_cancel_rancang"})
+		return true
 	var bil: int = _rancang.size()
 	if bil == 0:
 		_status("No build plans to cancel")
@@ -1454,9 +1485,14 @@ func _physics_process(delta: float) -> void:
 	if pemain != null and is_instance_valid(pemain):
 		pos_pemain = pemain.global_position
 
-	_kemas_kini_pembinaan(delta, pos_pemain)
-	_kemas_kini_nyahbina(delta, pos_pemain)
-	_kemas_kini_baiki(delta, pos_pemain)
+	var _mp := false
+	if has_node("/root/NetworkManager"):
+		var nm = get_node("/root/NetworkManager")
+		_mp = bool(nm.get("aktif")) and not bool(nm.get("mod_server"))
+	if not _mp:
+		_kemas_kini_pembinaan(delta, pos_pemain)
+		_kemas_kini_nyahbina(delta, pos_pemain)
+		_kemas_kini_baiki(delta, pos_pemain)
 
 	if _badan_pintu.is_empty():
 		return

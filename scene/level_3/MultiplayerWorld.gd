@@ -78,6 +78,7 @@ func _ready() -> void:
 	NetworkManager.init_received.connect(_on_init_diterima)
 	NetworkManager.terputus.connect(_on_terputus)
 	NetworkManager.vital_update.connect(_on_vital_update)
+	NetworkManager.grid_update.connect(_on_grid_update)
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -86,6 +87,7 @@ func _ready() -> void:
 	_semak_init_dari_penanda()
 	_pakai_inventori_tersimpan()
 	_pakai_vital()
+	_pakai_grid()
 
 ## Pulihkan penanda init daripada NetworkManager bila signal init_received
 ## terlepas (mesej init diproses sebelum _ready). Ini yang menyebabkan beg
@@ -1288,6 +1290,27 @@ func _pakai_vital() -> void:
 		int(vital.get("hp", 0)), float(vital.get("tenaga", 0.0))])
 
 ## Terima nilai rasmi HP/tenaga dari server (init dan setiap perubahan).
+func _pakai_grid() -> void:
+	var data = NetworkManager.grid_tersimpan
+	if typeof(data) != TYPE_DICTIONARY or data.is_empty():
+		return
+	var grid = get_parent().get_node_or_null("BuildGrid")
+	if grid == null:
+		return
+	grid.call("muat_data_save", data)
+
+func _on_grid_update(data) -> void:
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var payload = data.get("data", data)
+	if typeof(payload) != TYPE_DICTIONARY or payload.is_empty():
+		return
+	NetworkManager.grid_tersimpan = payload
+	var grid = get_parent().get_node_or_null("BuildGrid")
+	if grid == null:
+		return
+	grid.call("muat_data_save", payload)
+
 func _on_vital_update(vital) -> void:
 	if typeof(vital) != TYPE_DICTIONARY:
 		return
