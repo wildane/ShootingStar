@@ -997,6 +997,10 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 	_smelter_bersihkan()
 	var aksi := str(data.get("aksi", ""))
 	var resipi: int = _smelter_resipi_sah(int(data.get("resipi", _smelter.get("resipi", 0))))
+	# Smelter base hanya ada resipi Steel (indeks 0), sama seperti single player.
+	if resipi != 0:
+		_hantar_smelter()
+		return
 	if aksi == "pilih_resipi" or aksi == "kuantiti":
 		if not bool(_smelter.get("sedang", false)):
 			if resipi != int(_smelter.get("resipi", 0)):

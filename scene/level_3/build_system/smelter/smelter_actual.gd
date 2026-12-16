@@ -354,6 +354,20 @@ func _tekstur_ikon_barang(barang: Dictionary) -> Texture2D:
 		var t2: Texture2D = NetworkManager.ikon_dari_scene(scene_path)
 		if t2 != null:
 			return t2
+	# Simpanan terakhir: cari ikon ikut id barang dalam senarai resipi.
+	var id: String = str(barang.get("id", ""))
+	if id != "":
+		for r in senarai_resipi:
+			for k in r.get("keluaran", []):
+				if str(k.get("id", "")) == id:
+					var laluan_resipi: String = str(k.get("ikon", ""))
+					if laluan_resipi != "" and ResourceLoader.exists(laluan_resipi):
+						var t3: Texture2D = _muat_ikon(laluan_resipi)
+						if t3 != null:
+							return t3
+					var scene_resipi: String = str(k.get("scene_path", ""))
+					if scene_resipi != "":
+						return NetworkManager.ikon_dari_scene(scene_resipi)
 	return null
 
 # Resipi yang sedang dipilih.
@@ -409,12 +423,21 @@ func _pilih_resipi(indeks: int) -> void:
 # Cari nod dalam setiap kad resipi sekali sahaja (kad Steel dan kad Water +
 # Oxygen dibina dalam scene, bukan dicipta semula setiap kemas kini).
 func _sedia_kad() -> void:
-	kad_ui = [
+	var semua_kad: Array[Dictionary] = [
 		_rujuk_kad("KadSteel"),
 		_rujuk_kad("KadAir"),
 		_rujuk_kad("KadShield"),
 		_rujuk_kad("KadPil"),
 	]
+	kad_ui = []
+	for i in semua_kad.size():
+		if i < senarai_resipi.size():
+			kad_ui.append(semua_kad[i])
+		else:
+			# Kad tanpa resipi (cth. relau neutral hanya ada Steel): sembunyikan.
+			var panel: Control = semua_kad[i]["panel"]
+			if panel:
+				panel.visible = false
 	for i in kad_ui.size():
 		var panel: Control = kad_ui[i]["panel"]
 		if panel:
@@ -487,7 +510,7 @@ func _kemas_halaman_resipi() -> void:
 	for i in kad_ui.size():
 		var panel: Control = kad_ui[i]["panel"]
 		if panel:
-			panel.visible = int(i / KAD_SEHALAMAN) == _halaman_resipi
+			panel.visible = i < senarai_resipi.size() and int(i / KAD_SEHALAMAN) == _halaman_resipi
 	if _label_halaman:
 		_label_halaman.text = "%d/%d" % [_halaman_resipi + 1, _jumlah_halaman()]
 	if _butang_sebelum:
@@ -1072,7 +1095,9 @@ func _hantar_tindakan(badan: Dictionary) -> void:
 	NetworkManager.send(data)
 
 func _klien_pilih_resipi(indeks: int) -> void:
-	var k: int = clampi(indeks, 0, senarai_resipi.size() - 1)
+	if indeks < 0 or indeks >= senarai_resipi.size():
+		return
+	var k: int = indeks
 	if bool(_keadaan_server.get("sedang_lebur", false)):
 		return
 	if _niat_tempahan().get("resipi", _resipi_server) == k:
@@ -1081,9 +1106,11 @@ func _klien_pilih_resipi(indeks: int) -> void:
 	_hantar_tindakan({"aksi": "pilih_resipi"})
 
 func _klien_jadikan_aktif(indeks: int) -> bool:
+	if indeks < 0 or indeks >= senarai_resipi.size():
+		return false
 	if bool(_keadaan_server.get("sedang_lebur", false)):
 		return indeks == _resipi_server
-	var k: int = clampi(indeks, 0, senarai_resipi.size() - 1)
+	var k: int = indeks
 	if _niat_tempahan().get("resipi", _resipi_server) != k:
 		_niat_server = {"resipi": k, "kuantiti": 1}
 		# Hantar dalam mesej sama (kuantiti/craft): kad yang ditekan dihantar
@@ -1173,11 +1200,24 @@ func _pakai_keadaan_server() -> void:
 			var id: String = str(barang.get("id", ""))
 			if id.is_empty():
 				continue
+			var ikon: String = str(barang.get("ikon", ""))
+			var scene_path: String = str(barang.get("scene_path", ""))
+			var nama_barang: String = str(barang.get("nama", "Item"))
+			if ikon == "" or scene_path == "":
+				for r in senarai_resipi:
+					for produk in r.get("keluaran", []):
+						if str(produk.get("id", "")) == id:
+							if ikon == "":
+								ikon = str(produk.get("ikon", ""))
+							if scene_path == "":
+								scene_path = str(produk.get("scene_path", ""))
+							if nama_barang == "Item":
+								nama_barang = str(produk.get("nama", nama_barang))
 			inventori_perabot.append({
 				"id": id,
-				"nama": str(barang.get("nama", "Item")),
-				"ikon": str(barang.get("ikon", "")),
-				"scene_path": str(barang.get("scene_path", "")),
+				"nama": nama_barang,
+				"ikon": ikon,
+				"scene_path": scene_path,
 				"kuantiti": maxi(1, int(barang.get("kuantiti", 1))),
 			})
 	if sedang:
