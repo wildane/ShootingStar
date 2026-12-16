@@ -200,7 +200,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			if str(data.get("kesan", "")) == "gate":
 				_hantar_kesan_gate(id, data)
 		"lombong":
-			_lombong_meteorit(int(data.get("id", 0)))
+			_lombong_meteorit(id, int(data.get("id", 0)))
 		"musuh":
 			_lombong_musuh(int(data.get("id", 0)))
 
@@ -283,7 +283,10 @@ func _hantar_dunia() -> void:
 			_hantar(id, data)
 
 ## Klien melombong meteorit: server yang tentukan HP, pecah dan respawn.
-func _lombong_meteorit(id_met: int) -> void:
+## Setiap ketukan sah tolak 2 HP pada meteorit server. Klien pengirim
+## dapat satu drop ikut komponen drop meteorit itu (atau tiada bila HP 0 /
+## meteorit tiada / meteorit tiada drop).
+func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 	if _dunia == null or not is_instance_valid(_dunia) or id_met <= 0:
 		return
 	var bekas := _dunia.get_node_or_null("MeteoriteSpawnerContainer")
@@ -296,9 +299,58 @@ func _lombong_meteorit(id_met: int) -> void:
 		for m in kandungan.get_children():
 			if not is_instance_valid(m) or m.is_queued_for_deletion():
 				continue
-			if int(m.get_meta("id_net", 0)) == id_met:
-				m.call("take_damage", false)
+			if int(m.get_meta("id_net", 0)) != id_met:
+				continue
+			var hp_sebelum := int(m.get("hp"))
+			if hp_sebelum <= 0:
 				return
+			# Drop dipilih sebelum HP 0 (destroy() buang nod dari pokok).
+			var drop := _pilih_drop_server(m)
+			m.call("take_damage", false)
+			if drop.is_empty():
+				return
+			var jumlah_drop := 1
+			_hantar(id_klien, {"type": "drop", "item": drop, "jumlah": jumlah_drop, "id": id_met})
+			return
+
+## Pilih satu item drop daripada DropComponent objek (jadual peratus sama
+## seperti klien). Pulangkan {} bila objek tiada drop atau senarai kosong.
+func _pilih_drop_server(objek: Node) -> Dictionary:
+	var komponen := objek.find_child("DropComponent", true, false)
+	if komponen == null:
+		return {}
+	var senarai = komponen.get("drop_scenes")
+	if senarai == null or typeof(senarai) != TYPE_ARRAY or senarai.is_empty():
+		return {}
+	var peratus = komponen.get("drop_percentages")
+	var jumlah: float = 0.0
+	for i in senarai.size():
+		jumlah += float(peratus[i]) if peratus != null and i < peratus.size() else 10.0
+	var baling: float = randf() * jumlah
+	var jalan: float = 0.0
+	var pilih: PackedScene = null
+	for i in senarai.size():
+		jalan += float(peratus[i]) if peratus != null and i < peratus.size() else 10.0
+		if baling <= jalan:
+			pilih = senarai[i]
+			break
+	if pilih == null:
+		pilih = senarai[0]
+	if pilih == null:
+		return {}
+	var barang = pilih.instantiate()
+	if barang == null:
+		return {}
+	var data := {
+		"id": str(barang.get("id_barang")),
+		"nama": str(barang.get("nama_barang")),
+		"ikon": barang.get("ikon_barang") if barang.get("ikon_barang") is Texture2D else null,
+		"scene_path": pilih.resource_path,
+	}
+	barang.free()
+	if data["id"] == "" or data["id"] == "<null>":
+		return {}
+	return data
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:

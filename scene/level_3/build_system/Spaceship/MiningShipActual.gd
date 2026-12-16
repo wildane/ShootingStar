@@ -972,6 +972,15 @@ func _ketuk_sasaran() -> void:
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 		return
+	# Multiplayer: meteorit cermin milik server. Hantar ketukan dan tunggu
+	# mesej "drop" server; HP dan item tidak diubah tempatan.
+	if sasaran.get_meta("dari_server", false):
+		if sasaran.has_method("_kilat"):
+			sasaran.call("_kilat")
+		Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
+		_gegar_ketukan_sasaran(sasaran)
+		NetworkManager.send({"type": "lombong", "id": int(sasaran.get_meta("id_server", 0))})
+		return
 	var baki: int = int(sasaran.get("hp")) - kerosakan_lombong
 	sasaran.set("hp", maxi(baki, 0))
 	# Objek lombong sedia ada lukis retak dan kilat dalam kaedah sendiri.

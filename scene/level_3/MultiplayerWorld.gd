@@ -59,6 +59,7 @@ func _ready() -> void:
 	NetworkManager.dunia_update.connect(_on_dunia_update)
 	NetworkManager.kesan_update.connect(_on_kesan_update)
 	NetworkManager.musuh_update.connect(_on_musuh_update)
+	NetworkManager.drop_update.connect(_on_drop_update)
 	NetworkManager.terputus.connect(_on_terputus)
 
 func _physics_process(delta: float) -> void:
@@ -349,8 +350,9 @@ func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
 func _ada_penanda_bot(pemain: Node2D) -> bool:
 	return pemain.has_meta("lombong_bot")
 
-## Pemain berjalan kaki: setiap 1 saat, tolak 2 HP meteorit cermin melalui
-## server dan mainkan kesan kilat + gegaran (sama seperti single player).
+## Pemain berjalan kaki: setiap 1 saat hantar ketukan ke server dan mainkan
+## kesan kilat + gegaran serta-merta. HP cermin dan item drop datang dari
+## server sahaja (mesej "dunia" dan "drop").
 func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	var met = _meteorit.get(id_met)
 	if met == null or not is_instance_valid(met):
@@ -367,10 +369,6 @@ func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	_kilat_meteorit(id_met)
 	if met.has_method("gegar_dari_kapal"):
 		met.call("gegar_dari_kapal")
-	# Kurang HP di klien hanya untuk rupa retak (server tetap pemilik HP).
-	if met.get("hp") != null:
-		met.set("hp", maxi(hp_semasa - 2, 0))
-		_kemas_kini_keretakan_meteorit(met)
 	NetworkManager.send({"type": "lombong", "id": int(id_met)})
 
 ## Id server meteorit cermin yang sedang disentuh badan pemain berjalan kaki.
@@ -976,6 +974,58 @@ func _main_kesan_lombong(data: Dictionary) -> void:
 	if met.has_method("gegar_dari_kapal"):
 		met.call("gegar_dari_kapal")
 
+## Server beri satu drop untuk ketukan sah. Pemain dalam Mining Ship (tool
+## lombong hidup) simpan dalam inventori kapal; pemain berjalan kaki simpan
+## dalam beg pemain. Popup "+1 <nama>" ditunjuk untuk kedua-duanya.
+func _on_drop_update(data: Dictionary) -> void:
+	var mentah = data.get("item", null)
+	if typeof(mentah) != TYPE_DICTIONARY:
+		return
+	var item: Dictionary = mentah
+	var id_item := str(item.get("id", ""))
+	if id_item == "" or id_item == "<null>":
+		return
+	var jumlah := maxi(int(data.get("jumlah", 1)), 1)
+	var nama := str(item.get("nama", "Item"))
+	var ikon = item.get("ikon", null)
+	var ikon_tex: Texture2D = ikon if ikon is Texture2D else null
+	var kapal := _kapal_lombong_dipandu()
+	if kapal != null:
+		for _i in jumlah:
+			var masuk: int = int(kapal.call("tambah_simpanan", item, 1))
+			if masuk <= 0:
+				break
+	else:
+		var inv := get_node_or_null("/root/InventoryManager")
+		if inv != null and inv.has_method("tambah_item"):
+			for _i in jumlah:
+				var data_barang := {
+					"id": id_item, "nama": nama, "ikon": ikon_tex,
+					"scene_path": str(item.get("scene_path", "")),
+				}
+				inv.call("tambah_item", data_barang)
+	var id_met := str(int(data.get("id", 0)))
+	var pos_dunia := Vector2.ZERO
+	var met = _meteorit.get(id_met)
+	if met != null and is_instance_valid(met):
+		pos_dunia = (met as Node2D).global_position
+	DropComponent.tunjuk_popup_terapung(ikon_tex, "+%d %s" % [jumlah, nama], pos_dunia, self)
+
+## Mining Ship tempatan yang sedang dipandu pemain (tool lombong hidup),
+## atau null bila pemain berjalan kaki / tiada kapal.
+func _kapal_lombong_dipandu() -> Node2D:
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
+			continue
+		if not kapal.has_method("keadaan_lombong") or not kapal.has_method("dipandu"):
+			continue
+		if not bool(kapal.call("dipandu")):
+			continue
+		var k = kapal.call("keadaan_lombong")
+		if typeof(k) == TYPE_DICTIONARY and bool(k.get("hidup", false)):
+			return kapal as Node2D
+	return null
+
 func _buang_pemain_jauh(id: String) -> void:
 	var nod = _pemain_jauh.get(id)
 	if nod != null and is_instance_valid(nod):
@@ -1050,6 +1100,10 @@ func _kemas_kini_meteorit(nod, hp: int) -> void:
 	if nod == null or not is_instance_valid(nod):
 		return
 	if nod.get("hp") == null:
+		return
+	# Server pemilik HP: cermin tidak boleh naik semula (HP 0 = sudah pecah).
+	var hp_semasa := int(nod.get("hp"))
+	if hp_semasa <= 0:
 		return
 	nod.set("hp", hp)
 	if nod.has_method("_kemas_kini_keretakan"):

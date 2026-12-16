@@ -11,6 +11,7 @@ signal terputus
 signal dunia_update(data)
 signal kesan_update(data)
 signal musuh_update(data)
+signal drop_update(data)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -135,6 +136,8 @@ func _process(_delta):
 				kesan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)
+			elif str(data.get("type", "")) == "drop":
+				drop_update.emit(data)
 			elif str(data.get("type", "")) == "ralat":
 				print("[Network] Ralat: ", str(data.get("mesej", "")))
 				sambungan_gagal.emit()
