@@ -354,21 +354,54 @@ func _tekstur_ikon_barang(barang: Dictionary) -> Texture2D:
 		var t2: Texture2D = NetworkManager.ikon_dari_scene(scene_path)
 		if t2 != null:
 			return t2
-	# Simpanan terakhir: cari ikon ikut id barang dalam senarai resipi.
+	# Simpanan terakhir: cari ikon ikut id barang dalam senarai resipi
+	# (keluaran dan bahan).
 	var id: String = str(barang.get("id", ""))
 	if id != "":
-		for r in senarai_resipi:
-			for k in r.get("keluaran", []):
-				if str(k.get("id", "")) == id:
-					var laluan_resipi: String = str(k.get("ikon", ""))
-					if laluan_resipi != "" and ResourceLoader.exists(laluan_resipi):
-						var t3: Texture2D = _muat_ikon(laluan_resipi)
-						if t3 != null:
-							return t3
-					var scene_resipi: String = str(k.get("scene_path", ""))
-					if scene_resipi != "":
-						return NetworkManager.ikon_dari_scene(scene_resipi)
+		var data_resipi: Dictionary = _data_ikon_item(id)
+		if not data_resipi.is_empty():
+			var laluan_resipi: String = str(data_resipi.get("ikon", ""))
+			if laluan_resipi != "" and ResourceLoader.exists(laluan_resipi):
+				var t3: Texture2D = _muat_ikon(laluan_resipi)
+				if t3 != null:
+					return t3
+			var scene_resipi: String = str(data_resipi.get("scene_path", ""))
+			if scene_resipi != "":
+				var t4: Texture2D = NetworkManager.ikon_dari_scene(scene_resipi)
+				if t4 != null:
+					return t4
+		# Akhir sekali: id item dikenali terus sebagai laluan scene item.
+		var scene_id: String = _scene_item_ikut_id(id)
+		if scene_id != "":
+			return NetworkManager.ikon_dari_scene(scene_id)
 	return null
+
+# Peta id item -> scene item, cth. item_0001 -> res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn.
+func _scene_item_ikut_id(id: String) -> String:
+	var digit: String = id.trim_prefix("item_")
+	if digit.length() != 4 or not digit.is_valid_int():
+		return ""
+	var akses: DirAccess = DirAccess.open("res://scene/Item")
+	if akses == null:
+		return ""
+	for nama in akses.get_directories():
+		if nama.begins_with(digit):
+			var calon: String = "res://scene/Item/%s/%s.tscn" % [nama, nama]
+			if ResourceLoader.exists(calon):
+				return calon
+	return ""
+
+# Data item (nama, ikon, scene_path) ikut id: cari dalam keluaran dan bahan
+# semua resipi (kotak output juga menyimpan bahan yang dihantar untuk craft).
+func _data_ikon_item(id: String) -> Dictionary:
+	if id == "":
+		return {}
+	for r in senarai_resipi:
+		for senarai in [r.get("keluaran", []), r.get("bahan", [])]:
+			for k in senarai:
+				if str(k.get("id", "")) == id:
+					return k
+	return {}
 
 # Resipi yang sedang dipilih.
 func _resipi() -> Dictionary:
@@ -1204,15 +1237,14 @@ func _pakai_keadaan_server() -> void:
 			var scene_path: String = str(barang.get("scene_path", ""))
 			var nama_barang: String = str(barang.get("nama", "Item"))
 			if ikon == "" or scene_path == "":
-				for r in senarai_resipi:
-					for produk in r.get("keluaran", []):
-						if str(produk.get("id", "")) == id:
-							if ikon == "":
-								ikon = str(produk.get("ikon", ""))
-							if scene_path == "":
-								scene_path = str(produk.get("scene_path", ""))
-							if nama_barang == "Item":
-								nama_barang = str(produk.get("nama", nama_barang))
+				var data_item: Dictionary = _data_ikon_item(id)
+				if not data_item.is_empty():
+					if ikon == "":
+						ikon = str(data_item.get("ikon", ""))
+					if scene_path == "":
+						scene_path = str(data_item.get("scene_path", ""))
+					if nama_barang == "Item":
+						nama_barang = str(data_item.get("nama", nama_barang))
 			inventori_perabot.append({
 				"id": id,
 				"nama": nama_barang,
