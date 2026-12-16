@@ -396,8 +396,8 @@ func _gerak_arah(arah: Vector2, saat: float) -> float:
 	if arah.length() < 0.01:
 		return 0.0
 	var mula: Vector2 = _pemain.global_position
-	var akhir_t := Time.get_ticks_msec() + int(saat * 1000.0)
-	var kunci := _kunci_arah_lapan(arah.normalized())
+	var akhir_t: int = Time.get_ticks_msec() + int(saat * 1000.0)
+	var kunci: Array = _kunci_arah_lapan(arah.normalized())
 	while Time.get_ticks_msec() < akhir_t:
 		_tekan_wasd(kunci)
 		await get_tree().physics_frame
@@ -406,86 +406,63 @@ func _gerak_arah(arah: Vector2, saat: float) -> float:
 		return 0.0
 	return _pemain.global_position.distance_to(mula)
 
-## Cuba gerak ke sasaran. Jika terhalang, ikut dinding (wall-follow) dengan
-## pusing arah tetap sampai ada ruang. Tanpa A*, tanpa grid, tanpa teleport.
+## Cuba gerak ke sasaran. Jika terhalang, pusing arah sampai boleh bergerak.
+## Tanpa A*, tanpa grid, tanpa teleport.
 func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float = 12.0, label: String = "") -> bool:
 	if _pemain == null:
 		return false
-	var nama := label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
-	var akhir := Time.get_ticks_msec() + int(maks_saat * 1000.0)
-	var sisi := 1 # 1 = pusing kiri dulu, -1 = pusing kanan dulu (ikut dinding)
-	var pusing_ikut_dinding := 0
+	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
+	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var sisi: int = 1
 	var jejak: Vector2 = _pemain.global_position
-	var masa_jejak := Time.get_ticks_msec()
-
+	var masa_jejak: int = Time.get_ticks_msec()
 	while Time.get_ticks_msec() < akhir:
 		if _pemain == null or not is_instance_valid(_pemain):
 			return false
-		# Tenaga kosong: berhenti gerak (jangan tekan WASD).
 		if _tenaga() <= 0.0:
 			_lepas_semua_wasd()
 			_log("Tenaga kosong semasa jalan; berhenti.")
 			await _urus_tenaga(true)
 			return false
-
 		var pos: Vector2 = _pemain.global_position
-		var jarak := pos.distance_to(sasaran)
-		if jarak <= julat:
+		if pos.distance_to(sasaran) <= julat:
 			_lepas_semua_wasd()
 			return true
-
-		var arah_sasar := (sasaran - pos).normalized()
-
-		# 1) Cuba lurus ke sasaran.
-		var gerak := await _gerak_arah(arah_sasar, 0.12)
+		var arah_sasar: Vector2 = (sasaran - pos).normalized()
+		var gerak: float = float(await _gerak_arah(arah_sasar, 0.12))
 		pos = _pemain.global_position
 		if pos.distance_to(sasaran) <= julat:
 			_lepas_semua_wasd()
 			return true
-
 		if gerak >= 2.0:
-			# Bergerak: reset kiraan sangkut.
 			if Time.get_ticks_msec() - masa_jejak >= 1200:
 				jejak = pos
 				masa_jejak = Time.get_ticks_msec()
-				pusing_ikut_dinding = 0
 			continue
-
-		# 2) Tersangkut/terhalang: ikut dinding. Cuba arah berpusing dari arah sasaran.
 		_lepas_semua_wasd()
-		var berjaya := false
-		# Cuba sisi yang dipilih dulu (wall-follow), kemudian sisi lain.
-		var sudut_asas := arah_sasar.angle()
-		var langkah_sudut := [0.5, -0.5, 1.0, -1.0, 1.57, -1.57, 2.2, -2.2, 3.14]
-		for s in [sisi, -sisi]:
+		var berjaya: bool = false
+		var sudut_asas: float = arah_sasar.angle()
+		for s_dir in [sisi, -sisi]:
 			for step in [0.5, 1.0, 1.57, 2.2, 2.8]:
-				var arah_cuba := Vector2.RIGHT.rotated(sudut_asas + step * float(s))
-				# Jangan pilih arah yang terang-terang masuk dinding dekat.
-				var depan := pos + arah_cuba * 14.0
+				var arah_cuba: Vector2 = Vector2.RIGHT.rotated(sudut_asas + step * float(s_dir))
+				var depan: Vector2 = pos + arah_cuba * 14.0
 				if _halangan_di(depan):
 					continue
-				var g2 := await _gerak_arah(arah_cuba, 0.18)
+				var g2: float = float(await _gerak_arah(arah_cuba, 0.18))
 				pos = _pemain.global_position
 				if pos.distance_to(sasaran) <= julat:
 					_lepas_semua_wasd()
 					return true
 				if g2 >= 2.0:
 					berjaya = true
-					sisi = s # kekalkan sisi ini (tak berayun)
-					pusing_ikut_dinding += 1
+					sisi = int(s_dir)
 					break
 			if berjaya:
 				break
-
 		if not berjaya:
-			# Cuba semua 8 arah WASD sebagai fallback terakhir.
-			var arah8 := [
-				Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN,
-				Vector2(-1,-1).normalized(), Vector2(1,-1).normalized(),
-				Vector2(-1,1).normalized(), Vector2(1,1).normalized(),
-			]
+			var arah8: Array = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN, Vector2(-1, -1).normalized(), Vector2(1, -1).normalized(), Vector2(-1, 1).normalized(), Vector2(1, 1).normalized()]
 			for a8 in arah8:
-				var g3 := await _gerak_arah(a8, 0.2)
+				var g3: float = float(await _gerak_arah(a8, 0.2))
 				pos = _pemain.global_position
 				if pos.distance_to(sasaran) <= julat:
 					_lepas_semua_wasd()
@@ -493,25 +470,156 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 				if g3 >= 2.0:
 					berjaya = true
 					break
-
-		# Kesan sangkut sebenar (posisi tak berubah lama).
 		if Time.get_ticks_msec() - masa_jejak >= 1500:
 			if _pemain.global_position.distance_to(jejak) < 4.0:
-				pusing_ikut_dinding += 1
-				sisi = -sisi # tukar sisi ikut dinding bila betul-betul sangkut
-				_log("Sangkut di (%.0f, %.0f) ke %s; tukar sisi ikut dinding (%d)" % [pos.x, pos.y, nama, pusing_ikut_dinding])
-				# Gerak satu arah tegak dari sasaran untuk lepas bucu.
-				var arah_lepas := Vector2.RIGHT.rotated(sudut_asas + 1.57 * float(sisi))
+				sisi = -sisi
+				_log("Sangkut di (%.0f, %.0f) ke %s; tukar sisi." % [pos.x, pos.y, nama])
+				var arah_lepas: Vector2 = Vector2.RIGHT.rotated(sudut_asas + 1.57 * float(sisi))
 				await _gerak_arah(arah_lepas, 0.35)
-				if pusing_ikut_dinding >= 20:
-					_log("Gagal sampai %s selepas banyak cuba; teruskan." % nama)
-					_lepas_semua_wasd()
-					return false
 			jejak = _pemain.global_position
 			masa_jejak = Time.get_ticks_msec()
-
 	_lepas_semua_wasd()
 	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 6.0
+
+func _kamus_meteorit() -> Dictionary:
+	var mw := _level.get_node_or_null("MultiplayerWorld") if _level != null else null
+	if mw == null:
+		return {}
+	var d = mw.get("_meteorit")
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+func _meteorit(id_met: String) -> Node2D:
+	var m = _kamus_meteorit().get(id_met)
+	if m is Node2D and is_instance_valid(m) and not m.is_queued_for_deletion():
+		return m
+	return null
+
+## Cari meteorit hidup dalam julat kunci (atau di mana-mana jika julat_jauh).
+func _cari_meteorit(julat_jauh: bool = false) -> String:
+	if _pemain == null:
+		return ""
+	var pusat := _pemain.global_position
+	var terdekat_id := ""
+	var jarak := INF
+	var gagal_id := str(_pemain.get_meta("meteorit_gagal", ""))
+	var gagal_masa := float(_pemain.get_meta("meteorit_gagal_masa", 0.0))
+	for id_k in _kamus_meteorit().keys():
+		var m = _kamus_meteorit()[id_k]
+		if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
+			continue
+		if str(id_k) == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < 8.0:
+			continue
+		var hp = m.get("hp")
+		if hp != null and int(hp) <= 0:
+			continue
+		var pos: Vector2 = (m as Node2D).global_position
+		if not julat_jauh and pos.distance_to(KUNCI_AWAL) > JARAK_LAWATAN:
+			continue
+		var d: float = pusat.distance_to(pos)
+		if d < jarak:
+			jarak = d
+			terdekat_id = str(id_k)
+	if terdekat_id != "":
+		var m2 := _meteorit(terdekat_id)
+		if m2 != null:
+			_log("%s %s (%.0f, %.0f) jarak %.0f" % [
+				"Meteorit jauh sasaran" if julat_jauh else "Meteorit sasaran",
+				terdekat_id, m2.global_position.x, m2.global_position.y, jarak])
+	return terdekat_id
+
+# ==========================================================
+# KITARAN: BASE -> GATE -> MINE ANGKASA -> BALIK BASE -> KELUAR SEMULA
+# ==========================================================
+func _kitaran() -> void:
+	while true:
+		if NetworkManager.socket == null:
+			_log("Terputus dari server; sambung semula")
+			NetworkManager.aktif = false
+			if _level != null and is_instance_valid(_level):
+				_level.queue_free()
+			await _tunggu(1.0)
+			await _jalan()
+			return
+		if not is_instance_valid(_gate):
+			_cari_gate()
+		if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
+			await _pusingan_base()
+		else:
+			await _pusingan_angkasa()
+
+## Pusingan dalam base: jalan dekat gate, klik gate untuk keluar ke angkasa
+## (jika masih dalam base), melombong beberapa meteorit, balik ke gate dari
+## sisi angkasa dan klik gate untuk masuk base semula, kemudian jalan-jalan
+## sekejap dalam base.
+func _pusingan_base() -> void:
+	# Tenaga lebih penting dari mine/craft.
+	if _tenaga() <= 0.0:
+		await _urus_tenaga(true)
+		return
+	if _tenaga() <= TENAGA_KE_CHARGER:
+		await _urus_tenaga(false)
+		return
+	# Sahkan craft terdahulu yang sudah siap (tanpa tunggu).
+	_sahkan_craft_siap()
+	# Kira Steel dalam output smelter; top-up kalau kurang dari 10.
+	var output := _kira_output_steel()
+	var need := SASARAN_STEEL - output
+	if need > 0:
+		var besi := _kira_inventori(ID_BESI)
+		var ais := _kira_inventori(ID_AIS)
+		var boleh := mini(int(floor(float(besi) / float(BESI_PER_STEEL))), int(floor(float(ais) / float(AIS_PER_STEEL))))
+		if boleh > 0:
+			_log("Output Steel %d/%d; top-up sebelum keluar gate" % [output, SASARAN_STEEL])
+			await _craft_steel_di_base()
+		else:
+			_log("Output Steel %d/%d; bahan tak cukup (besi=%d/%d ais=%d/%d); keluar mine" % [output, SASARAN_STEEL, besi, BESI_PER_STEEL * need, ais, AIS_PER_STEEL * need])
+	else:
+		_log("Output Steel %d/%d; cukup, mine macam biasa" % [output, SASARAN_STEEL])
+	_log("Semak output sebelum keluar gate: Steel=%d/%d tenaga=%.0f" % [_kira_output_steel(), SASARAN_STEEL, _tenaga()])
+
+	_log("Pusingan base: keluar melalui gate")
+	await _pergi_dan_guna_gate(true)
+	if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
+		# Gate tidak berhasil; cuba lagi terus.
+		await get_tree().physics_frame
+		return
+	await _mine_di_angkasa()
+	# Balik ke base melalui gate dari sisi angkasa.
+	await _pergi_dan_guna_gate(false)
+	if not _di_base():
+		_log("Belum masuk base (state=%s pos=(%.0f, %.0f)); cuba lagi" % [
+			_nama_state(), _pemain.global_position.x, _pemain.global_position.y])
+		await get_tree().physics_frame
+		return
+	# Selepas balik base, top-up jika bahan cukup. Tiada jalan-jalan dalam base.
+	_sahkan_craft_siap()
+	var output2 := _kira_output_steel()
+	var need2 := SASARAN_STEEL - output2
+	if need2 > 0:
+		var besi2 := _kira_inventori(ID_BESI)
+		var ais2 := _kira_inventori(ID_AIS)
+		var boleh2 := mini(int(floor(float(besi2) / float(BESI_PER_STEEL))), int(floor(float(ais2) / float(AIS_PER_STEEL))))
+		if boleh2 > 0:
+			_log("Balik base. Output Steel %d/%d; top-up" % [output2, SASARAN_STEEL])
+			await _craft_steel_di_base()
+		else:
+			_log("Balik base. Output Steel %d/%d; bahan tak cukup; akan mine lagi." % [output2, SASARAN_STEEL])
+func _di_base() -> bool:
+	var n := _nama_state()
+	return n == "BaseState" or n == "AstroBaseState"
+
+func _tenaga() -> float:
+	var v = NetworkManager.vital_tersimpan
+	if typeof(v) == TYPE_DICTIONARY and v.has("tenaga"):
+		return float(v["tenaga"])
+	return TENAGA_PENUH
+
+func _tenaga_maks() -> float:
+	var v = NetworkManager.vital_tersimpan
+	if typeof(v) == TYPE_DICTIONARY and v.has("max_energy"):
+		return float(v["max_energy"])
+	return TENAGA_PENUH
+
 func _cari_stesen_cas() -> Node2D:
 	if _level == null or not is_instance_valid(_level):
 		return null
