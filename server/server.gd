@@ -14,6 +14,7 @@ const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const InverterActualRef := preload("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
+const SolarActualRef := preload("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
@@ -1252,15 +1253,56 @@ func _simpan_solar() -> void:
 	f.close()
 
 func _solar_bina(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
+		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-	# Elak duplikat
+	if _dunia == null or not is_instance_valid(_dunia):
+		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to(pos) > 200.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
+			return
 	for s in _solar:
 		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
+	var kos: Array = SolarActualRef.kos_bina_data()
+	for d in kos:
+		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup: " + str(d["id"])})
+			return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d["id"]), int(d["jumlah"])):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik["jumlah"]))
+			_hantar_inventori(id)
+			return
+	var scene := load("res://scene/level_3/build_system/SolarModule/SolarModuleActual.tscn") as PackedScene
+	if scene == null:
+		for d in kos:
+			_inventori_tambah(email, d, int(d["jumlah"]))
+		_hantar_inventori(id)
+		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var solar := scene.instantiate() as Node2D
+	induk.add_child(solar)
+	solar.global_position = pos
+	solar.set_meta("server_spawned", true)
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "solar_bina", "x": pos.x, "y": pos.y})
+	_hantar_inventori(id)
 	_solar.append({"x": pos.x, "y": pos.y})
 	_simpan_solar()
-	for kid in _klien.keys():
-		_hantar(int(kid), {"type": "kesan", "kesan": "solar_bina", "x": pos.x, "y": pos.y})
 
 func _inverter_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

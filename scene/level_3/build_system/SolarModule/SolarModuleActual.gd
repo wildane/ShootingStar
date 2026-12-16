@@ -171,12 +171,23 @@ func _segarkan_repair() -> void:
 	if is_instance_valid(_panel_repair):
 		_panel_repair.segarkan()
 
-# Kos bina ikut SolarModule_Preview.tscn: 1 Raw Silica + 2 Basic Iron Ore.
-func kos_bina() -> Array:
+static func kos_bina_data() -> Array:
 	return [
-		{"id": "item_0003", "nama": "Raw Silica", "ikon": load("res://scene/Item/0003RawSilica/Image_495.png"), "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "diperlukan": 1},
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 2},
+		{"id": "item_0003", "nama": "Raw Silica", "ikon_path": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "jumlah": 1},
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 2},
 	]
+
+func kos_bina() -> Array:
+	var hasil: Array = []
+	for d in kos_bina_data():
+		hasil.append({
+			"id": str(d["id"]),
+			"nama": str(d["nama"]),
+			"ikon": load(str(d["ikon_path"])),
+			"scene_path": str(d["scene_path"]),
+			"diperlukan": int(d["jumlah"]),
+		})
+	return hasil
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.

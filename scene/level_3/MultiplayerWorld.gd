@@ -889,6 +889,13 @@ func _main_kesan_inverter_plan(data: Dictionary) -> void:
 
 func _main_kesan_solar_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Buang plan solar jika ada.
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D):
+			continue
+		var laluan_r := str(r.get("fail_bangunan_sebenar_tscn"))
+		if laluan_r.contains("SolarModule") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
 	# Elak duplikasi.
 	for s in get_tree().get_nodes_in_group("SolarModule"):
 		if is_instance_valid(s) and s is Node2D and (s as Node2D).global_position.distance_to(pos) <= 8.0:
@@ -903,6 +910,21 @@ func _main_kesan_solar_bina(data: Dictionary) -> void:
 	induk.add_child(solar)
 	solar.global_position = pos
 	solar.set_meta("server_spawned", true)
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+	var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+	var solar_script = load("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
+	if bahan_script != null and solar_script != null and solar_script.has_method("kos_bina_data"):
+		var kos := []
+		for d in solar_script.kos_bina_data():
+			var ikon = null
+			var ipath := str(d.get("ikon_path", ""))
+			if ipath != "":
+				ikon = load(ipath)
+			kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+		if kos.size() > 0:
+			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), solar, -1)
 
 func _main_kesan_inverter_plan_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

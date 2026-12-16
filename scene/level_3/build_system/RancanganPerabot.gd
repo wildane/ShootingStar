@@ -70,12 +70,14 @@ var _badan_halang: StaticBody2D = null
 # Kemajuan pembinaan selepas Build ditekan (bar + bunyi kerja).
 var _membina: bool = false
 var _mp_bina_inverter: bool = false
+var _mp_bina_solar: bool = false
 
 func reset_bina_mp() -> void:
-	if not _mp_bina_inverter and not _membina:
+	if not _mp_bina_inverter and not _mp_bina_solar and not _membina:
 		return
 	_membina = false
 	_mp_bina_inverter = false
+	_mp_bina_solar = false
 	_buang_bar_bina()
 	_buang_halang_pemain()
 	remove_from_group(&"AksiSekatGerak")
@@ -491,12 +493,17 @@ func _bina_sekarang() -> void:
 	if load(laluan) == null:
 		return
 
-	# Multiplayer: inverter bina server-authoritative. Klien main animasi/bunyi
+	# Multiplayer: inverter/solar bina server-authoritative. Klien main animasi/bunyi
 	# seperti singleplayer, kemudian hantar permintaan ke server. Server potong bahan dan spawn.
-	if NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
+	var mp_solar := laluan.contains("SolarModule")
+	var mp_inv := laluan.contains("PowerInverter")
+	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv):
 		tutup_kad()
 		_membina = true
-		_mp_bina_inverter = true
+		if mp_inv:
+			_mp_bina_inverter = true
+		else:
+			_mp_bina_solar = true
 		add_to_group(&"AksiSekatGerak")
 		_kemajuan = 0.0
 		_masa_bunyi = 0.0
@@ -568,6 +575,13 @@ func _selesai_bina() -> void:
 		_mp_bina_inverter = false
 		_membina = true
 		NetworkManager.send({"type": "inverter_bina", "x": pos.x, "y": pos.y})
+		return
+	# Multiplayer solar: sama macam inverter.
+	if _mp_bina_solar and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("SolarModule"):
+		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
+		_mp_bina_solar = false
+		_membina = true
+		NetworkManager.send({"type": "solar_bina", "x": pos.x, "y": pos.y})
 		return
 	var scene := load(laluan) as PackedScene
 	if scene == null or induk == null:
