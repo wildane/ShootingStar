@@ -23,10 +23,8 @@ extends Node
 
 const LEVEL := preload("res://scene/level_3/level_3.tscn")
 
-## Berapa meteorit dilombong dalam satu lawatan ke angkasa, dan had masa
-## lawatan itu (saat).
+## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
-const TEMPOH_LAWATAN := 25.0
 ## Tempoh melombong satu meteorit (saat).
 const TEMPOH_MINE := 10.0
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
@@ -903,27 +901,14 @@ func _pusingan_angkasa() -> void:
 	await _mine_di_angkasa()
 	await _pergi_dan_guna_gate(false)
 
-## Lombong beberapa meteorit dalam had masa satu lawatan.
+## Lombong beberapa meteorit dalam satu lawatan (tanpa had masa).
 func _mine_di_angkasa() -> void:
-	var mula := Time.get_ticks_msec()
 	var dikira := 0
 	var sasaran := MET_MINE_PERLAWATAN
-	var tempoh := TEMPOH_LAWATAN
-	# Mine lebih lama hanya jika output Steel (termasuk craft pending) kurang dari 10
-	# dan bahan tak cukup untuk top-up. Jika output sudah cukup, mine macam biasa.
-	var output_mine := _kira_output_steel() + _steel_diminta
-	var need_mine := maxi(0, SASARAN_STEEL - output_mine)
-	if need_mine > 0:
-		var besi0 := _kira_inventori(ID_BESI)
-		var ais0 := _kira_inventori(ID_AIS)
-		var boleh0 := mini(int(floor(float(besi0) / float(BESI_PER_STEEL))), int(floor(float(ais0) / float(AIS_PER_STEEL))))
-		if boleh0 < need_mine:
-			sasaran = 8
-			tempoh = 60.0
-			_log("Perlu bahan Steel: mine sehingga cukup (output %d/%d, sasaran lawatan %d meteorit)" % [output_mine, SASARAN_STEEL, sasaran])
+	_log("Mula mine di angkasa: sasaran %d meteorit (tanpa had masa)" % sasaran)
 	var titik_ronda := [KUNCI_AWAL, Vector2(80.0, -20.0), Vector2(220.0, 40.0), Vector2(144.0, 90.0), KUNCI_AWAL]
 	var ronda_i := 0
-	while dikira < sasaran and Time.get_ticks_msec() - mula < int(tempoh * 1000.0):
+	while dikira < sasaran:
 		# Henti awal hanya jika top-up masih diperlukan (output < 10) dan bahan sudah cukup.
 		var output2m := _kira_output_steel() + _steel_diminta
 		var need2m := maxi(0, SASARAN_STEEL - output2m)
