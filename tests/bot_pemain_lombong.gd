@@ -105,6 +105,11 @@ var _level: Node = null
 var _pemain: Node2D = null
 var _gate: Node2D = null
 var _kosong_kali := 0
+var _sasaran_kunci_id := ""
+var _sasaran_kunci_hingga := 0.0
+var _sasaran_gagal_kali := 0
+var _sasaran_tukar_gagal_masa := 0.0
+var _meteor_blok: Dictionary = {}
 var _kunci_ditekan: Dictionary = {} # KEY_* -> true (kunci fizikal sedang ditekan)
 var _kunci_terakhir: Array = []
 var _ruang: PhysicsDirectSpaceState2D = null
@@ -693,6 +698,19 @@ func _meteorit(id_met: String) -> Node2D:
 func _cari_meteorit(julat_jauh: bool = false) -> String:
 	if _pemain == null:
 		return ""
+	# Kunci sasaran: kalau masih sah dan belum tamat 15 saat, kekalkan.
+	if _sasaran_kunci_id != "":
+		var masa_kini := Time.get_ticks_msec() / 1000.0
+		if masa_kini - _sasaran_kunci_hingga > 15.0:
+			_log("Kunci sasaran %s tamat 15s; pilih semula" % _sasaran_kunci_id)
+			_sasaran_kunci_id = ""
+		else:
+			var mk = _meteorit(_sasaran_kunci_id)
+			if mk == null or (mk.get("hp") != null and int(mk.get("hp")) <= 0):
+				_log("Kunci sasaran %s hilang/pecah; pilih semula" % _sasaran_kunci_id)
+				_sasaran_kunci_id = ""
+			else:
+				return _sasaran_kunci_id
 	var pusat := _pemain.global_position
 	var terdekat_id := ""
 	var jarak := INF
@@ -702,7 +720,13 @@ func _cari_meteorit(julat_jauh: bool = false) -> String:
 		var m = _kamus_meteorit()[id_k]
 		if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
 			continue
-		if str(id_k) == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < 8.0:
+		var id_str := str(id_k)
+		if _meteor_blok.has(id_str):
+			if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[id_str]):
+				continue
+			else:
+				_meteor_blok.erase(id_str)
+		if id_str == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < 8.0:
 			continue
 		var hp = m.get("hp")
 		if hp != null and int(hp) <= 0:
@@ -723,6 +747,9 @@ func _cari_meteorit(julat_jauh: bool = false) -> String:
 			_log("%s %s (%.0f, %.0f) jarak %.0f" % [
 				"Meteorit jauh sasaran" if julat_jauh else "Meteorit sasaran",
 				terdekat_id, m2.global_position.x, m2.global_position.y, jarak])
+			_sasaran_kunci_id = terdekat_id
+			_sasaran_kunci_hingga = Time.get_ticks_msec() / 1000.0
+			_sasaran_gagal_kali = 0
 	return terdekat_id
 
 # ==========================================================
@@ -934,6 +961,9 @@ func _mine_di_angkasa() -> void:
 	var dikira := 0
 	var sasaran := MET_MINE_PERLAWATAN
 	_log("Mula mine di angkasa: sasaran %d meteorit (tanpa had masa)" % sasaran)
+	_sasaran_kunci_id = ""
+	_sasaran_gagal_kali = 0
+	_meteor_blok.clear()
 	var titik_ronda := [KUNCI_AWAL, Vector2(80.0, -20.0), Vector2(220.0, 40.0), Vector2(144.0, 90.0), KUNCI_AWAL]
 	var ronda_i := 0
 	while dikira < sasaran:
@@ -987,6 +1017,11 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 			id_met, _pemain.global_position.distance_to(met.global_position)])
 		_pemain.set_meta("meteorit_gagal", id_met)
 		_pemain.set_meta("meteorit_gagal_masa", Time.get_ticks_msec() / 1000.0)
+		_sasaran_gagal_kali += 1
+		if _sasaran_gagal_kali >= 2:
+			_log("Laluan ke %s gagal %d kali; tukar sasaran sekali" % [id_met, _sasaran_gagal_kali])
+			_meteor_blok[id_met] = Time.get_ticks_msec() / 1000.0 + 30.0
+			_sasaran_kunci_id = ""
 		return false
 	_lepas_semua_wasd()
 	_log("Tiba dekat meteorit %s (%.0f, %.0f) pemain=(%.0f, %.0f); klik untuk melombong" % [
@@ -1000,6 +1035,7 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 		if met == null:
 			_log("Meteorit %s pecah; terus cari meteorit seterusnya" % id_met)
 			_lepas_semua_wasd()
+			_sasaran_kunci_id = ""
 			return true
 		# Kekal dalam jalur sentuh: geser dengan WASD bila meteorit hanyut.
 		var ke: Vector2 = met.global_position - _pemain.global_position
@@ -1014,6 +1050,7 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 		await get_tree().physics_frame
 	_lepas_semua_wasd()
 	_log("Mine tamat tanpa pecah; teruskan")
+	_sasaran_kunci_id = ""
 	return false
 
 ## Posisi berdiri pemain sebenar untuk klik pintu.
