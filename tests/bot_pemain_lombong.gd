@@ -685,7 +685,7 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 				var keluar := _pos_lapang_keluar(pos, sasaran)
 				if keluar == Vector2.ZERO:
 					_lepas_semua_wasd()
-					if Time.get_ticks_msec() - masa_jejak >= 450 and _pemain.global_position.distance_to(jejak_pos) < 1.5:
+					if Time.get_ticks_msec() - masa_jejak >= 1200 and _pemain.global_position.distance_to(jejak_pos) < 6.0:
 						gelung_tersangkut += 1
 						_log("Tersangkut (tiada laluan) di (%.0f, %.0f) ke %s; cuba %d" % [pos.x, pos.y, nama, gelung_tersangkut])
 						jejak_pos = _pemain.global_position
@@ -707,14 +707,16 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 		if idx == laluan.size() - 1 and benarkan_terhalang and _titik_terhalang(sasaran):
 			langkah = sasaran
 
-		# Jika koridor ke langkah tidak lapang, rancang semula.
+		# Jika koridor ke langkah tidak lapang, cuba gerak juga. Jangan replan
+		# terus kerana bot perlukan beberapa frame untuk bina kelajuan (lerp).
+		# Replan hanya jika bot tak bergerak lama.
 		if not _garis_lapang(pos, langkah, clearance_aktif):
-			_laluan_raycast.clear()
-			laluan.clear()
-			_mula_laluan.call()
-			_lepas_semua_wasd()
-			# Jangan gelung replan tanpa had: kira sebagai cubaan tersangkut.
-			if Time.get_ticks_msec() - masa_jejak >= 450 and _pemain.global_position.distance_to(jejak_pos) < 1.5:
+			var stuck := Time.get_ticks_msec() - masa_jejak >= 1200 and _pemain.global_position.distance_to(jejak_pos) < 6.0
+			if stuck:
+				_laluan_raycast.clear()
+				laluan.clear()
+				_mula_laluan.call()
+				_lepas_semua_wasd()
 				gelung_tersangkut += 1
 				_log("Tersangkut (replan) di (%.0f, %.0f) ke %s; keluar ke ruang lapang (cubaan %d)" % [
 					_pemain.global_position.x, _pemain.global_position.y, nama, gelung_tersangkut])
@@ -733,9 +735,11 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 				masa_jejak = Time.get_ticks_msec()
 				if gelung_tersangkut >= 7:
 					break
+				await get_tree().physics_frame
+				continue
 			else:
 				await get_tree().physics_frame
-			continue
+				continue
 
 		# Gerak lurus ke langkah (WASD 8 arah).
 		var pilihan := _pilih_gerak(langkah)
