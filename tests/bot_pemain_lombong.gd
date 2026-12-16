@@ -337,14 +337,14 @@ func _pergi_dan_guna_gate() -> void:
 		_cari_gate()
 	if _gate == null or _pemain == null:
 		return
-	# Berdiri di pinggir gate. Badan pintu (StaticBody2D, x 131..151,
-	# y 179.75..192.25) menghalang pendekatan lurus dari bawah. Jalan dulu ke
-	# tepi kiri/kanan pintu (di luar badan), kemudian naik ke y gate supaya
-	# masuk lingkungan Area2D (x 131..151, y 154..196.6).
-	var tepi := Vector2(_gate.global_position.x - 14.0, TITIK_GATE.y)
+	# Berdiri di sisi pintu: badan pintu (StaticBody2D, x 131..151,
+	# y 179.75..192.25) menghalang pendekatan lurus; Area2D meliputi
+	# x 131..151, y 154..196.6. Pemain berdiri di x~128, y 186 (sisi kiri,
+	# dalam lingkungan Area2D tetapi di luar badan), kemudian klik pintu.
+	var tepi := Vector2(_gate.global_position.x - 14.0, _gate.global_position.y)
 	_log("Jalan WASD ke gate (%.0f, %.0f) state=%s" % [TITIK_GATE.x, TITIK_GATE.y, _nama_state()])
 	await _jalan_ke(tepi, 6.0, 14.0)
-	var tiba := await _jalan_ke(TITIK_GATE, 6.0, 10.0)
+	var tiba := await _jalan_ke(tepi, 4.0, 2.0)
 	_lepas_semua_wasd()
 	if not tiba and _pemain.global_position.distance_to(TITIK_GATE) > 12.0:
 		_log("Belum sampai gate (%.0f, %.0f); cuba lagi" % [
