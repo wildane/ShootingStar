@@ -727,7 +727,7 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 				arah_sasar = arah_sasar.normalized()
 				var keluar_r := Vector2.ZERO
 				for jarak_k in [44.0, 64.0, 28.0]:
-					var calon_k := _pemain.global_position + arah_sasar * jarak_k
+					var calon_k: Vector2 = _pemain.global_position + arah_sasar * jarak_k
 					if not _ada_halangan_di(calon_k, MASK_GRID, 8.0):
 						keluar_r = calon_k
 						break
