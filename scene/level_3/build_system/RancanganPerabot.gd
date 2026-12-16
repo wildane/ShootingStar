@@ -481,10 +481,10 @@ func _bina_sekarang() -> void:
 
 	# Multiplayer: inverter bina server-authoritative. Klien hantar permintaan,
 	# server yang potong bahan dan spawn. Tiada tolak bahan lokal.
-	if NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverterActual"):
+	if NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
 		tutup_kad()
 		NetworkManager.send({"type": "inverter_bina", "x": p.global_position.x, "y": p.global_position.y})
-		p.queue_free()
+		# Plan kekal sehingga server sahkan dan siar inverter_bina.
 		return
 
 	tutup_kad()

@@ -1186,15 +1186,18 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 		return
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
-		if ppos.distance_to(pos) > 200.0:
+		if ppos.distance_to(pos) > 500.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
 			return
 	for n in _dunia.get_nodes_in_group("PowerInverter"):
 		if is_instance_valid(n) and n is Node2D and (n as Node2D).global_position.distance_to(pos) <= 8.0:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
 	var kos: Array = InverterActualRef.kos_bina_data()
 	# Semak bahan dulu
 	for d in kos:
 		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
 			return
 	# Tolak bahan (sumber kos sama dengan singleplayer)
 	var ditolak: Array = []
@@ -1221,6 +1224,7 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
 			_hantar(cid, {"type": "kesan", "kesan": "inverter_bina", "x": pos.x, "y": pos.y})
+	_hantar_inventori(id)
 	_simpan_inverter()
 
 func _inverter_repair(id: int, data: Dictionary) -> void:
