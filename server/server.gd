@@ -198,25 +198,8 @@ func _process(delta: float) -> void:
 					_hantar_world()
 					_hantar_smelter_kepada(id)
 					_hantar_power_kepada(id)
-					# Hantar inverter yang sedia ada (server-spawned) supaya klien join nampak.
-					if _dunia != null and is_instance_valid(_dunia):
-						for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
-							if not is_instance_valid(n) or not (n is Node2D):
-								continue
-							if not bool(n.get_meta("server_spawned", false)):
-								continue
-							if n.is_queued_for_deletion():
-								continue
-							_hantar(id, {"type": "kesan", "kesan": "inverter_bina", "x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
-				# Hantar plan inverter sedia ada.
-				for p in _plan_inverter:
-					_hantar(id, {"type": "kesan", "kesan": "inverter_plan", "x": float(p["x"]), "y": float(p["y"])})
-				# Hantar solar panel sedia ada.
-				for s in _solar:
-					_hantar(id, {"type": "kesan", "kesan": "solar_bina", "x": float(s["x"]), "y": float(s["y"]), "hp": int(s.get("hp", 2))})
-				# Hantar plan solar sedia ada.
-				for p in _plan_solar:
-					_hantar(id, {"type": "kesan", "kesan": "solar_plan", "x": float(p["x"]), "y": float(p["y"])})
+					# State inverter/solar/plan tidak dihantar masa join; klien minta snapshot
+					# selepas level multiplayer siap (minta_snapshot_binaan).
 				var grid_init := _grid_nod()
 				if grid_init != null:
 					_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
@@ -468,6 +451,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inverter_plan_hapus(id, data)
 		"inverter_repair":
 			_inverter_repair(id, data)
+		"minta_snapshot_binaan":
+			_hantar_snapshot_binaan(id)
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -2021,6 +2006,36 @@ func _hantar_smelter_kepada(id: int) -> void:
 
 func _hantar_power_kepada(id: int) -> void:
 	_hantar(id, _data_power())
+
+func _hantar_snapshot_binaan(id: int) -> void:
+	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		return
+	var inv := []
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				continue
+			if n.is_queued_for_deletion():
+				continue
+			inv.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
+	var solar := []
+	for s in _solar:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		solar.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0)), "hp": int(s.get("hp", 2))})
+	var plan_inv := []
+	for p in _plan_inverter:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		plan_inv.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
+	var plan_sol := []
+	for p in _plan_solar:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		plan_sol.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
+	_hantar(id, {"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol})
 
 func _bilangan_jumlah(keadaan: Dictionary, id_item: String) -> int:
 	var jumlah := 0

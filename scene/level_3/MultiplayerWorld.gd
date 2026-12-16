@@ -81,16 +81,17 @@ func _ready() -> void:
 	NetworkManager.grid_update.connect(_on_grid_update)
 	NetworkManager.power_update.connect(_on_power_update)
 	NetworkManager.ralat_server.connect(_on_ralat_server)
+	# Sambung signal snapshot binaan on-demand.
+	if not NetworkManager.snapshot_binaan_update.is_connected(_on_snapshot_binaan):
+		NetworkManager.snapshot_binaan_update.connect(_on_snapshot_binaan)
 	# Reset registry kuasa klien supaya nod lama (termasuk queued) tidak kekal.
 	var _pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 	if _pg != null and _pg.has_method("reset"):
 		_pg.reset()
-	# Jika init sudah tiba sebelum _ready, bersihkan ghost lama dulu, kemudian
-	# replay cache (cache sudah berisi snapshot server jika sempat diterima).
+	# Jika init sudah tiba sebelum _ready, minta snapshot server (bukan replay cache lama).
 	if bool(NetworkManager.get("init_diterima")):
 		_bersihkan_state_server_klien()
-	# Pulih cache yang mungkin sudah tiba sebelum MultiplayerWorld sedia.
-	_replay_cache_server()
+		_minta_snapshot_binaan()
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -101,6 +102,9 @@ func _ready() -> void:
 	_pakai_vital()
 	_pakai_grid()
 	_pakai_power()
+	# Jika snapshot binaan sudah tiba sebelum _ready, pulihkan sekarang.
+	if NetworkManager.snapshot_binaan_tersimpan.size() > 0:
+		_on_snapshot_binaan(NetworkManager.snapshot_binaan_tersimpan)
 
 ## Pulihkan penanda init daripada NetworkManager bila signal init_received
 ## terlepas (mesej init diproses sebelum _ready). Ini yang menyebabkan beg
@@ -118,6 +122,9 @@ func _semak_init_dari_penanda() -> void:
 		_inventori_tersimpan_dipaka = false
 		_pos_tersimpan_dipaka = false
 		_vital_dipaka = false
+		# Init terlepas: bersihkan dan minta snapshot binaan server.
+		_bersihkan_state_server_klien()
+		_minta_snapshot_binaan()
 
 func _physics_process(delta: float) -> void:
 	_pakai_pos_tersimpan()
@@ -1545,9 +1552,10 @@ func _on_inventori_berubah() -> void:
 
 func _on_init_diterima(data) -> void:
 	_init_diterima = true
-	# Join/reconnect: buang nod/plan server-lama pada klien supaya snapshot
-	# server yang seterusnya jadi sumber kebenaran (elak ghost).
+	# Join/reconnect: buang nod/plan server-lama pada klien, kemudian minta
+	# snapshot server terkini (on-demand), bukan replay cache lama.
 	_bersihkan_state_server_klien()
+	_minta_snapshot_binaan()
 	if not NetworkManager.inventori_dari_init and typeof(data) == TYPE_DICTIONARY and data.has("inventori"):
 		NetworkManager.inventori_dari_init = true
 	# Selaraskan semula flag apabila init tiba (termasuk login semula): beg
@@ -1750,17 +1758,6 @@ func _on_terputus() -> void:
 			kapal.queue_free()
 	_kapal_jauh.clear()
 
-func _replay_cache_server() -> void:
-	# Replay cache terkini (snapshot server yang sudah diproses NetworkManager).
-	for _ib in NetworkManager.inverter_tersimpan:
-		_main_kesan_inverter_bina({"x": float(_ib.get("x", 0.0)), "y": float(_ib.get("y", 0.0))})
-	for _pp in NetworkManager.plan_tersimpan:
-		_main_kesan_inverter_plan({"x": float(_pp.get("x", 0.0)), "y": float(_pp.get("y", 0.0))})
-	for _sp in NetworkManager.solar_tersimpan:
-		_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0)), "hp": int(_sp.get("hp", 2))})
-	for _spl in NetworkManager.solar_plan_tersimpan:
-		_main_kesan_solar_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
-
 func _bersihkan_state_server_klien() -> void:
 	# Buang plan hijau inverter/solar yang mungkin tersangkut dari sesi/join lama.
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
@@ -1788,3 +1785,36 @@ func _bersihkan_state_server_klien() -> void:
 	# Reset registry kuasa supaya nod lama tidak dikira.
 	if pg != null and pg.has_method("reset"):
 		pg.reset()
+
+func _minta_snapshot_binaan() -> void:
+	if not NetworkManager.aktif:
+		return
+	NetworkManager.send({"type": "minta_snapshot_binaan"})
+
+func _on_snapshot_binaan(data: Dictionary) -> void:
+	# Pulihkan state binaan dari snapshot server terkini.
+	_bersihkan_state_server_klien()
+	var inv_arr = data.get("inverter", [])
+	if inv_arr is Array:
+		for _ib in inv_arr:
+			if typeof(_ib) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_inverter_bina({"x": float(_ib.get("x", 0.0)), "y": float(_ib.get("y", 0.0))})
+	var plan_inv_arr = data.get("plan_inverter", [])
+	if plan_inv_arr is Array:
+		for _pp in plan_inv_arr:
+			if typeof(_pp) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_inverter_plan({"x": float(_pp.get("x", 0.0)), "y": float(_pp.get("y", 0.0))})
+	var solar_arr = data.get("solar", [])
+	if solar_arr is Array:
+		for _sp in solar_arr:
+			if typeof(_sp) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0)), "hp": int(_sp.get("hp", 2))})
+	var plan_solar_arr = data.get("plan_solar", [])
+	if plan_solar_arr is Array:
+		for _spl in plan_solar_arr:
+			if typeof(_spl) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_solar_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
