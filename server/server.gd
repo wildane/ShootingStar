@@ -1396,9 +1396,10 @@ func _inverter_demolish(id: int, data: Dictionary) -> void:
 	var ipos := (inv as Node2D).global_position
 	inv.queue_free()
 	_simpan_inverter()
+	_hantar_inventori(id)
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
-			_hantar(cid, {"type": "kesan", "kesan": "inverter_hapus", "x": ipos.x, "y": ipos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "inverter_hapus", "x": ipos.x, "y": ipos.y, "rosak": damaged})
 
 # ==========================================================
 # HP DAN TENAGA PEMAIN/BOT (NILAI RASMI SERVER, IKUT EMAIL)

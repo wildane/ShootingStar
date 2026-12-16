@@ -903,6 +903,7 @@ func _main_kesan_inverter_hp(data: Dictionary) -> void:
 
 func _main_kesan_inverter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
 	for inv in get_tree().get_nodes_in_group("PowerInverter"):
 		if not is_instance_valid(inv) or not (inv is Node2D):
 			continue
@@ -914,6 +915,21 @@ func _main_kesan_inverter_hapus(data: Dictionary) -> void:
 		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 		if pg != null:
 			pg.nyahdaftar_inverter(inv)
+		# Popup +1 bahan jika tidak rosak (sama seperti singleplayer).
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			if bahan_script != null:
+				var kos := []
+				var inv_script = load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
+				if inv_script != null and inv_script.has_method("kos_bina_data"):
+					for d in inv_script.kos_bina_data():
+						var ikon = null
+						var ipath := str(d.get("ikon_path", ""))
+						if ipath != "":
+							ikon = load(ipath)
+						kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), inv, 1)
 		inv.queue_free()
 		return
 

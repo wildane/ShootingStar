@@ -69,6 +69,7 @@ var _kunci_bahan: String = ""
 var _badan_halang: StaticBody2D = null
 # Kemajuan pembinaan selepas Build ditekan (bar + bunyi kerja).
 var _membina: bool = false
+var _mp_bina_inverter: bool = false
 var _kemajuan: float = 0.0
 var _masa_bunyi: float = 0.0
 var _bar_bina: Node2D = null
@@ -481,12 +482,18 @@ func _bina_sekarang() -> void:
 	if load(laluan) == null:
 		return
 
-	# Multiplayer: inverter bina server-authoritative. Klien hantar permintaan,
-	# server yang potong bahan dan spawn. Tiada tolak bahan lokal.
+	# Multiplayer: inverter bina server-authoritative. Klien main animasi/bunyi
+	# seperti singleplayer, kemudian hantar permintaan ke server. Server potong bahan dan spawn.
 	if NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
 		tutup_kad()
-		NetworkManager.send({"type": "inverter_bina", "x": p.global_position.x, "y": p.global_position.y})
-		# Plan kekal sehingga server sahkan dan siar inverter_bina.
+		_membina = true
+		_mp_bina_inverter = true
+		add_to_group(&"AksiSekatGerak")
+		_kemajuan = 0.0
+		_masa_bunyi = 0.0
+		_pasang_bar_bina()
+		_bunyi("bina", ISIPADU_BUNYI_KERJA)
+		set_process(true)
 		return
 
 	# Semak semua dahulu, baru tolak: tiada bahan ditolak separuh jalan.
@@ -543,9 +550,17 @@ func _selesai_bina() -> void:
 	var p := get_parent()
 	if p == null or not (p is Node2D):
 		return
-	var scene := load(str(p.get("fail_bangunan_sebenar_tscn"))) as PackedScene
+	var laluan := str(p.get("fail_bangunan_sebenar_tscn"))
 	var induk: Node = p.get_parent()
 	var pos: Vector2 = p.global_position
+	# Multiplayer inverter: hantar ke server selepas animasi. Jangan spawn lokal, jangan tolak bahan.
+	if _mp_bina_inverter and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
+		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
+		_mp_bina_inverter = false
+		_membina = true
+		NetworkManager.send({"type": "inverter_bina", "x": pos.x, "y": pos.y})
+		return
+	var scene := load(laluan) as PackedScene
 	if scene == null or induk == null:
 		p.queue_free()
 		return
