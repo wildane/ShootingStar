@@ -911,6 +911,14 @@ func _main_kesan_solar_plan(data: Dictionary) -> void:
 	var preview := preview_scene.instantiate() as Node2D
 	induk.add_child(preview)
 	preview.global_position = pos
+	# Aktifkan plan (hijau, boleh ditekan) tanpa bunyi dan tanpa hantar semula ke server.
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
 
 func _main_kesan_solar_plan_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
