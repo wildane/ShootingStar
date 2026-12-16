@@ -338,6 +338,24 @@ func _muat_ikon(laluan: String) -> Texture2D:
 	_cache_ikon[laluan] = tekstur
 	return tekstur
 
+# Ikon barang daripada data server/penyimpanan: ikon_path (PNG) dahulu, kemudian
+# scene item (ikon_barang) - sama seperti inventori papar ikon. Teks JSON tidak
+# menyimpan tekstur; hanya laluan.
+func _tekstur_ikon_barang(barang: Dictionary) -> Texture2D:
+	var laluan: String = str(barang.get("ikon", ""))
+	if laluan == "":
+		laluan = str(barang.get("ikon_path", ""))
+	if laluan != "" and ResourceLoader.exists(laluan):
+		var t: Texture2D = _muat_ikon(laluan)
+		if t != null:
+			return t
+	var scene_path: String = str(barang.get("scene_path", ""))
+	if scene_path != "":
+		var t2: Texture2D = NetworkManager.ikon_dari_scene(scene_path)
+		if t2 != null:
+			return t2
+	return null
+
 # Resipi yang sedang dipilih.
 func _resipi() -> Dictionary:
 	return senarai_resipi[clampi(resipi_semasa, 0, senarai_resipi.size() - 1)]
@@ -1059,7 +1077,8 @@ func _klien_jadikan_aktif(indeks: int) -> bool:
 	var k: int = clampi(indeks, 0, senarai_resipi.size() - 1)
 	if _niat_tempahan().get("resipi", _resipi_server) != k:
 		_niat_server = {"resipi": k, "kuantiti": 1}
-		_hantar_tindakan({"aksi": "pilih_resipi"})
+		# Hantar dalam mesej sama (kuantiti/craft): kad yang ditekan dihantar
+		# bersama, bukan diganti oleh jawapan status server yang lama.
 	return true
 
 func _klien_ubah_kuantiti(indeks: int, langkah: int) -> void:
@@ -1481,7 +1500,7 @@ func _kemas_kini_hasil() -> void:
 			slot.set_meta("id_barang", "")
 			continue
 		var barang: Dictionary = inventori_perabot[i]
-		ikon.texture = _muat_ikon(str(barang.get("ikon", "")))
+		ikon.texture = _tekstur_ikon_barang(barang)
 		bil.text = str(int(barang.get("kuantiti", 0)))
 		slot.set_meta("id_barang", str(barang.get("id", "")))
 	_kemas_status()
