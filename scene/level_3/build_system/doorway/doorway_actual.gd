@@ -89,7 +89,7 @@ func _input(event: InputEvent) -> void:
 # toleransi supaya hujung bucu sprite tetap boleh diklik.
 func _klik_dalam_kawasan(pos_skrin: Vector2) -> bool:
 	var titik := to_local(get_canvas_transform().affine_inverse() * pos_skrin)
-	return Rect2(Vector2(-11.0, -41.0), Vector2(22.0, 45.0)).has_point(titik)
+	return Rect2(Vector2(-11.0, -41.0), Vector2(22.0, 77.0)).has_point(titik)
 
 
 # =========================
