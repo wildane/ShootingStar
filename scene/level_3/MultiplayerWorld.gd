@@ -964,7 +964,7 @@ func _main_kesan_solar_hapus(data: Dictionary) -> void:
 		# Kemas kini cache join supaya klien yang join semula tidak spawn solar roboh.
 		var i := 0
 		while i < NetworkManager.solar_tersimpan.size():
-			var c := NetworkManager.solar_tersimpan[i]
+			var c: Dictionary = NetworkManager.solar_tersimpan[i]
 			if abs(float(c.get("x", 0.0)) - pos.x) <= 8.0 and abs(float(c.get("y", 0.0)) - pos.y) <= 8.0:
 				NetworkManager.solar_tersimpan.remove_at(i)
 			else:
