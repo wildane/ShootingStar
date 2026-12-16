@@ -292,6 +292,10 @@ static func bertindih_rancangan_lain(nod: Node) -> bool:
 	for lain in nod.get_tree().get_nodes_in_group(KUMPULAN_RANCANGAN):
 		if lain == nod or not is_instance_valid(lain):
 			continue
+		# Nod yang sedang queue_free (cth. dibuang semasa snapshot join)
+		# tidak boleh menyekat rancangan baharu.
+		if lain.is_queued_for_deletion():
+			continue
 		var tapak_lain := tapak_dunia(lain)
 		if tapak_lain.size.x <= 0.0 or tapak_lain.size.y <= 0.0:
 			continue
