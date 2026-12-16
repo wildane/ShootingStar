@@ -6,7 +6,7 @@ extends Node
 ##   AstroAntaramuka.arah_papan_kunci dalam AngkasaState & BaseState.
 ## - Klik kiri (InputEventMouseButton melalui Viewport, laluan sama dengan
 ##   tetikus pemain) pada meteorit untuk melombong dan pada pintu untuk guna
-##   gate.
+##   gate/doorway.
 ## Bot tidak menulis global_position, tidak menetapkan velocity dan tidak
 ## memanggil _naik / _togol_alat_lombong / _tukar_state / _teleport_badan.
 ## Semua state dan kesan datang daripada MultiplayerWorld.gd,
@@ -15,15 +15,38 @@ extends Node
 
 const LEVEL := preload("res://scene/level_3/level_3.tscn")
 
-## Tempoh fasa melombong dan berhenti (saat).
+## Berapa meteorit dilombong dalam satu lawatan ke angkasa, dan had masa
+## lawatan itu (saat).
+const MET_MINE_PERLAWATAN := 3
+const TEMPOH_LAWATAN := 25.0
+## Tempoh melombong satu meteorit dan berhenti selepas klik (saat).
 const TEMPOH_MINE := 10.0
-const TEMPOH_BERHENTI := 2.0
+const TEMPOH_BERHENTI := 0.8
+## Tempoh jalan-jalan dalam base sebelum keluar semula (saat).
+const TEMPOH_JALAN_BASE := 5.0
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
 const KUNCI_AWAL := Vector2(144.0, 20.0)
-## Titik berdiri di gate: Doorway di (141, 186), Area2D meliputi
-## x 131..151, y 154..197. Badan pintu menghalang pemain pada y ~198,
-## iaitu di pinggir bawah kawasan Area2D.
-const TITIK_GATE := Vector2(141.0, 198.0)
+## Titik berdiri di gate dari sisi base: Doorway di (141, 186), badan pintu
+## x 131..151, y 179.75..192.25, Area2D x 131..151, y 154.4..196.6. Kapsul
+## pemain (6 px) + halangan pintu menahan pemain pada y ~197-201 di bawah
+## pintu, di luar Area2D. Bot cuba beberapa titik berdiri (sisi kiri pintu,
+## bawah kiri, atas/bawah) sehingga player_in_range menjadi true sebelum
+## mengklik pintu. doorway_actual.gd: player.y <= 186 -> OUTSIDE_POS
+## (144,200) + BaseState; player.y > 186 -> INSIDE_POS (144,128) +
+## AngkasaState.
+const TITIK_GATE_BASE := Vector2(129.0, 186.0)
+## Calon titik berdiri dekat pintu (dicuba berurutan sampai in_range).
+const CALON_GATE_BASE := [
+	Vector2(129.0, 186.0), Vector2(133.0, 186.0), Vector2(137.0, 188.0),
+	Vector2(141.0, 197.0), Vector2(137.0, 195.0), Vector2(133.0, 160.0),
+	Vector2(141.0, 158.0),
+]
+## Titik berdiri dari sisi angkasa (atas/tepi pintu, dalam Area2D).
+const TITIK_GATE_ANGKASA := Vector2(137.0, 162.0)
+const CALON_GATE_ANGKASA := [
+	Vector2(137.0, 162.0), Vector2(129.0, 166.0), Vector2(141.0, 158.0),
+	Vector2(133.0, 170.0), Vector2(141.0, 197.0),
+]
 ## Jarak sentuh meteorit: badan pejal meteorit 25.5 + badan pemain 6 + sedikit.
 const JARAK_SENTUH := 36.0
 ## Julat meteorit "kawasan kunci" (dekat gate).
@@ -32,6 +55,10 @@ const JARAK_LAWATAN := 140.0
 const JARAK_SAMPAI := 3.0
 ## Selang klik semula semasa melombong (saat).
 const SELA_KLIK_MINE := 1.0
+## Titik berdiri dalam base untuk jalan-jalan (WASD) sebelum balik ke gate.
+## Keluasan base: dinding kiri x~89, kanan x~191, y ~144..344.
+const JALAN_BASE_A := Vector2(120.0, 270.0)
+const JALAN_BASE_B := Vector2(160.0, 270.0)
 
 const KUNCI_WASD := [KEY_W, KEY_A, KEY_S, KEY_D]
 
@@ -253,7 +280,7 @@ func _cari_meteorit(julat_jauh: bool = false) -> String:
 	return terdekat_id
 
 # ==========================================================
-# KITARAN
+# KITARAN: BASE -> GATE -> MINE ANGKASA -> BALIK BASE -> KELUAR SEMULA
 # ==========================================================
 func _kitaran() -> void:
 	while true:
@@ -267,13 +294,50 @@ func _kitaran() -> void:
 			return
 		if not is_instance_valid(_gate):
 			_cari_gate()
-		# Di pangkalan (BaseState): jalan WASD ke gate dan klik gate seperti
-		# pemain. Pintu yang teleport pemain keluar ke AngkasaState.
 		if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
-			await _pergi_dan_guna_gate()
-			continue
-		# Di angkasa: jalan WASD ke meteorit dan klik meteorit untuk melombong.
-		# Kitaran berulang: setiap meteorit pecah, bot cari sasaran seterusnya.
+			await _pusingan_base()
+		else:
+			await _pusingan_angkasa()
+
+## Pusingan dalam base: jalan dekat gate, klik gate untuk keluar ke angkasa
+## (jika masih dalam base), melombong beberapa meteorit, balik ke gate dari
+## sisi angkasa dan klik gate untuk masuk base semula, kemudian jalan-jalan
+## sekejap dalam base.
+func _pusingan_base() -> void:
+	_log("Pusingan base: keluar melalui gate")
+	await _pergi_dan_guna_gate(true)
+	if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
+		# Gate tidak berhasil; cuba lagi selepas jeda.
+		await _tunggu(1.0)
+		return
+	await _mine_di_angkasa()
+	# Balik ke base melalui gate dari sisi angkasa.
+	await _pergi_dan_guna_gate(false)
+	if not _di_base():
+		_log("Belum masuk base (state=%s pos=(%.0f, %.0f)); cuba lagi" % [
+			_nama_state(), _pemain.global_position.x, _pemain.global_position.y])
+		await _tunggu(1.0)
+		return
+	await _jalan_jalan_base()
+
+func _di_base() -> bool:
+	var n := _nama_state()
+	return n == "BaseState" or n == "AstroBaseState"
+
+func _pusingan_angkasa() -> void:
+	# Bot berada di angkasa tetapi belum dalam lawatan (contoh selepas mula
+	# semula atau gate gagal): balik ke base dulu melalui gate.
+	await _pergi_dan_guna_gate(false)
+	if _di_base():
+		return
+	await _mine_di_angkasa()
+	await _pergi_dan_guna_gate(false)
+
+## Lombong beberapa meteorit dalam had masa satu lawatan.
+func _mine_di_angkasa() -> void:
+	var mula := Time.get_ticks_msec()
+	var dikira := 0
+	while dikira < MET_MINE_PERLAWATAN and Time.get_ticks_msec() - mula < int(TEMPOH_LAWATAN * 1000.0):
 		var id_met := _cari_meteorit(false)
 		if id_met == "":
 			_log("Tiada meteorit dekat gate; tunggu spawner")
@@ -282,18 +346,21 @@ func _kitaran() -> void:
 				_kosong_kali = 0
 				id_met = _cari_meteorit(true)
 			if id_met == "":
-				await _tunggu(2.0)
+				await _tunggu(1.0)
 				continue
 		else:
 			_kosong_kali = 0
-		await _pergi_dan_lombong(id_met)
+		var pecah := await _pergi_dan_lombong(id_met)
+		if pecah:
+			dikira += 1
+	_log("Lawatan angkasa tamat: %d meteorit pecah; balik ke gate" % dikira)
 
-## Jalan WASD ke tepi meteorit dan klik meteorit. Klik pada meteorit ialah
-## input pemain sebenar (sentuhan), bukan metadata.
-func _pergi_dan_lombong(id_met: String) -> void:
+## Jalan WASD ke tepi meteorit dan klik meteorit. Pulangkan true bila meteorit
+## pecah.
+func _pergi_dan_lombong(id_met: String) -> bool:
 	var met := _meteorit(id_met)
 	if met == null:
-		return
+		return false
 	var tiba := await _jalan_ke(met.global_position, JARAK_SENTUH, 14.0)
 	if not tiba:
 		_log("Belum sampai meteorit %s (jarak %.0f); cuba lagi" % [
@@ -301,7 +368,7 @@ func _pergi_dan_lombong(id_met: String) -> void:
 		_pemain.set_meta("meteorit_gagal", id_met)
 		_pemain.set_meta("meteorit_gagal_masa", Time.get_ticks_msec() / 1000.0)
 		await _tunggu(1.0)
-		return
+		return false
 	_lepas_semua_wasd()
 	_log("Tiba dekat meteorit %s (%.0f, %.0f) pemain=(%.0f, %.0f); klik untuk melombong" % [
 		id_met, met.global_position.x, met.global_position.y,
@@ -313,7 +380,9 @@ func _pergi_dan_lombong(id_met: String) -> void:
 		met = _meteorit(id_met)
 		if met == null:
 			_log("Meteorit %s pecah" % id_met)
-			break
+			_lepas_semua_wasd()
+			await _tunggu(TEMPOH_BERHENTI)
+			return true
 		# Kekal dalam jalur sentuh: geser dengan WASD bila meteorit hanyut.
 		var ke: Vector2 = met.global_position - _pemain.global_position
 		if ke.length() > JARAK_SENTUH:
@@ -327,28 +396,49 @@ func _pergi_dan_lombong(id_met: String) -> void:
 	_lepas_semua_wasd()
 	_log("BERHENTI: mine tamat")
 	await _tunggu(TEMPOH_BERHENTI)
+	return false
 
-## Jalan WASD ke gate dan klik pintu. doorway_actual.gd yang mengesan klik,
-## menukar state dan memainkan kesan teleport (termasuk menghantar kesan gate).
-func _pergi_dan_guna_gate() -> void:
+## Posisi berdiri pemain sebenar untuk klik pintu.
+## doorway_actual.gd memilih destinasi ikut player.y vs door.y (186):
+## - y > 186 (sisi base): klik -> INSIDE_POS (144,128) + AngkasaState
+## - y <= 186 (sisi angkasa): klik -> OUTSIDE_POS (144,200) + BaseState
+## Pemain mesti berada dalam Area2D (x 131..151, y 154.4..196.6) dan
+## tidak tersekat pada StaticBody2D pintu (x 131..151, y 179.75..192.25).
+## Jadi untuk sisi base: berdiri di kanan/kiri bawah pintu pada y~196;
+## untuk sisi angkasa: berdiri di atas pintu atau kiri/kanan pada y~160.
+func _titik_gate(ke_angkasa: bool) -> Vector2:
+	if ke_angkasa:
+		return TITIK_GATE_BASE
+	return TITIK_GATE_ANGKASA
+
+## Jalan WASD ke titik gate yang betul dan klik pintu. doorway_actual.gd yang
+## mengesan klik, menukar state dan memainkan kesan teleport.
+func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	if _gate == null or not is_instance_valid(_gate):
 		_cari_gate()
 	if _gate == null or _pemain == null:
 		return
-	# Berdiri di sisi pintu: badan pintu (StaticBody2D, x 131..151,
-	# y 179.75..192.25) menghalang pendekatan lurus; Area2D meliputi
-	# x 131..151, y 154..196.6. Pemain berdiri di x~128, y 186 (sisi kiri,
-	# dalam lingkungan Area2D tetapi di luar badan), kemudian klik pintu.
-	var tepi := Vector2(_gate.global_position.x - 14.0, _gate.global_position.y)
-	_log("Jalan WASD ke gate (%.0f, %.0f) state=%s" % [TITIK_GATE.x, TITIK_GATE.y, _nama_state()])
-	await _jalan_ke(tepi, 6.0, 14.0)
-	var tiba := await _jalan_ke(tepi, 4.0, 2.0)
-	_lepas_semua_wasd()
-	if not tiba and _pemain.global_position.distance_to(TITIK_GATE) > 12.0:
-		_log("Belum sampai gate (%.0f, %.0f); cuba lagi" % [
-			_pemain.global_position.x, _pemain.global_position.y])
-		await _tunggu(0.5)
-		return
+	var label := "keluar ke angkasa" if ke_angkasa else "masuk ke base"
+	var calon: Array = CALON_GATE_ANGKASA if not ke_angkasa else CALON_GATE_BASE
+	if not bool(_gate.get("player_in_range")):
+		# Cuba calon titik berdiri berurutan sampai Area2D pintu mengesan
+		# pemain (player_in_range = true).
+		var dapat := false
+		for c in calon:
+			_log("Jalan WASD ke gate (%s) titik=(%.0f, %.0f) state=%s" % [
+				label, c.x, c.y, _nama_state()])
+			await _jalan_ke(c, 4.0, 10.0)
+			_lepas_semua_wasd()
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			if bool(_gate.get("player_in_range")):
+				dapat = true
+				break
+		if not dapat:
+			_log("Belum capai Area2D gate (%.0f, %.0f); cuba lagi" % [
+				_pemain.global_position.x, _pemain.global_position.y])
+			await _tunggu(0.5)
+			return
 	await get_tree().physics_frame
 	var pos_sebelum: Vector2 = _pemain.global_position
 	# Klik badan pintu (pusat sprite 8 px di atas posisi nod pintu). Cubaan
@@ -365,10 +455,29 @@ func _pergi_dan_guna_gate() -> void:
 			break
 		await get_tree().physics_frame
 	if berjaya:
-		_log("GATE digunakan: (%.0f, %.0f) -> (%.0f, %.0f) state=%s" % [
-			pos_sebelum.x, pos_sebelum.y, _pemain.global_position.x, _pemain.global_position.y,
-			_nama_state()])
+		_log("GATE digunakan (%s): (%.0f, %.0f) -> (%.0f, %.0f) state=%s" % [
+			label, pos_sebelum.x, pos_sebelum.y, _pemain.global_position.x,
+			_pemain.global_position.y, _nama_state()])
 	else:
-		_log("Klik gate tiada kesan; posisi masih (%.0f, %.0f)" % [
-			_pemain.global_position.x, _pemain.global_position.y])
+		_log("Klik gate tiada kesan (%s); posisi masih (%.0f, %.0f)" % [
+			label, _pemain.global_position.x, _pemain.global_position.y])
 	await _tunggu(0.4)
+
+## Jalan-jalan sekejap dalam base dengan WASD, kemudian kembali dekat gate.
+func _jalan_jalan_base() -> void:
+	_log("Jalan-jalan dalam base %.0f saat" % TEMPOH_JALAN_BASE)
+	# Berhenti sekejap (seperti pemain melihat sekitar).
+	_lepas_semua_wasd()
+	await _tunggu(1.0)
+	var akhir := Time.get_ticks_msec() + int((TEMPOH_JALAN_BASE - 1.0) * 1000.0)
+	var gilir := 0
+	var titik := [JALAN_BASE_A, JALAN_BASE_B, JALAN_BASE_A, TITIK_GATE_BASE]
+	while Time.get_ticks_msec() < akhir:
+		var sasaran: Vector2 = titik[gilir % titik.size()]
+		await _jalan_ke(sasaran, 6.0, 3.0)
+		gilir += 1
+		if _pemain.global_position.distance_to(TITIK_GATE_BASE) < 6.0 and gilir % titik.size() == 0:
+			# Pegang gate sekejap, kemudian sambung jalan lagi.
+			await _tunggu(0.4)
+	_log("Selesai jalan-jalan dalam base di (%.0f, %.0f)" % [
+		_pemain.global_position.x, _pemain.global_position.y])
