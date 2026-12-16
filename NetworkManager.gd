@@ -71,6 +71,14 @@ var pos_tersimpan: Dictionary = {}
 var inventori_tersimpan: Array = []
 ## Keadaan smelter base daripada server: {keadaan: {...}} atau {}.
 var smelter_tersimpan: Dictionary = {}
+## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
+## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
+## init_received yang mungkin sudah terlepas sebelum ia bersedia.
+var init_diterima := false
+## true bila init membawa medan "inventori" (walaupun kosong).
+var inventori_dari_init := false
+## Identifier sambungan bertambah setiap connect_server (untuk simulasi).
+var _sesi_sambungan := 0
 ## true dalam proses server headless yang memiliki simulasi dunia.
 var mod_server := false
 
@@ -84,11 +92,17 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 	_menyambung = true
 	socket = WebSocketPeer.new()
 	var ralat := socket.connect_to_url(url)
+	_sesi_sambungan += 1
+	_reset_penanda_sesi()
 	if ralat != OK:
 		socket = null
 		_menyambung = false
 		sambungan_gagal.emit()
 	return ralat
+
+func _reset_penanda_sesi() -> void:
+	init_diterima = false
+	inventori_dari_init = false
 
 func putuskan() -> void:
 	if socket != null:
@@ -101,6 +115,7 @@ func putuskan() -> void:
 	pos_tersimpan = {}
 	inventori_tersimpan = []
 	smelter_tersimpan = {}
+	_reset_penanda_sesi()
 
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
@@ -190,8 +205,12 @@ func _process(_delta):
 				if data.has("pos_tersimpan") and typeof(data["pos_tersimpan"]) == TYPE_DICTIONARY:
 					pos_tersimpan = data["pos_tersimpan"]
 				inventori_tersimpan = []
+				inventori_dari_init = false
 				if data.has("inventori") and typeof(data["inventori"]) == TYPE_ARRAY:
 					inventori_tersimpan = data["inventori"]
+					inventori_dari_init = true
+				# Tanda sebelum signal: listener yang sambung lewat tetap nampak.
+				init_diterima = true
 				init_received.emit(data)
 			elif str(data.get("type", "")) == "world":
 				if data.has("players"):
@@ -219,6 +238,8 @@ func _process(_delta):
 		var pernah_bersambung := is_ready
 		socket = null
 		is_ready = false
+		aktif = false
+		_reset_penanda_sesi()
 		if pernah_bersambung:
 			print("[Network] Terputus")
 			terputus.emit()

@@ -77,6 +77,26 @@ func _ready() -> void:
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
+	# init mungkin sudah tiba sebelum _ready (signal init_received terlepas):
+	# semak penanda NetworkManager terus dan pulihkan beg/lokasi sekarang.
+	_semak_init_dari_penanda()
+	_pakai_inventori_tersimpan()
+
+## Pulihkan penanda init daripada NetworkManager bila signal init_received
+## terlepas (mesej init diproses sebelum _ready). Ini yang menyebabkan beg
+## kosong sehingga mine pertama.
+func _semak_init_dari_penanda() -> void:
+	if not NetworkManager.aktif:
+		return
+	var penanda: bool = bool(NetworkManager.get("init_diterima"))
+	if not penanda:
+		return
+	if not _init_diterima:
+		_init_diterima = true
+		# Signal terlepas: reset flag supaya beg diisi semula daripada inventori
+		# server (termasuk login semula). Tiada pendua: beg diganti.
+		_inventori_tersimpan_dipaka = false
+		_pos_tersimpan_dipaka = false
 
 func _physics_process(delta: float) -> void:
 	_pakai_pos_tersimpan()
@@ -1140,8 +1160,11 @@ func _pakai_inventori_tersimpan() -> void:
 		return
 	if not NetworkManager.aktif:
 		return
+	# Semak penanda NetworkManager: init mungkin sudah diproses sebelum
+	# signal init_received sempat disambung (beg kosong sebelum mine pertama).
+	_semak_init_dari_penanda()
 	# Tunggu init tiba: init sentiasa membawa "inventori" (walaupun []).
-	if not _init_diterima:
+	if not _init_diterima and not bool(NetworkManager.get("init_diterima")):
 		return
 	_isikan_beg_daripada_server(NetworkManager.inventori_tersimpan)
 	_inventori_tersimpan_dipaka = true
@@ -1192,6 +1215,8 @@ func _on_inventori_berubah() -> void:
 
 func _on_init_diterima(data) -> void:
 	_init_diterima = true
+	if not NetworkManager.inventori_dari_init and typeof(data) == TYPE_DICTIONARY and data.has("inventori"):
+		NetworkManager.inventori_dari_init = true
 	# Selaraskan semula flag apabila init tiba (termasuk login semula): beg
 	# mesti diisi semula daripada inventori server, bukan ditinggal kosong.
 	_inventori_tersimpan_dipaka = false
