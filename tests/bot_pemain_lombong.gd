@@ -693,22 +693,35 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 						_log("Tersangkut (tiada laluan) di (%.0f, %.0f) ke %s; cuba %d" % [pos.x, pos.y, nama, gelung_tersangkut])
 						jejak_pos = _pemain.global_position
 						masa_jejak = Time.get_ticks_msec()
-						# Fallback pasti: jalan WASD ke titik selamat tetap (tengah/gate) supaya tak diam.
+						# Fallback pasti: cuba beberapa arah WASD sampai posisi berubah.
+						var asal_fb: Vector2 = pos
+						var arah_cuba: Array = [
+							Vector2(-1, 0), Vector2(-1, 1), Vector2(-1, -1),
+							Vector2(0, 1), Vector2(0, -1), Vector2(1, 0),
+							Vector2(-1, 0.5), Vector2(-1, -0.5),
+						]
+						# Utamakan arah ke titik selamat.
 						var titik_selamat := GATE_POS if _di_base() else Vector2(141.0, 120.0)
 						if pos.distance_to(titik_selamat) < 20.0:
 							titik_selamat = Vector2(141.0, 100.0)
-						var arah_selamat := (titik_selamat - pos)
-						if arah_selamat.length() < 0.01:
-							arah_selamat = Vector2(-1, 0)
-						arah_selamat = arah_selamat.normalized()
-						var akhir_fallback := Time.get_ticks_msec() + 900
-						while Time.get_ticks_msec() < akhir_fallback:
-							var pk_fb := _pilih_gerak(pos + arah_selamat * 40.0)
-							_tekan_wasd(pk_fb["kunci"] as Array)
-							await get_tree().physics_frame
-							pos = _pemain.global_position
-						_lepas_semua_wasd()
-						_log("Fallback keluar tersangkut: sekarang (%.0f, %.0f)" % [pos.x, pos.y])
+						var arah_ke_selamat := (titik_selamat - pos)
+						if arah_ke_selamat.length() > 0.01:
+							arah_cuba.push_front(arah_ke_selamat.normalized())
+						var bergerak := false
+						for arah_fb in arah_cuba:
+							var akhir_fallback := Time.get_ticks_msec() + 450
+							while Time.get_ticks_msec() < akhir_fallback:
+								var pk_fb := _pilih_gerak(pos + (arah_fb as Vector2) * 40.0)
+								_tekan_wasd(pk_fb["kunci"] as Array)
+								await get_tree().physics_frame
+								pos = _pemain.global_position
+								if pos.distance_to(asal_fb) > 6.0:
+									bergerak = true
+									break
+							_lepas_semua_wasd()
+							if bergerak:
+								break
+						_log("Fallback keluar tersangkut: (%.0f, %.0f) -> (%.0f, %.0f) bergerak=%s" % [asal_fb.x, asal_fb.y, pos.x, pos.y, str(bergerak)])
 						if gelung_tersangkut >= 4:
 							break
 					await get_tree().physics_frame
