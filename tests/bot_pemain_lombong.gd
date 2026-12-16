@@ -642,19 +642,38 @@ func _jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, 
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var dist := _pemain.global_position.distance_to(sasaran)
 	var size := _cell_size_for_distance(dist)
-	var path: Array = _astar_path(_pemain.global_position, sasaran, size, true)
+	# Cuba grid saiz pilihan, kemudian saiz lebih kasar supaya tak gagal.
+	var path: Array = []
+	var size_guna := size
+	for sz in [size, 16, 8, 4]:
+		if sz < size:
+			continue
+		path = _astar_path(_pemain.global_position, sasaran, sz, true)
+		if not path.is_empty():
+			size_guna = sz
+			break
+	if path.is_empty():
+		# Cuba juga saiz lebih halus kalau kasar gagal.
+		for sz in [8, 4]:
+			if sz == size_guna:
+				continue
+			path = _astar_path(_pemain.global_position, sasaran, sz, true)
+			if not path.is_empty():
+				size_guna = sz
+				break
 	if path.is_empty():
 		if _debug_grid:
 			_log("Grid tiada laluan ke %s; cuba terus." % nama)
 		return await _jalan_ke(sasaran, julat, maks_saat, nama)
 	if _debug_grid:
-		_log("Grid %dpx %s: %d tile" % [size, nama, path.size()])
-	# Kurangkan langkah: ikut setiap 4 tile, bukan setiap 4px (lebih laju).
+		_log("Grid %dpx %s: %d tile" % [size_guna, nama, path.size()])
+	# Kurangkan langkah: jalan dekat guna setiap tile, jalan jauh guna setiap 4 tile.
 	var langkah: Array = []
+	var step_langkah := 1 if path.size() < 40 else maxi(1, 16 / maxi(size_guna, 1))
 	var i := 0
 	while i < path.size():
 		langkah.append(path[i])
-		i += 4
+		i += step_langkah
 	if langkah.is_empty() or langkah.back() != path.back():
 		langkah.append(path.back())
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
@@ -665,9 +684,14 @@ func _jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, 
 			break
 		if _pemain.global_position.distance_to(sasaran) <= julat:
 			break
-		await _jalan_ke_simple(pt, 4.0, 3.0)
+		var sebelum := _pemain.global_position
+		await _jalan_ke_simple(pt, 4.0, 2.2)
 		_lepas_semua_wasd()
 		await get_tree().physics_frame
+		# Jika hampir tak bergerak, cuba sekali lagi terus ke sasaran kecil.
+		if _pemain != null and is_instance_valid(_pemain) and _pemain.global_position.distance_to(sebelum) < 1.0:
+			await _jalan_ke_simple(pt, 4.0, 1.0)
+			_lepas_semua_wasd()
 	_lepas_semua_wasd()
 	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 6.0
 
@@ -1270,25 +1294,41 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	var label := "keluar ke angkasa" if ke_angkasa else "masuk ke base"
 	var sasaran_gate: Vector2 = Vector2(141.0, 196.0) if ke_angkasa else Vector2(141.0, 160.0)
 	_log("Gate %s: grid ke (%.0f, %.0f)" % [label, sasaran_gate.x, sasaran_gate.y])
-	var tiba := await _jalan_grid(sasaran_gate, 4.0, 15.0, "gate %s" % label)
-	_lepas_semua_wasd()
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	if not bool(_gate.get("player_in_range")):
-		# cuba titik calon dekat pintu
-		var senarai_calon: Array = CALON_GATE_BASE + CALON_GATE_ANGKASA
-		for c in senarai_calon:
-			if _gate == null or not is_instance_valid(_gate) or _pemain == null:
-				return
-			if bool(_gate.get("player_in_range")):
-				break
-			var ct: Vector2 = c
-			await _jalan_grid(ct, 4.0, 8.0, "gate calon %s" % label)
+	var akhir_total := Time.get_ticks_msec() + 25000
+	var sasaran_senarai: Array = [sasaran_gate]
+	if ke_angkasa:
+		sasaran_senarai += CALON_GATE_BASE
+	else:
+		sasaran_senarai += CALON_GATE_ANGKASA
+	var percubaan := 0
+	for ct in sasaran_senarai:
+		if _gate == null or not is_instance_valid(_gate) or _pemain == null:
+			return
+		if bool(_gate.get("player_in_range")):
+			break
+		if Time.get_ticks_msec() >= akhir_total:
+			_log("Gate %s: masa habis, berhenti cuba." % label)
+			break
+		percubaan += 1
+		var jarak_gate := _pemain.global_position.distance_to(ct)
+		var julat_masa := 12.0 if jarak_gate < 120.0 else 20.0
+		_log("Gate %s: cuba #%d ke (%.0f,%.0f) dari (%.0f,%.0f) jarak=%.0f" % [label, percubaan, ct.x, ct.y, _pemain.global_position.x, _pemain.global_position.y, jarak_gate])
+		await _jalan_grid(ct, 4.0, julat_masa, "gate %s" % label)
+		_lepas_semua_wasd()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		_log("Gate %s: selepas cuba #%d pos=(%.0f,%.0f) in_range=%s" % [label, percubaan, _pemain.global_position.x, _pemain.global_position.y, str(_gate.get("player_in_range"))])
+		# Jika masih jauh, cuba jatuhkan ke titik antara supaya tak tersekat.
+		if not bool(_gate.get("player_in_range")) and _pemain != null and _pemain.global_position.distance_to(ct) > 30.0:
+			var tengah := _pemain.global_position.lerp(ct, 0.5)
+			_log("Gate %s: cuba titik tengah (%.0f,%.0f)" % [label, tengah.x, tengah.y])
+			await _jalan_grid(tengah, 6.0, 8.0, "gate tengah %s" % label)
 			_lepas_semua_wasd()
 			await get_tree().physics_frame
 	if not bool(_gate.get("player_in_range")):
-		_log("Gagal capai Area2D gate (%s) di (%.0f, %.0f) state=%s" % [
-			label, _pemain.global_position.x, _pemain.global_position.y, _nama_state()])
+		_log("Gagal capai Area2D gate (%s) di (%.0f, %.0f) state=%s in_range=%s" % [
+			label, _pemain.global_position.x, _pemain.global_position.y, _nama_state(), str(_gate.get("player_in_range"))])
+		_log("Gate %s: akan cuba semula kitaran seterusnya (tiada teleport)." % label)
 		return
 	await get_tree().physics_frame
 	var pos_sebelum: Vector2 = _pemain.global_position
