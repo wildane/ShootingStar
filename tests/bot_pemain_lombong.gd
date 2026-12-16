@@ -694,11 +694,37 @@ func _meteorit(id_met: String) -> Node2D:
 		return m
 	return null
 
+## Semak meteor boleh dicapai dengan A* (elak pilih yang tak boleh sampai).
+func _boleh_capai(sasaran: Vector2) -> bool:
+	# Meteor di luar kawasan grid (jarang boleh sampai) diabaikan.
+	if sasaran.x < GRID_X0 or sasaran.x > GRID_X1 or sasaran.y < GRID_Y0 or sasaran.y > GRID_Y1:
+		return false
+	if _pemain == null or not is_instance_valid(_pemain):
+		return true
+	var dist := _pemain.global_position.distance_to(sasaran)
+	var size := _cell_size_for_distance(dist)
+	var senarai_saiz: Array = [size]
+	for sz in GRID_SIZES:
+		if not senarai_saiz.has(sz):
+			senarai_saiz.append(sz)
+	for sz in senarai_saiz:
+		if not _astar_path(_pemain.global_position, sasaran, int(sz), true).is_empty():
+			return true
+	return false
+
 ## Cari meteorit hidup dalam julat kunci (atau di mana-mana jika julat_jauh).
+## Dua laluan: (1) hormat blok/gagal; (2) jika tiada calon, abaikan blok/gagal
+## supaya bot tak terhenti menunggu meteor baru spawn depan gate.
 func _cari_meteorit(julat_jauh: bool = false) -> String:
 	if _pemain == null:
 		return ""
 	# Kunci sasaran: kalau masih sah dan belum tamat 15 saat, kekalkan.
+	# Jika sasaran terkunci sedang diblok, kosongkan supaya pilih lain.
+	if _sasaran_kunci_id != "" and _meteor_blok.has(_sasaran_kunci_id):
+		if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[_sasaran_kunci_id]):
+			_sasaran_kunci_id = ""
+		else:
+			_meteor_blok.erase(_sasaran_kunci_id)
 	if _sasaran_kunci_id != "":
 		var masa_kini := Time.get_ticks_msec() / 1000.0
 		if masa_kini - _sasaran_kunci_hingga > 15.0:
@@ -712,45 +738,65 @@ func _cari_meteorit(julat_jauh: bool = false) -> String:
 			else:
 				return _sasaran_kunci_id
 	var pusat := _pemain.global_position
-	var terdekat_id := ""
-	var jarak := INF
 	var gagal_id := str(_pemain.get_meta("meteorit_gagal", ""))
 	var gagal_masa := float(_pemain.get_meta("meteorit_gagal_masa", 0.0))
-	for id_k in _kamus_meteorit().keys():
-		var m = _kamus_meteorit()[id_k]
-		if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
-			continue
-		var id_str := str(id_k)
-		if _meteor_blok.has(id_str):
-			if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[id_str]):
+	# Dua laluan pemilihan: hormat sekatan, kemudian abaikan sekatan.
+	for abaikan_sekatan in [false, true]:
+		var calon: Array = []  # setiap: {id, pos, d, reachable}
+		for id_k in _kamus_meteorit().keys():
+			var m = _kamus_meteorit()[id_k]
+			if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
 				continue
-			else:
-				_meteor_blok.erase(id_str)
-		if id_str == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < 8.0:
+			var id_str := str(id_k)
+			if not abaikan_sekatan and _meteor_blok.has(id_str):
+				if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[id_str]):
+					continue
+				else:
+					_meteor_blok.erase(id_str)
+			if not abaikan_sekatan and id_str == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < 8.0:
+				continue
+			var hp = m.get("hp")
+			if hp != null and int(hp) <= 0:
+				continue
+			var pos: Vector2 = (m as Node2D).global_position
+			# Elak meteorit dalam bilik bawah yang tersangkut (sealed room).
+			if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
+				continue
+			# Elak meteorit di luar kawasan grid (tak boleh dicapai).
+			if pos.x < GRID_X0 or pos.x > GRID_X1 or pos.y < GRID_Y0 or pos.y > GRID_Y1:
+				continue
+			if not julat_jauh and pos.distance_to(KUNCI_AWAL) > JARAK_LAWATAN:
+				continue
+			var d: float = pusat.distance_to(pos)
+			calon.append({"id": id_str, "pos": pos, "d": d})
+		if calon.is_empty():
 			continue
-		var hp = m.get("hp")
-		if hp != null and int(hp) <= 0:
-			continue
-		var pos: Vector2 = (m as Node2D).global_position
-		# Elak meteorit dalam bilik bawah yang tersangkut (sealed room).
-		if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
-			continue
-		if not julat_jauh and pos.distance_to(KUNCI_AWAL) > JARAK_LAWATAN:
-			continue
-		var d: float = pusat.distance_to(pos)
-		if d < jarak:
-			jarak = d
-			terdekat_id = str(id_k)
-	if terdekat_id != "":
-		var m2 := _meteorit(terdekat_id)
+		# Urutkan ikut jarak.
+		calon.sort_custom(func(a, b): return a["d"] < b["d"])
+		# Pilih yang paling dekat dan boleh dicapai; kalau tiada yang boleh
+		# dicapai, ambil yang paling dekat supaya bot tetap bergerak.
+		var terpilih := ""
+		for c in calon:
+			if _boleh_capai(c["pos"]):
+				terpilih = c["id"]
+				break
+		if terpilih == "":
+			terpilih = calon[0]["id"]
+		var m2 := _meteorit(terpilih)
 		if m2 != null:
+			var jarak_terpilih := 0.0
+			for c in calon:
+				if c["id"] == terpilih:
+					jarak_terpilih = c["d"]
+					break
 			_log("%s %s (%.0f, %.0f) jarak %.0f" % [
 				"Meteorit jauh sasaran" if julat_jauh else "Meteorit sasaran",
-				terdekat_id, m2.global_position.x, m2.global_position.y, jarak])
-			_sasaran_kunci_id = terdekat_id
+				terpilih, m2.global_position.x, m2.global_position.y, jarak_terpilih])
+			_sasaran_kunci_id = terpilih
 			_sasaran_kunci_hingga = Time.get_ticks_msec() / 1000.0
 			_sasaran_gagal_kali = 0
-	return terdekat_id
+			return terpilih
+	return ""
 
 # ==========================================================
 # KITARAN: BASE -> GATE -> MINE ANGKASA -> BALIK BASE -> KELUAR SEMULA
