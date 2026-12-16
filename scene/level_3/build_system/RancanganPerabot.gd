@@ -70,6 +70,15 @@ var _badan_halang: StaticBody2D = null
 # Kemajuan pembinaan selepas Build ditekan (bar + bunyi kerja).
 var _membina: bool = false
 var _mp_bina_inverter: bool = false
+
+func reset_bina_mp() -> void:
+	if not _mp_bina_inverter and not _membina:
+		return
+	_membina = false
+	_mp_bina_inverter = false
+	_buang_bar_bina()
+	_buang_halang_pemain()
+	remove_from_group(&"AksiSekatGerak")
 var _kemajuan: float = 0.0
 var _masa_bunyi: float = 0.0
 var _bar_bina: Node2D = null

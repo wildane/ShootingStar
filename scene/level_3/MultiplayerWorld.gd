@@ -1472,6 +1472,13 @@ func _on_ralat_server(mesej: String) -> void:
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan"):
 		sfx.mainkan("rancang_gagal", -5.0)
+	# Reset rancangan yang sedang membina supaya plan kekal boleh ditekan semula.
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r):
+			continue
+		var rc = r.get("rancangan")
+		if rc != null and rc.has_method("reset_bina_mp"):
+			rc.call("reset_bina_mp")
 
 func _on_power_update(data) -> void:
 	if typeof(data) != TYPE_DICTIONARY:
