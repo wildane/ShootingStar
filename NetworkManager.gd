@@ -81,14 +81,6 @@ var smelter_tersimpan: Dictionary = {}
 var vital_tersimpan: Dictionary = {}
 var grid_tersimpan: Dictionary = {}
 var power_tersimpan: Dictionary = {}
-## Cache inverter sedia ada (untuk klien yang join lewat / sebelum MultiplayerWorld siap).
-var inverter_tersimpan: Array = []
-## Cache plan inverter (untuk klien yang join lewat / sebelum MultiplayerWorld siap).
-var plan_tersimpan: Array = []
-## Cache solar panel (untuk klien yang join lewat).
-var solar_tersimpan: Array = []
-## Cache plan solar.
-var solar_plan_tersimpan: Array = []
 ## Snapshot binaan terkini dari server (on-demand), bukan cache join lama.
 var snapshot_binaan_tersimpan: Dictionary = {}
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
@@ -127,6 +119,19 @@ func _reset_penanda_sesi() -> void:
 	init_diterima = false
 	inventori_dari_init = false
 
+## Kosongkan semua cache state sesi (data dari server) supaya sesi lama
+## tidak terbawa ke sambungan/join seterusnya.
+func _kosongkan_state_sesi() -> void:
+	seed_dunia = 0
+	pos_tersimpan = {}
+	inventori_tersimpan = []
+	smelter_tersimpan = {}
+	vital_tersimpan = {}
+	grid_tersimpan = {}
+	power_tersimpan = {}
+	snapshot_binaan_tersimpan = {}
+	_reset_penanda_sesi()
+
 func putuskan() -> void:
 	if socket != null:
 		socket.close()
@@ -135,17 +140,7 @@ func putuskan() -> void:
 	_menyambung = false
 	aktif = false
 	user_id = ""
-	pos_tersimpan = {}
-	inventori_tersimpan = []
-	smelter_tersimpan = {}
-	vital_tersimpan = {}
-	grid_tersimpan = {}
-	power_tersimpan = {}
-	inverter_tersimpan = []
-	plan_tersimpan = []
-	solar_tersimpan = []
-	solar_plan_tersimpan = []
-	_reset_penanda_sesi()
+	_kosongkan_state_sesi()
 
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
@@ -240,12 +235,7 @@ func _process(_delta):
 				grid_tersimpan = {}
 				if data.has("grid") and typeof(data["grid"]) == TYPE_DICTIONARY:
 					grid_tersimpan = data["grid"]
-				# Reset cache plan/solar/inverter supaya snapshot server semasa join
-				# menjadi sumber kebenaran (elak entri lama tersangkut).
-				inverter_tersimpan = []
-				plan_tersimpan = []
-				solar_tersimpan = []
-				solar_plan_tersimpan = []
+				# Snapshot server semasa join ialah sumber kebenaran (elak entri lama tersangkut).
 				snapshot_binaan_tersimpan = {}
 				inventori_tersimpan = []
 				inventori_dari_init = false
@@ -307,7 +297,7 @@ func _process(_delta):
 		socket = null
 		is_ready = false
 		aktif = false
-		_reset_penanda_sesi()
+		_kosongkan_state_sesi()
 		if pernah_bersambung:
 			print("[Network] Terputus")
 			terputus.emit()
