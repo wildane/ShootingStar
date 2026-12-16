@@ -71,6 +71,7 @@ func _ready() -> void:
 	NetworkManager.musuh_update.connect(_on_musuh_update)
 	NetworkManager.drop_update.connect(_on_drop_update)
 	NetworkManager.inventori_update.connect(_on_inventori_update)
+	NetworkManager.smelter_update.connect(_on_smelter_update)
 	NetworkManager.init_received.connect(_on_init_diterima)
 	NetworkManager.terputus.connect(_on_terputus)
 	var inv := get_node_or_null("/root/InventoryManager")
@@ -1169,6 +1170,11 @@ func _isikan_beg_daripada_server(senarai_mentah) -> void:
 	_mengemas_kini_inventori = false
 
 ## Server hantar inventori baharu (selepas drop / buang / pindah): ganti beg.
+## Server hantar keadaan smelter base (dikongsi). Smelter klien
+## (_on_smelter_update dalam smelter_actual.gd) yang kemas kini paparan.
+func _on_smelter_update(_data: Dictionary) -> void:
+	pass
+
 func _on_inventori_update(data: Dictionary) -> void:
 	var senarai = data.get("items", [])
 	if typeof(senarai) != TYPE_ARRAY:

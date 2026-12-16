@@ -9,6 +9,7 @@ const PORT_LALAI := 8765
 const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
 const JARAK_MUSUH := 0.1
+const JARAK_SMELTER := 0.1
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
@@ -38,6 +39,11 @@ var _masa_simpan := 0.0
 var _kotor := false
 var _masa_musuh := 0.0
 var _id_musuh := 1
+# Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
+# sedang, berhenti, baki, jumlah, unit_selesai, masa, hasil: Array}
+var _smelter: Dictionary = {}
+var _masa_smelter := 0.0
+var _smelter_kotor := false
 
 func _ready() -> void:
 	var port := PORT_LALAI
@@ -61,6 +67,7 @@ func _ready() -> void:
 	print("[Server] Mendengar di ws://0.0.0.0:%d" % port)
 	_muat_lokasi()
 	_muat_inventori()
+	_muat_smelter()
 	# Mulakan simulasi dunia sebagai pemilik.
 	NetworkManager.mod_server = true
 	NetworkManager.seed_dunia = _seed_dunia
@@ -111,9 +118,11 @@ func _process(delta: float) -> void:
 					var email := str(klien.get("email", ""))
 					if _lokasi_klien.has(email):
 						init["pos_tersimpan"] = _lokasi_klien[email]
+					init["inventori"] = _konteks_inventori_email(email)
 					_hantar(id, init)
 					_hantar(id, _data_dunia())
 					_hantar_world()
+					_hantar_smelter_kepada(id)
 				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
 					ws.close(1008, "Valid email required")
 		elif keadaan == WebSocketPeer.STATE_CLOSED:
@@ -138,6 +147,13 @@ func _process(delta: float) -> void:
 	if _masa_musuh >= JARAK_MUSUH:
 		_masa_musuh = 0.0
 		_hantar_musuh()
+
+	_tick_smelter(delta)
+	_masa_smelter += delta
+	if _smelter_kotor and _masa_smelter >= JARAK_SMELTER:
+		_masa_smelter = 0.0
+		_smelter_kotor = false
+		_hantar_smelter()
 
 	_masa_simpan += delta
 	if _kotor and _masa_simpan >= SELANG_SIMPAN_LOKASI:
@@ -216,6 +232,10 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inventori_pindah(id, data)
 		"inventori_minta":
 			_hantar_inventori(id)
+		"smelter_aksi":
+			_smelter_aksi(id, data)
+		"smelter_minta":
+			_hantar_smelter_kepada(id)
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -558,6 +578,12 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	for e in senarai:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
 			e["kuantiti"] = int(e.get("kuantiti", 1)) + jumlah
+			if str(item.get("nama", "")) != "" and str(item.get("nama", "")) != id_item:
+				e["nama"] = str(item.get("nama", ""))
+			if str(item.get("ikon_path", "")) != "" and str(e.get("ikon_path", "")) == "":
+				e["ikon_path"] = str(item.get("ikon_path", ""))
+			if str(item.get("scene_path", "")) != "" and str(e.get("scene_path", "")) == "":
+				e["scene_path"] = str(item.get("scene_path", ""))
 			_inventori_klien[email] = senarai
 			_inventori_kotor = true
 			_simpan_inventori()
@@ -690,11 +716,389 @@ func _muat_inventori() -> void:
 		_inventori_klien[email] = senarai
 	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())
 
+# ==========================================================
+# SMELTER BASE DIKONGSI (server-authoritative)
+# ==========================================================
+# Peraturan sama seperti single player (smelter_actual.gd): 1 unit siap
+# selepas MASA_LEBUR = 3.0 s; semua bahan untuk batch diambil sekali gus dari
+# inventori pemain yang mula craft; unit yang sedang dilebur tetap disiapkan
+# walaupun Cancel ditekan; ambil output menambah item ke inventori pengambil.
+const MASA_LEBUR_SMELTER := 3.0
+const MASA_LEBUR_SMELTER_KADAR := 2.0
+const SAIZ_SLOT_SMELTER := 10
+const SMELTER_RESIPI: Array = [
+	{
+		"nama": "Steel",
+		"bahan": [
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 3, "ikon": "", "scene_path": ""},
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+	},
+	{
+		"nama": "Water + Oxygen",
+		"bahan": [
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 2, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "res://scene/Item/0010BottleOfWater/Image_water_bottle.png", "scene_path": "res://scene/Item/0010BottleOfWater/BottleOfWater.tscn"},
+			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 1, "ikon": "res://scene/Item/0011OxygenCan/Image_oxygen_can.png", "scene_path": "res://scene/Item/0011OxygenCan/OxygenCan.tscn"},
+		],
+	},
+	{
+		"nama": "Magnetic Shield",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 3, "ikon": "", "scene_path": ""},
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0014", "nama": "Magnetic Shield", "kuantiti": 1, "ikon": "res://scene/Item/0014MagneticShield/Image_shield.png", "scene_path": "res://scene/Item/0014MagneticShield/MagneticShield.tscn"},
+		],
+	},
+	{
+		"nama": "HP Pill",
+		"bahan": [
+			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 2, "ikon": "", "scene_path": ""},
+			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0013", "nama": "HP Pill", "kuantiti": 1, "ikon": "res://scene/Item/0013HPPill/Image_hp_pill.png", "scene_path": "res://scene/Item/0013HPPill/HPPill.tscn"},
+		],
+	},
+]
+const FAIL_SMELTER := "user://smelter_base.json"
+
+func _smelter_kosong() -> Dictionary:
+	return {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": []}
+
+func _smelter_resipi_sah(indeks: int) -> int:
+	return clampi(indeks, 0, SMELTER_RESIPI.size() - 1)
+
+func _smelter_bersihkan() -> void:
+	var r: int = _smelter_resipi_sah(int(_smelter.get("resipi", 0)))
+	_smelter["resipi"] = r
+	_smelter["kuantiti"] = clampi(int(_smelter.get("kuantiti", 1)), 1, 99)
+	_smelter["sedang"] = bool(_smelter.get("sedang", false))
+	_smelter["berhenti"] = bool(_smelter.get("berhenti", false))
+	_smelter["baki"] = maxi(0, int(_smelter.get("baki", 0)))
+	_smelter["jumlah"] = maxi(0, int(_smelter.get("jumlah", 0)))
+	_smelter["unit_selesai"] = maxi(0, int(_smelter.get("unit_selesai", 0)))
+	_smelter["masa"] = clampf(float(_smelter.get("masa", 0.0)), 0.0, MASA_LEBUR_SMELTER)
+	var hasil: Array = []
+	var mentah = _smelter.get("hasil", [])
+	if typeof(mentah) == TYPE_ARRAY:
+		for e in mentah:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var id := str(e.get("id", ""))
+			var k := int(e.get("kuantiti", 0))
+			if id == "" or id == "<null>" or k <= 0:
+				continue
+			var sedia := false
+			for g in hasil:
+				if str(g.get("id", "")) == id:
+					g["kuantiti"] = int(g.get("kuantiti", 0)) + k
+					sedia = true
+					break
+			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
+				hasil.append({"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k})
+	_smelter["hasil"] = hasil
+	if not bool(_smelter.get("sedang", false)):
+		_smelter["baki"] = 0
+		_smelter["jumlah"] = 0
+		_smelter["unit_selesai"] = 0
+		_smelter["masa"] = 0.0
+
+func _muat_smelter() -> void:
+	_smelter = _smelter_kosong()
+	if FileAccess.file_exists(FAIL_SMELTER):
+		var f := FileAccess.open(FAIL_SMELTER, FileAccess.READ)
+		if f != null:
+			var data = JSON.parse_string(f.get_as_text())
+			f.close()
+			if typeof(data) == TYPE_DICTIONARY:
+				for k in data.keys():
+					_smelter[k] = data[k]
+	_smelter_bersihkan()
+
+func _simpan_smelter() -> void:
+	var data := _smelter.duplicate(true)
+	var f := FileAccess.open(FAIL_SMELTER, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+func _data_smelter() -> Dictionary:
+	_smelter_bersihkan()
+	var keadaan := _smelter.duplicate(true)
+	return {"type": "smelter", "keadaan": keadaan}
+
+func _hantar_smelter() -> void:
+	var data := _data_smelter()
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
+func _hantar_smelter_kepada(id: int) -> void:
+	_hantar(id, _data_smelter())
+
+func _bilangan_jumlah(keadaan: Dictionary, id_item: String) -> int:
+	var jumlah := 0
+	for e in keadaan.get("hasil", []):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			jumlah += int(e.get("kuantiti", 0))
+	return jumlah
+
+func _stok_inventori(email: String, id_item: String) -> int:
+	for e in _konteks_inventori_email(email):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			return int(e.get("kuantiti", 0))
+	return 0
+
+func _ada_ruang_untuk(keadaan: Dictionary, senarai: Array) -> bool:
+	var jenis: Array = []
+	for e in keadaan.get("hasil", []):
+		jenis.append(str(e.get("id", "")))
+	for d in senarai:
+		var id := str(d.get("id", ""))
+		if id in jenis:
+			continue
+		if jenis.size() >= SAIZ_SLOT_SMELTER:
+			return false
+		jenis.append(id)
+	return true
+
+func _tolak_bahan_inventori(email: String, id_item: String, jumlah: int) -> bool:
+	if jumlah <= 0:
+		return true
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada < jumlah:
+			return false
+		e["kuantiti"] = ada - jumlah
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		return true
+	return false
+
+func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
+	var id := str(produk.get("id", ""))
+	if id == "":
+		return false
+	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
+	var hasil: Array = keadaan.get("hasil", [])
+	for e in hasil:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			e["kuantiti"] = int(e.get("kuantiti", 0)) + banyak
+			return true
+	if hasil.size() >= SAIZ_SLOT_SMELTER:
+		return false
+	hasil.append({"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": banyak})
+	keadaan["hasil"] = hasil
+	return true
+
+func _tolak_bahan_satu_unit_smelter(keadaan: Dictionary, resipi: Dictionary) -> bool:
+	for b in resipi.get("bahan", []):
+		if _bilangan_jumlah(keadaan, str(b.get("id", ""))) < int(b.get("kuantiti", 1)):
+			return false
+	var hasil: Array = keadaan.get("hasil", [])
+	for b in resipi.get("bahan", []):
+		var id := str(b.get("id", ""))
+		var perlu := int(b.get("kuantiti", 1))
+		for i in range(hasil.size() - 1, -1, -1):
+			var e = hasil[i]
+			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id:
+				continue
+			var baki := int(e.get("kuantiti", 0)) - perlu
+			if baki > 0:
+				e["kuantiti"] = baki
+			else:
+				hasil.remove_at(i)
+			break
+	keadaan["hasil"] = hasil
+	return true
+
+func _mula_unit_smelter(keadaan: Dictionary) -> bool:
+	var resipi: Dictionary = SMELTER_RESIPI[_smelter_resipi_sah(int(keadaan.get("resipi", 0)))]
+	if not _ada_ruang_untuk(keadaan, resipi.get("keluaran", [])):
+		return false
+	if not _tolak_bahan_satu_unit_smelter(keadaan, resipi):
+		return false
+	keadaan["sedang"] = true
+	keadaan["masa"] = 0.0
+	return true
+
+func _tick_smelter(delta: float) -> void:
+	if _klien.is_empty() or not bool(_smelter.get("sedang", false)):
+		_masa_smelter_lalu = 0.0
+		return
+	var resipi: Dictionary = SMELTER_RESIPI[_smelter_resipi_sah(int(_smelter.get("resipi", 0)))]
+	_masa_smelter_lalu = float(_smelter.get("masa", 0.0)) + delta * MASA_LEBUR_SMELTER_KADAR
+	while _masa_smelter_lalu >= MASA_LEBUR_SMELTER and bool(_smelter.get("sedang", false)):
+		_masa_smelter_lalu -= MASA_LEBUR_SMELTER
+		var siap := true
+		for produk in resipi.get("keluaran", []):
+			if not _masukkan_hasil_smelter(_smelter, produk):
+				siap = false
+				break
+		if not siap:
+			_masa_smelter_lalu = 0.0
+			_smelter["sedang"] = false
+			_smelter["berhenti"] = false
+			_smelter["baki"] = 0
+			_smelter["jumlah"] = 0
+			_smelter["unit_selesai"] = 0
+			_smelter["masa"] = 0.0
+			_smelter_kotor = true
+			break
+		_smelter["baki"] = maxi(0, int(_smelter.get("baki", 0)) - 1)
+		_smelter["unit_selesai"] = int(_smelter.get("unit_selesai", 0)) + 1
+		if int(_smelter["baki"]) > 0:
+			if bool(_smelter.get("berhenti", false)):
+				_smelter["baki"] = 0
+			elif _mula_unit_smelter(_smelter):
+				_smelter_kotor = true
+				continue
+			else:
+				_smelter["baki"] = 0
+		_smelter["sedang"] = false
+		_smelter["berhenti"] = false
+		_smelter["masa"] = 0.0
+		_smelter["jumlah"] = 0
+		_smelter["unit_selesai"] = 0
+		_masa_smelter_lalu = 0.0
+		_smelter_kotor = true
+		break
+	if bool(_smelter.get("sedang", false)):
+		_smelter["masa"] = clampf(_masa_smelter_lalu, 0.0, MASA_LEBUR_SMELTER)
+		_smelter_kotor = true
+	else:
+		_smelter["masa"] = 0.0
+
+var _masa_smelter_lalu := 0.0
+
+func _smelter_aksi(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	_smelter_bersihkan()
+	var aksi := str(data.get("aksi", ""))
+	var resipi: int = _smelter_resipi_sah(int(data.get("resipi", _smelter.get("resipi", 0))))
+	if aksi == "pilih_resipi" or aksi == "kuantiti":
+		if not bool(_smelter.get("sedang", false)):
+			if resipi != int(_smelter.get("resipi", 0)):
+				_smelter["resipi"] = resipi
+				_smelter["kuantiti"] = 1
+			elif aksi == "kuantiti":
+				_smelter["kuantiti"] = clampi(int(data.get("kuantiti", _smelter.get("kuantiti", 1))), 1, 99)
+			_smelter_kotor = true
+		_hantar_smelter()
+		return
+	if aksi == "cancel":
+		if bool(_smelter.get("sedang", false)) and not bool(_smelter.get("berhenti", false)):
+			_smelter["berhenti"] = true
+			_smelter_kotor = true
+		_hantar_smelter()
+		return
+	if aksi == "ambil":
+		var id_ambil := str(data.get("id", ""))
+		var hasil: Array = _smelter.get("hasil", [])
+		for i in hasil.size():
+			var e = hasil[i]
+			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_ambil:
+				continue
+			var banyak := int(e.get("kuantiti", 0))
+			hasil.remove_at(i)
+			_smelter["hasil"] = hasil
+			if banyak > 0:
+				_inventori_tambah(email, {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", ""))}, banyak)
+				_hantar_inventori(id)
+			_smelter_kotor = true
+			_hantar_smelter()
+			return
+		_hantar_smelter_kepada(id)
+		return
+	if aksi == "craft":
+		if bool(_smelter.get("sedang", false)):
+			return
+		if resipi != int(_smelter.get("resipi", 0)):
+			_smelter["resipi"] = resipi
+			_smelter["kuantiti"] = 1
+		var minta: int = clampi(int(data.get("kuantiti", _smelter.get("kuantiti", 1))), 1, 99)
+		_smelter["kuantiti"] = minta
+		var r: Dictionary = SMELTER_RESIPI[resipi]
+		var maks := 99
+		for b in r.get("bahan", []):
+			var perlu := maxi(1, int(b.get("kuantiti", 1)))
+			maks = mini(maks, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
+		var dapat: int = mini(minta, maxi(0, maks))
+		if dapat <= 0 or not _ada_ruang_untuk(_smelter, r.get("keluaran", [])):
+			_hantar_smelter()
+			return
+		# Tolak semua bahan batch dari inventori pemain (semak dahulu supaya
+		# tiada tolakan separuh jalan). Kalau gagal, pulangkan yang ditolak.
+		var semua_cukup := true
+		for b in r.get("bahan", []):
+			if _stok_inventori(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)) * dapat:
+				semua_cukup = false
+				break
+		if not semua_cukup:
+			_hantar_inventori(id)
+			_hantar_smelter()
+			return
+		var ditolak: Array = []
+		for b in r.get("bahan", []):
+			var id_b := str(b.get("id", ""))
+			var jum := int(b.get("kuantiti", 1)) * dapat
+			if _tolak_bahan_inventori(email, id_b, jum):
+				ditolak.append({"id": id_b, "jum": jum})
+		# Kalau ada bahan gagal ditolak (jarang), pulangkan semua yang ditolak.
+		if ditolak.size() < r.get("bahan", []).size():
+			for b in r.get("bahan", []):
+				var id_b := str(b.get("id", ""))
+				if id_b == "":
+					continue
+				# Pulangkan jumlah penuh yang sudah ditolak (nama asal resipi).
+				for d in ditolak:
+					if str(d["id"]) == id_b and int(d["jum"]) > 0:
+						_inventori_tambah(email, {"id": id_b, "nama": str(b.get("nama", "Item")), "ikon_path": str(b.get("ikon", "")), "scene_path": str(b.get("scene_path", ""))}, int(d["jum"]))
+			_hantar_inventori(id)
+			_hantar_smelter()
+			return
+		for b in r.get("bahan", []):
+			var id_b := str(b.get("id", ""))
+			var jum := int(b.get("kuantiti", 1)) * dapat
+			_masukkan_hasil_smelter(_smelter, {"id": id_b, "nama": str(b.get("nama", "Item")), "ikon": str(b.get("ikon", "")), "scene_path": str(b.get("scene_path", "")), "kuantiti": jum})
+		_smelter["jumlah"] = dapat
+		_smelter["baki"] = dapat
+		_smelter["unit_selesai"] = 0
+		_smelter_kotor = true
+		_masa_smelter_lalu = 0.0
+		if not _mula_unit_smelter(_smelter):
+			_smelter["baki"] = 0
+			_smelter["jumlah"] = 0
+			_smelter["sedang"] = false
+		_hantar_inventori(id)
+		_hantar_smelter()
+		return
+	_hantar_smelter_kepada(id)
+
 func _exit_tree() -> void:
 	for id in _klien.keys():
 		_simpan_lokasi_klien(id)
 	_simpan_lokasi()
 	_simpan_inventori()
+	_simpan_smelter()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]
 		ws.close()

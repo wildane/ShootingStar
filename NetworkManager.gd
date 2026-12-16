@@ -13,6 +13,7 @@ signal kesan_update(data)
 signal musuh_update(data)
 signal drop_update(data)
 signal inventori_update(data)
+signal smelter_update(data)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -68,6 +69,8 @@ var seed_dunia := 0
 var pos_tersimpan: Dictionary = {}
 ## Inventori pemain ini daripada server: Array {id, nama, ikon_path, scene_path, kuantiti}.
 var inventori_tersimpan: Array = []
+## Keadaan smelter base daripada server: {keadaan: {...}} atau {}.
+var smelter_tersimpan: Dictionary = {}
 ## true dalam proses server headless yang memiliki simulasi dunia.
 var mod_server := false
 
@@ -97,6 +100,7 @@ func putuskan() -> void:
 	user_id = ""
 	pos_tersimpan = {}
 	inventori_tersimpan = []
+	smelter_tersimpan = {}
 
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
@@ -154,6 +158,12 @@ func inventori_pindah(id_barang: String, jumlah: int, arah: String) -> void:
 func inventori_minta() -> void:
 	send({"type": "inventori_minta"})
 
+## Hantar satu tindakan smelter base ke server (server yang sahkan).
+func smelter_aksi(data: Dictionary) -> void:
+	var mesej := data.duplicate()
+	mesej["type"] = "smelter_aksi"
+	send(mesej)
+
 func _process(_delta):
 	if socket == null:
 		return
@@ -198,6 +208,10 @@ func _process(_delta):
 				if data.has("items") and typeof(data["items"]) == TYPE_ARRAY:
 					inventori_tersimpan = data["items"]
 					inventori_update.emit(data)
+			elif str(data.get("type", "")) == "smelter":
+				if data.has("keadaan") and typeof(data["keadaan"]) == TYPE_DICTIONARY:
+					smelter_tersimpan = data["keadaan"]
+				smelter_update.emit(data)
 			elif str(data.get("type", "")) == "ralat":
 				print("[Network] Ralat: ", str(data.get("mesej", "")))
 				sambungan_gagal.emit()

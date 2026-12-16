@@ -117,6 +117,13 @@ var _cache_ikon: Dictionary = {}
 var kad_ui: Array[Dictionary] = []
 # Kad yang bingkainya terakhir dicat semula (elak bina StyleBox setiap kemas kini).
 var _bingkai_resipi: int = -1
+# Keadaan relau daripada server (multiplayer). Klien hanya hantar tindakan.
+var _rangkaian_tersedia := false
+var _keadaan_server: Dictionary = {}
+var _resipi_server: int = 0
+var _kuantiti_server: int = 1
+var _nombor_unit_server: int = 0
+var _niat_server: Dictionary = {}
 
 @export_category("Sistem Kuasa")
 @export var power_required: float = 200.0
@@ -207,6 +214,11 @@ func _ready() -> void:
 	if inv and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_kemas_kini_ui):
 			inv.inventory_dikemaskini.connect(_kemas_kini_ui)
+	if NetworkManager.has_signal("smelter_update"):
+		if not NetworkManager.smelter_update.is_connected(_on_smelter_update):
+			NetworkManager.smelter_update.connect(_on_smelter_update)
+		if NetworkManager.aktif and not NetworkManager.mod_server and not NetworkManager.smelter_tersimpan.is_empty():
+			call_deferred("_pakai_keadaan", NetworkManager.smelter_tersimpan)
 	PowerGridRef.daftar_perabot(self)
 
 # Kad resipi gelap + butang Craft yang menonjol (gaya senarai kad).
@@ -363,6 +375,9 @@ func _pasang_gaya_tajuk() -> void:
 # Tukar resipi hanya bila relau menganggur; perubahan ini juga mengemas kini
 # ikon bahan/keluaran pada menu.
 func _pilih_resipi(indeks: int) -> void:
+	if _rangkaian_klien():
+		_klien_pilih_resipi(indeks)
+		return
 	if sedang_lebur:
 		return
 	indeks = clampi(indeks, 0, senarai_resipi.size() - 1)
@@ -607,6 +622,8 @@ func _maks_unit_resipi(indeks: int) -> int:
 
 # Tukar kad yang dipilih tanpa resipi terpilih berubah diam-diam.
 func _jadikan_aktif(indeks: int) -> bool:
+	if _rangkaian_klien():
+		return _klien_jadikan_aktif(indeks)
 	if sedang_lebur:
 		return indeks == resipi_semasa
 	indeks = clampi(indeks, 0, senarai_resipi.size() - 1)
@@ -619,6 +636,9 @@ func _jadikan_aktif(indeks: int) -> bool:
 	return true
 
 func _on_kurang_kad(indeks: int) -> void:
+	if _rangkaian_klien():
+		_klien_ubah_kuantiti(indeks, -1)
+		return
 	if not _jadikan_aktif(indeks):
 		return
 	kuantiti_pilihan = maxi(1, kuantiti_pilihan - 1)
@@ -626,6 +646,9 @@ func _on_kurang_kad(indeks: int) -> void:
 	_kemas_kini_ui()
 
 func _on_tambah_kad(indeks: int) -> void:
+	if _rangkaian_klien():
+		_klien_ubah_kuantiti(indeks, 1)
+		return
 	if not _jadikan_aktif(indeks):
 		return
 	kuantiti_pilihan = mini(99, kuantiti_pilihan + 1)
@@ -635,6 +658,9 @@ func _on_tambah_kad(indeks: int) -> void:
 # Butang Max dalam kad: kuantiti = kitaran paling banyak yang bahan kad itu
 # benarkan sekarang.
 func _on_maks_kad(indeks: int) -> void:
+	if _rangkaian_klien():
+		_klien_maks(indeks)
+		return
 	if not _jadikan_aktif(indeks):
 		return
 	kuantiti_pilihan = clampi(_maks_unit_resipi(indeks), 1, 99)
@@ -646,6 +672,9 @@ func _on_maks_kad(indeks: int) -> void:
 # dan batch berhenti selepasnya. Unit seterusnya tidak bermula. Kalau tiada
 # unit berjalan (tiada bahan ditolak lagi), batch berhenti serta-merta.
 func _on_cancel_kad(indeks: int) -> void:
+	if _rangkaian_klien():
+		_klien_cancel(indeks)
+		return
 	if indeks != resipi_semasa:
 		return
 	if not sedang_lebur or _baki_batch <= 0:
@@ -709,6 +738,9 @@ func _reset_paparan_batch() -> void:
 # craft bermula dengan kuantiti pada baris kuantiti. Semasa craft, butang pada
 # baris yang memproses bertukar jadi Stop.
 func _on_craft_baris(indeks: int) -> void:
+	if _rangkaian_klien():
+		_klien_craft(indeks)
+		return
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return
 	if sedang_lebur:
@@ -812,6 +844,8 @@ func _boleh_muat_keluaran() -> bool:
 # output, kemudian craft berjalan. Kalau bahan tidak cukup atau tiada ruang
 # untuk hasil, kitaran tidak bermula dan tiada bahan ditolak.
 func _mula_unit() -> bool:
+	if _rangkaian_klien():
+		return false
 	if not _boleh_muat_keluaran():
 		return false
 	if not _tolak_bahan_satu_unit():
@@ -830,6 +864,8 @@ func _mula_unit() -> bool:
 # kemudian Storage dalam zon bina yang sama. Tiada bahan diambil selepas ini
 # sehingga pemain tekan Craft lagi.
 func _pindah_bahan_ke_output(unit: int) -> bool:
+	if _rangkaian_klien():
+		return false
 	if unit <= 0:
 		return false
 	# Status label sudah tunjuk "OUTPUT FULL" bila ini berlaku.
@@ -890,6 +926,8 @@ func _batalkan_kitaran(pesan: String) -> void:
 
 # Animasi relau + kemajuan peleburan.
 func _process(delta: float) -> void:
+	if _rangkaian_klien():
+		return
 	if not sedang_lebur:
 		# Sorotan hijau "player dekat" hanya untuk pemain berjalan kaki; bila
 		# pemain menaiki kapal, sorotan padam serta-merta.
@@ -918,6 +956,8 @@ func _process(delta: float) -> void:
 # Satu unit siap: masukkan semua keluaran resipi, iklan terapung, sambung unit
 # seterusnya. Resipi air menghasilkan dua item serentak.
 func _selesai_unit() -> void:
+	if _rangkaian_klien():
+		return
 	# Bahan kitaran ini sudah ditolak semasa kitaran bermula (_mula_unit).
 	# Hasil masuk slot output. Pemain ambilnya dengan sentuh slot.
 	for produk in _keluaran_resipi():
@@ -959,9 +999,191 @@ func _selesai_unit() -> void:
 		inv.kemas_kini_selepas_batch()
 
 # Kemas kini menu: ikon + bilangan bahan, keluaran, status, pilihan kuantiti, butang.
+# ==========================================================
+# MULTIPLAYER (SMELTER DIKONGSI)
+# ==========================================================
+# Server pegang satu keadaan smelter base. Klien hanya hantar tindakan
+# (mula craft, batal, ambil output); server semak inventori pemain, tolak
+# bahan, jalankan masa dan hantar keadaan baharu kepada semua pemain.
+# Single player: _rangkaian_klien() = false, laluan asal tidak berubah.
+func _rangkaian_klien() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server and NetworkManager.is_ready
+
+func _tindakan_ui_dibenarkan() -> bool:
+	if not _rangkaian_klien():
+		return true
+	# Mod server (autoload) tidak akses UI; hanya elak crash semasa muat.
+	if NetworkManager.mod_server:
+		return true
+	return _rangkaian_tersedia
+
+func _on_smelter_update(data: Dictionary) -> void:
+	if not NetworkManager.aktif or NetworkManager.mod_server:
+		return
+	var keadaan = data.get("keadaan", {})
+	if typeof(keadaan) != TYPE_DICTIONARY:
+		return
+	_pakai_keadaan(keadaan)
+
+func _pakai_keadaan(keadaan: Dictionary) -> void:
+	_keadaan_server = keadaan
+	_rangkaian_tersedia = true
+	_pakai_keadaan_server()
+
+func _niat_tempahan() -> Dictionary:
+	if _niat_server.is_empty():
+		return {"resipi": _resipi_server, "kuantiti": _kuantiti_server}
+	return _niat_server
+
+func _hantar_tindakan(badan: Dictionary) -> void:
+	var data := {"type": "smelter_aksi"}
+	var niat: Dictionary = _niat_tempahan()
+	data["resipi"] = int(niat.get("resipi", _resipi_server))
+	data["kuantiti"] = int(niat.get("kuantiti", _kuantiti_server))
+	for k in badan.keys():
+		data[k] = badan[k]
+	NetworkManager.send(data)
+
+func _klien_pilih_resipi(indeks: int) -> void:
+	var k: int = clampi(indeks, 0, senarai_resipi.size() - 1)
+	if bool(_keadaan_server.get("sedang_lebur", false)):
+		return
+	if _niat_tempahan().get("resipi", _resipi_server) == k:
+		return
+	_niat_server = {"resipi": k, "kuantiti": 1}
+	_hantar_tindakan({"aksi": "pilih_resipi"})
+
+func _klien_jadikan_aktif(indeks: int) -> bool:
+	if bool(_keadaan_server.get("sedang_lebur", false)):
+		return indeks == _resipi_server
+	var k: int = clampi(indeks, 0, senarai_resipi.size() - 1)
+	if _niat_tempahan().get("resipi", _resipi_server) != k:
+		_niat_server = {"resipi": k, "kuantiti": 1}
+		_hantar_tindakan({"aksi": "pilih_resipi"})
+	return true
+
+func _klien_ubah_kuantiti(indeks: int, langkah: int) -> void:
+	if bool(_keadaan_server.get("sedang_lebur", false)):
+		return
+	if not _klien_jadikan_aktif(indeks):
+		return
+	var niat: Dictionary = _niat_tempahan()
+	var kuantiti: int = clampi(int(niat.get("kuantiti", _kuantiti_server)) + langkah, 1, 99)
+	_niat_server = {"resipi": int(niat.get("resipi", _resipi_server)), "kuantiti": kuantiti}
+	_hantar_tindakan({"aksi": "kuantiti"})
+
+func _klien_maks(indeks: int) -> void:
+	if bool(_keadaan_server.get("sedang_lebur", false)):
+		return
+	if not _klien_jadikan_aktif(indeks):
+		return
+	var niat: Dictionary = _niat_tempahan()
+	var kuantiti: int = clampi(_maks_unit_resipi(indeks), 1, 99)
+	_niat_server = {"resipi": int(niat.get("resipi", _resipi_server)), "kuantiti": kuantiti}
+	_hantar_tindakan({"aksi": "kuantiti"})
+
+func _klien_craft(indeks: int) -> void:
+	if indeks < 0 or indeks >= senarai_resipi.size():
+		return
+	var niat: Dictionary = _niat_tempahan()
+	if bool(_keadaan_server.get("sedang_lebur", false)):
+		if indeks == _resipi_server and not bool(_keadaan_server.get("berhenti", false)):
+			_hantar_tindakan({"aksi": "cancel"})
+		return
+	if int(niat.get("resipi", _resipi_server)) != indeks:
+		_niat_server = {"resipi": indeks, "kuantiti": 1}
+	_hantar_tindakan({"aksi": "craft"})
+
+func _klien_cancel(indeks: int) -> void:
+	if not bool(_keadaan_server.get("sedang_lebur", false)):
+		return
+	if indeks != _resipi_server:
+		return
+	if bool(_keadaan_server.get("berhenti", false)):
+		return
+	_hantar_tindakan({"aksi": "cancel"})
+
+func _klien_ambil_hasil(indeks: int) -> void:
+	if indeks < 0 or indeks >= _hasil_slot.size():
+		return
+	var slot: Control = _hasil_slot[indeks]["slot"]
+	if slot == null:
+		return
+	var id: String = str(slot.get_meta("id_barang", ""))
+	if id.is_empty():
+		return
+	_hantar_tindakan({"aksi": "ambil", "id": id})
+
+func _kosongkan_keadaan() -> void:
+	_keadaan_server = {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "progres": 0.0, "hasil": []}
+
+func _pakai_keadaan_server() -> void:
+	var k: Dictionary = _keadaan_server
+	var resipi: int = clampi(int(k.get("resipi", 0)), 0, senarai_resipi.size() - 1)
+	var sedang: bool = bool(k.get("sedang", false))
+	var berhenti: bool = bool(k.get("berhenti", false))
+	var baki: int = maxi(0, int(k.get("baki", 0)))
+	var jumlah: int = maxi(0, int(k.get("jumlah", 0)))
+	var selesai: int = maxi(0, int(k.get("unit_selesai", 0)))
+	var progres: float = clampf(float(k.get("progres", 0.0)), 0.0, 1.0)
+	_resipi_server = resipi
+	_kuantiti_server = clampi(int(k.get("kuantiti", 1)), 1, 99)
+	_nombor_unit_server = int(k.get("nombor", 0))
+	if not _niat_server.is_empty():
+		if int(_niat_server.get("resipi", -1)) != resipi or not sedang:
+			_niat_server = {}
+
+	_rangkaian_tersedia = true
+	resipi_semasa = resipi
+	kuantiti_pilihan = _kuantiti_server
+	var hasil: Array = k.get("hasil", [])
+	inventori_perabot.clear()
+	if typeof(hasil) == TYPE_ARRAY:
+		for barang in hasil:
+			if typeof(barang) != TYPE_DICTIONARY:
+				continue
+			var id: String = str(barang.get("id", ""))
+			if id.is_empty():
+				continue
+			inventori_perabot.append({
+				"id": id,
+				"nama": str(barang.get("nama", "Item")),
+				"ikon": str(barang.get("ikon", "")),
+				"scene_path": str(barang.get("scene_path", "")),
+				"kuantiti": maxi(1, int(barang.get("kuantiti", 1))),
+			})
+	if sedang:
+		sedang_lebur = true
+		_berhenti_selepas_unit = berhenti
+		_baki_batch = baki
+		_jumlah_batch = maxi(jumlah, baki)
+		_unit_selesai = selesai
+		masa_berlalu = progres * MASA_LEBUR
+		if _cahaya:
+			_cahaya.visible = true
+	else:
+		sedang_lebur = false
+		_berhenti_selepas_unit = false
+		_baki_batch = 0
+		_jumlah_batch = 0
+		_unit_selesai = 0
+		masa_berlalu = 0.0
+		if _cahaya:
+			_cahaya.visible = false
+		if sprite:
+			sprite.scale = _skala_asal
+	_kemas_kini_ui()
+	_kemas_kini_warna_visual()
+	if _bulatan:
+		_bulatan.tekstur = _muat_ikon(str(_keluaran_resipi()[0]["ikon"]))
+	if sedang:
+		_kemas_progres(progres)
+
 func _kemas_kini_ui() -> void:
 	if is_instance_valid(_panel_repair):
 		_panel_repair.segarkan()
+	if not _tindakan_ui_dibenarkan():
+		return
 	# Semasa craft, bahan sudah dalam slot output: papar baki kitaran yang
 	# bahan itu benarkan. Sebelum craft, kira dari beg + Storage.
 	var maks: int = _unit_dari_output() if sedang_lebur else _maks_unit()
@@ -1015,6 +1237,10 @@ func _kemas_status() -> void:
 # Cincin hanya wujud secara visual semasa relau melebur; kad menganggur tiada
 # cincin (teks kosong = lukis tiada apa-apa).
 func _kemas_progres(nisbah: float = 0.0) -> void:
+	if _rangkaian_klien() and not _tindakan_ui_dibenarkan():
+		return
+	if nisbah <= 0.0 and sedang_lebur and masa_berlalu > 0.0:
+		nisbah = clampf(masa_berlalu / MASA_LEBUR, 0.0, 1.0)
 	var jumlah: int = maxi(1, _jumlah_batch if _jumlah_batch > 0 else kuantiti_pilihan)
 	var nilai: float = 0.0
 	var teks: String = ""
@@ -1240,6 +1466,9 @@ func _masukkan_hasil(produk: Dictionary) -> bool:
 	return true
 
 func _kemas_kini_hasil() -> void:
+	if _hasil_slot.is_empty():
+		_kemas_status()
+		return
 	for i in _hasil_slot.size():
 		var slot: Control = _hasil_slot[i]["slot"]
 		var ikon: TextureRect = _hasil_slot[i]["ikon"]
@@ -1263,6 +1492,13 @@ func _kemas_kini_hasil() -> void:
 # turut kosong. Sekarang hanya ketukan sah (KetukanDunia) dan satu tindakan
 # bagi setiap bingkai diterima.
 func _on_slot_hasil_input(event: InputEvent, indeks: int) -> void:
+	if _rangkaian_klien():
+		if not KetukanDunia.ketukan_sah(event):
+			return
+		if not KetukanDunia.mula_tindakan():
+			return
+		_klien_ambil_hasil(indeks)
+		return
 	if not KetukanDunia.ketukan_sah(event):
 		return
 	if not KetukanDunia.mula_tindakan():
@@ -1285,6 +1521,8 @@ func _on_slot_hasil_input(event: InputEvent, indeks: int) -> void:
 	_ambil_hasil(lokasi)
 
 func _ambil_hasil(indeks: int) -> void:
+	if _rangkaian_klien():
+		return
 	if indeks < 0 or indeks >= inventori_perabot.size():
 		return
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -1308,6 +1546,9 @@ func _ambil_hasil(indeks: int) -> void:
 # SISTEM KUASA
 # ==========================================================
 func set_power_status(status_elektrik: bool, pembekal: Node2D = null) -> void:
+	if _rangkaian_klien():
+		has_power = true
+		return
 	var pembekal_baru: Node2D = inverter_pembekal
 	if status_elektrik:
 		pembekal_baru = pembekal
@@ -1330,6 +1571,8 @@ func _henti_lebur_kerana_tiada_kuasa() -> void:
 # unit yang sedang dilebur sudah dibayar dan tidak dikembalikan, sama seperti
 # kehilangan kuasa.
 func _henti_batch() -> void:
+	if _rangkaian_klien():
+		return
 	sedang_lebur = false
 	_berhenti_selepas_unit = false
 	masa_berlalu = 0.0
