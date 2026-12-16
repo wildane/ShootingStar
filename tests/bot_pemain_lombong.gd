@@ -715,39 +715,32 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 						if arah_ke_selamat.length() > 0.01:
 							arah_cuba.push_front(arah_ke_selamat.normalized())
 						var bergerak := false
-						# Jika di sisi kanan dinding (x>200, y tengah), pergi kanan jauh dari dinding
-						# lalu bawah, lalu kiri supaya pusing bawah dinding.
-						if not _di_base() and pos.x > 200.0 and pos.y > 120.0 and pos.y < 200.0:
-							# 1) Jauh dari dinding ke kanan (2s)
-							var akhir_kanan := Time.get_ticks_msec() + 2000
-							while Time.get_ticks_msec() < akhir_kanan:
-								_tekan_wasd(["right"])
-								await get_tree().physics_frame
-								pos = _pemain.global_position
-							_lepas_semua_wasd()
-							_log("Escape kanan: pos=(%.0f, %.0f)" % [pos.x, pos.y])
-							# 2) Turun bawah dinding (3s)
-							var akhir_bawah := Time.get_ticks_msec() + 3000
-							while Time.get_ticks_msec() < akhir_bawah:
-								_tekan_wasd(["down"])
-								await get_tree().physics_frame
-								pos = _pemain.global_position
-								if pos.y > 245.0:
-									bergerak = true
+						# Jika di sisi kanan dinding base (bumbung/bucu), cuba pusing atas atau bawah dinding.
+						if not _di_base() and pos.x > 200.0 and pos.y > 120.0 and pos.y < 330.0:
+							for arah_escape in [["up"], ["down"], ["right"], ["left"]]:
+								var akhir_e := Time.get_ticks_msec() + 2500
+								while Time.get_ticks_msec() < akhir_e:
+									_tekan_wasd(arah_escape)
+									await get_tree().physics_frame
+									pos = _pemain.global_position
+									# Lepas dari zon dinding kanan
+									if pos.x < 185.0 or pos.y < 115.0 or pos.y > 335.0:
+										bergerak = true
+										break
+								_lepas_semua_wasd()
+								_log("Escape %s: pos=(%.0f, %.0f)" % [str(arah_escape), pos.x, pos.y])
+								if bergerak:
 									break
-							_lepas_semua_wasd()
-							_log("Escape bawah: pos=(%.0f, %.0f)" % [pos.x, pos.y])
-							# 3) Kiri ke arah gate (3s)
-							var akhir_kiri := Time.get_ticks_msec() + 3000
-							while Time.get_ticks_msec() < akhir_kiri:
-								_tekan_wasd(["left"])
-								await get_tree().physics_frame
-								pos = _pemain.global_position
-								if pos.x < 160.0:
-									bergerak = true
-									break
-							_lepas_semua_wasd()
-							_log("Escape kiri: pos=(%.0f, %.0f) bergerak=%s" % [pos.x, pos.y, str(bergerak)])
+							# Jika sudah lepas zon, jalan ke kiri/tengah
+							if bergerak:
+								var akhir_tengah := Time.get_ticks_msec() + 2000
+								while Time.get_ticks_msec() < akhir_tengah:
+									_tekan_wasd(["left"])
+									await get_tree().physics_frame
+									pos = _pemain.global_position
+									if pos.x < 160.0:
+										break
+								_lepas_semua_wasd()
 						if not bergerak:
 							for arah_fb in arah_cuba:
 								var akhir_fallback := Time.get_ticks_msec() + 450
