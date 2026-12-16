@@ -840,6 +840,20 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di("bina_siap", pos, -3.0)
+	# Popup -1 untuk bahan (sama seperti singleplayer).
+	var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+	if bahan_script != null:
+		var kos := []
+		var inv_script = load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
+		if inv_script != null and inv_script.has_method("kos_bina_data"):
+			for d in inv_script.kos_bina_data():
+				var ikon = null
+				var ipath := str(d.get("ikon_path", ""))
+				if ipath != "":
+					ikon = load(ipath)
+				kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+		if kos.size() > 0:
+			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), inv, -1)
 
 func _main_kesan_inverter_plan(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1460,11 +1474,13 @@ func _pakai_keadaan_power(payload: Dictionary) -> void:
 		if typeof(info) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(info.get("x", 0.0)), float(info.get("y", 0.0)))
+		var jumpa := false
 		for inv in get_tree().get_nodes_in_group("PowerInverter"):
 			if not is_instance_valid(inv) or not (inv is Node2D):
 				continue
 			if (inv as Node2D).global_position.distance_to(pos) > 4.0:
 				continue
+			jumpa = true
 			if "total_power_supply" in inv:
 				inv.total_power_supply = float(info.get("supply", 0.0))
 			if "total_power_requirement" in inv:
@@ -1473,6 +1489,9 @@ func _pakai_keadaan_power(payload: Dictionary) -> void:
 				inv.baki_tenaga = float(info.get("baki", 0.0))
 			if inv.has_method("_kemas_kini_paparan_skrin"):
 				inv._kemas_kini_paparan_skrin()
+			break
+		if not jumpa:
+			_main_kesan_inverter_bina({"x": pos.x, "y": pos.y})
 
 func _on_vital_update(vital) -> void:
 	if typeof(vital) != TYPE_DICTIONARY:
