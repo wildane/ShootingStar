@@ -945,6 +945,15 @@ func _batalkan_kitaran(pesan: String) -> void:
 # Animasi relau + kemajuan peleburan.
 func _process(delta: float) -> void:
 	if _rangkaian_klien():
+		# Multiplayer: server pegang masa sebenar; klien kongsi kadar masa
+		# (MASA_LEBUR_SMELTER_KADAR) supaya bar bergerak licin antara mesej,
+		# kemudian setiap mesej smelter.patok semula masa_berlalu ikut progres.
+		if sedang_lebur:
+			masa_berlalu = minf(masa_berlalu + delta * NetworkManager.MASA_LEBUR_SMELTER_KADAR, MASA_LEBUR)
+			_ui_tick += delta
+			if _ui_tick >= SELA_UI:
+				_ui_tick = 0.0
+				_kemas_progres(clampf(masa_berlalu / MASA_LEBUR, 0.0, 1.0))
 		return
 	if not sedang_lebur:
 		# Sorotan hijau "player dekat" hanya untuk pemain berjalan kaki; bila
@@ -1178,6 +1187,7 @@ func _pakai_keadaan_server() -> void:
 		_jumlah_batch = maxi(jumlah, baki)
 		_unit_selesai = selesai
 		masa_berlalu = progres * MASA_LEBUR
+		_ui_tick = SELA_UI
 		if _cahaya:
 			_cahaya.visible = true
 	else:

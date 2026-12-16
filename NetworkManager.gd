@@ -83,6 +83,9 @@ var _sesi_sambungan := 0
 var mod_server := false
 
 var _menyambung := false
+## Kadar masa smelter server (sama seperti MASA_LEBUR_SMELTER_KADAR dalam
+## server/server.gd). Klien guna untuk gerakkan bar kemajuan antara mesej.
+const MASA_LEBUR_SMELTER_KADAR := 2.0
 
 func connect_server(url: String, email_pemain: String = "", nama_pemain: String = "") -> Error:
 	putuskan()

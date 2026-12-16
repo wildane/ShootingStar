@@ -834,6 +834,9 @@ func _simpan_smelter() -> void:
 func _data_smelter() -> Dictionary:
 	_smelter_bersihkan()
 	var keadaan := _smelter.duplicate(true)
+	# Kemajuan satu unit untuk bar/cincin klien: masa (0..3 saat) / MASA_LEBUR_SMELTER.
+	var masa: float = clampf(float(keadaan.get("masa", 0.0)), 0.0, MASA_LEBUR_SMELTER)
+	keadaan["progres"] = clampf(masa / MASA_LEBUR_SMELTER, 0.0, 1.0)
 	return {"type": "smelter", "keadaan": keadaan}
 
 func _hantar_smelter() -> void:
