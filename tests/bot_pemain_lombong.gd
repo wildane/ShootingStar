@@ -11,6 +11,14 @@ extends Node
 ## memanggil _naik / _togol_alat_lombong / _tukar_state / _teleport_badan.
 ## Semua state dan kesan datang daripada MultiplayerWorld.gd,
 ## AstroStateMachine.gd dan doorway_actual.gd seperti klien PC sebenar.
+##
+## Navigasi (semua dalam skrip bot ini sahaja, tiada kod game diubah):
+## - Raycast fizik di hadapan bot (PhysicsRaycast/HARDBODY pada layer halangan
+##   2 dinding, 3 perabot/pintu, 5 bangunan, 8 mob/bendasing pejal).
+## - Jika raycast kena, arah mengelak dicuba; jika semua arah mengelak kena,
+##   A* grid ringkas (20 px) di dunia cari jalan memutar.
+## - Pengesan tersangkut: jika posisi tidak berubah, bot surut dan jalan
+##   memutar (skirt tiga titik) atau guna laluan A*.
 ## Jalankan: godot --headless --path . res://tests/bot_pemain_lombong.tscn -- --url=ws://127.0.0.1:8765
 
 const LEVEL := preload("res://scene/level_3/level_3.tscn")
@@ -62,14 +70,42 @@ const JALAN_BASE_B := Vector2(160.0, 270.0)
 
 const KUNCI_WASD := [KEY_W, KEY_A, KEY_S, KEY_D]
 
+# ==========================================================
+# NAVIGASI: RAYCAST + A* GRID
+# ==========================================================
+## Badan fizik yang boleh menghalang bot: dinding (layer 2), perabot/pintu
+## (layer 3), bangunan pemain (layer 5) dan mob/bendasing pejal (layer 8).
+## Pemain adalah layer 1 (tidak disertakan), jadi raycast tidak kena diri bot.
+const MASK_HALANGAN := 2 | 4 | 8 | 16 | 128
+## Layer pejal (2 dinding, 3 perabot/pintu, 5 bangunan) untuk pemeriksaan
+## "boleh lalu". Mob (layer 8) bergerak, jadi tidak dijadikan halangan kekal.
+const MASK_GRID := 2 | 4 | 16
+## Jejari kapsul pemain ~6 px; grid anggap tempat lapang 7.5 px.
+const JEJARI_LALUAN := 7.5
+## Arah mengelak relatif kepada arah sasaran (darjah, positif = ke kanan
+## dalam koordinat Godot y-ke-bawah): cuba sikit-sikit dulu.
+const SUDUT_ELAK := [35.0, -35.0, 70.0, -70.0, 105.0, -105.0, 360.0]
+## Jika kelajuan raycast ke sasaran tersekat, cuba memutar dengan sudut ini.
+const SUDUT_MEMUTAR := [55.0, -55.0, 110.0, -110.0]
+## Jarak raycast hadapan (px).
+const JARAK_RAY := 24.0
+## Saiz sel grid A* (px) dan had sel yang diterokai.
+const SEL_GRID := 20.0
+const HAD_GRID := 1400
+
 var _url := "ws://127.0.0.1:8765"
 var _level: Node = null
 var _pemain: Node2D = null
 var _gate: Node2D = null
 var _kosong_kali := 0
 var _kunci_ditekan: Dictionary = {} # KEY_* -> true (kunci fizikal sedang ditekan)
+var _kunci_terakhir: Array = []
+var _ruang: PhysicsDirectSpaceState2D = null
+var _bentuk_grid := CircleShape2D.new()
+var _laluan_raycast: Dictionary = {} # Vector2i sel -> bool lapang (cache)
 
 func _ready() -> void:
+	_bentuk_grid.radius = JEJARI_LALUAN
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
@@ -97,6 +133,7 @@ func _tekan_wasd(kunci: Array) -> void:
 		ev.keycode = k
 		ev.pressed = mahu
 		Input.parse_input_event(ev)
+	_kunci_terakhir = kunci.duplicate()
 
 func _lepas_semua_wasd() -> void:
 	_tekan_wasd([])
@@ -116,6 +153,59 @@ func _kunci_untuk_arah(arah: Vector2) -> Array:
 	elif n.y < -0.35:
 		kunci.append(KEY_W)
 	return kunci
+
+## Arah sebenar yang dihasilkan oleh kunci WASD (8 arah). Arah ini yang
+## digerakkan oleh pemain, jadi raycast mesti mengikut arah kunci sebenar.
+func _arah_kunci(kunci: Array) -> Vector2:
+	var arah := Vector2.ZERO
+	if kunci.has(KEY_D):
+		arah.x += 1.0
+	if kunci.has(KEY_A):
+		arah.x -= 1.0
+	if kunci.has(KEY_S):
+		arah.y += 1.0
+	if kunci.has(KEY_W):
+		arah.y -= 1.0
+	if arah == Vector2.ZERO:
+		return Vector2.ZERO
+	return arah.normalized()
+
+## Kunci WASD untuk arah tertentu yang paling hampir (lapan arah).
+func _kunci_arah_lapan(arah: Vector2) -> Array:
+	if arah.length() < 0.01:
+		return []
+	var terbaik: Array = []
+	var dot_terbaik := -2.0
+	for i in 8:
+		var sudut := float(i) * PI / 4.0
+		var calon := Vector2.RIGHT.rotated(sudut)
+		var d := arah.normalized().dot(calon)
+		if d > dot_terbaik + 0.0001:
+			dot_terbaik = d
+			terbaik = _kunci_lapan(sudut)
+	return terbaik
+
+## Kunci WASD untuk sudut lapan arah (0 = kanan, 90 = bawah, 180 = kiri,
+## 270 = atas dalam koordinat Godot).
+func _kunci_lapan(sudut: float) -> Array:
+	var i := int(round(fposmod(sudut, TAU) / (PI / 4.0))) % 8
+	match i:
+		0:
+			return [KEY_D]
+		1:
+			return [KEY_D, KEY_S]
+		2:
+			return [KEY_S]
+		3:
+			return [KEY_A, KEY_S]
+		4:
+			return [KEY_A]
+		5:
+			return [KEY_A, KEY_W]
+		6:
+			return [KEY_W]
+		_:
+			return [KEY_D, KEY_W]
 
 ## Klik kiri di titik skrin melalui Viewport, laluan sama dengan tetikus.
 func _klik_skrin(pos_skrin: Vector2) -> void:
@@ -203,30 +293,312 @@ func _cari_gate() -> void:
 		_log("Gate dijumpai di (%.0f, %.0f)" % [_gate.global_position.x, _gate.global_position.y])
 
 # ==========================================================
-# PERGERAKAN DENGAN WASD
+# RAYCAST HALANGAN (DUNIA FIZIK)
+# ==========================================================
+## Ruang fizik 2D dunia bot (melalui pemain, tiada akses dalaman).
+func _ruang_fizik() -> PhysicsDirectSpaceState2D:
+	var w: World2D = null
+	if _pemain != null and is_instance_valid(_pemain) and _pemain.is_inside_tree():
+		w = _pemain.get_world_2d()
+	if w == null and _level != null and _level.is_inside_tree():
+		w = _level.get_world_2d()
+	if w != null:
+		_ruang = w.direct_space_state
+	return _ruang
+
+## Raycast fizik dari posisi bot ke arah `arah` sejauh `jarak`. Pulangkan
+## true jika terkena halangan pejal (dinding, pintu, perabot, bangunan, mob).
+func _raycast_halangan(pos: Vector2, arah: Vector2, jarak: float) -> bool:
+	var ruang := _ruang_fizik()
+	if ruang == null or arah.length() < 0.001:
+		return false
+	var n := arah.normalized()
+	var query := PhysicsRayQueryParameters2D.create(pos + n * 2.0, pos + n * (jarak + JEJARI_LALUAN), MASK_HALANGAN)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	if _pemain is CollisionObject2D:
+		query.exclude = [(_pemain as CollisionObject2D).get_rid()]
+	return not ruang.intersect_ray(query).is_empty()
+
+## Semakan bentuk (shape cast) bulatan sebesar pemain pada `pos`. Pulangkan
+## true jika ada halangan pejal bertindih di situ.
+func _ada_halangan_di(pos: Vector2, mask: int = MASK_GRID) -> bool:
+	var ruang := _ruang_fizik()
+	if ruang == null:
+		return false
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = _bentuk_grid
+	query.transform = Transform2D(0.0, pos)
+	query.collision_mask = mask
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	if _pemain is CollisionObject2D:
+		query.exclude = [(_pemain as CollisionObject2D).get_rid()]
+	return not ruang.intersect_shape(query, 1).is_empty()
+
+## Pilih kunci WASD untuk bergerak ke `sasaran`:
+## 1) Arah terus ke sasaran + raycast pendek: jika bersih, terus.
+## 2) Jika kena raycast, cuba arah mengelak (kanan/kiri sikit-sikit).
+## 3) Jika semua mengelak kena, cuba berbelok lebih jauh.
+## Pulangkan kamus { "kunci": Array, "arah": Vector2, "elak": String }.
+func _pilih_gerak(sasaran: Vector2) -> Dictionary:
+	var pos: Vector2 = _pemain.global_position
+	var ke: Vector2 = sasaran - pos
+	var jarak := ke.length()
+	if jarak < 0.01:
+		return {"kunci": [], "arah": Vector2.ZERO, "elak": "tiba"}
+	var arah := ke / jarak
+	var ray_jarak := minf(JARAK_RAY, jarak + 4.0)
+	var kunci_terus := _kunci_arah_lapan(arah)
+	var arah_terus := _arah_kunci(kunci_terus)
+	if not _raycast_halangan(pos, arah_terus, ray_jarak):
+		return {"kunci": kunci_terus, "arah": arah_terus, "elak": ""}
+	# Cuba arah mengelak di hadapan.
+	for darjah in SUDUT_ELAK:
+		if float(darjah) >= 360.0:
+			break
+		var calon: Vector2 = arah.rotated(deg_to_rad(float(darjah)))
+		var kunci := _kunci_arah_lapan(calon)
+		var arah_k := _arah_kunci(kunci)
+		if arah_k == Vector2.ZERO:
+			continue
+		if not _raycast_halangan(pos, arah_k, ray_jarak):
+			return {"kunci": kunci, "arah": arah_k, "elak": "elak %+d" % int(darjah)}
+	# Semua arah mengelak kena: cuba arah memutar yang lebih jauh.
+	for darjah in SUDUT_MEMUTAR:
+		var calon: Vector2 = arah.rotated(deg_to_rad(float(darjah)))
+		for i in 3:
+			var arah_c: Vector2 = calon.rotated(deg_to_rad(-20.0 * float(i) + 20.0))
+			var kunci := _kunci_arah_lapan(arah_c)
+			var arah_k := _arah_kunci(kunci)
+			if arah_k == Vector2.ZERO:
+				continue
+			if not _raycast_halangan(pos, arah_k, ray_jarak):
+				return {"kunci": kunci, "arah": arah_k, "elak": "belok %+d" % int(darjah)}
+	return {"kunci": [], "arah": Vector2.ZERO, "elak": "tersekat"}
+
+# ==========================================================
+# A* GRID RINGKAS (DALAM SKRIP BOT)
+# ==========================================================
+func _kunci_grid(p: Vector2) -> Vector2i:
+	return Vector2i(int(floor(p.x / SEL_GRID)), int(floor(p.y / SEL_GRID)))
+
+func _pusat_grid(k: Vector2i) -> Vector2:
+	return Vector2((float(k.x) + 0.5) * SEL_GRID, (float(k.y) + 0.5) * SEL_GRID)
+
+## Sel grid boleh dilalui jika tiada halangan pejal di pusatnya dan tiada
+## dua sel jiran bersebelahan memotong halangan (semakan bentuk + garisan).
+func _sel_lapang(k: Vector2i) -> bool:
+	if k.x < -120 or k.x > 120 or k.y < -120 or k.y > 120:
+		return false
+	if _laluan_raycast.has(k):
+		return bool(_laluan_raycast[k])
+	var p := _pusat_grid(k)
+	var lapang := not _ada_halangan_di(p, MASK_GRID)
+	if lapang:
+		# Semak tepi sel supaya laluan pepenjuru tidak memotong bucu dinding.
+		var separuh := SEL_GRID * 0.5 - 2.0
+		for d in [Vector2(separuh, 0.0), Vector2(-separuh, 0.0), Vector2(0.0, separuh), Vector2(0.0, -separuh),
+				Vector2(separuh, separuh), Vector2(-separuh, separuh), Vector2(separuh, -separuh), Vector2(-separuh, -separuh)]:
+			if _ada_halangan_di(p + (d as Vector2), MASK_GRID):
+				lapang = false
+				break
+	_laluan_raycast[k] = lapang
+	return lapang
+
+## Cari laluan sel dari `mula` ke `tujuan` guna A* 8 arah. Pulangkan Array
+## Vector2 (pusat sel) tanpa sel mula, atau [] jika tiada laluan.
+func _cari_laluan_grid(mula: Vector2, tujuan: Vector2) -> Array:
+	if _pemain == null or _ruang_fizik() == null:
+		return []
+	var k_mula := _kunci_grid(mula)
+	var k_tujuan := _kunci_grid(tujuan)
+	# Jika sel tujuan dipenuhi halangan pejal, cari sel lapang berdekatan.
+	if not _sel_lapang(k_tujuan):
+		var jumpa := false
+		for radius in range(1, 6):
+			for dx in range(-radius, radius + 1):
+				for dy in range(-radius, radius + 1):
+					if maxi(absi(dx), absi(dy)) != radius:
+						continue
+					var calon := k_tujuan + Vector2i(dx, dy)
+					if _sel_lapang(calon):
+						k_tujuan = calon
+						jumpa = true
+						break
+				if jumpa:
+					break
+			if jumpa:
+				break
+		if not jumpa:
+			return []
+	# Jika sel mula sendiri bertindih (tersangkut pada sudut), tetap cuba
+	# keluar ke jiran yang lapang.
+	var terbuka: Array = [k_mula]
+	var asal: Dictionary = {k_mula: k_mula}
+	var g_skor: Dictionary = {k_mula: 0.0}
+	var f_skor: Dictionary = {k_mula: _heuristic_grid(k_mula, k_tujuan)}
+	var jiran := [
+		Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1),
+	]
+	var diterokai := 0
+	while not terbuka.is_empty() and diterokai < HAD_GRID:
+		diterokai += 1
+		# Ambil nod dengan f terkecil.
+		var i_terbaik := 0
+		for i in range(1, terbuka.size()):
+			if float(f_skor[terbuka[i]]) < float(f_skor[terbuka[i_terbaik]]):
+				i_terbaik = i
+		var semasa: Vector2i = terbuka[i_terbaik]
+		if semasa == k_tujuan:
+			var laluan: Array = []
+			var n: Vector2i = semasa
+			while n != k_mula:
+				laluan.push_front(_pusat_grid(n))
+				n = asal[n]
+			return laluan
+		terbuka.remove_at(i_terbaik)
+		for j in jiran:
+			var seterusnya: Vector2i = semasa + j
+			if not _sel_lapang(seterusnya):
+				continue
+			# Pepenjuru hanya sah jika kedua-dua sel bersebelahan ortogon lapang.
+			if j.x != 0 and j.y != 0:
+				if not _sel_lapang(semasa + Vector2i(j.x, 0)) or not _sel_lapang(semasa + Vector2i(0, j.y)):
+					continue
+			var kos := 1.4142 if (j.x != 0 and j.y != 0) else 1.0
+			var g_baru := float(g_skor[semasa]) + kos
+			if g_skor.has(seterusnya) and g_baru >= float(g_skor[seterusnya]):
+				continue
+			asal[seterusnya] = semasa
+			g_skor[seterusnya] = g_baru
+			f_skor[seterusnya] = g_baru + _heuristic_grid(seterusnya, k_tujuan)
+			if not terbuka.has(seterusnya):
+				terbuka.append(seterusnya)
+	return []
+
+func _heuristic_grid(a: Vector2i, b: Vector2i) -> float:
+	var dx := absi(a.x - b.x)
+	var dy := absi(a.y - b.y)
+	return float(maxi(dx, dy)) + 0.4142 * float(mini(dx, dy))
+
+# ==========================================================
+# PERGERAKAN DENGAN WASD + NAVIGASI
 # ==========================================================
 ## Jalan dengan WASD ke titik sasaran sampai dalam `julat` atau masa tamat.
-func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float = 12.0) -> bool:
+## Sebelum bergerak, bot buat raycast di hadapan: pilih arah mengelak atau
+## jalan memutar (A* grid). Jika tersangkut, bot surut dan cuba semula.
+func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float = 12.0, label: String = "") -> bool:
 	if _pemain == null:
 		return false
+	var nama := label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var akhir := Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	var tiba := false
-	# Jejak posisi untuk kesan tersangkut pada halangan (dinding/pintu).
-	var pos_jejak: Vector2 = _pemain.global_position
+	var langkah_sasaran := sasaran
+	var laluan: Array = []
+	var langkah_indeks := 0
+	var gelung_elak := 0
+	var gelung_tersangkut := 0
+	var corak_elak := 0
+	var jejak_pos: Vector2 = _pemain.global_position
 	var masa_jejak := Time.get_ticks_msec()
+	var arah_semasa := Vector2.ZERO
+	var elak_teks := ""
 	while Time.get_ticks_msec() < akhir:
-		var ke: Vector2 = sasaran - _pemain.global_position
-		if ke.length() <= julat:
+		var pos: Vector2 = _pemain.global_position
+		var ke: Vector2 = langkah_sasaran - pos
+		if ke.length() <= julat and laluan.is_empty():
 			tiba = true
 			break
-		_tekan_wasd(_kunci_untuk_arah(ke))
-		await get_tree().physics_frame
-		if Time.get_ticks_msec() - masa_jejak >= 600:
-			if _pemain.global_position.distance_to(pos_jejak) < 1.5:
-				# Tersangkut (halangan fizik): berhenti awal, jangan buang masa.
+		# Jika ada laluan A*, tuju pusat sel seterusnya.
+		if not laluan.is_empty():
+			var sel_seterusnya: Vector2 = laluan[0]
+			if pos.distance_to(sel_seterusnya) <= maxf(julat, SEL_GRID * 0.5):
+				laluan.pop_front()
+				if laluan.is_empty():
+					langkah_sasaran = sasaran
+				continue
+			langkah_sasaran = sel_seterusnya
+			ke = langkah_sasaran - pos
+		var pilihan := _pilih_gerak(langkah_sasaran)
+		var kunci: Array = pilihan["kunci"]
+		arah_semasa = pilihan["arah"]
+		elak_teks = str(pilihan["elak"])
+		if kunci.is_empty():
+			# Tersekat oleh halangan walaupun raycast penuh: cuba A*.
+			gelung_elak += 1
+			_log("Raycast: %s ke %s dari (%.0f, %.0f) -> cari laluan A*" % [
+				elak_teks, nama, pos.x, pos.y])
+			laluan = _cari_laluan_grid(pos, sasaran)
+			if laluan.is_empty():
 				break
-			pos_jejak = _pemain.global_position
+			langkah_indeks = 0
+			langkah_sasaran = laluan[0]
+			laluan.pop_front()
+			_lepas_semua_wasd()
+			await get_tree().physics_frame
+			continue
+		if elak_teks != "" and gelung_elak < 6:
+			gelung_elak += 1
+			_log("Raycast: halangan di hadapan ke %s dari (%.0f, %.0f); %s" % [
+				nama, pos.x, pos.y, elak_teks])
+		_tekan_wasd(kunci)
+		await get_tree().physics_frame
+		if Time.get_ticks_msec() - masa_jejak >= 700:
+			var bergerak := _pemain.global_position.distance_to(jejak_pos)
+			if bergerak < 1.5:
+				# Tersangkut pada halangan fizik (dinding/pintu/sudut).
+				gelung_tersangkut += 1
+				pos = _pemain.global_position
+				_log("Tersangkut di (%.0f, %.0f) ke %s; surut & A* (cubaan %d)" % [
+					pos.x, pos.y, nama, gelung_tersangkut])
+				if gelung_tersangkut >= 4:
+					break
+				# Surut dengan kunci bertentangan sekejap.
+				var kunci_surut: Array = []
+				for k in _kunci_terakhir:
+					if k == KEY_W:
+						kunci_surut.append(KEY_S)
+					elif k == KEY_S:
+						kunci_surut.append(KEY_W)
+					elif k == KEY_A:
+						kunci_surut.append(KEY_D)
+					elif k == KEY_D:
+						kunci_surut.append(KEY_A)
+				_tekan_wasd(kunci_surut)
+				await _tunggu(0.35)
+				_lepas_semua_wasd()
+				await get_tree().physics_frame
+				# Pilih titik mula A*: posisi sekarang jika bot benar-benar
+				# bergerak surut; jika masih terkunci (sudut), guna posisi asal
+				# sebelum tersangkut.
+				var pos_asal := pos
+				pos = _pemain.global_position
+				if pos.distance_to(jejak_pos) > 1.0:
+					pos_asal = pos
+				laluan = _cari_laluan_grid(pos_asal, sasaran)
+				if laluan.is_empty():
+					# Tiada laluan grid: skirt tiga arah mengelak.
+					var arah_ke := (sasaran - pos).normalized()
+					var sudut := float(SUDUT_MEMUTAR[corak_elak % SUDUT_MEMUTAR.size()])
+					corak_elak += 1
+					laluan = [pos + arah_ke.rotated(deg_to_rad(sudut)) * SEL_GRID * 2.0]
+				langkah_sasaran = laluan[0]
+				laluan.pop_front()
+				jejak_pos = _pemain.global_position
+				masa_jejak = Time.get_ticks_msec()
+				continue
+			jejak_pos = _pemain.global_position
 			masa_jejak = Time.get_ticks_msec()
+			if elak_teks != "":
+				# Raycast masih kena lebih 0.7 s: guna laluan A* untuk memutar.
+				_log("Raycast: masih kena halangan di (%.0f, %.0f) ke %s; guna A*" % [
+					_pemain.global_position.x, _pemain.global_position.y, nama])
+				laluan = _cari_laluan_grid(_pemain.global_position, sasaran)
+				if not laluan.is_empty():
+					langkah_sasaran = laluan[0]
+					laluan.pop_front()
 	_lepas_semua_wasd()
 	return tiba
 
@@ -361,7 +733,7 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 	var met := _meteorit(id_met)
 	if met == null:
 		return false
-	var tiba := await _jalan_ke(met.global_position, JARAK_SENTUH, 14.0)
+	var tiba := await _jalan_ke(met.global_position, JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
 	if not tiba:
 		_log("Belum sampai meteorit %s (jarak %.0f); cuba lagi" % [
 			id_met, _pemain.global_position.distance_to(met.global_position)])
@@ -427,7 +799,7 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		for c in calon:
 			_log("Jalan WASD ke gate (%s) titik=(%.0f, %.0f) state=%s" % [
 				label, c.x, c.y, _nama_state()])
-			await _jalan_ke(c, 4.0, 10.0)
+			await _jalan_ke(c, 4.0, 10.0, "gate %s" % label)
 			_lepas_semua_wasd()
 			await get_tree().physics_frame
 			await get_tree().physics_frame
@@ -474,7 +846,7 @@ func _jalan_jalan_base() -> void:
 	var titik := [JALAN_BASE_A, JALAN_BASE_B, JALAN_BASE_A, TITIK_GATE_BASE]
 	while Time.get_ticks_msec() < akhir:
 		var sasaran: Vector2 = titik[gilir % titik.size()]
-		await _jalan_ke(sasaran, 6.0, 3.0)
+		await _jalan_ke(sasaran, 6.0, 3.0, "jalan base")
 		gilir += 1
 		if _pemain.global_position.distance_to(TITIK_GATE_BASE) < 6.0 and gilir % titik.size() == 0:
 			# Pegang gate sekejap, kemudian sambung jalan lagi.
