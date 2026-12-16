@@ -859,6 +859,8 @@ func _pusingan_base() -> void:
 			await _craft_steel_di_base()
 		else:
 			_log("Output Steel %d/%d; bahan tak cukup (besi=%d/%d ais=%d/%d); keluar mine" % [output, SASARAN_STEEL, besi, BESI_PER_STEEL * need, ais, AIS_PER_STEEL * need])
+	else:
+		_log("Output Steel %d/%d; cukup, mine macam biasa" % [output, SASARAN_STEEL])
 	_log("Semak output sebelum keluar gate: Steel=%d/%d" % [_kira_output_steel(), SASARAN_STEEL])
 
 	_log("Pusingan base: keluar melalui gate")
@@ -907,10 +909,10 @@ func _mine_di_angkasa() -> void:
 	var dikira := 0
 	var sasaran := MET_MINE_PERLAWATAN
 	var tempoh := TEMPOH_LAWATAN
-	# Mine lebih lama jika output Steel (termasuk craft pending) masih kurang dari 10
-	# dan bahan tak cukup untuk top-up.
+	# Mine lebih lama hanya jika output Steel (termasuk craft pending) kurang dari 10
+	# dan bahan tak cukup untuk top-up. Jika output sudah cukup, mine macam biasa.
 	var output_mine := _kira_output_steel() + _steel_diminta
-	var need_mine := SASARAN_STEEL - output_mine
+	var need_mine := maxi(0, SASARAN_STEEL - output_mine)
 	if need_mine > 0:
 		var besi0 := _kira_inventori(ID_BESI)
 		var ais0 := _kira_inventori(ID_AIS)
@@ -922,18 +924,16 @@ func _mine_di_angkasa() -> void:
 	var titik_ronda := [KUNCI_AWAL, Vector2(80.0, -20.0), Vector2(220.0, 40.0), Vector2(144.0, 90.0), KUNCI_AWAL]
 	var ronda_i := 0
 	while dikira < sasaran and Time.get_ticks_msec() - mula < int(tempoh * 1000.0):
-		# Henti awal jika output Steel (termasuk craft pending) sudah cukup.
+		# Henti awal hanya jika top-up masih diperlukan (output < 10) dan bahan sudah cukup.
 		var output2m := _kira_output_steel() + _steel_diminta
-		var need2m := SASARAN_STEEL - output2m
-		if need2m <= 0:
-			_log("Output Steel cukup (%d/%d); balik ke base" % [output2m, SASARAN_STEEL])
-			break
-		var besi2m := _kira_inventori(ID_BESI)
-		var ais2m := _kira_inventori(ID_AIS)
-		var boleh2m := mini(int(floor(float(besi2m) / float(BESI_PER_STEEL))), int(floor(float(ais2m) / float(AIS_PER_STEEL))))
-		if boleh2m >= need2m:
-			_log("Cukup bahan %d Steel (besi=%d ais=%d); balik ke base" % [need2m, besi2m, ais2m])
-			break
+		var need2m := maxi(0, SASARAN_STEEL - output2m)
+		if need2m > 0:
+			var besi2m := _kira_inventori(ID_BESI)
+			var ais2m := _kira_inventori(ID_AIS)
+			var boleh2m := mini(int(floor(float(besi2m) / float(BESI_PER_STEEL))), int(floor(float(ais2m) / float(AIS_PER_STEEL))))
+			if boleh2m >= need2m:
+				_log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, SASARAN_STEEL])
+				break
 		var id_met := _cari_meteorit(false)
 		if id_met == "":
 			# Jangan berdiri tunggu spawner: cari lebih jauh dan terus bergerak.
