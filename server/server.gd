@@ -385,7 +385,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 		"lombong":
 			_lombong_meteorit(id, int(data.get("id", 0)))
 		"musuh":
-			_lombong_musuh(int(data.get("id", 0)))
+			_lombong_musuh(id, int(data.get("id", 0)))
 		"inventori_buang":
 			_inventori_buang(id, data)
 		"inventori_pindah":
@@ -510,6 +510,13 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			# Drop dipilih sebelum HP 0 (destroy() buang nod dari pokok).
 			var drop := _pilih_drop_server(m)
 			m.call("take_damage", false)
+			# Siar kesan lombong kepada klien lain (bunyi + kesan ketukan).
+			var kesan_met := {"type": "kesan", "kesan": "lombong", "id": id_met}
+			for id_lain in _klien.keys():
+				if id_lain == id_klien:
+					continue
+				if _klien[id_lain]["siap"]:
+					_hantar(id_lain, kesan_met)
 			if drop.is_empty():
 				return
 			var jumlah_drop := 1
@@ -709,7 +716,7 @@ func _hantar_musuh() -> void:
 			_hantar(id, data)
 
 ## Klien menembak musuh: server yang tentukan HP dan kematian.
-func _lombong_musuh(id_musuh: int) -> void:
+func _lombong_musuh(id_klien: int, id_musuh: int) -> void:
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return
 	for nod in _dunia.find_children("*", "", true, false):
@@ -721,6 +728,13 @@ func _lombong_musuh(id_musuh: int) -> void:
 			nod.call("take_damage", 1.0)
 		elif nod.get_node_or_null("HealthComponent") != null:
 			nod.get_node("HealthComponent").call("take_damage", 1.0)
+		# Siar kesan lombong kepada klien lain supaya bunyi ketukan didengar.
+		var kesan := {"type": "kesan", "kesan": "lombong", "musuh": id_musuh}
+		for id_lain in _klien.keys():
+			if id_lain == id_klien:
+				continue
+			if _klien[id_lain]["siap"]:
+				_hantar(id_lain, kesan)
 		return
 
 ## Buang klien: simpan lokasi/vital, tutup soket, keluarkan dari senarai,

@@ -372,6 +372,7 @@ func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	_kilat_meteorit(id_met)
 	if met.has_method("gegar_dari_kapal"):
 		met.call("gegar_dari_kapal")
+	Sfx.mainkan_di("lombong", met.global_position, -4.0)
 	NetworkManager.send({"type": "lombong", "id": int(id_met)})
 
 ## Id server meteorit cermin yang sedang disentuh badan pemain berjalan kaki.
@@ -803,7 +804,9 @@ func _on_kesan_gate(data: Dictionary) -> void:
 	var pos_lama := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var pos_baru := Vector2(float(data.get("nx", 0.0)), float(data.get("ny", 0.0)))
 	_main_kesan_gate(pos_lama, false)
+	Sfx.mainkan_di("teleport", pos_lama, -5.0)
 	_main_kesan_gate(pos_baru, true)
+	Sfx.mainkan_di("teleport", pos_baru, -10.0, 1.08)
 	var nod = _pemain_jauh.get(id)
 	if nod == null or not is_instance_valid(nod):
 		return
@@ -977,6 +980,16 @@ func _hentikan_kesan_meteorit(id_met: String) -> void:
 ## Kesan ketukan daripada mesej "lombong" server: meteorit yang dilombong
 ## berkelip sekejap dan bergegar, walaupun pemain belum menetap di sana.
 func _main_kesan_lombong(data: Dictionary) -> void:
+	# Lombong mob (mining ship) oleh pemain lain: main bunyi sahaja.
+	if data.has("musuh"):
+		var id_musuh := str(int(data.get("musuh", 0)))
+		if id_musuh == "0" or id_musuh == "":
+			return
+		var musuh = _musuh.get(id_musuh)
+		if musuh == null or not is_instance_valid(musuh):
+			return
+		Sfx.mainkan_di("lombong", (musuh as Node2D).global_position, -4.0)
+		return
 	var id_met := str(int(data.get("id", 0)))
 	if id_met == "0" or id_met == "":
 		return
@@ -986,6 +999,7 @@ func _main_kesan_lombong(data: Dictionary) -> void:
 	_kilat_meteorit(id_met)
 	if met.has_method("gegar_dari_kapal"):
 		met.call("gegar_dari_kapal")
+	Sfx.mainkan_di("lombong", (met as Node2D).global_position, -4.0)
 
 ## Server beri satu drop untuk ketukan sah. Pemain dalam Mining Ship (tool
 ## lombong hidup) simpan dalam inventori kapal; pemain berjalan kaki simpan
