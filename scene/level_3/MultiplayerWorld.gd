@@ -81,6 +81,9 @@ func _ready() -> void:
 	NetworkManager.grid_update.connect(_on_grid_update)
 	NetworkManager.power_update.connect(_on_power_update)
 	NetworkManager.ralat_server.connect(_on_ralat_server)
+	# Pulih plan inverter yang mungkin tiba sebelum MultiplayerWorld sedia.
+	for _pp in NetworkManager.plan_tersimpan:
+		_main_kesan_inverter_plan({"x": float(_pp.get("x", 0.0)), "y": float(_pp.get("y", 0.0))})
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)

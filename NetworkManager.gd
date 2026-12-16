@@ -80,6 +80,8 @@ var smelter_tersimpan: Dictionary = {}
 var vital_tersimpan: Dictionary = {}
 var grid_tersimpan: Dictionary = {}
 var power_tersimpan: Dictionary = {}
+## Cache plan inverter (untuk klien yang join lewat / sebelum MultiplayerWorld siap).
+var plan_tersimpan: Array = []
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
@@ -130,6 +132,7 @@ func putuskan() -> void:
 	vital_tersimpan = {}
 	grid_tersimpan = {}
 	power_tersimpan = {}
+	plan_tersimpan = []
 	_reset_penanda_sesi()
 
 func send(data: Dictionary) -> void:
@@ -239,6 +242,24 @@ func _process(_delta):
 			elif str(data.get("type", "")) == "dunia":
 				dunia_update.emit(data)
 			elif str(data.get("type", "")) == "kesan":
+				var _k := str(data.get("kesan", ""))
+				if _k == "inverter_plan":
+					var _pp := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _dup := false
+					for _e in plan_tersimpan:
+						if abs(float(_e.get("x", 0.0)) - float(_pp["x"])) <= 8.0 and abs(float(_e.get("y", 0.0)) - float(_pp["y"])) <= 8.0:
+							_dup = true
+							break
+					if not _dup:
+						plan_tersimpan.append(_pp)
+				elif _k == "inverter_plan_hapus":
+					var _hp := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _i := 0
+					while _i < plan_tersimpan.size():
+						if abs(float(plan_tersimpan[_i].get("x", 0.0)) - float(_hp["x"])) <= 8.0 and abs(float(plan_tersimpan[_i].get("y", 0.0)) - float(_hp["y"])) <= 8.0:
+							plan_tersimpan.remove_at(_i)
+						else:
+							_i += 1
 				kesan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)
