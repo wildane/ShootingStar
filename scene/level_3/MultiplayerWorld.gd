@@ -1190,11 +1190,33 @@ func _on_inventori_berubah() -> void:
 	# tidak hantar mesej bertindih.
 	pass
 
-func _on_init_diterima(_data) -> void:
+func _on_init_diterima(data) -> void:
 	_init_diterima = true
+	# Selaraskan semula flag apabila init tiba (termasuk login semula): beg
+	# mesti diisi semula daripada inventori server, bukan ditinggal kosong.
+	_inventori_tersimpan_dipaka = false
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	# Palang sementara: kemas kini UI tidak boleh menghantar inventori_minta
+	# balik ke server semasa kita memulihkan beg.
+	inv._memulihkan = true
+	_isikan_beg_daripada_server(_senarai_inventori_init(data))
+	inv._memulihkan = false
+	_inventori_tersimpan_dipaka = true
+	print("[Multiplayer] Inventori awal dipakai: %d jenis barang" % inv.senarai_barang.size())
+
+## Senarai inventori daripada mesej init (server); guna inventori_tersimpan
+## bila mesej init tiada medan inventori.
+func _senarai_inventori_init(data) -> Array:
+	if typeof(data) == TYPE_DICTIONARY and data.has("inventori") and typeof(data["inventori"]) == TYPE_ARRAY:
+		return data["inventori"]
+	return NetworkManager.inventori_tersimpan
 
 func _on_terputus() -> void:
 	_init_diterima = false
+	_pos_tersimpan_dipaka = false
+	_inventori_tersimpan_dipaka = false
 	_hentikan_semua_kesan_meteorit()
 	for id in _pemain_jauh.keys():
 		_buang_pemain_jauh(id)
