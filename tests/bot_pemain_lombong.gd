@@ -720,9 +720,10 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 				gelung_tersangkut += 1
 				_log("Tersangkut (replan) di (%.0f, %.0f) ke %s; keluar ke ruang lapang (cubaan %d)" % [
 					_pemain.global_position.x, _pemain.global_position.y, nama, gelung_tersangkut])
+				# Keluar ke ruang lapang, tapi ke arah sasaran (bukan rawak).
 				var keluar_r := _pos_lapang_keluar(_pemain.global_position, sasaran)
 				if keluar_r != Vector2.ZERO:
-					var akhir_keluar_r := Time.get_ticks_msec() + 900
+					var akhir_keluar_r := Time.get_ticks_msec() + 1200
 					while Time.get_ticks_msec() < akhir_keluar_r and _pemain.global_position.distance_to(keluar_r) > 6.0:
 						var pk_r := _pilih_gerak(keluar_r)
 						_tekan_wasd(pk_r["kunci"] as Array)
@@ -1124,20 +1125,37 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	var label := "keluar ke angkasa" if ke_angkasa else "masuk ke base"
 	var calon: Array = CALON_GATE_ANGKASA if not ke_angkasa else CALON_GATE_BASE
 	if not bool(_gate.get("player_in_range")):
-		# Cuba calon titik berdiri berurutan sampai Area2D pintu mengesan
-		# pemain (player_in_range = true).
-		var dapat := false
+		# Pilih satu calon sahaja (yang paling dekat) dan jalan terus ke situ.
+		# Jangan tukar arah setiap frame; elak ayunan.
+		var sasaran_calon: Vector2 = calon[0]
+		var jarak_terdekat := INF
 		for c in calon:
-			_log("Jalan WASD ke gate (%s) titik=(%.0f, %.0f) state=%s" % [
-				label, c.x, c.y, _nama_state()])
-			await _jalan_ke(c, 4.0, 10.0, "gate %s" % label)
+			var d: float = _pemain.global_position.distance_to(c as Vector2)
+			if d < jarak_terdekat:
+				jarak_terdekat = d
+				sasaran_calon = c as Vector2
+		_log("Jalan WASD ke gate (%s) titik=(%.0f, %.0f) state=%s" % [
+			label, sasaran_calon.x, sasaran_calon.y, _nama_state()])
+		# Jalan ke kawasan gate (Area2D), bukan titik tepat.
+		var tiba_area := false
+		var akhir_gate := Time.get_ticks_msec() + 15000
+		while Time.get_ticks_msec() < akhir_gate and not bool(_gate.get("player_in_range")):
+			# Cuba jalan ke calon yang dipilih.
+			var tiba := await _jalan_ke(sasaran_calon, 6.0, 4.0, "gate %s" % label)
 			_lepas_semua_wasd()
 			await get_tree().physics_frame
 			await get_tree().physics_frame
 			if bool(_gate.get("player_in_range")):
-				dapat = true
+				tiba_area = true
 				break
-		if not dapat:
+			# Kalau tak sampai, cuba calon seterusnya sekali sahaja.
+			if not tiba:
+				var idx := calon.find(sasaran_calon)
+				if idx >= 0 and idx + 1 < calon.size():
+					sasaran_calon = calon[idx + 1] as Vector2
+					_log("Cuba calon seterusnya (%.0f, %.0f)" % [sasaran_calon.x, sasaran_calon.y])
+					await get_tree().physics_frame
+		if not bool(_gate.get("player_in_range")):
 			_log("Belum capai Area2D gate (%.0f, %.0f); cuba lagi" % [
 				_pemain.global_position.x, _pemain.global_position.y])
 			await get_tree().physics_frame
@@ -1148,7 +1166,7 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	# berulang sehingga berhasil; player_in_range (body_entered) kadang
 	# tercetus lewat beberapa bingkai selepas pemain tiba.
 	var pusat_klik: Vector2 = _gate.global_position + Vector2(0.0, -8.0)
-	var akhir := Time.get_ticks_msec() + 4000
+	var akhir := Time.get_ticks_msec() + 6000
 	var berjaya := false
 	while Time.get_ticks_msec() < akhir:
 		await _klik_dunia(pusat_klik)
