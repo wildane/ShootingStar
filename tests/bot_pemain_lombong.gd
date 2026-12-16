@@ -117,6 +117,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
+		elif arg == "--debug-grid":
+			_debug_grid = true
 	_jalan()
 
 func _log(teks: String) -> void:
@@ -264,6 +266,7 @@ func _jalan() -> void:
 	add_child(_level)
 	await _tunggu(1.0)
 	await _sedia_pemain()
+	_grid_ready()
 	await _kitaran()
 
 func _state_pemain() -> Node:
@@ -481,6 +484,198 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 	_lepas_semua_wasd()
 	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 6.0
 
+## ================= GRID NAV (berlapis) =================
+const GRID_SIZES := [16, 8, 4]
+const GRID_X0 := -60
+const GRID_Y0 := -140
+const GRID_X1 := 340
+const GRID_Y1 := 380
+
+var _debug_grid := false
+var _grid_static: Dictionary = {}  # size -> Dictionary (Vector2i -> bool)
+var _grid_meteors: Array = []
+
+func _cell_size_for_distance(d: float) -> int:
+	if d > 512.0:
+		return 16
+	elif d > 256.0:
+		return 8
+	else:
+		return 4
+
+func _build_grid(size: int) -> void:
+	if _grid_static.has(size):
+		return
+	var d: Dictionary = {}
+	for x in range(GRID_X0, GRID_X1, size):
+		for y in range(GRID_Y0, GRID_Y1, size):
+			var c := Vector2(x + size * 0.5, y + size * 0.5)
+			var blocked := _ada_halangan_di(c, MASK_HALANGAN, 2.0)
+			if c.x >= 128 and c.x <= 156 and c.y >= 148 and c.y <= 200:
+				blocked = false
+			d[Vector2i(x, y)] = blocked
+	_grid_static[size] = d
+	if _debug_grid:
+		var nblk := 0
+		for k in d:
+			if d[k]:
+				nblk += 1
+		_log("Grid %dpx siap: %dx%d sel, halangan=%d" % [size, (GRID_X1-GRID_X0)/size, (GRID_Y1-GRID_Y0)/size, nblk])
+
+func _grid_ready() -> void:
+	for sz in GRID_SIZES:
+		_build_grid(sz)
+	if _debug_grid:
+		_log("Grid berlapis siap (16/8/4 px).")
+
+func _world_to_grid(w: Vector2, size: int) -> Vector2i:
+	var gx := int(floor((w.x - GRID_X0) / float(size))) * size + GRID_X0
+	var gy := int(floor((w.y - GRID_Y0) / float(size))) * size + GRID_Y0
+	gx = clampi(gx, GRID_X0, GRID_X1 - size)
+	gy = clampi(gy, GRID_Y0, GRID_Y1 - size)
+	return Vector2i(gx, gy)
+
+func _grid_to_world(t: Vector2i, size: int) -> Vector2:
+	return Vector2(t.x + size * 0.5, t.y + size * 0.5)
+
+func _refresh_meteor_tiles() -> void:
+	_grid_meteors.clear()
+	for id_k in _kamus_meteorit().keys():
+		var m = _kamus_meteorit()[id_k]
+		if m is Node2D and is_instance_valid(m):
+			_grid_meteors.append((m as Node2D).global_position)
+
+func _tile_blocked_dynamic(t: Vector2i, size: int) -> bool:
+	var c := _grid_to_world(t, size)
+	for mp in _grid_meteors:
+		if c.distance_to(mp) < 28.0:
+			return true
+	return false
+
+func _walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
+	var d: Dictionary = _grid_static.get(size, {})
+	if not d.has(t):
+		return false
+	if d[t]:
+		return false
+	if use_dynamic and _tile_blocked_dynamic(t, size):
+		return false
+	return true
+
+func _nearest_walkable(t: Vector2i, size: int, use_dynamic: bool) -> Variant:
+	if _walkable(t, size, use_dynamic):
+		return t
+	for r in range(1, 10):
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if absi(dx) != r and absi(dy) != r:
+					continue
+				var nb := Vector2i(t.x + dx * size, t.y + dy * size)
+				if _walkable(nb, size, use_dynamic):
+					return nb
+	return null
+
+func _heur(a: Vector2i, b: Vector2i, size: int) -> int:
+	return (absi(a.x - b.x) + absi(a.y - b.y)) / size
+
+func _astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool) -> Array:
+	_refresh_meteor_tiles()
+	var start = _nearest_walkable(_world_to_grid(start_w, size), size, use_dynamic)
+	var goal = _nearest_walkable(_world_to_grid(goal_w, size), size, use_dynamic)
+	if start == null or goal == null:
+		return []
+	var open: Array = [start]
+	var came: Dictionary = {}
+	var gscore: Dictionary = {start: 0}
+	var fscore: Dictionary = {start: _heur(start, goal, size)}
+	var closed: Dictionary = {}
+	while open.size() > 0:
+		var cur = open[0]
+		var cur_i := 0
+		for i in range(1, open.size()):
+			if fscore.get(open[i], 1000000) < fscore.get(cur, 1000000):
+				cur = open[i]
+				cur_i = i
+		if cur == goal:
+			var path: Array = [cur]
+			while came.has(cur):
+				cur = came[cur]
+				path.push_front(cur)
+			var out: Array = []
+			for t in path:
+				out.append(_grid_to_world(t, size))
+			return out
+		open.remove_at(cur_i)
+		closed[cur] = true
+		for d in [Vector2i(size, 0), Vector2i(-size, 0), Vector2i(0, size), Vector2i(0, -size)]:
+			var nb: Vector2i = cur + (d as Vector2i)
+			if closed.has(nb):
+				continue
+			if not _walkable(nb, size, use_dynamic):
+				continue
+			var tentative: int = int(gscore[cur]) + 1
+			if tentative < int(gscore.get(nb, 1000000)):
+				came[nb] = cur
+				gscore[nb] = tentative
+				fscore[nb] = tentative + _heur(nb, goal, size)
+				if not open.has(nb):
+					open.append(nb)
+	return []
+
+func _jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0) -> bool:
+	if _pemain == null:
+		return false
+	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	while Time.get_ticks_msec() < akhir:
+		if _pemain == null or not is_instance_valid(_pemain):
+			return false
+		if _pemain.global_position.distance_to(sasaran) <= julat:
+			_lepas_semua_wasd()
+			return true
+		var arah := sasaran - _pemain.global_position
+		_tekan_wasd(_kunci_untuk_arah(arah))
+		await get_tree().physics_frame
+	_lepas_semua_wasd()
+	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 2.0
+
+func _jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "") -> bool:
+	if _pemain == null:
+		return false
+	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
+	var dist := _pemain.global_position.distance_to(sasaran)
+	var size := _cell_size_for_distance(dist)
+	var path: Array = _astar_path(_pemain.global_position, sasaran, size, true)
+	if path.is_empty():
+		if _debug_grid:
+			_log("Grid tiada laluan ke %s; cuba terus." % nama)
+		return await _jalan_ke(sasaran, julat, maks_saat, nama)
+	if _debug_grid:
+		_log("Grid %dpx %s: %d tile" % [size, nama, path.size()])
+	# Kurangkan langkah: ikut setiap 4 tile, bukan setiap 4px (lebih laju).
+	var langkah: Array = []
+	var i := 0
+	while i < path.size():
+		langkah.append(path[i])
+		i += 4
+	if langkah.is_empty() or langkah.back() != path.back():
+		langkah.append(path.back())
+	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	for pt in langkah:
+		if _pemain == null or not is_instance_valid(_pemain):
+			return false
+		if Time.get_ticks_msec() >= akhir:
+			break
+		if _pemain.global_position.distance_to(sasaran) <= julat:
+			break
+		await _jalan_ke_simple(pt, 4.0, 3.0)
+		_lepas_semua_wasd()
+		await get_tree().physics_frame
+	_lepas_semua_wasd()
+	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 6.0
+
+## ================= END GRID =================
+
+
 func _kamus_meteorit() -> Dictionary:
 	var mw := _level.get_node_or_null("MultiplayerWorld") if _level != null else null
 	if mw == null:
@@ -513,6 +708,9 @@ func _cari_meteorit(julat_jauh: bool = false) -> String:
 		if hp != null and int(hp) <= 0:
 			continue
 		var pos: Vector2 = (m as Node2D).global_position
+		# Elak meteorit dalam bilik bawah yang tersangkut (sealed room).
+		if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
+			continue
 		if not julat_jauh and pos.distance_to(KUNCI_AWAL) > JARAK_LAWATAN:
 			continue
 		var d: float = pusat.distance_to(pos)
@@ -766,7 +964,7 @@ func _mine_di_angkasa() -> void:
 				var sas_ronda: Vector2 = titik_ronda[ronda_i % titik_ronda.size()]
 				ronda_i += 1
 				_log("Tiada meteorit; bergerak ronda cari meteorit (%.0f, %.0f)" % [sas_ronda.x, sas_ronda.y])
-				await _jalan_ke(sas_ronda, 18.0, 2.5, "ronda meteorit")
+				await _jalan_grid(sas_ronda, 18.0, 4.0, "ronda meteorit")
 				await get_tree().physics_frame
 				continue
 		else:
@@ -782,7 +980,8 @@ func _pergi_dan_lombong(id_met: String) -> bool:
 	var met := _meteorit(id_met)
 	if met == null:
 		return false
-	var tiba := await _jalan_ke(met.global_position, JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
+	var titik_mine := met.global_position
+	var tiba := await _jalan_grid(titik_mine, JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
 	if not tiba:
 		_log("Belum sampai meteorit %s (jarak %.0f); cuba lagi" % [
 			id_met, _pemain.global_position.distance_to(met.global_position)])
@@ -860,19 +1059,32 @@ func _waypoint_gate(ke_angkasa: bool) -> Array:
 	# Masuk ke base dari angkasa: bot mesti berada di sisi atas (y <= 186) dalam Area2D.
 	var pos2 := _pemain.global_position if _pemain != null else Vector2(141, 120)
 	var laluan2: Array = []
-	# Dinding kanan/kiri menutup x~80..200 dari y~133..314. Jika bot di bawah
-	# paras dinding (y > 170) atau di poket sisi, kena naik dulu melepasi
-	# dinding, baru lintas ke lajur gate.
+	# Dinding kanan/kiri menutup x~80..200 dari y~133..314. Dinding bawah
+	# menutup y~270..290 pada x~53..235. Jika bot di bawah/sisi, kena keluar
+	# ke sisi luar dulu, naik melepasi dinding, baru lintas ke lajur gate.
 	var di_poket_kanan := pos2.x > 195.0 and pos2.y > 170.0
 	var di_poket_kiri := pos2.x < 85.0 and pos2.y > 170.0
-	if di_poket_kanan or di_poket_kiri or pos2.y > 186.0:
-		var x_sisi := 218.0 if di_poket_kanan or pos2.x > 141.0 else 62.0
+	var di_bawah_dinding := pos2.y > 290.0 and pos2.x > 55.0 and pos2.x < 235.0
+	var di_sealed := pos2.y > 285.0 and pos2.x > 78.0 and pos2.x < 202.0
+	if di_sealed or di_bawah_dinding or di_poket_kanan or di_poket_kiri or pos2.y > 186.0:
+		var x_sisi := 245.0 if (di_poket_kanan or pos2.x >= 141.0) else 35.0
 		if di_poket_kiri:
-			x_sisi = 62.0
-		# 1) Naik dulu melepasi dinding (y < 130) pada x selamat (jangan lintas
-		#    dinding secara mendatar pada y dalam julat dinding).
+			x_sisi = 35.0
+		# Jika terperangkap dalam bilik bawah (sealed), turun dulu ke bawah
+		# dinding sisi, baru lintas ke sisi luar.
+		if di_sealed:
+			laluan2.append(Vector2(pos2.x, 345.0))
+			laluan2.append(Vector2(x_sisi, 345.0))
+		elif di_bawah_dinding:
+			# Di bawah dinding bawah tetapi luar sisi: pergi ke sisi luar pada y semasa.
+			laluan2.append(Vector2(x_sisi, clampf(pos2.y, 295.0, 360.0)))
+		# Jika bot sudah dalam koridor sisi, gerak mendatar dulu pada y semasa ke
+		# x_sisi sebelum naik (elak laluan pepenjuru yang kena dinding).
+		if not di_sealed and not di_bawah_dinding and (pos2.x > 200.0 or pos2.x < 80.0):
+			laluan2.append(Vector2(x_sisi, pos2.y))
+		# Naik melepasi semua dinding pada x selamat (di luar dinding kiri/kanan).
 		laluan2.append(Vector2(x_sisi, 120.0))
-		# 2) Lintas ke lajur gate di atas dinding.
+		# Lintas ke lajur gate di atas dinding.
 		laluan2.append(Vector2(141.0, 120.0))
 	elif absf(pos2.x - 141.0) > 28.0:
 		# Jauh di sisi atas: jajar ke lajur gate pada y selamat.
@@ -882,7 +1094,7 @@ func _waypoint_gate(ke_angkasa: bool) -> Array:
 	# Laluan masuk dari atas: titik luar -> tengah bukaan -> titik berdiri (y<=186).
 	laluan2.append(Vector2(141.0, 145.0))
 	laluan2.append(Vector2(141.0, 158.0))
-	laluan2.append(Vector2(141.0, 162.0))
+	laluan2.append(Vector2(141.0, 160.0))
 	return laluan2
 
 ## Gerak WASD ke satu waypoint. Bila tersekat dinding, cuba slide sisi
@@ -956,32 +1168,37 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		_cari_gate()
 	if _gate == null or _pemain == null:
 		return
-	var label := "keluar ke angkasa" if ke_angkasa else "masuk ke base"
-	var waypoints: Array = _waypoint_gate(ke_angkasa)
-	_log("Gate %s: ikut %d waypoint" % [label, waypoints.size()])
-	for i in range(waypoints.size()):
-		if _gate == null or not is_instance_valid(_gate) or _pemain == null:
+	# Jika mahu masuk base tetapi bot sebenarnya dalam base (y>195), keluar ke
+	# angkasa dulu (teleport ke sisi atas) supaya boleh klik gate dari sisi
+	# angkasa dan masuk base semula. Elak sangkut di belakang dinding.
+	if not ke_angkasa and _pemain.global_position.y > 186.0 and _pemain.global_position.y < 280.0:
+		_log("Bot dalam base; keluar ke angkasa dulu sebelum masuk semula.")
+		await _pergi_dan_guna_gate(true)
+		if _di_base():
 			return
-		# Jika sudah dalam Area2D gate, jangan paksa waypoint jauh; terus klik.
-		if bool(_gate.get("player_in_range")):
-			_log("Sudah dalam Area2D gate sebelum waypoint %d (%s)." % [i + 1, label])
-			break
-		var wp: Vector2 = waypoints[i]
-		_log("Waypoint %d/%d gate %s: (%.0f, %.0f) dari (%.0f, %.0f)" % [
-			i + 1, waypoints.size(), label, wp.x, wp.y,
-			_pemain.global_position.x, _pemain.global_position.y])
-		await _jalan_ke_waypoint(wp, 6.0, 7.0, "gate wp%d %s" % [i + 1, label])
-		_lepas_semua_wasd()
-		await get_tree().physics_frame
-		await get_tree().physics_frame
-	# Pastikan betul-betul dalam julat gate.
+		if _gate == null or not is_instance_valid(_gate):
+			_cari_gate()
+		if _gate == null or _pemain == null:
+			return
+	var label := "keluar ke angkasa" if ke_angkasa else "masuk ke base"
+	var sasaran_gate: Vector2 = Vector2(141.0, 196.0) if ke_angkasa else Vector2(141.0, 160.0)
+	_log("Gate %s: grid ke (%.0f, %.0f)" % [label, sasaran_gate.x, sasaran_gate.y])
+	var tiba := await _jalan_grid(sasaran_gate, 4.0, 15.0, "gate %s" % label)
+	_lepas_semua_wasd()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	if not bool(_gate.get("player_in_range")):
-		var titik_akhir: Vector2 = Vector2(141.0, 196.0) if ke_angkasa else Vector2(141.0, 160.0)
-		_log("Belum dalam Area2D gate (%s); cuba titik akhir (%.0f, %.0f)." % [label, titik_akhir.x, titik_akhir.y])
-		await _jalan_ke_waypoint(titik_akhir, 5.0, 6.0, "gate akhir %s" % label)
-		_lepas_semua_wasd()
-		await get_tree().physics_frame
-		await get_tree().physics_frame
+		# cuba titik calon dekat pintu
+		var senarai_calon: Array = CALON_GATE_BASE + CALON_GATE_ANGKASA
+		for c in senarai_calon:
+			if _gate == null or not is_instance_valid(_gate) or _pemain == null:
+				return
+			if bool(_gate.get("player_in_range")):
+				break
+			var ct: Vector2 = c
+			await _jalan_grid(ct, 4.0, 8.0, "gate calon %s" % label)
+			_lepas_semua_wasd()
+			await get_tree().physics_frame
 	if not bool(_gate.get("player_in_range")):
 		_log("Gagal capai Area2D gate (%s) di (%.0f, %.0f) state=%s" % [
 			label, _pemain.global_position.x, _pemain.global_position.y, _nama_state()])
