@@ -220,7 +220,7 @@ func _kemas_kini_sorotan_solar() -> void:
 	if tree == null:
 		return
 	for solar in tree.get_nodes_in_group("SolarModule"):
-		if not is_instance_valid(solar) or not solar.has_method("set_sorotan_kuasa"):
+		if not is_instance_valid(solar) or solar.is_queued_for_deletion() or not solar.has_method("set_sorotan_kuasa"):
 			continue
 		var milik: bool = "inverter_pembeli" in solar and solar.inverter_pembeli == self
 		solar.set_sorotan_kuasa(_sambungan_ditunjuk and milik)
@@ -261,8 +261,13 @@ func _bilangan_solar_tersambung() -> int:
 		return 0
 	var bilangan := 0
 	for solar in tree.get_nodes_in_group("SolarModule"):
-		if is_instance_valid(solar) and "inverter_pembeli" in solar and solar.inverter_pembeli == self:
-			bilangan += 1
+		if not is_instance_valid(solar) or solar.is_queued_for_deletion():
+			continue
+		if not solar.is_inside_tree():
+			continue
+		if not ("inverter_pembeli" in solar) or solar.inverter_pembeli != self:
+			continue
+		bilangan += 1
 	return bilangan
 
 

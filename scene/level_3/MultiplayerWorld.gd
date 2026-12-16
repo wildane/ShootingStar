@@ -846,9 +846,11 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			# r ialah preview perabot itu sendiri, bukan parentnya.
 			r.queue_free()
-	# Elak duplikasi jika inverter sudah wujud.
+	# Elak duplikasi jika inverter sudah wujud (termasuk nod queue_free).
 	for inv in get_tree().get_nodes_in_group("PowerInverter"):
-		if is_instance_valid(inv) and inv is Node2D and (inv as Node2D).global_position.distance_to(pos) <= 8.0:
+		if not is_instance_valid(inv) or not (inv is Node2D) or inv.is_queued_for_deletion():
+			continue
+		if (inv as Node2D).global_position.distance_to(pos) <= 8.0:
 			return
 	var scene := load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn") as PackedScene
 	if scene == null:
@@ -939,7 +941,7 @@ func _main_kesan_solar_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var rosak := bool(data.get("rosak", false))
 	for s in get_tree().get_nodes_in_group("SolarModule"):
-		if not is_instance_valid(s) or not (s is Node2D):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
 			continue
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
@@ -949,6 +951,17 @@ func _main_kesan_solar_hapus(data: Dictionary) -> void:
 		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 		if pg != null:
 			pg.nyahdaftar_solar(s)
+		# Lepaskan pemilikan pada inverter (elak ghost owner).
+		if "inverter_pembeli" in s:
+			s.inverter_pembeli = null
+		# Kemas kini cache join supaya klien yang join semula tidak spawn solar roboh.
+		var i := 0
+		while i < NetworkManager.solar_tersimpan.size():
+			var c := NetworkManager.solar_tersimpan[i]
+			if abs(float(c.get("x", 0.0)) - pos.x) <= 8.0 and abs(float(c.get("y", 0.0)) - pos.y) <= 8.0:
+				NetworkManager.solar_tersimpan.remove_at(i)
+			else:
+				i += 1
 		if not rosak:
 			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
 			var solar_script = load("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
@@ -990,9 +1003,11 @@ func _main_kesan_solar_bina(data: Dictionary) -> void:
 		var laluan_r := str(r.get("fail_bangunan_sebenar_tscn"))
 		if laluan_r.contains("SolarModule") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			r.queue_free()
-	# Elak duplikasi.
+	# Elak duplikasi (termasuk nod yang sedang menunggu queue_free).
 	for s in get_tree().get_nodes_in_group("SolarModule"):
-		if is_instance_valid(s) and s is Node2D and (s as Node2D).global_position.distance_to(pos) <= 8.0:
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if (s as Node2D).global_position.distance_to(pos) <= 8.0:
 			return
 	var scene := load("res://scene/level_3/build_system/SolarModule/SolarModuleActual.tscn") as PackedScene
 	if scene == null:

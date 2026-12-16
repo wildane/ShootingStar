@@ -292,6 +292,14 @@ func _process(_delta):
 							solar_plan_tersimpan.remove_at(_i2)
 						else:
 							_i2 += 1
+				elif _k == "solar_hapus":
+					var _hsp := {"x": float(data.get("x", 0.0)), "y": float(data.get("y", 0.0))}
+					var _i3 := 0
+					while _i3 < solar_tersimpan.size():
+						if abs(float(solar_tersimpan[_i3].get("x", 0.0)) - float(_hsp["x"])) <= 8.0 and abs(float(solar_tersimpan[_i3].get("y", 0.0)) - float(_hsp["y"])) <= 8.0:
+							solar_tersimpan.remove_at(_i3)
+						else:
+							_i3 += 1
 				kesan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)

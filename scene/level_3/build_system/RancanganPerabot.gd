@@ -71,13 +71,15 @@ var _badan_halang: StaticBody2D = null
 var _membina: bool = false
 var _mp_bina_inverter: bool = false
 var _mp_bina_solar: bool = false
+var _mp_pending: bool = false
 
 func reset_bina_mp() -> void:
-	if not _mp_bina_inverter and not _mp_bina_solar and not _membina:
+	if not _mp_bina_inverter and not _mp_bina_solar and not _membina and not _mp_pending:
 		return
 	_membina = false
 	_mp_bina_inverter = false
 	_mp_bina_solar = false
+	_mp_pending = false
 	_buang_bar_bina()
 	_buang_halang_pemain()
 	remove_from_group(&"AksiSekatGerak")
@@ -482,7 +484,7 @@ func _segarkan_bahan() -> void:
 # di dunia dengan bar kemajuan dan bunyi kerja (sama macam dinding/lantai).
 func _bina_sekarang() -> void:
 	var p := get_parent()
-	if p == null or not (p is Node2D) or _membina:
+	if p == null or not (p is Node2D) or _membina or _mp_pending:
 		return
 	# Bahan boleh datang dari beg atau dari Storage dalam zon bina yang sama.
 	var kos: Array = []
@@ -575,14 +577,18 @@ func _selesai_bina() -> void:
 	if _mp_bina_inverter and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
 		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_inverter = false
-		_membina = true
+		_membina = false
+		_mp_pending = true
+		set_process(false)
 		NetworkManager.send({"type": "inverter_bina", "x": pos.x, "y": pos.y})
 		return
 	# Multiplayer solar: sama macam inverter.
 	if _mp_bina_solar and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("SolarModule"):
 		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_solar = false
-		_membina = true
+		_membina = false
+		_mp_pending = true
+		set_process(false)
 		NetworkManager.send({"type": "solar_bina", "x": pos.x, "y": pos.y})
 		return
 	var scene := load(laluan) as PackedScene
