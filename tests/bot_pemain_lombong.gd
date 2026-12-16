@@ -753,9 +753,9 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 
 		# Kesan tersangkut: posisi hampir tidak berubah.
 		var pos_kini: Vector2 = _pemain.global_position
-		if Time.get_ticks_msec() - masa_jejak >= 450:
+		if Time.get_ticks_msec() - masa_jejak >= 1200:
 			var bergerak := pos_kini.distance_to(jejak_pos)
-			if bergerak < 1.5:
+			if bergerak < 6.0:
 				gelung_tersangkut += 1
 				_log("Tersangkut di (%.0f, %.0f) ke %s; keluar ke ruang lapang (cubaan %d)" % [
 					pos_kini.x, pos_kini.y, nama, gelung_tersangkut])
