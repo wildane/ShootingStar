@@ -954,6 +954,26 @@ func _vital_kirim_bila_berubah(id: int, v: Dictionary) -> void:
 		klien["vital_hp"] = int(v["hp"])
 		_hantar(id, {"type": "vital", "vital": _vital_untuk(str(klien.get("email", "")))})
 
+## Kadar cas tenaga untuk satu klien (sama dengan EnergyComponent._kira_kadar_cas).
+## Asas PULIH_SESAAT; jika dekat Charging Station berkuasa (dalam radius_cas),
+## guna kadar_cas stesen (5.0) — logik single player, tiada formula berasingan.
+func _kadar_cas_untuk(id: int) -> float:
+	var kadar := PULIH_SESAAT
+	if not _klien.has(id):
+		return kadar
+	var pos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	for stesen in get_tree().get_nodes_in_group("StesenCas"):
+		if not is_instance_valid(stesen):
+			continue
+		if not bool(stesen.get("has_power")):
+			continue
+		var radius: float = float(stesen.get("radius_cas")) if stesen.get("radius_cas") != null else 30.0
+		if pos.distance_to(stesen.global_position) <= radius:
+			var kadar_stesen: float = float(stesen.get("kadar_cas")) if stesen.get("kadar_cas") != null else 5.0
+			if kadar_stesen > kadar:
+				kadar = kadar_stesen
+	return kadar
+
 func _tick_vital(delta: float) -> void:
 	_masa_vital += delta
 	if _masa_vital < 0.05:
@@ -979,7 +999,8 @@ func _tick_vital(delta: float) -> void:
 				rehat = maxf(rehat - dt, 0.0)
 				v["baki_rehat"] = rehat
 			else:
-				v["tenaga"] = minf(float(v["max_energy"]), float(v["tenaga"]) + PULIH_SESAAT * dt)
+				var kadar := _kadar_cas_untuk(id)
+				v["tenaga"] = minf(float(v["max_energy"]), float(v["tenaga"]) + kadar * dt)
 		# Cooldown HP Pill / Protein Drink (5 s single player).
 		if float(v.get("cooldown_pulih", 0.0)) > 0.0:
 			v["cooldown_pulih"] = maxf(float(v["cooldown_pulih"]) - dt, 0.0)
