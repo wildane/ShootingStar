@@ -715,15 +715,33 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 						if arah_ke_selamat.length() > 0.01:
 							arah_cuba.push_front(arah_ke_selamat.normalized())
 						var bergerak := false
-						# Jika di sisi kanan dinding (x>200, y tengah), cuba gerak bawah lama dulu
-						# supaya dapat pusing bawah dinding sebelum ke kiri.
+						# Jika di sisi kanan dinding (x>200, y tengah), pergi kanan dulu (jauh dari dinding)
+						# lalu bawah, lalu kiri supaya pusing bawah dinding.
 						if not _di_base() and pos.x > 200.0 and pos.y > 120.0 and pos.y < 200.0:
-							var akhir_bawah := Time.get_ticks_msec() + 2200
+							# 1) Jauh dari dinding ke kanan
+							var akhir_kanan := Time.get_ticks_msec() + 600
+							while Time.get_ticks_msec() < akhir_kanan:
+								_tekan_wasd(["right"])
+								await get_tree().physics_frame
+								pos = _pemain.global_position
+							_lepas_semua_wasd()
+							# 2) Turun bawah dinding
+							var akhir_bawah := Time.get_ticks_msec() + 2500
 							while Time.get_ticks_msec() < akhir_bawah:
 								_tekan_wasd(["down"])
 								await get_tree().physics_frame
 								pos = _pemain.global_position
-								if pos.y > 235.0:
+								if pos.y > 245.0:
+									bergerak = true
+									break
+							_lepas_semua_wasd()
+							# 3) Kiri ke arah gate
+							var akhir_kiri := Time.get_ticks_msec() + 2000
+							while Time.get_ticks_msec() < akhir_kiri:
+								_tekan_wasd(["left"])
+								await get_tree().physics_frame
+								pos = _pemain.global_position
+								if pos.x < 160.0:
 									bergerak = true
 									break
 							_lepas_semua_wasd()
