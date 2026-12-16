@@ -21,8 +21,9 @@ const TEMPOH_BERHENTI := 2.0
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
 const KUNCI_AWAL := Vector2(144.0, 20.0)
 ## Titik berdiri di gate: Doorway di (141, 186), Area2D meliputi
-## x 131..151, y 154..197. Dipilih di tengah badan pintu.
-const TITIK_GATE := Vector2(141.0, 188.0)
+## x 131..151, y 154..197. Badan pintu menghalang pemain pada y ~198,
+## iaitu di pinggir bawah kawasan Area2D.
+const TITIK_GATE := Vector2(141.0, 198.0)
 ## Jarak sentuh meteorit (badan 6 + sempadan meteorit 25.5 + sedikit).
 const JARAK_SENTUH := 30.0
 ## Julat meteorit "kawasan kunci" (dekat gate).
@@ -183,6 +184,9 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 		return false
 	var akhir := Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	var tiba := false
+	# Jejak posisi untuk kesan tersangkut pada halangan (dinding/pintu).
+	var pos_jejak: Vector2 = _pemain.global_position
+	var masa_jejak := Time.get_ticks_msec()
 	while Time.get_ticks_msec() < akhir:
 		var ke: Vector2 = sasaran - _pemain.global_position
 		if ke.length() <= julat:
@@ -190,6 +194,12 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 			break
 		_tekan_wasd(_kunci_untuk_arah(ke))
 		await get_tree().physics_frame
+		if Time.get_ticks_msec() - masa_jejak >= 600:
+			if _pemain.global_position.distance_to(pos_jejak) < 1.5:
+				# Tersangkut (halangan fizik): berhenti awal, jangan buang masa.
+				break
+			pos_jejak = _pemain.global_position
+			masa_jejak = Time.get_ticks_msec()
 	_lepas_semua_wasd()
 	return tiba
 
@@ -324,12 +334,13 @@ func _pergi_dan_guna_gate() -> void:
 		return
 	# Berdiri di tapak gate (Area2D meliputi x 131..151, y 148..195).
 	_log("Jalan WASD ke gate (%.0f, %.0f) state=%s" % [TITIK_GATE.x, TITIK_GATE.y, _nama_state()])
-	var tiba := await _jalan_ke(TITIK_GATE, 3.0, 14.0)
-	if not tiba:
-		_log("Belum sampai gate; cuba lagi")
+	var tiba := await _jalan_ke(TITIK_GATE, 6.0, 14.0)
+	_lepas_semua_wasd()
+	if not tiba and _pemain.global_position.distance_to(TITIK_GATE) > 12.0:
+		_log("Belum sampai gate (%.0f, %.0f); cuba lagi" % [
+			_pemain.global_position.x, _pemain.global_position.y])
 		await _tunggu(0.5)
 		return
-	_lepas_semua_wasd()
 	await get_tree().physics_frame
 	var pos_sebelum: Vector2 = _pemain.global_position
 	# Klik badan pintu (pusat sprite 8 px di atas posisi nod pintu). Cubaan
