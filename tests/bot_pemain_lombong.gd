@@ -509,35 +509,18 @@ func _cell_size_for_distance(d: float) -> int:
 		return 4
 
 func _build_grid(size: int) -> void:
-	if _grid_static.has(size):
-		return
-	var d: Dictionary = {}
-	for x in range(GRID_X0, GRID_X1, size):
-		for y in range(GRID_Y0, GRID_Y1, size):
-			var c := Vector2(x + size * 0.5, y + size * 0.5)
-			var blocked := _ada_halangan_di(c, MASK_HALANGAN, 2.0)
-			if c.x >= 128 and c.x <= 156 and c.y >= 148 and c.y <= 200:
-				blocked = false
-			d[Vector2i(x, y)] = blocked
-	_grid_static[size] = d
-	if _debug_grid:
-		var nblk := 0
-		for k in d:
-			if d[k]:
-				nblk += 1
-		_log("Grid %dpx siap: %dx%d sel, halangan=%d" % [size, (GRID_X1-GRID_X0)/size, (GRID_Y1-GRID_Y0)/size, nblk])
+	# Grid dibina secara malas (on-demand) dalam _walkable; tiada had kotak tetap.
+	if not _grid_static.has(size):
+		_grid_static[size] = {}
 
 func _grid_ready() -> void:
-	for sz in GRID_SIZES:
-		_build_grid(sz)
+	# Grid dibina secara malas (on-demand); tiada had kotak tetap.
 	if _debug_grid:
-		_log("Grid berlapis siap (16/8/4 px).")
+		_log("Grid berlapis siap (16/8/4 px, on-demand).")
 
 func _world_to_grid(w: Vector2, size: int) -> Vector2i:
-	var gx := int(floor((w.x - GRID_X0) / float(size))) * size + GRID_X0
-	var gy := int(floor((w.y - GRID_Y0) / float(size))) * size + GRID_Y0
-	gx = clampi(gx, GRID_X0, GRID_X1 - size)
-	gy = clampi(gy, GRID_Y0, GRID_Y1 - size)
+	var gx := int(floor(w.x / float(size))) * size
+	var gy := int(floor(w.y / float(size))) * size
 	return Vector2i(gx, gy)
 
 func _grid_to_world(t: Vector2i, size: int) -> Vector2:
@@ -558,9 +541,16 @@ func _tile_blocked_dynamic(t: Vector2i, size: int) -> bool:
 	return false
 
 func _walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
-	var d: Dictionary = _grid_static.get(size, {})
+	if not _grid_static.has(size):
+		_grid_static[size] = {}
+	var d: Dictionary = _grid_static[size]
 	if not d.has(t):
-		return false
+		var c := _grid_to_world(t, size)
+		var blocked := _ada_halangan_di(c, MASK_HALANGAN, 2.0)
+		# Bukaan gate sentiasa boleh lalu.
+		if c.x >= 128 and c.x <= 156 and c.y >= 148 and c.y <= 200:
+			blocked = false
+		d[t] = blocked
 	if d[t]:
 		return false
 	if use_dynamic and _tile_blocked_dynamic(t, size):
@@ -612,6 +602,9 @@ func _astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool
 			return out
 		open.remove_at(cur_i)
 		closed[cur] = true
+		# Had usaha carian supaya tidak meliar.
+		if closed.size() > HAD_GRID:
+			return []
 		for d in [Vector2i(size, 0), Vector2i(-size, 0), Vector2i(0, size), Vector2i(0, -size)]:
 			var nb: Vector2i = cur + (d as Vector2i)
 			if closed.has(nb):
@@ -696,9 +689,6 @@ func _meteorit(id_met: String) -> Node2D:
 
 ## Semak meteor boleh dicapai dengan A* (elak pilih yang tak boleh sampai).
 func _boleh_capai(sasaran: Vector2) -> bool:
-	# Meteor di luar kawasan grid (jarang boleh sampai) diabaikan.
-	if sasaran.x < GRID_X0 or sasaran.x > GRID_X1 or sasaran.y < GRID_Y0 or sasaran.y > GRID_Y1:
-		return false
 	if _pemain == null or not is_instance_valid(_pemain):
 		return true
 	var dist := _pemain.global_position.distance_to(sasaran)
@@ -761,11 +751,6 @@ func _cari_meteorit(julat_jauh: bool = false) -> String:
 			var pos: Vector2 = (m as Node2D).global_position
 			# Elak meteorit dalam bilik bawah yang tersangkut (sealed room).
 			if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
-				continue
-			# Elak meteorit di luar kawasan grid (tak boleh dicapai).
-			if pos.x < GRID_X0 or pos.x > GRID_X1 or pos.y < GRID_Y0 or pos.y > GRID_Y1:
-				continue
-			if not julat_jauh and pos.distance_to(KUNCI_AWAL) > JARAK_LAWATAN:
 				continue
 			var d: float = pusat.distance_to(pos)
 			calon.append({"id": id_str, "pos": pos, "d": d})
