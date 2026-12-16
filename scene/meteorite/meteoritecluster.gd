@@ -85,7 +85,9 @@ func _physics_process(delta: float) -> void:
 
 	# Perlombongan tetap berjalan pada meteorit cermin: HP disahkan oleh
 	# server melalui mesej "lombong".
-	if is_being_mined:
+	# Cermin (dari_server): HP dipegang server. Klien hantar ketukan melalui
+	# MultiplayerWorld/MiningShip; meteorit cermin tidak boleh tolak HP sendiri.
+	if is_being_mined and not cermin:
 		_gegar_kuat = maxf(_gegar_kuat, GEGAR_LOMBONG)
 		mine_timer += delta
 		if mine_timer >= 1.0:
@@ -156,8 +158,8 @@ func take_damage(jatuhkan_item: bool = true) -> void:
 	Sfx.mainkan_di("lombong", global_position, -4.0)
 	if jatuhkan_item:
 		_jatuhkan_item()
-	if get_meta("dari_server", false):
-		NetworkManager.send({"type": "lombong", "id": int(get_meta("id_server", 0))})
+	# Mesej "lombong" untuk meteorit cermin dihantar oleh MultiplayerWorld
+	# (jalan kaki) atau MiningShipActual (kapal), bukan di sini.
 	
 	if hp <= 0:
 		destroy()
@@ -180,7 +182,13 @@ func _on_objek_masuk(target: Node2D) -> void:
 				return
 		
 		target.set_meta("batu_lombong_aktif", self)
-			
+
+		# Meteorit cermin (dari_server): sentuhan hanya tanda aktif dan mula
+		# ketuk (MultiplayerWorld hantar mesej "lombong"). HP dan drop datang
+		# dari server melalui mesej "dunia"/"drop" sahaja.
+		if bool(get_meta("dari_server", false)):
+			target.set_meta("sentuh_meteorit", str(get_meta("id_server", "")))
+			return
 		is_being_mined = true 
 		take_damage() 
 
@@ -188,6 +196,8 @@ func _on_objek_keluar(target: Node2D) -> void:
 	if target.name == "Player" or target.is_in_group("Player"):
 		if target.has_meta("batu_lombong_aktif") and target.get_meta("batu_lombong_aktif") == self:
 			target.remove_meta("batu_lombong_aktif")
+		if target.has_meta("sentuh_meteorit") and str(target.get_meta("sentuh_meteorit")) == str(get_meta("id_server", "")):
+			target.remove_meta("sentuh_meteorit")
 			
 		if is_being_mined:
 			is_being_mined = false

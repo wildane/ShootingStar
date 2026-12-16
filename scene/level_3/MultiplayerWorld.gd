@@ -26,9 +26,11 @@ const MASA_KILAT_METEORIT := 0.09
 ## Label nama rapat di atas kepala karakter pemain (diri sendiri dan pemain
 ## jauh), dalam BaseState dan AngkasaState. Label ikut badan pemain sahaja;
 ## tiada logik elak/geser, jadi label bertindih kalau pemain rapat.
-## Spawn CharacterBody2D berada di tengah sprite (sprite 24-30 px tinggi):
-## kepala ada di y -18 (base) hingga y -22 (angkasa), jadi offset ini rapat ke atas.
-const JARAK_LABEL_NAMA := 18.0
+## Offset diukur daripada sprite sebenar (PNG + transform astro2.tscn):
+## SpriteBase (Image_829, hframes 4, skala 0.05, offset (17,-1)) tepi atas kepala
+## ≈ -5.4 px; SpriteAngkasa (Image_701, skala 0.03) tepi atas ≈ -8.7 px.
+## Angkasa tambah 4 px: label duduk 1 px di atas tepi kepala sprite.
+const JARAK_LABEL_NAMA := 6.0
 const SAIZ_FON_NAMA := 8
 const NAMA_MAKS := 16
 ## Label nama: id pemain -> Label (id "" untuk pemain tempatan).
@@ -205,7 +207,7 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		lbl.reset_size()
 		saiz = lbl.size
 	var angkasa := _state_pemain(pemain) == "angkasa"
-	var atas := JARAK_LABEL_NAMA + (3.0 if angkasa else 0.0)
+	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
 	lbl.position = Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
 
 ## Pemain dalam kapal (termasuk bot yang keluar dari kumpulan DalamKapal
@@ -331,7 +333,12 @@ func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	NetworkManager.send({"type": "lombong", "id": int(id_met)})
 
 ## Id server meteorit cermin yang sedang disentuh badan pemain berjalan kaki.
-## Jarak sentuh 34 px: jejari badan pemain (6 px) + sempadan meteorit (25.5 px).
+## Tiru single player: mula lombong bila collision sentuh sebenar (jejari
+## badan pemain 6 px + sempadan meteorit 25.5 px = 31.5 px).
+## Meta "sentuh_meteorit" ditetapkan oleh isyarat body_entered meteorit sendiri
+## (jalan fizik yang sama dengan single player); jarak 31.5 px adalah sandaran.
+const JARAK_SENTUH_METEORIT := 31.5
+
 func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 	var jarak_terdekat: float = INF
 	var terdekat := ""
@@ -341,15 +348,20 @@ func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 		if id_ditanda != "":
 			var met_tanda = _meteorit.get(id_ditanda)
 			if met_tanda != null and is_instance_valid(met_tanda):
-				if (met_tanda as Node2D).global_position.distance_to(pemain.global_position) <= 48.0:
+				if (met_tanda as Node2D).global_position.distance_to(pemain.global_position) <= JARAK_SENTUH_METEORIT:
 					return id_ditanda
+	var id_sentuh := str(pemain.get_meta("sentuh_meteorit", ""))
+	if id_sentuh != "":
+		var met_sentuh = _meteorit.get(id_sentuh)
+		if met_sentuh != null and is_instance_valid(met_sentuh):
+			return id_sentuh
 	for id in _meteorit.keys():
 		var met = _meteorit[id]
 		if met == null or not is_instance_valid(met) or not (met is Node2D):
 			continue
 		var pos := (met as Node2D).global_position
 		var d: float = pemain.global_position.distance_to(pos)
-		if d > 46.0:
+		if d > JARAK_SENTUH_METEORIT:
 			continue
 		if d < jarak_terdekat:
 			jarak_terdekat = d
