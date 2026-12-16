@@ -519,11 +519,24 @@ func _segarkan_repair() -> void:
 		_panel_repair.segarkan()
 
 # Kos bina ikut PowerInverter_Preview.tscn: 2 Meteorite Ice + 3 Basic Iron Ore.
-func kos_bina() -> Array:
+# Sumber tunggal: server multiplayer juga guna fungsi statik ini.
+static func kos_bina_data() -> Array:
 	return [
-		{"id": "item_0002", "nama": "Meteorite Ice", "ikon": load("res://scene/Item/0002MeteoriteIce/Image_393.png"), "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn", "diperlukan": 2},
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 3},
+		{"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn", "jumlah": 2},
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 3},
 	]
+
+func kos_bina() -> Array:
+	var hasil: Array = []
+	for d in kos_bina_data():
+		hasil.append({
+			"id": str(d["id"]),
+			"nama": str(d["nama"]),
+			"ikon": load(str(d["ikon_path"])),
+			"scene_path": str(d["scene_path"]),
+			"diperlukan": int(d["jumlah"]),
+		})
+	return hasil
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.

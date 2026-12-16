@@ -145,6 +145,11 @@ func _bina_slot(kos: Array) -> void:
 func _on_butang_pressed() -> void:
 	if perabot == null or not is_instance_valid(perabot):
 		return
+	# Multiplayer: hantar permintaan repair ke server; server yang sahkan.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		NetworkManager.send({"type": "inverter_repair", "x": (perabot as Node2D).global_position.x, "y": (perabot as Node2D).global_position.y})
+		_tutup_menu()
+		return
 	# Bahan ditolak di sini; HP dipulihkan hanya selepas animasi tamat.
 	if not RepairRef.mula_baiki(perabot):
 		return

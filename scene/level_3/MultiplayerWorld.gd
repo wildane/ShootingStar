@@ -804,6 +804,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "inverter_bina":
 		_main_kesan_inverter_bina(data)
 		return
+	if jenis == "inverter_hp":
+		_main_kesan_inverter_hp(data)
+		return
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -833,6 +836,22 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di("bina_siap", pos, -3.0)
+
+func _main_kesan_inverter_hp(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for inv in get_tree().get_nodes_in_group("PowerInverter"):
+		if not is_instance_valid(inv) or not (inv is Node2D):
+			continue
+		if (inv as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		inv.set_meta("hp_serangan", int(data.get("hp", 5)))
+		var bhp = load("res://scene/level_3/build_system/BarHP.gd")
+		if bhp != null:
+			bhp.buang(inv)
+		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
+		if ret != null:
+			ret.buang(inv)
+		return
 
 func _main_kesan_inverter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

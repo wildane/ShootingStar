@@ -14,6 +14,8 @@ const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
+const InverterActualRef := preload("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
+const BahanBinaanRef := preload("res://scene/level_3/build_system/BahanBinaan.gd")
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
@@ -422,6 +424,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inverter_demolish(id, data)
 		"inverter_bina":
 			_inverter_bina(id, data)
+		"inverter_repair":
+			_inverter_repair(id, data)
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -780,6 +784,13 @@ func _email_klien(id: int) -> String:
 	if email == "" or not SkripNetwork.email_sah(email):
 		return ""
 	return email
+
+func _inventori_bilangan(email: String, id_item: String) -> int:
+	var total := 0
+	for e in _konteks_inventori_email(email):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			total += int(e.get("kuantiti", 0))
+	return total
 
 func _konteks_inventori_email(email: String) -> Array:
 	if _inventori_klien.has(email) and typeof(_inventori_klien[email]) == TYPE_ARRAY:
@@ -1180,15 +1191,25 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 	for n in _dunia.get_nodes_in_group("PowerInverter"):
 		if is_instance_valid(n) and n is Node2D and (n as Node2D).global_position.distance_to(pos) <= 8.0:
 			return
-	if not _tolak_bahan_inventori(email, "item_0002", 2):
-		return
-	if not _tolak_bahan_inventori(email, "item_0001", 3):
-		_inventori_tambah(email, {"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"}, 2)
-		return
+	var kos: Array = InverterActualRef.kos_bina_data()
+	# Semak bahan dulu
+	for d in kos:
+		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
+			return
+	# Tolak bahan (sumber kos sama dengan singleplayer)
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d["id"]), int(d["jumlah"])):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik["jumlah"]))
+			_hantar_inventori(id)
+			return
 	var scene := load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn") as PackedScene
 	if scene == null:
-		_inventori_tambah(email, {"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"}, 2)
-		_inventori_tambah(email, {"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"}, 3)
+		for d in kos:
+			_inventori_tambah(email, d, int(d["jumlah"]))
 		return
 	var induk := _dunia.get_node_or_null("Y_Sort_Container")
 	if induk == null:
@@ -1201,6 +1222,46 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 		if _klien[cid]["siap"]:
 			_hantar(cid, {"type": "kesan", "kesan": "inverter_bina", "x": pos.x, "y": pos.y})
 	_simpan_inverter()
+
+func _inverter_repair(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var inv: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_nodes_in_group("PowerInverter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				inv = n
+				break
+	if inv == null:
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((inv as Node2D).global_position) > 200.0:
+			return
+	if not RepairStrukturRef.rosak(inv):
+		return
+	var kos := RepairStrukturRef.kos_repair(inv)
+	for d in kos:
+		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
+			return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d.get("id", "")), int(d.get("diperlukan", 0))):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik.get("diperlukan", 0)))
+			_hantar_inventori(id)
+			return
+	var hp_maks := RepairStrukturRef.hp_maks(inv)
+	inv.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "inverter_hp", "x": pos.x, "y": pos.y, "hp": hp_maks})
 
 func _inverter_demolish(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
@@ -1224,12 +1285,25 @@ func _inverter_demolish(id: int, data: Dictionary) -> void:
 			return
 	var damaged := RepairStrukturRef.rosak(inv)
 	if not damaged:
-		var refund := [
-			{"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn", "jumlah": 2},
-			{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 3},
-		]
-		for it in refund:
-			_inventori_tambah(email, it, int(it["jumlah"]))
+		var kos := BahanBinaanRef.bahan_binaan(inv)
+		for data in kos:
+			if typeof(data) != TYPE_DICTIONARY:
+				continue
+			var item := {
+				"id": str(data.get("id", "")),
+				"nama": str(data.get("nama", "")),
+				"ikon_path": "",
+				"scene_path": str(data.get("scene_path", "")),
+			}
+			# ikon_path dari kos_bina_data jika ada
+			var d2 := {}
+			for kd in InverterActualRef.kos_bina_data():
+				if str(kd.get("id", "")) == str(data.get("id", "")):
+					d2 = kd
+					break
+			if not d2.is_empty():
+				item["ikon_path"] = str(d2.get("ikon_path", ""))
+			_inventori_tambah(email, item, int(data.get("diperlukan", 0)))
 	PowerGridRef.nyahdaftar_inverter(inv)
 	var ipos := (inv as Node2D).global_position
 	inv.queue_free()
