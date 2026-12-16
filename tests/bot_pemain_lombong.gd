@@ -425,20 +425,27 @@ func _kunci_grid(pos: Vector2) -> Vector2i:
 func _pusat_grid(k: Vector2i) -> Vector2:
 	return Vector2((float(k.x) + 0.5) * SEL_GRID, (float(k.y) + 0.5) * SEL_GRID)
 
-## Sel grid boleh dilalui jika ada ruang selamat dari dinding (clearance JEJARI_LALUAN).
-func _sel_lapang(k: Vector2i) -> bool:
+## Sel grid boleh dilalui jika ada ruang selamat dari dinding (clearance yang diberi).
+## Clearance kecil = fallback untuk laluan sempit (gate); laluan biasa guna JEJARI_LALUAN.
+func _sel_lapang(k: Vector2i, clearance: float = JEJARI_LALUAN) -> bool:
 	if k.x < -120 or k.x > 120 or k.y < -120 or k.y > 120:
 		return false
 	if _laluan_raycast.has(k):
 		return bool(_laluan_raycast[k])
 	var p := _pusat_grid(k)
+	var skala := clearance / JEJARI_LALUAN
+	if skala < 0.1:
+		skala = 0.1
+	var separuh := SEL_GRID * 0.5 * skala
 	var lapang := not _ada_halangan_di(p, MASK_GRID)
 	if lapang:
 		# Semak tepi dan bucu dengan margin supaya laluan tidak menyusur dinding.
-		var separuh := SEL_GRID * 0.5
-		for d in [Vector2(separuh, 0.0), Vector2(-separuh, 0.0), Vector2(0.0, separuh), Vector2(0.0, -separuh),
-				Vector2(separuh, separuh), Vector2(-separuh, separuh), Vector2(separuh, -separuh), Vector2(-separuh, -separuh),
-				Vector2(separuh * 0.5, 0.0), Vector2(-separuh * 0.5, 0.0), Vector2(0.0, separuh * 0.5), Vector2(0.0, -separuh * 0.5)]:
+		var offsets := [
+			Vector2(separuh, 0.0), Vector2(-separuh, 0.0), Vector2(0.0, separuh), Vector2(0.0, -separuh),
+			Vector2(separuh, separuh), Vector2(-separuh, separuh), Vector2(separuh, -separuh), Vector2(-separuh, -separuh),
+			Vector2(separuh * 0.5, 0.0), Vector2(-separuh * 0.5, 0.0), Vector2(0.0, separuh * 0.5), Vector2(0.0, -separuh * 0.5),
+		]
+		for d in offsets:
 			if _ada_halangan_di(p + (d as Vector2), MASK_GRID):
 				lapang = false
 				break
@@ -447,25 +454,48 @@ func _sel_lapang(k: Vector2i) -> bool:
 
 ## Cari laluan sel dari `mula` ke `tujuan` guna A* 8 arah. Pulangkan Array
 ## Vector2 (pusat sel) tanpa sel mula, atau [] jika tiada laluan.
-func _cari_laluan_grid(mula: Vector2, tujuan: Vector2) -> Array:
+func _cari_laluan_grid(mula: Vector2, tujuan: Vector2, clearance: float = JEJARI_LALUAN) -> Array:
 	if _pemain == null or _ruang_fizik() == null:
 		return []
 	# Kosongkan cache supaya semakan guna keadaan semasa.
 	_laluan_raycast.clear()
-	var k_mula := _kunci_grid(mula)
+	var k_mula_asal := _kunci_grid(mula)
+	var k_mula := k_mula_asal
 	var k_tujuan := _kunci_grid(tujuan)
 	if k_mula == k_tujuan:
 		return []
+	# Jika sel mula tak lapang (bot dekat dinding/meteorit), cari sel lapang
+	# terdekat (radius sehingga 8 sel) supaya A* boleh mula.
+	var mula_digeser := false
+	if not _sel_lapang(k_mula, clearance):
+		var jumpa_mula := false
+		for radius in range(1, 9):
+			for dx in range(-radius, radius + 1):
+				for dy in range(-radius, radius + 1):
+					if maxi(absi(dx), absi(dy)) != radius:
+						continue
+					var calon_m := k_mula + Vector2i(dx, dy)
+					if _sel_lapang(calon_m, clearance):
+						k_mula = calon_m
+						jumpa_mula = true
+						mula_digeser = true
+						break
+				if jumpa_mula:
+					break
+			if jumpa_mula:
+				break
+		if not jumpa_mula:
+			return []
 	# Jika sel tujuan dipenuhi halangan pejal, cari sel lapang berdekatan.
-	if not _sel_lapang(k_tujuan):
+	if not _sel_lapang(k_tujuan, clearance):
 		var jumpa := false
-		for radius in range(1, 8):
+		for radius in range(1, 9):
 			for dx in range(-radius, radius + 1):
 				for dy in range(-radius, radius + 1):
 					if maxi(absi(dx), absi(dy)) != radius:
 						continue
 					var calon := k_tujuan + Vector2i(dx, dy)
-					if _sel_lapang(calon):
+					if _sel_lapang(calon, clearance):
 						k_tujuan = calon
 						jumpa = true
 						break
@@ -500,15 +530,17 @@ func _cari_laluan_grid(mula: Vector2, tujuan: Vector2) -> Array:
 			while n != k_mula:
 				laluan.push_front(_pusat_grid(n))
 				n = asal[n]
+			if mula_digeser:
+				laluan.push_front(_pusat_grid(k_mula))
 			return laluan
 		terbuka.remove_at(i_terbaik)
 		for j in jiran:
 			var seterusnya: Vector2i = semasa + j
-			if not _sel_lapang(seterusnya):
+			if not _sel_lapang(seterusnya, clearance):
 				continue
 			# Pepenjuru hanya sah jika kedua-dua sel bersebelahan ortogon lapang.
 			if j.x != 0 and j.y != 0:
-				if not _sel_lapang(semasa + Vector2i(j.x, 0)) or not _sel_lapang(semasa + Vector2i(0, j.y)):
+				if not _sel_lapang(semasa + Vector2i(j.x, 0), clearance) or not _sel_lapang(semasa + Vector2i(0, j.y), clearance):
 					continue
 			var kos := 1.4142 if (j.x != 0 and j.y != 0) else 1.0
 			var g_baru := float(g_skor[semasa]) + kos
@@ -600,17 +632,26 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 	var gelung_tersangkut := 0
 
 	var _mula_laluan := func() -> bool:
-		laluan = _cari_laluan_grid(_posisi_mula_ast(_pemain.global_position), sasaran)
-		return not laluan.is_empty()
+		# Cuba clearance penuh dulu, lepas tu kecil (fallback laluan sempit
+		# seperti gate) bila tiada laluan langsung. Tidak menyusur dinding.
+		for c in [JEJARI_LALUAN, 12.0, 8.0]:
+			laluan = _cari_laluan_grid(_posisi_mula_ast(_pemain.global_position), sasaran, c)
+			if not laluan.is_empty():
+				return true
+		return false
 
 	# Rancang laluan penuh awal.
-	_mula_laluan.call()
-	if laluan.is_empty():
+	if not _mula_laluan.call():
 		# Tiada laluan grid: cuba terus jika koridor lapang.
 		if _garis_lapang(_pemain.global_position, sasaran):
 			laluan = [sasaran]
 		else:
-			_log("A*: tiada laluan ke %s dari (%.0f, %.0f)" % [nama, _pemain.global_position.x, _pemain.global_position.y])
+			# Cuba keluar ke ruang lapang lalu rancang semula.
+			var keluar0 := _pos_lapang_keluar(_pemain.global_position, sasaran)
+			if keluar0 != Vector2.ZERO:
+				laluan = [keluar0]
+			else:
+				_log("A*: tiada laluan ke %s dari (%.0f, %.0f)" % [nama, _pemain.global_position.x, _pemain.global_position.y])
 
 	while Time.get_ticks_msec() < akhir:
 		# Tenaga kosong: berhenti gerak (jangan tekan WASD).
