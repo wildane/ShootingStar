@@ -23,12 +23,14 @@ const JARAK_HANTAR := 0.05
 ## Kesan kilat meteorit cermin (warna putih sekejap) bila pemain lain melombong.
 const WARNA_KILAT_METEORIT := Color(1.8, 1.8, 1.8)
 const MASA_KILAT_METEORIT := 0.09
-## Label nama di atas karakter pemain (diri sendiri dan pemain jauh).
-const JARAK_LABEL_NAMA := 22.0
+## Label nama rapat di atas kepala karakter pemain (diri sendiri dan pemain
+## jauh), dalam BaseState dan AngkasaState. Label ikut badan pemain sahaja;
+## tiada logik elak/geser, jadi label bertindih kalau pemain rapat.
+## Spawn CharacterBody2D berada di tengah sprite (sprite 24-30 px tinggi):
+## kepala ada di y -18 (base) hingga y -22 (angkasa), jadi offset ini rapat ke atas.
+const JARAK_LABEL_NAMA := 18.0
 const SAIZ_FON_NAMA := 8
 const NAMA_MAKS := 16
-## Jarak mendatar minimum antara dua label nama supaya tidak bertindih.
-const JARAK_LABEL_MIN := 46.0
 ## Label nama: id pemain -> Label (id "" untuk pemain tempatan).
 var _label_nama: Dictionary = {}
 var _nama_pemain: Dictionary = {} # id -> nama (daripada server, atau nama bot)
@@ -103,6 +105,9 @@ func _dapat_label_nama(id: String) -> Label:
 	var lbl_baru := Label.new()
 	lbl_baru.name = "LabelNama_%s" % (id if id != "" else "tempatan")
 	lbl_baru.z_index = 40
+	# Label dalam Y_Sort_Container: saiz/posisi dikawal penuh oleh skrip ini,
+	# jadi tiada layout container yang menolak label ke tempat lain.
+	lbl_baru.top_level = true
 	lbl_baru.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_baru.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_baru.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -174,7 +179,8 @@ func _buang_label_nama(id: String) -> void:
 		lbl.queue_free()
 	_label_nama.erase(id)
 
-## Kemas kini semua label nama: kedudukan, saiz dan elak tindihan.
+## Kemas kini semua label nama. Tiada elak/geser: label sentiasa tepat di
+## atas kepala karakter sendiri, jadi tidak bergerak-gerak.
 func _kemas_kini_semua_label_nama() -> void:
 	_kemas_kini_label_sendiri()
 	for id in _pemain_jauh.keys():
@@ -186,9 +192,9 @@ func _kemas_kini_semua_label_nama() -> void:
 			continue
 		if not _pemain_jauh.has(id_s) or not is_instance_valid(_pemain_jauh[id_s]):
 			_buang_label_nama(id_s)
-	_elak_tindih_label()
 
-## Letak label di atas kepala pemain dan kemas kini sizenya.
+## Letak label tepat di atas kepala pemain, mengikut state semasa (base atau
+## angkasa). Tiada kiraan tindihan, jadi posisi label stabil.
 func _label_untuk(id: String, pemain: Node2D) -> void:
 	var lbl = _label_nama.get(id)
 	if lbl == null or not is_instance_valid(lbl):
@@ -198,56 +204,9 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	if saiz.x <= 0.0:
 		lbl.reset_size()
 		saiz = lbl.size
-	lbl.position = Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - JARAK_LABEL_NAMA - saiz.y)
-
-func _kotak_label(lbl: Label) -> Rect2:
-	return Rect2(lbl.position, lbl.size)
-
-## Elak label nama bertindih: label yang lebih rendah (y lebih besar) naik
-## sedikit demi sedikit sehingga tidak bersilang dengan label lain.
-func _elak_tindih_label() -> void:
-	var senarai: Array = []
-	for id in _label_nama.keys():
-		var lbl = _label_nama[id]
-		if lbl != null and is_instance_valid(lbl) and lbl.visible:
-			senarai.append(lbl)
-	# Kira semula kedudukan asas dahulu supaya tindihan tidak melekat.
-	for lbl in senarai:
-		var id_dari_lbl := _id_label_lain(lbl)
-		if id_dari_lbl == "":
-			continue
-		var pemain: Node2D = null
-		if id_dari_lbl == "__tempatan__":
-			pemain = _pemain_tempatan()
-		else:
-			pemain = _pemain_jauh.get(id_dari_lbl)
-		if pemain != null and is_instance_valid(pemain):
-			var saiz: Vector2 = (lbl as Label).size
-			(lbl as Label).position = Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - JARAK_LABEL_NAMA - saiz.y)
-	# Label paling bawah diletak dahulu, kemudian label lain diangkat.
-	senarai.sort_custom(func(a: Label, b: Label) -> bool:
-		return a.position.y > b.position.y)
-	var tetap: Array = []
-	for lbl in senarai:
-		var l: Label = lbl
-		for cubaan in range(4):
-			var kotak := _kotak_label(l)
-			var kena := false
-			for lain in tetap:
-				if kotak.grow(2.0).intersects(_kotak_label(lain)):
-					kena = true
-					break
-			if not kena:
-				break
-			l.position.y -= l.size.y + 2.0
-		tetap.append(l)
-
-## Id bagi satu Label (untuk pemain tempatan pulangkan "__tempatan__").
-func _id_label_lain(lbl: Label) -> String:
-	for id in _label_nama.keys():
-		if _label_nama[id] == lbl:
-			return "__tempatan__" if str(id) == "" else str(id)
-	return ""
+	var angkasa := _state_pemain(pemain) == "angkasa"
+	var atas := JARAK_LABEL_NAMA + (3.0 if angkasa else 0.0)
+	lbl.position = Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
 
 ## Pemain dalam kapal (termasuk bot yang keluar dari kumpulan DalamKapal
 ## untuk mode berjalan kaki).
@@ -977,6 +936,8 @@ func _main_kesan_lombong(data: Dictionary) -> void:
 ## Server beri satu drop untuk ketukan sah. Pemain dalam Mining Ship (tool
 ## lombong hidup) simpan dalam inventori kapal; pemain berjalan kaki simpan
 ## dalam beg pemain. Popup "+1 <nama>" ditunjuk untuk kedua-duanya.
+## Jumlah sentiasa 1 item bagi setiap mesej drop; ikon dibaca dari ikon_path
+## PNG atau scene item supaya slot inventori tidak pernah kosong/magenta.
 func _on_drop_update(data: Dictionary) -> void:
 	var mentah = data.get("item", null)
 	if typeof(mentah) != TYPE_DICTIONARY:
@@ -985,31 +946,31 @@ func _on_drop_update(data: Dictionary) -> void:
 	var id_item := str(item.get("id", ""))
 	if id_item == "" or id_item == "<null>":
 		return
-	var jumlah := maxi(int(data.get("jumlah", 1)), 1)
 	var nama := str(item.get("nama", "Item"))
-	var ikon = item.get("ikon", null)
-	var ikon_tex: Texture2D = ikon if ikon is Texture2D else null
+	var scene_path := str(item.get("scene_path", ""))
+	var ikon_tex: Texture2D = NetworkManager.ikon_item(item)
+	if ikon_tex == null:
+		return
 	var kapal := _kapal_lombong_dipandu()
 	if kapal != null:
-		for _i in jumlah:
-			var masuk: int = int(kapal.call("tambah_simpanan", item, 1))
-			if masuk <= 0:
-				break
+		var masuk: int = int(kapal.call("tambah_simpanan", {
+			"id": id_item, "nama": nama, "ikon": ikon_tex, "scene_path": scene_path,
+		}, 1))
+		if masuk <= 0:
+			return
 	else:
 		var inv := get_node_or_null("/root/InventoryManager")
-		if inv != null and inv.has_method("tambah_item"):
-			for _i in jumlah:
-				var data_barang := {
-					"id": id_item, "nama": nama, "ikon": ikon_tex,
-					"scene_path": str(item.get("scene_path", "")),
-				}
-				inv.call("tambah_item", data_barang)
+		if inv == null or not inv.has_method("tambah_item"):
+			return
+		inv.call("tambah_item", {
+			"id": id_item, "nama": nama, "ikon": ikon_tex, "scene_path": scene_path,
+		})
 	var id_met := str(int(data.get("id", 0)))
 	var pos_dunia := Vector2.ZERO
 	var met = _meteorit.get(id_met)
 	if met != null and is_instance_valid(met):
 		pos_dunia = (met as Node2D).global_position
-	DropComponent.tunjuk_popup_terapung(ikon_tex, "+%d %s" % [jumlah, nama], pos_dunia, self)
+	DropComponent.tunjuk_popup_terapung(ikon_tex, "+1 %s" % nama, pos_dunia, self)
 
 ## Mining Ship tempatan yang sedang dipandu pemain (tool lombong hidup),
 ## atau null bila pemain berjalan kaki / tiada kapal.

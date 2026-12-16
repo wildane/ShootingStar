@@ -101,6 +101,39 @@ func send(data: Dictionary) -> void:
 		return
 	socket.send_text(JSON.stringify(data))
 
+## Laluan ikon untuk mesej drop: server hantar ikon_path (PNG/tekstur).
+static func laluan_ikon_item(data_barang: Dictionary) -> String:
+	var ikon = data_barang.get("ikon", null)
+	if ikon is Texture2D:
+		return (ikon as Texture2D).resource_path
+	var p := str(data_barang.get("ikon_path", ""))
+	if p.begins_with("res://"):
+		return p
+	return ""
+
+## Baca semula ikon daripada scene item bila ikon_path hilang/tak sah.
+static func ikon_dari_scene(scene_path: String) -> Texture2D:
+	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+		return null
+	var scene := load(scene_path) as PackedScene
+	if scene == null:
+		return null
+	var item := scene.instantiate()
+	if item == null:
+		return null
+	var ikon = item.get("ikon_barang") if "ikon_barang" in item else null
+	item.free()
+	return ikon as Texture2D
+
+## Ikon drop yang betul untuk beg/popup: PNG sah dahulu, kemudian scene item.
+static func ikon_item(data_barang: Dictionary) -> Texture2D:
+	var laluan := laluan_ikon_item(data_barang)
+	if laluan != "" and ResourceLoader.exists(laluan):
+		var t := load(laluan) as Texture2D
+		if t != null:
+			return t
+	return ikon_dari_scene(str(data_barang.get("scene_path", "")))
+
 func _process(_delta):
 	if socket == null:
 		return

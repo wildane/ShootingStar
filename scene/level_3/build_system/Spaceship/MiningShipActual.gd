@@ -1100,10 +1100,15 @@ func _pilih_drop(sasaran: Node) -> Dictionary:
 	var barang = pilih.instantiate()
 	if barang == null:
 		return {}
+	var ikon = barang.get("ikon_barang")
+	var ikon_path := ""
+	if ikon is Texture2D:
+		ikon_path = (ikon as Texture2D).resource_path
 	var data := {
 		"id": str(barang.get("id_barang")),
 		"nama": str(barang.get("nama_barang")),
-		"ikon": barang.get("ikon_barang"),
+		"ikon": ikon,
+		"ikon_path": ikon_path,
 		"scene_path": pilih.resource_path,
 	}
 	barang.free()

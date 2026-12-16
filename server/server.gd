@@ -319,6 +319,9 @@ func _pilih_drop_server(objek: Node) -> Dictionary:
 	var komponen := objek.find_child("DropComponent", true, false)
 	if komponen == null:
 		return {}
+	# Klien perlukan laluan ikon PNG yang sah, bukan objek tekstur (tidak
+	# dapat dihantar dalam JSON). Ikon hanya diambil dari scene item sendiri.
+	# (lihat _data_drop_server di bawah)
 	var senarai = komponen.get("drop_scenes")
 	if senarai == null or typeof(senarai) != TYPE_ARRAY or senarai.is_empty():
 		return {}
@@ -341,16 +344,33 @@ func _pilih_drop_server(objek: Node) -> Dictionary:
 	var barang = pilih.instantiate()
 	if barang == null:
 		return {}
-	var data := {
-		"id": str(barang.get("id_barang")),
-		"nama": str(barang.get("nama_barang")),
-		"ikon": barang.get("ikon_barang") if barang.get("ikon_barang") is Texture2D else null,
-		"scene_path": pilih.resource_path,
-	}
+	var data := _data_drop_server(barang, pilih.resource_path)
 	barang.free()
 	if data["id"] == "" or data["id"] == "<null>":
 		return {}
 	return data
+
+func _data_drop_server(barang: Node, laluan_scene: String) -> Dictionary:
+	var ikon_tex = barang.get("ikon_barang")
+	var ikon_path := ""
+	if ikon_tex is Texture2D:
+		var rp: String = (ikon_tex as Texture2D).resource_path
+		if rp.begins_with("res://") and ResourceLoader.exists(rp):
+			icon_path = rp
+	if ikon_path == "":
+		# Simpan sumber ikon: nama fail PNG/tekstur dalam scene item.
+		return {
+			"id": str(barang.get("id_barang")),
+			"nama": str(barang.get("nama_barang")),
+			"ikon_path": "",
+			"scene_path": laluan_scene,
+		}
+	return {
+		"id": str(barang.get("id_barang")),
+		"nama": str(barang.get("nama_barang")),
+		"ikon_path": ikon_path,
+		"scene_path": laluan_scene,
+	}
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:
