@@ -204,8 +204,8 @@ func _process(delta: float) -> void:
 				for p in _plan_inverter:
 					_hantar(id, {"type": "kesan", "kesan": "inverter_plan", "x": float(p["x"]), "y": float(p["y"])})
 				var grid_init := _grid_nod()
-					if grid_init != null:
-						_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
+				if grid_init != null:
+					_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
 				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
 					ws.close(1008, "Valid email required")
 					_buang_klien(id, "tiada email")

@@ -802,12 +802,14 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "inverter_hapus":
 		_main_kesan_inverter_hapus(data)
 		return
-	if jenis == 	"inverter_bina":
-			_main_kesan_inverter_bina(data)
-		"inverter_plan":
-			_main_kesan_inverter_plan(data)
-		"inverter_plan_hapus":
-			_main_kesan_inverter_plan_hapus(data)
+	if jenis == "inverter_bina":
+		_main_kesan_inverter_bina(data)
+		return
+	if jenis == "inverter_plan":
+		_main_kesan_inverter_plan(data)
+		return
+	if jenis == "inverter_plan_hapus":
+		_main_kesan_inverter_plan_hapus(data)
 		return
 	if jenis == "inverter_hp":
 		_main_kesan_inverter_hp(data)
