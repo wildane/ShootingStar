@@ -1317,6 +1317,30 @@ func _solar_plan(id: int, data: Dictionary) -> void:
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "solar_plan", "x": pos.x, "y": pos.y})
 
+func _solar_set_hp(pos: Vector2, hp: int) -> void:
+	for s in _solar:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			s["hp"] = hp
+	_simpan_solar()
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "solar_hp", "x": pos.x, "y": pos.y, "hp": hp})
+
+func _solar_hancur_server(pos: Vector2) -> void:
+	# Buang dari state.
+	var i := 0
+	while i < _solar.size():
+		if Vector2(float(_solar[i]["x"]), float(_solar[i]["y"])).distance_to(pos) <= 8.0:
+			_solar.remove_at(i)
+		else:
+			i += 1
+	_simpan_solar()
+	PowerGrid.tanda_kotor_semua("solar_hancur")
+	_hantar_power()
+	for cid in _klien.keys():
+		if _klien[cid]["siap"]:
+			_hantar(cid, {"type": "kesan", "kesan": "solar_hapus", "x": pos.x, "y": pos.y, "rosak": true})
+
 func _solar_repair(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":

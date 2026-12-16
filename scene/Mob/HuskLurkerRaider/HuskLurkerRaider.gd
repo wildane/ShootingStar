@@ -346,6 +346,11 @@ func _hancurkan_sasaran(sasaran: Dictionary, badan_kena: Node = null) -> void:
 # Perabot boleh tetapkan HP sendiri melalui meta "hp_sasaran_maks" (contoh:
 # Turret 15 HP), jadi raider tidak lagi menetapkan semua perabot 2 HP.
 func _serang_nod(nod: Node) -> void:
+	# Multiplayer: hanya server yang sahkan kerosakan struktur.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		return
+	# Solar panel: kerosakan disegerakkan server-authoritative.
+	var solar := nod.is_in_group("SolarModule")
 	var maks: int = maxi(1, int(nod.get_meta("hp_sasaran_maks", hp_perabot)))
 	var baki: int = int(nod.get_meta("hp_serangan", maks)) - 1
 	if baki <= 0:
@@ -356,6 +361,10 @@ func _serang_nod(nod: Node) -> void:
 		if nod is Node2D:
 			pos = (nod as Node2D).global_position
 		Sfx.mainkan_di("roboh_siap", pos, -3.0)
+		if solar and NetworkManager.mod_server:
+			var s := get_node_or_null("/root/Server")
+			if s != null and s.has_method("_solar_hancur_server"):
+				s.call("_solar_hancur_server", (nod as Node2D).global_position)
 		nod.queue_free()
 		return
 	nod.set_meta("hp_serangan", baki)
@@ -376,3 +385,8 @@ func _serang_nod(nod: Node) -> void:
 		nod.set_meta("hp_sasaran_maks", maks)
 		BAR_HP.papar(nod as Node2D, baki, maks)
 	print("Raider: %s kena lendir, HP tinggal %d/%d" % [nod.name, baki, maks])
+	# Server MP: siarkan HP solar kepada semua klien dan simpan state.
+	if solar and NetworkManager.mod_server:
+		var s := get_node_or_null("/root/Server")
+		if s != null and s.has_method("_solar_set_hp"):
+			s.call("_solar_set_hp", (nod as Node2D).global_position, baki)
