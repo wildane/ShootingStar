@@ -365,12 +365,18 @@ func _raycast_halangan(pos: Vector2, arah: Vector2, jarak: float) -> bool:
 
 ## Semakan bentuk (shape cast) bulatan sebesar pemain pada `pos`. Pulangkan
 ## true jika ada halangan pejal bertindih di situ.
-func _ada_halangan_di(pos: Vector2, mask: int = MASK_GRID) -> bool:
+func _ada_halangan_di(pos: Vector2, mask: int = MASK_GRID, radius: float = -1.0) -> bool:
 	var ruang := _ruang_fizik()
 	if ruang == null:
 		return false
+	var guna_radius := JEJARI_LALUAN if radius < 0.0 else radius
+	var bentuk: Shape2D = _bentuk_grid
+	if absf(guna_radius - _bentuk_grid.radius) > 0.01:
+		var b := CircleShape2D.new()
+		b.radius = guna_radius
+		bentuk = b
 	var query := PhysicsShapeQueryParameters2D.new()
-	query.shape = _bentuk_grid
+	query.shape = bentuk
 	query.transform = Transform2D(0.0, pos)
 	query.collision_mask = mask
 	query.collide_with_areas = false
@@ -381,14 +387,15 @@ func _ada_halangan_di(pos: Vector2, mask: int = MASK_GRID) -> bool:
 
 ## Semak koridor lurus dari `dari` ke `ke` mempunyai ruang lapang (ada clearance).
 ## Guna sampel bentuk bulatan sepanjang garis supaya tidak menyusur/terpotong dinding.
-func _garis_lapang(dari: Vector2, ke: Vector2) -> bool:
+func _garis_lapang(dari: Vector2, ke: Vector2, radius: float = -1.0) -> bool:
 	var ruang := _ruang_fizik()
 	if ruang == null:
 		return false
+	var r := JEJARI_LALUAN if radius < 0.0 else radius
 	var delta := ke - dari
 	var jarak := delta.length()
 	if jarak < 0.5:
-		return not _ada_halangan_di(ke, MASK_GRID)
+		return not _ada_halangan_di(ke, MASK_GRID, r)
 	var n := delta / jarak
 	# Raycast pusat dengan margin jejari.
 	var query := PhysicsRayQueryParameters2D.create(dari + n * 2.0, ke, MASK_GRID)
@@ -402,10 +409,10 @@ func _garis_lapang(dari: Vector2, ke: Vector2) -> bool:
 	var langkah := maxf(8.0, SEL_GRID * 0.5)
 	var t := 0.0
 	while t <= jarak:
-		if _ada_halangan_di(dari + n * t, MASK_GRID):
+		if _ada_halangan_di(dari + n * t, MASK_GRID, r):
 			return false
 		t += langkah
-	return not _ada_halangan_di(ke, MASK_GRID)
+	return not _ada_halangan_di(ke, MASK_GRID, r)
 
 ## Pilih kunci WASD untuk arah ke `sasaran` (ikut arah lapan, tanpa raycast pendek).
 func _pilih_gerak(sasaran: Vector2, _bebas: bool = false) -> Dictionary:
@@ -437,7 +444,7 @@ func _sel_lapang(k: Vector2i, clearance: float = JEJARI_LALUAN) -> bool:
 	if skala < 0.1:
 		skala = 0.1
 	var separuh := SEL_GRID * 0.5 * skala
-	var lapang := not _ada_halangan_di(p, MASK_GRID)
+	var lapang := not _ada_halangan_di(p, MASK_GRID, clearance)
 	if lapang:
 		# Semak tepi dan bucu dengan margin supaya laluan tidak menyusur dinding.
 		var offsets := [
@@ -446,7 +453,7 @@ func _sel_lapang(k: Vector2i, clearance: float = JEJARI_LALUAN) -> bool:
 			Vector2(separuh * 0.5, 0.0), Vector2(-separuh * 0.5, 0.0), Vector2(0.0, separuh * 0.5), Vector2(0.0, -separuh * 0.5),
 		]
 		for d in offsets:
-			if _ada_halangan_di(p + (d as Vector2), MASK_GRID):
+			if _ada_halangan_di(p + (d as Vector2), MASK_GRID, clearance):
 				lapang = false
 				break
 	_laluan_raycast[k] = lapang
@@ -602,11 +609,11 @@ func _pos_lapang_keluar(pos: Vector2, sasaran: Vector2) -> Vector2:
 	return terbaik
 
 ## Pilih indeks waypoint paling jauh dalam laluan yang boleh dituju terus (look-ahead).
-func _indeks_look_ahead(pos: Vector2, laluan: Array, mula_idx: int) -> int:
+func _indeks_look_ahead(pos: Vector2, laluan: Array, mula_idx: int, radius: float = -1.0) -> int:
 	var terbaik := mula_idx
 	var had := mini(laluan.size() - 1, mula_idx + 10)
 	for i in range(had, mula_idx - 1, -1):
-		if _garis_lapang(pos, laluan[i] as Vector2):
+		if _garis_lapang(pos, laluan[i] as Vector2, radius):
 			return i
 	return terbaik
 
@@ -631,12 +638,14 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 	var masa_jejak := Time.get_ticks_msec()
 	var gelung_tersangkut := 0
 
+	var clearance_aktif := JEJARI_LALUAN
 	var _mula_laluan := func() -> bool:
 		# Cuba clearance penuh dulu, lepas tu kecil (fallback laluan sempit
 		# seperti gate) bila tiada laluan langsung. Tidak menyusur dinding.
 		for c in [JEJARI_LALUAN, 12.0, 8.0]:
 			laluan = _cari_laluan_grid(_posisi_mula_ast(_pemain.global_position), sasaran, c)
 			if not laluan.is_empty():
+				clearance_aktif = c
 				return true
 		return false
 
@@ -676,6 +685,13 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 				var keluar := _pos_lapang_keluar(pos, sasaran)
 				if keluar == Vector2.ZERO:
 					_lepas_semua_wasd()
+					if Time.get_ticks_msec() - masa_jejak >= 450 and _pemain.global_position.distance_to(jejak_pos) < 1.5:
+						gelung_tersangkut += 1
+						_log("Tersangkut (tiada laluan) di (%.0f, %.0f) ke %s; cuba %d" % [pos.x, pos.y, nama, gelung_tersangkut])
+						jejak_pos = _pemain.global_position
+						masa_jejak = Time.get_ticks_msec()
+						if gelung_tersangkut >= 7:
+							break
 					await get_tree().physics_frame
 					continue
 				laluan = [keluar]
@@ -685,19 +701,40 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 			laluan.pop_front()
 
 		# Look-ahead: pilih waypoint paling jauh yang boleh dituju lurus.
-		var idx := _indeks_look_ahead(pos, laluan, 0)
+		var idx := _indeks_look_ahead(pos, laluan, 0, clearance_aktif)
 		var langkah: Vector2 = laluan[idx] as Vector2
 		# Jika waypoint ialah sasaran akhir dan sasaran terhalang (gate), terima dekat.
 		if idx == laluan.size() - 1 and benarkan_terhalang and _titik_terhalang(sasaran):
 			langkah = sasaran
 
 		# Jika koridor ke langkah tidak lapang, rancang semula.
-		if not _garis_lapang(pos, langkah):
+		if not _garis_lapang(pos, langkah, clearance_aktif):
 			_laluan_raycast.clear()
 			laluan.clear()
 			_mula_laluan.call()
 			_lepas_semua_wasd()
-			await get_tree().physics_frame
+			# Jangan gelung replan tanpa had: kira sebagai cubaan tersangkut.
+			if Time.get_ticks_msec() - masa_jejak >= 450 and _pemain.global_position.distance_to(jejak_pos) < 1.5:
+				gelung_tersangkut += 1
+				_log("Tersangkut (replan) di (%.0f, %.0f) ke %s; keluar ke ruang lapang (cubaan %d)" % [
+					_pemain.global_position.x, _pemain.global_position.y, nama, gelung_tersangkut])
+				var keluar_r := _pos_lapang_keluar(_pemain.global_position, sasaran)
+				if keluar_r != Vector2.ZERO:
+					var akhir_keluar_r := Time.get_ticks_msec() + 900
+					while Time.get_ticks_msec() < akhir_keluar_r and _pemain.global_position.distance_to(keluar_r) > 6.0:
+						var pk_r := _pilih_gerak(keluar_r)
+						_tekan_wasd(pk_r["kunci"] as Array)
+						await get_tree().physics_frame
+					_lepas_semua_wasd()
+				_laluan_raycast.clear()
+				laluan.clear()
+				_mula_laluan.call()
+				jejak_pos = _pemain.global_position
+				masa_jejak = Time.get_ticks_msec()
+				if gelung_tersangkut >= 7:
+					break
+			else:
+				await get_tree().physics_frame
 			continue
 
 		# Gerak lurus ke langkah (WASD 8 arah).
