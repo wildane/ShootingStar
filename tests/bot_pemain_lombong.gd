@@ -715,19 +715,32 @@ func _jalan_ke(sasaran: Vector2, julat: float = JARAK_SAMPAI, maks_saat: float =
 						if arah_ke_selamat.length() > 0.01:
 							arah_cuba.push_front(arah_ke_selamat.normalized())
 						var bergerak := false
-						for arah_fb in arah_cuba:
-							var akhir_fallback := Time.get_ticks_msec() + 450
-							while Time.get_ticks_msec() < akhir_fallback:
-								var pk_fb := _pilih_gerak(pos + (arah_fb as Vector2) * 40.0)
-								_tekan_wasd(pk_fb["kunci"] as Array)
+						# Jika di sisi kanan dinding (x>200, y tengah), cuba gerak bawah lama dulu
+						# supaya dapat pusing bawah dinding sebelum ke kiri.
+						if not _di_base() and pos.x > 200.0 and pos.y > 120.0 and pos.y < 200.0:
+							var akhir_bawah := Time.get_ticks_msec() + 2200
+							while Time.get_ticks_msec() < akhir_bawah:
+								_tekan_wasd(["down"])
 								await get_tree().physics_frame
 								pos = _pemain.global_position
-								if pos.distance_to(asal_fb) > 6.0:
+								if pos.y > 235.0:
 									bergerak = true
 									break
 							_lepas_semua_wasd()
-							if bergerak:
-								break
+						if not bergerak:
+							for arah_fb in arah_cuba:
+								var akhir_fallback := Time.get_ticks_msec() + 450
+								while Time.get_ticks_msec() < akhir_fallback:
+									var pk_fb := _pilih_gerak(pos + (arah_fb as Vector2) * 40.0)
+									_tekan_wasd(pk_fb["kunci"] as Array)
+									await get_tree().physics_frame
+									pos = _pemain.global_position
+									if pos.distance_to(asal_fb) > 6.0:
+										bergerak = true
+										break
+								_lepas_semua_wasd()
+								if bergerak:
+									break
 						_log("Fallback keluar tersangkut: (%.0f, %.0f) -> (%.0f, %.0f) bergerak=%s" % [asal_fb.x, asal_fb.y, pos.x, pos.y, str(bergerak)])
 						if gelung_tersangkut >= 4:
 							break
