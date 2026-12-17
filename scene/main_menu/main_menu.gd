@@ -321,7 +321,7 @@ func _tunjuk_halaman_multiplayer() -> void:
 		NetworkManager.putuskan()
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
-	label_status.text = ""
+	_set_status("")
 	halaman_menu.visible = false
 	halaman_muat.visible = false
 	halaman_multiplayer.visible = true
@@ -353,11 +353,16 @@ func _simpan_identiti(nama: String, email: String) -> void:
 	cfg.set_value("multiplayer", "email", email)
 	cfg.save(FAIL_IDENTITI)
 
+## Tetapkan teks status; label disembunyikan bila kosong supaya ruang kecil.
+func _set_status(teks: String) -> void:
+	label_status.text = teks
+	label_status.visible = teks.strip_edges() != ""
+
 func _on_kembali_multiplayer() -> void:
 	NetworkManager.putuskan()
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
-	label_status.text = ""
+	_set_status("")
 	halaman_multiplayer.visible = false
 	halaman_menu.visible = true
 
@@ -366,17 +371,17 @@ func _on_sambung() -> void:
 		return
 	var url := input_alamat.text.strip_edges()
 	if not (url.begins_with("ws://") or url.begins_with("wss://")):
-		label_status.text = "Address must start with ws:// or wss://"
+		_set_status("Address must start with ws:// or wss://")
 		return
 	var email := input_email.text.strip_edges()
 	if input_nama.text.strip_edges() == "":
-		label_status.text = "Enter your name"
+		_set_status("Enter your name")
 		return
 	if email == "":
-		label_status.text = "Enter your email"
+		_set_status("Enter your email")
 		return
 	if not SkripNetwork.email_sah(email):
-		label_status.text = "Enter a valid email"
+		_set_status("Enter a valid email")
 		return
 	# Nama yang sah disimpan; nama kosong atau terlalu panjang jadi "Player".
 	var nama := SkripNetwork.nama_sah(input_nama.text)
@@ -385,16 +390,16 @@ func _on_sambung() -> void:
 	_simpan_identiti(nama, email)
 	_menyambung_multiplayer = true
 	butang_sambung.disabled = true
-	label_status.text = "Connecting..."
+	_set_status("Connecting...")
 	var ralat := NetworkManager.connect_server(url, email, nama)
 	if ralat != OK:
 		_menyambung_multiplayer = false
 		butang_sambung.disabled = false
-		label_status.text = "Cannot connect"
+		_set_status("Cannot connect")
 
 func _on_network_bersambung() -> void:
 	if halaman_multiplayer.visible:
-		label_status.text = "Connected. Waiting for server..."
+		_set_status("Connected. Waiting for server...")
 
 func _on_network_init(_data) -> void:
 	if not _menyambung_multiplayer:
@@ -402,21 +407,21 @@ func _on_network_init(_data) -> void:
 	NetworkManager.aktif = true
 	seed(NetworkManager.seed_dunia)
 	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat, " benih=", NetworkManager.seed_dunia)
-	label_status.text = "Connected"
+	_set_status("Connected")
 	_ke_level()
 
 func _on_network_gagal() -> void:
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
 	if halaman_multiplayer.visible:
-		label_status.text = "Connection failed"
+		_set_status("Connection failed")
 
 func _on_network_terputus() -> void:
 	NetworkManager.aktif = false
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
 	if halaman_multiplayer.visible:
-		label_status.text = "Disconnected"
+		_set_status("Disconnected")
 
 func _bina_pager() -> void:
 	_butang_sebelum = Button.new()
