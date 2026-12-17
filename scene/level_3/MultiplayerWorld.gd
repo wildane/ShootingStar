@@ -858,6 +858,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "smelter_hapus":
 		_main_kesan_smelter_hapus(data)
 		return
+	if jenis == "smelter_hp":
+		_main_kesan_smelter_hp(data)
+		return
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1876,7 +1879,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _sm in smelter_pemain_arr:
 			if typeof(_sm) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_smelter_bina({"x": float(_sm.get("x", 0.0)), "y": float(_sm.get("y", 0.0))})
+			_main_kesan_smelter_bina({"x": float(_sm.get("x", 0.0)), "y": float(_sm.get("y", 0.0)), "hp": int(_sm.get("hp", 2))})
 
 func _main_kesan_smelter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1908,6 +1911,23 @@ func _main_kesan_smelter_hapus(data: Dictionary) -> void:
 		s.queue_free()
 		return
 
+func _main_kesan_smelter_hp(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var hp := int(data.get("hp", 2))
+	for s in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		s.set_meta("hp_serangan", hp)
+		var bhp = load("res://scene/level_3/build_system/BarHpStruktur.gd")
+		if bhp != null:
+			bhp.buang(s)
+		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
+		if ret != null:
+			ret.buang(s)
+		return
+
 func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	# Buang rancangan smelter yang sepadan, jika ada.
@@ -1936,6 +1956,12 @@ func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	induk.add_child(smelter)
 	smelter.global_position = pos
 	smelter.set_meta("server_spawned", true)
+	var hp_val := int(data.get("hp", 2))
+	smelter.set_meta("hp_serangan", hp_val)
+	var hpmax := hp_val
+	if hpmax < 1:
+		hpmax = 2
+	smelter.set_meta("hp_sasaran_maks", hpmax)
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di("bina_siap", pos, -3.0)

@@ -458,6 +458,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_smelter_bina(id, data)
 		"smelter_demolish":
 			_smelter_demolish(id, data)
+		"smelter_repair":
+			_smelter_repair(id, data)
 		"solar_demolish":
 			_solar_demolish(id, data)
 		"solar_repair":
@@ -1326,13 +1328,19 @@ func _muat_smelter_pemain() -> void:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
-		_smelter_pemain.append({"x": pos.x, "y": pos.y})
+		var hp_val := int(e.get("hp", RepairStrukturRef.HP_LALAI))
+		_smelter_pemain.append({"x": pos.x, "y": pos.y, "hp": hp_val})
 		if scene == null or induk == null:
 			continue
 		var smelter := scene.instantiate() as Node2D
 		induk.add_child(smelter)
 		smelter.global_position = pos
 		smelter.set_meta("server_spawned", true)
+		smelter.set_meta("hp_serangan", hp_val)
+		var hpmax := hp_val
+		if hpmax < 1:
+			hpmax = RepairStrukturRef.HP_LALAI
+		smelter.set_meta("hp_sasaran_maks", hpmax)
 	print("[Server] %d smelter pemain dimuatkan" % _smelter_pemain.size())
 
 func _simpan_smelter_pemain() -> void:
@@ -1346,7 +1354,8 @@ func _simpan_smelter_pemain() -> void:
 			continue
 		if n.is_queued_for_deletion():
 			continue
-		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
+		var hp_val := int(n.get_meta("hp_serangan", RepairStrukturRef.HP_LALAI))
+		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val})
 	var f := FileAccess.open(FAIL_SMELTER_PEMAIN, FileAccess.WRITE)
 	if f == null:
 		return
@@ -1453,6 +1462,9 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 	induk.add_child(smelter)
 	smelter.global_position = pos
 	smelter.set_meta("server_spawned", true)
+	var hp_maks := RepairStrukturRef.hp_maks(smelter)
+	smelter.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
+	smelter.set_meta(RepairStrukturRef.KUNCI_MAKS, hp_maks)
 	# buang plan
 	var i := 0
 	while i < _plan_smelter.size():
@@ -1461,13 +1473,13 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_smelter_plan()
-	_smelter_pemain.append({"x": pos.x, "y": pos.y})
+	_smelter_pemain.append({"x": pos.x, "y": pos.y, "hp": hp_maks})
 	_simpan_smelter_pemain()
 	_hantar_inventori(id)
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y, "hp": hp_maks})
 			_hantar(cid, {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
 
 
@@ -2264,7 +2276,7 @@ func _hantar_snapshot_binaan(id: int) -> void:
 	for s in _smelter_pemain:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
-		smelter_pemain.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0))})
+		smelter_pemain.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0)), "hp": int(s.get("hp", RepairStrukturRef.HP_LALAI))})
 	var plan_smelter := []
 	for p in _plan_smelter:
 		if typeof(p) != TYPE_DICTIONARY:
@@ -2643,3 +2655,71 @@ func _exit_tree() -> void:
 		ws.close()
 	_klien.clear()
 	_tcp.stop()
+
+func _smelter_repair(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var smelter: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				smelter = n
+				break
+	if smelter == null:
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((smelter as Node2D).global_position) > 200.0:
+			return
+	if not RepairStrukturRef.rosak(smelter):
+		return
+	var kos := RepairStrukturRef.kos_repair(smelter)
+	for d in kos:
+		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+			return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d.get("id", "")), int(d.get("diperlukan", 0))):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik.get("diperlukan", 0)))
+			_hantar_inventori(id)
+			return
+	var hp_maks := RepairStrukturRef.hp_maks(smelter)
+	smelter.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
+	for s in _smelter_pemain:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			s["hp"] = hp_maks
+	_simpan_smelter_pemain()
+	_hantar_inventori(id)
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "smelter_hp", "x": pos.x, "y": pos.y, "hp": hp_maks})
+
+func _smelter_set_hp(pos: Vector2, hp: int) -> void:
+	for s in _smelter_pemain:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			s["hp"] = hp
+	_simpan_smelter_pemain()
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "smelter_hp", "x": pos.x, "y": pos.y, "hp": hp})
+
+func _smelter_hancur_server(pos: Vector2) -> void:
+	var i := 0
+	while i < _smelter_pemain.size():
+		if Vector2(float(_smelter_pemain[i]["x"]), float(_smelter_pemain[i]["y"])).distance_to(pos) <= 8.0:
+			_smelter_pemain.remove_at(i)
+		else:
+			i += 1
+	_simpan_smelter_pemain()
+	PowerGrid.tanda_kotor_semua("smelter_hancur")
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "smelter_hapus", "x": pos.x, "y": pos.y, "rosak": true})
