@@ -52,6 +52,10 @@ var _halaman: int = 0
 
 func _ready() -> void:
 	layer = 100
+	# Perisai hitam autoload SceneTransition dipakai semasa fade ke level.
+	# Bila kembali ke menu (contoh Back to Menu selepas CONNECTION LOST),
+	# buang perisai supaya menu utama kelihatan semula, bukan skrin gelap.
+	SceneTransition.buang_perisai()
 	_bina_dialog()
 	_bina_pager()
 	Sfx.pasang_klik(self)
