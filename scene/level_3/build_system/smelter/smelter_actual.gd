@@ -1821,7 +1821,7 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 			KunciMenuSentuh.kunci(menu_ui)
 			Sfx.mainkan("menu_relau", -7.0)
 			# Minta state terkini daripada server supaya paparan pertama betul.
-			if _rangkaian_klien() and bool(get_meta("server_spawned", false)):
+			if _rangkaian_klien():
 				_hantar_tindakan({"aksi": "sync"})
 			_kemas_kini_ui()
 	get_viewport().set_input_as_handled()
