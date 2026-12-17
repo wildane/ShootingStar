@@ -93,6 +93,9 @@ var _id_musuh := 1
 const MASA_MATI_IKAN := 1.2
 ## Jarak sentuh pemain dengan mayat GalaxyFish (radius mayat 18 + badan 6).
 const JARAK_HARVEST_MAYAT := 24.0
+## Mayat GalaxyFish hilang sendiri 5 minit selepas muncul. Timer tetap ikut
+## masa muncul dan tidak reset bila pemain melombong atau menyentuh mayat.
+const MASA_LUPA_MAYAT := 300.0
 var _id_mayat := 1
 var _mayat_diumumkan: Dictionary = {}
 # Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
@@ -171,6 +174,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_kemas_kini_ikan_mati()
 	_kemas_kini_mayat_server()
+	_kemas_kini_luput_mayat()
 	while _tcp.is_connection_available():
 		var strim := _tcp.take_connection()
 		if strim == null:
@@ -729,6 +733,8 @@ func _cari_mayat_server(id_mayat: int) -> Node2D:
 			continue
 		if _pastikan_id_mayat(nod) != id_mayat:
 			continue
+		if _mayat_telah_luput(nod as Node2D):
+			return null
 		return nod as Node2D
 	return null
 
@@ -1062,7 +1068,13 @@ func _pastikan_id_mayat(nod: Node2D) -> int:
 		nod.set_meta("id_mayat", _id_mayat)
 		_id_mayat += 1
 		nod.set_meta("milik_server", true)
+	if not nod.has_meta("masa_mula_server"):
+		nod.set_meta("masa_mula_server", Time.get_ticks_msec() / 1000.0)
 	return int(nod.get_meta("id_mayat"))
+
+func _mayat_telah_luput(nod: Node2D) -> bool:
+	var mula := float(nod.get_meta("masa_mula_server", Time.get_ticks_msec() / 1000.0))
+	return Time.get_ticks_msec() / 1000.0 - mula >= MASA_LUPA_MAYAT
 
 ## Mayat GalaxyFish yang dimiliki server dan masih ada di dunia (untuk klien
 ## yang join lewat atau reconnect).
@@ -1079,6 +1091,8 @@ func _senarai_mayat_server() -> Array:
 			continue
 		var n2: Node2D = nod
 		var id := _pastikan_id_mayat(n2)
+		if _mayat_telah_luput(n2):
+			continue
 		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
 		var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
 		var baki := 0
@@ -1128,6 +1142,30 @@ func _kemas_kini_mayat_server() -> void:
 			"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
 			"baki": baki, "sela_harvest": sela,
 		})
+
+## Buang mayat GalaxyFish yang sudah 5 minit muncul. Timer dikira daripada
+## `masa_mula_server` dan tidak reset bila mayat di-harvest atau disentuh.
+func _kemas_kini_luput_mayat() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	for nod in get_tree().get_nodes_in_group("Mayat"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod != _dunia and not _dunia.is_ancestor_of(nod):
+			continue
+		if not _ialah_mayat_galaxy(nod):
+			continue
+		var n2: Node2D = nod
+		var id := _pastikan_id_mayat(n2)
+		if not _mayat_telah_luput(n2):
+			continue
+		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
+		_siar_kesan({
+			"type": "kesan", "kesan": "mayat_luput",
+			"id": id, "x": pos.x, "y": pos.y,
+		})
+		_mayat_diumumkan.erase(id)
+		n2.queue_free()
 
 # ==========================================================
 # DRONE (server-authoritative)

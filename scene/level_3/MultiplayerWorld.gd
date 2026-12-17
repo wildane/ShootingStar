@@ -981,6 +981,14 @@ func _main_kesan_mayat_harvest(data: Dictionary) -> void:
 	if oleh == str(NetworkManager.user_id):
 		_sentuh_mayat[id] = Time.get_ticks_msec() / 1000.0 + sela + 0.05
 
+## Peristiwa mayat GalaxyFish tamat masa (5 minit) daripada server: buang
+## cermin untuk semua pemain. Klien hanya ikut arahan server.
+func _main_kesan_mayat_luput(data: Dictionary) -> void:
+	var id := str(int(data.get("id", 0)))
+	if id == "0":
+		return
+	_buang_mayat_server(id)
+
 ## Cermin mayat GalaxyFish milik server: rupa, posisi, rotasi dan apungan
 ## sama, tetapi tidak boleh di-harvest tempatan.
 func _spawn_mayat_server(id: String, pos: Vector2, rot: float, jumlah_harvest: int = 0, baki: int = -1, sela: float = 1.0) -> void:
@@ -1105,6 +1113,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "mayat_harvest":
 		_main_kesan_mayat_harvest(data)
+		return
+	if jenis == "mayat_luput":
+		_main_kesan_mayat_luput(data)
 		return
 	if jenis == "drone_shot":
 		_main_kesan_drone_shot(data)
