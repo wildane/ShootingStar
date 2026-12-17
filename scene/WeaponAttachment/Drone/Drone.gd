@@ -193,36 +193,36 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 		if tenaga and not tenaga.guna_tembakan(kos_tenaga_tembakan):
 			return false
 
-	var bullet = bullet_scene.instantiate()
-	get_tree().current_scene.add_child(bullet)
-	bullet.global_position = global_position
-	# Hala peluru terus ke musuh supaya tembakan tepat walaupun dron
-	# masih berpusing/bergerak ke posisi orbit terdekat.
-	if is_instance_valid(sasaran):
-		bullet.global_rotation = (sasaran.global_position - global_position).angle()
-	else:
-		bullet.global_rotation = global_rotation
-	# Peluru ikut julat drone ini: hilang bila sampai detection_range
-	if "max_range" in bullet:
-		bullet.max_range = detection_range
-	# Multiplayer: damage server-authoritative; hantar permintaan tembakan.
 	var net = get_node_or_null("/root/NetworkManager")
+	var ke_server := false
+	var id_musuh := 0
 	if net != null and bool(net.get("aktif")) and is_instance_valid(sasaran) and sasaran.get_meta("dari_server", false):
-		var id_musuh := int(sasaran.get_meta("id_server", 0))
-		if id_musuh > 0:
-			var kos := kos_tenaga_tembakan
-			var dmg := 10.0
-			if "damage" in bullet:
-				dmg = float(bullet.damage)
-			net.call("send", {
-				"type": "drone_shot",
-				"id": id_musuh,
-				"dx": global_position.x,
-				"dy": global_position.y,
-				"cooldown": shoot_cooldown,
-				"range": detection_range,
-				"damage": dmg,
-			})
+		id_musuh = int(sasaran.get_meta("id_server", 0))
+		ke_server = id_musuh > 0
+	if ke_server:
+		# Multiplayer: server simulasikan peluru dan siarkan visual + kesan
+		# hit kepada semua klien pada masa yang sama.
+		net.call("send", {
+			"type": "drone_shot",
+			"id": id_musuh,
+			"dx": global_position.x,
+			"dy": global_position.y,
+			"cooldown": shoot_cooldown,
+			"range": detection_range,
+		})
+	else:
+		var bullet = bullet_scene.instantiate()
+		get_tree().current_scene.add_child(bullet)
+		bullet.global_position = global_position
+		# Hala peluru terus ke musuh supaya tembakan tepat walaupun dron
+		# masih berpusing/bergerak ke posisi orbit terdekat.
+		if is_instance_valid(sasaran):
+			bullet.global_rotation = (sasaran.global_position - global_position).angle()
+		else:
+			bullet.global_rotation = global_rotation
+		# Peluru ikut julat drone ini: hilang bila sampai detection_range
+		if "max_range" in bullet:
+			bullet.max_range = detection_range
 	Sfx.mainkan_di("tembakan", global_position, -7.0)
 	_shake_drone_sprite()
 	return true

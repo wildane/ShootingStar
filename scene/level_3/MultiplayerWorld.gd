@@ -15,6 +15,11 @@ const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const FISH_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
 const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
 const PUTTER_SCENE := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
+const DRONE_BULLET_SCENES := [
+	preload("res://scene/WeaponAttachment/Drone/DroneBulletRingan.tscn"),
+	preload("res://scene/WeaponAttachment/Drone/DroneBulletSederhana.tscn"),
+	preload("res://scene/WeaponAttachment/Drone/DroneBulletBerat.tscn"),
+]
 ## Pergerakan pemain jauh (px sesaat) yang dianggap "sedang bergerak" untuk
 ## api jetpack. State angkasa laju maksimum 50 px/s; nilai ini di bawahnya.
 const JARAK_BERGERAK_JAUH := 1.2
@@ -51,6 +56,7 @@ var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
+var _peluru_dron: Dictionary = {} # pid -> Node2D (peluru visual dikawal server)
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_musuh: Node2D = null
 var _meteorit: Dictionary = {} # id_server -> Node2D
@@ -881,6 +887,15 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "drone_shot":
 		_main_kesan_drone_shot(data)
 		return
+	if jenis == "drone_peluru":
+		_main_kesan_drone_peluru(data)
+		return
+	if jenis == "drone_hit":
+		_main_kesan_drone_hit(data)
+		return
+	if jenis == "drone_luput":
+		_main_kesan_drone_luput(data)
+		return
 	if jenis == "gate":
 		_on_kesan_gate(data)
 		return
@@ -1434,24 +1449,78 @@ func _main_kesan_inverter_hapus(data: Dictionary) -> void:
 		inv.queue_free()
 		return
 
-## Tembakan dron server (drone_shot): papar nombor damage + HP baharu pada
-## mob cermin, sama seperti peluru dron single player. HP ialah nilai rasmi
-## server; kedua-dua klien menerima kesan yang sama.
+## Tembakan dron server (drone_shot): cipta peluru visual untuk semua klien.
+## Posisi peluru kemudian dikemas kini oleh server melalui drone_peluru.
 func _main_kesan_drone_shot(data: Dictionary) -> void:
-	var id := str(int(data.get("musuh", 0)))
-	var mob = _musuh.get(id)
-	var pos := Vector2(float(data.get("mx", 0.0)), float(data.get("my", 0.0)))
-	if mob != null and is_instance_valid(mob):
-		pos = (mob as Node2D).global_position
-		DamageNumber.tunjuk(mob, pos, float(data.get("damage", 0.0)))
-		var hp := int(data.get("hp", 0))
-		var hp_maks := int(data.get("max_hp", 0))
-		if hp_maks > 0:
-			DamageNumber.tunjuk_hp(mob, hp, hp_maks)
+	var pid := int(data.get("pid", 0))
+	if pid <= 0:
+		return
+	if _peluru_dron.has(pid):
+		return
+	var index := clampi(int(data.get("index", 0)), 0, DRONE_BULLET_SCENES.size() - 1)
+	var scene: PackedScene = DRONE_BULLET_SCENES[index]
+	if scene == null:
+		return
+	var peluru := scene.instantiate() as Node2D
+	if peluru == null:
+		return
+	# Visual sahaja: server yang tentukan posisi, hit dan damage.
+	peluru.set_physics_process(false)
+	peluru.set_process(false)
+	if peluru is Area2D:
+		(peluru as Area2D).monitoring = false
+		(peluru as Area2D).monitorable = false
+		(peluru as Area2D).collision_layer = 0
+		(peluru as Area2D).collision_mask = 0
+	var pos := Vector2(float(data.get("dx", 0.0)), float(data.get("dy", 0.0)))
+	var sasaran := Vector2(float(data.get("mx", pos.x)), float(data.get("my", pos.y)))
+	var arah := sasaran - pos
+	if arah.length() > 0.001:
+		peluru.global_rotation = arah.angle()
+	get_tree().current_scene.add_child(peluru)
+	peluru.global_position = pos
+	_peluru_dron[pid] = peluru
 	# Bunyi tembakan dron pemain lain; pemilik sudah mainkan bunyi tempatan.
 	if str(data.get("owner", "")) != str(NetworkManager.user_id):
-		var pos_dron := Vector2(float(data.get("dx", pos.x)), float(data.get("dy", pos.y)))
-		Sfx.mainkan_di("tembakan", pos_dron, -7.0)
+		Sfx.mainkan_di("tembakan", pos, -7.0)
+
+func _main_kesan_drone_peluru(data: Dictionary) -> void:
+	var pid := int(data.get("pid", 0))
+	var peluru = _peluru_dron.get(pid)
+	if peluru == null or not is_instance_valid(peluru):
+		return
+	var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var arah: Vector2 = pos_baru - (peluru as Node2D).global_position
+	if arah.length() > 0.001:
+		(peluru as Node2D).global_rotation = arah.angle()
+	(peluru as Node2D).global_position = pos_baru
+
+func _main_kesan_drone_hit(data: Dictionary) -> void:
+	_buang_peluru_dron(int(data.get("pid", 0)))
+	var id := str(int(data.get("musuh", 0)))
+	var mob = _musuh.get(id)
+	var pos := Vector2(float(data.get("x", data.get("mx", 0.0))), float(data.get("y", data.get("my", 0.0))))
+	var hp := int(data.get("hp", 0))
+	var hp_maks := int(data.get("max_hp", 0))
+	if mob != null and is_instance_valid(mob):
+		pos = (mob as Node2D).global_position
+		_kemas_kini_musuh(mob, hp)
+		if _musuh_sasaran.has(id):
+			_musuh_sasaran[id]["hp"] = hp
+		DamageNumber.tunjuk(mob, pos, float(data.get("damage", 0.0)))
+		if hp_maks > 0:
+			DamageNumber.tunjuk_hp(mob, hp, hp_maks)
+
+func _main_kesan_drone_luput(data: Dictionary) -> void:
+	_buang_peluru_dron(int(data.get("pid", 0)))
+
+func _buang_peluru_dron(pid: int) -> void:
+	if pid <= 0:
+		return
+	var peluru = _peluru_dron.get(pid)
+	if peluru != null and is_instance_valid(peluru):
+		peluru.queue_free()
+	_peluru_dron.erase(pid)
 
 func _on_kesan_gate(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
@@ -2084,6 +2153,9 @@ func _on_terputus() -> void:
 	_inventori_tersimpan_dipaka = false
 	_vital_dipaka = false
 	_hentikan_semua_kesan_meteorit()
+	for pid in _peluru_dron.keys():
+		_buang_peluru_dron(int(pid))
+	_peluru_dron.clear()
 	for id in _pemain_jauh.keys():
 		_buang_pemain_jauh(id)
 	for id in _meteorit.keys():
