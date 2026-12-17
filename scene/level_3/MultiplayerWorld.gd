@@ -858,6 +858,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "smelter_hapus":
 		_main_kesan_smelter_hapus(data)
 		return
+	if jenis == "smelter_state":
+		_main_kesan_smelter_state(data)
+		return
 	if jenis == "smelter_hp":
 		_main_kesan_smelter_hp(data)
 		return
@@ -1928,6 +1931,19 @@ func _main_kesan_smelter_hp(data: Dictionary) -> void:
 			ret.buang(s)
 		return
 
+func _main_kesan_smelter_state(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var keadaan = data.get("keadaan", {})
+	if typeof(keadaan) != TYPE_DICTIONARY:
+		return
+	for s in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		if s.has_method("_pakai_keadaan"):
+			s.call("_pakai_keadaan", keadaan)
+
 func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	# Buang rancangan smelter yang sepadan, jika ada.
@@ -1953,9 +1969,12 @@ func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	if induk == null:
 		induk = get_parent()
 	var smelter := scene.instantiate() as Node2D
+	smelter.set_meta("server_spawned", true)
 	induk.add_child(smelter)
 	smelter.global_position = pos
-	smelter.set_meta("server_spawned", true)
+	var craft = data.get("craft", {})
+	if typeof(craft) == TYPE_DICTIONARY and not craft.is_empty():
+		smelter.call_deferred("_pakai_keadaan", craft)
 	var hp_val := int(data.get("hp", 2))
 	smelter.set_meta("hp_serangan", hp_val)
 	var hpmax := hp_val

@@ -215,11 +215,16 @@ func _ready() -> void:
 	if inv and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_kemas_kini_ui):
 			inv.inventory_dikemaskini.connect(_kemas_kini_ui)
-	if NetworkManager.has_signal("smelter_update"):
-		if not NetworkManager.smelter_update.is_connected(_on_smelter_update):
-			NetworkManager.smelter_update.connect(_on_smelter_update)
-		if NetworkManager.aktif and not NetworkManager.mod_server and not NetworkManager.smelter_tersimpan.is_empty():
-			call_deferred("_pakai_keadaan", NetworkManager.smelter_tersimpan)
+	var _mp_smelter := bool(get_meta("server_spawned", false))
+	if _mp_smelter:
+		# Player-built smelter: state datang melalui MultiplayerWorld (smelter_state).
+		pass
+	else:
+		if NetworkManager.has_signal("smelter_update"):
+			if not NetworkManager.smelter_update.is_connected(_on_smelter_update):
+				NetworkManager.smelter_update.connect(_on_smelter_update)
+			if NetworkManager.aktif and not NetworkManager.mod_server and not NetworkManager.smelter_tersimpan.is_empty():
+				call_deferred("_pakai_keadaan", NetworkManager.smelter_tersimpan)
 	PowerGridRef.daftar_perabot(self)
 
 # Kad resipi gelap + butang Craft yang menonjol (gaya senarai kad).
@@ -1124,6 +1129,9 @@ func _hantar_tindakan(badan: Dictionary) -> void:
 	var niat: Dictionary = _niat_tempahan()
 	data["resipi"] = int(niat.get("resipi", _resipi_server))
 	data["kuantiti"] = int(niat.get("kuantiti", _kuantiti_server))
+	if bool(get_meta("server_spawned", false)):
+		data["x"] = global_position.x
+		data["y"] = global_position.y
 	for k in badan.keys():
 		data[k] = badan[k]
 	NetworkManager.send(data)
