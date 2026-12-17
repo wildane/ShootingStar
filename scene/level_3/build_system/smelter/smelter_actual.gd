@@ -1812,11 +1812,24 @@ func _on_butang_tutup_pressed() -> void:
 		menu_ui.hide()
 
 # Kos bina ikut Smelter_Preview.tscn: 6 Basic Iron Ore + 2 Raw Silica.
-func kos_bina() -> Array:
+# Sumber tunggal: server multiplayer juga guna fungsi statik ini.
+static func kos_bina_data() -> Array:
 	return [
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 6},
-		{"id": "item_0003", "nama": "Raw Silica", "ikon": load("res://scene/Item/0003RawSilica/Image_495.png"), "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "diperlukan": 2},
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 6},
+		{"id": "item_0003", "nama": "Raw Silica", "ikon_path": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "jumlah": 2},
 	]
+
+func kos_bina() -> Array:
+	var hasil: Array = []
+	for d in kos_bina_data():
+		hasil.append({
+			"id": str(d["id"]),
+			"nama": str(d["nama"]),
+			"ikon": load(str(d["ikon_path"])),
+			"scene_path": str(d["scene_path"]),
+			"diperlukan": int(d["jumlah"]),
+		})
+	return hasil
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.

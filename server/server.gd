@@ -16,6 +16,7 @@ const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruk
 const InverterActualRef := preload("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
 const SolarActualRef := preload("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
 const PowerGrid := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+const SmelterActualRef := preload("res://scene/level_3/build_system/smelter/smelter_actual.gd")
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
@@ -453,6 +454,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_solar_plan_hapus(id, data)
 		"smelter_plan_hapus":
 			_smelter_plan_hapus(id, data)
+		"smelter_bina":
+			_smelter_bina(id, data)
 		"solar_demolish":
 			_solar_demolish(id, data)
 		"solar_repair":
@@ -1393,6 +1396,77 @@ func _smelter_plan_hapus(id: int, data: Dictionary) -> void:
 	_simpan_smelter_plan()
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
+
+func _smelter_bina(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if _dunia == null or not is_instance_valid(_dunia):
+		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to(pos) > 200.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
+			return
+	# plan mesti wujud
+	var ada_plan := false
+	for p in _plan_smelter:
+		if Vector2(float(p["x"]), float(p["y"])).distance_to(pos) <= 8.0:
+			ada_plan = true
+			break
+	if not ada_plan:
+		_hantar(id, {"type": "ralat", "mesej": "plan tiada"})
+		return
+	for s in _smelter_pemain:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
+			return
+	var kos: Array = SmelterActualRef.kos_bina_data()
+	for d in kos:
+		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup: " + str(d["id"])})
+			return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d["id"]), int(d["jumlah"])):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik["jumlah"]))
+			_hantar_inventori(id)
+			return
+	var scene := load("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn") as PackedScene
+	if scene == null:
+		for d in kos:
+			_inventori_tambah(email, d, int(d["jumlah"]))
+		_hantar_inventori(id)
+		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var smelter := scene.instantiate() as Node2D
+	induk.add_child(smelter)
+	smelter.global_position = pos
+	smelter.set_meta("server_spawned", true)
+	# buang plan
+	var i := 0
+	while i < _plan_smelter.size():
+		if Vector2(float(_plan_smelter[i]["x"]), float(_plan_smelter[i]["y"])).distance_to(pos) <= 8.0:
+			_plan_smelter.remove_at(i)
+		else:
+			i += 1
+	_simpan_smelter_plan()
+	_smelter_pemain.append({"x": pos.x, "y": pos.y})
+	_simpan_smelter_pemain()
+	_hantar_inventori(id)
+	for kid in _klien.keys():
+		var cid := int(kid)
+		if _klien[cid].get("siap", false):
+			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
 
 func _solar_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

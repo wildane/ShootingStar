@@ -1877,6 +1877,14 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 
 func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Buang rancangan smelter yang sepadan, jika ada.
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D):
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			var lr := _laluan_rancangan(r)
+			if lr.contains("Smelter"):
+				r.queue_free()
 	# Elak duplikasi (termasuk nod yang sedang queue_free).
 	for sm in get_tree().get_nodes_in_group("Smelter"):
 		if not is_instance_valid(sm) or not (sm is Node2D) or sm.is_queued_for_deletion():
@@ -1895,6 +1903,23 @@ func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	induk.add_child(smelter)
 	smelter.global_position = pos
 	smelter.set_meta("server_spawned", true)
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+	# Popup -1 untuk bahan (sama seperti singleplayer).
+	var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+	if bahan_script != null:
+		var kos := []
+		var sm_script = load("res://scene/level_3/build_system/smelter/smelter_actual.gd")
+		if sm_script != null and sm_script.has_method("kos_bina_data"):
+			for d in sm_script.kos_bina_data():
+				var ikon = null
+				var ipath := str(d.get("ikon_path", ""))
+				if ipath != "":
+					ikon = load(ipath)
+				kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+		if kos.size() > 0:
+			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), smelter, -1)
 
 func _laluan_rancangan(r: Node) -> String:
 	# RancanganPerabot (anak) tidak simpan laluan sebenar; ia ada pada preview (parent).
