@@ -150,6 +150,8 @@ func _on_butang_pressed() -> void:
 		var jenis_repair := "inverter_repair"
 		if is_instance_valid(perabot) and perabot.is_in_group("SolarModule"):
 			jenis_repair = "solar_repair"
+		elif is_instance_valid(perabot) and perabot.is_in_group("Smelter") and str(perabot.get("nama_stesen")) == "Fabricator":
+			jenis_repair = "fabricator_repair"
 		elif is_instance_valid(perabot) and perabot.is_in_group("Smelter"):
 			jenis_repair = "smelter_repair"
 		elif is_instance_valid(perabot) and perabot.is_in_group("StesenCas"):

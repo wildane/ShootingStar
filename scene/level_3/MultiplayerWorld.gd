@@ -855,8 +855,17 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "charging_station_plan_hapus":
 		_main_kesan_charging_station_plan_hapus(data)
 		return
+	if jenis == "fabricator_plan":
+		_main_kesan_fabricator_plan(data)
+		return
+	if jenis == "fabricator_plan_hapus":
+		_main_kesan_fabricator_plan_hapus(data)
+		return
 	if jenis == "charging_station_bina":
 		_main_kesan_charging_station_bina(data)
+		return
+	if jenis == "fabricator_bina":
+		_main_kesan_fabricator_bina(data)
 		return
 	if jenis == "inverter_hp":
 		_main_kesan_inverter_hp(data)
@@ -878,6 +887,15 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "charging_station_hapus":
 		_main_kesan_charging_station_hapus(data)
+		return
+	if jenis == "fabricator_state":
+		_main_kesan_fabricator_state(data)
+		return
+	if jenis == "fabricator_hp":
+		_main_kesan_fabricator_hp(data)
+		return
+	if jenis == "fabricator_hapus":
+		_main_kesan_fabricator_hapus(data)
 		return
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
@@ -1054,6 +1072,41 @@ func _main_kesan_charging_station_plan_hapus(data: Dictionary) -> void:
 		if lr.contains("ChargingStation") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			r.queue_free()
 
+func _main_kesan_fabricator_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			var lr := _laluan_rancangan(r)
+			if lr.contains("Fabricator"):
+				return
+	var preview_scene := load("res://scene/level_3/build_system/fabricator/Fabricator_Preview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_fabricator_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		var lr := _laluan_rancangan(r)
+		if lr.contains("Fabricator") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+
 func _main_kesan_charging_station_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	# Buang plan charger yang sepadan, jika ada.
@@ -1103,6 +1156,63 @@ func _main_kesan_charging_station_bina(data: Dictionary) -> void:
 			kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
 		if kos.size() > 0:
 			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), charger, -1)
+
+func _main_kesan_fabricator_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Buang plan fabricator yang sepadan, jika ada.
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D):
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			var lr := _laluan_rancangan(r)
+			if lr.contains("Fabricator"):
+				r.queue_free()
+	# Elak duplikasi (termasuk nod yang sedang queue_free).
+	for s in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if str(s.get("nama_stesen")) != "Fabricator":
+			continue
+		if (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var fab := scene.instantiate() as Node2D
+	fab.set_meta("server_spawned", true)
+	induk.add_child(fab)
+	fab.global_position = pos
+	var hp_val := int(data.get("hp", 2))
+	fab.set_meta("hp_serangan", hp_val)
+	var hpmax := hp_val
+	if hpmax < 1:
+		hpmax = 2
+	fab.set_meta("hp_sasaran_maks", hpmax)
+	var craft = data.get("craft", {})
+	if not (typeof(craft) == TYPE_DICTIONARY) or craft.is_empty():
+		craft = {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": [], "has_power": true}
+	if fab.has_method("_pakai_keadaan"):
+		fab.call("_pakai_keadaan", craft)
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+	var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+	var fab_script = load("res://scene/level_3/build_system/fabricator/fabricator_actual.gd")
+	if bahan_script != null and fab_script != null and fab_script.has_method("kos_bina_data"):
+		var kos := []
+		for d in fab_script.kos_bina_data():
+			var ikon = null
+			var ipath := str(d.get("ikon_path", ""))
+			if ipath != "":
+				ikon = load(ipath)
+			kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+		if kos.size() > 0:
+			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), fab, -1)
 
 func _main_kesan_solar_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1909,7 +2019,7 @@ func _bersihkan_state_server_klien() -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var laluan_r := _laluan_rancangan(r)
-		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("ChargingStation"):
+		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator"):
 			r.queue_free()
 	# Buang inverter/solar yang pernah dispawn oleh server (akan diganti oleh snapshot).
 	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
@@ -1948,7 +2058,7 @@ func _bersihkan_state_server_klien() -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var lr := _laluan_rancangan(r)
-		if lr.contains("ChargingStation"):
+		if lr.contains("ChargingStation") or lr.contains("Fabricator"):
 			r.queue_free()
 	# Reset registry kuasa supaya nod lama tidak dikira.
 	if pg != null and pg.has_method("reset"):
@@ -1998,12 +2108,24 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 			if typeof(_spl) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_charging_station_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
+	var plan_fabricator_arr = data.get("plan_fabricator", [])
+	if plan_fabricator_arr is Array:
+		for _spl in plan_fabricator_arr:
+			if typeof(_spl) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_fabricator_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
 	var charging_station_arr = data.get("charging_station", [])
 	if charging_station_arr is Array:
 		for _cs in charging_station_arr:
 			if typeof(_cs) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_charging_station_bina({"x": float(_cs.get("x", 0.0)), "y": float(_cs.get("y", 0.0)), "hp": int(_cs.get("hp", 2))})
+	var fabricator_pemain_arr = data.get("fabricator_pemain", [])
+	if fabricator_pemain_arr is Array:
+		for _fp in fabricator_pemain_arr:
+			if typeof(_fp) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_fabricator_bina({"x": float(_fp.get("x", 0.0)), "y": float(_fp.get("y", 0.0)), "hp": int(_fp.get("hp", 2)), "craft": _fp.get("craft", {})})
 	var smelter_pemain_arr = data.get("smelter_pemain", [])
 	if smelter_pemain_arr is Array:
 		for _sm in smelter_pemain_arr:
@@ -2128,6 +2250,91 @@ func _main_kesan_charging_station_hapus(data: Dictionary) -> void:
 			if bahan_script != null and charger_script != null and charger_script.has_method("kos_bina_data"):
 				var kos := []
 				for d in charger_script.kos_bina_data():
+					var ikon = null
+					var ipath := str(d.get("ikon_path", ""))
+					if ipath != "":
+						ikon = load(ipath)
+					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
+
+func _main_kesan_fabricator_state(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var keadaan = data.get("keadaan", {})
+	if typeof(keadaan) != TYPE_DICTIONARY:
+		return
+	for s in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if str(s.get("nama_stesen")) != "Fabricator":
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		if s.has_method("_pakai_keadaan"):
+			s.call("_pakai_keadaan", keadaan)
+
+func _main_kesan_fabricator_hp(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var hp := int(data.get("hp", 2))
+	for s in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if str(s.get("nama_stesen")) != "Fabricator":
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		s.set_meta("hp_serangan", hp)
+		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
+		if hpmax < 1:
+			hpmax = hp
+		var bhp = load("res://scene/level_3/build_system/BarHpStruktur.gd")
+		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
+		if hp >= hpmax:
+			if bhp != null:
+				bhp.buang(s)
+			if ret != null:
+				ret.buang(s)
+		else:
+			if bhp != null and bhp.has_method("papar"):
+				bhp.papar(s, hp, hpmax)
+			var spr := s.get_node_or_null("Sprite2D") as Sprite2D
+			var saiz_retak := Vector2(24.0, 24.0)
+			if spr != null and spr.texture != null:
+				saiz_retak = spr.texture.get_size() * spr.scale.abs()
+			if ret != null and ret.has_method("papar"):
+				ret.papar(s, saiz_retak, 1.0 - float(hp) / float(hpmax))
+		return
+
+func _main_kesan_fabricator_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if str(s.get("nama_stesen")) != "Fabricator":
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_perabot(s)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			var fab_script = load("res://scene/level_3/build_system/fabricator/fabricator_actual.gd")
+			if bahan_script != null and fab_script != null and fab_script.has_method("kos_bina_data"):
+				var kos := []
+				for d in fab_script.kos_bina_data():
 					var ikon = null
 					var ipath := str(d.get("ikon_path", ""))
 					if ipath != "":

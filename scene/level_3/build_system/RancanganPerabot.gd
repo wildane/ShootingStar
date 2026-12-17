@@ -73,16 +73,18 @@ var _mp_bina_inverter: bool = false
 var _mp_bina_solar: bool = false
 var _mp_bina_smelter: bool = false
 var _mp_bina_charging_station: bool = false
+var _mp_bina_fabricator: bool = false
 var _mp_pending: bool = false
 
 func reset_bina_mp() -> void:
-	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_charging_station and not _membina and not _mp_pending:
+	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_charging_station and not _mp_bina_fabricator and not _membina and not _mp_pending:
 		return
 	_membina = false
 	_mp_bina_inverter = false
 	_mp_bina_solar = false
 	_mp_bina_smelter = false
 	_mp_bina_charging_station = false
+	_mp_bina_fabricator = false
 	_mp_pending = false
 	_buang_bar_bina()
 	_buang_halang_pemain()
@@ -144,6 +146,8 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 			NetworkManager.send({"type": "smelter_plan", "x": p.global_position.x, "y": p.global_position.y})
 		if laluan.contains("ChargingStation"):
 			NetworkManager.send({"type": "charging_station_plan", "x": p.global_position.x, "y": p.global_position.y})
+		if laluan.contains("Fabricator"):
+			NetworkManager.send({"type": "fabricator_plan", "x": p.global_position.x, "y": p.global_position.y})
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -515,7 +519,8 @@ func _bina_sekarang() -> void:
 	var mp_inv := laluan.contains("PowerInverter")
 	var mp_smelter := laluan.contains("Smelter")
 	var mp_charging := laluan.contains("ChargingStation")
-	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_charging):
+	var mp_fabricator := laluan.contains("Fabricator")
+	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_charging or mp_fabricator):
 		tutup_kad()
 		_membina = true
 		if mp_inv:
@@ -524,8 +529,10 @@ func _bina_sekarang() -> void:
 			_mp_bina_solar = true
 		elif mp_smelter:
 			_mp_bina_smelter = true
-		else:
+		elif mp_charging:
 			_mp_bina_charging_station = true
+		else:
+			_mp_bina_fabricator = true
 		add_to_group(&"AksiSekatGerak")
 		_kemajuan = 0.0
 		_masa_bunyi = 0.0
@@ -627,6 +634,15 @@ func _selesai_bina() -> void:
 		set_process(false)
 		NetworkManager.send({"type": "charging_station_bina", "x": pos.x, "y": pos.y})
 		return
+	# Multiplayer fabricator: sama macam inverter/solar/smelter/charging.
+	if _mp_bina_fabricator and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Fabricator"):
+		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
+		_mp_bina_fabricator = false
+		_membina = false
+		_mp_pending = true
+		set_process(false)
+		NetworkManager.send({"type": "fabricator_bina", "x": pos.x, "y": pos.y})
+		return
 	var scene := load(laluan) as PackedScene
 	if scene == null or induk == null:
 		p.queue_free()
@@ -700,6 +716,8 @@ func _batal_rancangan() -> void:
 				NetworkManager.send({"type": "smelter_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("ChargingStation"):
 				NetworkManager.send({"type": "charging_station_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
+			if laluan.contains("Fabricator"):
+				NetworkManager.send({"type": "fabricator_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 		p.remove_from_group(KUMPULAN_RANCANGAN)
 		p.queue_free()
 

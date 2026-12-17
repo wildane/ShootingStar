@@ -78,7 +78,40 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 
 
 # Kos bina ikut Fabricator_Preview.tscn: 5 Basic Iron Ore.
-func kos_bina() -> Array:
+# Sumber tunggal: server multiplayer juga guna fungsi statik ini.
+static func kos_bina_data() -> Array:
 	return [
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 5},
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 5},
 	]
+
+func kos_bina() -> Array:
+	var hasil: Array = []
+	for d in kos_bina_data():
+		hasil.append({
+			"id": str(d["id"]),
+			"nama": str(d["nama"]),
+			"ikon": load(str(d["ikon_path"])),
+			"scene_path": str(d["scene_path"]),
+			"diperlukan": int(d["jumlah"]),
+		})
+	return hasil
+
+
+func _hantar_tindakan(badan: Dictionary) -> void:
+	var data := {"type": "fabricator_aksi"}
+	var niat: Dictionary = _niat_tempahan()
+	data["resipi"] = int(niat.get("resipi", _resipi_server))
+	data["kuantiti"] = int(niat.get("kuantiti", _kuantiti_server))
+	if bool(get_meta("server_spawned", false)):
+		data["x"] = global_position.x
+		data["y"] = global_position.y
+	for k in badan.keys():
+		data[k] = badan[k]
+	NetworkManager.send(data)
+
+
+func _roboh_sekarang() -> void:
+	if NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false)):
+		NetworkManager.send({"type": "fabricator_demolish", "x": global_position.x, "y": global_position.y})
+		return
+	super()
