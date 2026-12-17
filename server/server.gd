@@ -4170,8 +4170,6 @@ func _vital_aksi(id: int, data: Dictionary) -> void:
 			_vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL)
 		"minum_protein":
 			_vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN)
-		"respawn":
-			_vital_respawn(id, data)
 
 ## Makan HP Pill (+3) atau Protein Drink (+1), cooldown 5 s, tolak 1 item.
 func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: String, pulih: int) -> void:
