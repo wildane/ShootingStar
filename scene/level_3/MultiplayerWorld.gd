@@ -1989,8 +1989,9 @@ func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	induk.add_child(smelter)
 	smelter.global_position = pos
 	var craft = data.get("craft", {})
-	if typeof(craft) == TYPE_DICTIONARY and not craft.is_empty():
-		smelter.call_deferred("_pakai_keadaan", craft)
+	if not (typeof(craft) == TYPE_DICTIONARY) or craft.is_empty():
+		craft = {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": [], "has_power": true}
+	smelter.call("_pakai_keadaan", craft)
 	var hp_val := int(data.get("hp", 2))
 	smelter.set_meta("hp_serangan", hp_val)
 	var hpmax := hp_val

@@ -1519,17 +1519,9 @@ func _hantar_smelter_pemain_state_kepada(id: int, s: Dictionary) -> void:
 	_hantar(id, _smelter_pemain_data(s))
 
 func _mula_unit_smelter_pemain(s: Dictionary) -> bool:
-	var resipi: Dictionary = SMELTER_RESIPI[_smelter_resipi_sah(int(s.get("resipi", 0)))]
-	var dummy := {"hasil": s.get("hasil", [])}
-	if not _ada_ruang_untuk(dummy, resipi.get("keluaran", [])):
-		return false
-	# tolak bahan dari slot hasil smelter (bahan yang sudah dimasukkan batch)
-	# tetapi model kita ikut base smelter: bahan ditolak dari inventori pemain semasa craft.
-	# Jadi tiada tolakan dari hasil; cukup semak ruang.
-	s["hasil"] = dummy.get("hasil", s.get("hasil", []))
-	s["sedang"] = true
-	s["masa"] = 0.0
-	return true
+	# Sama seperti base smelter: tolak SATU unit bahan daripada slot output
+	# supaya bahan yang dipotong ikut kuantiti sebenar yang diminta.
+	return _mula_unit_smelter(s)
 
 func _smelter_pemain_nod(s: Dictionary) -> Node2D:
 	if _dunia == null or not is_instance_valid(_dunia):
@@ -1595,7 +1587,7 @@ func _tick_smelter_pemain(delta: float) -> void:
 			if int(s["baki"]) > 0:
 				if bool(s.get("berhenti", false)):
 					s["baki"] = 0
-				elif _mula_unit_smelter_pemain(s):
+				elif _mula_unit_smelter(s):
 					ada_perubahan = true
 					continue
 				else:
@@ -1636,6 +1628,9 @@ func _tick_smelter_pemain(delta: float) -> void:
 func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary, email: String) -> void:
 	_smelter_pemain_bersihkan(s)
 	var aksi := str(data.get("aksi", ""))
+	if aksi == "sync":
+		_hantar_smelter_pemain_state_kepada(id, s)
+		return
 	var resipi: int = _smelter_resipi_sah(int(data.get("resipi", s.get("resipi", 0))))
 	if aksi == "pilih_resipi" or aksi == "kuantiti":
 		if not bool(s.get("sedang", false)):
@@ -1805,13 +1800,17 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 			i += 1
 	_simpan_smelter_plan()
 	_smelter_pemain.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "craft": _smelter_pemain_default()})
+	var entry_smelter: Dictionary = _smelter_pemain[_smelter_pemain.size() - 1]
+	_smelter_pemain_bersihkan(entry_smelter)
 	_simpan_smelter_pemain()
 	_hantar_inventori(id)
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "email": email})
+			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "email": email, "craft": entry_smelter.get("craft", _smelter_pemain_default())})
 			_hantar(cid, {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
+	# Tolak state awal supaya klien nampak paparan betul serta-merta.
+	_hantar_smelter_pemain_state(entry_smelter)
 
 
 func _smelter_demolish(id: int, data: Dictionary) -> void:
@@ -2607,7 +2606,8 @@ func _hantar_snapshot_binaan(id: int) -> void:
 	for s in _smelter_pemain:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
-		smelter_pemain.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0)), "hp": int(s.get("hp", RepairStrukturRef.HP_LALAI)), "craft": s.get("craft", _smelter_pemain_default())})
+		_smelter_pemain_bersihkan(s)
+		smelter_pemain.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0)), "hp": int(s.get("hp", RepairStrukturRef.HP_LALAI)), "craft": s.get("craft", _smelter_pemain_default()).duplicate(true)})
 	var plan_smelter := []
 	for p in _plan_smelter:
 		if typeof(p) != TYPE_DICTIONARY:

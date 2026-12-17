@@ -1115,7 +1115,13 @@ func _on_smelter_update(data: Dictionary) -> void:
 	_pakai_keadaan(keadaan)
 
 func _pakai_keadaan(keadaan: Dictionary) -> void:
-	_keadaan_server = keadaan
+	# Normalise: state snapshot boleh bawa "masa" tanpa "progres".
+	var k: Dictionary = keadaan.duplicate(true)
+	if not k.has("progres") and k.has("masa"):
+		k["progres"] = clampf(float(k.get("masa", 0.0)) / MASA_LEBUR, 0.0, 1.0)
+	if not k.has("has_power"):
+		k["has_power"] = true
+	_keadaan_server = k
 	_rangkaian_tersedia = true
 	_pakai_keadaan_server()
 
@@ -1140,7 +1146,7 @@ func _klien_pilih_resipi(indeks: int) -> void:
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return
 	var k: int = indeks
-	if bool(_keadaan_server.get("sedang_lebur", false)):
+	if bool(_keadaan_server.get("sedang", false)):
 		return
 	if _niat_tempahan().get("resipi", _resipi_server) == k:
 		return
@@ -1150,7 +1156,7 @@ func _klien_pilih_resipi(indeks: int) -> void:
 func _klien_jadikan_aktif(indeks: int) -> bool:
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return false
-	if bool(_keadaan_server.get("sedang_lebur", false)):
+	if bool(_keadaan_server.get("sedang", false)):
 		return indeks == _resipi_server
 	var k: int = indeks
 	if _niat_tempahan().get("resipi", _resipi_server) != k:
@@ -1160,7 +1166,7 @@ func _klien_jadikan_aktif(indeks: int) -> bool:
 	return true
 
 func _klien_ubah_kuantiti(indeks: int, langkah: int) -> void:
-	if bool(_keadaan_server.get("sedang_lebur", false)):
+	if bool(_keadaan_server.get("sedang", false)):
 		return
 	if not _klien_jadikan_aktif(indeks):
 		return
@@ -1170,7 +1176,7 @@ func _klien_ubah_kuantiti(indeks: int, langkah: int) -> void:
 	_hantar_tindakan({"aksi": "kuantiti"})
 
 func _klien_maks(indeks: int) -> void:
-	if bool(_keadaan_server.get("sedang_lebur", false)):
+	if bool(_keadaan_server.get("sedang", false)):
 		return
 	if not _klien_jadikan_aktif(indeks):
 		return
@@ -1183,7 +1189,7 @@ func _klien_craft(indeks: int) -> void:
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return
 	var niat: Dictionary = _niat_tempahan()
-	if bool(_keadaan_server.get("sedang_lebur", false)):
+	if bool(_keadaan_server.get("sedang", false)):
 		if indeks == _resipi_server and not bool(_keadaan_server.get("berhenti", false)):
 			_hantar_tindakan({"aksi": "cancel"})
 		return
@@ -1192,7 +1198,7 @@ func _klien_craft(indeks: int) -> void:
 	_hantar_tindakan({"aksi": "craft"})
 
 func _klien_cancel(indeks: int) -> void:
-	if not bool(_keadaan_server.get("sedang_lebur", false)):
+	if not bool(_keadaan_server.get("sedang", false)):
 		return
 	if indeks != _resipi_server:
 		return
@@ -1814,6 +1820,9 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 		if menu_ui.visible:
 			KunciMenuSentuh.kunci(menu_ui)
 			Sfx.mainkan("menu_relau", -7.0)
+			# Minta state terkini daripada server supaya paparan pertama betul.
+			if _rangkaian_klien() and bool(get_meta("server_spawned", false)):
+				_hantar_tindakan({"aksi": "sync"})
 			_kemas_kini_ui()
 	get_viewport().set_input_as_handled()
 
