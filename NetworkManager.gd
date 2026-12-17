@@ -99,6 +99,28 @@ var _menyambung := false
 ## Kadar masa smelter server (sama seperti MASA_LEBUR_SMELTER_KADAR dalam
 ## server/server.gd). Klien guna untuk gerakkan bar kemajuan antara mesej.
 const MASA_LEBUR_SMELTER_KADAR := 2.0
+## Had masa senyap (ms) sebelum klien anggap sambungan terputus (sama dengan
+## MASA_TIMEOUT_MS server: 15 saat). App di latar belakang tidak _process,
+## jadi semakan masa dibuat sebaik app kembali aktif.
+const MASA_TIMEOUT_KLIEN_MS := 15000
+## Selepas app kembali dari latar belakang, klien mesti terima sekurang-
+## kurangnya satu paket dalam tempoh ini (saat) atau dianggap terputus.
+const MASA_TUNGGU_RESUME := 2.0
+## Masa unix (saat) paket terakhir diterima dari server.
+var _masa_paket_terakhir := 0.0
+## Masa unix mula menunggu paket selepas app kembali dari latar belakang (-1 = tiada).
+var _masa_semak_resume := -1.0
+var _paket_selepas_resume := false
+
+func _ready() -> void:
+	# Kekal berjalan walaupun SceneTree dipause (menu simpan/peta).
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _notification(what: int) -> void:
+	# iOS/Android menghentikan app di latar belakang; WebSocket mungkin sudah
+	# ditutup atau digantung oleh sistem. Semak sebaik app kembali aktif.
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		_mula_semak_resume()
 
 func connect_server(url: String, email_pemain: String = "", nama_pemain: String = "") -> Error:
 	putuskan()
@@ -106,6 +128,9 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 	email = email_pemain.strip_edges()
 	nama = nama_sah(nama_pemain)
 	_menyambung = true
+	_masa_paket_terakhir = 0.0
+	_masa_semak_resume = -1.0
+	_paket_selepas_resume = false
 	socket = WebSocketPeer.new()
 	var ralat := socket.connect_to_url(url)
 	_sesi_sambungan += 1
@@ -141,7 +166,43 @@ func putuskan() -> void:
 	_menyambung = false
 	aktif = false
 	user_id = ""
+	_masa_paket_terakhir = 0.0
+	_masa_semak_resume = -1.0
+	_paket_selepas_resume = false
 	_kosongkan_state_sesi()
+
+## App kembali dari latar belakang: jika soket sudah tertutup, putus sekarang;
+## jika masih terbuka, tunggu paket pertama dalam MASA_TUNGGU_RESUME supaya
+## sambungan yang digantung sistem tidak kelihatan masih hidup.
+func _mula_semak_resume() -> void:
+	if socket == null or not is_ready:
+		return
+	socket.poll()
+	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		_putus_paksa("soket tertutup selepas latar belakang")
+		return
+	_masa_semak_resume = Time.get_unix_time_from_system()
+	_paket_selepas_resume = false
+
+## Tutup soket secara paksa dan maklumkan pemain sambungan terputus.
+func _putus_paksa(sebab: String) -> void:
+	var pernah_bersambung := is_ready
+	if socket != null:
+		var s := socket
+		socket = null
+		if s.get_ready_state() == WebSocketPeer.STATE_OPEN or s.get_ready_state() == WebSocketPeer.STATE_CONNECTING:
+			s.close()
+	is_ready = false
+	_menyambung = false
+	aktif = false
+	user_id = ""
+	_masa_paket_terakhir = 0.0
+	_masa_semak_resume = -1.0
+	_paket_selepas_resume = false
+	_kosongkan_state_sesi()
+	if pernah_bersambung:
+		print("[Network] Terputus (%s)" % sebab)
+		terputus.emit()
 
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
@@ -214,11 +275,14 @@ func _process(_delta):
 		if not is_ready:
 			is_ready = true
 			_menyambung = false
+			_masa_paket_terakhir = Time.get_unix_time_from_system()
 			print("[Network] READY")
 			# Hantar email dan nama pemain dahulu; server hanya hantar init selepas ini.
 			socket.send_text(JSON.stringify({"type": "join", "email": email, "name": nama}))
 			sambungan_berjaya.emit()
+		var ada_paket := false
 		while socket.get_available_packet_count() > 0:
+			ada_paket = true
 			var msg := socket.get_packet().get_string_from_utf8()
 			var data = JSON.parse_string(msg)
 			if typeof(data) != TYPE_DICTIONARY:
@@ -295,15 +359,31 @@ func _process(_delta):
 				var mesej := str(data.get("mesej", ""))
 				print("[Network] Ralat: ", mesej)
 				ralat_server.emit(mesej)
-	elif keadaan == WebSocketPeer.STATE_CLOSED:
+		if ada_paket:
+			_masa_paket_terakhir = Time.get_unix_time_from_system()
+			_paket_selepas_resume = true
+			_masa_semak_resume = -1.0
+		var sekarang := Time.get_unix_time_from_system()
+		if _masa_semak_resume >= 0.0 and not _paket_selepas_resume and sekarang - _masa_semak_resume >= MASA_TUNGGU_RESUME:
+			_putus_paksa("tiada respons selepas latar belakang")
+			return
+		if _masa_paket_terakhir > 0.0 and (sekarang - _masa_paket_terakhir) * 1000.0 > MASA_TIMEOUT_KLIEN_MS:
+			_putus_paksa("heartbeat timeout")
+			return
+	elif keadaan == WebSocketPeer.STATE_CLOSED or keadaan == WebSocketPeer.STATE_CLOSING:
 		var pernah_bersambung := is_ready
+		var sedang_menyambung := _menyambung
 		socket = null
 		is_ready = false
+		_menyambung = false
 		aktif = false
+		user_id = ""
+		_masa_paket_terakhir = 0.0
+		_masa_semak_resume = -1.0
+		_paket_selepas_resume = false
 		_kosongkan_state_sesi()
 		if pernah_bersambung:
 			print("[Network] Terputus")
 			terputus.emit()
-		elif _menyambung:
-			_menyambung = false
+		elif sedang_menyambung:
 			sambungan_gagal.emit()

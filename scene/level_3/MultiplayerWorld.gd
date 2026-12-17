@@ -2562,6 +2562,7 @@ func hantar_vital(aksi: Dictionary) -> bool:
 	return true
 
 func _on_terputus() -> void:
+	_tunjuk_notis_terputus()
 	_init_diterima = false
 	_pos_tersimpan_dipaka = false
 	_inventori_tersimpan_dipaka = false
@@ -2596,6 +2597,15 @@ func _on_terputus() -> void:
 		if kapal != null and is_instance_valid(kapal):
 			kapal.queue_free()
 	_kapal_jauh.clear()
+
+## Papar dialog "CONNECTION LOST" supaya pemain tahu sambungan sudah putus.
+## Satu dialog sahaja; guna gaya TemaPerabot yang sama dengan menu lain.
+func _tunjuk_notis_terputus() -> void:
+	if has_node("NotisTerputus"):
+		return
+	var lapis := CanvasLayer.new()
+	lapis.set_script(load("res://scene/ui/NotisTerputus.gd"))
+	add_child(lapis)
 
 func _bersihkan_state_server_klien() -> void:
 	# Buang plan hijau inverter/solar/smelter/charger yang mungkin tersangkut dari sesi/join lama.
