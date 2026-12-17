@@ -1223,6 +1223,8 @@ func _pakai_keadaan_server() -> void:
 	var jumlah: int = maxi(0, int(k.get("jumlah", 0)))
 	var selesai: int = maxi(0, int(k.get("unit_selesai", 0)))
 	var progres: float = clampf(float(k.get("progres", 0.0)), 0.0, 1.0)
+	if k.has("has_power") and "has_power" in self:
+		has_power = bool(k.get("has_power", true))
 	_resipi_server = resipi
 	_kuantiti_server = clampi(int(k.get("kuantiti", 1)), 1, 99)
 	_nombor_unit_server = int(k.get("nombor", 0))
@@ -1657,8 +1659,9 @@ func _ambil_hasil(indeks: int) -> void:
 # ==========================================================
 func set_power_status(status_elektrik: bool, pembekal: Node2D = null) -> void:
 	if _rangkaian_klien():
-		has_power = true
-		return
+		# Ikut kuasa sebenar dari PowerGrid klien (sama macam singleplayer),
+		# bukan paksa true. Server tetap autoriti craft.
+		pass
 	var pembekal_baru: Node2D = inverter_pembekal
 	if status_elektrik:
 		pembekal_baru = pembekal

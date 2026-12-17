@@ -82,6 +82,7 @@ var _id_musuh := 1
 var _smelter: Dictionary = {}
 var _masa_smelter := 0.0
 var _smelter_kotor := false
+var _masa_simpan_craft := 0.0
 var _masa_power := 0.0
 ## HP dan tenaga ikut email: {hp, max_hp, tenaga, max_energy, hantu, baki_rehat,
 ## cooldown_pulih} - nilai rasmi server, dimuat dari FAIL_VITAL.
@@ -244,6 +245,8 @@ func _process(delta: float) -> void:
 	_masa_power += delta
 	if _masa_power >= JARAK_POWER:
 		_masa_power = 0.0
+		if _dunia != null and is_instance_valid(_dunia):
+			PowerGrid.proses(_dunia.get_tree())
 		_hantar_power()
 
 	_masa_simpan += delta
@@ -820,6 +823,7 @@ func _buang_klien(id: int, sebab: String = "") -> void:
 		_simpan_lokasi()
 	if _vital_kotor:
 		_simpan_vital()
+	_simpan_smelter_pemain()
 
 ## Email klien yang sah, atau "" bila belum join / email tidak sah.
 func _email_klien(id: int) -> String:
@@ -1334,7 +1338,10 @@ func _muat_smelter_pemain() -> void:
 		if typeof(e.get("craft", null)) == TYPE_DICTIONARY:
 			for k in (e.get("craft", {}) as Dictionary).keys():
 				craft[k] = (e.get("craft", {}) as Dictionary)[k]
-		_smelter_pemain.append({"x": pos.x, "y": pos.y, "hp": hp_val, "craft": craft})
+		var entry := {"x": pos.x, "y": pos.y, "hp": hp_val, "craft": craft}
+		for k in craft.keys():
+			entry[k] = craft[k]
+		_smelter_pemain.append(entry)
 		if scene == null or induk == null:
 			continue
 		var smelter := scene.instantiate() as Node2D
@@ -1366,8 +1373,8 @@ func _simpan_smelter_pemain() -> void:
 			if typeof(se) != TYPE_DICTIONARY:
 				continue
 			if Vector2(float(se.get("x", 0.0)), float(se.get("y", 0.0))).distance_to((n as Node2D).global_position) <= 8.0:
-				if typeof(se.get("craft", null)) == TYPE_DICTIONARY:
-					craft = (se.get("craft", {}) as Dictionary).duplicate(true)
+				_smelter_pemain_bersihkan(se)
+				craft = (se.get("craft", _smelter_pemain_default()) as Dictionary).duplicate(true)
 				break
 		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val, "craft": craft})
 	var f := FileAccess.open(FAIL_SMELTER_PEMAIN, FileAccess.WRITE)
@@ -1435,10 +1442,17 @@ func _smelter_pemain_default() -> Dictionary:
 	return {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": []}
 
 func _smelter_pemain_bersihkan(s: Dictionary) -> void:
+	# Gabung craft nested -> top-level (untuk entry lama/baru dimuat).
+	if typeof(s.get("craft", null)) == TYPE_DICTIONARY:
+		for k in (s.get("craft", {}) as Dictionary).keys():
+			if not s.has(k) or (k == "hasil" and typeof(s.get(k, null)) != TYPE_ARRAY):
+				s[k] = (s.get("craft", {}) as Dictionary)[k]
 	var def := _smelter_pemain_default()
 	for k in def.keys():
 		if not s.has(k):
 			s[k] = def[k]
+	if not s.has("has_power"):
+		s["has_power"] = true
 	var r: int = _smelter_resipi_sah(int(s.get("resipi", 0)))
 	s["resipi"] = r
 	s["kuantiti"] = clampi(int(s.get("kuantiti", 1)), 1, 99)
@@ -1455,23 +1469,28 @@ func _smelter_pemain_bersihkan(s: Dictionary) -> void:
 			if typeof(e) != TYPE_DICTIONARY:
 				continue
 			var id := str(e.get("id", ""))
-			var k := int(e.get("kuantiti", 0))
-			if id == "" or id == "<null>" or k <= 0:
+			var k2 := int(e.get("kuantiti", 0))
+			if id == "" or id == "<null>" or k2 <= 0:
 				continue
 			var sedia := false
 			for g in hasil:
 				if str(g.get("id", "")) == id:
-					g["kuantiti"] = int(g.get("kuantiti", 0)) + k
+					g["kuantiti"] = int(g.get("kuantiti", 0)) + k2
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				hasil.append({"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k})
+				hasil.append({"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2})
 	s["hasil"] = hasil
 	if not bool(s.get("sedang", false)):
 		s["baki"] = 0
 		s["jumlah"] = 0
 		s["unit_selesai"] = 0
 		s["masa"] = 0.0
+	# Kekal selari nested craft untuk simpan/snapshot.
+	var craft := _smelter_pemain_default()
+	for k in craft.keys():
+		craft[k] = s.get(k, craft[k])
+	s["craft"] = craft
 
 func _smelter_pemain_data(s: Dictionary) -> Dictionary:
 	_smelter_pemain_bersihkan(s)
@@ -1484,6 +1503,7 @@ func _smelter_pemain_data(s: Dictionary) -> Dictionary:
 		"jumlah": int(s.get("jumlah", 0)),
 		"unit_selesai": int(s.get("unit_selesai", 0)),
 		"hasil": (s.get("hasil", []) as Array).duplicate(true),
+		"has_power": bool(s.get("has_power", true)),
 	}
 	var masa: float = clampf(float(s.get("masa", 0.0)), 0.0, MASA_LEBUR_SMELTER)
 	keadaan["progres"] = clampf(masa / MASA_LEBUR_SMELTER, 0.0, 1.0)
@@ -1511,12 +1531,45 @@ func _mula_unit_smelter_pemain(s: Dictionary) -> bool:
 	s["masa"] = 0.0
 	return true
 
+func _smelter_pemain_nod(s: Dictionary) -> Node2D:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return null
+	var pos := Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0)))
+	for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+			return n as Node2D
+	return null
+
+func _smelter_pemain_ada_kuasa(s: Dictionary) -> bool:
+	var nod := _smelter_pemain_nod(s)
+	if nod == null:
+		return true
+	if "has_power" in nod:
+		return bool(nod.has_power)
+	return true
+
 func _tick_smelter_pemain(delta: float) -> void:
+	if _dunia != null and is_instance_valid(_dunia):
+		PowerGrid.proses(_dunia.get_tree())
 	var ada_perubahan := false
+	var ada_sedang := false
 	for s in _smelter_pemain:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
 		_smelter_pemain_bersihkan(s)
+		if bool(s.get("sedang", false)) and not _smelter_pemain_ada_kuasa(s):
+			s["sedang"] = false
+			s["berhenti"] = false
+			s["baki"] = 0
+			s["jumlah"] = 0
+			s["unit_selesai"] = 0
+			s["masa"] = 0.0
+			ada_perubahan = true
+			continue
 		if not bool(s.get("sedang", false)):
 			continue
 		var resipi: Dictionary = SMELTER_RESIPI[_smelter_resipi_sah(int(s.get("resipi", 0)))]
@@ -1557,11 +1610,25 @@ func _tick_smelter_pemain(delta: float) -> void:
 			break
 		if bool(s.get("sedang", false)):
 			s["masa"] = clampf(masa_lalu, 0.0, MASA_LEBUR_SMELTER)
+			ada_sedang = true
 			# jangan siar setiap frame; snapshot/kesan berkala cukup
 		else:
 			s["masa"] = 0.0
-	if ada_perubahan:
+	for s in _smelter_pemain:
+		if typeof(s) == TYPE_DICTIONARY:
+			s["has_power"] = _smelter_pemain_ada_kuasa(s)
+			_smelter_pemain_bersihkan(s)
+	var perlu_simpan := ada_perubahan
+	if ada_sedang:
+		_masa_simpan_craft += delta
+		if _masa_simpan_craft >= 1.0:
+			_masa_simpan_craft = 0.0
+			perlu_simpan = true
+	else:
+		_masa_simpan_craft = 0.0
+	if perlu_simpan:
 		_simpan_smelter_pemain()
+	if ada_perubahan:
 		for s in _smelter_pemain:
 			if typeof(s) == TYPE_DICTIONARY:
 				_hantar_smelter_pemain_state(s)
@@ -1610,6 +1677,10 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 		if resipi != int(s.get("resipi", 0)):
 			s["resipi"] = resipi
 			s["kuantiti"] = 1
+		if not _smelter_pemain_ada_kuasa(s):
+			_simpan_smelter_pemain()
+			_hantar_smelter_pemain_state(s)
+			return
 		var minta: int = clampi(int(data.get("kuantiti", s.get("kuantiti", 1))), 1, 99)
 		s["kuantiti"] = minta
 		var r: Dictionary = SMELTER_RESIPI[resipi]
