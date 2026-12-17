@@ -13,6 +13,7 @@ const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider
 const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
 const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const FISH_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
+const MAYAT_GALAXY_SCENE := preload("res://scene/Mob/MayatGalaxyFish.tscn")
 const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
 const PUTTER_SCENE := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
 const DRONE_BULLET_SCENES := [
@@ -58,6 +59,10 @@ var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
 var _peluru_dron: Dictionary = {} # pid -> Node2D (peluru visual dikawal server)
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
+var _musuh_aktif: Dictionary = {} # id_server -> true (ada dalam snapshot terkini)
+var _musuh_mati: Dictionary = {} # id_server -> {selesai: bool} (ikan main animasi mati)
+var _ikan_mati_tertunda: Dictionary = {} # id_server -> data peristiwa mula mati
+var _mayat_server: Dictionary = {} # id_mayat_server -> Node2D cermin mayat
 var _bekas_musuh: Node2D = null
 var _meteorit: Dictionary = {} # id_server -> Node2D
 var _meteorit_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
@@ -143,6 +148,7 @@ func _physics_process(delta: float) -> void:
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
 	_gerakkan_musuh(delta)
+	_kemas_kini_musuh_mati()
 	_kemas_kini_kesan_meteorit(delta)
 	_kemas_kini_semua_label_nama()
 
@@ -677,6 +683,10 @@ func _on_musuh_update(data: Dictionary) -> void:
 		if id == "0" or wujud.has(id):
 			continue
 		wujud[id] = true
+		# Ikan yang sedang main animasi mati: jangan tulis semula posisi/HP
+		# daripada snapshot; animasi tempatan yang dikawal peristiwa server.
+		if _musuh_mati.has(id):
+			continue
 		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 		var rot := float(item.get("rot", 0.0))
 		var hp := int(item.get("hp", 1))
@@ -685,10 +695,20 @@ func _on_musuh_update(data: Dictionary) -> void:
 			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp)
 		else:
 			_kemas_kini_musuh(_musuh[id], hp)
+		# Peristiwa mula mati yang tiba sebelum cermin ikan wujud: main sekarang.
+		if _musuh.has(id) and _ikan_mati_tertunda.has(id):
+			var data_tertunda: Dictionary = _ikan_mati_tertunda[id]
+			_ikan_mati_tertunda.erase(id)
+			_main_kesan_ikan_mati_mula(data_tertunda)
+	_musuh_aktif = wujud
 	# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
+	# Ikan yang sedang beranimasi dibuang selepas animasinya selesai.
 	for id in _musuh.keys():
-		if not wujud.has(id):
-			_buang_musuh(id)
+		if wujud.has(id):
+			continue
+		if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
+			continue
+		_buang_musuh(id)
 
 
 func _scene_drone(index: int) -> PackedScene:
@@ -827,6 +847,9 @@ func _gerakkan_musuh(delta: float) -> void:
 		var nod = _musuh.get(id)
 		if nod == null or not is_instance_valid(nod):
 			continue
+		# Animasi mati ikan mengurus posisinya sendiri.
+		if _musuh_mati.has(id):
+			continue
 		var sasaran: Dictionary = _musuh_sasaran.get(id, {})
 		if sasaran.is_empty():
 			continue
@@ -840,6 +863,107 @@ func _buang_musuh(id: String) -> void:
 		nod.queue_free()
 	_musuh.erase(id)
 	_musuh_sasaran.erase(id)
+	_musuh_mati.erase(id)
+
+## Peristiwa mula mati ikan daripada server: main animasi mati tempatan yang
+## sama seperti singleplayer, tanpa spawn mayat dan tanpa ubah HP.
+func _main_kesan_ikan_mati_mula(data: Dictionary) -> void:
+	var id := str(int(data.get("id", 0)))
+	if id == "0" or _musuh_mati.has(id):
+		return
+	var nod = _musuh.get(id)
+	if nod == null or not is_instance_valid(nod):
+		_ikan_mati_tertunda[id] = data
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rot := float(data.get("rot", 0.0))
+	var arah := Vector2(float(data.get("arah_x", 1.0)), float(data.get("arah_y", 0.0)))
+	_musuh_mati[id] = {"selesai": false}
+	var hc = nod.get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("mainkan_animasi_mati_klien"):
+		hc.call("mainkan_animasi_mati_klien", pos, rot, arah)
+	else:
+		nod.set_meta("mati_klien_selesai", true)
+
+## Semak ikan yang sedang beranimasi mati: tandakan selesai dan buang cermin
+## selepas server mengecualikannya daripada snapshot.
+func _kemas_kini_musuh_mati() -> void:
+	for id in _musuh_mati.keys():
+		var id_s := str(id)
+		var nod = _musuh.get(id_s)
+		if nod == null or not is_instance_valid(nod):
+			_buang_musuh(id_s)
+			continue
+		if not bool(_musuh_mati[id_s].get("selesai", false)) and bool(nod.get_meta("mati_klien_selesai", false)):
+			_musuh_mati[id_s]["selesai"] = true
+		if bool(_musuh_mati[id_s].get("selesai", false)) and not _musuh_aktif.has(id_s):
+			_buang_musuh(id_s)
+
+## Peristiwa mayat GalaxyFish baharu daripada server.
+func _main_kesan_mayat_muncul(data: Dictionary) -> void:
+	var id := str(int(data.get("id", 0)))
+	if id == "0" or (_mayat_server.has(id) and is_instance_valid(_mayat_server[id])):
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rot := float(data.get("rot", 0.0))
+	_spawn_mayat_server(id, pos, rot, int(data.get("jumlah_harvest", 0)))
+
+## Cermin mayat GalaxyFish milik server: rupa, posisi, rotasi dan apungan
+## sama, tetapi tidak boleh di-harvest tempatan.
+func _spawn_mayat_server(id: String, pos: Vector2, rot: float, jumlah_harvest: int = 0) -> void:
+	if _mayat_server.has(id) and is_instance_valid(_mayat_server[id]):
+		return
+	var mayat := MAYAT_GALAXY_SCENE.instantiate() as Node2D
+	if mayat == null:
+		return
+	mayat.name = "MayatServer_%s" % id
+	mayat.set_meta("dari_server", true)
+	mayat.set_meta("id_mayat_server", id)
+	if jumlah_harvest > 0 and mayat.get("jumlah_harvest") != null:
+		mayat.set("jumlah_harvest", jumlah_harvest)
+	var ysort := get_parent().get_node_or_null("Y_Sort_Container")
+	if ysort == null:
+		ysort = get_parent()
+	ysort.add_child(mayat)
+	mayat.global_position = pos
+	mayat.global_rotation = rot
+	# Salinan visual sahaja: kelompok Mayat dan pengesan dimatikan supaya
+	# gerudi/pemain tidak boleh harvest mayat ini secara tempatan.
+	if mayat.is_in_group("Mayat"):
+		mayat.remove_from_group("Mayat")
+	if mayat is Area2D:
+		mayat.set_deferred("monitoring", false)
+		mayat.set_deferred("monitorable", false)
+		(mayat as Area2D).collision_layer = 0
+		(mayat as Area2D).collision_mask = 0
+	mayat.set_process(false)
+	mayat.set_physics_process(false)
+	_mayat_server[id] = mayat
+
+func _buang_mayat_server(id: String) -> void:
+	var nod = _mayat_server.get(id)
+	if nod != null and is_instance_valid(nod):
+		nod.queue_free()
+	_mayat_server.erase(id)
+
+## Segerakkan senarai mayat daripada snapshot dunia server (join lewat /
+## reconnect / buang mayat yang sudah tiada). Elak pendua ikut id.
+func _segerakkan_mayat(senarai: Array) -> void:
+	var wujud := {}
+	for item in senarai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var id := str(int(item.get("id", 0)))
+		if id == "0" or wujud.has(id):
+			continue
+		wujud[id] = true
+		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		var rot := float(item.get("rot", 0.0))
+		if not _mayat_server.has(id) or not is_instance_valid(_mayat_server[id]):
+			_spawn_mayat_server(id, pos, rot, int(item.get("jumlah_harvest", 0)))
+	for id in _mayat_server.keys():
+		if not wujud.has(id):
+			_buang_mayat_server(str(id))
 
 ## Cermin kapal lombong pemain jauh: kapal muncul bila alat lombong hidup
 ## (pemain sedang memandu kapal), dan hilang bila pemain berhenti melombong.
@@ -883,6 +1007,12 @@ func _on_kesan_update(data: Dictionary) -> void:
 	var jenis := str(data.get("kesan", ""))
 	if jenis == "lombong":
 		_main_kesan_lombong(data)
+		return
+	if jenis == "ikan_mati_mula":
+		_main_kesan_ikan_mati_mula(data)
+		return
+	if jenis == "mayat_muncul":
+		_main_kesan_mayat_muncul(data)
 		return
 	if jenis == "drone_shot":
 		_main_kesan_drone_shot(data)
@@ -1800,6 +1930,8 @@ func _buang_pemain_jauh(id: String) -> void:
 	_kapal_jauh.erase(id)
 
 func _on_dunia_update(data: Dictionary) -> void:
+	if data.has("mayat") and typeof(data["mayat"]) == TYPE_ARRAY:
+		_segerakkan_mayat(data["mayat"])
 	var senarai = data.get("meteorit", [])
 	if typeof(senarai) != TYPE_ARRAY:
 		return
@@ -2162,6 +2294,12 @@ func _on_terputus() -> void:
 		_buang_meteorit(id)
 	for id in _musuh.keys():
 		_buang_musuh(id)
+	for id in _mayat_server.keys():
+		_buang_mayat_server(str(id))
+	_mayat_server.clear()
+	_musuh_mati.clear()
+	_musuh_aktif.clear()
+	_ikan_mati_tertunda.clear()
 	_bergerak_jauh.clear()
 	_pos_terakhir_jauh.clear()
 	_nama_pemain.clear()

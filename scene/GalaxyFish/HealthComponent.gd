@@ -47,6 +47,13 @@ func play_death_sequence() -> void:
 	var arah: Vector2 = parent_fish.move_direction
 	if arah == Vector2.ZERO:
 		arah = Vector2.RIGHT
+	# Simpan parameter animasi supaya server boleh siarkan nilai awal yang
+	# sama tepat kepada klien (posisi, rotasi dan arah renang terakhir).
+	parent_fish.set_meta("mati_anim", {
+		"pos_awal": parent_fish.global_position,
+		"rot_awal": rotasi_awal,
+		"arah": arah,
+	})
 	var posisi_akhir: Vector2 = parent_fish.global_position + arah.normalized() * 16.0
 	# Golek ikut arah badan supaya pusingan nampak natural, bukan selalu ke kanan.
 	var arah_golek: float = 1.0 if arah.x >= 0.0 else -1.0
@@ -86,6 +93,55 @@ func play_death_sequence() -> void:
 	parent_fish.queue_free()
 
 
+# Animasi mati untuk cermin klien (ikan dari_server). Visual dan masanya sama
+# dengan play_death_sequence(), tetapi tiada spawn mayat dan tiada ubah HP.
+# Nod dibiarkan hidup sehingga server buang ikan daripada snapshot.
+func mainkan_animasi_mati_klien(pos_awal: Vector2, rotasi_awal: float, arah: Vector2) -> void:
+	parent_fish.is_dying = true
+	parent_fish.global_position = pos_awal
+	parent_fish.global_rotation = rotasi_awal
+	Sfx.mainkan_di("letupan", parent_fish.global_position, -10.0, 1.15)
+
+	if parent_fish.has_node("DetectionArea"):
+		var area = parent_fish.get_node("DetectionArea")
+		area.set_deferred("monitoring", false)
+		area.set_deferred("monitorable", false)
+
+	var sprite: Sprite2D = parent_fish.sprite
+	if arah == Vector2.ZERO:
+		arah = Vector2.RIGHT
+	var posisi_akhir: Vector2 = parent_fish.global_position + arah.normalized() * 16.0
+	var arah_golek: float = 1.0 if arah.x >= 0.0 else -1.0
+
+	_bunga_mati()
+
+	if sprite:
+		var kilat := create_tween()
+		kilat.tween_property(sprite, "modulate", Color(2.4, 2.4, 2.4, 1.0), 0.06)
+		kilat.tween_property(sprite, "modulate", Color(0.85, 0.9, 0.85, 1.0), 0.24)
+
+		var mati := create_tween().set_parallel(true)
+		mati.tween_property(sprite, "scale:x", -absf(sprite.scale.x), 0.5) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		mati.tween_property(parent_fish, "rotation", rotasi_awal + 0.12 * arah_golek, 0.9) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		mati.tween_property(parent_fish, "global_position", posisi_akhir, 0.9) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+	await get_tree().create_timer(0.9).timeout
+
+	if not is_instance_valid(parent_fish):
+		return
+
+	# Klien tidak spawn mayat sendiri; server yang spawn dan siarkan mayat.
+	if sprite:
+		var pudar := create_tween()
+		pudar.tween_property(sprite, "modulate:a", 0.0, 0.3)
+	await get_tree().create_timer(0.3).timeout
+	if is_instance_valid(parent_fish):
+		parent_fish.set_meta("mati_klien_selesai", true)
+
+
 # Spawn mayat di posisi dan orientasi terakhir ikan. Jumlah harvest diset
 # sebelum mayat masuk pokok supaya _ready mayat terus membaca nilai yang betul.
 func tinggal_mayat() -> void:
@@ -101,6 +157,9 @@ func tinggal_mayat() -> void:
 		(mayat as Node2D).global_position = parent_fish.global_position
 		# Mayat kekal pada orientasi terakhir ikan sebelum mati.
 		(mayat as Node2D).global_rotation = parent_fish.global_rotation
+		# Simpan posisi/rotasi asas untuk apungan yang sama di semua klien.
+		mayat.set_meta("posisi_asas", (mayat as Node2D).global_position)
+		mayat.set_meta("rotasi_asas", (mayat as Node2D).global_rotation)
 
 
 # Serpihan tenaga kecil yang keluar bila ikan mati.

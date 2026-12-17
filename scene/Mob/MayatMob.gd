@@ -144,6 +144,9 @@ func _mula_apung() -> void:
 # Satu ketukan harvest: tolak baki, bunyikan ketukan lombong, dan jatuhkan
 # satu item daripada senarai drop mayat ke beg pemain.
 func harvest() -> void:
+	# Salinan klien (dari_server): server pemilik mayat, jangan harvest tempatan.
+	if get_meta("dari_server", false):
+		return
 	if _baki <= 0:
 		return
 	_baki -= 1
@@ -160,6 +163,8 @@ func harvest() -> void:
 ## harvest pemain, tetapi drop TIDAK dihantar ke InventoryManager pemain.
 ## Kapal memanggil ini lalu menyimpan item drop dalam inventori kapal sendiri.
 func harvest_untuk_kapal() -> void:
+	if get_meta("dari_server", false):
+		return
 	if _baki <= 0:
 		return
 	_baki -= 1
@@ -186,6 +191,8 @@ func _ketuk() -> void:
 
 
 func _on_objek_masuk(target: Node2D) -> void:
+	if get_meta("dari_server", false):
+		return
 	if not _ialah_pemain(target) or _pemain_di_dalam:
 		return
 	_pemain_di_dalam = true

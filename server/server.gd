@@ -88,6 +88,11 @@ var _masa_simpan := 0.0
 var _kotor := false
 var _masa_musuh := 0.0
 var _id_musuh := 1
+## Masa ikan yang sedang mati kekal dalam snapshot (sama dengan tempoh
+## play_death_sequence: 0.9 s animasi + 0.3 s pudar).
+const MASA_MATI_IKAN := 1.2
+var _id_mayat := 1
+var _mayat_diumumkan: Dictionary = {}
 # Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
 # sedang, berhenti, baki, jumlah, unit_selesai, masa, hasil: Array}
 var _smelter: Dictionary = {}
@@ -162,6 +167,8 @@ func _ready() -> void:
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
+	_kemas_kini_ikan_mati()
+	_kemas_kini_mayat_server()
 	while _tcp.is_connection_available():
 		var strim := _tcp.take_connection()
 		if strim == null:
@@ -644,7 +651,7 @@ func _data_dunia() -> Dictionary:
 						"rot": (m as Node2D).global_rotation,
 						"hp": int(hp_nilai) if hp_nilai != null else 10,
 					})
-	return {"type": "dunia", "seed": _seed_dunia, "meteorit": meteorit}
+	return {"type": "dunia", "seed": _seed_dunia, "meteorit": meteorit, "mayat": _senarai_mayat_server()}
 
 func _hantar_dunia() -> void:
 	var data := _data_dunia()
@@ -827,7 +834,11 @@ func _senarai_musuh() -> Array:
 			continue
 		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
 			continue
-		if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
+		var jenis := _jenis_musuh(nod)
+		# Ikan Galaxy yang sedang mati kekal dalam snapshot sehingga animasi
+		# mati habis supaya semua klien main animasi yang sama. Mob lain kekal
+		# seperti sebelum ini (dibuang sebaik sedang mati).
+		if (_benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying"))) and jenis != "fish":
 			continue
 		var hp_nilai = nod.get("hp")
 		if hp_nilai == null:
@@ -839,7 +850,6 @@ func _senarai_musuh() -> Array:
 		if not nod.has_meta("id_net"):
 			nod.set_meta("id_net", _id_musuh)
 			_id_musuh += 1
-		var jenis := _jenis_musuh(nod)
 		var n: Node2D = nod
 		senarai.append({
 			"id": int(nod.get_meta("id_net")),
@@ -881,6 +891,112 @@ func _hantar_musuh() -> void:
 	for id in _klien.keys():
 		if _klien[id]["siap"]:
 			_hantar(id, data)
+
+## Siar satu mesej kesan kepada semua klien yang sudah siap.
+func _siar_kesan(data: Dictionary) -> void:
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
+## Ikan Galaxy yang mula mati: siar peristiwa mula mati sekali kepada semua
+## klien dengan posisi, rotasi dan arah renang terakhir yang sama dengan
+## animasi server. Server sendiri terus jalankan play_death_sequence().
+func _kemas_kini_ikan_mati() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	for nod in get_tree().get_nodes_in_group("enemy"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod != _dunia and not _dunia.is_ancestor_of(nod):
+			continue
+		if _jenis_musuh(nod) != "fish":
+			continue
+		if not _benar(nod.get("is_dying")):
+			continue
+		if nod.has_meta("mati_event_dihantar"):
+			continue
+		nod.set_meta("mati_event_dihantar", true)
+		if not nod.has_meta("id_net"):
+			nod.set_meta("id_net", _id_musuh)
+			_id_musuh += 1
+		var id := int(nod.get_meta("id_net"))
+		var pos: Vector2 = nod.global_position
+		var rot: float = nod.global_rotation
+		var arah := Vector2.RIGHT
+		var anim = nod.get_meta("mati_anim", {})
+		if typeof(anim) == TYPE_DICTIONARY:
+			if anim.has("pos_awal"):
+				pos = anim["pos_awal"]
+			if anim.has("rot_awal"):
+				rot = float(anim["rot_awal"])
+			if anim.has("arah") and anim["arah"] is Vector2:
+				arah = anim["arah"]
+		var max_hp := 5
+		var hc := nod.get_node_or_null("HealthComponent")
+		if hc != null and "max_hp" in hc:
+			max_hp = int(hc.get("max_hp"))
+		_siar_kesan({
+			"type": "kesan", "kesan": "ikan_mati_mula",
+			"id": id, "x": pos.x, "y": pos.y, "rot": rot,
+			"arah_x": arah.x, "arah_y": arah.y, "max_hp": max_hp,
+		})
+
+func _ialah_mayat_galaxy(nod: Node) -> bool:
+	return str(nod.scene_file_path).contains("MayatGalaxyFish")
+
+func _pastikan_id_mayat(nod: Node2D) -> int:
+	if not nod.has_meta("id_mayat"):
+		nod.set_meta("id_mayat", _id_mayat)
+		_id_mayat += 1
+		nod.set_meta("milik_server", true)
+	return int(nod.get_meta("id_mayat"))
+
+## Mayat GalaxyFish yang dimiliki server dan masih ada di dunia (untuk klien
+## yang join lewat atau reconnect).
+func _senarai_mayat_server() -> Array:
+	var senarai: Array = []
+	if _dunia == null or not is_instance_valid(_dunia):
+		return senarai
+	for nod in get_tree().get_nodes_in_group("Mayat"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod != _dunia and not _dunia.is_ancestor_of(nod):
+			continue
+		if not _ialah_mayat_galaxy(nod):
+			continue
+		var n2: Node2D = nod
+		var id := _pastikan_id_mayat(n2)
+		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
+		var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
+		senarai.append({
+			"id": id, "x": pos.x, "y": pos.y, "rot": rot,
+			"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
+		})
+	return senarai
+
+## Siar mayat baharu yang sudah muncul di server kepada semua klien.
+func _kemas_kini_mayat_server() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	for nod in get_tree().get_nodes_in_group("Mayat"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod != _dunia and not _dunia.is_ancestor_of(nod):
+			continue
+		if not _ialah_mayat_galaxy(nod):
+			continue
+		var n2: Node2D = nod
+		var id := _pastikan_id_mayat(n2)
+		if _mayat_diumumkan.has(id):
+			continue
+		_mayat_diumumkan[id] = true
+		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
+		var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
+		_siar_kesan({
+			"type": "kesan", "kesan": "mayat_muncul",
+			"id": id, "x": pos.x, "y": pos.y, "rot": rot,
+			"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
+		})
 
 # ==========================================================
 # DRONE (server-authoritative)
