@@ -370,6 +370,8 @@ func _serang_nod(nod: Node) -> void:
 	var charger_mp := nod.is_in_group("StesenCas") and bool(nod.get_meta("server_spawned", false))
 	# Smelter/fabricator pemain: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
 	var smelter_mp := nod.is_in_group("Smelter") and bool(nod.get_meta("server_spawned", false))
+	# Storage dikongsi: kerosakan dan kemusnahan disegerakkan server-authoritative.
+	var storage_mp := nod.is_in_group("Storage") and bool(nod.get_meta("server_spawned", false))
 	var maks: int = maxi(1, int(nod.get_meta("hp_sasaran_maks", hp_perabot)))
 	var baki: int = int(nod.get_meta("hp_serangan", maks)) - 1
 	if baki <= 0:
@@ -396,6 +398,10 @@ func _serang_nod(nod: Node) -> void:
 			var ss := get_node_or_null("/root/Server")
 			if ss != null and ss.has_method("_smelter_hancur_server"):
 				ss.call("_smelter_hancur_server", (nod as Node2D).global_position)
+		if storage_mp and NetworkManager.mod_server:
+			var st := get_node_or_null("/root/Server")
+			if st != null and st.has_method("_storage_hancur_server"):
+				st.call("_storage_hancur_server", (nod as Node2D).global_position)
 		if not nod.is_queued_for_deletion():
 			nod.queue_free()
 		return
@@ -426,3 +432,7 @@ func _serang_nod(nod: Node) -> void:
 		var ss2 := get_node_or_null("/root/Server")
 		if ss2 != null and ss2.has_method("_smelter_set_hp"):
 			ss2.call("_smelter_set_hp", (nod as Node2D).global_position, baki)
+	if storage_mp and NetworkManager.mod_server:
+		var st2 := get_node_or_null("/root/Server")
+		if st2 != null and st2.has_method("_storage_set_hp"):
+			st2.call("_storage_set_hp", (nod as Node2D).global_position, baki)

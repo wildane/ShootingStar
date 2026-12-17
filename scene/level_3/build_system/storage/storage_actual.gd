@@ -130,6 +130,7 @@ var _tanda_data: Array = []
 
 func _ready() -> void:
 	add_to_group("Furniture")
+	add_to_group("Storage")
 
 	if area_penderia:
 		area_penderia.input_pickable = true
@@ -655,6 +656,31 @@ func _kosongkan_keterangan() -> void:
 		label_butiran.text = ""
 
 # ==========================================================
+# 🌐 MULTIPLAYER (server-authoritative)
+# ==========================================================
+# Peti dalam multiplayer dimiliki server: papar kandungan yang dihantar server,
+# dan hantar tindakan pindah barang kepada server untuk disahkan.
+func _pelanggan_multiplayer() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false))
+
+func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int) -> void:
+	if id_barang.is_empty():
+		return
+	NetworkManager.send({
+		"type": "storage_aksi",
+		"x": global_position.x,
+		"y": global_position.y,
+		"aksi": aksi,
+		"id": id_barang,
+		"jumlah": jumlah,
+	})
+
+# Terapkan kandungan peti rasmi daripada server (mesej kesan storage_state).
+func pakai_keadaan_storan(senarai_mentah) -> void:
+	var senarai: Array = senarai_mentah if typeof(senarai_mentah) == TYPE_ARRAY else []
+	pakai_data_simpanan_tambahan({"simpanan_storan": senarai})
+
+# ==========================================================
 # 🔗 API BAHAN UNTUK SISTEM BINA / BAIKI / CRAFT
 # ==========================================================
 # Bilangan satu jenis bahan yang ada dalam peti.
@@ -698,7 +724,13 @@ func _cari_entri(id: String):
 func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
-	if inv == null or id.is_empty():
+	if id.is_empty():
+		return
+	# Multiplayer: peti milik server. Hantar permintaan dan tunggu state rasmi.
+	if _pelanggan_multiplayer():
+		_hantar_aksi_storan("ambil" if dari_simpanan else "simpan", id, 1)
+		return
+	if inv == null:
 		return
 
 	_dalam_pindah = true
@@ -743,7 +775,13 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 # menyimpan salinan.
 func _simpan(id: String) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
-	if inv == null or id.is_empty():
+	if id.is_empty():
+		return
+	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
+	if _pelanggan_multiplayer():
+		_hantar_aksi_storan("simpan", id, -1)
+		return
+	if inv == null:
 		return
 	var ada: int = int(inv.bilangan_item(id))
 	if ada <= 0:
@@ -781,6 +819,12 @@ func _simpan(id: String) -> void:
 # Ambil semula SEMUA kepingan satu jenis barang dari peti ke beg (seret stack).
 func _ambil(id: String) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
+	if id.is_empty():
+		return
+	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
+	if _pelanggan_multiplayer():
+		_hantar_aksi_storan("ambil", id, -1)
+		return
 	if inv == null:
 		return
 	var entri = _cari_entri(id)
@@ -1008,12 +1052,25 @@ func _on_butang_tutup_pressed():
 # 🔨 ROBOOH
 # ==========================================================
 # Kos bina sebenar (dipaparkan dalam kad rancangan dan dipulangkan semasa
-# Demolish): 4 Steel + 2 Basic Iron Ore.
-func kos_bina() -> Array:
+# Demolish): 4 Steel + 2 Basic Iron Ore. Sumber tunggal: server multiplayer
+# juga guna fungsi statik ini.
+static func kos_bina_data() -> Array:
 	return [
-		{"id": "item_0009", "nama": "Steel", "ikon": load("res://scene/Item/0009Steel/Image_steel.png"), "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "diperlukan": 4},
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 2},
+		{"id": "item_0009", "nama": "Steel", "ikon_path": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "jumlah": 4},
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 2},
 	]
+
+func kos_bina() -> Array:
+	var hasil: Array = []
+	for d in kos_bina_data():
+		hasil.append({
+			"id": str(d["id"]),
+			"nama": str(d["nama"]),
+			"ikon": load(str(d["ikon_path"])),
+			"scene_path": str(d["scene_path"]),
+			"diperlukan": int(d["jumlah"]),
+		})
+	return hasil
 
 func _on_butang_demolish_pressed() -> void:
 	# Amaran jelas: barang di dalam peti hilang bila peti dirobohkan.
@@ -1023,6 +1080,12 @@ func _on_butang_demolish_pressed() -> void:
 	DialogSahkan.tanya(self, "DEMOLISH", mesej, "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
+	# Multiplayer: hantar permintaan demolish ke server; server yang sahkan.
+	if NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false)):
+		NetworkManager.send({"type": "storage_demolish", "x": global_position.x, "y": global_position.y})
+		if menu_ui:
+			menu_ui.hide()
+		return
 	# Peti yang rosak dirobohkan tanpa pulangan bahan bina (sama macam
 	# perabot lain). Kandungannya sengaja dibuang: ia hilang bersama peti.
 	if not REPAIR.rosak(self):

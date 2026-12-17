@@ -44,6 +44,11 @@ static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF) -
 	var hasil: Array = []
 	if not is_instance_valid(sumber) or not (sumber is Node2D):
 		return hasil
+	# Multiplayer: Storage tidak boleh menjadi sumber bahan untuk craft, bina
+	# atau baiki. Pemain mesti keluarkan barang ke beg sendiri dahulu.
+	var nm = sumber.get_node_or_null("/root/NetworkManager")
+	if nm != null and (bool(nm.get("aktif")) or bool(nm.get("mod_server"))):
+		return hasil
 	var pokok := sumber.get_tree()
 	if pokok == null:
 		return hasil
