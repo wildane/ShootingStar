@@ -41,6 +41,9 @@ const MASA_KILAT_METEORIT := 0.09
 const JARAK_LABEL_NAMA := 6.0
 const SAIZ_FON_NAMA := 8
 const NAMA_MAKS := 16
+## Label nama mesti di atas plan/preview hijau perabot (z_index 100) dan
+## semua objek dunia lain, tetapi masih di bawah CanvasLayer UI.
+const Z_INDEX_LABEL_NAMA := 105
 ## Label nama: id pemain -> Label (id "" untuk pemain tempatan).
 var _label_nama: Dictionary = {}
 var _nama_pemain: Dictionary = {} # id -> nama (daripada server, atau nama bot)
@@ -203,7 +206,7 @@ func _dapat_label_nama(id: String) -> Label:
 		return lbl
 	var lbl_baru := Label.new()
 	lbl_baru.name = "LabelNama_%s" % (id if id != "" else "tempatan")
-	lbl_baru.z_index = 40
+	lbl_baru.z_index = Z_INDEX_LABEL_NAMA
 	# Label dalam Y_Sort_Container: saiz/posisi dikawal penuh oleh skrip ini,
 	# jadi tiada layout container yang menolak label ke tempat lain.
 	lbl_baru.top_level = true
