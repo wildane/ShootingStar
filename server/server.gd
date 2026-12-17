@@ -24,6 +24,7 @@ const FAIL_PLAN := "user://inverter_plan_state.json"
 const FAIL_SOLAR := "user://solar_state.json"
 const FAIL_SOLAR_PLAN := "user://solar_plan_state.json"
 const FAIL_SMELTER_PEMAIN := "user://smelter_pemain_state.json"
+const FAIL_SMELTER_PLAN := "user://smelter_plan_state.json"
 ## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
 ## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
 ## hanya hantar tindakan buang/pindah item.
@@ -133,6 +134,7 @@ func _ready() -> void:
 	_muat_solar()
 	_muat_solar_plan()
 	_muat_smelter_pemain()
+	_muat_smelter_plan()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
@@ -445,8 +447,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_solar_bina(id, data)
 		"solar_plan":
 			_solar_plan(id, data)
+		"smelter_plan":
+			_smelter_plan(id, data)
 		"solar_plan_hapus":
 			_solar_plan_hapus(id, data)
+		"smelter_plan_hapus":
+			_smelter_plan_hapus(id, data)
 		"solar_demolish":
 			_solar_demolish(id, data)
 		"solar_repair":
@@ -1341,6 +1347,52 @@ func _simpan_smelter_pemain() -> void:
 		return
 	f.store_string(JSON.stringify(senarai))
 	f.close()
+
+
+func _muat_smelter_plan() -> void:
+	_plan_smelter.clear()
+	if not FileAccess.file_exists(FAIL_SMELTER_PLAN):
+		return
+	var f := FileAccess.open(FAIL_SMELTER_PLAN, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for e in data:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		_plan_smelter.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0))})
+
+func _simpan_smelter_plan() -> void:
+	var f := FileAccess.open(FAIL_SMELTER_PLAN, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_plan_smelter))
+	f.close()
+
+func _smelter_plan(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for p in _plan_smelter:
+		if Vector2(float(p["x"]), float(p["y"])).distance_to(pos) <= 8.0:
+			return
+	_plan_smelter.append({"x": pos.x, "y": pos.y})
+	_simpan_smelter_plan()
+	for kid in _klien.keys():
+		_hantar(int(kid), {"type": "kesan", "kesan": "smelter_plan", "x": pos.x, "y": pos.y})
+
+func _smelter_plan_hapus(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var i := 0
+	while i < _plan_smelter.size():
+		if Vector2(float(_plan_smelter[i]["x"]), float(_plan_smelter[i]["y"])).distance_to(pos) <= 8.0:
+			_plan_smelter.remove_at(i)
+		else:
+			i += 1
+	_simpan_smelter_plan()
+	for kid in _klien.keys():
+		_hantar(int(kid), {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
 
 func _solar_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

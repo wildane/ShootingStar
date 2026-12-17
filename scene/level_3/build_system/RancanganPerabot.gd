@@ -136,6 +136,8 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 			NetworkManager.send({"type": "inverter_plan", "x": p.global_position.x, "y": p.global_position.y})
 		if laluan.contains("SolarModule"):
 			NetworkManager.send({"type": "solar_plan", "x": p.global_position.x, "y": p.global_position.y})
+		if laluan.contains("Smelter"):
+			NetworkManager.send({"type": "smelter_plan", "x": p.global_position.x, "y": p.global_position.y})
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -664,6 +666,8 @@ func _batal_rancangan() -> void:
 				NetworkManager.send({"type": "inverter_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("SolarModule"):
 				NetworkManager.send({"type": "solar_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
+			if laluan.contains("Smelter"):
+				NetworkManager.send({"type": "smelter_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 		p.remove_from_group(KUMPULAN_RANCANGAN)
 		p.queue_free()
 

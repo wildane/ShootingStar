@@ -843,6 +843,12 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "solar_plan_hapus":
 		_main_kesan_solar_plan_hapus(data)
 		return
+	if jenis == "smelter_plan":
+		_main_kesan_smelter_plan(data)
+		return
+	if jenis == "smelter_plan_hapus":
+		_main_kesan_smelter_plan_hapus(data)
+		return
 	if jenis == "inverter_hp":
 		_main_kesan_inverter_hp(data)
 		return
@@ -952,6 +958,41 @@ func _main_kesan_solar_plan_hapus(data: Dictionary) -> void:
 			continue
 		var lr := _laluan_rancangan(r)
 		if lr.contains("SolarModule") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+
+func _main_kesan_smelter_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			var lr := _laluan_rancangan(r)
+			if lr.contains("Smelter"):
+				return
+	var preview_scene := load("res://scene/level_3/build_system/smelter/Smelter_Preview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_smelter_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		var lr := _laluan_rancangan(r)
+		if lr.contains("Smelter") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			r.queue_free()
 
 func _main_kesan_solar_hapus(data: Dictionary) -> void:
@@ -1759,7 +1800,7 @@ func _bersihkan_state_server_klien() -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var laluan_r := _laluan_rancangan(r)
-		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule"):
+		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter"):
 			r.queue_free()
 	# Buang inverter/solar yang pernah dispawn oleh server (akan diganti oleh snapshot).
 	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
@@ -1821,6 +1862,12 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 			if typeof(_spl) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_solar_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
+	var plan_smelter_arr = data.get("plan_smelter", [])
+	if plan_smelter_arr is Array:
+		for _spl in plan_smelter_arr:
+			if typeof(_spl) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_smelter_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
 	var smelter_pemain_arr = data.get("smelter_pemain", [])
 	if smelter_pemain_arr is Array:
 		for _sm in smelter_pemain_arr:
