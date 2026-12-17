@@ -181,6 +181,7 @@ var _tekstur_steel: Texture2D = null
 
 func _ready() -> void:
 	add_to_group("Furniture")
+	add_to_group("Smelter")
 
 	if area_penderia:
 		area_penderia.input_pickable = true

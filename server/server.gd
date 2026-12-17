@@ -23,6 +23,7 @@ const FAIL_INVERTER := "user://inverter_state.json"
 const FAIL_PLAN := "user://inverter_plan_state.json"
 const FAIL_SOLAR := "user://solar_state.json"
 const FAIL_SOLAR_PLAN := "user://solar_plan_state.json"
+const FAIL_SMELTER_PEMAIN := "user://smelter_pemain_state.json"
 ## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
 ## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
 ## hanya hantar tindakan buang/pindah item.
@@ -67,6 +68,8 @@ var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, sce
 var _plan_inverter: Array = [] # Array of {x, y}
 var _solar: Array = [] # Array of {x, y}
 var _plan_solar: Array = [] # Array of {x, y}
+var _smelter_pemain: Array = [] # Array of {x, y} (state kosong buat masa ini)
+var _plan_smelter: Array = [] # Array of {x, y}
 var _inventori_kotor := false
 var _masa_simpan := 0.0
 var _kotor := false
@@ -129,6 +132,7 @@ func _ready() -> void:
 	_muat_plan()
 	_muat_solar()
 	_muat_solar_plan()
+	_muat_smelter_pemain()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
@@ -1292,6 +1296,52 @@ func _simpan_solar_plan() -> void:
 	f.store_string(JSON.stringify(_plan_solar))
 	f.close()
 
+func _muat_smelter_pemain() -> void:
+	_smelter_pemain.clear()
+	if not FileAccess.file_exists(FAIL_SMELTER_PEMAIN):
+		return
+	var f := FileAccess.open(FAIL_SMELTER_PEMAIN, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var scene := load("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn") as PackedScene
+	for e in data:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		_smelter_pemain.append({"x": pos.x, "y": pos.y})
+		if scene == null or induk == null:
+			continue
+		var smelter := scene.instantiate() as Node2D
+		induk.add_child(smelter)
+		smelter.global_position = pos
+		smelter.set_meta("server_spawned", true)
+	print("[Server] %d smelter pemain dimuatkan" % _smelter_pemain.size())
+
+func _simpan_smelter_pemain() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var senarai: Array = []
+	for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if n.is_queued_for_deletion():
+			continue
+		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
+	var f := FileAccess.open(FAIL_SMELTER_PEMAIN, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(senarai))
+	f.close()
+
 func _solar_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	for p in _plan_solar:
@@ -2035,7 +2085,17 @@ func _hantar_snapshot_binaan(id: int) -> void:
 		if typeof(p) != TYPE_DICTIONARY:
 			continue
 		plan_sol.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
-	_hantar(id, {"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol})
+	var smelter_pemain := []
+	for s in _smelter_pemain:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		smelter_pemain.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0))})
+	var plan_smelter := []
+	for p in _plan_smelter:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		plan_smelter.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
+	_hantar(id, {"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter})
 
 func _bilangan_jumlah(keadaan: Dictionary, id_item: String) -> int:
 	var jumlah := 0

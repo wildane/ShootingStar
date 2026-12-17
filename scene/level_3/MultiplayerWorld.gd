@@ -846,6 +846,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "inverter_hp":
 		_main_kesan_inverter_hp(data)
 		return
+	if jenis == "smelter_bina":
+		_main_kesan_smelter_bina(data)
+		return
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1774,6 +1777,14 @@ func _bersihkan_state_server_klien() -> void:
 			if pg != null:
 				pg.nyahdaftar_inverter(inv)
 			inv.queue_free()
+	# Buang smelter pemain yang pernah dispawn oleh server (akan diganti oleh snapshot).
+	for sm in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(sm) or not (sm is Node2D):
+			continue
+		if bool(sm.get_meta("server_spawned", false)):
+			if pg != null:
+				pg.nyahdaftar_perabot(sm)
+			sm.queue_free()
 	# Reset registry kuasa supaya nod lama tidak dikira.
 	if pg != null and pg.has_method("reset"):
 		pg.reset()
@@ -1810,6 +1821,33 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 			if typeof(_spl) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_solar_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
+	var smelter_pemain_arr = data.get("smelter_pemain", [])
+	if smelter_pemain_arr is Array:
+		for _sm in smelter_pemain_arr:
+			if typeof(_sm) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_smelter_bina({"x": float(_sm.get("x", 0.0)), "y": float(_sm.get("y", 0.0))})
+
+func _main_kesan_smelter_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	# Elak duplikasi (termasuk nod yang sedang queue_free).
+	for sm in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(sm) or not (sm is Node2D) or sm.is_queued_for_deletion():
+			continue
+		if not bool(sm.get_meta("server_spawned", false)):
+			continue
+		if (sm as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var smelter := scene.instantiate() as Node2D
+	induk.add_child(smelter)
+	smelter.global_position = pos
+	smelter.set_meta("server_spawned", true)
 
 func _laluan_rancangan(r: Node) -> String:
 	# RancanganPerabot (anak) tidak simpan laluan sebenar; ia ada pada preview (parent).
