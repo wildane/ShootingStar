@@ -576,9 +576,10 @@ func _dialog_tidak() -> void:
 	_id_sasaran = ""
 	_lapis_dialog.visible = false
 
-## Keluar dari multiplayer terus ke menu utama.
+## Keluar dari multiplayer: putuskan sambungan server, kemudian ke menu utama.
 func _ke_menu_utama() -> void:
 	get_tree().paused = false
+	NetworkManager.putuskan()
 	get_tree().change_scene_to_file("res://scene/main_menu/main_menu.tscn")
 
 func _tutup() -> void:
