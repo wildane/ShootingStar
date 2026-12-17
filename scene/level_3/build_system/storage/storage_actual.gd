@@ -920,12 +920,30 @@ func _muat_ikon(ikon_path: String, scene_path: String) -> Texture2D:
 # ==========================================================
 # 🧲 PENDERIA PEMAIN & MENU
 # ==========================================================
+## Hanya pemain TEMPATAN boleh buka/tutup menu dan menetapkan player_dekat.
+## Puppet pemain jauh (MultiplayerWorld set meta local=false dan id_jauh) dan
+## bot ialah CharacterBody2D juga; mereka tidak boleh sentuh menu pemain ini.
+func _pemain_tempatan(body: Node2D) -> bool:
+	if not (body is CharacterBody2D):
+		return false
+	if body.has_meta("dari_server") and bool(body.get_meta("dari_server", false)):
+		return false
+	if body.has_meta("id_jauh"):
+		return false
+	if body.get_meta("local", false):
+		return true
+	# Single player tiada meta local: pemain tunggal dalam kumpulan Player.
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p == body:
+			return true
+	return false
+
 func _on_body_entered(body: Node2D):
-	if body is CharacterBody2D:
+	if _pemain_tempatan(body):
 		player_dekat = true
 
 func _on_body_exited(body: Node2D):
-	if body is CharacterBody2D:
+	if _pemain_tempatan(body):
 		player_dekat = false
 		_selesai_seret()
 		if menu_ui: menu_ui.hide()
