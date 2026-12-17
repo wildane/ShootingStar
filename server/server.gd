@@ -456,6 +456,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_smelter_plan_hapus(id, data)
 		"smelter_bina":
 			_smelter_bina(id, data)
+		"smelter_demolish":
+			_smelter_demolish(id, data)
 		"solar_demolish":
 			_solar_demolish(id, data)
 		"solar_repair":
@@ -1467,6 +1469,53 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 		if _klien[cid].get("siap", false):
 			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y})
 			_hantar(cid, {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
+
+
+func _smelter_demolish(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var smelter: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				smelter = n
+				break
+	if smelter == null:
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((smelter as Node2D).global_position) > 200.0:
+			return
+	var damaged := RepairStrukturRef.rosak(smelter)
+	if not damaged:
+		var kos := SmelterActualRef.kos_bina_data()
+		for bahan in kos:
+			var item := {
+				"id": str(bahan.get("id", "")),
+				"nama": str(bahan.get("nama", "")),
+				"ikon_path": str(bahan.get("ikon_path", "")),
+				"scene_path": str(bahan.get("scene_path", "")),
+			}
+			_inventori_tambah(email, item, int(bahan.get("jumlah", 0)))
+	PowerGrid.nyahdaftar_perabot(smelter)
+	var spos := (smelter as Node2D).global_position
+	smelter.queue_free()
+	var i := 0
+	while i < _smelter_pemain.size():
+		if Vector2(float(_smelter_pemain[i]["x"]), float(_smelter_pemain[i]["y"])).distance_to(spos) <= 8.0:
+			_smelter_pemain.remove_at(i)
+		else:
+			i += 1
+	_simpan_smelter_pemain()
+	_hantar_inventori(id)
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "smelter_hapus", "x": spos.x, "y": spos.y, "rosak": damaged})
+	PowerGrid.tanda_kotor_semua("smelter_demolish")
 
 func _solar_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

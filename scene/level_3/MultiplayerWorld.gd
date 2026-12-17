@@ -855,6 +855,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "smelter_bina":
 		_main_kesan_smelter_bina(data)
 		return
+	if jenis == "smelter_hapus":
+		_main_kesan_smelter_hapus(data)
+		return
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1874,6 +1877,36 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 			if typeof(_sm) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_smelter_bina({"x": float(_sm.get("x", 0.0)), "y": float(_sm.get("y", 0.0))})
+
+func _main_kesan_smelter_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_perabot(s)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			var smelter_script = load("res://scene/level_3/build_system/smelter/smelter_actual.gd")
+			if bahan_script != null and smelter_script != null and smelter_script.has_method("kos_bina_data"):
+				var kos := []
+				for d in smelter_script.kos_bina_data():
+					var ikon = null
+					var ipath := str(d.get("ikon_path", ""))
+					if ipath != "":
+						ikon = load(ipath)
+					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
 
 func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
