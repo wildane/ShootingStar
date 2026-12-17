@@ -34,7 +34,8 @@ var cooldown_timer: float = 0.0
 
 func _ready():
 	add_to_group("Drone")
-	target_player = get_tree().get_first_node_in_group("Player")
+	if target_player == null:
+		target_player = get_tree().get_first_node_in_group("Player")
 
 func _physics_process(delta):
 	if not is_instance_valid(target_player):
@@ -83,15 +84,17 @@ func _physics_process(delta):
 		
 		# Tembak serta-merta bila detect musuh, walaupun masih bergerak ke orbit
 		# terdekat. Peluru dihalakan terus ke musuh dalam shoot_bullet().
-		if cooldown_timer <= 0:
-			shoot_bullet()
-			cooldown_timer = shoot_cooldown # Reset semula masa menunggu mengikut nilai Inspector
+		if not (has_meta("mp_remote") and get_meta("mp_remote")):
+			if cooldown_timer <= 0:
+				shoot_bullet()
+				cooldown_timer = shoot_cooldown # Reset semula masa menunggu mengikut nilai Inspector
 	else:
 		# Tiada sasaran: muncung ikut arah larian orbit
 		_putar_ke(arah_larian, delta)
 
 func _find_closest_enemy():
-	var all_enemies = get_tree().get_nodes_in_group("enemy")
+	var all_enemies: Array = get_tree().get_nodes_in_group("enemy")
+	all_enemies += get_tree().get_nodes_in_group("enemy_mp")
 	var closest_enemy: Node2D = null
 	var shortest_distance: float = detection_range
 
@@ -202,6 +205,24 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 	# Peluru ikut julat drone ini: hilang bila sampai detection_range
 	if "max_range" in bullet:
 		bullet.max_range = detection_range
+	# Multiplayer: damage server-authoritative; hantar permintaan tembakan.
+	var net = get_node_or_null("/root/NetworkManager")
+	if net != null and bool(net.get("aktif")) and is_instance_valid(sasaran) and sasaran.get_meta("dari_server", false):
+		var id_musuh := int(sasaran.get_meta("id_server", 0))
+		if id_musuh > 0:
+			var kos := kos_tenaga_tembakan
+			var dmg := 10.0
+			if "damage" in bullet:
+				dmg = float(bullet.damage)
+			net.call("send", {
+				"type": "drone_shot",
+				"id": id_musuh,
+				"dx": global_position.x,
+				"dy": global_position.y,
+				"cooldown": shoot_cooldown,
+				"range": detection_range,
+				"damage": dmg,
+			})
 	Sfx.mainkan_di("tembakan", global_position, -7.0)
 	_shake_drone_sprite()
 	return true

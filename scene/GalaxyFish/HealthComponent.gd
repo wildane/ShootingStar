@@ -72,9 +72,11 @@ func play_death_sequence() -> void:
 
 	await get_tree().create_timer(0.9).timeout
 
-	# Tinggalkan mayat: semua hasil ikan kini datang daripada harvest mayat,
-	# bukan drop terus semasa mati.
-	tinggal_mayat()
+	# Multiplayer: mayat/drop diurus server. Klien hanya buang visual.
+	if not (parent_fish != null and is_instance_valid(parent_fish) and parent_fish.get_meta("dari_server", false)):
+		# Tinggalkan mayat: semua hasil ikan kini datang daripada harvest mayat,
+		# bukan drop terus semasa mati.
+		tinggal_mayat()
 
 	# Silang-lindah lembut: ikan pudar sementara mayat muncul.
 	if sprite:

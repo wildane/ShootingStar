@@ -176,6 +176,8 @@ func _process(delta: float) -> void:
 			"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
 			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
 			"vital_masa": 0.0,
+			"drone": -1,
+			"drone_cooldown": 0.0,
 		}
 		print("[Server] Sambungan baharu id=%d" % id)
 
@@ -225,6 +227,7 @@ func _process(delta: float) -> void:
 					_hantar_world()
 					_hantar_smelter_kepada(id)
 					_hantar_power_kepada(id)
+					_hantar_semua_drone_state(id)
 					# State inverter/solar/plan tidak dihantar masa join; klien minta snapshot
 					# selepas level multiplayer siap (minta_snapshot_binaan).
 				var grid_init := _grid_nod()
@@ -450,7 +453,11 @@ func _mesej_masuk(id: int, teks: String) -> void:
 		"lombong":
 			_lombong_meteorit(id, int(data.get("id", 0)))
 		"musuh":
-			_lombong_musuh(id, int(data.get("id", 0)))
+			_lombong_musuh(id, int(data.get("id", 0)), float(data.get("damage", 1.0)))
+		"drone_toggle":
+			_drone_toggle(id, int(data.get("index", -1)))
+		"drone_shot":
+			_drone_shot(id, data)
 		"inventori_buang":
 			_inventori_buang(id, data)
 		"inventori_pindah":
@@ -834,19 +841,161 @@ func _hantar_musuh() -> void:
 		if _klien[id]["siap"]:
 			_hantar(id, data)
 
+# ==========================================================
+# DRONE (server-authoritative)
+# ==========================================================
+# Index ikut DroneDeployer: 0=Light,1=Medium,2=Heavy.
+const DRONE_JENIS := [
+	{"id_item": "drone_ringan", "cooldown": 0.35, "kos_tenaga": 0.2, "jarak": 150.0, "damage": 1.0},
+	{"id_item": "drone_sederhana", "cooldown": 1.4, "kos_tenaga": 0.2, "jarak": 150.0, "damage": 3.0},
+	{"id_item": "drone_berat", "cooldown": 3.0, "kos_tenaga": 0.2, "jarak": 150.0, "damage": 5.0},
+]
+
+func _drone_data(index: int) -> Dictionary:
+	if index < 0 or index >= DRONE_JENIS.size():
+		return {}
+	return DRONE_JENIS[index]
+
+func _hantar_drone_state(id_pemain: int, index: int) -> void:
+	var data := {"type": "drone_state", "id": str(id_pemain), "index": index}
+	for id_lain in _klien.keys():
+		if _klien[id_lain]["siap"]:
+			_hantar(id_lain, data)
+
+func _hantar_semua_drone_state(id_penerima: int) -> void:
+	for id_lain in _klien.keys():
+		if not _klien[id_lain]["siap"]:
+			continue
+		var idx := int(_klien[id_lain].get("drone", -1))
+		if idx < 0:
+			continue
+		_hantar(id_penerima, {"type": "drone_state", "id": str(id_lain), "index": idx})
+
+func _drone_toggle(id: int, index: int) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	# Toggle off bila index sama atau -1.
+	if index < 0 or int(klien.get("drone", -1)) == index:
+		klien["drone"] = -1
+		_hantar_drone_state(id, -1)
+		return
+	var d := _drone_data(index)
+	if d.is_empty():
+		_hantar(id, {"type": "ralat", "mesej": "Drone tidak sah"})
+		return
+	# Sahkan item dron ada dalam beg (sama seperti DroneDeployer).
+	var email := _email_klien(id)
+	if email == "" or _inventori_bilangan(email, str(d["id_item"])) <= 0:
+		_hantar(id, {"type": "ralat", "mesej": "Dron belum dibuat"})
+		_hantar_drone_state(id, -1)
+		return
+	# Tidak boleh aktif semasa pemain mati.
+	var v := _vital_email(email)
+	if bool(v.get("mati", false)):
+		_hantar_drone_state(id, -1)
+		return
+	klien["drone"] = index
+	_hantar_drone_state(id, index)
+
+func _cari_musuh_node(id_musuh: int) -> Node:
+	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
+		return null
+	for nod in _dunia.find_children("*", "", true, false):
+		if not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if int(nod.get_meta("id_net", 0)) == id_musuh:
+			return nod
+	return null
+
+func _drone_line_of_sight(jarak_asal: Vector2, musuh: Node2D) -> bool:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return false
+	var space: PhysicsDirectSpaceState2D = _dunia.get_world_2d().direct_space_state
+	var q: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(jarak_asal, musuh.global_position)
+	q.collision_mask = 2 | 8 | 1
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var hasil: Dictionary = space.intersect_ray(q)
+	if hasil.is_empty():
+		return true
+	var collider = hasil.get("collider", null)
+	if collider == musuh:
+		return true
+	if collider is Node and musuh.is_ancestor_of(collider):
+		return true
+	return false
+
+func _drone_shot(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	var index := int(klien.get("drone", -1))
+	var d := _drone_data(index)
+	if d.is_empty():
+		return
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var v := _vital_email(email)
+	if bool(v.get("mati", false)):
+		return
+	# Cooldown server (sama seperti Drone.gd shoot_cooldown).
+	var kini := Time.get_ticks_msec() / 1000.0
+	var sedia := float(klien.get("drone_cooldown", 0.0))
+	if kini < sedia:
+		return
+	var id_musuh := int(data.get("id_musuh", data.get("id", 0)))
+	var musuh := _cari_musuh_node(id_musuh)
+	if musuh == null or not (musuh is Node2D):
+		return
+	var musuh2d := musuh as Node2D
+	var pos_pemain: Vector2 = klien.get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(musuh2d.global_position) > float(d["jarak"]):
+		return
+	# Tenaga server (sama seperti guna_tembakan).
+	if float(v.get("tenaga", 0.0)) < float(d["kos_tenaga"]):
+		return
+	if not _drone_line_of_sight(pos_pemain, musuh2d):
+		return
+	# Lulus: set cooldown, apply damage. Tenaga sudah ditolak oleh mesej vital.
+	klien["drone_cooldown"] = kini + float(d["cooldown"])
+	# Damage seperti peluru dron.
+	if musuh.has_method("take_damage"):
+		musuh.call("take_damage", float(d["damage"]))
+	elif musuh.get_node_or_null("HealthComponent") != null:
+		var hc: Node = musuh.get_node("HealthComponent")
+		if hc.has_method("take_damage"):
+			hc.call("take_damage", float(d["damage"]))
+	# Siar peluru visual + kesan damage ke semua klien.
+	var pos_dron := Vector2(float(data.get("dx", pos_pemain.x)), float(data.get("dy", pos_pemain.y)))
+	var kesan := {
+		"type": "kesan", "kesan": "drone_shot",
+		"owner": str(id), "musuh": id_musuh,
+		"dx": pos_dron.x, "dy": pos_dron.y,
+		"mx": musuh2d.global_position.x, "my": musuh2d.global_position.y,
+		"index": index,
+	}
+	for id_lain in _klien.keys():
+		if _klien[id_lain]["siap"]:
+			_hantar(id_lain, kesan)
+
 ## Klien menembak musuh: server yang tentukan HP dan kematian.
-func _lombong_musuh(id_klien: int, id_musuh: int) -> void:
+func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return
+	damage = clampf(damage, 0.0, 20.0)
+	if damage <= 0.0:
+		damage = 1.0
 	for nod in _dunia.find_children("*", "", true, false):
 		if not is_instance_valid(nod) or nod.is_queued_for_deletion():
 			continue
 		if int(nod.get_meta("id_net", 0)) != id_musuh:
 			continue
 		if nod.has_method("take_damage"):
-			nod.call("take_damage", 1.0)
+			nod.call("take_damage", damage)
 		elif nod.get_node_or_null("HealthComponent") != null:
-			nod.get_node("HealthComponent").call("take_damage", 1.0)
+			nod.get_node("HealthComponent").call("take_damage", damage)
 		# Siar kesan lombong kepada klien lain supaya bunyi ketukan didengar.
 		var kesan := {"type": "kesan", "kesan": "lombong", "musuh": id_musuh}
 		for id_lain in _klien.keys():

@@ -443,6 +443,13 @@ func _tembak_lendir(player: Node2D) -> void:
 func take_damage(amount: float) -> void:
 	if sedang_mati:
 		return
+	# Multiplayer: server mob (cermin) mati tanpa side effect (mayat/threat).
+	if get_meta("dari_server", false):
+		hp -= int(amount)
+		if hp <= 0:
+			sedang_mati = true
+			queue_free()
+		return
 	hp -= int(amount)
 	print("HuskLurker: HP ", hp, "/", max_hp)
 

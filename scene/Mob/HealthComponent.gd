@@ -46,9 +46,12 @@ func play_death_sequence() -> void:
 		
 	await get_tree().create_timer(0.5).timeout
 	
-	if parent_fish.has_node("DropComponent"):
-		parent_fish.get_node("DropComponent").trigger_drop()
-	else:
-		print("Galaxy Fish Error: Node anak 'DropComponent' tidak dijumpai!")
+	# Multiplayer: drop/mayat diurus server. Klien hanya buang visual.
+	if parent_fish != null and is_instance_valid(parent_fish) and not parent_fish.get_meta("dari_server", false):
+		if parent_fish.has_node("DropComponent"):
+			parent_fish.get_node("DropComponent").trigger_drop()
+		else:
+			print("Galaxy Fish Error: Node anak 'DropComponent' tidak dijumpai!")
 		
-	parent_fish.queue_free()
+	if parent_fish != null and is_instance_valid(parent_fish):
+		parent_fish.queue_free()

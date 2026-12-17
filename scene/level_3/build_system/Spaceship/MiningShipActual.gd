@@ -1040,6 +1040,12 @@ func _mob_dalam_aoe() -> Array[Node2D]:
 ## Serang satu mob hidup dengan satu ketukan gerudi.
 func _serang_mob(mob: Node2D) -> void:
 	var damage: float = float(_kerosakan_mob_berkesan())
+	# Multiplayer: mob cermin milik server; hantar damage ke server.
+	if mob.get_meta("dari_server", false):
+		var id_musuh := int(mob.get_meta("id_server", 0))
+		if id_musuh > 0:
+			NetworkManager.send({"type": "musuh", "id": id_musuh, "damage": damage})
+		return
 	if mob.has_method("take_damage"):
 		mob.call("take_damage", damage)
 		return

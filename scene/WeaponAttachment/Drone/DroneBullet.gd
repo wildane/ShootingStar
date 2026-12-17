@@ -42,6 +42,12 @@ func _on_body_entered(object):
 	if object is Area2D and object.get_parent():
 		actual_enemy = object.get_parent()
 		
+	# Multiplayer: server mob (cermin) tidak menerima damage tempatan; damage
+	# sudah dipohon melalui drone_shot. Peluru hilang bila kena.
+	if actual_enemy.get_meta("dari_server", false):
+		queue_free()
+		return
+
 	if actual_enemy.is_in_group("enemy"):
 		# Mencarikan komponen nyawa yang telah diasingkan
 		var sumber_hp: Node = actual_enemy

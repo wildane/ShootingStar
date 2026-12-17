@@ -250,6 +250,16 @@ func _aktifkan(i: int) -> void:
 		_tunjuk_hint(_nama_jenis(i) + " has not been crafted yet")
 		return
 
+	# Multiplayer: server yang sahkan dan siar state dron.
+	var net = get_node_or_null("/root/NetworkManager")
+	if net != null and bool(net.get("aktif")):
+		active_index = i
+		_susun_tanda_aktif()
+		tutup_menu()
+		net.call("send", {"type": "drone_toggle", "index": i})
+		print("Dron aktif (rangkaian) slot ", i)
+		return
+
 	_kosongkan_drone()
 
 	var player := get_tree().get_first_node_in_group("Player")
@@ -269,6 +279,14 @@ func _aktifkan(i: int) -> void:
 
 
 func _matikan_drone() -> void:
+	var net = get_node_or_null("/root/NetworkManager")
+	if net != null and bool(net.get("aktif")):
+		active_index = -1
+		_kosongkan_drone()
+		_susun_tanda_aktif()
+		net.call("send", {"type": "drone_toggle", "index": -1})
+		print("Dron telah dipadam (OFF) (rangkaian)")
+		return
 	_kosongkan_drone()
 	active_index = -1
 	_susun_tanda_aktif()

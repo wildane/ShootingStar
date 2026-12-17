@@ -19,6 +19,7 @@ signal vital_update(vital)
 signal grid_update(data)
 signal power_update(data)
 signal ralat_server(mesej)
+signal drone_state_update(data)
 
 var socket: WebSocketPeer = null
 var user_id := ""
@@ -259,6 +260,8 @@ func _process(_delta):
 				snapshot_binaan_update.emit(data)
 			elif str(data.get("type", "")) == "musuh":
 				musuh_update.emit(data)
+			elif str(data.get("type", "")) == "drone_state":
+				drone_state_update.emit(data)
 			elif str(data.get("type", "")) == "drop":
 				drop_update.emit(data)
 			elif str(data.get("type", "")) == "inventori":

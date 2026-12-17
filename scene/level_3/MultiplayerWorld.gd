@@ -49,6 +49,8 @@ var _pos_terakhir_jauh: Dictionary = {} # id -> Vector2 (jejak kedudukan untuk g
 var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilombong
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _musuh: Dictionary = {} # id_server -> Node2D
+var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
+var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_musuh: Node2D = null
 var _meteorit: Dictionary = {} # id_server -> Node2D
@@ -72,6 +74,7 @@ func _ready() -> void:
 	NetworkManager.dunia_update.connect(_on_dunia_update)
 	NetworkManager.kesan_update.connect(_on_kesan_update)
 	NetworkManager.musuh_update.connect(_on_musuh_update)
+	NetworkManager.drone_state_update.connect(_on_drone_state_update)
 	NetworkManager.drop_update.connect(_on_drop_update)
 	NetworkManager.inventori_update.connect(_on_inventori_update)
 	NetworkManager.smelter_update.connect(_on_smelter_update)
@@ -550,6 +553,10 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_putar_pemain_jauh(id, pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
 	_kemas_kini_jet_jauh(id, pemain)
+	if _dron_pending.has(id):
+		var idx := int(_dron_pending[id])
+		_dron_pending.erase(id)
+		_on_drone_state_update({"id": id, "index": idx})
 	_kemas_kini_label_jauh(id)
 
 ## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
@@ -677,6 +684,58 @@ func _on_musuh_update(data: Dictionary) -> void:
 		if not wujud.has(id):
 			_buang_musuh(id)
 
+
+func _scene_drone(index: int) -> PackedScene:
+	var deployer = get_tree().get_first_node_in_group("DroneDeployer")
+	if deployer != null and index >= 0 and index < deployer.drone_scenes.size():
+		return deployer.drone_scenes[index] as PackedScene
+	return null
+
+func _on_drone_state_update(data: Dictionary) -> void:
+	var id_pemain := str(data.get("id", data.get("player", "")))
+	if id_pemain == "":
+		return
+	var index := int(data.get("index", -1))
+	# Kemas kini DroneDeployer tempatan bila state pemain ini.
+	if id_pemain == NetworkManager.user_id:
+		var deployer = get_tree().get_first_node_in_group("DroneDeployer")
+		if deployer != null:
+			deployer.active_index = index
+			if deployer.has_method("_susun_tanda_aktif"):
+				deployer.call("_susun_tanda_aktif")
+	# Buang dron lama pemain ini.
+	var lama = _dron_pemain.get(id_pemain, null)
+	if lama != null and is_instance_valid(lama):
+		lama.queue_free()
+	_dron_pemain.erase(id_pemain)
+	if index < 0:
+		return
+	var scene := _scene_drone(index)
+	if scene == null:
+		return
+	var pemain: Node2D = null
+	if id_pemain == NetworkManager.user_id:
+		pemain = _pemain_tempatan()
+	else:
+		pemain = _pemain_jauh.get(id_pemain, null)
+	if pemain == null or not is_instance_valid(pemain):
+		if index >= 0:
+			_dron_pending[id_pemain] = index
+		else:
+			_dron_pending.erase(id_pemain)
+		return
+	var dron := scene.instantiate() as Node2D
+	if dron == null:
+		return
+	# Set target_player sebelum masuk pokok supaya _ready tidak ganti.
+	dron.target_player = pemain
+	if id_pemain != NetworkManager.user_id:
+		dron.set_meta("mp_remote", true)
+	dron.global_position = pemain.global_position
+	get_tree().current_scene.add_child(dron)
+	_dron_pemain[id_pemain] = dron
+
+
 func _dapat_bekas_musuh() -> Node2D:
 	if _bekas_musuh != null and is_instance_valid(_bekas_musuh):
 		return _bekas_musuh
@@ -726,12 +785,18 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int) 
 	for kumpulan in ["enemy", "enemies", "Raider", "Lebah", "PengawalLebah", "Mayat"]:
 		if musuh.is_in_group(kumpulan):
 			musuh.remove_from_group(kumpulan)
+	# Kumpulan sasaran dron (tidak kacau AI).
+	musuh.add_to_group("enemy_mp")
 	musuh.set_physics_process(false)
 	musuh.set_process(false)
 	# Mob cermin tidak boleh menolak pemain tempatan dan pemain tidak boleh
 	# menolak mob: badan cermin tidak berlanggar dengan lapisan badan pemain
 	# (1) atau liputan fizik lain. Visual tetap ikut kedudukan server.
-	musuh.collision_layer = 0
+	# Kecuali fish: kekalkan lapisan collision supaya boleh ditembak dron.
+	if jenis.contains("putter") or jenis == "fish" or jenis == "piranha":
+		musuh.collision_layer = 128
+	else:
+		musuh.collision_layer = 0
 	musuh.collision_mask = 0
 	var penghalang := musuh.get_node_or_null("Penghalang") as StaticBody2D
 	if penghalang != null:
@@ -1625,6 +1690,10 @@ func _buang_pemain_jauh(id: String) -> void:
 	if nod != null and is_instance_valid(nod):
 		nod.queue_free()
 	_pemain_jauh.erase(id)
+	var dron = _dron_pemain.get(id, null)
+	if dron != null and is_instance_valid(dron):
+		dron.queue_free()
+	_dron_pemain.erase(id)
 	_posisi_sasaran.erase(id)
 	_state_jauh.erase(id)
 	_putaran_jauh.erase(id)
