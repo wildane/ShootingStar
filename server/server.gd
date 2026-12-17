@@ -845,16 +845,44 @@ func _hantar_musuh() -> void:
 # DRONE (server-authoritative)
 # ==========================================================
 # Index ikut DroneDeployer: 0=Light,1=Medium,2=Heavy.
-const DRONE_JENIS := [
-	{"id_item": "drone_ringan", "cooldown": 0.35, "kos_tenaga": 0.2, "jarak": 150.0, "damage": 1.0},
-	{"id_item": "drone_sederhana", "cooldown": 1.4, "kos_tenaga": 0.2, "jarak": 150.0, "damage": 3.0},
-	{"id_item": "drone_berat", "cooldown": 3.0, "kos_tenaga": 0.2, "jarak": 150.0, "damage": 5.0},
+# Nilai (cooldown, kos tenaga, jarak, damage) dibaca daripada scene dron dan
+# peluru sebenar yang sama dengan single player.
+const DRONE_SCENES := [
+	"res://scene/WeaponAttachment/Drone/DroneRingan.tscn",
+	"res://scene/WeaponAttachment/Drone/DroneSederhana.tscn",
+	"res://scene/WeaponAttachment/Drone/DroneBerat.tscn",
 ]
+const DRONE_ITEM_IDS := ["drone_ringan", "drone_sederhana", "drone_berat"]
+var _drone_cache: Dictionary = {}
 
 func _drone_data(index: int) -> Dictionary:
-	if index < 0 or index >= DRONE_JENIS.size():
+	if index < 0 or index >= DRONE_SCENES.size():
 		return {}
-	return DRONE_JENIS[index]
+	if _drone_cache.has(index):
+		return _drone_cache[index]
+	var packed := load(DRONE_SCENES[index]) as PackedScene
+	if packed == null:
+		return {}
+	var dron = packed.instantiate()
+	if dron == null:
+		return {}
+	var hasil := {
+		"id_item": DRONE_ITEM_IDS[index],
+		"cooldown": float(dron.get("shoot_cooldown")),
+		"kos_tenaga": float(dron.get("kos_tenaga_tembakan")),
+		"jarak": float(dron.get("detection_range")),
+		"damage": 10.0,
+	}
+	var peluru_packed = dron.get("bullet_scene") as PackedScene
+	if peluru_packed != null:
+		var peluru = peluru_packed.instantiate()
+		if peluru != null:
+			if "damage" in peluru:
+				hasil["damage"] = float(peluru.damage)
+			peluru.free()
+	dron.free()
+	_drone_cache[index] = hasil
+	return hasil
 
 func _hantar_drone_state(id_pemain: int, index: int) -> void:
 	var data := {"type": "drone_state", "id": str(id_pemain), "index": index}
@@ -898,11 +926,25 @@ func _drone_toggle(id: int, index: int) -> void:
 	klien["drone"] = index
 	_hantar_drone_state(id, index)
 
+## Nod mob hidup yang dimiliki server. Tapisan kumpulan penting kerana
+## meteorit juga menyimpan meta "id_net" (ruang id berasingan); tanpa tapisan
+## carian id boleh memulangkan meteorit, bukan musuh.
+func _nod_musuh_hidup(nod) -> bool:
+	if not is_instance_valid(nod) or nod.is_queued_for_deletion():
+		return false
+	if not (nod is Node2D):
+		return false
+	if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
+		return false
+	if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
+		return false
+	return true
+
 func _cari_musuh_node(id_musuh: int) -> Node:
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return null
 	for nod in _dunia.find_children("*", "", true, false):
-		if not is_instance_valid(nod) or nod.is_queued_for_deletion():
+		if not _nod_musuh_hidup(nod):
 			continue
 		if int(nod.get_meta("id_net", 0)) == id_musuh:
 			return nod
@@ -961,12 +1003,19 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 	# Lulus: set cooldown, apply damage. Tenaga sudah ditolak oleh mesej vital.
 	klien["drone_cooldown"] = kini + float(d["cooldown"])
 	# Damage seperti peluru dron.
+	var damage := float(d["damage"])
 	if musuh.has_method("take_damage"):
-		musuh.call("take_damage", float(d["damage"]))
+		musuh.call("take_damage", damage)
 	elif musuh.get_node_or_null("HealthComponent") != null:
 		var hc: Node = musuh.get_node("HealthComponent")
 		if hc.has_method("take_damage"):
-			hc.call("take_damage", float(d["damage"]))
+			hc.call("take_damage", damage)
+	# HP selepas damage untuk paparan kedua-dua klien.
+	var sumber_hp: Node = musuh
+	if not ("hp" in musuh) and musuh.get_node_or_null("HealthComponent") != null:
+		sumber_hp = musuh.get_node("HealthComponent")
+	var hp_sekarang: int = int(sumber_hp.get("hp")) if ("hp" in sumber_hp) else 0
+	var hp_maks: int = int(sumber_hp.get("max_hp")) if ("max_hp" in sumber_hp) else 0
 	# Siar peluru visual + kesan damage ke semua klien.
 	var pos_dron := Vector2(float(data.get("dx", pos_pemain.x)), float(data.get("dy", pos_pemain.y)))
 	var kesan := {
@@ -974,7 +1023,8 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		"owner": str(id), "musuh": id_musuh,
 		"dx": pos_dron.x, "dy": pos_dron.y,
 		"mx": musuh2d.global_position.x, "my": musuh2d.global_position.y,
-		"index": index,
+		"index": index, "damage": damage,
+		"hp": hp_sekarang, "max_hp": hp_maks,
 	}
 	for id_lain in _klien.keys():
 		if _klien[id_lain]["siap"]:
@@ -988,7 +1038,7 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 	if damage <= 0.0:
 		damage = 1.0
 	for nod in _dunia.find_children("*", "", true, false):
-		if not is_instance_valid(nod) or nod.is_queued_for_deletion():
+		if not _nod_musuh_hidup(nod):
 			continue
 		if int(nod.get_meta("id_net", 0)) != id_musuh:
 			continue

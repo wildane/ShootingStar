@@ -878,6 +878,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "lombong":
 		_main_kesan_lombong(data)
 		return
+	if jenis == "drone_shot":
+		_main_kesan_drone_shot(data)
+		return
 	if jenis == "gate":
 		_on_kesan_gate(data)
 		return
@@ -1430,6 +1433,25 @@ func _main_kesan_inverter_hapus(data: Dictionary) -> void:
 					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), inv, 1)
 		inv.queue_free()
 		return
+
+## Tembakan dron server (drone_shot): papar nombor damage + HP baharu pada
+## mob cermin, sama seperti peluru dron single player. HP ialah nilai rasmi
+## server; kedua-dua klien menerima kesan yang sama.
+func _main_kesan_drone_shot(data: Dictionary) -> void:
+	var id := str(int(data.get("musuh", 0)))
+	var mob = _musuh.get(id)
+	var pos := Vector2(float(data.get("mx", 0.0)), float(data.get("my", 0.0)))
+	if mob != null and is_instance_valid(mob):
+		pos = (mob as Node2D).global_position
+		DamageNumber.tunjuk(mob, pos, float(data.get("damage", 0.0)))
+		var hp := int(data.get("hp", 0))
+		var hp_maks := int(data.get("max_hp", 0))
+		if hp_maks > 0:
+			DamageNumber.tunjuk_hp(mob, hp, hp_maks)
+	# Bunyi tembakan dron pemain lain; pemilik sudah mainkan bunyi tempatan.
+	if str(data.get("owner", "")) != str(NetworkManager.user_id):
+		var pos_dron := Vector2(float(data.get("dx", pos.x)), float(data.get("dy", pos.y)))
+		Sfx.mainkan_di("tembakan", pos_dron, -7.0)
 
 func _on_kesan_gate(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
