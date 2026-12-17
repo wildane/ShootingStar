@@ -351,7 +351,11 @@ func _serang_nod(nod: Node) -> void:
 		return
 	# Solar panel: kerosakan disegerakkan server-authoritative.
 	var solar := nod.is_in_group("SolarModule")
-	# Smelter pemain: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
+	# Inverter: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
+	var inverter_mp := nod.is_in_group("PowerInverter") and bool(nod.get_meta("server_spawned", false))
+	# Stesen cas: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
+	var charger_mp := nod.is_in_group("StesenCas") and bool(nod.get_meta("server_spawned", false))
+	# Smelter/fabricator pemain: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
 	var smelter_mp := nod.is_in_group("Smelter") and bool(nod.get_meta("server_spawned", false))
 	var maks: int = maxi(1, int(nod.get_meta("hp_sasaran_maks", hp_perabot)))
 	var baki: int = int(nod.get_meta("hp_serangan", maks)) - 1
@@ -367,11 +371,20 @@ func _serang_nod(nod: Node) -> void:
 			var s := get_node_or_null("/root/Server")
 			if s != null and s.has_method("_solar_hancur_server"):
 				s.call("_solar_hancur_server", (nod as Node2D).global_position)
+		if inverter_mp and NetworkManager.mod_server:
+			var si := get_node_or_null("/root/Server")
+			if si != null and si.has_method("_inverter_hancur_server"):
+				si.call("_inverter_hancur_server", (nod as Node2D).global_position)
+		if charger_mp and NetworkManager.mod_server:
+			var sc := get_node_or_null("/root/Server")
+			if sc != null and sc.has_method("_charging_station_hancur_server"):
+				sc.call("_charging_station_hancur_server", (nod as Node2D).global_position)
 		if smelter_mp and NetworkManager.mod_server:
 			var ss := get_node_or_null("/root/Server")
 			if ss != null and ss.has_method("_smelter_hancur_server"):
 				ss.call("_smelter_hancur_server", (nod as Node2D).global_position)
-		nod.queue_free()
+		if not nod.is_queued_for_deletion():
+			nod.queue_free()
 		return
 	nod.set_meta("hp_serangan", baki)
 	# Bunyi retak + retak visual: perabot cedera tetapi belum pecah.

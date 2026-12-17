@@ -1972,11 +1972,7 @@ func _charging_station_repair(id: int, data: Dictionary) -> void:
 			_hantar(cid, {"type": "kesan", "kesan": "charging_station_hp", "x": pos.x, "y": pos.y, "hp": hp_maks})
 
 
-func _charging_station_demolish(id: int, data: Dictionary) -> void:
-	var email := _email_klien(id)
-	if email == "":
-		return
-	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+func _charging_station_hancur_server(pos: Vector2) -> void:
 	var charger: Node = null
 	if _dunia != null and is_instance_valid(_dunia):
 		for n in _dunia.get_tree().get_nodes_in_group("StesenCas"):
@@ -1987,11 +1983,47 @@ func _charging_station_demolish(id: int, data: Dictionary) -> void:
 			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
 				charger = n
 				break
+	if charger != null:
+		PowerGrid.nyahdaftar_perabot(charger)
+		if not charger.is_queued_for_deletion():
+			charger.queue_free()
+	var i := 0
+	while i < _charging_station.size():
+		if Vector2(float(_charging_station[i]["x"]), float(_charging_station[i]["y"])).distance_to(pos) <= 8.0:
+			_charging_station.remove_at(i)
+		else:
+			i += 1
+	_simpan_charging_station()
+	PowerGrid.tanda_kotor_semua("charging_station_hancur")
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "charging_station_hapus", "x": pos.x, "y": pos.y, "rosak": true})
+
+func _charging_station_demolish(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var charger: Node = null
+	var tanpa_meta := false
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("StesenCas"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) > 8.0:
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				tanpa_meta = true
+				continue
+			charger = n
+			break
 	if charger == null:
+		_hantar(id, {"type": "ralat", "mesej": "bukan struktur server" if tanpa_meta else "nod tiada"})
 		return
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 		if ppos.distance_to((charger as Node2D).global_position) > 200.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
 			return
 	var damaged := RepairStrukturRef.rosak(charger)
 	if not damaged:
@@ -2598,22 +2630,27 @@ func _fabricator_demolish(id: int, data: Dictionary) -> void:
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var fab: Node = null
+	var tanpa_meta := false
 	if _dunia != null and is_instance_valid(_dunia):
 		for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
-			if not bool(n.get_meta("server_spawned", false)):
-				continue
 			if str(n.get("nama_stesen")) != "Fabricator":
 				continue
-			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
-				fab = n
-				break
+			if (n as Node2D).global_position.distance_to(pos) > 8.0:
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				tanpa_meta = true
+				continue
+			fab = n
+			break
 	if fab == null:
+		_hantar(id, {"type": "ralat", "mesej": "bukan struktur server" if tanpa_meta else "nod tiada"})
 		return
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 		if ppos.distance_to((fab as Node2D).global_position) > 200.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
 			return
 	var damaged := RepairStrukturRef.rosak(fab)
 	if not damaged:
@@ -3083,18 +3120,27 @@ func _smelter_demolish(id: int, data: Dictionary) -> void:
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var smelter: Node = null
+	var tanpa_meta := false
 	if _dunia != null and is_instance_valid(_dunia):
 		for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
-			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
-				smelter = n
-				break
+			if str(n.get("nama_stesen")) == "Fabricator":
+				continue
+			if (n as Node2D).global_position.distance_to(pos) > 8.0:
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				tanpa_meta = true
+				continue
+			smelter = n
+			break
 	if smelter == null:
+		_hantar(id, {"type": "ralat", "mesej": "bukan struktur server" if tanpa_meta else "nod tiada"})
 		return
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 		if ppos.distance_to((smelter as Node2D).global_position) > 200.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
 			return
 	var damaged := RepairStrukturRef.rosak(smelter)
 	if not damaged:
@@ -3210,18 +3256,25 @@ func _solar_demolish(id: int, data: Dictionary) -> void:
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var solar: Node = null
+	var tanpa_meta := false
 	if _dunia != null and is_instance_valid(_dunia):
 		for n in _dunia.get_tree().get_nodes_in_group("SolarModule"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
-			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
-				solar = n
-				break
+			if (n as Node2D).global_position.distance_to(pos) > 8.0:
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				tanpa_meta = true
+				continue
+			solar = n
+			break
 	if solar == null:
+		_hantar(id, {"type": "ralat", "mesej": "bukan struktur server" if tanpa_meta else "nod tiada"})
 		return
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 		if ppos.distance_to((solar as Node2D).global_position) > 200.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
 			return
 	var damaged := RepairStrukturRef.rosak(solar)
 	if not damaged:
@@ -3474,25 +3527,54 @@ func _inverter_repair(id: int, data: Dictionary) -> void:
 		if _klien[cid]["siap"]:
 			_hantar(cid, {"type": "kesan", "kesan": "inverter_hp", "x": pos.x, "y": pos.y, "hp": hp_maks})
 
+func _inverter_hancur_server(pos: Vector2) -> void:
+	var inv: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				inv = n
+				break
+	if inv != null:
+		PowerGrid.nyahdaftar_inverter(inv)
+		if not inv.is_queued_for_deletion():
+			inv.queue_free()
+	_simpan_inverter()
+	PowerGrid.tanda_kotor_semua("inverter_hancur")
+	_hantar_power()
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "inverter_hapus", "x": pos.x, "y": pos.y, "rosak": true})
+
 func _inverter_demolish(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var inv: Node = null
+	var tanpa_meta := false
 	if _dunia != null and is_instance_valid(_dunia):
 		for n in _dunia.get_tree().get_nodes_in_group("PowerInverter"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
-			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
-				inv = n
-				break
+			if (n as Node2D).global_position.distance_to(pos) > 8.0:
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				tanpa_meta = true
+				continue
+			inv = n
+			break
 	if inv == null:
+		_hantar(id, {"type": "ralat", "mesej": "bukan struktur server" if tanpa_meta else "nod tiada"})
 		return
 	# Semak jarak pemain ke inverter.
 	if _klien.has(id):
 		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 		if ppos.distance_to((inv as Node2D).global_position) > 200.0:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
 			return
 	var damaged := RepairStrukturRef.rosak(inv)
 	if not damaged:
@@ -4371,12 +4453,46 @@ func _smelter_set_hp(pos: Vector2, hp: int) -> void:
 			_hantar(int(cid), {"type": "kesan", "kesan": "smelter_hp", "x": pos.x, "y": pos.y, "hp": hp})
 
 func _smelter_hancur_server(pos: Vector2) -> void:
-	var i := 0
-	while i < _smelter_pemain.size():
-		if Vector2(float(_smelter_pemain[i]["x"]), float(_smelter_pemain[i]["y"])).distance_to(pos) <= 8.0:
-			_smelter_pemain.remove_at(i)
+	var nod: Node = null
+	var is_fabricator := false
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				continue
+			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
+				nod = n
+				is_fabricator = str(n.get("nama_stesen")) == "Fabricator"
+				break
+	if nod == null:
+		for f in _fabricator_pemain:
+			if typeof(f) == TYPE_DICTIONARY and Vector2(float(f.get("x", 0.0)), float(f.get("y", 0.0))).distance_to(pos) <= 8.0:
+				is_fabricator = true
+				break
+	if nod != null:
+		PowerGrid.nyahdaftar_perabot(nod)
+		if not nod.is_queued_for_deletion():
+			nod.queue_free()
+	if is_fabricator:
+		var i := 0
+		while i < _fabricator_pemain.size():
+			if Vector2(float(_fabricator_pemain[i]["x"]), float(_fabricator_pemain[i]["y"])).distance_to(pos) <= 8.0:
+				_fabricator_pemain.remove_at(i)
+			else:
+				i += 1
+		_simpan_fabricator_pemain()
+		PowerGrid.tanda_kotor_semua("fabricator_hancur")
+		for cid in _klien.keys():
+			if _klien[cid].get("siap", false):
+				_hantar(int(cid), {"type": "kesan", "kesan": "fabricator_hapus", "x": pos.x, "y": pos.y, "rosak": true})
+		return
+	var j := 0
+	while j < _smelter_pemain.size():
+		if Vector2(float(_smelter_pemain[j]["x"]), float(_smelter_pemain[j]["y"])).distance_to(pos) <= 8.0:
+			_smelter_pemain.remove_at(j)
 		else:
-			i += 1
+			j += 1
 	_simpan_smelter_pemain()
 	PowerGrid.tanda_kotor_semua("smelter_hancur")
 	for cid in _klien.keys():
