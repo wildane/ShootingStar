@@ -90,7 +90,11 @@ func _lancar_serangan() -> bool:
 		StorThreat.selesai_gelombang()
 		return false
 
-	var scene_utama := get_tree().current_scene
+	# Guna induk sendiri (level pemain). Di server headless, current_scene ialah
+	# nod Server, bukan dunia, jadi penyerang mesti masuk ke dalam dunia juga.
+	var scene_utama := get_parent() as Node
+	if scene_utama == null:
+		scene_utama = get_tree().current_scene
 	var bekas: Node = null
 	if scene_utama != null:
 		bekas = scene_utama.get_node_or_null("Y_Sort_Container")
@@ -155,7 +159,9 @@ func muat_data_save(data: Dictionary) -> void:
 	if not (senarai_mentah is Array) or scene_penyerang == null:
 		return
 	var senarai: Array = senarai_mentah
-	var scene_utama := get_tree().current_scene
+	var scene_utama := get_parent() as Node
+	if scene_utama == null:
+		scene_utama = get_tree().current_scene
 	if scene_utama == null:
 		return
 	var bekas: Node = scene_utama.get_node_or_null("Y_Sort_Container")

@@ -52,6 +52,19 @@ func _ready() -> void:
 	super._ready()
 	_layer_asal = collision_layer
 	_mask_asal = collision_mask
+	# Cermin klien (dari server): papar terus tanpa teleport dan tanpa AI
+	# tempatan. Posisi dikawal oleh snapshot server.
+	if bool(get_meta("dari_server", false)):
+		_dalam_teleport = false
+		set_physics_process(false)
+		set_process(false)
+		collision_layer = 0
+		collision_mask = 0
+		_set_penghalang_aktif(false)
+		if sprite:
+			sprite.visible = true
+			sprite.modulate = Color.WHITE
+		return
 	# Badan belum wujud sehingga animasi teleport habis.
 	_dalam_teleport = true
 	set_physics_process(false)
