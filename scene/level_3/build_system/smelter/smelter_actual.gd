@@ -653,7 +653,14 @@ func _bilangan_dalam_beg(id_item: String) -> int:
 	return inv.bilangan_item(id_item)
 
 # Bahan resipi boleh datang dari beg atau dari Storage dalam zon bina yang sama.
+# Dalam multiplayer, server hanya guna beg pemain + slot output relau, jadi
+# kiraan klien mesti ikut (elak Max lebih tinggi daripada yang server boleh).
 func _bilangan_bahan(id_item: String) -> int:
+	if _rangkaian_klien():
+		var inv = get_node_or_null("/root/InventoryManager")
+		if inv == null:
+			return 0
+		return int(inv.bilangan_item(id_item))
 	return BahanBinaan.bilangan_tersedia(self, id_item)
 
 # Jumlah bahan yang boleh dipakai untuk craft: beg + Storage + kotak output

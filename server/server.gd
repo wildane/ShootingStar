@@ -1679,18 +1679,27 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 		var minta: int = clampi(int(data.get("kuantiti", s.get("kuantiti", 1))), 1, 99)
 		s["kuantiti"] = minta
 		var r: Dictionary = SMELTER_RESIPI[resipi]
-		var maks := 99
+		# Kira bahan dalam kotak output dahulu, kemudian tambah beg pemain.
+		var unit_kotak := 99
 		for b in r.get("bahan", []):
 			var perlu := maxi(1, int(b.get("kuantiti", 1)))
-			maks = mini(maks, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
-		var dapat: int = mini(minta, maxi(0, maks))
+			unit_kotak = mini(unit_kotak, int(floor(float(_bilangan_jumlah(s, str(b.get("id", "")))) / float(perlu))))
+		unit_kotak = maxi(0, unit_kotak)
+		var unit_beg := 99
+		for b in r.get("bahan", []):
+			var perlu := maxi(1, int(b.get("kuantiti", 1)))
+			unit_beg = mini(unit_beg, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
+		unit_beg = maxi(0, unit_beg)
+		var dapat: int = mini(minta, unit_kotak + unit_beg)
 		if dapat <= 0 or not _ada_ruang_untuk(s, r.get("keluaran", [])):
 			_simpan_smelter_pemain()
 			_hantar_smelter_pemain_state(s)
 			return
+		# Guna bahan yang sudah ada dalam kotak dahulu; tarik baki dari beg.
+		var perlu_beg: int = maxi(0, dapat - unit_kotak)
 		var semua_cukup := true
 		for b in r.get("bahan", []):
-			if _stok_inventori(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)) * dapat:
+			if _stok_inventori(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)) * perlu_beg:
 				semua_cukup = false
 				break
 		if not semua_cukup:
@@ -1699,12 +1708,16 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 			_hantar_smelter_pemain_state(s)
 			return
 		var ditolak: Array = []
+		var perlu_jenis := 0
 		for b in r.get("bahan", []):
 			var id_b := str(b.get("id", ""))
-			var jum := int(b.get("kuantiti", 1)) * dapat
+			var jum := int(b.get("kuantiti", 1)) * perlu_beg
+			if jum <= 0:
+				continue
+			perlu_jenis += 1
 			if _tolak_bahan_inventori(email, id_b, jum):
 				ditolak.append({"id": id_b, "jum": jum})
-		if ditolak.size() < r.get("bahan", []).size():
+		if ditolak.size() < perlu_jenis:
 			for b in r.get("bahan", []):
 				var id_b := str(b.get("id", ""))
 				if id_b == "":
@@ -1718,7 +1731,9 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 			return
 		for b in r.get("bahan", []):
 			var id_b := str(b.get("id", ""))
-			var jum := int(b.get("kuantiti", 1)) * dapat
+			var jum := int(b.get("kuantiti", 1)) * perlu_beg
+			if jum <= 0:
+				continue
 			_masukkan_hasil_smelter(s, {"id": id_b, "nama": str(b.get("nama", "Item")), "ikon": str(b.get("ikon", "")), "scene_path": str(b.get("scene_path", "")), "kuantiti": jum})
 		s["jumlah"] = dapat
 		s["baki"] = dapat
@@ -2817,19 +2832,26 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 		var minta: int = clampi(int(data.get("kuantiti", _smelter.get("kuantiti", 1))), 1, 99)
 		_smelter["kuantiti"] = minta
 		var r: Dictionary = SMELTER_RESIPI[resipi]
-		var maks := 99
+		# Kira bahan dalam kotak output dahulu, kemudian tambah beg pemain.
+		var unit_kotak := 99
 		for b in r.get("bahan", []):
 			var perlu := maxi(1, int(b.get("kuantiti", 1)))
-			maks = mini(maks, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
-		var dapat: int = mini(minta, maxi(0, maks))
+			unit_kotak = mini(unit_kotak, int(floor(float(_bilangan_jumlah(_smelter, str(b.get("id", "")))) / float(perlu))))
+		unit_kotak = maxi(0, unit_kotak)
+		var unit_beg := 99
+		for b in r.get("bahan", []):
+			var perlu := maxi(1, int(b.get("kuantiti", 1)))
+			unit_beg = mini(unit_beg, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
+		unit_beg = maxi(0, unit_beg)
+		var dapat: int = mini(minta, unit_kotak + unit_beg)
 		if dapat <= 0 or not _ada_ruang_untuk(_smelter, r.get("keluaran", [])):
 			_hantar_smelter()
 			return
-		# Tolak semua bahan batch dari inventori pemain (semak dahulu supaya
-		# tiada tolakan separuh jalan). Kalau gagal, pulangkan yang ditolak.
+		# Guna bahan yang sudah ada dalam kotak dahulu; tarik baki dari beg.
+		var perlu_beg: int = maxi(0, dapat - unit_kotak)
 		var semua_cukup := true
 		for b in r.get("bahan", []):
-			if _stok_inventori(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)) * dapat:
+			if _stok_inventori(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)) * perlu_beg:
 				semua_cukup = false
 				break
 		if not semua_cukup:
@@ -2837,13 +2859,17 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 			_hantar_smelter()
 			return
 		var ditolak: Array = []
+		var perlu_jenis := 0
 		for b in r.get("bahan", []):
 			var id_b := str(b.get("id", ""))
-			var jum := int(b.get("kuantiti", 1)) * dapat
+			var jum := int(b.get("kuantiti", 1)) * perlu_beg
+			if jum <= 0:
+				continue
+			perlu_jenis += 1
 			if _tolak_bahan_inventori(email, id_b, jum):
 				ditolak.append({"id": id_b, "jum": jum})
 		# Kalau ada bahan gagal ditolak (jarang), pulangkan semua yang ditolak.
-		if ditolak.size() < r.get("bahan", []).size():
+		if ditolak.size() < perlu_jenis:
 			for b in r.get("bahan", []):
 				var id_b := str(b.get("id", ""))
 				if id_b == "":
@@ -2857,7 +2883,9 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 			return
 		for b in r.get("bahan", []):
 			var id_b := str(b.get("id", ""))
-			var jum := int(b.get("kuantiti", 1)) * dapat
+			var jum := int(b.get("kuantiti", 1)) * perlu_beg
+			if jum <= 0:
+				continue
 			_masukkan_hasil_smelter(_smelter, {"id": id_b, "nama": str(b.get("nama", "Item")), "ikon": str(b.get("ikon", "")), "scene_path": str(b.get("scene_path", "")), "kuantiti": jum})
 		_smelter["jumlah"] = dapat
 		_smelter["baki"] = dapat
