@@ -1,0 +1,214 @@
+extends "res://server/server_ikan_mayat.gd"
+
+## Modul dunia server: proksi pemain, world, data dunia, meteorit dan drop.
+
+## Kemas kini proksi pemain (kumpulan "PemainServer") pada posisi rasmi
+## setiap klien hidup. GalaxyFish membaca proksi ini sebagai target_player
+## supaya lari/panik ikut logik single player yang sama.
+func _kemas_kini_proksi_pemain() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var wujud := {}
+	for id in _klien.keys():
+		if not _klien.has(id):
+			continue
+		var klien: Dictionary = _klien[id]
+		if not bool(klien.get("siap", false)) or not bool(klien.get("pos_dihantar", false)):
+			continue
+		var email := _email_klien(id)
+		if email == "":
+			continue
+		var v := _vital_email(email)
+		if bool(v.get("mati", false)):
+			continue
+		var id_s := str(id)
+		wujud[id_s] = true
+		var nod = _proksi_pemain.get(id_s)
+		if nod == null or not is_instance_valid(nod):
+			nod = Node2D.new()
+			nod.name = "ProksiPemain_%s" % id_s
+			nod.add_to_group("PemainServer")
+			_dunia.add_child(nod)
+			_proksi_pemain[id_s] = nod
+		nod.global_position = klien.get("pos", Vector2.ZERO)
+	for id_s in _proksi_pemain.keys():
+		if not wujud.has(id_s):
+			var n = _proksi_pemain[id_s]
+			if n != null and is_instance_valid(n):
+				n.queue_free()
+			_proksi_pemain.erase(id_s)
+
+func _hantar_world() -> void:
+	var players := {}
+	for id in _klien.keys():
+		var klien: Dictionary = _klien[id]
+		if not klien["siap"]:
+			continue
+		if not klien["pos_dihantar"]:
+			continue
+		var p: Vector2 = klien["pos"]
+		players[str(id)] = {
+			"x": p.x, "y": p.y, "nama": str(klien["nama"]), "state": str(klien["state"]),
+			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
+			"bergerak": bool(klien.get("bergerak", false)),
+			"lombong": klien.get("lombong", {}),
+		}
+	var data := {"type": "world", "players": players}
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
+## Kesan gate: hantar kedudukan lama dan baharu kepada semua klien supaya
+## animasi teleport kelihatan di peranti lain.
+func _hantar_kesan_gate(id: int, data: Dictionary) -> void:
+	var kesan := {
+		"type": "kesan",
+		"kesan": "gate",
+		"id": str(id),
+		"x": float(data.get("x", 0.0)),
+		"y": float(data.get("y", 0.0)),
+		"nx": float(data.get("nx", 0.0)),
+		"ny": float(data.get("ny", 0.0)),
+	}
+	for id_lain in _klien.keys():
+		if _klien[id_lain]["siap"]:
+			_hantar(id_lain, kesan)
+
+## Snapshot objek dunia yang dimiliki server. Meteorit diberi id stabil
+## supaya klien boleh spawn/buang mengikut keadaan server.
+func _data_dunia() -> Dictionary:
+	var meteorit: Array = []
+	if _dunia != null and is_instance_valid(_dunia):
+		var bekas := _dunia.get_node_or_null("MeteoriteSpawnerContainer")
+		if bekas != null:
+			for spawner in bekas.get_children():
+				var kandungan := spawner.get_node_or_null("Container")
+				if kandungan == null:
+					continue
+				for m in kandungan.get_children():
+					if not is_instance_valid(m) or m.is_queued_for_deletion():
+						continue
+					if not (m is Node2D) or not m.is_in_group("Meteorit"):
+						continue
+					if not m.has_meta("id_net"):
+						m.set_meta("id_net", _id_objek)
+						_id_objek += 1
+					var hp_nilai = m.get("hp")
+					meteorit.append({
+						"id": int(m.get_meta("id_net")),
+						"x": (m as Node2D).global_position.x,
+						"y": (m as Node2D).global_position.y,
+						"rot": (m as Node2D).global_rotation,
+						"hp": int(hp_nilai) if hp_nilai != null else 10,
+					})
+	return {"type": "dunia", "seed": _seed_dunia, "meteorit": meteorit, "mayat": _senarai_mayat_server()}
+
+func _hantar_dunia() -> void:
+	var data := _data_dunia()
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
+## Klien melombong meteorit: server yang tentukan HP, pecah dan respawn.
+## Setiap ketukan sah tolak 2 HP pada meteorit server. Klien pengirim
+## dapat satu drop ikut komponen drop meteorit itu (atau tiada bila HP 0 /
+## meteorit tiada / meteorit tiada drop).
+func _lombong_meteorit(id_klien: int, id_met: int) -> void:
+	if _dunia == null or not is_instance_valid(_dunia) or id_met <= 0:
+		return
+	var bekas := _dunia.get_node_or_null("MeteoriteSpawnerContainer")
+	if bekas == null:
+		return
+	for spawner in bekas.get_children():
+		var kandungan := spawner.get_node_or_null("Container")
+		if kandungan == null:
+			continue
+		for m in kandungan.get_children():
+			if not is_instance_valid(m) or m.is_queued_for_deletion():
+				continue
+			if int(m.get_meta("id_net", 0)) != id_met:
+				continue
+			var hp_sebelum := int(m.get("hp"))
+			if hp_sebelum <= 0:
+				return
+			# Drop dipilih sebelum HP 0 (destroy() buang nod dari pokok).
+			var drop := _pilih_drop_server(m)
+			m.call("take_damage", false)
+			# Siar kesan lombong kepada klien lain (bunyi + kesan ketukan).
+			var kesan_met := {"type": "kesan", "kesan": "lombong", "id": id_met}
+			for id_lain in _klien.keys():
+				if id_lain == id_klien:
+					continue
+				if _klien[id_lain]["siap"]:
+					_hantar(id_lain, kesan_met)
+			if drop.is_empty():
+				return
+			var jumlah_drop := 1
+			# Server pemilik inventori: sebagai tambahan kpd drop, item juga
+			# disimpan dalam inventori pemilik email (ikut join), kemudian
+			# inventori baharu dihantar supaya paparan klien segerak.
+			var email := _email_klien(id_klien)
+			if email != "":
+				_inventori_tambah(email, drop, jumlah_drop)
+				_hantar_inventori(id_klien)
+			_hantar(id_klien, {"type": "drop", "item": drop, "jumlah": jumlah_drop, "id": id_met})
+			return
+
+## Pilih satu item drop daripada DropComponent objek (jadual peratus sama
+## seperti klien). Pulangkan {} bila objek tiada drop atau senarai kosong.
+func _pilih_drop_server(objek: Node) -> Dictionary:
+	var komponen := objek.find_child("DropComponent", true, false)
+	if komponen == null:
+		return {}
+	# Klien perlukan laluan ikon PNG yang sah, bukan objek tekstur (tidak
+	# dapat dihantar dalam JSON). Ikon hanya diambil dari scene item sendiri.
+	# (lihat _data_drop_server di bawah)
+	var senarai = komponen.get("drop_scenes")
+	if senarai == null or typeof(senarai) != TYPE_ARRAY or senarai.is_empty():
+		return {}
+	var peratus = komponen.get("drop_percentages")
+	var jumlah: float = 0.0
+	for i in senarai.size():
+		jumlah += float(peratus[i]) if peratus != null and i < peratus.size() else 10.0
+	var baling: float = randf() * jumlah
+	var jalan: float = 0.0
+	var pilih: PackedScene = null
+	for i in senarai.size():
+		jalan += float(peratus[i]) if peratus != null and i < peratus.size() else 10.0
+		if baling <= jalan:
+			pilih = senarai[i]
+			break
+	if pilih == null:
+		pilih = senarai[0]
+	if pilih == null:
+		return {}
+	var barang = pilih.instantiate()
+	if barang == null:
+		return {}
+	var data := _data_drop_server(barang, pilih.resource_path)
+	barang.free()
+	if data["id"] == "" or data["id"] == "<null>":
+		return {}
+	return data
+
+func _data_drop_server(barang: Node, laluan_scene: String) -> Dictionary:
+	var ikon_tex = barang.get("ikon_barang")
+	var ikon_path := ""
+	if ikon_tex is Texture2D:
+		var rp: String = (ikon_tex as Texture2D).resource_path
+		if rp.begins_with("res://") and ResourceLoader.exists(rp):
+			ikon_path = rp
+	if ikon_path == "":
+		# Simpan sumber ikon: nama fail PNG/tekstur dalam scene item.
+		return {
+			"id": str(barang.get("id_barang")),
+			"nama": str(barang.get("nama_barang")),
+			"ikon_path": "",
+			"scene_path": laluan_scene,
+		}
+	return {
+		"id": str(barang.get("id_barang")),
+		"nama": str(barang.get("nama_barang")),
+		"ikon_path": ikon_path,
+		"scene_path": laluan_scene,
+	}

@@ -1,0 +1,170 @@
+extends Node
+
+## Teras server WebSocket multiplayer SHOOTINGSTAR.
+## Simpan semua const, state kongsi dan helper rangkaian asas.
+## Modul lain mewarisi fail ini melalui rantaian extends.
+
+const PORT_LALAI := 8765
+const JARAK_HANTAR := 0.05
+const JARAK_DUNIA := 0.1
+const JARAK_MUSUH := 0.1
+const JARAK_SMELTER := 0.1
+const JARAK_POWER := 0.2
+const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
+const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
+const InverterActualRef := preload("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
+const SolarActualRef := preload("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
+const PowerGrid := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+const ChargingStationActualRef := preload("res://scene/level_3/build_system/ChargingStation/ChargingStationActual.gd")
+const StorageActualRef := preload("res://scene/level_3/build_system/storage/storage_actual.gd")
+## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
+## terus muncul di lokasi terakhir (bukan posisi (0,0)).
+const FAIL_LOKASI := "user://pemain_lokasi.json"
+## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
+## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
+## hanya hantar tindakan buang/pindah item.
+const FAIL_INVENTORI := "user://pemain_inventori.json"
+## HP dan tenaga setiap pemain/bot (ikut email). Nilai rasmi milik server:
+## disimpan bila berubah dan bila disconnect, dihantar semula masa connect.
+const FAIL_VITAL := "user://pemain_vital.json"
+const HP_MAKS_LALAI := 10
+const TENAGA_MAKS_LALAI := 100.0
+const KOS_GERAK_SESAAT := 0.5
+const PULIH_SESAAT := 0.1
+const MASA_REHAT := 1.0
+const KOS_TEMBAKAN := 6.0
+const PEMULIHAN_PIL := 3
+const PEMULIHAN_PROTEIN := 1
+const COOLDOWN_PULIH := 5.0
+const ID_HP_PILL := "item_0013"
+const ID_PROTEIN_DRINK := "item_0012"
+const ID_MAGNETIC_SHIELD := "item_0014"
+const JARAK_VITAL := 0.25
+const SELANG_SIMPAN_VITAL := 2.0
+const JARAK_SIMPAN_LOKASI := 2.0
+const SELANG_SIMPAN_LOKASI := 2.0
+## Klien mesti hantar email sah dalam masa ini selepas bersambung.
+const MASA_JOIN_MS := 10000
+## Had masa senyap sebelum server hantar ping (ms).
+const MASA_HEARTBEAT_MS := 5000
+## Had masa senyap sebelum klien dianggap mati (ms).
+const MASA_TIMEOUT_MS := 15000
+const SkripNetwork := preload("res://NetworkManager.gd")
+
+var _tcp := TCPServer.new()
+var _klien: Dictionary = {} # id -> {ws, pos, nama, email, siap}
+var _id_seterusnya := 1
+var _masa_hantar := 0.0
+var _masa_dunia := 0.0
+var _seed_dunia := 0
+var _dunia: Node = null
+var _id_objek := 1
+var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
+var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
+## Storage dikongsi: Array {x, y, hp, simpanan: [{id, nama, ikon_path, scene_path, kuantiti}]}.
+var _inventori_kotor := false
+var _masa_simpan := 0.0
+var _kotor := false
+var _masa_musuh := 0.0
+var _id_musuh := 1
+## Masa ikan yang sedang mati kekal dalam snapshot (sama dengan tempoh
+## play_death_sequence: 0.9 s animasi + 0.3 s pudar).
+const MASA_MATI_IKAN := 1.2
+## Jarak sentuh pemain dengan mayat GalaxyFish (radius mayat 18 + badan 6).
+const JARAK_HARVEST_MAYAT := 24.0
+## Mayat GalaxyFish hilang sendiri 5 minit selepas muncul. Timer tetap ikut
+## masa muncul dan tidak reset bila pemain melombong atau menyentuh mayat.
+const MASA_LUPA_MAYAT := 300.0
+var _id_mayat := 1
+var _mayat_diumumkan: Dictionary = {}
+# Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
+# sedang, berhenti, baki, jumlah, unit_selesai, masa, hasil: Array}
+var _masa_simpan_craft := 0.0
+## HP dan tenaga ikut email: {hp, max_hp, tenaga, max_energy, hantu, baki_rehat,
+## cooldown_pulih} - nilai rasmi server, dimuat dari FAIL_VITAL.
+var _vital_klien: Dictionary = {}
+var _vital_kotor := false
+var _masa_simpan_vital := 0.0
+var _masa_vital := 0.0
+## Proksi posisi pemain sebenar untuk AI ikan galaxy di dunia server.
+## Kumpulan berasingan supaya mob lain tidak terjejas.
+var _proksi_pemain: Dictionary = {}
+## Soket klien yang sedang ditutup tetapi masih menunggu mesej/close frame dihantar.
+var _klien_tutup: Array = []
+
+func _hantar(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var ws: WebSocketPeer = _klien[id]["ws"]
+	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws.send_text(JSON.stringify(data))
+
+## Simpan lokasi terakhir semua pemain ke fail (ikut email).
+func _muat_lokasi() -> void:
+	_lokasi_klien.clear()
+	if not FileAccess.file_exists(FAIL_LOKASI):
+		return
+	var f := FileAccess.open(FAIL_LOKASI, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for kunci in data.keys():
+		var v = data[kunci]
+		if typeof(v) == TYPE_DICTIONARY:
+			_lokasi_klien[str(kunci)] = {
+				"x": float(v.get("x", 0.0)),
+				"y": float(v.get("y", 0.0)),
+				"state": "angkasa" if str(v.get("state", "base")) == "angkasa" else "base",
+			}
+	print("[Server] %d lokasi pemain dimuatkan" % _lokasi_klien.size())
+
+## Salin lokasi semasa satu klien ke rekod ikut email (sebelum klien dibuang).
+func _simpan_lokasi_klien(id: int) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	var email := str(klien.get("email", ""))
+	if email == "" or not SkripNetwork.email_sah(email):
+		return
+	if not klien["pos_dihantar"]:
+		return
+	var p: Vector2 = klien["lokasi"]
+	_lokasi_klien[email] = {"x": p.x, "y": p.y, "state": str(klien["state"])}
+	_kotor = true
+
+func _simpan_lokasi() -> void:
+	_kotor = false
+	# Simpan lokasi semasa klien yang masih bersambung (ikut email).
+	for id in _klien.keys():
+		var klien: Dictionary = _klien[id]
+		var email := str(klien.get("email", ""))
+		if email == "" or not SkripNetwork.email_sah(email) or not klien["pos_dihantar"]:
+			continue
+		var p: Vector2 = klien["lokasi"]
+		_lokasi_klien[email] = {"x": p.x, "y": p.y, "state": str(klien["state"])}
+	var data := {}
+	for email in _lokasi_klien.keys():
+		data[email] = _lokasi_klien[email]
+	var f := FileAccess.open(FAIL_LOKASI, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+## Nilai boleh jadi null bila properti tiada pada nod; anggap false.
+func _benar(nilai) -> bool:
+	if nilai == null:
+		return false
+	return bool(nilai)
+
+## Email klien yang sah, atau "" bila belum join / email tidak sah.
+func _email_klien(id: int) -> String:
+	if not _klien.has(id):
+		return ""
+	var email := str(_klien[id].get("email", ""))
+	if email == "" or not SkripNetwork.email_sah(email):
+		return ""
+	return email

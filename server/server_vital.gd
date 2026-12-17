@@ -1,0 +1,309 @@
+extends "res://server/server_inventori.gd"
+
+## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
+## Formula sama dengan single player:
+## - EnergyComponent.guna_gerak/guna_tembakan/langkah_regenerasi.
+## - HealthComponent: HP Pill (+3), Protein Drink (+1), cooldown 5 s,
+##   serap serangan dengan Magnetic Shield dahulu sebelum HP dikurangkan.
+## Semua klien (pemain dan bot) hanya minta; server yang ubah dan simpan.
+
+func _vital_lalai() -> Dictionary:
+	return {
+		"hp": HP_MAKS_LALAI, "max_hp": HP_MAKS_LALAI,
+		"tenaga": TENAGA_MAKS_LALAI, "max_energy": TENAGA_MAKS_LALAI,
+		"masa": 0, "baki_rehat": 0.0, "cooldown_pulih": 0.0,
+		"gerak_tertunda": 0.0, "tembakan": 0, "mati": false,
+	}
+
+## Rekod vital untuk email (cipta baru jika tiada), sebagai rujukan kamus.
+func _vital_email(email: String) -> Dictionary:
+	if not _vital_klien.has(email) or typeof(_vital_klien[email]) != TYPE_DICTIONARY:
+		var baru := _vital_lalai()
+		baru["masa"] = Time.get_ticks_msec()
+		_vital_klien[email] = baru
+	var v: Dictionary = _vital_klien[email]
+	v["hp"] = clampi(int(v.get("hp", HP_MAKS_LALAI)), 0, maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1))
+	v["max_hp"] = maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1)
+	v["tenaga"] = clampf(float(v.get("tenaga", TENAGA_MAKS_LALAI)), 0.0, maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0))
+	v["max_energy"] = maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0)
+	v["mati"] = int(v["hp"]) <= 0
+	return v
+
+func _vital_untuk(email: String) -> Dictionary:
+	var v: Dictionary = _vital_email(email)
+	return {
+		"hp": int(v["hp"]), "max_hp": int(v["max_hp"]), "mati": bool(v["mati"]),
+		"tenaga": float(v["tenaga"]), "max_energy": float(v["max_energy"]),
+		"masa": int(v.get("masa", 0)),
+	}
+
+func _hantar_vital(id: int) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var v: Dictionary = _vital_email(email)
+	_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
+	# Gerak tertunda (kumpul 0.1 s di klien) dihantar serta-merta.
+	if _klien.has(id):
+		_klien[id]["vital_masa"] = int(v.get("masa", 0))
+
+func _vital_kirim_bila_berubah(id: int, v: Dictionary) -> void:
+	var baru := Time.get_ticks_msec()
+	v["masa"] = baru
+	_vital_kotor = true
+	if not _klien.has(id) or not _klien[id].get("siap", false):
+		return
+	var klien: Dictionary = _klien[id]
+	var lama := int(klien.get("vital_masa", 0))
+	var tenaga_lama := float(klien.get("vital_tenaga", -999.0))
+	var hp_lama := int(klien.get("vital_hp", -1))
+	var perlu := baru - lama >= int(JARAK_VITAL * 1000.0) or absf(float(v["tenaga"]) - tenaga_lama) >= 0.05 or int(v["hp"]) != hp_lama
+	if perlu:
+		klien["vital_masa"] = baru
+		klien["vital_tenaga"] = float(v["tenaga"])
+		klien["vital_hp"] = int(v["hp"])
+		_hantar(id, {"type": "vital", "vital": _vital_untuk(str(klien.get("email", "")))})
+
+## Kadar cas tenaga untuk satu klien (sama dengan EnergyComponent._kira_kadar_cas).
+## Asas PULIH_SESAAT; jika dekat Charging Station berkuasa (dalam radius_cas),
+## guna kadar_cas stesen (5.0) — logik single player, tiada formula berasingan.
+func _kadar_cas_untuk(id: int) -> float:
+	var kadar := PULIH_SESAAT
+	if not _klien.has(id):
+		return kadar
+	var pos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	for stesen in get_tree().get_nodes_in_group("StesenCas"):
+		if not is_instance_valid(stesen):
+			continue
+		if not bool(stesen.get("has_power")):
+			continue
+		var radius: float = float(stesen.get("radius_cas")) if stesen.get("radius_cas") != null else 30.0
+		if pos.distance_to(stesen.global_position) <= radius:
+			var kadar_stesen: float = float(stesen.get("kadar_cas")) if stesen.get("kadar_cas") != null else 5.0
+			if kadar_stesen > kadar:
+				kadar = kadar_stesen
+	return kadar
+
+func _tick_vital(delta: float) -> void:
+	_masa_vital += delta
+	if _masa_vital < 0.05:
+		return
+	var dt := _masa_vital
+	_masa_vital = 0.0
+	for id in _klien.keys():
+		if not _klien.has(id):
+			continue
+		var email := _email_klien(id)
+		if email == "" or not _klien[id].get("siap", false):
+			continue
+		var v: Dictionary = _vital_email(email)
+		# Kumpul permintaan gerak tertunda (0.1 s di klien).
+		var tertunda: float = float(v.get("gerak_tertunda", 0.0))
+		if tertunda > 0.0:
+			_vital_gerak(v, tertunda)
+			v["gerak_tertunda"] = 0.0
+		# Regen tenaga: formula EnergyComponent single player.
+		if not bool(v.get("mati", false)) and float(v["tenaga"]) < float(v["max_energy"]):
+			var rehat: float = float(v.get("baki_rehat", 0.0))
+			if rehat > 0.0:
+				rehat = maxf(rehat - dt, 0.0)
+				v["baki_rehat"] = rehat
+			else:
+				var kadar := _kadar_cas_untuk(id)
+				v["tenaga"] = minf(float(v["max_energy"]), float(v["tenaga"]) + kadar * dt)
+		# Cooldown HP Pill / Protein Drink (5 s single player).
+		if float(v.get("cooldown_pulih", 0.0)) > 0.0:
+			v["cooldown_pulih"] = maxf(float(v["cooldown_pulih"]) - dt, 0.0)
+		if _klien[id].get("siap", false):
+			_vital_kirim_bila_berubah(id, v)
+
+## Tolak tenaga gerak mengikut formula EnergyComponent.guna_gerak.
+func _vital_gerak(v: Dictionary, delta: float) -> void:
+	if bool(v.get("mati", false)):
+		return
+	var d: float = clampf(delta, 0.0, 1.0)
+	if float(v["tenaga"]) <= 0.0:
+		return
+	v["tenaga"] = maxf(0.0, float(v["tenaga"]) - KOS_GERAK_SESAAT * d)
+	v["baki_rehat"] = MASA_REHAT
+
+func _vital_aksi(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var v: Dictionary = _vital_email(email)
+	var aksi := str(data.get("aksi", ""))
+	match aksi:
+		"gerak":
+			# Kumpul di server (0.1 s) untuk jimat mesej; had 0.15 s setiap batch.
+			var d: float = clampf(float(data.get("delta", 0.0)), 0.0, 0.15)
+			v["gerak_tertunda"] = float(v.get("gerak_tertunda", 0.0)) + d
+		"tembakan":
+			# Server sahkan tenaga; pulang nilai rasmi.
+			var kos: float = float(data.get("kos", KOS_TEMBAKAN))
+			if kos <= 0.0 or kos > 100.0:
+				kos = KOS_TEMBAKAN
+			if not bool(v.get("mati", false)) and float(v["tenaga"]) >= kos:
+				v["tenaga"] = float(v["tenaga"]) - kos
+				v["baki_rehat"] = MASA_REHAT
+				v["tembakan"] = int(v.get("tembakan", 0)) + 1
+			_vital_kirim_bila_berubah(id, v)
+		"kerosakan":
+			var jumlah: float = clampf(float(data.get("jumlah", 0.0)), 0.0, 100.0)
+			if jumlah <= 0.0 or bool(v.get("mati", false)):
+				return
+			# Perisai magnetik: satu item menyerap satu serangan penuh (single player).
+			var senarai: Array = _konteks_inventori_email(email)
+			for i in senarai.size():
+				var e = senarai[i]
+				if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0:
+					e["kuantiti"] = int(e["kuantiti"]) - 1
+					if int(e["kuantiti"]) <= 0:
+						senarai.remove_at(i)
+					_inventori_klien[email] = senarai
+					_inventori_kotor = true
+					_simpan_inventori()
+					_hantar_inventori(id)
+					_vital_kirim_bila_berubah(id, v)
+					return
+			v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
+			v["mati"] = int(v["hp"]) <= 0
+			if not bool(v["mati"]):
+				_vital_cuba_pulih(email, id, v)
+			_vital_kirim_bila_berubah(id, v)
+		"makan_pil":
+			_vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL)
+		"minum_protein":
+			_vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN)
+		"respawn":
+			_vital_respawn(id, data)
+
+## Makan HP Pill (+3) atau Protein Drink (+1), cooldown 5 s, tolak 1 item.
+func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: String, pulih: int) -> void:
+	if bool(v.get("mati", false)):
+		return
+	if int(v["hp"]) <= 0 or int(v["hp"]) >= int(v["max_hp"]):
+		return
+	if float(v.get("cooldown_pulih", 0.0)) > 0.0:
+		return
+	if id_item == ID_HP_PILL and int(v["max_hp"]) - int(v["hp"]) < PEMULIHAN_PIL:
+		return
+	var senarai: Array = _konteks_inventori_email(email)
+	var ada := false
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and int(e.get("kuantiti", 0)) > 0:
+			e["kuantiti"] = int(e["kuantiti"]) - 1
+			if int(e["kuantiti"]) <= 0:
+				senarai.remove_at(i)
+			_inventori_klien[email] = senarai
+			_inventori_kotor = true
+			_simpan_inventori()
+			_hantar_inventori(id)
+			ada = true
+			break
+	if not ada:
+		return
+	v["hp"] = mini(int(v["hp"]) + pulih, int(v["max_hp"]))
+	v["cooldown_pulih"] = COOLDOWN_PULIH
+	_vital_kirim_bila_berubah(id, v)
+
+## Auto-pulih selepas kerosakan: HP Pill untuk luka >= 3, Protein Drink untuk
+## luka kecil (single player: _cuba_makan_pil -> _cuba_minum_protein).
+func _vital_cuba_pulih(email: String, id: int, v: Dictionary) -> void:
+	if int(v["max_hp"]) - int(v["hp"]) >= PEMULIHAN_PIL:
+		if _vital_mempunyai_item(email, ID_HP_PILL):
+			_vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL)
+			return
+	if _vital_mempunyai_item(email, ID_PROTEIN_DRINK):
+		_vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN)
+
+func _vital_mempunyai_item(email: String, id_item: String) -> bool:
+	var senarai: Array = _konteks_inventori_email(email)
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and int(e.get("kuantiti", 0)) > 0:
+			return true
+	return false
+
+## Klien minta respawn: HP penuh, mati false (single player: RespawnComponent).
+func _vital_respawn(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var v: Dictionary = _vital_email(email)
+	v["hp"] = int(v["max_hp"])
+	v["mati"] = false
+	v["cooldown_pulih"] = 0.0
+	v["baki_rehat"] = 0.0
+	_vital_kirim_bila_berubah(id, v)
+
+## Salin vital semasa satu klien ke rekod ikut email (sebelum klien dibuang).
+func _simpan_vital_klien(id: int) -> void:
+	if not _klien.has(id):
+		return
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var v: Dictionary = _vital_email(email)
+	_vital_kotor = true
+	var data := {}
+	for e in _vital_klien.keys():
+		data[e] = _vital_untuk_header(_vital_klien[e])
+	var f := FileAccess.open(FAIL_VITAL, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	_vital_kotor = false
+
+## Simpan HP dan tenaga semua pemain/bot (ikut email) ke fail berasingan.
+func _simpan_vital() -> void:
+	_vital_kotor = false
+	var data := {}
+	for email in _vital_klien.keys():
+		var v: Dictionary = _vital_klien[email]
+		data[email] = _vital_untuk_header(v)
+	var f := FileAccess.open(FAIL_VITAL, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+func _vital_untuk_header(v: Dictionary) -> Dictionary:
+	return {
+		"hp": int(v.get("hp", HP_MAKS_LALAI)), "max_hp": int(v.get("max_hp", HP_MAKS_LALAI)),
+		"mati": bool(v.get("mati", false)),
+		"tenaga": float(v.get("tenaga", TENAGA_MAKS_LALAI)), "max_energy": float(v.get("max_energy", TENAGA_MAKS_LALAI)),
+		"masa": int(v.get("masa", 0)),
+		"baki_rehat": float(v.get("baki_rehat", 0.0)),
+		"cooldown_pulih": float(v.get("cooldown_pulih", 0.0)),
+	}
+
+func _muat_vital() -> void:
+	_vital_klien.clear()
+	if not FileAccess.file_exists(FAIL_VITAL):
+		print("[Server] 0 vital pemain dimuatkan")
+		return
+	var f := FileAccess.open(FAIL_VITAL, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for kunci in data.keys():
+		var email := str(kunci)
+		var v = data[kunci]
+		if not SkripNetwork.email_sah(email) or typeof(v) != TYPE_DICTIONARY:
+			continue
+		var rekod := _vital_lalai()
+		rekod["hp"] = clampi(int(v.get("hp", HP_MAKS_LALAI)), 0, maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1))
+		rekod["max_hp"] = maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1)
+		rekod["tenaga"] = clampf(float(v.get("tenaga", TENAGA_MAKS_LALAI)), 0.0, maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0))
+		rekod["max_energy"] = maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0)
+		rekod["mati"] = int(rekod["hp"]) <= 0
+		rekod["baki_rehat"] = float(v.get("baki_rehat", 0.0))
+		rekod["cooldown_pulih"] = float(v.get("cooldown_pulih", 0.0))
+		rekod["masa"] = int(v.get("masa", 0))
+		_vital_klien[email] = rekod
+	print("[Server] %d vital pemain dimuatkan" % _vital_klien.size())

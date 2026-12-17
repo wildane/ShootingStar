@@ -1,0 +1,541 @@
+extends "res://server/server_snapshot.gd"
+
+## Server WebSocket multiplayer SHOOTINGSTAR.
+## Jalankan: godot --headless --path . res://server/server.tscn -- --port=8765 [--seed=N]
+## Server ialah pemilik dunia: ia menjalankan simulasi dunia (level_3) dan
+## menyiarkan benih dunia, meteorit dan posisi pemain kepada semua klien.
+
+func _ready() -> void:
+	var port := PORT_LALAI
+	var seed_arg := 0
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--port="):
+			port = int(arg.trim_prefix("--port="))
+		elif arg.begins_with("--seed="):
+			seed_arg = int(arg.trim_prefix("--seed="))
+	if seed_arg != 0:
+		_seed_dunia = seed_arg
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		_seed_dunia = (int(rng.randi()) & 0x7fffffff) + 1
+	var ralat := _tcp.listen(port, "*")
+	if ralat != OK:
+		push_error("[Server] Gagal listen di port %d (ralat %d)" % [port, ralat])
+		get_tree().quit(1)
+		return
+	print("[Server] Mendengar di ws://0.0.0.0:%d" % port)
+	_muat_lokasi()
+	_muat_inventori()
+	_muat_vital()
+	_muat_smelter()
+	# Mulakan simulasi dunia sebagai pemilik.
+	NetworkManager.mod_server = true
+	NetworkManager.seed_dunia = _seed_dunia
+	seed(_seed_dunia)
+	var scene_dunia := load(SCENE_DUNIA) as PackedScene
+	if scene_dunia == null:
+		push_error("[Server] Gagal muat %s" % SCENE_DUNIA)
+		get_tree().quit(1)
+		return
+	_dunia = scene_dunia.instantiate()
+	_dunia.name = "Dunia"
+	add_child(_dunia)
+	_muat_grid()
+	var _g0 := _grid_nod()
+	if _g0 != null:
+		_grid_cetak_terakhir = JSON.stringify(_g0.call("dapatkan_data_save"))
+	_muat_inverter()
+	_muat_plan()
+	_muat_solar()
+	_muat_solar_plan()
+	_muat_smelter_pemain()
+	_muat_smelter_plan()
+	_muat_charging_station()
+	_muat_charging_station_plan()
+	_muat_fabricator_pemain()
+	_muat_fabricator_plan()
+	_muat_kitchen_pemain()
+	_muat_kitchen_plan()
+	_muat_storage()
+	_muat_storage_plan()
+	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
+
+func _process(delta: float) -> void:
+	_kemas_kini_ikan_mati()
+	_kemas_kini_mayat_server()
+	_kemas_kini_luput_mayat()
+	# Poll soket yang ditutup supaya mesej tendang dan close frame sampai ke klien.
+	var it := _klien_tutup.size() - 1
+	while it >= 0:
+		var entri: Dictionary = _klien_tutup[it]
+		var w: WebSocketPeer = entri["ws"]
+		w.poll()
+		if w.get_ready_state() == WebSocketPeer.STATE_CLOSED or Time.get_ticks_msec() - int(entri.get("masa", 0)) > 3000:
+			_klien_tutup.remove_at(it)
+		else:
+			if not bool(entri.get("ditutup", false)) and Time.get_ticks_msec() >= int(entri.get("tutup_pada", 0)):
+				entri["ditutup"] = true
+				w.close(4001, str(entri.get("sebab", "Disconnect")))
+		it -= 1
+	while _tcp.is_connection_available():
+		var strim := _tcp.take_connection()
+		if strim == null:
+			continue
+		var ws := WebSocketPeer.new()
+		if ws.accept_stream(strim) != OK:
+			continue
+		var id := _id_seterusnya
+		_id_seterusnya += 1
+		_klien[id] = {
+			"ws": ws, "pos": Vector2.ZERO, "pos_dihantar": false,
+			"lokasi": Vector2.ZERO, "nama": "", "state": "base",
+			"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
+			"email": "", "masa_mula": Time.get_ticks_msec(),
+			"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
+			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
+			"vital_masa": 0.0,
+			"drone": -1,
+			"drone_cooldown": 0.0,
+			"dalam_kapal": false,
+			"mayat_id": 0,
+			"mayat_masa": 0.0,
+		}
+		print("[Server] Sambungan baharu id=%d" % id)
+
+	for id in _klien.keys():
+		if not _klien.has(id):
+			continue
+		var klien: Dictionary = _klien[id]
+		var ws: WebSocketPeer = klien["ws"]
+		ws.poll()
+		var keadaan := ws.get_ready_state()
+		if keadaan == WebSocketPeer.STATE_OPEN:
+			while ws.get_available_packet_count() > 0:
+				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+				_klien[id]["menunggu_pong"] = false
+				_mesej_masuk(id, ws.get_packet().get_string_from_utf8())
+			# Semak had masa senyap: heartbeat / timeout.
+			var senyap_ms := Time.get_ticks_msec() - int(_klien[id].get("masa_aktiviti", _klien[id].get("masa_mula", 0)))
+			if senyap_ms > MASA_TIMEOUT_MS:
+				print("[Server] Klien timeout id=%d" % id)
+				_buang_klien(id, "heartbeat timeout")
+				continue
+			if senyap_ms > MASA_HEARTBEAT_MS and not bool(_klien[id].get("menunggu_pong", false)):
+				_hantar(id, {"type": "ping"})
+				_klien[id]["menunggu_pong"] = true
+			if not _klien.has(id):
+				continue
+			klien = _klien[id]
+			if not klien["siap"]:
+				if str(klien.get("email", "")) != "":
+					klien["siap"] = true
+					var init := {"type": "init", "id": str(id), "seed": _seed_dunia}
+					var grid_init2 := _grid_nod()
+					if grid_init2 != null:
+						init["grid"] = grid_init2.call("dapatkan_data_save")
+					var email := str(klien.get("email", ""))
+					if _lokasi_klien.has(email):
+						init["pos_tersimpan"] = _lokasi_klien[email]
+					init["inventori"] = _konteks_inventori_email(email)
+					# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
+					init["vital"] = _vital_untuk(email)
+					var vv: Dictionary = _vital_email(email)
+					_klien[id]["vital_masa"] = Time.get_ticks_msec()
+					_klien[id]["vital_tenaga"] = float(vv["tenaga"])
+					_klien[id]["vital_hp"] = int(vv["hp"])
+					_hantar(id, init)
+					_hantar(id, _data_dunia())
+					_hantar_world()
+					_hantar_smelter_kepada(id)
+					_hantar_power_kepada(id)
+					_hantar_semua_drone_state(id)
+					# State inverter/solar/plan tidak dihantar masa join; klien minta snapshot
+					# selepas level multiplayer siap (minta_snapshot_binaan).
+				var grid_init := _grid_nod()
+				if grid_init != null:
+					_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
+				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
+					ws.close(1008, "Valid email required")
+					_buang_klien(id, "tiada email")
+		elif keadaan == WebSocketPeer.STATE_CLOSED:
+			if _klien.has(id):
+				print("[Server] Klien keluar id=%d" % id)
+				_buang_klien(id, "sambungan tertutup")
+
+	_masa_hantar += delta
+	if _masa_hantar >= JARAK_HANTAR:
+		_masa_hantar = 0.0
+		_hantar_world()
+
+	_masa_dunia += delta
+	if _masa_dunia >= JARAK_DUNIA:
+		_masa_dunia = 0.0
+		_hantar_dunia()
+
+	_masa_musuh += delta
+	if _masa_musuh >= JARAK_MUSUH:
+		_masa_musuh = 0.0
+		_hantar_musuh()
+
+	_tick_smelter(delta)
+	_tick_smelter_pemain(delta)
+	_tick_fabricator_pemain(delta)
+	_tick_kitchen_pemain(delta)
+	_tick_drone_peluru(delta)
+	_masa_smelter += delta
+	if _smelter_kotor and _masa_smelter >= JARAK_SMELTER:
+		_masa_smelter = 0.0
+		_smelter_kotor = false
+		_hantar_smelter()
+
+	_masa_power += delta
+	if _masa_power >= JARAK_POWER:
+		_masa_power = 0.0
+		if _dunia != null and is_instance_valid(_dunia):
+			PowerGrid.proses(_dunia.get_tree())
+		_hantar_power()
+
+	_masa_simpan += delta
+	if _kotor and _masa_simpan >= SELANG_SIMPAN_LOKASI:
+		_masa_simpan = 0.0
+		_simpan_lokasi()
+	_tick_vital(delta)
+	_kemas_kini_proksi_pemain()
+	_masa_simpan_vital += delta
+	if _vital_kotor and _masa_simpan_vital >= SELANG_SIMPAN_VITAL:
+		_masa_simpan_vital = 0.0
+		_simpan_vital()
+
+	# Grid binaan: pacu pembinaan/nyahbina/baiki ikut pemain terdekat.
+	# Hanya jalan bila ada kerja; ini elak tulis/sync grid setiap frame bila kosong.
+	var grid_pacu := _grid_nod()
+	if grid_pacu != null and not _klien.is_empty():
+		var pending: Array = []
+		var rancang = grid_pacu.get("_rancang")
+		if typeof(rancang) == TYPE_DICTIONARY:
+			for g in rancang.keys():
+				pending.append(g)
+		var padam = grid_pacu.get("_padam_tanda")
+		if typeof(padam) == TYPE_DICTIONARY:
+			for g in padam.keys():
+				pending.append(g)
+		var baiki = grid_pacu.get("_baiki_tanda")
+		if typeof(baiki) == TYPE_DICTIONARY:
+			for g in baiki.keys():
+				pending.append(g)
+		var bina_kemajuan = grid_pacu.get("_bina_kemajuan")
+		var padam_kemajuan = grid_pacu.get("_padam_kemajuan")
+		var baiki_kemajuan = grid_pacu.get("_baiki_kemajuan")
+		var ada_kerja_grid: bool = not pending.is_empty() \
+			or (typeof(bina_kemajuan) == TYPE_DICTIONARY and not bina_kemajuan.is_empty()) \
+			or (typeof(padam_kemajuan) == TYPE_DICTIONARY and not padam_kemajuan.is_empty()) \
+			or (typeof(baiki_kemajuan) == TYPE_DICTIONARY and not baiki_kemajuan.is_empty())
+		if ada_kerja_grid:
+			# Pilih klien yang paling dekat dengan mana-mana rancangan/tanda.
+			var pilih_id := -1
+			var pilih_pos := Vector2.ZERO
+			var pilih_email := ""
+			var best := INF
+			for id in _klien.keys():
+				if not _klien[id].get("siap", false):
+					continue
+				var pos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+				var dmin := INF
+				for g in pending:
+					var gc: Vector2 = grid_pacu.to_global(grid_pacu.call("_tengah_sel", g))
+					dmin = minf(dmin, pos.distance_to(gc))
+				if pending.is_empty():
+					dmin = 0.0
+				if dmin < best:
+					best = dmin
+					pilih_id = int(id)
+					pilih_pos = pos
+					pilih_email = str(_klien[id].get("email", ""))
+			if pilih_id == -1:
+				for id in _klien.keys():
+					if _klien[id].get("siap", false):
+						pilih_id = int(id)
+						pilih_pos = _klien[id].get("pos", Vector2.ZERO)
+						pilih_email = str(_klien[id].get("email", ""))
+						break
+			if pilih_id != -1:
+				var inv := get_node_or_null("/root/InventoryManager")
+				var inv_sebelum := ""
+				if inv != null and SkripNetwork.email_sah(pilih_email):
+					inv.set("senarai_barang", _konteks_inventori_email(pilih_email).duplicate(true))
+					inv.set("_memulihkan", true)
+					inv_sebelum = JSON.stringify(inv.get("senarai_barang"))
+				if _dummy_pemain == null or not is_instance_valid(_dummy_pemain):
+					_dummy_pemain = Node2D.new()
+					_dummy_pemain.add_to_group("Player")
+					if _dunia != null and is_instance_valid(_dunia):
+						_dunia.add_child(_dummy_pemain)
+				if is_instance_valid(_dummy_pemain):
+					_dummy_pemain.global_position = pilih_pos
+				grid_pacu.call("_kemas_kini_pembinaan", delta, pilih_pos)
+				grid_pacu.call("_kemas_kini_nyahbina", delta, pilih_pos)
+				grid_pacu.call("_kemas_kini_baiki", delta, pilih_pos)
+				if inv != null and SkripNetwork.email_sah(pilih_email):
+					var senarai: Variant = inv.get("senarai_barang")
+					var inv_selepas := JSON.stringify(senarai)
+					if inv_selepas != inv_sebelum:
+						_inventori_klien[pilih_email] = senarai.duplicate(true) if typeof(senarai) == TYPE_ARRAY else _inventori_klien.get(pilih_email, [])
+						_inventori_kotor = true
+						_simpan_inventori()
+						for id2 in _klien.keys():
+							if str(_klien[id2].get("email", "")) == pilih_email and _klien[id2].get("siap", false):
+								_hantar_inventori(id2)
+				if inv != null:
+					inv.set("_memulihkan", false)
+
+	_masa_grid += delta
+	if not _klien.is_empty() and _masa_grid >= 0.2:
+		_masa_grid = 0.0
+		_hantar_grid_semua_jika_berubah()
+
+func _mesej_masuk(id: int, teks: String) -> void:
+	var data = JSON.parse_string(teks)
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	match str(data.get("type", "")):
+		"join":
+			if _klien.has(id):
+				var email := str(data.get("email", "")).strip_edges()
+				if SkripNetwork.email_sah(email):
+					# Buang klien lama yang memakai email sama (hanya satu watak per email).
+					var ids_lama: Array = []
+					for id_lain in _klien.keys():
+						if int(id_lain) == id:
+							continue
+						if str(_klien[id_lain].get("email", "")) == email:
+							ids_lama.append(id_lain)
+					for id_lain in ids_lama:
+						_buang_klien(int(id_lain), "email sama")
+					_klien[id]["email"] = email
+					_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+					# Nama dibersihkan; kosong atau terlalu panjang jadi "Player".
+					var nama := SkripNetwork.nama_sah(str(data.get("name", data.get("nama", ""))))
+					_klien[id]["nama"] = nama
+					print("[Server] Klien id=%d email=%s nama=%s" % [id, email, nama])
+					# Lokasi terakhir ikut email: pemain masuk semula di tempat sama.
+					if _lokasi_klien.has(email):
+						var rekod: Dictionary = _lokasi_klien[email]
+						_klien[id]["lokasi"] = Vector2(float(rekod.get("x", 0.0)), float(rekod.get("y", 0.0)))
+						_klien[id]["state"] = "angkasa" if str(rekod.get("state", "base")) == "angkasa" else "base"
+				else:
+					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
+					var ws: WebSocketPeer = _klien[id]["ws"]
+					ws.close(1008, "Valid email is required")
+		"ping":
+			if _klien.has(id):
+				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+				_klien[id]["menunggu_pong"] = false
+				_hantar(id, {"type": "pong"})
+		"pong":
+			if _klien.has(id):
+				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+				_klien[id]["menunggu_pong"] = false
+		"pos":
+			if _klien.has(id):
+				var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+				_klien[id]["pos"] = pos_baru
+				_klien[id]["pos_dihantar"] = true
+				if data.has("dalam_kapal"):
+					_klien[id]["dalam_kapal"] = bool(data.get("dalam_kapal", false))
+				_reset_mayat_jika_jauh(id)
+				# Simpan lokasi terakhir pemain (ikut email).
+				var lokasi_lama: Vector2 = _klien[id]["lokasi"]
+				if pos_baru.distance_to(lokasi_lama) >= JARAK_SIMPAN_LOKASI:
+					_klien[id]["lokasi"] = pos_baru
+					_kotor = true
+				if data.has("state"):
+					var state_baru := str(data.get("state", "base"))
+					var state_bersih := "angkasa" if state_baru == "angkasa" else "base"
+					if state_bersih != str(_klien[id]["state"]):
+						_klien[id]["state"] = state_bersih
+						_kotor = true
+				if data.has("rot"):
+					_klien[id]["rot"] = float(data.get("rot", 0.0))
+				if data.has("rot_visual"):
+					_klien[id]["rot_visual"] = float(data.get("rot_visual", 0.0))
+				if data.has("bergerak"):
+					_klien[id]["bergerak"] = bool(data.get("bergerak", false))
+				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
+					var l: Dictionary = data["lombong"]
+					_klien[id]["lombong"] = {
+						"hidup": bool(l.get("hidup", false)),
+						"menyentuh": bool(l.get("menyentuh", false)),
+						"warna": str(l.get("warna", "")),
+						"warna_alur": str(l.get("warna_alur", "")),
+						"meteorit": int(l.get("meteorit", 0)),
+						"x": float(l.get("x", 0.0)),
+						"y": float(l.get("y", 0.0)),
+					}
+		"nama":
+			if _klien.has(id):
+				_klien[id]["nama"] = SkripNetwork.nama_sah(str(data.get("nama", "")))
+		"kesan":
+			if str(data.get("kesan", "")) == "gate":
+				_hantar_kesan_gate(id, data)
+		"lombong":
+			_lombong_meteorit(id, int(data.get("id", 0)))
+		"musuh":
+			_lombong_musuh(id, int(data.get("id", 0)), float(data.get("damage", 1.0)))
+		"mayat_harvest":
+			_lombong_mayat(id, int(data.get("id", 0)))
+		"drone_toggle":
+			_drone_toggle(id, int(data.get("index", -1)))
+		"drone_shot":
+			_drone_shot(id, data)
+		"inventori_buang":
+			_inventori_buang(id, data)
+		"inventori_pindah":
+			_inventori_pindah(id, data)
+		"inventori_minta":
+			_hantar_inventori(id)
+		"smelter_aksi":
+			_smelter_aksi(id, data)
+		"smelter_minta":
+			_hantar_smelter_kepada(id)
+		"vital_gerak":
+			_vital_aksi(id, data)
+		"vital_respawn":
+			_vital_respawn(id, data)
+		"build_tap":
+			_build_tap(id, data)
+		"build_cancel_padam":
+			_build_cancel_padam(id)
+		"build_cancel_rancang":
+			_build_cancel_rancang(id)
+		"inverter_demolish":
+			_inverter_demolish(id, data)
+		"inverter_bina":
+			_inverter_bina(id, data)
+		"inverter_plan":
+			_inverter_plan(id, data)
+		"solar_bina":
+			_solar_bina(id, data)
+		"solar_plan":
+			_solar_plan(id, data)
+		"smelter_plan":
+			_smelter_plan(id, data)
+		"solar_plan_hapus":
+			_solar_plan_hapus(id, data)
+		"smelter_plan_hapus":
+			_smelter_plan_hapus(id, data)
+		"smelter_bina":
+			_smelter_bina(id, data)
+		"charging_station_plan":
+			_charging_station_plan(id, data)
+		"charging_station_plan_hapus":
+			_charging_station_plan_hapus(id, data)
+		"charging_station_bina":
+			_charging_station_bina(id, data)
+		"fabricator_plan":
+			_fabricator_plan(id, data)
+		"fabricator_plan_hapus":
+			_fabricator_plan_hapus(id, data)
+		"fabricator_bina":
+			_fabricator_bina(id, data)
+		"fabricator_repair":
+			_fabricator_repair(id, data)
+		"fabricator_demolish":
+			_fabricator_demolish(id, data)
+		"fabricator_aksi":
+			_fabricator_aksi(id, data)
+		"kitchen_plan":
+			_kitchen_plan(id, data)
+		"kitchen_plan_hapus":
+			_kitchen_plan_hapus(id, data)
+		"kitchen_bina":
+			_kitchen_bina(id, data)
+		"kitchen_repair":
+			_kitchen_repair(id, data)
+		"kitchen_demolish":
+			_kitchen_demolish(id, data)
+		"kitchen_aksi":
+			_kitchen_aksi(id, data)
+		"storage_plan":
+			_storage_plan(id, data)
+		"storage_plan_hapus":
+			_storage_plan_hapus(id, data)
+		"storage_bina":
+			_storage_bina(id, data)
+		"storage_repair":
+			_storage_repair(id, data)
+		"storage_demolish":
+			_storage_demolish(id, data)
+		"storage_aksi":
+			_storage_aksi(id, data)
+		"charging_station_repair":
+			_charging_station_repair(id, data)
+		"charging_station_demolish":
+			_charging_station_demolish(id, data)
+		"smelter_demolish":
+			_smelter_demolish(id, data)
+		"smelter_repair":
+			_smelter_repair(id, data)
+		"solar_demolish":
+			_solar_demolish(id, data)
+		"solar_repair":
+			_solar_repair(id, data)
+		"inverter_plan_hapus":
+			_inverter_plan_hapus(id, data)
+		"inverter_repair":
+			_inverter_repair(id, data)
+		"minta_snapshot_binaan":
+			_hantar_snapshot_binaan(id)
+
+## Buang klien: simpan lokasi/vital, tutup soket, keluarkan dari senarai,
+## siar world baharu supaya tidak kekal dalam snapshot.
+func _buang_klien(id: int, sebab: String = "") -> void:
+	if not _klien.has(id):
+		return
+	if sebab != "":
+		print("[Server] Buang klien id=%d (%s)" % [id, sebab])
+	_simpan_lokasi_klien(id)
+	_simpan_vital_klien(id)
+	var ws: WebSocketPeer = _klien[id]["ws"]
+	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws.send_text(JSON.stringify({"type": "sesi_ditendang", "mesej": sebab}))
+		_klien_tutup.append({"ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100, "ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
+	elif ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+		ws.close(4001, sebab if sebab != "" else "Disconnect")
+		_klien_tutup.append({"ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec(), "ditutup": true, "sebab": sebab})
+	_klien.erase(id)
+	_hantar_world()
+	if _kotor:
+		_simpan_lokasi()
+	if _vital_kotor:
+		_simpan_vital()
+	_simpan_smelter_pemain()
+	_simpan_fabricator_pemain()
+	_simpan_kitchen_pemain()
+
+# ==========================================================
+# KITCHEN DIKONGSI (server-authoritative)
+# ==========================================================
+func _exit_tree() -> void:
+	for id in _klien.keys():
+		_simpan_lokasi_klien(id)
+	_simpan_lokasi()
+	_simpan_inventori()
+	_simpan_smelter()
+	_simpan_grid()
+	_simpan_kitchen_pemain()
+	_simpan_kitchen_plan()
+	_simpan_storage()
+	_simpan_storage_plan()
+	for id in _klien.keys():
+		var ws: WebSocketPeer = _klien[id]["ws"]
+		ws.close()
+	_klien.clear()
+	for entri in _klien_tutup:
+		if typeof(entri) == TYPE_DICTIONARY:
+			var wt: WebSocketPeer = entri.get("ws", null)
+			if wt != null and wt.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+				wt.close()
+	_klien_tutup.clear()
+	_tcp.stop()
+

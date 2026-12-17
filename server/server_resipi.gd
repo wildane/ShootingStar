@@ -1,0 +1,263 @@
+extends "res://server/server_vital.gd"
+
+## Modul resipi dan helper craft Smelter, Fabricator dan Kitchen.
+## Masa lebur dan bahan sama seperti single player (server-authoritative).
+
+const MASA_LEBUR_FABRICATOR := 3.0
+const MASA_LEBUR_FABRICATOR_KADAR := 2.0
+const MASA_LEBUR_SMELTER := 3.0
+const MASA_LEBUR_SMELTER_KADAR := 2.0
+const SAIZ_SLOT_SMELTER := 10
+const FABRICATOR_RESIPI: Array = [
+	{
+		"nama": "Light Drone",
+		"bahan": [
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 5, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "drone_ringan", "nama": "Light Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneRinganItem.tscn"},
+		],
+	},
+	{
+		"nama": "Medium Drone",
+		"bahan": [
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 8, "ikon": "", "scene_path": ""},
+			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 3, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "drone_sederhana", "nama": "Medium Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneSederhanaItem.tscn"},
+		],
+	},
+	{
+		"nama": "Heavy Drone",
+		"bahan": [
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 12, "ikon": "", "scene_path": ""},
+			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 5, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "drone_berat", "nama": "Heavy Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn"},
+		],
+	},
+	{
+		"nama": "Magnetic Shield",
+		"bahan": [
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 2, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0014", "nama": "Magnetic Shield", "kuantiti": 1, "ikon": "res://scene/Item/0014MagneticShield/Image_shield.png", "scene_path": "res://scene/Item/0014MagneticShield/MagneticShield.tscn"},
+		],
+	},
+]
+
+const SMELTER_RESIPI: Array = [
+	{
+		"nama": "Steel",
+		"bahan": [
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 3, "ikon": "", "scene_path": ""},
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+	},
+	{
+		"nama": "Water + Oxygen",
+		"bahan": [
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 2, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "res://scene/Item/0010BottleOfWater/Image_water_bottle.png", "scene_path": "res://scene/Item/0010BottleOfWater/BottleOfWater.tscn"},
+			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 1, "ikon": "res://scene/Item/0011OxygenCan/Image_oxygen_can.png", "scene_path": "res://scene/Item/0011OxygenCan/OxygenCan.tscn"},
+		],
+	},
+	{
+		"nama": "Magnetic Shield",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 3, "ikon": "", "scene_path": ""},
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0014", "nama": "Magnetic Shield", "kuantiti": 1, "ikon": "res://scene/Item/0014MagneticShield/Image_shield.png", "scene_path": "res://scene/Item/0014MagneticShield/MagneticShield.tscn"},
+		],
+	},
+	{
+		"nama": "HP Pill",
+		"bahan": [
+			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 2, "ikon": "", "scene_path": ""},
+			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0013", "nama": "HP Pill", "kuantiti": 1, "ikon": "res://scene/Item/0013HPPill/Image_hp_pill.png", "scene_path": "res://scene/Item/0013HPPill/HPPill.tscn"},
+		],
+	},
+]
+const MASA_LEBUR_KITCHEN := 3.0
+const MASA_LEBUR_KITCHEN_KADAR := 2.0
+const KITCHEN_RESIPI: Array = [
+	{
+		"nama": "Protein Drink",
+		"bahan": [
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0012", "nama": "Protein Drink", "kuantiti": 1, "ikon": "res://scene/Item/0012ProteinDrink/Image_protein_drink.png", "scene_path": "res://scene/Item/0012ProteinDrink/ProteinDrink.tscn"},
+		],
+	},
+	{
+		"nama": "HP Pill",
+		"bahan": [
+			{"id": "item_0008", "nama": "Husk Slime", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0013", "nama": "HP Pill", "kuantiti": 1, "ikon": "res://scene/Item/0013HPPill/Image_hp_pill.png", "scene_path": "res://scene/Item/0013HPPill/HPPill.tscn"},
+		],
+	},
+	{
+		"nama": "Royal Jelly",
+		"bahan": [
+			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 3, "ikon": "", "scene_path": ""},
+			{"id": "item_0016", "nama": "Bee Pollen", "kuantiti": 2, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0018", "nama": "Royal Jelly", "kuantiti": 1, "ikon": "res://scene/Item/0018RoyalJelly/Image_royal_jelly.png", "scene_path": "res://scene/Item/0018RoyalJelly/0018RoyalJelly.tscn"},
+		],
+	},
+	{
+		"nama": "Starlight Honey",
+		"bahan": [
+			{"id": "item_0016", "nama": "Bee Pollen", "kuantiti": 2, "ikon": "", "scene_path": ""},
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "", "scene_path": ""},
+		],
+		"keluaran": [
+			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": "res://scene/Item/0015StarlightHoney/Image_starlight_honey.png", "scene_path": "res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn"},
+		],
+	},
+]
+
+func _smelter_kosong() -> Dictionary:
+	return {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": []}
+
+func _fabricator_resipi_sah(indeks: int) -> int:
+	return clampi(indeks, 0, FABRICATOR_RESIPI.size() - 1)
+
+func _kitchen_resipi_sah(indeks: int) -> int:
+	return clampi(indeks, 0, KITCHEN_RESIPI.size() - 1)
+
+func _smelter_resipi_sah(indeks: int) -> int:
+	return clampi(indeks, 0, SMELTER_RESIPI.size() - 1)
+
+func _bilangan_jumlah(keadaan: Dictionary, id_item: String) -> int:
+	var jumlah := 0
+	for e in keadaan.get("hasil", []):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			jumlah += int(e.get("kuantiti", 0))
+	return jumlah
+
+func _stok_inventori(email: String, id_item: String) -> int:
+	for e in _konteks_inventori_email(email):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			return int(e.get("kuantiti", 0))
+	return 0
+
+func _ada_ruang_untuk(keadaan: Dictionary, senarai: Array) -> bool:
+	var jenis: Array = []
+	for e in keadaan.get("hasil", []):
+		jenis.append(str(e.get("id", "")))
+	for d in senarai:
+		var id := str(d.get("id", ""))
+		if id in jenis:
+			continue
+		if jenis.size() >= SAIZ_SLOT_SMELTER:
+			return false
+		jenis.append(id)
+	return true
+
+func _tolak_bahan_inventori(email: String, id_item: String, jumlah: int) -> bool:
+	if jumlah <= 0:
+		return true
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada < jumlah:
+			return false
+		e["kuantiti"] = ada - jumlah
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		return true
+	return false
+
+func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
+	var id := str(produk.get("id", ""))
+	if id == "":
+		return false
+	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
+	var hasil: Array = keadaan.get("hasil", [])
+	for e in hasil:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			e["kuantiti"] = int(e.get("kuantiti", 0)) + banyak
+			return true
+	if hasil.size() >= SAIZ_SLOT_SMELTER:
+		return false
+	hasil.append({"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": banyak})
+	keadaan["hasil"] = hasil
+	return true
+
+func _tolak_bahan_satu_unit_smelter(keadaan: Dictionary, resipi: Dictionary) -> bool:
+	for b in resipi.get("bahan", []):
+		if _bilangan_jumlah(keadaan, str(b.get("id", ""))) < int(b.get("kuantiti", 1)):
+			return false
+	var hasil: Array = keadaan.get("hasil", [])
+	for b in resipi.get("bahan", []):
+		var id := str(b.get("id", ""))
+		var perlu := int(b.get("kuantiti", 1))
+		for i in range(hasil.size() - 1, -1, -1):
+			var e = hasil[i]
+			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id:
+				continue
+			var baki := int(e.get("kuantiti", 0)) - perlu
+			if baki > 0:
+				e["kuantiti"] = baki
+			else:
+				hasil.remove_at(i)
+			break
+	keadaan["hasil"] = hasil
+	return true
+
+func _mula_unit_fabricator(keadaan: Dictionary) -> bool:
+	var resipi: Dictionary = FABRICATOR_RESIPI[_fabricator_resipi_sah(int(keadaan.get("resipi", 0)))]
+	if not _ada_ruang_untuk(keadaan, resipi.get("keluaran", [])):
+		return false
+	if not _tolak_bahan_satu_unit_smelter(keadaan, resipi):
+		return false
+	keadaan["sedang"] = true
+	keadaan["masa"] = 0.0
+	return true
+
+func _mula_unit_smelter(keadaan: Dictionary) -> bool:
+	var resipi: Dictionary = SMELTER_RESIPI[_smelter_resipi_sah(int(keadaan.get("resipi", 0)))]
+	if not _ada_ruang_untuk(keadaan, resipi.get("keluaran", [])):
+		return false
+	if not _tolak_bahan_satu_unit_smelter(keadaan, resipi):
+		return false
+	keadaan["sedang"] = true
+	keadaan["masa"] = 0.0
+	return true
+
+func _mula_unit_kitchen(keadaan: Dictionary) -> bool:
+	var resipi: Dictionary = KITCHEN_RESIPI[_kitchen_resipi_sah(int(keadaan.get("resipi", 0)))]
+	if not _ada_ruang_untuk(keadaan, resipi.get("keluaran", [])):
+		return false
+	if not _tolak_bahan_satu_unit_smelter(keadaan, resipi):
+		return false
+	keadaan["sedang"] = true
+	keadaan["masa"] = 0.0
+	return true
