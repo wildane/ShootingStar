@@ -620,13 +620,16 @@ func _astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool
 					open.append(nb)
 	return []
 
-func _jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0) -> bool:
+func _jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:
 	if _pemain == null:
 		return false
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	while Time.get_ticks_msec() < akhir:
 		if _pemain == null or not is_instance_valid(_pemain):
 			return false
+		if berhenti_gate and _gate != null and is_instance_valid(_gate) and bool(_gate.get("player_in_range")):
+			_lepas_semua_wasd()
+			return true
 		if _pemain.global_position.distance_to(sasaran) <= julat:
 			_lepas_semua_wasd()
 			return true
@@ -636,7 +639,7 @@ func _jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2
 	_lepas_semua_wasd()
 	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 2.0
 
-func _jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "") -> bool:
+func _jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
 	if _pemain == null:
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
@@ -682,15 +685,19 @@ func _jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, 
 			return false
 		if Time.get_ticks_msec() >= akhir:
 			break
+		if berhenti_gate and _gate != null and is_instance_valid(_gate) and bool(_gate.get("player_in_range")):
+			break
 		if _pemain.global_position.distance_to(sasaran) <= julat:
 			break
 		var sebelum := _pemain.global_position
-		await _jalan_ke_simple(pt, 4.0, 2.2)
+		await _jalan_ke_simple(pt, 4.0, 2.2, berhenti_gate)
 		_lepas_semua_wasd()
 		await get_tree().physics_frame
+		if berhenti_gate and _gate != null and is_instance_valid(_gate) and bool(_gate.get("player_in_range")):
+			break
 		# Jika hampir tak bergerak, cuba sekali lagi terus ke sasaran kecil.
 		if _pemain != null and is_instance_valid(_pemain) and _pemain.global_position.distance_to(sebelum) < 1.0:
-			await _jalan_ke_simple(pt, 4.0, 1.0)
+			await _jalan_ke_simple(pt, 4.0, 1.0, berhenti_gate)
 			_lepas_semua_wasd()
 	_lepas_semua_wasd()
 	return _pemain != null and _pemain.global_position.distance_to(sasaran) <= julat + 6.0
@@ -1282,7 +1289,7 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	# Jika mahu masuk base tetapi bot sebenarnya dalam base (y>195), keluar ke
 	# angkasa dulu (teleport ke sisi atas) supaya boleh klik gate dari sisi
 	# angkasa dan masuk base semula. Elak sangkut di belakang dinding.
-	if not ke_angkasa and _pemain.global_position.y > 186.0 and _pemain.global_position.y < 280.0:
+	if not ke_angkasa and _di_base():
 		_log("Bot dalam base; keluar ke angkasa dulu sebelum masuk semula.")
 		await _pergi_dan_guna_gate(true)
 		if _di_base():
@@ -1313,7 +1320,7 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		var jarak_gate := _pemain.global_position.distance_to(ct)
 		var julat_masa := 12.0 if jarak_gate < 120.0 else 20.0
 		_log("Gate %s: cuba #%d ke (%.0f,%.0f) dari (%.0f,%.0f) jarak=%.0f" % [label, percubaan, ct.x, ct.y, _pemain.global_position.x, _pemain.global_position.y, jarak_gate])
-		await _jalan_grid(ct, 4.0, julat_masa, "gate %s" % label)
+		await _jalan_grid(ct, 4.0, julat_masa, "gate %s" % label, true)
 		_lepas_semua_wasd()
 		await get_tree().physics_frame
 		await get_tree().physics_frame
@@ -1322,7 +1329,7 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		if not bool(_gate.get("player_in_range")) and _pemain != null and _pemain.global_position.distance_to(ct) > 30.0:
 			var tengah := _pemain.global_position.lerp(ct, 0.5)
 			_log("Gate %s: cuba titik tengah (%.0f,%.0f)" % [label, tengah.x, tengah.y])
-			await _jalan_grid(tengah, 6.0, 8.0, "gate tengah %s" % label)
+			await _jalan_grid(tengah, 6.0, 8.0, "gate tengah %s" % label, true)
 			_lepas_semua_wasd()
 			await get_tree().physics_frame
 	if not bool(_gate.get("player_in_range")):
@@ -1343,8 +1350,9 @@ func _pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 			break
 		await get_tree().physics_frame
 	if berjaya:
+		var label_teleport := "keluar ke angkasa" if pos_sebelum.y > _gate.global_position.y else "masuk ke base"
 		_log("GATE digunakan (%s): (%.0f, %.0f) -> (%.0f, %.0f) state=%s" % [
-			label, pos_sebelum.x, pos_sebelum.y, _pemain.global_position.x,
+			label_teleport, pos_sebelum.x, pos_sebelum.y, _pemain.global_position.x,
 			_pemain.global_position.y, _nama_state()])
 	else:
 		_log("Klik gate tiada kesan (%s); posisi masih (%.0f, %.0f) state=%s in_range=%s" % [
