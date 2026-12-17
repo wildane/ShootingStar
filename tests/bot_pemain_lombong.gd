@@ -495,6 +495,11 @@ const GRID_X0 := -60
 const GRID_Y0 := -140
 const GRID_X1 := 340
 const GRID_Y1 := 380
+## Kotak maya perimeter luar base untuk pathfinding bot di angkasa.
+## Dinding sebenar base melintang x~53..235, y~132..315; kotak ini diberi
+## sedikit ruang supaya bot tidak menggesel dinding. Tidak dipakai dalam base.
+const KOTAK_BASE_MIN := Vector2(36.0, 116.0)
+const KOTAK_BASE_MAKS := Vector2(252.0, 332.0)
 
 var _debug_grid := false
 var _grid_static: Dictionary = {}  # size -> Dictionary (Vector2i -> bool)
@@ -540,6 +545,17 @@ func _tile_blocked_dynamic(t: Vector2i, size: int) -> bool:
 			return true
 	return false
 
+func _dalam_kotak_base(c: Vector2) -> bool:
+	return c.x >= KOTAK_BASE_MIN.x and c.x <= KOTAK_BASE_MAKS.x and c.y >= KOTAK_BASE_MIN.y and c.y <= KOTAK_BASE_MAKS.y
+
+func _dalam_lubang_gate_maya(c: Vector2) -> bool:
+	# Lajur gate di tepi atas kotak maya, hingga ke titik berdiri gate.
+	return c.x >= 128.0 and c.x <= 156.0 and c.y <= 200.0
+
+func _dekat_kotak_base(c: Vector2) -> bool:
+	var ruang := 32.0
+	return c.x >= KOTAK_BASE_MIN.x - ruang and c.x <= KOTAK_BASE_MAKS.x + ruang and c.y >= KOTAK_BASE_MIN.y - ruang and c.y <= KOTAK_BASE_MAKS.y + ruang
+
 func _walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 	if not _grid_static.has(size):
 		_grid_static[size] = {}
@@ -553,8 +569,13 @@ func _walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 		d[t] = blocked
 	if d[t]:
 		return false
-	if use_dynamic and _tile_blocked_dynamic(t, size):
-		return false
+	if use_dynamic:
+		if _tile_blocked_dynamic(t, size):
+			return false
+		var c2 := _grid_to_world(t, size)
+		# Di angkasa, base diwakili sebagai satu kotak ringkas (kecuali lajur gate).
+		if not _di_base() and _dalam_kotak_base(c2) and not _dalam_lubang_gate_maya(c2):
+			return false
 	return true
 
 func _nearest_walkable(t: Vector2i, size: int, use_dynamic: bool) -> Variant:
@@ -673,6 +694,12 @@ func _jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, 
 	# Kurangkan langkah: jalan dekat guna setiap tile, jalan jauh guna setiap 4 tile.
 	var langkah: Array = []
 	var step_langkah := 1 if path.size() < 40 else maxi(1, 16 / maxi(size_guna, 1))
+	# Dekat kotak maya base, jangan lompati tile supaya sudut kotak tidak dipotong.
+	if step_langkah > 1 and not _di_base():
+		for pt in path:
+			if _dekat_kotak_base(pt):
+				step_langkah = 1
+				break
 	var i := 0
 	while i < path.size():
 		langkah.append(path[i])
@@ -722,6 +749,8 @@ func _meteorit(id_met: String) -> Node2D:
 func _boleh_capai(sasaran: Vector2) -> bool:
 	if _pemain == null or not is_instance_valid(_pemain):
 		return true
+	if not _di_base() and _dalam_kotak_base(sasaran) and not _dalam_lubang_gate_maya(sasaran):
+		return false
 	var dist := _pemain.global_position.distance_to(sasaran)
 	var size := _cell_size_for_distance(dist)
 	var senarai_saiz: Array = [size]
@@ -782,6 +811,8 @@ func _cari_meteorit(julat_jauh: bool = false) -> String:
 			var pos: Vector2 = (m as Node2D).global_position
 			# Elak meteorit dalam bilik bawah yang tersangkut (sealed room).
 			if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
+				continue
+			if not _di_base() and _dalam_kotak_base(pos) and not _dalam_lubang_gate_maya(pos):
 				continue
 			var d: float = pusat.distance_to(pos)
 			calon.append({"id": id_str, "pos": pos, "d": d})
