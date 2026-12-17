@@ -46,11 +46,29 @@ func _ready() -> void:
 	_pick_random_direction()
 	global_center_position = custom_center_node.global_position if is_instance_valid(custom_center_node) else global_position
 
+## Pemain sasaran. Single player: pemain/kapal tempatan seperti biasa.
+## Server multiplayer: proksi pemain sebenar (kumpulan "PemainServer"),
+## pilih yang terdekat supaya ikan bertindak pada pemain berhampiran.
+func _cari_pemain() -> Node2D:
+	var senarai := get_tree().get_nodes_in_group("PemainServer")
+	if senarai.is_empty():
+		return SasaranPemain.cari(get_tree())
+	var terdekat: Node2D = null
+	var jarak: float = INF
+	for p in senarai:
+		if not (p is Node2D) or not SasaranPemain.hidup(p):
+			continue
+		var d: float = global_position.distance_to((p as Node2D).global_position)
+		if d < jarak:
+			jarak = d
+			terdekat = p as Node2D
+	return terdekat
+
 func _physics_process(delta: float) -> void:
 	if is_dying: return 
 	
 	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
-	target_player = SasaranPemain.cari(get_tree())
+	target_player = _cari_pemain()
 
 	var player_nearby: bool = false
 	if is_instance_valid(target_player):
@@ -153,7 +171,7 @@ func trigger_panic_movement() -> void:
 	is_returning_home = false
 	panic_timer = JenisMob.MASA_LARI
 	flee_start_position = global_position
-	var penembak: Node2D = SasaranPemain.cari(get_tree())
+	var penembak: Node2D = _cari_pemain()
 	if is_instance_valid(penembak):
 		var jauh: Vector2 = global_position - penembak.global_position
 		if jauh.length() > 0.01:

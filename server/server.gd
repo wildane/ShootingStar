@@ -105,6 +105,9 @@ var _grid_kotor := false
 var _masa_grid := 0.0
 var _grid_cetak_terakhir := ""
 var _dummy_pemain: Node2D = null
+## Proksi posisi pemain sebenar untuk AI ikan galaxy di dunia server.
+## Kumpulan berasingan supaya mob lain tidak terjejas.
+var _proksi_pemain: Dictionary = {}
 
 func _ready() -> void:
 	var port := PORT_LALAI
@@ -277,6 +280,7 @@ func _process(delta: float) -> void:
 		_masa_simpan = 0.0
 		_simpan_lokasi()
 	_tick_vital(delta)
+	_kemas_kini_proksi_pemain()
 	_masa_simpan_vital += delta
 	if _vital_kotor and _masa_simpan_vital >= SELANG_SIMPAN_VITAL:
 		_masa_simpan_vital = 0.0
@@ -368,6 +372,42 @@ func _process(delta: float) -> void:
 	if not _klien.is_empty() and _masa_grid >= 0.2:
 		_masa_grid = 0.0
 		_hantar_grid_semua_jika_berubah()
+
+## Kemas kini proksi pemain (kumpulan "PemainServer") pada posisi rasmi
+## setiap klien hidup. GalaxyFish membaca proksi ini sebagai target_player
+## supaya lari/panik ikut logik single player yang sama.
+func _kemas_kini_proksi_pemain() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var wujud := {}
+	for id in _klien.keys():
+		if not _klien.has(id):
+			continue
+		var klien: Dictionary = _klien[id]
+		if not bool(klien.get("siap", false)) or not bool(klien.get("pos_dihantar", false)):
+			continue
+		var email := _email_klien(id)
+		if email == "":
+			continue
+		var v := _vital_email(email)
+		if bool(v.get("mati", false)):
+			continue
+		var id_s := str(id)
+		wujud[id_s] = true
+		var nod = _proksi_pemain.get(id_s)
+		if nod == null or not is_instance_valid(nod):
+			nod = Node2D.new()
+			nod.name = "ProksiPemain_%s" % id_s
+			nod.add_to_group("PemainServer")
+			_dunia.add_child(nod)
+			_proksi_pemain[id_s] = nod
+		nod.global_position = klien.get("pos", Vector2.ZERO)
+	for id_s in _proksi_pemain.keys():
+		if not wujud.has(id_s):
+			var n = _proksi_pemain[id_s]
+			if n != null and is_instance_valid(n):
+				n.queue_free()
+			_proksi_pemain.erase(id_s)
 
 func _mesej_masuk(id: int, teks: String) -> void:
 	var data = JSON.parse_string(teks)
