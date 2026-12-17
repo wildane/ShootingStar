@@ -1810,7 +1810,7 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y, "hp": hp_maks})
+			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "email": email})
 			_hantar(cid, {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
 
 
@@ -1857,7 +1857,7 @@ func _smelter_demolish(id: int, data: Dictionary) -> void:
 	_hantar_inventori(id)
 	for cid in _klien.keys():
 		if _klien[cid].get("siap", false):
-			_hantar(int(cid), {"type": "kesan", "kesan": "smelter_hapus", "x": spos.x, "y": spos.y, "rosak": damaged})
+			_hantar(int(cid), {"type": "kesan", "kesan": "smelter_hapus", "x": spos.x, "y": spos.y, "rosak": damaged, "email": email})
 	PowerGrid.tanda_kotor_semua("smelter_demolish")
 
 func _solar_plan(id: int, data: Dictionary) -> void:

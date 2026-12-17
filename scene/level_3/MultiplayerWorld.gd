@@ -1032,7 +1032,7 @@ func _main_kesan_solar_hapus(data: Dictionary) -> void:
 					if ipath != "":
 						ikon = load(ipath)
 					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
-				if kos.size() > 0:
+				if kos.size() > 0 and (str(data.get("email", "")) == "" or NetworkManager.email == str(data.get("email", ""))):
 					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
 		s.queue_free()
 		return
@@ -1923,12 +1923,28 @@ func _main_kesan_smelter_hp(data: Dictionary) -> void:
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
 		s.set_meta("hp_serangan", hp)
+		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
+		if hpmax < 1:
+			hpmax = hp
 		var bhp = load("res://scene/level_3/build_system/BarHpStruktur.gd")
-		if bhp != null:
-			bhp.buang(s)
 		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
-		if ret != null:
-			ret.buang(s)
+		if hp >= hpmax:
+			if bhp != null:
+				bhp.buang(s)
+			if ret != null:
+				ret.buang(s)
+		else:
+			if bhp != null and bhp.has_method("papar"):
+				bhp.papar(s, hp, hpmax)
+			var spr := s.get_node_or_null("Sprite2D") as Sprite2D
+			var saiz_retak := Vector2(24.0, 24.0)
+			if spr != null and spr.texture != null:
+				saiz_retak = spr.texture.get_size() * spr.scale.abs()
+			if ret != null and ret.has_method("papar"):
+				ret.papar(s, saiz_retak, 1.0 - float(hp) / float(hpmax))
+			var sfx = get_node_or_null("/root/Sfx")
+			if sfx != null and sfx.has_method("mainkan_di"):
+				sfx.mainkan_di("retak", pos, -6.0)
 		return
 
 func _main_kesan_smelter_state(data: Dictionary) -> void:
@@ -1996,7 +2012,7 @@ func _main_kesan_smelter_bina(data: Dictionary) -> void:
 				if ipath != "":
 					ikon = load(ipath)
 				kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
-		if kos.size() > 0:
+		if kos.size() > 0 and (str(data.get("email", "")) == "" or NetworkManager.email == str(data.get("email", ""))):
 			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), smelter, -1)
 
 func _laluan_rancangan(r: Node) -> String:
