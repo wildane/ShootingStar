@@ -2025,7 +2025,7 @@ func _tick_fabricator_pemain(delta: float) -> void:
 		PowerGrid.proses(_dunia.get_tree())
 	var ada_perubahan := false
 	var ada_sedang := false
-	for s in _smelter_pemain:
+	for s in _fabricator_pemain:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
 		_fabricator_pemain_bersihkan(s)
@@ -2082,7 +2082,7 @@ func _tick_fabricator_pemain(delta: float) -> void:
 			# jangan siar setiap frame; snapshot/kesan berkala cukup
 		else:
 			s["masa"] = 0.0
-	for s in _smelter_pemain:
+	for s in _fabricator_pemain:
 		if typeof(s) == TYPE_DICTIONARY:
 			s["has_power"] = _fabricator_pemain_ada_kuasa(s)
 			_fabricator_pemain_bersihkan(s)
@@ -2095,9 +2095,9 @@ func _tick_fabricator_pemain(delta: float) -> void:
 	else:
 		_masa_simpan_craft = 0.0
 	if perlu_simpan:
-		_simpan_smelter_pemain()
+		_simpan_fabricator_pemain()
 	if ada_perubahan:
-		for s in _smelter_pemain:
+		for s in _fabricator_pemain:
 			if typeof(s) == TYPE_DICTIONARY:
 				_hantar_fabricator_pemain_state(s)
 
@@ -2115,13 +2115,13 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 				s["kuantiti"] = 1
 			elif aksi == "kuantiti":
 				s["kuantiti"] = clampi(int(data.get("kuantiti", s.get("kuantiti", 1))), 1, 99)
-		_simpan_smelter_pemain()
+		_simpan_fabricator_pemain()
 		_hantar_fabricator_pemain_state(s)
 		return
 	if aksi == "cancel":
 		if bool(s.get("sedang", false)) and not bool(s.get("berhenti", false)):
 			s["berhenti"] = true
-		_simpan_smelter_pemain()
+		_simpan_fabricator_pemain()
 		_hantar_fabricator_pemain_state(s)
 		return
 	if aksi == "ambil":
@@ -2137,7 +2137,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 			if banyak > 0:
 				_inventori_tambah(email, {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", ""))}, banyak)
 				_hantar_inventori(id)
-		_simpan_smelter_pemain()
+		_simpan_fabricator_pemain()
 		_hantar_fabricator_pemain_state(s)
 		return
 		_hantar_fabricator_pemain_state_kepada(id, s)
@@ -2149,7 +2149,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 			s["resipi"] = resipi
 			s["kuantiti"] = 1
 		if not _fabricator_pemain_ada_kuasa(s):
-			_simpan_smelter_pemain()
+			_simpan_fabricator_pemain()
 			_hantar_fabricator_pemain_state(s)
 			return
 		var minta: int = clampi(int(data.get("kuantiti", s.get("kuantiti", 1))), 1, 99)
@@ -2168,7 +2168,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 		unit_beg = maxi(0, unit_beg)
 		var dapat: int = mini(minta, unit_kotak + unit_beg)
 		if dapat <= 0 or not _ada_ruang_untuk(s, r.get("keluaran", [])):
-			_simpan_smelter_pemain()
+			_simpan_fabricator_pemain()
 			_hantar_fabricator_pemain_state(s)
 			return
 		# Guna bahan yang sudah ada dalam kotak dahulu; tarik baki dari beg.
@@ -2180,7 +2180,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 				break
 		if not semua_cukup:
 			_hantar_inventori(id)
-			_simpan_smelter_pemain()
+			_simpan_fabricator_pemain()
 			_hantar_fabricator_pemain_state(s)
 			return
 		var ditolak: Array = []
@@ -2202,7 +2202,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 					if str(d["id"]) == id_b and int(d["jum"]) > 0:
 						_inventori_tambah(email, {"id": id_b, "nama": str(b.get("nama", "Item")), "ikon_path": str(b.get("ikon", "")), "scene_path": str(b.get("scene_path", ""))}, int(d["jum"]))
 			_hantar_inventori(id)
-			_simpan_smelter_pemain()
+			_simpan_fabricator_pemain()
 			_hantar_fabricator_pemain_state(s)
 			return
 		for b in r.get("bahan", []):
@@ -2220,7 +2220,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 			s["jumlah"] = 0
 			s["sedang"] = false
 		_hantar_inventori(id)
-		_simpan_smelter_pemain()
+		_simpan_fabricator_pemain()
 		_hantar_fabricator_pemain_state(s)
 		return
 	_hantar_fabricator_pemain_state_kepada(id, s)
