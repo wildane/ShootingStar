@@ -72,18 +72,20 @@ var _membina: bool = false
 var _mp_bina_inverter: bool = false
 var _mp_bina_solar: bool = false
 var _mp_bina_smelter: bool = false
+var _mp_bina_kitchen: bool = false
 var _mp_bina_charging_station: bool = false
 var _mp_bina_fabricator: bool = false
 var _mp_bina_storage: bool = false
 var _mp_pending: bool = false
 
 func reset_bina_mp() -> void:
-	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_charging_station and not _mp_bina_fabricator and not _mp_bina_storage and not _membina and not _mp_pending:
+	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_kitchen and not _mp_bina_charging_station and not _mp_bina_fabricator and not _mp_bina_storage and not _membina and not _mp_pending:
 		return
 	_membina = false
 	_mp_bina_inverter = false
 	_mp_bina_solar = false
 	_mp_bina_smelter = false
+	_mp_bina_kitchen = false
 	_mp_bina_charging_station = false
 	_mp_bina_fabricator = false
 	_mp_bina_storage = false
@@ -146,6 +148,8 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 			NetworkManager.send({"type": "solar_plan", "x": p.global_position.x, "y": p.global_position.y})
 		if laluan.contains("Smelter"):
 			NetworkManager.send({"type": "smelter_plan", "x": p.global_position.x, "y": p.global_position.y})
+		if laluan.contains("Kitchen"):
+			NetworkManager.send({"type": "kitchen_plan", "x": p.global_position.x, "y": p.global_position.y})
 		if laluan.contains("ChargingStation"):
 			NetworkManager.send({"type": "charging_station_plan", "x": p.global_position.x, "y": p.global_position.y})
 		if laluan.contains("Fabricator"):
@@ -522,10 +526,11 @@ func _bina_sekarang() -> void:
 	var mp_solar := laluan.contains("SolarModule")
 	var mp_inv := laluan.contains("PowerInverter")
 	var mp_smelter := laluan.contains("Smelter")
+	var mp_kitchen := laluan.contains("Kitchen")
 	var mp_charging := laluan.contains("ChargingStation")
 	var mp_fabricator := laluan.contains("Fabricator")
 	var mp_storage := laluan.contains("Storage")
-	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_charging or mp_fabricator or mp_storage):
+	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_kitchen or mp_charging or mp_fabricator or mp_storage):
 		tutup_kad()
 		_membina = true
 		if mp_inv:
@@ -534,6 +539,8 @@ func _bina_sekarang() -> void:
 			_mp_bina_solar = true
 		elif mp_smelter:
 			_mp_bina_smelter = true
+		elif mp_kitchen:
+			_mp_bina_kitchen = true
 		elif mp_charging:
 			_mp_bina_charging_station = true
 		elif mp_fabricator:
@@ -631,6 +638,15 @@ func _selesai_bina() -> void:
 		_mp_pending = true
 		set_process(false)
 		NetworkManager.send({"type": "smelter_bina", "x": pos.x, "y": pos.y})
+		return
+	# Multiplayer kitchen: sama macam smelter/fabricator.
+	if _mp_bina_kitchen and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Kitchen"):
+		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
+		_mp_bina_kitchen = false
+		_membina = false
+		_mp_pending = true
+		set_process(false)
+		NetworkManager.send({"type": "kitchen_bina", "x": pos.x, "y": pos.y})
 		return
 	# Multiplayer charging station: sama macam inverter/solar/smelter.
 	if _mp_bina_charging_station and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("ChargingStation"):
@@ -730,6 +746,8 @@ func _batal_rancangan() -> void:
 				NetworkManager.send({"type": "solar_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("Smelter"):
 				NetworkManager.send({"type": "smelter_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
+			if laluan.contains("Kitchen"):
+				NetworkManager.send({"type": "kitchen_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("ChargingStation"):
 				NetworkManager.send({"type": "charging_station_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("Fabricator"):

@@ -19,6 +19,7 @@ const LALUAN_JELI := "res://scene/Item/0018RoyalJelly/0018RoyalJelly.tscn"
 
 func _ready() -> void:
 	nama_stesen = "Kitchen"
+	add_to_group("Kitchen")
 	power_required = 200.0
 	# Resipi dapur: semua guna barang yang sudah ada dalam projek.
 	senarai_resipi = [
@@ -82,8 +83,41 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 
 
 # Kos bina ikut KitchenTable_Preview.tscn: 1 Meteorite Ice + 3 Basic Iron Ore.
-func kos_bina() -> Array:
+# Sumber tunggal: server multiplayer juga guna fungsi statik ini.
+static func kos_bina_data() -> Array:
 	return [
-		{"id": "item_0002", "nama": "Meteorite Ice", "ikon": load("res://scene/Item/0002MeteoriteIce/Image_393.png"), "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn", "diperlukan": 1},
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 3},
+		{"id": "item_0002", "nama": "Meteorite Ice", "ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn", "jumlah": 1},
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 3},
 	]
+
+func kos_bina() -> Array:
+	var hasil: Array = []
+	for d in kos_bina_data():
+		hasil.append({
+			"id": str(d["id"]),
+			"nama": str(d["nama"]),
+			"ikon": load(str(d["ikon_path"])),
+			"scene_path": str(d["scene_path"]),
+			"diperlukan": int(d["jumlah"]),
+		})
+	return hasil
+
+
+func _hantar_tindakan(badan: Dictionary) -> void:
+	var data := {"type": "kitchen_aksi"}
+	var niat: Dictionary = _niat_tempahan()
+	data["resipi"] = int(niat.get("resipi", _resipi_server))
+	data["kuantiti"] = int(niat.get("kuantiti", _kuantiti_server))
+	if bool(get_meta("server_spawned", false)):
+		data["x"] = global_position.x
+		data["y"] = global_position.y
+	for k in badan.keys():
+		data[k] = badan[k]
+	NetworkManager.send(data)
+
+
+func _roboh_sekarang() -> void:
+	if NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false)):
+		NetworkManager.send({"type": "kitchen_demolish", "x": global_position.x, "y": global_position.y})
+		return
+	super()

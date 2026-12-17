@@ -368,8 +368,10 @@ func _serang_nod(nod: Node) -> void:
 	var inverter_mp := nod.is_in_group("PowerInverter") and bool(nod.get_meta("server_spawned", false))
 	# Stesen cas: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
 	var charger_mp := nod.is_in_group("StesenCas") and bool(nod.get_meta("server_spawned", false))
+	# Kitchen: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
+	var kitchen_mp := nod.is_in_group("Kitchen") and bool(nod.get_meta("server_spawned", false))
 	# Smelter/fabricator pemain: kerosakan disegerakkan server-authoritative (multiplayer sahaja).
-	var smelter_mp := nod.is_in_group("Smelter") and bool(nod.get_meta("server_spawned", false))
+	var smelter_mp := nod.is_in_group("Smelter") and not kitchen_mp and bool(nod.get_meta("server_spawned", false))
 	# Storage dikongsi: kerosakan dan kemusnahan disegerakkan server-authoritative.
 	var storage_mp := nod.is_in_group("Storage") and bool(nod.get_meta("server_spawned", false))
 	var maks: int = maxi(1, int(nod.get_meta("hp_sasaran_maks", hp_perabot)))
@@ -394,6 +396,10 @@ func _serang_nod(nod: Node) -> void:
 			var sc := get_node_or_null("/root/Server")
 			if sc != null and sc.has_method("_charging_station_hancur_server"):
 				sc.call("_charging_station_hancur_server", (nod as Node2D).global_position)
+		if kitchen_mp and NetworkManager.mod_server:
+			var sk := get_node_or_null("/root/Server")
+			if sk != null and sk.has_method("_kitchen_hancur_server"):
+				sk.call("_kitchen_hancur_server", (nod as Node2D).global_position)
 		if smelter_mp and NetworkManager.mod_server:
 			var ss := get_node_or_null("/root/Server")
 			if ss != null and ss.has_method("_smelter_hancur_server"):
@@ -428,6 +434,10 @@ func _serang_nod(nod: Node) -> void:
 		var s := get_node_or_null("/root/Server")
 		if s != null and s.has_method("_solar_set_hp"):
 			s.call("_solar_set_hp", (nod as Node2D).global_position, baki)
+	if kitchen_mp and NetworkManager.mod_server:
+		var sk2 := get_node_or_null("/root/Server")
+		if sk2 != null and sk2.has_method("_kitchen_set_hp"):
+			sk2.call("_kitchen_set_hp", (nod as Node2D).global_position, baki)
 	if smelter_mp and NetworkManager.mod_server:
 		var ss2 := get_node_or_null("/root/Server")
 		if ss2 != null and ss2.has_method("_smelter_set_hp"):
