@@ -174,6 +174,36 @@ func harvest_untuk_kapal() -> void:
 		_hancur()
 
 
+## Satu ketukan harvest di pihak server: tolak baki, main kesan ketuk dan
+## bunyi, tanpa drop tempatan (server yang pilih dan simpan drop).
+func harvest_server() -> void:
+	if get_meta("dari_server", false):
+		return
+	if _baki <= 0:
+		return
+	_baki -= 1
+	_ketuk()
+	Sfx.mainkan_di("lombong", global_position, -4.0)
+	if _baki <= 0:
+		_hancur()
+
+
+## Tetapkan baki harvest cermin klien ikut nilai server.
+func set_baki_server(baki: int) -> void:
+	_baki = maxi(baki, 0)
+
+
+## Main kesan ketukan (dan bunyi) pada cermin klien bila server sahkan ketukan.
+func kesan_ketuk_server() -> void:
+	_ketuk()
+	Sfx.mainkan_di("lombong", global_position, -4.0)
+
+
+## Main kesan mayat habis pada cermin klien bila server sahkan baki 0.
+func kesan_hancur_server() -> void:
+	_hancur()
+
+
 # Sisa harvest yang masih ada dalam mayat ini.
 func baki_harvest() -> int:
 	return _baki

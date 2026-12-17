@@ -91,6 +91,8 @@ var _id_musuh := 1
 ## Masa ikan yang sedang mati kekal dalam snapshot (sama dengan tempoh
 ## play_death_sequence: 0.9 s animasi + 0.3 s pudar).
 const MASA_MATI_IKAN := 1.2
+## Jarak sentuh pemain dengan mayat GalaxyFish (radius mayat 18 + badan 6).
+const JARAK_HARVEST_MAYAT := 24.0
 var _id_mayat := 1
 var _mayat_diumumkan: Dictionary = {}
 # Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
@@ -188,6 +190,9 @@ func _process(delta: float) -> void:
 			"vital_masa": 0.0,
 			"drone": -1,
 			"drone_cooldown": 0.0,
+			"dalam_kapal": false,
+			"mayat_id": 0,
+			"mayat_masa": 0.0,
 		}
 		print("[Server] Sambungan baharu id=%d" % id)
 
@@ -464,6 +469,9 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 				_klien[id]["pos"] = pos_baru
 				_klien[id]["pos_dihantar"] = true
+				if data.has("dalam_kapal"):
+					_klien[id]["dalam_kapal"] = bool(data.get("dalam_kapal", false))
+				_reset_mayat_jika_jauh(id)
 				# Simpan lokasi terakhir pemain (ikut email).
 				var lokasi_lama: Vector2 = _klien[id]["lokasi"]
 				if pos_baru.distance_to(lokasi_lama) >= JARAK_SIMPAN_LOKASI:
@@ -502,6 +510,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_lombong_meteorit(id, int(data.get("id", 0)))
 		"musuh":
 			_lombong_musuh(id, int(data.get("id", 0)), float(data.get("damage", 1.0)))
+		"mayat_harvest":
+			_lombong_mayat(id, int(data.get("id", 0)))
 		"drone_toggle":
 			_drone_toggle(id, int(data.get("index", -1)))
 		"drone_shot":
@@ -703,6 +713,109 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 				_hantar_inventori(id_klien)
 			_hantar(id_klien, {"type": "drop", "item": drop, "jumlah": jumlah_drop, "id": id_met})
 			return
+
+## Cari mayat GalaxyFish milik server ikut id_mayat.
+func _cari_mayat_server(id_mayat: int) -> Node2D:
+	if _dunia == null or not is_instance_valid(_dunia) or id_mayat <= 0:
+		return null
+	for nod in get_tree().get_nodes_in_group("Mayat"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod != _dunia and not _dunia.is_ancestor_of(nod):
+			continue
+		if not _ialah_mayat_galaxy(nod):
+			continue
+		if bool(nod.get_meta("dari_server", false)):
+			continue
+		if _pastikan_id_mayat(nod) != id_mayat:
+			continue
+		return nod as Node2D
+	return null
+
+## Reset sentuhan mayat pemain bila dia bergerak jauh dari mayat, supaya
+## menyentuh semula memberi ketukan pertama serta-merta macam singleplayer.
+func _reset_mayat_jika_jauh(id: int) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	var id_mayat := int(klien.get("mayat_id", 0))
+	if id_mayat <= 0:
+		return
+	var mayat := _cari_mayat_server(id_mayat)
+	if mayat == null:
+		klien["mayat_id"] = 0
+		klien["mayat_masa"] = 0.0
+		return
+	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+	if pos.distance_to(mayat.global_position) > JARAK_HARVEST_MAYAT:
+		klien["mayat_id"] = 0
+		klien["mayat_masa"] = 0.0
+
+## Klien minta harvest mayat GalaxyFish. Server semak jarak, masa antara
+## ketukan, baki harvest dan status pemain ikut logik singleplayer
+## (MayatMob). Setiap ketukan sah tolak baki, siar kesan ketuk, pilih drop
+## ikut DropComponent dan simpan dalam inventori pemain.
+func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
+	if not _klien.has(id_klien) or id_mayat <= 0:
+		return
+	var klien: Dictionary = _klien[id_klien]
+	if not bool(klien.get("siap", false)):
+		return
+	var email := _email_klien(id_klien)
+	if email == "":
+		return
+	if not bool(klien.get("pos_dihantar", false)):
+		return
+	if bool(klien.get("dalam_kapal", false)):
+		return
+	var vital: Dictionary = _vital_email(email)
+	if bool(vital.get("mati", false)):
+		return
+	var mayat := _cari_mayat_server(id_mayat)
+	if mayat == null:
+		return
+	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+	if pos.distance_to(mayat.global_position) > JARAK_HARVEST_MAYAT:
+		return
+	var sekarang := Time.get_ticks_msec() / 1000.0
+	var sela := 1.0
+	if mayat.get("sela_harvest") != null:
+		sela = float(mayat.get("sela_harvest"))
+	if int(klien.get("mayat_id", 0)) == id_mayat:
+		var masa_lepas := sekarang - float(klien.get("mayat_masa", 0.0))
+		if masa_lepas < sela:
+			return
+	var baki_sebelum := 0
+	if mayat.has_method("baki_harvest"):
+		baki_sebelum = int(mayat.call("baki_harvest"))
+	elif mayat.get("jumlah_harvest") != null:
+		baki_sebelum = int(mayat.get("jumlah_harvest"))
+	if baki_sebelum <= 0:
+		return
+	var drop := _pilih_drop_server(mayat)
+	if not mayat.has_method("harvest_server"):
+		return
+	mayat.call("harvest_server")
+	klien["mayat_id"] = id_mayat
+	klien["mayat_masa"] = sekarang
+	var baki_baru := maxi(baki_sebelum - 1, 0)
+	if mayat.has_method("baki_harvest"):
+		baki_baru = int(mayat.call("baki_harvest"))
+	var pos_mayat: Vector2 = mayat.global_position
+	_siar_kesan({
+		"type": "kesan", "kesan": "mayat_harvest",
+		"id": id_mayat, "baki": baki_baru,
+		"x": pos_mayat.x, "y": pos_mayat.y,
+		"oleh": id_klien, "sela_harvest": sela,
+	})
+	if drop.is_empty():
+		return
+	_inventori_tambah(email, drop, 1)
+	_hantar_inventori(id_klien)
+	_hantar(id_klien, {
+		"type": "drop", "item": drop, "jumlah": 1, "id": id_mayat,
+		"x": pos_mayat.x, "y": pos_mayat.y,
+	})
 
 ## Pilih satu item drop daripada DropComponent objek (jadual peratus sama
 ## seperti klien). Pulangkan {} bila objek tiada drop atau senarai kosong.
@@ -968,9 +1081,18 @@ func _senarai_mayat_server() -> Array:
 		var id := _pastikan_id_mayat(n2)
 		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
 		var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
+		var baki := 0
+		if n2.has_method("baki_harvest"):
+			baki = int(n2.call("baki_harvest"))
+		elif n2.get("jumlah_harvest") != null:
+			baki = int(n2.get("jumlah_harvest"))
+		var sela := 1.0
+		if n2.get("sela_harvest") != null:
+			sela = float(n2.get("sela_harvest"))
 		senarai.append({
 			"id": id, "x": pos.x, "y": pos.y, "rot": rot,
 			"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
+			"baki": baki, "sela_harvest": sela,
 		})
 	return senarai
 
@@ -992,10 +1114,19 @@ func _kemas_kini_mayat_server() -> void:
 		_mayat_diumumkan[id] = true
 		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
 		var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
+		var baki := 0
+		if n2.has_method("baki_harvest"):
+			baki = int(n2.call("baki_harvest"))
+		elif n2.get("jumlah_harvest") != null:
+			baki = int(n2.get("jumlah_harvest"))
+		var sela := 1.0
+		if n2.get("sela_harvest") != null:
+			sela = float(n2.get("sela_harvest"))
 		_siar_kesan({
 			"type": "kesan", "kesan": "mayat_muncul",
 			"id": id, "x": pos.x, "y": pos.y, "rot": rot,
 			"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
+			"baki": baki, "sela_harvest": sela,
 		})
 
 # ==========================================================
