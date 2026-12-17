@@ -285,7 +285,9 @@ func _buka_menu_game() -> void:
 func _buka_menu(mod: int) -> void:
 	if is_instance_valid(_menu_simpan):
 		return
-	get_tree().paused = true
+	# Dalam multiplayer, dunia terus berjalan; jangan bekukan SceneTree.
+	if not NetworkManager.aktif:
+		get_tree().paused = true
 	_menu_simpan = SaveMenu.new()
 	_menu_simpan.mod_semasa = mod
 	_menu_simpan.ditutup.connect(_tutup_menu)

@@ -42,10 +42,12 @@ var _id_sasaran: String = ""
 var _dialog_tindakan: String = "simpan"
 # Senarai dibuka daripada menu dalam game, jadi butang tutup kembali ke menu.
 var _dari_hub: bool = false
+var _multiplayer: bool = false
 
 func _ready() -> void:
 	layer = 101
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_multiplayer = NetworkManager.aktif
 	_bina_ui()
 	Sfx.pasang_klik(self)
 	# Panel ini hanya dicipta bila pemain membuka menu, jadi bunyi buka sesuai.
@@ -183,18 +185,28 @@ func _bina_hub(panel: Control) -> void:
 	tajuk.add_theme_font_size_override("font_size", 13)
 	_hub.add_child(tajuk)
 
-	_hub.add_child(_butang_hub("Save Game", _on_hub_simpan))
-	_hub.add_child(_butang_hub("Load Game", _on_hub_muat))
-	_hub.add_child(_butang_hub("Reset Tutorial", _tanya_reset))
-	_hub.add_child(_butang_hub("New Game", _tanya_baru))
-	_hub.add_child(_butang_hub("Resume", _tutup))
+	if _multiplayer:
+		# Dalam multiplayer, empat butang pertama kekal kosong dan tidak aktif;
+		# hanya butang Main Menu yang membawa pemain keluar ke menu utama.
+		_hub.add_child(_butang_hub("", Callable()))
+		_hub.add_child(_butang_hub("", Callable()))
+		_hub.add_child(_butang_hub("", Callable()))
+		_hub.add_child(_butang_hub("", Callable()))
+		_hub.add_child(_butang_hub("Main Menu", _ke_menu_utama))
+	else:
+		_hub.add_child(_butang_hub("Save Game", _on_hub_simpan))
+		_hub.add_child(_butang_hub("Load Game", _on_hub_muat))
+		_hub.add_child(_butang_hub("Reset Tutorial", _tanya_reset))
+		_hub.add_child(_butang_hub("New Game", _tanya_baru))
+		_hub.add_child(_butang_hub("Resume", _tutup))
 
-func _butang_hub(teks: String, sasaran: Callable) -> Button:
+func _butang_hub(teks: String, sasaran: Callable = Callable()) -> Button:
 	var butang := Button.new()
 	butang.text = teks
 	butang.custom_minimum_size = Vector2(0, 32)
 	butang.add_theme_font_size_override("font_size", 10)
-	butang.pressed.connect(sasaran)
+	if sasaran.is_valid():
+		butang.pressed.connect(sasaran)
 	return butang
 
 func _tunjuk_hub() -> void:
@@ -563,6 +575,11 @@ func _dialog_tidak() -> void:
 	Sfx.mainkan("menu_tutup", -7.0)
 	_id_sasaran = ""
 	_lapis_dialog.visible = false
+
+## Keluar dari multiplayer terus ke menu utama.
+func _ke_menu_utama() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scene/main_menu/main_menu.tscn")
 
 func _tutup() -> void:
 	Sfx.mainkan("menu_tutup", -7.0)
