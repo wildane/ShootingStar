@@ -81,6 +81,12 @@ var _init_diterima := false
 var _mengemas_kini_inventori := false
 ## HP dan tenaga pemain tempatan sudah dipasang mod rangkaian (server-side).
 var _vital_dipaka := false
+## Selepas join semula/reconnect/resume/snapshot, entiti dipaksa terus ke
+## posisi terkini tanpa lerp/catch-up sehingga masa unix ini.
+var _snap_entiti_sehingga := 0.0
+const MASA_SNAP_ENTITI := 1.5
+## Sasaran yang melompat lebih jauh daripada ini terus di-snap, bukan lerp.
+const JARAK_SNAP_ENTITI := 80.0
 
 func _ready() -> void:
 	add_to_group("MultiplayerWorld")
@@ -117,11 +123,18 @@ func _ready() -> void:
 	_semak_init_dari_penanda()
 	_pakai_inventori_tersimpan()
 	_pakai_vital()
-	_pakai_grid()
+	_pakai_grid(_dalam_snap_entiti())
 	_pakai_power()
 	# Jika snapshot binaan sudah tiba sebelum _ready, pulihkan sekarang.
 	if NetworkManager.snapshot_binaan_tersimpan.size() > 0:
 		_on_snapshot_binaan(NetworkManager.snapshot_binaan_tersimpan)
+
+func _notification(what: int) -> void:
+	# App kembali dari latar belakang: posisi sasaran mungkin sudah jauh
+	# berubah. Snap terus, jangan gelek dari posisi lama.
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if NetworkManager.aktif:
+			_mula_snap_entiti()
 
 ## Pulihkan penanda init daripada NetworkManager bila signal init_received
 ## terlepas (mesej init diproses sebelum _ready). Ini yang menyebabkan beg
@@ -139,8 +152,11 @@ func _semak_init_dari_penanda() -> void:
 		_inventori_tersimpan_dipaka = false
 		_pos_tersimpan_dipaka = false
 		_vital_dipaka = false
-		# Init terlepas: bersihkan dan minta snapshot binaan server.
+		# Init terlepas: bersihkan entiti lama, kemudian minta snapshot binaan.
+		_bersihkan_entiti_server_klien()
+		_mula_snap_entiti()
 		_bersihkan_state_server_klien()
+		_pakai_grid(true)
 		_minta_snapshot_binaan()
 
 func _physics_process(delta: float) -> void:
@@ -523,7 +539,10 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 		_kecualikan_mob_jauh(nod)
 		var sasaran: Vector2 = _posisi_sasaran.get(id, nod.global_position)
 		var pos_sebelum: Vector2 = nod.global_position
-		nod.global_position = nod.global_position.lerp(sasaran, minf(1.0, 15.0 * delta))
+		if _dalam_snap_entiti() or pos_sebelum.distance_to(sasaran) > JARAK_SNAP_ENTITI:
+			nod.global_position = sasaran
+		else:
+			nod.global_position = nod.global_position.lerp(sasaran, minf(1.0, 15.0 * delta))
 		# Simpan kadar gerak sebenar supaya api jetpack ikut gerakan yang
 		# kelihatan (sasaran bergerak / pemain bergerak), bukan nilai lama.
 		if delta > 0.0:
@@ -899,9 +918,15 @@ func _gerakkan_musuh(delta: float) -> void:
 		var sasaran: Dictionary = _musuh_sasaran.get(id, {})
 		if sasaran.is_empty():
 			continue
-		var laju := minf(1.0, 15.0 * delta)
-		nod.global_position = nod.global_position.lerp(sasaran["pos"], laju)
-		nod.global_rotation = lerp_angle(nod.global_rotation, float(sasaran["rot"]), laju)
+		var pos_sasaran: Vector2 = sasaran["pos"]
+		var rot_sasaran := float(sasaran["rot"])
+		if _dalam_snap_entiti() or nod.global_position.distance_to(pos_sasaran) > JARAK_SNAP_ENTITI:
+			nod.global_position = pos_sasaran
+			nod.global_rotation = rot_sasaran
+		else:
+			var laju := minf(1.0, 15.0 * delta)
+			nod.global_position = nod.global_position.lerp(pos_sasaran, laju)
+			nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, laju)
 
 func _buang_musuh(id: String) -> void:
 	var nod = _musuh.get(id)
@@ -2285,9 +2310,15 @@ func _gerakkan_meteorit(delta: float) -> void:
 		var sasaran: Dictionary = _meteorit_sasaran.get(id, {})
 		if sasaran.is_empty():
 			continue
-		var laju := minf(1.0, 15.0 * delta)
-		nod.global_position = nod.global_position.lerp(sasaran["pos"], laju)
-		nod.rotation = lerp_angle(nod.rotation, float(sasaran["rot"]), laju)
+		var pos_sasaran: Vector2 = sasaran["pos"]
+		var rot_sasaran := float(sasaran["rot"])
+		if _dalam_snap_entiti() or nod.global_position.distance_to(pos_sasaran) > JARAK_SNAP_ENTITI:
+			nod.global_position = pos_sasaran
+			nod.rotation = rot_sasaran
+		else:
+			var laju := minf(1.0, 15.0 * delta)
+			nod.global_position = nod.global_position.lerp(pos_sasaran, laju)
+			nod.rotation = lerp_angle(nod.rotation, rot_sasaran, laju)
 
 func _buang_meteorit(id: String) -> void:
 	_hentikan_kesan_meteorit(id)
@@ -2381,9 +2412,13 @@ func _on_inventori_berubah() -> void:
 
 func _on_init_diterima(data) -> void:
 	_init_diterima = true
-	# Join/reconnect: buang nod/plan server-lama pada klien, kemudian minta
-	# snapshot server terkini (on-demand), bukan replay cache lama.
+	# Join/reconnect: buang nod/plan/entiti server-lama pada klien, terus
+	# pakai state terkini (tanpa lerp), kemudian minta snapshot server.
+	_bersihkan_entiti_server_klien()
+	_mula_snap_entiti()
 	_bersihkan_state_server_klien()
+	_pos_tersimpan_dipaka = false
+	_pakai_grid(true)
 	_minta_snapshot_binaan()
 	if not NetworkManager.inventori_dari_init and typeof(data) == TYPE_DICTIONARY and data.has("inventori"):
 		NetworkManager.inventori_dari_init = true
@@ -2451,14 +2486,14 @@ func _pakai_vital() -> void:
 		int(vital.get("hp", 0)), float(vital.get("tenaga", 0.0))])
 
 ## Terima nilai rasmi HP/tenaga dari server (init dan setiap perubahan).
-func _pakai_grid() -> void:
+func _pakai_grid(snap: bool = false) -> void:
 	var data = NetworkManager.grid_tersimpan
 	if typeof(data) != TYPE_DICTIONARY or data.is_empty():
 		return
 	var grid = get_parent().get_node_or_null("BuildGrid")
 	if grid == null:
 		return
-	grid.call("muat_data_save", data)
+	grid.call("muat_data_save", data, snap)
 
 func _on_grid_update(data) -> void:
 	if typeof(data) != TYPE_DICTIONARY:
@@ -2470,7 +2505,7 @@ func _on_grid_update(data) -> void:
 	var grid = get_parent().get_node_or_null("BuildGrid")
 	if grid == null:
 		return
-	grid.call("muat_data_save", payload)
+	grid.call("muat_data_save", payload, _dalam_snap_entiti())
 
 func _pakai_power() -> void:
 	var data = NetworkManager.power_tersimpan
@@ -2567,16 +2602,36 @@ func _on_terputus() -> void:
 	_pos_tersimpan_dipaka = false
 	_inventori_tersimpan_dipaka = false
 	_vital_dipaka = false
+	_bersihkan_entiti_server_klien()
+	_mula_snap_entiti()
+
+## Buang semua entiti cermin milik server (pemain jauh, meteorit, musuh,
+## mayat, peluru dron, kapal) dan reset state sync. Dipanggil bila putus dan
+## bila init/reconnect tiba supaya tiada nod lama bergerak ke posisi baharu.
+func _bersihkan_entiti_server_klien() -> void:
 	_hentikan_semua_kesan_meteorit()
 	for pid in _peluru_dron.keys():
 		_buang_peluru_dron(int(pid))
 	_peluru_dron.clear()
 	for id in _pemain_jauh.keys():
-		_buang_pemain_jauh(id)
+		_buang_pemain_jauh(str(id))
+	_pemain_jauh.clear()
+	_posisi_sasaran.clear()
+	_state_jauh.clear()
+	_putaran_jauh.clear()
+	_lombong_jauh.clear()
+	_bergerak_jauh.clear()
+	_pos_terakhir_jauh.clear()
+	_sasaran_meteorit_jauh.clear()
+	_nama_pemain.clear()
 	for id in _meteorit.keys():
-		_buang_meteorit(id)
+		_buang_meteorit(str(id))
+	_meteorit.clear()
+	_meteorit_sasaran.clear()
 	for id in _musuh.keys():
-		_buang_musuh(id)
+		_buang_musuh(str(id))
+	_musuh.clear()
+	_musuh_sasaran.clear()
 	for id in _mayat_server.keys():
 		_buang_mayat_server(str(id))
 	_mayat_server.clear()
@@ -2584,9 +2639,7 @@ func _on_terputus() -> void:
 	_musuh_mati.clear()
 	_musuh_aktif.clear()
 	_ikan_mati_tertunda.clear()
-	_bergerak_jauh.clear()
-	_pos_terakhir_jauh.clear()
-	_nama_pemain.clear()
+	_dron_pending.clear()
 	for id in _label_nama.keys():
 		var lbl = _label_nama[id]
 		if lbl != null and is_instance_valid(lbl):
@@ -2597,6 +2650,20 @@ func _on_terputus() -> void:
 		if kapal != null and is_instance_valid(kapal):
 			kapal.queue_free()
 	_kapal_jauh.clear()
+
+## Mulakan tempoh snap: semua entiti terus ke posisi terkini, tiada lerp.
+## Grid juga berhenti melicinkan kemajuan dari nilai lama.
+func _mula_snap_entiti() -> void:
+	_snap_entiti_sehingga = Time.get_unix_time_from_system() + MASA_SNAP_ENTITI
+	var ibu := get_parent()
+	if ibu == null:
+		return
+	var grid = ibu.get_node_or_null("BuildGrid")
+	if grid != null and grid.has_method("reset_kemajuan_klien"):
+		grid.call("reset_kemajuan_klien")
+
+func _dalam_snap_entiti() -> bool:
+	return Time.get_unix_time_from_system() <= _snap_entiti_sehingga
 
 ## Papar dialog "CONNECTION LOST" supaya pemain tahu sambungan sudah putus.
 ## Satu dialog sahaja; guna gaya TemaPerabot yang sama dengan menu lain.
@@ -2670,7 +2737,8 @@ func _minta_snapshot_binaan() -> void:
 	NetworkManager.send({"type": "minta_snapshot_binaan"})
 
 func _on_snapshot_binaan(data: Dictionary) -> void:
-	# Pulihkan state binaan dari snapshot server terkini.
+	# Pulihkan state binaan dari snapshot server terkini (terus, tanpa animasi).
+	_mula_snap_entiti()
 	_bersihkan_state_server_klien()
 	var inv_arr = data.get("inverter", [])
 	if inv_arr is Array:

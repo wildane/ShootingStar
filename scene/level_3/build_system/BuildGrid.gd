@@ -127,6 +127,9 @@ var _padam_kemajuan_aktif: Dictionary = {}
 var _baiki_kemajuan_terima: Dictionary = {}
 var _baiki_kemajuan_masa_terima: Dictionary = {}
 var _baiki_kemajuan_aktif: Dictionary = {}
+## True semasa muat snapshot reconnect/resume: kemajuan ditetapkan tepat,
+## tiada pelicinan atau kesan siap dari nilai lama.
+var _paksa_snap_kemajuan: bool = false
 
 # Teks status sementara ("Wall built", "Constructing...") hilang sendiri selepas
 # beberapa saat supaya tidak tertinggal di skrin bila menu rumah sudah ditutup
@@ -810,12 +813,31 @@ func dapatkan_data_save() -> Dictionary:
 		"padam_tanda": senarai_padam, "baiki_tanda": senarai_baiki,
 	}
 
+# Buang penjejakan pelicinan kemajuan klien (dipanggil bila reconnect/resume).
+func reset_kemajuan_klien() -> void:
+	_bina_kemajuan_terima.clear()
+	_bina_kemajuan_masa_terima.clear()
+	_bina_kemajuan_aktif.clear()
+	_padam_kemajuan_terima.clear()
+	_padam_kemajuan_masa_terima.clear()
+	_padam_kemajuan_aktif.clear()
+	_baiki_kemajuan_terima.clear()
+	_baiki_kemajuan_masa_terima.clear()
+	_baiki_kemajuan_aktif.clear()
+	queue_redraw()
+
 # Bina semula tile dari fail simpanan. Grid dikosongkan dahulu supaya tiada
-# tile berganda kalau fungsi ini dipanggil dua kali.
-func muat_data_save(data: Dictionary) -> void:
-	# Simpan snapshot sebelum sync supaya klien boleh mainkan kesan (bunyi/
-	# iklan Steel) apabila binaan/nyahbina/baiki siap di server.
-	_data_sebelum_sync = dapatkan_data_save()
+# tile berganda kalau fungsi ini dipanggil dua kali. snap = true bila
+# reconnect/snapshot: terus pakai nilai terkini tanpa pelicinan/kesan lama.
+func muat_data_save(data: Dictionary, snap: bool = false) -> void:
+	if snap:
+		_paksa_snap_kemajuan = true
+		_data_sebelum_sync = {}
+		reset_kemajuan_klien()
+	else:
+		# Simpan snapshot sebelum sync supaya klien boleh mainkan kesan (bunyi/
+		# iklan Steel) apabila binaan/nyahbina/baiki siap di server.
+		_data_sebelum_sync = dapatkan_data_save()
 
 	# Parse tile baharu tanpa kosongkan keseluruhan grid (elak flicker).
 	var tile_baru: Dictionary = {}
@@ -881,7 +903,7 @@ func muat_data_save(data: Dictionary) -> void:
 			var _prog_p_lama := float(_padam_kemajuan_terima.get(g, -1.0))
 			_padam_kemajuan_terima[g] = _prog_p
 			_padam_kemajuan_masa_terima[g] = Time.get_ticks_msec() / 1000.0
-			_padam_kemajuan_aktif[g] = (_prog_p_lama < 0.0) or (_prog_p > _prog_p_lama + 0.001)
+			_padam_kemajuan_aktif[g] = (not _paksa_snap_kemajuan) and ((_prog_p_lama < 0.0) or (_prog_p > _prog_p_lama + 0.001))
 		else:
 			_padam_kemajuan.erase(g)
 			_padam_kemajuan_terima.erase(g)
@@ -913,7 +935,7 @@ func muat_data_save(data: Dictionary) -> void:
 			var _prog_b_lama := float(_baiki_kemajuan_terima.get(g, -1.0))
 			_baiki_kemajuan_terima[g] = _prog_b
 			_baiki_kemajuan_masa_terima[g] = Time.get_ticks_msec() / 1000.0
-			_baiki_kemajuan_aktif[g] = (_prog_b_lama < 0.0) or (_prog_b > _prog_b_lama + 0.001)
+			_baiki_kemajuan_aktif[g] = (not _paksa_snap_kemajuan) and ((_prog_b_lama < 0.0) or (_prog_b > _prog_b_lama + 0.001))
 		else:
 			_baiki_kemajuan.erase(g)
 			_baiki_kemajuan_terima.erase(g)
@@ -958,7 +980,7 @@ func muat_data_save(data: Dictionary) -> void:
 			var _prog_r_lama := float(_bina_kemajuan_terima.get(g, -1.0))
 			_bina_kemajuan_terima[g] = _prog_r
 			_bina_kemajuan_masa_terima[g] = Time.get_ticks_msec() / 1000.0
-			_bina_kemajuan_aktif[g] = (_prog_r_lama < 0.0) or (_prog_r > _prog_r_lama + 0.001)
+			_bina_kemajuan_aktif[g] = (not _paksa_snap_kemajuan) and ((_prog_r_lama < 0.0) or (_prog_r > _prog_r_lama + 0.001))
 		else:
 			_bina_kemajuan.erase(g)
 			_bina_kemajuan_terima.erase(g)
@@ -968,7 +990,9 @@ func muat_data_save(data: Dictionary) -> void:
 	PowerGrid.tanda_kotor_semua("grid_muat")
 	queue_redraw()
 	_papar_bar_hp_rosak()
-	_kesan_sync_selesai(data)
+	if not _paksa_snap_kemajuan:
+		_kesan_sync_selesai(data)
+	_paksa_snap_kemajuan = false
 
 # Struktur yang masih cedera (HP < maks) tunjuk bar HP semula selepas load,
 # supaya player tahu mana yang rosak walaupun raid sudah lama tamat.
