@@ -359,6 +359,12 @@ func _process(_delta):
 				var mesej := str(data.get("mesej", ""))
 				print("[Network] Ralat: ", mesej)
 				ralat_server.emit(mesej)
+			elif str(data.get("type", "")) == "sesi_ditendang":
+				# Akaun ini log masuk di sesi/peranti lain: putus serta-merta
+				# supaya dialog CONNECTION LOST dipaparkan oleh dunia.
+				print("[Network] Sesi ditendang: ", str(data.get("mesej", "login di tempat lain")))
+				_putus_paksa("sesi ditendang")
+				return
 		if ada_paket:
 			_masa_paket_terakhir = Time.get_unix_time_from_system()
 			_paket_selepas_resume = true

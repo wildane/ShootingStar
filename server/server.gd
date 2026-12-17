@@ -129,6 +129,8 @@ var _dummy_pemain: Node2D = null
 ## Proksi posisi pemain sebenar untuk AI ikan galaxy di dunia server.
 ## Kumpulan berasingan supaya mob lain tidak terjejas.
 var _proksi_pemain: Dictionary = {}
+## Soket klien yang sedang ditutup tetapi masih menunggu mesej/close frame dihantar.
+var _klien_tutup: Array = []
 
 func _ready() -> void:
 	var port := PORT_LALAI
@@ -190,6 +192,19 @@ func _process(delta: float) -> void:
 	_kemas_kini_ikan_mati()
 	_kemas_kini_mayat_server()
 	_kemas_kini_luput_mayat()
+	# Poll soket yang ditutup supaya mesej tendang dan close frame sampai ke klien.
+	var it := _klien_tutup.size() - 1
+	while it >= 0:
+		var entri: Dictionary = _klien_tutup[it]
+		var w: WebSocketPeer = entri["ws"]
+		w.poll()
+		if w.get_ready_state() == WebSocketPeer.STATE_CLOSED or Time.get_ticks_msec() - int(entri.get("masa", 0)) > 3000:
+			_klien_tutup.remove_at(it)
+		else:
+			if not bool(entri.get("ditutup", false)) and Time.get_ticks_msec() >= int(entri.get("tutup_pada", 0)):
+				entri["ditutup"] = true
+				w.close(4001, str(entri.get("sebab", "Disconnect")))
+		it -= 1
 	while _tcp.is_connection_available():
 		var strim := _tcp.take_connection()
 		if strim == null:
@@ -1512,8 +1527,12 @@ func _buang_klien(id: int, sebab: String = "") -> void:
 	_simpan_lokasi_klien(id)
 	_simpan_vital_klien(id)
 	var ws: WebSocketPeer = _klien[id]["ws"]
-	if ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
-		ws.close(1000, sebab if sebab != "" else "Disconnect")
+	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws.send_text(JSON.stringify({"type": "sesi_ditendang", "mesej": sebab}))
+		_klien_tutup.append({"ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100, "ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
+	elif ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+		ws.close(4001, sebab if sebab != "" else "Disconnect")
+		_klien_tutup.append({"ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec(), "ditutup": true, "sebab": sebab})
 	_klien.erase(id)
 	_hantar_world()
 	if _kotor:
@@ -5555,6 +5574,12 @@ func _exit_tree() -> void:
 		var ws: WebSocketPeer = _klien[id]["ws"]
 		ws.close()
 	_klien.clear()
+	for entri in _klien_tutup:
+		if typeof(entri) == TYPE_DICTIONARY:
+			var wt: WebSocketPeer = entri.get("ws", null)
+			if wt != null and wt.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+				wt.close()
+	_klien_tutup.clear()
 	_tcp.stop()
 
 func _smelter_repair(id: int, data: Dictionary) -> void:
