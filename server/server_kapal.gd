@@ -1060,6 +1060,20 @@ func _tick_lombong_kapal(k: Dictionary, delta: float, peng: int) -> void:
 		if _kapal_cari_lombong(k) != sasaran:
 			break
 
+func _kapal_hp_mob(mob: Node) -> Vector2i:
+	if mob == null or not is_instance_valid(mob):
+		return Vector2i(0, 0)
+	var sumber: Node = mob
+	if not ("hp" in mob) and mob.get_node_or_null("HealthComponent") != null:
+		sumber = mob.get_node("HealthComponent")
+	var hp := 0
+	var hp_maks := 0
+	if "hp" in sumber:
+		hp = int(sumber.get("hp"))
+	if "max_hp" in sumber:
+		hp_maks = int(sumber.get("max_hp"))
+	return Vector2i(hp, hp_maks)
+
 func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 	if sasaran.is_in_group("Mayat"):
 		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
@@ -1080,6 +1094,9 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 		var lvl := int((k["upgrade"] as Dictionary).get("gerudi", 0))
 		var bonus := maxi(0, lvl - 1)
 		var damage: float = float(KEROSAKAN_MOB + bonus + UpgradeLombongRef.bonus_power_drill(int((k["upgrade"] as Dictionary).get("power_drill", 0))))
+		# Sama dengan had dalam _lombong_musuh: nilai yang dipapar mesti sama
+		# dengan damage yang benar-benar dikenakan pada mob.
+		damage = clampf(damage, 1.0, 20.0)
 		var pusat := _kapal_hujung_gerudi(k)
 		var terkena: Array = []
 		for g in KUMPULAN_MOB:
@@ -1102,9 +1119,12 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 					_id_musuh += 1
 				id_musuh = int(mob.get_meta("id_net", 0))
 			_lombong_musuh(peng, id_musuh, float(damage))
+			var pos_mob := (mob as Node2D).global_position
+			var hp_mob := _kapal_hp_mob(mob)
 			_siar_kesan({"type": "kesan", "kesan": "kapal_lombong_mob",
-				"x": (mob as Node2D).global_position.x, "y": (mob as Node2D).global_position.y,
-				"damage": float(damage), "kapal": int(k["id"])})
+				"musuh": id_musuh, "x": pos_mob.x, "y": pos_mob.y,
+				"damage": float(damage), "hp": hp_mob.x, "max_hp": hp_mob.y,
+				"kapal": int(k["id"])})
 		return
 	var hp_sebelum := int(sasaran.get("hp"))
 	if hp_sebelum <= 0:

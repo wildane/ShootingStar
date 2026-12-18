@@ -1270,8 +1270,11 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "bunyi":
 		_main_kesan_bunyi(data)
 		return
-	if jenis == "kapal_lombong" or jenis == "kapal_lombong_mob":
+	if jenis == "kapal_lombong":
 		Sfx.mainkan_di("lombong", Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))), -4.0)
+		return
+	if jenis == "kapal_lombong_mob":
+		_main_kesan_kapal_lombong_mob(data)
 		return
 	if jenis == "kerosakan":
 		_main_kesan_kerosakan(data)
@@ -2842,6 +2845,29 @@ func _buang_peluru_dron(pid: int) -> void:
 	if peluru != null and is_instance_valid(peluru):
 		peluru.queue_free()
 	_peluru_dron.erase(pid)
+
+## Nombor damage gerudi Mining Ship pada mob (sama singleplayer): satu nombor
+## di posisi setiap mob yang terkena AOE dengan nilai damage yang dikira
+## server, dan bar HP dikemas kini ikut hp/max_hp server.
+func _main_kesan_kapal_lombong_mob(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	Sfx.mainkan_di("lombong", pos, -4.0)
+	var id := str(int(data.get("musuh", 0)))
+	var mob = _musuh.get(id)
+	var hp := int(data.get("hp", 0))
+	var hp_maks := int(data.get("max_hp", 0))
+	var sah := mob != null and is_instance_valid(mob)
+	if sah:
+		pos = (mob as Node2D).global_position
+		_kemas_kini_musuh(mob, hp)
+		if _musuh_sasaran.has(id):
+			_musuh_sasaran[id]["hp"] = hp
+	DamageNumber.tunjuk(mob if sah else self, pos, float(data.get("damage", 0.0)))
+	if sah:
+		if hp_maks > 0 and hp > 0:
+			DamageNumber.tunjuk_hp(mob, hp, hp_maks)
+		else:
+			DamageNumber.buang_hp(mob)
 
 ## ---- Tembakan rail gun kapal daripada server -----------------------------
 func _main_kesan_ship_shot(data: Dictionary) -> void:
