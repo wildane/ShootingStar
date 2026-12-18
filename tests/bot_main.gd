@@ -4,18 +4,18 @@ extends Node
 ## Modul: tests/bot/ (BotInput, BotNav, BotMine, BotGate, BotEnergy, BotCraft).
 
 const LEVEL := preload("res://scene/level_3/level_3.tscn")
-const BotInputLombongScript := preload("res://tests/bot/lombong/BotInput.gd")
-const BotNavLombongScript := preload("res://tests/bot/lombong/BotNav.gd")
+const BotInputLombongScript := preload("res://tests/bot/lombong/BotInputLombong.gd")
+const BotNavLombongScript := preload("res://tests/bot/lombong/BotNavLombong.gd")
 const BotMineScript := preload("res://tests/bot/lombong/BotMine.gd")
 const BotGateScript := preload("res://tests/bot/lombong/BotGate.gd")
-const BotInputEnergiScript := preload("res://tests/bot/energi/BotInput.gd")
-const BotNavEnergiScript := preload("res://tests/bot/energi/BotNav.gd")
+const BotInputEnergiScript := preload("res://tests/bot/energi/BotInputEnergi.gd")
+const BotNavEnergiScript := preload("res://tests/bot/energi/BotNavEnergi.gd")
 const BotEnergyScript := preload("res://tests/bot/energi/BotEnergy.gd")
-const BotInputSmelterScript := preload("res://tests/bot/smelter/BotInput.gd")
-const BotNavSmelterScript := preload("res://tests/bot/smelter/BotNav.gd")
+const BotInputSmelterScript := preload("res://tests/bot/smelter/BotInputSmelter.gd")
+const BotNavSmelterScript := preload("res://tests/bot/smelter/BotNavSmelter.gd")
 const BotCraftScript := preload("res://tests/bot/smelter/BotCraft.gd")
-const BotInputPulihScript := preload("res://tests/bot/pulih/BotInput.gd")
-const BotNavPulihScript := preload("res://tests/bot/pulih/BotNav.gd")
+const BotInputPulihScript := preload("res://tests/bot/pulih/BotInputPulih.gd")
+const BotNavPulihScript := preload("res://tests/bot/pulih/BotNavPulih.gd")
 const BotPulihScript := preload("res://tests/bot/pulih/BotPulih.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
