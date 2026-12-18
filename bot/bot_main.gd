@@ -17,6 +17,9 @@ const BotCraftScript := preload("res://bot/smelter/BotCraft.gd")
 const BotInputPulihScript := preload("res://bot/pulih/BotInputPulih.gd")
 const BotNavPulihScript := preload("res://bot/pulih/BotNavPulih.gd")
 const BotPulihScript := preload("res://bot/pulih/BotPulih.gd")
+const BotInputStorageScript := preload("res://bot/storage/BotInputStorage.gd")
+const BotNavStorageScript := preload("res://bot/storage/BotNavStorage.gd")
+const BotStorageScript := preload("res://bot/storage/BotStorage.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
@@ -91,6 +94,9 @@ var bot_craft
 var bot_input_pulih
 var bot_nav_pulih
 var bot_pulih
+var bot_input_storage
+var bot_nav_storage
+var bot_storage
 var _state_bot := "pilih"
 var _batal_state := false
 
@@ -108,6 +114,9 @@ func _ready() -> void:
 	bot_input_pulih = BotInputPulihScript.new(self)
 	bot_nav_pulih = BotNavPulihScript.new(self)
 	bot_pulih = BotPulihScript.new(self)
+	bot_input_storage = BotInputStorageScript.new(self)
+	bot_nav_storage = BotNavStorageScript.new(self)
+	bot_storage = BotStorageScript.new(self)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
@@ -215,6 +224,8 @@ func _hentikan_semua_wasd() -> void:
 		bot_input_smelter.lepas_semua_wasd()
 	if bot_input_pulih != null:
 		bot_input_pulih.lepas_semua_wasd()
+	if bot_input_storage != null:
+		bot_input_storage.lepas_semua_wasd()
 
 func _reset_fasa_state(state: String) -> void:
 	match state:
@@ -230,6 +241,9 @@ func _reset_fasa_state(state: String) -> void:
 		"pulih":
 			if bot_pulih != null:
 				bot_pulih.reset_fasa()
+		"storage":
+			if bot_storage != null:
+				bot_storage.reset_fasa()
 
 func _tick_bot() -> void:
 	# 1. Respawn/death sentiasa didahulukan.
@@ -267,9 +281,16 @@ func _tick_bot() -> void:
 			var r2: String = await bot_craft.tick()
 			if r2 == "siap" or r2 == "cukup" or r2 == "bahan_tak_cukup" or r2 == "bukan_base":
 				_state_bot = "pilih"
+		"storage":
+			var r4: String = await bot_storage.tick()
+			if r4 == "siap" or r4 == "cukup" or r4 == "tak_cukup" or r4 == "gagal_jalan" or r4 == "tiada_storage" or r4 == "storage_hilang" or r4 == "perlu_lagi":
+				_state_bot = "pilih"
 		_:
 			var r3: String = await bot_mine.tick()
-			if r3 == "siap" or r3 == "perlu_energi" or r3 == "tenaga_habis" or r3 == "tenaga_rendah" or r3 == "bahan_cukup" or r3 == "mine_selesai" or r3 == "gagal_keluar_gate" or r3 == "masih_base":
+			if r3 == "jalan" and not _di_base() and bot_storage != null and bot_storage.perlu_storage():
+				_state_bot = "storage"
+				_reset_fasa_state("storage")
+			elif r3 == "siap" or r3 == "perlu_energi" or r3 == "tenaga_habis" or r3 == "tenaga_rendah" or r3 == "bahan_cukup" or r3 == "mine_selesai" or r3 == "gagal_keluar_gate" or r3 == "masih_base":
 				_state_bot = "pilih"
 
 func _pilih_state() -> String:
@@ -287,6 +308,9 @@ func _pilih_state() -> String:
 			if boleh > 0 and not smelter_sedang():
 				_log("Pilih craft: output=%d/%d besi=%d ais=%d boleh=%d smelter_sedang=%s pos=(%.0f,%.0f)" % [output, SASARAN_STEEL, besi, ais, boleh, str(smelter_sedang()), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
 				return "craft"
+	if not _di_base() and bot_storage != null and bot_storage.perlu_storage():
+		_log("Pilih storage: storage asteroid perlu top-up")
+		return "storage"
 	_log("Pilih mine: di_base=%s tenaga=%.0f output=%d/%d pos=(%.0f,%.0f)" % [_di_base(), tenaga(), kira_output_steel(), SASARAN_STEEL, _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
 	return "mine"
 
