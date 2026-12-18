@@ -130,70 +130,190 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 	bot.bot_input_lombong.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 4.0
 
-func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
+func _cari_pintu_base() -> Dictionary:
+	# Cari tile pintu BuildGrid (jenis 2) yang paling dekat dengan laluan base utama.
+	# Jika tiada, guna kedudukan pintu tetap di tengah dinding atas base.
+	var bg: Node2D = null
+	if bot._level != null and is_instance_valid(bot._level):
+		bg = bot._level.get_node_or_null("BuildGrid") as Node2D
+	var calon_terbaik := Vector2.ZERO
+	var ada := false
+	var jarak_terbaik := 999999.0
+	var rujukan := Vector2(141.0, 176.0)
+	if bg != null and bg.has_method("_tengah_sel"):
+		var tile: Dictionary = bg.get("_tile")
+		if tile != null:
+			for g in tile.keys():
+				if int(tile[g]) != 2:
+					continue
+				var pusat: Vector2 = bg.to_global(bg.call("_tengah_sel", g))
+				# Utamakan pintu dekat kawasan base utama.
+				var jarak := pusat.distance_to(rujukan)
+				if not ada or jarak < jarak_terbaik:
+					jarak_terbaik = jarak
+					calon_terbaik = pusat
+					ada = true
+	if ada:
+		return {"ada": true, "pusat": calon_terbaik}
+	# Laluan tetap pintu base utama (tengah dinding atas base).
+	return {"ada": false, "pusat": Vector2(141.0, 108.0)}
+
+func _waypoint_pintu_base(ke_angkasa: bool) -> Array:
+	# Waypoint tetap: luar pintu -> depan bukaan pintu -> dalam base.
+	# Arah normal ditentukan oleh kedudukan pintu terhadap pusat base.
+	var info := _cari_pintu_base()
+	var pusat: Vector2 = info.get("pusat", Vector2(141.0, 108.0))
+	var pusat_base := Vector2(141.0, 224.0)
+	var normal: Vector2 = (pusat - pusat_base)
+	if normal.length() < 1.0:
+		normal = Vector2.UP
+	normal = normal.normalized()
+	var luar := pusat + normal * (-20.0)
+	var depan := pusat + normal * (-12.0)
+	var dalam := pusat + normal * (22.0)
+	if ke_angkasa:
+		# Keluar base: dalam -> depan pintu -> luar.
+		return [dalam, depan, luar]
+	# Masuk base: luar -> depan pintu -> dalam.
+	return [luar, depan, dalam]
+
+func jalan_lurus_ke(sasaran: Vector2, julat: float = 6.0, maks_saat: float = 4.0, label: String = "") -> bool:
+	# Gerak lurus ikut waypoint. Tiada wall-following dan tiada A*.
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
+	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	while Time.get_ticks_msec() < akhir:
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			return false
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return false
+		if bot.tenaga() <= 0.0:
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return false
+		var pos: Vector2 = bot._pemain.global_position
+		if pos.distance_to(sasaran) <= julat:
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return true
+		var arah: Vector2 = (sasaran - pos).normalized()
+		var kunci: Array = bot.bot_input_lombong.kunci_arah_lapan(arah)
+		bot.bot_input_lombong.tekan_wasd(kunci)
+		await bot.get_tree().physics_frame
+	bot.bot_input_lombong.lepas_semua_wasd()
+	return bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 4.0
+
+func _lalu_pintu_base(ke_angkasa: bool) -> bool:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var label := "keluar base" if ke_angkasa else "masuk base"
+	var wp: Array = _waypoint_pintu_base(ke_angkasa)
+	var nama_wp := ["luar pintu", "depan pintu", "dalam base"]
+	if ke_angkasa:
+		nama_wp = ["dalam base", "depan pintu", "luar pintu"]
+	bot._log("Pintu base %s: waypoint tetap %d titik" % [label, wp.size()])
+	for i in range(wp.size()):
+		var sasaran: Vector2 = wp[i]
+		var nama: String = nama_wp[i]
+		# Langkau waypoint yang sudah dilepasi/jauh tidak perlu.
+		if i == 0:
+			var d0: float = bot._pemain.global_position.distance_to(sasaran)
+			# Jika sudah lebih dekat ke waypoint 2, teruskan.
+			if wp.size() > 1 and bot._pemain.global_position.distance_to(wp[1]) < d0:
+				continue
+		bot._log("Pintu base %s: pergi ke %s (%.0f, %.0f) dari (%.0f, %.0f)" % [
+			label, nama, sasaran.x, sasaran.y, bot._pemain.global_position.x, bot._pemain.global_position.y])
+		var ok := false
+		# Untuk waypoint jauh (luar pintu), guna jalan_grid supaya sampai ke kawasan pintu.
+		# Untuk depan pintu dan dalam base, guna jalan lurus (tanpa A*/wall-following).
+		if nama == "luar pintu":
+			ok = await bot.bot_nav_lombong.jalan_grid(sasaran, 10.0, 18.0, "pintu %s %s" % [nama, label], false)
+			if not ok:
+				ok = await jalan_lurus_ke(sasaran, 10.0, 4.0, "pintu %s %s" % [nama, label])
+		else:
+			# Dekati pintu perlahan-lahan: bagi masa pintu auto buka.
+			ok = await jalan_lurus_ke(sasaran, 6.0, 5.0, "pintu %s %s" % [nama, label])
+			if not ok and nama == "depan pintu":
+				# Cuba sekali lagi dengan berhenti sekejap dekat pintu.
+				await bot._tunggu(0.2)
+				ok = await jalan_lurus_ke(sasaran, 8.0, 4.0, "pintu %s %s cuba2" % [nama, label])
+		bot.bot_input_lombong.lepas_semua_wasd()
+		await bot.get_tree().physics_frame
+		if not ok:
+			bot._log("Pintu base %s: gagal sampai %s, pos=(%.0f, %.0f)" % [
+				label, nama, bot._pemain.global_position.x, bot._pemain.global_position.y])
+			# Jangan putus asa di waypoint pertama; cuba terus ke depan pintu.
+			if nama == "luar pintu":
+				continue
+			return false
+		# Lepas sampai depan pintu, tunggu sebentar supaya pintu auto buka.
+		if nama == "depan pintu":
+			await bot._tunggu(0.25)
+	await bot.get_tree().physics_frame
+	var pos_akhir: Vector2 = bot._pemain.global_position if bot._pemain != null else Vector2.ZERO
+	# Berjaya jika posisi sudah melintas sisi pintu.
+	var pusat := Vector2(141.0, 176.0)
+	var info2 := _cari_pintu_base()
+	if info2.get("ada", false):
+		pusat = info2.get("pusat", pusat)
+	var sisi_betul: bool = false
+	if ke_angkasa:
+		sisi_betul = pos_akhir.y < pusat.y - 8.0
+	else:
+		sisi_betul = pos_akhir.y > pusat.y + 8.0
+	# Jika sudah di sisi betul tetapi state game belum tukar, guna Doorway teleport
+	# yang sedia ada (game logic) supaya state konsisten.
+	if sisi_betul and (bot._di_base() == ke_angkasa):
+		if bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
+			var pos_sebelum: Vector2 = bot._pemain.global_position
+			var pusat_klik: Vector2 = bot._gate.global_position + Vector2(0.0, -8.0)
+			await bot.bot_input_lombong.klik_dunia(pusat_klik)
+			await bot._tunggu(0.2)
+			if bot._pemain != null and bot._pemain.global_position.distance_to(pos_sebelum) > 20.0:
+				bot._log("Pintu base %s: state diselaraskan melalui Doorway." % label)
+	var berjaya: bool = (bot._di_base() != ke_angkasa) or sisi_betul
+	bot._log("Pintu base %s: selesai pos=(%.0f, %.0f) state=%s base=%s sisi_betul=%s" % [
+		label, pos_akhir.x, pos_akhir.y, bot._nama_state(), str(bot._di_base()), str(sisi_betul)])
+	return berjaya
+
+func _keluar_via_doorway() -> void:
 	if bot._gate == null or not is_instance_valid(bot._gate):
 		cari_gate()
 	if bot._gate == null or bot._pemain == null:
 		return
-	if not ke_angkasa and bot._di_base():
-		bot._log("Bot dalam base; keluar ke angkasa dulu sebelum masuk semula.")
-		await pergi_dan_guna_gate(true)
-		if bot._di_base():
-			return
-		if bot._gate == null or not is_instance_valid(bot._gate):
-			cari_gate()
-		if bot._gate == null or bot._pemain == null:
-			return
-	var label := "keluar ke angkasa" if ke_angkasa else "masuk ke base"
-	var sasaran_gate: Vector2 = Vector2(141.0, 196.0) if ke_angkasa else Vector2(141.0, 160.0)
-	bot._log("Gate %s: grid ke (%.0f, %.0f)" % [label, sasaran_gate.x, sasaran_gate.y])
-	var akhir_total := Time.get_ticks_msec() + 25000
-	var sasaran_senarai: Array = [sasaran_gate]
-	if ke_angkasa:
-		sasaran_senarai += bot.CALON_GATE_BASE
-	else:
-		sasaran_senarai += bot.CALON_GATE_ANGKASA
+	var akhir_total := Time.get_ticks_msec() + 20000
 	var percubaan := 0
-	for ct in sasaran_senarai:
-		if bot._gate == null or not is_instance_valid(bot._gate) or bot._pemain == null:
+	while Time.get_ticks_msec() < akhir_total:
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return
 		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
 			bot.bot_input_lombong.lepas_semua_wasd()
 			return
 		if bot.tenaga() <= 0.0:
 			bot.bot_input_lombong.lepas_semua_wasd()
-			bot._log("Gate %s: tenaga kosong; berhenti cuba gate." % label)
 			return
 		if bool(bot._gate.get("player_in_range")):
 			break
-		if Time.get_ticks_msec() >= akhir_total:
-			bot._log("Gate %s: masa habis, berhenti cuba." % label)
-			break
 		percubaan += 1
+		var ct := Vector2(141.0, 196.0)
 		var jarak_gate: float = bot._pemain.global_position.distance_to(ct)
-		var julat_masa := 12.0 if jarak_gate < 120.0 else 20.0
-		bot._log("Gate %s: cuba #%d ke (%.0f,%.0f) dari (%.0f,%.0f) jarak=%.0f" % [label, percubaan, ct.x, ct.y, bot._pemain.global_position.x, bot._pemain.global_position.y, jarak_gate])
-		await bot.bot_nav_lombong.jalan_grid(ct, 4.0, julat_masa, "gate %s" % label, true)
+		var julat_masa := 12.0 if jarak_gate < 120.0 else 18.0
+		bot._log("Gate keluar: cuba #%d ke (141,196) dari (%.0f,%.0f) jarak=%.0f" % [percubaan, bot._pemain.global_position.x, bot._pemain.global_position.y, jarak_gate])
+		await bot.bot_nav_lombong.jalan_grid(ct, 4.0, julat_masa, "gate keluar", true)
 		bot.bot_input_lombong.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
 		await bot.get_tree().physics_frame
-		if bot.tenaga() <= 0.0:
-			bot._log("Gate %s: tenaga kosong selepas cuba; berhenti." % label)
-			return
-		bot._log("Gate %s: selepas cuba #%d pos=(%.0f,%.0f) in_range=%s" % [label, percubaan, bot._pemain.global_position.x, bot._pemain.global_position.y, str(bot._gate.get("player_in_range"))])
-		# Jika masih jauh, jangan buang masa pada titik tengah/calon lain; cuba terus ke sasaran utama.
-		if not bool(bot._gate.get("player_in_range")) and bot._pemain != null and bot._pemain.global_position.distance_to(ct) > 120.0:
-			continue
-		if not bool(bot._gate.get("player_in_range")) and bot._pemain != null and bot._pemain.global_position.distance_to(ct) > 30.0:
-			var tengah: Vector2 = bot._pemain.global_position.lerp(ct, 0.5)
-			bot._log("Gate %s: cuba titik tengah (%.0f,%.0f)" % [label, tengah.x, tengah.y])
-			await bot.bot_nav_lombong.jalan_grid(tengah, 6.0, 8.0, "gate tengah %s" % label, true)
+	if not bool(bot._gate.get("player_in_range")):
+		for ct2 in bot.CALON_GATE_BASE:
+			if bool(bot._gate.get("player_in_range")):
+				break
+			if bot._pemain == null or not is_instance_valid(bot._pemain):
+				return
+			await bot.bot_nav_lombong.jalan_grid(ct2, 4.0, 8.0, "gate keluar calon", true)
 			bot.bot_input_lombong.lepas_semua_wasd()
 			await bot.get_tree().physics_frame
 	if not bool(bot._gate.get("player_in_range")):
-		bot._log("Gagal capai Area2D gate (%s) di (%.0f, %.0f) state=%s in_range=%s" % [
-			label, bot._pemain.global_position.x, bot._pemain.global_position.y, bot._nama_state(), str(bot._gate.get("player_in_range"))])
-		bot._log("Gate %s: akan cuba semula kitaran seterusnya (tiada teleport)." % label)
+		bot._log("Gate keluar: gagal capai Area2D gate.")
 		return
 	await bot.get_tree().physics_frame
 	var pos_sebelum: Vector2 = bot._pemain.global_position
@@ -211,12 +331,90 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 			break
 		await bot.get_tree().physics_frame
 	if berjaya:
-		var label_teleport := "keluar ke angkasa" if pos_sebelum.y > bot._gate.global_position.y else "masuk ke base"
-		bot._log("GATE digunakan (%s): (%.0f, %.0f) -> (%.0f, %.0f) state=%s" % [
-			label_teleport, pos_sebelum.x, pos_sebelum.y, bot._pemain.global_position.x,
-			bot._pemain.global_position.y, bot._nama_state()])
+		bot._log("GATE digunakan (keluar ke angkasa): (%.0f, %.0f) -> (%.0f, %.0f) state=%s" % [
+			pos_sebelum.x, pos_sebelum.y, bot._pemain.global_position.x, bot._pemain.global_position.y, bot._nama_state()])
 	else:
-		bot._log("Klik gate tiada kesan (%s); posisi masih (%.0f, %.0f) state=%s in_range=%s" % [
-			label, bot._pemain.global_position.x, bot._pemain.global_position.y,
-			bot._nama_state(), str(bot._gate.get("player_in_range"))])
+		bot._log("Klik gate tiada kesan (keluar); posisi masih (%.0f, %.0f)" % [bot._pemain.global_position.x, bot._pemain.global_position.y])
+
+func _masuk_via_pintu_doorway() -> void:
+	await _lalu_pintu_base(false)
+	bot.bot_input_lombong.lepas_semua_wasd()
 	await bot.get_tree().physics_frame
+	if bot._gate == null or not is_instance_valid(bot._gate):
+		cari_gate()
+	if bot._gate == null or bot._pemain == null:
+		return
+	var akhir_total := Time.get_ticks_msec() + 20000
+	var percubaan := 0
+	while Time.get_ticks_msec() < akhir_total:
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			return
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
+		if bot.tenaga() <= 0.0:
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
+		if bool(bot._gate.get("player_in_range")):
+			break
+		percubaan += 1
+		var ct := Vector2(141.0, 160.0)
+		var jarak_gate: float = bot._pemain.global_position.distance_to(ct)
+		var julat_masa := 12.0 if jarak_gate < 120.0 else 18.0
+		bot._log("Gate masuk: cuba #%d ke (141,160) dari (%.0f,%.0f) jarak=%.0f" % [percubaan, bot._pemain.global_position.x, bot._pemain.global_position.y, jarak_gate])
+		await bot.bot_nav_lombong.jalan_grid(ct, 4.0, julat_masa, "gate masuk", true)
+		bot.bot_input_lombong.lepas_semua_wasd()
+		await bot.get_tree().physics_frame
+		await bot.get_tree().physics_frame
+	if not bool(bot._gate.get("player_in_range")):
+		for ct2 in bot.CALON_GATE_ANGKASA:
+			if bool(bot._gate.get("player_in_range")):
+				break
+			if bot._pemain == null or not is_instance_valid(bot._pemain):
+				return
+			await bot.bot_nav_lombong.jalan_grid(ct2, 4.0, 8.0, "gate masuk calon", true)
+			bot.bot_input_lombong.lepas_semua_wasd()
+			await bot.get_tree().physics_frame
+	if not bool(bot._gate.get("player_in_range")):
+		bot._log("Gate masuk: gagal capai Area2D gate.")
+		return
+	await bot.get_tree().physics_frame
+	var pos_sebelum: Vector2 = bot._pemain.global_position
+	var pusat_klik: Vector2 = bot._gate.global_position + Vector2(0.0, -8.0)
+	var akhir: int = Time.get_ticks_msec() + 6000
+	var berjaya := false
+	while Time.get_ticks_msec() < akhir:
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
+		await bot.bot_input_lombong.klik_dunia(pusat_klik)
+		await bot._tunggu(0.15)
+		if bot._pemain.global_position.distance_to(pos_sebelum) > 40.0:
+			berjaya = true
+			break
+		await bot.get_tree().physics_frame
+	if berjaya:
+		bot._log("GATE digunakan (masuk ke base): (%.0f, %.0f) -> (%.0f, %.0f) state=%s" % [
+			pos_sebelum.x, pos_sebelum.y, bot._pemain.global_position.x, bot._pemain.global_position.y, bot._nama_state()])
+	else:
+		bot._log("Klik gate tiada kesan (masuk); posisi masih (%.0f, %.0f)" % [bot._pemain.global_position.x, bot._pemain.global_position.y])
+
+func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return
+	if not ke_angkasa and bot._di_base():
+		bot._log("Bot sudah dalam base; tidak perlu masuk.")
+		return
+	if ke_angkasa and not bot._di_base():
+		bot._log("Bot sudah di luar base; tidak perlu keluar.")
+		return
+	var label := "keluar base" if ke_angkasa else "masuk base"
+	bot._log("Gate %s: mula" % label)
+	if ke_angkasa:
+		await _keluar_via_doorway()
+	else:
+		await _masuk_via_pintu_doorway()
+	bot.bot_input_lombong.lepas_semua_wasd()
+	await bot.get_tree().physics_frame
+
+
