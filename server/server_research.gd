@@ -1,0 +1,557 @@
+extends "res://server/server_kitchen.gd"
+
+## Modul meja penyelidikan server (Part 7): state penyelidikan dikongsi,
+## plan/bina/baiki/roboh meja, dan tindakan buka/mula/bayar penyelidikan.
+## Klien hanya hantar input; server sahkan bahan, potong inventori pemain,
+## jalankan masa dan tentukan hasil. State disimpan dalam research_state.json.
+
+const ResearchDataRef := preload("res://scene/level_3/build_system/research_table/ResearchData.gd")
+const ResearchActualRef := preload("res://scene/level_3/build_system/research_table/ResearchTable_Actual.gd")
+const FAIL_RESEARCH := "user://research_state.json"
+const FAIL_RESEARCH_PLAN := "user://research_plan_state.json"
+const RESEARCH_SCENE := "res://scene/level_3/build_system/research_table/ResearchTable_Actual.tscn"
+const JARAK_MEJA := 8.0
+const JARAK_AKSI := 200.0
+const SELANG_SIAR_RESEARCH := 0.2
+const SELANG_SIMPAN_RESEARCH := 1.0
+
+var _research_meja: Array = [] # Array of {x, y, hp}
+var _plan_research: Array = [] # Array of {x, y}
+var _research: Dictionary = {}
+var _masa_research_siar := 0.0
+var _masa_research_simpan := 0.0
+
+# ----------------------------------------------------------
+# Cari / state
+# ----------------------------------------------------------
+func _research_meja_nod(pos: Vector2) -> Node2D:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return null
+	for n in _dunia.get_tree().get_nodes_in_group("ResearchTable"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if n.is_queued_for_deletion():
+			continue
+		if (n as Node2D).global_position.distance_to(pos) <= JARAK_MEJA:
+			return n as Node2D
+	return null
+
+func _research_meja_keadaan(pos: Vector2) -> Dictionary:
+	for s in _research_meja:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		if Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))).distance_to(pos) <= JARAK_MEJA:
+			return s
+	return {}
+
+func _research_payload() -> Dictionary:
+	var data := ResearchDataRef.maklum_balas(_research)
+	data["type"] = "kesan"
+	data["kesan"] = "research_state"
+	return data
+
+func _hantar_research_state_kepada(id: int) -> void:
+	_hantar(id, _research_payload())
+
+func _siar_research_state() -> void:
+	var data := _research_payload()
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), data)
+
+func _research_ralat(id: int, mesej: String) -> void:
+	_hantar(id, {"type": "kesan", "kesan": "research_ralat", "mesej": mesej})
+	_hantar_research_state_kepada(id)
+
+func _research_meja_bersih(mentah) -> Array:
+	var hasil: Array = []
+	if typeof(mentah) != TYPE_ARRAY:
+		return hasil
+	for e in mentah:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		var hp_val := maxi(1, int(e.get("hp", RepairStrukturRef.HP_LALAI)))
+		hasil.append({"x": pos.x, "y": pos.y, "hp": hp_val})
+	return hasil
+
+# ----------------------------------------------------------
+# Muat / simpan
+# ----------------------------------------------------------
+func _muat_research() -> void:
+	_research_meja.clear()
+	_research = ResearchDataRef.default_state()
+	if FileAccess.file_exists(FAIL_RESEARCH):
+		var f := FileAccess.open(FAIL_RESEARCH, FileAccess.READ)
+		if f != null:
+			var data = JSON.parse_string(f.get_as_text())
+			f.close()
+			if typeof(data) == TYPE_DICTIONARY:
+				_research_meja = _research_meja_bersih(data.get("meja", []))
+				_research = ResearchDataRef.bersih_state(data.get("penyelidikan", {}))
+			elif typeof(data) == TYPE_ARRAY:
+				_research_meja = _research_meja_bersih(data)
+	_research = ResearchDataRef.bersih_state(_research)
+	_research_meja = _research_meja_bersih(_research_meja)
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var scene := load(RESEARCH_SCENE) as PackedScene
+	for e in _research_meja:
+		if scene == null or induk == null:
+			continue
+		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		var hp_val := maxi(1, int(e.get("hp", RepairStrukturRef.HP_LALAI)))
+		var meja := scene.instantiate() as Node2D
+		induk.add_child(meja)
+		meja.global_position = pos
+		meja.set_meta("server_spawned", true)
+		var hpmax := RepairStrukturRef.hp_maks(meja)
+		if hpmax < 1:
+			hpmax = RepairStrukturRef.HP_LALAI
+		if hp_val > hpmax:
+			hpmax = hp_val
+		meja.set_meta(RepairStrukturRef.KUNCI_HP, hp_val)
+		meja.set_meta(RepairStrukturRef.KUNCI_MAKS, hpmax)
+	print("[Server] %d meja penyelidikan dimuatkan, %d projek selesai" % [_research_meja.size(), (_research.get("selesai", []) as Array).size()])
+
+func _simpan_research() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	# Kemas kini HP meja daripada nod yang masih hidup.
+	for n in _dunia.get_tree().get_nodes_in_group("ResearchTable"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if n.is_queued_for_deletion():
+			continue
+		var hp_val := int(n.get_meta(RepairStrukturRef.KUNCI_HP, RepairStrukturRef.HP_LALAI))
+		for s in _research_meja:
+			if typeof(s) != TYPE_DICTIONARY:
+				continue
+			if Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))).distance_to((n as Node2D).global_position) <= JARAK_MEJA:
+				s["hp"] = hp_val
+	for s in _research_meja:
+		if typeof(s) == TYPE_DICTIONARY:
+			s["hp"] = maxi(1, int(s.get("hp", RepairStrukturRef.HP_LALAI)))
+	_research = ResearchDataRef.bersih_state(_research)
+	var f := FileAccess.open(FAIL_RESEARCH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({
+		"meja": _research_meja,
+		"penyelidikan": _research,
+	}))
+	f.close()
+
+func _muat_research_plan() -> void:
+	_plan_research.clear()
+	if not FileAccess.file_exists(FAIL_RESEARCH_PLAN):
+		return
+	var f := FileAccess.open(FAIL_RESEARCH_PLAN, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for e in data:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		_plan_research.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0))})
+
+func _simpan_research_plan() -> void:
+	var f := FileAccess.open(FAIL_RESEARCH_PLAN, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_plan_research))
+	f.close()
+
+# ----------------------------------------------------------
+# Tindakan klien: buka / mula / bayar / sync
+# ----------------------------------------------------------
+func _research_buka(id: int, data: Dictionary) -> void:
+	var id_projek := str(data.get("id", data.get("projek", "")))
+	_research = ResearchDataRef.bersih_state(_research)
+	if id_projek == "":
+		_hantar_research_state_kepada(id)
+		return
+	if not ResearchDataRef.id_sah(id_projek):
+		_research_ralat(id, "penyelidikan tidak wujud")
+		return
+	if not ResearchDataRef.boleh_dibuka(id_projek, _research):
+		_research_ralat(id, "penyelidikan dikunci")
+		return
+	if not (_research["dibuka"] as Array).has(id_projek):
+		_research["dibuka"].append(id_projek)
+	_research["pilih"] = id_projek
+	_simpan_research()
+	_siar_research_state()
+
+func _research_mula_bayar(id: int, data: Dictionary, aksi: String) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var id_projek := str(data.get("id", data.get("projek", "")))
+	_research = ResearchDataRef.bersih_state(_research)
+	if not ResearchDataRef.id_sah(id_projek):
+		_research_ralat(id, "penyelidikan tidak wujud")
+		return
+	if (_research["selesai"] as Array).has(id_projek):
+		_research_ralat(id, "penyelidikan sudah selesai")
+		return
+	if str(_research["aktif"]) != "":
+		_research_ralat(id, "sedang menyelidik")
+		return
+	if not ResearchDataRef.boleh_dibuka(id_projek, _research):
+		_research_ralat(id, "penyelidikan dikunci")
+		return
+	var def := ResearchDataRef.cari(id_projek)
+	var kos := ResearchDataRef.kos_definisi(def)
+	# Semak semua bahan dahulu; jangan potong separuh jalan.
+	for b in kos:
+		if _inventori_bilangan(email, str(b.get("id", ""))) < int(b.get("jumlah", 0)):
+			_research_ralat(id, "bahan tak cukup: " + str(b.get("nama", b.get("id", ""))))
+			return
+	var dibayar: Array = []
+	for b in kos:
+		var id_item := str(b.get("id", ""))
+		var jumlah := int(b.get("jumlah", 0))
+		if _tolak_bahan_inventori(email, id_item, jumlah):
+			dibayar.append({"id": id_item, "nama": str(b.get("nama", "")), "jumlah": jumlah})
+		else:
+			for balik in dibayar:
+				_inventori_tambah(email, {"id": str(balik.get("id", "")), "nama": str(balik.get("nama", ""))}, int(balik.get("jumlah", 0)))
+			_hantar_inventori(id)
+			_research_ralat(id, "bahan tak cukup")
+			return
+	if not (_research["dibuka"] as Array).has(id_projek):
+		_research["dibuka"].append(id_projek)
+	_research["aktif"] = id_projek
+	_research["masa"] = 0.0
+	_research["pilih"] = id_projek
+	_research["dibayar"][id_projek] = {"kos": dibayar, "oleh": email}
+	_masa_research_siar = 0.0
+	_masa_research_simpan = 0.0
+	_simpan_research()
+	_hantar_inventori(id)
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {
+				"type": "kesan", "kesan": "research_mula",
+				"id": id_projek, "oleh": email, "aksi": aksi,
+			})
+	_siar_research_state()
+	print("[Server] Research %s dimulakan oleh %s" % [id_projek, email])
+
+func _research_aksi(id: int, data: Dictionary) -> void:
+	var aksi := str(data.get("aksi", "")).to_lower()
+	if aksi == "sync" or aksi == "minta":
+		_hantar_research_state_kepada(id)
+		return
+	_research = ResearchDataRef.bersih_state(_research)
+	if aksi == "buka" or aksi == "pilih":
+		_research_buka(id, data)
+		return
+	if aksi == "mula" or aksi == "bayar":
+		_research_mula_bayar(id, data, aksi)
+		return
+	_hantar_research_state_kepada(id)
+
+func _tick_research(delta: float) -> void:
+	if _research.is_empty():
+		return
+	var aktif := str(_research.get("aktif", ""))
+	if aktif == "":
+		return
+	var def := ResearchDataRef.cari(aktif)
+	if def.is_empty():
+		_research = ResearchDataRef.bersih_state(_research)
+		_simpan_research()
+		_siar_research_state()
+		return
+	var masa_maks := maxf(0.01, float(def.get("masa", 1.0)))
+	_research["masa"] = clampf(float(_research.get("masa", 0.0)) + delta, 0.0, masa_maks)
+	_masa_research_siar += delta
+	_masa_research_simpan += delta
+	if _masa_research_simpan >= SELANG_SIMPAN_RESEARCH:
+		_masa_research_simpan = 0.0
+		_simpan_research()
+	if float(_research["masa"]) >= masa_maks - 0.0001:
+		_research["aktif"] = ""
+		_research["masa"] = 0.0
+		if not (_research["selesai"] as Array).has(aktif):
+			_research["selesai"].append(aktif)
+		_research = ResearchDataRef.bersih_state(_research)
+		_simpan_research()
+		_masa_research_siar = 0.0
+		_siar_research_state()
+		for cid in _klien.keys():
+			if _klien[cid].get("siap", false):
+				_hantar(int(cid), {
+					"type": "kesan", "kesan": "research_selesai",
+					"id": aktif,
+					"nama": str(def.get("nama", aktif)),
+					"hasil": (def.get("hasil", {}) as Dictionary).duplicate(true),
+				})
+		var pos_bunyi := Vector2.ZERO
+		if not _research_meja.is_empty() and typeof(_research_meja[0]) == TYPE_DICTIONARY:
+			pos_bunyi = Vector2(float(_research_meja[0].get("x", 0.0)), float(_research_meja[0].get("y", 0.0)))
+		Sfx.mainkan_di("bina_siap", pos_bunyi, -6.0)
+		print("[Server] Research %s selesai" % aktif)
+		return
+	if _masa_research_siar >= SELANG_SIAR_RESEARCH:
+		_masa_research_siar = 0.0
+		_siar_research_state()
+
+# ----------------------------------------------------------
+# Plan / bina / baiki / roboh / hancur meja
+# ----------------------------------------------------------
+func _research_plan(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for p in _plan_research:
+		if typeof(p) == TYPE_DICTIONARY and Vector2(float(p["x"]), float(p["y"])).distance_to(pos) <= JARAK_MEJA:
+			return
+	_plan_research.append({"x": pos.x, "y": pos.y})
+	_simpan_research_plan()
+	for kid in _klien.keys():
+		_hantar(int(kid), {"type": "kesan", "kesan": "research_plan", "x": pos.x, "y": pos.y})
+	siar_bunyi("rancang_ok", pos, -7.0, 1.0, true, id)
+
+func _research_plan_hapus(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var i := 0
+	while i < _plan_research.size():
+		if Vector2(float(_plan_research[i]["x"]), float(_plan_research[i]["y"])).distance_to(pos) <= JARAK_MEJA:
+			_plan_research.remove_at(i)
+		else:
+			i += 1
+	_simpan_research_plan()
+	for kid in _klien.keys():
+		_hantar(int(kid), {"type": "kesan", "kesan": "research_plan_hapus", "x": pos.x, "y": pos.y})
+
+func _research_bina(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if _dunia == null or not is_instance_valid(_dunia):
+		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to(pos) > JARAK_AKSI:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
+			return
+	var ada_plan := false
+	for p in _plan_research:
+		if Vector2(float(p["x"]), float(p["y"])).distance_to(pos) <= JARAK_MEJA:
+			ada_plan = true
+			break
+	if not ada_plan:
+		_hantar(id, {"type": "ralat", "mesej": "plan tiada"})
+		return
+	for s in _research_meja:
+		if typeof(s) == TYPE_DICTIONARY and Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))).distance_to(pos) <= JARAK_MEJA:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
+			return
+	var kos: Array = ResearchDataRef.kos_bina_data()
+	for d in kos:
+		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup: " + str(d["id"])})
+			return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d["id"]), int(d["jumlah"])):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik["jumlah"]))
+			_hantar_inventori(id)
+			return
+	var scene := load(RESEARCH_SCENE) as PackedScene
+	if scene == null:
+		for d in kos:
+			_inventori_tambah(email, d, int(d["jumlah"]))
+		_hantar_inventori(id)
+		return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var meja := scene.instantiate() as Node2D
+	induk.add_child(meja)
+	meja.global_position = pos
+	meja.set_meta("server_spawned", true)
+	var hp_maks := RepairStrukturRef.hp_maks(meja)
+	if hp_maks < 1:
+		hp_maks = RepairStrukturRef.HP_LALAI
+	meja.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
+	meja.set_meta(RepairStrukturRef.KUNCI_MAKS, hp_maks)
+	var i := 0
+	while i < _plan_research.size():
+		if Vector2(float(_plan_research[i]["x"]), float(_plan_research[i]["y"])).distance_to(pos) <= JARAK_MEJA:
+			_plan_research.remove_at(i)
+		else:
+			i += 1
+	_simpan_research_plan()
+	_research_meja.append({"x": pos.x, "y": pos.y, "hp": hp_maks})
+	_simpan_research()
+	_hantar_inventori(id)
+	for kid in _klien.keys():
+		var cid := int(kid)
+		if _klien[cid].get("siap", false):
+			_hantar(cid, {"type": "kesan", "kesan": "research_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "hp_maks": hp_maks})
+			_hantar(cid, {"type": "kesan", "kesan": "research_plan_hapus", "x": pos.x, "y": pos.y})
+			_hantar(cid, _research_payload())
+	print("[Server] Meja penyelidikan dibina di ", pos)
+
+func _research_repair(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var meja := _research_meja_nod(pos)
+	if meja == null:
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to(meja.global_position) > JARAK_AKSI:
+			return
+	if not RepairStrukturRef.rosak(meja):
+		return
+	var kos: Array = RepairStrukturRef.kos_repair(meja)
+	for d in kos:
+		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+			return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d.get("id", "")), int(d.get("diperlukan", 0))):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik.get("diperlukan", 0)))
+			_hantar_inventori(id)
+			return
+	var hp_maks := RepairStrukturRef.hp_maks(meja)
+	meja.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
+	for s in _research_meja:
+		if typeof(s) == TYPE_DICTIONARY and Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= JARAK_MEJA:
+			s["hp"] = hp_maks
+	_simpan_research()
+	_hantar_inventori(id)
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "research_hp", "x": pos.x, "y": pos.y, "hp": hp_maks, "hp_maks": hp_maks})
+
+func _research_set_hp(pos: Vector2, hp: int) -> void:
+	var meja := _research_meja_nod(pos)
+	var hp_maks := RepairStrukturRef.HP_LALAI
+	if meja != null:
+		meja.set_meta(RepairStrukturRef.KUNCI_HP, hp)
+		hp_maks = RepairStrukturRef.hp_maks(meja)
+	else:
+		for s in _research_meja:
+			if typeof(s) == TYPE_DICTIONARY and Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= JARAK_MEJA:
+				hp_maks = maxi(1, int(s.get("hp", RepairStrukturRef.HP_LALAI)))
+				break
+	for s in _research_meja:
+		if typeof(s) == TYPE_DICTIONARY and Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= JARAK_MEJA:
+			s["hp"] = hp
+	_simpan_research()
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "research_hp", "x": pos.x, "y": pos.y, "hp": hp, "hp_maks": hp_maks})
+
+func _research_hapus_state(pos: Vector2) -> void:
+	var i := 0
+	while i < _research_meja.size():
+		if typeof(_research_meja[i]) == TYPE_DICTIONARY and Vector2(float(_research_meja[i]["x"]), float(_research_meja[i]["y"])).distance_to(pos) <= JARAK_MEJA:
+			_research_meja.remove_at(i)
+		else:
+			i += 1
+	_simpan_research()
+
+func _research_hancur_server(pos: Vector2) -> void:
+	var meja := _research_meja_nod(pos)
+	if meja != null:
+		PowerGrid.nyahdaftar_perabot(meja)
+		if not meja.is_queued_for_deletion():
+			meja.queue_free()
+	_research_hapus_state(pos)
+	PowerGrid.tanda_kotor_semua("research_hancur")
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "research_hapus", "x": pos.x, "y": pos.y, "rosak": true})
+	_hantar_power()
+	print("[Server] Meja penyelidikan musnah di ", pos)
+
+func _research_demolish(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var meja := _research_meja_nod(pos)
+	if meja == null:
+		_hantar(id, {"type": "ralat", "mesej": "nod tiada"})
+		return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to(meja.global_position) > JARAK_AKSI:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"})
+			return
+	var damaged := RepairStrukturRef.rosak(meja)
+	if not damaged:
+		var kos: Array = ResearchDataRef.kos_bina_data()
+		for bahan in kos:
+			_inventori_tambah(email, {
+				"id": str(bahan.get("id", "")),
+				"nama": str(bahan.get("nama", "")),
+				"ikon_path": str(bahan.get("ikon_path", "")),
+				"scene_path": str(bahan.get("scene_path", "")),
+			}, int(bahan.get("jumlah", 0)))
+	var spos := meja.global_position
+	PowerGrid.nyahdaftar_perabot(meja)
+	if not meja.is_queued_for_deletion():
+		meja.queue_free()
+	_research_hapus_state(spos)
+	PowerGrid.tanda_kotor_semua("research_roboh")
+	_hantar_inventori(id)
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "research_hapus", "x": spos.x, "y": spos.y, "rosak": damaged})
+	_hantar_power()
+
+# ----------------------------------------------------------
+# State untuk snapshot
+# ----------------------------------------------------------
+func _research_snapshot_meja() -> Array:
+	var senarai: Array = []
+	for s in _research_meja:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		var pos := Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0)))
+		var hp_val := int(s.get("hp", RepairStrukturRef.HP_LALAI))
+		var meja := _research_meja_nod(pos)
+		var hp_maks := RepairStrukturRef.hp_maks(meja) if meja != null else maxi(RepairStrukturRef.HP_LALAI, hp_val)
+		senarai.append({
+			"x": pos.x,
+			"y": pos.y,
+			"hp": hp_val,
+			"hp_maks": hp_maks,
+		})
+	return senarai
+
+func _research_snapshot_plan() -> Array:
+	var senarai: Array = []
+	for p in _plan_research:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		senarai.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
+	return senarai

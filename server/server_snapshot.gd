@@ -1,4 +1,4 @@
-extends "res://server/server_kitchen.gd"
+extends "res://server/server_research.gd"
 
 ## Modul snapshot server: snapshot binaan lengkap untuk klien lewat join.
 
@@ -98,5 +98,10 @@ func _hantar_snapshot_binaan(id: int) -> void:
 		if typeof(p) != TYPE_DICTIONARY:
 			continue
 		plan_turret.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
-	_hantar(id, {"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret})
+	var research := _research_snapshot_meja()
+	var plan_research := _research_snapshot_plan()
+	var penyelidikan := _research_payload()
+	penyelidikan.erase("type")
+	penyelidikan.erase("kesan")
+	_hantar(id, {"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret, "research": research, "plan_research": plan_research, "penyelidikan": penyelidikan})
 

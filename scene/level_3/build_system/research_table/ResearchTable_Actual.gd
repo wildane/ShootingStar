@@ -8,6 +8,10 @@ const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
+const ResearchDataRef := preload("res://scene/level_3/build_system/research_table/ResearchData.gd")
+const WARNA_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
+const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
+const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/MenuUI") 
 @onready var butang_tutup = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
@@ -25,9 +29,24 @@ var inverter_pembekal: Node2D = null
 ## Panel baiki di atas butang menu (kelihatan hanya bila meja rosak).
 var _panel_repair = null
 
+# Multiplayer: UI penyelidikan dan state daripada server. Single player kekal
+# dengan menu asal (Close/Demolish) tanpa perubahan logik.
+var _mp_klien: bool = false
+var _research_state: Dictionary = {}
+var _research_ui_dibina: bool = false
+var _research_ui: VBoxContainer = null
+var _research_status_label: Label = null
+var _research_bar: ProgressBar = null
+var _research_progres_label: Label = null
+var _research_list_box: VBoxContainer = null
+var _research_error_label: Label = null
+var _research_sig: String = "<belum>"
+
 func _ready():
 	# 1. Masuk group perabot
 	add_to_group("Furniture") 
+	add_to_group("ResearchTable")
+	_mp_klien = NetworkManager.aktif and not NetworkManager.mod_server
 
 	# 2. Sediakan sambungan isyarat (signals)
 	if area_penderia:
@@ -44,6 +63,8 @@ func _ready():
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
 
 	_bina_panel_repair()
+	if _mp_klien:
+		_research_sediakan_ui()
 	_kemas_kini_warna_visual()
 	PowerGridRef.daftar_perabot(self)
 
@@ -176,6 +197,8 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 				KunciMenuSentuh.kunci(menu_ui)
 				Sfx.mainkan("menu_kajian", -7.0)
 				_segarkan_repair()
+				if _mp_klien:
+					_research_hantar_mesej({"type": "research_buka"})
 		get_viewport().set_input_as_handled()
 
 # 🔴 Pengurusan Butang UI
@@ -184,16 +207,31 @@ func _on_butang_tutup_pressed():
 	if menu_ui: menu_ui.hide()
 
 # Kos bina ikut ResearchTable_Preview.tscn: 3 Basic Iron Ore.
+# Sumber tunggal: server multiplayer juga guna fungsi statik ini.
+static func kos_bina_data() -> Array:
+	return ResearchDataRef.kos_bina_data()
+
 func kos_bina() -> Array:
-	return [
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": load("res://scene/Item/0001BasicIronOre/Image_959.png"), "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "diperlukan": 3},
-	]
+	var hasil: Array = []
+	for d in ResearchDataRef.kos_bina_data():
+		hasil.append({
+			"id": str(d["id"]),
+			"nama": str(d["nama"]),
+			"ikon": load(str(d["ikon_path"])),
+			"scene_path": str(d["scene_path"]),
+			"diperlukan": int(d["jumlah"]),
+		})
+	return hasil
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Research Table?", "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
+	# Multiplayer: hantar permintaan ke server; server yang sahkan dan siar perubahan.
+	if NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false)):
+		NetworkManager.send({"type": "research_demolish", "x": global_position.x, "y": global_position.y})
+		return
 	print("Sistem Khas: Objek perabot telah dimusnahkan!")
 	# Perabot yang rosak dirobohkan tanpa pulangan bahan langsung.
 	if not REPAIR.rosak(self):
@@ -204,6 +242,272 @@ func _roboh_sekarang() -> void:
 	# Bunyi roboh siap yang sama macam nyahbina tile: perabot runtuh berkecai.
 	Sfx.mainkan_di("roboh_siap", global_position, -3.0)
 	queue_free()
+
+# ==========================================================
+# MULTIPLAYER: UI & STATE PENYELIDIKAN (server-authoritative)
+# ==========================================================
+# Single player tidak membina UI ini dan tidak menghantar sebarang mesej.
+# Klien MP hanya hantar input buka/mula/bayar; server sahkan bahan, potong
+# inventori, jalankan masa dan tentukan hasil, kemudian siar state kepada
+# semua klien melalui research_state / snapshot.
+func _research_hantar_mesej(mesej: Dictionary) -> void:
+	if not NetworkManager.aktif or NetworkManager.mod_server:
+		return
+	var data: Dictionary = mesej.duplicate(true)
+	if not data.has("x"):
+		data["x"] = global_position.x
+	if not data.has("y"):
+		data["y"] = global_position.y
+	NetworkManager.send(data)
+
+func _research_sediakan_ui() -> void:
+	if _research_ui_dibina or menu_ui == null:
+		return
+	var akar_v := menu_ui.get_node_or_null("VBoxContainer") as VBoxContainer
+	if akar_v == null:
+		return
+	_research_ui_dibina = true
+	menu_ui.custom_minimum_size = Vector2(264.0, 420.0)
+	menu_ui.offset_left = -132.0
+	menu_ui.offset_right = 132.0
+	menu_ui.offset_top = -220.0
+	menu_ui.offset_bottom = 220.0
+	_research_ui = VBoxContainer.new()
+	_research_ui.name = "ResearchUI"
+	_research_ui.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_research_ui.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_research_ui.add_theme_constant_override("separation", 4)
+	akar_v.add_child(_research_ui)
+	akar_v.move_child(_research_ui, 1)
+
+	_research_status_label = Label.new()
+	_research_status_label.name = "StatusPenyelidikan"
+	_research_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_research_status_label.add_theme_font_size_override("font_size", 8)
+	_research_status_label.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+	_research_status_label.text = "Waiting for server..."
+	_research_ui.add_child(_research_status_label)
+
+	var baris := HBoxContainer.new()
+	baris.add_theme_constant_override("separation", 4)
+	_research_ui.add_child(baris)
+	_research_bar = ProgressBar.new()
+	_research_bar.name = "BarPenyelidikan"
+	_research_bar.min_value = 0.0
+	_research_bar.max_value = 1.0
+	_research_bar.step = 0.001
+	_research_bar.show_percentage = false
+	_research_bar.custom_minimum_size = Vector2(0.0, 8.0)
+	_research_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	baris.add_child(_research_bar)
+	_research_progres_label = Label.new()
+	_research_progres_label.custom_minimum_size = Vector2(34.0, 0.0)
+	_research_progres_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_research_progres_label.add_theme_font_size_override("font_size", 8)
+	_research_progres_label.text = "0%"
+	baris.add_child(_research_progres_label)
+
+	var skrol := ScrollContainer.new()
+	skrol.name = "SkrolPenyelidikan"
+	skrol.custom_minimum_size = Vector2(0.0, 238.0)
+	skrol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	skrol.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	skrol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_research_ui.add_child(skrol)
+
+	_research_list_box = VBoxContainer.new()
+	_research_list_box.name = "SenaraiPenyelidikan"
+	_research_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_research_list_box.add_theme_constant_override("separation", 4)
+	skrol.add_child(_research_list_box)
+
+	_research_error_label = Label.new()
+	_research_error_label.name = "RalatPenyelidikan"
+	_research_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_research_error_label.add_theme_font_size_override("font_size", 7)
+	_research_error_label.add_theme_color_override("font_color", WARNA_KURANG)
+	_research_error_label.text = ""
+	_research_ui.add_child(_research_error_label)
+	_research_kemas_ui()
+
+func _research_gaya_kad(aktif: bool) -> StyleBoxFlat:
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.04, 0.11, 0.16, 0.82) if aktif else Color(0.03, 0.07, 0.10, 0.62)
+	gaya.border_color = Color(0.37, 0.83, 1.0, 0.75) if aktif else Color(0.3, 0.5, 0.62, 0.45)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	gaya.set_content_margin_all(4.0)
+	return gaya
+
+func _research_bina_kad(def: Dictionary) -> PanelContainer:
+	var kad := PanelContainer.new()
+	var status := str(def.get("status", "dikunci"))
+	kad.add_theme_stylebox_override("panel", _research_gaya_kad(status == "aktif"))
+	kad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var susun := VBoxContainer.new()
+	susun.add_theme_constant_override("separation", 2)
+	kad.add_child(susun)
+
+	var kepala := HBoxContainer.new()
+	kepala.add_theme_constant_override("separation", 4)
+	susun.add_child(kepala)
+	var nama := Label.new()
+	nama.text = str(def.get("nama", "Research"))
+	nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nama.add_theme_font_size_override("font_size", 9)
+	kepala.add_child(nama)
+	var lencana := Label.new()
+	lencana.add_theme_font_size_override("font_size", 7)
+	match status:
+		"selesai":
+			lencana.text = "COMPLETED"
+			lencana.add_theme_color_override("font_color", WARNA_CUKUP)
+		"aktif":
+			lencana.text = "RESEARCHING"
+			lencana.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+		"tersedia":
+			lencana.text = "AVAILABLE"
+			lencana.add_theme_color_override("font_color", WARNA_CUKUP)
+		_:
+			lencana.text = "LOCKED"
+			lencana.add_theme_color_override("font_color", WARNA_KURANG)
+	kepala.add_child(lencana)
+
+	var penerangan := Label.new()
+	penerangan.text = str(def.get("penerangan", ""))
+	penerangan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	penerangan.add_theme_font_size_override("font_size", 7)
+	penerangan.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+	susun.add_child(penerangan)
+
+	for b in def.get("kos", []):
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		var baris_b := HBoxContainer.new()
+		baris_b.add_theme_constant_override("separation", 3)
+		susun.add_child(baris_b)
+		var ipath := str(b.get("ikon_path", ""))
+		if ipath != "" and ResourceLoader.exists(ipath):
+			var ikon := TextureRect.new()
+			ikon.custom_minimum_size = Vector2(10.0, 10.0)
+			ekspand_ikon(ikon)
+			ikon.texture = load(ipath)
+			baris_b.add_child(ikon)
+		var label_b := Label.new()
+		label_b.text = "%s x %d" % [str(b.get("nama", b.get("id", ""))), int(b.get("jumlah", 0))]
+		label_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label_b.add_theme_font_size_override("font_size", 7)
+		baris_b.add_child(label_b)
+
+	var prasyarat: Array = def.get("prasyarat", [])
+	if not prasyarat.is_empty():
+		var lbl_p := Label.new()
+		var nama_p: Array = []
+		for pid in prasyarat:
+			var pd := ResearchDataRef.cari(str(pid))
+			nama_p.append(str(pd.get("nama", pid)))
+		lbl_p.text = "Requires: " + ", ".join(nama_p)
+		lbl_p.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_p.add_theme_font_size_override("font_size", 7)
+		lbl_p.add_theme_color_override("font_color", Color(1.0, 0.75, 0.45, 1.0))
+		susun.add_child(lbl_p)
+
+	var bayaran = def.get("bayaran", {})
+	if typeof(bayaran) == TYPE_DICTIONARY and not bayaran.is_empty():
+		var lbl_bayar := Label.new()
+		var oleh := str(bayaran.get("oleh", ""))
+		lbl_bayar.text = "Paid" + (" by " + oleh if oleh != "" else "")
+		lbl_bayar.add_theme_font_size_override("font_size", 6)
+		lbl_bayar.add_theme_color_override("font_color", WARNA_CUKUP)
+		susun.add_child(lbl_bayar)
+
+	var butang := Button.new()
+	butang.name = "ButangResearch_%s" % str(def.get("id", ""))
+	butang.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	butang.add_theme_font_size_override("font_size", 8)
+	match status:
+		"tersedia":
+			butang.text = "Start Research (Pay)"
+			butang.disabled = false
+			butang.pressed.connect(_research_minta_bayar.bind(str(def.get("id", ""))))
+		"aktif":
+			butang.text = "Researching..."
+			butang.disabled = true
+		"selesai":
+			butang.text = "Completed"
+			butang.disabled = true
+		_:
+			butang.text = "Locked"
+			butang.disabled = true
+	susun.add_child(butang)
+	return kad
+
+func ekspand_ikon(ikon: TextureRect) -> void:
+	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+
+func _research_kemas_ui() -> void:
+	if not _research_ui_dibina or not is_instance_valid(_research_ui):
+		return
+	if _research_state.is_empty():
+		_research_status_label.text = "Waiting for server..."
+		return
+	var aktif := str(_research_state.get("aktif", ""))
+	var progres := clampf(float(_research_state.get("progres", 0.0)), 0.0, 1.0)
+	if is_instance_valid(_research_bar):
+		_research_bar.value = progres
+	if is_instance_valid(_research_progres_label):
+		_research_progres_label.text = "%d%%" % roundi(progres * 100.0)
+	if aktif != "":
+		var def := ResearchDataRef.cari(aktif)
+		var nama := str(def.get("nama", aktif))
+		var masa := float(_research_state.get("masa", 0.0))
+		var masa_maks := float(_research_state.get("masa_maks", 0.0))
+		_research_status_label.text = "Researching: %s (%d/%ds)" % [nama, floori(masa), ceili(masa_maks)]
+		_research_status_label.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+	else:
+		_research_status_label.text = "Shared research. Pay materials from your inventory to start a project."
+		_research_status_label.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+
+	var sig := aktif + "|" + str(_research_state.get("pilih", ""))
+	for def in _research_state.get("senarai", []):
+		if typeof(def) == TYPE_DICTIONARY:
+			sig += "%s:%s;" % [str(def.get("id", "")), str(def.get("status", ""))]
+	if sig == _research_sig:
+		return
+	_research_sig = sig
+	if not is_instance_valid(_research_list_box):
+		return
+	for anak in _research_list_box.get_children():
+		_research_list_box.remove_child(anak)
+		anak.queue_free()
+	for def in _research_state.get("senarai", []):
+		if typeof(def) != TYPE_DICTIONARY:
+			continue
+		_research_list_box.add_child(_research_bina_kad(def))
+
+func _research_minta_bayar(id_projek: String) -> void:
+	if not NetworkManager.aktif or NetworkManager.mod_server:
+		return
+	if id_projek == "":
+		return
+	if is_instance_valid(_research_error_label):
+		_research_error_label.text = ""
+	_research_hantar_mesej({"type": "research_bayar", "id": id_projek})
+
+## Dipanggil oleh MultiplayerWorld setiap kali server siar research_state /
+## snapshot membawa state penyelidikan.
+func pakai_keadaan_research(data: Dictionary) -> void:
+	_research_state = data.duplicate(true)
+	if _mp_klien:
+		_research_kemas_ui()
+
+## Mesej ralat daripada server (bahan tak cukup, dikunci, sedang menyelidik).
+func research_ralat(mesej: String) -> void:
+	if is_instance_valid(_research_error_label):
+		_research_error_label.text = mesej
+	if is_instance_valid(menu_ui) and not menu_ui.visible:
+		Sfx.mainkan("menu_tutup", -7.0)
 
 func _exit_tree() -> void:
 	PowerGridRef.nyahdaftar_perabot(self)

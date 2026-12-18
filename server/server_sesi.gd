@@ -68,6 +68,8 @@ func _ready() -> void:
 	_muat_storage_plan()
 	_muat_turret()
 	_muat_turret_plan()
+	_muat_research()
+	_muat_research_plan()
 	_muat_kapal()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
@@ -212,6 +214,7 @@ func _process(delta: float) -> void:
 	_tick_drone_peluru(delta)
 	_tick_ship_peluru(delta)
 	_tick_turret(delta)
+	_tick_research(delta)
 	_masa_smelter += delta
 	if _smelter_kotor and _masa_smelter >= JARAK_SMELTER:
 		_masa_smelter = 0.0
@@ -527,6 +530,26 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_turret_repair(id, data)
 		"turret_demolish":
 			_turret_demolish(id, data)
+		"research_plan":
+			_research_plan(id, data)
+		"research_plan_hapus":
+			_research_plan_hapus(id, data)
+		"research_bina":
+			_research_bina(id, data)
+		"research_repair":
+			_research_repair(id, data)
+		"research_demolish":
+			_research_demolish(id, data)
+		"research_aksi":
+			_research_aksi(id, data)
+		"research_buka":
+			_research_buka(id, data)
+		"research_mula":
+			_research_mula_bayar(id, data, "mula")
+		"research_bayar":
+			_research_mula_bayar(id, data, "bayar")
+		"research_minta":
+			_hantar_research_state_kepada(id)
 		"charging_station_repair":
 			_charging_station_repair(id, data)
 		"charging_station_demolish":
@@ -589,6 +612,8 @@ func _exit_tree() -> void:
 	_simpan_storage_plan()
 	_simpan_turret()
 	_simpan_turret_plan()
+	_simpan_research()
+	_simpan_research_plan()
 	_simpan_kapal()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]

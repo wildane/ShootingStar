@@ -162,6 +162,8 @@ func _on_butang_pressed() -> void:
 			jenis_repair = "storage_repair"
 		elif is_instance_valid(perabot) and perabot.is_in_group("Turret"):
 			jenis_repair = "turret_repair"
+		elif is_instance_valid(perabot) and perabot.is_in_group("ResearchTable"):
+			jenis_repair = "research_repair"
 		NetworkManager.send({"type": jenis_repair, "x": (perabot as Node2D).global_position.x, "y": (perabot as Node2D).global_position.y})
 		_tutup_menu()
 		return

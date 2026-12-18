@@ -77,10 +77,11 @@ var _mp_bina_charging_station: bool = false
 var _mp_bina_fabricator: bool = false
 var _mp_bina_storage: bool = false
 var _mp_bina_turret: bool = false
+var _mp_bina_research: bool = false
 var _mp_pending: bool = false
 
 func reset_bina_mp() -> void:
-	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_kitchen and not _mp_bina_charging_station and not _mp_bina_fabricator and not _mp_bina_storage and not _mp_bina_turret and not _membina and not _mp_pending:
+	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_kitchen and not _mp_bina_charging_station and not _mp_bina_fabricator and not _mp_bina_storage and not _mp_bina_turret and not _mp_bina_research and not _membina and not _mp_pending:
 		return
 	_membina = false
 	_mp_bina_inverter = false
@@ -91,6 +92,7 @@ func reset_bina_mp() -> void:
 	_mp_bina_fabricator = false
 	_mp_bina_storage = false
 	_mp_bina_turret = false
+	_mp_bina_research = false
 	_mp_pending = false
 	_buang_bar_bina()
 	_buang_halang_pemain()
@@ -160,6 +162,8 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 			NetworkManager.send({"type": "storage_plan", "x": p.global_position.x, "y": p.global_position.y})
 		if laluan.contains("Turret"):
 			NetworkManager.send({"type": "turret_plan", "x": p.global_position.x, "y": p.global_position.y})
+		if laluan.contains("ResearchTable"):
+			NetworkManager.send({"type": "research_plan", "x": p.global_position.x, "y": p.global_position.y})
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -535,7 +539,8 @@ func _bina_sekarang() -> void:
 	var mp_fabricator := laluan.contains("Fabricator")
 	var mp_storage := laluan.contains("Storage")
 	var mp_turret := laluan.contains("Turret")
-	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_kitchen or mp_charging or mp_fabricator or mp_storage or mp_turret):
+	var mp_research := laluan.contains("ResearchTable")
+	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_kitchen or mp_charging or mp_fabricator or mp_storage or mp_turret or mp_research):
 		tutup_kad()
 		_membina = true
 		if mp_inv:
@@ -552,6 +557,8 @@ func _bina_sekarang() -> void:
 			_mp_bina_fabricator = true
 		elif mp_turret:
 			_mp_bina_turret = true
+		elif mp_research:
+			_mp_bina_research = true
 		else:
 			_mp_bina_storage = true
 		add_to_group(&"AksiSekatGerak")
@@ -693,6 +700,14 @@ func _selesai_bina() -> void:
 		set_process(false)
 		NetworkManager.send({"type": "turret_bina", "x": pos.x, "y": pos.y})
 		return
+	# Multiplayer research table: server sahkan bahan/bagian dan spawn meja.
+	if _mp_bina_research and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("ResearchTable"):
+		_mp_bina_research = false
+		_membina = false
+		_mp_pending = true
+		set_process(false)
+		NetworkManager.send({"type": "research_bina", "x": pos.x, "y": pos.y})
+		return
 	var scene := load(laluan) as PackedScene
 	if scene == null or induk == null:
 		p.queue_free()
@@ -774,6 +789,8 @@ func _batal_rancangan() -> void:
 				NetworkManager.send({"type": "storage_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("Turret"):
 				NetworkManager.send({"type": "turret_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
+			if laluan.contains("ResearchTable"):
+				NetworkManager.send({"type": "research_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 		p.remove_from_group(KUMPULAN_RANCANGAN)
 		p.queue_free()
 
