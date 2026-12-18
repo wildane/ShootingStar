@@ -19,6 +19,7 @@ const BotNavPulihScript := preload("res://bot/pulih/BotNavPulih.gd")
 const BotPulihScript := preload("res://bot/pulih/BotPulih.gd")
 const BotInputStorageScript := preload("res://bot/storage/BotInputStorage.gd")
 const BotNavStorageScript := preload("res://bot/storage/BotNavStorage.gd")
+const BotGateStorageScript := preload("res://bot/storage/BotGateStorage.gd")
 const BotStorageScript := preload("res://bot/storage/BotStorage.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
@@ -96,6 +97,7 @@ var bot_nav_pulih
 var bot_pulih
 var bot_input_storage
 var bot_nav_storage
+var bot_gate_storage
 var bot_storage
 var _state_bot := "pilih"
 var _batal_state := false
@@ -116,6 +118,7 @@ func _ready() -> void:
 	bot_pulih = BotPulihScript.new(self)
 	bot_input_storage = BotInputStorageScript.new(self)
 	bot_nav_storage = BotNavStorageScript.new(self)
+	bot_gate_storage = BotGateStorageScript.new(self)
 	bot_storage = BotStorageScript.new(self)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
@@ -172,6 +175,7 @@ func _sedia_pemain() -> void:
 	_log("Pemain dijumpai di (%.0f, %.0f) state=%s" % [
 		_pemain.global_position.x, _pemain.global_position.y, _nama_state()])
 	bot_gate.cari_gate()
+	bot_gate_storage.cari_gate()
 	bot_craft.cari_smelter()
 
 func _sambung() -> bool:
@@ -198,6 +202,7 @@ func _jalan() -> void:
 	await _tunggu(1.0)
 	await _sedia_pemain()
 	bot_nav_lombong.grid_ready()
+	bot_nav_storage.grid_ready()
 	await _kitaran()
 
 func _kitaran() -> void:

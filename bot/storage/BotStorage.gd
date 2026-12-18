@@ -36,6 +36,12 @@ func tick() -> String:
 func jalankan_state() -> String:
 	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return "tiada_pemain"
+	if bot._di_base():
+		bot._log("Storage: keluar gate")
+		await bot.bot_gate_storage.pergi_dan_guna_gate(true)
+		if bot._di_base():
+			bot._log("Storage: gagal keluar gate")
+			return "gagal_jalan"
 	var senarai := _cari_storage_asteroid()
 	if senarai.is_empty():
 		bot._log("Storage: tiada storage dekat asteroid.")
@@ -56,8 +62,15 @@ func jalankan_state() -> String:
 	bot._log("Storage: pilih %s di (%.0f, %.0f)" % [nama, pos.x, pos.y])
 	var tiba: bool = await bot.bot_nav_storage.jalan_grid(pos, JARAK_DEKAT_STORAGE, 18.0, "storage %s" % nama, false)
 	if not tiba:
-		# Cuba jalan terus jika grid gagal.
 		tiba = await bot.bot_nav_storage.jalan_ke(pos, JARAK_DEKAT_STORAGE, 8.0, "storage %s" % nama)
+	if not tiba:
+		for off in [Vector2(48,0), Vector2(-48,0), Vector2(0,48), Vector2(0,-48), Vector2(36,36), Vector2(-36,36)]:
+			var calon: Vector2 = pos + off
+			if not bot.bot_nav_storage.boleh_capai(calon):
+				continue
+			tiba = await bot.bot_nav_storage.jalan_grid(calon, 10.0, 10.0, "storage %s offset" % nama, false)
+			if tiba:
+				break
 	if not tiba:
 		bot._log("Storage: gagal sampai %s; cuba lain kali." % nama)
 		_storage_selesai[_kunci_storage(sasaran)] = true
@@ -78,6 +91,9 @@ func jalankan_state() -> String:
 		_cooldown_hingga = Time.get_ticks_msec() / 1000.0 + 15.0
 		bot._log("Storage: tiada perubahan pada %s; tandakan selesai." % nama)
 	# Semak sama ada masih ada storage asteroid perlu top-up.
+	if not bot._di_base():
+		bot._log("Storage: balik gate")
+		await bot.bot_gate_storage.pergi_dan_guna_gate(false)
 	for s2 in _cari_storage_asteroid():
 		if _storage_perlu_topup(s2):
 			return "perlu_lagi"
