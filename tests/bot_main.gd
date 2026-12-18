@@ -126,6 +126,18 @@ func _nama_state() -> String:
 	var st := _state_pemain()
 	return str(st.name) if st != null else "?"
 
+func tenaga() -> float:
+	return bot_energy.tenaga()
+
+func kamus_meteorit() -> Dictionary:
+	return bot_mine.kamus_meteorit()
+
+func kira_output_steel() -> int:
+	return bot_craft.kira_output_steel()
+
+func kira_inventori(id_item: String) -> int:
+	return bot_craft.kira_inventori(id_item)
+
 func _sedia_pemain() -> void:
 	_pemain = null
 	for p in get_tree().get_nodes_in_group("Player"):
@@ -214,6 +226,11 @@ func _pusingan_base() -> void:
 		await get_tree().physics_frame
 		return
 	await bot_mine.mine_di_angkasa()
+	if bot_energy.tenaga() <= 0.0:
+		await bot_energy.urus_tenaga(true)
+	if bot_energy.tenaga() <= TENAGA_KE_CHARGER:
+		await bot_gate.pergi_dan_guna_gate(false)
+		return
 	await bot_gate.pergi_dan_guna_gate(false)
 	if not _di_base():
 		_log("Belum masuk base (state=%s pos=(%.0f, %.0f)); cuba lagi" % [
@@ -244,4 +261,9 @@ func _pusingan_angkasa() -> void:
 	if _di_base():
 		return
 	await bot_mine.mine_di_angkasa()
+	if bot_energy.tenaga() <= 0.0:
+		await bot_energy.urus_tenaga(true)
+	if bot_energy.tenaga() <= TENAGA_KE_CHARGER:
+		await bot_gate.pergi_dan_guna_gate(false)
+		return
 	await bot_gate.pergi_dan_guna_gate(false)

@@ -83,10 +83,9 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 	while Time.get_ticks_msec() < akhir:
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return false
-		if bot.bot_energy.tenaga() <= 0.0:
+		if bot.tenaga() <= 0.0:
 			bot.bot_input_lombong.lepas_semua_wasd()
 			bot._log("Tenaga kosong semasa jalan; berhenti.")
-			await bot.bot_energy.urus_tenaga(true)
 			return false
 		var pos: Vector2 = bot._pemain.global_position
 		if pos.distance_to(sasaran) <= julat:
@@ -172,7 +171,7 @@ func grid_to_world(t: Vector2i, size: int) -> Vector2:
 
 func refresh_meteor_tiles() -> void:
 	_grid_meteors.clear()
-	var km = bot.bot_mine.kamus_meteorit()
+	var km = bot.kamus_meteorit()
 	for id_k in km.keys():
 		var m = km[id_k]
 		if m is Node2D and is_instance_valid(m):
