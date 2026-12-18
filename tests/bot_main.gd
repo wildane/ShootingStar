@@ -14,6 +14,9 @@ const BotEnergyScript := preload("res://tests/bot/energi/BotEnergy.gd")
 const BotInputSmelterScript := preload("res://tests/bot/smelter/BotInput.gd")
 const BotNavSmelterScript := preload("res://tests/bot/smelter/BotNav.gd")
 const BotCraftScript := preload("res://tests/bot/smelter/BotCraft.gd")
+const BotInputPulihScript := preload("res://tests/bot/pulih/BotInput.gd")
+const BotNavPulihScript := preload("res://tests/bot/pulih/BotNav.gd")
+const BotPulihScript := preload("res://tests/bot/pulih/BotPulih.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
@@ -85,6 +88,9 @@ var bot_energy
 var bot_input_smelter
 var bot_nav_smelter
 var bot_craft
+var bot_input_pulih
+var bot_nav_pulih
+var bot_pulih
 
 func _ready() -> void:
 	bot_input_lombong = BotInputLombongScript.new(self)
@@ -97,6 +103,9 @@ func _ready() -> void:
 	bot_input_smelter = BotInputSmelterScript.new(self)
 	bot_nav_smelter = BotNavSmelterScript.new(self)
 	bot_craft = BotCraftScript.new(self)
+	bot_input_pulih = BotInputPulihScript.new(self)
+	bot_nav_pulih = BotNavPulihScript.new(self)
+	bot_pulih = BotPulihScript.new(self)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
@@ -192,6 +201,11 @@ func _kitaran() -> void:
 			return
 		if not is_instance_valid(_gate):
 			bot_gate.cari_gate()
+		if bot_pulih != null and bot_pulih.perlu_pulih():
+			_log("State dipilih: pulih (state=%s pos=(%.0f, %.0f))" % [nama_state(), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
+			await bot_pulih.pulih_state_base()
+			await get_tree().physics_frame
+			continue
 		var state := _pilih_state()
 		_log("State dipilih: %s (tenaga=%.0f, steel=%d/%d)" % [state, tenaga(), kira_output_steel(), SASARAN_STEEL])
 		match state:
