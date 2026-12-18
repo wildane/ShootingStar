@@ -1,22 +1,22 @@
 extends Node
 
 ## Bot pemain PC (headless) untuk menguji sync animasi mine + gate.
-## Modul: tests/bot/ (BotInput, BotNav, BotMine, BotGate, BotEnergy, BotCraft).
+## Modul: bot/ (BotInput, BotNav, BotMine, BotGate, BotEnergy, BotCraft).
 
 const LEVEL := preload("res://scene/level_3/level_3.tscn")
-const BotInputLombongScript := preload("res://tests/bot/lombong/BotInputLombong.gd")
-const BotNavLombongScript := preload("res://tests/bot/lombong/BotNavLombong.gd")
-const BotMineScript := preload("res://tests/bot/lombong/BotMine.gd")
-const BotGateScript := preload("res://tests/bot/lombong/BotGate.gd")
-const BotInputEnergiScript := preload("res://tests/bot/energi/BotInputEnergi.gd")
-const BotNavEnergiScript := preload("res://tests/bot/energi/BotNavEnergi.gd")
-const BotEnergyScript := preload("res://tests/bot/energi/BotEnergy.gd")
-const BotInputSmelterScript := preload("res://tests/bot/smelter/BotInputSmelter.gd")
-const BotNavSmelterScript := preload("res://tests/bot/smelter/BotNavSmelter.gd")
-const BotCraftScript := preload("res://tests/bot/smelter/BotCraft.gd")
-const BotInputPulihScript := preload("res://tests/bot/pulih/BotInputPulih.gd")
-const BotNavPulihScript := preload("res://tests/bot/pulih/BotNavPulih.gd")
-const BotPulihScript := preload("res://tests/bot/pulih/BotPulih.gd")
+const BotInputLombongScript := preload("res://bot/lombong/BotInputLombong.gd")
+const BotNavLombongScript := preload("res://bot/lombong/BotNavLombong.gd")
+const BotMineScript := preload("res://bot/lombong/BotMine.gd")
+const BotGateScript := preload("res://bot/lombong/BotGate.gd")
+const BotInputEnergiScript := preload("res://bot/energi/BotInputEnergi.gd")
+const BotNavEnergiScript := preload("res://bot/energi/BotNavEnergi.gd")
+const BotEnergyScript := preload("res://bot/energi/BotEnergy.gd")
+const BotInputSmelterScript := preload("res://bot/smelter/BotInputSmelter.gd")
+const BotNavSmelterScript := preload("res://bot/smelter/BotNavSmelter.gd")
+const BotCraftScript := preload("res://bot/smelter/BotCraft.gd")
+const BotInputPulihScript := preload("res://bot/pulih/BotInputPulih.gd")
+const BotNavPulihScript := preload("res://bot/pulih/BotNavPulih.gd")
+const BotPulihScript := preload("res://bot/pulih/BotPulih.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
