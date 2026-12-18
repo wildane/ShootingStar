@@ -18,5 +18,6 @@
 - Semakan parse ringan cukup untuk perubahan bukan logik; ujian jalan penuh guna port ujian bila logik bot berubah.
 - Multiplayer mesti tiru logik singleplayer bulat-bulat (collision, jarak, HP setiap ketukan, drop, masa, kesan). Jangan jalan pintas. Server authoritatif.
 - Jangan ubah logik singleplayer. Pengecualian: Storage multiplayer tak link ke perabot, pemain kena ambil manual ke bag dulu untuk craft.
-- Bot guna input pemain sebenar (WASD, klik), jangan set posisi atau teleport. Jangan ubah logik game, gate atau singleplayer, hanya `tests/bot_main.gd`. Logik bot yang dah berfungsi jangan dikacau. Ikut 3 meteor setiap lawatan, energy 50 ke bawah pergi charger hingga 100, energy 0 duduk sampai 30.
+- Bot guna input pemain sebenar (WASD, klik), jangan set posisi atau teleport. Jangan ubah logik game, gate atau singleplayer. Logik bot yang dah berfungsi jangan dikacau. Ikut 3 meteor setiap lawatan, energy 50 ke bawah pergi charger hingga 100, energy 0 duduk sampai 30.
+- Kerja bot (chat bot) hanya boleh edit fail dalam kawasan bot: `tests/bot/` (termasuk subfolder `lombong/` dan `smelter/`), `tests/bot_main.gd`, `tests/bot_main.tscn`. Jangan edit fail lain dalam repo, termasuk kod game, `server/`, `AGENTS.md` (kecuali diarahkan khas) atau fail chat server. Kalau nampak perubahan di luar kawasan bot, jangan sentuh dan laporkan kepada Wildan.
 - Jangan tukar model chat kecuali Wildan minta.
