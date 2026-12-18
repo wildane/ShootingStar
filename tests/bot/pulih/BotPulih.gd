@@ -20,11 +20,52 @@ func perlu_pulih() -> bool:
 	return false
 
 func _dalam_kotak_base(c: Vector2) -> bool:
-	# "Dalam base" = di dalam dinding base DAN di sisi bawah gate.
-	# Y < GATE_POS.y ialah kawasan angkasa (di atas gate), bukan dalam base.
-	# Ini elak salah kesan bot di angkasa (contoh y=157) sebagai "dalam base".
-	var y_min_base: float = bot.GATE_POS.y
-	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= y_min_base and c.y <= bot.KOTAK_BASE_MAKS.y
+	# Tentukan "dalam base" dengan raycast fizikal, bukan sempadan y.
+	# 8 arah (N, NE, E, SE, S, SW, W, NW), jarak 300 px.
+	# Jika SEMUA arah kena dinding/halangan base (layer 2), posisi dalam base.
+	# Jika ada arah yang tidak kena dinding, posisi di luar base (ruang angkasa terbuka).
+	var ruang := _ruang_fizik()
+	if ruang == null:
+		# Fallback selamat: jangan anggap dalam base jika ruang tiada.
+		return false
+	var gate := _cari_gate()
+	var exclude: Array = []
+	if bot._pemain is CollisionObject2D:
+		exclude.append((bot._pemain as CollisionObject2D).get_rid())
+	# Abaikan gate supaya laluan gate tidak mengelirukan semakan dinding.
+	if gate is CollisionObject2D:
+		exclude.append((gate as CollisionObject2D).get_rid())
+	var arah8: Array = [
+		Vector2.UP,
+		Vector2(1, -1).normalized(),
+		Vector2.RIGHT,
+		Vector2(1, 1).normalized(),
+		Vector2.DOWN,
+		Vector2(-1, 1).normalized(),
+		Vector2.LEFT,
+		Vector2(-1, -1).normalized(),
+	]
+	var jarak := 300.0
+	for arah in arah8:
+		var q := PhysicsRayQueryParameters2D.create(c, c + (arah as Vector2) * jarak, 2)
+		q.collide_with_areas = false
+		q.collide_with_bodies = true
+		q.exclude = exclude
+		var hit: Dictionary = ruang.intersect_ray(q)
+		if hit.is_empty():
+			return false
+	return true
+
+func _ruang_fizik() -> PhysicsDirectSpaceState2D:
+	if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.is_inside_tree():
+		var w: World2D = bot._pemain.get_world_2d()
+		if w != null:
+			return w.direct_space_state
+	if bot._level != null and is_instance_valid(bot._level) and bot._level.is_inside_tree():
+		var w2: World2D = bot._level.get_world_2d()
+		if w2 != null:
+			return w2.direct_space_state
+	return null
 
 func _cari_gate() -> Node2D:
 	if bot._gate != null and is_instance_valid(bot._gate):
