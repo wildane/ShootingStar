@@ -8,7 +8,7 @@ const BotInputScript := preload("res://tests/bot/lombong/BotInput.gd")
 const BotNavScript := preload("res://tests/bot/lombong/BotNav.gd")
 const BotMineScript := preload("res://tests/bot/lombong/BotMine.gd")
 const BotGateScript := preload("res://tests/bot/lombong/BotGate.gd")
-const BotEnergyScript := preload("res://tests/bot/lombong/BotEnergy.gd")
+const BotEnergyScript := preload("res://tests/bot/energi/BotEnergy.gd")
 const BotCraftScript := preload("res://tests/bot/smelter/BotCraft.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
