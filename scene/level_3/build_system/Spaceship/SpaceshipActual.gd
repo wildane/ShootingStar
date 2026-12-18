@@ -1617,21 +1617,32 @@ func _halakan_menara(delta: float) -> void:
 func _cari_musuh() -> Node2D:
 	var terdekat: Node2D = null
 	var jarak_terdekat: float = detection_range
-	for calon in get_tree().get_nodes_in_group("enemy"):
-		if not is_instance_valid(calon) or calon is not Node2D:
-			continue
-		if calon.get("is_dying") == true:
-			continue
-		# Mob NEUTRAL tidak ditembak automatik oleh rail gun. Ia jadi sasaran
-		# selepas pemain menekan ikon tembak (jenis bertukar AGGRESSIVE).
-		if not JenisMob.boleh_tembak_auto(calon):
-			continue
-		var jarak: float = global_position.distance_to(calon.global_position)
-		if jarak <= 0.01 or jarak >= jarak_terdekat:
-			continue
-		if _laluan_jelas(calon) and jarak < jarak_terdekat:
-			jarak_terdekat = jarak
-			terdekat = calon
+	var kumpulan: Array = ["enemy"]
+	# Multiplayer: musuh dimiliki server sebagai cermin "enemy_mp". Keadaan
+	# jenis (neutral/aggressive) ikut snapshot server.
+	if NetworkManager.aktif:
+		kumpulan.append("enemy_mp")
+	var dilihat := {}
+	for nama_kumpulan in kumpulan:
+		for calon in get_tree().get_nodes_in_group(nama_kumpulan):
+			if not is_instance_valid(calon) or calon is not Node2D:
+				continue
+			var id_c: int = calon.get_instance_id()
+			if dilihat.has(id_c):
+				continue
+			dilihat[id_c] = true
+			if calon.get("is_dying") == true:
+				continue
+			# Mob NEUTRAL tidak ditembak automatik oleh rail gun. Ia jadi sasaran
+			# selepas pemain menekan ikon tembak (jenis bertukar AGGRESSIVE).
+			if not JenisMob.boleh_tembak_auto(calon):
+				continue
+			var jarak: float = global_position.distance_to(calon.global_position)
+			if jarak <= 0.01 or jarak >= jarak_terdekat:
+				continue
+			if _laluan_jelas(calon) and jarak < jarak_terdekat:
+				jarak_terdekat = jarak
+				terdekat = calon
 	return terdekat
 
 ## Boleh tembak mob ini sekarang? Dipakai oleh ikon tembak. Hanya bila kapal
@@ -1691,6 +1702,13 @@ func _laluan_jelas(musuh: Node2D) -> bool:
 func _tembak(musuh: Node2D) -> bool:
 	if tenaga <= 0.0 or tenaga < kos_tenaga_tembakan:
 		return false
+	# Multiplayer: sasaran cermin server. Server sahkan jarak/cooldown/garis
+	# pandang dan simulasikan peluru; klien tidak spawn peluru tempatan.
+	var net = get_node_or_null("/root/NetworkManager")
+	if net != null and bool(net.get("aktif")) and is_instance_valid(musuh) \
+			and bool(musuh.get_meta("dari_server", false)) \
+			and int(musuh.get_meta("id_server", 0)) > 0:
+		return _tembak_server(net, musuh)
 	var induk: Node = get_tree().current_scene
 	if induk == null:
 		induk = get_parent()
@@ -1727,3 +1745,33 @@ func _tembak(musuh: Node2D) -> bool:
 		_kemas_kini_status()
 		Sfx.mainkan_di("kapal_tembak", global_position, -9.0)
 	return ditembak
+
+## Tembakan rail gun multiplayer: hanya menara yang larasnya sudah menghala
+## ke musuh melepaskan peluru (sama seperti singleplayer). Server yang buat
+## kerosakan sebenar; klien kongsi tenaga dan cooldown tempatan.
+func _tembak_server(net: Node, musuh: Node2D) -> bool:
+	var asal: Array = []
+	for menara in _menara:
+		if not is_instance_valid(menara):
+			continue
+		var muncung: Vector2 = menara.muncung()
+		var arah_laras: Vector2 = menara.arah_laras()
+		var ke_musuh: Vector2 = musuh.global_position - muncung
+		if ke_musuh.length() < 0.001:
+			continue
+		if absf(arah_laras.angle_to(ke_musuh)) > deg_to_rad(toleransi_laras):
+			continue
+		menara.kilat()
+		asal.append([muncung.x, muncung.y])
+	if asal.is_empty():
+		return false
+	net.call("send", {
+		"type": "ship_shot",
+		"id": int(musuh.get_meta("id_server", 0)),
+		"asal": asal,
+	})
+	tenaga = maxf(0.0, tenaga - kos_tenaga_tembakan)
+	_masa_rehat = 0.0
+	_kemas_kini_status()
+	Sfx.mainkan_di("kapal_tembak", global_position, -9.0)
+	return true

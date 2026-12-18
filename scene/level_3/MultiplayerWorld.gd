@@ -25,6 +25,7 @@ const DRONE_BULLET_SCENES := [
 ## api jetpack. State angkasa laju maksimum 50 px/s; nilai ini di bawahnya.
 const JARAK_BERGERAK_JAUH := 1.2
 const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
 const JARAK_HARVEST_MAYAT := 24.0
@@ -63,6 +64,9 @@ var _musuh: Dictionary = {} # id_server -> Node2D
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
 var _peluru_dron: Dictionary = {} # pid -> Node2D (peluru visual dikawal server)
+var _peluru_ship: Dictionary = {} # pid -> Node2D (peluru rail gun kapal dari server)
+var _sarang_server: Dictionary = {} # id_sarang_server -> SarangLebah tempatan (visual + state)
+var _sentuh_sarang: Dictionary = {} # id_sarang_server -> masa seterusnya boleh minta (saat)
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _musuh_aktif: Dictionary = {} # id_server -> true (ada dalam snapshot terkini)
 var _musuh_mati: Dictionary = {} # id_server -> {selesai: bool} (ikan main animasi mati)
@@ -168,6 +172,7 @@ func _physics_process(delta: float) -> void:
 	_pakai_vital()
 	_hantar_posisi_sendiri(delta)
 	_kemas_kini_harvest_mayat()
+	_kemas_kini_harvest_sarang()
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
 	_gerakkan_musuh(delta)
@@ -748,6 +753,11 @@ func _putar_pemain_jauh(id: String, nod: Node2D) -> void:
 # MUSUH (dimiliki server)
 # ==========================================================
 func _on_musuh_update(data: Dictionary) -> void:
+	if data.has("serangan") and typeof(data["serangan"]) == TYPE_DICTIONARY:
+		var ser: Dictionary = data["serangan"]
+		StorThreat.pakai_server(int(ser.get("bunuh", 0)), float(ser.get("masa", -1.0)))
+	if data.has("sarang") and typeof(data["sarang"]) == TYPE_ARRAY:
+		_kemas_kini_sarang_server(data["sarang"])
 	var senarai = data.get("musuh", [])
 	if typeof(senarai) != TYPE_ARRAY:
 		return
@@ -766,11 +776,19 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 		var rot := float(item.get("rot", 0.0))
 		var hp := int(item.get("hp", 1))
-		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp}
+		var state := {
+			"jenis_state": int(item.get("jenis_state", 2)),
+			"keadaan": int(item.get("keadaan", 0)),
+			"marah": float(item.get("marah", 0.0)),
+			"fasa": str(item.get("fasa", "")),
+			"amaran": float(item.get("amaran", 0.0)),
+		}
+		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp, "state": state}
 		if not _musuh.has(id) or not is_instance_valid(_musuh[id]):
-			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp)
+			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp, state)
 		else:
 			_kemas_kini_musuh(_musuh[id], hp)
+			_kemas_kini_state_musuh(_musuh[id], state)
 					# Peristiwa mula mati yang tiba sebelum cermin mob wujud: main sekarang.
 			if _musuh.has(id) and _ikan_mati_tertunda.has(id):
 				var data_tertunda: Dictionary = _ikan_mati_tertunda[id]
@@ -872,7 +890,7 @@ func _scene_musuh(jenis: String) -> PackedScene:
 		_:
 			return HUSK_SCENE
 
-func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int) -> void:
+func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, state: Dictionary = {}) -> void:
 	var scene := _scene_musuh(jenis)
 	if scene == null:
 		return
@@ -910,6 +928,7 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int) 
 	musuh.global_position = pos
 	musuh.global_rotation = rot
 	_kemas_kini_musuh(musuh, hp)
+	_kemas_kini_state_musuh(musuh, state)
 	_musuh[id] = musuh
 
 func _kemas_kini_musuh(nod, hp: int) -> void:
@@ -920,6 +939,19 @@ func _kemas_kini_musuh(nod, hp: int) -> void:
 	var hc: Node = nod.get_node_or_null("HealthComponent")
 	if hc != null and hc.get("hp") != null:
 		hc.set("hp", hp)
+
+## Keadaan tempur cermin mob: jenis (neutral/aggressive/passive), keadaan dan
+## fasa serangan datang daripada server. Ikon tembak dan senjata klien membaca
+## nilai ini; AI cermin sendiri tidak berjalan.
+func _kemas_kini_state_musuh(nod, state: Dictionary) -> void:
+	if nod == null or not is_instance_valid(nod) or state.is_empty():
+		return
+	if "jenis" in nod:
+		nod.set("jenis", int(state.get("jenis_state", 2)))
+	if "keadaan" in nod:
+		nod.set("keadaan", int(state.get("keadaan", 0)))
+	if nod.has_method("pakai_state_server"):
+		nod.call("pakai_state_server", state)
 
 func _gerakkan_musuh(delta: float) -> void:
 	for id in _musuh.keys():
@@ -1208,6 +1240,21 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "drone_luput":
 		_main_kesan_drone_luput(data)
+		return
+	if jenis == "ship_shot":
+		_main_kesan_ship_shot(data)
+		return
+	if jenis == "ship_peluru":
+		_main_kesan_ship_peluru(data)
+		return
+	if jenis == "ship_hit":
+		_main_kesan_ship_hit(data)
+		return
+	if jenis == "ship_luput":
+		_main_kesan_ship_luput(data)
+		return
+	if jenis == "sarang_harvest":
+		_main_kesan_sarang_harvest(data)
 		return
 	if jenis == "gate":
 		_on_kesan_gate(data)
@@ -2073,6 +2120,153 @@ func _buang_peluru_dron(pid: int) -> void:
 		peluru.queue_free()
 	_peluru_dron.erase(pid)
 
+## ---- Tembakan rail gun kapal daripada server -----------------------------
+func _main_kesan_ship_shot(data: Dictionary) -> void:
+	var pid := int(data.get("pid", 0))
+	if pid <= 0 or _peluru_ship.has(pid):
+		return
+	var peluru := SHIP_BULLET_SCENE.instantiate() as Node2D
+	if peluru == null:
+		return
+	# Visual sahaja: server yang tentukan posisi, hit dan damage.
+	peluru.set_physics_process(false)
+	peluru.set_process(false)
+	if peluru is Area2D:
+		(peluru as Area2D).monitoring = false
+		(peluru as Area2D).monitorable = false
+		(peluru as Area2D).collision_layer = 0
+		(peluru as Area2D).collision_mask = 0
+	var pos := Vector2(float(data.get("dx", 0.0)), float(data.get("dy", 0.0)))
+	var sasaran := Vector2(float(data.get("mx", pos.x)), float(data.get("my", pos.y)))
+	var arah := sasaran - pos
+	if arah.length() > 0.001:
+		peluru.global_rotation = arah.angle() + PI * 0.5
+	get_tree().current_scene.add_child(peluru)
+	peluru.global_position = pos
+	_peluru_ship[pid] = peluru
+
+func _main_kesan_ship_peluru(data: Dictionary) -> void:
+	var pid := int(data.get("pid", 0))
+	var peluru = _peluru_ship.get(pid)
+	if peluru == null or not is_instance_valid(peluru):
+		return
+	var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var arah: Vector2 = pos_baru - (peluru as Node2D).global_position
+	if arah.length() > 0.001:
+		(peluru as Node2D).global_rotation = arah.angle() + PI * 0.5
+	(peluru as Node2D).global_position = pos_baru
+
+func _main_kesan_ship_hit(data: Dictionary) -> void:
+	_buang_peluru_ship(int(data.get("pid", 0)))
+	var id := str(int(data.get("musuh", 0)))
+	var mob = _musuh.get(id)
+	var pos := Vector2(float(data.get("x", data.get("mx", 0.0))), float(data.get("y", data.get("my", 0.0))))
+	var hp := int(data.get("hp", 0))
+	var hp_maks := int(data.get("max_hp", 0))
+	if mob != null and is_instance_valid(mob):
+		pos = (mob as Node2D).global_position
+		_kemas_kini_musuh(mob, hp)
+		if _musuh_sasaran.has(id):
+			_musuh_sasaran[id]["hp"] = hp
+		DamageNumber.tunjuk(mob, pos, float(data.get("damage", 0.0)))
+		if hp_maks > 0:
+			DamageNumber.tunjuk_hp(mob, hp, hp_maks)
+
+func _main_kesan_ship_luput(data: Dictionary) -> void:
+	_buang_peluru_ship(int(data.get("pid", 0)))
+
+func _buang_peluru_ship(pid: int) -> void:
+	if pid <= 0:
+		return
+	var peluru = _peluru_ship.get(pid)
+	if peluru != null and is_instance_valid(peluru):
+		peluru.queue_free()
+	_peluru_ship.erase(pid)
+
+## ---- Sarang lebah (state + sentuhan harvest) -----------------------------
+func _kemas_kini_sarang_server(senarai: Array) -> void:
+	var dipakai := {}
+	for item in senarai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var id := str(int(item.get("id", 0)))
+		if id == "0":
+			continue
+		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		var sarang: Node2D = null
+		var jarak_terbaik := 4.0
+		for nod in get_tree().get_nodes_in_group("SarangLebah"):
+			if not (nod is Node2D) or not is_instance_valid(nod) or dipakai.has(nod):
+				continue
+			if bool(nod.get_meta("dari_server", false)):
+				continue
+			var j: float = (nod as Node2D).global_position.distance_to(pos)
+			if j <= jarak_terbaik:
+				jarak_terbaik = j
+				sarang = nod as Node2D
+		if sarang == null:
+			continue
+		dipakai[sarang] = true
+		sarang.set_meta("id_server", id)
+		if sarang.has_method("pakai_state_server"):
+			sarang.call("pakai_state_server", item)
+		_sarang_server[id] = sarang
+
+func _main_kesan_sarang_harvest(data: Dictionary) -> void:
+	var id := str(int(data.get("id", 0)))
+	if id == "0":
+		return
+	var sarang = _sarang_server.get(id)
+	if sarang == null or not is_instance_valid(sarang):
+		return
+	if sarang.has_method("pakai_state_server"):
+		sarang.call("pakai_state_server", data)
+	if sarang.has_method("kesan_denyut_server"):
+		sarang.call("kesan_denyut_server")
+	if bool(data.get("habis_baru", false)) and sarang.has_method("kesan_habis_server"):
+		sarang.call("kesan_habis_server")
+	if str(int(data.get("oleh", 0))) == str(NetworkManager.user_id):
+		var sela := maxf(float(data.get("sela_harvest", 1.0)), 0.1)
+		_sentuh_sarang[id] = Time.get_ticks_msec() / 1000.0 + sela + 0.05
+
+func _jarak_harvest_sarang(sarang: Node) -> float:
+	var bentuk := sarang.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk != null and bentuk.shape is CircleShape2D:
+		return (bentuk.shape as CircleShape2D).radius + 6.0
+	return 50.0
+
+func _kemas_kini_harvest_sarang() -> void:
+	if not NetworkManager.aktif or not NetworkManager.is_ready:
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null or _dalam_kapal(pemain):
+		return
+	var vital: Dictionary = NetworkManager.vital_tersimpan
+	if bool(vital.get("mati", false)):
+		return
+	var sekarang := Time.get_ticks_msec() / 1000.0
+	for id in _sarang_server.keys():
+		var sarang = _sarang_server[id]
+		if sarang == null or not is_instance_valid(sarang) or sarang.is_queued_for_deletion():
+			continue
+		var jarak: float = pemain.global_position.distance_to((sarang as Node2D).global_position)
+		if jarak > _jarak_harvest_sarang(sarang):
+			_sentuh_sarang.erase(id)
+			continue
+		if bool(sarang.get("habis")):
+			_sentuh_sarang.erase(id)
+			continue
+		var sela := 1.0
+		if sarang.get("sela_harvest") != null:
+			sela = maxf(float(sarang.get("sela_harvest")), 0.1)
+		var bila := float(_sentuh_sarang.get(id, -1.0))
+		if bila < 0.0:
+			_sentuh_sarang[id] = sekarang + sela + 0.05
+			NetworkManager.send({"type": "sarang_harvest", "id": int(id)})
+		elif sekarang >= bila:
+			_sentuh_sarang[id] = sekarang + sela + 0.05
+			NetworkManager.send({"type": "sarang_harvest", "id": int(id)})
+
 func _on_kesan_gate(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
 	if id == "" or id == NetworkManager.user_id:
@@ -2770,6 +2964,11 @@ func _bersihkan_entiti_server_klien() -> void:
 	for pid in _peluru_dron.keys():
 		_buang_peluru_dron(int(pid))
 	_peluru_dron.clear()
+	for pid in _peluru_ship.keys():
+		_buang_peluru_ship(int(pid))
+	_peluru_ship.clear()
+	_sarang_server.clear()
+	_sentuh_sarang.clear()
 	for id in _pemain_jauh.keys():
 		_buang_pemain_jauh(str(id))
 	_pemain_jauh.clear()

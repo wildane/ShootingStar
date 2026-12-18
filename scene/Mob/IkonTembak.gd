@@ -77,24 +77,32 @@ func _process(_delta: float) -> void:
 		return
 
 	var calon: Array = []
-	for nod in get_tree().get_nodes_in_group("enemy"):
-		var mob := nod as Node2D
-		if mob == null or not is_instance_valid(mob) or mob.is_queued_for_deletion():
-			continue
-		if not _mob_hidup(mob):
-			continue
-		if JenisMob.jenis_nod(mob) != JenisMob.Jenis.NEUTRAL:
-			continue
-		var jarak: float = mob.global_position.distance_to(pusat.global_position)
-		if jarak > JenisMob.JARAK_IKON:
-			continue
-		# Ikon hanya keluar kalau ada SEKURANG-KURANGNYA SATU senjata aktif
-		# (dron yang dipakai atau rail gun kapal yang dihidupkan) yang boleh
-		# menembak mob ini. Garis pandang guna ray senjata itu sendiri.
-		var senjata: Node = _senjata_untuk(mob)
-		if senjata == null:
-			continue
-		calon.append({"mob": mob, "jarak": jarak, "senjata": senjata})
+	var dilihat := {}
+	# Singleplayer: mob dalam kumpulan "enemy". Multiplayer: cermin server dalam
+	# "enemy_mp" (keadaan jenis/keadaan datang daripada snapshot server).
+	for nama_kumpulan in ["enemy", "enemy_mp"]:
+		for nod in get_tree().get_nodes_in_group(nama_kumpulan):
+			var mob := nod as Node2D
+			if mob == null or not is_instance_valid(mob) or mob.is_queued_for_deletion():
+				continue
+			var id_mob: int = mob.get_instance_id()
+			if dilihat.has(id_mob):
+				continue
+			dilihat[id_mob] = true
+			if not _mob_hidup(mob):
+				continue
+			if JenisMob.jenis_nod(mob) != JenisMob.Jenis.NEUTRAL:
+				continue
+			var jarak: float = mob.global_position.distance_to(pusat.global_position)
+			if jarak > JenisMob.JARAK_IKON:
+				continue
+			# Ikon hanya keluar kalau ada SEKURANG-KURANGNYA SATU senjata aktif
+			# (dron yang dipakai atau rail gun kapal yang dihidupkan) yang boleh
+			# menembak mob ini. Garis pandang guna ray senjata itu sendiri.
+			var senjata: Node = _senjata_untuk(mob)
+			if senjata == null:
+				continue
+			calon.append({"mob": mob, "jarak": jarak, "senjata": senjata})
 
 	# Mob paling dekat dapat tempat pertama, jadi ikon yang bertindih
 	# dibuang mengikut keutamaan jarak.

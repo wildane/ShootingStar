@@ -35,8 +35,17 @@ var _simpan_tick: float = 2.0
 # Kiraan dan baki masa disimpan pada stor static (dikongsi menu threat),
 # supaya menu tetap menunjukkan angka terbaru walaupun nilai di sini hilang.
 
+func _mp_klien() -> bool:
+	var net = get_node_or_null("/root/NetworkManager")
+	return net != null and bool(net.get("aktif")) and not bool(net.get("mod_server"))
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	if _mp_klien():
+		# Klien multiplayer: threat, pemasa dan raider ditentukan server.
+		StorThreat.pakai_server(0, -1.0)
+		return
 	# Sambung semula threat + baki masa yang disimpan sebelum ini.
 	StorThreat.muat()
 	if StorThreat.masa_serang >= 0.0:
@@ -46,6 +55,8 @@ func _ready() -> void:
 # tidak kira di mana husk itu dibunuh. Posisi dikekalkan dalam
 # tandatangan untuk keserasian pemanggil.
 func daftar_bunuh_husk(_posisi: Vector2 = Vector2.ZERO) -> void:
+	if _mp_klien():
+		return
 	# StorThreat.daftar_bunuh() (dipanggil HuskLurker) sudah menaikkan threat dan
 	# memulakan pemasa kalau belum berjalan; di sini kita cuma beri notis.
 	if StorThreat.masa_serang > 0.0:
@@ -54,6 +65,12 @@ func daftar_bunuh_husk(_posisi: Vector2 = Vector2.ZERO) -> void:
 
 
 func _process(delta: float) -> void:
+	if _mp_klien():
+		# Klien hanya papar kiraan detik; server yang lancarkan gelombang dan
+		# menghantar state rasmi melalui snapshot "musuh".
+		if StorThreat.masa_serang >= 0.0:
+			StorThreat.masa_serang = maxf(StorThreat.masa_serang - delta, 0.0)
+		return
 	if StorThreat.masa_serang < 0.0:
 		return
 
@@ -71,6 +88,13 @@ func _process(delta: float) -> void:
 # Butang Ready di menu threat: lancar gelombang yang menunggu sekarang,
 # tanpa tunggu pemasa 3 minit habis. Pulang true kalau penyerang keluar.
 func lancar_sekarang() -> bool:
+	if _mp_klien():
+		var net = get_node_or_null("/root/NetworkManager")
+		if net != null and bool(net.get("aktif")) and bool(net.get("is_ready")):
+			net.call("send", {"type": "serangan_ready"})
+			print("SeranganBalas: minta server lancar gelombang")
+			return true
+		return false
 	# Tiada gelombang menunggu (pemasa -1) atau belum ada bunuhan: jangan apa-apa.
 	if StorThreat.masa_serang < 0.0 or StorThreat.bunuh <= 0:
 		return false
@@ -84,6 +108,8 @@ func lancar_sekarang() -> bool:
 # Bilangan penyerang ikut threat semasa (10% = 1 ... 100% = 6).
 # Pulang true kalau sekurang-kurangnya satu penyerang benar-benar keluar.
 func _lancar_serangan() -> bool:
+	if _mp_klien():
+		return false
 	var jumlah: int = StorThreat.bilangan_raider()
 
 	if jumlah <= 0:

@@ -58,14 +58,24 @@ func _senarai_musuh() -> Array:
 			nod.set_meta("id_net", _id_musuh)
 			_id_musuh += 1
 		var n: Node2D = nod
-		senarai.append({
+		var data_musuh := {
 			"id": int(nod.get_meta("id_net")),
 			"jenis": jenis,
 			"x": n.global_position.x,
 			"y": n.global_position.y,
 			"rot": n.global_rotation,
 			"hp": int(hp_nilai),
-		})
+			# Keadaan ditentukan server: ikon tembak & senjata klien ikut nilai ini.
+			"jenis_state": int(JenisMob.jenis_nod(nod)),
+			"keadaan": int(JenisMob.keadaan_nod(nod)),
+		}
+		if "_marah" in nod and nod.get("_marah") != null:
+			data_musuh["marah"] = float(nod.get("_marah"))
+		if "_fasa_serang" in nod and nod.get("_fasa_serang") != null:
+			data_musuh["fasa"] = str(nod.get("_fasa_serang"))
+		if "_amaran" in nod and nod.get("_amaran") != null:
+			data_musuh["amaran"] = float(nod.get("_amaran"))
+		senarai.append(data_musuh)
 	return senarai
 
 ## Jenis mob yang dihantar ke klien. Ikut scene sebenar mob (sama macam
@@ -94,7 +104,20 @@ func _jenis_musuh(nod: Node) -> String:
 	return "husk"
 
 func _hantar_musuh() -> void:
-	var data := {"type": "musuh", "musuh": _senarai_musuh()}
+	# Sarang dan serangan balas tinggal di modul terbitan (server_lebah.gd);
+	# panggil dinamik supaya modul asas ini kekal boleh dikompil sendiri.
+	var senarai_sarang: Array = []
+	if has_method("_senarai_sarang"):
+		senarai_sarang = call("_senarai_sarang")
+	var serangan: Dictionary = {}
+	if has_method("_senarai_serangan"):
+		serangan = call("_senarai_serangan")
+	var data := {
+		"type": "musuh",
+		"musuh": _senarai_musuh(),
+		"sarang": senarai_sarang,
+		"serangan": serangan,
+	}
 	for id in _klien.keys():
 		if _klien[id]["siap"]:
 			_hantar(id, data)

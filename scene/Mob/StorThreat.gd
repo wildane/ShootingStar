@@ -103,6 +103,10 @@ static func muat() -> void:
 	if _dimuat:
 		return
 	_dimuat = true
+	if _klien_mp():
+		bunuh = 0
+		masa_serang = -1.0
+		return
 	if not FileAccess.file_exists(LALUAN_SIMPAN):
 		return
 	var fail := FileAccess.open(LALUAN_SIMPAN, FileAccess.READ)
@@ -118,7 +122,28 @@ static func muat() -> void:
 	# Simpan sebagai -1 (tiada serangan) atau baki saat positif.
 	masa_serang = baki if baki >= 0.0 else -1.0
 
+## Klien multiplayer tidak memiliki threat: state datang dari server melalui
+## MultiplayerWorld. Jangan baca/tulis fail tempatan untuk klien MP.
+static func _klien_mp() -> bool:
+	var pokok := Engine.get_main_loop() as SceneTree
+	if pokok == null:
+		return false
+	var nm = pokok.root.get_node_or_null("NetworkManager")
+	if nm == null:
+		return false
+	return bool(nm.get("aktif")) and not bool(nm.get("mod_server"))
+
+
+## Terapkan state threat rasmi daripada server (klien MP sahaja).
+static func pakai_server(bunuh_nilai: int, masa_nilai: float) -> void:
+	_dimuat = true
+	bunuh = maxi(0, bunuh_nilai)
+	masa_serang = masa_nilai if masa_nilai >= 0.0 else -1.0
+
+
 static func simpan() -> void:
+	if _klien_mp():
+		return
 	var fail := FileAccess.open(LALUAN_SIMPAN, FileAccess.WRITE)
 	if fail == null:
 		return

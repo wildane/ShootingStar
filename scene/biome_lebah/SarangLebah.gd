@@ -34,6 +34,8 @@ var ratu_keluar: bool = false
 var habis: bool = false
 ## Sarang pasif semasa seluruh koloni mati (timer respawn 5 minit).
 var pasif: bool = false
+## Baki masa respawn terakhir yang dipaparkan (disiarkan server kepada klien).
+var masa_respawn: float = 0.0
 
 var _masa: float = 0.0
 var _pemain_di_dalam: bool = false
@@ -44,6 +46,14 @@ var _skala_asal: Vector2 = Vector2.ONE
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
 
 
+func _klien_mp() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server
+
+
+func _mod_server() -> bool:
+	return NetworkManager.mod_server
+
+
 func _ready() -> void:
 	add_to_group("SarangLebah")
 	madu = madu_awal
@@ -51,6 +61,21 @@ func _ready() -> void:
 		_skala_asal = sprite.scale
 	_masa_dengung = randf_range(1.0, sela_dengung)
 	_bina_pemasa()
+	if _klien_mp():
+		# Klien multiplayer: sarang visual sahaja. State datang dari server
+		# melalui snapshot/kesan; jangan harvest, jangan proses degung/marah.
+		set_process(false)
+		collision_layer = 0
+		collision_mask = 0
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+		return
+	if _mod_server():
+		# Server: sentuhan pemain diurus melalui mesej sarang_harvest, bukan
+		# collision proksi (elak harvest berganda/automatik tanpa permit).
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+		return
 	body_entered.connect(_on_masuk)
 	area_entered.connect(_on_masuk)
 	body_exited.connect(_on_keluar)
@@ -58,6 +83,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _klien_mp():
+		return
 	marah = maxf(marah - delta, 0.0)
 
 	# Dengung koloni yang bekerja di dalam sarang.
@@ -78,6 +105,8 @@ func _process(delta: float) -> void:
 # Satu kutipan madu. Dipanggil oleh pemain (sentuh) atau oleh lebah pekerja
 # yang menghantar nektar (tambah_madu).
 func harvest() -> void:
+	if _klien_mp():
+		return
 	if habis:
 		return
 	if madu <= 0:
@@ -108,7 +137,7 @@ func ada_marah() -> bool:
 ## Koloni dibangunkan (ada lebah ditembak): sarang marah serta-merta,
 ## melahirkan seorang pengawal, dan berdengung sebagai amaran.
 func bangunkan(masa: float = 10.0) -> void:
-	if habis or pasif:
+	if _klien_mp() or habis or pasif:
 		return
 	marah = maxf(marah, masa)
 	Sfx.mainkan_di(bunyi_amaran, global_position, -8.0)
@@ -134,6 +163,7 @@ func set_pasif(nilai: bool) -> void:
 
 ## Kemas kini teks timer respawn (baki saat).
 func paparkan_pemasa(baki: float) -> void:
+	masa_respawn = maxf(baki, 0.0)
 	if _label_pemasa == null:
 		return
 	var saat: int = int(ceilf(maxf(baki, 0.0)))
@@ -159,7 +189,7 @@ func _bina_pemasa() -> void:
 
 
 func _semak_ratu() -> void:
-	if ratu_keluar or scene_ratu == null:
+	if _klien_mp() or ratu_keluar or scene_ratu == null:
 		return
 	if madu > madu_ratu_keluar:
 		return
@@ -185,7 +215,7 @@ func _semak_ratu() -> void:
 
 
 func _habis() -> void:
-	if habis:
+	if _klien_mp() or habis:
 		return
 	habis = true
 	madu = 0
@@ -196,12 +226,48 @@ func _habis() -> void:
 	Sfx.mainkan_di(bunyi_habis, global_position, -6.0)
 	_serpihan_madu()
 	var drop := get_node_or_null("DropComponent")
-	if drop != null and drop.has_method("trigger_drop"):
+	# Server beri 3 drop kepada pemain yang menghabiskan madu (lihat
+	# server_lebah._lombong_sarang); DropComponent tempatan hanya singleplayer.
+	if drop != null and drop.has_method("trigger_drop") and not _mod_server():
 		for i in 3:
 			drop.trigger_drop()
 	_semak_ratu()
 	emit_signal("madu_habis")
 	print("[SarangLebah] Madu habis; sarang tinggal rangka kosong.")
+
+
+## Klien multiplayer: pakai state sarang rasmi daripada server.
+func pakai_state_server(d: Dictionary) -> void:
+	if not _klien_mp():
+		return
+	if d.has("madu"):
+		madu = int(d.get("madu", madu))
+	if d.has("marah"):
+		marah = float(d.get("marah", marah))
+	if d.has("ratu_keluar"):
+		ratu_keluar = bool(d.get("ratu_keluar", ratu_keluar))
+	if d.has("pasif"):
+		pasif = bool(d.get("pasif", pasif))
+	if d.has("habis"):
+		var habis_baru := bool(d.get("habis", habis))
+		if habis_baru != habis:
+			habis = habis_baru
+			if sprite:
+				sprite.modulate = Color(0.62, 0.56, 0.5, 1.0) if habis else Color.WHITE
+	if _label_pemasa != null:
+		_label_pemasa.visible = pasif
+	if d.has("masa_semua"):
+		paparkan_pemasa(float(d.get("masa_semua", 0.0)))
+
+
+func kesan_denyut_server() -> void:
+	if _klien_mp() and not habis:
+		_denyut()
+
+
+func kesan_habis_server() -> void:
+	if _klien_mp():
+		_serpihan_madu()
 
 
 # Sentuhan kecil pada sarang supaya setiap kutipan madu terasa.

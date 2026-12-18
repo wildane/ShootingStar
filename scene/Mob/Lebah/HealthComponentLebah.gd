@@ -87,20 +87,16 @@ func play_death_sequence() -> void:
 	lebah.queue_free()
 
 
-## Animasi mati cermin klien: bunyi cedera/ratu dimainkan sendiri kerana
-## bunyi biome tidak disiarkan server, visual sama seperti singleplayer,
-## tanpa spawn mayat tempatan (mayat diurus server).
+## Animasi mati cermin klien: visual sama seperti singleplayer, tanpa spawn
+## mayat tempatan (mayat diurus server). Bunyi cedera/ratu disiarkan oleh
+## server melalui Sfx (bunyi lebah tidak lagi disenyapkan di server), jadi
+## klien tidak mainkan bunyi di sini supaya tiada bunyi berganda.
 func mainkan_mati_klien() -> void:
 	if lebah == null or not is_instance_valid(lebah) or lebah.is_dying:
 		return
 	lebah.is_dying = true
 	if lebah.has_method("hentikan_serangan"):
 		lebah.hentikan_serangan()
-	Sfx.mainkan_di(bunyi_cedera, lebah.global_position, -11.0, 0.85)
-	if str(lebah.spesies) == "ratu":
-		var bunyi_ratu := str(lebah.bunyi_ratu)
-		if bunyi_ratu != "":
-			Sfx.mainkan_di(bunyi_ratu, lebah.global_position, -7.0, 0.95)
 	var sprite: Sprite2D = lebah.sprite
 	if sprite:
 		var tw := create_tween().set_parallel(true)

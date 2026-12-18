@@ -1,4 +1,4 @@
-extends "res://server/server_ikan_mayat.gd"
+extends "res://server/server_lebah.gd"
 
 ## Modul dunia server: proksi pemain, world, data dunia, meteorit dan drop.
 

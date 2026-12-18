@@ -672,6 +672,28 @@ func hentikan_serangan() -> void:
 		sprite.modulate = Color.WHITE
 
 
+## Cermin klien: keadaan pertempuran (jenis, keadaan, kemarahan, fasa serangan)
+## ditentukan server melalui snapshot. Hanya visual yang dikemas kini di sini;
+## AI/logik lebah cermin tidak berjalan.
+func pakai_state_server(state: Dictionary) -> void:
+	if is_dying:
+		return
+	if state.has("marah"):
+		_marah = float(state.get("marah", 0.0))
+	if state.has("fasa"):
+		_fasa_serang = str(state.get("fasa", ""))
+	if state.has("amaran"):
+		_amaran = float(state.get("amaran", 0.0))
+	if sprite == null:
+		return
+	if _fasa_serang == "bersedia":
+		sprite.modulate = Color.WHITE.lerp(WARNA_AMARAN, clampf(_amaran, 0.0, 1.0))
+	elif _fasa_serang == "lantun":
+		sprite.modulate = Color.WHITE.lerp(WARNA_AMARAN, 0.75)
+	else:
+		sprite.modulate = Color.WHITE
+
+
 ## Pemain mati: lebah berhenti menyerang dan pulang ke sarang tanpa bunyi.
 ## Dipanggil BiomeLebah supaya tiada ancaman menunggu pemain di tempat respawn.
 func tenang_dan_pulang() -> void:

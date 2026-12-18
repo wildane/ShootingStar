@@ -109,6 +109,9 @@ func _process(delta: float) -> void:
 			"dalam_kapal": false,
 			"mayat_id": 0,
 			"mayat_masa": 0.0,
+			"sarang_id": 0,
+			"sarang_masa": 0.0,
+			"ship_cooldown": 0.0,
 		}
 		print("[Server] Sambungan baharu id=%d" % id)
 
@@ -196,6 +199,7 @@ func _process(delta: float) -> void:
 	_tick_fabricator_pemain(delta)
 	_tick_kitchen_pemain(delta)
 	_tick_drone_peluru(delta)
+	_tick_ship_peluru(delta)
 	_masa_smelter += delta
 	if _smelter_kotor and _masa_smelter >= JARAK_SMELTER:
 		_masa_smelter = 0.0
@@ -350,6 +354,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				if data.has("dalam_kapal"):
 					_klien[id]["dalam_kapal"] = bool(data.get("dalam_kapal", false))
 				_reset_mayat_jika_jauh(id)
+				_reset_sarang_jika_jauh(id)
 				# Simpan lokasi terakhir pemain (ikut email).
 				var lokasi_lama: Vector2 = _klien[id]["lokasi"]
 				if pos_baru.distance_to(lokasi_lama) >= JARAK_SIMPAN_LOKASI:
@@ -390,6 +395,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_lombong_musuh(id, int(data.get("id", 0)), float(data.get("damage", 1.0)))
 		"mayat_harvest":
 			_lombong_mayat(id, int(data.get("id", 0)))
+		"sarang_harvest":
+			_lombong_sarang(id, int(data.get("id", 0)))
+		"ship_shot":
+			_ship_shot(id, data)
+		"serangan_ready":
+			_serangan_ready(id)
 		"drone_toggle":
 			_drone_toggle(id, int(data.get("index", -1)))
 		"drone_shot":

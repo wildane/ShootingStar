@@ -85,6 +85,13 @@ var _pemain_mati: bool = false
 var _terpakai: Array[Vector2] = []
 
 
+## Klien multiplayer: biome hanya bina pemandangan dan sarang visual. Semua
+## lebah, ratu dan bantuan adalah cermin server (snapshot musuh), jadi jangan
+## spawn atau jalankan AI tempatan supaya tiada pendua.
+func _klien_mp() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server
+
+
 func _ready() -> void:
 	add_to_group("BiomeLebah")
 	# Dunia multiplayer guna benih daripada server supaya semua objek biome sama.
@@ -110,6 +117,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _klien_mp():
+		return
 	_semak_pemain_mati()
 	for ki in _koloni.size():
 		_proses_koloni(ki, delta)
@@ -195,8 +204,9 @@ func _bina_koloni() -> void:
 			"masa_semua": 0.0,
 		})
 		var ki: int = _koloni.size() - 1
-		_bina_lebah(ki, t["pekerja"], int(t["pekerja_bil"]), false)
-		_bina_lebah(ki, t["pengawal"], int(t["pengawal_bil"]), true)
+		if not _klien_mp():
+			_bina_lebah(ki, t["pekerja"], int(t["pekerja_bil"]), false)
+			_bina_lebah(ki, t["pengawal"], int(t["pengawal_bil"]), true)
 
 
 func _bina_lebah(ki: int, scene: PackedScene, bilangan: int, besar: bool) -> void:

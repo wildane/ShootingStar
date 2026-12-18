@@ -32,12 +32,12 @@ var _masa_serangan: float = -1000.0
 ## eksplisit (kesan "lombong", "mayat_harvest", "ikan_mati_mula", dll.).
 ## Server set sementara di sekeliling panggilan singleplayer yang sepadan.
 var jangan_siar_nama: Array = []
-## Bunyi biome/lebah yang juga dibina pada klien (benih dunia sama), jadi klien
-## sudah memainkannya sendiri; server tidak siar supaya tiada bunyi berganda.
+## Bunyi penghuni kecil biome yang masih dibina dan bergerak pada klien
+## (benih dunia sama), jadi klien sudah memainkannya sendiri; server tidak siar
+## supaya tiada bunyi berganda. Bunyi lebah/sarang TIDAK disenyapkan di sini:
+## simulasi lebah/sarang hanya berjalan di server, jadi server yang siarkan
+## bunyi itu kepada semua klien.
 const BUNYI_BIOME_LOKAL: Dictionary = {
-	"lebah": true, "lebah_amaran": true, "lebah_sengat": true, "madu": true, "ratu": true,
-	"lebah_nila": true, "lebah_amaran_nila": true, "sengat_nila": true, "ratu_nila": true,
-	"lebah_magma": true, "lebah_amaran_magma": true, "sengat_magma": true, "ratu_magma": true,
 	"kumbang": true, "capung": true, "ngengat": true, "kutip": true,
 }
 
