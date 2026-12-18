@@ -23,6 +23,13 @@ func perlu_pulih() -> bool:
 	# Kes salah: posisi dalam base tetapi state bukan BaseState/AstroBaseState.
 	if dalam_base and nama != "BaseState" and nama != "AstroBaseState":
 		return true
+	# Kes bot terlalu jauh dari gate di angkasa: perlu pemulihan navigasi.
+	# Jika tenaga kosong, biar state energi yang urus tunggu pulih dulu.
+	var gate := _cari_gate()
+	if gate != null and not bot._di_base() and bot.tenaga() > 0.0:
+		var jarak_gate: float = bot._pemain.global_position.distance_to(gate.global_position)
+		if jarak_gate > 600.0:
+			return true
 	return false
 
 func _perlu_respawn() -> bool:
@@ -239,6 +246,22 @@ func pulih_state_base() -> bool:
 		bot._log("Pulih: gate/pemain tiada; batal.")
 		return false
 	var pos: Vector2 = bot._pemain.global_position
+	var gate0 := _cari_gate()
+	if gate0 != null and not bot._di_base():
+		var jarak0: float = bot._pemain.global_position.distance_to(gate0.global_position)
+		if jarak0 > 600.0:
+			bot._log("Pulih: bot terlalu jauh dari gate (%.0f unit, pos=(%.0f, %.0f)); navigasi pulih." % [jarak0, pos.x, pos.y])
+			bot.bot_input_pulih.lepas_semua_wasd()
+			if bot.tenaga() <= 0.0:
+				await bot._tunggu(0.5)
+				return false
+			var sasaran_jauh := Vector2(141.0, 160.0)
+			# Guna navigasi terus (bukan grid tile-by-tile) supaya pemulihan
+			# jauh tidak tersekat berpuluh minit. Ulang setiap tick sehingga dekat.
+			var tiba: bool = await bot.bot_nav_pulih.jalan_ke(sasaran_jauh, 8.0, 15.0, "pulih jauh")
+			bot.bot_input_pulih.lepas_semua_wasd()
+			await bot.get_tree().physics_frame
+			return false
 	bot._log("Pulih: kesan state salah (state=%s pos=(%.0f, %.0f) dalam base). Mula keluar-masuk gate." % [bot._nama_state(), pos.x, pos.y])
 
 	# Fasa 1: keluar ke angkasa dulu (klik gate dari sisi bawah/base).

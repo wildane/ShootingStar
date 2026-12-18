@@ -160,6 +160,10 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
 			bot.bot_input_lombong.lepas_semua_wasd()
 			return
+		if bot.tenaga() <= 0.0:
+			bot.bot_input_lombong.lepas_semua_wasd()
+			bot._log("Gate %s: tenaga kosong; berhenti cuba gate." % label)
+			return
 		if bool(bot._gate.get("player_in_range")):
 			break
 		if Time.get_ticks_msec() >= akhir_total:
@@ -173,7 +177,13 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		bot.bot_input_lombong.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
 		await bot.get_tree().physics_frame
+		if bot.tenaga() <= 0.0:
+			bot._log("Gate %s: tenaga kosong selepas cuba; berhenti." % label)
+			return
 		bot._log("Gate %s: selepas cuba #%d pos=(%.0f,%.0f) in_range=%s" % [label, percubaan, bot._pemain.global_position.x, bot._pemain.global_position.y, str(bot._gate.get("player_in_range"))])
+		# Jika masih jauh, jangan buang masa pada titik tengah/calon lain; cuba terus ke sasaran utama.
+		if not bool(bot._gate.get("player_in_range")) and bot._pemain != null and bot._pemain.global_position.distance_to(ct) > 120.0:
+			continue
 		if not bool(bot._gate.get("player_in_range")) and bot._pemain != null and bot._pemain.global_position.distance_to(ct) > 30.0:
 			var tengah: Vector2 = bot._pemain.global_position.lerp(ct, 0.5)
 			bot._log("Gate %s: cuba titik tengah (%.0f,%.0f)" % [label, tengah.x, tengah.y])
