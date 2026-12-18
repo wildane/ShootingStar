@@ -64,6 +64,7 @@ var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilo
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
+var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
@@ -1271,6 +1272,12 @@ func _on_kapal_update(data: Dictionary) -> void:
 		if id_srv <= 0:
 			continue
 		var id := str(id_srv)
+		if _kapal_hapus_id.has(id):
+			var mati = _kapal_server.get(id)
+			if mati != null and is_instance_valid(mati):
+				mati.queue_free()
+			_kapal_server.erase(id)
+			continue
 		wujud[id] = true
 		var kapal = _kapal_server.get(id)
 		if kapal == null or not is_instance_valid(kapal):
@@ -1374,6 +1381,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "kapal_scrap":
 		_on_kesan_kapal_scrap(data)
+		return
+	if jenis == "kapal_hapus":
+		_main_kesan_kapal_hapus(data)
 		return
 	if jenis == "kapal_scrap_siap":
 		_on_kesan_kapal_scrap_siap(data)
@@ -3078,6 +3088,19 @@ func _on_kesan_kapal_scrap(data: Dictionary) -> void:
 	if kapal.has_method("mula_animasi_scrap_server"):
 		kapal.call("mula_animasi_scrap_server")
 
+## Kapal selesai discrap di server: buang nod serta-merta dari semua klien.
+## Snapshot seterusnya juga tiada kapal ini; id diingati supaya snapshot lewat
+## tidak menghidupkannya semula.
+func _main_kesan_kapal_hapus(data: Dictionary) -> void:
+	var kid := str(int(data.get("kapal", data.get("id", 0))))
+	if kid == "0" or kid == "":
+		return
+	_kapal_hapus_id[kid] = true
+	var kapal = _kapal_server.get(kid)
+	if kapal != null and is_instance_valid(kapal):
+		kapal.queue_free()
+	_kapal_server.erase(kid)
+
 ## Popup "+N <nama>" hasil scrap untuk pemain yang menekan Scrap. Inventori
 ## sudah dikemas kini oleh mesej "inventori" server; di sini papar iklan sahaja
 ## (jangan tambah item lagi). Susunan dan saiz sama seperti singleplayer.
@@ -3942,6 +3965,7 @@ func _bersihkan_entiti_server_klien() -> void:
 		if kapal_srv != null and is_instance_valid(kapal_srv):
 			kapal_srv.queue_free()
 	_kapal_server.clear()
+	_kapal_hapus_id.clear()
 
 ## Mulakan tempoh snap: semua entiti terus ke posisi terkini, tiada lerp.
 ## Grid juga berhenti melicinkan kemajuan dari nilai lama.

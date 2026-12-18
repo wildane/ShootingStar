@@ -170,6 +170,10 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		"hasil_terkumpul": 0.0,
 		"warna": "",
 		"warna_alur": "",
+		"scrap": bool(d.get("scrap", false)),
+		"scrap_masa": float(d.get("scrap_masa", 0.0)),
+		"scrap_email": str(d.get("scrap_email", "")),
+		"scrap_id": int(d.get("scrap_id", 0)),
 	}
 
 func _muat_kapal() -> void:
@@ -177,6 +181,7 @@ func _muat_kapal() -> void:
 	_kapal_nod.clear()
 	_kapal_id_seterusnya = 1
 	var ada_penunggang_basi := false
+	var ada_scrap_terbuang := false
 	if not FileAccess.file_exists(FAIL_KAPAL):
 		return
 	var f := FileAccess.open(FAIL_KAPAL, FileAccess.READ)
@@ -197,6 +202,11 @@ func _muat_kapal() -> void:
 		if id <= 0:
 			continue
 		var kapal := _kapal_norm(d, id)
+		# Kapal yang sudah mula/menamatkan scrap tidak boleh hidup balik selepas
+		# server restart; buang dari fail terus.
+		if bool(kapal.get("scrap", false)):
+			ada_scrap_terbuang = true
+			continue
 		# Server baru bermula tanpa klien: penunggang tersimpan ialah ID sesi
 		# lama yang tidak sah, jadi kosongkan sebelum kapal boleh dinaiki.
 		if int(kapal.get("penunggang", 0)) != 0:
@@ -206,7 +216,7 @@ func _muat_kapal() -> void:
 		_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, id + 1)
 		_kapal_nod_buat(id, Vector2(float(kapal["x"]), float(kapal["y"])))
 	_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, int(data.get("id_seterusnya", 1)))
-	if ada_penunggang_basi:
+	if ada_penunggang_basi or ada_scrap_terbuang:
 		_kapal_kotor = true
 		_simpan_kapal()
 	print("[Server] %d kapal dimuatkan" % _kapal.size())
@@ -233,6 +243,10 @@ func _simpan_kapal() -> void:
 			"penunggang": int(k["penunggang"]),
 			"simpanan": k["simpanan"],
 			"upgrade": k["upgrade"],
+			"scrap": bool(k.get("scrap", false)),
+			"scrap_masa": float(k.get("scrap_masa", 0.0)),
+			"scrap_email": str(k.get("scrap_email", "")),
+			"scrap_id": int(k.get("scrap_id", 0)),
 		}
 	var f := FileAccess.open(FAIL_KAPAL, FileAccess.WRITE)
 	if f == null:
@@ -968,7 +982,10 @@ func _kapal_scrap(id: int, data: Dictionary) -> void:
 	if not _kapal.has(kid):
 		return
 	var k: Dictionary = _kapal[kid]
-	if bool(k.get("scrap", false)) or not bool(k.get("rosak", false)):
+	# Scrap hanya untuk kapal rosak (HP <= 0), bukan kapal sihat atau yang
+	# sudah mula discrap (halang scrap kedua / ganjaran berganda).
+	if bool(k.get("scrap", false)) or not bool(k.get("rosak", false)) \
+			or float(k.get("hp", 0.0)) > 0.0:
 		return
 	if int(k.get("penunggang", 0)) != 0 or _kapal_klien_dalam_kapal(id):
 		return
@@ -983,16 +1000,57 @@ func _kapal_scrap(id: int, data: Dictionary) -> void:
 	k["scrap_email"] = email
 	k["scrap_id"] = id
 	_kapal_kotor = true
+	_simpan_kapal()
 	_siar_kesan({
 		"type": "kesan", "kesan": "kapal_scrap", "kapal": kid,
 		"jenis": str(k.get("jenis", "")), "x": pos_kapal.x, "y": pos_kapal.y,
 	})
 
 func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
-	var email := str(k.get("scrap_email", ""))
-	var actor := int(k.get("scrap_id", 0))
-	var jenis := str(k.get("jenis", "kapal_kecil"))
-	var pos_kapal := Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
+	if not _kapal.has(kid):
+		return
+	# Semak semula keadaan kapal: hanya kapal rosak yang benar-benar mula
+	# discrap boleh diselesaikan, dan keadaan dikemas kini sekali sahaja.
+	var semasa: Dictionary = _kapal[kid]
+	if not bool(semasa.get("scrap", false)):
+		return
+	if not bool(semasa.get("rosak", false)) or float(semasa.get("hp", 0.0)) > 0.0:
+		semasa["scrap"] = false
+		semasa["scrap_masa"] = 0.0
+		_kapal_kotor = true
+		_simpan_kapal()
+		return
+	var email := str(semasa.get("scrap_email", ""))
+	var actor := int(semasa.get("scrap_id", 0))
+	var jenis := str(semasa.get("jenis", "kapal_kecil"))
+	var pos_kapal := Vector2(float(semasa.get("x", 0.0)), float(semasa.get("y", 0.0)))
+	# Kosongkan dan buang kapal dahulu daripada state, nod dan fail. Ini
+	# menghalang scrap kedua / ganjaran berganda walaupun ada permintaan
+	# lewat atau server restart selepas ini.
+	semasa["hp"] = 0.0
+	semasa["penunggang"] = 0
+	semasa["x"] = 0.0
+	semasa["y"] = 0.0
+	var nod = _kapal_nod.get(kid)
+	_kapal_nod.erase(kid)
+	if nod != null and is_instance_valid(nod):
+		nod.queue_free()
+	_kapal.erase(kid)
+	for cid in _klien.keys():
+		if int(_klien[cid].get("kapal_id", 0)) == kid:
+			_klien[cid]["dalam_kapal"] = false
+			_klien[cid]["kapal_id"] = 0
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_kapal()
+	_siar_kesan({
+		"type": "kesan", "kesan": "kapal_hapus", "kapal": kid,
+		"jenis": jenis, "x": pos_kapal.x, "y": pos_kapal.y,
+	})
+	if has_method("_hantar_world"):
+		call("_hantar_world")
+	# Ganjaran 10% bahan binaan asal (bug 26) diberikan sekali selepas
+	# kapal benar-benar hilang.
 	var pulangan: Array = []
 	if email != "" and KOS_KAPAL.has(jenis):
 		for item in KOS_KAPAL[jenis]:
@@ -1024,14 +1082,6 @@ func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
 					"x": pos_kapal.x, "y": pos_kapal.y,
 					"items": pulangan,
 				})
-	var nod = _kapal_nod.get(kid)
-	if nod != null and is_instance_valid(nod):
-		nod.queue_free()
-	_kapal_nod.erase(kid)
-	_kapal.erase(kid)
-	_kapal_kotor = true
-	_simpan_kapal()
-	_hantar_kapal()
 
 # ----------------------------------------------------------
 # TEMBAKAN KAPAL (dipanggil daripada server_lebah._ship_shot)
