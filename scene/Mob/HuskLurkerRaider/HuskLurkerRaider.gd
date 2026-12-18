@@ -383,7 +383,16 @@ func _serang_nod(nod: Node) -> void:
 		var pos := Vector2.ZERO
 		if nod is Node2D:
 			pos = (nod as Node2D).global_position
-		Sfx.mainkan_di("roboh_siap", pos, -3.0)
+		# Multiplayer: perabot yang disegerakkan server sudah main bunyi roboh_siap
+		# melalui kesan *_hapus klien; elak bunyi berganda.
+		var roboh_klien_ada: bool = solar or inverter_mp or charger_mp or kitchen_mp or smelter_mp or storage_mp
+		if NetworkManager.mod_server and roboh_klien_ada:
+			var jangan_lama: Array = Sfx.jangan_siar_nama
+			Sfx.jangan_siar_nama = ["roboh_siap"]
+			Sfx.mainkan_di("roboh_siap", pos, -3.0)
+			Sfx.jangan_siar_nama = jangan_lama
+		else:
+			Sfx.mainkan_di("roboh_siap", pos, -3.0)
 		if solar and NetworkManager.mod_server:
 			var s := get_node_or_null("/root/Server")
 			if s != null and s.has_method("_solar_hancur_server"):

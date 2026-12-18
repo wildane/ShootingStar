@@ -85,7 +85,8 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	var drop: Dictionary = call("_pilih_drop_server", mayat)
 	if not mayat.has_method("harvest_server"):
 		return
-	mayat.call("harvest_server")
+	# Bunyi "lombong" dan "pecah" sudah dimainkan klien melalui kesan mayat_harvest.
+	_dengan_bunyi_senyap(["lombong", "pecah"], func(): mayat.call("harvest_server"))
 	klien["mayat_id"] = id_mayat
 	klien["mayat_masa"] = sekarang
 	var baki_baru := maxi(baki_sebelum - 1, 0)

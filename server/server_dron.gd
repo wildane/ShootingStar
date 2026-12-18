@@ -223,12 +223,16 @@ func _tick_drone_peluru(delta: float) -> void:
 
 func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
 	var damage := float(p["damage"])
-	if musuh.has_method("take_damage"):
-		musuh.call("take_damage", damage)
-	elif musuh.get_node_or_null("HealthComponent") != null:
-		var hc: Node = musuh.get_node("HealthComponent")
-		if hc.has_method("take_damage"):
-			hc.call("take_damage", damage)
+	# Ikan Galaxy sudah main "letupan" klien melalui kesan ikan_mati_mula.
+	var bunyi_senyap: Array = ["letupan"] if _jenis_musuh(musuh) == "fish" else []
+	_dengan_bunyi_senyap(bunyi_senyap, func():
+		if musuh.has_method("take_damage"):
+			musuh.call("take_damage", damage)
+		elif musuh.get_node_or_null("HealthComponent") != null:
+			var hc: Node = musuh.get_node("HealthComponent")
+			if hc.has_method("take_damage"):
+				hc.call("take_damage", damage)
+	)
 	var sumber_hp: Node = musuh
 	if not ("hp" in musuh) and musuh.get_node_or_null("HealthComponent") != null:
 		sumber_hp = musuh.get_node("HealthComponent")

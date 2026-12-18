@@ -1734,6 +1734,12 @@ func _kemas_kini_baiki(delta: float, pos_pemain: Vector2) -> void:
 # Sfx diambil melalui /root (bukan nama autoload) supaya ujian headless yang
 # berjalan tanpa autoload tidak gagal.
 func _bunyi(nama: String, pos: Vector2, isipadu_db: float = -7.0) -> void:
+	# Server: bunyi kerja dan bunyi siap tile sudah dimainkan klien (kemajuan
+	# grid disync + _kesan_sync_selesai). Hanya bunyi rancang/retak disiarkan.
+	var nm = get_node_or_null("/root/NetworkManager")
+	if nm != null and bool(nm.get("mod_server")):
+		if nama == "bina" or nama == "roboh" or nama == "baiki" or nama == "bina_siap" or nama == "roboh_siap" or nama == "baiki_siap":
+			return
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di(nama, pos, isipadu_db)

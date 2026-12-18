@@ -28,6 +28,18 @@ var _tween_ambien: Tween = null
 # Jam tempatan dan masa serangan mob terakhir (untuk muzik lawan).
 var _jam: float = 0.0
 var _masa_serangan: float = -1000.0
+## Nama bunyi yang diminta kod server tetapi sudah dimainkan klien secara
+## eksplisit (kesan "lombong", "mayat_harvest", "ikan_mati_mula", dll.).
+## Server set sementara di sekeliling panggilan singleplayer yang sepadan.
+var jangan_siar_nama: Array = []
+## Bunyi biome/lebah yang juga dibina pada klien (benih dunia sama), jadi klien
+## sudah memainkannya sendiri; server tidak siar supaya tiada bunyi berganda.
+const BUNYI_BIOME_LOKAL: Dictionary = {
+	"lebah": true, "lebah_amaran": true, "lebah_sengat": true, "madu": true, "ratu": true,
+	"lebah_nila": true, "lebah_amaran_nila": true, "sengat_nila": true, "ratu_nila": true,
+	"lebah_magma": true, "lebah_amaran_magma": true, "sengat_magma": true, "ratu_magma": true,
+	"kumbang": true, "capung": true, "ngengat": true, "kutip": true,
+}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -102,6 +114,8 @@ func _bunyi_klik() -> void:
 func mainkan(nama: String, isipadu_db: float = -6.0, pic: float = 1.0) -> void:
 	if not _pemain.has(nama):
 		return
+	if _siar_server(nama, Vector2.ZERO, isipadu_db, pic, false):
+		return
 	var senarai: Array = _pemain[nama]
 	if senarai.is_empty():
 		return
@@ -118,6 +132,8 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 		pic: float = 1.0) -> void:
 	if not _aliran.has(nama):
 		return
+	if _siar_server(nama, posisi, isipadu_db, pic, true):
+		return
 	var pemain := AudioStreamPlayer2D.new()
 	pemain.stream = _aliran[nama]
 	pemain.volume_db = isipadu_db
@@ -131,6 +147,22 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 	pemain.global_position = posisi
 	pemain.finished.connect(pemain.queue_free)
 	pemain.play()
+
+## Mod server: bunyi dihantar kepada klien sebagai kesan "bunyi" dan tidak
+## dimainkan di server headless. Pulangkan true bila bunyi dikendalikan server.
+func _siar_server(nama: String, posisi: Vector2, isipadu_db: float, pic: float,
+		ada_posisi: bool) -> bool:
+	var nm := get_node_or_null("/root/NetworkManager")
+	if nm == null or not bool(nm.get("mod_server")):
+		return false
+	if BUNYI_BIOME_LOKAL.has(nama) or jangan_siar_nama.has(nama):
+		return true
+	if not is_inside_tree():
+		return true
+	var server := get_tree().get_first_node_in_group("ServerUtama")
+	if server != null and server.has_method("siar_bunyi"):
+		server.call("siar_bunyi", nama, posisi, isipadu_db, pic, ada_posisi)
+	return true
 
 # ---- Ambien ruang angkasa --------------------------------------------
 # Masuk kawasan AquaHusk tidak menukar ambien lagi; muzik kawasan itu kini

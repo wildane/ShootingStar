@@ -571,6 +571,16 @@ func _bina_sekarang() -> void:
 	_masa_bunyi = 0.0
 	_pasang_bar_bina()
 	_bunyi("bina", ISIPADU_BUNYI_KERJA)
+	# Multiplayer: beritahu server mula kerja supaya pemain lain dengar bunyi
+	# ketukan bina yang sama (pemain ini sudah main tempatan).
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		var induk_bina := get_parent()
+		if induk_bina is Node2D:
+			NetworkManager.send({
+				"type": "bina_mula",
+				"x": (induk_bina as Node2D).global_position.x,
+				"y": (induk_bina as Node2D).global_position.y,
+			})
 	set_process(true)
 
 func _pasang_bar_bina() -> void:
@@ -614,7 +624,6 @@ func _selesai_bina() -> void:
 	var pos: Vector2 = p.global_position
 	# Multiplayer inverter: hantar ke server selepas animasi. Jangan spawn lokal, jangan tolak bahan.
 	if _mp_bina_inverter and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("PowerInverter"):
-		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_inverter = false
 		_membina = false
 		_mp_pending = true
@@ -623,7 +632,6 @@ func _selesai_bina() -> void:
 		return
 	# Multiplayer solar: sama macam inverter.
 	if _mp_bina_solar and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("SolarModule"):
-		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_solar = false
 		_membina = false
 		_mp_pending = true
@@ -632,7 +640,6 @@ func _selesai_bina() -> void:
 		return
 	# Multiplayer smelter: sama macam inverter/solar.
 	if _mp_bina_smelter and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Smelter"):
-		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_smelter = false
 		_membina = false
 		_mp_pending = true
@@ -641,7 +648,6 @@ func _selesai_bina() -> void:
 		return
 	# Multiplayer kitchen: sama macam smelter/fabricator.
 	if _mp_bina_kitchen and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Kitchen"):
-		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_kitchen = false
 		_membina = false
 		_mp_pending = true
@@ -650,7 +656,6 @@ func _selesai_bina() -> void:
 		return
 	# Multiplayer charging station: sama macam inverter/solar/smelter.
 	if _mp_bina_charging_station and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("ChargingStation"):
-		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_charging_station = false
 		_membina = false
 		_mp_pending = true
@@ -659,7 +664,6 @@ func _selesai_bina() -> void:
 		return
 	# Multiplayer fabricator: sama macam inverter/solar/smelter/charging.
 	if _mp_bina_fabricator and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Fabricator"):
-		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_fabricator = false
 		_membina = false
 		_mp_pending = true
@@ -668,7 +672,6 @@ func _selesai_bina() -> void:
 		return
 	# Multiplayer storage: server sahkan bahan/bagian dan spawn Storage dikongsi.
 	if _mp_bina_storage and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Storage"):
-		_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 		_mp_bina_storage = false
 		_membina = false
 		_mp_pending = true

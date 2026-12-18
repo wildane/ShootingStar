@@ -222,6 +222,7 @@ func _charging_station_plan(id: int, data: Dictionary) -> void:
 	_simpan_charging_station_plan()
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "charging_station_plan", "x": pos.x, "y": pos.y})
+	siar_bunyi("rancang_ok", pos, -7.0, 1.0, true, id)
 
 func _charging_station_plan_hapus(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

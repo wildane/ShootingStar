@@ -11,6 +11,7 @@ func _solar_plan(id: int, data: Dictionary) -> void:
 	_simpan_solar_plan()
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "solar_plan", "x": pos.x, "y": pos.y})
+	siar_bunyi("rancang_ok", pos, -7.0, 1.0, true, id)
 
 func _solar_set_hp(pos: Vector2, hp: int) -> void:
 	for s in _solar:

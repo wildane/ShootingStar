@@ -2,6 +2,9 @@ extends "res://server/server_resipi.gd"
 
 ## Modul musuh server: senarai musuh, jenis mob, siaran kesan dan lombong.
 
+## Bunyi kerja berjadual (contoh ketukan bina perabot) yang dihantar kemudian.
+var _bunyi_tertunda: Array = []
+
 ## Nod mob hidup yang dimiliki server. Tapisan kumpulan penting kerana
 ## meteorit juga menyimpan meta "id_net" (ruang id berasingan); tanpa tapisan
 ## carian id boleh memulangkan meteorit, bukan musuh.
@@ -100,6 +103,55 @@ func _siar_kesan(data: Dictionary) -> void:
 		if _klien[id]["siap"]:
 			_hantar(id, data)
 
+## Siar bunyi (kesan "bunyi") kepada klien. Dipanggil oleh Sfx.mainkan* semasa
+## mod server. kecuali_id mengecualikan klien yang sudah main bunyi tempatan.
+func siar_bunyi(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
+		pic: float = 1.0, ada_posisi: bool = true, kecuali_id: int = -1) -> void:
+	var data := {
+		"type": "kesan", "kesan": "bunyi", "nama": nama,
+		"x": posisi.x, "y": posisi.y, "vol": isipadu_db, "pic": pic,
+		"pos": ada_posisi,
+	}
+	for id in _klien.keys():
+		if int(id) == kecuali_id:
+			continue
+		if _klien[id]["siap"]:
+			_hantar(int(id), data)
+
+## Jalankan panggilan kod singleplayer dengan nama bunyi tertentu disenyapkan
+## daripada siaran server (sudah dimainkan klien melalui kesan eksplisit).
+func _dengan_bunyi_senyap(nama_senarai: Array, tindakan: Callable) -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	var lama: Array = []
+	if sfx != null:
+		lama = sfx.get("jangan_siar_nama")
+		sfx.set("jangan_siar_nama", nama_senarai)
+	tindakan.call()
+	if sfx != null:
+		sfx.set("jangan_siar_nama", lama)
+
+## Ketukan bunyi kerja bina perabot dijadualkan supaya pemain lain mendengar
+## rentak yang sama seperti singleplayer (0.26 s setiap ketukan).
+func _bina_mula(id: int, data: Dictionary) -> void:
+	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for i in 4:
+		_bunyi_tertunda.append({
+			"masa": 0.26 * float(i), "nama": "bina", "pos": pos,
+			"vol": -7.0, "pic": 1.0, "kecuali": id,
+		})
+
+func _kemas_kini_bunyi_tertunda(delta: float) -> void:
+	var i := _bunyi_tertunda.size() - 1
+	while i >= 0:
+		var e: Dictionary = _bunyi_tertunda[i]
+		e["masa"] = float(e["masa"]) - delta
+		if float(e["masa"]) <= 0.0:
+			_bunyi_tertunda.remove_at(i)
+			siar_bunyi(str(e["nama"]), e["pos"], float(e["vol"]), float(e["pic"]), true, int(e["kecuali"]))
+		i -= 1
+
 ## Klien menembak musuh: server yang tentukan HP dan kematian.
 func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
@@ -112,10 +164,15 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 			continue
 		if int(nod.get_meta("id_net", 0)) != id_musuh:
 			continue
-		if nod.has_method("take_damage"):
-			nod.call("take_damage", damage)
-		elif nod.get_node_or_null("HealthComponent") != null:
-			nod.get_node("HealthComponent").call("take_damage", damage)
+		var bunyi_senyap: Array = []
+		if _jenis_musuh(nod) == "fish":
+			bunyi_senyap = ["letupan"]
+		_dengan_bunyi_senyap(bunyi_senyap, func():
+			if nod.has_method("take_damage"):
+				nod.call("take_damage", damage)
+			elif nod.get_node_or_null("HealthComponent") != null:
+				nod.get_node("HealthComponent").call("take_damage", damage)
+		)
 		# Siar kesan lombong kepada klien lain supaya bunyi ketukan didengar.
 		var kesan := {"type": "kesan", "kesan": "lombong", "musuh": id_musuh}
 		for id_lain in _klien.keys():

@@ -13,6 +13,7 @@ func _inverter_plan(id: int, data: Dictionary) -> void:
 	# Siar ke semua klien
 	for kid in _klien.keys():
 		_hantar(int(kid), {"type": "kesan", "kesan": "inverter_plan", "x": pos.x, "y": pos.y})
+	siar_bunyi("rancang_ok", pos, -7.0, 1.0, true, id)
 
 func _hapus_plan_pada(pos: Vector2) -> void:
 	var i := 0

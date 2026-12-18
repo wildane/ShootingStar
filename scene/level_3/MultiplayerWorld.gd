@@ -1130,6 +1130,9 @@ func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
 
 func _on_kesan_update(data: Dictionary) -> void:
 	var jenis := str(data.get("kesan", ""))
+	if jenis == "bunyi":
+		_main_kesan_bunyi(data)
+		return
 	if jenis == "lombong":
 		_main_kesan_lombong(data)
 		return
@@ -1627,7 +1630,10 @@ func _main_kesan_storage_hp(data: Dictionary) -> void:
 			continue
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
 		s.set_meta("hp_serangan", hp)
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
 		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
 		if hpmax < 1:
 			hpmax = hp
@@ -1825,7 +1831,11 @@ func _main_kesan_solar_hp(data: Dictionary) -> void:
 			continue
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
-		s.set_meta("hp_serangan", int(data.get("hp", 2)))
+		var hp_baru := int(data.get("hp", 2))
+		var hp_lama := int(s.get_meta("hp_serangan", hp_baru))
+		s.set_meta("hp_serangan", hp_baru)
+		if hp_baru > hp_lama:
+			_bunyi_baiki_siap(pos)
 		var bhp = load("res://scene/level_3/build_system/BarHP.gd")
 		if bhp != null:
 			bhp.buang(s)
@@ -1896,7 +1906,11 @@ func _main_kesan_inverter_hp(data: Dictionary) -> void:
 			continue
 		if (inv as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
-		inv.set_meta("hp_serangan", int(data.get("hp", 5)))
+		var hp_baru := int(data.get("hp", 5))
+		var hp_lama := int(inv.get_meta("hp_serangan", hp_baru))
+		inv.set_meta("hp_serangan", hp_baru)
+		if hp_baru > hp_lama:
+			_bunyi_baiki_siap(pos)
 		var bhp = load("res://scene/level_3/build_system/BarHP.gd")
 		if bhp != null:
 			bhp.buang(inv)
@@ -2189,6 +2203,25 @@ func _hentikan_kesan_meteorit(id_met: String) -> void:
 		if met.has_method("_kemas_kini_keretakan"):
 			met.call("_kemas_kini_keretakan")
 	_meteorit_aktif_kesan.erase(id_met)
+
+## Bunyi dari server (Sfx.mainkan/mainkan_di di server): main di klien.
+func _main_kesan_bunyi(data: Dictionary) -> void:
+	var nama := str(data.get("nama", ""))
+	if nama == "":
+		return
+	var vol := float(data.get("vol", -6.0))
+	var pic := float(data.get("pic", 1.0))
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if bool(data.get("pos", true)):
+		Sfx.mainkan_di(nama, pos, vol, pic)
+	else:
+		Sfx.mainkan(nama, vol, pic)
+
+## Bunyi siap baiki perabot bila HP dipulihkan server (sama singleplayer).
+func _bunyi_baiki_siap(pos: Vector2) -> void:
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("baiki_siap", pos, -3.0)
 
 ## Kesan ketukan daripada mesej "lombong" server: meteorit yang dilombong
 ## berkelip sekejap dan bergegar, walaupun pemain belum menetap di sana.
@@ -2926,7 +2959,10 @@ func _main_kesan_smelter_hp(data: Dictionary) -> void:
 			continue
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
 		s.set_meta("hp_serangan", hp)
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
 		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
 		if hpmax < 1:
 			hpmax = hp
@@ -2946,9 +2982,6 @@ func _main_kesan_smelter_hp(data: Dictionary) -> void:
 				saiz_retak = spr.texture.get_size() * spr.scale.abs()
 			if ret != null and ret.has_method("papar"):
 				ret.papar(s, saiz_retak, 1.0 - float(hp) / float(hpmax))
-			var sfx = get_node_or_null("/root/Sfx")
-			if sfx != null and sfx.has_method("mainkan_di"):
-				sfx.mainkan_di("retak", pos, -6.0)
 		return
 
 func _main_kesan_charging_station_hp(data: Dictionary) -> void:
@@ -2961,7 +2994,10 @@ func _main_kesan_charging_station_hp(data: Dictionary) -> void:
 			continue
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
 		s.set_meta("hp_serangan", hp)
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
 		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
 		if hpmax < 1:
 			hpmax = hp
@@ -3044,7 +3080,10 @@ func _main_kesan_fabricator_hp(data: Dictionary) -> void:
 			continue
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
 		s.set_meta("hp_serangan", hp)
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
 		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
 		if hpmax < 1:
 			hpmax = hp
@@ -3185,7 +3224,10 @@ func _main_kesan_kitchen_hp(data: Dictionary) -> void:
 			continue
 		if (s as Node2D).global_position.distance_to(pos) > 8.0:
 			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
 		s.set_meta("hp_serangan", hp)
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
 		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
 		if hpmax < 1:
 			hpmax = hp

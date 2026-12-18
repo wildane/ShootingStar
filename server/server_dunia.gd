@@ -133,7 +133,9 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 				return
 			# Drop dipilih sebelum HP 0 (destroy() buang nod dari pokok).
 			var drop := _pilih_drop_server(m)
-			m.call("take_damage", false)
+			# Bunyi "lombong" sudah dimainkan penghantar (tempatan) dan klien lain
+			# (kesan lombong di bawah); "pecah" disiarkan oleh Sfx.
+			_dengan_bunyi_senyap(["lombong"], func(): m.call("take_damage", false))
 			# Siar kesan lombong kepada klien lain (bunyi + kesan ketukan).
 			var kesan_met := {"type": "kesan", "kesan": "lombong", "id": id_met}
 			for id_lain in _klien.keys():

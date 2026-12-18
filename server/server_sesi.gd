@@ -6,6 +6,7 @@ extends "res://server/server_snapshot.gd"
 ## menyiarkan benih dunia, meteorit dan posisi pemain kepada semua klien.
 
 func _ready() -> void:
+	add_to_group("ServerUtama")
 	var port := PORT_LALAI
 	var seed_arg := 0
 	for arg in OS.get_cmdline_user_args():
@@ -62,6 +63,7 @@ func _ready() -> void:
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
+	_kemas_kini_bunyi_tertunda(delta)
 	_kemas_kini_ikan_mati()
 	_kemas_kini_mayat_server()
 	_kemas_kini_luput_mayat()
@@ -408,6 +410,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_build_cancel_padam(id)
 		"build_cancel_rancang":
 			_build_cancel_rancang(id)
+		"bina_mula":
+			_bina_mula(id, data)
 		"inverter_demolish":
 			_inverter_demolish(id, data)
 		"inverter_bina":
