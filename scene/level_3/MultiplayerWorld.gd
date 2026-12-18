@@ -3694,6 +3694,12 @@ func hantar_vital(aksi: Dictionary) -> bool:
 		return false
 	if not NetworkManager.mod_server and NetworkManager.socket == null:
 		return false
+	# Semasa respawn dari dalam kapal, tandakan pemain supaya skrip kapal tidak
+	# menariknya balik ke kapal atau menetapkan posisi kapal+26.
+	if str(aksi.get("aksi", "")) == "respawn":
+		var pemain := _pemain_tempatan()
+		if pemain != null and _dalam_kapal(pemain):
+			pemain.set_meta("respawn_mp_masa", Time.get_ticks_msec())
 	var mesej := aksi.duplicate()
 	mesej["type"] = "vital_gerak"
 	NetworkManager.send(mesej)

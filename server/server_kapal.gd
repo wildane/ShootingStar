@@ -554,6 +554,35 @@ func _kapal_klien_keluar(id: int) -> void:
 	_klien[id]["dalam_kapal"] = false
 	_klien[id]["kapal_id"] = 0
 
+## Keluarkan pemain dari kapal tanpa menukar posisi kapal atau posisi pemain
+## (posisi respawn ditetapkan oleh pemanggil). Digunakan semasa respawn.
+func _kapal_keluar_untuk_respawn(id: int) -> void:
+	var berubah := false
+	for kid in _kapal.keys():
+		var k: Dictionary = _kapal[kid]
+		if int(k.get("penunggang", 0)) == id:
+			k["penunggang"] = 0
+			k["input"] = Vector2.ZERO
+			k["input_masa"] = 0.0
+			k["alat_aktif"] = false
+			k["alat_menyentuh"] = false
+			k["masa_lombong"] = 0.0
+			berubah = true
+	if _klien.has(id):
+		_klien[id]["dalam_kapal"] = false
+		_klien[id]["kapal_id"] = 0
+	if berubah:
+		_kapal_kotor = true
+		_simpan_kapal()
+
+## Benar bila klien ini sedang menunggang kapal yang sah (penunggang == id).
+func _kapal_klien_sedang_memandu(id: int) -> bool:
+	for kid in _kapal.keys():
+		var k: Dictionary = _kapal[kid]
+		if int(k.get("penunggang", 0)) == id and not bool(k.get("rosak", false)):
+			return true
+	return false
+
 func _kapal_keluar(id: int, _data: Dictionary) -> void:
 	if not _klien.has(id):
 		return

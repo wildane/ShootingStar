@@ -370,7 +370,13 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				_klien[id]["pos"] = pos_baru
 				_klien[id]["pos_dihantar"] = true
 				if data.has("dalam_kapal"):
-					_klien[id]["dalam_kapal"] = bool(data.get("dalam_kapal", false))
+					var dalam := bool(data.get("dalam_kapal", false))
+					# Tolak bendera dalam_kapal(true) jika tiada kapal yang benar-benar
+					# menunggang (contoh: mesej pos lewat selepas respawn).
+					if dalam and has_method("_kapal_klien_sedang_memandu") \
+							and not bool(call("_kapal_klien_sedang_memandu", id)):
+						dalam = false
+					_klien[id]["dalam_kapal"] = dalam
 				_reset_mayat_jika_jauh(id)
 				_reset_sarang_jika_jauh(id)
 				# Simpan lokasi terakhir pemain (ikut email).

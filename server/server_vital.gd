@@ -1,6 +1,8 @@
 extends "res://server/server_inventori.gd"
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
+## Titik respawn sama dengan RespawnComponent singleplayer (141, 198).
+const POS_RESPAWN := Vector2(141.0, 198.0)
 ## Formula sama dengan single player:
 ## - EnergyComponent.guna_gerak/guna_tembakan/langkah_regenerasi.
 ## - HealthComponent: HP Pill (+3), Protein Drink (+1), cooldown 5 s,
@@ -259,17 +261,38 @@ func _vital_mempunyai_item(email: String, id_item: String) -> bool:
 			return true
 	return false
 
-## Klien minta respawn: HP penuh, mati false (single player: RespawnComponent).
+## Klien minta respawn: HP penuh, mati false, dan pemain keluar dari kapal
+## (single player: RespawnComponent ke titik respawn, di luar kapal).
 func _vital_respawn(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
 		return
 	var v: Dictionary = _vital_email(email)
+	# Keluarkan penunggang dari kapal; kapal kekal di posisinya tanpa penunggang.
+	if has_method("_kapal_keluar_untuk_respawn"):
+		call("_kapal_keluar_untuk_respawn", id)
 	v["hp"] = int(v["max_hp"])
 	v["mati"] = false
 	v["cooldown_pulih"] = 0.0
 	v["baki_rehat"] = 0.0
+	if _klien.has(id):
+		_klien[id]["pos"] = POS_RESPAWN
+		_klien[id]["pos_dihantar"] = true
+		_klien[id]["dalam_kapal"] = false
+		_klien[id]["kapal_id"] = 0
+		_klien[id]["lokasi"] = POS_RESPAWN
+		_klien[id]["lombong"] = {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""}
+		_kotor = true
+		if has_method("_reset_mayat_jika_jauh"):
+			call("_reset_mayat_jika_jauh", id)
+		if has_method("_reset_sarang_jika_jauh"):
+			call("_reset_sarang_jika_jauh", id)
 	_vital_kirim_bila_berubah(id, v)
+	# Siarkan posisi respawn dan kapal tanpa penunggang kepada semua klien.
+	if has_method("_hantar_world"):
+		call("_hantar_world")
+	if has_method("_hantar_kapal"):
+		call("_hantar_kapal")
 
 ## Salin vital semasa satu klien ke rekod ikut email (sebelum klien dibuang).
 func _simpan_vital_klien(id: int) -> void:

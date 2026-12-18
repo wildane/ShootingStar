@@ -1377,8 +1377,15 @@ func _pulsa_badan() -> void:
 	tw.tween_property(_badan, "scale", Vector2.ONE, 0.16)
 
 func _ikut_pemain() -> void:
-	if _pemain != null and is_instance_valid(_pemain):
-		_pemain.global_position = global_position
+	if _pemain == null or not is_instance_valid(_pemain):
+		return
+	# Klien multiplayer: semasa respawn dari dalam kapal, jangan tarik pemain
+	# balik ke kapal; server sudah tetapkan posisi titik respawn.
+	if _pemain.has_meta("respawn_mp_masa"):
+		if Time.get_ticks_msec() - int(_pemain.get_meta("respawn_mp_masa")) <= 5000:
+			return
+		_pemain.remove_meta("respawn_mp_masa")
+	_pemain.global_position = global_position
 
 # ----------------------------------------------------------
 # KAPAL MULTIPLAYER: KLIEN HANTAR INPUT, SERVER TENTUKAN KEADAAN
@@ -1514,7 +1521,14 @@ func _keluar_kapal_server() -> void:
 	_masa_tembak = 0.0
 	var pemain := _pemain
 	if pemain != null and is_instance_valid(pemain):
-		pemain.global_position = global_position + Vector2(0.0, 26.0)
+		# Respawn dari dalam kapal: biar pemain kekal di titik respawn, bukan
+		# dipindah ke sisi kapal.
+		var semasa_respawn := false
+		if pemain.has_meta("respawn_mp_masa"):
+			semasa_respawn = Time.get_ticks_msec() - int(pemain.get_meta("respawn_mp_masa")) <= 5000
+			pemain.remove_meta("respawn_mp_masa")
+		if not semasa_respawn:
+			pemain.global_position = global_position + Vector2(0.0, 26.0)
 		pemain.velocity = Vector2.ZERO
 		pemain.visible = true
 		pemain.scale = Vector2.ONE
