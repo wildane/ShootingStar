@@ -191,6 +191,8 @@ func _jalan() -> void:
 
 func _kitaran() -> void:
 	while true:
+		if bot_pulih != null:
+			await bot_pulih.urus_respawn()
 		if NetworkManager.socket == null:
 			_log("Terputus dari server; sambung semula")
 			NetworkManager.aktif = false

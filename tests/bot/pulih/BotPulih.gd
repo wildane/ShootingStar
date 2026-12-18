@@ -12,6 +12,9 @@ func _init(b: Node) -> void:
 func perlu_pulih() -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
+	# Jika mati/menu respawn ada, urus dulu supaya pulih penuh.
+	if _perlu_respawn():
+		return true
 	# Pulih collision layer pemain jika hilang (contoh selepas mati/respawn)
 	# tetapi HP masih ada. Tanpa layer 1, Area2D gate tidak kesan pemain.
 	_pulih_collision_pemain()
@@ -21,6 +24,82 @@ func perlu_pulih() -> bool:
 	if dalam_base and nama != "BaseState" and nama != "AstroBaseState":
 		return true
 	return false
+
+func _perlu_respawn() -> bool:
+	if _cari_butang_respawn() != null:
+		return true
+	var hc := _health()
+	if hc != null and bool(hc.get("is_dead")):
+		return true
+	return false
+
+func _health() -> Node:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return null
+	return bot._pemain.get_node_or_null("HealthComponent")
+
+func _cari_butang_respawn() -> Button:
+	var root := bot.get_tree().root
+	if root == null:
+		return null
+	var tindanan: Array = [root]
+	while not tindanan.is_empty():
+		var nod = tindanan.pop_back()
+		if nod is Button and is_instance_valid(nod):
+			var b := nod as Button
+			var teks := b.text.strip_edges().to_upper()
+			if teks == "RESPAWN" and b.is_visible_in_tree():
+				return b
+		for anak in nod.get_children():
+			tindanan.append(anak)
+	return null
+
+func urus_respawn() -> bool:
+	if not _perlu_respawn():
+		return false
+	bot._log("Pulih: kesan mati/menu respawn. Tunggu butang RESPAWN.")
+	var akhir := Time.get_ticks_msec() + 15000
+	var butang: Button = null
+	while Time.get_ticks_msec() < akhir:
+		butang = _cari_butang_respawn()
+		if butang != null and not butang.disabled:
+			break
+		await bot.get_tree().process_frame
+	if butang == null:
+		bot._log("Pulih: butang RESPAWN tidak dijumpai.")
+		return false
+	if butang.disabled:
+		bot._log("Pulih: butang RESPAWN masih disabled; tunggu.")
+		var akhir2 := Time.get_ticks_msec() + 8000
+		while Time.get_ticks_msec() < akhir2 and is_instance_valid(butang) and butang.disabled:
+			await bot.get_tree().process_frame
+	if not is_instance_valid(butang) or butang.disabled:
+		bot._log("Pulih: butang RESPAWN tidak boleh ditekan.")
+		return false
+	var pusat := butang.global_position + butang.size * 0.5
+	bot._log("Pulih: klik butang RESPAWN di skrin (%.0f, %.0f)." % [pusat.x, pusat.y])
+	await bot.bot_input_pulih.klik_skrin(pusat)
+	await _tunggu(0.2)
+	# Jika klik pertama tidak kena (UI timing), cuba sekali lagi.
+	if is_instance_valid(butang) and butang.is_visible_in_tree() and not butang.disabled:
+		pusat = butang.global_position + butang.size * 0.5
+		bot._log("Pulih: klik butang RESPAWN sekali lagi.")
+		await bot.bot_input_pulih.klik_skrin(pusat)
+	# Tunggu respawn selesai: health tidak mati, physics aktif.
+	var akhir3 := Time.get_ticks_msec() + 12000
+	while Time.get_ticks_msec() < akhir3:
+		await bot.get_tree().process_frame
+		var hc := _health()
+		var mati := hc != null and bool(hc.get("is_dead"))
+		var aktif: bool = bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.is_physics_processing()
+		if not mati and aktif and _cari_butang_respawn() == null:
+			break
+	await _tunggu(0.3)
+	_pulih_collision_pemain()
+	var hc2 := _health()
+	var ok := hc2 == null or not bool(hc2.get("is_dead"))
+	bot._log("Pulih: respawn selesai ok=%s mati=%s state=%s." % [str(ok), str(hc2 != null and bool(hc2.get("is_dead"))), bot._nama_state()])
+	return ok
 
 func _pulih_collision_pemain() -> void:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
