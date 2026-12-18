@@ -4,12 +4,12 @@ extends Node
 ## Modul: tests/bot/ (BotInput, BotNav, BotMine, BotGate, BotEnergy, BotCraft).
 
 const LEVEL := preload("res://scene/level_3/level_3.tscn")
-const BotInputScript := preload("res://tests/bot/BotInput.gd")
-const BotNavScript := preload("res://tests/bot/BotNav.gd")
-const BotMineScript := preload("res://tests/bot/BotMine.gd")
-const BotGateScript := preload("res://tests/bot/BotGate.gd")
-const BotEnergyScript := preload("res://tests/bot/BotEnergy.gd")
-const BotCraftScript := preload("res://tests/bot/BotCraft.gd")
+const BotInputScript := preload("res://tests/bot/lombong/BotInput.gd")
+const BotNavScript := preload("res://tests/bot/lombong/BotNav.gd")
+const BotMineScript := preload("res://tests/bot/lombong/BotMine.gd")
+const BotGateScript := preload("res://tests/bot/lombong/BotGate.gd")
+const BotEnergyScript := preload("res://tests/bot/lombong/BotEnergy.gd")
+const BotCraftScript := preload("res://tests/bot/smelter/BotCraft.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
