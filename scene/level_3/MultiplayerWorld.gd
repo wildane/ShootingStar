@@ -1492,6 +1492,27 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "research_selesai":
 		_main_kesan_research_selesai(data)
 		return
+	if jenis == "factory_plan":
+		_main_kesan_factory_plan(data)
+		return
+	if jenis == "factory_plan_hapus":
+		_main_kesan_factory_plan_hapus(data)
+		return
+	if jenis == "factory_bina":
+		_main_kesan_factory_bina(data)
+		return
+	if jenis == "factory_hp":
+		_main_kesan_factory_hp(data)
+		return
+	if jenis == "factory_hapus":
+		_main_kesan_factory_hapus(data)
+		return
+	if jenis == "factory_state":
+		_main_kesan_factory_state(data)
+		return
+	if jenis == "factory_ralat":
+		_main_kesan_factory_ralat(data)
+		return
 
 func _main_kesan_research_plan(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -1664,6 +1685,169 @@ func _main_kesan_research_mula(data: Dictionary) -> void:
 
 func _main_kesan_research_selesai(_data: Dictionary) -> void:
 	pass
+
+func _main_kesan_factory_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			if _laluan_rancangan(r).contains("SpaceFactory"):
+				return
+	var preview_scene := load("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryPreview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_factory_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if _laluan_rancangan(r).contains("SpaceFactory") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+
+func _main_kesan_factory_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			if _laluan_rancangan(r).contains("SpaceFactory"):
+				r.queue_free()
+	for s in get_tree().get_nodes_in_group("SpaceFactory"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			if data.has("hologram"):
+				_main_kesan_factory_state(data)
+			return
+	var scene := load("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var kilang := scene.instantiate() as Node2D
+	kilang.set_meta("server_spawned", true)
+	induk.add_child(kilang)
+	kilang.global_position = pos
+	var hp_val := int(data.get("hp", 2))
+	var hpmax := int(data.get("hp_maks", hp_val))
+	if hpmax < 1:
+		hpmax = maxi(2, hp_val)
+	kilang.set_meta("hp_serangan", hp_val)
+	kilang.set_meta("hp_sasaran_maks", hpmax)
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+	var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+	if bahan_script != null and kilang.has_method("kos_bina"):
+		var kos := []
+		for d in kilang.call("kos_bina"):
+			kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": d.get("ikon"), "diperlukan": int(d.get("diperlukan", 0))})
+		if kos.size() > 0:
+			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), kilang, -1)
+	if data.has("hologram"):
+		_main_kesan_factory_state(data)
+
+func _main_kesan_factory_hp(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var hp := int(data.get("hp", 2))
+	for s in get_tree().get_nodes_in_group("SpaceFactory"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
+		s.set_meta("hp_serangan", hp)
+		if data.has("hp_maks"):
+			s.set_meta("hp_sasaran_maks", maxi(int(data.get("hp_maks", hp)), hp))
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
+		var hpmax := int(s.get_meta("hp_sasaran_maks", maxi(hp, 2)))
+		if hpmax < 1:
+			hpmax = hp
+		var bhp = load("res://scene/level_3/build_system/BarHpStruktur.gd")
+		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
+		if hp >= hpmax:
+			if bhp != null:
+				bhp.buang(s)
+			if ret != null:
+				ret.buang(s)
+		else:
+			if bhp != null and bhp.has_method("papar"):
+				bhp.papar(s, hp, hpmax)
+			var spr := s.get_node_or_null("Sprite2D") as Sprite2D
+			var saiz_retak := Vector2(24.0, 24.0)
+			if spr != null and spr.texture != null:
+				saiz_retak = spr.texture.get_size() * spr.scale.abs()
+			if ret != null and ret.has_method("papar"):
+				ret.papar(s, saiz_retak, 1.0 - float(hp) / float(hpmax))
+		return
+
+func _main_kesan_factory_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("SpaceFactory"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_perabot(s)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			if bahan_script != null and s.has_method("kos_bina"):
+				var kos := []
+				for d in s.call("kos_bina"):
+					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": d.get("ikon"), "diperlukan": int(d.get("diperlukan", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
+
+func _main_kesan_factory_state(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for s in get_tree().get_nodes_in_group("SpaceFactory"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		if s.has_method("pakai_state_factory"):
+			s.call("pakai_state_factory", data)
+
+func _main_kesan_factory_ralat(data: Dictionary) -> void:
+	var mesej := str(data.get("mesej", ""))
+	for s in get_tree().get_nodes_in_group("SpaceFactory"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if s.has_method("factory_ralat"):
+			s.call("factory_ralat", mesej)
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -3577,7 +3761,7 @@ func _bersihkan_state_server_klien() -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var laluan_r := _laluan_rancangan(r)
-		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage") or laluan_r.contains("Turret") or laluan_r.contains("ResearchTable"):
+		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage") or laluan_r.contains("Turret") or laluan_r.contains("ResearchTable") or laluan_r.contains("SpaceFactory"):
 			r.queue_free()
 	# Buang inverter/solar yang pernah dispawn oleh server (akan diganti oleh snapshot).
 	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
@@ -3633,6 +3817,14 @@ func _bersihkan_state_server_klien() -> void:
 			if pg != null:
 				pg.nyahdaftar_perabot(rs)
 			rs.queue_free()
+	# Buang kilang angkasa yang pernah dispawn oleh server (akan diganti snapshot).
+	for kf in get_tree().get_nodes_in_group("SpaceFactory"):
+		if not is_instance_valid(kf) or not (kf is Node2D):
+			continue
+		if bool(kf.get_meta("server_spawned", false)):
+			if pg != null:
+				pg.nyahdaftar_perabot(kf)
+			kf.queue_free()
 	# Buang plan charger/storage hijau yang mungkin tersangkut.
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
 		if not is_instance_valid(r) or not (r is Node2D):
@@ -3769,6 +3961,22 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 	var penyelidikan_snap = data.get("penyelidikan", {})
 	if typeof(penyelidikan_snap) == TYPE_DICTIONARY and not (penyelidikan_snap as Dictionary).is_empty():
 		_main_kesan_research_state(penyelidikan_snap)
+	var plan_factory_arr = data.get("plan_factory", [])
+	if plan_factory_arr is Array:
+		for _pf in plan_factory_arr:
+			if typeof(_pf) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_factory_plan({"x": float(_pf.get("x", 0.0)), "y": float(_pf.get("y", 0.0))})
+	var factory_arr = data.get("factory", [])
+	if factory_arr is Array:
+		for _fa in factory_arr:
+			if typeof(_fa) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_factory_bina({
+				"x": float(_fa.get("x", 0.0)), "y": float(_fa.get("y", 0.0)),
+				"hp": int(_fa.get("hp", 2)), "hp_maks": int(_fa.get("hp_maks", _fa.get("hp", 2))),
+				"hologram": _fa.get("hologram", {}),
+			})
 
 func _main_kesan_smelter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

@@ -35,6 +35,14 @@ const JARAK_MAKS_PELURU := 460.0
 const DAMAGE_PELURU := 1.0
 const JARAK_HIT_PELURU := 8.0
 const SELANG_SIMPAN_KAPAL := 2.0
+## Tembus objek lombong (sama dengan MiningShipActual): bila Mining Tool
+## hidup, layer objek lombong dibuka dari mask kapal dan kapal hanya boleh
+## masuk TEMBUS_MENDALAM px ke dalam batu.
+const LAYER_LOMBONG := 8
+const JEJARI_GERAK_KAPAL := 16.0
+const TEMBUS_MENDALAM := 8.0
+const JIDAR_KELUAR := 0.5
+const TOLAK_KELUAR_MAKS := 32.0
 const KUMPULAN_MOB := ["enemy", "Raider", "Lebah"]
 const UpgradeLombongRef := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
 
@@ -379,6 +387,25 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 # ----------------------------------------------------------
 # MESEJ KLIEN
 # ----------------------------------------------------------
+## Cipta kapal baharu tanpa potong bahan (bahan sudah dibayar di kilang).
+## Pulangkan id kapal, atau 0 bila jenis tidak sah.
+func _kapal_cipta(jenis: String, pos: Vector2, pemilik: String) -> int:
+	if not KOS_KAPAL.has(jenis):
+		return 0
+	var kid_baru := _kapal_id_seterusnya
+	_kapal_id_seterusnya += 1
+	var hp_maks := HP_MAKS_KAPAL
+	var k := _kapal_norm({
+		"jenis": jenis, "pemilik": pemilik, "x": pos.x, "y": pos.y,
+		"hp": hp_maks, "hp_maks": hp_maks,
+		"tenaga": TENAGA_MAKS_KAPAL, "tenaga_maks": TENAGA_MAKS_KAPAL,
+	}, kid_baru)
+	_kapal[kid_baru] = k
+	_kapal_nod_buat(kid_baru, pos)
+	_kapal_kotor = true
+	_simpan_kapal()
+	return kid_baru
+
 func _kapal_bina(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "" or not _klien.has(id) or not bool(_klien[id].get("siap", false)):
@@ -390,6 +417,10 @@ func _kapal_bina(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 	if pos_pemain.distance_to(pos) > JARAK_BINA_KAPAL:
+		_hantar_inventori(id)
+		return
+	# Kapal hanya boleh dibina di dalam kilang angkasa.
+	if has_method("_kapal_dalam_kilang_server") and not bool(call("_kapal_dalam_kilang_server", pos)):
 		_hantar_inventori(id)
 		return
 	for kid in _kapal.keys():
@@ -406,18 +437,10 @@ func _kapal_bina(id: int, data: Dictionary) -> void:
 		if not _inventori_tolak_id(email, str(item["id"]), int(item["diperlukan"])):
 			_hantar_inventori(id)
 			return
-	var kid_baru := _kapal_id_seterusnya
-	_kapal_id_seterusnya += 1
-	var hp_maks := HP_MAKS_KAPAL
-	var k := _kapal_norm({
-		"jenis": jenis, "pemilik": email, "x": pos.x, "y": pos.y,
-		"hp": hp_maks, "hp_maks": hp_maks,
-		"tenaga": TENAGA_MAKS_KAPAL, "tenaga_maks": TENAGA_MAKS_KAPAL,
-	}, kid_baru)
-	_kapal[kid_baru] = k
-	_kapal_nod_buat(kid_baru, pos)
-	_kapal_kotor = true
-	_simpan_kapal()
+	var kid_baru := _kapal_cipta(jenis, pos, email)
+	if kid_baru <= 0:
+		_hantar_inventori(id)
+		return
 	_hantar_inventori(id)
 	_hantar_kapal()
 	_siar_kesan({"type": "kesan", "kesan": "kapal_bina", "id": kid_baru,
@@ -571,6 +594,9 @@ func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
 	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
 		return
+	# Upgrade hanya di kilang angkasa (sama seperti singleplayer).
+	if has_method("_kapal_dalam_kilang_server") and not bool(call("_kapal_dalam_kilang_server", Vector2(float(k["x"]), float(k["y"])))):
+		return
 	var kos: Array = UpgradeLombongRef.kos_untuk_naik(up, arus)
 	if kos.is_empty():
 		return
@@ -603,6 +629,9 @@ func _kapal_baiki(id: int, data: Dictionary) -> void:
 		return
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
 	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
+		return
+	# Repair hanya di kilang angkasa (sama seperti singleplayer).
+	if has_method("_kapal_dalam_kilang_server") and not bool(call("_kapal_dalam_kilang_server", Vector2(float(k["x"]), float(k["y"])))):
 		return
 	var maks := float(k["hp_maks"])
 	var hp_semasa := float(k["hp"])
@@ -745,6 +774,11 @@ func _tick_kapal(delta: float) -> void:
 			nod = _kapal_nod_buat(int(id), Vector2(float(k["x"]), float(k["y"])))
 		var peng := int(k.get("penunggang", 0))
 		var rosak := bool(k.get("rosak", false))
+		var tembus := str(k["jenis"]) == "kapal_lombong" and bool(k.get("alat_aktif", false)) and not rosak and peng > 0
+		if nod != null and is_instance_valid(nod) and nod is CharacterBody2D:
+			var mask_sasaran := (154 & ~LAYER_LOMBONG) if tembus else 154
+			if (nod as CharacterBody2D).collision_mask != mask_sasaran:
+				(nod as CharacterBody2D).collision_mask = mask_sasaran
 		var arah := Vector2.ZERO
 		if peng > 0 and not rosak:
 			if kini - float(k.get("input_masa", 0.0)) <= 0.25:
@@ -773,6 +807,7 @@ func _tick_kapal(delta: float) -> void:
 			k["masa_rehat"] = float(k.get("masa_rehat", 0.0)) + delta
 			if float(k["masa_rehat"]) >= JEDA_PULIH:
 				k["tenaga"] = minf(float(k["tenaga_maks"]), float(k["tenaga"]) + TENAGA_PULIH * delta)
+		_kapal_kawal_tembus(k, nod, tembus)
 		if peng > 0 and _klien.has(peng):
 			_klien[peng]["pos"] = Vector2(float(k["x"]), float(k["y"]))
 			_klien[peng]["pos_dihantar"] = true
@@ -789,6 +824,55 @@ func _tick_kapal(delta: float) -> void:
 	if _kapal_kotor and _masa_simpan_kapal >= SELANG_SIMPAN_KAPAL:
 		_masa_simpan_kapal = 0.0
 		_simpan_kapal()
+
+## Had tembus objek lombong untuk Mining Ship (sama dengan singleplayer):
+## alat hidup -> kapal boleh masuk TEMBUS_MENDALAM px ke dalam batu; alat
+## mati -> kapal ditolak keluar supaya tidak tersangkut dalam collision lama.
+func _kapal_kawal_tembus(k: Dictionary, nod, tembus: bool) -> void:
+	if str(k.get("jenis", "")) != "kapal_lombong":
+		return
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var pos := Vector2(float(k["x"]), float(k["y"]))
+	var berubah := false
+	for _ulang in 2:
+		var ditolak := false
+		for g in ["Meteorit", "BatuLombong"]:
+			for calon in _dunia.get_tree().get_nodes_in_group(g):
+				if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
+					continue
+				if (calon as Node).is_queued_for_deletion():
+					continue
+				if not ("hp" in calon):
+					continue
+				var objek := calon as Node2D
+				if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
+					continue
+				var jejari := _kapal_jejari_objek(objek)
+				var arah := pos - objek.global_position
+				var jarak := arah.length()
+				if tembus:
+					var had := jejari + JEJARI_GERAK_KAPAL - TEMBUS_MENDALAM
+					if jarak >= had:
+						continue
+					var unit := arah / jarak if jarak > 0.001 else Vector2.UP
+					pos += unit * (had - jarak)
+					ditolak = true
+				else:
+					var had2 := jejari + JEJARI_GERAK_KAPAL + JIDAR_KELUAR
+					if jarak >= had2:
+						continue
+					var unit2 := arah / jarak if jarak > 0.001 else Vector2.UP
+					pos += unit2 * minf(had2 - jarak, TOLAK_KELUAR_MAKS)
+					ditolak = true
+		if not ditolak:
+			break
+	if pos.distance_to(Vector2(float(k["x"]), float(k["y"]))) > 0.001:
+		k["x"] = pos.x
+		k["y"] = pos.y
+		berubah = true
+	if berubah and nod != null and is_instance_valid(nod) and nod is Node2D:
+		(nod as Node2D).global_position = pos
 
 func _tick_railgun_kapal(k: Dictionary, delta: float, peng: int) -> void:
 	if bool(k.get("rosak", false)) or not bool(k.get("railgun_aktif", true)) or peng <= 0:

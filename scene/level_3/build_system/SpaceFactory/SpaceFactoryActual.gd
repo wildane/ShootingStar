@@ -2101,10 +2101,63 @@ func _on_upgrade() -> void:
 
 ## Craft: tolak bahan SEKALI sahaja, kemudian munculkan hologram. Kapal belum
 ## dibina di sini; pemain mesti ketuk hologram itu nanti.
+## Klien multiplayer dengan kilang milik server: semua tindakan Craft,
+## hologram, bina, repair, upgrade dan roboh disahkan server.
+func _mp_klien_factory() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server \
+		and bool(get_meta("server_spawned", false))
+
+## Terapkan state hologram kilang daripada server (MP).
+func pakai_state_factory(data: Dictionary) -> void:
+	if not _mp_klien_factory():
+		return
+	var h = data.get("hologram", {})
+	if typeof(h) != TYPE_DICTIONARY:
+		h = {}
+	var jenis := str(h.get("jenis", ""))
+	var aktif := bool(h.get("aktif", false)) and jenis != ""
+	var membina := bool(h.get("membina", false)) and aktif
+	var kemajuan := clampf(float(h.get("kemajuan", 0.0)), 0.0, 1.0)
+	var indeks := -1
+	for i in BLUEPRINT.size():
+		if str(BLUEPRINT[i]["id"]) == jenis:
+			indeks = i
+			break
+	if indeks >= 0:
+		_bp_hologram = indeks
+	_hologram_aktif = aktif
+	_membina = membina
+	_kemajuan = kemajuan if membina else 0.0
+	if _hologram != null:
+		if aktif and indeks >= 0:
+			_hologram.texture = _muat_ikon(str(BLUEPRINT[indeks]["tekstur"]))
+			_hologram.visible = true
+		else:
+			_hologram.visible = false
+	if _bar != null:
+		_bar.visible = membina
+		_bar.value = kemajuan
+	if _label_tap != null:
+		_label_tap.visible = aktif and not membina and _jarak_hologram() <= JARAK_HOLOGRAM
+	if _butang_batal != null:
+		_butang_batal.visible = aktif and not membina
+	if _menu != null and _menu.visible:
+		_segarkan_menu()
+
+func factory_ralat(mesej: String) -> void:
+	if mesej != "":
+		_mesej(mesej)
+
 func _on_craft() -> void:
 	if _tab_semasa != 0 or _membina or _hologram_aktif:
 		return
 	var bp: Dictionary = _bp()
+	if _mp_klien_factory():
+		NetworkManager.send({"type": "factory_craft", "x": global_position.x, "y": global_position.y,
+			"jenis": str(bp["id"])})
+		_mesej("Crafting %s..." % str(bp["nama"]))
+		_segarkan_menu()
+		return
 	if not BahanBinaan.cukup_bahan(self, bp["kos"]):
 		_segarkan_menu()
 		return
@@ -2129,6 +2182,9 @@ func _on_craft() -> void:
 func _batal_hologram() -> void:
 	if not _hologram_aktif or _membina:
 		return
+	if _mp_klien_factory():
+		NetworkManager.send({"type": "factory_hologram_batal", "x": global_position.x, "y": global_position.y})
+		return
 	_hologram_aktif = false
 	_hologram.visible = false
 	_bar.visible = false
@@ -2144,6 +2200,9 @@ func _batal_hologram() -> void:
 ## lain di dalam kilang. Bahan TIDAK ditolak lagi (sudah dibayar pada Craft).
 func _ketuk_hologram() -> void:
 	if not _hologram_aktif or _membina:
+		return
+	if _mp_klien_factory():
+		NetworkManager.send({"type": "factory_hologram_bina", "x": global_position.x, "y": global_position.y})
 		return
 	if _jarak_hologram() > JARAK_HOLOGRAM:
 		_mesej("Move closer to the hologram to build.")
@@ -2165,6 +2224,9 @@ func _process(delta: float) -> void:
 	if _hologram != null and _hologram.visible:
 		_masa_hologram += delta
 		_hologram.modulate.a = 0.4 + 0.2 * sin(_masa_hologram * 3.0)
+	# MP: masa bina dan hasil kapal ditentukan server; klien hanya papar state.
+	if _mp_klien_factory():
+		return
 	if not _membina:
 		if _hologram == null or not _hologram.visible:
 			set_process(false)
@@ -2187,13 +2249,9 @@ func _selesai_bina() -> void:
 	if _label_tap != null:
 		_label_tap.visible = false
 	Sfx.mainkan_di("bina_siap", global_position, -3.0)
-	if NetworkManager.aktif and not NetworkManager.mod_server:
-		var bp_mp: Dictionary = BLUEPRINT[_bp_hologram]
-		var pos_mp: Vector2 = to_global(Vector2(0.0, 4.0))
-		NetworkManager.send({"type": "kapal_bina", "jenis": str(bp_mp["id"]),
-			"x": pos_mp.x, "y": pos_mp.y})
-		_mesej("%s built." % str(bp_mp["nama"]))
-		_segarkan_menu()
+	# MP: kapal dicipta oleh server melalui factory_hologram_bina; klien tidak
+	# spawn kapal secara tempatan.
+	if _mp_klien_factory():
 		return
 	var adegan := load(str(BLUEPRINT[_bp_hologram]["scene"])) as PackedScene
 	if adegan == null:
@@ -2234,12 +2292,19 @@ func _on_demolish() -> void:
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Space Factory?", "Demolish", _roboh)
 
 func _roboh() -> void:
+	if _mp_klien_factory():
+		NetworkManager.send({"type": "factory_demolish", "x": global_position.x, "y": global_position.y})
+		return
 	if not REPAIR.rosak(self):
 		BahanBinaan.pulangkan(self)
 	Sfx.mainkan_di("roboh_siap", global_position, -3.0)
 	queue_free()
 
 func _exit_tree() -> void:
+	# MP: server yang pulangkan bahan hologram/kilang; klien jangan pulangkan
+	# dua kali ke dalam beg tempatan.
+	if _mp_klien_factory():
+		return
 	# Kilang dibuang (demolish atau tukar level) semasa hologram masih menunggu:
 	# bahan yang sudah dibayar dipulangkan supaya pemain tidak rugi.
 	if _hologram_aktif:
