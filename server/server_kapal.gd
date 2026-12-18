@@ -46,6 +46,29 @@ const TOLAK_KELUAR_MAKS := 32.0
 const KUMPULAN_MOB := ["enemy", "Raider", "Lebah"]
 const UpgradeLombongRef := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
 
+## Badan fizik kapal server. Bentuk dan kumpulan sama seperti kapal singleplayer
+## supaya mob (Lebah, Husk/Raider, Piranha, Pufferfish, Boss, GalaxyFish)
+## memilih kapal sebagai sasaran dan mencederakan HP kapal, bukan HP pemain.
+class KapalBadan extends CharacterBody2D:
+	var modul: Node = null
+	var id_kapal: int = 0
+
+	## Kapal sedang dipandu? Musuh guna ini untuk tahu kapal ialah sasaran.
+	func dipandu() -> bool:
+		if modul == null or not is_instance_valid(modul):
+			return false
+		return bool(modul.call("_kapal_sedang_dipandu", id_kapal))
+
+	## RID badan fizik kapal. Musuh kecualikan RID ini semasa semak penglihatan.
+	func rid_badan() -> RID:
+		return get_rid()
+
+	## Serangan mob kena badan kapal: tolak HP kapal di server.
+	func take_damage(jumlah: float) -> void:
+		if modul == null or not is_instance_valid(modul):
+			return
+		modul.call("_kapal_serang_oleh_mob", id_kapal, jumlah)
+
 const KOS_KAPAL := {
 	"kapal_kecil": [
 		{"id": "item_0009", "nama": "Steel", "diperlukan": 25,
@@ -196,12 +219,18 @@ func _simpan_kapal() -> void:
 func _kapal_nod_buat(id: int, pos: Vector2) -> CharacterBody2D:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return null
-	var nod := CharacterBody2D.new()
+	var nod := KapalBadan.new()
 	nod.name = "KapalServer_%d" % id
+	nod.modul = self
+	nod.id_kapal = id
 	nod.collision_layer = 2
 	nod.collision_mask = 154
 	nod.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	nod.add_to_group("Spaceship")
 	var bentuk := CollisionShape2D.new()
+	# Nama ini diperlukan oleh Lebah._jejari_sasaran(): ia cari anak bernama
+	# "CollisionShape2D" untuk jejari badan sasaran (sama seperti kapal SP).
+	bentuk.name = "CollisionShape2D"
 	var bulatan := CircleShape2D.new()
 	bulatan.radius = 16.0
 	bentuk.shape = bulatan
@@ -545,6 +574,52 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 	_klien[id]["dalam_kapal"] = false
 	_klien[id]["kapal_id"] = 0
 	_hantar_kapal()
+	if has_method("_hantar_world"):
+		call("_hantar_world")
+
+## Kapal dilayan sebagai sasaran mob hanya bila ada penunggang dan belum rosak.
+func _kapal_sedang_dipandu(id: int) -> bool:
+	if not _kapal.has(id):
+		return false
+	var k: Dictionary = _kapal[id]
+	return int(k.get("penunggang", 0)) > 0 and not bool(k.get("rosak", false))
+
+## Serangan mob pada badan kapal server. HP kapal ditolak (pemain tidak
+## cedera); bila HP habis kapal rosak dan penunggang diturunkan, sama seperti
+## SpaceshipActual._rosakkan_kapal() dalam singleplayer.
+func _kapal_serang_oleh_mob(id: int, jumlah: float) -> void:
+	if not _kapal.has(id):
+		return
+	var k: Dictionary = _kapal[id]
+	if bool(k.get("rosak", false)):
+		return
+	var dmg := maxf(0.0, jumlah)
+	if dmg <= 0.0:
+		return
+	k["hp"] = maxf(0.0, float(k["hp"]) - dmg)
+	_kapal_kotor = true
+	if float(k["hp"]) <= 0.0:
+		_kapal_rosakkan_oleh_mob(k)
+	_simpan_kapal()
+	_hantar_kapal()
+
+func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
+	k["rosak"] = true
+	k["hp"] = 0.0
+	k["railgun_aktif"] = false
+	k["alat_aktif"] = false
+	k["alat_menyentuh"] = false
+	k["masa_lombong"] = 0.0
+	k["input"] = Vector2.ZERO
+	k["input_masa"] = 0.0
+	var peng := int(k.get("penunggang", 0))
+	k["penunggang"] = 0
+	if peng > 0 and _klien.has(peng):
+		var pos_keluar := Vector2(float(k["x"]), float(k["y"])) + Vector2(0.0, 26.0)
+		_klien[peng]["pos"] = pos_keluar
+		_klien[peng]["pos_dihantar"] = true
+		_klien[peng]["dalam_kapal"] = false
+		_klien[peng]["kapal_id"] = 0
 	if has_method("_hantar_world"):
 		call("_hantar_world")
 

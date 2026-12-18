@@ -39,6 +39,13 @@ func _kemas_kini_proksi_pemain() -> void:
 			nod.add_to_group("DalamKapal")
 		elif not dalam_kapal and nod.is_in_group("DalamKapal"):
 			nod.remove_from_group("DalamKapal")
+		# Sama seperti singleplayer: badan fizik pemain dimatikan semasa menaiki
+		# kapal, jadi lendir/sengat kena kapal, bukan proksi pemain.
+		var lapisan := 0 if dalam_kapal else 1
+		if nod.collision_layer != lapisan:
+			nod.collision_layer = lapisan
+		if nod.collision_mask != 0:
+			nod.collision_mask = 0
 	for id_s in _proksi_pemain.keys():
 		if not wujud.has(id_s):
 			var n = _proksi_pemain[id_s]
