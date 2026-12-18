@@ -20,6 +20,16 @@ var _cache_data: Dictionary = {}
 var _status: Label
 
 func _ready() -> void:
+	# BUG 23: cheat mode hanya untuk singleplayer. Dalam multiplayer (semua
+	# platform), buang nod ini sepenuhnya supaya tiada butang, teks atau kesan
+	# cheat yang boleh aktif.
+	if NetworkManager.aktif or NetworkManager.mod_server:
+		visible = false
+		set_process(false)
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		queue_free()
+		return
 	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	# Diletakkan di atas butang MENU/PETA yang berada di hujung bawah kanan.
 	offset_left = -88.0
@@ -59,6 +69,8 @@ func _ready() -> void:
 	call_deferred("_imbas_jadual_drop")
 
 func _togol() -> void:
+	if NetworkManager.aktif or NetworkManager.mod_server:
+		return
 	modo = (modo + 1) % 3
 	_kemas_status()
 	_kemas_kunci_hp_tenaga()
