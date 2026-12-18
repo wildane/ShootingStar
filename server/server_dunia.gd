@@ -76,6 +76,7 @@ func _hantar_world() -> void:
 			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
 			"bergerak": bool(klien.get("bergerak", false)),
 			"lombong": klien.get("lombong", {}),
+			"dalam_kapal": bool(klien.get("dalam_kapal", false)),
 		}
 	var data := {"type": "world", "players": players}
 	for id in _klien.keys():

@@ -62,6 +62,7 @@ var _bergerak_jauh: Dictionary = {} # id -> bool (pemain jauh sedang bergerak)
 var _pos_terakhir_jauh: Dictionary = {} # id -> Vector2 (jejak kedudukan untuk gerak)
 var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilombong
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
+var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
@@ -593,6 +594,7 @@ func _on_world_update(players: Dictionary) -> void:
 		}
 		var l = data.get("lombong", {})
 		_lombong_jauh[id] = l if typeof(l) == TYPE_DICTIONARY else {}
+		_dalam_kapal_jauh[id] = bool(data.get("dalam_kapal", false))
 		_nama_pemain[id] = str(data.get("nama", ""))
 		if data.has("bergerak"):
 			_bergerak_jauh[id] = bool(data.get("bergerak", false))
@@ -622,6 +624,8 @@ func _on_world_update(players: Dictionary) -> void:
 		else:
 			_posisi_sasaran[id] = pos
 			_kemas_kini_state_jauh(id, _pemain_jauh[id])
+			if _pemain_jauh.has(id) and is_instance_valid(_pemain_jauh[id]):
+				_pemain_jauh[id].visible = not bool(_dalam_kapal_jauh.get(id, false))
 	for id in _pemain_jauh.keys():
 		if not masih_ada.has(id):
 			_buang_pemain_jauh(id)
@@ -651,6 +655,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_putar_pemain_jauh(id, pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
 	_kemas_kini_jet_jauh(id, pemain)
+	pemain.visible = not bool(_dalam_kapal_jauh.get(id, false))
 	if _dron_pending.has(id):
 		var idx := int(_dron_pending[id])
 		_dron_pending.erase(id)
@@ -1326,6 +1331,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "gate":
 		_on_kesan_gate(data)
+		return
+	if jenis == "kapal_naik" or jenis == "kapal_keluar":
+		_on_kesan_kapal(data)
 		return
 	if jenis == "inverter_hapus":
 		_main_kesan_inverter_hapus(data)
@@ -3016,6 +3024,37 @@ func _kemas_kini_harvest_sarang() -> void:
 			_sentuh_sarang[id] = sekarang + sela + 0.05
 			NetworkManager.send({"type": "sarang_harvest", "id": int(id)})
 
+## Animasi teleport naik/keluar kapal untuk pemain lain: kesan gate di kedua-dua
+## hujung, bunyi teleport, dan badan pemain jauh dilindung/keluar ikut arah.
+func _on_kesan_kapal(data: Dictionary) -> void:
+	var id := str(data.get("id", ""))
+	if id == "" or id == NetworkManager.user_id:
+		return
+	var naik := str(data.get("kesan", "")) == "kapal_naik"
+	var pos_lama := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var pos_baru := Vector2(float(data.get("nx", 0.0)), float(data.get("ny", 0.0)))
+	_main_kesan_gate(pos_lama, false)
+	Sfx.mainkan_di("teleport", pos_lama, -5.0)
+	_main_kesan_gate(pos_baru, true)
+	Sfx.mainkan_di("teleport", pos_baru, -10.0, 1.08)
+	_dalam_kapal_jauh[id] = naik
+	var nod = _pemain_jauh.get(id)
+	if nod == null or not is_instance_valid(nod):
+		return
+	_posisi_sasaran[id] = pos_baru
+	_pos_terakhir_jauh[id] = pos_baru
+	nod.global_position = pos_baru
+	if naik:
+		# Pemain masuk kapal: badan hilang, hanya kesan teleport kelihatan.
+		nod.visible = false
+		nod.modulate = Color.WHITE
+	else:
+		# Pemain keluar kapal: badan muncul semula di luar kapal dan berkilau.
+		nod.visible = true
+		nod.scale = Vector2.ONE
+		nod.modulate = Color.WHITE
+		_kelip_badan_jauh(nod)
+
 func _on_kesan_gate(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
 	if id == "" or id == NetworkManager.user_id:
@@ -3323,6 +3362,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	if nod != null and is_instance_valid(nod):
 		nod.queue_free()
 	_pemain_jauh.erase(id)
+	_dalam_kapal_jauh.erase(id)
 	var dron = _dron_pemain.get(id, null)
 	if dron != null and is_instance_valid(dron):
 		dron.queue_free()
@@ -3735,6 +3775,7 @@ func _bersihkan_entiti_server_klien() -> void:
 	for id in _pemain_jauh.keys():
 		_buang_pemain_jauh(str(id))
 	_pemain_jauh.clear()
+	_dalam_kapal_jauh.clear()
 	_posisi_sasaran.clear()
 	_state_jauh.clear()
 	_putaran_jauh.clear()

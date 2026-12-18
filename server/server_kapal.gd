@@ -532,6 +532,7 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
 	if pos_pemain.distance_to(pos_kapal) > JARAK_DEKAT_KAPAL:
 		return
+	var jenis_kapal := str(k.get("jenis", ""))
 	k["penunggang"] = id
 	k["input"] = Vector2.ZERO
 	k["input_masa"] = 0.0
@@ -542,6 +543,13 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_kapal()
+	# Siar animasi teleport naik kapal kepada pemandu dan semua pemerhati.
+	_siar_kesan({
+		"type": "kesan", "kesan": "kapal_naik", "id": str(id),
+		"kapal": kid, "jenis": jenis_kapal,
+		"x": pos_pemain.x, "y": pos_pemain.y,
+		"nx": pos_kapal.x, "ny": pos_kapal.y,
+	})
 	if has_method("_hantar_world"):
 		call("_hantar_world")
 
@@ -618,9 +626,15 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
 	var kid := int(_klien[id].get("kapal_id", 0))
+	var berjaya := false
+	var pos_kapal := Vector2.ZERO
+	var pos_keluar := Vector2.ZERO
+	var jenis_kapal := ""
 	if _kapal.has(kid):
 		var k: Dictionary = _kapal[kid]
 		if int(k.get("penunggang", 0)) == id:
+			pos_kapal = Vector2(float(k["x"]), float(k["y"]))
+			jenis_kapal = str(k.get("jenis", ""))
 			k["penunggang"] = 0
 			k["input"] = Vector2.ZERO
 			k["vx"] = 0.0
@@ -629,14 +643,23 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 			k["alat_aktif"] = false
 			k["alat_menyentuh"] = false
 			k["masa_lombong"] = 0.0
-			var pos_keluar := Vector2(float(k["x"]), float(k["y"])) + Vector2(0.0, 26.0)
+			pos_keluar = pos_kapal + Vector2(0.0, 26.0)
 			_klien[id]["pos"] = pos_keluar
 			_klien[id]["pos_dihantar"] = true
 			_kapal_kotor = true
 			_simpan_kapal()
+			berjaya = true
 	_klien[id]["dalam_kapal"] = false
 	_klien[id]["kapal_id"] = 0
 	_hantar_kapal()
+	if berjaya:
+		# Siar animasi teleport keluar kapal kepada pemandu dan semua pemerhati.
+		_siar_kesan({
+			"type": "kesan", "kesan": "kapal_keluar", "id": str(id),
+			"kapal": kid, "jenis": jenis_kapal,
+			"x": pos_kapal.x, "y": pos_kapal.y,
+			"nx": pos_keluar.x, "ny": pos_keluar.y,
+		})
 	if has_method("_hantar_world"):
 		call("_hantar_world")
 

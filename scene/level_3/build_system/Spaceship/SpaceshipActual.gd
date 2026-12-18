@@ -169,6 +169,8 @@ class MenaraRailgun:
 signal simpanan_dikemaskini
 
 const TEKSTUR := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
+## Kesan teleport gate yang sama untuk animasi naik/keluar kapal multiplayer.
+const KESAN_TELEPORT_GATE := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
 ## Sprite kapal rosak: lubang, retak, asap dan api kecil. Digunakan bila HP 0.
 const TEKSTUR_ROSAK := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual_rosak.png")
 const PELURU := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
@@ -1607,6 +1609,8 @@ func _masuk_kapal_server() -> void:
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	if pemain == null or not is_instance_valid(pemain):
 		return
+	var pos_asal: Vector2 = pemain.global_position
+	var pos_kapal: Vector2 = global_position
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	_set_dron_dalam_kapal(true)
@@ -1627,9 +1631,15 @@ func _masuk_kapal_server() -> void:
 	_masa_tembak = 0.0
 	_ikut_pemain()
 	_segarkan_butang()
+	# Animasi teleport gate: hilang di tempat asal, muncul di kapal.
+	_main_kesan_gate_kapal(pos_asal, false)
+	Sfx.mainkan_di("teleport", pos_asal, -5.0)
+	_main_kesan_gate_kapal(pos_kapal, true)
+	Sfx.mainkan_di("teleport", pos_kapal, -10.0, 1.08)
 	Sfx.mainkan("kapal_board", -6.0)
 
 func _keluar_kapal_server() -> void:
+	var pos_kapal_asal: Vector2 = global_position
 	_tutup_panel_inventori()
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
@@ -1659,8 +1669,37 @@ func _keluar_kapal_server() -> void:
 		if _mesin_state != null and is_instance_valid(_mesin_state):
 			_mesin_state.set_process_unhandled_input(true)
 			_mesin_state.set_physics_process(true)
+		if not semasa_respawn:
+			var pos_keluar: Vector2 = pemain.global_position
+			# Animasi teleport gate: hilang di kapal, muncul di luar kapal.
+			_main_kesan_gate_kapal(pos_kapal_asal, false)
+			Sfx.mainkan_di("teleport", pos_kapal_asal, -5.0)
+			_main_kesan_gate_kapal(pos_keluar, true)
+			Sfx.mainkan_di("teleport", pos_keluar, -10.0, 1.08)
+			_kelip_badan_gate(pemain)
 	_segarkan_butang()
 	Sfx.mainkan("kapal_unboard", -6.0)
+
+## Kesan teleport gate untuk naik/keluar kapal multiplayer (semua jenis kapal).
+func _main_kesan_gate_kapal(pada: Vector2, muncul: bool) -> void:
+	var kesan := KESAN_TELEPORT_GATE.new() as Node2D
+	if kesan == null:
+		return
+	kesan.muncul = muncul
+	var induk := get_parent()
+	if induk == null or not is_instance_valid(induk):
+		return
+	induk.add_child(kesan)
+	kesan.global_position = pada
+
+func _kelip_badan_gate(body: Node2D) -> void:
+	if body == null or not is_instance_valid(body):
+		return
+	var asal: Color = body.modulate
+	body.modulate = Color(2.0, 2.0, 2.0, 0.35)
+	var tw := body.create_tween()
+	tw.tween_property(body, "modulate", Color(2.0, 2.0, 2.0, 1.0), 0.12)
+	tw.tween_property(body, "modulate", asal, 0.2)
 
 ## Terapkan snapshot kapal daripada server. Kapal pemilik sendiri guna UI
 ## tempatan; kapal pemain lain hanya cermin visual (meta dari_server).
