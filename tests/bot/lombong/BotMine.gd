@@ -115,11 +115,11 @@ func mine_di_angkasa() -> void:
 		if bot.bot_energy.tenaga() <= bot.TENAGA_KE_CHARGER:
 			bot._log("Tenaga <= 50 semasa mine; balik base untuk rehat/charge.")
 			break
-		var output2m: int = bot._kira_output_steel() + bot._steel_diminta
+		var output2m: int = bot.bot_craft.kira_output_steel() + bot._steel_diminta
 		var need2m := maxi(0, bot.SASARAN_STEEL - output2m)
 		if need2m > 0:
-			var besi2m: int = bot._kira_inventori(bot.ID_BESI)
-			var ais2m: int = bot._kira_inventori(bot.ID_AIS)
+			var besi2m: int = bot.bot_craft.kira_inventori(bot.ID_BESI)
+			var ais2m: int = bot.bot_craft.kira_inventori(bot.ID_AIS)
 			var boleh2m := mini(int(floor(float(besi2m) / float(bot.BESI_PER_STEEL))), int(floor(float(ais2m) / float(bot.AIS_PER_STEEL))))
 			if boleh2m >= need2m:
 				bot._log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, bot.SASARAN_STEEL])
