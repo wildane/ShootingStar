@@ -7,3 +7,13 @@
 - Jangan ubah logik single player melainkan untuk samakan dengan multiplayer.
 - Jangan jalankan ujian headless panjang atau ujian pemerhati. Semakan parse ringan sahaja. Wildan uji sendiri di Xogot.
 - Satu commit dan satu push SSH `origin main` tanpa force selepas siap; `git status --short` kosong. Restart `shootingstar-server.service` dan `shootingstar-bot.service`, sahkan active.
+
+## Arahan general
+- Balas dalam Bahasa Melayu. Mesej commit dalam Bahasa Melayu.
+- Satu commit dan satu push sahaja, di akhir bila kerja siap (kecuali arahan lain untuk sesuatu kerja tertentu). Push SSH ke `origin main`, tanpa force. `git status --short` mesti kosong selepas push. Balasan ringkas: hash commit, apa yang berubah, apa yang perlu dicuba di iPhone.
+- Ujian headless sahaja, tak perlu tangkapan skrin visual; Wildan uji sendiri dalam Xogot pada iPhone.
+- Ujian server guna port 8899 dan salinan JSON dalam `/tmp`. Jangan sentuh state hidup atau data sebenar server.
+- Multiplayer mesti tiru logik singleplayer bulat-bulat (collision, jarak, HP setiap ketukan, drop, masa, kesan). Jangan jalan pintas. Server authoritatif.
+- Jangan ubah logik singleplayer. Pengecualian: Storage multiplayer tak link ke perabot, pemain kena ambil manual ke bag dulu untuk craft.
+- Bot guna input pemain sebenar (WASD, klik), jangan set posisi atau teleport. Jangan ubah logik game, gate atau singleplayer, hanya `tests/bot_pemain_lombong.gd`. Logik bot yang dah berfungsi jangan dikacau. Ikut 3 meteor setiap lawatan, energy 50 ke bawah pergi charger hingga 100, energy 0 duduk sampai 30.
+- Jangan tukar model chat kecuali Wildan minta.
