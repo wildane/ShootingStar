@@ -37,7 +37,6 @@ func jalankan_state() -> String:
 		return "masih_base"
 	var hasil := await mine_di_angkasa()
 	if hasil == "tenaga_rendah" or hasil == "bahan_cukup" or hasil == "mine_selesai":
-		await bot.gate_ke(false)
 		if not bot._di_base():
 			bot._log("Belum masuk base (state=%s pos=(%.0f, %.0f)); cuba lagi" % [
 				bot._nama_state(), bot._pemain.global_position.x, bot._pemain.global_position.y])
@@ -140,6 +139,8 @@ func mine_di_angkasa() -> String:
 	var titik_ronda := [bot.KUNCI_AWAL, Vector2(80.0, -20.0), Vector2(220.0, 40.0), Vector2(144.0, 90.0), bot.KUNCI_AWAL]
 	var ronda_i := 0
 	while dikira < sasaran:
+		if _fasa == "balik_gate":
+			break
 		if bot.tenaga() <= 0.0:
 			bot._log("Tenaga kosong semasa mine; berhenti gerak.")
 			return "tenaga_habis"
