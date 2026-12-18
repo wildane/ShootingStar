@@ -129,6 +129,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		"masa_rehat": 0.0,
 		"menara": [0.0, 0.0],
 		"alat_menyentuh": false,
+		"hasil_terkumpul": 0.0,
 		"warna": "",
 		"warna_alur": "",
 	}
@@ -286,6 +287,33 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + jumlah
 	_kapal_kotor = true
 	return jumlah
+
+## Satu ketukan sah gerudi: pilih drop, kumpul pecahan Harvest Module (sama
+## seperti singleplayer MiningShipActual._beri_hasil), simpan dalam inventori
+## kapal, kemudian siar popup "+jumlah <nama>" kepada klien. Tiada drop = tiada
+## mesej. Pulangkan bilangan item yang benar-benar masuk.
+func _kapal_beri_drop(k: Dictionary, drop: Variant, pos: Vector2, id_objek: int = 0) -> int:
+	if typeof(drop) != TYPE_DICTIONARY or (drop as Dictionary).is_empty():
+		return 0
+	var jumlah := 1
+	var kadar := UpgradeLombongRef.pengganda_harvest(int((k["upgrade"] as Dictionary).get("harvest_module", 0)))
+	if kadar > 1.0001:
+		k["hasil_terkumpul"] = float(k.get("hasil_terkumpul", 0.0)) + kadar
+		jumlah = int(floor(float(k["hasil_terkumpul"]) + 0.0001))
+		k["hasil_terkumpul"] = maxf(0.0, float(k["hasil_terkumpul"]) - float(jumlah))
+	if jumlah <= 0:
+		_kapal_kotor = true
+		return 0
+	var banyak := _kapal_simpan_tambah(k, drop, jumlah)
+	if banyak <= 0:
+		return 0
+	_kapal_kotor = true
+	_siar_kesan({
+		"type": "drop", "item": drop, "jumlah": banyak,
+		"id": id_objek, "x": pos.x, "y": pos.y,
+		"kapal": int(k["id"]),
+	})
+	return banyak
 
 func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
 	if jumlah <= 0:
@@ -1041,8 +1069,7 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 		elif sasaran.has_method("harvest"):
 			sasaran.call("harvest")
 		var drop_mayat = call("_pilih_drop_server", sasaran)
-		if typeof(drop_mayat) == TYPE_DICTIONARY and not drop_mayat.is_empty():
-			_kapal_simpan_tambah(k, drop_mayat, 1)
+		_kapal_beri_drop(k, drop_mayat, sasaran.global_position, int(sasaran.get_meta("id_net", 0)))
 		_kapal_kotor = true
 		_siar_kesan({"type": "kesan", "kesan": "kapal_lombong", "x": sasaran.global_position.x,
 			"y": sasaran.global_position.y, "kapal": int(k["id"])})
@@ -1089,8 +1116,7 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 		sasaran.call("_kemas_kini_keretakan")
 	if sasaran.has_method("_kilat"):
 		sasaran.call("_kilat")
-	if typeof(drop) == TYPE_DICTIONARY and not drop.is_empty():
-		_kapal_simpan_tambah(k, drop, 1)
+	_kapal_beri_drop(k, drop, sasaran.global_position, int(sasaran.get_meta("id_net", 0)))
 	_kapal_kotor = true
 	_siar_kesan({"type": "kesan", "kesan": "lombong", "id": int(sasaran.get_meta("id_net", 0))})
 	_siar_kesan({"type": "kesan", "kesan": "kapal_lombong", "x": sasaran.global_position.x,

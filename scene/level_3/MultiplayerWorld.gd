@@ -1250,8 +1250,14 @@ func _on_kapal_update(data: Dictionary) -> void:
 			induk.add_child(kapal)
 			kapal.global_position = Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 			_kapal_server[id] = kapal
+		var paksa_snap := _dalam_snap_entiti() or bool(item.get("snap", false))
+		if paksa_snap or not kapal.has_meta("id_server_snap_done"):
+			kapal.set_meta("snap_kapal", true)
+			kapal.set_meta("id_server_snap_done", true)
 		if kapal.has_method("pakai_state_kapal_server"):
 			kapal.call("pakai_state_kapal_server", item)
+		if kapal.has_meta("snap_kapal"):
+			kapal.remove_meta("snap_kapal")
 	for id in _kapal_server.keys():
 		if not wujud.has(id):
 			var lama = _kapal_server[id]
@@ -3248,12 +3254,15 @@ func _on_drop_update(data: Dictionary) -> void:
 		return
 	var kapal := _kapal_lombong_dipandu()
 	if kapal != null and not bool(data.get("dari_mob", false)):
-		# Mining Ship tempatan: inventori kapal masih tempatan.
-		var masuk: int = int(kapal.call("tambah_simpanan", {
-			"id": id_item, "nama": nama, "ikon": ikon_tex, "scene_path": scene_path,
-		}, 1))
-		if masuk <= 0:
-			return
+		# Mining Ship authoritatif server: item sudah disimpan dalam inventori
+		# kapal di server dan snapshot "kapal" yang mengemas kini simpanan.
+		# Jangan tambah dua kali di klien; popup "+1" tetap dipaparkan.
+		if not kapal.has_meta("id_server"):
+			var masuk: int = int(kapal.call("tambah_simpanan", {
+				"id": id_item, "nama": nama, "ikon": ikon_tex, "scene_path": scene_path,
+			}, 1))
+			if masuk <= 0:
+				return
 	# Beg pemain: server sudah tambah ke inventori ikut email dan hantar mesej
 	# "inventori"; _on_inventori_update yang isi beg (jangan tambah dua kali).
 	var id_met := str(int(data.get("id", 0)))

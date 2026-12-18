@@ -1044,8 +1044,13 @@ func _togol_railgun() -> void:
 func _process(_delta: float) -> void:
 	# Kapal cermin pemain jauh: tiada UI, tiada semakan pemain tempatan.
 	if get_meta("dari_server", false):
+		if has_meta("id_server") and _mp_klien():
+			_kemas_kini_gerakan_kapal_server(_delta)
 		_kemas_kini_status()
 		return
+	# Kapal sendiri dalam multiplayer: gerakan dilicin ikut snapshot server.
+	if _kapal_mp_server():
+		_kemas_kini_gerakan_kapal_server(_delta)
 	# Cheat HP+EN: kekalkan HP dan tenaga kapal penuh setiap frame, termasuk
 	# selepas kapal rosak atau selepas ia dibaiki.
 	if _cheat_penuh:
@@ -1390,6 +1395,29 @@ func _id_server_kapal() -> int:
 var _masa_input_kapal: float = 0.0
 var _input_terakhir_kapal: Vector2 = Vector2.ZERO
 var _tanda_simpanan_server: String = ""
+## Sasaran gerakan daripada snapshot kapal server (20 Hz). Posisi dan putaran
+## dilicin setiap bingkai supaya kapal tidak tersentak antara snapshot.
+var _sasaran_pos_server: Vector2 = Vector2.ZERO
+var _sasaran_rot_server: float = 0.0
+var _ada_sasaran_server: bool = false
+## Jarak lompat sasaran yang terus di-snap, bukan dilicin (px).
+const JARAK_SNAP_SASARAN_KAPAL: float = 80.0
+## Kadar licin (1/saat). 20 Hz snapshot + kadar ini beri gerak licin dengan
+## lag kecil (~50 ms) dan tiada hanyut bila snapshot berhenti.
+const KADAR_LICIN_KAPAL: float = 18.0
+
+## Licinkan posisi dan putaran kapal MP ke arah sasaran snapshot server.
+## Tiada ekstrapolasi: kapal berhenti tepat pada sasaran terakhir bila
+## sambungan berhenti, jadi tiada hanyut. Logik singleplayer tidak terjejas.
+func _kemas_kini_gerakan_kapal_server(delta: float) -> void:
+	if not _ada_sasaran_server:
+		return
+	if global_position.distance_to(_sasaran_pos_server) > JARAK_SNAP_SASARAN_KAPAL:
+		global_position = _sasaran_pos_server
+	else:
+		global_position = global_position.lerp(_sasaran_pos_server, minf(1.0, KADAR_LICIN_KAPAL * delta))
+	if _badan != null and is_instance_valid(_badan):
+		_badan.rotation = lerp_angle(_badan.rotation, _sasaran_rot_server, minf(1.0, KADAR_LICIN_KAPAL * delta))
 
 func _hantar_input_kapal(arah: Vector2) -> void:
 	_masa_input_kapal -= get_physics_process_delta_time()
@@ -1508,9 +1536,19 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var id_srv := int(d.get("id", _id_server_kapal()))
 	if id_srv > 0:
 		set_meta("id_server", id_srv)
-	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
-	if _badan != null and is_instance_valid(_badan):
-		_badan.rotation = float(d.get("rot", _badan.rotation))
+	# Posisi dan putaran disimpan sebagai sasaran dan dilicin setiap bingkai.
+	# Snap terus bila diminta (join/reconnect) atau sasaran melompat jauh.
+	var pos_srv := Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
+	var rot_srv := float(d.get("rot", _badan.rotation if _badan != null else 0.0))
+	var snap := bool(get_meta("snap_kapal", false)) or not _ada_sasaran_server \
+		or global_position.distance_to(pos_srv) > JARAK_SNAP_SASARAN_KAPAL
+	if snap:
+		global_position = pos_srv
+		if _badan != null and is_instance_valid(_badan):
+			_badan.rotation = rot_srv
+	_sasaran_pos_server = pos_srv
+	_sasaran_rot_server = rot_srv
+	_ada_sasaran_server = true
 	hp = float(d.get("hp", hp))
 	hp_maks = float(d.get("hp_maks", hp_maks))
 	tenaga = float(d.get("tenaga", tenaga))
