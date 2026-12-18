@@ -133,8 +133,8 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 	var mentah_up = d.get("upgrade", {})
 	if typeof(mentah_up) == TYPE_DICTIONARY:
 		for k in mentah_up.keys():
-			# Sama seperti singleplayer: level upgrade dihadkan 0..10.
-			upgrade[str(k)] = clampi(int(mentah_up[k]), 0, UpgradeLombongRef.LEVEL_MAKS)
+			# Sama seperti singleplayer: ikut had id (Reinforced Drill sekali).
+			upgrade[str(k)] = UpgradeLombongRef.hadkan_level(str(k), int(mentah_up[k]))
 	var pemilik := ""
 	var mentah_pemilik = d.get("pemilik", "")
 	if typeof(mentah_pemilik) == TYPE_STRING:
@@ -182,6 +182,7 @@ func _muat_kapal() -> void:
 	_kapal_id_seterusnya = 1
 	var ada_penunggang_basi := false
 	var ada_scrap_terbuang := false
+	var ada_upgrade_dibersihkan := false
 	if not FileAccess.file_exists(FAIL_KAPAL):
 		return
 	var f := FileAccess.open(FAIL_KAPAL, FileAccess.READ)
@@ -202,6 +203,13 @@ func _muat_kapal() -> void:
 		if id <= 0:
 			continue
 		var kapal := _kapal_norm(d, id)
+		# Data lama dengan level Reinforced Drill > 1 dibersihkan kepada Level 1.
+		var mentah_up = d.get("upgrade", {})
+		if typeof(mentah_up) == TYPE_DICTIONARY:
+			var up_bersih: Dictionary = kapal.get("upgrade", {})
+			for k_up in mentah_up.keys():
+				if int(mentah_up[k_up]) != int(up_bersih.get(str(k_up), 0)):
+					ada_upgrade_dibersihkan = true
 		# Kapal yang sudah mula/menamatkan scrap tidak boleh hidup balik selepas
 		# server restart; buang dari fail terus.
 		if bool(kapal.get("scrap", false)):
@@ -216,7 +224,7 @@ func _muat_kapal() -> void:
 		_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, id + 1)
 		_kapal_nod_buat(id, Vector2(float(kapal["x"]), float(kapal["y"])))
 	_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, int(data.get("id_seterusnya", 1)))
-	if ada_penunggang_basi or ada_scrap_terbuang:
+	if ada_penunggang_basi or ada_scrap_terbuang or ada_upgrade_dibersihkan:
 		_kapal_kotor = true
 		_simpan_kapal()
 	print("[Server] %d kapal dimuatkan" % _kapal.size())
@@ -894,8 +902,9 @@ func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	var up := str(data.get("upgrade", ""))
 	if not ["gerudi", "efisien_tenaga", "reinforced_hull", "harvest_module", "power_drill"].has(up):
 		return
-	var arus := int((k["upgrade"] as Dictionary).get(up, 0))
-	if arus >= 10:
+	var arus := UpgradeLombongRef.hadkan_level(up, int((k["upgrade"] as Dictionary).get(up, 0)))
+	(k["upgrade"] as Dictionary)[up] = arus
+	if arus >= UpgradeLombongRef.level_maks(up):
 		return
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
 	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
@@ -1515,9 +1524,9 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 	if sasaran.is_in_group("enemy") or sasaran.is_in_group("Raider") or sasaran.is_in_group("Lebah"):
 		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
 			return
-		var lvl := int((k["upgrade"] as Dictionary).get("gerudi", 0))
-		var bonus := maxi(0, lvl - 1)
-		var damage: float = float(KEROSAKAN_MOB + bonus + UpgradeLombongRef.bonus_power_drill(int((k["upgrade"] as Dictionary).get("power_drill", 0))))
+		var lvl := UpgradeLombongRef.hadkan_level("gerudi", int((k["upgrade"] as Dictionary).get("gerudi", 0)))
+		var lvl_power := UpgradeLombongRef.hadkan_level("power_drill", int((k["upgrade"] as Dictionary).get("power_drill", 0)))
+		var damage: float = float(UpgradeLombongRef.damage_gerudi(lvl, lvl_power))
 		# Sama dengan had dalam _lombong_musuh: nilai yang dipapar mesti sama
 		# dengan damage yang benar-benar dikenakan pada mob.
 		damage = clampf(damage, 1.0, 20.0)

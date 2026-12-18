@@ -178,7 +178,8 @@ func _buat_kapal(pos: Vector2) -> Node2D:
 
 
 func _naik_ke(kapal: Node2D, id: String, target: int) -> void:
-	while int(kapal.call("level_upgrade", id)) < target:
+	while int(kapal.call("level_upgrade", id)) < target \
+			and int(kapal.call("level_upgrade", id)) < UL.level_maks(id):
 		kapal.call("naik_level_upgrade", id)
 
 
@@ -414,7 +415,7 @@ func _jalan() -> void:
 			and ikon.texture.resource_path == IKON[i] \
 			and teks != null and teks.text.length() > 20 \
 			and teks_level != null and teks_level.text.contains("Current") \
-			and teks_level.text.contains("Next (Lv 1/10)") \
+			and teks_level.text.contains("Next (Lv 1/%d)" % UL.level_maks(ID[i])) \
 			and not (popup is PanelContainer) and not (popup is Panel) \
 			and not _ada_nod_kotak(popup) and not popup.has_theme_stylebox_override("panel") \
 			and latar != null and latar.color.a >= 0.999 \
@@ -499,8 +500,9 @@ func _jalan() -> void:
 		await get_tree().process_frame
 		var label_level: Label = kad["level"]
 		var status: Label = kad["status"]
-		_semak(label_level != null and label_level.text == "Lv 0/10",
-			"c2%d: kad %s tunjuk Lv 0/10 sebelum dibeli" % [i + 1, NAMA[i]])
+		var maks_i: int = UL.level_maks(ID[i])
+		_semak(label_level != null and label_level.text == "Lv 0/%d" % maks_i,
+			"c2%d: kad %s tunjuk Lv 0/%d sebelum dibeli" % [i + 1, NAMA[i], maks_i])
 		_set_bahan(KOS_L1[i][0], KOS_L1[i][1], KOS_L1[i][2])
 		kilang.call("_segarkan_menu")
 		await get_tree().process_frame
@@ -515,7 +517,7 @@ func _jalan() -> void:
 		var p_level: Label = _cari_nod(popup_sah, "LevelPengesahan") as Label
 		var p_kos: Label = _cari_nod(popup_sah, "KosPengesahan") as Label
 		var p_latar: ColorRect = _cari_nod(popup_sah, "LatarPopupPengesahan") as ColorRect
-		var sah_teks: String = "Lv 0/10 \u2192 Lv 1/10"
+		var sah_teks: String = "Lv 0/%d \u2192 Lv 1/%d" % [maks_i, maks_i]
 		var kos_teks_ok: bool = p_kos != null \
 			and p_kos.text.contains("Materials to deduct") \
 			and p_kos.text.contains("Steel x %d" % KOS_L1[i][0]) \
@@ -560,40 +562,39 @@ func _jalan() -> void:
 		btn_sah.pressed.emit()
 		await get_tree().process_frame
 		await get_tree().process_frame
-		_semak(int(kapal.call("level_upgrade", ID[i])) == 1 and label_level.text == "Lv 1/10" \
-			and status.text == "Upgraded" and butang.disabled and not popup_sah.visible \
+		var status_jangka: String = "Max Level" if i == 0 else "Upgraded"
+		_semak(int(kapal.call("level_upgrade", ID[i])) == 1 and label_level.text == "Lv 1/%d" % maks_i \
+			and status.text == status_jangka and butang.disabled and not popup_sah.visible \
 			and inv.bilangan_item("item_0009") == 0 \
 			and (kad_list[i]["panel"] as Control).visible and kepala.visible,
-			"c4%d: sahkan Upgrade %s -> bahan ditolak, Level 1 (Lv 1/10), status Upgraded, butang mati"
-			% [i + 1, NAMA[i]])
-		# Kos Level 2 mesti lebih tinggi dan sepadan dengan jadual.
+			"c4%d: sahkan Upgrade %s -> bahan ditolak, Level 1 (Lv 1/%d), status %s, butang mati"
+			% [i + 1, NAMA[i], maks_i, status_jangka])
+		# Kos Level 2 mesti lebih tinggi dan sepadan dengan jadual (kecuali
+		# Reinforced Drill yang hanya sekali).
 		_set_bahan(999, 999, 999)
 		kilang.call("_segarkan_menu")
 		await get_tree().process_frame
 		var peta2: Dictionary = _peta_kos(kad)
-		var kos2_ok: bool = peta2 == _peta_dari_tiga(KOS_L2[i])
-		for nama_b in peta2.keys():
-			if int(peta2[nama_b]) <= int(KOS_L1[i][["Steel", "Raw Silica", "Meteorite Ice"].find(nama_b)]):
-				kos2_ok = false
-		_semak(kos2_ok and status.text == "Ready" and not butang.disabled \
-			and butang.text == "Upgrade",
-			"c5%d: selepas Level 1, %s papar kos Level 2 yang lebih tinggi dan butang Upgrade aktif"
-			% [i + 1, NAMA[i]])
-		# Reinforced Drill: beli Level 2 untuk ujian level dalam popup/simpanan.
 		if i == 0:
-			_set_bahan(KOS_L2[i][0], KOS_L2[i][1], KOS_L2[i][2])
-			kilang.call("_segarkan_menu")
-			await get_tree().process_frame
+			_semak(peta2.is_empty() and status.text == "Max Level" and butang.disabled \
+				and butang.text == "Upgrade",
+				"c5%d: Reinforced Drill Lv 1/1 -> tiada kos lagi, status Max Level, butang mati" % [i + 1])
 			butang.pressed.emit()
 			await get_tree().process_frame
-			_semak(popup_sah.visible and p_level != null and p_level.text == "Lv 1/10 \u2192 Lv 2/10",
-				"c6: tekan Upgrade Level 2 -> popup pengesahan tunjuk Lv 1/10 \u2192 Lv 2/10")
-			btn_sah.pressed.emit()
-			await get_tree().process_frame
-			await get_tree().process_frame
-			_semak(int(kapal.call("level_upgrade", "gerudi")) == 2 \
-				and label_level.text == "Lv 2/10",
-				"c6b: sahkan Level 2 Reinforced Drill -> Lv 2/10")
+			kapal.call("naik_level_upgrade", "gerudi")
+			kapal.call("naik_level_upgrade", "gerudi")
+			_semak(int(kapal.call("level_upgrade", "gerudi")) == 1 and label_level.text == "Lv 1/1" \
+				and inv.bilangan_item("item_0009") == 999 and not popup_sah.visible,
+				"c6: cubaan upgrade Reinforced Drill lagi ditolak tanpa tolak bahan atau ubah level")
+		else:
+			var kos2_ok: bool = peta2 == _peta_dari_tiga(KOS_L2[i])
+			for nama_b in peta2.keys():
+				if int(peta2[nama_b]) <= int(KOS_L1[i][["Steel", "Raw Silica", "Meteorite Ice"].find(nama_b)]):
+					kos2_ok = false
+			_semak(kos2_ok and status.text == "Ready" and not butang.disabled \
+				and butang.text == "Upgrade",
+				"c5%d: selepas Level 1, %s papar kos Level 2 yang lebih tinggi dan butang Upgrade aktif"
+				% [i + 1, NAMA[i]])
 		_set_bahan(0, 0, 0)
 		kilang.call("_segarkan_menu")
 		await get_tree().process_frame
@@ -659,7 +660,8 @@ func _jalan() -> void:
 		"d3: Harvest Module 4 ketukan -> tanpa=%d, Lv1=%d, Lv5=%d, Lv10=%d drop"
 		% [tanpa_h, h_lv1, h_lv5, h_lv10])
 
-	# Damage gerudi: Lv1 gerudi=3, Lv1 power=5, Lv5+Lv5=17, Lv10+Lv10=32.
+	# Damage gerudi: Lv1 gerudi=3, Lv1 power=5, Power Lv5=13, Power Lv10=23;
+	# level gerudi kekal 1 walaupun diminta naik lebih.
 	_naik_ke(uji, "gerudi", 1)
 	uji.call("naik_level_upgrade", "gerudi") # pastikan tidak melebihi; uji hanya level
 	var uji_dmg: Node2D = _buat_kapal(Vector2(3500.0, 0.0))
@@ -674,8 +676,9 @@ func _jalan() -> void:
 	_naik_ke(uji_dmg, "gerudi", 10)
 	_naik_ke(uji_dmg, "power_drill", 10)
 	var dm10: int = int(uji_dmg.call("_kerosakan_mob_berkesan"))
-	_semak(dm1 == 3 and dm_p1 == 5 and dm5 == 17 and dm10 == 32,
-		"d4: damage gerudi Lv1=%d, Power Lv1=%d, Lv5+Lv5=%d, Lv10+Lv10=%d"
+	_semak(dm1 == 3 and dm_p1 == 5 and dm5 == 13 and dm10 == 23 \
+			and int(uji_dmg.call("level_upgrade", "gerudi")) == 1,
+		"d4: damage gerudi Lv1=%d, Power Lv1=%d, Power Lv5=%d, Power Lv10=%d (gerudi kekal Lv1)"
 		% [dm1, dm_p1, dm5, dm10])
 
 	# Damage sebenar pada husk (Lv5+Lv5 tolak 17) dan AOE Level 10 kena semua
@@ -708,9 +711,9 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	_lombong(uji_dmg, 0.6)
-	_semak(hp5 == 83 and int(husk_a.get("hp")) == 68 \
-		and int(husk_b.get("hp")) == 68 and _hp_mob(lebah) == 68,
-		"d5: husk Lv5+Lv5 100->%d; AOE Lv10 100->%d/%d dan lebah neutral 100->%d"
+	_semak(hp5 == 87 and int(husk_a.get("hp")) == 77 \
+		and int(husk_b.get("hp")) == 77 and _hp_mob(lebah) == 77,
+		"d5: husk gerudi+Power Lv5 100->%d; AOE Power Lv10 100->%d/%d dan lebah neutral 100->%d"
 		% [hp5, int(husk_a.get("hp")), int(husk_b.get("hp")), _hp_mob(lebah)])
 	husk_a.global_position = Vector2(900.0, 900.0)
 	husk_b.global_position = Vector2(900.0, 900.0)
@@ -748,10 +751,10 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	var popup_e: Control = kilang.get("_popup_upgrade")
 	var teks_lvl_e: Label = _cari_nod(popup_e, "TeksLevelPopup") as Label
-	_semak(teks_lvl_e != null and teks_lvl_e.text.contains("Current (Lv 2/10)") \
-		and teks_lvl_e.text.contains("Next (Lv 3/10)") \
+	_semak(teks_lvl_e != null and teks_lvl_e.text.contains("Current (Lv 1/1)") \
+		and teks_lvl_e.text.contains("Next: maximum level reached") \
 		and teks_lvl_e.text.contains("damage every 0.5"),
-		"e1: popup Reinforced Drill Lv2 tunjuk kesan semasa dan Lv3 seterusnya")
+		"e1: popup Reinforced Drill Lv1/1 tunjuk kesan dan maksimum dicapai")
 	(kilang.get("_butang_tutup_popup") as Button).pressed.emit()
 	await get_tree().process_frame
 
@@ -778,9 +781,9 @@ func _jalan() -> void:
 	kilang.call("_segarkan_menu")
 	await get_tree().process_frame
 	_semak((kilang.get("_bekas_upgrade") as Control).visible \
-		and (kad_list[0]["level"] as Label).text == "Lv 2/10" \
+		and (kad_list[0]["level"] as Label).text == "Lv 1/1" \
 		and (kad_list[1]["level"] as Label).text == "Lv 1/10",
-		"e3: kapal masuk semula -> kad Upgrade kembali dengan level Lv 2/10 dan Lv 1/10")
+		"e3: kapal masuk semula -> kad Upgrade kembali dengan level Lv 1/1 dan Lv 1/10")
 
 	var data_simpan: Dictionary = kapal.get_node("SaveComponent").get_data()
 	var simpan_level_ok: bool = true
@@ -798,8 +801,8 @@ func _jalan() -> void:
 			dimuat_ok = false
 	_semak(dimuat_ok and absf(float(kapal_simpan.get("hp_maks")) - 75.0) <= 0.01 \
 		and absf(float(kapal_simpan.call("_kos_tenaga_gerak")) - 2.0) <= 0.001 \
-		and int(kapal_simpan.call("_kerosakan_mob_berkesan")) == 6,
-		"e5: kapal dimuat semula kekal level dan kesan (HP 75, tenaga 2.0, damage 6)")
+		and int(kapal_simpan.call("_kerosakan_mob_berkesan")) == 5,
+		"e5: kapal dimuat semula kekal level dan kesan (HP 75, tenaga 2.0, damage 5)")
 	kapal_simpan.call("take_damage", 999.0)
 	await get_tree().process_frame
 	var hilang_semua: bool = true
@@ -829,18 +832,18 @@ func _jalan() -> void:
 			kos_tersembunyi = false
 	butang.pressed.emit()
 	await get_tree().process_frame
-	_semak((kad0["level"] as Label).text == "Lv 10/10" \
+	_semak((kad0["level"] as Label).text == "Lv 1/1" \
 		and (kad0["status"] as Label).text == "Max Level" \
 		and butang.disabled and butang.text == "Upgrade" and kos_tersembunyi \
 		and not popup_sah.visible,
-		"e7: Level 10 -> kad Lv 10/10, status Max Level, tiada kos lagi, butang mati dan tiada popup")
+		"e7: Reinforced Drill Lv1/1 -> kad Lv 1/1, status Max Level, tiada kos lagi, butang mati dan tiada popup")
 	_klik_kad(panel0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var teks_lvl_max: Label = _cari_nod(kilang.get("_popup_upgrade"), "TeksLevelPopup") as Label
-	_semak(teks_lvl_max != null and teks_lvl_max.text.contains("Current (Lv 10/10)") \
+	_semak(teks_lvl_max != null and teks_lvl_max.text.contains("Current (Lv 1/1)") \
 		and teks_lvl_max.text.contains("Next: maximum level reached"),
-		"e8: popup Level 10 tunjuk kesan Lv 10/10 dan maksimum dicapai")
+		"e8: popup Reinforced Drill tunjuk kesan Lv 1/1 dan maksimum dicapai")
 	(kilang.get("_butang_tutup_popup") as Button).pressed.emit()
 	await get_tree().process_frame
 

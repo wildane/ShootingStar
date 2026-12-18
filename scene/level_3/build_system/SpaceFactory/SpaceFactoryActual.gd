@@ -897,7 +897,7 @@ func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 		if lajur.size() > 1:
 			var label_level := Label.new()
 			label_level.name = "LabelLevel"
-			label_level.text = "Lv 0/%d" % UpgradeLombong.LEVEL_MAKS
+			label_level.text = "Lv 0/%d" % UpgradeLombong.level_maks(str(up["id"]))
 			label_level.add_theme_font_size_override("font_size", 8)
 			label_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			label_level.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1305,7 +1305,7 @@ func _kesan_upgrade(id: String, level: int, levels: Dictionary) -> String:
 ## Teks popup: kesan pada level semasa dan kesan pada level seterusnya.
 func _teks_level_upgrade(id: String, levels: Dictionary) -> String:
 	var arus: int = int(levels.get(id, 0))
-	var maks: int = UpgradeLombong.LEVEL_MAKS
+	var maks: int = UpgradeLombong.level_maks(id)
 	if arus >= maks:
 		return "Current (Lv %d/%d): %s.\nNext: maximum level reached." \
 			% [arus, maks, _kesan_upgrade(id, arus, levels)]
@@ -1382,7 +1382,7 @@ func _minta_pengesahan_upgrade() -> void:
 	var up: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
 	var id_up: String = str(up["id"])
 	var level_arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
-	if level_arus >= UpgradeLombong.LEVEL_MAKS:
+	if level_arus >= UpgradeLombong.level_maks(id_up):
 		_segarkan_menu()
 		return
 	var kos: Array = UpgradeLombong.kos_untuk_naik(id_up, level_arus)
@@ -1400,8 +1400,9 @@ func _buka_popup_pengesahan_upgrade(up: Dictionary, level_arus: int, kos: Array)
 	if _pengesahan_tajuk != null:
 		_pengesahan_tajuk.text = str(up["nama"])
 	if _pengesahan_level != null:
+		var maks_up: int = UpgradeLombong.level_maks(str(up["id"]))
 		_pengesahan_level.text = "Lv %d/%d \u2192 Lv %d/%d" % [level_arus,
-			UpgradeLombong.LEVEL_MAKS, level_arus + 1, UpgradeLombong.LEVEL_MAKS]
+			maks_up, level_arus + 1, maks_up]
 	if _pengesahan_kos != null:
 		var baris: Array[String] = ["Materials to deduct:"]
 		for data in kos:
@@ -1914,6 +1915,7 @@ func _segarkan_menu() -> void:
 			var kad_u: Dictionary = _kad_upgrade_senarai[i]
 			var up: Dictionary = UPGRADE[i]
 			var id_up: String = str(up["id"])
+			var maks_up: int = UpgradeLombong.level_maks(id_up)
 			var level: int = int(levels.get(id_up, 0))
 			var ikon_u: TextureRect = kad_u.get("ikon")
 			if ikon_u != null:
@@ -1926,7 +1928,7 @@ func _segarkan_menu() -> void:
 					Color(1.0, 1.0, 1.0, 1.0) if i == _indeks_upgrade else Color(1.0, 1.0, 1.0, 0.55))
 			var label_level: Label = kad_u.get("level")
 			if label_level != null:
-				label_level.text = "Lv %d/%d" % [level, UpgradeLombong.LEVEL_MAKS]
+				label_level.text = "Lv %d/%d" % [level, maks_up]
 			var kos_naik: Array = UpgradeLombong.kos_untuk_naik(id_up, level)
 			var peta_u: Dictionary = {}
 			for data_u in kos_naik:
@@ -1948,7 +1950,7 @@ func _segarkan_menu() -> void:
 					kurang_kad.append("%d %s" % [perlu_u - ada_u, str(baris["nama"])])
 			var status_u: Label = kad_u.get("status")
 			if status_u != null:
-				if level >= UpgradeLombong.LEVEL_MAKS:
+				if level >= maks_up:
 					status_u.text = "Max Level"
 					status_u.tooltip_text = "%s is at maximum level." % str(up["nama"])
 					status_u.add_theme_color_override("font_color", WARNA_MAKLUMAT)
@@ -1963,7 +1965,7 @@ func _segarkan_menu() -> void:
 						status_u.add_theme_color_override("font_color", WARNA_KURANG)
 				else:
 					status_u.text = "Ready"
-					status_u.tooltip_text = "Tap Upgrade to reach Lv %d." % mini(level + 1, UpgradeLombong.LEVEL_MAKS)
+					status_u.tooltip_text = "Tap Upgrade to reach Lv %d." % mini(level + 1, maks_up)
 					status_u.add_theme_color_override("font_color", WARNA_CUKUP)
 			if i == _indeks_upgrade:
 				kurang_upgrade = kurang_kad
@@ -1989,14 +1991,15 @@ func _segarkan_menu() -> void:
 		else:
 			_butang_craft.tooltip_text = ""
 	elif _tab_semasa == 2:
+		var maks_pilih: int = UpgradeLombong.level_maks(str(up_pilih["id"]))
 		var boleh_u: bool = _kapal_upgrade != null \
-				and level_pilih < UpgradeLombong.LEVEL_MAKS \
+				and level_pilih < maks_pilih \
 				and kurang_upgrade.is_empty() and not (_membina or _hologram_aktif)
 		_butang_craft.disabled = not boleh_u
 		_butang_craft.text = "Upgrade"
 		if _kapal_upgrade == null:
 			_butang_craft.tooltip_text = "Place a Mining Ship inside the factory."
-		elif level_pilih >= UpgradeLombong.LEVEL_MAKS:
+		elif level_pilih >= maks_pilih:
 			_butang_craft.tooltip_text = "%s is at maximum level." % str(up_pilih["nama"])
 		elif not kurang_upgrade.is_empty():
 			_butang_craft.tooltip_text = "Not enough materials"
@@ -2077,7 +2080,7 @@ func _on_upgrade() -> void:
 	var up: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
 	var id_up: String = str(up["id"])
 	var level_arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
-	if level_arus >= UpgradeLombong.LEVEL_MAKS:
+	if level_arus >= UpgradeLombong.level_maks(id_up):
 		_segarkan_menu()
 		return
 	var kos: Array = UpgradeLombong.kos_untuk_naik(id_up, level_arus)

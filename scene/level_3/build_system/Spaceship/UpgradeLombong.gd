@@ -2,10 +2,12 @@ extends RefCounted
 
 ## Peraturan bersama upgrade Mining Ship: level 1 hingga 10, kos bahan yang naik
 ## ikut level, dan formula kesan setiap level. Dipakai oleh SpaceFactory (kad,
-## popup, potongan bahan) dan MiningShipActual (kesan dalam permainan), jadi
-## nilai yang ditunjuk dan nilai sebenar sentiasa sama.
+## popup, potongan bahan), MiningShipActual (kesan dalam permainan) dan server
+## multiplayer, jadi nilai yang ditunjuk dan nilai sebenar sentiasa sama.
+## Reinforced Drill (gerudi) hanya boleh dibeli SEKALI (Level 1 sahaja).
 
 const LEVEL_MAKS: int = 10
+const LEVEL_MAKS_GERUDI: int = 1
 const ID: Array[String] = ["gerudi", "efisien_tenaga", "reinforced_hull",
 	"harvest_module", "power_drill"]
 
@@ -46,10 +48,22 @@ const KOS_ASAS: Dictionary = {
 }
 
 
-## Kos bahan untuk mencapai `level` (1..10). Harga naik ikut level.
+## Had level bagi satu id upgrade: Reinforced Drill sekali sahaja, lain-lain 10.
+static func level_maks(id: String) -> int:
+	if id == "gerudi":
+		return LEVEL_MAKS_GERUDI
+	return LEVEL_MAKS
+
+
+## Hadkan nilai level simpanan/server kepada had id itu (0..level_maks).
+static func hadkan_level(id: String, level: int) -> int:
+	return clampi(level, 0, level_maks(id))
+
+
+## Kos bahan untuk mencapai `level` (1..had id). Harga naik ikut level.
 static func kos_level(id: String, level: int) -> Array:
 	var hasil: Array = []
-	if level < 1 or level > LEVEL_MAKS:
+	if level < 1 or level > level_maks(id):
 		return hasil
 	var asas: Array = KOS_ASAS.get(id, [])
 	var kadar: float = 1.0 + 0.5 * float(level - 1)
@@ -61,9 +75,9 @@ static func kos_level(id: String, level: int) -> Array:
 
 
 ## Kos untuk naik dari `level_semasa` ke level seterusnya. Kosong bila sudah
-## Level 10 (tiada level lagi).
+## mencapai had id itu (Reinforced Drill Lv1, lain-lain Level 10).
 static func kos_untuk_naik(id: String, level_semasa: int) -> Array:
-	if level_semasa >= LEVEL_MAKS:
+	if level_semasa >= level_maks(id):
 		return []
 	return kos_level(id, level_semasa + 1)
 
@@ -103,11 +117,8 @@ static func bonus_power_drill(level: int) -> int:
 	return 2 * maxi(level, 0)
 
 
-## Damage gerudi kepada mob setiap ketukan. Asas 3 damage (Reinforced Drill
-## Lv1). Setiap level Reinforced Drill selepas Lv1 tambah +1 damage, dan
-## Power Drill tambah +2 damage setiap level.
-static func damage_gerudi(level_gerudi: int, level_power: int) -> int:
-	var bonus_gerudi: int = 0
-	if level_gerudi > 1:
-		bonus_gerudi = level_gerudi - 1
-	return 3 + bonus_gerudi + bonus_power_drill(level_power)
+## Damage gerudi kepada mob setiap ketukan. Reinforced Drill sekali (Lv1)
+## memberi 3 damage asas; Power Drill menambah +2 damage setiap level.
+## Formula lama yang menambah damage ikut level Reinforced Drill dibuang.
+static func damage_gerudi(_level_gerudi: int, level_power: int) -> int:
+	return 3 + bonus_power_drill(clampi(level_power, 0, LEVEL_MAKS))

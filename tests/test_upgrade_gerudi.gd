@@ -275,8 +275,8 @@ func _jalan() -> void:
 	_semak(inv.bilangan_item("item_0009") == 0 and inv.bilangan_item("item_0003") == 0
 		and inv.bilangan_item("item_0002") == 0,
 		"u14: bahan upgrade ditolak (Steel 0, Raw Silica 0, Ice 0)")
-	_semak(status_u.text == "Upgraded" and butang.disabled and panel_u.visible,
-		"u15: kad tunjuk status Upgraded dan butang Upgrade mati")
+	_semak(status_u.text == "Max Level" and butang.disabled and panel_u.visible,
+		"u15: kad tunjuk status Max Level dan butang Upgrade mati")
 	var gerudi: Node2D = lombong.get("_gerudi")
 	_semak(gerudi != null and _merah(gerudi.get("warna")) and _merah(gerudi.get("warna_alur")),
 		"u16: glow V dan alur gerudi bertukar merah (%s, %s)"
@@ -300,8 +300,8 @@ func _jalan() -> void:
 	kilang.call("_segarkan_menu")
 	await get_tree().process_frame
 	_semak(kilang.get("_kapal_upgrade") == lombong and panel_u.visible
-		and status_u.text == "Upgraded" and butang.disabled,
-		"u19: Mining Ship masuk semula -> status Upgraded kekal dan butang mati")
+		and status_u.text == "Max Level" and butang.disabled,
+		"u19: Mining Ship masuk semula -> status Max Level kekal dan butang mati")
 
 	# Upgrade ikut simpanan.
 	var data_simpan: Dictionary = lombong.get_node("SaveComponent").get_data()

@@ -237,9 +237,9 @@ class GerudiBerputar:
 ## `kerosakan_lombong` supaya kadar melombong objek tidak berubah.
 @export var kerosakan_mob: int = 3
 
-## Level setiap upgrade Mining Ship (0 = belum ada, 1..10 = level semasa).
-## Setiap level kekal melalui simpanan; semua level hilang bila kapal musnah
-## (HP 0) atau discrap.
+## Level setiap upgrade Mining Ship (0 = belum ada, 1..10 = level semasa;
+## Reinforced Drill `gerudi` hanya 0 atau 1). Setiap level kekal melalui
+## simpanan; semua level hilang bila kapal musnah (HP 0) atau discrap.
 var _level_upgrade: Dictionary = {
 	"gerudi": 0,
 	"efisien_tenaga": 0,
@@ -354,13 +354,14 @@ func sudah_upgrade_power_drill() -> bool:
 	return sudah_upgrade("power_drill")
 
 
-## Naikkan level upgrade `id` sebanyak 1 (maksimum Level 10). Pulangkan level
-## baharu. Dipanggil Space Factory selepas bahan untuk level itu ditolak.
+## Naikkan level upgrade `id` sebanyak 1 (maksimum ikut id; Reinforced Drill
+## hanya sekali). Pulangkan level baharu. Dipanggil Space Factory selepas bahan
+## untuk level itu ditolak.
 func naik_level_upgrade(id: String) -> int:
 	if not _level_upgrade.has(id):
 		return 0
 	var arus: int = int(_level_upgrade[id])
-	if arus >= UpgradeLombong.LEVEL_MAKS:
+	if arus >= UpgradeLombong.level_maks(id):
 		return arus
 	var baharu: int = arus + 1
 	_level_upgrade[id] = baharu
@@ -435,7 +436,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var up = d.get("upgrade", {})
 	if typeof(up) == TYPE_DICTIONARY:
 		for id_up in UpgradeLombong.ID:
-			_level_upgrade[id_up] = int(up.get(id_up, 0))
+			_level_upgrade[id_up] = UpgradeLombong.hadkan_level(id_up, int(up.get(id_up, 0)))
 	super(d)
 	if _gerudi != null and is_instance_valid(_gerudi):
 		_kemas_kini_warna_gerudi()
@@ -444,11 +445,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 		_segarkan_butang()
 
 func _kerosakan_mob_berkesan() -> int:
-	var lvl_gerudi: int = level_upgrade("gerudi")
-	var bonus_gerudi: int = 0
-	if lvl_gerudi > 1:
-		bonus_gerudi = lvl_gerudi - 1
-	return kerosakan_mob + bonus_gerudi + UpgradeLombong.bonus_power_drill(level_upgrade("power_drill"))
+	return UpgradeLombong.damage_gerudi(level_upgrade("gerudi"), level_upgrade("power_drill"))
 
 
 func _kemas_kini_warna_gerudi() -> void:
@@ -497,13 +494,13 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 		var lvl: int = 0
 		var kunci_level: String = "level_upgrade_" + id
 		if data.has(kunci_level):
-			lvl = clampi(int(data.get(kunci_level, 0)), 0, UpgradeLombong.LEVEL_MAKS)
+			lvl = UpgradeLombong.hadkan_level(id, int(data.get(kunci_level, 0)))
 		else:
 			# Data simpanan lama: bool true bermakna Level 1.
 			var kunci_bool: String = "upgrade_" + id
 			if bool(data.get(kunci_bool, false)):
 				lvl = 1
-		_level_upgrade[id] = lvl
+		_level_upgrade[id] = UpgradeLombong.hadkan_level(id, lvl)
 	var asas: float = _hp_maks_asas if _hp_maks_asas > 0.0 else 50.0
 	hp_maks = asas + (UpgradeLombong.hp_maks(level_upgrade("reinforced_hull")) - 50.0)
 	if data.has("hp"):
