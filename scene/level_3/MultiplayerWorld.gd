@@ -1568,7 +1568,7 @@ func _main_kesan_research_bina(data: Dictionary) -> void:
 			var ikon = null
 			var ipath := str(d.get("ikon_path", ""))
 			if ipath != "":
-				icon = load(ipath)
+				ikon = load(ipath)
 			kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
 		if kos.size() > 0:
 			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), meja, -1)
@@ -1635,7 +1635,7 @@ func _main_kesan_research_hapus(data: Dictionary) -> void:
 					var ikon = null
 					var ipath := str(d.get("ikon_path", ""))
 					if ipath != "":
-						icon = load(ipath)
+						ikon = load(ipath)
 					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
 				if kos.size() > 0:
 					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
