@@ -97,7 +97,7 @@ func _ready() -> void:
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
 func _pos_awal_pemain_baru() -> Dictionary:
 	if _dunia != null and is_instance_valid(_dunia):
-		for kumpulan in ["PowerInverter", "SolarModule", "SpaceFactory", "Storage", "Smelter", "StesenCas", "Turret", "ResearchTable"]:
+		for kumpulan in ["PowerInverter", "SpaceFactory", "SolarModule", "Smelter", "StesenCas", "Turret", "ResearchTable"]:
 			for n in _dunia.get_tree().get_nodes_in_group(kumpulan):
 				if not is_instance_valid(n) or not (n is Node2D):
 					continue
@@ -105,7 +105,11 @@ func _pos_awal_pemain_baru() -> Dictionary:
 					continue
 				if n.is_queued_for_deletion():
 					continue
-				var pos := (n as Node2D).global_position + Vector2(40.0, 20.0)
+				var npos: Vector2 = (n as Node2D).global_position
+				# Jangan pilih objek dekat asteroid/kawasan angkasa.
+				if npos.y < 80.0:
+					continue
+				var pos := npos + Vector2(40.0, 20.0)
 				return {"x": pos.x, "y": pos.y, "state": "base"}
 	return {"x": 141.0, "y": 250.0, "state": "base"}
 
@@ -573,6 +577,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_kapal_upgrade(id, data)
 		"kapal_baiki":
 			_kapal_baiki(id, data)
+		"kapal_scrap":
+			_kapal_scrap(id, data)
 		"inventori_minta":
 			_hantar_inventori(id)
 		"smelter_aksi":
