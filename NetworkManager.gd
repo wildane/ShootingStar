@@ -255,6 +255,8 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 func _reset_penanda_sesi() -> void:
 	init_diterima = false
 	inventori_dari_init = false
+	# Cache snapshot ikut sesi/akaun; jangan bawa state akaun lama.
+	snapshot_binaan_tersimpan = {}
 
 ## Kosongkan semua cache state sesi (data dari server) supaya sesi lama
 ## tidak terbawa ke sambungan/join seterusnya.

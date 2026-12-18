@@ -124,10 +124,10 @@ func _ready() -> void:
 	var _pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 	if _pg != null and _pg.has_method("reset"):
 		_pg.reset()
-	# Jika init sudah tiba sebelum _ready, minta snapshot server (bukan replay cache lama).
+	# Jika init sudah tiba sebelum _ready, buang state lama; snapshot penuh
+	# dihantar server terus masa join dan dipulihkan di bawah bila sudah tiba.
 	if bool(NetworkManager.get("init_diterima")):
 		_bersihkan_state_server_klien()
-		_minta_snapshot_binaan()
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		inv.connect("inventory_dikemaskini", _on_inventori_berubah)
@@ -165,12 +165,11 @@ func _semak_init_dari_penanda() -> void:
 		_inventori_tersimpan_dipaka = false
 		_pos_tersimpan_dipaka = false
 		_vital_dipaka = false
-		# Init terlepas: bersihkan entiti lama, kemudian minta snapshot binaan.
+		# Init terlepas: bersihkan entiti lama; snapshot penuh datang dari server.
 		_bersihkan_entiti_server_klien()
 		_mula_snap_entiti()
 		_bersihkan_state_server_klien()
 		_pakai_grid(true)
-		_minta_snapshot_binaan()
 
 func _physics_process(delta: float) -> void:
 	_kemas_kini_mask_pemain_tempatan()
@@ -1918,6 +1917,7 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	if induk == null:
 		induk = get_parent()
 	var inv := scene.instantiate() as Node2D
+	inv.set_meta("server_spawned", true)
 	induk.add_child(inv)
 	inv.global_position = pos
 	var sfx = get_node_or_null("/root/Sfx")
@@ -3588,13 +3588,12 @@ func _on_inventori_berubah() -> void:
 func _on_init_diterima(data) -> void:
 	_init_diterima = true
 	# Join/reconnect: buang nod/plan/entiti server-lama pada klien, terus
-	# pakai state terkini (tanpa lerp), kemudian minta snapshot server.
+	# pakai state terkini (tanpa lerp). Snapshot penuh dihantar server masa join.
 	_bersihkan_entiti_server_klien()
 	_mula_snap_entiti()
 	_bersihkan_state_server_klien()
 	_pos_tersimpan_dipaka = false
 	_pakai_grid(true)
-	_minta_snapshot_binaan()
 	if not NetworkManager.inventori_dari_init and typeof(data) == TYPE_DICTIONARY and data.has("inventori"):
 		NetworkManager.inventori_dari_init = true
 	# Selaraskan semula flag apabila init tiba (termasuk login semula): beg
@@ -3734,8 +3733,8 @@ func _pakai_keadaan_power(payload: Dictionary) -> void:
 			if inv.has_method("_kemas_kini_paparan_skrin"):
 				inv._kemas_kini_paparan_skrin()
 			break
-		if not jumpa:
-			_main_kesan_inverter_bina({"x": pos.x, "y": pos.y})
+		# Inverter baharu hanya dicipta melalui snapshot/kesan bina, bukan
+		# laluan kuasa berasingan, supaya semua objek ikut laluan yang sama.
 
 func _on_vital_update(vital) -> void:
 	if typeof(vital) != TYPE_DICTIONARY:

@@ -93,6 +93,22 @@ func _ready() -> void:
 	_muat_kapal()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
+## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
+## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
+func _pos_awal_pemain_baru() -> Dictionary:
+	if _dunia != null and is_instance_valid(_dunia):
+		for kumpulan in ["PowerInverter", "SolarModule", "SpaceFactory", "Storage", "Smelter", "StesenCas", "Turret", "ResearchTable"]:
+			for n in _dunia.get_tree().get_nodes_in_group(kumpulan):
+				if not is_instance_valid(n) or not (n is Node2D):
+					continue
+				if not bool(n.get_meta("server_spawned", false)):
+					continue
+				if n.is_queued_for_deletion():
+					continue
+				var pos := (n as Node2D).global_position + Vector2(40.0, 20.0)
+				return {"x": pos.x, "y": pos.y, "state": "base"}
+	return {"x": 141.0, "y": 250.0, "state": "base"}
+
 ## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
 func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 	var id := _id_seterusnya
@@ -240,6 +256,10 @@ func _process(delta: float) -> void:
 				var email := str(klien.get("email", ""))
 				if _lokasi_klien.has(email):
 					init["pos_tersimpan"] = _lokasi_klien[email]
+				else:
+					# Akaun baharu: mula di kawasan binaan server supaya terus nampak
+					# semua objek dikongsi tanpa perlu berjalan jauh atau relog.
+					init["pos_tersimpan"] = _pos_awal_pemain_baru()
 				init["inventori"] = _konteks_inventori_email(email)
 				# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
 				init["vital"] = _vital_untuk(email)
@@ -254,11 +274,12 @@ func _process(delta: float) -> void:
 				_hantar_smelter_kepada(id)
 				_hantar_power_kepada(id)
 				_hantar_semua_drone_state(id)
-				# State inverter/solar/plan tidak dihantar masa join; klien minta snapshot
-				# selepas level multiplayer siap (minta_snapshot_binaan).
-			var grid_init := _grid_nod()
-			if grid_init != null:
-				_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
+				var grid_init := _grid_nod()
+				if grid_init != null:
+					_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
+				# Snapshot penuh dihantar terus masa join supaya semua objek server
+				# (inverter, solar, plan, kilang, perabot) wujud pada klien baharu.
+				_hantar_snapshot_binaan(id)
 			elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
 				_tutup_soket_klien(id, 1008, "Valid email required")
 				_buang_klien(id, "tiada email")
