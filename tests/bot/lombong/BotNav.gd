@@ -63,11 +63,11 @@ func gerak_arah(arah: Vector2, saat: float) -> float:
 		return 0.0
 	var mula: Vector2 = bot._pemain.global_position
 	var akhir_t: int = Time.get_ticks_msec() + int(saat * 1000.0)
-	var kunci: Array = bot.bot_input.kunci_arah_lapan(arah.normalized())
+	var kunci: Array = bot.bot_input_lombong.kunci_arah_lapan(arah.normalized())
 	while Time.get_ticks_msec() < akhir_t:
-		bot.bot_input.tekan_wasd(kunci)
+		bot.bot_input_lombong.tekan_wasd(kunci)
 		await bot.get_tree().physics_frame
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_lombong.lepas_semua_wasd()
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return 0.0
 	return bot._pemain.global_position.distance_to(mula)
@@ -84,26 +84,26 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return false
 		if bot.bot_energy.tenaga() <= 0.0:
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			bot._log("Tenaga kosong semasa jalan; berhenti.")
 			await bot.bot_energy.urus_tenaga(true)
 			return false
 		var pos: Vector2 = bot._pemain.global_position
 		if pos.distance_to(sasaran) <= julat:
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			return true
 		var arah_sasar: Vector2 = (sasaran - pos).normalized()
 		var gerak: float = float(await gerak_arah(arah_sasar, 0.12))
 		pos = bot._pemain.global_position
 		if pos.distance_to(sasaran) <= julat:
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			return true
 		if gerak >= 2.0:
 			if Time.get_ticks_msec() - masa_jejak >= 1200:
 				jejak = pos
 				masa_jejak = Time.get_ticks_msec()
 			continue
-		bot.bot_input.lepas_semua_wasd()
+		bot.bot_input_lombong.lepas_semua_wasd()
 		var berjaya: bool = false
 		var sudut_asas: float = arah_sasar.angle()
 		for s_dir in [sisi, -sisi]:
@@ -115,7 +115,7 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 				var g2: float = float(await gerak_arah(arah_cuba, 0.18))
 				pos = bot._pemain.global_position
 				if pos.distance_to(sasaran) <= julat:
-					bot.bot_input.lepas_semua_wasd()
+					bot.bot_input_lombong.lepas_semua_wasd()
 					return true
 				if g2 >= 2.0:
 					berjaya = true
@@ -129,7 +129,7 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 				var g3: float = float(await gerak_arah(a8, 0.2))
 				pos = bot._pemain.global_position
 				if pos.distance_to(sasaran) <= julat:
-					bot.bot_input.lepas_semua_wasd()
+					bot.bot_input_lombong.lepas_semua_wasd()
 					return true
 				if g3 >= 2.0:
 					berjaya = true
@@ -142,7 +142,7 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 				await gerak_arah(arah_lepas, 0.35)
 			jejak = bot._pemain.global_position
 			masa_jejak = Time.get_ticks_msec()
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_lombong.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
 
 # ---- GRID ----
@@ -288,15 +288,15 @@ func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return false
 		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			return true
 		if bot._pemain.global_position.distance_to(sasaran) <= julat:
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			return true
 		var arah: Vector2 = sasaran - bot._pemain.global_position
-		bot.bot_input.tekan_wasd(bot.bot_input.kunci_untuk_arah(arah))
+		bot.bot_input_lombong.tekan_wasd(bot.bot_input_lombong.kunci_untuk_arah(arah))
 		await bot.get_tree().physics_frame
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_lombong.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 2.0
 
 func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
@@ -353,14 +353,14 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 			break
 		var sebelum: Vector2 = bot._pemain.global_position
 		await jalan_ke_simple(pt, 4.0, 2.2, berhenti_gate)
-		bot.bot_input.lepas_semua_wasd()
+		bot.bot_input_lombong.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
 		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
 			break
 		if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sebelum) < 1.0:
 			await jalan_ke_simple(pt, 4.0, 1.0, berhenti_gate)
-			bot.bot_input.lepas_semua_wasd()
-	bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
+	bot.bot_input_lombong.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
 
 func boleh_capai(sasaran: Vector2) -> bool:

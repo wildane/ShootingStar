@@ -81,20 +81,20 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 			return false
 		var pos: Vector2 = bot._pemain.global_position
 		if pos.distance_to(sasaran) <= julat:
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			return true
 		var arah_sasar: Vector2 = (sasaran - pos).normalized()
-		var gerak: float = float(await bot.bot_nav.gerak_arah(arah_sasar, 0.12))
+		var gerak: float = float(await bot.bot_nav_lombong.gerak_arah(arah_sasar, 0.12))
 		pos = bot._pemain.global_position
 		if pos.distance_to(sasaran) <= julat:
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			return true
 		if gerak >= 1.5:
 			if Time.get_ticks_msec() - masa_jejak >= 900:
 				jejak = pos
 				masa_jejak = Time.get_ticks_msec()
 			continue
-		bot.bot_input.lepas_semua_wasd()
+		bot.bot_input_lombong.lepas_semua_wasd()
 		var berjaya := false
 		for s_dir in [sisi, -sisi]:
 			var sisi_arah := Vector2(-arah_sasar.y, arah_sasar.x) * float(s_dir)
@@ -102,12 +102,12 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 				if langkah.length() < 0.01:
 					continue
 				var calon: Vector2 = (langkah as Vector2).normalized()
-				if bot.bot_nav.halangan_di(pos + calon * 12.0):
+				if bot.bot_nav_lombong.halangan_di(pos + calon * 12.0):
 					continue
-				var g2: float = float(await bot.bot_nav.gerak_arah(calon, 0.18))
+				var g2: float = float(await bot.bot_nav_lombong.gerak_arah(calon, 0.18))
 				pos = bot._pemain.global_position
 				if pos.distance_to(sasaran) <= julat:
-					bot.bot_input.lepas_semua_wasd()
+					bot.bot_input_lombong.lepas_semua_wasd()
 					return true
 				if g2 >= 1.5:
 					berjaya = true
@@ -117,14 +117,14 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 				break
 		if not berjaya:
 			var undur := -arah_sasar
-			await bot.bot_nav.gerak_arah(undur, 0.12)
+			await bot.bot_nav_lombong.gerak_arah(undur, 0.12)
 		if Time.get_ticks_msec() - masa_jejak >= 1200:
 			if bot._pemain.global_position.distance_to(jejak) < 4.0:
 				sisi = -sisi
 				bot._log("Sangkut ke waypoint %s di (%.0f, %.0f); tukar sisi." % [nama, pos.x, pos.y])
 			jejak = bot._pemain.global_position
 			masa_jejak = Time.get_ticks_msec()
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_lombong.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 4.0
 
 func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
@@ -163,16 +163,16 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		var jarak_gate: float = bot._pemain.global_position.distance_to(ct)
 		var julat_masa := 12.0 if jarak_gate < 120.0 else 20.0
 		bot._log("Gate %s: cuba #%d ke (%.0f,%.0f) dari (%.0f,%.0f) jarak=%.0f" % [label, percubaan, ct.x, ct.y, bot._pemain.global_position.x, bot._pemain.global_position.y, jarak_gate])
-		await bot.bot_nav.jalan_grid(ct, 4.0, julat_masa, "gate %s" % label, true)
-		bot.bot_input.lepas_semua_wasd()
+		await bot.bot_nav_lombong.jalan_grid(ct, 4.0, julat_masa, "gate %s" % label, true)
+		bot.bot_input_lombong.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
 		await bot.get_tree().physics_frame
 		bot._log("Gate %s: selepas cuba #%d pos=(%.0f,%.0f) in_range=%s" % [label, percubaan, bot._pemain.global_position.x, bot._pemain.global_position.y, str(bot._gate.get("player_in_range"))])
 		if not bool(bot._gate.get("player_in_range")) and bot._pemain != null and bot._pemain.global_position.distance_to(ct) > 30.0:
 			var tengah: Vector2 = bot._pemain.global_position.lerp(ct, 0.5)
 			bot._log("Gate %s: cuba titik tengah (%.0f,%.0f)" % [label, tengah.x, tengah.y])
-			await bot.bot_nav.jalan_grid(tengah, 6.0, 8.0, "gate tengah %s" % label, true)
-			bot.bot_input.lepas_semua_wasd()
+			await bot.bot_nav_lombong.jalan_grid(tengah, 6.0, 8.0, "gate tengah %s" % label, true)
+			bot.bot_input_lombong.lepas_semua_wasd()
 			await bot.get_tree().physics_frame
 	if not bool(bot._gate.get("player_in_range")):
 		bot._log("Gagal capai Area2D gate (%s) di (%.0f, %.0f) state=%s in_range=%s" % [
@@ -185,7 +185,7 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	var akhir: int = Time.get_ticks_msec() + 6000
 	var berjaya := false
 	while Time.get_ticks_msec() < akhir:
-		await bot.bot_input.klik_dunia(pusat_klik)
+		await bot.bot_input_lombong.klik_dunia(pusat_klik)
 		await bot._tunggu(0.15)
 		if bot._pemain.global_position.distance_to(pos_sebelum) > 40.0:
 			berjaya = true

@@ -4,11 +4,15 @@ extends Node
 ## Modul: tests/bot/ (BotInput, BotNav, BotMine, BotGate, BotEnergy, BotCraft).
 
 const LEVEL := preload("res://scene/level_3/level_3.tscn")
-const BotInputScript := preload("res://tests/bot/lombong/BotInput.gd")
-const BotNavScript := preload("res://tests/bot/lombong/BotNav.gd")
+const BotInputLombongScript := preload("res://tests/bot/lombong/BotInput.gd")
+const BotNavLombongScript := preload("res://tests/bot/lombong/BotNav.gd")
 const BotMineScript := preload("res://tests/bot/lombong/BotMine.gd")
 const BotGateScript := preload("res://tests/bot/lombong/BotGate.gd")
+const BotInputEnergiScript := preload("res://tests/bot/energi/BotInput.gd")
+const BotNavEnergiScript := preload("res://tests/bot/energi/BotNav.gd")
 const BotEnergyScript := preload("res://tests/bot/energi/BotEnergy.gd")
+const BotInputSmelterScript := preload("res://tests/bot/smelter/BotInput.gd")
+const BotNavSmelterScript := preload("res://tests/bot/smelter/BotNav.gd")
 const BotCraftScript := preload("res://tests/bot/smelter/BotCraft.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
@@ -71,25 +75,33 @@ var _gate: Node2D = null
 var _smelter: Node2D = null
 var _steel_diminta := 0
 
-var bot_input
-var bot_nav
+var bot_input_lombong
+var bot_nav_lombong
 var bot_mine
 var bot_gate
+var bot_input_energi
+var bot_nav_energi
 var bot_energy
+var bot_input_smelter
+var bot_nav_smelter
 var bot_craft
 
 func _ready() -> void:
-	bot_input = BotInputScript.new(self)
-	bot_nav = BotNavScript.new(self)
+	bot_input_lombong = BotInputLombongScript.new(self)
+	bot_nav_lombong = BotNavLombongScript.new(self)
 	bot_mine = BotMineScript.new(self)
 	bot_gate = BotGateScript.new(self)
+	bot_input_energi = BotInputEnergiScript.new(self)
+	bot_nav_energi = BotNavEnergiScript.new(self)
 	bot_energy = BotEnergyScript.new(self)
+	bot_input_smelter = BotInputSmelterScript.new(self)
+	bot_nav_smelter = BotNavSmelterScript.new(self)
 	bot_craft = BotCraftScript.new(self)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
 		elif arg == "--debug-grid":
-			bot_nav._debug_grid = true
+			bot_nav_lombong._debug_grid = true
 	_jalan()
 
 func _log(teks: String) -> void:
@@ -153,7 +165,7 @@ func _jalan() -> void:
 	add_child(_level)
 	await _tunggu(1.0)
 	await _sedia_pemain()
-	bot_nav.grid_ready()
+	bot_nav_lombong.grid_ready()
 	await _kitaran()
 
 func _kitaran() -> void:

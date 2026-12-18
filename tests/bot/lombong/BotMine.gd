@@ -68,7 +68,7 @@ func cari_meteorit(julat_jauh: bool = false) -> String:
 			var pos: Vector2 = (m as Node2D).global_position
 			if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
 				continue
-			if not bot.bot_nav.di_base() and bot.bot_nav.dalam_kotak_base(pos) and not bot.bot_nav.dalam_lubang_gate_maya(pos):
+			if not bot.bot_nav_lombong.di_base() and bot.bot_nav_lombong.dalam_kotak_base(pos) and not bot.bot_nav_lombong.dalam_lubang_gate_maya(pos):
 				continue
 			var d: float = pusat.distance_to(pos)
 			calon.append({"id": id_str, "pos": pos, "d": d})
@@ -77,7 +77,7 @@ func cari_meteorit(julat_jauh: bool = false) -> String:
 		calon.sort_custom(func(a, b): return a["d"] < b["d"])
 		var terpilih := ""
 		for c in calon:
-			if bot.bot_nav.boleh_capai(c["pos"]):
+			if bot.bot_nav_lombong.boleh_capai(c["pos"]):
 				terpilih = c["id"]
 				break
 		if terpilih == "":
@@ -132,7 +132,7 @@ func mine_di_angkasa() -> void:
 				var sas_ronda: Vector2 = titik_ronda[ronda_i % titik_ronda.size()]
 				ronda_i += 1
 				bot._log("Tiada meteorit; bergerak ronda cari meteorit (%.0f, %.0f)" % [sas_ronda.x, sas_ronda.y])
-				await bot.bot_nav.jalan_grid(sas_ronda, 18.0, 4.0, "ronda meteorit")
+				await bot.bot_nav_lombong.jalan_grid(sas_ronda, 18.0, 4.0, "ronda meteorit")
 				await bot.get_tree().physics_frame
 				continue
 		else:
@@ -147,7 +147,7 @@ func pergi_dan_lombong(id_met: String) -> bool:
 	if met == null:
 		return false
 	var titik_mine := met.global_position
-	var tiba: bool = await bot.bot_nav.jalan_grid(titik_mine, bot.JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
+	var tiba: bool = await bot.bot_nav_lombong.jalan_grid(titik_mine, bot.JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
 	if not tiba:
 		met = meteorit(id_met)
 		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
@@ -165,7 +165,7 @@ func pergi_dan_lombong(id_met: String) -> bool:
 			_meteor_blok[id_met] = Time.get_ticks_msec() / 1000.0 + 30.0
 			_sasaran_kunci_id = ""
 		return false
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_lombong.lepas_semua_wasd()
 	met = meteorit(id_met)
 	if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
 		bot._log("Meteorit %s pecah semasa ketibaan; terus cari meteorit seterusnya" % id_met)
@@ -177,31 +177,31 @@ func pergi_dan_lombong(id_met: String) -> bool:
 	bot._log("Tiba dekat meteorit %s (%.0f, %.0f) pemain=(%.0f, %.0f); klik untuk melombong" % [
 		id_met, met.global_position.x, met.global_position.y,
 		bot._pemain.global_position.x, bot._pemain.global_position.y])
-	await bot.bot_input.klik_dunia(met.global_position)
+	await bot.bot_input_lombong.klik_dunia(met.global_position)
 	var akhir := Time.get_ticks_msec() + int(bot.TEMPOH_MINE * 1000.0)
 	var klik_seterusnya := Time.get_ticks_msec() + int(bot.SELA_KLIK_MINE * 1000.0)
 	while Time.get_ticks_msec() < akhir:
 		met = meteorit(id_met)
 		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
 			bot._log("Meteorit %s pecah; terus cari meteorit seterusnya" % id_met)
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			_sasaran_kunci_id = ""
 			return true
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
-			bot.bot_input.lepas_semua_wasd()
+			bot.bot_input_lombong.lepas_semua_wasd()
 			_sasaran_kunci_id = ""
 			return false
 		var ke: Vector2 = met.global_position - bot._pemain.global_position
 		if ke.length() > bot.JARAK_SENTUH:
-			bot.bot_input.tekan_wasd(bot.bot_input.kunci_untuk_arah(ke))
+			bot.bot_input_lombong.tekan_wasd(bot.bot_input_lombong.kunci_untuk_arah(ke))
 		else:
-			bot.bot_input.tekan_wasd(bot.bot_input.kunci_untuk_arah(ke if ke.length() > 0.01 else Vector2.RIGHT))
+			bot.bot_input_lombong.tekan_wasd(bot.bot_input_lombong.kunci_untuk_arah(ke if ke.length() > 0.01 else Vector2.RIGHT))
 		if Time.get_ticks_msec() >= klik_seterusnya:
 			klik_seterusnya += int(bot.SELA_KLIK_MINE * 1000.0)
 			if met != null and is_instance_valid(met) and not met.is_queued_for_deletion():
-				await bot.bot_input.klik_dunia(met.global_position)
+				await bot.bot_input_lombong.klik_dunia(met.global_position)
 		await bot.get_tree().physics_frame
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_lombong.lepas_semua_wasd()
 	bot._log("Mine tamat tanpa pecah; teruskan")
 	_sasaran_kunci_id = ""
 	return false

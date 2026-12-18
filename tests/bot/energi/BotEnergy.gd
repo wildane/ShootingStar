@@ -31,13 +31,13 @@ func cari_stesen_cas() -> Node2D:
 	return null
 
 func tunggu_tenaga_pulih(sasaran: float, sebab: String) -> void:
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_energi.lepas_semua_wasd()
 	bot._log("Tenaga %.0f/%.0f: %s. Tunggu diam (tanpa WASD) sampai %.0f." % [
 		tenaga(), tenaga_maks(), sebab, sasaran])
 	while NetworkManager.socket != null and tenaga() < sasaran:
-		bot.bot_input.lepas_semua_wasd()
+		bot.bot_input_energi.lepas_semua_wasd()
 		await bot._tunggu(0.5)
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_energi.lepas_semua_wasd()
 	bot._log("Tenaga pulih: %.0f/%.0f" % [tenaga(), tenaga_maks()])
 
 func cas_di_stesen(sasaran: float, sebab: String) -> void:
@@ -64,22 +64,22 @@ func cas_di_stesen(sasaran: float, sebab: String) -> void:
 		tenaga(), tenaga_maks(), sebab, pos.x, pos.y, sasaran])
 	var gagal_jalan := 0
 	if bot._pemain != null and bot._pemain.global_position.distance_to(pos) > bot.JARAK_CAS:
-		var tiba: bool = await bot.bot_nav.jalan_ke(sasaran_jalan, 4.0, 20.0, "stesen cas")
+		var tiba: bool = await bot.bot_nav_energi.jalan_ke(sasaran_jalan, 4.0, 20.0, "stesen cas")
 		if not tiba:
 			gagal_jalan += 1
 			bot._log("Belum sampai stesen cas (jarak %.0f); cuba tunggu di sini (%d)." % [
 				bot._pemain.global_position.distance_to(pos) if bot._pemain != null else -1.0, gagal_jalan])
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_energi.lepas_semua_wasd()
 	var gelung_tunggu := 0
 	while NetworkManager.socket != null and tenaga() < sasaran:
-		bot.bot_input.lepas_semua_wasd()
+		bot.bot_input_energi.lepas_semua_wasd()
 		if bot._pemain != null and stesen != null and is_instance_valid(stesen):
 			var jarak: float = bot._pemain.global_position.distance_to(stesen.global_position)
 			if jarak > bot.JARAK_CAS + 6.0:
 				gelung_tunggu += 1
 				bot._log("Belum dalam radius cas (jarak %.0f); cuba jalan semula (%d)." % [jarak, gelung_tunggu])
-				var tiba2: bool = await bot.bot_nav.jalan_ke(sasaran_jalan, 4.0, 8.0, "stesen cas")
-				bot.bot_input.lepas_semua_wasd()
+				var tiba2: bool = await bot.bot_nav_energi.jalan_ke(sasaran_jalan, 4.0, 8.0, "stesen cas")
+				bot.bot_input_energi.lepas_semua_wasd()
 				if not tiba2:
 					gagal_jalan += 1
 				if gagal_jalan >= 3:
@@ -87,7 +87,7 @@ func cas_di_stesen(sasaran: float, sebab: String) -> void:
 					_masa_cas_gagal = Time.get_ticks_msec()
 					break
 		await bot._tunggu(0.5)
-	bot.bot_input.lepas_semua_wasd()
+	bot.bot_input_energi.lepas_semua_wasd()
 	bot._log("Status cas: tenaga %.0f/%.0f (sasaran %.0f)." % [tenaga(), tenaga_maks(), sasaran])
 
 func urus_tenaga(selepas_kosong: bool = false) -> bool:
