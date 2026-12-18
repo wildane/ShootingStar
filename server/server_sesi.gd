@@ -1,19 +1,26 @@
 extends "res://server/server_snapshot.gd"
 
-## Server WebSocket multiplayer SHOOTINGSTAR.
-## Jalankan: godot --headless --path . res://server/server.tscn -- --port=8765 [--seed=N]
+## Server multiplayer SHOOTINGSTAR: WebSocket/WSS (TCP) dan ENet (UDP).
+## Jalankan: godot --headless --path . res://server/server.tscn -- --port=8765 [--enet-port=7777] [--seed=N]
 ## Server ialah pemilik dunia: ia menjalankan simulasi dunia (level_3) dan
 ## menyiarkan benih dunia, meteorit dan posisi pemain kepada semua klien.
 
 func _ready() -> void:
 	add_to_group("ServerUtama")
 	var port := PORT_LALAI
+	var port_enet := -1
 	var seed_arg := 0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):
 			port = int(arg.trim_prefix("--port="))
+		elif arg.begins_with("--enet-port="):
+			port_enet = int(arg.trim_prefix("--enet-port="))
 		elif arg.begins_with("--seed="):
 			seed_arg = int(arg.trim_prefix("--seed="))
+	if port_enet < 0:
+		# Port lalai 7777. Untuk port ujian berasingan (contoh 8899), guna 8898
+		# supaya tidak bertembung dengan server hidup di UDP 7777.
+		port_enet = PORT_ENET_LALAI if port == PORT_LALAI else maxi(1, port - 1)
 	if seed_arg != 0:
 		_seed_dunia = seed_arg
 	else:
@@ -26,6 +33,17 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	print("[Server] Mendengar di ws://0.0.0.0:%d" % port)
+	_enet = ENetMultiplayerPeer.new()
+	_enet.set_bind_ip("*")
+	var ralat_enet := _enet.create_server(port_enet, 64)
+	if ralat_enet != OK:
+		push_error("[Server] Gagal listen ENet di port UDP %d (ralat %d)" % [port_enet, ralat_enet])
+		_tcp.stop()
+		get_tree().quit(1)
+		return
+	_enet.peer_connected.connect(_on_enet_peer_connected)
+	_enet.peer_disconnected.connect(_on_enet_peer_disconnected)
+	print("[Server] Mendengar ENet di udp://0.0.0.0:%d" % port_enet)
 	_muat_lokasi()
 	_muat_inventori()
 	_muat_vital()
@@ -75,6 +93,59 @@ func _ready() -> void:
 	_muat_kapal()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
+## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
+func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
+	var id := _id_seterusnya
+	_id_seterusnya += 1
+	_klien[id] = {
+		"jenis_sambungan": jenis, "ws": ws, "enet_id": enet_id,
+		"pos": Vector2.ZERO, "pos_dihantar": false,
+		"lokasi": Vector2.ZERO, "nama": "", "state": "base",
+		"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
+		"email": "", "masa_mula": Time.get_ticks_msec(),
+		"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
+		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
+		"vital_masa": 0.0,
+		"drone": -1,
+		"drone_cooldown": 0.0,
+		"dalam_kapal": false,
+		"mayat_id": 0,
+		"mayat_masa": 0.0,
+		"sarang_id": 0,
+		"sarang_masa": 0.0,
+		"ship_cooldown": 0.0,
+		"kapal_id": 0,
+	}
+	if jenis == "enet" and enet_id > 0:
+		_enet_id_ke_klien[enet_id] = id
+	print("[Server] Sambungan baharu id=%d (%s)" % [id, jenis])
+	return id
+
+func _on_enet_peer_connected(peer_id: int) -> void:
+	if not _enet_id_ke_klien.has(peer_id):
+		_cipta_klien("enet", null, peer_id)
+
+func _on_enet_peer_disconnected(peer_id: int) -> void:
+	var id := int(_enet_id_ke_klien.get(peer_id, 0))
+	_enet_id_ke_klien.erase(peer_id)
+	if id > 0 and _klien.has(id):
+		print("[Server] Klien ENet keluar id=%d" % id)
+		_buang_klien(id, "sambungan tertutup", false)
+
+## Tutup soket satu klien (WS atau ENet) dengan kod/sebab yang sesuai.
+func _tutup_soket_klien(id: int, kod: int, sebab: String) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	if str(klien.get("jenis_sambungan", "ws")) == "enet":
+		var peer_id := int(klien.get("enet_id", 0))
+		if _enet != null and peer_id > 0:
+			_enet.disconnect_peer(peer_id)
+		return
+	var ws = klien.get("ws", null)
+	if ws != null:
+		ws.close(kod, sebab)
+
 func _process(delta: float) -> void:
 	_kemas_kini_bunyi_tertunda(delta)
 	_kemas_kini_ikan_mati()
@@ -85,14 +156,26 @@ func _process(delta: float) -> void:
 	var it := _klien_tutup.size() - 1
 	while it >= 0:
 		var entri: Dictionary = _klien_tutup[it]
-		var w: WebSocketPeer = entri["ws"]
-		w.poll()
-		if w.get_ready_state() == WebSocketPeer.STATE_CLOSED or Time.get_ticks_msec() - int(entri.get("masa", 0)) > 3000:
-			_klien_tutup.remove_at(it)
-		else:
+		if str(entri.get("jenis_sambungan", "ws")) == "enet":
 			if not bool(entri.get("ditutup", false)) and Time.get_ticks_msec() >= int(entri.get("tutup_pada", 0)):
 				entri["ditutup"] = true
-				w.close(4001, str(entri.get("sebab", "Disconnect")))
+				if _enet != null:
+					var peer_id := int(entri.get("enet_id", 0))
+					if peer_id > 0:
+						_enet.disconnect_peer(peer_id)
+			if bool(entri.get("ditutup", false)) or Time.get_ticks_msec() - int(entri.get("masa", 0)) > 3000:
+				_klien_tutup.remove_at(it)
+		else:
+			var w = entri.get("ws", null)
+			if w == null:
+				_klien_tutup.remove_at(it)
+			else:
+				w.poll()
+				if w.get_ready_state() == WebSocketPeer.STATE_CLOSED or Time.get_ticks_msec() - int(entri.get("masa", 0)) > 3000:
+					_klien_tutup.remove_at(it)
+				elif not bool(entri.get("ditutup", false)) and Time.get_ticks_msec() >= int(entri.get("tutup_pada", 0)):
+					entri["ditutup"] = true
+					w.close(4001, str(entri.get("sebab", "Disconnect")))
 		it -= 1
 	while _tcp.is_connection_available():
 		var strim := _tcp.take_connection()
@@ -101,88 +184,84 @@ func _process(delta: float) -> void:
 		var ws := WebSocketPeer.new()
 		if ws.accept_stream(strim) != OK:
 			continue
-		var id := _id_seterusnya
-		_id_seterusnya += 1
-		_klien[id] = {
-			"ws": ws, "pos": Vector2.ZERO, "pos_dihantar": false,
-			"lokasi": Vector2.ZERO, "nama": "", "state": "base",
-			"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
-			"email": "", "masa_mula": Time.get_ticks_msec(),
-			"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
-			"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
-			"vital_masa": 0.0,
-			"drone": -1,
-			"drone_cooldown": 0.0,
-			"dalam_kapal": false,
-			"mayat_id": 0,
-			"mayat_masa": 0.0,
-			"sarang_id": 0,
-			"sarang_masa": 0.0,
-			"ship_cooldown": 0.0,
-			"kapal_id": 0,
-		}
-		print("[Server] Sambungan baharu id=%d" % id)
+		_cipta_klien("ws", ws, 0)
+	# ENet: poll sekali setiap bingkai; peer_connected/peer_disconnected isi _klien.
+	if _enet != null:
+		_enet.poll()
+		while _enet.get_available_packet_count() > 0:
+			var peer_id := _enet.get_packet_peer()
+			var pakej := _enet.get_packet()
+			var id_enet := int(_enet_id_ke_klien.get(peer_id, 0))
+			if id_enet > 0 and _klien.has(id_enet):
+				_klien[id_enet]["masa_aktiviti"] = Time.get_ticks_msec()
+				_klien[id_enet]["menunggu_pong"] = false
+				_mesej_masuk(id_enet, pakej.get_string_from_utf8())
 
 	for id in _klien.keys():
 		if not _klien.has(id):
 			continue
 		var klien: Dictionary = _klien[id]
-		var ws: WebSocketPeer = klien["ws"]
-		ws.poll()
-		var keadaan := ws.get_ready_state()
-		if keadaan == WebSocketPeer.STATE_OPEN:
-			while ws.get_available_packet_count() > 0:
-				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
-				_klien[id]["menunggu_pong"] = false
-				_mesej_masuk(id, ws.get_packet().get_string_from_utf8())
-			# Semak had masa senyap: heartbeat / timeout.
-			var senyap_ms := Time.get_ticks_msec() - int(_klien[id].get("masa_aktiviti", _klien[id].get("masa_mula", 0)))
-			if senyap_ms > MASA_TIMEOUT_MS:
-				print("[Server] Klien timeout id=%d" % id)
-				_buang_klien(id, "heartbeat timeout")
+		var jenis := str(klien.get("jenis_sambungan", "ws"))
+		if jenis == "ws":
+			var ws: WebSocketPeer = klien["ws"]
+			ws.poll()
+			var keadaan := ws.get_ready_state()
+			if keadaan == WebSocketPeer.STATE_OPEN:
+				while ws.get_available_packet_count() > 0:
+					_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
+					_klien[id]["menunggu_pong"] = false
+					_mesej_masuk(id, ws.get_packet().get_string_from_utf8())
+			elif keadaan == WebSocketPeer.STATE_CLOSED:
+				if _klien.has(id):
+					print("[Server] Klien keluar id=%d" % id)
+					_buang_klien(id, "sambungan tertutup")
 				continue
-			if senyap_ms > MASA_HEARTBEAT_MS and not bool(_klien[id].get("menunggu_pong", false)):
-				_hantar(id, {"type": "ping"})
-				_klien[id]["menunggu_pong"] = true
-			if not _klien.has(id):
+			else:
 				continue
-			klien = _klien[id]
-			if not klien["siap"]:
-				if str(klien.get("email", "")) != "":
-					klien["siap"] = true
-					var init := {"type": "init", "id": str(id), "seed": _seed_dunia}
-					var grid_init2 := _grid_nod()
-					if grid_init2 != null:
-						init["grid"] = grid_init2.call("dapatkan_data_save")
-					var email := str(klien.get("email", ""))
-					if _lokasi_klien.has(email):
-						init["pos_tersimpan"] = _lokasi_klien[email]
-					init["inventori"] = _konteks_inventori_email(email)
-					# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
-					init["vital"] = _vital_untuk(email)
-					var vv: Dictionary = _vital_email(email)
-					_klien[id]["vital_masa"] = Time.get_ticks_msec()
-					_klien[id]["vital_tenaga"] = float(vv["tenaga"])
-					_klien[id]["vital_hp"] = int(vv["hp"])
-					_hantar(id, init)
-					_hantar(id, _data_dunia())
-					_hantar_world()
-					_hantar_kapal_kepada(id)
-					_hantar_smelter_kepada(id)
-					_hantar_power_kepada(id)
-					_hantar_semua_drone_state(id)
-					# State inverter/solar/plan tidak dihantar masa join; klien minta snapshot
-					# selepas level multiplayer siap (minta_snapshot_binaan).
-				var grid_init := _grid_nod()
-				if grid_init != null:
-					_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
-				elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
-					ws.close(1008, "Valid email required")
-					_buang_klien(id, "tiada email")
-		elif keadaan == WebSocketPeer.STATE_CLOSED:
-			if _klien.has(id):
-				print("[Server] Klien keluar id=%d" % id)
-				_buang_klien(id, "sambungan tertutup")
+		# Semak had masa senyap: heartbeat / timeout (sama untuk WS dan ENet).
+		var senyap_ms := Time.get_ticks_msec() - int(_klien[id].get("masa_aktiviti", _klien[id].get("masa_mula", 0)))
+		if senyap_ms > MASA_TIMEOUT_MS:
+			print("[Server] Klien timeout id=%d" % id)
+			_buang_klien(id, "heartbeat timeout")
+			continue
+		if senyap_ms > MASA_HEARTBEAT_MS and not bool(_klien[id].get("menunggu_pong", false)):
+			_hantar(id, {"type": "ping"})
+			_klien[id]["menunggu_pong"] = true
+		if not _klien.has(id):
+			continue
+		klien = _klien[id]
+		if not klien["siap"]:
+			if str(klien.get("email", "")) != "":
+				klien["siap"] = true
+				var init := {"type": "init", "id": str(id), "seed": _seed_dunia}
+				var grid_init2 := _grid_nod()
+				if grid_init2 != null:
+					init["grid"] = grid_init2.call("dapatkan_data_save")
+				var email := str(klien.get("email", ""))
+				if _lokasi_klien.has(email):
+					init["pos_tersimpan"] = _lokasi_klien[email]
+				init["inventori"] = _konteks_inventori_email(email)
+				# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
+				init["vital"] = _vital_untuk(email)
+				var vv: Dictionary = _vital_email(email)
+				_klien[id]["vital_masa"] = Time.get_ticks_msec()
+				_klien[id]["vital_tenaga"] = float(vv["tenaga"])
+				_klien[id]["vital_hp"] = int(vv["hp"])
+				_hantar(id, init)
+				_hantar(id, _data_dunia())
+				_hantar_world()
+				_hantar_kapal_kepada(id)
+				_hantar_smelter_kepada(id)
+				_hantar_power_kepada(id)
+				_hantar_semua_drone_state(id)
+				# State inverter/solar/plan tidak dihantar masa join; klien minta snapshot
+				# selepas level multiplayer siap (minta_snapshot_binaan).
+			var grid_init := _grid_nod()
+			if grid_init != null:
+				_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
+			elif Time.get_ticks_msec() - int(klien.get("masa_mula", 0)) > MASA_JOIN_MS:
+				_tutup_soket_klien(id, 1008, "Valid email required")
+				_buang_klien(id, "tiada email")
 
 	# Siar kematian mob selepas mesej klien diproses dan sebelum snapshot musuh
 	# seterusnya, supaya kesan tiba dahulu sebelum cermin mob dibuang.
@@ -366,8 +445,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_klien[id]["state"] = "angkasa" if str(rekod.get("state", "base")) == "angkasa" else "base"
 				else:
 					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
-					var ws: WebSocketPeer = _klien[id]["ws"]
-					ws.close(1008, "Valid email is required")
+					_tutup_soket_klien(id, 1008, "Valid email is required")
 		"ping":
 			if _klien.has(id):
 				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
@@ -619,7 +697,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 
 ## Buang klien: simpan lokasi/vital, tutup soket, keluarkan dari senarai,
 ## siar world baharu supaya tidak kekal dalam snapshot.
-func _buang_klien(id: int, sebab: String = "") -> void:
+func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void:
 	if not _klien.has(id):
 		return
 	if sebab != "":
@@ -627,13 +705,24 @@ func _buang_klien(id: int, sebab: String = "") -> void:
 	_simpan_lokasi_klien(id)
 	_simpan_vital_klien(id)
 	_kapal_klien_keluar(id)
-	var ws: WebSocketPeer = _klien[id]["ws"]
-	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		ws.send_text(JSON.stringify({"type": "sesi_ditendang", "mesej": sebab}))
-		_klien_tutup.append({"ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100, "ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
-	elif ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
-		ws.close(4001, sebab if sebab != "" else "Disconnect")
-		_klien_tutup.append({"ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec(), "ditutup": true, "sebab": sebab})
+	var klien: Dictionary = _klien[id]
+	if str(klien.get("jenis_sambungan", "ws")) == "enet":
+		var peer_id := int(klien.get("enet_id", 0))
+		_enet_id_ke_klien.erase(peer_id)
+		if tutup_soket:
+			_hantar(id, {"type": "sesi_ditendang", "mesej": sebab})
+			_klien_tutup.append({"jenis_sambungan": "enet", "enet_id": peer_id,
+				"masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100,
+				"ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
+	else:
+		var ws = klien.get("ws", null)
+		if ws != null:
+			if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+				ws.send_text(JSON.stringify({"type": "sesi_ditendang", "mesej": sebab}))
+				_klien_tutup.append({"jenis_sambungan": "ws", "ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100, "ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
+			elif ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+				ws.close(4001, sebab if sebab != "" else "Disconnect")
+				_klien_tutup.append({"jenis_sambungan": "ws", "ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec(), "ditutup": true, "sebab": sebab})
 	_klien.erase(id)
 	_hantar_world()
 	if _kotor:
@@ -666,14 +755,21 @@ func _exit_tree() -> void:
 	_simpan_factory_plan()
 	_simpan_kapal()
 	for id in _klien.keys():
-		var ws: WebSocketPeer = _klien[id]["ws"]
-		ws.close()
+		var klien: Dictionary = _klien[id]
+		if str(klien.get("jenis_sambungan", "ws")) != "enet":
+			var ws = klien.get("ws", null)
+			if ws != null:
+				ws.close()
 	_klien.clear()
+	_enet_id_ke_klien.clear()
 	for entri in _klien_tutup:
-		if typeof(entri) == TYPE_DICTIONARY:
-			var wt: WebSocketPeer = entri.get("ws", null)
+		if typeof(entri) == TYPE_DICTIONARY and str(entri.get("jenis_sambungan", "ws")) != "enet":
+			var wt = entri.get("ws", null)
 			if wt != null and wt.get_ready_state() != WebSocketPeer.STATE_CLOSED:
 				wt.close()
 	_klien_tutup.clear()
+	if _enet != null:
+		_enet.close()
+		_enet = null
 	_tcp.stop()
 

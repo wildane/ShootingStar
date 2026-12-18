@@ -286,17 +286,12 @@ theme_override_font_sizes/font_size = 13
 text = "MULTIPLAYER"
 horizontal_alignment = 1
 
-[node name="Arahan" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
+[node name="LabelProtokol" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
 layout_mode = 2
-text = "Server address (ws:// or wss://)"
+theme_override_font_sizes/font_size = 10
+text = "PC - ENet"
 horizontal_alignment = 1
 autowrap_mode = 2
-
-[node name="InputAlamat" type="LineEdit" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
-layout_mode = 2
-text = "wss://shootingstar.ddns.net"
-placeholder_text = "wss://shootingstar.ddns.net"
-max_length = 200
 
 [node name="LabelNama" type="Label" parent="UIRoot/HalamanMultiplayer/Panel/Isi"]
 layout_mode = 2

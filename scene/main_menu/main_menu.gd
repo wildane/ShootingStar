@@ -6,8 +6,8 @@ extends CanvasLayer
 @export var scene_sasaran: PackedScene
 @export var tempoh_fade: float = 0.8
 
-## Alamat lalai multiplayer. Tekan Multiplayer terus cuba bersambung ke sini.
-const ALAMAT_MULTIPLAYER_LALAI := "wss://shootingstar.ddns.net"
+## Protokol dan alamat dipilih automatik ikut OS oleh NetworkManager:
+## iOS/Android/PC = ENet (UDP 7777), Web = WSS (port 443). Pemain tak perlu isi alamat.
 const SkripNetwork := preload("res://NetworkManager.gd")
 ## Email dan nama pemain multiplayer disimpan setempat supaya borang sudah
 ## terisi bila dibuka semula.
@@ -21,7 +21,7 @@ const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
 @onready var butang_teruskan: Button = $UIRoot/HalamanMenu/PanelLatar/Kotak/Teruskan
 @onready var label_mesej: Label = $UIRoot/Mesej
 @onready var halaman_multiplayer: Control = $UIRoot/HalamanMultiplayer
-@onready var input_alamat: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputAlamat
+@onready var label_protokol: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/LabelProtokol
 @onready var input_nama: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputNama
 @onready var input_email: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail
 @onready var label_status: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/Status
@@ -59,6 +59,7 @@ func _ready() -> void:
 	_bina_dialog()
 	_bina_pager()
 	Sfx.pasang_klik(self)
+	label_protokol.text = SkripNetwork.label_os_protokol()
 
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/Teruskan.pressed.connect(_on_teruskan)
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/PermainanBaru.pressed.connect(_on_permainan_baru)
@@ -325,9 +326,10 @@ func _tunjuk_halaman_multiplayer() -> void:
 	halaman_menu.visible = false
 	halaman_muat.visible = false
 	halaman_multiplayer.visible = true
+	# Label atas tunjuk OS dan protokol yang dikesan automatik (cth. PC - ENet).
+	label_protokol.text = SkripNetwork.label_os_protokol()
 	# Pemain perlu isi nama dan email dahulu sebelum boleh connect. Nilai
 	# yang disimpan setempat diisi semula supaya tidak perlu taip lagi.
-	input_alamat.text = ALAMAT_MULTIPLAYER_LALAI
 	var identiti := _muat_identiti()
 	input_nama.text = str(identiti.get("nama", ""))
 	input_email.text = str(identiti.get("email", ""))
@@ -369,10 +371,7 @@ func _on_kembali_multiplayer() -> void:
 func _on_sambung() -> void:
 	if _menyambung_multiplayer or _sibuk:
 		return
-	var url := input_alamat.text.strip_edges()
-	if not (url.begins_with("ws://") or url.begins_with("wss://")):
-		_set_status("Address must start with ws:// or wss://")
-		return
+	var url := NetworkManager.url_lalai()
 	var email := input_email.text.strip_edges()
 	if input_nama.text.strip_edges() == "":
 		_set_status("Enter your name")
@@ -406,7 +405,7 @@ func _on_network_init(_data) -> void:
 		return
 	NetworkManager.aktif = true
 	seed(NetworkManager.seed_dunia)
-	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat, " benih=", NetworkManager.seed_dunia)
+	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat, " (", NetworkManager.pengangkutan, ") benih=", NetworkManager.seed_dunia)
 	_set_status("Connected")
 	_ke_level()
 

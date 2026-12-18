@@ -3,7 +3,7 @@ extends Node
 ## Ujian headless: butang Multiplayer dalam menu dan relay server WebSocket.
 ## Jalankan server dahulu: godot --headless --path . res://server/server.tscn
 
-const URL := "ws://127.0.0.1:8765"
+var URL := "ws://127.0.0.1:8765"
 
 var _lulus := true
 var _init_diterima := false
@@ -21,6 +21,9 @@ func _tunggu(ms: int) -> void:
 		await get_tree().process_frame
 
 func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--url="):
+			URL = arg.trim_prefix("--url=")
 	await _uji_menu()
 	await _uji_dua_klien()
 	await _uji_network_manager()
@@ -41,8 +44,11 @@ func _uji_menu() -> void:
 		butang.emit_signal("pressed")
 		await get_tree().process_frame
 		_semak(halaman.visible and not menu.halaman_menu.visible, "tekan Multiplayer buka halaman berasingan")
+		var label_protokol = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/LabelProtokol")
 		var input_alamat = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputAlamat")
-		_semak(input_alamat != null and input_alamat.text == "wss://shootingstar.ddns.net", "alamat lalai multiplayer ialah wss://shootingstar.ddns.net")
+		_semak(label_protokol != null and label_protokol.text == NetworkManager.label_os_protokol(),
+			"label OS/protokol ikut OS automatik (%s)" % (label_protokol.text if label_protokol != null else "tiada"))
+		_semak(input_alamat == null, "tiada medan alamat ENet/WSS pada skrin pemain")
 		menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/Kembali").emit_signal("pressed")
 		await get_tree().process_frame
 		_semak(menu.halaman_menu.visible and not halaman.visible, "tekan Back balik ke menu utama")
@@ -53,6 +59,9 @@ func _klien_baru() -> WebSocketPeer:
 	var ws := WebSocketPeer.new()
 	ws.connect_to_url(URL)
 	return ws
+
+func _hantar_join(ws: WebSocketPeer, email: String) -> void:
+	ws.send_text(JSON.stringify({"type": "join", "email": email, "name": email.split("@")[0]}))
 
 func _uji_dua_klien() -> void:
 	var a := _klien_baru()
@@ -67,6 +76,8 @@ func _uji_dua_klien() -> void:
 	_semak(a.get_ready_state() == WebSocketPeer.STATE_OPEN and b.get_ready_state() == WebSocketPeer.STATE_OPEN, "dua klien bersambung ke server")
 	if a.get_ready_state() != WebSocketPeer.STATE_OPEN or b.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
+	_hantar_join(a, "klien.a@shootingstar.test")
+	_hantar_join(b, "klien.b@shootingstar.test")
 	var id_a := ""
 	var id_b := ""
 	akhir = Time.get_ticks_msec() + 3000
@@ -134,7 +145,7 @@ func _uji_dunia_level3() -> void:
 	await _tunggu(100)
 	_init_diterima = false
 	NetworkManager.init_received.connect(_on_init_diterima, CONNECT_ONE_SHOT)
-	NetworkManager.connect_server(URL)
+	NetworkManager.connect_server(URL, "dunia@shootingstar.test", "Dunia")
 	var akhir := Time.get_ticks_msec() + 4000
 	while Time.get_ticks_msec() < akhir and not _init_diterima:
 		await get_tree().process_frame
@@ -160,6 +171,7 @@ func _uji_dunia_level3() -> void:
 		lain.poll()
 		await get_tree().process_frame
 	_semak(lain.get_ready_state() == WebSocketPeer.STATE_OPEN, "klien kedua bersambung")
+	_hantar_join(lain, "klien.lain@shootingstar.test")
 	# Dapatkan id klien kedua daripada mesej init.
 	var id_lain := ""
 	akhir = Time.get_ticks_msec() + 3000
@@ -409,6 +421,7 @@ func _uji_dunia_level3() -> void:
 	while Time.get_ticks_msec() < akhir and met.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		met.poll()
 		await get_tree().process_frame
+	_hantar_join(met, "klien.met@shootingstar.test")
 	var senarai_server: Array = []
 	akhir = Time.get_ticks_msec() + 4000
 	while Time.get_ticks_msec() < akhir and senarai_server.is_empty():

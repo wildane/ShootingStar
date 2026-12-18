@@ -1,10 +1,11 @@
 extends Node
 
-## Teras server WebSocket multiplayer SHOOTINGSTAR.
+## Teras server multiplayer SHOOTINGSTAR (WebSocket/WSS dan ENet).
 ## Simpan semua const, state kongsi dan helper rangkaian asas.
 ## Modul lain mewarisi fail ini melalui rantaian extends.
 
 const PORT_LALAI := 8765
+const PORT_ENET_LALAI := 7777
 const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
 const JARAK_MUSUH := 0.1
@@ -52,7 +53,9 @@ const MASA_TIMEOUT_MS := 15000
 const SkripNetwork := preload("res://NetworkManager.gd")
 
 var _tcp := TCPServer.new()
-var _klien: Dictionary = {} # id -> {ws, pos, nama, email, siap}
+var _enet: ENetMultiplayerPeer = null
+var _enet_id_ke_klien: Dictionary = {} # peer_id ENet -> id dalaman klien
+var _klien: Dictionary = {} # id -> {jenis_sambungan, ws/enet_id, pos, nama, email, siap}
 var _id_seterusnya := 1
 var _masa_hantar := 0.0
 var _masa_dunia := 0.0
@@ -95,9 +98,22 @@ var _klien_tutup: Array = []
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
-	var ws: WebSocketPeer = _klien[id]["ws"]
-	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		ws.send_text(JSON.stringify(data))
+	var klien: Dictionary = _klien[id]
+	var teks := JSON.stringify(data)
+	if str(klien.get("jenis_sambungan", "ws")) == "enet":
+		if _enet == null:
+			return
+		var peer_id := int(klien.get("enet_id", 0))
+		if peer_id <= 0:
+			return
+		_enet.set_target_peer(peer_id)
+		_enet.set_transfer_channel(0)
+		_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+		_enet.put_packet(teks.to_utf8_buffer())
+		return
+	var ws = klien.get("ws", null)
+	if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		ws.send_text(teks)
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:

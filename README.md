@@ -54,22 +54,25 @@ Pilihan B — melalui ZIP (paling mudah, tiada app tambahan):
 Lepas projek dibuka, tekan Play untuk test game. Xogot juga boleh
 **Export → Web** untuk main melalui link browser.
 
-## Multiplayer (WebSocket)
+## Multiplayer (ENet + WebSocket/WSS)
 
 Fail `NetworkManager.gd` (autoload) dan menu **Multiplayer** di menu utama
 berasingan daripada slot save single player.
 
-1. Hidupkan server headless di PC:
+1. Hidupkan server headless di PC (WebSocket TCP 8765 + ENet UDP 7777):
 
 ```bash
-godot --headless --path . res://server/server.tscn -- --port=8765
+godot --headless --path . res://server/server.tscn -- --port=8765 --enet-port=7777
 ```
 
-2. Dalam game: menu utama → **Multiplayer** → isi alamat
-   alamat lalai `wss://shootingstar.ddns.net` (boleh tukar kepada `ws://<ip-pc>:8765` atau `ws://127.0.0.1:8765`) → **Connect**. Tekan **Multiplayer** akan terus cuba bersambung ke alamat lalai.
+2. Dalam game: menu utama → **Multiplayer**. Skrin tunjuk OS dan protokol yang
+dikesan automatik (contoh `iOS - ENet`, `Android - ENet`, `PC - ENet`,
+`Web - WSS`). Isi username dan email → **Connect**. Tiada tetapan alamat atau
+protokol untuk pemain.
 
-3. Pemain lain yang guna export Web perlu alamat `wss://` jika halaman
-   dihoskan melalui HTTPS, atau hos halaman melalui HTTP untuk ujian LAN.
+3. iOS/Android/PC guna ENet (UDP 7777, alamat `shootingstar.ddns.net`). Web
+guna WSS melalui Caddy port 443. Bot sedia ada terus guna WSS; bot juga boleh
+pilih ENet dengan `-- --url=udp://127.0.0.1:7777`.
 
 Server ini hanya menyiarkan posisi pemain (ujian dua pemain). Dunia, musuh
 dan binaan belum disinkronkan.

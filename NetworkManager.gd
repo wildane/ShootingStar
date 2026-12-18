@@ -1,7 +1,8 @@
 extends Node
 
-## Pengurus sambungan WebSocket ke server multiplayer.
-## Protokol JSON ringkas: {"type": ...} (init, world, pos).
+## Pengurus sambungan multiplayer ke server: ENet (UDP) atau WebSocket/WSS.
+## Protokol JSON ringkas yang sama: {"type": ...} (init, world, pos).
+## Satu klien memilih satu pengangkutan sahaja; OS menentukan lalai.
 
 signal world_update(players)
 signal init_received(data)
@@ -22,7 +23,88 @@ signal power_update(data)
 signal ralat_server(mesej)
 signal drone_state_update(data)
 
-var socket: WebSocketPeer = null
+## Alamat dan port lalai multiplayer. Klien memilih ikut OS secara automatik:
+## iOS/Android/PC guna ENet (UDP 7777); Web guna WSS melalui Caddy (port 443).
+const HOST_MULTIPLAYER := "shootingstar.ddns.net"
+const PORT_ENET := 7777
+const URL_WSS := "wss://shootingstar.ddns.net"
+const URL_ENET := "udp://shootingstar.ddns.net:7777"
+
+## OS yang dikesan untuk label skrin sambungan dan pemilihan pengangkutan.
+static func os_dikesan() -> String:
+	if OS.has_feature("web"):
+		return "Web"
+	if OS.has_feature("ios"):
+		return "iOS"
+	if OS.has_feature("android"):
+		return "Android"
+	var nama := OS.get_name()
+	if nama == "iOS":
+		return "iOS"
+	if nama == "Android":
+		return "Android"
+	if nama == "Web" or nama == "HTML5":
+		return "Web"
+	return "PC"
+
+## Normalisasi nama OS untuk paparan dan ujian (iOS/Android/PC/Web).
+static func normal_os(nama_os: String = "") -> String:
+	var os_n := nama_os.strip_edges()
+	if os_n == "":
+		return os_dikesan()
+	match os_n.to_lower():
+		"ios", "iphone", "ipad":
+			return "iOS"
+		"android":
+			return "Android"
+		"web", "html5", "browser":
+			return "Web"
+		"pc", "windows", "macos", "osx", "linux", "bsd", "freebsd", "desktop", "x11":
+			return "PC"
+	return os_n
+
+## Pemetaan OS -> protokol: Web guna WSS; iOS/Android/PC guna ENet.
+static func protokol_untuk_os(nama_os: String = "") -> String:
+	return "WSS" if normal_os(nama_os) == "Web" else "ENet"
+
+## Label skrin sambungan, contoh: "iOS - ENet", "Web - WSS".
+static func label_os_protokol(nama_os: String = "") -> String:
+	var os_n := normal_os(nama_os)
+	return "%s - %s" % [os_n, protokol_untuk_os(os_n)]
+
+## Alamat lalai untuk OS. Port dan host sudah tertanam dalam klien.
+static func url_untuk_os(nama_os: String = "") -> String:
+	return URL_WSS if protokol_untuk_os(nama_os) == "WSS" else URL_ENET
+
+## Kenal pengangkutan daripada skema URL: udp:// atau enet:// = ENet.
+static func pengangkutan_dari_url(url: String) -> String:
+	var u := url.strip_edges().to_lower()
+	if u.begins_with("udp://") or u.begins_with("enet://"):
+		return "enet"
+	return "ws"
+
+## Pecahkan udp://host:port atau enet://host:port kepada host dan port.
+static func pecah_url_enet(url: String) -> Dictionary:
+	var s := url.strip_edges()
+	if s.begins_with("udp://"):
+		s = s.substr(6)
+	elif s.begins_with("enet://"):
+		s = s.substr(7)
+	if s.contains("/"):
+		s = s.split("/")[0]
+	var host := s
+	var port := PORT_ENET
+	if s.contains(":"):
+		var bh := s.rsplit(":", true, 1)
+		host = bh[0]
+		port = int(bh[1])
+	return {"host": host, "port": port}
+
+## Objek pengangkutan aktif: WebSocketPeer atau ENetMultiplayerPeer.
+## Kekal bernama `socket` supaya bot dan kod lama yang semak null terus berfungsi.
+var socket = null
+var pengangkutan := "ws"
+var _url_paksa := ""
 var user_id := ""
 var username := ""
 var email := ""
@@ -116,6 +198,16 @@ var _paket_selepas_resume := false
 func _ready() -> void:
 	# Kekal berjalan walaupun SceneTree dipause (menu simpan/peta).
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Ujian headless boleh guna alamat tempatan tanpa mengubah UI pemain.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mp-url="):
+			_url_paksa = arg.trim_prefix("--mp-url=")
+
+## Alamat sambungan lalai untuk sesi ini (OS atau override ujian --mp-url=).
+func url_lalai() -> String:
+	if _url_paksa != "":
+		return _url_paksa
+	return url_untuk_os()
 
 func _notification(what: int) -> void:
 	# iOS/Android menghentikan app di latar belakang; WebSocket mungkin sudah
@@ -132,14 +224,32 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 	_masa_paket_terakhir = 0.0
 	_masa_semak_resume = -1.0
 	_paket_selepas_resume = false
-	socket = WebSocketPeer.new()
-	var ralat := socket.connect_to_url(url)
 	_sesi_sambungan += 1
 	_reset_penanda_sesi()
-	if ralat != OK:
-		socket = null
-		_menyambung = false
-		sambungan_gagal.emit()
+	pengangkutan = pengangkutan_dari_url(url)
+	var ralat := OK
+	if pengangkutan == "enet":
+		var info := pecah_url_enet(url)
+		var enet := ENetMultiplayerPeer.new()
+		ralat = enet.create_client(str(info["host"]), int(info["port"]))
+		if ralat != OK:
+			socket = null
+			_menyambung = false
+			sambungan_gagal.emit()
+			return ralat
+		enet.set_target_peer(1)
+		enet.set_transfer_channel(0)
+		enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+		socket = enet
+	else:
+		var ws := WebSocketPeer.new()
+		ralat = ws.connect_to_url(url)
+		if ralat != OK:
+			socket = null
+			_menyambung = false
+			sambungan_gagal.emit()
+			return ralat
+		socket = ws
 	return ralat
 
 func _reset_penanda_sesi() -> void:
@@ -161,8 +271,12 @@ func _kosongkan_state_sesi() -> void:
 
 func putuskan() -> void:
 	if socket != null:
-		socket.close()
+		var s = socket
 		socket = null
+		if s is WebSocketPeer:
+			(s as WebSocketPeer).close()
+		elif s is ENetMultiplayerPeer:
+			(s as ENetMultiplayerPeer).close()
 	is_ready = false
 	_menyambung = false
 	aktif = false
@@ -170,6 +284,7 @@ func putuskan() -> void:
 	_masa_paket_terakhir = 0.0
 	_masa_semak_resume = -1.0
 	_paket_selepas_resume = false
+	pengangkutan = "ws"
 	_kosongkan_state_sesi()
 
 ## App kembali dari latar belakang: jika soket sudah tertutup, putus sekarang;
@@ -178,8 +293,19 @@ func putuskan() -> void:
 func _mula_semak_resume() -> void:
 	if socket == null or not is_ready:
 		return
-	socket.poll()
-	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+	if pengangkutan == "enet":
+		var enet := socket as ENetMultiplayerPeer
+		if enet == null or enet.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+			_putus_paksa("soket tertutup selepas latar belakang")
+			return
+		_masa_semak_resume = Time.get_unix_time_from_system()
+		_paket_selepas_resume = false
+		return
+	var ws := socket as WebSocketPeer
+	if ws == null:
+		return
+	ws.poll()
+	if ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		_putus_paksa("soket tertutup selepas latar belakang")
 		return
 	_masa_semak_resume = Time.get_unix_time_from_system()
@@ -189,10 +315,14 @@ func _mula_semak_resume() -> void:
 func _putus_paksa(sebab: String) -> void:
 	var pernah_bersambung := is_ready
 	if socket != null:
-		var s := socket
+		var s = socket
 		socket = null
-		if s.get_ready_state() == WebSocketPeer.STATE_OPEN or s.get_ready_state() == WebSocketPeer.STATE_CONNECTING:
-			s.close()
+		if s is WebSocketPeer:
+			var ws := s as WebSocketPeer
+			if ws.get_ready_state() == WebSocketPeer.STATE_OPEN or ws.get_ready_state() == WebSocketPeer.STATE_CONNECTING:
+				ws.close()
+		elif s is ENetMultiplayerPeer:
+			(s as ENetMultiplayerPeer).close()
 	is_ready = false
 	_menyambung = false
 	aktif = false
@@ -200,6 +330,7 @@ func _putus_paksa(sebab: String) -> void:
 	_masa_paket_terakhir = 0.0
 	_masa_semak_resume = -1.0
 	_paket_selepas_resume = false
+	pengangkutan = "ws"
 	_kosongkan_state_sesi()
 	if pernah_bersambung:
 		print("[Network] Terputus (%s)" % sebab)
@@ -208,9 +339,22 @@ func _putus_paksa(sebab: String) -> void:
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
 		return
-	if socket.get_ready_state() != WebSocketPeer.STATE_OPEN:
+	if pengangkutan == "enet":
+		_hantar_enet(data)
 		return
-	socket.send_text(JSON.stringify(data))
+	var ws := socket as WebSocketPeer
+	if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		return
+	ws.send_text(JSON.stringify(data))
+
+func _hantar_enet(data: Dictionary) -> void:
+	var enet := socket as ENetMultiplayerPeer
+	if enet == null or enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	enet.set_target_peer(1)
+	enet.set_transfer_channel(0)
+	enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+	enet.put_packet(JSON.stringify(data).to_utf8_buffer())
 
 ## Laluan ikon untuk mesej drop: server hantar ikon_path (PNG/tekstur).
 static func laluan_ikon_item(data_barang: Dictionary) -> String:
@@ -267,11 +411,34 @@ func smelter_aksi(data: Dictionary) -> void:
 	mesej["type"] = "smelter_aksi"
 	send(mesej)
 
-func _process(_delta):
-	if socket == null:
-		return
-	socket.poll()
-	var keadaan := socket.get_ready_state()
+## Semakan tamat sambungan (WS tertutup atau ENet terputus) tanpa panggil
+## balik terputus untuk cubaan sambungan yang gagal sebelum ready.
+func _tamat_sambungan_tenang() -> void:
+	var pernah_bersambung := is_ready
+	var sedang_menyambung := _menyambung
+	socket = null
+	is_ready = false
+	_menyambung = false
+	aktif = false
+	user_id = ""
+	_masa_paket_terakhir = 0.0
+	_masa_semak_resume = -1.0
+	_paket_selepas_resume = false
+	pengangkutan = "ws"
+	_kosongkan_state_sesi()
+	if pernah_bersambung:
+		print("[Network] Terputus")
+		terputus.emit()
+	elif sedang_menyambung:
+		sambungan_gagal.emit()
+
+## Baca paket WS untuk satu bingkai. Pulangkan true bila sambungan terbuka.
+func _proses_ws_klien() -> bool:
+	var ws := socket as WebSocketPeer
+	if ws == null:
+		return false
+	ws.poll()
+	var keadaan := ws.get_ready_state()
 	if keadaan == WebSocketPeer.STATE_OPEN:
 		if not is_ready:
 			is_ready = true
@@ -279,12 +446,54 @@ func _process(_delta):
 			_masa_paket_terakhir = Time.get_unix_time_from_system()
 			print("[Network] READY")
 			# Hantar email dan nama pemain dahulu; server hanya hantar init selepas ini.
-			socket.send_text(JSON.stringify({"type": "join", "email": email, "name": nama}))
+			ws.send_text(JSON.stringify({"type": "join", "email": email, "name": nama}))
 			sambungan_berjaya.emit()
-		var ada_paket := false
-		while socket.get_available_packet_count() > 0:
-			ada_paket = true
-			var msg := socket.get_packet().get_string_from_utf8()
+		_paket_masuk_semasa.clear()
+		while ws.get_available_packet_count() > 0:
+			_paket_masuk_semasa.append(ws.get_packet().get_string_from_utf8())
+		return true
+	if keadaan == WebSocketPeer.STATE_CLOSED or keadaan == WebSocketPeer.STATE_CLOSING:
+		_tamat_sambungan_tenang()
+	return false
+
+## Baca paket ENet untuk satu bingkai. Pulangkan true bila sambungan terbuka.
+func _proses_enet_klien() -> bool:
+	var enet := socket as ENetMultiplayerPeer
+	if enet == null:
+		return false
+	var keadaan := enet.get_connection_status()
+	if keadaan == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		_tamat_sambungan_tenang()
+		return false
+	enet.poll()
+	keadaan = enet.get_connection_status()
+	if keadaan == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		_tamat_sambungan_tenang()
+		return false
+	if keadaan != MultiplayerPeer.CONNECTION_CONNECTED:
+		return false
+	if not is_ready:
+		is_ready = true
+		_menyambung = false
+		_masa_paket_terakhir = Time.get_unix_time_from_system()
+		print("[Network] READY (ENet)")
+		# Protokol JSON sama: join dengan emel dan nama dahulu.
+		_hantar_enet({"type": "join", "email": email, "name": nama})
+		sambungan_berjaya.emit()
+	_paket_masuk_semasa.clear()
+	while enet.get_available_packet_count() > 0:
+		_paket_masuk_semasa.append(enet.get_packet().get_string_from_utf8())
+	return true
+
+var _paket_masuk_semasa: Array[String] = []
+
+func _process(_delta):
+	if socket == null:
+		return
+	var boleh := _proses_enet_klien() if pengangkutan == "enet" else _proses_ws_klien()
+	if boleh and socket != null:
+		var ada_paket := not _paket_masuk_semasa.is_empty()
+		for msg in _paket_masuk_semasa:
 			var data = JSON.parse_string(msg)
 			if typeof(data) != TYPE_DICTIONARY:
 				continue
@@ -354,8 +563,7 @@ func _process(_delta):
 					vital_tersimpan = v
 					vital_update.emit(v)
 			elif str(data.get("type", "")) == "ping":
-				if socket != null and socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
-					socket.send_text(JSON.stringify({"type": "pong"}))
+				send({"type": "pong"})
 			elif str(data.get("type", "")) == "pong":
 				pass
 			elif str(data.get("type", "")) == "ralat":
@@ -379,20 +587,3 @@ func _process(_delta):
 		if _masa_paket_terakhir > 0.0 and (sekarang - _masa_paket_terakhir) * 1000.0 > MASA_TIMEOUT_KLIEN_MS:
 			_putus_paksa("heartbeat timeout")
 			return
-	elif keadaan == WebSocketPeer.STATE_CLOSED or keadaan == WebSocketPeer.STATE_CLOSING:
-		var pernah_bersambung := is_ready
-		var sedang_menyambung := _menyambung
-		socket = null
-		is_ready = false
-		_menyambung = false
-		aktif = false
-		user_id = ""
-		_masa_paket_terakhir = 0.0
-		_masa_semak_resume = -1.0
-		_paket_selepas_resume = false
-		_kosongkan_state_sesi()
-		if pernah_bersambung:
-			print("[Network] Terputus")
-			terputus.emit()
-		elif sedang_menyambung:
-			sambungan_gagal.emit()
