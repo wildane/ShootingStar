@@ -21,10 +21,23 @@ func _muat_smelter_pemain() -> void:
 	if induk == null:
 		induk = _dunia
 	var scene := load("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn") as PackedScene
+	var pos_dipakai: Array = []
+	var pendua_dibuang := 0
 	for e in data:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		# Satu posisi hanya boleh ada satu smelter. Rekod pendua lama
+		# (posisi sama) dibuang supaya tidak mencipta nod/beban kuasa hantu.
+		var pendua := false
+		for p in pos_dipakai:
+			if (p as Vector2).distance_to(pos) <= 8.0:
+				pendua = true
+				break
+		if pendua:
+			pendua_dibuang += 1
+			continue
+		pos_dipakai.append(pos)
 		var hp_val := int(e.get("hp", RepairStrukturRef.HP_LALAI))
 		var craft: Dictionary = _smelter_pemain_default()
 		if typeof(e.get("craft", null)) == TYPE_DICTIONARY:
@@ -45,12 +58,16 @@ func _muat_smelter_pemain() -> void:
 		if hpmax < 1:
 			hpmax = RepairStrukturRef.HP_LALAI
 		smelter.set_meta("hp_sasaran_maks", hpmax)
+	if pendua_dibuang > 0:
+		print("[Server] %d rekod smelter pendua dibuang semasa muat" % pendua_dibuang)
+		_simpan_smelter_pemain()
 	print("[Server] %d smelter pemain dimuatkan" % _smelter_pemain.size())
 
 func _simpan_smelter_pemain() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var senarai: Array = []
+	var pos_disimpan: Array = []
 	for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
 		if not is_instance_valid(n) or not (n is Node2D):
 			continue
@@ -60,6 +77,16 @@ func _simpan_smelter_pemain() -> void:
 			continue
 		if str(n.get("nama_stesen")) != "Smelter":
 			continue
+		# Simpan satu rekod sahaja bagi setiap posisi (elak pendua berulang).
+		var pos_n: Vector2 = (n as Node2D).global_position
+		var pendua := false
+		for p in pos_disimpan:
+			if (p as Vector2).distance_to(pos_n) <= 8.0:
+				pendua = true
+				break
+		if pendua:
+			continue
+		pos_disimpan.append(pos_n)
 		var hp_val := int(n.get_meta("hp_serangan", RepairStrukturRef.HP_LALAI))
 		# cari entry sedia ada untuk craft
 		var craft: Dictionary = _smelter_pemain_default()
@@ -467,6 +494,17 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 		return
 	for s in _smelter_pemain:
 		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
+			return
+	# Semak juga nod sedia ada dalam dunia supaya tiada nod pendua di posisi sama.
+	for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if str(n.get("nama_stesen")) != "Smelter":
+			continue
+		if (n as Node2D).global_position.distance_to(pos) <= 8.0:
 			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
 	var kos: Array = SmelterActualRef.kos_bina_data()
