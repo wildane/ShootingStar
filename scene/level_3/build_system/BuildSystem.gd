@@ -80,7 +80,21 @@ func _tambah_label_ikon() -> void:
 # ==========================================================
 # 📱 KAWALAN PANEL MENU UI (EXPAND / COLLAPSE)
 # ==========================================================
+## Multiplayer sahaja: pemain dalam kapal tidak boleh buka/tutup menu bina.
+func _dalam_kapal_mp() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server \
+		and not KetukanDunia.pemain_berjalan_kaki(self)
+
+func _process(_delta: float) -> void:
+	if menu_terbuka and _dalam_kapal_mp():
+		tutup_menu_cepat()
+
 func _on_build_button_pressed():
+	if _dalam_kapal_mp():
+		if BuildManager.mod_pembinaan:
+			BuildManager.batal_pembinaan()
+		tutup_menu_cepat()
+		return
 	# Telefon tiada klik kanan: butang build ini jadi butang BATAL
 	# bila mod pembinaan sedang aktif (semua jenis bangunan).
 	if BuildManager.mod_pembinaan:

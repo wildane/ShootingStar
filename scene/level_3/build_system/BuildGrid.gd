@@ -313,6 +313,8 @@ func _susun_hud() -> void:
 func _tukar_buka() -> void:
 	if _buka:
 		_batal()
+	elif _dalam_kapal_mp():
+		return
 	else:
 		# Hanya satu sistem bina boleh aktif: preview perabot yang masih
 		# mengikut kursor mesti dibatalkan sebelum menu tile dibuka, kalau
@@ -414,6 +416,11 @@ func _mp_klien() -> bool:
 	var nm = get_node("/root/NetworkManager")
 	return bool(nm.get("aktif")) and bool(nm.get("is_ready")) and not bool(nm.get("mod_server"))
 
+## Multiplayer sahaja: pemain dalam kapal tidak boleh akses plan/bina grid.
+## Peraturan yang sama dengan singleplayer: bina hanya bila berjalan kaki.
+func _dalam_kapal_mp() -> bool:
+	return _mp_klien() and not KetukanDunia.pemain_berjalan_kaki(self)
+
 func _hantar_bina(g: Vector2i) -> void:
 	if not has_node("/root/NetworkManager"):
 		return
@@ -425,6 +432,8 @@ func _hantar_bina(g: Vector2i) -> void:
 	})
 
 func _pilih(jenis: int) -> void:
+	if _dalam_kapal_mp():
+		return
 	if _mod == jenis:
 		_batal()
 		return
@@ -466,7 +475,7 @@ func _batal() -> void:
 # ==========================================
 # Tap pada butang atas lain dalam VBox (di atas rumah) menutup mod home.
 func _input(event: InputEvent) -> void:
-	if not _buka:
+	if not _buka or _dalam_kapal_mp():
 		return
 	var pos := Vector2.ZERO
 	if event is InputEventScreenTouch and event.pressed:
@@ -496,7 +505,7 @@ func _tekan_dalam_hud(pos: Vector2) -> bool:
 	return false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _mod < 0:
+	if _mod < 0 or _dalam_kapal_mp():
 		return
 
 	if event is InputEventScreenTouch:
@@ -542,7 +551,7 @@ func _letak_dari_skrin(pos_skrin: Vector2) -> void:
 # ==========================================
 # Boleh dipanggil terus (ujian) tanpa input skrin.
 func letak(g: Vector2i) -> bool:
-	if _mod < 0:
+	if _mod < 0 or _dalam_kapal_mp():
 		return false
 	if _mp_klien():
 		_hantar_bina(g)
@@ -571,6 +580,8 @@ func letak(g: Vector2i) -> bool:
 
 # Buang tile (dan kolidernya) dari grid. Boleh dipanggil terus untuk ujian.
 func padam(g: Vector2i) -> bool:
+	if _dalam_kapal_mp():
+		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_tap", "x": g.x, "y": g.y, "jenis": JENIS_ERASE})
 		return true
@@ -624,6 +635,8 @@ func boleh_baiki(g: Vector2i) -> bool:
 # nyahbina: tiada apa-apa berlaku sehingga pemain cukup dekat. Tap sekali lagi
 # pada tanda yang sama membatalkan rancangan itu.
 func tanda_baiki(g: Vector2i) -> bool:
+	if _dalam_kapal_mp():
+		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_tap", "x": g.x, "y": g.y, "jenis": JENIS_REPAIR})
 		return true
@@ -682,6 +695,8 @@ func baiki_tile(g: Vector2i) -> bool:
 # Batalkan semua tanda nyahbina (highlight merah). Tiada bahan terlibat kerana
 # nyahbina belum menolak apa-apa bahan.
 func batal_semua_padam() -> bool:
+	if _dalam_kapal_mp():
+		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_cancel_padam"})
 		return true
@@ -698,6 +713,8 @@ func batal_semua_padam() -> bool:
 # Batalkan semua rancangan binaan (highlight hijau). Rancangan yang sudah mula
 # dibina memulangkan Steel ikut jenis tile kerana bahan sudah ditolak.
 func batal_semua_rancang() -> bool:
+	if _dalam_kapal_mp():
+		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_cancel_rancang"})
 		return true
@@ -1473,6 +1490,8 @@ func _apung_keluli(banyak: int) -> void:
 	_kemas_kini_iklan_keluli(0.0)
 
 func _process(delta: float) -> void:
+	if _dalam_kapal_mp() and (_mod >= 0 or _buka):
+		_batal()
 	_kemas_kunci_gerak()
 	_kemas_kini_iklan_keluli(delta)
 	if _status_masa > 0.0:

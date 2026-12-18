@@ -592,6 +592,26 @@ func _kapal_klien_sedang_memandu(id: int) -> bool:
 			return true
 	return false
 
+## Benar bila klien sedang berada dalam mana-mana kapal (semua jenis kapal).
+## Guna penunggang kapal sebagai rujukan utama; bendera dalam_kapal klien
+## hanya tambahan supaya keadaan sementara semasa naik/turun tetap dilindungi.
+func _kapal_klien_dalam_kapal(id: int) -> bool:
+	if _klien.has(id) and bool(_klien[id].get("dalam_kapal", false)):
+		return true
+	for kid in _kapal.keys():
+		if int(_kapal[kid].get("penunggang", 0)) == id:
+			return true
+	return false
+
+## Mesej tindakan bina/rancang yang mesti disekat semasa pemain dalam kapal.
+func _mesej_bina_disekat_kapal(jenis: String) -> bool:
+	if jenis == "build_tap" or jenis == "build_cancel_padam" \
+			or jenis == "build_cancel_rancang" or jenis == "bina_mula":
+		return true
+	return jenis.ends_with("_plan") or jenis.ends_with("_plan_hapus") \
+		or jenis.ends_with("_bina") or jenis.ends_with("_repair") \
+		or jenis.ends_with("_demolish")
+
 func _kapal_keluar(id: int, _data: Dictionary) -> void:
 	if not _klien.has(id):
 		return

@@ -275,6 +275,9 @@ func _process(delta: float) -> void:
 			for id in _klien.keys():
 				if not _klien[id].get("siap", false):
 					continue
+				# Pemain dalam kapal tidak boleh memacu binaan grid.
+				if has_method("_kapal_klien_dalam_kapal") and bool(call("_kapal_klien_dalam_kapal", int(id))):
+					continue
 				var pos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 				var dmin := INF
 				for g in pending:
@@ -289,11 +292,14 @@ func _process(delta: float) -> void:
 					pilih_email = str(_klien[id].get("email", ""))
 			if pilih_id == -1:
 				for id in _klien.keys():
-					if _klien[id].get("siap", false):
-						pilih_id = int(id)
-						pilih_pos = _klien[id].get("pos", Vector2.ZERO)
-						pilih_email = str(_klien[id].get("email", ""))
-						break
+					if not _klien[id].get("siap", false):
+						continue
+					if has_method("_kapal_klien_dalam_kapal") and bool(call("_kapal_klien_dalam_kapal", int(id))):
+						continue
+					pilih_id = int(id)
+					pilih_pos = _klien[id].get("pos", Vector2.ZERO)
+					pilih_email = str(_klien[id].get("email", ""))
+					break
 			if pilih_id != -1:
 				var inv := get_node_or_null("/root/InventoryManager")
 				var inv_sebelum := ""
@@ -326,7 +332,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 	var data = JSON.parse_string(teks)
 	if typeof(data) != TYPE_DICTIONARY:
 		return
-	match str(data.get("type", "")):
+	# Pemain dalam kapal tidak boleh merancang atau memulakan/meneruskan
+	# pembinaan apa-apa bangunan (semua jenis kapal, semua jenis binaan).
+	var jenis_mesej := str(data.get("type", ""))
+	if has_method("_kapal_klien_dalam_kapal") and has_method("_mesej_bina_disekat_kapal") \
+			and bool(call("_kapal_klien_dalam_kapal", id)) \
+			and bool(call("_mesej_bina_disekat_kapal", jenis_mesej)):
+		return
+	match jenis_mesej:
 		"join":
 			if _klien.has(id):
 				var email := str(data.get("email", "")).strip_edges()
