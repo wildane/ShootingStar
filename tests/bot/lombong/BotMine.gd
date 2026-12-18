@@ -284,26 +284,27 @@ func tick() -> String:
 		_meteor_blok.clear()
 		_sasaran_kunci_id = ""
 		_sasaran_gagal_kali = 0
-	# Semakan tenaga/bahan setiap tick.
-	if bot.tenaga() <= 0.0:
-		_hasil_mine = "tenaga_habis"
-		_fasa = "balik_gate"
-		return "jalan"
-	if bot.tenaga() <= bot.TENAGA_KE_CHARGER:
-		_hasil_mine = "tenaga_rendah"
-		_fasa = "balik_gate"
-		return "jalan"
-	var output2m: int = bot.kira_output_steel() + bot._steel_diminta
-	var need2m := maxi(0, bot.SASARAN_STEEL - output2m)
-	if need2m > 0:
-		var besi2m: int = bot.kira_inventori(bot.ID_BESI)
-		var ais2m: int = bot.kira_inventori(bot.ID_AIS)
-		var boleh2m := mini(int(floor(float(besi2m) / float(bot.BESI_PER_STEEL))), int(floor(float(ais2m) / float(bot.AIS_PER_STEEL))))
-		if boleh2m >= need2m:
-			bot._log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, bot.SASARAN_STEEL])
-			_hasil_mine = "bahan_cukup"
+	# Semakan tenaga/bahan setiap tick. Jangan ulang bila sudah dalam fasa balik_gate.
+	if _fasa != "balik_gate":
+		if bot.tenaga() <= 0.0:
+			_hasil_mine = "tenaga_habis"
 			_fasa = "balik_gate"
 			return "jalan"
+		if bot.tenaga() <= bot.TENAGA_KE_CHARGER:
+			_hasil_mine = "tenaga_rendah"
+			_fasa = "balik_gate"
+			return "jalan"
+		var output2m: int = bot.kira_output_steel() + bot._steel_diminta
+		var need2m := maxi(0, bot.SASARAN_STEEL - output2m)
+		if need2m > 0:
+			var besi2m: int = bot.kira_inventori(bot.ID_BESI)
+			var ais2m: int = bot.kira_inventori(bot.ID_AIS)
+			var boleh2m := mini(int(floor(float(besi2m) / float(bot.BESI_PER_STEEL))), int(floor(float(ais2m) / float(bot.AIS_PER_STEEL))))
+			if boleh2m >= need2m:
+				bot._log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, bot.SASARAN_STEEL])
+				_hasil_mine = "bahan_cukup"
+				_fasa = "balik_gate"
+				return "jalan"
 	# Fasa navigasi ke meteorit.
 	if _fasa == "mine_loop":
 		var id_met := cari_meteorit(false)
@@ -426,7 +427,8 @@ func tick() -> String:
 			_fasa = "mine_loop"
 		return "jalan"
 	if _fasa == "balik_gate":
-		await bot.gate_ke(false)
+		if not bot._di_base():
+			await bot.gate_ke(false)
 		if not bot._di_base():
 			return "belum_base"
 		_fasa = "selesai"
