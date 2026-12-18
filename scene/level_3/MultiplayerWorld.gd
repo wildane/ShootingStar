@@ -1365,6 +1365,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "kapal_scrap":
 		_on_kesan_kapal_scrap(data)
 		return
+	if jenis == "kapal_scrap_siap":
+		_on_kesan_kapal_scrap_siap(data)
+		return
 	if jenis == "inverter_hapus":
 		_main_kesan_inverter_hapus(data)
 		return
@@ -3064,6 +3067,28 @@ func _on_kesan_kapal_scrap(data: Dictionary) -> void:
 		return
 	if kapal.has_method("mula_animasi_scrap_server"):
 		kapal.call("mula_animasi_scrap_server")
+
+## Popup "+N <nama>" hasil scrap untuk pemain yang menekan Scrap. Inventori
+## sudah dikemas kini oleh mesej "inventori" server; di sini papar iklan sahaja
+## (jangan tambah item lagi). Susunan dan saiz sama seperti singleplayer.
+func _on_kesan_kapal_scrap_siap(data: Dictionary) -> void:
+	var senarai = data.get("items", [])
+	if typeof(senarai) != TYPE_ARRAY:
+		return
+	var pos_dunia := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))) + Vector2(0.0, -10.0)
+	var ofset := 0.0
+	for item in senarai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var banyak := int(item.get("jumlah", 0))
+		if banyak <= 0:
+			continue
+		var ikon_tex: Texture2D = NetworkManager.ikon_item(item)
+		DropComponent.tunjuk_popup_bahan(
+			ikon_tex, banyak, str(item.get("nama", "Item")),
+			pos_dunia + Vector2(0.0, ofset), self
+		)
+		ofset -= 9.0
 
 func _on_kesan_kapal(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))

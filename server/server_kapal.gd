@@ -898,6 +898,8 @@ func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
 	var email := str(k.get("scrap_email", ""))
 	var actor := int(k.get("scrap_id", 0))
 	var jenis := str(k.get("jenis", "kapal_kecil"))
+	var pos_kapal := Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
+	var pulangan: Array = []
 	if email != "" and KOS_KAPAL.has(jenis):
 		for item in KOS_KAPAL[jenis]:
 			var asal := int(item.get("diperlukan", 0))
@@ -910,8 +912,24 @@ func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
 				"ikon_path": str(item.get("ikon_path", "")),
 				"scene_path": str(item.get("scene_path", "")),
 			}, banyak)
+			pulangan.append({
+				"id": str(item.get("id", "")),
+				"nama": str(item.get("nama", "Item")),
+				"ikon_path": str(item.get("ikon_path", "")),
+				"scene_path": str(item.get("scene_path", "")),
+				"jumlah": banyak,
+			})
 		if _klien.has(actor) and _email_klien(actor) == email:
 			_hantar_inventori(actor)
+			if not pulangan.is_empty():
+				# Popup hasil scrap hanya untuk pemain yang menekan Scrap,
+				# sama seperti BahanBinaan.pulangkan_senarai singleplayer.
+				_hantar(actor, {
+					"type": "kesan", "kesan": "kapal_scrap_siap",
+					"kapal": kid, "jenis": jenis,
+					"x": pos_kapal.x, "y": pos_kapal.y,
+					"items": pulangan,
+				})
 	var nod = _kapal_nod.get(kid)
 	if nod != null and is_instance_valid(nod):
 		nod.queue_free()
