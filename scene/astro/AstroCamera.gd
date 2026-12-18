@@ -17,6 +17,12 @@ class_name AstroCamera
 @export_group("Tetapan Permulaan")
 @export var zoom_awal: float = 1.0           # Tahap zoom asal kamera apabila game bermula
 
+@export_group("Kestabilan Piksel")
+## Bundarkan pusat kamera ke grid piksel skrin supaya tile dan objek dunia
+## tidak bergetar (subpixel) semasa pemain bergerak. Pemain kekal bergerak
+## secara berterusan di atas kamera yang stabil.
+@export var snap_piksel: bool = true
+
 
 # ==========================================================
 # VARIABLES INTERNAL
@@ -31,6 +37,39 @@ func _ready() -> void:
 	
 	# Tetapkan tahap zoom awal kamera dari Inspector
 	zoom = Vector2(zoom_awal, zoom_awal)
+	if snap_piksel:
+		# Kamera tidak ikut fizik parent secara terus; skrip ini yang meletakkan
+		# pusat kamera yang sudah di-snap setiap bingkai render.
+		top_level = true
+		process_callback = Camera2D.CAMERA2D_PROCESS_IDLE
+		set_process(true)
+		_kemas_kini_snap()
+
+## Posisi kamera yang di-snap ke grid piksel skrin. Pada zoom 1 ini ialah
+## grid piksel dunia (nilai integer); pada zoom pecahan, langkah dunia
+## ditukar supaya satu langkah = satu piksel skrin.
+func posisi_snap(sasaran: Vector2) -> Vector2:
+	if not snap_piksel:
+		return sasaran
+	var z: float = maxf(absf(zoom.x), 0.0001)
+	var langkah: float = 1.0 / z
+	return Vector2(snappedf(sasaran.x, langkah), snappedf(sasaran.y, langkah))
+
+func _process(_delta: float) -> void:
+	if snap_piksel:
+		_kemas_kini_snap()
+
+func _kemas_kini_snap() -> void:
+	if not snap_piksel or parent_astro == null or not is_instance_valid(parent_astro):
+		return
+	# Kamera pemain jauh dibuang; pemain tempatan sahaja yang perlu snap.
+	if not parent_astro.get_meta("local", true):
+		return
+	global_position = posisi_snap(parent_astro.global_position)
+	# Pastikan transform kanvas guna posisi snap pada bingkai semasa, bukan
+	# menunggu proses dalaman Camera2D pada bingkai berikutnya.
+	if is_current():
+		force_update_scroll()
 
 # Sentuhan boleh "tersangkut" bila SceneTree dipause (menu) atau tetingkap
 # hilang fokus: event lepas jari tidak sampai ke kamera, jadi index lama kekal
