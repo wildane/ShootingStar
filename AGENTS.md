@@ -13,9 +13,9 @@
 - Satu commit dan satu push sahaja, di akhir bila kerja siap (kecuali arahan lain untuk sesuatu kerja tertentu). Push SSH ke `origin main`, tanpa force. `git status --short` mesti kosong selepas push. Balasan ringkas: hash commit, apa yang berubah, apa yang perlu dicuba di iPhone.
 - Ujian headless sahaja, tak perlu tangkapan skrin visual; Wildan uji sendiri dalam Xogot pada iPhone.
 - Ujian server mesti guna port 8899 dengan salinan JSON dalam `/tmp`. Jangan sentuh port 8765 (server hidup) atau data sebenar server.
-- Ujian bot mesti guna server ujian sendiri di port lain, bukan 8765 (server hidup). Guna port 8899 kalau ia bebas; kalau 8899 sedang digunakan (contoh oleh ujian server chat lain yang tengah jalan), guna port lain seperti 8900 dengan salinan JSON `/tmp` yang berasingan.
-- Bot dijalankan dengan `--url=ws://127.0.0.1:<port ujian>`. Jangan sekali-kali uji bot pada port 8765 dengan data hidup.
-- Semakan parse ringan sudah cukup untuk perubahan yang tidak ubah logik bot; ujian jalan penuh guna port ujian bila logik bot berubah.
+- Ujian bot sentiasa guna port 8900 (server ujian sendiri dengan salinan JSON `/tmp` berasingan) dan dijalankan dengan `--url=ws://127.0.0.1:8900`. Tak perlu semak port bebas; terus guna port yang ditetapkan.
+- Jangan sekali-kali guna port 8765 untuk ujian (server hidup dan data sebenar).
+- Semakan parse ringan cukup untuk perubahan bukan logik; ujian jalan penuh guna port ujian bila logik bot berubah.
 - Multiplayer mesti tiru logik singleplayer bulat-bulat (collision, jarak, HP setiap ketukan, drop, masa, kesan). Jangan jalan pintas. Server authoritatif.
 - Jangan ubah logik singleplayer. Pengecualian: Storage multiplayer tak link ke perabot, pemain kena ambil manual ke bag dulu untuk craft.
 - Bot guna input pemain sebenar (WASD, klik), jangan set posisi atau teleport. Jangan ubah logik game, gate atau singleplayer, hanya `tests/bot_main.gd`. Logik bot yang dah berfungsi jangan dikacau. Ikut 3 meteor setiap lawatan, energy 50 ke bawah pergi charger hingga 100, energy 0 duduk sampai 30.
