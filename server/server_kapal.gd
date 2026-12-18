@@ -174,6 +174,7 @@ func _muat_kapal() -> void:
 	_kapal.clear()
 	_kapal_nod.clear()
 	_kapal_id_seterusnya = 1
+	var ada_penunggang_basi := false
 	if not FileAccess.file_exists(FAIL_KAPAL):
 		return
 	var f := FileAccess.open(FAIL_KAPAL, FileAccess.READ)
@@ -194,10 +195,18 @@ func _muat_kapal() -> void:
 		if id <= 0:
 			continue
 		var kapal := _kapal_norm(d, id)
+		# Server baru bermula tanpa klien: penunggang tersimpan ialah ID sesi
+		# lama yang tidak sah, jadi kosongkan sebelum kapal boleh dinaiki.
+		if int(kapal.get("penunggang", 0)) != 0:
+			_kapal_reset_penunggang(kapal)
+			ada_penunggang_basi = true
 		_kapal[id] = kapal
 		_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, id + 1)
 		_kapal_nod_buat(id, Vector2(float(kapal["x"]), float(kapal["y"])))
 	_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, int(data.get("id_seterusnya", 1)))
+	if ada_penunggang_basi:
+		_kapal_kotor = true
+		_simpan_kapal()
 	print("[Server] %d kapal dimuatkan" % _kapal.size())
 
 func _simpan_kapal() -> void:
@@ -520,6 +529,31 @@ func _kapal_bina(id: int, data: Dictionary) -> void:
 	_siar_kesan({"type": "kesan", "kesan": "kapal_bina", "id": kid_baru,
 		"jenis": jenis, "x": pos.x, "y": pos.y})
 
+## Klien sah = masih bersambung dan sudah join dengan email sah.
+func _kapal_klien_sah(id: int) -> bool:
+	return id > 0 and _klien.has(id) and _email_klien(id) != ""
+
+## Kosongkan penunggang dan input/gerakan basi pada satu kapal (semua jenis).
+func _kapal_reset_penunggang(k: Dictionary) -> void:
+	k["penunggang"] = 0
+	k["input"] = Vector2.ZERO
+	k["input_masa"] = 0.0
+	k["vx"] = 0.0
+	k["vy"] = 0.0
+	k["rv"] = 0.0
+	k["alat_aktif"] = false
+	k["alat_menyentuh"] = false
+	k["masa_lombong"] = 0.0
+	k["masa_rehat"] = 0.0
+
+## Bersihkan penunggang yang ID-nya bukan klien sah. Pulangkan true bila berubah.
+func _kapal_bersih_penunggang_basi(k: Dictionary) -> bool:
+	var peng := int(k.get("penunggang", 0))
+	if peng <= 0 or _kapal_klien_sah(peng):
+		return false
+	_kapal_reset_penunggang(k)
+	return true
+
 func _kapal_naik(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "" or not _klien.has(id):
@@ -528,6 +562,9 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	if not _kapal.has(kid):
 		return
 	var k: Dictionary = _kapal[kid]
+	if _kapal_bersih_penunggang_basi(k):
+		_kapal_kotor = true
+		_simpan_kapal()
 	if bool(k.get("rosak", false)) or int(k.get("penunggang", 0)) != 0:
 		return
 	if bool(_klien[id].get("dalam_kapal", false)):
@@ -561,21 +598,20 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 		call("_hantar_world")
 
 func _kapal_klien_keluar(id: int) -> void:
-	if not _klien.has(id):
-		return
-	var kid := int(_klien[id].get("kapal_id", 0))
-	if _kapal.has(kid):
+	var berubah := false
+	# Semak semua kapal (semua jenis): buang penunggang basi id ini walaupun
+	# kapal_id klien tidak sepadan atau klien sudah tiada dalam senarai.
+	for kid in _kapal.keys():
 		var k: Dictionary = _kapal[kid]
 		if int(k.get("penunggang", 0)) == id:
-			k["penunggang"] = 0
-			k["input"] = Vector2.ZERO
-			k["alat_aktif"] = false
-			k["alat_menyentuh"] = false
-			k["masa_lombong"] = 0.0
-			_kapal_kotor = true
-			_simpan_kapal()
-	_klien[id]["dalam_kapal"] = false
-	_klien[id]["kapal_id"] = 0
+			_kapal_reset_penunggang(k)
+			berubah = true
+	if _klien.has(id):
+		_klien[id]["dalam_kapal"] = false
+		_klien[id]["kapal_id"] = 0
+	if berubah:
+		_kapal_kotor = true
+		_simpan_kapal()
 
 ## Keluarkan pemain dari kapal tanpa menukar posisi kapal atau posisi pemain
 ## (posisi respawn ditetapkan oleh pemanggil). Digunakan semasa respawn.
@@ -1052,6 +1088,9 @@ func _tick_kapal(delta: float) -> void:
 		var nod = _kapal_nod.get(id)
 		if nod == null or not is_instance_valid(nod):
 			nod = _kapal_nod_buat(int(id), Vector2(float(k["x"]), float(k["y"])))
+		if _kapal_bersih_penunggang_basi(k):
+			_kapal_kotor = true
+			_simpan_kapal()
 		var peng := int(k.get("penunggang", 0))
 		var rosak := bool(k.get("rosak", false))
 		var tembus := str(k["jenis"]) == "kapal_lombong" and bool(k.get("alat_aktif", false)) and not rosak and peng > 0
