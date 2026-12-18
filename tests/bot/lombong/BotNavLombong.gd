@@ -65,6 +65,9 @@ func gerak_arah(arah: Vector2, saat: float) -> float:
 	var akhir_t: int = Time.get_ticks_msec() + int(saat * 1000.0)
 	var kunci: Array = bot.bot_input_lombong.kunci_arah_lapan(arah.normalized())
 	while Time.get_ticks_msec() < akhir_t:
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return 0.0
 		bot.bot_input_lombong.tekan_wasd(kunci)
 		await bot.get_tree().physics_frame
 	bot.bot_input_lombong.lepas_semua_wasd()
@@ -82,6 +85,9 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 	var masa_jejak: int = Time.get_ticks_msec()
 	while Time.get_ticks_msec() < akhir:
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			return false
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
 			return false
 		if bot.tenaga() <= 0.0:
 			bot.bot_input_lombong.lepas_semua_wasd()

@@ -273,3 +273,12 @@ func pulih_state_base() -> bool:
 	var ok: bool = bot._di_base()
 	bot._log("Pulih: selepas klik masuk klik=%s state=%s pos=(%.0f, %.0f) ok=%s." % [str(klik2), nama2, bot._pemain.global_position.x, bot._pemain.global_position.y, str(ok)])
 	return ok
+
+func reset_fasa() -> void:
+	pass
+
+func tick_respawn() -> bool:
+	return await urus_respawn()
+
+func tick_pulih() -> bool:
+	return await pulih_state_base()

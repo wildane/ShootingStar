@@ -79,6 +79,9 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 	while Time.get_ticks_msec() < akhir:
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return false
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return false
 		var pos: Vector2 = bot._pemain.global_position
 		if pos.distance_to(sasaran) <= julat:
 			bot.bot_input_lombong.lepas_semua_wasd()
@@ -154,6 +157,9 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	for ct in sasaran_senarai:
 		if bot._gate == null or not is_instance_valid(bot._gate) or bot._pemain == null:
 			return
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
 		if bool(bot._gate.get("player_in_range")):
 			break
 		if Time.get_ticks_msec() >= akhir_total:
@@ -185,6 +191,9 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	var akhir: int = Time.get_ticks_msec() + 6000
 	var berjaya := false
 	while Time.get_ticks_msec() < akhir:
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
 		await bot.bot_input_lombong.klik_dunia(pusat_klik)
 		await bot._tunggu(0.15)
 		if bot._pemain.global_position.distance_to(pos_sebelum) > 40.0:

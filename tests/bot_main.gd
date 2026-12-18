@@ -91,6 +91,8 @@ var bot_craft
 var bot_input_pulih
 var bot_nav_pulih
 var bot_pulih
+var _state_bot := "pilih"
+var _batal_state := false
 
 func _ready() -> void:
 	bot_input_lombong = BotInputLombongScript.new(self)
@@ -191,8 +193,6 @@ func _jalan() -> void:
 
 func _kitaran() -> void:
 	while true:
-		if bot_pulih != null:
-			await bot_pulih.urus_respawn()
 		if NetworkManager.socket == null:
 			_log("Terputus dari server; sambung semula")
 			NetworkManager.aktif = false
@@ -203,21 +203,71 @@ func _kitaran() -> void:
 			return
 		if not is_instance_valid(_gate):
 			bot_gate.cari_gate()
-		if bot_pulih != null and bot_pulih.perlu_pulih():
-			_log("State dipilih: pulih (state=%s pos=(%.0f, %.0f))" % [nama_state(), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
-			await bot_pulih.pulih_state_base()
-			await get_tree().physics_frame
-			continue
-		var state := _pilih_state()
-		_log("State dipilih: %s (tenaga=%.0f, steel=%d/%d)" % [state, tenaga(), kira_output_steel(), SASARAN_STEEL])
-		match state:
-			"energi":
-				await bot_energy.jalankan_state()
-			"craft":
-				await bot_craft.jalankan_state()
-			_:
-				await bot_mine.jalankan_state()
+		await _tick_bot()
 		await get_tree().physics_frame
+
+func _hentikan_semua_wasd() -> void:
+	if bot_input_lombong != null:
+		bot_input_lombong.lepas_semua_wasd()
+	if bot_input_energi != null:
+		bot_input_energi.lepas_semua_wasd()
+	if bot_input_smelter != null:
+		bot_input_smelter.lepas_semua_wasd()
+	if bot_input_pulih != null:
+		bot_input_pulih.lepas_semua_wasd()
+
+func _reset_fasa_state(state: String) -> void:
+	match state:
+		"mine":
+			if bot_mine != null:
+				bot_mine.reset_fasa()
+		"energi":
+			if bot_energy != null:
+				bot_energy.reset_fasa()
+		"craft":
+			if bot_craft != null:
+				bot_craft.reset_fasa()
+		"pulih":
+			if bot_pulih != null:
+				bot_pulih.reset_fasa()
+
+func _tick_bot() -> void:
+	# 1. Respawn/death sentiasa didahulukan.
+	if bot_pulih != null and bot_pulih._perlu_respawn():
+		_state_bot = "respawn"
+		_hentikan_semua_wasd()
+		_batal_state = true
+		var done: bool = await bot_pulih.tick_respawn()
+		if done:
+			_state_bot = "pilih"
+			_batal_state = false
+		return
+	# 2. Pulih state jika perlu.
+	if bot_pulih != null and bot_pulih.perlu_pulih():
+		_state_bot = "pulih"
+		var done2: bool = await bot_pulih.tick_pulih()
+		if done2:
+			_state_bot = "pilih"
+		return
+	_batal_state = false
+	# 3. Pilih state baru jika perlu.
+	if _state_bot == "pilih" or _state_bot == "siap" or _state_bot == "respawn":
+		_state_bot = _pilih_state()
+		_reset_fasa_state(_state_bot)
+	# 4. Jalankan satu langkah state.
+	match _state_bot:
+		"energi":
+			var r: String = await bot_energy.tick()
+			if r == "siap" or r == "perlu_mine" or r == "belum_base" or r == "tenaga_cukup":
+				_state_bot = "pilih"
+		"craft":
+			var r2: String = await bot_craft.tick()
+			if r2 == "siap" or r2 == "cukup" or r2 == "bahan_tak_cukup" or r2 == "bukan_base":
+				_state_bot = "pilih"
+		_:
+			var r3: String = await bot_mine.tick()
+			if r3 == "siap" or r3 == "perlu_energi" or r3 == "tenaga_habis" or r3 == "tenaga_rendah" or r3 == "bahan_cukup" or r3 == "mine_selesai" or r3 == "gagal_keluar_gate" or r3 == "masih_base":
+				_state_bot = "pilih"
 
 func _pilih_state() -> String:
 	if tenaga() <= 0.0:

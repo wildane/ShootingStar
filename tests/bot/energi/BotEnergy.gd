@@ -120,3 +120,8 @@ func urus_tenaga(selepas_kosong: bool = false) -> bool:
 			bot._log("Tenaga <= 50 di luar base; perlu balik ke base untuk cas.")
 		return true
 	return true
+func reset_fasa() -> void:
+	pass
+
+func tick() -> String:
+	return await jalankan_state()

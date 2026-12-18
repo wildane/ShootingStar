@@ -108,3 +108,9 @@ func craft_steel_di_base() -> void:
 	bot._log("Craft %d Steel dihantar (smelter_aksi). TAK tunggu, TAK ambil output; teruskan kitaran." % minta)
 	await bot.get_tree().physics_frame
 
+
+func reset_fasa() -> void:
+	pass
+
+func tick() -> String:
+	return await jalankan_state()
