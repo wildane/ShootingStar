@@ -1,0 +1,108 @@
+extends RefCounted
+
+var bot: Node
+var _masa_cas_gagal := 0
+
+func _init(b: Node) -> void:
+	bot = b
+
+func tenaga() -> float:
+	var v = NetworkManager.vital_tersimpan
+	if typeof(v) == TYPE_DICTIONARY and v.has("tenaga"):
+		return float(v["tenaga"])
+	return bot.TENAGA_PENUH
+
+func tenaga_maks() -> float:
+	var v = NetworkManager.vital_tersimpan
+	if typeof(v) == TYPE_DICTIONARY and v.has("max_energy"):
+		return float(v["max_energy"])
+	return bot.TENAGA_PENUH
+
+func cari_stesen_cas() -> Node2D:
+	if bot._level == null or not is_instance_valid(bot._level):
+		return null
+	var senarai := bot.get_tree().get_nodes_in_group(bot.NAMA_KUMPULAN_CAS)
+	for n in senarai:
+		if n is Node2D and is_instance_valid(n):
+			return n as Node2D
+	var nod: Node = bot._level.find_child(bot.NAMA_NOD_CAS, true, false)
+	if nod is Node2D and is_instance_valid(nod):
+		return nod as Node2D
+	return null
+
+func tunggu_tenaga_pulih(sasaran: float, sebab: String) -> void:
+	bot.bot_input.lepas_semua_wasd()
+	bot._log("Tenaga %.0f/%.0f: %s. Tunggu diam (tanpa WASD) sampai %.0f." % [
+		tenaga(), tenaga_maks(), sebab, sasaran])
+	while NetworkManager.socket != null and tenaga() < sasaran:
+		bot.bot_input.lepas_semua_wasd()
+		await bot._tunggu(0.5)
+	bot.bot_input.lepas_semua_wasd()
+	bot._log("Tenaga pulih: %.0f/%.0f" % [tenaga(), tenaga_maks()])
+
+func cas_di_stesen(sasaran: float, sebab: String) -> void:
+	if Time.get_ticks_msec() - _masa_cas_gagal < 20000:
+		bot._log("Cas baru-baru ini gagal; tunggu %ds sebelum cuba lagi." % int((20000 - (Time.get_ticks_msec() - _masa_cas_gagal)) / 1000.0))
+		await bot._tunggu(2.0)
+		return
+	var stesen := cari_stesen_cas()
+	if stesen == null:
+		bot._log("Stesen cas tidak dijumpai (%s/%s): %s. Tunggu diam." % [bot.NAMA_KUMPULAN_CAS, bot.NAMA_NOD_CAS, sebab])
+		await tunggu_tenaga_pulih(sasaran, sebab)
+		return
+	var pos := stesen.global_position
+	var sasaran_jalan := pos
+	if bot._pemain != null:
+		var jarak_bot: float = bot._pemain.global_position.distance_to(pos)
+		if jarak_bot > bot.JARAK_CAS:
+			var arah: Vector2 = (bot._pemain.global_position - pos)
+			if arah.length() < 0.01:
+				arah = Vector2.UP
+			arah = arah.normalized()
+			sasaran_jalan = pos + arah * (bot.JARAK_CAS - 4.0)
+	bot._log("Tenaga %.0f/%.0f: %s. Pergi ke stesen cas (%.0f, %.0f) sampai %.0f." % [
+		tenaga(), tenaga_maks(), sebab, pos.x, pos.y, sasaran])
+	var gagal_jalan := 0
+	if bot._pemain != null and bot._pemain.global_position.distance_to(pos) > bot.JARAK_CAS:
+		var tiba: bool = await bot.bot_nav.jalan_ke(sasaran_jalan, 4.0, 20.0, "stesen cas")
+		if not tiba:
+			gagal_jalan += 1
+			bot._log("Belum sampai stesen cas (jarak %.0f); cuba tunggu di sini (%d)." % [
+				bot._pemain.global_position.distance_to(pos) if bot._pemain != null else -1.0, gagal_jalan])
+	bot.bot_input.lepas_semua_wasd()
+	var gelung_tunggu := 0
+	while NetworkManager.socket != null and tenaga() < sasaran:
+		bot.bot_input.lepas_semua_wasd()
+		if bot._pemain != null and stesen != null and is_instance_valid(stesen):
+			var jarak: float = bot._pemain.global_position.distance_to(stesen.global_position)
+			if jarak > bot.JARAK_CAS + 6.0:
+				gelung_tunggu += 1
+				bot._log("Belum dalam radius cas (jarak %.0f); cuba jalan semula (%d)." % [jarak, gelung_tunggu])
+				var tiba2: bool = await bot.bot_nav.jalan_ke(sasaran_jalan, 4.0, 8.0, "stesen cas")
+				bot.bot_input.lepas_semua_wasd()
+				if not tiba2:
+					gagal_jalan += 1
+				if gagal_jalan >= 3:
+					bot._log("Tak boleh sampai stesen cas selepas %d cubaan; berhenti tunggu/teruskan kitaran." % gagal_jalan)
+					_masa_cas_gagal = Time.get_ticks_msec()
+					break
+		await bot._tunggu(0.5)
+	bot.bot_input.lepas_semua_wasd()
+	bot._log("Status cas: tenaga %.0f/%.0f (sasaran %.0f)." % [tenaga(), tenaga_maks(), sasaran])
+
+func urus_tenaga(selepas_kosong: bool = false) -> bool:
+	var e := tenaga()
+	if e <= 0.0 or selepas_kosong:
+		await tunggu_tenaga_pulih(bot.TENAGA_PULIH_MIN, "tenaga kosong")
+		if bot._di_base():
+			await cas_di_stesen(bot.TENAGA_PENUH, "sudah 30; cas sampai penuh")
+		else:
+			bot._log("Tenaga pulih ke 30 di luar base; balik ke base untuk cas.")
+		return true
+	if e <= bot.TENAGA_KE_CHARGER:
+		if bot._di_base():
+			await cas_di_stesen(bot.TENAGA_PENUH, "tenaga <= 50; perlu cas sampai 100")
+		else:
+			bot._log("Tenaga <= 50 di luar base; perlu balik ke base untuk cas.")
+		return true
+	return true

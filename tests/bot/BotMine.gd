@@ -1,0 +1,207 @@
+extends RefCounted
+
+var bot: Node
+
+var _sasaran_kunci_id := ""
+var _sasaran_kunci_hingga := 0.0
+var _sasaran_gagal_kali := 0
+var _sasaran_tukar_gagal_masa := 0.0
+var _meteor_blok: Dictionary = {}
+var _kosong_kali := 0
+
+func _init(b: Node) -> void:
+	bot = b
+
+func kamus_meteorit() -> Dictionary:
+	var mw: Node = bot._level.get_node_or_null("MultiplayerWorld") if bot._level != null else null
+	if mw == null:
+		return {}
+	var d = mw.get("_meteorit")
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+func meteorit(id_met: String) -> Node2D:
+	var m = kamus_meteorit().get(id_met)
+	if m is Node2D and is_instance_valid(m) and not m.is_queued_for_deletion():
+		return m
+	return null
+
+func cari_meteorit(julat_jauh: bool = false) -> String:
+	if bot._pemain == null:
+		return ""
+	if _sasaran_kunci_id != "" and _meteor_blok.has(_sasaran_kunci_id):
+		if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[_sasaran_kunci_id]):
+			_sasaran_kunci_id = ""
+		else:
+			_meteor_blok.erase(_sasaran_kunci_id)
+	if _sasaran_kunci_id != "":
+		var masa_kini := Time.get_ticks_msec() / 1000.0
+		if masa_kini - _sasaran_kunci_hingga > 15.0:
+			bot._log("Kunci sasaran %s tamat 15s; pilih semula" % _sasaran_kunci_id)
+			_sasaran_kunci_id = ""
+		else:
+			var mk = meteorit(_sasaran_kunci_id)
+			if mk == null or (mk.get("hp") != null and int(mk.get("hp")) <= 0):
+				bot._log("Kunci sasaran %s hilang/pecah; pilih semula" % _sasaran_kunci_id)
+				_sasaran_kunci_id = ""
+			else:
+				return _sasaran_kunci_id
+	var pusat: Vector2 = bot._pemain.global_position
+	var gagal_id := str(bot._pemain.get_meta("meteorit_gagal", ""))
+	var gagal_masa := float(bot._pemain.get_meta("meteorit_gagal_masa", 0.0))
+	for abaikan_sekatan in [false, true]:
+		var calon: Array = []
+		for id_k in kamus_meteorit().keys():
+			var m = kamus_meteorit()[id_k]
+			if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
+				continue
+			var id_str := str(id_k)
+			if not abaikan_sekatan and _meteor_blok.has(id_str):
+				if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[id_str]):
+					continue
+				else:
+					_meteor_blok.erase(id_str)
+			if not abaikan_sekatan and id_str == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < 8.0:
+				continue
+			var hp = m.get("hp")
+			if hp != null and int(hp) <= 0:
+				continue
+			var pos: Vector2 = (m as Node2D).global_position
+			if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
+				continue
+			if not bot.bot_nav.di_base() and bot.bot_nav.dalam_kotak_base(pos) and not bot.bot_nav.dalam_lubang_gate_maya(pos):
+				continue
+			var d: float = pusat.distance_to(pos)
+			calon.append({"id": id_str, "pos": pos, "d": d})
+		if calon.is_empty():
+			continue
+		calon.sort_custom(func(a, b): return a["d"] < b["d"])
+		var terpilih := ""
+		for c in calon:
+			if bot.bot_nav.boleh_capai(c["pos"]):
+				terpilih = c["id"]
+				break
+		if terpilih == "":
+			terpilih = calon[0]["id"]
+		var m2 := meteorit(terpilih)
+		if m2 != null:
+			var jarak_terpilih := 0.0
+			for c in calon:
+				if c["id"] == terpilih:
+					jarak_terpilih = c["d"]
+					break
+			bot._log("%s %s (%.0f, %.0f) jarak %.0f" % [
+				"Meteorit jauh sasaran" if julat_jauh else "Meteorit sasaran",
+				terpilih, m2.global_position.x, m2.global_position.y, jarak_terpilih])
+			_sasaran_kunci_id = terpilih
+			_sasaran_kunci_hingga = Time.get_ticks_msec() / 1000.0
+			_sasaran_gagal_kali = 0
+			return terpilih
+	return ""
+
+func mine_di_angkasa() -> void:
+	var dikira := 0
+	var sasaran: int = bot.MET_MINE_PERLAWATAN
+	bot._log("Mula mine di angkasa: sasaran %d meteorit (tanpa had masa)" % sasaran)
+	_sasaran_kunci_id = ""
+	_sasaran_gagal_kali = 0
+	_meteor_blok.clear()
+	var titik_ronda := [bot.KUNCI_AWAL, Vector2(80.0, -20.0), Vector2(220.0, 40.0), Vector2(144.0, 90.0), bot.KUNCI_AWAL]
+	var ronda_i := 0
+	while dikira < sasaran:
+		if bot.bot_energy.tenaga() <= 0.0:
+			bot._log("Tenaga kosong semasa mine; berhenti gerak.")
+			await bot.bot_energy.urus_tenaga(true)
+			break
+		if bot.bot_energy.tenaga() <= bot.TENAGA_KE_CHARGER:
+			bot._log("Tenaga <= 50 semasa mine; balik base untuk rehat/charge.")
+			break
+		var output2m: int = bot._kira_output_steel() + bot._steel_diminta
+		var need2m := maxi(0, bot.SASARAN_STEEL - output2m)
+		if need2m > 0:
+			var besi2m: int = bot._kira_inventori(bot.ID_BESI)
+			var ais2m: int = bot._kira_inventori(bot.ID_AIS)
+			var boleh2m := mini(int(floor(float(besi2m) / float(bot.BESI_PER_STEEL))), int(floor(float(ais2m) / float(bot.AIS_PER_STEEL))))
+			if boleh2m >= need2m:
+				bot._log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, bot.SASARAN_STEEL])
+				break
+		var id_met := cari_meteorit(false)
+		if id_met == "":
+			_kosong_kali += 1
+			id_met = cari_meteorit(true)
+			if id_met == "":
+				var sas_ronda: Vector2 = titik_ronda[ronda_i % titik_ronda.size()]
+				ronda_i += 1
+				bot._log("Tiada meteorit; bergerak ronda cari meteorit (%.0f, %.0f)" % [sas_ronda.x, sas_ronda.y])
+				await bot.bot_nav.jalan_grid(sas_ronda, 18.0, 4.0, "ronda meteorit")
+				await bot.get_tree().physics_frame
+				continue
+		else:
+			_kosong_kali = 0
+		var pecah := await pergi_dan_lombong(id_met)
+		if pecah:
+			dikira += 1
+	bot._log("Lawatan angkasa tamat: %d meteorit pecah; balik ke gate" % dikira)
+
+func pergi_dan_lombong(id_met: String) -> bool:
+	var met := meteorit(id_met)
+	if met == null:
+		return false
+	var titik_mine := met.global_position
+	var tiba: bool = await bot.bot_nav.jalan_grid(titik_mine, bot.JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
+	if not tiba:
+		met = meteorit(id_met)
+		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
+			bot._log("Meteorit %s hilang/pecah semasa laluan; pilih semula" % id_met)
+			_sasaran_kunci_id = ""
+			return false
+		if bot._pemain != null and is_instance_valid(bot._pemain):
+			bot._log("Belum sampai meteorit %s (jarak %.0f); cuba lagi" % [
+				id_met, bot._pemain.global_position.distance_to(met.global_position)])
+			bot._pemain.set_meta("meteorit_gagal", id_met)
+			bot._pemain.set_meta("meteorit_gagal_masa", Time.get_ticks_msec() / 1000.0)
+		_sasaran_gagal_kali += 1
+		if _sasaran_gagal_kali >= 2:
+			bot._log("Laluan ke %s gagal %d kali; tukar sasaran sekali" % [id_met, _sasaran_gagal_kali])
+			_meteor_blok[id_met] = Time.get_ticks_msec() / 1000.0 + 30.0
+			_sasaran_kunci_id = ""
+		return false
+	bot.bot_input.lepas_semua_wasd()
+	met = meteorit(id_met)
+	if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
+		bot._log("Meteorit %s pecah semasa ketibaan; terus cari meteorit seterusnya" % id_met)
+		_sasaran_kunci_id = ""
+		return true
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		_sasaran_kunci_id = ""
+		return false
+	bot._log("Tiba dekat meteorit %s (%.0f, %.0f) pemain=(%.0f, %.0f); klik untuk melombong" % [
+		id_met, met.global_position.x, met.global_position.y,
+		bot._pemain.global_position.x, bot._pemain.global_position.y])
+	await bot.bot_input.klik_dunia(met.global_position)
+	var akhir := Time.get_ticks_msec() + int(bot.TEMPOH_MINE * 1000.0)
+	var klik_seterusnya := Time.get_ticks_msec() + int(bot.SELA_KLIK_MINE * 1000.0)
+	while Time.get_ticks_msec() < akhir:
+		met = meteorit(id_met)
+		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
+			bot._log("Meteorit %s pecah; terus cari meteorit seterusnya" % id_met)
+			bot.bot_input.lepas_semua_wasd()
+			_sasaran_kunci_id = ""
+			return true
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			bot.bot_input.lepas_semua_wasd()
+			_sasaran_kunci_id = ""
+			return false
+		var ke: Vector2 = met.global_position - bot._pemain.global_position
+		if ke.length() > bot.JARAK_SENTUH:
+			bot.bot_input.tekan_wasd(bot.bot_input.kunci_untuk_arah(ke))
+		else:
+			bot.bot_input.tekan_wasd(bot.bot_input.kunci_untuk_arah(ke if ke.length() > 0.01 else Vector2.RIGHT))
+		if Time.get_ticks_msec() >= klik_seterusnya:
+			klik_seterusnya += int(bot.SELA_KLIK_MINE * 1000.0)
+			if met != null and is_instance_valid(met) and not met.is_queued_for_deletion():
+				await bot.bot_input.klik_dunia(met.global_position)
+		await bot.get_tree().physics_frame
+	bot.bot_input.lepas_semua_wasd()
+	bot._log("Mine tamat tanpa pecah; teruskan")
+	_sasaran_kunci_id = ""
+	return false
