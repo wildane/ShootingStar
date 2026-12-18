@@ -3260,11 +3260,12 @@ func _main_kesan_lombong(data: Dictionary) -> void:
 		met.call("gegar_dari_kapal")
 	Sfx.mainkan_di("lombong", (met as Node2D).global_position, -4.0)
 
-## Server beri satu drop untuk ketukan sah. Pemain dalam Mining Ship (tool
-## lombong hidup) simpan dalam inventori kapal; pemain berjalan kaki simpan
-## dalam beg pemain. Popup "+1 <nama>" ditunjuk untuk kedua-duanya.
-## Jumlah sentiasa 1 item bagi setiap mesej drop; ikon dibaca dari ikon_path
-## PNG atau scene item supaya slot inventori tidak pernah kosong/magenta.
+## Server beri drop untuk ketukan sah dengan `jumlah` ikut kadar singleplayer
+## (Harvest Module menambah kuantiti ikut level). Pemain dalam Mining Ship
+## menyimpan dalam inventori kapal di server; pemain berjalan kaki menyimpan
+## dalam beg pemain. Popup "+N <nama>" guna jumlah sebenar yang diberi server
+## untuk pemandu dan pemerhati; ikon dibaca dari ikon_path PNG atau scene item
+## supaya slot inventori tidak pernah kosong/magenta.
 func _on_drop_update(data: Dictionary) -> void:
 	var mentah = data.get("item", null)
 	if typeof(mentah) != TYPE_DICTIONARY:
@@ -3275,6 +3276,7 @@ func _on_drop_update(data: Dictionary) -> void:
 		return
 	var nama := str(item.get("nama", "Item"))
 	var scene_path := str(item.get("scene_path", ""))
+	var jumlah := maxi(1, int(data.get("jumlah", 1)))
 	var ikon_tex: Texture2D = NetworkManager.ikon_item(item)
 	if ikon_tex == null:
 		return
@@ -3282,11 +3284,11 @@ func _on_drop_update(data: Dictionary) -> void:
 	if kapal != null and not bool(data.get("dari_mob", false)):
 		# Mining Ship authoritatif server: item sudah disimpan dalam inventori
 		# kapal di server dan snapshot "kapal" yang mengemas kini simpanan.
-		# Jangan tambah dua kali di klien; popup "+1" tetap dipaparkan.
+		# Jangan tambah dua kali di klien; popup "+N" tetap dipaparkan.
 		if not kapal.has_meta("id_server"):
 			var masuk: int = int(kapal.call("tambah_simpanan", {
 				"id": id_item, "nama": nama, "ikon": ikon_tex, "scene_path": scene_path,
-			}, 1))
+			}, jumlah))
 			if masuk <= 0:
 				return
 	# Beg pemain: server sudah tambah ke inventori ikut email dan hantar mesej
@@ -3299,7 +3301,7 @@ func _on_drop_update(data: Dictionary) -> void:
 		var met = _meteorit.get(id_met)
 		if met != null and is_instance_valid(met):
 			pos_dunia = (met as Node2D).global_position
-	DropComponent.tunjuk_popup_terapung(ikon_tex, "+1 %s" % nama, pos_dunia, self)
+	DropComponent.tunjuk_popup_terapung(ikon_tex, "+%d %s" % [jumlah, nama], pos_dunia, self)
 
 ## Mining Ship tempatan yang sedang dipandu pemain (tool lombong hidup),
 ## atau null bila pemain berjalan kaki / tiada kapal.

@@ -127,7 +127,8 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 	var mentah_up = d.get("upgrade", {})
 	if typeof(mentah_up) == TYPE_DICTIONARY:
 		for k in mentah_up.keys():
-			upgrade[str(k)] = int(mentah_up[k])
+			# Sama seperti singleplayer: level upgrade dihadkan 0..10.
+			upgrade[str(k)] = clampi(int(mentah_up[k]), 0, UpgradeLombongRef.LEVEL_MAKS)
 	return {
 		"id": id,
 		"jenis": jenis,
@@ -331,7 +332,8 @@ func _kapal_beri_drop(k: Dictionary, drop: Variant, pos: Vector2, id_objek: int 
 	if typeof(drop) != TYPE_DICTIONARY or (drop as Dictionary).is_empty():
 		return 0
 	var jumlah := 1
-	var kadar := UpgradeLombongRef.pengganda_harvest(int((k["upgrade"] as Dictionary).get("harvest_module", 0)))
+	var level_harvest := clampi(int((k["upgrade"] as Dictionary).get("harvest_module", 0)), 0, UpgradeLombongRef.LEVEL_MAKS)
+	var kadar := UpgradeLombongRef.pengganda_harvest(level_harvest)
 	if kadar > 1.0001:
 		k["hasil_terkumpul"] = float(k.get("hasil_terkumpul", 0.0)) + kadar
 		jumlah = int(floor(float(k["hasil_terkumpul"]) + 0.0001))
@@ -667,6 +669,8 @@ func _kapal_serang_oleh_mob(id: int, jumlah: float) -> void:
 func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
 	k["rosak"] = true
 	k["hp"] = 0.0
+	# Sama seperti singleplayer: pecahan Harvest Module terkumpul dikosongkan.
+	k["hasil_terkumpul"] = 0.0
 	k["railgun_aktif"] = false
 	k["alat_aktif"] = false
 	k["alat_menyentuh"] = false
