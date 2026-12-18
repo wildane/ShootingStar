@@ -157,8 +157,11 @@ metadata/_edit_lock_ = true
 
 [node name="FPSLabel" type="Label" parent="CanvasLayer" unique_id=470365876]
 unique_name_in_owner = true
-offset_right = 40.0
-offset_bottom = 23.0
+offset_left = 56.0
+offset_top = 4.0
+offset_right = 276.0
+offset_bottom = 30.0
+mouse_filter = 2
 text = "Label"
 script = ExtResource("5_rnch0")
 font_size = 6

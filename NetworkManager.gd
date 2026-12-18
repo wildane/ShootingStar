@@ -177,6 +177,14 @@ var inventori_dari_init := false
 var _sesi_sambungan := 0
 ## true dalam proses server headless yang memiliki simulasi dunia.
 var mod_server := false
+## Ping terkini pemain ke server (ms); -1 bila belum diukur/tiada sambungan.
+var ping_ms: int = -1
+## Kadar data masuk + keluar sambungan semasa (KB/s), dikemas kini setiap saat.
+var kelajuan_data_kbs: float = 0.0
+var _masa_ping_hantar_ms: int = 0
+var _masa_ping_seterusnya_ms: int = 0
+var _bait_interval: int = 0
+var _masa_interval_kbs: int = 0
 
 var _menyambung := false
 ## Kadar masa smelter server (sama seperti MASA_LEBUR_SMELTER_KADAR dalam
@@ -255,6 +263,12 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 func _reset_penanda_sesi() -> void:
 	init_diterima = false
 	inventori_dari_init = false
+	ping_ms = -1
+	kelajuan_data_kbs = 0.0
+	_masa_ping_hantar_ms = 0
+	_masa_ping_seterusnya_ms = 0
+	_bait_interval = 0
+	_masa_interval_kbs = Time.get_ticks_msec()
 	# Cache snapshot ikut sesi/akaun; jangan bawa state akaun lama.
 	snapshot_binaan_tersimpan = {}
 
@@ -347,7 +361,9 @@ func send(data: Dictionary) -> void:
 	var ws := socket as WebSocketPeer
 	if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
 		return
-	ws.send_text(JSON.stringify(data))
+	var teks := JSON.stringify(data)
+	ws.send_text(teks)
+	_bait_interval += teks.to_utf8_buffer().size()
 
 func _hantar_enet(data: Dictionary) -> void:
 	var enet := socket as ENetMultiplayerPeer
@@ -356,7 +372,17 @@ func _hantar_enet(data: Dictionary) -> void:
 	enet.set_target_peer(1)
 	enet.set_transfer_channel(0)
 	enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
-	enet.put_packet(JSON.stringify(data).to_utf8_buffer())
+	var bait := JSON.stringify(data).to_utf8_buffer()
+	enet.put_packet(bait)
+	_bait_interval += bait.size()
+
+## Label protokol sambungan untuk paparan prestasi (ENet/WS/WSS).
+func label_protokol_semasa() -> String:
+	if pengangkutan == "enet":
+		return "ENet"
+	if alamat.strip_edges().to_lower().begins_with("wss://"):
+		return "WSS"
+	return "WS"
 
 ## Laluan ikon untuk mesej drop: server hantar ikon_path (PNG/tekstur).
 static func laluan_ikon_item(data_barang: Dictionary) -> String:
@@ -448,7 +474,9 @@ func _proses_ws_klien() -> bool:
 			_masa_paket_terakhir = Time.get_unix_time_from_system()
 			print("[Network] READY")
 			# Hantar email dan nama pemain dahulu; server hanya hantar init selepas ini.
-			ws.send_text(JSON.stringify({"type": "join", "email": email, "name": nama}))
+			var teks_join := JSON.stringify({"type": "join", "email": email, "name": nama})
+			ws.send_text(teks_join)
+			_bait_interval += teks_join.to_utf8_buffer().size()
 			sambungan_berjaya.emit()
 		_paket_masuk_semasa.clear()
 		while ws.get_available_packet_count() > 0:
@@ -496,6 +524,7 @@ func _process(_delta):
 	if boleh and socket != null:
 		var ada_paket := not _paket_masuk_semasa.is_empty()
 		for msg in _paket_masuk_semasa:
+			_bait_interval += msg.to_utf8_buffer().size()
 			var data = JSON.parse_string(msg)
 			if typeof(data) != TYPE_DICTIONARY:
 				continue
@@ -567,7 +596,9 @@ func _process(_delta):
 			elif str(data.get("type", "")) == "ping":
 				send({"type": "pong"})
 			elif str(data.get("type", "")) == "pong":
-				pass
+				if _masa_ping_hantar_ms > 0:
+					ping_ms = maxi(0, Time.get_ticks_msec() - _masa_ping_hantar_ms)
+					_masa_ping_hantar_ms = 0
 			elif str(data.get("type", "")) == "ralat":
 				var mesej := str(data.get("mesej", ""))
 				print("[Network] Ralat: ", mesej)
@@ -589,3 +620,18 @@ func _process(_delta):
 		if _masa_paket_terakhir > 0.0 and (sekarang - _masa_paket_terakhir) * 1000.0 > MASA_TIMEOUT_KLIEN_MS:
 			_putus_paksa("heartbeat timeout")
 			return
+		var kini_ms := Time.get_ticks_msec()
+		if is_ready and socket != null:
+			if _masa_ping_hantar_ms == 0 and kini_ms >= _masa_ping_seterusnya_ms:
+				_masa_ping_hantar_ms = kini_ms
+				_masa_ping_seterusnya_ms = kini_ms + 1000
+				send({"type": "ping"})
+			elif _masa_ping_hantar_ms > 0 and kini_ms - _masa_ping_hantar_ms > 3000:
+				_masa_ping_hantar_ms = 0
+				ping_ms = -1
+				_masa_ping_seterusnya_ms = kini_ms + 1000
+		var dt_kbs := kini_ms - _masa_interval_kbs
+		if dt_kbs >= 1000:
+			kelajuan_data_kbs = float(_bait_interval) / 1024.0 / (float(dt_kbs) / 1000.0)
+			_bait_interval = 0
+			_masa_interval_kbs = kini_ms
