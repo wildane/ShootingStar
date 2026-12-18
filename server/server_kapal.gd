@@ -39,6 +39,9 @@ const SELANG_SIMPAN_KAPAL := 2.0
 ## hidup, layer objek lombong dibuka dari mask kapal dan kapal hanya boleh
 ## masuk TEMBUS_MENDALAM px ke dalam batu.
 const LAYER_LOMBONG := 8
+## Multiplayer: kapal pejal terhadap semua jenis pemain (layer 1) juga,
+## bukan hanya dinding/objek seperti singleplayer (154).
+const MASK_KAPAL_MP := 154 | 1
 const JEJARI_GERAK_KAPAL := 16.0
 const TEMBUS_MENDALAM := 8.0
 const JIDAR_KELUAR := 0.5
@@ -228,7 +231,7 @@ func _kapal_nod_buat(id: int, pos: Vector2) -> CharacterBody2D:
 	nod.modul = self
 	nod.id_kapal = id
 	nod.collision_layer = 2
-	nod.collision_mask = 154
+	nod.collision_mask = MASK_KAPAL_MP
 	nod.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	nod.add_to_group("Spaceship")
 	var bentuk := CollisionShape2D.new()
@@ -967,7 +970,7 @@ func _tick_kapal(delta: float) -> void:
 		var rosak := bool(k.get("rosak", false))
 		var tembus := str(k["jenis"]) == "kapal_lombong" and bool(k.get("alat_aktif", false)) and not rosak and peng > 0
 		if nod != null and is_instance_valid(nod) and nod is CharacterBody2D:
-			var mask_sasaran := (154 & ~LAYER_LOMBONG) if tembus else 154
+			var mask_sasaran := (MASK_KAPAL_MP & ~LAYER_LOMBONG) if tembus else MASK_KAPAL_MP
 			if (nod as CharacterBody2D).collision_mask != mask_sasaran:
 				(nod as CharacterBody2D).collision_mask = mask_sasaran
 		var arah := Vector2.ZERO

@@ -1431,8 +1431,9 @@ func _masa_kapal_kini() -> float:
 	return Time.get_ticks_usec() / 1000000.0
 
 ## Mask gerakan untuk prediksi tempatan (Mining Ship buka layer lombong).
+## Multiplayer: tambah lapisan pemain (1) supaya kapal pejal terhadap pemain.
 func _mask_gerak_mp() -> int:
-	return MASK_GERAK
+	return MASK_GERAK | 1
 
 ## Tambah satu snapshot gerakan ke buffer dan buang yang terlalu lama.
 func _tambah_snapshot_kapal(pos: Vector2, rot: float, vel: Vector2, rv: float, masa: float) -> void:

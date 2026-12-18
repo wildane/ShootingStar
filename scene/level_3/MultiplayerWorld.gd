@@ -173,6 +173,7 @@ func _semak_init_dari_penanda() -> void:
 		_minta_snapshot_binaan()
 
 func _physics_process(delta: float) -> void:
+	_kemas_kini_mask_pemain_tempatan()
 	_pakai_pos_tersimpan()
 	_pakai_inventori_tersimpan()
 	_pakai_vital()
@@ -331,6 +332,17 @@ func _pemain_tempatan() -> Node2D:
 		if p is Node2D and p.get_meta("local", false):
 			return p
 	return null
+
+## Multiplayer: pemain tempatan mesti pejal terhadap pemain jauh (lapisan 1).
+## Hanya ditambah bila badan sedang aktif (bukan dalam kapal/mati). Topeng
+## asal singleplayer (154, tiada lapisan 1) tidak diubah.
+func _kemas_kini_mask_pemain_tempatan() -> void:
+	var pemain := _pemain_tempatan()
+	if pemain == null or not (pemain is CharacterBody2D):
+		return
+	var badan := pemain as CharacterBody2D
+	if (badan.collision_layer & 1) != 0 and (badan.collision_mask & 1) == 0:
+		badan.collision_mask |= 1
 
 ## Letak pemain tempatan di lokasi terakhir (x, y, state) daripada server
 ## sekali sahaja. Pemain baharu (tiada pos_tersimpan) kekal di default base.
@@ -550,11 +562,25 @@ func _state_pemain(pemain: Node2D) -> String:
 			return "angkasa"
 	return "base"
 
+## Cermin pemain jauh: lapisan 1 bila di luar kapal (pejal terhadap pemain
+## tempatan), lapisan 0 bila dalam kapal (badan kapal yang pejal). Topeng 0
+## sentiasa supaya fizik cermin sendiri tidak bergerak.
+func _kemas_kini_lapisan_pemain_jauh(nod, dalam_kapal: bool) -> void:
+	if nod == null or not is_instance_valid(nod) or not (nod is CharacterBody2D):
+		return
+	var badan := nod as CharacterBody2D
+	var lapisan := 0 if dalam_kapal else 1
+	if badan.collision_layer != lapisan:
+		badan.collision_layer = lapisan
+	if badan.collision_mask != 0:
+		badan.collision_mask = 0
+
 func _gerakkan_pemain_jauh(delta: float) -> void:
 	for id in _pemain_jauh.keys():
 		var nod = _pemain_jauh[id]
 		if not is_instance_valid(nod):
 			continue
+		_kemas_kini_lapisan_pemain_jauh(nod, bool(_dalam_kapal_jauh.get(id, false)))
 		# Pemain jauh sendiri tidak boleh berlanggar dengan mob cermin: badannya
 		# tetap pejal pada mob tempatan melainkan dikecualikan supaya mob
 		# tidak boleh menolaknya atau diseret olehnya (sama macam husk).
@@ -643,6 +669,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	pemain.position = Vector2.ZERO
 	ysort.add_child(pemain)
 	pemain.global_position = pos
+	_kemas_kini_lapisan_pemain_jauh(pemain, bool(_dalam_kapal_jauh.get(id, false)))
 	# Pemain jauh bukan pemain tempatan: jangan kongsi kumpulan Player.
 	if pemain.is_in_group("Player"):
 		pemain.remove_from_group("Player")
@@ -922,19 +949,22 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 	musuh.add_to_group("enemy_mp")
 	musuh.set_physics_process(false)
 	musuh.set_process(false)
-	# Mob cermin tidak boleh menolak pemain tempatan dan pemain tidak boleh
-	# menolak mob: badan cermin tidak berlanggar dengan lapisan badan pemain
-	# (1) atau liputan fizik lain. Visual tetap ikut kedudukan server.
-	# Kecuali fish: kekalkan lapisan collision supaya boleh ditembak dron.
-	if jenis.contains("putter") or jenis == "fish" or jenis == "piranha":
-		musuh.collision_layer = 128
-	else:
-		musuh.collision_layer = 0
+	# Mob cermin: semua jenis berada di lapisan 128 supaya pemain dan kapal
+	# tempatan pejal terhadapnya (tiada tembus), tetapi topeng 0 supaya badan
+	# cermin tidak pernah menolak atau menarik badan lain. Fish/putter/piranha
+	# kekal lapisan 128 untuk sasaran dron.
+	musuh.collision_layer = 128
 	musuh.collision_mask = 0
+	# Sesetengah mob (cth. boss) menetapkan semula lapisan/topeng secara deferred
+	# dalam _ready; tetapkan semula selepas deferred supaya cermin kekal pasif.
+	musuh.set_deferred("collision_layer", 128)
+	musuh.set_deferred("collision_mask", 0)
 	var penghalang := musuh.get_node_or_null("Penghalang") as StaticBody2D
 	if penghalang != null:
 		penghalang.collision_layer = 0
 		penghalang.collision_mask = 0
+		penghalang.set_deferred("collision_layer", 0)
+		penghalang.set_deferred("collision_mask", 0)
 	musuh.global_position = pos
 	musuh.global_rotation = rot
 	_kemas_kini_musuh(musuh, hp)

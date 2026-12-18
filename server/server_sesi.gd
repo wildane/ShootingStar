@@ -380,16 +380,26 @@ func _mesej_masuk(id: int, teks: String) -> void:
 		"pos":
 			if _klien.has(id):
 				var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-				_klien[id]["pos"] = pos_baru
-				_klien[id]["pos_dihantar"] = true
+				var pos_lama: Vector2 = _klien[id].get("pos", pos_baru)
+				var dalam := bool(_klien[id].get("dalam_kapal", false))
 				if data.has("dalam_kapal"):
-					var dalam := bool(data.get("dalam_kapal", false))
+					dalam = bool(data.get("dalam_kapal", false))
 					# Tolak bendera dalam_kapal(true) jika tiada kapal yang benar-benar
 					# menunggang (contoh: mesej pos lewat selepas respawn).
 					if dalam and has_method("_kapal_klien_sedang_memandu") \
 							and not bool(call("_kapal_klien_sedang_memandu", id)):
 						dalam = false
 					_klien[id]["dalam_kapal"] = dalam
+				# Multiplayer: pemain di luar kapal tidak boleh bertindih dengan
+				# pemain, kapal, mob, Husk, Raider atau boss lain. Tolak posisi
+				# baharu yang bertindih dan kekalkan posisi lama. Teleport jauh
+				# (gate/respawn) dikecualikan.
+				if not dalam and pos_baru.distance_to(pos_lama) <= 200.0 \
+						and _pemain_pos_bertindih(pos_baru, id) \
+						and not _pemain_pos_bertindih(pos_lama, id):
+					pos_baru = pos_lama
+				_klien[id]["pos"] = pos_baru
+				_klien[id]["pos_dihantar"] = true
 				_reset_mayat_jika_jauh(id)
 				_reset_sarang_jika_jauh(id)
 				# Simpan lokasi terakhir pemain (ikut email).

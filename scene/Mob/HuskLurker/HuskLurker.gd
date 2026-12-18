@@ -346,6 +346,12 @@ func _set_penghalang_aktif(aktif: bool) -> void:
 # pemain. Pengecualian dipasang dua hala; badan baharu (kapal dibina kemudian
 # atau pemain yang muncul) terus dikecualikan pada bingkai berikutnya.
 func _kemas_kini_pengecualian() -> void:
+	# Multiplayer server: proksi pemain dan kapal berada di lapisan berbeza dan
+	# mesti pejal terhadap husk; tiada pengecualian seperti singleplayer.
+	if NetworkManager.mod_server:
+		if not _dikecualikan.is_empty():
+			_dikecualikan.clear()
+		return
 	var masih_sah: Array[Node] = []
 	for nod in _dikecualikan:
 		if is_instance_valid(nod) and nod is PhysicsBody2D:

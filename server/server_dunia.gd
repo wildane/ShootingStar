@@ -2,6 +2,8 @@ extends "res://server/server_kapal.gd"
 
 ## Modul dunia server: proksi pemain, world, data dunia, meteorit dan drop.
 
+var _bentuk_kapsul_pemain: CapsuleShape2D = null
+
 ## Kemas kini proksi pemain ber-HP pada posisi rasmi setiap klien hidup.
 ## Proksi berada dalam kumpulan "PemainServer" (GalaxyFish) dan "Player"
 ## (sasaran mob melalui SasaranPemain.cari, sama seperti single player).
@@ -52,6 +54,55 @@ func _kemas_kini_proksi_pemain() -> void:
 			if n != null and is_instance_valid(n):
 				n.queue_free()
 			_proksi_pemain.erase(id_s)
+
+## Badan pejal yang boleh menghalang pemain di server: proksi pemain lain,
+## kapal, mob/Husk/Raider/Lebah/boss. Dinding dan perabot tidak termasuk.
+func _badan_pejal_pemain(c) -> bool:
+	if c == null or not is_instance_valid(c) or not (c is Node):
+		return false
+	var n := c as Node
+	if n.is_queued_for_deletion():
+		return false
+	var kumpulan := ["PemainServer", "Spaceship", "enemy", "enemies", "Raider", "Lebah", "PengawalLebah"]
+	for k in kumpulan:
+		if n.is_in_group(k):
+			return true
+	var ibu := n.get_parent()
+	if ibu != null and is_instance_valid(ibu) and not ibu.is_queued_for_deletion():
+		for k in kumpulan:
+			if ibu.is_in_group(k):
+				return true
+	return false
+
+## Multiplayer: semak sama ada posisi calon pemain bertindih dengan badan pejal
+## lain. Proksi pemain sendiri dikecualikan; dinding diabaikan supaya gerakan
+## biasa tidak tersekat.
+func _pemain_pos_bertindih(pos: Vector2, id: int) -> bool:
+	if _dunia == null or not is_instance_valid(_dunia) or not _dunia.is_inside_tree():
+		return false
+	var ruang: PhysicsDirectSpaceState2D = _dunia.get_world_2d().direct_space_state
+	if ruang == null:
+		return false
+	if _bentuk_kapsul_pemain == null:
+		_bentuk_kapsul_pemain = CapsuleShape2D.new()
+		_bentuk_kapsul_pemain.radius = 6.0
+		_bentuk_kapsul_pemain.height = 18.0
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = _bentuk_kapsul_pemain
+	q.transform = Transform2D(0.0, pos)
+	q.collision_mask = 1 | 2 | 16 | 128
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var kecuali: Array[RID] = []
+	var proksi = _proksi_pemain.get(str(id))
+	if proksi != null and is_instance_valid(proksi) and proksi is CollisionObject2D:
+		kecuali.append((proksi as CollisionObject2D).get_rid())
+	q.exclude = kecuali
+	var hasil: Array = ruang.intersect_shape(q, 32)
+	for h in hasil:
+		if _badan_pejal_pemain(h.get("collider", null)):
+			return true
+	return false
 
 ## Mob mencederakan proksi pemain di server: proses melalui logik vital
 ## single player (perisai -> HP -> auto-pulih) dan siar kesan luka kepada

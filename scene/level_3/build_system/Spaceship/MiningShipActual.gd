@@ -407,11 +407,11 @@ func pasang_upgrade_power_drill() -> void:
 
 
 ## Mask gerakan prediksi klien: alat hidup buka layer lombong, sama seperti
-## server dan singleplayer.
+## server dan singleplayer. Multiplayer tambah lapisan pemain (1).
 func _mask_gerak_mp() -> int:
 	if bool(get("_alat_aktif")) and not _rosak:
-		return MASK_GERAK & ~LAYER_LOMBONG
-	return MASK_GERAK
+		return (MASK_GERAK | 1) & ~LAYER_LOMBONG
+	return MASK_GERAK | 1
 
 
 ## Prediksi kapal sendiri: selepas gerak, had tembus batu sama seperti server
@@ -725,10 +725,11 @@ func _set_tembus(aktif: bool) -> void:
 	if aktif == _tembus_aktif:
 		return
 	_tembus_aktif = aktif
+	var mask_asal := (MASK_GERAK | 1) if _mp_klien() else MASK_GERAK
 	if aktif:
-		collision_mask = MASK_GERAK & ~LAYER_LOMBONG
+		collision_mask = mask_asal & ~LAYER_LOMBONG
 		return
-	collision_mask = MASK_GERAK
+	collision_mask = mask_asal
 	_tolak_keluar_lombong()
 
 
