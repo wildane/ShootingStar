@@ -75,6 +75,8 @@ func _data_smelter() -> Dictionary:
 
 func _hantar_smelter() -> void:
 	var data := _data_smelter()
+	# Simpan setiap perubahan bahan, progress dan output (termasuk tick 0.1 s).
+	_simpan_smelter()
 	for id in _klien.keys():
 		if _klien[id]["siap"]:
 			_hantar(id, data)
