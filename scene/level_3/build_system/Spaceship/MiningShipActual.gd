@@ -414,6 +414,19 @@ func _kos_tenaga_gerak() -> float:
 
 ## Damage gerudi kepada mob hidup setiap ketukan. Reinforced Drill dan Power
 ## Drill menambah damage ikut level masing-masing.
+func pakai_state_kapal_server(d: Dictionary) -> void:
+	_alat_aktif = bool(d.get("alat_aktif", _alat_aktif))
+	var up = d.get("upgrade", {})
+	if typeof(up) == TYPE_DICTIONARY:
+		for id_up in UpgradeLombong.ID:
+			_level_upgrade[id_up] = int(up.get(id_up, 0))
+	super(d)
+	if _gerudi != null and is_instance_valid(_gerudi):
+		_kemas_kini_warna_gerudi()
+		_gerudi.queue_redraw()
+	if not get_meta("dari_server", false):
+		_segarkan_butang()
+
 func _kerosakan_mob_berkesan() -> int:
 	var lvl_gerudi: int = level_upgrade("gerudi")
 	var bonus_gerudi: int = 0
@@ -547,6 +560,9 @@ func _senjata_dilepas() -> void:
 
 
 func _togol_alat_lombong() -> void:
+	if _kapal_mp_server():
+		NetworkManager.send({"type": "kapal_alat", "id": _id_server_kapal(), "aktif": not _alat_aktif})
+		return
 	_alat_aktif = not _alat_aktif
 	if not _alat_aktif:
 		_sasaran_lombong = null
@@ -562,6 +578,8 @@ func _togol_alat_lombong() -> void:
 ## bergerak, supaya gerudi berhenti tepat di dalam batu.
 func _physics_process(delta: float) -> void:
 	super(delta)
+	if _kapal_mp_server():
+		return
 	_kawal_tembus()
 
 

@@ -66,6 +66,7 @@ func _ready() -> void:
 	_muat_kitchen_plan()
 	_muat_storage()
 	_muat_storage_plan()
+	_muat_kapal()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 func _process(delta: float) -> void:
@@ -112,6 +113,7 @@ func _process(delta: float) -> void:
 			"sarang_id": 0,
 			"sarang_masa": 0.0,
 			"ship_cooldown": 0.0,
+			"kapal_id": 0,
 		}
 		print("[Server] Sambungan baharu id=%d" % id)
 
@@ -159,6 +161,7 @@ func _process(delta: float) -> void:
 					_hantar(id, init)
 					_hantar(id, _data_dunia())
 					_hantar_world()
+					_hantar_kapal_kepada(id)
 					_hantar_smelter_kepada(id)
 					_hantar_power_kepada(id)
 					_hantar_semua_drone_state(id)
@@ -193,6 +196,12 @@ func _process(delta: float) -> void:
 	if _masa_musuh >= JARAK_MUSUH:
 		_masa_musuh = 0.0
 		_hantar_musuh()
+
+	_tick_kapal(delta)
+	_masa_kapal += delta
+	if _masa_kapal >= JARAK_KAPAL:
+		_masa_kapal = 0.0
+		_hantar_kapal()
 
 	_tick_smelter(delta)
 	_tick_smelter_pemain(delta)
@@ -409,6 +418,24 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inventori_buang(id, data)
 		"inventori_pindah":
 			_inventori_pindah(id, data)
+		"kapal_bina":
+			_kapal_bina(id, data)
+		"kapal_naik":
+			_kapal_naik(id, data)
+		"kapal_keluar":
+			_kapal_keluar(id, data)
+		"kapal_input":
+			_kapal_input(id, data)
+		"kapal_alat":
+			_kapal_alat(id, data)
+		"kapal_railgun":
+			_kapal_railgun(id, data)
+		"kapal_pindah":
+			_kapal_pindah(id, data)
+		"kapal_upgrade":
+			_kapal_upgrade(id, data)
+		"kapal_baiki":
+			_kapal_baiki(id, data)
 		"inventori_minta":
 			_hantar_inventori(id)
 		"smelter_aksi":
@@ -515,6 +542,7 @@ func _buang_klien(id: int, sebab: String = "") -> void:
 		print("[Server] Buang klien id=%d (%s)" % [id, sebab])
 	_simpan_lokasi_klien(id)
 	_simpan_vital_klien(id)
+	_kapal_klien_keluar(id)
 	var ws: WebSocketPeer = _klien[id]["ws"]
 	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws.send_text(JSON.stringify({"type": "sesi_ditendang", "mesej": sebab}))
@@ -546,6 +574,7 @@ func _exit_tree() -> void:
 	_simpan_kitchen_plan()
 	_simpan_storage()
 	_simpan_storage_plan()
+	_simpan_kapal()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]
 		ws.close()

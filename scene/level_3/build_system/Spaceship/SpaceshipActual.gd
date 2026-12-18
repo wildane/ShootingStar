@@ -1025,6 +1025,9 @@ func _selesai_baiki_kapal() -> void:
 
 # Hidup/matikan rail gun. Bila mati, menara tidak menyala dan tidak menembak.
 func _togol_railgun() -> void:
+	if _kapal_mp_server():
+		NetworkManager.send({"type": "kapal_railgun", "id": _id_server_kapal(), "aktif": not _railgun_aktif})
+		return
 	_railgun_aktif = not _railgun_aktif
 	for menara in _menara:
 		if is_instance_valid(menara):
@@ -1222,6 +1225,11 @@ func _kapal_terdekat() -> bool:
 # NAIK / KELUAR
 # ----------------------------------------------------------
 func _naik() -> void:
+	if _kapal_mp_server():
+		if _rosak or _sedang_board:
+			return
+		NetworkManager.send({"type": "kapal_naik", "id": _id_server_kapal()})
+		return
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
 	if pemain == null or not is_instance_valid(pemain) or _sedang_board:
 		return
@@ -1276,6 +1284,9 @@ func _naik() -> void:
 	set_process_unhandled_input(true)
 
 func _keluar() -> void:
+	if _kapal_mp_server():
+		NetworkManager.send({"type": "kapal_keluar"})
+		return
 	if _sedang_board:
 		return
 	_tutup_panel_inventori()
@@ -1363,6 +1374,184 @@ func _pulsa_badan() -> void:
 func _ikut_pemain() -> void:
 	if _pemain != null and is_instance_valid(_pemain):
 		_pemain.global_position = global_position
+
+# ----------------------------------------------------------
+# KAPAL MULTIPLAYER: KLIEN HANTAR INPUT, SERVER TENTUKAN KEADAAN
+# ----------------------------------------------------------
+func _mp_klien() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server
+
+func _kapal_mp_server() -> bool:
+	return _mp_klien() and has_meta("id_server")
+
+func _id_server_kapal() -> int:
+	return int(get_meta("id_server", 0))
+
+var _masa_input_kapal: float = 0.0
+var _input_terakhir_kapal: Vector2 = Vector2.ZERO
+var _tanda_simpanan_server: String = ""
+
+func _hantar_input_kapal(arah: Vector2) -> void:
+	_masa_input_kapal -= get_physics_process_delta_time()
+	if arah == _input_terakhir_kapal and _masa_input_kapal > 0.0:
+		return
+	_input_terakhir_kapal = arah
+	_masa_input_kapal = 0.05
+	NetworkManager.send({"type": "kapal_input", "id": _id_server_kapal(), "arah": [arah.x, arah.y]})
+
+func _fizik_kapal_mp(delta: float) -> void:
+	if not _dipandu:
+		velocity = Vector2.ZERO
+		return
+	if _rosak:
+		velocity = Vector2.ZERO
+		_hantar_input_kapal(Vector2.ZERO)
+		_kemas_kini_ekzos(Vector2.ZERO, delta)
+		return
+	if _cubit_zoom_aktif():
+		velocity = Vector2.ZERO
+		_hantar_input_kapal(Vector2.ZERO)
+		_kemas_kini_ekzos(Vector2.ZERO, delta)
+		_ikut_pemain()
+		return
+	var arah: Vector2 = _joystick_arah
+	if arah.length() <= 0.01:
+		arah = arah_papan_kekunci()
+	if arah.length() > 1.0:
+		arah = arah.normalized()
+	_hantar_input_kapal(arah)
+	_kemas_kini_ekzos(arah, delta)
+	_ikut_pemain()
+	_kemas_kini_status()
+
+func _pakai_simpanan_server(senarai: Array) -> void:
+	var tanda := JSON.stringify(senarai)
+	if tanda == _tanda_simpanan_server:
+		return
+	_tanda_simpanan_server = tanda
+	simpanan.clear()
+	for entri in senarai:
+		if typeof(entri) != TYPE_DICTIONARY:
+			continue
+		var banyak := int(entri.get("kuantiti", 0))
+		if banyak <= 0:
+			continue
+		var ikon_path := str(entri.get("ikon_path", ""))
+		var scene_path := str(entri.get("scene_path", ""))
+		simpanan.append({
+			"id": str(entri.get("id", "")),
+			"nama": str(entri.get("nama", "Item")),
+			"ikon": _muat_ikon_simpanan(ikon_path, scene_path),
+			"ikon_path": ikon_path,
+			"scene_path": scene_path,
+			"kuantiti": banyak,
+		})
+	simpanan_dikemaskini.emit()
+	if _panel_inventori != null and is_instance_valid(_panel_inventori) and _panel_inventori.visible:
+		_panel_inventori.call("segarkan")
+
+func _masuk_kapal_server() -> void:
+	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	_pemain = pemain
+	_mesin_state = pemain.get_node_or_null("StateMachine")
+	_set_dron_dalam_kapal(true)
+	_dipandu = true
+	_sedang_board = false
+	_set_fizik_pemain(false)
+	if not pemain.is_in_group("DalamKapal"):
+		pemain.add_to_group("DalamKapal")
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	if _mesin_state != null and is_instance_valid(_mesin_state):
+		_mesin_state.set_process_unhandled_input(false)
+		_mesin_state.set_physics_process(false)
+	pemain.visible = false
+	pemain.scale = Vector2.ONE
+	pemain.modulate = Color.WHITE
+	_kosongkan_sentuhan()
+	_masa_tembak = 0.0
+	_ikut_pemain()
+	_segarkan_butang()
+	Sfx.mainkan("kapal_board", -6.0)
+
+func _keluar_kapal_server() -> void:
+	_tutup_panel_inventori()
+	_set_dron_dalam_kapal(false)
+	_dipandu = false
+	_musuh = null
+	_senjata_dilepas()
+	_kosongkan_sentuhan()
+	_masa_tembak = 0.0
+	var pemain := _pemain
+	if pemain != null and is_instance_valid(pemain):
+		pemain.global_position = global_position + Vector2(0.0, 26.0)
+		pemain.velocity = Vector2.ZERO
+		pemain.visible = true
+		pemain.scale = Vector2.ONE
+		pemain.modulate = Color.WHITE
+		if pemain.is_in_group("DalamKapal"):
+			pemain.remove_from_group("DalamKapal")
+		_set_fizik_pemain(true)
+		if _mesin_state != null and is_instance_valid(_mesin_state):
+			_mesin_state.set_process_unhandled_input(true)
+			_mesin_state.set_physics_process(true)
+	_segarkan_butang()
+	Sfx.mainkan("kapal_unboard", -6.0)
+
+## Terapkan snapshot kapal daripada server. Kapal pemilik sendiri guna UI
+## tempatan; kapal pemain lain hanya cermin visual (meta dari_server).
+func pakai_state_kapal_server(d: Dictionary) -> void:
+	if not _mp_klien():
+		return
+	var id_srv := int(d.get("id", _id_server_kapal()))
+	if id_srv > 0:
+		set_meta("id_server", id_srv)
+	global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
+	if _badan != null and is_instance_valid(_badan):
+		_badan.rotation = float(d.get("rot", _badan.rotation))
+	hp = float(d.get("hp", hp))
+	hp_maks = float(d.get("hp_maks", hp_maks))
+	tenaga = float(d.get("tenaga", tenaga))
+	tenaga_maks = float(d.get("tenaga_maks", tenaga_maks))
+	var rosak_baru := bool(d.get("rosak", _rosak))
+	if rosak_baru != _rosak:
+		_rosak = rosak_baru
+		if _rosak:
+			_musuh = null
+			_matikan_senjata()
+			velocity = Vector2.ZERO
+			if _sprite != null and is_instance_valid(_sprite):
+				_sprite.texture = _tekstur_rosak()
+			if _badan != null and is_instance_valid(_badan):
+				_badan.modulate = Color.WHITE
+		else:
+			if _sprite != null and is_instance_valid(_sprite):
+				_sprite.texture = _tekstur_kapal()
+			if _badan != null and is_instance_valid(_badan):
+				_badan.modulate = Color.WHITE
+	_railgun_aktif = bool(d.get("railgun_aktif", _railgun_aktif))
+	for menara in _menara:
+		if is_instance_valid(menara):
+			menara.set_aktif(_railgun_aktif and not _rosak)
+	var mentah_simpanan = d.get("simpanan", []) if d.has("simpanan") else []
+	if typeof(mentah_simpanan) == TYPE_ARRAY:
+		_pakai_simpanan_server(mentah_simpanan)
+	if has_method("set_keadaan_lombong"):
+		call("set_keadaan_lombong", bool(d.get("alat_hidup", false)),
+			bool(d.get("alat_menyentuh", false)),
+			str(d.get("warna", "")), str(d.get("warna_alur", "")))
+	if not get_meta("dari_server", false):
+		var peng := str(d.get("penunggang", ""))
+		var saya := str(NetworkManager.user_id)
+		if peng != "" and peng == saya:
+			if not _dipandu:
+				_masuk_kapal_server()
+		elif _dipandu:
+			_keluar_kapal_server()
+		_segarkan_butang()
+	_kemas_kini_status()
 
 # ----------------------------------------------------------
 # KAWALAN MEMANDU: joystick sentuh, klik/tap gerak, WASD
@@ -1475,6 +1664,9 @@ func _cubit_zoom_aktif() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if get_meta("dari_server", false):
+		return
+	if _kapal_mp_server():
+		_fizik_kapal_mp(delta)
 		return
 	if not _dipandu:
 		return

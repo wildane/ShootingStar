@@ -216,6 +216,12 @@ func _ship_line_of_sight(id_klien: int, musuh: Node2D) -> bool:
 	return false
 
 func _ship_shot(id_klien: int, data: Dictionary) -> void:
+	# Modul kapal authoritatif (server_kapal.gd) mengendalikan tembakan kapal
+	# berdasarkan keadaan kapal server. Panggil dinamik supaya modul ini kekal
+	# boleh dikompil sendiri.
+	if has_method("_kapal_ship_shot"):
+		call("_kapal_ship_shot", id_klien, data)
+		return
 	if not _klien.has(id_klien):
 		return
 	var klien: Dictionary = _klien[id_klien]

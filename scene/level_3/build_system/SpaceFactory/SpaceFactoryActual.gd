@@ -2028,6 +2028,11 @@ func _on_repair() -> void:
 	if _kapal_repair == null or not is_instance_valid(_kapal_repair):
 		_segarkan_menu()
 		return
+	if NetworkManager.aktif and not NetworkManager.mod_server and _kapal_repair.has_meta("id_server"):
+		NetworkManager.send({"type": "kapal_baiki", "kapal": int(_kapal_repair.get_meta("id_server", 0))})
+		_mesej("Ship repaired.")
+		_segarkan_menu()
+		return
 	var kos: Array = _kos_repair_kapal(_kapal_repair)
 	if kos.is_empty():
 		_segarkan_menu()
@@ -2077,6 +2082,12 @@ func _on_upgrade() -> void:
 		return
 	var kos: Array = UpgradeLombong.kos_untuk_naik(id_up, level_arus)
 	if kos.is_empty() or not BahanBinaan.cukup_bahan(self, kos):
+		_segarkan_menu()
+		return
+	if NetworkManager.aktif and not NetworkManager.mod_server and _kapal_upgrade.has_meta("id_server"):
+		NetworkManager.send({"type": "kapal_upgrade", "kapal": int(_kapal_upgrade.get_meta("id_server", 0)),
+			"upgrade": id_up})
+		_mesej("Mining Ship upgraded.")
 		_segarkan_menu()
 		return
 	if not BahanBinaan.tolak_bahan(self, kos):
@@ -2176,6 +2187,14 @@ func _selesai_bina() -> void:
 	if _label_tap != null:
 		_label_tap.visible = false
 	Sfx.mainkan_di("bina_siap", global_position, -3.0)
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		var bp_mp: Dictionary = BLUEPRINT[_bp_hologram]
+		var pos_mp: Vector2 = to_global(Vector2(0.0, 4.0))
+		NetworkManager.send({"type": "kapal_bina", "jenis": str(bp_mp["id"]),
+			"x": pos_mp.x, "y": pos_mp.y})
+		_mesej("%s built." % str(bp_mp["nama"]))
+		_segarkan_menu()
+		return
 	var adegan := load(str(BLUEPRINT[_bp_hologram]["scene"])) as PackedScene
 	if adegan == null:
 		_mesej("Could not load the ship scene.")

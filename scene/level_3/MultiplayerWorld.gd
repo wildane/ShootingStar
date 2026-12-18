@@ -25,6 +25,7 @@ const DRONE_BULLET_SCENES := [
 ## api jetpack. State angkasa laju maksimum 50 px/s; nilai ini di bawahnya.
 const JARAK_BERGERAK_JAUH := 1.2
 const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const KAPAL_KECIL_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
@@ -60,6 +61,7 @@ var _bergerak_jauh: Dictionary = {} # id -> bool (pemain jauh sedang bergerak)
 var _pos_terakhir_jauh: Dictionary = {} # id -> Vector2 (jejak kedudukan untuk gerak)
 var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilombong
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
+var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
@@ -101,6 +103,7 @@ func _ready() -> void:
 	NetworkManager.dunia_update.connect(_on_dunia_update)
 	NetworkManager.kesan_update.connect(_on_kesan_update)
 	NetworkManager.musuh_update.connect(_on_musuh_update)
+	NetworkManager.kapal_update.connect(_on_kapal_update)
 	NetworkManager.drone_state_update.connect(_on_drone_state_update)
 	NetworkManager.drop_update.connect(_on_drop_update)
 	NetworkManager.inventori_update.connect(_on_inventori_update)
@@ -1168,6 +1171,10 @@ func _segerakkan_mayat(senarai: Array) -> void:
 ## Cermin kapal lombong pemain jauh: kapal muncul bila alat lombong hidup
 ## (pemain sedang memandu kapal), dan hilang bila pemain berhenti melombong.
 func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
+	# Part 5: kapal authoritatif datang daripada snapshot "kapal" server.
+	# Cermin lama hanya untuk keserasian bila tiada kapal server.
+	if not _kapal_server.is_empty():
+		return
 	var l: Dictionary = _lombong_jauh.get(id, {})
 	# Kapal lombong cermin hanya untuk pemain yang memandu kapal: keadaannya
 	# ada warna gerudi ("warna") dan medan meteorit tiada / 0. Pemain berjalan
@@ -1203,10 +1210,60 @@ func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
 	if badan is Node2D:
 		(badan as Node2D).rotation = nod.rotation
 
+func _on_kapal_update(data: Dictionary) -> void:
+	var senarai = data.get("kapal", [])
+	if typeof(senarai) != TYPE_ARRAY:
+		return
+	if not _kapal_server.is_empty() and not _kapal_jauh.is_empty():
+		for kid in _kapal_jauh.keys():
+			var lama_jauh = _kapal_jauh[kid]
+			if lama_jauh != null and is_instance_valid(lama_jauh):
+				lama_jauh.queue_free()
+		_kapal_jauh.clear()
+	var wujud := {}
+	for item in senarai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var id_srv := int(item.get("id", 0))
+		if id_srv <= 0:
+			continue
+		var id := str(id_srv)
+		wujud[id] = true
+		var kapal = _kapal_server.get(id)
+		if kapal == null or not is_instance_valid(kapal):
+			var jenis := str(item.get("jenis", "kapal_kecil"))
+			var adegan: PackedScene = KAPAL_LOMBONG_SCENE if jenis == "kapal_lombong" else KAPAL_KECIL_SCENE
+			kapal = adegan.instantiate() as Node2D
+			if kapal == null:
+				continue
+			var pemilik := str(item.get("pemilik", ""))
+			var sendiri := pemilik != "" and pemilik == str(NetworkManager.email)
+			kapal.set_meta("id_server", id_srv)
+			if not sendiri:
+				kapal.set_meta("dari_server", true)
+			var induk: Node = get_parent()
+			if induk == null:
+				kapal.queue_free()
+				continue
+			induk.add_child(kapal)
+			kapal.global_position = Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+			_kapal_server[id] = kapal
+		if kapal.has_method("pakai_state_kapal_server"):
+			kapal.call("pakai_state_kapal_server", item)
+	for id in _kapal_server.keys():
+		if not wujud.has(id):
+			var lama = _kapal_server[id]
+			if lama != null and is_instance_valid(lama):
+				lama.queue_free()
+			_kapal_server.erase(id)
+
 func _on_kesan_update(data: Dictionary) -> void:
 	var jenis := str(data.get("kesan", ""))
 	if jenis == "bunyi":
 		_main_kesan_bunyi(data)
+		return
+	if jenis == "kapal_lombong" or jenis == "kapal_lombong_mob":
+		Sfx.mainkan_di("lombong", Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))), -4.0)
 		return
 	if jenis == "kerosakan":
 		_main_kesan_kerosakan(data)
@@ -3006,6 +3063,11 @@ func _bersihkan_entiti_server_klien() -> void:
 		if kapal != null and is_instance_valid(kapal):
 			kapal.queue_free()
 	_kapal_jauh.clear()
+	for id in _kapal_server.keys():
+		var kapal_srv = _kapal_server[id]
+		if kapal_srv != null and is_instance_valid(kapal_srv):
+			kapal_srv.queue_free()
+	_kapal_server.clear()
 
 ## Mulakan tempoh snap: semua entiti terus ke posisi terkini, tiada lerp.
 ## Grid juga berhenti melicinkan kemajuan dari nilai lama.

@@ -1,0 +1,1024 @@
+extends "res://server/server_lebah.gd"
+
+## Modul kapal server (Part 5): kapal authoritatif untuk Spaceship dan Mining Ship.
+## Server simpan pemilikan, posisi, putaran, HP, tenaga, penunggang, upgrade dan
+## inventori kapal. Klien hanya hantar input; server kira gerakan, lombong dan
+## tembakan menggunakan nilai yang sama dengan singleplayer.
+
+const FAIL_KAPAL := "user://kapal_server.json"
+const JARAK_KAPAL := 0.05
+const JARAK_DEKAT_KAPAL := 56.0
+const JARAK_BINA_KAPAL := 140.0
+const KAPASITI_KAPAL := 40
+const KELAJUAN_KAPAL := 120.0
+const PUTARAN_KAPAL := 12.0
+const TENAGA_MAKS_KAPAL := 100.0
+const HP_MAKS_KAPAL := 50.0
+const TENAGA_GERAK := 2.5
+const TENAGA_TEMBAK := 2.8
+const TENAGA_PULIH := 6.0
+const JEDA_PULIH := 0.6
+const JARAK_TEMBAK := 220.0
+const SELA_TEMBAK := 1.0
+const KELAJUAN_MENARA := 12.0
+const TOLERANSI_LARAS := 6.0
+const JARAK_LOMBONG := 64.0
+const SELA_LOMBONG := 0.5
+const SENTUH_JIDAR := 2.0
+const JIDAR_MOB := 10.0
+const JEJARI_AOE_MOB := 56.0
+const HUJUNG_GERUDI := Vector2(0.0, -15.0)
+const KEROSAKAN_LOMBONG := 1
+const KEROSAKAN_MOB := 3
+const KECEPATAN_PELURU := 600.0
+const JARAK_MAKS_PELURU := 460.0
+const DAMAGE_PELURU := 1.0
+const JARAK_HIT_PELURU := 8.0
+const SELANG_SIMPAN_KAPAL := 2.0
+const KUMPULAN_MOB := ["enemy", "Raider", "Lebah"]
+const UpgradeLombongRef := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
+
+const KOS_KAPAL := {
+	"kapal_kecil": [
+		{"id": "item_0009", "nama": "Steel", "diperlukan": 25,
+			"ikon_path": "res://scene/Item/0009Steel/Image_steel.png",
+			"scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		{"id": "item_0003", "nama": "Raw Silica", "diperlukan": 10,
+			"ikon_path": "res://scene/Item/0003RawSilica/Image_495.png",
+			"scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
+	],
+	"kapal_lombong": [
+		{"id": "item_0009", "nama": "Steel", "diperlukan": 20,
+			"ikon_path": "res://scene/Item/0009Steel/Image_steel.png",
+			"scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		{"id": "item_0003", "nama": "Raw Silica", "diperlukan": 12,
+			"ikon_path": "res://scene/Item/0003RawSilica/Image_495.png",
+			"scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
+		{"id": "item_0002", "nama": "Meteorite Ice", "diperlukan": 4,
+			"ikon_path": "res://scene/Item/0002MeteoriteIce/Image_393.png",
+			"scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"},
+	],
+}
+
+var _kapal: Dictionary = {}
+var _kapal_nod: Dictionary = {}
+var _kapal_id_seterusnya := 1
+var _masa_kapal := 0.0
+var _masa_simpan_kapal := 0.0
+var _kapal_kotor := false
+
+# ----------------------------------------------------------
+# SIMPAN / MUAT
+# ----------------------------------------------------------
+func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
+	var jenis := str(d.get("jenis", "kapal_kecil"))
+	if not KOS_KAPAL.has(jenis):
+		jenis = "kapal_kecil"
+	var hp_maks := float(d.get("hp_maks", HP_MAKS_KAPAL))
+	var tenaga_maks := float(d.get("tenaga_maks", TENAGA_MAKS_KAPAL))
+	var simpanan: Array = []
+	var mentah = d.get("simpanan", [])
+	if typeof(mentah) == TYPE_ARRAY:
+		for e in mentah:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var banyak := int(e.get("kuantiti", 0))
+			if banyak <= 0:
+				continue
+			simpanan.append({
+				"id": str(e.get("id", "")),
+				"nama": str(e.get("nama", "Item")),
+				"ikon_path": str(e.get("ikon_path", "")),
+				"scene_path": str(e.get("scene_path", "")),
+				"kuantiti": banyak,
+			})
+	var upgrade: Dictionary = {}
+	var mentah_up = d.get("upgrade", {})
+	if typeof(mentah_up) == TYPE_DICTIONARY:
+		for k in mentah_up.keys():
+			upgrade[str(k)] = int(mentah_up[k])
+	return {
+		"id": id,
+		"jenis": jenis,
+		"pemilik": str(d.get("pemilik", "")),
+		"x": float(d.get("x", 0.0)),
+		"y": float(d.get("y", 0.0)),
+		"rot": float(d.get("rot", 0.0)),
+		"hp": clampf(float(d.get("hp", hp_maks)), 0.0, hp_maks),
+		"hp_maks": hp_maks,
+		"tenaga": clampf(float(d.get("tenaga", tenaga_maks)), 0.0, tenaga_maks),
+		"tenaga_maks": tenaga_maks,
+		"rosak": bool(d.get("rosak", false)),
+		"railgun_aktif": bool(d.get("railgun_aktif", true)),
+		"alat_aktif": bool(d.get("alat_aktif", false)),
+		"penunggang": int(d.get("penunggang", 0)),
+		"simpanan": simpanan,
+		"upgrade": upgrade,
+		"input": Vector2.ZERO,
+		"input_masa": 0.0,
+		"masa_tembak": 0.0,
+		"masa_lombong": 0.0,
+		"masa_rehat": 0.0,
+		"menara": [0.0, 0.0],
+		"alat_menyentuh": false,
+		"warna": "",
+		"warna_alur": "",
+	}
+
+func _muat_kapal() -> void:
+	_kapal.clear()
+	_kapal_nod.clear()
+	_kapal_id_seterusnya = 1
+	if not FileAccess.file_exists(FAIL_KAPAL):
+		return
+	var f := FileAccess.open(FAIL_KAPAL, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var senarai = data.get("kapal", {})
+	if typeof(senarai) != TYPE_DICTIONARY:
+		return
+	for kunci in senarai.keys():
+		var d = senarai[kunci]
+		if typeof(d) != TYPE_DICTIONARY:
+			continue
+		var id := int(d.get("id", int(str(kunci))))
+		if id <= 0:
+			continue
+		var kapal := _kapal_norm(d, id)
+		_kapal[id] = kapal
+		_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, id + 1)
+		_kapal_nod_buat(id, Vector2(float(kapal["x"]), float(kapal["y"])))
+	_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, int(data.get("id_seterusnya", 1)))
+	print("[Server] %d kapal dimuatkan" % _kapal.size())
+
+func _simpan_kapal() -> void:
+	_kapal_kotor = false
+	var senarai := {}
+	for id in _kapal.keys():
+		var k: Dictionary = _kapal[id]
+		senarai[str(id)] = {
+			"id": int(id),
+			"jenis": str(k["jenis"]),
+			"pemilik": str(k["pemilik"]),
+			"x": float(k["x"]),
+			"y": float(k["y"]),
+			"rot": float(k["rot"]),
+			"hp": float(k["hp"]),
+			"hp_maks": float(k["hp_maks"]),
+			"tenaga": float(k["tenaga"]),
+			"tenaga_maks": float(k["tenaga_maks"]),
+			"rosak": bool(k["rosak"]),
+			"railgun_aktif": bool(k["railgun_aktif"]),
+			"alat_aktif": bool(k["alat_aktif"]),
+			"penunggang": int(k["penunggang"]),
+			"simpanan": k["simpanan"],
+			"upgrade": k["upgrade"],
+		}
+	var f := FileAccess.open(FAIL_KAPAL, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({"id_seterusnya": _kapal_id_seterusnya, "kapal": senarai}))
+	f.close()
+
+func _kapal_nod_buat(id: int, pos: Vector2) -> CharacterBody2D:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return null
+	var nod := CharacterBody2D.new()
+	nod.name = "KapalServer_%d" % id
+	nod.collision_layer = 2
+	nod.collision_mask = 154
+	nod.motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	var bentuk := CollisionShape2D.new()
+	var bulatan := CircleShape2D.new()
+	bulatan.radius = 16.0
+	bentuk.shape = bulatan
+	nod.add_child(bentuk)
+	nod.position = pos
+	_dunia.add_child(nod)
+	_kapal_nod[id] = nod
+	return nod
+
+# ----------------------------------------------------------
+# HANTAR SNAPSHOT
+# ----------------------------------------------------------
+func _kapal_data(k: Dictionary) -> Dictionary:
+	var peng := int(k.get("penunggang", 0))
+	var hidup := bool(k.get("alat_aktif", false)) and not bool(k.get("rosak", false)) and peng > 0
+	return {
+		"id": int(k["id"]),
+		"jenis": str(k["jenis"]),
+		"pemilik": str(k["pemilik"]),
+		"x": float(k["x"]),
+		"y": float(k["y"]),
+		"rot": float(k["rot"]),
+		"hp": float(k["hp"]),
+		"hp_maks": float(k["hp_maks"]),
+		"tenaga": float(k["tenaga"]),
+		"tenaga_maks": float(k["tenaga_maks"]),
+		"rosak": bool(k["rosak"]),
+		"railgun_aktif": bool(k["railgun_aktif"]),
+		"alat_aktif": bool(k["alat_aktif"]),
+		"alat_hidup": hidup,
+		"alat_menyentuh": bool(k.get("alat_menyentuh", false)),
+		"warna": str(k.get("warna", "")),
+		"warna_alur": str(k.get("warna_alur", "")),
+		"penunggang": str(peng) if peng > 0 else "",
+		"simpanan": k["simpanan"],
+		"upgrade": k["upgrade"],
+	}
+
+func _hantar_kapal() -> void:
+	var senarai: Array = []
+	for id in _kapal.keys():
+		senarai.append(_kapal_data(_kapal[id]))
+	var data := {"type": "kapal", "kapal": senarai}
+	for id in _klien.keys():
+		if _klien[id]["siap"]:
+			_hantar(id, data)
+
+func _hantar_kapal_kepada(id: int) -> void:
+	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		return
+	var senarai: Array = []
+	for kid in _kapal.keys():
+		senarai.append(_kapal_data(_kapal[kid]))
+	_hantar(id, {"type": "kapal", "kapal": senarai})
+
+# ----------------------------------------------------------
+# INVENTORI KAPAL
+# ----------------------------------------------------------
+func _kapal_entri_simpanan(k: Dictionary, id_item: String) -> Variant:
+	for e in k["simpanan"]:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			return e
+	return null
+
+func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
+	if jumlah <= 0:
+		return 0
+	var id_item := str(item.get("id", ""))
+	if id_item == "" or id_item == "<null>":
+		return 0
+	var entri = _kapal_entri_simpanan(k, id_item)
+	if entri == null:
+		if (k["simpanan"] as Array).size() >= KAPASITI_KAPAL:
+			return 0
+		entri = {
+			"id": id_item,
+			"nama": str(item.get("nama", "Item")),
+			"ikon_path": str(item.get("ikon_path", "")),
+			"scene_path": str(item.get("scene_path", "")),
+			"kuantiti": 0,
+		}
+		(k["simpanan"] as Array).append(entri)
+	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + jumlah
+	_kapal_kotor = true
+	return jumlah
+
+func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
+	if jumlah <= 0:
+		return 0
+	var entri: Variant = _kapal_entri_simpanan(k, id_item)
+	if entri == null:
+		return 0
+	var ada := int(entri.get("kuantiti", 0))
+	var ambil := mini(ada, jumlah)
+	if ambil <= 0:
+		return 0
+	entri["kuantiti"] = ada - ambil
+	if int(entri.get("kuantiti", 0)) <= 0:
+		(k["simpanan"] as Array).erase(entri)
+	_kapal_kotor = true
+	return ambil
+
+func _inventori_tolak_id(email: String, id_item: String, jumlah: int) -> bool:
+	if jumlah <= 0:
+		return true
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada < jumlah:
+			return false
+		e["kuantiti"] = ada - jumlah
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		return true
+	return false
+
+func _kapal_pindah(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var kid := int(data.get("kapal", data.get("kapal_id", 0)))
+	if not _kapal.has(kid):
+		_hantar_inventori(id)
+		return
+	var k: Dictionary = _kapal[kid]
+	if int(k.get("penunggang", 0)) != id or str(k.get("pemilik", "")) != email:
+		_hantar_inventori(id)
+		_hantar_kapal_kepada(id)
+		return
+	var id_item := str(data.get("id", ""))
+	var jumlah := int(data.get("jumlah", 1))
+	var arah := str(data.get("arah", ""))
+	if id_item == "" or jumlah <= 0 or not (arah == "ke_kapal" or arah == "ke_beg"):
+		_hantar_inventori(id)
+		_hantar_kapal_kepada(id)
+		return
+	if arah == "ke_kapal":
+		var senarai: Array = _konteks_inventori_email(email)
+		var jumpa = null
+		for e in senarai:
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+				jumpa = e
+				break
+		if jumpa == null or int(jumpa.get("kuantiti", 0)) < jumlah:
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
+		if _kapal_entri_simpanan(k, id_item) == null and (k["simpanan"] as Array).size() >= KAPASITI_KAPAL:
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
+		if not _inventori_tolak_id(email, id_item, jumlah):
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
+		_kapal_simpan_tambah(k, jumpa, jumlah)
+	else:
+		var entri: Variant = _kapal_entri_simpanan(k, id_item)
+		if entri == null or int(entri.get("kuantiti", 0)) < jumlah:
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
+		var salinan := {
+			"id": id_item,
+			"nama": str(entri.get("nama", "Item")),
+			"ikon_path": str(entri.get("ikon_path", "")),
+			"scene_path": str(entri.get("scene_path", "")),
+		}
+		if _kapal_simpan_tolak(k, id_item, jumlah) < jumlah:
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
+		_inventori_tambah(email, salinan, jumlah)
+	_hantar_inventori(id)
+	_simpan_kapal()
+	_hantar_kapal()
+
+# ----------------------------------------------------------
+# MESEJ KLIEN
+# ----------------------------------------------------------
+func _kapal_bina(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		return
+	var jenis := str(data.get("jenis", ""))
+	if not KOS_KAPAL.has(jenis):
+		_hantar_inventori(id)
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(pos) > JARAK_BINA_KAPAL:
+		_hantar_inventori(id)
+		return
+	for kid in _kapal.keys():
+		var kk: Dictionary = _kapal[kid]
+		if Vector2(float(kk["x"]), float(kk["y"])).distance_to(pos) < 40.0:
+			_hantar_inventori(id)
+			return
+	var kos: Array = KOS_KAPAL[jenis]
+	for item in kos:
+		if _inventori_bilangan(email, str(item["id"])) < int(item["diperlukan"]):
+			_hantar_inventori(id)
+			return
+	for item in kos:
+		if not _inventori_tolak_id(email, str(item["id"]), int(item["diperlukan"])):
+			_hantar_inventori(id)
+			return
+	var kid_baru := _kapal_id_seterusnya
+	_kapal_id_seterusnya += 1
+	var hp_maks := HP_MAKS_KAPAL
+	var k := _kapal_norm({
+		"jenis": jenis, "pemilik": email, "x": pos.x, "y": pos.y,
+		"hp": hp_maks, "hp_maks": hp_maks,
+		"tenaga": TENAGA_MAKS_KAPAL, "tenaga_maks": TENAGA_MAKS_KAPAL,
+	}, kid_baru)
+	_kapal[kid_baru] = k
+	_kapal_nod_buat(kid_baru, pos)
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_inventori(id)
+	_hantar_kapal()
+	_siar_kesan({"type": "kesan", "kesan": "kapal_bina", "id": kid_baru,
+		"jenis": jenis, "x": pos.x, "y": pos.y})
+
+func _kapal_naik(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var kid := int(data.get("id", data.get("kapal", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if str(k.get("pemilik", "")) != email:
+		return
+	if bool(k.get("rosak", false)) or int(k.get("penunggang", 0)) != 0:
+		return
+	if bool(_klien[id].get("dalam_kapal", false)):
+		return
+	var v := _vital_email(email)
+	if bool(v.get("mati", false)):
+		return
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
+	if pos_pemain.distance_to(pos_kapal) > JARAK_DEKAT_KAPAL:
+		return
+	k["penunggang"] = id
+	k["input"] = Vector2.ZERO
+	k["input_masa"] = 0.0
+	_klien[id]["dalam_kapal"] = true
+	_klien[id]["kapal_id"] = kid
+	_klien[id]["pos"] = pos_kapal
+	_klien[id]["pos_dihantar"] = true
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_kapal()
+	if has_method("_hantar_world"):
+		call("_hantar_world")
+
+func _kapal_klien_keluar(id: int) -> void:
+	if not _klien.has(id):
+		return
+	var kid := int(_klien[id].get("kapal_id", 0))
+	if _kapal.has(kid):
+		var k: Dictionary = _kapal[kid]
+		if int(k.get("penunggang", 0)) == id:
+			k["penunggang"] = 0
+			k["input"] = Vector2.ZERO
+			k["alat_aktif"] = false
+			k["alat_menyentuh"] = false
+			k["masa_lombong"] = 0.0
+			_kapal_kotor = true
+			_simpan_kapal()
+	_klien[id]["dalam_kapal"] = false
+	_klien[id]["kapal_id"] = 0
+
+func _kapal_keluar(id: int, _data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var kid := int(_klien[id].get("kapal_id", 0))
+	if _kapal.has(kid):
+		var k: Dictionary = _kapal[kid]
+		if int(k.get("penunggang", 0)) == id:
+			k["penunggang"] = 0
+			k["input"] = Vector2.ZERO
+			k["alat_aktif"] = false
+			k["alat_menyentuh"] = false
+			k["masa_lombong"] = 0.0
+			var pos_keluar := Vector2(float(k["x"]), float(k["y"])) + Vector2(0.0, 26.0)
+			_klien[id]["pos"] = pos_keluar
+			_klien[id]["pos_dihantar"] = true
+			_kapal_kotor = true
+			_simpan_kapal()
+	_klien[id]["dalam_kapal"] = false
+	_klien[id]["kapal_id"] = 0
+	_hantar_kapal()
+	if has_method("_hantar_world"):
+		call("_hantar_world")
+
+func _kapal_input(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var kid := int(data.get("id", data.get("kapal", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if int(k.get("penunggang", 0)) != id:
+		return
+	var arah := Vector2.ZERO
+	var mentah = data.get("arah", [])
+	if typeof(mentah) == TYPE_ARRAY and mentah.size() >= 2:
+		arah = Vector2(float(mentah[0]), float(mentah[1]))
+	elif typeof(mentah) == TYPE_DICTIONARY:
+		arah = Vector2(float(mentah.get("x", 0.0)), float(mentah.get("y", 0.0)))
+	if arah.length() > 1.0:
+		arah = arah.normalized()
+	k["input"] = arah
+	k["input_masa"] = Time.get_ticks_msec() / 1000.0
+
+func _kapal_alat(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var kid := int(data.get("id", data.get("kapal", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if int(k.get("penunggang", 0)) != id or str(k.get("jenis", "")) != "kapal_lombong":
+		return
+	if bool(k.get("rosak", false)):
+		return
+	k["alat_aktif"] = bool(data.get("aktif", not bool(k.get("alat_aktif", false))))
+	if not bool(k["alat_aktif"]):
+		k["alat_menyentuh"] = false
+		k["masa_lombong"] = 0.0
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_kapal()
+
+func _kapal_railgun(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var kid := int(data.get("id", data.get("kapal", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if int(k.get("penunggang", 0)) != id or str(k.get("jenis", "")) != "kapal_kecil":
+		return
+	if bool(k.get("rosak", false)):
+		return
+	k["railgun_aktif"] = bool(data.get("aktif", not bool(k.get("railgun_aktif", true))))
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_kapal()
+
+func _kapal_upgrade(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var kid := int(data.get("kapal", data.get("kapal_id", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if str(k.get("pemilik", "")) != email or str(k.get("jenis", "")) != "kapal_lombong":
+		return
+	var up := str(data.get("upgrade", ""))
+	if not ["gerudi", "efisien_tenaga", "reinforced_hull", "harvest_module", "power_drill"].has(up):
+		return
+	var arus := int((k["upgrade"] as Dictionary).get(up, 0))
+	if arus >= 10:
+		return
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
+	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
+		return
+	var kos: Array = UpgradeLombongRef.kos_untuk_naik(up, arus)
+	if kos.is_empty():
+		return
+	for item in kos:
+		if _inventori_bilangan(email, str(item["id"])) < int(item["diperlukan"]):
+			_hantar_inventori(id)
+			return
+	for item in kos:
+		if not _inventori_tolak_id(email, str(item["id"]), int(item["diperlukan"])):
+			_hantar_inventori(id)
+			return
+	(k["upgrade"] as Dictionary)[up] = arus + 1
+	if up == "reinforced_hull":
+		k["hp_maks"] = HP_MAKS_KAPAL + UpgradeLombongRef.hp_maks(arus + 1) - 50.0
+		k["hp"] = float(k["hp_maks"])
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_inventori(id)
+	_hantar_kapal()
+
+func _kapal_baiki(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var kid := int(data.get("kapal", data.get("kapal_id", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if str(k.get("pemilik", "")) != email:
+		return
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
+	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
+		return
+	var maks := float(k["hp_maks"])
+	var hp_semasa := float(k["hp"])
+	var rosak := bool(k.get("rosak", false))
+	var nisbah := clampf((maks - hp_semasa) / maks, 0.0, 1.0) if maks > 0.0 else 0.0
+	if rosak and hp_semasa <= 0.0:
+		nisbah = 1.0
+	if nisbah <= 0.0:
+		return
+	var kos: Array = []
+	for item in KOS_KAPAL[str(k["jenis"])]:
+		var perlu := roundi(float(item["diperlukan"]) * nisbah)
+		if perlu > 0:
+			kos.append({"id": str(item["id"]), "diperlukan": perlu})
+	for item in kos:
+		if _inventori_bilangan(email, str(item["id"])) < int(item["diperlukan"]):
+			_hantar_inventori(id)
+			return
+	for item in kos:
+		if not _inventori_tolak_id(email, str(item["id"]), int(item["diperlukan"])):
+			_hantar_inventori(id)
+			return
+	k["hp"] = maks
+	k["rosak"] = false
+	k["railgun_aktif"] = true
+	k["alat_aktif"] = false
+	k["alat_menyentuh"] = false
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_inventori(id)
+	_hantar_kapal()
+
+# ----------------------------------------------------------
+# TEMBAKAN KAPAL (dipanggil daripada server_lebah._ship_shot)
+# ----------------------------------------------------------
+func _kapal_ship_shot(id_klien: int, data: Dictionary) -> void:
+	if not _klien.has(id_klien):
+		return
+	var klien: Dictionary = _klien[id_klien]
+	if not bool(klien.get("siap", false)):
+		return
+	var email := _email_klien(id_klien)
+	if email == "":
+		return
+	var kid := int(klien.get("kapal_id", 0))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if int(k.get("penunggang", 0)) != id_klien or str(k.get("jenis", "")) != "kapal_kecil":
+		return
+	if bool(k.get("rosak", false)) or not bool(k.get("railgun_aktif", true)):
+		return
+	if float(k.get("tenaga", 0.0)) < TENAGA_TEMBAK or float(k.get("masa_tembak", 0.0)) > 0.0:
+		return
+	var v := _vital_email(email)
+	if bool(v.get("mati", false)):
+		return
+	var id_musuh := int(data.get("id", 0))
+	var musuh := _cari_musuh_node(id_musuh)
+	if musuh == null or not (musuh is Node2D):
+		return
+	var musuh2d := musuh as Node2D
+	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
+	if pos_kapal.distance_to(musuh2d.global_position) > JARAK_TEMBAK:
+		return
+	if not _kapal_los(k, musuh2d):
+		return
+	k["masa_tembak"] = SELA_TEMBAK
+	k["tenaga"] = maxf(0.0, float(k["tenaga"]) - TENAGA_TEMBAK)
+	k["masa_rehat"] = 0.0
+	_kapal_tembak_peluru(k, musuh2d, id_klien)
+	_kapal_kotor = true
+	_hantar_kapal()
+
+func _kapal_los(k: Dictionary, musuh: Node2D) -> bool:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return false
+	var pos := Vector2(float(k["x"]), float(k["y"]))
+	var space: PhysicsDirectSpaceState2D = _dunia.get_world_2d().direct_space_state
+	var q: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(pos, musuh.global_position)
+	q.collision_mask = 2 | 128 | 1
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var kecuali: Array[RID] = []
+	var nod = _kapal_nod.get(int(k["id"]))
+	if nod != null and is_instance_valid(nod) and nod is CollisionObject2D:
+		kecuali.append((nod as CollisionObject2D).get_rid())
+	q.exclude = kecuali
+	var hasil: Dictionary = space.intersect_ray(q)
+	if hasil.is_empty():
+		return true
+	var collider = hasil.get("collider")
+	if collider == musuh:
+		return true
+	if collider is Node and musuh.is_ancestor_of(collider):
+		return true
+	return false
+
+func _kapal_tembak_peluru(k: Dictionary, musuh: Node2D, id_klien: int) -> void:
+	var pos := Vector2(float(k["x"]), float(k["y"]))
+	var rot := float(k["rot"])
+	var asal: Array = []
+	for sisi in [-8.0, 8.0]:
+		var muncung := pos + Vector2(sisi, 0.0).rotated(rot) + Vector2.UP.rotated(rot) * 9.0
+		asal.append(muncung)
+	var indeks := 0
+	for mula in asal:
+		var pid := _id_peluru_ship
+		_id_peluru_ship += 1
+		var arah: Vector2 = musuh.global_position - mula
+		if arah.length() <= 0.001:
+			arah = Vector2.RIGHT
+		arah = arah.normalized()
+		_ship_peluru.append({
+			"pid": pid, "owner": str(id_klien), "musuh": int(musuh.get_meta("id_net", 0)),
+			"index": indeks, "pos": mula, "mula": mula, "speed": KECEPATAN_PELURU,
+			"max_range": JARAK_MAKS_PELURU, "jarak": 0.0,
+			"damage": DAMAGE_PELURU, "arah": arah,
+		})
+		_siar_kesan({
+			"type": "kesan", "kesan": "ship_shot",
+			"pid": pid, "owner": str(id_klien), "musuh": int(musuh.get_meta("id_net", 0)),
+			"index": indeks, "dx": mula.x, "dy": mula.y,
+			"mx": musuh.global_position.x, "my": musuh.global_position.y,
+		})
+		indeks += 1
+	siar_bunyi("kapal_tembak", pos, -9.0, 1.0, true, -1)
+
+# ----------------------------------------------------------
+# TICK KAPAL
+# ----------------------------------------------------------
+func _tick_kapal(delta: float) -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var kini := Time.get_ticks_msec() / 1000.0
+	for id in _kapal.keys():
+		var k: Dictionary = _kapal[id]
+		var nod = _kapal_nod.get(id)
+		if nod == null or not is_instance_valid(nod):
+			nod = _kapal_nod_buat(int(id), Vector2(float(k["x"]), float(k["y"])))
+		var peng := int(k.get("penunggang", 0))
+		var rosak := bool(k.get("rosak", false))
+		var arah := Vector2.ZERO
+		if peng > 0 and not rosak:
+			if kini - float(k.get("input_masa", 0.0)) <= 0.25:
+				arah = k.get("input", Vector2.ZERO)
+		var bergerak := false
+		if arah.length() > 0.01 and float(k.get("tenaga", 0.0)) > 0.0:
+			var kelajuan := KELAJUAN_KAPAL
+			var kos := TENAGA_GERAK
+			if str(k["jenis"]) == "kapal_lombong":
+				kos *= UpgradeLombongRef.faktor_tenaga(int((k["upgrade"] as Dictionary).get("efisien_tenaga", 0)))
+			if nod != null and is_instance_valid(nod):
+				nod.velocity = arah * kelajuan
+				nod.move_and_slide()
+				k["x"] = nod.global_position.x
+				k["y"] = nod.global_position.y
+			else:
+				k["x"] = float(k["x"]) + arah.x * kelajuan * delta
+				k["y"] = float(k["y"]) + arah.y * kelajuan * delta
+			k["rot"] = lerp_angle(float(k["rot"]), arah.angle() + PI * 0.5, clampf(PUTARAN_KAPAL * delta, 0.0, 1.0))
+			k["tenaga"] = maxf(0.0, float(k["tenaga"]) - kos * delta)
+			k["masa_rehat"] = 0.0
+			bergerak = true
+		else:
+			if nod != null and is_instance_valid(nod):
+				nod.velocity = Vector2.ZERO
+			k["masa_rehat"] = float(k.get("masa_rehat", 0.0)) + delta
+			if float(k["masa_rehat"]) >= JEDA_PULIH:
+				k["tenaga"] = minf(float(k["tenaga_maks"]), float(k["tenaga"]) + TENAGA_PULIH * delta)
+		if peng > 0 and _klien.has(peng):
+			_klien[peng]["pos"] = Vector2(float(k["x"]), float(k["y"]))
+			_klien[peng]["pos_dihantar"] = true
+			_klien[peng]["dalam_kapal"] = true
+			_klien[peng]["kapal_id"] = int(id)
+		k["masa_tembak"] = maxf(0.0, float(k.get("masa_tembak", 0.0)) - delta)
+		if str(k["jenis"]) == "kapal_kecil":
+			_tick_railgun_kapal(k, delta, peng)
+		else:
+			_tick_lombong_kapal(k, delta, peng)
+		if bergerak:
+			_kapal_kotor = true
+	_masa_simpan_kapal += delta
+	if _kapal_kotor and _masa_simpan_kapal >= SELANG_SIMPAN_KAPAL:
+		_masa_simpan_kapal = 0.0
+		_simpan_kapal()
+
+func _tick_railgun_kapal(k: Dictionary, delta: float, peng: int) -> void:
+	if bool(k.get("rosak", false)) or not bool(k.get("railgun_aktif", true)) or peng <= 0:
+		return
+	if float(k.get("tenaga", 0.0)) <= 0.0:
+		return
+	var pos := Vector2(float(k["x"]), float(k["y"]))
+	var rot := float(k["rot"])
+	var terdekat: Node2D = null
+	var jarak_terdekat := JARAK_TEMBAK
+	for nod in _dunia.find_children("*", "", true, false):
+		if not _nod_musuh_hidup(nod) or not (nod is Node2D):
+			continue
+		if not JenisMob.boleh_tembak_auto(nod):
+			continue
+		var calon := nod as Node2D
+		var jarak := pos.distance_to(calon.global_position)
+		if jarak <= 0.01 or jarak >= jarak_terdekat:
+			continue
+		if _kapal_los(k, calon):
+			jarak_terdekat = jarak
+			terdekat = calon
+	var menara: Array = k.get("menara", [0.0, 0.0])
+	for i in 2:
+		var sisi := -8.0 if i == 0 else 8.0
+		var pusat := pos + Vector2(sisi, 0.0).rotated(rot)
+		var sasaran_arah := Vector2.UP.rotated(rot)
+		if terdekat != null:
+			sasaran_arah = terdekat.global_position - pusat
+		if sasaran_arah.length() < 0.001:
+			continue
+		var sudut := sasaran_arah.angle() + PI * 0.5 - rot
+		menara[i] = lerp_angle(float(menara[i]), sudut, clampf(KELAJUAN_MENARA * delta, 0.0, 1.0))
+	k["menara"] = menara
+	if terdekat == null or float(k.get("masa_tembak", 0.0)) > 0.0:
+		return
+	if float(k.get("tenaga", 0.0)) < TENAGA_TEMBAK:
+		return
+	var ada_laras := false
+	for i in 2:
+		var sisi := -8.0 if i == 0 else 8.0
+		var pusat := pos + Vector2(sisi, 0.0).rotated(rot)
+		var arah_laras := Vector2.UP.rotated(rot + float(menara[i]))
+		var ke := terdekat.global_position - pusat
+		if ke.length() < 0.001:
+			continue
+		if absf(arah_laras.angle_to(ke)) <= deg_to_rad(TOLERANSI_LARAS):
+			ada_laras = true
+			break
+	if not ada_laras:
+		return
+	k["masa_tembak"] = SELA_TEMBAK
+	k["tenaga"] = maxf(0.0, float(k["tenaga"]) - TENAGA_TEMBAK)
+	k["masa_rehat"] = 0.0
+	_kapal_tembak_peluru(k, terdekat, peng)
+	_kapal_kotor = true
+
+func _kapal_jejari_objek(objek: Node) -> float:
+	for anak in objek.get_children():
+		if anak is CollisionObject2D:
+			for cucu in anak.get_children():
+				if cucu is CollisionShape2D:
+					var bentuk = (cucu as CollisionShape2D).shape
+					if bentuk is CircleShape2D:
+						return (bentuk as CircleShape2D).radius * (cucu as Node2D).global_scale.x
+	for anak in objek.get_children():
+		if anak is CollisionShape2D:
+			var bentuk2 = (anak as CollisionShape2D).shape
+			if bentuk2 is CircleShape2D:
+				return (bentuk2 as CircleShape2D).radius * (anak as Node2D).global_scale.x
+	return 16.0
+
+func _kapal_hujung_gerudi(k: Dictionary) -> Vector2:
+	return Vector2(float(k["x"]), float(k["y"])) + HUJUNG_GERUDI.rotated(float(k["rot"]))
+
+func _kapal_mob_hidup(nod: Node) -> bool:
+	if nod == null or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+		return false
+	if nod.is_in_group("Mayat"):
+		return false
+	var kumpul := false
+	for g in KUMPULAN_MOB:
+		if nod.is_in_group(g):
+			kumpul = true
+			break
+	if not kumpul:
+		return false
+	if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
+		return false
+	if nod.has_method("take_damage"):
+		if "hp" in nod and int(nod.get("hp")) <= 0:
+			return false
+		return true
+	var hc: Node = nod.get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("take_damage"):
+		if "hp" in hc and int(hc.get("hp")) <= 0:
+			return false
+		return true
+	return false
+
+func _kapal_cari_lombong(k: Dictionary):
+	var hujung := _kapal_hujung_gerudi(k)
+	var pos := Vector2(float(k["x"]), float(k["y"]))
+	var terdekat = null
+	var jarak_terdekat := INF
+	var ada_gerudi := int((k["upgrade"] as Dictionary).get("gerudi", 0)) > 0
+	var kumpulan: Array = ["Meteorit", "BatuLombong"]
+	if ada_gerudi:
+		kumpulan.append("Mayat")
+		for g in KUMPULAN_MOB:
+			kumpulan.append(g)
+	var sudah := {}
+	for g in kumpulan:
+		for calon in get_tree().get_nodes_in_group(g):
+			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
+				continue
+			if (calon as Node).is_queued_for_deletion() or sudah.has(calon):
+				continue
+			sudah[calon] = true
+			if calon.is_in_group("Mayat"):
+				if not ada_gerudi or not calon.has_method("baki_harvest") or int(calon.call("baki_harvest")) <= 0:
+					continue
+			elif calon.is_in_group("enemy") or calon.is_in_group("Raider") or calon.is_in_group("Lebah"):
+				if not ada_gerudi or not _kapal_mob_hidup(calon):
+					continue
+			elif not ("hp" in calon):
+				continue
+			var objek := calon as Node2D
+			if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
+				continue
+			var jarak := hujung.distance_to(objek.global_position) - _kapal_jejari_objek(objek)
+			if calon.is_in_group("enemy") or calon.is_in_group("Raider") or calon.is_in_group("Lebah"):
+				jarak -= JIDAR_MOB
+			if jarak > SENTUH_JIDAR or jarak >= jarak_terdekat:
+				continue
+			jarak_terdekat = jarak
+			terdekat = objek
+	return terdekat
+
+func _tick_lombong_kapal(k: Dictionary, delta: float, peng: int) -> void:
+	if bool(k.get("rosak", false)) or not bool(k.get("alat_aktif", false)) or peng <= 0:
+		k["alat_menyentuh"] = false
+		k["masa_lombong"] = 0.0
+		return
+	var sasaran = _kapal_cari_lombong(k)
+	if sasaran == null:
+		k["alat_menyentuh"] = false
+		k["masa_lombong"] = 0.0
+		return
+	k["alat_menyentuh"] = true
+	k["masa_lombong"] = float(k.get("masa_lombong", 0.0)) + delta
+	while float(k["masa_lombong"]) >= SELA_LOMBONG and is_instance_valid(sasaran):
+		k["masa_lombong"] = float(k["masa_lombong"]) - SELA_LOMBONG
+		_kapal_ketuk_lombong(k, sasaran, peng)
+		if not is_instance_valid(sasaran):
+			break
+		if _kapal_cari_lombong(k) != sasaran:
+			break
+
+func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
+	if sasaran.is_in_group("Mayat"):
+		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
+			return
+		if sasaran.has_method("harvest_untuk_kapal"):
+			sasaran.call("harvest_untuk_kapal")
+		elif sasaran.has_method("harvest"):
+			sasaran.call("harvest")
+		var drop_mayat = call("_pilih_drop_server", sasaran)
+		if typeof(drop_mayat) == TYPE_DICTIONARY and not drop_mayat.is_empty():
+			_kapal_simpan_tambah(k, drop_mayat, 1)
+		_kapal_kotor = true
+		_siar_kesan({"type": "kesan", "kesan": "kapal_lombong", "x": sasaran.global_position.x,
+			"y": sasaran.global_position.y, "kapal": int(k["id"])})
+		return
+	if sasaran.is_in_group("enemy") or sasaran.is_in_group("Raider") or sasaran.is_in_group("Lebah"):
+		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
+			return
+		var lvl := int((k["upgrade"] as Dictionary).get("gerudi", 0))
+		var bonus := maxi(0, lvl - 1)
+		var damage: float = float(KEROSAKAN_MOB + bonus + UpgradeLombongRef.bonus_power_drill(int((k["upgrade"] as Dictionary).get("power_drill", 0))))
+		var pusat := _kapal_hujung_gerudi(k)
+		var terkena: Array = []
+		for g in KUMPULAN_MOB:
+			for calon in get_tree().get_nodes_in_group(g):
+				if not (calon is Node2D) or not _kapal_mob_hidup(calon):
+					continue
+				if terkena.has(calon):
+					continue
+				if pusat.distance_to((calon as Node2D).global_position) <= JEJARI_AOE_MOB:
+					terkena.append(calon)
+		if terkena.is_empty():
+			terkena.append(sasaran)
+		for mob in terkena:
+			if not is_instance_valid(mob) or not _kapal_mob_hidup(mob):
+				continue
+			var id_musuh := int(mob.get_meta("id_net", 0))
+			if id_musuh <= 0:
+				if not mob.has_meta("id_net"):
+					mob.set_meta("id_net", _id_musuh)
+					_id_musuh += 1
+				id_musuh = int(mob.get_meta("id_net", 0))
+			_lombong_musuh(peng, id_musuh, float(damage))
+			_siar_kesan({"type": "kesan", "kesan": "kapal_lombong_mob",
+				"x": (mob as Node2D).global_position.x, "y": (mob as Node2D).global_position.y,
+				"damage": float(damage), "kapal": int(k["id"])})
+		return
+	var hp_sebelum := int(sasaran.get("hp"))
+	if hp_sebelum <= 0:
+		return
+	var drop = call("_pilih_drop_server", sasaran)
+	var baki := hp_sebelum - KEROSAKAN_LOMBONG
+	sasaran.set("hp", maxi(baki, 0))
+	if sasaran.has_method("_kemas_kini_keretakan"):
+		sasaran.call("_kemas_kini_keretakan")
+	if sasaran.has_method("_kilat"):
+		sasaran.call("_kilat")
+	if typeof(drop) == TYPE_DICTIONARY and not drop.is_empty():
+		_kapal_simpan_tambah(k, drop, 1)
+	_kapal_kotor = true
+	_siar_kesan({"type": "kesan", "kesan": "lombong", "id": int(sasaran.get_meta("id_net", 0))})
+	_siar_kesan({"type": "kesan", "kesan": "kapal_lombong", "x": sasaran.global_position.x,
+		"y": sasaran.global_position.y, "kapal": int(k["id"])})
+	if baki > 0:
+		if sasaran.has_method("gegar_dari_kapal"):
+			sasaran.call("gegar_dari_kapal")
+		return
+	if sasaran.has_method("destroy"):
+		sasaran.call("destroy")
+	elif sasaran.has_method("hancur"):
+		sasaran.call("hancur")
+	k["masa_lombong"] = 0.0
+	k["alat_menyentuh"] = false
+	_hantar_kapal()

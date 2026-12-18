@@ -705,10 +705,26 @@ func _kosongkan_keterangan() -> void:
 # PINDAH BARANG (1 KEPING / SEMUA STACK)
 # ==========================================================
 ## Pindah satu keping: kapal -> beg atau beg -> kapal.
+func _kapal_mp() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server \
+		and kapal != null and is_instance_valid(kapal) and kapal.has_meta("id_server")
+
+func _hantar_pindah_mp(id: String, jumlah: int, arah: String) -> void:
+	if id == "" or jumlah <= 0:
+		return
+	NetworkManager.send({
+		"type": "kapal_pindah", "kapal": int(kapal.get_meta("id_server", 0)),
+		"id": id, "jumlah": jumlah, "arah": arah,
+	})
+	Sfx.mainkan("klik", -8.0)
+
 func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty():
+		return
+	if _kapal_mp():
+		_hantar_pindah_mp(id, 1, "ke_beg" if dari_kapal else "ke_kapal")
 		return
 	var kapal_ok: bool = kapal != null and is_instance_valid(kapal)
 
@@ -747,6 +763,11 @@ func _simpan(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
 		return
+	if _kapal_mp():
+		var ada_mp: int = int(inv.bilangan_item(id))
+		if ada_mp > 0:
+			_hantar_pindah_mp(id, ada_mp, "ke_kapal")
+		return
 	if not bool(kapal.call("boleh_simpan", id)):
 		return
 	var ada: int = int(inv.bilangan_item(id))
@@ -780,6 +801,11 @@ func _ambil(data: Dictionary) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
+		return
+	if _kapal_mp():
+		var banyak_mp: int = int(data.get("kuantiti", 0))
+		if banyak_mp > 0:
+			_hantar_pindah_mp(id, banyak_mp, "ke_beg")
 		return
 	var banyak: int = int(kapal.call("tolak_simpanan", id, 999999))
 	if banyak <= 0:
