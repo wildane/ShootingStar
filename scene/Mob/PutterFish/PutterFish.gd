@@ -108,7 +108,7 @@ func _handle_physics_bounce() -> void:
 
 func _semak_jarak_aktif_mutlak(radius: float) -> void:
 	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
-	var current_player = SasaranPemain.cari(get_tree())
+	var current_player = SasaranPemain.cari(get_tree(), self)
 		
 	if is_instance_valid(current_player):
 		var dist_sq = global_position.distance_squared_to(current_player.global_position)

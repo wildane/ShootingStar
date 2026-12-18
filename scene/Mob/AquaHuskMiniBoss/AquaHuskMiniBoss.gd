@@ -241,7 +241,7 @@ func _boleh_nampak(player: Node2D) -> bool:
 
 func _cari_player() -> Node2D:
 	# Kapal yang dipandu jadi sasaran semasa pemain terbang.
-	return SasaranPemain.cari(get_tree())
+	return SasaranPemain.cari(get_tree(), self)
 
 func _sedia_tembak(delta: float, player: Node2D) -> void:
 	if telegraf > 0.0:

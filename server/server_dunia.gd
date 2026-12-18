@@ -2,9 +2,10 @@ extends "res://server/server_ikan_mayat.gd"
 
 ## Modul dunia server: proksi pemain, world, data dunia, meteorit dan drop.
 
-## Kemas kini proksi pemain (kumpulan "PemainServer") pada posisi rasmi
-## setiap klien hidup. GalaxyFish membaca proksi ini sebagai target_player
-## supaya lari/panik ikut logik single player yang sama.
+## Kemas kini proksi pemain ber-HP pada posisi rasmi setiap klien hidup.
+## Proksi berada dalam kumpulan "PemainServer" (GalaxyFish) dan "Player"
+## (sasaran mob melalui SasaranPemain.cari, sama seperti single player).
+## "DalamKapal" mengikut keadaan klien semasa memandu kapal.
 func _kemas_kini_proksi_pemain() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
@@ -25,18 +26,34 @@ func _kemas_kini_proksi_pemain() -> void:
 		wujud[id_s] = true
 		var nod = _proksi_pemain.get(id_s)
 		if nod == null or not is_instance_valid(nod):
-			nod = Node2D.new()
+			nod = preload("res://server/proksi_pemain.gd").new()
 			nod.name = "ProksiPemain_%s" % id_s
-			nod.add_to_group("PemainServer")
+			nod.kerosakan.connect(_on_proksi_kerosakan.bind(int(id)))
 			_dunia.add_child(nod)
 			_proksi_pemain[id_s] = nod
 		nod.global_position = klien.get("pos", Vector2.ZERO)
+		if nod.has_method("pakai_hp"):
+			nod.call("pakai_hp", int(v.get("hp", 1)), int(v.get("max_hp", HP_MAKS_LALAI)), bool(v.get("mati", false)))
+		var dalam_kapal := bool(klien.get("dalam_kapal", false))
+		if dalam_kapal and not nod.is_in_group("DalamKapal"):
+			nod.add_to_group("DalamKapal")
+		elif not dalam_kapal and nod.is_in_group("DalamKapal"):
+			nod.remove_from_group("DalamKapal")
 	for id_s in _proksi_pemain.keys():
 		if not wujud.has(id_s):
 			var n = _proksi_pemain[id_s]
 			if n != null and is_instance_valid(n):
 				n.queue_free()
 			_proksi_pemain.erase(id_s)
+
+## Mob mencederakan proksi pemain di server: proses melalui logik vital
+## single player (perisai -> HP -> auto-pulih) dan siar kesan luka kepada
+## pemilik. Proksi diselaraskan semula supaya pemain mati terus diabaikan.
+func _on_proksi_kerosakan(jumlah: float, id: int) -> void:
+	if not _klien.has(id):
+		return
+	_vital_aksi(id, {"aksi": "kerosakan", "jumlah": jumlah})
+	_kemas_kini_proksi_pemain()
 
 func _hantar_world() -> void:
 	var players := {}

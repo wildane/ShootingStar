@@ -127,10 +127,10 @@ func _vital_gerak(v: Dictionary, delta: float) -> void:
 	v["tenaga"] = maxf(0.0, float(v["tenaga"]) - KOS_GERAK_SESAAT * d)
 	v["baki_rehat"] = MASA_REHAT
 
-func _vital_aksi(id: int, data: Dictionary) -> void:
+func _vital_aksi(id: int, data: Dictionary) -> Dictionary:
 	var email := _email_klien(id)
 	if email == "":
-		return
+		return {}
 	var v: Dictionary = _vital_email(email)
 	var aksi := str(data.get("aksi", ""))
 	match aksi:
@@ -149,45 +149,74 @@ func _vital_aksi(id: int, data: Dictionary) -> void:
 				v["tembakan"] = int(v.get("tembakan", 0)) + 1
 			_vital_kirim_bila_berubah(id, v)
 		"kerosakan":
-			var jumlah: float = clampf(float(data.get("jumlah", 0.0)), 0.0, 100.0)
-			if jumlah <= 0.0 or bool(v.get("mati", false)):
-				return
-			# Perisai magnetik: satu item menyerap satu serangan penuh (single player).
-			var senarai: Array = _konteks_inventori_email(email)
-			for i in senarai.size():
-				var e = senarai[i]
-				if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0:
-					e["kuantiti"] = int(e["kuantiti"]) - 1
-					if int(e["kuantiti"]) <= 0:
-						senarai.remove_at(i)
-					_inventori_klien[email] = senarai
-					_inventori_kotor = true
-					_simpan_inventori()
-					_hantar_inventori(id)
-					_vital_kirim_bila_berubah(id, v)
-					return
-			v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
-			v["mati"] = int(v["hp"]) <= 0
-			if not bool(v["mati"]):
-				_vital_cuba_pulih(email, id, v)
-			_vital_kirim_bila_berubah(id, v)
+			var hasil: Dictionary = _vital_terapkan_kerosakan(id, email, v, data)
+			if not hasil.is_empty():
+				_hantar_kesan_kerosakan(id, hasil)
+			return hasil
 		"makan_pil":
 			_vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL)
 		"minum_protein":
 			_vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN)
 		"respawn":
 			_vital_respawn(id, data)
+	return {}
+
+## Kerosakan masuk: perisai magnetik menyerap satu serangan penuh, kemudian
+## HP dikurangkan dan auto-pulih dijalankan (logik HealthComponent single
+## player). Pulangkan hasil untuk kesan "kerosakan" klien pemilik.
+func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dictionary) -> Dictionary:
+	var jumlah: float = clampf(float(data.get("jumlah", 0.0)), 0.0, 100.0)
+	if jumlah <= 0.0 or bool(v.get("mati", false)):
+		return {}
+	# Perisai magnetik: satu item menyerap satu serangan penuh (single player).
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0:
+			e["kuantiti"] = int(e["kuantiti"]) - 1
+			if int(e["kuantiti"]) <= 0:
+				senarai.remove_at(i)
+			_inventori_klien[email] = senarai
+			_inventori_kotor = true
+			_simpan_inventori()
+			_hantar_inventori(id)
+			_vital_kirim_bila_berubah(id, v)
+			var baki := 0
+			for el in senarai:
+				if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD:
+					baki += int(el.get("kuantiti", 0))
+			return {"perisai": true, "baki_perisai": baki}
+	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
+	v["mati"] = int(v["hp"]) <= 0
+	var pulih := ""
+	if not bool(v["mati"]):
+		pulih = _vital_cuba_pulih(email, id, v)
+	_vital_kirim_bila_berubah(id, v)
+	return {
+		"perisai": false, "jumlah": jumlah, "hp": int(v["hp"]),
+		"mati": bool(v["mati"]), "pulih": pulih,
+	}
+
+## Siar kesan "kerosakan" kepada klien pemilik sahaja (kilat luka, nombor
+## damage, popup/kilau perisai, popup auto-pulih).
+func _hantar_kesan_kerosakan(id: int, hasil: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var mesej := {"type": "kesan", "kesan": "kerosakan", "id": str(id)}
+	for k in hasil.keys():
+		mesej[k] = hasil[k]
+	_hantar(id, mesej)
 
 ## Makan HP Pill (+3) atau Protein Drink (+1), cooldown 5 s, tolak 1 item.
-func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: String, pulih: int) -> void:
+func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: String, pulih: int) -> bool:
 	if bool(v.get("mati", false)):
-		return
+		return false
 	if int(v["hp"]) <= 0 or int(v["hp"]) >= int(v["max_hp"]):
-		return
+		return false
 	if float(v.get("cooldown_pulih", 0.0)) > 0.0:
-		return
+		return false
 	if id_item == ID_HP_PILL and int(v["max_hp"]) - int(v["hp"]) < PEMULIHAN_PIL:
-		return
+		return false
 	var senarai: Array = _konteks_inventori_email(email)
 	var ada := false
 	for i in senarai.size():
@@ -203,20 +232,25 @@ func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: Str
 			ada = true
 			break
 	if not ada:
-		return
+		return false
 	v["hp"] = mini(int(v["hp"]) + pulih, int(v["max_hp"]))
 	v["cooldown_pulih"] = COOLDOWN_PULIH
 	_vital_kirim_bila_berubah(id, v)
+	return true
 
 ## Auto-pulih selepas kerosakan: HP Pill untuk luka >= 3, Protein Drink untuk
 ## luka kecil (single player: _cuba_makan_pil -> _cuba_minum_protein).
-func _vital_cuba_pulih(email: String, id: int, v: Dictionary) -> void:
+## Pulangkan "pil", "protein" atau "" untuk popup klien.
+func _vital_cuba_pulih(email: String, id: int, v: Dictionary) -> String:
 	if int(v["max_hp"]) - int(v["hp"]) >= PEMULIHAN_PIL:
 		if _vital_mempunyai_item(email, ID_HP_PILL):
-			_vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL)
-			return
+			if _vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL):
+				return "pil"
+			return ""
 	if _vital_mempunyai_item(email, ID_PROTEIN_DRINK):
-		_vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN)
+		if _vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN):
+			return "protein"
+	return ""
 
 func _vital_mempunyai_item(email: String, id_item: String) -> bool:
 	var senarai: Array = _konteks_inventori_email(email)

@@ -42,6 +42,12 @@ func _ready() -> void:
 	_dunia = scene_dunia.instantiate()
 	_dunia.name = "Dunia"
 	add_child(_dunia)
+	# Server memacu kerja grid melalui _process (grid_pacu) dengan inventori
+	# pemain yang betul; matikan _physics_process single player BuildGrid supaya
+	# kerja tidak berjalan dua kali dan tidak memakai proksi sebagai pemain.
+	var _grid_awal := _grid_nod()
+	if _grid_awal != null:
+		_grid_awal.set_physics_process(false)
 	_muat_grid()
 	var _g0 := _grid_nod()
 	if _g0 != null:
@@ -268,13 +274,6 @@ func _process(delta: float) -> void:
 					inv.set("senarai_barang", _konteks_inventori_email(pilih_email).duplicate(true))
 					inv.set("_memulihkan", true)
 					inv_sebelum = JSON.stringify(inv.get("senarai_barang"))
-				if _dummy_pemain == null or not is_instance_valid(_dummy_pemain):
-					_dummy_pemain = Node2D.new()
-					_dummy_pemain.add_to_group("Player")
-					if _dunia != null and is_instance_valid(_dunia):
-						_dunia.add_child(_dummy_pemain)
-				if is_instance_valid(_dummy_pemain):
-					_dummy_pemain.global_position = pilih_pos
 				grid_pacu.call("_kemas_kini_pembinaan", delta, pilih_pos)
 				grid_pacu.call("_kemas_kini_nyahbina", delta, pilih_pos)
 				grid_pacu.call("_kemas_kini_baiki", delta, pilih_pos)

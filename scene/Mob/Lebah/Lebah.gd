@@ -208,7 +208,7 @@ func _physics_process(delta: float) -> void:
 	_masa_fasa += delta
 
 	# Kapal yang dipandu jadi sasaran semasa pemain terbang.
-	pemain = SasaranPemain.cari(get_tree())
+	pemain = SasaranPemain.cari(get_tree(), self)
 	# Pemain mati masih berada dalam scene sementara menunggu respawn.
 	# Lebah mesti abaikan dia, kalau tidak mereka menyengat tempat kosong.
 	if not _pemain_masih_hidup(pemain):

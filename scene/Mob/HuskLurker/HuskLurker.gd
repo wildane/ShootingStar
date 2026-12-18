@@ -128,7 +128,7 @@ func _physics_process(delta: float) -> void:
 		cooldown_lendir -= delta
 
 	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
-	var player: Node2D = SasaranPemain.cari(get_tree())
+	var player: Node2D = SasaranPemain.cari(get_tree(), self)
 
 	var jarak: float = 999999.0
 	if is_instance_valid(player):

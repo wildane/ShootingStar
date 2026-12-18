@@ -1133,6 +1133,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "bunyi":
 		_main_kesan_bunyi(data)
 		return
+	if jenis == "kerosakan":
+		_main_kesan_kerosakan(data)
+		return
 	if jenis == "lombong":
 		_main_kesan_lombong(data)
 		return
@@ -2203,6 +2206,27 @@ func _hentikan_kesan_meteorit(id_met: String) -> void:
 		if met.has_method("_kemas_kini_keretakan"):
 			met.call("_kemas_kini_keretakan")
 	_meteorit_aktif_kesan.erase(id_met)
+
+## Kesan luka/perisai pemain daripada server (hanya ke klien pemilik).
+## HP rasmi sudah dikemas kini melalui mesej vital; di sini hanya visual:
+## kilat luka + nombor damage, popup/kilau perisai, atau popup auto-pulih.
+func _main_kesan_kerosakan(data: Dictionary) -> void:
+	var id := str(data.get("id", ""))
+	if id != "" and id != str(NetworkManager.user_id):
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return
+	var k: Dictionary = _komponen_vital(pemain)
+	var hc = k.get("hc")
+	if hc == null or not hc.has_method("papar_kesan_kerosakan"):
+		return
+	var perisai := bool(data.get("perisai", false))
+	if perisai:
+		hc.call("papar_kesan_kerosakan", 0.0, true, int(data.get("baki_perisai", 0)), "", true)
+	else:
+		hc.call("papar_kesan_kerosakan", float(data.get("jumlah", 0.0)), false, 0,
+			str(data.get("pulih", "")), bool(data.get("mati", false)))
 
 ## Bunyi dari server (Sfx.mainkan/mainkan_di di server): main di klien.
 func _main_kesan_bunyi(data: Dictionary) -> void:

@@ -6,7 +6,6 @@ const FAIL_GRID := "user://grid_binaan.json"
 var _grid_kotor := false
 var _masa_grid := 0.0
 var _grid_cetak_terakhir := ""
-var _dummy_pemain: Node2D = null
 
 func _grid_nod() -> Node:
 	if _dunia == null or not is_instance_valid(_dunia):
@@ -76,13 +75,6 @@ func _build_tap(id: int, data: Dictionary) -> void:
 	var jenis := int(data.get("jenis", 0))
 	var g := Vector2i(int(data.get("x", 0)), int(data.get("y", 0)))
 	var inv := _grid_sediakan_inventori(email)
-	if _dummy_pemain == null or not is_instance_valid(_dummy_pemain):
-		_dummy_pemain = Node2D.new()
-		_dummy_pemain.add_to_group("Player")
-		if _dunia != null and is_instance_valid(_dunia):
-			_dunia.add_child(_dummy_pemain)
-	if _klien.has(id):
-		_dummy_pemain.global_position = _klien[id].get("pos", Vector2.ZERO)
 	grid.set("_mod", jenis)
 	grid.set("mod_aktif", true)
 	var ok := bool(grid.call("letak", g))
@@ -103,13 +95,6 @@ func _build_cancel_padam(id: int) -> void:
 	if grid == null:
 		return
 	var inv := _grid_sediakan_inventori(email)
-	if _klien.has(id) and (_dummy_pemain == null or not is_instance_valid(_dummy_pemain)):
-		_dummy_pemain = Node2D.new()
-		_dummy_pemain.add_to_group("Player")
-		if _dunia != null and is_instance_valid(_dunia):
-			_dunia.add_child(_dummy_pemain)
-	if _klien.has(id) and is_instance_valid(_dummy_pemain):
-		_dummy_pemain.global_position = _klien[id].get("pos", Vector2.ZERO)
 	var ok := bool(grid.call("batal_semua_padam"))
 	_grid_simpan_inventori(email, inv, id)
 	if inv != null:
@@ -126,13 +111,6 @@ func _build_cancel_rancang(id: int) -> void:
 	if grid == null:
 		return
 	var inv := _grid_sediakan_inventori(email)
-	if _klien.has(id) and (_dummy_pemain == null or not is_instance_valid(_dummy_pemain)):
-		_dummy_pemain = Node2D.new()
-		_dummy_pemain.add_to_group("Player")
-		if _dunia != null and is_instance_valid(_dunia):
-			_dunia.add_child(_dummy_pemain)
-	if _klien.has(id) and is_instance_valid(_dummy_pemain):
-		_dummy_pemain.global_position = _klien[id].get("pos", Vector2.ZERO)
 	var ok := bool(grid.call("batal_semua_rancang"))
 	_grid_simpan_inventori(email, inv, id)
 	if inv != null:

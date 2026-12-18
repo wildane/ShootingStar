@@ -56,7 +56,7 @@ func _physics_process(delta: float) -> void:
 	if is_dying: return 
 
 	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
-	target_player = SasaranPemain.cari(get_tree())
+	target_player = SasaranPemain.cari(get_tree(), self)
 
 	# Kira jarak antara piranha dan player
 	var player_in_detection_range: bool = false

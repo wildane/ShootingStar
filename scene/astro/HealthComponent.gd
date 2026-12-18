@@ -74,6 +74,32 @@ func pakai_hp_server(nilai: int, mati: bool = false) -> void:
 			if is_instance_valid(sprite):
 				sprite.modulate = Color.WHITE
 
+## Multiplayer: kesan luka/perisai daripada server tanpa ubah HP (HP rasmi
+## sudah datang melalui mesej vital). Guna semula kesan single player.
+func papar_kesan_kerosakan(jumlah: float, perisai: bool = false,
+		baki_perisai: int = 0, pulih: String = "", mati: bool = false) -> void:
+	if perisai:
+		_papar_kesan_perisai()
+		_popup_perisai("Shield blocked  x" + str(baki_perisai))
+		return
+	if not is_instance_valid(player):
+		return
+	if jumlah > 0.0:
+		DamageNumber.tunjuk(player, player.global_position, jumlah)
+	if is_dead or mati:
+		return
+	if pulih == "pil":
+		DropComponent.tunjuk_popup_bahan(
+			IKON_HP_PILL, -1, NAMA_HP_PILL, player.global_position, player
+		)
+	elif pulih == "protein":
+		DropComponent.tunjuk_popup_bahan(
+			IKON_PROTEIN_DRINK, -1, NAMA_PROTEIN_DRINK, player.global_position, player
+		)
+	var target_sprite = _find_player_sprite()
+	if is_instance_valid(target_sprite):
+		_trigger_hit_flash_effect(target_sprite)
+
 ## Multiplayer: visual mati tanpa menetapkan HP (HP sudah ditetapkan server).
 func play_player_mati_visual_sahaja() -> void:
 	if active_hit_tween and active_hit_tween.is_valid():
