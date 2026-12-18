@@ -192,78 +192,44 @@ func _kitaran() -> void:
 			return
 		if not is_instance_valid(_gate):
 			bot_gate.cari_gate()
-		if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
-			await _pusingan_base()
-		else:
-			await _pusingan_angkasa()
-
-func _pusingan_base() -> void:
-	if bot_energy.tenaga() <= 0.0:
-		await bot_energy.urus_tenaga(true)
-		return
-	if bot_energy.tenaga() <= TENAGA_KE_CHARGER:
-		await bot_energy.urus_tenaga(false)
-		return
-	bot_craft.sahkan_craft_siap()
-	var output: int = bot_craft.kira_output_steel()
-	var need: int = SASARAN_STEEL - output
-	if need > 0:
-		var besi: int = bot_craft.kira_inventori(ID_BESI)
-		var ais: int = bot_craft.kira_inventori(ID_AIS)
-		var boleh := mini(int(floor(float(besi) / float(BESI_PER_STEEL))), int(floor(float(ais) / float(AIS_PER_STEEL))))
-		if boleh > 0:
-			_log("Output Steel %d/%d; top-up sebelum keluar gate" % [output, SASARAN_STEEL])
-			await bot_craft.craft_steel_di_base()
-		else:
-			_log("Output Steel %d/%d; bahan tak cukup (besi=%d/%d ais=%d/%d); keluar mine" % [output, SASARAN_STEEL, besi, BESI_PER_STEEL * need, ais, AIS_PER_STEEL * need])
-	else:
-		_log("Output Steel %d/%d; cukup, mine macam biasa" % [output, SASARAN_STEEL])
-	_log("Semak output sebelum keluar gate: Steel=%d/%d tenaga=%.0f" % [bot_craft.kira_output_steel(), SASARAN_STEEL, bot_energy.tenaga()])
-
-	_log("Pusingan base: keluar melalui gate")
-	await bot_gate.pergi_dan_guna_gate(true)
-	if _nama_state() == "BaseState" or _nama_state() == "AstroBaseState":
+		var state := _pilih_state()
+		_log("State dipilih: %s (tenaga=%.0f, steel=%d/%d)" % [state, tenaga(), kira_output_steel(), SASARAN_STEEL])
+		match state:
+			"energi":
+				await bot_energy.jalankan_state()
+			"craft":
+				await bot_craft.jalankan_state()
+			_:
+				await bot_mine.jalankan_state()
 		await get_tree().physics_frame
-		return
-	await bot_mine.mine_di_angkasa()
-	if bot_energy.tenaga() <= 0.0:
-		await bot_energy.urus_tenaga(true)
-	if bot_energy.tenaga() <= TENAGA_KE_CHARGER:
-		await bot_gate.pergi_dan_guna_gate(false)
-		return
-	await bot_gate.pergi_dan_guna_gate(false)
-	if not _di_base():
-		_log("Belum masuk base (state=%s pos=(%.0f, %.0f)); cuba lagi" % [
-			_nama_state(), _pemain.global_position.x, _pemain.global_position.y])
-		await get_tree().physics_frame
-		return
-	bot_craft.sahkan_craft_siap()
-	var output2: int = bot_craft.kira_output_steel()
-	var need2: int = SASARAN_STEEL - output2
-	if need2 > 0:
-		var besi2: int = bot_craft.kira_inventori(ID_BESI)
-		var ais2: int = bot_craft.kira_inventori(ID_AIS)
-		var boleh2 := mini(int(floor(float(besi2) / float(BESI_PER_STEEL))), int(floor(float(ais2) / float(AIS_PER_STEEL))))
-		if boleh2 > 0:
-			_log("Balik base. Output Steel %d/%d; top-up" % [output2, SASARAN_STEEL])
-			await bot_craft.craft_steel_di_base()
-		else:
-			_log("Balik base. Output Steel %d/%d; bahan tak cukup; akan mine lagi." % [output2, SASARAN_STEEL])
 
-func _pusingan_angkasa() -> void:
-	if bot_energy.tenaga() <= 0.0:
-		await bot_energy.urus_tenaga(true)
-	if bot_energy.tenaga() <= TENAGA_KE_CHARGER:
-		_log("Tenaga <= 50 di angkasa; balik ke base untuk rehat/charge.")
-		await bot_gate.pergi_dan_guna_gate(false)
-		return
-	await bot_gate.pergi_dan_guna_gate(false)
+func _pilih_state() -> String:
+	if tenaga() <= 0.0:
+		return "energi"
+	if tenaga() <= TENAGA_KE_CHARGER:
+		return "energi"
 	if _di_base():
-		return
-	await bot_mine.mine_di_angkasa()
-	if bot_energy.tenaga() <= 0.0:
-		await bot_energy.urus_tenaga(true)
-	if bot_energy.tenaga() <= TENAGA_KE_CHARGER:
-		await bot_gate.pergi_dan_guna_gate(false)
-		return
-	await bot_gate.pergi_dan_guna_gate(false)
+		var output := kira_output_steel()
+		var need := SASARAN_STEEL - output
+		if need > 0:
+			var besi := kira_inventori(ID_BESI)
+			var ais := kira_inventori(ID_AIS)
+			var boleh := mini(int(floor(float(besi) / float(BESI_PER_STEEL))), int(floor(float(ais) / float(AIS_PER_STEEL))))
+			if boleh > 0 and not smelter_sedang():
+				return "craft"
+	return "mine"
+
+func gate_ke(ke_angkasa: bool) -> void:
+	await bot_gate.pergi_dan_guna_gate(ke_angkasa)
+
+func di_base() -> bool:
+	return _di_base()
+
+func nama_state() -> String:
+	return _nama_state()
+
+func tenaga_maks() -> float:
+	return bot_energy.tenaga_maks()
+
+func smelter_sedang() -> bool:
+	return bot_craft.smelter_sedang()

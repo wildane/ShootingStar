@@ -6,6 +6,20 @@ var _masa_cas_gagal := 0
 func _init(b: Node) -> void:
 	bot = b
 
+func jalankan_state() -> String:
+	var e := tenaga()
+	if e <= 0.0:
+		await urus_tenaga(true)
+		return "tenaga_pulih_30"
+	if e <= bot.TENAGA_KE_CHARGER:
+		if not bot._di_base():
+			await bot.gate_ke(false)
+			if not bot._di_base():
+				return "belum_base"
+		await urus_tenaga(false)
+		return "cas_selesai"
+	return "tenaga_cukup"
+
 func tenaga() -> float:
 	var v = NetworkManager.vital_tersimpan
 	if typeof(v) == TYPE_DICTIONARY and v.has("tenaga"):

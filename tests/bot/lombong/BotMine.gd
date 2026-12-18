@@ -12,6 +12,30 @@ var _kosong_kali := 0
 func _init(b: Node) -> void:
 	bot = b
 
+func jalankan_state() -> String:
+	if bot._pemain == null:
+		return "tiada_pemain"
+	if bot._di_base():
+		if bot.tenaga() <= 0.0:
+			return "tenaga_habis"
+		if bot.tenaga() <= bot.TENAGA_KE_CHARGER:
+			return "tenaga_rendah"
+		bot._log("State mine: keluar gate")
+		await bot.gate_ke(true)
+		if bot._di_base():
+			bot._log("Masih base selepas cuba keluar gate")
+			return "gagal_keluar_gate"
+	if bot._di_base():
+		return "masih_base"
+	var hasil := await mine_di_angkasa()
+	if hasil == "tenaga_rendah" or hasil == "bahan_cukup" or hasil == "mine_selesai":
+		await bot.gate_ke(false)
+		if not bot._di_base():
+			bot._log("Belum masuk base (state=%s pos=(%.0f, %.0f)); cuba lagi" % [
+				bot._nama_state(), bot._pemain.global_position.x, bot._pemain.global_position.y])
+			return "belum_base"
+	return hasil
+
 func kamus_meteorit() -> Dictionary:
 	var mw: Node = bot._level.get_node_or_null("MultiplayerWorld") if bot._level != null else null
 	if mw == null:
@@ -98,7 +122,7 @@ func cari_meteorit(julat_jauh: bool = false) -> String:
 			return terpilih
 	return ""
 
-func mine_di_angkasa() -> void:
+func mine_di_angkasa() -> String:
 	var dikira := 0
 	var sasaran: int = bot.MET_MINE_PERLAWATAN
 	bot._log("Mula mine di angkasa: sasaran %d meteorit (tanpa had masa)" % sasaran)
@@ -110,10 +134,10 @@ func mine_di_angkasa() -> void:
 	while dikira < sasaran:
 		if bot.tenaga() <= 0.0:
 			bot._log("Tenaga kosong semasa mine; berhenti gerak.")
-			break
+			return "tenaga_habis"
 		if bot.tenaga() <= bot.TENAGA_KE_CHARGER:
 			bot._log("Tenaga <= 50 semasa mine; balik base untuk rehat/charge.")
-			break
+			return "tenaga_rendah"
 		var output2m: int = bot.kira_output_steel() + bot._steel_diminta
 		var need2m := maxi(0, bot.SASARAN_STEEL - output2m)
 		if need2m > 0:
@@ -122,7 +146,7 @@ func mine_di_angkasa() -> void:
 			var boleh2m := mini(int(floor(float(besi2m) / float(bot.BESI_PER_STEEL))), int(floor(float(ais2m) / float(bot.AIS_PER_STEEL))))
 			if boleh2m >= need2m:
 				bot._log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, bot.SASARAN_STEEL])
-				break
+				return "bahan_cukup"
 		var id_met := cari_meteorit(false)
 		if id_met == "":
 			_kosong_kali += 1
@@ -140,6 +164,7 @@ func mine_di_angkasa() -> void:
 		if pecah:
 			dikira += 1
 	bot._log("Lawatan angkasa tamat: %d meteorit pecah; balik ke gate" % dikira)
+	return "mine_selesai"
 
 func pergi_dan_lombong(id_met: String) -> bool:
 	var met := meteorit(id_met)

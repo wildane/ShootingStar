@@ -5,6 +5,24 @@ var bot: Node
 func _init(b: Node) -> void:
 	bot = b
 
+func jalankan_state() -> String:
+	if not bot._di_base():
+		return "bukan_base"
+	sahkan_craft_siap()
+	var output := kira_output_steel()
+	var need: int = int(bot.SASARAN_STEEL) - output
+	if need <= 0:
+		bot._log("Output Steel %d/%d; cukup, tak perlu craft." % [output, bot.SASARAN_STEEL])
+		return "cukup"
+	var besi := kira_inventori(bot.ID_BESI)
+	var ais := kira_inventori(bot.ID_AIS)
+	var boleh := mini(int(floor(float(besi) / float(bot.BESI_PER_STEEL))), int(floor(float(ais) / float(bot.AIS_PER_STEEL))))
+	if boleh <= 0:
+		bot._log("Bahan tak cukup untuk craft Steel (besi=%d ais=%d)." % [besi, ais])
+		return "bahan_tak_cukup"
+	await craft_steel_di_base()
+	return "craft_dihantar"
+
 func cari_smelter() -> void:
 	bot._smelter = null
 	if bot._level != null:
