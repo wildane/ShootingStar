@@ -596,6 +596,7 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 			var kadar: float = nod.global_position.distance_to(pos_sebelum) / delta
 			_bergerak_jauh[id] = kadar > JARAK_BERGERAK_JAUH
 		_kemas_kini_state_jauh(id, nod)
+		_pastikan_alpha_penuh_jauh(nod)
 		_putar_pemain_jauh(id, nod)
 		_kemas_kini_lombong_jauh(id, nod)
 		_kemas_kini_jet_jauh(id, nod)
@@ -650,7 +651,10 @@ func _on_world_update(players: Dictionary) -> void:
 			_posisi_sasaran[id] = pos
 			_kemas_kini_state_jauh(id, _pemain_jauh[id])
 			if _pemain_jauh.has(id) and is_instance_valid(_pemain_jauh[id]):
-				_pemain_jauh[id].visible = not bool(_dalam_kapal_jauh.get(id, false))
+				var nod_jauh = _pemain_jauh[id]
+				nod_jauh.visible = not bool(_dalam_kapal_jauh.get(id, false))
+				if nod_jauh.visible:
+					_pastikan_alpha_penuh_jauh(nod_jauh)
 	for id in _pemain_jauh.keys():
 		if not masih_ada.has(id):
 			_buang_pemain_jauh(id)
@@ -681,6 +685,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_putar_pemain_jauh(id, pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
 	_kemas_kini_jet_jauh(id, pemain)
+	pemain.modulate = Color.WHITE
 	pemain.visible = not bool(_dalam_kapal_jauh.get(id, false))
 	if _dron_pending.has(id):
 		var idx := int(_dron_pending[id])
@@ -715,6 +720,8 @@ func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
 		var state_baru = sm.get_node_or_null(nama_nod)
 		if state_baru != null:
 			sm.call("tukar_state", state_baru)
+			# State berubah: jangan bawa alpha kilat/teleport lama ke state baru.
+			_pulihkan_alpha_penuh_jauh(nod)
 	# Posisi pemain jauh diurus MultiplayerWorld; jangan biar fizik state
 	# (terutama AngkasaState) tarik dia balik ke posisi spawn.
 	sm.set_physics_process(false)
@@ -3110,13 +3117,13 @@ func _on_kesan_kapal(data: Dictionary) -> void:
 	nod.global_position = pos_baru
 	if naik:
 		# Pemain masuk kapal: badan hilang, hanya kesan teleport kelihatan.
+		_pulihkan_alpha_penuh_jauh(nod)
 		nod.visible = false
-		nod.modulate = Color.WHITE
 	else:
 		# Pemain keluar kapal: badan muncul semula di luar kapal dan berkilau.
 		nod.visible = true
 		nod.scale = Vector2.ONE
-		nod.modulate = Color.WHITE
+		_pulihkan_alpha_penuh_jauh(nod)
 		_kelip_badan_jauh(nod)
 
 func _on_kesan_gate(data: Dictionary) -> void:
@@ -3134,6 +3141,8 @@ func _on_kesan_gate(data: Dictionary) -> void:
 		return
 	_posisi_sasaran[id] = pos_baru
 	nod.global_position = pos_baru
+	if not bool(_dalam_kapal_jauh.get(id, false)):
+		nod.visible = true
 	_kelip_badan_jauh(nod)
 
 func _main_kesan_gate(pada: Vector2, muncul: bool) -> void:
@@ -3147,12 +3156,46 @@ func _main_kesan_gate(pada: Vector2, muncul: bool) -> void:
 	induk.add_child(kesan)
 	kesan.global_position = pada
 
+func _hentikan_kelip_badan_jauh(nod: Node2D) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if nod.has_meta("kelip_tween"):
+		var tw_lama = nod.get_meta("kelip_tween")
+		if tw_lama is Tween and (tw_lama as Tween).is_valid():
+			(tw_lama as Tween).kill()
+		nod.remove_meta("kelip_tween")
+
+## Pulihkan avatar pemain jauh kepada alpha penuh dan hentikan kilat lama.
+func _pulihkan_alpha_penuh_jauh(nod: Node2D) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	_hentikan_kelip_badan_jauh(nod)
+	nod.modulate = Color.WHITE
+
+## Jika tiada tween kilat sedang berjalan, pastikan alpha tidak tersangkut < 1.
+func _pastikan_alpha_penuh_jauh(nod: Node2D) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if nod.has_meta("kelip_tween"):
+		var tw = nod.get_meta("kelip_tween")
+		if tw is Tween and (tw as Tween).is_running():
+			return
+		nod.remove_meta("kelip_tween")
+	if nod.modulate.a < 1.0:
+		var warna: Color = nod.modulate
+		warna.a = 1.0
+		nod.modulate = warna
+
 func _kelip_badan_jauh(nod: Node2D) -> void:
-	var asal: Color = nod.modulate
+	if nod == null or not is_instance_valid(nod):
+		return
+	_hentikan_kelip_badan_jauh(nod)
 	nod.modulate = Color(2.0, 2.0, 2.0, 0.35)
 	var tw := nod.create_tween()
+	nod.set_meta("kelip_tween", tw)
 	tw.tween_property(nod, "modulate", Color(2.0, 2.0, 2.0, 1.0), 0.12)
-	tw.tween_property(nod, "modulate", asal, 0.2)
+	# Sentiasa tamat pada alpha penuh, bukan nilai asal yang mungkin separuh pudar.
+	tw.tween_property(nod, "modulate", Color.WHITE, 0.2)
 
 ## Id meteorit cermin daripada medan "lombong" mesej pos; "" bila tiada.
 func _meteorit_dari_lombong(l) -> String:
