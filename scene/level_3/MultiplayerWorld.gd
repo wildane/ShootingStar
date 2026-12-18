@@ -1318,6 +1318,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "kerosakan":
 		_main_kesan_kerosakan(data)
 		return
+	if jenis == "kapal_kerosakan":
+		_main_kesan_kapal_kerosakan(data)
+		return
 	if jenis == "lombong":
 		_main_kesan_lombong(data)
 		return
@@ -3362,6 +3365,21 @@ func _main_kesan_kerosakan(data: Dictionary) -> void:
 	else:
 		hc.call("papar_kesan_kerosakan", float(data.get("jumlah", 0.0)), false, 0,
 			str(data.get("pulih", "")), bool(data.get("mati", false)))
+
+## Kapal kena serang (HP kapal ditolak server): papar kilat dan nombor damage
+## di atas kapal yang kena, guna semula kesan singleplayer. Satu event server
+## untuk semua klien; HP rasmi sudah dikemas kini melalui snapshot "kapal".
+func _main_kesan_kapal_kerosakan(data: Dictionary) -> void:
+	var jumlah := float(data.get("damage", 0.0))
+	if jumlah <= 0.0:
+		return
+	var kid := str(int(data.get("kapal", data.get("id", 0))))
+	var kapal = _kapal_server.get(kid)
+	if kapal != null and is_instance_valid(kapal) and kapal.has_method("papar_kesan_kerosakan"):
+		kapal.call("papar_kesan_kerosakan", jumlah)
+		return
+	# Fallback: kapal belum wujud di klien ini; papar di posisi kejadian.
+	DamageNumber.tunjuk(self, Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))), jumlah)
 
 ## Bunyi dari server (Sfx.mainkan/mainkan_di di server): main di klien.
 func _main_kesan_bunyi(data: Dictionary) -> void:

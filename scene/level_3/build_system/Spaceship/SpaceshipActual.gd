@@ -1141,11 +1141,16 @@ func take_damage(jumlah: float) -> void:
 	if _rosak:
 		return
 	hp = maxf(0.0, hp - maxf(0.0, jumlah))
-	_kilat_kena()
-	DamageNumber.tunjuk(self, global_position, jumlah)
+	papar_kesan_kerosakan(jumlah)
 	_kemas_kini_status()
 	if hp <= 0.0:
 		_rosakkan_kapal()
+
+## Kesan kena serang kapal: kilat merah dan nombor damage. Dikongsi dengan
+## multiplayer (server hantar kesan ini bila HP kapal turun).
+func papar_kesan_kerosakan(jumlah: float) -> void:
+	_kilat_kena()
+	DamageNumber.tunjuk(self, global_position, jumlah)
 
 ## Kapal habis HP: ia rosak. Kapal berhenti, tidak menembak, dan pemain
 ## diturunkan dengan HP pemain yang masih ada. Kapal tidak boleh dinaiki lagi.

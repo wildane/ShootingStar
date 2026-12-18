@@ -740,6 +740,16 @@ func _kapal_serang_oleh_mob(id: int, jumlah: float) -> void:
 		_kapal_rosakkan_oleh_mob(k)
 	_simpan_kapal()
 	_hantar_kapal()
+	# Nombor damage sama seperti singleplayer: satu event bagi setiap HP turun,
+	# disiarkan kepada semua klien (pemilik dan pemerhati).
+	_siar_kesan({
+		"type": "kesan", "kesan": "kapal_kerosakan",
+		"id": str(int(k["id"])), "kapal": int(k["id"]),
+		"x": float(k["x"]), "y": float(k["y"]),
+		"damage": dmg, "hp": float(k["hp"]),
+		"hp_maks": float(k.get("hp_maks", HP_MAKS_KAPAL)),
+		"rosak": bool(k.get("rosak", false)),
+	})
 
 func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
 	k["rosak"] = true
