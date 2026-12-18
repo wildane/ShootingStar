@@ -18,6 +18,8 @@ var arah: Vector2 = Vector2.RIGHT
 var jarak_dilalui: float = 0.0
 var masa_hidup: float = 0.0
 var sudah_pecah: bool = false
+## Klien multiplayer: hantar visual sahaja (tiada collision/damage tempatan).
+var visual_mp: bool = false
 ## Bila lendir ditembak raider ke arah struktur pangkalan: callable ini dipanggil
 ## semasa lendir PECAH (kena sesuatu atau habis jarak), jadi struktur barulah
 ## hancur - bukan terus hilang bila raider menembak.
@@ -28,6 +30,14 @@ var badan_kena: Node = null
 @onready var sprite: Sprite2D = $Sprite2D
 
 func _ready() -> void:
+	if NetworkManager.mod_server:
+		add_to_group("LendirServer")
+	if visual_mp:
+		collision_layer = 0
+		collision_mask = 0
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+		return
 	body_entered.connect(_on_body_entered)
 
 func tembak(hala: Vector2, dmg: int = 1) -> void:

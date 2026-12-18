@@ -16,6 +16,9 @@ const FISH_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
 const MAYAT_GALAXY_SCENE := preload("res://scene/Mob/MayatGalaxyFish.tscn")
 const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
 const PUTTER_SCENE := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
+const LENDIR_HUSK_SCENE := preload("res://scene/Mob/HuskLurker/Lendir.tscn")
+const LENDIR_RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/LendirRaider.tscn")
+const LENDIR_BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/LendirBoss.tscn")
 const DRONE_BULLET_SCENES := [
 	preload("res://scene/WeaponAttachment/Drone/DroneBulletRingan.tscn"),
 	preload("res://scene/WeaponAttachment/Drone/DroneBulletSederhana.tscn"),
@@ -65,6 +68,7 @@ var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
+var _lendir_mp: Dictionary = {} # id_server -> Node2D (visual lendir musuh)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
@@ -1323,6 +1327,12 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "kapal_kerosakan":
 		_main_kesan_kapal_kerosakan(data)
+		return
+	if jenis == "lendir_muncul":
+		_main_kesan_lendir_muncul(data)
+		return
+	if jenis == "lendir_pecah":
+		_main_kesan_lendir_pecah(data)
 		return
 	if jenis == "lombong":
 		_main_kesan_lombong(data)
@@ -3400,6 +3410,77 @@ func _main_kesan_kapal_kerosakan(data: Dictionary) -> void:
 	# Fallback: kapal belum wujud di klien ini; papar di posisi kejadian.
 	DamageNumber.tunjuk(self, Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))), jumlah)
 
+func _scene_lendir(jenis: String) -> PackedScene:
+	match jenis:
+		"raider":
+			return LENDIR_RAIDER_SCENE
+		"boss":
+			return LENDIR_BOSS_SCENE
+		_:
+			return LENDIR_HUSK_SCENE
+
+## Lendir musuh muncul: spawn scene lendir singleplayer yang sama dalam mod
+## visual sahaja (tiada collision/damage tempatan; server yang urus kesan gameplay).
+func _main_kesan_lendir_muncul(data: Dictionary) -> void:
+	var id := int(data.get("id", 0))
+	if id <= 0:
+		return
+	var id_s := str(id)
+	if _lendir_mp.has(id_s):
+		var lama = _lendir_mp.get(id_s)
+		if lama != null and is_instance_valid(lama):
+			return
+		_lendir_mp.erase(id_s)
+	var scene := _scene_lendir(str(data.get("jenis", "husk")))
+	if scene == null:
+		return
+	var lendir := scene.instantiate() as Node2D
+	if lendir == null:
+		return
+	# Bendera visual mesti ditetapkan sebelum masuk pokok supaya _ready tidak
+	# menyambung body_entered dan tidak mengaktifkan collision.
+	lendir.set("visual_mp", true)
+	var arah := Vector2(float(data.get("dx", 1.0)), float(data.get("dy", 0.0)))
+	if arah.length() > 0.001:
+		arah = arah.normalized()
+	else:
+		arah = Vector2.RIGHT
+	# Nilai kelajuan/jarak/hayat/umur ikut server supaya tempoh paparan sama.
+	for medan in ["kelajuan", "jarak_maksimum", "hayat"]:
+		if data.has(medan):
+			lendir.set(medan, float(data[medan]))
+	lendir.set("jarak_dilalui", float(data.get("jarak", 0.0)))
+	lendir.set("masa_hidup", float(data.get("umur", 0.0)))
+	lendir.set("arah", arah)
+	var induk: Node = get_tree().current_scene
+	if induk == null:
+		induk = get_parent()
+	if induk == null:
+		lendir.queue_free()
+		return
+	induk.add_child(lendir)
+	lendir.global_position = Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	lendir.global_rotation = float(data.get("rot", arah.angle()))
+	_lendir_mp[id_s] = lendir
+
+## Lendir pecah di server: hentikan penerbangan visual dan main kesan pecah
+## singleplayer (blob kembang, kilau/lingkaran, cebisan) tanpa double.
+func _main_kesan_lendir_pecah(data: Dictionary) -> void:
+	var id_s := str(int(data.get("id", 0)))
+	var lendir = _lendir_mp.get(id_s)
+	_lendir_mp.erase(id_s)
+	if lendir == null or not is_instance_valid(lendir):
+		return
+	if bool(lendir.get("sudah_pecah")):
+		return
+	lendir.global_position = Vector2(float(data.get("x", lendir.global_position.x)),
+		float(data.get("y", lendir.global_position.y)))
+	var arah := Vector2(float(data.get("dx", 0.0)), float(data.get("dy", 0.0)))
+	if arah.length() > 0.001:
+		lendir.set("arah", arah.normalized())
+	if lendir.has_method("_pecah"):
+		lendir.call("_pecah")
+
 ## Bunyi dari server (Sfx.mainkan/mainkan_di di server): main di klien.
 func _main_kesan_bunyi(data: Dictionary) -> void:
 	var nama := str(data.get("nama", ""))
@@ -3962,6 +4043,11 @@ func _bersihkan_entiti_server_klien() -> void:
 			kapal_srv.queue_free()
 	_kapal_server.clear()
 	_kapal_hapus_id.clear()
+	for id in _lendir_mp.keys():
+		var lendir = _lendir_mp[id]
+		if lendir != null and is_instance_valid(lendir):
+			lendir.queue_free()
+	_lendir_mp.clear()
 
 ## Mulakan tempoh snap: semua entiti terus ke posisi terkini, tiada lerp.
 ## Grid juga berhenti melicinkan kemajuan dari nilai lama.

@@ -30,6 +30,8 @@ var jarak_dilalui: float = 0.0
 var masa_hidup: float = 0.0
 var sudah_pecah: bool = false
 var jam_trail: float = 0.0
+## Klien multiplayer: hantar visual sahaja (tiada collision/damage tempatan).
+var visual_mp: bool = false
 
 @onready var sprite: Sprite2D = $Sprite2D
 @onready var glow: Node2D = $Glow
@@ -38,7 +40,15 @@ var skala_sprite_asas: Vector2 = Vector2(0.55, 0.55)
 var skala_glow_asas: Vector2 = Vector2.ONE
 
 func _ready() -> void:
-	body_entered.connect(_on_body_entered)
+	if NetworkManager.mod_server:
+		add_to_group("LendirServer")
+	if visual_mp:
+		collision_layer = 0
+		collision_mask = 0
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+	else:
+		body_entered.connect(_on_body_entered)
 	# Ambil skala dari scene supaya nilai dalam .tscn jadi rujukan tunggal
 	if sprite:
 		skala_sprite_asas = sprite.scale

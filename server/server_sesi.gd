@@ -276,6 +276,7 @@ func _process(delta: float) -> void:
 	# Siar kematian mob selepas mesej klien diproses dan sebelum snapshot musuh
 	# seterusnya, supaya kesan tiba dahulu sebelum cermin mob dibuang.
 	_kemas_kini_musuh_mati()
+	_kemas_kini_lendir()
 
 	_masa_hantar += delta
 	if _masa_hantar >= JARAK_HANTAR:

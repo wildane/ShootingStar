@@ -6,6 +6,9 @@ extends "res://server/server_resipi.gd"
 var _bunyi_tertunda: Array = []
 ## Drop terus mob (Piranha/PutterFish) yang menunggu 0.5 s sama seperti singleplayer.
 var _drop_musuh_tertunda: Array = []
+## Lendir musuh (Husk, Raider, boss) yang aktif di server: id -> rekod.
+var _lendir_server: Dictionary = {}
+var _id_lendir_server := 1
 
 ## Nod mob hidup yang dimiliki server. Tapisan kumpulan penting kerana
 ## meteorit juga menyimpan meta "id_net" (ruang id berasingan); tanpa tapisan
@@ -267,6 +270,63 @@ func _kemas_kini_drop_musuh(delta: float) -> void:
 				"dari_mob": true,
 			})
 		i -= 1
+
+func _jenis_lendir_server(nod: Node) -> String:
+	var skrip = nod.get_script()
+	if skrip != null and str(skrip.resource_path).ends_with("lendir_boss.gd"):
+		return "boss"
+	var adegan := str(nod.scene_file_path)
+	if adegan.contains("LendirRaider"):
+		return "raider"
+	return "husk"
+
+## Hantar lendir musuh kepada semua klien berdekatan, sama seperti singleplayer:
+## spawn (posisi/arah/kelajuan/jarak) dan pecah (posisi akhir). Nod lendir
+## sebenar singleplayer dijalankan di server; klien hanya main visual yang sama.
+func _kemas_kini_lendir() -> void:
+	var wujud := {}
+	for nod in get_tree().get_nodes_in_group("LendirServer"):
+		if not is_instance_valid(nod) or nod.is_queued_for_deletion() or not (nod is Node2D):
+			continue
+		var n2: Node2D = nod
+		var id := int(nod.get_meta("id_lendir_net", 0))
+		if id <= 0:
+			id = _id_lendir_server
+			_id_lendir_server += 1
+			nod.set_meta("id_lendir_net", id)
+			var jenis := _jenis_lendir_server(nod)
+			var arah_mentah = nod.get("arah")
+			var arah: Vector2 = arah_mentah if arah_mentah is Vector2 else Vector2.RIGHT
+			if arah.length() > 0.001:
+				arah = arah.normalized()
+			_lendir_server[id] = {"jenis": jenis, "pecah": false}
+			_siar_kesan({
+				"type": "kesan", "kesan": "lendir_muncul",
+				"id": id, "jenis": jenis,
+				"x": n2.global_position.x, "y": n2.global_position.y,
+				"rot": n2.global_rotation,
+				"dx": arah.x, "dy": arah.y,
+				"kelajuan": float(nod.get("kelajuan")),
+				"jarak_maksimum": float(nod.get("jarak_maksimum")),
+				"hayat": float(nod.get("hayat")),
+				"umur": float(nod.get("masa_hidup")),
+				"jarak": float(nod.get("jarak_dilalui")),
+			})
+		wujud[str(id)] = true
+		var rek = _lendir_server.get(id)
+		if rek != null and not bool(rek.get("pecah", false)) and bool(nod.get("sudah_pecah")):
+			rek["pecah"] = true
+			var arah2_mentah = nod.get("arah")
+			var arah2: Vector2 = arah2_mentah if arah2_mentah is Vector2 else Vector2.ZERO
+			_siar_kesan({
+				"type": "kesan", "kesan": "lendir_pecah",
+				"id": id, "jenis": str(rek.get("jenis", "husk")),
+				"x": n2.global_position.x, "y": n2.global_position.y,
+				"dx": arah2.x, "dy": arah2.y,
+			})
+	for id in _lendir_server.keys():
+		if not wujud.has(str(id)):
+			_lendir_server.erase(id)
 
 ## Mob bukan ikan yang mula mati: siar kesan "musuh_mati" sekali supaya
 ## klien lain memainkan animasi mati dan bunyi yang sama. Ikan Galaxy guna
