@@ -12,12 +12,35 @@ func _init(b: Node) -> void:
 func perlu_pulih() -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
+	# Pulih collision layer pemain jika hilang (contoh selepas mati/respawn)
+	# tetapi HP masih ada. Tanpa layer 1, Area2D gate tidak kesan pemain.
+	_pulih_collision_pemain()
 	var nama: String = bot._nama_state()
 	var dalam_base := _dalam_kotak_base(bot._pemain.global_position)
 	# Kes salah: posisi dalam base tetapi state bukan BaseState/AstroBaseState.
 	if dalam_base and nama != "BaseState" and nama != "AstroBaseState":
 		return true
 	return false
+
+func _pulih_collision_pemain() -> void:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return
+	if not (bot._pemain is CollisionObject2D):
+		return
+	var p := bot._pemain as CollisionObject2D
+	# Pulih layer pemain jika hilang (contoh selepas mati/respawn), walaupun
+	# HealthComponent masih bertanda mati. Tanpa layer 1, Area2D gate tak kesan.
+	if p.collision_layer == 0:
+		p.collision_layer = 1
+		p.collision_mask = 154
+		bot._log("Pulih: collision layer pemain dipulihkan (layer=1 mask=154).")
+	# Jika badan sudah bertindih dengan area gate, tandakan in_range supaya
+	# klik gate boleh dicetus (signal body_entered kadang tak ulang).
+	var gate := _cari_gate()
+	if gate != null:
+		var area = gate.get_node_or_null("Area2D")
+		if area != null and area.get_overlapping_bodies().has(bot._pemain):
+			gate.set("player_in_range", true)
 
 func _dalam_kotak_base(c: Vector2) -> bool:
 	# Tentukan "dalam base" dengan raycast fizikal, bukan sempadan y.
