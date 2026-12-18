@@ -146,6 +146,9 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		"simpanan": simpanan,
 		"upgrade": upgrade,
 		"input": Vector2.ZERO,
+		"vx": 0.0,
+		"vy": 0.0,
+		"rv": 0.0,
 		"input_masa": 0.0,
 		"masa_tembak": 0.0,
 		"masa_lombong": 0.0,
@@ -253,6 +256,9 @@ func _kapal_data(k: Dictionary) -> Dictionary:
 		"x": float(k["x"]),
 		"y": float(k["y"]),
 		"rot": float(k["rot"]),
+		"vx": float(k.get("vx", 0.0)),
+		"vy": float(k.get("vy", 0.0)),
+		"rv": float(k.get("rv", 0.0)),
 		"hp": float(k["hp"]),
 		"hp_maks": float(k["hp_maks"]),
 		"tenaga": float(k["tenaga"]),
@@ -564,6 +570,9 @@ func _kapal_keluar_untuk_respawn(id: int) -> void:
 			k["penunggang"] = 0
 			k["input"] = Vector2.ZERO
 			k["input_masa"] = 0.0
+			k["vx"] = 0.0
+			k["vy"] = 0.0
+			k["rv"] = 0.0
 			k["alat_aktif"] = false
 			k["alat_menyentuh"] = false
 			k["masa_lombong"] = 0.0
@@ -592,6 +601,9 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 		if int(k.get("penunggang", 0)) == id:
 			k["penunggang"] = 0
 			k["input"] = Vector2.ZERO
+			k["vx"] = 0.0
+			k["vy"] = 0.0
+			k["rv"] = 0.0
 			k["alat_aktif"] = false
 			k["alat_menyentuh"] = false
 			k["masa_lombong"] = 0.0
@@ -916,6 +928,7 @@ func _tick_kapal(delta: float) -> void:
 			if kini - float(k.get("input_masa", 0.0)) <= 0.25:
 				arah = k.get("input", Vector2.ZERO)
 		var bergerak := false
+		var rot_lama := float(k["rot"])
 		if arah.length() > 0.01 and float(k.get("tenaga", 0.0)) > 0.0:
 			var kelajuan := KELAJUAN_KAPAL
 			var kos := TENAGA_GERAK
@@ -926,14 +939,22 @@ func _tick_kapal(delta: float) -> void:
 				nod.move_and_slide()
 				k["x"] = nod.global_position.x
 				k["y"] = nod.global_position.y
+				k["vx"] = nod.velocity.x
+				k["vy"] = nod.velocity.y
 			else:
 				k["x"] = float(k["x"]) + arah.x * kelajuan * delta
 				k["y"] = float(k["y"]) + arah.y * kelajuan * delta
+				k["vx"] = arah.x * kelajuan
+				k["vy"] = arah.y * kelajuan
 			k["rot"] = lerp_angle(float(k["rot"]), arah.angle() + PI * 0.5, clampf(PUTARAN_KAPAL * delta, 0.0, 1.0))
+			k["rv"] = angle_difference(rot_lama, float(k["rot"])) / delta if delta > 0.0 else 0.0
 			k["tenaga"] = maxf(0.0, float(k["tenaga"]) - kos * delta)
 			k["masa_rehat"] = 0.0
 			bergerak = true
 		else:
+			k["vx"] = 0.0
+			k["vy"] = 0.0
+			k["rv"] = 0.0
 			if nod != null and is_instance_valid(nod):
 				nod.velocity = Vector2.ZERO
 			k["masa_rehat"] = float(k.get("masa_rehat", 0.0)) + delta

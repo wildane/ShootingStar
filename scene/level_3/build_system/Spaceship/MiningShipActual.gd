@@ -406,6 +406,22 @@ func pasang_upgrade_power_drill() -> void:
 	naik_level_upgrade("power_drill")
 
 
+## Mask gerakan prediksi klien: alat hidup buka layer lombong, sama seperti
+## server dan singleplayer.
+func _mask_gerak_mp() -> int:
+	if bool(get("_alat_aktif")) and not _rosak:
+		return MASK_GERAK & ~LAYER_LOMBONG
+	return MASK_GERAK
+
+
+## Prediksi kapal sendiri: selepas gerak, had tembus batu sama seperti server
+## dan singleplayer supaya kapal tidak masuk jauh ke dalam objek lombong.
+func _prediksi_gerak_kapal(arah: Vector2, delta: float) -> void:
+	super(arah, delta)
+	if bool(get("_alat_aktif")) and not _rosak:
+		_had_tembus()
+
+
 ## Kos tenaga bergerak bagi kapal ini. Efficient Energy kurangkan ikut level.
 func _kos_tenaga_gerak() -> float:
 	var kadar: float = UpgradeLombong.faktor_tenaga(level_upgrade("efisien_tenaga"))

@@ -1402,29 +1402,138 @@ func _id_server_kapal() -> int:
 var _masa_input_kapal: float = 0.0
 var _input_terakhir_kapal: Vector2 = Vector2.ZERO
 var _tanda_simpanan_server: String = ""
-## Sasaran gerakan daripada snapshot kapal server (20 Hz). Posisi dan putaran
-## dilicin setiap bingkai supaya kapal tidak tersentak antara snapshot.
-var _sasaran_pos_server: Vector2 = Vector2.ZERO
-var _sasaran_rot_server: float = 0.0
+## Buffer snapshot gerakan kapal daripada server (20 Hz): {t, pos, rot, vel, rv}.
+## Klien render pada masa sekarang tolak lengah interpolasi kecil, dan guna
+## ekstrapolasi pendek (dengan had) bila snapshot lewat atau hilang.
+var _buf_snapshot_kapal: Array = []
 var _ada_sasaran_server: bool = false
-## Jarak lompat sasaran yang terus di-snap, bukan dilicin (px).
+## Jarak lompat yang terus di-snap, bukan dilicin (px).
 const JARAK_SNAP_SASARAN_KAPAL: float = 80.0
-## Kadar licin (1/saat). 20 Hz snapshot + kadar ini beri gerak licin dengan
-## lag kecil (~50 ms) dan tiada hanyut bila snapshot berhenti.
-const KADAR_LICIN_KAPAL: float = 18.0
+## Lengah interpolasi: masa render di belakang snapshot terkini (saat).
+const INTERP_DELAY_KAPAL: float = 0.07
+## Had ekstrapolasi bila snapshot lewat/hilang (saat), supaya tiada hanyut.
+const EXTRAPOLASI_MAKS_KAPAL: float = 0.09
+## Simpan sedikit snapshot lama untuk interpolasi; selebihnya dibuang.
+const INTERP_SIMPAN_KAPAL: float = 0.6
+## Prediksi kapal sendiri: ralat besar terus di-snap, ralat kecil dilicin.
+const JARAK_SNAP_PREDIKSI_KAPAL: float = 64.0
+## Had kelajuan pembetulan render (px/saat, rad/saat). Sedikit atas kelajuan
+## maksimum kapal (120 px/s, 12 rad/s): gerakan biasa diikut tepat, lompatan
+## kecil daripada snapshot lewat diserap licin tanpa gelombang atau hanyut.
+const KADAR_SERAP_RENDER_KAPAL: float = 180.0
+const KADAR_SERAP_ROT_KAPAL: float = 40.0
+## Kapal sendiri sedang bergerak dengan input tempatan (prediksi aktif).
+var _sedang_prediksi_kapal: bool = false
 
-## Licinkan posisi dan putaran kapal MP ke arah sasaran snapshot server.
-## Tiada ekstrapolasi: kapal berhenti tepat pada sasaran terakhir bila
-## sambungan berhenti, jadi tiada hanyut. Logik singleplayer tidak terjejas.
-func _kemas_kini_gerakan_kapal_server(delta: float) -> void:
-	if not _ada_sasaran_server:
-		return
-	if global_position.distance_to(_sasaran_pos_server) > JARAK_SNAP_SASARAN_KAPAL:
-		global_position = _sasaran_pos_server
-	else:
-		global_position = global_position.lerp(_sasaran_pos_server, minf(1.0, KADAR_LICIN_KAPAL * delta))
+func _masa_kapal_kini() -> float:
+	return Time.get_ticks_usec() / 1000000.0
+
+## Mask gerakan untuk prediksi tempatan (Mining Ship buka layer lombong).
+func _mask_gerak_mp() -> int:
+	return MASK_GERAK
+
+## Tambah satu snapshot gerakan ke buffer dan buang yang terlalu lama.
+func _tambah_snapshot_kapal(pos: Vector2, rot: float, vel: Vector2, rv: float, masa: float) -> void:
+	_buf_snapshot_kapal.append({"t": masa, "pos": pos, "rot": rot, "vel": vel, "rv": rv})
+	while _buf_snapshot_kapal.size() > 1 and float(_buf_snapshot_kapal[1]["t"]) < masa - INTERP_SIMPAN_KAPAL:
+		_buf_snapshot_kapal.pop_front()
+	while _buf_snapshot_kapal.size() > 32:
+		_buf_snapshot_kapal.pop_front()
+
+## Kira posisi dan putaran kapal pada masa render: interpolasi antara dua
+## snapshot, atau ekstrapolasi pendek (di-clamp) bila snapshot terkini lewat.
+func _sampel_snapshot_kapal(masa_render: float) -> Dictionary:
+	if _buf_snapshot_kapal.is_empty():
+		var rot_semasa: float = _badan.rotation if _badan != null and is_instance_valid(_badan) else 0.0
+		return {"pos": global_position, "rot": rot_semasa}
+	var sasaran: float = masa_render - INTERP_DELAY_KAPAL
+	var pertama: Dictionary = _buf_snapshot_kapal[0]
+	if sasaran <= float(pertama["t"]):
+		return {"pos": pertama["pos"], "rot": float(pertama["rot"])}
+	var n: int = _buf_snapshot_kapal.size()
+	for i in range(n - 1):
+		var a: Dictionary = _buf_snapshot_kapal[i]
+		var b: Dictionary = _buf_snapshot_kapal[i + 1]
+		if sasaran <= float(b["t"]):
+			var span: float = float(b["t"]) - float(a["t"])
+			var alpha: float = 1.0 if span <= 0.000001 else clampf((sasaran - float(a["t"])) / span, 0.0, 1.0)
+			return {
+				"pos": (a["pos"] as Vector2).lerp(b["pos"], alpha),
+				"rot": lerp_angle(float(a["rot"]), float(b["rot"]), alpha),
+			}
+	var akhir: Dictionary = _buf_snapshot_kapal[n - 1]
+	var lewat: float = clampf(sasaran - float(akhir["t"]), 0.0, EXTRAPOLASI_MAKS_KAPAL)
+	var vel: Vector2 = akhir.get("vel", Vector2.ZERO)
+	var rv: float = clampf(float(akhir.get("rv", 0.0)), -40.0, 40.0)
+	return {
+		"pos": (akhir["pos"] as Vector2) + vel * lewat,
+		"rot": float(akhir["rot"]) + rv * lewat,
+	}
+
+## Gerakkan kapal sendiri dengan input tempatan (prediksi) memakai peraturan
+## singleplayer yang sama. Server kekal authoritatif; snapshot membetulkan.
+func _prediksi_gerak_kapal(arah: Vector2, delta: float) -> void:
+	var mask: int = _mask_gerak_mp()
+	if collision_mask != mask:
+		collision_mask = mask
+	_gerak_kapal(arah * kelajuan * delta)
 	if _badan != null and is_instance_valid(_badan):
-		_badan.rotation = lerp_angle(_badan.rotation, _sasaran_rot_server, minf(1.0, KADAR_LICIN_KAPAL * delta))
+		_badan.rotation = lerp_angle(_badan.rotation,
+			arah.angle() + PI * 0.5, clampf(rotation_speed * delta, 0.0, 1.0))
+
+## Hampiri posisi/putaran sasaran dengan had kelajuan. Bila dalam lingkungan
+## langkah (gerakan biasa), terus sampai tepat; bila lompatan lebih cepat,
+## serap secara licin. Ini tiada lengah kekal dan berhenti tepat.
+func _gerak_ke_sasaran_kapal(pos_s: Vector2, rot_s: float, delta: float) -> void:
+	var beza: Vector2 = pos_s - global_position
+	var jarak: float = beza.length()
+	var langkah: float = KADAR_SERAP_RENDER_KAPAL * delta
+	if jarak <= maxf(langkah, 0.0001):
+		global_position = pos_s
+	else:
+		global_position += beza / jarak * langkah
+	var beza_rot: float = angle_difference(_badan.rotation, rot_s)
+	var langkah_rot: float = KADAR_SERAP_ROT_KAPAL * delta
+	if absf(beza_rot) <= maxf(langkah_rot, 0.0001):
+		_badan.rotation = rot_s
+	else:
+		_badan.rotation += signf(beza_rot) * langkah_rot
+
+## Kemas kini paparan gerakan kapal MP setiap bingkai render. Kapal lain dan
+## kapal sendiri yang tidak dipandu terus ikut buffer snapshot. Kapal sendiri
+## yang dipandu guna prediksi input tempatan, dengan pembetulan lembut ke
+## arah state server. Logik singleplayer tidak terjejas.
+func _kemas_kini_gerakan_kapal_server(delta: float) -> void:
+	if not _ada_sasaran_server or _buf_snapshot_kapal.is_empty():
+		return
+	if _badan == null or not is_instance_valid(_badan):
+		return
+	var hasil: Dictionary = _sampel_snapshot_kapal(_masa_kapal_kini())
+	var pos_s: Vector2 = hasil["pos"]
+	var rot_s: float = hasil["rot"]
+	var sendiri_dipandu: bool = _kapal_mp_server() and _dipandu and not get_meta("dari_server", false)
+	if not sendiri_dipandu:
+		_gerak_ke_sasaran_kapal(pos_s, rot_s, delta)
+		return
+	var jarak: float = global_position.distance_to(pos_s)
+	if _sedang_prediksi_kapal:
+		# Sedang memandu: jangan tarik balik ke snapshot lama setiap bingkai.
+		# Hanya snap bila ralat besar (perlanggaran/teleport/desync).
+		if jarak > JARAK_SNAP_PREDIKSI_KAPAL:
+			global_position = pos_s
+			_badan.rotation = rot_s
+		return
+	# Tidak memandu: tunggu server berhenti dahulu (snapshot masih bergerak
+	# selepas input dilepas), kemudian betulkan baki ralat dengan lembut.
+	var akhir: Dictionary = _buf_snapshot_kapal[_buf_snapshot_kapal.size() - 1]
+	var vel_akhir: Vector2 = akhir.get("vel", Vector2.ZERO)
+	if jarak > JARAK_SNAP_SASARAN_KAPAL:
+		global_position = pos_s
+		_badan.rotation = rot_s
+	elif vel_akhir.length() > 1.0:
+		return
+	else:
+		_gerak_ke_sasaran_kapal(pos_s, rot_s, delta)
 
 func _hantar_input_kapal(arah: Vector2) -> void:
 	_masa_input_kapal -= get_physics_process_delta_time()
@@ -1437,14 +1546,17 @@ func _hantar_input_kapal(arah: Vector2) -> void:
 func _fizik_kapal_mp(delta: float) -> void:
 	if not _dipandu:
 		velocity = Vector2.ZERO
+		_sedang_prediksi_kapal = false
 		return
 	if _rosak:
 		velocity = Vector2.ZERO
+		_sedang_prediksi_kapal = false
 		_hantar_input_kapal(Vector2.ZERO)
 		_kemas_kini_ekzos(Vector2.ZERO, delta)
 		return
 	if _cubit_zoom_aktif():
 		velocity = Vector2.ZERO
+		_sedang_prediksi_kapal = false
 		_hantar_input_kapal(Vector2.ZERO)
 		_kemas_kini_ekzos(Vector2.ZERO, delta)
 		_ikut_pemain()
@@ -1456,6 +1568,12 @@ func _fizik_kapal_mp(delta: float) -> void:
 		arah = arah.normalized()
 	_hantar_input_kapal(arah)
 	_kemas_kini_ekzos(arah, delta)
+	if arah.length() > 0.01 and tenaga > 0.0:
+		_sedang_prediksi_kapal = true
+		_prediksi_gerak_kapal(arah, delta)
+	else:
+		velocity = Vector2.ZERO
+		_sedang_prediksi_kapal = false
 	_ikut_pemain()
 	_kemas_kini_status()
 
@@ -1515,6 +1633,8 @@ func _keluar_kapal_server() -> void:
 	_tutup_panel_inventori()
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
+	_sedang_prediksi_kapal = false
+	velocity = Vector2.ZERO
 	_musuh = null
 	_senjata_dilepas()
 	_kosongkan_sentuhan()
@@ -1550,18 +1670,26 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var id_srv := int(d.get("id", _id_server_kapal()))
 	if id_srv > 0:
 		set_meta("id_server", id_srv)
-	# Posisi dan putaran disimpan sebagai sasaran dan dilicin setiap bingkai.
-	# Snap terus bila diminta (join/reconnect) atau sasaran melompat jauh.
+	# Simpan snapshot ke buffer; render setiap bingkai guna interpolasi +
+	# ekstrapolasi pendek. Snap terus bila diminta (join/reconnect) atau
+	# posisi melompat jauh.
 	var pos_srv := Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	var rot_srv := float(d.get("rot", _badan.rotation if _badan != null else 0.0))
+	var vel_srv := Vector2(float(d.get("vx", 0.0)), float(d.get("vy", 0.0)))
+	var rv_srv := float(d.get("rv", 0.0))
+	var masa_srv := _masa_kapal_kini()
 	var snap := bool(get_meta("snap_kapal", false)) or not _ada_sasaran_server \
+		or _buf_snapshot_kapal.is_empty() \
 		or global_position.distance_to(pos_srv) > JARAK_SNAP_SASARAN_KAPAL
 	if snap:
+		_buf_snapshot_kapal.clear()
+		_tambah_snapshot_kapal(pos_srv, rot_srv, vel_srv, rv_srv, masa_srv)
 		global_position = pos_srv
 		if _badan != null and is_instance_valid(_badan):
 			_badan.rotation = rot_srv
-	_sasaran_pos_server = pos_srv
-	_sasaran_rot_server = rot_srv
+		_sedang_prediksi_kapal = false
+	else:
+		_tambah_snapshot_kapal(pos_srv, rot_srv, vel_srv, rv_srv, masa_srv)
 	_ada_sasaran_server = true
 	hp = float(d.get("hp", hp))
 	hp_maks = float(d.get("hp_maks", hp_maks))
