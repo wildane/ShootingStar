@@ -1272,11 +1272,9 @@ func _on_kapal_update(data: Dictionary) -> void:
 			kapal = adegan.instantiate() as Node2D
 			if kapal == null:
 				continue
-			var pemilik := str(item.get("pemilik", ""))
-			var sendiri := pemilik != "" and pemilik == str(NetworkManager.email)
 			kapal.set_meta("id_server", id_srv)
-			if not sendiri:
-				kapal.set_meta("dari_server", true)
+			# Semua kapal multiplayer terbuka untuk semua pemain: setiap klien
+			# pegang nod tempatan yang boleh dipandu/diguna, bukan cermin visual.
 			var induk: Node = get_parent()
 			if induk == null:
 				kapal.queue_free()
@@ -1363,6 +1361,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "kapal_naik" or jenis == "kapal_keluar":
 		_on_kesan_kapal(data)
+		return
+	if jenis == "kapal_scrap":
+		_on_kesan_kapal_scrap(data)
 		return
 	if jenis == "inverter_hapus":
 		_main_kesan_inverter_hapus(data)
@@ -3056,6 +3057,14 @@ func _kemas_kini_harvest_sarang() -> void:
 
 ## Animasi teleport naik/keluar kapal untuk pemain lain: kesan gate di kedua-dua
 ## hujung, bunyi teleport, dan badan pemain jauh dilindung/keluar ikut arah.
+func _on_kesan_kapal_scrap(data: Dictionary) -> void:
+	var kid := str(int(data.get("kapal", 0)))
+	var kapal = _kapal_server.get(kid)
+	if kapal == null or not is_instance_valid(kapal):
+		return
+	if kapal.has_method("mula_animasi_scrap_server"):
+		kapal.call("mula_animasi_scrap_server")
+
 func _on_kesan_kapal(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
 	if id == "" or id == NetworkManager.user_id:

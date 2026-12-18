@@ -562,6 +562,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_kapal_upgrade(id, data)
 		"kapal_baiki":
 			_kapal_baiki(id, data)
+		"kapal_scrap":
+			_kapal_scrap(id, data)
 		"inventori_minta":
 			_hantar_inventori(id)
 		"smelter_aksi":

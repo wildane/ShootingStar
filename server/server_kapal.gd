@@ -8,6 +8,8 @@ extends "res://server/server_lebah.gd"
 const FAIL_KAPAL := "user://kapal_server.json"
 const JARAK_KAPAL := 0.05
 const JARAK_DEKAT_KAPAL := 56.0
+const JARAK_SCRAP_KAPAL := 28.0
+const MASA_SCRAP_KAPAL := 0.9
 const JARAK_BINA_KAPAL := 140.0
 const KAPASITI_KAPAL := 40
 const KELAJUAN_KAPAL := 120.0
@@ -132,10 +134,14 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		for k in mentah_up.keys():
 			# Sama seperti singleplayer: level upgrade dihadkan 0..10.
 			upgrade[str(k)] = clampi(int(mentah_up[k]), 0, UpgradeLombongRef.LEVEL_MAKS)
+	var pemilik := ""
+	var mentah_pemilik = d.get("pemilik", "")
+	if typeof(mentah_pemilik) == TYPE_STRING:
+		pemilik = mentah_pemilik
 	return {
 		"id": id,
 		"jenis": jenis,
-		"pemilik": str(d.get("pemilik", "")),
+		"pemilik": pemilik,
 		"x": float(d.get("x", 0.0)),
 		"y": float(d.get("y", 0.0)),
 		"rot": float(d.get("rot", 0.0)),
@@ -400,7 +406,7 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 		_hantar_inventori(id)
 		return
 	var k: Dictionary = _kapal[kid]
-	if int(k.get("penunggang", 0)) != id or str(k.get("pemilik", "")) != email:
+	if int(k.get("penunggang", 0)) != id:
 		_hantar_inventori(id)
 		_hantar_kapal_kepada(id)
 		return
@@ -522,8 +528,6 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	if not _kapal.has(kid):
 		return
 	var k: Dictionary = _kapal[kid]
-	if str(k.get("pemilik", "")) != email:
-		return
 	if bool(k.get("rosak", false)) or int(k.get("penunggang", 0)) != 0:
 		return
 	if bool(_klien[id].get("dalam_kapal", false)):
@@ -777,7 +781,7 @@ func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	if not _kapal.has(kid):
 		return
 	var k: Dictionary = _kapal[kid]
-	if str(k.get("pemilik", "")) != email or str(k.get("jenis", "")) != "kapal_lombong":
+	if str(k.get("jenis", "")) != "kapal_lombong" or bool(k.get("scrap", false)):
 		return
 	var up := str(data.get("upgrade", ""))
 	if not ["gerudi", "efisien_tenaga", "reinforced_hull", "harvest_module", "power_drill"].has(up):
@@ -819,7 +823,7 @@ func _kapal_baiki(id: int, data: Dictionary) -> void:
 	if not _kapal.has(kid):
 		return
 	var k: Dictionary = _kapal[kid]
-	if str(k.get("pemilik", "")) != email:
+	if bool(k.get("scrap", false)):
 		return
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
 	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
@@ -856,6 +860,65 @@ func _kapal_baiki(id: int, data: Dictionary) -> void:
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_inventori(id)
+	_hantar_kapal()
+
+## Scrap kapal musnah (HP 0): semua pemain boleh buat di luar kilang,
+## hanya bila dekat, tidak dalam kapal lain, dan kapal belum rosak/discrap.
+## Server mainkan masa animasi yang sama dengan singleplayer sebelum buang
+## kapal dan pulangkan 10% bahan binaan kepada pemain yang menekan Scrap.
+func _kapal_scrap(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var kid := int(data.get("kapal", data.get("kapal_id", data.get("id", 0))))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if bool(k.get("scrap", false)) or not bool(k.get("rosak", false)):
+		return
+	if int(k.get("penunggang", 0)) != 0 or _kapal_klien_dalam_kapal(id):
+		return
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
+	if pos_pemain.distance_to(pos_kapal) > JARAK_SCRAP_KAPAL:
+		return
+	if has_method("_kapal_dalam_kilang_server") and bool(call("_kapal_dalam_kilang_server", pos_kapal)):
+		return
+	k["scrap"] = true
+	k["scrap_masa"] = MASA_SCRAP_KAPAL
+	k["scrap_email"] = email
+	k["scrap_id"] = id
+	_kapal_kotor = true
+	_siar_kesan({
+		"type": "kesan", "kesan": "kapal_scrap", "kapal": kid,
+		"jenis": str(k.get("jenis", "")), "x": pos_kapal.x, "y": pos_kapal.y,
+	})
+
+func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
+	var email := str(k.get("scrap_email", ""))
+	var actor := int(k.get("scrap_id", 0))
+	var jenis := str(k.get("jenis", "kapal_kecil"))
+	if email != "" and KOS_KAPAL.has(jenis):
+		for item in KOS_KAPAL[jenis]:
+			var asal := int(item.get("diperlukan", 0))
+			var banyak := int(floor(float(asal * 10) / 100.0))
+			if banyak <= 0:
+				continue
+			_inventori_tambah(email, {
+				"id": str(item.get("id", "")),
+				"nama": str(item.get("nama", "Item")),
+				"ikon_path": str(item.get("ikon_path", "")),
+				"scene_path": str(item.get("scene_path", "")),
+			}, banyak)
+		if _klien.has(actor) and _email_klien(actor) == email:
+			_hantar_inventori(actor)
+	var nod = _kapal_nod.get(kid)
+	if nod != null and is_instance_valid(nod):
+		nod.queue_free()
+	_kapal_nod.erase(kid)
+	_kapal.erase(kid)
+	_kapal_kotor = true
+	_simpan_kapal()
 	_hantar_kapal()
 
 # ----------------------------------------------------------
@@ -963,6 +1026,11 @@ func _tick_kapal(delta: float) -> void:
 	var kini := Time.get_ticks_msec() / 1000.0
 	for id in _kapal.keys():
 		var k: Dictionary = _kapal[id]
+		if bool(k.get("scrap", false)):
+			k["scrap_masa"] = float(k.get("scrap_masa", 0.0)) - delta
+			if float(k["scrap_masa"]) <= 0.0:
+				_kapal_selesai_scrap(int(id), k)
+			continue
 		var nod = _kapal_nod.get(id)
 		if nod == null or not is_instance_valid(nod):
 			nod = _kapal_nod_buat(int(id), Vector2(float(k["x"]), float(k["y"])))

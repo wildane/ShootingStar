@@ -978,18 +978,36 @@ func _on_scrap() -> void:
 	if _dalam_kilang():
 		_segarkan_butang()
 		return
+	if _kapal_mp_server():
+		# Server sahkan jarak/kilang/penunggang dan siar kesan mula scrap.
+		NetworkManager.send({"type": "kapal_scrap", "kapal": _id_server_kapal()})
+		return
 	_sedang_scrap = true
 	_segarkan_butang()
+	_mula_animasi_scrap()
+
+func _mula_animasi_scrap() -> void:
 	var animasi = ANIMASI_SCRAP.new()
 	animasi.name = "AnimasiScrap"
 	animasi.position = Vector2(0.0, -22.0)
 	add_child(animasi)
 	animasi.selesai.connect(_selesai_scrap)
 
+## Mula animasi scrap daripada arahan server (semua klien nampak bar yang sama).
+func mula_animasi_scrap_server() -> void:
+	if _sedang_scrap or not _rosak:
+		return
+	_sedang_scrap = true
+	_segarkan_butang()
+	_mula_animasi_scrap()
+
 ## Scrap siap: pulangkan 10% bahan binaan asal (bundarkan ke bawah), kemudian
 ## buang kapal. Guna BahanBinaan.pulangkan_senarai, cara yang sama dengan
 ## pulangan bahan demolish/batal hologram.
 func _selesai_scrap() -> void:
+	if _kapal_mp_server():
+		# Server buang kapal dan pulangkan bahan; tunggu snapshot seterusnya.
+		return
 	_sedang_scrap = false
 	var senarai: Array = []
 	for data in kos_bina():
