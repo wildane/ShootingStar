@@ -1419,8 +1419,11 @@ func _kapal_mp_server() -> bool:
 func _id_server_kapal() -> int:
 	return int(get_meta("id_server", 0))
 
-var _masa_input_kapal: float = 0.0
-var _input_terakhir_kapal: Vector2 = Vector2.ZERO
+## Klien pemandu hantar posisi/putaran sendiri ke server (Hz dihadkan).
+## Server terus terima dan siarkan kepada semua klien tanpa validasi gerakan.
+const SELA_HANTAR_POS_KAPAL: float = 0.04
+var _masa_hantar_pos_kapal: float = 0.0
+var _rv_kapal: float = 0.0
 var _tanda_simpanan_server: String = ""
 ## Buffer snapshot gerakan kapal daripada server (20 Hz): {t, pos, rot, vel, rv}.
 ## Klien render pada masa sekarang tolak lengah interpolasi kecil, dan guna
@@ -1525,6 +1528,11 @@ func _gerak_ke_sasaran_kapal(pos_s: Vector2, rot_s: float, delta: float) -> void
 ## yang dipandu guna prediksi input tempatan, dengan pembetulan lembut ke
 ## arah state server. Logik singleplayer tidak terjejas.
 func _kemas_kini_gerakan_kapal_server(delta: float) -> void:
+	# Kapal sendiri yang sedang dipandu: gerakan ialah autoritatif klien,
+	# jadi jangan tarik balik ke snapshot server. Snapshot masih mengemas kini
+	# HP/tenaga/inventori/alat dalam pakai_state_kapal_server().
+	if _kapal_mp_server() and _dipandu and not get_meta("dari_server", false):
+		return
 	if not _ada_sasaran_server or _buf_snapshot_kapal.is_empty():
 		return
 	if _badan == null or not is_instance_valid(_badan):
@@ -1556,47 +1564,81 @@ func _kemas_kini_gerakan_kapal_server(delta: float) -> void:
 	else:
 		_gerak_ke_sasaran_kapal(pos_s, rot_s, delta)
 
-func _hantar_input_kapal(arah: Vector2) -> void:
-	_masa_input_kapal -= get_physics_process_delta_time()
-	if arah == _input_terakhir_kapal and _masa_input_kapal > 0.0:
+func _hantar_pos_kapal(delta: float, bergerak: bool) -> void:
+	if not _kapal_mp_server() or get_meta("dari_server", false):
 		return
-	_input_terakhir_kapal = arah
-	_masa_input_kapal = 0.05
-	NetworkManager.send({"type": "kapal_input", "id": _id_server_kapal(), "arah": [arah.x, arah.y]})
+	_masa_hantar_pos_kapal += delta
+	if _masa_hantar_pos_kapal < SELA_HANTAR_POS_KAPAL:
+		return
+	_masa_hantar_pos_kapal = 0.0
+	var rot: float = _badan.rotation if _badan != null and is_instance_valid(_badan) else 0.0
+	NetworkManager.send({
+		"type": "kapal_pos", "id": _id_server_kapal(),
+		"x": global_position.x, "y": global_position.y, "rot": rot,
+		"vx": velocity.x, "vy": velocity.y, "rv": _rv_kapal,
+		"bergerak": bergerak,
+	})
 
+## Gerakan kapal sendiri dalam multiplayer: klien pemandu mengira gerakan dan
+## collision sendiri dengan logik singleplayer (_gerak_kapal/move_and_slide),
+## kemudian hantar posisi ke server. Server tidak lagi mengira gerakan.
 func _fizik_kapal_mp(delta: float) -> void:
+	# Topeng pejal MP sentiasa betul: termasuk lapisan pemain (1) dan, untuk
+	# Mining Ship dengan alat hidup, buka lapisan lombong (8).
+	var mask: int = _mask_gerak_mp()
+	if collision_mask != mask:
+		collision_mask = mask
 	if not _dipandu:
 		velocity = Vector2.ZERO
 		_sedang_prediksi_kapal = false
 		return
 	if _rosak:
 		velocity = Vector2.ZERO
+		_rv_kapal = 0.0
 		_sedang_prediksi_kapal = false
-		_hantar_input_kapal(Vector2.ZERO)
 		_kemas_kini_ekzos(Vector2.ZERO, delta)
+		_hantar_pos_kapal(delta, false)
 		return
 	if _cubit_zoom_aktif():
 		velocity = Vector2.ZERO
+		_rv_kapal = 0.0
 		_sedang_prediksi_kapal = false
-		_hantar_input_kapal(Vector2.ZERO)
 		_kemas_kini_ekzos(Vector2.ZERO, delta)
 		_ikut_pemain()
+		_hantar_pos_kapal(delta, false)
 		return
+	# Joystick sentuh diutamakan, kemudian WASD, kemudian klik/tap (jika aktif).
 	var arah: Vector2 = _joystick_arah
 	if arah.length() <= 0.01:
 		arah = arah_papan_kekunci()
+		if arah != Vector2.ZERO:
+			_ada_sasaran = false
+	if boleh_gerak_klik and arah.length() == 0.0 and _ada_sasaran:
+		var ke_sasaran: Vector2 = _sasaran - global_position
+		if ke_sasaran.length() <= jarak_berhenti:
+			_ada_sasaran = false
+		else:
+			arah = ke_sasaran.normalized()
 	if arah.length() > 1.0:
 		arah = arah.normalized()
-	_hantar_input_kapal(arah)
-	_kemas_kini_ekzos(arah, delta)
+	var bergerak := false
 	if arah.length() > 0.01 and tenaga > 0.0:
 		_sedang_prediksi_kapal = true
+		var rot_lama: float = _badan.rotation if _badan != null and is_instance_valid(_badan) else 0.0
 		_prediksi_gerak_kapal(arah, delta)
+		var rot_baru: float = _badan.rotation if _badan != null and is_instance_valid(_badan) else rot_lama
+		_rv_kapal = angle_difference(rot_lama, rot_baru) / delta if delta > 0.0 else 0.0
+		bergerak = true
 	else:
 		velocity = Vector2.ZERO
+		_rv_kapal = 0.0
 		_sedang_prediksi_kapal = false
+		if arah.length() > 0.01 and tenaga <= 0.0:
+			_ada_sasaran = false
+	_kemas_kini_ekzos(arah if bergerak else Vector2.ZERO, delta)
 	_ikut_pemain()
 	_kemas_kini_status()
+	_hantar_pos_kapal(delta, bergerak)
 
 func _pakai_simpanan_server(senarai: Array) -> void:
 	var tanda := JSON.stringify(senarai)
@@ -1648,6 +1690,9 @@ func _masuk_kapal_server() -> void:
 	pemain.modulate = Color.WHITE
 	_kosongkan_sentuhan()
 	_masa_tembak = 0.0
+	_masa_hantar_pos_kapal = 0.0
+	_rv_kapal = 0.0
+	_sedang_prediksi_kapal = false
 	_ikut_pemain()
 	_segarkan_butang()
 	# Animasi teleport gate: hilang di tempat asal, muncul di kapal.
@@ -1663,6 +1708,8 @@ func _keluar_kapal_server() -> void:
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
 	_sedang_prediksi_kapal = false
+	_masa_hantar_pos_kapal = 0.0
+	_rv_kapal = 0.0
 	velocity = Vector2.ZERO
 	_musuh = null
 	_senjata_dilepas()
@@ -1736,19 +1783,28 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var vel_srv := Vector2(float(d.get("vx", 0.0)), float(d.get("vy", 0.0)))
 	var rv_srv := float(d.get("rv", 0.0))
 	var masa_srv := _masa_kapal_kini()
-	var snap := bool(get_meta("snap_kapal", false)) or not _ada_sasaran_server \
-		or _buf_snapshot_kapal.is_empty() \
-		or global_position.distance_to(pos_srv) > JARAK_SNAP_SASARAN_KAPAL
-	if snap:
+	var peng_srv := str(d.get("penunggang", "")) if not get_meta("dari_server", false) else ""
+	var saya_srv := str(NetworkManager.user_id)
+	var sendiri_dipandu := peng_srv != "" and peng_srv == saya_srv
+	if sendiri_dipandu:
+		# Klien pemandu ialah autoritatif untuk posisi/putaran kapal sendiri.
 		_buf_snapshot_kapal.clear()
-		_tambah_snapshot_kapal(pos_srv, rot_srv, vel_srv, rv_srv, masa_srv)
-		global_position = pos_srv
-		if _badan != null and is_instance_valid(_badan):
-			_badan.rotation = rot_srv
 		_sedang_prediksi_kapal = false
+		_ada_sasaran_server = true
 	else:
-		_tambah_snapshot_kapal(pos_srv, rot_srv, vel_srv, rv_srv, masa_srv)
-	_ada_sasaran_server = true
+		var snap := bool(get_meta("snap_kapal", false)) or not _ada_sasaran_server \
+			or _buf_snapshot_kapal.is_empty() \
+			or global_position.distance_to(pos_srv) > JARAK_SNAP_SASARAN_KAPAL
+		if snap:
+			_buf_snapshot_kapal.clear()
+			_tambah_snapshot_kapal(pos_srv, rot_srv, vel_srv, rv_srv, masa_srv)
+			global_position = pos_srv
+			if _badan != null and is_instance_valid(_badan):
+				_badan.rotation = rot_srv
+			_sedang_prediksi_kapal = false
+		else:
+			_tambah_snapshot_kapal(pos_srv, rot_srv, vel_srv, rv_srv, masa_srv)
+		_ada_sasaran_server = true
 	hp = float(d.get("hp", hp))
 	hp_maks = float(d.get("hp_maks", hp_maks))
 	tenaga = float(d.get("tenaga", tenaga))

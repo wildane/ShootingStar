@@ -1,9 +1,10 @@
 extends "res://server/server_lebah.gd"
 
-## Modul kapal server (Part 5): kapal authoritatif untuk Spaceship dan Mining Ship.
+## Modul kapal server (Part 5): kapal untuk Spaceship dan Mining Ship.
 ## Server simpan pemilikan, posisi, putaran, HP, tenaga, penunggang, upgrade dan
-## inventori kapal. Klien hanya hantar input; server kira gerakan, lombong dan
-## tembakan menggunakan nilai yang sama dengan singleplayer.
+## inventori kapal. Klien pemandu kira gerakan dan collision sendiri (logik
+## singleplayer) lalu hantar posisi; server terus terima dan sebarkan. Lombong,
+## drop, HP, tembakan dan inventori kekal diproses di server.
 
 const FAIL_KAPAL := "user://kapal_server.json"
 const JARAK_KAPAL := 0.05
@@ -156,6 +157,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		"simpanan": simpanan,
 		"upgrade": upgrade,
 		"input": Vector2.ZERO,
+		"bergerak": false,
 		"vx": 0.0,
 		"vy": 0.0,
 		"rv": 0.0,
@@ -538,6 +540,7 @@ func _kapal_reset_penunggang(k: Dictionary) -> void:
 	k["penunggang"] = 0
 	k["input"] = Vector2.ZERO
 	k["input_masa"] = 0.0
+	k["bergerak"] = false
 	k["vx"] = 0.0
 	k["vy"] = 0.0
 	k["rv"] = 0.0
@@ -580,6 +583,10 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	k["penunggang"] = id
 	k["input"] = Vector2.ZERO
 	k["input_masa"] = 0.0
+	k["bergerak"] = false
+	k["vx"] = 0.0
+	k["vy"] = 0.0
+	k["rv"] = 0.0
 	_klien[id]["dalam_kapal"] = true
 	_klien[id]["kapal_id"] = kid
 	_klien[id]["pos"] = pos_kapal
@@ -623,6 +630,7 @@ func _kapal_keluar_untuk_respawn(id: int) -> void:
 			k["penunggang"] = 0
 			k["input"] = Vector2.ZERO
 			k["input_masa"] = 0.0
+			k["bergerak"] = false
 			k["vx"] = 0.0
 			k["vy"] = 0.0
 			k["rv"] = 0.0
@@ -680,6 +688,7 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 			jenis_kapal = str(k.get("jenis", ""))
 			k["penunggang"] = 0
 			k["input"] = Vector2.ZERO
+			k["bergerak"] = false
 			k["vx"] = 0.0
 			k["vy"] = 0.0
 			k["rv"] = 0.0
@@ -743,6 +752,10 @@ func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
 	k["masa_lombong"] = 0.0
 	k["input"] = Vector2.ZERO
 	k["input_masa"] = 0.0
+	k["bergerak"] = false
+	k["vx"] = 0.0
+	k["vy"] = 0.0
+	k["rv"] = 0.0
 	var peng := int(k.get("penunggang", 0))
 	k["penunggang"] = 0
 	if peng > 0 and _klien.has(peng):
@@ -773,6 +786,41 @@ func _kapal_input(id: int, data: Dictionary) -> void:
 		arah = arah.normalized()
 	k["input"] = arah
 	k["input_masa"] = Time.get_ticks_msec() / 1000.0
+
+## Klien pemandu hantar posisi/putaran kapal sendiri. Server terus terima
+## untuk semua jenis kapal tanpa semakan gerakan (tiada had laju/teleport/
+## collision); hanya pastikan klien ialah penunggang sah kapal itu.
+func _kapal_pos(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var kid := int(data.get("id", data.get("kapal", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if int(k.get("penunggang", 0)) != id:
+		return
+	if bool(k.get("rosak", false)) or bool(k.get("scrap", false)):
+		return
+	var pos := Vector2(float(data.get("x", k["x"])), float(data.get("y", k["y"])))
+	k["x"] = pos.x
+	k["y"] = pos.y
+	k["rot"] = float(data.get("rot", k["rot"]))
+	k["vx"] = float(data.get("vx", 0.0))
+	k["vy"] = float(data.get("vy", 0.0))
+	k["rv"] = float(data.get("rv", 0.0))
+	k["bergerak"] = bool(data.get("bergerak", false))
+	k["input_masa"] = Time.get_ticks_msec() / 1000.0
+	k["input"] = Vector2.ZERO
+	_klien[id]["pos"] = pos
+	_klien[id]["pos_dihantar"] = true
+	_klien[id]["dalam_kapal"] = true
+	_klien[id]["kapal_id"] = kid
+	var nod = _kapal_nod.get(kid)
+	if nod != null and is_instance_valid(nod) and nod is Node2D:
+		(nod as Node2D).global_position = pos
+	_kapal_kotor = true
+	# Siarkan serta-merta supaya kapal bergerak lancar di semua klien lain.
+	_hantar_kapal()
 
 func _kapal_alat(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -1098,44 +1146,39 @@ func _tick_kapal(delta: float) -> void:
 			var mask_sasaran := (MASK_KAPAL_MP & ~LAYER_LOMBONG) if tembus else MASK_KAPAL_MP
 			if (nod as CharacterBody2D).collision_mask != mask_sasaran:
 				(nod as CharacterBody2D).collision_mask = mask_sasaran
-		var arah := Vector2.ZERO
-		if peng > 0 and not rosak:
-			if kini - float(k.get("input_masa", 0.0)) <= 0.25:
-				arah = k.get("input", Vector2.ZERO)
+		# Server tidak mengira gerakan atau collision kapal: klien pemandu
+		# hantar posisi/putaran melalui kapal_pos dan server terus terima.
+		# Segerakkan badan fizik server ke posisi terkini untuk sasaran mob,
+		# tembakan dan semakan perlanggaran pemain.
+		if nod != null and is_instance_valid(nod) and nod is Node2D:
+			var pos_srv := Vector2(float(k["x"]), float(k["y"]))
+			if (nod as Node2D).global_position.distance_to(pos_srv) > 0.001:
+				(nod as Node2D).global_position = pos_srv
+		if nod != null and is_instance_valid(nod) and nod is CharacterBody2D:
+			(nod as CharacterBody2D).velocity = Vector2.ZERO
+		# Tenaga masih dipegang server. Klien hantar bendera bergerak; tolak
+		# tenaga semasa bergerak dan pulihkan bila berhenti (sama SP).
 		var bergerak := false
-		var rot_lama := float(k["rot"])
-		if arah.length() > 0.01 and float(k.get("tenaga", 0.0)) > 0.0:
-			var kelajuan := KELAJUAN_KAPAL
+		var input_baru := kini - float(k.get("input_masa", 0.0)) <= 0.25
+		if peng > 0 and not rosak and input_baru and bool(k.get("bergerak", false)) \
+				and float(k.get("tenaga", 0.0)) > 0.0:
 			var kos := TENAGA_GERAK
 			if str(k["jenis"]) == "kapal_lombong":
 				kos *= UpgradeLombongRef.faktor_tenaga(int((k["upgrade"] as Dictionary).get("efisien_tenaga", 0)))
-			if nod != null and is_instance_valid(nod):
-				nod.velocity = arah * kelajuan
-				nod.move_and_slide()
-				k["x"] = nod.global_position.x
-				k["y"] = nod.global_position.y
-				k["vx"] = nod.velocity.x
-				k["vy"] = nod.velocity.y
-			else:
-				k["x"] = float(k["x"]) + arah.x * kelajuan * delta
-				k["y"] = float(k["y"]) + arah.y * kelajuan * delta
-				k["vx"] = arah.x * kelajuan
-				k["vy"] = arah.y * kelajuan
-			k["rot"] = lerp_angle(float(k["rot"]), arah.angle() + PI * 0.5, clampf(PUTARAN_KAPAL * delta, 0.0, 1.0))
-			k["rv"] = angle_difference(rot_lama, float(k["rot"])) / delta if delta > 0.0 else 0.0
 			k["tenaga"] = maxf(0.0, float(k["tenaga"]) - kos * delta)
 			k["masa_rehat"] = 0.0
 			bergerak = true
 		else:
-			k["vx"] = 0.0
-			k["vy"] = 0.0
-			k["rv"] = 0.0
-			if nod != null and is_instance_valid(nod):
-				nod.velocity = Vector2.ZERO
+			if not input_baru:
+				k["bergerak"] = false
+			if peng <= 0 or rosak:
+				k["vx"] = 0.0
+				k["vy"] = 0.0
+				k["rv"] = 0.0
+				k["bergerak"] = false
 			k["masa_rehat"] = float(k.get("masa_rehat", 0.0)) + delta
 			if float(k["masa_rehat"]) >= JEDA_PULIH:
 				k["tenaga"] = minf(float(k["tenaga_maks"]), float(k["tenaga"]) + TENAGA_PULIH * delta)
-		_kapal_kawal_tembus(k, nod, tembus)
 		if peng > 0 and _klien.has(peng):
 			_klien[peng]["pos"] = Vector2(float(k["x"]), float(k["y"]))
 			_klien[peng]["pos_dihantar"] = true

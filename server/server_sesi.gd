@@ -552,6 +552,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_kapal_keluar(id, data)
 		"kapal_input":
 			_kapal_input(id, data)
+		"kapal_pos":
+			_kapal_pos(id, data)
 		"kapal_alat":
 			_kapal_alat(id, data)
 		"kapal_railgun":

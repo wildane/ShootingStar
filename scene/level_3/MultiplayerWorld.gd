@@ -3538,6 +3538,9 @@ func _spawn_meteorit(id: String, pos: Vector2, rot: float, hp: int) -> void:
 	# meteorit server sehingga sync tindakan pemain dibuat kemudian.
 	if met.is_in_group("Meteorit"):
 		met.remove_from_group("Meteorit")
+	# Kumpulan khas MP untuk had tembus Mining Ship klien (collision fizik
+	# dengan meteorit/batu server kekal sama seperti singleplayer).
+	met.add_to_group("MeteoritLombongMP")
 	_kemas_kini_meteorit(met, hp)
 	_meteorit[id] = met
 

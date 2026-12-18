@@ -595,6 +595,13 @@ func _togol_alat_lombong() -> void:
 func _physics_process(delta: float) -> void:
 	super(delta)
 	if _kapal_mp_server():
+		# Klien pemandu mengira gerakan sendiri; had tembus batu kekal sama
+		# seperti singleplayer tetapi hanya untuk klien pemandu MP.
+		if _dipandu and not _rosak:
+			if bool(get("_alat_aktif")):
+				_had_tembus()
+			else:
+				_tolak_keluar_lombong()
 		return
 	_kawal_tembus()
 
@@ -793,7 +800,14 @@ func _arah_tolak(arah: Vector2, jarak: float) -> Vector2:
 func _senarai_lombong_dekat() -> Array[Node2D]:
 	var senarai: Array[Node2D] = []
 	var jarak_semak: float = _jarak_semak()
-	for kumpulan in KUMPULAN_LOMBONG:
+	var kumpulan_semak: Array[String] = []
+	for k in KUMPULAN_LOMBONG:
+		kumpulan_semak.append(k)
+	# Klien MP: meteorit cermin server tiada dalam kumpulan "Meteorit" (supaya
+	# tidak dilombong tempatan), jadi sertakan untuk had tembus 8 px sahaja.
+	if _mp_klien():
+		kumpulan_semak.append("MeteoritLombongMP")
+	for kumpulan in kumpulan_semak:
 		for calon in get_tree().get_nodes_in_group(kumpulan):
 			if calon == null or not is_instance_valid(calon) or not (calon is Node2D):
 				continue
