@@ -1,8 +1,10 @@
 extends "res://server/server_musuh.gd"
 
-## Modul mayat GalaxyFish server: kemas kini, senarai, harvest dan respawn.
+## Modul mayat server: kemas kini, senarai, harvest dan respawn.
+## Semua mayat MayatMob (GalaxyFish, Husk, Raider, Boss, semua Lebah) guna
+## logik singleplayer yang sama.
 
-## Cari mayat GalaxyFish milik server ikut id_mayat.
+## Cari mayat milik server ikut id_mayat.
 func _cari_mayat_server(id_mayat: int) -> Node2D:
 	if _dunia == null or not is_instance_valid(_dunia) or id_mayat <= 0:
 		return null
@@ -11,7 +13,7 @@ func _cari_mayat_server(id_mayat: int) -> Node2D:
 			continue
 		if nod != _dunia and not _dunia.is_ancestor_of(nod):
 			continue
-		if not _ialah_mayat_galaxy(nod):
+		if not _ialah_mayat_server(nod):
 			continue
 		if bool(nod.get_meta("dari_server", false)):
 			continue
@@ -21,6 +23,14 @@ func _cari_mayat_server(id_mayat: int) -> Node2D:
 			return null
 		return nod as Node2D
 	return null
+
+## Jarak sentuh pemain dengan mayat: jejari bentuk mayat + jejari badan pemain
+## (kapsul astro 6 px), sama dengan collision sentuh singleplayer.
+func _jarak_harvest_mayat_server(nod: Node2D) -> float:
+	var bentuk := nod.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk != null and bentuk.shape is CircleShape2D:
+		return (bentuk.shape as CircleShape2D).radius + 6.0
+	return JARAK_HARVEST_MAYAT
 
 ## Reset sentuhan mayat pemain bila dia bergerak jauh dari mayat, supaya
 ## menyentuh semula memberi ketukan pertama serta-merta macam singleplayer.
@@ -37,14 +47,14 @@ func _reset_mayat_jika_jauh(id: int) -> void:
 		klien["mayat_masa"] = 0.0
 		return
 	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
-	if pos.distance_to(mayat.global_position) > JARAK_HARVEST_MAYAT:
+	if pos.distance_to(mayat.global_position) > _jarak_harvest_mayat_server(mayat):
 		klien["mayat_id"] = 0
 		klien["mayat_masa"] = 0.0
 
-## Klien minta harvest mayat GalaxyFish. Server semak jarak, masa antara
-## ketukan, baki harvest dan status pemain ikut logik singleplayer
-## (MayatMob). Setiap ketukan sah tolak baki, siar kesan ketuk, pilih drop
-## ikut DropComponent dan simpan dalam inventori pemain.
+## Klien minta harvest mayat. Server semak jarak, masa antara ketukan, baki
+## harvest dan status pemain ikut logik singleplayer (MayatMob). Setiap
+## ketukan sah tolak baki, siar kesan ketuk, pilih drop ikut DropComponent
+## dan simpan dalam inventori pemain.
 func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	if not _klien.has(id_klien) or id_mayat <= 0:
 		return
@@ -65,7 +75,7 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	if mayat == null:
 		return
 	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
-	if pos.distance_to(mayat.global_position) > JARAK_HARVEST_MAYAT:
+	if pos.distance_to(mayat.global_position) > _jarak_harvest_mayat_server(mayat):
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
 	var sela := 1.0
@@ -151,14 +161,18 @@ func _kemas_kini_ikan_mati() -> void:
 			"arah_x": arah.x, "arah_y": arah.y, "max_hp": max_hp,
 		})
 
-func _ialah_mayat_galaxy(nod: Node) -> bool:
-	return str(nod.scene_file_path).contains("MayatGalaxyFish")
+func _ialah_mayat_server(nod: Node) -> bool:
+	return nod.has_method("harvest_server") and nod.has_method("baki_harvest")
 
 func _pastikan_id_mayat(nod: Node2D) -> int:
 	if not nod.has_meta("id_mayat"):
 		nod.set_meta("id_mayat", _id_mayat)
 		_id_mayat += 1
 		nod.set_meta("milik_server", true)
+	if not nod.has_meta("posisi_asas"):
+		nod.set_meta("posisi_asas", nod.global_position)
+	if not nod.has_meta("rotasi_asas"):
+		nod.set_meta("rotasi_asas", nod.global_rotation)
 	if not nod.has_meta("masa_mula_server"):
 		nod.set_meta("masa_mula_server", Time.get_ticks_msec() / 1000.0)
 	return int(nod.get_meta("id_mayat"))
@@ -167,7 +181,47 @@ func _mayat_telah_luput(nod: Node2D) -> bool:
 	var mula := float(nod.get_meta("masa_mula_server", Time.get_ticks_msec() / 1000.0))
 	return Time.get_ticks_msec() / 1000.0 - mula >= MASA_LUPA_MAYAT
 
-## Mayat GalaxyFish yang dimiliki server dan masih ada di dunia (untuk klien
+## Data rupa sprite mayat untuk klien: tekstur, bingkai, flip, offset, putaran
+## dan skala. Mayat beranimasi (Lebah) hanya perlukan offset/putaran/skala
+## kerana scene klien sudah ada lembaran animasinya sendiri.
+func _data_rupa_mayat(nod: Node2D) -> Dictionary:
+	var sprite := nod.get_node_or_null("Sprite2D") as Sprite2D
+	if sprite == null:
+		return {}
+	var laluan_tekstur := ""
+	if sprite.texture != null:
+		laluan_tekstur = str(sprite.texture.resource_path)
+	return {
+		"tekstur": laluan_tekstur,
+		"hframes": sprite.hframes, "vframes": sprite.vframes, "frame": sprite.frame,
+		"flip_h": sprite.flip_h, "flip_v": sprite.flip_v,
+		"offset_x": sprite.offset.x, "offset_y": sprite.offset.y,
+		"rot": sprite.rotation,
+		"skala_x": sprite.scale.x, "skala_y": sprite.scale.y,
+	}
+
+## Data penuh satu mayat untuk snapshot dunia dan kesan mayat_muncul.
+func _data_mayat_server(n2: Node2D) -> Dictionary:
+	var id := _pastikan_id_mayat(n2)
+	var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
+	var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
+	var baki := 0
+	if n2.has_method("baki_harvest"):
+		baki = int(n2.call("baki_harvest"))
+	elif n2.get("jumlah_harvest") != null:
+		baki = int(n2.get("jumlah_harvest"))
+	var sela := 1.0
+	if n2.get("sela_harvest") != null:
+		sela = float(n2.get("sela_harvest"))
+	return {
+		"id": id, "x": pos.x, "y": pos.y, "rot": rot,
+		"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
+		"baki": baki, "sela_harvest": sela,
+		"scene_path": str(n2.scene_file_path),
+		"rupa": _data_rupa_mayat(n2),
+	}
+
+## Semua mayat yang dimiliki server dan masih ada di dunia (untuk klien
 ## yang join lewat atau reconnect).
 func _senarai_mayat_server() -> Array:
 	var senarai: Array = []
@@ -178,27 +232,14 @@ func _senarai_mayat_server() -> Array:
 			continue
 		if nod != _dunia and not _dunia.is_ancestor_of(nod):
 			continue
-		if not _ialah_mayat_galaxy(nod):
+		if not _ialah_mayat_server(nod):
+			continue
+		if bool(nod.get_meta("dari_server", false)):
 			continue
 		var n2: Node2D = nod
-		var id := _pastikan_id_mayat(n2)
 		if _mayat_telah_luput(n2):
 			continue
-		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
-		var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
-		var baki := 0
-		if n2.has_method("baki_harvest"):
-			baki = int(n2.call("baki_harvest"))
-		elif n2.get("jumlah_harvest") != null:
-			baki = int(n2.get("jumlah_harvest"))
-		var sela := 1.0
-		if n2.get("sela_harvest") != null:
-			sela = float(n2.get("sela_harvest"))
-		senarai.append({
-			"id": id, "x": pos.x, "y": pos.y, "rot": rot,
-			"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
-			"baki": baki, "sela_harvest": sela,
-		})
+		senarai.append(_data_mayat_server(n2))
 	return senarai
 
 ## Siar mayat baharu yang sudah muncul di server kepada semua klien.
@@ -210,31 +251,21 @@ func _kemas_kini_mayat_server() -> void:
 			continue
 		if nod != _dunia and not _dunia.is_ancestor_of(nod):
 			continue
-		if not _ialah_mayat_galaxy(nod):
+		if not _ialah_mayat_server(nod):
+			continue
+		if bool(nod.get_meta("dari_server", false)):
 			continue
 		var n2: Node2D = nod
 		var id := _pastikan_id_mayat(n2)
 		if _mayat_diumumkan.has(id):
 			continue
 		_mayat_diumumkan[id] = true
-		var pos: Vector2 = n2.get_meta("posisi_asas", n2.global_position)
-		var rot: float = float(n2.get_meta("rotasi_asas", n2.global_rotation))
-		var baki := 0
-		if n2.has_method("baki_harvest"):
-			baki = int(n2.call("baki_harvest"))
-		elif n2.get("jumlah_harvest") != null:
-			baki = int(n2.get("jumlah_harvest"))
-		var sela := 1.0
-		if n2.get("sela_harvest") != null:
-			sela = float(n2.get("sela_harvest"))
-		_siar_kesan({
-			"type": "kesan", "kesan": "mayat_muncul",
-			"id": id, "x": pos.x, "y": pos.y, "rot": rot,
-			"jumlah_harvest": int(n2.get("jumlah_harvest")) if n2.get("jumlah_harvest") != null else 0,
-			"baki": baki, "sela_harvest": sela,
-		})
+		var data := _data_mayat_server(n2)
+		data["type"] = "kesan"
+		data["kesan"] = "mayat_muncul"
+		_siar_kesan(data)
 
-## Buang mayat GalaxyFish yang sudah 5 minit muncul. Timer dikira daripada
+## Buang mayat yang sudah 5 minit muncul. Timer dikira daripada
 ## `masa_mula_server` dan tidak reset bila mayat di-harvest atau disentuh.
 func _kemas_kini_luput_mayat() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
@@ -244,7 +275,9 @@ func _kemas_kini_luput_mayat() -> void:
 			continue
 		if nod != _dunia and not _dunia.is_ancestor_of(nod):
 			continue
-		if not _ialah_mayat_galaxy(nod):
+		if not _ialah_mayat_server(nod):
+			continue
+		if bool(nod.get_meta("dari_server", false)):
 			continue
 		var n2: Node2D = nod
 		var id := _pastikan_id_mayat(n2)

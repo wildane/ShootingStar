@@ -145,7 +145,9 @@ func _mula_apung() -> void:
 # satu item daripada senarai drop mayat ke beg pemain.
 func harvest() -> void:
 	# Salinan klien (dari_server): server pemilik mayat, jangan harvest tempatan.
-	if get_meta("dari_server", false):
+	# Server pula guna harvest_server() sahaja supaya satu ketukan klien =
+	# satu harvest (proxy pemain server tidak mencetuskan harvest tempatan).
+	if get_meta("dari_server", false) or NetworkManager.mod_server:
 		return
 	if _baki <= 0:
 		return
@@ -163,7 +165,7 @@ func harvest() -> void:
 ## harvest pemain, tetapi drop TIDAK dihantar ke InventoryManager pemain.
 ## Kapal memanggil ini lalu menyimpan item drop dalam inventori kapal sendiri.
 func harvest_untuk_kapal() -> void:
-	if get_meta("dari_server", false):
+	if get_meta("dari_server", false) or NetworkManager.mod_server:
 		return
 	if _baki <= 0:
 		return
@@ -186,6 +188,38 @@ func harvest_server() -> void:
 	Sfx.mainkan_di("lombong", global_position, -4.0)
 	if _baki <= 0:
 		_hancur()
+
+
+## Pakai rupa sprite mayat daripada data server pada cermin klien.
+## Mayat beranimasi guna lembaran animasi scene sendiri; mayat statik ikut
+## tekstur, bingkai, flip, offset, putaran dan skala mayat server.
+func pakai_rupa_server(data: Dictionary) -> void:
+	if _sprite == null or data.is_empty():
+		return
+	_sprite.offset = Vector2(
+		float(data.get("offset_x", _sprite.offset.x)),
+		float(data.get("offset_y", _sprite.offset.y))
+	)
+	_sprite.rotation = float(data.get("rot", _sprite.rotation))
+	var skala := Vector2(
+		float(data.get("skala_x", _sprite.scale.x)),
+		float(data.get("skala_y", _sprite.scale.y))
+	)
+	_skala_asal = skala
+	_sprite.scale = skala
+	if animasi_mati != null:
+		_mula_animasi()
+		return
+	var laluan := str(data.get("tekstur", ""))
+	if laluan != "" and ResourceLoader.exists(laluan):
+		var tekstur = load(laluan)
+		if tekstur is Texture2D:
+			_sprite.texture = tekstur
+	_sprite.hframes = maxi(int(data.get("hframes", _sprite.hframes)), 1)
+	_sprite.vframes = maxi(int(data.get("vframes", _sprite.vframes)), 1)
+	_sprite.frame = int(data.get("frame", _sprite.frame))
+	_sprite.flip_h = bool(data.get("flip_h", _sprite.flip_h))
+	_sprite.flip_v = bool(data.get("flip_v", _sprite.flip_v))
 
 
 ## Tetapkan baki harvest cermin klien ikut nilai server.
@@ -221,7 +255,7 @@ func _ketuk() -> void:
 
 
 func _on_objek_masuk(target: Node2D) -> void:
-	if get_meta("dari_server", false):
+	if get_meta("dari_server", false) or NetworkManager.mod_server:
 		return
 	if not _ialah_pemain(target) or _pemain_di_dalam:
 		return

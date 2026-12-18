@@ -492,6 +492,27 @@ func _mati() -> void:
 	queue_free()
 
 
+## Animasi mati cermin klien: pudar dan mengecil seperti _mati(), tanpa
+## threat, bunyi atau mayat tempatan (bunyi letupan disiarkan server).
+func mainkan_mati_klien() -> void:
+	if sedang_mati:
+		return
+	sedang_mati = true
+	set_deferred("collision_layer", 0)
+	set_deferred("collision_mask", 0)
+	_set_penghalang_aktif(false)
+	velocity = Vector2.ZERO
+	if sprite:
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(sprite, "modulate:a", 0.0, 0.45)
+		tw.tween_property(sprite, "scale", Vector2(0.4, 0.4), 0.45)
+	await get_tree().create_timer(0.45).timeout
+	if is_instance_valid(self):
+		set_meta("mati_klien_selesai", true)
+		queue_free()
+
+
 ## Cipta mayat boleh lombong di kedudukan kematian. Mayat mewarisi tekstur
 ## dan saiz sprite mob, dan boleh dilombong pemain atau gerudi Mining Ship.
 func _tinggalkan_mayat() -> void:

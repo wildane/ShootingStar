@@ -233,6 +233,8 @@ func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
 			if hc.has_method("take_damage"):
 				hc.call("take_damage", damage)
 	)
+	if is_instance_valid(musuh):
+		_catat_drop_musuh(int(str(p.get("owner", "0"))), musuh)
 	var sumber_hp: Node = musuh
 	if not ("hp" in musuh) and musuh.get_node_or_null("HealthComponent") != null:
 		sumber_hp = musuh.get_node("HealthComponent")

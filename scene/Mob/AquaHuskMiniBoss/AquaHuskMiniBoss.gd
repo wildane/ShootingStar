@@ -356,6 +356,34 @@ func _mati() -> void:
 	# Muncul semula di titik asal yang SAMA
 	_sedia_hidup(false)
 
+## Animasi mati cermin klien: kilat, membesar, pudar dan sorok sprite tanpa
+## bunyi atau mayat tempatan (bunyi letupan disiarkan server).
+func mainkan_mati_klien() -> void:
+	if sedang_mati:
+		return
+	sedang_mati = true
+	keadaan = Keadaan.DUDUK
+	telegraf = 0.0
+	cooldown_lendir = 0.0
+	velocity = Vector2.ZERO
+	set_deferred("collision_layer", 0)
+	set_deferred("collision_mask", 0)
+	if sprite:
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(sprite, "modulate", Color(2.4, 2.4, 2.4, 1.0), 0.12)
+		tw.tween_property(sprite, "scale", skala_asas * 1.35, 0.12)
+		await tw.finished
+		var tw2 := create_tween()
+		tw2.set_parallel(true)
+		tw2.tween_property(sprite, "modulate:a", 0.0, 0.45)
+		tw2.tween_property(sprite, "scale", skala_asas * 0.25, 0.45)
+		await tw2.finished
+		sprite.visible = false
+	if is_instance_valid(self):
+		set_meta("mati_klien_selesai", true)
+
+
 ## Cipta mayat boleh lombong di kedudukan kematian boss. Mayat guna tekstur
 ## dan saiz sprite boss, dan boleh dilombong pemain atau gerudi Mining Ship.
 func _tinggalkan_mayat() -> void:

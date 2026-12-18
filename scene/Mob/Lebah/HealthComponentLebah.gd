@@ -87,6 +87,40 @@ func play_death_sequence() -> void:
 	lebah.queue_free()
 
 
+## Animasi mati cermin klien: bunyi cedera/ratu dimainkan sendiri kerana
+## bunyi biome tidak disiarkan server, visual sama seperti singleplayer,
+## tanpa spawn mayat tempatan (mayat diurus server).
+func mainkan_mati_klien() -> void:
+	if lebah == null or not is_instance_valid(lebah) or lebah.is_dying:
+		return
+	lebah.is_dying = true
+	if lebah.has_method("hentikan_serangan"):
+		lebah.hentikan_serangan()
+	Sfx.mainkan_di(bunyi_cedera, lebah.global_position, -11.0, 0.85)
+	if str(lebah.spesies) == "ratu":
+		var bunyi_ratu := str(lebah.bunyi_ratu)
+		if bunyi_ratu != "":
+			Sfx.mainkan_di(bunyi_ratu, lebah.global_position, -7.0, 0.95)
+	var sprite: Sprite2D = lebah.sprite
+	if sprite:
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(lebah, "rotation", lebah.rotation + 0.7, 0.45) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sprite, "scale", sprite.scale * 0.72, 0.45) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(sprite, "modulate", Color(0.8, 0.74, 0.62, 1.0), 0.3)
+	await get_tree().create_timer(0.45).timeout
+	if not is_instance_valid(lebah):
+		return
+	if sprite:
+		var pudar := create_tween()
+		pudar.tween_property(sprite, "modulate:a", 0.0, 0.25)
+	await get_tree().create_timer(0.25).timeout
+	if is_instance_valid(lebah):
+		lebah.set_meta("mati_klien_selesai", true)
+		lebah.queue_free()
+
+
 func tinggal_mayat() -> void:
 	if mayat_scene == null:
 		return

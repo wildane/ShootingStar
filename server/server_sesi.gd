@@ -71,6 +71,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_kemas_kini_bunyi_tertunda(delta)
 	_kemas_kini_ikan_mati()
+	_kemas_kini_drop_musuh(delta)
 	_kemas_kini_mayat_server()
 	_kemas_kini_luput_mayat()
 	# Poll soket yang ditutup supaya mesej tendang dan close frame sampai ke klien.
@@ -170,6 +171,10 @@ func _process(delta: float) -> void:
 			if _klien.has(id):
 				print("[Server] Klien keluar id=%d" % id)
 				_buang_klien(id, "sambungan tertutup")
+
+	# Siar kematian mob selepas mesej klien diproses dan sebelum snapshot musuh
+	# seterusnya, supaya kesan tiba dahulu sebelum cermin mob dibuang.
+	_kemas_kini_musuh_mati()
 
 	_masa_hantar += delta
 	if _masa_hantar >= JARAK_HANTAR:

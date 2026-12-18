@@ -4,6 +4,8 @@ extends "res://server/server_resipi.gd"
 
 ## Bunyi kerja berjadual (contoh ketukan bina perabot) yang dihantar kemudian.
 var _bunyi_tertunda: Array = []
+## Drop terus mob (Piranha/PutterFish) yang menunggu 0.5 s sama seperti singleplayer.
+var _drop_musuh_tertunda: Array = []
 
 ## Nod mob hidup yang dimiliki server. Tapisan kumpulan penting kerana
 ## meteorit juga menyimpan meta "id_net" (ruang id berasingan); tanpa tapisan
@@ -173,6 +175,8 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 			elif nod.get_node_or_null("HealthComponent") != null:
 				nod.get_node("HealthComponent").call("take_damage", damage)
 		)
+		if is_instance_valid(nod):
+			_catat_drop_musuh(id_klien, nod)
 		# Siar kesan lombong kepada klien lain supaya bunyi ketukan didengar.
 		var kesan := {"type": "kesan", "kesan": "lombong", "musuh": id_musuh}
 		for id_lain in _klien.keys():
@@ -181,3 +185,92 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 			if _klien[id_lain]["siap"]:
 				_hantar(id_lain, kesan)
 		return
+
+## Hanya Piranha dan PutterFish yang singleplayer jatuhkan item terus pada
+## kematian (melalui HealthComponent.play_death_sequence -> DropComponent).
+## Husk/Raider/Boss/Lebah hanya tinggalkan mayat untuk di-harvest.
+func _musuh_drop_terus(musuh: Node) -> bool:
+	var jenis := _jenis_musuh(musuh)
+	return jenis == "piranha" or jenis == "putter"
+
+## Catat drop terus apabila mob mula mati kerana tembakan klien. Drop diberi
+## selepas 0.5 s (masa yang sama dengan singleplayer). Server tidak jalankan
+## DropComponent.trigger_drop() supaya inventori server tidak dikacau; item
+## dipilih dengan jadual peratus yang sama dan masuk beg pembunuh.
+func _catat_drop_musuh(id_klien: int, musuh: Node) -> void:
+	if not is_instance_valid(musuh) or not _musuh_drop_terus(musuh):
+		return
+	if not (_benar(musuh.get("sedang_mati")) or _benar(musuh.get("is_dying"))):
+		return
+	if musuh.has_meta("drop_terus_dijadual"):
+		return
+	musuh.set_meta("drop_terus_dijadual", true)
+	var email := _email_klien(id_klien)
+	if email == "":
+		return
+	var drop: Dictionary = call("_pilih_drop_server", musuh)
+	if drop.is_empty():
+		return
+	var pos: Vector2 = (musuh as Node2D).global_position
+	_drop_musuh_tertunda.append({
+		"masa": 0.5, "klien": id_klien, "email": email,
+		"drop": drop, "pos": pos,
+		"id": int(musuh.get_meta("id_net", 0)),
+	})
+
+## Beri drop terus yang sudah tamat 0.5 s kepada pemilik yang membunuh mob.
+func _kemas_kini_drop_musuh(delta: float) -> void:
+	var i := _drop_musuh_tertunda.size() - 1
+	while i >= 0:
+		var e: Dictionary = _drop_musuh_tertunda[i]
+		e["masa"] = float(e["masa"]) - delta
+		if float(e["masa"]) > 0.0:
+			i -= 1
+			continue
+		_drop_musuh_tertunda.remove_at(i)
+		var email := str(e.get("email", ""))
+		var drop = e.get("drop", {})
+		if email == "" or typeof(drop) != TYPE_DICTIONARY:
+			i -= 1
+			continue
+		_inventori_tambah(email, drop, 1)
+		var id_klien := int(e.get("klien", 0))
+		if _klien.has(id_klien) and bool(_klien[id_klien].get("siap", false)):
+			_hantar_inventori(id_klien)
+			var pos: Vector2 = e.get("pos", Vector2.ZERO)
+			_hantar(id_klien, {
+				"type": "drop", "item": drop, "jumlah": 1,
+				"id": int(e.get("id", 0)), "x": pos.x, "y": pos.y,
+				"dari_mob": true,
+			})
+		i -= 1
+
+## Mob bukan ikan yang mula mati: siar kesan "musuh_mati" sekali supaya
+## klien lain memainkan animasi mati dan bunyi yang sama. Ikan Galaxy guna
+## kesan "ikan_mati_mula" yang berasingan.
+func _kemas_kini_musuh_mati() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	for nod in _dunia.find_children("*", "", true, false):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
+			continue
+		var jenis := _jenis_musuh(nod)
+		if jenis == "fish":
+			continue
+		if not (_benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying"))):
+			continue
+		if nod.has_meta("mati_event_dihantar"):
+			continue
+		nod.set_meta("mati_event_dihantar", true)
+		if not nod.has_meta("id_net"):
+			nod.set_meta("id_net", _id_musuh)
+			_id_musuh += 1
+		var pos: Vector2 = (nod as Node2D).global_position
+		var rot: float = (nod as Node2D).global_rotation
+		_siar_kesan({
+			"type": "kesan", "kesan": "musuh_mati",
+			"id": int(nod.get_meta("id_net")), "jenis": jenis,
+			"x": pos.x, "y": pos.y, "rot": rot,
+		})

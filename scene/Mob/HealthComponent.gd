@@ -46,12 +46,38 @@ func play_death_sequence() -> void:
 		
 	await get_tree().create_timer(0.5).timeout
 	
-	# Multiplayer: drop/mayat diurus server. Klien hanya buang visual.
-	if parent_fish != null and is_instance_valid(parent_fish) and not parent_fish.get_meta("dari_server", false):
+	# Multiplayer: drop diurus server (pemilik inventori). Klien cermin hanya
+	# buang visual; server tidak jalankan DropComponent tempatan.
+	if parent_fish != null and is_instance_valid(parent_fish) and not parent_fish.get_meta("dari_server", false) and not NetworkManager.mod_server:
 		if parent_fish.has_node("DropComponent"):
 			parent_fish.get_node("DropComponent").trigger_drop()
 		else:
 			print("Galaxy Fish Error: Node anak 'DropComponent' tidak dijumpai!")
 		
 	if parent_fish != null and is_instance_valid(parent_fish):
+		parent_fish.queue_free()
+
+
+## Animasi mati cermin klien (tanpa drop dan tanpa bunyi; bunyi letupan
+## disiarkan server melalui Sfx). Dipanggil oleh MultiplayerWorld.
+func mainkan_mati_klien() -> void:
+	if parent_fish == null or not is_instance_valid(parent_fish):
+		return
+	if parent_fish.is_dying:
+		return
+	parent_fish.is_dying = true
+	if parent_fish.has_node("DetectionArea"):
+		var area = parent_fish.get_node("DetectionArea")
+		if area.has_method("set_deferred"):
+			if "monitoring" in area: area.set_deferred("monitoring", false)
+			if "monitorable" in area: area.set_deferred("monitorable", false)
+	if parent_fish.sprite:
+		var tw = create_tween().set_loops(4)
+		tw.tween_property(parent_fish.sprite, "modulate", Color(5.0, 5.0, 5.0, 1.0), 0.05)
+		tw.tween_property(parent_fish.sprite, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.05)
+		var fade_tw = create_tween()
+		fade_tw.tween_property(parent_fish.sprite, "modulate:a", 0.0, 0.5)
+	await get_tree().create_timer(0.5).timeout
+	if parent_fish != null and is_instance_valid(parent_fish):
+		parent_fish.set_meta("mati_klien_selesai", true)
 		parent_fish.queue_free()
