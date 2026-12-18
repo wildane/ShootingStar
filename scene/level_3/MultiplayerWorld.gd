@@ -262,17 +262,13 @@ func _tetapkan_label_nama(id: String, nama_mentah: String) -> void:
 		lbl.text = nama
 		lbl.reset_size()
 
-## Pemain sedang berada dalam kapal (badannya disembunyikan oleh kapal) atau
-## sedang menaiki kapal: label nama tidak ditunjuk.
-func _pemain_kapal(pemain: Node2D) -> bool:
-	if pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false)):
-		return true
-	return not pemain.visible
-
+## Label nama kekal dipaparkan walaupun pemain sedang menaiki kapal atau
+## dalam state angkasa (badan pemain disembunyikan oleh kapal/state, tetapi
+## posisi pemain masih diikut dan nama mesti nampak untuk semua klien).
 ## Diri sendiri: nama daripada NetworkManager (nama yang dihantar masa join).
 func _kemas_kini_label_sendiri() -> void:
 	var pemain := _pemain_tempatan()
-	if pemain == null or not is_instance_valid(pemain) or _pemain_kapal(pemain):
+	if pemain == null or not is_instance_valid(pemain):
 		_buang_label_nama("")
 		return
 	_tetapkan_label_nama("", str(NetworkManager.get("nama")))
@@ -281,7 +277,7 @@ func _kemas_kini_label_sendiri() -> void:
 ## Label untuk satu pemain jauh.
 func _kemas_kini_label_jauh(id: String) -> void:
 	var nod = _pemain_jauh.get(id)
-	if nod == null or not is_instance_valid(nod) or _pemain_kapal(nod):
+	if nod == null or not is_instance_valid(nod):
 		_buang_label_nama(id)
 		return
 	_tetapkan_label_nama(id, str(_nama_pemain.get(id, "")))
