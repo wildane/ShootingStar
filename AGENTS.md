@@ -15,5 +15,5 @@
 - Ujian server guna port 8899 dan salinan JSON dalam `/tmp`. Jangan sentuh state hidup atau data sebenar server.
 - Multiplayer mesti tiru logik singleplayer bulat-bulat (collision, jarak, HP setiap ketukan, drop, masa, kesan). Jangan jalan pintas. Server authoritatif.
 - Jangan ubah logik singleplayer. Pengecualian: Storage multiplayer tak link ke perabot, pemain kena ambil manual ke bag dulu untuk craft.
-- Bot guna input pemain sebenar (WASD, klik), jangan set posisi atau teleport. Jangan ubah logik game, gate atau singleplayer, hanya `tests/bot_pemain_lombong.gd`. Logik bot yang dah berfungsi jangan dikacau. Ikut 3 meteor setiap lawatan, energy 50 ke bawah pergi charger hingga 100, energy 0 duduk sampai 30.
+- Bot guna input pemain sebenar (WASD, klik), jangan set posisi atau teleport. Jangan ubah logik game, gate atau singleplayer, hanya `tests/bot_main.gd`. Logik bot yang dah berfungsi jangan dikacau. Ikut 3 meteor setiap lawatan, energy 50 ke bawah pergi charger hingga 100, energy 0 duduk sampai 30.
 - Jangan tukar model chat kecuali Wildan minta.

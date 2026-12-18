@@ -5,7 +5,7 @@ extends Node
 ## 2) sedang melombong meteorit berjalan kaki (meteorit bercahaya api /
 ##    SparkVFX dan bergegar), kesan berhenti bila bot berhenti,
 ## 3) guna gate (KesanTeleport di dua hujung + pemain jauh melompat).
-## Jalankan bot dahulu di latar: res://tests/bot_pemain_lombong.tscn
+## Jalankan bot dahulu di latar: res://tests/bot_main.tscn
 ## Jalankan: godot --headless --path . res://tests/uji_pemerhati_bot.tscn -- --url=ws://127.0.0.1:8765
 
 const URL_LALAI := "ws://127.0.0.1:8765"
