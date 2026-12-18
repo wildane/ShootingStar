@@ -1078,15 +1078,36 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 	if sasaran.is_in_group("Mayat"):
 		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
 			return
-		if sasaran.has_method("harvest_untuk_kapal"):
-			sasaran.call("harvest_untuk_kapal")
-		elif sasaran.has_method("harvest"):
-			sasaran.call("harvest")
+		if not _ialah_mayat_server(sasaran) or not sasaran.has_method("harvest_server"):
+			return
+		# Sama seperti harvest pemain di server: guna harvest_server() supaya
+		# baki_harvest berkurang dan mayat dibuang (queue_free) bila baki 0.
+		# harvest_untuk_kapal()/harvest() keluar awal dalam mod_server, jadi
+		# tidak boleh dipanggil di server.
+		var baki_sebelum := 0
+		if sasaran.has_method("baki_harvest"):
+			baki_sebelum = int(sasaran.call("baki_harvest"))
+		if baki_sebelum <= 0:
+			return
+		var id_mayat := _pastikan_id_mayat(sasaran)
+		var sela := 1.0
+		if sasaran.get("sela_harvest") != null:
+			sela = maxf(float(sasaran.get("sela_harvest")), 0.1)
+		var pos_mayat := sasaran.global_position
 		var drop_mayat = call("_pilih_drop_server", sasaran)
-		_kapal_beri_drop(k, drop_mayat, sasaran.global_position, int(sasaran.get_meta("id_net", 0)))
+		# Bunyi "lombong"/"pecah" dimainkan klien melalui kesan mayat_harvest.
+		_dengan_bunyi_senyap(["lombong", "pecah"], func(): sasaran.call("harvest_server"))
+		var baki_baru := baki_sebelum - 1
+		if is_instance_valid(sasaran) and sasaran.has_method("baki_harvest"):
+			baki_baru = int(sasaran.call("baki_harvest"))
+		_kapal_beri_drop(k, drop_mayat, pos_mayat, id_mayat)
 		_kapal_kotor = true
-		_siar_kesan({"type": "kesan", "kesan": "kapal_lombong", "x": sasaran.global_position.x,
-			"y": sasaran.global_position.y, "kapal": int(k["id"])})
+		_siar_kesan({
+			"type": "kesan", "kesan": "mayat_harvest",
+			"id": id_mayat, "baki": baki_baru,
+			"x": pos_mayat.x, "y": pos_mayat.y,
+			"oleh": peng, "sela_harvest": sela,
+		})
 		return
 	if sasaran.is_in_group("enemy") or sasaran.is_in_group("Raider") or sasaran.is_in_group("Lebah"):
 		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
