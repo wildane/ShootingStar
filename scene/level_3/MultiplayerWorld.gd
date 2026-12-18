@@ -27,6 +27,7 @@ const JARAK_BERGERAK_JAUH := 1.2
 const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const KAPAL_KECIL_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
+const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
 const JARAK_HARVEST_MAYAT := 24.0
@@ -67,6 +68,7 @@ var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
 var _peluru_dron: Dictionary = {} # pid -> Node2D (peluru visual dikawal server)
 var _peluru_ship: Dictionary = {} # pid -> Node2D (peluru rail gun kapal dari server)
+var _peluru_turret: Dictionary = {} # pid -> Node2D (peluru visual turret dari server)
 var _sarang_server: Dictionary = {} # id_sarang_server -> SarangLebah tempatan (visual + state)
 var _sentuh_sarang: Dictionary = {} # id_sarang_server -> masa seterusnya boleh minta (saat)
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
@@ -1433,6 +1435,36 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "storage_hapus":
 		_main_kesan_storage_hapus(data)
 		return
+	if jenis == "turret_plan":
+		_main_kesan_turret_plan(data)
+		return
+	if jenis == "turret_plan_hapus":
+		_main_kesan_turret_plan_hapus(data)
+		return
+	if jenis == "turret_bina":
+		_main_kesan_turret_bina(data)
+		return
+	if jenis == "turret_hp":
+		_main_kesan_turret_hp(data)
+		return
+	if jenis == "turret_hapus":
+		_main_kesan_turret_hapus(data)
+		return
+	if jenis == "turret_state":
+		_main_kesan_turret_state(data)
+		return
+	if jenis == "turret_shot":
+		_main_kesan_turret_shot(data)
+		return
+	if jenis == "turret_peluru":
+		_main_kesan_turret_peluru(data)
+		return
+	if jenis == "turret_hit":
+		_main_kesan_turret_hit(data)
+		return
+	if jenis == "turret_luput":
+		_main_kesan_turret_luput(data)
+		return
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -2103,6 +2135,251 @@ func _main_kesan_inverter_hapus(data: Dictionary) -> void:
 					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), inv, 1)
 		inv.queue_free()
 		return
+
+## ---- Turret (server-authoritative) --------------------------------------
+func _main_kesan_turret_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			if _laluan_rancangan(r).contains("Turret"):
+				return
+	var preview_scene := load("res://scene/level_3/build_system/turret/TurretPreview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_turret_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if _laluan_rancangan(r).contains("Turret") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+
+func _main_kesan_turret_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D):
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			if _laluan_rancangan(r).contains("Turret"):
+				r.queue_free()
+	for s in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/turret/TurretActual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var turret := scene.instantiate() as Node2D
+	turret.set_meta("server_spawned", true)
+	induk.add_child(turret)
+	turret.global_position = pos
+	var hp_val := int(data.get("hp", 15))
+	if hp_val < 1:
+		hp_val = 15
+	var hp_maks := int(data.get("hp_maks", 15))
+	if hp_maks < hp_val:
+		hp_maks = hp_val
+	turret.set_meta("hp_serangan", hp_val)
+	turret.set_meta("hp_sasaran_maks", hp_maks)
+	if data.has("rot") and turret.get("sprite") is Node2D:
+		(turret.get("sprite") as Node2D).global_rotation = float(data.get("rot", 0.0))
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+	var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+	if bahan_script != null and turret.has_method("kos_bina"):
+		var kos := []
+		for d in turret.call("kos_bina"):
+			kos.append({
+				"id": str(d.get("id", "")),
+				"nama": str(d.get("nama", "")),
+				"ikon": d.get("ikon", null),
+				"diperlukan": int(d.get("diperlukan", 0)),
+			})
+		if kos.size() > 0:
+			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), turret, -1)
+	if hp_val < hp_maks:
+		_main_kesan_turret_hp({"x": pos.x, "y": pos.y, "hp": hp_val, "hp_maks": hp_maks})
+
+func _main_kesan_turret_hp(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var hp := int(data.get("hp", 15))
+	for s in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
+		s.set_meta("hp_serangan", hp)
+		var hpmax := int(data.get("hp_maks", s.get_meta("hp_sasaran_maks", 15)))
+		if hpmax < 1:
+			hpmax = 15
+		s.set_meta("hp_sasaran_maks", hpmax)
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
+		if s.has_method("_segarkan_repair"):
+			s.call("_segarkan_repair")
+		var bhp = load("res://scene/level_3/build_system/BarHpStruktur.gd")
+		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
+		if hp >= hpmax:
+			if bhp != null:
+				bhp.buang(s)
+			if ret != null:
+				ret.buang(s)
+		else:
+			if bhp != null and bhp.has_method("papar"):
+				bhp.papar(s, hp, hpmax)
+			var spr := s.get_node_or_null("Sprite2D") as Sprite2D
+			var saiz_retak := Vector2(24.0, 24.0)
+			if spr != null and spr.texture != null:
+				saiz_retak = spr.texture.get_size() * spr.scale.abs()
+			if ret != null and ret.has_method("papar"):
+				ret.papar(s, saiz_retak, 1.0 - float(hp) / float(hpmax))
+		return
+
+func _main_kesan_turret_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_perabot(s)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			if bahan_script != null and s.has_method("kos_bina"):
+				var kos := []
+				for d in s.call("kos_bina"):
+					kos.append({
+						"id": str(d.get("id", "")),
+						"nama": str(d.get("nama", "")),
+						"ikon": d.get("ikon", null),
+						"diperlukan": int(d.get("diperlukan", 0)),
+					})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
+
+func _main_kesan_turret_state(data: Dictionary) -> void:
+	var senarai = data.get("senarai", [])
+	if not (senarai is Array):
+		return
+	for st in senarai:
+		if typeof(st) != TYPE_DICTIONARY:
+			continue
+		var pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", 0.0)))
+		for s in get_tree().get_nodes_in_group("Turret"):
+			if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+				continue
+			if not bool(s.get_meta("server_spawned", false)):
+				continue
+			if (s as Node2D).global_position.distance_to(pos) > 8.0:
+				continue
+			if s.has_method("_pakai_keadaan_server"):
+				s.call("_pakai_keadaan_server", float(st.get("rot", 0.0)), bool(st.get("power", false)), bool(st.get("sasaran", false)))
+			break
+
+func _main_kesan_turret_shot(data: Dictionary) -> void:
+	var pid := int(data.get("pid", 0))
+	if pid <= 0:
+		return
+	if _peluru_turret.has(pid):
+		return
+	var peluru := TURRET_BULLET_SCENE.instantiate() as Node2D
+	if peluru == null:
+		return
+	peluru.set_physics_process(false)
+	peluru.set_process(false)
+	if peluru is Area2D:
+		(peluru as Area2D).monitoring = false
+		(peluru as Area2D).monitorable = false
+		(peluru as Area2D).collision_layer = 0
+		(peluru as Area2D).collision_mask = 0
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	peluru.global_rotation = float(data.get("rot", 0.0))
+	get_tree().current_scene.add_child(peluru)
+	peluru.global_position = pos
+	_peluru_turret[pid] = peluru
+	var tx := float(data.get("tx", pos.x))
+	var ty := float(data.get("ty", pos.y))
+	for s in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(s) or not (s is Node2D):
+			continue
+		if (s as Node2D).global_position.distance_to(Vector2(tx, ty)) <= 8.0:
+			if s.has_method("_kesan_tembakan"):
+				s.call("_kesan_tembakan")
+			break
+
+func _main_kesan_turret_peluru(data: Dictionary) -> void:
+	var pid := int(data.get("pid", 0))
+	var peluru = _peluru_turret.get(pid)
+	if peluru == null or not is_instance_valid(peluru):
+		return
+	var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	(peluru as Node2D).global_position = pos_baru
+	if data.has("rot"):
+		(peluru as Node2D).global_rotation = float(data.get("rot", 0.0))
+
+func _main_kesan_turret_hit(data: Dictionary) -> void:
+	_buang_peluru_turret(int(data.get("pid", 0)))
+	var id := int(data.get("musuh", 0))
+	if id <= 0:
+		return
+	var mob = _musuh.get(str(id))
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if mob != null and is_instance_valid(mob):
+		pos = (mob as Node2D).global_position
+		_kemas_kini_musuh(mob, int(data.get("hp", 0)))
+		if _musuh_sasaran.has(str(id)):
+			_musuh_sasaran[str(id)]["hp"] = int(data.get("hp", 0))
+		DamageNumber.tunjuk(mob, pos, float(data.get("damage", 0.0)))
+		var hp_maks := int(data.get("max_hp", 0))
+		if hp_maks > 0:
+			DamageNumber.tunjuk_hp(mob, int(data.get("hp", 0)), hp_maks)
+
+func _main_kesan_turret_luput(data: Dictionary) -> void:
+	_buang_peluru_turret(int(data.get("pid", 0)))
+
+func _buang_peluru_turret(pid: int) -> void:
+	if pid <= 0:
+		return
+	var peluru = _peluru_turret.get(pid)
+	if peluru != null and is_instance_valid(peluru):
+		peluru.queue_free()
+	_peluru_turret.erase(pid)
 
 ## Tembakan dron server (drone_shot): cipta peluru visual untuk semua klien.
 ## Posisi peluru kemudian dikemas kini oleh server melalui drone_peluru.
@@ -3024,6 +3301,9 @@ func _bersihkan_entiti_server_klien() -> void:
 	for pid in _peluru_ship.keys():
 		_buang_peluru_ship(int(pid))
 	_peluru_ship.clear()
+	for pid in _peluru_turret.keys():
+		_buang_peluru_turret(int(pid))
+	_peluru_turret.clear()
 	_sarang_server.clear()
 	_sentuh_sarang.clear()
 	for id in _pemain_jauh.keys():
@@ -3098,7 +3378,7 @@ func _bersihkan_state_server_klien() -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var laluan_r := _laluan_rancangan(r)
-		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage"):
+		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage") or laluan_r.contains("Turret"):
 			r.queue_free()
 	# Buang inverter/solar yang pernah dispawn oleh server (akan diganti oleh snapshot).
 	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
@@ -3138,12 +3418,20 @@ func _bersihkan_state_server_klien() -> void:
 			continue
 		if bool(st.get_meta("server_spawned", false)):
 			st.queue_free()
+	# Buang turret yang pernah dispawn oleh server (akan diganti oleh snapshot).
+	for tr in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(tr) or not (tr is Node2D):
+			continue
+		if bool(tr.get_meta("server_spawned", false)):
+			if pg != null:
+				pg.nyahdaftar_perabot(tr)
+			tr.queue_free()
 	# Buang plan charger/storage hijau yang mungkin tersangkut.
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var lr := _laluan_rancangan(r)
-		if lr.contains("ChargingStation") or lr.contains("Fabricator") or lr.contains("Storage"):
+		if lr.contains("ChargingStation") or lr.contains("Fabricator") or lr.contains("Storage") or lr.contains("Turret"):
 			r.queue_free()
 	# Reset registry kuasa supaya nod lama tidak dikira.
 	if pg != null and pg.has_method("reset"):
@@ -3247,6 +3535,18 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 				"hp": int(_st.get("hp", 2)),
 				"simpanan": _st.get("simpanan", []),
 			})
+	var plan_turret_arr = data.get("plan_turret", [])
+	if plan_turret_arr is Array:
+		for _pt in plan_turret_arr:
+			if typeof(_pt) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_turret_plan({"x": float(_pt.get("x", 0.0)), "y": float(_pt.get("y", 0.0))})
+	var turret_arr = data.get("turret", [])
+	if turret_arr is Array:
+		for _tr in turret_arr:
+			if typeof(_tr) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_turret_bina({"x": float(_tr.get("x", 0.0)), "y": float(_tr.get("y", 0.0)), "hp": int(_tr.get("hp", 15)), "hp_maks": 15})
 
 func _main_kesan_smelter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

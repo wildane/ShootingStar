@@ -60,6 +60,11 @@ var _masa_cari: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
 # Panel baiki di atas butang menu (kelihatan hanya bila turret rosak).
 var _panel_repair = null
+# Klien multiplayer: turret cermin, AI/tembakan dijalankan server sahaja.
+var _mp_klien: bool = false
+var _mp_rot_sasaran: float = 0.0
+var _mp_rot_ada: bool = false
+var _mp_ada_sasaran: bool = false
 
 func _ready() -> void:
 	add_to_group("Furniture")
@@ -88,11 +93,24 @@ func _ready() -> void:
 	_kemas_kini_label_status()
 	# Daftar dengan grid kuasa: Power Inverter yang menghidupkan turret.
 	PowerGridRef.daftar_perabot(self)
+	# Multiplayer klien: jangan jalankan AI/tembakan tempatan; state datang
+	# daripada server melalui snapshot/kesan turret_state.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		_mp_klien = true
+		set_physics_process(false)
+		sasaran = null
+
+func _process(delta: float) -> void:
+	if _mp_klien and sprite and _mp_rot_ada:
+		sprite.global_rotation = lerp_angle(
+			sprite.global_rotation, _mp_rot_sasaran, clampf(20.0 * delta, 0.0, 1.0))
 
 func _exit_tree() -> void:
 	PowerGridRef.nyahdaftar_perabot(self)
 
 func _physics_process(delta: float) -> void:
+	if _mp_klien:
+		return
 	if not has_power:
 		# Tiada kuasa: turret tidak menembak dan tiada sasaran dikunci.
 		sasaran = null
@@ -159,6 +177,15 @@ func _garis_tembakan_clear(musuh: Node2D) -> bool:
 func _tembak(musuh: Node2D) -> void:
 	if PELURU == null or not is_instance_valid(musuh):
 		return
+	# Multiplayer server: peluru disimulasikan server; klien menerima kesan
+	# turret_shot/peluru/hit melalui siaran server (bunyi tembakan sekali).
+	if NetworkManager.mod_server:
+		var srv := get_tree().get_first_node_in_group("ServerUtama")
+		if srv != null and srv.has_method("_turret_tembak"):
+			srv.call("_turret_tembak", self, musuh)
+			Sfx.mainkan_di("tembakan", global_position, -8.0)
+			_kesan_tembakan()
+			return
 	var peluru = PELURU.instantiate()
 	if peluru == null:
 		return
@@ -220,6 +247,30 @@ func _bina_panel_repair() -> void:
 func _segarkan_repair() -> void:
 	if is_instance_valid(_panel_repair):
 		_panel_repair.segarkan()
+
+# ---- State turret daripada server (klien multiplayer) ----
+func _pakai_keadaan_server(rot: float, kuasa: bool, ada_sasaran: bool) -> void:
+	if not _mp_klien:
+		return
+	_mp_rot_sasaran = rot
+	_mp_rot_ada = true
+	_mp_ada_sasaran = ada_sasaran
+	if has_power != kuasa:
+		has_power = kuasa
+		if not kuasa:
+			inverter_pembekal = null
+		_kemas_kini_warna_visual()
+	if label_status == null:
+		return
+	if not has_power:
+		label_status.text = "Power: OFF"
+		label_status.modulate = Color(1.0, 0.4, 0.4)
+	elif _mp_ada_sasaran:
+		label_status.text = "Target: locked"
+		label_status.modulate = Color(1.0, 0.55, 0.4)
+	else:
+		label_status.text = "Scanning for enemies"
+		label_status.modulate = Color(0.6, 0.8, 0.9)
 
 # ---- Sistem kuasa (dipanggil oleh PowerInverter) ----
 func set_power_status(status_elektrik: bool, pembekal: Node2D = null) -> void:
@@ -337,6 +388,12 @@ func _on_butang_demolish_pressed() -> void:
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Turret?", "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
+	# Multiplayer: hantar permintaan demolish ke server; server yang sahkan.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		NetworkManager.send({"type": "turret_demolish", "x": global_position.x, "y": global_position.y})
+		if menu_ui:
+			menu_ui.hide()
+		return
 	# Turret yang rosak dirobohkan tanpa pulangan bahan langsung.
 	if not REPAIR.rosak(self):
 		BahanBinaan.pulangkan(self)

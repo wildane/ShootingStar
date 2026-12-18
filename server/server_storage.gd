@@ -1,4 +1,4 @@
-extends "res://server/server_cas.gd"
+extends "res://server/server_turret.gd"
 
 ## Modul storage dikongsi server: simpan/muat, plan, bina, baiki, hancur, roboh dan aksi.
 

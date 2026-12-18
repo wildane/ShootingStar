@@ -66,6 +66,8 @@ func _ready() -> void:
 	_muat_kitchen_plan()
 	_muat_storage()
 	_muat_storage_plan()
+	_muat_turret()
+	_muat_turret_plan()
 	_muat_kapal()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
@@ -209,6 +211,7 @@ func _process(delta: float) -> void:
 	_tick_kitchen_pemain(delta)
 	_tick_drone_peluru(delta)
 	_tick_ship_peluru(delta)
+	_tick_turret(delta)
 	_masa_smelter += delta
 	if _smelter_kotor and _masa_smelter >= JARAK_SMELTER:
 		_masa_smelter = 0.0
@@ -514,6 +517,16 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_storage_demolish(id, data)
 		"storage_aksi":
 			_storage_aksi(id, data)
+		"turret_plan":
+			_turret_plan(id, data)
+		"turret_plan_hapus":
+			_turret_plan_hapus(id, data)
+		"turret_bina":
+			_turret_bina(id, data)
+		"turret_repair":
+			_turret_repair(id, data)
+		"turret_demolish":
+			_turret_demolish(id, data)
 		"charging_station_repair":
 			_charging_station_repair(id, data)
 		"charging_station_demolish":
@@ -574,6 +587,8 @@ func _exit_tree() -> void:
 	_simpan_kitchen_plan()
 	_simpan_storage()
 	_simpan_storage_plan()
+	_simpan_turret()
+	_simpan_turret_plan()
 	_simpan_kapal()
 	for id in _klien.keys():
 		var ws: WebSocketPeer = _klien[id]["ws"]
