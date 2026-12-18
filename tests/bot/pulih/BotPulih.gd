@@ -20,9 +20,19 @@ func perlu_pulih() -> bool:
 	_pulih_collision_pemain()
 	var nama: String = bot._nama_state()
 	var dalam_base := _dalam_kotak_base(bot._pemain.global_position)
+	# Jika state angkasa dan dekat gate, anggap bukan dalam base (zon peralihan).
+	if dalam_base and nama == "AngkasaState":
+		var gate := _cari_gate()
+		if gate != null:
+			var jarak_gate: float = bot._pemain.global_position.distance_to(gate.global_position)
+			if jarak_gate < 100.0:
+				dalam_base = false
 	# Kes salah: posisi dalam base tetapi state bukan BaseState/AstroBaseState.
+	# Jika tenaga kosong, jangan paksa pulih gate (tak boleh jalan). Serah ke energi.
 	if dalam_base and nama != "BaseState" and nama != "AstroBaseState":
-		return true
+		if bot.tenaga() > 0.0:
+			return true
+		return false
 	# Kes bot terlalu jauh dari gate di angkasa: perlu pemulihan navigasi.
 	# Jika tenaga kosong, biar state energi yang urus tunggu pulih dulu.
 	var gate := _cari_gate()
@@ -241,6 +251,10 @@ func _pastikan_di_julat_gate(sasaran: Vector2, label: String) -> bool:
 func pulih_state_base() -> bool:
 	if not perlu_pulih():
 		return false
+	# Jika tenaga kosong, jangan cuba gate; serah ke state energi.
+	if bot.tenaga() <= 0.0:
+		bot._log("Pulih: tenaga kosong; serah kepada state energi.")
+		return false
 	var gate := _cari_gate()
 	if gate == null or bot._pemain == null:
 		bot._log("Pulih: gate/pemain tiada; batal.")
@@ -264,25 +278,27 @@ func pulih_state_base() -> bool:
 			return false
 	bot._log("Pulih: kesan state salah (state=%s pos=(%.0f, %.0f) dalam base). Mula keluar-masuk gate." % [bot._nama_state(), pos.x, pos.y])
 
-	# Fasa 1: keluar ke angkasa dulu (klik gate dari sisi bawah/base).
-	# Sasaran dekat gate dari sisi base.
-	var titik_base: Vector2 = Vector2(141.0, 196.0)
-	if not _dalam_kotak_base(bot._pemain.global_position):
-		bot._log("Pulih: posisi sudah bukan dalam kotak base; batal pemulihan ini.")
-		return false
-	var sampai := await _pastikan_di_julat_gate(titik_base, "pulih keluar gate")
-	if not sampai:
-		bot._log("Pulih: gagal capai julat gate untuk keluar (pos=(%.0f, %.0f) state=%s)." % [bot._pemain.global_position.x, bot._pemain.global_position.y, bot._nama_state()])
-		return false
-	var klik1 := await _klik_gate()
-	await _tunggu(0.3)
-	var nama1: String = bot._nama_state()
-	bot._log("Pulih: selepas klik keluar klik=%s state=%s pos=(%.0f, %.0f)." % [str(klik1), nama1, bot._pemain.global_position.x, bot._pemain.global_position.y])
+	# Jika state sudah angkasa (bukan base), langkau Fasa 1 (keluar); terus masuk base.
+	var sudah_angkasa: bool = not bot._di_base()
+	if not sudah_angkasa:
+		# Fasa 1: keluar ke angkasa dulu (klik gate dari sisi bawah/base).
+		var titik_base: Vector2 = Vector2(141.0, 196.0)
+		if not _dalam_kotak_base(bot._pemain.global_position):
+			bot._log("Pulih: posisi sudah bukan dalam kotak base; batal pemulihan ini.")
+			return false
+		var sampai := await _pastikan_di_julat_gate(titik_base, "pulih keluar gate")
+		if not sampai:
+			bot._log("Pulih: gagal capai julat gate untuk keluar (pos=(%.0f, %.0f) state=%s)." % [bot._pemain.global_position.x, bot._pemain.global_position.y, bot._nama_state()])
+			return false
+		var klik1 := await _klik_gate()
+		await _tunggu(0.3)
+		var nama1: String = bot._nama_state()
+		bot._log("Pulih: selepas klik keluar klik=%s state=%s pos=(%.0f, %.0f)." % [str(klik1), nama1, bot._pemain.global_position.x, bot._pemain.global_position.y])
 
-	# Jika sudah jadi base (kes jarang), selesai.
-	if bot._di_base() and _dalam_kotak_base(bot._pemain.global_position):
-		bot._log("Pulih: state sudah Base selepas klik pertama.")
-		return true
+		# Jika sudah jadi base (kes jarang), selesai.
+		if bot._di_base() and _dalam_kotak_base(bot._pemain.global_position):
+			bot._log("Pulih: state sudah Base selepas klik pertama.")
+			return true
 
 	# Fasa 2: masuk semula ke base (klik gate dari sisi angkasa/atas).
 	var titik_angkasa: Vector2 = Vector2(141.0, 160.0)

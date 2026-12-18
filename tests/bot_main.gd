@@ -242,13 +242,16 @@ func _tick_bot() -> void:
 			_state_bot = "pilih"
 			_batal_state = false
 		return
-	# 2. Pulih state jika perlu.
-	if bot_pulih != null and bot_pulih.perlu_pulih():
+	# 2. Pulih state jika perlu, tetapi bukan bila tenaga kosong.
+	if bot_pulih != null and bot_pulih.perlu_pulih() and tenaga() > 0.0:
 		_state_bot = "pulih"
 		var done2: bool = await bot_pulih.tick_pulih()
 		if done2:
 			_state_bot = "pilih"
 		return
+	# Jika state masih pulih tetapi tenaga kosong, tukar ke pilih supaya energi diutamakan.
+	if _state_bot == "pulih" and tenaga() <= 0.0:
+		_state_bot = "pilih"
 	_batal_state = false
 	# 3. Pilih state baru jika perlu.
 	if _state_bot == "pilih" or _state_bot == "siap" or _state_bot == "respawn":
