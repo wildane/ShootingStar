@@ -20,7 +20,11 @@ func perlu_pulih() -> bool:
 	return false
 
 func _dalam_kotak_base(c: Vector2) -> bool:
-	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.KOTAK_BASE_MIN.y and c.y <= bot.KOTAK_BASE_MAKS.y
+	# "Dalam base" = di dalam dinding base DAN di sisi bawah gate.
+	# Y < GATE_POS.y ialah kawasan angkasa (di atas gate), bukan dalam base.
+	# Ini elak salah kesan bot di angkasa (contoh y=157) sebagai "dalam base".
+	var y_min_base: float = bot.GATE_POS.y
+	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= y_min_base and c.y <= bot.KOTAK_BASE_MAKS.y
 
 func _cari_gate() -> Node2D:
 	if bot._gate != null and is_instance_valid(bot._gate):

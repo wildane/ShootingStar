@@ -185,7 +185,9 @@ func tile_blocked_dynamic(t: Vector2i, size: int) -> bool:
 	return false
 
 func dalam_kotak_base(c: Vector2) -> bool:
-	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.KOTAK_BASE_MIN.y and c.y <= bot.KOTAK_BASE_MAKS.y
+	# Base sebenar ialah sisi bawah gate, bukan seluruh kotak lama.
+	# Kawasan y < GATE_POS.y ialah angkasa (di atas gate).
+	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.GATE_POS.y and c.y <= bot.KOTAK_BASE_MAKS.y
 
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	return c.x >= 128.0 and c.x <= 156.0 and c.y <= 200.0
@@ -196,7 +198,8 @@ func dekat_kotak_base(c: Vector2) -> bool:
 
 func di_base() -> bool:
 	# Modul pulih: anggap kawasan base dari posisi juga, supaya nav boleh jalan
-	# walaupun state salah (AngkasaState tetapi masih dalam kotak base).
+	# walaupun state salah. Tetapi hanya sisi bawah gate yang dikira base;
+	# kawasan y < GATE_POS.y ialah angkasa.
 	if bot._di_base():
 		return true
 	if bot._pemain != null and is_instance_valid(bot._pemain):
