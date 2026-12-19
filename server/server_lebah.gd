@@ -114,6 +114,100 @@ func _senarai_serangan() -> Dictionary:
 		"masa": float(StorThreat.masa_serang),
 	}
 
+## ---- Simpan / muat biome + habitat (threat dan raider) ------------------
+## State biome (Part 9) dan habitat (threat/raider wave) disimpan berasingan
+## daripada fail modul lain supaya server pulih sepenuhnya selepas restart.
+const FAIL_BIOME := "user://biome_server.json"
+const FAIL_HABITAT := "user://habitat_server.json"
+const SELANG_SIMPAN_HABITAT := 1.0
+var _masa_simpan_habitat := 0.0
+
+func _biome_server_nod() -> Node:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return null
+	for n in _dunia.get_tree().get_nodes_in_group("BiomeLebah"):
+		if is_instance_valid(n) and _dunia.is_ancestor_of(n):
+			return n
+	return null
+
+func _serangan_server_nod() -> Node:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return null
+	return _dunia.get_node_or_null("SeranganBalas")
+
+func _muat_biome() -> void:
+	var biome := _biome_server_nod()
+	if biome == null or not biome.has_method("pakai_data_simpan_server"):
+		return
+	if not FileAccess.file_exists(FAIL_BIOME):
+		return
+	var f := FileAccess.open(FAIL_BIOME, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	biome.call("pakai_data_simpan_server", data)
+	print("[Server] Biome lebah dimuatkan dari simpanan")
+
+func _simpan_biome() -> void:
+	var biome := _biome_server_nod()
+	if biome == null or not biome.has_method("data_simpan_server"):
+		return
+	var data = biome.call("data_simpan_server")
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var f := FileAccess.open(FAIL_BIOME, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+func _muat_habitat() -> void:
+	StorThreat.muat()
+	if FileAccess.file_exists(FAIL_HABITAT):
+		var f := FileAccess.open(FAIL_HABITAT, FileAccess.READ)
+		if f != null:
+			var data = JSON.parse_string(f.get_as_text())
+			f.close()
+			if typeof(data) == TYPE_DICTIONARY:
+				var threat = data.get("threat", null)
+				if typeof(threat) == TYPE_DICTIONARY:
+					StorThreat.pakai_data_simpanan(threat)
+				var serangan := _serangan_server_nod()
+				var raider = data.get("raider", null)
+				if serangan != null and serangan.has_method("muat_data_save") and typeof(raider) == TYPE_DICTIONARY:
+					serangan.call("muat_data_save", raider)
+				print("[Server] Habitat dimuatkan (threat %d%%, masa %.1f)" % [StorThreat.peratus(), StorThreat.masa_serang])
+				return
+	print("[Server] Habitat dimulakan (threat %d%%, masa %.1f)" % [StorThreat.peratus(), StorThreat.masa_serang])
+
+func _simpan_habitat() -> void:
+	var serangan := _serangan_server_nod()
+	var raider_data: Dictionary = {}
+	if serangan != null and serangan.has_method("dapatkan_data_save"):
+		var d = serangan.call("dapatkan_data_save")
+		if typeof(d) == TYPE_DICTIONARY:
+			raider_data = d
+	var data := {
+		"threat": StorThreat.data_simpanan(),
+		"raider": raider_data,
+	}
+	var f := FileAccess.open(FAIL_HABITAT, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	StorThreat.simpan()
+
+func _tick_habitat(delta: float) -> void:
+	_masa_simpan_habitat += delta
+	if _masa_simpan_habitat >= SELANG_SIMPAN_HABITAT:
+		_masa_simpan_habitat = 0.0
+		_simpan_biome()
+		_simpan_habitat()
+
 func _cari_sarang_server(id_sarang: int) -> Node2D:
 	if _dunia == null or not is_instance_valid(_dunia) or id_sarang <= 0:
 		return null

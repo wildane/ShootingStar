@@ -91,6 +91,8 @@ func _ready() -> void:
 	_muat_factory()
 	_muat_factory_plan()
 	_muat_kapal()
+	_muat_biome()
+	_muat_habitat()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
@@ -309,6 +311,7 @@ func _process(delta: float) -> void:
 	_tick_turret(delta)
 	_tick_research(delta)
 	_tick_factory(delta)
+	_tick_habitat(delta)
 	_masa_smelter += delta
 	if _smelter_kotor and _masa_smelter >= JARAK_SMELTER:
 		_masa_smelter = 0.0
@@ -755,10 +758,22 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 func _exit_tree() -> void:
 	for id in _klien.keys():
 		_simpan_lokasi_klien(id)
+		_simpan_vital_klien(id)
 	_simpan_lokasi()
+	_simpan_vital()
 	_simpan_inventori()
 	_simpan_smelter()
+	_simpan_smelter_pemain()
+	_simpan_smelter_plan()
 	_simpan_grid()
+	_simpan_inverter()
+	_simpan_plan()
+	_simpan_solar()
+	_simpan_solar_plan()
+	_simpan_charging_station()
+	_simpan_charging_station_plan()
+	_simpan_fabricator_pemain()
+	_simpan_fabricator_plan()
 	_simpan_kitchen_pemain()
 	_simpan_kitchen_plan()
 	_simpan_storage()
@@ -770,6 +785,8 @@ func _exit_tree() -> void:
 	_simpan_factory()
 	_simpan_factory_plan()
 	_simpan_kapal()
+	_simpan_biome()
+	_simpan_habitat()
 	for id in _klien.keys():
 		var klien: Dictionary = _klien[id]
 		if str(klien.get("jenis_sambungan", "ws")) != "enet":

@@ -640,6 +640,137 @@ func bilangan_hidup() -> int:
 	return bil
 
 
+# ---- simpan / muat server (multiplayer) --------------------------------
+# Singleplayer tidak memanggil kaedah ini; SaveManager simpan state sendiri.
+# Server guna snapshot yang sama supaya madu, kemarahan, ratu, sarang habis,
+# timer respawn dan slot lebah (hidup/mati) pulih selepas server mula semula.
+func data_simpan_server() -> Dictionary:
+	var koloni: Array = []
+	for k in _koloni:
+		var sarang = k.get("sarang")
+		if not _sah(sarang):
+			continue
+		var ratu_scene: PackedScene = k.get("ratu")
+		var slot_simpan: Array = []
+		for data in k.get("slot", []):
+			if typeof(data) != TYPE_DICTIONARY:
+				continue
+			var jenis := "pekerja"
+			if data.get("scene") == ratu_scene:
+				jenis = "ratu"
+			elif bool(data.get("besar", false)):
+				jenis = "pengawal"
+			var pos: Vector2 = data.get("posisi", Vector2.ZERO)
+			slot_simpan.append({
+				"jenis": jenis,
+				"hidup": bool(data.get("hidup", false)),
+				"baki": maxf(float(data.get("baki", 0.0)), 0.0),
+				"x": pos.x,
+				"y": pos.y,
+			})
+		koloni.append({
+			"nama": str(k.get("nama", "")),
+			"kosong": bool(k.get("kosong", false)),
+			"masa_semua": maxf(float(k.get("masa_semua", 0.0)), 0.0),
+			"madu": int(sarang.get("madu")),
+			"marah": maxf(float(sarang.get("marah")), 0.0),
+			"ratu_keluar": bool(sarang.get("ratu_keluar")),
+			"habis": bool(sarang.get("habis")),
+			"pasif": bool(sarang.get("pasif")),
+			"masa_respawn": maxf(float(sarang.get("masa_respawn")), 0.0),
+			"slot": slot_simpan,
+		})
+	return {"koloni": koloni}
+
+
+func pakai_data_simpan_server(data: Dictionary) -> void:
+	if _klien_mp():
+		return
+	var senarai = data.get("koloni", [])
+	if typeof(senarai) != TYPE_ARRAY:
+		return
+	# Buang semua lebah binaan awal sekali sahaja sebelum pulihkan slot simpanan.
+	# Nod lama mesti dikeluarkan serta-merta dari pokok supaya snapshot tidak
+	# mengira lebah pendua semasa bingkai muat ini.
+	var ada_slot := false
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and typeof(e.get("slot", null)) == TYPE_ARRAY \
+				and not (e.get("slot", []) as Array).is_empty():
+			ada_slot = true
+			break
+	if ada_slot and is_inside_tree():
+		for l in get_tree().get_nodes_in_group("Lebah"):
+			if not is_instance_valid(l) or not is_ancestor_of(l):
+				continue
+			var ibu_l = l.get_parent()
+			if ibu_l != null:
+				ibu_l.remove_child(l)
+			# free() serta-merta membatalkan call_deferred(_cari_sarang) lebah
+			# binaan awal supaya tiada ralat get_tree() semasa muat simpanan.
+			l.free()
+	for e in senarai:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var nama := str(e.get("nama", ""))
+		var ki := -1
+		for i in _koloni.size():
+			if str(_koloni[i].get("nama", "")) == nama:
+				ki = i
+				break
+		if ki < 0:
+			continue
+		var k: Dictionary = _koloni[ki]
+		var sarang = k.get("sarang")
+		if not _sah(sarang):
+			continue
+		var slot_mentah = e.get("slot", [])
+		if typeof(slot_mentah) == TYPE_ARRAY and not (slot_mentah as Array).is_empty():
+			var slot_baru: Array = []
+			for s in slot_mentah:
+				if typeof(s) != TYPE_DICTIONARY:
+					continue
+				var jenis := str(s.get("jenis", "pekerja"))
+				var scene: PackedScene = null
+				var besar := false
+				if jenis == "ratu":
+					scene = k.get("ratu")
+					besar = true
+				elif jenis == "pengawal":
+					scene = k.get("pengawal")
+					besar = true
+				else:
+					jenis = "pekerja"
+					scene = k.get("pekerja")
+				if scene == null:
+					continue
+				slot_baru.append({
+					"scene": scene,
+					"besar": besar,
+					"hidup": bool(s.get("hidup", false)),
+					"baki": maxf(float(s.get("baki", 0.0)), 0.0),
+					"posisi": Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))),
+				})
+			if not slot_baru.is_empty():
+				k["slot"] = slot_baru
+				for i in slot_baru.size():
+					if bool(slot_baru[i]["hidup"]):
+						_lahir(ki, i)
+		k["kosong"] = bool(e.get("kosong", false))
+		k["masa_semua"] = maxf(float(e.get("masa_semua", 0.0)), 0.0)
+		var madu_maks := int(sarang.get("madu_maks"))
+		if madu_maks <= 0:
+			madu_maks = 14
+		sarang.set("madu", clampi(int(e.get("madu", 0)), 0, madu_maks))
+		sarang.set("habis", bool(e.get("habis", false)))
+		sarang.set("ratu_keluar", bool(e.get("ratu_keluar", false)))
+		sarang.set("pasif", bool(e.get("pasif", false)))
+		sarang.set("marah", maxf(float(e.get("marah", 0.0)), 0.0))
+		if sarang.get("sprite") != null and bool(sarang.get("habis")):
+			(sarang.get("sprite") as CanvasItem).modulate = Color(0.62, 0.56, 0.5, 1.0)
+		if sarang.has_method("paparkan_pemasa"):
+			sarang.call("paparkan_pemasa", maxf(float(e.get("masa_respawn", 0.0)), 0.0))
+
+
 func _bilangan_koloni(ki: int) -> int:
 	var bil: int = 0
 	for data in _koloni[ki]["slot"]:
