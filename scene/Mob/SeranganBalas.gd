@@ -41,7 +41,9 @@ func _mp_klien() -> bool:
 
 func _mp_server() -> bool:
 	var net = get_node_or_null("/root/NetworkManager")
-	return net != null and bool(net.get("aktif")) and bool(net.get("mod_server"))
+	if net == null:
+		return false
+	return bool(net.get("mod_server"))
 
 
 func _ready() -> void:

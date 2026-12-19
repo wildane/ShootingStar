@@ -472,13 +472,18 @@ func _mati() -> void:
 	# penyerang untuk serangan balas ke pangkalan pemain. Penyerang yang
 	# dihantar oleh sistem tidak dikira semula.
 	if not mod_penyerang:
-		# Kiraan disimpan pada stor static, jadi menu threat tetap berubah
-		# walaupun autoload SeranganBalas belum siap.
-		StorThreat.daftar_bunuh()
-		print("HuskLurker: lapor bunuh, jumlah husk=", StorThreat.bunuh)
-		var serangan := get_node_or_null("/root/SeranganBalas")
-		if serangan != null and serangan.has_method("daftar_bunuh_husk"):
-			serangan.daftar_bunuh_husk(global_position)
+		# Dalam MP server, threat/raider dikendalikan berasingan; jangan tambah
+		# threat atau cetus raider bila husk dibunuh.
+		var net = get_node_or_null("/root/NetworkManager")
+		var mp_server = net != null and bool(net.get("mod_server"))
+		if not mp_server:
+			# Kiraan disimpan pada stor static, jadi menu threat tetap berubah
+			# walaupun autoload SeranganBalas belum siap.
+			StorThreat.daftar_bunuh()
+			print("HuskLurker: lapor bunuh, jumlah husk=", StorThreat.bunuh)
+			var serangan := get_node_or_null("/root/SeranganBalas")
+			if serangan != null and serangan.has_method("daftar_bunuh_husk"):
+				serangan.daftar_bunuh_husk(global_position)
 	set_deferred("collision_layer", 0)
 	set_deferred("collision_mask", 0)
 	_set_penghalang_aktif(false)
