@@ -11,24 +11,7 @@ func _ready():
 	visibility_changed.connect(_on_visibility_changed)
 
 func _on_visibility_changed():
-	var canvas = get_parent()
-	if canvas == null:
-		return
-	var sembunyi = self.visible
-	for nod in canvas.get_children():
-		if nod == self:
-			continue
-		if nod is CanvasItem:
-			nod.visible = not sembunyi
-	var root = get_tree().current_scene
-	if root != null:
-		var ikon = root.get_node_or_null("IkonTembak")
-		if ikon != null:
-			ikon.visible = not sembunyi
-		# MapOverlay (peta) kalau wujud
-		var peta = root.get("peta")
-		if peta != null and peta is CanvasItem:
-			peta.visible = not sembunyi
+	_sembunyi_hud(self.visible)
 
 	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 	_panel = skrip_panel.new()
@@ -38,11 +21,30 @@ func _on_visibility_changed():
 		_panel.ditutup.connect(func(): self.visible = false)
 
 func show_inventory():
+	_sembunyi_hud(true)
 	self.visible = true
 	if _panel != null:
 		_panel.visible = true
 		if _panel.has_method("show_inventory"):
 			_panel.show_inventory()
+
+func _sembunyi_hud(sembunyi: bool) -> void:
+	var canvas = get_parent()
+	if canvas != null:
+		for nod in canvas.get_children():
+			if nod == self:
+				continue
+			if nod is CanvasItem:
+				nod.visible = not sembunyi
+	var root = get_tree().current_scene
+	if root != null:
+		var ikon = root.get_node_or_null("IkonTembak")
+		if ikon != null and ikon is CanvasItem:
+			ikon.visible = not sembunyi
+		if root.has_method("get"):
+			var peta = root.get("peta")
+			if peta != null and peta is CanvasItem:
+				peta.visible = not sembunyi
 
 func _kosongkan_info():
 	if _panel != null and _panel.has_method("_kosongkan_keterangan"):

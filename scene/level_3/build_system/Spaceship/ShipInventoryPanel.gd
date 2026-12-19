@@ -1122,7 +1122,7 @@ func _bina_ui_pemain() -> void:
 
 	var ikon_base := TextureRect.new()
 	ikon_base.name = "BaseState"
-	ikon_base.texture = _tekstr_base_state()
+	ikon_base.texture = load("res://scene/astro/base_state_player.png")
 	ikon_base.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ikon_base.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
