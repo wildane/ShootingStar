@@ -421,7 +421,7 @@ func _ready() -> void:
 
 	_bina_butang_sisi()
 	_bina_panel_inventori()
- 	_segarkan_butang()
+	_segarkan_butang()
 
 ## PNG kapal ini. Kapal jenis lain menukar kaedah ini kepada PNG sendiri.
 func _tekstur_kapal() -> Texture2D:
