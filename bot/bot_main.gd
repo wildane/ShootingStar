@@ -118,6 +118,8 @@ var _guard_sekat: Dictionary = {}
 var _guard_paksa_pulih := false
 ## Pemboleh ubah anti-loop kemajuan bersih (generik).
 var _guard_pos_awal := Vector2.ZERO
+## Modul storage dimatikan sementara untuk ujian (fail modul kekal).
+var _storage_aktif := false
 var _guard_pos_sebelum := Vector2.ZERO
 var _guard_jarak_laluan := 0.0
 var _guard_masa_tetingkap := 0
@@ -443,7 +445,7 @@ func _tick_bot() -> void:
 		_:
 			var r3: String = await bot_mine.tick()
 			_guard_lapor("mine", r3)
-			if r3 == "jalan" and not _di_base() and bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
+			if _storage_aktif and r3 == "jalan" and not _di_base() and bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
 				_state_bot = "storage"
 				_reset_fasa_state("storage")
 			elif r3 == "siap" or r3 == "perlu_energi" or r3 == "tenaga_habis" or r3 == "tenaga_rendah" or r3 == "bahan_cukup" or r3 == "mine_selesai" or r3 == "gagal_keluar_gate":
@@ -464,7 +466,7 @@ func _pilih_state() -> String:
 			if boleh > 0 and not smelter_sedang():
 				_log("Pilih craft: output=%d/%d besi=%d ais=%d boleh=%d smelter_sedang=%s pos=(%.0f,%.0f)" % [output, SASARAN_STEEL, besi, ais, boleh, str(smelter_sedang()), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
 				return "craft"
-	if bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
+	if _storage_aktif and bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
 		_log("Pilih storage: storage asteroid perlu top-up")
 		return "storage"
 	if not _guard_state_disekat("mine"):
