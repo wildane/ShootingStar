@@ -446,7 +446,7 @@ func _tick_bot() -> void:
 			if r3 == "jalan" and not _di_base() and bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
 				_state_bot = "storage"
 				_reset_fasa_state("storage")
-			elif r3 == "siap" or r3 == "perlu_energi" or r3 == "tenaga_habis" or r3 == "tenaga_rendah" or r3 == "bahan_cukup" or r3 == "mine_selesai" or r3 == "gagal_keluar_gate" or r3 == "masih_base":
+			elif r3 == "siap" or r3 == "perlu_energi" or r3 == "tenaga_habis" or r3 == "tenaga_rendah" or r3 == "bahan_cukup" or r3 == "mine_selesai" or r3 == "gagal_keluar_gate":
 				_state_bot = "pilih"
 
 func _pilih_state() -> String:

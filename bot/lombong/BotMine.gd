@@ -23,9 +23,6 @@ func _init(b: Node) -> void:
 func jalankan_state() -> String:
 	if bot._pemain == null:
 		return "tiada_pemain"
-	# Jika state salah tetapi posisi sebenar dalam base, jangan lombong; serah ke pulih.
-	if bot.bot_nav_lombong != null and bot.bot_nav_lombong.dalam_kotak_base(bot._pemain.global_position) and not bot._di_base():
-		return "masih_base"
 	if bot._di_base():
 		if bot.tenaga() <= 0.0:
 			return "tenaga_habis"
@@ -255,9 +252,6 @@ func reset_fasa() -> void:
 func tick() -> String:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return "tiada_pemain"
-	# Jika state salah tetapi posisi sebenar dalam base, jangan lombong; serah ke pulih.
-	if bot.bot_nav_lombong != null and bot.bot_nav_lombong.dalam_kotak_base(bot._pemain.global_position) and not bot._di_base():
-		return "masih_base"
 	# Jika dalam base, keluar gate dulu.
 	if bot._di_base():
 		if bot.tenaga() <= 0.0:
@@ -383,7 +377,6 @@ func tick() -> String:
 				_sasaran_kunci_id = ""
 				_fasa = "mine_loop"
 				_sasaran_met = ""
-				return "gagal_laluan"
 			return "jalan"
 	if _fasa == "mine_wait":
 		var met2 := meteorit(_sasaran_met)

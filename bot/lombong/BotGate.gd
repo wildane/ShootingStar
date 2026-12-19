@@ -131,13 +131,8 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 4.0
 
 func _cari_pintu_base() -> Dictionary:
-	# Utamakan pintu server sebenar (node group Pintu) supaya waypoint tidak
-	# guna tile BuildGrid yang salah/jauh dari pintu base sebenar.
-	if bot._gate == null or not is_instance_valid(bot._gate):
-		cari_gate()
-	if bot._gate is Node2D and is_instance_valid(bot._gate):
-		return {"ada": true, "pusat": (bot._gate as Node2D).global_position}
-	# Fallback: cari tile pintu BuildGrid (jenis 2) yang paling dekat.
+	# Cari tile pintu BuildGrid (jenis 2) yang paling dekat dengan laluan base utama.
+	# Jika tiada, guna kedudukan pintu tetap di tengah dinding atas base.
 	var bg: Node2D = null
 	if bot._level != null and is_instance_valid(bot._level):
 		bg = bot._level.get_node_or_null("BuildGrid") as Node2D
