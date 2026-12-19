@@ -318,6 +318,9 @@ var _sedang_board: bool = false
 # Elak proses input pandu berganda antara _input dan _unhandled_input (web/Safari).
 var _input_pandu_sudah: bool = false
 var _input_pandu_bingkai: int = -1
+# Diagnostik on-skrin untuk web/Safari (tanpa console).
+var _debug_label: Label = null
+var _debug_lines: Array[String] = []
 
 ## Ikon butang Board TIDAK ditetapkan: ia diambil daripada sprite kapal itu
 ## sendiri (_tekstur_board), jadi kapal jenis lain terus guna PNG-nya.
@@ -422,6 +425,8 @@ func _ready() -> void:
 	_bina_butang_sisi()
 	_bina_panel_inventori()
 	_segarkan_butang()
+	if not get_meta("dari_server", false):
+		_sedia_debug_kapal()
 
 ## PNG kapal ini. Kapal jenis lain menukar kaedah ini kepada PNG sendiri.
 func _tekstur_kapal() -> Texture2D:
@@ -911,25 +916,61 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 # tempat yang ditekan". Butang UI diutamakan: klik pada butang/panel tidak
 # sampai ke sini.
 func _tekan_butang_tepi_kapal(event: InputEvent) -> bool:
+	# Heretan jari (drag) tidak boleh disekat oleh butang sisi: ia adalah
+	# arahan gerak kapal, bukan ketukan butang. Sekat hanya ketukan tekan.
+	if event is InputEventScreenDrag:
+		return false
 	var pos := Vector2.INF
 	if event is InputEventMouseButton:
 		pos = event.position
 	elif event is InputEventScreenTouch:
 		pos = event.position
-	elif event is InputEventScreenDrag:
-		pos = event.position
 	if pos == Vector2.INF:
 		return false
-	for b in [_butang_board, _butang_railgun, _butang_inventori]:
+	for b in [_butang_board, _butang_railgun, _butang_inventori, _butang_scrap]:
 		if b != null and is_instance_valid(b) and b.visible and not b.disabled:
 			if b.get_global_rect().has_point(pos):
 				return true
 	return false
 
+## Sedia label diagnostik kecil di skrin (web/Safari).
+func _sedia_debug_kapal() -> void:
+	var lapis := CanvasLayer.new()
+	lapis.name = "DebugKapal"
+	lapis.layer = 120
+	add_child(lapis)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.offset_left = 6.0
+	panel.offset_top = 6.0
+	panel.offset_right = 420.0
+	panel.offset_bottom = 170.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lapis.add_child(panel)
+	_debug_label = Label.new()
+	_debug_label.text = "[KAPAL] menunggu..."
+	_debug_label.add_theme_font_size_override("font_size", 11)
+	_debug_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_debug_label)
+
+## Hantar satu baris diagnostik ke console, skrin dan server.
+func _diag(msg: String) -> void:
+	print(msg)
+	_debug_lines.append(msg)
+	if _debug_lines.size() > 10:
+		_debug_lines.pop_front()
+	if _debug_label != null and is_instance_valid(_debug_label):
+		_debug_label.text = "\n".join(_debug_lines)
+	if NetworkManager != null and bool(NetworkManager.aktif) and bool(NetworkManager.is_ready):
+		NetworkManager.send({"type": "kapal_log", "msg": msg, "uid": str(NetworkManager.user_id)})
+
 func _input(event: InputEvent) -> void:
 	if _dipandu:
 		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventScreenDrag:
-			print("[KAPAL] INPUT name=", name, " ev=", event.get_class(), " pressed=", (event.pressed if ("pressed" in event) else "-"))
+			var hovered := get_viewport().gui_get_hovered_control()
+			var hovered_name := "" if hovered == null else str(hovered.name)
+			_diag("[KAPAL] INPUT name=%s ev=%s pressed=%s canceled=%s tepi=%s cubit=%s joy=%d arah=%s touches=%d hovered=%s" % [name, event.get_class(), (event.pressed if ("pressed" in event) else "-"), (event.canceled if ("canceled" in event) else "-"), str(_tekan_butang_tepi_kapal(event)), str(_cubit_zoom_aktif()), _joystick_id, str(_joystick_arah), _touches.size(), hovered_name])
 		# Web/Safari: sesetengah event sentuh tidak sampai ke _unhandled_input.
 		# Proses di sini juga, tetapi jangan ganggu butang sisi kapal.
 		if not _tekan_butang_tepi_kapal(event):
@@ -1425,6 +1466,9 @@ func _naik() -> void:
 	set_physics_process(true)
 	set_process_input(true)
 	set_process_unhandled_input(true)
+	var kamera_naik := _pemain.get_node_or_null("Camera2D") if _pemain != null and is_instance_valid(_pemain) else null
+	if kamera_naik != null and kamera_naik.has_method("_kosongkan_sentuhan"):
+		kamera_naik.call("_kosongkan_sentuhan")
 
 func _keluar() -> void:
 	if _kapal_mp_server():
@@ -1800,7 +1844,7 @@ func _masuk_kapal_server() -> void:
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	_set_dron_dalam_kapal(true)
 	_dipandu = true
-	print("[KAPAL] MASUK name=", name, " user=", NetworkManager.user_id)
+	_diag("[KAPAL] MASUK name=%s user=%s" % [name, str(NetworkManager.user_id)])
 	_sedang_board = false
 	_set_fizik_pemain(false)
 	if not pemain.is_in_group("DalamKapal"):
@@ -1822,6 +1866,9 @@ func _masuk_kapal_server() -> void:
 	set_physics_process(true)
 	set_process_input(true)
 	set_process_unhandled_input(true)
+	var kamera_masuk := _pemain.get_node_or_null("Camera2D") if _pemain != null and is_instance_valid(_pemain) else null
+	if kamera_masuk != null and kamera_masuk.has_method("_kosongkan_sentuhan"):
+		kamera_masuk.call("_kosongkan_sentuhan")
 	_segarkan_butang()
 	# Animasi teleport gate: hilang di tempat asal, muncul di kapal.
 	_main_kesan_gate_kapal(pos_asal, false)
@@ -1918,7 +1965,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var saya_srv := str(NetworkManager.user_id)
 	var sendiri_dipandu := peng_srv != "" and peng_srv == saya_srv
 	if peng_srv != "":
-		print("[KAPAL] PAKAI name=", name, " peng=", peng_srv, " saya=", saya_srv, " dipandu_lama=", _dipandu, " sendiri=", sendiri_dipandu)
+		_diag("[KAPAL] PAKAI name=%s peng=%s saya=%s dipandu_lama=%s sendiri=%s" % [name, peng_srv, saya_srv, str(_dipandu), str(sendiri_dipandu)])
 	if sendiri_dipandu:
 		# Klien pemandu ialah autoritatif untuk posisi/putaran kapal sendiri.
 		_buf_snapshot_kapal.clear()
@@ -2101,6 +2148,10 @@ func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 ## Kamera sedang mencubit dua jari untuk zoom? Zoom hanya ubah kamera, jadi
 ## kapal tidak bergerak dan pemain tidak bergerak semasa zoom in / zoom out.
 func _cubit_zoom_aktif() -> bool:
+	# Gerakan kapal dengan satu jari tidak boleh tersekat oleh keadaan kamera;
+	# hanya bila benar-benar ada >=2 jari pada skrin.
+	if _touches.size() < 2:
+		return false
 	if _pemain == null or not is_instance_valid(_pemain):
 		return false
 	var kamera = _pemain.get_node_or_null("Camera2D")
