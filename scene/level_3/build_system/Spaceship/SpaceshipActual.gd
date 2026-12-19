@@ -383,6 +383,7 @@ var _label_tenaga: Label = null
 
 # Keadaan kawalan sentuh, sama seperti AstroBaseState.
 var _touches: Dictionary = {}
+var _touch_pernah: bool = false
 var _joystick_id: int = -1
 var _joystick_pusat: Vector2 = Vector2.ZERO
 var _joystick_arah: Vector2 = Vector2.ZERO
@@ -967,6 +968,14 @@ func _diag(msg: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if _dipandu:
+		# Web/Safari: sentuhan sebenar (touch) diutamakan. Bila pernah nampak
+		# sentuhan sebenar, abaikan event tetikus tiruan yang dijana pelayar
+		# (emulate_mouse_from_touch) supaya ia tidak dicampur sebagai "jari"
+		# tambahan dalam _touches (yang menyebabkan touches=2 palsu).
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			_touch_pernah = true
+		elif (event is InputEventMouseButton or event is InputEventMouseMotion) and _touch_pernah:
+			return
 		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventScreenDrag:
 			var hovered := get_viewport().gui_get_hovered_control()
 			var hovered_name := "" if hovered == null else str(hovered.name)
@@ -2048,6 +2057,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 # ----------------------------------------------------------
 func _kosongkan_sentuhan() -> void:
 	_touches.clear()
+	_touch_pernah = false
 	_joystick_id = -1
 	_joystick_pusat = Vector2.ZERO
 	_joystick_arah = Vector2.ZERO
@@ -2080,6 +2090,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	_proses_touch_pandu(event)
 
 func _proses_touch_pandu(event: InputEvent) -> void:
+	# Abaikan tetikus tiruan pada peranti sentuh (web) supaya _touches tidak
+	# mengandungi indeks palsu yang menyebabkan touches=2.
+	if _touch_pernah and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return
 	if _tekan_butang_tepi_kapal(event):
 		return
 	# Semasa mencubit dua jari untuk zoom, kapal tidak menerima kawalan:
