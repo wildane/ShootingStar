@@ -317,6 +317,12 @@ func _storage_hapus_state(pos: Vector2) -> void:
 
 func _storage_hancur_server(pos: Vector2) -> void:
 	var peti := _storage_nod(pos)
+	var state := _storage_cari(pos)
+	var pos_beg := pos
+	if peti != null and is_instance_valid(peti) and peti is Node2D:
+		pos_beg = (peti as Node2D).global_position
+	if not state.is_empty() and typeof(state.get("simpanan", null)) == TYPE_ARRAY:
+		_beg_spawn(pos_beg, state.get("simpanan", []))
 	if peti != null and not peti.is_queued_for_deletion():
 		peti.queue_free()
 	_storage_hapus_state(pos)
@@ -350,6 +356,9 @@ func _storage_demolish(id: int, data: Dictionary) -> void:
 				"scene_path": str(bahan.get("scene_path", "")),
 			}, int(bahan.get("jumlah", 0)))
 	var spos := peti.global_position
+	var state := _storage_cari(spos)
+	if not state.is_empty() and typeof(state.get("simpanan", null)) == TYPE_ARRAY:
+		_beg_spawn(spos, state.get("simpanan", []))
 	if not peti.is_queued_for_deletion():
 		peti.queue_free()
 	_storage_hapus_state(spos)

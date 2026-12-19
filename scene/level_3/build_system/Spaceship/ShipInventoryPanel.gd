@@ -42,8 +42,11 @@ class SlotGrid extends PanelContainer:
 
 signal ditutup
 
-## Kapal pemilik panel ini. Kapal menyimpan array `simpanan`.
+## Sumber pemilik panel ini (kapal atau beg). Sumber menyimpan array `simpanan`.
 var kapal: Node = null
+## "kapal" = panel inventori kapal; "beg" = panel beg (hanya ambil barang).
+var mod_sumber: String = "kapal"
+var tajuk_sumber: String = "SHIP INVENTORY"
 
 var grid_kapal: GridContainer = null
 var grid_beg: GridContainer = null
@@ -83,8 +86,10 @@ var _dalam_pindah: bool = false
 var _tanda_data: Array = []
 
 ## Sediakan panel untuk satu kapal. UI dibina sekali sahaja.
-func sediakan(kapal_pemilik: Node) -> void:
+func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
+	mod_sumber = mod
+	tajuk_sumber = "BAG INVENTORY" if mod_sumber == "beg" else "SHIP INVENTORY"
 	name = "PanelInventori"
 	custom_minimum_size = SAIZ_PANEL
 	TemaPerabot.pasang(self)
@@ -116,7 +121,7 @@ func _bina_ui() -> void:
 
 	var tajuk := Label.new()
 	tajuk.name = "LabelSimpanan"
-	tajuk.text = "SHIP INVENTORY"
+	tajuk.text = tajuk_sumber
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	susun.add_child(tajuk)
 
@@ -479,7 +484,7 @@ func _hiaskan_slot(slot: SlotGrid) -> void:
 func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 	var tekan: bool = (event is InputEventMouseButton
 		and event.button_index == MOUSE_BUTTON_LEFT
-		and event.pressed)
+		and event.pressed) or (event is InputEventScreenTouch and event.pressed)
 	if not tekan:
 		return
 	get_viewport().set_input_as_handled()
@@ -670,7 +675,10 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 	if is_instance_valid(label_nama):
 		label_nama.text = str(data.get("nama", "Item"))
 	if is_instance_valid(label_butiran):
-		label_butiran.text = "%d units" % int(data.get("kuantiti", 0))
+		if mod_sumber == "beg":
+			label_butiran.text = "%d units - double-tap to take 1" % int(data.get("kuantiti", 0))
+		else:
+			label_butiran.text = "%d units" % int(data.get("kuantiti", 0))
 
 func _segarkan_keterangan() -> void:
 	if _id_keterangan.is_empty():
@@ -710,18 +718,29 @@ func _kapal_mp() -> bool:
 		and kapal != null and is_instance_valid(kapal) and kapal.has_meta("id_server")
 
 func _hantar_pindah_mp(id: String, jumlah: int, arah: String) -> void:
-	if id == "" or jumlah <= 0:
+	if id == "" or jumlah <= 0 or kapal == null or not is_instance_valid(kapal):
 		return
-	NetworkManager.send({
-		"type": "kapal_pindah", "kapal": int(kapal.get_meta("id_server", 0)),
-		"id": id, "jumlah": jumlah, "arah": arah,
-	})
+	if mod_sumber == "beg":
+		if arah != "ke_beg":
+			return
+		NetworkManager.send({
+			"type": "beg_ambil", "beg": int(kapal.get_meta("id_server", 0)),
+			"id": id, "jumlah": jumlah,
+		})
+	else:
+		NetworkManager.send({
+			"type": "kapal_pindah", "kapal": int(kapal.get_meta("id_server", 0)),
+			"id": id, "jumlah": jumlah, "arah": arah,
+		})
 	Sfx.mainkan("klik", -8.0)
 
 func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty():
+		return
+	# Part 14: beg hanya untuk mengambil barang; simpan ke beg menyusul Part 13.
+	if mod_sumber == "beg" and not dari_kapal:
 		return
 	if _kapal_mp():
 		_hantar_pindah_mp(id, 1, "ke_beg" if dari_kapal else "ke_kapal")
@@ -759,6 +778,9 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 
 ## Seret stack: masukkan SEMUA kepingan jenis ini dari beg ke kapal.
 func _simpan(data: Dictionary) -> void:
+	# Part 14: beg belum menerima simpanan manual daripada pemain.
+	if mod_sumber == "beg":
+		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):

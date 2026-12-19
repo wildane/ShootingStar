@@ -91,6 +91,7 @@ func _ready() -> void:
 	_muat_factory()
 	_muat_factory_plan()
 	_muat_kapal()
+	_muat_beg()
 	_muat_biome()
 	_muat_habitat()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
@@ -262,6 +263,7 @@ func _process(delta: float) -> void:
 				_hantar(id, _data_dunia())
 				_hantar_world()
 				_hantar_kapal_kepada(id)
+				_hantar_beg_kepada(id)
 				_hantar_smelter_kepada(id)
 				_hantar_power_kepada(id)
 				_hantar_semua_drone_state(id)
@@ -297,6 +299,7 @@ func _process(delta: float) -> void:
 		_hantar_musuh()
 
 	_tick_kapal(delta)
+	_tick_beg(delta)
 	_masa_kapal += delta
 	if _masa_kapal >= JARAK_KAPAL:
 		_masa_kapal = 0.0
@@ -549,6 +552,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inventori_buang(id, data)
 		"inventori_pindah":
 			_inventori_pindah(id, data)
+		"beg_ambil":
+			_beg_ambil(id, data)
 		"kapal_bina":
 			_kapal_bina(id, data)
 		"kapal_naik":
@@ -785,6 +790,7 @@ func _exit_tree() -> void:
 	_simpan_factory()
 	_simpan_factory_plan()
 	_simpan_kapal()
+	_simpan_beg()
 	_simpan_biome()
 	_simpan_habitat()
 	for id in _klien.keys():

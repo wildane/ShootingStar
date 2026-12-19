@@ -1,4 +1,4 @@
-extends "res://server/server_inventori.gd"
+extends "res://server/server_beg.gd"
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
 ## Titik respawn sama dengan RespawnComponent singleplayer (141, 198).
@@ -218,9 +218,13 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 				if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD:
 					baki += int(el.get("kuantiti", 0))
 			return {"perisai": true, "baki_perisai": baki}
+	var mati_sebelum := bool(v.get("mati", false))
 	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
 	v["mati"] = int(v["hp"]) <= 0
 	var pulih := ""
+	# Part 14: pemain mati menjatuhkan semua barang inventori ke beg di posisinya.
+	if bool(v["mati"]) and not mati_sebelum:
+		_beg_drop_inventori_pemain(id, email)
 	if not bool(v["mati"]):
 		pulih = _vital_cuba_pulih(email, id, v)
 	_vital_kirim_bila_berubah(id, v)

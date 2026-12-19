@@ -30,6 +30,7 @@ const DRONE_BULLET_SCENES := [
 const JARAK_BERGERAK_JAUH := 1.2
 const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const KAPAL_KECIL_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
+const BEG_BARANG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
 const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
@@ -73,6 +74,7 @@ var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
+var _beg_server: Dictionary = {} # id_server -> Node2D (BegBarang authoritatif server)
 var _lendir_mp: Dictionary = {} # id_server -> Node2D (visual lendir musuh)
 var _sengat_ratu: Dictionary = {} # id_server -> Node2D (visual sengat jauh ratu)
 var _musuh: Dictionary = {} # id_server -> Node2D
@@ -152,6 +154,7 @@ func _ready() -> void:
 	NetworkManager.kesan_update.connect(_on_kesan_update)
 	NetworkManager.musuh_update.connect(_on_musuh_update)
 	NetworkManager.kapal_update.connect(_on_kapal_update)
+	NetworkManager.beg_update.connect(_on_beg_update)
 	NetworkManager.drone_state_update.connect(_on_drone_state_update)
 	NetworkManager.drop_update.connect(_on_drop_update)
 	NetworkManager.inventori_update.connect(_on_inventori_update)
@@ -1534,6 +1537,42 @@ func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
 	var badan = kapal.get_node_or_null("Badan")
 	if badan is Node2D:
 		(badan as Node2D).rotation = nod.rotation
+
+## Snapshot beg server: cipta/kemas kini/buang nod BegBarang tempatan.
+func _on_beg_update(data: Dictionary) -> void:
+	if typeof(data.get("beg", null)) != TYPE_ARRAY:
+		return
+	var wujud: Dictionary = {}
+	for item in data.get("beg", []):
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var id_srv := int(item.get("id", 0))
+		if id_srv <= 0:
+			continue
+		var id := str(id_srv)
+		wujud[id] = true
+		var beg = _beg_server.get(id)
+		if beg == null or not is_instance_valid(beg):
+			var ibu: Node = get_parent()
+			if ibu == null:
+				continue
+			var ysort := ibu.get_node_or_null("Y_Sort_Container")
+			if ysort != null:
+				ibu = ysort
+			beg = BEG_BARANG_SCRIPT.new()
+			beg.name = "BegBarang_%s" % id
+			beg.set_meta("id_server", id_srv)
+			ibu.add_child(beg)
+			_beg_server[id] = beg
+		if beg.has_method("pakai_state_beg_server"):
+			beg.call("pakai_state_beg_server", item)
+	for id in _beg_server.keys():
+		if wujud.has(id):
+			continue
+		var lama = _beg_server[id]
+		if lama != null and is_instance_valid(lama):
+			lama.queue_free()
+		_beg_server.erase(id)
 
 func _terapkan_kapal_item(id: String, id_srv: int, item: Dictionary, kapal: Node2D) -> void:
 	var paksa_snap := _dalam_snap_entiti() or bool(item.get("snap", false))
@@ -4626,6 +4665,11 @@ func _bersihkan_entiti_server_klien() -> void:
 			kapal_srv.queue_free()
 	_kapal_server.clear()
 	_kapal_hapus_id.clear()
+	for id in _beg_server.keys():
+		var beg_srv = _beg_server[id]
+		if beg_srv != null and is_instance_valid(beg_srv):
+			beg_srv.queue_free()
+	_beg_server.clear()
 	for id in _lendir_mp.keys():
 		var lendir = _lendir_mp[id]
 		if lendir != null and is_instance_valid(lendir):

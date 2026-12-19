@@ -1870,6 +1870,13 @@ func _roboh_sekarang() -> void:
 	# Relau yang rosak dirobohkan tanpa pulangan bahan langsung.
 	if not REPAIR.rosak(self):
 		BahanBinaan.pulangkan(self)
+	# Part 14: barang siap yang tersimpan dalam perabot jatuh sebagai beg.
+	if not inventori_perabot.is_empty():
+		var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+		if _Beg != null:
+			var _ibu: Node = get_tree().current_scene if get_tree().current_scene != null else get_parent()
+			_Beg.spawn(_ibu, global_position, inventori_perabot.duplicate(true))
+		inventori_perabot.clear()
 	sedang_lebur = false
 	player_dekat = false
 	if sprite:

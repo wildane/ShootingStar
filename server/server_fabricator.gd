@@ -612,6 +612,9 @@ func _fabricator_demolish(id: int, data: Dictionary) -> void:
 			_inventori_tambah(email, item, int(bahan.get("jumlah", 0)))
 	PowerGrid.nyahdaftar_perabot(fab)
 	var spos := (fab as Node2D).global_position
+	var state_drop := _fabricator_pemain_cari(spos)
+	if not state_drop.is_empty() and typeof(state_drop.get("hasil", null)) == TYPE_ARRAY:
+		_beg_spawn(spos, state_drop.get("hasil", []))
 	fab.queue_free()
 	var i := 0
 	while i < _fabricator_pemain.size():

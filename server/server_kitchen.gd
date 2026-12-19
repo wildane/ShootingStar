@@ -599,6 +599,9 @@ func _kitchen_demolish(id: int, data: Dictionary) -> void:
 			_inventori_tambah(email, item, int(bahan.get("jumlah", 0)))
 	PowerGrid.nyahdaftar_perabot(kc)
 	var spos := (kc as Node2D).global_position
+	var state_drop := _kitchen_pemain_cari(spos)
+	if not state_drop.is_empty() and typeof(state_drop.get("hasil", null)) == TYPE_ARRAY:
+		_beg_spawn(spos, state_drop.get("hasil", []))
 	kc.queue_free()
 	var i := 0
 	while i < _kitchen_pemain.size():
@@ -650,6 +653,9 @@ func _kitchen_hancur_server(pos: Vector2) -> void:
 			if (n as Node2D).global_position.distance_to(pos) <= 8.0:
 				nod = n
 				break
+	var state_drop := _kitchen_pemain_cari(pos)
+	if not state_drop.is_empty() and typeof(state_drop.get("hasil", null)) == TYPE_ARRAY:
+		_beg_spawn(pos, state_drop.get("hasil", []))
 	if nod != null:
 		PowerGrid.nyahdaftar_perabot(nod)
 		if not nod.is_queued_for_deletion():

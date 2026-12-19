@@ -1,0 +1,432 @@
+class_name BegBarang
+extends Node2D
+
+## Beg barang yang jatuh bila pemain, perabot atau kapal musnah.
+## Satu struktur simpanan yang sama dengan kapal/storage: setiap entri
+## {id, nama, ikon, ikon_path, scene_path, kuantiti}. Part 13 boleh guna
+## `spawn`, `tambah_simpanan`, `gabung_simpanan` dan `tarik_simpanan`.
+## Beg SP diurus tempatan; beg MP ialah cermin state server (server authoritatif).
+
+signal simpanan_dikemaskini
+
+const TEKSTUR_BEG := preload("res://scene/level_3/build_system/beg/beg_barang.png")
+const IKON_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
+const PanelInventori := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+
+## Semua beg despawn 10 minit selepas muncul. Barang yang belum diambil hilang.
+const MASA_DESPAWN: float = 600.0
+## Jarak pemain untuk butang inventori beg muncul (sama dengan jarak dekat kapal).
+const JARAK_DEKAT: float = 56.0
+const SAIZ_BUTANG: float = 46.0
+const WARNA_BEG := Color(0.37, 0.83, 1.0)
+
+var simpanan: Array[Dictionary] = []
+var _baki_despawn: float = MASA_DESPAWN
+var _sprite: Sprite2D = null
+var _lapis: CanvasLayer = null
+var _butang: Button = null
+var _panel: Control = null
+var _latar: ColorRect = null
+var _ui_dekat: bool = false
+var _ui_terdekat: bool = false
+var _ui_dalam_kapal: bool = false
+
+func _ready() -> void:
+	add_to_group("BegBarang")
+	z_index = 4
+	_sprite = Sprite2D.new()
+	_sprite.name = "SpriteBeg"
+	_sprite.texture = TEKSTUR_BEG
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_sprite)
+	_bina_ui()
+	_segarkan_butang()
+
+func _bina_ui() -> void:
+	_lapis = CanvasLayer.new()
+	_lapis.name = "CanvasLayerBeg"
+	_lapis.layer = 10
+	add_child(_lapis)
+
+	_butang = Button.new()
+	_butang.name = "ButangInventori"
+	_butang.icon = IKON_INVENTORI
+	_butang.expand_icon = true
+	_butang.flat = true
+	_butang.focus_mode = Control.FOCUS_NONE
+	_butang.custom_minimum_size = Vector2(SAIZ_BUTANG, SAIZ_BUTANG)
+	_butang.tooltip_text = "Open Bag"
+	_butang.anchor_left = 1.0
+	_butang.anchor_right = 1.0
+	_butang.anchor_top = 0.0
+	_butang.anchor_bottom = 0.0
+	_butang.offset_left = -58.0
+	_butang.offset_right = -12.0
+	_butang.offset_top = 76.0
+	_butang.offset_bottom = 76.0 + SAIZ_BUTANG
+	_butang.visible = false
+	_butang.pressed.connect(_togol_panel)
+	_lapis.add_child(_butang)
+	_letak_gaya()
+
+	_latar = ColorRect.new()
+	_latar.name = "LatarInventoriBeg"
+	_latar.color = Color(0.0, 0.0, 0.0, 0.55)
+	_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_latar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_latar.visible = false
+	_lapis.add_child(_latar)
+
+	var panel = PanelInventori.new()
+	panel.name = "PanelInventori"
+	panel.visible = false
+	_lapis.add_child(panel)
+	panel.sediakan(self, "beg")
+	panel.ditutup.connect(_tutup_panel)
+	_panel = panel
+
+func _letak_gaya() -> void:
+	if _butang == null or not is_instance_valid(_butang):
+		return
+	var gaya := StyleBoxFlat.new()
+	gaya.set_border_width_all(2)
+	gaya.set_corner_radius_all(10)
+	gaya.set_content_margin_all(8.0)
+	gaya.bg_color = Color(0.06, 0.16, 0.24, 0.85)
+	gaya.border_color = WARNA_BEG
+	gaya.shadow_color = Color(WARNA_BEG.r, WARNA_BEG.g, WARNA_BEG.b, 0.45)
+	gaya.shadow_size = 7
+	_butang.add_theme_stylebox_override("normal", gaya)
+	_butang.add_theme_stylebox_override("hover", gaya)
+	var ditekan: StyleBoxFlat = gaya.duplicate()
+	ditekan.bg_color = Color(WARNA_BEG.r * 0.2, WARNA_BEG.g * 0.2, WARNA_BEG.b * 0.2, 0.9)
+	_butang.add_theme_stylebox_override("pressed", ditekan)
+	_butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+func _process(delta: float) -> void:
+	if not bool(_mp_klien()):
+		_baki_despawn = maxf(0.0, _baki_despawn - delta)
+		if _baki_despawn <= 0.0:
+			queue_free()
+			return
+	else:
+		# Klien MP: masa bila-bila masa rasmi dari server; server yang buang nod.
+		_baki_despawn = maxf(0.0, _baki_despawn - delta)
+	_kemas_kini_butang()
+
+func _mp_klien() -> bool:
+	return has_meta("id_server") and NetworkManager.aktif and not NetworkManager.mod_server
+
+func _pemain_tempatan() -> Node2D:
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node2D and (bool(p.get_meta("local", false)) or not NetworkManager.aktif):
+			return p as Node2D
+	return get_tree().get_first_node_in_group("Player") as Node2D
+
+func _kemas_kini_butang() -> void:
+	var pemain := _pemain_tempatan()
+	if not is_instance_valid(pemain):
+		_set_butang(false, false, false)
+		return
+	var dalam_kapal: bool = pemain.is_in_group("DalamKapal")
+	var dekat: bool = not dalam_kapal \
+		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
+	var terdekat: bool = dekat and _beg_terdekat(pemain)
+	_set_butang(dekat, terdekat, dalam_kapal)
+
+func _beg_terdekat(pemain: Node2D) -> bool:
+	var jarak_ini: float = global_position.distance_to(pemain.global_position)
+	for nod in get_tree().get_nodes_in_group("BegBarang"):
+		if nod == self or not is_instance_valid(nod) or not (nod is Node2D):
+			continue
+		if (nod as Node2D).global_position.distance_to(pemain.global_position) < jarak_ini - 0.001:
+			return false
+	return true
+
+func _set_butang(dekat: bool, terdekat: bool, dalam_kapal: bool) -> void:
+	if dekat == _ui_dekat and terdekat == _ui_terdekat and dalam_kapal == _ui_dalam_kapal:
+		return
+	_ui_dekat = dekat
+	_ui_terdekat = terdekat
+	_ui_dalam_kapal = dalam_kapal
+	_segarkan_butang()
+
+func _segarkan_butang() -> void:
+	if _butang == null or not is_instance_valid(_butang):
+		return
+	var boleh: bool = _ui_dekat and _ui_terdekat and not _ui_dalam_kapal
+	_butang.visible = boleh
+	if not boleh:
+		_tutup_panel()
+
+func _input(event: InputEvent) -> void:
+	# Klik pada badan beg boleh buka panel jika pemain dekat (pilihan mudah alih).
+	if _butang == null or not _butang.visible or _panel == null or _panel.visible:
+		return
+	var tekan: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) \
+		or (event is InputEventScreenTouch and event.pressed)
+	if not tekan:
+		return
+	var kawalan := get_viewport().gui_get_hovered_control()
+	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return
+	var pos_dunia := get_global_mouse_position()
+	if event is InputEventScreenTouch:
+		pos_dunia = get_canvas_transform().affine_inverse() * event.position
+	if global_position.distance_to(pos_dunia) <= 18.0:
+		_togol_panel()
+		get_viewport().set_input_as_handled()
+
+func _togol_panel() -> void:
+	if _panel == null or not is_instance_valid(_panel):
+		return
+	var buka: bool = not _panel.visible
+	_panel.visible = buka
+	if _latar != null:
+		_latar.visible = buka
+	if buka and _panel.has_method("segarkan"):
+		_panel.call("segarkan")
+	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)
+
+func _tutup_panel() -> void:
+	if _panel != null and is_instance_valid(_panel):
+		_panel.visible = false
+	if _latar != null:
+		_latar.visible = false
+
+# ==========================================================
+# SIMPANAN (API sama dengan kapal/storage)
+# ==========================================================
+static func _laluan_ikon(ikon) -> String:
+	if ikon is Texture2D and not (ikon as Texture2D).resource_path.is_empty():
+		return (ikon as Texture2D).resource_path
+	if typeof(ikon) == TYPE_STRING and not str(ikon).is_empty() and str(ikon) != "<null>":
+		return str(ikon)
+	return ""
+
+static func _muat_ikon(ikon_path: String, scene_path: String) -> Texture2D:
+	if not ikon_path.is_empty() and ResourceLoader.exists(ikon_path):
+		var tex := load(ikon_path)
+		if tex is Texture2D:
+			return tex as Texture2D
+	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
+		return null
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		return null
+	var item = packed.instantiate()
+	if item == null:
+		return null
+	var ikon = null
+	if "ikon_barang" in item:
+		ikon = item.get("ikon_barang")
+	item.free()
+	return ikon as Texture2D
+
+## Normalisasi senarai barang: buang entri tidak sah, cantum id sama dan muat ikon.
+static func normalisasi_senarai(mentah) -> Array[Dictionary]:
+	var hasil: Array[Dictionary] = []
+	if typeof(mentah) != TYPE_ARRAY:
+		return hasil
+	for e in mentah:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var id := str(e.get("id", ""))
+		var banyak := int(e.get("kuantiti", 0))
+		if id.is_empty() or id == "<null>" or banyak <= 0:
+			continue
+		var ikon = e.get("ikon", null)
+		var ikon_path := str(e.get("ikon_path", ""))
+		if ikon_path.is_empty():
+			ikon_path = _laluan_ikon(ikon)
+		var scene_path := str(e.get("scene_path", ""))
+		if not (ikon is Texture2D):
+			ikon = _muat_ikon(ikon_path, scene_path)
+		if ikon_path.is_empty() and ikon is Texture2D:
+			ikon_path = (ikon as Texture2D).resource_path
+		var jumpa := false
+		for g in hasil:
+			if str(g.get("id", "")) == id:
+				g["kuantiti"] = int(g.get("kuantiti", 0)) + banyak
+				if str(g.get("ikon_path", "")).is_empty() and not ikon_path.is_empty():
+					g["ikon_path"] = ikon_path
+				if str(g.get("scene_path", "")).is_empty() and not scene_path.is_empty():
+					g["scene_path"] = scene_path
+				jumpa = true
+				break
+		if not jumpa:
+			hasil.append({
+				"id": id,
+				"nama": str(e.get("nama", "Item")),
+				"ikon": ikon,
+				"ikon_path": ikon_path,
+				"scene_path": scene_path,
+				"kuantiti": banyak,
+			})
+	return hasil
+
+## Senarai JSON-safe untuk fail simpanan/server.
+static func senarai_untuk_data(senarai: Array) -> Array:
+	var hasil: Array = []
+	for e in normalisasi_senarai(senarai):
+		hasil.append({
+			"id": str(e.get("id", "")),
+			"nama": str(e.get("nama", "Item")),
+			"ikon_path": str(e.get("ikon_path", "")),
+			"scene_path": str(e.get("scene_path", "")),
+			"kuantiti": int(e.get("kuantiti", 0)),
+		})
+	return hasil
+
+func bilangan_simpanan(id_barang: String) -> int:
+	for e in simpanan:
+		if str(e.get("id", "")) == id_barang:
+			return int(e.get("kuantiti", 0))
+	return 0
+
+## Beg tiada had jenis: semua barang yang jatuh mesti muat.
+func boleh_simpan(_id_barang: String) -> bool:
+	return true
+
+func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
+	if banyak <= 0:
+		return 0
+	var id: String = str(data.get("id", ""))
+	if id.is_empty() or id == "<null>":
+		return 0
+	var entri = _cari_entri(id)
+	if entri == null:
+		var ikon = data.get("ikon", null)
+		var ikon_path := str(data.get("ikon_path", ""))
+		if ikon_path.is_empty():
+			ikon_path = _laluan_ikon(ikon)
+		var scene_path := str(data.get("scene_path", ""))
+		if not (ikon is Texture2D):
+			ikon = _muat_ikon(ikon_path, scene_path)
+		if ikon_path.is_empty() and ikon is Texture2D:
+			ikon_path = (ikon as Texture2D).resource_path
+		entri = {
+			"id": id,
+			"nama": str(data.get("nama", "Item")),
+			"ikon": ikon,
+			"ikon_path": ikon_path,
+			"scene_path": scene_path,
+			"kuantiti": 0,
+		}
+		simpanan.append(entri)
+	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + banyak
+	simpanan_dikemaskini.emit()
+	_segarkan_panel_jika_buka()
+	return banyak
+
+func tolak_simpanan(id_barang: String, banyak: int) -> int:
+	if banyak <= 0:
+		return 0
+	var entri = _cari_entri(id_barang)
+	if entri == null:
+		return 0
+	var ada: int = int(entri.get("kuantiti", 0))
+	var ambil: int = mini(ada, banyak)
+	if ambil <= 0:
+		return 0
+	entri["kuantiti"] = ada - ambil
+	if int(entri.get("kuantiti", 0)) <= 0:
+		simpanan.erase(entri)
+	simpanan_dikemaskini.emit()
+	_segarkan_panel_jika_buka()
+	return ambil
+
+## Gabungkan barang dari beg lain (disediakan untuk Part 13, belum dipakai UI).
+func gabung_simpanan(lain: Array) -> void:
+	for e in normalisasi_senarai(lain):
+		tambah_simpanan(e, int(e.get("kuantiti", 1)))
+
+## Ambil semua barang (untuk gabung/despawn terkawal).
+func tarik_semua_simpanan() -> Array[Dictionary]:
+	var semua: Array[Dictionary] = normalisasi_senarai(simpanan)
+	simpanan.clear()
+	simpanan_dikemaskini.emit()
+	_segarkan_panel_jika_buka()
+	return semua
+
+func kosongkan() -> void:
+	simpanan.clear()
+	simpanan_dikemaskini.emit()
+	_segarkan_panel_jika_buka()
+
+func _cari_entri(id_barang: String):
+	for e in simpanan:
+		if str(e.get("id", "")) == id_barang:
+			return e
+	return null
+
+func _segarkan_panel_jika_buka() -> void:
+	if _panel != null and is_instance_valid(_panel) and _panel.visible and _panel.has_method("segarkan"):
+		_panel.call("segarkan")
+
+# ==========================================================
+# STATE SERVER / SIMPANAN
+# ==========================================================
+func pakai_state_beg_server(d: Dictionary) -> void:
+	var id_srv := int(d.get("id", 0))
+	if id_srv > 0:
+		set_meta("id_server", id_srv)
+	if d.has("x") or d.has("y"):
+		global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
+	simpanan = normalisasi_senarai(d.get("simpanan", []))
+	if d.has("baki"):
+		_baki_despawn = clampf(float(d.get("baki", MASA_DESPAWN)), 0.0, MASA_DESPAWN)
+	simpanan_dikemaskini.emit()
+	_segarkan_panel_jika_buka()
+
+## Data untuk SaveManager SP (ikon_path disimpan, bukan tekstur).
+func ke_data() -> Dictionary:
+	return {
+		"pos_x": global_position.x,
+		"pos_y": global_position.y,
+		"baki_despawn": _baki_despawn,
+		"simpanan": senarai_untuk_data(simpanan),
+	}
+
+## Cipta beg dalam dunia. Pulangkan null bila tiada barang.
+static func spawn(ibu: Node, pos: Vector2, barang: Array, masa_baki: float = MASA_DESPAWN) -> BegBarang:
+	var bersih := normalisasi_senarai(barang)
+	if bersih.is_empty() or ibu == null:
+		return null
+	var induk: Node = ibu
+	var ysort := ibu.get_node_or_null("Y_Sort_Container")
+	if ysort != null:
+		induk = ysort
+	var beg := BegBarang.new()
+	beg.name = "BegBarang"
+	beg.simpanan = bersih
+	beg._baki_despawn = clampf(masa_baki, 0.0, MASA_DESPAWN)
+	induk.add_child(beg)
+	beg.global_position = pos
+	return beg
+
+## Cipta beg daripada kandungan nod yang musnah. Nod boleh sediakan
+## `senarai_drop_beg()` atau properti `simpanan` / `inventori_perabot`.
+static func spawn_dari_nod(nod: Node, pos: Vector2) -> BegBarang:
+	if not is_instance_valid(nod):
+		return null
+	var barang: Array = []
+	if nod.has_method("senarai_drop_beg"):
+		var hasil = nod.call("senarai_drop_beg")
+		if hasil is Array:
+			barang = hasil
+	elif nod.get("simpanan") != null and typeof(nod.get("simpanan")) == TYPE_ARRAY:
+		barang = (nod.get("simpanan") as Array).duplicate(true)
+	elif nod.get("inventori_perabot") != null and typeof(nod.get("inventori_perabot")) == TYPE_ARRAY:
+		barang = (nod.get("inventori_perabot") as Array).duplicate(true)
+	if normalisasi_senarai(barang).is_empty():
+		return null
+	var ibu: Node = nod.get_tree().current_scene if nod.is_inside_tree() and nod.get_tree().current_scene != null else nod.get_parent()
+	return spawn(ibu, pos, barang)
+
+## Cipta beg daripada data simpanan SP.
+static func dari_data(ibu: Node, data: Dictionary) -> BegBarang:
+	if typeof(data) != TYPE_DICTIONARY:
+		return null
+	return spawn(ibu, Vector2(float(data.get("pos_x", 0.0)), float(data.get("pos_y", 0.0))),
+		data.get("simpanan", []), float(data.get("baki_despawn", MASA_DESPAWN)))

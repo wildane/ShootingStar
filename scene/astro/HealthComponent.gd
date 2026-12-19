@@ -339,6 +339,20 @@ func play_player_death_sequence() -> void:
 		play_player_mati_visual_sahaja()
 		return
 	
+	# Part 14 (SP): semua barang dalam inventori jatuh sebagai beg di posisi mati.
+	# Server MP melakukan drop ini secara autoritatif dalam server_vital.gd.
+	if not rangkaian:
+		var inv = get_node_or_null("/root/InventoryManager")
+		if inv != null and inv.get("senarai_barang") != null and not (inv.senarai_barang as Array).is_empty():
+			var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+			if _Beg != null:
+				var barang_jatuh: Array = (inv.senarai_barang as Array).duplicate(true)
+				inv.senarai_barang.clear()
+				if inv.has_method("kemas_kini_selepas_batch"):
+					inv.kemas_kini_selepas_batch()
+				var ibu: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()
+				_Beg.spawn(ibu, player.global_position, barang_jatuh)
+
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()
 	

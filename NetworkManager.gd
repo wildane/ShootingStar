@@ -14,6 +14,7 @@ signal kesan_update(data)
 signal snapshot_binaan_update(data)
 signal musuh_update(data)
 signal kapal_update(data)
+signal beg_update(data)
 signal drop_update(data)
 signal inventori_update(data)
 signal smelter_update(data)
@@ -567,6 +568,8 @@ func _process(_delta):
 				musuh_update.emit(data)
 			elif str(data.get("type", "")) == "kapal":
 				kapal_update.emit(data)
+			elif str(data.get("type", "")) == "beg":
+				beg_update.emit(data)
 			elif str(data.get("type", "")) == "drone_state":
 				drone_state_update.emit(data)
 			elif str(data.get("type", "")) == "drop":

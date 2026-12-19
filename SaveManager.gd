@@ -229,6 +229,7 @@ func _kumpul_data_state() -> Dictionary:
 		"inventory_items": [], 
 		"placed_objects": [],
 		"plans": [],
+		"bags": [],
 		"spawner_data": {}
 	}
 	
@@ -275,6 +276,11 @@ func _kumpul_data_state() -> Dictionary:
 			"pos_x": nod_dunia.global_position.x,
 			"pos_y": nod_dunia.global_position.y,
 		})
+
+	# 1d. Part 14: beg barang yang belum despawn (posisi, kandungan, baki masa).
+	for nod_beg in get_tree().get_nodes_in_group("BegBarang"):
+		if nod_beg is Node2D and is_instance_valid(nod_beg) and nod_beg.has_method("ke_data"):
+			data_keseluruhan["bags"].append(nod_beg.call("ke_data"))
 
 	# 2. Simpan Semua Objek Menggunakan SaveComponent
 	var y_sort_node = scene_utama.get_node_or_null("Y_Sort_Container")
@@ -508,6 +514,15 @@ func load_game(scene_aktif: Node = null):
 	# belum ditolak, jadi pemain boleh terus tekan Build bila dekat.
 	if y_sort_node:
 		_pulihkan_rancangan(y_sort_node, saved_data.get("plans", []))
+
+	# 2b-2. Part 14: pulihkan beg barang SP dalam slot ini.
+	if scene_utama != null and saved_data.has("bags"):
+		var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+		if _Beg != null:
+			var ibu_beg: Node = y_sort_node if y_sort_node != null else scene_utama
+			for data_beg in saved_data.get("bags", []):
+				if typeof(data_beg) == TYPE_DICTIONARY:
+					_Beg.dari_data(ibu_beg, data_beg)
 
 	# 2c. Pulihkan threat + baki pemasa serangan balas milik slot ini.
 	if saved_data.has("threat"):

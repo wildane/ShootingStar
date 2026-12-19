@@ -10,9 +10,9 @@ extends StaticBody2D
 ## Slot peti tiada had: grid membesar ikut bilangan jenis barang.
 ## Seretan dikesan sendiri (bukan drag terbina Godot) supaya sama-sama jalan
 ## dengan tetikus dan sentuhan.
-## Kandungan disimpan di dalam nod ini, jadi bila peti dimusnahkan raider atau
-## dirobohkan pemain, semua barang di dalamnya hilang terus - ia bukan peti
-## selamat.
+## Kandungan disimpan di dalam nod ini. Bila peti dimusnahkan raider atau
+## dirobohkan pemain, Part 14 menjatuhkan semua kandungan sebagai beg yang
+## despawn selepas 10 minit - ia bukan peti selamat.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
@@ -1094,7 +1094,7 @@ func _on_butang_demolish_pressed() -> void:
 	# Amaran jelas: barang di dalam peti hilang bila peti dirobohkan.
 	var mesej := "Demolish Storage?"
 	if not simpanan.is_empty():
-		mesej = "Demolish Storage? All stored items will be lost."
+		mesej = "Demolish Storage? All stored items will drop in a bag."
 	DialogSahkan.tanya(self, "DEMOLISH", mesej, "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
@@ -1105,9 +1105,15 @@ func _roboh_sekarang() -> void:
 			menu_ui.hide()
 		return
 	# Peti yang rosak dirobohkan tanpa pulangan bahan bina (sama macam
-	# perabot lain). Kandungannya sengaja dibuang: ia hilang bersama peti.
+	# perabot lain). Part 14: kandungan peti jatuh sebagai beg, bukan hilang
+	# serta-merta; beg despawn 10 minit kemudian.
 	if not REPAIR.rosak(self):
 		BahanBinaan.pulangkan(self)
+	if not simpanan.is_empty():
+		var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+		if _Beg != null:
+			var _ibu: Node = get_tree().current_scene if get_tree().current_scene != null else get_parent()
+			_Beg.spawn(_ibu, global_position, simpanan.duplicate(true))
 	simpanan.clear()
 	player_dekat = false
 	if sprite:

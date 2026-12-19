@@ -253,6 +253,8 @@ const JARAK_DEKAT: float = 56.0
 ## Badan kapal berjejari 16 px + pemain 6 px = bersentuh pada 22 px; 28 px
 ## memberi sedikit toleransi sentuhan tetapi jauh lebih dekat daripada boarding.
 const JARAK_SCRAP: float = 28.0
+## Part 14: kapal rosak yang tidak discrap hilang selepas 10 minit.
+const MASA_DESPAWN_KAPAL_ROSAK: float = 600.0
 
 ## Mask perlanggaran kapal. Sama dengan mask pemain (astro2.tscn = 154) supaya
 ## kapal terhenti pada dinding dan halangan yang sama seperti pemain.
@@ -361,6 +363,8 @@ var _ui_rosak: bool = false
 var _ui_dalam_kilang: bool = false
 ## true semasa animasi scrap berjalan.
 var _sedang_scrap: bool = false
+## Baki masa (saat) sebelum kapal rosak despawn dalam singleplayer.
+var _baki_despawn_rosak: float = 0.0
 var _baris_hp: Control = null
 var _label_hp: Label = null
 var _baris_tenaga: Control = null
@@ -685,7 +689,12 @@ func _segarkan_butang() -> void:
 			_butang_scrap.tooltip_text = "Scrap"
 			_letak_gaya(_butang_scrap, WARNA_SCRAP, true, JIDAR_IKON_BUTANG)
 	if _butang_inventori != null and is_instance_valid(_butang_inventori):
-		_butang_inventori.visible = _dipandu and not _rosak
+		# Part 14: kapal rosak juga ada butang inventori di bawah butang Scrap,
+		# supaya pemain boleh ambil barang sebelum kapal/ beg despawn.
+		var boleh_rosak: bool = _rosak and _ui_dekat_scrap and _ui_terdekat \
+			and not _pemain_dalam_kapal_lain() and not _sedang_scrap
+		_butang_inventori.visible = (_dipandu and not _rosak) or boleh_rosak
+		_butang_inventori.tooltip_text = "Ship Inventory"
 		_letak_gaya(_butang_inventori, WARNA_INVENTORI, true)
 		# Kapal rosak: panel inventori ditutup supaya tidak tergantung terbuka.
 		if not _butang_inventori.visible:
@@ -1018,6 +1027,13 @@ func _selesai_scrap() -> void:
 		var salinan: Dictionary = (data as Dictionary).duplicate()
 		salinan["diperlukan"] = banyak
 		senarai.append(salinan)
+	# Part 14: barang yang belum diambil jatuh sebagai beg di posisi kapal.
+	if not simpanan.is_empty():
+		var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+		if _Beg != null:
+			var _ibu: Node = get_tree().current_scene if get_tree().current_scene != null else get_parent()
+			_Beg.spawn(_ibu, global_position, simpanan.duplicate(true))
+		simpanan.clear()
 	BahanBinaan.pulangkan_senarai(self, senarai, global_position + Vector2(0.0, -10.0))
 	queue_free()
 
@@ -1061,16 +1077,23 @@ func _togol_railgun() -> void:
 		Sfx.mainkan("railgun_off", -6.0)
 
 # Butang hanya nampak bila pemain dekat kapal (atau sedang memandu).
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	# Part 14 (SP): kapal rosak despawn 10 minit selepas musnah. Server MP
+	# mengurus despawn kapal rosak melalui _tick_kapal.
+	if not NetworkManager.aktif and _rosak and not _sedang_scrap:
+		_baki_despawn_rosak = maxf(0.0, _baki_despawn_rosak - delta)
+		if _baki_despawn_rosak <= 0.0:
+			queue_free()
+			return
 	# Kapal cermin pemain jauh: tiada UI, tiada semakan pemain tempatan.
 	if get_meta("dari_server", false):
 		if has_meta("id_server") and _mp_klien():
-			_kemas_kini_gerakan_kapal_server(_delta)
+			_kemas_kini_gerakan_kapal_server(delta)
 		_kemas_kini_status()
 		return
 	# Kapal sendiri dalam multiplayer: gerakan dilicin ikut snapshot server.
 	if _kapal_mp_server():
-		_kemas_kini_gerakan_kapal_server(_delta)
+		_kemas_kini_gerakan_kapal_server(delta)
 	# Cheat HP+EN: kekalkan HP dan tenaga kapal penuh setiap frame, termasuk
 	# selepas kapal rosak atau selepas ia dibaiki.
 	if _cheat_penuh:
@@ -1119,6 +1142,7 @@ func set_cheat_penuh(aktif: bool) -> void:
 func _pulihkan_penuh() -> void:
 	hp = hp_maks
 	tenaga = tenaga_maks
+	_baki_despawn_rosak = 0.0
 	if not _rosak:
 		return
 	_rosak = false
@@ -1158,6 +1182,8 @@ func _rosakkan_kapal() -> void:
 	if _rosak:
 		return
 	_rosak = true
+	if not NetworkManager.aktif:
+		_baki_despawn_rosak = MASA_DESPAWN_KAPAL_ROSAK
 	hp = 0.0
 	_musuh = null
 	_matikan_senjata()
@@ -1836,6 +1862,8 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	hp_maks = float(d.get("hp_maks", hp_maks))
 	tenaga = float(d.get("tenaga", tenaga))
 	tenaga_maks = float(d.get("tenaga_maks", tenaga_maks))
+	if d.has("baki_rosak"):
+		_baki_despawn_rosak = clampf(float(d.get("baki_rosak", 0.0)), 0.0, MASA_DESPAWN_KAPAL_ROSAK)
 	var rosak_baru := bool(d.get("rosak", _rosak))
 	if rosak_baru != _rosak:
 		_rosak = rosak_baru

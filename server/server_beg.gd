@@ -1,0 +1,233 @@
+extends "res://server/server_inventori.gd"
+
+## Modul beg barang server (Part 14): beg authoritatif yang muncul bila
+## pemain/perabot/kapal musnah. Struktur `simpanan` sama dengan kapal/storage:
+## {id, nama, ikon_path, scene_path, kuantiti}. Semua beg despawn 10 minit
+## selepas muncul; barang yang belum diambil hilang bersama beg.
+
+const FAIL_BEG := "user://beg_server.json"
+const JARAK_BEG := 120.0
+const MASA_DESPAWN_BEG := 600.0
+const JARAK_BEG_TICK := 0.0
+
+var _beg: Dictionary = {} # str(id) -> {id, x, y, baki, simpanan}
+var _beg_id_seterusnya := 1
+var _beg_kotor := false
+
+func _beg_norm(d: Dictionary, id: int) -> Dictionary:
+	var simpanan: Array = []
+	var mentah = d.get("simpanan", [])
+	if typeof(mentah) == TYPE_ARRAY:
+		for e in mentah:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var id_item := str(e.get("id", ""))
+			var banyak := int(e.get("kuantiti", 0))
+			if id_item == "" or id_item == "<null>" or banyak <= 0:
+				continue
+			var ikon_path := str(e.get("ikon_path", ""))
+			if ikon_path == "" and typeof(e.get("ikon", "")) == TYPE_STRING:
+				var ikon = e.get("ikon", "")
+				if str(ikon) != "<null>":
+					ikon_path = str(ikon)
+			simpanan.append({
+				"id": id_item,
+				"nama": str(e.get("nama", "Item")),
+				"ikon_path": ikon_path,
+				"scene_path": str(e.get("scene_path", "")),
+				"kuantiti": banyak,
+			})
+	return {
+		"id": id,
+		"x": float(d.get("x", 0.0)),
+		"y": float(d.get("y", 0.0)),
+		"baki": clampf(float(d.get("baki", MASA_DESPAWN_BEG)), 0.0, MASA_DESPAWN_BEG),
+		"simpanan": simpanan,
+	}
+
+func _muat_beg() -> void:
+	_beg.clear()
+	_beg_id_seterusnya = 1
+	if not FileAccess.file_exists(FAIL_BEG):
+		return
+	var f := FileAccess.open(FAIL_BEG, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var senarai = data.get("beg", {})
+	if typeof(senarai) == TYPE_DICTIONARY:
+		for kunci in senarai.keys():
+			var d = senarai[kunci]
+			if typeof(d) != TYPE_DICTIONARY:
+				continue
+			var id := int(d.get("id", int(str(kunci))))
+			if id <= 0:
+				continue
+			var beg := _beg_norm(d, id)
+			if (beg["simpanan"] as Array).is_empty():
+				continue
+			_beg[str(id)] = beg
+			_beg_id_seterusnya = maxi(_beg_id_seterusnya, id + 1)
+	elif typeof(senarai) == TYPE_ARRAY:
+		for d in senarai:
+			if typeof(d) != TYPE_DICTIONARY:
+				continue
+			var id := int(d.get("id", 0))
+			if id <= 0:
+				id = _beg_id_seterusnya
+			var beg := _beg_norm(d, id)
+			if (beg["simpanan"] as Array).is_empty():
+				continue
+			_beg[str(id)] = beg
+			_beg_id_seterusnya = maxi(_beg_id_seterusnya, id + 1)
+	_beg_id_seterusnya = maxi(_beg_id_seterusnya, int(data.get("id_seterusnya", 1)))
+	if not _beg.is_empty():
+		print("[Server] %d beg dimuatkan" % _beg.size())
+
+func _simpan_beg() -> void:
+	_beg_kotor = false
+	var senarai := {}
+	for id in _beg.keys():
+		var b: Dictionary = _beg[id]
+		senarai[str(id)] = {
+			"id": int(b.get("id", int(str(id)))),
+			"x": float(b.get("x", 0.0)),
+			"y": float(b.get("y", 0.0)),
+			"baki": float(b.get("baki", 0.0)),
+			"simpanan": b.get("simpanan", []),
+		}
+	var f := FileAccess.open(FAIL_BEG, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({"id_seterusnya": _beg_id_seterusnya, "beg": senarai}))
+	f.close()
+
+func _beg_data(b: Dictionary) -> Dictionary:
+	return {
+		"id": int(b.get("id", 0)),
+		"x": float(b.get("x", 0.0)),
+		"y": float(b.get("y", 0.0)),
+		"baki": float(b.get("baki", 0.0)),
+		"simpanan": b.get("simpanan", []),
+	}
+
+func _semua_beg_data() -> Array:
+	var senarai: Array = []
+	for id in _beg.keys():
+		senarai.append(_beg_data(_beg[id]))
+	senarai.sort_custom(func(a, b): return int(a.get("id", 0)) < int(b.get("id", 0)))
+	return senarai
+
+func _hantar_beg_kepada(id: int) -> void:
+	if not _klien.has(id):
+		return
+	_hantar(id, {"type": "beg", "beg": _semua_beg_data()})
+
+func _hantar_beg() -> void:
+	var data := {"type": "beg", "beg": _semua_beg_data()}
+	for cid in _klien.keys():
+		if bool(_klien[cid].get("siap", false)):
+			_hantar(int(cid), data)
+
+## Cipta beg baharu di server. Pulangkan id beg (0 jika tiada barang).
+func _beg_spawn(pos: Vector2, senarai: Array, baki: float = MASA_DESPAWN_BEG) -> int:
+	var mentah: Dictionary = {"x": pos.x, "y": pos.y, "baki": baki, "simpanan": senarai}
+	var id := _beg_id_seterusnya
+	var beg := _beg_norm(mentah, id)
+	if (beg["simpanan"] as Array).is_empty():
+		return 0
+	_beg_id_seterusnya += 1
+	_beg[str(id)] = beg
+	_beg_kotor = true
+	_simpan_beg()
+	_hantar_beg()
+	return id
+
+## Buang semua barang daripada inventori pemain ke beg di posisinya (mati).
+func _beg_drop_inventori_pemain(id: int, email: String) -> int:
+	var senarai: Array = _konteks_inventori_email(email)
+	if senarai.is_empty():
+		return 0
+	var pos := Vector2.ZERO
+	if _klien.has(id):
+		pos = _klien[id].get("pos", Vector2.ZERO)
+	var id_beg := _beg_spawn(pos, senarai)
+	_inventori_klien[email] = []
+	_inventori_kotor = true
+	_simpan_inventori()
+	_hantar_inventori(id)
+	return id_beg
+
+func _beg_ambil(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var id_beg := str(int(data.get("beg", data.get("id_beg", 0))))
+	if not _beg.has(id_beg):
+		_hantar_beg_kepada(id)
+		return
+	# Pemain dalam kapal tidak boleh mengambil barang beg.
+	if bool(_klien[id].get("dalam_kapal", false)):
+		_hantar_beg_kepada(id)
+		return
+	var beg: Dictionary = _beg[id_beg]
+	var pos_beg := Vector2(float(beg.get("x", 0.0)), float(beg.get("y", 0.0)))
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(pos_beg) > JARAK_BEG:
+		_hantar_beg_kepada(id)
+		return
+	var id_item := str(data.get("id", ""))
+	var jumlah := int(data.get("jumlah", 1))
+	if id_item == "" or id_item == "<null>" or jumlah <= 0:
+		_hantar_beg_kepada(id)
+		return
+	var senarai: Array = beg.get("simpanan", [])
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada < jumlah:
+			_hantar_beg_kepada(id)
+			return
+		var salinan := {
+			"id": id_item,
+			"nama": str(e.get("nama", "Item")),
+			"ikon_path": str(e.get("ikon_path", "")),
+			"scene_path": str(e.get("scene_path", "")),
+		}
+		e["kuantiti"] = ada - jumlah
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		beg["simpanan"] = senarai
+		_beg[str(id_beg)] = beg
+		_beg_kotor = true
+		_inventori_tambah(email, salinan, jumlah)
+		_simpan_beg()
+		_hantar_beg()
+		_hantar_inventori(id)
+		return
+	_hantar_beg_kepada(id)
+
+func _tick_beg(delta: float) -> void:
+	if _beg.is_empty():
+		return
+	var berubah := false
+	# Salin kunci kerana beg boleh dibuang semasa iterasi.
+	for kunci in _beg.keys():
+		if not _beg.has(kunci):
+			continue
+		var beg: Dictionary = _beg[kunci]
+		beg["baki"] = maxf(0.0, float(beg.get("baki", 0.0)) - delta)
+		_beg[kunci] = beg
+		if float(beg["baki"]) <= 0.0:
+			# Barang yang belum diambil hilang selamanya bersama beg.
+			_beg.erase(kunci)
+			berubah = true
+	if berubah:
+		_beg_kotor = true
+		_simpan_beg()
+		_hantar_beg()

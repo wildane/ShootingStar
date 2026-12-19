@@ -429,6 +429,12 @@ func _serang_nod(nod: Node) -> void:
 			var sr := get_node_or_null("/root/Server")
 			if sr != null and sr.has_method("_research_hancur_server"):
 				sr.call("_research_hancur_server", (nod as Node2D).global_position)
+		# Part 14 (SP): kandungan perabot yang musnah jatuh sebagai beg.
+		# Server MP melakukan drop ini secara autoritatif dalam handler musnahnya.
+		if not NetworkManager.aktif:
+			var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+			if _Beg != null:
+				_Beg.spawn_dari_nod(nod, pos)
 		if not nod.is_queued_for_deletion():
 			nod.queue_free()
 		return

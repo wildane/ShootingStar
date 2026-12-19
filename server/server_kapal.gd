@@ -11,6 +11,8 @@ const JARAK_KAPAL := 0.05
 const JARAK_DEKAT_KAPAL := 56.0
 const JARAK_SCRAP_KAPAL := 28.0
 const MASA_SCRAP_KAPAL := 0.9
+## Part 14: kapal rosak despawn 10 minit selepas musnah (sama dengan beg).
+const MASA_DESPAWN_KAPAL_ROSAK := 600.0
 const JARAK_BINA_KAPAL := 140.0
 const KAPASITI_KAPAL := 40
 const KELAJUAN_KAPAL := 120.0
@@ -151,6 +153,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		"tenaga": clampf(float(d.get("tenaga", tenaga_maks)), 0.0, tenaga_maks),
 		"tenaga_maks": tenaga_maks,
 		"rosak": bool(d.get("rosak", false)),
+		"rosak_masa": (clampf(float(d.get("rosak_masa", MASA_DESPAWN_KAPAL_ROSAK)), 0.0, MASA_DESPAWN_KAPAL_ROSAK) if bool(d.get("rosak", false)) else 0.0),
 		"railgun_aktif": bool(d.get("railgun_aktif", true)),
 		"alat_aktif": bool(d.get("alat_aktif", false)),
 		"penunggang": int(d.get("penunggang", 0)),
@@ -246,6 +249,7 @@ func _simpan_kapal() -> void:
 			"tenaga": float(k["tenaga"]),
 			"tenaga_maks": float(k["tenaga_maks"]),
 			"rosak": bool(k["rosak"]),
+			"rosak_masa": float(k.get("rosak_masa", 0.0)),
 			"railgun_aktif": bool(k["railgun_aktif"]),
 			"alat_aktif": bool(k["alat_aktif"]),
 			"penunggang": int(k["penunggang"]),
@@ -307,6 +311,7 @@ func _kapal_data(k: Dictionary) -> Dictionary:
 		"tenaga": float(k["tenaga"]),
 		"tenaga_maks": float(k["tenaga_maks"]),
 		"rosak": bool(k["rosak"]),
+		"baki_rosak": float(k.get("rosak_masa", 0.0)),
 		"railgun_aktif": bool(k["railgun_aktif"]),
 		"alat_aktif": bool(k["alat_aktif"]),
 		"alat_hidup": hidup,
@@ -440,14 +445,29 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 		_hantar_inventori(id)
 		return
 	var k: Dictionary = _kapal[kid]
-	if int(k.get("penunggang", 0)) != id:
-		_hantar_inventori(id)
-		_hantar_kapal_kepada(id)
-		return
+	var rosak := bool(k.get("rosak", false))
 	var id_item := str(data.get("id", ""))
 	var jumlah := int(data.get("jumlah", 1))
 	var arah := str(data.get("arah", ""))
+	if int(k.get("penunggang", 0)) != id:
+		# Part 14: kapal rosak tiada penunggang; pemain dekat boleh ambil
+		# barang dari kapal rosak melalui panel inventori (arah ke_beg).
+		var boleh_rosak := rosak and arah == "ke_beg" \
+			and not bool(_klien[id].get("dalam_kapal", false))
+		if boleh_rosak:
+			var pos_k := Vector2(float(k["x"]), float(k["y"]))
+			var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+			boleh_rosak = pos_p.distance_to(pos_k) <= JARAK_BEG
+		if not boleh_rosak:
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
 	if id_item == "" or jumlah <= 0 or not (arah == "ke_kapal" or arah == "ke_beg"):
+		_hantar_inventori(id)
+		_hantar_kapal_kepada(id)
+		return
+	# Kapal rosak hanya boleh mengeluarkan barang, bukan menerima simpanan.
+	if rosak and arah == "ke_kapal":
 		_hantar_inventori(id)
 		_hantar_kapal_kepada(id)
 		return
@@ -781,6 +801,7 @@ func _kapal_serang_oleh_mob(id: int, jumlah: float) -> void:
 func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
 	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
 	k["rosak"] = true
+	k["rosak_masa"] = MASA_DESPAWN_KAPAL_ROSAK
 	k["hp"] = 0.0
 	# Sama seperti singleplayer: pecahan Harvest Module terkumpul dikosongkan.
 	k["hasil_terkumpul"] = 0.0
@@ -995,6 +1016,7 @@ func _kapal_baiki(id: int, data: Dictionary) -> void:
 			return
 	k["hp"] = maks
 	k["rosak"] = false
+	k["rosak_masa"] = 0.0
 	k["railgun_aktif"] = true
 	k["alat_aktif"] = false
 	k["alat_menyentuh"] = false
@@ -1057,6 +1079,9 @@ func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
 	var actor := int(semasa.get("scrap_id", 0))
 	var jenis := str(semasa.get("jenis", "kapal_kecil"))
 	var pos_kapal := Vector2(float(semasa.get("x", 0.0)), float(semasa.get("y", 0.0)))
+	# Part 14: barang yang belum diambil jatuh sebagai beg di posisi kapal.
+	if typeof(semasa.get("simpanan", null)) == TYPE_ARRAY and not (semasa.get("simpanan", []) as Array).is_empty():
+		_beg_spawn(pos_kapal, semasa.get("simpanan", []))
 	# Kosongkan dan buang kapal dahulu daripada state, nod dan fail. Ini
 	# menghalang scrap kedua / ganjaran berganda walaupun ada permintaan
 	# lewat atau server restart selepas ini.
@@ -1215,6 +1240,39 @@ func _kapal_tembak_peluru(k: Dictionary, musuh: Node2D, id_klien: int) -> void:
 # ----------------------------------------------------------
 # TICK KAPAL
 # ----------------------------------------------------------
+## Kapal rosak yang tidak discrap/ dibaiki despawn selepas 10 minit. Barang
+## yang belum diambil jatuh sebagai beg (beg pula despawn 10 minit kemudian).
+func _kapal_despawn_rosak(kid: int, k: Dictionary) -> void:
+	if not _kapal.has(kid):
+		return
+	var semasa: Dictionary = _kapal[kid]
+	var jenis := str(semasa.get("jenis", "kapal_kecil"))
+	var pos_kapal := Vector2(float(semasa.get("x", 0.0)), float(semasa.get("y", 0.0)))
+	if typeof(semasa.get("simpanan", null)) == TYPE_ARRAY and not (semasa.get("simpanan", []) as Array).is_empty():
+		_beg_spawn(pos_kapal, semasa.get("simpanan", []))
+	semasa["hp"] = 0.0
+	semasa["penunggang"] = 0
+	semasa["x"] = 0.0
+	semasa["y"] = 0.0
+	var nod = _kapal_nod.get(kid)
+	_kapal_nod.erase(kid)
+	if nod != null and is_instance_valid(nod):
+		nod.queue_free()
+	_kapal.erase(kid)
+	for cid in _klien.keys():
+		if int(_klien[cid].get("kapal_id", 0)) == kid:
+			_klien[cid]["dalam_kapal"] = false
+			_klien[cid]["kapal_id"] = 0
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_kapal()
+	_siar_kesan({
+		"type": "kesan", "kesan": "kapal_hapus", "kapal": kid,
+		"jenis": jenis, "x": pos_kapal.x, "y": pos_kapal.y,
+	})
+	if has_method("_hantar_world"):
+		call("_hantar_world")
+
 func _tick_kapal(delta: float) -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
@@ -1226,6 +1284,12 @@ func _tick_kapal(delta: float) -> void:
 			if float(k["scrap_masa"]) <= 0.0:
 				_kapal_selesai_scrap(int(id), k)
 			continue
+		if bool(k.get("rosak", false)):
+			var baki_rosak := maxf(0.0, float(k.get("rosak_masa", 0.0)) - delta)
+			k["rosak_masa"] = baki_rosak
+			if baki_rosak <= 0.0:
+				_kapal_despawn_rosak(int(id), k)
+				continue
 		var nod = _kapal_nod.get(id)
 		if nod == null or not is_instance_valid(nod):
 			nod = _kapal_nod_buat(int(id), Vector2(float(k["x"]), float(k["y"])))
