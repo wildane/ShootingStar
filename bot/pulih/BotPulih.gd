@@ -5,6 +5,7 @@ extends RefCounted
 ## Pulih: keluar gate ke angkasa, lalu masuk gate semula ke base (input sebenar).
 
 var bot: Node
+var _masa_keluar_kapal := 0
 
 func _init(b: Node) -> void:
 	bot = b
@@ -12,6 +13,9 @@ func _init(b: Node) -> void:
 func perlu_pulih() -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
+	# Jika bot sedang dalam kapal, perlu pulih (keluar kapal dulu).
+	if bot_dalam_kapal():
+		return true
 	# Jika mati/menu respawn ada, urus dulu supaya pulih penuh.
 	if _perlu_respawn():
 		return true
@@ -251,6 +255,9 @@ func _pastikan_di_julat_gate(sasaran: Vector2, label: String) -> bool:
 func pulih_state_base() -> bool:
 	if not perlu_pulih():
 		return false
+	# Urus kes bot dalam kapal dahulu sebelum logik gate base.
+	if bot_dalam_kapal():
+		return await keluar_kapal()
 	# Jika tenaga kosong, jangan cuba gate; serah ke state energi.
 	if bot.tenaga() <= 0.0:
 		bot._log("Pulih: tenaga kosong; serah kepada state energi.")
@@ -321,3 +328,42 @@ func tick_respawn() -> bool:
 
 func tick_pulih() -> bool:
 	return await pulih_state_base()
+
+
+func bot_dalam_kapal() -> bool:
+	if Time.get_ticks_msec() - _masa_keluar_kapal < 10000:
+		return false
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	if bot._pemain.is_in_group("DalamKapal"):
+		return true
+	if bool(bot._pemain.get_meta("dalam_kapal", false)):
+		return true
+	for s in bot.get_tree().get_nodes_in_group("Spaceship"):
+		if s is Node2D and is_instance_valid(s):
+			if bot._pemain.global_position.distance_to((s as Node2D).global_position) <= 18.0:
+				return true
+	return false
+
+func keluar_kapal() -> bool:
+	if not bot_dalam_kapal():
+		return true
+	bot._log("Pulih: bot dalam kapal; keluar kapal.")
+	bot._hentikan_semua_wasd()
+	var nm = bot.get_tree().root.get_node_or_null("NetworkManager")
+	if nm != null:
+		nm.call("send", {"type": "kapal_keluar"})
+	var akhir := Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < akhir and bot_dalam_kapal():
+		await bot.get_tree().process_frame
+	# Bersihkan tanda tempatan supaya bot tak dianggap masih dalam kapal.
+	if bot._pemain != null and is_instance_valid(bot._pemain):
+		if bot._pemain.is_in_group("DalamKapal"):
+			bot._pemain.remove_from_group("DalamKapal")
+		if bot._pemain.has_meta("dalam_kapal"):
+			bot._pemain.set_meta("dalam_kapal", false)
+	_pulih_collision_pemain()
+	_masa_keluar_kapal = Time.get_ticks_msec()
+	var ok := not bot_dalam_kapal()
+	bot._log("Pulih: keluar kapal selesai ok=%s pos=(%.0f, %.0f)." % [str(ok), bot._pemain.global_position.x, bot._pemain.global_position.y])
+	return true

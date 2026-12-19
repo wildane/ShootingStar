@@ -261,6 +261,11 @@ func _tick_bot() -> void:
 			_state_bot = "pilih"
 			_batal_state = false
 		return
+	# 1b. Jika bot dikesan dalam kapal, masuk state pulih untuk keluar kapal.
+	if bot_pulih != null and bot_pulih.bot_dalam_kapal():
+		_state_bot = "pulih"
+		_hentikan_semua_wasd()
+		_batal_state = true
 	# 2. Pulih state jika perlu, tetapi bukan bila tenaga kosong.
 	if bot_pulih != null and bot_pulih.perlu_pulih() and tenaga() > 0.0:
 		_state_bot = "pulih"
