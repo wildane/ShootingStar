@@ -48,21 +48,40 @@ func _ready():
 	
 	var parent_grid = grid_container.get_parent()
 	if parent_grid != null:
-		# Header atas: PNG base state di kiri, ruang kanan kosong (stat pemain nanti).
-		var header_atas := HBoxContainer.new()
-		header_atas.name = "HeaderBaseState"
-		header_atas.add_theme_constant_override("separation", 6)
+		# Header atas: nama karakter (ganti tajuk "SHIP INVENTORY") + PNG base
+		# state mengisi separuh kiri header (50% lebar, tinggi penuh).
+		var header_atas := VBoxContainer.new()
+		header_atas.name = "HeaderInventory"
+		header_atas.add_theme_constant_override("separation", 4)
+		var label_nama_karakter := Label.new()
+		label_nama_karakter.name = "NamaKarakter"
+		label_nama_karakter.text = "Player"
+		label_nama_karakter.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		header_atas.add_child(label_nama_karakter)
+		var baris_header := HBoxContainer.new()
+		baris_header.name = "HeaderBaseState"
+		baris_header.add_theme_constant_override("separation", 6)
+		baris_header.custom_minimum_size = Vector2(0, 64)
 		var ikon_base := TextureRect.new()
 		ikon_base.name = "BaseState"
 		ikon_base.texture = load("res://scene/astro/Image_829.png")
-		ikon_base.custom_minimum_size = Vector2(32, 32)
+		ikon_base.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ikon_base.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		header_atas.add_child(ikon_base)
+		ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		baris_header.add_child(ikon_base)
 		var ruang_kosong := Control.new()
 		ruang_kosong.name = "RuangStatPemain"
 		ruang_kosong.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		header_atas.add_child(ruang_kosong)
+		ruang_kosong.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		baris_header.add_child(ruang_kosong)
+		header_atas.add_child(baris_header)
+
+		# Tajuk bahagian item pemain: "INVENTORY".
+		var tajuk_inventori := Label.new()
+		tajuk_inventori.name = "TajukInventory"
+		tajuk_inventori.text = "INVENTORY"
+		tajuk_inventori.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 		if not parent_grid is VBoxContainer:
 			var container_baru = VBoxContainer.new()
@@ -70,19 +89,21 @@ func _ready():
 			container_baru.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			container_baru.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			container_baru.add_theme_constant_override("separation", 6)
-			
+
 			parent_grid.add_child(container_baru)
 			grid_container.get_parent().remove_child(grid_container)
-			
+
 			container_baru.add_child(header_atas)
 			container_baru.add_child(search_line_edit)
+			container_baru.add_child(tajuk_inventori)
 			container_baru.add_child(grid_container)
 		else:
 			parent_grid.add_child(header_atas)
 			parent_grid.add_child(search_line_edit)
+			parent_grid.add_child(tajuk_inventori)
 			parent_grid.move_child(header_atas, 0)
 			parent_grid.move_child(search_line_edit, 1)
-	
+			parent_grid.move_child(tajuk_inventori, 2)	
 	var margin_cont = find_child("MarginContainer", true, false)
 	if margin_cont != null: margin_cont.mouse_filter = Control.MOUSE_FILTER_PASS
 		
