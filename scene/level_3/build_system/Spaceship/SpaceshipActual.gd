@@ -318,9 +318,6 @@ var _sedang_board: bool = false
 # Elak proses input pandu berganda antara _input dan _unhandled_input (web/Safari).
 var _input_pandu_sudah: bool = false
 var _input_pandu_bingkai: int = -1
-# Diagnostik on-skrin untuk web/Safari (tanpa console).
-var _debug_label: Label = null
-var _debug_lines: Array[String] = []
 
 ## Ikon butang Board TIDAK ditetapkan: ia diambil daripada sprite kapal itu
 ## sendiri (_tekstur_board), jadi kapal jenis lain terus guna PNG-nya.
@@ -424,9 +421,7 @@ func _ready() -> void:
 
 	_bina_butang_sisi()
 	_bina_panel_inventori()
-	_segarkan_butang()
-	if not get_meta("dari_server", false):
-		_sedia_debug_kapal()
+ 	_segarkan_butang()
 
 ## PNG kapal ini. Kapal jenis lain menukar kaedah ini kepada PNG sendiri.
 func _tekstur_kapal() -> Texture2D:
@@ -931,40 +926,10 @@ func _tekan_butang_tepi_kapal(event: InputEvent) -> bool:
 				return true
 	return false
 
-## Sedia label diagnostik kecil di skrin (web/Safari).
-func _sedia_debug_kapal() -> void:
-	var lapis := CanvasLayer.new()
-	lapis.name = "DebugKapal"
-	lapis.layer = 100
-	add_child(lapis)
-	var panel := PanelContainer.new()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	panel.offset_left = 6.0
-	panel.offset_top = 6.0
-	panel.offset_right = 360.0
-	panel.offset_bottom = 150.0
-	lapis.add_child(panel)
-	_debug_label = Label.new()
-	_debug_label.text = "[KAPAL] menunggu..."
-	_debug_label.add_theme_font_size_override("font_size", 11)
-	_debug_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(_debug_label)
-
-## Hantar satu baris diagnostik ke console, skrin dan server.
-func _diag(msg: String) -> void:
-	print(msg)
-	_debug_lines.append(msg)
-	if _debug_lines.size() > 8:
-		_debug_lines.pop_front()
-	if _debug_label != null and is_instance_valid(_debug_label):
-		_debug_label.text = "\n".join(_debug_lines)
-	if NetworkManager != null and bool(NetworkManager.aktif) and bool(NetworkManager.is_ready):
-		NetworkManager.send({"type": "kapal_log", "msg": msg, "uid": str(NetworkManager.user_id)})
-
 func _input(event: InputEvent) -> void:
 	if _dipandu:
 		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventScreenDrag:
-			_diag("[KAPAL] INPUT name=%s ev=%s pressed=%s canceled=%s tepi=%s cubit=%s joy=%d arah=%s" % [name, event.get_class(), (event.pressed if ("pressed" in event) else "-"), (event.canceled if ("canceled" in event) else "-"), str(_tekan_butang_tepi_kapal(event)), str(_cubit_zoom_aktif()), _joystick_id, str(_joystick_arah)])
+			print("[KAPAL] INPUT name=", name, " ev=", event.get_class(), " pressed=", (event.pressed if ("pressed" in event) else "-"))
 		# Web/Safari: sesetengah event sentuh tidak sampai ke _unhandled_input.
 		# Proses di sini juga, tetapi jangan ganggu butang sisi kapal.
 		if not _tekan_butang_tepi_kapal(event):
@@ -1835,7 +1800,7 @@ func _masuk_kapal_server() -> void:
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	_set_dron_dalam_kapal(true)
 	_dipandu = true
-	_diag("[KAPAL] MASUK name=%s user=%s" % [name, str(NetworkManager.user_id)])
+	print("[KAPAL] MASUK name=", name, " user=", NetworkManager.user_id)
 	_sedang_board = false
 	_set_fizik_pemain(false)
 	if not pemain.is_in_group("DalamKapal"):
@@ -1953,7 +1918,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var saya_srv := str(NetworkManager.user_id)
 	var sendiri_dipandu := peng_srv != "" and peng_srv == saya_srv
 	if peng_srv != "":
-		_diag("[KAPAL] PAKAI name=%s peng=%s saya=%s dipandu_lama=%s sendiri=%s" % [name, peng_srv, saya_srv, str(_dipandu), str(sendiri_dipandu)])
+		print("[KAPAL] PAKAI name=", name, " peng=", peng_srv, " saya=", saya_srv, " dipandu_lama=", _dipandu, " sendiri=", sendiri_dipandu)
 	if sendiri_dipandu:
 		# Klien pemandu ialah autoritatif untuk posisi/putaran kapal sendiri.
 		_buf_snapshot_kapal.clear()
