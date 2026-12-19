@@ -177,10 +177,12 @@ func _uji_sp() -> void:
 	_semak(panel.butang_drop != null and not panel.butang_drop.visible \
 		and panel.butang_drop_semua != null and not panel.butang_drop_semua.visible,
 		"SP1: butang Drop/Drop All tersembunyi bila tiada item dipilih")
-	_semak(panel.butang_down_kapal.text == "Down" and panel.butang_up_kapal.text == "Up" \
+	_semak(panel.butang_down_kapal.text == "" and panel.butang_up_kapal.text == "" \
+		and panel.butang_down_kapal.icon != null and panel.butang_up_kapal.icon != null \
+		and panel.butang_down_kapal.tooltip_text == "Down" and panel.butang_up_kapal.tooltip_text == "Up" \
 		and panel.butang_down_kapal.custom_minimum_size == panel.butang_sebelum_kapal.custom_minimum_size \
 		and panel.butang_up_kapal.custom_minimum_size == panel.butang_selepas_kapal.custom_minimum_size,
-		"SP2: butang Down/Up English dan saiz sama dengan Prev/Next")
+		"SP2: butang Down/Up guna ikon anak panah dan saiz sama dengan Prev/Next")
 	_semak(_pager_ok(panel.pager_kapal, "ButangDownSimpanan", "ButangUpSimpanan") \
 		and panel.pager_kapal.get_child(0) == panel.butang_down_kapal \
 		and panel.pager_kapal.get_child(panel.pager_kapal.get_child_count() - 1) == panel.butang_up_kapal,
@@ -264,9 +266,11 @@ func _uji_sp() -> void:
 	storage.menu_ui.show()
 	await get_tree().process_frame
 	_semak(_pager_ok(storage.pager_simpanan, "ButangDownSimpanan", "ButangUpSimpanan") \
+		and storage.butang_down_simpanan.text == "" and storage.butang_up_simpanan.text == "" \
+		and storage.butang_down_simpanan.icon != null and storage.butang_up_simpanan.icon != null \
 		and storage.butang_down_simpanan.custom_minimum_size == storage.butang_sebelum_simpanan.custom_minimum_size \
 		and storage.butang_up_simpanan.custom_minimum_size == storage.butang_selepas_simpanan.custom_minimum_size,
-		"SP14: storage: Down kiri Prev, Up kanan Next, saiz sama")
+		"SP14: storage: Down kiri Prev, Up kanan Next, ikon anak panah, saiz sama")
 	_semak(storage.butang_drop != null and not storage.butang_drop.visible \
 		and storage.butang_drop_semua != null and not storage.butang_drop_semua.visible,
 		"SP15: storage: Drop/Drop All tersembunyi sebelum pilih item")

@@ -14,6 +14,8 @@ extends PanelContainer
 ## bina, craft, smelter atau perabot lain.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const IKON_NAIK := preload("res://scene/ui/arrow_up.svg")
+const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
 
 ## Grid 5 kolum x 4 baris setiap halaman.
 const KOLUM_GRID: int = 5
@@ -167,6 +169,7 @@ func _bina_ui() -> void:
 	butang_down_kapal = _cipta_anak_panah("ButangDownSimpanan", "Down", 0,
 		_turun_semua, true)
 	pager_kapal.add_child(butang_down_kapal)
+	TemaPerabot.kemas_butang_anak_panah(butang_down_kapal, IKON_TURUN, "Down")
 	butang_sebelum_kapal = _cipta_anak_panah("SebelumSimpanan", "<", -1,
 		_tukar_halaman_kapal)
 	pager_kapal.add_child(butang_sebelum_kapal)
@@ -182,6 +185,7 @@ func _bina_ui() -> void:
 	butang_up_kapal = _cipta_anak_panah("ButangUpSimpanan", "Up", 1,
 		_naik_semua, true)
 	pager_kapal.add_child(butang_up_kapal)
+	TemaPerabot.kemas_butang_anak_panah(butang_up_kapal, IKON_NAIK, "Up")
 
 	var tajuk_beg := Label.new()
 	tajuk_beg.name = "LabelBeg"

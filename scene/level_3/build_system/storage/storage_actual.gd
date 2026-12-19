@@ -18,6 +18,8 @@ const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
+const IKON_NAIK := preload("res://scene/ui/arrow_up.svg")
+const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
 
 ## Grid 5 kolum x 4 baris setiap halaman. Saiz slot dikira sendiri supaya
 ## muat dalam panel, jadi ikon boleh dibesarkan.
@@ -189,6 +191,7 @@ func _bina_butang_part13() -> void:
 		butang_down_simpanan.pressed.connect(_turun_semua)
 		pager_simpanan.add_child(butang_down_simpanan)
 		pager_simpanan.move_child(butang_down_simpanan, 0)
+		TemaPerabot.kemas_butang_anak_panah(butang_down_simpanan, IKON_TURUN, "Down")
 		butang_up_simpanan = Button.new()
 		butang_up_simpanan.name = "ButangUpSimpanan"
 		butang_up_simpanan.text = "Up"
@@ -196,6 +199,7 @@ func _bina_butang_part13() -> void:
 		butang_up_simpanan.add_theme_font_size_override("font_size", 9)
 		butang_up_simpanan.pressed.connect(_naik_semua)
 		pager_simpanan.add_child(butang_up_simpanan)
+		TemaPerabot.kemas_butang_anak_panah(butang_up_simpanan, IKON_NAIK, "Up")
 	var keterangan = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/Keterangan")
 	if keterangan is HBoxContainer:
 		var kolum := VBoxContainer.new()

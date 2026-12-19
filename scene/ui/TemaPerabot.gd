@@ -80,3 +80,28 @@ static func bina_tema() -> Theme:
 	tema.set_stylebox("fill", "ProgressBar", isi)
 
 	return tema
+
+## Bug 002-4: butang anak panah Up/Down guna ikon, saiz butang dikekalkan.
+## Margin dalam dikecilkan sikit supaya ikon 16 px muat dalam butang 30 x 18.
+static func kemas_butang_anak_panah(butang: Button, ikon: Texture2D, tooltip: String) -> void:
+	if butang == null or not is_instance_valid(butang):
+		return
+	butang.text = ""
+	butang.icon = ikon
+	butang.expand_icon = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.tooltip_text = tooltip
+	butang.add_theme_constant_override("icon_max_width", 16)
+	for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var kotak := butang.get_theme_stylebox(keadaan)
+		if kotak == null:
+			continue
+		var salinan := kotak.duplicate() as StyleBox
+		if salinan == null:
+			continue
+		salinan.content_margin_left = 2.0
+		salinan.content_margin_right = 2.0
+		salinan.content_margin_top = 1.0
+		salinan.content_margin_bottom = 1.0
+		butang.add_theme_stylebox_override(keadaan, salinan)
