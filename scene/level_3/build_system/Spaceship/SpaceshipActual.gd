@@ -971,18 +971,19 @@ func _input(event: InputEvent) -> void:
 			var hovered := get_viewport().gui_get_hovered_control()
 			var hovered_name := "" if hovered == null else str(hovered.name)
 			_diag("[KAPAL] INPUT name=%s ev=%s pressed=%s canceled=%s tepi=%s cubit=%s joy=%d arah=%s touches=%d hovered=%s" % [name, event.get_class(), (event.pressed if ("pressed" in event) else "-"), (event.canceled if ("canceled" in event) else "-"), str(_tekan_butang_tepi_kapal(event)), str(_cubit_zoom_aktif()), _joystick_id, str(_joystick_arah), _touches.size(), hovered_name])
-		# Sentuhan yang sepatutnya pergi ke UI (butang/panel) tidak dirampas;
-		# GUI mengendalikannya. Dedup juga ditetapkan supaya _unhandled_input
-		# tidak memproses input pandu dua kali.
-		_input_pandu_sudah = true
-		_input_pandu_bingkai = Engine.get_process_frames()
-		var atas_ui := hovered != null and hovered.mouse_filter != Control.MOUSE_FILTER_IGNORE
-		if atas_ui:
+			# Sentuhan yang sepatutnya pergi ke UI (butang/panel) tidak dirampas;
+			# GUI mengendalikannya. Dedup juga ditetapkan supaya _unhandled_input
+			# tidak memproses input pandu dua kali.
+			_input_pandu_sudah = true
+			_input_pandu_bingkai = Engine.get_process_frames()
+			var atas_ui := hovered != null and hovered.mouse_filter != Control.MOUSE_FILTER_IGNORE
+			if atas_ui:
+				return
+			# Web/Safari: sesetengah event sentuh tidak sampai ke _unhandled_input.
+			# Proses di sini juga, tetapi jangan ganggu butang sisi kapal.
+			if not _tekan_butang_tepi_kapal(event):
+				_proses_touch_pandu(event)
 			return
-		# Web/Safari: sesetengah event sentuh tidak sampai ke _unhandled_input.
-		# Proses di sini juga, tetapi jangan ganggu butang sisi kapal.
-		if not _tekan_butang_tepi_kapal(event):
-			_proses_touch_pandu(event)
 		return
 	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
 	# tiruan daripada sentuhan ditolak, jadi satu ketukan tidak menjadi dua.
