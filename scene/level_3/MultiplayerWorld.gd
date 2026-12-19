@@ -189,6 +189,10 @@ func _ready() -> void:
 	# Jika snapshot binaan sudah tiba sebelum _ready, pulihkan sekarang.
 	if NetworkManager.snapshot_binaan_tersimpan.size() > 0:
 		_on_snapshot_binaan(NetworkManager.snapshot_binaan_tersimpan)
+	# Bug 002-6: senarai beg awal mungkin tiba sebelum level siap; pulihkan
+	# supaya semua pemain (termasuk yang join lewat) nampak beg sedia ada.
+	if not NetworkManager.beg_tersimpan.is_empty():
+		_on_beg_update(NetworkManager.beg_tersimpan)
 
 func _notification(what: int) -> void:
 	# App kembali dari latar belakang: posisi sasaran mungkin sudah jauh

@@ -177,6 +177,8 @@ var grid_tersimpan: Dictionary = {}
 var power_tersimpan: Dictionary = {}
 ## Snapshot binaan terkini dari server (on-demand), bukan cache join lama.
 var snapshot_binaan_tersimpan: Dictionary = {}
+## Snapshot beg terakhir dari server (untuk pulihkan bila level dimuat lewat).
+var beg_tersimpan: Dictionary = {}
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
@@ -297,6 +299,7 @@ func _kosongkan_state_sesi() -> void:
 	grid_tersimpan = {}
 	power_tersimpan = {}
 	snapshot_binaan_tersimpan = {}
+	beg_tersimpan = {}
 	_reset_penanda_sesi()
 
 func putuskan() -> void:
@@ -427,6 +430,7 @@ func _pakai_snapshot(data: Dictionary) -> void:
 		"kapal":
 			kapal_update.emit(data)
 		"beg":
+			beg_tersimpan = data
 			beg_update.emit(data)
 		"smelter":
 			if data.has("keadaan") and typeof(data["keadaan"]) == TYPE_DICTIONARY:
@@ -611,6 +615,7 @@ func _process(_delta):
 					grid_tersimpan = data["grid"]
 				# Snapshot server semasa join ialah sumber kebenaran (elak entri lama tersangkut).
 				snapshot_binaan_tersimpan = {}
+				beg_tersimpan = {}
 				inventori_tersimpan = []
 				inventori_dari_init = false
 				if data.has("inventori") and typeof(data["inventori"]) == TYPE_ARRAY:

@@ -196,18 +196,23 @@ func _togol_panel() -> void:
 	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)
 
 func _tutup_panel() -> void:
+	var panel_terbuka: bool = _panel != null and is_instance_valid(_panel) and _panel.visible
 	if _panel != null and is_instance_valid(_panel):
 		_panel.visible = false
 	if _latar != null:
 		_latar.visible = false
-	# Bug 002-1: beg kosong terus despawn bila pemain menutup inventori.
-	# Beg berisi kekal sehingga timer 10 minit tamat.
+	if _mp_klien():
+		# Bug 002-6: dalam MP, server authoritatif tentukan beg kosong/berisi.
+		# Hantar beg_tutup walaupun cermin tempatan masih nampak berisi (contoh
+		# pemain lain baru ambil barang terakhir); server semak jarak dan isi.
+		if panel_terbuka:
+			NetworkManager.send({"type": "beg_tutup", "beg": int(get_meta("id_server", 0))})
+		return
+	# Bug 002-1 (SP kekal): beg kosong terus despawn bila pemain menutup
+	# inventori. Beg berisi kekal sehingga timer 10 minit tamat.
 	if not simpanan.is_empty():
 		return
-	if _mp_klien():
-		NetworkManager.send({"type": "beg_tutup", "beg": int(get_meta("id_server", 0))})
-	else:
-		queue_free()
+	queue_free()
 
 # ==========================================================
 # SIMPANAN (API sama dengan kapal/storage)

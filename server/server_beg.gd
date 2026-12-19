@@ -277,9 +277,6 @@ func _beg_tutup(id: int, data: Dictionary) -> void:
 	if not _beg.has(id_beg):
 		_hantar_beg_kepada(id)
 		return
-	if bool(_klien[id].get("dalam_kapal", false)):
-		_hantar_beg_kepada(id)
-		return
 	var beg: Dictionary = _beg[id_beg]
 	var pos_beg := Vector2(float(beg.get("x", 0.0)), float(beg.get("y", 0.0)))
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
