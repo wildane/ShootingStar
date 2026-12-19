@@ -313,7 +313,7 @@ func _pilih_state() -> String:
 			if boleh > 0 and not smelter_sedang():
 				_log("Pilih craft: output=%d/%d besi=%d ais=%d boleh=%d smelter_sedang=%s pos=(%.0f,%.0f)" % [output, SASARAN_STEEL, besi, ais, boleh, str(smelter_sedang()), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
 				return "craft"
-	if not _di_base() and bot_storage != null and bot_storage.perlu_storage():
+	if bot_storage != null and bot_storage.perlu_storage():
 		_log("Pilih storage: storage asteroid perlu top-up")
 		return "storage"
 	_log("Pilih mine: di_base=%s tenaga=%.0f output=%d/%d pos=(%.0f,%.0f)" % [_di_base(), tenaga(), kira_output_steel(), SASARAN_STEEL, _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])

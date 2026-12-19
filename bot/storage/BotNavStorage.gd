@@ -194,7 +194,19 @@ func dalam_kotak_base(c: Vector2) -> bool:
 	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.KOTAK_BASE_MIN.y and c.y <= bot.KOTAK_BASE_MAKS.y
 
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
-	return c.x >= 128.0 and c.x <= 156.0 and c.y <= 200.0
+	# Lubang pintu dikira dari kedudukan gate sebenar (adaptif), bukan koordinat tetap.
+	var g = bot._gate
+	if g != null and is_instance_valid(g) and g is Node2D:
+		var p: Vector2 = (g as Node2D).global_position
+		if absf(c.x - p.x) <= 24.0 and absf(c.y - p.y) <= 30.0:
+			return true
+	# Fallback: semak semua node Pintu.
+	for n in bot.get_tree().get_nodes_in_group("Pintu"):
+		if n is Node2D and is_instance_valid(n):
+			var p2: Vector2 = (n as Node2D).global_position
+			if absf(c.x - p2.x) <= 24.0 and absf(c.y - p2.y) <= 30.0:
+				return true
+	return false
 
 func dekat_kotak_base(c: Vector2) -> bool:
 	var ruang := 32.0
@@ -210,8 +222,22 @@ func walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 	if not d.has(t):
 		var c := grid_to_world(t, size)
 		var blocked := ada_halangan_di(c, bot.MASK_HALANGAN, 2.0)
-		if c.x >= 128 and c.x <= 156 and c.y >= 148 and c.y <= 200:
-			blocked = false
+		# Jangan tanda kawasan pintu sebenar sebagai blocked (adaptif).
+		if not blocked:
+			pass
+		else:
+			var g = bot._gate
+			if g != null and is_instance_valid(g) and g is Node2D:
+				var p: Vector2 = (g as Node2D).global_position
+				if absf(c.x - p.x) <= 24.0 and absf(c.y - p.y) <= 36.0:
+					blocked = false
+			if blocked:
+				for n in bot.get_tree().get_nodes_in_group("Pintu"):
+					if n is Node2D and is_instance_valid(n):
+						var p2: Vector2 = (n as Node2D).global_position
+						if absf(c.x - p2.x) <= 24.0 and absf(c.y - p2.y) <= 36.0:
+							blocked = false
+							break
 		d[t] = blocked
 	if d[t]:
 		return false
@@ -304,69 +330,177 @@ func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.
 	bot.bot_input_storage.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 2.0
 
+func _los_bebas(a: Vector2, b: Vector2) -> bool:
+	var ruang := ruang_fizik()
+	if ruang == null:
+		return false
+	var arah: Vector2 = b - a
+	var jarak := arah.length()
+	if jarak < 1.0:
+		return true
+	var n := arah / jarak
+	var query := PhysicsRayQueryParameters2D.create(a + n * 2.0, b - n * 2.0, bot.MASK_HALANGAN)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	if bot._pemain is CollisionObject2D:
+		query.exclude = [(bot._pemain as CollisionObject2D).get_rid()]
+	return ruang.intersect_ray(query).is_empty()
+
+func _simplify_path(path: Array, sasaran: Vector2) -> Array:
+	# Pilih waypoint jauh: lompat titik perantaraan jika ada line-of-sight.
+	if path.is_empty():
+		return []
+	var out: Array = []
+	var i := 0
+	while i < path.size() - 1:
+		out.append(path[i])
+		var lompat := i + 1
+		var j := path.size() - 1
+		while j > i + 1:
+			if _los_bebas(path[i], path[j]):
+				lompat = j
+				break
+			j -= 1
+		i = lompat
+	out.append(path[path.size() - 1])
+	# Pastikan titik akhir dekat sasaran.
+	if out.is_empty() or (out.back() as Vector2).distance_to(sasaran) > 8.0:
+		out.append(sasaran)
+	return out
+
+func _jalan_terus_ke(sasaran: Vector2, julat: float, maks_saat: float, label: String, berhenti_gate: bool) -> bool:
+	# Jalan jarak jauh ke satu sasaran. Hanya tukar arah bila halangan/sangkut.
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var jejak: Vector2 = bot._pemain.global_position
+	var masa_jejak: int = Time.get_ticks_msec()
+	var pusing: int = 0
+	while Time.get_ticks_msec() < akhir:
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			return false
+		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
+			bot.bot_input_storage.lepas_semua_wasd()
+			return false
+		if bot.tenaga() <= 0.0:
+			bot.bot_input_storage.lepas_semua_wasd()
+			return false
+		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
+			bot.bot_input_storage.lepas_semua_wasd()
+			return true
+		var pos: Vector2 = bot._pemain.global_position
+		if pos.distance_to(sasaran) <= julat:
+			bot.bot_input_storage.lepas_semua_wasd()
+			return true
+		var arah: Vector2 = (sasaran - pos).normalized()
+		var depan: Vector2 = pos + arah * 18.0
+		if raycast_halangan(pos, arah, 18.0) or halangan_di(depan):
+			# Halangan baharu: minta reroute dari jalan_grid.
+			bot.bot_input_storage.lepas_semua_wasd()
+			return false
+		# Gerak terus (jarak jauh), bukan langkah kecil berulang.
+		var kunci: Array = bot.bot_input_storage.kunci_arah_lapan(arah)
+		bot.bot_input_storage.tekan_wasd(kunci)
+		await bot.get_tree().physics_frame
+		var pos2: Vector2 = bot._pemain.global_position
+		if Time.get_ticks_msec() - masa_jejak >= 600:
+			if pos2.distance_to(jejak) < 2.0:
+				pusing += 1
+				bot.bot_input_storage.lepas_semua_wasd()
+				# Cuba elak halangan kecil, tapi jangan zigzag tiap frame.
+				var sudut := arah.angle()
+				var sisi := 1 if (pusing % 2) == 1 else -1
+				for step in [0.7, 1.2, 1.8]:
+					var arah_cuba: Vector2 = Vector2.RIGHT.rotated(sudut + step * float(sisi))
+					if not raycast_halangan(pos2, arah_cuba, 18.0):
+						await gerak_arah(arah_cuba, 0.25)
+						break
+				if pusing >= 3:
+					return false
+				jejak = bot._pemain.global_position
+				masa_jejak = Time.get_ticks_msec()
+				continue
+			jejak = pos2
+			masa_jejak = Time.get_ticks_msec()
+	bot.bot_input_storage.lepas_semua_wasd()
+	return bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
+
 func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
 	if bot._pemain == null:
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
-	var dist: float = bot._pemain.global_position.distance_to(sasaran)
-	var size := cell_size_for_distance(dist)
-	var path: Array = []
-	var size_guna := size
-	for sz in [size, 16, 8, 4]:
-		if sz < size:
-			continue
-		path = astar_path(bot._pemain.global_position, sasaran, sz, true)
-		if not path.is_empty():
-			size_guna = sz
-			break
-	if path.is_empty():
-		for sz in [8, 4]:
-			if sz == size_guna:
+	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var cuba_reroute := 0
+	while Time.get_ticks_msec() < akhir:
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			return false
+		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
+			bot.bot_input_storage.lepas_semua_wasd()
+			return true
+		var pos: Vector2 = bot._pemain.global_position
+		if pos.distance_to(sasaran) <= julat:
+			bot.bot_input_storage.lepas_semua_wasd()
+			return true
+		var dist: float = pos.distance_to(sasaran)
+		var size := cell_size_for_distance(dist)
+		var path: Array = []
+		var size_guna := size
+		for sz in [size, 16, 8, 4]:
+			if sz < size:
 				continue
-			path = astar_path(bot._pemain.global_position, sasaran, sz, true)
+			path = astar_path(pos, sasaran, sz, true)
 			if not path.is_empty():
 				size_guna = sz
 				break
-	if path.is_empty():
+		if path.is_empty():
+			for sz in [8, 4]:
+				if sz == size_guna:
+					continue
+				path = astar_path(pos, sasaran, sz, true)
+				if not path.is_empty():
+					size_guna = sz
+					break
+		if path.is_empty():
+			if _debug_grid:
+				bot._log("Grid tiada laluan ke %s; cuba terus." % nama)
+			return await jalan_ke(sasaran, julat, minf(8.0, float(akhir - Time.get_ticks_msec()) / 1000.0), nama)
+		# Simplify: jangan ikut setiap tile. Ambil waypoint jauh sahaja.
+		var langkah: Array = _simplify_path(path, sasaran)
 		if _debug_grid:
-			bot._log("Grid tiada laluan ke %s; cuba terus." % nama)
-		return await jalan_ke(sasaran, julat, maks_saat, nama)
-	if _debug_grid:
-		bot._log("Grid %dpx %s: %d tile" % [size_guna, nama, path.size()])
-	var langkah: Array = []
-	var step_langkah := 1 if path.size() < 40 else maxi(1, 16 / maxi(size_guna, 1))
-	if step_langkah > 1 and not di_base():
-		for pt in path:
-			if dekat_kotak_base(pt):
-				step_langkah = 1
+			bot._log("Grid %dpx %s: %d tile -> %d waypoint" % [size_guna, nama, path.size(), langkah.size()])
+		var maju := false
+		for pt in langkah:
+			if bot._pemain == null or not is_instance_valid(bot._pemain):
+				return false
+			if Time.get_ticks_msec() >= akhir:
 				break
-	var i := 0
-	while i < path.size():
-		langkah.append(path[i])
-		i += step_langkah
-	if langkah.is_empty() or langkah.back() != path.back():
-		langkah.append(path.back())
-	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
-	for pt in langkah:
-		if bot._pemain == null or not is_instance_valid(bot._pemain):
-			return false
-		if Time.get_ticks_msec() >= akhir:
+			if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
+				bot.bot_input_storage.lepas_semua_wasd()
+				return true
+			if bot._pemain.global_position.distance_to(sasaran) <= julat:
+				bot.bot_input_storage.lepas_semua_wasd()
+				return true
+			var baki: float = float(akhir - Time.get_ticks_msec()) / 1000.0
+			var ok: bool = await _jalan_terus_ke(pt, 8.0, minf(baki, 6.0), nama, berhenti_gate)
+			if ok:
+				maju = true
+				continue
+			# Halangan baharu/sangkut: keluar loop dan kira semula path sekali.
+			maju = true
 			break
-		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
-			break
-		if bot._pemain.global_position.distance_to(sasaran) <= julat:
-			break
-		var sebelum: Vector2 = bot._pemain.global_position
-		await jalan_ke_simple(pt, 4.0, 2.2, berhenti_gate)
 		bot.bot_input_storage.lepas_semua_wasd()
-		await bot.get_tree().physics_frame
-		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
+		if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0:
+			return true
+		if not maju:
+			cuba_reroute += 1
+		else:
+			cuba_reroute += 1
+		if cuba_reroute >= 6:
 			break
-		if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sebelum) < 1.0:
-			await jalan_ke_simple(pt, 4.0, 1.0, berhenti_gate)
-			bot.bot_input_storage.lepas_semua_wasd()
+		# Kira semula laluan hanya bila perlu (halangan/sangkut), bukan setiap 4px.
+		await bot.get_tree().physics_frame
 	bot.bot_input_storage.lepas_semua_wasd()
-	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
+	return bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
 
 func boleh_capai(sasaran: Vector2) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):

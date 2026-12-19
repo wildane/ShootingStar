@@ -36,11 +36,27 @@ func tick() -> String:
 func jalankan_state() -> String:
 	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return "tiada_pemain"
-	if bot._di_base():
+	# Jika dalam base (state atau kedudukan fizikal), keluar gate dahulu.
+	var dalam_base_semasa: bool = bot._di_base() or _dalam_kotak_base(bot._pemain.global_position)
+	if dalam_base_semasa:
 		bot._log("Storage: keluar gate")
 		await bot.bot_gate_storage.pergi_dan_guna_gate(true)
-		if bot._di_base():
+		if bot._di_base() or _dalam_kotak_base(bot._pemain.global_position):
 			bot._log("Storage: gagal keluar gate")
+			return "gagal_jalan"
+	# Laluan adaptif: sentiasa pergi ke pintu base dahulu sebelum ke storage.
+	# Kira titik luar pintu secara runtime (bukan posisi tetap), lalu guna grid/collision.
+	var pintu_luar: Vector2 = bot.bot_gate_storage.titik_luar_pintu()
+	if bot._pemain.global_position.distance_to(pintu_luar) > 18.0:
+		bot._log("Storage: pergi ke pintu base dahulu (%.0f, %.0f)" % [pintu_luar.x, pintu_luar.y])
+		var ok_pintu: bool = await bot.bot_nav_storage.jalan_grid(pintu_luar, 12.0, 18.0, "storage ke pintu base", false)
+		if not ok_pintu:
+			ok_pintu = await bot.bot_nav_storage.jalan_ke(pintu_luar, 12.0, 8.0, "storage ke pintu base")
+		if not ok_pintu:
+			ok_pintu = await bot.bot_gate_storage._jalan_lurus_ke(pintu_luar, 10.0, 6.0, "storage ke pintu base lurus")
+		bot.bot_input_storage.lepas_semua_wasd()
+		await bot.get_tree().physics_frame
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return "gagal_jalan"
 	var senarai := _cari_storage_asteroid()
 	if senarai.is_empty():
@@ -64,12 +80,20 @@ func jalankan_state() -> String:
 	if not tiba:
 		tiba = await bot.bot_nav_storage.jalan_ke(pos, JARAK_DEKAT_STORAGE, 8.0, "storage %s" % nama)
 	if not tiba:
-		for off in [Vector2(48,0), Vector2(-48,0), Vector2(0,48), Vector2(0,-48), Vector2(36,36), Vector2(-36,36)]:
-			var calon: Vector2 = pos + off
-			if not bot.bot_nav_storage.boleh_capai(calon):
-				continue
-			tiba = await bot.bot_nav_storage.jalan_grid(calon, 10.0, 10.0, "storage %s offset" % nama, false)
-			if tiba:
+		# Offset adaptif (bukan posisi tetap): cuba pelbagai arah/jarak sehingga jumpa laluan sah.
+		for radius in [24.0, 48.0, 72.0]:
+			var jumpa := false
+			for i in 8:
+				var sudut := float(i) * PI / 4.0
+				var off: Vector2 = Vector2(cos(sudut), sin(sudut)) * radius
+				var calon: Vector2 = pos + off
+				if not bot.bot_nav_storage.boleh_capai(calon):
+					continue
+				tiba = await bot.bot_nav_storage.jalan_grid(calon, 10.0, 10.0, "storage %s offset" % nama, false)
+				if tiba:
+					jumpa = true
+					break
+			if jumpa:
 				break
 	if not tiba:
 		bot._log("Storage: gagal sampai %s; cuba lain kali." % nama)
