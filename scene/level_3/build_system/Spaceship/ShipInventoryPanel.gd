@@ -440,7 +440,10 @@ func _kira_ukuran_slot() -> float:
 	var lebar: float = rujukan.size.x - JIDAR_SKROL - JIDAR_GRID * (KOLUM_GRID - 1)
 	var tinggi: float = rujukan.size.y - JIDAR_GRID * (BARIS_GRID - 1)
 	var sisi: float = minf(lebar / KOLUM_GRID, tinggi / BARIS_GRID)
-	return clampf(sisi, SAIZ_SLOT_MIN, SAIZ_SLOT_MAKS)
+	var maks: float = SAIZ_SLOT_MAKS
+	if mod_sumber == "pemain":
+		maks = 32.0
+	return clampf(sisi, SAIZ_SLOT_MIN, maks)
 
 func _kemas_kini_ukuran_slot() -> void:
 	var sisi: float = _kira_ukuran_slot()

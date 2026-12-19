@@ -8,6 +8,22 @@ func _ready():
 	self.visible = false
 	self.mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	visibility_changed.connect(_on_visibility_changed)
+
+func _on_visibility_changed():
+	var canvas = get_parent()
+	if canvas == null:
+		return
+	var sembunyi = self.visible
+	for nama in ["PlayerHpHud", "CheatMode", "ButangThreat", "MarginContainer"]:
+		var nod = canvas.get_node_or_null(nama)
+		if nod != null:
+			nod.visible = not sembunyi
+	var root = get_tree().current_scene
+	if root != null:
+		var ikon = root.get_node_or_null("IkonTembak")
+		if ikon != null:
+			ikon.visible = not sembunyi
 
 	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 	_panel = skrip_panel.new()
