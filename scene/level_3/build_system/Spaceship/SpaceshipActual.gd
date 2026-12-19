@@ -1788,6 +1788,8 @@ func _masuk_kapal_server() -> void:
 	_rv_kapal = 0.0
 	_sedang_prediksi_kapal = false
 	_ikut_pemain()
+	set_physics_process(true)
+	set_process_unhandled_input(true)
 	_segarkan_butang()
 	# Animasi teleport gate: hilang di tempat asal, muncul di kapal.
 	_main_kesan_gate_kapal(pos_asal, false)
@@ -1801,6 +1803,8 @@ func _keluar_kapal_server() -> void:
 	_tutup_panel_inventori()
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
+	set_physics_process(false)
+	set_process_unhandled_input(false)
 	_sedang_prediksi_kapal = false
 	_masa_hantar_pos_kapal = 0.0
 	_rv_kapal = 0.0
