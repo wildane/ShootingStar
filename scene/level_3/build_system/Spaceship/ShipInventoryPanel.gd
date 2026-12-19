@@ -234,18 +234,6 @@ func _bina_ui() -> void:
 	butang_selepas_beg = _cipta_anak_panah("SelepasBeg", ">", 1, _tukar_halaman_beg)
 	pager_beg.add_child(butang_selepas_beg)
 
-	# Bar carian.
-	search_line_edit = LineEdit.new()
-	search_line_edit.name = "Search"
-	search_line_edit.placeholder_text = " Search..."
-	search_line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	search_line_edit.add_theme_font_size_override("font_size", 10)
-	search_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	search_line_edit.custom_minimum_size = Vector2(0, 22)
-	search_line_edit.virtual_keyboard_enabled = true
-	search_line_edit.text_changed.connect(_on_search_text_changed)
-	susun.add_child(search_line_edit)
-
 	var kotak_keterangan := HBoxContainer.new()
 	kotak_keterangan.name = "Keterangan"
 	kotak_keterangan.custom_minimum_size = Vector2(0.0, 50.0)
@@ -1153,6 +1141,18 @@ func _bina_ui_pemain() -> void:
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	susun.add_child(tajuk)
 
+	# Bar carian.
+	search_line_edit = LineEdit.new()
+	search_line_edit.name = "Search"
+	search_line_edit.placeholder_text = " Search..."
+	search_line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	search_line_edit.add_theme_font_size_override("font_size", 10)
+	search_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search_line_edit.custom_minimum_size = Vector2(0, 22)
+	search_line_edit.virtual_keyboard_enabled = true
+	search_line_edit.text_changed.connect(_on_search_text_changed)
+	susun.add_child(search_line_edit)
+
 	scroll_beg = ScrollContainer.new()
 	scroll_beg.name = "ScrollBeg"
 	scroll_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1194,18 +1194,6 @@ func _bina_ui_pemain() -> void:
 	pager_beg.add_child(label_halaman_beg)
 	butang_selepas_beg = _cipta_anak_panah("SelepasBeg", ">", 1, _tukar_halaman_beg)
 	pager_beg.add_child(butang_selepas_beg)
-
-	# Bar carian.
-	search_line_edit = LineEdit.new()
-	search_line_edit.name = "Search"
-	search_line_edit.placeholder_text = " Search..."
-	search_line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	search_line_edit.add_theme_font_size_override("font_size", 10)
-	search_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	search_line_edit.custom_minimum_size = Vector2(0, 22)
-	search_line_edit.virtual_keyboard_enabled = true
-	search_line_edit.text_changed.connect(_on_search_text_changed)
-	susun.add_child(search_line_edit)
 
 	var kotak_keterangan := HBoxContainer.new()
 	kotak_keterangan.name = "Keterangan"
