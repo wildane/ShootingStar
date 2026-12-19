@@ -327,6 +327,8 @@ const IKON_INVENTORI: Texture2D = preload("res://scene/ui/ship_inventory_icon.sv
 ## Ikon butang Scrap: PNG generik kapal pecah merah + glow merah (semua kapal).
 const IKON_SCRAP: Texture2D = preload("res://scene/ui/ikon_kapal_scrap_merah.png")
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+## Bug 002-5: jarak ikon beg untuk penentuan ikon terdekat (kapal vs beg).
+const SkripBeg := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 ## Panel inventori kapal guna saiz panel Storage (264 x 472 px).
 const SAIZ_PANEL_INVENTORI := Vector2(264.0, 472.0)
 ## Kapasiti inventori kapal: bilangan JENIS barang. 40 jenis = 2 halaman grid
@@ -1278,6 +1280,8 @@ func _kapal_lain_dipandu() -> bool:
 
 ## True bila kapal ini yang paling dekat dengan pemain. Dua kapal berdekatan:
 ## hanya kapal terdekat memaparkan butang Board.
+## Bug 002-5: jika ikon beg lebih dekat, ikon kapal disembunyikan supaya
+## hanya satu ikon interaksi dipaparkan.
 func _kapal_terdekat() -> bool:
 	if get_meta("dari_server", false):
 		return false
@@ -1285,14 +1289,33 @@ func _kapal_terdekat() -> bool:
 	if pemain == null or not is_instance_valid(pemain):
 		return false
 	var jarak_ini: float = global_position.distance_to(pemain.global_position)
+	# Had ikon kapal ini: Scrap/inventori kapal rosak guna JARAK_SCRAP.
+	var had_sendiri: float = JARAK_SCRAP if _rosak else JARAK_DEKAT
 	for kapal in get_tree().get_nodes_in_group("Spaceship"):
 		if not is_instance_valid(kapal) or kapal == self or not (kapal is Node2D):
 			continue
 		if kapal.get_meta("dari_server", false):
 			continue
-		if (kapal as Node2D).global_position.distance_to(pemain.global_position) < jarak_ini:
+		var jarak_lain: float = (kapal as Node2D).global_position.distance_to(pemain.global_position)
+		var had_lain: float = JARAK_SCRAP if bool(kapal.get("_rosak")) else JARAK_DEKAT
+		# Hanya kapal lain yang ikonnya benar-benar dalam julat boleh menang.
+		if jarak_lain <= had_lain + 0.001 and jarak_lain < jarak_ini:
 			return false
-	return true
+	if jarak_ini > had_sendiri + 0.001:
+		return false
+	return not _beg_lebih_dekat(pemain, jarak_ini)
+
+## True bila ada beg dalam julat ikonnya dan lebih dekat daripada kapal ini.
+func _beg_lebih_dekat(pemain: Node2D, jarak_kapal: float) -> bool:
+	if pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false)):
+		return false
+	for beg in get_tree().get_nodes_in_group("BegBarang"):
+		if not is_instance_valid(beg) or not (beg is Node2D) or beg.is_queued_for_deletion():
+			continue
+		var jarak_beg: float = (beg as Node2D).global_position.distance_to(pemain.global_position)
+		if jarak_beg <= SkripBeg.JARAK_IKON + 0.001 and jarak_beg < jarak_kapal - 0.001:
+			return true
+	return false
 
 # ----------------------------------------------------------
 # NAIK / KELUAR

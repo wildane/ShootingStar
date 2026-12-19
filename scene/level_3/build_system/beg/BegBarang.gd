@@ -17,6 +17,9 @@ const PanelInventori := preload("res://scene/level_3/build_system/Spaceship/Ship
 const MASA_DESPAWN: float = 600.0
 ## Jarak pemain untuk butang inventori beg muncul (sama dengan jarak dekat kapal).
 const JARAK_DEKAT: float = 56.0
+## Bug 002-5: jarak ikon beg betul-betul dekat dengan pemain. JARAK_GABUNG
+## (drop bergabung) tidak berubah.
+const JARAK_IKON: float = 32.0
 ## Jarak maksimum untuk menggabungkan drop baharu ke beg sedia ada (Part 13).
 const JARAK_GABUNG: float = 64.0
 const SAIZ_BUTANG: float = 46.0
@@ -136,10 +139,33 @@ func _kemas_kini_butang() -> void:
 		_set_butang(false, false, false)
 		return
 	var dalam_kapal: bool = pemain.is_in_group("DalamKapal")
-	var dekat: bool = not dalam_kapal \
-		and global_position.distance_to(pemain.global_position) <= JARAK_DEKAT
-	var terdekat: bool = dekat and _beg_terdekat(pemain)
+	var jarak_beg: float = global_position.distance_to(pemain.global_position)
+	var dekat: bool = not dalam_kapal and jarak_beg <= JARAK_IKON
+	# Bug 002-5: bila ikon kapal dan ikon beg sama-sama dalam julat, hanya
+	# yang paling dekat dengan pemain dipaparkan. Seri: ikon kapal menang.
+	var terdekat: bool = dekat and _beg_terdekat(pemain) \
+		and not _kapal_lebih_dekat(pemain, jarak_beg)
 	_set_butang(dekat, terdekat, dalam_kapal)
+
+## True bila ada kapal yang ikonnya muncul dan lebih dekat daripada beg ini.
+func _kapal_lebih_dekat(pemain: Node2D, jarak_beg: float) -> bool:
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		if bool(kapal.get_meta("dari_server", false)):
+			continue
+		if bool(kapal.get("_dipandu")):
+			continue
+		if kapal.has_method("_pemain_dalam_kapal_lain") and bool(kapal.call("_pemain_dalam_kapal_lain")):
+			continue
+		var rosak: bool = bool(kapal.get("_rosak"))
+		var had: float = float(kapal.get("JARAK_SCRAP")) if rosak else float(kapal.get("JARAK_DEKAT"))
+		if had <= 0.0:
+			continue
+		var jarak_kapal: float = (kapal as Node2D).global_position.distance_to(pemain.global_position)
+		if jarak_kapal <= had + 0.001 and jarak_kapal <= jarak_beg + 0.001:
+			return true
+	return false
 
 func _beg_terdekat(pemain: Node2D) -> bool:
 	var jarak_ini: float = global_position.distance_to(pemain.global_position)
