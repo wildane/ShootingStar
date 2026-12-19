@@ -315,6 +315,9 @@ var _ui_railgun: bool = true
 var _ui_dalam_lain: bool = false
 ## true semasa animasi naik/keluar berjalan. Elak tekan berganda.
 var _sedang_board: bool = false
+# Elak proses input pandu berganda antara _input dan _unhandled_input (web/Safari).
+var _input_pandu_sudah: bool = false
+var _input_pandu_bingkai: int = -1
 
 ## Ikon butang Board TIDAK ditetapkan: ia diambil daripada sprite kapal itu
 ## sendiri (_tekstur_board), jadi kapal jenis lain terus guna PNG-nya.
@@ -908,6 +911,16 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 # tempat yang ditekan". Butang UI diutamakan: klik pada butang/panel tidak
 # sampai ke sini.
 func _input(event: InputEvent) -> void:
+	if _dipandu:
+		# Web/Safari: sesetengah event sentuh tidak sampai ke _unhandled_input.
+		# Proses di sini juga, tetapi jangan ganggu butang UI.
+		var kawalan := get_viewport().gui_get_hovered_control()
+		var atas_ui := kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE
+		if not atas_ui:
+			_proses_touch_pandu(event)
+			_input_pandu_sudah = true
+			_input_pandu_bingkai = Engine.get_process_frames()
+		return
 	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
 	# tiruan daripada sentuhan ditolak, jadi satu ketukan tidak menjadi dua.
 	var pos := KetukanDunia.posisi_ketukan(event)
@@ -1984,6 +1997,13 @@ func _input_sentuhan(event: InputEvent) -> InputEvent:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _dipandu:
 		return
+	# Elak proses berganda bila _input sudah proses bingkai ini (web/Safari).
+	if _input_pandu_sudah and _input_pandu_bingkai == Engine.get_process_frames():
+		_input_pandu_sudah = false
+		return
+	_proses_touch_pandu(event)
+
+func _proses_touch_pandu(event: InputEvent) -> void:
 	# Semasa mencubit dua jari untuk zoom, kapal tidak menerima kawalan:
 	# zoom hanya ubah kamera, kapal dan pemain tidak bergerak.
 	if _cubit_zoom_aktif():
