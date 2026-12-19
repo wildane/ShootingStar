@@ -39,9 +39,17 @@ func _mp_klien() -> bool:
 	var net = get_node_or_null("/root/NetworkManager")
 	return net != null and bool(net.get("aktif")) and not bool(net.get("mod_server"))
 
+func _mp_server() -> bool:
+	var net = get_node_or_null("/root/NetworkManager")
+	return net != null and bool(net.get("aktif")) and bool(net.get("mod_server"))
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	if _mp_server():
+		# Multiplayer server: matikan ancaman raider menyerang base player buat sementara.
+		StorThreat.pakai_server(0, -1.0)
+		return
 	if _mp_klien():
 		# Klien multiplayer: threat, pemasa dan raider ditentukan server.
 		StorThreat.pakai_server(0, -1.0)
@@ -55,7 +63,7 @@ func _ready() -> void:
 # tidak kira di mana husk itu dibunuh. Posisi dikekalkan dalam
 # tandatangan untuk keserasian pemanggil.
 func daftar_bunuh_husk(_posisi: Vector2 = Vector2.ZERO) -> void:
-	if _mp_klien():
+	if _mp_klien() or _mp_server():
 		return
 	# StorThreat.daftar_bunuh() (dipanggil HuskLurker) sudah menaikkan threat dan
 	# memulakan pemasa kalau belum berjalan; di sini kita cuma beri notis.
@@ -65,6 +73,8 @@ func daftar_bunuh_husk(_posisi: Vector2 = Vector2.ZERO) -> void:
 
 
 func _process(delta: float) -> void:
+	if _mp_server():
+		return
 	if _mp_klien():
 		# Klien hanya papar kiraan detik; server yang lancarkan gelombang dan
 		# menghantar state rasmi melalui snapshot "musuh".
@@ -88,6 +98,8 @@ func _process(delta: float) -> void:
 # Butang Ready di menu threat: lancar gelombang yang menunggu sekarang,
 # tanpa tunggu pemasa 3 minit habis. Pulang true kalau penyerang keluar.
 func lancar_sekarang() -> bool:
+	if _mp_server():
+		return false
 	if _mp_klien():
 		var net = get_node_or_null("/root/NetworkManager")
 		if net != null and bool(net.get("aktif")) and bool(net.get("is_ready")):

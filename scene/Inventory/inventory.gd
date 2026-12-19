@@ -48,6 +48,22 @@ func _ready():
 	
 	var parent_grid = grid_container.get_parent()
 	if parent_grid != null:
+		# Header atas: PNG base state di kiri, ruang kanan kosong (stat pemain nanti).
+		var header_atas := HBoxContainer.new()
+		header_atas.name = "HeaderBaseState"
+		header_atas.add_theme_constant_override("separation", 6)
+		var ikon_base := TextureRect.new()
+		ikon_base.name = "BaseState"
+		ikon_base.texture = load("res://scene/astro/Image_829.png")
+		ikon_base.custom_minimum_size = Vector2(32, 32)
+		ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		header_atas.add_child(ikon_base)
+		var ruang_kosong := Control.new()
+		ruang_kosong.name = "RuangStatPemain"
+		ruang_kosong.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		header_atas.add_child(ruang_kosong)
+
 		if not parent_grid is VBoxContainer:
 			var container_baru = VBoxContainer.new()
 			container_baru.name = "SusunanInventory"
@@ -58,11 +74,14 @@ func _ready():
 			parent_grid.add_child(container_baru)
 			grid_container.get_parent().remove_child(grid_container)
 			
+			container_baru.add_child(header_atas)
 			container_baru.add_child(search_line_edit)
 			container_baru.add_child(grid_container)
 		else:
+			parent_grid.add_child(header_atas)
 			parent_grid.add_child(search_line_edit)
-			parent_grid.move_child(search_line_edit, 0)
+			parent_grid.move_child(header_atas, 0)
+			parent_grid.move_child(search_line_edit, 1)
 	
 	var margin_cont = find_child("MarginContainer", true, false)
 	if margin_cont != null: margin_cont.mouse_filter = Control.MOUSE_FILTER_PASS
