@@ -16,6 +16,9 @@ const JARAK_HIT_PELURU_KAPAL := 10.0
 var _id_sarang := 1
 var _ship_peluru: Array = []
 var _id_peluru_ship := 1
+## Sengat jauh ratu yang sedang terbang: id -> {pos, luput}.
+var _sengat_server: Dictionary = {}
+var _id_sengat_server := 1
 
 ## Senarai state sarang untuk snapshot "musuh" (10 Hz). Klien memadankan
 ## dengan sarang tempatan mengikut posisi (seed dunia sama).
@@ -46,6 +49,62 @@ func _senarai_sarang() -> Array:
 			"masa_semua": float(nod.get("masa_respawn")) if nod.get("masa_respawn") != null else 0.0,
 		})
 	return senarai
+
+## Siar sengat jauh ratu yang terbang di server sebagai cermin visual klien
+## (scene SengatRatu yang sama, tiada collision/damage tempatan).
+func _kemas_kini_sengat() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var wujud := {}
+	for nod in get_tree().get_nodes_in_group("SengatRatu"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod != _dunia and not _dunia.is_ancestor_of(nod):
+			continue
+		if bool(nod.get_meta("dari_server", false)):
+			continue
+		var n2: Node2D = nod
+		var id := int(nod.get_meta("id_sengat_net", 0))
+		if id <= 0:
+			id = _id_sengat_server
+			_id_sengat_server += 1
+			nod.set_meta("id_sengat_net", id)
+			var mentah = nod.get("arah")
+			var arah: Vector2 = mentah if mentah is Vector2 else Vector2.RIGHT
+			if arah.length() > 0.001:
+				arah = arah.normalized()
+			_sengat_server[id] = {"pos": n2.global_position, "luput": false}
+			_siar_kesan({
+				"type": "kesan", "kesan": "ratu_sengat", "id": id,
+				"x": n2.global_position.x, "y": n2.global_position.y,
+				"dx": arah.x, "dy": arah.y,
+				"kelajuan": float(nod.get("kelajuan")),
+				"jarak_maksimum": float(nod.get("jarak_maksimum")),
+				"hayat": float(nod.get("hayat")),
+			})
+		wujud[str(id)] = true
+		var rek = _sengat_server.get(id)
+		if rek == null:
+			continue
+		rek["pos"] = n2.global_position
+		if not bool(rek.get("luput", false)) and bool(nod.get("sudah_kena")):
+			rek["luput"] = true
+			_siar_kesan({
+				"type": "kesan", "kesan": "ratu_sengat_luput", "id": id,
+				"x": n2.global_position.x, "y": n2.global_position.y,
+				"kena": bool(nod.get("kena_badan")),
+			})
+	for id in _sengat_server.keys():
+		if wujud.has(str(id)):
+			continue
+		var rek: Dictionary = _sengat_server[id]
+		if not bool(rek.get("luput", false)):
+			var pos: Vector2 = rek.get("pos", Vector2.ZERO)
+			_siar_kesan({
+				"type": "kesan", "kesan": "ratu_sengat_luput", "id": int(id),
+				"x": pos.x, "y": pos.y, "kena": false,
+			})
+		_sengat_server.erase(id)
 
 ## State ancaman Husk (StorThreat) untuk klien: nilai rasmi server.
 func _senarai_serangan() -> Dictionary:

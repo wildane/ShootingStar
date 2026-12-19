@@ -906,8 +906,18 @@ func _sengat(target: Node2D) -> void:
 
 	# Pemain tidak ditolak oleh sengatan; hanya kesan visual/bunyi dan
 	# goncangan kamera yang menandakan hentaman.
-	_kesan_sengat(target.global_position)
-	_goncang_kamera()
+	# Server: siar kesan kena kepada semua klien (bunyi sudah disiarkan Sfx).
+	if NetworkManager.mod_server:
+		var kedudukan: Vector2 = target.global_position
+		var srv := get_tree().get_first_node_in_group("ServerUtama")
+		if srv != null and srv.has_method("_siar_kesan"):
+			srv.call("_siar_kesan", {
+				"type": "kesan", "kesan": "lebah_sengat_kena",
+				"x": kedudukan.x, "y": kedudukan.y,
+			})
+	else:
+		_kesan_sengat(target.global_position)
+		_goncang_kamera()
 
 
 ## Uji sama ada pemain berada dalam jarak sengat di mana-mana titik pada
@@ -952,7 +962,11 @@ func _jarak_ke_segmen(titik: Vector2, a: Vector2, b: Vector2) -> float:
 
 # Percikan kecil pada titik sengatan supaya pukulan nampak bersambung.
 func _kesan_sengat(titik: Vector2) -> void:
-	var ibu := get_parent()
+	kesan_sengat_di(get_parent(), titik)
+
+## Percikan sengat yang sama untuk singleplayer, server (tidak digunakan di
+## headless) dan cermin klien daripada kesan server.
+static func kesan_sengat_di(ibu: Node, titik: Vector2) -> void:
 	if not (ibu is Node2D):
 		return
 	var percikan := CPUParticles2D.new()

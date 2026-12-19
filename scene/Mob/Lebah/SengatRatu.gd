@@ -15,9 +15,21 @@ var arah: Vector2 = Vector2.RIGHT
 var jarak_dilalui: float = 0.0
 var masa_hidup: float = 0.0
 var sudah_kena: bool = false
+## Klien multiplayer: cermin visual sahaja (tiada collision/damage tempatan).
+var visual_mp: bool = false
+## Penanda server: sengat sudah mengenai badan (untuk kesan kena klien).
+var kena_badan: bool = false
 
 
 func _ready() -> void:
+	if visual_mp:
+		collision_layer = 0
+		collision_mask = 0
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+		queue_redraw()
+		return
+	add_to_group("SengatRatu")
 	body_entered.connect(_on_body_entered)
 	queue_redraw()
 
@@ -58,6 +70,7 @@ func _on_body_entered(body: Node) -> void:
 
 func _kena(body: Node) -> void:
 	sudah_kena = true
+	kena_badan = true
 	set_deferred("monitoring", false)
 	set_deferred("monitorable", false)
 	var hc = body.get_node_or_null("HealthComponent")

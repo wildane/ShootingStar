@@ -12,6 +12,7 @@ const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
 const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
 const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const SENGAT_RATU_SCENE := preload("res://scene/Mob/Lebah/SengatRatu.tscn")
 const FISH_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
 const MAYAT_GALAXY_SCENE := preload("res://scene/Mob/MayatGalaxyFish.tscn")
 const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
@@ -69,6 +70,7 @@ var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
 var _lendir_mp: Dictionary = {} # id_server -> Node2D (visual lendir musuh)
+var _sengat_ratu: Dictionary = {} # id_server -> Node2D (visual sengat jauh ratu)
 var _musuh: Dictionary = {} # id_server -> Node2D
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
@@ -1680,6 +1682,15 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "lendir_pecah":
 		_main_kesan_lendir_pecah(data)
+		return
+	if jenis == "ratu_sengat":
+		_main_kesan_ratu_sengat(data)
+		return
+	if jenis == "ratu_sengat_luput":
+		_main_kesan_ratu_sengat_luput(data)
+		return
+	if jenis == "lebah_sengat_kena":
+		_main_kesan_lebah_sengat_kena(data)
 		return
 	if jenis == "lombong":
 		_main_kesan_lombong(data)
@@ -3873,6 +3884,65 @@ func _main_kesan_lendir_pecah(data: Dictionary) -> void:
 	if lendir.has_method("_pecah"):
 		lendir.call("_pecah")
 
+## Sengat jauh ratu muncul di server: papar scene SengatRatu singleplayer
+## sebagai cermin visual sahaja (gerak ikut kelajuan/arah yang sama).
+func _main_kesan_ratu_sengat(data: Dictionary) -> void:
+	var id := int(data.get("id", 0))
+	if id <= 0:
+		return
+	var id_s := str(id)
+	if _sengat_ratu.has(id_s):
+		var lama = _sengat_ratu.get(id_s)
+		if lama != null and is_instance_valid(lama):
+			return
+		_sengat_ratu.erase(id_s)
+	var sengat := SENGAT_RATU_SCENE.instantiate() as Node2D
+	if sengat == null:
+		return
+	sengat.set("visual_mp", true)
+	var arah := Vector2(float(data.get("dx", 1.0)), float(data.get("dy", 0.0)))
+	if arah.length() > 0.001:
+		arah = arah.normalized()
+	else:
+		arah = Vector2.RIGHT
+	for medan in ["kelajuan", "jarak_maksimum", "hayat"]:
+		if data.has(medan):
+			sengat.set(medan, float(data[medan]))
+	sengat.set("arah", arah)
+	sengat.name = "SengatRatuServer_%s" % id_s
+	sengat.set_meta("dari_server", true)
+	_dapat_bekas_musuh().add_child(sengat)
+	sengat.global_position = Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	sengat.global_rotation = arah.angle()
+	_sengat_ratu[id_s] = sengat
+
+func _main_kesan_ratu_sengat_luput(data: Dictionary) -> void:
+	var id_s := str(int(data.get("id", 0)))
+	var sengat = _sengat_ratu.get(id_s)
+	_sengat_ratu.erase(id_s)
+	if sengat == null or not is_instance_valid(sengat):
+		return
+	if bool(data.get("kena", false)):
+		sengat.global_position = Vector2(float(data.get("x", sengat.global_position.x)),
+			float(data.get("y", sengat.global_position.y)))
+		if sengat.has_method("_percik"):
+			sengat.call("_percik")
+	sengat.queue_free()
+
+## Sengatan melekat lebah/ratu mengenai pemain di server: main percikan
+## kuning yang sama seperti singleplayer; goncang kamera jika pemain tempatan.
+func _main_kesan_lebah_sengat_kena(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	Lebah.kesan_sengat_di(_dapat_bekas_musuh(), pos)
+	var pemain := _pemain_tempatan()
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	if pemain.global_position.distance_to(pos) > 48.0:
+		return
+	var kamera = pemain.get_node_or_null("Camera2D")
+	if kamera != null and kamera.has_method("goncang"):
+		kamera.goncang(3.5, 0.22)
+
 ## Bunyi dari server (Sfx.mainkan/mainkan_di di server): main di klien.
 func _main_kesan_bunyi(data: Dictionary) -> void:
 	var nama := str(data.get("nama", ""))
@@ -4492,6 +4562,11 @@ func _bersihkan_entiti_server_klien() -> void:
 		if lendir != null and is_instance_valid(lendir):
 			lendir.queue_free()
 	_lendir_mp.clear()
+	for id in _sengat_ratu.keys():
+		var sengat = _sengat_ratu[id]
+		if sengat != null and is_instance_valid(sengat):
+			sengat.queue_free()
+	_sengat_ratu.clear()
 
 ## Mulakan tempoh snap: semua entiti terus ke posisi terkini, tiada lerp.
 ## Grid juga berhenti melicinkan kemajuan dari nilai lama.
