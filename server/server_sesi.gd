@@ -607,6 +607,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_kapal_baiki(id, data)
 		"kapal_scrap":
 			_kapal_scrap(id, data)
+		"kapal_log":
+			_kapal_log(id, data)
 		"inventori_minta":
 			_hantar_inventori(id)
 		"smelter_aksi":
@@ -751,6 +753,22 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inverter_repair(id, data)
 		"minta_snapshot_binaan":
 			_hantar_snapshot_binaan(id)
+
+func _kapal_log(id: int, data: Dictionary) -> void:
+	var msg := str(data.get("msg", ""))
+	var uid := str(data.get("uid", ""))
+	var baris := "[%s] id=%d uid=%s %s" % [Time.get_datetime_string_from_system(), id, uid, msg]
+	print("[KAPAL_LOG] " + baris)
+	var laluan := "/home/wildan/kapal_diag.log"
+	var f: FileAccess = null
+	if FileAccess.file_exists(laluan):
+		f = FileAccess.open(laluan, FileAccess.READ_WRITE)
+	else:
+		f = FileAccess.open(laluan, FileAccess.WRITE)
+	if f != null:
+		f.seek_end()
+		f.store_line(baris)
+		f.close()
 
 ## Buang klien: simpan lokasi/vital, tutup soket, keluarkan dari senarai,
 ## siar world baharu supaya tidak kekal dalam snapshot.
