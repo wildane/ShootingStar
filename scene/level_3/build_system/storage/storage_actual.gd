@@ -847,6 +847,115 @@ func _ambil(id: String) -> void:
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
+# ==========================================================
+# PART 13: UP/DOWN SEMUA, DROP/DROP ALL
+# ==========================================================
+## Up: pindah SEMUA item daripada pemain ke peti.
+func _naik_semua() -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var id_senarai: Array = []
+	for e in inv.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
+			id_senarai.append(str(e.get("id", "")))
+	if _pelanggan_multiplayer():
+		for id in id_senarai:
+			if not id.is_empty():
+				_hantar_aksi_storan("simpan", id, -1)
+		return
+	for id in id_senarai:
+		if not id.is_empty():
+			_simpan(id)
+
+## Down: pindah SEMUA item daripada peti ke pemain.
+func _turun_semua() -> void:
+	if _pelanggan_multiplayer():
+		var id_mp: Array = []
+		for e in simpanan:
+			if int(e.get("kuantiti", 0)) > 0:
+				id_mp.append(str(e.get("id", "")))
+		for id in id_mp:
+			if not id.is_empty():
+				_hantar_aksi_storan("ambil", id, -1)
+		return
+	var id_senarai: Array = []
+	for e in simpanan.duplicate(true):
+		if int(e.get("kuantiti", 0)) > 0:
+			id_senarai.append(str(e.get("id", "")))
+	for id in id_senarai:
+		if not id.is_empty():
+			_ambil(id)
+
+func _posisi_pemain_untuk_drop() -> Vector2:
+	if is_inside_tree():
+		var pemain = get_tree().get_first_node_in_group("Player")
+		if pemain is Node2D:
+			return (pemain as Node2D).global_position
+	return global_position
+
+func _ibu_beg_untuk_drop() -> Node:
+	if is_inside_tree() and get_tree().current_scene != null:
+		return get_tree().current_scene
+	return get_parent()
+
+func _on_drop_pressed() -> void:
+	_drop_item(false)
+
+func _on_drop_all_pressed() -> void:
+	_drop_item(true)
+
+## Drop 1 unit atau Drop All stack terpilih sahaja (Part 13).
+func _drop_item(semua: bool) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or _id_keterangan.is_empty():
+		return
+	var data = _cari_data_keterangan(_dari_simpanan_keterangan)
+	if data == null:
+		return
+	var id := str(data.get("id", ""))
+	var ada := int(data.get("kuantiti", 0))
+	if id.is_empty() or ada <= 0:
+		return
+	var jumlah: int = ada if semua else 1
+	if _pelanggan_multiplayer():
+		NetworkManager.send({
+			"type": "inventori_drop",
+			"sumber": "storan" if _dari_simpanan_keterangan else "pemain",
+			"x": global_position.x, "y": global_position.y,
+			"id": id, "jumlah": -1 if semua else 1,
+		})
+		Sfx.mainkan("klik", -8.0)
+		return
+	var ikon_path := str(data.get("ikon_path", ""))
+	if ikon_path.is_empty():
+		tikon_path = _laluan_ikon(data.get("ikon"))
+	var salinan := {
+		"id": id, "nama": str(data.get("nama", "Item")),
+		"ikon": data.get("ikon"), "ikon_path": ikon_path,
+		"scene_path": str(data.get("scene_path", "")), "kuantiti": 0,
+	}
+	_dalam_pindah = true
+	if _dari_simpanan_keterangan:
+		var entri = _cari_entri(id)
+		if entri == null or int(entri.get("kuantiti", 0)) <= 0:
+			_dalam_pindah = false
+			return
+		var diambil: int = mini(jumlah, int(entri.get("kuantiti", 0)))
+		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - diambil)
+		if int(entri.get("kuantiti", 0)) <= 0:
+			simpanan.erase(entri)
+		salinan["kuantiti"] = diambil
+	else:
+		if not inv.tolak_item(id, jumlah):
+			_dalam_pindah = false
+			return
+		salinan["kuantiti"] = jumlah
+	_dalam_pindah = false
+	BegBarang.spawn_atau_gabung(_ibu_beg_untuk_drop(), _posisi_pemain_untuk_drop(), [salinan])
+	Sfx.mainkan("klik", -8.0)
+	_kemas_kini_senarai()
+
 func _laluan_ikon(ikon) -> String:
 	if ikon is Texture2D and not ikon.resource_path.is_empty():
 		return ikon.resource_path
