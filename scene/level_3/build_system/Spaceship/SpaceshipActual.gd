@@ -1172,6 +1172,21 @@ func _rosakkan_kapal() -> void:
 	if _dipandu:
 		_keluar()
 
+## Kilat muncung pada menara terdekat dengan titik tembakan (pemain lain
+## melihat tembakan rail gun yang sama tanpa peluru tempatan).
+func kilat_menara_di(pos: Vector2) -> void:
+	var terdekat = null
+	var jarak_terdekat := 999.0
+	for menara in _menara:
+		if not is_instance_valid(menara):
+			continue
+		var j: float = menara.global_position.distance_to(pos)
+		if j < jarak_terdekat:
+			jarak_terdekat = j
+			terdekat = menara
+	if terdekat != null:
+		terdekat.kilat()
+
 ## Kilat merah sekejap pada badan kapal bila kena tembak.
 func _kilat_kena() -> void:
 	if _badan == null or not is_instance_valid(_badan):
@@ -1452,6 +1467,8 @@ const KADAR_SERAP_RENDER_KAPAL: float = 180.0
 const KADAR_SERAP_ROT_KAPAL: float = 40.0
 ## Kapal sendiri sedang bergerak dengan input tempatan (prediksi aktif).
 var _sedang_prediksi_kapal: bool = false
+## Kelajuan terkini daripada snapshot server (untuk api ekzos kapal lain).
+var _vel_kapal_server: Vector2 = Vector2.ZERO
 
 func _masa_kapal_kini() -> float:
 	return Time.get_ticks_usec() / 1000000.0
@@ -1538,7 +1555,10 @@ func _kemas_kini_gerakan_kapal_server(delta: float) -> void:
 	# HP/tenaga/inventori/alat dalam pakai_state_kapal_server().
 	if _kapal_mp_server() and _dipandu and not get_meta("dari_server", false):
 		return
+	var sendiri_prediksi: bool = _kapal_mp_server() and _dipandu and not get_meta("dari_server", false)
 	if not _ada_sasaran_server or _buf_snapshot_kapal.is_empty():
+		if not sendiri_prediksi:
+			_kemas_kini_ekzos_server(delta, Vector2.ZERO)
 		return
 	if _badan == null or not is_instance_valid(_badan):
 		return
@@ -1547,6 +1567,7 @@ func _kemas_kini_gerakan_kapal_server(delta: float) -> void:
 	var rot_s: float = hasil["rot"]
 	var sendiri_dipandu: bool = _kapal_mp_server() and _dipandu and not get_meta("dari_server", false)
 	if not sendiri_dipandu:
+		_kemas_kini_ekzos_server(delta, _vel_kapal_server)
 		_gerak_ke_sasaran_kapal(pos_s, rot_s, delta)
 		return
 	var jarak: float = global_position.distance_to(pos_s)
@@ -1786,6 +1807,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var pos_srv := Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	var rot_srv := float(d.get("rot", _badan.rotation if _badan != null else 0.0))
 	var vel_srv := Vector2(float(d.get("vx", 0.0)), float(d.get("vy", 0.0)))
+	_vel_kapal_server = vel_srv
 	var rv_srv := float(d.get("rv", 0.0))
 	var masa_srv := _masa_kapal_kini()
 	var peng_srv := str(d.get("penunggang", "")) if not get_meta("dari_server", false) else ""
@@ -1821,6 +1843,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 			_musuh = null
 			_matikan_senjata()
 			velocity = Vector2.ZERO
+			_kemas_kini_ekzos(Vector2.ZERO, 0.0)
 			if _sprite != null and is_instance_valid(_sprite):
 				_sprite.texture = _tekstur_rosak()
 			if _badan != null and is_instance_valid(_badan):
@@ -1831,8 +1854,13 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 			if _badan != null and is_instance_valid(_badan):
 				_badan.modulate = Color.WHITE
 	_railgun_aktif = bool(d.get("railgun_aktif", _railgun_aktif))
-	for menara in _menara:
+	var sudut_menara = d.get("menara", [])
+	var ada_sudut: bool = typeof(sudut_menara) == TYPE_ARRAY
+	for i in _menara.size():
+		var menara = _menara[i]
 		if is_instance_valid(menara):
+			if ada_sudut and i < (sudut_menara as Array).size():
+				menara.rotation = float((sudut_menara as Array)[i])
 			menara.set_aktif(_railgun_aktif and not _rosak)
 	var mentah_simpanan = d.get("simpanan", []) if d.has("simpanan") else []
 	if typeof(mentah_simpanan) == TYPE_ARRAY:
@@ -2059,6 +2087,17 @@ func _gerak_kapal(jarak_gerak: Vector2) -> void:
 	move_and_slide()
 
 func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
+	_kemas_kini_api_ekzos(arah, delta)
+
+## Api ekzos kapal lain (multiplayer): intensiti ikut kelajuan snapshot server.
+func _kemas_kini_ekzos_server(delta: float, vel: Vector2) -> void:
+	var nisbah: float = 0.0
+	if not _rosak and hp > 0.0:
+		nisbah = clampf(vel.length() / maxf(kelajuan, 1.0), 0.0, 1.0)
+	_kemas_kini_api_ekzos(Vector2(0.0, nisbah), delta)
+
+## Logik api ekzos asas yang sama dengan singleplayer.
+func _kemas_kini_api_ekzos(arah: Vector2, delta: float) -> void:
 	if _ekzos == null or not is_instance_valid(_ekzos):
 		return
 	_masa_api += delta

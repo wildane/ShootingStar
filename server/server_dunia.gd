@@ -122,12 +122,15 @@ func _hantar_world() -> void:
 		if not klien["pos_dihantar"]:
 			continue
 		var p: Vector2 = klien["pos"]
+		var email := _email_klien(id)
 		players[str(id)] = {
 			"x": p.x, "y": p.y, "nama": str(klien["nama"]), "state": str(klien["state"]),
 			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
 			"bergerak": bool(klien.get("bergerak", false)),
 			"lombong": klien.get("lombong", {}),
 			"dalam_kapal": bool(klien.get("dalam_kapal", false)),
+			"perisai": _bilang_perisai(email),
+			"cas": _sedang_dicas(int(id)),
 		}
 	var data := {"type": "world", "players": players}
 	for id in _klien.keys():

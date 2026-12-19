@@ -31,6 +31,7 @@ const JARAK_BERGERAK_JAUH := 1.2
 const KAPAL_LOMBONG_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const KAPAL_KECIL_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
+const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
 const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
@@ -67,6 +68,9 @@ var _pos_terakhir_jauh: Dictionary = {} # id -> Vector2 (jejak kedudukan untuk g
 var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilombong
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
+var _perisai_jauh: Dictionary = {} # id -> int (bilangan Magnetic Shield rasmi)
+var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
+var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
 var _lendir_mp: Dictionary = {} # id_server -> Node2D (visual lendir musuh)
@@ -776,6 +780,14 @@ func _on_world_update(players: Dictionary) -> void:
 		var dalam_berubah: bool = not _dalam_kapal_jauh.has(id) or bool(_dalam_kapal_jauh.get(id, false)) != dalam_baru
 		if dalam_berubah:
 			_dalam_kapal_jauh[id] = dalam_baru
+		var perisai_baru := int(data.get("perisai", 0))
+		var perisai_berubah: bool = not _perisai_jauh.has(id) or int(_perisai_jauh.get(id, 0)) != perisai_baru
+		if perisai_berubah:
+			_perisai_jauh[id] = perisai_baru
+		var cas_baru := bool(data.get("cas", false))
+		var cas_berubah: bool = not _cas_jauh.has(id) or bool(_cas_jauh.get(id, false)) != cas_baru
+		if cas_berubah:
+			_cas_jauh[id] = cas_baru
 		var nama_baru := str(data.get("nama", ""))
 		var nama_berubah: bool = not _nama_pemain.has(id) or str(_nama_pemain.get(id, "")) != nama_baru
 		if nama_berubah:
@@ -816,7 +828,7 @@ func _on_world_update(players: Dictionary) -> void:
 			continue
 		var nod_jauh = _pemain_jauh[id]
 		var dekat := _objek_dekat(pos)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -835,6 +847,8 @@ func _on_world_update(players: Dictionary) -> void:
 				(nod_jauh as CanvasItem).visible = not dalam_baru
 			if not dalam_baru:
 				_pastikan_alpha_penuh_jauh(nod_jauh)
+		if perisai_berubah or cas_berubah:
+			_kemas_kini_kesan_pemain_jauh(id, nod_jauh)
 		if nama_berubah:
 			_kemas_kini_label_jauh(id)
 		_catat_item(true, not dekat)
@@ -869,6 +883,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_kecualikan_mob_jauh(pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
 	_kemas_kini_jet_jauh(id, pemain)
+	_kemas_kini_kesan_pemain_jauh(id, pemain)
 	pemain.modulate = Color.WHITE
 	pemain.visible = not bool(_dalam_kapal_jauh.get(id, false))
 	if _dron_pending.has(id):
@@ -876,6 +891,24 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 		_dron_pending.erase(id)
 		_on_drone_state_update({"id": id, "index": idx})
 	_kemas_kini_label_jauh(id)
+	_papar_kesan_kerosakan_tertunda(id)
+
+## Kesan perisai (glow) dan caj (ikon kilat) pemain jauh daripada snapshot
+## server. Guna scene/komponen singleplayer yang sama seperti pemain tempatan.
+func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	var hc = nod.get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("set_perisai_mp"):
+		hc.call("set_perisai_mp", int(_perisai_jauh.get(id, 0)))
+	var cas := nod.get_node_or_null("KesanCas") as Node2D
+	if cas == null:
+		cas = SKRIP_KESAN_CAS.new() as Node2D
+		if cas != null:
+			cas.name = "KesanCas"
+			nod.add_child(cas)
+	if cas != null and "aktif" in cas:
+		cas.set("aktif", bool(_cas_jauh.get(id, false)))
 
 ## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
 ## tidak saling menolak (pemain jauh memakai lapisan badan pemain 1, badan
@@ -3365,6 +3398,19 @@ func _main_kesan_ship_shot(data: Dictionary) -> void:
 	get_tree().current_scene.add_child(peluru)
 	peluru.global_position = pos
 	_peluru_ship[pid] = peluru
+	# Kilat muncung pada menara kapal yang menembak (semua jenis kapal yang
+	# ada menara; kapal lombong tiada menara jadi tiada kilat).
+	var kapal_terdekat: Node2D = null
+	var jarak_kapal := 48.0
+	for kapal in _kapal_server.values():
+		if kapal == null or not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		var j: float = (kapal as Node2D).global_position.distance_to(pos)
+		if j <= jarak_kapal:
+			jarak_kapal = j
+			kapal_terdekat = kapal
+	if kapal_terdekat != null and kapal_terdekat.has_method("kilat_menara_di"):
+		kapal_terdekat.call("kilat_menara_di", pos)
 
 func _main_kesan_ship_peluru(data: Dictionary) -> void:
 	var pid := int(data.get("pid", 0))
@@ -3777,18 +3823,27 @@ func _hentikan_kesan_meteorit(id_met: String) -> void:
 			met.call("_kemas_kini_keretakan")
 	_meteorit_aktif_kesan.erase(id_met)
 
-## Kesan luka/perisai pemain daripada server (hanya ke klien pemilik).
+## Kesan luka/perisai pemain daripada server (pemilik dan semua pemerhati).
 ## HP rasmi sudah dikemas kini melalui mesej vital; di sini hanya visual:
 ## kilat luka + nombor damage, popup/kilau perisai, atau popup auto-pulih.
 func _main_kesan_kerosakan(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
-	if id != "" and id != str(NetworkManager.user_id):
-		return
-	var pemain := _pemain_tempatan()
-	if pemain == null:
-		return
-	var k: Dictionary = _komponen_vital(pemain)
-	var hc = k.get("hc")
+	var id_saya := str(NetworkManager.user_id)
+	var hc = null
+	if id == "" or id == id_saya:
+		var pemain := _pemain_tempatan()
+		if pemain == null:
+			return
+		var k: Dictionary = _komponen_vital(pemain)
+		hc = k.get("hc")
+	else:
+		var jauh = _pemain_jauh.get(id)
+		if jauh == null or not is_instance_valid(jauh):
+			if not _kesan_kerosakan_tertunda.has(id):
+				_kesan_kerosakan_tertunda[id] = []
+			(_kesan_kerosakan_tertunda[id] as Array).append(data.duplicate(true))
+			return
+		hc = jauh.get_node_or_null("HealthComponent")
 	if hc == null or not hc.has_method("papar_kesan_kerosakan"):
 		return
 	var perisai := bool(data.get("perisai", false))
@@ -3797,6 +3852,17 @@ func _main_kesan_kerosakan(data: Dictionary) -> void:
 	else:
 		hc.call("papar_kesan_kerosakan", float(data.get("jumlah", 0.0)), false, 0,
 			str(data.get("pulih", "")), bool(data.get("mati", false)))
+
+func _papar_kesan_kerosakan_tertunda(id: String) -> void:
+	if not _kesan_kerosakan_tertunda.has(id):
+		return
+	var senarai = _kesan_kerosakan_tertunda.get(id, [])
+	_kesan_kerosakan_tertunda.erase(id)
+	if typeof(senarai) != TYPE_ARRAY:
+		return
+	for data in senarai:
+		if typeof(data) == TYPE_DICTIONARY:
+			_main_kesan_kerosakan(data)
 
 ## Kapal kena serang (HP kapal ditolak server): papar kilat dan nombor damage
 ## di atas kapal yang kena, guna semula kesan singleplayer. Satu event server
@@ -4062,6 +4128,9 @@ func _buang_pemain_jauh(id: String) -> void:
 	_pos_terakhir_jauh.erase(id)
 	_sasaran_meteorit_jauh.erase(id)
 	_nama_pemain.erase(id)
+	_perisai_jauh.erase(id)
+	_cas_jauh.erase(id)
+	_kesan_kerosakan_tertunda.erase(id)
 	_masa_papar_jauh.erase("pemain|%s" % id)
 	_masa_papar_jauh.erase("label|%s" % id)
 	_buang_label_nama(id)

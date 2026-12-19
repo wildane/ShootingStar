@@ -86,6 +86,36 @@ func _kadar_cas_untuk(id: int) -> float:
 				kadar = kadar_stesen
 	return kadar
 
+## Bilangan Magnetic Shield dalam inventori rasmi pemilik email.
+func _bilang_perisai(email: String) -> int:
+	if email == "":
+		return 0
+	var bil := 0
+	for e in _konteks_inventori_email(email):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0:
+			bil += int(e.get("kuantiti", 0))
+	return bil
+
+## Pemain ini sedang berada dalam radius Charging Station berkuasa?
+func _sedang_dicas(id: int) -> bool:
+	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		return false
+	var email := _email_klien(id)
+	if email == "" or bool(_vital_email(email).get("mati", false)):
+		return false
+	var pos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	for stesen in get_tree().get_nodes_in_group("StesenCas"):
+		if not is_instance_valid(stesen):
+			continue
+		if not bool(stesen.get("has_power")):
+			continue
+		var radius: float = float(stesen.get("radius_cas")) if stesen.get("radius_cas") != null else 30.0
+		if pos.distance_to(stesen.global_position) <= radius:
+			var kadar_stesen: float = float(stesen.get("kadar_cas")) if stesen.get("kadar_cas") != null else 5.0
+			if kadar_stesen > PULIH_SESAAT:
+				return true
+	return false
+
 func _tick_vital(delta: float) -> void:
 	_masa_vital += delta
 	if _masa_vital < 0.05:
@@ -199,15 +229,18 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 		"mati": bool(v["mati"]), "pulih": pulih,
 	}
 
-## Siar kesan "kerosakan" kepada klien pemilik sahaja (kilat luka, nombor
-## damage, popup/kilau perisai, popup auto-pulih).
+## Siar kesan "kerosakan" kepada semua klien (kilat luka, nombor damage,
+## popup/kilau perisai, popup auto-pulih). Klien pemilik guna pemain tempatan;
+## klien lain guna cermin pemain jauh yang sama.
 func _hantar_kesan_kerosakan(id: int, hasil: Dictionary) -> void:
 	if not _klien.has(id):
 		return
 	var mesej := {"type": "kesan", "kesan": "kerosakan", "id": str(id)}
 	for k in hasil.keys():
 		mesej[k] = hasil[k]
-	_hantar(id, mesej)
+	for id_lain in _klien.keys():
+		if _klien[id_lain]["siap"]:
+			_hantar(int(id_lain), mesej)
 
 ## Makan HP Pill (+3) atau Protein Drink (+1), cooldown 5 s, tolak 1 item.
 func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: String, pulih: int) -> bool:

@@ -314,6 +314,7 @@ func _kapal_data(k: Dictionary) -> Dictionary:
 		"warna": str(k.get("warna", "")),
 		"warna_alur": str(k.get("warna_alur", "")),
 		"penunggang": str(peng) if peng > 0 else "",
+		"menara": k.get("menara", [0.0, 0.0]),
 		"simpanan": k["simpanan"],
 		"upgrade": k["upgrade"],
 	}
@@ -623,6 +624,8 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 		"x": pos_pemain.x, "y": pos_pemain.y,
 		"nx": pos_kapal.x, "ny": pos_kapal.y,
 	})
+	# Bunyi palka sama seperti singleplayer; pemandu sudah main sendiri.
+	siar_bunyi("kapal_board", pos_kapal, -6.0, 1.0, false, id)
 	if has_method("_hantar_world"):
 		call("_hantar_world")
 
@@ -734,6 +737,8 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 			"x": pos_kapal.x, "y": pos_kapal.y,
 			"nx": pos_keluar.x, "ny": pos_keluar.y,
 		})
+		# Bunyi palka sama seperti singleplayer; pemandu sudah main sendiri.
+		siar_bunyi("kapal_unboard", pos_kapal, -6.0, 1.0, false, id)
 	if has_method("_hantar_world"):
 		call("_hantar_world")
 
@@ -774,6 +779,7 @@ func _kapal_serang_oleh_mob(id: int, jumlah: float) -> void:
 	})
 
 func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
+	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
 	k["rosak"] = true
 	k["hp"] = 0.0
 	# Sama seperti singleplayer: pecahan Harvest Module terkumpul dikosongkan.
@@ -790,12 +796,22 @@ func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
 	k["rv"] = 0.0
 	var peng := int(k.get("penunggang", 0))
 	k["penunggang"] = 0
+	var pos_keluar := pos_kapal + Vector2(0.0, 26.0)
 	if peng > 0 and _klien.has(peng):
-		var pos_keluar := Vector2(float(k["x"]), float(k["y"])) + Vector2(0.0, 26.0)
 		_klien[peng]["pos"] = pos_keluar
 		_klien[peng]["pos_dihantar"] = true
 		_klien[peng]["dalam_kapal"] = false
 		_klien[peng]["kapal_id"] = 0
+	# Bunyi kapal musnah sama seperti SpaceshipActual._rosakkan_kapal singleplayer.
+	Sfx.mainkan_di("roboh_siap", pos_kapal, -4.0)
+	if peng > 0:
+		# Pemerhati nampak penunggang keluar dari kapal musnah seperti keluar biasa.
+		_siar_kesan({
+			"type": "kesan", "kesan": "kapal_keluar", "id": str(peng),
+			"kapal": int(k["id"]), "jenis": str(k.get("jenis", "")),
+			"x": pos_kapal.x, "y": pos_kapal.y,
+			"nx": pos_keluar.x, "ny": pos_keluar.y,
+		})
 	if has_method("_hantar_world"):
 		call("_hantar_world")
 
@@ -872,6 +888,10 @@ func _kapal_alat(id: int, data: Dictionary) -> void:
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_kapal()
+	# Bunyi butang Mining Tool sama seperti singleplayer, didengar semua klien.
+	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
+	var bunyi := "railgun_on" if bool(k["alat_aktif"]) else "railgun_off"
+	siar_bunyi(bunyi, pos_kapal, -6.0, 1.0, false, -1)
 
 func _kapal_railgun(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -888,6 +908,10 @@ func _kapal_railgun(id: int, data: Dictionary) -> void:
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_kapal()
+	# Bunyi butang rail gun sama seperti singleplayer, didengar semua klien.
+	var pos_kapal := Vector2(float(k["x"]), float(k["y"]))
+	var bunyi := "railgun_on" if bool(k["railgun_aktif"]) else "railgun_off"
+	siar_bunyi(bunyi, pos_kapal, -6.0, 1.0, false, -1)
 
 func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)

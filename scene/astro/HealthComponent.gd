@@ -46,6 +46,10 @@ var _kesan_perisai: Node2D = null
 ## Multiplayer: HP dimiliki server. Klien hanya papar nilai rasmi dan hantar
 ## permintaan (makan HP Pill / Protein Drink, respawn) ke server.
 var rangkaian := false
+## Multiplayer pemain jauh: stok perisai datang daripada snapshot server,
+## bukan inventori tempatan (pemain jauh tiada dalam kumpulan Player).
+var guna_perisai_mp := false
+var perisai_mp_aktif := false
 
 func _ready() -> void:
 	hp = max_hp
@@ -79,6 +83,8 @@ func pakai_hp_server(nilai: int, mati: bool = false) -> void:
 func papar_kesan_kerosakan(jumlah: float, perisai: bool = false,
 		baki_perisai: int = 0, pulih: String = "", mati: bool = false) -> void:
 	if perisai:
+		if guna_perisai_mp:
+			perisai_mp_aktif = baki_perisai > 0
 		_papar_kesan_perisai()
 		_popup_perisai("Shield blocked  x" + str(baki_perisai))
 		return
@@ -198,9 +204,17 @@ func _cuba_minum_protein() -> void:
 
 # Perisai sedia digunakan: bukan mob, tidak mati, dan ada sekurang-kurangnya
 # satu Magnetic Shield dalam inventori.
+## Multiplayer pemain jauh: tetapkan stok perisai daripada snapshot server.
+func set_perisai_mp(baki: int) -> void:
+	guna_perisai_mp = true
+	perisai_mp_aktif = baki > 0 and not is_dead
+	_kemas_kini_kesan_perisai()
+
 func perisai_sedia() -> bool:
 	if is_dead:
 		return false
+	if guna_perisai_mp:
+		return perisai_mp_aktif
 	if not is_instance_valid(player) or not player.is_in_group("Player"):
 		return false
 	return InventoryManager.bilangan_item(ID_MAGNETIC_SHIELD) > 0
@@ -290,10 +304,14 @@ func _find_player_sprite() -> Node2D:
 		return player.get_node("Sprite2D")
 	if player.has_node("AnimatedSprite2D"):
 		return player.get_node("AnimatedSprite2D")
+	var cadangan: Node2D = null
 	for child in player.get_children():
 		if child is Sprite2D or child is AnimatedSprite2D:
-			return child
-	return null
+			if (child as CanvasItem).visible:
+				return child
+			if cadangan == null:
+				cadangan = child
+	return cadangan
 
 func _trigger_hit_flash_effect(sprite_node: Node2D) -> void:
 	if not is_instance_valid(sprite_node): return

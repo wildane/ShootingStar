@@ -672,7 +672,21 @@ func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
 			and _sasaran_lombong != null and is_instance_valid(_sasaran_lombong)
 	if menggerudi and arah.length() < EKZOS_LOMBONG_INTENSITI:
 		arah = Vector2(0.0, -EKZOS_LOMBONG_INTENSITI)
-	super(arah, delta)
+	_kemas_kini_api_ekzos(arah, delta)
+
+
+## Api ekzos Mining Ship pemain lain dalam multiplayer: ikut kelajuan snapshot
+## dan menyala kecil semasa gerudi benar-benar menyentuh objek lombong.
+func _kemas_kini_ekzos_server(delta: float, vel: Vector2) -> void:
+	var menggerudi: bool = _alat_aktif and not _rosak \
+			and _gerudi != null and is_instance_valid(_gerudi) and _gerudi.hidup \
+			and _gerudi.menyentuh
+	var nisbah: float = 0.0
+	if not _rosak and hp > 0.0:
+		nisbah = clampf(vel.length() / maxf(kelajuan, 1.0), 0.0, 1.0)
+	if menggerudi:
+		nisbah = maxf(nisbah, EKZOS_LOMBONG_INTENSITI)
+	_kemas_kini_api_ekzos(Vector2(0.0, nisbah), delta)
 
 
 ## Sentakan kecil objek lombong setiap ketukan gerudi kapal. Hanya rupa objek
