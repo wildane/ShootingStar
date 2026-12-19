@@ -104,6 +104,40 @@ var _snap_entiti_sehingga := 0.0
 const MASA_SNAP_ENTITI := 1.5
 ## Sasaran yang melompat lebih jauh daripada ini terus di-snap, bukan lerp.
 const JARAK_SNAP_ENTITI := 80.0
+## Culling klien: dalam lingkungan ini (liputan skrin pada zoom minimum 0.4)
+## objek diproses kadar penuh. Di luar lingkungan, paparan dikemas kini jarang
+## (0.5 s) atau serta-merta bila pemain menghampiri. Keadaan server tidak diubah.
+const JARAK_PAPARAN_PENUH := 720.0
+const SELANG_PAPARAN_JAUH := 0.5
+const JENIS_STATE_CULL := ["factory_state", "smelter_state", "fabricator_state", "kitchen_state", "storage_state", "research_state"]
+
+# Kaunter kerja klien untuk mengukur pengurangan apply snapshot/objek.
+var _metrik_snapshot := 0
+var _metrik_item := 0
+var _metrik_apply := 0
+var _metrik_langkau := 0
+var _metrik_langkau_sama := 0
+var _metrik_langkau_jauh := 0
+var _metrik_frame := 0
+var _metrik_frame_langkau := 0
+
+# Rujukan pemain tempatan untuk culling jarak (dikemas kini setiap fizik).
+var _pos_cull := Vector2.ZERO
+var _ada_pos_cull := false
+var _nod_pemain_cull: Node2D = null
+
+# Tanda snapshot/keadaan terakhir untuk elak apply semula yang sama.
+var _kapal_item_terakhir: Dictionary = {}
+var _kapal_tertunda: Dictionary = {}
+var _kesan_state_terakhir: Dictionary = {}
+var _kesan_state_tertunda: Dictionary = {}
+var _sarang_terakhir: Variant = null
+var _mayat_state_terakhir: Dictionary = {}
+var _power_payload_terakhir: Variant = null
+var _turret_state_sig: Dictionary = {}
+var _turret_state_tertunda: Dictionary = {}
+var _paksa_apply_kesan: Dictionary = {}
+var _masa_papar_jauh: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("MultiplayerWorld")
@@ -177,7 +211,11 @@ func _semak_init_dari_penanda() -> void:
 		_pakai_grid(true)
 
 func _physics_process(delta: float) -> void:
+	_kemas_kini_pos_cull()
 	_kemas_kini_mask_pemain_tempatan()
+	_proses_kapal_tertunda()
+	_proses_kesan_state_tertunda()
+	_proses_turret_state_tertunda()
 	_pakai_pos_tersimpan()
 	_pakai_inventori_tersimpan()
 	_pakai_vital()
@@ -298,7 +336,13 @@ func _buang_label_nama(id: String) -> void:
 func _kemas_kini_semua_label_nama() -> void:
 	_kemas_kini_label_sendiri()
 	for id in _pemain_jauh.keys():
-		_kemas_kini_label_jauh(str(id))
+		var id_s := str(id)
+		var nod = _pemain_jauh[id]
+		if nod != null and is_instance_valid(nod):
+			if not _boleh_papar_jauh("label|%s" % id_s, nod.global_position):
+				_metrik_frame_langkau += 1
+				continue
+		_kemas_kini_label_jauh(id_s)
 	# Bersihkan label pemain yang sudah tiada.
 	for id in _label_nama.keys():
 		var id_s := str(id)
@@ -318,9 +362,93 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	if saiz.x <= 0.0:
 		lbl.reset_size()
 		saiz = lbl.size
-	var angkasa := _state_pemain(pemain) == "angkasa"
+	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
 	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
-	lbl.position = Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
+	var pos_baru := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
+	if lbl.position != pos_baru:
+		lbl.position = pos_baru
+
+# ==========================================================
+# CULLING & METRIK KLIEN
+# ==========================================================
+func _kemas_kini_pos_cull() -> void:
+	if _nod_pemain_cull != null and is_instance_valid(_nod_pemain_cull):
+		_pos_cull = _nod_pemain_cull.global_position
+		_ada_pos_cull = true
+		return
+	var p := _pemain_tempatan()
+	if p != null and is_instance_valid(p):
+		_nod_pemain_cull = p
+		_pos_cull = p.global_position
+		_ada_pos_cull = true
+	else:
+		_nod_pemain_cull = null
+		_ada_pos_cull = false
+
+func _jarak_ke_pemain(pos: Vector2) -> float:
+	if _nod_pemain_cull != null and is_instance_valid(_nod_pemain_cull):
+		_pos_cull = _nod_pemain_cull.global_position
+		_ada_pos_cull = true
+		return _pos_cull.distance_to(pos)
+	if not _ada_pos_cull:
+		var p := _pemain_tempatan()
+		if p == null or not is_instance_valid(p):
+			return 0.0
+		_nod_pemain_cull = p
+		_pos_cull = p.global_position
+		_ada_pos_cull = true
+	return _pos_cull.distance_to(pos)
+
+func _objek_dekat(pos: Vector2) -> bool:
+	return _jarak_ke_pemain(pos) <= JARAK_PAPARAN_PENUH
+
+## Benar bila objek jauh boleh dipapar semula (jatah 0.5 s) atau objek dekat.
+func _boleh_papar_jauh(kunci: String, pos: Vector2) -> bool:
+	if _objek_dekat(pos):
+		return true
+	var sekarang := Time.get_ticks_msec()
+	var bila := int(_masa_papar_jauh.get(kunci, -1))
+	if sekarang >= bila:
+		_masa_papar_jauh[kunci] = sekarang + int(SELANG_PAPARAN_JAUH * 1000.0)
+		return true
+	return false
+
+func _catat_snapshot() -> void:
+	_metrik_snapshot += 1
+
+func _catat_item(diaplikasi: bool, jauh: bool = false, sama: bool = false) -> void:
+	_metrik_item += 1
+	if diaplikasi:
+		_metrik_apply += 1
+	else:
+		_metrik_langkau += 1
+		if sama:
+			_metrik_langkau_sama += 1
+		if jauh:
+			_metrik_langkau_jauh += 1
+
+## Kaunter untuk ujian/ukur kerja klien. Tiada kesan pada gameplay.
+func metrik_klien() -> Dictionary:
+	return {
+		"snapshot": _metrik_snapshot,
+		"item": _metrik_item,
+		"apply": _metrik_apply,
+		"langkau": _metrik_langkau,
+		"langkau_sama": _metrik_langkau_sama,
+		"langkau_jauh": _metrik_langkau_jauh,
+		"frame": _metrik_frame,
+		"frame_langkau": _metrik_frame_langkau,
+	}
+
+func reset_metrik_klien() -> void:
+	_metrik_snapshot = 0
+	_metrik_item = 0
+	_metrik_apply = 0
+	_metrik_langkau = 0
+	_metrik_langkau_sama = 0
+	_metrik_langkau_jauh = 0
+	_metrik_frame = 0
+	_metrik_frame_langkau = 0
 
 ## Pemain dalam kapal (termasuk bot yang keluar dari kumpulan DalamKapal
 ## untuk mode berjalan kaki).
@@ -575,35 +703,44 @@ func _kemas_kini_lapisan_pemain_jauh(nod, dalam_kapal: bool) -> void:
 	if badan.collision_mask != 0:
 		badan.collision_mask = 0
 
+func _lombong_sama(a, b) -> bool:
+	if typeof(a) != TYPE_DICTIONARY or typeof(b) != TYPE_DICTIONARY:
+		return false
+	for k in ["hidup", "menyentuh", "warna", "warna_alur", "meteorit"]:
+		if a.get(k, null) != b.get(k, null):
+			return false
+	return true
+
 func _gerakkan_pemain_jauh(delta: float) -> void:
 	for id in _pemain_jauh.keys():
+		_metrik_frame += 1
 		var nod = _pemain_jauh[id]
 		if not is_instance_valid(nod):
 			continue
-		_kemas_kini_lapisan_pemain_jauh(nod, bool(_dalam_kapal_jauh.get(id, false)))
-		# Pemain jauh sendiri tidak boleh berlanggar dengan mob cermin: badannya
-		# tetap pejal pada mob tempatan melainkan dikecualikan supaya mob
-		# tidak boleh menolaknya atau diseret olehnya (sama macam husk).
-		_kecualikan_mob_jauh(nod)
 		var sasaran: Vector2 = _posisi_sasaran.get(id, nod.global_position)
+		if not _boleh_papar_jauh("pemain|%s" % str(id), sasaran):
+			_metrik_frame_langkau += 1
+			continue
 		var pos_sebelum: Vector2 = nod.global_position
-		if _dalam_snap_entiti() or pos_sebelum.distance_to(sasaran) > JARAK_SNAP_ENTITI:
+		var jarak: float = pos_sebelum.distance_to(sasaran)
+		if _dalam_snap_entiti() or jarak > JARAK_SNAP_ENTITI:
 			nod.global_position = sasaran
-		else:
+		elif jarak > 0.01:
 			nod.global_position = nod.global_position.lerp(sasaran, minf(1.0, 15.0 * delta))
 		# Simpan kadar gerak sebenar supaya api jetpack ikut gerakan yang
 		# kelihatan (sasaran bergerak / pemain bergerak), bukan nilai lama.
-		if delta > 0.0:
+		if delta > 0.0 and nod.global_position != pos_sebelum:
 			var kadar: float = nod.global_position.distance_to(pos_sebelum) / delta
-			_bergerak_jauh[id] = kadar > JARAK_BERGERAK_JAUH
-		_kemas_kini_state_jauh(id, nod)
+			var bergerak_baru := kadar > JARAK_BERGERAK_JAUH
+			if bool(_bergerak_jauh.get(id, false)) != bergerak_baru:
+				_bergerak_jauh[id] = bergerak_baru
 		_pastikan_alpha_penuh_jauh(nod)
-		_putar_pemain_jauh(id, nod)
-		_kemas_kini_lombong_jauh(id, nod)
+		if _kapal_server.is_empty() or bool((_lombong_jauh.get(id, {}) as Dictionary).get("hidup", false)) or _kapal_jauh.has(id):
+			_kemas_kini_lombong_jauh(id, nod)
 		_kemas_kini_jet_jauh(id, nod)
-		_kemas_kini_label_jauh(id)
 
 func _on_world_update(players: Dictionary) -> void:
+	_catat_snapshot()
 	var masih_ada := {}
 	for kunci in players.keys():
 		var id := str(kunci)
@@ -614,18 +751,42 @@ func _on_world_update(players: Dictionary) -> void:
 		if typeof(data) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-		_state_jauh[id] = "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
-		_putaran_jauh[id] = {
+		var state_baru := "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
+		var state_berubah: bool = not _state_jauh.has(id) or str(_state_jauh.get(id, "")) != state_baru
+		if state_berubah:
+			_state_jauh[id] = state_baru
+		var rot_baru := {
 			"rot": float(data.get("rot", 0.0)),
 			"rot_visual": float(data.get("rot_visual", float(data.get("rot", 0.0)))),
 		}
+		var rot_lama: Dictionary = _putaran_jauh.get(id, {})
+		var rot_berubah: bool = rot_lama.is_empty() \
+			or float(rot_lama.get("rot", 0.0)) != float(rot_baru["rot"]) \
+			or float(rot_lama.get("rot_visual", 0.0)) != float(rot_baru["rot_visual"])
+		if rot_berubah:
+			_putaran_jauh[id] = rot_baru
 		var l = data.get("lombong", {})
-		_lombong_jauh[id] = l if typeof(l) == TYPE_DICTIONARY else {}
-		_dalam_kapal_jauh[id] = bool(data.get("dalam_kapal", false))
-		_nama_pemain[id] = str(data.get("nama", ""))
+		var l_baru: Dictionary = l if typeof(l) == TYPE_DICTIONARY else {}
+		var lombong_berubah: bool = not _lombong_jauh.has(id) or not _lombong_sama(_lombong_jauh.get(id, {}), l_baru)
+		if lombong_berubah:
+			_lombong_jauh[id] = l_baru
+		var dalam_baru := bool(data.get("dalam_kapal", false))
+		var dalam_berubah: bool = not _dalam_kapal_jauh.has(id) or bool(_dalam_kapal_jauh.get(id, false)) != dalam_baru
+		if dalam_berubah:
+			_dalam_kapal_jauh[id] = dalam_baru
+		var nama_baru := str(data.get("nama", ""))
+		var nama_berubah: bool = not _nama_pemain.has(id) or str(_nama_pemain.get(id, "")) != nama_baru
+		if nama_berubah:
+			_nama_pemain[id] = nama_baru
 		if data.has("bergerak"):
-			_bergerak_jauh[id] = bool(data.get("bergerak", false))
-		var met_baru = _meteorit_dari_lombong(l)
+			var bergerak_net := bool(data.get("bergerak", false))
+			if bool(_bergerak_jauh.get(id, false)) != bergerak_net:
+				_bergerak_jauh[id] = bergerak_net
+		var pos_lama: Vector2 = _posisi_sasaran.get(id, pos)
+		var pos_berubah: bool = not _posisi_sasaran.has(id) or pos_lama.distance_squared_to(pos) > 0.000001
+		if pos_berubah:
+			_posisi_sasaran[id] = pos
+		var met_baru = _meteorit_dari_lombong(l_baru)
 		var met_lama := str(_sasaran_meteorit_jauh.get(id, ""))
 		if met_baru != "":
 			_sasaran_meteorit_jauh[id] = met_baru
@@ -641,21 +802,40 @@ func _on_world_update(players: Dictionary) -> void:
 			else:
 				_memas_kini_spark_meteorit(met_nod)
 		else:
-			_sasaran_meteorit_jauh.erase(id)
-			if met_lama != "" and str(_meteorit_aktif_kesan.get(met_lama, "")) == id:
-				_hentikan_kesan_meteorit(met_lama)
+			if met_lama != "":
+				_sasaran_meteorit_jauh.erase(id)
+				if str(_meteorit_aktif_kesan.get(met_lama, "")) == id:
+					_hentikan_kesan_meteorit(met_lama)
 		# Pemain yang baru masuk: terus letak di posisi server (tiada lerp dari bucu).
-		if not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id]):
-			_posisi_sasaran[id] = pos
+		var baru: bool = not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id])
+		if baru:
 			_spawn_pemain_jauh(id, pos)
-		else:
-			_posisi_sasaran[id] = pos
-			_kemas_kini_state_jauh(id, _pemain_jauh[id])
-			if _pemain_jauh.has(id) and is_instance_valid(_pemain_jauh[id]):
-				var nod_jauh = _pemain_jauh[id]
-				nod_jauh.visible = not bool(_dalam_kapal_jauh.get(id, false))
-				if nod_jauh.visible:
-					_pastikan_alpha_penuh_jauh(nod_jauh)
+			_catat_item(true, not _objek_dekat(pos))
+			continue
+		var nod_jauh = _pemain_jauh[id]
+		var dekat := _objek_dekat(pos)
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah
+		if not pos_berubah and not ada_perubahan_visual:
+			_catat_item(false, not dekat, true)
+			continue
+		if not ada_perubahan_visual and not dekat:
+			# Hanya posisi berubah dan pemain jauh: sasaran simpan, paparan dikemas
+			# kini oleh _gerakkan_pemain_jauh pada jatah jarang / bila menghampiri.
+			_catat_item(false, true, false)
+			continue
+		if state_berubah:
+			_kemas_kini_state_jauh(id, nod_jauh)
+		if rot_berubah or state_berubah:
+			_putar_pemain_jauh(id, nod_jauh)
+		if dalam_berubah:
+			_kemas_kini_lapisan_pemain_jauh(nod_jauh, dalam_baru)
+			if nod_jauh is CanvasItem:
+				(nod_jauh as CanvasItem).visible = not dalam_baru
+			if not dalam_baru:
+				_pastikan_alpha_penuh_jauh(nod_jauh)
+		if nama_berubah:
+			_kemas_kini_label_jauh(id)
+		_catat_item(true, not dekat)
 	for id in _pemain_jauh.keys():
 		if not masih_ada.has(id):
 			_buang_pemain_jauh(id)
@@ -684,6 +864,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_pos_terakhir_jauh[id] = pos
 	_kemas_kini_state_jauh(id, pemain)
 	_putar_pemain_jauh(id, pemain)
+	_kecualikan_mob_jauh(pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
 	_kemas_kini_jet_jauh(id, pemain)
 	pemain.modulate = Color.WHITE
@@ -796,12 +977,24 @@ func _putar_pemain_jauh(id: String, nod: Node2D) -> void:
 # ==========================================================
 # MUSUH (dimiliki server)
 # ==========================================================
+func _state_musuh_sama(a, b) -> bool:
+	if typeof(a) != TYPE_DICTIONARY or typeof(b) != TYPE_DICTIONARY:
+		return false
+	for k in ["jenis_state", "keadaan", "marah", "fasa", "amaran"]:
+		if a.get(k, null) != b.get(k, null):
+			return false
+	return true
+
 func _on_musuh_update(data: Dictionary) -> void:
+	_catat_snapshot()
 	if data.has("serangan") and typeof(data["serangan"]) == TYPE_DICTIONARY:
 		var ser: Dictionary = data["serangan"]
 		StorThreat.pakai_server(int(ser.get("bunuh", 0)), float(ser.get("masa", -1.0)))
 	if data.has("sarang") and typeof(data["sarang"]) == TYPE_ARRAY:
-		_kemas_kini_sarang_server(data["sarang"])
+		var sar = data["sarang"]
+		if _sarang_terakhir == null or sar != _sarang_terakhir:
+			_sarang_terakhir = sar
+			_kemas_kini_sarang_server(sar)
 	var senarai = data.get("musuh", [])
 	if typeof(senarai) != TYPE_ARRAY:
 		return
@@ -827,13 +1020,36 @@ func _on_musuh_update(data: Dictionary) -> void:
 			"fasa": str(item.get("fasa", "")),
 			"amaran": float(item.get("amaran", 0.0)),
 		}
+		var lama: Dictionary = _musuh_sasaran.get(id, {})
+		var pos_lama: Vector2 = lama.get("pos", Vector2.INF)
+		var rot_lama := float(lama.get("rot", 999999.0))
+		var hp_lama := int(lama.get("hp", -999999))
+		var state_lama = lama.get("state", {})
+		var pos_berubah: bool = pos_lama.distance_squared_to(pos) > 0.000001
+		var rot_berubah: bool = absf(rot_lama - rot) > 0.0001
+		var hp_berubah: bool = hp_lama != hp
+		var state_berubah: bool = not _state_musuh_sama(state_lama, state)
+		var baru: bool = not _musuh.has(id) or not is_instance_valid(_musuh[id])
 		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp, "state": state}
-		if not _musuh.has(id) or not is_instance_valid(_musuh[id]):
+		var dekat := _objek_dekat(pos)
+		if baru:
 			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp, state)
+			_catat_item(true, not dekat)
 		else:
-			_kemas_kini_musuh(_musuh[id], hp)
-			_kemas_kini_state_musuh(_musuh[id], state)
-					# Peristiwa mula mati yang tiba sebelum cermin mob wujud: main sekarang.
+			if not pos_berubah and not rot_berubah and not hp_berubah and not state_berubah:
+				_catat_item(false, not dekat, true)
+			else:
+				if hp_berubah:
+					_kemas_kini_musuh(_musuh[id], hp)
+				if state_berubah:
+					_kemas_kini_state_musuh(_musuh[id], state)
+				# Perubahan posisi/rotasi saja untuk musuh jauh ditangguh ke
+				# _gerakkan_musuh (jatah jarang / bila dekat).
+				if not hp_berubah and not state_berubah and not dekat:
+					_catat_item(false, true, false)
+				else:
+					_catat_item(true, not dekat)
+			# Peristiwa mula mati yang tiba sebelum cermin mob wujud: main sekarang.
 			if _musuh.has(id) and _ikan_mati_tertunda.has(id):
 				var data_tertunda: Dictionary = _ikan_mati_tertunda[id]
 				_ikan_mati_tertunda.erase(id)
@@ -977,6 +1193,12 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 	_kemas_kini_musuh(musuh, hp)
 	_kemas_kini_state_musuh(musuh, state)
 	_musuh[id] = musuh
+	# Pemain jauh sedia ada juga perlu pengecualian perlanggaran dengan mob baharu.
+	for pid in _pemain_jauh.keys():
+		var pj = _pemain_jauh[pid]
+		if pj != null and is_instance_valid(pj):
+			_kecualikan_mob_jauh(pj)
+	_masa_papar_jauh.erase("musuh|%s" % id)
 
 func _kemas_kini_musuh(nod, hp: int) -> void:
 	if nod == null or not is_instance_valid(nod):
@@ -1002,6 +1224,7 @@ func _kemas_kini_state_musuh(nod, state: Dictionary) -> void:
 
 func _gerakkan_musuh(delta: float) -> void:
 	for id in _musuh.keys():
+		_metrik_frame += 1
 		var nod = _musuh.get(id)
 		if nod == null or not is_instance_valid(nod):
 			continue
@@ -1013,7 +1236,16 @@ func _gerakkan_musuh(delta: float) -> void:
 			continue
 		var pos_sasaran: Vector2 = sasaran["pos"]
 		var rot_sasaran := float(sasaran["rot"])
-		if _dalam_snap_entiti() or nod.global_position.distance_to(pos_sasaran) > JARAK_SNAP_ENTITI:
+		var jarak: float = nod.global_position.distance_to(pos_sasaran)
+		var beza_rot: float = absf(angle_difference(nod.global_rotation, rot_sasaran))
+		# Sudah tiba di sasaran dan tiada perubahan: jangan tulis semula nod.
+		if jarak < 0.01 and beza_rot < 0.001:
+			_metrik_frame_langkau += 1
+			continue
+		if not _boleh_papar_jauh("musuh|%s" % str(id), pos_sasaran):
+			_metrik_frame_langkau += 1
+			continue
+		if _dalam_snap_entiti() or jarak > JARAK_SNAP_ENTITI or not _objek_dekat(pos_sasaran):
 			nod.global_position = pos_sasaran
 			nod.global_rotation = rot_sasaran
 		else:
@@ -1028,6 +1260,7 @@ func _buang_musuh(id: String) -> void:
 	_musuh.erase(id)
 	_musuh_sasaran.erase(id)
 	_musuh_mati.erase(id)
+	_masa_papar_jauh.erase("musuh|%s" % id)
 
 ## Peristiwa mula mati ikan daripada server: main animasi mati tempatan yang
 ## sama seperti singleplayer, tanpa spawn mayat dan tanpa ubah HP.
@@ -1180,6 +1413,8 @@ func _buang_mayat_server(id: String) -> void:
 		nod.queue_free()
 	_mayat_server.erase(id)
 	_sentuh_mayat.erase(id)
+	_mayat_state_terakhir.erase(id)
+	_masa_papar_jauh.erase("mayat|%s" % id)
 
 ## Segerakkan senarai mayat daripada snapshot dunia server (join lewat /
 ## reconnect / buang mayat yang sudah tiada). Elak pendua ikut id.
@@ -1198,16 +1433,27 @@ func _segerakkan_mayat(senarai: Array) -> void:
 		var sela := float(item.get("sela_harvest", 1.0))
 		if baki == 0:
 			_buang_mayat_server(id)
+			_catat_item(true, not _objek_dekat(pos))
 			continue
-		if not _mayat_server.has(id) or not is_instance_valid(_mayat_server[id]):
+		var baru: bool = not _mayat_server.has(id) or not is_instance_valid(_mayat_server[id])
+		if baru:
 			var rupa = item.get("rupa", {})
 			_spawn_mayat_server(id, pos, rot, int(item.get("jumlah_harvest", 0)), baki, sela, str(item.get("scene_path", "")), rupa if typeof(rupa) == TYPE_DICTIONARY else {})
+			_mayat_state_terakhir[id] = {"baki": baki, "sela": sela}
+			_catat_item(true, not _objek_dekat(pos))
 		else:
+			var lama: Dictionary = _mayat_state_terakhir.get(id, {})
+			var sama: bool = int(lama.get("baki", -999999)) == baki and is_equal_approx(float(lama.get("sela", -1.0)), sela)
+			if sama:
+				_catat_item(false, not _objek_dekat(pos), true)
+				continue
 			var mayat = _mayat_server[id]
 			if baki >= 0 and mayat.has_method("set_baki_server"):
 				mayat.call("set_baki_server", baki)
 			if sela > 0.0 and mayat.get("sela_harvest") != null:
 				mayat.set("sela_harvest", sela)
+			_mayat_state_terakhir[id] = {"baki": baki, "sela": sela}
+			_catat_item(true, not _objek_dekat(pos))
 	for id in _mayat_server.keys():
 		if not wujud.has(id):
 			_buang_mayat_server(str(id))
@@ -1254,7 +1500,87 @@ func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
 	if badan is Node2D:
 		(badan as Node2D).rotation = nod.rotation
 
+func _terapkan_kapal_item(id: String, id_srv: int, item: Dictionary, kapal: Node2D) -> void:
+	var paksa_snap := _dalam_snap_entiti() or bool(item.get("snap", false))
+	if paksa_snap or not kapal.has_meta("id_server_snap_done"):
+		kapal.set_meta("snap_kapal", true)
+		kapal.set_meta("id_server_snap_done", true)
+	if kapal.has_method("pakai_state_kapal_server"):
+		kapal.call("pakai_state_kapal_server", item)
+	if kapal.has_meta("snap_kapal"):
+		kapal.remove_meta("snap_kapal")
+	_kapal_item_terakhir[id] = item
+
+func _kunci_pos(pos: Vector2) -> String:
+	return "%d,%d" % [int(round(pos.x * 100.0)), int(round(pos.y * 100.0))]
+
+func _kesan_state_boleh_skip(data: Dictionary) -> bool:
+	var jenis := str(data.get("kesan", ""))
+	if not JENIS_STATE_CULL.has(jenis):
+		return false
+	var ada_pos: bool = data.has("x") or data.has("y")
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var kunci := jenis + "|" + _kunci_pos(pos)
+	var dekat: bool = _objek_dekat(pos) if ada_pos else true
+	if _paksa_apply_kesan.has(kunci):
+		_paksa_apply_kesan.erase(kunci)
+		_kesan_state_terakhir[kunci] = data
+		_catat_item(true, not dekat)
+		return false
+	var lama = _kesan_state_terakhir.get(kunci, null)
+	if lama != null and lama == data:
+		_catat_item(false, not dekat, true)
+		return true
+	if ada_pos and not dekat:
+		if not _boleh_papar_jauh("kesan|" + kunci, pos):
+			_kesan_state_terakhir[kunci] = data
+			_kesan_state_tertunda[kunci] = data
+			_catat_item(false, true, false)
+			return true
+	_kesan_state_terakhir[kunci] = data
+	_catat_item(true, not dekat)
+	return false
+
+func _proses_kesan_state_tertunda() -> void:
+	if _kesan_state_tertunda.is_empty():
+		return
+	var sekarang := Time.get_ticks_msec()
+	for kunci in _kesan_state_tertunda.keys():
+		var data = _kesan_state_tertunda[kunci]
+		if typeof(data) != TYPE_DICTIONARY:
+			_kesan_state_tertunda.erase(kunci)
+			continue
+		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+		var kunci_s := str(kunci)
+		var kunci_timer := "kesan|" + kunci_s
+		var tiba := sekarang >= int(_masa_papar_jauh.get(kunci_timer, 0))
+		if not _objek_dekat(pos) and not tiba:
+			continue
+		_kesan_state_tertunda.erase(kunci)
+		_masa_papar_jauh[kunci_timer] = sekarang + int(SELANG_PAPARAN_JAUH * 1000.0)
+		_paksa_apply_kesan[kunci_s] = true
+		_kesan_state_terakhir.erase(kunci_s)
+		_on_kesan_update(data)
+
+func _proses_kapal_tertunda() -> void:
+	if _kapal_tertunda.is_empty():
+		return
+	for kid in _kapal_tertunda.keys():
+		var id := str(kid)
+		var item = _kapal_tertunda[kid]
+		var kapal = _kapal_server.get(id)
+		if typeof(item) != TYPE_DICTIONARY or kapal == null or not is_instance_valid(kapal) or _kapal_hapus_id.has(id):
+			_kapal_tertunda.erase(kid)
+			continue
+		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		if not _boleh_papar_jauh("kapal|%s" % id, pos):
+			continue
+		_kapal_tertunda.erase(kid)
+		_terapkan_kapal_item(id, int(item.get("id", 0)), item, kapal)
+		_catat_item(true, not _objek_dekat(pos))
+
 func _on_kapal_update(data: Dictionary) -> void:
+	_catat_snapshot()
 	var senarai = data.get("kapal", [])
 	if typeof(senarai) != TYPE_ARRAY:
 		return
@@ -1273,14 +1599,12 @@ func _on_kapal_update(data: Dictionary) -> void:
 			continue
 		var id := str(id_srv)
 		if _kapal_hapus_id.has(id):
-			var mati = _kapal_server.get(id)
-			if mati != null and is_instance_valid(mati):
-				mati.queue_free()
-			_kapal_server.erase(id)
+			_katup_kapal_dipadam(id)
 			continue
 		wujud[id] = true
 		var kapal = _kapal_server.get(id)
-		if kapal == null or not is_instance_valid(kapal):
+		var baru: bool = kapal == null or not is_instance_valid(kapal)
+		if baru:
 			var jenis := str(item.get("jenis", "kapal_kecil"))
 			var adegan: PackedScene = KAPAL_LOMBONG_SCENE if jenis == "kapal_lombong" else KAPAL_KECIL_SCENE
 			kapal = adegan.instantiate() as Node2D
@@ -1296,23 +1620,46 @@ func _on_kapal_update(data: Dictionary) -> void:
 			induk.add_child(kapal)
 			kapal.global_position = Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 			_kapal_server[id] = kapal
-		var paksa_snap := _dalam_snap_entiti() or bool(item.get("snap", false))
-		if paksa_snap or not kapal.has_meta("id_server_snap_done"):
-			kapal.set_meta("snap_kapal", true)
-			kapal.set_meta("id_server_snap_done", true)
-		if kapal.has_method("pakai_state_kapal_server"):
-			kapal.call("pakai_state_kapal_server", item)
-		if kapal.has_meta("snap_kapal"):
-			kapal.remove_meta("snap_kapal")
+			_masa_papar_jauh.erase("kapal|%s" % id)
+		var dekat := _objek_dekat(Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0))))
+		if not baru:
+			var lama = _kapal_item_terakhir.get(id, null)
+			if lama != null and lama == item:
+				_kapal_tertunda.erase(id)
+				_catat_item(false, not dekat, true)
+				continue
+			# Kapal jauh yang berubah dikemas kini jarang; kapal dekat/own kekal
+			# kadar penuh dan bug 21 (gerakan kapal klien) tidak diubah.
+			if not dekat and not _dalam_snap_entiti() and not bool(item.get("snap", false)):
+				if not _boleh_papar_jauh("kapal|%s" % id, Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))):
+					_kapal_tertunda[id] = item
+					_catat_item(false, true, false)
+					continue
+		_terapkan_kapal_item(id, id_srv, item, kapal)
+		_catat_item(true, not dekat)
 	for id in _kapal_server.keys():
 		if not wujud.has(id):
 			var lama = _kapal_server[id]
 			if lama != null and is_instance_valid(lama):
 				lama.queue_free()
 			_kapal_server.erase(id)
+			_kapal_item_terakhir.erase(id)
+			_kapal_tertunda.erase(id)
+			_masa_papar_jauh.erase("kapal|%s" % str(id))
+
+func _katup_kapal_dipadam(id: String) -> void:
+	var mati = _kapal_server.get(id)
+	if mati != null and is_instance_valid(mati):
+		mati.queue_free()
+	_kapal_server.erase(id)
+	_kapal_item_terakhir.erase(id)
+	_kapal_tertunda.erase(id)
+	_masa_papar_jauh.erase("kapal|%s" % id)
 
 func _on_kesan_update(data: Dictionary) -> void:
 	var jenis := str(data.get("kesan", ""))
+	if _kesan_state_boleh_skip(data):
+		return
 	if jenis == "bunyi":
 		_main_kesan_bunyi(data)
 		return
@@ -2753,24 +3100,70 @@ func _main_kesan_turret_hapus(data: Dictionary) -> void:
 		s.queue_free()
 		return
 
+func _cari_turret_pada(pos: Vector2) -> Node:
+	for s in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			return s
+	return null
+
+func _terapkan_keadaan_turret(st: Dictionary) -> void:
+	var pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", 0.0)))
+	var node := _cari_turret_pada(pos)
+	if node != null and node.has_method("_pakai_keadaan_server"):
+		node.call("_pakai_keadaan_server", float(st.get("rot", 0.0)), bool(st.get("power", false)), bool(st.get("sasaran", false)))
+
+func _proses_turret_state_tertunda() -> void:
+	if _turret_state_tertunda.is_empty():
+		return
+	for k in _turret_state_tertunda.keys():
+		var st = _turret_state_tertunda[k]
+		if typeof(st) != TYPE_DICTIONARY:
+			_turret_state_tertunda.erase(k)
+			continue
+		var pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", 0.0)))
+		if not _boleh_papar_jauh("turret|" + str(k), pos):
+			continue
+		_turret_state_tertunda.erase(k)
+		_terapkan_keadaan_turret(st)
+		_catat_item(true, not _objek_dekat(pos))
+
 func _main_kesan_turret_state(data: Dictionary) -> void:
 	var senarai = data.get("senarai", [])
 	if not (senarai is Array):
 		return
+	var peta: Dictionary = {}
+	for s in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		peta[_kunci_pos((s as Node2D).global_position)] = s
 	for st in senarai:
 		if typeof(st) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(st.get("x", 0.0)), float(st.get("y", 0.0)))
-		for s in get_tree().get_nodes_in_group("Turret"):
-			if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
-				continue
-			if not bool(s.get_meta("server_spawned", false)):
-				continue
-			if (s as Node2D).global_position.distance_to(pos) > 8.0:
-				continue
-			if s.has_method("_pakai_keadaan_server"):
-				s.call("_pakai_keadaan_server", float(st.get("rot", 0.0)), bool(st.get("power", false)), bool(st.get("sasaran", false)))
-			break
+		var k := _kunci_pos(pos)
+		var sig := "%.3f|%s|%s" % [float(st.get("rot", 0.0)), str(bool(st.get("power", false))), str(bool(st.get("sasaran", false)))]
+		if str(_turret_state_sig.get(k, "")) == sig:
+			_catat_item(false, not _objek_dekat(pos), true)
+			continue
+		var dekat := _objek_dekat(pos)
+		if not dekat and not _boleh_papar_jauh("turret|" + k, pos):
+			_turret_state_sig[k] = sig
+			_turret_state_tertunda[k] = st
+			_catat_item(false, true, false)
+			continue
+		var node = peta.get(k, null)
+		if node != null and node.has_method("_pakai_keadaan_server"):
+			node.call("_pakai_keadaan_server", float(st.get("rot", 0.0)), bool(st.get("power", false)), bool(st.get("sasaran", false)))
+			_turret_state_sig[k] = sig
+			_catat_item(true, not dekat)
+		else:
+			_catat_item(false, not dekat, true)
 
 func _main_kesan_turret_shot(data: Dictionary) -> void:
 	var pid := int(data.get("pid", 0))
@@ -3102,10 +3495,7 @@ func _main_kesan_kapal_hapus(data: Dictionary) -> void:
 	if kid == "0" or kid == "":
 		return
 	_kapal_hapus_id[kid] = true
-	var kapal = _kapal_server.get(kid)
-	if kapal != null and is_instance_valid(kapal):
-		kapal.queue_free()
-	_kapal_server.erase(kid)
+	_katup_kapal_dipadam(kid)
 
 ## Popup "+N <nama>" hasil scrap untuk pemain yang menekan Scrap. Inventori
 ## sudah dikemas kini oleh mesej "inventori" server; di sini papar iklan sahaja
@@ -3207,6 +3597,8 @@ func _pulihkan_alpha_penuh_jauh(nod: Node2D) -> void:
 ## Jika tiada tween kilat sedang berjalan, pastikan alpha tidak tersangkut < 1.
 func _pastikan_alpha_penuh_jauh(nod: Node2D) -> void:
 	if nod == null or not is_instance_valid(nod):
+		return
+	if not nod.has_meta("kelip_tween") and nod.modulate.a >= 1.0:
 		return
 	if nod.has_meta("kelip_tween"):
 		var tw = nod.get_meta("kelip_tween")
@@ -3600,6 +3992,8 @@ func _buang_pemain_jauh(id: String) -> void:
 	_pos_terakhir_jauh.erase(id)
 	_sasaran_meteorit_jauh.erase(id)
 	_nama_pemain.erase(id)
+	_masa_papar_jauh.erase("pemain|%s" % id)
+	_masa_papar_jauh.erase("label|%s" % id)
 	_buang_label_nama(id)
 	var kapal = _kapal_jauh.get(id)
 	if kapal != null and is_instance_valid(kapal):
@@ -3607,6 +4001,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	_kapal_jauh.erase(id)
 
 func _on_dunia_update(data: Dictionary) -> void:
+	_catat_snapshot()
 	if data.has("mayat") and typeof(data["mayat"]) == TYPE_ARRAY:
 		_segerakkan_mayat(data["mayat"])
 	var senarai = data.get("meteorit", [])
@@ -3623,11 +4018,28 @@ func _on_dunia_update(data: Dictionary) -> void:
 		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 		var rot := float(item.get("rot", 0.0))
 		var hp := int(item.get("hp", 10))
+		var lama: Dictionary = _meteorit_sasaran.get(id, {})
+		var pos_lama: Vector2 = lama.get("pos", Vector2.INF)
+		var rot_lama := float(lama.get("rot", 999999.0))
+		var hp_lama := int(lama.get("hp", -999999))
+		var pos_berubah: bool = pos_lama.distance_squared_to(pos) > 0.000001
+		var rot_berubah: bool = absf(rot_lama - rot) > 0.0001
+		var hp_berubah: bool = hp_lama != hp
+		var baru: bool = not _meteorit.has(id) or not is_instance_valid(_meteorit[id])
 		_meteorit_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp}
-		if not _meteorit.has(id) or not is_instance_valid(_meteorit[id]):
+		var dekat := _objek_dekat(pos)
+		if baru:
 			_spawn_meteorit(id, pos, rot, hp)
+			_catat_item(true, not dekat)
+		elif not pos_berubah and not rot_berubah and not hp_berubah:
+			_catat_item(false, not dekat, true)
 		else:
-			_kemas_kini_meteorit(_meteorit[id], hp)
+			if hp_berubah:
+				_kemas_kini_meteorit(_meteorit[id], hp)
+			if not hp_berubah and not dekat:
+				_catat_item(false, true, false)
+			else:
+				_catat_item(true, not dekat)
 	for id in _meteorit.keys():
 		if not wujud.has(id):
 			_buang_meteorit(id)
@@ -3642,6 +4054,7 @@ func _dapat_bekas_meteorit() -> Node2D:
 	return nod
 
 func _spawn_meteorit(id: String, pos: Vector2, rot: float, hp: int) -> void:
+	_masa_papar_jauh.erase("meteorit|%s" % id)
 	var met := METEOR_SCENE.instantiate() as Node2D
 	if met == null:
 		return
@@ -3677,6 +4090,7 @@ func _kemas_kini_meteorit(nod, hp: int) -> void:
 
 func _gerakkan_meteorit(delta: float) -> void:
 	for id in _meteorit.keys():
+		_metrik_frame += 1
 		var nod = _meteorit.get(id)
 		if nod == null or not is_instance_valid(nod):
 			continue
@@ -3685,7 +4099,15 @@ func _gerakkan_meteorit(delta: float) -> void:
 			continue
 		var pos_sasaran: Vector2 = sasaran["pos"]
 		var rot_sasaran := float(sasaran["rot"])
-		if _dalam_snap_entiti() or nod.global_position.distance_to(pos_sasaran) > JARAK_SNAP_ENTITI:
+		var jarak: float = nod.global_position.distance_to(pos_sasaran)
+		var beza_rot: float = absf(angle_difference(nod.rotation, rot_sasaran))
+		if jarak < 0.01 and beza_rot < 0.001:
+			_metrik_frame_langkau += 1
+			continue
+		if not _boleh_papar_jauh("meteorit|%s" % str(id), pos_sasaran):
+			_metrik_frame_langkau += 1
+			continue
+		if _dalam_snap_entiti() or jarak > JARAK_SNAP_ENTITI or not _objek_dekat(pos_sasaran):
 			nod.global_position = pos_sasaran
 			nod.rotation = rot_sasaran
 		else:
@@ -3700,6 +4122,7 @@ func _buang_meteorit(id: String) -> void:
 		nod.queue_free()
 	_meteorit.erase(id)
 	_meteorit_sasaran.erase(id)
+	_masa_papar_jauh.erase("meteorit|%s" % id)
 
 ## Bina entri beg daripada data inventori server.
 func _entri_inventori_server(item: Dictionary) -> Dictionary:
@@ -3904,8 +4327,13 @@ func _on_power_update(data) -> void:
 	var payload = data.get("data", data)
 	if typeof(payload) != TYPE_DICTIONARY or payload.is_empty():
 		return
+	if _power_payload_terakhir != null and payload == _power_payload_terakhir:
+		_catat_item(false, false, true)
+		return
+	_power_payload_terakhir = payload
 	NetworkManager.power_tersimpan = payload
 	_pakai_keadaan_power(payload)
+	_catat_item(true)
 
 func _pakai_keadaan_power(payload: Dictionary) -> void:
 	var senarai = payload.get("inverters", [])
@@ -3915,20 +4343,25 @@ func _pakai_keadaan_power(payload: Dictionary) -> void:
 		if typeof(info) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(info.get("x", 0.0)), float(info.get("y", 0.0)))
-		var jumpa := false
 		for inv in get_tree().get_nodes_in_group("PowerInverter"):
 			if not is_instance_valid(inv) or not (inv is Node2D):
 				continue
 			if (inv as Node2D).global_position.distance_to(pos) > 4.0:
 				continue
-			jumpa = true
-			if "total_power_supply" in inv:
-				inv.total_power_supply = float(info.get("supply", 0.0))
-			if "total_power_requirement" in inv:
-				inv.total_power_requirement = float(info.get("req", 0.0))
-			if "baki_tenaga" in inv:
-				inv.baki_tenaga = float(info.get("baki", 0.0))
-			if inv.has_method("_kemas_kini_paparan_skrin"):
+			var berubah := false
+			var supply := float(info.get("supply", 0.0))
+			var req := float(info.get("req", 0.0))
+			var baki := float(info.get("baki", 0.0))
+			if "total_power_supply" in inv and float(inv.total_power_supply) != supply:
+				inv.total_power_supply = supply
+				berubah = true
+			if "total_power_requirement" in inv and float(inv.total_power_requirement) != req:
+				inv.total_power_requirement = req
+				berubah = true
+			if "baki_tenaga" in inv and float(inv.baki_tenaga) != baki:
+				inv.baki_tenaga = baki
+				berubah = true
+			if berubah and inv.has_method("_kemas_kini_paparan_skrin"):
 				inv._kemas_kini_paparan_skrin()
 			break
 		# Inverter baharu hanya dicipta melalui snapshot/kesan bina, bukan
@@ -3988,6 +4421,17 @@ func _on_terputus() -> void:
 ## bila init/reconnect tiba supaya tiada nod lama bergerak ke posisi baharu.
 func _bersihkan_entiti_server_klien() -> void:
 	_hentikan_semua_kesan_meteorit()
+	_kapal_item_terakhir.clear()
+	_kapal_tertunda.clear()
+	_kesan_state_terakhir.clear()
+	_kesan_state_tertunda.clear()
+	_sarang_terakhir = null
+	_mayat_state_terakhir.clear()
+	_power_payload_terakhir = null
+	_turret_state_sig.clear()
+	_turret_state_tertunda.clear()
+	_paksa_apply_kesan.clear()
+	_masa_papar_jauh.clear()
 	for pid in _peluru_dron.keys():
 		_buang_peluru_dron(int(pid))
 	_peluru_dron.clear()
