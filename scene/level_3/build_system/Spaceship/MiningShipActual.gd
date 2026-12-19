@@ -314,13 +314,8 @@ func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", 
 	_gerudi.hidup = hidup
 	_gerudi.menyentuh = hidup and menyentuh
 	_gerudi.queue_redraw()
-	if not hidup:
-		if _badan != null and is_instance_valid(_badan):
-			_badan.position = Vector2.ZERO
-		return
-	if menyentuh and _badan != null and is_instance_valid(_badan):
-		_badan.position = Vector2(randf_range(-GEGAR_LOMBONG, GEGAR_LOMBONG),
-			randf_range(-GEGAR_LOMBONG, GEGAR_LOMBONG))
+	if not hidup or not menyentuh:
+		_hentikan_gegar_badan()
 
 
 ## Level upgrade semasa (0 = belum ada, 1..10 = level).
@@ -591,6 +586,11 @@ func _togol_alat_lombong() -> void:
 ## bergerak, supaya gerudi berhenti tepat di dalam batu.
 func _physics_process(delta: float) -> void:
 	super(delta)
+	if _gerudi != null and is_instance_valid(_gerudi):
+		if _gerudi.hidup and _gerudi.menyentuh:
+			_gegar_badan(GEGAR_LOMBONG)
+		else:
+			_hentikan_gegar_badan()
 	if _kapal_mp_server():
 		# Klien pemandu mengira gerakan sendiri; had tembus batu kekal sama
 		# seperti singleplayer tetapi hanya untuk klien pemandu MP.
@@ -669,7 +669,7 @@ const EKZOS_LOMBONG_INTENSITI: float = 0.4
 func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
 	var menggerudi: bool = _alat_aktif and not _rosak and _dipandu \
 			and _gerudi != null and is_instance_valid(_gerudi) and _gerudi.menyentuh \
-			and _sasaran_lombong != null and is_instance_valid(_sasaran_lombong)
+			and (_sasaran_lombong != null and is_instance_valid(_sasaran_lombong) or _kapal_mp_server())
 	if menggerudi and arah.length() < EKZOS_LOMBONG_INTENSITI:
 		arah = Vector2(0.0, -EKZOS_LOMBONG_INTENSITI)
 	_kemas_kini_api_ekzos(arah, delta)
