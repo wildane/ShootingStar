@@ -24,13 +24,6 @@ func perlu_pulih() -> bool:
 	_pulih_collision_pemain()
 	var nama: String = bot._nama_state()
 	var dalam_base := _dalam_kotak_base(bot._pemain.global_position)
-	# Jika state angkasa dan dekat gate, anggap bukan dalam base (zon peralihan).
-	if dalam_base and nama == "AngkasaState":
-		var gate := _cari_gate()
-		if gate != null:
-			var jarak_gate: float = bot._pemain.global_position.distance_to(gate.global_position)
-			if jarak_gate < 100.0:
-				dalam_base = false
 	# Kes salah: posisi dalam base tetapi state bukan BaseState/AstroBaseState.
 	# Jika tenaga kosong, jangan paksa pulih gate (tak boleh jalan). Serah ke energi.
 	if dalam_base and nama != "BaseState" and nama != "AstroBaseState":
@@ -143,41 +136,10 @@ func _pulih_collision_pemain() -> void:
 			gate.set("player_in_range", true)
 
 func _dalam_kotak_base(c: Vector2) -> bool:
-	# Tentukan "dalam base" dengan raycast fizikal, bukan sempadan y.
-	# 8 arah (N, NE, E, SE, S, SW, W, NW), jarak 300 px.
-	# Jika SEMUA arah kena dinding/halangan base (layer 2), posisi dalam base.
-	# Jika ada arah yang tidak kena dinding, posisi di luar base (ruang angkasa terbuka).
-	var ruang := _ruang_fizik()
-	if ruang == null:
-		# Fallback selamat: jangan anggap dalam base jika ruang tiada.
-		return false
-	var gate := _cari_gate()
-	var exclude: Array = []
-	if bot._pemain is CollisionObject2D:
-		exclude.append((bot._pemain as CollisionObject2D).get_rid())
-	# Abaikan gate supaya laluan gate tidak mengelirukan semakan dinding.
-	if gate is CollisionObject2D:
-		exclude.append((gate as CollisionObject2D).get_rid())
-	var arah8: Array = [
-		Vector2.UP,
-		Vector2(1, -1).normalized(),
-		Vector2.RIGHT,
-		Vector2(1, 1).normalized(),
-		Vector2.DOWN,
-		Vector2(-1, 1).normalized(),
-		Vector2.LEFT,
-		Vector2(-1, -1).normalized(),
-	]
-	var jarak := 300.0
-	for arah in arah8:
-		var q := PhysicsRayQueryParameters2D.create(c, c + (arah as Vector2) * jarak, 2)
-		q.collide_with_areas = false
-		q.collide_with_bodies = true
-		q.exclude = exclude
-		var hit: Dictionary = ruang.intersect_ray(q)
-		if hit.is_empty():
-			return false
-	return true
+	# Kesan "dalam base" guna sempadan base sebenar (posisi/grid), bukan satu
+	# arah raycast yang boleh terlepas dekat pintu. Kawasan base ialah sisi
+	# bawah pintu (y >= GATE_POS.y) dalam kotak base.
+	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.GATE_POS.y and c.y <= bot.KOTAK_BASE_MAKS.y
 
 func _ruang_fizik() -> PhysicsDirectSpaceState2D:
 	if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.is_inside_tree():
@@ -285,8 +247,9 @@ func pulih_state_base() -> bool:
 			return false
 	bot._log("Pulih: kesan state salah (state=%s pos=(%.0f, %.0f) dalam base). Mula keluar-masuk gate." % [bot._nama_state(), pos.x, pos.y])
 
-	# Jika state sudah angkasa (bukan base), langkau Fasa 1 (keluar); terus masuk base.
-	var sudah_angkasa: bool = not bot._di_base()
+	# Jika posisi sebenar sudah di luar base, langkau Fasa 1 (keluar); terus masuk base.
+	# Guna posisi fizikal, bukan state (state boleh salah selepas respawn).
+	var sudah_angkasa: bool = not _dalam_kotak_base(pos)
 	if not sudah_angkasa:
 		# Fasa 1: keluar ke angkasa dulu (klik gate dari sisi bawah/base).
 		var titik_base: Vector2 = Vector2(141.0, 196.0)

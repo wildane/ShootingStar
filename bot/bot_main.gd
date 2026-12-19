@@ -116,6 +116,11 @@ var _guard_gagal_hasil := ""
 var _guard_gagal_kali := 0
 var _guard_sekat: Dictionary = {}
 var _guard_paksa_pulih := false
+## Pemboleh ubah anti-loop kemajuan bersih (generik).
+var _guard_pos_awal := Vector2.ZERO
+var _guard_pos_sebelum := Vector2.ZERO
+var _guard_jarak_laluan := 0.0
+var _guard_masa_tetingkap := 0
 
 func _ready() -> void:
 	bot_input_lombong = BotInputLombongScript.new(self)
@@ -269,21 +274,47 @@ func _guard_lapor(state: String, hasil: String) -> void:
 	if _guard_state == "":
 		_guard_state = state
 		_guard_pos = pos
+		_guard_pos_awal = pos
+		_guard_pos_sebelum = pos
+		_guard_jarak_laluan = 0.0
+		_guard_masa_tetingkap = now
 		_guard_state_pemain = state_pemain
 		_guard_masa_mula = now
 		_guard_masa_kemajuan = now
 	if state != _guard_state:
 		_guard_state = state
 		_guard_pos = pos
+		_guard_pos_awal = pos
+		_guard_pos_sebelum = pos
+		_guard_jarak_laluan = 0.0
+		_guard_masa_tetingkap = now
 		_guard_masa_mula = now
 		_guard_masa_kemajuan = now
 		maju = true
+	# Kira jarak laluan kumulatif untuk kesan gerakan tanpa kemajuan bersih.
+	if _pemain != null and is_instance_valid(_pemain):
+		var gerak_tick: float = _guard_pos_sebelum.distance_to(pos)
+		if gerak_tick > 0.5:
+			_guard_jarak_laluan += gerak_tick
+		_guard_pos_sebelum = pos
 	if state_pemain != _guard_state_pemain:
 		_guard_state_pemain = state_pemain
 		maju = true
 	if _pemain != null and is_instance_valid(_pemain) and pos.distance_to(_guard_pos) >= ANTI_LOOP_JARAK_KEMAJUAN:
 		_guard_pos = pos
 		maju = true
+	# Semak kemajuan bersih setiap 15 saat: jika banyak bergerak tetapi net
+	# displacement kecil, anggap ulang-alik/tiada kemajuan.
+	if _pemain != null and is_instance_valid(_pemain) and now - _guard_masa_tetingkap >= 15000:
+		var net: float = _guard_pos_awal.distance_to(pos)
+		if _guard_jarak_laluan >= 60.0 and net < (ANTI_LOOP_JARAK_KEMAJUAN * 2.0):
+			_guard_cetus(state, hasil, "bergerak tanpa kemajuan bersih (laluan=%.0f net=%.0f)" % [_guard_jarak_laluan, net])
+			return
+		# Reset tetingkap untuk tempoh berikutnya.
+		_guard_pos_awal = pos
+		_guard_pos = pos
+		_guard_jarak_laluan = 0.0
+		_guard_masa_tetingkap = now
 	var gagal := _guard_hasil_gagal(hasil)
 	if maju:
 		_guard_masa_kemajuan = now
@@ -317,6 +348,10 @@ func _guard_cetus(state: String, hasil: String, sebab: String) -> void:
 	_guard_gagal_kali = 0
 	_guard_masa_kemajuan = now
 	_guard_masa_mula = now
+	_guard_pos_awal = Vector2.ZERO
+	_guard_pos_sebelum = Vector2.ZERO
+	_guard_jarak_laluan = 0.0
+	_guard_masa_tetingkap = 0
 	_guard_state = ""
 	_reset_fasa_state(state)
 	if state == "pulih" or state == "respawn" or tenaga() <= 0.0:
