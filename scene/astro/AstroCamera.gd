@@ -17,12 +17,6 @@ class_name AstroCamera
 @export_group("Tetapan Permulaan")
 @export var zoom_awal: float = 1.0           # Tahap zoom asal kamera apabila game bermula
 
-@export_group("Kestabilan Piksel")
-## Bundarkan pusat kamera ke grid piksel skrin supaya tile dan objek dunia
-## tidak bergetar (subpixel) semasa pemain bergerak. Pemain kekal bergerak
-## secara berterusan di atas kamera yang stabil.
-@export var snap_piksel: bool = true
-
 
 # ==========================================================
 # VARIABLES INTERNAL
@@ -31,62 +25,12 @@ var touches: Dictionary = {}
 var pinch_mode: bool = false
 var last_pinch_distance: float = 0.0
 var parent_astro: CharacterBody2D
-## Offset sementara yang dikenakan pada sprite pemain supaya visual pemain
-## duduk tepat pada grid piksel kamera (fizik/collision kekal pecahan).
-var _offset_visual: Vector2 = Vector2.ZERO
-const NOD_VISUAL: Array[String] = ["SpriteBase", "SpriteAngkasa"]
 
 func _ready() -> void:
 	parent_astro = get_parent() as CharacterBody2D
 	
 	# Tetapkan tahap zoom awal kamera dari Inspector
 	zoom = Vector2(zoom_awal, zoom_awal)
-	if snap_piksel:
-		# Kamera tidak ikut fizik parent secara terus; skrip ini yang meletakkan
-		# pusat kamera yang sudah di-snap setiap bingkai render.
-		top_level = true
-		process_callback = Camera2D.CAMERA2D_PROCESS_IDLE
-		set_process(true)
-		_kemas_kini_snap()
-
-## Posisi kamera yang di-snap ke grid piksel skrin. Pada zoom 1 ini ialah
-## grid piksel dunia (nilai integer); pada zoom pecahan, langkah dunia
-## ditukar supaya satu langkah = satu piksel skrin.
-func posisi_snap(sasaran: Vector2) -> Vector2:
-	if not snap_piksel:
-		return sasaran
-	var z: float = maxf(absf(zoom.x), 0.0001)
-	var langkah: float = 1.0 / z
-	return Vector2(snappedf(sasaran.x, langkah), snappedf(sasaran.y, langkah))
-
-func _process(_delta: float) -> void:
-	if snap_piksel:
-		_kemas_kini_snap()
-
-func _kemas_kini_snap() -> void:
-	if not snap_piksel or parent_astro == null or not is_instance_valid(parent_astro):
-		return
-	# Kamera pemain jauh dibuang; pemain tempatan sahaja yang perlu snap.
-	if not parent_astro.get_meta("local", true):
-		return
-	var pos_pemain: Vector2 = parent_astro.global_position
-	var pos_kamera: Vector2 = posisi_snap(pos_pemain)
-	global_position = pos_kamera
-	# Sprite pemain di-snap ke grid piksel yang sama dengan kamera supaya ia
-	# tidak bergetar ±0.5 px berbanding kamera semasa bergerak. Hanya visual
-	# dialihkan; posisi fizik/collision pemain tidak diubah.
-	_kenakan_offset_visual(pos_kamera - pos_pemain)
-	# Pastikan transform kanvas guna posisi snap pada bingkai semasa, bukan
-	# menunggu proses dalaman Camera2D pada bingkai berikutnya.
-	if is_current():
-		force_update_scroll()
-
-func _kenakan_offset_visual(offset: Vector2) -> void:
-	_offset_visual = offset
-	for nama in NOD_VISUAL:
-		var nod := parent_astro.get_node_or_null(nama) as Node2D
-		if nod != null:
-			nod.position = offset
 
 # Sentuhan boleh "tersangkut" bila SceneTree dipause (menu) atau tetingkap
 # hilang fokus: event lepas jari tidak sampai ke kamera, jadi index lama kekal
