@@ -92,6 +92,7 @@ func _ready() -> void:
 	_muat_factory_plan()
 	_muat_kapal()
 	_muat_beg()
+	_muat_identiti_server()
 	_muat_biome()
 	_muat_habitat()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
@@ -440,9 +441,34 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			and bool(call("_mesej_bina_disekat_kapal", jenis_mesej)):
 		return
 	match jenis_mesej:
+		"identiti_minta":
+			if _klien.has(id):
+				var email_sedia := str(_klien[id].get("email", ""))
+				if email_sedia == "":
+					var pasangan := _jana_pasangan_identiti()
+					_identiti_terpakai.append(pasangan)
+					_simpan_identiti_server()
+					_hantar(id, {"type": "identiti", "email": str(pasangan.get("email", "")), "nama": str(pasangan.get("nama", ""))})
+				else:
+					_hantar(id, {"type": "identiti", "email": email_sedia, "nama": str(_klien[id].get("nama", ""))})
 		"join":
 			if _klien.has(id):
 				var email := str(data.get("email", "")).strip_edges()
+				var nama_masuk := str(data.get("name", data.get("nama", "")))
+				# Bila klien tidak isi email, server bagi satu pasangan nama/email
+				# rawak yang belum pernah diberi. Ini benarkan tekan Connect terus.
+				if email == "":
+					var pasangan := _jana_pasangan_identiti()
+					_identiti_terpakai.append(pasangan)
+					_simpan_identiti_server()
+					email = str(pasangan.get("email", ""))
+					# Email kosong bermaksud pemain minta identiti rawak penuh.
+					nama_masuk = str(pasangan.get("nama", ""))
+					_hantar(id, {"type": "identiti", "email": email, "nama": nama_masuk})
+				elif not SkripNetwork.email_sah(email):
+					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
+					_tutup_soket_klien(id, 1008, "Valid email is required")
+					return
 				if SkripNetwork.email_sah(email):
 					# Buang klien lama yang memakai email sama (hanya satu watak per email).
 					var ids_lama: Array = []
@@ -456,7 +482,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_klien[id]["email"] = email
 					_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
 					# Nama dibersihkan; kosong atau terlalu panjang jadi "Player".
-					var nama := SkripNetwork.nama_sah(str(data.get("name", data.get("nama", ""))))
+					var nama := SkripNetwork.nama_sah(nama_masuk)
 					_klien[id]["nama"] = nama
 					print("[Server] Klien id=%d email=%s nama=%s" % [id, email, nama])
 					# Lokasi terakhir ikut email: pemain masuk semula di tempat sama.
@@ -910,6 +936,7 @@ func _exit_tree() -> void:
 	_simpan_factory_plan()
 	_simpan_kapal()
 	_simpan_beg()
+	_simpan_identiti_server()
 	_simpan_biome()
 	_simpan_habitat()
 	for id in _klien.keys():

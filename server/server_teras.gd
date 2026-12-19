@@ -28,6 +28,9 @@ const FAIL_INVENTORI := "user://pemain_inventori.json"
 ## HP dan tenaga setiap pemain/bot (ikut email). Nilai rasmi milik server:
 ## disimpan bila berubah dan bila disconnect, dihantar semula masa connect.
 const FAIL_VITAL := "user://pemain_vital.json"
+## Rekod pasangan nama/email rawak yang sudah diberi kepada klien multiplayer.
+## Disimpan supaya tidak diberi kepada klien lain dan kekal selepas restart server.
+const FAIL_IDENTITI_MP := "user://identiti_multiplayer_terpakai.json"
 const HP_MAKS_LALAI := 10
 const TENAGA_MAKS_LALAI := 100.0
 const KOS_GERAK_SESAAT := 0.5
@@ -112,6 +115,8 @@ var _snap_pending: Dictionary = {} # id -> {jenis -> {teks, bait}}
 var _snap_masa_akhir: Dictionary = {} # id -> ticks ms hantaran snapshot terakhir
 var _snap_dihantar := 0
 var _snap_diganti := 0
+## Pasangan nama/email rawak multiplayer yang sudah diberi kepada klien.
+var _identiti_terpakai: Array = []
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -291,3 +296,64 @@ func _email_klien(id: int) -> String:
 	if email == "" or not SkripNetwork.email_sah(email):
 		return ""
 	return email
+
+## Muat rekod pasangan nama/email rawak yang sudah diberi (kekal selepas restart).
+func _muat_identiti_server() -> void:
+	_identiti_terpakai.clear()
+	if not FileAccess.file_exists(FAIL_IDENTITI_MP):
+		return
+	var f := FileAccess.open(FAIL_IDENTITI_MP, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for e in data:
+		if typeof(e) == TYPE_DICTIONARY:
+			_identiti_terpakai.append({
+				"nama": str(e.get("nama", "")),
+				"email": str(e.get("email", "")),
+			})
+	print("[Server] %d pasangan identiti multiplayer terpakai dimuatkan" % _identiti_terpakai.size())
+
+## Simpan rekod pasangan nama/email rawak yang sudah diberi.
+func _simpan_identiti_server() -> void:
+	var f := FileAccess.open(FAIL_IDENTITI_MP, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(_identiti_terpakai))
+	f.close()
+
+## Semak sama ada email sudah pernah diberi kepada klien lain.
+func _identiti_email_terpakai(email: String) -> bool:
+	for e in _identiti_terpakai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("email", "")) == email:
+			return true
+	return false
+
+## Jana satu pasangan nama/email rawak yang belum pernah diberi.
+func _jana_pasangan_identiti() -> Dictionary:
+	var nama_pool := [
+		"Aisyah", "Badrul", "Chandra", "Diana", "Ehsan", "Farah", "Gopal",
+		"Hazim", "Irfan", "Jasmine", "Kamal", "Laila", "Muthu", "Nadia",
+		"Omar", "Priya", "Qistina", "Razak", "Siti", "Tan", "Umar", "Vijay",
+		"Wan", "Xinyi", "Yusof", "Zainab", "Amir", "Bella", "Cikgu", "Danial",
+		"Elina", "Firdaus", "Gina", "Hafiz", "Izzat", "Julia", "Khalid",
+		"Lina", "Mira", "Naufal", "Putri", "Qamar", "Rina", "Syafiq",
+		"Tasha", "Umi", "Vikram", "Wati", "Yana", "Zulkifli",
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var percubaan := 0
+	while percubaan < 10000:
+		percubaan += 1
+		var nama_asas: String = str(nama_pool[rng.randi() % nama_pool.size()])
+		var nombor := rng.randi_range(100, 999)
+		var nama_penuh := "%s%d" % [nama_asas, nombor]
+		var email := "%s%d@shootingstar.test" % [nama_asas.to_lower(), nombor]
+		if not _identiti_email_terpakai(email):
+			return {"nama": nama_penuh, "email": email}
+	# Sandaran: nama unik berdasarkan masa.
+	var sandaran := "Pemain%d" % Time.get_ticks_msec()
+	return {"nama": sandaran, "email": "%s@shootingstar.test" % sandaran.to_lower()}

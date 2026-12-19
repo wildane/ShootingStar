@@ -74,6 +74,7 @@ func _ready() -> void:
 	NetworkManager.sambungan_berjaya.connect(_on_network_bersambung)
 	NetworkManager.sambungan_gagal.connect(_on_network_gagal)
 	NetworkManager.init_received.connect(_on_network_init)
+	NetworkManager.identiti_diterima.connect(_on_identiti_diterima)
 	NetworkManager.terputus.connect(_on_network_terputus)
 
 	_tunjuk_halaman_menu()
@@ -331,17 +332,52 @@ func _tunjuk_halaman_multiplayer() -> void:
 	halaman_multiplayer.visible = true
 	# Label atas tunjuk OS dan protokol yang dikesan automatik (cth. PC - ENet).
 	label_protokol.text = SkripNetwork.label_os_protokol()
-	# Pemain perlu isi nama dan email dahulu sebelum boleh connect. Nilai
-	# yang disimpan setempat diisi semula supaya tidak perlu taip lagi.
+	# Nilai tersimpan diisi semula. Bila kosong, minta server bagi pasangan rawak.
 	var identiti := _muat_identiti()
 	input_nama.text = str(identiti.get("nama", ""))
 	input_email.text = str(identiti.get("email", ""))
-	if input_nama.text.strip_edges() == "":
-		input_nama.grab_focus()
-	elif input_email.text.strip_edges() == "":
-		input_email.grab_focus()
+	if input_nama.text.strip_edges() == "" and input_email.text.strip_edges() == "":
+		_minta_identiti_server()
+
 
 ## Baca nama dan email pemain yang disimpan setempat. Kamus kosong bila tiada.
+func _minta_identiti_server() -> void:
+	var url := NetworkManager.url_lalai()
+	if not (url.begins_with("ws://") or url.begins_with("wss://")):
+		return
+	var ws := WebSocketPeer.new()
+	if ws.connect_to_url(url) != OK:
+		return
+	var akhir := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir and ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		ws.poll()
+		await get_tree().process_frame
+	if ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+		ws.close()
+		return
+	ws.send_text(JSON.stringify({"type": "identiti_minta"}))
+	akhir = Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < akhir:
+		ws.poll()
+		while ws.get_available_packet_count() > 0:
+			var d = JSON.parse_string(ws.get_packet().get_string_from_utf8())
+			if typeof(d) == TYPE_DICTIONARY and str(d.get("type", "")) == "identiti":
+				var nama := str(d.get("nama", ""))
+				var email := str(d.get("email", ""))
+				if not halaman_multiplayer.visible:
+					ws.close()
+					return
+				if email != "" and input_email.text.strip_edges() == "":
+					input_email.text = email
+				if nama != "" and input_nama.text.strip_edges() == "":
+					input_nama.text = nama
+				if input_email.text.strip_edges() != "":
+					_simpan_identiti(input_nama.text.strip_edges(), input_email.text.strip_edges())
+				ws.close()
+				return
+		await get_tree().process_frame
+	ws.close()
+
 func _muat_identiti() -> Dictionary:
 	var cfg := ConfigFile.new()
 	if cfg.load(FAIL_IDENTITI) != OK:
@@ -376,20 +412,20 @@ func _on_sambung() -> void:
 		return
 	var url := NetworkManager.url_lalai()
 	var email := input_email.text.strip_edges()
-	if input_nama.text.strip_edges() == "":
-		_set_status("Enter your name")
-		return
-	if email == "":
-		_set_status("Enter your email")
-		return
-	if not SkripNetwork.email_sah(email):
+	var nama_input := input_nama.text.strip_edges()
+	# Boleh tekan Connect tanpa isi: server akan bagi pasangan rawak.
+	# Jika isi manual, nilai manual diguna seperti biasa.
+	if email != "" and not SkripNetwork.email_sah(email):
 		_set_status("Enter a valid email")
 		return
 	# Nama yang sah disimpan; nama kosong atau terlalu panjang jadi "Player".
-	var nama := SkripNetwork.nama_sah(input_nama.text)
-	input_nama.text = nama
-	input_email.text = email
-	_simpan_identiti(nama, email)
+	var nama := SkripNetwork.nama_sah(nama_input) if nama_input != "" else ""
+	if nama_input != "":
+		input_nama.text = SkripNetwork.nama_sah(nama_input)
+	if email != "":
+		input_email.text = email
+	if email != "" or nama_input != "":
+		_simpan_identiti(SkripNetwork.nama_sah(nama_input) if nama_input != "" else "", email)
 	_menyambung_multiplayer = true
 	butang_sambung.disabled = true
 	_set_status("Connecting...")
@@ -402,6 +438,16 @@ func _on_sambung() -> void:
 func _on_network_bersambung() -> void:
 	if halaman_multiplayer.visible:
 		_set_status("Connected. Waiting for server...")
+
+func _on_identiti_diterima(data) -> void:
+	if not halaman_multiplayer.visible:
+		return
+	var nama := str(data.get("nama", ""))
+	var email := str(data.get("email", ""))
+	if input_nama.text.strip_edges() == "" and nama != "":
+		input_nama.text = nama
+	if input_email.text.strip_edges() == "" and email != "":
+		input_email.text = email
 
 func _on_network_init(_data) -> void:
 	if not _menyambung_multiplayer:

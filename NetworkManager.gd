@@ -6,6 +6,7 @@ extends Node
 
 signal world_update(players)
 signal init_received(data)
+signal identiti_diterima(data)
 signal sambungan_berjaya
 signal sambungan_gagal
 signal terputus
@@ -162,6 +163,8 @@ static func email_sah(nilai: String) -> bool:
 	return true
 var aktif := false
 var is_ready := false
+## Fail identiti multiplayer setempat (sama dengan main_menu).
+const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
 ## Benih dunia daripada server (0 = belum ada / mod single player).
 var seed_dunia := 0
 ## Lokasi terakhir pemain ini daripada server: {x, y, state} atau {} bila tiada.
@@ -674,6 +677,15 @@ func _process(_delta):
 				if _masa_ping_hantar_ms > 0:
 					ping_ms = maxi(0, Time.get_ticks_msec() - _masa_ping_hantar_ms)
 					_masa_ping_hantar_ms = 0
+			elif str(data.get("type", "")) == "identiti":
+				var e_ident := str(data.get("email", ""))
+				var n_ident := str(data.get("nama", data.get("name", "")))
+				if e_ident != "":
+					email = e_ident
+					if n_ident != "":
+						nama = nama_sah(n_ident)
+					_simpan_identiti_local(nama, email)
+					identiti_diterima.emit({"nama": nama, "email": email})
 			elif str(data.get("type", "")) == "ralat":
 				var mesej := str(data.get("mesej", ""))
 				print("[Network] Ralat: ", mesej)
@@ -711,3 +723,10 @@ func _process(_delta):
 			kelajuan_data_kbs = float(_bait_interval) / 1024.0 / (float(dt_kbs) / 1000.0)
 			_bait_interval = 0
 			_masa_interval_kbs = kini_ms
+
+## Simpan nama dan email multiplayer yang diberi server ke storan setempat.
+func _simpan_identiti_local(nama_pemain: String, email_pemain: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("multiplayer", "nama", nama_pemain)
+	cfg.set_value("multiplayer", "email", email_pemain)
+	cfg.save(FAIL_IDENTITI)
