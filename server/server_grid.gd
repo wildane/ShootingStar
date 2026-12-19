@@ -129,9 +129,7 @@ func _hantar_grid_semua() -> void:
 
 func _hantar_grid_data(data_grid: Dictionary) -> void:
 	var data := {"type": "grid", "data": data_grid}
-	for id in _klien.keys():
-		if _klien[id]["siap"]:
-			_hantar(id, data)
+	_hantar_snapshot_semua(data)
 
 func _hantar_grid_semua_jika_berubah() -> void:
 	var grid := _grid_nod()

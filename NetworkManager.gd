@@ -24,6 +24,15 @@ signal power_update(data)
 signal ralat_server(mesej)
 signal drone_state_update(data)
 
+## Jenis mesej snapshot state dunia. Klien simpan yang terakhir dipakai dan
+## buang snapshot lebih lama (latest-wins ikut seq).
+const JENIS_SNAPSHOT := ["world", "dunia", "musuh", "kapal", "beg", "smelter", "power", "grid"]
+var _snapshot_terakhir_seq: Dictionary = {}
+var _snapshot_terkini: Dictionary = {}
+## Kiraan untuk ujian/diagnostik: snapshot dibuang (lama) dan diterapkan.
+var snapshot_dibuang := 0
+var snapshot_diterapkan := 0
+
 ## Alamat dan port lalai multiplayer. Klien memilih ikut OS secara automatik:
 ## iOS/Android/PC guna ENet (UDP 7777); Web guna WSS melalui Caddy (port 443).
 const HOST_MULTIPLAYER := "shootingstar.ddns.net"
@@ -272,6 +281,10 @@ func _reset_penanda_sesi() -> void:
 	_masa_interval_kbs = Time.get_ticks_msec()
 	# Cache snapshot ikut sesi/akaun; jangan bawa state akaun lama.
 	snapshot_binaan_tersimpan = {}
+	_snapshot_terakhir_seq = {}
+	_snapshot_terkini = {}
+	snapshot_dibuang = 0
+	snapshot_diterapkan = 0
 
 ## Kosongkan semua cache state sesi (data dari server) supaya sesi lama
 ## tidak terbawa ke sambungan/join seterusnya.
@@ -376,6 +389,58 @@ func _hantar_enet(data: Dictionary) -> void:
 	var bait := JSON.stringify(data).to_utf8_buffer()
 	enet.put_packet(bait)
 	_bait_interval += bait.size()
+
+## Proses satu mesej snapshot: pulangkan true jika jenis snapshot (diqueue
+## atau dibuang kerana lebih lama). Snapshot terkini dihantar melalui
+## _sedut_snapshot_klien selepas semua paket bingkai dibaca.
+func _masuk_snapshot(data: Dictionary) -> bool:
+	var jenis := str(data.get("type", ""))
+	if not JENIS_SNAPSHOT.has(jenis):
+		return false
+	var seq := int(data.get("seq", -1))
+	var seq_lama := int(_snapshot_terakhir_seq.get(jenis, -1))
+	if seq >= 0 and seq <= seq_lama:
+		snapshot_dibuang += 1
+		return true
+	if seq >= 0:
+		_snapshot_terakhir_seq[jenis] = seq
+	_snapshot_terkini[jenis] = data
+	return true
+
+## Terapkan snapshot terkini yang dikumpul dalam bingkai ini (satu per jenis).
+func _sedut_snapshot_klien() -> void:
+	if _snapshot_terkini.is_empty():
+		return
+	for jenis in _snapshot_terkini.keys():
+		_pakai_snapshot(_snapshot_terkini[jenis])
+	_snapshot_terkini.clear()
+
+func _pakai_snapshot(data: Dictionary) -> void:
+	match str(data.get("type", "")):
+		"world":
+			if data.has("players"):
+				world_update.emit(data["players"])
+		"dunia":
+			dunia_update.emit(data)
+		"musuh":
+			musuh_update.emit(data)
+		"kapal":
+			kapal_update.emit(data)
+		"beg":
+			beg_update.emit(data)
+		"smelter":
+			if data.has("keadaan") and typeof(data["keadaan"]) == TYPE_DICTIONARY:
+				smelter_tersimpan = data["keadaan"]
+			smelter_update.emit(data)
+		"grid":
+			if data.has("data") and typeof(data["data"]) == TYPE_DICTIONARY:
+				grid_tersimpan = data["data"]
+			grid_update.emit(data)
+		"power":
+			if data.has("data") and typeof(data["data"]) == TYPE_DICTIONARY:
+				power_tersimpan = data["data"]
+			power_update.emit(data)
+	snapshot_diterapkan += 1
 
 ## Label protokol sambungan untuk paparan prestasi (ENet/WS/WSS).
 func label_protokol_semasa() -> String:
@@ -529,6 +594,8 @@ func _process(_delta):
 			var data = JSON.parse_string(msg)
 			if typeof(data) != TYPE_DICTIONARY:
 				continue
+			if _masuk_snapshot(data):
+				continue
 			if str(data.get("type", "")) == "init":
 				user_id = str(data.get("id", ""))
 				if data.has("seed"):
@@ -612,6 +679,7 @@ func _process(_delta):
 				print("[Network] Sesi ditendang: ", str(data.get("mesej", "login di tempat lain")))
 				_putus_paksa("sesi ditendang")
 				return
+		_sedut_snapshot_klien()
 		if ada_paket:
 			_masa_paket_terakhir = Time.get_unix_time_from_system()
 			_paket_selepas_resume = true

@@ -30,10 +30,7 @@ func _data_power() -> Dictionary:
 	return {"type": "power", "data": {"inverters": senarai}}
 
 func _hantar_power() -> void:
-	var data := _data_power()
-	for id in _klien.keys():
-		if _klien[id]["siap"]:
-			_hantar(id, data)
+	_hantar_snapshot_semua(_data_power())
 
 func _muat_inverter() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
@@ -169,4 +166,4 @@ func _simpan_solar_plan() -> void:
 	f.close()
 
 func _hantar_power_kepada(id: int) -> void:
-	_hantar(id, _data_power())
+	_hantar_snapshot_kepada(id, _data_power())

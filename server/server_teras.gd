@@ -51,6 +51,17 @@ const MASA_HEARTBEAT_MS := 5000
 ## Had masa senyap sebelum klien dianggap mati (ms).
 const MASA_TIMEOUT_MS := 15000
 const SkripNetwork := preload("res://NetworkManager.gd")
+## Channel ENet: 0 reliable/ordered untuk event penting, 1 unreliable untuk
+## snapshot state dunia (latest-wins ikut seq di klien).
+const CHANNEL_EVENT := 0
+const CHANNEL_SNAPSHOT := 1
+## Kadar hantar snapshot bagi setiap klien. Snapshot kecil 20 Hz, snapshot
+## besar (> SNAPSHOT_SAIZ_BESAR bait) diperlahankan ke 10 Hz.
+const SNAPSHOT_KADAR_HZ := 20.0
+const SNAPSHOT_KADAR_BESAR_HZ := 10.0
+const SNAPSHOT_SAIZ_BESAR := 4096
+## Had outbound buffer WebSocket sebelum snapshot dilangkau (bait).
+const SNAPSHOT_TIMBUNAN_WS_MAKS := 65536
 
 var _tcp := TCPServer.new()
 var _enet: ENetMultiplayerPeer = null
@@ -94,6 +105,13 @@ var _masa_vital := 0.0
 var _proksi_pemain: Dictionary = {}
 ## Soket klien yang sedang ditutup tetapi masih menunggu mesej/close frame dihantar.
 var _klien_tutup: Array = []
+## Bug 002-2: nombor urutan snapshot dan satu pending terbaru bagi setiap
+## klien/jenis snapshot. Pending lama diganti, jadi queue tidak membesar.
+var _seq_snapshot := 0
+var _snap_pending: Dictionary = {} # id -> {jenis -> {teks, bait}}
+var _snap_masa_akhir: Dictionary = {} # id -> ticks ms hantaran snapshot terakhir
+var _snap_dihantar := 0
+var _snap_diganti := 0
 
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
@@ -107,13 +125,102 @@ func _hantar(id: int, data: Dictionary) -> void:
 		if peer_id <= 0:
 			return
 		_enet.set_target_peer(peer_id)
-		_enet.set_transfer_channel(0)
+		_enet.set_transfer_channel(CHANNEL_EVENT)
 		_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
 		_enet.put_packet(teks.to_utf8_buffer())
 		return
 	var ws = klien.get("ws", null)
 	if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 		ws.send_text(teks)
+
+## Beri nombor urutan pada satu snapshot state (salinan cetek + seq).
+func _snap_berikut(data: Dictionary) -> Dictionary:
+	_seq_snapshot += 1
+	var d := data.duplicate()
+	d["seq"] = _seq_snapshot
+	return d
+
+## Simpan satu snapshot pending terbaru untuk satu klien. Snapshot jenis sama
+## yang belum dihantar diganti, jadi hanya yang terbaru dihantar.
+func _simpan_snapshot(id: int, jenis: String, teks: String, bait: PackedByteArray) -> void:
+	if not _snap_pending.has(id):
+		_snap_pending[id] = {}
+	var p: Dictionary = _snap_pending[id]
+	if p.has(jenis):
+		_snap_diganti += 1
+	p[jenis] = {"teks": teks, "bait": bait}
+
+## Hantar snapshot state ke semua klien siap (disimpan pending dahulu).
+func _hantar_snapshot_semua(data: Dictionary) -> void:
+	var d := _snap_berikut(data)
+	var teks := JSON.stringify(d)
+	var bait := teks.to_utf8_buffer()
+	var jenis := str(data.get("type", ""))
+	for id in _klien.keys():
+		if bool(_klien[id].get("siap", false)):
+			_simpan_snapshot(int(id), jenis, teks, bait)
+
+## Hantar snapshot state kepada satu klien (pending latest-wins).
+func _hantar_snapshot_kepada(id: int, data: Dictionary) -> void:
+	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		return
+	var d := _snap_berikut(data)
+	var teks := JSON.stringify(d)
+	_simpan_snapshot(id, str(data.get("type", "")), teks, teks.to_utf8_buffer())
+
+## Hantar satu snapshot melalui pengangkutan pantas: ENet channel 1
+## unreliable (unsequenced), WS teks biasa (dibuang snapshot lama di klien).
+func _hantar_snapshot_mentah(id: int, teks: String, bait: PackedByteArray) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	if str(klien.get("jenis_sambungan", "ws")) == "enet":
+		if _enet == null:
+			return
+		var peer_id := int(klien.get("enet_id", 0))
+		if peer_id <= 0:
+			return
+		_enet.set_target_peer(peer_id)
+		_enet.set_transfer_channel(CHANNEL_SNAPSHOT)
+		_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_UNRELIABLE)
+		_enet.put_packet(bait)
+		return
+	var ws = klien.get("ws", null)
+	if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		# Jika TCP sudah tertimbun, langkau snapshot ini; snapshot baharu akan
+		# menggantikannya pada giliran seterusnya (elak backlog).
+		if ws.has_method("get_current_outbound_buffered_amount"):
+			var timbunan := int(ws.call("get_current_outbound_buffered_amount"))
+			if timbunan > SNAPSHOT_TIMBUNAN_WS_MAKS:
+				return
+		ws.send_text(teks)
+
+## Keluarkan semua snapshot pending ikut kadar terkawal (10-20 Hz).
+func _sedut_snapshot() -> void:
+	if _snap_pending.is_empty():
+		return
+	var kini := Time.get_ticks_msec()
+	for id in _snap_pending.keys():
+		if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+			_snap_pending.erase(id)
+			_snap_masa_akhir.erase(id)
+			continue
+		var p: Dictionary = _snap_pending[id]
+		if p.is_empty():
+			continue
+		var jumlah_bait := 0
+		for jenis in p.keys():
+			jumlah_bait += (p[jenis]["bait"] as PackedByteArray).size()
+		var kadar := SNAPSHOT_KADAR_BESAR_HZ if jumlah_bait > SNAPSHOT_SAIZ_BESAR else SNAPSHOT_KADAR_HZ
+		var selang_ms := int(1000.0 / kadar)
+		if kini - int(_snap_masa_akhir.get(id, -999999)) < selang_ms:
+			continue
+		_snap_masa_akhir[id] = kini
+		for jenis in p.keys():
+			var e: Dictionary = p[jenis]
+			_hantar_snapshot_mentah(int(id), str(e["teks"]), e["bait"])
+			_snap_dihantar += 1
+		p.clear()
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:

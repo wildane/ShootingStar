@@ -77,12 +77,10 @@ func _hantar_smelter() -> void:
 	var data := _data_smelter()
 	# Simpan setiap perubahan bahan, progress dan output (termasuk tick 0.1 s).
 	_simpan_smelter()
-	for id in _klien.keys():
-		if _klien[id]["siap"]:
-			_hantar(id, data)
+	_hantar_snapshot_semua(data)
 
 func _hantar_smelter_kepada(id: int) -> void:
-	_hantar(id, _data_smelter())
+	_hantar_snapshot_kepada(id, _data_smelter())
 
 func _tick_smelter(delta: float) -> void:
 	if _klien.is_empty() or not bool(_smelter.get("sedang", false)):

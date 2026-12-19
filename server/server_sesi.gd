@@ -260,7 +260,7 @@ func _process(delta: float) -> void:
 				_klien[id]["vital_tenaga"] = float(vv["tenaga"])
 				_klien[id]["vital_hp"] = int(vv["hp"])
 				_hantar(id, init)
-				_hantar(id, _data_dunia())
+				_hantar_snapshot_kepada(id, _data_dunia())
 				_hantar_world()
 				_hantar_kapal_kepada(id)
 				_hantar_beg_kepada(id)
@@ -269,7 +269,7 @@ func _process(delta: float) -> void:
 				_hantar_semua_drone_state(id)
 				var grid_init := _grid_nod()
 				if grid_init != null:
-					_hantar(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
+					_hantar_snapshot_kepada(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")})
 				# Snapshot penuh dihantar terus masa join supaya semua objek server
 				# (inverter, solar, plan, kilang, perabot) wujud pada klien baharu.
 				_hantar_snapshot_binaan(id)
@@ -424,6 +424,9 @@ func _process(delta: float) -> void:
 	if not _klien.is_empty() and _masa_grid >= 0.2:
 		_masa_grid = 0.0
 		_hantar_grid_semua_jika_berubah()
+
+	# Bug 002-2: hantar snapshot pending terbaru ikut kadar terkawal.
+	_sedut_snapshot()
 
 func _mesej_masuk(id: int, teks: String) -> void:
 	var data = JSON.parse_string(teks)
@@ -752,6 +755,8 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 				ws.close(4001, sebab if sebab != "" else "Disconnect")
 				_klien_tutup.append({"jenis_sambungan": "ws", "ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec(), "ditutup": true, "sebab": sebab})
 	_klien.erase(id)
+	_snap_pending.erase(id)
+	_snap_masa_akhir.erase(id)
 	_hantar_world()
 	if _kotor:
 		_simpan_lokasi()
@@ -915,6 +920,8 @@ func _exit_tree() -> void:
 				ws.close()
 	_klien.clear()
 	_enet_id_ke_klien.clear()
+	_snap_pending.clear()
+	_snap_masa_akhir.clear()
 	for entri in _klien_tutup:
 		if typeof(entri) == TYPE_DICTIONARY and str(entri.get("jenis_sambungan", "ws")) != "enet":
 			var wt = entri.get("ws", null)

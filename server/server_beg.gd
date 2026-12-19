@@ -124,10 +124,10 @@ func _semua_beg_data() -> Array:
 func _hantar_beg_kepada(id: int) -> void:
 	if not _klien.has(id):
 		return
-	_hantar(id, {"type": "beg", "beg": _semua_beg_data()})
+	_hantar(id, _snap_berikut({"type": "beg", "beg": _semua_beg_data()}))
 
 func _hantar_beg() -> void:
-	var data := {"type": "beg", "beg": _semua_beg_data()}
+	var data := _snap_berikut({"type": "beg", "beg": _semua_beg_data()})
 	for cid in _klien.keys():
 		if bool(_klien[cid].get("siap", false)):
 			_hantar(int(cid), data)

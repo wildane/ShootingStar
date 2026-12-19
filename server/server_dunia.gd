@@ -133,9 +133,7 @@ func _hantar_world() -> void:
 			"cas": _sedang_dicas(int(id)),
 		}
 	var data := {"type": "world", "players": players}
-	for id in _klien.keys():
-		if _klien[id]["siap"]:
-			_hantar(id, data)
+	_hantar_snapshot_semua(data)
 
 ## Kesan gate: hantar kedudukan lama dan baharu kepada semua klien supaya
 ## animasi teleport kelihatan di peranti lain.
@@ -183,10 +181,7 @@ func _data_dunia() -> Dictionary:
 	return {"type": "dunia", "seed": _seed_dunia, "meteorit": meteorit, "mayat": _senarai_mayat_server()}
 
 func _hantar_dunia() -> void:
-	var data := _data_dunia()
-	for id in _klien.keys():
-		if _klien[id]["siap"]:
-			_hantar(id, data)
+	_hantar_snapshot_semua(_data_dunia())
 
 ## Klien melombong meteorit: server yang tentukan HP, pecah dan respawn.
 ## Setiap ketukan sah tolak 2 HP pada meteorit server. Klien pengirim

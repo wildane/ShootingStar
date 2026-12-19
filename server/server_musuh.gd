@@ -121,9 +121,7 @@ func _hantar_musuh() -> void:
 		"sarang": senarai_sarang,
 		"serangan": serangan,
 	}
-	for id in _klien.keys():
-		if _klien[id]["siap"]:
-			_hantar(id, data)
+	_hantar_snapshot_semua(data)
 
 ## Siar satu mesej kesan kepada semua klien yang sudah siap.
 func _siar_kesan(data: Dictionary) -> void:
