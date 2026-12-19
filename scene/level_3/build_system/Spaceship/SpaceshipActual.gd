@@ -970,7 +970,8 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventScreenDrag:
 			var hovered := get_viewport().gui_get_hovered_control()
 			var hovered_name := "" if hovered == null else str(hovered.name)
-			_diag("[KAPAL] INPUT name=%s ev=%s pressed=%s canceled=%s tepi=%s cubit=%s joy=%d arah=%s touches=%d hovered=%s" % [name, event.get_class(), (event.pressed if ("pressed" in event) else "-"), (event.canceled if ("canceled" in event) else "-"), str(_tekan_butang_tepi_kapal(event)), str(_cubit_zoom_aktif()), _joystick_id, str(_joystick_arah), _touches.size(), hovered_name])
+			var idx_ev = event.index if ("index" in event) else -1
+			_diag("[KAPAL] INPUT name=%s ev=%s idx=%s pressed=%s canceled=%s tepi=%s cubit=%s joy=%d arah=%s touches=%d hovered=%s" % [name, event.get_class(), str(idx_ev), (event.pressed if ("pressed" in event) else "-"), (event.canceled if ("canceled" in event) else "-"), str(_tekan_butang_tepi_kapal(event)), str(_cubit_zoom_aktif()), _joystick_id, str(_joystick_arah), _touches.size(), hovered_name])
 			# Sentuhan yang sepatutnya pergi ke UI (butang/panel) tidak dirampas;
 			# GUI mengendalikannya. Dedup juga ditetapkan supaya _unhandled_input
 			# tidak memproses input pandu dua kali.
@@ -2088,11 +2089,15 @@ func _proses_touch_pandu(event: InputEvent) -> void:
 		return
 	# Pulihkan joystick id yang tersangkut. Dalam web/Safari, indeks sentuh
 	# antara tekan dan lepas boleh tidak sepadan, lalu _joystick_id lama tidak
-	# pernah reset dan semua sentuhan baharu diabaikan.
-	if _joystick_id != -1 and not _touches.has(_joystick_id):
+	# pernah reset dan semua sentuhan baharu diabaikan. Jangan sandarkan pada
+	# padanan indeks sahaja: bila tinggal satu jari, ambil alih tanpa semak id.
+	if _joystick_id != -1 and _touches.is_empty():
 		_joystick_id = -1
 		_joystick_pusat = Vector2.ZERO
 		_joystick_arah = Vector2.ZERO
+	if _touches.size() == 1 and _joystick_id != -1 and not _touches.has(_joystick_id):
+		# indeks berubah (web): pindah id ke satu-satunya jari yang tinggal
+		_joystick_id = _touches.keys()[0]
 	var ev := _input_sentuhan(event)
 
 	if ev is InputEventScreenTouch:
@@ -2105,11 +2110,14 @@ func _proses_touch_pandu(event: InputEvent) -> void:
 				_joystick_id = -1
 				_joystick_arah = Vector2.ZERO
 				_ada_sasaran = false
-			# Pulihkan lagi kalau joystick id masih tersangkut.
+			# Pulihkan kalau joystick id tersangkut atau indeks berubah (web).
 			if _joystick_id != -1 and not _touches.has(_joystick_id):
-				_joystick_id = -1
-				_joystick_pusat = Vector2.ZERO
-				_joystick_arah = Vector2.ZERO
+				if _touches.size() == 1:
+					_joystick_id = _touches.keys()[0]
+				else:
+					_joystick_id = -1
+					_joystick_pusat = Vector2.ZERO
+					_joystick_arah = Vector2.ZERO
 			if _joystick_id == -1:
 				_joystick_id = ev.index
 				_joystick_pusat = ev.position
@@ -2120,29 +2128,76 @@ func _proses_touch_pandu(event: InputEvent) -> void:
 					_sasaran = _skrin_ke_dunia(ev.position)
 					_ada_sasaran = true
 		else:
-			_touches.erase(ev.index)
-			# Reset joystick bila jari yang dilepas ialah joystick, bila tiada
-			# lagi sentuhan aktif, atau bila id lama sudah tidak aktif.
-			if ev.index == _joystick_id or _touches.is_empty() or not _touches.has(_joystick_id):
+			# Web: indeks lepas boleh tak sepadan. Bila indeks tak wujud tapi
+			# tinggal satu jari, anggap lepas itu untuk jari itu.
+			if not _touches.has(ev.index) and _touches.size() == 1:
+				var k_satu: Variant = _touches.keys()[0]
+				_touches.erase(k_satu)
+			else:
+				_touches.erase(ev.index)
+			# Reset joystick bila tiada lagi sentuhan aktif, atau bila id lama
+			# sudah tidak aktif. Bila tinggal satu jari, ambil alih terus (web).
+			if _touches.is_empty():
 				_joystick_id = -1
 				_joystick_pusat = Vector2.ZERO
 				_joystick_arah = Vector2.ZERO
+			elif _joystick_id == ev.index or not _touches.has(_joystick_id):
+				if _touches.size() == 1:
+					_joystick_id = _touches.keys()[0]
+					_joystick_pusat = _touches[_joystick_id]
+					_joystick_arah = Vector2.ZERO
+				else:
+					_joystick_id = -1
+					_joystick_pusat = Vector2.ZERO
+					_joystick_arah = Vector2.ZERO
 
 	elif ev is InputEventScreenDrag:
-		# Abaikan drag jari hantu (tiada rekod tekan).
+		# Web/Safari: drag boleh datang dengan indeks yang berbeza daripada
+		# tekan. Jangan abaikan hanya kerana indeks tak sepadan: bila tinggal
+		# satu jari, anggap drag ini milik jari itu.
 		if not _touches.has(ev.index):
-			return
-		_touches[ev.index] = ev.position
+			if _touches.size() == 1:
+				# pindah rekod sentuh ke indeks drag (web)
+				var k_lama: Variant = _touches.keys()[0]
+				var pos_lama: Vector2 = _touches[k_lama]
+				_touches.erase(k_lama)
+				_touches[ev.index] = ev.position
+				if _joystick_id == k_lama or _joystick_id == -1:
+					_joystick_id = ev.index
+				if _joystick_pusat == Vector2.ZERO:
+					_joystick_pusat = pos_lama
+			elif _touches.is_empty():
+				# drag tanpa tekan sebelumnya (web): mulakan dari posisi ini
+				_touches[ev.index] = ev.position
+				if _joystick_id == -1:
+					_joystick_id = ev.index
+					_joystick_pusat = ev.position
+					_joystick_arah = Vector2.ZERO
+			else:
+				return
+		else:
+			_touches[ev.index] = ev.position
 		# Dua jari pada skrin = cubitan zoom. Jangan gerakkan kapal.
 		if _touches.size() >= 2:
 			_joystick_arah = Vector2.ZERO
 			return
-		# Pulihkan joystick yang tersangkut / ambil alih bila tiada joystick aktif.
-		if _joystick_id == -1 or not _touches.has(_joystick_id):
-			_joystick_id = ev.index
+		# Bila tiada joystick aktif tetapi ada satu jari, ambil alih terus (web).
+		if _joystick_id == -1 and _touches.size() == 1:
+			_joystick_id = _touches.keys()[0]
 			_joystick_pusat = ev.position
 			_joystick_arah = Vector2.ZERO
-		if ev.index == _joystick_id:
+		# Tentukan jari yang memandu: indeks drag jika ada, atau satu-satunya
+		# jari yang tinggal.
+		var id_memandu: int = ev.index
+		if not _touches.has(id_memandu) and _touches.size() == 1:
+			id_memandu = _touches.keys()[0]
+		if _joystick_id == -1:
+			_joystick_id = id_memandu
+			_joystick_pusat = ev.position
+			_joystick_arah = Vector2.ZERO
+		# Kendalikan drag bila ia milik joystick, atau bila tinggal satu jari
+		# (web: indeks sentuh tidak sepadan).
+		if id_memandu == _joystick_id or _touches.size() == 1:
 			var delta: Vector2 = ev.position - _joystick_pusat
 			if delta.length() > joystick_range:
 				delta = delta.limit_length(joystick_range)
