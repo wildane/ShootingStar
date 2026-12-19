@@ -65,6 +65,10 @@ func _ialah_pemain(body) -> bool:
 # tidak pernah dicetus pada PC. Tangkap klik mouse di sini kerana _input
 # berjalan sebelum _unhandled_input, kemudian hantar ke pengendali yang sama.
 func _input(event: InputEvent) -> void:
+	# Semasa mod plan BuildGrid, klik mouse mesti sampai ke BuildGrid untuk
+	# letak/tanda tile, sama seperti tap sentuhan yang memang tidak diambil pintu.
+	if BuildGrid.mod_aktif:
+		return
 	var klik := event as InputEventMouseButton
 	if klik == null:
 		return

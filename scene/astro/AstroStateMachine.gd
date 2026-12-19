@@ -73,6 +73,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _cubit_aktif():
 		return
 
+	# Mod plan BuildGrid (Floor/Wall/Door/Erase/Repair) guna klik kiri dan
+	# herekan mouse untuk letak/tanda tile. Jangan tukar kepada sentuhan maya
+	# atau tandakan handled, supaya event sampai ke BuildGrid seperti tap telefon.
+	if BuildGrid.mod_aktif:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			return
+		if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			return
+
 	# Tap pada pintu/perabot ialah interaksi objek, bukan arahan bergerak.
 	# Tanpa semakan ini, tap pada pintu turut menetapkan sasaran click-to-move
 	# ke pintu, jadi pemain terbang semula ke pintu selepas teleport.
