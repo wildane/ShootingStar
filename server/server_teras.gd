@@ -65,6 +65,9 @@ const SNAPSHOT_KADAR_BESAR_HZ := 10.0
 const SNAPSHOT_SAIZ_BESAR := 4096
 ## Had outbound buffer WebSocket sebelum snapshot dilangkau (bait).
 const SNAPSHOT_TIMBUNAN_WS_MAKS := 65536
+## Jarak culling snapshot di server: objek lebih jauh daripada radius ini
+## ditapis daripada snapshot berkala (join/rejoin tetap penuh).
+const CULL_JARAK_SNAPSHOT := 1200.0
 
 var _tcp := TCPServer.new()
 var _enet: ENetMultiplayerPeer = null
@@ -156,21 +159,30 @@ func _simpan_snapshot(id: int, jenis: String, teks: String, bait: PackedByteArra
 	p[jenis] = {"teks": teks, "bait": bait}
 
 ## Hantar snapshot state ke semua klien siap (disimpan pending dahulu).
+## Tapis ikut jarak pemain klien supaya data jauh tidak dihantar 20 Hz.
 func _hantar_snapshot_semua(data: Dictionary) -> void:
 	var d := _snap_berikut(data)
-	var teks := JSON.stringify(d)
-	var bait := teks.to_utf8_buffer()
 	var jenis := str(data.get("type", ""))
 	for id in _klien.keys():
-		if bool(_klien[id].get("siap", false)):
-			_simpan_snapshot(int(id), jenis, teks, bait)
+		if not bool(_klien[id].get("siap", false)):
+			continue
+		var pos := _pos_klien(id)
+		var penuh := not bool(_klien[id].get("pos_dihantar", false))
+		var salinan := _tapis_snapshot_jarak(d, pos, penuh)
+		var teks := JSON.stringify(salinan)
+		var bait := teks.to_utf8_buffer()
+		_simpan_snapshot(int(id), jenis, teks, bait)
 
 ## Hantar snapshot state kepada satu klien (pending latest-wins).
-func _hantar_snapshot_kepada(id: int, data: Dictionary) -> void:
+## penuh=true (join/rejoin) hantar semua objek tanpa tapis jarak.
+func _hantar_snapshot_kepada(id: int, data: Dictionary, penuh: bool = false) -> void:
 	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
 		return
 	var d := _snap_berikut(data)
-	var teks := JSON.stringify(d)
+	var pos := _pos_klien(id)
+	var tapis_penuh := penuh or not bool(_klien[id].get("pos_dihantar", false))
+	var salinan := _tapis_snapshot_jarak(d, pos, tapis_penuh)
+	var teks := JSON.stringify(salinan)
 	_simpan_snapshot(id, str(data.get("type", "")), teks, teks.to_utf8_buffer())
 
 ## Hantar satu snapshot melalui pengangkutan pantas: ENet channel 1
@@ -199,6 +211,56 @@ func _hantar_snapshot_mentah(id: int, teks: String, bait: PackedByteArray) -> vo
 			if timbunan > SNAPSHOT_TIMBUNAN_WS_MAKS:
 				return
 		ws.send_text(teks)
+
+## Posisi klien untuk culling snapshot.
+func _pos_klien(id: int) -> Vector2:
+	if _klien.has(id):
+		return _klien[id].get("pos", Vector2.ZERO)
+	return Vector2.ZERO
+
+## Tapis snapshot ikut jarak pemain klien. penuh=true hantar semua (join).
+func _tapis_snapshot_jarak(data: Dictionary, pos: Vector2, penuh: bool) -> Dictionary:
+	if penuh:
+		return data.duplicate(true)
+	var salinan := data.duplicate(true)
+	_tapis_rekursif(salinan, pos)
+	return salinan
+
+## Tapis rekursif: buang objek jauh dalam array/dict yang ada x,y.
+func _tapis_rekursif(v, pos: Vector2):
+	if typeof(v) == TYPE_DICTIONARY:
+		if v.has("players") and typeof(v["players"]) == TYPE_DICTIONARY:
+			var baru := {}
+			for k in v["players"].keys():
+				var p: Dictionary = v["players"][k]
+				if typeof(p) != TYPE_DICTIONARY:
+					baru[k] = p
+					continue
+				var pp := Vector2(float(p.get("x", 0.0)), float(p.get("y", 0.0)))
+				if pp.distance_to(pos) <= CULL_JARAK_SNAPSHOT:
+					baru[k] = p
+			v["players"] = baru
+		for k in v.keys():
+			v[k] = _tapis_rekursif(v[k], pos)
+		return v
+	if typeof(v) == TYPE_ARRAY:
+		var semua_pos: bool = v.size() > 0
+		for e in v:
+			if typeof(e) != TYPE_DICTIONARY or not (e.has("x") and e.has("y")):
+				semua_pos = false
+				break
+		if semua_pos:
+			var baru := []
+			for e in v:
+				var pp := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+				if pp.distance_to(pos) <= CULL_JARAK_SNAPSHOT:
+					baru.append(e)
+			return baru
+		var baru2 := []
+		for e in v:
+			baru2.append(_tapis_rekursif(e, pos))
+		return baru2
+	return v
 
 ## Keluarkan semua snapshot pending ikut kadar terkawal (10-20 Hz).
 func _sedut_snapshot() -> void:

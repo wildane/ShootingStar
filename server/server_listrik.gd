@@ -165,5 +165,5 @@ func _simpan_solar_plan() -> void:
 	f.store_string(JSON.stringify(_plan_solar))
 	f.close()
 
-func _hantar_power_kepada(id: int) -> void:
-	_hantar_snapshot_kepada(id, _data_power())
+func _hantar_power_kepada(id: int, penuh: bool = false) -> void:
+	_hantar_snapshot_kepada(id, _data_power(), penuh)

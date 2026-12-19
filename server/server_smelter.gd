@@ -79,8 +79,8 @@ func _hantar_smelter() -> void:
 	_simpan_smelter()
 	_hantar_snapshot_semua(data)
 
-func _hantar_smelter_kepada(id: int) -> void:
-	_hantar_snapshot_kepada(id, _data_smelter())
+func _hantar_smelter_kepada(id: int, penuh: bool = false) -> void:
+	_hantar_snapshot_kepada(id, _data_smelter(), penuh)
 
 func _tick_smelter(delta: float) -> void:
 	if _klien.is_empty() or not bool(_smelter.get("sedang", false)):

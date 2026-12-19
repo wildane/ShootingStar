@@ -331,13 +331,13 @@ func _hantar_kapal() -> void:
 	var data := {"type": "kapal", "kapal": senarai}
 	_hantar_snapshot_semua(data)
 
-func _hantar_kapal_kepada(id: int) -> void:
+func _hantar_kapal_kepada(id: int, penuh: bool = false) -> void:
 	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
 		return
 	var senarai: Array = []
 	for kid in _kapal.keys():
 		senarai.append(_kapal_data(_kapal[kid]))
-	_hantar_snapshot_kepada(id, {"type": "kapal", "kapal": senarai})
+	_hantar_snapshot_kepada(id, {"type": "kapal", "kapal": senarai}, penuh)
 
 # ----------------------------------------------------------
 # INVENTORI KAPAL
