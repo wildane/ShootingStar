@@ -13,6 +13,8 @@ var state_sekarang: Node
 var jari_tertekan: Dictionary = {}  # index -> posisi skrin semasa
 var pusat_jari: Dictionary = {}     # index -> posisi mula tekan
 var jari_joystick: int = -1
+# True selepas sentuhan sebenar diterima: tetikus tiruan web diabaikan.
+var _touch_device: bool = false
 
 var sasaran_lama_ada: bool = false
 var sasaran_lama_pos: Vector2 = Vector2.ZERO
@@ -72,6 +74,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Semasa mencubit untuk zoom, jangan gerakkan player.
 	if _cubit_aktif():
 		return
+
+	# Web/Safari: peranti sentuh vs desktop. Bila sentuhan sebenar pernah
+	# diterima, abaikan tetikus tiruan (emulate_mouse_from_touch) supaya ia
+	# tidak ditukar jadi sentuhan maya tambahan. Desktop sebenar (tiada
+	# sentuhan) tetap guna tetikus.
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if not _touch_device:
+			_touch_device = true
+			# Buang "jari" hantu indeks 0 dari tetikus tiruan yang sempat masuk.
+			if jari_tertekan.has(0) and (not ("index" in event) or int(event.index) != 0):
+				jari_tertekan.erase(0)
+				pusat_jari.erase(0)
+				if jari_joystick == 0:
+					jari_joystick = -1
+	elif (event is InputEventMouseButton or event is InputEventMouseMotion):
+		if _touch_device:
+			return
 
 	# Mod plan BuildGrid (Floor/Wall/Door/Erase/Repair) guna klik kiri dan
 	# herekan mouse untuk letak/tanda tile. Jangan tukar kepada sentuhan maya

@@ -384,6 +384,7 @@ var _label_tenaga: Label = null
 # Keadaan kawalan sentuh, sama seperti AstroBaseState.
 var _touches: Dictionary = {}
 var _touch_pernah: bool = false
+var _touch_device: bool = false
 var _joystick_id: int = -1
 var _joystick_pusat: Vector2 = Vector2.ZERO
 var _joystick_arah: Vector2 = Vector2.ZERO
@@ -968,19 +969,30 @@ func _diag(msg: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if _dipandu:
-		# Web/Safari: sentuhan sebenar (touch) diutamakan. Bila pernah nampak
-		# sentuhan sebenar, abaikan event tetikus tiruan yang dijana pelayar
-		# (emulate_mouse_from_touch) supaya ia tidak dicampur sebagai "jari"
-		# tambahan dalam _touches (yang menyebabkan touches=2 palsu).
+		# Web/Safari: bezakan peranti sentuh dengan desktop. Pada peranti
+		# sentuh, event tetikus tiruan (emulate_mouse_from_touch) diabaikan
+		# supaya ia tidak dicampur sebagai "jari" tambahan. Sebaliknya,
+		# desktop sebenar (tiada sentuhan sebenar) tetap guna tetikus.
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			if not _touch_device:
+				_touch_device = true
+				# Buang "jari" hantu (indeks 0) dari tetikus tiruan yang sempat
+				# masuk sebelum sentuhan sebenar.
+				if _touches.has(0) and (not ("index" in event) or int(event.index) != 0):
+					_touches.erase(0)
+					if _joystick_id == 0:
+						_joystick_id = -1
+						_joystick_pusat = Vector2.ZERO
+						_joystick_arah = Vector2.ZERO
 			_touch_pernah = true
-		elif (event is InputEventMouseButton or event is InputEventMouseMotion) and _touch_pernah:
-			return
+		elif (event is InputEventMouseButton or event is InputEventMouseMotion):
+			if _touch_device:
+				return
 		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventScreenDrag:
 			var hovered := get_viewport().gui_get_hovered_control()
 			var hovered_name := "" if hovered == null else str(hovered.name)
 			var idx_ev = event.index if ("index" in event) else -1
-			_diag("[KAPAL] INPUT name=%s ev=%s idx=%s pressed=%s canceled=%s tepi=%s cubit=%s joy=%d arah=%s touches=%d hovered=%s" % [name, event.get_class(), str(idx_ev), (event.pressed if ("pressed" in event) else "-"), (event.canceled if ("canceled" in event) else "-"), str(_tekan_butang_tepi_kapal(event)), str(_cubit_zoom_aktif()), _joystick_id, str(_joystick_arah), _touches.size(), hovered_name])
+			_diag("[KAPAL] INPUT name=%s ev=%s idx=%s pressed=%s canceled=%s tepi=%s cubit=%s joy=%d arah=%s touches=%d keys=%s hovered=%s" % [name, event.get_class(), str(idx_ev), (event.pressed if ("pressed" in event) else "-"), (event.canceled if ("canceled" in event) else "-"), str(_tekan_butang_tepi_kapal(event)), str(_cubit_zoom_aktif()), _joystick_id, str(_joystick_arah), _touches.size(), str(_touches.keys()), hovered_name])
 			# Sentuhan yang sepatutnya pergi ke UI (butang/panel) tidak dirampas;
 			# GUI mengendalikannya. Dedup juga ditetapkan supaya _unhandled_input
 			# tidak memproses input pandu dua kali.
@@ -2058,6 +2070,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 func _kosongkan_sentuhan() -> void:
 	_touches.clear()
 	_touch_pernah = false
+	_touch_device = false
 	_joystick_id = -1
 	_joystick_pusat = Vector2.ZERO
 	_joystick_arah = Vector2.ZERO
@@ -2092,7 +2105,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _proses_touch_pandu(event: InputEvent) -> void:
 	# Abaikan tetikus tiruan pada peranti sentuh (web) supaya _touches tidak
 	# mengandungi indeks palsu yang menyebabkan touches=2.
-	if _touch_pernah and (event is InputEventMouseButton or event is InputEventMouseMotion):
+	if _touch_device and (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return
 	if _tekan_butang_tepi_kapal(event):
 		return
