@@ -56,6 +56,8 @@ var tajuk_sumber: String = "SHIP INVENTORY"
 
 var grid_kapal: GridContainer = null
 var grid_beg: GridContainer = null
+var search_line_edit: LineEdit = null
+var teks_carian_semasa: String = ""
 var scroll_kapal: ScrollContainer = null
 var scroll_beg: ScrollContainer = null
 var ikon_keterangan: TextureRect = null
@@ -99,7 +101,12 @@ var _tanda_data: Array = []
 func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
 	mod_sumber = mod
-	tajuk_sumber = "BAG INVENTORY" if mod_sumber == "beg" else "SHIP INVENTORY"
+	if mod_sumber == "pemain":
+		tajuk_sumber = "INVENTORY"
+	elif mod_sumber == "beg":
+		tajuk_sumber = "BAG INVENTORY"
+	else:
+		tajuk_sumber = "SHIP INVENTORY"
 	name = "PanelInventori"
 	custom_minimum_size = SAIZ_PANEL
 	TemaPerabot.pasang(self)
@@ -133,6 +140,9 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	segarkan()
 
 func _bina_ui() -> void:
+	if mod_sumber == "pemain":
+		_bina_ui_pemain()
+		return
 	var susun := VBoxContainer.new()
 	susun.name = "VBoxContainer"
 	susun.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -323,6 +333,14 @@ func _cipta_anak_panah(nama: String, teks: String, langkah: int,
 func _on_tutup() -> void:
 	ditutup.emit()
 
+func show_inventory() -> void:
+	visible = true
+	segarkan()
+
+func _on_search_text_changed(new_text: String) -> void:
+	teks_carian_semasa = new_text.strip_edges().to_lower()
+	segarkan()
+
 # ==========================================================
 # GRID: ISI KAPAL DAN ISI BEG
 # ==========================================================
@@ -404,6 +422,8 @@ func _senarai_beg() -> Array:
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
 		if int(barang.get("kuantiti", 0)) <= 0:
+			continue
+		if teks_carian_semasa != "" and not str(barang.get("nama", "")).to_lower().contains(teks_carian_semasa):
 			continue
 		hasil.append(barang)
 	return hasil
@@ -1071,3 +1091,164 @@ func _on_keterlihatan() -> void:
 	_selesai_seret()
 	_halaman_kapal = 0
 	_halaman_beg = 0
+
+func _bina_ui_pemain() -> void:
+	var susun := VBoxContainer.new()
+	susun.name = "VBoxContainer"
+	susun.alignment = BoxContainer.ALIGNMENT_BEGIN
+	susun.add_theme_constant_override("separation", 3)
+	add_child(susun)
+
+	# Header: nama karakter + PNG base state mengisi separuh kiri.
+	var header_atas := VBoxContainer.new()
+	header_atas.name = "HeaderInventory"
+	header_atas.add_theme_constant_override("separation", 4)
+	susun.add_child(header_atas)
+
+	var label_nama_karakter := Label.new()
+	label_nama_karakter.name = "NamaKarakter"
+	label_nama_karakter.text = "Player"
+	label_nama_karakter.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	header_atas.add_child(label_nama_karakter)
+
+	var baris_header := HBoxContainer.new()
+	baris_header.name = "HeaderBaseState"
+	baris_header.add_theme_constant_override("separation", 6)
+	baris_header.custom_minimum_size = Vector2(0.0, 64.0)
+	header_atas.add_child(baris_header)
+
+	var ikon_base := TextureRect.new()
+	ikon_base.name = "BaseState"
+	ikon_base.texture = load("res://scene/astro/Image_829.png")
+	ikon_base.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ikon_base.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	baris_header.add_child(ikon_base)
+
+	var ruang_kosong := Control.new()
+	ruang_kosong.name = "RuangStatPemain"
+	ruang_kosong.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ruang_kosong.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	baris_header.add_child(ruang_kosong)
+
+	# Bar carian.
+	search_line_edit = LineEdit.new()
+	search_line_edit.name = "Search"
+	search_line_edit.placeholder_text = " Search..."
+	search_line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	search_line_edit.add_theme_font_size_override("font_size", 10)
+	search_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	search_line_edit.custom_minimum_size = Vector2(0, 22)
+	search_line_edit.virtual_keyboard_enabled = true
+	search_line_edit.text_changed.connect(_on_search_text_changed)
+	susun.add_child(search_line_edit)
+
+	var tajuk := Label.new()
+	tajuk.name = "TajukInventory"
+	tajuk.text = "INVENTORY"
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	susun.add_child(tajuk)
+
+	scroll_beg = ScrollContainer.new()
+	scroll_beg.name = "ScrollBeg"
+	scroll_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_beg.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	susun.add_child(scroll_beg)
+
+	var tengah_beg := HBoxContainer.new()
+	tengah_beg.name = "CenterBeg"
+	tengah_beg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tengah_beg.alignment = BoxContainer.ALIGNMENT_CENTER
+	scroll_beg.add_child(tengah_beg)
+
+	grid_beg = _cipta_grid("GridBeg")
+	tengah_beg.add_child(grid_beg)
+
+	pager_beg = HBoxContainer.new()
+	pager_beg.name = "PagerBeg"
+	pager_beg.alignment = BoxContainer.ALIGNMENT_CENTER
+	pager_beg.add_theme_constant_override("separation", 8)
+	susun.add_child(pager_beg)
+	butang_sebelum_beg = _cipta_anak_panah("SebelumBeg", "<", -1, _tukar_halaman_beg)
+	pager_beg.add_child(butang_sebelum_beg)
+	label_halaman_beg = Label.new()
+	label_halaman_beg.name = "HalamanBeg"
+	label_halaman_beg.text = "1/1"
+	label_halaman_beg.add_theme_font_size_override("font_size", 8)
+	label_halaman_beg.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pager_beg.add_child(label_halaman_beg)
+	butang_selepas_beg = _cipta_anak_panah("SelepasBeg", ">", 1, _tukar_halaman_beg)
+	pager_beg.add_child(butang_selepas_beg)
+
+	var kotak_keterangan := HBoxContainer.new()
+	kotak_keterangan.name = "Keterangan"
+	kotak_keterangan.custom_minimum_size = Vector2(0.0, 50.0)
+	kotak_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kotak_keterangan.add_theme_constant_override("separation", 6)
+	kotak_keterangan.clip_contents = true
+	susun.add_child(kotak_keterangan)
+
+	ikon_keterangan = TextureRect.new()
+	ikon_keterangan.name = "IkonKeterangan"
+	ikon_keterangan.custom_minimum_size = Vector2(40.0, 40.0)
+	ikon_keterangan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ikon_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ikon_keterangan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_keterangan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	kotak_keterangan.add_child(ikon_keterangan)
+
+	var teks := VBoxContainer.new()
+	teks.name = "TeksKeterangan"
+	teks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	teks.add_theme_constant_override("separation", 1)
+	kotak_keterangan.add_child(teks)
+
+	label_nama = Label.new()
+	label_nama.name = "LabelNama"
+	label_nama.add_theme_font_size_override("font_size", 10)
+	label_nama.text = TEKS_KETERANGAN_KOSONG
+	label_nama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_nama.max_lines_visible = 2
+	teks.add_child(label_nama)
+
+	label_butiran = Label.new()
+	label_butiran.name = "LabelButiran"
+	label_butiran.add_theme_font_size_override("font_size", 8)
+	label_butiran.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_butiran.max_lines_visible = 2
+	teks.add_child(label_butiran)
+
+	var kolum_drop := VBoxContainer.new()
+	kolum_drop.name = "ButangDropKolum"
+	kolum_drop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kolum_drop.add_theme_constant_override("separation", 2)
+	kotak_keterangan.add_child(kolum_drop)
+	butang_drop = Button.new()
+	butang_drop.name = "ButangDrop"
+	butang_drop.text = "Drop"
+	butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
+	butang_drop.add_theme_font_size_override("font_size", 7)
+	butang_drop.visible = false
+	butang_drop.pressed.connect(_on_drop_pressed)
+	kolum_drop.add_child(butang_drop)
+	butang_drop_semua = Button.new()
+	butang_drop_semua.name = "ButangDropAll"
+	butang_drop_semua.text = "Drop All"
+	butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
+	butang_drop_semua.add_theme_font_size_override("font_size", 7)
+	butang_drop_semua.visible = false
+	butang_drop_semua.pressed.connect(_on_drop_all_pressed)
+	kolum_drop.add_child(butang_drop_semua)
+
+	var baris_butang := HBoxContainer.new()
+	baris_butang.name = "HBoxContainer"
+	baris_butang.alignment = BoxContainer.ALIGNMENT_CENTER
+	susun.add_child(baris_butang)
+
+	var butang_tutup := Button.new()
+	butang_tutup.name = "CloseButton"
+	butang_tutup.text = "Close"
+	butang_tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	butang_tutup.pressed.connect(_on_tutup)
+	baris_butang.add_child(butang_tutup)
