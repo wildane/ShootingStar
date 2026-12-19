@@ -130,7 +130,22 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 	bot.bot_input_lombong.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 4.0
 
+
+func adalah_botbase() -> bool:
+	# Botbase ialah base asal: ada gate Doorway dan perabot neutral
+	# (smelter neutral + charging station). Base player tiada perkara ini.
+	if bot._level == null or not is_instance_valid(bot._level):
+		return false
+	var doorway: Node = bot._level.get_node_or_null("Y_Sort_Container/Doorway")
+	var charging: Node = bot._level.get_node_or_null("Y_Sort_Container/ChargingStationNeutral")
+	var smelter: Node = bot._level.get_node_or_null("Y_Sort_Container/SmelterNeutral")
+	return doorway != null and is_instance_valid(doorway) and ((charging != null and is_instance_valid(charging)) or (smelter != null and is_instance_valid(smelter)))
+
 func _cari_pintu_base() -> Dictionary:
+	# Dalam botbase, jangan pilih tile pintu BuildGrid; masuk guna gate utama.
+	if adalah_botbase():
+		bot._log("Botbase dikesan: guna gate utama, bukan tile pintu BuildGrid.")
+		return {"ada": false, "pusat": Vector2(141.0, 108.0)}
 	# Cari tile pintu BuildGrid (jenis 2) yang paling dekat dengan laluan base utama.
 	# Jika tiada, guna kedudukan pintu tetap di tengah dinding atas base.
 	var bg: Node2D = null
@@ -277,6 +292,10 @@ func _lalu_pintu_base(ke_angkasa: bool) -> bool:
 	return berjaya
 
 func _keluar_via_doorway() -> void:
+	# Base player: keluar melalui pintu BuildGrid, bukan gate Doorway.
+	if not adalah_botbase():
+		await _lalu_pintu_base(true)
+		return
 	if bot._gate == null or not is_instance_valid(bot._gate):
 		cari_gate()
 	if bot._gate == null or bot._pemain == null:
@@ -337,7 +356,13 @@ func _keluar_via_doorway() -> void:
 		bot._log("Klik gate tiada kesan (keluar); posisi masih (%.0f, %.0f)" % [bot._pemain.global_position.x, bot._pemain.global_position.y])
 
 func _masuk_via_pintu_doorway() -> void:
-	await _lalu_pintu_base(false)
+	# Base player: masuk melalui pintu BuildGrid (tiada gate Doorway).
+	if not adalah_botbase():
+		await _lalu_pintu_base(false)
+		bot.bot_input_lombong.lepas_semua_wasd()
+		await bot.get_tree().physics_frame
+		return
+	bot._log("Botbase: masuk terus melalui gate utama (141,160).")
 	bot.bot_input_lombong.lepas_semua_wasd()
 	await bot.get_tree().physics_frame
 	if bot._gate == null or not is_instance_valid(bot._gate):
