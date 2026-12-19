@@ -300,6 +300,10 @@ func _lalu_pintu_adaptif(ke_angkasa: bool) -> bool:
 func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
+	# Botbase: guna gate utama (modul gate lombong), bukan pintu adaptif.
+	if bot.bot_gate != null and bot.bot_gate.adalah_botbase():
+		await bot.bot_gate.pergi_dan_guna_gate(ke_angkasa)
+		return bot._di_base() != ke_angkasa
 	cari_gate()
 	if not ke_angkasa and bot._di_base():
 		bot._log("Bot sudah dalam base; tidak perlu masuk.")
