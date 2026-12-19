@@ -910,13 +910,29 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 # dan tembakan, jadi tekan pada kapal sentiasa jadi naik, bukan "jalan ke
 # tempat yang ditekan". Butang UI diutamakan: klik pada butang/panel tidak
 # sampai ke sini.
+func _tekan_butang_tepi_kapal(event: InputEvent) -> bool:
+	var pos := Vector2.INF
+	if event is InputEventMouseButton:
+		pos = event.position
+	elif event is InputEventScreenTouch:
+		pos = event.position
+	elif event is InputEventScreenDrag:
+		pos = event.position
+	if pos == Vector2.INF:
+		return false
+	for b in [_butang_board, _butang_railgun, _butang_inventori]:
+		if b != null and is_instance_valid(b) and b.visible and not b.disabled:
+			if b.get_global_rect().has_point(pos):
+				return true
+	return false
+
 func _input(event: InputEvent) -> void:
 	if _dipandu:
+		if event is InputEventScreenTouch or event is InputEventMouseButton:
+			print("[KAPAL] INPUT name=", name, " ev=", event.get_class(), " pressed=", (event.pressed if ("pressed" in event) else "-"))
 		# Web/Safari: sesetengah event sentuh tidak sampai ke _unhandled_input.
-		# Proses di sini juga, tetapi jangan ganggu butang UI.
-		var kawalan := get_viewport().gui_get_hovered_control()
-		var atas_ui := kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE
-		if not atas_ui:
+		# Proses di sini juga, tetapi jangan ganggu butang sisi kapal.
+		if not _tekan_butang_tepi_kapal(event):
 			_proses_touch_pandu(event)
 			_input_pandu_sudah = true
 			_input_pandu_bingkai = Engine.get_process_frames()
@@ -1783,6 +1799,7 @@ func _masuk_kapal_server() -> void:
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	_set_dron_dalam_kapal(true)
 	_dipandu = true
+	print("[KAPAL] MASUK name=", name, " user=", NetworkManager.user_id)
 	_sedang_board = false
 	_set_fizik_pemain(false)
 	if not pemain.is_in_group("DalamKapal"):
@@ -1898,6 +1915,8 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 	var peng_srv := str(d.get("penunggang", "")) if not get_meta("dari_server", false) else ""
 	var saya_srv := str(NetworkManager.user_id)
 	var sendiri_dipandu := peng_srv != "" and peng_srv == saya_srv
+	if peng_srv != "":
+		print("[KAPAL] PAKAI name=", name, " peng=", peng_srv, " saya=", saya_srv, " dipandu_lama=", _dipandu, " sendiri=", sendiri_dipandu)
 	if sendiri_dipandu:
 		# Klien pemandu ialah autoritatif untuk posisi/putaran kapal sendiri.
 		_buf_snapshot_kapal.clear()
@@ -2004,6 +2023,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	_proses_touch_pandu(event)
 
 func _proses_touch_pandu(event: InputEvent) -> void:
+	if _tekan_butang_tepi_kapal(event):
+		return
 	# Semasa mencubit dua jari untuk zoom, kapal tidak menerima kawalan:
 	# zoom hanya ubah kamera, kapal dan pemain tidak bergerak.
 	if _cubit_zoom_aktif():
