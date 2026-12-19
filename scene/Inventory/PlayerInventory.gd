@@ -2,6 +2,7 @@ class_name PlayerInventoryUI
 extends Control
 
 var _panel = null
+var _latar = null
 
 func _ready():
 	add_to_group("UI_Dunia")
@@ -12,6 +13,16 @@ func _ready():
 
 func _on_visibility_changed():
 	_sembunyi_hud(self.visible)
+	if _latar != null:
+		_latar.visible = self.visible
+
+	_latar = ColorRect.new()
+	_latar.name = "LatarInventoriPlayer"
+	_latar.color = Color(0.0, 0.0, 0.0, 0.55)
+	_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_latar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_latar.visible = false
+	add_child(_latar)
 
 	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 	_panel = skrip_panel.new()
