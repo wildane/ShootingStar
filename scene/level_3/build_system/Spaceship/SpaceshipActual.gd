@@ -365,6 +365,7 @@ var _masa_rehat: float = 0.0
 var _ui_rosak: bool = false
 ## Kapal berada di dalam bangunan Space Factory (untuk butang Scrap).
 var _ui_dalam_kilang: bool = false
+var _ui_terbuka: bool = false
 ## true semasa animasi scrap berjalan.
 var _sedang_scrap: bool = false
 ## Baki masa (saat) sebelum kapal rosak despawn dalam singleplayer.
@@ -438,7 +439,8 @@ func _buat_butang_senjata(kolum: VBoxContainer) -> void:
 ## Kemas kini rupa butang senjata (hidup/mati) ikut keadaan semasa.
 func _segarkan_butang_senjata() -> void:
 	if _butang_railgun != null and is_instance_valid(_butang_railgun):
-		_butang_railgun.visible = _dipandu and not _rosak
+		_butang_railgun.visible = _dipandu and not _rosak and not _ui_terbuka
+		_butang_railgun.disabled = _ui_terbuka
 		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
 
 ## Keadaan senjata berubah sejak segar semula terakhir? Butang disegarkan.
@@ -658,6 +660,7 @@ func _segarkan_butang() -> void:
 	_ui_rosak = _rosak
 	_ui_dalam_lain = _pemain_dalam_kapal_lain()
 	_ui_dalam_kilang = _dalam_kilang()
+	_ui_terbuka = KetukanDunia.ada_ui_terbuka(self)
 	if _butang_board != null and is_instance_valid(_butang_board):
 		if _rosak:
 			# Kapal rosak: tiada butang repair pada kapal. Kapal hanya boleh
@@ -669,8 +672,8 @@ func _segarkan_butang() -> void:
 			# berdekatan tidak bertindih butang dan ikon ikut kapal terdekat.
 			# Bila pemain sudah dalam kapal lain, butang Board kapal ini
 			# disembunyi: pemain mesti keluar kapal dahulu.
-			_butang_board.visible = _dipandu or (_ui_terdekat \
-				and not _pemain_dalam_kapal_lain())
+			_butang_board.visible = not _ui_terbuka and (_dipandu or (_ui_terdekat \
+				and not _pemain_dalam_kapal_lain()))
 			# Bentuk ikut PNG kapal ini; warna ikut fungsi butang: biru glow
 			# untuk Board dan oren glow untuk Exit. Tekstur berwarna dijana
 			# sekali sahaja daripada PNG kapal itu (lihat IkonWarna.gd).
@@ -682,12 +685,12 @@ func _segarkan_butang() -> void:
 			# Nisbah PNG dikekal (expand_icon).
 			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true,
 				JIDAR_IKON_BUTANG)
-			_butang_board.disabled = false
+			_butang_board.disabled = _ui_terbuka
 	if _butang_scrap != null and is_instance_valid(_butang_scrap):
 		var boleh_scrap: bool = _rosak and not _sedang_scrap and _ui_dekat_scrap \
 			and _ui_terdekat and not _pemain_dalam_kapal_lain() and not _ui_dalam_kilang
-		_butang_scrap.visible = boleh_scrap
-		_butang_scrap.disabled = not boleh_scrap
+		_butang_scrap.visible = boleh_scrap and not _ui_terbuka
+		_butang_scrap.disabled = (not boleh_scrap) or _ui_terbuka
 		if boleh_scrap:
 			_butang_scrap.icon = IKON_SCRAP
 			_butang_scrap.tooltip_text = "Scrap"
@@ -697,11 +700,13 @@ func _segarkan_butang() -> void:
 		# supaya pemain boleh ambil barang sebelum kapal/ beg despawn.
 		var boleh_rosak: bool = _rosak and _ui_dekat_scrap and _ui_terdekat \
 			and not _pemain_dalam_kapal_lain() and not _sedang_scrap
-		_butang_inventori.visible = (_dipandu and not _rosak) or boleh_rosak
+		var boleh_inv: bool = (_dipandu and not _rosak) or boleh_rosak
+		_butang_inventori.visible = boleh_inv and not _ui_terbuka
+		_butang_inventori.disabled = _ui_terbuka
 		_butang_inventori.tooltip_text = "Ship Inventory"
 		_letak_gaya(_butang_inventori, WARNA_INVENTORI, true, JIDAR_IKON_INVENTORI)
 		# Kapal rosak: panel inventori ditutup supaya tidak tergantung terbuka.
-		if not _butang_inventori.visible:
+		if not boleh_inv:
 			_tutup_panel_inventori()
 	_segarkan_butang_senjata()
 	# Baris HP dan tenaga hanya nampak semasa memandu.
@@ -735,6 +740,7 @@ func _bina_panel_inventori() -> void:
 	# pager, ruang keterangan dan butang Close.
 	var panel = PanelInventoriKapal.new()
 	panel.name = "PanelInventori"
+	panel.add_to_group("UI_Dunia")
 	panel.visible = false
 	lapis.add_child(panel)
 	panel.sediakan(self)
@@ -743,6 +749,9 @@ func _bina_panel_inventori() -> void:
 
 func _togol_panel_inventori() -> void:
 	if _panel_inventori == null:
+		return
+	# Bug 002-7: jangan buka panel kapal di belakang UI lain.
+	if not _panel_inventori.visible and KetukanDunia.ada_ui_terbuka(self, true):
 		return
 	var buka: bool = not _panel_inventori.visible
 	_panel_inventori.visible = buka
@@ -911,6 +920,9 @@ func _input(event: InputEvent) -> void:
 ## Tekan pada badan kapal, sama seperti butang board. Pulangkan true kalau
 ## pemain betul-betul naik kapal (input ditelan oleh pemanggil).
 func _tekan_badan_kapal(pos_skrin: Vector2) -> bool:
+	# Bug 002-7: UI sedang terbuka -> ketukan dunia diabaikan.
+	if KetukanDunia.ada_ui_terbuka(self, true):
+		return false
 	# Butang dan panel UI mengutamakan klik mereka sendiri.
 	var kawalan := get_viewport().gui_get_hovered_control()
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
@@ -944,6 +956,9 @@ func _dalam_badan_kapal(pos_skrin: Vector2) -> bool:
 
 # Butang ikon yang sama untuk naik dan keluar.
 func _togol_board() -> void:
+	# Bug 002-7: UI lain sedang terbuka -> Board/Exit tidak boleh dicetuskan.
+	if KetukanDunia.ada_ui_terbuka(self, true):
+		return
 	# Kapal rosak tidak boleh dinaiki atau dibaiki dari sini.
 	if _rosak:
 		return
@@ -1114,11 +1129,13 @@ func _process(delta: float) -> void:
 	var terdekat: bool = dekat and _kapal_terdekat()
 	var dalam_lain: bool = _pemain_dalam_kapal_lain()
 	var dalam_kilang: bool = _dalam_kilang()
+	var ui_terbuka: bool = KetukanDunia.ada_ui_terbuka(self)
 	if dekat != _ui_dekat or dekat_scrap != _ui_dekat_scrap \
 			or terdekat != _ui_terdekat \
 			or _dipandu != _ui_dipandu or _senjata_ui_berubah() \
 			or _rosak != _ui_rosak or dalam_lain != _ui_dalam_lain \
-			or dalam_kilang != _ui_dalam_kilang:
+			or dalam_kilang != _ui_dalam_kilang \
+			or ui_terbuka != _ui_terbuka:
 		_segarkan_butang()
 
 ## Kapal sedang dipandu? Musuh guna ini untuk tahu kapal ialah sasaran.

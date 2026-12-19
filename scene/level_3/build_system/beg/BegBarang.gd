@@ -39,6 +39,7 @@ var _latar: ColorRect = null
 var _ui_dekat: bool = false
 var _ui_terdekat: bool = false
 var _ui_dalam_kapal: bool = false
+var _ui_terbuka: bool = false
 
 func _ready() -> void:
 	add_to_group("BegBarang")
@@ -89,6 +90,7 @@ func _bina_ui() -> void:
 
 	var panel = PanelInventori.new()
 	panel.name = "PanelInventori"
+	panel.add_to_group("UI_Dunia")
 	panel.visible = false
 	_lapis.add_child(panel)
 	panel.sediakan(self, "beg")
@@ -145,6 +147,10 @@ func _kemas_kini_butang() -> void:
 	# yang paling dekat dengan pemain dipaparkan. Seri: ikon kapal menang.
 	var terdekat: bool = dekat and _beg_terdekat(pemain) \
 		and not _kapal_lebih_dekat(pemain, jarak_beg)
+	var ui_terbuka: bool = KetukanDunia.ada_ui_terbuka(self)
+	if ui_terbuka != _ui_terbuka:
+		_ui_terbuka = ui_terbuka
+		_segarkan_butang()
 	_set_butang(dekat, terdekat, dalam_kapal)
 
 ## True bila ada kapal yang ikonnya muncul dan lebih dekat daripada beg ini.
@@ -188,7 +194,9 @@ func _segarkan_butang() -> void:
 	if _butang == null or not is_instance_valid(_butang):
 		return
 	var boleh: bool = _ui_dekat and _ui_terdekat and not _ui_dalam_kapal
-	_butang.visible = boleh
+	# Bug 002-7: UI lain terbuka -> butang beg disembunyikan, panel tidak ditutup.
+	_butang.visible = boleh and not _ui_terbuka
+	_butang.disabled = _ui_terbuka
 	if not boleh:
 		_tutup_panel()
 
@@ -212,6 +220,9 @@ func _input(event: InputEvent) -> void:
 
 func _togol_panel() -> void:
 	if _panel == null or not is_instance_valid(_panel):
+		return
+	# Bug 002-7: jangan buka beg di belakang UI lain yang sedang terbuka.
+	if not _panel.visible and KetukanDunia.ada_ui_terbuka(self, true):
 		return
 	var buka: bool = not _panel.visible
 	_panel.visible = buka

@@ -61,6 +61,35 @@ static func pemain_berjalan_kaki(dari: Node) -> bool:
 	return true
 
 
+## Bug 002-7: benar bila ada UI modal dunia sedang terbuka (Inventory/BAG,
+## panel beg/kapal, MenuUI kilang/perabot, atau pokok dijeda). Butang interaksi
+## dunia (Board, beg, Scrap, Ship Inventory, senjata) mesti tersembunyi dan
+## tidak boleh mencetuskan tindakan sehingga UI ditutup.
+static var _bingkai_ui: int = -1
+static var _nilai_ui: bool = false
+
+static func ada_ui_terbuka(dari: Node, segar: bool = false) -> bool:
+	if dari == null or not is_instance_valid(dari) or not dari.is_inside_tree():
+		return false
+	var pokok := dari.get_tree()
+	var bingkai := Engine.get_process_frames()
+	if not segar and bingkai == _bingkai_ui:
+		return _nilai_ui
+	_bingkai_ui = bingkai
+	_nilai_ui = false
+	if pokok.paused:
+		_nilai_ui = true
+		return true
+	for nod in pokok.get_nodes_in_group("UI_Dunia"):
+		if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
+			_nilai_ui = true
+			return true
+	for nod in pokok.root.find_children("MenuUI", "Control", true, false):
+		if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
+			_nilai_ui = true
+			return true
+	return false
+
 static var _bingkai_terakhir: int = -1
 
 

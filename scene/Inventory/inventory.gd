@@ -19,6 +19,7 @@ var search_line_edit: LineEdit = null
 var teks_carian_semasa: String = ""
 
 func _ready():
+	add_to_group("UI_Dunia")
 	self.visible = false
 	self.mouse_filter = Control.MOUSE_FILTER_STOP
 	
