@@ -1,7 +1,4 @@
-# ==========================================================
-# FAIL: inventory.gd - pembalut bagi panel inventory pemain (ShipInventoryPanel)
-# ==========================================================
-class_name InventoryUI
+class_name PlayerInventoryUI
 extends Control
 
 var _panel = null

@@ -7,7 +7,7 @@ extends Node2D
 
 const KAPAL := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
-const INVENTORI_UI := preload("res://scene/Inventory/Inventory.tscn")
+const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
 
 var MODE := "sp"
