@@ -20,6 +20,10 @@ const JARAK_DEKAT: float = 56.0
 ## Jarak maksimum untuk menggabungkan drop baharu ke beg sedia ada (Part 13).
 const JARAK_GABUNG: float = 64.0
 const SAIZ_BUTANG: float = 46.0
+## Bug 002-1: ikon beg dikecilkan sedikit (46 - 2*11 = 24 px).
+const JIDAR_IKON: float = 11.0
+## Bug 002-1: sprite beg di dunia dikecilkan sedikit (24 px -> 19.2 px).
+const SKALA_SPRITE: float = 0.8
 const WARNA_BEG := Color(0.37, 0.83, 1.0)
 
 var simpanan: Array[Dictionary] = []
@@ -40,6 +44,7 @@ func _ready() -> void:
 	_sprite.name = "SpriteBeg"
 	_sprite.texture = TEKSTUR_BEG
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sprite.scale = Vector2(SKALA_SPRITE, SKALA_SPRITE)
 	add_child(_sprite)
 	_bina_ui()
 	_segarkan_butang()
@@ -93,7 +98,7 @@ func _letak_gaya() -> void:
 	var gaya := StyleBoxFlat.new()
 	gaya.set_border_width_all(2)
 	gaya.set_corner_radius_all(10)
-	gaya.set_content_margin_all(8.0)
+	gaya.set_content_margin_all(JIDAR_IKON)
 	gaya.bg_color = Color(0.06, 0.16, 0.24, 0.85)
 	gaya.border_color = WARNA_BEG
 	gaya.shadow_color = Color(WARNA_BEG.r, WARNA_BEG.g, WARNA_BEG.b, 0.45)
@@ -195,6 +200,14 @@ func _tutup_panel() -> void:
 		_panel.visible = false
 	if _latar != null:
 		_latar.visible = false
+	# Bug 002-1: beg kosong terus despawn bila pemain menutup inventori.
+	# Beg berisi kekal sehingga timer 10 minit tamat.
+	if not simpanan.is_empty():
+		return
+	if _mp_klien():
+		NetworkManager.send({"type": "beg_tutup", "beg": int(get_meta("id_server", 0))})
+	else:
+		queue_free()
 
 # ==========================================================
 # SIMPANAN (API sama dengan kapal/storage)

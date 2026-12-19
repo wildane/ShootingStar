@@ -345,6 +345,8 @@ const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
 const SAIZ_IKON_STATUS: float = 30.0
 ## Margin bingkai untuk setiap ikon butang: 46 - 2 x 8 = kotak ikon 30 px.
 const JIDAR_IKON_BUTANG: float = 8.0
+## Bug 002-1: ikon butang inventori kapal dikecilkan sedikit (46 - 2*11 = 24 px).
+const JIDAR_IKON_INVENTORI: float = 11.0
 
 ## Cheat mode: HP dan tenaga kapal kekal penuh dan kapal tidak rosak.
 ## Dihidupkan oleh CheatMode (mod HP+EN) melalui set_cheat_penuh().
@@ -695,7 +697,7 @@ func _segarkan_butang() -> void:
 			and not _pemain_dalam_kapal_lain() and not _sedang_scrap
 		_butang_inventori.visible = (_dipandu and not _rosak) or boleh_rosak
 		_butang_inventori.tooltip_text = "Ship Inventory"
-		_letak_gaya(_butang_inventori, WARNA_INVENTORI, true)
+		_letak_gaya(_butang_inventori, WARNA_INVENTORI, true, JIDAR_IKON_INVENTORI)
 		# Kapal rosak: panel inventori ditutup supaya tidak tergantung terbuka.
 		if not _butang_inventori.visible:
 			_tutup_panel_inventori()
