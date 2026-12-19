@@ -42,6 +42,9 @@ const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
 ## Warna sorotan grid yang akan menerima stack semasa seret.
 const WARNA_SOROT_SASAR: Color = Color(0.36, 0.9, 1, 0.18)
 const WARNA_BINGKAI_SASAR: Color = Color(0.36, 0.9, 1, 0.9)
+## Part 13: highlight jelas untuk slot yang dipilih.
+const WARNA_SLOT_TERPILIH: Color = Color(0.16, 0.34, 0.44, 0.96)
+const WARNA_BINGKAI_TERPILIH: Color = Color(1.0, 0.82, 0.25, 1.0)
 const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 
 ## Satu slot grid yang berisi barang. Tiada butang: semua tindakan melalui tap
@@ -49,6 +52,7 @@ const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 class SlotGrid extends PanelContainer:
 	var data: Dictionary = {}
 	var dari_simpanan: bool = false
+	var terpilih: bool = false
 
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
@@ -91,6 +95,11 @@ class SlotGrid extends PanelContainer:
 	"CanvasLayer/MenuUI/VBoxContainer/PagerBeg/HalamanBeg")
 @onready var butang_selepas_beg: Button = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/PagerBeg/SelepasBeg")
+## Part 13: butang Up/Down dan Drop/Drop All dibina dalam kod.
+var butang_down_simpanan: Button = null
+var butang_up_simpanan: Button = null
+var butang_drop: Button = null
+var butang_drop_semua: Button = null
 
 ## Grid dibina dalam kod supaya isinya mudah dibina semula.
 var grid_simpanan: GridContainer = null
@@ -159,6 +168,7 @@ func _ready() -> void:
 		if not inv.inventory_dikemaskini.is_connected(_on_inventori_berubah):
 			inv.inventory_dikemaskini.connect(_on_inventori_berubah)
 
+	_bina_butang_part13()
 	_bina_grid()
 	_bina_lapisan_seret()
 	_bina_panel_repair()
@@ -166,6 +176,49 @@ func _ready() -> void:
 		if is_instance_valid(skrol):
 			skrol.resized.connect(_on_grid_resized)
 	_kemas_kini_senarai()
+
+# Part 13: Down di kiri Prev, Up di kanan Next; Drop/Drop All di kanan
+# keterangan item, atas butang Close.
+func _bina_butang_part13() -> void:
+	if is_instance_valid(pager_simpanan):
+		butang_down_simpanan = Button.new()
+		butang_down_simpanan.name = "ButangDownSimpanan"
+		butang_down_simpanan.text = "Down"
+		butang_down_simpanan.custom_minimum_size = Vector2(30.0, 18.0)
+		butang_down_simpanan.add_theme_font_size_override("font_size", 9)
+		butang_down_simpanan.pressed.connect(_turun_semua)
+		pager_simpanan.add_child(butang_down_simpanan)
+		pager_simpanan.move_child(butang_down_simpanan, 0)
+		butang_up_simpanan = Button.new()
+		butang_up_simpanan.name = "ButangUpSimpanan"
+		butang_up_simpanan.text = "Up"
+		butang_up_simpanan.custom_minimum_size = Vector2(30.0, 18.0)
+		butang_up_simpanan.add_theme_font_size_override("font_size", 9)
+		butang_up_simpanan.pressed.connect(_naik_semua)
+		pager_simpanan.add_child(butang_up_simpanan)
+	var keterangan = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/Keterangan")
+	if keterangan is HBoxContainer:
+		var kolum := VBoxContainer.new()
+		kolum.name = "ButangDropKolum"
+		kolum.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		kolum.add_theme_constant_override("separation", 2)
+		keterangan.add_child(kolum)
+		butang_drop = Button.new()
+		butang_drop.name = "ButangDrop"
+		butang_drop.text = "Drop"
+		butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
+		butang_drop.add_theme_font_size_override("font_size", 7)
+		butang_drop.visible = false
+		butang_drop.pressed.connect(_on_drop_pressed)
+		kolum.add_child(butang_drop)
+		butang_drop_semua = Button.new()
+		butang_drop_semua.name = "ButangDropAll"
+		butang_drop_semua.text = "Drop All"
+		butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
+		butang_drop_semua.add_theme_font_size_override("font_size", 7)
+		butang_drop_semua.visible = false
+		butang_drop_semua.pressed.connect(_on_drop_all_pressed)
+		kolum.add_child(butang_drop_semua)
 
 # Grid slot dibina sekali di sini; isinya dibina semula bila kandungan berubah.
 func _bina_grid() -> void:
@@ -432,7 +485,11 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
 	slot.data = data
 	slot.dari_simpanan = dari_simpanan
-	_hiaskan_slot(slot)
+	var dipilih: bool = not _id_keterangan.is_empty() \
+		and str(data.get("id", "")) == _id_keterangan \
+		and dari_simpanan == _dari_simpanan_keterangan
+	slot.terpilih = dipilih
+	_hiaskan_slot(slot, dipilih)
 
 	var jidar := MarginContainer.new()
 	jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -480,12 +537,12 @@ func _bina_slot_kosong() -> SlotGrid:
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return slot
 
-func _hiaskan_slot(slot: SlotGrid) -> void:
+func _hiaskan_slot(slot: SlotGrid, terpilih: bool = false) -> void:
 	slot.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)
 	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = WARNA_SLOT
-	gaya.border_color = WARNA_BINGKAI_SLOT
-	gaya.set_border_width_all(1)
+	gaya.bg_color = WARNA_SLOT_TERPILIH if terpilih else WARNA_SLOT
+	gaya.border_color = WARNA_BINGKAI_TERPILIH if terpilih else WARNA_BINGKAI_SLOT
+	gaya.set_border_width_all(3 if terpilih else 1)
 	gaya.set_corner_radius_all(3)
 	gaya.set_content_margin_all(1.0)
 	slot.add_theme_stylebox_override("panel", gaya)
@@ -604,14 +661,38 @@ func _selesai_seret() -> void:
 func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
 	_id_keterangan = str(data.get("id", ""))
 	_dari_simpanan_keterangan = dari_simpanan
-	if not is_instance_valid(label_nama):
-		return
 	var ikon = data.get("ikon")
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
-	label_nama.text = str(data.get("nama", "Item"))
+	if is_instance_valid(label_nama):
+		label_nama.text = str(data.get("nama", "Item"))
 	if is_instance_valid(label_butiran):
 		label_butiran.text = "%d units" % int(data.get("kuantiti", 0))
+	_tandakan_slot_terpilih(data, dari_simpanan)
+	_kemas_kini_butang_drop()
+
+func _tandakan_slot_terpilih(data: Dictionary, dari_simpanan: bool) -> void:
+	var id: String = str(data.get("id", "")) if not data.is_empty() else ""
+	for grid in [grid_simpanan, grid_beg]:
+		if not is_instance_valid(grid):
+			continue
+		for anak in grid.get_children():
+			if not (anak is SlotGrid):
+				continue
+			var s := anak as SlotGrid
+			var sama: bool = not id.is_empty() and not s.data.is_empty() \
+				and str(s.data.get("id", "")) == id \
+				and s.dari_simpanan == dari_simpanan
+			s.terpilih = sama
+			_hiaskan_slot(s, sama)
+
+func _kemas_kini_butang_drop() -> void:
+	var tunjuk: bool = not _id_keterangan.is_empty() \
+		and _cari_data_keterangan(_dari_simpanan_keterangan) != null
+	if is_instance_valid(butang_drop):
+		butang_drop.visible = tunjuk
+	if is_instance_valid(butang_drop_semua):
+		butang_drop_semua.visible = tunjuk
 
 # Kemas kini Description untuk barang yang sama selepas barang berpindah:
 # jumlah terbaru dipaparkan dan ruang hanya dikosongkan bila barang itu sudah
@@ -654,6 +735,8 @@ func _kosongkan_keterangan() -> void:
 		label_nama.text = TEKS_KETERANGAN_KOSONG
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
+	_tandakan_slot_terpilih({}, false)
+	_kemas_kini_butang_drop()
 
 # ==========================================================
 # 🌐 MULTIPLAYER (server-authoritative)
@@ -929,7 +1012,7 @@ func _drop_item(semua: bool) -> void:
 		return
 	var ikon_path := str(data.get("ikon_path", ""))
 	if ikon_path.is_empty():
-		tikon_path = _laluan_ikon(data.get("ikon"))
+		ikon_path = _laluan_ikon(data.get("ikon"))
 	var salinan := {
 		"id": id, "nama": str(data.get("nama", "Item")),
 		"ikon": data.get("ikon"), "ikon_path": ikon_path,

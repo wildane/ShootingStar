@@ -17,6 +17,8 @@ const PanelInventori := preload("res://scene/level_3/build_system/Spaceship/Ship
 const MASA_DESPAWN: float = 600.0
 ## Jarak pemain untuk butang inventori beg muncul (sama dengan jarak dekat kapal).
 const JARAK_DEKAT: float = 56.0
+## Jarak maksimum untuk menggabungkan drop baharu ke beg sedia ada (Part 13).
+const JARAK_GABUNG: float = 64.0
 const SAIZ_BUTANG: float = 46.0
 const WARNA_BEG := Color(0.37, 0.83, 1.0)
 
@@ -404,6 +406,32 @@ static func spawn(ibu: Node, pos: Vector2, barang: Array, masa_baki: float = MAS
 	induk.add_child(beg)
 	beg.global_position = pos
 	return beg
+
+## Cipta beg baharu atau gabungkan ke beg terdekat (Part 13: Drop/Drop All).
+## Drop berulang di posisi yang sama masuk ke beg yang sama.
+static func spawn_atau_gabung(ibu: Node, pos: Vector2, barang: Array,
+		radius: float = JARAK_GABUNG) -> BegBarang:
+	var bersih := normalisasi_senarai(barang)
+	if bersih.is_empty() or ibu == null:
+		return null
+	var terdekat: BegBarang = null
+	var jarak_terdekat: float = radius
+	var pokok = ibu.get_tree() if ibu.is_inside_tree() else null
+	if pokok != null:
+		for nod in pokok.get_nodes_in_group("BegBarang"):
+			if not is_instance_valid(nod) or not (nod is BegBarang) or nod.is_queued_for_deletion():
+				continue
+			if nod.has_meta("id_server"):
+				continue
+			var jarak: float = (nod as Node2D).global_position.distance_to(pos)
+			if jarak <= jarak_terdekat:
+				jarak_terdekat = jarak
+				terdekat = nod as BegBarang
+	if terdekat != null:
+		for e in bersih:
+			terdekat.tambah_simpanan(e, int(e.get("kuantiti", 1)))
+		return terdekat
+	return spawn(ibu, pos, bersih)
 
 ## Cipta beg daripada kandungan nod yang musnah. Nod boleh sediakan
 ## `senarai_drop_beg()` atau properti `simpanan` / `inventori_perabot`.

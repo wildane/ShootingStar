@@ -146,6 +146,41 @@ func _beg_spawn(pos: Vector2, senarai: Array, baki: float = MASA_DESPAWN_BEG) ->
 	_hantar_beg()
 	return id
 
+## Part 13: cipta beg baharu atau gabungkan ke beg sedia ada berdekatan.
+## Drop berulang di lokasi sama masuk beg yang sama, bukan spawn banyak beg.
+func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> int:
+	var bersih: Array = _beg_norm({"x": pos.x, "y": pos.y, "simpanan": senarai}, 0).get("simpanan", [])
+	if bersih.is_empty():
+		return 0
+	var id_terdekat := ""
+	var jarak_terdekat := radius
+	for kid in _beg.keys():
+		if not _beg.has(kid):
+			continue
+		var b: Dictionary = _beg[kid]
+		var jarak := Vector2(float(b.get("x", 0.0)), float(b.get("y", 0.0))).distance_to(pos)
+		if jarak <= jarak_terdekat:
+			jarak_terdekat = jarak
+			id_terdekat = str(kid)
+	if id_terdekat != "" and _beg.has(id_terdekat):
+		var beg: Dictionary = _beg[id_terdekat]
+		var simpanan: Array = beg.get("simpanan", [])
+		for e in bersih:
+			var ketemu := false
+			for lama in simpanan:
+				if typeof(lama) == TYPE_DICTIONARY and str(lama.get("id", "")) == str(e.get("id", "")):
+					lama["kuantiti"] = int(lama.get("kuantiti", 0)) + int(e.get("kuantiti", 1))
+					ketemu = true
+					break
+			if not ketemu:
+				simpanan.append(e)
+		beg["simpanan"] = simpanan
+		_beg_kotor = true
+		_simpan_beg()
+		_hantar_beg()
+		return int(id_terdekat)
+	return _beg_spawn(pos, bersih)
+
 ## Buang semua barang daripada inventori pemain ke beg di posisinya (mati).
 func _beg_drop_inventori_pemain(id: int, email: String) -> int:
 	var senarai: Array = _konteks_inventori_email(email)

@@ -32,12 +32,16 @@ const WARNA_SLOT: Color = Color(0.054, 0.145, 0.211, 0.8)
 const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
 const WARNA_SOROT_SASAR: Color = Color(0.36, 0.9, 1, 0.18)
 const WARNA_BINGKAI_SASAR: Color = Color(0.36, 0.9, 1, 0.9)
+## Part 13: highlight jelas untuk slot yang dipilih.
+const WARNA_SLOT_TERPILIH: Color = Color(0.16, 0.34, 0.44, 0.96)
+const WARNA_BINGKAI_TERPILIH: Color = Color(1.0, 0.82, 0.25, 1.0)
 const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 
 ## Satu slot grid berisi barang.
 class SlotGrid extends PanelContainer:
 	var data: Dictionary = {}
 	var dari_kapal: bool = false
+	var terpilih: bool = false
 
 
 signal ditutup
@@ -59,6 +63,10 @@ var pager_kapal: HBoxContainer = null
 var butang_sebelum_kapal: Button = null
 var label_halaman_kapal: Label = null
 var butang_selepas_kapal: Button = null
+var butang_down_kapal: Button = null
+var butang_up_kapal: Button = null
+var butang_drop: Button = null
+var butang_drop_semua: Button = null
 var pager_beg: HBoxContainer = null
 var butang_sebelum_beg: Button = null
 var label_halaman_beg: Label = null
@@ -102,6 +110,16 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	offset_right = SAIZ_PANEL.x * 0.5
 	offset_bottom = SAIZ_PANEL.y * 0.5
 	_bina_ui()
+	# Beg Part 14 kekal untuk ambil barang sahaja; Up/Down & Drop untuk kapal/storage.
+	if mod_sumber == "beg":
+		if is_instance_valid(butang_down_kapal):
+			butang_down_kapal.visible = false
+		if is_instance_valid(butang_up_kapal):
+			butang_up_kapal.visible = false
+		if is_instance_valid(butang_drop):
+			butang_drop.visible = false
+		if is_instance_valid(butang_drop_semua):
+			butang_drop_semua.visible = false
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_on_inventori_berubah):
@@ -145,6 +163,10 @@ func _bina_ui() -> void:
 	pager_kapal.alignment = BoxContainer.ALIGNMENT_CENTER
 	pager_kapal.add_theme_constant_override("separation", 8)
 	susun.add_child(pager_kapal)
+	# Part 13: Down di kiri Prev, Up di kanan Next; saiz sama 30 x 18.
+	butang_down_kapal = _cipta_anak_panah("ButangDownSimpanan", "Down", 0,
+		_turun_semua, true)
+	pager_kapal.add_child(butang_down_kapal)
 	butang_sebelum_kapal = _cipta_anak_panah("SebelumSimpanan", "<", -1,
 		_tukar_halaman_kapal)
 	pager_kapal.add_child(butang_sebelum_kapal)
@@ -157,6 +179,9 @@ func _bina_ui() -> void:
 	butang_selepas_kapal = _cipta_anak_panah("SelepasSimpanan", ">", 1,
 		_tukar_halaman_kapal)
 	pager_kapal.add_child(butang_selepas_kapal)
+	butang_up_kapal = _cipta_anak_panah("ButangUpSimpanan", "Up", 1,
+		_naik_semua, true)
+	pager_kapal.add_child(butang_up_kapal)
 
 	var tajuk_beg := Label.new()
 	tajuk_beg.name = "LabelBeg"
@@ -234,6 +259,29 @@ func _bina_ui() -> void:
 	label_butiran.max_lines_visible = 2
 	teks.add_child(label_butiran)
 
+	# Part 13: butang Drop / Drop All di kanan teks keterangan, atas Close.
+	var kolum_drop := VBoxContainer.new()
+	kolum_drop.name = "ButangDropKolum"
+	kolum_drop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kolum_drop.add_theme_constant_override("separation", 2)
+	kotak_keterangan.add_child(kolum_drop)
+	butang_drop = Button.new()
+	butang_drop.name = "ButangDrop"
+	butang_drop.text = "Drop"
+	butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
+	butang_drop.add_theme_font_size_override("font_size", 7)
+	butang_drop.visible = false
+	butang_drop.pressed.connect(_on_drop_pressed)
+	kolum_drop.add_child(butang_drop)
+	butang_drop_semua = Button.new()
+	butang_drop_semua.name = "ButangDropAll"
+	butang_drop_semua.text = "Drop All"
+	butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
+	butang_drop_semua.add_theme_font_size_override("font_size", 7)
+	butang_drop_semua.visible = false
+	butang_drop_semua.pressed.connect(_on_drop_all_pressed)
+	kolum_drop.add_child(butang_drop_semua)
+
 	var baris_butang := HBoxContainer.new()
 	baris_butang.name = "HBoxContainer"
 	baris_butang.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -256,13 +304,16 @@ func _cipta_grid(nama: String) -> GridContainer:
 	return grid
 
 func _cipta_anak_panah(nama: String, teks: String, langkah: int,
-		sasaran: Callable) -> Button:
+		sasaran: Callable, tanpa_bind: bool = false) -> Button:
 	var butang := Button.new()
 	butang.name = nama
 	butang.text = teks
 	butang.custom_minimum_size = Vector2(30.0, 18.0)
 	butang.add_theme_font_size_override("font_size", 9)
-	butang.pressed.connect(sasaran.bind(langkah))
+	if tanpa_bind:
+		butang.pressed.connect(sasaran)
+	else:
+		butang.pressed.connect(sasaran.bind(langkah))
 	return butang
 
 func _on_tutup() -> void:
@@ -426,7 +477,11 @@ func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
 	slot.data = data
 	slot.dari_kapal = dari_kapal
-	_hiaskan_slot(slot)
+	var dipilih: bool = not _id_keterangan.is_empty() \
+		and str(data.get("id", "")) == _id_keterangan \
+		and dari_kapal == _dari_kapal_keterangan
+	slot.terpilih = dipilih
+	_hiaskan_slot(slot, dipilih)
 
 	var jidar := MarginContainer.new()
 	jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -468,15 +523,18 @@ func _bina_slot_kosong() -> SlotGrid:
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return slot
 
-func _hiaskan_slot(slot: SlotGrid) -> void:
+func _hiaskan_slot(slot: SlotGrid, terpilih: bool = false) -> void:
 	slot.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)
+	slot.add_theme_stylebox_override("panel", _gaya_slot(terpilih))
+
+func _gaya_slot(terpilih: bool) -> StyleBoxFlat:
 	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = WARNA_SLOT
-	gaya.border_color = WARNA_BINGKAI_SLOT
-	gaya.set_border_width_all(1)
+	gaya.bg_color = WARNA_SLOT_TERPILIH if terpilih else WARNA_SLOT
+	gaya.border_color = WARNA_BINGKAI_TERPILIH if terpilih else WARNA_BINGKAI_SLOT
+	gaya.set_border_width_all(3 if terpilih else 1)
 	gaya.set_corner_radius_all(3)
 	gaya.set_content_margin_all(1.0)
-	slot.add_theme_stylebox_override("panel", gaya)
+	return gaya
 
 # ==========================================================
 # TAP, DOUBLE TAP DAN SERET
@@ -679,6 +737,31 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 			label_butiran.text = "%d units - double-tap to take 1" % int(data.get("kuantiti", 0))
 		else:
 			label_butiran.text = "%d units" % int(data.get("kuantiti", 0))
+	_tandakan_slot_terpilih(data, dari_kapal)
+	_kemas_kini_butang_drop()
+
+func _tandakan_slot_terpilih(data: Dictionary, dari_kapal: bool) -> void:
+	var id: String = str(data.get("id", "")) if not data.is_empty() else ""
+	for grid in [grid_kapal, grid_beg]:
+		if not is_instance_valid(grid):
+			continue
+		for anak in grid.get_children():
+			if not (anak is SlotGrid):
+				continue
+			var s := anak as SlotGrid
+			var sama: bool = not id.is_empty() and not s.data.is_empty() \
+				and str(s.data.get("id", "")) == id \
+				and s.dari_kapal == dari_kapal
+			s.terpilih = sama
+			_hiaskan_slot(s, sama)
+
+func _kemas_kini_butang_drop() -> void:
+	var tunjuk: bool = mod_sumber != "beg" and not _id_keterangan.is_empty() \
+		and _cari_data_keterangan(_dari_kapal_keterangan) != null
+	if is_instance_valid(butang_drop):
+		butang_drop.visible = tunjuk
+	if is_instance_valid(butang_drop_semua):
+		butang_drop_semua.visible = tunjuk
 
 func _segarkan_keterangan() -> void:
 	if _id_keterangan.is_empty():
@@ -708,6 +791,8 @@ func _kosongkan_keterangan() -> void:
 		label_nama.text = TEKS_KETERANGAN_KOSONG
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
+	_tandakan_slot_terpilih({}, false)
+	_kemas_kini_butang_drop()
 
 # ==========================================================
 # PINDAH BARANG (1 KEPING / SEMUA STACK)
@@ -842,6 +927,129 @@ func _ambil(data: Dictionary) -> void:
 		}, true)
 	inv.kemas_kini_selepas_batch()
 	_dalam_pindah = false
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+
+# ==========================================================
+# PART 13: UP/DOWN SEMUA, DROP/DROP ALL
+# ==========================================================
+## Up: pindah SEMUA item daripada pemain ke inventori (kapal/storage).
+func _naik_semua() -> void:
+	if mod_sumber == "beg":
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or kapal == null or not is_instance_valid(kapal):
+		return
+	if _kapal_mp():
+		var senarai_mp: Array = []
+		for e in inv.senarai_barang:
+			if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
+				senarai_mp.append([str(e.get("id", "")), int(e.get("kuantiti", 0))])
+		for pasangan in senarai_mp:
+			_hantar_pindah_mp(str(pasangan[0]), int(pasangan[1]), "ke_kapal")
+		return
+	var id_senarai: Array = []
+	for e in inv.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
+			id_senarai.append(str(e.get("id", "")))
+	for id in id_senarai:
+		if id != "":
+			_simpan({"id": id})
+	Sfx.mainkan("klik", -8.0)
+
+## Down: pindah SEMUA item daripada inventori (kapal/storage) ke pemain.
+func _turun_semua() -> void:
+	if mod_sumber == "beg":
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or kapal == null or not is_instance_valid(kapal):
+		return
+	if _kapal_mp():
+		var senarai_mp: Array = []
+		for e in _senarai_kapal():
+			if int(e.get("kuantiti", 0)) > 0:
+				senarai_mp.append([str(e.get("id", "")), int(e.get("kuantiti", 0))])
+		for pasangan in senarai_mp:
+			_hantar_pindah_mp(str(pasangan[0]), int(pasangan[1]), "ke_beg")
+		return
+	var senarai: Array = []
+	for e in _senarai_kapal():
+		senarai.append({
+			"id": str(e.get("id", "")), "nama": str(e.get("nama", "Item")),
+			"ikon": e.get("ikon"), "scene_path": str(e.get("scene_path", "")),
+			"kuantiti": int(e.get("kuantiti", 0)),
+		})
+	for e in senarai:
+		if str(e.get("id", "")) != "":
+			_ambil(e)
+	Sfx.mainkan("klik", -8.0)
+
+func _posisi_pemain_untuk_drop() -> Vector2:
+	if is_inside_tree():
+		var pemain = get_tree().get_first_node_in_group("Player")
+		if pemain is Node2D:
+			return (pemain as Node2D).global_position
+	if kapal != null and is_instance_valid(kapal):
+		return kapal.global_position
+	return global_position
+
+func _ibu_beg_untuk_drop() -> Node:
+	if is_inside_tree() and get_tree().current_scene != null:
+		return get_tree().current_scene
+	return get_parent()
+
+func _on_drop_pressed() -> void:
+	_drop_item(false)
+
+func _on_drop_all_pressed() -> void:
+	_drop_item(true)
+
+## Drop 1 unit atau Drop All stack terpilih sahaja (Part 13).
+func _drop_item(semua: bool) -> void:
+	if mod_sumber == "beg":
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or _id_keterangan.is_empty():
+		return
+	var data = _cari_data_keterangan(_dari_kapal_keterangan)
+	if data == null:
+		return
+	var id := str(data.get("id", ""))
+	var ada := int(data.get("kuantiti", 0))
+	if id.is_empty() or ada <= 0:
+		return
+	var jumlah: int = ada if semua else 1
+	if _kapal_mp():
+		NetworkManager.send({
+			"type": "inventori_drop",
+			"sumber": "kapal" if _dari_kapal_keterangan else "pemain",
+			"kapal": int(kapal.get_meta("id_server", 0)),
+			"id": id, "jumlah": -1 if semua else 1,
+		})
+		Sfx.mainkan("klik", -8.0)
+		return
+	var salinan := {
+		"id": id, "nama": str(data.get("nama", "Item")),
+		"ikon": data.get("ikon"), "ikon_path": str(data.get("ikon_path", "")),
+		"scene_path": str(data.get("scene_path", "")), "kuantiti": 0,
+	}
+	_dalam_pindah = true
+	if _dari_kapal_keterangan:
+		if kapal == null or not is_instance_valid(kapal):
+			_dalam_pindah = false
+			return
+		var diambil: int = int(kapal.call("tolak_simpanan", id, jumlah))
+		if diambil <= 0:
+			_dalam_pindah = false
+			return
+		salinan["kuantiti"] = diambil
+	else:
+		if not inv.tolak_item(id, jumlah):
+			_dalam_pindah = false
+			return
+		salinan["kuantiti"] = jumlah
+	_dalam_pindah = false
+	BegBarang.spawn_atau_gabung(_ibu_beg_untuk_drop(), _posisi_pemain_untuk_drop(), [salinan])
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 

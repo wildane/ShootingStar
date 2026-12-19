@@ -654,6 +654,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_storage_demolish(id, data)
 		"storage_aksi":
 			_storage_aksi(id, data)
+		"inventori_drop":
+			_inventori_drop(id, data)
 		"turret_plan":
 			_turret_plan(id, data)
 		"turret_plan_hapus":
@@ -760,6 +762,116 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 # ==========================================================
 # KITCHEN DIKONGSI (server-authoritative)
 # ==========================================================
+# Part 13: Drop / Drop All daripada inventori pemain, kapal atau storage.
+# Server authoritatif: sahkan stok & jarak, tolak stok, gabung beg berdekatan.
+func _inventori_drop(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var sumber := str(data.get("sumber", "pemain"))
+	var id_item := str(data.get("id", ""))
+	var jumlah_raw := int(data.get("jumlah", 1))
+	if id_item == "" or id_item == "<null>" or jumlah_raw == 0 or jumlah_raw < -1:
+		return
+	var semua := jumlah_raw == -1
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	var salinan: Dictionary = {}
+	var ambil := 0
+	if sumber == "kapal":
+		var kid := int(data.get("kapal", data.get("kapal_id", 0)))
+		if not _kapal.has(kid):
+			return
+		var k: Dictionary = _kapal[kid]
+		if int(k.get("penunggang", 0)) != id:
+			var pos_k := Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
+			if not (bool(k.get("rosak", false)) and pos_pemain.distance_to(pos_k) <= JARAK_BEG):
+				_hantar_kapal_kepada(id)
+				return
+		var entri = _kapal_entri_simpanan(k, id_item)
+		if entri == null:
+			_hantar_kapal_kepada(id)
+			return
+		var ada_k := int(entri.get("kuantiti", 0))
+		ambil = ada_k if semua else mini(jumlah_raw, ada_k)
+		if ambil <= 0:
+			_hantar_kapal_kepada(id)
+			return
+		salinan = {
+			"id": id_item, "nama": str(entri.get("nama", "Item")),
+			"ikon_path": str(entri.get("ikon_path", "")),
+			"scene_path": str(entri.get("scene_path", "")),
+		}
+		_kapal_simpan_tolak(k, id_item, ambil)
+		_simpan_kapal()
+		_hantar_kapal()
+	elif sumber == "storan":
+		var pos_st := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+		if pos_pemain.distance_to(pos_st) > 200.0:
+			return
+		var state := _storage_cari(pos_st)
+		if state.is_empty():
+			return
+		var simpanan: Array = _storage_bersih_simpanan(state.get("simpanan", []))
+		var indeks := -1
+		for i in simpanan.size():
+			if str(simpanan[i].get("id", "")) == id_item:
+				indeks = i
+				break
+		if indeks < 0:
+			_hantar_storage_state(pos_st)
+			return
+		var entri2: Dictionary = simpanan[indeks]
+		var ada_s := int(entri2.get("kuantiti", 0))
+		ambil = ada_s if semua else mini(jumlah_raw, ada_s)
+		if ambil <= 0:
+			_hantar_storage_state(pos_st)
+			return
+		salinan = {
+			"id": id_item, "nama": str(entri2.get("nama", "Item")),
+			"ikon_path": str(entri2.get("ikon_path", "")),
+			"scene_path": str(entri2.get("scene_path", "")),
+		}
+		if ambil >= ada_s:
+			simpanan.remove_at(indeks)
+		else:
+			entri2["kuantiti"] = ada_s - ambil
+		state["simpanan"] = simpanan
+		_simpan_storage()
+		_hantar_storage_state(pos_st)
+	elif sumber == "pemain":
+		var senarai: Array = _konteks_inventori_email(email)
+		var indeks2 := -1
+		for i in senarai.size():
+			if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item:
+				indeks2 = i
+				break
+		if indeks2 < 0:
+			_hantar_inventori(id)
+			return
+		var sumber_p: Dictionary = senarai[indeks2]
+		var ada_p := int(sumber_p.get("kuantiti", 0))
+		ambil = ada_p if semua else mini(jumlah_raw, ada_p)
+		if ambil <= 0:
+			_hantar_inventori(id)
+			return
+		salinan = {
+			"id": id_item, "nama": str(sumber_p.get("nama", "Item")),
+			"ikon_path": str(sumber_p.get("ikon_path", "")),
+			"scene_path": str(sumber_p.get("scene_path", "")),
+		}
+		if ambil >= ada_p:
+			senarai.remove_at(indeks2)
+		else:
+			sumber_p["kuantiti"] = ada_p - ambil
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		_hantar_inventori(id)
+	else:
+		return
+	salinan["kuantiti"] = ambil
+	_beg_spawn_gabung(pos_pemain, [salinan])
+
 func _exit_tree() -> void:
 	for id in _klien.keys():
 		_simpan_lokasi_klien(id)
