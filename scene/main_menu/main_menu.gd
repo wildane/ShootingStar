@@ -9,6 +9,7 @@ extends CanvasLayer
 ## Protokol dan alamat dipilih automatik ikut OS oleh NetworkManager:
 ## iOS/Android/PC = ENet (UDP 7777), Web = WSS (port 443). Pemain tak perlu isi alamat.
 const SkripNetwork := preload("res://NetworkManager.gd")
+const SkripVersi := preload("res://scene/ui/VersiGame.gd")
 ## Email dan nama pemain multiplayer disimpan setempat supaya borang sudah
 ## terisi bila dibuka semula.
 const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
@@ -26,6 +27,7 @@ const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
 @onready var input_email: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail
 @onready var label_status: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/Status
 @onready var butang_sambung: Button = $UIRoot/HalamanMultiplayer/Panel/Isi/Sambung
+@onready var label_versi: Label = $UIRoot/LabelVersi
 
 # Dialog gaya neon panel (pilihan slot, tukar nama, padam).
 var _lapis_dialog: Control
@@ -60,6 +62,7 @@ func _ready() -> void:
 	_bina_pager()
 	Sfx.pasang_klik(self)
 	label_protokol.text = SkripNetwork.label_os_protokol()
+	label_versi.text = SkripVersi.VERSI
 
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/Teruskan.pressed.connect(_on_teruskan)
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/PermainanBaru.pressed.connect(_on_permainan_baru)
