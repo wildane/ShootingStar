@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8b9k2kamera29"]
+
+[ext_resource type="Script" path="res://tests/test_bug002_9_kamera_mp.gd" id="1"]
+
+[node name="TestBug0029KameraMp" type="Node2D"]
+script = ExtResource("1")

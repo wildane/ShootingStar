@@ -47,6 +47,13 @@ func _semak_kamera_snap(kamera: Camera2D, pemain: Node2D, label: String, jangka_
 	_semak(_hampir_sama(pos.x, snappedf(pos.x, 1.0)) and _hampir_sama(pos.y, snappedf(pos.y, 1.0))
 		or not _hampir_sama(kamera.zoom.x, 1.0),
 		"%s: kamera integer pada zoom 1 (%s)" % [label, pos])
+	# Sprite pemain di-snap ke grid kamera yang sama: tiada getar ±0.5 px
+	# berbanding kamera walaupun posisi fizik pemain pecahan.
+	for nama in ["SpriteBase", "SpriteAngkasa"]:
+		var sprite := pemain.get_node_or_null(nama) as Node2D
+		if sprite != null:
+			_semak(sprite.global_position.distance_to(pos) < 0.0005,
+				"%s: sprite %s sejajar grid kamera (%s vs %s)" % [label, nama, sprite.global_position, pos])
 	# Transform kanvas: bahagian pecahan origin mesti kekal sama setiap bingkai
 	# (objek dunia statik tidak berubah subpixel).
 	var asal: Vector2 = get_viewport().get_canvas_transform().origin
