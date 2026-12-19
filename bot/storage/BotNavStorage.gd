@@ -190,8 +190,29 @@ func tile_blocked_dynamic(t: Vector2i, size: int) -> bool:
 			return true
 	return false
 
-func dalam_kotak_base(c: Vector2) -> bool:
-	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.KOTAK_BASE_MIN.y and c.y <= bot.KOTAK_BASE_MAKS.y
+func dalam_base_fizikal(c: Vector2) -> bool:
+	# Klasifikasi adaptif: dalam base jika semua 8 arah kena dinding base (layer 2).
+	# Bukan kotak longgar; titik angkasa seperti (144,128) tidak dianggap dalam base.
+	var ruang := ruang_fizik()
+	if ruang == null:
+		return di_base()
+	var exclude: Array = []
+	if bot._pemain is CollisionObject2D:
+		exclude.append((bot._pemain as CollisionObject2D).get_rid())
+	if bot._gate is CollisionObject2D:
+		exclude.append((bot._gate as CollisionObject2D).get_rid())
+	var arah8: Array = [
+		Vector2.UP, Vector2(1, -1).normalized(), Vector2.RIGHT, Vector2(1, 1).normalized(),
+		Vector2.DOWN, Vector2(-1, 1).normalized(), Vector2.LEFT, Vector2(-1, -1).normalized(),
+	]
+	for arah in arah8:
+		var q := PhysicsRayQueryParameters2D.create(c, c + (arah as Vector2) * 300.0, 2)
+		q.collide_with_areas = false
+		q.collide_with_bodies = true
+		q.exclude = exclude
+		if ruang.intersect_ray(q).is_empty():
+			return false
+	return true
 
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	# Lubang pintu dikira dari kedudukan gate sebenar (adaptif), bukan koordinat tetap.
@@ -245,7 +266,7 @@ func walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 		if tile_blocked_dynamic(t, size):
 			return false
 		var c2 := grid_to_world(t, size)
-		if not di_base() and dalam_kotak_base(c2) and not dalam_lubang_gate_maya(c2):
+		if not di_base() and dalam_base_fizikal(c2) and not dalam_lubang_gate_maya(c2):
 			return false
 	return true
 
@@ -505,7 +526,7 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 func boleh_capai(sasaran: Vector2) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return true
-	if not di_base() and dalam_kotak_base(sasaran) and not dalam_lubang_gate_maya(sasaran):
+	if not di_base() and dalam_base_fizikal(sasaran) and not dalam_lubang_gate_maya(sasaran):
 		return false
 	var dist: float = bot._pemain.global_position.distance_to(sasaran)
 	var size := cell_size_for_distance(dist)

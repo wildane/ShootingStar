@@ -36,28 +36,22 @@ func tick() -> String:
 func jalankan_state() -> String:
 	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return "tiada_pemain"
-	# Jika dalam base (state atau kedudukan fizikal), keluar gate dahulu.
-	var dalam_base_semasa: bool = bot._di_base() or _dalam_kotak_base(bot._pemain.global_position)
-	if dalam_base_semasa:
+	# Jika dalam base (state BaseState), keluar gate dahulu.
+	# Jangan guna kotak kasar: titik angkasa dekat gate boleh masuk kotak tetapi
+	# bot sebenarnya di luar base (state angkasa) dan tidak perlu keluar gate.
+	if bot._di_base():
 		bot._log("Storage: keluar gate")
-		await bot.bot_gate_storage.pergi_dan_guna_gate(true)
-		if bot._di_base() or _dalam_kotak_base(bot._pemain.global_position):
+		var keluar: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
+		if bot._di_base():
 			bot._log("Storage: gagal keluar gate")
-			return "gagal_jalan"
-	# Laluan adaptif: sentiasa pergi ke pintu base dahulu sebelum ke storage.
-	# Kira titik luar pintu secara runtime (bukan posisi tetap), lalu guna grid/collision.
-	var pintu_luar: Vector2 = bot.bot_gate_storage.titik_luar_pintu()
-	if bot._pemain.global_position.distance_to(pintu_luar) > 18.0:
-		bot._log("Storage: pergi ke pintu base dahulu (%.0f, %.0f)" % [pintu_luar.x, pintu_luar.y])
-		var ok_pintu: bool = await bot.bot_nav_storage.jalan_grid(pintu_luar, 12.0, 18.0, "storage ke pintu base", false)
-		if not ok_pintu:
-			ok_pintu = await bot.bot_nav_storage.jalan_ke(pintu_luar, 12.0, 8.0, "storage ke pintu base")
-		if not ok_pintu:
-			ok_pintu = await bot.bot_gate_storage._jalan_lurus_ke(pintu_luar, 10.0, 6.0, "storage ke pintu base lurus")
+			return "gagal_keluar_gate"
+		if not keluar:
+			bot._log("Storage: gate lapor gagal tetapi state sudah angkasa; teruskan")
 		bot.bot_input_storage.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return "gagal_jalan"
+	# Sudah di angkasa: pergi terus ke storage asteroid (laluan grid/collision).
 	var senarai := _cari_storage_asteroid()
 	if senarai.is_empty():
 		bot._log("Storage: tiada storage dekat asteroid.")
@@ -117,7 +111,10 @@ func jalankan_state() -> String:
 	# Semak sama ada masih ada storage asteroid perlu top-up.
 	if not bot._di_base():
 		bot._log("Storage: balik gate")
-		await bot.bot_gate_storage.pergi_dan_guna_gate(false)
+		var masuk: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)
+		if not masuk and not bot._di_base():
+			bot._log("Storage: gagal masuk gate")
+			return "gagal_jalan"
 	for s2 in _cari_storage_asteroid():
 		if _storage_perlu_topup(s2):
 			return "perlu_lagi"
@@ -140,10 +137,9 @@ func _cari_storage_asteroid() -> Array:
 		if not (s is Node2D) or not is_instance_valid(s) or s.is_queued_for_deletion():
 			continue
 		var n := s as Node2D
-		# Jangan usik storage dalam kawasan base.
-		if _dalam_kotak_base(n.global_position):
+		# Hanya storage dekat asteroid (bukan storage dalam base sebenar).
+		if bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(n.global_position):
 			continue
-		# Hanya storage dekat asteroid.
 		if not _dekat_asteroid(n.global_position, meteor_pos):
 			continue
 		hasil.append(n)
@@ -173,8 +169,6 @@ func _dekat_asteroid(pos: Vector2, meteor_pos: Array) -> bool:
 			return true
 	return false
 
-func _dalam_kotak_base(c: Vector2) -> bool:
-	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.KOTAK_BASE_MIN.y and c.y <= bot.KOTAK_BASE_MAKS.y
 
 func _jumlah_dalam_storage(s: Node2D, id_item: String) -> int:
 	if not s.has_method("bilangan_storan"):

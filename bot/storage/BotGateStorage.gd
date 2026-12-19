@@ -297,16 +297,16 @@ func _lalu_pintu_adaptif(ke_angkasa: bool) -> bool:
 		label, pos_akhir.x, pos_akhir.y, bot._nama_state(), str(bot._di_base()), str(sisi_betul)])
 	return berjaya
 
-func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
+func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
-		return
+		return false
 	cari_gate()
 	if not ke_angkasa and bot._di_base():
 		bot._log("Bot sudah dalam base; tidak perlu masuk.")
-		return
+		return true
 	if ke_angkasa and not bot._di_base():
 		bot._log("Bot sudah di luar base; tidak perlu keluar.")
-		return
+		return true
 	var label := "keluar base" if ke_angkasa else "masuk base"
 	bot._log("Gate %s: mula (adaptif)" % label)
 	var ok := await _lalu_pintu_adaptif(ke_angkasa)
@@ -317,6 +317,7 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 			ok = await _lalu_pintu_adaptif(ke_angkasa)
 	bot.bot_input_storage.lepas_semua_wasd()
 	await bot.get_tree().physics_frame
+	return ok or (bot._di_base() != ke_angkasa)
 func titik_luar_pintu() -> Vector2:
 	var info := _pilih_pintu(false)
 	if bool(info.get("ok", false)):
