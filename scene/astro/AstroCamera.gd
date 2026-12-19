@@ -25,12 +25,17 @@ var touches: Dictionary = {}
 var pinch_mode: bool = false
 var last_pinch_distance: float = 0.0
 var parent_astro: CharacterBody2D
+var _web_pc_kunci_zoom: bool = false
 
 func _ready() -> void:
 	parent_astro = get_parent() as CharacterBody2D
 	
 	# Tetapkan tahap zoom awal kamera dari Inspector
 	zoom = Vector2(zoom_awal, zoom_awal)
+	_web_pc_kunci_zoom = OS.has_feature("web") and _web_ialah_pc()
+	if _web_pc_kunci_zoom:
+		# Web di PC: terus zoom masuk maksimum dan kunci.
+		zoom = Vector2(max_zoom, max_zoom)
 
 # Sentuhan boleh "tersangkut" bila SceneTree dipause (menu) atau tetingkap
 # hilang fokus: event lepas jari tidak sampai ke kamera, jadi index lama kekal
@@ -63,6 +68,15 @@ func _input(event: InputEvent) -> void:
 	# Pastikan hanya player tempatan sahaja yang boleh kawal kamera zoom
 	if not parent_astro or not parent_astro.get_meta("local", false):
 		return
+
+	# Web di PC: zoom dikunci pada maksimum; abaikan semua input zoom.
+	if _web_pc_kunci_zoom:
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				get_viewport().set_input_as_handled()
+				return
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			return
 
 	# DETECT SENTUHAN JARI
 	if event is InputEventScreenTouch:
@@ -109,7 +123,29 @@ func _input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_handle_scroll_zoom(-1.0)
 
+## Kesan web di PC (bukan phone/tablet) melalui User-Agent pelayar.
+func _web_ialah_pc() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	var ua := ""
+	if Engine.has_singleton("JavaScriptBridge"):
+		var hasil = JavaScriptBridge.eval("navigator.userAgent", true)
+		ua = str(hasil)
+	var ual := ua.to_lower()
+	if ual.find("mobile") != -1 or ual.find("android") != -1 \
+			or ual.find("iphone") != -1 or ual.find("ipad") != -1 \
+			or ual.find("tablet") != -1:
+		return false
+	# Jika UA kosong/tak tersedia, anggap bukan web PC (elak kunci salah).
+	if ua.strip_edges() == "":
+		return false
+	return true
+
 func _handle_scroll_zoom(arah: float) -> void:
+	# Web di PC: zoom dikunci pada maksimum.
+	if _web_pc_kunci_zoom:
+		zoom = Vector2(max_zoom, max_zoom)
+		return
 	var new_zoom: float = zoom.x * (1.0 + arah * zoom_scroll_step)
 	new_zoom = clamp(new_zoom, min_zoom, max_zoom)
 	zoom = Vector2(new_zoom, new_zoom)
@@ -120,6 +156,10 @@ func _mouse_di_atas_ui() -> bool:
 	return kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE
 
 func _handle_pinch() -> void:
+	# Web di PC: zoom dikunci pada maksimum.
+	if _web_pc_kunci_zoom:
+		zoom = Vector2(max_zoom, max_zoom)
+		return
 	var v: Array = touches.values()
 	if v.size() < 2:
 		return
