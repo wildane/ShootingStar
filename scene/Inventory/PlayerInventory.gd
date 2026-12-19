@@ -7,6 +7,7 @@ func _ready():
 	add_to_group("UI_Dunia")
 	self.visible = false
 	self.mouse_filter = Control.MOUSE_FILTER_STOP
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 	_panel = skrip_panel.new()
