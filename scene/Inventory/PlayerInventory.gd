@@ -15,15 +15,20 @@ func _on_visibility_changed():
 	if canvas == null:
 		return
 	var sembunyi = self.visible
-	for nama in ["PlayerHpHud", "CheatMode", "ButangThreat", "MarginContainer"]:
-		var nod = canvas.get_node_or_null(nama)
-		if nod != null:
+	for nod in canvas.get_children():
+		if nod == self:
+			continue
+		if nod is CanvasItem:
 			nod.visible = not sembunyi
 	var root = get_tree().current_scene
 	if root != null:
 		var ikon = root.get_node_or_null("IkonTembak")
 		if ikon != null:
 			ikon.visible = not sembunyi
+		# MapOverlay (peta) kalau wujud
+		var peta = root.get("peta")
+		if peta != null and peta is CanvasItem:
+			peta.visible = not sembunyi
 
 	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 	_panel = skrip_panel.new()

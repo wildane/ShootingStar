@@ -1111,22 +1111,22 @@ func _bina_ui_pemain() -> void:
 	var label_nama_karakter := Label.new()
 	label_nama_karakter.name = "NamaKarakter"
 	label_nama_karakter.text = "Player"
-	label_nama_karakter.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label_nama_karakter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header_atas.add_child(label_nama_karakter)
 
 	var baris_header := HBoxContainer.new()
 	baris_header.name = "HeaderBaseState"
 	baris_header.add_theme_constant_override("separation", 6)
-	baris_header.custom_minimum_size = Vector2(0.0, 64.0)
+	baris_header.custom_minimum_size = Vector2(0.0, 120.0)
 	header_atas.add_child(baris_header)
 
 	var ikon_base := TextureRect.new()
 	ikon_base.name = "BaseState"
-	ikon_base.texture = load("res://scene/astro/Image_829.png")
+	ikon_base.texture = _tekstr_base_state()
 	ikon_base.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ikon_base.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	baris_header.add_child(ikon_base)
 
 	var ruang_kosong := Control.new()
@@ -1159,11 +1159,22 @@ func _bina_ui_pemain() -> void:
 	scroll_beg.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	susun.add_child(scroll_beg)
 
+	var wadah_beg := VBoxContainer.new()
+	wadah_beg.name = "WadahBeg"
+	wadah_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wadah_beg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_beg.add_child(wadah_beg)
+
+	var spacer_beg := Control.new()
+	spacer_beg.name = "SpacerBeg"
+	spacer_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wadah_beg.add_child(spacer_beg)
+
 	var tengah_beg := HBoxContainer.new()
 	tengah_beg.name = "CenterBeg"
 	tengah_beg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tengah_beg.alignment = BoxContainer.ALIGNMENT_CENTER
-	scroll_beg.add_child(tengah_beg)
+	wadah_beg.add_child(tengah_beg)
 
 	grid_beg = _cipta_grid("GridBeg")
 	tengah_beg.add_child(grid_beg)
@@ -1255,3 +1266,13 @@ func _bina_ui_pemain() -> void:
 	butang_tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	butang_tutup.pressed.connect(_on_tutup)
 	baris_butang.add_child(butang_tutup)
+
+func _tekstr_base_state() -> Texture2D:
+	var sumber := load("res://scene/astro/Image_829.png") as Texture2D
+	if sumber == null:
+		return null
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sumber
+	var lebar := int(sumber.get_width() * 0.5)
+	atlas.region = Rect2(0, 0, lebar, sumber.get_height())
+	return atlas
