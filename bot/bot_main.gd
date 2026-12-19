@@ -118,8 +118,8 @@ var _guard_sekat: Dictionary = {}
 var _guard_paksa_pulih := false
 ## Pemboleh ubah anti-loop kemajuan bersih (generik).
 var _guard_pos_awal := Vector2.ZERO
-## Modul storage dimatikan sementara untuk ujian (fail modul kekal).
-var _storage_aktif := false
+## Modul storage aktif (diaktifkan semula untuk ujian modul storage).
+var _storage_aktif := true
 var _guard_pos_sebelum := Vector2.ZERO
 var _guard_jarak_laluan := 0.0
 var _guard_masa_tetingkap := 0
