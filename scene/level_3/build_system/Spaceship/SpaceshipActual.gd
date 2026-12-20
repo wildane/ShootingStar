@@ -1261,9 +1261,8 @@ func _selesai_scrap() -> void:
 		var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
 		if _Beg != null:
 			var _ibu: Node = get_tree().current_scene if get_tree().current_scene != null else get_parent()
-			var _pos_beg: Vector2 = _Beg.pos_drop_selamat(_ibu, global_position,
-				_Beg.jejari_kapal(self), self)
-			_Beg.spawn(_ibu, _pos_beg, simpanan.duplicate(true))
+			# Beg kapal musnah mesti di coordinate tepat lokasi kapal.
+			_Beg.spawn(_ibu, global_position, simpanan.duplicate(true))
 		simpanan.clear()
 	BahanBinaan.pulangkan_senarai(self, senarai, global_position + Vector2(0.0, -10.0))
 	queue_free()

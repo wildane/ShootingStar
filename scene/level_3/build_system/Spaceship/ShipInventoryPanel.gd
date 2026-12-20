@@ -1028,11 +1028,23 @@ func _turun_semua() -> void:
 			_ambil(e)
 	Sfx.mainkan("klik", -8.0)
 
+func _pemain_untuk_drop() -> Node2D:
+	if not is_inside_tree():
+		return null
+	var pertama: Node2D = null
+	for nod in get_tree().get_nodes_in_group("Player"):
+		if nod == null or not is_instance_valid(nod) or not (nod is Node2D) or nod.is_queued_for_deletion():
+			continue
+		if bool(nod.get_meta("local", false)) or not NetworkManager.aktif:
+			return nod as Node2D
+		if pertama == null:
+			pertama = nod as Node2D
+	return pertama
+
 func _posisi_pemain_untuk_drop() -> Vector2:
-	if is_inside_tree():
-		var pemain = get_tree().get_first_node_in_group("Player")
-		if pemain is Node2D:
-			return (pemain as Node2D).global_position
+	var pemain := _pemain_untuk_drop()
+	if pemain != null:
+		return pemain.global_position
 	if kapal != null and is_instance_valid(kapal):
 		return kapal.global_position
 	return global_position
@@ -1063,13 +1075,18 @@ func _drop_item(semua: bool) -> void:
 	if id.is_empty() or ada <= 0:
 		return
 	var jumlah: int = ada if semua else 1
-	if _kapal_mp():
-		NetworkManager.send({
-			"type": "inventori_drop",
-			"sumber": "kapal" if _dari_kapal_keterangan else "pemain",
-			"kapal": int(kapal.get_meta("id_server", 0)),
+	# MP: semua drop (termasuk Player Inventory yang tiada kapal) diurus server.
+	var mp_klien: bool = NetworkManager.aktif and not NetworkManager.mod_server \
+		and (mod_sumber == "pemain" or _kapal_mp())
+	if mp_klien:
+		var sumber_mp := "kapal" if _dari_kapal_keterangan and _kapal_mp() else "pemain"
+		var mesej := {
+			"type": "inventori_drop", "sumber": sumber_mp,
 			"id": id, "jumlah": -1 if semua else 1,
-		})
+		}
+		if sumber_mp == "kapal":
+			mesej["kapal"] = int(kapal.get_meta("id_server", 0))
+		NetworkManager.send(mesej)
 		Sfx.mainkan("klik", -8.0)
 		return
 	var salinan := {
@@ -1097,9 +1114,13 @@ func _drop_item(semua: bool) -> void:
 	var pos_beg: Vector2 = _posisi_pemain_untuk_drop()
 	if _dari_kapal_keterangan and kapal != null and is_instance_valid(kapal):
 		# Drop manual dari inventori kapal: beg keluar di tepi luar badan
-		# kapal, guna helper selamat yang sama seperti kapal rosak/scrap.
+		# kapal, guna helper selamat yang sama.
 		pos_beg = BegBarang.pos_drop_selamat(ibu_beg, kapal.global_position,
 			BegBarang.jejari_kapal(kapal), kapal)
+	else:
+		# Drop dari beg pemain: cari tempat kosong terdekat di tepi pemain.
+		var pemain_drop := _pemain_untuk_drop()
+		pos_beg = BegBarang.pos_drop_selamat(ibu_beg, pos_beg, 6.0, pemain_drop, pos_beg)
 	BegBarang.spawn_atau_gabung(ibu_beg, pos_beg, [salinan])
 	Sfx.mainkan("klik", -8.0)
 	segarkan()

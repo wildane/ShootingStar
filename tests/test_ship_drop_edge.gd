@@ -172,7 +172,7 @@ func _uji_sp() -> void:
 	lombong.queue_free()
 	await get_tree().process_frame
 
-	# --- Kapal rosak discrap: beg masih di tepi kapal ---
+	# --- Kapal rosak discrap: beg tepat di coordinate kapal musnah ---
 	pemain.global_position = Vector2(1580.0, 1000.0)
 	var rosak = SMALL_SCENE.instantiate()
 	add_child(rosak)
@@ -190,10 +190,9 @@ func _uji_sp() -> void:
 	beg = bags[0] if bags.size() > 0 else null
 	pos_beg = (beg as Node2D).global_position if beg != null else Vector2.ZERO
 	var jarak_rosak := pos_beg.distance_to(Vector2(1600.0, 1000.0))
-	_semak(beg != null and jarak_rosak >= JEJARI_LALAI + JARAK_MIN - 0.05 \
-		and pos_beg.x > 1600.0 and pos_beg.distance_to(pemain.global_position) >= 18.0 - 0.05 \
+	_semak(beg != null and jarak_rosak <= 0.01 \
 		and int(beg.call("bilangan_simpanan", "item_0009")) == 2,
-		"SP7: kapal rosak discrap -> beg masih di tepi kapal, bukan bawah pusat (jarak %.1f)" % jarak_rosak)
+		"SP7: kapal rosak discrap -> beg tepat di coordinate kapal musnah (jarak %.2f)" % jarak_rosak)
 	if beg != null:
 		beg.queue_free()
 	pemain.queue_free()
@@ -385,11 +384,11 @@ func _uji_mp() -> void:
 			break
 	var pos3 := _pos_beg(b3)
 	var jarak3 := pos3.distance_to(Vector2(500.0, 250.0))
-	_semak(scrap_ok and not b3.is_empty() \
-		and jarak3 >= JEJARI_LALAI + JARAK_MIN - 0.05 and jarak3 > JEJARI_LALAI + 8.0,
-		"MP10: kapal rosak discrap -> beg server masih di tepi kapal (jarak %.1f, min %.1f)" % [jarak3, JEJARI_LALAI + JARAK_MIN])
-	_semak(pos3.x > 500.0 and pos3.distance_to(Vector2(473.0, 250.0)) >= 18.0 - 0.05,
-		"MP11: beg kapal rosak di sisi jauh pemain dan tidak bertindih pemain (pos %.1f,%.1f)" % [pos3.x, pos3.y])
+	_semak(scrap_ok and not b3.is_empty() and jarak3 <= 0.01,
+		"MP10: kapal rosak discrap -> beg tepat di coordinate kapal musnah (jarak %.2f)" % jarak3)
+	_semak(not b3.is_empty() and pos3.distance_to(Vector2(500.0, 250.0)) <= 0.01 \
+		and _jumlah(b3.get("simpanan", []), "item_0009") == 1,
+		"MP11: beg kapal musnah tepat di (500,250) dengan kandungan dikekalkan (pos %.1f,%.1f)" % [pos3.x, pos3.y])
 
 func _jalan() -> void:
 	if MODE == "mp":

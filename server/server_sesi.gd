@@ -879,6 +879,9 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		state["simpanan"] = simpanan
 		_simpan_storage()
 		_hantar_storage_state(pos_st)
+		# Drop dari inventory Storage: tempat kosong terdekat di tepi storage.
+		var pos_st_rasmi := Vector2(float(state.get("x", pos_st.x)), float(state.get("y", pos_st.y)))
+		pos_beg = _pos_drop_beg_selamat(pos_st_rasmi, 16.0, [], pos_pemain)
 	elif sumber == "pemain":
 		var senarai: Array = _konteks_inventori_email(email)
 		var indeks2 := -1
@@ -908,6 +911,8 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		_inventori_kotor = true
 		_simpan_inventori()
 		_hantar_inventori(id)
+		# Drop dari Player Inventory: tempat kosong terdekat di tepi pemain.
+		pos_beg = _pos_drop_beg_selamat(pos_pemain, 6.0, [], pos_pemain)
 	else:
 		return
 	salinan["kuantiti"] = ambil

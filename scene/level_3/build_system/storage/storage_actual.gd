@@ -980,11 +980,23 @@ func _turun_semua() -> void:
 		if not id.is_empty():
 			_ambil(id)
 
+func _pemain_untuk_drop() -> Node2D:
+	if not is_inside_tree():
+		return null
+	var pertama: Node2D = null
+	for nod in get_tree().get_nodes_in_group("Player"):
+		if nod == null or not is_instance_valid(nod) or not (nod is Node2D) or nod.is_queued_for_deletion():
+			continue
+		if bool(nod.get_meta("local", false)) or not NetworkManager.aktif:
+			return nod as Node2D
+		if pertama == null:
+			pertama = nod as Node2D
+	return pertama
+
 func _posisi_pemain_untuk_drop() -> Vector2:
-	if is_inside_tree():
-		var pemain = get_tree().get_first_node_in_group("Player")
-		if pemain is Node2D:
-			return (pemain as Node2D).global_position
+	var pemain := _pemain_untuk_drop()
+	if pemain != null:
+		return pemain.global_position
 	return global_position
 
 func _ibu_beg_untuk_drop() -> Node:
@@ -1045,7 +1057,17 @@ func _drop_item(semua: bool) -> void:
 			return
 		salinan["kuantiti"] = jumlah
 	_dalam_pindah = false
-	BegBarang.spawn_atau_gabung(_ibu_beg_untuk_drop(), _posisi_pemain_untuk_drop(), [salinan])
+	var ibu_beg: Node = _ibu_beg_untuk_drop()
+	var pos_pemain: Vector2 = _posisi_pemain_untuk_drop()
+	var pos_beg: Vector2 = pos_pemain
+	if _dari_simpanan_keterangan:
+		# Drop dari storage: cari tempat kosong terdekat di tepi storage,
+		# tidak bertindih perabot storage atau binaan lain.
+		pos_beg = BegBarang.pos_drop_selamat(ibu_beg, global_position, 16.0, null, pos_pemain)
+	else:
+		var pemain_drop := _pemain_untuk_drop()
+		pos_beg = BegBarang.pos_drop_selamat(ibu_beg, pos_pemain, 6.0, pemain_drop, pos_pemain)
+	BegBarang.spawn_atau_gabung(ibu_beg, pos_beg, [salinan])
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 

@@ -351,8 +351,8 @@ func play_player_death_sequence() -> void:
 				if inv.has_method("kemas_kini_selepas_batch"):
 					inv.kemas_kini_selepas_batch()
 				var ibu: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()
-				var pos_beg: Vector2 = _Beg.pos_drop_selamat(ibu, player.global_position, 6.0, player)
-				_Beg.spawn(ibu, pos_beg, barang_jatuh)
+				# Beg pemain mati mesti di coordinate tepat lokasi mati.
+				_Beg.spawn(ibu, player.global_position, barang_jatuh)
 
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()

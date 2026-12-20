@@ -12,6 +12,7 @@ signal simpanan_dikemaskini
 const TEKSTUR_BEG := preload("res://ikon/bag_kapsul/bag_kapsul_atas_v2_256.png")
 const GLOW_SHADER := preload("res://scene/level_3/build_system/beg/glow_outline.gdshader")
 const IKON_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
+const LETAK_BEG := preload("res://scene/level_3/build_system/beg/LetakBeg.gd")
 const PanelInventori := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
 ## Semua beg despawn 10 minit selepas muncul. Barang yang belum diambil hilang.
@@ -590,45 +591,52 @@ static func jejari_kapal(kapal: Node) -> float:
 	return JEJARI_KAPAL_LALAI
 
 ## Posisi beg yang tidak bertindih dengan kapal, pemain, musuh, beg lain
-## atau objek pejal. `jejari_badan` = jejari objek asal (kapal/pemain).
-## Beg diletak di sisi bertentangan dengan pemain terdekat, kemudian dicuba
-## beberapa sudut dan jarak lain sehingga ada ruang kosong.
+## atau objek pejal (perabot, dinding, pintu, mesin, batu, pelan bina).
+## `jejari_badan` = jejari objek asal (kapal/pemain/storage).
+## Calon dicari pada radius terdekat dahulu, kemudian radius bertambah
+## tingkat demi tingkat sehingga jumpa ruang kosong. Jika tiada langsung,
+## `cadangan` (lalai: pos_asal) digunakan sebagai pilihan terakhir.
 static func pos_drop_selamat(ibu: Node, pos_asal: Vector2, jejari_badan: float = 6.0,
-		kecuali: Node = null) -> Vector2:
+		kecuali: Node = null, cadangan: Vector2 = Vector2.INF) -> Vector2:
 	var pokok: SceneTree = null
 	if ibu != null and is_instance_valid(ibu) and ibu.is_inside_tree():
 		pokok = ibu.get_tree()
-	var arah := Vector2.RIGHT
+	var posisi_pemain: Array = []
 	if pokok != null:
-		var jarak_pemain := INF
 		for p in pokok.get_nodes_in_group("Player"):
-			if p == null or p == kecuali or not is_instance_valid(p) or not (p is Node2D):
+			if p == null or p == kecuali or not is_instance_valid(p) or not (p is Node2D) or p.is_queued_for_deletion():
 				continue
-			var j: float = (p as Node2D).global_position.distance_to(pos_asal)
-			if j > 0.01 and j < jarak_pemain:
-				jarak_pemain = j
-				arah = pos_asal - (p as Node2D).global_position
-	if arah.length() <= 0.01:
-		arah = Vector2.RIGHT
-	arah = arah.normalized()
+			posisi_pemain.append((p as Node2D).global_position)
+	var arah: Vector2 = LETAK_BEG.arah_utamaan(pos_asal, posisi_pemain)
 	var ruang: PhysicsDirectSpaceState2D = null
 	var kecuali_rid: Array[RID] = []
+	var dunia: World2D = null
 	if ibu != null and is_instance_valid(ibu) and ibu is CanvasItem and (ibu as CanvasItem).is_inside_tree():
-		var dunia := (ibu as CanvasItem).get_world_2d()
-		if dunia != null:
-			ruang = dunia.direct_space_state
+		dunia = (ibu as CanvasItem).get_world_2d()
+	elif pokok != null and pokok.current_scene is CanvasItem:
+		dunia = (pokok.current_scene as CanvasItem).get_world_2d()
+	if dunia != null:
+		ruang = dunia.direct_space_state
 	if kecuali != null and is_instance_valid(kecuali) and kecuali is CollisionObject2D:
 		kecuali_rid.append((kecuali as CollisionObject2D).get_rid())
-	var jarak: float = maxf(jejari_badan, 6.0) + JARAK_DROP_MIN
-	for tambahan in [0.0, 16.0]:
-		for darjah in [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]:
-			var calon: Vector2 = pos_asal + arah.rotated(deg_to_rad(float(darjah))) * (jarak + float(tambahan))
-			if _pos_drop_bebas(pokok, calon, kecuali, ruang, kecuali_rid):
-				return calon
-	return pos_asal + arah * jarak
+	var q: PhysicsShapeQueryParameters2D = null
+	if ruang != null:
+		var bentuk := CircleShape2D.new()
+		bentuk.radius = LETAK_BEG.JEJARI_BEG
+		q = PhysicsShapeQueryParameters2D.new()
+		q.shape = bentuk
+		q.collision_mask = 1 | 2 | 8 | 16 | 128
+		q.collide_with_bodies = true
+		q.collide_with_areas = false
+		q.exclude = kecuali_rid
+	var titik_cadangan: Vector2 = pos_asal if cadangan == Vector2.INF else cadangan
+	return LETAK_BEG.cari(pos_asal, jejari_badan, arah,
+		func(calon: Vector2) -> bool:
+			return _pos_drop_bebas(pokok, calon, kecuali, ruang, q),
+		titik_cadangan)
 
 static func _pos_drop_bebas(pokok: SceneTree, calon: Vector2, kecuali: Node,
-		ruang: PhysicsDirectSpaceState2D, kecuali_rid: Array[RID]) -> bool:
+		ruang: PhysicsDirectSpaceState2D, q: PhysicsShapeQueryParameters2D) -> bool:
 	if pokok != null:
 		for p in pokok.get_nodes_in_group("Player"):
 			if p == null or p == kecuali or not is_instance_valid(p) or not (p is Node2D) or p.is_queued_for_deletion():
@@ -651,14 +659,9 @@ static func _pos_drop_bebas(pokok: SceneTree, calon: Vector2, kecuali: Node,
 				continue
 			if (b as Node2D).global_position.distance_to(calon) < JARAK_ELAK_BEG:
 				return false
-	if ruang != null:
-		var q := PhysicsPointQueryParameters2D.new()
-		q.position = calon
-		q.collision_mask = 1 | 2 | 128
-		q.collide_with_bodies = true
-		q.collide_with_areas = false
-		q.exclude = kecuali_rid
-		if not ruang.intersect_point(q, 1).is_empty():
+	if ruang != null and q != null:
+		q.transform = Transform2D(0.0, calon)
+		if not ruang.intersect_shape(q, 1).is_empty():
 			return false
 	return true
 
