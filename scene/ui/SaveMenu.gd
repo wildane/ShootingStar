@@ -166,7 +166,7 @@ func _bina_ui() -> void:
 	_bina_dialog()
 	_bina_hub(panel)
 
-# Menu kecil dalam game: SAVE, LOAD, NEW GAME dan Resume.
+# Menu kecil dalam game: SAVE, LOAD, NEW GAME, Resume dan Main Menu.
 func _bina_hub(panel: Control) -> void:
 	_hub = VBoxContainer.new()
 	_hub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -174,7 +174,7 @@ func _bina_hub(panel: Control) -> void:
 	_hub.offset_top = 48.0
 	_hub.offset_right = -48.0
 	_hub.offset_bottom = -48.0
-	_hub.add_theme_constant_override("separation", 10)
+	_hub.add_theme_constant_override("separation", 6)
 	_hub.alignment = BoxContainer.ALIGNMENT_CENTER
 	_hub.theme = _bina_tema()
 	_hub.visible = false
@@ -200,11 +200,12 @@ func _bina_hub(panel: Control) -> void:
 		_hub.add_child(_butang_hub("Reset Tutorial", _tanya_reset))
 		_hub.add_child(_butang_hub("New Game", _tanya_baru))
 		_hub.add_child(_butang_hub("Resume", _tutup))
+		_hub.add_child(_butang_hub("Main Menu", _tanya_menu_utama))
 
 func _butang_hub(teks: String, sasaran: Callable = Callable()) -> Button:
 	var butang := Button.new()
 	butang.text = teks
-	butang.custom_minimum_size = Vector2(0, 32)
+	butang.custom_minimum_size = Vector2(0, 29)
 	butang.add_theme_font_size_override("font_size", 10)
 	if sasaran.is_valid():
 		butang.pressed.connect(sasaran)
@@ -483,6 +484,16 @@ func _tanya_baru() -> void:
 	_input_nama.visible = false
 	_papar_dialog()
 
+func _tanya_menu_utama() -> void:
+	_dialog_tindakan = "menu_utama"
+	_id_sasaran = ""
+	_dialog_tajuk.text = "MAIN MENU"
+	_dialog_mesej.text = "Any unsaved progress will not be saved. Continue?"
+	_butang_ya.text = "Yes"
+	_butang_tidak.visible = true
+	_input_nama.visible = false
+	_papar_dialog()
+
 # Tutorial disimpan sebagai status global (user://tutorial.json), jadi butang
 # ini memadamkannya supaya tutorial bermula dari langkah pertama lagi.
 # Simpanan slot tidak disentuh.
@@ -522,6 +533,10 @@ func _dialog_ya() -> void:
 	# Dialog mesej berjaya: butang OK sudah memadai.
 	if tindakan == "berjaya":
 		_dialog_tindakan = ""
+		return
+
+	if tindakan == "menu_utama":
+		_ke_menu_utama()
 		return
 
 	if tindakan == "baru":
