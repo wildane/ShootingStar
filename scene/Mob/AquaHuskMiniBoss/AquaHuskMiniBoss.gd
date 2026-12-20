@@ -72,6 +72,10 @@ var masa_hilang_pandangan: float = 0.0
 var skala_asas: Vector2 = Vector2.ONE
 
 func _ready() -> void:
+	# Klien multiplayer: boss diurus oleh server, bukan instance tempatan.
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		queue_free()
+		return
 	_masuk_group_musuh(true)
 
 	if sprite:
