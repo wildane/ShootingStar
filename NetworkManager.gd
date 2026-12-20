@@ -30,6 +30,8 @@ signal drone_state_update(data)
 const JENIS_SNAPSHOT := ["world", "dunia", "musuh", "kapal", "beg", "smelter", "power", "grid"]
 var _snapshot_terakhir_seq: Dictionary = {}
 var _snapshot_terkini: Dictionary = {}
+## Buffer untuk cantum semula snapshot yang dihantar berkeping.
+var _snap_chunk_buf: Dictionary = {}
 ## Kiraan untuk ujian/diagnostik: snapshot dibuang (lama) dan diterapkan.
 var snapshot_dibuang := 0
 var snapshot_diterapkan := 0
@@ -413,6 +415,52 @@ func _masuk_snapshot(data: Dictionary) -> bool:
 	_snapshot_terkini[jenis] = data
 	return true
 
+## Cantum semula snapshot yang dihantar berkeping. Hanya dipakai bila semua
+## kepingan diterima; snapshot lama (seq <= seq terakhir) dibuang.
+func _terima_snap_chunk(data: Dictionary) -> void:
+	var jenis := str(data.get("snap", ""))
+	if jenis == "" or not JENIS_SNAPSHOT.has(jenis):
+		return
+	var seq := int(data.get("seq", -1))
+	var seq_lama := int(_snapshot_terakhir_seq.get(jenis, -1))
+	if seq >= 0 and seq <= seq_lama:
+		snapshot_dibuang += 1
+		return
+	var total := int(data.get("n", 0))
+	var idx := int(data.get("i", 0))
+	if total <= 0 or idx < 0 or idx >= total:
+		return
+	# Buang buffer lama untuk jenis ini (seq lebih kecil).
+	for k in _snap_chunk_buf.keys():
+		var b: Dictionary = _snap_chunk_buf[k]
+		if str(b.get("jenis", "")) == jenis and int(b.get("seq", -1)) < seq:
+			_snap_chunk_buf.erase(k)
+	var key := "%s|%d" % [jenis, seq]
+	if not _snap_chunk_buf.has(key):
+		_snap_chunk_buf[key] = {"jenis": jenis, "seq": seq, "total": total, "parts": [], "diterima": 0}
+		for _i in range(total):
+			(_snap_chunk_buf[key]["parts"] as Array).append(null)
+	var buf: Dictionary = _snap_chunk_buf[key]
+	if int(buf.get("total", 0)) != total:
+		return
+	var parts: Array = buf["parts"]
+	if parts[idx] == null:
+		parts[idx] = str(data.get("d", ""))
+		buf["diterima"] = int(buf.get("diterima", 0)) + 1
+	if int(buf.get("diterima", 0)) < total:
+		return
+	var teks := ""
+	for p in parts:
+		teks += str(p)
+	var parsed = JSON.parse_string(teks)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_snap_chunk_buf.erase(key)
+		return
+	if seq >= 0:
+		_snapshot_terakhir_seq[jenis] = seq
+	_snapshot_terkini[jenis] = parsed
+	_snap_chunk_buf.erase(key)
+
 ## Terapkan snapshot terkini yang dikumpul dalam bingkai ini (satu per jenis).
 func _sedut_snapshot_klien() -> void:
 	if _snapshot_terkini.is_empty():
@@ -600,6 +648,9 @@ func _process(_delta):
 			_bait_interval += msg.to_utf8_buffer().size()
 			var data = JSON.parse_string(msg)
 			if typeof(data) != TYPE_DICTIONARY:
+				continue
+			if str(data.get("type", "")) == "snap_chunk":
+				_terima_snap_chunk(data)
 				continue
 			if _masuk_snapshot(data):
 				continue

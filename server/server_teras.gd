@@ -68,6 +68,11 @@ const SNAPSHOT_TIMBUNAN_WS_MAKS := 65536
 ## Jarak culling snapshot di server: objek lebih jauh daripada radius ini
 ## ditapis daripada snapshot berkala (join/rejoin tetap penuh).
 const CULL_JARAK_SNAPSHOT := 1200.0
+## Saiz kepingan snapshot (bait UTF-8). Di bawah MTU ENet (~1392) supaya
+## tidak pecah di lapisan bawah dan tidak cetus amaran/packet loss.
+const SNAPSHOT_KEPING_BAIT := 1100
+## Had bilangan kepingan dihantar per klien setiap sedutan (elak burst).
+const SNAPSHOT_KEPING_SEDUTAN_MAKS := 4
 
 var _tcp := TCPServer.new()
 var _enet: ENetMultiplayerPeer = null
@@ -150,13 +155,27 @@ func _snap_berikut(data: Dictionary) -> Dictionary:
 
 ## Simpan satu snapshot pending terbaru untuk satu klien. Snapshot jenis sama
 ## yang belum dihantar diganti, jadi hanya yang terbaru dihantar.
-func _simpan_snapshot(id: int, jenis: String, teks: String, bait: PackedByteArray) -> void:
+## Snapshot besar dipecah kepada kepingan kecil untuk elak MTU/fragmentasi.
+func _simpan_snapshot(id: int, jenis: String, teks: String, bait: PackedByteArray, seq: int = -1) -> void:
 	if not _snap_pending.has(id):
 		_snap_pending[id] = {}
 	var p: Dictionary = _snap_pending[id]
 	if p.has(jenis):
 		_snap_diganti += 1
-	p[jenis] = {"teks": teks, "bait": bait}
+	if bait.size() <= SNAPSHOT_KEPING_BAIT:
+		p[jenis] = {"teks": teks, "bait": bait, "seq": seq, "keping": false}
+		return
+	var keping: Array = []
+	var mula := 0
+	while mula < teks.length():
+		var ambil := mini(SNAPSHOT_KEPING_BAIT, teks.length() - mula)
+		var potong := teks.substr(mula, ambil)
+		while potong.to_utf8_buffer().size() > SNAPSHOT_KEPING_BAIT and ambil > 1:
+			ambil = int(ambil * 0.8) if ambil > 16 else ambil - 1
+			potong = teks.substr(mula, ambil)
+		keping.append(potong)
+		mula += ambil
+	p[jenis] = {"keping": true, "seq": seq, "jenis": jenis, "bahagian": keping, "indeks": 0, "jumlah": keping.size()}
 
 ## Hantar snapshot state ke semua klien siap (disimpan pending dahulu).
 ## Tapis ikut jarak pemain klien supaya data jauh tidak dihantar 20 Hz.
@@ -171,7 +190,7 @@ func _hantar_snapshot_semua(data: Dictionary) -> void:
 		var salinan := _tapis_snapshot_jarak(d, pos, penuh)
 		var teks := JSON.stringify(salinan)
 		var bait := teks.to_utf8_buffer()
-		_simpan_snapshot(int(id), jenis, teks, bait)
+		_simpan_snapshot(int(id), jenis, teks, bait, int(d.get("seq", -1)))
 
 ## Hantar snapshot state kepada satu klien (pending latest-wins).
 ## penuh=true (join/rejoin) hantar semua objek tanpa tapis jarak.
@@ -183,7 +202,7 @@ func _hantar_snapshot_kepada(id: int, data: Dictionary, penuh: bool = false) -> 
 	var tapis_penuh := penuh or not bool(_klien[id].get("pos_dihantar", false))
 	var salinan := _tapis_snapshot_jarak(d, pos, tapis_penuh)
 	var teks := JSON.stringify(salinan)
-	_simpan_snapshot(id, str(data.get("type", "")), teks, teks.to_utf8_buffer())
+	_simpan_snapshot(id, str(data.get("type", "")), teks, teks.to_utf8_buffer(), int(d.get("seq", -1)))
 
 ## Hantar satu snapshot melalui pengangkutan pantas: ENet channel 1
 ## unreliable (unsequenced), WS teks biasa (dibuang snapshot lama di klien).
@@ -277,17 +296,43 @@ func _sedut_snapshot() -> void:
 			continue
 		var jumlah_bait := 0
 		for jenis in p.keys():
-			jumlah_bait += (p[jenis]["bait"] as PackedByteArray).size()
+			var e0: Dictionary = p[jenis]
+			if bool(e0.get("keping", false)):
+				# anggaran saiz baki kepingan
+				var baki_k := maxi(0, (e0.get("bahagian", []) as Array).size() - int(e0.get("indeks", 0)))
+				jumlah_bait += baki_k * SNAPSHOT_KEPING_BAIT
+			else:
+				jumlah_bait += (e0.get("bait", PackedByteArray()) as PackedByteArray).size()
 		var kadar := SNAPSHOT_KADAR_BESAR_HZ if jumlah_bait > SNAPSHOT_SAIZ_BESAR else SNAPSHOT_KADAR_HZ
 		var selang_ms := int(1000.0 / kadar)
 		if kini - int(_snap_masa_akhir.get(id, -999999)) < selang_ms:
 			continue
 		_snap_masa_akhir[id] = kini
-		for jenis in p.keys():
+		var dihantar_giliran := 0
+		for jenis in p.keys().duplicate():
+			if dihantar_giliran >= SNAPSHOT_KEPING_SEDUTAN_MAKS:
+				break
 			var e: Dictionary = p[jenis]
-			_hantar_snapshot_mentah(int(id), str(e["teks"]), e["bait"])
+			if bool(e.get("keping", false)):
+				var bahagian: Array = e.get("bahagian", [])
+				var idx := int(e.get("indeks", 0))
+				var total := int(e.get("jumlah", bahagian.size()))
+				var seq := int(e.get("seq", -1))
+				while idx < bahagian.size() and dihantar_giliran < SNAPSHOT_KEPING_SEDUTAN_MAKS:
+					var msg := {"type": "snap_chunk", "snap": str(jenis), "seq": seq, "i": idx, "n": total, "d": str(bahagian[idx])}
+					_hantar(int(id), msg)
+					idx += 1
+					dihantar_giliran += 1
+				e["indeks"] = idx
+				if idx >= bahagian.size():
+					p.erase(jenis)
+					_snap_dihantar += 1
+				continue
+			_hantar_snapshot_mentah(int(id), str(e.get("teks", "")), e.get("bait", PackedByteArray()) as PackedByteArray)
 			_snap_dihantar += 1
-		p.clear()
+			dihantar_giliran += 1
+			p.erase(jenis)
+		# p mungkin masih ada kepingan baki; kekal untuk sedutan seterusnya.
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:
