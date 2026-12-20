@@ -9,6 +9,13 @@ const FAIL_BEG := "user://beg_server.json"
 const JARAK_BEG := 120.0
 const MASA_DESPAWN_BEG := 600.0
 const JARAK_BEG_TICK := 0.0
+## Jarak selamat beg daripada badan objek dan entiti lain (sama SP).
+const JARAK_DROP_BEG_MIN := 14.0
+const JARAK_DROP_BEG_PEMAIN := 18.0
+const JARAK_DROP_BEG_MOB := 20.0
+const JARAK_DROP_BEG_BEG := 18.0
+const JARAK_DROP_BEG_KAPAL := 10.0
+const JEJARI_KAPAL_BEG := 16.0
 
 var _beg: Dictionary = {} # str(id) -> {id, x, y, baki, simpanan}
 var _beg_id_seterusnya := 1
@@ -181,6 +188,71 @@ func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> in
 		return int(id_terdekat)
 	return _beg_spawn(pos, bersih)
 
+## Posisi beg yang tidak bertindih dengan kapal, pemain, musuh, beg lain atau
+## objek pejal (sama seperti BegBarang.pos_drop_selamat dalam singleplayer).
+func _pos_drop_beg_selamat(pos_asal: Vector2, jejari_badan: float = 6.0,
+		kecuali_rid: Array[RID] = []) -> Vector2:
+	var arah := Vector2.RIGHT
+	var jarak_pemain := INF
+	for cid in _klien.keys():
+		var pos_p: Vector2 = _klien[cid].get("pos", Vector2.ZERO)
+		var j := pos_p.distance_to(pos_asal)
+		if j > 0.01 and j < jarak_pemain:
+			jarak_pemain = j
+			arah = pos_asal - pos_p
+	if arah.length() <= 0.01:
+		arah = Vector2.RIGHT
+	arah = arah.normalized()
+	var jarak: float = maxf(jejari_badan, 6.0) + JARAK_DROP_BEG_MIN
+	for tambahan in [0.0, 16.0]:
+		for darjah in [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]:
+			var calon: Vector2 = pos_asal + arah.rotated(deg_to_rad(float(darjah))) * (jarak + float(tambahan))
+			if _pos_beg_bebas_server(calon, kecuali_rid):
+				return calon
+	return pos_asal + arah * jarak
+
+func _pos_beg_bebas_server(calon: Vector2, kecuali_rid: Array[RID]) -> bool:
+	for cid in _klien.keys():
+		var pos_p: Vector2 = _klien[cid].get("pos", Vector2.ZERO)
+		if pos_p.distance_to(calon) < JARAK_DROP_BEG_PEMAIN:
+			return false
+	for kid_b in _beg.keys():
+		var b: Dictionary = _beg[kid_b]
+		if Vector2(float(b.get("x", 0.0)), float(b.get("y", 0.0))).distance_to(calon) < JARAK_DROP_BEG_BEG:
+			return false
+	if _dunia == null or not is_instance_valid(_dunia):
+		return true
+	var pokok := _dunia.get_tree()
+	for s in pokok.get_nodes_in_group("Spaceship"):
+		if s == null or not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		var r: float = JEJARI_KAPAL_BEG
+		var bentuk := (s as Node).get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if bentuk != null and bentuk.shape is CircleShape2D:
+			var rr: float = (bentuk.shape as CircleShape2D).radius
+			if rr > 0.0:
+				r = rr
+		if (s as Node2D).global_position.distance_to(calon) < r + JARAK_DROP_BEG_KAPAL:
+			return false
+	for g in ["enemy", "enemy_mp", "Raider", "Lebah"]:
+		for m in pokok.get_nodes_in_group(g):
+			if m == null or not is_instance_valid(m) or not (m is Node2D) or m.is_queued_for_deletion():
+				continue
+			if (m as Node2D).global_position.distance_to(calon) < JARAK_DROP_BEG_MOB:
+				return false
+	if _dunia is Node2D:
+		var ruang: PhysicsDirectSpaceState2D = (_dunia as Node2D).get_world_2d().direct_space_state
+		if ruang != null:
+			var q := PhysicsPointQueryParameters2D.new()
+			q.position = calon
+			q.collision_mask = 1 | 2 | 128
+			q.collide_with_bodies = true
+			q.collide_with_areas = false
+			q.exclude = kecuali_rid
+			if not ruang.intersect_point(q, 1).is_empty():
+				return false
+	return true
+
 ## Buang semua barang daripada inventori pemain ke beg di posisinya (mati).
 func _beg_drop_inventori_pemain(id: int, email: String) -> int:
 	var senarai: Array = _konteks_inventori_email(email)
@@ -189,7 +261,7 @@ func _beg_drop_inventori_pemain(id: int, email: String) -> int:
 	var pos := Vector2.ZERO
 	if _klien.has(id):
 		pos = _klien[id].get("pos", Vector2.ZERO)
-	var id_beg := _beg_spawn(pos, senarai)
+	var id_beg := _beg_spawn(_pos_drop_beg_selamat(pos, 6.0), senarai)
 	_inventori_klien[email] = []
 	_inventori_kotor = true
 	_simpan_inventori()

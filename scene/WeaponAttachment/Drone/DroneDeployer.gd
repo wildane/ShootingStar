@@ -18,6 +18,7 @@ var active_index: int = -1
 var _dalam_kapal: bool = false
 
 var _opsi: HBoxContainer
+var _tween_opsi: Tween = null
 var _butang_jenis: Dictionary = {} # indeks dron -> Button
 var _kumpulan: ButtonGroup
 
@@ -118,6 +119,10 @@ func _bina_pemilih() -> void:
 	_opsi.scale.x = 0.0
 	_opsi.z_index = 100
 	_opsi.add_theme_constant_override("separation", 2)
+	# Menu dron tidak ikut HUD lain bila HUD disembunyikan/ditunjuk semula
+	# (contoh semasa keluar kapal). Tanpa ini _opsi.visible ditetapkan true
+	# walaupun menu tertutup, jadi tap pertama hanya menutup semula.
+	_opsi.set_meta("hud_urus_visible", true)
 
 	induk.add_child(_opsi)
 	_isi_butang_jenis()
@@ -170,8 +175,9 @@ func set_dalam_kapal(nilai: bool) -> void:
 		return
 	_dalam_kapal = nilai
 	_matikan_drone()
-	if nilai:
-		tutup_menu()
+	# Tutup menu pada kedua-dua arah (masuk dan keluar kapal) supaya state
+	# menu sentiasa bersih dan satu tap terus membuka pilihan dron.
+	tutup_menu()
 	_susun_tanda_aktif()
 
 
@@ -199,7 +205,10 @@ func _on_self_pressed() -> void:
 		_tunjuk_hint("Craft a drone at the Fabricator first")
 		return
 
-	if _opsi.visible:
+	# Menu benar-benar terbuka (kelihatan dan tidak terlipat) -> tekan tutup.
+	# Menu yang visible tetapi scale/alpha 0 (state kotor) dianggap tertutup
+	# supaya satu tap terus membuka pilihan dron.
+	if _opsi.visible and _opsi.scale.x > 0.001 and _opsi.modulate.a > 0.001:
 		tutup_menu()
 		return
 
@@ -213,10 +222,13 @@ func _on_self_pressed() -> void:
 	# Letak baris tepat di kanan butang ini
 	_opsi.position = global_position + Vector2(size.x + 2.0, 0.0)
 	_opsi.pivot_offset = Vector2.ZERO
+	_batal_tween_opsi()
+	_opsi.scale.x = 0.0
+	_opsi.modulate.a = 0.0
 	_opsi.visible = true
-	var tween := create_tween().set_parallel(true)
-	tween.tween_property(_opsi, "scale:x", 1.0, 0.2).set_trans(Tween.TRANS_CUBIC)
-	tween.tween_property(_opsi, "modulate:a", 1.0, 0.2)
+	_tween_opsi = create_tween().set_parallel(true)
+	_tween_opsi.tween_property(_opsi, "scale:x", 1.0, 0.2).set_trans(Tween.TRANS_CUBIC)
+	_tween_opsi.tween_property(_opsi, "modulate:a", 1.0, 0.2)
 
 
 func _tutup_menu_lain() -> void:
@@ -232,7 +244,14 @@ func _tutup_menu_lain() -> void:
 			nod.tutup_menu()
 
 
+func _batal_tween_opsi() -> void:
+	if _tween_opsi != null and _tween_opsi.is_valid():
+		_tween_opsi.kill()
+	_tween_opsi = null
+
+
 func tutup_menu() -> void:
+	_batal_tween_opsi()
 	if _opsi == null:
 		return
 	_opsi.scale.x = 0.0

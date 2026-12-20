@@ -1095,9 +1095,10 @@ func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
 	var actor := int(semasa.get("scrap_id", 0))
 	var jenis := str(semasa.get("jenis", "kapal_kecil"))
 	var pos_kapal := Vector2(float(semasa.get("x", 0.0)), float(semasa.get("y", 0.0)))
-	# Part 14: barang yang belum diambil jatuh sebagai beg di posisi kapal.
+	# Part 14: barang yang belum diambil jatuh sebagai beg di tepi kapal,
+	# tidak bertindih dengan badan kapal, pemain atau entiti lain.
 	if typeof(semasa.get("simpanan", null)) == TYPE_ARRAY and not (semasa.get("simpanan", []) as Array).is_empty():
-		_beg_spawn(pos_kapal, semasa.get("simpanan", []))
+		_beg_spawn(_pos_drop_beg_kapal(kid, pos_kapal), semasa.get("simpanan", []))
 	# Kosongkan dan buang kapal dahulu daripada state, nod dan fail. Ini
 	# menghalang scrap kedua / ganjaran berganda walaupun ada permintaan
 	# lewat atau server restart selepas ini.
@@ -1267,6 +1268,46 @@ func _kapal_tembak_peluru(k: Dictionary, musuh: Node2D, id_klien: int) -> void:
 # ----------------------------------------------------------
 # TICK KAPAL
 # ----------------------------------------------------------
+## Jejari badan kapal server (CollisionShape2D bulatan, lalai 16 px).
+func _kapal_jejari_badan(kid: int) -> float:
+	var nod = _kapal_nod.get(kid)
+	if nod != null and is_instance_valid(nod):
+		var bentuk := (nod as Node).get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if bentuk != null and bentuk.shape is CircleShape2D:
+			var r: float = (bentuk.shape as CircleShape2D).radius
+			if r > 0.0:
+				return r
+	return JEJARI_KAPAL_BEG
+
+## Posisi beg di tepi kapal: keluar dari badan kapal dan tidak bertindih
+## dengan pemain atau entiti lain. Menggunakan helper selamat yang sama
+## seperti beg pemain, dengan jejari badan kapal dan RID kapal dikecualikan.
+func _pos_drop_beg_kapal(kid: int, pos_kapal: Vector2) -> Vector2:
+	var kecuali_rid: Array[RID] = []
+	var nod = _kapal_nod.get(kid)
+	if nod != null and is_instance_valid(nod) and nod is CollisionObject2D:
+		kecuali_rid.append((nod as CollisionObject2D).get_rid())
+	var jejari := _kapal_jejari_badan(kid)
+	var arah := Vector2.RIGHT
+	# Arah utama: bertentangan dengan pemain terdekat (letak beg di sisi jauh).
+	var jarak_pemain := INF
+	for cid in _klien.keys():
+		var pos_p: Vector2 = _klien[cid].get("pos", Vector2.ZERO)
+		var j := pos_p.distance_to(pos_kapal)
+		if j > 0.01 and j < jarak_pemain:
+			jarak_pemain = j
+			arah = pos_kapal - pos_p
+	if arah.length() <= 0.01:
+		arah = Vector2.RIGHT
+	arah = arah.normalized()
+	var jarak: float = jejari + JARAK_DROP_BEG_MIN
+	for tambahan in [0.0, 16.0]:
+		for darjah in [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]:
+			var calon: Vector2 = pos_kapal + arah.rotated(deg_to_rad(float(darjah))) * (jarak + float(tambahan))
+			if _pos_beg_bebas_server(calon, kecuali_rid):
+				return calon
+	return pos_kapal + arah * jarak
+
 ## Kapal rosak yang tidak discrap/ dibaiki despawn selepas 10 minit. Barang
 ## yang belum diambil jatuh sebagai beg (beg pula despawn 10 minit kemudian).
 func _kapal_despawn_rosak(kid: int, k: Dictionary) -> void:
@@ -1276,7 +1317,7 @@ func _kapal_despawn_rosak(kid: int, k: Dictionary) -> void:
 	var jenis := str(semasa.get("jenis", "kapal_kecil"))
 	var pos_kapal := Vector2(float(semasa.get("x", 0.0)), float(semasa.get("y", 0.0)))
 	if typeof(semasa.get("simpanan", null)) == TYPE_ARRAY and not (semasa.get("simpanan", []) as Array).is_empty():
-		_beg_spawn(pos_kapal, semasa.get("simpanan", []))
+		_beg_spawn(_pos_drop_beg_kapal(kid, pos_kapal), semasa.get("simpanan", []))
 	semasa["hp"] = 0.0
 	semasa["penunggang"] = 0
 	semasa["x"] = 0.0

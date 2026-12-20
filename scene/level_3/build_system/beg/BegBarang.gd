@@ -16,6 +16,13 @@ const PanelInventori := preload("res://scene/level_3/build_system/Spaceship/Ship
 
 ## Semua beg despawn 10 minit selepas muncul. Barang yang belum diambil hilang.
 const MASA_DESPAWN: float = 600.0
+## Jarak selamat beg daripada badan objek (kapal/pemain) dan entiti lain.
+const JARAK_DROP_MIN: float = 14.0
+const JARAK_ELAK_PEMAIN: float = 18.0
+const JARAK_ELAK_MOB: float = 20.0
+const JARAK_ELAK_BEG: float = 18.0
+const JARAK_ELAK_KAPAL: float = 10.0
+const JEJARI_KAPAL_LALAI: float = 16.0
 ## Jarak pemain untuk butang inventori beg muncul (sama dengan jarak dekat kapal).
 const JARAK_DEKAT: float = 56.0
 ## Bug 002-5: jarak ikon beg betul-betul dekat dengan pemain. JARAK_GABUNG
@@ -168,6 +175,10 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 		for g in get_tree().get_nodes_in_group("BuildGrid"):
 			if is_instance_valid(g) and g.has_method("tutup_mod"):
 				g.tutup_mod()
+		# Tutup menu pilihan dron dengan cara yang betul (bukan sorok visible).
+		for d in get_tree().get_nodes_in_group("DroneDeployer"):
+			if is_instance_valid(d) and d.has_method("tutup_menu"):
+				d.tutup_menu()
 	var root = get_tree().current_scene
 	if root == null:
 		return
@@ -566,6 +577,90 @@ static func spawn_atau_gabung(ibu: Node, pos: Vector2, barang: Array,
 			terdekat.tambah_simpanan(e, int(e.get("kuantiti", 1)))
 		return terdekat
 	return spawn(ibu, pos, bersih)
+
+## Jejari badan kapal daripada CollisionShape2D bulatan (lalai 16 px).
+static func jejari_kapal(kapal: Node) -> float:
+	if kapal == null or not is_instance_valid(kapal):
+		return JEJARI_KAPAL_LALAI
+	var bentuk := kapal.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk != null and bentuk.shape is CircleShape2D:
+		var r: float = (bentuk.shape as CircleShape2D).radius
+		if r > 0.0:
+			return r
+	return JEJARI_KAPAL_LALAI
+
+## Posisi beg yang tidak bertindih dengan kapal, pemain, musuh, beg lain
+## atau objek pejal. `jejari_badan` = jejari objek asal (kapal/pemain).
+## Beg diletak di sisi bertentangan dengan pemain terdekat, kemudian dicuba
+## beberapa sudut dan jarak lain sehingga ada ruang kosong.
+static func pos_drop_selamat(ibu: Node, pos_asal: Vector2, jejari_badan: float = 6.0,
+		kecuali: Node = null) -> Vector2:
+	var pokok: SceneTree = null
+	if ibu != null and is_instance_valid(ibu) and ibu.is_inside_tree():
+		pokok = ibu.get_tree()
+	var arah := Vector2.RIGHT
+	if pokok != null:
+		var jarak_pemain := INF
+		for p in pokok.get_nodes_in_group("Player"):
+			if p == null or p == kecuali or not is_instance_valid(p) or not (p is Node2D):
+				continue
+			var j: float = (p as Node2D).global_position.distance_to(pos_asal)
+			if j > 0.01 and j < jarak_pemain:
+				jarak_pemain = j
+				arah = pos_asal - (p as Node2D).global_position
+	if arah.length() <= 0.01:
+		arah = Vector2.RIGHT
+	arah = arah.normalized()
+	var ruang: PhysicsDirectSpaceState2D = null
+	var kecuali_rid: Array[RID] = []
+	if ibu != null and is_instance_valid(ibu) and ibu is CanvasItem and (ibu as CanvasItem).is_inside_tree():
+		var dunia := (ibu as CanvasItem).get_world_2d()
+		if dunia != null:
+			ruang = dunia.direct_space_state
+	if kecuali != null and is_instance_valid(kecuali) and kecuali is CollisionObject2D:
+		kecuali_rid.append((kecuali as CollisionObject2D).get_rid())
+	var jarak: float = maxf(jejari_badan, 6.0) + JARAK_DROP_MIN
+	for tambahan in [0.0, 16.0]:
+		for darjah in [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]:
+			var calon: Vector2 = pos_asal + arah.rotated(deg_to_rad(float(darjah))) * (jarak + float(tambahan))
+			if _pos_drop_bebas(pokok, calon, kecuali, ruang, kecuali_rid):
+				return calon
+	return pos_asal + arah * jarak
+
+static func _pos_drop_bebas(pokok: SceneTree, calon: Vector2, kecuali: Node,
+		ruang: PhysicsDirectSpaceState2D, kecuali_rid: Array[RID]) -> bool:
+	if pokok != null:
+		for p in pokok.get_nodes_in_group("Player"):
+			if p == null or p == kecuali or not is_instance_valid(p) or not (p is Node2D) or p.is_queued_for_deletion():
+				continue
+			if (p as Node2D).global_position.distance_to(calon) < JARAK_ELAK_PEMAIN:
+				return false
+		for s in pokok.get_nodes_in_group("Spaceship"):
+			if s == null or s == kecuali or not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+				continue
+			if (s as Node2D).global_position.distance_to(calon) < jejari_kapal(s) + JARAK_ELAK_KAPAL:
+				return false
+		for g in ["enemy", "enemy_mp", "Raider", "Lebah"]:
+			for m in pokok.get_nodes_in_group(g):
+				if m == null or m == kecuali or not is_instance_valid(m) or not (m is Node2D) or m.is_queued_for_deletion():
+					continue
+				if (m as Node2D).global_position.distance_to(calon) < JARAK_ELAK_MOB:
+					return false
+		for b in pokok.get_nodes_in_group("BegBarang"):
+			if b == null or b == kecuali or not is_instance_valid(b) or not (b is Node2D) or b.is_queued_for_deletion():
+				continue
+			if (b as Node2D).global_position.distance_to(calon) < JARAK_ELAK_BEG:
+				return false
+	if ruang != null:
+		var q := PhysicsPointQueryParameters2D.new()
+		q.position = calon
+		q.collision_mask = 1 | 2 | 128
+		q.collide_with_bodies = true
+		q.collide_with_areas = false
+		q.exclude = kecuali_rid
+		if not ruang.intersect_point(q, 1).is_empty():
+			return false
+	return true
 
 ## Cipta beg daripada kandungan nod yang musnah. Nod boleh sediakan
 ## `senarai_drop_beg()` atau properti `simpanan` / `inventori_perabot`.

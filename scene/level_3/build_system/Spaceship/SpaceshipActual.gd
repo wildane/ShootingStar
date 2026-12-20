@@ -806,6 +806,10 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 		for g in get_tree().get_nodes_in_group("BuildGrid"):
 			if is_instance_valid(g) and g.has_method("tutup_mod"):
 				g.tutup_mod()
+		# Tutup menu pilihan dron dengan cara yang betul (bukan sorok visible).
+		for d in get_tree().get_nodes_in_group("DroneDeployer"):
+			if is_instance_valid(d) and d.has_method("tutup_menu"):
+				d.tutup_menu()
 	var root = get_tree().current_scene
 	if root == null:
 		return
@@ -1161,12 +1165,15 @@ func _selesai_scrap() -> void:
 		var salinan: Dictionary = (data as Dictionary).duplicate()
 		salinan["diperlukan"] = banyak
 		senarai.append(salinan)
-	# Part 14: barang yang belum diambil jatuh sebagai beg di posisi kapal.
+	# Part 14: barang yang belum diambil jatuh sebagai beg di tepi kapal,
+	# tidak bertindih dengan badan kapal, pemain atau entiti lain.
 	if not simpanan.is_empty():
 		var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
 		if _Beg != null:
 			var _ibu: Node = get_tree().current_scene if get_tree().current_scene != null else get_parent()
-			_Beg.spawn(_ibu, global_position, simpanan.duplicate(true))
+			var _pos_beg: Vector2 = _Beg.pos_drop_selamat(_ibu, global_position,
+				_Beg.jejari_kapal(self), self)
+			_Beg.spawn(_ibu, _pos_beg, simpanan.duplicate(true))
 		simpanan.clear()
 	BahanBinaan.pulangkan_senarai(self, senarai, global_position + Vector2(0.0, -10.0))
 	queue_free()
