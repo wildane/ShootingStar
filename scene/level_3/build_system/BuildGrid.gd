@@ -226,11 +226,13 @@ func _bina_hud() -> void:
 
 	var tema := _tema_butang()
 	_butang_rumah = _buat_butang(IKON_HUD_RUMAH, "Build", _tema_butang(0.0))
+	# toggle_mode + toggled = satu sumber kebenaran (elak auto-toggle Godot
+	# bercanggah dengan handler pressed manual).
 	_butang_rumah.toggle_mode = true
 	_butang_rumah.custom_minimum_size = Vector2(SAIZ_BUTANG, SAIZ_BUTANG)
 	_butang_rumah.size = Vector2(SAIZ_BUTANG, SAIZ_BUTANG)
 	_butang_rumah.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_butang_rumah.pressed.connect(_tukar_buka)
+	_butang_rumah.toggled.connect(_on_rumah_toggled)
 	bekas.add_child(_butang_rumah)
 
 	# Menu mengembang sebagai overlay supaya VBox tidak berubah saiz.
@@ -326,6 +328,25 @@ func _tukar_buka() -> void:
 		# tidak tap dunia meletak plan perabot dan plan tile serentak.
 		_batal_preview_perabot()
 		_set_buka(true)
+
+## Handler tunggal untuk toggle butang Home. Abaikan isyarat yang terhasil
+## daripada set_pressed_no_signal() (state sudah sepadan).
+func _on_rumah_toggled(ditekan: bool) -> void:
+	if not _siap:
+		# Paksa balik ke state asal jika ada isyarat awal.
+		if is_instance_valid(_butang_rumah):
+			_butang_rumah.set_pressed_no_signal(_buka or _mod >= 0)
+		return
+	if ditekan == _buka:
+		return
+	if ditekan:
+		if _dalam_kapal_mp():
+			_butang_rumah.set_pressed_no_signal(false)
+			return
+		_batal_preview_perabot()
+		_set_buka(true)
+	else:
+		_batal()
 
 # Batalkan preview perabot (BuildManager) yang masih aktif. BuildManager
 # dipanggil melalui /root supaya ujian headless tanpa autoload tidak gagal.
