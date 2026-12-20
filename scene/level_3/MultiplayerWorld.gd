@@ -306,19 +306,7 @@ func _dapat_label_nama(id: String) -> Label:
 	lbl_baru.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.7))
 	lbl_baru.add_theme_constant_override("shadow_offset_x", 1)
 	lbl_baru.add_theme_constant_override("shadow_offset_y", 1)
-	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.03, 0.09, 0.14, 0.72)
-	gaya.border_color = Color(0.36, 0.9, 1.0, 0.55)
-	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(2)
-	# Padding rapat supaya kotak ngam dengan teks.
-	gaya.content_margin_left = 2.0
-	gaya.content_margin_right = 2.0
-	gaya.content_margin_top = 1.0
-	gaya.content_margin_bottom = 1.0
-	lbl_baru.add_theme_stylebox_override("normal", gaya)
-	# Label ialah anak kepada node pemain (ditetapkan dalam _label_untuk)
-	# supaya transform ikut pemain setiap bingkai. Jangan top_level.
+	# Tiada kotak/latar: hanya teks. Bayang teks kekal untuk kejelasan bacaan.
 	lbl_baru.top_level = false
 	lbl_baru.z_as_relative = false
 	_label_nama[id] = lbl_baru
