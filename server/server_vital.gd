@@ -164,6 +164,14 @@ func _tick_vital(delta: float) -> void:
 			v["thirsty"] = float(status["thirsty"])
 			v["baki_lapar"] = float(status["baki_lapar"])
 			v["baki_dahaga"] = float(status["baki_dahaga"])
+			# Popup visual untuk pemain sendiri setiap tick timer (server yang
+			# tentukan tick); HP sebenar hanya ditolak bila flag damage aktif.
+			for _i in int(status.get("tik_lapar", 0)):
+				_hantar(id, {"type": "kesan", "kesan": "status_popup", "id": str(id),
+					"punca": "hunger", "teks": "HP -1 due to hunger"})
+			for _i in int(status.get("tik_dahaga", 0)):
+				_hantar(id, {"type": "kesan", "kesan": "status_popup", "id": str(id),
+					"punca": "thirsty", "teks": "HP -1 due to thirsty"})
 			var rosak: int = int(status["kerosakan"])
 			for _i in rosak:
 				if bool(v.get("mati", false)):
@@ -337,6 +345,10 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 	v["mati"] = false
 	v["cooldown_pulih"] = 0.0
 	v["baki_rehat"] = 0.0
+	v["hunger"] = 100.0
+	v["thirsty"] = 100.0
+	v["baki_lapar"] = 0.0
+	v["baki_dahaga"] = 0.0
 	if _klien.has(id):
 		_klien[id]["pos"] = POS_RESPAWN
 		_klien[id]["pos_dihantar"] = true
@@ -350,6 +362,12 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 		if has_method("_reset_sarang_jika_jauh"):
 			call("_reset_sarang_jika_jauh", id)
 	_vital_kirim_bila_berubah(id, v)
+	# Paksa hantar vital penuh (Hunger/Thirsty 100) walaupun HP sudah penuh.
+	if _klien.has(id) and bool(_klien[id].get("siap", false)):
+		_klien[id]["vital_masa"] = Time.get_ticks_msec()
+		_klien[id]["vital_tenaga"] = float(v["tenaga"])
+		_klien[id]["vital_hp"] = int(v["hp"])
+		_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
 	# Siarkan posisi respawn dan kapal tanpa penunggang kepada semua klien.
 	if has_method("_hantar_world"):
 		call("_hantar_world")

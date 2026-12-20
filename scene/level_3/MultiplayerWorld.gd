@@ -1904,6 +1904,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "kerosakan":
 		_main_kesan_kerosakan(data)
 		return
+	if jenis == "status_popup":
+		_main_kesan_status_popup(data)
+		return
 	if jenis == "kapal_kerosakan":
 		_main_kesan_kapal_kerosakan(data)
 		return
@@ -4047,6 +4050,21 @@ func _hentikan_kesan_meteorit(id_met: String) -> void:
 		if met.has_method("_kemas_kini_keretakan"):
 			met.call("_kemas_kini_keretakan")
 	_meteorit_aktif_kesan.erase(id_met)
+
+## Popup visual "HP -1 due to hunger/thirsty" daripada server untuk pemain
+## sendiri. Paparan sahaja: HP rasmi tidak diubah di sini.
+func _main_kesan_status_popup(data: Dictionary) -> void:
+	var id := str(data.get("id", ""))
+	var id_saya := str(NetworkManager.user_id)
+	if id != "" and id != id_saya:
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return
+	var teks := str(data.get("teks", ""))
+	if teks == "":
+		return
+	DropComponent.tunjuk_popup_terapung(null, teks, pemain.global_position, self)
 
 ## Kesan luka/perisai pemain daripada server (pemilik dan semua pemerhati).
 ## HP rasmi sudah dikemas kini melalui mesej vital; di sini hanya visual:

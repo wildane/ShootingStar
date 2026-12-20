@@ -47,18 +47,22 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 			bd += dt
 		else:
 			bd = 0.0
-	var rosak: int = 0
-	if DAMAGE_BILA_KOSONG:
-		while bl >= SELANG_KEROSAKAN_LAPAR:
-			bl -= SELANG_KEROSAKAN_LAPAR
-			rosak += 1
-		while bd >= SELANG_KEROSAKAN_DAHAGA:
-			bd -= SELANG_KEROSAKAN_DAHAGA
-			rosak += 1
+	# Timer tick asal dikira sentiasa: SP/MP guna bilangan tick untuk popup
+	# visual "HP -1 due to ..." walaupun flag damage dimatikan.
+	var tik_lapar: int = 0
+	var tik_dahaga: int = 0
+	while bl >= SELANG_KEROSAKAN_LAPAR:
+		bl -= SELANG_KEROSAKAN_LAPAR
+		tik_lapar += 1
+	while bd >= SELANG_KEROSAKAN_DAHAGA:
+		bd -= SELANG_KEROSAKAN_DAHAGA
+		tik_dahaga += 1
+	var rosak: int = (tik_lapar + tik_dahaga) if DAMAGE_BILA_KOSONG else 0
 	return {
 		"hunger": h, "thirsty": t,
 		"baki_lapar": bl, "baki_dahaga": bd,
 		"kerosakan": rosak,
+		"tik_lapar": tik_lapar, "tik_dahaga": tik_dahaga,
 	}
 
 func _process(delta: float) -> void:
@@ -77,12 +81,34 @@ func _langkah_tempatan(delta: float) -> int:
 	_baki_lapar = float(hasil["baki_lapar"])
 	_baki_dahaga = float(hasil["baki_dahaga"])
 	var rosak: int = int(hasil["kerosakan"])
+	var tik_lapar: int = int(hasil.get("tik_lapar", 0))
+	var tik_dahaga: int = int(hasil.get("tik_dahaga", 0))
 	if rosak > 0 and hc != null:
 		for _i in rosak:
 			if bool(hc.get("is_dead")) or int(hc.get("hp")) <= 0:
 				break
 			hc.call("take_damage", 1.0)
+	# Popup visual setiap tick timer; HP tidak ditolak bila flag false.
+	for _i in tik_lapar:
+		_papar_popup_status("HP -1 due to hunger")
+	for _i in tik_dahaga:
+		_papar_popup_status("HP -1 due to thirsty")
 	return rosak
+
+func _papar_popup_status(teks: String) -> void:
+	if not is_inside_tree():
+		return
+	var ibu := get_parent()
+	if ibu == null or not is_instance_valid(ibu) or not (ibu is Node2D):
+		return
+	DropComponent.tunjuk_popup_terapung(null, teks, (ibu as Node2D).global_position, self)
+
+## Respawn: penuhkan semula Hunger dan Thirsty (100/100) serta kosongkan timer.
+func reset_penuh() -> void:
+	hunger = max_hunger
+	thirsty = max_thirsty
+	_baki_lapar = 0.0
+	_baki_dahaga = 0.0
 
 ## Terima nilai rasmi hunger/thirsty dari server (multiplayer).
 func pakai_nilai_server(h: float, t: float) -> void:

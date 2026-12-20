@@ -103,6 +103,9 @@ func _on_respawn_pressed() -> void:
 		
 	# --- FASA GHAIB: TELEPORT KE (141, 198) & RESET DATA PLAYER ---
 	player.global_position = respawn_position
+	var status_respawn := player.get_node_or_null("StatusPemain")
+	if status_respawn != null and status_respawn.has_method("reset_penuh"):
+		status_respawn.call("reset_penuh")
 	
 	if is_instance_valid(_cached_health_component):
 		if bool(_cached_health_component.get("rangkaian")) and not NetworkManager.mod_server:

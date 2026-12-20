@@ -57,8 +57,9 @@ func _semak_langkah() -> void:
 	_semak(int(hasil["kerosakan"]) == 0,
 		"0c: tiada kerosakan walaupun hunger=0/thirsty=0 melepasi selang")
 	var paksa: Dictionary = StatusPemainRef.langkah(0.0, 0.0, 100.0, 100.0, 1.0)
-	_semak(int(paksa["kerosakan"]) == 0 and float(paksa["baki_lapar"]) > 0.0,
-		"0d: timer lumpuh tetapi damage kekal 0")
+	_semak(int(paksa["kerosakan"]) == 0 and int(paksa.get("tik_lapar", 0)) == 5
+		and int(paksa.get("tik_dahaga", 0)) == 8,
+		"0d: timer tick dikira untuk popup tetapi damage kekal 0")
 
 func _uji_sp() -> void:
 	await _semak_langkah()

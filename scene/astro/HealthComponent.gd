@@ -386,6 +386,9 @@ func play_player_death_sequence() -> void:
 		player.global_position = Vector2.ZERO
 		hp = max_hp
 		is_dead = false
+		var status_fallback := player.get_node_or_null("StatusPemain")
+		if status_fallback != null and status_fallback.has_method("reset_penuh"):
+			status_fallback.call("reset_penuh")
 		if is_instance_valid(target_sprite): target_sprite.modulate = Color.WHITE
 		player.set_physics_process(true)
 		player.set_process(true)
