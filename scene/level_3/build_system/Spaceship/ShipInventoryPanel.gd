@@ -568,9 +568,11 @@ func _gaya_slot(terpilih: bool) -> StyleBoxFlat:
 # TAP, DOUBLE TAP DAN SERET
 # ==========================================================
 func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
+	# Sama seperti storage: hanya MouseButton (sentuhan diemulasi mouse)
+	# supaya tidak ada double-trigger pada peranti sentuh.
 	var tekan: bool = (event is InputEventMouseButton
 		and event.button_index == MOUSE_BUTTON_LEFT
-		and event.pressed) or (event is InputEventScreenTouch and event.pressed)
+		and event.pressed)
 	if not tekan:
 		return
 	get_viewport().set_input_as_handled()
@@ -579,11 +581,9 @@ func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 	_seret_aktif = false
 
 func _input(event: InputEvent) -> void:
-	if not visible or _slot_ditekan == null:
+	if _slot_ditekan != null and _kendali_slot(event):
+		get_viewport().set_input_as_handled()
 		return
-	if not _kendali_slot(event):
-		return
-	get_viewport().set_input_as_handled()
 
 func _kendali_slot(event: InputEvent) -> bool:
 	var pos := Vector2.ZERO
