@@ -154,6 +154,7 @@ var _kanvas_hud: CanvasLayer
 var _label_status: Label
 var _tween_buka: Tween
 var _buka: bool = false
+var _siap: bool = false
 const SAIZ_BUTANG: float = 32.0   # sama dengan butang Inventory / Weapon Attachment
 const SAIZ_PILIHAN: float = 34.0
 const LANGKAH_BUTANG: float = 38.0
@@ -191,6 +192,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_susun_hud()
 	_set_buka(false)
+	_siap = true
 
 func _exit_tree() -> void:
 	mod_aktif = false
@@ -312,6 +314,8 @@ func _susun_hud() -> void:
 
 # Buka / tutup menu. Menutup akan membatalkan mod bina (tutup mod home).
 func _tukar_buka() -> void:
+	if not _siap:
+		return
 	if _buka:
 		_batal()
 	elif _dalam_kapal_mp():
