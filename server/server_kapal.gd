@@ -1003,16 +1003,13 @@ func _kapal_kilang_ralat(k: Dictionary) -> String:
 		return "Only one ship can be inside the Space Factory."
 	return ""
 
-## Upgrade Small Spaceship (MP): server sahkan pemilik, kapal tidak rosak,
-## had level, jarak pemain dan baki bahan. Bahan ditolak dari inventori
-## pemain, level disimpan pada kapal dan snapshot disiarkan kepada semua klien.
+## Upgrade Small Spaceship (MP): semua pemain boleh upgrade kapal dalam kilang.
+## Server sahkan kapal tidak rosak, had level, jarak pemain dan baki bahan.
+## Bahan ditolak dari inventori pemain, level disimpan pada kapal dan snapshot
+## disiarkan kepada semua klien.
 func _kapal_upgrade_kecil(id: int, email: String, k: Dictionary, up: String) -> void:
 	var kid := int(k.get("id", 0))
 	if not UpgradeKapalKecilRef.ID.has(up):
-		return
-	var pemilik := str(k.get("pemilik", ""))
-	if pemilik != "" and pemilik != email:
-		_kapal_upgrade_hantar(id, kid, up, 0, false, "You can only upgrade your own ship.")
 		return
 	var arus := UpgradeKapalKecilRef.hadkan_level(up, int((k["upgrade"] as Dictionary).get(up, 0)))
 	(k["upgrade"] as Dictionary)[up] = arus

@@ -156,7 +156,8 @@ func _jalan() -> void:
 	_tekan_tab(kilang, 2)
 	await _tunggu()
 
-	# 6) Semakan pemilik MP: email pemain vs pemilik kapal (bukan id sambungan).
+	# 6) Tiada semakan pemilik: kad upgrade keluar dan upgrade berjaya walaupun
+	# pemain bukan pemilik kapal (termasuk kapal tanpa pemilik kosong).
 	NetworkManager.aktif = true
 	NetworkManager.mod_server = false
 	NetworkManager.user_id = "7"
@@ -166,17 +167,37 @@ func _jalan() -> void:
 	await _tunggu()
 	_semak(kilang.get("_kapal_upgrade") == kecil and _panel_visible(kad_k) == 4,
 		"p1: MP pemilik sendiri (email sama, user_id id sambungan) -> 4 kad keluar")
+	NetworkManager.email = "bukanpemilik@shootingstar.test"
 	kecil.set("_pemilik_kapal", "oranglain@shootingstar.test")
 	kilang.call("_segarkan_menu")
 	await _tunggu()
-	_semak(kilang.get("_kapal_upgrade") == null and str(kilang.get("_mod_upgrade")) == ""
-		and _panel_visible(kad_k) == 0,
-		"p2: MP kapal pemilik lain -> tiada kad upgrade")
+	_semak(kilang.get("_kapal_upgrade") == kecil and _panel_visible(kad_k) == 4,
+		"p2: MP bukan pemilik -> 4 kad upgrade tetap keluar")
+	NetworkManager.aktif = false
+	NetworkManager.email = ""
+	_set_bahan(100, 100, 100)
+	kilang.set("_indeks_upgrade", 1)
+	kilang.set("_kad_upgrade_terpilih", true)
+	kilang.call("_on_upgrade")
+	await _tunggu()
+	_semak(int(kecil.call("level_upgrade", "kelajuan")) == 1 \
+		and _inv.bilangan_item("item_0009") == 90 and _inv.bilangan_item("item_0003") == 94 \
+		and _inv.bilangan_item("item_0002") == 96,
+		"p2b: SP bukan pemilik berjaya upgrade Engine Speed kapal orang lain")
 	kecil.set("_pemilik_kapal", "")
 	kilang.call("_segarkan_menu")
 	await _tunggu()
 	_semak(kilang.get("_kapal_upgrade") == kecil and _panel_visible(kad_k) == 4,
-		"p3: MP kapal lama tanpa pemilik kosong -> masih boleh upgrade")
+		"p3: MP/SP kapal tanpa pemilik kosong -> 4 kad tetap keluar")
+	_set_bahan(100, 100, 100)
+	kilang.set("_indeks_upgrade", 2)
+	kilang.set("_kad_upgrade_terpilih", true)
+	kilang.call("_on_upgrade")
+	await _tunggu()
+	_semak(int(kecil.call("level_upgrade", "kerosakan")) == 1 \
+		and _inv.bilangan_item("item_0009") == 85 and _inv.bilangan_item("item_0003") == 94 \
+		and _inv.bilangan_item("item_0002") == 98,
+		"p3b: SP kapal tanpa pemilik berjaya upgrade Railgun Damage")
 	NetworkManager.aktif = false
 	NetworkManager.user_id = ""
 	NetworkManager.email = ""

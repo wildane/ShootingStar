@@ -1818,10 +1818,10 @@ func _kapal_tunggal_dalam_kilang() -> Node2D:
 	return calon
 
 
-## Small Spaceship milik pemain yang membuka panel, di dalam kilang. Kilang
-## hanya mengenal SATU kapal: bila ada lebih daripada satu kapal (jenis apa
-## pun), pulangkan null dan jangan teka kapal mana satu. Pemilik disemak dalam
-## MP (email sama); dalam SP semua kapal tempatan dianggap milik pemain.
+## Small Spaceship di dalam kilang. Kilang hanya mengenal SATU kapal: bila ada
+## lebih daripada satu kapal (jenis apa pun), pulangkan null dan jangan teka
+## kapal mana satu. Tiada semakan pemilik: semua pemain boleh membuka kad
+## upgrade untuk kapal dalam kilang (sistem pemilik akan ditambah kemudian).
 func _kapal_kecil_pemain_dalam_kilang() -> Node2D:
 	var tunggal: Node2D = _kapal_tunggal_dalam_kilang()
 	if tunggal == null:
@@ -1829,15 +1829,6 @@ func _kapal_kecil_pemain_dalam_kilang() -> Node2D:
 	if not tunggal.has_method("jenis_kapal") \
 			or str(tunggal.call("jenis_kapal")) != "kapal_kecil":
 		return null
-	# Pemilik kapal disimpan sebagai email dalam snapshot MP (server),
-	# bukan id sambungan NetworkManager.user_id. Dalam SP tiada semakan pemilik.
-	var surel: String = ""
-	if NetworkManager.aktif and not NetworkManager.mod_server:
-		surel = str(NetworkManager.email).strip_edges()
-	if surel != "" and tunggal.has_method("pemilik_kapal"):
-		var pemilik: String = str(tunggal.call("pemilik_kapal"))
-		if pemilik != "" and pemilik != surel:
-			return null
 	return tunggal
 
 
