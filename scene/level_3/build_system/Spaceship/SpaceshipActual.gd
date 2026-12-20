@@ -2588,7 +2588,6 @@ func _tembak_server(net: Node, musuh: Node2D) -> bool:
 			continue
 		if absf(arah_laras.angle_to(ke_musuh)) > deg_to_rad(toleransi_laras):
 			continue
-		menara.kilat()
 		asal.append([muncung.x, muncung.y])
 	if asal.is_empty():
 		return false
@@ -2600,5 +2599,6 @@ func _tembak_server(net: Node, musuh: Node2D) -> bool:
 	tenaga = maxf(0.0, tenaga - kos_tenaga_tembakan)
 	_masa_rehat = 0.0
 	_kemas_kini_status()
-	Sfx.mainkan_di("kapal_tembak", global_position, -9.0)
+	# Kilat muncung dan bunyi tembakan datang sekali sahaja daripada siaran
+	# ship_shot server (termasuk kepada penembak), supaya tiada kesan berganda.
 	return true

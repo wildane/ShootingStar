@@ -3574,6 +3574,12 @@ func _main_kesan_ship_shot(data: Dictionary) -> void:
 		sudut = float(data.get("rot", 0.0))
 	peluru.global_rotation = sudut + PI * 0.5
 	get_tree().current_scene.add_child(peluru)
+	# Matikan simulasi tempatan SELEPAS masuk pokok. set_physics_process(false)
+	# sebelum add_child tidak kekal di Godot 4, jadi peluru bergerak sendiri
+	# (600 px/s) dan juga diheret oleh paket ship_peluru server -> nampak
+	# seperti peluru ghost/pendua. Kini satu peluru hanya ikut posisi server.
+	peluru.set_physics_process(false)
+	peluru.set_process(false)
 	peluru.global_position = pos
 	_peluru_ship[pid] = peluru
 	# Kilat muncung pada menara kapal yang menembak (semua jenis kapal yang
