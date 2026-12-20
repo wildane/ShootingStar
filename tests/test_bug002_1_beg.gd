@@ -85,8 +85,8 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	var sprite: Sprite2D = beg.get("_sprite")
 	var saiz_visual: float = (sprite.scale.x * BEG_PNG.get_size().x) if sprite != null else -1.0
-	_semak(sprite != null and is_equal_approx(saiz_visual, 19.2),
-		"SP2: saiz visual beg kekal 19.2 px (skala %.3f, saiz %.1f)" % [sprite.scale.x if sprite != null else -1.0, saiz_visual])
+	_semak(sprite != null and is_equal_approx(saiz_visual, 10.0),
+		"SP2: saiz visual beg ~10 px (skala %.5f, saiz %.1f)" % [sprite.scale.x if sprite != null else -1.0, saiz_visual])
 	var butang: Button = beg.get("_butang")
 	var gaya = butang.get_theme_stylebox("normal") if butang != null else null
 	var jidar := 0.0

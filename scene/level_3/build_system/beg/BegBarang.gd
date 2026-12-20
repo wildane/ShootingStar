@@ -10,6 +10,7 @@ extends Node2D
 signal simpanan_dikemaskini
 
 const TEKSTUR_BEG := preload("res://ikon/bag_kapsul/bag_kapsul_atas_v2_256.png")
+const GLOW_SHADER := preload("res://scene/level_3/build_system/beg/glow_outline.gdshader")
 const IKON_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
 const PanelInventori := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
@@ -25,8 +26,8 @@ const JARAK_GABUNG: float = 64.0
 const SAIZ_BUTANG: float = 46.0
 ## Bug 002-1: ikon beg dikecilkan sedikit (46 - 2*11 = 24 px).
 const JIDAR_IKON: float = 11.0
-## Saiz visual beg di dunia kekal 19.2 px (256 px * 0.075).
-const SKALA_SPRITE: float = 0.075
+## Saiz visual beg di dunia ~10 px (256 px * 0.0390625).
+const SKALA_SPRITE: float = 0.0390625
 const WARNA_BEG := Color(0.37, 0.83, 1.0)
 
 var simpanan: Array[Dictionary] = []
@@ -56,8 +57,11 @@ func _ready() -> void:
 	_glow.name = "GlowBeg"
 	_glow.texture = TEKSTUR_BEG
 	_glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_glow.scale = Vector2(SKALA_SPRITE * 1.7, SKALA_SPRITE * 1.7)
-	_glow.modulate = Color(WARNA_BEG.r, WARNA_BEG.g, WARNA_BEG.b, 0.0)
+	_glow.scale = Vector2(SKALA_SPRITE * 1.2, SKALA_SPRITE * 1.2)
+	var mat := ShaderMaterial.new()
+	mat.shader = GLOW_SHADER
+	_glow.material = mat
+	_glow.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	_glow.z_index = -1
 	add_child(_glow)
 	move_child(_glow, 0)
