@@ -317,9 +317,13 @@ func _dapat_label_nama(id: String) -> Label:
 	gaya.content_margin_top = 0.0
 	gaya.content_margin_bottom = 0.0
 	lbl_baru.add_theme_stylebox_override("normal", gaya)
-	# Label top-level: tak ikut skala/putaran pemain, saiz kekal 8px normal.
-	lbl_baru.top_level = true
 	lbl_baru.z_as_relative = false
+	# Masuk tree sekarang supaya tidak hilang; _label_untuk akan kemas kini posisi.
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	induk.add_child(lbl_baru)
+	lbl_baru.top_level = true
 	_label_nama[id] = lbl_baru
 	return lbl_baru
 
@@ -391,19 +395,28 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		saiz = lbl.size
 	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
 	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
-	# Label sentiasa top-level (tak ikut skala/putaran pemain) supaya saiz
-	# kotak kekal 8px normal dan tak membesar ikut skala pemain (0.03).
-	# Posisi ikut atas kepala pemain dalam ruang dunia.
+	# Label top-level: saiz kekal 8px, tak ikut skala/putaran pemain.
 	lbl.visible = true
+	# Pastikan label ada parent yang nampak (Y_Sort_Container atau get_parent).
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	if lbl.get_parent() != induk:
+		if lbl.get_parent() != null:
+			lbl.get_parent().remove_child(lbl)
+		induk.add_child(lbl)
+	# Set top_level SELEPAS masuk tree supaya property diterima.
 	lbl.top_level = true
-	if lbl.get_parent() != null and lbl.get_parent() != get_parent():
-		lbl.get_parent().remove_child(lbl)
-		get_parent().add_child(lbl)
+	lbl.z_as_relative = false
+	# Snap ke piksel skrin (elak gegaran sub-piksel macam ba7ee10).
 	var world_anchor := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
+	var canvas_tf: Transform2D = get_viewport().get_canvas_transform()
+	var pos_skrin := (canvas_tf * world_anchor).round()
+	var pos_baru: Vector2 = canvas_tf.affine_inverse() * pos_skrin
 	lbl.rotation = 0.0
 	lbl.scale = Vector2.ONE
-	if lbl.global_position != world_anchor:
-		lbl.global_position = world_anchor
+	if lbl.global_position != pos_baru:
+		lbl.global_position = pos_baru
 
 # ==========================================================
 # CULLING & METRIK KLIEN
