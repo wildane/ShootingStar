@@ -32,6 +32,7 @@ const WARNA_BEG := Color(0.37, 0.83, 1.0)
 var simpanan: Array[Dictionary] = []
 var _baki_despawn: float = MASA_DESPAWN
 var _sprite: Sprite2D = null
+var _glow: Sprite2D = null
 var _lapis: CanvasLayer = null
 var _butang: Button = null
 var _panel: Control = null
@@ -50,6 +51,16 @@ func _ready() -> void:
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sprite.scale = Vector2(SKALA_SPRITE, SKALA_SPRITE)
 	add_child(_sprite)
+
+	_glow = Sprite2D.new()
+	_glow.name = "GlowBeg"
+	_glow.texture = TEKSTUR_BEG
+	_glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_glow.scale = Vector2(SKALA_SPRITE * 1.7, SKALA_SPRITE * 1.7)
+	_glow.modulate = Color(WARNA_BEG.r, WARNA_BEG.g, WARNA_BEG.b, 0.0)
+	_glow.z_index = -1
+	add_child(_glow)
+	move_child(_glow, 0)
 	_bina_ui()
 	_segarkan_butang()
 
@@ -124,6 +135,7 @@ func _process(delta: float) -> void:
 	else:
 		# Klien MP: masa bila-bila masa rasmi dari server; server yang buang nod.
 		_baki_despawn = maxf(0.0, _baki_despawn - delta)
+	_kemas_kini_glow()
 	_kemas_kini_butang()
 
 func _mp_klien() -> bool:
@@ -152,6 +164,18 @@ func _kemas_kini_butang() -> void:
 		_ui_terbuka = ui_terbuka
 		_segarkan_butang()
 	_set_butang(dekat, terdekat, dalam_kapal)
+
+func _kemas_kini_glow() -> void:
+	if _glow == null or not is_instance_valid(_glow):
+		return
+	var pemain := _pemain_tempatan()
+	var sasaran_alpha: float = 0.0
+	if is_instance_valid(pemain):
+		var dalam_kapal: bool = pemain.is_in_group("DalamKapal")
+		var jarak_beg: float = global_position.distance_to(pemain.global_position)
+		if not dalam_kapal and jarak_beg <= JARAK_IKON:
+			sasaran_alpha = 0.65
+	_glow.modulate.a = lerpf(_glow.modulate.a, sasaran_alpha, 0.25)
 
 ## True bila ada kapal yang ikonnya muncul dan lebih dekat daripada beg ini.
 func _kapal_lebih_dekat(pemain: Node2D, jarak_beg: float) -> bool:
