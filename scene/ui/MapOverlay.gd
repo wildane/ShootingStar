@@ -2,13 +2,16 @@ extends CanvasLayer
 class_name MapOverlay
 
 # ==========================================================
-# RADAR MAP (Part A + Part B + Part C)
+# RADAR MAP (Part A + Part B + Part C + Part D)
 # Panel overlay dalam HUD. Permainan TIDAK dipause; pemain dan mob
 # terus bergerak. Radar scan grid dalam radius RADIUS_SCAN sekitar
 # pemain. Rekod kawasan dilalui disimpan ikut pemain: fail JSON lokal
 # untuk SP, dan server (ikut email) untuk MP. Data rosak diabaikan.
 # Part C: outline objek dari tekstur sprite (cache), sempadan kuning,
 # kon pandang ikut arah pemain dan penanda pemain di tengah map.
+# Part D: panel hampir penuh skrin, outline wall/door dari BuildGrid,
+# map boleh pan (drag) + butang kembali ke pemain, waypoint/marker
+# yang disimpan ikut pemain, dan compass dalam HUD bila map ditutup.
 # ==========================================================
 
 const WARNA_AKSEN: Color = Color("67cdeb")
@@ -19,14 +22,24 @@ const RADIUS_PAPARAN: float = 480.0
 const SELANG_SCAN: float = 0.12
 const SELANG_SIMPAN: float = 10.0
 const FAIL_RADAR_LOKAL := "user://pemain_radar.json"
+const FAIL_PENANDA_LOKAL := "user://pemain_penanda.json"
 const DATA_SEL_MAKS: int = 50000
 const WARNA_SEMPADAN: Color = Color("ffd633")
 const WARNA_OBJEK: Color = Color(0.82, 0.97, 1.0, 0.96)
+const WARNA_DINDING: Color = Color(1.0, 0.78, 0.42, 0.98)
+const WARNA_PINTU: Color = Color(0.55, 1.0, 0.65, 0.98)
+const WARNA_PENANDA: Color = Color("ff5c7a")
 const SELANG_OBJEK: float = 0.75
 const SELANG_LUKIS: float = 0.06
 const OUTLINE_CACHE_MAKS: int = 512
 const KON_PANJANG: float = 54.0
 const KON_SEMI_SUDUT: float = 0.52
+const RADIUS_TEKAN_PENANDA: float = 16.0
+const JARAK_SERET_MIN: float = 6.0
+const SAIZ_TILE_BINA: float = 16.0
+const SAIZ_JUBIN_DINDING: float = 64.0
+const TEKSTUR_DINDING: Texture2D = preload("res://scene/level_3/build_system/tile_wall_atlas.png")
+const TEKSTUR_PINTU: Texture2D = preload("res://scene/level_3/build_system/tile_door.png")
 ## Kumpulan objek dunia yang dilukis outline di atas radar.
 const GRUP_OBJEK := [
 	"Meteorit", "MeteoritLombongMP", "Asteroid", "Furniture", "PerabotNeutral",
@@ -49,16 +62,34 @@ var _kotor: bool = false
 var _multiplayer: bool = false
 ## Part C: cache outline tekstur dan senarai objek berdekatan.
 var _cache_outline: Dictionary = {}
+var _cache_jubin: Dictionary = {}
 var _senarai_objek: Array = []
+var _senarai_struktur: Array = []
 var _masa_objek: float = 0.0
 var _masa_lukis: float = 0.0
 var _pos_lukis: Vector2 = Vector2.INF
+var _pusat_lukis: Vector2 = Vector2.INF
 var _arah_lukis: Vector2 = Vector2.UP
 var _arah_pandang: Vector2 = Vector2.UP
+## Part D: waypoint, pan dan compass.
+var _ada_penanda: bool = false
+var _penanda: Vector2 = Vector2.INF
+var _penanda_kotor: bool = false
+var _dipan: bool = false
+var _pusat_pan: Vector2 = Vector2.ZERO
+var _seret_tengah: bool = false
+var _seret_aktif: bool = false
+var _seret_mula: Vector2 = Vector2.ZERO
+var _pos_seret_akhir: Vector2 = Vector2.ZERO
+var _sudut_kompas: float = 99.0
+var _teks_kompas: String = ""
 
 var _akar: PanelContainer
 var _kanvas: Control
 var _butang_tutup: Button
+var _butang_tengah: Button
+var _kompas: Control
+var _label_kompas: Label
 
 
 func _init() -> void:
@@ -75,24 +106,28 @@ func _ready() -> void:
 		if not NetworkManager.init_received.is_connected(_on_init_radar):
 			NetworkManager.init_received.connect(_on_init_radar)
 		_terapkan_data_radar(NetworkManager.radar_tersimpan, true)
+		_terapkan_penanda(NetworkManager.penanda_tersimpan)
 	else:
 		_muat_radar_lokal()
+		_muat_penanda_lokal()
+	_kemas_kompas()
 
 
 # ==========================================================
-# UI
+# UI (semua teks English)
 # ==========================================================
 func _bina_ui() -> void:
 	_akar = PanelContainer.new()
 	_akar.name = "Akar"
+	# Panel hampir penuh skrin, masih dalam HUD.
 	_akar.anchor_left = 0.0
 	_akar.anchor_top = 0.0
-	_akar.anchor_right = 0.0
-	_akar.anchor_bottom = 0.0
+	_akar.anchor_right = 1.0
+	_akar.anchor_bottom = 1.0
 	_akar.offset_left = 8.0
-	_akar.offset_top = 96.0
-	_akar.offset_right = 224.0
-	_akar.offset_bottom = 338.0
+	_akar.offset_top = 8.0
+	_akar.offset_right = -8.0
+	_akar.offset_bottom = -8.0
 	_akar.mouse_filter = Control.MOUSE_FILTER_STOP
 	_akar.visible = false
 	var gaya := StyleBoxFlat.new()
@@ -116,8 +151,8 @@ func _bina_ui() -> void:
 	susun.add_child(baris)
 
 	var tajuk := Label.new()
-	tajuk.text = "RADAR"
-	tajuk.add_theme_font_size_override("font_size", 11)
+	tajuk.text = "MAP"
+	tajuk.add_theme_font_size_override("font_size", 12)
 	tajuk.add_theme_color_override("font_color", WARNA_TEKS)
 	tajuk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	baris.add_child(tajuk)
@@ -127,9 +162,18 @@ func _bina_ui() -> void:
 	jarak.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(jarak)
 
+	_butang_tengah = Button.new()
+	_butang_tengah.name = "ButangTengah"
+	_butang_tengah.text = "CENTER"
+	_butang_tengah.focus_mode = Control.FOCUS_NONE
+	_butang_tengah.add_theme_font_size_override("font_size", 9)
+	_butang_tengah.add_theme_color_override("font_color", WARNA_TEKS)
+	_butang_tengah.pressed.connect(tengah_pada_pemain)
+	baris.add_child(_butang_tengah)
+
 	_butang_tutup = Button.new()
 	_butang_tutup.name = "ButangTutup"
-	_butang_tutup.text = "TUTUP"
+	_butang_tutup.text = "CLOSE"
 	_butang_tutup.focus_mode = Control.FOCUS_NONE
 	_butang_tutup.add_theme_font_size_override("font_size", 9)
 	_butang_tutup.add_theme_color_override("font_color", WARNA_AKSEN)
@@ -138,21 +182,53 @@ func _bina_ui() -> void:
 
 	_kanvas = Control.new()
 	_kanvas.name = "KanvasRadar"
-	_kanvas.custom_minimum_size = Vector2(200.0, 188.0)
+	_kanvas.custom_minimum_size = Vector2(120.0, 120.0)
 	_kanvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_kanvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_kanvas.clip_contents = true
-	_kanvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kanvas.mouse_filter = Control.MOUSE_FILTER_STOP
 	_kanvas.draw.connect(_lukis_radar)
+	_kanvas.gui_input.connect(_on_kanvas_input)
 	susun.add_child(_kanvas)
 
 	var petunjuk := Label.new()
-	petunjuk.text = "Gelap = belum dilalui"
+	petunjuk.name = "Petunjuk"
+	petunjuk.text = "Drag: pan  |  Click: set/remove marker  |  Dark = unexplored"
 	petunjuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	petunjuk.add_theme_font_size_override("font_size", 7)
 	petunjuk.add_theme_color_override("font_color", Color(WARNA_TEKS, 0.75))
 	petunjuk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	susun.add_child(petunjuk)
+
+	# Compass HUD (hanya kelihatan bila map ditutup dan ada marker).
+	_kompas = Control.new()
+	_kompas.name = "KompasPenanda"
+	_kompas.anchor_left = 0.5
+	_kompas.anchor_right = 0.5
+	_kompas.anchor_top = 0.0
+	_kompas.anchor_bottom = 0.0
+	_kompas.offset_left = -42.0
+	_kompas.offset_right = 42.0
+	_kompas.offset_top = 14.0
+	_kompas.offset_bottom = 104.0
+	_kompas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kompas.visible = false
+	_kompas.draw.connect(_lukis_kompas)
+	add_child(_kompas)
+
+	_label_kompas = Label.new()
+	_label_kompas.name = "TeksKompas"
+	_label_kompas.anchor_left = 0.0
+	_label_kompas.anchor_right = 1.0
+	_label_kompas.anchor_top = 0.0
+	_label_kompas.anchor_bottom = 0.0
+	_label_kompas.offset_top = 68.0
+	_label_kompas.offset_bottom = 86.0
+	_label_kompas.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_kompas.add_theme_font_size_override("font_size", 8)
+	_label_kompas.add_theme_color_override("font_color", WARNA_TEKS)
+	_label_kompas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kompas.add_child(_label_kompas)
 
 
 # ==========================================================
@@ -189,28 +265,37 @@ func buka(kamera_peta = null, kamera_pemain = null, hud = null,
 		_id_pemain = id_baru
 		_rekod_scan()
 	_terbuka = true
+	_dipan = false
+	_seret_tengah = false
+	_seret_aktif = false
 	_akar.visible = true
+	_masa_objek = 0.0
+	_segarkan_objek()
 	if is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
+	_kemas_kompas()
 
 
 func tutup() -> void:
 	if not _terbuka:
 		return
 	_terbuka = false
+	_seret_tengah = false
+	_seret_aktif = false
 	if is_instance_valid(_akar):
 		_akar.visible = false
-	if _kotor:
+	if _kotor or _penanda_kotor:
 		simpan_sekarang()
+	_kemas_kompas()
 
 
 func _exit_tree() -> void:
-	if _kotor:
+	if _kotor or _penanda_kotor:
 		simpan_sekarang()
 
 
 # ==========================================================
-# INPUT
+# INPUT (pan + tekan marker)
 # ==========================================================
 func _input(event: InputEvent) -> void:
 	if not _terbuka:
@@ -218,6 +303,294 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		tutup()
 		get_viewport().set_input_as_handled()
+
+
+func _on_kanvas_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed:
+			_mula_seret(mb.position)
+		else:
+			_selesaikan_seret(mb.position)
+		_kanvas.accept_event()
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _seret_tengah:
+			_kemas_kini_seret(mm.position)
+			_kanvas.accept_event()
+	elif event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_mula_seret(st.position)
+		else:
+			_selesaikan_seret(st.position)
+		_kanvas.accept_event()
+	elif event is InputEventScreenDrag:
+		if _seret_tengah:
+			_kemas_kini_seret((event as InputEventScreenDrag).position)
+			_kanvas.accept_event()
+
+
+func _mula_seret(pos: Vector2) -> void:
+	_seret_tengah = true
+	_seret_aktif = false
+	_seret_mula = pos
+	_pos_seret_akhir = pos
+
+
+func _kemas_kini_seret(pos: Vector2) -> void:
+	if not _seret_tengah:
+		return
+	if not _seret_aktif:
+		if pos.distance_to(_seret_mula) < JARAK_SERET_MIN:
+			return
+		_seret_aktif = true
+		if not _dipan:
+			_pusat_pan = _pusat_pandangan()
+			_dipan = true
+		_pos_seret_akhir = _seret_mula
+	var skala := _skala_semasa()
+	if skala > 0.0:
+		_pusat_pan -= (pos - _pos_seret_akhir) / skala
+	_pos_seret_akhir = pos
+	if is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+
+
+func _selesaikan_seret(pos: Vector2) -> void:
+	if not _seret_tengah:
+		return
+	var diklik := not _seret_aktif
+	_seret_tengah = false
+	_seret_aktif = false
+	if diklik:
+		_tekan_peta(pos)
+
+
+func _tekan_peta(pos_layar: Vector2) -> void:
+	if not is_instance_valid(_pemain) or not is_instance_valid(_kanvas):
+		return
+	var skala := _skala_semasa()
+	if skala <= 0.0:
+		return
+	if _ada_penanda and _skrin_untuk_dunia(_penanda).distance_to(pos_layar) <= RADIUS_TEKAN_PENANDA:
+		buang_penanda()
+		return
+	var tengah: Vector2 = _kanvas.size * 0.5
+	var dunia: Vector2 = _pusat_pandangan() + (pos_layar - tengah) / skala
+	tetapkan_penanda(dunia)
+
+
+func _skala_semasa() -> float:
+	if not is_instance_valid(_kanvas):
+		return 0.0
+	if _kanvas.size.x <= 0.0 or _kanvas.size.y <= 0.0:
+		return 0.0
+	return minf(_kanvas.size.x, _kanvas.size.y) / (2.0 * RADIUS_PAPARAN)
+
+
+func _pusat_pandangan() -> Vector2:
+	if _dipan:
+		return _pusat_pan
+	if is_instance_valid(_pemain):
+		return _pemain.global_position
+	return _pusat_pan
+
+
+func _skrin_untuk_dunia(pos_dunia: Vector2) -> Vector2:
+	if not is_instance_valid(_kanvas):
+		return Vector2.ZERO
+	var skala := _skala_semasa()
+	return _kanvas.size * 0.5 + (pos_dunia - _pusat_pandangan()) * skala
+
+
+func sedang_dipan() -> bool:
+	return _dipan
+
+
+## Kembali cepat ke posisi pemain (butang CENTER).
+func tengah_pada_pemain() -> void:
+	_dipan = false
+	_seret_tengah = false
+	_seret_aktif = false
+	_pusat_lukis = Vector2.INF
+	if is_instance_valid(_pemain):
+		_rekod_scan()
+	_segarkan_objek()
+	if is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+
+
+# ==========================================================
+# WAYPOINT / MARKER (Part D)
+# ==========================================================
+func ada_penanda() -> bool:
+	return _ada_penanda
+
+
+func posisi_penanda() -> Vector2:
+	return _penanda if _ada_penanda else Vector2.INF
+
+
+func data_penanda() -> Array:
+	if not _ada_penanda:
+		return []
+	return [_penanda.x, _penanda.y]
+
+
+func _baca_penanda(mentah) -> Dictionary:
+	if typeof(mentah) != TYPE_ARRAY or mentah.size() != 2:
+		return {"ada": false, "pos": Vector2.ZERO}
+	var x = mentah[0]
+	var y = mentah[1]
+	if not ((typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) \
+			and (typeof(y) == TYPE_INT or typeof(y) == TYPE_FLOAT)):
+		return {"ada": false, "pos": Vector2.ZERO}
+	var fx := float(x)
+	var fy := float(y)
+	if not is_finite(fx) or not is_finite(fy) or absf(fx) > 100000.0 or absf(fy) > 100000.0:
+		return {"ada": false, "pos": Vector2.ZERO}
+	return {"ada": true, "pos": Vector2(fx, fy)}
+
+
+func _terapkan_penanda(mentah) -> void:
+	var b := _baca_penanda(mentah)
+	_ada_penanda = bool(b["ada"])
+	_penanda = (b["pos"] as Vector2) if _ada_penanda else Vector2.INF
+	if _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+	_kemas_kompas()
+
+
+## Letak atau pindah marker pada posisi dunia. Disimpan serta-merta.
+func tetapkan_penanda(pos_dunia: Vector2) -> void:
+	if not is_finite(pos_dunia.x) or not is_finite(pos_dunia.y):
+		return
+	_ada_penanda = true
+	_penanda = pos_dunia
+	_penanda_kotor = true
+	simpan_sekarang()
+	if _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+	_kemas_kompas()
+
+
+func buang_penanda() -> void:
+	if not _ada_penanda:
+		return
+	_ada_penanda = false
+	_penanda = Vector2.INF
+	_penanda_kotor = true
+	simpan_sekarang()
+	if _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+	_kemas_kompas()
+
+
+func _muat_penanda_lokal() -> void:
+	if not FileAccess.file_exists(FAIL_PENANDA_LOKAL):
+		return
+	var f := FileAccess.open(FAIL_PENANDA_LOKAL, FileAccess.READ)
+	if f == null:
+		return
+	var j := JSON.new()
+	var ok := j.parse(f.get_as_text()) == OK
+	f.close()
+	if not ok or typeof(j.data) != TYPE_DICTIONARY:
+		_terapkan_penanda([])
+		return
+	_terapkan_penanda(j.data.get(_kunci_lokal(), []))
+
+
+func _simpan_penanda_lokal() -> void:
+	var data: Dictionary = {}
+	if FileAccess.file_exists(FAIL_PENANDA_LOKAL):
+		var f0 := FileAccess.open(FAIL_PENANDA_LOKAL, FileAccess.READ)
+		if f0 != null:
+			var j0 := JSON.new()
+			var ok0 := j0.parse(f0.get_as_text()) == OK
+			f0.close()
+			if ok0 and typeof(j0.data) == TYPE_DICTIONARY:
+				data = j0.data
+	data[_kunci_lokal()] = data_penanda()
+	var f := FileAccess.open(FAIL_PENANDA_LOKAL, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+
+func arah_ke_penanda() -> Vector2:
+	if not _ada_penanda or not is_instance_valid(_pemain):
+		return Vector2.ZERO
+	var d: Vector2 = _penanda - _pemain.global_position
+	if d.length_squared() < 0.0001:
+		return Vector2.ZERO
+	return d.normalized()
+
+
+func jarak_penanda() -> float:
+	if not _ada_penanda or not is_instance_valid(_pemain):
+		return 0.0
+	return _pemain.global_position.distance_to(_penanda)
+
+
+## Arah relatif marker berbanding hadapan pemain (radian, 0 = depan).
+func sudut_kompas_relatif() -> float:
+	if not _ada_penanda or not is_instance_valid(_pemain):
+		return 0.0
+	var d: Vector2 = _penanda - _pemain.global_position
+	if d.length_squared() < 0.0001:
+		return 0.0
+	var depan: Vector2 = arah_pandang_pemain()
+	if depan.length_squared() < 0.0001:
+		depan = Vector2.UP
+	return depan.angle_to(d)
+
+
+func teks_kompas() -> String:
+	if not _ada_penanda or not is_instance_valid(_pemain):
+		return ""
+	return "MARKER %d m" % int(round(jarak_penanda()))
+
+
+func kompas_aktif() -> bool:
+	return is_instance_valid(_kompas) and _kompas.visible
+
+
+func _kemas_kompas() -> void:
+	if not is_instance_valid(_kompas):
+		return
+	var patut: bool = _ada_penanda and not _terbuka and is_instance_valid(_pemain)
+	if _kompas.visible != patut:
+		_kompas.visible = patut
+	if not patut:
+		return
+	var teks := teks_kompas()
+	if teks != _teks_kompas:
+		_teks_kompas = teks
+		if is_instance_valid(_label_kompas):
+			_label_kompas.text = teks
+	var sudut := sudut_kompas_relatif()
+	if absf(angle_difference(_sudut_kompas, sudut)) > 0.005:
+		_sudut_kompas = sudut
+		_kompas.queue_redraw()
+
+
+func _lukis_kompas() -> void:
+	if not is_instance_valid(_kompas):
+		return
+	var c := Vector2(_kompas.size.x * 0.5, 38.0)
+	_kompas.draw_circle(c, 26.0, Color(0.02, 0.06, 0.09, 0.82))
+	_kompas.draw_arc(c, 26.0, 0.0, TAU, 32, Color(WARNA_SEMPADAN, 0.90), 2.0, true)
+	_kompas.draw_set_transform(c, _sudut_kompas, Vector2.ONE)
+	_kompas.draw_colored_polygon(PackedVector2Array([
+		Vector2(0.0, -16.0), Vector2(8.0, 10.0), Vector2(0.0, 5.0), Vector2(-8.0, 10.0),
+	]), WARNA_PENANDA)
+	_kompas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_kompas.draw_circle(c, 3.0, WARNA_AKSEN)
 
 
 # ==========================================================
@@ -229,17 +602,18 @@ func _process(delta: float) -> void:
 		if p is Node2D:
 			_pemain = p as Node2D
 		else:
+			_kemas_kompas()
 			return
 	_masa_scan += delta
 	if _pos_scan == Vector2.INF or _masa_scan >= SELANG_SCAN:
 		_masa_scan = 0.0
 		_rekod_scan()
 	_masa_simpan += delta
-	if _kotor and _masa_simpan >= SELANG_SIMPAN:
+	if (_kotor or _penanda_kotor) and _masa_simpan >= SELANG_SIMPAN:
 		_masa_simpan = 0.0
 		simpan_sekarang()
 	if _terbuka and is_instance_valid(_kanvas):
-		# Jangan lukis semula setiap frame: hanya bila posisi/arah berubah
+		# Jangan lukis semula setiap frame: hanya bila posisi/arah/pan berubah
 		# dan hadkan kadar, sementara outline objek diambil dari cache.
 		_masa_lukis += delta
 		_masa_objek += delta
@@ -248,12 +622,17 @@ func _process(delta: float) -> void:
 			_segarkan_objek()
 		var pos_kini: Vector2 = _pemain.global_position
 		var arah_kini: Vector2 = arah_pandang_pemain()
+		var pusat_kini: Vector2 = _pusat_pandangan()
 		var berubah := _pos_lukis == Vector2.INF \
+				or _pusat_lukis == Vector2.INF \
 				or _pos_lukis.distance_squared_to(pos_kini) > 0.25 \
+				or _pusat_lukis.distance_squared_to(pusat_kini) > 0.25 \
 				or absf(_arah_lukis.angle_to(arah_kini)) > 0.02
 		if berubah and _masa_lukis >= SELANG_LUKIS:
 			_masa_lukis = 0.0
 			_kanvas.queue_redraw()
+	else:
+		_kemas_kompas()
 
 
 func _rekod_scan() -> void:
@@ -402,11 +781,19 @@ func _simpan_radar_lokal() -> void:
 func simpan_sekarang() -> void:
 	if _multiplayer:
 		if NetworkManager.is_ready and str(NetworkManager.get("user_id")) != "":
-			NetworkManager.send({"type": "radar_simpan", "sel": data_radar()})
-			_kotor = false
+			if _kotor:
+				NetworkManager.send({"type": "radar_simpan", "sel": data_radar()})
+				_kotor = false
+			if _penanda_kotor:
+				NetworkManager.send({"type": "penanda_simpan", "pos": data_penanda()})
+				_penanda_kotor = false
 		return
-	_simpan_radar_lokal()
-	_kotor = false
+	if _kotor:
+		_simpan_radar_lokal()
+		_kotor = false
+	if _penanda_kotor:
+		_simpan_penanda_lokal()
+		_penanda_kotor = false
 
 
 func _on_init_radar(_data) -> void:
@@ -415,6 +802,7 @@ func _on_init_radar(_data) -> void:
 	# Init/reconnect server: gabung sel server dengan memori semasa supaya
 	# tiada rekod hilang dan rekod pemain lain tidak bercampur.
 	_terapkan_data_radar(NetworkManager.radar_tersimpan, false)
+	_terapkan_penanda(NetworkManager.penanda_tersimpan)
 
 
 # ==========================================================
@@ -485,11 +873,12 @@ func _cari_sprite_objek(nod: Node) -> Node:
 
 ## Segarkan senarai objek berdekatan (bukan setiap frame).
 func _segarkan_objek() -> void:
+	_segarkan_struktur()
 	_senarai_objek.clear()
 	if not is_inside_tree() or not is_instance_valid(_pemain):
 		return
-	var pos: Vector2 = _pemain.global_position
-	var maks: float = RADIUS_PAPARAN * 1.35
+	var pos: Vector2 = _pusat_pandangan()
+	var maks: float = RADIUS_PAPARAN * 2.0
 	var dilihat: Dictionary = {}
 	for g in GRUP_OBJEK:
 		for n in get_tree().get_nodes_in_group(g):
@@ -509,8 +898,30 @@ func _segarkan_objek() -> void:
 				continue
 			dilihat[nid] = true
 			_senarai_objek.append({"nod": n, "sprite": spr})
-	if _terbuka and is_instance_valid(_kanvas) and not _senarai_objek.is_empty():
+	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
+
+
+## Segarkan jubin wall/door yang dibina dalam BuildGrid (client-side).
+func _segarkan_struktur() -> void:
+	_senarai_struktur.clear()
+	if not is_inside_tree():
+		return
+	var grid := get_tree().get_first_node_in_group("BuildGrid")
+	if grid == null:
+		return
+	var tile = grid.get("_tile")
+	if typeof(tile) != TYPE_DICTIONARY:
+		return
+	var kamus: Dictionary = tile
+	for g in kamus.keys():
+		if typeof(g) != TYPE_VECTOR2I:
+			continue
+		var jenis := int(kamus[g])
+		# 1 = Wall, 2 = Door (sama dengan BuildGrid.JENIS_DINDING / JENIS_PINTU).
+		if jenis != 1 and jenis != 2:
+			continue
+		_senarai_struktur.append({"sel": g, "jenis": jenis})
 
 
 func _tekstur_anak_animasi(spr: AnimatedSprite2D) -> Texture2D:
@@ -615,7 +1026,137 @@ func _poligon_untuk_sprite(spr: Node) -> Array:
 	return poligon
 
 
-func _lukis_objek(pos: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
+## Poligon jubin struktur (wall/door) dalam unit tile 16px, berpusat di 0.
+func _poligon_jubin(tex: Texture2D, rp: Rect2, kunci: String) -> Array:
+	if _cache_jubin.has(kunci):
+		return _cache_jubin[kunci]
+	if tex == null or rp.size.x <= 0.0 or rp.size.y <= 0.0:
+		return []
+	var img: Image = tex.get_image()
+	if img == null:
+		return []
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var r := Rect2i(int(rp.position.x), int(rp.position.y), int(rp.size.x), int(rp.size.y))
+	if r.position != Vector2i.ZERO or r.size != img.get_size():
+		if r.position.x < 0 or r.position.y < 0 \
+				or r.end.x > img.get_width() or r.end.y > img.get_height():
+			return []
+		img = img.get_region(r)
+	var saiz := Vector2(img.get_width(), img.get_height())
+	var bm := BitMap.new()
+	bm.create_from_image_alpha(img, 0.2)
+	var mentah := bm.opaque_to_polygons(Rect2(Vector2.ZERO, saiz), 1.0)
+	var poligon: Array = []
+	for p in mentah:
+		if p.size() < 3:
+			continue
+		var lokal := PackedVector2Array()
+		for titik in p:
+			var q: Vector2 = (titik / saiz - Vector2(0.5, 0.5)) * SAIZ_TILE_BINA
+			lokal.append(q)
+		poligon.append(lokal)
+	if _cache_jubin.size() >= OUTLINE_CACHE_MAKS:
+		_cache_jubin.clear()
+	_cache_jubin[kunci] = poligon
+	return poligon
+
+
+func bilangan_cache_outline() -> int:
+	return _cache_outline.size()
+
+
+func bilangan_cache_jubin() -> int:
+	return _cache_jubin.size()
+
+
+func senarai_objek_radar() -> Array:
+	return _senarai_objek.duplicate()
+
+
+func senarai_struktur_radar() -> Array:
+	return _senarai_struktur.duplicate(true)
+
+
+## Bilangan tile wall/door yang selnya sudah diterokai (dilukis di map).
+func bilangan_struktur_map() -> int:
+	var n := 0
+	for e in _senarai_struktur:
+		var g: Vector2i = e.get("sel", Vector2i.ZERO)
+		var pusat := (Vector2(g) + Vector2(0.5, 0.5)) * SAIZ_TILE_BINA
+		var sel := Vector2i(floori(pusat.x / SAIZ_SEL), floori(pusat.y / SAIZ_SEL))
+		if _dilalui.has(sel):
+			n += 1
+	return n
+
+
+func _lukis_struktur(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
+	if _senarai_struktur.is_empty():
+		return
+	var grid: Node = null
+	if is_inside_tree():
+		grid = get_tree().get_first_node_in_group("BuildGrid")
+	var tile_dict = grid.get("_tile") if grid != null else null
+	for e in _senarai_struktur:
+		var g: Vector2i = e.get("sel", Vector2i.ZERO)
+		var jenis := int(e.get("jenis", 0))
+		var pusat_tile := (Vector2(g) + Vector2(0.5, 0.5)) * SAIZ_TILE_BINA
+		var sel := Vector2i(floori(pusat_tile.x / SAIZ_SEL), floori(pusat_tile.y / SAIZ_SEL))
+		if not _dilalui.has(sel):
+			continue
+		var layar_tile := tengah + (pusat_tile - pusat) * skala
+		if layar_tile.x < -60.0 or layar_tile.x > w + 60.0 \
+				or layar_tile.y < -60.0 or layar_tile.y > h + 60.0:
+			continue
+		var poligon: Array = []
+		var warna: Color = WARNA_DINDING
+		var putaran := 0.0
+		if jenis == 1:
+			var topeng := 0
+			if grid != null and grid.has_method("_topeng_dinding"):
+				topeng = int(grid.call("_topeng_dinding", g))
+			elif typeof(tile_dict) == TYPE_DICTIONARY:
+				for pasangan in [
+					[Vector2i(0, -1), 1], [Vector2i(1, 0), 2],
+					[Vector2i(0, 1), 4], [Vector2i(-1, 0), 8],
+				]:
+					var j := int((tile_dict as Dictionary).get(g + (pasangan[0] as Vector2i), -1))
+					if j == 1 or j == 2:
+						topeng |= int(pasangan[1])
+			var jubin := Rect2(
+				Vector2(float(topeng % 4), float(topeng / 4)) * SAIZ_JUBIN_DINDING,
+				Vector2(SAIZ_JUBIN_DINDING, SAIZ_JUBIN_DINDING))
+			poligon = _poligon_jubin(TEKSTUR_DINDING, jubin, "W|%d" % topeng)
+			warna = WARNA_DINDING
+		elif jenis == 2:
+			var menegak := false
+			if typeof(tile_dict) == TYPE_DICTIONARY:
+				var kamus: Dictionary = tile_dict
+				menegak = int(kamus.get(g + Vector2i(0, -1), -1)) == 1 \
+					and int(kamus.get(g + Vector2i(0, 1), -1)) == 1
+			if menegak:
+				putaran = PI * 0.5
+			poligon = _poligon_jubin(TEKSTUR_PINTU,
+				Rect2(Vector2.ZERO, TEKSTUR_PINTU.get_size()), "D|%d" % int(menegak))
+			warna = WARNA_PINTU
+		if poligon.is_empty():
+			continue
+		var xf := Transform2D(putaran, Vector2.ZERO)
+		for p in poligon:
+			if p.size() < 3:
+				continue
+			var layar := PackedVector2Array()
+			layar.resize(p.size() + 1)
+			for i in range(p.size()):
+				var q: Vector2 = xf * (p[i] as Vector2)
+				layar[i] = layar_tile + q * skala
+			layar[p.size()] = layar[0]
+			_kanvas.draw_polyline(layar, warna, 1.15, true)
+
+
+func _lukis_objek(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
 	if _senarai_objek.is_empty():
 		return
 	var tebal: float = 1.15
@@ -630,7 +1171,7 @@ func _lukis_objek(pos: Vector2, tengah: Vector2, skala: float, w: float, h: floa
 		var sel := Vector2i(floori(pos_obj.x / SAIZ_SEL), floori(pos_obj.y / SAIZ_SEL))
 		if not _dilalui.has(sel):
 			continue
-		var layar_obj := tengah + (pos_obj - pos) * skala
+		var layar_obj := tengah + (pos_obj - pusat) * skala
 		if layar_obj.x < -80.0 or layar_obj.x > w + 80.0 \
 				or layar_obj.y < -80.0 or layar_obj.y > h + 80.0:
 			continue
@@ -645,7 +1186,7 @@ func _lukis_objek(pos: Vector2, tengah: Vector2, skala: float, w: float, h: floa
 			layar.resize(p.size() + 1)
 			for i in range(p.size()):
 				var wp: Vector2 = xf * p[i]
-				layar[i] = tengah + (wp - pos) * skala
+				layar[i] = tengah + (wp - pusat) * skala
 			layar[p.size()] = layar[0]
 			_kanvas.draw_polyline(layar, WARNA_OBJEK, tebal, true)
 
@@ -683,12 +1224,16 @@ func _lukis_penanda_pemain(tengah: Vector2, arah: Vector2) -> void:
 		]), Color(0.90, 1.0, 1.0, 0.98))
 
 
-func bilangan_cache_outline() -> int:
-	return _cache_outline.size()
-
-
-func senarai_objek_radar() -> Array:
-	return _senarai_objek.duplicate()
+func _lukis_penanda_waypoint(pusat: Vector2, tengah: Vector2, skala: float) -> void:
+	if not _ada_penanda:
+		return
+	var p := tengah + (_penanda - pusat) * skala
+	_kanvas.draw_circle(p, 7.0, Color(0.08, 0.02, 0.04, 0.92))
+	_kanvas.draw_arc(p, 7.0, 0.0, TAU, 20, Color(1.0, 0.95, 0.97, 0.95), 1.6, true)
+	_kanvas.draw_colored_polygon(PackedVector2Array([
+		p + Vector2(0.0, -9.0), p + Vector2(5.0, 0.0), p + Vector2(0.0, 9.0), p + Vector2(-5.0, 0.0),
+	]), WARNA_PENANDA)
+	_kanvas.draw_circle(p, 2.0, Color(1.0, 1.0, 1.0, 0.98))
 
 
 func _lukis_radar() -> void:
@@ -702,13 +1247,13 @@ func _lukis_radar() -> void:
 	if not is_instance_valid(_pemain):
 		_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_SEMPADAN, false, 2.0)
 		return
-	var pos: Vector2 = _pemain.global_position
+	var pusat: Vector2 = _pusat_pandangan()
 	var tengah := Vector2(w * 0.5, h * 0.5)
-	var skala: float = minf(w, h) / (2.0 * RADIUS_PAPARAN)
+	var skala := _skala_semasa()
 	if skala <= 0.0:
 		return
-	var asal_dunia := pos - tengah / skala
-	var akhir_dunia := pos + (Vector2(w, h) - tengah) / skala
+	var asal_dunia := pusat - tengah / skala
+	var akhir_dunia := pusat + (Vector2(w, h) - tengah) / skala
 	var min_x := floori(asal_dunia.x / SAIZ_SEL)
 	var max_x := floori(akhir_dunia.x / SAIZ_SEL)
 	var min_y := floori(asal_dunia.y / SAIZ_SEL)
@@ -719,23 +1264,28 @@ func _lukis_radar() -> void:
 			var sel := Vector2i(cx, cy)
 			if not _dilalui.has(sel):
 				continue
-			var pusat := Vector2((float(cx) + 0.5) * SAIZ_SEL,
+			var pusat_sel := Vector2((float(cx) + 0.5) * SAIZ_SEL,
 				(float(cy) + 0.5) * SAIZ_SEL)
-			var layar := tengah + (pusat - pos) * skala
+			var layar := tengah + (pusat_sel - pusat) * skala
 			var saiz := Vector2(saiz_layar, saiz_layar)
 			_kanvas.draw_rect(Rect2(layar - saiz * 0.5, saiz),
 				Color(0.20, 0.55, 0.65, 0.95))
-	# Part C: outline objek (cache), kon pandang dan penanda pemain.
-	_lukis_objek(pos, tengah, skala, w, h)
-	_kanvas.draw_arc(tengah, RADIUS_SCAN * skala, 0.0, TAU, 48,
+	# Part D: outline wall/door dari BuildGrid, kemudian outline objek.
+	_lukis_struktur(pusat, tengah, skala, w, h)
+	_lukis_objek(pusat, tengah, skala, w, h)
+	var pos_pemain: Vector2 = _pemain.global_position
+	var layar_pemain := tengah + (pos_pemain - pusat) * skala
+	_kanvas.draw_arc(layar_pemain, RADIUS_SCAN * skala, 0.0, TAU, 48,
 		Color(WARNA_AKSEN, 0.40), 1.0)
 	var arah: Vector2 = arah_pandang_pemain()
 	if arah.length_squared() < 0.0001:
 		arah = Vector2.UP
 	_arah_pandang = arah.normalized()
-	_lukis_kon_pandang(tengah, _arah_pandang)
-	_lukis_penanda_pemain(tengah, _arah_pandang)
+	_lukis_kon_pandang(layar_pemain, _arah_pandang)
+	_lukis_penanda_pemain(layar_pemain, _arah_pandang)
+	_lukis_penanda_waypoint(pusat, tengah, skala)
 	# Sempadan map berwarna kuning.
 	_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_SEMPADAN, false, 2.0)
-	_pos_lukis = pos
+	_pos_lukis = pos_pemain
+	_pusat_lukis = pusat
 	_arah_lukis = _arah_pandang

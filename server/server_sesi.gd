@@ -50,6 +50,7 @@ func _ready() -> void:
 	_muat_inventori()
 	_muat_vital()
 	_muat_radar()
+	_muat_penanda()
 	_muat_smelter()
 	# Mulakan simulasi dunia sebagai pemilik.
 	NetworkManager.mod_server = true
@@ -163,6 +164,8 @@ func _putus_dengan_grace(id: int, sebab: String, tutup_soket: bool = true) -> vo
 	_simpan_vital_klien(id)
 	if _radar_kotor:
 		_simpan_radar()
+	if _penanda_kotor:
+		_simpan_penanda()
 	var jenis := str(klien.get("jenis_sambungan", "ws"))
 	if jenis == "enet":
 		var peer_id := int(klien.get("enet_id", 0))
@@ -317,6 +320,8 @@ func _process(delta: float) -> void:
 				init["vital"] = _vital_untuk(email)
 				var radar_sel: Array = _radar_klien.get(email, [])
 				init["radar_dilalui"] = radar_sel.duplicate(true)
+				var penanda_pos: Array = _penanda_klien.get(email, [])
+				init["penanda_radar"] = penanda_pos.duplicate(true)
 				var vv: Dictionary = _vital_email(email)
 				_klien[id]["vital_masa"] = Time.get_ticks_msec()
 				_klien[id]["vital_tenaga"] = float(vv["tenaga"])
@@ -407,6 +412,8 @@ func _process(delta: float) -> void:
 	_masa_simpan_radar += delta
 	if _radar_kotor and _masa_simpan_radar >= SELANG_SIMPAN_RADAR:
 		_simpan_radar()
+	if _penanda_kotor and _masa_simpan_radar >= SELANG_SIMPAN_RADAR:
+		_simpan_penanda()
 
 	# Grid binaan: pacu pembinaan/nyahbina/baiki ikut pemain terdekat.
 	# Hanya jalan bila ada kerja; ini elak tulis/sync grid setiap frame bila kosong.
@@ -854,6 +861,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				if email_radar != "":
 					_radar_klien[email_radar] = _normalis_radar(data.get("sel", []))
 					_radar_kotor = true
+		"penanda_simpan":
+			if _klien.has(id):
+				var email_penanda := _email_klien(id)
+				if email_penanda != "":
+					_penanda_klien[email_penanda] = _normalis_penanda(data.get("pos", []))
+					_penanda_kotor = true
 
 ## Buang klien: simpan lokasi/vital, tutup soket, keluarkan dari senarai,
 ## siar world baharu supaya tidak kekal dalam snapshot.
@@ -895,6 +908,8 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 		_simpan_vital()
 	if _radar_kotor:
 		_simpan_radar()
+	if _penanda_kotor:
+		_simpan_penanda()
 	_simpan_smelter_pemain()
 	_simpan_fabricator_pemain()
 	_simpan_kitchen_pemain()

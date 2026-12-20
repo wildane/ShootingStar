@@ -138,6 +138,123 @@ func _jalan() -> void:
 	p7.tutup()
 	p7.free()
 
+	# 6. Part D: panel hampir penuh skrin, teks English, pan, wall/door,
+	# waypoint simpan/buang dan compass HUD.
+	var fail_penanda := "user://pemain_penanda.json"
+	if FileAccess.file_exists(fail_penanda):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(fail_penanda))
+	var grid := BuildGrid.new()
+	grid.set("_tile", {
+		Vector2i(0, 0): 1, Vector2i(1, 0): 2, Vector2i(2, 0): 1,
+	})
+	add_child(grid)
+	await get_tree().process_frame
+
+	var p8 := _peta_baru()
+	var pemain := CharacterBody2D.new()
+	pemain.add_to_group("Player")
+	var spr_ang := Sprite2D.new()
+	spr_ang.name = "SpriteAngkasa"
+	spr_ang.texture = load("res://scene/astro/Image_701.png")
+	pemain.add_child(spr_ang)
+	add_child(pemain)
+	pemain.global_position = Vector2(160.0, 160.0)
+	await get_tree().process_frame
+	p8.buka(null, null, null, Vector2.ZERO, pemain)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_semak(p8._akar.size.x >= vp.x - 24.0 and p8._akar.size.y >= vp.y - 24.0,
+		"panel map hampir penuh skrin (%.0fx%.0f / %.0fx%.0f)" % [p8._akar.size.x, p8._akar.size.y, vp.x, vp.y])
+	_semak(p8._butang_tutup.text == "CLOSE" and p8._butang_tengah.text == "CENTER",
+		"teks UI map dalam English (CLOSE / CENTER)")
+
+	# Wall (1) dan door (2) dikesan dan outline jubin dijana dari tile betul.
+	p8._dilalui[Vector2i(0, 0)] = true
+	p8._dilalui[Vector2i(0, 1)] = true
+	p8._segarkan_objek()
+	_semak(p8.senarai_struktur_radar().size() == 3,
+		"3 tile wall/door BuildGrid dikesan untuk map")
+	_semak(p8.bilangan_struktur_map() >= 1, "wall/door dalam sel diterokai dilukis")
+	var pol_wall: Array = p8._poligon_jubin(SKRIP_RADAR.TEKSTUR_DINDING,
+		Rect2(0, 0, 64, 64), "W|0")
+	var pol_pintu: Array = p8._poligon_jubin(SKRIP_RADAR.TEKSTUR_PINTU,
+		Rect2(Vector2.ZERO, SKRIP_RADAR.TEKSTUR_PINTU.get_size()), "D|0")
+	_semak(pol_wall.size() > 0 and pol_pintu.size() > 0,
+		"outline wall dan door dijana dari tekstur tile")
+	_semak(p8.bilangan_cache_jubin() >= 2, "outline wall/door disimpan dalam cache")
+
+	# Pan: center tidak ikut pemain semasa pan; CENTER kembali ke pemain.
+	var pusat0: Vector2 = p8._pusat_pandangan()
+	p8._mula_seret(Vector2(120.0, 120.0))
+	p8._kemas_kini_seret(Vector2(80.0, 100.0))
+	p8._selesaikan_seret(Vector2(80.0, 100.0))
+	_semak(p8.sedang_dipan(), "map boleh pan dengan drag")
+	var pusat_pan: Vector2 = p8._pusat_pandangan()
+	_semak(pusat_pan.distance_to(pusat0) > 1.0, "pusat map berubah selepas pan")
+	pemain.global_position += Vector2(40.0, 0.0)
+	_semak(p8._pusat_pandangan().distance_to(pusat_pan) < 0.01,
+		"semasa pan map tidak ikut center player")
+	p8.tengah_pada_pemain()
+	_semak(not p8.sedang_dipan()
+		and p8._pusat_pandangan().distance_to(pemain.global_position) < 0.01,
+		"butang CENTER kembali cepat ke posisi player")
+
+	# Waypoint: letak, simpan ikut pemain, muat semula, tekan sama buang.
+	var pos_marker := Vector2(420.0, 360.0)
+	p8.tetapkan_penanda(pos_marker)
+	_semak(p8.ada_penanda() and FileAccess.file_exists(fail_penanda),
+		"marker disimpan ke fail JSON lokal")
+	p8.free()
+	await get_tree().process_frame
+	var p9 := _peta_baru()
+	_semak(p9.ada_penanda() and p9.posisi_penanda().distance_to(pos_marker) < 0.01,
+		"marker dimuat semula ikut pemain")
+	p9._pemain = pemain
+	p9.buka(null, null, null, Vector2.ZERO, pemain)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var skrin_marker: Vector2 = p9._skrin_untuk_dunia(pos_marker)
+	p9._tekan_peta(skrin_marker)
+	_semak(not p9.ada_penanda(), "tekan marker sama buang marker")
+	p9._tekan_peta(Vector2(p9._kanvas.size.x * 0.5 + 20.0, p9._kanvas.size.y * 0.5))
+	_semak(p9.ada_penanda(), "tekan tempat lain letak marker baharu")
+	p9.buang_penanda()
+	p9.free()
+	await get_tree().process_frame
+	var p10 := _peta_baru()
+	_semak(not p10.ada_penanda(), "marker dibuang kekal tiada selepas muat semula")
+
+	# Compass HUD: arah betul, ada jarak, hilang bila map dibuka / tiada marker.
+	p10._pemain = pemain
+	spr_ang.rotation = 0.0
+	p10.tetapkan_penanda(pemain.global_position + Vector2(120.0, 0.0))
+	p10._kemas_kompas()
+	_semak(p10.kompas_aktif(), "compass HUD kelihatan bila map ditutup dan ada marker")
+	_semak(absf(p10.sudut_kompas_relatif() - PI / 2.0) < 0.05,
+		"compass tunjuk arah kanan bila pemain hadap atas (marker di kanan)")
+	_semak(p10.teks_kompas().contains("120"), "compass tunjuk jarak ke marker (%s)" % p10.teks_kompas())
+	p10.buka(null, null, null, Vector2.ZERO, pemain)
+	await get_tree().process_frame
+	_semak(not p10.kompas_aktif(), "compass hilang semasa map dibuka")
+	p10.tutup()
+	_semak(p10.kompas_aktif(), "compass kembali bila map ditutup")
+	p10.buang_penanda()
+	_semak(not p10.kompas_aktif(), "compass hilang bila tiada marker")
+	p10.free()
+
+	# Fail marker rosak -> tiada marker, tiada crash.
+	var frosak := FileAccess.open(fail_penanda, FileAccess.WRITE)
+	if frosak != null:
+		frosak.store_string("{rosak")
+		frosak.close()
+	var p11 := _peta_baru()
+	_semak(not p11.ada_penanda(), "fail marker rosak -> tiada marker, tiada crash")
+	p11.free()
+	pemain.queue_free()
+	grid.queue_free()
+	await get_tree().process_frame
+
 	print("LULUS=%s" % lulus)
 	await get_tree().process_frame
 	get_tree().quit(0 if lulus else 1)
