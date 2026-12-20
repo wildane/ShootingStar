@@ -57,6 +57,7 @@ func _bina_ikon_tembak() -> void:
 		return
 	ikon_tembak = IkonTembak.new()
 	ikon_tembak.name = "IkonTembak"
+	ikon_tembak.add_to_group("HudKanan")
 	add_child(ikon_tembak)
 
 
@@ -69,6 +70,7 @@ func _bina_hud_hp_pemain() -> void:
 		return
 	var hud := Control.new()
 	hud.name = "PlayerHpHud"
+	hud.add_to_group("HudKanan")
 	hud.set_script(load("res://scene/ui/PlayerHpHud.gd"))
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Letak full rect; kedudukan sebenar bar diurus dalam PlayerHpHud (atas kanan)

@@ -51,24 +51,22 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 				continue
 			if nod is CanvasItem:
 				nod.visible = not sembunyi
+	# HUD kanan yang berdaftar dalam kumpulan "HudKanan" (PlayerHpHud,
+	# IkonTembak, dan lain-lain yang ditambah kemudian).
+	for hud in get_tree().get_nodes_in_group("HudKanan"):
+		if is_instance_valid(hud):
+			hud.visible = not sembunyi
 	var root = get_tree().current_scene
-	if root != null:
-		var ikon = root.get_node_or_null("IkonTembak")
-		if ikon != null and ikon is CanvasItem:
-			ikon.visible = not sembunyi
-		var hp_hud = root.get_node_or_null("CanvasLayer/PlayerHpHud")
-		if hp_hud != null and hp_hud is CanvasItem:
-			hp_hud.visible = not sembunyi
-		if root.has_method("get"):
-			var peta = root.get("peta")
-			if peta != null and peta is CanvasItem:
-				peta.visible = not sembunyi
+	if root != null and root.has_method("get"):
+		var peta = root.get("peta")
+		if peta != null and peta is CanvasItem:
+			peta.visible = not sembunyi
 	# Kapal angkasa juga ada HUD kanan sendiri (_lapis layer 10): butang sisi,
 	# HP/tenaga kapal. Sorok/tunjuk semua kapal yang wujud.
-	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+	for kapal in get_tree().get_nodes_in_group("ShipLapis"):
 		if is_instance_valid(kapal):
 			var lapis_kapal = kapal.get("_lapis")
-			if lapis_kapal != null and lapis_kapal is CanvasItem:
+			if lapis_kapal != null:
 				lapis_kapal.visible = not sembunyi
 
 func _kosongkan_info():

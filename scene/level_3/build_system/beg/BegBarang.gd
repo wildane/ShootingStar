@@ -157,13 +157,13 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 		for nod in canvas.get_children():
 			if nod is CanvasItem and nod.name != "Inventory":
 				nod.visible = not sembunyi
-	var ikon = root.get_node_or_null("IkonTembak")
-	if ikon != null and ikon is CanvasItem:
-		ikon.visible = not sembunyi
-	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+	for hud in get_tree().get_nodes_in_group("HudKanan"):
+		if is_instance_valid(hud):
+			hud.visible = not sembunyi
+	for kapal in get_tree().get_nodes_in_group("ShipLapis"):
 		if is_instance_valid(kapal):
 			var lapis_kapal = kapal.get("_lapis")
-			if lapis_kapal != null and lapis_kapal is CanvasItem:
+			if lapis_kapal != null:
 				lapis_kapal.visible = not sembunyi
 
 func _mp_klien() -> bool:

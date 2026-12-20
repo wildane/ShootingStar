@@ -397,6 +397,9 @@ func _ready() -> void:
 	# tidak boleh terkesan olehnya.
 	if not get_meta("dari_server", false):
 		add_to_group("Spaceship")
+	# Semua kapal (termasuk cermin server) ada HUD kanan (_lapis); kumpulan
+	# ini dipakai untuk sorok/tunjuk HUD bila panel inventori dibuka.
+	add_to_group("ShipLapis")
 	z_index = 5
 
 	# Badan kapal berputar mengikut arah terbang. Sprite dan menara adalah
@@ -784,14 +787,14 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 		for nod in canvas.get_children():
 			if nod is CanvasItem and nod.name != "Inventory":
 				nod.visible = not sembunyi
-	var ikon = root.get_node_or_null("IkonTembak")
-	if ikon != null and ikon is CanvasItem:
-		ikon.visible = not sembunyi
+	for hud in get_tree().get_nodes_in_group("HudKanan"):
+		if is_instance_valid(hud):
+			hud.visible = not sembunyi
 	# HUD kanan kapal (_lapis) termasuk kapal ini sendiri dan kapal lain.
-	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+	for kapal in get_tree().get_nodes_in_group("ShipLapis"):
 		if is_instance_valid(kapal):
 			var lapis_kapal = kapal.get("_lapis")
-			if lapis_kapal != null and lapis_kapal is CanvasItem:
+			if lapis_kapal != null:
 				lapis_kapal.visible = not sembunyi
 
 # ----------------------------------------------------------
