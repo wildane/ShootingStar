@@ -47,7 +47,7 @@ const MASA_KILAT_METEORIT := 0.09
 ## SpriteBase (Image_829, hframes 4, skala 0.05, offset (17,-1)) tepi atas kepala
 ## ≈ -5.4 px; SpriteAngkasa (Image_701, skala 0.03) tepi atas ≈ -8.7 px.
 ## Angkasa tambah 4 px: label duduk 1 px di atas tepi kepala sprite.
-const JARAK_LABEL_NAMA := 6.0
+const JARAK_LABEL_NAMA := 5.0
 const SAIZ_FON_NAMA := 8
 const NAMA_MAKS := 16
 ## Label nama mesti di atas plan/preview hijau perabot (z_index 100) dan
@@ -379,7 +379,7 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		lbl.reset_size()
 		saiz = lbl.size
 	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
-	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
+	var atas := JARAK_LABEL_NAMA + (3.0 if angkasa else 0.0)
 	# Bila pemain disembunyikan (dalam kapal), anak akan ikut tersembunyi.
 	# Jadi guna mod global untuk kes itu sahaja.
 	var pemain_tersembunyi := not pemain.is_visible_in_tree()
