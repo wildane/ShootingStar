@@ -24,20 +24,23 @@ func _on_visibility_changed():
 	if is_inside_tree():
 		LapisanPanelUI.kemas_kini_popup(get_tree(), true)
 
-	_latar = ColorRect.new()
-	_latar.name = "LatarInventoriPlayer"
-	_latar.color = Color(0.0, 0.0, 0.0, 0.55)
-	_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_latar.mouse_filter = Control.MOUSE_FILTER_STOP
-	_latar.visible = false
-	add_child(_latar)
-
-	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
-	_panel = skrip_panel.new()
-	add_child(_panel)
-	_panel.sediakan(null, "pemain")
-	if _panel.has_signal("ditutup"):
-		_panel.ditutup.connect(func(): self.visible = false)
+	# Bina latar dan panel sekali sahaja; jangan cipta salinan setiap kali
+	# keterlihatan berubah (boleh tinggalkan panel bertindih/overlay lama).
+	if _latar == null:
+		_latar = ColorRect.new()
+		_latar.name = "LatarInventoriPlayer"
+		_latar.color = Color(0.0, 0.0, 0.0, 0.55)
+		_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_latar.mouse_filter = Control.MOUSE_FILTER_STOP
+		_latar.visible = false
+		add_child(_latar)
+	if _panel == null:
+		var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+		_panel = skrip_panel.new()
+		add_child(_panel)
+		_panel.sediakan(null, "pemain")
+		if _panel.has_signal("ditutup"):
+			_panel.ditutup.connect(func(): self.visible = false)
 
 func show_inventory():
 	_sembunyi_hud(true)

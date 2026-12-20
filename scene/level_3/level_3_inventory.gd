@@ -4,6 +4,12 @@ extends Button
 @export var inventory_ui : Control
 
 func _ready() -> void:
+	# Sandaran jika NodePath Inspector tidak dapat diselesaikan (contoh selepas
+	# Inventory dipindah ke CanvasLayerInventory): cari nod Inventory dalam scene.
+	if inventory_ui == null and is_inside_tree():
+		var akar := get_tree().current_scene
+		if akar != null:
+			inventory_ui = akar.find_child("Inventory", true, false) as Control
 	# 1. Sambung isyarat pressed Butang Utama ke fungsi tempatan jika belum bersambung
 	if not self.pressed.is_connected(_on_self_pressed):
 		self.pressed.connect(_on_self_pressed)
