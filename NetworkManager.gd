@@ -295,6 +295,20 @@ func _reset_penanda_sesi() -> void:
 
 ## Kosongkan semua cache state sesi (data dari server) supaya sesi lama
 ## tidak terbawa ke sambungan/join seterusnya.
+func _rtt_enet_ms() -> int:
+	var enet := socket as ENetMultiplayerPeer
+	if enet == null:
+		return -1
+	if not enet.has_method("get_peer"):
+		return -1
+	var peer = enet.get_peer(1)
+	if peer == null:
+		return -1
+	if not peer.has_method("get_statistic"):
+		return -1
+	# Godot 4.7: STATISTIC_ROUND_TRIP_TIME.
+	return int(peer.get_statistic(ENetPacketPeer.STATISTIC_ROUND_TRIP_TIME))
+
 func _kosongkan_state_sesi() -> void:
 	seed_dunia = 0
 	pos_tersimpan = {}
@@ -437,10 +451,18 @@ func _terima_snap_chunk(data: Dictionary) -> void:
 			_snap_chunk_buf.erase(k)
 	var key := "%s|%d" % [jenis, seq]
 	if not _snap_chunk_buf.has(key):
-		_snap_chunk_buf[key] = {"jenis": jenis, "seq": seq, "total": total, "parts": [], "diterima": 0}
+		_snap_chunk_buf[key] = {"jenis": jenis, "seq": seq, "total": total, "parts": [], "diterima": 0, "masa": Time.get_ticks_msec()}
 		for _i in range(total):
 			(_snap_chunk_buf[key]["parts"] as Array).append(null)
+	# Buang buffer lama (>2 s) supaya kepingan hilang tidak tersangkut selamanya.
+	var kini_ms := Time.get_ticks_msec()
+	for k in _snap_chunk_buf.keys().duplicate():
+		var b: Dictionary = _snap_chunk_buf[k]
+		if kini_ms - int(b.get("masa", kini_ms)) > 2000:
+			_snap_chunk_buf.erase(k)
 	var buf: Dictionary = _snap_chunk_buf[key]
+	if not buf.has("masa"):
+		buf["masa"] = kini_ms
 	if int(buf.get("total", 0)) != total:
 		return
 	var parts: Array = buf["parts"]
@@ -725,7 +747,8 @@ func _process(_delta):
 			elif str(data.get("type", "")) == "ping":
 				send({"type": "pong"})
 			elif str(data.get("type", "")) == "pong":
-				if _masa_ping_hantar_ms > 0:
+				# WSS: guna ping/pong sendiri. ENet: ping_ms diisi dari RTT terbina.
+				if pengangkutan != "enet" and _masa_ping_hantar_ms > 0:
 					ping_ms = maxi(0, Time.get_ticks_msec() - _masa_ping_hantar_ms)
 					_masa_ping_hantar_ms = 0
 			elif str(data.get("type", "")) == "identiti":
@@ -761,14 +784,21 @@ func _process(_delta):
 			return
 		var kini_ms := Time.get_ticks_msec()
 		if is_ready and socket != null:
+			# Ping custom kekal untuk heartbeat/keepalive (WSS dan ENet).
 			if _masa_ping_hantar_ms == 0 and kini_ms >= _masa_ping_seterusnya_ms:
 				_masa_ping_hantar_ms = kini_ms
 				_masa_ping_seterusnya_ms = kini_ms + 1000
 				send({"type": "ping"})
 			elif _masa_ping_hantar_ms > 0 and kini_ms - _masa_ping_hantar_ms > 3000:
 				_masa_ping_hantar_ms = 0
-				ping_ms = -1
+				if pengangkutan != "enet":
+					ping_ms = -1
 				_masa_ping_seterusnya_ms = kini_ms + 1000
+			# ENet: guna RTT terbina dalam (lebih stabil, tidak tersekat mesej main thread).
+			if pengangkutan == "enet":
+				var rtt := _rtt_enet_ms()
+				if rtt >= 0:
+					ping_ms = rtt
 		var dt_kbs := kini_ms - _masa_interval_kbs
 		if dt_kbs >= 1000:
 			kelajuan_data_kbs = float(_bait_interval) / 1024.0 / (float(dt_kbs) / 1000.0)

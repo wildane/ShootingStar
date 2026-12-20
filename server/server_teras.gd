@@ -8,7 +8,7 @@ const PORT_LALAI := 8765
 const PORT_ENET_LALAI := 7777
 const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
-const JARAK_MUSUH := 0.1
+const JARAK_MUSUH := 0.05
 const JARAK_SMELTER := 0.1
 const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
@@ -138,8 +138,14 @@ func _hantar(id: int, data: Dictionary) -> void:
 		if peer_id <= 0:
 			return
 		_enet.set_target_peer(peer_id)
-		_enet.set_transfer_channel(CHANNEL_EVENT)
-		_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
+		# snap_chunk: data snapshot besar (join/penuh) boleh guna unreliable supaya
+		# tidak blocking; kepingan hilang akan diganti oleh snapshot seterusnya.
+		if str(data.get("type", "")) == "snap_chunk":
+			_enet.set_transfer_channel(CHANNEL_SNAPSHOT)
+			_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_UNRELIABLE)
+		else:
+			_enet.set_transfer_channel(CHANNEL_EVENT)
+			_enet.set_transfer_mode(MultiplayerPeer.TRANSFER_MODE_RELIABLE)
 		_enet.put_packet(teks.to_utf8_buffer())
 		return
 	var ws = klien.get("ws", null)

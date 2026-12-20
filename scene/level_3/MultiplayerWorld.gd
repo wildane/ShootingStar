@@ -111,12 +111,12 @@ var _vital_dipaka := false
 var _snap_entiti_sehingga := 0.0
 const MASA_SNAP_ENTITI := 1.5
 ## Sasaran yang melompat lebih jauh daripada ini terus di-snap, bukan lerp.
-const JARAK_SNAP_ENTITI := 80.0
+const JARAK_SNAP_ENTITI := 120.0
 ## Culling klien: dalam lingkungan ini (liputan skrin pada zoom minimum 0.4)
 ## objek diproses kadar penuh. Di luar lingkungan, paparan dikemas kini jarang
 ## (0.5 s) atau serta-merta bila pemain menghampiri. Keadaan server tidak diubah.
 const JARAK_PAPARAN_PENUH := 720.0
-const SELANG_PAPARAN_JAUH := 0.5
+const SELANG_PAPARAN_JAUH := 0.2
 const JENIS_STATE_CULL := ["factory_state", "smelter_state", "fabricator_state", "kitchen_state", "storage_state", "research_state"]
 
 # Kaunter kerja klien untuk mengukur pengurangan apply snapshot/objek.
@@ -1291,7 +1291,7 @@ func _gerakkan_musuh(delta: float) -> void:
 			nod.global_position = pos_sasaran
 			nod.global_rotation = rot_sasaran
 		else:
-			var laju := minf(1.0, 15.0 * delta)
+			var laju := minf(1.0, 25.0 * delta)
 			nod.global_position = nod.global_position.lerp(pos_sasaran, laju)
 			nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, laju)
 
