@@ -154,7 +154,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		"tenaga_maks": tenaga_maks,
 		"rosak": bool(d.get("rosak", false)),
 		"rosak_masa": (clampf(float(d.get("rosak_masa", MASA_DESPAWN_KAPAL_ROSAK)), 0.0, MASA_DESPAWN_KAPAL_ROSAK) if bool(d.get("rosak", false)) else 0.0),
-		"railgun_aktif": bool(d.get("railgun_aktif", true)),
+		"railgun_aktif": bool(d.get("railgun_aktif", false)),
 		"alat_aktif": bool(d.get("alat_aktif", false)),
 		"penunggang": int(d.get("penunggang", 0)),
 		"simpanan": simpanan,
@@ -589,6 +589,7 @@ func _kapal_reset_penunggang(k: Dictionary) -> void:
 	k["alat_menyentuh"] = false
 	k["masa_lombong"] = 0.0
 	k["masa_rehat"] = 0.0
+	k["railgun_aktif"] = false
 
 ## Bersihkan penunggang yang ID-nya bukan klien sah. Pulangkan true bila berubah.
 func _kapal_bersih_penunggang_basi(k: Dictionary) -> bool:
@@ -632,6 +633,13 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	_klien[id]["kapal_id"] = kid
 	_klien[id]["pos"] = pos_kapal
 	_klien[id]["pos_dihantar"] = true
+	# Kapal kecil: bila pemain naik, senjata kapal (rail gun) sentiasa OFF
+	# dan senjata pemain (dron) dihidupkan. State tidak terbawa dari sebelum.
+	if jenis_kapal == "kapal_kecil":
+		k["railgun_aktif"] = false
+		k["masa_tembak"] = 0.0
+		if has_method("_dron_on_untuk_kapal"):
+			call("_dron_on_untuk_kapal", id)
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_kapal()
@@ -659,6 +667,8 @@ func _kapal_klien_keluar(id: int) -> void:
 	if _klien.has(id):
 		_klien[id]["dalam_kapal"] = false
 		_klien[id]["kapal_id"] = 0
+	if has_method("_dron_off_untuk_kapal"):
+		call("_dron_off_untuk_kapal", id)
 	if berubah:
 		_kapal_kotor = true
 		_simpan_kapal()
@@ -680,10 +690,13 @@ func _kapal_keluar_untuk_respawn(id: int) -> void:
 			k["alat_aktif"] = false
 			k["alat_menyentuh"] = false
 			k["masa_lombong"] = 0.0
+			k["railgun_aktif"] = false
 			berubah = true
 	if _klien.has(id):
 		_klien[id]["dalam_kapal"] = false
 		_klien[id]["kapal_id"] = 0
+	if has_method("_dron_off_untuk_kapal"):
+		call("_dron_off_untuk_kapal", id)
 	if berubah:
 		_kapal_kotor = true
 		_simpan_kapal()
@@ -738,6 +751,7 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 			k["alat_aktif"] = false
 			k["alat_menyentuh"] = false
 			k["masa_lombong"] = 0.0
+			k["railgun_aktif"] = false
 			pos_keluar = pos_kapal + Vector2(0.0, 26.0)
 			_klien[id]["pos"] = pos_keluar
 			_klien[id]["pos_dihantar"] = true
@@ -746,6 +760,8 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 			berjaya = true
 	_klien[id]["dalam_kapal"] = false
 	_klien[id]["kapal_id"] = 0
+	if has_method("_dron_off_untuk_kapal"):
+		call("_dron_off_untuk_kapal", id)
 	_hantar_kapal()
 	if berjaya:
 		# Siar animasi teleport keluar kapal kepada pemandu dan semua pemerhati.
@@ -821,6 +837,8 @@ func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
 		_klien[peng]["pos_dihantar"] = true
 		_klien[peng]["dalam_kapal"] = false
 		_klien[peng]["kapal_id"] = 0
+		if has_method("_dron_off_untuk_kapal"):
+			call("_dron_off_untuk_kapal", peng)
 	# Bunyi kapal musnah sama seperti SpaceshipActual._rosakkan_kapal singleplayer.
 	Sfx.mainkan_di("roboh_siap", pos_kapal, -4.0)
 	if peng > 0:
@@ -1208,32 +1226,43 @@ func _kapal_los(k: Dictionary, musuh: Node2D) -> bool:
 func _kapal_tembak_peluru(k: Dictionary, musuh: Node2D, id_klien: int) -> void:
 	var pos := Vector2(float(k["x"]), float(k["y"]))
 	var rot := float(k["rot"])
-	var asal: Array = []
-	for sisi in [-8.0, 8.0]:
-		var muncung := pos + Vector2(sisi, 0.0).rotated(rot) + Vector2.UP.rotated(rot) * 9.0
-		asal.append(muncung)
+	var menara: Array = k.get("menara", [0.0, 0.0])
 	var indeks := 0
-	for mula in asal:
+	var ada_tembak := false
+	for i in 2:
+		var sisi := -8.0 if i == 0 else 8.0
+		var pusat := pos + Vector2(sisi, 0.0).rotated(rot)
+		var sudut_menara := float(menara[i]) if i < menara.size() else 0.0
+		# Arah muncung turret (menara) dalam ruang dunia, sama seperti SP.
+		var arah: Vector2 = Vector2.UP.rotated(rot + sudut_menara)
+		var ke: Vector2 = musuh.global_position - pusat
+		if ke.length() < 0.001:
+			continue
+		# Sama seperti SP: hanya menara yang larasnya sudah menghala ke musuh
+		# melepaskan peluru, dan peluru bergerak lurus ikut arah muncung.
+		if absf(arah.angle_to(ke)) > deg_to_rad(TOLERANSI_LARAS):
+			continue
+		var mula: Vector2 = pusat + arah * 9.0
 		var pid := _id_peluru_ship
 		_id_peluru_ship += 1
-		var arah: Vector2 = musuh.global_position - mula
-		if arah.length() <= 0.001:
-			arah = Vector2.RIGHT
-		arah = arah.normalized()
 		_ship_peluru.append({
 			"pid": pid, "owner": str(id_klien), "musuh": int(musuh.get_meta("id_net", 0)),
 			"index": indeks, "pos": mula, "mula": mula, "speed": KECEPATAN_PELURU,
 			"max_range": JARAK_MAKS_PELURU, "jarak": 0.0,
-			"damage": DAMAGE_PELURU, "arah": arah,
+			"damage": DAMAGE_PELURU, "arah": arah, "rot": arah.angle(),
+			"kapal": int(k["id"]),
 		})
 		_siar_kesan({
 			"type": "kesan", "kesan": "ship_shot",
 			"pid": pid, "owner": str(id_klien), "musuh": int(musuh.get_meta("id_net", 0)),
 			"index": indeks, "dx": mula.x, "dy": mula.y,
 			"mx": musuh.global_position.x, "my": musuh.global_position.y,
+			"rot": arah.angle(),
 		})
 		indeks += 1
-	siar_bunyi("kapal_tembak", pos, -9.0, 1.0, true, -1)
+		ada_tembak = true
+	if ada_tembak:
+		siar_bunyi("kapal_tembak", pos, -9.0, 1.0, true, -1)
 
 # ----------------------------------------------------------
 # TICK KAPAL

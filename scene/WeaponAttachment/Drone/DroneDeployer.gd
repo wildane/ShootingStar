@@ -14,7 +14,10 @@ extends Button
 # Hanya SATU dron boleh aktif pada satu masa
 var active_drone: Node2D = null
 var active_index: int = -1
-## true bila pemain sedang memandu kapal: dron dimatikan dan toggle ditolak.
+## Jenis dron terakhir yang diaktifkan. Dipakai semula bila pemain naik kapal.
+var _index_terakhir: int = -1
+## true bila pemain sedang memandu kapal: dron dikunci ON (kapal kecil) dan
+## toggle manual ditolak sehingga pemain keluar kapal.
 var _dalam_kapal: bool = false
 
 var _opsi: HBoxContainer
@@ -161,23 +164,49 @@ func _isi_butang_jenis() -> void:
 # - Dron aktif  -> tekan = matikan dron (ikon jadi kelabu semula)
 # - Dron OFF    -> tekan = buka baris pilihan jenis dron yang sudah dibuat
 ## Dipanggil kapal bila pemain masuk atau keluar kapal.
-## Masuk kapal: dron terus dimatikan (tidak lagi senjata aktif).
-## Keluar kapal: dron kekal mati, pemain kena aktifkan semula sendiri.
-func set_dalam_kapal(nilai: bool) -> void:
+## Masuk kapal kecil (senjata_on=true): dron (senjata pemain) dihidupkan.
+## Masuk kapal lain (senjata_on=false): dron dimatikan seperti sebelumnya.
+## Keluar kapal: dron dimatikan automatik. Dalam multiplayer, keadaan dron
+## ditentukan server melalui drone_state; fail ini hanya ikut state itu.
+func set_dalam_kapal(nilai: bool, senjata_on: bool = true) -> void:
 	if _dalam_kapal == nilai:
 		return
 	_dalam_kapal = nilai
+	var net = get_node_or_null("/root/NetworkManager")
+	var mp: bool = net != null and bool(net.get("aktif"))
 	if nilai:
-		_matikan_drone()
 		tutup_menu()
+		if not mp:
+			if senjata_on:
+				_aktifkan_drone_kapal()
+			else:
+				_kosongkan_drone()
+				active_index = -1
+	elif not mp:
+		_kosongkan_drone()
+		active_index = -1
 	_susun_tanda_aktif()
 
 
+## Hidupkan dron semasa naik kapal kecil. Guna jenis terakhir yang dipilih,
+## atau jenis pertama yang sudah dibuat dalam beg.
+func _aktifkan_drone_kapal() -> void:
+	if active_index >= 0:
+		return
+	var calon: Array = _jenis_terbuka()
+	if calon.is_empty():
+		return
+	var idx: int = int(calon[0])
+	if _index_terakhir >= 0 and calon.has(_index_terakhir):
+		idx = _index_terakhir
+	_aktifkan(idx)
+
+
 func _on_self_pressed() -> void:
-	# Semasa memandu kapal, dron tidak dibenarkan. Tekan ditolak dengan mesej.
+	# Semasa memandu kapal, dron dikunci ON (kapal kecil). Tekan ditolak.
 	if _dalam_kapal:
 		tutup_menu()
-		_tunjuk_hint("Drone is off while piloting the ship")
+		_tunjuk_hint("Drone is locked on while piloting the ship")
 		return
 	if active_index >= 0:
 		_matikan_drone()
@@ -250,6 +279,7 @@ func _aktifkan(i: int) -> void:
 		_tunjuk_hint(_nama_jenis(i) + " has not been crafted yet")
 		return
 
+	_index_terakhir = i
 	# Multiplayer: server yang sahkan dan siar state dron.
 	var net = get_node_or_null("/root/NetworkManager")
 	if net != null and bool(net.get("aktif")):
@@ -305,13 +335,6 @@ func _susun_tanda_aktif() -> void:
 		var b: Button = _butang_jenis[i]
 		b.set_pressed_no_signal(i == active_index)
 		b.modulate = Color.WHITE if i == active_index else Color(0.55, 0.55, 0.55, 0.85)
-
-	# Semasa dalam kapal, butang utama sentiasa kelabu (dron tidak dibenarkan).
-	if _dalam_kapal:
-		if spawn_icon:
-			icon = spawn_icon
-		self_modulate = WARNA_OFF
-		return
 
 	# Butang utama ikut jenis dron yang sedang aktif; OFF = kelabu
 	if active_index >= 0 and _butang_jenis.has(active_index):

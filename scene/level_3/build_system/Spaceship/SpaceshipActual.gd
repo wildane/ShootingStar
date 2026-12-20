@@ -468,9 +468,9 @@ func _matikan_senjata() -> void:
 		if is_instance_valid(menara):
 			menara.set_aktif(false)
 
-## Senjata dilepas bila pemain keluar dari kapal.
+## Senjata dilepas bila pemain keluar dari kapal: rail gun kekal OFF.
 func _senjata_dilepas() -> void:
-	pass
+	_matikan_senjata()
 
 ## Logik senjata setiap bingkai fizik. Kapal kecil menembak;
 ## kapal lombong melombong (lihat MiningShipActual.gd).
@@ -1358,10 +1358,11 @@ func _kilat_kena() -> void:
 	tw.tween_property(_badan, "modulate", Color.WHITE, 0.18)
 
 ## Beritahu semua butang dron sama ada pemain sedang memandu kapal.
-func _set_dron_dalam_kapal(dalam: bool) -> void:
+## senjata_on: kapal kecil menghidupkan dron (senjata pemain) semasa naik.
+func _set_dron_dalam_kapal(dalam: bool, senjata_on: bool = true) -> void:
 	for d in get_tree().get_nodes_in_group("DroneDeployer"):
 		if d.has_method("set_dalam_kapal"):
-			d.call("set_dalam_kapal", dalam)
+			d.call("set_dalam_kapal", dalam, senjata_on)
 
 func _dekat_pemain() -> bool:
 	if get_meta("dari_server", false):
@@ -1471,9 +1472,14 @@ func _naik() -> void:
 		return
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
-	# Dron dimatikan serta-merta. Ia bukan senjata aktif semasa memandu, jadi
-	# ia tidak menembak dan ikon tembak tidak keluar daripadanya.
-	_set_dron_dalam_kapal(true)
+	# Kapal kecil: senjata kapal (rail gun) sentiasa OFF bila pemain naik,
+	# dan senjata pemain (dron) dihidupkan. Kapal lain kekal seperti dulu.
+	if jenis_kapal() == "kapal_kecil":
+		_matikan_senjata()
+		_segarkan_butang()
+		_set_dron_dalam_kapal(true, true)
+	else:
+		_set_dron_dalam_kapal(true, false)
 	_dipandu = true
 	_sedang_board = true
 	# Pemain tidak boleh melombong semasa menaiki kapal. Badan fiziknya
@@ -1522,8 +1528,8 @@ func _keluar() -> void:
 	if _sedang_board:
 		return
 	_tutup_panel_inventori()
-	# Butang dron dibenarkan semula, tetapi dron kekal mati: pemain kena
-	# aktifkan semula sendiri.
+	# Keluar kapal: senjata pemain (dron) dimatikan automatik, senjata kapal
+	# kekal OFF (lihat _senjata_dilepas).
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
 	_musuh = null
@@ -1887,7 +1893,12 @@ func _masuk_kapal_server() -> void:
 	var pos_kapal: Vector2 = global_position
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
-	_set_dron_dalam_kapal(true)
+	if jenis_kapal() == "kapal_kecil":
+		_matikan_senjata()
+		_segarkan_butang()
+		_set_dron_dalam_kapal(true, true)
+	else:
+		_set_dron_dalam_kapal(true, false)
 	_dipandu = true
 	_sedang_board = false
 	_set_fizik_pemain(false)

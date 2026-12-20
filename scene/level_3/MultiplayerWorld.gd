@@ -3563,8 +3563,11 @@ func _main_kesan_ship_shot(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("dx", 0.0)), float(data.get("dy", 0.0)))
 	var sasaran := Vector2(float(data.get("mx", pos.x)), float(data.get("my", pos.y)))
 	var arah := sasaran - pos
-	if arah.length() > 0.001:
-		peluru.global_rotation = arah.angle() + PI * 0.5
+	var sudut := arah.angle() if arah.length() > 0.001 else 0.0
+	# Utamakan sudut muncung daripada server (tetap sepanjang peluru terbang).
+	if data.has("rot"):
+		sudut = float(data.get("rot", 0.0))
+	peluru.global_rotation = sudut + PI * 0.5
 	get_tree().current_scene.add_child(peluru)
 	peluru.global_position = pos
 	_peluru_ship[pid] = peluru
@@ -3588,9 +3591,15 @@ func _main_kesan_ship_peluru(data: Dictionary) -> void:
 	if peluru == null or not is_instance_valid(peluru):
 		return
 	var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-	var arah: Vector2 = pos_baru - (peluru as Node2D).global_position
-	if arah.length() > 0.001:
-		(peluru as Node2D).global_rotation = arah.angle() + PI * 0.5
+	# Putaran ikut arah muncung yang dihantar server, sama untuk semua klien.
+	# Jangan kira semula dari beza posisi (itu boleh buat peluru nampak pusing
+	# bila paket lambat atau sasaran bergerak).
+	if data.has("rot"):
+		(peluru as Node2D).global_rotation = float(data.get("rot", 0.0)) + PI * 0.5
+	else:
+		var arah: Vector2 = pos_baru - (peluru as Node2D).global_position
+		if arah.length() > 0.001:
+			(peluru as Node2D).global_rotation = arah.angle() + PI * 0.5
 	(peluru as Node2D).global_position = pos_baru
 
 func _main_kesan_ship_hit(data: Dictionary) -> void:

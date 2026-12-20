@@ -425,13 +425,14 @@ func _ship_shot(id_klien: int, data: Dictionary) -> void:
 			"pid": pid, "owner": str(id_klien), "musuh": id_musuh, "index": indeks,
 			"pos": mula, "mula": mula, "speed": KECEPATAN_PELURU_KAPAL,
 			"max_range": JARAK_MAKS_PELURU_KAPAL, "jarak": 0.0,
-			"damage": DAMAGE_PELURU_KAPAL, "arah": arah,
+			"damage": DAMAGE_PELURU_KAPAL, "arah": arah, "rot": arah.angle(),
 		})
 		_siar_kesan({
 			"type": "kesan", "kesan": "ship_shot",
 			"pid": pid, "owner": str(id_klien), "musuh": id_musuh, "index": indeks,
 			"dx": mula.x, "dy": mula.y,
 			"mx": musuh2d.global_position.x, "my": musuh2d.global_position.y,
+			"rot": arah.angle(),
 		})
 		indeks += 1
 	# Bunyi tembakan kapal: pemilik sudah mainkan tempatan, klien lain dengar.
@@ -439,11 +440,15 @@ func _ship_shot(id_klien: int, data: Dictionary) -> void:
 
 func _hantar_ship_peluru_pos(p: Dictionary) -> void:
 	var pos: Vector2 = p["pos"]
-	_siar_kesan({"type": "kesan", "kesan": "ship_peluru", "pid": int(p["pid"]), "x": pos.x, "y": pos.y})
+	_siar_kesan({"type": "kesan", "kesan": "ship_peluru", "pid": int(p["pid"]),
+		"x": pos.x, "y": pos.y, "rot": float(p.get("rot", 0.0))})
 
 func _hantar_ship_luput(p: Dictionary) -> void:
 	_siar_kesan({"type": "kesan", "kesan": "ship_luput", "pid": int(p["pid"])})
 
+## Peluru rail gun bergerak LURUS ikut arah muncung yang ditetapkan semasa
+## ditembak (sama seperti singleplayer). Tidak lagi membelok mengejar musuh,
+## jadi arah dan putaran visual sama di semua klien.
 func _tick_ship_peluru(delta: float) -> void:
 	if _ship_peluru.is_empty():
 		return
@@ -457,23 +462,62 @@ func _tick_ship_peluru(delta: float) -> void:
 			continue
 		var musuh2d := musuh as Node2D
 		var pos: Vector2 = p["pos"]
-		var ke: Vector2 = musuh2d.global_position - pos
-		var langkah := float(p["speed"]) * delta
-		var jarak_ke := ke.length()
-		if jarak_ke <= langkah + JARAK_HIT_PELURU_KAPAL:
-			p["pos"] = musuh2d.global_position
+		var arah: Vector2 = p.get("arah", Vector2.RIGHT)
+		if arah.length() <= 0.001:
+			arah = Vector2.RIGHT
+		arah = arah.normalized()
+		p["arah"] = arah
+		p["rot"] = arah.angle()
+		var baki := float(p["max_range"]) - float(p["jarak"])
+		if baki <= 0.001:
+			_hantar_ship_luput(p)
+			_ship_peluru.remove_at(i)
+			continue
+		var langkah := minf(float(p["speed"]) * delta, baki)
+		if langkah <= 0.0:
+			i += 1
+			continue
+		var next_pos := pos + arah * langkah
+		# Dinding/pintu dan meteorit menghentikan peluru, sama seperti SP.
+		if _dunia != null and is_instance_valid(_dunia):
+			var space: PhysicsDirectSpaceState2D = _dunia.get_world_2d().direct_space_state
+			if space != null:
+				var q := PhysicsRayQueryParameters2D.create(pos, next_pos)
+				q.collision_mask = 2 | 128
+				q.collide_with_bodies = true
+				q.collide_with_areas = false
+				var kecuali: Array[RID] = []
+				var kid := int(p.get("kapal", 0))
+				var semua = get("_kapal_nod")
+				if kid > 0 and typeof(semua) == TYPE_DICTIONARY and semua.has(kid):
+					var nod = semua[kid]
+					if nod != null and is_instance_valid(nod) and nod is CollisionObject2D:
+						kecuali.append((nod as CollisionObject2D).get_rid())
+				if not kecuali.is_empty():
+					q.exclude = kecuali
+				var hasil: Dictionary = space.intersect_ray(q)
+				if not hasil.is_empty():
+					p["pos"] = hasil.get("position", next_pos)
+					_hantar_ship_peluru_pos(p)
+					_hantar_ship_luput(p)
+					_ship_peluru.remove_at(i)
+					continue
+		# Peluru lurus: kena hanya bila sasaran berada pada garisan peluru.
+		var seg := next_pos - pos
+		var panjang2 := seg.length_squared()
+		var t := 0.0
+		if panjang2 > 0.000001:
+			t = clampf((musuh2d.global_position - pos).dot(seg) / panjang2, 0.0, 1.0)
+		var titik_terdekat := pos + seg * t
+		if titik_terdekat.distance_to(musuh2d.global_position) <= JARAK_HIT_PELURU_KAPAL:
+			p["pos"] = titik_terdekat
 			_hantar_ship_peluru_pos(p)
 			_ship_peluru_hit(p, musuh2d)
 			_ship_peluru.remove_at(i)
 			continue
-		var gerak := minf(langkah, jarak_ke)
-		if jarak_ke > 0.001:
-			p["pos"] = pos + (ke / jarak_ke) * gerak
-		else:
-			var arah_simpan: Vector2 = p.get("arah", Vector2.RIGHT)
-			p["pos"] = pos + arah_simpan * gerak
-		p["jarak"] = float(p["jarak"]) + gerak
-		if float(p["jarak"]) >= float(p["max_range"]):
+		p["pos"] = next_pos
+		p["jarak"] = float(p["jarak"]) + langkah
+		if float(p["jarak"]) >= float(p["max_range"]) - 0.001:
 			_hantar_ship_peluru_pos(p)
 			_hantar_ship_luput(p)
 			_ship_peluru.remove_at(i)
