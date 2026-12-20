@@ -689,6 +689,12 @@ func _bina_lapisan_seret() -> void:
 	_hantu_jumlah.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hantu.add_child(_hantu_jumlah)
 
+## Pastikan lapisan seret (ikon terapung + sorotan sasaran) di atas panel.
+## Sama seperti Storage: lapisan bantuan mesti anak terakhir CanvasLayer.
+func angkat_lapisan_seret() -> void:
+	if is_instance_valid(_lapisan_seret) and _lapisan_seret.get_parent() != null:
+		_lapisan_seret.move_to_front()
+
 func _mula_seret() -> void:
 	var slot = _slot_ditekan
 	if not is_instance_valid(slot):
@@ -1097,6 +1103,9 @@ func _on_inventori_berubah() -> void:
 func _on_keterlihatan() -> void:
 	if visible:
 		segarkan()
+		# Panel kapal/beg dipanggil move_to_front() bila dibuka; naikkan semula
+		# lapisan seret supaya ikon terapung & sorotan tidak tertutup panel.
+		angkat_lapisan_seret.call_deferred()
 		return
 	_selesai_seret()
 	_halaman_kapal = 0

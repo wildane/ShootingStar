@@ -242,6 +242,9 @@ func _bina_hud() -> void:
 	_kumpulan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_kumpulan.pivot_offset = Vector2.ZERO
 	_kumpulan.visible = false
+	# HUD inventori menyembunyikan/menunjukkan semua anak terus CanvasLayer.
+	# Menu ini mengurus keterlihatannya sendiri ikut _buka; jangan ditimpa.
+	_kumpulan.set_meta("hud_urus_visible", true)
 	_kanvas_hud.add_child(_kumpulan)
 
 	var ikon_jenis: Array[Texture2D] = [

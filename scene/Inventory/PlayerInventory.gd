@@ -55,12 +55,21 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 	# Bila panel ditutup, jangan tunjuk HUD kalau panel lain masih terbuka.
 	if not sembunyi and _ada_panel_inventori_terbuka():
 		return
+	if sembunyi:
+		# Inventori dibuka: tutup menu bina yang sedang terbuka (state ikut tutup).
+		for g in get_tree().get_nodes_in_group("BuildGrid"):
+			if is_instance_valid(g) and g.has_method("tutup_mod"):
+				g.tutup_mod()
 	var canvas = get_parent()
 	if canvas != null:
 		for nod in canvas.get_children():
 			if nod == self:
 				continue
 			if nod is CanvasItem:
+				# Menu yang urus keterlihatannya sendiri (cth PilihanBina BuildGrid)
+				# tidak boleh dipaksa visible oleh HUD.
+				if nod.has_meta("hud_urus_visible"):
+					continue
 				nod.visible = not sembunyi
 	# HUD kanan yang berdaftar dalam kumpulan "HudKanan" (PlayerHpHud,
 	# IkonTembak, dan lain-lain yang ditambah kemudian).

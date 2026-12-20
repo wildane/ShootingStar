@@ -163,6 +163,11 @@ func _ada_panel_inventori_terbuka() -> bool:
 func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 	if not sembunyi and _ada_panel_inventori_terbuka():
 		return
+	if sembunyi:
+		# Inventori dibuka: tutup menu bina yang sedang terbuka (state ikut tutup).
+		for g in get_tree().get_nodes_in_group("BuildGrid"):
+			if is_instance_valid(g) and g.has_method("tutup_mod"):
+				g.tutup_mod()
 	var root = get_tree().current_scene
 	if root == null:
 		return
@@ -170,6 +175,8 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 	if canvas != null:
 		for nod in canvas.get_children():
 			if nod is CanvasItem and nod.name != "Inventory":
+				if nod.has_meta("hud_urus_visible"):
+					continue
 				nod.visible = not sembunyi
 	for hud in get_tree().get_nodes_in_group("HudKanan"):
 		if is_instance_valid(hud):
@@ -297,6 +304,8 @@ func _togol_panel() -> void:
 	_sembunyi_hud_kanan(buka)
 	if buka:
 		_panel.move_to_front()
+		if _panel.has_method("angkat_lapisan_seret"):
+			_panel.call("angkat_lapisan_seret")
 	if buka and _panel.has_method("segarkan"):
 		_panel.call("segarkan")
 	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)
