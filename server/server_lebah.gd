@@ -446,6 +446,20 @@ func _hantar_ship_peluru_pos(p: Dictionary) -> void:
 func _hantar_ship_luput(p: Dictionary) -> void:
 	_siar_kesan({"type": "kesan", "kesan": "ship_luput", "pid": int(p["pid"])})
 
+## Musuh hidup daripada collider hasil ray peluru kapal (badan sendiri atau
+## induk dalam kumpulan musuh). Pulang null bila collider itu dinding/meteorit.
+func _musuh_dari_collider_kapal(collider: Variant) -> Node2D:
+	if collider == null or not (collider is Node):
+		return null
+	var nod := collider as Node
+	if not _nod_musuh_hidup(nod):
+		var induk := nod.get_parent()
+		if induk != null and _nod_musuh_hidup(induk):
+			nod = induk
+		else:
+			return null
+	return nod as Node2D
+
 ## Peluru rail gun bergerak LURUS ikut arah muncung yang ditetapkan semasa
 ## ditembak (sama seperti singleplayer). Tidak lagi membelok mengejar musuh,
 ## jadi arah dan putaran visual sama di semua klien.
@@ -478,12 +492,15 @@ func _tick_ship_peluru(delta: float) -> void:
 			i += 1
 			continue
 		var next_pos := pos + arah * langkah
-		# Dinding/pintu dan meteorit menghentikan peluru, sama seperti SP.
+		# Ray yang sama seperti peluru SP (mask 2|8|128 = dinding, meteorit,
+		# musuh). Musuh yang terkena terus cedera; dinding/meteorit hentikan
+		# peluru. Sebelum ini musuh (layer 128) disalah anggap dinding dan
+		# peluru hilang tanpa damage, manakala meteorit (layer 8) ditembusi.
 		if _dunia != null and is_instance_valid(_dunia):
 			var space: PhysicsDirectSpaceState2D = _dunia.get_world_2d().direct_space_state
 			if space != null:
 				var q := PhysicsRayQueryParameters2D.create(pos, next_pos)
-				q.collision_mask = 2 | 128
+				q.collision_mask = 2 | 8 | 128
 				q.collide_with_bodies = true
 				q.collide_with_areas = false
 				var kecuali: Array[RID] = []
@@ -497,9 +514,17 @@ func _tick_ship_peluru(delta: float) -> void:
 					q.exclude = kecuali
 				var hasil: Dictionary = space.intersect_ray(q)
 				if not hasil.is_empty():
-					p["pos"] = hasil.get("position", next_pos)
+					var hit_pos: Vector2 = hasil.get("position", next_pos)
+					p["pos"] = hit_pos
 					_hantar_ship_peluru_pos(p)
-					_hantar_ship_luput(p)
+					var kena := _musuh_dari_collider_kapal(hasil.get("collider", null))
+					if kena != null:
+						var id_kena := int(kena.get_meta("id_net", 0))
+						if id_kena > 0:
+							p["musuh"] = id_kena
+						_ship_peluru_hit(p, kena)
+					else:
+						_hantar_ship_luput(p)
 					_ship_peluru.remove_at(i)
 					continue
 		# Peluru lurus: kena hanya bila sasaran berada pada garisan peluru.
