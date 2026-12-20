@@ -310,11 +310,12 @@ func _dapat_label_nama(id: String) -> Label:
 	gaya.bg_color = Color(0.03, 0.09, 0.14, 0.72)
 	gaya.border_color = Color(0.36, 0.9, 1.0, 0.55)
 	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(3)
-	gaya.content_margin_left = 3.0
-	gaya.content_margin_right = 3.0
-	gaya.content_margin_top = 0.0
-	gaya.content_margin_bottom = 0.0
+	gaya.set_corner_radius_all(2)
+	# Padding rapat supaya kotak ngam dengan teks.
+	gaya.content_margin_left = 2.0
+	gaya.content_margin_right = 2.0
+	gaya.content_margin_top = 1.0
+	gaya.content_margin_bottom = 1.0
 	lbl_baru.add_theme_stylebox_override("normal", gaya)
 	# Label ialah anak kepada node pemain (ditetapkan dalam _label_untuk)
 	# supaya transform ikut pemain setiap bingkai. Jangan top_level.
@@ -419,10 +420,11 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	var pos_baru := Vector2(-saiz.x * 0.5, -atas - saiz.y)
 	if lbl.position != pos_baru:
 		lbl.position = pos_baru
-	# Teks kekal tegak: lawan putaran/skala pemain supaya global kekal normal.
+	# Teks kekal tegak: lawan putaran sahaja. Skala ikut pemain (saiz
+	# kekal seimbang dengan badan) tetapi jangan terbalik jika pemain di-flip.
 	lbl.rotation = -pemain.global_rotation
 	var gs := pemain.global_scale
-	lbl.scale = Vector2(1.0 / gs.x if absf(gs.x) > 0.001 else 1.0, 1.0 / gs.y if absf(gs.y) > 0.001 else 1.0)
+	lbl.scale = Vector2(signf(gs.x) if absf(gs.x) > 0.001 else 1.0, signf(gs.y) if absf(gs.y) > 0.001 else 1.0)
 
 # ==========================================================
 # CULLING & METRIK KLIEN
