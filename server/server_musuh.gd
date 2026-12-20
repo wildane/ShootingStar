@@ -52,7 +52,7 @@ func _senarai_musuh() -> Array:
 			continue
 		var hp_nilai = nod.get("hp")
 		if hp_nilai == null:
-			var hc := nod.get_node_or_null("HealthComponent")
+			var hc: Node = nod.get_node_or_null("HealthComponent")
 			if hc != null:
 				hp_nilai = hc.get("hp")
 		if hp_nilai == null:
@@ -119,7 +119,7 @@ func _jenis_musuh(nod: Node) -> String:
 func _hp_musuh(nod) -> int:
 	var hp_nilai = nod.get("hp")
 	if hp_nilai == null:
-		var hc := nod.get_node_or_null("HealthComponent")
+		var hc: Node = nod.get_node_or_null("HealthComponent")
 		if hc != null:
 			hp_nilai = hc.get("hp")
 	if hp_nilai == null:
@@ -158,7 +158,7 @@ func _hantar_musuh_lari() -> void:
 			continue
 		if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
 			continue
-		var lari := _benar(nod.get("is_panicking")) or _benar(nod.get("is_fleeing"))
+		var lari: bool = _benar(nod.get("is_panicking")) or _benar(nod.get("is_fleeing"))
 		if not lari:
 			continue
 		if not nod.has_meta("id_net"):

@@ -403,8 +403,8 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		var canvas_tf: Transform2D = get_viewport().get_canvas_transform()
 		var pos_skrin := (canvas_tf * world_anchor).round()
 		var pos_baru_global: Vector2 = canvas_tf.affine_inverse() * pos_skrin
-		lbl.global_rotation = 0.0
-		lbl.global_scale = Vector2.ONE
+		lbl.rotation = 0.0
+		lbl.scale = Vector2.ONE
 		if lbl.global_position != pos_baru_global:
 			lbl.global_position = pos_baru_global
 		lbl.visible = true
@@ -419,9 +419,10 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	var pos_baru := Vector2(-saiz.x * 0.5, -atas - saiz.y)
 	if lbl.position != pos_baru:
 		lbl.position = pos_baru
-	# Teks kekal tegak: global rotation 0 dan skala tetap (tak ikut pemain).
-	lbl.global_rotation = 0.0
-	lbl.global_scale = Vector2.ONE
+	# Teks kekal tegak: lawan putaran/skala pemain supaya global kekal normal.
+	lbl.rotation = -pemain.global_rotation
+	var gs := pemain.global_scale
+	lbl.scale = Vector2(1.0 / gs.x if absf(gs.x) > 0.001 else 1.0, 1.0 / gs.y if absf(gs.y) > 0.001 else 1.0)
 
 # ==========================================================
 # CULLING & METRIK KLIEN
@@ -1113,7 +1114,7 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var masa_kini := Time.get_ticks_msec() / 1000.0
 		var halaju_lama: Vector2 = lama.get("halaju", Vector2.ZERO)
 		var halaju := halaju_lama
-		var ada_vel_server := item.has("vx") or item.has("vy")
+		var ada_vel_server: bool = item.has("vx") or item.has("vy")
 		if ada_vel_server:
 			halaju = Vector2(float(item.get("vx", 0.0)), float(item.get("vy", 0.0)))
 		elif pos_lama != Vector2.INF:
@@ -1159,10 +1160,9 @@ func _on_musuh_update(data: Dictionary) -> void:
 					_main_kesan_ikan_mati_mula(data_tertunda)
 	if not separa:
 		_musuh_aktif = wujud
-	# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
-	# Ikan yang sedang beranimasi dibuang selepas animasinya selesai.
-	# Tahan 3 snapshot untuk elak pop bila culling/paket hilang.
-		if not separa:
+		# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
+		# Ikan yang sedang beranimasi dibuang selepas animasinya selesai.
+		# Tahan 3 snapshot untuk elak pop bila culling/paket hilang.
 		for id in _musuh.keys():
 			if wujud.has(id):
 				_musuh_hilang_frame.erase(id)
