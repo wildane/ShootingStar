@@ -2,11 +2,11 @@ extends CanvasLayer
 class_name MapOverlay
 
 # ==========================================================
-# RADAR MAP (Part A)
+# RADAR MAP (Part A + Part B)
 # Panel overlay dalam HUD. Permainan TIDAK dipause; pemain dan mob
-# terus bergerak. Semasa pemain bergerak, radar scan grid dalam radius
-# RADIUS_SCAN sekitar pemain dan simpan kawasan yang sudah dilalui
-# dalam memori (tiada simpan fail). Kawasan belum dilalui kekal gelap.
+# terus bergerak. Radar scan grid dalam radius RADIUS_SCAN sekitar
+# pemain. Rekod kawasan dilalui disimpan ikut pemain: fail JSON lokal
+# untuk SP, dan server (ikut email) untuk MP. Data rosak diabaikan.
 # ==========================================================
 
 const WARNA_AKSEN: Color = Color("67cdeb")
@@ -15,6 +15,9 @@ const RADIUS_SCAN: float = 420.0
 const SAIZ_SEL: float = 20.0
 const RADIUS_PAPARAN: float = 480.0
 const SELANG_SCAN: float = 0.12
+const SELANG_SIMPAN: float = 10.0
+const FAIL_RADAR_LOKAL := "user://pemain_radar.json"
+const DATA_SEL_MAKS: int = 50000
 
 var _pemain: Node2D = null
 var _id_pemain: int = 0
@@ -23,6 +26,9 @@ var _terbuka: bool = false
 var _dilalui: Dictionary = {}
 var _masa_scan: float = 0.0
 var _pos_scan: Vector2 = Vector2.INF
+var _masa_simpan: float = 0.0
+var _kotor: bool = false
+var _multiplayer: bool = false
 
 var _akar: PanelContainer
 var _kanvas: Control
@@ -36,8 +42,15 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_multiplayer = NetworkManager.aktif
 	_bina_ui()
 	set_process(true)
+	if _multiplayer:
+		if not NetworkManager.init_received.is_connected(_on_init_radar):
+			NetworkManager.init_received.connect(_on_init_radar)
+		_terapkan_data_radar(NetworkManager.radar_tersimpan, true)
+	else:
+		_muat_radar_lokal()
 
 
 # ==========================================================
@@ -161,6 +174,13 @@ func tutup() -> void:
 	_terbuka = false
 	if is_instance_valid(_akar):
 		_akar.visible = false
+	if _kotor:
+		simpan_sekarang()
+
+
+func _exit_tree() -> void:
+	if _kotor:
+		simpan_sekarang()
 
 
 # ==========================================================
@@ -188,6 +208,10 @@ func _process(delta: float) -> void:
 	if _pos_scan == Vector2.INF or _masa_scan >= SELANG_SCAN:
 		_masa_scan = 0.0
 		_rekod_scan()
+	_masa_simpan += delta
+	if _kotor and _masa_simpan >= SELANG_SIMPAN:
+		_masa_simpan = 0.0
+		simpan_sekarang()
 	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
 
@@ -211,8 +235,10 @@ func _rekod_scan() -> void:
 				_dilalui[sel] = true
 				berubah = true
 	_pos_scan = pos
-	if berubah and _terbuka and is_instance_valid(_kanvas):
-		_kanvas.queue_redraw()
+	if berubah:
+		_kotor = true
+		if _terbuka and is_instance_valid(_kanvas):
+			_kanvas.queue_redraw()
 
 
 func radius_scan() -> float:
@@ -237,6 +263,118 @@ func kosongkan_rekod() -> void:
 
 func paksa_scan() -> void:
 	_rekod_scan()
+
+
+# ==========================================================
+# SIMPAN / MUAT RADAR (Part B)
+# ==========================================================
+func data_radar() -> Array:
+	var hasil: Array = []
+	for sel in _dilalui.keys():
+		if typeof(sel) == TYPE_VECTOR2I:
+			hasil.append(sel.x)
+			hasil.append(sel.y)
+	return hasil
+
+
+## Baca senarai sel [x,y,x,y...] dengan selamat. Data rosak -> kosong.
+func _baca_sel(mentah) -> Dictionary:
+	var hasil: Dictionary = {}
+	if typeof(mentah) != TYPE_ARRAY:
+		return hasil
+	if mentah.size() % 2 != 0 or mentah.size() > DATA_SEL_MAKS * 2:
+		return hasil
+	for i in range(0, mentah.size(), 2):
+		var x = mentah[i]
+		var y = mentah[i + 1]
+		if not ((typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) \
+				and (typeof(y) == TYPE_INT or typeof(y) == TYPE_FLOAT)):
+			return {}
+		var fx := float(x)
+		var fy := float(y)
+		if not is_finite(fx) or not is_finite(fy) or absf(fx) > 100000.0 or absf(fy) > 100000.0:
+			return {}
+		hasil[Vector2i(int(fx), int(fy))] = true
+	return hasil
+
+
+func _terapkan_data_radar(mentah, ganti: bool) -> void:
+	var sel := _baca_sel(mentah)
+	if ganti:
+		_dilalui = sel
+	else:
+		for k in sel.keys():
+			_dilalui[k] = true
+	_pos_scan = Vector2.INF
+	if _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+
+
+func muat_data_radar(mentah) -> void:
+	_terapkan_data_radar(mentah, true)
+
+
+func _kunci_lokal() -> String:
+	var sm := get_node_or_null("/root/SaveManager")
+	var slot := ""
+	if sm != null:
+		slot = str(sm.get("slot_aktif"))
+	if slot != "":
+		return "slot:" + slot
+	return "lokal"
+
+
+func _muat_radar_lokal() -> void:
+	if not FileAccess.file_exists(FAIL_RADAR_LOKAL):
+		return
+	var f := FileAccess.open(FAIL_RADAR_LOKAL, FileAccess.READ)
+	if f == null:
+		return
+	var teks := f.get_as_text()
+	f.close()
+	var j := JSON.new()
+	if j.parse(teks) != OK or typeof(j.data) != TYPE_DICTIONARY:
+		# Fail rosak: mula kosong, jangan crash.
+		_dilalui.clear()
+		return
+	_terapkan_data_radar(j.data.get(_kunci_lokal(), []), true)
+
+
+func _simpan_radar_lokal() -> void:
+	var data: Dictionary = {}
+	if FileAccess.file_exists(FAIL_RADAR_LOKAL):
+		var f0 := FileAccess.open(FAIL_RADAR_LOKAL, FileAccess.READ)
+		if f0 != null:
+			var j0 := JSON.new()
+			var ok0 := j0.parse(f0.get_as_text()) == OK
+			f0.close()
+			if ok0 and typeof(j0.data) == TYPE_DICTIONARY:
+				data = j0.data
+	data[_kunci_lokal()] = data_radar()
+	var f := FileAccess.open(FAIL_RADAR_LOKAL, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
+
+## Simpan sekarang (dipanggil berkala, masa tutup peta, atau keluar dunia).
+func simpan_sekarang() -> void:
+	if _multiplayer:
+		if NetworkManager.is_ready and str(NetworkManager.get("user_id")) != "":
+			NetworkManager.send({"type": "radar_simpan", "sel": data_radar()})
+			_kotor = false
+		return
+	_simpan_radar_lokal()
+	_kotor = false
+
+
+func _on_init_radar(_data) -> void:
+	if not _multiplayer:
+		return
+	# Init/reconnect server: gabung sel server dengan memori semasa supaya
+	# tiada rekod hilang dan rekod pemain lain tidak bercampur.
+	_terapkan_data_radar(NetworkManager.radar_tersimpan, false)
 
 
 # ==========================================================

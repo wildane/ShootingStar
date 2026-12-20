@@ -32,6 +32,10 @@ const FAIL_VITAL := "user://pemain_vital.json"
 ## Rekod pasangan nama/email rawak yang sudah diberi kepada klien multiplayer.
 ## Disimpan supaya tidak diberi kepada klien lain dan kekal selepas restart server.
 const FAIL_IDENTITI_MP := "user://identiti_multiplayer_terpakai.json"
+## Rekod kawasan radar yang sudah discan (ikut email). Senarai flat [x,y,...].
+const FAIL_RADAR := "user://pemain_radar.json"
+const SELANG_SIMPAN_RADAR := 10.0
+const RADAR_SEL_MAKS := 50000
 const HP_MAKS_LALAI := 10
 const TENAGA_MAKS_LALAI := 100.0
 const KOS_GERAK_SESAAT := 0.5
@@ -90,6 +94,9 @@ var _seed_dunia := 0
 var _dunia: Node = null
 var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
+var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...]
+var _radar_kotor := false
+var _masa_simpan_radar := 0.0
 var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
 ## Storage dikongsi: Array {x, y, hp, simpanan: [{id, nama, ikon_path, scene_path, kuantiti}]}.
 var _inventori_kotor := false
@@ -406,6 +413,62 @@ func _simpan_lokasi() -> void:
 		return
 	f.store_string(JSON.stringify(data))
 	f.close()
+
+## Normalisasi senarai sel radar daripada fail/klien. Data rosak -> kosong.
+func _normalis_radar(nilai) -> Array:
+	var hasil: Array = []
+	if typeof(nilai) != TYPE_ARRAY:
+		return hasil
+	if nilai.size() % 2 != 0 or nilai.size() > RADAR_SEL_MAKS * 2:
+		return hasil
+	for i in range(0, nilai.size(), 2):
+		var x = nilai[i]
+		var y = nilai[i + 1]
+		if not ((typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) \
+				and (typeof(y) == TYPE_INT or typeof(y) == TYPE_FLOAT)):
+			return []
+		var fx := float(x)
+		var fy := float(y)
+		if not is_finite(fx) or not is_finite(fy) or absf(fx) > 100000.0 or absf(fy) > 100000.0:
+			return []
+		hasil.append(int(fx))
+		hasil.append(int(fy))
+	return hasil
+
+
+func _muat_radar() -> void:
+	_radar_klien.clear()
+	if not FileAccess.file_exists(FAIL_RADAR):
+		return
+	var f := FileAccess.open(FAIL_RADAR, FileAccess.READ)
+	if f == null:
+		return
+	var j := JSON.new()
+	var ok := j.parse(f.get_as_text()) == OK
+	f.close()
+	if not ok or typeof(j.data) != TYPE_DICTIONARY:
+		return
+	var data: Dictionary = j.data
+	for kunci in data.keys():
+		var email := str(kunci)
+		var bersih := _normalis_radar(data[kunci])
+		if SkripNetwork.email_sah(email) and not bersih.is_empty():
+			_radar_klien[email] = bersih
+	print("[Server] %d radar pemain dimuatkan" % _radar_klien.size())
+
+
+func _simpan_radar() -> void:
+	_radar_kotor = false
+	_masa_simpan_radar = 0.0
+	var data := {}
+	for email in _radar_klien.keys():
+		data[email] = _radar_klien[email]
+	var f := FileAccess.open(FAIL_RADAR, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+
 
 ## Nilai boleh jadi null bila properti tiada pada nod; anggap false.
 func _benar(nilai) -> bool:
