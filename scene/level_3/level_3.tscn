@@ -42,6 +42,7 @@
 [ext_resource type="Script" path="res://scene/ui/CheatMode.gd" id="42_cheat"]
 [ext_resource type="PackedScene" path="res://scene/asteroid/Asteroid.tscn" id="60_ast"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/BuildGrid.gd" id="61_bgrid"]
+[ext_resource type="Script" path="res://scene/level_3/PlatformSpawn.gd" id="81_platform"]
 [ext_resource type="PackedScene" path="res://scene/level_3/build_system/neutral/PowerInverterNeutral.tscn" id="70_neut_inv"]
 [ext_resource type="PackedScene" path="res://scene/level_3/build_system/neutral/SolarPanelNeutral.tscn" id="71_neut_sun"]
 [ext_resource type="PackedScene" path="res://scene/level_3/build_system/smelter/Smelter_Actual.tscn" id="72_neut_smel"]
@@ -152,6 +153,11 @@ position = Vector2(141, 223)
 scale = Vector2(0.16, 0.16)
 texture = ExtResource("3_nov40")
 metadata/_edit_lock_ = true
+
+[node name="PlatformSpawn" type="Node2D" parent="." groups=["PlatformSpawn"]]
+z_index = 5
+position = Vector2(141, 250)
+script = ExtResource("81_platform")
 
 [node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=1481689201]
 

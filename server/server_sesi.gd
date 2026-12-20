@@ -100,7 +100,7 @@ func _ready() -> void:
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
 func _pos_awal_pemain_baru() -> Dictionary:
-	return {"x": 141.0, "y": 250.0, "state": "base"}
+	return {"x": PlatformSpawnRef.POSISI_SPAWN.x, "y": PlatformSpawnRef.POSISI_SPAWN.y, "state": "base"}
 
 ## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
 func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:

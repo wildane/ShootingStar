@@ -124,10 +124,10 @@ func spawn_local() -> void:
 	local_player.set_meta("local", true)
 	if NetworkManager.aktif:
 		# Mod multiplayer: kedudukan mula tetap, bukan dari save single player.
-		local_player.global_position = Vector2(141, 250)
+		local_player.global_position = PlatformSpawn.POSISI_SPAWN
 	else:
-		# Guna kedudukan simpanan; kalau tiada, titik mula asal.
-		local_player.global_position = SaveManager.posisi_awal_player(Vector2(141, 250))
+		# Guna kedudukan simpanan; kalau tiada, titik mula asal (atas platform).
+		local_player.global_position = SaveManager.posisi_awal_player(PlatformSpawn.POSISI_SPAWN)
 		# Tetapkan state simpanan SEBELUM masuk tree supaya StateMachine tidak
 		# kembali ke BaseState selepas _ready.
 		var nama_state := SaveManager.nama_state_player()
@@ -144,7 +144,14 @@ func spawn_local() -> void:
 	else:
 		# Pulihkan HP dan tenaga pemain yang disimpan.
 		SaveManager.pakai_data_player(local_player)
+		_mainkan_kesan_platform_spawn()
 	print("[World] Local spawned ✔")
+
+## Animasi spawn/respawn platform (logik sama untuk SP dan MP).
+func _mainkan_kesan_platform_spawn() -> void:
+	var platform := get_node_or_null("PlatformSpawn")
+	if platform != null and platform.has_method("mainkan_kesan_spawn"):
+		platform.call("mainkan_kesan_spawn")
 
 func _bina_dunia_multiplayer() -> void:
 	if has_node("MultiplayerWorld"):

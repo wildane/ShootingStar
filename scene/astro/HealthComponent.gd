@@ -383,12 +383,21 @@ func play_player_death_sequence() -> void:
 	else:
 		print("Ralat Aliran: Node anak 'RespawnComponent' tidak dijumpai pada Player!")
 		# Pelan sandaran jika anda terlupa pasang node: hidupkan cara lama
-		player.global_position = Vector2.ZERO
+		player.global_position = PlatformSpawn.POSISI_SPAWN
 		hp = max_hp
 		is_dead = false
 		var status_fallback := player.get_node_or_null("StatusPemain")
 		if status_fallback != null and status_fallback.has_method("reset_penuh"):
 			status_fallback.call("reset_penuh")
+		var sm_fallback = player.get_node_or_null("StateMachine")
+		if sm_fallback != null:
+			var base_fallback = sm_fallback.get_node_or_null("BaseState")
+			if base_fallback != null and sm_fallback.has_method("tukar_state"):
+				if sm_fallback.get("state_sekarang") != base_fallback:
+					sm_fallback.call("tukar_state", base_fallback)
+		var platform_fallback := get_tree().get_first_node_in_group("PlatformSpawn") if is_inside_tree() else null
+		if platform_fallback != null and platform_fallback.has_method("mainkan_kesan_spawn"):
+			platform_fallback.call("mainkan_kesan_spawn")
 		if is_instance_valid(target_sprite): target_sprite.modulate = Color.WHITE
 		player.set_physics_process(true)
 		player.set_process(true)

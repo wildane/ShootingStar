@@ -1,10 +1,11 @@
 extends "res://server/server_beg.gd"
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const PlatformSpawnRef := preload("res://scene/level_3/PlatformSpawn.gd")
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
-## Titik respawn sama dengan RespawnComponent singleplayer (141, 198).
-const POS_RESPAWN := Vector2(141.0, 198.0)
+## Titik respawn sama dengan RespawnComponent dan platform spawn (SP/MP).
+const POS_RESPAWN := PlatformSpawnRef.POSISI_SPAWN
 ## Formula sama dengan single player:
 ## - EnergyComponent.guna_gerak/guna_tembakan/langkah_regenerasi.
 ## - HealthComponent: HP Pill (+3), Protein Drink (+1), cooldown 5 s,
@@ -355,6 +356,7 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 		_klien[id]["dalam_kapal"] = false
 		_klien[id]["kapal_id"] = 0
 		_klien[id]["lokasi"] = POS_RESPAWN
+		_klien[id]["state"] = "base"
 		_klien[id]["lombong"] = {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""}
 		_kotor = true
 		if has_method("_reset_mayat_jika_jauh"):
@@ -368,6 +370,10 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 		_klien[id]["vital_tenaga"] = float(v["tenaga"])
 		_klien[id]["vital_hp"] = int(v["hp"])
 		_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
+	# Kesan respawn: semua klien mainkan animasi platform; pemilik tukar BaseState.
+	for id_lain in _klien.keys():
+		if _klien[id_lain].get("siap", false):
+			_hantar(int(id_lain), {"type": "kesan", "kesan": "respawn", "id": str(id)})
 	# Siarkan posisi respawn dan kapal tanpa penunggang kepada semua klien.
 	if has_method("_hantar_world"):
 		call("_hantar_world")

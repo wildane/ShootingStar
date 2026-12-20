@@ -1,7 +1,7 @@
 extends Node
 
 @export_group("Respawn Configuration")
-@export var respawn_position: Vector2 = Vector2(141.0, 198.0) 
+@export var respawn_position: Vector2 = PlatformSpawn.POSISI_SPAWN
 
 @export_group("Respawn Visual Settings")
 @export var fade_out_duration: float = 2.0  # Masa skrin bertukar gelap (2 saat)
@@ -93,6 +93,27 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 		_respawn_button.focus_mode = Control.FOCUS_ALL
 		print("RESPAWN SYSTEM: Menu sedia. Butang diaktifkan untuk klik.")
 
+## Respawn sentiasa dalam BaseState (SP & MP).
+func _tukar_ke_base_state() -> void:
+	if not is_instance_valid(player):
+		return
+	var sm = player.get_node_or_null("StateMachine")
+	if sm == null:
+		return
+	var state_base = sm.get_node_or_null("BaseState")
+	if state_base == null:
+		return
+	if sm.get("state_sekarang") != state_base and sm.has_method("tukar_state"):
+		sm.call("tukar_state", state_base)
+
+## Animasi platform spawn yang sama untuk SP dan MP.
+func _mainkan_kesan_platform() -> void:
+	if not is_inside_tree():
+		return
+	var platform := get_tree().get_first_node_in_group("PlatformSpawn")
+	if platform != null and platform.has_method("mainkan_kesan_spawn"):
+		platform.call("mainkan_kesan_spawn")
+
 # FUNGSI YANG DIPANGGIL APABILA PEMAIN KLIK BUTANG "RESPAWN"
 func _on_respawn_pressed() -> void:
 	print("RESPAWN SYSTEM: Butang ditekan. Memulakan fasa teleportasi...")
@@ -101,8 +122,10 @@ func _on_respawn_pressed() -> void:
 	if is_instance_valid(_respawn_button):
 		_respawn_button.disabled = true
 		
-	# --- FASA GHAIB: TELEPORT KE (141, 198) & RESET DATA PLAYER ---
+	# --- FASA GHAIB: TELEPORT KE PLATFORM SPAWN & RESET DATA PLAYER ---
 	player.global_position = respawn_position
+	_tukar_ke_base_state()
+	_mainkan_kesan_platform()
 	var status_respawn := player.get_node_or_null("StatusPemain")
 	if status_respawn != null and status_respawn.has_method("reset_penuh"):
 		status_respawn.call("reset_penuh")

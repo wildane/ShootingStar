@@ -585,7 +585,29 @@ func _pakai_pos_tersimpan() -> void:
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
 	_samakan_sprite_state(pemain, nama_state)
+	_cetus_platform_spawn()
 	print("[Multiplayer] Lokasi tersimpan dipakai: %s %.1f,%.1f" % [nama_state, pos.x, pos.y])
+
+## Animasi platform spawn/respawn (logik sama untuk SP dan MP).
+func _cetus_platform_spawn() -> void:
+	if not is_inside_tree():
+		return
+	var platform := get_tree().get_first_node_in_group("PlatformSpawn")
+	if platform != null and platform.has_method("mainkan_kesan_spawn"):
+		platform.call("mainkan_kesan_spawn")
+
+## Pastikan pemain berada dalam BaseState selepas respawn.
+func _tukar_pemain_ke_base(pemain: Node2D) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var sm = pemain.get_node_or_null("StateMachine")
+	if sm == null:
+		return
+	var state_base = sm.get_node_or_null("BaseState")
+	if state_base == null:
+		return
+	if sm.get("state_sekarang") != state_base and sm.has_method("tukar_state"):
+		sm.call("tukar_state", state_base)
 
 func _hantar_posisi_sendiri(delta: float) -> void:
 	_masa_hantar += delta
@@ -1906,6 +1928,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "status_popup":
 		_main_kesan_status_popup(data)
+		return
+	if jenis == "respawn":
+		_main_kesan_respawn(data)
 		return
 	if jenis == "kapal_kerosakan":
 		_main_kesan_kapal_kerosakan(data)
@@ -4050,6 +4075,22 @@ func _hentikan_kesan_meteorit(id_met: String) -> void:
 		if met.has_method("_kemas_kini_keretakan"):
 			met.call("_kemas_kini_keretakan")
 	_meteorit_aktif_kesan.erase(id_met)
+
+## Kesan respawn daripada server: mainkan animasi platform dan pastikan
+## pemain tempatan berada di platform dalam BaseState (MP).
+func _main_kesan_respawn(data: Dictionary) -> void:
+	_cetus_platform_spawn()
+	var id := str(data.get("id", ""))
+	if id != "" and id != str(NetworkManager.user_id):
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return
+	_tukar_pemain_ke_base(pemain)
+	pemain.global_position = PlatformSpawn.POSISI_SPAWN
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	_samakan_sprite_state(pemain, "base")
 
 ## Popup visual "HP -1 due to hunger/thirsty" daripada server untuk pemain
 ## sendiri. Paparan sahaja: HP rasmi tidak diubah di sini.
