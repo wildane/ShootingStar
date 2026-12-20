@@ -13,6 +13,9 @@ const KADAR_THIRSTY: float = 100.0 / (20.0 * 60.0)
 ## Bila 0: 1 HP lesap setiap 20 s (lapar) / 12 s (dahaga).
 const SELANG_KEROSAKAN_LAPAR: float = 20.0
 const SELANG_KEROSAKAN_DAHAGA: float = 12.0
+## Flag utama: bila false, Hunger/Thirsty kosong tidak menolak HP.
+## Food dan water belum ada dalam game; tukar ke true bila makanan/minuman siap.
+const DAMAGE_BILA_KOSONG: bool = false
 
 @export var max_hunger: float = 100.0
 @export var max_thirsty: float = 100.0
@@ -45,12 +48,13 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 		else:
 			bd = 0.0
 	var rosak: int = 0
-	while bl >= SELANG_KEROSAKAN_LAPAR:
-		bl -= SELANG_KEROSAKAN_LAPAR
-		rosak += 1
-	while bd >= SELANG_KEROSAKAN_DAHAGA:
-		bd -= SELANG_KEROSAKAN_DAHAGA
-		rosak += 1
+	if DAMAGE_BILA_KOSONG:
+		while bl >= SELANG_KEROSAKAN_LAPAR:
+			bl -= SELANG_KEROSAKAN_LAPAR
+			rosak += 1
+		while bd >= SELANG_KEROSAKAN_DAHAGA:
+			bd -= SELANG_KEROSAKAN_DAHAGA
+			rosak += 1
 	return {
 		"hunger": h, "thirsty": t,
 		"baki_lapar": bl, "baki_dahaga": bd,
