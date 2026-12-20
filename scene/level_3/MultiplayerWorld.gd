@@ -251,6 +251,10 @@ func _physics_process(delta: float) -> void:
 			_buang_musuh(id)
 	_kemas_kini_musuh_mati()
 	_kemas_kini_kesan_meteorit(delta)
+
+func _process(_delta: float) -> void:
+	# Label nama dikemas kini sebelum render supaya ikut posisi terkini
+	# (termasuk interpolasi pemain jauh) dan kurangkan gegaran.
 	_kemas_kini_semua_label_nama()
 
 # ==========================================================
@@ -389,6 +393,8 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
 	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
 	var pos_baru := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
+	# Snap ke piksel supaya label tidak bergegar (sub-piksel) bila kamera/pemain bergerak.
+	pos_baru = pos_baru.round()
 	if lbl.position != pos_baru:
 		lbl.position = pos_baru
 
