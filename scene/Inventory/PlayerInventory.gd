@@ -32,6 +32,10 @@ func _on_visibility_changed():
 		_panel.ditutup.connect(func(): self.visible = false)
 
 func show_inventory():
+	# Semasa dalam kapal, Player inventory tidak boleh dibuka (SP & MP).
+	if not KetukanDunia.pemain_berjalan_kaki(self):
+		self.visible = false
+		return
 	_sembunyi_hud(true)
 	self.visible = true
 	if _panel != null:
@@ -60,3 +64,8 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 func _kosongkan_info():
 	if _panel != null and _panel.has_method("_kosongkan_keterangan"):
 		_panel._kosongkan_keterangan()
+
+func _process(_delta: float) -> void:
+	if self.visible and not KetukanDunia.pemain_berjalan_kaki(self):
+		self.visible = false
+		_kosongkan_info()
