@@ -633,13 +633,13 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	_klien[id]["kapal_id"] = kid
 	_klien[id]["pos"] = pos_kapal
 	_klien[id]["pos_dihantar"] = true
-	# Kapal kecil: bila pemain naik, senjata kapal (rail gun) sentiasa OFF
-	# dan senjata pemain (dron) dihidupkan. State tidak terbawa dari sebelum.
+	# Kapal kecil: bila pemain naik, senjata kapal (rail gun) sentiasa OFF.
+	# Dron pemain juga dipaksa OFF dan dikunci OFF sepanjang dalam kapal.
 	if jenis_kapal == "kapal_kecil":
 		k["railgun_aktif"] = false
 		k["masa_tembak"] = 0.0
-		if has_method("_dron_on_untuk_kapal"):
-			call("_dron_on_untuk_kapal", id)
+	if has_method("_dron_off_untuk_kapal"):
+		call("_dron_off_untuk_kapal", id)
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_kapal()

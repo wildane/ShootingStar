@@ -1358,11 +1358,11 @@ func _kilat_kena() -> void:
 	tw.tween_property(_badan, "modulate", Color.WHITE, 0.18)
 
 ## Beritahu semua butang dron sama ada pemain sedang memandu kapal.
-## senjata_on: kapal kecil menghidupkan dron (senjata pemain) semasa naik.
-func _set_dron_dalam_kapal(dalam: bool, senjata_on: bool = true) -> void:
+## Dron dimatikan dan dikunci OFF semasa dalam kapal.
+func _set_dron_dalam_kapal(dalam: bool) -> void:
 	for d in get_tree().get_nodes_in_group("DroneDeployer"):
 		if d.has_method("set_dalam_kapal"):
-			d.call("set_dalam_kapal", dalam, senjata_on)
+			d.call("set_dalam_kapal", dalam)
 
 func _dekat_pemain() -> bool:
 	if get_meta("dari_server", false):
@@ -1472,14 +1472,12 @@ func _naik() -> void:
 		return
 	_pemain = pemain
 	_mesin_state = pemain.get_node_or_null("StateMachine")
-	# Kapal kecil: senjata kapal (rail gun) sentiasa OFF bila pemain naik,
-	# dan senjata pemain (dron) dihidupkan. Kapal lain kekal seperti dulu.
+	# Kapal kecil: senjata kapal (rail gun) sentiasa OFF bila pemain naik.
+	# Dron (senjata pemain) dimatikan dan dikunci OFF dalam kapal.
 	if jenis_kapal() == "kapal_kecil":
 		_matikan_senjata()
 		_segarkan_butang()
-		_set_dron_dalam_kapal(true, true)
-	else:
-		_set_dron_dalam_kapal(true, false)
+	_set_dron_dalam_kapal(true)
 	_dipandu = true
 	_sedang_board = true
 	# Pemain tidak boleh melombong semasa menaiki kapal. Badan fiziknya
@@ -1896,9 +1894,7 @@ func _masuk_kapal_server() -> void:
 	if jenis_kapal() == "kapal_kecil":
 		_matikan_senjata()
 		_segarkan_butang()
-		_set_dron_dalam_kapal(true, true)
-	else:
-		_set_dron_dalam_kapal(true, false)
+	_set_dron_dalam_kapal(true)
 	_dipandu = true
 	_sedang_board = false
 	_set_fizik_pemain(false)

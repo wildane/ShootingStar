@@ -1219,6 +1219,11 @@ func _on_drone_state_update(data: Dictionary) -> void:
 	if id_pemain == NetworkManager.user_id:
 		var deployer = get_tree().get_first_node_in_group("DroneDeployer")
 		if deployer != null:
+			# Keselamatan klien: dron tidak boleh ON semasa dalam kapal.
+			if index >= 0 and deployer.has_method("sedang_dalam_kapal") \
+					and bool(deployer.call("sedang_dalam_kapal")):
+				index = -1
+				NetworkManager.send({"type": "drone_toggle", "index": -1})
 			deployer.active_index = index
 			if deployer.has_method("_susun_tanda_aktif"):
 				deployer.call("_susun_tanda_aktif")

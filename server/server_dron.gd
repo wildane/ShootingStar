@@ -74,6 +74,12 @@ func _drone_toggle(id: int, index: int) -> void:
 		klien["drone"] = -1
 		_hantar_drone_state(id, -1)
 		return
+	# Semasa dalam kapal: dron terkunci OFF. Tolak sebarang cubaan hidupkan.
+	if _kapal_klien_dalam_kapal(id):
+		klien["drone"] = -1
+		_hantar(id, {"type": "ralat", "mesej": "Dron tidak dibenarkan dalam kapal"})
+		_hantar_drone_state(id, -1)
+		return
 	var d := _drone_data(index)
 	if d.is_empty():
 		_hantar(id, {"type": "ralat", "mesej": "Drone tidak sah"})
@@ -90,46 +96,12 @@ func _drone_toggle(id: int, index: int) -> void:
 		_hantar_drone_state(id, -1)
 		return
 	klien["drone"] = index
-	klien["drone_akhir"] = index
 	_hantar_drone_state(id, index)
 
-## Jenis dron yang boleh dihidupkan untuk klien ini: jenis terakhir yang
-## dipakai jika item masih ada dalam beg, kalau tidak jenis pertama yang ada.
-## Pulang -1 bila klien tiada dron yang sudah dibuat.
-func _dron_sedia_untuk_klien(id: int) -> int:
-	if not _klien.has(id):
-		return -1
-	var email := _email_klien(id)
-	if email == "":
-		return -1
-	var v := _vital_email(email)
-	if bool(v.get("mati", false)):
-		return -1
-	var terakhir := int(_klien[id].get("drone_akhir", -1))
-	if terakhir >= 0 and terakhir < DRONE_ITEM_IDS.size() \
-			and _inventori_bilangan(email, DRONE_ITEM_IDS[terakhir]) > 0:
-		return terakhir
-	for i in DRONE_ITEM_IDS.size():
-		if _inventori_bilangan(email, DRONE_ITEM_IDS[i]) > 0:
-			return i
-	return -1
-
-## Naik kapal kecil: senjata pemain (dron) dihidupkan dan disiarkan kepada
-## semua klien melalui drone_state, sama seperti singleplayer.
-func _dron_on_untuk_kapal(id: int) -> void:
-	if not _klien.has(id):
-		return
-	var idx := _dron_sedia_untuk_klien(id)
-	_klien[id]["drone"] = idx
-	if idx >= 0:
-		_klien[id]["drone_akhir"] = idx
-	_hantar_drone_state(id, idx)
-
-## Keluar kapal: senjata pemain (dron) dimatikan automatik di semua klien.
+## Naik kapal / keluar kapal: server paksa dron OFF dan siarkan drone_state
+## OFF kepada semua klien. Semasa dalam kapal, dron kekal terkunci OFF.
 func _dron_off_untuk_kapal(id: int) -> void:
 	if not _klien.has(id):
-		return
-	if int(_klien[id].get("drone", -1)) < 0:
 		return
 	_klien[id]["drone"] = -1
 	_hantar_drone_state(id, -1)
@@ -154,6 +126,9 @@ func _drone_line_of_sight(jarak_asal: Vector2, musuh: Node2D) -> bool:
 
 func _drone_shot(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
+		return
+	# Dron terkunci OFF semasa dalam kapal.
+	if _kapal_klien_dalam_kapal(id):
 		return
 	var klien: Dictionary = _klien[id]
 	var index := int(klien.get("drone", -1))
