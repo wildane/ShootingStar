@@ -1106,6 +1106,12 @@ func _on_musuh_update(data: Dictionary) -> void:
 				else:
 					_main_kesan_ikan_mati_mula(data_tertunda)
 	_musuh_aktif = wujud
+	# Buang antrian spawn yang tak lagi dalam snapshot.
+	var antrian_baru: Array = []
+	for req in _musuh_spawn_tunggu:
+		if wujud.has(str(req.get("id", ""))):
+			antrian_baru.append(req)
+	_musuh_spawn_tunggu = antrian_baru
 	# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
 	# Ikan yang sedang beranimasi dibuang selepas animasinya selesai.
 	for id in _musuh.keys():
@@ -1322,13 +1328,6 @@ func _gerakkan_musuh(delta: float) -> void:
 			var laju := minf(1.0, 15.0 * delta)
 			nod.global_position = nod.global_position.lerp(pos_sasaran, laju)
 			nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, laju)
-	# Buang antrian spawn yang tak lagi dalam snapshot.
-	var antrian_baru: Array = []
-	for req in _musuh_spawn_tunggu:
-		if wujud.has(str(req.get("id", ""))):
-			antrian_baru.append(req)
-	_musuh_spawn_tunggu = antrian_baru
-
 
 func _buang_musuh(id: String) -> void:
 	var nod = _musuh.get(id)
