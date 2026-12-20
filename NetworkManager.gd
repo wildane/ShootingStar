@@ -306,8 +306,8 @@ func _rtt_enet_ms() -> int:
 		return -1
 	if not peer.has_method("get_statistic"):
 		return -1
-	# Godot 4.7: STATISTIC_ROUND_TRIP_TIME.
-	return int(peer.get_statistic(ENetPacketPeer.STATISTIC_ROUND_TRIP_TIME))
+	# Godot 4: PEER_ROUND_TRIP_TIME.
+	return int(peer.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
 
 func _kosongkan_state_sesi() -> void:
 	seed_dunia = 0
