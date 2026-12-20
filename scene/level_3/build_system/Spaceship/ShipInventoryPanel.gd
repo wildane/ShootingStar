@@ -138,6 +138,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 			skrol.resized.connect(_on_grid_resized)
 	visibility_changed.connect(_on_keterlihatan)
 	segarkan()
+	_bina_lapisan_seret()
 
 func _bina_ui() -> void:
 	if mod_sumber == "pemain":
@@ -694,6 +695,12 @@ func _mula_seret() -> void:
 		return
 	if _lapisan_seret == null:
 		_bina_lapisan_seret()
+	# Pastikan lapisan seret berjaya dibina sebelum aktifkan drag.
+	if not is_instance_valid(_hantu):
+		if _lapisan_seret == null:
+			_bina_lapisan_seret()
+		if not is_instance_valid(_hantu):
+			return
 	_seret_aktif = true
 	if not is_instance_valid(_hantu):
 		return

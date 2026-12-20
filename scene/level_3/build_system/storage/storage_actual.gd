@@ -597,6 +597,12 @@ func _mula_seret() -> void:
 	var slot = _slot_ditekan
 	if not is_instance_valid(slot):
 		return
+	# Pastikan lapisan seret berjaya dibina sebelum aktifkan drag.
+	if not is_instance_valid(_hantu):
+		if _lapisan_seret == null:
+			_bina_lapisan_seret()
+		if not is_instance_valid(_hantu):
+			return
 	_seret_aktif = true
 	if not is_instance_valid(_hantu):
 		return
