@@ -336,7 +336,12 @@ func _mati() -> void:
 	set_deferred("collision_layer", 0)
 	set_deferred("collision_mask", 0)
 
-	print("AquaHuskMiniBoss: tumbang, respawn dalam ", respawn_time, "s")
+	# MP: server sahaja yang urus respawn boss, cooldown 8 minit.
+	var masa_respawn: float = respawn_time
+	var net = get_node_or_null("/root/NetworkManager")
+	if net != null and bool(net.get("mod_server")):
+		masa_respawn = 480.0
+	print("AquaHuskMiniBoss: tumbang, respawn dalam ", masa_respawn, "s")
 
 	# Tinggalkan mayat boleh lombong (item tidak terus masuk inventori).
 	_tinggalkan_mayat()
@@ -355,7 +360,7 @@ func _mati() -> void:
 		await tw2.finished
 		sprite.visible = false
 
-	await get_tree().create_timer(max(1.0, respawn_time)).timeout
+	await get_tree().create_timer(max(1.0, masa_respawn)).timeout
 	if not is_inside_tree():
 		return
 
