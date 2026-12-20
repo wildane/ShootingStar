@@ -119,11 +119,20 @@ func _jalan() -> void:
 		and absf(bar._nisbah_semasa - 0.4) <= 0.01,
 		"d5: bar HP turun ke 4/10 bila HP berkurang")
 
-	# Teruskan sampai husk mati: bar HP hilang.
-	_lombong(kapal, 2.5)
+	# Hit maut/overkill: bar HP tunjuk 0 dahulu sebelum mob mati.
+	_lombong(kapal, 1.2)
 	await get_tree().process_frame
-	_semak(bool(husk.get("sedang_mati")) and husk.get_node_or_null(DamageNumber.NAMA_NODE_HP) == null,
-		"d6: husk mati dan bar HP hilang")
+	var penunjuk_mati: Node = husk.get_node_or_null(DamageNumber.NAMA_NODE_HP)
+	var bar_mati: HpBar = penunjuk_mati.get_node_or_null("BarHp") if penunjuk_mati != null else null
+	_semak(penunjuk_mati != null and bar_mati != null and bar_mati._teks.text == "0/10"
+		and bool(husk.get("sedang_mati")),
+		"d6: hit maut tunjuk bar HP 0/10 sebelum mob hilang (teks %s, mati=%s)"
+		% [bar_mati._teks.text if bar_mati != null else "-", str(husk.get("sedang_mati"))])
+	# Selepas animasi mati selesai, bar/mob hilang.
+	await get_tree().create_timer(0.7).timeout
+	await get_tree().process_frame
+	_semak(not is_instance_valid(husk) or husk.is_queued_for_deletion(),
+		"d6b: mob hilang selepas bar HP 0 dipaparkan")
 
 	# Serangan tanpa kesan papar "NO DAMAGE" guna gaya DamageNumber yang sama.
 	DamageNumber.tunjuk(self, Vector2.ZERO, 0.0)

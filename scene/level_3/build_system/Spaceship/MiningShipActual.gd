@@ -1021,12 +1021,9 @@ func _ketuk_sasaran() -> void:
 				continue
 			_serang_mob(mob)
 			DamageNumber.tunjuk(mob, mob.global_position, float(damage_gerudi))
-			if _adalah_mob_hidup(mob):
-				var hp_mob: Vector2i = _hp_dan_maks_mob(mob)
-				if hp_mob.y > 0:
-					DamageNumber.tunjuk_hp(mob, hp_mob.x, hp_mob.y)
-			else:
-				DamageNumber.buang_hp(mob)
+			var hp_mob: Vector2i = _hp_dan_maks_mob(mob)
+			if hp_mob.y > 0:
+				DamageNumber.tunjuk_hp(mob, maxi(0, hp_mob.x), hp_mob.y)
 		Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
 		if not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null

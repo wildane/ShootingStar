@@ -90,9 +90,8 @@ static func tunjuk_hp(musuh: Node, hp_sekarang: int, hp_maks: int) -> void:
 		return
 	if hp_maks <= 0:
 		return
-	if hp_sekarang <= 0:
-		buang_hp(musuh)
-		return
+	# Tunjuk 0 supaya pemain nampak HP habis sebelum mob mati (overkill).
+	var hp_papar: int = maxi(hp_sekarang, 0)
 
 	var penunjuk: DamageNumber = musuh.get_node_or_null(NAMA_NODE_HP)
 	if penunjuk == null:
@@ -114,7 +113,7 @@ static func tunjuk_hp(musuh: Node, hp_sekarang: int, hp_maks: int) -> void:
 
 	var bar_hp: HpBar = penunjuk.get_node_or_null("BarHp")
 	if bar_hp:
-		bar_hp.tetapkan(float(hp_sekarang) / float(hp_maks), "%d/%d" % [max(hp_sekarang, 0), hp_maks])
+		bar_hp.tetapkan(float(hp_papar) / float(hp_maks), "%d/%d" % [hp_papar, hp_maks])
 	penunjuk.modulate = Color(1, 1, 1, 1)
 	penunjuk.visible = true
 

@@ -3411,11 +3411,9 @@ func _main_kesan_kapal_lombong_mob(data: Dictionary) -> void:
 		if _musuh_sasaran.has(id):
 			_musuh_sasaran[id]["hp"] = hp
 	DamageNumber.tunjuk(mob if sah else self, pos, float(data.get("damage", 0.0)))
-	if sah:
-		if hp_maks > 0 and hp > 0:
-			DamageNumber.tunjuk_hp(mob, hp, hp_maks)
-		else:
-			DamageNumber.buang_hp(mob)
+	if sah and hp_maks > 0:
+		# Tunjuk 0 supaya klien nampak HP habis sebelum mob mati.
+		DamageNumber.tunjuk_hp(mob, hp, hp_maks)
 
 ## ---- Tembakan rail gun kapal daripada server -----------------------------
 func _main_kesan_ship_shot(data: Dictionary) -> void:
