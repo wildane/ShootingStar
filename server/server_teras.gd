@@ -156,13 +156,15 @@ func _snap_berikut(data: Dictionary) -> Dictionary:
 ## Simpan satu snapshot pending terbaru untuk satu klien. Snapshot jenis sama
 ## yang belum dihantar diganti, jadi hanya yang terbaru dihantar.
 ## Snapshot besar dipecah kepada kepingan kecil untuk elak MTU/fragmentasi.
-func _simpan_snapshot(id: int, jenis: String, teks: String, bait: PackedByteArray, seq: int = -1) -> void:
+func _simpan_snapshot(id: int, jenis: String, teks: String, bait: PackedByteArray, seq: int = -1, boleh_chunk: bool = true) -> void:
 	if not _snap_pending.has(id):
 		_snap_pending[id] = {}
 	var p: Dictionary = _snap_pending[id]
 	if p.has(jenis):
 		_snap_diganti += 1
-	if bait.size() <= SNAPSHOT_KEPING_BAIT:
+	# Chunk hanya untuk snapshot besar yang dibenarkan (join/penuh). Snapshot
+	# berkala (musuh_sync dsb.) kekal satu mesej supaya pergerakan smooth.
+	if not boleh_chunk or bait.size() <= SNAPSHOT_KEPING_BAIT:
 		p[jenis] = {"teks": teks, "bait": bait, "seq": seq, "keping": false}
 		return
 	var keping: Array = []
@@ -190,7 +192,7 @@ func _hantar_snapshot_semua(data: Dictionary) -> void:
 		var salinan := _tapis_snapshot_jarak(d, pos, penuh)
 		var teks := JSON.stringify(salinan)
 		var bait := teks.to_utf8_buffer()
-		_simpan_snapshot(int(id), jenis, teks, bait, int(d.get("seq", -1)))
+		_simpan_snapshot(int(id), jenis, teks, bait, int(d.get("seq", -1)), penuh)
 
 ## Hantar snapshot state kepada satu klien (pending latest-wins).
 ## penuh=true (join/rejoin) hantar semua objek tanpa tapis jarak.
@@ -202,7 +204,7 @@ func _hantar_snapshot_kepada(id: int, data: Dictionary, penuh: bool = false) -> 
 	var tapis_penuh := penuh or not bool(_klien[id].get("pos_dihantar", false))
 	var salinan := _tapis_snapshot_jarak(d, pos, tapis_penuh)
 	var teks := JSON.stringify(salinan)
-	_simpan_snapshot(id, str(data.get("type", "")), teks, teks.to_utf8_buffer(), int(d.get("seq", -1)))
+	_simpan_snapshot(id, str(data.get("type", "")), teks, teks.to_utf8_buffer(), int(d.get("seq", -1)), penuh)
 
 ## Hantar satu snapshot melalui pengangkutan pantas: ENet channel 1
 ## unreliable (unsequenced), WS teks biasa (dibuang snapshot lama di klien).
