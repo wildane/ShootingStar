@@ -289,8 +289,8 @@ func _dapat_label_nama(id: String) -> Label:
 	var lbl_baru := Label.new()
 	lbl_baru.name = "LabelNama_%s" % (id if id != "" else "tempatan")
 	lbl_baru.z_index = Z_INDEX_LABEL_NAMA
-	# Label menjadi anak pemain (bukan top-level), jadi transform ikut pemain.
-	lbl_baru.top_level = false
+	# Label top-level: tak ikut transform pemain, saiz kekal normal.
+	lbl_baru.top_level = true
 	lbl_baru.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_baru.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_baru.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -311,15 +311,14 @@ func _dapat_label_nama(id: String) -> Label:
 	gaya.border_color = Color(0.36, 0.9, 1.0, 0.55)
 	gaya.set_border_width_all(1)
 	gaya.set_corner_radius_all(2)
-	# Padding rapat supaya kotak ngam dengan teks.
-	gaya.content_margin_left = 2.0
-	gaya.content_margin_right = 2.0
-	gaya.content_margin_top = 1.0
-	gaya.content_margin_bottom = 1.0
+	# Tanpa padding: kotak betul-betul ngam dengan teks.
+	gaya.content_margin_left = 0.0
+	gaya.content_margin_right = 0.0
+	gaya.content_margin_top = 0.0
+	gaya.content_margin_bottom = 0.0
 	lbl_baru.add_theme_stylebox_override("normal", gaya)
-	# Label ialah anak kepada node pemain (ditetapkan dalam _label_untuk)
-	# supaya transform ikut pemain setiap bingkai. Jangan top_level.
-	lbl_baru.top_level = false
+	# Label top-level: tak ikut skala/putaran pemain, saiz kekal 8px normal.
+	lbl_baru.top_level = true
 	lbl_baru.z_as_relative = false
 	_label_nama[id] = lbl_baru
 	return lbl_baru
@@ -392,39 +391,19 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		saiz = lbl.size
 	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
 	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
-	# Bila pemain disembunyikan (dalam kapal), anak akan ikut tersembunyi.
-	# Jadi guna mod global untuk kes itu sahaja.
-	var pemain_tersembunyi := not pemain.is_visible_in_tree()
-	if pemain_tersembunyi:
-		if lbl.get_parent() != null and lbl.get_parent() != get_parent():
-			lbl.get_parent().remove_child(lbl)
-			get_parent().add_child(lbl)
-		lbl.top_level = true
-		var world_anchor := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
-		var canvas_tf: Transform2D = get_viewport().get_canvas_transform()
-		var pos_skrin := (canvas_tf * world_anchor).round()
-		var pos_baru_global: Vector2 = canvas_tf.affine_inverse() * pos_skrin
-		lbl.rotation = 0.0
-		lbl.scale = Vector2.ONE
-		if lbl.global_position != pos_baru_global:
-			lbl.global_position = pos_baru_global
-		lbl.visible = true
-		return
-	# Mod biasa: label anak pemain supaya ikut transform pemain setiap bingkai.
+	# Label sentiasa top-level (tak ikut skala/putaran pemain) supaya saiz
+	# kotak kekal 8px normal dan tak membesar ikut skala pemain (0.03).
+	# Posisi ikut atas kepala pemain dalam ruang dunia.
 	lbl.visible = true
-	lbl.top_level = false
-	if lbl.get_parent() != pemain:
-		if lbl.get_parent() != null:
-			lbl.get_parent().remove_child(lbl)
-		pemain.add_child(lbl)
-	var pos_baru := Vector2(-saiz.x * 0.5, -atas - saiz.y)
-	if lbl.position != pos_baru:
-		lbl.position = pos_baru
-	# Teks kekal tegak: lawan putaran sahaja. Skala ikut pemain (saiz
-	# kekal seimbang dengan badan) tetapi jangan terbalik jika pemain di-flip.
-	lbl.rotation = -pemain.global_rotation
-	var gs := pemain.global_scale
-	lbl.scale = Vector2(signf(gs.x) if absf(gs.x) > 0.001 else 1.0, signf(gs.y) if absf(gs.y) > 0.001 else 1.0)
+	lbl.top_level = true
+	if lbl.get_parent() != null and lbl.get_parent() != get_parent():
+		lbl.get_parent().remove_child(lbl)
+		get_parent().add_child(lbl)
+	var world_anchor := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
+	lbl.rotation = 0.0
+	lbl.scale = Vector2.ONE
+	if lbl.global_position != world_anchor:
+		lbl.global_position = world_anchor
 
 # ==========================================================
 # CULLING & METRIK KLIEN
