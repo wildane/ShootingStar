@@ -380,10 +380,25 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		saiz = lbl.size
 	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
 	var atas := JARAK_LABEL_NAMA + (3.0 if angkasa else 0.0)
-	# Bila pemain disembunyikan (dalam kapal), anak akan ikut tersembunyi.
-	# Jadi guna mod global untuk kes itu sahaja.
+	# Bila pemain disembunyikan (dalam kapal), pasang label sebagai anak
+	# kapal supaya ikut gerakan kapal yang licin (tak bergegar). Teks
+	# kekal tegak dengan lawan putaran kapal.
 	var pemain_tersembunyi := not pemain.is_visible_in_tree()
 	if pemain_tersembunyi:
+		var kapal := _kapal_dipandu_untuk_label(id)
+		if kapal != null and is_instance_valid(kapal):
+			if lbl.get_parent() != kapal:
+				if lbl.get_parent() != null:
+					lbl.get_parent().remove_child(lbl)
+				kapal.add_child(lbl)
+			lbl.top_level = false
+			lbl.position = Vector2(-saiz.x * 0.5, -atas - saiz.y)
+			lbl.rotation = -kapal.global_rotation
+			var gs := kapal.global_scale
+			lbl.scale = Vector2(signf(gs.x) if absf(gs.x) > 0.001 else 1.0, signf(gs.y) if absf(gs.y) > 0.001 else 1.0)
+			lbl.visible = true
+			return
+		# Fallback: kalau kapal tak jumpa, guna posisi kapal/player dalam dunia.
 		if lbl.get_parent() != null and lbl.get_parent() != get_parent():
 			lbl.get_parent().remove_child(lbl)
 			get_parent().add_child(lbl)
@@ -500,6 +515,28 @@ func reset_metrik_klien() -> void:
 ## untuk mode berjalan kaki).
 func _dalam_kapal(pemain: Node2D) -> bool:
 	return pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false))
+
+## Cari node kapal yang sedang dipandu pemain (untuk letak label nama).
+func _kapal_dipandu_untuk_label(id: String) -> Node2D:
+	if id == "":
+		for kapal in get_tree().get_nodes_in_group("Spaceship"):
+			if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
+				continue
+			if kapal.has_method("dipandu") and bool(kapal.call("dipandu")):
+				return kapal as Node2D
+		return null
+	# Pemain jauh: kapal cermin (mod bukan server-ship).
+	var kapal_cermin = _kapal_jauh.get(id, null)
+	if kapal_cermin != null and is_instance_valid(kapal_cermin) and kapal_cermin is Node2D:
+		return kapal_cermin as Node2D
+	# Pemain jauh: kapal server yang penunggangnya id ini.
+	for kid in _kapal_server.keys():
+		var k = _kapal_server[kid]
+		if k == null or not is_instance_valid(k) or not (k is Node2D):
+			continue
+		if str(k.get_meta("penunggang_id", "")) == id:
+			return k as Node2D
+	return null
 
 func _pemain_tempatan() -> Node2D:
 	for p in get_tree().get_nodes_in_group("Player"):
@@ -1677,6 +1714,8 @@ func _terapkan_kapal_item(id: String, id_srv: int, item: Dictionary, kapal: Node
 		kapal.call("pakai_state_kapal_server", item)
 	if kapal.has_meta("snap_kapal"):
 		kapal.remove_meta("snap_kapal")
+	# Simpan id penunggang untuk letak label nama semasa dalam kapal.
+	kapal.set_meta("penunggang_id", str(item.get("penunggang", "")))
 	_kapal_item_terakhir[id] = item
 
 func _kunci_pos(pos: Vector2) -> String:
