@@ -289,9 +289,8 @@ func _dapat_label_nama(id: String) -> Label:
 	var lbl_baru := Label.new()
 	lbl_baru.name = "LabelNama_%s" % (id if id != "" else "tempatan")
 	lbl_baru.z_index = Z_INDEX_LABEL_NAMA
-	# Label dalam Y_Sort_Container: saiz/posisi dikawal penuh oleh skrip ini,
-	# jadi tiada layout container yang menolak label ke tempat lain.
-	lbl_baru.top_level = true
+	# Label menjadi anak pemain (bukan top-level), jadi transform ikut pemain.
+	lbl_baru.top_level = false
 	lbl_baru.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_baru.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl_baru.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -317,10 +316,10 @@ func _dapat_label_nama(id: String) -> Label:
 	gaya.content_margin_top = 0.0
 	gaya.content_margin_bottom = 0.0
 	lbl_baru.add_theme_stylebox_override("normal", gaya)
-	var induk := get_parent().get_node_or_null("Y_Sort_Container")
-	if induk == null:
-		induk = get_parent()
-	induk.add_child(lbl_baru)
+	# Label ialah anak kepada node pemain (ditetapkan dalam _label_untuk)
+	# supaya transform ikut pemain setiap bingkai. Jangan top_level.
+	lbl_baru.top_level = false
+	lbl_baru.z_as_relative = false
 	_label_nama[id] = lbl_baru
 	return lbl_baru
 
@@ -390,17 +389,20 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	if saiz.x <= 0.0:
 		lbl.reset_size()
 		saiz = lbl.size
+	# Jadikan label anak pemain supaya transform ikut pemain setiap bingkai.
+	if lbl.get_parent() != pemain:
+		if lbl.get_parent() != null:
+			lbl.get_parent().remove_child(lbl)
+		pemain.add_child(lbl)
 	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
 	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
-	# Kira posisi dalam ruang skrin, lalu snap ke piksel skrin. Ini elak gegaran
-	# sub-piksel bila zoom kamera pecahan (skrin kecil/iPhone). Label dan pemain
-	# sama-sama mengikut transform kanvas kamera pada bingkai yang sama.
-	var world_anchor := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
-	var canvas_tf: Transform2D = get_viewport().get_canvas_transform()
-	var pos_skrin := (canvas_tf * world_anchor).round()
-	var pos_baru: Vector2 = canvas_tf.affine_inverse() * pos_skrin
-	if lbl.global_position != pos_baru:
-		lbl.global_position = pos_baru
+	# Posisi tempatan relatif kepada pemain (atas kepala). Tiada snap dunia/skrin.
+	var pos_baru := Vector2(-saiz.x * 0.5, -atas - saiz.y)
+	if lbl.position != pos_baru:
+		lbl.position = pos_baru
+	# Teks kekal tegak: global rotation 0 dan skala tetap (tak ikut pemain).
+	lbl.global_rotation = 0.0
+	lbl.global_scale = Vector2.ONE
 
 # ==========================================================
 # CULLING & METRIK KLIEN
