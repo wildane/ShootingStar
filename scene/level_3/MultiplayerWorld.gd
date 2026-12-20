@@ -392,11 +392,15 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		saiz = lbl.size
 	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
 	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
-	var pos_baru := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
-	# Snap ke piksel supaya label tidak bergegar (sub-piksel) bila kamera/pemain bergerak.
-	pos_baru = pos_baru.round()
-	if lbl.position != pos_baru:
-		lbl.position = pos_baru
+	# Kira posisi dalam ruang skrin, lalu snap ke piksel skrin. Ini elak gegaran
+	# sub-piksel bila zoom kamera pecahan (skrin kecil/iPhone). Label dan pemain
+	# sama-sama mengikut transform kanvas kamera pada bingkai yang sama.
+	var world_anchor := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
+	var canvas_tf: Transform2D = get_viewport().get_canvas_transform()
+	var pos_skrin := (canvas_tf * world_anchor).round()
+	var pos_baru: Vector2 = canvas_tf.affine_inverse() * pos_skrin
+	if lbl.global_position != pos_baru:
+		lbl.global_position = pos_baru
 
 # ==========================================================
 # CULLING & METRIK KLIEN
