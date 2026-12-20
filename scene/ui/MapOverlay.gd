@@ -2,134 +2,118 @@ extends CanvasLayer
 class_name MapOverlay
 
 # ==========================================================
-# PETA PENUH SKRIN
-# Dunia dilukis oleh kamera peta berasingan (bukan salinan scene),
-# SceneTree dipause jadi pemain/musuh tidak bergerak. Peta boleh
-# dizum (wheel / cubit) dan diseret. HUD permainan disembunyikan.
+# RADAR MAP (Part A)
+# Panel overlay dalam HUD. Permainan TIDAK dipause; pemain dan mob
+# terus bergerak. Semasa pemain bergerak, radar scan grid dalam radius
+# RADIUS_SCAN sekitar pemain dan simpan kawasan yang sudah dilalui
+# dalam memori (tiada simpan fail). Kawasan belum dilalui kekal gelap.
 # ==========================================================
-
-@export_group("Zoom Peta")
-@export var zoom_awal: float = 0.6
-@export var zoom_min: float = 0.25
-@export var zoom_max: float = 2.5
-@export var faktor_zoom: float = 1.15
-
-@export_group("Had Seretan")
-@export var had_peta: Rect2 = Rect2(-400.0, -400.0, 1200.0, 1200.0)
 
 const WARNA_AKSEN: Color = Color("67cdeb")
 const WARNA_TEKS: Color = Color("b9efff")
+const RADIUS_SCAN: float = 420.0
+const SAIZ_SEL: float = 20.0
+const RADIUS_PAPARAN: float = 480.0
+const SELANG_SCAN: float = 0.12
 
-var _kamera_peta: Camera2D
-var _kamera_pemain: Camera2D
-var _hud: CanvasLayer
-var _akar: Control
+var _pemain: Node2D = null
+var _id_pemain: int = 0
 var _terbuka: bool = false
-var _seret: bool = false
-var _jari: Dictionary = {}
-var _jarak_pinch: float = 0.0
+## Rekod kawasan dilalui dalam memori: Vector2i sel -> true.
+var _dilalui: Dictionary = {}
+var _masa_scan: float = 0.0
+var _pos_scan: Vector2 = Vector2.INF
+
+var _akar: PanelContainer
+var _kanvas: Control
+var _butang_tutup: Button
 
 
 func _init() -> void:
 	name = "MapOverlay"
-	layer = 10
-	# Kekal aktif walaupun SceneTree dipause supaya zoom/seret/tutup berfungsi.
+	layer = 15
 	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func _ready() -> void:
 	_bina_ui()
+	set_process(true)
 
 
 # ==========================================================
 # UI
 # ==========================================================
 func _bina_ui() -> void:
-	_akar = Control.new()
+	_akar = PanelContainer.new()
 	_akar.name = "Akar"
-	_akar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_akar.anchor_left = 0.0
+	_akar.anchor_top = 0.0
+	_akar.anchor_right = 0.0
+	_akar.anchor_bottom = 0.0
+	_akar.offset_left = 8.0
+	_akar.offset_top = 96.0
+	_akar.offset_right = 224.0
+	_akar.offset_bottom = 338.0
 	_akar.mouse_filter = Control.MOUSE_FILTER_STOP
 	_akar.visible = false
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.02, 0.06, 0.09, 0.94)
+	gaya.border_color = Color(WARNA_AKSEN, 0.7)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(6)
+	gaya.content_margin_left = 8.0
+	gaya.content_margin_right = 8.0
+	gaya.content_margin_top = 6.0
+	gaya.content_margin_bottom = 6.0
+	_akar.add_theme_stylebox_override("panel", gaya)
 	add_child(_akar)
 
-	# Bingkai nipis di tepi skrin.
-	var bingkai := Panel.new()
-	bingkai.name = "Bingkai"
-	bingkai.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bingkai.offset_left = 8.0
-	bingkai.offset_top = 8.0
-	bingkai.offset_right = -8.0
-	bingkai.offset_bottom = -8.0
-	bingkai.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var gaya_bingkai := StyleBoxFlat.new()
-	gaya_bingkai.draw_center = false
-	gaya_bingkai.border_color = Color(WARNA_AKSEN, 0.55)
-	gaya_bingkai.set_border_width_all(2)
-	gaya_bingkai.set_corner_radius_all(6)
-	bingkai.add_theme_stylebox_override("panel", gaya_bingkai)
-	_akar.add_child(bingkai)
-
-	# Bar atas: tajuk + butang tutup.
-	var bar := PanelContainer.new()
-	bar.name = "Bar"
-	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_left = 16.0
-	bar.offset_top = 16.0
-	bar.offset_right = -16.0
-	bar.offset_bottom = 52.0
-	bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var gaya_bar := StyleBoxFlat.new()
-	gaya_bar.bg_color = Color(0.03, 0.08, 0.12, 0.9)
-	gaya_bar.set_corner_radius_all(6)
-	gaya_bar.content_margin_left = 14.0
-	gaya_bar.content_margin_right = 14.0
-	gaya_bar.content_margin_top = 4.0
-	gaya_bar.content_margin_bottom = 4.0
-	bar.add_theme_stylebox_override("panel", gaya_bar)
-	_akar.add_child(bar)
+	var susun := VBoxContainer.new()
+	susun.add_theme_constant_override("separation", 4)
+	_akar.add_child(susun)
 
 	var baris := HBoxContainer.new()
-	baris.add_theme_constant_override("separation", 10)
-	bar.add_child(baris)
+	baris.add_theme_constant_override("separation", 6)
+	susun.add_child(baris)
 
 	var tajuk := Label.new()
-	tajuk.text = "PETA"
-	tajuk.add_theme_font_size_override("font_size", 14)
+	tajuk.text = "RADAR"
+	tajuk.add_theme_font_size_override("font_size", 11)
 	tajuk.add_theme_color_override("font_color", WARNA_TEKS)
 	tajuk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	baris.add_child(tajuk)
 
 	var jarak := Control.new()
 	jarak.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	jarak.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(jarak)
 
-	var butang_tutup := Button.new()
-	butang_tutup.name = "ButangTutup"
-	butang_tutup.text = "TUTUP"
-	butang_tutup.focus_mode = Control.FOCUS_NONE
-	butang_tutup.add_theme_font_size_override("font_size", 12)
-	butang_tutup.add_theme_color_override("font_color", WARNA_AKSEN)
-	butang_tutup.pressed.connect(tutup)
-	baris.add_child(butang_tutup)
+	_butang_tutup = Button.new()
+	_butang_tutup.name = "ButangTutup"
+	_butang_tutup.text = "TUTUP"
+	_butang_tutup.focus_mode = Control.FOCUS_NONE
+	_butang_tutup.add_theme_font_size_override("font_size", 9)
+	_butang_tutup.add_theme_color_override("font_color", WARNA_AKSEN)
+	_butang_tutup.pressed.connect(tutup)
+	baris.add_child(_butang_tutup)
 
-	# Petunjuk kawalan di bawah.
+	_kanvas = Control.new()
+	_kanvas.name = "KanvasRadar"
+	_kanvas.custom_minimum_size = Vector2(200.0, 188.0)
+	_kanvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kanvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_kanvas.clip_contents = true
+	_kanvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kanvas.draw.connect(_lukis_radar)
+	susun.add_child(_kanvas)
+
 	var petunjuk := Label.new()
-	petunjuk.name = "Petunjuk"
-	petunjuk.text = "Tatal / cubit untuk zoom  •  Seret untuk gerak  •  Esc untuk tutup"
-	petunjuk.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	petunjuk.offset_left = 16.0
-	petunjuk.offset_top = -40.0
-	petunjuk.offset_right = -16.0
-	petunjuk.offset_bottom = -14.0
+	petunjuk.text = "Gelap = belum dilalui"
 	petunjuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	petunjuk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	petunjuk.add_theme_font_size_override("font_size", 10)
-	petunjuk.add_theme_color_override("font_color", Color(WARNA_TEKS.r, WARNA_TEKS.g, WARNA_TEKS.b, 0.85))
-	petunjuk.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.8))
-	petunjuk.add_theme_constant_override("shadow_offset_x", 1)
-	petunjuk.add_theme_constant_override("shadow_offset_y", 1)
+	petunjuk.add_theme_font_size_override("font_size", 7)
+	petunjuk.add_theme_color_override("font_color", Color(WARNA_TEKS, 0.75))
 	petunjuk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_akar.add_child(petunjuk)
+	susun.add_child(petunjuk)
 
 
 # ==========================================================
@@ -139,125 +123,159 @@ func terbuka() -> bool:
 	return _terbuka
 
 
-func buka(kamera_peta: Camera2D, kamera_pemain: Camera2D, hud: CanvasLayer, pusat: Vector2) -> void:
+## Buka panel radar. Parameter kamera/hud dikekalkan untuk keserasian
+## panggilan lama; radar kini tidak menukar kamera dan tidak pause game.
+func buka(kamera_peta = null, kamera_pemain = null, hud = null,
+		pusat: Vector2 = Vector2.ZERO, pemain: Node2D = null) -> void:
 	if _terbuka:
 		return
-	if not is_instance_valid(kamera_peta) or not is_instance_valid(kamera_pemain):
-		return
-	_kamera_peta = kamera_peta
-	_kamera_pemain = kamera_pemain
-	_hud = hud
+	var calon: Node2D = null
+	if pemain != null and is_instance_valid(pemain):
+		calon = pemain
+	elif kamera_peta is Node2D and kamera_pemain == null and hud == null:
+		calon = kamera_peta
+	elif is_instance_valid(kamera_pemain) and kamera_pemain.get_parent() is Node2D:
+		calon = kamera_pemain.get_parent() as Node2D
+	if calon != null:
+		_pemain = calon
+	elif not is_instance_valid(_pemain):
+		var p := get_tree().get_first_node_in_group("Player")
+		if p is Node2D:
+			_pemain = p as Node2D
+	if is_instance_valid(_pemain):
+		var id_baru := int(_pemain.get_instance_id())
+		if _id_pemain != 0 and _id_pemain != id_baru:
+			# Rekod ikut pemain sendiri; jangan bawa rekod pemain lain.
+			_dilalui.clear()
+		_id_pemain = id_baru
+		_rekod_scan()
 	_terbuka = true
 	_akar.visible = true
-	_kamera_peta.global_position = pusat
-	_kamera_peta.zoom = Vector2(zoom_awal, zoom_awal)
-	_kamera_peta.enabled = true
-	_kamera_peta.make_current()
-	_kemaskin_had()
-	if is_instance_valid(_hud):
-		_hud.visible = false
-	# Bekukan permainan di belakang peta.
-	get_tree().paused = true
+	if is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
 
 
 func tutup() -> void:
 	if not _terbuka:
 		return
 	_terbuka = false
-	_akar.visible = false
-	_seret = false
-	_jari.clear()
-	_jarak_pinch = 0.0
-	get_tree().paused = false
-	if is_instance_valid(_hud):
-		_hud.visible = true
-	# Pulangkan kamera pemain dahulu, baru matikan kamera peta.
-	if is_instance_valid(_kamera_pemain) and _kamera_pemain.is_inside_tree():
-		_kamera_pemain.make_current()
-	if is_instance_valid(_kamera_peta):
-		_kamera_peta.enabled = false
+	if is_instance_valid(_akar):
+		_akar.visible = false
 
 
 # ==========================================================
-# KAWALAN PETA
+# INPUT
 # ==========================================================
 func _input(event: InputEvent) -> void:
 	if not _terbuka:
 		return
-
 	if event.is_action_pressed("ui_cancel"):
 		tutup()
 		get_viewport().set_input_as_handled()
-		return
 
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			_seret = event.pressed
-			return
-		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom(faktor_zoom)
-			get_viewport().set_input_as_handled()
-		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom(1.0 / faktor_zoom)
-			get_viewport().set_input_as_handled()
-		return
 
-	if event is InputEventMouseMotion and _seret:
-		_gerak(event.relative)
-		return
-
-	if event is InputEventScreenTouch:
-		if event.pressed:
-			_jari[event.index] = event.position
+# ==========================================================
+# SCAN RADAR (memori sesi sahaja)
+# ==========================================================
+func _process(delta: float) -> void:
+	if not is_instance_valid(_pemain):
+		var p := get_tree().get_first_node_in_group("Player")
+		if p is Node2D:
+			_pemain = p as Node2D
 		else:
-			_jari.erase(event.index)
-			if _jari.size() < 2:
-				_jarak_pinch = 0.0
+			return
+	_masa_scan += delta
+	if _pos_scan == Vector2.INF or _masa_scan >= SELANG_SCAN:
+		_masa_scan = 0.0
+		_rekod_scan()
+	if _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+
+
+func _rekod_scan() -> void:
+	if not is_instance_valid(_pemain):
 		return
+	var pos: Vector2 = _pemain.global_position
+	var tengah := Vector2i(floori(pos.x / SAIZ_SEL), floori(pos.y / SAIZ_SEL))
+	var jejari := int(ceil(RADIUS_SCAN / SAIZ_SEL)) + 1
+	var r2: float = RADIUS_SCAN * RADIUS_SCAN
+	var berubah := false
+	for dx in range(-jejari, jejari + 1):
+		for dy in range(-jejari, jejari + 1):
+			var sel := Vector2i(tengah.x + dx, tengah.y + dy)
+			if _dilalui.has(sel):
+				continue
+			var pusat := Vector2((float(sel.x) + 0.5) * SAIZ_SEL,
+				(float(sel.y) + 0.5) * SAIZ_SEL)
+			if pusat.distance_squared_to(pos) <= r2:
+				_dilalui[sel] = true
+				berubah = true
+	_pos_scan = pos
+	if berubah and _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
 
-	if event is InputEventScreenDrag:
-		_jari[event.index] = event.position
-		if _jari.size() >= 2:
-			_pinch()
-		elif _jari.size() == 1:
-			_gerak(event.relative)
+
+func radius_scan() -> float:
+	return RADIUS_SCAN
 
 
-func _zoom(faktor: float) -> void:
-	if not is_instance_valid(_kamera_peta):
+func sel_diterokai(pos_dunia: Vector2) -> bool:
+	var sel := Vector2i(floori(pos_dunia.x / SAIZ_SEL), floori(pos_dunia.y / SAIZ_SEL))
+	return _dilalui.has(sel)
+
+
+func bilangan_sel_diterokai() -> int:
+	return _dilalui.size()
+
+
+func kosongkan_rekod() -> void:
+	_dilalui.clear()
+	_pos_scan = Vector2.INF
+	if _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
+
+
+func paksa_scan() -> void:
+	_rekod_scan()
+
+
+# ==========================================================
+# LUKISAN RADAR
+# ==========================================================
+func _lukis_radar() -> void:
+	if not is_instance_valid(_kanvas):
 		return
-	var z: float = clampf(_kamera_peta.zoom.x * faktor, zoom_min, zoom_max)
-	_kamera_peta.zoom = Vector2(z, z)
-
-
-func _gerak(relative: Vector2) -> void:
-	if not is_instance_valid(_kamera_peta):
+	var w: float = _kanvas.size.x
+	var h: float = _kanvas.size.y
+	if w <= 0.0 or h <= 0.0:
 		return
-	_kamera_peta.global_position -= relative / _kamera_peta.zoom.x
-	_kemaskin_had()
-
-
-func _pinch() -> void:
-	if not is_instance_valid(_kamera_peta):
+	_kanvas.draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.01, 0.025, 0.04, 1.0))
+	if not is_instance_valid(_pemain):
 		return
-	var nilai: Array = _jari.values()
-	if nilai.size() < 2:
+	var pos: Vector2 = _pemain.global_position
+	var tengah := Vector2(w * 0.5, h * 0.5)
+	var skala: float = minf(w, h) / (2.0 * RADIUS_PAPARAN)
+	if skala <= 0.0:
 		return
-	var p1: Vector2 = nilai[0]
-	var p2: Vector2 = nilai[1]
-	var jarak: float = p1.distance_to(p2)
-	if _jarak_pinch <= 0.0:
-		_jarak_pinch = jarak
-		return
-	if jarak > 0.0:
-		_zoom(jarak / _jarak_pinch)
-	_jarak_pinch = jarak
-
-
-func _kemaskin_had() -> void:
-	if not is_instance_valid(_kamera_peta):
-		return
-	var pos: Vector2 = _kamera_peta.global_position
-	pos.x = clampf(pos.x, had_peta.position.x, had_peta.end.x)
-	pos.y = clampf(pos.y, had_peta.position.y, had_peta.end.y)
-	_kamera_peta.global_position = pos
+	var asal_dunia := pos - tengah / skala
+	var akhir_dunia := pos + (Vector2(w, h) - tengah) / skala
+	var min_x := floori(asal_dunia.x / SAIZ_SEL)
+	var max_x := floori(akhir_dunia.x / SAIZ_SEL)
+	var min_y := floori(asal_dunia.y / SAIZ_SEL)
+	var max_y := floori(akhir_dunia.y / SAIZ_SEL)
+	var saiz_layar: float = SAIZ_SEL * skala
+	for cx in range(min_x, max_x + 1):
+		for cy in range(min_y, max_y + 1):
+			var sel := Vector2i(cx, cy)
+			if not _dilalui.has(sel):
+				continue
+			var pusat := Vector2((float(cx) + 0.5) * SAIZ_SEL,
+				(float(cy) + 0.5) * SAIZ_SEL)
+			var layar := tengah + (pusat - pos) * skala
+			var saiz := Vector2(saiz_layar, saiz_layar)
+			_kanvas.draw_rect(Rect2(layar - saiz * 0.5, saiz),
+				Color(0.20, 0.55, 0.65, 0.95))
+	# Cincin radius scan dan penanda posisi pemain.
+	_kanvas.draw_arc(tengah, RADIUS_SCAN * skala, 0.0, TAU, 48,
+		Color(WARNA_AKSEN, 0.45), 1.0)
+	_kanvas.draw_circle(tengah, 3.0, WARNA_AKSEN)

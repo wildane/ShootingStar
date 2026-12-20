@@ -21,7 +21,7 @@ var tutorial: Tutorial = null
 
 # Kamera khas untuk paparan peta penuh skrin.
 var kamera_peta: Camera2D
-# Overlay peta (CanvasLayer) yang membekukan permainan.
+# Overlay radar (CanvasLayer) atas dunia; permainan tidak dipause.
 var peta: MapOverlay
 
 func _ready() -> void:
@@ -204,7 +204,7 @@ func _bina_butang_menu() -> void:
 	canvas.add_child(butang)
 
 
-# Butang peta: buka paparan peta penuh skrin.
+# Butang kecil peta: buka/tutup panel radar dalam HUD.
 func _bina_butang_peta() -> void:
 	var canvas = get_node_or_null("CanvasLayer")
 	if canvas == null or canvas.has_node("ButangPeta"):
@@ -226,7 +226,7 @@ func _bina_butang_peta() -> void:
 	canvas.add_child(butang)
 
 
-# Sediakan kamera peta dan overlay peta sekali sahaja.
+# Sediakan kamera peta (keserasian) dan overlay radar sekali sahaja.
 func _bina_peta() -> void:
 	if is_instance_valid(peta):
 		return
@@ -243,21 +243,28 @@ func _bina_peta() -> void:
 	add_child(peta)
 
 
-# Buka peta penuh skrin (permainan dipause oleh MapOverlay).
+# Buka/tutup panel radar HUD. Permainan tidak dipause.
 func _togol_peta() -> void:
 	if not is_instance_valid(peta) or not is_instance_valid(kamera_peta):
 		return
 	if peta.terbuka():
 		peta.tutup()
 		return
-	var pemain := get_tree().get_first_node_in_group("Player")
-	if pemain == null or not (pemain is Node2D):
+	var pemain: Node2D = null
+	if is_instance_valid(local_player) and local_player is Node2D:
+		pemain = local_player as Node2D
+	else:
+		var p := get_tree().get_first_node_in_group("Player")
+		if p is Node2D:
+			pemain = p as Node2D
+	if pemain == null:
 		return
 	var kamera_pemain := pemain.get_node_or_null("Camera2D") as Camera2D
 	if kamera_pemain == null:
 		return
 	var hud := get_node_or_null("CanvasLayer") as CanvasLayer
-	peta.buka(kamera_peta, kamera_pemain, hud, (pemain as Node2D).global_position)
+	# Hantar pemain lokal supaya MP hanya merekod kawasan player sendiri.
+	peta.buka(kamera_peta, kamera_pemain, hud, pemain.global_position, pemain)
 
 # ==========================================
 # TUTORIAL PEMAIN BAHARU
