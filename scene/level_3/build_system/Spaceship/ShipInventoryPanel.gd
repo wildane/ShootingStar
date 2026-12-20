@@ -1089,7 +1089,14 @@ func _drop_item(semua: bool) -> void:
 			return
 		salinan["kuantiti"] = jumlah
 	_dalam_pindah = false
-	BegBarang.spawn_atau_gabung(_ibu_beg_untuk_drop(), _posisi_pemain_untuk_drop(), [salinan])
+	var ibu_beg: Node = _ibu_beg_untuk_drop()
+	var pos_beg: Vector2 = _posisi_pemain_untuk_drop()
+	if _dari_kapal_keterangan and kapal != null and is_instance_valid(kapal):
+		# Drop manual dari inventori kapal: beg keluar di tepi luar badan
+		# kapal, guna helper selamat yang sama seperti kapal rosak/scrap.
+		pos_beg = BegBarang.pos_drop_selamat(ibu_beg, kapal.global_position,
+			BegBarang.jejari_kapal(kapal), kapal)
+	BegBarang.spawn_atau_gabung(ibu_beg, pos_beg, [salinan])
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 

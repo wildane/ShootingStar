@@ -812,6 +812,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		return
 	var semua := jumlah_raw == -1
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	var pos_beg: Vector2 = pos_pemain
 	var salinan: Dictionary = {}
 	var ambil := 0
 	if sumber == "kapal":
@@ -819,9 +820,9 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		if not _kapal.has(kid):
 			return
 		var k: Dictionary = _kapal[kid]
+		var pos_kapal := Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
 		if int(k.get("penunggang", 0)) != id:
-			var pos_k := Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
-			if not (bool(k.get("rosak", false)) and pos_pemain.distance_to(pos_k) <= JARAK_BEG):
+			if not (bool(k.get("rosak", false)) and pos_pemain.distance_to(pos_kapal) <= JARAK_BEG):
 				_hantar_kapal_kepada(id)
 				return
 		var entri = _kapal_entri_simpanan(k, id_item)
@@ -839,6 +840,9 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			"scene_path": str(entri.get("scene_path", "")),
 		}
 		_kapal_simpan_tolak(k, id_item, ambil)
+		# Drop manual dari inventori kapal: beg di tepi luar badan kapal,
+		# guna helper selamat yang sama seperti kapal rosak/scrap.
+		pos_beg = _pos_drop_beg_kapal(kid, pos_kapal)
 		_simpan_kapal()
 		_hantar_kapal()
 	elif sumber == "storan":
@@ -907,7 +911,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 	else:
 		return
 	salinan["kuantiti"] = ambil
-	_beg_spawn_gabung(pos_pemain, [salinan])
+	_beg_spawn_gabung(pos_beg, [salinan])
 
 func _exit_tree() -> void:
 	for id in _klien.keys():
