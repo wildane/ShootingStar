@@ -35,6 +35,7 @@ var _baki_despawn: float = MASA_DESPAWN
 var _sprite: Sprite2D = null
 var _glow: Sprite2D = null
 var _lapis: CanvasLayer = null
+var _lapis_panel: CanvasLayer = null
 var _butang: Button = null
 var _panel: Control = null
 var _latar: ColorRect = null
@@ -95,19 +96,24 @@ func _bina_ui() -> void:
 	_lapis.add_child(_butang)
 	_letak_gaya()
 
+	_lapis_panel = CanvasLayer.new()
+	_lapis_panel.name = "CanvasLayerBegPanel"
+	_lapis_panel.layer = 96
+	add_child(_lapis_panel)
+
 	_latar = ColorRect.new()
 	_latar.name = "LatarInventoriBeg"
 	_latar.color = Color(0.0, 0.0, 0.0, 0.55)
 	_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_latar.mouse_filter = Control.MOUSE_FILTER_STOP
 	_latar.visible = false
-	_lapis.add_child(_latar)
+	_lapis_panel.add_child(_latar)
 
 	var panel = PanelInventori.new()
 	panel.name = "PanelInventori"
 	panel.add_to_group("UI_Dunia")
 	panel.visible = false
-	_lapis.add_child(panel)
+	_lapis_panel.add_child(panel)
 	panel.sediakan(self, "beg")
 	panel.ditutup.connect(_tutup_panel)
 	_panel = panel
@@ -256,6 +262,8 @@ func _togol_panel() -> void:
 	_panel.visible = buka
 	if _latar != null:
 		_latar.visible = buka
+	if buka:
+		_panel.move_to_front()
 	if buka and _panel.has_method("segarkan"):
 		_panel.call("segarkan")
 	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)

@@ -730,8 +730,8 @@ func _segarkan_butang() -> void:
 func _bina_panel_inventori() -> void:
 	var lapis := CanvasLayer.new()
 	lapis.name = "LapisInventori"
-	# Di atas bar butang sisi (layer 10) supaya butang tidak tertutup panel.
-	lapis.layer = 12
+	# Di atas butang HUD (layer <= 91) supaya butang kekal di belakang panel.
+	lapis.layer = 96
 	add_child(lapis)
 
 	_latar_inventori = ColorRect.new()
@@ -763,6 +763,8 @@ func _togol_panel_inventori() -> void:
 	_panel_inventori.visible = buka
 	if _latar_inventori != null:
 		_latar_inventori.visible = buka
+	if buka:
+		_panel_inventori.move_to_front()
 	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)
 
 func _tutup_panel_inventori() -> void:
