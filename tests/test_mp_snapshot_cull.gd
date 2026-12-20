@@ -256,7 +256,7 @@ func _jalan() -> void:
 	mw.call("_on_musuh_update", {"musuh": [], "sarang": [], "serangan": {}})
 	mw.call("_on_dunia_update", {"meteorit": [], "mayat": []})
 	mw.call("_on_kapal_update", {"kapal": []})
-	await _tunggu(2)
+	await _tunggu(8)
 	_semak(mw.get("_musuh").is_empty(), "musuh tiada dalam snapshot dibuang")
 	_semak(mw.get("_meteorit").is_empty(), "meteorit tiada dalam snapshot dibuang")
 	_semak(mw.get("_kapal_server").is_empty(), "kapal tiada dalam snapshot dibuang")

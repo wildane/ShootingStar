@@ -88,6 +88,9 @@ var _sentuh_sarang: Dictionary = {} # id_sarang_server -> masa seterusnya boleh 
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _musuh_aktif: Dictionary = {} # id_server -> true (ada dalam snapshot terkini)
 var _musuh_mati: Dictionary = {} # id_server -> {selesai: bool} (ikan main animasi mati)
+## Kiraan frame musuh hilang dari snapshot; buang hanya selepas 6 frame
+## untuk elak pop bila culling/paket hilang.
+var _musuh_hilang_frame: Dictionary = {}
 var _ikan_mati_tertunda: Dictionary = {} # id_server -> data peristiwa mula mati
 var _mayat_server: Dictionary = {} # id_mayat_server -> Node2D cermin mayat
 var _sentuh_mayat: Dictionary = {} # id_mayat_server -> masa seterusnya boleh minta (saat)
@@ -238,6 +241,14 @@ func _physics_process(delta: float) -> void:
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
 	_gerakkan_musuh(delta)
+	# Buang musuh yang hilang dari snapshot selepas beberapa frame (elak pop).
+	for id in _musuh_hilang_frame.keys().duplicate():
+		if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
+			continue
+		_musuh_hilang_frame[id] = int(_musuh_hilang_frame[id]) + 1
+		if int(_musuh_hilang_frame[id]) >= 6 and _musuh.has(id):
+			_musuh_hilang_frame.erase(id)
+			_buang_musuh(id)
 	_kemas_kini_musuh_mati()
 	_kemas_kini_kesan_meteorit(delta)
 	_kemas_kini_semua_label_nama()
@@ -1067,12 +1078,20 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var rot_lama := float(lama.get("rot", 999999.0))
 		var hp_lama := int(lama.get("hp", -999999))
 		var state_lama = lama.get("state", {})
+		var masa_kini := Time.get_ticks_msec() / 1000.0
+		var halaju_lama: Vector2 = lama.get("halaju", Vector2.ZERO)
+		var halaju := halaju_lama
+		var masa_lama := float(lama.get("masa", masa_kini))
+		if pos_lama != Vector2.INF:
+			var dt := masa_kini - masa_lama
+			if dt > 0.001 and dt < 1.0:
+				halaju = (pos - pos_lama) / dt
 		var pos_berubah: bool = pos_lama.distance_squared_to(pos) > 0.000001
 		var rot_berubah: bool = absf(rot_lama - rot) > 0.0001
 		var hp_berubah: bool = hp_lama != hp
 		var state_berubah: bool = not _state_musuh_sama(state_lama, state)
 		var baru: bool = not _musuh.has(id) or not is_instance_valid(_musuh[id])
-		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp, "state": state}
+		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp, "state": state, "masa": masa_kini, "halaju": halaju}
 		var dekat := _objek_dekat(pos)
 		if baru:
 			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp, state)
@@ -1102,12 +1121,15 @@ func _on_musuh_update(data: Dictionary) -> void:
 	_musuh_aktif = wujud
 	# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
 	# Ikan yang sedang beranimasi dibuang selepas animasinya selesai.
+	# Tahan 3 snapshot untuk elak pop bila culling/paket hilang.
 	for id in _musuh.keys():
 		if wujud.has(id):
+			_musuh_hilang_frame.erase(id)
 			continue
 		if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
 			continue
-		_buang_musuh(id)
+		if not _musuh_hilang_frame.has(id):
+			_musuh_hilang_frame[id] = 0
 
 
 func _scene_drone(index: int) -> PackedScene:
@@ -1276,8 +1298,15 @@ func _gerakkan_musuh(delta: float) -> void:
 		var sasaran: Dictionary = _musuh_sasaran.get(id, {})
 		if sasaran.is_empty():
 			continue
-		var pos_sasaran: Vector2 = sasaran["pos"]
+		var pos_asal: Vector2 = sasaran["pos"]
 		var rot_sasaran := float(sasaran["rot"])
+		var masa_snap := float(sasaran.get("masa", 0.0))
+		var halaju: Vector2 = sasaran.get("halaju", Vector2.ZERO)
+		var pos_sasaran := pos_asal
+		if masa_snap > 0.0:
+			var umur := Time.get_ticks_msec() / 1000.0 - masa_snap
+			umur = clampf(umur, 0.0, 0.15)
+			pos_sasaran = pos_asal + halaju * umur
 		var jarak: float = nod.global_position.distance_to(pos_sasaran)
 		var beza_rot: float = absf(angle_difference(nod.global_rotation, rot_sasaran))
 		# Sudah tiba di sasaran dan tiada perubahan: jangan tulis semula nod.
@@ -4277,8 +4306,15 @@ func _gerakkan_meteorit(delta: float) -> void:
 		var sasaran: Dictionary = _meteorit_sasaran.get(id, {})
 		if sasaran.is_empty():
 			continue
-		var pos_sasaran: Vector2 = sasaran["pos"]
+		var pos_asal: Vector2 = sasaran["pos"]
 		var rot_sasaran := float(sasaran["rot"])
+		var masa_snap := float(sasaran.get("masa", 0.0))
+		var halaju: Vector2 = sasaran.get("halaju", Vector2.ZERO)
+		var pos_sasaran := pos_asal
+		if masa_snap > 0.0:
+			var umur := Time.get_ticks_msec() / 1000.0 - masa_snap
+			umur = clampf(umur, 0.0, 0.15)
+			pos_sasaran = pos_asal + halaju * umur
 		var jarak: float = nod.global_position.distance_to(pos_sasaran)
 		var beza_rot: float = absf(angle_difference(nod.rotation, rot_sasaran))
 		if jarak < 0.01 and beza_rot < 0.001:
