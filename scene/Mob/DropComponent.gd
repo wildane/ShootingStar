@@ -71,9 +71,63 @@ func trigger_drop() -> void:
 const WARNA_POPUP_TAMBAH := Color(0.45, 1.0, 0.55, 1.0)
 const WARNA_POPUP_TOLAK := Color(1.0, 0.42, 0.36, 1.0)
 
-# Animasi "+N"/"-N" (ikon + teks) terapung yang melekat pada posisi dunia, jadi
-# ia ikut kamera bergerak. Statik supaya skrip drop lain (contoh: cheat mode,
-# kos bina dan pulangan demolish) boleh guna rupa animasi yang sama.
+# Popup dunia "+N"/"-N" (ikon + teks) yang melekat pada posisi dunia.
+# Node mengemas kini kedudukannya setiap frame melalui canvas transform kamera,
+# jadi ia ikut kamera dan bergerak naik tanpa di-clamp ke bucu skrin. Bila
+# posisi dunia keluar pandangan, popup bergerak keluar skrin; selepas masa
+# tamat node dibuang terus dari scene dan tidak boleh dipaparkan semula.
+class PopupTerapung extends HBoxContainer:
+	const MASA_NAIK: float = 0.7
+	const MASA_HIDUP: float = 0.9
+	const MASA_MULA_PUDAR: float = 0.2
+	const OFFSET_Y_AWAL: float = -14.0
+	const JARAK_NAIK: float = 28.0
+
+	var pos_dunia: Vector2 = Vector2.ZERO
+	var _umur: float = 0.0
+	var _selesai: bool = false
+
+	func _ready() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		if _selesai:
+			return
+		_umur += delta
+		if _umur >= MASA_HIDUP:
+			_akhiri()
+			return
+		_kemas_kini()
+
+	func _kemas_kini() -> void:
+		var viewport := get_viewport()
+		if viewport == null:
+			return
+		var t_gerak: float = clampf(_umur / MASA_NAIK, 0.0, 1.0)
+		var e: float = 1.0 - (1.0 - t_gerak) * (1.0 - t_gerak)
+		var pos_layar: Vector2 = viewport.get_canvas_transform() * pos_dunia \
+			+ Vector2(-size.x * 0.5, OFFSET_Y_AWAL - JARAK_NAIK * e)
+		# Jangan clamp: jika objek keluar skrin, popup ikut keluar.
+		global_position = pos_layar
+		if _umur < MASA_MULA_PUDAR:
+			modulate.a = 1.0
+		else:
+			var p: float = clampf((_umur - MASA_MULA_PUDAR) / MASA_NAIK, 0.0, 1.0)
+			modulate.a = (1.0 - p) * (1.0 - p)
+		# Walaupun posisi dunia di luar pandangan kamera, kedudukan skrin
+		# dibiarkan mengikut transformasi kamera (boleh keluar skrin); tiada
+		# clamp ke tepi/bucu. Kawalan panel UI dikekalkan melalui papar().
+		LapisanPanelUI.papar(self, true)
+
+	func _akhiri() -> void:
+		if _selesai:
+			return
+		_selesai = true
+		set_process(false)
+		LapisanPanelUI.lepas_popup(self)
+		queue_free()
+
 static func tunjuk_popup_terapung(ikon_tex: Texture2D, teks: String, pos_dunia: Vector2, sumber: Node, warna: Color = WARNA_POPUP_TAMBAH) -> void:
 	if not is_instance_valid(sumber):
 		return
@@ -87,7 +141,7 @@ static func tunjuk_popup_terapung(ikon_tex: Texture2D, teks: String, pos_dunia: 
 	var canvas = pokok.current_scene.find_child("CanvasLayer", true, false)
 	# Saiz popup disamakan dengan iklan "+1 <nama>" di relau smelter:
 	# ikon 7px, fon 7, jarak 1px, supaya semua popup "+" seragam.
-	var popup := HBoxContainer.new()
+	var popup := PopupTerapung.new()
 	popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	popup.alignment = BoxContainer.ALIGNMENT_CENTER
 	popup.add_theme_constant_override("separation", 1)
@@ -102,7 +156,6 @@ static func tunjuk_popup_terapung(ikon_tex: Texture2D, teks: String, pos_dunia: 
 		ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		popup.add_child(ikon)
-
 	var label := Label.new()
 	label.text = teks
 	label.add_theme_font_size_override("font_size", 7)
@@ -116,25 +169,10 @@ static func tunjuk_popup_terapung(ikon_tex: Texture2D, teks: String, pos_dunia: 
 		canvas.add_child(popup)
 	else:
 		pokok.current_scene.add_child(popup)
-	# Popup dunia: ikut kawalan lapisan panel UI (disembunyi bila panel buka).
-	LapisanPanelUI.daftar_popup(popup)
+	popup.pos_dunia = pos_dunia
 	popup.reset_size()
-	# Tengahkan popup tepat pada kedudukan item guna lebar sebenar teks.
-	var offset_x := -popup.size.x * 0.5
-	var offset_y_awal := -14.0
-	popup.global_position = (viewport.get_canvas_transform() * pos_dunia) + Vector2(offset_x, offset_y_awal)
-
-	var tween = pokok.create_tween().set_parallel(true)
-	var tw_pos = tween.tween_method(func(masa: float) -> void:
-		if not is_instance_valid(popup):
-			return
-		var t_gerak := clampf(masa / 0.7, 0.0, 1.0)
-		var e := 1.0 - (1.0 - t_gerak) * (1.0 - t_gerak) # EASE_OUT_QUAD
-		popup.global_position = (viewport.get_canvas_transform() * pos_dunia) + Vector2(offset_x, offset_y_awal - 28.0 * e)
-	, 0.0, 0.9, 0.9)
-	tw_pos.set_trans(Tween.TRANS_LINEAR)
-	tween.tween_property(popup, "modulate:a", 0.0, 0.7).set_delay(0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.chain().tween_callback(popup.queue_free)
+	# Letak serta-merta pada posisi dunia sebenar; tiada frame pertama di (0,0).
+	popup._kemas_kini()
 
 # Popup bahan binaan: "+6 Basic Iron Ore" bila dipulangkan, "-6 Basic Iron Ore"
 # bila dibayar. Rupa dan saiz sama dengan popup drop smelter.

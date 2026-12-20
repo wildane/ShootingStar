@@ -208,6 +208,9 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			var hp_sebelum := int(m.get("hp"))
 			if hp_sebelum <= 0:
 				return
+			# Posisi dunia objek diambil sebelum destroy() membuang nod; klien
+			# perlukan x/y ini untuk meletakkan popup "+N" pada objek sebenar.
+			var pos_met: Vector2 = (m as Node2D).global_position
 			# Drop dipilih sebelum HP 0 (destroy() buang nod dari pokok).
 			var drop := _pilih_drop_server(m)
 			# Bunyi "lombong" sudah dimainkan penghantar (tempatan) dan klien lain
@@ -230,7 +233,8 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			if email != "":
 				_inventori_tambah(email, drop, jumlah_drop)
 				_hantar_inventori(id_klien)
-			_hantar(id_klien, {"type": "drop", "item": drop, "jumlah": jumlah_drop, "id": id_met})
+			_hantar(id_klien, {"type": "drop", "item": drop, "jumlah": jumlah_drop,
+				"id": id_met, "x": pos_met.x, "y": pos_met.y})
 			return
 
 ## Pilih satu item drop daripada DropComponent objek (jadual peratus sama

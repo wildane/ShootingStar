@@ -4316,8 +4316,11 @@ func _on_drop_update(data: Dictionary) -> void:
 		pos_dunia = Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	else:
 		var met = _meteorit.get(id_met)
-		if met != null and is_instance_valid(met):
-			pos_dunia = (met as Node2D).global_position
+		if met == null or not is_instance_valid(met):
+			# Tiada posisi dunia yang sah: jangan papar popup di (0,0) atau
+			# bucu skrin. Item sudah masuk inventori melalui server.
+			return
+		pos_dunia = (met as Node2D).global_position
 	DropComponent.tunjuk_popup_terapung(ikon_tex, "+%d %s" % [jumlah, nama], pos_dunia, self)
 
 ## Mining Ship tempatan yang sedang dipandu pemain (tool lombong hidup),

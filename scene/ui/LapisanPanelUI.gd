@@ -131,12 +131,12 @@ static func daftar_popup(nod: CanvasItem) -> void:
 static func papar(nod: CanvasItem, mahu: bool) -> void:
 	if nod == null or not is_instance_valid(nod):
 		return
-	if not nod.is_in_group(GRUP_POPUP):
-		nod.add_to_group(GRUP_POPUP)
 	if not mahu:
 		nod.remove_meta(META_POPUP)
 		nod.visible = false
 		return
+	if not nod.is_in_group(GRUP_POPUP):
+		nod.add_to_group(GRUP_POPUP)
 	if not nod.is_inside_tree():
 		nod.visible = true
 		return
@@ -148,6 +148,17 @@ static func papar(nod: CanvasItem, mahu: bool) -> void:
 		nod.visible = true
 
 
+## Lepaskan popup yang sudah tamat: sembunyi, buang penanda panel dan keluarkan
+## daripada kumpulan PopupDunia supaya ia tidak dipaparkan semula.
+static func lepas_popup(nod: CanvasItem) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	nod.remove_meta(META_POPUP)
+	if nod.is_in_group(GRUP_POPUP):
+		nod.remove_from_group(GRUP_POPUP)
+	nod.visible = false
+
+
 ## Kemas kini semua popup dunia mengikut keadaan panel. Popup yang
 ## disembunyikan oleh helper ini akan dipaparkan semula bila panel ditutup
 ## (jika ia masih hidup dan belum pudar sepenuhnya).
@@ -156,7 +167,7 @@ static func kemas_kini_popup(pokok: SceneTree, segar: bool = false) -> void:
 		return
 	var ada_panel := panel_terbuka(pokok, segar)
 	for nod in pokok.get_nodes_in_group(GRUP_POPUP):
-		if not is_instance_valid(nod) or not (nod is CanvasItem):
+		if not is_instance_valid(nod) or not (nod is CanvasItem) or nod.is_queued_for_deletion():
 			continue
 		var item := nod as CanvasItem
 		if ada_panel:

@@ -1488,9 +1488,9 @@ func _bina_iklan_keluli() -> void:
 		teks.add_theme_constant_override("outline_size", 3)
 		baris.add_child(teks)
 		_lapis_terapung.add_child(baris)
-		LapisanPanelUI.daftar_popup(baris)
 		baris.reset_size()
-		baris.visible = false
+		# Iklan disediakan tersembunyi dan bukan popup aktif sehingga dipaparkan.
+		LapisanPanelUI.lepas_popup(baris)
 		_iklan_keluli.append(baris)
 		_iklan_keluli_label.append(teks)
 		_iklan_keluli_masa.append(-1.0)
@@ -1501,7 +1501,15 @@ func _bina_iklan_keluli() -> void:
 func _apung_keluli(banyak: int) -> void:
 	if _iklan_keluli.is_empty():
 		return
-	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	var pemain: Node2D = null
+	for nod in get_tree().get_nodes_in_group("Player"):
+		if nod == null or not is_instance_valid(nod) or not (nod is Node2D):
+			continue
+		if bool(nod.get_meta("local", false)):
+			pemain = nod as Node2D
+			break
+		if pemain == null:
+			pemain = nod as Node2D
 	if pemain == null or not is_instance_valid(pemain):
 		return
 
@@ -1557,14 +1565,14 @@ func _kemas_kini_iklan_keluli(delta: float) -> void:
 		var baris: HBoxContainer = _iklan_keluli[i]
 		if not ada_pemain:
 			_iklan_keluli_masa[i] = -1.0
-			LapisanPanelUI.papar(baris, false)
+			LapisanPanelUI.lepas_popup(baris)
 			continue
 		_iklan_keluli_masa[i] += delta
 		var t: float = _iklan_keluli_masa[i] / MASA_IKLAN_KELULI
 		if t >= 1.0:
 			_iklan_keluli_masa[i] = -1.0
 			baris.modulate.a = 0.0
-			LapisanPanelUI.papar(baris, false)
+			LapisanPanelUI.lepas_popup(baris)
 			continue
 		_ada_iklan_keluli = true
 		LapisanPanelUI.papar(baris, true)
