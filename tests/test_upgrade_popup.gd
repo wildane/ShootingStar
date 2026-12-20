@@ -95,7 +95,13 @@ func _jalan() -> void:
 		and panel_u.mouse_filter != Control.MOUSE_FILTER_IGNORE,
 		"p1: popup bermula tersembunyi dan kad Upgrade boleh ditekan")
 
-	# Tekan kad Upgrade -> popup penerangan keluar.
+	# Tap pertama: kad dipilih sahaja, popup belum keluar.
+	_klik_kad(panel_u)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_semak(not popup.visible and bool(kilang.get("_kad_upgrade_terpilih")),
+		"p1b: tap pertama pada kad Upgrade hanya memilih kad, popup belum keluar")
+	# Tap kedua pada kad yang sama -> popup penerangan keluar.
 	_klik_kad(panel_u)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -156,6 +162,23 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(not popup.visible and menu.visible,
 		"p4: tekan Close menutup popup dan panel Space Factory masih terbuka")
+
+	# Tap kad lain: pilihan bertukar tanpa popup. Tap di luar kad: pilihan hilang.
+	var kad_senarai_u: Array = kilang.get("_kad_upgrade_senarai")
+	var panel_u2: PanelContainer = kad_senarai_u[1]["panel"]
+	_klik_kad(panel_u2)
+	await get_tree().process_frame
+	_semak(not popup.visible and int(kilang.get("_indeks_upgrade")) == 1
+		and bool(kilang.get("_kad_upgrade_terpilih")),
+		"p4b: tap kad lain menukar pilihan tanpa membuka popup")
+	var bekas_u: Control = kilang.get("_bekas_upgrade")
+	var ev_luar := InputEventMouseButton.new()
+	ev_luar.button_index = MOUSE_BUTTON_LEFT
+	ev_luar.pressed = true
+	bekas_u.gui_input.emit(ev_luar)
+	await get_tree().process_frame
+	_semak(not popup.visible and not bool(kilang.get("_kad_upgrade_terpilih")),
+		"p4c: tap di luar kawasan kad menghilangkan pilihan")
 
 	# Tab Build dan Repair tidak terjejas.
 	_tekan_tab(kilang, 0)

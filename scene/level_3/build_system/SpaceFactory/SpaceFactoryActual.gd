@@ -226,6 +226,7 @@ var _kad_upgrade: Dictionary = {}
 var _kad_upgrade_senarai: Array[Dictionary] = []
 ## Indeks upgrade yang dipilih (0 = Reinforced Drill).
 var _indeks_upgrade: int = 0
+var _kad_upgrade_terpilih: bool = false
 ## Bekas kad upgrade untuk halaman semasa (bukan ScrollContainer).
 var _bekas_upgrade: VBoxContainer = null
 ## Header kapal (ikon + nama Mining Ship) di atas kad pertama tab Upgrade.
@@ -846,9 +847,11 @@ func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 	bekas.add_theme_constant_override("separation", 3)
 	bekas.custom_minimum_size = Vector2(0.0, TINGGI_HALAMAN_UPGRADE)
 	bekas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bekas.mouse_filter = Control.MOUSE_FILTER_STOP
 	bekas.visible = false
 	susun.add_child(bekas)
 	_bekas_upgrade = bekas
+	bekas.gui_input.connect(_on_upgrade_kawasan_input)
 
 	# Header kapal di atas kad pertama: ikon Mining Ship dan nama kapal. Header
 	# ini kekal kelihatan walaupun semua kad disembunyikan semasa popup dibuka.
@@ -972,6 +975,7 @@ func _tukar_halaman_upgrade(langkah: int) -> void:
 	_halaman_upgrade = baharu
 	var mula: int = _halaman_upgrade * KAD_UPGRADE_SEHALAMAN
 	_indeks_upgrade = clampi(mula, 0, UPGRADE.size() - 1)
+	_kad_upgrade_terpilih = false
 	_segarkan_menu()
 	Sfx.mainkan("klik", -7.0)
 
@@ -1349,11 +1353,28 @@ func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
 		return
 	if _popup_pengesahan != null and _popup_pengesahan.visible:
 		return
-	_indeks_upgrade = clampi(indeks, 0, UPGRADE.size() - 1)
-	_segarkan_menu()
+	indeks = clampi(indeks, 0, UPGRADE.size() - 1)
+	# Tap pertama: pilih kad sahaja (tanda highlight), tanpa popup.
+	if not _kad_upgrade_terpilih or _indeks_upgrade != indeks:
+		_indeks_upgrade = indeks
+		_kad_upgrade_terpilih = true
+		_segarkan_menu()
+		Sfx.mainkan("klik", -7.0)
+		return
+	# Tap kedua pada kad yang sama: buka popup penerangan.
 	_buka_popup_upgrade(indeks)
 	Sfx.mainkan("klik", -7.0)
 
+
+## Tap di luar kad Upgrade: hilangkan pilihan (highlight) tanpa buka popup.
+func _on_upgrade_kawasan_input(event: InputEvent) -> void:
+	var klik := event as InputEventMouseButton
+	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _tab_semasa != 2 or not _kad_upgrade_terpilih:
+		return
+	_kad_upgrade_terpilih = false
+	_segarkan_menu()
 
 ## Tutup popup penerangan sahaja; panel Space Factory kekal terbuka.
 func _tutup_popup_upgrade() -> void:
@@ -1569,6 +1590,8 @@ func _pilih_tab(indeks: int) -> void:
 	if _membina or _hologram_aktif:
 		return
 	_tab_semasa = indeks
+	if indeks != 2:
+		_kad_upgrade_terpilih = false
 	_segarkan_menu()
 	Sfx.mainkan("klik", -7.0)
 
@@ -1772,6 +1795,7 @@ func _buka_menu() -> void:
 		_popup_upgrade.visible = false
 	_lepas_kunci_popup_penerangan()
 	_tutup_popup_pengesahan_upgrade()
+	_kad_upgrade_terpilih = false
 	_menu.visible = true
 	_segarkan_menu()
 	# Sentuhan pembuka tidak boleh terus menekan butang di dalam menu.
@@ -1783,6 +1807,7 @@ func _tutup_menu() -> void:
 		_popup_upgrade.visible = false
 	_lepas_kunci_popup_penerangan()
 	_tutup_popup_pengesahan_upgrade()
+	_kad_upgrade_terpilih = false
 	_menu.visible = false
 	Sfx.mainkan("menu_tutup", -7.0)
 
@@ -1925,7 +1950,7 @@ func _segarkan_menu() -> void:
 			if nama_u != null:
 				nama_u.text = str(up["nama"])
 				nama_u.add_theme_color_override("font_color",
-					Color(1.0, 1.0, 1.0, 1.0) if i == _indeks_upgrade else Color(1.0, 1.0, 1.0, 0.55))
+					Color(1.0, 1.0, 1.0, 1.0) if (_kad_upgrade_terpilih and i == _indeks_upgrade) else Color(1.0, 1.0, 1.0, 0.55))
 			var label_level: Label = kad_u.get("level")
 			if label_level != null:
 				label_level.text = "Lv %d/%d" % [level, maks_up]
@@ -1993,6 +2018,7 @@ func _segarkan_menu() -> void:
 	elif _tab_semasa == 2:
 		var maks_pilih: int = UpgradeLombong.level_maks(str(up_pilih["id"]))
 		var boleh_u: bool = _kapal_upgrade != null \
+				and _kad_upgrade_terpilih \
 				and level_pilih < maks_pilih \
 				and kurang_upgrade.is_empty() and not (_membina or _hologram_aktif)
 		_butang_craft.disabled = not boleh_u

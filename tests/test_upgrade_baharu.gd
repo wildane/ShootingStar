@@ -395,6 +395,8 @@ func _jalan() -> void:
 		await get_tree().process_frame
 		_klik_kad(panel)
 		await get_tree().process_frame
+		_klik_kad(panel)
+		await get_tree().process_frame
 		await get_tree().process_frame
 		var popup: Control = kilang.get("_popup_upgrade")
 		var tajuk: Label = _cari_nod(popup, "TajukPopup") as Label
@@ -748,6 +750,8 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_klik_kad(panel0)
 	await get_tree().process_frame
+	_klik_kad(panel0)
+	await get_tree().process_frame
 	await get_tree().process_frame
 	var popup_e: Control = kilang.get("_popup_upgrade")
 	var teks_lvl_e: Label = _cari_nod(popup_e, "TeksLevelPopup") as Label
@@ -837,6 +841,8 @@ func _jalan() -> void:
 		and butang.disabled and butang.text == "Upgrade" and kos_tersembunyi \
 		and not popup_sah.visible,
 		"e7: Reinforced Drill Lv1/1 -> kad Lv 1/1, status Max Level, tiada kos lagi, butang mati dan tiada popup")
+	_klik_kad(panel0)
+	await get_tree().process_frame
 	_klik_kad(panel0)
 	await get_tree().process_frame
 	await get_tree().process_frame

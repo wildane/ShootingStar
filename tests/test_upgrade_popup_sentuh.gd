@@ -92,16 +92,26 @@ func _jalan() -> void:
 	var pos_kad: Vector2 = panel_hull.get_global_rect().get_center()
 	var pos_bertindih := Vector2(pos_kad.x, panel_hull.get_global_rect().position.y + 52.0)
 
-	# Satu ketukan sentuh pada kad: sentuhan sebenar + tetikus tiruan (device -1)
-	# seperti telefon. Telefon boleh menghantar salinan tetikus kedua bagi
-	# sentuhan yang sama; salinan itu tidak boleh menekan Close.
+	# Tap pertama: sentuhan sebenar + tetikus tiruan (device -1) seperti telefon.
+	# Kad dipilih sahaja, popup belum keluar.
+	_sentuh(pos_bertindih, true)
+	_tetikus_tiruan(pos_bertindih, true)
+	await get_tree().process_frame
+	_sentuh(pos_bertindih, false)
+	await get_tree().process_frame
+	_tetikus_tiruan(pos_bertindih, false)
+	await get_tree().process_frame
+	_semak(not popup.visible and bool(kilang.get("_kad_upgrade_terpilih")),
+		"s0b: tap pertama pada kad Reinforced Hull hanya memilih kad, popup belum keluar")
+
+	# Tap kedua pada kad yang sama: popup penerangan keluar.
 	_sentuh(pos_bertindih, true)
 	_tetikus_tiruan(pos_bertindih, true)
 	await get_tree().process_frame
 	var dibuka: bool = popup.visible
 	_semak(dibuka and hud != null and hud.text == "Reinforced Hull"
 		and butang_tutup.get_global_rect().has_point(pos_bertindih),
-		"s1: satu ketukan pada kad Reinforced Hull membuka popup penerangan; titik sentuh bertindih butang Close")
+		"s1: tap kedua pada kad Reinforced Hull membuka popup penerangan; titik sentuh bertindih butang Close")
 	_tetikus_tiruan(pos_bertindih, true)
 	await get_tree().process_frame
 	_sentuh(pos_bertindih, false)
