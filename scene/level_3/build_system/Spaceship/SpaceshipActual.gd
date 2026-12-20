@@ -787,6 +787,12 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 	var ikon = root.get_node_or_null("IkonTembak")
 	if ikon != null and ikon is CanvasItem:
 		ikon.visible = not sembunyi
+	# HUD kanan kapal (_lapis) termasuk kapal ini sendiri dan kapal lain.
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if is_instance_valid(kapal):
+			var lapis_kapal = kapal.get("_lapis")
+			if lapis_kapal != null and lapis_kapal is CanvasItem:
+				lapis_kapal.visible = not sembunyi
 
 # ----------------------------------------------------------
 # STORAN KAPAL: HANYA SIMPAN BARANG

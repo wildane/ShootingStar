@@ -160,6 +160,11 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 	var ikon = root.get_node_or_null("IkonTembak")
 	if ikon != null and ikon is CanvasItem:
 		ikon.visible = not sembunyi
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if is_instance_valid(kapal):
+			var lapis_kapal = kapal.get("_lapis")
+			if lapis_kapal != null and lapis_kapal is CanvasItem:
+				lapis_kapal.visible = not sembunyi
 
 func _mp_klien() -> bool:
 	return has_meta("id_server") and NetworkManager.aktif and not NetworkManager.mod_server

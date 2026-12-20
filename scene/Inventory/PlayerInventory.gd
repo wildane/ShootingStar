@@ -63,6 +63,13 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 			var peta = root.get("peta")
 			if peta != null and peta is CanvasItem:
 				peta.visible = not sembunyi
+	# Kapal angkasa juga ada HUD kanan sendiri (_lapis layer 10): butang sisi,
+	# HP/tenaga kapal. Sorok/tunjuk semua kapal yang wujud.
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if is_instance_valid(kapal):
+			var lapis_kapal = kapal.get("_lapis")
+			if lapis_kapal != null and lapis_kapal is CanvasItem:
+				lapis_kapal.visible = not sembunyi
 
 func _kosongkan_info():
 	if _panel != null and _panel.has_method("_kosongkan_keterangan"):
