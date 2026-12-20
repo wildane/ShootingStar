@@ -118,10 +118,14 @@ func _jalankan_uji_respawn(pemain: Node2D, rc: Node, platform: Node2D, tag: Stri
 			rc.call("_on_respawn_pressed")
 	else:
 		rc.call("_on_respawn_pressed")
+	await get_tree().process_frame
+	_semak(not bool(pemain.get("visible")), "%s1b: player tersembunyi semasa skrin gelap" % tag)
 	var mula_kesan := false
 	var t_mula := 0
 	var alpha_mula := 2.0
 	var bunyi: Dictionary = {}
+	var pemain_nampak := false
+	var alpha_akhir_anim := 0.0
 	var t_tamat := 0
 	var akhir := t_press + 7000
 	while Time.get_ticks_msec() < akhir:
@@ -132,21 +136,28 @@ func _jalankan_uji_respawn(pemain: Node2D, rc: Node, platform: Node2D, tag: Stri
 			t_mula = sekarang - t_press
 			alpha_mula = black.color.a if black != null and is_instance_valid(black) else 2.0
 			bunyi = _semak_bunyi_respawn()
+			pemain_nampak = bool(pemain.get("visible"))
 		if mula_kesan and not bool(platform.get("sedang_beranimasi")) and int(platform.get("bilangan_kesan")) > bil_awal:
 			t_tamat = sekarang - (t_press + t_mula)
+			alpha_akhir_anim = black.color.a if black != null and is_instance_valid(black) else 0.0
 			break
 		await get_tree().process_frame
 	_semak(mula_kesan, "%s2: animasi platform dicetuskan selepas tekan RESPAWN" % tag)
-	_semak(mula_kesan and t_mula >= 1050,
-		"%s3: animasi tidak mula semasa skrin masih gelap (tunggu %.2fs)" % [tag, float(t_mula) / 1000.0])
-	_semak(mula_kesan and alpha_mula <= 0.35,
-		"%s4: fade gelap sudah hilang sikit semasa animasi mula (alfa %.2f)" % [tag, alpha_mula])
+	_semak(mula_kesan and t_mula <= 600,
+		"%s3: animasi mula serta-merta dengan fade cerah (tunggu %.2fs)" % [tag, float(t_mula) / 1000.0])
+	_semak(mula_kesan and alpha_mula > 0.5,
+		"%s4: fade belum habis semasa animasi mula (alfa %.2f)" % [tag, alpha_mula])
+	_semak(mula_kesan and pemain_nampak and bool(bunyi.get("main", false)),
+		"%s4b: player muncul dan bunyi main serentak dengan animasi" % tag)
 	_semak(mula_kesan and t_tamat > 800,
 		"%s5: animasi platform lebih 0.8s (%.2fs)" % [tag, float(t_tamat) / 1000.0])
+	_semak(alpha_akhir_anim > 0.05,
+		"%s5b: fade penuh hilang selepas animasi habis (alfa %.2f)" % [tag, alpha_akhir_anim])
 	_semak(bool(bunyi.get("ada", false)) and float(bunyi.get("tempoh", 0.0)) > 0.2,
 		"%s6: bunyi respawn wujud (%.2fs, main=%s)" % [tag, float(bunyi.get("tempoh", 0.0)), str(bunyi.get("main", false))])
-	await _tunggu_sehingga(3500, func(): return not bool(rc.get("_is_respawning")))
+	await _tunggu_sehingga(4500, func(): return not bool(rc.get("_is_respawning")))
 	_semak(not bool(rc.get("_is_respawning")), "%s7: proses respawn tamat dan skrin terang" % tag)
+	_semak(not is_instance_valid(black) or black.color.a <= 0.01, "%s7b: fade penuh hilang selepas respawn" % tag)
 	_semak(int(hc.get("hp")) == int(hc.get("max_hp")) and not bool(hc.get("is_dead")),
 		"%s8: HP penuh dan pemain hidup selepas respawn" % tag)
 	_semak(pemain.global_position.distance_to(PlatformSpawnRef.POSISI_SPAWN) <= 0.5,
