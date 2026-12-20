@@ -5,7 +5,7 @@ extends Node2D
 ## MP (server ujian port 8899 + salinan JSON /tmp): --mod=mp --url=ws://127.0.0.1:8899 --data-dir=/tmp/.../ShootingStar
 
 const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
-const BEG_PNG := preload("res://scene/level_3/build_system/beg/beg_barang.png")
+const BEG_PNG := preload("res://ikon/bag_kapsul/bag_kapsul_atas_v2_256.png")
 const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
 const SHIP_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const HEALTH_SCRIPT := preload("res://scene/astro/HealthComponent.gd")
@@ -99,8 +99,8 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 
 	# 0. PNG dan pemalar.
-	_semak(BEG_PNG.get_size() == Vector2(24.0, 24.0),
-		"SP0: PNG beg baharu kecil 24x24 (%.0fx%.0f)" % [BEG_PNG.get_size().x, BEG_PNG.get_size().y])
+	_semak(BEG_PNG.get_size() == Vector2(256.0, 256.0),
+		"SP0: PNG beg kapsul 256x256 (%.0fx%.0f)" % [BEG_PNG.get_size().x, BEG_PNG.get_size().y])
 	_semak(absf(float(BEG_SCRIPT.MASA_DESPAWN) - 600.0) <= 0.001,
 		"SP0b: beg despawn 10 minit (%.0f s)" % float(BEG_SCRIPT.MASA_DESPAWN))
 	_semak(absf(float(BEG_SCRIPT.JARAK_DEKAT) - 56.0) <= 0.001,

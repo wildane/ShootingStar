@@ -9,7 +9,7 @@ extends Node2D
 
 signal simpanan_dikemaskini
 
-const TEKSTUR_BEG := preload("res://scene/level_3/build_system/beg/beg_barang.png")
+const TEKSTUR_BEG := preload("res://ikon/bag_kapsul/bag_kapsul_atas_v2_256.png")
 const IKON_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
 const PanelInventori := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
@@ -25,8 +25,8 @@ const JARAK_GABUNG: float = 64.0
 const SAIZ_BUTANG: float = 46.0
 ## Bug 002-1: ikon beg dikecilkan sedikit (46 - 2*11 = 24 px).
 const JIDAR_IKON: float = 11.0
-## Bug 002-1: sprite beg di dunia dikecilkan sedikit (24 px -> 19.2 px).
-const SKALA_SPRITE: float = 0.8
+## Saiz visual beg di dunia kekal 19.2 px (256 px * 0.075).
+const SKALA_SPRITE: float = 0.075
 const WARNA_BEG := Color(0.37, 0.83, 1.0)
 
 var simpanan: Array[Dictionary] = []
@@ -47,7 +47,7 @@ func _ready() -> void:
 	_sprite = Sprite2D.new()
 	_sprite.name = "SpriteBeg"
 	_sprite.texture = TEKSTUR_BEG
-	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sprite.scale = Vector2(SKALA_SPRITE, SKALA_SPRITE)
 	add_child(_sprite)
 	_bina_ui()

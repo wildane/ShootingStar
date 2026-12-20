@@ -5,7 +5,7 @@ extends Node2D
 ## MP (server ujian port 8899 + salinan JSON /tmp): --mod=mp --url=ws://127.0.0.1:8899 --data-dir=/tmp/.../ShootingStar
 
 const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
-const BEG_PNG := preload("res://scene/level_3/build_system/beg/beg_barang.png")
+const BEG_PNG := preload("res://ikon/bag_kapsul/bag_kapsul_atas_v2_256.png")
 const SHIP_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 
 var URL := "ws://127.0.0.1:8899"
@@ -78,14 +78,15 @@ func _uji_sp() -> void:
 	_set_inv([])
 	await get_tree().process_frame
 
-	_semak(BEG_PNG.get_size() == Vector2(24.0, 24.0),
-		"SP1: PNG beg 24x24 (%dx%d)" % [BEG_PNG.get_size().x, BEG_PNG.get_size().y])
+	_semak(BEG_PNG.get_size() == Vector2(256.0, 256.0),
+		"SP1: PNG beg kapsul 256x256 (%dx%d)" % [BEG_PNG.get_size().x, BEG_PNG.get_size().y])
 	var beg = BEG_SCRIPT.spawn(self, Vector2(1000.0, 1000.0), [_steel(2), _silica(1)])
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var sprite: Sprite2D = beg.get("_sprite")
-	_semak(sprite != null and sprite.scale.x < 0.95 and sprite.scale.x > 0.5,
-		"SP2: sprite beg dikecilkan sedikit (skala %.2f)" % (sprite.scale.x if sprite != null else -1.0))
+	var saiz_visual: float = (sprite.scale.x * BEG_PNG.get_size().x) if sprite != null else -1.0
+	_semak(sprite != null and is_equal_approx(saiz_visual, 19.2),
+		"SP2: saiz visual beg kekal 19.2 px (skala %.3f, saiz %.1f)" % [sprite.scale.x if sprite != null else -1.0, saiz_visual])
 	var butang: Button = beg.get("_butang")
 	var gaya = butang.get_theme_stylebox("normal") if butang != null else null
 	var jidar := 0.0
