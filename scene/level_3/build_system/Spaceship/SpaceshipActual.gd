@@ -763,6 +763,7 @@ func _togol_panel_inventori() -> void:
 	_panel_inventori.visible = buka
 	if _latar_inventori != null:
 		_latar_inventori.visible = buka
+	_sembunyi_hud_kanan(buka)
 	if buka:
 		_panel_inventori.move_to_front()
 	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)
@@ -772,6 +773,20 @@ func _tutup_panel_inventori() -> void:
 		_panel_inventori.visible = false
 	if _latar_inventori != null:
 		_latar_inventori.visible = false
+	_sembunyi_hud_kanan(false)
+
+func _sembunyi_hud_kanan(sembunyi: bool) -> void:
+	var root = get_tree().current_scene
+	if root == null:
+		return
+	var canvas = root.get_node_or_null("CanvasLayer")
+	if canvas != null:
+		for nod in canvas.get_children():
+			if nod is CanvasItem and nod.name != "Inventory":
+				nod.visible = not sembunyi
+	var ikon = root.get_node_or_null("IkonTembak")
+	if ikon != null and ikon is CanvasItem:
+		ikon.visible = not sembunyi
 
 # ----------------------------------------------------------
 # STORAN KAPAL: HANYA SIMPAN BARANG

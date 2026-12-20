@@ -1110,7 +1110,10 @@ func _bina_ui_pemain() -> void:
 
 	var label_nama_karakter := Label.new()
 	label_nama_karakter.name = "NamaKarakter"
-	label_nama_karakter.text = "Player"
+	var tajuk_karakter := "Character"
+	if NetworkManager.aktif and not NetworkManager.mod_server and str(NetworkManager.nama) != "":
+		tajuk_karakter = str(NetworkManager.nama)
+	label_nama_karakter.text = tajuk_karakter
 	label_nama_karakter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header_atas.add_child(label_nama_karakter)
 

@@ -148,6 +148,19 @@ func _process(delta: float) -> void:
 	_kemas_kini_glow()
 	_kemas_kini_butang()
 
+func _sembunyi_hud_kanan(sembunyi: bool) -> void:
+	var root = get_tree().current_scene
+	if root == null:
+		return
+	var canvas = root.get_node_or_null("CanvasLayer")
+	if canvas != null:
+		for nod in canvas.get_children():
+			if nod is CanvasItem and nod.name != "Inventory":
+				nod.visible = not sembunyi
+	var ikon = root.get_node_or_null("IkonTembak")
+	if ikon != null and ikon is CanvasItem:
+		ikon.visible = not sembunyi
+
 func _mp_klien() -> bool:
 	return has_meta("id_server") and NetworkManager.aktif and not NetworkManager.mod_server
 
@@ -262,6 +275,7 @@ func _togol_panel() -> void:
 	_panel.visible = buka
 	if _latar != null:
 		_latar.visible = buka
+	_sembunyi_hud_kanan(buka)
 	if buka:
 		_panel.move_to_front()
 	if buka and _panel.has_method("segarkan"):
@@ -274,6 +288,7 @@ func _tutup_panel() -> void:
 		_panel.visible = false
 	if _latar != null:
 		_latar.visible = false
+	_sembunyi_hud_kanan(false)
 	if _mp_klien():
 		# Bug 002-6: dalam MP, server authoritatif tentukan beg kosong/berisi.
 		# Hantar beg_tutup walaupun cermin tempatan masih nampak berisi (contoh

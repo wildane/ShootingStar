@@ -56,6 +56,9 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 		var ikon = root.get_node_or_null("IkonTembak")
 		if ikon != null and ikon is CanvasItem:
 			ikon.visible = not sembunyi
+		var hp_hud = root.get_node_or_null("CanvasLayer/PlayerHpHud")
+		if hp_hud != null and hp_hud is CanvasItem:
+			hp_hud.visible = not sembunyi
 		if root.has_method("get"):
 			var peta = root.get("peta")
 			if peta != null and peta is CanvasItem:
