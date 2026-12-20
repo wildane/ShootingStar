@@ -72,8 +72,10 @@ var masa_hilang_pandangan: float = 0.0
 var skala_asas: Vector2 = Vector2.ONE
 
 func _ready() -> void:
-	# Klien multiplayer: boss diurus oleh server, bukan instance tempatan.
-	if NetworkManager.aktif and not NetworkManager.mod_server:
+	# Klien multiplayer: hanya boss tempatan dalam scene dimatikan;
+	# boss cermin dari server (MusuhServer_*, dari_server=true) kekal.
+	var dari_server := bool(get_meta("dari_server", false)) or str(name).begins_with("MusuhServer_")
+	if NetworkManager.aktif and not NetworkManager.mod_server and not dari_server:
 		queue_free()
 		return
 	_masuk_group_musuh(true)
