@@ -2,11 +2,13 @@ extends CanvasLayer
 class_name MapOverlay
 
 # ==========================================================
-# RADAR MAP (Part A + Part B)
+# RADAR MAP (Part A + Part B + Part C)
 # Panel overlay dalam HUD. Permainan TIDAK dipause; pemain dan mob
 # terus bergerak. Radar scan grid dalam radius RADIUS_SCAN sekitar
 # pemain. Rekod kawasan dilalui disimpan ikut pemain: fail JSON lokal
 # untuk SP, dan server (ikut email) untuk MP. Data rosak diabaikan.
+# Part C: outline objek dari tekstur sprite (cache), sempadan kuning,
+# kon pandang ikut arah pemain dan penanda pemain di tengah map.
 # ==========================================================
 
 const WARNA_AKSEN: Color = Color("67cdeb")
@@ -18,6 +20,22 @@ const SELANG_SCAN: float = 0.12
 const SELANG_SIMPAN: float = 10.0
 const FAIL_RADAR_LOKAL := "user://pemain_radar.json"
 const DATA_SEL_MAKS: int = 50000
+const WARNA_SEMPADAN: Color = Color("ffd633")
+const WARNA_OBJEK: Color = Color(0.82, 0.97, 1.0, 0.96)
+const SELANG_OBJEK: float = 0.75
+const SELANG_LUKIS: float = 0.06
+const OUTLINE_CACHE_MAKS: int = 512
+const KON_PANJANG: float = 54.0
+const KON_SEMI_SUDUT: float = 0.52
+## Kumpulan objek dunia yang dilukis outline di atas radar.
+const GRUP_OBJEK := [
+	"Meteorit", "MeteoritLombongMP", "Asteroid", "Furniture", "PerabotNeutral",
+	"Spaceship", "BegBarang", "BatuLombong", "BungaNektar", "KristalMadu",
+	"SarangLebah", "Lebah", "enemy", "enemies", "enemy_mp", "Raider",
+	"miniboss", "Storage", "Smelter", "Relau", "Turret", "PowerInverter",
+	"ResearchTable", "Kitchen", "Pintu", "SolarModule", "SpaceFactory",
+	"Drone", "DroneDeployer", "Mayat", "StesenCas",
+]
 
 var _pemain: Node2D = null
 var _id_pemain: int = 0
@@ -29,6 +47,14 @@ var _pos_scan: Vector2 = Vector2.INF
 var _masa_simpan: float = 0.0
 var _kotor: bool = false
 var _multiplayer: bool = false
+## Part C: cache outline tekstur dan senarai objek berdekatan.
+var _cache_outline: Dictionary = {}
+var _senarai_objek: Array = []
+var _masa_objek: float = 0.0
+var _masa_lukis: float = 0.0
+var _pos_lukis: Vector2 = Vector2.INF
+var _arah_lukis: Vector2 = Vector2.UP
+var _arah_pandang: Vector2 = Vector2.UP
 
 var _akar: PanelContainer
 var _kanvas: Control
@@ -71,8 +97,8 @@ func _bina_ui() -> void:
 	_akar.visible = false
 	var gaya := StyleBoxFlat.new()
 	gaya.bg_color = Color(0.02, 0.06, 0.09, 0.94)
-	gaya.border_color = Color(WARNA_AKSEN, 0.7)
-	gaya.set_border_width_all(1)
+	gaya.border_color = WARNA_SEMPADAN
+	gaya.set_border_width_all(2)
 	gaya.set_corner_radius_all(6)
 	gaya.content_margin_left = 8.0
 	gaya.content_margin_right = 8.0
@@ -213,7 +239,21 @@ func _process(delta: float) -> void:
 		_masa_simpan = 0.0
 		simpan_sekarang()
 	if _terbuka and is_instance_valid(_kanvas):
-		_kanvas.queue_redraw()
+		# Jangan lukis semula setiap frame: hanya bila posisi/arah berubah
+		# dan hadkan kadar, sementara outline objek diambil dari cache.
+		_masa_lukis += delta
+		_masa_objek += delta
+		if _masa_objek >= SELANG_OBJEK:
+			_masa_objek = 0.0
+			_segarkan_objek()
+		var pos_kini: Vector2 = _pemain.global_position
+		var arah_kini: Vector2 = arah_pandang_pemain()
+		var berubah := _pos_lukis == Vector2.INF \
+				or _pos_lukis.distance_squared_to(pos_kini) > 0.25 \
+				or absf(_arah_lukis.angle_to(arah_kini)) > 0.02
+		if berubah and _masa_lukis >= SELANG_LUKIS:
+			_masa_lukis = 0.0
+			_kanvas.queue_redraw()
 
 
 func _rekod_scan() -> void:
@@ -378,8 +418,279 @@ func _on_init_radar(_data) -> void:
 
 
 # ==========================================================
-# LUKISAN RADAR
+# PART C: OUTLINE OBJEK, KON PANDANG, PENANDA
 # ==========================================================
+## Arah pandang semasa pemain. Utamakan sprite aktif yang diputar oleh
+## state pemain; fallback kepada halaju, kemudian arah terakhir.
+func arah_pandang_pemain() -> Vector2:
+	if is_instance_valid(_pemain):
+		var spr_angkasa := _pemain.get_node_or_null("SpriteAngkasa") as Node2D
+		if spr_angkasa != null and spr_angkasa.visible:
+			var a := Vector2.UP.rotated(spr_angkasa.rotation)
+			if a.length_squared() > 0.0001:
+				return a.normalized()
+		var spr_base := _pemain.get_node_or_null("SpriteBase") as Node2D
+		if spr_base != null and spr_base.visible:
+			var b := Vector2.DOWN.rotated(spr_base.rotation)
+			if b.length_squared() > 0.0001:
+				return b.normalized()
+		var vel = _pemain.get("velocity")
+		if typeof(vel) == TYPE_VECTOR2 and (vel as Vector2).length_squared() > 1.0:
+			return (vel as Vector2).normalized()
+	return _arah_pandang
+
+
+func _cari_sprite_objek(nod: Node) -> Node:
+	if nod is Sprite2D:
+		var s0 := nod as Sprite2D
+		if s0.visible and s0.texture != null:
+			return s0
+	elif nod is AnimatedSprite2D:
+		var a0 := nod as AnimatedSprite2D
+		if a0.visible and a0.sprite_frames != null:
+			return a0
+	var terbaik: Node = null
+	var luas_terbaik: float = -1.0
+	for anak in nod.get_children():
+		if anak is Sprite2D:
+			var spr := anak as Sprite2D
+			if not spr.visible or spr.texture == null:
+				continue
+			var nama := spr.name.to_lower()
+			if nama.contains("crack") or nama.contains("retak") or nama.contains("preview") \
+					or nama.contains("glow") or nama.contains("shield") or nama.contains("spark"):
+				continue
+			var luas := float(spr.texture.get_width() * spr.texture.get_height())
+			if luas > luas_terbaik:
+				luas_terbaik = luas
+				terbaik = spr
+		elif anak is AnimatedSprite2D:
+			var asp := anak as AnimatedSprite2D
+			if not asp.visible or asp.sprite_frames == null:
+				continue
+			var tex := _tekstur_anak_animasi(asp)
+			var luas := float(tex.get_width() * tex.get_height()) if tex != null else 0.0
+			if luas > luas_terbaik:
+				luas_terbaik = luas
+				terbaik = asp
+	if terbaik != null:
+		return terbaik
+	for anak in nod.get_children():
+		if anak is Node2D and not (anak is Sprite2D) and not (anak is AnimatedSprite2D):
+			var dalam := _cari_sprite_objek(anak)
+			if dalam != null:
+				return dalam
+	return null
+
+
+## Segarkan senarai objek berdekatan (bukan setiap frame).
+func _segarkan_objek() -> void:
+	_senarai_objek.clear()
+	if not is_inside_tree() or not is_instance_valid(_pemain):
+		return
+	var pos: Vector2 = _pemain.global_position
+	var maks: float = RADIUS_PAPARAN * 1.35
+	var dilihat: Dictionary = {}
+	for g in GRUP_OBJEK:
+		for n in get_tree().get_nodes_in_group(g):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if (n as Node2D).is_in_group("Player"):
+				continue
+			if not (n as Node2D).is_visible_in_tree():
+				continue
+			var nid := int(n.get_instance_id())
+			if dilihat.has(nid):
+				continue
+			if (n as Node2D).global_position.distance_squared_to(pos) > maks * maks:
+				continue
+			var spr := _cari_sprite_objek(n)
+			if spr == null:
+				continue
+			dilihat[nid] = true
+			_senarai_objek.append({"nod": n, "sprite": spr})
+	if _terbuka and is_instance_valid(_kanvas) and not _senarai_objek.is_empty():
+		_kanvas.queue_redraw()
+
+
+func _tekstur_anak_animasi(spr: AnimatedSprite2D) -> Texture2D:
+	if spr.sprite_frames == null or spr.sprite_frames.get_animation_names().is_empty():
+		return null
+	var anim := spr.animation
+	if not spr.sprite_frames.has_animation(anim):
+		anim = spr.sprite_frames.get_animation_names()[0]
+	var kira: int = spr.sprite_frames.get_frame_count(anim)
+	if kira <= 0:
+		return null
+	var idx: int = clampi(spr.frame, 0, kira - 1)
+	return spr.sprite_frames.get_frame_texture(anim, idx)
+
+
+## Poligon outline dalam koordinat lokal sprite (dari alpha tekstur, bukan
+## kotak collision). Hasil di-cache ikut tekstur/frame/offset/flip.
+func _poligon_untuk_sprite(spr: Node) -> Array:
+	if spr == null or not is_instance_valid(spr):
+		return []
+	var tex: Texture2D = null
+	var pangkal := Rect2()
+	var saiz_penuh := Vector2.ZERO
+	var centered := true
+	var offset := Vector2.ZERO
+	var flip_h := false
+	var flip_v := false
+	var jenis := ""
+	if spr is Sprite2D:
+		var s := spr as Sprite2D
+		tex = s.texture
+		if tex == null:
+			return []
+		jenis = "S"
+		centered = s.centered
+		offset = s.offset
+		flip_h = s.flip_h
+		flip_v = s.flip_v
+		saiz_penuh = tex.get_size()
+		pangkal = Rect2(Vector2.ZERO, saiz_penuh)
+		if s.region_enabled:
+			pangkal = s.region_rect
+		elif s.hframes > 1 or s.vframes > 1:
+			var fw := saiz_penuh.x / float(maxi(s.hframes, 1))
+			var fh := saiz_penuh.y / float(maxi(s.vframes, 1))
+			var koor := s.frame_coords
+			pangkal = Rect2(Vector2(koor.x * fw, koor.y * fh), Vector2(fw, fh))
+	elif spr is AnimatedSprite2D:
+		var a := spr as AnimatedSprite2D
+		tex = _tekstur_anak_animasi(a)
+		if tex == null:
+			return []
+		jenis = "A"
+		centered = a.centered
+		offset = a.offset
+		flip_h = a.flip_h
+		flip_v = a.flip_v
+		saiz_penuh = tex.get_size()
+		pangkal = Rect2(Vector2.ZERO, saiz_penuh)
+	else:
+		return []
+	var kunci := "%s|%d|%s|%s|%s|%s|%s" % [jenis, int(tex.get_instance_id()),
+		str(pangkal), str(centered), str(offset), str(flip_h), str(flip_v)]
+	if _cache_outline.has(kunci):
+		return _cache_outline[kunci]
+	var img: Image = tex.get_image()
+	if img == null:
+		return []
+	if img.is_compressed():
+		img.decompress()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	var rp := Rect2i(int(pangkal.position.x), int(pangkal.position.y),
+		int(pangkal.size.x), int(pangkal.size.y))
+	if rp.position != Vector2i.ZERO or rp.size != img.get_size():
+		if rp.size.x <= 0 or rp.size.y <= 0:
+			return []
+		img = img.get_region(rp)
+	var saiz := Vector2(img.get_width(), img.get_height())
+	var bm := BitMap.new()
+	bm.create_from_image_alpha(img, 0.2)
+	var mentah := bm.opaque_to_polygons(Rect2(Vector2.ZERO, saiz), 1.0)
+	var poligon: Array = []
+	for p in mentah:
+		if p.size() < 3:
+			continue
+		var lokal := PackedVector2Array()
+		for titik in p:
+			var q: Vector2 = titik
+			if flip_h:
+				q.x = saiz.x - q.x
+			if flip_v:
+				q.y = saiz.y - q.y
+			if centered:
+				q -= saiz * 0.5
+			q += offset
+			lokal.append(q)
+		poligon.append(lokal)
+	if _cache_outline.size() >= OUTLINE_CACHE_MAKS:
+		_cache_outline.clear()
+	_cache_outline[kunci] = poligon
+	return poligon
+
+
+func _lukis_objek(pos: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
+	if _senarai_objek.is_empty():
+		return
+	var tebal: float = 1.15
+	for e in _senarai_objek:
+		var nod = e.get("nod")
+		var spr = e.get("sprite")
+		if not is_instance_valid(nod) or not is_instance_valid(spr):
+			continue
+		if spr is CanvasItem and not (spr as CanvasItem).is_visible_in_tree():
+			continue
+		var pos_obj: Vector2 = (nod as Node2D).global_position
+		var sel := Vector2i(floori(pos_obj.x / SAIZ_SEL), floori(pos_obj.y / SAIZ_SEL))
+		if not _dilalui.has(sel):
+			continue
+		var layar_obj := tengah + (pos_obj - pos) * skala
+		if layar_obj.x < -80.0 or layar_obj.x > w + 80.0 \
+				or layar_obj.y < -80.0 or layar_obj.y > h + 80.0:
+			continue
+		var poligon: Array = _poligon_untuk_sprite(spr)
+		if poligon.is_empty():
+			continue
+		var xf: Transform2D = (spr as Node2D).global_transform
+		for p in poligon:
+			if p.size() < 3:
+				continue
+			var layar := PackedVector2Array()
+			layar.resize(p.size() + 1)
+			for i in range(p.size()):
+				var wp: Vector2 = xf * p[i]
+				layar[i] = tengah + (wp - pos) * skala
+			layar[p.size()] = layar[0]
+			_kanvas.draw_polyline(layar, WARNA_OBJEK, tebal, true)
+
+
+func _lukis_kon_pandang(tengah: Vector2, arah: Vector2) -> void:
+	if arah.length_squared() < 0.0001:
+		arah = Vector2.UP
+	arah = arah.normalized()
+	var sudut: float = arah.angle()
+	var titik := PackedVector2Array()
+	titik.append(tengah)
+	var langkah := 8
+	for i in range(langkah + 1):
+		var t: float = lerpf(-KON_SEMI_SUDUT, KON_SEMI_SUDUT, float(i) / float(langkah))
+		titik.append(tengah + Vector2.from_angle(sudut + t) * KON_PANJANG)
+	_kanvas.draw_colored_polygon(titik, Color(0.55, 0.92, 1.0, 0.20))
+	var garis := PackedVector2Array([
+		tengah + Vector2.from_angle(sudut - KON_SEMI_SUDUT) * KON_PANJANG,
+		tengah,
+		tengah + Vector2.from_angle(sudut + KON_SEMI_SUDUT) * KON_PANJANG,
+	])
+	_kanvas.draw_polyline(garis, Color(0.65, 0.95, 1.0, 0.65), 1.0, true)
+
+
+func _lukis_penanda_pemain(tengah: Vector2, arah: Vector2) -> void:
+	_kanvas.draw_circle(tengah, 5.2, Color(0.02, 0.08, 0.11, 0.95))
+	_kanvas.draw_arc(tengah, 5.2, 0.0, TAU, 20, Color(0.82, 0.97, 1.0, 0.95), 1.4, true)
+	_kanvas.draw_circle(tengah, 3.0, WARNA_AKSEN)
+	if arah.length_squared() > 0.0001:
+		var d: Vector2 = arah.normalized()
+		var sisi := d.orthogonal() * 2.2
+		var hujung := tengah + d * 8.0
+		_kanvas.draw_colored_polygon(PackedVector2Array([
+			hujung, tengah - d * 1.0 + sisi, tengah - d * 1.0 - sisi,
+		]), Color(0.90, 1.0, 1.0, 0.98))
+
+
+func bilangan_cache_outline() -> int:
+	return _cache_outline.size()
+
+
+func senarai_objek_radar() -> Array:
+	return _senarai_objek.duplicate()
+
+
 func _lukis_radar() -> void:
 	if not is_instance_valid(_kanvas):
 		return
@@ -389,6 +700,7 @@ func _lukis_radar() -> void:
 		return
 	_kanvas.draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.01, 0.025, 0.04, 1.0))
 	if not is_instance_valid(_pemain):
+		_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_SEMPADAN, false, 2.0)
 		return
 	var pos: Vector2 = _pemain.global_position
 	var tengah := Vector2(w * 0.5, h * 0.5)
@@ -413,7 +725,17 @@ func _lukis_radar() -> void:
 			var saiz := Vector2(saiz_layar, saiz_layar)
 			_kanvas.draw_rect(Rect2(layar - saiz * 0.5, saiz),
 				Color(0.20, 0.55, 0.65, 0.95))
-	# Cincin radius scan dan penanda posisi pemain.
+	# Part C: outline objek (cache), kon pandang dan penanda pemain.
+	_lukis_objek(pos, tengah, skala, w, h)
 	_kanvas.draw_arc(tengah, RADIUS_SCAN * skala, 0.0, TAU, 48,
-		Color(WARNA_AKSEN, 0.45), 1.0)
-	_kanvas.draw_circle(tengah, 3.0, WARNA_AKSEN)
+		Color(WARNA_AKSEN, 0.40), 1.0)
+	var arah: Vector2 = arah_pandang_pemain()
+	if arah.length_squared() < 0.0001:
+		arah = Vector2.UP
+	_arah_pandang = arah.normalized()
+	_lukis_kon_pandang(tengah, _arah_pandang)
+	_lukis_penanda_pemain(tengah, _arah_pandang)
+	# Sempadan map berwarna kuning.
+	_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_SEMPADAN, false, 2.0)
+	_pos_lukis = pos
+	_arah_lukis = _arah_pandang

@@ -97,6 +97,47 @@ func _jalan() -> void:
 	_semak(p6.bilangan_sel_diterokai() == 1, "rekod keluar dunia dimuat semula")
 	p6.free()
 
+	# 5. Part C: cache outline sprite, sempadan kuning dan arah kon pandang.
+	var p7 := _peta_baru()
+	var spr := Sprite2D.new()
+	spr.texture = load("res://scene/astro/Image_701.png")
+	p7.add_child(spr)
+	var pol1: Array = p7._poligon_untuk_sprite(spr)
+	_semak(pol1.size() > 0, "outline sprite dijana dari alpha tekstur")
+	_semak(p7.bilangan_cache_outline() == 1, "outline disimpan dalam cache")
+	var bukan_kotak := false
+	for pol in pol1:
+		if pol.size() > 4:
+			bukan_kotak = true
+	_semak(bukan_kotak, "outline ikut bentuk sprite, bukan kotak collision")
+	var pol2: Array = p7._poligon_untuk_sprite(spr)
+	_semak(p7.bilangan_cache_outline() == 1 and pol2.size() == pol1.size(),
+		"panggilan kedua guna cache outline")
+	_semak(SKRIP_RADAR.WARNA_SEMPADAN.r > 0.9 and SKRIP_RADAR.WARNA_SEMPADAN.g > 0.7
+		and SKRIP_RADAR.WARNA_SEMPADAN.b < 0.4, "sempadan map berwarna kuning")
+
+	var palsu := Node2D.new()
+	var s_ang := Sprite2D.new()
+	s_ang.name = "SpriteAngkasa"
+	palsu.add_child(s_ang)
+	p7.add_child(palsu)
+	p7._pemain = palsu
+	s_ang.rotation = 0.0
+	_semak(p7.arah_pandang_pemain().distance_to(Vector2.UP) < 0.01,
+		"kon pandang ikut arah atas")
+	s_ang.rotation = PI / 2.0
+	_semak(p7.arah_pandang_pemain().distance_to(Vector2.RIGHT) < 0.01,
+		"kon pandang ikut arah kanan")
+	s_ang.rotation = PI
+	_semak(p7.arah_pandang_pemain().distance_to(Vector2.DOWN) < 0.01,
+		"kon pandang ikut arah bawah")
+	p7.buka(null, null, null, Vector2.ZERO, palsu)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_semak(p7.terbuka(), "panel radar Part C terbuka tanpa pause")
+	p7.tutup()
+	p7.free()
+
 	print("LULUS=%s" % lulus)
 	await get_tree().process_frame
 	get_tree().quit(0 if lulus else 1)
