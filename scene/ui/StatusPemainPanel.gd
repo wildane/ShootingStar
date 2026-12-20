@@ -3,6 +3,7 @@ extends VBoxContainer
 ## Tiga bar status pemain di sebelah kanan PNG base state dalam panel Player
 ## Inventory: Health (HP sedia ada), Hunger dan Thirsty.
 ## Setiap bar: ikon PNG di kiri, label nama + nilai "100.0 / 100.0", dan bar isian.
+## Tiada kotak/latar atau garis luar di sekeliling setiap status.
 
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_HUNGER: Texture2D = preload("res://assets/ui/ikon_hunger.png")
@@ -11,7 +12,6 @@ const IKON_THIRSTY: Texture2D = preload("res://assets/ui/ikon_thirsty.png")
 const WARNA_HEALTH: Color = Color("e0313a")
 const WARNA_HUNGER: Color = Color("f2942a")
 const WARNA_THIRSTY: Color = Color("3bb3e8")
-const WARNA_LATAR_BAR: Color = Color(0.054, 0.145, 0.211, 0.8)
 const WARNA_TREK: Color = Color(0.03, 0.075, 0.115, 0.9)
 const WARNA_BINGKAI_BAR: Color = Color(0.36, 0.9, 1.0, 0.35)
 
@@ -44,14 +44,9 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	kotak.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kotak.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	kotak.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = WARNA_LATAR_BAR
-	gaya.border_color = WARNA_BINGKAI_BAR
-	gaya.set_border_width_all(1)
-	gaya.set_corner_radius_all(3)
-	gaya.set_content_margin_all(2.0)
-	gaya.content_margin_left = 3.0
-	gaya.content_margin_right = 3.0
+	# Tiada latar, kotak atau outline di sekeliling status; kandungan baris kekal.
+	var gaya := StyleBoxEmpty.new()
+	gaya.set_content_margin_all(0.0)
 	kotak.add_theme_stylebox_override("panel", gaya)
 	add_child(kotak)
 

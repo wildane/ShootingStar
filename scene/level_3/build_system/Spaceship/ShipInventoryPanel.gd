@@ -26,6 +26,9 @@ const JIDAR_SKROL: float = 10.0
 const SAIZ_SLOT_MIN: float = 12.0
 const SAIZ_SLOT_MAKS: float = 44.0
 const SAIZ_SLOT_LALAI: float = 32.0
+## Panel Player Inventory: 5 x 4 slot saiz 32 px, tinggi grid tepat 134 px.
+const SAIZ_SLOT_MAKS_PEMAIN: float = 32.0
+const TINGGI_GRID_PEMAIN: float = BARIS_GRID * SAIZ_SLOT_MAKS_PEMAIN + (BARIS_GRID - 1) * JIDAR_GRID
 ## Saiz panel sama dengan panel Storage (264 x 472 px).
 const SAIZ_PANEL := Vector2(264.0, 472.0)
 const SELA_DOUBLE_TAP: float = 0.35
@@ -443,7 +446,7 @@ func _kira_ukuran_slot() -> float:
 	var sisi: float = minf(lebar / KOLUM_GRID, tinggi / BARIS_GRID)
 	var maks: float = SAIZ_SLOT_MAKS
 	if mod_sumber == "pemain":
-		maks = 32.0
+		maks = SAIZ_SLOT_MAKS_PEMAIN
 	return clampf(sisi, SAIZ_SLOT_MIN, maks)
 
 func _kemas_kini_ukuran_slot() -> void:
@@ -1142,7 +1145,8 @@ func _bina_ui_pemain() -> void:
 
 	var baris_header := HBoxContainer.new()
 	baris_header.name = "HeaderBaseState"
-	baris_header.add_theme_constant_override("separation", 6)
+	# Rapatkan bar status dengan PNG astronaut tanpa bertindih.
+	baris_header.add_theme_constant_override("separation", 2)
 	baris_header.custom_minimum_size = Vector2(0.0, 120.0)
 	header_atas.add_child(baris_header)
 
@@ -1160,7 +1164,17 @@ func _bina_ui_pemain() -> void:
 	status_pemain.name = "RuangStatPemain"
 	status_pemain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_pemain.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# Sedikit lebih lebar daripada ruang PNG supaya status bergerak ke kiri
+	# sedikit dan lebih rapat dengan astronaut.
+	status_pemain.size_flags_stretch_ratio = 1.05
 	baris_header.add_child(status_pemain)
+
+	# Ruang fleksibel: tolak INVENTORY dan Search turun rapat dengan grid.
+	var jarak_header := Control.new()
+	jarak_header.name = "JarakHeaderGrid"
+	jarak_header.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	jarak_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	susun.add_child(jarak_header)
 
 	var tajuk := Label.new()
 	tajuk.name = "TajukInventory"
@@ -1182,7 +1196,8 @@ func _bina_ui_pemain() -> void:
 
 	scroll_beg = ScrollContainer.new()
 	scroll_beg.name = "ScrollBeg"
-	scroll_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_beg.size_flags_vertical = Control.SIZE_FILL
+	scroll_beg.custom_minimum_size = Vector2(0.0, TINGGI_GRID_PEMAIN)
 	scroll_beg.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	susun.add_child(scroll_beg)
 
@@ -1191,11 +1206,6 @@ func _bina_ui_pemain() -> void:
 	wadah_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	wadah_beg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll_beg.add_child(wadah_beg)
-
-	var spacer_beg := Control.new()
-	spacer_beg.name = "SpacerBeg"
-	spacer_beg.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	wadah_beg.add_child(spacer_beg)
 
 	var tengah_beg := HBoxContainer.new()
 	tengah_beg.name = "CenterBeg"

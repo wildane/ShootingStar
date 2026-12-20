@@ -1,0 +1,318 @@
+extends Node2D
+
+## Ujian susun atur panel HUD Player Inventory (SP dan MP).
+## SP: default
+## MP: --mod=mp --url=ws://127.0.0.1:8899 (perlu fixture /tmp/inv_layout_mp)
+
+const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
+
+class VitalPalsu extends Node:
+	var hp: float = 10.0
+	var max_hp: float = 10.0
+
+class StatusPalsu extends Node:
+	var hunger: float = 100.0
+	var thirsty: float = 100.0
+	var max_hunger: float = 100.0
+
+var MODE := "sp"
+var URL := "ws://127.0.0.1:8899"
+var EMAIL := "layout@shootingstar.test"
+var lulus: bool = true
+var _init: bool = false
+var _layar: Control = null
+var _ui: Control = null
+var _panel: Control = null
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mod="):
+			MODE = arg.trim_prefix("--mod=")
+		elif arg.begins_with("--url="):
+			URL = arg.trim_prefix("--url=")
+	call_deferred("_jalan")
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+func _tunggu_sehingga(ms: int, syarat: Callable) -> bool:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		if bool(syarat.call()):
+			return true
+		await get_tree().process_frame
+	return bool(syarat.call())
+
+func _on_init(_d) -> void:
+	_init = true
+
+func _item(n: int) -> Dictionary:
+	return {
+		"id": "item_uji_%02d" % n,
+		"nama": "Item %02d" % n,
+		"ikon": load("res://scene/Item/0009Steel/Image_steel.png"),
+		"ikon_path": "res://scene/Item/0009Steel/Image_steel.png",
+		"scene_path": "res://scene/Item/0009Steel/Steel.tscn",
+		"kuantiti": 1,
+	}
+
+func _senarai_25() -> Array:
+	var hasil: Array = []
+	for i in range(1, 26):
+		hasil.append(_item(i))
+	return hasil
+
+func _set_inv(senarai: Array) -> void:
+	var inv := get_node("/root/InventoryManager")
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+
+func _cari_ui_inventori() -> Control:
+	for nod in get_tree().get_nodes_in_group("UI_Dunia"):
+		if is_instance_valid(nod) and nod is PlayerInventoryUI:
+			return nod as Control
+	return null
+
+func _bil_berisi(grid: GridContainer) -> int:
+	var n: int = 0
+	for anak in grid.get_children():
+		var data = anak.get("data")
+		if typeof(data) == TYPE_DICTIONARY and not (data as Dictionary).is_empty():
+			n += 1
+	return n
+
+func _semak_susun(panel: Control, awalan: String) -> void:
+	var pr: Rect2 = panel.get_global_rect()
+	var vr: Rect2 = get_viewport().get_visible_rect()
+	_semak(pr.size.is_equal_approx(Vector2(264.0, 472.0)),
+		"%s1: saiz panel kekal 264x472 (%s)" % [awalan, str(pr.size)])
+	_semak(pr.position.x >= -0.5 and pr.position.y >= -0.5
+		and pr.end.x <= vr.size.x + 0.5 and pr.end.y <= vr.size.y + 0.5,
+		"%s2: panel muat skrin 280x480 (rect %s)" % [awalan, str(pr)])
+
+	# --- Bar status: tiada kotak/outline, ikon/label/nilai/bar kekal, rapat
+	# dengan PNG astronaut tanpa bertindih atau terpotong.
+	var base := panel.find_child("BaseState", true, false) as TextureRect
+	var stat := panel.find_child("RuangStatPemain", true, false) as Control
+	_semak(base != null and stat != null and base.texture != null,
+		"%s3: PNG astronaut dan ruang status wujud" % awalan)
+	var base_r: Rect2 = base.get_global_rect()
+	var stat_r: Rect2 = stat.get_global_rect()
+	var tex: Texture2D = base.texture
+	var lebar_gambar: float = base_r.size.y * (float(tex.get_width()) / float(tex.get_height()))
+	var gambar_r := Rect2(base_r.position.x + (base_r.size.x - lebar_gambar) * 0.5,
+		base_r.position.y, lebar_gambar, base_r.size.y)
+	_semak(stat_r.position.x >= base_r.end.x - 0.01,
+		"%s4: ruang status tidak bertindih kotak PNG (stat %.1f >= PNG %.1f)"
+		% [awalan, stat_r.position.x, base_r.end.x])
+	_semak(not stat_r.intersects(gambar_r) and stat_r.position.x - gambar_r.end.x <= 16.0,
+		"%s5: status rapat dengan PNG tetapi tidak bertindih (jarak %.1f px)"
+		% [awalan, stat_r.position.x - gambar_r.end.x])
+	var jangka := [["Health", "10.0 / 10.0"], ["Hunger", "100.0 / 100.0"], ["Thirsty", "100.0 / 100.0"]]
+	var status_ok := true
+	var kotak_ok := true
+	var dalam_ok := true
+	for pasangan in jangka:
+		var id: String = pasangan[0]
+		var kotak := panel.find_child("BarStatus_%s" % id, true, false) as Control
+		var ikon := panel.find_child("Ikon_%s" % id, true, false) as TextureRect
+		var label := panel.find_child("Label_%s" % id, true, false) as Label
+		var nilai := panel.find_child("Nilai_%s" % id, true, false) as Label
+		var bar := panel.find_child("Fill_%s" % id, true, false) as ProgressBar
+		if kotak == null or ikon == null or label == null or nilai == null or bar == null:
+			status_ok = false
+			continue
+		var gaya = kotak.get_theme_stylebox("panel")
+		if not (gaya is StyleBoxEmpty):
+			kotak_ok = false
+		if ikon.texture == null or label.text != id or not nilai.text.contains("/") \
+				or nilai.text.begins_with("--") or not bar.visible:
+			status_ok = false
+		var kr: Rect2 = kotak.get_global_rect()
+		for anak in [ikon, label, nilai, bar]:
+			var ar: Rect2 = (anak as Control).get_global_rect()
+			if ar.position.x < kr.position.x - 0.5 or ar.position.y < kr.position.y - 0.5 \
+					or ar.end.x > kr.end.x + 0.5 or ar.end.y > kr.end.y + 0.5 \
+					or not pr.encloses(ar):
+				dalam_ok = false
+	_semak(kotak_ok, "%s6: tiada kotak/latar atau outline pada setiap status" % awalan)
+	_semak(status_ok, "%s7: ikon, label, nilai dan bar status kekal betul" % awalan)
+	_semak(dalam_ok, "%s8: elemen status tidak terpotong atau keluar panel" % awalan)
+
+	# --- INVENTORY dan Search rapat dengan grid; tiada elemen bertindih.
+	var tajuk := panel.find_child("TajukInventory", true, false) as Label
+	var search := panel.get("search_line_edit") as LineEdit
+	var grid := panel.get("grid_beg") as GridContainer
+	var scroll := panel.get("scroll_beg") as ScrollContainer
+	var pager := panel.get("pager_beg") as HBoxContainer
+	var keterangan := panel.find_child("Keterangan", true, false) as Control
+	var tutup := panel.find_child("CloseButton", true, false) as Button
+	_semak(tajuk != null and search != null and grid != null and scroll != null \
+		and pager != null and keterangan != null and tutup != null,
+		"%s9: semua bahagian panel Player Inventory wujud" % awalan)
+	if tajuk == null or search == null or grid == null or pager == null \
+			or keterangan == null or tutup == null:
+		return
+	var tr: Rect2 = tajuk.get_global_rect()
+	var sr: Rect2 = search.get_global_rect()
+	var gr: Rect2 = grid.get_global_rect()
+	var pr2: Rect2 = pager.get_global_rect()
+	var kr2: Rect2 = keterangan.get_global_rect()
+	var cr: Rect2 = tutup.get_global_rect()
+	var gap_cari_grid: float = gr.position.y - sr.end.y
+	_semak(tr.end.y <= sr.position.y + 0.01 and tr.position.y >= pr.position.y,
+		"%s10: teks INVENTORY di atas Search tanpa bertindih" % awalan)
+	_semak(gap_cari_grid >= -0.01 and gap_cari_grid <= 6.0,
+		"%s11: Search rapat dengan grid inventory (jarak %.1f px)" % [awalan, gap_cari_grid])
+	_semak(gr.end.y <= pr2.position.y + 0.01 and pr2.end.y <= kr2.position.y + 0.01 \
+		and kr2.end.y <= cr.position.y + 0.01,
+		"%s12: grid, pager, keterangan dan Close tidak bertindih" % awalan)
+	_semak(pr.encloses(tr) and pr.encloses(sr) and pr.encloses(gr) \
+		and pr.encloses(pr2) and pr.encloses(kr2) and pr.encloses(cr),
+		"%s13: semua bahagian berada dalam panel 264x472" % awalan)
+	_semak(grid.get_child_count() == 20,
+		"%s14: grid 5x4 masih 20 slot (%d)" % [awalan, grid.get_child_count()])
+
+func _semak_fungsi(panel: Control, awalan: String) -> void:
+	var grid := panel.get("grid_beg") as GridContainer
+	var label := panel.get("label_halaman_beg") as Label
+	var search := panel.get("search_line_edit") as LineEdit
+	var btn_next := panel.get("butang_selepas_beg") as Button
+	var btn_prev := panel.get("butang_sebelum_beg") as Button
+	await _tunggu(80)
+	_semak(_bil_berisi(grid) == 20 and label.text == "1/2" and not btn_next.disabled,
+		"%s15: halaman 1 papar 20 item (label %s, berisi %d)" % [awalan, label.text, _bil_berisi(grid)])
+	btn_next.pressed.emit()
+	await _tunggu(80)
+	_semak(_bil_berisi(grid) == 5 and label.text == "2/2" and btn_next.disabled \
+		and not btn_prev.disabled,
+		"%s16: halaman 2 papar 5 item (label %s, berisi %d)" % [awalan, label.text, _bil_berisi(grid)])
+	btn_prev.pressed.emit()
+	await _tunggu(80)
+	_semak(_bil_berisi(grid) == 20 and label.text == "1/2",
+		"%s17: butang sebelum kembali ke halaman 1" % awalan)
+	search.text = "Item 25"
+	search.text_changed.emit("Item 25")
+	await _tunggu(80)
+	_semak(_bil_berisi(grid) == 1 and label.text == "1/1",
+		"%s18: Search masih tapis item (berisi %d, label %s)" % [awalan, _bil_berisi(grid), label.text])
+	var slot = grid.get_child(0)
+	_semak(slot != null and str((slot.get("data") as Dictionary).get("nama", "")) == "Item 25",
+		"%s19: hasil tapisan ialah Item 25" % awalan)
+	search.text = ""
+	search.text_changed.emit("")
+	await _tunggu(80)
+	_semak(_bil_berisi(grid) == 20 and label.text == "1/2",
+		"%s20: kosongkan Search pulihkan semua item" % awalan)
+
+func _semak_buka_tutup(ui: Control, panel: Control, awalan: String) -> void:
+	var close := panel.find_child("CloseButton", true, false) as Button
+	_semak(ui.visible and panel.visible, "%s21: panel Player Inventory terbuka" % awalan)
+	close.pressed.emit()
+	await _tunggu(100)
+	_semak(not ui.visible, "%s22: Close menutup panel Player Inventory" % awalan)
+	ui.call("show_inventory")
+	await _tunggu(100)
+	_semak(ui.visible and panel.visible, "%s23: panel boleh dibuka semula selepas Close" % awalan)
+
+func _jalan_sp() -> void:
+	get_window().size = Vector2i(280, 480)
+	await _tunggu(60)
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	NetworkManager.user_id = ""
+	NetworkManager.email = ""
+	_set_inv(_senarai_25())
+
+	var pemain := CharacterBody2D.new()
+	pemain.name = "PemainUjian"
+	add_child(pemain)
+	pemain.add_to_group("Player")
+	pemain.set_meta("local", true)
+	var vital := VitalPalsu.new()
+	vital.name = "HealthComponent"
+	pemain.add_child(vital)
+	var status := StatusPalsu.new()
+	status.name = "StatusPemain"
+	pemain.add_child(status)
+
+	_layar = Control.new()
+	_layar.name = "LayarUji"
+	_layar.position = Vector2.ZERO
+	_layar.size = Vector2(280.0, 480.0)
+	add_child(_layar)
+	_ui = INVENTORI_UI.instantiate()
+	_layar.add_child(_ui)
+	await _tunggu(80)
+	_semak(not _ui.visible, "sp0: panel HUD bermula tersembunyi")
+	_ui.call("show_inventory")
+	await _tunggu(120)
+	_panel = _ui.get("_panel") as Control
+	await _semak_susun(_panel, "sp")
+	await _semak_fungsi(_panel, "sp")
+	await _semak_buka_tutup(_ui, _panel, "sp")
+
+	# Desktop: panel kekal 264x472, berada di tengah dan susun atur tidak pecah.
+	_layar.size = Vector2(1280.0, 720.0)
+	get_window().size = Vector2i(1280, 720)
+	await _tunggu(120)
+	var pr: Rect2 = _panel.get_global_rect()
+	var tengah: Vector2 = pr.get_center()
+	_semak(pr.size.is_equal_approx(Vector2(264.0, 472.0)) \
+		and absf(tengah.x - 640.0) <= 1.5 and absf(tengah.y - 360.0) <= 1.5,
+		"sp24: desktop 1280x720 panel kekal 264x472 di tengah (%s)" % str(pr))
+	var search := _panel.get("search_line_edit") as LineEdit
+	var grid := _panel.get("grid_beg") as GridContainer
+	var gap: float = grid.get_global_rect().position.y - search.get_global_rect().end.y
+	_semak(gap >= -0.01 and gap <= 6.0,
+		"sp25: desktop Search kekal rapat dengan grid (jarak %.1f px)" % gap)
+
+func _proses_tunggu(ms: int) -> void:
+	await _tunggu(ms)
+
+func _jalan_mp() -> void:
+	NetworkManager.init_received.connect(_on_init)
+	NetworkManager.connect_server(URL, EMAIL, "Layout")
+	if not await _tunggu_sehingga(8000, func(): return _init):
+		_semak(false, "mpA0: klien bersambung ke server ujian 8899 dan terima init")
+		return
+	get_window().size = Vector2i(280, 480)
+	NetworkManager.aktif = true
+	seed(NetworkManager.seed_dunia)
+	var level = load("res://scene/level_3/level_3.tscn").instantiate()
+	add_child(level)
+	await _tunggu(1200)
+	_ui = _cari_ui_inventori()
+	_semak(_ui != null, "mpA0: panel HUD Player Inventory wujud dalam level_3")
+	if _ui == null:
+		NetworkManager.putuskan()
+		return
+	var inv := get_node("/root/InventoryManager")
+	var dapat := await _tunggu_sehingga(5000, func(): return inv.senarai_barang.size() >= 25)
+	_semak(dapat and inv.senarai_barang.size() == 25,
+		"mpA1: inventori MP disegerakkan (25 item, ada %d)" % inv.senarai_barang.size())
+	_semak(not _ui.visible, "mpA2: panel HUD bermula tersembunyi")
+	_ui.call("show_inventory")
+	await _tunggu(160)
+	_panel = _ui.get("_panel") as Control
+	await _semak_susun(_panel, "mp")
+	await _semak_fungsi(_panel, "mp")
+	await _semak_buka_tutup(_ui, _panel, "mp")
+	NetworkManager.putuskan()
+
+func _jalan() -> void:
+	if MODE == "mp":
+		await _jalan_mp()
+	else:
+		await _jalan_sp()
+	print("LULUS=", lulus)
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)
