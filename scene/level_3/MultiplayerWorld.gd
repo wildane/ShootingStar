@@ -389,14 +389,33 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	if saiz.x <= 0.0:
 		lbl.reset_size()
 		saiz = lbl.size
-	# Jadikan label anak pemain supaya transform ikut pemain setiap bingkai.
+	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
+	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
+	# Bila pemain disembunyikan (dalam kapal), anak akan ikut tersembunyi.
+	# Jadi guna mod global untuk kes itu sahaja.
+	var pemain_tersembunyi := not pemain.is_visible_in_tree()
+	if pemain_tersembunyi:
+		if lbl.get_parent() != null and lbl.get_parent() != get_parent():
+			lbl.get_parent().remove_child(lbl)
+			get_parent().add_child(lbl)
+		lbl.top_level = true
+		var world_anchor := Vector2(pemain.global_position.x - saiz.x * 0.5, pemain.global_position.y - atas - saiz.y)
+		var canvas_tf: Transform2D = get_viewport().get_canvas_transform()
+		var pos_skrin := (canvas_tf * world_anchor).round()
+		var pos_baru_global: Vector2 = canvas_tf.affine_inverse() * pos_skrin
+		lbl.global_rotation = 0.0
+		lbl.global_scale = Vector2.ONE
+		if lbl.global_position != pos_baru_global:
+			lbl.global_position = pos_baru_global
+		lbl.visible = true
+		return
+	# Mod biasa: label anak pemain supaya ikut transform pemain setiap bingkai.
+	lbl.visible = true
+	lbl.top_level = false
 	if lbl.get_parent() != pemain:
 		if lbl.get_parent() != null:
 			lbl.get_parent().remove_child(lbl)
 		pemain.add_child(lbl)
-	var angkasa: bool = (str(_state_jauh.get(id, "base")) == "angkasa") if id != "" else (_state_pemain(pemain) == "angkasa")
-	var atas := JARAK_LABEL_NAMA + (4.0 if angkasa else 0.0)
-	# Posisi tempatan relatif kepada pemain (atas kepala). Tiada snap dunia/skrin.
 	var pos_baru := Vector2(-saiz.x * 0.5, -atas - saiz.y)
 	if lbl.position != pos_baru:
 		lbl.position = pos_baru
