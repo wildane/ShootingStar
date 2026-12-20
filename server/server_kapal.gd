@@ -19,6 +19,8 @@ const KELAJUAN_KAPAL := 120.0
 const PUTARAN_KAPAL := 12.0
 const TENAGA_MAKS_KAPAL := 100.0
 const HP_MAKS_KAPAL := 50.0
+const NAMA_KAPAL_LALAI := "Ship"
+const NAMA_KAPAL_MAKS := 16
 const TENAGA_GERAK := 2.5
 const TENAGA_TEMBAK := 2.8
 const TENAGA_PULIH := 6.0
@@ -113,6 +115,23 @@ var _kapal_kotor := false
 # ----------------------------------------------------------
 # SIMPAN / MUAT
 # ----------------------------------------------------------
+func _nama_kapal_sah(nilai: String) -> String:
+	var teks := ""
+	for c in nilai.strip_edges():
+		if c.unicode_at(0) < 32 or c.unicode_at(0) == 127:
+			continue
+		if c == " " or c == "\t":
+			if teks != "" and not teks.ends_with(" "):
+				teks += " "
+			continue
+		teks += c
+	teks = teks.strip_edges()
+	if teks.length() > NAMA_KAPAL_MAKS:
+		teks = teks.substr(0, NAMA_KAPAL_MAKS).strip_edges()
+	if teks == "":
+		return NAMA_KAPAL_LALAI
+	return teks
+
 func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 	var jenis := str(d.get("jenis", "kapal_kecil"))
 	if not KOS_KAPAL.has(jenis):
@@ -158,6 +177,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 	return {
 		"id": id,
 		"jenis": jenis,
+		"nama": _nama_kapal_sah(str(d.get("nama", NAMA_KAPAL_LALAI))),
 		"pemilik": pemilik,
 		"x": float(d.get("x", 0.0)),
 		"y": float(d.get("y", 0.0)),
@@ -254,6 +274,7 @@ func _simpan_kapal() -> void:
 		senarai[str(id)] = {
 			"id": int(id),
 			"jenis": str(k["jenis"]),
+			"nama": str(k.get("nama", NAMA_KAPAL_LALAI)),
 			"pemilik": str(k["pemilik"]),
 			"x": float(k["x"]),
 			"y": float(k["y"]),
@@ -313,6 +334,7 @@ func _kapal_data(k: Dictionary) -> Dictionary:
 	return {
 		"id": int(k["id"]),
 		"jenis": str(k["jenis"]),
+		"nama": str(k.get("nama", NAMA_KAPAL_LALAI)),
 		"pemilik": str(k["pemilik"]),
 		"x": float(k["x"]),
 		"y": float(k["y"]),
@@ -1072,6 +1094,23 @@ func _kapal_kerosakan_peluru(k: Dictionary) -> float:
 		var lvl := int((k["upgrade"] as Dictionary).get("kerosakan", 0))
 		return UpgradeKapalKecilRef.kerosakan(lvl)
 	return DAMAGE_PELURU
+
+func _kapal_nama(id: int, data: Dictionary) -> void:
+	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		return
+	var kid := int(data.get("kapal", data.get("kapal_id", 0)))
+	if not _kapal.has(kid):
+		return
+	var k: Dictionary = _kapal[kid]
+	if bool(k.get("scrap", false)):
+		return
+	var nama := _nama_kapal_sah(str(data.get("nama", NAMA_KAPAL_LALAI)))
+	if str(k.get("nama", NAMA_KAPAL_LALAI)) == nama:
+		return
+	k["nama"] = nama
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_kapal()
 
 func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)

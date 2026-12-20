@@ -16,6 +16,24 @@ extends PanelContainer
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const IKON_NAIK := preload("res://scene/ui/arrow_up.svg")
 const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
+const IKON_TAB_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
+const IKON_TAB_KAPAL := preload("res://scene/ui/ikon_kapal_biru.png")
+const IKON_RENAME := preload("res://scene/ui/ikon_rename.svg")
+const IKON_HP := preload("res://assets/ui/ikon_hp.png")
+const IKON_TENAGA := preload("res://assets/ui/ikon_energy.png")
+const TEKSTUR_KAPAL_KECIL := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
+const TEKSTUR_KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/mining_ship.png")
+const UpgradeKapalKecil := preload("res://scene/level_3/build_system/Spaceship/UpgradeKapalKecil.gd")
+const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
+const NAMA_KAPAL_LALAI: String = "Ship"
+const NAMA_KAPAL_MAKS: int = 16
+const UPGRADE_LOMBONG_MAKLUMAT: Dictionary = {
+	"gerudi": {"nama": "Reinforced Drill", "ikon": "res://scene/level_3/build_system/icons/upgrade_reinforced_drill.png"},
+	"efisien_tenaga": {"nama": "Efficient Energy", "ikon": "res://scene/level_3/build_system/icons/upgrade_efficient_energy.png"},
+	"reinforced_hull": {"nama": "Reinforced Hull", "ikon": "res://scene/level_3/build_system/icons/upgrade_reinforced_hull.png"},
+	"harvest_module": {"nama": "Harvest Module", "ikon": "res://scene/level_3/build_system/icons/upgrade_harvest_module.png"},
+	"power_drill": {"nama": "Power Drill", "ikon": "res://scene/level_3/build_system/icons/upgrade_power_drill.png"},
+}
 
 ## Grid 5 kolum x 4 baris setiap halaman.
 const KOLUM_GRID: int = 5
@@ -55,7 +73,28 @@ signal ditutup
 var kapal: Node = null
 ## "kapal" = panel inventori kapal; "beg" = panel beg (hanya ambil barang).
 var mod_sumber: String = "kapal"
-var tajuk_sumber: String = "SHIP INVENTORY"
+var tajuk_sumber: String = NAMA_KAPAL_LALAI
+var label_tajuk_kapal: Label = null
+var label_tajuk_pemain: Label = null
+var label_tajuk_stat: Label = null
+var butang_rename: Button = null
+var butang_rename_stat: Button = null
+var paparan_inventori: Control = null
+var paparan_stat: Control = null
+var lapisan_tab: Control = null
+var butang_tab_inventori: Button = null
+var butang_tab_stat: Button = null
+var tab_aktif: String = "inventori"
+var lapisan_rename: Control = null
+var input_nama_kapal: LineEdit = null
+var butang_simpan_nama: Button = null
+var ikon_kapal_stat: TextureRect = null
+var label_hp_stat: Label = null
+var label_tenaga_stat: Label = null
+var label_kelajuan_stat: Label = null
+var label_kerosakan_stat: Label = null
+var senarai_upgrade_stat: VBoxContainer = null
+var _nama_kapal_lokal: String = NAMA_KAPAL_LALAI
 
 var grid_kapal: GridContainer = null
 var grid_beg: GridContainer = null
@@ -109,7 +148,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	elif mod_sumber == "beg":
 		tajuk_sumber = "BAG INVENTORY"
 	else:
-		tajuk_sumber = "SHIP INVENTORY"
+		tajuk_sumber = NAMA_KAPAL_LALAI
 	name = "PanelInventori"
 	custom_minimum_size = SAIZ_PANEL
 	TemaPerabot.pasang(self)
@@ -158,7 +197,18 @@ func _bina_ui() -> void:
 	tajuk.name = "LabelSimpanan"
 	tajuk.text = tajuk_sumber
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	susun.add_child(tajuk)
+	if mod_sumber == "kapal":
+		tajuk.text = NAMA_KAPAL_LALAI
+		label_tajuk_kapal = tajuk
+		var baris_tajuk := HBoxContainer.new()
+		baris_tajuk.name = "TajukKapal"
+		baris_tajuk.alignment = BoxContainer.ALIGNMENT_CENTER
+		baris_tajuk.add_theme_constant_override("separation", 4)
+		susun.add_child(baris_tajuk)
+		baris_tajuk.add_child(tajuk)
+		butang_rename = _cipta_butang_rename("ButangRenameKapal", baris_tajuk)
+	else:
+		susun.add_child(tajuk)
 
 	scroll_kapal = ScrollContainer.new()
 	scroll_kapal.name = "ScrollSimpanan"
@@ -206,6 +256,9 @@ func _bina_ui() -> void:
 	tajuk_beg.name = "LabelBeg"
 	tajuk_beg.text = "PLAYER INVENTORY"
 	tajuk_beg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if mod_sumber == "kapal":
+		label_tajuk_pemain = tajuk_beg
+		tajuk_beg.text = _nama_pemain_semasa()
 	susun.add_child(tajuk_beg)
 
 	scroll_beg = ScrollContainer.new()
@@ -312,6 +365,480 @@ func _bina_ui() -> void:
 	butang_tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	butang_tutup.pressed.connect(_on_tutup)
 	baris_butang.add_child(butang_tutup)
+	if mod_sumber == "kapal":
+		paparan_inventori = susun
+		_bina_paparan_stat()
+		_bina_lapisan_tab()
+		_bina_lapisan_rename()
+		_pilih_tab("inventori", false)
+
+func _cipta_butang_rename(nama: String, induk: Node) -> Button:
+	var butang := Button.new()
+	butang.name = nama
+	butang.icon = IKON_RENAME
+	butang.expand_icon = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.custom_minimum_size = Vector2(22.0, 22.0)
+	butang.tooltip_text = "Rename ship"
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.add_theme_constant_override("icon_max_width", 14)
+	for keadaan in ["normal", "hover", "pressed", "focus"]:
+		var kotak := butang.get_theme_stylebox(keadaan)
+		if kotak != null:
+			var salinan := kotak.duplicate() as StyleBox
+			if salinan != null:
+				salinan.content_margin_left = 3.0
+				salinan.content_margin_right = 3.0
+				salinan.content_margin_top = 2.0
+				salinan.content_margin_bottom = 2.0
+				butang.add_theme_stylebox_override(keadaan, salinan)
+	butang.pressed.connect(_on_rename_pressed)
+	induk.add_child(butang)
+	return butang
+
+func _tambah_baris_stat(induk: VBoxContainer, tajuk: String, ikon: Texture2D,
+		nama_label: String) -> Label:
+	var baris := HBoxContainer.new()
+	baris.name = "Baris_" + tajuk.replace(" ", "")
+	baris.add_theme_constant_override("separation", 4)
+	induk.add_child(baris)
+	var rect := TextureRect.new()
+	rect.custom_minimum_size = Vector2(16.0, 16.0)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture = ikon
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(rect)
+	var label := Label.new()
+	label.text = tajuk
+	label.add_theme_font_size_override("font_size", 9)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	baris.add_child(label)
+	var nilai := Label.new()
+	nilai.name = nama_label
+	nilai.add_theme_font_size_override("font_size", 9)
+	nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	baris.add_child(nilai)
+	return nilai
+
+func _bina_paparan_stat() -> void:
+	var margin := MarginContainer.new()
+	margin.name = "PaparanStat"
+	margin.add_theme_constant_override("margin_left", 34)
+	margin.visible = false
+	add_child(margin)
+	paparan_stat = margin
+	var susun := VBoxContainer.new()
+	susun.name = "IsiStat"
+	susun.alignment = BoxContainer.ALIGNMENT_BEGIN
+	susun.add_theme_constant_override("separation", 4)
+	margin.add_child(susun)
+
+	var baris_tajuk := HBoxContainer.new()
+	baris_tajuk.name = "TajukKapalStat"
+	baris_tajuk.alignment = BoxContainer.ALIGNMENT_CENTER
+	baris_tajuk.add_theme_constant_override("separation", 4)
+	susun.add_child(baris_tajuk)
+	label_tajuk_stat = Label.new()
+	label_tajuk_stat.name = "LabelSimpananStat"
+	label_tajuk_stat.text = NAMA_KAPAL_LALAI
+	label_tajuk_stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	baris_tajuk.add_child(label_tajuk_stat)
+	butang_rename_stat = _cipta_butang_rename("ButangRenameStat", baris_tajuk)
+
+	var atas := HBoxContainer.new()
+	atas.name = "StatAtas"
+	atas.add_theme_constant_override("separation", 8)
+	atas.custom_minimum_size = Vector2(0.0, 104.0)
+	susun.add_child(atas)
+
+	ikon_kapal_stat = TextureRect.new()
+	ikon_kapal_stat.name = "IkonKapalStat"
+	ikon_kapal_stat.custom_minimum_size = Vector2(104.0, 96.0)
+	ikon_kapal_stat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ikon_kapal_stat.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ikon_kapal_stat.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon_kapal_stat.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon_kapal_stat.texture = TEKSTUR_KAPAL_KECIL
+	ikon_kapal_stat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	atas.add_child(ikon_kapal_stat)
+
+	var kolum_stat := VBoxContainer.new()
+	kolum_stat.name = "StatKapal"
+	kolum_stat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kolum_stat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kolum_stat.add_theme_constant_override("separation", 3)
+	atas.add_child(kolum_stat)
+	label_hp_stat = _tambah_baris_stat(kolum_stat, "HP", IKON_HP, "LabelHPKapal")
+	label_tenaga_stat = _tambah_baris_stat(kolum_stat, "Energy", IKON_TENAGA, "LabelTenagaKapal")
+	label_kelajuan_stat = _tambah_baris_stat(kolum_stat, "Speed", null, "LabelKelajuanKapal")
+	label_kerosakan_stat = _tambah_baris_stat(kolum_stat, "Damage", null, "LabelKerosakanKapal")
+
+	var label_upgrade := Label.new()
+	label_upgrade.name = "LabelUpgrade"
+	label_upgrade.text = "Upgrades"
+	label_upgrade.add_theme_font_size_override("font_size", 10)
+	susun.add_child(label_upgrade)
+
+	var skrol := ScrollContainer.new()
+	skrol.name = "ScrollUpgrade"
+	skrol.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	skrol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	susun.add_child(skrol)
+	senarai_upgrade_stat = VBoxContainer.new()
+	senarai_upgrade_stat.name = "SenaraiUpgrade"
+	senarai_upgrade_stat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	senarai_upgrade_stat.add_theme_constant_override("separation", 2)
+	skrol.add_child(senarai_upgrade_stat)
+
+	var baris_butang := HBoxContainer.new()
+	baris_butang.name = "BarisTutupStat"
+	baris_butang.alignment = BoxContainer.ALIGNMENT_CENTER
+	susun.add_child(baris_butang)
+	var butang_tutup := Button.new()
+	butang_tutup.name = "ButtonTutupStat"
+	butang_tutup.text = "Close"
+	butang_tutup.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	butang_tutup.pressed.connect(_on_tutup)
+	baris_butang.add_child(butang_tutup)
+
+func _cipta_butang_tab(nama: String, ikon: Texture2D, tab: String, tip: String) -> Button:
+	var butang := Button.new()
+	butang.name = nama
+	butang.icon = ikon
+	butang.expand_icon = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.toggle_mode = true
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.tooltip_text = tip
+	butang.mouse_filter = Control.MOUSE_FILTER_STOP
+	butang.custom_minimum_size = Vector2(28.0, 28.0)
+	butang.size = Vector2(28.0, 28.0)
+	butang.add_theme_constant_override("icon_max_width", 18)
+	butang.pressed.connect(_pilih_tab.bind(tab))
+	butang.gui_input.connect(_on_tab_gui_input.bind(tab))
+	return butang
+
+func _bina_lapisan_tab() -> void:
+	var lapis := Control.new()
+	lapis.name = "LapisanTab"
+	lapis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lapis)
+	lapisan_tab = lapis
+	butang_tab_inventori = _cipta_butang_tab("TabInventori", IKON_TAB_INVENTORI,
+		"inventori", "Inventory")
+	lapis.add_child(butang_tab_inventori)
+	butang_tab_stat = _cipta_butang_tab("TabStat", IKON_TAB_KAPAL,
+		"stat", "Ship Stats")
+	lapis.add_child(butang_tab_stat)
+
+func _bina_lapisan_rename() -> void:
+	var lapis := Control.new()
+	lapis.name = "LapisanRename"
+	lapis.mouse_filter = Control.MOUSE_FILTER_STOP
+	lapis.visible = false
+	add_child(lapis)
+	lapisan_rename = lapis
+	var latar := ColorRect.new()
+	latar.color = Color(0.0, 0.0, 0.0, 0.55)
+	latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	latar.mouse_filter = Control.MOUSE_FILTER_STOP
+	lapis.add_child(latar)
+	var tengah := CenterContainer.new()
+	tengah.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tengah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lapis.add_child(tengah)
+	var kotak := PanelContainer.new()
+	kotak.name = "KotakRename"
+	kotak.theme = TemaPerabot.bina_tema()
+	kotak.custom_minimum_size = Vector2(188.0, 0.0)
+	tengah.add_child(kotak)
+	var susun := VBoxContainer.new()
+	susun.add_theme_constant_override("separation", 6)
+	kotak.add_child(susun)
+	var tajuk := Label.new()
+	tajuk.text = "Rename Ship"
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	susun.add_child(tajuk)
+	input_nama_kapal = LineEdit.new()
+	input_nama_kapal.name = "InputNamaKapal"
+	input_nama_kapal.max_length = NAMA_KAPAL_MAKS
+	input_nama_kapal.placeholder_text = NAMA_KAPAL_LALAI
+	input_nama_kapal.virtual_keyboard_enabled = true
+	input_nama_kapal.text_submitted.connect(_on_nama_kapal_dihantar)
+	susun.add_child(input_nama_kapal)
+	var baris := HBoxContainer.new()
+	baris.name = "BarisButangRename"
+	baris.add_theme_constant_override("separation", 4)
+	susun.add_child(baris)
+	var batal := Button.new()
+	batal.name = "ButangBatalNama"
+	batal.text = "Cancel"
+	batal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	batal.pressed.connect(_tutup_rename)
+	baris.add_child(batal)
+	butang_simpan_nama = Button.new()
+	butang_simpan_nama.name = "ButangSimpanNama"
+	butang_simpan_nama.text = "Save"
+	butang_simpan_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	butang_simpan_nama.pressed.connect(_simpan_nama_kapal)
+	baris.add_child(butang_simpan_nama)
+
+func _nama_kapal_sah(nilai: String) -> String:
+	var teks := ""
+	for c in nilai.strip_edges():
+		if c.unicode_at(0) < 32 or c.unicode_at(0) == 127:
+			continue
+		if c == " " or c == "\t":
+			if teks != "" and not teks.ends_with(" "):
+				teks += " "
+			continue
+		teks += c
+	teks = teks.strip_edges()
+	if teks.length() > NAMA_KAPAL_MAKS:
+		teks = teks.substr(0, NAMA_KAPAL_MAKS).strip_edges()
+	if teks == "":
+		return NAMA_KAPAL_LALAI
+	return teks
+
+func _nama_kapal_semasa() -> String:
+	if kapal != null and is_instance_valid(kapal):
+		if "nama_kapal" in kapal:
+			var nilai = kapal.get("nama_kapal")
+			if nilai is String:
+				return _nama_kapal_sah(nilai)
+		if kapal.has_method("nama_kapal_semasa"):
+			var nilai2 = kapal.call("nama_kapal_semasa")
+			if nilai2 is String:
+				return _nama_kapal_sah(nilai2)
+	return _nama_kapal_sah(_nama_kapal_lokal)
+
+func _nama_pemain_semasa() -> String:
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		var nama := str(NetworkManager.nama).strip_edges()
+		if nama != "":
+			return nama
+	return "Player"
+
+func _on_rename_pressed() -> void:
+	if not is_instance_valid(lapisan_rename):
+		return
+	lapisan_rename.visible = true
+	input_nama_kapal.text = _nama_kapal_semasa()
+	input_nama_kapal.grab_focus()
+	input_nama_kapal.select_all()
+
+func _tutup_rename() -> void:
+	if is_instance_valid(lapisan_rename):
+		lapisan_rename.visible = false
+
+func _on_nama_kapal_dihantar(_teks: String) -> void:
+	_simpan_nama_kapal()
+
+func _simpan_nama_kapal() -> void:
+	if not is_instance_valid(input_nama_kapal):
+		return
+	var nama := _nama_kapal_sah(input_nama_kapal.text)
+	_nama_kapal_lokal = nama
+	if kapal != null and is_instance_valid(kapal):
+		if _kapal_mp():
+			NetworkManager.send({
+				"type": "kapal_nama", "kapal": int(kapal.get_meta("id_server", 0)),
+				"nama": nama,
+			})
+		if kapal.has_method("set_nama_kapal"):
+			kapal.call("set_nama_kapal", nama)
+		elif "nama_kapal" in kapal:
+			kapal.set("nama_kapal", nama)
+	elif not NetworkManager.aktif and is_inside_tree() \
+			and get_tree().current_scene != null \
+			and get_tree().current_scene.scene_file_path.ends_with("level_3.tscn") \
+			and SaveManager.slot_aktif != "":
+		SaveManager.save_game()
+	_tutup_rename()
+	_kemas_kini_tajuk_dan_stat()
+	Sfx.mainkan("klik", -8.0)
+
+func _gaya_tab(aktif: bool) -> StyleBoxFlat:
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = WARNA_SLOT_TERPILIH if aktif else WARNA_SLOT
+	gaya.border_color = WARNA_BINGKAI_TERPILIH if aktif else WARNA_BINGKAI_SLOT
+	gaya.set_border_width_all(2 if aktif else 1)
+	gaya.set_corner_radius_all(4)
+	gaya.set_content_margin_all(2.0)
+	return gaya
+
+func _kemas_kini_tab() -> void:
+	for pasangan in [[butang_tab_inventori, "inventori"], [butang_tab_stat, "stat"]]:
+		var butang = pasangan[0]
+		if butang == null or not is_instance_valid(butang):
+			continue
+		var aktif: bool = str(pasangan[1]) == tab_aktif
+		var gaya := _gaya_tab(aktif)
+		for keadaan in ["normal", "hover", "pressed", "focus"]:
+			butang.add_theme_stylebox_override(keadaan, gaya)
+		butang.set_pressed_no_signal(aktif)
+
+func _pilih_tab(tab: String, mainkan_bunyi: bool = true) -> void:
+	if mod_sumber != "kapal":
+		return
+	tab_aktif = "stat" if tab == "stat" else "inventori"
+	if is_instance_valid(paparan_inventori):
+		paparan_inventori.visible = tab_aktif == "inventori"
+	if is_instance_valid(paparan_stat):
+		paparan_stat.visible = tab_aktif == "stat"
+	_kemas_kini_tab()
+	if tab_aktif == "inventori":
+		_susun_ikon_tab.call_deferred()
+	else:
+		_kemas_kini_tajuk_dan_stat()
+	if mainkan_bunyi:
+		Sfx.mainkan("klik", -8.0)
+
+func _on_tab_gui_input(event: InputEvent, tab: String) -> void:
+	if event is InputEventScreenTouch and event.pressed:
+		_pilih_tab(tab)
+		accept_event()
+
+func _susun_ikon_tab() -> void:
+	if not is_instance_valid(lapisan_tab) or not is_instance_valid(grid_kapal):
+		return
+	if not is_instance_valid(butang_tab_inventori) or not is_instance_valid(butang_tab_stat):
+		return
+	var saiz_btn: float = 28.0
+	var y_grid: float = grid_kapal.global_position.y
+	if grid_kapal.size.y <= 0.0 and is_instance_valid(scroll_kapal):
+		y_grid = scroll_kapal.global_position.y
+	var y1: float = y_grid - lapisan_tab.global_position.y
+	var offset: float = (_ukuran_slot - saiz_btn) * 0.5
+	butang_tab_inventori.position = Vector2(3.0, y1 + offset)
+	butang_tab_stat.position = Vector2(3.0, y1 + _ukuran_slot + float(JIDAR_GRID) + offset)
+
+func _senarai_upgrade_semasa() -> Array:
+	var hasil: Array = []
+	if kapal == null or not is_instance_valid(kapal):
+		return hasil
+	var jenis := "kapal_kecil"
+	if kapal.has_method("jenis_kapal"):
+		jenis = str(kapal.call("jenis_kapal"))
+	if jenis == "kapal_lombong":
+		for id in UpgradeLombong.ID:
+			var maklumat: Dictionary = UPGRADE_LOMBONG_MAKLUMAT.get(id, {})
+			var level: int = 0
+			if kapal.has_method("level_upgrade"):
+				level = int(kapal.call("level_upgrade", id))
+			hasil.append({
+				"id": id,
+				"nama": str(maklumat.get("nama", id)),
+				"ikon": str(maklumat.get("ikon", "")),
+				"level": level,
+				"maks": UpgradeLombong.level_maks(id),
+			})
+	else:
+		for id in UpgradeKapalKecil.ID:
+			var level: int = 0
+			if kapal.has_method("level_upgrade"):
+				level = int(kapal.call("level_upgrade", id))
+			hasil.append({
+				"id": id,
+				"nama": UpgradeKapalKecil.nama(id),
+				"ikon": UpgradeKapalKecil.ikon(id),
+				"level": level,
+				"maks": UpgradeKapalKecil.level_maks(id),
+			})
+	return hasil
+
+func _tekstur_kapal_semasa() -> Texture2D:
+	if kapal != null and is_instance_valid(kapal) and kapal.has_method("_tekstur_kapal"):
+		var teks = kapal.call("_tekstur_kapal")
+		if teks is Texture2D:
+			return teks
+	var jenis := "kapal_kecil"
+	if kapal != null and is_instance_valid(kapal) and kapal.has_method("jenis_kapal"):
+		jenis = str(kapal.call("jenis_kapal"))
+	return TEKSTUR_KAPAL_LOMBONG if jenis == "kapal_lombong" else TEKSTUR_KAPAL_KECIL
+
+func _kemas_kini_tajuk_dan_stat() -> void:
+	if mod_sumber != "kapal":
+		return
+	var nama_kapal := _nama_kapal_semasa()
+	if is_instance_valid(label_tajuk_kapal):
+		label_tajuk_kapal.text = nama_kapal
+	if is_instance_valid(label_tajuk_stat):
+		label_tajuk_stat.text = nama_kapal
+	if is_instance_valid(label_tajuk_pemain):
+		label_tajuk_pemain.text = _nama_pemain_semasa()
+	if not is_instance_valid(paparan_stat):
+		return
+	if is_instance_valid(ikon_kapal_stat):
+		ikon_kapal_stat.texture = _tekstur_kapal_semasa()
+	var hp_v: float = 0.0
+	var hp_maks_v: float = 0.0
+	var tenaga_v: float = 0.0
+	var tenaga_maks_v: float = 0.0
+	var kelajuan_v: float = 0.0
+	var kerosakan_v: float = 0.0
+	var ada_hp: bool = false
+	if kapal != null and is_instance_valid(kapal):
+		if "hp" in kapal:
+			hp_v = float(kapal.get("hp"))
+			hp_maks_v = float(kapal.get("hp_maks"))
+			ada_hp = true
+		if "tenaga" in kapal:
+			tenaga_v = float(kapal.get("tenaga"))
+			tenaga_maks_v = float(kapal.get("tenaga_maks"))
+		if "kelajuan" in kapal:
+			kelajuan_v = float(kapal.get("kelajuan"))
+		if kapal.has_method("kerosakan_peluru"):
+			kerosakan_v = float(kapal.call("kerosakan_peluru"))
+		elif "kerosakan_lombong" in kapal:
+			kerosakan_v = float(kapal.get("kerosakan_lombong"))
+	if is_instance_valid(label_hp_stat):
+		label_hp_stat.text = ("%d/%d" % [int(round(hp_v)), int(round(hp_maks_v))]) if ada_hp else "--"
+	if is_instance_valid(label_tenaga_stat):
+		label_tenaga_stat.text = "%d/%d" % [int(round(tenaga_v)), int(round(tenaga_maks_v))]
+	if is_instance_valid(label_kelajuan_stat):
+		label_kelajuan_stat.text = str(int(round(kelajuan_v)))
+	if is_instance_valid(label_kerosakan_stat):
+		label_kerosakan_stat.text = str(int(round(kerosakan_v)))
+	_segarkan_senarai_upgrade()
+
+func _segarkan_senarai_upgrade() -> void:
+	if not is_instance_valid(senarai_upgrade_stat):
+		return
+	for anak in senarai_upgrade_stat.get_children():
+		senarai_upgrade_stat.remove_child(anak)
+		anak.queue_free()
+	for up in _senarai_upgrade_semasa():
+		var baris := HBoxContainer.new()
+		baris.name = "Upgrade_" + str(up.get("id", ""))
+		baris.add_theme_constant_override("separation", 4)
+		baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ikon := TextureRect.new()
+		ikon.custom_minimum_size = Vector2(20.0, 20.0)
+		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var laluan := str(up.get("ikon", ""))
+		if laluan != "" and ResourceLoader.exists(laluan):
+			var teks = load(laluan)
+			if teks is Texture2D:
+				ikon.texture = teks
+		baris.add_child(ikon)
+		var label_nama := Label.new()
+		label_nama.name = "NamaUpgrade"
+		label_nama.text = str(up.get("nama", ""))
+		label_nama.add_theme_font_size_override("font_size", 9)
+		label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		label_nama.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		baris.add_child(label_nama)
+		var label_level := Label.new()
+		label_level.name = "LevelUpgrade"
+		label_level.text = "Lv %d/%d" % [int(up.get("level", 0)), int(up.get("maks", 0))]
+		label_level.add_theme_font_size_override("font_size", 9)
+		label_level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		baris.add_child(label_level)
+		senarai_upgrade_stat.add_child(baris)
 
 func _cipta_grid(nama: String) -> GridContainer:
 	var grid := GridContainer.new()
@@ -358,6 +885,15 @@ func _tanda_semasa() -> Array:
 			for entri in simpanan:
 				if typeof(entri) == TYPE_DICTIONARY:
 					tanda.append("k:%s:%d" % [str(entri.get("id", "")), int(entri.get("kuantiti", 0))])
+		if mod_sumber == "kapal":
+			tanda.append("n:%s" % _nama_kapal_semasa())
+			tanda.append("p:%s" % _nama_pemain_semasa())
+			if "hp" in kapal:
+				tanda.append("hp:%d:%d" % [int(round(float(kapal.get("hp")))), int(round(float(kapal.get("hp_maks"))))])
+			if "tenaga" in kapal:
+				tanda.append("en:%d:%d" % [int(round(float(kapal.get("tenaga")))), int(round(float(kapal.get("tenaga_maks"))))])
+			for up in _senarai_upgrade_semasa():
+				tanda.append("u:%s:%d" % [str(up.get("id", "")), int(up.get("level", 0))])
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null:
 		for barang in inv.senarai_barang:
@@ -401,6 +937,8 @@ func segarkan() -> void:
 	_kemas_kini_pager(butang_sebelum_beg, label_halaman_beg, butang_selepas_beg,
 		senarai_beg.size(), _halaman_beg)
 	_segarkan_keterangan()
+	_kemas_kini_tajuk_dan_stat()
+	_susun_ikon_tab.call_deferred()
 	_tanda_data = _tanda_semasa()
 
 func _senarai_kapal() -> Array:
@@ -462,6 +1000,7 @@ func _on_grid_resized() -> void:
 	if _seret_aktif or _dalam_pindah:
 		return
 	if absf(_kira_ukuran_slot() - _ukuran_slot) < 0.5:
+		_susun_ikon_tab.call_deferred()
 		return
 	segarkan()
 
@@ -1138,8 +1677,12 @@ func _on_keterlihatan() -> void:
 		# Panel kapal/beg dipanggil move_to_front() bila dibuka; naikkan semula
 		# lapisan seret supaya ikon terapung & sorotan tidak tertutup panel.
 		angkat_lapisan_seret.call_deferred()
+		_susun_ikon_tab.call_deferred()
 		return
 	_selesai_seret()
+	_tutup_rename()
+	if mod_sumber == "kapal":
+		_pilih_tab("inventori", false)
 	_halaman_kapal = 0
 	_halaman_beg = 0
 

@@ -339,6 +339,8 @@ const IKON_RAILGUN: Texture2D = preload("res://scene/ui/railgun_icon.svg")
 const IKON_INVENTORI: Texture2D = preload("res://scene/ui/ship_inventory_icon.svg")
 ## Ikon butang Scrap: PNG generik kapal pecah merah + glow merah (semua kapal).
 const IKON_SCRAP: Texture2D = preload("res://scene/ui/ikon_kapal_scrap_merah.png")
+const NAMA_KAPAL_LALAI: String = "Ship"
+const NAMA_KAPAL_MAKS: int = 16
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 ## Bug 002-5: jarak ikon beg untuk penentuan ikon terdekat (kapal vs beg).
 const SkripBeg := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
@@ -372,6 +374,9 @@ var _cheat_penuh: bool = false
 var hp: float = 0.0
 ## Tenaga kapal semasa. 0 = tidak boleh bergerak atau menembak.
 var tenaga: float = 0.0
+## Nama kapal untuk tajuk panel Ship Inventory; kekal dalam simpanan SP dan
+## snapshot MP (server menyimpan nama yang sama).
+var nama_kapal: String = NAMA_KAPAL_LALAI
 ## Kapal sudah rosak: tidak boleh bergerak, menembak atau dinaiki lagi.
 var _rosak: bool = false
 ## Masa kapal sudah berhenti (untuk pemulihan tenaga).
@@ -448,6 +453,37 @@ func _ready() -> void:
 	if _ada_panel_inventori_terbuka():
 		if _lapis != null:
 			_lapis.visible = false
+
+## Nama kapal yang sah: ruang berlebihan dibuang, aksara kawalan dibuang,
+## maksimum 16 aksara; kosong jadi "Ship".
+static func nama_kapal_sah(nilai: String) -> String:
+	var teks := ""
+	for c in nilai.strip_edges():
+		if c.unicode_at(0) < 32 or c.unicode_at(0) == 127:
+			continue
+		if c == " " or c == "\t":
+			if teks != "" and not teks.ends_with(" "):
+				teks += " "
+			continue
+		teks += c
+	teks = teks.strip_edges()
+	if teks.length() > NAMA_KAPAL_MAKS:
+		teks = teks.substr(0, NAMA_KAPAL_MAKS).strip_edges()
+	if teks == "":
+		return NAMA_KAPAL_LALAI
+	return teks
+
+func nama_kapal_semasa() -> String:
+	return nama_kapal_sah(nama_kapal)
+
+func set_nama_kapal(nilai: String) -> void:
+	var baharu := nama_kapal_sah(nilai)
+	if baharu == nama_kapal:
+		return
+	nama_kapal = baharu
+	if _panel_inventori != null and is_instance_valid(_panel_inventori) \
+			and _panel_inventori.visible:
+		_panel_inventori.call("segarkan")
 
 ## PNG kapal ini. Kapal jenis lain menukar kaedah ini kepada PNG sendiri.
 func _tekstur_kapal() -> Texture2D:
@@ -937,7 +973,7 @@ func _muat_ikon_simpanan(ikon_path: String, scene_path: String) -> Texture2D:
 
 ## Isi inventori kapal ikut masuk fail simpanan melalui SaveComponent.
 func get_data_simpanan_tambahan() -> Dictionary:
-	var data: Dictionary = {}
+	var data: Dictionary = {"nama_kapal": nama_kapal_semasa()}
 	if not simpanan.is_empty():
 		var senarai: Array = []
 		for entri in simpanan:
@@ -955,6 +991,8 @@ func get_data_simpanan_tambahan() -> Dictionary:
 	return data
 
 func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
+	if data.has("nama_kapal"):
+		set_nama_kapal(str(data.get("nama_kapal", NAMA_KAPAL_LALAI)))
 	simpanan.clear()
 	for entri in data.get("simpanan_kapal", []):
 		if typeof(entri) != TYPE_DICTIONARY:
@@ -2141,6 +2179,8 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 					int((up_mentah as Dictionary).get(id_up, 0)))
 			_terapkan_stat_upgrade_kecil()
 	_pemilik_kapal = str(d.get("pemilik", _pemilik_kapal))
+	if d.has("nama"):
+		set_nama_kapal(str(d.get("nama", NAMA_KAPAL_LALAI)))
 	hp = float(d.get("hp", hp))
 	hp_maks = float(d.get("hp_maks", hp_maks))
 	tenaga = float(d.get("tenaga", tenaga))
