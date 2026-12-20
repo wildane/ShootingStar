@@ -57,7 +57,7 @@ func _ready() -> void:
 	_glow.name = "GlowBeg"
 	_glow.texture = TEKSTUR_BEG
 	_glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_glow.scale = Vector2(SKALA_SPRITE * 1.2, SKALA_SPRITE * 1.2)
+	_glow.scale = Vector2(SKALA_SPRITE * 1.3, SKALA_SPRITE * 1.3)
 	var mat := ShaderMaterial.new()
 	mat.shader = GLOW_SHADER
 	_glow.material = mat
