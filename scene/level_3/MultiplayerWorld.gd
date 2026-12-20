@@ -2157,6 +2157,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "factory_ralat":
 		_main_kesan_factory_ralat(data)
 		return
+	if jenis == "kapal_upgrade_ralat" or jenis == "kapal_upgrade_siap":
+		_main_kesan_kapal_upgrade(data)
+		return
 
 func _main_kesan_research_plan(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -2492,6 +2495,27 @@ func _main_kesan_factory_ralat(data: Dictionary) -> void:
 			continue
 		if s.has_method("factory_ralat"):
 			s.call("factory_ralat", mesej)
+
+## Mesej upgrade Small Spaceship daripada server: ralat atau berjaya.
+## Dihantar terus kepada kapal (id_server) yang sedang dibuka panelnya.
+func _main_kesan_kapal_upgrade(data: Dictionary) -> void:
+	var kid := int(data.get("kapal", 0))
+	if kid <= 0:
+		return
+	var berjaya := str(data.get("kesan", "")) == "kapal_upgrade_siap"
+	var mesej := str(data.get("mesej", ""))
+	var up := str(data.get("upgrade", ""))
+	var level := int(data.get("level", 0))
+	for k in _kapal_server.values():
+		if k == null or not is_instance_valid(k) or k is not Node:
+			continue
+		if int((k as Node).get_meta("id_server", 0)) != kid:
+			continue
+		if berjaya and (k as Node).has_method("kapal_upgrade_siap"):
+			(k as Node).call("kapal_upgrade_siap", up, level, mesej)
+		elif not berjaya and (k as Node).has_method("kapal_upgrade_ralat"):
+			(k as Node).call("kapal_upgrade_ralat", mesej)
+		return
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

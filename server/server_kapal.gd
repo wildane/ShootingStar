@@ -53,6 +53,7 @@ const JIDAR_KELUAR := 0.5
 const TOLAK_KELUAR_MAKS := 32.0
 const KUMPULAN_MOB := ["enemy", "Raider", "Lebah"]
 const UpgradeLombongRef := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
+const UpgradeKapalKecilRef := preload("res://scene/level_3/build_system/Spaceship/UpgradeKapalKecil.gd")
 
 ## Badan fizik kapal server. Bentuk dan kumpulan sama seperti kapal singleplayer
 ## supaya mob (Lebah, Husk/Raider, Piranha, Pufferfish, Boss, GalaxyFish)
@@ -134,9 +135,19 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 	var upgrade: Dictionary = {}
 	var mentah_up = d.get("upgrade", {})
 	if typeof(mentah_up) == TYPE_DICTIONARY:
-		for k in mentah_up.keys():
-			# Sama seperti singleplayer: ikut had id (Reinforced Drill sekali).
-			upgrade[str(k)] = UpgradeLombongRef.hadkan_level(str(k), int(mentah_up[k]))
+		if jenis == "kapal_kecil":
+			# Small Spaceship guna 4 cabang upgrade sendiri (5 level).
+			for k in mentah_up.keys():
+				if UpgradeKapalKecilRef.ID.has(str(k)):
+					upgrade[str(k)] = UpgradeKapalKecilRef.hadkan_level(str(k), int(mentah_up[k]))
+		else:
+			for k in mentah_up.keys():
+				# Sama seperti singleplayer: ikut had id (Reinforced Drill sekali).
+				upgrade[str(k)] = UpgradeLombongRef.hadkan_level(str(k), int(mentah_up[k]))
+	if jenis == "kapal_kecil":
+		# Stat terbitan upgrade ialah autoritatif di server (sama formula SP).
+		hp_maks = UpgradeKapalKecilRef.hp_maks(int(upgrade.get("hp", 0)))
+		tenaga_maks = UpgradeKapalKecilRef.tenaga_maks(int(upgrade.get("tenaga", 0)))
 	var pemilik := ""
 	var mentah_pemilik = d.get("pemilik", "")
 	if typeof(mentah_pemilik) == TYPE_STRING:
@@ -950,6 +961,81 @@ func _kapal_railgun(id: int, data: Dictionary) -> void:
 	var bunyi := "railgun_on" if bool(k["railgun_aktif"]) else "railgun_off"
 	siar_bunyi(bunyi, pos_kapal, -6.0, 1.0, false, -1)
 
+## Hantar mesej upgrade (berjaya/gagal) kepada klien yang meminta sahaja.
+func _kapal_upgrade_hantar(id: int, kid: int, up: String, level: int, berjaya: bool, mesej: String) -> void:
+	if not _klien.has(id):
+		return
+	_hantar(id, {
+		"type": "kesan",
+		"kesan": "kapal_upgrade_siap" if berjaya else "kapal_upgrade_ralat",
+		"kapal": kid, "upgrade": up, "level": level, "mesej": mesej,
+	})
+
+## Upgrade Small Spaceship (MP): server sahkan pemilik, kapal tidak rosak,
+## had level, jarak pemain dan baki bahan. Bahan ditolak dari inventori
+## pemain, level disimpan pada kapal dan snapshot disiarkan kepada semua klien.
+func _kapal_upgrade_kecil(id: int, email: String, k: Dictionary, up: String) -> void:
+	var kid := int(k.get("id", 0))
+	if not UpgradeKapalKecilRef.ID.has(up):
+		return
+	var pemilik := str(k.get("pemilik", ""))
+	if pemilik != "" and pemilik != email:
+		_kapal_upgrade_hantar(id, kid, up, 0, false, "You can only upgrade your own ship.")
+		return
+	var arus := UpgradeKapalKecilRef.hadkan_level(up, int((k["upgrade"] as Dictionary).get(up, 0)))
+	(k["upgrade"] as Dictionary)[up] = arus
+	if bool(k.get("rosak", false)):
+		_kapal_upgrade_hantar(id, kid, up, arus, false, "Ship is damaged. Repair it before upgrading.")
+		return
+	if arus >= UpgradeKapalKecilRef.level_maks(up):
+		_kapal_upgrade_hantar(id, kid, up, arus, false, "Maximum level reached.")
+		return
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
+	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
+		_kapal_upgrade_hantar(id, kid, up, arus, false, "Too far from the ship.")
+		return
+	var kos: Array = UpgradeKapalKecilRef.kos_untuk_naik(up, arus)
+	if kos.is_empty():
+		return
+	var kurang: Array[String] = []
+	for item in kos:
+		var perlu := int(item["diperlukan"])
+		var ada := _inventori_bilangan(email, str(item["id"]))
+		if ada < perlu:
+			kurang.append("%d %s" % [perlu - ada, str(item.get("nama", item["id"]))])
+	if not kurang.is_empty():
+		_kapal_upgrade_hantar(id, kid, up, arus, false, "Not enough materials: need %s." % ", ".join(kurang))
+		_hantar_inventori(id)
+		return
+	for item in kos:
+		if not _inventori_tolak_id(email, str(item["id"]), int(item["diperlukan"])):
+			_hantar_inventori(id)
+			_kapal_upgrade_hantar(id, kid, up, arus, false, "Not enough materials.")
+			return
+	var baharu := arus + 1
+	(k["upgrade"] as Dictionary)[up] = baharu
+	var lvl_hp := int((k["upgrade"] as Dictionary).get("hp", 0))
+	var lvl_tenaga := int((k["upgrade"] as Dictionary).get("tenaga", 0))
+	k["hp_maks"] = UpgradeKapalKecilRef.hp_maks(lvl_hp)
+	k["tenaga_maks"] = UpgradeKapalKecilRef.tenaga_maks(lvl_tenaga)
+	if up == "hp":
+		k["hp"] = float(k["hp_maks"])
+	elif up == "tenaga":
+		k["tenaga"] = float(k["tenaga_maks"])
+	_kapal_kotor = true
+	_simpan_kapal()
+	_hantar_inventori(id)
+	_hantar_kapal()
+	_kapal_upgrade_hantar(id, kid, up, baharu, true,
+		"%s upgraded to Lv %d." % [UpgradeKapalKecilRef.nama(up), baharu])
+
+## Damage setiap peluru rail gun kapal kecil ikut level upgrade Kerosakan.
+func _kapal_kerosakan_peluru(k: Dictionary) -> float:
+	if str(k.get("jenis", "")) == "kapal_kecil":
+		var lvl := int((k["upgrade"] as Dictionary).get("kerosakan", 0))
+		return UpgradeKapalKecilRef.kerosakan(lvl)
+	return DAMAGE_PELURU
+
 func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
@@ -958,9 +1044,14 @@ func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	if not _kapal.has(kid):
 		return
 	var k: Dictionary = _kapal[kid]
-	if str(k.get("jenis", "")) != "kapal_lombong" or bool(k.get("scrap", false)):
+	if bool(k.get("scrap", false)):
 		return
 	var up := str(data.get("upgrade", ""))
+	if str(k.get("jenis", "")) == "kapal_kecil":
+		_kapal_upgrade_kecil(id, email, k, up)
+		return
+	if str(k.get("jenis", "")) != "kapal_lombong":
+		return
 	if not ["gerudi", "efisien_tenaga", "reinforced_hull", "harvest_module", "power_drill"].has(up):
 		return
 	var arus := UpgradeLombongRef.hadkan_level(up, int((k["upgrade"] as Dictionary).get(up, 0)))
@@ -1250,7 +1341,7 @@ func _kapal_tembak_peluru(k: Dictionary, musuh: Node2D, id_klien: int) -> void:
 			"pid": pid, "owner": str(id_klien), "musuh": int(musuh.get_meta("id_net", 0)),
 			"index": indeks, "pos": mula, "mula": mula, "speed": KECEPATAN_PELURU,
 			"max_range": JARAK_MAKS_PELURU, "jarak": 0.0,
-			"damage": DAMAGE_PELURU, "arah": arah, "rot": arah.angle(),
+			"damage": _kapal_kerosakan_peluru(k), "arah": arah, "rot": arah.angle(),
 			"kapal": int(k["id"]),
 		})
 		_siar_kesan({
