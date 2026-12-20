@@ -303,6 +303,19 @@ var _panel_repair = null
 var _dinding_bawah: Array[CollisionShape2D] = []
 ## 0 = pintu biasa (28 px), 1 = pintu terbuka luas (96 px).
 var _bukaan_pintu: float = 0.0
+## Halangan fizik pintu: aktif bila kilang sudah ada satu kapal, jadi kapal
+## kedua (jenis apa pun) tidak boleh masuk. Kapal penghuni dan pemain diberi
+## pengecualian perlanggaran supaya mereka tetap boleh keluar/masuk.
+var _halangan_pintu: StaticBody2D = null
+var _bentuk_halangan_pintu: CollisionShape2D = null
+var _badan_dikecualikan: Dictionary = {}
+## Masa terakhir mesej "Only one ship..." dipaparkan (ms), untuk elak spam.
+var _masa_mesej_penuh: int = -100000
+const JARAK_MESEJ_PINTU_PENUH: float = 56.0
+const MESEJ_KILANG_PENUH: String = "Only one ship can be inside the Space Factory."
+## Kapal yang diberi pengecualian kekal melintasi pintu sehingga pusatnya
+## keluar dari kotak dewan yang dikembangkan sebanyak ini (px).
+const JARAK_KELUAR_PINTU: float = 24.0
 
 func _ready() -> void:
 	add_to_group("SpaceFactory")
@@ -358,6 +371,24 @@ func _bina_rupa() -> void:
 		# Dua keping dinding bawah (indeks 3 dan 4) ialah daun pintu.
 		if i >= 3:
 			_dinding_bawah.append(bentuk)
+
+	# Halangan pintu berasingan (badan fizik sendiri) supaya pengecualian
+	# perlanggaran hanya membuka pintu untuk kapal penghuni dan pemain, bukan
+	# menembusi dinding kilang. Lapisan 2 sama dengan dinding; kapal memakai
+	# mask MASK_GERAK yang termasuk lapisan ini (SP dan MP).
+	_halangan_pintu = StaticBody2D.new()
+	_halangan_pintu.name = "HalanganPintu"
+	_halangan_pintu.collision_layer = 2
+	_halangan_pintu.collision_mask = 0
+	_bentuk_halangan_pintu = CollisionShape2D.new()
+	_bentuk_halangan_pintu.name = "BentukHalanganPintu"
+	var segi_halangan := RectangleShape2D.new()
+	segi_halangan.size = Vector2(LEBAR_PINTU_BESAR + TEBAL_DINDING * 2.0, TEBAL_DINDING + 8.0)
+	_bentuk_halangan_pintu.shape = segi_halangan
+	_bentuk_halangan_pintu.position = Vector2(0.0, separuh - TEBAL_DINDING * 0.5)
+	_bentuk_halangan_pintu.disabled = true
+	_halangan_pintu.add_child(_bentuk_halangan_pintu)
+	add_child(_halangan_pintu)
 
 	# Zon larangan bina dan spawn: SELURUH ruang dalam dewan, termasuk ruang
 	# tempat kapal duduk. Ia Area2D penanda sahaja (layer 6), tiada badan fizik
@@ -462,11 +493,84 @@ func _bina_rupa() -> void:
 # PINTU AUTO: lebar bila kapal dekat
 # ----------------------------------------------------------
 func _physics_process(delta: float) -> void:
+	_kemas_kini_halangan_kapal()
 	_kemas_kini_pintu(delta)
 	_kemas_kini_nyala()
 	_kemas_kini_hologram()
 	if _menu != null and _menu.visible:
 		_segarkan_menu()
+
+## Halangan satu kapal: pintu kilang ditutup secara fizik bila ada kapal di
+## dalam dewan. Kapal di dalam (penghuni) dan pemain diberi pengecualian supaya
+## mereka boleh keluar/masuk; kapal lain berhenti pada pintu dan diberi mesej.
+func _kemas_kini_halangan_kapal() -> void:
+	if _halangan_pintu == null or _bentuk_halangan_pintu == null:
+		return
+	var separuh: float = SAIZ_DEWAN * 0.5
+	var tengah: Vector2 = to_global(Vector2.ZERO)
+	var kotak_dewan := Rect2(tengah - Vector2(separuh, separuh), Vector2(SAIZ_DEWAN, SAIZ_DEWAN))
+	var kotak_keluar := kotak_dewan.grow(JARAK_KELUAR_PINTU)
+	var dalam: Array = []
+	var semua: Array = []
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		if (kapal as Node).is_queued_for_deletion():
+			continue
+		semua.append(kapal)
+		if kotak_dewan.has_point((kapal as Node2D).global_position):
+			dalam.append(kapal)
+	var diduduki: bool = not dalam.is_empty()
+	_bentuk_halangan_pintu.set_deferred("disabled", not diduduki)
+
+	# Senarai badan yang perlu dikecualikan daripada halangan pintu.
+	var perlu: Dictionary = {}
+	for pemain in get_tree().get_nodes_in_group("Player"):
+		if is_instance_valid(pemain) and pemain is PhysicsBody2D:
+			perlu[pemain.get_instance_id()] = pemain
+	for kapal in dalam:
+		perlu[(kapal as Node).get_instance_id()] = kapal
+	# Kekalkan pengecualian kapal yang sedang keluar sehingga ia benar-benar
+	# melepasi pintu, supaya tidak tersangkut pada badan halangan.
+	for id in _badan_dikecualikan.keys():
+		var badan = _badan_dikecualikan[id]
+		if not is_instance_valid(badan) or not (badan is PhysicsBody2D):
+			continue
+		if badan is Node2D and kotak_keluar.has_point((badan as Node2D).global_position):
+			if (badan as Node).is_in_group("Spaceship"):
+				perlu[id] = badan
+	for id in _badan_dikecualikan.keys():
+		if perlu.has(id):
+			continue
+		var lama = _badan_dikecualikan[id]
+		if is_instance_valid(lama) and lama is PhysicsBody2D:
+			_halangan_pintu.remove_collision_exception_with(lama)
+			(lama as PhysicsBody2D).remove_collision_exception_with(_halangan_pintu)
+		_badan_dikecualikan.erase(id)
+	for id in perlu.keys():
+		if _badan_dikecualikan.has(id):
+			continue
+		var badan: PhysicsBody2D = perlu[id]
+		_halangan_pintu.add_collision_exception_with(badan)
+		badan.add_collision_exception_with(_halangan_pintu)
+		_badan_dikecualikan[id] = badan
+
+	if not diduduki:
+		return
+	var pusat_pintu: Vector2 = to_global(Vector2(0.0, separuh - TEBAL_DINDING * 0.5))
+	for kapal in semua:
+		if dalam.has(kapal):
+			continue
+		if (kapal as Node2D).global_position.distance_to(pusat_pintu) <= JARAK_MESEJ_PINTU_PENUH:
+			_beritahu_kilang_penuh()
+			break
+
+func _beritahu_kilang_penuh() -> void:
+	var kini: int = Time.get_ticks_msec()
+	if kini - _masa_mesej_penuh < 2000:
+		return
+	_masa_mesej_penuh = kini
+	_mesej(MESEJ_KILANG_PENUH)
 
 ## Petunjuk "Tap to build" hanya kelihatan bila hologram aktif dan pemain
 ## dalam JARAK_HOLOGRAM dari pusat hologram.
@@ -899,55 +1003,40 @@ func _bina_kad_upgrade(susun: VBoxContainer) -> void:
 	_nama_kepala_upgrade = nama_kepala
 
 	_kad_upgrade_senarai.clear()
-	for i in UPGRADE.size():
-		var up: Dictionary = UPGRADE[i]
-		var nama_nod: String = "KadUpgrade" if i == 0 else "KadUpgrade%d" % (i + 1)
-		var kad: Dictionary = _bina_kad_kos(bekas, nama_nod)
-		kad["id"] = str(up["id"])
-		var panel: PanelContainer = kad.get("panel")
-		if panel != null:
-			panel.mouse_filter = Control.MOUSE_FILTER_STOP
-			panel.gui_input.connect(_on_kad_upgrade_input.bind(i))
-		# Label level (Lv X/10) diletak di lajur kanan kos, bawah baris bahan
-		# ketiga, supaya tinggi kad 68 px dan susunan bahan tidak berubah.
-		var lajur: Array = kad.get("lajur", [])
-		if lajur.size() > 1:
-			var label_level := Label.new()
-			label_level.name = "LabelLevel"
-			label_level.text = "Lv 0/%d" % UpgradeLombong.level_maks(str(up["id"]))
-			label_level.add_theme_font_size_override("font_size", 8)
-			label_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			label_level.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			(lajur[1] as VBoxContainer).add_child(label_level)
-			kad["level"] = label_level
-		_kad_upgrade_senarai.append(kad)
-		if i == 0:
-			_kad_upgrade = kad
-
-	# Kad upgrade Small Spaceship: 4 cabang, 5 level, satu halaman. Guna
-	# bekas dan gaya kad yang sama dengan kad Mining Ship.
 	_kad_upgrade_kecil_senarai.clear()
-	for i in UpgradeKapalKecil.ID.size():
-		var id_k: String = UpgradeKapalKecil.ID[i]
-		var kad_k: Dictionary = _bina_kad_kos(bekas, "KadUpgradeKecil%d" % (i + 1))
-		kad_k["id"] = id_k
-		var panel_k: PanelContainer = kad_k.get("panel")
-		if panel_k != null:
-			panel_k.mouse_filter = Control.MOUSE_FILTER_STOP
-			panel_k.gui_input.connect(_on_kad_upgrade_kecil_input.bind(i))
-		var lajur_k: Array = kad_k.get("lajur", [])
-		if lajur_k.size() > 1:
-			var label_level_k := Label.new()
-			label_level_k.name = "LabelLevel"
-			label_level_k.text = "Lv 0/%d" % UpgradeKapalKecil.level_maks(id_k)
-			label_level_k.add_theme_font_size_override("font_size", 8)
-			label_level_k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			label_level_k.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			(lajur_k[1] as VBoxContainer).add_child(label_level_k)
-			kad_k["level"] = label_level_k
-		_kad_upgrade_kecil_senarai.append(kad_k)
-		if i == 0:
-			_kad_upgrade_kecil = kad_k
+	# Kad upgrade dibina dengan satu gelung untuk kedua-dua mod. Perbezaan
+	# hanya set id kad (Mining Ship 5 kad; Small Ship 4 kad) dan had level.
+	for mod in ["lombong", "kecil"]:
+		var senarai: Array = _senarai_kad_upgrade(str(mod))
+		for i in _bil_upgrade(str(mod)):
+			var id_up: String = _id_upgrade(str(mod), i)
+			var nama_nod: String
+			if str(mod) == "kecil":
+				nama_nod = "KadUpgradeKecil%d" % (i + 1)
+			else:
+				nama_nod = "KadUpgrade" if i == 0 else "KadUpgrade%d" % (i + 1)
+			var kad: Dictionary = _bina_kad_kos(bekas, nama_nod)
+			kad["id"] = id_up
+			var panel: PanelContainer = kad.get("panel")
+			if panel != null:
+				panel.mouse_filter = Control.MOUSE_FILTER_STOP
+				panel.gui_input.connect(_on_kad_upgrade_mod_input.bind(i, str(mod)))
+			var lajur: Array = kad.get("lajur", [])
+			if lajur.size() > 1:
+				var label_level := Label.new()
+				label_level.name = "LabelLevel"
+				label_level.text = "Lv 0/%d" % _level_maks_upgrade(str(mod), id_up)
+				label_level.add_theme_font_size_override("font_size", 8)
+				label_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				label_level.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				(lajur[1] as VBoxContainer).add_child(label_level)
+				kad["level"] = label_level
+			senarai.append(kad)
+			if i == 0:
+				if str(mod) == "kecil":
+					_kad_upgrade_kecil = kad
+				else:
+					_kad_upgrade = kad
 
 
 ## Kawalan halaman < [1/2] > di tengah, diletak dalam baris VBox utama TEPAT
@@ -1032,18 +1121,19 @@ func _ada_popup_upgrade() -> bool:
 func _kemas_halaman_upgrade() -> void:
 	var ada_kapal: bool = _kapal_upgrade != null and _tab_semasa == 2
 	var ada_lombong: bool = ada_kapal and _mod_upgrade == "lombong"
-	var ada_kecil: bool = ada_kapal and _mod_upgrade == "kecil"
 	var popup_terbuka: bool = _ada_popup_upgrade()
-	_halaman_upgrade = clampi(_halaman_upgrade, 0, _jumlah_halaman_upgrade() - 1)
-	for i in _kad_upgrade_senarai.size():
-		var panel: Control = _kad_upgrade_senarai[i].get("panel")
-		if panel != null:
-			panel.visible = ada_lombong and not popup_terbuka \
-				and int(i / KAD_UPGRADE_SEHALAMAN) == _halaman_upgrade
-	for i in _kad_upgrade_kecil_senarai.size():
-		var panel_k: Control = _kad_upgrade_kecil_senarai[i].get("panel")
-		if panel_k != null:
-			panel_k.visible = ada_kecil and not popup_terbuka
+	var jumlah_hal: int = _jumlah_halaman_upgrade() if _mod_upgrade == "lombong" else 1
+	_halaman_upgrade = clampi(_halaman_upgrade, 0, jumlah_hal - 1)
+	for mod in ["lombong", "kecil"]:
+		var aktif: bool = ada_kapal and _mod_upgrade == str(mod)
+		var senarai: Array = _senarai_kad_upgrade(str(mod))
+		for i in senarai.size():
+			var panel: Control = senarai[i].get("panel")
+			if panel == null:
+				continue
+			var halaman_ok: bool = str(mod) == "kecil" \
+				or int(i / KAD_UPGRADE_SEHALAMAN) == _halaman_upgrade
+			panel.visible = aktif and not popup_terbuka and halaman_ok
 	if _bekas_upgrade != null:
 		_bekas_upgrade.visible = ada_kapal
 	if _kepala_upgrade != null:
@@ -1367,53 +1457,32 @@ func _teks_level_upgrade(id: String, levels: Dictionary) -> String:
 		_kesan_upgrade(id, arus + 1, levels)]
 
 
-## Isi popup dengan maklumat upgrade ke-indeks dan bukanya di atas panel.
-func _buka_popup_upgrade(indeks: int) -> void:
-	if _popup_upgrade == null:
-		return
-	var i: int = clampi(indeks, 0, UPGRADE.size() - 1)
-	var up: Dictionary = UPGRADE[i]
-	if _mod_upgrade == "kecil":
-		i = clampi(indeks, 0, UpgradeKapalKecil.ID.size() - 1)
-		var id_k: String = UpgradeKapalKecil.ID[i]
-		up = {
-			"id": id_k,
-			"nama": UpgradeKapalKecil.nama(id_k),
-			"ikon": UpgradeKapalKecil.ikon(id_k),
-			"teks": UpgradeKapalKecil.teks(id_k),
-		}
-	if _popup_tajuk != null:
-		_popup_tajuk.text = str(up["nama"])
-	if _popup_teks != null:
-		_popup_teks.text = str(up["teks"])
-	if _popup_ikon != null:
-		_popup_ikon.texture = _muat_ikon(str(up["ikon"]))
-	if _popup_teks_level != null:
-		if _mod_upgrade == "kecil":
-			_popup_teks_level.text = _teks_level_upgrade_kecil(str(up["id"]))
-		else:
-			_popup_teks_level.text = _teks_level_upgrade(str(up["id"]), _level_semua_kapal(_kapal_upgrade))
-	_popup_upgrade.visible = true
-	_lapis.move_child(_popup_upgrade, -1)
-	_kunci_popup_penerangan()
-	_kemas_halaman_upgrade()
+## Kesan satu upgrade bagi mana-mana mod kapal (bahasa Inggeris).
+func _kesan_upgrade_umum(mod: String, id: String, level: int, levels: Dictionary) -> String:
+	if mod == "kecil":
+		return UpgradeKapalKecil.kesan(id, level)
+	return _kesan_upgrade(id, level, levels)
 
 
-## Teks popup upgrade Small Spaceship: level semasa, kesan seterusnya dan kos.
-func _teks_level_upgrade_kecil(id_up: String) -> String:
-	var arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
-	var maks: int = UpgradeKapalKecil.level_maks(id_up)
+## Teks popup: level semasa, kesan level seterusnya dan kos bahan. Satu aliran
+## yang sama untuk Mining Ship dan Small Ship; hanya data mod berbeza.
+func _teks_level_upgrade_umum(mod: String, id: String, levels: Dictionary) -> String:
+	var arus: int = int(levels.get(id, 0))
+	var maks: int = _level_maks_upgrade(mod, id)
 	var baris: Array[String] = []
 	if arus >= maks:
-		baris.append("Current (Lv %d/%d): %s." % [arus, maks, UpgradeKapalKecil.kesan(id_up, arus)])
+		baris.append("Current (Lv %d/%d): %s." % [arus, maks,
+			_kesan_upgrade_umum(mod, id, arus, levels)])
 		baris.append("Next: maximum level reached.")
 		return "\n".join(baris)
-	if arus <= 0:
-		baris.append("Current (Lv 0/%d): %s (base)." % [maks, UpgradeKapalKecil.kesan(id_up, 0)])
-	else:
-		baris.append("Current (Lv %d/%d): %s." % [arus, maks, UpgradeKapalKecil.kesan(id_up, arus)])
-	baris.append("Next (Lv %d/%d): %s." % [arus + 1, maks, UpgradeKapalKecil.kesan(id_up, arus + 1)])
-	var kos: Array = UpgradeKapalKecil.kos_untuk_naik(id_up, arus)
+	baris.append("Current (Lv %d/%d): %s." % [arus, maks,
+		_kesan_upgrade_umum(mod, id, arus, levels)])
+	baris.append("Next (Lv %d/%d): %s." % [arus + 1, maks,
+		_kesan_upgrade_umum(mod, id, arus + 1, levels)])
+	# Popup Mining Ship tidak memaparkan senarai bahan (kekal susun atur asal).
+	if mod != "kecil":
+		return "\n".join(baris)
+	var kos: Array = _kos_untuk_naik_upgrade(mod, id, arus)
 	if not kos.is_empty():
 		baris.append("Materials needed:")
 		for data in kos:
@@ -1424,50 +1493,64 @@ func _teks_level_upgrade_kecil(id_up: String) -> String:
 	return "\n".join(baris)
 
 
-## Tekan kad upgrade Small Spaceship: tap pertama pilih, tap kedua buka popup.
+## Isi popup dengan maklumat upgrade ke-indeks dan bukanya di atas panel.
+func _buka_popup_upgrade(indeks: int) -> void:
+	if _popup_upgrade == null:
+		return
+	var mod: String = _mod_upgrade if _mod_upgrade == "kecil" else "lombong"
+	var i: int = clampi(indeks, 0, _bil_upgrade(mod) - 1)
+	var id: String = _id_upgrade(mod, i)
+	var up: Dictionary = _data_upgrade(mod, id)
+	if _popup_tajuk != null:
+		_popup_tajuk.text = str(up.get("nama", ""))
+	if _popup_teks != null:
+		_popup_teks.text = str(up.get("teks", ""))
+	if _popup_ikon != null:
+		_popup_ikon.texture = _muat_ikon(str(up.get("ikon", "")))
+	if _popup_teks_level != null:
+		_popup_teks_level.text = _teks_level_upgrade_umum(mod, id,
+			_level_semua_upgrade(mod, _kapal_upgrade))
+	_popup_upgrade.visible = true
+	_lapis.move_child(_popup_upgrade, -1)
+	_kunci_popup_penerangan()
+	_kemas_halaman_upgrade()
+
+
+## Teks popup upgrade Small Spaceship (keserasian ujian/API).
+func _teks_level_upgrade_kecil(id_up: String) -> String:
+	return _teks_level_upgrade_umum("kecil", id_up,
+		_level_semua_upgrade("kecil", _kapal_upgrade))
+
+
+## Tekan kad upgrade: tap pertama pilih, tap kedua buka popup penerangan.
+## Satu aliran untuk semua mod kapal; kad yang diklik menentukan modnya.
 func _on_kad_upgrade_kecil_input(event: InputEvent, indeks: int) -> void:
-	var klik := event as InputEventMouseButton
-	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
-		return
-	if _tab_semasa != 2 or _menu == null or not _menu.visible:
-		return
-	if _mod_upgrade != "kecil":
-		return
-	if _popup_upgrade == null or _popup_upgrade.visible:
-		return
-	if _popup_pengesahan != null and _popup_pengesahan.visible:
-		return
-	indeks = clampi(indeks, 0, UpgradeKapalKecil.ID.size() - 1)
-	if not _kad_upgrade_terpilih or _indeks_upgrade != indeks:
-		_indeks_upgrade = indeks
-		_kad_upgrade_terpilih = true
-		_segarkan_menu()
-		Sfx.mainkan("klik", -7.0)
-		return
-	_buka_popup_upgrade(indeks)
-	Sfx.mainkan("klik", -7.0)
+	_on_kad_upgrade_mod_input(event, indeks, "kecil")
 
 
-## Tekan kad Upgrade: pilih upgrade itu dan buka popup penerangannya.
 func _on_kad_upgrade_input(event: InputEvent, indeks: int) -> void:
+	_on_kad_upgrade_mod_input(event, indeks, "lombong")
+
+
+func _on_kad_upgrade_mod_input(event: InputEvent, indeks: int, mod: String) -> void:
 	var klik := event as InputEventMouseButton
 	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
 		return
 	if _tab_semasa != 2 or _menu == null or not _menu.visible:
 		return
+	if _mod_upgrade != mod:
+		return
 	if _popup_upgrade == null or _popup_upgrade.visible:
 		return
 	if _popup_pengesahan != null and _popup_pengesahan.visible:
 		return
-	indeks = clampi(indeks, 0, UPGRADE.size() - 1)
-	# Tap pertama: pilih kad sahaja (tanda highlight), tanpa popup.
+	indeks = clampi(indeks, 0, _bil_upgrade(mod) - 1)
 	if not _kad_upgrade_terpilih or _indeks_upgrade != indeks:
 		_indeks_upgrade = indeks
 		_kad_upgrade_terpilih = true
 		_segarkan_menu()
 		Sfx.mainkan("klik", -7.0)
 		return
-	# Tap kedua pada kad yang sama: buka popup penerangan.
 	_buka_popup_upgrade(indeks)
 	Sfx.mainkan("klik", -7.0)
 
@@ -1496,44 +1579,23 @@ func _tutup_popup_upgrade() -> void:
 func _minta_pengesahan_upgrade() -> void:
 	if _tab_semasa != 2 or _membina or _hologram_aktif:
 		return
-	_kapal_kecil_upgrade = _kapal_kecil_pemain_dalam_kilang()
-	if _kapal_kecil_upgrade != null and _kapal_kecil_upgrade.has_method("naik_level_upgrade"):
-		_kapal_upgrade = _kapal_kecil_upgrade
-		_mod_upgrade = "kecil"
-		var id_k: String = UpgradeKapalKecil.ID[clampi(_indeks_upgrade, 0, UpgradeKapalKecil.ID.size() - 1)]
-		var level_k: int = _level_kapal_upgrade(_kapal_upgrade, id_k)
-		if level_k >= UpgradeKapalKecil.level_maks(id_k):
-			_segarkan_menu()
-			return
-		var kos_k: Array = UpgradeKapalKecil.kos_untuk_naik(id_k, level_k)
-		if kos_k.is_empty() or not BahanBinaan.cukup_bahan(self, kos_k):
-			_segarkan_menu()
-			return
-		_buka_popup_pengesahan_upgrade({"id": id_k, "nama": UpgradeKapalKecil.nama(id_k)},
-			level_k, kos_k)
-		Sfx.mainkan("klik", -7.0)
-		return
-	_kapal_upgrade = _kapal_tunggal_dalam_kilang()
-	if _kapal_upgrade == null or not is_instance_valid(_kapal_upgrade):
+	var pilih: Dictionary = _kapal_upgrade_semasa()
+	if pilih.is_empty():
 		_segarkan_menu()
 		return
-	if not _kapal_upgrade.has_method("jenis_kapal") \
-			or str(_kapal_upgrade.call("jenis_kapal")) != "kapal_lombong" \
-			or not _kapal_upgrade.has_method("naik_level_upgrade"):
-		_kapal_upgrade = null
-		_segarkan_menu()
-		return
-	var up: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
-	var id_up: String = str(up["id"])
+	_mod_upgrade = str(pilih.get("mod", ""))
+	_kapal_upgrade = pilih.get("kapal", null) as Node2D
+	_kapal_kecil_upgrade = _kapal_upgrade if _mod_upgrade == "kecil" else null
+	var id_up: String = _id_upgrade(_mod_upgrade, _indeks_upgrade)
 	var level_arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
-	if level_arus >= UpgradeLombong.level_maks(id_up):
+	if level_arus >= _level_maks_upgrade(_mod_upgrade, id_up):
 		_segarkan_menu()
 		return
-	var kos: Array = UpgradeLombong.kos_untuk_naik(id_up, level_arus)
+	var kos: Array = _kos_untuk_naik_upgrade(_mod_upgrade, id_up, level_arus)
 	if kos.is_empty() or not BahanBinaan.cukup_bahan(self, kos):
 		_segarkan_menu()
 		return
-	_buka_popup_pengesahan_upgrade(up, level_arus, kos)
+	_buka_popup_pengesahan_upgrade(_data_upgrade(_mod_upgrade, id_up), level_arus, kos)
 	Sfx.mainkan("klik", -7.0)
 
 
@@ -1544,8 +1606,7 @@ func _buka_popup_pengesahan_upgrade(up: Dictionary, level_arus: int, kos: Array)
 	if _pengesahan_tajuk != null:
 		_pengesahan_tajuk.text = str(up["nama"])
 	if _pengesahan_level != null:
-		var maks_up: int = UpgradeKapalKecil.level_maks(str(up["id"])) \
-			if _mod_upgrade == "kecil" else UpgradeLombong.level_maks(str(up["id"]))
+		var maks_up: int = _level_maks_upgrade(_mod_upgrade, str(up["id"]))
 		_pengesahan_level.text = "Lv %d/%d \u2192 Lv %d/%d" % [level_arus,
 			maks_up, level_arus + 1, maks_up]
 	if _pengesahan_kos != null:
@@ -1757,46 +1818,104 @@ func _kapal_tunggal_dalam_kilang() -> Node2D:
 	return calon
 
 
-## Small Spaceship milik pemain yang membuka panel, di dalam kilang. Jika ada
-## lebih daripada satu kapal, pilih kapal kecil sendiri (pemilik sama dalam
-## MP; dalam SP semua kapal tempatan dianggap milik pemain). Pulangkan null
-## bila tiada kapal kecil milik pemain di dalam kilang.
+## Small Spaceship milik pemain yang membuka panel, di dalam kilang. Kilang
+## hanya mengenal SATU kapal: bila ada lebih daripada satu kapal (jenis apa
+## pun), pulangkan null dan jangan teka kapal mana satu. Pemilik disemak dalam
+## MP (email sama); dalam SP semua kapal tempatan dianggap milik pemain.
 func _kapal_kecil_pemain_dalam_kilang() -> Node2D:
-	var separuh: float = SAIZ_DEWAN * 0.5
-	var tengah: Vector2 = to_global(Vector2.ZERO)
-	var kotak := Rect2(tengah - Vector2(separuh, separuh), Vector2(SAIZ_DEWAN, SAIZ_DEWAN))
+	var tunggal: Node2D = _kapal_tunggal_dalam_kilang()
+	if tunggal == null:
+		return null
+	if not tunggal.has_method("jenis_kapal") \
+			or str(tunggal.call("jenis_kapal")) != "kapal_kecil":
+		return null
 	var surel: String = ""
 	if NetworkManager.aktif or NetworkManager.mod_server:
 		surel = str(NetworkManager.user_id)
-	var pos_pemain: Vector2 = Vector2.ZERO
-	var ada_pemain: bool = false
-	for p in get_tree().get_nodes_in_group("Player"):
-		if p is Node2D and is_instance_valid(p):
-			pos_pemain = (p as Node2D).global_position
-			ada_pemain = true
-			if bool(p.get_meta("local", false)):
-				break
-	var terbaik: Node2D = null
-	var jarak_terbaik: float = INF
-	for kapal in get_tree().get_nodes_in_group("Spaceship"):
-		if not is_instance_valid(kapal) or not (kapal is Node2D):
-			continue
-		if (kapal as Node).is_queued_for_deletion():
-			continue
-		if not kotak.has_point((kapal as Node2D).global_position):
-			continue
-		if not kapal.has_method("jenis_kapal") \
-				or str(kapal.call("jenis_kapal")) != "kapal_kecil":
-			continue
-		if surel != "" and kapal.has_method("pemilik_kapal"):
-			var pemilik: String = str(kapal.call("pemilik_kapal"))
-			if pemilik != "" and pemilik != surel:
-				continue
-		var jarak: float = (kapal as Node2D).global_position.distance_to(pos_pemain) if ada_pemain else 0.0
-		if jarak < jarak_terbaik:
-			jarak_terbaik = jarak
-			terbaik = kapal as Node2D
-	return terbaik
+	if surel != "" and tunggal.has_method("pemilik_kapal"):
+		var pemilik: String = str(tunggal.call("pemilik_kapal"))
+		if pemilik != "" and pemilik != surel:
+			return null
+	return tunggal
+
+
+## Kapal tunggal dalam kilang dan mod upgrade yang sepadan. Pulangkan kamus
+## kosong bila tiada kapal, lebih daripada satu kapal, atau kapal bukan jenis
+## yang boleh di-upgrade. Semua aliran upgrade menggunakan fungsi ini.
+func _kapal_upgrade_semasa() -> Dictionary:
+	var kapal: Node2D = _kapal_tunggal_dalam_kilang()
+	if kapal == null or not is_instance_valid(kapal):
+		return {}
+	if not kapal.has_method("jenis_kapal") or not kapal.has_method("naik_level_upgrade"):
+		return {}
+	var jenis: String = str(kapal.call("jenis_kapal"))
+	if jenis == "kapal_lombong":
+		return {"mod": "lombong", "kapal": kapal}
+	if jenis == "kapal_kecil":
+		if _kapal_kecil_pemain_dalam_kilang() != kapal:
+			return {}
+		return {"mod": "kecil", "kapal": kapal}
+	return {}
+
+
+## Bilangan kad upgrade bagi satu mod kapal.
+func _bil_upgrade(mod: String) -> int:
+	if mod == "kecil":
+		return UpgradeKapalKecil.ID.size()
+	return UPGRADE.size()
+
+
+## Id upgrade pada indeks tertentu bagi mod kapal.
+func _id_upgrade(mod: String, indeks: int) -> String:
+	if mod == "kecil":
+		return UpgradeKapalKecil.ID[clampi(indeks, 0, UpgradeKapalKecil.ID.size() - 1)]
+	return str(UPGRADE[clampi(indeks, 0, UPGRADE.size() - 1)]["id"])
+
+
+## Data paparan upgrade (id, nama, ikon, teks) bagi mod kapal.
+func _data_upgrade(mod: String, id: String) -> Dictionary:
+	if mod == "kecil":
+		return {
+			"id": id,
+			"nama": UpgradeKapalKecil.nama(id),
+			"ikon": UpgradeKapalKecil.ikon(id),
+			"teks": UpgradeKapalKecil.teks(id),
+		}
+	for up in UPGRADE:
+		if str(up["id"]) == id:
+			return up
+	return {}
+
+
+func _level_maks_upgrade(mod: String, id: String) -> int:
+	if mod == "kecil":
+		return UpgradeKapalKecil.level_maks(id)
+	return UpgradeLombong.level_maks(id)
+
+
+func _kos_untuk_naik_upgrade(mod: String, id: String, level_semasa: int) -> Array:
+	if mod == "kecil":
+		return UpgradeKapalKecil.kos_untuk_naik(id, level_semasa)
+	return UpgradeLombong.kos_untuk_naik(id, level_semasa)
+
+
+func _senarai_kad_upgrade(mod: String) -> Array:
+	if mod == "kecil":
+		return _kad_upgrade_kecil_senarai
+	return _kad_upgrade_senarai
+
+
+func _label_kapal_upgrade(mod: String) -> String:
+	return "Small Ship" if mod == "kecil" else "Mining Ship"
+
+
+## Semua level upgrade bagi mod kapal sebagai kamus {id: level}.
+func _level_semua_upgrade(mod: String, kapal: Node) -> Dictionary:
+	var hasil: Dictionary = {}
+	var senarai_id: Array = UpgradeKapalKecil.ID if mod == "kecil" else UpgradeLombong.ID
+	for id in senarai_id:
+		hasil[str(id)] = _level_kapal_upgrade(kapal, str(id))
+	return hasil
 
 
 ## Indeks blueprint bagi kapal ini (0 = Small Spaceship, 1 = Mining Ship).
@@ -2090,18 +2209,12 @@ func _segarkan_menu() -> void:
 				status_r.tooltip_text = "Need " + ", ".join(kurang_repair)
 				status_r.add_theme_color_override("font_color", WARNA_KURANG)
 
-	# Kad Upgrade: pilih mod ikut kapal di dalam kilang. Small Spaceship milik
-	# pemain diutamakan (4 kad, 5 level); Mining Ship kekal 5 kad / 10 level.
-	_kapal_kecil_upgrade = _kapal_kecil_pemain_dalam_kilang()
-	var mod_baharu: String = ""
-	var kapal_baharu: Node2D = null
-	if _kapal_kecil_upgrade != null and _kapal_kecil_upgrade.has_method("naik_level_upgrade"):
-		mod_baharu = "kecil"
-		kapal_baharu = _kapal_kecil_upgrade
-	elif _kapal_repair != null and _kapal_repair.has_method("jenis_kapal") \
-			and str(_kapal_repair.call("jenis_kapal")) == "kapal_lombong":
-		mod_baharu = "lombong"
-		kapal_baharu = _kapal_repair
+	# Kad Upgrade: satu aliran untuk semua mod. Mod dipilih daripada kapal
+	# tunggal dalam kilang; lebih daripada satu kapal bermakna tiada kad.
+	var pilih_up: Dictionary = _kapal_upgrade_semasa()
+	var mod_baharu: String = str(pilih_up.get("mod", ""))
+	var kapal_baharu: Node2D = pilih_up.get("kapal", null) as Node2D
+	_kapal_kecil_upgrade = kapal_baharu if mod_baharu == "kecil" else null
 	if mod_baharu != _mod_upgrade:
 		_mod_upgrade = mod_baharu
 		_kad_upgrade_terpilih = false
@@ -2111,102 +2224,37 @@ func _segarkan_menu() -> void:
 	var kurang_upgrade: Array[String] = []
 	var level_pilih: int = 0
 	var up_pilih: Dictionary = {}
-	if _mod_upgrade == "kecil" and _kapal_upgrade != null:
-		_indeks_upgrade = clampi(_indeks_upgrade, 0, UpgradeKapalKecil.ID.size() - 1)
-		var id_pilih_k: String = UpgradeKapalKecil.ID[_indeks_upgrade]
-		up_pilih = {"id": id_pilih_k, "nama": UpgradeKapalKecil.nama(id_pilih_k)}
+	if mod_baharu != "" and kapal_baharu != null:
+		_indeks_upgrade = clampi(_indeks_upgrade, 0, _bil_upgrade(mod_baharu) - 1)
+		var id_pilih: String = _id_upgrade(mod_baharu, _indeks_upgrade)
+		up_pilih = _data_upgrade(mod_baharu, id_pilih)
 		if _ikon_kepala_upgrade != null:
-			_ikon_kepala_upgrade.texture = _muat_ikon(str(BLUEPRINT[0]["tekstur"]))
+			var tekstur_kepala: String = str(BLUEPRINT[0]["tekstur"]) if mod_baharu == "kecil" \
+				else "res://scene/level_3/build_system/Spaceship/mining_ship.png"
+			_ikon_kepala_upgrade.texture = _muat_ikon(tekstur_kepala)
 		if _nama_kepala_upgrade != null:
-			_nama_kepala_upgrade.text = "Small Spaceship"
-		for i in _kad_upgrade_kecil_senarai.size():
-			var kad_k: Dictionary = _kad_upgrade_kecil_senarai[i]
-			var id_k: String = UpgradeKapalKecil.ID[i]
-			var maks_k: int = UpgradeKapalKecil.level_maks(id_k)
-			var level_k: int = _level_kapal_upgrade(_kapal_upgrade, id_k)
-			var ikon_k: TextureRect = kad_k.get("ikon")
-			if ikon_k != null:
-				ikon_k.texture = _muat_ikon(UpgradeKapalKecil.ikon(id_k))
-			var nama_k: Label = kad_k.get("nama")
-			if nama_k != null:
-				nama_k.text = UpgradeKapalKecil.nama(id_k)
-				nama_k.add_theme_color_override("font_color",
-					Color(1.0, 1.0, 1.0, 1.0) if (_kad_upgrade_terpilih and i == _indeks_upgrade) else Color(1.0, 1.0, 1.0, 0.55))
-			var label_level_k: Label = kad_k.get("level")
-			if label_level_k != null:
-				label_level_k.text = "Lv %d/%d" % [level_k, maks_k]
-			var kos_naik_k: Array = UpgradeKapalKecil.kos_untuk_naik(id_k, level_k)
-			var peta_k: Dictionary = {}
-			for data_k in kos_naik_k:
-				peta_k[str(data_k["id"])] = int(data_k["diperlukan"])
-			var kurang_kad_k: Array[String] = []
-			for baris in kad_k["bahan"]:
-				var row_k: Control = baris.get("baris")
-				var perlu_k: int = int(peta_k.get(str(baris["id"]), 0))
-				if row_k != null:
-					row_k.visible = perlu_k > 0
-				if perlu_k <= 0:
-					continue
-				var ada_k: int = BahanBinaan.bilangan_tersedia(self, str(baris["id"]))
-				var lbl_k: Label = baris["label"]
-				if lbl_k != null:
-					lbl_k.text = "%s %d/%d" % [str(baris["nama"]), ada_k, perlu_k]
-					lbl_k.add_theme_color_override("font_color", WARNA_CUKUP if ada_k >= perlu_k else WARNA_KURANG)
-				if ada_k < perlu_k:
-					kurang_kad_k.append("%d %s" % [perlu_k - ada_k, str(baris["nama"])])
-			var status_k: Label = kad_k.get("status")
-			if status_k != null:
-				if level_k >= maks_k:
-					status_k.text = "Max Level"
-					status_k.tooltip_text = "%s is at maximum level." % UpgradeKapalKecil.nama(id_k)
-					status_k.add_theme_color_override("font_color", WARNA_MAKLUMAT)
-				elif not kurang_kad_k.is_empty():
-					if level_k > 0:
-						status_k.text = "Upgraded"
-						status_k.tooltip_text = "Need %s for the next level." % ", ".join(kurang_kad_k)
-						status_k.add_theme_color_override("font_color", WARNA_CUKUP)
-					else:
-						status_k.text = "Not enough materials"
-						status_k.tooltip_text = "Need " + ", ".join(kurang_kad_k)
-						status_k.add_theme_color_override("font_color", WARNA_KURANG)
-				else:
-					status_k.text = "Ready"
-					status_k.tooltip_text = "Tap Upgrade to reach Lv %d." % mini(level_k + 1, maks_k)
-					status_k.add_theme_color_override("font_color", WARNA_CUKUP)
-			if i == _indeks_upgrade:
-				kurang_upgrade = kurang_kad_k
-				level_pilih = level_k
-		for kad_u in _kad_upgrade_senarai:
-			var panel_u: PanelContainer = kad_u.get("panel")
-			if panel_u != null:
-				panel_u.visible = false
-	elif _mod_upgrade == "lombong" and _kapal_upgrade != null:
-		_indeks_upgrade = clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)
-		up_pilih = UPGRADE[_indeks_upgrade]
-		if _ikon_kepala_upgrade != null:
-			_ikon_kepala_upgrade.texture = _muat_ikon("res://scene/level_3/build_system/Spaceship/mining_ship.png")
-		if _nama_kepala_upgrade != null:
-			_nama_kepala_upgrade.text = "Mining Ship"
-		var levels: Dictionary = _level_semua_kapal(_kapal_upgrade)
-		for i in _kad_upgrade_senarai.size():
-			var kad_u: Dictionary = _kad_upgrade_senarai[i]
-			var up: Dictionary = UPGRADE[i]
-			var id_up: String = str(up["id"])
-			var maks_up: int = UpgradeLombong.level_maks(id_up)
+			_nama_kepala_upgrade.text = "Small Spaceship" if mod_baharu == "kecil" else "Mining Ship"
+		var levels: Dictionary = _level_semua_upgrade(mod_baharu, kapal_baharu)
+		var senarai: Array = _senarai_kad_upgrade(mod_baharu)
+		for i in senarai.size():
+			var kad_u: Dictionary = senarai[i]
+			var id_up: String = _id_upgrade(mod_baharu, i)
+			var data_up: Dictionary = _data_upgrade(mod_baharu, id_up)
+			var maks_up: int = _level_maks_upgrade(mod_baharu, id_up)
 			var level: int = int(levels.get(id_up, 0))
 			var ikon_u: TextureRect = kad_u.get("ikon")
 			if ikon_u != null:
-				var laluan_ikon: String = str(up.get("ikon_kad", up["ikon"]))
+				var laluan_ikon: String = str(data_up.get("ikon_kad", data_up.get("ikon", "")))
 				ikon_u.texture = _muat_ikon(laluan_ikon)
 			var nama_u: Label = kad_u.get("nama")
 			if nama_u != null:
-				nama_u.text = str(up["nama"])
+				nama_u.text = str(data_up.get("nama", id_up))
 				nama_u.add_theme_color_override("font_color",
 					Color(1.0, 1.0, 1.0, 1.0) if (_kad_upgrade_terpilih and i == _indeks_upgrade) else Color(1.0, 1.0, 1.0, 0.55))
 			var label_level: Label = kad_u.get("level")
 			if label_level != null:
 				label_level.text = "Lv %d/%d" % [level, maks_up]
-			var kos_naik: Array = UpgradeLombong.kos_untuk_naik(id_up, level)
+			var kos_naik: Array = _kos_untuk_naik_upgrade(mod_baharu, id_up, level)
 			var peta_u: Dictionary = {}
 			for data_u in kos_naik:
 				peta_u[str(data_u["id"])] = int(data_u["diperlukan"])
@@ -2229,7 +2277,7 @@ func _segarkan_menu() -> void:
 			if status_u != null:
 				if level >= maks_up:
 					status_u.text = "Max Level"
-					status_u.tooltip_text = "%s is at maximum level." % str(up["nama"])
+					status_u.tooltip_text = "%s is at maximum level." % str(data_up.get("nama", id_up))
 					status_u.add_theme_color_override("font_color", WARNA_MAKLUMAT)
 				elif not kurang_kad.is_empty():
 					if level > 0:
@@ -2247,20 +2295,20 @@ func _segarkan_menu() -> void:
 			if i == _indeks_upgrade:
 				kurang_upgrade = kurang_kad
 				level_pilih = level
-		for kad_k in _kad_upgrade_kecil_senarai:
-			var panel_k: PanelContainer = kad_k.get("panel")
-			if panel_k != null:
-				panel_k.visible = false
+		for mod_lain in ["lombong", "kecil"]:
+			if str(mod_lain) == mod_baharu:
+				continue
+			for kad_l in _senarai_kad_upgrade(str(mod_lain)):
+				var panel_l: PanelContainer = kad_l.get("panel")
+				if panel_l != null:
+					panel_l.visible = false
 	else:
-		up_pilih = UPGRADE[0]
-		for kad_u in _kad_upgrade_senarai:
-			var panel_u: PanelContainer = kad_u.get("panel")
-			if panel_u != null:
-				panel_u.visible = false
-		for kad_k in _kad_upgrade_kecil_senarai:
-			var panel_k: PanelContainer = kad_k.get("panel")
-			if panel_k != null:
-				panel_k.visible = false
+		up_pilih = _data_upgrade("lombong", _id_upgrade("lombong", 0))
+		for mod_lain in ["lombong", "kecil"]:
+			for kad_l in _senarai_kad_upgrade(str(mod_lain)):
+				var panel_l: PanelContainer = kad_l.get("panel")
+				if panel_l != null:
+					panel_l.visible = false
 	_kemas_halaman_upgrade()
 
 	if _tab_semasa == 1:
@@ -2291,7 +2339,7 @@ func _segarkan_menu() -> void:
 		_butang_craft.disabled = not boleh_u
 		_butang_craft.text = "Upgrade"
 		if _kapal_upgrade == null:
-			_butang_craft.tooltip_text = "Place a ship inside the factory."
+			_butang_craft.tooltip_text = "Place exactly one ship inside the factory."
 		elif level_pilih >= maks_pilih:
 			_butang_craft.tooltip_text = "%s is at maximum level." % str(up_pilih["nama"])
 		elif not kurang_upgrade.is_empty():
@@ -2355,39 +2403,35 @@ func _kapal_sudah_upgrade(kapal: Node, id: String) -> bool:
 	return bool(kapal.call("sudah_upgrade", id))
 
 
-## Upgrade Mining Ship yang berada di dalam kilang. Tolak bahan untuk level
-## seterusnya upgrade yang dipilih (kad ditekan) dan naikkan level upgrade itu.
+## Upgrade kapal tunggal dalam kilang. Satu aliran untuk Mining Ship dan
+## Small Ship: mod menentukan set upgrade, kos dan kesan. SP tolak bahan dan
+## naik level pada kapal; MP hantar permintaan ke server untuk pengesahan.
 func _on_upgrade() -> void:
 	if _tab_semasa != 2 or _membina or _hologram_aktif:
 		return
-	_kapal_kecil_upgrade = _kapal_kecil_pemain_dalam_kilang()
-	if _kapal_kecil_upgrade != null and _kapal_kecil_upgrade.has_method("naik_level_upgrade"):
-		_on_upgrade_kecil()
+	var pilih: Dictionary = _kapal_upgrade_semasa()
+	if pilih.is_empty():
+		_segarkan_menu()
 		return
-	_kapal_upgrade = _kapal_tunggal_dalam_kilang()
+	_mod_upgrade = str(pilih.get("mod", ""))
+	_kapal_upgrade = pilih.get("kapal", null) as Node2D
+	_kapal_kecil_upgrade = _kapal_upgrade if _mod_upgrade == "kecil" else null
 	if _kapal_upgrade == null or not is_instance_valid(_kapal_upgrade):
 		_segarkan_menu()
 		return
-	if not _kapal_upgrade.has_method("jenis_kapal") \
-			or str(_kapal_upgrade.call("jenis_kapal")) != "kapal_lombong" \
-			or not _kapal_upgrade.has_method("naik_level_upgrade"):
-		_kapal_upgrade = null
-		_segarkan_menu()
-		return
-	var up: Dictionary = UPGRADE[clampi(_indeks_upgrade, 0, UPGRADE.size() - 1)]
-	var id_up: String = str(up["id"])
+	var id_up: String = _id_upgrade(_mod_upgrade, _indeks_upgrade)
 	var level_arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
-	if level_arus >= UpgradeLombong.level_maks(id_up):
+	if level_arus >= _level_maks_upgrade(_mod_upgrade, id_up):
 		_segarkan_menu()
 		return
-	var kos: Array = UpgradeLombong.kos_untuk_naik(id_up, level_arus)
+	var kos: Array = _kos_untuk_naik_upgrade(_mod_upgrade, id_up, level_arus)
 	if kos.is_empty() or not BahanBinaan.cukup_bahan(self, kos):
 		_segarkan_menu()
 		return
 	if NetworkManager.aktif and not NetworkManager.mod_server and _kapal_upgrade.has_meta("id_server"):
 		NetworkManager.send({"type": "kapal_upgrade", "kapal": int(_kapal_upgrade.get_meta("id_server", 0)),
 			"upgrade": id_up})
-		_mesej("Mining Ship upgraded.")
+		_mesej("Upgrading %s..." % _label_kapal_upgrade(_mod_upgrade))
 		_segarkan_menu()
 		return
 	if not BahanBinaan.tolak_bahan(self, kos):
@@ -2395,41 +2439,13 @@ func _on_upgrade() -> void:
 		return
 	_kapal_upgrade.call("naik_level_upgrade", id_up)
 	Sfx.mainkan_di("baiki_siap", _kapal_upgrade.global_position, -4.0)
-	_mesej("Mining Ship upgraded.")
+	_mesej("%s upgraded." % _label_kapal_upgrade(_mod_upgrade))
 	_segarkan_menu()
 
 
-## Upgrade Small Spaceship yang berada di dalam kilang. Logik sama dengan SP:
-## SP tolak bahan dan naik level pada kapal; MP hantar permintaan ke server
-## untuk pengesahan pemilik, jarak, kapal tidak rosak, level max dan bahan.
+## Nama lama untuk keserasian: kini terus guna aliran upgrade yang sama.
 func _on_upgrade_kecil() -> void:
-	_kapal_upgrade = _kapal_kecil_upgrade
-	_mod_upgrade = "kecil"
-	if _kapal_upgrade == null or not is_instance_valid(_kapal_upgrade):
-		_segarkan_menu()
-		return
-	var id_up: String = UpgradeKapalKecil.ID[clampi(_indeks_upgrade, 0, UpgradeKapalKecil.ID.size() - 1)]
-	var level_arus: int = _level_kapal_upgrade(_kapal_upgrade, id_up)
-	if level_arus >= UpgradeKapalKecil.level_maks(id_up):
-		_segarkan_menu()
-		return
-	var kos: Array = UpgradeKapalKecil.kos_untuk_naik(id_up, level_arus)
-	if kos.is_empty() or not BahanBinaan.cukup_bahan(self, kos):
-		_segarkan_menu()
-		return
-	if NetworkManager.aktif and not NetworkManager.mod_server and _kapal_upgrade.has_meta("id_server"):
-		NetworkManager.send({"type": "kapal_upgrade",
-			"kapal": int(_kapal_upgrade.get_meta("id_server", 0)), "upgrade": id_up})
-		_mesej("Upgrading Small Ship...")
-		_segarkan_menu()
-		return
-	if not BahanBinaan.tolak_bahan(self, kos):
-		_segarkan_menu()
-		return
-	_kapal_upgrade.call("naik_level_upgrade", id_up)
-	Sfx.mainkan_di("baiki_siap", _kapal_upgrade.global_position, -4.0)
-	_mesej("Small Ship upgraded.")
-	_segarkan_menu()
+	_on_upgrade()
 
 
 ## Hasil upgrade Small Spaceship daripada server (MP): papar mesej dan

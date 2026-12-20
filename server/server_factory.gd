@@ -257,12 +257,29 @@ func _factory_tolak_kos(email: String, kos: Array) -> bool:
 
 ## Kapal berada di dalam kawasan kilang (kotak dewan 128x128).
 func _kapal_dalam_kilang_server(pos: Vector2) -> bool:
+	var pusat: Vector2 = _factory_pusat_untuk_titik(pos)
+	return is_finite(pusat.x) and is_finite(pusat.y)
+
+## Pusat kilang yang mengandungi titik pos, atau Vector2(INF, INF) bila tiada.
+func _factory_pusat_untuk_titik(pos: Vector2) -> Vector2:
 	for s in _factory:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
-		if Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))).distance_to(pos) <= SAIZ_DEWAN * 0.5:
-			return true
-	return false
+		var pusat := Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0)))
+		if pusat.distance_to(pos) <= SAIZ_DEWAN * 0.5:
+			return pusat
+	return Vector2(INF, INF)
+
+## Bilangan kapal yang sedang berada dalam kilang pada pusat itu (semua jenis).
+func _factory_bil_kapal(pusat: Vector2) -> int:
+	var jumlah: int = 0
+	for kid in _kapal.keys():
+		var kk = _kapal[kid]
+		if typeof(kk) != TYPE_DICTIONARY:
+			continue
+		if Vector2(float(kk.get("x", 0.0)), float(kk.get("y", 0.0))).distance_to(pusat) <= SAIZ_DEWAN * 0.5:
+			jumlah += 1
+	return jumlah
 
 ## Sudah ada kapal di dalam kilang ini? (peraturan singleplayer: satu kapal).
 func _factory_ada_kapal(pos: Vector2) -> bool:

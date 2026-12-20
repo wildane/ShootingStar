@@ -14,10 +14,10 @@ const TENAGA_MAKS_ASAS: float = 100.0
 const HP_MAKS_ASAS: float = 50.0
 const KEROSAKAN_ASAS: float = 1.0
 
-const IKON_TENAGA: String = "res://scene/level_3/build_system/icons/upgrade_efficient_energy.png"
-const IKON_KELAJUAN: String = "res://scene/level_3/build_system/icons/upgrade_power_drill.png"
-const IKON_KEROSAKAN: String = "res://scene/ui/railgun_icon.svg"
-const IKON_HP: String = "res://scene/level_3/build_system/icons/upgrade_reinforced_hull.png"
+const IKON_TENAGA: String = "res://scene/level_3/build_system/icons/upgrade_energy.png"
+const IKON_KELAJUAN: String = "res://scene/level_3/build_system/icons/upgrade_speed.png"
+const IKON_KEROSAKAN: String = "res://scene/level_3/build_system/icons/upgrade_damage.png"
+const IKON_HP: String = "res://scene/level_3/build_system/icons/upgrade_hp.png"
 
 ## Nama, ikon dan penerangan setiap cabang (bahasa Inggeris, sama gaya UI sedia ada).
 const MAKLUMAT: Dictionary = {

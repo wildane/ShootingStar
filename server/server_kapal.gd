@@ -101,6 +101,8 @@ const KOS_KAPAL := {
 }
 
 var _kapal: Dictionary = {}
+## Masa terakhir mesej "Only one ship..." dihantar ke klien (ms).
+var _masa_ralat_kilang: Dictionary = {}
 var _kapal_nod: Dictionary = {}
 var _kapal_id_seterusnya := 1
 var _masa_kapal := 0.0
@@ -898,6 +900,23 @@ func _kapal_pos(id: int, data: Dictionary) -> void:
 	if bool(k.get("rosak", false)) or bool(k.get("scrap", false)):
 		return
 	var pos := Vector2(float(data.get("x", k["x"])), float(data.get("y", k["y"])))
+	# Server juga menghalang kapal kedua masuk kilang: tolak posisi baharu
+	# bila kapal belum di dalam kilang itu dan sudah ada kapal lain di sana.
+	if has_method("_factory_pusat_untuk_titik") and has_method("_factory_bil_kapal"):
+		var pos_lama := Vector2(float(k["x"]), float(k["y"]))
+		var pusat_lama: Vector2 = call("_factory_pusat_untuk_titik", pos_lama)
+		var pusat_baru: Vector2 = call("_factory_pusat_untuk_titik", pos)
+		if is_finite(pusat_baru.x) and is_finite(pusat_baru.y):
+			var masuk_kilang: bool = not is_finite(pusat_lama.x) \
+				or not is_finite(pusat_lama.y) \
+				or pusat_lama.distance_to(pusat_baru) > 0.01
+			if masuk_kilang and int(call("_factory_bil_kapal", pusat_baru)) >= 1:
+				var kini: int = Time.get_ticks_msec()
+				if kini - int(_masa_ralat_kilang.get(kid, -100000)) >= 1500:
+					_masa_ralat_kilang[kid] = kini
+					_hantar(id, {"type": "kesan", "kesan": "factory_ralat",
+						"mesej": "Only one ship can be inside the Space Factory."})
+				return
 	k["x"] = pos.x
 	k["y"] = pos.y
 	k["rot"] = float(data.get("rot", k["rot"]))
@@ -971,6 +990,19 @@ func _kapal_upgrade_hantar(id: int, kid: int, up: String, level: int, berjaya: b
 		"kapal": kid, "upgrade": up, "level": level, "mesej": mesej,
 	})
 
+## Semakan kilang untuk upgrade: kapal mesti di dalam sesebuah kilang dan
+## kilang itu hanya boleh mengandungi SATU kapal (semua jenis).
+func _kapal_kilang_ralat(k: Dictionary) -> String:
+	if not has_method("_factory_pusat_untuk_titik") or not has_method("_factory_bil_kapal"):
+		return ""
+	var pos := Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
+	var pusat: Vector2 = call("_factory_pusat_untuk_titik", pos)
+	if not is_finite(pusat.x) or not is_finite(pusat.y):
+		return "Upgrade is only available inside a Space Factory."
+	if int(call("_factory_bil_kapal", pusat)) > 1:
+		return "Only one ship can be inside the Space Factory."
+	return ""
+
 ## Upgrade Small Spaceship (MP): server sahkan pemilik, kapal tidak rosak,
 ## had level, jarak pemain dan baki bahan. Bahan ditolak dari inventori
 ## pemain, level disimpan pada kapal dan snapshot disiarkan kepada semua klien.
@@ -994,10 +1026,10 @@ func _kapal_upgrade_kecil(id: int, email: String, k: Dictionary, up: String) -> 
 	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
 		_kapal_upgrade_hantar(id, kid, up, arus, false, "Too far from the ship.")
 		return
-	# Upgrade hanya di Space Factory (sama seperti Mining Ship / SP).
-	if has_method("_kapal_dalam_kilang_server") \
-			and not bool(call("_kapal_dalam_kilang_server", Vector2(float(k["x"]), float(k["y"])))):
-		_kapal_upgrade_hantar(id, kid, up, arus, false, "Upgrade is only available inside a Space Factory.")
+	# Upgrade hanya di Space Factory dan hanya bila kilang ada satu kapal.
+	var ralat_kilang: String = _kapal_kilang_ralat(k)
+	if ralat_kilang != "":
+		_kapal_upgrade_hantar(id, kid, up, arus, false, ralat_kilang)
 		return
 	var kos: Array = UpgradeKapalKecilRef.kos_untuk_naik(up, arus)
 	if kos.is_empty():
@@ -1066,8 +1098,10 @@ func _kapal_upgrade(id: int, data: Dictionary) -> void:
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO) if _klien.has(id) else Vector2.ZERO
 	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
 		return
-	# Upgrade hanya di kilang angkasa (sama seperti singleplayer).
-	if has_method("_kapal_dalam_kilang_server") and not bool(call("_kapal_dalam_kilang_server", Vector2(float(k["x"]), float(k["y"])))):
+	# Upgrade hanya di kilang angkasa dengan satu kapal sahaja.
+	var ralat_kilang: String = _kapal_kilang_ralat(k)
+	if ralat_kilang != "":
+		_kapal_upgrade_hantar(id, kid, up, arus, false, ralat_kilang)
 		return
 	var kos: Array = UpgradeLombongRef.kos_untuk_naik(up, arus)
 	if kos.is_empty():
