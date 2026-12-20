@@ -2497,25 +2497,16 @@ func _main_kesan_factory_ralat(data: Dictionary) -> void:
 			s.call("factory_ralat", mesej)
 
 ## Mesej upgrade Small Spaceship daripada server: ralat atau berjaya.
-## Dihantar terus kepada kapal (id_server) yang sedang dibuka panelnya.
+## Dihantar terus kepada Space Factory yang membuka panel upgrade.
 func _main_kesan_kapal_upgrade(data: Dictionary) -> void:
-	var kid := int(data.get("kapal", 0))
-	if kid <= 0:
-		return
-	var berjaya := str(data.get("kesan", "")) == "kapal_upgrade_siap"
-	var mesej := str(data.get("mesej", ""))
-	var up := str(data.get("upgrade", ""))
-	var level := int(data.get("level", 0))
-	for k in _kapal_server.values():
-		if k == null or not is_instance_valid(k) or k is not Node:
-			continue
-		if int((k as Node).get_meta("id_server", 0)) != kid:
-			continue
-		if berjaya and (k as Node).has_method("kapal_upgrade_siap"):
-			(k as Node).call("kapal_upgrade_siap", up, level, mesej)
-		elif not berjaya and (k as Node).has_method("kapal_upgrade_ralat"):
-			(k as Node).call("kapal_upgrade_ralat", mesej)
-		return
+	if str(data.get("kesan", "")) in ["", "kapal_upgrade_siap", "kapal_upgrade_ralat"]:
+		var berjaya := str(data.get("kesan", "")) == "kapal_upgrade_siap"
+		var mesej := str(data.get("mesej", ""))
+		for kilang in get_tree().get_nodes_in_group("SpaceFactory"):
+			if not is_instance_valid(kilang):
+				continue
+			if kilang.has_method("terima_hasil_upgrade_kapal"):
+				kilang.call("terima_hasil_upgrade_kapal", berjaya, mesej)
 
 func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

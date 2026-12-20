@@ -293,11 +293,8 @@ var _butang_inventori: Button = null
 ## Panel inventori kapal (gaya Storage) dan latar gelapnya.
 var _panel_inventori: Control = null
 var _latar_inventori: ColorRect = null
-## Butang, lapisan, latar dan panel upgrade Small Spaceship.
-var _butang_upgrade: Button = null
-var _lapis_upgrade: CanvasLayer = null
-var _latar_upgrade: ColorRect = null
-var _panel_upgrade: Control = null
+## Pemilik kapal dalam MP (email); kosong dalam SP.
+var _pemilik_kapal: String = ""
 ## Level upgrade Small Spaceship (0 = asas, 1..5 setiap cabang) dan nilai asas
 ## kapal sebelum upgrade. Nilai asas diekod supaya kapal tanpa upgrade kekal
 ## dengan tetapan asal.
@@ -352,10 +349,8 @@ const SAIZ_PANEL_INVENTORI := Vector2(264.0, 472.0)
 const KAPASITI_JENIS_SIMPANAN: int = 40
 ## Panel UI inventori kapal (gaya Storage: dua grid, pager, keterangan).
 const PanelInventoriKapal := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
-## Upgrade Small Spaceship: peraturan kongsi, panel UI dan ikon butang.
+## Upgrade Small Spaceship: peraturan kongsi (kesan stat dan simpanan SP).
 const UpgradeKapalKecil := preload("res://scene/level_3/build_system/Spaceship/UpgradeKapalKecil.gd")
-const PanelUpgradeKapal := preload("res://scene/level_3/build_system/Spaceship/KapalKecilUpgradePanel.gd")
-const IKON_UPGRADE: Texture2D = preload("res://scene/ui/upgrade_icon.svg")
 const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
@@ -447,8 +442,6 @@ func _ready() -> void:
 
 	_bina_butang_sisi()
 	_bina_panel_inventori()
-	if jenis_kapal() == "kapal_kecil":
-		_bina_panel_upgrade()
 	_segarkan_butang()
 	# Jika panel inventori sudah terbuka (contoh pemain naik kapal semasa panel
 	# buka), pastikan HUD kanan kapal ini terus tersembunyi.
@@ -587,14 +580,6 @@ func _bina_butang_sisi() -> void:
 	_butang_inventori.visible = false
 	_butang_inventori.pressed.connect(_togol_panel_inventori)
 	kolum.add_child(_butang_inventori)
-
-	# Upgrade Small Spaceship: hanya untuk kapal kecil.
-	if jenis_kapal() == "kapal_kecil":
-		_butang_upgrade = _buat_butang("ButangUpgrade", IKON_UPGRADE)
-		_butang_upgrade.tooltip_text = "Ship Upgrade"
-		_butang_upgrade.visible = false
-		_butang_upgrade.pressed.connect(_togol_panel_upgrade)
-		kolum.add_child(_butang_upgrade)
 
 	_buat_butang_senjata(kolum)
 
@@ -752,15 +737,6 @@ func _segarkan_butang() -> void:
 		# Kapal rosak: panel inventori ditutup supaya tidak tergantung terbuka.
 		if not boleh_inv:
 			_tutup_panel_inventori()
-	if _butang_upgrade != null and is_instance_valid(_butang_upgrade):
-		var boleh_up: bool = not _rosak and not _sedang_scrap \
-			and (_dipandu or (_ui_terdekat and not _pemain_dalam_kapal_lain()))
-		_butang_upgrade.visible = boleh_up and not _ui_terbuka
-		_butang_upgrade.disabled = _ui_terbuka
-		_butang_upgrade.tooltip_text = "Ship Upgrade"
-		_letak_gaya(_butang_upgrade, WARNA_INVENTORI, true, JIDAR_IKON_BUTANG)
-		if not boleh_up:
-			_tutup_panel_upgrade()
 	_segarkan_butang_senjata()
 	# Baris HP dan tenaga hanya nampak semasa memandu.
 	if _baris_hp != null and is_instance_valid(_baris_hp):
@@ -823,62 +799,6 @@ func _tutup_panel_inventori() -> void:
 	if _latar_inventori != null:
 		_latar_inventori.visible = false
 	_sembunyi_hud_kanan(false)
-
-# ----------------------------------------------------------
-# UPGRADE SMALL SPACESHIP: BUTANG + PANEL GAYA FACTORY UPGRADE
-# ----------------------------------------------------------
-func _bina_panel_upgrade() -> void:
-	if _panel_upgrade != null or jenis_kapal() != "kapal_kecil":
-		return
-	var lapis := CanvasLayer.new()
-	lapis.name = "LapisUpgrade"
-	lapis.layer = 97
-	add_child(lapis)
-	_lapis_upgrade = lapis
-
-	_latar_upgrade = ColorRect.new()
-	_latar_upgrade.name = "LatarUpgrade"
-	_latar_upgrade.color = Color(0.0, 0.0, 0.0, 0.55)
-	_latar_upgrade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_latar_upgrade.mouse_filter = Control.MOUSE_FILTER_STOP
-	_latar_upgrade.visible = false
-	lapis.add_child(_latar_upgrade)
-
-	var panel = PanelUpgradeKapal.new()
-	panel.name = "PanelUpgradeKapal"
-	panel.add_to_group("UI_Dunia")
-	panel.visible = false
-	lapis.add_child(panel)
-	panel.sediakan(self, lapis)
-	panel.ditutup.connect(_tutup_panel_upgrade)
-	_panel_upgrade = panel
-
-func _togol_panel_upgrade() -> void:
-	if _panel_upgrade == null or not is_instance_valid(_panel_upgrade):
-		return
-	if not _panel_upgrade.visible and KetukanDunia.ada_ui_terbuka(self, true):
-		return
-	if _rosak:
-		return
-	var buka: bool = not _panel_upgrade.visible
-	_panel_upgrade.visible = buka
-	if _latar_upgrade != null:
-		_latar_upgrade.visible = buka
-	_sembunyi_hud_kanan(buka)
-	if buka:
-		_panel_upgrade.call("segarkan")
-		_panel_upgrade.move_to_front()
-	Sfx.mainkan("menu_fabrikasi" if buka else "menu_tutup", -7.0)
-
-func _tutup_panel_upgrade() -> void:
-	var ada: bool = _panel_upgrade != null and is_instance_valid(_panel_upgrade) and _panel_upgrade.visible
-	if _panel_upgrade != null and is_instance_valid(_panel_upgrade):
-		_panel_upgrade.visible = false
-	if _latar_upgrade != null:
-		_latar_upgrade.visible = false
-	if ada:
-		_sembunyi_hud_kanan(false)
-		call_deferred("_segarkan_butang")
 
 func _ada_panel_inventori_terbuka() -> bool:
 	var root = get_tree().current_scene
@@ -1072,6 +992,11 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 # UPGRADE SMALL SPACESHIP: LEVEL DAN KESAN STAT SEBENAR
 # ----------------------------------------------------------
 ## Level upgrade semasa (0 = asas, 1..5). Mining Ship menukar kaedah ini.
+## Pemilik kapal (email dalam MP; kosong dalam SP). Dipakai Space Factory
+## untuk memilih kapal kecil milik pemain yang membuka panel.
+func pemilik_kapal() -> String:
+	return _pemilik_kapal
+
 func level_upgrade(id: String) -> int:
 	if not UpgradeKapalKecil.ID.has(id):
 		return 0
@@ -1122,16 +1047,6 @@ func _terapkan_stat_upgrade_kecil() -> void:
 ## Damage setiap peluru rail gun kapal kecil (1 asas + 1 setiap level upgrade).
 func kerosakan_peluru() -> float:
 	return UpgradeKapalKecil.kerosakan(level_upgrade("kerosakan"))
-
-## Mesej penolakan upgrade daripada server (MP).
-func kapal_upgrade_ralat(mesej: String) -> void:
-	if _panel_upgrade != null and is_instance_valid(_panel_upgrade) and _panel_upgrade.has_method("terima_ralat"):
-		_panel_upgrade.call("terima_ralat", mesej)
-
-## Upgrade berjaya di server (MP).
-func kapal_upgrade_siap(up: String, level: int, mesej: String = "") -> void:
-	if _panel_upgrade != null and is_instance_valid(_panel_upgrade) and _panel_upgrade.has_method("terima_siap"):
-		_panel_upgrade.call("terima_siap", up, level, mesej)
 
 # ----------------------------------------------------------
 # SENTUH BADAN KAPAL = NAIK
@@ -1708,7 +1623,6 @@ func _keluar() -> void:
 	if _sedang_board:
 		return
 	_tutup_panel_inventori()
-	_tutup_panel_upgrade()
 	# Keluar kapal: senjata pemain (dron) dimatikan automatik, senjata kapal
 	# kekal OFF (lihat _senjata_dilepas).
 	_set_dron_dalam_kapal(false)
@@ -2114,7 +2028,6 @@ func _masuk_kapal_server() -> void:
 func _keluar_kapal_server() -> void:
 	var pos_kapal_asal: Vector2 = global_position
 	_tutup_panel_inventori()
-	_tutup_panel_upgrade()
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
 	set_physics_process(false)
@@ -2228,6 +2141,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 				_upgrade_kecil[id_up] = UpgradeKapalKecil.hadkan_level(id_up,
 					int((up_mentah as Dictionary).get(id_up, 0)))
 			_terapkan_stat_upgrade_kecil()
+	_pemilik_kapal = str(d.get("pemilik", _pemilik_kapal))
 	hp = float(d.get("hp", hp))
 	hp_maks = float(d.get("hp_maks", hp_maks))
 	tenaga = float(d.get("tenaga", tenaga))

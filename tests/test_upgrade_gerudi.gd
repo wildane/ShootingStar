@@ -210,15 +210,18 @@ func _jalan() -> void:
 	_semak(not panel_u.visible and butang.disabled,
 		"u4: bahan cukup tanpa Mining Ship -> kad dan butang tetap mati")
 
-	# Kapal kecil dalam kilang: bukan Mining Ship -> kad Upgrade tetap tiada.
+	# Kapal kecil dalam kilang: tab Upgrade tunjuk 4 kad upgrade Small Ship.
 	var kecil: Node2D = _buat_kapal(KAPAL_KECIL, self, kilang.global_position)
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	kilang.call("_segarkan_menu")
 	await get_tree().process_frame
-	_semak(kilang.get("_kapal_repair") == kecil and kilang.get("_kapal_upgrade") == null
+	var kad_kecil: Array = kilang.get("_kad_upgrade_kecil_senarai")
+	_semak(kilang.get("_kapal_repair") == kecil and kilang.get("_kapal_upgrade") == kecil
+		and str(kilang.get("_mod_upgrade")) == "kecil"
+		and kad_kecil.size() == 4 and (kad_kecil[0]["panel"] as Control).visible
 		and not panel_u.visible and butang.disabled,
-		"u5: Small Spaceship dalam kilang -> tiada kad Upgrade")
+		"u5: Small Spaceship dalam kilang -> 4 kad upgrade kapal kecil, kad Mining Ship tersembunyi")
 	kecil.queue_free()
 	await get_tree().process_frame
 
@@ -240,6 +243,12 @@ func _jalan() -> void:
 		and label_map.get("Meteorite Ice", "") == "Meteorite Ice 2/2",
 		"u9: kos upgrade Steel 10, Raw Silica 6, Meteorite Ice 2 (%s)" % str(label_map))
 	var status_u: Label = kad_u["status"]
+	# Tap pertama kad: pilih kad dahulu (popup belum buka), kemudian butang aktif.
+	var klik_u := InputEventMouseButton.new()
+	klik_u.button_index = MOUSE_BUTTON_LEFT
+	klik_u.pressed = true
+	panel_u.gui_input.emit(klik_u)
+	await get_tree().process_frame
 	_semak(status_u.text == "Ready" and status_u.get_theme_color("font_color").is_equal_approx(WARNA_CUKUP)
 		and not butang.disabled and butang.text == "Upgrade",
 		"u10: bahan cukup -> status Ready dan butang Upgrade aktif")

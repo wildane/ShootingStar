@@ -994,6 +994,11 @@ func _kapal_upgrade_kecil(id: int, email: String, k: Dictionary, up: String) -> 
 	if pos_pemain.distance_to(Vector2(float(k["x"]), float(k["y"]))) > JARAK_BINA_KAPAL:
 		_kapal_upgrade_hantar(id, kid, up, arus, false, "Too far from the ship.")
 		return
+	# Upgrade hanya di Space Factory (sama seperti Mining Ship / SP).
+	if has_method("_kapal_dalam_kilang_server") \
+			and not bool(call("_kapal_dalam_kilang_server", Vector2(float(k["x"]), float(k["y"])))):
+		_kapal_upgrade_hantar(id, kid, up, arus, false, "Upgrade is only available inside a Space Factory.")
+		return
 	var kos: Array = UpgradeKapalKecilRef.kos_untuk_naik(up, arus)
 	if kos.is_empty():
 		return
