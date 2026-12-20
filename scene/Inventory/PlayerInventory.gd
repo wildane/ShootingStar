@@ -12,6 +12,10 @@ func _ready():
 	visibility_changed.connect(_on_visibility_changed)
 
 func _on_visibility_changed():
+	# Pastikan panel inventori di depan butang HUD semasa terbuka.
+	z_index = 10 if self.visible else 0
+	if self.visible:
+		move_to_front()
 	_sembunyi_hud(self.visible)
 	if _latar != null:
 		_latar.visible = self.visible
@@ -32,10 +36,6 @@ func _on_visibility_changed():
 		_panel.ditutup.connect(func(): self.visible = false)
 
 func show_inventory():
-	# Semasa dalam kapal, Player inventory tidak boleh dibuka (SP & MP).
-	if not KetukanDunia.pemain_berjalan_kaki(self):
-		self.visible = false
-		return
 	_sembunyi_hud(true)
 	self.visible = true
 	if _panel != null:
@@ -64,8 +64,3 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 func _kosongkan_info():
 	if _panel != null and _panel.has_method("_kosongkan_keterangan"):
 		_panel._kosongkan_keterangan()
-
-func _process(_delta: float) -> void:
-	if self.visible and not KetukanDunia.pemain_berjalan_kaki(self):
-		self.visible = false
-		_kosongkan_info()

@@ -28,13 +28,6 @@ func _on_self_pressed() -> void:
 		print("Ralat: 'inventory_ui' belum dipautkan di Inspector!")
 		return
 
-	# Semasa dalam kapal, Player inventory tidak boleh dibuka (SP & MP).
-	# Guna logik keadaan "dalam kapal" sedia ada: pemain bukan berjalan kaki.
-	if not KetukanDunia.pemain_berjalan_kaki(self):
-		if inventory_ui.visible:
-			_on_close_button_pressed()
-		return
-
 	# Jika inventory sedang terbuka, tutup ia guna fungsi perkongsian
 	if inventory_ui.visible:
 		_on_close_button_pressed()
@@ -50,11 +43,6 @@ func _on_self_pressed() -> void:
 			inventory_ui.show_inventory()
 		else:
 			inventory_ui.visible = true
-
-# Tutup automatik Player inventory bila pemain naik kapal (SP & MP).
-func _process(_delta: float) -> void:
-	if inventory_ui != null and inventory_ui.visible and not KetukanDunia.pemain_berjalan_kaki(self):
-		_on_close_button_pressed()
 
 # Dipanggil oleh menu cepat lain (bina / dron) bila ia dibuka
 func tutup_menu_cepat() -> void:
