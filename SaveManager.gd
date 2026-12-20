@@ -252,6 +252,10 @@ func _kumpul_data_state() -> Dictionary:
 		var tenaga_pemain = pemain.get_node_or_null("EnergyComponent")
 		if tenaga_pemain != null:
 			data_pemain["tenaga"] = tenaga_pemain.get("tenaga")
+		var status_pemain = pemain.get_node_or_null("StatusPemain")
+		if status_pemain != null:
+			data_pemain["hunger"] = float(status_pemain.get("hunger"))
+			data_pemain["thirsty"] = float(status_pemain.get("thirsty"))
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
 		# sama seperti sebelum keluar.
 		var state_machine = pemain.get_node_or_null("StateMachine")
@@ -580,6 +584,9 @@ func pakai_data_player(pemain: Node2D) -> void:
 	var tenaga_komp := pemain.get_node_or_null("EnergyComponent")
 	if tenaga_komp != null and data_player.has("tenaga"):
 		tenaga_komp.set("tenaga", clampf(float(data_player["tenaga"]), 0.0, float(tenaga_komp.get("max_energy"))))
+	var status_pemain := pemain.get_node_or_null("StatusPemain")
+	if status_pemain != null and status_pemain.has_method("pakai_data_save"):
+		status_pemain.call("pakai_data_save", data_player)
 	# Pulihkan state StateMachine (BaseState / AngkasaState).
 	if data_player.has("state"):
 		var sm := pemain.get_node_or_null("StateMachine")

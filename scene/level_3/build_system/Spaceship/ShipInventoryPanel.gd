@@ -1148,11 +1148,12 @@ func _bina_ui_pemain() -> void:
 	ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	baris_header.add_child(ikon_base)
 
-	var ruang_kosong := Control.new()
-	ruang_kosong.name = "RuangStatPemain"
-	ruang_kosong.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ruang_kosong.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	baris_header.add_child(ruang_kosong)
+	# Tiga bar status (Health/Hunger/Thirsty) di sebelah kanan PNG base state.
+	var status_pemain := preload("res://scene/ui/StatusPemainPanel.gd").new()
+	status_pemain.name = "RuangStatPemain"
+	status_pemain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_pemain.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	baris_header.add_child(status_pemain)
 
 	var tajuk := Label.new()
 	tajuk.name = "TajukInventory"

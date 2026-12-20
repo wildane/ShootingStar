@@ -1,5 +1,7 @@
 extends "res://server/server_beg.gd"
 
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
 ## Titik respawn sama dengan RespawnComponent singleplayer (141, 198).
 const POS_RESPAWN := Vector2(141.0, 198.0)
@@ -13,6 +15,8 @@ func _vital_lalai() -> Dictionary:
 	return {
 		"hp": HP_MAKS_LALAI, "max_hp": HP_MAKS_LALAI,
 		"tenaga": TENAGA_MAKS_LALAI, "max_energy": TENAGA_MAKS_LALAI,
+		"hunger": 100.0, "thirsty": 100.0,
+		"baki_lapar": 0.0, "baki_dahaga": 0.0,
 		"masa": 0, "baki_rehat": 0.0, "cooldown_pulih": 0.0,
 		"gerak_tertunda": 0.0, "tembakan": 0, "mati": false,
 	}
@@ -28,6 +32,10 @@ func _vital_email(email: String) -> Dictionary:
 	v["max_hp"] = maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1)
 	v["tenaga"] = clampf(float(v.get("tenaga", TENAGA_MAKS_LALAI)), 0.0, maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0))
 	v["max_energy"] = maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0)
+	v["hunger"] = clampf(float(v.get("hunger", 100.0)), 0.0, 100.0)
+	v["thirsty"] = clampf(float(v.get("thirsty", 100.0)), 0.0, 100.0)
+	v["baki_lapar"] = maxf(float(v.get("baki_lapar", 0.0)), 0.0)
+	v["baki_dahaga"] = maxf(float(v.get("baki_dahaga", 0.0)), 0.0)
 	v["mati"] = int(v["hp"]) <= 0
 	return v
 
@@ -36,6 +44,7 @@ func _vital_untuk(email: String) -> Dictionary:
 	return {
 		"hp": int(v["hp"]), "max_hp": int(v["max_hp"]), "mati": bool(v["mati"]),
 		"tenaga": float(v["tenaga"]), "max_energy": float(v["max_energy"]),
+		"hunger": float(v["hunger"]), "thirsty": float(v["thirsty"]),
 		"masa": int(v.get("masa", 0)),
 	}
 
@@ -146,6 +155,22 @@ func _tick_vital(delta: float) -> void:
 		# Cooldown HP Pill / Protein Drink (5 s single player).
 		if float(v.get("cooldown_pulih", 0.0)) > 0.0:
 			v["cooldown_pulih"] = maxf(float(v["cooldown_pulih"]) - dt, 0.0)
+		# Hunger/Thirsty: logik sama seperti komponen SP (StatusPemain.gd).
+		if not bool(v.get("mati", false)):
+			var status: Dictionary = StatusPemainRef.langkah(
+				float(v.get("hunger", 100.0)), float(v.get("thirsty", 100.0)),
+				float(v.get("baki_lapar", 0.0)), float(v.get("baki_dahaga", 0.0)), dt)
+			v["hunger"] = float(status["hunger"])
+			v["thirsty"] = float(status["thirsty"])
+			v["baki_lapar"] = float(status["baki_lapar"])
+			v["baki_dahaga"] = float(status["baki_dahaga"])
+			var rosak: int = int(status["kerosakan"])
+			for _i in rosak:
+				if bool(v.get("mati", false)):
+					break
+				var hasil: Dictionary = _vital_terapkan_kerosakan(id, email, v, {"jumlah": 1.0})
+				if not hasil.is_empty():
+					_hantar_kesan_kerosakan(id, hasil)
 		if _klien[id].get("siap", false):
 			_vital_kirim_bila_berubah(id, v)
 
@@ -368,6 +393,7 @@ func _vital_untuk_header(v: Dictionary) -> Dictionary:
 		"hp": int(v.get("hp", HP_MAKS_LALAI)), "max_hp": int(v.get("max_hp", HP_MAKS_LALAI)),
 		"mati": bool(v.get("mati", false)),
 		"tenaga": float(v.get("tenaga", TENAGA_MAKS_LALAI)), "max_energy": float(v.get("max_energy", TENAGA_MAKS_LALAI)),
+		"hunger": float(v.get("hunger", 100.0)), "thirsty": float(v.get("thirsty", 100.0)),
 		"masa": int(v.get("masa", 0)),
 		"baki_rehat": float(v.get("baki_rehat", 0.0)),
 		"cooldown_pulih": float(v.get("cooldown_pulih", 0.0)),
@@ -395,6 +421,10 @@ func _muat_vital() -> void:
 		rekod["max_hp"] = maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1)
 		rekod["tenaga"] = clampf(float(v.get("tenaga", TENAGA_MAKS_LALAI)), 0.0, maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0))
 		rekod["max_energy"] = maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0)
+		rekod["hunger"] = clampf(float(v.get("hunger", 100.0)), 0.0, 100.0)
+		rekod["thirsty"] = clampf(float(v.get("thirsty", 100.0)), 0.0, 100.0)
+		rekod["baki_lapar"] = 0.0
+		rekod["baki_dahaga"] = 0.0
 		rekod["mati"] = int(rekod["hp"]) <= 0
 		rekod["baki_rehat"] = float(v.get("baki_rehat", 0.0))
 		rekod["cooldown_pulih"] = float(v.get("cooldown_pulih", 0.0))

@@ -1,0 +1,185 @@
+extends VBoxContainer
+
+## Tiga bar status pemain di sebelah kanan PNG base state dalam panel Player
+## Inventory: Health (HP sedia ada), Hunger dan Thirsty.
+## Setiap bar: ikon PNG di kiri, label nama + nilai "100.0 / 100.0", dan bar isian.
+
+const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
+const IKON_HUNGER: Texture2D = preload("res://assets/ui/ikon_hunger.png")
+const IKON_THIRSTY: Texture2D = preload("res://assets/ui/ikon_thirsty.png")
+
+const WARNA_HEALTH: Color = Color("e0313a")
+const WARNA_HUNGER: Color = Color("f2942a")
+const WARNA_THIRSTY: Color = Color("3bb3e8")
+const WARNA_LATAR_BAR: Color = Color(0.054, 0.145, 0.211, 0.8)
+const WARNA_TREK: Color = Color(0.03, 0.075, 0.115, 0.9)
+const WARNA_BINGKAI_BAR: Color = Color(0.36, 0.9, 1.0, 0.35)
+
+var bar_health: ProgressBar = null
+var bar_hunger: ProgressBar = null
+var bar_thirsty: ProgressBar = null
+var label_health: Label = null
+var label_hunger: Label = null
+var label_thirsty: Label = null
+var nilai_health: Label = null
+var nilai_hunger: Label = null
+var nilai_thirsty: Label = null
+var ikon_health: TextureRect = null
+var ikon_hunger: TextureRect = null
+var ikon_thirsty: TextureRect = null
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_theme_constant_override("separation", 3)
+	_bina_bar("health", "Health", IKON_HP, WARNA_HEALTH)
+	_bina_bar("hunger", "Hunger", IKON_HUNGER, WARNA_HUNGER)
+	_bina_bar("thirsty", "Thirsty", IKON_THIRSTY, WARNA_THIRSTY)
+	_kemas_kini_nilai()
+
+func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
+	var kotak := PanelContainer.new()
+	kotak.name = "BarStatus_%s" % id.capitalize()
+	kotak.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kotak.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	kotak.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = WARNA_LATAR_BAR
+	gaya.border_color = WARNA_BINGKAI_BAR
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(3)
+	gaya.set_content_margin_all(2.0)
+	gaya.content_margin_left = 3.0
+	gaya.content_margin_right = 3.0
+	kotak.add_theme_stylebox_override("panel", gaya)
+	add_child(kotak)
+
+	var baris := HBoxContainer.new()
+	baris.name = "Baris_%s" % id.capitalize()
+	baris.add_theme_constant_override("separation", 4)
+	baris.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kotak.add_child(baris)
+
+	var gambar := TextureRect.new()
+	gambar.name = "Ikon_%s" % id.capitalize()
+	gambar.texture = ikon
+	gambar.custom_minimum_size = Vector2(18.0, 18.0)
+	gambar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gambar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gambar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gambar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(gambar)
+
+	var kanan := VBoxContainer.new()
+	kanan.name = "Kanan_%s" % id.capitalize()
+	kanan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kanan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kanan.add_theme_constant_override("separation", 2)
+	kanan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(kanan)
+
+	var atas := HBoxContainer.new()
+	atas.name = "Teks_%s" % id.capitalize()
+	atas.add_theme_constant_override("separation", 2)
+	atas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	atas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kanan.add_child(atas)
+
+	var label_nama := Label.new()
+	label_nama.name = "Label_%s" % id.capitalize()
+	label_nama.text = nama
+	label_nama.add_theme_font_size_override("font_size", 7)
+	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nama.clip_text = true
+	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	atas.add_child(label_nama)
+
+	var label_nilai := Label.new()
+	label_nilai.name = "Nilai_%s" % id.capitalize()
+	label_nilai.text = "--"
+	label_nilai.add_theme_font_size_override("font_size", 6)
+	label_nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label_nilai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	atas.add_child(label_nilai)
+
+	var bar := ProgressBar.new()
+	bar.name = "Fill_%s" % id.capitalize()
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.value = 100.0
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0.0, 6.0)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var trek := StyleBoxFlat.new()
+	trek.bg_color = WARNA_TREK
+	trek.border_color = WARNA_BINGKAI_BAR
+	trek.set_border_width_all(1)
+	trek.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("background", trek)
+	var isi := StyleBoxFlat.new()
+	isi.bg_color = warna
+	isi.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("fill", isi)
+	kanan.add_child(bar)
+
+	match id:
+		"health":
+			ikon_health = gambar
+			label_health = label_nama
+			nilai_health = label_nilai
+			bar_health = bar
+		"hunger":
+			ikon_hunger = gambar
+			label_hunger = label_nama
+			nilai_hunger = label_nilai
+			bar_hunger = bar
+		"thirsty":
+			ikon_thirsty = gambar
+			label_thirsty = label_nama
+			nilai_thirsty = label_nilai
+			bar_thirsty = bar
+
+func _process(_delta: float) -> void:
+	_kemas_kini_nilai()
+
+## Pemain tempatan: utamakan meta local; fallback ahli pertama kumpulan Player.
+func _pemain_tempatan() -> Node:
+	for p in get_tree().get_nodes_in_group("Player"):
+		if is_instance_valid(p) and bool(p.get_meta("local", true)):
+			return p
+	return null
+
+func _kemas_kini_nilai() -> void:
+	var pemain: Node = _pemain_tempatan()
+	var hp: float = 0.0
+	var hp_maks: float = 0.0
+	var hunger: float = 0.0
+	var thirsty: float = 0.0
+	var maks_status: float = 100.0
+	if pemain != null:
+		var hc: Node = pemain.get_node_or_null("HealthComponent")
+		if hc != null and ("hp" in hc) and ("max_hp" in hc):
+			hp = maxf(float(hc.get("hp")), 0.0)
+			hp_maks = maxf(float(hc.get("max_hp")), 1.0)
+		var status: Node = pemain.get_node_or_null("StatusPemain")
+		if status != null:
+			if "hunger" in status:
+				hunger = clampf(float(status.get("hunger")), 0.0, 100.0)
+			if "thirsty" in status:
+				thirsty = clampf(float(status.get("thirsty")), 0.0, 100.0)
+			if "max_hunger" in status:
+				maks_status = maxf(float(status.get("max_hunger")), 1.0)
+	_set_nilai(bar_health, nilai_health, hp, hp_maks)
+	_set_nilai(bar_hunger, nilai_hunger, hunger, maks_status)
+	_set_nilai(bar_thirsty, nilai_thirsty, thirsty, maks_status)
+
+func _set_nilai(bar: ProgressBar, label: Label, nilai: float, maks: float) -> void:
+	if bar != null:
+		bar.max_value = maxf(maks, 1.0)
+		bar.value = clampf(nilai, 0.0, bar.max_value)
+	if label != null:
+		label.text = "%.1f / %.1f" % [nilai, maks]

@@ -123,6 +123,7 @@ func _hantar_world() -> void:
 			continue
 		var p: Vector2 = klien["pos"]
 		var email := _email_klien(id)
+		var vp: Dictionary = _vital_email(email) if email != "" else {}
 		players[str(id)] = {
 			"x": p.x, "y": p.y, "nama": str(klien["nama"]), "state": str(klien["state"]),
 			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
@@ -131,6 +132,8 @@ func _hantar_world() -> void:
 			"dalam_kapal": bool(klien.get("dalam_kapal", false)),
 			"perisai": _bilang_perisai(email),
 			"cas": _sedang_dicas(int(id)),
+			"hunger": float(vp.get("hunger", 100.0)),
+			"thirsty": float(vp.get("thirsty", 100.0)),
 		}
 	var data := {"type": "world", "players": players}
 	_hantar_snapshot_semua(data)

@@ -70,6 +70,7 @@ var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilo
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
 var _perisai_jauh: Dictionary = {} # id -> int (bilangan Magnetic Shield rasmi)
+var _status_jauh: Dictionary = {} # id -> {hunger, thirsty} rasmi server
 var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
@@ -833,6 +834,10 @@ func _on_world_update(players: Dictionary) -> void:
 		var data = players[kunci]
 		if typeof(data) != TYPE_DICTIONARY:
 			continue
+		_status_jauh[id] = {
+			"hunger": float(data.get("hunger", 100.0)),
+			"thirsty": float(data.get("thirsty", 100.0)),
+		}
 		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 		var state_baru := "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
 		var state_berubah: bool = not _state_jauh.has(id) or str(_state_jauh.get(id, "")) != state_baru
@@ -901,9 +906,11 @@ func _on_world_update(players: Dictionary) -> void:
 		var baru: bool = not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id])
 		if baru:
 			_spawn_pemain_jauh(id, pos)
+			_pakai_status_jauh(_pemain_jauh.get(id), id)
 			_catat_item(true, not _objek_dekat(pos))
 			continue
 		var nod_jauh = _pemain_jauh[id]
+		_pakai_status_jauh(nod_jauh, id)
 		var dekat := _objek_dekat(pos)
 		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah
 		if not pos_berubah and not ada_perubahan_visual:
@@ -972,6 +979,18 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 
 ## Kesan perisai (glow) dan caj (ikon kilat) pemain jauh daripada snapshot
 ## server. Guna scene/komponen singleplayer yang sama seperti pemain tempatan.
+## Sync hunger/thirsty pemain jauh daripada snapshot dunia server (semua klien).
+func _pakai_status_jauh(nod: Node, id: String) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	var sp: Node = nod.get_node_or_null("StatusPemain")
+	if sp == null:
+		return
+	var data: Dictionary = _status_jauh.get(id, {})
+	sp.set("rangkaian", true)
+	sp.call("pakai_nilai_server", float(data.get("hunger", 100.0)),
+		float(data.get("thirsty", 100.0)))
+
 func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 	if nod == null or not is_instance_valid(nod):
 		return
@@ -4335,6 +4354,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	_nama_pemain.erase(id)
 	_perisai_jauh.erase(id)
 	_cas_jauh.erase(id)
+	_status_jauh.erase(id)
 	_kesan_kerosakan_tertunda.erase(id)
 	_masa_papar_jauh.erase("pemain|%s" % id)
 	_masa_papar_jauh.erase("label|%s" % id)
@@ -4597,7 +4617,8 @@ func _senarai_inventori_init(data) -> Array:
 func _komponen_vital(pemain: Node) -> Dictionary:
 	var hc: Node = pemain.get_node_or_null("HealthComponent")
 	var ec: Node = pemain.get_node_or_null("EnergyComponent")
-	return {"hc": hc, "ec": ec}
+	var sp: Node = pemain.get_node_or_null("StatusPemain")
+	return {"hc": hc, "ec": ec, "sp": sp}
 
 func _pakai_vital() -> void:
 	if _vital_dipaka:
@@ -4617,6 +4638,7 @@ func _pakai_vital() -> void:
 	var k: Dictionary = _komponen_vital(pemain)
 	var hc = k["hc"]
 	var ec = k["ec"]
+	var sp = k["sp"]
 	if hc != null:
 		hc.set("rangkaian", true)
 		if "hp" in hc and "max_hp" in hc:
@@ -4628,6 +4650,10 @@ func _pakai_vital() -> void:
 		if "max_energy" in ec:
 			ec.set("max_energy", maxf(float(vital.get("max_energy", ec.get("max_energy"))), 1.0))
 		ec.call("pakai_nilai_server", float(vital.get("tenaga", 0.0)))
+	if sp != null:
+		sp.set("rangkaian", true)
+		sp.call("pakai_nilai_server", float(vital.get("hunger", float(sp.get("hunger")))),
+			float(vital.get("thirsty", float(sp.get("thirsty")))))
 	print("[Multiplayer] HP/tenaga server dipakai: hp=%d tenaga=%.1f" % [
 		int(vital.get("hp", 0)), float(vital.get("tenaga", 0.0))])
 
@@ -4727,6 +4753,7 @@ func _on_vital_update(vital) -> void:
 	var k: Dictionary = _komponen_vital(pemain)
 	var hc = k["hc"]
 	var ec = k["ec"]
+	var sp = k["sp"]
 	if hc == null or ec == null:
 		return
 	hc.set("rangkaian", true)
@@ -4738,6 +4765,10 @@ func _on_vital_update(vital) -> void:
 	if "max_energy" in ec:
 		ec.set("max_energy", maxf(float(vital.get("max_energy", ec.get("max_energy"))), 1.0))
 	ec.call("pakai_nilai_server", float(vital.get("tenaga", 0.0)))
+	if sp != null:
+		sp.set("rangkaian", true)
+		sp.call("pakai_nilai_server", float(vital.get("hunger", float(sp.get("hunger")))),
+			float(vital.get("thirsty", float(sp.get("thirsty")))))
 	_vital_dipaka = true
 
 ## Hantar tindakan/tolakan HP-tenaga ke server. Server yang sahkan.
@@ -4806,6 +4837,7 @@ func _bersihkan_entiti_server_klien() -> void:
 	_pos_terakhir_jauh.clear()
 	_sasaran_meteorit_jauh.clear()
 	_nama_pemain.clear()
+	_status_jauh.clear()
 	for id in _meteorit.keys():
 		_buang_meteorit(str(id))
 	_meteorit.clear()
