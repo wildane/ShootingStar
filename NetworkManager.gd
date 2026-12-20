@@ -27,7 +27,7 @@ signal drone_state_update(data)
 
 ## Jenis mesej snapshot state dunia. Klien simpan yang terakhir dipakai dan
 ## buang snapshot lebih lama (latest-wins ikut seq).
-const JENIS_SNAPSHOT := ["world", "dunia", "musuh", "kapal", "beg", "smelter", "power", "grid"]
+const JENIS_SNAPSHOT := ["world", "dunia", "musuh", "musuh_laju", "kapal", "beg", "smelter", "power", "grid"]
 var _snapshot_terakhir_seq: Dictionary = {}
 var _snapshot_terkini: Dictionary = {}
 ## Buffer untuk cantum semula snapshot yang dihantar berkeping.
@@ -498,7 +498,7 @@ func _pakai_snapshot(data: Dictionary) -> void:
 				world_update.emit(data["players"])
 		"dunia":
 			dunia_update.emit(data)
-		"musuh":
+		"musuh", "musuh_laju":
 			musuh_update.emit(data)
 		"kapal":
 			kapal_update.emit(data)
@@ -712,7 +712,7 @@ func _process(_delta):
 			elif str(data.get("type", "")) == "snapshot_binaan":
 				snapshot_binaan_tersimpan = data.duplicate(true)
 				snapshot_binaan_update.emit(data)
-			elif str(data.get("type", "")) == "musuh":
+			elif str(data.get("type", "")) == "musuh" or str(data.get("type", "")) == "musuh_laju":
 				musuh_update.emit(data)
 			elif str(data.get("type", "")) == "kapal":
 				kapal_update.emit(data)

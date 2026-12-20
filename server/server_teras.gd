@@ -9,6 +9,7 @@ const PORT_ENET_LALAI := 7777
 const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
 const JARAK_MUSUH := 0.033
+const JARAK_MUSUH_LAJU := 0.016 # 60 Hz: ikan yang sedang lari sahaja
 const JARAK_SMELTER := 0.1
 const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
@@ -91,6 +92,7 @@ var _inventori_kotor := false
 var _masa_simpan := 0.0
 var _kotor := false
 var _masa_musuh := 0.0
+var _masa_musuh_laju := 0.0
 var _id_musuh := 1
 ## Masa ikan yang sedang mati kekal dalam snapshot (sama dengan tempoh
 ## play_death_sequence: 0.9 s animasi + 0.3 s pudar).

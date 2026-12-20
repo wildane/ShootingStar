@@ -298,6 +298,10 @@ func _process(delta: float) -> void:
 	if _masa_musuh >= JARAK_MUSUH:
 		_masa_musuh = 0.0
 		_hantar_musuh()
+	_masa_musuh_laju += delta
+	if _masa_musuh_laju >= JARAK_MUSUH_LAJU:
+		_masa_musuh_laju = 0.0
+		_hantar_musuh_lari()
 
 	_tick_kapal(delta)
 	_tick_beg(delta)

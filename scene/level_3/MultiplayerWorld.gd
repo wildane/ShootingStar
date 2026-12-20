@@ -1050,10 +1050,11 @@ func _state_musuh_sama(a, b) -> bool:
 
 func _on_musuh_update(data: Dictionary) -> void:
 	_catat_snapshot()
-	if data.has("serangan") and typeof(data["serangan"]) == TYPE_DICTIONARY:
+	var separa := str(data.get("type", "")) == "musuh_laju"
+	if not separa and data.has("serangan") and typeof(data["serangan"]) == TYPE_DICTIONARY:
 		var ser: Dictionary = data["serangan"]
 		StorThreat.pakai_server(int(ser.get("bunuh", 0)), float(ser.get("masa", -1.0)))
-	if data.has("sarang") and typeof(data["sarang"]) == TYPE_ARRAY:
+	if not separa and data.has("sarang") and typeof(data["sarang"]) == TYPE_ARRAY:
 		var sar = data["sarang"]
 		if _sarang_terakhir == null or sar != _sarang_terakhir:
 			_sarang_terakhir = sar
@@ -1091,9 +1092,11 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var masa_kini := Time.get_ticks_msec() / 1000.0
 		var halaju_lama: Vector2 = lama.get("halaju", Vector2.ZERO)
 		var halaju := halaju_lama
-		var masa_lama := float(lama.get("masa", masa_kini))
-		if pos_lama != Vector2.INF:
-			var dt := masa_kini - masa_lama
+		var ada_vel_server := item.has("vx") or item.has("vy")
+		if ada_vel_server:
+			halaju = Vector2(float(item.get("vx", 0.0)), float(item.get("vy", 0.0)))
+		elif pos_lama != Vector2.INF:
+			var dt := masa_kini - float(lama.get("masa", masa_kini))
 			if dt > 0.001 and dt < 1.0:
 				halaju = (pos - pos_lama) / dt
 		var pos_berubah: bool = pos_lama.distance_squared_to(pos) > 0.000001
@@ -1101,7 +1104,12 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var hp_berubah: bool = hp_lama != hp
 		var state_berubah: bool = not _state_musuh_sama(state_lama, state)
 		var baru: bool = not _musuh.has(id) or not is_instance_valid(_musuh[id])
-		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp, "state": state, "masa": masa_kini, "halaju": halaju}
+		_musuh_sasaran[id] = {
+			"pos": pos, "rot": rot, "hp": hp, "state": state,
+			"masa": masa_kini, "halaju": halaju,
+			"lari": bool(item.get("lari", false)),
+			"jenis": str(item.get("jenis", "")),
+		}
 		var dekat := _objek_dekat(pos)
 		if baru:
 			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp, state)
@@ -1128,18 +1136,24 @@ func _on_musuh_update(data: Dictionary) -> void:
 					_main_kesan_musuh_mati(data_tertunda)
 				else:
 					_main_kesan_ikan_mati_mula(data_tertunda)
-	_musuh_aktif = wujud
+	if not separa:
+		_musuh_aktif = wujud
 	# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
 	# Ikan yang sedang beranimasi dibuang selepas animasinya selesai.
 	# Tahan 3 snapshot untuk elak pop bila culling/paket hilang.
-	for id in _musuh.keys():
-		if wujud.has(id):
-			_musuh_hilang_frame.erase(id)
-			continue
-		if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
-			continue
-		if not _musuh_hilang_frame.has(id):
-			_musuh_hilang_frame[id] = 0
+		if not separa:
+		for id in _musuh.keys():
+			if wujud.has(id):
+				_musuh_hilang_frame.erase(id)
+				continue
+			if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
+				continue
+			if not _musuh_hilang_frame.has(id):
+				_musuh_hilang_frame[id] = 0
+			_musuh_hilang_frame[id] = int(_musuh_hilang_frame[id]) + 1
+			if int(_musuh_hilang_frame[id]) >= 3 and _musuh.has(id):
+				_musuh_hilang_frame.erase(id)
+				_buang_musuh(id)
 
 
 func _scene_drone(index: int) -> PackedScene:
@@ -1312,11 +1326,37 @@ func _gerakkan_musuh(delta: float) -> void:
 		var rot_sasaran := float(sasaran["rot"])
 		var masa_snap := float(sasaran.get("masa", 0.0))
 		var halaju: Vector2 = sasaran.get("halaju", Vector2.ZERO)
+		var jenis_mob := str(sasaran.get("jenis", ""))
+		var lari := bool(sasaran.get("lari", false))
+		# Ikan (terutama yang sedang lari) guna velocity server untuk gerak
+		# licin setiap bingkai, bukan lerped ke posisi snapshot. Posisi
+		# snapshot hanya betulkan drift (snap jika beza > 64 px).
+		if jenis_mob == "fish" or lari:
+			# Integrasi velocity setiap bingkai (macam single player).
+			nod.global_position += halaju * delta
+			# Sasaran drift: posisi server + velocity * umur (clamp 0.15 s).
+			var umur := 0.0
+			if masa_snap > 0.0:
+				umur = clampf(Time.get_ticks_msec() / 1000.0 - masa_snap, 0.0, 0.15)
+			var sasaran_drift := pos_asal + halaju * umur
+			var jarak_drift: float = nod.global_position.distance_to(sasaran_drift)
+			if jarak_drift > 64.0:
+				nod.global_position = sasaran_drift
+			elif jarak_drift > 0.5:
+				nod.global_position = nod.global_position.lerp(sasaran_drift, minf(1.0, 5.0 * delta))
+			# Putaran ikut arah gerakan (sama macam single player).
+			if halaju.length() > 0.01:
+				var arah_sasaran := halaju.angle()
+				nod.global_rotation = lerp_angle(nod.global_rotation, arah_sasaran, minf(1.0, 8.0 * delta))
+			else:
+				nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, minf(1.0, 8.0 * delta))
+			continue
+		# Mob lain: logik sedia ada (ekstrapolasi + lerp/snap).
 		var pos_sasaran := pos_asal
 		if masa_snap > 0.0:
-			var umur := Time.get_ticks_msec() / 1000.0 - masa_snap
-			umur = clampf(umur, 0.0, 0.15)
-			pos_sasaran = pos_asal + halaju * umur
+			var umur2 := Time.get_ticks_msec() / 1000.0 - masa_snap
+			umur2 = clampf(umur2, 0.0, 0.15)
+			pos_sasaran = pos_asal + halaju * umur2
 		var jarak: float = nod.global_position.distance_to(pos_sasaran)
 		var beza_rot: float = absf(angle_difference(nod.global_rotation, rot_sasaran))
 		# Sudah tiba di sasaran dan tiada perubahan: jangan tulis semula nod.

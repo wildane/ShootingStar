@@ -61,17 +61,27 @@ func _senarai_musuh() -> Array:
 			nod.set_meta("id_net", _id_musuh)
 			_id_musuh += 1
 		var n: Node2D = nod
+		var vel := Vector2.ZERO
+		if "velocity" in nod:
+			var v = nod.get("velocity")
+			if v is Vector2:
+				vel = v
 		var data_musuh := {
 			"id": int(nod.get_meta("id_net")),
 			"jenis": jenis,
 			"x": n.global_position.x,
 			"y": n.global_position.y,
 			"rot": n.global_rotation,
+			"vx": vel.x,
+			"vy": vel.y,
 			"hp": int(hp_nilai),
 			# Keadaan ditentukan server: ikon tembak & senjata klien ikut nilai ini.
 			"jenis_state": int(JenisMob.jenis_nod(nod)),
 			"keadaan": int(JenisMob.keadaan_nod(nod)),
 		}
+		# Ikan yang sedang lari: klien guna untuk gerak licin antara snapshot.
+		if jenis == "fish":
+			data_musuh["lari"] = _benar(nod.get("is_panicking")) or _benar(nod.get("is_fleeing"))
 		if "_marah" in nod and nod.get("_marah") != null:
 			data_musuh["marah"] = float(nod.get("_marah"))
 		if "_fasa_serang" in nod and nod.get("_fasa_serang") != null:
@@ -106,6 +116,16 @@ func _jenis_musuh(nod: Node) -> String:
 		return "raider"
 	return "husk"
 
+func _hp_musuh(nod) -> int:
+	var hp_nilai = nod.get("hp")
+	if hp_nilai == null:
+		var hc := nod.get_node_or_null("HealthComponent")
+		if hc != null:
+			hp_nilai = hc.get("hp")
+	if hp_nilai == null:
+		return 1
+	return int(hp_nilai)
+
 func _hantar_musuh() -> void:
 	# Sarang dan serangan balas tinggal di modul terbitan (server_lebah.gd);
 	# panggil dinamik supaya modul asas ini kekal boleh dikompil sendiri.
@@ -122,6 +142,49 @@ func _hantar_musuh() -> void:
 		"serangan": serangan,
 	}
 	_hantar_snapshot_semua(data)
+
+## Snapshot laju (60 Hz) untuk ikan yang sedang lari sahaja.
+## Hanya kemas kini posisi/velocity; klien tidak buang musuh lain.
+func _hantar_musuh_lari() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var senarai: Array = []
+	for nod in _dunia.find_children("*", "", true, false):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
+			continue
+		if str(nod.scene_file_path).find("GalaxyFish") == -1:
+			continue
+		if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
+			continue
+		var lari := _benar(nod.get("is_panicking")) or _benar(nod.get("is_fleeing"))
+		if not lari:
+			continue
+		if not nod.has_meta("id_net"):
+			continue
+		var n: Node2D = nod
+		var vel := Vector2.ZERO
+		if "velocity" in nod:
+			var v = nod.get("velocity")
+			if v is Vector2:
+				vel = v
+		senarai.append({
+			"id": int(nod.get_meta("id_net")),
+			"jenis": "fish",
+			"x": n.global_position.x,
+			"y": n.global_position.y,
+			"rot": n.global_rotation,
+			"vx": vel.x,
+			"vy": vel.y,
+			"hp": _hp_musuh(nod),
+			"jenis_state": int(JenisMob.jenis_nod(nod)),
+			"keadaan": int(JenisMob.keadaan_nod(nod)),
+			"lari": true,
+		})
+	if senarai.is_empty():
+		return
+	_hantar_snapshot_semua({"type": "musuh_laju", "musuh": senarai})
 
 ## Siar satu mesej kesan kepada semua klien yang sudah siap.
 func _siar_kesan(data: Dictionary) -> void:
