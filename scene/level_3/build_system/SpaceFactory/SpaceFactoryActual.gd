@@ -1829,9 +1829,11 @@ func _kapal_kecil_pemain_dalam_kilang() -> Node2D:
 	if not tunggal.has_method("jenis_kapal") \
 			or str(tunggal.call("jenis_kapal")) != "kapal_kecil":
 		return null
+	# Pemilik kapal disimpan sebagai email dalam snapshot MP (server),
+	# bukan id sambungan NetworkManager.user_id. Dalam SP tiada semakan pemilik.
 	var surel: String = ""
-	if NetworkManager.aktif or NetworkManager.mod_server:
-		surel = str(NetworkManager.user_id)
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		surel = str(NetworkManager.email).strip_edges()
 	if surel != "" and tunggal.has_method("pemilik_kapal"):
 		var pemilik: String = str(tunggal.call("pemilik_kapal"))
 		if pemilik != "" and pemilik != surel:
