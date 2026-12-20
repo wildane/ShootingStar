@@ -86,6 +86,9 @@ var _peluru_turret: Dictionary = {} # pid -> Node2D (peluru visual turret dari s
 var _sarang_server: Dictionary = {} # id_sarang_server -> SarangLebah tempatan (visual + state)
 var _sentuh_sarang: Dictionary = {} # id_sarang_server -> masa seterusnya boleh minta (saat)
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
+## Antrian spawn musuh baru supaya masuk kawasan padat tidak tersangkut.
+var _musuh_spawn_tunggu: Array = []
+const SPAWN_MUSUH_PER_FRAME := 2
 var _musuh_aktif: Dictionary = {} # id_server -> true (ada dalam snapshot terkini)
 var _musuh_mati: Dictionary = {} # id_server -> {selesai: bool} (ikan main animasi mati)
 var _ikan_mati_tertunda: Dictionary = {} # id_server -> data peristiwa mula mati
@@ -238,6 +241,7 @@ func _physics_process(delta: float) -> void:
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
 	_gerakkan_musuh(delta)
+	_proses_spawn_musuh_tunggu()
 	_kemas_kini_musuh_mati()
 	_kemas_kini_kesan_meteorit(delta)
 	_kemas_kini_semua_label_nama()
@@ -1075,7 +1079,9 @@ func _on_musuh_update(data: Dictionary) -> void:
 		_musuh_sasaran[id] = {"pos": pos, "rot": rot, "hp": hp, "state": state}
 		var dekat := _objek_dekat(pos)
 		if baru:
-			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp, state)
+			# Tangguh spawn musuh baru supaya masuk kawasan padat tidak tersangkut.
+			if not _musuh_spawn_menunggu_id(id):
+				_musuh_spawn_tunggu.append({"id": id, "jenis": str(item.get("jenis", "husk"))})
 			_catat_item(true, not dekat)
 		else:
 			if not pos_berubah and not rot_berubah and not hp_berubah and not state_berubah:
@@ -1242,6 +1248,28 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 			_kecualikan_mob_jauh(pj)
 	_masa_papar_jauh.erase("musuh|%s" % id)
 
+func _musuh_spawn_menunggu_id(id: String) -> bool:
+	for req in _musuh_spawn_tunggu:
+		if str(req.get("id", "")) == id:
+			return true
+	return false
+
+func _proses_spawn_musuh_tunggu() -> void:
+	var n := 0
+	while n < SPAWN_MUSUH_PER_FRAME and not _musuh_spawn_tunggu.is_empty():
+		var req: Dictionary = _musuh_spawn_tunggu[0]
+		var id := str(req.get("id", ""))
+		if id == "" or not _musuh_sasaran.has(id):
+			_musuh_spawn_tunggu.pop_front()
+			continue
+		if _musuh.has(id) and is_instance_valid(_musuh[id]):
+			_musuh_spawn_tunggu.pop_front()
+			continue
+		var s: Dictionary = _musuh_sasaran[id]
+		_spawn_musuh(id, str(req.get("jenis", "husk")), Vector2(s.get("pos", Vector2.ZERO)), float(s.get("rot", 0.0)), int(s.get("hp", 1)), s.get("state", {}))
+		_musuh_spawn_tunggu.pop_front()
+		n += 1
+
 func _kemas_kini_musuh(nod, hp: int) -> void:
 	if nod == null or not is_instance_valid(nod):
 		return
@@ -1294,6 +1322,13 @@ func _gerakkan_musuh(delta: float) -> void:
 			var laju := minf(1.0, 15.0 * delta)
 			nod.global_position = nod.global_position.lerp(pos_sasaran, laju)
 			nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, laju)
+	# Buang antrian spawn yang tak lagi dalam snapshot.
+	var antrian_baru: Array = []
+	for req in _musuh_spawn_tunggu:
+		if wujud.has(str(req.get("id", ""))):
+			antrian_baru.append(req)
+	_musuh_spawn_tunggu = antrian_baru
+
 
 func _buang_musuh(id: String) -> void:
 	var nod = _musuh.get(id)
