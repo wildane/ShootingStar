@@ -96,6 +96,7 @@ func _ready() -> void:
 	_sedia("kapal_unboard")
 	_sedia("railgun_on")
 	_sedia("railgun_off")
+	_sedia("respawn")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
 	_mula_muzik_lawan()
@@ -407,6 +408,8 @@ func _jana(nama: String) -> AudioStreamWAV:
 		return _jana_railgun_on()
 	if nama == "railgun_off":
 		return _jana_railgun_off()
+	if nama == "respawn":
+		return _jana_respawn()
 	if nama == "klik" or nama == "menu_buka" or nama == "menu_tutup":
 		return _jana_menu("menu_dapur")
 	# Menu perabot: satu bunyi per jenis (lihat _jana_menu).
@@ -1032,6 +1035,30 @@ func _jana_siap(f1: float, f2: float, amp_dentum: float) -> AudioStreamWAV:
 # ---- Bunyi letak rancangan: berjaya / gagal -------------------------
 # Wall, floor dan door kongsi bunyi yang sama supaya pemain kenal isyarat
 # "rancangan diterima" dan "rancangan ditolak" tanpa perlu beza jenis.
+
+# ---- Bunyi respawn: loceng lembut tiga nada naik ----------------------
+func _jana_respawn() -> AudioStreamWAV:
+	var tempoh: float = 0.52
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var fasa1: float = 0.0
+	var fasa2: float = 0.0
+	for i in n:
+		var t: float = float(i) / float(KADAR)
+		var maju: float = clampf(t / tempoh, 0.0, 1.0)
+		# Tiga nada lembut (C5, E5, G5) masuk bergilir, sampul lembut.
+		var f1: float = 523.25 if maju < 0.34 else (659.25 if maju < 0.68 else 783.99)
+		fasa1 += TAU * f1 / float(KADAR)
+		fasa2 += TAU * f1 * 1.5 / float(KADAR)
+		var sampul: float = sin(PI * maju)
+		var naik: float = clampf(t / 0.04, 0.0, 1.0)
+		var nada: float = (sin(fasa1) * 0.65 + sin(fasa2) * 0.20) * sampul * naik
+		s[i] = nada * 0.55
+	_lulus_rendah(s, 5200.0)
+	_gema(s, 0.06, 0.18)
+	_normal(s, 0.72)
+	return _ke_stream(s, false)
 
 func _jana_rancang_ok() -> AudioStreamWAV:
 	var tempoh: float = 0.16

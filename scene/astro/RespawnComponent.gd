@@ -117,6 +117,7 @@ func _mainkan_kesan_platform() -> void:
 # FUNGSI YANG DIPANGGIL APABILA PEMAIN KLIK BUTANG "RESPAWN"
 func _on_respawn_pressed() -> void:
 	print("RESPAWN SYSTEM: Butang ditekan. Memulakan fasa teleportasi...")
+	_is_respawning = true
 	
 	# ⚡ SEKATAN KEDUA: Lepas tekan je, terus disable semula serta-merta!
 	if is_instance_valid(_respawn_button):
@@ -125,7 +126,6 @@ func _on_respawn_pressed() -> void:
 	# --- FASA GHAIB: TELEPORT KE PLATFORM SPAWN & RESET DATA PLAYER ---
 	player.global_position = respawn_position
 	_tukar_ke_base_state()
-	_mainkan_kesan_platform()
 	var status_respawn := player.get_node_or_null("StatusPemain")
 	if status_respawn != null and status_respawn.has_method("reset_penuh"):
 		status_respawn.call("reset_penuh")
@@ -158,11 +158,22 @@ func _on_respawn_pressed() -> void:
 	if is_instance_valid(_menu_container):
 		_menu_container.queue_free()
 	
-	# 4. FASA SKRIN KEMBALI CERAH PERLAHAN (FADE IN - 2 SAAT)
+	# 4. FASA SKRIN KEMBALI CERAH PERLAHAN (FADE IN)
+	# Fade gelap turun dulu sampai skrin terang sikit, BARU animasi platform
+	# spawn dan bunyi respawn dimulakan supaya kesan tidak tertutup skrin hitam.
+	var tempoh_cerah: float = maxf(fade_in_duration, 0.05)
+	var tempoh_fasa1: float = tempoh_cerah * 0.65
+	var tempoh_fasa2: float = maxf(tempoh_cerah - tempoh_fasa1, 0.02)
 	if is_instance_valid(_black_screen):
 		var bright_tween = create_tween()
-		bright_tween.tween_property(_black_screen, "color:a", 0.0, fade_in_duration)
+		bright_tween.tween_property(_black_screen, "color:a", 0.25, tempoh_fasa1)
 		await bright_tween.finished
+	_mainkan_kesan_platform()
+	Sfx.mainkan("respawn", -9.0)
+	if is_instance_valid(_black_screen):
+		var bright_tween2 = create_tween()
+		bright_tween2.tween_property(_black_screen, "color:a", 0.0, tempoh_fasa2)
+		await bright_tween2.finished
 	
 	# Re-aktifkan pemprosesan logik dan kawalan input player selepas skrin cerah sepenuhnya
 	player.set_physics_process(true)

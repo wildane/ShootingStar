@@ -17,6 +17,8 @@ func _ready() -> void:
 			port_enet = int(arg.trim_prefix("--enet-port="))
 		elif arg.begins_with("--seed="):
 			seed_arg = int(arg.trim_prefix("--seed="))
+		elif arg.begins_with("--grace-putus="):
+			_masa_grace_putus = maxf(0.1, float(arg.trim_prefix("--grace-putus=")))
 	if port_enet < 0:
 		# Port lalai 7777. Untuk port ujian berasingan (contoh 8899), guna 8898
 		# supaya tidak bertembung dengan server hidup di UDP 7777.
@@ -111,6 +113,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"pos": Vector2.ZERO, "pos_dihantar": false,
 		"lokasi": Vector2.ZERO, "nama": "", "state": "base",
 		"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
+		"putus": false, "putus_masa": 0,
 		"email": "", "masa_mula": Time.get_ticks_msec(),
 		"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
 		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
@@ -139,7 +142,44 @@ func _on_enet_peer_disconnected(peer_id: int) -> void:
 	_enet_id_ke_klien.erase(peer_id)
 	if id > 0 and _klien.has(id):
 		print("[Server] Klien ENet keluar id=%d" % id)
-		_buang_klien(id, "sambungan tertutup", false)
+		_putus_dengan_grace(id, "sambungan tertutup", false)
+
+## Sambungan putus: kekalkan rekod char dalam grace period supaya dunia terus
+## memproses mob/HP/tenaga/kematian. Hanya lepaskan soket lama.
+func _putus_dengan_grace(id: int, sebab: String, tutup_soket: bool = true) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	if bool(klien.get("putus", false)):
+		return
+	if _email_klien(id) == "":
+		_buang_klien(id, sebab, tutup_soket)
+		return
+	print("[Server] Klien id=%d putus (%s); grace %.1fs" % [id, sebab, _masa_grace_putus])
+	if bool(klien.get("pos_dihantar", false)):
+		klien["lokasi"] = klien.get("pos", Vector2.ZERO)
+		_simpan_lokasi_klien(id)
+	_simpan_vital_klien(id)
+	var jenis := str(klien.get("jenis_sambungan", "ws"))
+	if jenis == "enet":
+		var peer_id := int(klien.get("enet_id", 0))
+		_enet_id_ke_klien.erase(peer_id)
+		if tutup_soket and _enet != null and peer_id > 0:
+			_enet.disconnect_peer(peer_id)
+		klien["enet_id"] = 0
+		klien["ws"] = null
+	else:
+		var ws = klien.get("ws", null)
+		if tutup_soket and ws != null:
+			var keadaan: int = ws.get_ready_state()
+			if keadaan == WebSocketPeer.STATE_OPEN or keadaan == WebSocketPeer.STATE_CONNECTING:
+				ws.close(4001, sebab)
+		klien["ws"] = null
+	klien["putus"] = true
+	klien["putus_masa"] = Time.get_ticks_msec()
+	klien["menunggu_pong"] = false
+	_snap_pending.erase(id)
+	_snap_masa_akhir.erase(id)
 
 ## Tutup soket satu klien (WS atau ENet) dengan kod/sebab yang sesuai.
 func _tutup_soket_klien(id: int, kod: int, sebab: String) -> void:
@@ -194,6 +234,15 @@ func _process(delta: float) -> void:
 		if ws.accept_stream(strim) != OK:
 			continue
 		_cipta_klien("ws", ws, 0)
+	# Grace period: char kekal hidup sehingga tamat tempoh sebelum despawn.
+	var kini_grace := Time.get_ticks_msec()
+	for id_g in _klien.keys().duplicate():
+		if not _klien.has(id_g):
+			continue
+		var kg: Dictionary = _klien[id_g]
+		if bool(kg.get("putus", false)) and kini_grace - int(kg.get("putus_masa", kini_grace)) >= int(_masa_grace_putus * 1000.0):
+			print("[Server] Grace tamat id=%d; despawn char" % int(id_g))
+			_buang_klien(int(id_g), "grace tamat")
 	# ENet: poll sekali setiap bingkai; peer_connected/peer_disconnected isi _klien.
 	if _enet != null:
 		_enet.poll()
@@ -210,6 +259,8 @@ func _process(delta: float) -> void:
 		if not _klien.has(id):
 			continue
 		var klien: Dictionary = _klien[id]
+		if bool(klien.get("putus", false)):
+			continue
 		var jenis := str(klien.get("jenis_sambungan", "ws"))
 		if jenis == "ws":
 			var ws: WebSocketPeer = klien["ws"]
@@ -217,21 +268,26 @@ func _process(delta: float) -> void:
 			var keadaan := ws.get_ready_state()
 			if keadaan == WebSocketPeer.STATE_OPEN:
 				while ws.get_available_packet_count() > 0:
+					# Join semula dalam grace memadam id sementara dan pakai id lama.
+					if not _klien.has(id):
+						break
 					_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
 					_klien[id]["menunggu_pong"] = false
 					_mesej_masuk(id, ws.get_packet().get_string_from_utf8())
 			elif keadaan == WebSocketPeer.STATE_CLOSED:
 				if _klien.has(id):
 					print("[Server] Klien keluar id=%d" % id)
-					_buang_klien(id, "sambungan tertutup")
+					_putus_dengan_grace(id, "sambungan tertutup")
 				continue
 			else:
 				continue
+		if not _klien.has(id):
+			continue
 		# Semak had masa senyap: heartbeat / timeout (sama untuk WS dan ENet).
 		var senyap_ms := Time.get_ticks_msec() - int(_klien[id].get("masa_aktiviti", _klien[id].get("masa_mula", 0)))
 		if senyap_ms > MASA_TIMEOUT_MS:
 			print("[Server] Klien timeout id=%d" % id)
-			_buang_klien(id, "heartbeat timeout")
+			_putus_dengan_grace(id, "heartbeat timeout")
 			continue
 		if senyap_ms > MASA_HEARTBEAT_MS and not bool(_klien[id].get("menunggu_pong", false)):
 			_hantar(id, {"type": "ping"})
@@ -242,7 +298,7 @@ func _process(delta: float) -> void:
 		if not klien["siap"]:
 			if str(klien.get("email", "")) != "":
 				klien["siap"] = true
-				var init := {"type": "init", "id": str(id), "seed": _seed_dunia}
+				var init := {"type": "init", "id": str(id), "seed": _seed_dunia, "masa_grace": _masa_grace_putus}
 				var grid_init2 := _grid_nod()
 				if grid_init2 != null:
 					init["grid"] = grid_init2.call("dapatkan_data_save")
@@ -475,14 +531,41 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					return
 				if SkripNetwork.email_sah(email):
 					# Buang klien lama yang memakai email sama (hanya satu watak per email).
+					# Rekod yang sedang dalam grace dihidupkan semula dengan id asal.
 					var ids_lama: Array = []
+					var id_grace := -1
 					for id_lain in _klien.keys():
 						if int(id_lain) == id:
 							continue
 						if str(_klien[id_lain].get("email", "")) == email:
-							ids_lama.append(id_lain)
+							if bool(_klien[id_lain].get("putus", false)):
+								id_grace = int(id_lain)
+							else:
+								ids_lama.append(id_lain)
 					for id_lain in ids_lama:
 						_buang_klien(int(id_lain), "email sama")
+					if id_grace > 0 and _klien.has(id_grace):
+						var lama: Dictionary = _klien[id_grace]
+						var baru: Dictionary = _klien[id]
+						var jenis_baru := str(baru.get("jenis_sambungan", "ws"))
+						var enet_baru := int(baru.get("enet_id", 0))
+						lama["jenis_sambungan"] = jenis_baru
+						lama["ws"] = baru.get("ws", null)
+						lama["enet_id"] = enet_baru
+						lama["putus"] = false
+						lama.erase("putus_masa")
+						lama["masa_aktiviti"] = Time.get_ticks_msec()
+						lama["menunggu_pong"] = false
+						lama["siap"] = false
+						if jenis_baru == "enet" and enet_baru > 0:
+							_enet_id_ke_klien[enet_baru] = id_grace
+						_klien.erase(id)
+						_snap_pending.erase(id)
+						_snap_masa_akhir.erase(id)
+						_snap_pending.erase(id_grace)
+						_snap_masa_akhir.erase(id_grace)
+						id = id_grace
+						print("[Server] Sambung semula dalam grace id=%d" % id)
 					_klien[id]["email"] = email
 					_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
 					# Nama dibersihkan; kosong atau terlalu panjang jadi "Player".
@@ -769,21 +852,23 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 	_simpan_vital_klien(id)
 	_kapal_klien_keluar(id)
 	var klien: Dictionary = _klien[id]
+	var sedang_putus := bool(klien.get("putus", false))
 	if str(klien.get("jenis_sambungan", "ws")) == "enet":
 		var peer_id := int(klien.get("enet_id", 0))
 		_enet_id_ke_klien.erase(peer_id)
-		if tutup_soket:
+		if tutup_soket and not sedang_putus and peer_id > 0:
 			_hantar(id, {"type": "sesi_ditendang", "mesej": sebab})
 			_klien_tutup.append({"jenis_sambungan": "enet", "enet_id": peer_id,
 				"masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100,
 				"ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
 	else:
 		var ws = klien.get("ws", null)
-		if ws != null:
+		if ws != null and not sedang_putus:
 			if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-				ws.send_text(JSON.stringify({"type": "sesi_ditendang", "mesej": sebab}))
-				_klien_tutup.append({"jenis_sambungan": "ws", "ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100, "ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
-			elif ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
+				if tutup_soket:
+					ws.send_text(JSON.stringify({"type": "sesi_ditendang", "mesej": sebab}))
+					_klien_tutup.append({"jenis_sambungan": "ws", "ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec() + 100, "ditutup": false, "sebab": sebab if sebab != "" else "Disconnect"})
+			elif ws.get_ready_state() != WebSocketPeer.STATE_CLOSED and tutup_soket:
 				ws.close(4001, sebab if sebab != "" else "Disconnect")
 				_klien_tutup.append({"jenis_sambungan": "ws", "ws": ws, "masa": Time.get_ticks_msec(), "tutup_pada": Time.get_ticks_msec(), "ditutup": true, "sebab": sebab})
 	_klien.erase(id)

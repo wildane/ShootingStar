@@ -214,6 +214,11 @@ const MASA_TIMEOUT_KLIEN_MS := 15000
 ## Selepas app kembali dari latar belakang, klien mesti terima sekurang-
 ## kurangnya satu paket dalam tempoh ini (saat) atau dianggap terputus.
 const MASA_TUNGGU_RESUME := 2.0
+## Tempoh grace server (saat) sebelum char didespawn selepas putus.
+## Dikemas kini daripada medan "masa_grace" dalam mesej init.
+var masa_grace_putus: float = 30.0
+## Sebab putus terakhir (contoh "sesi ditendang" atau "heartbeat timeout").
+var sebab_terputus: String = ""
 ## Masa unix (saat) paket terakhir diterima dari server.
 var _masa_paket_terakhir := 0.0
 ## Masa unix mula menunggu paket selepas app kembali dari latar belakang (-1 = tiada).
@@ -249,6 +254,7 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 	_masa_paket_terakhir = 0.0
 	_masa_semak_resume = -1.0
 	_paket_selepas_resume = false
+	sebab_terputus = ""
 	_sesi_sambungan += 1
 	_reset_penanda_sesi()
 	pengangkutan = pengangkutan_dari_url(url)
@@ -322,6 +328,7 @@ func _kosongkan_state_sesi() -> void:
 	_reset_penanda_sesi()
 
 func putuskan() -> void:
+	sebab_terputus = ""
 	if socket != null:
 		var s = socket
 		socket = null
@@ -366,6 +373,7 @@ func _mula_semak_resume() -> void:
 ## Tutup soket secara paksa dan maklumkan pemain sambungan terputus.
 func _putus_paksa(sebab: String) -> void:
 	var pernah_bersambung := is_ready
+	sebab_terputus = sebab
 	if socket != null:
 		var s = socket
 		socket = null
@@ -598,6 +606,7 @@ func _tamat_sambungan_tenang() -> void:
 	pengangkutan = "ws"
 	_kosongkan_state_sesi()
 	if pernah_bersambung:
+		sebab_terputus = "sambungan tertutup"
 		print("[Network] Terputus")
 		terputus.emit()
 	elif sedang_menyambung:
@@ -680,6 +689,8 @@ func _process(_delta):
 				user_id = str(data.get("id", ""))
 				if data.has("seed"):
 					seed_dunia = int(data["seed"])
+				if data.has("masa_grace"):
+					masa_grace_putus = clampf(float(data["masa_grace"]), 0.1, 120.0)
 				pos_tersimpan = {}
 				if data.has("pos_tersimpan") and typeof(data["pos_tersimpan"]) == TYPE_DICTIONARY:
 					pos_tersimpan = data["pos_tersimpan"]

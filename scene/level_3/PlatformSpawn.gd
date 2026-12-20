@@ -10,7 +10,7 @@ class_name PlatformSpawn
 const POSISI_SPAWN := Vector2(141.0, 250.0)
 const SAIZ_PIKSEL: float = 18.0
 const TEKSTUR_PLATFORM: Texture2D = preload("res://assets/ui/platform_spawn.png")
-const TEMPOH_KESAN: float = 0.8
+const TEMPOH_KESAN: float = 1.1
 const WARNA_GLOW := Color(0.35, 0.78, 1.0, 1.0)
 const WARNA_BEAM := Color(0.62, 0.92, 1.0, 1.0)
 

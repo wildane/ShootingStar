@@ -54,6 +54,10 @@ const MASA_JOIN_MS := 10000
 const MASA_HEARTBEAT_MS := 5000
 ## Had masa senyap sebelum klien dianggap mati (ms).
 const MASA_TIMEOUT_MS := 15000
+## Tempoh grace selepas sambungan putus sebelum char didespawn. Semasa grace,
+## rekod klien dan proksi kekal hidup di dunia server.
+const MASA_GRACE_INPUT := 30.0
+var _masa_grace_putus := MASA_GRACE_INPUT
 const SkripNetwork := preload("res://NetworkManager.gd")
 ## Channel ENet: 0 reliable/ordered untuk event penting, 1 unreliable untuk
 ## snapshot state dunia (latest-wins ikut seq di klien).
@@ -132,6 +136,8 @@ func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
 	var klien: Dictionary = _klien[id]
+	if bool(klien.get("putus", false)):
+		return
 	var teks := JSON.stringify(data)
 	if str(klien.get("jenis_sambungan", "ws")) == "enet":
 		if _enet == null:
@@ -193,7 +199,7 @@ func _hantar_snapshot_semua(data: Dictionary) -> void:
 	var d := _snap_berikut(data)
 	var jenis := str(data.get("type", ""))
 	for id in _klien.keys():
-		if not bool(_klien[id].get("siap", false)):
+		if not bool(_klien[id].get("siap", false)) or bool(_klien[id].get("putus", false)):
 			continue
 		var pos := _pos_klien(id)
 		var penuh := not bool(_klien[id].get("pos_dihantar", false))
@@ -205,7 +211,7 @@ func _hantar_snapshot_semua(data: Dictionary) -> void:
 ## Hantar snapshot state kepada satu klien (pending latest-wins).
 ## penuh=true (join/rejoin) hantar semua objek tanpa tapis jarak.
 func _hantar_snapshot_kepada(id: int, data: Dictionary, penuh: bool = false) -> void:
-	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+	if not _klien.has(id) or not bool(_klien[id].get("siap", false)) or bool(_klien[id].get("putus", false)):
 		return
 	var d := _snap_berikut(data)
 	var pos := _pos_klien(id)
@@ -220,6 +226,8 @@ func _hantar_snapshot_mentah(id: int, teks: String, bait: PackedByteArray) -> vo
 	if not _klien.has(id):
 		return
 	var klien: Dictionary = _klien[id]
+	if bool(klien.get("putus", false)):
+		return
 	if str(klien.get("jenis_sambungan", "ws")) == "enet":
 		if _enet == null:
 			return
@@ -297,7 +305,7 @@ func _sedut_snapshot() -> void:
 		return
 	var kini := Time.get_ticks_msec()
 	for id in _snap_pending.keys():
-		if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
+		if not _klien.has(id) or not bool(_klien[id].get("siap", false)) or bool(_klien[id].get("putus", false)):
 			_snap_pending.erase(id)
 			_snap_masa_akhir.erase(id)
 			continue
