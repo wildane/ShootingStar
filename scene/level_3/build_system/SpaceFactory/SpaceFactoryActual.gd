@@ -311,8 +311,18 @@ var _bentuk_halangan_pintu: CollisionShape2D = null
 var _badan_dikecualikan: Dictionary = {}
 ## Masa terakhir mesej "Only one ship..." dipaparkan (ms), untuk elak spam.
 var _masa_mesej_penuh: int = -100000
+## Kapal yang berada di zon amaran pintu pada bingkai fizik lepas.
+var _kapal_pintu_penuh_sebelum: Dictionary = {}
+## Amaran satu kapal sudah dipaparkan untuk cubaan semasa (elak pesanan
+## server berulang melekatkan amaran yang sama).
+var _amaran_penuh_berlaku: bool = false
+## Keadaan pemain tempatan pada bingkai lepas untuk kesan keluar/masuk kapal.
+var _ada_pemain_sebelum: bool = false
+var _dalam_kenderaan_sebelum: bool = false
 const JARAK_MESEJ_PINTU_PENUH: float = 56.0
 const MESEJ_KILANG_PENUH: String = "Only one ship can be inside the Space Factory."
+## Jarak pemain dari pusat kilang untuk padam amaran serta-merta.
+const JARAK_PADAM_MESEJ_PEMAIN: float = SAIZ_DEWAN * 0.5 + 120.0
 ## Kapal yang diberi pengecualian kekal melintasi pintu sehingga pusatnya
 ## keluar dari kotak dewan yang dikembangkan sebanyak ini (px).
 const JARAK_KELUAR_PINTU: float = 24.0
@@ -493,6 +503,7 @@ func _bina_rupa() -> void:
 # PINTU AUTO: lebar bila kapal dekat
 # ----------------------------------------------------------
 func _physics_process(delta: float) -> void:
+	_kemas_kini_pesan()
 	_kemas_kini_halangan_kapal()
 	_kemas_kini_pintu(delta)
 	_kemas_kini_nyala()
@@ -556,21 +567,88 @@ func _kemas_kini_halangan_kapal() -> void:
 		_badan_dikecualikan[id] = badan
 
 	if not diduduki:
+		if not _kapal_pintu_penuh_sebelum.is_empty():
+			_kapal_pintu_penuh_sebelum = {}
+			_amaran_penuh_berlaku = false
 		return
 	var pusat_pintu: Vector2 = to_global(Vector2(0.0, separuh - TEBAL_DINDING * 0.5))
+	var dekat_pintu: Dictionary = {}
 	for kapal in semua:
 		if dalam.has(kapal):
 			continue
 		if (kapal as Node2D).global_position.distance_to(pusat_pintu) <= JARAK_MESEJ_PINTU_PENUH:
-			_beritahu_kilang_penuh()
-			break
+			var id_kapal: int = (kapal as Node).get_instance_id()
+			dekat_pintu[id_kapal] = true
+			if not _kapal_pintu_penuh_sebelum.has(id_kapal) or not _amaran_penuh_berlaku:
+				_beritahu_kilang_penuh()
+	if dekat_pintu.is_empty() and not _kapal_pintu_penuh_sebelum.is_empty():
+		_amaran_penuh_berlaku = false
+	_kapal_pintu_penuh_sebelum = dekat_pintu
 
 func _beritahu_kilang_penuh() -> void:
-	var kini: int = Time.get_ticks_msec()
-	if kini - _masa_mesej_penuh < 2000:
+	if not _papar_amaran_kilang_penuh():
 		return
-	_masa_mesej_penuh = kini
+	_masa_mesej_penuh = Time.get_ticks_msec()
+	_amaran_penuh_berlaku = true
+
+func _papar_amaran_kilang_penuh() -> bool:
+	if _pesan == null:
+		return false
+	var pemain := _pemain_tempatan()
+	if pemain != null and global_position.distance_to(pemain.global_position) > JARAK_PADAM_MESEJ_PEMAIN:
+		return false
+	if _ada_ui_dunia_terbuka():
+		return false
 	_mesej(MESEJ_KILANG_PENUH)
+	return true
+
+## Kemas amaran: padam bila pemain jauh, tukar keadaan kenderaan, atau bila
+## panel UI dunia (contoh Player Inventory) dibuka.
+func _kemas_kini_pesan() -> void:
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		if _ada_pemain_sebelum:
+			_bersihkan_mesej()
+		_ada_pemain_sebelum = false
+		return
+	var dalam: bool = _dalam_kenderaan(pemain)
+	if _ada_pemain_sebelum and dalam != _dalam_kenderaan_sebelum:
+		_bersihkan_mesej()
+	_ada_pemain_sebelum = true
+	_dalam_kenderaan_sebelum = dalam
+	if global_position.distance_to(pemain.global_position) > JARAK_PADAM_MESEJ_PEMAIN:
+		_bersihkan_mesej()
+		if _kapal_pintu_penuh_sebelum.is_empty():
+			_amaran_penuh_berlaku = false
+	if _ada_ui_dunia_terbuka():
+		_bersihkan_mesej()
+
+func _pemain_tempatan() -> Node2D:
+	var pertama: Node2D = null
+	for p in get_tree().get_nodes_in_group("Player"):
+		if not is_instance_valid(p) or not (p is Node2D):
+			continue
+		if bool(p.get_meta("local", false)):
+			return p as Node2D
+		if pertama == null:
+			pertama = p as Node2D
+	return pertama
+
+func _dalam_kenderaan(pemain: Node2D) -> bool:
+	return pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false))
+
+func _ada_ui_dunia_terbuka() -> bool:
+	for nod in get_tree().get_nodes_in_group("UI_Dunia"):
+		if is_instance_valid(nod) and nod is CanvasItem and (nod as CanvasItem).is_visible_in_tree():
+			return true
+	return false
+
+func _bersihkan_mesej() -> void:
+	_gen_pesan += 1
+	if _pesan != null:
+		_pesan.text = ""
+	if _kotak_pesan != null:
+		_kotak_pesan.visible = false
 
 ## Petunjuk "Tap to build" hanya kelihatan bila hologram aktif dan pemain
 ## dalam JARAK_HOLOGRAM dari pusat hologram.
@@ -2497,8 +2575,17 @@ func pakai_state_factory(data: Dictionary) -> void:
 		_segarkan_menu()
 
 func factory_ralat(mesej: String) -> void:
-	if mesej != "":
-		_mesej(mesej)
+	if mesej == "":
+		return
+	if mesej == MESEJ_KILANG_PENUH:
+		if _amaran_penuh_berlaku:
+			return
+		if not _papar_amaran_kilang_penuh():
+			return
+		_amaran_penuh_berlaku = true
+		_masa_mesej_penuh = Time.get_ticks_msec()
+		return
+	_mesej(mesej)
 
 func _on_craft() -> void:
 	if _tab_semasa != 0 or _membina or _hologram_aktif:
@@ -2626,13 +2713,16 @@ func _selesai_bina() -> void:
 func _mesej(teks: String) -> void:
 	if _pesan == null:
 		return
+	# Mesej sama yang masih kelihatan tidak dilanjutkan masanya.
+	if _kotak_pesan != null and _kotak_pesan.visible and _pesan.text == teks:
+		return
 	_gen_pesan += 1
 	var gen: int = _gen_pesan
 	_pesan.text = teks
 	if _kotak_pesan != null:
 		_kotak_pesan.visible = true
 	await get_tree().create_timer(2.5).timeout
-	if not is_instance_valid(self) or _kotak_pesan == null:
+	if not is_instance_valid(self) or not is_inside_tree() or _kotak_pesan == null:
 		return
 	if gen == _gen_pesan:
 		_kotak_pesan.visible = false
@@ -2653,6 +2743,7 @@ func _roboh() -> void:
 	queue_free()
 
 func _exit_tree() -> void:
+	_gen_pesan += 1
 	# MP: server yang pulangkan bahan hologram/kilang; klien jangan pulangkan
 	# dua kali ke dalam beg tempatan.
 	if _mp_klien_factory():

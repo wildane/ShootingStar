@@ -101,8 +101,9 @@ const KOS_KAPAL := {
 }
 
 var _kapal: Dictionary = {}
-## Masa terakhir mesej "Only one ship..." dihantar ke klien (ms).
-var _masa_ralat_kilang: Dictionary = {}
+## Klien kapal yang sudah diberi amaran "Only one ship..." untuk cubaan
+## masuk kilang semasa. Dikeluarkan bila kapal keluar dari kilang.
+var _ralat_kilang_aktif: Dictionary = {}
 var _kapal_nod: Dictionary = {}
 var _kapal_id_seterusnya := 1
 var _masa_kapal := 0.0
@@ -911,12 +912,14 @@ func _kapal_pos(id: int, data: Dictionary) -> void:
 				or not is_finite(pusat_lama.y) \
 				or pusat_lama.distance_to(pusat_baru) > 0.01
 			if masuk_kilang and int(call("_factory_bil_kapal", pusat_baru)) >= 1:
-				var kini: int = Time.get_ticks_msec()
-				if kini - int(_masa_ralat_kilang.get(kid, -100000)) >= 1500:
-					_masa_ralat_kilang[kid] = kini
+				if not bool(_ralat_kilang_aktif.get(kid, false)):
+					_ralat_kilang_aktif[kid] = true
 					_hantar(id, {"type": "kesan", "kesan": "factory_ralat",
 						"mesej": "Only one ship can be inside the Space Factory."})
 				return
+			_ralat_kilang_aktif.erase(kid)
+		else:
+			_ralat_kilang_aktif.erase(kid)
 	k["x"] = pos.x
 	k["y"] = pos.y
 	k["rot"] = float(data.get("rot", k["rot"]))
