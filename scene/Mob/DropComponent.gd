@@ -116,6 +116,8 @@ static func tunjuk_popup_terapung(ikon_tex: Texture2D, teks: String, pos_dunia: 
 		canvas.add_child(popup)
 	else:
 		pokok.current_scene.add_child(popup)
+	# Popup dunia: ikut kawalan lapisan panel UI (disembunyi bila panel buka).
+	LapisanPanelUI.daftar_popup(popup)
 	popup.reset_size()
 	# Tengahkan popup tepat pada kedudukan item guna lebar sebenar teks.
 	var offset_x := -popup.size.x * 0.5

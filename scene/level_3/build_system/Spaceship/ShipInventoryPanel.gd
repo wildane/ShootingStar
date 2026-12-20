@@ -140,6 +140,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 		if is_instance_valid(skrol):
 			skrol.resized.connect(_on_grid_resized)
 	visibility_changed.connect(_on_keterlihatan)
+	LapisanPanelUI.daftar_panel(self, true)
 	segarkan()
 	_bina_lapisan_seret()
 

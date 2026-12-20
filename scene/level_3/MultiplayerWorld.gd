@@ -290,6 +290,7 @@ func _dapat_label_nama(id: String) -> Label:
 	var lbl_baru := Label.new()
 	lbl_baru.name = "LabelNama_%s" % (id if id != "" else "tempatan")
 	lbl_baru.z_index = Z_INDEX_LABEL_NAMA
+	LapisanPanelUI.daftar_popup(lbl_baru)
 	# Label menjadi anak pemain (bukan top-level), jadi transform ikut pemain.
 	lbl_baru.top_level = false
 	lbl_baru.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -397,7 +398,7 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 			lbl.rotation = -kapal.global_rotation
 			var gs := kapal.global_scale
 			lbl.scale = Vector2(signf(gs.x) if absf(gs.x) > 0.001 else 1.0, signf(gs.y) if absf(gs.y) > 0.001 else 1.0)
-			lbl.visible = true
+			LapisanPanelUI.papar(lbl, true)
 			return
 		# Fallback: kalau kapal tak jumpa, guna posisi kapal/player dalam dunia.
 		if lbl.get_parent() != null and lbl.get_parent() != get_parent():
@@ -412,7 +413,7 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 		lbl.scale = Vector2.ONE
 		if lbl.global_position != pos_baru_global:
 			lbl.global_position = pos_baru_global
-		lbl.visible = true
+		LapisanPanelUI.papar(lbl, true)
 		return
 	# Mod biasa: label anak pemain supaya ikut transform pemain setiap bingkai.
 	lbl.visible = true

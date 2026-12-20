@@ -45,7 +45,8 @@ var _dari_hub: bool = false
 var _multiplayer: bool = false
 
 func _ready() -> void:
-	layer = 101
+	# Di atas semua panel UI tetapi di bawah dialog modal dan transisi scene.
+	layer = 250
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_multiplayer = NetworkManager.aktif
 	_bina_ui()

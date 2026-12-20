@@ -59,6 +59,7 @@ static func tunjuk(dari_node: Node, pos_dunia: Vector2, jumlah: float) -> void:
 	nombor.z_as_relative = false
 	nombor.add_child(teks)
 	induk.add_child(nombor)
+	LapisanPanelUI.daftar_popup(nombor)
 
 	# Posisi selepas masuk tree (global_position perlukan parent)
 	nombor.global_position = pos_dunia + Vector2(randf_range(-5.0, 5.0), -10.0)
@@ -108,6 +109,7 @@ static func tunjuk_hp(musuh: Node, hp_sekarang: int, hp_maks: int) -> void:
 		penunjuk.add_child(bar)
 
 		musuh.add_child(penunjuk)
+		LapisanPanelUI.daftar_popup(penunjuk)
 		penunjuk._ikut_musuh = musuh as Node2D
 		penunjuk._ofset_ikut = OFSET_HP
 
@@ -115,7 +117,7 @@ static func tunjuk_hp(musuh: Node, hp_sekarang: int, hp_maks: int) -> void:
 	if bar_hp:
 		bar_hp.tetapkan(float(hp_papar) / float(hp_maks), "%d/%d" % [hp_papar, hp_maks])
 	penunjuk.modulate = Color(1, 1, 1, 1)
-	penunjuk.visible = true
+	LapisanPanelUI.papar(penunjuk, true)
 
 	# Pastikan ikut musuh dan kekal tegak
 	penunjuk._ikut_musuh = musuh as Node2D
@@ -133,6 +135,6 @@ static func tunjuk_hp(musuh: Node, hp_sekarang: int, hp_maks: int) -> void:
 	tw.tween_property(penunjuk, "modulate", Color(1, 1, 1, 0), MASA_HP_PUDAR)
 	tw.tween_callback(func():
 		if is_instance_valid(penunjuk):
-			penunjuk.visible = false
+			LapisanPanelUI.papar(penunjuk, false)
 	)
 	penunjuk.set_meta("tween_hp", tw)

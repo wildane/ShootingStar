@@ -13,9 +13,9 @@ extends RefCounted
 ## menekan butang ya. Butang tidak menutup dialog tanpa berbuat apa-apa.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
-## Lapisan dialog: lebih tinggi daripada kad plan (layer 100) dan panel perabot
-## (layer 10) supaya dialog sentiasa di atas.
-const LAPIS_DIALOG: int = 150
+## Lapisan dialog: lebih tinggi daripada semua panel UI (LapisanPanelUI.LAPIS_PANEL)
+## supaya dialog sentiasa di atas.
+const LAPIS_DIALOG: int = LapisanPanelUI.LAPIS_DIALOG
 const NAMA_NOD: String = "DialogSahkan"
 
 ## Isi dialog. Node sendiri yang mengurus butang, jadi tiada Callable ber-bind

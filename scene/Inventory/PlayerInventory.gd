@@ -6,6 +6,7 @@ var _latar = null
 
 func _ready():
 	add_to_group("UI_Dunia")
+	LapisanPanelUI.daftar_panel(self, true)
 	self.visible = false
 	self.mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -19,6 +20,9 @@ func _on_visibility_changed():
 	_sembunyi_hud(self.visible)
 	if _latar != null:
 		_latar.visible = self.visible
+	# Pastikan popup dunia kekal tersembunyi jika panel lain masih terbuka.
+	if is_inside_tree():
+		LapisanPanelUI.kemas_kini_popup(get_tree(), true)
 
 	_latar = ColorRect.new()
 	_latar.name = "LatarInventoriPlayer"
@@ -60,7 +64,12 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 		for g in get_tree().get_nodes_in_group("BuildGrid"):
 			if is_instance_valid(g) and g.has_method("tutup_mod"):
 				g.tutup_mod()
-	var canvas = get_parent()
+	var canvas = null
+	var adegan = get_tree().current_scene
+	if adegan != null:
+		canvas = adegan.get_node_or_null("CanvasLayer")
+	if canvas == null:
+		canvas = get_parent()
 	if canvas != null:
 		for nod in canvas.get_children():
 			if nod == self:

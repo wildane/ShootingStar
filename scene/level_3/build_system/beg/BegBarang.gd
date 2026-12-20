@@ -105,7 +105,7 @@ func _bina_ui() -> void:
 
 	_lapis_panel = CanvasLayer.new()
 	_lapis_panel.name = "CanvasLayerBegPanel"
-	_lapis_panel.layer = 96
+	LapisanPanelUI.guna_lapis(_lapis_panel)
 	add_child(_lapis_panel)
 
 	_latar = ColorRect.new()
@@ -158,7 +158,7 @@ func _process(delta: float) -> void:
 func _ada_panel_inventori_terbuka() -> bool:
 	var root = get_tree().current_scene
 	if root != null:
-		var inv = root.get_node_or_null("CanvasLayer/Inventory")
+		var inv = root.find_child("Inventory", true, false)
 		if inv != null and inv is CanvasItem and inv.visible:
 			return true
 	for nod in get_tree().get_nodes_in_group("UI_Dunia"):

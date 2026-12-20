@@ -359,7 +359,7 @@ flat = true
 icon_alignment = 1
 expand_icon = true
 script = ExtResource("9_hsw8h")
-inventory_ui = NodePath("../../../Inventory")
+inventory_ui = NodePath("../../../CanvasLayerInventory/Inventory")
 metadata/_edit_lock_ = true
 
 [node name="WeaponAttachment" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer" unique_id=1712267002]
@@ -386,7 +386,10 @@ icon_alignment = 1
 expand_icon = true
 script = ExtResource("43_butang")
 
-[node name="Inventory" parent="CanvasLayer" unique_id=1787922766 instance=ExtResource("9_jlgbs")]
+[node name="CanvasLayerInventory" type="CanvasLayer" parent="."]
+layer = 200
+
+[node name="Inventory" parent="CanvasLayerInventory" unique_id=1787922766 instance=ExtResource("9_jlgbs")]
 unique_name_in_owner = true
 anchors_preset = 15
 anchor_right = 1.0

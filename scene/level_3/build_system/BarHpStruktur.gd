@@ -45,9 +45,11 @@ static func papar(sasaran: Node2D, hp_baki: int, hp_maks: int) -> void:
 		# top_level: bar tak ikut putaran/skala struktur, cuma posisinya.
 		bar.top_level = true
 		sasaran.add_child(bar)
+		LapisanPanelUI.daftar_popup(bar)
 		sasaran.set_meta(KUNCI_META, bar)
 
 	bar._sasaran = sasaran
+	LapisanPanelUI.papar(bar, true)
 	bar.tetapkan(hp_baki, hp_maks)
 
 # Buang bar HP serta-merta (dipakai bila struktur dirobohkan/dimusnahkan).

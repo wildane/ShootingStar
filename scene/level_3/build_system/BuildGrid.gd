@@ -1488,6 +1488,7 @@ func _bina_iklan_keluli() -> void:
 		teks.add_theme_constant_override("outline_size", 3)
 		baris.add_child(teks)
 		_lapis_terapung.add_child(baris)
+		LapisanPanelUI.daftar_popup(baris)
 		baris.reset_size()
 		baris.visible = false
 		_iklan_keluli.append(baris)
@@ -1556,17 +1557,17 @@ func _kemas_kini_iklan_keluli(delta: float) -> void:
 		var baris: HBoxContainer = _iklan_keluli[i]
 		if not ada_pemain:
 			_iklan_keluli_masa[i] = -1.0
-			baris.visible = false
+			LapisanPanelUI.papar(baris, false)
 			continue
 		_iklan_keluli_masa[i] += delta
 		var t: float = _iklan_keluli_masa[i] / MASA_IKLAN_KELULI
 		if t >= 1.0:
 			_iklan_keluli_masa[i] = -1.0
 			baris.modulate.a = 0.0
-			baris.visible = false
+			LapisanPanelUI.papar(baris, false)
 			continue
 		_ada_iklan_keluli = true
-		baris.visible = true
+		LapisanPanelUI.papar(baris, true)
 		baris.position = pos_skrin + Vector2(
 			-baris.size.x * 0.5 + _iklan_keluli_goyang[i],
 			-OFFSET_IKLAN_KELULI - JARAK_IKLAN_KELULI * t)

@@ -753,8 +753,8 @@ func _segarkan_butang() -> void:
 func _bina_panel_inventori() -> void:
 	var lapis := CanvasLayer.new()
 	lapis.name = "LapisInventori"
-	# Di atas butang HUD (layer <= 91) supaya butang kekal di belakang panel.
-	lapis.layer = 96
+	# Guna lapisan panel UI yang sama untuk semua panel.
+	LapisanPanelUI.guna_lapis(lapis)
 	add_child(lapis)
 
 	_latar_inventori = ColorRect.new()
@@ -803,7 +803,7 @@ func _tutup_panel_inventori() -> void:
 func _ada_panel_inventori_terbuka() -> bool:
 	var root = get_tree().current_scene
 	if root != null:
-		var inv = root.get_node_or_null("CanvasLayer/Inventory")
+		var inv = root.find_child("Inventory", true, false)
 		if inv != null and inv is CanvasItem and inv.visible:
 			return true
 	for nod in get_tree().get_nodes_in_group("UI_Dunia"):

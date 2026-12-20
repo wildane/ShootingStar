@@ -763,8 +763,8 @@ func _bina_menu() -> void:
 	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_menu.visible = false
-	TemaPerabot.pasang(_menu)
 	_lapis.add_child(_menu)
+	TemaPerabot.pasang(_menu)
 
 	var susun := VBoxContainer.new()
 	susun.name = "VBoxContainer"

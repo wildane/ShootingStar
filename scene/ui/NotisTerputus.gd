@@ -7,8 +7,8 @@ extends CanvasLayer
 ## Dibina oleh MultiplayerWorld._on_terputus().
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
-## Lapisan dialog: lebih tinggi daripada kad plan (100) dan panel perabot (10).
-const LAPIS_DIALOG: int = 150
+## Lapisan dialog: lebih tinggi daripada semua panel UI.
+const LAPIS_DIALOG: int = LapisanPanelUI.LAPIS_DIALOG
 
 func _ready() -> void:
 	name = "NotisTerputus"

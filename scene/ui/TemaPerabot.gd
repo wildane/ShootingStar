@@ -10,6 +10,8 @@ static func pasang(menu: Control) -> void:
 	if menu == null:
 		return
 	menu.theme = bina_tema()
+	# Semua panel UI berkongsi satu lapisan teratas yang sama.
+	LapisanPanelUI.daftar_panel(menu)
 
 static func bina_tema() -> Theme:
 	var tema := Theme.new()
