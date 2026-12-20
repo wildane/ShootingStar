@@ -428,6 +428,11 @@ func _ready() -> void:
 	_bina_butang_sisi()
 	_bina_panel_inventori()
 	_segarkan_butang()
+	# Jika panel inventori sudah terbuka (contoh pemain naik kapal semasa panel
+	# buka), pastikan HUD kanan kapal ini terus tersembunyi.
+	if _ada_panel_inventori_terbuka():
+		if _lapis != null:
+			_lapis.visible = false
 
 ## PNG kapal ini. Kapal jenis lain menukar kaedah ini kepada PNG sendiri.
 func _tekstur_kapal() -> Texture2D:
@@ -778,7 +783,22 @@ func _tutup_panel_inventori() -> void:
 		_latar_inventori.visible = false
 	_sembunyi_hud_kanan(false)
 
+func _ada_panel_inventori_terbuka() -> bool:
+	var root = get_tree().current_scene
+	if root != null:
+		var inv = root.get_node_or_null("CanvasLayer/Inventory")
+		if inv != null and inv is CanvasItem and inv.visible:
+			return true
+	for nod in get_tree().get_nodes_in_group("UI_Dunia"):
+		if is_instance_valid(nod) and nod is CanvasItem and nod.visible:
+			# Panel inventori kapal/beg guna nama "PanelInventori".
+			if str(nod.name) == "PanelInventori":
+				return true
+	return false
+
 func _sembunyi_hud_kanan(sembunyi: bool) -> void:
+	if not sembunyi and _ada_panel_inventori_terbuka():
+		return
 	var root = get_tree().current_scene
 	if root == null:
 		return

@@ -43,7 +43,18 @@ func show_inventory():
 		if _panel.has_method("show_inventory"):
 			_panel.show_inventory()
 
+func _ada_panel_inventori_terbuka() -> bool:
+	# Semak panel lain (kapal/beg) yang masih terbuka.
+	for nod in get_tree().get_nodes_in_group("UI_Dunia"):
+		if is_instance_valid(nod) and nod is CanvasItem and nod.visible:
+			if str(nod.name) == "PanelInventori":
+				return true
+	return false
+
 func _sembunyi_hud(sembunyi: bool) -> void:
+	# Bila panel ditutup, jangan tunjuk HUD kalau panel lain masih terbuka.
+	if not sembunyi and _ada_panel_inventori_terbuka():
+		return
 	var canvas = get_parent()
 	if canvas != null:
 		for nod in canvas.get_children():

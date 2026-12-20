@@ -190,6 +190,7 @@ func _ready() -> void:
 	# Tunggu container siap susun butang sebelum label diletak di sebelahnya.
 	await get_tree().process_frame
 	_susun_hud()
+	_set_buka(false)
 
 func _exit_tree() -> void:
 	mod_aktif = false

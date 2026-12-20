@@ -148,7 +148,21 @@ func _process(delta: float) -> void:
 	_kemas_kini_glow()
 	_kemas_kini_butang()
 
+func _ada_panel_inventori_terbuka() -> bool:
+	var root = get_tree().current_scene
+	if root != null:
+		var inv = root.get_node_or_null("CanvasLayer/Inventory")
+		if inv != null and inv is CanvasItem and inv.visible:
+			return true
+	for nod in get_tree().get_nodes_in_group("UI_Dunia"):
+		if is_instance_valid(nod) and nod is CanvasItem and nod.visible:
+			if str(nod.name) == "PanelInventori":
+				return true
+	return false
+
 func _sembunyi_hud_kanan(sembunyi: bool) -> void:
+	if not sembunyi and _ada_panel_inventori_terbuka():
+		return
 	var root = get_tree().current_scene
 	if root == null:
 		return
