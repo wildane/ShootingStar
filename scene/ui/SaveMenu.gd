@@ -19,6 +19,8 @@ var _tajuk: Label
 var _petua: Label
 var _isi: VBoxContainer
 var _hub: VBoxContainer
+var _info: VBoxContainer
+var _info_label: Label
 var _senarai: VBoxContainer
 var _butang_sebelum: Button
 var _butang_seterusnya: Button
@@ -165,6 +167,7 @@ func _bina_ui() -> void:
 
 	_bina_dialog()
 	_bina_hub(panel)
+	_bina_info(panel)
 
 # Menu kecil dalam game: SAVE, LOAD, NEW GAME, Resume dan Main Menu.
 func _bina_hub(panel: Control) -> void:
@@ -187,13 +190,11 @@ func _bina_hub(panel: Control) -> void:
 	_hub.add_child(tajuk)
 
 	if _multiplayer:
-		# Dalam multiplayer, empat butang pertama kekal kosong dan tidak aktif;
-		# hanya butang Main Menu yang membawa pemain keluar ke menu utama.
-		_hub.add_child(_butang_hub("", Callable()))
-		_hub.add_child(_butang_hub("", Callable()))
-		_hub.add_child(_butang_hub("", Callable()))
-		_hub.add_child(_butang_hub("", Callable()))
-		_hub.add_child(_butang_hub("Main Menu", _ke_menu_utama))
+		# Dalam multiplayer, pemain boleh sambung main, lihat info server atau
+		# keluar ke menu utama selepas pengesahan. Tiada simpan/muat dalam talian.
+		_hub.add_child(_butang_hub("Resume", _tutup))
+		_hub.add_child(_butang_hub("Main Menu", _tanya_menu_utama))
+		_hub.add_child(_butang_hub("Server Info", _tunjuk_info))
 	else:
 		_hub.add_child(_butang_hub("Save Game", _on_hub_simpan))
 		_hub.add_child(_butang_hub("Load Game", _on_hub_muat))
@@ -201,6 +202,65 @@ func _bina_hub(panel: Control) -> void:
 		_hub.add_child(_butang_hub("New Game", _tanya_baru))
 		_hub.add_child(_butang_hub("Resume", _tutup))
 		_hub.add_child(_butang_hub("Main Menu", _tanya_menu_utama))
+
+## Paparan info server dalam menu multiplayer: guna data sambungan sebenar
+## yang ada dalam NetworkManager; medan tiada data tidak dipaparkan.
+func _bina_info(panel: Control) -> void:
+	_info = VBoxContainer.new()
+	_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_info.offset_left = 48.0
+	_info.offset_top = 48.0
+	_info.offset_right = -48.0
+	_info.offset_bottom = -48.0
+	_info.add_theme_constant_override("separation", 6)
+	_info.alignment = BoxContainer.ALIGNMENT_CENTER
+	_info.theme = _bina_tema()
+	_info.visible = false
+	panel.add_child(_info)
+
+	var tajuk := Label.new()
+	tajuk.text = "SERVER INFO"
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tajuk.add_theme_font_size_override("font_size", 13)
+	_info.add_child(tajuk)
+
+	_info_label = Label.new()
+	_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_label.add_theme_font_size_override("font_size", 9)
+	_info_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_info_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_info.add_child(_info_label)
+
+	_info.add_child(_butang_hub("Back", _tunjuk_hub))
+
+func _teks_info_server() -> String:
+	var baris: Array = []
+	var bersambung: bool = NetworkManager.is_ready and NetworkManager.socket != null
+	var status := "Disconnected"
+	if bersambung:
+		status = "Connected"
+	elif bool(NetworkManager.get("_menyambung")):
+		status = "Connecting"
+	baris.append("Connection: %s" % status)
+	var alamat := str(NetworkManager.alamat).strip_edges()
+	if alamat != "":
+		baris.append("Address: %s" % alamat)
+	if bersambung:
+		baris.append("Protocol: %s" % NetworkManager.label_protokol_semasa())
+	var ping := int(NetworkManager.ping_ms)
+	baris.append("Ping: %d ms" % ping if ping >= 0 else "Ping: N/A")
+	if bersambung:
+		baris.append("Data rate: %.1f KB/s" % float(NetworkManager.kelajuan_data_kbs))
+	return "\n".join(baris)
+
+func _tunjuk_info() -> void:
+	mod_semasa = MOD_MENU
+	_lapis_dialog.visible = false
+	_isi.visible = false
+	_hub.visible = false
+	_info_label.text = _teks_info_server()
+	_info.visible = true
 
 func _butang_hub(teks: String, sasaran: Callable = Callable()) -> Button:
 	var butang := Button.new()
@@ -216,6 +276,8 @@ func _tunjuk_hub() -> void:
 	_dari_hub = false
 	_lapis_dialog.visible = false
 	_isi.visible = false
+	if _info != null:
+		_info.visible = false
 	_hub.visible = true
 
 func _buka_senarai(mod: int) -> void:
@@ -223,6 +285,8 @@ func _buka_senarai(mod: int) -> void:
 	mod_semasa = mod
 	_dari_hub = true
 	_hub.visible = false
+	if _info != null:
+		_info.visible = false
 	_isi.visible = true
 	segarkan_senarai()
 
@@ -490,6 +554,7 @@ func _tanya_menu_utama() -> void:
 	_dialog_tajuk.text = "MAIN MENU"
 	_dialog_mesej.text = "Any unsaved progress will not be saved. Continue?"
 	_butang_ya.text = "Yes"
+	_butang_tidak.text = "Cancel"
 	_butang_tidak.visible = true
 	_input_nama.visible = false
 	_papar_dialog()
