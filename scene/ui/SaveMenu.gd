@@ -242,6 +242,9 @@ func _teks_info_server() -> String:
 		status = "Connected"
 	elif bool(NetworkManager.get("_menyambung")):
 		status = "Connecting"
+	var nama_server := str(NetworkManager.nama_server).strip_edges()
+	if nama_server != "":
+		baris.append("Server: %s" % nama_server)
 	baris.append("Connection: %s" % status)
 	var alamat := str(NetworkManager.alamat).strip_edges()
 	if alamat != "":

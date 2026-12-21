@@ -186,6 +186,8 @@ var power_tersimpan: Dictionary = {}
 var snapshot_binaan_tersimpan: Dictionary = {}
 ## Snapshot beg terakhir dari server (untuk pulihkan bila level dimuat lewat).
 var beg_tersimpan: Dictionary = {}
+## Nama server daripada mesej init (MP); "" bila tiada.
+var nama_server := ""
 ## true setelah mesej "init" diproses untuk sambungan ini (reset bila putus).
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
@@ -319,6 +321,7 @@ func _rtt_enet_ms() -> int:
 
 func _kosongkan_state_sesi() -> void:
 	seed_dunia = 0
+	nama_server = ""
 	pos_tersimpan = {}
 	inventori_tersimpan = []
 	smelter_tersimpan = {}
@@ -696,6 +699,7 @@ func _process(_delta):
 				continue
 			if str(data.get("type", "")) == "init":
 				user_id = str(data.get("id", ""))
+				nama_server = str(data.get("nama_server", "")).strip_edges()
 				if data.has("seed"):
 					seed_dunia = int(data["seed"])
 				if data.has("masa_grace"):

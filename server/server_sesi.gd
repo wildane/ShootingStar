@@ -46,6 +46,7 @@ func _ready() -> void:
 	_enet.peer_connected.connect(_on_enet_peer_connected)
 	_enet.peer_disconnected.connect(_on_enet_peer_disconnected)
 	print("[Server] Mendengar ENet di udp://0.0.0.0:%d" % port_enet)
+	_muat_nama_server()
 	_muat_lokasi()
 	_muat_inventori()
 	_muat_vital()
@@ -301,7 +302,7 @@ func _process(delta: float) -> void:
 		if not klien["siap"]:
 			if str(klien.get("email", "")) != "":
 				klien["siap"] = true
-				var init := {"type": "init", "id": str(id), "seed": _seed_dunia, "masa_grace": _masa_grace_putus}
+				var init := {"type": "init", "id": str(id), "seed": _seed_dunia, "masa_grace": _masa_grace_putus, "nama_server": _nama_server}
 				var grid_init2 := _grid_nod()
 				if grid_init2 != null:
 					init["grid"] = grid_init2.call("dapatkan_data_save")
@@ -315,7 +316,7 @@ func _process(delta: float) -> void:
 				init["inventori"] = _konteks_inventori_email(email)
 				# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
 				init["vital"] = _vital_untuk(email)
-				var radar_sel: Array = _radar_klien.get(email, [])
+				var radar_sel: Array = _radar_klien.get(_kunci_radar(email), [])
 				init["radar_dilalui"] = radar_sel.duplicate(true)
 				var vv: Dictionary = _vital_email(email)
 				_klien[id]["vital_masa"] = Time.get_ticks_msec()
@@ -854,7 +855,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			if _klien.has(id):
 				var email_radar := _email_klien(id)
 				if email_radar != "":
-					_radar_klien[email_radar] = _normalis_radar(data.get("sel", []))
+					_radar_klien[_kunci_radar(email_radar)] = _normalis_radar(data.get("sel", []))
 					_radar_kotor = true
 
 ## Buang klien: simpan lokasi/vital, tutup soket, keluarkan dari senarai,

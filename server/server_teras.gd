@@ -32,8 +32,14 @@ const FAIL_VITAL := "user://pemain_vital.json"
 ## Rekod pasangan nama/email rawak yang sudah diberi kepada klien multiplayer.
 ## Disimpan supaya tidak diberi kepada klien lain dan kekal selepas restart server.
 const FAIL_IDENTITI_MP := "user://identiti_multiplayer_terpakai.json"
-## Rekod kawasan radar yang sudah discan (ikut email). Senarai flat [x,y,...].
+## Rekod kawasan radar yang sudah discan (ikut nama server + email).
+## Senarai flat [x,y,...]. Nama server mengasingkan map antara server yang
+## berkongsi folder data yang sama.
 const FAIL_RADAR := "user://pemain_radar.json"
+## Nama lalai server bila tiada konfigurasi/argumen.
+const NAMA_SERVER_LALAI := "Shooting Star"
+## Fail konfigurasi nama server (boleh ditukar dengan --config=path).
+const FAIL_KONFIG_SERVER := "res://server/server.cfg"
 const SELANG_SIMPAN_RADAR := 10.0
 const RADAR_SEL_MAKS := 50000
 const HP_MAKS_LALAI := 10
@@ -94,8 +100,10 @@ var _seed_dunia := 0
 var _dunia: Node = null
 var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
-var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...]
+var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...] (nama server semasa)
 var _radar_kotor := false
+## Nama server semasa (dihantar ke klien dan jadi kunci map radar).
+var _nama_server := NAMA_SERVER_LALAI
 var _masa_simpan_radar := 0.0
 var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
 ## Storage dikongsi: Array {x, y, hp, simpanan: [{id, nama, ikon_path, scene_path, kuantiti}]}.
@@ -440,6 +448,40 @@ func _normalis_radar(nilai) -> Array:
 	return hasil
 
 
+## Baca nama server: fail konfigurasi (--config= atau lalai
+## res://server/server.cfg), kemudian argumen --nama-server= menang.
+func _muat_nama_server() -> void:
+	var nama := NAMA_SERVER_LALAI
+	var laluan_konfig := FAIL_KONFIG_SERVER
+	var nama_arg := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--config="):
+			laluan_konfig = arg.trim_prefix("--config=")
+		elif arg.begins_with("--nama-server="):
+			nama_arg = arg.trim_prefix("--nama-server=")
+	var cfg := ConfigFile.new()
+	if cfg.load(laluan_konfig) == OK:
+		var n = cfg.get_value("server", "nama", nama)
+		if typeof(n) == TYPE_STRING and str(n).strip_edges() != "":
+			nama = str(n)
+	nama = nama_arg if nama_arg.strip_edges() != "" else nama
+	_nama_server = _bersih_nama_server(nama)
+	print("[Server] Nama server: %s" % _nama_server)
+
+
+## Nama server bersih: buang ruang hujung dan aksara pemisah kunci map (|).
+func _bersih_nama_server(nilai: String) -> String:
+	var teks := nilai.replace("|", " ").strip_edges()
+	if teks == "":
+		return NAMA_SERVER_LALAI
+	return teks
+
+
+## Kunci simpanan radar untuk satu email di bawah nama server semasa.
+func _kunci_radar(email: String) -> String:
+	return "%s|%s" % [_nama_server, email]
+
+
 func _muat_radar() -> void:
 	_radar_klien.clear()
 	if not FileAccess.file_exists(FAIL_RADAR):
@@ -453,20 +495,54 @@ func _muat_radar() -> void:
 	if not ok or typeof(j.data) != TYPE_DICTIONARY:
 		return
 	var data: Dictionary = j.data
+	var ada_lama := false
 	for kunci in data.keys():
-		var email := str(kunci)
+		var k := str(kunci)
+		var email := ""
+		if k.contains("|"):
+			var bh := k.split("|", true, 1)
+			if str(bh[0]) != _nama_server:
+				continue
+			email = str(bh[1])
+		else:
+			# Format lama (email sahaja): milik server asal bernama lalai.
+			# Pindah ke bawah nama lalai supaya pemain tidak hilang map;
+			# server bernama lain tidak mengambil map ini.
+			if _nama_server != NAMA_SERVER_LALAI:
+				continue
+			email = k
+			ada_lama = true
 		var bersih := _normalis_radar(data[kunci])
 		if SkripNetwork.email_sah(email) and not bersih.is_empty():
-			_radar_klien[email] = bersih
-	print("[Server] %d radar pemain dimuatkan" % _radar_klien.size())
+			_radar_klien[_kunci_radar(email)] = bersih
+	print("[Server] %d radar pemain dimuatkan (%s)" % [_radar_klien.size(), _nama_server])
+	if ada_lama:
+		# Tulis semula fail dalam format baharu (map lama kekal di bawah nama ini).
+		_simpan_radar()
 
 
 func _simpan_radar() -> void:
 	_radar_kotor = false
 	_masa_simpan_radar = 0.0
-	var data := {}
-	for email in _radar_klien.keys():
-		data[email] = _radar_klien[email]
+	# Kekalkan rekod nama server lain dalam fail yang dikongsi.
+	var data: Dictionary = {}
+	if FileAccess.file_exists(FAIL_RADAR):
+		var f0 := FileAccess.open(FAIL_RADAR, FileAccess.READ)
+		if f0 != null:
+			var j0 := JSON.new()
+			var ok0 := j0.parse(f0.get_as_text()) == OK
+			f0.close()
+			if ok0 and typeof(j0.data) == TYPE_DICTIONARY:
+				for kunci in (j0.data as Dictionary).keys():
+					var k := str(kunci)
+					if k.contains("|"):
+						if str(k.split("|", true, 1)[0]) != _nama_server:
+							data[k] = j0.data[kunci]
+					elif _nama_server != NAMA_SERVER_LALAI:
+						# Map format lama kekal menunggu server asal membacanya.
+						data[k] = j0.data[kunci]
+	for kunci in _radar_klien.keys():
+		data[str(kunci)] = _radar_klien[kunci]
 	var f := FileAccess.open(FAIL_RADAR, FileAccess.WRITE)
 	if f == null:
 		return
