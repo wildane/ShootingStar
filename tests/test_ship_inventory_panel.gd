@@ -12,6 +12,9 @@ extends Node2D
 const SHIP_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const MINING_SCENE := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+const IkonWarna := preload("res://scene/ui/IkonWarna.gd")
+const TEKSTUR_KAPAL_KECIL := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
+const TEKSTUR_KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/mining_ship.png")
 
 var MODE := "sp"
 var URL := "ws://127.0.0.1:8899"
@@ -141,6 +144,41 @@ func _semak_tab_aktif(panel: Control, inventori: bool, tag: String) -> void:
 		and p_inv.visible == inventori and p_stat.visible == not inventori,
 		"%s: paparan betul (inv=%s stat=%s)" % [tag, str(p_inv.visible), str(p_stat.visible)])
 
+func _semak_ikon_tab(panel: Control, kapal: Node, tag: String) -> void:
+	var b_inv := panel.find_child("TabInventori", true, false) as Button
+	var b_stat := panel.find_child("TabStat", true, false) as Button
+	_semak(b_inv != null and b_inv.icon != null \
+		and b_inv.icon.resource_path.ends_with("ship_inventory_icon.svg"),
+		"%s: ikon TabInventori kekal guna ship_inventory_icon.svg (%s)" \
+		% [tag, b_inv.icon.resource_path if b_inv != null and b_inv.icon != null else "tiada"])
+	if b_stat == null or b_stat.icon == null:
+		_semak(false, "%s: ikon TabStat tiada" % tag)
+		return
+	var jenis := str(kapal.call("jenis_kapal")) if kapal.has_method("jenis_kapal") else "kapal_kecil"
+	if jenis == "kapal_lombong":
+		var jangka := IkonWarna.ikon(TEKSTUR_KAPAL_LOMBONG, IkonWarna.BIRU, "kapal_biru")
+		var img := b_stat.icon.get_image()
+		var img_jangka := jangka.get_image() if jangka != null else null
+		var sama: bool = img != null and img_jangka != null \
+			and img.get_size() == img_jangka.get_size() \
+			and img.get_data() == img_jangka.get_data()
+		_semak(sama and b_stat.icon.resource_path != "res://scene/ui/ikon_kapal_biru.png",
+			"%s: ikon TabStat Mining Ship ikut PNG mining_ship.png (%s)" % [tag, b_stat.icon.resource_path])
+		_semak(b_stat.custom_minimum_size == Vector2(28.0, 28.0) \
+			and b_stat.size == Vector2(28.0, 28.0) \
+			and int(b_stat.get_theme_constant("icon_max_width")) == 18,
+			"%s: saiz butang/ikon TabStat Mining Ship kekal 28x28/18" % tag)
+	else:
+		var jangka := IkonWarna.ikon(TEKSTUR_KAPAL_KECIL, IkonWarna.BIRU, "kapal_biru")
+		_semak(b_stat.icon == jangka \
+			and b_stat.icon.resource_path.ends_with("ikon_kapal_biru.png"),
+			"%s: ikon TabStat small ship guna ikon_kapal_biru.png (%s)" \
+			% [tag, b_stat.icon.resource_path])
+		_semak(b_stat.custom_minimum_size == Vector2(28.0, 28.0) \
+			and b_stat.size == Vector2(28.0, 28.0) \
+			and int(b_stat.get_theme_constant("icon_max_width")) == 18,
+			"%s: saiz butang/ikon TabStat small ship kekal 28x28/18" % tag)
+
 func _semak_stat(panel: Control, kapal: Node, tag: String, upgrade_jumlah: int, upgrade_nama: String) -> void:
 	var ikon := panel.find_child("IkonKapalStat", true, false) as TextureRect
 	var label_hp := panel.find_child("LabelHPKapal", true, false) as Label
@@ -214,6 +252,7 @@ func _uji_sp() -> void:
 	if panel == null:
 		return
 	await _semak_tajuk(panel, kapal, "Ship", "Player", "SP2")
+	await _semak_ikon_tab(panel, kapal, "SP2b")
 	var rename_btn := panel.find_child("ButangRenameKapal", true, false) as Button
 	_semak(rename_btn != null and rename_btn.icon != null, "SP3: ikon rename sebelah nama kapal wujud")
 	var klik := await _klik_ctl(rename_btn, "SP3 rename")
@@ -289,9 +328,11 @@ func _uji_sp() -> void:
 	var panel_l := await _buka_panel(lombong)
 	_semak(panel_l != null, "SP20: panel Mining Ship terbuka")
 	if panel_l != null:
+		await _semak_ikon_tab(panel_l, lombong, "SP20b")
 		var b_stat_l := panel_l.find_child("TabStat", true, false) as Button
 		await _klik_ctl(b_stat_l, "SP20 tab stat lombong")
 		await _tunggu(120)
+		await _semak_ikon_tab(panel_l, lombong, "SP20c")
 		await _semak_stat(panel_l, lombong, "SP21", 5, "Reinforced Drill")
 		var ikon_l := panel_l.find_child("IkonKapalStat", true, false) as TextureRect
 		_semak(ikon_l != null and ikon_l.texture != null \
@@ -348,6 +389,7 @@ func _uji_mp() -> void:
 		await _tutup_mp()
 		return
 	await _semak_tajuk(panel, node_kapal, "Ship", str(NetworkManager.nama), "MP4")
+	await _semak_ikon_tab(panel, node_kapal, "MP4b")
 	var rename_btn := panel.find_child("ButangRenameKapal", true, false) as Button
 	await _klik_ctl(rename_btn, "MP5 rename")
 	await _tunggu(80)

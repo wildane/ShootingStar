@@ -14,10 +14,10 @@ extends PanelContainer
 ## bina, craft, smelter atau perabot lain.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const IkonWarna := preload("res://scene/ui/IkonWarna.gd")
 const IKON_NAIK := preload("res://scene/ui/arrow_up.svg")
 const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
 const IKON_TAB_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
-const IKON_TAB_KAPAL := preload("res://scene/ui/ikon_kapal_biru.png")
 const IKON_RENAME := preload("res://scene/ui/ikon_rename.svg")
 const IKON_HP := preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA := preload("res://assets/ui/ikon_energy.png")
@@ -575,7 +575,7 @@ func _bina_lapisan_tab() -> void:
 	butang_tab_inventori = _cipta_butang_tab("TabInventori", IKON_TAB_INVENTORI,
 		"inventori", "Inventory")
 	lapis.add_child(butang_tab_inventori)
-	butang_tab_stat = _cipta_butang_tab("TabStat", IKON_TAB_KAPAL,
+	butang_tab_stat = _cipta_butang_tab("TabStat", _ikon_tab_stat(),
 		"stat", "Ship Stats")
 	lapis.add_child(butang_tab_stat)
 
@@ -805,9 +805,17 @@ func _tekstur_kapal_semasa() -> Texture2D:
 		jenis = str(kapal.call("jenis_kapal"))
 	return TEKSTUR_KAPAL_LOMBONG if jenis == "kapal_lombong" else TEKSTUR_KAPAL_KECIL
 
+## Ikon tab stat: biru glow daripada PNG kapal semasa. Small ship guna PNG
+## siap ikon_kapal_biru.png; kapal lain (contoh Mining Ship) dijana daripada
+## PNG kapal itu sendiri tanpa fail PNG baharu.
+func _ikon_tab_stat() -> Texture2D:
+	return IkonWarna.ikon(_tekstur_kapal_semasa(), IkonWarna.BIRU, "kapal_biru")
+
 func _kemas_kini_tajuk_dan_stat() -> void:
 	if mod_sumber != "kapal":
 		return
+	if is_instance_valid(butang_tab_stat):
+		butang_tab_stat.icon = _ikon_tab_stat()
 	var nama_kapal := _nama_kapal_semasa()
 	if is_instance_valid(label_tajuk_kapal):
 		label_tajuk_kapal.text = nama_kapal
