@@ -44,12 +44,16 @@ func _vital_email(email: String) -> Dictionary:
 
 func _vital_untuk(email: String) -> Dictionary:
 	var v: Dictionary = _vital_email(email)
+	var berat: float = StatusPemainRef.berat_senarai(_konteks_inventori_email(email))
+	var had_berat: float = StatusPemainRef.HAD_BERAT_PEMAIN
 	return {
 		"hp": int(v["hp"]), "max_hp": int(v["max_hp"]), "mati": bool(v["mati"]),
 		"tenaga": float(v["tenaga"]), "max_energy": float(v["max_energy"]),
 		"hunger": float(v["hunger"]), "thirsty": float(v["thirsty"]),
 		"pulih_hunger": float(v.get("pulih_hunger", 0.0)),
 		"pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
+		"berat": berat, "berat_had": had_berat,
+		"speed_peratus": StatusPemainRef.peratus_kelajuan(berat, had_berat),
 		"masa": int(v.get("masa", 0)),
 	}
 

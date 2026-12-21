@@ -1,6 +1,8 @@
 extends Node
 class_name AstroAntaramuka
 
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+
 var astro: CharacterBody2D  # Rujukan kepada Astro2 utama
 
 # ==========================================================
@@ -89,6 +91,19 @@ func warisi_kawalan_sentuh(julat_joystick: float, zon_mati: float) -> Dictionary
 # hanya selagi kerja berjalan. Pemain berhenti sepenuhnya semasa itu dan
 # boleh bergerak semula sebaik nod keluar dari kumpulan.
 const KUMPULAN_AKSI: StringName = &"AksiSekatGerak"
+
+## Faktor kelajuan pemain ikut berat inventori semasa (logik kongsi SP/MP).
+func faktor_kelajuan_pemain() -> float:
+	if astro == null:
+		return 1.0
+	var inv = astro.get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return 1.0
+	var senarai = inv.get("senarai_barang")
+	if typeof(senarai) != TYPE_ARRAY:
+		return 1.0
+	var berat: float = StatusPemainRef.berat_senarai(senarai)
+	return StatusPemainRef.faktor_kelajuan(berat, StatusPemainRef.HAD_BERAT_PEMAIN)
 
 func gerak_disekat() -> bool:
 	if astro == null or not astro.is_inside_tree():

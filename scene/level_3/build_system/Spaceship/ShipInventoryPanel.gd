@@ -92,6 +92,7 @@ var butang_simpan_nama: Button = null
 var ikon_kapal_stat: TextureRect = null
 var label_hp_stat: Label = null
 var label_tenaga_stat: Label = null
+var label_berat_stat: Label = null
 var label_kelajuan_stat: Label = null
 var label_kerosakan_stat: Label = null
 var senarai_upgrade_stat: VBoxContainer = null
@@ -490,10 +491,13 @@ func _bina_paparan_stat() -> void:
 	kolum_stat.name = "StatKapal"
 	kolum_stat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kolum_stat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	kolum_stat.add_theme_constant_override("separation", 3)
+	# Jarak rapat supaya 5 baris stat muat dalam tinggi 104 px sedia ada
+	# tanpa mengubah saiz panel.
+	kolum_stat.add_theme_constant_override("separation", 1)
 	atas.add_child(kolum_stat)
 	label_hp_stat = _tambah_baris_stat(kolum_stat, "HP", IKON_HP, "LabelHPKapal")
 	label_tenaga_stat = _tambah_baris_stat(kolum_stat, "Energy", IKON_TENAGA, "LabelTenagaKapal")
+	label_berat_stat = _tambah_baris_stat(kolum_stat, "Weight", null, "LabelBeratKapal")
 	label_kelajuan_stat = _tambah_baris_stat(kolum_stat, "Speed", null, "LabelKelajuanKapal")
 	label_kerosakan_stat = _tambah_baris_stat(kolum_stat, "Damage", null, "LabelKerosakanKapal")
 
@@ -799,7 +803,9 @@ func _kemas_kini_tajuk_dan_stat() -> void:
 	var hp_maks_v: float = 0.0
 	var tenaga_v: float = 0.0
 	var tenaga_maks_v: float = 0.0
-	var kelajuan_v: float = 0.0
+	var berat_v: float = 0.0
+	var had_berat: float = StatusPemainRef.HAD_BERAT_KAPAL
+	var peratus_kelajuan: int = 100
 	var kerosakan_v: float = 0.0
 	var ada_hp: bool = false
 	if kapal != null and is_instance_valid(kapal):
@@ -810,8 +816,17 @@ func _kemas_kini_tajuk_dan_stat() -> void:
 		if "tenaga" in kapal:
 			tenaga_v = float(kapal.get("tenaga"))
 			tenaga_maks_v = float(kapal.get("tenaga_maks"))
-		if "kelajuan" in kapal:
-			kelajuan_v = float(kapal.get("kelajuan"))
+		if kapal.has_method("berat_kapal_berkesan"):
+			berat_v = float(kapal.call("berat_kapal_berkesan"))
+		else:
+			var simpanan_k = kapal.get("simpanan")
+			var inv = get_node_or_null("/root/InventoryManager")
+			var inv_p: Array = []
+			if inv != null and typeof(inv.get("senarai_barang")) == TYPE_ARRAY:
+				inv_p = inv.get("senarai_barang")
+			berat_v = StatusPemainRef.berat_kapal(
+				(simpanan_k if typeof(simpanan_k) == TYPE_ARRAY else []), inv_p)
+		peratus_kelajuan = StatusPemainRef.peratus_kelajuan(berat_v, had_berat)
 		if kapal.has_method("kerosakan_peluru"):
 			kerosakan_v = float(kapal.call("kerosakan_peluru"))
 		elif "kerosakan_lombong" in kapal:
@@ -820,8 +835,11 @@ func _kemas_kini_tajuk_dan_stat() -> void:
 		label_hp_stat.text = ("%d/%d" % [int(round(hp_v)), int(round(hp_maks_v))]) if ada_hp else "--"
 	if is_instance_valid(label_tenaga_stat):
 		label_tenaga_stat.text = "%d/%d" % [int(round(tenaga_v)), int(round(tenaga_maks_v))]
+	if is_instance_valid(label_berat_stat):
+		label_berat_stat.text = "%d/%d" % [int(round(berat_v)), int(round(had_berat))]
 	if is_instance_valid(label_kelajuan_stat):
-		label_kelajuan_stat.text = str(int(round(kelajuan_v)))
+		# Paparan kelajuan berkesan selepas penalti berat; nilai upgrade kekal.
+		label_kelajuan_stat.text = "%d%%" % peratus_kelajuan
 	if is_instance_valid(label_kerosakan_stat):
 		label_kerosakan_stat.text = str(int(round(kerosakan_v)))
 	_segarkan_senarai_upgrade()

@@ -180,7 +180,9 @@ func kemas_kini_fizik(delta: float) -> void:
 		return
 
 	var sprite_angkasa = astro.get_node_or_null("SpriteAngkasa")
-	var current_max_speed = max_speed
+	# Penalti berat: 90%..100% had = separuh kelajuan; >100% = tak bergerak.
+	var faktor: float = faktor_kelajuan_pemain()
+	var current_max_speed = max_speed * faktor
 
 	# WASD papan kekunci + joystick sentuh (sentuhan diutamakan)
 	var arah: Vector2 = arah_gabungan(joystick_dir)
@@ -200,6 +202,8 @@ func kemas_kini_fizik(delta: float) -> void:
 
 	# 1. HADKAN PANJANG VEKTOR JOYSTICK (Maksimum 1.0 supaya penjuru tidak melimpah laju)
 	var input_terhad = arah.limit_length(1.0)
+	if faktor <= 0.0:
+		input_terhad = Vector2.ZERO
 
 	# TENAGA: bergerak memakai tenaga, habis tenaga = tak boleh bergerak
 	var komponen_tenaga = astro.get_node_or_null("EnergyComponent")
@@ -218,14 +222,14 @@ func kemas_kini_fizik(delta: float) -> void:
 			
 			# Dot product < -0.2 bermaksud joystick ditarik berlawanan arah dengan musuh (undur)
 			if input_terhad.dot(arah_ke_musuh) < -0.2:
-				current_max_speed = max_speed * reverse_speed_multiplier
+				current_max_speed = max_speed * faktor * reverse_speed_multiplier
 		else:
 			# JIKA TIADA LOCK-ON: Undur dikira berdasarkan arah muncung sprite semasa
 			if sprite_angkasa:
 				var rad_offset = deg_to_rad(sprite_direction_offset)
 				var arah_depan = Vector2.UP.rotated(sprite_angkasa.rotation - rad_offset)
 				if input_terhad.dot(arah_depan) < -0.2:
-					current_max_speed = max_speed * reverse_speed_multiplier
+					current_max_speed = max_speed * faktor * reverse_speed_multiplier
 
 	# 3. KIRA DAN JALANKAN PERGERAKAN FIZIK
 	velocity_target = input_terhad * current_max_speed

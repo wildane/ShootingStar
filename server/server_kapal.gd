@@ -331,9 +331,17 @@ func _kapal_nod_buat(id: int, pos: Vector2) -> CharacterBody2D:
 # ----------------------------------------------------------
 # HANTAR SNAPSHOT
 # ----------------------------------------------------------
+## Berat kapal = inventori kapal + inventori pemain pemilik (logik kongsi SP).
+func _kapal_berat(k: Dictionary) -> float:
+	var inv_pemain: Array = _konteks_inventori_email(str(k.get("pemilik", "")))
+	var simpanan: Array = k.get("simpanan", []) if typeof(k.get("simpanan", [])) == TYPE_ARRAY else []
+	return StatusPemainRef.berat_kapal(simpanan, inv_pemain)
+
 func _kapal_data(k: Dictionary) -> Dictionary:
 	var peng := int(k.get("penunggang", 0))
 	var hidup := bool(k.get("alat_aktif", false)) and not bool(k.get("rosak", false)) and peng > 0
+	var berat: float = _kapal_berat(k)
+	var had_berat: float = StatusPemainRef.HAD_BERAT_KAPAL
 	return {
 		"id": int(k["id"]),
 		"jenis": str(k["jenis"]),
@@ -361,6 +369,8 @@ func _kapal_data(k: Dictionary) -> Dictionary:
 		"menara": k.get("menara", [0.0, 0.0]),
 		"simpanan": k["simpanan"],
 		"upgrade": k["upgrade"],
+		"berat": berat, "berat_had": had_berat,
+		"speed_peratus": StatusPemainRef.peratus_kelajuan(berat, had_berat),
 	}
 
 func _hantar_kapal() -> void:
@@ -931,6 +941,14 @@ func _kapal_pos(id: int, data: Dictionary) -> void:
 	if int(k.get("penunggang", 0)) != id:
 		return
 	if bool(k.get("rosak", false)) or bool(k.get("scrap", false)):
+		return
+	# Berat > had kapal: tidak boleh bergerak (logik sama singleplayer).
+	if StatusPemainRef.faktor_kelajuan(_kapal_berat(k), StatusPemainRef.HAD_BERAT_KAPAL) <= 0.0:
+		k["bergerak"] = false
+		k["vx"] = 0.0
+		k["vy"] = 0.0
+		k["rv"] = 0.0
+		k["input"] = Vector2.ZERO
 		return
 	var pos := Vector2(float(data.get("x", k["x"])), float(data.get("y", k["y"])))
 	# Server juga menghalang kapal kedua masuk kilang: tolak posisi baharu

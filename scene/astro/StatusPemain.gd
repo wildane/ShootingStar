@@ -30,6 +30,57 @@ const ITEM_MAKANAN: Dictionary = {
 }
 ## Makanan bertimer rosak selepas 10 minit dan bertukar jadi Spoiled Food.
 const MASA_TAMAT_MAKANAN: float = 600.0
+## --- Berat dan kelajuan berkesan (kongsi SP & server MP) ---
+## Had berat pemain dan kapal. Had kapal merangkumi inventori kapal + inventori
+## pemain pemilik kapal.
+const HAD_BERAT_PEMAIN: float = 100.0
+const HAD_BERAT_KAPAL: float = 500.0
+## 90%..100% had = kelajuan separuh; >100% had = tidak boleh bergerak.
+const AMBANG_BERAT_PERLAHAN: float = 0.9
+const BERAT_LALAI: float = 1.0
+## Kategori berat: makanan/air/hasil tani kecil/bahan asas = 1; bijih/batu/
+## alatan/senjata = 2; bar logam/bahagian mesin = 3; mesin siap = 5.
+const BERAT_ITEM: Dictionary = {
+	"item_0001": 2.0, # Basic Iron Ore - bijih
+	"item_0002": 1.0, # Meteorite Ice - bahan asas
+	"item_0003": 1.0, # Raw Silica - bahan asas
+	"item_0004": 2.0, # Rock Anomaly (Geode) - batu
+	"item_0005": 1.0, # Space Fish Fillet - makanan
+	"item_0006": 1.0, # Bioluminescent Oil - bahan asas
+	"item_0007": 1.0, # Cosmic Scale - bahan asas
+	"item_0008": 1.0, # Husk Slime - bahan asas
+	"item_0009": 3.0, # Steel - bar logam
+	"item_0010": 1.0, # Bottle of Water - air
+	"item_0011": 1.0, # Oxygen Can - air
+	"item_0012": 1.0, # Protein Drink - air/makanan
+	"item_0013": 1.0, # HP Pill - makanan
+	"item_0014": 2.0, # Magnetic Shield - alatan
+	"item_0015": 1.0, # Starlight Honey - hasil tani kecil
+	"item_0016": 1.0, # Bee Pollen - hasil tani kecil
+	"item_0017": 1.0, # Beeswax - bahan asas
+	"item_0018": 1.0, # Royal Jelly - hasil tani kecil
+	"item_0019": 1.0, # Amber Bee Head - bahan asas
+	"item_0020": 1.0, # Amber Bee Body - bahan asas
+	"item_0021": 1.0, # Amber Bee Leg - bahan asas
+	"item_0022": 1.0, # Amber Bee Wing - bahan asas
+	"item_0023": 1.0, # Nila Bee Head - bahan asas
+	"item_0024": 1.0, # Nila Bee Body - bahan asas
+	"item_0025": 1.0, # Nila Bee Leg - bahan asas
+	"item_0026": 1.0, # Nila Bee Wing - bahan asas
+	"item_0027": 1.0, # Magma Bee Head - bahan asas
+	"item_0028": 1.0, # Magma Bee Body - bahan asas
+	"item_0029": 1.0, # Magma Bee Leg - bahan asas
+	"item_0030": 1.0, # Magma Bee Wing - bahan asas
+	"item_0031": 1.0, # Ant Chitin - bahan asas
+	"item_0032": 1.0, # Ant Mandible - bahan asas
+	"item_0033": 1.0, # Ant Acid - bahan asas
+	"item_0034": 1.0, # Cooked Fish - makanan
+	"item_0035": 1.0, # Fish Soup - makanan
+	"item_0036": 1.0, # Spoiled Food - makanan
+	"drone_ringan": 5.0, # Light Drone - mesin siap
+	"drone_sederhana": 5.0, # Medium Drone - mesin siap
+	"drone_berat": 5.0, # Heavy Drone - mesin siap
+}
 const ID_MAKANAN_BASI: String = "item_0036"
 const NAMA_MAKANAN_BASI: String = "Spoiled Food"
 const IKON_MAKANAN_BASI: String = "res://scene/Item/0036SpoiledFood/Image_spoiled_food.png"
@@ -95,6 +146,43 @@ static func pilihan_auto(hunger_semasa: float, thirsty_semasa: float,
 		if id_t != "":
 			hasil.append(id_t)
 	return hasil
+
+## Berat satu unit item. Item tidak dikenali dianggap bahan asas (1).
+static func berat_item(id_item: String) -> float:
+	return float(BERAT_ITEM.get(id_item, BERAT_LALAI))
+
+## Jumlah berat bagi senarai inventori/simpanan format {id, kuantiti}.
+static func berat_senarai(senarai: Array) -> float:
+	var jumlah := 0.0
+	for e in senarai:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var banyak := int(e.get("kuantiti", 0))
+		if banyak <= 0:
+			continue
+		jumlah += berat_item(str(e.get("id", ""))) * float(banyak)
+	return jumlah
+
+## Faktor kelajuan ikut berat: 1.0 (<90%), 0.5 (90%..100%), 0.0 (>100%).
+static func faktor_kelajuan(berat: float, had: float) -> float:
+	if had <= 0.0:
+		return 1.0
+	if berat > had:
+		return 0.0
+	if berat >= had * AMBANG_BERAT_PERLAHAN:
+		return 0.5
+	return 1.0
+
+## Peratus kelajuan berkesan untuk paparan stat (100, 50 atau 0).
+static func peratus_kelajuan(berat: float, had: float) -> int:
+	return int(round(faktor_kelajuan(berat, had) * 100.0))
+
+## Berat kapal = inventori kapal + inventori pemain pemilik.
+static func berat_kapal(senarai_kapal: Array, senarai_pemain: Array) -> float:
+	return berat_senarai(senarai_kapal) + berat_senarai(senarai_pemain)
+
+static func faktor_kelajuan_kapal(senarai_kapal: Array, senarai_pemain: Array) -> float:
+	return faktor_kelajuan(berat_kapal(senarai_kapal, senarai_pemain), HAD_BERAT_KAPAL)
 
 ## --- Timer makanan (kongsi SP & server MP) ---
 ## Setiap unit makanan bertimer simpan cap masa tamat (Unix saat) dalam

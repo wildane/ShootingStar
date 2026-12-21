@@ -295,6 +295,8 @@ var _panel_inventori: Control = null
 var _latar_inventori: ColorRect = null
 ## Pemilik kapal dalam MP (email); kosong dalam SP.
 var _pemilik_kapal: String = ""
+## Berat kapal daripada snapshot server (kapal cermin pemain lain).
+var _berat_kapal_server: float = -1.0
 ## Level upgrade Small Spaceship (0 = asas, 1..5 setiap cabang) dan nilai asas
 ## kapal sebelum upgrade. Nilai asas diekod supaya kapal tanpa upgrade kekal
 ## dengan tetapan asal.
@@ -353,6 +355,7 @@ const KAPASITI_JENIS_SIMPANAN: int = 40
 const PanelInventoriKapal := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 ## Upgrade Small Spaceship: peraturan kongsi (kesan stat dan simpanan SP).
 const UpgradeKapalKecil := preload("res://scene/level_3/build_system/Spaceship/UpgradeKapalKecil.gd")
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
@@ -1857,7 +1860,7 @@ func _prediksi_gerak_kapal(arah: Vector2, delta: float) -> void:
 	var mask: int = _mask_gerak_mp()
 	if collision_mask != mask:
 		collision_mask = mask
-	_gerak_kapal(arah * kelajuan * delta)
+	_gerak_kapal(arah * kelajuan * faktor_kelajuan_kapal() * delta)
 	if _badan != null and is_instance_valid(_badan):
 		_badan.rotation = lerp_angle(_badan.rotation,
 			arah.angle() + PI * 0.5, clampf(rotation_speed * delta, 0.0, 1.0))
@@ -1982,6 +1985,8 @@ func _fizik_kapal_mp(delta: float) -> void:
 			arah = ke_sasaran.normalized()
 	if arah.length() > 1.0:
 		arah = arah.normalized()
+	if faktor_kelajuan_kapal() <= 0.0:
+		arah = Vector2.ZERO
 	var bergerak := false
 	if arah.length() > 0.01 and tenaga > 0.0:
 		_sedang_prediksi_kapal = true
@@ -2189,6 +2194,7 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 					int((up_mentah as Dictionary).get(id_up, 0)))
 			_terapkan_stat_upgrade_kecil()
 	_pemilik_kapal = str(d.get("pemilik", _pemilik_kapal))
+	_berat_kapal_server = float(d.get("berat", _berat_kapal_server))
 	if d.has("nama"):
 		set_nama_kapal(str(d.get("nama", NAMA_KAPAL_LALAI)))
 	hp = float(d.get("hp", hp))
@@ -2443,6 +2449,32 @@ func _cubit_zoom_aktif() -> bool:
 	var kamera = _pemain.get_node_or_null("Camera2D")
 	return kamera != null and bool(kamera.get("pinch_mode"))
 
+## Senarai inventori pemain tempatan (SP atau MP yang diselaraskan server).
+func _senarai_inventori_pemain_tempatan() -> Array:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		var senarai = inv.get("senarai_barang")
+		if typeof(senarai) == TYPE_ARRAY:
+			return senarai
+	return []
+
+## Berat kapal berkesan: inventori kapal + inventori pemain pemilik. Dalam SP
+## dan kapal sendiri MP, guna logik kongsi StatusPemain; kapal cermin guna nilai
+## server yang dikira dengan logik kongsi yang sama.
+func berat_kapal_berkesan() -> float:
+	if get_meta("dari_server", false) and _berat_kapal_server >= 0.0:
+		return _berat_kapal_server
+	return StatusPemainRef.berat_kapal(simpanan, _senarai_inventori_pemain_tempatan())
+
+func berat_had_kapal() -> float:
+	return StatusPemainRef.HAD_BERAT_KAPAL
+
+func peratus_kelajuan_kapal() -> int:
+	return StatusPemainRef.peratus_kelajuan(berat_kapal_berkesan(), StatusPemainRef.HAD_BERAT_KAPAL)
+
+func faktor_kelajuan_kapal() -> float:
+	return StatusPemainRef.faktor_kelajuan(berat_kapal_berkesan(), StatusPemainRef.HAD_BERAT_KAPAL)
+
 func _physics_process(delta: float) -> void:
 	if get_meta("dari_server", false):
 		return
@@ -2479,6 +2511,11 @@ func _physics_process(delta: float) -> void:
 		else:
 			arah = ke_sasaran.normalized()
 
+	# Penalti berat kapal: 90%..100% had = separuh kelajuan; >100% = berhenti.
+	var faktor_beban: float = faktor_kelajuan_kapal()
+	if faktor_beban <= 0.0:
+		arah = Vector2.ZERO
+
 	# Tenaga: bergerak makan tenaga setiap saat. Bila tenaga habis, kapal
 	# tidak boleh bergerak atau menembak sehingga tenaga pulih.
 	var bergerak: bool = false
@@ -2486,7 +2523,7 @@ func _physics_process(delta: float) -> void:
 		if tenaga > 0.0:
 			# Gerak dengan semakan perlanggaran, jadi kapal berhenti pada dinding
 			# dan halangan, sama seperti pemain. Kapal tidak menembusi apa-apa.
-			_gerak_kapal(arah * kelajuan * delta)
+			_gerak_kapal(arah * kelajuan * faktor_beban * delta)
 			if _badan != null:
 				_badan.rotation = lerp_angle(_badan.rotation,
 					arah.angle() + PI * 0.5, rotation_speed * delta)

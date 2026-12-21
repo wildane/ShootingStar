@@ -620,6 +620,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						and _pemain_pos_bertindih(pos_baru, id) \
 						and not _pemain_pos_bertindih(pos_lama, id):
 					pos_baru = pos_lama
+				# Berat pemain >100% had: tidak boleh bergerak (logik sama SP).
+				# Teleport jauh (>200) dan gerakan kapal (dalam kapal) dikecualikan.
+				if not dalam and pos_baru.distance_to(pos_lama) <= 200.0:
+					var email_berat := _email_klien(id)
+					if email_berat != "":
+						var berat_p: float = StatusPemainRef.berat_senarai(_konteks_inventori_email(email_berat))
+						if StatusPemainRef.faktor_kelajuan(berat_p, StatusPemainRef.HAD_BERAT_PEMAIN) <= 0.0:
+							pos_baru = pos_lama
 				_klien[id]["pos"] = pos_baru
 				_klien[id]["pos_dihantar"] = true
 				_reset_mayat_jika_jauh(id)

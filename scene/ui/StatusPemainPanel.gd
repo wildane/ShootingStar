@@ -9,6 +9,7 @@ const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_HUNGER: Texture2D = preload("res://assets/ui/ikon_hunger.png")
 const IKON_THIRSTY: Texture2D = preload("res://assets/ui/ikon_thirsty.png")
 const IKON_PULIH: Texture2D = preload("res://scene/ui/arrow_up.svg")
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const WARNA_PULIH: Color = Color(0.45, 1.0, 0.55, 1.0)
 
 const WARNA_HEALTH: Color = Color("e0313a")
@@ -31,6 +32,10 @@ var ikon_hunger: TextureRect = null
 var ikon_thirsty: TextureRect = null
 var panah_hunger: TextureRect = null
 var panah_thirsty: TextureRect = null
+var label_weight: Label = null
+var label_speed: Label = null
+var nilai_weight: Label = null
+var nilai_speed: Label = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -40,6 +45,8 @@ func _ready() -> void:
 	_bina_bar("health", "Health", IKON_HP, WARNA_HEALTH)
 	_bina_bar("hunger", "Hunger", IKON_HUNGER, WARNA_HUNGER)
 	_bina_bar("thirsty", "Thirsty", IKON_THIRSTY, WARNA_THIRSTY)
+	_bina_stat_ringkas("weight", "Weight")
+	_bina_stat_ringkas("speed", "Speed")
 	_kemas_kini_nilai()
 
 func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
@@ -161,6 +168,56 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 			nilai_thirsty = label_nilai
 			bar_thirsty = bar
 
+## Baris teks ringkas tanpa kotak/bar untuk Weight dan Speed dalam ruang sedia ada.
+func _bina_stat_ringkas(id: String, nama: String) -> void:
+	var kotak := PanelContainer.new()
+	kotak.name = "BarStatus_%s" % id.capitalize()
+	kotak.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kotak.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	kotak.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gaya := StyleBoxEmpty.new()
+	gaya.set_content_margin_all(0.0)
+	kotak.add_theme_stylebox_override("panel", gaya)
+	add_child(kotak)
+
+	var baris := HBoxContainer.new()
+	baris.name = "Baris_%s" % id.capitalize()
+	baris.add_theme_constant_override("separation", 4)
+	baris.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kotak.add_child(baris)
+
+	# Jarak kiri sama dengan lebar ikon bar status supaya teks sejajar.
+	var ruang := Control.new()
+	ruang.custom_minimum_size = Vector2(18.0, 0.0)
+	ruang.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(ruang)
+
+	var label_nama := Label.new()
+	label_nama.name = "Label_%s" % id.capitalize()
+	label_nama.text = nama
+	label_nama.add_theme_font_size_override("font_size", 7)
+	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nama.clip_text = true
+	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(label_nama)
+
+	var label_nilai := Label.new()
+	label_nilai.name = "Nilai_%s" % id.capitalize()
+	label_nilai.text = "--"
+	label_nilai.add_theme_font_size_override("font_size", 6)
+	label_nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label_nilai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(label_nilai)
+
+	if id == "weight":
+		label_weight = label_nama
+		nilai_weight = label_nilai
+	else:
+		label_speed = label_nama
+		nilai_speed = label_nilai
+
 func _process(_delta: float) -> void:
 	_kemas_kini_nilai()
 
@@ -204,6 +261,18 @@ func _kemas_kini_nilai() -> void:
 		panah_hunger.visible = pulih_hunger > 0.0001
 	if panah_thirsty != null:
 		panah_thirsty.visible = pulih_thirsty > 0.0001
+	# Weight dan Speed guna logik kongsi SP/server MP, dari inventori tempatan
+	# yang diselaraskan server dalam MP.
+	var inv = get_node_or_null("/root/InventoryManager")
+	var senarai: Array = []
+	if inv != null and typeof(inv.get("senarai_barang")) == TYPE_ARRAY:
+		senarai = inv.get("senarai_barang")
+	var berat: float = StatusPemainRef.berat_senarai(senarai)
+	var had: float = StatusPemainRef.HAD_BERAT_PEMAIN
+	if nilai_weight != null:
+		nilai_weight.text = "%d/%d" % [int(round(berat)), int(round(had))]
+	if nilai_speed != null:
+		nilai_speed.text = "%d%%" % StatusPemainRef.peratus_kelajuan(berat, had)
 
 func _set_nilai(bar: ProgressBar, label: Label, nilai: float, maks: float) -> void:
 	if bar != null:

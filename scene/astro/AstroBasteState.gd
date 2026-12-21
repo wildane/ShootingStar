@@ -190,7 +190,11 @@ func kemas_kini_fizik(delta: float) -> void:
 		else:
 			arah = ke_target.normalized()
 
-	astro.velocity = arah * max_speed
+	# Penalti berat: 90%..100% had = separuh kelajuan; >100% = tak bergerak.
+	var faktor: float = faktor_kelajuan_pemain()
+	if faktor <= 0.0:
+		arah = Vector2.ZERO
+	astro.velocity = arah * max_speed * faktor
 	astro.move_and_slide()
 
 	var sprite_base = astro.get_node_or_null("SpriteBase")
