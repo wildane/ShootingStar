@@ -1985,12 +1985,18 @@ func _kemas_kini_berat() -> void:
 func _kemas_kini_kelajuan_kapal(berat_v: float, had_berat: float) -> void:
 	if not is_instance_valid(label_kelajuan_stat):
 		return
-	# Guna kelajuan asas sebenar kapal (tanpa upgrade), kemudian penalti berat
-	# 90%/100%. Tiada angka tetap: nilai datang daripada nod kapal.
-	var kelajuan_asas: float = 0.0
-	if kapal != null and is_instance_valid(kapal) and kapal.has_method("kelajuan_asas_kapal"):
-		kelajuan_asas = float(kapal.call("kelajuan_asas_kapal"))
-	label_kelajuan_stat.text = str(StatusPemainRef.kelajuan_berkesan(kelajuan_asas, berat_v, had_berat))
+	# Guna kelajuan sebenar kapal daripada nod kapal (termasuk semua upgrade yang
+	# dipasang), kemudian penalti berat 90%/100% kongsi dengan logik gerak. Tiada
+	# formula upgrade berasingan dikira di panel.
+	var kelajuan_sebenar: float = 0.0
+	if kapal != null and is_instance_valid(kapal):
+		if kapal.has_method("kelajuan_sebenar_kapal"):
+			kelajuan_sebenar = float(kapal.call("kelajuan_sebenar_kapal"))
+		elif "kelajuan" in kapal:
+			kelajuan_sebenar = float(kapal.get("kelajuan"))
+		elif kapal.has_method("kelajuan_asas_kapal"):
+			kelajuan_sebenar = float(kapal.call("kelajuan_asas_kapal"))
+	label_kelajuan_stat.text = str(StatusPemainRef.kelajuan_berkesan(kelajuan_sebenar, berat_v, had_berat))
 
 func _tekstr_base_state() -> Texture2D:
 	var sumber := load("res://scene/astro/Image_829.png") as Texture2D

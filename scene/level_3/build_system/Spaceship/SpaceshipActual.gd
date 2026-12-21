@@ -2481,6 +2481,11 @@ func peratus_kelajuan_kapal() -> int:
 func kelajuan_asas_kapal() -> float:
 	return _kelajuan_asas_kecil
 
+## Kelajuan gerak sebenar kapal (px/s) termasuk semua upgrade yang dipasang.
+## Ini nilai yang didarab dengan faktor_kelajuan_kapal() dalam logik gerak.
+func kelajuan_sebenar_kapal() -> float:
+	return kelajuan
+
 func faktor_kelajuan_kapal() -> float:
 	return StatusPemainRef.faktor_kelajuan(berat_kapal_berkesan(), StatusPemainRef.HAD_BERAT_KAPAL)
 
