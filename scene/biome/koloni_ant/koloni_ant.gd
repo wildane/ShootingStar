@@ -38,7 +38,18 @@ const SEL_TELUR: Array[Vector2i] = [
 	Vector2i(-2, -2), Vector2i(-1, -2), Vector2i(-2, -1), Vector2i(-1, -1),
 ]
 
+## Ambient pulau: gelung WAV 6 saat, volume rendah bawah bunyi semut (-22 dB)
+## dan SFX lain. Main penuh dalam pulau, pudar hingga senyap bila jauh.
+const BUNYI_AMBIENT := "res://assets/koloni_ant/bunyi/ambient_koloni_ant.wav"
+const ISIPADU_AMBIENT_DB: float = -26.0
+const ISIPADU_AMBIENT_SENYAP_DB: float = -60.0
+const JARAK_AMBIENT_PENUH: float = 1600.0
+const JARAK_AMBIENT_HILANG: float = 2400.0
+const MASA_PUDAR_AMBIENT: float = 1.2
+
 var _posisi_hiasan: Array = []
+var _ambient_pemain: AudioStreamPlayer = null
+var _isipadu_ambient: float = 0.0
 
 var _semut_worker_hidup: int = 0
 var _semut_soldier_hidup: int = 0
@@ -58,6 +69,7 @@ func _ready() -> void:
 	_bina_hiasan()
 	_bina_telur()
 	_bina_grid_navigasi()
+	_bina_ambient()
 	_mula_koloni_semut()
 
 
@@ -125,6 +137,7 @@ func _on_semut_mati(semut: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	_proses_ambient(delta)
 	if not _masa_semut_berjalan or _klien_mp():
 		return
 	var i := _menunggu_semut.size() - 1
@@ -328,6 +341,75 @@ func _bina_grid_navigasi() -> void:
 
 func grid_navigasi() -> Node:
 	return get_node_or_null("GridNavigasi")
+
+
+## Ambient pulau dimainkan tempatan oleh setiap klien (SP dan MP) ikut
+## kedudukan pemain tempatan; tidak disiar melalui server. Server headless
+## tidak mencipta pemain bunyi.
+func _bina_ambient() -> void:
+	if NetworkManager.mod_server:
+		return
+	if get_node_or_null("AmbientKoloniAnt") != null:
+		return
+	if not ResourceLoader.exists(BUNYI_AMBIENT):
+		return
+	var stream := load(BUNYI_AMBIENT) as AudioStream
+	if stream == null:
+		return
+	if stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(round(wav.get_length() * float(wav.mix_rate)))
+	var pemain := AudioStreamPlayer.new()
+	pemain.name = "AmbientKoloniAnt"
+	pemain.stream = stream
+	pemain.volume_db = ISIPADU_AMBIENT_SENYAP_DB
+	add_child(pemain)
+	_ambient_pemain = pemain
+
+
+## Pemain tempatan: sama untuk SP (satu pemain) dan MP (meta local).
+func _pemain_tempatan_ambient() -> Node2D:
+	if not is_inside_tree():
+		return null
+	var calon: Node2D = null
+	for p in get_tree().get_nodes_in_group("Player"):
+		if not (p is Node2D):
+			continue
+		if bool(p.get_meta("local", false)):
+			return p as Node2D
+		if calon == null and not NetworkManager.aktif:
+			calon = p as Node2D
+	return calon
+
+
+## Isipadu sasaran 0..1 ikut jarak pemain dari pusat pulau: 1 dalam pulau,
+## pudar linear sehingga 0 pada JARAK_AMBIENT_HILANG.
+func _sasaran_isipadu_ambient(pos_pemain: Vector2) -> float:
+	var jarak: float = pos_pemain.distance_to(global_position)
+	var julat: float = maxf(JARAK_AMBIENT_HILANG - JARAK_AMBIENT_PENUH, 1.0)
+	return clampf(1.0 - (jarak - JARAK_AMBIENT_PENUH) / julat, 0.0, 1.0)
+
+
+func _proses_ambient(delta: float) -> void:
+	if _ambient_pemain == null or not is_instance_valid(_ambient_pemain):
+		return
+	var pemain := _pemain_tempatan_ambient()
+	var sasaran: float = 0.0
+	if pemain != null:
+		sasaran = _sasaran_isipadu_ambient(pemain.global_position)
+	_isipadu_ambient = move_toward(_isipadu_ambient, sasaran, delta / maxf(MASA_PUDAR_AMBIENT, 0.01))
+	if _isipadu_ambient <= 0.001:
+		_isipadu_ambient = 0.0
+		if _ambient_pemain.playing:
+			_ambient_pemain.stop()
+		_ambient_pemain.volume_db = ISIPADU_AMBIENT_SENYAP_DB
+		return
+	if not _ambient_pemain.playing:
+		_ambient_pemain.volume_db = ISIPADU_AMBIENT_SENYAP_DB
+		_ambient_pemain.play()
+	_ambient_pemain.volume_db = lerpf(ISIPADU_AMBIENT_SENYAP_DB, ISIPADU_AMBIENT_DB, _isipadu_ambient)
 
 
 func _luas_poligon(titik: PackedVector2Array) -> float:
