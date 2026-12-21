@@ -23,8 +23,10 @@ const KADAR_PULIH_THIRSTY: float = 3.0
 const AMBANG_AUTO: float = 30.0
 ## Item yang boleh dimakan/diminum melalui butang Use. Id sama untuk SP & MP.
 ## "timer" = makanan rosak selepas "masa" saat (Bottle of Water tiada).
+## Space Fish Fillet ialah bahan mentah: tiada Food/Thirsty, Use disabled,
+## tetapi timer spoil 5 minitnya kekal.
 const ITEM_MAKANAN: Dictionary = {
-	"item_0005": {"nama": "Space Fish Fillet", "hunger": 25.0, "thirsty": 0.0, "timer": true, "masa": 300.0},
+	"item_0005": {"nama": "Space Fish Fillet", "hunger": 0.0, "thirsty": 0.0, "timer": true, "masa": 300.0},
 	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0, "timer": true, "masa": 600.0},
 	"item_0010": {"nama": "Bottle of Water", "hunger": 0.0, "thirsty": 45.0, "timer": false},
 	"item_0035": {"nama": "Fish Soup", "hunger": 70.0, "thirsty": 15.0, "timer": true, "masa": 600.0},
@@ -35,10 +37,15 @@ const MASA_TAMAT_MAKANAN: float = 600.0
 ## Nilainya cap masa (Unix saat) ketika timer dibekukan; cap masa dalam
 ## `masa_tamat` kekal dalam bingkai beku itu dan dicairkan bila dikeluarkan.
 const KUNCI_JEDA_TAMAT: String = "timer_pause_mula"
-## HP daripada makanan: +1 HP setiap 10 saat ketika satu hidangan,
-## maksimum +3 HP bagi satu hidangan.
-const SELANG_HP_MAKAN: float = 10.0
-const HAD_HP_MAKAN: int = 3
+## Regenerasi HP daripada Hunger: 30 Hunger ditukar jadi 1 HP dalam 5 saat.
+## Kadar = 6 Hunger sesaat. Berhenti bila Hunger 0 atau HP penuh.
+const HUNGER_PER_HP: float = 30.0
+const KADAR_HUNGER_KE_HP: float = 6.0
+## Warna dan saiz baris stat Item Info (kongsi SP & MP).
+const SAIZ_FON_MAKLUMAT: int = 7
+const WARNA_MAKLUMAT_FOOD: Color = Color(1.0, 0.62, 0.22, 1.0)
+const WARNA_MAKLUMAT_THIRSTY: Color = Color(0.42, 0.72, 1.0, 1.0)
+const WARNA_MAKLUMAT_WEIGHT: Color = Color(1.0, 1.0, 1.0, 1.0)
 ## --- Berat dan kelajuan berkesan (kongsi SP & server MP) ---
 ## Had berat pemain dan kapal. Had kapal merangkumi inventori kapal + inventori
 ## pemain pemilik kapal.
@@ -106,18 +113,19 @@ var _baki_dahaga: float = 0.0
 ## Baki pemulihan beransur yang belum diserap ke bar (SP) / dihantar server (MP).
 var _pulih_hunger: float = 0.0
 var _pulih_thirsty: float = 0.0
-## Janji makan pemain (SP): masa berlalu sejak hidangan bermula dan bilangan
-## HP yang sudah diberi bagi hidangan itu (maksimum HAD_HP_MAKAN).
-var _masa_hp_makan: float = 0.0
-var _hp_dari_makan: int = 0
-var _makan_hp_aktif: bool = false
+## Hunger yang sudah ditukar kepada HP (0..HUNGER_PER_HP) untuk 1 HP seterusnya.
+var _progres_hp: float = 0.0
 
 ## Kesan item makanan/minuman ikut id item. Kosong = bukan makanan/minuman.
 static func kesan_makanan(id_item: String) -> Dictionary:
 	return ITEM_MAKANAN.get(id_item, {})
 
 static func boleh_dimakan(id_item: String) -> bool:
-	return ITEM_MAKANAN.has(id_item)
+	var kesan: Dictionary = kesan_makanan(id_item)
+	if kesan.is_empty():
+		return false
+	return float(kesan.get("hunger", 0.0)) > 0.0 \
+		or float(kesan.get("thirsty", 0.0)) > 0.0
 
 static func adalah_makanan_bertimer(id_item: String) -> bool:
 	return bool(ITEM_MAKANAN.get(id_item, {}).get("timer", false))
@@ -226,13 +234,16 @@ static func _sekarang(sekarang: float = -1.0) -> float:
 	return sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
 
 ## Lengkapkan array cap masa kepada `qty` unit; unit yang tiada cap diberi
-## cap bergilir bermula t+D. Array input diubah dan disusun.
+## cap bergilir selepas cap terakhir sedia ada (atau t+D jika kosong). Array
+## input diubah dan disusun.
 static func _lengkap_tamat(id_item: String, arr: Array, qty: int, t: float) -> void:
 	var tempoh: float = masa_tamat_makanan(id_item)
-	var ditambah: int = 0
+	arr.sort()
 	while arr.size() < qty:
-		ditambah += 1
-		arr.append(t + tempoh * float(ditambah))
+		var asas: float = t
+		if not arr.is_empty():
+			asas = maxf(asas, float(arr[arr.size() - 1]))
+		arr.append(asas + tempoh)
 	arr.sort()
 	while arr.size() > qty:
 		arr.pop_back()
@@ -338,10 +349,12 @@ static func tambah_tamat(data: Dictionary, jumlah: int,
 	var rujuk: float = float(data.get(KUNCI_JEDA_TAMAT, t)) if sudah_berhenti else t
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
 	var tempoh: float = masa_tamat_makanan(id_item)
-	var ditambah_lama: int = 0
+	arr.sort()
 	while arr.size() < lama:
-		ditambah_lama += 1
-		arr.append(rujuk + tempoh * float(ditambah_lama))
+		var asas_lama: float = rujuk
+		if not arr.is_empty():
+			asas_lama = maxf(asas_lama, float(arr[arr.size() - 1]))
+		arr.append(asas_lama + tempoh)
 	arr.sort()
 	while arr.size() > lama:
 		arr.pop_back()
@@ -351,12 +364,21 @@ static func tambah_tamat(data: Dictionary, jumlah: int,
 		var cap: float
 		if i < sumber.size():
 			cap = float(sumber[i])
+			if sudah_berhenti:
+				cap -= anjak
 		else:
-			cap = t + tempoh * float(i + 1)
-		if sudah_berhenti:
-			cap -= anjak
+			if sudah_berhenti:
+				var asas_beku: float = rujuk
+				if not arr.is_empty():
+					asas_beku = maxf(asas_beku, float(arr[arr.size() - 1]))
+				cap = asas_beku + tempoh
+			else:
+				var asas_aktif: float = t
+				if not arr.is_empty():
+					asas_aktif = maxf(asas_aktif, float(arr[arr.size() - 1]))
+				cap = asas_aktif + tempoh
 		arr.append(cap)
-	arr.sort()
+		arr.sort()
 	data["masa_tamat"] = arr
 	if berhenti and not sudah_berhenti:
 		data[KUNCI_JEDA_TAMAT] = t
@@ -466,35 +488,51 @@ static func tambah_pemulihan_status(pulih_hunger_semasa: float,
 	return {
 		"pulih_hunger": maxf(0.0, pulih_hunger_semasa) + maxf(float(kesan.get("hunger", 0.0)), 0.0),
 		"pulih_thirsty": maxf(0.0, pulih_thirsty_semasa) + maxf(float(kesan.get("thirsty", 0.0)), 0.0),
-		"mula_hp_makan": float(kesan.get("hunger", 0.0)) > 0.0,
 	}
 
-## Langkah HP daripada hidangan (kongsi SP & server MP): +1 HP setiap
-## SELANG_HP_MAKAN saat sejak hidangan bermula, maksimum HAD_HP_MAKAN bagi
-## satu hidangan. Pemanggil mengehadkan HP kepada max_hp.
-static func langkah_hp_makan(masa_berlalu: float, hp_dari_makan: int,
-		aktif: bool, delta: float) -> Dictionary:
-	var m: float = maxf(masa_berlalu, 0.0)
-	var hd: int = clampi(hp_dari_makan, 0, HAD_HP_MAKAN)
-	var a: bool = aktif and hd < HAD_HP_MAKAN
+## Regenerasi HP daripada Hunger (kongsi SP & server MP): 30 Hunger -> 1 HP
+## dalam 5 saat (6 Hunger sesaat). Berhenti bila HP penuh atau Hunger 0.
+## `progres_hp` = Hunger yang sudah dikumpul untuk HP seterusnya (0..30).
+static func langkah_regen_hp(hp_semasa: int, max_hp: int, hunger_semasa: float,
+		progres_hp: float, delta: float) -> Dictionary:
+	var hp: int = clampi(hp_semasa, 0, maxi(max_hp, 1))
+	var h: float = maxf(hunger_semasa, 0.0)
+	var prog: float = clampf(progres_hp, 0.0, HUNGER_PER_HP)
+	var sisa: float = maxf(delta, 0.0)
+	if hp <= 0 or hp >= max_hp or h <= 0.0:
+		return {"hp": hp, "hunger": h, "progres_hp": 0.0, "pulih_hp": 0}
 	var pulih: int = 0
-	var dt: float = maxf(delta, 0.0)
-	if a and dt > 0.0:
-		var sebelum: int = mini(int(floor(m / SELANG_HP_MAKAN)), HAD_HP_MAKAN)
-		m += dt
-		var selepas: int = mini(int(floor(m / SELANG_HP_MAKAN)), HAD_HP_MAKAN)
-		pulih = maxi(selepas - sebelum, 0)
-		hd = clampi(hd + pulih, 0, HAD_HP_MAKAN)
-		if hd >= HAD_HP_MAKAN:
-			a = false
-	return {"masa": m, "hp_dari_makan": hd, "aktif": a, "pulih_hp": pulih}
+	while sisa > 0.0 and hp < max_hp and h > 0.0:
+		var masa_tunggu: float = (HUNGER_PER_HP - prog) / KADAR_HUNGER_KE_HP
+		var guna: float = minf(sisa, masa_tunggu)
+		var hunger_guna: float = guna * KADAR_HUNGER_KE_HP
+		if hunger_guna >= h:
+			prog += h
+			h = 0.0
+			sisa = 0.0
+			if prog >= HUNGER_PER_HP - 0.0001:
+				hp += 1
+				pulih += 1
+				prog = 0.0
+			break
+		h -= hunger_guna
+		prog += hunger_guna
+		sisa -= guna
+		if prog >= HUNGER_PER_HP - 0.0001:
+			hp += 1
+			pulih += 1
+			prog = 0.0
+	if hp >= max_hp or h <= 0.0:
+		prog = 0.0
+	return {"hp": hp, "hunger": h, "progres_hp": prog, "pulih_hp": pulih}
 
 ## Langkah status yang sama untuk SP dan server MP.
 ## Pulang {hunger, thirsty, baki_lapar, baki_dahaga, kerosakan} dengan
 ## "kerosakan" = bilangan HP yang perlu ditolak melalui sistem HP sedia ada.
 static func langkah(hunger_semasa: float, thirsty_semasa: float,
 		baki_lapar: float, baki_dahaga: float, delta: float,
-		pulih_hunger_semasa: float = 0.0, pulih_thirsty_semasa: float = 0.0) -> Dictionary:
+		pulih_hunger_semasa: float = 0.0, pulih_thirsty_semasa: float = 0.0,
+		regen_hp_aktif: bool = false) -> Dictionary:
 	var h: float = clampf(hunger_semasa, 0.0, MAKS)
 	var t: float = clampf(thirsty_semasa, 0.0, MAKS)
 	var bl: float = maxf(baki_lapar, 0.0)
@@ -503,7 +541,10 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 	var pt: float = maxf(pulih_thirsty_semasa, 0.0)
 	var dt: float = maxf(delta, 0.0)
 	if dt > 0.0:
-		h = maxf(0.0, h - KADAR_HUNGER * dt)
+		# Semasa Hunger -> HP aktif, Hunger hanya ditukar pada kadar 6/s (tiada
+		# susutan lapar berasingan) supaya 30 Hunger tepat = 1 HP dalam 5 saat.
+		if not regen_hp_aktif:
+			h = maxf(0.0, h - KADAR_HUNGER * dt)
 		t = maxf(0.0, t - KADAR_THIRSTY * dt)
 		# Pemulihan beransur dari makanan/minuman yang dimakan.
 		if ph > 0.0:
@@ -561,25 +602,25 @@ func _langkah_tempatan(delta: float) -> int:
 	var hc: Node = get_parent().get_node_or_null("HealthComponent") if get_parent() != null else null
 	if hc != null and (bool(hc.get("is_dead")) or int(hc.get("hp")) <= 0):
 		return 0
+	var regen_aktif: bool = hc != null and int(hc.get("hp")) > 0 \
+		and int(hc.get("hp")) < int(hc.get("max_hp")) and hunger > 0.0
 	var hasil: Dictionary = langkah(hunger, thirsty, _baki_lapar, _baki_dahaga, delta,
-		_pulih_hunger, _pulih_thirsty)
+		_pulih_hunger, _pulih_thirsty, regen_aktif)
 	hunger = clampf(float(hasil["hunger"]), 0.0, max_hunger)
 	thirsty = clampf(float(hasil["thirsty"]), 0.0, max_thirsty)
 	_baki_lapar = float(hasil["baki_lapar"])
 	_baki_dahaga = float(hasil["baki_dahaga"])
 	_pulih_hunger = float(hasil.get("pulih_hunger", _pulih_hunger))
 	_pulih_thirsty = float(hasil.get("pulih_thirsty", _pulih_thirsty))
-	# HP daripada hidangan: +1 setiap 10 saat ketika makan, maks +3/hidangan.
-	var hp_makan: Dictionary = langkah_hp_makan(_masa_hp_makan, _hp_dari_makan,
-		_makan_hp_aktif, delta)
-	_masa_hp_makan = float(hp_makan["masa"])
-	_hp_dari_makan = int(hp_makan["hp_dari_makan"])
-	_makan_hp_aktif = bool(hp_makan["aktif"])
-	var pulih_hp: int = int(hp_makan["pulih_hp"])
-	if pulih_hp > 0 and hc != null and not bool(hc.get("is_dead")):
-		var hp_baharu: int = mini(int(hc.get("hp")) + pulih_hp, int(hc.get("max_hp")))
-		if hp_baharu != int(hc.get("hp")):
-			hc.set("hp", hp_baharu)
+	# Hunger -> HP: 30 Hunger ditukar jadi 1 HP dalam 5 saat; berhenti bila
+	# Hunger 0 atau HP penuh.
+	if hc != null and not bool(hc.get("is_dead")):
+		var regen: Dictionary = langkah_regen_hp(int(hc.get("hp")), int(hc.get("max_hp")),
+			hunger, _progres_hp, delta)
+		hunger = clampf(float(regen["hunger"]), 0.0, max_hunger)
+		_progres_hp = float(regen["progres_hp"])
+		if int(regen["hp"]) != int(hc.get("hp")):
+			hc.set("hp", int(regen["hp"]))
 	_auto_makan_minum()
 	var rosak: int = int(hasil["kerosakan"])
 	var tik_lapar: int = int(hasil.get("tik_lapar", 0))
@@ -612,18 +653,12 @@ func reset_penuh() -> void:
 	_baki_dahaga = 0.0
 	_pulih_hunger = 0.0
 	_pulih_thirsty = 0.0
-	_masa_hp_makan = 0.0
-	_hp_dari_makan = 0
-	_makan_hp_aktif = false
+	_progres_hp = 0.0
 
 ## Tambah pemulihan beransur ke dalam giliran (dipakai SP dan ujian).
 func tambah_pemulihan(hunger_tambah: float, thirsty_tambah: float) -> void:
 	_pulih_hunger = maxf(0.0, _pulih_hunger) + maxf(hunger_tambah, 0.0)
 	_pulih_thirsty = maxf(0.0, _pulih_thirsty) + maxf(thirsty_tambah, 0.0)
-	if hunger_tambah > 0.0:
-		_masa_hp_makan = 0.0
-		_hp_dari_makan = 0
-		_makan_hp_aktif = true
 
 ## SP: auto makan/minum item yang ada dalam inventori bila bar <= 30.
 ## Pilihan item guna logik kongsi yang sama dengan server MP.
@@ -651,8 +686,7 @@ func _indeks_item_inventori(inv: Node, id_item: String) -> int:
 func guna_item(id_item: String) -> bool:
 	if rangkaian:
 		return false
-	var kesan: Dictionary = kesan_makanan(id_item)
-	if kesan.is_empty():
+	if not boleh_dimakan(id_item):
 		return false
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv == null or not inv.has_method("tolak_item") or not inv.has_method("bilangan_item"):
@@ -664,10 +698,6 @@ func guna_item(id_item: String) -> bool:
 	var baharu: Dictionary = tambah_pemulihan_status(_pulih_hunger, _pulih_thirsty, id_item)
 	_pulih_hunger = float(baharu["pulih_hunger"])
 	_pulih_thirsty = float(baharu["pulih_thirsty"])
-	if bool(baharu.get("mula_hp_makan", false)):
-		_masa_hp_makan = 0.0
-		_hp_dari_makan = 0
-		_makan_hp_aktif = true
 	return true
 
 ## Terima nilai rasmi hunger/thirsty (dan pilihan pemulihan) dari server (MP).
@@ -687,21 +717,18 @@ func pakai_data_save(data: Dictionary) -> void:
 		thirsty = clampf(float(data["thirsty"]), 0.0, max_thirsty)
 	_pulih_hunger = maxf(float(data.get("pulih_hunger", 0.0)), 0.0)
 	_pulih_thirsty = maxf(float(data.get("pulih_thirsty", 0.0)), 0.0)
-	_masa_hp_makan = maxf(float(data.get("masa_hp_makan", 0.0)), 0.0)
-	_hp_dari_makan = clampi(int(data.get("hp_dari_makan", 0)), 0, HAD_HP_MAKAN)
-	_makan_hp_aktif = bool(data.get("makan_hp_aktif", false)) and _hp_dari_makan < HAD_HP_MAKAN
+	_progres_hp = clampf(float(data.get("progres_hp", 0.0)), 0.0, HUNGER_PER_HP)
 
 func data_simpan() -> Dictionary:
 	return {
 		"hunger": hunger, "thirsty": thirsty,
 		"pulih_hunger": _pulih_hunger, "pulih_thirsty": _pulih_thirsty,
-		"masa_hp_makan": _masa_hp_makan, "hp_dari_makan": _hp_dari_makan,
-		"makan_hp_aktif": _makan_hp_aktif,
+		"progres_hp": _progres_hp,
 	}
 
-## Teks Item Info kongsi (SP & MP): baris Food/Thirsty hanya bila nilai > 0,
-## dan Weight = berat satu unit x jumlah stack. Contoh: "Food +50\nWeight 5".
-static func teks_maklumat_item(data: Dictionary) -> String:
+## Baris stat Item Info kongsi (SP & MP): [{kunci, teks}]. Food/Thirsty hanya
+## bila nilai > 0; Weight = berat satu unit x jumlah stack penuh.
+static func baris_maklumat_item(data: Dictionary) -> Array:
 	var id_item := str(data.get("id", ""))
 	var qty: int = maxi(int(data.get("kuantiti", 0)), 0)
 	var kesan: Dictionary = kesan_makanan(id_item)
@@ -709,14 +736,22 @@ static func teks_maklumat_item(data: Dictionary) -> String:
 	var food: float = float(kesan.get("hunger", 0.0))
 	var thirsty: float = float(kesan.get("thirsty", 0.0))
 	if food > 0.0:
-		baris.append("Food +%d" % roundi(food))
+		baris.append({"kunci": "food", "teks": "Food +%d" % roundi(food)})
 	if thirsty > 0.0:
-		baris.append("Thirsty +%d" % roundi(thirsty))
+		baris.append({"kunci": "thirsty", "teks": "Thirsty +%d" % roundi(thirsty)})
 	var berat: float = berat_item(id_item) * float(qty)
 	var teks_berat: String
 	if is_equal_approx(berat, roundf(berat)):
 		teks_berat = str(int(roundf(berat)))
 	else:
 		teks_berat = ("%.2f" % berat).rstrip("0").rstrip(".")
-	baris.append("Weight %s" % teks_berat)
-	return "\n".join(baris)
+	baris.append({"kunci": "weight", "teks": "Weight %s" % teks_berat})
+	return baris
+
+## Teks Item Info kongsi (SP & MP) dalam satu string; UI guna baris berasingan
+## daripada baris_maklumat_item untuk warna dan saiz font berbeza.
+static func teks_maklumat_item(data: Dictionary) -> String:
+	var teks: Array = []
+	for b in baris_maklumat_item(data):
+		teks.append(str(b.get("teks", "")))
+	return "\n".join(teks)

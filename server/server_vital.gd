@@ -18,7 +18,7 @@ func _vital_lalai() -> Dictionary:
 		"hunger": 100.0, "thirsty": 100.0,
 		"baki_lapar": 0.0, "baki_dahaga": 0.0,
 		"pulih_hunger": 0.0, "pulih_thirsty": 0.0,
-		"masa_hp_makan": 0.0, "hp_dari_makan": 0, "makan_hp_aktif": false,
+		"progres_hp": 0.0,
 		"masa": 0, "baki_rehat": 0.0, "cooldown_pulih": 0.0,
 		"gerak_tertunda": 0.0, "tembakan": 0, "mati": false,
 	}
@@ -40,10 +40,7 @@ func _vital_email(email: String) -> Dictionary:
 	v["baki_dahaga"] = maxf(float(v.get("baki_dahaga", 0.0)), 0.0)
 	v["pulih_hunger"] = maxf(float(v.get("pulih_hunger", 0.0)), 0.0)
 	v["pulih_thirsty"] = maxf(float(v.get("pulih_thirsty", 0.0)), 0.0)
-	v["masa_hp_makan"] = maxf(float(v.get("masa_hp_makan", 0.0)), 0.0)
-	v["hp_dari_makan"] = clampi(int(v.get("hp_dari_makan", 0)), 0, StatusPemainRef.HAD_HP_MAKAN)
-	v["makan_hp_aktif"] = bool(v.get("makan_hp_aktif", false)) \
-		and int(v["hp_dari_makan"]) < StatusPemainRef.HAD_HP_MAKAN
+	v["progres_hp"] = clampf(float(v.get("progres_hp", 0.0)), 0.0, StatusPemainRef.HUNGER_PER_HP)
 	v["mati"] = int(v["hp"]) <= 0
 	return v
 
@@ -180,26 +177,28 @@ func _tick_vital(delta: float) -> void:
 			v["cooldown_pulih"] = maxf(float(v["cooldown_pulih"]) - dt, 0.0)
 		# Hunger/Thirsty: logik sama seperti komponen SP (StatusPemain.gd).
 		if not bool(v.get("mati", false)):
+			var regen_aktif: bool = int(v["hp"]) > 0 and int(v["hp"]) < int(v["max_hp"]) \
+				and float(v.get("hunger", 0.0)) > 0.0
 			var status: Dictionary = StatusPemainRef.langkah(
 				float(v.get("hunger", 100.0)), float(v.get("thirsty", 100.0)),
 				float(v.get("baki_lapar", 0.0)), float(v.get("baki_dahaga", 0.0)), dt,
-				float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)))
+				float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)),
+				regen_aktif)
 			v["hunger"] = float(status["hunger"])
 			v["thirsty"] = float(status["thirsty"])
 			v["baki_lapar"] = float(status["baki_lapar"])
 			v["baki_dahaga"] = float(status["baki_dahaga"])
 			v["pulih_hunger"] = float(status.get("pulih_hunger", 0.0))
 			v["pulih_thirsty"] = float(status.get("pulih_thirsty", 0.0))
-			# HP daripada makanan: logik kongsi StatusPemain.langkah_hp_makan.
-			var hp_makan: Dictionary = StatusPemainRef.langkah_hp_makan(
-				float(v.get("masa_hp_makan", 0.0)), int(v.get("hp_dari_makan", 0)),
-				bool(v.get("makan_hp_aktif", false)), dt)
-			v["masa_hp_makan"] = float(hp_makan["masa"])
-			v["hp_dari_makan"] = int(hp_makan["hp_dari_makan"])
-			v["makan_hp_aktif"] = bool(hp_makan["aktif"])
-			var pulih_hp: int = int(hp_makan["pulih_hp"])
-			if pulih_hp > 0:
-				v["hp"] = mini(int(v["hp"]) + pulih_hp, int(v["max_hp"]))
+			# Hunger -> HP: 30 Hunger ditukar jadi 1 HP dalam 5 saat; berhenti
+			# bila Hunger 0 atau HP penuh.
+			var regen: Dictionary = StatusPemainRef.langkah_regen_hp(
+				int(v["hp"]), int(v["max_hp"]), float(v["hunger"]),
+				float(v.get("progres_hp", 0.0)), dt)
+			v["hunger"] = clampf(float(regen["hunger"]), 0.0, 100.0)
+			v["progres_hp"] = float(regen["progres_hp"])
+			if int(regen["hp"]) != int(v["hp"]):
+				v["hp"] = int(regen["hp"])
 				_vital_kotor = true
 			_vital_auto_makan_minum(id, email, v)
 			# Popup visual untuk pemain sendiri setiap tick timer (server yang
@@ -271,8 +270,7 @@ func _item_guna(id: int, data: Dictionary) -> void:
 	if email == "":
 		return
 	var id_item := str(data.get("id", ""))
-	var kesan: Dictionary = StatusPemainRef.kesan_makanan(id_item)
-	if kesan.is_empty():
+	if not StatusPemainRef.boleh_dimakan(id_item):
 		return
 	var v: Dictionary = _vital_email(email)
 	if bool(v.get("mati", false)):
@@ -303,10 +301,6 @@ func _vital_beri_pemulihan(id: int, email: String, v: Dictionary, id_item: Strin
 		float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)), id_item)
 	v["pulih_hunger"] = float(baharu["pulih_hunger"])
 	v["pulih_thirsty"] = float(baharu["pulih_thirsty"])
-	if bool(baharu.get("mula_hp_makan", false)):
-		v["masa_hp_makan"] = 0.0
-		v["hp_dari_makan"] = 0
-		v["makan_hp_aktif"] = true
 	v["masa"] = Time.get_ticks_msec()
 	_vital_kotor = true
 	_hantar_inventori(id)
@@ -471,9 +465,7 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 	v["baki_dahaga"] = 0.0
 	v["pulih_hunger"] = 0.0
 	v["pulih_thirsty"] = 0.0
-	v["masa_hp_makan"] = 0.0
-	v["hp_dari_makan"] = 0
-	v["makan_hp_aktif"] = false
+	v["progres_hp"] = 0.0
 	if _klien.has(id):
 		_klien[id]["pos"] = POS_RESPAWN
 		_klien[id]["pos_dihantar"] = true
@@ -543,9 +535,7 @@ func _vital_untuk_header(v: Dictionary) -> Dictionary:
 		"tenaga": float(v.get("tenaga", TENAGA_MAKS_LALAI)), "max_energy": float(v.get("max_energy", TENAGA_MAKS_LALAI)),
 		"hunger": float(v.get("hunger", 100.0)), "thirsty": float(v.get("thirsty", 100.0)),
 		"pulih_hunger": float(v.get("pulih_hunger", 0.0)), "pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
-		"masa_hp_makan": float(v.get("masa_hp_makan", 0.0)),
-		"hp_dari_makan": int(v.get("hp_dari_makan", 0)),
-		"makan_hp_aktif": bool(v.get("makan_hp_aktif", false)),
+		"progres_hp": float(v.get("progres_hp", 0.0)),
 		"masa": int(v.get("masa", 0)),
 		"baki_rehat": float(v.get("baki_rehat", 0.0)),
 		"cooldown_pulih": float(v.get("cooldown_pulih", 0.0)),
@@ -579,10 +569,7 @@ func _muat_vital() -> void:
 		rekod["baki_dahaga"] = 0.0
 		rekod["pulih_hunger"] = maxf(float(v.get("pulih_hunger", 0.0)), 0.0)
 		rekod["pulih_thirsty"] = maxf(float(v.get("pulih_thirsty", 0.0)), 0.0)
-		rekod["masa_hp_makan"] = maxf(float(v.get("masa_hp_makan", 0.0)), 0.0)
-		rekod["hp_dari_makan"] = clampi(int(v.get("hp_dari_makan", 0)), 0, StatusPemainRef.HAD_HP_MAKAN)
-		rekod["makan_hp_aktif"] = bool(v.get("makan_hp_aktif", false)) \
-			and int(rekod["hp_dari_makan"]) < StatusPemainRef.HAD_HP_MAKAN
+		rekod["progres_hp"] = clampf(float(v.get("progres_hp", 0.0)), 0.0, StatusPemainRef.HUNGER_PER_HP)
 		rekod["mati"] = int(rekod["hp"]) <= 0
 		rekod["baki_rehat"] = float(v.get("baki_rehat", 0.0))
 		rekod["cooldown_pulih"] = float(v.get("cooldown_pulih", 0.0))

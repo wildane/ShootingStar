@@ -175,23 +175,53 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="TeksKeterangan" type="VBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan"]
+[node name="TeksKeterangan" type="Control" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan"]
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 1
+mouse_filter = 2
+clip_contents = true
 
-[node name="LabelNama" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan"]
+[node name="IsiKeterangan" type="VBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="LabelNama" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
 text = "Tap a slot for details."
 autowrap_mode = 3
 max_lines_visible = 2
 
-[node name="LabelButiran" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan"]
+[node name="LabelButiran" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 autowrap_mode = 3
-max_lines_visible = 5
+max_lines_visible = 2
+
+[node name="LabelFood" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.62, 0.22, 1)
+theme_override_font_sizes/font_size = 7
+
+[node name="LabelThirsty" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.42, 0.72, 1, 1)
+theme_override_font_sizes/font_size = 7
+
+[node name="LabelWeight" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 7
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2

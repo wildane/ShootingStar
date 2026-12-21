@@ -109,6 +109,9 @@ var scroll_beg: ScrollContainer = null
 var ikon_keterangan: TextureRect = null
 var label_nama: Label = null
 var label_butiran: Label = null
+var label_food: Label = null
+var label_thirsty: Label = null
+var label_weight: Label = null
 var pager_kapal: HBoxContainer = null
 var butang_sebelum_kapal: Button = null
 var label_halaman_kapal: Label = null
@@ -351,27 +354,7 @@ func _bina_ui() -> void:
 	ikon_keterangan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	kotak_keterangan.add_child(ikon_keterangan)
 
-	var teks := VBoxContainer.new()
-	teks.name = "TeksKeterangan"
-	teks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	teks.add_theme_constant_override("separation", 1)
-	kotak_keterangan.add_child(teks)
-
-	label_nama = Label.new()
-	label_nama.name = "LabelNama"
-	label_nama.theme_type_variation = &""
-	label_nama.add_theme_font_size_override("font_size", 10)
-	label_nama.text = TEKS_KETERANGAN_KOSONG
-	label_nama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_nama.max_lines_visible = 2
-	teks.add_child(label_nama)
-
-	label_butiran = Label.new()
-	label_butiran.name = "LabelButiran"
-	label_butiran.add_theme_font_size_override("font_size", 8)
-	label_butiran.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_butiran.max_lines_visible = 5
-	teks.add_child(label_butiran)
+	_bina_teks_keterangan(kotak_keterangan)
 
 	# Part 13: butang Drop / Drop All di kanan teks keterangan, atas Close.
 	var kolum_drop := VBoxContainer.new()
@@ -1315,10 +1298,77 @@ func _teks_butiran(data: Dictionary) -> String:
 		var baki: String = StatusPemainRef.teks_baki_masa(data)
 		if baki != "":
 			teks += " - Expires in %s" % baki
-	var maklumat: String = StatusPemainRef.teks_maklumat_item(data)
-	if maklumat != "":
-		teks += "\n" + maklumat
 	return teks
+
+func _bina_teks_keterangan(kotak: HBoxContainer) -> void:
+	# Pembalut tetap 50 px: kandungan banyak/sedikit stat tidak mengubah saiz,
+	# border atau kedudukan kotak Keterangan.
+	var bungkus := Control.new()
+	bungkus.name = "TeksKeterangan"
+	bungkus.custom_minimum_size = Vector2(0.0, 50.0)
+	bungkus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bungkus.clip_contents = true
+	bungkus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kotak.add_child(bungkus)
+	var teks := VBoxContainer.new()
+	teks.name = "IsiKeterangan"
+	teks.add_theme_constant_override("separation", 0)
+	teks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	teks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bungkus.add_child(teks)
+
+	label_nama = Label.new()
+	label_nama.name = "LabelNama"
+	label_nama.theme_type_variation = &""
+	label_nama.add_theme_font_size_override("font_size", 10)
+	label_nama.text = TEKS_KETERANGAN_KOSONG
+	label_nama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_nama.max_lines_visible = 2
+	teks.add_child(label_nama)
+
+	label_butiran = Label.new()
+	label_butiran.name = "LabelButiran"
+	label_butiran.add_theme_font_size_override("font_size", 8)
+	label_butiran.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_butiran.max_lines_visible = 2
+	teks.add_child(label_butiran)
+
+	label_food = _cipta_label_maklumat("LabelFood", StatusPemainRef.WARNA_MAKLUMAT_FOOD)
+	teks.add_child(label_food)
+	label_thirsty = _cipta_label_maklumat("LabelThirsty", StatusPemainRef.WARNA_MAKLUMAT_THIRSTY)
+	teks.add_child(label_thirsty)
+	label_weight = _cipta_label_maklumat("LabelWeight", StatusPemainRef.WARNA_MAKLUMAT_WEIGHT)
+	teks.add_child(label_weight)
+
+func _cipta_label_maklumat(nama: String, warna: Color) -> Label:
+	var label := Label.new()
+	label.name = nama
+	label.add_theme_font_size_override("font_size", StatusPemainRef.SAIZ_FON_MAKLUMAT)
+	label.add_theme_color_override("font_color", warna)
+	label.visible = false
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return label
+
+func _kemas_kini_teks_keterangan(data: Dictionary) -> void:
+	if is_instance_valid(label_butiran):
+		label_butiran.text = _teks_butiran(data)
+	var food := ""
+	var thirsty := ""
+	var weight := ""
+	for b in StatusPemainRef.baris_maklumat_item(data):
+		match str(b.get("kunci", "")):
+			"food": food = str(b.get("teks", ""))
+			"thirsty": thirsty = str(b.get("teks", ""))
+			"weight": weight = str(b.get("teks", ""))
+	if is_instance_valid(label_food):
+		label_food.text = food
+		label_food.visible = food != ""
+	if is_instance_valid(label_thirsty):
+		label_thirsty.text = thirsty
+		label_thirsty.visible = thirsty != ""
+	if is_instance_valid(label_weight):
+		label_weight.text = weight
+		label_weight.visible = weight != ""
 
 func _kemas_kini_timer_keterangan() -> void:
 	if _id_keterangan.is_empty() or not is_instance_valid(label_butiran):
@@ -1330,8 +1380,8 @@ func _kemas_kini_timer_keterangan() -> void:
 		return
 	var teks := _teks_butiran(data)
 	if teks != _teks_butiran_semasa:
-		label_butiran.text = teks
 		_teks_butiran_semasa = teks
+		_kemas_kini_teks_keterangan(data)
 
 func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 	_id_keterangan = str(data.get("id", ""))
@@ -1342,8 +1392,7 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 	if is_instance_valid(label_nama):
 		label_nama.text = str(data.get("nama", "Item"))
 	_teks_butiran_semasa = _teks_butiran(data)
-	if is_instance_valid(label_butiran):
-		label_butiran.text = _teks_butiran_semasa
+	_kemas_kini_teks_keterangan(data)
 	_tandakan_slot_terpilih(data, dari_kapal)
 	_kemas_kini_butang_drop()
 
@@ -1407,6 +1456,10 @@ func _kosongkan_keterangan() -> void:
 		label_nama.text = TEKS_KETERANGAN_KOSONG
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
+	for lab in [label_food, label_thirsty, label_weight]:
+		if is_instance_valid(lab):
+			lab.text = ""
+			lab.visible = false
 	_tandakan_slot_terpilih({}, false)
 	_kemas_kini_butang_drop()
 
@@ -1901,26 +1954,7 @@ func _bina_ui_pemain() -> void:
 	ikon_keterangan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	kotak_keterangan.add_child(ikon_keterangan)
 
-	var teks := VBoxContainer.new()
-	teks.name = "TeksKeterangan"
-	teks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	teks.add_theme_constant_override("separation", 1)
-	kotak_keterangan.add_child(teks)
-
-	label_nama = Label.new()
-	label_nama.name = "LabelNama"
-	label_nama.add_theme_font_size_override("font_size", 10)
-	label_nama.text = TEKS_KETERANGAN_KOSONG
-	label_nama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_nama.max_lines_visible = 2
-	teks.add_child(label_nama)
-
-	label_butiran = Label.new()
-	label_butiran.name = "LabelButiran"
-	label_butiran.add_theme_font_size_override("font_size", 8)
-	label_butiran.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_butiran.max_lines_visible = 5
-	teks.add_child(label_butiran)
+	_bina_teks_keterangan(kotak_keterangan)
 
 	var kolum_drop := VBoxContainer.new()
 	kolum_drop.name = "ButangDropKolum"
