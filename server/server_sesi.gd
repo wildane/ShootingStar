@@ -794,12 +794,6 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_storage_demolish(id, data)
 		"storage_aksi":
 			_storage_aksi(id, data)
-		"inventori_sort":
-			_inventori_sort(id, data)
-		"kapal_sort":
-			_kapal_sort(id, data)
-		"beg_sort":
-			_beg_sort(id, data)
 		"inventori_drop":
 			_inventori_drop(id, data)
 		"turret_plan":

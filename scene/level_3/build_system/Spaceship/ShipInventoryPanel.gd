@@ -145,11 +145,9 @@ var _seret_aktif:
 var _slot_tap_terakhir = null
 var _masa_tap_terakhir: float = 0.0
 var _dalam_pindah: bool = false
-var butang_sort: Button = null
 var label_berat_pemain: Label = null
 var label_berat_kapal: Label = null
-## Panel/grid aktif untuk Sort: "pemain", "kapal" atau "beg".
-var _panel_aktif: String = "pemain"
+
 ## Tandatangan kandungan terakhir yang dipaparkan. Panel menyemaknya setiap
 ## bingkai semasa terbuka supaya barang yang masuk semasa melombong (atau dari
 ## sumber lain) terus muncul tanpa perlu tutup dan buka semula.
@@ -162,13 +160,10 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	mod_sumber = mod
 	if mod_sumber == "pemain":
 		tajuk_sumber = "INVENTORY"
-		_panel_aktif = "pemain"
 	elif mod_sumber == "beg":
 		tajuk_sumber = "BAG INVENTORY"
-		_panel_aktif = "kapal"
 	else:
 		tajuk_sumber = NAMA_KAPAL_LALAI
-		_panel_aktif = "kapal"
 	name = "PanelInventori"
 	custom_minimum_size = SAIZ_PANEL
 	TemaPerabot.pasang(self)
@@ -231,27 +226,22 @@ func _bina_ui() -> void:
 	else:
 		susun.add_child(tajuk)
 
-	# Baris Sort + Weight (kekal dalam panel 264x472; satu baris nipis).
-	var baris_info := HBoxContainer.new()
-	baris_info.name = "BarisInfo"
-	baris_info.add_theme_constant_override("separation", 4)
-	susun.add_child(baris_info)
-	butang_sort = _cipta_butang_sort(Vector2(42.0, 18.0), 9)
-	baris_info.add_child(butang_sort)
+	# Baris atas grid: hanya nilai berat kapal di kanan (tiada Sort/Player).
+	# Tinggi baris dikekalkan 18 px supaya susun atur grid tidak berubah.
 	if mod_sumber == "kapal":
+		var baris_info := HBoxContainer.new()
+		baris_info.name = "BarisInfo"
+		baris_info.custom_minimum_size = Vector2(0.0, 18.0)
+		baris_info.add_theme_constant_override("separation", 4)
+		susun.add_child(baris_info)
 		var jarak_info := Control.new()
 		jarak_info.name = "JarakInfo"
 		jarak_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		jarak_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		baris_info.add_child(jarak_info)
-		label_berat_pemain = Label.new()
-		label_berat_pemain.name = "LabelBeratPemain"
-		label_berat_pemain.text = "Player 0/100"
-		label_berat_pemain.add_theme_font_size_override("font_size", 8)
-		baris_info.add_child(label_berat_pemain)
 		label_berat_kapal = Label.new()
 		label_berat_kapal.name = "LabelBeratKapal"
-		label_berat_kapal.text = "Ship 0/500"
+		label_berat_kapal.text = "0/500"
 		label_berat_kapal.add_theme_font_size_override("font_size", 8)
 		baris_info.add_child(label_berat_kapal)
 
@@ -297,14 +287,26 @@ func _bina_ui() -> void:
 	pager_kapal.add_child(butang_up_kapal)
 	TemaPerabot.kemas_butang_anak_panah(butang_up_kapal, IKON_NAIK, "Up")
 
+	# Baris tajuk pemain: nama tajuk di tengah, nilai berat pemain di kanan.
+	var baris_tajuk_beg := HBoxContainer.new()
+	baris_tajuk_beg.name = "BarisTajukPemain"
+	baris_tajuk_beg.add_theme_constant_override("separation", 4)
+	susun.add_child(baris_tajuk_beg)
 	var tajuk_beg := Label.new()
 	tajuk_beg.name = "LabelBeg"
 	tajuk_beg.text = "PLAYER INVENTORY"
+	tajuk_beg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tajuk_beg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if mod_sumber == "kapal":
 		label_tajuk_pemain = tajuk_beg
 		tajuk_beg.text = _nama_pemain_semasa()
-	susun.add_child(tajuk_beg)
+	baris_tajuk_beg.add_child(tajuk_beg)
+	if mod_sumber == "kapal":
+		label_berat_pemain = Label.new()
+		label_berat_pemain.name = "LabelBeratPemain"
+		label_berat_pemain.text = "0/100"
+		label_berat_pemain.add_theme_font_size_override("font_size", 8)
+		baris_tajuk_beg.add_child(label_berat_pemain)
 
 	scroll_beg = ScrollContainer.new()
 	scroll_beg.name = "ScrollBeg"
@@ -923,15 +925,6 @@ func _cipta_anak_panah(nama: String, teks: String, langkah: int,
 		butang.pressed.connect(sasaran.bind(langkah))
 	return butang
 
-func _cipta_butang_sort(saiz: Vector2, saiz_fon: int) -> Button:
-	var butang := Button.new()
-	butang.name = "ButangSort"
-	butang.text = "Sort"
-	butang.custom_minimum_size = saiz
-	butang.add_theme_font_size_override("font_size", saiz_fon)
-	butang.pressed.connect(_on_sort_pressed)
-	return butang
-
 func _on_tutup() -> void:
 	ditutup.emit()
 
@@ -1191,7 +1184,6 @@ func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 	if not tekan:
 		return
 	get_viewport().set_input_as_handled()
-	_panel_aktif = "kapal" if slot.dari_kapal else "pemain"
 	_seret.tekan(slot, event.position)
 
 func _input(event: InputEvent) -> void:
@@ -1211,7 +1203,6 @@ func _selesai_tekan(pos: Vector2) -> void:
 func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 	if not is_instance_valid(slot):
 		return
-	_panel_aktif = "kapal" if slot.dari_kapal else "pemain"
 	if seret:
 		var sasaran = _grid_sasaran_untuk(slot, pos)
 		if sasaran == grid_kapal:
@@ -1881,7 +1872,7 @@ func _bina_ui_pemain() -> void:
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	susun.add_child(tajuk)
 
-	# Bar carian + Sort (tinggi dan jarak ke grid kekal sama).
+	# Bar carian sahaja (tinggi dan jarak ke grid kekal sama).
 	var baris_carian := HBoxContainer.new()
 	baris_carian.name = "BarisCarian"
 	baris_carian.add_theme_constant_override("separation", 3)
@@ -1896,8 +1887,6 @@ func _bina_ui_pemain() -> void:
 	search_line_edit.virtual_keyboard_enabled = true
 	search_line_edit.text_changed.connect(_on_search_text_changed)
 	baris_carian.add_child(search_line_edit)
-	butang_sort = _cipta_butang_sort(Vector2(42.0, 22.0), 9)
-	baris_carian.add_child(butang_sort)
 
 	scroll_beg = ScrollContainer.new()
 	scroll_beg.name = "ScrollBeg"
@@ -2009,46 +1998,6 @@ func _kemas_kini_berat() -> void:
 		else:
 			berat = InventoriSusunRef.berat_kapal_pemain(self)
 		label_berat_kapal.text = InventoriSusunRef.teks_berat_kapal(berat)
-
-func _on_sort_pressed() -> void:
-	if _panel_aktif == "pemain":
-		_sort_pemain()
-	else:
-		_sort_kapal()
-	Sfx.mainkan("klik", -8.0)
-
-func _sort_pemain() -> void:
-	if NetworkManager.aktif and not NetworkManager.mod_server:
-		NetworkManager.send({"type": "inventori_sort"})
-		return
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv == null:
-		return
-	var senarai = inv.get("senarai_barang")
-	if typeof(senarai) != TYPE_ARRAY:
-		return
-	InventoriSusunRef.gabung_dan_urut(senarai)
-	if inv.has_method("kemas_kini_selepas_batch"):
-		inv.call("kemas_kini_selepas_batch")
-	segarkan()
-
-func _sort_kapal() -> void:
-	if NetworkManager.aktif and not NetworkManager.mod_server:
-		if kapal == null or not is_instance_valid(kapal):
-			return
-		if mod_sumber == "beg":
-			NetworkManager.send({"type": "beg_sort", "beg": int(kapal.get_meta("id_server", 0))})
-		else:
-			NetworkManager.send({"type": "kapal_sort", "kapal": int(kapal.get_meta("id_server", 0))})
-		return
-	if kapal == null or not is_instance_valid(kapal):
-		return
-	var simpanan = kapal.get("simpanan")
-	if typeof(simpanan) != TYPE_ARRAY:
-		return
-	InventoriSusunRef.gabung_dan_urut(simpanan)
-	kapal.emit_signal("simpanan_dikemaskini")
-	segarkan()
 
 func _tekstr_base_state() -> Texture2D:
 	var sumber := load("res://scene/astro/Image_829.png") as Texture2D

@@ -486,35 +486,6 @@ func _inventori_tolak_id(email: String, id_item: String, jumlah: int) -> bool:
 		return true
 	return false
 
-## Klien minta susun simpanan kapal yang sedang ditunggang (atau kapal rosak
-## berdekatan). Susunan authoritatif disimpan dan disiarkan semula.
-func _kapal_sort(id: int, data: Dictionary) -> void:
-	var email := _email_klien(id)
-	if email == "" or not _klien.has(id):
-		return
-	var kid := int(data.get("kapal", data.get("kapal_id", 0)))
-	if not _kapal.has(kid):
-		return
-	var k: Dictionary = _kapal[kid]
-	var rosak := bool(k.get("rosak", false))
-	var dibenar: bool = int(k.get("penunggang", 0)) == id
-	if not dibenar and rosak and not bool(_klien[id].get("dalam_kapal", false)):
-		var pos_k := Vector2(float(k["x"]), float(k["y"]))
-		var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
-		dibenar = str(k.get("pemilik", "")) == email and pos_p.distance_to(pos_k) <= JARAK_BEG
-	if not dibenar:
-		_hantar_kapal_kepada(id)
-		return
-	var simpanan = k.get("simpanan", [])
-	if typeof(simpanan) != TYPE_ARRAY:
-		return
-	preload("res://scene/Inventory/InventoriSusun.gd").gabung_dan_urut(simpanan)
-	k["simpanan"] = simpanan
-	_kapal[kid] = k
-	_kapal_kotor = true
-	_simpan_kapal()
-	_hantar_kapal()
-
 func _kapal_pindah(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "" or not _klien.has(id):

@@ -166,8 +166,9 @@ static func berat_kapal_pemain(akar: Node) -> float:
 	return StatusPemainRef.berat_kapal(
 		simpanan if typeof(simpanan) == TYPE_ARRAY else [], inv_list)
 
+## Nombor sahaja x/max; tiada perkataan Player/Ship (UI Item Info/panel).
 static func teks_berat_pemain(berat: float) -> String:
-	return "Player %d/%d" % [int(round(berat)), int(round(StatusPemainRef.HAD_BERAT_PEMAIN))]
+	return "%d/%d" % [int(round(berat)), int(round(StatusPemainRef.HAD_BERAT_PEMAIN))]
 
 static func teks_berat_kapal(berat: float) -> String:
-	return "Ship %d/%d" % [int(round(berat)), int(round(StatusPemainRef.HAD_BERAT_KAPAL))]
+	return "%d/%d" % [int(round(berat)), int(round(StatusPemainRef.HAD_BERAT_KAPAL))]

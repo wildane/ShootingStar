@@ -90,12 +90,8 @@ class SlotGrid extends PanelContainer:
 	"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
 @onready var carian: LineEdit = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/BarisCarian/Carian")
-@onready var butang_sort: Button = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/BarisCarian/ButangSort")
 @onready var label_berat_pemain: Label = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/BarisTajuk/LabelBeratPemain")
-@onready var label_berat_kapal: Label = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/BarisTajuk/LabelBeratKapal")
+	"CanvasLayer/MenuUI/VBoxContainer/BarisTajukBeg/LabelBeratPemain")
 @onready var pager_simpanan: HBoxContainer = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/PagerSimpanan")
 @onready var butang_sebelum_simpanan: Button = get_node_or_null(
@@ -149,8 +145,6 @@ var _seret_aktif:
 		_seret.seret_aktif = nilai
 var _slot_tap_terakhir = null
 var _masa_tap_terakhir: float = 0.0
-## Grid/papan yang aktif untuk butang Sort ("simpanan" atau "beg").
-var _panel_aktif: String = "simpanan"
 ## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
 var _dalam_pindah: bool = false
 ## Tandatangan kandungan terakhir yang dipaparkan. Panel menyemaknya setiap
@@ -175,7 +169,6 @@ func _ready() -> void:
 	if butang_tutup: butang_tutup.pressed.connect(_on_butang_tutup_pressed)
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
 	if carian: carian.text_changed.connect(_on_carian_berubah)
-	if butang_sort: butang_sort.pressed.connect(_on_sort_pressed)
 	if butang_sebelum_simpanan:
 		butang_sebelum_simpanan.pressed.connect(_tukar_halaman_simpanan.bind(-1))
 	if butang_selepas_simpanan:
@@ -458,42 +451,6 @@ func _kemas_kini_berat() -> void:
 	if is_instance_valid(label_berat_pemain):
 		label_berat_pemain.text = InventoriSusunRef.teks_berat_pemain(
 			InventoriSusunRef.berat_pemain(self))
-	if is_instance_valid(label_berat_kapal):
-		label_berat_kapal.text = InventoriSusunRef.teks_berat_kapal(
-			InventoriSusunRef.berat_kapal_pemain(self))
-
-func _on_sort_pressed() -> void:
-	if _panel_aktif == "beg":
-		_sort_pemain()
-	else:
-		_sort_simpanan()
-	Sfx.mainkan("klik", -8.0)
-
-func _sort_pemain() -> void:
-	if _pelanggan_multiplayer():
-		NetworkManager.send({"type": "inventori_sort"})
-		return
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv == null:
-		return
-	var senarai = inv.get("senarai_barang")
-	if typeof(senarai) != TYPE_ARRAY:
-		return
-	InventoriSusunRef.gabung_dan_urut(senarai)
-	if inv.has_method("kemas_kini_selepas_batch"):
-		inv.call("kemas_kini_selepas_batch")
-	elif inv.has_signal("inventory_dikemaskini"):
-		inv.emit_signal("inventory_dikemaskini")
-
-func _sort_simpanan() -> void:
-	if _pelanggan_multiplayer():
-		NetworkManager.send({
-			"type": "storage_aksi",
-			"x": global_position.x, "y": global_position.y, "aksi": "sort",
-		})
-		return
-	InventoriSusunRef.gabung_dan_urut(simpanan)
-	_kemas_kini_senarai()
 
 func _tukar_halaman_simpanan(langkah: int) -> void:
 	_halaman_simpanan = _halaman_sah(_halaman_simpanan + langkah,
@@ -582,7 +539,6 @@ func _on_slot_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 	if not tekan:
 		return
 	get_viewport().set_input_as_handled()
-	_panel_aktif = "simpanan" if slot.dari_simpanan else "beg"
 	_seret.tekan(slot, event.position)
 
 # Tap didaftar pada lepas: tap kedua cepat pada slot sama = pindah 1 keping.
@@ -595,7 +551,6 @@ func _selesai_tekan(pos: Vector2) -> void:
 func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 	if not is_instance_valid(slot):
 		return
-	_panel_aktif = "simpanan" if slot.dari_simpanan else "beg"
 	if seret:
 		# Tindakan ikut grid sasaran yang sama dengan sorotan yang dipaparkan.
 		var sasaran = _grid_sasaran_untuk(slot, pos)
