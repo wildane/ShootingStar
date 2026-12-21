@@ -34,7 +34,6 @@ const FAIL_VITAL := "user://pemain_vital.json"
 const FAIL_IDENTITI_MP := "user://identiti_multiplayer_terpakai.json"
 ## Rekod kawasan radar yang sudah discan (ikut email). Senarai flat [x,y,...].
 const FAIL_RADAR := "user://pemain_radar.json"
-const FAIL_PENANDA := "user://pemain_penanda.json"
 const SELANG_SIMPAN_RADAR := 10.0
 const RADAR_SEL_MAKS := 50000
 const HP_MAKS_LALAI := 10
@@ -98,9 +97,6 @@ var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
 var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...]
 var _radar_kotor := false
 var _masa_simpan_radar := 0.0
-var _penanda_klien: Dictionary = {} # email -> [x, y] atau [] (tiada marker)
-var _penanda_kotor := false
-var _masa_simpan_penanda := 0.0
 var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
 ## Storage dikongsi: Array {x, y, hp, simpanan: [{id, nama, ikon_path, scene_path, kuantiti}]}.
 var _inventori_kotor := false
@@ -473,57 +469,6 @@ func _simpan_radar() -> void:
 	f.store_string(JSON.stringify(data))
 	f.close()
 
-
-## Normalisasi waypoint [x, y] daripada fail/klien. Data rosak -> kosong.
-func _normalis_penanda(nilai) -> Array:
-	if typeof(nilai) != TYPE_ARRAY or nilai.size() != 2:
-		return []
-	var x = nilai[0]
-	var y = nilai[1]
-	if not ((typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) \
-			and (typeof(y) == TYPE_INT or typeof(y) == TYPE_FLOAT)):
-		return []
-	var fx := float(x)
-	var fy := float(y)
-	if not is_finite(fx) or not is_finite(fy) or absf(fx) > 100000.0 or absf(fy) > 100000.0:
-		return []
-	return [fx, fy]
-
-
-func _muat_penanda() -> void:
-	_penanda_klien.clear()
-	if not FileAccess.file_exists(FAIL_PENANDA):
-		return
-	var f := FileAccess.open(FAIL_PENANDA, FileAccess.READ)
-	if f == null:
-		return
-	var j := JSON.new()
-	var ok := j.parse(f.get_as_text()) == OK
-	f.close()
-	if not ok or typeof(j.data) != TYPE_DICTIONARY:
-		return
-	var data: Dictionary = j.data
-	for kunci in data.keys():
-		var email := str(kunci)
-		var bersih := _normalis_penanda(data[kunci])
-		if SkripNetwork.email_sah(email) and not bersih.is_empty():
-			_penanda_klien[email] = bersih
-	print("[Server] %d penanda pemain dimuatkan" % _penanda_klien.size())
-
-
-func _simpan_penanda() -> void:
-	_penanda_kotor = false
-	_masa_simpan_penanda = 0.0
-	var data := {}
-	for email in _penanda_klien.keys():
-		var p: Array = _penanda_klien[email]
-		if not p.is_empty():
-			data[email] = p
-	var f := FileAccess.open(FAIL_PENANDA, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify(data))
-	f.close()
 
 
 ## Nilai boleh jadi null bila properti tiada pada nod; anggap false.

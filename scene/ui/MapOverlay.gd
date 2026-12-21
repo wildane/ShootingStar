@@ -52,6 +52,7 @@ const RADIUS_TEKAN_PENANDA: float = 16.0
 const RADIUS_SAMPAI_PENANDA: float = 70.0
 const JARAK_SERET_MIN: float = 6.0
 const SKRIP_PENANDA_DUNIA := preload("res://scene/ui/PenandaDunia.gd")
+const SKRIP_KOMPAS := preload("res://scene/ui/KompasPenanda.gd")
 const SAIZ_TILE_BINA: float = 16.0
 const SAIZ_JUBIN_DINDING: float = 64.0
 ## Panjang sub-segmen struktur statik (level wall/TheAquaHusk) dalam world px.
@@ -119,8 +120,7 @@ var _butang_tutup: Button
 var _butang_tengah: Button
 var _butang_zoom_masuk: Button
 var _butang_zoom_keluar: Button
-var _kompas: Control
-var _label_kompas: Label
+var _kompas: Node2D = null
 
 
 func _init() -> void:
@@ -137,10 +137,10 @@ func _ready() -> void:
 		if not NetworkManager.init_received.is_connected(_on_init_radar):
 			NetworkManager.init_received.connect(_on_init_radar)
 		_terapkan_data_radar(NetworkManager.radar_tersimpan, true)
-		_terapkan_penanda(NetworkManager.penanda_tersimpan)
 	else:
 		_muat_radar_lokal()
-		_muat_penanda_lokal()
+	# Marker waypoint sentiasa client-side (fail klien) untuk SP dan MP.
+	_muat_penanda_lokal()
 	_kemas_kompas()
 
 
@@ -227,36 +227,6 @@ func _bina_ui() -> void:
 	_kanvas.gui_input.connect(_on_kanvas_input)
 	susun.add_child(_kanvas)
 
-	# Compass HUD (hanya kelihatan bila map ditutup dan ada marker).
-	_kompas = Control.new()
-	_kompas.name = "KompasPenanda"
-	_kompas.anchor_left = 0.5
-	_kompas.anchor_right = 0.5
-	_kompas.anchor_top = 0.0
-	_kompas.anchor_bottom = 0.0
-	_kompas.offset_left = -42.0
-	_kompas.offset_right = 42.0
-	_kompas.offset_top = 14.0
-	_kompas.offset_bottom = 104.0
-	_kompas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_kompas.visible = false
-	_kompas.draw.connect(_lukis_kompas)
-	add_child(_kompas)
-
-	_label_kompas = Label.new()
-	_label_kompas.name = "TeksKompas"
-	_label_kompas.anchor_left = 0.0
-	_label_kompas.anchor_right = 1.0
-	_label_kompas.anchor_top = 0.0
-	_label_kompas.anchor_bottom = 0.0
-	_label_kompas.offset_top = 68.0
-	_label_kompas.offset_bottom = 86.0
-	_label_kompas.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label_kompas.add_theme_font_size_override("font_size", 8)
-	_label_kompas.add_theme_color_override("font_color", WARNA_TEKS)
-	_label_kompas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_kompas.add_child(_label_kompas)
-
 
 # ==========================================================
 # BUKA / TUTUP
@@ -324,6 +294,7 @@ func tutup() -> void:
 
 func _exit_tree() -> void:
 	_buang_penanda_dunia()
+	_buang_kompas()
 	if _kotor or _penanda_kotor:
 		simpan_sekarang()
 
@@ -589,7 +560,7 @@ func _buang_penanda_dunia() -> void:
 
 
 ## Bila pemain sampai dekat marker, buang marker dari dunia, map, compass
-## dan simpanan (SP & MP).
+## dan simpanan klien (SP & MP).
 func _semak_sampai_penanda() -> void:
 	if not _ada_penanda or not is_instance_valid(_pemain):
 		return
@@ -624,6 +595,15 @@ func buang_penanda() -> void:
 	_kemas_kompas()
 
 
+## Kunci simpanan marker klien: SP ikut slot save, MP ikut email pemain.
+func _kunci_penanda_lokal() -> String:
+	if _multiplayer or NetworkManager.aktif:
+		var email := str(NetworkManager.get("email")).strip_edges().to_lower()
+		if email != "":
+			return "mp:" + email
+	return _kunci_lokal()
+
+
 func _muat_penanda_lokal() -> void:
 	if not FileAccess.file_exists(FAIL_PENANDA_LOKAL):
 		return
@@ -636,7 +616,7 @@ func _muat_penanda_lokal() -> void:
 	if not ok or typeof(j.data) != TYPE_DICTIONARY:
 		_terapkan_penanda([])
 		return
-	_terapkan_penanda(j.data.get(_kunci_lokal(), []))
+	_terapkan_penanda(j.data.get(_kunci_penanda_lokal(), []))
 
 
 func _simpan_penanda_lokal() -> void:
@@ -649,10 +629,11 @@ func _simpan_penanda_lokal() -> void:
 			f0.close()
 			if ok0 and typeof(j0.data) == TYPE_DICTIONARY:
 				data = j0.data
+	var kunci := _kunci_penanda_lokal()
 	if _ada_penanda:
-		data[_kunci_lokal()] = data_penanda()
+		data[kunci] = data_penanda()
 	else:
-		data.erase(_kunci_lokal())
+		data.erase(kunci)
 	var f := FileAccess.open(FAIL_PENANDA_LOKAL, FileAccess.WRITE)
 	if f == null:
 		return
@@ -688,6 +669,16 @@ func sudut_kompas_relatif() -> float:
 	return depan.angle_to(d)
 
 
+## Sudut anak panah pada skrin: menunjuk terus ke arah marker dari pemain.
+func sudut_kompas_dunia() -> float:
+	if not _ada_penanda or not is_instance_valid(_pemain):
+		return 0.0
+	var d: Vector2 = _penanda - _pemain.global_position
+	if d.length_squared() < 0.0001:
+		return 0.0
+	return d.angle() + PI * 0.5
+
+
 func teks_kompas() -> String:
 	if not _ada_penanda or not is_instance_valid(_pemain):
 		return ""
@@ -695,40 +686,50 @@ func teks_kompas() -> String:
 
 
 func kompas_aktif() -> bool:
-	return is_instance_valid(_kompas) and _kompas.visible
+	return is_instance_valid(_kompas) and _kompas.visible and _kompas.is_inside_tree()
+
+
+func _buang_kompas() -> void:
+	if is_instance_valid(_kompas):
+		_kompas.queue_free()
+	_kompas = null
+
+
+## Posisi tempatan compass sebagai anak pemain: di atas label nama pemain.
+func _posisi_kompas_lokal() -> Vector2:
+	if is_instance_valid(_pemain):
+		for anak in _pemain.get_children():
+			if anak is Control and str(anak.name).begins_with("LabelNama_") and anak.visible:
+				var lbl := anak as Control
+				if lbl.size.y <= 0.0:
+					lbl.reset_size()
+				return Vector2(lbl.position.x + lbl.size.x * 0.5, lbl.position.y - 8.0)
+	return Vector2(0.0, -17.0)
 
 
 func _kemas_kompas() -> void:
-	if not is_instance_valid(_kompas):
-		return
-	var patut: bool = _ada_penanda and not _terbuka and is_instance_valid(_pemain)
-	if _kompas.visible != patut:
-		_kompas.visible = patut
+	var patut: bool = _ada_penanda and not _terbuka \
+		and is_instance_valid(_pemain) and _pemain.is_inside_tree()
 	if not patut:
+		_buang_kompas()
 		return
-	var teks := teks_kompas()
-	if teks != _teks_kompas:
-		_teks_kompas = teks
-		if is_instance_valid(_label_kompas):
-			_label_kompas.text = teks
-	var sudut := sudut_kompas_relatif()
+	if not is_instance_valid(_kompas):
+		var nod: Node2D = SKRIP_KOMPAS.new()
+		nod.name = "KompasPenanda"
+		_pemain.add_child(nod)
+		_kompas = nod
+	elif _kompas.get_parent() != _pemain:
+		if _kompas.get_parent() != null:
+			_kompas.get_parent().remove_child(_kompas)
+		_pemain.add_child(_kompas)
+	_kompas.visible = true
+	_kompas.position = _posisi_kompas_lokal()
+	_kompas.rotation = -_pemain.global_rotation
+	var sudut := sudut_kompas_dunia()
 	if absf(angle_difference(_sudut_kompas, sudut)) > 0.005:
 		_sudut_kompas = sudut
-		_kompas.queue_redraw()
-
-
-func _lukis_kompas() -> void:
-	if not is_instance_valid(_kompas):
-		return
-	var c := Vector2(_kompas.size.x * 0.5, 38.0)
-	_kompas.draw_circle(c, 26.0, Color(0.043, 0.11, 0.165, 0.92))
-	_kompas.draw_arc(c, 26.0, 0.0, TAU, 32, Color(WARNA_BINGKAI, 0.90), 2.0, true)
-	_kompas.draw_set_transform(c, _sudut_kompas, Vector2.ONE)
-	_kompas.draw_colored_polygon(PackedVector2Array([
-		Vector2(0.0, -16.0), Vector2(8.0, 10.0), Vector2(0.0, 5.0), Vector2(-8.0, 10.0),
-	]), WARNA_PENANDA)
-	_kompas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	_kompas.draw_circle(c, 3.0, WARNA_AKSEN)
+		if _kompas.has_method("set_sudut"):
+			_kompas.call("set_sudut", sudut)
 
 
 # ==========================================================
@@ -917,19 +918,17 @@ func _simpan_radar_lokal() -> void:
 
 
 ## Simpan sekarang (dipanggil berkala, masa tutup peta, atau keluar dunia).
+## Rekod radar MP kekal dihantar ke server; marker waypoint client-side sahaja.
 func simpan_sekarang() -> void:
 	if _multiplayer:
 		if NetworkManager.is_ready and str(NetworkManager.get("user_id")) != "":
 			if _kotor:
 				NetworkManager.send({"type": "radar_simpan", "sel": data_radar()})
 				_kotor = false
-			if _penanda_kotor:
-				NetworkManager.send({"type": "penanda_simpan", "pos": data_penanda()})
-				_penanda_kotor = false
-		return
-	if _kotor:
-		_simpan_radar_lokal()
-		_kotor = false
+	else:
+		if _kotor:
+			_simpan_radar_lokal()
+			_kotor = false
 	if _penanda_kotor:
 		_simpan_penanda_lokal()
 		_penanda_kotor = false
@@ -941,7 +940,6 @@ func _on_init_radar(_data) -> void:
 	# Init/reconnect server: gabung sel server dengan memori semasa supaya
 	# tiada rekod hilang dan rekod pemain lain tidak bercampur.
 	_terapkan_data_radar(NetworkManager.radar_tersimpan, false)
-	_terapkan_penanda(NetworkManager.penanda_tersimpan)
 
 
 # ==========================================================

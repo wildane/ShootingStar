@@ -180,8 +180,6 @@ var smelter_tersimpan: Dictionary = {}
 var vital_tersimpan: Dictionary = {}
 ## Rekod radar pemain (senarai [x,y,...] flat) dari init server (MP).
 var radar_tersimpan: Array = []
-## Waypoint/marker pemain ([x,y] atau kosong) dari init server (MP).
-var penanda_tersimpan: Array = []
 var grid_tersimpan: Dictionary = {}
 var power_tersimpan: Dictionary = {}
 ## Snapshot binaan terkini dari server (on-demand), bukan cache join lama.
@@ -326,7 +324,6 @@ func _kosongkan_state_sesi() -> void:
 	smelter_tersimpan = {}
 	vital_tersimpan = {}
 	radar_tersimpan = []
-	penanda_tersimpan = []
 	grid_tersimpan = {}
 	power_tersimpan = {}
 	snapshot_binaan_tersimpan = {}
@@ -706,9 +703,6 @@ func _process(_delta):
 				radar_tersimpan = []
 				if data.has("radar_dilalui") and typeof(data["radar_dilalui"]) == TYPE_ARRAY:
 					radar_tersimpan = data["radar_dilalui"]
-				penanda_tersimpan = []
-				if data.has("penanda_radar") and typeof(data["penanda_radar"]) == TYPE_ARRAY:
-					penanda_tersimpan = data["penanda_radar"]
 				grid_tersimpan = {}
 				if data.has("grid") and typeof(data["grid"]) == TYPE_DICTIONARY:
 					grid_tersimpan = data["grid"]
