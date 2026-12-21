@@ -59,6 +59,7 @@
 [ext_resource type="Script" path="res://scene/Mob/SeranganBalas.gd" id="45_serangan"]
 
 [ext_resource type="PackedScene" path="res://scene/biome_lebah/BiomeLebah.tscn" id="80_biome_lebah"]
+[ext_resource type="PackedScene" path="res://scene/biome/koloni_ant/koloni_ant.tscn" id="81_koloni_ant"]
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_fs2q3"]
 
@@ -689,3 +690,6 @@ metadata/_edit_lock_ = true
 
 [node name="BiomeLebah" parent="." instance=ExtResource("80_biome_lebah")]
 position = Vector2(980, -1240)
+
+[node name="KoloniAnt" parent="." instance=ExtResource("81_koloni_ant")]
+position = Vector2(1641, 1686)

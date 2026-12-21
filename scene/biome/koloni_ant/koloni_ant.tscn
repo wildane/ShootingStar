@@ -1,0 +1,228 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/biome/koloni_ant/koloni_ant.gd" id="1_root"]
+[ext_resource type="Script" path="res://scene/biome/koloni_ant/semut_idle.gd" id="2_semut"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/semut_worker.svg" id="3_worker"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/semut_soldier.svg" id="4_soldier"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/sarang_semut.svg" id="5_sarang"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/pintu_terowong.svg" id="6_pintu"]
+
+[sub_resource type="RectangleShape2D" id="Rect_had_mendatar"]
+size = Vector2(3000, 40)
+[sub_resource type="RectangleShape2D" id="Rect_had_menegak"]
+size = Vector2(40, 3000)
+
+[node name="KoloniAnt" type="Node2D"]
+script = ExtResource("1_root")
+saiz_biome = 3000.0
+jejari_jalan = 150.0
+
+[node name="Tanah" type="Polygon2D" parent="."]
+z_index = -20
+color = Color(0.290196, 0.2, 0.141176, 1)
+polygon = PackedVector2Array(-1500.0, -1500.0, 1500.0, -1500.0, 1500.0, 1500.0, -1500.0, 1500.0)
+
+[node name="Patch01" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.337255, 0.239216, 0.168627, 0.9)
+polygon = PackedVector2Array(-1003.3, -1073.1, -1036.8, -1033.0, -1109.7, -1008.1, -1211.2, -1005.6, -1273.1, -1047.7, -1286.5, -1100.8, -1210.5, -1139.9, -1110.2, -1136.8, -1018.1, -1120.9)
+
+[node name="Patch02" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.25098, 0.172549, 0.121569, 0.9)
+polygon = PackedVector2Array(-1078.2, 314.1, -1114.5, 375.5, -1203.2, 414.6, -1319.6, 394.5, -1353.2, 314.1, -1304.2, 244.3, -1203.2, 225.9, -1091.5, 236.9)
+
+[node name="Patch03" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.321569, 0.223529, 0.152941, 0.9)
+polygon = PackedVector2Array(-591.2, 170.7, -605.4, 252.6, -650.4, 325.2, -718.0, 306.4, -756.9, 221.4, -756.0, 120.5, -718.1, 34.5, -653.3, 41.3, -608.3, 92.6)
+
+[node name="Patch04" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.337255, 0.239216, 0.168627, 0.9)
+polygon = PackedVector2Array(1129.2, -6.9, 1118.5, 86.7, 1035.1, 126.2, 943.8, 148.4, 867.9, 86.3, 855.0, -6.9, 864.7, -102.5, 940.9, -171.1, 1039.4, -153.5, 1111.9, -95.5)
+
+[node name="Patch05" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.25098, 0.172549, 0.121569, 0.9)
+polygon = PackedVector2Array(873.3, 452.4, 863.4, 534.3, 780.8, 558.3, 715.1, 517.7, 666.8, 452.4, 692.0, 364.3, 780.8, 360.2, 860.5, 373.4)
+
+[node name="Patch06" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.321569, 0.223529, 0.152941, 0.9)
+polygon = PackedVector2Array(666.7, 547.0, 669.0, 640.6, 614.6, 707.1, 541.1, 706.1, 485.5, 641.6, 482.4, 547.0, 487.5, 454.4, 547.9, 417.4, 605.7, 425.5, 667.1, 455.3)
+
+[node name="Patch07" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.337255, 0.239216, 0.168627, 0.9)
+polygon = PackedVector2Array(-597.1, 878.9, -590.0, 1002.1, -751.9, 1045.4, -918.8, 1038.0, -1042.1, 944.9, -1023.5, 817.8, -891.4, 754.3, -757.5, 735.3, -645.1, 789.2)
+
+[node name="Patch08" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.25098, 0.172549, 0.121569, 0.9)
+polygon = PackedVector2Array(-206.4, -1089.6, -227.2, -1028.4, -285.9, -994.9, -345.6, -1019.2, -382.5, -1061.9, -390.1, -1119.9, -355.6, -1176.6, -287.7, -1174.6, -243.8, -1137.4)
+
+[node name="Patch09" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.321569, 0.223529, 0.152941, 0.9)
+polygon = PackedVector2Array(234.9, -286.2, 200.2, -174.0, 114.7, -96.8, 10.3, -126.1, -83.0, -174.7, -89.0, -286.2, -90.3, -403.5, 13.7, -434.8, 99.9, -425.9, 165.4, -370.9)
+
+[node name="Patch10" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.337255, 0.239216, 0.168627, 0.9)
+polygon = PackedVector2Array(783.7, -939.2, 766.2, -903.7, 730.7, -876.8, 678.6, -864.4, 622.8, -878.3, 596.2, -917.8, 588.9, -962.2, 640.0, -985.1, 679.5, -1009.4, 732.1, -1003.9, 775.3, -979.1)
+
+[node name="Patch11" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.25098, 0.172549, 0.121569, 0.9)
+polygon = PackedVector2Array(709.6, -1019.7, 651.0, -957.2, 513.4, -924.9, 403.2, -969.6, 292.4, -1019.7, 371.7, -1084.0, 513.4, -1111.6, 624.9, -1070.3)
+
+[node name="Patch12" type="Polygon2D" parent="."]
+z_index = -19
+color = Color(0.321569, 0.223529, 0.152941, 0.9)
+polygon = PackedVector2Array(319.6, 608.7, 277.0, 703.5, 187.5, 757.6, 78.7, 808.1, -22.3, 745.3, -82.4, 659.1, -92.5, 555.7, -21.5, 473.0, 77.9, 404.3, 199.8, 436.0, 259.5, 523.9)
+
+[node name="HadAtasVisual" type="Polygon2D" parent="."]
+z_index = -18
+color = Color(0.168627, 0.101961, 0.0627451, 1)
+polygon = PackedVector2Array(-1500.0, -1500.0, 1500.0, -1500.0, 1500.0, -1460.0, -1500.0, -1460.0)
+
+[node name="HadBawahVisual" type="Polygon2D" parent="."]
+z_index = -18
+color = Color(0.168627, 0.101961, 0.0627451, 1)
+polygon = PackedVector2Array(-1500.0, 1460.0, 1500.0, 1460.0, 1500.0, 1500.0, -1500.0, 1500.0)
+
+[node name="HadKiriVisual" type="Polygon2D" parent="."]
+z_index = -18
+color = Color(0.168627, 0.101961, 0.0627451, 1)
+polygon = PackedVector2Array(-1500.0, -1460.0, -1460.0, -1460.0, -1460.0, 1460.0, -1500.0, 1460.0)
+
+[node name="HadKananVisual" type="Polygon2D" parent="."]
+z_index = -18
+color = Color(0.168627, 0.101961, 0.0627451, 1)
+polygon = PackedVector2Array(1460.0, -1460.0, 1500.0, -1460.0, 1500.0, 1460.0, 1460.0, 1460.0)
+
+[node name="HadBiome" type="StaticBody2D" parent="."]
+collision_layer = 2
+collision_mask = 0
+[node name="HadAtas" type="CollisionShape2D" parent="HadBiome"]
+position = Vector2(0, -1500)
+shape = SubResource("Rect_had_mendatar")
+
+[node name="HadBawah" type="CollisionShape2D" parent="HadBiome"]
+position = Vector2(0, 1500)
+shape = SubResource("Rect_had_mendatar")
+
+[node name="HadKiri" type="CollisionShape2D" parent="HadBiome"]
+position = Vector2(-1500, 0)
+shape = SubResource("Rect_had_menegak")
+
+[node name="HadKanan" type="CollisionShape2D" parent="HadBiome"]
+position = Vector2(1500, 0)
+shape = SubResource("Rect_had_menegak")
+
+[node name="Sarang" type="Sprite2D" parent="."]
+z_index = -5
+position = Vector2(0, 0)
+scale = Vector2(0.55, 0.55)
+texture = ExtResource("5_sarang")
+
+[node name="PintuTerowong1" type="Sprite2D" parent="."]
+z_index = -4
+position = Vector2(-220, 140)
+scale = Vector2(0.4, 0.4)
+texture = ExtResource("6_pintu")
+
+[node name="PintuTerowong2" type="Sprite2D" parent="."]
+z_index = -4
+position = Vector2(220, 140)
+scale = Vector2(0.4, 0.4)
+texture = ExtResource("6_pintu")
+
+[node name="SemutWorker1" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "worker"
+kelajuan = 18.0
+jejari_jalan = 150.0
+benih = 11
+position = Vector2(-90, -60)
+[node name="Sprite2D" type="Sprite2D" parent="SemutWorker1"]
+scale = Vector2(0.16, 0.16)
+texture = ExtResource("3_worker")
+
+[node name="SemutWorker2" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "worker"
+kelajuan = 18.0
+jejari_jalan = 150.0
+benih = 12
+position = Vector2(90, -70)
+[node name="Sprite2D" type="Sprite2D" parent="SemutWorker2"]
+scale = Vector2(0.16, 0.16)
+texture = ExtResource("3_worker")
+
+[node name="SemutWorker3" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "worker"
+kelajuan = 18.0
+jejari_jalan = 150.0
+benih = 13
+position = Vector2(-130, 40)
+[node name="Sprite2D" type="Sprite2D" parent="SemutWorker3"]
+scale = Vector2(0.16, 0.16)
+texture = ExtResource("3_worker")
+
+[node name="SemutWorker4" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "worker"
+kelajuan = 18.0
+jejari_jalan = 150.0
+benih = 14
+position = Vector2(130, 20)
+[node name="Sprite2D" type="Sprite2D" parent="SemutWorker4"]
+scale = Vector2(0.16, 0.16)
+texture = ExtResource("3_worker")
+
+[node name="SemutWorker5" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "worker"
+kelajuan = 18.0
+jejari_jalan = 150.0
+benih = 15
+position = Vector2(-40, 120)
+[node name="Sprite2D" type="Sprite2D" parent="SemutWorker5"]
+scale = Vector2(0.16, 0.16)
+texture = ExtResource("3_worker")
+
+[node name="SemutWorker6" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "worker"
+kelajuan = 18.0
+jejari_jalan = 150.0
+benih = 16
+position = Vector2(60, 130)
+[node name="Sprite2D" type="Sprite2D" parent="SemutWorker6"]
+scale = Vector2(0.16, 0.16)
+texture = ExtResource("3_worker")
+
+[node name="SemutSoldier1" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "soldier"
+kelajuan = 14.0
+jejari_jalan = 120.0
+benih = 21
+position = Vector2(-170, -10)
+[node name="Sprite2D" type="Sprite2D" parent="SemutSoldier1"]
+scale = Vector2(0.2, 0.2)
+texture = ExtResource("4_soldier")
+
+[node name="SemutSoldier2" type="Node2D" parent="."]
+script = ExtResource("2_semut")
+jenis = "soldier"
+kelajuan = 14.0
+jejari_jalan = 120.0
+benih = 22
+position = Vector2(170, 90)
+[node name="Sprite2D" type="Sprite2D" parent="SemutSoldier2"]
+scale = Vector2(0.2, 0.2)
+texture = ExtResource("4_soldier")
