@@ -19,6 +19,13 @@ func _semak(syarat: bool, mesej: String) -> void:
 		lulus = false
 
 
+func _ada_subteks(senarai: Array, cari: String) -> bool:
+	for t in senarai:
+		if str(t).contains(cari):
+			return true
+	return false
+
+
 func _tulis(teks: String) -> void:
 	var f := FileAccess.open(FAIL, FileAccess.WRITE)
 	if f != null:
@@ -113,8 +120,10 @@ func _jalan() -> void:
 	var pol2: Array = p7._poligon_untuk_sprite(spr)
 	_semak(p7.bilangan_cache_outline() == 1 and pol2.size() == pol1.size(),
 		"panggilan kedua guna cache outline")
-	_semak(SKRIP_RADAR.WARNA_SEMPADAN.r > 0.9 and SKRIP_RADAR.WARNA_SEMPADAN.g > 0.7
-		and SKRIP_RADAR.WARNA_SEMPADAN.b < 0.4, "sempadan map berwarna kuning")
+	_semak(SKRIP_RADAR.WARNA_BINGKAI.b > 0.8 and SKRIP_RADAR.WARNA_BINGKAI.g > 0.8
+		and SKRIP_RADAR.WARNA_BINGKAI.r < 0.6, "bingkai map ikut tema UI cyan")
+	_semak(SKRIP_RADAR.WARNA_LATAR_MAP.r < 0.01 and SKRIP_RADAR.WARNA_LATAR_MAP.g < 0.01
+		and SKRIP_RADAR.WARNA_LATAR_MAP.b < 0.01, "latar map hitam")
 
 	var palsu := Node2D.new()
 	var s_ang := Sprite2D.new()
@@ -251,6 +260,103 @@ func _jalan() -> void:
 	var p11 := _peta_baru()
 	_semak(not p11.ada_penanda(), "fail marker rosak -> tiada marker, tiada crash")
 	p11.free()
+
+	# 7. Part E: zoom, border merah explore, nama tempat, tema & warna marker.
+	var p12 := _peta_baru()
+	p12._pemain = pemain
+	p12.buka(null, null, null, Vector2.ZERO, pemain)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var z0: float = p12.zoom_semasa()
+	var sk0: float = p12._skala_semasa()
+	p12._butang_zoom_masuk.pressed.emit()
+	await get_tree().process_frame
+	_semak(p12.zoom_semasa() > z0 and p12._skala_semasa() > sk0, "butang + zoom in map")
+	p12._butang_zoom_keluar.pressed.emit()
+	p12._butang_zoom_keluar.pressed.emit()
+	await get_tree().process_frame
+	_semak(p12.zoom_semasa() < z0 and p12._skala_semasa() < sk0, "butang - zoom out map")
+	var z_simpan: float = p12.zoom_semasa()
+	p12.tutup()
+	p12.buka(null, null, null, Vector2.ZERO, pemain)
+	await get_tree().process_frame
+	_semak(absf(p12.zoom_semasa() - z_simpan) < 0.0001, "zoom kekal antara buka tutup map")
+	for i in 40:
+		p12.zoom_masuk()
+	_semak(absf(p12.zoom_semasa() - SKRIP_RADAR.ZOOM_MAKS) < 0.001, "zoom ada had atas")
+	for i in 80:
+		p12.zoom_keluar()
+	_semak(absf(p12.zoom_semasa() - SKRIP_RADAR.ZOOM_MIN) < 0.001, "zoom ada had bawah")
+
+	p12._dilalui.clear()
+	p12._dilalui[Vector2i(0, 0)] = true
+	_semak(p12.kira_sisi_sempadan_explore() == 4, "satu sel explore ada 4 sisi border merah")
+	p12._dilalui[Vector2i(1, 0)] = true
+	_semak(p12.kira_sisi_sempadan_explore() == 6, "dua sel bersebelahan kongsi border merah")
+	_semak(SKRIP_RADAR.WARNA_BORDER_EXPLORE.r > 0.9 and SKRIP_RADAR.WARNA_BORDER_EXPLORE.g < 0.4
+		and SKRIP_RADAR.WARNA_BORDER_EXPLORE.b < 0.4, "border kawasan explore berwarna merah")
+
+	var label_tempat: Array = p12.label_tempat_map()
+	_semak(label_tempat.size() == 2 and str(label_tempat[0].get("nama")) == "The Gate"
+		and str(label_tempat[1].get("nama")) == "The Aqua Husk",
+		"hanya dua nama tempat: The Gate dan The Aqua Husk")
+	var teks_ui: Array = []
+	for anak in p12._akar.find_children("*", "Label", true, false):
+		teks_ui.append((anak as Label).text)
+	for anak in p12._akar.find_children("*", "Button", true, false):
+		teks_ui.append((anak as Button).text)
+	_semak(teks_ui.has("MAP") and not _ada_subteks(teks_ui, "RADAR"),
+		"tajuk MAP sahaja, tiada tajuk RADAR")
+	_semak(not _ada_subteks(teks_ui, "Dark") and not _ada_subteks(teks_ui, "Drag")
+		and not _ada_subteks(teks_ui, "Click"), "tiada teks penerangan dalam map")
+	_semak(p12._butang_zoom_masuk.text == "+" and p12._butang_zoom_keluar.text == "-",
+		"butang zoom + dan - dalam English")
+	var gaya_panel: StyleBox = p12._akar.get_theme_stylebox("panel")
+	_semak(gaya_panel != null and gaya_panel.border_color.b > gaya_panel.border_color.r,
+		"panel map ikut tema UI sedia ada (border cyan)")
+
+	# Marker warna: player biru, kapal hijau + nama, mob merah.
+	_semak(SKRIP_RADAR.WARNA_PEMAIN.b > SKRIP_RADAR.WARNA_PEMAIN.r, "marker player biru")
+	_semak(SKRIP_RADAR.WARNA_KAPAL.g > SKRIP_RADAR.WARNA_KAPAL.r
+		and SKRIP_RADAR.WARNA_KAPAL.g > SKRIP_RADAR.WARNA_KAPAL.b, "marker kapal hijau")
+	_semak(SKRIP_RADAR.WARNA_MOB.r > SKRIP_RADAR.WARNA_MOB.g
+		and SKRIP_RADAR.WARNA_MOB.r > SKRIP_RADAR.WARNA_MOB.b, "marker mob merah")
+	var skrip_kapal := GDScript.new()
+	skrip_kapal.source_code = "extends Node2D\nvar nama_kapal: String = \"Bintang\"\n"
+	skrip_kapal.reload()
+	var kapal := Node2D.new()
+	kapal.set_script(skrip_kapal)
+	kapal.add_to_group("Spaceship")
+	var spr_k := Sprite2D.new()
+	spr_k.texture = load("res://scene/astro/Image_701.png")
+	kapal.add_child(spr_k)
+	add_child(kapal)
+	kapal.global_position = pemain.global_position + Vector2(60.0, 0.0)
+	var mob := Node2D.new()
+	mob.add_to_group("enemy")
+	var spr_m := Sprite2D.new()
+	spr_m.texture = load("res://scene/astro/Image_701.png")
+	mob.add_child(spr_m)
+	add_child(mob)
+	mob.global_position = pemain.global_position + Vector2(0.0, 60.0)
+	await get_tree().process_frame
+	p12._dilalui.clear()
+	p12._dilalui[Vector2i(floori(kapal.global_position.x / 20.0), floori(kapal.global_position.y / 20.0))] = true
+	p12._dilalui[Vector2i(floori(mob.global_position.x / 20.0), floori(mob.global_position.y / 20.0))] = true
+	p12._segarkan_objek()
+	_semak(p12.jenis_objek(kapal) == "kapal" and p12.jenis_objek(mob) == "mob",
+		"jenis marker kapal dan mob dikesan")
+	_semak(p12.warna_objek("kapal") == SKRIP_RADAR.WARNA_KAPAL
+		and p12.warna_objek("mob") == SKRIP_RADAR.WARNA_MOB, "warna outline ikut jenis marker")
+	_semak(p12.senarai_label_kapal().has("Bintang"),
+		"nama kapal dipaparkan di sebelah marker hijau")
+	p12._kanvas.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	p12.tutup()
+	p12.free()
+	kapal.queue_free()
+	mob.queue_free()
 	pemain.queue_free()
 	grid.queue_free()
 	await get_tree().process_frame

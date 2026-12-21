@@ -2,18 +2,22 @@ extends CanvasLayer
 class_name MapOverlay
 
 # ==========================================================
-# RADAR MAP (Part A + Part B + Part C + Part D)
+# MAP (Part A + Part B + Part C + Part D + Part E)
 # Panel overlay dalam HUD. Permainan TIDAK dipause; pemain dan mob
 # terus bergerak. Radar scan grid dalam radius RADIUS_SCAN sekitar
 # pemain. Rekod kawasan dilalui disimpan ikut pemain: fail JSON lokal
 # untuk SP, dan server (ikut email) untuk MP. Data rosak diabaikan.
-# Part C: outline objek dari tekstur sprite (cache), sempadan kuning,
-# kon pandang ikut arah pemain dan penanda pemain di tengah map.
+# Part C: outline objek dari tekstur sprite (cache), kon pandang dan
+# penanda pemain.
 # Part D: panel hampir penuh skrin, outline wall/door dari BuildGrid,
 # map boleh pan (drag) + butang kembali ke pemain, waypoint/marker
 # yang disimpan ikut pemain, dan compass dalam HUD bila map ditutup.
+# Part E: zoom (+/- dan pinch), latar hitam dengan border merah kawasan
+# explore, nama tempat terhad, tema panel UI sedia ada, dan warna marker
+# ikut jenis (player biru, kapal hijau + nama, mob merah).
 # ==========================================================
 
+const TEMA_PERABOT := preload("res://scene/ui/TemaPerabot.gd")
 const WARNA_AKSEN: Color = Color("67cdeb")
 const WARNA_TEKS: Color = Color("b9efff")
 const RADIUS_SCAN: float = 420.0
@@ -24,11 +28,21 @@ const SELANG_SIMPAN: float = 10.0
 const FAIL_RADAR_LOKAL := "user://pemain_radar.json"
 const FAIL_PENANDA_LOKAL := "user://pemain_penanda.json"
 const DATA_SEL_MAKS: int = 50000
-const WARNA_SEMPADAN: Color = Color("ffd633")
+## Border/panel ikut tema UI sedia ada (TemaPerabot: cyan).
+const WARNA_BINGKAI: Color = Color(0.36, 0.9, 1.0, 0.9)
+const WARNA_LATAR_MAP: Color = Color(0.0, 0.0, 0.0, 1.0)
+const WARNA_BORDER_EXPLORE: Color = Color(1.0, 0.22, 0.22, 1.0)
 const WARNA_OBJEK: Color = Color(0.82, 0.97, 1.0, 0.96)
 const WARNA_DINDING: Color = Color(1.0, 0.78, 0.42, 0.98)
 const WARNA_PINTU: Color = Color(0.55, 1.0, 0.65, 0.98)
 const WARNA_PENANDA: Color = Color("ff5c7a")
+const WARNA_PEMAIN: Color = Color("3b9dff")
+const WARNA_KAPAL: Color = Color("4dff7a")
+const WARNA_MOB: Color = Color("ff3b3b")
+const WARNA_LOKASI: Color = Color(0.82, 0.95, 1.0, 0.95)
+const ZOOM_MIN: float = 0.5
+const ZOOM_MAKS: float = 3.0
+const ZOOM_LANGKAH: float = 1.25
 const SELANG_OBJEK: float = 0.75
 const SELANG_LUKIS: float = 0.06
 const OUTLINE_CACHE_MAKS: int = 512
@@ -40,6 +54,9 @@ const SAIZ_TILE_BINA: float = 16.0
 const SAIZ_JUBIN_DINDING: float = 64.0
 const TEKSTUR_DINDING: Texture2D = preload("res://scene/level_3/build_system/tile_wall_atlas.png")
 const TEKSTUR_PINTU: Texture2D = preload("res://scene/level_3/build_system/tile_door.png")
+## Dua nama tempat sahaja pada map.
+const TEMPAT_GATE_POS := Vector2(141.0, 186.0)
+const TEMPAT_AQUA_POS := Vector2(-40.0, -1200.0)
 ## Kumpulan objek dunia yang dilukis outline di atas radar.
 const GRUP_OBJEK := [
 	"Meteorit", "MeteoritLombongMP", "Asteroid", "Furniture", "PerabotNeutral",
@@ -72,6 +89,10 @@ var _pusat_lukis: Vector2 = Vector2.INF
 var _arah_lukis: Vector2 = Vector2.UP
 var _arah_pandang: Vector2 = Vector2.UP
 ## Part D: waypoint, pan dan compass.
+var _zoom: float = 1.0
+var _sentuhan: Dictionary = {}
+var _jarak_pinch: float = 0.0
+var _pinch_aktif: bool = false
 var _ada_penanda: bool = false
 var _penanda: Vector2 = Vector2.INF
 var _penanda_kotor: bool = false
@@ -88,6 +109,8 @@ var _akar: PanelContainer
 var _kanvas: Control
 var _butang_tutup: Button
 var _butang_tengah: Button
+var _butang_zoom_masuk: Button
+var _butang_zoom_keluar: Button
 var _kompas: Control
 var _label_kompas: Label
 
@@ -130,16 +153,8 @@ func _bina_ui() -> void:
 	_akar.offset_bottom = -8.0
 	_akar.mouse_filter = Control.MOUSE_FILTER_STOP
 	_akar.visible = false
-	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.02, 0.06, 0.09, 0.94)
-	gaya.border_color = WARNA_SEMPADAN
-	gaya.set_border_width_all(2)
-	gaya.set_corner_radius_all(6)
-	gaya.content_margin_left = 8.0
-	gaya.content_margin_right = 8.0
-	gaya.content_margin_top = 6.0
-	gaya.content_margin_bottom = 6.0
-	_akar.add_theme_stylebox_override("panel", gaya)
+	# Guna tema UI sedia ada (sama macam SaveMenu / panel perabot).
+	_akar.theme = TEMA_PERABOT.bina_tema()
 	add_child(_akar)
 
 	var susun := VBoxContainer.new()
@@ -151,6 +166,7 @@ func _bina_ui() -> void:
 	susun.add_child(baris)
 
 	var tajuk := Label.new()
+	tajuk.name = "TajukMap"
 	tajuk.text = "MAP"
 	tajuk.add_theme_font_size_override("font_size", 12)
 	tajuk.add_theme_color_override("font_color", WARNA_TEKS)
@@ -162,12 +178,26 @@ func _bina_ui() -> void:
 	jarak.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(jarak)
 
+	_butang_zoom_keluar = Button.new()
+	_butang_zoom_keluar.name = "ButangZoomKeluar"
+	_butang_zoom_keluar.text = "-"
+	_butang_zoom_keluar.tooltip_text = "Zoom out"
+	_butang_zoom_keluar.focus_mode = Control.FOCUS_NONE
+	_butang_zoom_keluar.pressed.connect(zoom_keluar)
+	baris.add_child(_butang_zoom_keluar)
+
+	_butang_zoom_masuk = Button.new()
+	_butang_zoom_masuk.name = "ButangZoomMasuk"
+	_butang_zoom_masuk.text = "+"
+	_butang_zoom_masuk.tooltip_text = "Zoom in"
+	_butang_zoom_masuk.focus_mode = Control.FOCUS_NONE
+	_butang_zoom_masuk.pressed.connect(zoom_masuk)
+	baris.add_child(_butang_zoom_masuk)
+
 	_butang_tengah = Button.new()
 	_butang_tengah.name = "ButangTengah"
 	_butang_tengah.text = "CENTER"
 	_butang_tengah.focus_mode = Control.FOCUS_NONE
-	_butang_tengah.add_theme_font_size_override("font_size", 9)
-	_butang_tengah.add_theme_color_override("font_color", WARNA_TEKS)
 	_butang_tengah.pressed.connect(tengah_pada_pemain)
 	baris.add_child(_butang_tengah)
 
@@ -175,8 +205,6 @@ func _bina_ui() -> void:
 	_butang_tutup.name = "ButangTutup"
 	_butang_tutup.text = "CLOSE"
 	_butang_tutup.focus_mode = Control.FOCUS_NONE
-	_butang_tutup.add_theme_font_size_override("font_size", 9)
-	_butang_tutup.add_theme_color_override("font_color", WARNA_AKSEN)
 	_butang_tutup.pressed.connect(tutup)
 	baris.add_child(_butang_tutup)
 
@@ -190,15 +218,6 @@ func _bina_ui() -> void:
 	_kanvas.draw.connect(_lukis_radar)
 	_kanvas.gui_input.connect(_on_kanvas_input)
 	susun.add_child(_kanvas)
-
-	var petunjuk := Label.new()
-	petunjuk.name = "Petunjuk"
-	petunjuk.text = "Drag: pan  |  Click: set/remove marker  |  Dark = unexplored"
-	petunjuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	petunjuk.add_theme_font_size_override("font_size", 7)
-	petunjuk.add_theme_color_override("font_color", Color(WARNA_TEKS, 0.75))
-	petunjuk.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	susun.add_child(petunjuk)
 
 	# Compass HUD (hanya kelihatan bila map ditutup dan ada marker).
 	_kompas = Control.new()
@@ -268,6 +287,9 @@ func buka(kamera_peta = null, kamera_pemain = null, hud = null,
 	_dipan = false
 	_seret_tengah = false
 	_seret_aktif = false
+	_sentuhan.clear()
+	_pinch_aktif = false
+	_jarak_pinch = 0.0
 	_akar.visible = true
 	_masa_objek = 0.0
 	_segarkan_objek()
@@ -282,6 +304,9 @@ func tutup() -> void:
 	_terbuka = false
 	_seret_tengah = false
 	_seret_aktif = false
+	_sentuhan.clear()
+	_pinch_aktif = false
+	_jarak_pinch = 0.0
 	if is_instance_valid(_akar):
 		_akar.visible = false
 	if _kotor or _penanda_kotor:
@@ -303,6 +328,10 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		tutup()
 		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMagnifyGesture:
+		_ubah_zoom((event as InputEventMagnifyGesture).factor)
+		get_viewport().set_input_as_handled()
 
 
 func _on_kanvas_input(event: InputEvent) -> void:
@@ -323,14 +352,73 @@ func _on_kanvas_input(event: InputEvent) -> void:
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
-			_mula_seret(st.position)
+			_sentuhan[st.index] = st.position
 		else:
-			_selesaikan_seret(st.position)
+			_sentuhan.erase(st.index)
+		if _sentuhan.size() >= 2:
+			_seret_tengah = false
+			_seret_aktif = false
+			_pinch_aktif = true
+			_jarak_pinch = _jarak_dua_sentuhan()
+		elif _pinch_aktif:
+			if _sentuhan.is_empty():
+				_pinch_aktif = false
+				_jarak_pinch = 0.0
+		else:
+			if st.pressed:
+				_mula_seret(st.position)
+			else:
+				_selesaikan_seret(st.position)
 		_kanvas.accept_event()
 	elif event is InputEventScreenDrag:
-		if _seret_tengah:
-			_kemas_kini_seret((event as InputEventScreenDrag).position)
+		var sd := event as InputEventScreenDrag
+		if _sentuhan.has(sd.index):
+			_sentuhan[sd.index] = sd.position
+		if _sentuhan.size() >= 2:
+			var jarak := _jarak_dua_sentuhan()
+			if _jarak_pinch > 0.0 and jarak > 0.0:
+				_ubah_zoom(jarak / _jarak_pinch)
+			_jarak_pinch = jarak
+			_pinch_aktif = true
 			_kanvas.accept_event()
+		elif _seret_tengah:
+			_kemas_kini_seret(sd.position)
+			_kanvas.accept_event()
+
+
+func _jarak_dua_sentuhan() -> float:
+	if _sentuhan.size() < 2:
+		return 0.0
+	var pos: Array = _sentuhan.values()
+	return (pos[0] as Vector2).distance_to(pos[1] as Vector2)
+
+
+# ==========================================================
+# ZOOM (kekal antara buka/tutup dalam sesi)
+# ==========================================================
+func zoom_semasa() -> float:
+	return _zoom
+
+
+func zoom_masuk() -> void:
+	_ubah_zoom(ZOOM_LANGKAH)
+
+
+func zoom_keluar() -> void:
+	_ubah_zoom(1.0 / ZOOM_LANGKAH)
+
+
+func _ubah_zoom(faktor: float) -> void:
+	if not is_finite(faktor) or faktor <= 0.0:
+		return
+	var baharu := clampf(_zoom * faktor, ZOOM_MIN, ZOOM_MAKS)
+	if absf(baharu - _zoom) < 0.0001:
+		return
+	_zoom = baharu
+	if _terbuka:
+		_segarkan_objek()
+		if is_instance_valid(_kanvas):
+			_kanvas.queue_redraw()
 
 
 func _mula_seret(pos: Vector2) -> void:
@@ -388,7 +476,7 @@ func _skala_semasa() -> float:
 		return 0.0
 	if _kanvas.size.x <= 0.0 or _kanvas.size.y <= 0.0:
 		return 0.0
-	return minf(_kanvas.size.x, _kanvas.size.y) / (2.0 * RADIUS_PAPARAN)
+	return minf(_kanvas.size.x, _kanvas.size.y) / (2.0 * RADIUS_PAPARAN) * _zoom
 
 
 func _pusat_pandangan() -> Vector2:
@@ -583,8 +671,8 @@ func _lukis_kompas() -> void:
 	if not is_instance_valid(_kompas):
 		return
 	var c := Vector2(_kompas.size.x * 0.5, 38.0)
-	_kompas.draw_circle(c, 26.0, Color(0.02, 0.06, 0.09, 0.82))
-	_kompas.draw_arc(c, 26.0, 0.0, TAU, 32, Color(WARNA_SEMPADAN, 0.90), 2.0, true)
+	_kompas.draw_circle(c, 26.0, Color(0.043, 0.11, 0.165, 0.92))
+	_kompas.draw_arc(c, 26.0, 0.0, TAU, 32, Color(WARNA_BINGKAI, 0.90), 2.0, true)
 	_kompas.draw_set_transform(c, _sudut_kompas, Vector2.ONE)
 	_kompas.draw_colored_polygon(PackedVector2Array([
 		Vector2(0.0, -16.0), Vector2(8.0, 10.0), Vector2(0.0, 5.0), Vector2(-8.0, 10.0),
@@ -878,7 +966,7 @@ func _segarkan_objek() -> void:
 	if not is_inside_tree() or not is_instance_valid(_pemain):
 		return
 	var pos: Vector2 = _pusat_pandangan()
-	var maks: float = RADIUS_PAPARAN * 2.0
+	var maks: float = RADIUS_PAPARAN * 2.0 / maxf(_zoom, ZOOM_MIN)
 	var dilihat: Dictionary = {}
 	for g in GRUP_OBJEK:
 		for n in get_tree().get_nodes_in_group(g):
@@ -897,9 +985,98 @@ func _segarkan_objek() -> void:
 			if spr == null:
 				continue
 			dilihat[nid] = true
-			_senarai_objek.append({"nod": n, "sprite": spr})
+			var jenis := jenis_objek(n)
+			var label := _nama_kapal(n) if jenis == "kapal" else ""
+			_senarai_objek.append({"nod": n, "sprite": spr, "jenis": jenis, "label": label})
 	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
+
+
+## Jenis marker objek: kapal (hijau), mob (merah), atau objek lain.
+func jenis_objek(nod: Node) -> String:
+	if nod == null or not is_instance_valid(nod):
+		return "objek"
+	if nod.is_in_group("Spaceship"):
+		return "kapal"
+	for g in ["enemy", "enemies", "enemy_mp", "Raider", "miniboss", "Mayat", "Lebah"]:
+		if nod.is_in_group(g):
+			return "mob"
+	return "objek"
+
+
+func warna_objek(jenis: String) -> Color:
+	match jenis:
+		"kapal":
+			return WARNA_KAPAL
+		"mob":
+			return WARNA_MOB
+		_:
+			return WARNA_OBJEK
+
+
+func _nama_kapal(nod: Node) -> String:
+	if nod == null or not is_instance_valid(nod):
+		return ""
+	if nod.has_method("nama_kapal_semasa"):
+		var n = nod.call("nama_kapal_semasa")
+		if n != null and str(n) != "":
+			return str(n)
+	var nama = nod.get("nama_kapal")
+	if nama != null and str(nama) != "":
+		return str(nama)
+	return ""
+
+
+## Nama kapal yang dipaparkan di sebelah marker hijau pada map.
+func senarai_label_kapal() -> Array:
+	var hasil: Array = []
+	for e in _senarai_objek:
+		if str(e.get("jenis", "")) != "kapal":
+			continue
+		var nod = e.get("nod")
+		if not is_instance_valid(nod) or not (nod is Node2D):
+			continue
+		var pos_obj: Vector2 = (nod as Node2D).global_position
+		var sel := Vector2i(floori(pos_obj.x / SAIZ_SEL), floori(pos_obj.y / SAIZ_SEL))
+		if not _dilalui.has(sel):
+			continue
+		var nama := str(e.get("label", ""))
+		if nama != "":
+			hasil.append(nama)
+	return hasil
+
+
+## Dua nama tempat sahaja pada map (The Gate dan The Aqua Husk).
+func label_tempat_map() -> Array:
+	var pos_gate := TEMPAT_GATE_POS
+	var pos_aqua := TEMPAT_AQUA_POS
+	if is_inside_tree():
+		var gate := get_tree().get_first_node_in_group("Pintu")
+		if gate is Node2D:
+			pos_gate = (gate as Node2D).global_position
+		var bos := get_tree().get_first_node_in_group("miniboss")
+		if bos is Node2D:
+			var asal = bos.get("titik_asal")
+			if typeof(asal) == TYPE_VECTOR2 and (asal as Vector2) != Vector2.ZERO:
+				pos_aqua = asal
+			elif (bos as Node2D).global_position != Vector2.ZERO:
+				pos_aqua = (bos as Node2D).global_position
+	return [
+		{"nama": "The Gate", "pos": pos_gate},
+		{"nama": "The Aqua Husk", "pos": pos_aqua},
+	]
+
+
+## Bilangan sisi border merah kawasan explore (sisi bersebelahan belum explore).
+func kira_sisi_sempadan_explore() -> int:
+	var n := 0
+	for sel in _dilalui.keys():
+		if typeof(sel) != TYPE_VECTOR2I:
+			continue
+		for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
+			if not _dilalui.has((sel as Vector2i) + (d as Vector2i)):
+				n += 1
+	return n
 
 
 ## Segarkan jubin wall/door yang dibina dalam BuildGrid (client-side).
@@ -1156,6 +1333,24 @@ func _lukis_struktur(pusat: Vector2, tengah: Vector2, skala: float, w: float, h:
 			_kanvas.draw_polyline(layar, warna, 1.15, true)
 
 
+func _lukis_teks_map(pos: Vector2, teks: String, warna: Color, saiz: int = 9) -> void:
+	var fon: Font = ThemeDB.fallback_font
+	if fon == null or teks == "":
+		return
+	_kanvas.draw_string_outline(fon, pos, teks, HORIZONTAL_ALIGNMENT_LEFT, -1, saiz, 2,
+		Color(0.0, 0.0, 0.0, 0.95))
+	_kanvas.draw_string(fon, pos, teks, HORIZONTAL_ALIGNMENT_LEFT, -1, saiz, warna)
+
+
+func _lukis_label_tempat(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
+	for e in label_tempat_map():
+		var pos: Vector2 = e.get("pos", Vector2.ZERO)
+		var layar := tengah + (pos - pusat) * skala
+		if layar.x < -120.0 or layar.x > w + 40.0 or layar.y < -30.0 or layar.y > h + 30.0:
+			continue
+		_lukis_teks_map(layar + Vector2(4.0, -4.0), str(e.get("nama", "")), WARNA_LOKASI, 9)
+
+
 func _lukis_objek(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
 	if _senarai_objek.is_empty():
 		return
@@ -1175,20 +1370,27 @@ func _lukis_objek(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: fl
 		if layar_obj.x < -80.0 or layar_obj.x > w + 80.0 \
 				or layar_obj.y < -80.0 or layar_obj.y > h + 80.0:
 			continue
+		var jenis := str(e.get("jenis", "objek"))
+		var warna := warna_objek(jenis)
 		var poligon: Array = _poligon_untuk_sprite(spr)
-		if poligon.is_empty():
-			continue
-		var xf: Transform2D = (spr as Node2D).global_transform
-		for p in poligon:
-			if p.size() < 3:
-				continue
-			var layar := PackedVector2Array()
-			layar.resize(p.size() + 1)
-			for i in range(p.size()):
-				var wp: Vector2 = xf * p[i]
-				layar[i] = tengah + (wp - pusat) * skala
-			layar[p.size()] = layar[0]
-			_kanvas.draw_polyline(layar, WARNA_OBJEK, tebal, true)
+		if not poligon.is_empty():
+			var xf: Transform2D = (spr as Node2D).global_transform
+			for p in poligon:
+				if p.size() < 3:
+					continue
+				var layar := PackedVector2Array()
+				layar.resize(p.size() + 1)
+				for i in range(p.size()):
+					var wp: Vector2 = xf * p[i]
+					layar[i] = tengah + (wp - pusat) * skala
+				layar[p.size()] = layar[0]
+				_kanvas.draw_polyline(layar, warna, tebal, true)
+		if jenis == "kapal":
+			# Marker kapal hijau dengan nama kapal di sebelahnya.
+			_kanvas.draw_circle(layar_obj, 3.0, warna)
+			var nama := str(e.get("label", ""))
+			if nama != "":
+				_lukis_teks_map(layar_obj + Vector2(7.0, -5.0), nama, WARNA_KAPAL, 8)
 
 
 func _lukis_kon_pandang(tengah: Vector2, arah: Vector2) -> void:
@@ -1212,16 +1414,16 @@ func _lukis_kon_pandang(tengah: Vector2, arah: Vector2) -> void:
 
 
 func _lukis_penanda_pemain(tengah: Vector2, arah: Vector2) -> void:
-	_kanvas.draw_circle(tengah, 5.2, Color(0.02, 0.08, 0.11, 0.95))
-	_kanvas.draw_arc(tengah, 5.2, 0.0, TAU, 20, Color(0.82, 0.97, 1.0, 0.95), 1.4, true)
-	_kanvas.draw_circle(tengah, 3.0, WARNA_AKSEN)
+	_kanvas.draw_circle(tengah, 5.4, Color(0.02, 0.08, 0.11, 0.95))
+	_kanvas.draw_arc(tengah, 5.4, 0.0, TAU, 20, Color(0.55, 0.80, 1.0, 0.95), 1.4, true)
+	_kanvas.draw_circle(tengah, 3.2, WARNA_PEMAIN)
 	if arah.length_squared() > 0.0001:
 		var d: Vector2 = arah.normalized()
 		var sisi := d.orthogonal() * 2.2
 		var hujung := tengah + d * 8.0
 		_kanvas.draw_colored_polygon(PackedVector2Array([
 			hujung, tengah - d * 1.0 + sisi, tengah - d * 1.0 - sisi,
-		]), Color(0.90, 1.0, 1.0, 0.98))
+		]), Color(0.55, 0.80, 1.0, 0.98))
 
 
 func _lukis_penanda_waypoint(pusat: Vector2, tengah: Vector2, skala: float) -> void:
@@ -1243,9 +1445,10 @@ func _lukis_radar() -> void:
 	var h: float = _kanvas.size.y
 	if w <= 0.0 or h <= 0.0:
 		return
-	_kanvas.draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), Color(0.01, 0.025, 0.04, 1.0))
+	# Latar map hitam.
+	_kanvas.draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), WARNA_LATAR_MAP)
 	if not is_instance_valid(_pemain):
-		_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_SEMPADAN, false, 2.0)
+		_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_BINGKAI, false, 2.0)
 		return
 	var pusat: Vector2 = _pusat_pandangan()
 	var tengah := Vector2(w * 0.5, h * 0.5)
@@ -1259,6 +1462,7 @@ func _lukis_radar() -> void:
 	var min_y := floori(asal_dunia.y / SAIZ_SEL)
 	var max_y := floori(akhir_dunia.y / SAIZ_SEL)
 	var saiz_layar: float = SAIZ_SEL * skala
+	var tebal_border: float = 1.5
 	for cx in range(min_x, max_x + 1):
 		for cy in range(min_y, max_y + 1):
 			var sel := Vector2i(cx, cy)
@@ -1268,11 +1472,25 @@ func _lukis_radar() -> void:
 				(float(cy) + 0.5) * SAIZ_SEL)
 			var layar := tengah + (pusat_sel - pusat) * skala
 			var saiz := Vector2(saiz_layar, saiz_layar)
-			_kanvas.draw_rect(Rect2(layar - saiz * 0.5, saiz),
-				Color(0.20, 0.55, 0.65, 0.95))
+			var rect := Rect2(layar - saiz * 0.5, saiz)
+			# Lorek kawasan explore; luar border merah = belum explore.
+			_kanvas.draw_rect(rect, Color(0.07, 0.13, 0.16, 1.0))
+			var kiri := rect.position.x
+			var kanan := rect.end.x
+			var atas := rect.position.y
+			var bawah := rect.end.y
+			if not _dilalui.has(Vector2i(cx, cy - 1)):
+				_kanvas.draw_line(Vector2(kiri, atas), Vector2(kanan, atas), WARNA_BORDER_EXPLORE, tebal_border, true)
+			if not _dilalui.has(Vector2i(cx + 1, cy)):
+				_kanvas.draw_line(Vector2(kanan, atas), Vector2(kanan, bawah), WARNA_BORDER_EXPLORE, tebal_border, true)
+			if not _dilalui.has(Vector2i(cx, cy + 1)):
+				_kanvas.draw_line(Vector2(kanan, bawah), Vector2(kiri, bawah), WARNA_BORDER_EXPLORE, tebal_border, true)
+			if not _dilalui.has(Vector2i(cx - 1, cy)):
+				_kanvas.draw_line(Vector2(kiri, bawah), Vector2(kiri, atas), WARNA_BORDER_EXPLORE, tebal_border, true)
 	# Part D: outline wall/door dari BuildGrid, kemudian outline objek.
 	_lukis_struktur(pusat, tengah, skala, w, h)
 	_lukis_objek(pusat, tengah, skala, w, h)
+	_lukis_label_tempat(pusat, tengah, skala, w, h)
 	var pos_pemain: Vector2 = _pemain.global_position
 	var layar_pemain := tengah + (pos_pemain - pusat) * skala
 	_kanvas.draw_arc(layar_pemain, RADIUS_SCAN * skala, 0.0, TAU, 48,
@@ -1284,8 +1502,8 @@ func _lukis_radar() -> void:
 	_lukis_kon_pandang(layar_pemain, _arah_pandang)
 	_lukis_penanda_pemain(layar_pemain, _arah_pandang)
 	_lukis_penanda_waypoint(pusat, tengah, skala)
-	# Sempadan map berwarna kuning.
-	_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_SEMPADAN, false, 2.0)
+	# Sempadan map ikut tema UI sedia ada (cyan).
+	_kanvas.draw_rect(Rect2(1.0, 1.0, w - 2.0, h - 2.0), WARNA_BINGKAI, false, 2.0)
 	_pos_lukis = pos_pemain
 	_pusat_lukis = pusat
 	_arah_lukis = _arah_pandang
