@@ -13,7 +13,7 @@
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_ogkhe"]
 height = 40.0
 
-[node name="Piranha" type="CharacterBody2D" unique_id=586787864 groups=["enemy"]]
+[node name="Piranha" type="CharacterBody2D" unique_id=586787864 groups=["enemy", "mob", "Ikan"]]
 y_sort_enabled = true
 scale = Vector2(0.5, 0.5)
 collision_layer = 128

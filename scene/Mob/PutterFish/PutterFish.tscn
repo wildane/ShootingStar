@@ -13,7 +13,7 @@
 [sub_resource type="CircleShape2D" id="CircleShape2D_8qpun"]
 radius = 10.198039
 
-[node name="PutterFish" type="CharacterBody2D" unique_id=965554040 groups=["enemy"]]
+[node name="PutterFish" type="CharacterBody2D" unique_id=965554040 groups=["enemy", "mob", "Ikan"]]
 collision_layer = 128
 collision_mask = 65547
 script = ExtResource("1_8qpun")

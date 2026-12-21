@@ -99,12 +99,16 @@ func _masuk_group_musuh(termasuk_enemies: bool) -> void:
 		add_to_group("enemies")
 	if not is_in_group("miniboss"):
 		add_to_group("miniboss")
+	if not is_in_group("mob"):
+		add_to_group("mob")
+
 
 func _keluar_dari_group_musuh() -> void:
 	# Dron sasarkan group "enemy", lock-on & peluru player pula "enemies".
 	# Keluarkan diri dari kedua-duanya masa mati.
 	remove_from_group("enemy")
 	remove_from_group("enemies")
+	remove_from_group("mob")
 
 func _physics_process(delta: float) -> void:
 	if sedang_mati:

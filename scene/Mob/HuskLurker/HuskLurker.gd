@@ -109,6 +109,8 @@ func _ready() -> void:
 		add_to_group("enemy")
 	if not is_in_group("enemies"):
 		add_to_group("enemies")
+	if not is_in_group("mob"):
+		add_to_group("mob")
 	skala_asas = sprite.scale if sprite else Vector2.ONE
 	_bina_penghalang()
 	call_deferred("_tetapkan_rumah")

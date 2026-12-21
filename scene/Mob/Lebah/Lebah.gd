@@ -159,6 +159,7 @@ const WARNA_AMARAN: Color = Color(1.45, 0.72, 0.35, 1.0)
 
 func _ready() -> void:
 	add_to_group("Lebah")
+	add_to_group("mob")
 	jenis = jenis_asal
 	if _bentuk != null and _bentuk.shape is CircleShape2D:
 		_jejari_badan = (_bentuk.shape as CircleShape2D).radius

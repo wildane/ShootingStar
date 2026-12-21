@@ -175,8 +175,10 @@ func _jalan() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	_semak(p8._akar.size.x >= vp.x - 24.0 and p8._akar.size.y >= vp.y - 24.0,
 		"panel map hampir penuh skrin (%.0fx%.0f / %.0fx%.0f)" % [p8._akar.size.x, p8._akar.size.y, vp.x, vp.y])
-	_semak(p8._butang_tutup.text == "CLOSE" and p8._butang_tengah.text == "CENTER",
-		"teks UI map dalam English (CLOSE / CENTER)")
+	_semak(p8._butang_tutup.text == "CLOSE" and p8._butang_tengah.text == ""
+		and p8._butang_tengah.icon != null
+		and p8._butang_tengah.icon_alignment == HORIZONTAL_ALIGNMENT_CENTER,
+		"butang tutup teks CLOSE dan center guna ikon bulat")
 
 	# Wall (1) dan door (2) dikesan dan outline jubin dijana dari tile betul.
 	p8._dilalui[Vector2i(0, 0)] = true
@@ -207,7 +209,7 @@ func _jalan() -> void:
 	p8.tengah_pada_pemain()
 	_semak(not p8.sedang_dipan()
 		and p8._pusat_pandangan().distance_to(pemain.global_position) < 0.01,
-		"butang CENTER kembali cepat ke posisi player")
+		"butang ikon lokasi kembali cepat ke posisi player")
 
 	# Waypoint: letak, simpan ikut pemain, muat semula, tekan sama buang.
 	var pos_marker := Vector2(420.0, 360.0)

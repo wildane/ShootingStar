@@ -7,7 +7,7 @@
 [sub_resource type="CircleShape2D" id="CircleShape2D_husk"]
 radius = 9.0
 
-[node name="HuskLurkerRaider" type="CharacterBody2D" groups=["enemy", "enemies"]]
+[node name="HuskLurkerRaider" type="CharacterBody2D" groups=["enemy", "enemies", "mob"]]
 collision_layer = 128
 collision_mask = 11
 safe_margin = 4.0
