@@ -228,19 +228,16 @@ func _pemain_tempatan() -> Node:
 			return p
 	return null
 
-## Kelajuan asas ikut state pemain semasa: BaseState 120, AngkasaState 50.
+## Kelajuan asas ikut nilai max_speed state aktif pemain (BaseState/AngkasaState).
+## Tiada nilai pemalar: bila state bertukar, nilai state baharu terus dipakai.
 func _kelajuan_asas_pemain(pemain: Node) -> float:
 	if pemain != null and is_instance_valid(pemain):
 		var sm = pemain.get_node_or_null("StateMachine")
 		if sm != null and ("state_sekarang" in sm):
 			var state = sm.get("state_sekarang")
-			if state != null and is_instance_valid(state):
-				var nama_state := str(state.name)
-				if nama_state == "AngkasaState" or state is AstroAngkasaState:
-					return StatusPemainRef.KELAJUAN_ASAS_ANGKASA
-				if nama_state == "BaseState" or state is AstroBaseState:
-					return StatusPemainRef.KELAJUAN_ASAS_BASE
-	return StatusPemainRef.KELAJUAN_ASAS_BASE
+			if state != null and is_instance_valid(state) and ("max_speed" in state):
+				return maxf(float(state.get("max_speed")), 0.0)
+	return 0.0
 
 func _kemas_kini_nilai() -> void:
 	var pemain: Node = _pemain_tempatan()
@@ -286,8 +283,11 @@ func _kemas_kini_nilai() -> void:
 	if nilai_weight != null:
 		nilai_weight.text = "%d/%d" % [int(round(berat)), int(round(had))]
 	if nilai_speed != null:
-		var kelajuan_asas: float = _kelajuan_asas_pemain(pemain)
-		nilai_speed.text = str(StatusPemainRef.kelajuan_berkesan(kelajuan_asas, berat, had))
+		if pemain != null:
+			var kelajuan_asas: float = _kelajuan_asas_pemain(pemain)
+			nilai_speed.text = str(StatusPemainRef.kelajuan_berkesan(kelajuan_asas, berat, had))
+		else:
+			nilai_speed.text = "--"
 
 func _set_nilai(bar: ProgressBar, label: Label, nilai: float, maks: float) -> void:
 	if bar != null:

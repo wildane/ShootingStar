@@ -1999,8 +1999,9 @@ func _kemas_kini_berat() -> void:
 func _kemas_kini_kelajuan_kapal(berat_v: float, had_berat: float) -> void:
 	if not is_instance_valid(label_kelajuan_stat):
 		return
-	# Guna nilai asas kapal (tanpa upgrade), kemudian penalti berat 90%/100%.
-	var kelajuan_asas: float = StatusPemainRef.KELAJUAN_ASAS_KAPAL
+	# Guna kelajuan asas sebenar kapal (tanpa upgrade), kemudian penalti berat
+	# 90%/100%. Tiada angka tetap: nilai datang daripada nod kapal.
+	var kelajuan_asas: float = 0.0
 	if kapal != null and is_instance_valid(kapal) and kapal.has_method("kelajuan_asas_kapal"):
 		kelajuan_asas = float(kapal.call("kelajuan_asas_kapal"))
 	label_kelajuan_stat.text = str(StatusPemainRef.kelajuan_berkesan(kelajuan_asas, berat_v, had_berat))
