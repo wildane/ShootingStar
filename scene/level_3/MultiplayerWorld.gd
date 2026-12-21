@@ -1640,6 +1640,10 @@ func _spawn_mayat_server(id: String, pos: Vector2, rot: float, jumlah_harvest: i
 	# gerudi/pemain tidak boleh harvest mayat ini secara tempatan.
 	if mayat.is_in_group("Mayat"):
 		mayat.remove_from_group("Mayat")
+	# Kumpulan khas radar untuk cermin mayat server: masih dipaparkan sebagai
+	# mayat (oren) tanpa membolehkan harvest tempatan.
+	if not mayat.is_in_group("MayatServer"):
+		mayat.add_to_group("MayatServer")
 	if mayat is Area2D:
 		mayat.set_deferred("monitoring", false)
 		mayat.set_deferred("monitorable", false)

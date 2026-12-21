@@ -4,7 +4,7 @@ extends "res://server/server_resipi.gd"
 
 ## Bunyi kerja berjadual (contoh ketukan bina perabot) yang dihantar kemudian.
 var _bunyi_tertunda: Array = []
-## Drop terus mob (Piranha/PutterFish) yang menunggu 0.5 s sama seperti singleplayer.
+## Drop terus mob (Semut) yang menunggu 0.5 s sama seperti singleplayer.
 var _drop_musuh_tertunda: Array = []
 ## Lendir musuh (Husk, Raider, boss) yang aktif di server: id -> rekod.
 var _lendir_server: Dictionary = {}
@@ -278,13 +278,12 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 				_hantar(id_lain, kesan)
 		return
 
-## Hanya Piranha dan PutterFish yang singleplayer jatuhkan item terus pada
-## kematian (melalui HealthComponent.play_death_sequence -> DropComponent).
-## Husk/Raider/Boss/Lebah hanya tinggalkan mayat untuk di-harvest.
+## Hanya Semut yang singleplayer jatuhkan item terus pada kematian.
+## Piranha, PutterFish, Husk/Raider/Boss/Lebah dan ikan Galaxy meninggalkan
+## mayat untuk di-harvest melalui MayatMob.
 func _musuh_drop_terus(musuh: Node) -> bool:
 	var jenis := _jenis_musuh(musuh)
-	return jenis == "piranha" or jenis == "putter" \
-		or jenis.begins_with("semut") or musuh.is_in_group("SemutAnt")
+	return jenis.begins_with("semut") or musuh.is_in_group("SemutAnt")
 
 ## Catat drop terus apabila mob mula mati kerana tembakan klien. Drop diberi
 ## selepas 0.5 s (masa yang sama dengan singleplayer). Server tidak jalankan

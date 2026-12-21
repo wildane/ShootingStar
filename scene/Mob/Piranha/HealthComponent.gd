@@ -6,6 +6,10 @@ extends Node
 var hp: int = 5
 @onready var parent_fish = get_parent() 
 
+# Mayat yang ditinggalkan di tempat Piranha mati. Mayat itu boleh di-harvest
+# pemain; bilangan harvest ikut HP maksimum ikan.
+const MAYAT_PIRANHA := preload("res://scene/Mob/MayatPiranha.tscn")
+
 func _ready() -> void:
 	hp = max_hp
 
@@ -49,19 +53,33 @@ func play_death_sequence() -> void:
 		
 	await get_tree().create_timer(0.5).timeout
 	
-	# Mengaktifkan fungsi drop item sekiranya ada DropComponent.
-	# Multiplayer: drop diurus server (pemilik inventori) dan cermin klien
-	# tidak spawn drop tempatan.
-	if parent_fish != null and is_instance_valid(parent_fish) and not parent_fish.get_meta("dari_server", false) and not NetworkManager.mod_server:
-		if parent_fish.has_node("DropComponent"):
-			var drop_node = parent_fish.get_node("DropComponent")
-			if drop_node.has_method("trigger_drop"):
-				drop_node.trigger_drop()
-		else:
-			print("Galaxy Fish Error: Node anak 'DropComponent' tidak dijumpai!")
+	# Multiplayer: mayat diurus server. Klien cermin hanya buang visual;
+	# server dan singleplayer tinggalkan mayat boleh harvest.
+	if parent_fish != null and is_instance_valid(parent_fish) and not parent_fish.get_meta("dari_server", false):
+		tinggal_mayat()
 		
 	if parent_fish != null and is_instance_valid(parent_fish):
 		parent_fish.queue_free()
+
+
+# Spawn mayat di posisi dan orientasi terakhir ikan. Jumlah harvest diset
+# sebelum mayat masuk pokok supaya _ready mayat terus membaca nilai betul.
+func tinggal_mayat() -> void:
+	if not is_instance_valid(parent_fish):
+		return
+	var ibu := parent_fish.get_parent()
+	if ibu == null:
+		return
+	var mayat := MAYAT_PIRANHA.instantiate()
+	if mayat == null:
+		return
+	mayat.jumlah_harvest = maxi(max_hp, 1)
+	ibu.add_child(mayat)
+	if mayat is Node2D:
+		(mayat as Node2D).global_position = parent_fish.global_position
+		(mayat as Node2D).global_rotation = parent_fish.global_rotation
+		mayat.set_meta("posisi_asas", (mayat as Node2D).global_position)
+		mayat.set_meta("rotasi_asas", (mayat as Node2D).global_rotation)
 
 
 ## Animasi mati cermin klien (tanpa drop dan tanpa bunyi; bunyi letupan

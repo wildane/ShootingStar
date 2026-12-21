@@ -86,7 +86,7 @@ const GRUP_SCAN_OBJEK := [
 	"Spaceship", "BegBarang", "BatuLombong", "BungaNektar", "KristalMadu",
 	"SarangLebah", "Ikan", "Fish", "Storage", "Smelter", "Relau",
 	"Turret", "PowerInverter", "ResearchTable", "Kitchen", "Pintu",
-	"SolarModule", "SpaceFactory", "Drone", "DroneDeployer", "Mayat", "StesenCas",
+	"SolarModule", "SpaceFactory", "Drone", "DroneDeployer", "Mayat", "MayatServer", "StesenCas",
 ]
 ## Semua kumpulan objek/mob (untuk pengecualian struktur statik).
 const GRUP_OBJEK := GRUP_SCAN_OBJEK + [
@@ -1213,7 +1213,7 @@ func jenis_objek(nod: Node) -> String:
 		return "kapal"
 	if nod.is_in_group("BegBarang"):
 		return "beg"
-	if nod.is_in_group("Mayat"):
+	if nod.is_in_group("Mayat") or nod.is_in_group("MayatServer"):
 		return "mayat"
 	for g in GRUP_SUMBER:
 		if nod.is_in_group(g):
