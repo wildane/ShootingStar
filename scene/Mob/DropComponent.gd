@@ -7,7 +7,8 @@ extends Node2D
 @export var drop_scenes: Array[PackedScene] = []
 @export var drop_percentages: Array[float] = [50.0, 35.0, 10.0, 5.0]
 
-func trigger_drop() -> void:
+func trigger_drop(banyak: int = 1) -> void:
+	banyak = maxi(banyak, 1)
 	if drop_scenes.is_empty():
 		print("DropComponent: GAGAL! Array 'drop_scenes' kosong!")
 		return
@@ -58,14 +59,16 @@ func trigger_drop() -> void:
 	
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager and inv_manager.has_method("tambah_item"):
-		inv_manager.tambah_item(data_barang)
+		for _i in range(banyak):
+			inv_manager.tambah_item(data_barang)
 		print("DropComponent: Data berjaya dihantar ke InventoryManager!")
 	
 	# --- ANIMASI +1 TERAPUNG, MELEKAT PADA POSISI DUNIA ---
 	var pos_dunia: Vector2 = barang_baru.global_position
 	var ikon_tex: Texture2D = ikon_b if ikon_b is Texture2D else null
 	barang_baru.queue_free()
-	tunjuk_popup_terapung(ikon_tex, "+1 %s" % str(nama_b), pos_dunia, self)
+	var teks_popup := ("+%d %s" % [banyak, str(nama_b)]) if banyak > 1 else ("+1 %s" % str(nama_b))
+	tunjuk_popup_terapung(ikon_tex, teks_popup, pos_dunia, self)
 
 # Warna popup: hijau untuk item masuk, merah untuk item ditolak.
 const WARNA_POPUP_TAMBAH := Color(0.45, 1.0, 0.55, 1.0)

@@ -1,0 +1,38 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scene/biome/koloni_ant/semut_idle.gd" id="1_ai"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/semut_soldier.svg" id="2_spr"]
+[ext_resource type="Script" path="res://scene/Mob/DropComponent.gd" id="3_drop"]
+[ext_resource type="PackedScene" path="res://scene/Item/0032RahangSemut/0032RahangSemut.tscn" id="4_rahang"]
+[ext_resource type="PackedScene" path="res://scene/Item/0033AsidSemut/0033AsidSemut.tscn" id="5_asid"]
+
+[sub_resource type="CircleShape2D" id="Circle_semut_soldier"]
+radius = 11.0
+
+[node name="SemutSoldier" type="CharacterBody2D" groups=["enemy", "enemies", "mob", "SemutAnt"]]
+collision_layer = 128
+collision_mask = 1
+motion_mode = 1
+safe_margin = 4.0
+script = ExtResource("1_ai")
+jenis_semut = "soldier"
+max_hp = 7
+damage = 2
+kelajuan = 34.0
+kelajuan_kejar = 66.0
+jarak_aggro = 320.0
+jarak_serang = 30.0
+jeda_serang = 1.2
+jarak_patrol = 360.0
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+scale = Vector2(0.2, 0.2)
+texture = ExtResource("2_spr")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("Circle_semut_soldier")
+
+[node name="DropComponent" type="Node2D" parent="."]
+script = ExtResource("3_drop")
+drop_scenes = Array[PackedScene]([ExtResource("4_rahang"), ExtResource("5_asid")])
+drop_percentages = Array[float]([50.0, 50.0])

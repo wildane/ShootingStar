@@ -95,6 +95,11 @@ func _senarai_musuh() -> Array:
 ## single player): fish (GalaxyFish), piranha, putter, husk, raider, boss,
 ## atau lebah:<laluan scene>. Klien memuat scene daripada nama jenis ini.
 func _jenis_musuh(nod: Node) -> String:
+	if nod.is_in_group("SemutAnt"):
+		var laluan_semut: String = str(nod.scene_file_path)
+		if laluan_semut != "":
+			return "semut:" + laluan_semut
+		return "semut"
 	if nod.is_in_group("Lebah"):
 		var laluan_lebah: String = str(nod.scene_file_path)
 		if laluan_lebah != "":
@@ -278,7 +283,8 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 ## Husk/Raider/Boss/Lebah hanya tinggalkan mayat untuk di-harvest.
 func _musuh_drop_terus(musuh: Node) -> bool:
 	var jenis := _jenis_musuh(musuh)
-	return jenis == "piranha" or jenis == "putter"
+	return jenis == "piranha" or jenis == "putter" \
+		or jenis.begins_with("semut") or musuh.is_in_group("SemutAnt")
 
 ## Catat drop terus apabila mob mula mati kerana tembakan klien. Drop diberi
 ## selepas 0.5 s (masa yang sama dengan singleplayer). Server tidak jalankan
@@ -299,9 +305,13 @@ func _catat_drop_musuh(id_klien: int, musuh: Node) -> void:
 	if drop.is_empty():
 		return
 	var pos: Vector2 = (musuh as Node2D).global_position
+	# Semut: kuantiti rawak 1-2 (sama seperti singleplayer).
+	var jumlah := 1
+	if musuh.is_in_group("SemutAnt"):
+		jumlah = randi_range(1, 2)
 	_drop_musuh_tertunda.append({
 		"masa": 0.5, "klien": id_klien, "email": email,
-		"drop": drop, "pos": pos,
+		"drop": drop, "pos": pos, "jumlah": jumlah,
 		"id": int(musuh.get_meta("id_net", 0)),
 	})
 
@@ -320,13 +330,14 @@ func _kemas_kini_drop_musuh(delta: float) -> void:
 		if email == "" or typeof(drop) != TYPE_DICTIONARY:
 			i -= 1
 			continue
-		_inventori_tambah(email, drop, 1)
+		var jumlah := maxi(1, int(e.get("jumlah", 1)))
+		_inventori_tambah(email, drop, jumlah)
 		var id_klien := int(e.get("klien", 0))
 		if _klien.has(id_klien) and bool(_klien[id_klien].get("siap", false)):
 			_hantar_inventori(id_klien)
 			var pos: Vector2 = e.get("pos", Vector2.ZERO)
 			_hantar(id_klien, {
-				"type": "drop", "item": drop, "jumlah": 1,
+				"type": "drop", "item": drop, "jumlah": jumlah,
 				"id": int(e.get("id", 0)), "x": pos.x, "y": pos.y,
 				"dari_mob": true,
 			})

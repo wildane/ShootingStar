@@ -9,6 +9,22 @@ extends Asteroid
 @export var saiz_biome: float = 3000.0
 @export var jejari_jalan: float = 150.0
 
+@export_group("Sarang Semut")
+@export var max_worker: int = 6
+@export var max_soldier: int = 2
+@export var masa_respawn_semut: float = 5.0
+@export var jejari_spawn_semut: float = 90.0
+
+const SEMUT_WORKER := preload("res://scene/biome/koloni_ant/semut_worker.tscn")
+const SEMUT_SOLDIER := preload("res://scene/biome/koloni_ant/semut_soldier.tscn")
+
+var _semut_worker_hidup: int = 0
+var _semut_soldier_hidup: int = 0
+var _menunggu_semut: Array = []
+var _rng_semut := RandomNumberGenerator.new()
+var _kira_lahir_semut: int = 0
+var _masa_semut_berjalan: bool = false
+
 
 func _ready() -> void:
 	add_to_group("BiomeKoloniAnt")
@@ -17,6 +33,84 @@ func _ready() -> void:
 	_tepi_glow = get_node_or_null("TepiGlow") as Line2D
 	_bina_bentuk()
 	_kemas_hiasan()
+	_mula_koloni_semut()
+
+
+func _klien_mp() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server
+
+
+func _mula_koloni_semut() -> void:
+	if _klien_mp():
+		return
+	_masa_semut_berjalan = true
+	_rng_semut.seed = 20261221 if NetworkManager.seed_dunia == 0 else NetworkManager.seed_dunia
+	for i in range(maxi(max_worker, 0)):
+		_lahir_semut("worker")
+	for i in range(maxi(max_soldier, 0)):
+		_lahir_semut("soldier")
+
+
+func _posisi_lahir_semut() -> Vector2:
+	if _poligon_dalam.size() < 3:
+		return Vector2.ZERO
+	for _cuba in range(24):
+		var sudut: float = _rng_semut.randf() * TAU
+		var jarak: float = _rng_semut.randf_range(24.0, maxf(jejari_spawn_semut, 24.0))
+		var calon := Vector2(cos(sudut), sin(sudut)) * jarak
+		if Geometry2D.is_point_in_polygon(calon, _poligon_dalam):
+			return calon
+	return Vector2.ZERO
+
+
+func _lahir_semut(jenis: String) -> Node2D:
+	if not _masa_semut_berjalan or not is_inside_tree():
+		return null
+	if jenis == "worker" and _semut_worker_hidup >= max_worker:
+		return null
+	if jenis == "soldier" and _semut_soldier_hidup >= max_soldier:
+		return null
+	var adegan: PackedScene = SEMUT_WORKER if jenis == "worker" else SEMUT_SOLDIER
+	var semut := adegan.instantiate() as Node2D
+	if semut == null:
+		return null
+	_kira_lahir_semut += 1
+	semut.name = ("SemutWorker%d" if jenis == "worker" else "SemutSoldier%d") % _kira_lahir_semut
+	semut.set("benih", _kira_lahir_semut * 17 + (11 if jenis == "worker" else 101))
+	semut.position = _posisi_lahir_semut()
+	add_child(semut)
+	if semut.has_signal("semut_mati"):
+		semut.connect("semut_mati", Callable(self, "_on_semut_mati"))
+	if jenis == "worker":
+		_semut_worker_hidup += 1
+	else:
+		_semut_soldier_hidup += 1
+	return semut
+
+
+func _on_semut_mati(semut: Node) -> void:
+	if not is_instance_valid(semut):
+		return
+	var jenis := str(semut.get("jenis_semut"))
+	if jenis == "worker":
+		_semut_worker_hidup = maxi(0, _semut_worker_hidup - 1)
+	else:
+		_semut_soldier_hidup = maxi(0, _semut_soldier_hidup - 1)
+	_menunggu_semut.append({"jenis": jenis, "baki": masa_respawn_semut})
+
+
+func _process(delta: float) -> void:
+	if not _masa_semut_berjalan or _klien_mp():
+		return
+	var i := _menunggu_semut.size() - 1
+	while i >= 0:
+		var e: Dictionary = _menunggu_semut[i]
+		e["baki"] = float(e.get("baki", 0.0)) - delta
+		if float(e["baki"]) <= 0.0:
+			var jenis := str(e.get("jenis", "worker"))
+			_menunggu_semut.remove_at(i)
+			_lahir_semut(jenis)
+		i -= 1
 
 
 ## Bentuk pulau: poligon radial tak seragam dengan tepi bergerigi/organik.

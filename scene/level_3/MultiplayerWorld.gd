@@ -17,6 +17,8 @@ const FISH_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
 const MAYAT_GALAXY_SCENE := preload("res://scene/Mob/MayatGalaxyFish.tscn")
 const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
 const PUTTER_SCENE := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
+const SEMUT_WORKER_SCENE := preload("res://scene/biome/koloni_ant/semut_worker.tscn")
+const SEMUT_SOLDIER_SCENE := preload("res://scene/biome/koloni_ant/semut_soldier.tscn")
 const LENDIR_HUSK_SCENE := preload("res://scene/Mob/HuskLurker/Lendir.tscn")
 const LENDIR_RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/LendirRaider.tscn")
 const LENDIR_BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/LendirBoss.tscn")
@@ -1329,6 +1331,15 @@ func _dapat_bekas_musuh() -> Node2D:
 	return nod
 
 func _scene_musuh(jenis: String) -> PackedScene:
+	if jenis.begins_with("semut:"):
+		var laluan_semut := jenis.trim_prefix("semut:")
+		if laluan_semut.contains("soldier"):
+			return SEMUT_SOLDIER_SCENE
+		if ResourceLoader.exists(laluan_semut):
+			return load(laluan_semut) as PackedScene
+		return SEMUT_WORKER_SCENE
+	if jenis == "semut":
+		return SEMUT_WORKER_SCENE
 	if jenis.begins_with("lebah:"):
 		var laluan := jenis.trim_prefix("lebah:")
 		if ResourceLoader.exists(laluan):
