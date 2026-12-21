@@ -363,8 +363,11 @@ const WARNA_INVENTORI := Color(0.37, 0.83, 1.0)
 const WARNA_SCRAP := Color(1.0, 0.27, 0.27, 1.0)
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
-## Saiz ikon HP/tenaga pada skrin (px), sama dengan kotak ikon butang lain.
+const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
+## Saiz ikon HP/tenaga/Weight pada skrin (px), sama dengan kotak ikon butang lain.
 const SAIZ_IKON_STATUS: float = 30.0
+## Jarak menegak yang sama antara butang dan stat dalam lajur HUD kanan kapal.
+const SELA_BUTANG_SISI: int = 4
 ## Margin bingkai untuk setiap ikon butang: 46 - 2 x 8 = kotak ikon 30 px.
 const JIDAR_IKON_BUTANG: float = 8.0
 ## Bug 002-1: ikon butang inventori kapal dikecilkan sedikit (46 - 2*11 = 24 px).
@@ -397,6 +400,8 @@ var _baris_hp: Control = null
 var _label_hp: Label = null
 var _baris_tenaga: Control = null
 var _label_tenaga: Label = null
+var _baris_berat: Control = null
+var _label_berat: Label = null
 
 # Keadaan kawalan sentuh, sama seperti AstroBaseState.
 var _touches: Dictionary = {}
@@ -595,7 +600,7 @@ func _bina_butang_sisi() -> void:
 	kolum.offset_left = -58.0
 	kolum.offset_right = -12.0
 	kolum.grow_vertical = Control.GROW_DIRECTION_END
-	kolum.add_theme_constant_override("separation", 10)
+	kolum.add_theme_constant_override("separation", SELA_BUTANG_SISI)
 	kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lapis.add_child(kolum)
 
@@ -637,6 +642,12 @@ func _bina_butang_sisi() -> void:
 	_baris_tenaga.visible = false
 	_label_tenaga = _baris_tenaga.get_node_or_null("Nilai")
 	kolum.add_child(_baris_tenaga)
+
+	var baris_berat := _buat_baris_status("BarisBerat", IKON_BERAT)
+	_baris_berat = baris_berat
+	_baris_berat.visible = false
+	_label_berat = _baris_berat.get_node_or_null("Nilai")
+	kolum.add_child(_baris_berat)
 	_kemas_kini_status()
 
 ## Satu baris status: ikon 28 px + nombor di sebelahnya.
@@ -684,6 +695,14 @@ func _kemas_kini_status() -> void:
 		if _label_tenaga.text != teks_t:
 			_label_tenaga.text = teks_t
 		_label_tenaga.modulate = Color(1.0, 0.78, 0.35) if tenaga <= tenaga_maks * 0.3 else Color.WHITE
+	if _label_berat != null and is_instance_valid(_label_berat):
+		var berat_v: float = berat_kapal_berkesan()
+		var had_v: float = StatusPemainRef.HAD_BERAT_KAPAL
+		var teks_b: String = "%d/%d" % [int(round(berat_v)), int(round(had_v))]
+		if _label_berat.text != teks_b:
+			_label_berat.text = teks_b
+		var kuning: bool = had_v > 0.0 and berat_v >= had_v * StatusPemainRef.AMBANG_BERAT_PERLAHAN
+		_label_berat.modulate = Color(1.0, 0.78, 0.35) if kuning else Color.WHITE
 
 func _buat_butang(nama: String, ikon: Texture2D) -> Button:
 	var butang := Button.new()
@@ -782,6 +801,8 @@ func _segarkan_butang() -> void:
 		_baris_hp.visible = _dipandu
 	if _baris_tenaga != null and is_instance_valid(_baris_tenaga):
 		_baris_tenaga.visible = _dipandu
+	if _baris_berat != null and is_instance_valid(_baris_berat):
+		_baris_berat.visible = _dipandu
 	_kemas_kini_status()
 
 # ----------------------------------------------------------
