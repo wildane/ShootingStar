@@ -4761,7 +4761,8 @@ func _pakai_vital() -> void:
 	if sp != null:
 		sp.set("rangkaian", true)
 		sp.call("pakai_nilai_server", float(vital.get("hunger", float(sp.get("hunger")))),
-			float(vital.get("thirsty", float(sp.get("thirsty")))))
+			float(vital.get("thirsty", float(sp.get("thirsty")))),
+			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)))
 	print("[Multiplayer] HP/tenaga server dipakai: hp=%d tenaga=%.1f" % [
 		int(vital.get("hp", 0)), float(vital.get("tenaga", 0.0))])
 
@@ -4876,7 +4877,8 @@ func _on_vital_update(vital) -> void:
 	if sp != null:
 		sp.set("rangkaian", true)
 		sp.call("pakai_nilai_server", float(vital.get("hunger", float(sp.get("hunger")))),
-			float(vital.get("thirsty", float(sp.get("thirsty")))))
+			float(vital.get("thirsty", float(sp.get("thirsty")))),
+			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)))
 	_vital_dipaka = true
 
 ## Hantar tindakan/tolakan HP-tenaga ke server. Server yang sahkan.

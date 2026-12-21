@@ -19,6 +19,8 @@ const DAMAGE_BILA_KOSONG: bool = true
 ## (+50 hunger) pulih ~17 saat; satu botol air (+45 thirsty) pulih ~15 saat.
 const KADAR_PULIH_HUNGER: float = 3.0
 const KADAR_PULIH_THIRSTY: float = 3.0
+## Auto makan/minum bila bar jatuh ke ambang ini atau bawah.
+const AMBANG_AUTO: float = 30.0
 ## Item yang boleh dimakan/diminum melalui butang Use. Id sama untuk SP & MP.
 const ITEM_MAKANAN: Dictionary = {
 	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0},
@@ -43,6 +45,33 @@ static func kesan_makanan(id_item: String) -> Dictionary:
 
 static func boleh_dimakan(id_item: String) -> bool:
 	return ITEM_MAKANAN.has(id_item)
+
+## Pilih item auto untuk hunger/thirsty yang sudah <= AMBANG_AUTO dan belum
+## ada pemulihan tergilir. Logik sama untuk SP dan server MP.
+static func pilihan_auto(hunger_semasa: float, thirsty_semasa: float,
+		pulih_hunger_semasa: float, pulih_thirsty_semasa: float,
+		ada_item: Callable) -> Array:
+	var hasil: Array = []
+	if pulih_hunger_semasa <= 0.0001 and hunger_semasa <= AMBANG_AUTO:
+		for id in ITEM_MAKANAN:
+			if float(ITEM_MAKANAN[id].get("hunger", 0.0)) > 0.0 and bool(ada_item.call(id)):
+				hasil.append(str(id))
+				break
+	if pulih_thirsty_semasa <= 0.0001 and thirsty_semasa <= AMBANG_AUTO:
+		for id in ITEM_MAKANAN:
+			if float(ITEM_MAKANAN[id].get("thirsty", 0.0)) > 0.0 and bool(ada_item.call(id)):
+				hasil.append(str(id))
+				break
+	return hasil
+
+## Kesan satu item pada giliran pemulihan (SP dan server MP).
+static func tambah_pemulihan_status(pulih_hunger_semasa: float,
+		pulih_thirsty_semasa: float, id_item: String) -> Dictionary:
+	var kesan: Dictionary = kesan_makanan(id_item)
+	return {
+		"pulih_hunger": maxf(0.0, pulih_hunger_semasa) + maxf(float(kesan.get("hunger", 0.0)), 0.0),
+		"pulih_thirsty": maxf(0.0, pulih_thirsty_semasa) + maxf(float(kesan.get("thirsty", 0.0)), 0.0),
+	}
 
 ## Langkah status yang sama untuk SP dan server MP.
 ## Pulang {hunger, thirsty, baki_lapar, baki_dahaga, kerosakan} dengan
@@ -124,6 +153,7 @@ func _langkah_tempatan(delta: float) -> int:
 	_baki_dahaga = float(hasil["baki_dahaga"])
 	_pulih_hunger = float(hasil.get("pulih_hunger", _pulih_hunger))
 	_pulih_thirsty = float(hasil.get("pulih_thirsty", _pulih_thirsty))
+	_auto_makan_minum()
 	var rosak: int = int(hasil["kerosakan"])
 	var tik_lapar: int = int(hasil.get("tik_lapar", 0))
 	var tik_dahaga: int = int(hasil.get("tik_dahaga", 0))
@@ -161,6 +191,17 @@ func tambah_pemulihan(hunger_tambah: float, thirsty_tambah: float) -> void:
 	_pulih_hunger = maxf(0.0, _pulih_hunger) + maxf(hunger_tambah, 0.0)
 	_pulih_thirsty = maxf(0.0, _pulih_thirsty) + maxf(thirsty_tambah, 0.0)
 
+## SP: auto makan/minum item yang ada dalam inventori bila bar <= 30.
+## Pilihan item guna logik kongsi yang sama dengan server MP.
+func _auto_makan_minum() -> void:
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null or not inv.has_method("bilangan_item"):
+		return
+	var pilihan: Array = pilihan_auto(hunger, thirsty, _pulih_hunger, _pulih_thirsty,
+		func(id_item): return int(inv.call("bilangan_item", str(id_item))) > 0)
+	for id_item in pilihan:
+		guna_item(str(id_item))
+
 ## SP: guna satu item makanan/minuman dari inventori tempatan.
 func guna_item(id_item: String) -> bool:
 	if rangkaian:
@@ -175,13 +216,20 @@ func guna_item(id_item: String) -> bool:
 		return false
 	if not bool(inv.call("tolak_item", id_item, 1)):
 		return false
-	tambah_pemulihan(float(kesan.get("hunger", 0.0)), float(kesan.get("thirsty", 0.0)))
+	var baharu: Dictionary = tambah_pemulihan_status(_pulih_hunger, _pulih_thirsty, id_item)
+	_pulih_hunger = float(baharu["pulih_hunger"])
+	_pulih_thirsty = float(baharu["pulih_thirsty"])
 	return true
 
-## Terima nilai rasmi hunger/thirsty dari server (multiplayer).
-func pakai_nilai_server(h: float, t: float) -> void:
+## Terima nilai rasmi hunger/thirsty (dan pilihan pemulihan) dari server (MP).
+func pakai_nilai_server(h: float, t: float,
+		pulih_hunger_semasa: float = -1.0, pulih_thirsty_semasa: float = -1.0) -> void:
 	hunger = clampf(h, 0.0, max_hunger)
 	thirsty = clampf(t, 0.0, max_thirsty)
+	if pulih_hunger_semasa >= 0.0:
+		_pulih_hunger = pulih_hunger_semasa
+	if pulih_thirsty_semasa >= 0.0:
+		_pulih_thirsty = pulih_thirsty_semasa
 
 func pakai_data_save(data: Dictionary) -> void:
 	if data.has("hunger"):

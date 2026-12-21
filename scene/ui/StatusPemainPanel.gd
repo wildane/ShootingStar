@@ -8,6 +8,8 @@ extends VBoxContainer
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_HUNGER: Texture2D = preload("res://assets/ui/ikon_hunger.png")
 const IKON_THIRSTY: Texture2D = preload("res://assets/ui/ikon_thirsty.png")
+const IKON_PULIH: Texture2D = preload("res://scene/ui/arrow_up.svg")
+const WARNA_PULIH: Color = Color(0.45, 1.0, 0.55, 1.0)
 
 const WARNA_HEALTH: Color = Color("e0313a")
 const WARNA_HUNGER: Color = Color("f2942a")
@@ -27,6 +29,8 @@ var nilai_thirsty: Label = null
 var ikon_health: TextureRect = null
 var ikon_hunger: TextureRect = null
 var ikon_thirsty: TextureRect = null
+var panah_hunger: TextureRect = null
+var panah_thirsty: TextureRect = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -90,6 +94,25 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	label_nama.clip_text = true
 	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	atas.add_child(label_nama)
+
+	if id != "health":
+		var panah := TextureRect.new()
+		panah.name = "AnakPanah_%s" % id.capitalize()
+		panah.texture = IKON_PULIH
+		panah.custom_minimum_size = Vector2(7.0, 7.0)
+		panah.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		panah.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		panah.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		panah.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		panah.modulate = WARNA_PULIH
+		panah.visible = false
+		panah.tooltip_text = "Recovering"
+		panah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		atas.add_child(panah)
+		if id == "hunger":
+			panah_hunger = panah
+		else:
+			panah_thirsty = panah
 
 	var label_nilai := Label.new()
 	label_nilai.name = "Nilai_%s" % id.capitalize()
@@ -155,6 +178,8 @@ func _kemas_kini_nilai() -> void:
 	var hunger: float = 0.0
 	var thirsty: float = 0.0
 	var maks_status: float = 100.0
+	var pulih_hunger: float = 0.0
+	var pulih_thirsty: float = 0.0
 	if pemain != null:
 		var hc: Node = pemain.get_node_or_null("HealthComponent")
 		if hc != null and ("hp" in hc) and ("max_hp" in hc):
@@ -168,9 +193,17 @@ func _kemas_kini_nilai() -> void:
 				thirsty = clampf(float(status.get("thirsty")), 0.0, 100.0)
 			if "max_hunger" in status:
 				maks_status = maxf(float(status.get("max_hunger")), 1.0)
+			if "_pulih_hunger" in status:
+				pulih_hunger = float(status.get("_pulih_hunger"))
+			if "_pulih_thirsty" in status:
+				pulih_thirsty = float(status.get("_pulih_thirsty"))
 	_set_nilai(bar_health, nilai_health, hp, hp_maks)
 	_set_nilai(bar_hunger, nilai_hunger, hunger, maks_status)
 	_set_nilai(bar_thirsty, nilai_thirsty, thirsty, maks_status)
+	if panah_hunger != null:
+		panah_hunger.visible = pulih_hunger > 0.0001
+	if panah_thirsty != null:
+		panah_thirsty.visible = pulih_thirsty > 0.0001
 
 func _set_nilai(bar: ProgressBar, label: Label, nilai: float, maks: float) -> void:
 	if bar != null:

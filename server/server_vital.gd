@@ -49,6 +49,8 @@ func _vital_untuk(email: String) -> Dictionary:
 		"hp": int(v["hp"]), "max_hp": int(v["max_hp"]), "mati": bool(v["mati"]),
 		"tenaga": float(v["tenaga"]), "max_energy": float(v["max_energy"]),
 		"hunger": float(v["hunger"]), "thirsty": float(v["thirsty"]),
+		"pulih_hunger": float(v.get("pulih_hunger", 0.0)),
+		"pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
 		"masa": int(v.get("masa", 0)),
 	}
 
@@ -180,6 +182,7 @@ func _tick_vital(delta: float) -> void:
 			v["baki_dahaga"] = float(status["baki_dahaga"])
 			v["pulih_hunger"] = float(status.get("pulih_hunger", 0.0))
 			v["pulih_thirsty"] = float(status.get("pulih_thirsty", 0.0))
+			_vital_auto_makan_minum(id, email, v)
 			# Popup visual untuk pemain sendiri setiap tick timer (server yang
 			# tentukan tick); HP sebenar hanya ditolak bila flag damage aktif.
 			for _i in int(status.get("tik_lapar", 0)):
@@ -258,10 +261,29 @@ func _item_guna(id: int, data: Dictionary) -> void:
 	if not _vital_tolak_item(email, id_item, 1):
 		_hantar_inventori(id)
 		return
-	v["pulih_hunger"] = maxf(0.0, float(v.get("pulih_hunger", 0.0))) \
-		+ maxf(float(kesan.get("hunger", 0.0)), 0.0)
-	v["pulih_thirsty"] = maxf(0.0, float(v.get("pulih_thirsty", 0.0))) \
-		+ maxf(float(kesan.get("thirsty", 0.0)), 0.0)
+	_vital_beri_pemulihan(id, email, v, id_item)
+
+## Auto makan/minum (logik pilihan sama StatusPemain.pilihan_auto) bila hunger
+## atau thirsty <= 30. Stok habis = tiada apa berlaku.
+func _vital_auto_makan_minum(id: int, email: String, v: Dictionary) -> void:
+	if bool(v.get("mati", false)):
+		return
+	var pilihan: Array = StatusPemainRef.pilihan_auto(
+		float(v.get("hunger", 100.0)), float(v.get("thirsty", 100.0)),
+		float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)),
+		func(id_item): return _vital_mempunyai_item(email, str(id_item)))
+	for id_item in pilihan:
+		if not _vital_tolak_item(email, str(id_item), 1):
+			_hantar_inventori(id)
+			continue
+		_vital_beri_pemulihan(id, email, v, str(id_item))
+
+## Tambah kesan pemulihan beransur satu item dan hantar vital/inventori baharu.
+func _vital_beri_pemulihan(id: int, email: String, v: Dictionary, id_item: String) -> void:
+	var baharu: Dictionary = StatusPemainRef.tambah_pemulihan_status(
+		float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)), id_item)
+	v["pulih_hunger"] = float(baharu["pulih_hunger"])
+	v["pulih_thirsty"] = float(baharu["pulih_thirsty"])
 	v["masa"] = Time.get_ticks_msec()
 	_vital_kotor = true
 	_hantar_inventori(id)

@@ -163,6 +163,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	offset_right = SAIZ_PANEL.x * 0.5
 	offset_bottom = SAIZ_PANEL.y * 0.5
 	_bina_ui()
+	_kemas_butang_aksi()
 	# Beg Part 14 kekal untuk ambil barang sahaja; Up/Down & Drop untuk kapal/storage.
 	if mod_sumber == "beg":
 		if is_instance_valid(butang_down_kapal):
@@ -373,6 +374,25 @@ func _bina_ui() -> void:
 		_bina_lapisan_tab()
 		_bina_lapisan_rename()
 		_pilih_tab("inventori", false)
+
+## Butang Use/Drop/Drop All muat dalam tinggi baris keterangan 50 px tanpa
+## mengubah saiz atau susun atur panel (barang tidak bergerak naik).
+func _kemas_butang_aksi() -> void:
+	for nod in [butang_use, butang_drop, butang_drop_semua]:
+		if not is_instance_valid(nod):
+			continue
+		var butang := nod as Button
+		butang.custom_minimum_size = Vector2(46.0, 14.0)
+		for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var kotak: StyleBox = butang.get_theme_stylebox(keadaan)
+			if kotak == null:
+				continue
+			var salinan := kotak.duplicate() as StyleBox
+			if salinan == null:
+				continue
+			salinan.content_margin_top = 1.0
+			salinan.content_margin_bottom = 1.0
+			butang.add_theme_stylebox_override(keadaan, salinan)
 
 func _cipta_butang_rename(nama: String, induk: Node) -> Button:
 	var butang := Button.new()
@@ -1351,7 +1371,9 @@ func _kemas_kini_butang_drop() -> void:
 		var data_semasa = _cari_data_keterangan(_dari_kapal_keterangan) if not _id_keterangan.is_empty() else null
 		var boleh: bool = tunjuk and mod_sumber == "pemain" and not _dari_kapal_keterangan \
 			and data_semasa != null and StatusPemainRef.boleh_dimakan(_id_keterangan)
-		butang_use.visible = mod_sumber == "pemain" and tunjuk
+		# Use sentiasa ditunjuk bersama Drop/Drop All untuk semua item; bukan
+		# makanan hanya dilumpuhkan (disabled), bukan disembunyikan.
+		butang_use.visible = tunjuk
 		butang_use.disabled = not boleh
 
 func _segarkan_keterangan() -> void:
