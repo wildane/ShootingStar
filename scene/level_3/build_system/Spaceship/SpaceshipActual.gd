@@ -2477,6 +2477,10 @@ func berat_had_kapal() -> float:
 func peratus_kelajuan_kapal() -> int:
 	return StatusPemainRef.peratus_kelajuan(berat_kapal_berkesan(), StatusPemainRef.HAD_BERAT_KAPAL)
 
+## Nilai asas kelajuan kapal sebelum sebarang upgrade (px/s).
+func kelajuan_asas_kapal() -> float:
+	return _kelajuan_asas_kecil
+
 func faktor_kelajuan_kapal() -> float:
 	return StatusPemainRef.faktor_kelajuan(berat_kapal_berkesan(), StatusPemainRef.HAD_BERAT_KAPAL)
 

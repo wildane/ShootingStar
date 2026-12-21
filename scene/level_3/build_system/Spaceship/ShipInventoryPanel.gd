@@ -827,7 +827,6 @@ func _kemas_kini_tajuk_dan_stat() -> void:
 	var tenaga_maks_v: float = 0.0
 	var berat_v: float = 0.0
 	var had_berat: float = StatusPemainRef.HAD_BERAT_KAPAL
-	var peratus_kelajuan: int = 100
 	var kerosakan_v: float = 0.0
 	var ada_hp: bool = false
 	if kapal != null and is_instance_valid(kapal):
@@ -848,7 +847,6 @@ func _kemas_kini_tajuk_dan_stat() -> void:
 				inv_p = inv.get("senarai_barang")
 			berat_v = StatusPemainRef.berat_kapal(
 				(simpanan_k if typeof(simpanan_k) == TYPE_ARRAY else []), inv_p)
-		peratus_kelajuan = StatusPemainRef.peratus_kelajuan(berat_v, had_berat)
 		if kapal.has_method("kerosakan_peluru"):
 			kerosakan_v = float(kapal.call("kerosakan_peluru"))
 		elif "kerosakan_lombong" in kapal:
@@ -859,9 +857,7 @@ func _kemas_kini_tajuk_dan_stat() -> void:
 		label_tenaga_stat.text = "%d/%d" % [int(round(tenaga_v)), int(round(tenaga_maks_v))]
 	if is_instance_valid(label_berat_stat):
 		label_berat_stat.text = "%d/%d" % [int(round(berat_v)), int(round(had_berat))]
-	if is_instance_valid(label_kelajuan_stat):
-		# Paparan kelajuan berkesan selepas penalti berat; nilai upgrade kekal.
-		label_kelajuan_stat.text = "%d%%" % peratus_kelajuan
+	_kemas_kini_kelajuan_kapal(berat_v, had_berat)
 	if is_instance_valid(label_kerosakan_stat):
 		label_kerosakan_stat.text = str(int(round(kerosakan_v)))
 	_segarkan_senarai_upgrade()
@@ -1998,6 +1994,16 @@ func _kemas_kini_berat() -> void:
 		else:
 			berat = InventoriSusunRef.berat_kapal_pemain(self)
 		label_berat_kapal.text = InventoriSusunRef.teks_berat_kapal(berat)
+		_kemas_kini_kelajuan_kapal(berat, StatusPemainRef.HAD_BERAT_KAPAL)
+
+func _kemas_kini_kelajuan_kapal(berat_v: float, had_berat: float) -> void:
+	if not is_instance_valid(label_kelajuan_stat):
+		return
+	# Guna nilai asas kapal (tanpa upgrade), kemudian penalti berat 90%/100%.
+	var kelajuan_asas: float = StatusPemainRef.KELAJUAN_ASAS_KAPAL
+	if kapal != null and is_instance_valid(kapal) and kapal.has_method("kelajuan_asas_kapal"):
+		kelajuan_asas = float(kapal.call("kelajuan_asas_kapal"))
+	label_kelajuan_stat.text = str(StatusPemainRef.kelajuan_berkesan(kelajuan_asas, berat_v, had_berat))
 
 func _tekstr_base_state() -> Texture2D:
 	var sumber := load("res://scene/astro/Image_829.png") as Texture2D

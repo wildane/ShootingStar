@@ -205,6 +205,16 @@ static func faktor_kelajuan(berat: float, had: float) -> float:
 static func peratus_kelajuan(berat: float, had: float) -> int:
 	return int(round(faktor_kelajuan(berat, had) * 100.0))
 
+## Nilai asas kelajuan (px/s) yang dipaparkan dalam panel Player dan kapal.
+## BaseState 120, AngkasaState 50, kapal 120 (nilai eksport asal kapal).
+const KELAJUAN_ASAS_BASE: float = 120.0
+const KELAJUAN_ASAS_ANGKASA: float = 50.0
+const KELAJUAN_ASAS_KAPAL: float = 120.0
+
+## Kelajuan berkesan (px/s) selepas penalti berat: penuh, separuh atau 0.
+static func kelajuan_berkesan(kelajuan_asas: float, berat: float, had: float) -> int:
+	return int(round(maxf(kelajuan_asas, 0.0) * faktor_kelajuan(berat, had)))
+
 ## Berat kapal = inventori kapal + inventori pemain pemilik.
 static func berat_kapal(senarai_kapal: Array, senarai_pemain: Array) -> float:
 	return berat_senarai(senarai_kapal) + berat_senarai(senarai_pemain)
