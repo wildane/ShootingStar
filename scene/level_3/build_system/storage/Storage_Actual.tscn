@@ -199,23 +199,18 @@ theme_override_font_sizes/font_size = 8
 autowrap_mode = 3
 max_lines_visible = 2
 
-[node name="LabelFood" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
+[node name="LabelMaklumat" type="RichTextLabel" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
 visible = false
+custom_minimum_size = Vector2(0, 12)
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.62, 0.22, 1)
-theme_override_font_sizes/font_size = 7
-
-[node name="LabelThirsty" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.72, 1, 1)
-theme_override_font_sizes/font_size = 7
-
-[node name="LabelWeight" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan"]
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_font_sizes/font_size = 7
+size_flags_horizontal = 3
+mouse_filter = 2
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+autowrap_mode = 0
+theme_override_colors/default_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/normal_font_size = 7
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2

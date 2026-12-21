@@ -70,12 +70,8 @@ class SlotGrid extends PanelContainer:
 	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan/LabelNama")
 @onready var label_butiran: Label = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan/LabelButiran")
-@onready var label_food: Label = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan/LabelFood")
-@onready var label_thirsty: Label = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan/LabelThirsty")
-@onready var label_weight: Label = get_node_or_null(
-	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan/LabelWeight")
+@onready var label_maklumat: RichTextLabel = get_node_or_null(
+	"CanvasLayer/MenuUI/VBoxContainer/Keterangan/TeksKeterangan/IsiKeterangan/LabelMaklumat")
 @onready var center_simpanan: HBoxContainer = get_node_or_null(
 	"CanvasLayer/MenuUI/VBoxContainer/ScrollSimpanan/CenterSimpanan")
 @onready var center_beg: HBoxContainer = get_node_or_null(
@@ -622,23 +618,10 @@ func _teks_butiran(data: Dictionary) -> String:
 func _kemas_kini_teks_keterangan(data: Dictionary) -> void:
 	if is_instance_valid(label_butiran):
 		label_butiran.text = _teks_butiran(data)
-	var food := ""
-	var thirsty := ""
-	var weight := ""
-	for b in StatusPemainRef.baris_maklumat_item(data):
-		match str(b.get("kunci", "")):
-			"food": food = str(b.get("teks", ""))
-			"thirsty": thirsty = str(b.get("teks", ""))
-			"weight": weight = str(b.get("teks", ""))
-	if is_instance_valid(label_food):
-		label_food.text = food
-		label_food.visible = food != ""
-	if is_instance_valid(label_thirsty):
-		label_thirsty.text = thirsty
-		label_thirsty.visible = thirsty != ""
-	if is_instance_valid(label_weight):
-		label_weight.text = weight
-		label_weight.visible = weight != ""
+	var maklumat := StatusPemainRef.teks_maklumat_item_bbcode(data)
+	if is_instance_valid(label_maklumat):
+		label_maklumat.text = maklumat
+		label_maklumat.visible = maklumat != ""
 
 func _kemas_kini_timer_keterangan() -> void:
 	if _id_keterangan.is_empty() or not is_instance_valid(label_butiran):
@@ -724,10 +707,9 @@ func _kosongkan_keterangan() -> void:
 		label_nama.text = TEKS_KETERANGAN_KOSONG
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
-	for lab in [label_food, label_thirsty, label_weight]:
-		if is_instance_valid(lab):
-			lab.text = ""
-			lab.visible = false
+	if is_instance_valid(label_maklumat):
+		label_maklumat.text = ""
+		label_maklumat.visible = false
 	_tandakan_slot_terpilih({}, false)
 	_kemas_kini_butang_drop()
 

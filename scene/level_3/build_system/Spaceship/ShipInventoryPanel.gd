@@ -109,9 +109,7 @@ var scroll_beg: ScrollContainer = null
 var ikon_keterangan: TextureRect = null
 var label_nama: Label = null
 var label_butiran: Label = null
-var label_food: Label = null
-var label_thirsty: Label = null
-var label_weight: Label = null
+var label_maklumat: RichTextLabel = null
 var pager_kapal: HBoxContainer = null
 var butang_sebelum_kapal: Button = null
 var label_halaman_kapal: Label = null
@@ -1320,18 +1318,20 @@ func _bina_teks_keterangan(kotak: HBoxContainer) -> void:
 	label_butiran.max_lines_visible = 2
 	teks.add_child(label_butiran)
 
-	label_food = _cipta_label_maklumat("LabelFood", StatusPemainRef.WARNA_MAKLUMAT_FOOD)
-	teks.add_child(label_food)
-	label_thirsty = _cipta_label_maklumat("LabelThirsty", StatusPemainRef.WARNA_MAKLUMAT_THIRSTY)
-	teks.add_child(label_thirsty)
-	label_weight = _cipta_label_maklumat("LabelWeight", StatusPemainRef.WARNA_MAKLUMAT_WEIGHT)
-	teks.add_child(label_weight)
+	label_maklumat = _cipta_label_maklumat()
+	teks.add_child(label_maklumat)
 
-func _cipta_label_maklumat(nama: String, warna: Color) -> Label:
-	var label := Label.new()
-	label.name = nama
-	label.add_theme_font_size_override("font_size", StatusPemainRef.SAIZ_FON_MAKLUMAT)
-	label.add_theme_color_override("font_color", warna)
+func _cipta_label_maklumat() -> RichTextLabel:
+	var label := RichTextLabel.new()
+	label.name = "LabelMaklumat"
+	label.bbcode_enabled = true
+	label.fit_content = true
+	label.scroll_active = false
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.custom_minimum_size = Vector2(0.0, 12.0)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("normal_font_size", StatusPemainRef.SAIZ_FON_MAKLUMAT)
+	label.add_theme_color_override("default_color", StatusPemainRef.WARNA_MAKLUMAT_WEIGHT)
 	label.visible = false
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
@@ -1339,23 +1339,10 @@ func _cipta_label_maklumat(nama: String, warna: Color) -> Label:
 func _kemas_kini_teks_keterangan(data: Dictionary) -> void:
 	if is_instance_valid(label_butiran):
 		label_butiran.text = _teks_butiran(data)
-	var food := ""
-	var thirsty := ""
-	var weight := ""
-	for b in StatusPemainRef.baris_maklumat_item(data):
-		match str(b.get("kunci", "")):
-			"food": food = str(b.get("teks", ""))
-			"thirsty": thirsty = str(b.get("teks", ""))
-			"weight": weight = str(b.get("teks", ""))
-	if is_instance_valid(label_food):
-		label_food.text = food
-		label_food.visible = food != ""
-	if is_instance_valid(label_thirsty):
-		label_thirsty.text = thirsty
-		label_thirsty.visible = thirsty != ""
-	if is_instance_valid(label_weight):
-		label_weight.text = weight
-		label_weight.visible = weight != ""
+	var maklumat := StatusPemainRef.teks_maklumat_item_bbcode(data)
+	if is_instance_valid(label_maklumat):
+		label_maklumat.text = maklumat
+		label_maklumat.visible = maklumat != ""
 
 func _kemas_kini_timer_keterangan() -> void:
 	if _id_keterangan.is_empty() or not is_instance_valid(label_butiran):
@@ -1443,10 +1430,9 @@ func _kosongkan_keterangan() -> void:
 		label_nama.text = TEKS_KETERANGAN_KOSONG
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
-	for lab in [label_food, label_thirsty, label_weight]:
-		if is_instance_valid(lab):
-			lab.text = ""
-			lab.visible = false
+	if is_instance_valid(label_maklumat):
+		label_maklumat.text = ""
+		label_maklumat.visible = false
 	_tandakan_slot_terpilih({}, false)
 	_kemas_kini_butang_drop()
 

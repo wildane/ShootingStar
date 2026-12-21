@@ -753,10 +753,31 @@ static func baris_maklumat_item(data: Dictionary) -> Array:
 	baris.append({"kunci": "weight", "teks": "Weight %s" % teks_berat})
 	return baris
 
-## Teks Item Info kongsi (SP & MP) dalam satu string; UI guna baris berasingan
-## daripada baris_maklumat_item untuk warna dan saiz font berbeza.
+## Teks Item Info satu baris kongsi (SP & MP) tanpa kod warna. Bahagian yang
+## tiada nilai tidak ditambah supaya tiada ruang kosong. Contoh:
+## "Food +70   Thirsty +15   Weight 1".
 static func teks_maklumat_item(data: Dictionary) -> String:
-	var teks: Array = []
+	var bahagian: Array = []
 	for b in baris_maklumat_item(data):
-		teks.append(str(b.get("teks", "")))
-	return "\n".join(teks)
+		var teks := str(b.get("teks", ""))
+		if teks != "":
+			bahagian.append(teks)
+	return "   ".join(bahagian)
+
+## Teks Item Info satu baris untuk RichTextLabel: warna Food oren, Thirsty biru
+## dan Weight putih melalui kod warna BBCode. Bahagian tiada nilai tidak
+## ditambah supaya tiada ruang kosong.
+static func teks_maklumat_item_bbcode(data: Dictionary) -> String:
+	var bahagian: Array = []
+	for b in baris_maklumat_item(data):
+		var teks := str(b.get("teks", ""))
+		if teks == "":
+			continue
+		var warna: Color = WARNA_MAKLUMAT_WEIGHT
+		match str(b.get("kunci", "")):
+			"food":
+				warna = WARNA_MAKLUMAT_FOOD
+			"thirsty":
+				warna = WARNA_MAKLUMAT_THIRSTY
+		bahagian.append("[color=#%s]%s[/color]" % [warna.to_html(false), teks])
+	return "   ".join(bahagian)
