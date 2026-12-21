@@ -219,9 +219,10 @@ static func faktor_kelajuan_kapal(senarai_kapal: Array, senarai_pemain: Array) -
 
 ## --- Timer makanan (kongsi SP & server MP) ---
 ## Setiap unit makanan bertimer simpan cap masa tamat (Unix saat) dalam
-## `masa_tamat` (Array, disusun menaik). Unit baharu diberi cap bergilir
-## (t+D, t+2D, ...) supaya satu stack tidak rosak serentak. Pindah item bawa
-## cap sedia ada; cantum stack tidak reset atau memendekkan masa yang tinggal.
+## `masa_tamat` (Array, disusun menaik). Unit baharu diberi cap t+D (tempoh
+## seunit); cantum stack kekalkan cap lama. Bila kuantiti berkurang, cap
+## paling awal dikekalkan supaya timer baki stack tidak berubah. Pindah item
+## bawa cap sedia ada dan tidak reset masa.
 ## Dalam bekas berhenti (Storage/kapal/output Kitchen), `timer_pause_mula`
 ## merekod saat beku. Bila dikeluarkan, cap dicairkan ikut baki masa.
 static func _array_tamat(mentah) -> Array:
@@ -238,17 +239,18 @@ static func _array_tamat(mentah) -> Array:
 static func _sekarang(sekarang: float = -1.0) -> float:
 	return sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
 
-## Lengkapkan array cap masa kepada `qty` unit; unit yang tiada cap diberi
-## cap bergilir selepas cap terakhir sedia ada (atau t+D jika kosong). Array
-## input diubah dan disusun.
+## Lengkapkan array cap masa kepada `qty` unit; setiap unit yang tiada cap
+## diberi cap penuh t+D (masa mula yang sama), bukan bergilir. Cap sedia ada
+## yang melebihi t+D dipotong supaya baki tidak melebihi tempoh seunit.
 static func _lengkap_tamat(id_item: String, arr: Array, qty: int, t: float) -> void:
 	var tempoh: float = masa_tamat_makanan(id_item)
+	var had: float = t + tempoh
 	arr.sort()
+	for i in arr.size():
+		if float(arr[i]) > had:
+			arr[i] = had
 	while arr.size() < qty:
-		var asas: float = t
-		if not arr.is_empty():
-			asas = maxf(asas, float(arr[arr.size() - 1]))
-		arr.append(asas + tempoh)
+		arr.append(had)
 	arr.sort()
 	while arr.size() > qty:
 		arr.pop_back()
@@ -306,8 +308,9 @@ static func cairkan_tamat(data: Dictionary, sekarang: float = -1.0) -> void:
 	data.erase(KUNCI_JEDA_TAMAT)
 
 ## Salinan cap masa AKTIF (Unix saat pada masa kini) untuk sejumlah unit yang
-## akan dipindah/dibuang, tanpa ubah entri. Jika sumber berhenti, cap dicairkan
-## mengikut baki masa. Kosong untuk item bukan makanan bertimer.
+## akan dikeluarkan (cap paling lewat, selaras potong_tamat), tanpa ubah entri.
+## Jika sumber berhenti, cap dicairkan mengikut baki masa. Kosong untuk item
+## bukan makanan bertimer.
 static func salin_tamat(data: Dictionary, jumlah: int) -> Array:
 	if not adalah_makanan_bertimer(str(data.get("id", ""))) or jumlah <= 0:
 		return []
@@ -317,14 +320,15 @@ static func salin_tamat(data: Dictionary, jumlah: int) -> Array:
 	var t: float = _sekarang()
 	var rujuk: float = _masa_rujukan_tamat(data, t)
 	_lengkap_tamat(id_item, arr, qty, rujuk)
-	var keluar: Array = arr.slice(0, mini(jumlah, arr.size()))
+	var ambil: int = mini(jumlah, arr.size())
+	var keluar: Array = arr.slice(arr.size() - ambil, arr.size())
 	if data.has(KUNCI_JEDA_TAMAT):
 		var delta: float = maxf(t - rujuk, 0.0)
 		for i in keluar.size():
 			keluar[i] = float(keluar[i]) + delta
 	return keluar
 
-## Pastikan entri timer ada satu cap per unit (data lama diisi masa bergilir).
+## Pastikan entri timer ada satu cap per unit (data lama diisi tempoh penuh).
 static func siapkan_tamat(data: Dictionary, sekarang: float = -1.0) -> Array:
 	var id_item := str(data.get("id", ""))
 	if not adalah_makanan_bertimer(id_item):
@@ -336,12 +340,43 @@ static func siapkan_tamat(data: Dictionary, sekarang: float = -1.0) -> Array:
 	data["masa_tamat"] = arr
 	return arr
 
+## Hadkan setiap cap masa kepada paling lama tempoh seunit dari masa rujukan
+## (sekarang untuk aktif, timer_pause_mula untuk bekas berhenti). Lengkapkan
+## cap yang hilang tanpa mengubah kuantiti, jenis atau nama item. Pulang true
+## jika data timer berubah.
+static func bersihkan_tamat_berlebih(data: Dictionary, sekarang: float = -1.0) -> bool:
+	var id_item := str(data.get("id", ""))
+	if not adalah_makanan_bertimer(id_item):
+		return false
+	var qty := maxi(int(data.get("kuantiti", 0)), 0)
+	if qty <= 0:
+		return false
+	var tempoh: float = masa_tamat_makanan(id_item)
+	var t: float = _sekarang(sekarang)
+	var rujuk: float = float(data.get(KUNCI_JEDA_TAMAT, t)) if data.has(KUNCI_JEDA_TAMAT) else t
+	var asal: Array = _array_tamat(data.get("masa_tamat", []))
+	var arr: Array = asal.duplicate()
+	var had: float = rujuk + tempoh
+	for i in arr.size():
+		if float(arr[i]) > had:
+			arr[i] = had
+	while arr.size() < qty:
+		arr.append(had)
+	arr.sort()
+	while arr.size() > qty:
+		arr.pop_back()
+	var berubah: bool = arr != asal or not data.has("masa_tamat")
+	if berubah:
+		data["masa_tamat"] = arr
+	return berubah
+
 ## Tambah cap masa untuk `jumlah` unit baharu. `data["kuantiti"]` mesti sudah
 ## mengandungi jumlah baharu. `sumber_masa` = cap aktif unit yang dipindah
-## (jika ada); jika tiada, unit baharu diberi cap bergilir t+D, t+2D, ...
-## `berhenti=true` menandakan destinasi ialah bekas berhenti (Storage/kapal/
-## output Kitchen). Bila entri destinasi sudah berhenti, cap sumber ditukar ke
-## bingkai beku sedia ada supaya baki masanya kekal.
+## (jika ada); jika tiada, unit baharu diberi cap t+D. Semua cap dihadkan
+## kepada tempoh seunit (D) dari masa rujukan. `berhenti=true` menandakan
+## destinasi ialah bekas berhenti (Storage/kapal/output Kitchen). Bila entri
+## destinasi sudah berhenti, cap sumber ditukar ke bingkai beku sedia ada
+## supaya baki masanya kekal.
 static func tambah_tamat(data: Dictionary, jumlah: int,
 		sumber_masa = [], sekarang: float = -1.0, berhenti: bool = false) -> void:
 	var id_item := str(data.get("id", ""))
@@ -354,12 +389,13 @@ static func tambah_tamat(data: Dictionary, jumlah: int,
 	var rujuk: float = float(data.get(KUNCI_JEDA_TAMAT, t)) if sudah_berhenti else t
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
 	var tempoh: float = masa_tamat_makanan(id_item)
+	var had: float = rujuk + tempoh
 	arr.sort()
+	for i in arr.size():
+		if float(arr[i]) > had:
+			arr[i] = had
 	while arr.size() < lama:
-		var asas_lama: float = rujuk
-		if not arr.is_empty():
-			asas_lama = maxf(asas_lama, float(arr[arr.size() - 1]))
-		arr.append(asas_lama + tempoh)
+		arr.append(had)
 	arr.sort()
 	while arr.size() > lama:
 		arr.pop_back()
@@ -372,24 +408,19 @@ static func tambah_tamat(data: Dictionary, jumlah: int,
 			if sudah_berhenti:
 				cap -= anjak
 		else:
-			if sudah_berhenti:
-				var asas_beku: float = rujuk
-				if not arr.is_empty():
-					asas_beku = maxf(asas_beku, float(arr[arr.size() - 1]))
-				cap = asas_beku + tempoh
-			else:
-				var asas_aktif: float = t
-				if not arr.is_empty():
-					asas_aktif = maxf(asas_aktif, float(arr[arr.size() - 1]))
-				cap = asas_aktif + tempoh
+			cap = had if sudah_berhenti else t + tempoh
+		if cap > had:
+			cap = had
 		arr.append(cap)
-		arr.sort()
+	arr.sort()
 	data["masa_tamat"] = arr
 	if berhenti and not sudah_berhenti:
 		data[KUNCI_JEDA_TAMAT] = t
 
-## Buang cap masa paling awal untuk `jumlah` unit yang dikeluarkan.
-## `data["kuantiti"]` mesti sudah ditolak. Pulang cap AKTIF yang dikeluarkan.
+## Buang cap masa paling lewat untuk `jumlah` unit yang dikurangkan (makan,
+## guna, buang atau pindah). Cap paling awal dikekalkan supaya timer baki
+## stack tidak berubah. `data["kuantiti"]` mesti sudah ditolak. Pulang cap
+## AKTIF yang dikeluarkan.
 static func potong_tamat(data: Dictionary, jumlah: int, sekarang: float = -1.0) -> Array:
 	var keluar: Array = []
 	var id_item := str(data.get("id", ""))
@@ -404,9 +435,10 @@ static func potong_tamat(data: Dictionary, jumlah: int, sekarang: float = -1.0) 
 	_lengkap_tamat(id_item, arr, asal, rujuk)
 	for _i in jumlah:
 		if not arr.is_empty():
-			keluar.append(float(arr.pop_front()))
+			keluar.append(float(arr.pop_back()))
 	while arr.size() > baki:
 		arr.pop_back()
+	keluar.sort()
 	if sudah_berhenti:
 		var delta: float = maxf(t - rujuk, 0.0)
 		for i in keluar.size():
@@ -419,9 +451,9 @@ static func potong_tamat(data: Dictionary, jumlah: int, sekarang: float = -1.0) 
 	return keluar
 
 ## Proses tamat tempoh untuk satu senarai entri (SP InventoryManager atau
-## senarai server). Buang unit tamat dan pulangkan jumlah yang jadi Spoiled
-## Food; pemanggil menambah item Spoiled Food ke inventori pemain.
-## Setiap unit dinilai sendiri; entri yang berhenti (bekas) dilangkau.
+## senarai server). Setiap panggilan menukar satu unit tamat bagi setiap entri
+## kepada Spoiled Food; baki stack kekal dengan cap masa asal (tidak di-reset
+## ke tempoh penuh). Entri yang berhenti (bekas) dilangkau.
 static func proses_tamat_senarai(senarai: Array, sekarang: float = -1.0) -> int:
 	var jumlah_basi: int = 0
 	var t: float = _sekarang(sekarang)
@@ -444,22 +476,16 @@ static func proses_tamat_senarai(senarai: Array, sekarang: float = -1.0) -> int:
 			continue
 		var arr: Array = _array_tamat(e.get("masa_tamat", []))
 		_lengkap_tamat(id_item, arr, qty, t)
-		var rosak: int = 0
-		while not arr.is_empty() and float(arr[0]) <= t:
+		if not arr.is_empty() and float(arr[0]) <= t:
 			arr.pop_front()
-			rosak += 1
-		if rosak > 0:
-			qty -= rosak
-			jumlah_basi += rosak
+			qty -= 1
+			jumlah_basi += 1
 			if qty <= 0:
 				senarai.remove_at(i)
 				continue
 			e["kuantiti"] = qty
 			while arr.size() > qty:
 				arr.pop_back()
-		if qty <= 0:
-			senarai.remove_at(i)
-			continue
 		if arr.is_empty():
 			e.erase("masa_tamat")
 		else:
@@ -496,7 +522,10 @@ static func tambah_pemulihan_status(pulih_hunger_semasa: float,
 	}
 
 ## Regenerasi HP daripada Hunger (kongsi SP & server MP): 30 Hunger -> 1 HP
-## dalam 5 saat (6 Hunger sesaat). Berhenti bila HP penuh atau Hunger 0.
+## dalam 5 saat (6 Hunger sesaat). Hanya bermula bila Hunger cukup 30 (atau
+## progres sudah berjalan); berhenti bila HP penuh atau Hunger 0. Hunger di
+## bawah 30 tidak diserap, supaya makanan yang baru dimakan menaikkan bar
+## Hunger seperti biasa.
 ## `progres_hp` = Hunger yang sudah dikumpul untuk HP seterusnya (0..30).
 static func langkah_regen_hp(hp_semasa: int, max_hp: int, hunger_semasa: float,
 		progres_hp: float, delta: float) -> Dictionary:
@@ -506,19 +535,22 @@ static func langkah_regen_hp(hp_semasa: int, max_hp: int, hunger_semasa: float,
 	var sisa: float = maxf(delta, 0.0)
 	if hp <= 0 or hp >= max_hp or h <= 0.0:
 		return {"hp": hp, "hunger": h, "progres_hp": 0.0, "pulih_hp": 0}
+	if prog <= 0.0001 and h < HUNGER_PER_HP - 0.0001:
+		return {"hp": hp, "hunger": h, "progres_hp": 0.0, "pulih_hp": 0}
 	var pulih: int = 0
 	while sisa > 0.0 and hp < max_hp and h > 0.0:
+		if prog <= 0.0001 and h < HUNGER_PER_HP - 0.0001:
+			break
 		var masa_tunggu: float = (HUNGER_PER_HP - prog) / KADAR_HUNGER_KE_HP
 		var guna: float = minf(sisa, masa_tunggu)
 		var hunger_guna: float = guna * KADAR_HUNGER_KE_HP
-		if hunger_guna >= h:
+		if hunger_guna >= h - 0.000001:
 			prog += h
 			h = 0.0
 			sisa = 0.0
 			if prog >= HUNGER_PER_HP - 0.0001:
 				hp += 1
 				pulih += 1
-				prog = 0.0
 			break
 		h -= hunger_guna
 		prog += hunger_guna
@@ -530,6 +562,13 @@ static func langkah_regen_hp(hp_semasa: int, max_hp: int, hunger_semasa: float,
 	if hp >= max_hp or h <= 0.0:
 		prog = 0.0
 	return {"hp": hp, "hunger": h, "progres_hp": prog, "pulih_hp": pulih}
+
+## Adakah Hunger -> HP aktif pada bingkai ini? (kongsi SP & server MP)
+static func regen_hp_aktif(hp_semasa: int, max_hp: int, hunger_semasa: float,
+		progres_hp: float) -> bool:
+	if hp_semasa <= 0 or hp_semasa >= max_hp or hunger_semasa <= 0.0:
+		return false
+	return hunger_semasa >= HUNGER_PER_HP - 0.0001 or progres_hp > 0.0001
 
 ## Langkah status yang sama untuk SP dan server MP.
 ## Pulang {hunger, thirsty, baki_lapar, baki_dahaga, kerosakan} dengan
@@ -607,8 +646,8 @@ func _langkah_tempatan(delta: float) -> int:
 	var hc: Node = get_parent().get_node_or_null("HealthComponent") if get_parent() != null else null
 	if hc != null and (bool(hc.get("is_dead")) or int(hc.get("hp")) <= 0):
 		return 0
-	var regen_aktif: bool = hc != null and int(hc.get("hp")) > 0 \
-		and int(hc.get("hp")) < int(hc.get("max_hp")) and hunger > 0.0
+	var regen_aktif: bool = hc != null and regen_hp_aktif(
+		int(hc.get("hp")), int(hc.get("max_hp")), hunger, _progres_hp)
 	var hasil: Dictionary = langkah(hunger, thirsty, _baki_lapar, _baki_dahaga, delta,
 		_pulih_hunger, _pulih_thirsty, regen_aktif)
 	hunger = clampf(float(hasil["hunger"]), 0.0, max_hunger)

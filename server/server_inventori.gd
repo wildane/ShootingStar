@@ -1,6 +1,8 @@
 extends "res://server/server_teras.gd"
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+## Throttle tick spoil MP sama seperti InventoryManager SP (0.25 s).
+var _masa_tick_tamat_makanan := 0
 
 ## Modul inventori server: simpan/muat ikut email, tambah, buang dan pindah item.
 ## Nilai rasmi milik server; klien hanya hantar tindakan.
@@ -97,6 +99,11 @@ func _inventori_buang(id: int, data: Dictionary) -> void:
 ## Tick timer makanan server: tukar 1 makanan tamat kepada 1 Spoiled Food dalam
 ## inventori pemain. Semua klien nampak inventori yang sama (server hantar).
 func _tick_tamat_makanan(sekarang: float = -1.0) -> int:
+	if sekarang < 0.0:
+		var ms := Time.get_ticks_msec()
+		if ms - _masa_tick_tamat_makanan < 250:
+			return 0
+		_masa_tick_tamat_makanan = ms
 	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
 	var jumlah_basi: int = 0
 	for email in _inventori_klien.keys():
@@ -176,6 +183,7 @@ func _simpan_inventori() -> void:
 
 func _muat_inventori() -> void:
 	_inventori_klien.clear()
+	var ada_timer_dibersihkan := false
 	if not FileAccess.file_exists(FAIL_INVENTORI):
 		return
 	var f := FileAccess.open(FAIL_INVENTORI, FileAccess.READ)
@@ -206,7 +214,13 @@ func _muat_inventori() -> void:
 				"kuantiti": kuantiti,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(id_item):
-				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, e.get("masa_tamat", []))
+				var cek_timer: Dictionary = e.duplicate()
+				cek_timer["kuantiti"] = kuantiti
+				if StatusPemainRef.bersihkan_tamat_berlebih(cek_timer):
+					ada_timer_dibersihkan = true
+				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, cek_timer.get("masa_tamat", []))
 			senarai.append(entri_muat)
 		_inventori_klien[email] = senarai
+	if ada_timer_dibersihkan:
+		_simpan_inventori()
 	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())

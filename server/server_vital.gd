@@ -177,8 +177,9 @@ func _tick_vital(delta: float) -> void:
 			v["cooldown_pulih"] = maxf(float(v["cooldown_pulih"]) - dt, 0.0)
 		# Hunger/Thirsty: logik sama seperti komponen SP (StatusPemain.gd).
 		if not bool(v.get("mati", false)):
-			var regen_aktif: bool = int(v["hp"]) > 0 and int(v["hp"]) < int(v["max_hp"]) \
-				and float(v.get("hunger", 0.0)) > 0.0
+			var regen_aktif: bool = StatusPemainRef.regen_hp_aktif(
+				int(v["hp"]), int(v["max_hp"]), float(v.get("hunger", 0.0)),
+				float(v.get("progres_hp", 0.0)))
 			var status: Dictionary = StatusPemainRef.langkah(
 				float(v.get("hunger", 100.0)), float(v.get("thirsty", 100.0)),
 				float(v.get("baki_lapar", 0.0)), float(v.get("baki_dahaga", 0.0)), dt,
@@ -190,8 +191,8 @@ func _tick_vital(delta: float) -> void:
 			v["baki_dahaga"] = float(status["baki_dahaga"])
 			v["pulih_hunger"] = float(status.get("pulih_hunger", 0.0))
 			v["pulih_thirsty"] = float(status.get("pulih_thirsty", 0.0))
-			# Hunger -> HP: 30 Hunger ditukar jadi 1 HP dalam 5 saat; berhenti
-			# bila Hunger 0 atau HP penuh.
+			# Hunger -> HP: 30 Hunger ditukar jadi 1 HP dalam 5 saat; hanya
+			# bermula bila Hunger cukup 30, berhenti bila Hunger 0 atau HP penuh.
 			var regen: Dictionary = StatusPemainRef.langkah_regen_hp(
 				int(v["hp"]), int(v["max_hp"]), float(v["hunger"]),
 				float(v.get("progres_hp", 0.0)), dt)
