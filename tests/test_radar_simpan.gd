@@ -355,6 +355,95 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	p12.tutup()
 	p12.free()
+
+	# 8. Part F: dinding/struktur statik level (The Gate / The Aqua Husk).
+	var dinding_gate := StaticBody2D.new()
+	dinding_gate.name = "DindingGateUji"
+	dinding_gate.collision_layer = 3
+	var cs_gate := CollisionShape2D.new()
+	var rect_gate := RectangleShape2D.new()
+	rect_gate.size = Vector2(80.0, 20.0)
+	cs_gate.shape = rect_gate
+	dinding_gate.add_child(cs_gate)
+	add_child(dinding_gate)
+	dinding_gate.global_position = pemain.global_position + Vector2(-60.0, -40.0)
+	var dinding_aqua := StaticBody2D.new()
+	dinding_aqua.name = "DindingAquaUji"
+	dinding_aqua.collision_layer = 2
+	var cp_aqua := CollisionPolygon2D.new()
+	cp_aqua.polygon = PackedVector2Array([
+		Vector2(-20.0, -20.0), Vector2(20.0, -20.0),
+		Vector2(20.0, 20.0), Vector2(-20.0, 20.0),
+	])
+	dinding_aqua.add_child(cp_aqua)
+	add_child(dinding_aqua)
+	dinding_aqua.global_position = pemain.global_position + Vector2(40.0, 40.0)
+	var perabot_statik := StaticBody2D.new()
+	perabot_statik.add_to_group("Furniture")
+	perabot_statik.collision_layer = 2
+	var cs_perabot := CollisionShape2D.new()
+	var rect_perabot := RectangleShape2D.new()
+	rect_perabot.size = Vector2(30.0, 30.0)
+	cs_perabot.shape = rect_perabot
+	perabot_statik.add_child(cs_perabot)
+	add_child(perabot_statik)
+	perabot_statik.global_position = pemain.global_position + Vector2(100.0, -80.0)
+	await get_tree().process_frame
+	var p13 := _peta_baru()
+	p13._pemain = pemain
+	p13.buka(null, null, null, Vector2.ZERO, pemain)
+	await get_tree().process_frame
+	p13._dilalui.clear()
+	for titik in [dinding_gate.global_position, dinding_aqua.global_position,
+			perabot_statik.global_position, Vector2(8.0, 8.0), Vector2(24.0, 8.0), Vector2(40.0, 8.0)]:
+		var sel := Vector2i(floori(titik.x / 20.0), floori(titik.y / 20.0))
+		p13._dilalui[sel] = true
+	p13._segarkan_objek()
+	await get_tree().process_frame
+	_semak(p13.struktur_statikk_siap(), "cache struktur statik siap pada pembinaan pertama")
+	var bil_seg: int = p13.bilangan_segmen_struktur_statikk()
+	_semak(bil_seg > 0, "segmen struktur statik dijana dari collision (%d)" % bil_seg)
+	_semak(p13.kira_segmen_struktur_statikk_terlihat() > 0,
+		"struktur statik dalam sel explore dilukis pada map")
+	var dekat_gate := 0
+	var dekat_aqua := 0
+	var dekat_perabot := 0
+	for s in p13.segmen_struktur_statikk():
+		var mid: Vector2 = ((s[0] as Vector2) + (s[1] as Vector2)) * 0.5
+		if mid.distance_to(dinding_gate.global_position) < 120.0:
+			dekat_gate += 1
+		if mid.distance_to(dinding_aqua.global_position) < 120.0:
+			dekat_aqua += 1
+		if mid.distance_to(perabot_statik.global_position) < 40.0:
+			dekat_perabot += 1
+	_semak(dekat_gate > 0 and dekat_aqua > 0,
+		"collision bentuk dan poligon level diambil sebagai dinding map")
+	_semak(dekat_perabot == 0, "perabot (objek) tidak diulang sebagai struktur statik")
+	# Cache tidak dibina semula: bodi statik baharu selepas cache tidak ditambah.
+	var dinding_lewat := StaticBody2D.new()
+	dinding_lewat.collision_layer = 2
+	var cs_lewat := CollisionShape2D.new()
+	var rect_lewat := RectangleShape2D.new()
+	rect_lewat.size = Vector2(20.0, 20.0)
+	cs_lewat.shape = rect_lewat
+	dinding_lewat.add_child(cs_lewat)
+	add_child(dinding_lewat)
+	dinding_lewat.global_position = pemain.global_position + Vector2(-100.0, 100.0)
+	await get_tree().process_frame
+	p13._segarkan_objek()
+	_semak(p13.bilangan_segmen_struktur_statikk() == bil_seg,
+		"cache struktur statik dibina sekali sahaja (tidak berat)")
+	_semak(p13.bilangan_struktur_map() >= 3,
+		"wall/door BuildGrid masih dilukis bersama struktur statik")
+	p13._kanvas.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	p13.tutup()
+	p13.free()
+	dinding_gate.queue_free()
+	dinding_aqua.queue_free()
+	perabot_statik.queue_free()
+	dinding_lewat.queue_free()
 	kapal.queue_free()
 	mob.queue_free()
 	pemain.queue_free()

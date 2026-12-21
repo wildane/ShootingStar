@@ -52,6 +52,8 @@ const RADIUS_TEKAN_PENANDA: float = 16.0
 const JARAK_SERET_MIN: float = 6.0
 const SAIZ_TILE_BINA: float = 16.0
 const SAIZ_JUBIN_DINDING: float = 64.0
+## Panjang sub-segmen struktur statik (level wall/TheAquaHusk) dalam world px.
+const SEGMEN_STRUKTUR_LANGKAH: float = 16.0
 const TEKSTUR_DINDING: Texture2D = preload("res://scene/level_3/build_system/tile_wall_atlas.png")
 const TEKSTUR_PINTU: Texture2D = preload("res://scene/level_3/build_system/tile_door.png")
 ## Dua nama tempat sahaja pada map.
@@ -82,6 +84,9 @@ var _cache_outline: Dictionary = {}
 var _cache_jubin: Dictionary = {}
 var _senarai_objek: Array = []
 var _senarai_struktur: Array = []
+## Cache segmen struktur statik (StaticBody2D/CollisionShape2D/Polygon2D).
+var _segmen_struktur_statikk: Array = []
+var _struktur_statikk_siap: bool = false
 var _masa_objek: float = 0.0
 var _masa_lukis: float = 0.0
 var _pos_lukis: Vector2 = Vector2.INF
@@ -1081,6 +1086,8 @@ func kira_sisi_sempadan_explore() -> int:
 
 ## Segarkan jubin wall/door yang dibina dalam BuildGrid (client-side).
 func _segarkan_struktur() -> void:
+	if not _struktur_statikk_siap:
+		_bina_cache_struktur_statikk()
 	_senarai_struktur.clear()
 	if not is_inside_tree():
 		return
@@ -1099,6 +1106,161 @@ func _segarkan_struktur() -> void:
 		if jenis != 1 and jenis != 2:
 			continue
 		_senarai_struktur.append({"sel": g, "jenis": jenis})
+
+
+## Badan statik yang dianggap struktur level (bukan BuildGrid/perabot/objek).
+func _badan_struktur_statikk(badan: StaticBody2D) -> bool:
+	if (badan.collision_layer & 2) == 0:
+		return false
+	if badan.is_in_group("Player") or badan.is_in_group("BuildGrid"):
+		return false
+	for g in GRUP_OBJEK:
+		if badan.is_in_group(g):
+			return false
+	var p := badan.get_parent()
+	while p != null:
+		if p.is_in_group("BuildGrid") or p.is_in_group("Player"):
+			return false
+		for g in GRUP_OBJEK:
+			if p.is_in_group(g):
+				return false
+		p = p.get_parent()
+	return true
+
+
+func _tambah_segmen_world(a: Vector2, b: Vector2) -> void:
+	var panjang := a.distance_to(b)
+	if panjang < 0.05:
+		return
+	var bil := maxi(1, int(ceil(panjang / SEGMEN_STRUKTUR_LANGKAH)))
+	var sebelum := a
+	for i in range(1, bil + 1):
+		var kini := a.lerp(b, float(i) / float(bil))
+		_segmen_struktur_statikk.append(PackedVector2Array([sebelum, kini]))
+		sebelum = kini
+
+
+func _tambah_poligon_ke_segmen(titik: PackedVector2Array, xf: Transform2D, tutup: bool) -> void:
+	var n := titik.size()
+	if n < 2:
+		return
+	var jumlah := n if tutup else n - 1
+	for i in range(jumlah):
+		var a: Vector2 = xf * titik[i]
+		var b: Vector2 = xf * titik[(i + 1) % n]
+		_tambah_segmen_world(a, b)
+
+
+func _tambah_bentuk_ke_segmen(shape: Shape2D, xf: Transform2D) -> void:
+	if shape == null:
+		return
+	if shape is RectangleShape2D:
+		var half := (shape as RectangleShape2D).size * 0.5
+		var pts := PackedVector2Array([
+			Vector2(-half.x, -half.y), Vector2(half.x, -half.y),
+			Vector2(half.x, half.y), Vector2(-half.x, half.y),
+		])
+		_tambah_poligon_ke_segmen(pts, xf, true)
+	elif shape is ConvexPolygonShape2D:
+		_tambah_poligon_ke_segmen((shape as ConvexPolygonShape2D).points, xf, true)
+	elif shape is ConcavePolygonShape2D:
+		var segs: PackedVector2Array = (shape as ConcavePolygonShape2D).segments
+		var i := 0
+		while i + 1 < segs.size():
+			_tambah_segmen_world(xf * segs[i], xf * segs[i + 1])
+			i += 2
+	elif shape is SegmentShape2D:
+		var sg := shape as SegmentShape2D
+		_tambah_segmen_world(xf * sg.a, xf * sg.b)
+	elif shape is CircleShape2D:
+		var r := (shape as CircleShape2D).radius
+		var pts := PackedVector2Array()
+		for i in 16:
+			pts.append(Vector2.from_angle(TAU * float(i) / 16.0) * r)
+		_tambah_poligon_ke_segmen(pts, xf, true)
+	elif shape is CapsuleShape2D:
+		var cap := shape as CapsuleShape2D
+		var r := cap.radius
+		var hh := maxf(cap.height * 0.5 - r, 0.0)
+		var pts := PackedVector2Array()
+		for i in range(7):
+			var a := PI + PI * float(i) / 6.0
+			pts.append(Vector2(cos(a) * r, -hh + sin(a) * r))
+		for i in range(7):
+			var a := PI * float(i) / 6.0
+			pts.append(Vector2(cos(a) * r, hh + sin(a) * r))
+		_tambah_poligon_ke_segmen(pts, xf, true)
+
+
+## Bina cache segmen struktur statik sekali sahaja (level wall, The Gate,
+## The Aqua Husk, StaticBody2D + CollisionPolygon2D/CollisionShape2D).
+func _bina_cache_struktur_statikk() -> void:
+	_segmen_struktur_statikk.clear()
+	if not is_inside_tree():
+		_struktur_statikk_siap = false
+		return
+	_struktur_statikk_siap = true
+	var semua := get_tree().root.find_children("*", "StaticBody2D", true, false)
+	for n in semua:
+		var badan := n as StaticBody2D
+		if badan == null or not is_instance_valid(badan):
+			continue
+		if not _badan_struktur_statikk(badan):
+			continue
+		for anak in badan.get_children():
+			if anak is CollisionPolygon2D:
+				var cp := anak as CollisionPolygon2D
+				if cp.disabled or cp.polygon.size() < 2:
+					continue
+				_tambah_poligon_ke_segmen(cp.polygon, cp.global_transform, true)
+			elif anak is CollisionShape2D:
+				var cs := anak as CollisionShape2D
+				if cs.disabled or cs.shape == null:
+					continue
+				_tambah_bentuk_ke_segmen(cs.shape, cs.global_transform)
+
+
+func struktur_statikk_siap() -> bool:
+	return _struktur_statikk_siap
+
+
+func bilangan_segmen_struktur_statikk() -> int:
+	return _segmen_struktur_statikk.size()
+
+
+func segmen_struktur_statikk() -> Array:
+	return _segmen_struktur_statikk.duplicate()
+
+
+## Bilangan segmen struktur statik yang berada dalam sel sudah diterokai.
+func kira_segmen_struktur_statikk_terlihat() -> int:
+	var n := 0
+	for s in _segmen_struktur_statikk:
+		var a: Vector2 = s[0]
+		var b: Vector2 = s[1]
+		var mid := (a + b) * 0.5
+		var sel := Vector2i(floori(mid.x / SAIZ_SEL), floori(mid.y / SAIZ_SEL))
+		if _dilalui.has(sel):
+			n += 1
+	return n
+
+
+func _lukis_struktur_statikk(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
+	if _segmen_struktur_statikk.is_empty():
+		return
+	for s in _segmen_struktur_statikk:
+		var a: Vector2 = s[0]
+		var b: Vector2 = s[1]
+		var mid := (a + b) * 0.5
+		var sel := Vector2i(floori(mid.x / SAIZ_SEL), floori(mid.y / SAIZ_SEL))
+		if not _dilalui.has(sel):
+			continue
+		var sa := tengah + (a - pusat) * skala
+		var sb := tengah + (b - pusat) * skala
+		if (sa.x < 0.0 and sb.x < 0.0) or (sa.x > w and sb.x > w) \
+				or (sa.y < 0.0 and sb.y < 0.0) or (sa.y > h and sb.y > h):
+			continue
+		_kanvas.draw_line(sa, sb, WARNA_DINDING, 1.15, true)
 
 
 func _tekstur_anak_animasi(spr: AnimatedSprite2D) -> Texture2D:
@@ -1487,8 +1649,10 @@ func _lukis_radar() -> void:
 				_kanvas.draw_line(Vector2(kanan, bawah), Vector2(kiri, bawah), WARNA_BORDER_EXPLORE, tebal_border, true)
 			if not _dilalui.has(Vector2i(cx - 1, cy)):
 				_kanvas.draw_line(Vector2(kiri, bawah), Vector2(kiri, atas), WARNA_BORDER_EXPLORE, tebal_border, true)
-	# Part D: outline wall/door dari BuildGrid, kemudian outline objek.
+	# Part D: outline wall/door dari BuildGrid dan struktur statik level,
+	# kemudian outline objek.
 	_lukis_struktur(pusat, tengah, skala, w, h)
+	_lukis_struktur_statikk(pusat, tengah, skala, w, h)
 	_lukis_objek(pusat, tengah, skala, w, h)
 	_lukis_label_tempat(pusat, tengah, skala, w, h)
 	var pos_pemain: Vector2 = _pemain.global_position
