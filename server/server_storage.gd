@@ -387,6 +387,13 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			return
 	var aksi := str(data.get("aksi", ""))
+	if aksi == "sort":
+		var disusun: Array = _storage_bersih_simpanan(state.get("simpanan", []))
+		preload("res://scene/Inventory/InventoriSusun.gd").gabung_dan_urut(disusun)
+		state["simpanan"] = disusun
+		_simpan_storage()
+		_hantar_storage_state(pos)
+		return
 	var id_item := str(data.get("id", ""))
 	var jumlah_raw := int(data.get("jumlah", 1))
 	if id_item == "" or id_item == "<null>" or jumlah_raw == 0 or jumlah_raw < -1:

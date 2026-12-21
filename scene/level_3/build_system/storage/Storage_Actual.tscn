@@ -51,17 +51,43 @@ layout_mode = 2
 alignment = 1
 theme_override_constants/separation = 3
 
-[node name="Carian" type="LineEdit" parent="CanvasLayer/MenuUI/VBoxContainer"]
+[node name="BarisCarian" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Carian" type="LineEdit" parent="CanvasLayer/MenuUI/VBoxContainer/BarisCarian"]
 custom_minimum_size = Vector2(0, 22)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 10
 placeholder_text = " Search..."
 clear_button_enabled = true
 
-[node name="LabelSimpanan" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
+[node name="ButangSort" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/BarisCarian"]
+custom_minimum_size = Vector2(42, 22)
 layout_mode = 2
+theme_override_font_sizes/font_size = 9
+text = "Sort"
+
+[node name="BarisTajuk" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="LabelSimpanan" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/BarisTajuk"]
+layout_mode = 2
+size_flags_horizontal = 3
 text = "STORAGE"
 horizontal_alignment = 1
+
+[node name="LabelBeratPemain" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/BarisTajuk"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 8
+text = "Player 0/100"
+
+[node name="LabelBeratKapal" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/BarisTajuk"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 8
+text = "Ship 0/500"
 
 [node name="ScrollSimpanan" type="ScrollContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2

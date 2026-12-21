@@ -131,6 +131,18 @@ func _tick_tamat_makanan(sekarang: float = -1.0) -> int:
 				_hantar_inventori(int(id_klien))
 	return jumlah_basi
 
+## Klien minta susun inventori (jenis dahulu, nama A-Z, stack sama digabung).
+func _inventori_sort(id: int, _data: Dictionary = {}) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var senarai: Array = _konteks_inventori_email(email)
+	preload("res://scene/Inventory/InventoriSusun.gd").gabung_dan_urut(senarai)
+	_inventori_klien[email] = senarai
+	_inventori_kotor = true
+	_simpan_inventori()
+	_hantar_inventori(id)
+
 func _inventori_pindah(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":

@@ -350,6 +350,35 @@ func _tick_beg(delta: float) -> void:
 
 ## Bug 002-1: pemain menutup inventori beg. Server authoritatif: beg yang
 ## kosong terus dibuang; beg berisi kekal sehingga timer 600 s tamat.
+## Klien minta susun isi beg berdekatan (jenis dahulu, nama A-Z, stack sama
+## digabung). Server simpan susunan dan siarkan semula kepada klien.
+func _beg_sort(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var id_beg := str(int(data.get("beg", data.get("id_beg", 0))))
+	if not _beg.has(id_beg):
+		_hantar_beg_kepada(id)
+		return
+	if bool(_klien[id].get("dalam_kapal", false)):
+		_hantar_beg_kepada(id)
+		return
+	var beg: Dictionary = _beg[id_beg]
+	var pos_beg := Vector2(float(beg.get("x", 0.0)), float(beg.get("y", 0.0)))
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(pos_beg) > JARAK_BEG:
+		_hantar_beg_kepada(id)
+		return
+	var senarai = beg.get("simpanan", [])
+	if typeof(senarai) != TYPE_ARRAY:
+		return
+	preload("res://scene/Inventory/InventoriSusun.gd").gabung_dan_urut(senarai)
+	beg["simpanan"] = senarai
+	_beg[id_beg] = beg
+	_beg_kotor = true
+	_simpan_beg()
+	_hantar_beg()
+
 func _beg_tutup(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "" or not _klien.has(id):
