@@ -376,6 +376,7 @@ static func normalisasi_senarai(mentah) -> Array[Dictionary]:
 	var hasil: Array[Dictionary] = []
 	if typeof(mentah) != TYPE_ARRAY:
 		return hasil
+	var SPR = load("res://scene/astro/StatusPemain.gd")
 	for e in mentah:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
@@ -396,6 +397,7 @@ static func normalisasi_senarai(mentah) -> Array[Dictionary]:
 		for g in hasil:
 			if str(g.get("id", "")) == id:
 				g["kuantiti"] = int(g.get("kuantiti", 0)) + banyak
+				SPR.tambah_tamat(g, banyak, e.get("masa_tamat", []))
 				if str(g.get("ikon_path", "")).is_empty() and not ikon_path.is_empty():
 					g["ikon_path"] = ikon_path
 				if str(g.get("scene_path", "")).is_empty() and not scene_path.is_empty():
@@ -403,27 +405,33 @@ static func normalisasi_senarai(mentah) -> Array[Dictionary]:
 				jumpa = true
 				break
 		if not jumpa:
-			hasil.append({
+			var baru := {
 				"id": id,
 				"nama": str(e.get("nama", "Item")),
 				"ikon": ikon,
 				"ikon_path": ikon_path,
 				"scene_path": scene_path,
 				"kuantiti": banyak,
-			})
+			}
+			if SPR.adalah_makanan_bertimer(id):
+				SPR.tambah_tamat(baru, banyak, e.get("masa_tamat", []))
+			hasil.append(baru)
 	return hasil
 
 ## Senarai JSON-safe untuk fail simpanan/server.
 static func senarai_untuk_data(senarai: Array) -> Array:
 	var hasil: Array = []
 	for e in normalisasi_senarai(senarai):
-		hasil.append({
+		var entri := {
 			"id": str(e.get("id", "")),
 			"nama": str(e.get("nama", "Item")),
 			"ikon_path": str(e.get("ikon_path", "")),
 			"scene_path": str(e.get("scene_path", "")),
 			"kuantiti": int(e.get("kuantiti", 0)),
-		})
+		}
+		if e.has("masa_tamat"):
+			entri["masa_tamat"] = e.get("masa_tamat")
+		hasil.append(entri)
 	return hasil
 
 func bilangan_simpanan(id_barang: String) -> int:
@@ -463,6 +471,8 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 		}
 		simpanan.append(entri)
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + banyak
+	var SPR = load("res://scene/astro/StatusPemain.gd")
+	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []))
 	simpanan_dikemaskini.emit()
 	_segarkan_panel_jika_buka()
 	return banyak
@@ -478,6 +488,8 @@ func tolak_simpanan(id_barang: String, banyak: int) -> int:
 	if ambil <= 0:
 		return 0
 	entri["kuantiti"] = ada - ambil
+	var SPR2 = load("res://scene/astro/StatusPemain.gd")
+	SPR2.potong_tamat(entri, ambil)
 	if int(entri.get("kuantiti", 0)) <= 0:
 		simpanan.erase(entri)
 	simpanan_dikemaskini.emit()

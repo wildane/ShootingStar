@@ -401,6 +401,7 @@ func _process(delta: float) -> void:
 		_simpan_lokasi()
 	_tick_vital(delta)
 	_kemas_kini_proksi_pemain()
+	_tick_tamat_makanan()
 	_masa_simpan_vital += delta
 	if _vital_kotor and _masa_simpan_vital >= SELANG_SIMPAN_VITAL:
 		_masa_simpan_vital = 0.0
@@ -921,6 +922,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 	var pos_beg: Vector2 = pos_pemain
 	var salinan: Dictionary = {}
 	var ambil := 0
+	var masa_pindah: Array = []
 	if sumber == "kapal":
 		var kid := int(data.get("kapal", data.get("kapal_id", 0)))
 		if not _kapal.has(kid):
@@ -940,6 +942,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		if ambil <= 0:
 			_hantar_kapal_kepada(id)
 			return
+		masa_pindah = StatusPemainRef.salin_tamat(entri, ambil)
 		salinan = {
 			"id": id_item, "nama": str(entri.get("nama", "Item")),
 			"ikon_path": str(entri.get("ikon_path", "")),
@@ -973,6 +976,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		if ambil <= 0:
 			_hantar_storage_state(pos_st)
 			return
+		masa_pindah = StatusPemainRef.salin_tamat(entri2, ambil)
 		salinan = {
 			"id": id_item, "nama": str(entri2.get("nama", "Item")),
 			"ikon_path": str(entri2.get("ikon_path", "")),
@@ -982,6 +986,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			simpanan.remove_at(indeks)
 		else:
 			entri2["kuantiti"] = ada_s - ambil
+			StatusPemainRef.potong_tamat(entri2, ambil)
 		state["simpanan"] = simpanan
 		_simpan_storage()
 		_hantar_storage_state(pos_st)
@@ -1004,6 +1009,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		if ambil <= 0:
 			_hantar_inventori(id)
 			return
+		masa_pindah = StatusPemainRef.salin_tamat(sumber_p, ambil)
 		salinan = {
 			"id": id_item, "nama": str(sumber_p.get("nama", "Item")),
 			"ikon_path": str(sumber_p.get("ikon_path", "")),
@@ -1013,6 +1019,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			senarai.remove_at(indeks2)
 		else:
 			sumber_p["kuantiti"] = ada_p - ambil
+			StatusPemainRef.potong_tamat(sumber_p, ambil)
 		_inventori_klien[email] = senarai
 		_inventori_kotor = true
 		_simpan_inventori()
@@ -1022,6 +1029,8 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 	else:
 		return
 	salinan["kuantiti"] = ambil
+	if not masa_pindah.is_empty():
+		salinan["masa_tamat"] = masa_pindah
 	_beg_spawn_gabung(pos_beg, [salinan])
 
 func _exit_tree() -> void:

@@ -22,10 +22,18 @@ const KADAR_PULIH_THIRSTY: float = 3.0
 ## Auto makan/minum bila bar jatuh ke ambang ini atau bawah.
 const AMBANG_AUTO: float = 30.0
 ## Item yang boleh dimakan/diminum melalui butang Use. Id sama untuk SP & MP.
+## "timer" = makanan rosak selepas MASA_TAMAT_MAKANAN (Bottle of Water tiada).
 const ITEM_MAKANAN: Dictionary = {
-	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0},
-	"item_0010": {"nama": "Bottle of Water", "hunger": 0.0, "thirsty": 45.0},
+	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0, "timer": true},
+	"item_0010": {"nama": "Bottle of Water", "hunger": 0.0, "thirsty": 45.0, "timer": false},
+	"item_0035": {"nama": "Fish Soup", "hunger": 70.0, "thirsty": 15.0, "timer": true},
 }
+## Makanan bertimer rosak selepas 10 minit dan bertukar jadi Spoiled Food.
+const MASA_TAMAT_MAKANAN: float = 600.0
+const ID_MAKANAN_BASI: String = "item_0036"
+const NAMA_MAKANAN_BASI: String = "Spoiled Food"
+const IKON_MAKANAN_BASI: String = "res://scene/Item/0036SpoiledFood/Image_spoiled_food.png"
+const SCENE_MAKANAN_BASI: String = "res://scene/Item/0036SpoiledFood/0036SpoiledFood.tscn"
 
 @export var max_hunger: float = 100.0
 @export var max_thirsty: float = 100.0
@@ -46,23 +54,207 @@ static func kesan_makanan(id_item: String) -> Dictionary:
 static func boleh_dimakan(id_item: String) -> bool:
 	return ITEM_MAKANAN.has(id_item)
 
+static func adalah_makanan_bertimer(id_item: String) -> bool:
+	return bool(ITEM_MAKANAN.get(id_item, {}).get("timer", false))
+
+## Pilih satu item terbaik untuk satu kesan (hunger atau thirsty): nilai
+## pemulihan paling besar; seri dipilih ikut susunan inventori (indeks kecil
+## dahulu). `kedudukan_item.call(id)` pulangkan indeks inventori atau -1.
+static func _pilih_terbaik(kunci_kesan: String, kedudukan_item: Callable) -> String:
+	var terbaik := ""
+	var nilai_terbaik := 0.0
+	var indeks_terbaik := 2147483647
+	for id in ITEM_MAKANAN:
+		var nilai: float = float(ITEM_MAKANAN[id].get(kunci_kesan, 0.0))
+		if nilai <= 0.0:
+			continue
+		var indeks: int = int(kedudukan_item.call(str(id)))
+		if indeks < 0:
+			continue
+		if nilai > nilai_terbaik + 0.0001 \
+				or (absf(nilai - nilai_terbaik) <= 0.0001 and indeks < indeks_terbaik):
+			terbaik = str(id)
+			nilai_terbaik = nilai
+			indeks_terbaik = indeks
+	return terbaik
+
 ## Pilih item auto untuk hunger/thirsty yang sudah <= AMBANG_AUTO dan belum
 ## ada pemulihan tergilir. Logik sama untuk SP dan server MP.
+## Makanan: pulih Hunger tertinggi. Minuman: pulih Thirsty tertinggi.
+## Seri: ikut susunan inventori 1 hingga akhir melalui `kedudukan_item`.
 static func pilihan_auto(hunger_semasa: float, thirsty_semasa: float,
 		pulih_hunger_semasa: float, pulih_thirsty_semasa: float,
-		ada_item: Callable) -> Array:
+		kedudukan_item: Callable) -> Array:
 	var hasil: Array = []
 	if pulih_hunger_semasa <= 0.0001 and hunger_semasa <= AMBANG_AUTO:
-		for id in ITEM_MAKANAN:
-			if float(ITEM_MAKANAN[id].get("hunger", 0.0)) > 0.0 and bool(ada_item.call(id)):
-				hasil.append(str(id))
-				break
+		var id_h: String = _pilih_terbaik("hunger", kedudukan_item)
+		if id_h != "":
+			hasil.append(id_h)
 	if pulih_thirsty_semasa <= 0.0001 and thirsty_semasa <= AMBANG_AUTO:
-		for id in ITEM_MAKANAN:
-			if float(ITEM_MAKANAN[id].get("thirsty", 0.0)) > 0.0 and bool(ada_item.call(id)):
-				hasil.append(str(id))
-				break
+		var id_t: String = _pilih_terbaik("thirsty", kedudukan_item)
+		if id_t != "":
+			hasil.append(id_t)
 	return hasil
+
+## --- Timer makanan (kongsi SP & server MP) ---
+## Setiap unit makanan bertimer simpan cap masa tamat (Unix saat) dalam
+## `masa_tamat` (Array, disusun menaik). Pindah item bawa array ini supaya
+## timer tidak reset; cantum stack kekalkan cap lama dan tambah cap unit baharu.
+static func _array_tamat(mentah) -> Array:
+	var arr: Array = []
+	if typeof(mentah) == TYPE_ARRAY:
+		for v in mentah:
+			if typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT:
+				arr.append(float(v))
+	elif typeof(mentah) == TYPE_FLOAT or typeof(mentah) == TYPE_INT:
+		arr.append(float(mentah))
+	arr.sort()
+	return arr
+
+## Salinan cap masa untuk sejumlah unit yang akan dipindah/dibuang (tanpa ubah
+## entri). Kosong untuk item bukan makanan bertimer.
+static func salin_tamat(data: Dictionary, jumlah: int) -> Array:
+	if not adalah_makanan_bertimer(str(data.get("id", ""))) or jumlah <= 0:
+		return []
+	var qty := maxi(int(data.get("kuantiti", 0)), 0)
+	var arr: Array = _array_tamat(data.get("masa_tamat", []))
+	var sekarang: float = Time.get_unix_time_from_system()
+	while arr.size() < qty:
+		arr.append(sekarang + MASA_TAMAT_MAKANAN)
+	arr.sort()
+	while arr.size() > qty:
+		arr.pop_back()
+	return arr.slice(0, mini(jumlah, arr.size()))
+
+## Pastikan entri timer ada satu cap per unit (data lama diisi masa baru).
+static func siapkan_tamat(data: Dictionary, sekarang: float = -1.0) -> Array:
+	if not adalah_makanan_bertimer(str(data.get("id", ""))):
+		return []
+	var qty := maxi(int(data.get("kuantiti", 0)), 0)
+	var arr: Array = _array_tamat(data.get("masa_tamat", []))
+	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	while arr.size() < qty:
+		arr.append(t + MASA_TAMAT_MAKANAN)
+	arr.sort()
+	while arr.size() > qty:
+		arr.pop_back()
+	data["masa_tamat"] = arr
+	return arr
+
+## Tambah cap masa untuk `jumlah` unit baharu. `data["kuantiti"]` mesti sudah
+## mengandungi jumlah baharu. `sumber_masa` = cap unit yang dipindah (jika ada).
+static func tambah_tamat(data: Dictionary, jumlah: int,
+		sumber_masa = [], sekarang: float = -1.0) -> void:
+	if not adalah_makanan_bertimer(str(data.get("id", ""))) or jumlah <= 0:
+		return
+	var total := maxi(int(data.get("kuantiti", 0)), 0)
+	var lama: int = maxi(total - jumlah, 0)
+	var arr: Array = _array_tamat(data.get("masa_tamat", []))
+	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	while arr.size() < lama:
+		arr.append(t + MASA_TAMAT_MAKANAN)
+	arr.sort()
+	while arr.size() > lama:
+		arr.pop_back()
+	var sumber: Array = _array_tamat(sumber_masa)
+	for i in jumlah:
+		if i < sumber.size():
+			arr.append(float(sumber[i]))
+		else:
+			arr.append(t + MASA_TAMAT_MAKANAN)
+	arr.sort()
+	data["masa_tamat"] = arr
+
+## Buang cap masa paling awal untuk `jumlah` unit yang dikeluarkan.
+## `data["kuantiti"]` mesti sudah ditolak. Pulang cap yang dikeluarkan.
+static func potong_tamat(data: Dictionary, jumlah: int, sekarang: float = -1.0) -> Array:
+	var keluar: Array = []
+	if not adalah_makanan_bertimer(str(data.get("id", ""))) or jumlah <= 0:
+		return keluar
+	var baki := maxi(int(data.get("kuantiti", 0)), 0)
+	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	var arr: Array = _array_tamat(data.get("masa_tamat", []))
+	var asal: int = baki + jumlah
+	while arr.size() < asal:
+		arr.append(t + MASA_TAMAT_MAKANAN)
+	arr.sort()
+	for _i in jumlah:
+		if not arr.is_empty():
+			keluar.append(float(arr.pop_front()))
+	while arr.size() > baki:
+		arr.pop_back()
+	if baki <= 0:
+		data.erase("masa_tamat")
+	else:
+		data["masa_tamat"] = arr
+	return keluar
+
+## Proses tamat tempoh untuk satu senarai entri (SP InventoryManager atau
+## senarai server). Buang unit tamat dan pulangkan jumlah yang jadi Spoiled
+## Food; pemanggil menambah item Spoiled Food ke inventori pemain.
+static func proses_tamat_senarai(senarai: Array, sekarang: float = -1.0) -> int:
+	var jumlah_basi: int = 0
+	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	var i: int = 0
+	while i < senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY:
+			i += 1
+			continue
+		var id_item := str(e.get("id", ""))
+		var qty := maxi(int(e.get("kuantiti", 0)), 0)
+		if qty <= 0:
+			senarai.remove_at(i)
+			continue
+		if not adalah_makanan_bertimer(id_item):
+			i += 1
+			continue
+		var arr: Array = _array_tamat(e.get("masa_tamat", []))
+		while arr.size() < qty:
+			arr.append(t + MASA_TAMAT_MAKANAN)
+		arr.sort()
+		while arr.size() > qty:
+			arr.pop_back()
+		var rosak: int = 0
+		while not arr.is_empty() and float(arr[0]) <= t:
+			arr.pop_front()
+			rosak += 1
+		if rosak > 0:
+			qty -= rosak
+			jumlah_basi += rosak
+			if qty <= 0:
+				senarai.remove_at(i)
+				continue
+			e["kuantiti"] = qty
+			while arr.size() > qty:
+				arr.pop_back()
+		if qty <= 0:
+			senarai.remove_at(i)
+			continue
+		if arr.is_empty():
+			e.erase("masa_tamat")
+		else:
+			e["masa_tamat"] = arr
+		i += 1
+	return jumlah_basi
+
+## Baki masa untuk unit paling awal (saat), -1 jika item tiada timer.
+static func baki_masa_saat(data: Dictionary, sekarang: float = -1.0) -> float:
+	if not adalah_makanan_bertimer(str(data.get("id", ""))):
+		return -1.0
+	var arr: Array = _array_tamat(data.get("masa_tamat", []))
+	if arr.is_empty():
+		return -1.0
+	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	return maxf(float(arr[0]) - t, 0.0)
+
+## Teks baki masa untuk Item Info (contoh "09:59"). Kosong jika tiada timer.
+static func teks_baki_masa(data: Dictionary) -> String:
+	var baki: float = baki_masa_saat(data)
+	if baki < 0.0:
+		return ""
+	var saat: int = int(ceil(baki))
+	return "%02d:%02d" % [int(saat / 60), saat % 60]
 
 ## Kesan satu item pada giliran pemulihan (SP dan server MP).
 static func tambah_pemulihan_status(pulih_hunger_semasa: float,
@@ -198,9 +390,20 @@ func _auto_makan_minum() -> void:
 	if inv == null or not inv.has_method("bilangan_item"):
 		return
 	var pilihan: Array = pilihan_auto(hunger, thirsty, _pulih_hunger, _pulih_thirsty,
-		func(id_item): return int(inv.call("bilangan_item", str(id_item))) > 0)
+		func(id_item): return _indeks_item_inventori(inv, str(id_item)))
 	for id_item in pilihan:
 		guna_item(str(id_item))
+
+func _indeks_item_inventori(inv: Node, id_item: String) -> int:
+	var senarai = inv.get("senarai_barang")
+	if typeof(senarai) != TYPE_ARRAY:
+		return -1
+	for i in (senarai as Array).size():
+		var e = senarai[i]
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item \
+				and int(e.get("kuantiti", 0)) > 0:
+			return i
+	return -1
 
 ## SP: guna satu item makanan/minuman dari inventori tempatan.
 func guna_item(id_item: String) -> bool:

@@ -140,6 +140,7 @@ var _dalam_pindah: bool = false
 ## bingkai semasa terbuka supaya barang yang masuk semasa melombong (atau dari
 ## sumber lain) terus muncul tanpa perlu tutup dan buka semula.
 var _tanda_data: Array = []
+var _teks_butiran_semasa: String = ""
 
 ## Sediakan panel untuk satu kapal. UI dibina sekali sahaja.
 func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
@@ -929,6 +930,7 @@ func _tanda_semasa() -> Array:
 func _process(_delta: float) -> void:
 	if not visible or _dalam_pindah:
 		return
+	_kemas_kini_timer_keterangan()
 	if _seret_aktif or _slot_ditekan != null:
 		return
 	if _tanda_semasa() != _tanda_data:
@@ -1329,6 +1331,31 @@ func _selesai_seret() -> void:
 # ==========================================================
 # KETERANGAN BARANG
 # ==========================================================
+func _teks_butiran(data: Dictionary) -> String:
+	var teks := ""
+	if mod_sumber == "beg":
+		teks = "%d units - double-tap to take 1" % int(data.get("kuantiti", 0))
+	else:
+		teks = "%d units" % int(data.get("kuantiti", 0))
+	if StatusPemainRef.adalah_makanan_bertimer(str(data.get("id", ""))):
+		var baki: String = StatusPemainRef.teks_baki_masa(data)
+		if baki != "":
+			teks += " - Expires in %s" % baki
+	return teks
+
+func _kemas_kini_timer_keterangan() -> void:
+	if _id_keterangan.is_empty() or not is_instance_valid(label_butiran):
+		return
+	var data = _cari_data_keterangan(_dari_kapal_keterangan)
+	if data == null:
+		data = _cari_data_keterangan(not _dari_kapal_keterangan)
+	if data == null:
+		return
+	var teks := _teks_butiran(data)
+	if teks != _teks_butiran_semasa:
+		label_butiran.text = teks
+		_teks_butiran_semasa = teks
+
 func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 	_id_keterangan = str(data.get("id", ""))
 	_dari_kapal_keterangan = dari_kapal
@@ -1337,11 +1364,9 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
 	if is_instance_valid(label_nama):
 		label_nama.text = str(data.get("nama", "Item"))
+	_teks_butiran_semasa = _teks_butiran(data)
 	if is_instance_valid(label_butiran):
-		if mod_sumber == "beg":
-			label_butiran.text = "%d units - double-tap to take 1" % int(data.get("kuantiti", 0))
-		else:
-			label_butiran.text = "%d units" % int(data.get("kuantiti", 0))
+		label_butiran.text = _teks_butiran_semasa
 	_tandakan_slot_terpilih(data, dari_kapal)
 	_kemas_kini_butang_drop()
 
@@ -1398,6 +1423,7 @@ func _cari_data_keterangan(dari_kapal: bool):
 
 func _kosongkan_keterangan() -> void:
 	_id_keterangan = ""
+	_teks_butiran_semasa = ""
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = null
 	if is_instance_valid(label_nama):
@@ -1447,6 +1473,7 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 
 	_dalam_pindah = true
 	if dari_kapal:
+		var masa_pindah: Array = StatusPemainRef.salin_tamat(data, 1)
 		if not kapal_ok or int(kapal.call("tolak_simpanan", id, 1)) <= 0:
 			_dalam_pindah = false
 			return
@@ -1455,12 +1482,14 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 			"nama": str(data.get("nama", "Item")),
 			"ikon": data.get("ikon"),
 			"scene_path": str(data.get("scene_path", "")),
+			"masa_tamat": masa_pindah,
 		}, true)
 		inv.kemas_kini_selepas_batch()
 	else:
 		if not kapal_ok or not bool(kapal.call("boleh_simpan", id)):
 			_dalam_pindah = false
 			return
+		var masa_pindah2: Array = inv.masa_tamat_untuk(id, 1) if inv.has_method("masa_tamat_untuk") else []
 		if not inv.tolak_item(id, 1):
 			_dalam_pindah = false
 			return
@@ -1469,6 +1498,7 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 			"nama": str(data.get("nama", "Item")),
 			"ikon": data.get("ikon"),
 			"scene_path": str(data.get("scene_path", "")),
+			"masa_tamat": masa_pindah2,
 		}, 1)
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
@@ -1502,6 +1532,7 @@ func _simpan(data: Dictionary) -> void:
 	if sumber.is_empty():
 		return
 
+	var masa_simpan: Array = inv.masa_tamat_untuk(id, ada) if inv.has_method("masa_tamat_untuk") else []
 	_dalam_pindah = true
 	if not inv.tolak_item(id, ada):
 		_dalam_pindah = false
@@ -1511,6 +1542,7 @@ func _simpan(data: Dictionary) -> void:
 		"nama": str(sumber.get("nama", "Item")),
 		"ikon": sumber.get("ikon"),
 		"scene_path": str(sumber.get("scene_path", "")),
+		"masa_tamat": masa_simpan,
 	}, ada)
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
@@ -1527,16 +1559,21 @@ func _ambil(data: Dictionary) -> void:
 		if banyak_mp > 0:
 			_hantar_pindah_mp(id, banyak_mp, "ke_beg")
 		return
+	var masa_ambil: Array = StatusPemainRef.salin_tamat(data, int(data.get("kuantiti", 0)))
 	var banyak: int = int(kapal.call("tolak_simpanan", id, 999999))
 	if banyak <= 0:
 		return
 	_dalam_pindah = true
-	for _i in banyak:
+	for i in banyak:
+		var satu_masa: Array = []
+		if i < masa_ambil.size():
+			satu_masa.append(masa_ambil[i])
 		inv.tambah_item({
 			"id": id,
 			"nama": str(data.get("nama", "Item")),
 			"ikon": data.get("ikon"),
 			"scene_path": str(data.get("scene_path", "")),
+			"masa_tamat": satu_masa,
 		}, true)
 	inv.kemas_kini_selepas_batch()
 	_dalam_pindah = false
@@ -1699,16 +1736,22 @@ func _drop_item(semua: bool) -> void:
 		if kapal == null or not is_instance_valid(kapal):
 			_dalam_pindah = false
 			return
+		var masa_drop: Array = StatusPemainRef.salin_tamat(data, jumlah)
 		var diambil: int = int(kapal.call("tolak_simpanan", id, jumlah))
 		if diambil <= 0:
 			_dalam_pindah = false
 			return
 		salinan["kuantiti"] = diambil
+		if not masa_drop.is_empty():
+			salinan["masa_tamat"] = masa_drop
 	else:
+		var masa_drop2: Array = inv.masa_tamat_untuk(id, jumlah) if inv.has_method("masa_tamat_untuk") else []
 		if not inv.tolak_item(id, jumlah):
 			_dalam_pindah = false
 			return
 		salinan["kuantiti"] = jumlah
+		if not masa_drop2.is_empty():
+			salinan["masa_tamat"] = masa_drop2
 	_dalam_pindah = false
 	var ibu_beg: Node = _ibu_beg_untuk_drop()
 	var pos_beg: Vector2 = _posisi_pemain_untuk_drop()

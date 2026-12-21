@@ -1,6 +1,5 @@
 extends "res://server/server_beg.gd"
 
-const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const PlatformSpawnRef := preload("res://scene/level_3/PlatformSpawn.gd")
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
@@ -271,7 +270,7 @@ func _vital_auto_makan_minum(id: int, email: String, v: Dictionary) -> void:
 	var pilihan: Array = StatusPemainRef.pilihan_auto(
 		float(v.get("hunger", 100.0)), float(v.get("thirsty", 100.0)),
 		float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)),
-		func(id_item): return _vital_mempunyai_item(email, str(id_item)))
+		func(id_item): return _indeks_item_vital(email, str(id_item)))
 	for id_item in pilihan:
 		if not _vital_tolak_item(email, str(id_item), 1):
 			_hantar_inventori(id)
@@ -308,6 +307,7 @@ func _vital_tolak_item(email: String, id_item: String, jumlah: int) -> bool:
 		if ada < jumlah:
 			return false
 		e["kuantiti"] = ada - jumlah
+		StatusPemainRef.potong_tamat(e, jumlah)
 		if int(e["kuantiti"]) <= 0:
 			senarai.remove_at(i)
 		_inventori_klien[email] = senarai
@@ -385,6 +385,7 @@ func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: Str
 		var e = senarai[i]
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and int(e.get("kuantiti", 0)) > 0:
 			e["kuantiti"] = int(e["kuantiti"]) - 1
+			StatusPemainRef.potong_tamat(e, 1)
 			if int(e["kuantiti"]) <= 0:
 				senarai.remove_at(i)
 			_inventori_klien[email] = senarai
@@ -415,11 +416,16 @@ func _vital_cuba_pulih(email: String, id: int, v: Dictionary) -> String:
 	return ""
 
 func _vital_mempunyai_item(email: String, id_item: String) -> bool:
+	return _indeks_item_vital(email, id_item) >= 0
+
+## Indeks item dalam susunan inventori (1 hingga akhir) untuk peraturan seri.
+func _indeks_item_vital(email: String, id_item: String) -> int:
 	var senarai: Array = _konteks_inventori_email(email)
-	for e in senarai:
+	for i in senarai.size():
+		var e = senarai[i]
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and int(e.get("kuantiti", 0)) > 0:
-			return true
-	return false
+			return i
+	return -1
 
 ## Klien minta respawn: HP penuh, mati false, dan pemain keluar dari kapal
 ## (single player: RespawnComponent ke titik respawn, di luar kapal).

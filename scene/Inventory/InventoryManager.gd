@@ -3,12 +3,63 @@
 # ==========================================================
 extends Node
 
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+
 signal inventory_dikemaskini
 
 var senarai_barang : Array = []
 
 ## false semasa pulih dari server atau batch: elak beritahu server berulang.
 var _memulihkan := false
+## Semakan timer makanan (SP sahaja; MP dikira server).
+var _masa_semak_tamat: float = 0.0
+
+func _process(delta: float) -> void:
+	if has_node("/root/NetworkManager") and NetworkManager.aktif and not NetworkManager.mod_server:
+		return
+	if senarai_barang.is_empty():
+		return
+	_masa_semak_tamat += delta
+	if _masa_semak_tamat < 0.25:
+		return
+	_masa_semak_tamat = 0.0
+	proses_tamat_makanan()
+
+## Tukar makanan yang tamat timer kepada Spoiled Food (SP).
+func proses_tamat_makanan(sekarang: float = -1.0) -> int:
+	var jumlah: int = StatusPemainRef.proses_tamat_senarai(senarai_barang, sekarang)
+	if jumlah <= 0:
+		return 0
+	_tambah_makanan_basi(jumlah)
+	return jumlah
+
+func _tambah_makanan_basi(jumlah: int) -> void:
+	if jumlah <= 0:
+		return
+	for barang in senarai_barang:
+		if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == StatusPemainRef.ID_MAKANAN_BASI:
+			barang["kuantiti"] = int(barang.get("kuantiti", 0)) + jumlah
+			inventory_dikemaskini.emit()
+			return
+	var ikon = null
+	if ResourceLoader.exists(StatusPemainRef.IKON_MAKANAN_BASI):
+		ikon = load(StatusPemainRef.IKON_MAKANAN_BASI)
+	senarai_barang.append({
+		"id": StatusPemainRef.ID_MAKANAN_BASI,
+		"nama": StatusPemainRef.NAMA_MAKANAN_BASI,
+		"ikon": ikon,
+		"ikon_path": StatusPemainRef.IKON_MAKANAN_BASI,
+		"scene_path": StatusPemainRef.SCENE_MAKANAN_BASI,
+		"kuantiti": jumlah,
+	})
+	inventory_dikemaskini.emit()
+
+## Cap masa untuk satu keping item yang sedang dipindah (salinan tanpa ubah).
+func masa_tamat_untuk(id_barang: String, jumlah: int = 1) -> Array:
+	for barang in senarai_barang:
+		if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_barang:
+			return StatusPemainRef.salin_tamat(barang, jumlah)
+	return []
 
 # Kira berapa banyak satu item ada dalam beg (0 jika tiada)
 func bilangan_item(id_barang: String) -> int:
@@ -24,6 +75,7 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 			# 🔥 DIPERBAIKI: Paksa guna int() supaya nilai dikunci sebagai nombor bulat
 			var kuantiti_semasa = int(barang.get("kuantiti", 1))
 			barang["kuantiti"] = kuantiti_semasa + 1
+			StatusPemainRef.tambah_tamat(barang, 1, data_barang.get("masa_tamat", []))
 			
 			# senyap = true: UI dan fail simpanan dikemas kini sekali sahaja di
 			# hujung (lihat kemas_kini_selepas_batch), bukan setiap item.
@@ -40,7 +92,12 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 		data_barang["kuantiti"] = int(data_barang["kuantiti"])
 	else:
 		data_barang["kuantiti"] = 1
-		
+	var jumlah_baharu: int = maxi(int(data_barang["kuantiti"]), 1)
+	if StatusPemainRef.adalah_makanan_bertimer(str(data_barang.get("id", ""))):
+		StatusPemainRef.tambah_tamat(data_barang, jumlah_baharu, data_barang.get("masa_tamat", []))
+	else:
+		data_barang.erase("masa_tamat")
+	
 	senarai_barang.append(data_barang)
 	if not senyap:
 		inventory_dikemaskini.emit()
@@ -71,6 +128,7 @@ func tolak_item(id_barang: String, kuantiti_ditolak: int) -> bool:
 			
 			if kuantiti_semasa >= kuantiti_ditolak:
 				barang["kuantiti"] = kuantiti_semasa - int(kuantiti_ditolak)
+				StatusPemainRef.potong_tamat(barang, int(kuantiti_ditolak))
 				print("InventoryManager: ", barang.get("nama"), " ditolak ", kuantiti_ditolak, ". Baki: ", barang["kuantiti"])
 				
 				# 2. JIKA BARANG HABIS (0), BUANG SLOT TERSEBUT DARI ARRAY

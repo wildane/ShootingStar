@@ -555,7 +555,7 @@ func _tanya_menu_utama() -> void:
 	_dialog_tindakan = "menu_utama"
 	_id_sasaran = ""
 	_dialog_tajuk.text = "MAIN MENU"
-	_dialog_mesej.text = "Any unsaved progress will not be saved. Continue?"
+	_dialog_mesej.text = "Are you sure?" if _multiplayer else "Any unsaved progress will not be saved. Continue?"
 	_butang_ya.text = "Yes"
 	_butang_tidak.text = "Cancel"
 	_butang_tidak.visible = true

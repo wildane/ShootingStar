@@ -38,13 +38,16 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 				var ikon = e.get("ikon", "")
 				if str(ikon) != "<null>":
 					ikon_path = str(ikon)
-			simpanan.append({
+			var entri_beg := {
 				"id": id_item,
 				"nama": str(e.get("nama", "Item")),
 				"ikon_path": ikon_path,
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": banyak,
-			})
+			}
+			if StatusPemainRef.adalah_makanan_bertimer(id_item):
+				StatusPemainRef.tambah_tamat(entri_beg, banyak, e.get("masa_tamat", []))
+			simpanan.append(entri_beg)
 	return {
 		"id": id,
 		"x": float(d.get("x", 0.0)),
@@ -177,7 +180,9 @@ func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> in
 			var ketemu := false
 			for lama in simpanan:
 				if typeof(lama) == TYPE_DICTIONARY and str(lama.get("id", "")) == str(e.get("id", "")):
-					lama["kuantiti"] = int(lama.get("kuantiti", 0)) + int(e.get("kuantiti", 1))
+					var jum_e := int(e.get("kuantiti", 1))
+					lama["kuantiti"] = int(lama.get("kuantiti", 0)) + jum_e
+					StatusPemainRef.tambah_tamat(lama, jum_e, e.get("masa_tamat", []))
 					ketemu = true
 					break
 			if not ketemu:
@@ -307,8 +312,10 @@ func _beg_ambil(id: int, data: Dictionary) -> void:
 			"nama": str(e.get("nama", "Item")),
 			"ikon_path": str(e.get("ikon_path", "")),
 			"scene_path": str(e.get("scene_path", "")),
+			"masa_tamat": StatusPemainRef.salin_tamat(e, jumlah),
 		}
 		e["kuantiti"] = ada - jumlah
+		StatusPemainRef.potong_tamat(e, jumlah)
 		if int(e["kuantiti"]) <= 0:
 			senarai.remove_at(i)
 		beg["simpanan"] = senarai

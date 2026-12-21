@@ -13,6 +13,7 @@ const BulatanCraft := preload("res://scene/level_3/build_system/smelter/bulatan_
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/Pusat/MenuUI")
 @onready var butang_tutup = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
@@ -1582,20 +1583,24 @@ func _masukkan_hasil(produk: Dictionary) -> bool:
 	if id.is_empty():
 		return false
 	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
+	var sekarang: float = Time.get_unix_time_from_system()
 	for barang in inventori_perabot:
 		if str(barang["id"]) == id:
 			barang["kuantiti"] = int(barang["kuantiti"]) + banyak
+			StatusPemainRef.tambah_tamat(barang, banyak, [], sekarang)
 			_kemas_kini_hasil()
 			return true
 	if inventori_perabot.size() >= _hasil_slot.size():
 		return false
-	inventori_perabot.append({
+	var entri := {
 		"id": id,
 		"nama": str(produk["nama"]),
 		"ikon": str(produk["ikon"]),
 		"scene_path": str(produk.get("scene_path", "")),
 		"kuantiti": banyak,
-	})
+	}
+	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang)
+	inventori_perabot.append(entri)
 	_kemas_kini_hasil()
 	return true
 
@@ -1664,12 +1669,17 @@ func _ambil_hasil(indeks: int) -> void:
 		return
 	var barang: Dictionary = inventori_perabot[indeks]
 	var ikon: Texture2D = _muat_ikon(str(barang.get("ikon", "")))
-	for _i in int(barang.get("kuantiti", 1)):
+	var masa_salin: Array = StatusPemainRef.salin_tamat(barang, int(barang.get("kuantiti", 1)))
+	for i in int(barang.get("kuantiti", 1)):
+		var satu_masa: Array = []
+		if i < masa_salin.size():
+			satu_masa.append(masa_salin[i])
 		inv.tambah_item({
 			"id": str(barang["id"]),
 			"nama": str(barang["nama"]),
 			"ikon": ikon,
 			"scene_path": str(barang.get("scene_path", "")),
+			"masa_tamat": satu_masa,
 		}, true)
 	inventori_perabot.remove_at(indeks)
 	inv.kemas_kini_selepas_batch()

@@ -237,7 +237,10 @@ func _kumpul_data_state() -> Dictionary:
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
 		for barang: Dictionary in inv_manager.senarai_barang:
-			data_keseluruhan["inventory_items"].append({"scene_path": barang.get("scene_path", ""), "kuantiti": barang.get("kuantiti", 1)})
+			var entri_inv := {"scene_path": barang.get("scene_path", ""), "kuantiti": barang.get("kuantiti", 1)}
+			if barang.has("masa_tamat"):
+				entri_inv["masa_tamat"] = barang.get("masa_tamat")
+			data_keseluruhan["inventory_items"].append(entri_inv)
 
 	# 1b. Simpan data pemain: kedudukan, HP dan tenaga.
 	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
@@ -492,7 +495,11 @@ func load_game(scene_aktif: Node = null):
 			if "ikon_barang" in hantu: ikon_d = hantu.ikon_barang
 			hantu.queue_free()
 
-			inv_manager.senarai_barang.append({"id": id_d, "nama": nama_d, "ikon": ikon_d, "scene_path": path, "kuantiti": item.get("kuantiti", 1)})
+			var entri_muat := {"id": id_d, "nama": nama_d, "ikon": ikon_d, "scene_path": path, "kuantiti": item.get("kuantiti", 1)}
+			var SPR_muat = load("res://scene/astro/StatusPemain.gd")
+			if SPR_muat != null and SPR_muat.adalah_makanan_bertimer(str(id_d)):
+				SPR_muat.tambah_tamat(entri_muat, int(entri_muat["kuantiti"]), item.get("masa_tamat", []))
+			inv_manager.senarai_barang.append(entri_muat)
 		inv_manager.inventory_dikemaskini.emit()
 
 	# 2. Muat Semula Objek Dunia Terus dari Senarai Rata

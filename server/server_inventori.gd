@@ -1,5 +1,7 @@
 extends "res://server/server_teras.gd"
 
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+
 ## Modul inventori server: simpan/muat ikut email, tambah, buang dan pindah item.
 ## Nilai rasmi milik server; klien hanya hantar tindakan.
 
@@ -26,6 +28,7 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	for e in senarai:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
 			e["kuantiti"] = int(e.get("kuantiti", 1)) + jumlah
+			StatusPemainRef.tambah_tamat(e, jumlah, item.get("masa_tamat", []))
 			if str(item.get("nama", "")) != "" and str(item.get("nama", "")) != id_item:
 				e["nama"] = str(item.get("nama", ""))
 			if str(item.get("ikon_path", "")) != "" and str(e.get("ikon_path", "")) == "":
@@ -36,13 +39,16 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 			_inventori_kotor = true
 			_simpan_inventori()
 			return
-	senarai.append({
+	var entri_baru := {
 		"id": id_item,
 		"nama": str(item.get("nama", "Item")),
 		"ikon_path": str(item.get("ikon_path", "")),
 		"scene_path": str(item.get("scene_path", "")),
 		"kuantiti": jumlah,
-	})
+	}
+	if StatusPemainRef.adalah_makanan_bertimer(id_item):
+		StatusPemainRef.tambah_tamat(entri_baru, jumlah, item.get("masa_tamat", []))
+	senarai.append(entri_baru)
 	_inventori_klien[email] = senarai
 	_inventori_kotor = true
 	_simpan_inventori()
@@ -74,6 +80,7 @@ func _inventori_buang(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			return
 		e["kuantiti"] = ada - jumlah
+		StatusPemainRef.potong_tamat(e, jumlah)
 		if int(e["kuantiti"]) <= 0:
 			senarai.remove_at(i)
 		_inventori_klien[email] = senarai
@@ -87,6 +94,43 @@ func _inventori_buang(id: int, data: Dictionary) -> void:
 ## Arah "ke_kapal" tolak dari beg jika stok cukup. Arah "ke_beg" hanya jika
 ## ada sumber stok di kapal; klien tidak hantar inventori kapal penuh, jadi
 ## server tolak (dan hantar inventori semula) jika tiada bukti stok.
+## Tick timer makanan server: tukar 1 makanan tamat kepada 1 Spoiled Food dalam
+## inventori pemain. Semua klien nampak inventori yang sama (server hantar).
+func _tick_tamat_makanan(sekarang: float = -1.0) -> int:
+	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	var jumlah_basi: int = 0
+	for email in _inventori_klien.keys():
+		var mentah = _inventori_klien[email]
+		if typeof(mentah) != TYPE_ARRAY:
+			continue
+		var senarai: Array = mentah
+		var rosak: int = StatusPemainRef.proses_tamat_senarai(senarai, t)
+		if rosak <= 0:
+			continue
+		jumlah_basi += rosak
+		var jumpa := false
+		for e in senarai:
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == StatusPemainRef.ID_MAKANAN_BASI:
+				e["kuantiti"] = int(e.get("kuantiti", 0)) + rosak
+				jumpa = true
+				break
+		if not jumpa:
+			senarai.append({
+				"id": StatusPemainRef.ID_MAKANAN_BASI,
+				"nama": StatusPemainRef.NAMA_MAKANAN_BASI,
+				"ikon_path": StatusPemainRef.IKON_MAKANAN_BASI,
+				"scene_path": StatusPemainRef.SCENE_MAKANAN_BASI,
+				"kuantiti": rosak,
+			})
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		for id_klien in _klien.keys():
+			if _klien.has(id_klien) and _email_klien(int(id_klien)) == str(email) \
+					and bool(_klien[id_klien].get("siap", false)):
+				_hantar_inventori(int(id_klien))
+	return jumlah_basi
+
 func _inventori_pindah(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
@@ -154,12 +198,15 @@ func _muat_inventori() -> void:
 			var kuantiti := int(e.get("kuantiti", 0))
 			if id_item == "" or id_item == "<null>" or kuantiti <= 0:
 				continue
-			senarai.append({
+			var entri_muat := {
 				"id": id_item,
 				"nama": str(e.get("nama", "Item")),
 				"ikon_path": str(e.get("ikon_path", "")),
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": kuantiti,
-			})
+			}
+			if StatusPemainRef.adalah_makanan_bertimer(id_item):
+				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, e.get("masa_tamat", []))
+			senarai.append(entri_muat)
 		_inventori_klien[email] = senarai
 	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())

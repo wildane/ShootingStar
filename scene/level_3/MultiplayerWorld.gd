@@ -4615,7 +4615,10 @@ func _entri_inventori_server(item: Dictionary) -> Dictionary:
 		ikon = NetworkManager.ikon_dari_scene(str(bersih["scene_path"]))
 		if ikon == null:
 			return {}
-	return {"id": id_item, "nama": bersih["nama"], "ikon": ikon, "scene_path": bersih["scene_path"], "kuantiti": bersih["kuantiti"]}
+	var hasil := {"id": id_item, "nama": bersih["nama"], "ikon": ikon, "scene_path": bersih["scene_path"], "kuantiti": bersih["kuantiti"]}
+	if typeof(item.get("masa_tamat", null)) == TYPE_ARRAY:
+		hasil["masa_tamat"] = (item.get("masa_tamat") as Array).duplicate()
+	return hasil
 
 ## Isi beg pemain daripada inventori tersimpan server (email ini), sekali saja.
 ## Pemain baharu (senarai kosong) kekal dengan beg kosong, bukan beg lama.

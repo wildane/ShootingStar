@@ -18,6 +18,9 @@ const LALUAN_JELI := "res://scene/Item/0018RoyalJelly/0018RoyalJelly.tscn"
 const ID_IKAN_MASAK := "item_0034"
 const IKON_IKAN_MASAK := "res://scene/Item/0034IkanMasak/Image_ikan_masak.png"
 const LALUAN_IKAN_MASAK := "res://scene/Item/0034IkanMasak/0034IkanMasak.tscn"
+const ID_SUP_IKAN := "item_0035"
+const IKON_SUP_IKAN := "res://scene/Item/0035FishSoup/Image_fish_soup.png"
+const LALUAN_SUP_IKAN := "res://scene/Item/0035FishSoup/0035FishSoup.tscn"
 
 
 func _ready() -> void:
@@ -75,13 +78,23 @@ func _ready() -> void:
 				{"id": ID_IKAN_MASAK, "nama": "Cooked Fish", "kuantiti": 1, "ikon": IKON_IKAN_MASAK, "scene_path": LALUAN_IKAN_MASAK},
 			],
 		},
+		{
+			"nama": "Fish Soup",
+			"bahan": [
+				{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": LALUAN_FILLET},
+				{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": IKON_AIR},
+			],
+			"keluaran": [
+				{"id": ID_SUP_IKAN, "nama": "Fish Soup", "kuantiti": 1, "ikon": IKON_SUP_IKAN, "scene_path": LALUAN_SUP_IKAN},
+			],
+		},
 	]
 	super()
 
 
-## Kitchen ada 5 kad resipi (4 kad sedia ada + kad Ikan Masak).
+## Kitchen ada 6 kad resipi (5 kad sedia ada + kad Fish Soup).
 func _senarai_nama_kad() -> Array:
-	return ["KadSteel", "KadAir", "KadShield", "KadPil", "KadIkan"]
+	return ["KadSteel", "KadAir", "KadShield", "KadPil", "KadIkan", "KadSup"]
 
 
 # Fail simpan lama guna kunci "dapur_...". Bawa masuk ke kunci asas supaya

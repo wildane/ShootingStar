@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/Item/0036SpoiledFood/0036SpoiledFood.gd" id="1_spoil"]
+[ext_resource type="Texture2D" path="res://scene/Item/0036SpoiledFood/Image_spoiled_food.png" id="2_spoil"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_spoil"]
+size = Vector2(325.00018, 282.03146)
+
+[node name="Barang" type="Area2D"]
+scale = Vector2(0.05, 0.05)
+script = ExtResource("1_spoil")
+ikon_barang = ExtResource("2_spoil")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_spoil")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -1.1920929e-07)
+scale = Vector2(0.99999905, 0.99999905)
+shape = SubResource("RectangleShape2D_spoil")

@@ -169,10 +169,14 @@ func _kitchen_pemain_bersihkan(s: Dictionary) -> void:
 			for g in hasil:
 				if str(g.get("id", "")) == id:
 					g["kuantiti"] = int(g.get("kuantiti", 0)) + k2
+					StatusPemainRef.tambah_tamat(g, k2, e.get("masa_tamat", []))
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				hasil.append({"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2})
+				var entri_hasil := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
+				if StatusPemainRef.adalah_makanan_bertimer(id):
+					StatusPemainRef.tambah_tamat(entri_hasil, k2, e.get("masa_tamat", []))
+				hasil.append(entri_hasil)
 	s["hasil"] = hasil
 	if not bool(s.get("sedang", false)):
 		s["baki"] = 0
@@ -344,10 +348,11 @@ func _kitchen_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_ambil:
 				continue
 			var banyak := int(e.get("kuantiti", 0))
+			var masa_ambil := StatusPemainRef.salin_tamat(e, banyak)
 			hasil.remove_at(i)
 			s["hasil"] = hasil
 			if banyak > 0:
-				_inventori_tambah(email, {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", ""))}, banyak)
+				_inventori_tambah(email, {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "masa_tamat": masa_ambil}, banyak)
 				_hantar_inventori(id)
 		_simpan_kitchen_pemain()
 		_hantar_kitchen_pemain_state(s)

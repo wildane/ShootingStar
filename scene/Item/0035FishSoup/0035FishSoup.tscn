@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/Item/0035FishSoup/0035FishSoup.gd" id="1_soup"]
+[ext_resource type="Texture2D" path="res://scene/Item/0035FishSoup/Image_fish_soup.png" id="2_soup"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_soup"]
+size = Vector2(325.00018, 282.03146)
+
+[node name="Barang" type="Area2D"]
+scale = Vector2(0.05, 0.05)
+script = ExtResource("1_soup")
+ikon_barang = ExtResource("2_soup")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_soup")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -1.1920929e-07)
+scale = Vector2(0.99999905, 0.99999905)
+shape = SubResource("RectangleShape2D_soup")

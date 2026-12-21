@@ -147,13 +147,16 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 			var banyak := int(e.get("kuantiti", 0))
 			if banyak <= 0:
 				continue
-			simpanan.append({
+			var entri_simpan := {
 				"id": str(e.get("id", "")),
 				"nama": str(e.get("nama", "Item")),
 				"ikon_path": str(e.get("ikon_path", "")),
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": banyak,
-			})
+			}
+			if StatusPemainRef.adalah_makanan_bertimer(str(e.get("id", ""))):
+				StatusPemainRef.tambah_tamat(entri_simpan, banyak, e.get("masa_tamat", []))
+			simpanan.append(entri_simpan)
 	var upgrade: Dictionary = {}
 	var mentah_up = d.get("upgrade", {})
 	if typeof(mentah_up) == TYPE_DICTIONARY:
@@ -403,6 +406,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 		}
 		(k["simpanan"] as Array).append(entri)
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + jumlah
+	StatusPemainRef.tambah_tamat(entri, jumlah, item.get("masa_tamat", []))
 	_kapal_kotor = true
 	return jumlah
 
@@ -445,6 +449,7 @@ func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
 	if ambil <= 0:
 		return 0
 	entri["kuantiti"] = ada - ambil
+	StatusPemainRef.potong_tamat(entri, ambil)
 	if int(entri.get("kuantiti", 0)) <= 0:
 		(k["simpanan"] as Array).erase(entri)
 	_kapal_kotor = true
@@ -462,6 +467,7 @@ func _inventori_tolak_id(email: String, id_item: String, jumlah: int) -> bool:
 		if ada < jumlah:
 			return false
 		e["kuantiti"] = ada - jumlah
+		StatusPemainRef.potong_tamat(e, jumlah)
 		if int(e["kuantiti"]) <= 0:
 			senarai.remove_at(i)
 		_inventori_klien[email] = senarai
@@ -520,11 +526,14 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
+		var masa_ke_kapal: Array = StatusPemainRef.salin_tamat(jumpa, jumlah)
 		if not _inventori_tolak_id(email, id_item, jumlah):
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
-		_kapal_simpan_tambah(k, jumpa, jumlah)
+		var item_kapal: Dictionary = jumpa.duplicate(true)
+		item_kapal["masa_tamat"] = masa_ke_kapal
+		_kapal_simpan_tambah(k, item_kapal, jumlah)
 	else:
 		var entri: Variant = _kapal_entri_simpanan(k, id_item)
 		if entri == null or int(entri.get("kuantiti", 0)) < jumlah:
@@ -536,6 +545,7 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			"nama": str(entri.get("nama", "Item")),
 			"ikon_path": str(entri.get("ikon_path", "")),
 			"scene_path": str(entri.get("scene_path", "")),
+			"masa_tamat": StatusPemainRef.salin_tamat(entri, jumlah),
 		}
 		if _kapal_simpan_tolak(k, id_item, jumlah) < jumlah:
 			_hantar_inventori(id)

@@ -1009,6 +1009,187 @@ size_flags_vertical = 4
 theme_override_font_sizes/font_size = 7
 text = "Cancel"
 
+[node name="KadSup" type="PanelContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi"]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+
+[node name="Baris" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Kiri" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="NamaResipi" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri"]
+custom_minimum_size = Vector2(78, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.07, 1)
+theme_override_constants/outline_size = 1
+text = "Fish Soup"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Bawah" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="IkonHasil" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+texture = ExtResource("7_air")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="Bahan" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Bahan1" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah/Bahan"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="IkonBahan1" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah/Bahan/Bahan1"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_ais")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="BilBahan1" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah/Bahan/Bahan1"]
+custom_minimum_size = Vector2(14, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 8
+text = "5/0"
+horizontal_alignment = 0
+
+[node name="Bahan2" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah/Bahan"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="IkonBahan2" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah/Bahan/Bahan2"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("7_air")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="BilBahan2" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kiri/Bawah/Bahan/Bahan2"]
+custom_minimum_size = Vector2(14, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 8
+text = "0/0"
+horizontal_alignment = 0
+
+[node name="Kuantiti" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Stepper" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kuantiti"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="ButangKurang" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kuantiti/Stepper"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = "-"
+
+[node name="LabelKuantiti" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kuantiti/Stepper"]
+custom_minimum_size = Vector2(10, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 9
+text = "1"
+horizontal_alignment = 1
+
+[node name="ButangTambah" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kuantiti/Stepper"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = "+"
+
+[node name="BarisMaks" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kuantiti"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="ButangMaks" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kuantiti/BarisMaks"]
+custom_minimum_size = Vector2(30, 20)
+layout_mode = 2
+theme_override_font_sizes/font_size = 8
+text = "Max"
+
+[node name="LabelMaks" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/Kuantiti/BarisMaks"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 8
+theme_override_colors/font_color = Color(0.55, 0.72, 0.82, 1)
+text = "max 1"
+horizontal_alignment = 0
+
+[node name="ButangCraftBaris" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris"]
+custom_minimum_size = Vector2(44, 26)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 8
+text = "Craft"
+
+[node name="BarisCraft" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="LabelUnit" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/BarisCraft"]
+custom_minimum_size = Vector2(22, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 7
+text = "1/1"
+horizontal_alignment = 1
+
+[node name="BarKemajuan" type="ProgressBar" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/BarisCraft"]
+custom_minimum_size = Vector2(44, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+show_percentage = false
+
+[node name="ButangCancel" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadSup/Baris/BarisCraft"]
+custom_minimum_size = Vector2(46, 24)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 7
+text = "Cancel"
+
 [node name="HalamanResipi" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
 custom_minimum_size = Vector2(0, 16)
 layout_mode = 2

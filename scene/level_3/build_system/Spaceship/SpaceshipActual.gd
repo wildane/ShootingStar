@@ -921,6 +921,8 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 		}
 		simpanan.append(entri)
 	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + banyak)
+	var SPR = load("res://scene/astro/StatusPemain.gd")
+	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []))
 	simpanan_dikemaskini.emit()
 	return banyak
 
@@ -937,6 +939,8 @@ func tolak_simpanan(id_barang: String, banyak: int) -> int:
 	if ambil <= 0:
 		return 0
 	entri.set("kuantiti", ada - ambil)
+	var SPR = load("res://scene/astro/StatusPemain.gd")
+	SPR.potong_tamat(entri, ambil)
 	if int(entri.get("kuantiti", 0)) <= 0:
 		simpanan.erase(entri)
 	simpanan_dikemaskini.emit()
@@ -977,13 +981,16 @@ func get_data_simpanan_tambahan() -> Dictionary:
 	if not simpanan.is_empty():
 		var senarai: Array = []
 		for entri in simpanan:
-			senarai.append({
+			var e_simpan := {
 				"id": str(entri.get("id", "")),
 				"nama": str(entri.get("nama", "")),
 				"ikon_path": str(entri.get("ikon_path", "")),
 				"scene_path": str(entri.get("scene_path", "")),
 				"kuantiti": int(entri.get("kuantiti", 0)),
-			})
+			}
+			if entri.has("masa_tamat"):
+				e_simpan["masa_tamat"] = entri.get("masa_tamat")
+			senarai.append(e_simpan)
 		data["simpanan_kapal"] = senarai
 	if jenis_kapal() == "kapal_kecil":
 		for id_up in UpgradeKapalKecil.ID:
@@ -1002,14 +1009,17 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 			continue
 		var ikon_path := str(entri.get("ikon_path", ""))
 		var scene_path := str(entri.get("scene_path", ""))
-		simpanan.append({
+		var e_baru := {
 			"id": str(entri.get("id", "")),
 			"nama": str(entri.get("nama", "")),
 			"ikon": _muat_ikon_simpanan(ikon_path, scene_path),
 			"ikon_path": ikon_path,
 			"scene_path": scene_path,
 			"kuantiti": banyak,
-		})
+		}
+		if typeof(entri.get("masa_tamat", null)) == TYPE_ARRAY:
+			e_baru["masa_tamat"] = entri.get("masa_tamat")
+		simpanan.append(e_baru)
 	simpanan_dikemaskini.emit()
 	if _panel_inventori != null and is_instance_valid(_panel_inventori) \
 			and _panel_inventori.visible:

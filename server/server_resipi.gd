@@ -144,6 +144,16 @@ const KITCHEN_RESIPI: Array = [
 			{"id": "item_0034", "nama": "Cooked Fish", "kuantiti": 1, "ikon": "res://scene/Item/0034IkanMasak/Image_ikan_masak.png", "scene_path": "res://scene/Item/0034IkanMasak/0034IkanMasak.tscn"},
 		],
 	},
+	{
+		"nama": "Fish Soup",
+		"bahan": [
+			{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": "res://scene/Item/0005SpaceFishFillet/Image_596.png", "scene_path": "res://scene/Item/0005SpaceFishFillet/0005SpaceFishFillet.tscn"},
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "res://scene/Item/0010BottleOfWater/Image_water_bottle.png", "scene_path": "res://scene/Item/0010BottleOfWater/BottleOfWater.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0035", "nama": "Fish Soup", "kuantiti": 1, "ikon": "res://scene/Item/0035FishSoup/Image_fish_soup.png", "scene_path": "res://scene/Item/0035FishSoup/0035FishSoup.tscn"},
+		],
+	},
 ]
 
 func _smelter_kosong() -> Dictionary:
@@ -209,14 +219,18 @@ func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
 	if id == "":
 		return false
 	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
+	var sekarang: float = Time.get_unix_time_from_system()
 	var hasil: Array = keadaan.get("hasil", [])
 	for e in hasil:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
 			e["kuantiti"] = int(e.get("kuantiti", 0)) + banyak
+			StatusPemainRef.tambah_tamat(e, banyak, [], sekarang)
 			return true
 	if hasil.size() >= SAIZ_SLOT_SMELTER:
 		return false
-	hasil.append({"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": banyak})
+	var entri := {"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": banyak}
+	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang)
+	hasil.append(entri)
 	keadaan["hasil"] = hasil
 	return true
 
@@ -235,6 +249,7 @@ func _tolak_bahan_satu_unit_smelter(keadaan: Dictionary, resipi: Dictionary) -> 
 			var baki := int(e.get("kuantiti", 0)) - perlu
 			if baki > 0:
 				e["kuantiti"] = baki
+				StatusPemainRef.potong_tamat(e, perlu)
 			else:
 				hasil.remove_at(i)
 			break
