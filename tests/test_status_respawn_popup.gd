@@ -1,7 +1,7 @@
 extends Node2D
 
-## Ujian regresi: respawn penuhkan Hunger/Thirsty 100 (SP dan MP) dan popup
-## visual "HP -1 due to hunger/thirsty" ikut timer asal tanpa menolak HP.
+## Ujian regresi: respawn penuhkan Hunger/Thirsty 100 (SP dan MP), popup
+## visual "HP -1 due to hunger/thirsty" dan HP ditolak ikut timer asal.
 ## SP: default
 ## MP: --mod=mp --url=ws://127.0.0.1:8899 (fixture /tmp/status_mp, layout@shootingstar.test)
 
@@ -130,17 +130,17 @@ func _semak_timer_popup(pemain: Node2D, status, hc, awalan: String, t_mula: int)
 		"%sH: popup hunger ikut timer ~20s (%.1fs)" % [awalan, float(dt_h) / 1000.0])
 	_semak(_popup_status_dikira() <= 1, "%sH2: satu popup setiap tick (tiada longgokan)" % awalan)
 	await _semak_popup_dinamik(p_h, "HP -1 due to hunger", pemain, awalan + "H")
-	_semak(int(hc.get("hp")) == 5 and not bool(hc.get("is_dead")),
-		"%sHP: HP kekal 5 dan pemain hidup selepas popup" % awalan)
+	_semak(int(hc.get("hp")) == 3 and not bool(hc.get("is_dead")),
+		"%sHP: HP turun ke 3 (2 dahaga + 1 lapar) dan pemain hidup selepas popup" % awalan)
 	_semak(float(status.get("hunger")) <= 0.001 and float(status.get("thirsty")) <= 0.001,
 		"%sN: hunger dan thirsty kekal 0" % awalan)
 
 func _uji_sp() -> void:
-	_semak(StatusPemainRef.DAMAGE_BILA_KOSONG == false, "SP0: flag DAMAGE_BILA_KOSONG kekal false")
+	_semak(StatusPemainRef.DAMAGE_BILA_KOSONG == true, "SP0: flag DAMAGE_BILA_KOSONG dihidupkan")
 	var paksa: Dictionary = StatusPemainRef.langkah(0.0, 0.0, 0.0, 0.0, 31.0)
-	_semak(int(paksa["kerosakan"]) == 0 and int(paksa.get("tik_lapar", 0)) == 1
+	_semak(int(paksa["kerosakan"]) == 3 and int(paksa.get("tik_lapar", 0)) == 1
 		and int(paksa.get("tik_dahaga", 0)) == 2,
-		"SP0b: interval timer 20s/12s dikira, damage 0")
+		"SP0b: interval timer 20s/12s dikira, damage 3")
 	NetworkManager.aktif = false
 	NetworkManager.mod_server = false
 	var cl := CanvasLayer.new()
@@ -188,7 +188,7 @@ func _uji_sp() -> void:
 		"SPR4: pemain di titik respawn")
 
 func _uji_mp() -> void:
-	_semak(StatusPemainRef.DAMAGE_BILA_KOSONG == false, "MP0: flag DAMAGE_BILA_KOSONG kekal false")
+	_semak(StatusPemainRef.DAMAGE_BILA_KOSONG == true, "MP0: flag DAMAGE_BILA_KOSONG dihidupkan")
 	NetworkManager.vital_update.connect(_on_vital)
 	NetworkManager.init_received.connect(_on_init)
 	NetworkManager.connect_server(URL, EMAIL, "StatusPopupTest")
@@ -228,8 +228,8 @@ func _uji_mp() -> void:
 		"MP4: popup id pemain lain diabaikan")
 	var t_mula := _t_init
 	await _semak_timer_popup(pemain, status, hc, "MP", t_mula)
-	_semak(not _hp_turun and int(_vital_terakhir.get("hp", -1)) == 5,
-		"MPHP: server dan klien kekal HP 5, tiada HP ditolak")
+	_semak(_hp_turun and int(_vital_terakhir.get("hp", -1)) == 3,
+		"MPHP: server dan klien turun ke HP 3 ikut timer sedia ada")
 	# Respawn MP: klien minta, server sahkan 100/100, klien papar nilai rasmi.
 	rc.set("fade_out_duration", 0.05)
 	rc.set("fade_in_duration", 0.05)

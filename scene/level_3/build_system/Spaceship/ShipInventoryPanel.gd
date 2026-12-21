@@ -25,6 +25,7 @@ const TEKSTUR_KAPAL_KECIL := preload("res://scene/level_3/build_system/Spaceship
 const TEKSTUR_KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/mining_ship.png")
 const UpgradeKapalKecil := preload("res://scene/level_3/build_system/Spaceship/UpgradeKapalKecil.gd")
 const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const NAMA_KAPAL_LALAI: String = "Ship"
 const NAMA_KAPAL_MAKS: int = 16
 const UPGRADE_LOMBONG_MAKLUMAT: Dictionary = {
@@ -111,6 +112,7 @@ var label_halaman_kapal: Label = null
 var butang_selepas_kapal: Button = null
 var butang_down_kapal: Button = null
 var butang_up_kapal: Button = null
+var butang_use: Button = null
 var butang_drop: Button = null
 var butang_drop_semua: Button = null
 var pager_beg: HBoxContainer = null
@@ -1345,6 +1347,12 @@ func _kemas_kini_butang_drop() -> void:
 		butang_drop.visible = tunjuk
 	if is_instance_valid(butang_drop_semua):
 		butang_drop_semua.visible = tunjuk
+	if is_instance_valid(butang_use):
+		var data_semasa = _cari_data_keterangan(_dari_kapal_keterangan) if not _id_keterangan.is_empty() else null
+		var boleh: bool = tunjuk and mod_sumber == "pemain" and not _dari_kapal_keterangan \
+			and data_semasa != null and StatusPemainRef.boleh_dimakan(_id_keterangan)
+		butang_use.visible = mod_sumber == "pemain" and tunjuk
+		butang_use.disabled = not boleh
 
 func _segarkan_keterangan() -> void:
 	if _id_keterangan.is_empty():
@@ -1593,6 +1601,37 @@ func _ibu_beg_untuk_drop() -> Node:
 		return get_tree().current_scene
 	return get_parent()
 
+## Butang Use: makan/minum item makanan atau air yang dipilih (SP & MP).
+func _pemain_untuk_guna() -> Node2D:
+	if not is_inside_tree():
+		return null
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node2D and (bool(p.get_meta("local", false)) or not NetworkManager.aktif):
+			return p as Node2D
+	return null
+
+func _on_use_pressed() -> void:
+	if mod_sumber != "pemain" or _dari_kapal_keterangan or _id_keterangan.is_empty():
+		return
+	if not StatusPemainRef.boleh_dimakan(_id_keterangan):
+		return
+	if _cari_data_keterangan(false) == null:
+		return
+	var id := _id_keterangan
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		NetworkManager.inventori_guna(id)
+		Sfx.mainkan("klik", -8.0)
+		return
+	var pemain := _pemain_untuk_guna()
+	if pemain == null:
+		return
+	var status := pemain.get_node_or_null("StatusPemain")
+	if status == null or not status.has_method("guna_item"):
+		return
+	if bool(status.call("guna_item", id)):
+		Sfx.mainkan("klik", -8.0)
+		segarkan()
+
 func _on_drop_pressed() -> void:
 	_drop_item(false)
 
@@ -1840,6 +1879,14 @@ func _bina_ui_pemain() -> void:
 	kolum_drop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kolum_drop.add_theme_constant_override("separation", 2)
 	kotak_keterangan.add_child(kolum_drop)
+	butang_use = Button.new()
+	butang_use.name = "ButangUse"
+	butang_use.text = "Use"
+	butang_use.custom_minimum_size = Vector2(46.0, 18.0)
+	butang_use.add_theme_font_size_override("font_size", 7)
+	butang_use.visible = false
+	butang_use.pressed.connect(_on_use_pressed)
+	kolum_drop.add_child(butang_use)
 	butang_drop = Button.new()
 	butang_drop.name = "ButangDrop"
 	butang_drop.text = "Drop"

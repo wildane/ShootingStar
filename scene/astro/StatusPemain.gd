@@ -13,9 +13,17 @@ const KADAR_THIRSTY: float = 100.0 / (20.0 * 60.0)
 ## Bila 0: 1 HP lesap setiap 20 s (lapar) / 12 s (dahaga).
 const SELANG_KEROSAKAN_LAPAR: float = 20.0
 const SELANG_KEROSAKAN_DAHAGA: float = 12.0
-## Flag utama: bila false, Hunger/Thirsty kosong tidak menolak HP.
-## Food dan water belum ada dalam game; tukar ke true bila makanan/minuman siap.
-const DAMAGE_BILA_KOSONG: bool = false
+## Flag utama: Hunger/Thirsty kosong menolak HP ikut kadar sedia ada.
+const DAMAGE_BILA_KOSONG: bool = true
+## Pemulihan makanan/minuman beransur: 3 mata bar sesaat. Satu ikan masak
+## (+50 hunger) pulih ~17 saat; satu botol air (+45 thirsty) pulih ~15 saat.
+const KADAR_PULIH_HUNGER: float = 3.0
+const KADAR_PULIH_THIRSTY: float = 3.0
+## Item yang boleh dimakan/diminum melalui butang Use. Id sama untuk SP & MP.
+const ITEM_MAKANAN: Dictionary = {
+	"item_0034": {"nama": "Ikan Masak", "hunger": 50.0, "thirsty": 0.0},
+	"item_0010": {"nama": "Bottle of Water", "hunger": 0.0, "thirsty": 45.0},
+}
 
 @export var max_hunger: float = 100.0
 @export var max_thirsty: float = 100.0
@@ -25,20 +33,52 @@ var thirsty: float = 100.0
 var rangkaian: bool = false
 var _baki_lapar: float = 0.0
 var _baki_dahaga: float = 0.0
+## Baki pemulihan beransur yang belum diserap ke bar (SP) / dihantar server (MP).
+var _pulih_hunger: float = 0.0
+var _pulih_thirsty: float = 0.0
+
+## Kesan item makanan/minuman ikut id item. Kosong = bukan makanan/minuman.
+static func kesan_makanan(id_item: String) -> Dictionary:
+	return ITEM_MAKANAN.get(id_item, {})
+
+static func boleh_dimakan(id_item: String) -> bool:
+	return ITEM_MAKANAN.has(id_item)
 
 ## Langkah status yang sama untuk SP dan server MP.
 ## Pulang {hunger, thirsty, baki_lapar, baki_dahaga, kerosakan} dengan
 ## "kerosakan" = bilangan HP yang perlu ditolak melalui sistem HP sedia ada.
 static func langkah(hunger_semasa: float, thirsty_semasa: float,
-		baki_lapar: float, baki_dahaga: float, delta: float) -> Dictionary:
+		baki_lapar: float, baki_dahaga: float, delta: float,
+		pulih_hunger_semasa: float = 0.0, pulih_thirsty_semasa: float = 0.0) -> Dictionary:
 	var h: float = clampf(hunger_semasa, 0.0, MAKS)
 	var t: float = clampf(thirsty_semasa, 0.0, MAKS)
 	var bl: float = maxf(baki_lapar, 0.0)
 	var bd: float = maxf(baki_dahaga, 0.0)
+	var ph: float = maxf(pulih_hunger_semasa, 0.0)
+	var pt: float = maxf(pulih_thirsty_semasa, 0.0)
 	var dt: float = maxf(delta, 0.0)
 	if dt > 0.0:
 		h = maxf(0.0, h - KADAR_HUNGER * dt)
 		t = maxf(0.0, t - KADAR_THIRSTY * dt)
+		# Pemulihan beransur dari makanan/minuman yang dimakan.
+		if ph > 0.0:
+			if h >= MAKS:
+				ph = 0.0
+			else:
+				var beri_h: float = minf(minf(ph, KADAR_PULIH_HUNGER * dt), MAKS - h)
+				h += beri_h
+				ph -= beri_h
+				if ph < 0.0001 or h >= MAKS - 0.0001:
+					ph = 0.0
+		if pt > 0.0:
+			if t >= MAKS:
+				pt = 0.0
+			else:
+				var beri_t: float = minf(minf(pt, KADAR_PULIH_THIRSTY * dt), MAKS - t)
+				t += beri_t
+				pt -= beri_t
+				if pt < 0.0001 or t >= MAKS - 0.0001:
+					pt = 0.0
 		if h <= 0.0:
 			bl += dt
 		else:
@@ -61,6 +101,7 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 	return {
 		"hunger": h, "thirsty": t,
 		"baki_lapar": bl, "baki_dahaga": bd,
+		"pulih_hunger": ph, "pulih_thirsty": pt,
 		"kerosakan": rosak,
 		"tik_lapar": tik_lapar, "tik_dahaga": tik_dahaga,
 	}
@@ -75,11 +116,14 @@ func _langkah_tempatan(delta: float) -> int:
 	var hc: Node = get_parent().get_node_or_null("HealthComponent") if get_parent() != null else null
 	if hc != null and (bool(hc.get("is_dead")) or int(hc.get("hp")) <= 0):
 		return 0
-	var hasil: Dictionary = langkah(hunger, thirsty, _baki_lapar, _baki_dahaga, delta)
+	var hasil: Dictionary = langkah(hunger, thirsty, _baki_lapar, _baki_dahaga, delta,
+		_pulih_hunger, _pulih_thirsty)
 	hunger = clampf(float(hasil["hunger"]), 0.0, max_hunger)
 	thirsty = clampf(float(hasil["thirsty"]), 0.0, max_thirsty)
 	_baki_lapar = float(hasil["baki_lapar"])
 	_baki_dahaga = float(hasil["baki_dahaga"])
+	_pulih_hunger = float(hasil.get("pulih_hunger", _pulih_hunger))
+	_pulih_thirsty = float(hasil.get("pulih_thirsty", _pulih_thirsty))
 	var rosak: int = int(hasil["kerosakan"])
 	var tik_lapar: int = int(hasil.get("tik_lapar", 0))
 	var tik_dahaga: int = int(hasil.get("tik_dahaga", 0))
@@ -109,6 +153,30 @@ func reset_penuh() -> void:
 	thirsty = max_thirsty
 	_baki_lapar = 0.0
 	_baki_dahaga = 0.0
+	_pulih_hunger = 0.0
+	_pulih_thirsty = 0.0
+
+## Tambah pemulihan beransur ke dalam giliran (dipakai SP dan ujian).
+func tambah_pemulihan(hunger_tambah: float, thirsty_tambah: float) -> void:
+	_pulih_hunger = maxf(0.0, _pulih_hunger) + maxf(hunger_tambah, 0.0)
+	_pulih_thirsty = maxf(0.0, _pulih_thirsty) + maxf(thirsty_tambah, 0.0)
+
+## SP: guna satu item makanan/minuman dari inventori tempatan.
+func guna_item(id_item: String) -> bool:
+	if rangkaian:
+		return false
+	var kesan: Dictionary = kesan_makanan(id_item)
+	if kesan.is_empty():
+		return false
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null or not inv.has_method("tolak_item") or not inv.has_method("bilangan_item"):
+		return false
+	if int(inv.call("bilangan_item", id_item)) <= 0:
+		return false
+	if not bool(inv.call("tolak_item", id_item, 1)):
+		return false
+	tambah_pemulihan(float(kesan.get("hunger", 0.0)), float(kesan.get("thirsty", 0.0)))
+	return true
 
 ## Terima nilai rasmi hunger/thirsty dari server (multiplayer).
 func pakai_nilai_server(h: float, t: float) -> void:
@@ -120,6 +188,11 @@ func pakai_data_save(data: Dictionary) -> void:
 		hunger = clampf(float(data["hunger"]), 0.0, max_hunger)
 	if data.has("thirsty"):
 		thirsty = clampf(float(data["thirsty"]), 0.0, max_thirsty)
+	_pulih_hunger = maxf(float(data.get("pulih_hunger", 0.0)), 0.0)
+	_pulih_thirsty = maxf(float(data.get("pulih_thirsty", 0.0)), 0.0)
 
 func data_simpan() -> Dictionary:
-	return {"hunger": hunger, "thirsty": thirsty}
+	return {
+		"hunger": hunger, "thirsty": thirsty,
+		"pulih_hunger": _pulih_hunger, "pulih_thirsty": _pulih_thirsty,
+	}

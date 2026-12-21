@@ -15,6 +15,9 @@ const IKON_POLEN := "res://scene/Item/0016BeePollen/Image_bee_pollen.png"
 const LALUAN_POLEN := "res://scene/Item/0016BeePollen/0016BeePollen.tscn"
 const IKON_JELI := "res://scene/Item/0018RoyalJelly/Image_royal_jelly.png"
 const LALUAN_JELI := "res://scene/Item/0018RoyalJelly/0018RoyalJelly.tscn"
+const ID_IKAN_MASAK := "item_0034"
+const IKON_IKAN_MASAK := "res://scene/Item/0034IkanMasak/Image_ikan_masak.png"
+const LALUAN_IKAN_MASAK := "res://scene/Item/0034IkanMasak/0034IkanMasak.tscn"
 
 
 func _ready() -> void:
@@ -63,8 +66,22 @@ func _ready() -> void:
 				{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": IKON_MADU, "scene_path": LALUAN_MADU},
 			],
 		},
+		{
+			"nama": "Ikan Masak",
+			"bahan": [
+				{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": LALUAN_FILLET},
+			],
+			"keluaran": [
+				{"id": ID_IKAN_MASAK, "nama": "Ikan Masak", "kuantiti": 1, "ikon": IKON_IKAN_MASAK, "scene_path": LALUAN_IKAN_MASAK},
+			],
+		},
 	]
 	super()
+
+
+## Kitchen ada 5 kad resipi (4 kad sedia ada + kad Ikan Masak).
+func _senarai_nama_kad() -> Array:
+	return ["KadSteel", "KadAir", "KadShield", "KadPil", "KadIkan"]
 
 
 # Fail simpan lama guna kunci "dapur_...". Bawa masuk ke kunci asas supaya

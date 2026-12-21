@@ -587,6 +587,12 @@ func inventori_pindah(id_barang: String, jumlah: int, arah: String) -> void:
 func inventori_minta() -> void:
 	send({"type": "inventori_minta"})
 
+## Minta server guna (makan/minum) satu item makanan/minuman dari inventori.
+func inventori_guna(id_barang: String) -> void:
+	if id_barang == "":
+		return
+	send({"type": "item_guna", "id": id_barang})
+
 ## Hantar satu tindakan smelter base ke server (server yang sahkan).
 func smelter_aksi(data: Dictionary) -> void:
 	var mesej := data.duplicate()

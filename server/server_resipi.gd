@@ -135,6 +135,15 @@ const KITCHEN_RESIPI: Array = [
 			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": "res://scene/Item/0015StarlightHoney/Image_starlight_honey.png", "scene_path": "res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn"},
 		],
 	},
+	{
+		"nama": "Ikan Masak",
+		"bahan": [
+			{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": "res://scene/Item/0005SpaceFishFillet/Image_596.png", "scene_path": "res://scene/Item/0005SpaceFishFillet/0005SpaceFishFillet.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0034", "nama": "Ikan Masak", "kuantiti": 1, "ikon": "res://scene/Item/0034IkanMasak/Image_ikan_masak.png", "scene_path": "res://scene/Item/0034IkanMasak/0034IkanMasak.tscn"},
+		],
+	},
 ]
 
 func _smelter_kosong() -> Dictionary:

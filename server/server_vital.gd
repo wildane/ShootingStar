@@ -18,6 +18,7 @@ func _vital_lalai() -> Dictionary:
 		"tenaga": TENAGA_MAKS_LALAI, "max_energy": TENAGA_MAKS_LALAI,
 		"hunger": 100.0, "thirsty": 100.0,
 		"baki_lapar": 0.0, "baki_dahaga": 0.0,
+		"pulih_hunger": 0.0, "pulih_thirsty": 0.0,
 		"masa": 0, "baki_rehat": 0.0, "cooldown_pulih": 0.0,
 		"gerak_tertunda": 0.0, "tembakan": 0, "mati": false,
 	}
@@ -37,6 +38,8 @@ func _vital_email(email: String) -> Dictionary:
 	v["thirsty"] = clampf(float(v.get("thirsty", 100.0)), 0.0, 100.0)
 	v["baki_lapar"] = maxf(float(v.get("baki_lapar", 0.0)), 0.0)
 	v["baki_dahaga"] = maxf(float(v.get("baki_dahaga", 0.0)), 0.0)
+	v["pulih_hunger"] = maxf(float(v.get("pulih_hunger", 0.0)), 0.0)
+	v["pulih_thirsty"] = maxf(float(v.get("pulih_thirsty", 0.0)), 0.0)
 	v["mati"] = int(v["hp"]) <= 0
 	return v
 
@@ -69,11 +72,20 @@ func _vital_kirim_bila_berubah(id: int, v: Dictionary) -> void:
 	var lama := int(klien.get("vital_masa", 0))
 	var tenaga_lama := float(klien.get("vital_tenaga", -999.0))
 	var hp_lama := int(klien.get("vital_hp", -1))
-	var perlu := baru - lama >= int(JARAK_VITAL * 1000.0) or absf(float(v["tenaga"]) - tenaga_lama) >= 0.05 or int(v["hp"]) != hp_lama
+	var hunger_lama := float(klien.get("vital_hunger", -999.0))
+	var thirsty_lama := float(klien.get("vital_thirsty", -999.0))
+	# Hunger/thirsty dihantar lebih kerap semasa berubah supaya bar klien ikut
+	# pemulihan beransur yang dikira server (kadar tetap, bukan setiap tick).
+	var perlu := baru - lama >= int(JARAK_VITAL * 1000.0) \
+		or absf(float(v["tenaga"]) - tenaga_lama) >= 0.05 or int(v["hp"]) != hp_lama \
+		or absf(float(v["hunger"]) - hunger_lama) >= 0.5 \
+		or absf(float(v["thirsty"]) - thirsty_lama) >= 0.5
 	if perlu:
 		klien["vital_masa"] = baru
 		klien["vital_tenaga"] = float(v["tenaga"])
 		klien["vital_hp"] = int(v["hp"])
+		klien["vital_hunger"] = float(v["hunger"])
+		klien["vital_thirsty"] = float(v["thirsty"])
 		_hantar(id, {"type": "vital", "vital": _vital_untuk(str(klien.get("email", "")))})
 
 ## Kadar cas tenaga untuk satu klien (sama dengan EnergyComponent._kira_kadar_cas).
@@ -160,11 +172,14 @@ func _tick_vital(delta: float) -> void:
 		if not bool(v.get("mati", false)):
 			var status: Dictionary = StatusPemainRef.langkah(
 				float(v.get("hunger", 100.0)), float(v.get("thirsty", 100.0)),
-				float(v.get("baki_lapar", 0.0)), float(v.get("baki_dahaga", 0.0)), dt)
+				float(v.get("baki_lapar", 0.0)), float(v.get("baki_dahaga", 0.0)), dt,
+				float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)))
 			v["hunger"] = float(status["hunger"])
 			v["thirsty"] = float(status["thirsty"])
 			v["baki_lapar"] = float(status["baki_lapar"])
 			v["baki_dahaga"] = float(status["baki_dahaga"])
+			v["pulih_hunger"] = float(status.get("pulih_hunger", 0.0))
+			v["pulih_thirsty"] = float(status.get("pulih_thirsty", 0.0))
 			# Popup visual untuk pemain sendiri setiap tick timer (server yang
 			# tentukan tick); HP sebenar hanya ditolak bila flag damage aktif.
 			for _i in int(status.get("tik_lapar", 0)):
@@ -226,6 +241,58 @@ func _vital_aksi(id: int, data: Dictionary) -> Dictionary:
 		"respawn":
 			_vital_respawn(id, data)
 	return {}
+
+## Klien minta guna (makan/minum) satu item makanan/minuman. Server sahkan
+## stok, tolak 1 item dan masukkan pemulihan beransur ke vital rasmi.
+func _item_guna(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var id_item := str(data.get("id", ""))
+	var kesan: Dictionary = StatusPemainRef.kesan_makanan(id_item)
+	if kesan.is_empty():
+		return
+	var v: Dictionary = _vital_email(email)
+	if bool(v.get("mati", false)):
+		return
+	if not _vital_tolak_item(email, id_item, 1):
+		_hantar_inventori(id)
+		return
+	v["pulih_hunger"] = maxf(0.0, float(v.get("pulih_hunger", 0.0))) \
+		+ maxf(float(kesan.get("hunger", 0.0)), 0.0)
+	v["pulih_thirsty"] = maxf(0.0, float(v.get("pulih_thirsty", 0.0))) \
+		+ maxf(float(kesan.get("thirsty", 0.0)), 0.0)
+	v["masa"] = Time.get_ticks_msec()
+	_vital_kotor = true
+	_hantar_inventori(id)
+	_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
+	if _klien.has(id):
+		_klien[id]["vital_masa"] = int(v["masa"])
+		_klien[id]["vital_tenaga"] = float(v["tenaga"])
+		_klien[id]["vital_hp"] = int(v["hp"])
+		_klien[id]["vital_hunger"] = float(v["hunger"])
+		_klien[id]["vital_thirsty"] = float(v["thirsty"])
+
+## Tolak stok item dari inventori rasmi (sama seperti _inventori_buang).
+func _vital_tolak_item(email: String, id_item: String, jumlah: int) -> bool:
+	if jumlah <= 0:
+		return true
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada < jumlah:
+			return false
+		e["kuantiti"] = ada - jumlah
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		return true
+	return false
 
 ## Kerosakan masuk: perisai magnetik menyerap satu serangan penuh, kemudian
 ## HP dikurangkan dan auto-pulih dijalankan (logik HealthComponent single
@@ -350,6 +417,8 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 	v["thirsty"] = 100.0
 	v["baki_lapar"] = 0.0
 	v["baki_dahaga"] = 0.0
+	v["pulih_hunger"] = 0.0
+	v["pulih_thirsty"] = 0.0
 	if _klien.has(id):
 		_klien[id]["pos"] = POS_RESPAWN
 		_klien[id]["pos_dihantar"] = true
@@ -418,6 +487,7 @@ func _vital_untuk_header(v: Dictionary) -> Dictionary:
 		"mati": bool(v.get("mati", false)),
 		"tenaga": float(v.get("tenaga", TENAGA_MAKS_LALAI)), "max_energy": float(v.get("max_energy", TENAGA_MAKS_LALAI)),
 		"hunger": float(v.get("hunger", 100.0)), "thirsty": float(v.get("thirsty", 100.0)),
+		"pulih_hunger": float(v.get("pulih_hunger", 0.0)), "pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
 		"masa": int(v.get("masa", 0)),
 		"baki_rehat": float(v.get("baki_rehat", 0.0)),
 		"cooldown_pulih": float(v.get("cooldown_pulih", 0.0)),
@@ -449,6 +519,8 @@ func _muat_vital() -> void:
 		rekod["thirsty"] = clampf(float(v.get("thirsty", 100.0)), 0.0, 100.0)
 		rekod["baki_lapar"] = 0.0
 		rekod["baki_dahaga"] = 0.0
+		rekod["pulih_hunger"] = maxf(float(v.get("pulih_hunger", 0.0)), 0.0)
+		rekod["pulih_thirsty"] = maxf(float(v.get("pulih_thirsty", 0.0)), 0.0)
 		rekod["mati"] = int(rekod["hp"]) <= 0
 		rekod["baki_rehat"] = float(v.get("baki_rehat", 0.0))
 		rekod["cooldown_pulih"] = float(v.get("cooldown_pulih", 0.0))

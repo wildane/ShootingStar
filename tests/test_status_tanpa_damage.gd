@@ -1,7 +1,7 @@
 extends Node2D
 
-## Ujian regresi: Hunger/Thirsty kosong tidak menolak HP (SP dan MP),
-## bar hunger/thirsty masih turun, dan flag DAMAGE_BILA_KOSONG dimatikan.
+## Ujian regresi: Hunger/Thirsty kosong menolak HP ikut kadar sedia ada (SP dan MP),
+## bar hunger/thirsty masih turun, dan flag DAMAGE_BILA_KOSONG dihidupkan.
 ## SP: default
 ## MP: --mod=mp --url=ws://127.0.0.1:8899 (fixture /tmp/status_mp, layout@shootingstar.test)
 
@@ -49,17 +49,17 @@ func _on_vital(v) -> void:
 		_hp_berubah = true
 
 func _semak_langkah() -> void:
-	_semak(StatusPemainRef.DAMAGE_BILA_KOSONG == false,
-		"0: flag DAMAGE_BILA_KOSONG dimatikan")
+	_semak(StatusPemainRef.DAMAGE_BILA_KOSONG == true,
+		"0: flag DAMAGE_BILA_KOSONG dihidupkan")
 	var hasil: Dictionary = StatusPemainRef.langkah(50.0, 50.0, 0.0, 0.0, 31.0)
 	_semak(float(hasil["hunger"]) < 50.0 and float(hasil["thirsty"]) < 50.0,
 		"0b: bar hunger/thirsty masih turun (%.2f, %.2f)" % [float(hasil["hunger"]), float(hasil["thirsty"])])
 	_semak(int(hasil["kerosakan"]) == 0,
-		"0c: tiada kerosakan walaupun hunger=0/thirsty=0 melepasi selang")
+		"0c: bar belum kosong, tiada kerosakan (%d)" % int(hasil["kerosakan"]))
 	var paksa: Dictionary = StatusPemainRef.langkah(0.0, 0.0, 100.0, 100.0, 1.0)
-	_semak(int(paksa["kerosakan"]) == 0 and int(paksa.get("tik_lapar", 0)) == 5
+	_semak(int(paksa["kerosakan"]) == 13 and int(paksa.get("tik_lapar", 0)) == 5
 		and int(paksa.get("tik_dahaga", 0)) == 8,
-		"0d: timer tick dikira untuk popup tetapi damage kekal 0")
+		"0d: timer tick 20s/12s kira kerosakan 13 dan 5+8 tick")
 
 func _uji_sp() -> void:
 	await _semak_langkah()
@@ -83,16 +83,18 @@ func _uji_sp() -> void:
 	_semak(h1 < 50.0 and t1 < 50.0,
 		"SP2: bar hunger/thirsty masih turun (%.3f, %.3f)" % [h1, t1])
 	_semak(int(hc.get("hp")) == 5, "SP3: HP kekal 5 semasa bar turun")
-	# Hunger 0, Thirsty 0, tunggu lebih 30 saat: HP mesti kekal.
+	# Hunger 0, Thirsty 0, tunggu lebih 30 saat: 2 tick dahaga + 1 tick lapar = -3 HP.
 	status.set("hunger", 0.0)
 	status.set("thirsty", 0.0)
+	status.set("_baki_lapar", 0.0)
+	status.set("_baki_dahaga", 0.0)
 	await _tunggu(31200)
 	_semak(float(status.get("hunger")) == 0.0 and float(status.get("thirsty")) == 0.0,
 		"SP4: hunger dan thirsty kekal 0 selepas 31 saat")
-	_semak(int(hc.get("hp")) == 5,
-		"SP5: HP kekal %d selepas 31 saat hunger=0 thirsty=0" % int(hc.get("hp")))
+	_semak(int(hc.get("hp")) == 2,
+		"SP5: HP turun ke %d selepas 31 saat hunger=0 thirsty=0" % int(hc.get("hp")))
 	_semak(not bool(hc.get("is_dead")) and float(status.get("hunger")) <= 0.001,
-		"SP6: pemain tidak mati dan nilai status kekal")
+		"SP6: pemain masih hidup dan nilai status kekal")
 
 func _uji_mp() -> void:
 	await _semak_langkah()
@@ -111,8 +113,8 @@ func _uji_mp() -> void:
 			str(_vital_init.get("hp")), str(_vital_init.get("hunger")), str(_vital_init.get("thirsty"))])
 	await _tunggu(31200)
 	if not _vital_terakhir.is_empty():
-		_semak(int(_vital_terakhir.get("hp", -1)) == 5 and not _hp_berubah,
-			"MP3: HP kekal 5 selepas 31 saat hunger=0 thirsty=0 (terakhir %s)" % str(_vital_terakhir.get("hp")))
+		_semak(int(_vital_terakhir.get("hp", -1)) == 2 and _hp_berubah,
+			"MP3: HP turun ke 2 selepas 31 saat hunger=0 thirsty=0 (terakhir %s)" % str(_vital_terakhir.get("hp")))
 		_semak(float(_vital_terakhir.get("hunger", -1.0)) <= 0.001
 			and float(_vital_terakhir.get("thirsty", -1.0)) <= 0.001,
 			"MP4: hunger dan thirsty kekal 0 (%.3f, %.3f)" % [

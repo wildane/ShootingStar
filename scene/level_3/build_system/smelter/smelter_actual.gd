@@ -459,15 +459,16 @@ func _pilih_resipi(indeks: int) -> void:
 	_reset_paparan_batch()
 	_kemas_kini_ui()
 
+# Nama nod kad resipi dalam scene. Kitchen menambah kad ke-5 (KadIkan).
+func _senarai_nama_kad() -> Array:
+	return ["KadSteel", "KadAir", "KadShield", "KadPil"]
+
 # Cari nod dalam setiap kad resipi sekali sahaja (kad Steel dan kad Water +
 # Oxygen dibina dalam scene, bukan dicipta semula setiap kemas kini).
 func _sedia_kad() -> void:
-	var semua_kad: Array[Dictionary] = [
-		_rujuk_kad("KadSteel"),
-		_rujuk_kad("KadAir"),
-		_rujuk_kad("KadShield"),
-		_rujuk_kad("KadPil"),
-	]
+	var semua_kad: Array[Dictionary] = []
+	for nama_kad in _senarai_nama_kad():
+		semua_kad.append(_rujuk_kad(str(nama_kad)))
 	kad_ui = []
 	for i in semua_kad.size():
 		if i < senarai_resipi.size():
@@ -528,13 +529,17 @@ func _on_halaman_sebelum() -> void:
 func _on_halaman_seterusnya() -> void:
 	_tukar_halaman(1)
 
-# Tukar halaman: kad yang dipaparkan terus jadi resipi pilihan.
+# Tukar halaman: kad pertama pada halaman itu jadi resipi pilihan.
 func _tukar_halaman(langkah: int) -> void:
 	if sedang_lebur:
 		return
-	_halaman_resipi = clampi(_halaman_resipi + langkah, 0, _jumlah_halaman() - 1)
-	if _halaman_resipi != resipi_semasa:
-		resipi_semasa = _halaman_resipi
+	var halaman: int = clampi(_halaman_resipi + langkah, 0, _jumlah_halaman() - 1)
+	if halaman == _halaman_resipi:
+		return
+	_halaman_resipi = halaman
+	var indeks: int = clampi(_halaman_resipi * KAD_SEHALAMAN, 0, senarai_resipi.size() - 1)
+	if indeks != resipi_semasa:
+		resipi_semasa = indeks
 		kuantiti_pilihan = 1
 		_reset_paparan_batch()
 		_bingkai_resipi = -1
@@ -1321,10 +1326,14 @@ func _kemas_kini_ui() -> void:
 	# batch. Unit yang sedang dilebur sudah dibayar, jadi tolak satu unit.
 	var unit_paparan: int = maxi(0, _baki_batch - 1) if sedang_lebur else kuantiti_pilihan
 
+	# Halaman kad ikut resipi terpilih (contoh 5 resipi = 2 halaman).
+	if not kad_ui.is_empty():
+		_halaman_resipi = clampi(int(resipi_semasa / KAD_SEHALAMAN), 0, _jumlah_halaman() - 1)
 	# Semua kad dikemas kini; kad bukan terpilih papar keperluan satu unit.
 	for i in kad_ui.size():
 		_kemas_kini_kad(i, unit_paparan if i == resipi_semasa else 1)
 	_kemas_bingkai_kad()
+	_kemas_halaman_resipi()
 	if _bulatan:
 		# Cincin di atas relau ikut ikon keluaran resipi yang dipilih.
 		_bulatan.tekstur = _muat_ikon(str(_keluaran_resipi()[0]["ikon"]))

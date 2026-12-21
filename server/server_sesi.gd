@@ -676,6 +676,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inventori_buang(id, data)
 		"inventori_pindah":
 			_inventori_pindah(id, data)
+		"item_guna":
+			_item_guna(id, data)
 		"beg_ambil":
 			_beg_ambil(id, data)
 		"beg_tutup":
