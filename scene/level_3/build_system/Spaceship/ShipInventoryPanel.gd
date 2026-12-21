@@ -333,7 +333,7 @@ func _bina_ui() -> void:
 	label_butiran.name = "LabelButiran"
 	label_butiran.add_theme_font_size_override("font_size", 8)
 	label_butiran.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_butiran.max_lines_visible = 2
+	label_butiran.max_lines_visible = 5
 	teks.add_child(label_butiran)
 
 	# Part 13: butang Drop / Drop All di kanan teks keterangan, atas Close.
@@ -1359,6 +1359,9 @@ func _teks_butiran(data: Dictionary) -> String:
 		var baki: String = StatusPemainRef.teks_baki_masa(data)
 		if baki != "":
 			teks += " - Expires in %s" % baki
+	var maklumat: String = StatusPemainRef.teks_maklumat_item(data)
+	if maklumat != "":
+		teks += "\n" + maklumat
 	return teks
 
 func _kemas_kini_timer_keterangan() -> void:
@@ -1954,7 +1957,7 @@ func _bina_ui_pemain() -> void:
 	label_butiran.name = "LabelButiran"
 	label_butiran.add_theme_font_size_override("font_size", 8)
 	label_butiran.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label_butiran.max_lines_visible = 2
+	label_butiran.max_lines_visible = 5
 	teks.add_child(label_butiran)
 
 	var kolum_drop := VBoxContainer.new()

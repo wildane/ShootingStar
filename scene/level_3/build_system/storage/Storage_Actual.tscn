@@ -165,7 +165,7 @@ max_lines_visible = 2
 layout_mode = 2
 theme_override_font_sizes/font_size = 8
 autowrap_mode = 3
-max_lines_visible = 2
+max_lines_visible = 5
 
 [node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2

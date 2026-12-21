@@ -925,7 +925,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 		simpanan.append(entri)
 	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + banyak)
 	var SPR = load("res://scene/astro/StatusPemain.gd")
-	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []))
+	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []), -1.0, true)
 	simpanan_dikemaskini.emit()
 	return banyak
 
@@ -993,6 +993,8 @@ func get_data_simpanan_tambahan() -> Dictionary:
 			}
 			if entri.has("masa_tamat"):
 				e_simpan["masa_tamat"] = entri.get("masa_tamat")
+			if entri.has("timer_pause_mula"):
+				e_simpan["timer_pause_mula"] = entri.get("timer_pause_mula")
 			senarai.append(e_simpan)
 		data["simpanan_kapal"] = senarai
 	if jenis_kapal() == "kapal_kecil":
@@ -1020,8 +1022,8 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 			"scene_path": scene_path,
 			"kuantiti": banyak,
 		}
-		if typeof(entri.get("masa_tamat", null)) == TYPE_ARRAY:
-			e_baru["masa_tamat"] = entri.get("masa_tamat")
+		if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
+			StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
 		simpanan.append(e_baru)
 	simpanan_dikemaskini.emit()
 	if _panel_inventori != null and is_instance_valid(_panel_inventori) \
@@ -2020,14 +2022,17 @@ func _pakai_simpanan_server(senarai: Array) -> void:
 			continue
 		var ikon_path := str(entri.get("ikon_path", ""))
 		var scene_path := str(entri.get("scene_path", ""))
-		simpanan.append({
+		var e_baru := {
 			"id": str(entri.get("id", "")),
 			"nama": str(entri.get("nama", "Item")),
 			"ikon": _muat_ikon_simpanan(ikon_path, scene_path),
 			"ikon_path": ikon_path,
 			"scene_path": scene_path,
 			"kuantiti": banyak,
-		})
+		}
+		if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
+			StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
+		simpanan.append(e_baru)
 	simpanan_dikemaskini.emit()
 	if _panel_inventori != null and is_instance_valid(_panel_inventori) and _panel_inventori.visible:
 		_panel_inventori.call("segarkan")

@@ -801,7 +801,9 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 	inventori_perabot.clear()
 	for barang in data.get("smelter_hasil", []):
 		if barang is Dictionary and barang.has("id"):
-			inventori_perabot.append(barang.duplicate(true))
+			var entri_simpan: Dictionary = barang.duplicate(true)
+			StatusPemainRef.muat_tamat_berhenti(entri_simpan, entri_simpan)
+			inventori_perabot.append(entri_simpan)
 	_kemas_kini_hasil()
 	var baki := int(data.get("smelter_baki_batch", 0))
 	if baki <= 0:
@@ -1587,7 +1589,7 @@ func _masukkan_hasil(produk: Dictionary) -> bool:
 	for barang in inventori_perabot:
 		if str(barang["id"]) == id:
 			barang["kuantiti"] = int(barang["kuantiti"]) + banyak
-			StatusPemainRef.tambah_tamat(barang, banyak, [], sekarang)
+			StatusPemainRef.tambah_tamat(barang, banyak, [], sekarang, true)
 			_kemas_kini_hasil()
 			return true
 	if inventori_perabot.size() >= _hasil_slot.size():
@@ -1599,7 +1601,7 @@ func _masukkan_hasil(produk: Dictionary) -> bool:
 		"scene_path": str(produk.get("scene_path", "")),
 		"kuantiti": banyak,
 	}
-	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang)
+	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang, true)
 	inventori_perabot.append(entri)
 	_kemas_kini_hasil()
 	return true

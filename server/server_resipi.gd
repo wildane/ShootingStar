@@ -224,12 +224,12 @@ func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
 	for e in hasil:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
 			e["kuantiti"] = int(e.get("kuantiti", 0)) + banyak
-			StatusPemainRef.tambah_tamat(e, banyak, [], sekarang)
+			StatusPemainRef.tambah_tamat(e, banyak, [], sekarang, true)
 			return true
 	if hasil.size() >= SAIZ_SLOT_SMELTER:
 		return false
 	var entri := {"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": banyak}
-	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang)
+	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang, true)
 	hasil.append(entri)
 	keadaan["hasil"] = hasil
 	return true

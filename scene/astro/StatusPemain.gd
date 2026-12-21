@@ -22,14 +22,23 @@ const KADAR_PULIH_THIRSTY: float = 3.0
 ## Auto makan/minum bila bar jatuh ke ambang ini atau bawah.
 const AMBANG_AUTO: float = 30.0
 ## Item yang boleh dimakan/diminum melalui butang Use. Id sama untuk SP & MP.
-## "timer" = makanan rosak selepas MASA_TAMAT_MAKANAN (Bottle of Water tiada).
+## "timer" = makanan rosak selepas "masa" saat (Bottle of Water tiada).
 const ITEM_MAKANAN: Dictionary = {
-	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0, "timer": true},
+	"item_0005": {"nama": "Space Fish Fillet", "hunger": 25.0, "thirsty": 0.0, "timer": true, "masa": 300.0},
+	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0, "timer": true, "masa": 600.0},
 	"item_0010": {"nama": "Bottle of Water", "hunger": 0.0, "thirsty": 45.0, "timer": false},
-	"item_0035": {"nama": "Fish Soup", "hunger": 70.0, "thirsty": 15.0, "timer": true},
+	"item_0035": {"nama": "Fish Soup", "hunger": 70.0, "thirsty": 15.0, "timer": true, "masa": 600.0},
 }
-## Makanan bertimer rosak selepas 10 minit dan bertukar jadi Spoiled Food.
+## Makanan bertimer lalai rosak selepas 10 minit dan bertukar jadi Spoiled Food.
 const MASA_TAMAT_MAKANAN: float = 600.0
+## Kunci penanda timer makanan sedang berhenti (Storage, kapal, output Kitchen).
+## Nilainya cap masa (Unix saat) ketika timer dibekukan; cap masa dalam
+## `masa_tamat` kekal dalam bingkai beku itu dan dicairkan bila dikeluarkan.
+const KUNCI_JEDA_TAMAT: String = "timer_pause_mula"
+## HP daripada makanan: +1 HP setiap 10 saat ketika satu hidangan,
+## maksimum +3 HP bagi satu hidangan.
+const SELANG_HP_MAKAN: float = 10.0
+const HAD_HP_MAKAN: int = 3
 ## --- Berat dan kelajuan berkesan (kongsi SP & server MP) ---
 ## Had berat pemain dan kapal. Had kapal merangkumi inventori kapal + inventori
 ## pemain pemilik kapal.
@@ -97,6 +106,11 @@ var _baki_dahaga: float = 0.0
 ## Baki pemulihan beransur yang belum diserap ke bar (SP) / dihantar server (MP).
 var _pulih_hunger: float = 0.0
 var _pulih_thirsty: float = 0.0
+## Janji makan pemain (SP): masa berlalu sejak hidangan bermula dan bilangan
+## HP yang sudah diberi bagi hidangan itu (maksimum HAD_HP_MAKAN).
+var _masa_hp_makan: float = 0.0
+var _hp_dari_makan: int = 0
+var _makan_hp_aktif: bool = false
 
 ## Kesan item makanan/minuman ikut id item. Kosong = bukan makanan/minuman.
 static func kesan_makanan(id_item: String) -> Dictionary:
@@ -107,6 +121,12 @@ static func boleh_dimakan(id_item: String) -> bool:
 
 static func adalah_makanan_bertimer(id_item: String) -> bool:
 	return bool(ITEM_MAKANAN.get(id_item, {}).get("timer", false))
+
+## Tempoh spoil (saat) satu unit makanan bertimer ikut id item.
+static func masa_tamat_makanan(id_item: String) -> float:
+	if not adalah_makanan_bertimer(id_item):
+		return 0.0
+	return maxf(float(ITEM_MAKANAN.get(id_item, {}).get("masa", MASA_TAMAT_MAKANAN)), 0.0)
 
 ## Pilih satu item terbaik untuk satu kesan (hunger atau thirsty): nilai
 ## pemulihan paling besar; seri dipilih ikut susunan inventori (indeks kecil
@@ -186,8 +206,11 @@ static func faktor_kelajuan_kapal(senarai_kapal: Array, senarai_pemain: Array) -
 
 ## --- Timer makanan (kongsi SP & server MP) ---
 ## Setiap unit makanan bertimer simpan cap masa tamat (Unix saat) dalam
-## `masa_tamat` (Array, disusun menaik). Pindah item bawa array ini supaya
-## timer tidak reset; cantum stack kekalkan cap lama dan tambah cap unit baharu.
+## `masa_tamat` (Array, disusun menaik). Unit baharu diberi cap bergilir
+## (t+D, t+2D, ...) supaya satu stack tidak rosak serentak. Pindah item bawa
+## cap sedia ada; cantum stack tidak reset atau memendekkan masa yang tinggal.
+## Dalam bekas berhenti (Storage/kapal/output Kitchen), `timer_pause_mula`
+## merekod saat beku. Bila dikeluarkan, cap dicairkan ikut baki masa.
 static func _array_tamat(mentah) -> Array:
 	var arr: Array = []
 	if typeof(mentah) == TYPE_ARRAY:
@@ -199,80 +222,171 @@ static func _array_tamat(mentah) -> Array:
 	arr.sort()
 	return arr
 
-## Salinan cap masa untuk sejumlah unit yang akan dipindah/dibuang (tanpa ubah
-## entri). Kosong untuk item bukan makanan bertimer.
+static func _sekarang(sekarang: float = -1.0) -> float:
+	return sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+
+## Lengkapkan array cap masa kepada `qty` unit; unit yang tiada cap diberi
+## cap bergilir bermula t+D. Array input diubah dan disusun.
+static func _lengkap_tamat(id_item: String, arr: Array, qty: int, t: float) -> void:
+	var tempoh: float = masa_tamat_makanan(id_item)
+	var ditambah: int = 0
+	while arr.size() < qty:
+		ditambah += 1
+		arr.append(t + tempoh * float(ditambah))
+	arr.sort()
+	while arr.size() > qty:
+		arr.pop_back()
+
+static func _masa_rujukan_tamat(data: Dictionary, sekarang: float = -1.0) -> float:
+	if data.has(KUNCI_JEDA_TAMAT):
+		return float(data.get(KUNCI_JEDA_TAMAT, 0.0))
+	return _sekarang(sekarang)
+
+static func adalah_berhenti_tamat(data: Dictionary) -> bool:
+	return data.has(KUNCI_JEDA_TAMAT)
+
+## Bekukan timer entri (mula berhenti) pada saat `sekarang`. Jika entri sudah
+## berhenti, kekalkan bingkai beku asal supaya baki masa tidak berubah.
+static func bekukan_tamat(data: Dictionary, sekarang: float = -1.0) -> void:
+	var id_item := str(data.get("id", ""))
+	if not adalah_makanan_bertimer(id_item):
+		return
+	var t: float = _sekarang(sekarang)
+	if data.has(KUNCI_JEDA_TAMAT):
+		t = float(data.get(KUNCI_JEDA_TAMAT, t))
+	var qty := maxi(int(data.get("kuantiti", 0)), 0)
+	var arr: Array = _array_tamat(data.get("masa_tamat", []))
+	_lengkap_tamat(id_item, arr, qty, t)
+	data["masa_tamat"] = arr
+	data[KUNCI_JEDA_TAMAT] = t
+
+## Salin keadaan timer daripada entri sumber yang berada dalam bekas berhenti
+## (simpanan/load) dan pastikan timer berhenti. Data lama tanpa penanda beku
+## dianggap mula berhenti sekarang tanpa mengubah cap masa yang tersimpan.
+static func muat_tamat_berhenti(data: Dictionary, sumber: Dictionary) -> void:
+	var id_item := str(data.get("id", ""))
+	if not adalah_makanan_bertimer(id_item):
+		return
+	if typeof(sumber.get("masa_tamat", null)) == TYPE_ARRAY:
+		data["masa_tamat"] = (sumber.get("masa_tamat", []) as Array).duplicate()
+	if typeof(sumber.get(KUNCI_JEDA_TAMAT, null)) == TYPE_FLOAT \
+			or typeof(sumber.get(KUNCI_JEDA_TAMAT, null)) == TYPE_INT:
+		data[KUNCI_JEDA_TAMAT] = float(sumber.get(KUNCI_JEDA_TAMAT))
+	bekukan_tamat(data)
+
+## Cairkan timer entri (berhenti -> aktif) pada saat `sekarang`.
+static func cairkan_tamat(data: Dictionary, sekarang: float = -1.0) -> void:
+	if not data.has(KUNCI_JEDA_TAMAT):
+		return
+	var id_item := str(data.get("id", ""))
+	var pause: float = float(data.get(KUNCI_JEDA_TAMAT, 0.0))
+	var t: float = _sekarang(sekarang)
+	var delta: float = maxf(t - pause, 0.0)
+	if adalah_makanan_bertimer(id_item):
+		var arr: Array = _array_tamat(data.get("masa_tamat", []))
+		for i in arr.size():
+			arr[i] = float(arr[i]) + delta
+		data["masa_tamat"] = arr
+	data.erase(KUNCI_JEDA_TAMAT)
+
+## Salinan cap masa AKTIF (Unix saat pada masa kini) untuk sejumlah unit yang
+## akan dipindah/dibuang, tanpa ubah entri. Jika sumber berhenti, cap dicairkan
+## mengikut baki masa. Kosong untuk item bukan makanan bertimer.
 static func salin_tamat(data: Dictionary, jumlah: int) -> Array:
 	if not adalah_makanan_bertimer(str(data.get("id", ""))) or jumlah <= 0:
 		return []
+	var id_item := str(data.get("id", ""))
 	var qty := maxi(int(data.get("kuantiti", 0)), 0)
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
-	var sekarang: float = Time.get_unix_time_from_system()
-	while arr.size() < qty:
-		arr.append(sekarang + MASA_TAMAT_MAKANAN)
-	arr.sort()
-	while arr.size() > qty:
-		arr.pop_back()
-	return arr.slice(0, mini(jumlah, arr.size()))
+	var t: float = _sekarang()
+	var rujuk: float = _masa_rujukan_tamat(data, t)
+	_lengkap_tamat(id_item, arr, qty, rujuk)
+	var keluar: Array = arr.slice(0, mini(jumlah, arr.size()))
+	if data.has(KUNCI_JEDA_TAMAT):
+		var delta: float = maxf(t - rujuk, 0.0)
+		for i in keluar.size():
+			keluar[i] = float(keluar[i]) + delta
+	return keluar
 
-## Pastikan entri timer ada satu cap per unit (data lama diisi masa baru).
+## Pastikan entri timer ada satu cap per unit (data lama diisi masa bergilir).
 static func siapkan_tamat(data: Dictionary, sekarang: float = -1.0) -> Array:
-	if not adalah_makanan_bertimer(str(data.get("id", ""))):
+	var id_item := str(data.get("id", ""))
+	if not adalah_makanan_bertimer(id_item):
 		return []
 	var qty := maxi(int(data.get("kuantiti", 0)), 0)
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
-	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
-	while arr.size() < qty:
-		arr.append(t + MASA_TAMAT_MAKANAN)
-	arr.sort()
-	while arr.size() > qty:
-		arr.pop_back()
+	var t: float = _masa_rujukan_tamat(data, sekarang)
+	_lengkap_tamat(id_item, arr, qty, t)
 	data["masa_tamat"] = arr
 	return arr
 
 ## Tambah cap masa untuk `jumlah` unit baharu. `data["kuantiti"]` mesti sudah
-## mengandungi jumlah baharu. `sumber_masa` = cap unit yang dipindah (jika ada).
+## mengandungi jumlah baharu. `sumber_masa` = cap aktif unit yang dipindah
+## (jika ada); jika tiada, unit baharu diberi cap bergilir t+D, t+2D, ...
+## `berhenti=true` menandakan destinasi ialah bekas berhenti (Storage/kapal/
+## output Kitchen). Bila entri destinasi sudah berhenti, cap sumber ditukar ke
+## bingkai beku sedia ada supaya baki masanya kekal.
 static func tambah_tamat(data: Dictionary, jumlah: int,
-		sumber_masa = [], sekarang: float = -1.0) -> void:
-	if not adalah_makanan_bertimer(str(data.get("id", ""))) or jumlah <= 0:
+		sumber_masa = [], sekarang: float = -1.0, berhenti: bool = false) -> void:
+	var id_item := str(data.get("id", ""))
+	if not adalah_makanan_bertimer(id_item) or jumlah <= 0:
 		return
 	var total := maxi(int(data.get("kuantiti", 0)), 0)
 	var lama: int = maxi(total - jumlah, 0)
+	var t: float = _sekarang(sekarang)
+	var sudah_berhenti: bool = data.has(KUNCI_JEDA_TAMAT)
+	var rujuk: float = float(data.get(KUNCI_JEDA_TAMAT, t)) if sudah_berhenti else t
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
-	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	var tempoh: float = masa_tamat_makanan(id_item)
+	var ditambah_lama: int = 0
 	while arr.size() < lama:
-		arr.append(t + MASA_TAMAT_MAKANAN)
+		ditambah_lama += 1
+		arr.append(rujuk + tempoh * float(ditambah_lama))
 	arr.sort()
 	while arr.size() > lama:
 		arr.pop_back()
 	var sumber: Array = _array_tamat(sumber_masa)
+	var anjak: float = maxf(t - rujuk, 0.0)
 	for i in jumlah:
+		var cap: float
 		if i < sumber.size():
-			arr.append(float(sumber[i]))
+			cap = float(sumber[i])
 		else:
-			arr.append(t + MASA_TAMAT_MAKANAN)
+			cap = t + tempoh * float(i + 1)
+		if sudah_berhenti:
+			cap -= anjak
+		arr.append(cap)
 	arr.sort()
 	data["masa_tamat"] = arr
+	if berhenti and not sudah_berhenti:
+		data[KUNCI_JEDA_TAMAT] = t
 
 ## Buang cap masa paling awal untuk `jumlah` unit yang dikeluarkan.
-## `data["kuantiti"]` mesti sudah ditolak. Pulang cap yang dikeluarkan.
+## `data["kuantiti"]` mesti sudah ditolak. Pulang cap AKTIF yang dikeluarkan.
 static func potong_tamat(data: Dictionary, jumlah: int, sekarang: float = -1.0) -> Array:
 	var keluar: Array = []
-	if not adalah_makanan_bertimer(str(data.get("id", ""))) or jumlah <= 0:
+	var id_item := str(data.get("id", ""))
+	if not adalah_makanan_bertimer(id_item) or jumlah <= 0:
 		return keluar
 	var baki := maxi(int(data.get("kuantiti", 0)), 0)
-	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	var t: float = _sekarang(sekarang)
+	var sudah_berhenti: bool = data.has(KUNCI_JEDA_TAMAT)
+	var rujuk: float = float(data.get(KUNCI_JEDA_TAMAT, t)) if sudah_berhenti else t
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
 	var asal: int = baki + jumlah
-	while arr.size() < asal:
-		arr.append(t + MASA_TAMAT_MAKANAN)
-	arr.sort()
+	_lengkap_tamat(id_item, arr, asal, rujuk)
 	for _i in jumlah:
 		if not arr.is_empty():
 			keluar.append(float(arr.pop_front()))
 	while arr.size() > baki:
 		arr.pop_back()
+	if sudah_berhenti:
+		var delta: float = maxf(t - rujuk, 0.0)
+		for i in keluar.size():
+			keluar[i] = float(keluar[i]) + delta
 	if baki <= 0:
 		data.erase("masa_tamat")
+		data.erase(KUNCI_JEDA_TAMAT)
 	else:
 		data["masa_tamat"] = arr
 	return keluar
@@ -280,9 +394,10 @@ static func potong_tamat(data: Dictionary, jumlah: int, sekarang: float = -1.0) 
 ## Proses tamat tempoh untuk satu senarai entri (SP InventoryManager atau
 ## senarai server). Buang unit tamat dan pulangkan jumlah yang jadi Spoiled
 ## Food; pemanggil menambah item Spoiled Food ke inventori pemain.
+## Setiap unit dinilai sendiri; entri yang berhenti (bekas) dilangkau.
 static func proses_tamat_senarai(senarai: Array, sekarang: float = -1.0) -> int:
 	var jumlah_basi: int = 0
-	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	var t: float = _sekarang(sekarang)
 	var i: int = 0
 	while i < senarai.size():
 		var e = senarai[i]
@@ -297,12 +412,11 @@ static func proses_tamat_senarai(senarai: Array, sekarang: float = -1.0) -> int:
 		if not adalah_makanan_bertimer(id_item):
 			i += 1
 			continue
+		if e.has(KUNCI_JEDA_TAMAT):
+			i += 1
+			continue
 		var arr: Array = _array_tamat(e.get("masa_tamat", []))
-		while arr.size() < qty:
-			arr.append(t + MASA_TAMAT_MAKANAN)
-		arr.sort()
-		while arr.size() > qty:
-			arr.pop_back()
+		_lengkap_tamat(id_item, arr, qty, t)
 		var rosak: int = 0
 		while not arr.is_empty() and float(arr[0]) <= t:
 			arr.pop_front()
@@ -327,13 +441,14 @@ static func proses_tamat_senarai(senarai: Array, sekarang: float = -1.0) -> int:
 	return jumlah_basi
 
 ## Baki masa untuk unit paling awal (saat), -1 jika item tiada timer.
+## Untuk entri berhenti, baki dibaca pada saat beku (tidak berkurangan).
 static func baki_masa_saat(data: Dictionary, sekarang: float = -1.0) -> float:
 	if not adalah_makanan_bertimer(str(data.get("id", ""))):
 		return -1.0
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
 	if arr.is_empty():
 		return -1.0
-	var t: float = sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
+	var t: float = _masa_rujukan_tamat(data, sekarang)
 	return maxf(float(arr[0]) - t, 0.0)
 
 ## Teks baki masa untuk Item Info (contoh "09:59"). Kosong jika tiada timer.
@@ -351,7 +466,28 @@ static func tambah_pemulihan_status(pulih_hunger_semasa: float,
 	return {
 		"pulih_hunger": maxf(0.0, pulih_hunger_semasa) + maxf(float(kesan.get("hunger", 0.0)), 0.0),
 		"pulih_thirsty": maxf(0.0, pulih_thirsty_semasa) + maxf(float(kesan.get("thirsty", 0.0)), 0.0),
+		"mula_hp_makan": float(kesan.get("hunger", 0.0)) > 0.0,
 	}
+
+## Langkah HP daripada hidangan (kongsi SP & server MP): +1 HP setiap
+## SELANG_HP_MAKAN saat sejak hidangan bermula, maksimum HAD_HP_MAKAN bagi
+## satu hidangan. Pemanggil mengehadkan HP kepada max_hp.
+static func langkah_hp_makan(masa_berlalu: float, hp_dari_makan: int,
+		aktif: bool, delta: float) -> Dictionary:
+	var m: float = maxf(masa_berlalu, 0.0)
+	var hd: int = clampi(hp_dari_makan, 0, HAD_HP_MAKAN)
+	var a: bool = aktif and hd < HAD_HP_MAKAN
+	var pulih: int = 0
+	var dt: float = maxf(delta, 0.0)
+	if a and dt > 0.0:
+		var sebelum: int = mini(int(floor(m / SELANG_HP_MAKAN)), HAD_HP_MAKAN)
+		m += dt
+		var selepas: int = mini(int(floor(m / SELANG_HP_MAKAN)), HAD_HP_MAKAN)
+		pulih = maxi(selepas - sebelum, 0)
+		hd = clampi(hd + pulih, 0, HAD_HP_MAKAN)
+		if hd >= HAD_HP_MAKAN:
+			a = false
+	return {"masa": m, "hp_dari_makan": hd, "aktif": a, "pulih_hp": pulih}
 
 ## Langkah status yang sama untuk SP dan server MP.
 ## Pulang {hunger, thirsty, baki_lapar, baki_dahaga, kerosakan} dengan
@@ -433,6 +569,17 @@ func _langkah_tempatan(delta: float) -> int:
 	_baki_dahaga = float(hasil["baki_dahaga"])
 	_pulih_hunger = float(hasil.get("pulih_hunger", _pulih_hunger))
 	_pulih_thirsty = float(hasil.get("pulih_thirsty", _pulih_thirsty))
+	# HP daripada hidangan: +1 setiap 10 saat ketika makan, maks +3/hidangan.
+	var hp_makan: Dictionary = langkah_hp_makan(_masa_hp_makan, _hp_dari_makan,
+		_makan_hp_aktif, delta)
+	_masa_hp_makan = float(hp_makan["masa"])
+	_hp_dari_makan = int(hp_makan["hp_dari_makan"])
+	_makan_hp_aktif = bool(hp_makan["aktif"])
+	var pulih_hp: int = int(hp_makan["pulih_hp"])
+	if pulih_hp > 0 and hc != null and not bool(hc.get("is_dead")):
+		var hp_baharu: int = mini(int(hc.get("hp")) + pulih_hp, int(hc.get("max_hp")))
+		if hp_baharu != int(hc.get("hp")):
+			hc.set("hp", hp_baharu)
 	_auto_makan_minum()
 	var rosak: int = int(hasil["kerosakan"])
 	var tik_lapar: int = int(hasil.get("tik_lapar", 0))
@@ -465,11 +612,18 @@ func reset_penuh() -> void:
 	_baki_dahaga = 0.0
 	_pulih_hunger = 0.0
 	_pulih_thirsty = 0.0
+	_masa_hp_makan = 0.0
+	_hp_dari_makan = 0
+	_makan_hp_aktif = false
 
 ## Tambah pemulihan beransur ke dalam giliran (dipakai SP dan ujian).
 func tambah_pemulihan(hunger_tambah: float, thirsty_tambah: float) -> void:
 	_pulih_hunger = maxf(0.0, _pulih_hunger) + maxf(hunger_tambah, 0.0)
 	_pulih_thirsty = maxf(0.0, _pulih_thirsty) + maxf(thirsty_tambah, 0.0)
+	if hunger_tambah > 0.0:
+		_masa_hp_makan = 0.0
+		_hp_dari_makan = 0
+		_makan_hp_aktif = true
 
 ## SP: auto makan/minum item yang ada dalam inventori bila bar <= 30.
 ## Pilihan item guna logik kongsi yang sama dengan server MP.
@@ -510,6 +664,10 @@ func guna_item(id_item: String) -> bool:
 	var baharu: Dictionary = tambah_pemulihan_status(_pulih_hunger, _pulih_thirsty, id_item)
 	_pulih_hunger = float(baharu["pulih_hunger"])
 	_pulih_thirsty = float(baharu["pulih_thirsty"])
+	if bool(baharu.get("mula_hp_makan", false)):
+		_masa_hp_makan = 0.0
+		_hp_dari_makan = 0
+		_makan_hp_aktif = true
 	return true
 
 ## Terima nilai rasmi hunger/thirsty (dan pilihan pemulihan) dari server (MP).
@@ -529,9 +687,36 @@ func pakai_data_save(data: Dictionary) -> void:
 		thirsty = clampf(float(data["thirsty"]), 0.0, max_thirsty)
 	_pulih_hunger = maxf(float(data.get("pulih_hunger", 0.0)), 0.0)
 	_pulih_thirsty = maxf(float(data.get("pulih_thirsty", 0.0)), 0.0)
+	_masa_hp_makan = maxf(float(data.get("masa_hp_makan", 0.0)), 0.0)
+	_hp_dari_makan = clampi(int(data.get("hp_dari_makan", 0)), 0, HAD_HP_MAKAN)
+	_makan_hp_aktif = bool(data.get("makan_hp_aktif", false)) and _hp_dari_makan < HAD_HP_MAKAN
 
 func data_simpan() -> Dictionary:
 	return {
 		"hunger": hunger, "thirsty": thirsty,
 		"pulih_hunger": _pulih_hunger, "pulih_thirsty": _pulih_thirsty,
+		"masa_hp_makan": _masa_hp_makan, "hp_dari_makan": _hp_dari_makan,
+		"makan_hp_aktif": _makan_hp_aktif,
 	}
+
+## Teks Item Info kongsi (SP & MP): baris Food/Thirsty hanya bila nilai > 0,
+## dan Weight = berat satu unit x jumlah stack. Contoh: "Food +50\nWeight 5".
+static func teks_maklumat_item(data: Dictionary) -> String:
+	var id_item := str(data.get("id", ""))
+	var qty: int = maxi(int(data.get("kuantiti", 0)), 0)
+	var kesan: Dictionary = kesan_makanan(id_item)
+	var baris: Array = []
+	var food: float = float(kesan.get("hunger", 0.0))
+	var thirsty: float = float(kesan.get("thirsty", 0.0))
+	if food > 0.0:
+		baris.append("Food +%d" % roundi(food))
+	if thirsty > 0.0:
+		baris.append("Thirsty +%d" % roundi(thirsty))
+	var berat: float = berat_item(id_item) * float(qty)
+	var teks_berat: String
+	if is_equal_approx(berat, roundf(berat)):
+		teks_berat = str(int(roundf(berat)))
+	else:
+		teks_berat = ("%.2f" % berat).rstrip("0").rstrip(".")
+	baris.append("Weight %s" % teks_berat)
+	return "\n".join(baris)

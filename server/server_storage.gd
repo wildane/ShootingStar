@@ -27,8 +27,9 @@ func _storage_bersih_simpanan(mentah) -> Array:
 		var jumpa := false
 		for g in hasil:
 			if str(g.get("id", "")) == id:
+				var masa_aktif: Array = StatusPemainRef.salin_tamat(e, k)
 				g["kuantiti"] = int(g.get("kuantiti", 0)) + k
-				StatusPemainRef.tambah_tamat(g, k, e.get("masa_tamat", []))
+				StatusPemainRef.tambah_tamat(g, k, masa_aktif, -1.0, true)
 				jumpa = true
 				break
 		if not jumpa:
@@ -40,7 +41,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 				"kuantiti": k,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(id):
-				StatusPemainRef.tambah_tamat(entri_st, k, e.get("masa_tamat", []))
+				StatusPemainRef.muat_tamat_berhenti(entri_st, e)
 			hasil.append(entri_st)
 	return hasil
 
@@ -425,7 +426,7 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		for e in simpanan:
 			if str(e.get("id", "")) == id_item:
 				e["kuantiti"] = int(e.get("kuantiti", 0)) + pindah
-				StatusPemainRef.tambah_tamat(e, pindah, masa_simpan_st)
+				StatusPemainRef.tambah_tamat(e, pindah, masa_simpan_st, -1.0, true)
 				ketemu = true
 				break
 		if not ketemu:
@@ -437,7 +438,7 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 				"kuantiti": pindah,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(id_item):
-				StatusPemainRef.tambah_tamat(entri_st_simpan, pindah, masa_simpan_st)
+				StatusPemainRef.tambah_tamat(entri_st_simpan, pindah, masa_simpan_st, -1.0, true)
 			simpanan.append(entri_st_simpan)
 		state["simpanan"] = simpanan
 		_simpan_storage()

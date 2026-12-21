@@ -677,6 +677,9 @@ func _teks_butiran(data: Dictionary) -> String:
 		var baki: String = StatusPemainRef.teks_baki_masa(data)
 		if baki != "":
 			teks += " - Expires in %s" % baki
+	var maklumat: String = StatusPemainRef.teks_maklumat_item(data)
+	if maklumat != "":
+		teks += "\n" + maklumat
 	return teks
 
 func _kemas_kini_timer_keterangan() -> void:
@@ -882,7 +885,7 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 			}
 			simpanan.append(entri)
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + 1)
-		StatusPemainRef.tambah_tamat(entri, 1, masa_masuk)
+		StatusPemainRef.tambah_tamat(entri, 1, masa_masuk, -1.0, true)
 	_dalam_pindah = false
 
 	Sfx.mainkan("klik", -8.0)
@@ -931,7 +934,7 @@ func _simpan(id: String) -> void:
 		}
 		simpanan.append(entri)
 	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + ada)
-	StatusPemainRef.tambah_tamat(entri, ada, masa_masuk2)
+	StatusPemainRef.tambah_tamat(entri, ada, masa_masuk2, -1.0, true)
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
@@ -1141,6 +1144,8 @@ func get_data_simpanan_tambahan() -> Dictionary:
 		}
 		if entri.has("masa_tamat"):
 			e_simpan["masa_tamat"] = entri.get("masa_tamat")
+		if entri.has("timer_pause_mula"):
+			e_simpan["timer_pause_mula"] = entri.get("timer_pause_mula")
 		senarai.append(e_simpan)
 	return {"simpanan_storan": senarai}
 
@@ -1162,8 +1167,8 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 			"scene_path": scene_path,
 			"kuantiti": banyak,
 		}
-		if typeof(entri.get("masa_tamat", null)) == TYPE_ARRAY:
-			e_baru["masa_tamat"] = entri.get("masa_tamat")
+		if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
+			StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
 		simpanan.append(e_baru)
 	_kemas_kini_senarai()
 

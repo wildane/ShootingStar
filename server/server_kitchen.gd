@@ -168,14 +168,15 @@ func _kitchen_pemain_bersihkan(s: Dictionary) -> void:
 			var sedia := false
 			for g in hasil:
 				if str(g.get("id", "")) == id:
+					var masa_aktif: Array = StatusPemainRef.salin_tamat(e, k2)
 					g["kuantiti"] = int(g.get("kuantiti", 0)) + k2
-					StatusPemainRef.tambah_tamat(g, k2, e.get("masa_tamat", []))
+					StatusPemainRef.tambah_tamat(g, k2, masa_aktif, -1.0, true)
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
 				var entri_hasil := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
 				if StatusPemainRef.adalah_makanan_bertimer(id):
-					StatusPemainRef.tambah_tamat(entri_hasil, k2, e.get("masa_tamat", []))
+					StatusPemainRef.muat_tamat_berhenti(entri_hasil, e)
 				hasil.append(entri_hasil)
 	s["hasil"] = hasil
 	if not bool(s.get("sedang", false)):

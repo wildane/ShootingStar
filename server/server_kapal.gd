@@ -155,7 +155,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 				"kuantiti": banyak,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(str(e.get("id", ""))):
-				StatusPemainRef.tambah_tamat(entri_simpan, banyak, e.get("masa_tamat", []))
+				StatusPemainRef.muat_tamat_berhenti(entri_simpan, e)
 			simpanan.append(entri_simpan)
 	var upgrade: Dictionary = {}
 	var mentah_up = d.get("upgrade", {})
@@ -416,7 +416,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 		}
 		(k["simpanan"] as Array).append(entri)
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + jumlah
-	StatusPemainRef.tambah_tamat(entri, jumlah, item.get("masa_tamat", []))
+	StatusPemainRef.tambah_tamat(entri, jumlah, item.get("masa_tamat", []), -1.0, true)
 	_kapal_kotor = true
 	return jumlah
 
