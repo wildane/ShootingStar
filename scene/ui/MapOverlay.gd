@@ -34,6 +34,11 @@ const DATA_SEL_MAKS: int = 50000
 const WARNA_BINGKAI: Color = Color(0.36, 0.9, 1.0, 0.9)
 const WARNA_LATAR_MAP: Color = Color(0.0, 0.0, 0.0, 1.0)
 const WARNA_BORDER_EXPLORE: Color = Color(1.0, 0.22, 0.22, 1.0)
+## Kawasan explore biasa dan kawasan buildable (hijau, ikut data asteroid/island).
+const WARNA_EKSPLOR: Color = Color(0.07, 0.13, 0.16, 1.0)
+const WARNA_BUILDABLE: Color = Color(0.12, 0.60, 0.25, 1.0)
+## Kumpulan nod yang menyediakan `boleh_bina_di` (tempat floor boleh diletak).
+const GRUP_BUILDABLE: Array[String] = ["Asteroid", "BiomeKoloniAnt"]
 const WARNA_OBJEK: Color = Color(0.82, 0.97, 1.0, 0.96)
 ## Oren untuk mayat dan benda boleh mine/harvest (bijih, fish, meteorite, tumbuhan).
 const WARNA_SUMBER: Color = Color("ff9b3b")
@@ -142,6 +147,7 @@ var _masa_statik_bina: float = -100.0
 var _kira_lukis_statik: int = 0
 var _versi_dilalui: int = 0
 var _versi_struktur: int = 0
+var _tanda_bina_statik: String = ""
 var _tanda_struktur: String = ""
 var _bbox_versi: int = -1
 var _bbox_saiz: int = -1
@@ -1886,6 +1892,69 @@ func _kemas_bbox_dilalui() -> bool:
 	return true
 
 
+## Nod yang menentukan kawasan buildable sebenar (asteroid + pulau biome).
+func _senarai_nod_boleh_bina() -> Array:
+	var hasil: Array = []
+	if not is_inside_tree():
+		return hasil
+	var dilihat: Dictionary = {}
+	for nama_kumpulan in GRUP_BUILDABLE:
+		for n in get_tree().get_nodes_in_group(nama_kumpulan):
+			if not is_instance_valid(n) or not n.has_method("boleh_bina_di"):
+				continue
+			var id_nod: int = n.get_instance_id()
+			if dilihat.has(id_nod):
+				continue
+			dilihat[id_nod] = true
+			hasil.append(n)
+	return hasil
+
+
+func _tanda_boleh_bina() -> String:
+	var bahagian: Array = []
+	for n in _senarai_nod_boleh_bina():
+		var pos: Vector2 = (n as Node2D).global_position if n is Node2D else Vector2.ZERO
+		bahagian.append("%d@%.1f,%.1f" % [n.get_instance_id(), pos.x, pos.y])
+	bahagian.sort()
+	return ",".join(bahagian)
+
+
+func _titik_boleh_bina(pos_dunia: Vector2, nod_bina: Array) -> bool:
+	for n in nod_bina:
+		if is_instance_valid(n) and bool(n.call("boleh_bina_di", pos_dunia)):
+			return true
+	return false
+
+
+## Adakah titik dunia ini dalam kawasan boleh letak floor (data sebenar)?
+func sel_boleh_bina(pos_dunia: Vector2) -> bool:
+	return _titik_boleh_bina(pos_dunia, _senarai_nod_boleh_bina())
+
+
+## Warna sel explore: hijau bila pusat sel dalam kawasan buildable.
+func warna_sel_explore(sel: Vector2i) -> Color:
+	var pusat_sel := Vector2((float(sel.x) + 0.5) * SAIZ_SEL,
+		(float(sel.y) + 0.5) * SAIZ_SEL)
+	if _titik_boleh_bina(pusat_sel, _senarai_nod_boleh_bina()):
+		return WARNA_BUILDABLE
+	return WARNA_EKSPLOR
+
+
+## Bilangan sel yang sudah diterokai dan berada dalam kawasan buildable.
+func bilangan_sel_explore_boleh_bina() -> int:
+	var nod_bina: Array = _senarai_nod_boleh_bina()
+	var jumlah: int = 0
+	for k in _dilalui.keys():
+		if typeof(k) != TYPE_VECTOR2I:
+			continue
+		var sel := k as Vector2i
+		var pusat_sel := Vector2((float(sel.x) + 0.5) * SAIZ_SEL,
+			(float(sel.y) + 0.5) * SAIZ_SEL)
+		if _titik_boleh_bina(pusat_sel, nod_bina):
+			jumlah += 1
+	return jumlah
+
+
 func _lukis_kawasan_explore(c: CanvasItem, pusat: Vector2, tengah: Vector2,
 		skala: float, w: float, h: float) -> void:
 	if c == null or _dilalui.is_empty():
@@ -1898,6 +1967,7 @@ func _lukis_kawasan_explore(c: CanvasItem, pusat: Vector2, tengah: Vector2,
 	var max_y := floori(akhir_dunia.y / SAIZ_SEL)
 	var saiz_layar: float = SAIZ_SEL * skala
 	var tebal_border: float = 1.5
+	var nod_bina: Array = _senarai_nod_boleh_bina()
 	for cx in range(min_x, max_x + 1):
 		for cy in range(min_y, max_y + 1):
 			var sel := Vector2i(cx, cy)
@@ -1908,8 +1978,10 @@ func _lukis_kawasan_explore(c: CanvasItem, pusat: Vector2, tengah: Vector2,
 			var layar := tengah + (pusat_sel - pusat) * skala
 			var saiz := Vector2(saiz_layar, saiz_layar)
 			var rect := Rect2(layar - saiz * 0.5, saiz)
-			# Lorek kawasan explore; luar border merah = belum explore.
-			c.draw_rect(rect, Color(0.07, 0.13, 0.16, 1.0))
+			# Lorek kawasan explore (hijau jika buildable); luar border merah = belum explore.
+			var warna_sel: Color = WARNA_BUILDABLE \
+				if _titik_boleh_bina(pusat_sel, nod_bina) else WARNA_EKSPLOR
+			c.draw_rect(rect, warna_sel)
 			var kiri := rect.position.x
 			var kanan := rect.end.x
 			var atas := rect.position.y
@@ -1966,13 +2038,14 @@ func _pastikan_lapisan_statik() -> void:
 	var saiz_tex := Vector2i(maxi(1, int(ceil(saiz_world.x * skala_tex))),
 		maxi(1, int(ceil(saiz_world.y * skala_tex))))
 	var label_key := str(label_tempat_map())
-	var kunci := "%s|%d|%d|%d|%s|%s" % [str(kotak), _versi_dilalui,
-		_dilalui.size(), _versi_struktur, str(saiz_tex), label_key]
+	var tanda_bina := _tanda_boleh_bina()
+	var kunci := "%s|%d|%d|%d|%s|%s|%s" % [str(kotak), _versi_dilalui,
+		_dilalui.size(), _versi_struktur, str(saiz_tex), label_key, tanda_bina]
 	if kunci == _kunci_statik and _tekstur_statik != null and _kotak_statik.size.x > 0.0:
 		return
 	var sekarang := float(Time.get_ticks_msec()) / 1000.0
 	var struktur_berubah := _versi_struktur != _versi_struktur_statik \
-			or label_key != _label_statik
+			or label_key != _label_statik or tanda_bina != _tanda_bina_statik
 	# Semasa pemain meneroka kawasan baharu, bina semula tekstur statik
 	# paling kerap sekali setiap SELANG_STATIK; perubahan wall/nama serta-merta.
 	if _kunci_statik != "" and _tekstur_statik != null \
@@ -1983,6 +2056,7 @@ func _pastikan_lapisan_statik() -> void:
 	_kunci_statik = kunci
 	_versi_struktur_statik = _versi_struktur
 	_label_statik = label_key
+	_tanda_bina_statik = tanda_bina
 	_kotak_statik = kotak
 	_st_asal = kotak.position
 	_st_skala_tex = skala_tex

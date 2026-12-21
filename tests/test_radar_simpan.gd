@@ -1,16 +1,42 @@
 extends Node
 
 ## Ujian kecil simpan/muat radar Part B (SP) dan data rosak.
-## Jalankan dengan XDG_DATA_HOME=/tmp/... supaya fail pemain sebenar tidak disentuh.
+## Ujian ini menulis dan memadam user://pemain_radar.json serta
+## user://pemain_penanda.json. Ia sentiasa dijalankan dalam proses anak
+## dengan XDG_DATA_HOME=/tmp supaya data pengguna sebenar tidak disentuh.
 
 const SKRIP_RADAR := preload("res://scene/ui/MapOverlay.gd")
 const FAIL := "user://pemain_radar.json"
+const DATA_UJI := "/tmp/radar_simpan_test_data"
 
 var lulus: bool = true
 
 
 func _ready() -> void:
+	if not _data_selamat():
+		_jalankan_terasing()
+		return
 	call_deferred("_jalan")
+
+
+func _data_selamat() -> bool:
+	var d := OS.get_user_data_dir().replace("\\", "/")
+	return d.begins_with("/tmp/") or d.begins_with("/private/tmp/")
+
+
+func _jalankan_terasing() -> void:
+	var exe := OS.get_executable_path()
+	var proj := ProjectSettings.globalize_path("res://")
+	if not proj.ends_with("/"):
+		proj += "/"
+	var output: Array = []
+	var kod := OS.execute("env", PackedStringArray([
+		"XDG_DATA_HOME=" + DATA_UJI, exe, "--headless", "--path", proj,
+		"--scene", "res://tests/test_radar_simpan.tscn",
+	]), output, true)
+	for b in output:
+		printraw(str(b))
+	get_tree().quit(kod)
 
 
 func _semak(syarat: bool, mesej: String) -> void:

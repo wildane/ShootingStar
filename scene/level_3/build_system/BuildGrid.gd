@@ -4,7 +4,8 @@ extends Node2D
 ## Sistem bina grid pangkalan: lantai, dinding dan pintu.
 ##
 ## Peraturan penempatan (mengikut keputusan reka bentuk projek):
-## 1. Tile mesti berada di atas asteroid (group "Asteroid" + `boleh_bina_di`).
+## 1. Tile mesti berada di atas asteroid atau pulau biome yang menyediakan
+##    `boleh_bina_di` (group "Asteroid" / "BiomeKoloniAnt").
 ## 2. Tile pertama bebas di mana-mana dalam asteroid; tile seterusnya mesti
 ##    bersambung 4-jiran dengan tile sedia ada. Jadi tiada struktur terapung
 ##    dan tiada dinding terpencil di angkasa.
@@ -1315,9 +1316,14 @@ func boleh_bina(g: Vector2i) -> bool:
 		return jenis_lama == JENIS_LANTAI and _atas_asteroid(_tengah_sel(g))
 	if jenis_lama >= 0:
 		return false
-	if not _atas_asteroid(_tengah_sel(g)):
+	var tengah: Vector2 = _tengah_sel(g)
+	if not _atas_asteroid(tengah):
 		return false
 	if _tile.is_empty() and _rancang.is_empty():
+		return true
+	# Asteroid atau pulau biome yang belum ada tile langsung: tile pertama
+	# bebas di mana-mana dalam kawasan buildable-nya (termasuk pulau Koloni Ant).
+	if _asteroid_kosong_di(tengah):
 		return true
 	for arah: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
 		var jiran: Vector2i = g + arah
@@ -1361,9 +1367,41 @@ func ada_perabot_di_sel(g: Vector2i) -> bool:
 			return true
 	return false
 
+func _asteroid_bina_untuk(pos: Vector2) -> Array:
+	# Asteroid pangkalan dan pulau biome (contoh Koloni Ant) sama-sama guna
+	# data buildable sebenar masing-masing melalui `boleh_bina_di`.
+	var hasil: Array = []
+	var dilihat: Dictionary = {}
+	for nama_kumpulan in ["Asteroid", "BiomeKoloniAnt"]:
+		for asteroid in get_tree().get_nodes_in_group(nama_kumpulan):
+			if not is_instance_valid(asteroid) or not asteroid.has_method("boleh_bina_di"):
+				continue
+			var id_nod: int = asteroid.get_instance_id()
+			if dilihat.has(id_nod):
+				continue
+			dilihat[id_nod] = true
+			if asteroid.boleh_bina_di(pos):
+				hasil.append(asteroid)
+	return hasil
+
+
 func _atas_asteroid(pos: Vector2) -> bool:
-	for asteroid in get_tree().get_nodes_in_group("Asteroid"):
-		if asteroid.has_method("boleh_bina_di") and asteroid.boleh_bina_di(pos):
+	return not _asteroid_bina_untuk(pos).is_empty()
+
+
+func _asteroid_kosong_di(pos: Vector2) -> bool:
+	for asteroid in _asteroid_bina_untuk(pos):
+		var ada: bool = false
+		for g in _tile.keys():
+			if asteroid.boleh_bina_di(_tengah_sel(g)):
+				ada = true
+				break
+		if not ada:
+			for g in _rancang.keys():
+				if asteroid.boleh_bina_di(_tengah_sel(g)):
+					ada = true
+					break
+		if not ada:
 			return true
 	return false
 

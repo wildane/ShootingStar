@@ -266,6 +266,10 @@ func _pos_klien(id: int) -> Vector2:
 func _tapis_snapshot_jarak(data: Dictionary, pos: Vector2, penuh: bool) -> Dictionary:
 	if penuh:
 		return data.duplicate(true)
+	# Grid binaan guna koordinat sel (bukan posisi dunia), jadi jangan tapis
+	# ikut jarak pemain: floor di pulau jauh (contoh Koloni Ant) mesti kekal.
+	if str(data.get("type", "")) == "grid":
+		return data.duplicate(true)
 	var salinan := data.duplicate(true)
 	_tapis_rekursif(salinan, pos)
 	return salinan
