@@ -42,6 +42,12 @@ signal semut_mati(semut)
 @export var sela_bunyi_idle_min: float = 4.0
 @export var sela_bunyi_idle_maks: float = 8.0
 
+@export_group("Navigasi")
+## Selang kira semula laluan A* semasa patrol dan semasa mengejar pemain.
+@export var sela_kira_laluan_patrol: float = 0.8
+@export var sela_kira_laluan_kejar: float = 0.25
+@export var jarak_titik_laluan: float = 5.0
+
 @export_group("Jenis Mob")
 @export var jenis_asal: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
 var jenis: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
@@ -61,6 +67,13 @@ var _cooldown_serang: float = 0.0
 var _kejar: bool = false
 var _skala_asal: Vector2 = Vector2.ONE
 var _masa_bunyi_idle: float = 0.0
+var _grid: Node = null
+var _laluan: PackedVector2Array = PackedVector2Array()
+var _laluan_i: int = 0
+var _laluan_sasaran: Vector2 = Vector2.ZERO
+var _laluan_ada: bool = false
+var _laluan_tiba: bool = true
+var _masa_kira_laluan: float = 0.0
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D") as Sprite2D
 
 
@@ -89,7 +102,17 @@ func _ready() -> void:
 		velocity = Vector2.ZERO
 		return
 	_masa_bunyi_idle = _rng.randf_range(0.8, 2.5)
+	_grid = _cari_grid()
 	_pilih_sasaran_patrol()
+
+
+func _cari_grid() -> Node:
+	var ibu := get_parent()
+	if ibu == null:
+		return null
+	if ibu.has_method("grid_navigasi"):
+		return ibu.call("grid_navigasi") as Node
+	return ibu.get_node_or_null("GridNavigasi")
 
 
 func _physics_process(delta: float) -> void:
@@ -152,7 +175,7 @@ func _proses_kejar(target: Node2D, delta: float) -> void:
 			_cooldown_serang = jeda_serang
 		return
 	keadaan = JenisMob.Keadaan.KEJAR
-	_gerak_arah(ke, kelajuan_kejar, delta)
+	_ikut_laluan(target.global_position, kelajuan_kejar, delta, sela_kira_laluan_kejar)
 
 
 func _proses_patrol(delta: float) -> void:
@@ -160,32 +183,91 @@ func _proses_patrol(delta: float) -> void:
 	JenisMob.set_mengejar(self, false)
 	var j_home: float = global_position.distance_to(_home)
 	if j_home > jarak_patrol + 120.0:
-		_gerak_ke(_home, kelajuan, delta)
+		_ikut_laluan(_home, kelajuan, delta, sela_kira_laluan_patrol)
 		return
 	if _menunggu > 0.0:
 		velocity = Vector2.ZERO
-		if _menunggu <= 0.0:
-			_pilih_sasaran_patrol()
 		return
 	var ke: Vector2 = _sasaran - global_position
 	if ke.length() <= 6.0:
 		velocity = Vector2.ZERO
+		_pilih_sasaran_patrol()
 		_menunggu = _rng.randf_range(0.6, 1.8)
 		return
-	_gerak_ke(_sasaran, kelajuan, delta)
+	if _ikut_laluan(_sasaran, kelajuan, delta, sela_kira_laluan_patrol):
+		velocity = Vector2.ZERO
+		_pilih_sasaran_patrol()
+		_menunggu = _rng.randf_range(0.6, 1.8)
 
 
 func _pilih_sasaran_patrol() -> void:
 	_menunggu = 0.0
-	var ibu := get_parent()
-	for _cuba in range(16):
+	for _cuba in range(24):
 		var sudut: float = _rng.randf() * TAU
 		var jarak: float = _rng.randf_range(30.0, maxf(jarak_patrol, 30.0))
 		var calon: Vector2 = _home + Vector2(cos(sudut), sin(sudut)) * jarak
-		if _dalam_pulau(calon):
-			_sasaran = calon
-			return
+		if not _dalam_pulau(calon):
+			continue
+		if _grid != null and is_instance_valid(_grid) and _grid.has_method("boleh_dilalui"):
+			if not bool(_grid.call("boleh_dilalui", calon)):
+				continue
+		_sasaran = calon
+		return
 	_sasaran = _home
+
+
+## Ikut laluan A* ke `sasaran`. Pulangkan true bila sampai (atau tiada laluan).
+## Jika grid tiada, guna pergerakan terus lama.
+func _ikut_laluan(sasaran: Vector2, laju: float, delta: float, sela_kira: float) -> bool:
+	if _grid == null or not is_instance_valid(_grid):
+		return _gerak_terus(sasaran, laju, delta)
+	_masa_kira_laluan = maxf(0.0, _masa_kira_laluan - delta)
+	var sama: bool = _laluan_ada and _laluan_sasaran.distance_to(sasaran) <= 18.0
+	if sama and _laluan_tiba:
+		return true
+	if not sama or _laluan.is_empty() or _masa_kira_laluan <= 0.0:
+		_laluan = PackedVector2Array(_grid.call("cari_laluan", global_position, sasaran))
+		_laluan_i = 0
+		_laluan_sasaran = sasaran
+		_laluan_ada = true
+		_laluan_tiba = false
+		_masa_kira_laluan = sela_kira
+	if _laluan.is_empty():
+		velocity = Vector2.ZERO
+		_laluan_tiba = true
+		return true
+	while _laluan_i < _laluan.size() - 1 \
+			and global_position.distance_to(_laluan[_laluan_i]) <= jarak_titik_laluan:
+		_laluan_i += 1
+	var titik: Vector2 = _laluan[_laluan_i]
+	var ke: Vector2 = titik - global_position
+	if ke.length() <= jarak_titik_laluan:
+		if _laluan_i >= _laluan.size() - 1:
+			velocity = Vector2.ZERO
+			_laluan_tiba = true
+			_laluan = PackedVector2Array()
+			return true
+		_laluan_i += 1
+		titik = _laluan[_laluan_i]
+		ke = titik - global_position
+	if ke.length_squared() < 0.000001:
+		velocity = Vector2.ZERO
+		return false
+	var pos_sebelum: Vector2 = global_position
+	_gerak_arah(ke, laju, delta)
+	if global_position.distance_to(pos_sebelum) < 0.3:
+		# Tersekat (badan fizik bergerak dll.): kira semula laluan segera.
+		_masa_kira_laluan = 0.0
+	return false
+
+
+func _gerak_terus(sasaran: Vector2, laju: float, delta: float) -> bool:
+	var ke: Vector2 = sasaran - global_position
+	if ke.length() <= 6.0:
+		velocity = Vector2.ZERO
+		return true
+	_gerak_ke(sasaran, laju, delta)
+	return false
 
 
 func _dalam_pulau(pos_dunia: Vector2) -> bool:

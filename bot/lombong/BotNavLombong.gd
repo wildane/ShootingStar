@@ -8,6 +8,7 @@ var _grid_static: Dictionary = {}
 var _grid_meteors: Array = []
 var _laluan_raycast: Dictionary = {}
 var _debug_grid := false
+var _versi_grid_berkongsi: int = -1
 
 func _init(b: Node) -> void:
 	bot = b
@@ -204,6 +205,15 @@ func di_base() -> bool:
 	return bot._di_base()
 
 func walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
+	# Grid navigasi kongsi pulau (jika ada): halangan hiasan/sarang/pintu dan
+	# binaan pemain diambil dari grid yang sama dengan semut. Di luar pulau
+	# semakan ini tidak mengubah apa-apa.
+	var gn := _grid_berkongsi()
+	if gn != null:
+		var versi: int = int(gn.call("versi_dinamik"))
+		if versi != _versi_grid_berkongsi:
+			_versi_grid_berkongsi = versi
+			_grid_static.clear()
 	if not _grid_static.has(size):
 		_grid_static[size] = {}
 	var d: Dictionary = _grid_static[size]
@@ -212,6 +222,9 @@ func walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 		var blocked := ada_halangan_di(c, bot.MASK_HALANGAN, 2.0)
 		if c.x >= 128 and c.x <= 156 and c.y >= 148 and c.y <= 200:
 			blocked = false
+		if not blocked and gn != null and gn.has_method("tersekat_titik"):
+			if bool(gn.call("tersekat_titik", c)):
+				blocked = true
 		d[t] = blocked
 	if d[t]:
 		return false
@@ -222,6 +235,12 @@ func walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 		if not di_base() and dalam_kotak_base(c2) and not dalam_lubang_gate_maya(c2):
 			return false
 	return true
+
+
+func _grid_berkongsi() -> Node:
+	if bot == null or not is_instance_valid(bot) or not bot.is_inside_tree():
+		return null
+	return bot.get_tree().get_first_node_in_group("GridNavigasi")
 
 func nearest_walkable(t: Vector2i, size: int, use_dynamic: bool) -> Variant:
 	if walkable(t, size, use_dynamic):
