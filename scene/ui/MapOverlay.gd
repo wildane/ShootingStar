@@ -43,6 +43,8 @@ const WARNA_BEG: Color = Color("ffd23b")
 const WARNA_EMAS: Color = WARNA_BEG
 const WARNA_DINDING: Color = Color(1.0, 0.78, 0.42, 0.98)
 const WARNA_PINTU: Color = Color(0.55, 1.0, 0.65, 0.98)
+## Garis bentuk pulau/planet Koloni Ant dalam map.
+const WARNA_PULAU: Color = Color(0.85, 0.66, 0.42, 0.98)
 const WARNA_PENANDA: Color = Color("ff5c7a")
 const WARNA_PEMAIN: Color = Color("3b9dff")
 const WARNA_KAPAL: Color = Color("4dff7a")
@@ -111,6 +113,8 @@ var _senarai_objek: Array = []
 var _senarai_struktur: Array = []
 ## Cache segmen struktur statik (StaticBody2D/CollisionShape2D/Polygon2D).
 var _segmen_struktur_statikk: Array = []
+## Segmen garis bentuk pulau/planet Koloni Ant (ikut poligon sebenar).
+var _segmen_pulau_statikk: Array = []
 var _struktur_statikk_siap: bool = false
 var _masa_objek: float = 0.0
 var _masa_lukis: float = 0.0
@@ -1297,6 +1301,8 @@ func kira_sisi_sempadan_explore() -> int:
 func _segarkan_struktur() -> void:
 	if not _struktur_statikk_siap:
 		_bina_cache_struktur_statikk()
+	if _segmen_pulau_statikk.is_empty() and is_inside_tree():
+		_bina_pulau_statikk()
 	var baharu: Array = []
 	if is_inside_tree():
 		var grid := get_tree().get_first_node_in_group("BuildGrid")
@@ -1429,6 +1435,50 @@ func _bina_cache_struktur_statikk() -> void:
 				if cs.disabled or cs.shape == null:
 					continue
 				_tambah_bentuk_ke_segmen(cs.shape, cs.global_transform)
+	_bina_pulau_statikk()
+
+
+## Bina segmen garis bentuk pulau/planet daripada poligon sebenar
+## (group BiomeKoloniAnt), bukan petak.
+func _bina_pulau_statikk() -> void:
+	_segmen_pulau_statikk.clear()
+	if not is_inside_tree():
+		return
+	for n in get_tree().get_nodes_in_group("BiomeKoloniAnt"):
+		if not is_instance_valid(n) or not n.has_method("poligon_map"):
+			continue
+		var pol: PackedVector2Array = n.call("poligon_map")
+		if pol.size() < 3:
+			continue
+		for i in range(pol.size()):
+			var a: Vector2 = pol[i]
+			var b: Vector2 = pol[(i + 1) % pol.size()]
+			var panjang := a.distance_to(b)
+			if panjang < 0.05:
+				continue
+			var bil := maxi(1, int(ceil(panjang / SEGMEN_STRUKTUR_LANGKAH)))
+			var sebelum := a
+			for j in range(1, bil + 1):
+				var kini := a.lerp(b, float(j) / float(bil))
+				_segmen_pulau_statikk.append(PackedVector2Array([sebelum, kini]))
+				sebelum = kini
+
+
+func segmen_pulau_statikk() -> Array:
+	return _segmen_pulau_statikk.duplicate()
+
+
+## Bilangan segmen garis pulau yang berada dalam sel sudah diterokai.
+func bilangan_segmen_pulau_terlihat() -> int:
+	var n := 0
+	for s in _segmen_pulau_statikk:
+		var a: Vector2 = s[0]
+		var b: Vector2 = s[1]
+		var mid := (a + b) * 0.5
+		var sel := Vector2i(floori(mid.x / SAIZ_SEL), floori(mid.y / SAIZ_SEL))
+		if _dilalui.has(sel):
+			n += 1
+	return n
 
 
 func struktur_statikk_siap() -> bool:
@@ -1458,6 +1508,20 @@ func kira_segmen_struktur_statikk_terlihat() -> int:
 
 func _lukis_struktur_statikk(c: CanvasItem, pusat: Vector2, tengah: Vector2,
 		skala: float, w: float, h: float) -> void:
+	if c != null and not _segmen_pulau_statikk.is_empty():
+		for s in _segmen_pulau_statikk:
+			var pa: Vector2 = s[0]
+			var pb: Vector2 = s[1]
+			var pmid := (pa + pb) * 0.5
+			var psel := Vector2i(floori(pmid.x / SAIZ_SEL), floori(pmid.y / SAIZ_SEL))
+			if not _dilalui.has(psel):
+				continue
+			var psa := tengah + (pa - pusat) * skala
+			var psb := tengah + (pb - pusat) * skala
+			if (psa.x < 0.0 and psb.x < 0.0) or (psa.x > w and psb.x > w) \
+					or (psa.y < 0.0 and psb.y < 0.0) or (psa.y > h and psb.y > h):
+				continue
+			c.draw_line(psa, psb, WARNA_PULAU, 1.35, true)
 	if c == null or _segmen_struktur_statikk.is_empty():
 		return
 	for s in _segmen_struktur_statikk:

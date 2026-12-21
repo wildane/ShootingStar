@@ -41,11 +41,17 @@ func _process(delta: float) -> void:
 		return
 	var arah := ke / jarak
 	var langkah := minf(kelajuan * delta, jarak)
+	var pos_sebelum := position
 	position += arah * langkah
 	# Had keselamatan: sentiasa dalam radius kecil sekitar sarang.
 	var had := jejari_jalan + 40.0
 	position.x = clampf(position.x, -had, had)
 	position.y = clampf(position.y, -had, had)
+	# Ikut bentuk pulau sebenar: jangan langkah keluar dari tanah pulau.
+	var ibu := get_parent()
+	if ibu != null and ibu.has_method("dalam_asteroid") \
+			and not bool(ibu.call("dalam_asteroid", global_position)):
+		position = pos_sebelum
 	if _sprite != null:
 		# Tekstur semut menghadap atas (-Y), jadi tambah 90 darjah.
 		_sprite.rotation = arah.angle() + PI * 0.5

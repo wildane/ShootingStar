@@ -14,6 +14,12 @@ size = Vector2(40, 3000)
 
 [node name="KoloniAnt" type="Node2D"]
 script = ExtResource("1_root")
+jejari = 1500.0
+bilangan_sisi = 72
+ketebalan = 26.0
+warna_batu = Color(0.290196, 0.2, 0.141176, 1)
+warna_tepi = Color(0.752941, 0.552941, 0.34902, 0.9)
+tukar_state_pemain = true
 saiz_biome = 3000.0
 jejari_jalan = 150.0
 
@@ -21,6 +27,20 @@ jejari_jalan = 150.0
 z_index = -20
 color = Color(0.290196, 0.2, 0.141176, 1)
 polygon = PackedVector2Array(-1500.0, -1500.0, 1500.0, -1500.0, 1500.0, 1500.0, -1500.0, 1500.0)
+
+[node name="TepiGlow" type="Line2D" parent="."]
+z_index = -18
+width = 18.0
+default_color = Color(0.752941, 0.552941, 0.34902, 0.16)
+joint_mode = 2
+closed = true
+
+[node name="Tepi" type="Line2D" parent="."]
+z_index = -17
+width = 4.0
+default_color = Color(0.752941, 0.552941, 0.34902, 0.9)
+joint_mode = 2
+closed = true
 
 [node name="Patch01" type="Polygon2D" parent="."]
 z_index = -19
@@ -81,45 +101,6 @@ polygon = PackedVector2Array(709.6, -1019.7, 651.0, -957.2, 513.4, -924.9, 403.2
 z_index = -19
 color = Color(0.321569, 0.223529, 0.152941, 0.9)
 polygon = PackedVector2Array(319.6, 608.7, 277.0, 703.5, 187.5, 757.6, 78.7, 808.1, -22.3, 745.3, -82.4, 659.1, -92.5, 555.7, -21.5, 473.0, 77.9, 404.3, 199.8, 436.0, 259.5, 523.9)
-
-[node name="HadAtasVisual" type="Polygon2D" parent="."]
-z_index = -18
-color = Color(0.168627, 0.101961, 0.0627451, 1)
-polygon = PackedVector2Array(-1500.0, -1500.0, 1500.0, -1500.0, 1500.0, -1460.0, -1500.0, -1460.0)
-
-[node name="HadBawahVisual" type="Polygon2D" parent="."]
-z_index = -18
-color = Color(0.168627, 0.101961, 0.0627451, 1)
-polygon = PackedVector2Array(-1500.0, 1460.0, 1500.0, 1460.0, 1500.0, 1500.0, -1500.0, 1500.0)
-
-[node name="HadKiriVisual" type="Polygon2D" parent="."]
-z_index = -18
-color = Color(0.168627, 0.101961, 0.0627451, 1)
-polygon = PackedVector2Array(-1500.0, -1460.0, -1460.0, -1460.0, -1460.0, 1460.0, -1500.0, 1460.0)
-
-[node name="HadKananVisual" type="Polygon2D" parent="."]
-z_index = -18
-color = Color(0.168627, 0.101961, 0.0627451, 1)
-polygon = PackedVector2Array(1460.0, -1460.0, 1500.0, -1460.0, 1500.0, 1460.0, 1460.0, 1460.0)
-
-[node name="HadBiome" type="StaticBody2D" parent="."]
-collision_layer = 2
-collision_mask = 0
-[node name="HadAtas" type="CollisionShape2D" parent="HadBiome"]
-position = Vector2(0, -1500)
-shape = SubResource("Rect_had_mendatar")
-
-[node name="HadBawah" type="CollisionShape2D" parent="HadBiome"]
-position = Vector2(0, 1500)
-shape = SubResource("Rect_had_mendatar")
-
-[node name="HadKiri" type="CollisionShape2D" parent="HadBiome"]
-position = Vector2(-1500, 0)
-shape = SubResource("Rect_had_menegak")
-
-[node name="HadKanan" type="CollisionShape2D" parent="HadBiome"]
-position = Vector2(1500, 0)
-shape = SubResource("Rect_had_menegak")
 
 [node name="Sarang" type="Sprite2D" parent="."]
 z_index = -5

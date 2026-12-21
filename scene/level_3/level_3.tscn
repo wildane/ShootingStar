@@ -692,4 +692,4 @@ metadata/_edit_lock_ = true
 position = Vector2(980, -1240)
 
 [node name="KoloniAnt" parent="." instance=ExtResource("81_koloni_ant")]
-position = Vector2(1641, 1686)
+position = Vector2(2262, 2307)
