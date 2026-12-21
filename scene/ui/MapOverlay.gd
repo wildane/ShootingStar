@@ -49,7 +49,9 @@ const OUTLINE_CACHE_MAKS: int = 512
 const KON_PANJANG: float = 54.0
 const KON_SEMI_SUDUT: float = 0.52
 const RADIUS_TEKAN_PENANDA: float = 16.0
+const RADIUS_SAMPAI_PENANDA: float = 70.0
 const JARAK_SERET_MIN: float = 6.0
+const SKRIP_PENANDA_DUNIA := preload("res://scene/ui/PenandaDunia.gd")
 const SAIZ_TILE_BINA: float = 16.0
 const SAIZ_JUBIN_DINDING: float = 64.0
 ## Panjang sub-segmen struktur statik (level wall/TheAquaHusk) dalam world px.
@@ -101,6 +103,7 @@ var _pinch_aktif: bool = false
 var _ada_penanda: bool = false
 var _penanda: Vector2 = Vector2.INF
 var _penanda_kotor: bool = false
+var _penanda_dunia: Node2D = null
 var _dipan: bool = false
 var _pusat_pan: Vector2 = Vector2.ZERO
 var _seret_tengah: bool = false
@@ -320,6 +323,7 @@ func tutup() -> void:
 
 
 func _exit_tree() -> void:
+	_buang_penanda_dunia()
 	if _kotor or _penanda_kotor:
 		simpan_sekarang()
 
@@ -552,9 +556,45 @@ func _terapkan_penanda(mentah) -> void:
 	var b := _baca_penanda(mentah)
 	_ada_penanda = bool(b["ada"])
 	_penanda = (b["pos"] as Vector2) if _ada_penanda else Vector2.INF
+	_kemas_penanda_dunia()
 	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
 	_kemas_kompas()
+
+
+## Tunjukkan marker yang sama dalam dunia sebenar pada posisi dunia yang sama.
+func _kemas_penanda_dunia() -> void:
+	if not _ada_penanda:
+		_buang_penanda_dunia()
+		return
+	if not is_instance_valid(_penanda_dunia):
+		var akar: Node = get_parent()
+		if akar == null or not akar.is_inside_tree():
+			return
+		if not (akar is Node2D):
+			var adegan := get_tree().current_scene
+			if adegan is Node2D:
+				akar = adegan
+		var nod: Node2D = SKRIP_PENANDA_DUNIA.new()
+		nod.name = "PenandaDunia"
+		akar.add_child(nod)
+		_penanda_dunia = nod
+	_penanda_dunia.global_position = _penanda
+
+
+func _buang_penanda_dunia() -> void:
+	if is_instance_valid(_penanda_dunia):
+		_penanda_dunia.queue_free()
+	_penanda_dunia = null
+
+
+## Bila pemain sampai dekat marker, buang marker dari dunia, map, compass
+## dan simpanan (SP & MP).
+func _semak_sampai_penanda() -> void:
+	if not _ada_penanda or not is_instance_valid(_pemain):
+		return
+	if _pemain.global_position.distance_to(_penanda) <= RADIUS_SAMPAI_PENANDA:
+		buang_penanda()
 
 
 ## Letak atau pindah marker pada posisi dunia. Disimpan serta-merta.
@@ -564,6 +604,7 @@ func tetapkan_penanda(pos_dunia: Vector2) -> void:
 	_ada_penanda = true
 	_penanda = pos_dunia
 	_penanda_kotor = true
+	_kemas_penanda_dunia()
 	simpan_sekarang()
 	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
@@ -576,6 +617,7 @@ func buang_penanda() -> void:
 	_ada_penanda = false
 	_penanda = Vector2.INF
 	_penanda_kotor = true
+	_kemas_penanda_dunia()
 	simpan_sekarang()
 	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
@@ -607,7 +649,10 @@ func _simpan_penanda_lokal() -> void:
 			f0.close()
 			if ok0 and typeof(j0.data) == TYPE_DICTIONARY:
 				data = j0.data
-	data[_kunci_lokal()] = data_penanda()
+	if _ada_penanda:
+		data[_kunci_lokal()] = data_penanda()
+	else:
+		data.erase(_kunci_lokal())
 	var f := FileAccess.open(FAIL_PENANDA_LOKAL, FileAccess.WRITE)
 	if f == null:
 		return
@@ -697,6 +742,7 @@ func _process(delta: float) -> void:
 		else:
 			_kemas_kompas()
 			return
+	_semak_sampai_penanda()
 	_masa_scan += delta
 	if _pos_scan == Vector2.INF or _masa_scan >= SELANG_SCAN:
 		_masa_scan = 0.0

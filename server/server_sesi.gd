@@ -412,7 +412,8 @@ func _process(delta: float) -> void:
 	_masa_simpan_radar += delta
 	if _radar_kotor and _masa_simpan_radar >= SELANG_SIMPAN_RADAR:
 		_simpan_radar()
-	if _penanda_kotor and _masa_simpan_radar >= SELANG_SIMPAN_RADAR:
+	_masa_simpan_penanda += delta
+	if _penanda_kotor and _masa_simpan_penanda >= SELANG_SIMPAN_RADAR:
 		_simpan_penanda()
 
 	# Grid binaan: pacu pembinaan/nyahbina/baiki ikut pemain terdekat.

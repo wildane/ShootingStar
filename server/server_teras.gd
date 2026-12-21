@@ -100,6 +100,7 @@ var _radar_kotor := false
 var _masa_simpan_radar := 0.0
 var _penanda_klien: Dictionary = {} # email -> [x, y] atau [] (tiada marker)
 var _penanda_kotor := false
+var _masa_simpan_penanda := 0.0
 var _inventori_klien: Dictionary = {} # email -> Array {id, nama, ikon_path, scene_path, kuantiti}
 ## Storage dikongsi: Array {x, y, hp, simpanan: [{id, nama, ikon_path, scene_path, kuantiti}]}.
 var _inventori_kotor := false
@@ -512,6 +513,7 @@ func _muat_penanda() -> void:
 
 func _simpan_penanda() -> void:
 	_penanda_kotor = false
+	_masa_simpan_penanda = 0.0
 	var data := {}
 	for email in _penanda_klien.keys():
 		var p: Array = _penanda_klien[email]
