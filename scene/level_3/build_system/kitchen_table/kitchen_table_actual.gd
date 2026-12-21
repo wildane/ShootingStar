@@ -67,12 +67,12 @@ func _ready() -> void:
 			],
 		},
 		{
-			"nama": "Ikan Masak",
+			"nama": "Cooked Fish",
 			"bahan": [
 				{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": LALUAN_FILLET},
 			],
 			"keluaran": [
-				{"id": ID_IKAN_MASAK, "nama": "Ikan Masak", "kuantiti": 1, "ikon": IKON_IKAN_MASAK, "scene_path": LALUAN_IKAN_MASAK},
+				{"id": ID_IKAN_MASAK, "nama": "Cooked Fish", "kuantiti": 1, "ikon": IKON_IKAN_MASAK, "scene_path": LALUAN_IKAN_MASAK},
 			],
 		},
 	]

@@ -2,7 +2,7 @@ extends Area2D
 
 # --- ITEM INFORMATION SETTINGS (Can be filled in the Inspector) ---
 @export var id_barang : String = "item_0034"
-@export var nama_barang : String = "Ikan Masak"
+@export var nama_barang : String = "Cooked Fish"
 @export var category : String = "Common"
 @export_multiline var description : String = "Cooked space fish. Eat to restore hunger gradually."
 @export var ikon_barang : Texture2D

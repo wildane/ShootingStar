@@ -21,7 +21,7 @@ const KADAR_PULIH_HUNGER: float = 3.0
 const KADAR_PULIH_THIRSTY: float = 3.0
 ## Item yang boleh dimakan/diminum melalui butang Use. Id sama untuk SP & MP.
 const ITEM_MAKANAN: Dictionary = {
-	"item_0034": {"nama": "Ikan Masak", "hunger": 50.0, "thirsty": 0.0},
+	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0},
 	"item_0010": {"nama": "Bottle of Water", "hunger": 0.0, "thirsty": 45.0},
 }
 
