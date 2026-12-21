@@ -97,6 +97,11 @@ func _ready() -> void:
 	_sedia("railgun_on")
 	_sedia("railgun_off")
 	_sedia("respawn")
+	# Bunyi semut Koloni Ant (fail WAV sebenar dalam aset biome).
+	_sedia_fail("semut_idle")
+	_sedia_fail("semut_serang")
+	_sedia_fail("semut_luka")
+	_sedia_fail("semut_mati")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
 	_mula_muzik_lawan()
@@ -262,6 +267,26 @@ func _mula_ambien() -> void:
 
 func _sedia(nama: String) -> void:
 	var stream := _jana(nama)
+	if stream == null:
+		return
+	var senarai: Array = []
+	for i in BILANGAN_PEMAIN:
+		var pemain := AudioStreamPlayer.new()
+		pemain.stream = stream
+		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pemain)
+		senarai.append(pemain)
+	_pemain[nama] = senarai
+	_aliran[nama] = stream
+	_giliran[nama] = 0
+
+# Daftar bunyi daripada fail WAV projek (aset biome).
+func _sedia_fail(nama: String) -> void:
+	var laluan: String = "res://assets/koloni_ant/bunyi/" + nama + ".wav"
+	if not ResourceLoader.exists(laluan):
+		push_warning("Sfx: fail bunyi tiada - " + laluan)
+		return
+	var stream := load(laluan) as AudioStream
 	if stream == null:
 		return
 	var senarai: Array = []

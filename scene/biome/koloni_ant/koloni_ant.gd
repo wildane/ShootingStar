@@ -17,6 +17,16 @@ extends Asteroid
 
 const SEMUT_WORKER := preload("res://scene/biome/koloni_ant/semut_worker.tscn")
 const SEMUT_SOLDIER := preload("res://scene/biome/koloni_ant/semut_soldier.tscn")
+const HIASAN_AKAR := preload("res://assets/koloni_ant/hiasan_akar.png")
+const HIASAN_BATU := preload("res://assets/koloni_ant/hiasan_batu.png")
+const HIASAN_KULAT := preload("res://assets/koloni_ant/hiasan_kulat.png")
+const TELUR_SEMUT := preload("res://assets/koloni_ant/telur_semut.png")
+const BENIH_HIASAN: int = 20261222
+const JARAK_HIASAN_DARI_PUSAT: float = 420.0
+const JARAK_HIASAN_MIN: float = 110.0
+const JARAK_TEPI_HIASAN: float = 80.0
+
+var _posisi_hiasan: Array = []
 
 var _semut_worker_hidup: int = 0
 var _semut_soldier_hidup: int = 0
@@ -33,6 +43,8 @@ func _ready() -> void:
 	_tepi_glow = get_node_or_null("TepiGlow") as Line2D
 	_bina_bentuk()
 	_kemas_hiasan()
+	_bina_hiasan()
+	_bina_telur()
 	_mula_koloni_semut()
 
 
@@ -164,6 +176,101 @@ func _kemas_hiasan() -> void:
 				luas_terbaik = luas
 				terbaik = b
 		p.polygon = terbaik
+
+
+## Hiasan akar, batu dan kulat atas tanah pulau (Part 4). Deterministik supaya
+## semua klien MP nampak susun atur sama. Hiasan Patch* sedia ada tidak diusik.
+func _bina_hiasan() -> void:
+	if get_node_or_null("HiasanKoloniAnt") != null:
+		return
+	if _poligon_dalam.size() < 3:
+		return
+	var ibu := Node2D.new()
+	ibu.name = "HiasanKoloniAnt"
+	ibu.z_index = -7
+	add_child(ibu)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = BENIH_HIASAN
+	_posisi_hiasan.clear()
+	_tabur_hiasan(ibu, "Akar", HIASAN_AKAR, 12, rng, 0.22, 0.34)
+	_tabur_hiasan(ibu, "Batu", HIASAN_BATU, 12, rng, 0.24, 0.38)
+	_tabur_hiasan(ibu, "Kulat", HIASAN_KULAT, 16, rng, 0.22, 0.42)
+
+
+func _tabur_hiasan(ibu: Node2D, label: String, teks: Texture2D, bilangan: int,
+		rng: RandomNumberGenerator, skala_min: float, skala_maks: float) -> void:
+	var berjaya: int = 0
+	var cubaan: int = 0
+	while berjaya < bilangan and cubaan < bilangan * 60:
+		cubaan += 1
+		var sudut: float = rng.randf() * TAU
+		var jejari: float = sqrt(rng.randf()) * 1350.0
+		var calon: Vector2 = Vector2(cos(sudut), sin(sudut)) * jejari
+		if not _sah_tapak_hiasan(calon):
+			continue
+		var sp := Sprite2D.new()
+		sp.name = "%s%02d" % [label, berjaya + 1]
+		sp.texture = teks
+		sp.position = calon
+		sp.rotation = rng.randf_range(-0.6, 0.6)
+		var sk: float = rng.randf_range(skala_min, skala_maks)
+		sp.scale = Vector2(sk, sk)
+		ibu.add_child(sp)
+		_posisi_hiasan.append(calon)
+		berjaya += 1
+
+
+func _sah_tapak_hiasan(pos: Vector2) -> bool:
+	# Elak sarang, pintu terowong dan laluan patrol semut (jejari ~280).
+	if pos.length() < JARAK_HIASAN_DARI_PUSAT:
+		return false
+	if not Geometry2D.is_point_in_polygon(pos, _poligon_dalam):
+		return false
+	if _jarak_ke_tepi(pos) < JARAK_TEPI_HIASAN:
+		return false
+	for lain in _posisi_hiasan:
+		if pos.distance_to(lain) < JARAK_HIASAN_MIN:
+			return false
+	return true
+
+
+func _jarak_ke_tepi(pos: Vector2) -> float:
+	var min_j: float = INF
+	var n: int = _poligon_dalam.size()
+	for i in range(n):
+		var a: Vector2 = _poligon_dalam[i]
+		var b: Vector2 = _poligon_dalam[(i + 1) % n]
+		var ab: Vector2 = b - a
+		var t: float = clampf((pos - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var d: float = pos.distance_to(a + ab * t)
+		if d < min_j:
+			min_j = d
+	return min_j
+
+
+## Sekumpulan telur dekat sarang sebagai hiasan sahaja (tiada collision/logik).
+func _bina_telur() -> void:
+	if get_node_or_null("TelurSemut") != null:
+		return
+	var kumpulan := Node2D.new()
+	kumpulan.name = "TelurSemut"
+	kumpulan.z_index = -3
+	add_child(kumpulan)
+	var telur := [
+		{"pos": Vector2(-126.0, -148.0), "skala": 0.26, "rot": -0.12},
+		{"pos": Vector2(-86.0, -160.0), "skala": 0.22, "rot": 0.10},
+		{"pos": Vector2(-104.0, -122.0), "skala": 0.24, "rot": 0.04},
+		{"pos": Vector2(-152.0, -172.0), "skala": 0.20, "rot": -0.20},
+	]
+	for i in range(telur.size()):
+		var data: Dictionary = telur[i]
+		var sp := Sprite2D.new()
+		sp.name = "Telur%02d" % (i + 1)
+		sp.texture = TELUR_SEMUT
+		sp.position = data["pos"]
+		sp.rotation = float(data["rot"])
+		sp.scale = Vector2.ONE * float(data["skala"])
+		kumpulan.add_child(sp)
 
 
 func _luas_poligon(titik: PackedVector2Array) -> float:

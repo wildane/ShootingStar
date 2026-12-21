@@ -30,6 +30,18 @@ signal semut_mati(semut)
 @export var ambang_cedera: float = 0.34
 @export var masa_rehat: float = 3.0
 
+@export_group("Bunyi")
+@export var bunyi_idle: String = "semut_idle"
+@export var bunyi_serang: String = "semut_serang"
+@export var bunyi_luka: String = "semut_luka"
+@export var bunyi_mati: String = "semut_mati"
+@export var isipadu_idle: float = -22.0
+@export var isipadu_serang: float = -10.0
+@export var isipadu_luka: float = -8.0
+@export var isipadu_mati: float = -8.0
+@export var sela_bunyi_idle_min: float = 4.0
+@export var sela_bunyi_idle_maks: float = 8.0
+
 @export_group("Jenis Mob")
 @export var jenis_asal: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
 var jenis: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
@@ -48,6 +60,7 @@ var _masa_rehat: float = 0.0
 var _cooldown_serang: float = 0.0
 var _kejar: bool = false
 var _skala_asal: Vector2 = Vector2.ONE
+var _masa_bunyi_idle: float = 0.0
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D") as Sprite2D
 
 
@@ -75,12 +88,19 @@ func _ready() -> void:
 		set_process(false)
 		velocity = Vector2.ZERO
 		return
+	_masa_bunyi_idle = _rng.randf_range(0.8, 2.5)
 	_pilih_sasaran_patrol()
 
 
 func _physics_process(delta: float) -> void:
 	if sedang_mati:
 		return
+	# Semut idle: bunyi perlahan dan berkala semasa tenang.
+	if keadaan == JenisMob.Keadaan.TENANG:
+		_masa_bunyi_idle -= delta
+		if _masa_bunyi_idle <= 0.0:
+			_masa_bunyi_idle = _rng.randf_range(sela_bunyi_idle_min, sela_bunyi_idle_maks)
+			_mainkan_bunyi(bunyi_idle, isipadu_idle)
 	_cooldown_serang = maxf(0.0, _cooldown_serang - delta)
 	_masa_rehat = maxf(0.0, _masa_rehat - delta)
 	_menunggu = maxf(0.0, _menunggu - delta)
@@ -205,9 +225,18 @@ func _hadapi(arah: Vector2) -> void:
 		_sprite.rotation = arah.angle() + PI * 0.5
 
 
+func _mainkan_bunyi(nama: String, isipadu_db: float) -> void:
+	if nama == "" or bool(get_meta("dari_server", false)):
+		return
+	var sfx: Node = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.call("mainkan_di", nama, global_position, isipadu_db)
+
+
 func _serang(target: Node2D) -> void:
 	if not is_instance_valid(target):
 		return
+	_mainkan_bunyi(bunyi_serang, isipadu_serang)
 	var hc = target.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):
 		hc.call("take_damage", float(damage))
@@ -222,6 +251,7 @@ func take_damage(amount: float) -> void:
 	if hp <= 0:
 		_mati()
 		return
+	_mainkan_bunyi(bunyi_luka, isipadu_luka)
 	if _sprite != null:
 		var tw := create_tween()
 		tw.tween_property(_sprite, "modulate", Color(2.0, 0.5, 0.4, 1.0), 0.08)
@@ -244,6 +274,7 @@ func _mati() -> void:
 	velocity = Vector2.ZERO
 	set_deferred("collision_layer", 0)
 	set_deferred("collision_mask", 0)
+	_mainkan_bunyi(bunyi_mati, isipadu_mati)
 	semut_mati.emit(self)
 
 	# Drop hanya di tempatan (SP). Server MP beri drop melalui server_musuh.
