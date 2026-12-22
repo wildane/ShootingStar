@@ -142,6 +142,18 @@ func set_jet_aktif(hidup: bool) -> void:
 	jet.restart()
 	jet.emitting = false
 
+## Lepaskan satu jari yang sedang diikuti. Dipanggil bila event lepas jari
+## ditelan UI/HUD, supaya joystick kembali netral dan pemain berhenti.
+func lepaskan_sentuhan(index: int) -> void:
+	var daftar_sentuhan = get("touches")
+	if typeof(daftar_sentuhan) == TYPE_DICTIONARY:
+		(daftar_sentuhan as Dictionary).erase(index)
+	if index == int(get("joystick_id")):
+		set("joystick_id", -1)
+		set("joystick_active", false)
+		set("joystick_center", Vector2.ZERO)
+		set("joystick_dir", Vector2.ZERO)
+
 func masuk_state() -> void:
 	pass
 

@@ -65,6 +65,40 @@ func _cubit_aktif() -> bool:
 	var kamera = get_parent().get_node_or_null("Camera2D")
 	return kamera != null and bool(kamera.get("pinch_mode"))
 
+# Release jari ditangkap di _input (sebelum fasa GUI) kerana butang HUD/Control
+# boleh menelan event lepas bila jari dilepaskan di atasnya. Hanya jari yang
+# sedang diikuti joystick yang dilepaskan; event tidak ditanda handled supaya
+# UI tetap menerima sentuhan. Logik gerak/world kekal di _unhandled_input.
+func _input(event: InputEvent) -> void:
+	if not state_sekarang:
+		return
+	if _cubit_aktif():
+		return
+
+	if event is InputEventScreenTouch:
+		_touch_device = true
+		if event.pressed and not event.canceled:
+			return
+		_lepas_jari(event.index)
+		return
+
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if _touch_device:
+			return
+		_lepas_jari(0)
+
+func _lepas_jari(index: int) -> void:
+	if not jari_tertekan.has(index) and jari_joystick != index:
+		return
+	jari_tertekan.erase(index)
+	pusat_jari.erase(index)
+	if jari_joystick == index:
+		jari_joystick = -1
+	if state_sekarang.has_method("lepaskan_sentuhan"):
+		state_sekarang.lepaskan_sentuhan(index)
+	elif state_sekarang.has_method("kosongkan_kawalan_sentuh"):
+		state_sekarang.kosongkan_kawalan_sentuh()
+
 # Guna _unhandled_input supaya sentuhan/klik pada UI (CanvasLayer/Control) tidak
 # mencetuskan gerakan pemain (input UI diproses dahulu oleh fasa GUI).
 func _unhandled_input(event: InputEvent) -> void:
