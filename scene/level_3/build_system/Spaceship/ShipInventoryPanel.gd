@@ -182,6 +182,10 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	offset_bottom = SAIZ_PANEL.y * 0.5
 	_bina_ui()
 	_kemas_butang_aksi()
+	# BAG hanya ada butang Use; jangan regangkan satu butang penuh tinggi kolum.
+	if mod_sumber == "beg" and is_instance_valid(butang_use):
+		butang_use.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		butang_use.custom_minimum_size = Vector2(46.0, 22.0)
 	# Beg Part 14 kekal untuk ambil barang sahaja; Up/Down & Drop untuk kapal/storage.
 	if mod_sumber == "beg":
 		if is_instance_valid(butang_down_kapal):
@@ -370,6 +374,14 @@ func _bina_ui() -> void:
 	kolum_drop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	kolum_drop.add_theme_constant_override("separation", 2)
 	kotak_keterangan.add_child(kolum_drop)
+	butang_use = Button.new()
+	butang_use.name = "ButangUse"
+	butang_use.text = "Use"
+	butang_use.custom_minimum_size = Vector2(46.0, 18.0)
+	butang_use.add_theme_font_size_override("font_size", 7)
+	butang_use.visible = false
+	butang_use.pressed.connect(_on_use_pressed)
+	kolum_drop.add_child(butang_use)
 	butang_drop = Button.new()
 	butang_drop.name = "ButangDrop"
 	butang_drop.text = "Drop"
@@ -1506,12 +1518,22 @@ func _kemas_kini_butang_drop() -> void:
 		butang_drop_semua.visible = tunjuk
 	if is_instance_valid(butang_use):
 		var data_semasa = _cari_data_keterangan(_dari_kapal_keterangan) if not _id_keterangan.is_empty() else null
-		var boleh: bool = tunjuk and mod_sumber == "pemain" and not _dari_kapal_keterangan \
-			and data_semasa != null and StatusPemainRef.boleh_dimakan(_id_keterangan)
-		# Use sentiasa ditunjuk bersama Drop/Drop All untuk semua item; bukan
-		# makanan hanya dilumpuhkan (disabled), bukan disembunyikan.
-		butang_use.visible = tunjuk
-		butang_use.disabled = not boleh
+		var boleh_makan: bool = data_semasa != null \
+			and StatusPemainRef.boleh_dimakan(_id_keterangan)
+		if mod_sumber == "pemain":
+			var boleh: bool = tunjuk and not _dari_kapal_keterangan and boleh_makan
+			# Panel Player: Use sentiasa ditunjuk bersama Drop/Drop All; bukan
+			# makanan hanya dilumpuhkan (disabled), bukan disembunyikan.
+			butang_use.visible = tunjuk
+			butang_use.disabled = not boleh
+		else:
+			# Kapal/beg: Use hanya muncul untuk makanan/air dari grid atas.
+			var dari_storan: bool = (mod_sumber == "kapal" or mod_sumber == "beg") \
+				and _dari_kapal_keterangan and not _id_keterangan.is_empty() \
+				and data_semasa != null
+			var boleh_storan: bool = dari_storan and boleh_makan
+			butang_use.visible = boleh_storan
+			butang_use.disabled = not boleh_storan
 
 func _segarkan_keterangan() -> void:
 	if _id_keterangan.is_empty():
@@ -1824,24 +1846,50 @@ func _pemain_untuk_guna() -> Node2D:
 	return null
 
 func _on_use_pressed() -> void:
-	if mod_sumber != "pemain" or _dari_kapal_keterangan or _id_keterangan.is_empty():
+	if _id_keterangan.is_empty():
+		return
+	var mod_player: bool = mod_sumber == "pemain"
+	var mod_storan: bool = (mod_sumber == "kapal" or mod_sumber == "beg") \
+		and _dari_kapal_keterangan
+	if mod_player:
+		if _dari_kapal_keterangan:
+			return
+	elif not mod_storan:
 		return
 	if not StatusPemainRef.boleh_dimakan(_id_keterangan):
 		return
-	if _cari_data_keterangan(false) == null:
+	if _cari_data_keterangan(_dari_kapal_keterangan) == null:
 		return
 	var id := _id_keterangan
 	if NetworkManager.aktif and not NetworkManager.mod_server:
-		NetworkManager.inventori_guna(id)
+		if mod_player:
+			NetworkManager.inventori_guna(id)
+		elif not _kapal_mp():
+			return
+		elif mod_sumber == "kapal":
+			NetworkManager.kapal_guna(int(kapal.get_meta("id_server", 0)), id)
+		else:
+			NetworkManager.beg_guna(int(kapal.get_meta("id_server", 0)), id)
 		Sfx.mainkan("klik", -8.0)
+		return
+	if mod_storan and (kapal == null or not is_instance_valid(kapal)):
 		return
 	var pemain := _pemain_untuk_guna()
 	if pemain == null:
 		return
 	var status := pemain.get_node_or_null("StatusPemain")
-	if status == null or not status.has_method("guna_item"):
+	if status == null:
 		return
-	if bool(status.call("guna_item", id)):
+	var berjaya: bool = false
+	if mod_player:
+		if not status.has_method("guna_item"):
+			return
+		berjaya = bool(status.call("guna_item", id))
+	else:
+		if not status.has_method("guna_item_dari_bekas"):
+			return
+		berjaya = bool(status.call("guna_item_dari_bekas", kapal, id))
+	if berjaya:
 		Sfx.mainkan("klik", -8.0)
 		segarkan()
 
@@ -2000,8 +2048,8 @@ func _pusat_pager_kolum(pager: HBoxContainer, pampasan: float) -> void:
 
 ## Susun pager + keterangan + Close di kiri dan kolum butang aksi di kanan.
 ## Kolum butang mengisi tinggi penuh dari bawah grid sampai bawah panel (rapat
-## dengan grid), manakala pager kekal tepat di tengah panel. BAG tiada butang
-## aksi, jadi kolum kanan tidak mengambil ruang.
+## dengan grid), manakala pager kekal tepat di tengah panel. BAG turut ada
+## kolum untuk butang Use supaya susun atur sama dengan panel lain.
 func _susun_footer_aksi(susun: VBoxContainer, pager: Control,
 		kotak: Control, kolum: VBoxContainer, baris_butang: Control) -> void:
 	if not is_instance_valid(susun) or not is_instance_valid(pager) \
@@ -2013,7 +2061,7 @@ func _susun_footer_aksi(susun: VBoxContainer, pager: Control,
 			susun.remove_child(nod)
 	if kolum.get_parent() != null:
 		kolum.get_parent().remove_child(kolum)
-	var ada_kolum: bool = mod_sumber != "beg"
+	var ada_kolum: bool = true
 	var pampasan: float = (LEBAR_KOLUM_AKSI + JARAK_KOLUM_AKSI) if ada_kolum else 0.0
 	_pusat_pager_kolum(pager as HBoxContainer, pampasan)
 	var baris := HBoxContainer.new()

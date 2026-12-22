@@ -734,10 +734,31 @@ func guna_item(id_item: String) -> bool:
 		return false
 	if not bool(inv.call("tolak_item", id_item, 1)):
 		return false
+	_kenakan_pemulihan_item(id_item)
+	return true
+
+## SP: guna satu item makanan/minuman terus dari bekas storan (beg/kapal).
+## Sumber tolak berbeza; kesan pemulihan dan timer spoil sama dengan guna_item().
+func guna_item_dari_bekas(bekas: Node, id_item: String) -> bool:
+	if rangkaian:
+		return false
+	if not boleh_dimakan(id_item):
+		return false
+	if bekas == null or not is_instance_valid(bekas):
+		return false
+	if not bekas.has_method("tolak_simpanan") or not bekas.has_method("bilangan_simpanan"):
+		return false
+	if int(bekas.call("bilangan_simpanan", id_item)) <= 0:
+		return false
+	if int(bekas.call("tolak_simpanan", id_item, 1)) <= 0:
+		return false
+	_kenakan_pemulihan_item(id_item)
+	return true
+
+func _kenakan_pemulihan_item(id_item: String) -> void:
 	var baharu: Dictionary = tambah_pemulihan_status(_pulih_hunger, _pulih_thirsty, id_item)
 	_pulih_hunger = float(baharu["pulih_hunger"])
 	_pulih_thirsty = float(baharu["pulih_thirsty"])
-	return true
 
 ## Terima nilai rasmi hunger/thirsty (dan pilihan pemulihan) dari server (MP).
 func pakai_nilai_server(h: float, t: float,

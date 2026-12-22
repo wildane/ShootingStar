@@ -285,6 +285,54 @@ func _item_guna(id: int, data: Dictionary) -> void:
 		return
 	_vital_beri_pemulihan(id, email, v, id_item)
 
+## Klien minta guna (makan/minum) satu item dari beg barang berdekatan.
+## Semakan sama seperti _beg_ambil: jarak, tidak dalam kapal, stok dan jenis item.
+func _beg_guna(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var id_beg := str(int(data.get("beg", data.get("id_beg", 0))))
+	if not _beg.has(id_beg):
+		_hantar_beg_kepada(id)
+		return
+	if bool(_klien[id].get("dalam_kapal", false)):
+		_hantar_beg_kepada(id)
+		return
+	var beg: Dictionary = _beg[id_beg]
+	var pos_beg := Vector2(float(beg.get("x", 0.0)), float(beg.get("y", 0.0)))
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(pos_beg) > JARAK_BEG:
+		_hantar_beg_kepada(id)
+		return
+	var id_item := str(data.get("id", ""))
+	if not StatusPemainRef.boleh_dimakan(id_item):
+		_hantar_beg_kepada(id)
+		return
+	var v: Dictionary = _vital_email(email)
+	if bool(v.get("mati", false)):
+		_hantar_beg_kepada(id)
+		return
+	var senarai: Array = beg.get("simpanan", [])
+	for i in senarai.size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada <= 0:
+			break
+		e["kuantiti"] = ada - 1
+		StatusPemainRef.potong_tamat(e, 1)
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		beg["simpanan"] = senarai
+		_beg[id_beg] = beg
+		_beg_kotor = true
+		_simpan_beg()
+		_hantar_beg()
+		_vital_beri_pemulihan(id, email, v, id_item)
+		return
+	_hantar_beg_kepada(id)
+
 ## Auto makan/minum (logik pilihan sama StatusPemain.pilihan_auto) bila hunger
 ## atau thirsty <= 30. Stok habis = tiada apa berlaku.
 func _vital_auto_makan_minum(id: int, email: String, v: Dictionary) -> void:

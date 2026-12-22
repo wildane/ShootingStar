@@ -688,6 +688,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inventori_pindah(id, data)
 		"item_guna":
 			_item_guna(id, data)
+		"beg_guna":
+			_beg_guna(id, data)
 		"beg_ambil":
 			_beg_ambil(id, data)
 		"beg_tutup":
@@ -708,6 +710,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_kapal_railgun(id, data)
 		"kapal_pindah":
 			_kapal_pindah(id, data)
+		"kapal_guna":
+			_kapal_guna(id, data)
 		"kapal_nama":
 			_kapal_nama(id, data)
 		"kapal_upgrade":

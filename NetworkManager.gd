@@ -602,6 +602,18 @@ func inventori_guna(id_barang: String) -> void:
 		return
 	send({"type": "item_guna", "id": id_barang})
 
+## Minta server guna (makan/minum) satu item dari beg barang di dunia.
+func beg_guna(id_beg: int, id_barang: String) -> void:
+	if id_beg <= 0 or id_barang == "":
+		return
+	send({"type": "beg_guna", "beg": id_beg, "id": id_barang})
+
+## Minta server guna (makan/minum) satu item dari inventori kapal.
+func kapal_guna(id_kapal: int, id_barang: String) -> void:
+	if id_kapal <= 0 or id_barang == "":
+		return
+	send({"type": "kapal_guna", "kapal": id_kapal, "id": id_barang})
+
 ## Hantar satu tindakan smelter base ke server (server yang sahkan).
 func smelter_aksi(data: Dictionary) -> void:
 	var mesej := data.duplicate()

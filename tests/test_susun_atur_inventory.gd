@@ -8,6 +8,13 @@ extends Node2D
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
 const ITEM_STEEL := {"id": "item_0009", "nama": "Steel", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 3}
+const ITEM_WATER := {"id": "item_0010", "nama": "Bottle of Water", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 6}
+
+func _typed(senarai: Array) -> Array[Dictionary]:
+	var hasil: Array[Dictionary] = []
+	for e in senarai:
+		hasil.append(e)
+	return hasil
 
 class KapalPalsu extends Node2D:
 	var simpanan: Array[Dictionary] = [{"id": "item_0009", "nama": "Steel", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 3}]
@@ -113,6 +120,17 @@ func _jalan() -> void:
 	_semak_pager("SHIP bawah", ship, ship.pager_beg)
 	_semak_kolum("SHIP", ship, ship.grid_beg, ship.butang_drop.get_parent(),
 		[ship.butang_drop, ship.butang_drop_semua], 78.0)
+	_semak(ship.butang_use != null and not ship.butang_use.visible,
+		"SHIP: Use tiada untuk item bukan makanan")
+	kapal.simpanan = _typed([ITEM_WATER, ITEM_STEEL])
+	ship.call("segarkan")
+	ship.call("_papar_keterangan", ITEM_WATER, true)
+	await _tunggu(80)
+	_semak(ship.butang_use != null and ship.butang_use.visible and not ship.butang_use.disabled \
+		and ship.butang_use.text == "Use",
+		"SHIP: butang Use muncul dan aktif untuk Bottle of Water")
+	_semak_kolum("SHIP Use", ship, ship.grid_beg, ship.butang_drop.get_parent(),
+		[ship.butang_use, ship.butang_drop, ship.butang_drop_semua], 78.0)
 
 	# --- BAG INVENTORY ---
 	var bag = SHIP_PANEL.new()
@@ -125,6 +143,17 @@ func _jalan() -> void:
 	var close_bag := bag.find_child("ButtonTutup", true, false) as Button
 	_semak(close_bag != null and bag.get_global_rect().encloses(close_bag.get_global_rect()),
 		"BAG: butang Close kekal dalam panel")
+	bag.call("_papar_keterangan", ITEM_STEEL, true)
+	await _tunggu(80)
+	_semak(bag.butang_use != null and not bag.butang_use.visible,
+		"BAG: Use tiada untuk item bukan makanan")
+	bag.call("_papar_keterangan", ITEM_WATER, true)
+	await _tunggu(80)
+	_semak(bag.butang_use != null and bag.butang_use.visible and not bag.butang_use.disabled \
+		and bag.butang_use.text == "Use",
+		"BAG: butang Use muncul dan aktif untuk Bottle of Water")
+	_semak_kolum("BAG", bag, bag.grid_beg, bag.butang_drop.get_parent(),
+		[bag.butang_use], 78.0)
 
 	# --- Character / Player Inventory ---
 	var player = SHIP_PANEL.new()

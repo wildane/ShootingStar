@@ -54,6 +54,16 @@ func _silica(q: int) -> Dictionary:
 	return _item("item_0003", "Raw Silica", "res://scene/Item/0003RawSilica/Image_495.png",
 		"res://scene/Item/0003RawSilica/0003RawSilica.tscn", q)
 
+func _water(q: int) -> Dictionary:
+	return _item("item_0010", "Bottle of Water",
+		"res://scene/Item/0010BottleOfWater/Image_water_bottle.png",
+		"res://scene/Item/0010BottleOfWater/BottleOfWater.tscn", q)
+
+func _cooked(q: int) -> Dictionary:
+	return _item("item_0034", "Cooked Fish",
+		"res://scene/Item/0034IkanMasak/Image_ikan_masak.png",
+		"res://scene/Item/0034IkanMasak/0034IkanMasak.tscn", q)
+
 func _pemain(pos: Vector2) -> CharacterBody2D:
 	var p := CharacterBody2D.new()
 	p.name = "PemainUjian"
@@ -176,6 +186,44 @@ func _uji_sp() -> void:
 	beg_muat.queue_free()
 	await get_tree().process_frame
 
+	# 1b. Butang Use panel beg: makanan/air sahaja; guna kurangkan stok + pulih.
+	var status_use = load("res://scene/astro/StatusPemain.gd").new()
+	status_use.name = "StatusPemain"
+	pemain.add_child(status_use)
+	status_use.set_process(false)
+	var beg_use = BEG_SCRIPT.spawn(self, Vector2(1000.0, 1000.0), [_water(2), _cooked(1), _steel(2)])
+	await get_tree().process_frame
+	await get_tree().process_frame
+	beg_use.call("_togol_panel")
+	var panel_use = beg_use.get("_panel")
+	await get_tree().process_frame
+	panel_use.call("_papar_keterangan", beg_use.call("_cari_entri", "item_0009"), true)
+	await get_tree().process_frame
+	_semak(panel_use.butang_use != null and not panel_use.butang_use.visible,
+		"SP13b: panel beg tiada butang Use untuk Steel (bukan makanan)")
+	panel_use.call("_papar_keterangan", beg_use.call("_cari_entri", "item_0010"), true)
+	await get_tree().process_frame
+	_semak(panel_use.butang_use != null and panel_use.butang_use.visible \
+		and not panel_use.butang_use.disabled and panel_use.butang_use.text == "Use",
+		"SP13c: panel beg tunjuk butang Use untuk Bottle of Water")
+	panel_use.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(int(beg_use.call("bilangan_simpanan", "item_0010")) == 1 \
+		and absf(float(status_use.get("_pulih_thirsty")) - 45.0) <= 0.01 \
+		and int(beg_use.call("bilangan_simpanan", "item_0009")) == 2,
+		"SP13d: Use Bottle of Water -> beg -1, Thirsty +45, item lain kekal")
+	panel_use.call("_papar_keterangan", beg_use.call("_cari_entri", "item_0034"), true)
+	await get_tree().process_frame
+	panel_use.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(int(beg_use.call("bilangan_simpanan", "item_0034")) == 0 \
+		and absf(float(status_use.get("_pulih_hunger")) - 50.0) <= 0.01 \
+		and not panel_use.butang_use.visible,
+		"SP13e: Use Cooked Fish -> stok habis, Hunger +50, butang Use hilang")
+	beg_use.call("_tutup_panel")
+	beg_use.queue_free()
+	await get_tree().process_frame
+
 	# 2. Pemain mati -> inventori jatuh sebagai beg.
 	pemain.global_position = Vector2(300.0, 300.0)
 	_set_inv([_steel(2), _silica(1)])
@@ -285,6 +333,62 @@ func _uji_sp() -> void:
 	_semak(absf(float(srv.MASA_DESPAWN_BEG) - 600.0) <= 0.001,
 		"SP26: pemalar despawn beg server 600 s")
 	srv.queue_free()
+
+	# 6. Server MP: _beg_guna (validasi + vital) dan _kapal_guna.
+	var emel_srv := "part14@shootingstar.test"
+	var srv_v = load("res://server/server_vital.gd").new()
+	add_child(srv_v)
+	srv_v.set("_klien", {1: {"email": emel_srv, "siap": false,
+		"pos": Vector2(100.0, 100.0), "dalam_kapal": false}})
+	srv_v.set("_vital_klien", {})
+	srv_v.set("_inventori_klien", {})
+	srv_v.set("_beg", {"7": {"id": 7, "x": 100.0, "y": 100.0, "baki": 600.0,
+		"simpanan": [
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 2},
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1},
+		]}})
+	srv_v.set("_beg_id_seterusnya", 8)
+	srv_v.call("_beg_guna", 1, {"beg": 7, "id": "item_0009"})
+	var b_srv: Dictionary = (srv_v.get("_beg") as Dictionary)["7"]
+	_semak(_jumlah(b_srv.get("simpanan", []), "item_0009") == 1 \
+		and _jumlah(b_srv.get("simpanan", []), "item_0010") == 2 \
+		and (srv_v.get("_vital_klien") as Dictionary).get(emel_srv, {}).get("pulih_thirsty", 0.0) == 0.0,
+		"SP27: server beg_guna tolak Steel (bukan makanan)")
+	srv_v.call("_beg_guna", 1, {"beg": 7, "id": "item_0010"})
+	b_srv = (srv_v.get("_beg") as Dictionary)["7"]
+	var v_srv: Dictionary = (srv_v.get("_vital_klien") as Dictionary)[emel_srv]
+	_semak(_jumlah(b_srv.get("simpanan", []), "item_0010") == 1 \
+		and _jumlah(b_srv.get("simpanan", []), "item_0009") == 1 \
+		and absf(float(v_srv.get("pulih_thirsty", 0.0)) - 45.0) <= 0.01,
+		"SP28: server beg_guna air -> beg -1, Thirsty +45, item lain kekal")
+	var klien_srv: Dictionary = srv_v.get("_klien")
+	klien_srv[1]["pos"] = Vector2(1000.0, 1000.0)
+	srv_v.set("_klien", klien_srv)
+	srv_v.call("_beg_guna", 1, {"beg": 7, "id": "item_0010"})
+	b_srv = (srv_v.get("_beg") as Dictionary)["7"]
+	_semak(_jumlah(b_srv.get("simpanan", []), "item_0010") == 1,
+		"SP29: server beg_guna dari jauh ditolak")
+	srv_v.queue_free()
+	await get_tree().process_frame
+
+	var srv_k = load("res://server/server_kapal.gd").new()
+	add_child(srv_k)
+	srv_k.set("_klien", {1: {"email": emel_srv, "siap": false,
+		"pos": Vector2(100.0, 100.0), "dalam_kapal": false}})
+	srv_k.set("_vital_klien", {})
+	srv_k.set("_inventori_klien", {})
+	var k_srv: Dictionary = srv_k.call("_kapal_norm", {"jenis": "kapal_kecil",
+		"pemilik": emel_srv, "x": 100.0, "y": 100.0, "penunggang": 1,
+		"simpanan": [{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 2}]}, 1)
+	srv_k.set("_kapal", {1: k_srv})
+	srv_k.call("_kapal_guna", 1, {"kapal": 1, "id": "item_0010"})
+	var k_semasa: Dictionary = (srv_k.get("_kapal") as Dictionary)[1]
+	var v_srv_k: Dictionary = (srv_k.get("_vital_klien") as Dictionary)[emel_srv]
+	_semak(_jumlah(k_semasa.get("simpanan", []), "item_0010") == 1 \
+		and absf(float(v_srv_k.get("pulih_thirsty", 0.0)) - 45.0) <= 0.01,
+		"SP30: server kapal_guna air -> kapal -1, Thirsty +45")
+	srv_k.queue_free()
+	await get_tree().process_frame
 
 # ==========================================================
 # MP (server ujian port 8899)
