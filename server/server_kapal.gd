@@ -502,13 +502,19 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 	if int(k.get("penunggang", 0)) != id:
 		# Part 14: kapal rosak tiada penunggang; pemain dekat boleh ambil
 		# barang dari kapal rosak melalui panel inventori (arah ke_beg).
-		var boleh_rosak := rosak and arah == "ke_beg" \
-			and not bool(_klien[id].get("dalam_kapal", false))
-		if boleh_rosak:
-			var pos_k := Vector2(float(k["x"]), float(k["y"]))
-			var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
-			boleh_rosak = pos_p.distance_to(pos_k) <= JARAK_BEG
-		if not boleh_rosak:
+		# Butang Ship Inventory juga membuka panel kapal sihat berdekatan,
+		# jadi pemain berdekatan (<= JARAK_DEKAT_KAPAL) boleh pindah barang.
+		var dalam_kapal := bool(_klien[id].get("dalam_kapal", false))
+		var boleh_akses := false
+		if not dalam_kapal:
+			var boleh_rosak := rosak and arah == "ke_beg"
+			var boleh_dekat := not rosak
+			if boleh_rosak or boleh_dekat:
+				var pos_k := Vector2(float(k["x"]), float(k["y"]))
+				var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+				var had := JARAK_BEG if rosak else JARAK_DEKAT_KAPAL
+				boleh_akses = pos_p.distance_to(pos_k) <= had
+		if not boleh_akses:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
@@ -594,12 +600,13 @@ func _kapal_guna(id: int, data: Dictionary) -> void:
 		return
 	var k: Dictionary = _kapal[kid]
 	if int(k.get("penunggang", 0)) != id:
-		var boleh := bool(k.get("rosak", false)) \
-			and not bool(_klien[id].get("dalam_kapal", false))
+		var rosak := bool(k.get("rosak", false))
+		var boleh := not bool(_klien[id].get("dalam_kapal", false))
 		if boleh:
 			var pos_k := Vector2(float(k["x"]), float(k["y"]))
 			var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
-			boleh = pos_p.distance_to(pos_k) <= JARAK_BEG
+			var had := JARAK_BEG if rosak else JARAK_DEKAT_KAPAL
+			boleh = pos_p.distance_to(pos_k) <= had
 		if not boleh:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)

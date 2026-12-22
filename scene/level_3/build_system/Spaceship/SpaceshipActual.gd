@@ -789,7 +789,11 @@ func _segarkan_butang() -> void:
 		# supaya pemain boleh ambil barang sebelum kapal/ beg despawn.
 		var boleh_rosak: bool = _rosak and _ui_dekat_scrap and _ui_terdekat \
 			and not _pemain_dalam_kapal_lain() and not _sedang_scrap
-		var boleh_inv: bool = (_dipandu and not _rosak) or boleh_rosak
+		# Kapal sihat berdekatan: butang Ship Inventory muncul di bawah Board
+		# dengan jarak dan syarat yang sama seperti butang Board.
+		var boleh_dekat: bool = not _rosak and not _dipandu and _ui_terdekat \
+			and not _pemain_dalam_kapal_lain()
+		var boleh_inv: bool = (_dipandu and not _rosak) or boleh_dekat or boleh_rosak
 		_butang_inventori.visible = boleh_inv and not _ui_terbuka
 		_butang_inventori.disabled = _ui_terbuka
 		_butang_inventori.tooltip_text = "Ship Inventory"

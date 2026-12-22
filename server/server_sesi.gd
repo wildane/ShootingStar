@@ -944,7 +944,12 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		var k: Dictionary = _kapal[kid]
 		var pos_kapal := Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
 		if int(k.get("penunggang", 0)) != id:
-			if not (bool(k.get("rosak", false)) and pos_pemain.distance_to(pos_kapal) <= JARAK_BEG):
+			# Kapal rosak: pemain dekat boleh drop sisa. Kapal sihat: panel
+			# Ship Inventory boleh dibuka dari luar bila pemain berdekatan.
+			var rosak := bool(k.get("rosak", false))
+			var dalam_kapal := bool(_klien[id].get("dalam_kapal", false))
+			var had := JARAK_BEG if rosak else JARAK_DEKAT_KAPAL
+			if dalam_kapal or pos_pemain.distance_to(pos_kapal) > had:
 				_hantar_kapal_kepada(id)
 				return
 		var entri = _kapal_entri_simpanan(k, id_item)
