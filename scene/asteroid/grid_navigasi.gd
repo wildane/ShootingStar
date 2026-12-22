@@ -9,14 +9,20 @@ extends Node
 ##
 ## Hanya sel yang mempunyai tile lantai (Floor) di dalam asteroid yang boleh
 ## dilalui. Sel tanpa lantai, batu asteroid, dinding, pintu dan perabot
-## (termasuk Pintu/PerabotNeutral) ialah halangan. Perubahan BuildGrid dan
-## objek perabot (bina/musnah, termasuk sync server MP) dikesan automatik;
-## `versi_dinamik()` naik bila peta boleh lalu berubah.
+## (termasuk Pintu/PerabotNeutral) ialah halangan statik. Pemain dan mob
+## (badan fizik) ialah halangan dinamik yang dikemas kini ikut kedudukan.
+## Perubahan BuildGrid dan objek perabot (bina/musnah, termasuk sync server MP)
+## dikesan automatik; `versi_dinamik()` naik bila peta boleh lalu berubah.
 
 const SEL: float = 16.0
 const JENIS_LANTAI: int = 0
 const JENIS_DINDING: int = 1
 const JENIS_PINTU: int = 2
+## Jejari ruang lega di sekeliling halangan dinamik supaya badan tidak tersangkut.
+const JEJARI_AGEN: float = 10.0
+## Lapisan badan dinamik: pemain/perabot (1), struktur (2), persekitaran (4/8/16)
+## dan mob (128). Sama seperti Ant dengan tambahan mob asteroid.
+const BODY_MASK: int = 1 | 2 | 4 | 8 | 16 | 128
 ## Jejari carian sel bebas terdekat (dalam sel) bila mula/tuju di halangan.
 const CARI_SEL_MAKS: int = 24
 ## Kumpulan objek pejal sebenar di atas asteroid. BuildGrid tile dikesan
@@ -36,7 +42,10 @@ var _poligon_luar_dunia: PackedVector2Array = PackedVector2Array()
 var _sedia: bool = false
 var _versi_dinamik: int = 0
 var _tanda_keadaan: String = ""
-var _peta_boleh: Dictionary = {}    # Vector2i -> true (sel boleh dilalui)
+var _peta_boleh: Dictionary = {}    # Vector2i -> true (sel boleh dilalui, termasuk dinamik)
+var _statik_boleh: Dictionary = {}  # Vector2i -> true (sel boleh dilalui tanpa dinamik)
+var _dinamik_solid: Dictionary = {} # Vector2i -> true (disekat badan dinamik)
+var _frame_dinamik: int = -1
 var _floor: Dictionary = {}         # Vector2i -> true (tile Floor)
 var _dinding: Dictionary = {}       # Vector2i -> true (tile Wall)
 var _pintu: Dictionary = {}         # Vector2i -> true (tile Door)
@@ -54,12 +63,14 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_sedia_grid()
 	_kemas_kini()
+	_kemas_dinamik()
 
 
 ## Versi peta boleh lalu. Bot boleh guna nilai ini untuk tahu bila cache
 ## laluan perlu dikosongkan.
 func versi_dinamik() -> int:
 	_kemas_kini()
+	_kemas_dinamik(true)
 	return _versi_dinamik
 
 
@@ -68,6 +79,7 @@ func versi_dinamik() -> int:
 ## Di dalam batu asteroid tetapi tanpa lantai atau bertindih halangan = true.
 func tersekat_titik(pos_dunia: Vector2) -> bool:
 	_kemas_kini()
+	_kemas_dinamik()
 	if not _sedia:
 		return false
 	if not _dalam_batu(pos_dunia):
@@ -89,9 +101,10 @@ func boleh_dilalui(pos_dunia: Vector2) -> bool:
 ## Semakan terus bagi satu sel grid (koordinat sel dunia, 16px).
 ## Return: {sel, dalam_asteroid, ada_floor, boleh_dilalui, tersekat, sebab}
 ## `sebab`: "" (boleh lalu), "tiada_floor", "batu_asteroid", "luar_asteroid",
-## "dinding", "pintu" atau "perabot".
+## "dinding", "pintu", "perabot" atau "dinamik".
 func semak_sel(sel: Vector2i) -> Dictionary:
 	_kemas_kini()
+	_kemas_dinamik(true)
 	var pusat: Vector2 = tengah_sel(sel)
 	var dalam: bool = _dalam_asteroid(pusat)
 	var di_batu: bool = _dalam_batu(pusat)
@@ -108,6 +121,8 @@ func semak_sel(sel: Vector2i) -> Dictionary:
 		sebab = "tiada_floor"
 	elif _perabot.has(sel):
 		sebab = "perabot"
+	elif _dinamik_solid.has(sel):
+		sebab = "dinamik"
 	elif not boleh:
 		sebab = "halangan"
 	return {
@@ -123,6 +138,7 @@ func semak_sel(sel: Vector2i) -> Dictionary:
 ## Adakah sel ini sel boleh lalu?
 func boleh_dilalui_sel(sel: Vector2i) -> bool:
 	_kemas_kini()
+	_kemas_dinamik(true)
 	return _peta_boleh.has(sel)
 
 
@@ -152,6 +168,7 @@ func tengah_sel(sel: Vector2i) -> Vector2:
 ## tengah sel bebas terdekat. Array kosong bermakna tiada laluan.
 func cari_laluan(mula_dunia: Vector2, sasaran_dunia: Vector2) -> PackedVector2Array:
 	_kemas_kini()
+	_kemas_dinamik(true)
 	if not _sedia:
 		return PackedVector2Array()
 	var t_mula = _sel_terdekat_bebas(sel_untuk(mula_dunia))
@@ -293,25 +310,86 @@ func _bina_ulang() -> void:
 				elif jenis == JENIS_PINTU:
 					_pintu[g] = true
 	_kumpul_perabot()
-	var baru_boleh: Dictionary = {}
+	var baru_statik: Dictionary = {}
 	var reg: Rect2i = _astar.region
 	for gy in range(reg.position.y, reg.end.y):
 		for gx in range(reg.position.x, reg.end.x):
 			var t := Vector2i(gx, gy)
-			var boleh: bool = _boleh_lalu_mentah(t)
-			if boleh:
-				baru_boleh[t] = true
-			_astar.set_point_solid(t, not boleh)
+			if _boleh_lalu_mentah(t):
+				baru_statik[t] = true
+	_statik_boleh = baru_statik
+	_kemas_dinamik(true)
+
+
+## Halangan dinamik: badan fizik (pemain, mob, perabot) di atas asteroid.
+## Dibaca semula sekali setiap physics frame; peta boleh lalu dan A* dikemas kini.
+func _kemas_dinamik(paksa: bool = false) -> void:
+	_sedia_grid()
+	if not _sedia:
+		return
+	var frame: int = Engine.get_physics_frames()
+	if not paksa and frame == _frame_dinamik:
+		return
+	_frame_dinamik = frame
+	var baru_boleh: Dictionary = _statik_boleh.duplicate()
+	var baru_dinamik: Dictionary = {}
+	var ruang: PhysicsDirectSpaceState2D = null
+	if _ibu != null and is_instance_valid(_ibu) and _ibu.is_inside_tree():
+		ruang = _ibu.get_world_2d().direct_space_state
+	if ruang != null:
+		var reg: Rect2i = _astar.region
+		var kiri_atas: Vector2 = tengah_sel(reg.position) - Vector2(SEL, SEL) * 0.5
+		var kanan_bawah: Vector2 = tengah_sel(reg.end - Vector2i.ONE) + Vector2(SEL, SEL) * 0.5
+		var kotak := RectangleShape2D.new()
+		kotak.size = kanan_bawah - kiri_atas
+		var q := PhysicsShapeQueryParameters2D.new()
+		q.shape = kotak
+		q.transform = Transform2D(0.0, (kiri_atas + kanan_bawah) * 0.5)
+		q.collision_mask = BODY_MASK
+		q.collide_with_bodies = true
+		q.collide_with_areas = false
+		for hasil in ruang.intersect_shape(q, 1024):
+			var badan := hasil.get("collider") as CollisionObject2D
+			if badan == null or not is_instance_valid(badan) or badan == _ibu:
+				continue
+			# Pemain tempatan (termasuk bot yang mengawal pemain sendiri) tidak
+			# menyekat dirinya; pemain lain dan mob tetap menjadi halangan.
+			if badan.is_in_group("Player") and bool(badan.get_meta("local", false)):
+				continue
+			var aabb: Rect2 = _aabb_keseluruhan(badan)
+			if aabb.size.x <= 0.0 or aabb.size.y <= 0.0:
+				continue
+			var x0 := int(floor((aabb.position.x - JEJARI_AGEN) / SEL))
+			var x1 := int(floor((aabb.end.x + JEJARI_AGEN) / SEL))
+			var y0 := int(floor((aabb.position.y - JEJARI_AGEN) / SEL))
+			var y1 := int(floor((aabb.end.y + JEJARI_AGEN) / SEL))
+			for gy in range(y0, y1 + 1):
+				for gx in range(x0, x1 + 1):
+					var t := Vector2i(gx, gy)
+					if not _astar.is_in_boundsv(t) or not baru_boleh.has(t):
+						continue
+					var c: Vector2 = tengah_sel(t)
+					var nx: float = clampf(c.x, aabb.position.x, aabb.end.x)
+					var ny: float = clampf(c.y, aabb.position.y, aabb.end.y)
+					if c.distance_to(Vector2(nx, ny)) <= JEJARI_AGEN:
+						baru_boleh.erase(t)
+						baru_dinamik[t] = true
 	var berubah: bool = baru_boleh.size() != _peta_boleh.size()
 	if not berubah:
 		for t in baru_boleh:
 			if not _peta_boleh.has(t):
 				berubah = true
 				break
+	_peta_boleh = baru_boleh
+	var reg2: Rect2i = _astar.region
+	for gy in range(reg2.position.y, reg2.end.y):
+		for gx in range(reg2.position.x, reg2.end.x):
+			var t2 := Vector2i(gx, gy)
+			_astar.set_point_solid(t2, not _peta_boleh.has(t2))
 	if berubah:
-		_peta_boleh = baru_boleh
 		_versi_dinamik += 1
 		grid_berubah.emit(_versi_dinamik)
+	_dinamik_solid = baru_dinamik
 
 
 func _boleh_lalu_mentah(t: Vector2i) -> bool:
