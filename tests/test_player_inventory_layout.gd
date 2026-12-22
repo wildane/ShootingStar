@@ -147,44 +147,49 @@ func _semak_susun(panel: Control, awalan: String) -> void:
 	_semak(status_ok, "%s7: ikon, label, nilai dan bar status kekal betul" % awalan)
 	_semak(dalam_ok, "%s8: elemen status tidak terpotong atau keluar panel" % awalan)
 
-	# --- INVENTORY dan Search rapat dengan grid; tiada elemen bertindih.
+	# --- Tiada kotak search; INVENTORY dan grid rapat tanpa ruang kosong.
 	var tajuk := panel.find_child("TajukInventory", true, false) as Label
-	var search := panel.get("search_line_edit") as LineEdit
 	var grid := panel.get("grid_beg") as GridContainer
 	var scroll := panel.get("scroll_beg") as ScrollContainer
 	var pager := panel.get("pager_beg") as HBoxContainer
 	var keterangan := panel.find_child("Keterangan", true, false) as Control
 	var tutup := panel.find_child("CloseButton", true, false) as Button
-	_semak(tajuk != null and search != null and grid != null and scroll != null \
+	_semak(tajuk != null and grid != null and scroll != null \
 		and pager != null and keterangan != null and tutup != null,
 		"%s9: semua bahagian panel Player Inventory wujud" % awalan)
-	if tajuk == null or search == null or grid == null or pager == null \
+	if tajuk == null or grid == null or scroll == null or pager == null \
 			or keterangan == null or tutup == null:
 		return
+	_semak(panel.get("search_line_edit") == null
+		and panel.find_child("BarisCarian", true, false) == null
+		and panel.find_child("Search", true, false) == null,
+		"%s9b: Player Inventory tiada kotak search" % awalan)
 	var tr: Rect2 = tajuk.get_global_rect()
-	var sr: Rect2 = search.get_global_rect()
 	var gr: Rect2 = grid.get_global_rect()
+	var sr: Rect2 = scroll.get_global_rect()
 	var pr2: Rect2 = pager.get_global_rect()
 	var kr2: Rect2 = keterangan.get_global_rect()
 	var cr: Rect2 = tutup.get_global_rect()
-	var gap_cari_grid: float = gr.position.y - sr.end.y
-	_semak(tr.end.y <= sr.position.y + 0.01 and tr.position.y >= pr.position.y,
-		"%s10: teks INVENTORY di atas Search tanpa bertindih" % awalan)
-	_semak(gap_cari_grid >= -0.01 and gap_cari_grid <= 6.0,
-		"%s11: Search rapat dengan grid inventory (jarak %.1f px)" % [awalan, gap_cari_grid])
+	var gap_tajuk_grid: float = gr.position.y - tr.end.y
+	_semak(gap_tajuk_grid >= -0.01 and gap_tajuk_grid <= 6.0,
+		"%s10: teks INVENTORY rapat dengan grid tanpa baris search (jarak %.1f px)" % [awalan, gap_tajuk_grid])
+	_semak(absf(gr.size.y - sr.size.y) <= 1.0,
+		"%s11: grid mengisi tinggi penuh ruang grid (%.1f vs %.1f px)" % [awalan, gr.size.y, sr.size.y])
 	_semak(gr.end.y <= pr2.position.y + 0.01 and pr2.end.y <= kr2.position.y + 0.01 \
 		and kr2.end.y <= cr.position.y + 0.01,
 		"%s12: grid, pager, keterangan dan Close tidak bertindih" % awalan)
-	_semak(pr.encloses(tr) and pr.encloses(sr) and pr.encloses(gr) \
+	_semak(pr.encloses(tr) and pr.encloses(gr) and pr.encloses(sr) \
 		and pr.encloses(pr2) and pr.encloses(kr2) and pr.encloses(cr),
 		"%s13: semua bahagian berada dalam panel 264x472" % awalan)
 	_semak(grid.get_child_count() == 20,
 		"%s14: grid 5x4 masih 20 slot (%d)" % [awalan, grid.get_child_count()])
+	var slot0 = grid.get_child(0) as Control
+	_semak(slot0 != null and slot0.size.x >= 36.5 and slot0.size.x <= 38.0,
+		"%s14b: saiz slot dibesarkan mengisi ruang search (%.1f px)" % [awalan, slot0.size.x if slot0 != null else 0.0])
 
 func _semak_fungsi(panel: Control, awalan: String) -> void:
 	var grid := panel.get("grid_beg") as GridContainer
 	var label := panel.get("label_halaman_beg") as Label
-	var search := panel.get("search_line_edit") as LineEdit
 	var btn_next := panel.get("butang_selepas_beg") as Button
 	var btn_prev := panel.get("butang_sebelum_beg") as Button
 	await _tunggu(80)
@@ -199,19 +204,11 @@ func _semak_fungsi(panel: Control, awalan: String) -> void:
 	await _tunggu(80)
 	_semak(_bil_berisi(grid) == 20 and label.text == "1/2",
 		"%s17: butang sebelum kembali ke halaman 1" % awalan)
-	search.text = "Item 25"
-	search.text_changed.emit("Item 25")
-	await _tunggu(80)
-	_semak(_bil_berisi(grid) == 1 and label.text == "1/1",
-		"%s18: Search masih tapis item (berisi %d, label %s)" % [awalan, _bil_berisi(grid), label.text])
-	var slot = grid.get_child(0)
-	_semak(slot != null and str((slot.get("data") as Dictionary).get("nama", "")) == "Item 25",
-		"%s19: hasil tapisan ialah Item 25" % awalan)
-	search.text = ""
-	search.text_changed.emit("")
-	await _tunggu(80)
+	_semak(panel.get("search_line_edit") == null
+		and panel.find_child("BarisCarian", true, false) == null,
+		"%s18: tiada kotak search dalam Player Inventory" % awalan)
 	_semak(_bil_berisi(grid) == 20 and label.text == "1/2",
-		"%s20: kosongkan Search pulihkan semua item" % awalan)
+		"%s20: semua 25 item kekal dipapar tanpa tapisan search" % awalan)
 
 func _semak_buka_tutup(ui: Control, panel: Control, awalan: String) -> void:
 	var close := panel.find_child("CloseButton", true, false) as Button
@@ -269,11 +266,11 @@ func _jalan_sp() -> void:
 	_semak(pr.size.is_equal_approx(Vector2(264.0, 472.0)) \
 		and absf(tengah.x - 640.0) <= 1.5 and absf(tengah.y - 360.0) <= 1.5,
 		"sp24: desktop 1280x720 panel kekal 264x472 di tengah (%s)" % str(pr))
-	var search := _panel.get("search_line_edit") as LineEdit
+	var tajuk := _panel.find_child("TajukInventory", true, false) as Label
 	var grid := _panel.get("grid_beg") as GridContainer
-	var gap: float = grid.get_global_rect().position.y - search.get_global_rect().end.y
+	var gap: float = grid.get_global_rect().position.y - tajuk.get_global_rect().end.y
 	_semak(gap >= -0.01 and gap <= 6.0,
-		"sp25: desktop Search kekal rapat dengan grid (jarak %.1f px)" % gap)
+		"sp25: desktop INVENTORY kekal rapat dengan grid tanpa search (jarak %.1f px)" % gap)
 
 func _proses_tunggu(ms: int) -> void:
 	await _tunggu(ms)

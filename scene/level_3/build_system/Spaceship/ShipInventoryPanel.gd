@@ -47,8 +47,10 @@ const JIDAR_SKROL: float = 10.0
 const SAIZ_SLOT_MIN: float = 12.0
 const SAIZ_SLOT_MAKS: float = 44.0
 const SAIZ_SLOT_LALAI: float = 32.0
-## Panel Player Inventory: 5 x 4 slot saiz 32 px, tinggi grid tepat 134 px.
-const SAIZ_SLOT_MAKS_PEMAIN: float = 32.0
+## Panel Player Inventory: 5 x 4 slot saiz 37 px, tinggi grid tepat 154 px.
+## Saiz ini menggunakan ruang bekas baris Search yang telah dibuang supaya
+## tiada ruang kosong yang tinggal di antara tajuk INVENTORY dan grid.
+const SAIZ_SLOT_MAKS_PEMAIN: float = 37.0
 const TINGGI_GRID_PEMAIN: float = BARIS_GRID * SAIZ_SLOT_MAKS_PEMAIN + (BARIS_GRID - 1) * JIDAR_GRID
 ## Saiz panel sama dengan panel Storage (264 x 472 px).
 const SAIZ_PANEL := Vector2(264.0, 472.0)
@@ -102,8 +104,6 @@ var _nama_kapal_lokal: String = NAMA_KAPAL_LALAI
 
 var grid_kapal: GridContainer = null
 var grid_beg: GridContainer = null
-var search_line_edit: LineEdit = null
-var teks_carian_semasa: String = ""
 var scroll_kapal: ScrollContainer = null
 var scroll_beg: ScrollContainer = null
 var ikon_keterangan: TextureRect = null
@@ -936,10 +936,6 @@ func show_inventory() -> void:
 	visible = true
 	segarkan()
 
-func _on_search_text_changed(new_text: String) -> void:
-	teks_carian_semasa = new_text.strip_edges().to_lower()
-	segarkan()
-
 # ==========================================================
 # GRID: ISI KAPAL DAN ISI BEG
 # ==========================================================
@@ -1035,8 +1031,6 @@ func _senarai_beg() -> Array:
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
 		if int(barang.get("kuantiti", 0)) <= 0:
-			continue
-		if teks_carian_semasa != "" and not str(barang.get("nama", "")).to_lower().contains(teks_carian_semasa):
 			continue
 		hasil.append(barang)
 	return hasil
@@ -1851,7 +1845,7 @@ func _bina_ui_pemain() -> void:
 	status_pemain.size_flags_stretch_ratio = 1.05
 	baris_header.add_child(status_pemain)
 
-	# Ruang fleksibel: tolak INVENTORY dan Search turun rapat dengan grid.
+	# Ruang fleksibel: tolak INVENTORY dan grid rapat dengan bahagian bawah.
 	var jarak_header := Control.new()
 	jarak_header.name = "JarakHeaderGrid"
 	jarak_header.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1864,22 +1858,7 @@ func _bina_ui_pemain() -> void:
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	susun.add_child(tajuk)
 
-	# Bar carian sahaja (tinggi dan jarak ke grid kekal sama).
-	var baris_carian := HBoxContainer.new()
-	baris_carian.name = "BarisCarian"
-	baris_carian.add_theme_constant_override("separation", 3)
-	susun.add_child(baris_carian)
-	search_line_edit = LineEdit.new()
-	search_line_edit.name = "Search"
-	search_line_edit.placeholder_text = " Search..."
-	search_line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	search_line_edit.add_theme_font_size_override("font_size", 10)
-	search_line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	search_line_edit.custom_minimum_size = Vector2(0, 22)
-	search_line_edit.virtual_keyboard_enabled = true
-	search_line_edit.text_changed.connect(_on_search_text_changed)
-	baris_carian.add_child(search_line_edit)
-
+	# Player dan Ship tiada kotak search; hanya Storage yang ada search.
 	scroll_beg = ScrollContainer.new()
 	scroll_beg.name = "ScrollBeg"
 	scroll_beg.size_flags_vertical = Control.SIZE_FILL
