@@ -209,17 +209,38 @@ func _bina_butang_part13() -> void:
 		butang_up_simpanan.pressed.connect(_naik_semua)
 		pager_simpanan.add_child(butang_up_simpanan)
 		TemaPerabot.kemas_butang_anak_panah(butang_up_simpanan, IKON_NAIK, "Up")
-	var keterangan = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/Keterangan")
-	if keterangan is HBoxContainer:
+	var vbox := menu_ui.get_node_or_null("VBoxContainer") if menu_ui != null else null
+	var keterangan = vbox.get_node_or_null("Keterangan") if vbox != null else null
+	if vbox != null and keterangan is HBoxContainer and is_instance_valid(pager_beg):
+		# Footer dua kolum: pager + keterangan di kiri, butang aksi di kanan.
+		# Kolum butang mengisi tinggi dari bawah grid sampai atas Close.
+		var indeks: int = pager_beg.get_index()
+		vbox.remove_child(pager_beg)
+		vbox.remove_child(keterangan)
+		var baris := HBoxContainer.new()
+		baris.name = "BarisBawah"
+		baris.add_theme_constant_override("separation", 6)
+		var kiri := VBoxContainer.new()
+		kiri.name = "KolumKeterangan"
+		kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kiri.add_theme_constant_override("separation", 3)
+		kiri.add_child(pager_beg)
+		kiri.add_child(keterangan)
+		baris.add_child(kiri)
 		var kolum := VBoxContainer.new()
 		kolum.name = "ButangDropKolum"
-		kolum.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		kolum.custom_minimum_size = Vector2(46.0, 0.0)
+		kolum.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		kolum.add_theme_constant_override("separation", 2)
-		keterangan.add_child(kolum)
+		baris.add_child(kolum)
+		vbox.add_child(baris)
+		vbox.move_child(baris, indeks)
 		butang_drop = Button.new()
 		butang_drop.name = "ButangDrop"
 		butang_drop.text = "Drop"
 		butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
+		butang_drop.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		butang_drop.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		butang_drop.add_theme_font_size_override("font_size", 7)
 		butang_drop.visible = false
 		butang_drop.pressed.connect(_on_drop_pressed)
@@ -228,6 +249,8 @@ func _bina_butang_part13() -> void:
 		butang_drop_semua.name = "ButangDropAll"
 		butang_drop_semua.text = "Drop All"
 		butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
+		butang_drop_semua.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		butang_drop_semua.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		butang_drop_semua.add_theme_font_size_override("font_size", 7)
 		butang_drop_semua.visible = false
 		butang_drop_semua.pressed.connect(_on_drop_all_pressed)
@@ -511,12 +534,26 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	return slot
 
-# Slot kosong: kotak gelap berbempel cyan, tiada tindakan.
+# Slot kosong: kotak gelap berbempel cyan; tekan untuk clear pilihan semasa.
 func _bina_slot_kosong() -> SlotGrid:
 	var slot := SlotGrid.new()
 	_hiaskan_slot(slot)
-	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.mouse_filter = Control.MOUSE_FILTER_STOP
+	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slot.gui_input.connect(_on_slot_kosong_gui_input)
 	return slot
+
+func _on_slot_kosong_gui_input(event: InputEvent) -> void:
+	var tekan: bool = (event is InputEventMouseButton
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and event.pressed) \
+		or (event is InputEventScreenTouch and event.pressed)
+	if not tekan:
+		return
+	get_viewport().set_input_as_handled()
+	_slot_tap_terakhir = null
+	_masa_tap_terakhir = 0.0
+	_kosongkan_keterangan()
 
 func _hiaskan_slot(slot: SlotGrid, terpilih: bool = false) -> void:
 	slot.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)

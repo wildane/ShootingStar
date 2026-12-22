@@ -378,6 +378,7 @@ func _bina_ui() -> void:
 	butang_drop_semua.visible = false
 	butang_drop_semua.pressed.connect(_on_drop_all_pressed)
 	kolum_drop.add_child(butang_drop_semua)
+	_susun_footer_aksi(susun, pager_beg, kotak_keterangan, kolum_drop)
 
 	var baris_butang := HBoxContainer.new()
 	baris_butang.name = "HBoxContainer"
@@ -397,14 +398,16 @@ func _bina_ui() -> void:
 		_bina_lapisan_rename()
 		_pilih_tab("inventori", false)
 
-## Butang Use/Drop/Drop All muat dalam tinggi baris keterangan 50 px tanpa
-## mengubah saiz atau susun atur panel (barang tidak bergerak naik).
+## Butang Use/Drop/Drop All mengisi tinggi kolum footer (dari bawah grid
+## sampai atas Close). Lebar 46 px, jarak 2 px dan teks tengah dikekalkan.
 func _kemas_butang_aksi() -> void:
 	for nod in [butang_use, butang_drop, butang_drop_semua]:
 		if not is_instance_valid(nod):
 			continue
 		var butang := nod as Button
 		butang.custom_minimum_size = Vector2(46.0, 14.0)
+		butang.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		butang.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
 			var kotak: StyleBox = butang.get_theme_stylebox(keadaan)
 			if kotak == null:
@@ -1154,8 +1157,23 @@ func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
 func _bina_slot_kosong() -> SlotGrid:
 	var slot := SlotGrid.new()
 	_hiaskan_slot(slot)
-	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Slot kosong boleh ditekan untuk clear pilihan semasa.
+	slot.mouse_filter = Control.MOUSE_FILTER_STOP
+	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slot.gui_input.connect(_on_slot_kosong_gui_input)
 	return slot
+
+func _on_slot_kosong_gui_input(event: InputEvent) -> void:
+	var tekan: bool = (event is InputEventMouseButton
+		and event.button_index == MOUSE_BUTTON_LEFT
+		and event.pressed) \
+		or (event is InputEventScreenTouch and event.pressed)
+	if not tekan:
+		return
+	get_viewport().set_input_as_handled()
+	_slot_tap_terakhir = null
+	_masa_tap_terakhir = 0.0
+	_kosongkan_keterangan()
 
 func _hiaskan_slot(slot: SlotGrid, terpilih: bool = false) -> void:
 	slot.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)
@@ -1797,6 +1815,37 @@ func _on_keterlihatan() -> void:
 	_halaman_kapal = 0
 	_halaman_beg = 0
 
+## Susun pager + keterangan di kiri dan kolum butang aksi di kanan dalam satu
+## baris. Kolum butang mengisi tinggi baris dari bawah grid sampai atas Close:
+## butang jadi lebih tinggi dan rapat dengan inventory, lebar dan jarak kekal.
+func _susun_footer_aksi(susun: VBoxContainer, pager: Control,
+		kotak: Control, kolum: VBoxContainer) -> void:
+	if not is_instance_valid(susun) or not is_instance_valid(pager) \
+			or not is_instance_valid(kotak) or not is_instance_valid(kolum):
+		return
+	var indeks: int = pager.get_index()
+	if pager.get_parent() == susun:
+		susun.remove_child(pager)
+	if kotak.get_parent() == susun:
+		susun.remove_child(kotak)
+	if kolum.get_parent() != null:
+		kolum.get_parent().remove_child(kolum)
+	var baris := HBoxContainer.new()
+	baris.name = "BarisBawah"
+	baris.add_theme_constant_override("separation", 6)
+	var kiri := VBoxContainer.new()
+	kiri.name = "KolumKeterangan"
+	kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kiri.add_theme_constant_override("separation", 3)
+	kiri.add_child(pager)
+	kiri.add_child(kotak)
+	baris.add_child(kiri)
+	kolum.custom_minimum_size = Vector2(46.0, 0.0)
+	kolum.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	baris.add_child(kolum)
+	susun.add_child(baris)
+	susun.move_child(baris, indeks)
+
 func _bina_ui_pemain() -> void:
 	var susun := VBoxContainer.new()
 	susun.name = "VBoxContainer"
@@ -1945,6 +1994,7 @@ func _bina_ui_pemain() -> void:
 	butang_drop_semua.visible = false
 	butang_drop_semua.pressed.connect(_on_drop_all_pressed)
 	kolum_drop.add_child(butang_drop_semua)
+	_susun_footer_aksi(susun, pager_beg, kotak_keterangan, kolum_drop)
 
 	var baris_butang := HBoxContainer.new()
 	baris_butang.name = "HBoxContainer"
