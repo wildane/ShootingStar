@@ -15,6 +15,10 @@ var pusat_jari: Dictionary = {}     # index -> posisi mula tekan
 var jari_joystick: int = -1
 # True selepas sentuhan sebenar diterima: tetikus tiruan web diabaikan.
 var _touch_device: bool = false
+## Sandaran lepas jari fizikal: GUI Control/Button HUD boleh menelan event
+## lepas sebelum _input, jadi pantau status butang aktif Input setiap fizik.
+var _pantau_lepas_fizikal: bool = false
+var _tekan_fizikal_dilihat: bool = false
 
 var sasaran_lama_ada: bool = false
 var sasaran_lama_pos: Vector2 = Vector2.ZERO
@@ -50,6 +54,8 @@ func _kosongkan_semua_sentuhan() -> void:
 	pusat_jari.clear()
 	jari_joystick = -1
 	sasaran_lama_ada = false
+	_pantau_lepas_fizikal = false
+	_tekan_fizikal_dilihat = false
 	if state_sekarang and state_sekarang.has_method("kosongkan_kawalan_sentuh"):
 		state_sekarang.kosongkan_kawalan_sentuh()
 
@@ -78,14 +84,50 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_touch_device = true
 		if event.pressed and not event.canceled:
+			_tanda_tekan_fizikal()
 			return
 		_lepas_jari(event.index)
 		return
 
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_tanda_tekan_fizikal()
+			return
 		if _touch_device:
+			# Web/Safari: sentuhan lepas di atas Control/Button boleh sampai
+			# sebagai tetikus tiruan sahaja. Reset joystick jika masih aktif.
+			if event.device == InputEvent.DEVICE_ID_EMULATION and jari_joystick != -1:
+				_lepas_jari(jari_joystick)
 			return
 		_lepas_jari(0)
+
+## Mula memantau lepas fizikal. Status Input dibaca pada masa yang sama;
+## ujian sintetik yang hanya guna push_input tidak menjejaskan sandaran ini.
+func _tanda_tekan_fizikal() -> void:
+	_pantau_lepas_fizikal = true
+	_tekan_fizikal_dilihat = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
+## Jika butang/sentuhan fizikal sudah dilepas tetapi joystick masih aktif,
+## reset semua sentuhan dan hentikan pemain. Ini menangani kes event lepas
+## ditelan Control/Button HUD sebelum sampai ke StateMachine.
+func _semak_lepas_fizikal() -> void:
+	if not _pantau_lepas_fizikal:
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_tekan_fizikal_dilihat = true
+		return
+	if not _tekan_fizikal_dilihat:
+		return
+	_pantau_lepas_fizikal = false
+	_tekan_fizikal_dilihat = false
+	var joystick_aktif: bool = jari_joystick != -1
+	if state_sekarang != null and state_sekarang.get("joystick_active") != null:
+		joystick_aktif = joystick_aktif or bool(state_sekarang.get("joystick_active"))
+	if not joystick_aktif:
+		return
+	_kosongkan_semua_sentuhan()
+	if get_parent() is CharacterBody2D:
+		get_parent().velocity = Vector2.ZERO
 
 func _lepas_jari(index: int) -> void:
 	if not jari_tertekan.has(index) and jari_joystick != index:
@@ -94,6 +136,9 @@ func _lepas_jari(index: int) -> void:
 	pusat_jari.erase(index)
 	if jari_joystick == index:
 		jari_joystick = -1
+	if jari_tertekan.is_empty() and jari_joystick == -1:
+		_pantau_lepas_fizikal = false
+		_tekan_fizikal_dilihat = false
 	if state_sekarang.has_method("lepaskan_sentuhan"):
 		state_sekarang.lepaskan_sentuhan(index)
 	elif state_sekarang.has_method("kosongkan_kawalan_sentuh"):
@@ -225,6 +270,7 @@ func _mouse_di_atas_ui() -> bool:
 	return kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE
 
 func _physics_process(delta: float) -> void:
+	_semak_lepas_fizikal()
 	if state_sekarang:
 		state_sekarang.kemas_kini_fizik(delta)
 	else:
