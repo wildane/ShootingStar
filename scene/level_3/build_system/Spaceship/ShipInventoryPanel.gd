@@ -18,6 +18,7 @@ const IkonWarna := preload("res://scene/ui/IkonWarna.gd")
 const IKON_NAIK := preload("res://scene/ui/arrow_up.svg")
 const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
 const IKON_TAB_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
+const IKON_PEMAIN := preload("res://scene/astro/base_state_player.png")
 const IKON_RENAME := preload("res://scene/ui/ikon_rename.svg")
 const IKON_HP := preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA := preload("res://assets/ui/ikon_energy.png")
@@ -89,6 +90,9 @@ var paparan_stat: Control = null
 var lapisan_tab: Control = null
 var butang_tab_inventori: Button = null
 var butang_tab_stat: Button = null
+var butang_tab_pemain: Button = null
+var butang_kapal_pemain: Button = null
+var _id_kapal_naik_pemain: int = 0
 var tab_aktif: String = "inventori"
 var lapisan_rename: Control = null
 var input_nama_kapal: LineEdit = null
@@ -581,6 +585,54 @@ func _bina_lapisan_tab() -> void:
 	butang_tab_stat = _cipta_butang_tab("TabStat", _ikon_tab_stat(),
 		"stat", "Ship Stats")
 	lapis.add_child(butang_tab_stat)
+	butang_tab_pemain = _cipta_butang_tab_pemain()
+	lapis.add_child(butang_tab_pemain)
+
+## Butang tab Player Inventory: di bawah ikon kapal, buka paparan Player
+## Inventory (panel Character) terus.
+func _cipta_butang_tab_pemain() -> Button:
+	var butang := Button.new()
+	butang.name = "TabPemain"
+	butang.icon = _ikon_tab_pemain()
+	butang.expand_icon = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.tooltip_text = "Player Inventory"
+	butang.mouse_filter = Control.MOUSE_FILTER_STOP
+	butang.custom_minimum_size = Vector2(28.0, 28.0)
+	butang.size = Vector2(28.0, 28.0)
+	butang.add_theme_constant_override("icon_max_width", 18)
+	var gaya := _gaya_tab(false)
+	for keadaan in ["normal", "hover", "pressed", "focus"]:
+		butang.add_theme_stylebox_override(keadaan, gaya)
+	butang.pressed.connect(_buka_panel_pemain)
+	butang.gui_input.connect(_on_tab_pemain_gui_input)
+	return butang
+
+func _on_tab_pemain_gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and event.pressed:
+		_buka_panel_pemain()
+		accept_event()
+
+func _ikon_tab_pemain() -> Texture2D:
+	return IkonWarna.ikon(IKON_PEMAIN, IkonWarna.BIRU, "pemain_biru")
+
+func _buka_panel_pemain() -> void:
+	if mod_sumber != "kapal" or not is_inside_tree():
+		return
+	var ui: Node = null
+	for nod in get_tree().get_nodes_in_group("UI_Dunia"):
+		if nod is PlayerInventoryUI and is_instance_valid(nod):
+			ui = nod
+			break
+	if ui == null:
+		return
+	ditutup.emit()
+	if ui.has_method("show_inventory"):
+		ui.call("show_inventory")
+	elif ui is CanvasItem:
+		(ui as CanvasItem).visible = true
+	Sfx.mainkan("klik", -8.0)
 
 func _bina_lapisan_rename() -> void:
 	var lapis := Control.new()
@@ -763,6 +815,9 @@ func _susun_ikon_tab() -> void:
 	var offset: float = (_ukuran_slot - saiz_btn) * 0.5
 	butang_tab_inventori.position = Vector2(3.0, y1 + offset)
 	butang_tab_stat.position = Vector2(3.0, y1 + _ukuran_slot + float(JIDAR_GRID) + offset)
+	if is_instance_valid(butang_tab_pemain):
+		butang_tab_pemain.position = Vector2(3.0,
+			y1 + 2.0 * (_ukuran_slot + float(JIDAR_GRID)) + offset)
 
 func _senarai_upgrade_semasa() -> Array:
 	var hasil: Array = []
@@ -807,6 +862,35 @@ func _tekstur_kapal_semasa() -> Texture2D:
 	if kapal != null and is_instance_valid(kapal) and kapal.has_method("jenis_kapal"):
 		jenis = str(kapal.call("jenis_kapal"))
 	return TEKSTUR_KAPAL_LOMBONG if jenis == "kapal_lombong" else TEKSTUR_KAPAL_KECIL
+
+## Kapal yang sedang dipandu pemain (SP & MP): nod dalam kumpulan Spaceship
+## dengan bendera dipandu aktif, bukan cermin server. Null jika tidak naik kapal.
+func _kapal_dipandu_semasa() -> Node:
+	if not is_inside_tree():
+		return null
+	for nod in get_tree().get_nodes_in_group("Spaceship"):
+		if nod == null or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod.get_meta("dari_server", false):
+			continue
+		if nod.has_method("dipandu") and bool(nod.call("dipandu")):
+			return nod
+	return null
+
+func _tekstur_kapal_nod(nod: Node) -> Texture2D:
+	if nod != null and is_instance_valid(nod):
+		if nod.has_method("_tekstur_kapal"):
+			var teks = nod.call("_tekstur_kapal")
+			if teks is Texture2D:
+				return teks
+		var jenis := "kapal_kecil"
+		if nod.has_method("jenis_kapal"):
+			jenis = str(nod.call("jenis_kapal"))
+		return TEKSTUR_KAPAL_LOMBONG if jenis == "kapal_lombong" else TEKSTUR_KAPAL_KECIL
+	return TEKSTUR_KAPAL_KECIL
+
+func _ikon_kapal_naik(nod: Node) -> Texture2D:
+	return IkonWarna.ikon(_tekstur_kapal_nod(nod), IkonWarna.BIRU, "kapal_biru")
 
 ## Ikon tab stat: biru glow daripada PNG kapal semasa. Small ship guna PNG
 ## siap ikon_kapal_biru.png; kapal lain (contoh Mining Ship) dijana daripada
@@ -975,6 +1059,7 @@ func _process(_delta: float) -> void:
 		return
 	_kemas_kini_berat()
 	_kemas_kini_timer_keterangan()
+	_kemas_kini_butang_kapal_pemain()
 	if _seret_aktif or _slot_ditekan != null:
 		return
 	if _tanda_semasa() != _tanda_data:
@@ -1007,6 +1092,7 @@ func segarkan() -> void:
 	_segarkan_keterangan()
 	_kemas_kini_tajuk_dan_stat()
 	_kemas_kini_berat()
+	_kemas_kini_butang_kapal_pemain()
 	_susun_ikon_tab.call_deferred()
 	_tanda_data = _tanda_semasa()
 
@@ -1824,7 +1910,12 @@ func _susun_footer_aksi(susun: VBoxContainer, pager: Control,
 			or not is_instance_valid(kotak) or not is_instance_valid(kolum):
 		return
 	var indeks: int = pager.get_index()
-	if pager.get_parent() == susun:
+	# Panel Player Inventory: pager kekal satu baris penuh dalam susun supaya
+	# anak panah dan nombor halaman betul-betul di tengah panel.
+	var pager_berasingan: bool = mod_sumber == "pemain"
+	if pager_berasingan:
+		indeks = kotak.get_index()
+	elif pager.get_parent() == susun:
 		susun.remove_child(pager)
 	if kotak.get_parent() == susun:
 		susun.remove_child(kotak)
@@ -1837,7 +1928,8 @@ func _susun_footer_aksi(susun: VBoxContainer, pager: Control,
 	kiri.name = "KolumKeterangan"
 	kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kiri.add_theme_constant_override("separation", 3)
-	kiri.add_child(pager)
+	if not pager_berasingan:
+		kiri.add_child(pager)
 	kiri.add_child(kotak)
 	baris.add_child(kiri)
 	kolum.custom_minimum_size = Vector2(46.0, 0.0)
@@ -1845,6 +1937,54 @@ func _susun_footer_aksi(susun: VBoxContainer, pager: Control,
 	baris.add_child(kolum)
 	susun.add_child(baris)
 	susun.move_child(baris, indeks)
+
+## Butang ikon Ship Inventory dalam paparan Player Inventory. Rupa sama dengan
+## butang tab (28x28, ikon 18 px, glow biru).
+func _cipta_butang_kapal_pemain() -> Button:
+	var butang := Button.new()
+	butang.name = "ButangShipInventory"
+	butang.expand_icon = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.tooltip_text = "Ship Inventory"
+	butang.mouse_filter = Control.MOUSE_FILTER_STOP
+	butang.custom_minimum_size = Vector2(28.0, 28.0)
+	butang.size = Vector2(28.0, 28.0)
+	butang.add_theme_constant_override("icon_max_width", 18)
+	var gaya := _gaya_tab(false)
+	for keadaan in ["normal", "hover", "pressed", "focus"]:
+		butang.add_theme_stylebox_override(keadaan, gaya)
+	butang.pressed.connect(_on_butang_kapal_pemain_pressed)
+	return butang
+
+## Kemas kini butang Ship Inventory ikut kapal yang sedang dinaiki. Butang
+## tersembunyi bila pemain tidak menaiki kapal.
+func _kemas_kini_butang_kapal_pemain() -> void:
+	if mod_sumber != "pemain" or not is_instance_valid(butang_kapal_pemain):
+		return
+	var kapal_naik := _kapal_dipandu_semasa()
+	if kapal_naik == null:
+		butang_kapal_pemain.visible = false
+		_id_kapal_naik_pemain = 0
+		return
+	butang_kapal_pemain.visible = true
+	var id: int = kapal_naik.get_instance_id()
+	if id != _id_kapal_naik_pemain:
+		_id_kapal_naik_pemain = id
+		butang_kapal_pemain.icon = _ikon_kapal_naik(kapal_naik)
+
+## Tekan butang Ship Inventory: tutup paparan Player Inventory dan buka panel
+## inventori kapal yang sedang dinaiki.
+func _on_butang_kapal_pemain_pressed() -> void:
+	if mod_sumber != "pemain":
+		return
+	var kapal_naik := _kapal_dipandu_semasa()
+	if kapal_naik == null:
+		return
+	ditutup.emit()
+	if kapal_naik.has_method("buka_panel_inventori"):
+		kapal_naik.call("buka_panel_inventori")
+	Sfx.mainkan("klik", -8.0)
 
 func _bina_ui_pemain() -> void:
 	var susun := VBoxContainer.new()
@@ -1859,14 +1999,34 @@ func _bina_ui_pemain() -> void:
 	header_atas.add_theme_constant_override("separation", 4)
 	susun.add_child(header_atas)
 
+	# Baris nama: butang Ship Inventory di kiri (bucu kiri atas), nama pemain
+	# di tengah. Butang disembunyikan bila pemain tidak menaiki kapal.
+	var baris_nama := HBoxContainer.new()
+	baris_nama.name = "BarisNamaPemain"
+	baris_nama.add_theme_constant_override("separation", 4)
+	header_atas.add_child(baris_nama)
+
+	butang_kapal_pemain = _cipta_butang_kapal_pemain()
+	butang_kapal_pemain.visible = false
+	baris_nama.add_child(butang_kapal_pemain)
+
 	var label_nama_karakter := Label.new()
 	label_nama_karakter.name = "NamaKarakter"
 	var tajuk_karakter := "Character"
 	if NetworkManager.aktif and not NetworkManager.mod_server and str(NetworkManager.nama) != "":
 		tajuk_karakter = str(NetworkManager.nama)
 	label_nama_karakter.text = tajuk_karakter
+	label_nama_karakter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_nama_karakter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header_atas.add_child(label_nama_karakter)
+	label_nama_karakter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	baris_nama.add_child(label_nama_karakter)
+
+	# Pengimbang kiri supaya nama kekal di tengah baris.
+	var pengimbang := Control.new()
+	pengimbang.name = "PengimbangNama"
+	pengimbang.custom_minimum_size = Vector2(28.0, 28.0)
+	pengimbang.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_nama.add_child(pengimbang)
 
 	var baris_header := HBoxContainer.new()
 	baris_header.name = "HeaderBaseState"

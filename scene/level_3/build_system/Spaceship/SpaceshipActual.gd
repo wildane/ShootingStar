@@ -838,6 +838,15 @@ func _bina_panel_inventori() -> void:
 	panel.ditutup.connect(_tutup_panel_inventori)
 	_panel_inventori = panel
 
+## Buka panel inventori kapal dari luar (contoh butang Ship Inventory dalam
+## paparan Player Inventory). Hanya buka; tidak menutup jika sudah terbuka.
+func buka_panel_inventori() -> void:
+	if _panel_inventori == null or not is_instance_valid(_panel_inventori):
+		return
+	if _panel_inventori.visible:
+		return
+	_togol_panel_inventori()
+
 func _togol_panel_inventori() -> void:
 	if _panel_inventori == null:
 		return
