@@ -37,12 +37,6 @@ const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/S
 const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
 const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const JARAK_HANTAR := 0.05
-## Selang cubaan sambung semula senyap (ms) dan had masa satu cubaan (ms).
-const JARAK_SAMBUNG_SEMULA_MS := 450
-const MASA_CUBAAN_SAMBUNG_MS := 2500
-## Margin tambahan selepas grace tamat untuk cubaan reconnect terakhir
-## (contoh server baru selesai despawn dan pemain masih dalam tscn).
-const MARGIN_SAMBUNG_SEMULA_MS := 1500
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
 const JARAK_HARVEST_MAYAT := 24.0
 ## Kesan kilat meteorit cermin (warna putih sekejap) bila pemain lain melombong.
@@ -67,16 +61,6 @@ var _nama_pemain: Dictionary = {} # id -> nama (daripada server, atau nama bot)
 ## Templat partikel percikan api meteorit.
 var _percikan_meteorit: CPUParticles2D = null
 
-var _sambung_semula_aktif := false
-var _sambung_semula_menunggu := false
-var _sambung_semula_mula_ms := 0
-var _sambung_semula_akhir_ms := 0
-var _sambung_semula_masa_cubaan := 0
-var _sambung_semula_seterusnya_ms := 0
-var _sambung_semula_cubaan := 0
-var _sambung_semula_url := ""
-var _sambung_semula_email := ""
-var _sambung_semula_nama := ""
 var _pemain_jauh: Dictionary = {} # id -> Node2D
 var _posisi_sasaran: Dictionary = {} # id -> Vector2
 var _state_jauh: Dictionary = {} # id -> "base" / "angkasa"
@@ -272,7 +256,6 @@ func _physics_process(delta: float) -> void:
 	_kemas_kini_kesan_meteorit(delta)
 
 func _process(_delta: float) -> void:
-	_kemas_kini_sambung_semula()
 	# Label nama dikemas kini sebelum render supaya ikut posisi terkini
 	# (termasuk interpolasi pemain jauh) dan kurangkan gegaran.
 	_kemas_kini_semua_label_nama()
@@ -4730,11 +4713,6 @@ func _on_inventori_berubah() -> void:
 	pass
 
 func _on_init_diterima(data) -> void:
-	var sambung_semula := _sambung_semula_aktif
-	if sambung_semula:
-		_batal_sambung_semula()
-		NetworkManager.aktif = true
-		print("[Multiplayer] Sambung semula berjaya (id=%s)" % NetworkManager.user_id)
 	_init_diterima = true
 	# Join/reconnect: buang nod/plan/entiti server-lama pada klien, terus
 	# pakai state terkini (tanpa lerp). Snapshot penuh dihantar server masa join.
@@ -4943,89 +4921,15 @@ func hantar_vital(aksi: Dictionary) -> bool:
 	return true
 
 func _on_terputus() -> void:
-	# Log masuk di peranti/sesi lain: kekal papar alert serta-merta.
-	if str(NetworkManager.get("sebab_terputus")) == "sesi ditendang":
-		_batal_sambung_semula()
-		_tunjuk_notis_terputus()
-		_init_diterima = false
-		_pos_tersimpan_dipaka = false
-		_inventori_tersimpan_dipaka = false
-		_vital_dipaka = false
-		_bersihkan_entiti_server_klien()
-		_mula_snap_entiti()
-		return
-	# Putus biasa: cuba sambung semula senyap dahulu tanpa popup.
-	_mula_sambung_semula()
-
-## Mula cubaan sambung semula senyap sehingga grace server tamat.
-func _mula_sambung_semula() -> void:
-	if _sambung_semula_aktif:
-		return
-	_sambung_semula_aktif = true
-	_sambung_semula_mula_ms = Time.get_ticks_msec()
-	var grace := maxf(float(NetworkManager.get("masa_grace_putus")), 0.1)
-	_sambung_semula_akhir_ms = _sambung_semula_mula_ms + int(grace * 1000.0) + MARGIN_SAMBUNG_SEMULA_MS
-	_sambung_semula_cubaan = 0
-	_sambung_semula_menunggu = false
-	_sambung_semula_seterusnya_ms = 0
-	_sambung_semula_url = str(NetworkManager.alamat)
-	if _sambung_semula_url == "":
-		_sambung_semula_url = str(NetworkManager.url_lalai())
-	_sambung_semula_email = str(NetworkManager.email)
-	_sambung_semula_nama = str(NetworkManager.nama)
-	print("[Multiplayer] Putus; cuba sambung semula senyap (grace %.1fs)" % grace)
-	_cuba_sambung_semula()
-
-func _cuba_sambung_semula() -> void:
-	if not _sambung_semula_aktif:
-		return
-	if _sambung_semula_url == "":
-		return
-	_sambung_semula_cubaan += 1
-	_sambung_semula_masa_cubaan = Time.get_ticks_msec()
-	_sambung_semula_menunggu = true
-	var ralat := NetworkManager.connect_server(_sambung_semula_url, _sambung_semula_email, _sambung_semula_nama)
-	if ralat != OK:
-		_sambung_semula_menunggu = false
-		_sambung_semula_seterusnya_ms = Time.get_ticks_msec() + JARAK_SAMBUNG_SEMULA_MS
-
-func _kemas_kini_sambung_semula() -> void:
-	if not _sambung_semula_aktif:
-		return
-	var kini := Time.get_ticks_msec()
-	if NetworkManager.is_ready and bool(NetworkManager.get("init_diterima")):
-		return
-	if _sambung_semula_menunggu:
-		if not NetworkManager.is_ready:
-			if not bool(NetworkManager.get("_menyambung")):
-				_sambung_semula_menunggu = false
-				_sambung_semula_seterusnya_ms = kini + JARAK_SAMBUNG_SEMULA_MS
-			elif kini - _sambung_semula_masa_cubaan >= MASA_CUBAAN_SAMBUNG_MS:
-				NetworkManager.putuskan()
-				_sambung_semula_menunggu = false
-				_sambung_semula_seterusnya_ms = kini + JARAK_SAMBUNG_SEMULA_MS
-	else:
-		if kini >= _sambung_semula_seterusnya_ms and kini < _sambung_semula_akhir_ms:
-			_cuba_sambung_semula()
-	if kini >= _sambung_semula_akhir_ms and not NetworkManager.is_ready:
-		_tamat_sambung_semula()
-
-func _batal_sambung_semula() -> void:
-	_sambung_semula_aktif = false
-	_sambung_semula_menunggu = false
-
-## Grace tamat dan reconnect gagal: papar alert CONNECTION LOST sedia ada.
-func _tamat_sambung_semula() -> void:
-	_batal_sambung_semula()
-	NetworkManager.putuskan()
-	print("[Multiplayer] Grace tamat; connection lost")
+	# Tiada auto-reconnect: papar alert CONNECTION LOST serta-merta dan bersihkan
+	# entiti pihak server. Pemain perlu kembali ke menu dan sambung manual.
+	_tunjuk_notis_terputus()
 	_init_diterima = false
 	_pos_tersimpan_dipaka = false
 	_inventori_tersimpan_dipaka = false
 	_vital_dipaka = false
 	_bersihkan_entiti_server_klien()
 	_mula_snap_entiti()
-	_tunjuk_notis_terputus()
 
 ## Buang semua entiti cermin milik server (pemain jauh, meteorit, musuh,
 ## mayat, peluru dron, kapal) dan reset state sync. Dipanggil bila putus dan

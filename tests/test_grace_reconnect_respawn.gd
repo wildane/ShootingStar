@@ -3,12 +3,13 @@ extends Node2D
 ## Ujian grace period reconnect MP + respawn SP/MP:
 ## SP: urutan fade gelap -> animasi platform (>0.8s) + bunyi respawn.
 ## MP --mod=mp_grace (server pembantu /tmp/grace_mp, tindakan buang,tiada,bunuh):
-##   - putus #1: server despawn, klien reconnect senyap jadi pemain sama
-##   - putus #2: grace biasa, posisi/inventori/HP/tenaga kekal
-##   - putus #3: char mati semasa putus, beg di koordinat kematian, reconnect
+##   - putus #1: server despawn, sambung manual jadi pemain sama
+##   - putus #2: grace biasa, posisi/inventori/HP/tenaga kekal selepas sambung manual
+##   - putus #3: char mati semasa putus, beg di koordinat kematian, sambung manual
 ##     dapat state mati; kemudian respawn MP uji fade -> animasi + bunyi
-## MP --mod=putus (server ujian dimatikan dari shell semasa grace=2s):
-##   - tiada alert semasa masih cuba reconnect; alert + back menu selepas grace.
+## MP --mod=putus (klien putus semasa grace=30s):
+##   - popup CONNECTION LOST serta-merta, tiada auto-reconnect; butang Back to Menu
+##     kembali ke main_menu, kemudian pemain sambung manual semula.
 
 const PlatformSpawnRef := preload("res://scene/level_3/PlatformSpawn.gd")
 const FADE_IN_SP := 2.0
@@ -195,10 +196,21 @@ func _uji_sp() -> void:
 	await _jalankan_uji_respawn(p, rc, platform, "SPR", true)
 
 func _tunggu_sambung_semula(ms: int, bil_lama: int) -> bool:
-	return await _tunggu_sehingga(ms, func():
+	# Tiada auto-reconnect: ujian grace sambung manual (buang popup) untuk semak
+	# state server kekal dalam tempoh grace.
+	var mw := _level.get_node_or_null("MultiplayerWorld") if _level != null and is_instance_valid(_level) else null
+	if mw != null:
+		var notis := mw.get_node_or_null("NotisTerputus")
+		if notis != null:
+			notis.queue_free()
+	NetworkManager.connect_server(URL, EMAIL, "GraceTest")
+	var dapat := await _tunggu_sehingga(ms, func():
 		return _bil_init > bil_lama and NetworkManager.is_ready \
-			and bool(NetworkManager.get("init_diterima")) \
-			and not bool(_level.get_node("MultiplayerWorld").get("_sambung_semula_aktif")))
+			and bool(NetworkManager.get("init_diterima")))
+	if dapat:
+		NetworkManager.aktif = true
+		seed(NetworkManager.seed_dunia)
+	return dapat
 
 func _ada_notis() -> bool:
 	var mw := _level.get_node_or_null("MultiplayerWorld") if _level != null and is_instance_valid(_level) else null
@@ -260,7 +272,7 @@ func _uji_mp_grace() -> void:
 	var bil := _bil_init
 	NetworkManager._putus_paksa("uji putus 1")
 	var kembali := await _tunggu_sambung_semula(6000, bil)
-	_semak(kembali and not _ada_notis(), "MPG3: putus #1 reconnect senyap selepas server despawn (tiada alert)")
+	_semak(kembali and not _ada_notis(), "MPG3: putus #1 sambung manual berjaya selepas server despawn")
 	await _tunggu(350)
 	var id_despawn := str(NetworkManager.user_id)
 	_semak(id_despawn != "" and id_despawn != id_sebelum,
@@ -282,7 +294,7 @@ func _uji_mp_grace() -> void:
 	_terputus_mula = 0
 	NetworkManager._putus_paksa("uji putus 2")
 	kembali = await _tunggu_sambung_semula(6000, bil)
-	_semak(kembali and not _ada_notis(), "MPG9: putus #2 reconnect senyap dalam grace")
+	_semak(kembali and not _ada_notis(), "MPG9: putus #2 sambung manual berjaya dalam grace")
 	await _tunggu(300)
 	_semak(str(NetworkManager.user_id) == id_despawn,
 		"MPG10: id pemain sama dikekalkan dalam grace (%s)" % str(NetworkManager.user_id))
@@ -298,7 +310,7 @@ func _uji_mp_grace() -> void:
 	bil = _bil_init
 	NetworkManager._putus_paksa("uji putus 3")
 	kembali = await _tunggu_sambung_semula(6000, bil)
-	_semak(kembali and not _ada_notis(), "MPG14: reconnect selepas mati semasa putus tanpa alert")
+	_semak(kembali and not _ada_notis(), "MPG14: sambung manual selepas mati semasa putus berjaya")
 	await _tunggu_sehingga(2500, func(): return bool(_vital.get("mati", false)) and _pemain_lokal() != null and bool(_pemain_lokal().get_node("HealthComponent").get("is_dead")))
 	await _tunggu(250)
 	var hc = pemain.get_node_or_null("HealthComponent")
@@ -369,28 +381,22 @@ func _uji_mp_putus() -> void:
 	if not putus:
 		return
 	var mw := _level.get_node_or_null("MultiplayerWorld")
-	var grace_ms := int(float(NetworkManager.get("masa_grace_putus")) * 1000.0)
-	_semak(bool(mw.get("_sambung_semula_aktif")), "MPP3: auto reconnect senyap bermula")
-	var notis_masa := 0
-	var cubaan_maks := 0
-	var awal := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - awal < grace_ms + 6000:
-		if _ada_notis():
-			notis_masa = Time.get_ticks_msec()
-			break
-		cubaan_maks = maxi(cubaan_maks, int(mw.get("_sambung_semula_cubaan")))
-		await get_tree().process_frame
-	var lewat_ms := notis_masa - _terputus_mula if notis_masa > 0 else -1
-	_semak(notis_masa > 0, "MPP4: alert CONNECTION LOST dipaparkan selepas cubaan gagal")
-	_semak(notis_masa > 0 and lewat_ms >= grace_ms - 150,
-		"MPP5: alert tidak keluar sebelum grace tamat (%dms, grace=%dms)" % [lewat_ms, grace_ms])
-	_semak(cubaan_maks >= 2, "MPP6: auto reconnect cuba berulang kali semasa grace (%d cubaan)" % cubaan_maks)
-	_semak(_level != null and is_instance_valid(_level) and _level.get_node_or_null("MultiplayerWorld") == mw,
-		"MPP7: masih dalam tscn game sehingga grace tamat (tiada popup awal)")
-	if notis_masa > 0:
+	var sesi_putus := int(NetworkManager.get("_sesi_sambungan"))
+	var ada := await _tunggu_sehingga(1200, func(): return _ada_notis())
+	var lewat_ms := Time.get_ticks_msec() - _terputus_mula if ada else -1
+	_semak(ada and lewat_ms <= 1000, "MPP3: popup CONNECTION LOST serta-merta (%dms)" % lewat_ms)
+	_semak(mw != null and mw.get("_sambung_semula_aktif") == null,
+		"MPP4: logik auto reconnect tiada pada klien")
+	_semak(is_equal_approx(float(NetworkManager.get("masa_grace_putus")), 30.0),
+		"MPP5: server kekalkan grace 30 saat")
+	await _tunggu(1600)
+	_semak(NetworkManager.socket == null and not bool(NetworkManager.get("_menyambung"))
+		and int(NetworkManager.get("_sesi_sambungan")) == sesi_putus,
+		"MPP6: tiada cubaan sambung semula automatik")
+	if ada:
 		var notis := mw.get_node_or_null("NotisTerputus")
 		var btn := notis.find_child("ButangMenu", true, false) as Button if notis != null else null
-		_semak(btn != null, "MPP8: butang Back to Menu wujud pada alert")
+		_semak(btn != null and btn.text == "Back to Menu", "MPP7: butang Back to Menu wujud pada alert")
 		var pemantau: Node = load("res://tests/pemantau_menu_putus.gd").new()
 		pemantau.name = "PemantauMenuPutus"
 		pemantau.set_meta("lulus_awal", lulus)
