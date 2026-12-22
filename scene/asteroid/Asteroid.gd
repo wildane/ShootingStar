@@ -1,6 +1,8 @@
 class_name Asteroid
 extends Node2D
 
+const SKRIP_GRID_NAVIGASI_ASTEROID := preload("res://scene/asteroid/grid_navigasi.gd")
+
 ## Asteroid besar — BUKAN meteorit yang boleh dilombong. Ia bongkah batu pejal
 ## yang TIDAK menghalang pemain: tiada kolider, jadi pemain boleh terbang
 ## terus menembusinya dan berada di ruang dalamnya untuk membina pangkalan.
@@ -35,6 +37,17 @@ var _pemain_dalam: bool = false
 func _ready() -> void:
 	add_to_group("Asteroid")
 	_bina_bentuk()
+	_bina_grid_navigasi_asteroid()
+
+func _bina_grid_navigasi_asteroid() -> void:
+	if get_node_or_null("GridNavigasi") != null:
+		return
+	var grid := SKRIP_GRID_NAVIGASI_ASTEROID.new()
+	grid.name = "GridNavigasi"
+	add_child(grid)
+
+func grid_navigasi() -> Node:
+	return get_node_or_null("GridNavigasi")
 
 func _bina_bentuk() -> void:
 	_poligon = PackedVector2Array()
