@@ -7,11 +7,9 @@ const FAIL_KITCHEN_PEMAIN := "user://kitchen_pemain_state.json"
 const FAIL_KITCHEN_PLAN := "user://kitchen_plan_state.json"
 var _kitchen_pemain: Array = [] # Array of {x, y, hp, craft}
 var _plan_kitchen: Array = [] # Array of {x, y}
-var _kitchen_timer_dibersihkan := false
 
 func _muat_kitchen_pemain() -> void:
 	_kitchen_pemain.clear()
-	_kitchen_timer_dibersihkan = false
 	if not FileAccess.file_exists(FAIL_KITCHEN_PEMAIN):
 		return
 	var f := FileAccess.open(FAIL_KITCHEN_PEMAIN, FileAccess.READ)
@@ -48,8 +46,6 @@ func _muat_kitchen_pemain() -> void:
 		if hp_val > hpmax:
 			hpmax = hp_val
 		kc.set_meta(RepairStrukturRef.KUNCI_MAKS, hpmax)
-	if _kitchen_timer_dibersihkan:
-		_simpan_kitchen_pemain()
 	print("[Server] %d kitchen pemain dimuatkan" % _kitchen_pemain.size())
 
 func _simpan_kitchen_pemain() -> void:
@@ -170,29 +166,20 @@ func _kitchen_pemain_bersihkan(s: Dictionary) -> void:
 			if id == "" or id == "<null>" or k2 <= 0:
 				continue
 			var timer_item: bool = StatusPemainRef.adalah_makanan_bertimer(id)
-			var sumber_timer: Dictionary = e
-			if timer_item:
-				var cek: Dictionary = e.duplicate()
-				cek["kuantiti"] = k2
-				if StatusPemainRef.bersihkan_tamat_berlebih(cek):
-					_kitchen_timer_dibersihkan = true
-				sumber_timer = cek
 			var sedia := false
 			for g in hasil:
 				if str(g.get("id", "")) == id:
 					var masa_aktif: Array = []
 					if timer_item:
-						masa_aktif = StatusPemainRef.salin_tamat(sumber_timer, k2)
+						masa_aktif = StatusPemainRef.salin_tamat(e, k2)
 					g["kuantiti"] = int(g.get("kuantiti", 0)) + k2
 					StatusPemainRef.tambah_tamat(g, k2, masa_aktif, -1.0, true)
-					if timer_item and StatusPemainRef.bersihkan_tamat_berlebih(g):
-						_kitchen_timer_dibersihkan = true
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
 				var entri_hasil := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
 				if timer_item:
-					StatusPemainRef.muat_tamat_berhenti(entri_hasil, sumber_timer)
+					StatusPemainRef.muat_tamat_berhenti(entri_hasil, e)
 				hasil.append(entri_hasil)
 	s["hasil"] = hasil
 	if not bool(s.get("sedang", false)):

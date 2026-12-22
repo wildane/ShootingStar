@@ -25,39 +25,9 @@ func _process(delta: float) -> void:
 	_masa_semak_tamat = 0.0
 	proses_tamat_makanan()
 
-## Bersihkan cap timer makanan berlebih (SP sahaja). Pulang true jika berubah.
-func bersihkan_tamat_makanan(sekarang: float = -1.0) -> bool:
-	var berubah := false
-	for barang in senarai_barang:
-		if typeof(barang) == TYPE_DICTIONARY \
-				and StatusPemainRef.bersihkan_tamat_berlebih(barang, sekarang):
-			berubah = true
-	return berubah
-
-## Simpan semula slot SP aktif selepas data timer lama dibersihkan.
-func _simpan_selepas_bersih_tamat() -> void:
-	if has_node("/root/NetworkManager") and NetworkManager.aktif:
-		return
-	var sm := get_node_or_null("/root/SaveManager")
-	if sm == null:
-		return
-	# Data sesi MP tidak boleh masuk ke slot single player.
-	if bool(sm.get("sesi_mp")):
-		return
-	var slot := str(sm.get("slot_aktif"))
-	if slot == "" or not sm.has_method("simpan_ke_slot"):
-		return
-	sm.call("simpan_ke_slot", slot)
-
 ## Tukar makanan yang tamat timer kepada Spoiled Food (SP).
 func proses_tamat_makanan(sekarang: float = -1.0) -> int:
-	var timer_berubah := false
-	if not (has_node("/root/NetworkManager") and NetworkManager.aktif):
-		timer_berubah = bersihkan_tamat_makanan(sekarang)
 	var jumlah: int = StatusPemainRef.proses_tamat_senarai(senarai_barang, sekarang)
-	if timer_berubah:
-		inventory_dikemaskini.emit()
-		_simpan_selepas_bersih_tamat()
 	if jumlah <= 0:
 		return 0
 	_tambah_makanan_basi(jumlah)

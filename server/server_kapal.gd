@@ -111,7 +111,6 @@ var _kapal_id_seterusnya := 1
 var _masa_kapal := 0.0
 var _masa_simpan_kapal := 0.0
 var _kapal_kotor := false
-var _kapal_timer_dibersihkan := false
 
 # ----------------------------------------------------------
 # SIMPAN / MUAT
@@ -156,11 +155,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 				"kuantiti": banyak,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(str(e.get("id", ""))):
-				var cek_timer: Dictionary = e.duplicate()
-				cek_timer["kuantiti"] = banyak
-				if StatusPemainRef.bersihkan_tamat_berlebih(cek_timer):
-					_kapal_timer_dibersihkan = true
-				StatusPemainRef.muat_tamat_berhenti(entri_simpan, cek_timer)
+				StatusPemainRef.muat_tamat_berhenti(entri_simpan, e)
 			simpanan.append(entri_simpan)
 	var upgrade: Dictionary = {}
 	var mentah_up = d.get("upgrade", {})
@@ -228,7 +223,6 @@ func _muat_kapal() -> void:
 	var ada_penunggang_basi := false
 	var ada_scrap_terbuang := false
 	var ada_upgrade_dibersihkan := false
-	_kapal_timer_dibersihkan = false
 	if not FileAccess.file_exists(FAIL_KAPAL):
 		return
 	var f := FileAccess.open(FAIL_KAPAL, FileAccess.READ)
@@ -270,7 +264,7 @@ func _muat_kapal() -> void:
 		_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, id + 1)
 		_kapal_nod_buat(id, Vector2(float(kapal["x"]), float(kapal["y"])))
 	_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, int(data.get("id_seterusnya", 1)))
-	if ada_penunggang_basi or ada_scrap_terbuang or ada_upgrade_dibersihkan or _kapal_timer_dibersihkan:
+	if ada_penunggang_basi or ada_scrap_terbuang or ada_upgrade_dibersihkan:
 		_kapal_kotor = true
 		_simpan_kapal()
 	print("[Server] %d kapal dimuatkan" % _kapal.size())

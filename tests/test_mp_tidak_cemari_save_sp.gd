@@ -55,8 +55,7 @@ func _item_mp() -> Dictionary:
 		"id": "item_0003", "nama": "Raw Silica",
 		"ikon": null, "ikon_path": "", "scene_path": URL_SILICA,
 		"kuantiti": 9,
-		# Masa tamat sudah luput supaya pembersihan timer cuba simpan.
-		"masa_tamat": [Time.get_unix_time_from_system() - 50.0],
+			"masa_tamat": [Time.get_unix_time_from_system() - 50.0],
 	}
 
 func _jalan() -> void:
@@ -104,9 +103,9 @@ func _jalan() -> void:
 	_semak(_ada_item("item_0003"), "U4: inventori MP disimulasikan (Raw Silica x9)")
 	# Walaupun slot dipaksa, guard MP menghalang simpan.
 	SaveManager.slot_aktif = SLOT_ID
-	InventoryManager._simpan_selepas_bersih_tamat()
+	var simpan_mp_ditolak: bool = not SaveManager.simpan_ke_slot(SLOT_ID)
 	InventoryManager.proses_tamat_makanan(Time.get_unix_time_from_system())
-	_semak(FileAccess.get_sha256(_laluan_slot(SLOT_ID)) == _hash_awal,
+	_semak(simpan_mp_ditolak and FileAccess.get_sha256(_laluan_slot(SLOT_ID)) == _hash_awal,
 		"U5: fail SP tidak berubah semasa sesi MP")
 
 	# 4. Keluar MP ke menu (SaveMenu._ke_menu_utama panggil putuskan).
@@ -117,13 +116,13 @@ func _jalan() -> void:
 		"U7: keluar MP kosongkan slot, data_player dan inventori MP")
 	_semak(SaveManager.sesi_mp, "U8: penanda sesi MP aktif selepas keluar MP")
 
-	# 5. Guard: inventori MP dan slot tersisa tidak boleh tulis ke fail SP.
+	# 5. Inventori MP dan slot tersisa tidak boleh mengubah fail SP.
 	InventoryManager.senarai_barang.append(_item_mp())
 	SaveManager.slot_aktif = SLOT_ID
-	InventoryManager._simpan_selepas_bersih_tamat()
+	InventoryManager.proses_tamat_makanan(Time.get_unix_time_from_system())
 	_semak(FileAccess.get_sha256(_laluan_slot(SLOT_ID)) == _hash_awal
 		and _baca_teks(_laluan_slot(SLOT_ID)) == _teks_awal,
-		"U9: guard sesi MP menghalang tulisan ke save SP")
+		"U9: data MP tidak mengubah fail save SP")
 
 	# 6. Tekan Continue di menu utama.
 	var menu = MENU.instantiate()

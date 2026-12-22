@@ -365,36 +365,6 @@ static func siapkan_tamat(data: Dictionary, sekarang: float = -1.0) -> Array:
 	data["masa_tamat"] = arr
 	return arr
 
-## Hadkan setiap cap masa kepada paling lama tempoh seunit dari masa rujukan
-## (sekarang untuk aktif, timer_pause_mula untuk bekas berhenti). Lengkapkan
-## cap yang hilang tanpa mengubah kuantiti, jenis atau nama item. Pulang true
-## jika data timer berubah.
-static func bersihkan_tamat_berlebih(data: Dictionary, sekarang: float = -1.0) -> bool:
-	var id_item := str(data.get("id", ""))
-	if not adalah_makanan_bertimer(id_item):
-		return false
-	var qty := maxi(int(data.get("kuantiti", 0)), 0)
-	if qty <= 0:
-		return false
-	var tempoh: float = masa_tamat_makanan(id_item)
-	var t: float = _sekarang(sekarang)
-	var rujuk: float = float(data.get(KUNCI_JEDA_TAMAT, t)) if data.has(KUNCI_JEDA_TAMAT) else t
-	var asal: Array = _array_tamat(data.get("masa_tamat", []))
-	var arr: Array = asal.duplicate()
-	var had: float = rujuk + tempoh
-	for i in arr.size():
-		if float(arr[i]) > had:
-			arr[i] = had
-	while arr.size() < qty:
-		arr.append(had)
-	arr.sort()
-	while arr.size() > qty:
-		arr.pop_back()
-	var berubah: bool = arr != asal or not data.has("masa_tamat")
-	if berubah:
-		data["masa_tamat"] = arr
-	return berubah
-
 ## Tambah cap masa untuk `jumlah` unit baharu. `data["kuantiti"]` mesti sudah
 ## mengandungi jumlah baharu. `sumber_masa` = cap aktif unit yang dipindah
 ## (jika ada); jika tiada, unit baharu diberi cap t+D. Semua cap dihadkan

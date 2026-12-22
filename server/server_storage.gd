@@ -5,7 +5,6 @@ extends "res://server/server_turret.gd"
 const FAIL_STORAGE := "user://storage_state.json"
 const FAIL_STORAGE_PLAN := "user://storage_plan_state.json"
 var _storage: Array = []
-var _storage_timer_dibersihkan := false
 var _plan_storage: Array = [] # Array of {x, y}
 
 # ==========================================================
@@ -30,16 +29,9 @@ func _storage_bersih_simpanan(mentah) -> Array:
 			if str(g.get("id", "")) == id:
 				var masa_aktif: Array = []
 				if StatusPemainRef.adalah_makanan_bertimer(id):
-					var cek: Dictionary = e.duplicate()
-					cek["kuantiti"] = k
-					if StatusPemainRef.bersihkan_tamat_berlebih(cek):
-						_storage_timer_dibersihkan = true
-					masa_aktif = StatusPemainRef.salin_tamat(cek, k)
+					masa_aktif = StatusPemainRef.salin_tamat(e, k)
 				g["kuantiti"] = int(g.get("kuantiti", 0)) + k
 				StatusPemainRef.tambah_tamat(g, k, masa_aktif, -1.0, true)
-				if StatusPemainRef.adalah_makanan_bertimer(id) \
-						and StatusPemainRef.bersihkan_tamat_berlebih(g):
-					_storage_timer_dibersihkan = true
 				jumpa = true
 				break
 		if not jumpa:
@@ -51,11 +43,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 				"kuantiti": k,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(id):
-				var cek2: Dictionary = e.duplicate()
-				cek2["kuantiti"] = k
-				if StatusPemainRef.bersihkan_tamat_berlebih(cek2):
-					_storage_timer_dibersihkan = true
-				StatusPemainRef.muat_tamat_berhenti(entri_st, cek2)
+				StatusPemainRef.muat_tamat_berhenti(entri_st, e)
 			hasil.append(entri_st)
 	return hasil
 
@@ -104,7 +92,6 @@ func _simpan_storage_plan() -> void:
 
 func _muat_storage() -> void:
 	_storage.clear()
-	_storage_timer_dibersihkan = false
 	if not FileAccess.file_exists(FAIL_STORAGE):
 		return
 	var f := FileAccess.open(FAIL_STORAGE, FileAccess.READ)
@@ -138,8 +125,6 @@ func _muat_storage() -> void:
 		if hp_val > hpmax:
 			hpmax = hp_val
 		peti.set_meta(RepairStrukturRef.KUNCI_MAKS, hpmax)
-	if _storage_timer_dibersihkan:
-		_simpan_storage()
 	print("[Server] %d storage dimuatkan" % _storage.size())
 
 func _simpan_storage() -> void:

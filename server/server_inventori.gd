@@ -183,7 +183,6 @@ func _simpan_inventori() -> void:
 
 func _muat_inventori() -> void:
 	_inventori_klien.clear()
-	var ada_timer_dibersihkan := false
 	if not FileAccess.file_exists(FAIL_INVENTORI):
 		return
 	var f := FileAccess.open(FAIL_INVENTORI, FileAccess.READ)
@@ -214,13 +213,7 @@ func _muat_inventori() -> void:
 				"kuantiti": kuantiti,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(id_item):
-				var cek_timer: Dictionary = e.duplicate()
-				cek_timer["kuantiti"] = kuantiti
-				if StatusPemainRef.bersihkan_tamat_berlebih(cek_timer):
-					ada_timer_dibersihkan = true
-				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, cek_timer.get("masa_tamat", []))
+				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, e.get("masa_tamat", []))
 			senarai.append(entri_muat)
 		_inventori_klien[email] = senarai
-	if ada_timer_dibersihkan:
-		_simpan_inventori()
 	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())

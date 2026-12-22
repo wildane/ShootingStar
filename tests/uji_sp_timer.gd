@@ -77,7 +77,7 @@ func _jalan() -> void:
 	_semak(baki_sup > 90.0 and baki_sup < 150.0,
 		"SPT5: baki masa unit paling awal Fish Soup kekal betul (~%.0fs)" % baki_sup)
 
-	# 2) Fail save lama sudah disimpan bersih selepas restore.
+	# 2) Tiada lagi hook cleanup lama: muat inventori tidak menulis semula fail save.
 	var disk := _baca_slot(id_slot)
 	var disk_inv: Array = disk.get("inventory_items", []) if typeof(disk.get("inventory_items", null)) == TYPE_ARRAY else []
 	var disk_sup: Array = []
@@ -89,10 +89,12 @@ func _jalan() -> void:
 				disk_sup = (e as Dictionary).get("masa_tamat", [])
 	_semak(disk_qty == 4 and disk_sup.size() == 4 \
 		and float(disk_sup[0]) >= now + 90.0 and float(disk_sup[0]) <= now + 140.0 \
-		and float(disk_sup[2]) <= had + 5.0 and float(disk_sup[3]) <= had + 5.0,
-		"SPT6: fail save SP disimpan semula dengan cap bersih")
+		and float(disk_sup[2]) >= now + 1400.0 and float(disk_sup[3]) >= now + 9900.0,
+		"SPT6: fail save tidak ditulis semula semasa muat (tiada hook cleanup lama)")
 
-	# 3) Cleanup di awal proses_tamat_makanan + simpan bila berubah.
+	# 3) proses_tamat_makanan tidak lagi cleanup cap lama atau simpan automatik.
+	var laluan_slot := "user://saves/data_%s.json" % id_slot
+	var hash_disk_sebelum := FileAccess.get_sha256(laluan_slot)
 	var sup2 := _cari_item("item_0035")
 	sup2["masa_tamat"] = [now + 100.0, now + 200.0, now + 5000.0, now + 7777.0]
 	sup2["kuantiti"] = 4
@@ -102,15 +104,9 @@ func _jalan() -> void:
 		and cs2[0] >= now + 95.0 and cs2[0] <= now + 105.0 \
 		and cs2[1] >= now + 195.0 and cs2[1] <= now + 205.0 \
 		and cs2[2] <= had + 5.0 and cs2[3] <= had + 5.0,
-		"SPT7: proses_tamat_makanan bersihkan cap berlebih dan kekalkan cap sah")
-	var disk2 := _baca_slot(id_slot)
-	var disk_caps2: Array = []
-	for e in disk2.get("inventory_items", []):
-		if str((e as Dictionary).get("scene_path", "")) == URL_IKAN:
-			disk_caps2 = (e as Dictionary).get("masa_tamat", [])
-	_semak(disk_caps2.size() == 4 and float(disk_caps2[0]) >= now + 95.0 \
-		and float(disk_caps2[0]) <= now + 105.0 and float(disk_caps2[2]) <= had + 5.0,
-		"SPT8: simpan automatik selepas cleanup proses_tamat_makanan")
+		"SPT7: proses_tamat_makanan kekalkan cap sah dan hadkan cap berlebih (timer baharu)")
+	_semak(FileAccess.get_sha256(laluan_slot) == hash_disk_sebelum,
+		"SPT8: tiada simpan automatik bila cleanup lama tiada")
 
 	# 4) Spoil masih berfungsi seperti asal (tidak diubah).
 	sup2["masa_tamat"] = [now - 5.0, now + 500.0]

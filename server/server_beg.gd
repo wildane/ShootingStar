@@ -21,7 +21,6 @@ const JEJARI_KAPAL_BEG := 16.0
 var _beg: Dictionary = {} # str(id) -> {id, x, y, baki, simpanan}
 var _beg_id_seterusnya := 1
 var _beg_kotor := false
-var _beg_timer_dibersihkan := false
 
 func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 	var simpanan: Array = []
@@ -47,11 +46,7 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 				"kuantiti": banyak,
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(id_item):
-				var cek_timer: Dictionary = e.duplicate()
-				cek_timer["kuantiti"] = banyak
-				if StatusPemainRef.bersihkan_tamat_berlebih(cek_timer):
-					_beg_timer_dibersihkan = true
-				StatusPemainRef.tambah_tamat(entri_beg, banyak, cek_timer.get("masa_tamat", []))
+				StatusPemainRef.tambah_tamat(entri_beg, banyak, e.get("masa_tamat", []))
 			simpanan.append(entri_beg)
 	return {
 		"id": id,
@@ -64,7 +59,6 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 func _muat_beg() -> void:
 	_beg.clear()
 	_beg_id_seterusnya = 1
-	_beg_timer_dibersihkan = false
 	if not FileAccess.file_exists(FAIL_BEG):
 		return
 	var f := FileAccess.open(FAIL_BEG, FileAccess.READ)
@@ -101,8 +95,6 @@ func _muat_beg() -> void:
 			_beg[str(id)] = beg
 			_beg_id_seterusnya = maxi(_beg_id_seterusnya, id + 1)
 	_beg_id_seterusnya = maxi(_beg_id_seterusnya, int(data.get("id_seterusnya", 1)))
-	if _beg_timer_dibersihkan:
-		_simpan_beg()
 	if not _beg.is_empty():
 		print("[Server] %d beg dimuatkan" % _beg.size())
 
