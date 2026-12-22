@@ -57,13 +57,17 @@ func _cari_storage_air() -> Node2D:
 func _pergi_ke_storage(s: Node2D) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
-	if bot._di_base() and not bot.bot_nav_storage.dalam_base_fizikal(s.global_position):
-		var keluar: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
-		if bot._di_base():
+	var bot_dalam_base: bool = bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)
+	var s_dalam_base: bool = s.global_position.x >= bot.KOTAK_BASE_MIN.x and s.global_position.x <= bot.KOTAK_BASE_MAKS.x and s.global_position.y >= bot.KOTAK_BASE_MIN.y and s.global_position.y <= bot.KOTAK_BASE_MAKS.y
+	if bot_dalam_base and not s_dalam_base:
+		bot._log("Thirsty: keluar gate (base)")
+		await bot.gate_ke(true)
+		if bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position):
 			return false
-	elif (not bot._di_base()) and bot.bot_nav_storage.dalam_base_fizikal(s.global_position):
-		var masuk: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)
-		if not bot._di_base():
+	elif (not bot_dalam_base) and s_dalam_base:
+		bot._log("Thirsty: masuk gate (base)")
+		await bot.gate_ke(false)
+		if not (bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)):
 			return false
 	return true
 
