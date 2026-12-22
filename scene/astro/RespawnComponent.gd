@@ -26,6 +26,7 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 	# 🛑 SEKATAN 1: Jika proses respawn sedang berjalan, abaikan panggilan baru
 	if _is_respawning: return
 	_is_respawning = true
+	_tutup_mod_bina()
 	
 	# Simpan rujukan ke dalam cache pembolehubah
 	_cached_health_component = health_component
@@ -107,6 +108,15 @@ func keluarkan_pemain_dari_kapal() -> void:
 			kapal.call("lepaskan_pemain_untuk_respawn")
 
 ## Respawn sentiasa dalam BaseState (SP & MP).
+## Mati/respawn: tutup mod bina tile supaya butang Home dan mod bina tidak
+## tersangkut selepas pemain bangkit semula (SP dan MP).
+func _tutup_mod_bina() -> void:
+	if not is_inside_tree():
+		return
+	for grid in get_tree().get_nodes_in_group("BuildGrid"):
+		if is_instance_valid(grid) and grid.has_method("tutup_mod"):
+			grid.call("tutup_mod")
+
 func _tukar_ke_base_state() -> void:
 	if not is_instance_valid(player):
 		return
@@ -131,6 +141,7 @@ func _mainkan_kesan_platform() -> void:
 func _on_respawn_pressed() -> void:
 	print("RESPAWN SYSTEM: Butang ditekan. Memulakan fasa teleportasi...")
 	_is_respawning = true
+	_tutup_mod_bina()
 	
 	# ⚡ SEKATAN KEDUA: Lepas tekan je, terus disable semula serta-merta!
 	if is_instance_valid(_respawn_button):

@@ -74,6 +74,9 @@ func _build_tap(id: int, data: Dictionary) -> void:
 		return
 	var jenis := int(data.get("jenis", 0))
 	var g := Vector2i(int(data.get("x", 0)), int(data.get("y", 0)))
+	# Server sahkan jenis mod yang sah (0..4: Floor/Wall/Door/Erase/Repair).
+	if jenis < 0 or jenis > 4:
+		return
 	var inv := _grid_sediakan_inventori(email)
 	grid.set("_mod", jenis)
 	grid.set("mod_aktif", true)

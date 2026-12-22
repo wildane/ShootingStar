@@ -50,7 +50,7 @@ const JARAK_BUKA_PINTU: float = 22.0
 # Pembinaan / nyahbina: tile dirancang (hijau/merah) dahulu, kemudian dibina
 # atau dinyahbina apabila pemain cukup dekat. Bahan bina ialah Steel: lantai
 # 1 keping, dinding dan pintu 3 keping.
-const JARAK_BINA: float = 28.0
+const JARAK_BINA: float = 20.0
 const MASA_BINA: float = 0.9
 # Bunyi kerja (tukul/sepana/retak) diulang setiap JARAK_BUNYI_KERJA saat
 # selagi kemajuan naik, supaya kedengaran seperti kerja sedang berjalan.
@@ -198,6 +198,12 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	mod_aktif = false
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED \
+			or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT \
+			or what == CanvasItem.NOTIFICATION_VISIBILITY_CHANGED:
+		_reset_sentuhan()
+
 # ==========================================
 # HUD: butang Floor / Wall / Door / X
 # ==========================================
@@ -338,19 +344,31 @@ func _tukar_buka() -> void:
 func _on_rumah_toggled(ditekan: bool) -> void:
 	if not _siap:
 		# Paksa balik ke state asal jika ada isyarat awal.
-		if is_instance_valid(_butang_rumah):
-			_butang_rumah.set_pressed_no_signal(_buka or _mod >= 0)
+		_kemas_butang_rumah()
 		return
-	if ditekan == _buka:
-		return
-	if ditekan:
-		if _dalam_kapal_mp():
-			_butang_rumah.set_pressed_no_signal(false)
-			return
-		_batal_preview_perabot()
-		_set_buka(true)
-	else:
+	if not ditekan:
 		_batal()
+		return
+	if _buka:
+		_kemas_butang_rumah()
+		return
+	if _dalam_kapal_mp():
+		_batal()
+		return
+	_batal_preview_perabot()
+	_set_buka(true)
+
+## Butang Home ialah paparan state sebenar (_buka / _mod), bukan sumber
+## kebenaran. Setiap kali state berubah, butang diselaraskan semula.
+func _kemas_butang_rumah() -> void:
+	if is_instance_valid(_butang_rumah):
+		_butang_rumah.set_pressed_no_signal(_buka or _mod >= 0)
+
+## Reset input sentuhan yang mungkin tertinggal (jari hantu) selepas fokus
+## hilang, menu ditutup atau pemain mati/respawn.
+func _reset_sentuhan() -> void:
+	_jari = -1
+	_ada_hantu = false
 
 # Batalkan preview perabot (BuildManager) yang masih aktif. BuildManager
 # dipanggil melalui /root supaya ujian headless tanpa autoload tidak gagal.
@@ -362,12 +380,11 @@ func _batal_preview_perabot() -> void:
 # Dipanggil BuildManager bila pemain memilih perabot: tutup mod bina tile
 # supaya tidak ada dua sistem bina berjalan pada masa yang sama.
 func tutup_mod() -> void:
-	if _buka or _mod >= 0:
-		_batal()
+	_batal()
 
 func _set_buka(buka: bool) -> void:
 	_buka = buka
-	_butang_rumah.set_pressed_no_signal(buka or _mod >= 0)
+	_kemas_butang_rumah()
 	if _kumpulan == null:
 		return
 	_susun_hud()
@@ -492,8 +509,7 @@ func _status(teks: String, kekal: bool = false) -> void:
 func _batal() -> void:
 	_mod = -1
 	mod_aktif = false
-	_jari = -1
-	_ada_hantu = false
+	_reset_sentuhan()
 	for butang in _butang:
 		butang.set_pressed_no_signal(false)
 	_status("")
@@ -1566,7 +1582,9 @@ func _apung_keluli(banyak: int) -> void:
 	_kemas_kini_iklan_keluli(0.0)
 
 func _process(delta: float) -> void:
-	if _dalam_kapal_mp() and (_mod >= 0 or _buka):
+	# Mod bina mesti ditutup bila pemain masuk kapal (MP) atau mati. Tanpa
+	# ini mod dan butang Home kekal aktif sampai pemain menekannya semula.
+	if (_dalam_kapal_mp() or _pemain_mati()) and (_mod >= 0 or _buka):
 		_batal()
 	_kemas_kunci_gerak()
 	_kemas_kini_iklan_keluli(delta)
@@ -1620,6 +1638,36 @@ func _kemas_kini_iklan_keluli(delta: float) -> void:
 		var p: float = clampf((t - IKLAN_KELULI_MULA_PUDAR) / (1.0 - IKLAN_KELULI_MULA_PUDAR), 0.0, 1.0)
 		baris.modulate.a = 1.0 - (p * p * (3.0 - 2.0 * p))
 
+func _pemain_tempatan() -> Node2D:
+	var pertama: Node2D = null
+	for nod in get_tree().get_nodes_in_group("Player"):
+		if nod == null or not is_instance_valid(nod) or not (nod is Node2D):
+			continue
+		if bool(nod.get_meta("local", false)):
+			return nod as Node2D
+		if pertama == null:
+			pertama = nod as Node2D
+	return pertama
+
+func _pemain_mati() -> bool:
+	if _mod_server():
+		return false
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return false
+	var hc := pemain.get_node_or_null("HealthComponent")
+	if hc == null:
+		return false
+	if bool(hc.get("is_dead")):
+		return true
+	if "hp" in hc and int(hc.get("hp")) <= 0:
+		return true
+	return false
+
+func _mod_server() -> bool:
+	var nm = get_node_or_null("/root/NetworkManager")
+	return nm != null and bool(nm.get("mod_server"))
+
 func _pemain_dekat(g: Vector2i, pos_pemain: Vector2) -> bool:
 	return pos_pemain.x < INF \
 		and pos_pemain.distance_to(to_global(_tengah_sel(g))) <= JARAK_BINA
@@ -1627,19 +1675,18 @@ func _pemain_dekat(g: Vector2i, pos_pemain: Vector2) -> bool:
 func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 	if _rancang.is_empty():
 		return
-	# Bina satu demi satu: jika ada binaan bermula, hanya sambung bila pemain dekat.
-	var ada_bermula := not _bina_kemajuan.is_empty()
+	# Bina satu demi satu. Sasaran yang sudah bermula diutamakan, tetapi ia
+	# tidak boleh menyekat sasaran lain yang berada dalam jarak pemain:
+	# tanpa ini binaan setengah jalan yang ditinggalkan mengunci semua plan.
 	var sasaran: Vector2i = Vector2i.ZERO
 	var ada_sasaran := false
 	var jarak_terbaik := INF
 	var sudah_bermula := false
 
 	for g in _rancang.keys():
-		var bermula := _bina_kemajuan.has(g)
-		if ada_bermula and not bermula:
-			continue
 		if not _pemain_dekat(g, pos_pemain):
 			continue
+		var bermula := _bina_kemajuan.has(g)
 		if bermula:
 			sasaran = g
 			ada_sasaran = true
@@ -1698,7 +1745,6 @@ func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 func _kemas_kini_nyahbina(delta: float, pos_pemain: Vector2) -> void:
 	if _padam_tanda.is_empty():
 		return
-	var ada_bermula := not _padam_kemajuan.is_empty()
 	var sasaran: Vector2i = Vector2i.ZERO
 	var ada_sasaran := false
 	var jarak_terbaik := INF
@@ -1709,11 +1755,9 @@ func _kemas_kini_nyahbina(delta: float, pos_pemain: Vector2) -> void:
 			_padam_tanda.erase(g)
 			_padam_kemajuan.erase(g)
 			continue
-		var bermula := _padam_kemajuan.has(g)
-		if ada_bermula and not bermula:
-			continue
 		if not _pemain_dekat(g, pos_pemain):
 			continue
+		var bermula := _padam_kemajuan.has(g)
 		if bermula:
 			sasaran = g
 			ada_sasaran = true
@@ -1763,7 +1807,6 @@ func _kemas_kini_nyahbina(delta: float, pos_pemain: Vector2) -> void:
 func _kemas_kini_baiki(delta: float, pos_pemain: Vector2) -> void:
 	if _baiki_tanda.is_empty():
 		return
-	var ada_bermula := not _baiki_kemajuan.is_empty()
 	var sasaran: Vector2i = Vector2i.ZERO
 	var ada_sasaran := false
 	var jarak_terbaik := INF
@@ -1774,11 +1817,9 @@ func _kemas_kini_baiki(delta: float, pos_pemain: Vector2) -> void:
 			_baiki_tanda.erase(g)
 			_baiki_kemajuan.erase(g)
 			continue
-		var bermula := _baiki_kemajuan.has(g)
-		if ada_bermula and not bermula:
-			continue
 		if not _pemain_dekat(g, pos_pemain):
 			continue
+		var bermula := _baiki_kemajuan.has(g)
 		if bermula:
 			sasaran = g
 			ada_sasaran = true
@@ -1884,7 +1925,7 @@ func _kemas_kini_kemajuan_klien(delta: float) -> void:
 			_baiki_kemajuan[g] = terima
 
 func _physics_process(delta: float) -> void:
-	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	var pemain := _pemain_tempatan()
 	var pos_pemain := Vector2(INF, INF)
 	if pemain != null and is_instance_valid(pemain):
 		pos_pemain = pemain.global_position
