@@ -4174,7 +4174,8 @@ func _main_kesan_status_popup(data: Dictionary) -> void:
 	var teks := str(data.get("teks", ""))
 	if teks == "":
 		return
-	DropComponent.tunjuk_popup_terapung(null, teks, pemain.global_position, self)
+	DropComponent.tunjuk_popup_terapung(null, teks, pemain.global_position, self,
+		DropComponent.WARNA_POPUP_TOLAK)
 
 ## Kesan luka/perisai pemain daripada server (pemilik dan semua pemerhati).
 ## HP rasmi sudah dikemas kini melalui mesej vital; di sini hanya visual:

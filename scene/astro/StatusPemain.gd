@@ -682,7 +682,8 @@ func _papar_popup_status(teks: String) -> void:
 	var ibu := get_parent()
 	if ibu == null or not is_instance_valid(ibu) or not (ibu is Node2D):
 		return
-	DropComponent.tunjuk_popup_terapung(null, teks, (ibu as Node2D).global_position, self)
+	DropComponent.tunjuk_popup_terapung(null, teks, (ibu as Node2D).global_position, self,
+		DropComponent.WARNA_POPUP_TOLAK)
 
 ## Respawn: penuhkan semula Hunger dan Thirsty (100/100) serta kosongkan timer.
 func reset_penuh() -> void:

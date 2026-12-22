@@ -95,6 +95,9 @@ func _semak_popup_dinamik(popup: Control, teks: String, pemain: Node2D, awalan: 
 			break
 	_semak(label != null and label.get_theme_font_size("font_size") == 7,
 		"%s2: teks popup betul dan gaya fon sama (7px)" % awalan)
+	var warna_merah: Color = Color(1.0, 0.42, 0.36, 1.0)
+	_semak(label != null and label.get_theme_color("font_color").is_equal_approx(warna_merah),
+		"%s2b: teks popup warna merah (Overweight)" % awalan)
 	_semak(str(popup.get_parent().name) == "CanvasLayer",
 		"%s3: popup dalam CanvasLayer (kelas paparan sedia ada)" % awalan)
 	var vp: Viewport = pemain.get_viewport()
