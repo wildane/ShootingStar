@@ -38,7 +38,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 			var entri_st := {
 				"id": id,
 				"nama": str(e.get("nama", "Item")),
-				"ikon_path": str(e.get("ikon_path", "")),
+				"ikon_path": _laluan_ikon_item(e),
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": k,
 			}
@@ -435,7 +435,7 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			var entri_st_simpan := {
 				"id": id_item,
 				"nama": str(sumber.get("nama", "Item")),
-				"ikon_path": str(sumber.get("ikon_path", "")),
+				"ikon_path": _laluan_ikon_item(sumber),
 				"scene_path": str(sumber.get("scene_path", "")),
 				"kuantiti": pindah,
 			}
@@ -484,7 +484,7 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		_inventori_tambah(email, {
 			"id": id_item,
 			"nama": str(entri.get("nama", "Item")),
-			"ikon_path": str(entri.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(entri),
 			"scene_path": str(entri.get("scene_path", "")),
 			"masa_tamat": masa_ambil_st,
 		}, pindah2)

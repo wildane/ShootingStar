@@ -33,11 +33,7 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 			var banyak := int(e.get("kuantiti", 0))
 			if id_item == "" or id_item == "<null>" or banyak <= 0:
 				continue
-			var ikon_path := str(e.get("ikon_path", ""))
-			if ikon_path == "" and typeof(e.get("ikon", "")) == TYPE_STRING:
-				var ikon = e.get("ikon", "")
-				if str(ikon) != "<null>":
-					ikon_path = str(ikon)
+			var ikon_path := _laluan_ikon_item(e)
 			var entri_beg := {
 				"id": id_item,
 				"nama": str(e.get("nama", "Item")),
@@ -318,7 +314,7 @@ func _beg_ambil(id: int, data: Dictionary) -> void:
 		var salinan := {
 			"id": id_item,
 			"nama": str(e.get("nama", "Item")),
-			"ikon_path": str(e.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(e),
 			"scene_path": str(e.get("scene_path", "")),
 			"masa_tamat": StatusPemainRef.salin_tamat(e, jumlah),
 		}

@@ -551,10 +551,16 @@ func label_protokol_semasa() -> String:
 static func laluan_ikon_item(data_barang: Dictionary) -> String:
 	var ikon = data_barang.get("ikon", null)
 	if ikon is Texture2D:
-		return (ikon as Texture2D).resource_path
+		var rp: String = (ikon as Texture2D).resource_path
+		if rp.begins_with("res://"):
+			return rp
 	var p := str(data_barang.get("ikon_path", ""))
 	if p.begins_with("res://"):
 		return p
+	if typeof(ikon) == TYPE_STRING:
+		var s := str(ikon).strip_edges()
+		if s.begins_with("res://"):
+			return s
 	return ""
 
 ## Baca semula ikon daripada scene item bila ikon_path hilang/tak sah.

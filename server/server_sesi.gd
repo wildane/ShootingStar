@@ -964,7 +964,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		masa_pindah = StatusPemainRef.salin_tamat(entri, ambil)
 		salinan = {
 			"id": id_item, "nama": str(entri.get("nama", "Item")),
-			"ikon_path": str(entri.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(entri),
 			"scene_path": str(entri.get("scene_path", "")),
 		}
 		_kapal_simpan_tolak(k, id_item, ambil)
@@ -1002,7 +1002,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		masa_pindah = StatusPemainRef.salin_tamat(entri_b, ambil)
 		salinan = {
 			"id": id_item, "nama": str(entri_b.get("nama", "Item")),
-			"ikon_path": str(entri_b.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(entri_b),
 			"scene_path": str(entri_b.get("scene_path", "")),
 		}
 		if ambil >= ada_b:
@@ -1041,7 +1041,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		masa_pindah = StatusPemainRef.salin_tamat(entri2, ambil)
 		salinan = {
 			"id": id_item, "nama": str(entri2.get("nama", "Item")),
-			"ikon_path": str(entri2.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(entri2),
 			"scene_path": str(entri2.get("scene_path", "")),
 		}
 		if ambil >= ada_s:
@@ -1074,7 +1074,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		masa_pindah = StatusPemainRef.salin_tamat(sumber_p, ambil)
 		salinan = {
 			"id": id_item, "nama": str(sumber_p.get("nama", "Item")),
-			"ikon_path": str(sumber_p.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(sumber_p),
 			"scene_path": str(sumber_p.get("scene_path", "")),
 		}
 		if ambil >= ada_p:

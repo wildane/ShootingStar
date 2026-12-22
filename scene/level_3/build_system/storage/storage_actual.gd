@@ -1216,6 +1216,8 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 		if banyak <= 0:
 			continue
 		var ikon_path := str(entri.get("ikon_path", ""))
+		if ikon_path.is_empty():
+			ikon_path = NetworkManager.laluan_ikon_item(entri)
 		var scene_path := str(entri.get("scene_path", ""))
 		var e_baru := {
 			"id": str(entri.get("id", "")),

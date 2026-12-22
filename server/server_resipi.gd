@@ -12,7 +12,7 @@ const FABRICATOR_RESIPI: Array = [
 	{
 		"nama": "Light Drone",
 		"bahan": [
-			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 5, "ikon": "", "scene_path": ""},
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 5, "ikon": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"},
 		],
 		"keluaran": [
 			{"id": "drone_ringan", "nama": "Light Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneRinganItem.tscn"},
@@ -21,8 +21,8 @@ const FABRICATOR_RESIPI: Array = [
 	{
 		"nama": "Medium Drone",
 		"bahan": [
-			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 8, "ikon": "", "scene_path": ""},
-			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 3, "ikon": "", "scene_path": ""},
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 8, "ikon": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"},
+			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 3, "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
 		],
 		"keluaran": [
 			{"id": "drone_sederhana", "nama": "Medium Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneSederhanaItem.tscn"},
@@ -31,8 +31,8 @@ const FABRICATOR_RESIPI: Array = [
 	{
 		"nama": "Heavy Drone",
 		"bahan": [
-			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 12, "ikon": "", "scene_path": ""},
-			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 5, "ikon": "", "scene_path": ""},
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 12, "ikon": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"},
+			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 5, "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
 		],
 		"keluaran": [
 			{"id": "drone_berat", "nama": "Heavy Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn"},
@@ -41,8 +41,8 @@ const FABRICATOR_RESIPI: Array = [
 	{
 		"nama": "Magnetic Shield",
 		"bahan": [
-			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "", "scene_path": ""},
-			{"id": "item_0009", "nama": "Steel", "kuantiti": 2, "ikon": "", "scene_path": ""},
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "res://scene/Item/0007CosmicScale/Image_176.png", "scene_path": "res://scene/Item/0007CosmicScale/0007CosmicScale.tscn"},
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 2, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0014", "nama": "Magnetic Shield", "kuantiti": 1, "ikon": "res://scene/Item/0014MagneticShield/Image_shield.png", "scene_path": "res://scene/Item/0014MagneticShield/MagneticShield.tscn"},
@@ -54,8 +54,8 @@ const SMELTER_RESIPI: Array = [
 	{
 		"nama": "Steel",
 		"bahan": [
-			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 3, "ikon": "", "scene_path": ""},
-			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 3, "ikon": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"},
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 1, "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
@@ -64,7 +64,7 @@ const SMELTER_RESIPI: Array = [
 	{
 		"nama": "Water + Oxygen",
 		"bahan": [
-			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 2, "ikon": "", "scene_path": ""},
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 2, "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "res://scene/Item/0010BottleOfWater/Image_water_bottle.png", "scene_path": "res://scene/Item/0010BottleOfWater/BottleOfWater.tscn"},
@@ -74,8 +74,8 @@ const SMELTER_RESIPI: Array = [
 	{
 		"nama": "Magnetic Shield",
 		"bahan": [
-			{"id": "item_0009", "nama": "Steel", "kuantiti": 3, "ikon": "", "scene_path": ""},
-			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 3, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "res://scene/Item/0007CosmicScale/Image_176.png", "scene_path": "res://scene/Item/0007CosmicScale/0007CosmicScale.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0014", "nama": "Magnetic Shield", "kuantiti": 1, "ikon": "res://scene/Item/0014MagneticShield/Image_shield.png", "scene_path": "res://scene/Item/0014MagneticShield/MagneticShield.tscn"},
@@ -84,8 +84,8 @@ const SMELTER_RESIPI: Array = [
 	{
 		"nama": "HP Pill",
 		"bahan": [
-			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 2, "ikon": "", "scene_path": ""},
-			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 2, "ikon": "res://scene/Item/0011OxygenCan/Image_oxygen_can.png", "scene_path": "res://scene/Item/0011OxygenCan/OxygenCan.tscn"},
+			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": "res://scene/Item/0015StarlightHoney/Image_starlight_honey.png", "scene_path": "res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0013", "nama": "HP Pill", "kuantiti": 1, "ikon": "res://scene/Item/0013HPPill/Image_hp_pill.png", "scene_path": "res://scene/Item/0013HPPill/HPPill.tscn"},
@@ -98,8 +98,8 @@ const KITCHEN_RESIPI: Array = [
 	{
 		"nama": "Protein Drink",
 		"bahan": [
-			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "", "scene_path": ""},
-			{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "res://scene/Item/0010BottleOfWater/Image_water_bottle.png", "scene_path": "res://scene/Item/0010BottleOfWater/BottleOfWater.tscn"},
+			{"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 1, "ikon": "res://scene/Item/0005SpaceFishFillet/Image_596.png", "scene_path": "res://scene/Item/0005SpaceFishFillet/0005SpaceFishFillet.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0012", "nama": "Protein Drink", "kuantiti": 1, "ikon": "res://scene/Item/0012ProteinDrink/Image_protein_drink.png", "scene_path": "res://scene/Item/0012ProteinDrink/ProteinDrink.tscn"},
@@ -108,8 +108,8 @@ const KITCHEN_RESIPI: Array = [
 	{
 		"nama": "HP Pill",
 		"bahan": [
-			{"id": "item_0008", "nama": "Husk Slime", "kuantiti": 1, "ikon": "", "scene_path": ""},
-			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0008", "nama": "Husk Slime", "kuantiti": 1, "ikon": "res://scene/Item/0008HuskSlime/Image_husk_slime.png", "scene_path": "res://scene/Item/0008HuskSlime/HuskSlime.tscn"},
+			{"id": "item_0007", "nama": "Cosmic Scale", "kuantiti": 1, "ikon": "res://scene/Item/0007CosmicScale/Image_176.png", "scene_path": "res://scene/Item/0007CosmicScale/0007CosmicScale.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0013", "nama": "HP Pill", "kuantiti": 1, "ikon": "res://scene/Item/0013HPPill/Image_hp_pill.png", "scene_path": "res://scene/Item/0013HPPill/HPPill.tscn"},
@@ -118,8 +118,8 @@ const KITCHEN_RESIPI: Array = [
 	{
 		"nama": "Royal Jelly",
 		"bahan": [
-			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 3, "ikon": "", "scene_path": ""},
-			{"id": "item_0016", "nama": "Bee Pollen", "kuantiti": 2, "ikon": "", "scene_path": ""},
+			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 3, "ikon": "res://scene/Item/0015StarlightHoney/Image_starlight_honey.png", "scene_path": "res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn"},
+			{"id": "item_0016", "nama": "Bee Pollen", "kuantiti": 2, "ikon": "res://scene/Item/0016BeePollen/Image_bee_pollen.png", "scene_path": "res://scene/Item/0016BeePollen/0016BeePollen.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0018", "nama": "Royal Jelly", "kuantiti": 1, "ikon": "res://scene/Item/0018RoyalJelly/Image_royal_jelly.png", "scene_path": "res://scene/Item/0018RoyalJelly/0018RoyalJelly.tscn"},
@@ -128,8 +128,8 @@ const KITCHEN_RESIPI: Array = [
 	{
 		"nama": "Starlight Honey",
 		"bahan": [
-			{"id": "item_0016", "nama": "Bee Pollen", "kuantiti": 2, "ikon": "", "scene_path": ""},
-			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "", "scene_path": ""},
+			{"id": "item_0016", "nama": "Bee Pollen", "kuantiti": 2, "ikon": "res://scene/Item/0016BeePollen/Image_bee_pollen.png", "scene_path": "res://scene/Item/0016BeePollen/0016BeePollen.tscn"},
+			{"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 1, "ikon": "res://scene/Item/0010BottleOfWater/Image_water_bottle.png", "scene_path": "res://scene/Item/0010BottleOfWater/BottleOfWater.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0015", "nama": "Starlight Honey", "kuantiti": 1, "ikon": "res://scene/Item/0015StarlightHoney/Image_starlight_honey.png", "scene_path": "res://scene/Item/0015StarlightHoney/0015StarlightHoney.tscn"},

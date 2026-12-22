@@ -4636,7 +4636,8 @@ func _entri_inventori_server(item: Dictionary) -> Dictionary:
 	var bersih := {
 		"id": id_item,
 		"nama": str(item.get("nama", "Item")),
-		"ikon_path": str(item.get("ikon_path", "")),
+		"ikon": item.get("ikon", ""),
+		"ikon_path": NetworkManager.laluan_ikon_item(item),
 		"scene_path": str(item.get("scene_path", "")),
 		"kuantiti": max(1, int(item.get("kuantiti", 1))),
 	}

@@ -147,10 +147,13 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 			var banyak := int(e.get("kuantiti", 0))
 			if banyak <= 0:
 				continue
+			var ikon_simpan := _laluan_ikon_item(e)
+			if str(e.get("ikon_path", "")) == "" and ikon_simpan != "":
+				_kapal_kotor = true
 			var entri_simpan := {
 				"id": str(e.get("id", "")),
 				"nama": str(e.get("nama", "Item")),
-				"ikon_path": str(e.get("ikon_path", "")),
+				"ikon_path": ikon_simpan,
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": banyak,
 			}
@@ -264,7 +267,7 @@ func _muat_kapal() -> void:
 		_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, id + 1)
 		_kapal_nod_buat(id, Vector2(float(kapal["x"]), float(kapal["y"])))
 	_kapal_id_seterusnya = maxi(_kapal_id_seterusnya, int(data.get("id_seterusnya", 1)))
-	if ada_penunggang_basi or ada_scrap_terbuang or ada_upgrade_dibersihkan:
+	if ada_penunggang_basi or ada_scrap_terbuang or ada_upgrade_dibersihkan or _kapal_kotor:
 		_kapal_kotor = true
 		_simpan_kapal()
 	print("[Server] %d kapal dimuatkan" % _kapal.size())
@@ -410,7 +413,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 		entri = {
 			"id": id_item,
 			"nama": str(item.get("nama", "Item")),
-			"ikon_path": str(item.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(item),
 			"scene_path": str(item.get("scene_path", "")),
 			"kuantiti": 0,
 		}
@@ -575,7 +578,7 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 		var salinan := {
 			"id": id_item,
 			"nama": str(entri.get("nama", "Item")),
-			"ikon_path": str(entri.get("ikon_path", "")),
+			"ikon_path": _laluan_ikon_item(entri),
 			"scene_path": str(entri.get("scene_path", "")),
 			"masa_tamat": StatusPemainRef.salin_tamat(entri, jumlah),
 		}
@@ -1367,13 +1370,13 @@ func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
 			_inventori_tambah(email, {
 				"id": str(item.get("id", "")),
 				"nama": str(item.get("nama", "Item")),
-				"ikon_path": str(item.get("ikon_path", "")),
+				"ikon_path": _laluan_ikon_item(item),
 				"scene_path": str(item.get("scene_path", "")),
 			}, banyak)
 			pulangan.append({
 				"id": str(item.get("id", "")),
 				"nama": str(item.get("nama", "Item")),
-				"ikon_path": str(item.get("ikon_path", "")),
+				"ikon_path": _laluan_ikon_item(item),
 				"scene_path": str(item.get("scene_path", "")),
 				"jumlah": banyak,
 			})

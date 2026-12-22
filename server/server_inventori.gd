@@ -4,6 +4,67 @@ const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 ## Throttle tick spoil MP sama seperti InventoryManager SP (0.25 s).
 var _masa_tick_tamat_makanan := 0
 
+## Ikon rasmi item ikut id (fallback untuk data lama tanpa ikon_path/ikon dan
+## sumber yang masih guna medan "ikon"). Nilai sama seperti scene Item SP.
+const IKON_ITEM_MENGIKUT_ID := {
+	"item_0001": "res://scene/Item/0001BasicIronOre/Image_959.png",
+	"item_0002": "res://scene/Item/0002MeteoriteIce/Image_393.png",
+	"item_0003": "res://scene/Item/0003RawSilica/Image_495.png",
+	"item_0004": "res://scene/Item/0004Geode/Image_129.png",
+	"item_0005": "res://scene/Item/0005SpaceFishFillet/Image_596.png",
+	"item_0006": "res://scene/Item/0006BioluminescentOil/Image_32.png",
+	"item_0007": "res://scene/Item/0007CosmicScale/Image_176.png",
+	"item_0008": "res://scene/Item/0008HuskSlime/Image_husk_slime.png",
+	"item_0009": "res://scene/Item/0009Steel/Image_steel.png",
+	"item_0010": "res://scene/Item/0010BottleOfWater/Image_water_bottle.png",
+	"item_0011": "res://scene/Item/0011OxygenCan/Image_oxygen_can.png",
+	"item_0012": "res://scene/Item/0012ProteinDrink/Image_protein_drink.png",
+	"item_0013": "res://scene/Item/0013HPPill/Image_hp_pill.png",
+	"item_0014": "res://scene/Item/0014MagneticShield/Image_shield.png",
+	"item_0015": "res://scene/Item/0015StarlightHoney/Image_starlight_honey.png",
+	"item_0016": "res://scene/Item/0016BeePollen/Image_bee_pollen.png",
+	"item_0017": "res://scene/Item/0017Beeswax/Image_beeswax.png",
+	"item_0018": "res://scene/Item/0018RoyalJelly/Image_royal_jelly.png",
+	"item_0019": "res://scene/Item/0019AmberBeeHead/Image_amber_bee_head.png",
+	"item_0020": "res://scene/Item/0020AmberBeeBody/Image_amber_bee_body.png",
+	"item_0021": "res://scene/Item/0021AmberBeeLeg/Image_amber_bee_leg.png",
+	"item_0022": "res://scene/Item/0022AmberBeeWing/Image_amber_bee_wing.png",
+	"item_0023": "res://scene/Item/0023NilaBeeHead/Image_nila_bee_head.png",
+	"item_0024": "res://scene/Item/0024NilaBeeBody/Image_nila_bee_body.png",
+	"item_0025": "res://scene/Item/0025NilaBeeLeg/Image_nila_bee_leg.png",
+	"item_0026": "res://scene/Item/0026NilaBeeWing/Image_nila_bee_wing.png",
+	"item_0027": "res://scene/Item/0027MagmaBeeHead/Image_magma_bee_head.png",
+	"item_0028": "res://scene/Item/0028MagmaBeeBody/Image_magma_bee_body.png",
+	"item_0029": "res://scene/Item/0029MagmaBeeLeg/Image_magma_bee_leg.png",
+	"item_0030": "res://scene/Item/0030MagmaBeeWing/Image_magma_bee_wing.png",
+	"item_0031": "res://assets/koloni_ant/drop_kitin.png",
+	"item_0032": "res://assets/koloni_ant/drop_rahang.png",
+	"item_0033": "res://assets/koloni_ant/drop_asid.png",
+	"item_0034": "res://scene/Item/0034IkanMasak/Image_ikan_masak.png",
+	"item_0035": "res://scene/Item/0035FishSoup/Image_fish_soup.png",
+	"item_0036": "res://scene/Item/0036SpoiledFood/Image_spoiled_food.png",
+}
+
+## Laluan ikon untuk entri inventori/kapal/storage/beg. Utamakan ikon_path,
+## kemudian medan "ikon" (sumber resipi/smelter), kemudian jadual ikut id.
+func _laluan_ikon_item(item: Dictionary) -> String:
+	var ikon_path := str(item.get("ikon_path", "")).strip_edges()
+	if ikon_path != "" and ikon_path != "<null>":
+		return ikon_path
+	var ikon = item.get("ikon", "")
+	if ikon is Texture2D:
+		var rp: String = (ikon as Texture2D).resource_path
+		if rp != "":
+			return rp
+	if typeof(ikon) == TYPE_STRING:
+		var teks := str(ikon).strip_edges()
+		if teks != "" and teks != "<null>":
+			return teks
+	var id_item := str(item.get("id", ""))
+	if IKON_ITEM_MENGIKUT_ID.has(id_item):
+		return str(IKON_ITEM_MENGIKUT_ID[id_item])
+	return ""
+
 ## Modul inventori server: simpan/muat ikut email, tambah, buang dan pindah item.
 ## Nilai rasmi milik server; klien hanya hantar tindakan.
 
@@ -27,14 +88,15 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	var id_item := str(item.get("id", ""))
 	if id_item == "" or id_item == "<null>":
 		return
+	var ikon_item := _laluan_ikon_item(item)
 	for e in senarai:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
 			e["kuantiti"] = int(e.get("kuantiti", 1)) + jumlah
 			StatusPemainRef.tambah_tamat(e, jumlah, item.get("masa_tamat", []))
 			if str(item.get("nama", "")) != "" and str(item.get("nama", "")) != id_item:
 				e["nama"] = str(item.get("nama", ""))
-			if str(item.get("ikon_path", "")) != "" and str(e.get("ikon_path", "")) == "":
-				e["ikon_path"] = str(item.get("ikon_path", ""))
+			if ikon_item != "" and str(e.get("ikon_path", "")) == "":
+				e["ikon_path"] = ikon_item
 			if str(item.get("scene_path", "")) != "" and str(e.get("scene_path", "")) == "":
 				e["scene_path"] = str(item.get("scene_path", ""))
 			_inventori_klien[email] = senarai
@@ -44,7 +106,7 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	var entri_baru := {
 		"id": id_item,
 		"nama": str(item.get("nama", "Item")),
-		"ikon_path": str(item.get("ikon_path", "")),
+		"ikon_path": ikon_item,
 		"scene_path": str(item.get("scene_path", "")),
 		"kuantiti": jumlah,
 	}
@@ -192,6 +254,7 @@ func _muat_inventori() -> void:
 	f.close()
 	if typeof(data) != TYPE_DICTIONARY:
 		return
+	var ada_ikon_dibaiki := false
 	for kunci in data.keys():
 		var email := str(kunci)
 		var v = data[kunci]
@@ -205,10 +268,13 @@ func _muat_inventori() -> void:
 			var kuantiti := int(e.get("kuantiti", 0))
 			if id_item == "" or id_item == "<null>" or kuantiti <= 0:
 				continue
+			var ikon_path := _laluan_ikon_item(e)
+			if str(e.get("ikon_path", "")) == "" and ikon_path != "":
+				ada_ikon_dibaiki = true
 			var entri_muat := {
 				"id": id_item,
 				"nama": str(e.get("nama", "Item")),
-				"ikon_path": str(e.get("ikon_path", "")),
+				"ikon_path": ikon_path,
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": kuantiti,
 			}
@@ -216,4 +282,7 @@ func _muat_inventori() -> void:
 				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, e.get("masa_tamat", []))
 			senarai.append(entri_muat)
 		_inventori_klien[email] = senarai
+	if ada_ikon_dibaiki:
+		_inventori_kotor = true
+		_simpan_inventori()
 	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())
