@@ -196,6 +196,8 @@ func _ready() -> void:
 	if _multiplayer:
 		if not NetworkManager.init_received.is_connected(_on_init_radar):
 			NetworkManager.init_received.connect(_on_init_radar)
+		if not NetworkManager.radar_update.is_connected(_on_radar_update):
+			NetworkManager.radar_update.connect(_on_radar_update)
 		_terapkan_data_radar(NetworkManager.radar_tersimpan, true)
 	else:
 		_muat_radar_lokal()
@@ -1168,6 +1170,13 @@ func _on_init_radar(_data) -> void:
 		return
 	# Init/reconnect server: gabung sel server dengan memori semasa supaya
 	# tiada rekod hilang dan rekod pemain lain tidak bercampur.
+	_terapkan_data_radar(NetworkManager.radar_tersimpan, false)
+
+
+## Semua kepingan radar sudah tiba: gabung ke peta semasa.
+func _on_radar_update(_sel) -> void:
+	if not _multiplayer:
+		return
 	_terapkan_data_radar(NetworkManager.radar_tersimpan, false)
 
 

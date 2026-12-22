@@ -184,6 +184,7 @@ func _putus_dengan_grace(id: int, sebab: String, tutup_soket: bool = true) -> vo
 	klien["menunggu_pong"] = false
 	_snap_pending.erase(id)
 	_snap_masa_akhir.erase(id)
+	_radar_hantar.erase(id)
 
 ## Tutup soket satu klien (WS atau ENet) dengan kod/sebab yang sesuai.
 func _tutup_soket_klien(id: int, kod: int, sebab: String) -> void:
@@ -235,6 +236,8 @@ func _process(delta: float) -> void:
 		if strim == null:
 			continue
 		var ws := WebSocketPeer.new()
+		ws.inbound_buffer_size = WS_BUFFER_BAIT
+		ws.outbound_buffer_size = WS_BUFFER_BAIT
 		if ws.accept_stream(strim) != OK:
 			continue
 		_cipta_klien("ws", ws, 0)
@@ -316,13 +319,14 @@ func _process(delta: float) -> void:
 				init["inventori"] = _konteks_inventori_email(email)
 				# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
 				init["vital"] = _vital_untuk(email)
-				var radar_sel: Array = _radar_klien.get(_kunci_radar(email), [])
-				init["radar_dilalui"] = radar_sel.duplicate(true)
+				# Radar dihantar berasingan dan berkeping selepas init supaya init
+				# kekal kecil (akaun dengan peta besar tidak tersangkut).
 				var vv: Dictionary = _vital_email(email)
 				_klien[id]["vital_masa"] = Time.get_ticks_msec()
 				_klien[id]["vital_tenaga"] = float(vv["tenaga"])
 				_klien[id]["vital_hp"] = int(vv["hp"])
 				_hantar(id, init)
+				_mula_hantar_radar(id, email)
 				_hantar_snapshot_kepada(id, _data_dunia(), true)
 				_hantar_world()
 				_hantar_kapal_kepada(id, true)
@@ -498,6 +502,8 @@ func _process(delta: float) -> void:
 
 	# Bug 002-2: hantar snapshot pending terbaru ikut kadar terkawal.
 	_sedut_snapshot()
+	# Hantar keping radar yang masih tertunggak (berperingkat).
+	_sedut_radar()
 
 func _mesej_masuk(id: int, teks: String) -> void:
 	var data = JSON.parse_string(teks)
@@ -906,6 +912,7 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 	_klien.erase(id)
 	_snap_pending.erase(id)
 	_snap_masa_akhir.erase(id)
+	_radar_hantar.erase(id)
 	_hantar_world()
 	if _kotor:
 		_simpan_lokasi()

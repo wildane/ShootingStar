@@ -42,6 +42,14 @@ const NAMA_SERVER_LALAI := "Shooting Star"
 const FAIL_KONFIG_SERVER := "res://server/server.cfg"
 const SELANG_SIMPAN_RADAR := 10.0
 const RADAR_SEL_MAKS := 50000
+## Sel per keping mesej radar_chunk (kecil daripada had buffer WS 65535).
+const RADAR_KEPING_SEL := 512
+## Had keping radar dihantar setiap bingkai setiap klien.
+const RADAR_KEPING_SEDUTAN_MAKS := 4
+## Jangan tambah keping radar bila buffer WS sudah melebihi ambang ini (bait).
+const RADAR_TIMBUNAN_WS_MAKS := 32768
+## Had outbound/inbound buffer WebSocket (bait) sebagai jaring keselamatan.
+const WS_BUFFER_BAIT := 4 * 1024 * 1024
 const HP_MAKS_LALAI := 10
 const TENAGA_MAKS_LALAI := 100.0
 const KOS_GERAK_SESAAT := 0.5
@@ -102,6 +110,9 @@ var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
 var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...] (nama server semasa)
 var _radar_kotor := false
+## Kepingan radar yang menunggu dihantar: id -> {seq, bahagian, indeks, jumlah}.
+var _radar_hantar: Dictionary = {}
+var _radar_seq := 0
 ## Nama server semasa (dihantar ke klien dan jadi kunci map radar).
 var _nama_server := NAMA_SERVER_LALAI
 var _masa_simpan_radar := 0.0
@@ -173,7 +184,9 @@ func _hantar(id: int, data: Dictionary) -> void:
 		return
 	var ws = klien.get("ws", null)
 	if ws != null and ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
-		ws.send_text(teks)
+		var kod: int = ws.send_text(teks)
+		if kod != OK:
+			print("[Server] Gagal hantar WS id=%d bait=%d kod=%d" % [id, teks.to_utf8_buffer().size(), kod])
 
 ## Beri nombor urutan pada satu snapshot state (salinan cetek + seq).
 func _snap_berikut(data: Dictionary) -> Dictionary:
@@ -262,7 +275,9 @@ func _hantar_snapshot_mentah(id: int, teks: String, bait: PackedByteArray) -> vo
 			var timbunan := int(ws.call("get_current_outbound_buffered_amount"))
 			if timbunan > SNAPSHOT_TIMBUNAN_WS_MAKS:
 				return
-		ws.send_text(teks)
+		var kod_m: int = ws.send_text(teks)
+		if kod_m != OK:
+			print("[Server] Gagal hantar snapshot WS id=%d bait=%d kod=%d" % [id, teks.to_utf8_buffer().size(), kod_m])
 
 ## Posisi klien untuk culling snapshot.
 func _pos_klien(id: int) -> Vector2:
@@ -382,6 +397,52 @@ func _sedut_snapshot() -> void:
 			p.erase(jenis)
 		# p mungkin masih ada kepingan baki; kekal untuk sedutan seterusnya.
 
+## Mula hantar radar pemain berkeping selepas init. Setiap mesej kecil supaya
+## tidak melebihi had buffer WebSocket; klien cantum bila semua keping tiba.
+func _mula_hantar_radar(id: int, email: String) -> void:
+	if not _klien.has(id):
+		return
+	var sel: Array = _radar_klien.get(_kunci_radar(email), [])
+	var bahagian: Array = []
+	if sel.is_empty():
+		bahagian.append([])
+	else:
+		var i := 0
+		while i < sel.size():
+			var hujung := mini(i + RADAR_KEPING_SEL * 2, sel.size())
+			bahagian.append(sel.slice(i, hujung))
+			i = hujung
+	_radar_seq += 1
+	_radar_hantar[id] = {"seq": _radar_seq, "bahagian": bahagian, "indeks": 0, "jumlah": bahagian.size()}
+
+## Hantar kepingan radar secara berperingkat (had per bingkai + semak buffer WS).
+func _sedut_radar() -> void:
+	if _radar_hantar.is_empty():
+		return
+	for id in _radar_hantar.keys().duplicate():
+		var h: Dictionary = _radar_hantar[id]
+		if not _klien.has(id) or bool(_klien[id].get("putus", false)) or not bool(_klien[id].get("siap", false)):
+			_radar_hantar.erase(id)
+			continue
+		var klien: Dictionary = _klien[id]
+		if str(klien.get("jenis_sambungan", "ws")) == "ws":
+			var ws = klien.get("ws", null)
+			if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+				continue
+			if ws.has_method("get_current_outbound_buffered_amount"):
+				if int(ws.call("get_current_outbound_buffered_amount")) > RADAR_TIMBUNAN_WS_MAKS:
+					continue
+		var bahagian: Array = h["bahagian"]
+		var dihantar := 0
+		while int(h["indeks"]) < bahagian.size() and dihantar < RADAR_KEPING_SEDUTAN_MAKS:
+			var idx := int(h["indeks"])
+			_hantar(int(id), {"type": "radar_chunk", "seq": int(h["seq"]), "i": idx,
+				"n": int(h["jumlah"]), "d": bahagian[idx]})
+			h["indeks"] = idx + 1
+			dihantar += 1
+		if int(h["indeks"]) >= bahagian.size():
+			_radar_hantar.erase(id)
+
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:
 	_lokasi_klien.clear()
@@ -438,12 +499,15 @@ func _simpan_lokasi() -> void:
 	f.close()
 
 ## Normalisasi senarai sel radar daripada fail/klien. Data rosak -> kosong.
+## Buang pendua dan hadkan
+## kepada RADAR_SEL_MAKS sel supaya saiz tidak membesar tanpa had.
 func _normalis_radar(nilai) -> Array:
 	var hasil: Array = []
 	if typeof(nilai) != TYPE_ARRAY:
 		return hasil
-	if nilai.size() % 2 != 0 or nilai.size() > RADAR_SEL_MAKS * 2:
+	if nilai.size() % 2 != 0:
 		return hasil
+	var unik := {}
 	for i in range(0, nilai.size(), 2):
 		var x = nilai[i]
 		var y = nilai[i + 1]
@@ -454,8 +518,14 @@ func _normalis_radar(nilai) -> Array:
 		var fy := float(y)
 		if not is_finite(fx) or not is_finite(fy) or absf(fx) > 100000.0 or absf(fy) > 100000.0:
 			return []
-		hasil.append(int(fx))
-		hasil.append(int(fy))
+		var sel := Vector2i(int(fx), int(fy))
+		if unik.has(sel):
+			continue
+		if unik.size() >= RADAR_SEL_MAKS:
+			continue
+		unik[sel] = true
+		hasil.append(sel.x)
+		hasil.append(sel.y)
 	return hasil
 
 

@@ -24,6 +24,7 @@ signal grid_update(data)
 signal power_update(data)
 signal ralat_server(mesej)
 signal drone_state_update(data)
+signal radar_update(sel)
 
 ## Jenis mesej snapshot state dunia. Klien simpan yang terakhir dipakai dan
 ## buang snapshot lebih lama (latest-wins ikut seq).
@@ -32,6 +33,11 @@ var _snapshot_terakhir_seq: Dictionary = {}
 var _snapshot_terkini: Dictionary = {}
 ## Buffer untuk cantum semula snapshot yang dihantar berkeping.
 var _snap_chunk_buf: Dictionary = {}
+## Buffer kepingan radar berasingan (mesej radar_chunk).
+var _radar_chunk_buf: Dictionary = {}
+## Had selamat buffer WebSocket (bait). Data radar dihantar berkeping, tetapi
+## buffer besar mengelak mesej besar gagal senyap (ERR_OUT_OF_MEMORY).
+const WS_BUFFER_BAIT := 4 * 1024 * 1024
 ## Kiraan untuk ujian/diagnostik: snapshot dibuang (lama) dan diterapkan.
 var snapshot_dibuang := 0
 var snapshot_diterapkan := 0
@@ -278,6 +284,8 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 		socket = enet
 	else:
 		var ws := WebSocketPeer.new()
+		ws.inbound_buffer_size = WS_BUFFER_BAIT
+		ws.outbound_buffer_size = WS_BUFFER_BAIT
 		ralat = ws.connect_to_url(url)
 		if ralat != OK:
 			socket = null
@@ -300,6 +308,7 @@ func _reset_penanda_sesi() -> void:
 	snapshot_binaan_tersimpan = {}
 	_snapshot_terakhir_seq = {}
 	_snapshot_terkini = {}
+	_radar_chunk_buf.clear()
 	snapshot_dibuang = 0
 	snapshot_diterapkan = 0
 
@@ -506,6 +515,48 @@ func _terima_snap_chunk(data: Dictionary) -> void:
 		_snapshot_terakhir_seq[jenis] = seq
 	_snapshot_terkini[jenis] = parsed
 	_snap_chunk_buf.erase(key)
+
+## Cantum kepingan radar berasingan. Bila semua keping tiba, isi radar_tersimpan
+## dan maklumkan MapOverlay melalui signal radar_update.
+func _terima_radar_chunk(data: Dictionary) -> void:
+	var seq := int(data.get("seq", -1))
+	var idx := int(data.get("i", -1))
+	var total := int(data.get("n", 0))
+	var bahagian = data.get("d", null)
+	if seq < 0 or total <= 0 or total > 100000 or idx < 0 or idx >= total or typeof(bahagian) != TYPE_ARRAY:
+		return
+	var key := str(seq)
+	# Buang buffer urutan lama supaya tidak menimbun.
+	for k in _radar_chunk_buf.keys():
+		if str(k) != key:
+			_radar_chunk_buf.erase(k)
+	if not _radar_chunk_buf.has(key):
+		var parts: Array = []
+		for _i in range(total):
+			parts.append(null)
+		_radar_chunk_buf[key] = {"total": total, "parts": parts, "diterima": 0}
+	var buf: Dictionary = _radar_chunk_buf[key]
+	if int(buf["total"]) != total:
+		_radar_chunk_buf.erase(key)
+		return
+	var parts2: Array = buf["parts"]
+	if parts2[idx] == null:
+		parts2[idx] = bahagian
+		buf["diterima"] = int(buf["diterima"]) + 1
+	if int(buf["diterima"]) < total:
+		return
+	var hasil: Array = []
+	for p in parts2:
+		if typeof(p) != TYPE_ARRAY:
+			_radar_chunk_buf.erase(key)
+			return
+		hasil.append_array(p)
+	_radar_chunk_buf.erase(key)
+	# Data rosak (bilangan ganjil atau terlalu besar) diabaikan.
+	if hasil.size() % 2 != 0 or hasil.size() > 100000:
+		return
+	radar_tersimpan = hasil
+	radar_update.emit(hasil)
 
 ## Terapkan snapshot terkini yang dikumpul dalam bingkai ini (satu per jenis).
 func _sedut_snapshot_klien() -> void:
@@ -727,6 +778,9 @@ func _process(_delta):
 			if str(data.get("type", "")) == "snap_chunk":
 				_terima_snap_chunk(data)
 				continue
+			if str(data.get("type", "")) == "radar_chunk":
+				_terima_radar_chunk(data)
+				continue
 			if _masuk_snapshot(data):
 				continue
 			if str(data.get("type", "")) == "init":
@@ -743,6 +797,8 @@ func _process(_delta):
 				if data.has("vital") and typeof(data["vital"]) == TYPE_DICTIONARY:
 					vital_tersimpan = data["vital"]
 				radar_tersimpan = []
+				_radar_chunk_buf.clear()
+				# Keserasian server lama: init masih boleh bawa radar_dilalui.
 				if data.has("radar_dilalui") and typeof(data["radar_dilalui"]) == TYPE_ARRAY:
 					radar_tersimpan = data["radar_dilalui"]
 				grid_tersimpan = {}
