@@ -482,6 +482,7 @@ func load_game(scene_aktif: Node = null):
 	
 	# 1. Muat Semula Data Inventori
 	var inv_manager = get_node_or_null("/root/InventoryManager")
+	var timer_inv_dibersihkan := false
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
 		for item in inventori_bersih:
@@ -498,9 +499,22 @@ func load_game(scene_aktif: Node = null):
 			var entri_muat := {"id": id_d, "nama": nama_d, "ikon": ikon_d, "scene_path": path, "kuantiti": item.get("kuantiti", 1)}
 			var SPR_muat = load("res://scene/astro/StatusPemain.gd")
 			if SPR_muat != null and SPR_muat.adalah_makanan_bertimer(str(id_d)):
-				SPR_muat.tambah_tamat(entri_muat, int(entri_muat["kuantiti"]), item.get("masa_tamat", []))
+				var cek_timer: Dictionary = entri_muat.duplicate()
+				cek_timer["kuantiti"] = int(entri_muat["kuantiti"])
+				var mentah_tamat = item.get("masa_tamat", [])
+				if typeof(mentah_tamat) == TYPE_ARRAY:
+					mentah_tamat = (mentah_tamat as Array).duplicate()
+				cek_timer["masa_tamat"] = mentah_tamat
+				if SPR_muat.bersihkan_tamat_berlebih(cek_timer):
+					timer_inv_dibersihkan = true
+					if typeof(item) == TYPE_DICTIONARY:
+						item["masa_tamat"] = (cek_timer.get("masa_tamat", []) as Array).duplicate()
+				SPR_muat.tambah_tamat(entri_muat, int(entri_muat["kuantiti"]), cek_timer.get("masa_tamat", []))
 			inv_manager.senarai_barang.append(entri_muat)
 		inv_manager.inventory_dikemaskini.emit()
+		if timer_inv_dibersihkan:
+			_tulis_fail_slot(slot_aktif, saved_data)
+			print("[Save] Cap timer makanan berlebih dibersihkan dan disimpan.")
 
 	# 2. Muat Semula Objek Dunia Terus dari Senarai Rata
 	var y_sort_node = scene_utama.get_node_or_null("Y_Sort_Container") if scene_utama else null
