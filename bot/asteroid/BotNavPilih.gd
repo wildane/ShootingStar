@@ -1,0 +1,59 @@
+extends RefCounted
+
+## Pemilih nav: guna GridNavigasi asteroid bila ada, jika tidak guna nav asal.
+## Modul ini supaya bot_main boleh pilih nav tanpa ubah modul lombong.
+
+var _asal
+var _asteroid
+var bot: Node
+var _debug_grid := false
+
+func _init(b: Node, asal, asteroid) -> void:
+	bot = b
+	_asal = asal
+	_asteroid = asteroid
+
+func _set_debug(v: bool) -> void:
+	_debug_grid = v
+	if _asal != null:
+		_asal._debug_grid = v
+	if _asteroid != null:
+		_asteroid._debug_grid = v
+
+func _nav():
+	if _asteroid != null and _asteroid.ada_grid():
+		return _asteroid
+	return _asal
+
+func grid_ready() -> void:
+	if _asal != null and _asal.has_method("grid_ready"):
+		_asal.grid_ready()
+	if _asteroid != null and _asteroid.has_method("grid_ready"):
+		_asteroid.grid_ready()
+
+func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
+	return await _nav().jalan_grid(sasaran, julat, maks_saat, label, berhenti_gate)
+
+func jalan_ke(sasaran: Vector2, julat: float = 3.0, maks_saat: float = 12.0, label: String = "") -> bool:
+	return await _nav().jalan_ke(sasaran, julat, maks_saat, label)
+
+func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:
+	return await _nav().jalan_ke_simple(sasaran, julat, maks_saat, berhenti_gate)
+
+func gerak_arah(arah: Vector2, saat: float) -> float:
+	return await _nav().gerak_arah(arah, saat)
+
+func boleh_capai(sasaran: Vector2) -> bool:
+	return _nav().boleh_capai(sasaran)
+
+func halangan_di(pos: Vector2) -> bool:
+	return _nav().halangan_di(pos)
+
+func di_base() -> bool:
+	return _nav().di_base()
+
+func dalam_kotak_base(c: Vector2) -> bool:
+	return _nav().dalam_kotak_base(c)
+
+func dalam_lubang_gate_maya(c: Vector2) -> bool:
+	return _nav().dalam_lubang_gate_maya(c)

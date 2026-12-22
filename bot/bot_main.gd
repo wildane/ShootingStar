@@ -17,6 +17,9 @@ const BotCraftScript := preload("res://bot/smelter/BotCraft.gd")
 const BotInputPulihScript := preload("res://bot/pulih/BotInputPulih.gd")
 const BotNavPulihScript := preload("res://bot/pulih/BotNavPulih.gd")
 const BotPulihScript := preload("res://bot/pulih/BotPulih.gd")
+const BotInputAsteroidScript := preload("res://bot/asteroid/BotInputAsteroid.gd")
+const BotNavAsteroidScript := preload("res://bot/asteroid/BotNavAsteroid.gd")
+const BotNavPilihScript := preload("res://bot/asteroid/BotNavPilih.gd")
 const BotInputStorageScript := preload("res://bot/storage/BotInputStorage.gd")
 const BotNavStorageScript := preload("res://bot/storage/BotNavStorage.gd")
 const BotGateStorageScript := preload("res://bot/storage/BotGateStorage.gd")
@@ -100,6 +103,8 @@ var bot_craft
 var bot_input_pulih
 var bot_nav_pulih
 var bot_pulih
+var bot_input_asteroid
+var bot_nav_asteroid
 var bot_input_storage
 var bot_nav_storage
 var bot_gate_storage
@@ -138,6 +143,11 @@ func _ready() -> void:
 	bot_input_pulih = BotInputPulihScript.new(self)
 	bot_nav_pulih = BotNavPulihScript.new(self)
 	bot_pulih = BotPulihScript.new(self)
+	bot_input_asteroid = BotInputAsteroidScript.new(self)
+	bot_nav_asteroid = BotNavAsteroidScript.new(self)
+	# Guna pemilih nav: asteroid bila grid ada, jika tidak kekalkan lombong.
+	var _nav_lombong_asal = bot_nav_lombong
+	bot_nav_lombong = BotNavPilihScript.new(self, _nav_lombong_asal, bot_nav_asteroid)
 	bot_input_storage = BotInputStorageScript.new(self)
 	bot_nav_storage = BotNavStorageScript.new(self)
 	bot_gate_storage = BotGateStorageScript.new(self)
@@ -146,7 +156,8 @@ func _ready() -> void:
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
 		elif arg == "--debug-grid":
-			bot_nav_lombong._debug_grid = true
+			bot_nav_asteroid._debug_grid = true
+			bot_nav_lombong._set_debug(true)
 	_jalan()
 
 func _log(teks: String) -> void:
@@ -225,6 +236,7 @@ func _jalan() -> void:
 	await _sedia_pemain()
 	bot_nav_lombong.grid_ready()
 	bot_nav_storage.grid_ready()
+	bot_nav_asteroid.grid_ready()
 	await _kitaran()
 
 func _kitaran() -> void:
@@ -251,6 +263,8 @@ func _hentikan_semua_wasd() -> void:
 		bot_input_smelter.lepas_semua_wasd()
 	if bot_input_pulih != null:
 		bot_input_pulih.lepas_semua_wasd()
+	if bot_input_asteroid != null:
+		bot_input_asteroid.lepas_semua_wasd()
 	if bot_input_storage != null:
 		bot_input_storage.lepas_semua_wasd()
 
