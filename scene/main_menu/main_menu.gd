@@ -268,6 +268,9 @@ func _tutup_dialog() -> void:
 # ==========================================
 func _on_teruskan() -> void:
 	NetworkManager.putuskan()
+	# Buang sisa sesi MP supaya Continue hanya baca fail slot SP.
+	if SaveManager.sesi_mp:
+		SaveManager.bersihkan_sesi_mp()
 	var id := SaveManager.slot_terbaru()
 	if id == "":
 		_mesej("No saves yet")
@@ -278,6 +281,8 @@ func _on_teruskan() -> void:
 
 func _on_permainan_baru() -> void:
 	NetworkManager.putuskan()
+	if SaveManager.sesi_mp:
+		SaveManager.bersihkan_sesi_mp()
 	SaveManager.mula_permainan_baru()
 	print("[Menu] Permainan baru dimulakan")
 	_ke_level()
@@ -379,6 +384,7 @@ func _on_network_init(_data) -> void:
 	if not _menyambung_multiplayer:
 		return
 	NetworkManager.aktif = true
+	SaveManager.mula_sesi_mp()
 	seed(NetworkManager.seed_dunia)
 	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat, " (", NetworkManager.pengangkutan, ") benih=", NetworkManager.seed_dunia)
 	_set_status("Connected")

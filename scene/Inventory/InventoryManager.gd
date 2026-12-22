@@ -41,6 +41,9 @@ func _simpan_selepas_bersih_tamat() -> void:
 	var sm := get_node_or_null("/root/SaveManager")
 	if sm == null:
 		return
+	# Data sesi MP tidak boleh masuk ke slot single player.
+	if bool(sm.get("sesi_mp")):
+		return
 	var slot := str(sm.get("slot_aktif"))
 	if slot == "" or not sm.has_method("simpan_ke_slot"):
 		return

@@ -334,6 +334,8 @@ func _kosongkan_state_sesi() -> void:
 	_reset_penanda_sesi()
 
 func putuskan() -> void:
+	var sm: Node = get_node_or_null("/root/SaveManager")
+	var perlu_bersih_mp: bool = aktif or (sm != null and bool(sm.get("sesi_mp")))
 	sebab_terputus = ""
 	if socket != null:
 		var s = socket
@@ -351,6 +353,10 @@ func putuskan() -> void:
 	_paket_selepas_resume = false
 	pengangkutan = "ws"
 	_kosongkan_state_sesi()
+	# Keluar MP: buang state sesi MP daripada autoload SP (inventori, slot,
+	# data_player). Fail save single player tidak disentuh.
+	if perlu_bersih_mp and sm != null and sm.has_method("bersihkan_sesi_mp"):
+		sm.call("bersihkan_sesi_mp")
 
 ## App kembali dari latar belakang: jika soket sudah tertutup, putus sekarang;
 ## jika masih terbuka, tunggu paket pertama dalam MASA_TUNGGU_RESUME supaya

@@ -24,6 +24,10 @@ const VERSI_SIMPANAN: int = 1
 # Slot yang sedang dimainkan ("" = permainan baharu, belum ada slot).
 var slot_aktif: String = ""
 
+# True selepas sesi multiplayer bermula, sehingga permainan single player
+# dimulakan semula. Menghalang data MP ditulis ke slot save SP.
+var sesi_mp: bool = false
+
 # Data pemain terakhir yang dibaca dari fail (posisi, HP, tenaga).
 var data_player: Dictionary = {}
 
@@ -177,6 +181,7 @@ func hapus_slot(id: String) -> void:
 
 # Permainan baharu: lupakan slot lama dan kosongkan inventori.
 func mula_permainan_baru() -> void:
+	sesi_mp = false
 	slot_aktif = ""
 	data_player = {}
 	var inv_manager = get_node_or_null("/root/InventoryManager")
@@ -188,8 +193,29 @@ func mula_permainan_baru() -> void:
 	# Permainan baharu juga bermakna tutorial bermula dari langkah pertama.
 	Tutorial.reset()
 
+## Tanda mula sesi multiplayer dan kosongkan state SP dalam autoload. Fail
+## save single player tidak disentuh.
+func mula_sesi_mp() -> void:
+	sesi_mp = true
+	_kosongkan_state_sesi()
+
+## Bersihkan inventory, slot_aktif dan data_player selepas keluar multiplayer.
+## Fail save single player tidak disentuh.
+func bersihkan_sesi_mp() -> void:
+	sesi_mp = true
+	_kosongkan_state_sesi()
+
+func _kosongkan_state_sesi() -> void:
+	slot_aktif = ""
+	data_player = {}
+	var inv_manager = get_node_or_null("/root/InventoryManager")
+	if inv_manager:
+		inv_manager.senarai_barang.clear()
+		inv_manager.inventory_dikemaskini.emit()
+
 # Pilih slot untuk dimuatkan oleh scene seterusnya (level_3 panggil load_game).
 func tetapkan_slot(id: String) -> void:
+	sesi_mp = false
 	data_player = {}
 	slot_aktif = id
 
