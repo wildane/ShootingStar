@@ -178,6 +178,8 @@ var _butang_tengah: Button
 var _butang_zoom_masuk: Button
 var _butang_zoom_keluar: Button
 var _kompas: Node2D = null
+## Jarak compass di atas bumbung visual kapal (px).
+const JIDAR_KOMPAS_KAPAL: float = 10.0
 
 
 func _init() -> void:
@@ -831,24 +833,69 @@ func _posisi_kompas_lokal() -> Vector2:
 	return Vector2(0.0, -17.0)
 
 
+## Kapal tempatan yang sedang dipandu pemain ini (SP/MP, client-side).
+## Kapal cermin dari server (dari_server) tidak dipakai supaya compass kekal
+## pada kapal yang benar-benar dipandu oleh klien.
+func _kapal_host_kompas() -> Node2D:
+	if not is_instance_valid(_pemain) or not _pemain.is_inside_tree():
+		return null
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if kapal == null or not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		if kapal.is_queued_for_deletion():
+			continue
+		if bool(kapal.get_meta("dari_server", false)):
+			continue
+		if not bool(kapal.get("_dipandu")):
+			continue
+		var pemandu = kapal.get("_pemain")
+		if pemandu == null or not is_instance_valid(pemandu) or pemandu == _pemain:
+			return kapal as Node2D
+	return null
+
+
+## Posisi tempatan compass di atas bumbung sprite kapal.
+func _posisi_kompas_kapal_lokal(kapal: Node2D) -> Vector2:
+	var separuh: float = 16.0
+	var spr = kapal.get("_sprite")
+	if spr is Sprite2D and (spr as Sprite2D).texture != null:
+		var s := spr as Sprite2D
+		separuh = absf(float(s.texture.get_height()) * s.scale.y) * 0.5
+	else:
+		var bentuk = kapal.get_node_or_null("CollisionShape2D")
+		if bentuk is CollisionShape2D and (bentuk as CollisionShape2D).shape is CircleShape2D:
+			separuh = ((bentuk as CollisionShape2D).shape as CircleShape2D).radius
+	return Vector2(0.0, -separuh - JIDAR_KOMPAS_KAPAL)
+
+
 func _kemas_kompas() -> void:
 	var patut: bool = _ada_penanda and not _terbuka \
 		and is_instance_valid(_pemain) and _pemain.is_inside_tree()
 	if not patut:
 		_buang_kompas()
 		return
+	# Bila pemain menaiki kapal, badan pemain disembunyikan. Pindahkan compass
+	# sebagai anak kapal supaya ia terus kelihatan di atas kapal; bila turun,
+	# hos kembali kepada pemain.
+	var kapal := _kapal_host_kompas()
+	var hos: Node2D = _pemain
+	if kapal != null and is_instance_valid(kapal):
+		hos = kapal
 	if not is_instance_valid(_kompas):
 		var nod: Node2D = SKRIP_KOMPAS.new()
 		nod.name = "KompasPenanda"
-		_pemain.add_child(nod)
+		hos.add_child(nod)
 		_kompas = nod
-	elif _kompas.get_parent() != _pemain:
+	elif _kompas.get_parent() != hos:
 		if _kompas.get_parent() != null:
 			_kompas.get_parent().remove_child(_kompas)
-		_pemain.add_child(_kompas)
+		hos.add_child(_kompas)
 	_kompas.visible = true
-	_kompas.position = _posisi_kompas_lokal()
-	_kompas.rotation = -_pemain.global_rotation
+	if hos == kapal:
+		_kompas.position = _posisi_kompas_kapal_lokal(kapal)
+	else:
+		_kompas.position = _posisi_kompas_lokal()
+	_kompas.rotation = -hos.global_rotation
 	var sudut := sudut_kompas_dunia()
 	if absf(angle_difference(_sudut_kompas, sudut)) > 0.005:
 		_sudut_kompas = sudut
