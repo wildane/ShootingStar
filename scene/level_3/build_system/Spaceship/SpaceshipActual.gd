@@ -1780,12 +1780,6 @@ func _pulsa_badan() -> void:
 func _ikut_pemain() -> void:
 	if _pemain == null or not is_instance_valid(_pemain):
 		return
-	# Klien multiplayer: semasa respawn dari dalam kapal, jangan tarik pemain
-	# balik ke kapal; server sudah tetapkan posisi titik respawn.
-	if _pemain.has_meta("respawn_mp_masa"):
-		if Time.get_ticks_msec() - int(_pemain.get_meta("respawn_mp_masa")) <= 5000:
-			return
-		_pemain.remove_meta("respawn_mp_masa")
 	_pemain.global_position = global_position
 
 # ----------------------------------------------------------
@@ -2103,11 +2097,13 @@ func _masuk_kapal_server() -> void:
 	Sfx.mainkan_di("teleport", pos_kapal, -10.0, 1.08)
 	Sfx.mainkan("kapal_board", -6.0)
 
-func _keluar_kapal_server() -> void:
-	var pos_kapal_asal: Vector2 = global_position
+## Logik kongsi SP/MP: lepaskan pemain dari kapal tanpa memindahkan posisi
+## (respawn yang tetapkan posisi platform), tanpa animasi/teleport/sfx keluar.
+func lepaskan_pemain_untuk_respawn() -> void:
 	_tutup_panel_inventori()
 	_set_dron_dalam_kapal(false)
 	_dipandu = false
+	_sedang_board = false
 	set_physics_process(false)
 	set_process_unhandled_input(false)
 	_sedang_prediksi_kapal = false
@@ -2120,14 +2116,6 @@ func _keluar_kapal_server() -> void:
 	_masa_tembak = 0.0
 	var pemain := _pemain
 	if pemain != null and is_instance_valid(pemain):
-		# Respawn dari dalam kapal: biar pemain kekal di titik respawn, bukan
-		# dipindah ke sisi kapal.
-		var semasa_respawn := false
-		if pemain.has_meta("respawn_mp_masa"):
-			semasa_respawn = Time.get_ticks_msec() - int(pemain.get_meta("respawn_mp_masa")) <= 5000
-			pemain.remove_meta("respawn_mp_masa")
-		if not semasa_respawn:
-			pemain.global_position = global_position + Vector2(0.0, 26.0)
 		pemain.velocity = Vector2.ZERO
 		pemain.visible = true
 		pemain.scale = Vector2.ONE
@@ -2138,15 +2126,21 @@ func _keluar_kapal_server() -> void:
 		if _mesin_state != null and is_instance_valid(_mesin_state):
 			_mesin_state.set_process_unhandled_input(true)
 			_mesin_state.set_physics_process(true)
-		if not semasa_respawn:
-			var pos_keluar: Vector2 = pemain.global_position
-			# Animasi teleport gate: hilang di kapal, muncul di luar kapal.
-			_main_kesan_gate_kapal(pos_kapal_asal, false)
-			Sfx.mainkan_di("teleport", pos_kapal_asal, -5.0)
-			_main_kesan_gate_kapal(pos_keluar, true)
-			Sfx.mainkan_di("teleport", pos_keluar, -10.0, 1.08)
-			_kelip_badan_gate(pemain)
 	_segarkan_butang()
+
+func _keluar_kapal_server() -> void:
+	var pos_kapal_asal: Vector2 = global_position
+	lepaskan_pemain_untuk_respawn()
+	var pemain := _pemain
+	if pemain != null and is_instance_valid(pemain):
+		pemain.global_position = global_position + Vector2(0.0, 26.0)
+		var pos_keluar: Vector2 = pemain.global_position
+		# Animasi teleport gate: hilang di kapal, muncul di luar kapal.
+		_main_kesan_gate_kapal(pos_kapal_asal, false)
+		Sfx.mainkan_di("teleport", pos_kapal_asal, -5.0)
+		_main_kesan_gate_kapal(pos_keluar, true)
+		Sfx.mainkan_di("teleport", pos_keluar, -10.0, 1.08)
+		_kelip_badan_gate(pemain)
 	Sfx.mainkan("kapal_unboard", -6.0)
 
 ## Kesan teleport gate untuk naik/keluar kapal multiplayer (semua jenis kapal).

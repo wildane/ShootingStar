@@ -154,6 +154,10 @@ func _tick_vital(delta: float) -> void:
 	for id in _klien.keys():
 		if not _klien.has(id):
 			continue
+		# Pemain offline (dalam grace putus): bekukan Hunger/Thirsty, tenaga,
+		# cooldown dan auto makan/minum. Sambung semula guna nilai sama.
+		if bool(_klien[id].get("putus", false)):
+			continue
 		var email := _email_klien(id)
 		if email == "" or not _klien[id].get("siap", false):
 			continue

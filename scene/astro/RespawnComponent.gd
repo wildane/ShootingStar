@@ -93,6 +93,19 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 		_respawn_button.focus_mode = Control.FOCUS_ALL
 		print("RESPAWN SYSTEM: Menu sedia. Butang diaktifkan untuk klik.")
 
+## Logik kongsi SP/MP: keluar dari kapal yang sedang dipandu sebelum respawn.
+## Kapal berhenti mengikut pemain dan pemain dipulihkan (kumpulan, fizik,
+## state machine) tanpa mengubah posisi; pemanggil tetapkan posisi respawn.
+func keluarkan_pemain_dari_kapal() -> void:
+	if not is_instance_valid(player) or not is_inside_tree():
+		return
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if not is_instance_valid(kapal):
+			continue
+		if bool(kapal.get("_dipandu")) and kapal.get("_pemain") == player \
+				and kapal.has_method("lepaskan_pemain_untuk_respawn"):
+			kapal.call("lepaskan_pemain_untuk_respawn")
+
 ## Respawn sentiasa dalam BaseState (SP & MP).
 func _tukar_ke_base_state() -> void:
 	if not is_instance_valid(player):
@@ -122,6 +135,10 @@ func _on_respawn_pressed() -> void:
 	# ⚡ SEKATAN KEDUA: Lepas tekan je, terus disable semula serta-merta!
 	if is_instance_valid(_respawn_button):
 		_respawn_button.disabled = true
+
+	# Semua punca kematian (Hunger, Thirsty, serangan) guna logik kongsi ini:
+	# keluar kapal dahulu supaya kapal tidak menarik pemain balik.
+	keluarkan_pemain_dari_kapal()
 
 	# Sembunyikan player sepanjang skrin gelap. Player hanya ditunjuk pada
 	# frame yang sama dengan fade mula cerah, animasi platform dan bunyi.
