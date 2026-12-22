@@ -1,0 +1,116 @@
+extends RefCounted
+
+## Modul bot: thirsty. Bila bot dahaga, pergi Storage, check air (water).
+## Kalau ada, ambil (server auto minum). Kalau tak ada, berhenti di situ.
+
+const StatusPemainScript := preload("res://scene/astro/StatusPemain.gd")
+
+var bot: Node
+var _fasa := "idle"
+
+func _init(b: Node) -> void:
+	bot = b
+
+func reset_fasa() -> void:
+	_fasa = "idle"
+
+func _thirsty_bot() -> float:
+	var v = NetworkManager.vital_tersimpan
+	if typeof(v) == TYPE_DICTIONARY and v.has("thirsty"):
+		return float(v["thirsty"])
+	return 100.0
+
+func perlu_thirsty() -> bool:
+	return _thirsty_bot() <= 30.0
+
+func _kira_inventori(id_item: String) -> int:
+	for e in NetworkManager.inventori_tersimpan:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			return int(e.get("kuantiti", 0))
+	return 0
+
+func _cari_storage_air() -> Node2D:
+	var kandidat: Array = []
+	if bot.get_tree() == null:
+		return null
+	for s in bot.get_tree().get_nodes_in_group("Storage"):
+		if not (s is Node2D) or not is_instance_valid(s) or s.is_queued_for_deletion():
+			continue
+		var bil := 0
+		if s.has_method("bilangan_storan"):
+			bil = int(s.call("bilangan_storan", "item_0010"))
+		else:
+			var sim = s.get("simpanan")
+			if typeof(sim) == TYPE_ARRAY:
+				for e in sim:
+					if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == "item_0010":
+						bil += int(e.get("kuantiti", 0))
+		if bil > 0:
+			kandidat.append(s)
+	if kandidat.is_empty():
+		return null
+	if bot._pemain != null and is_instance_valid(bot._pemain):
+		var pos: Vector2 = bot._pemain.global_position
+		kandidat.sort_custom(func(a, b): return pos.distance_to(a.global_position) < pos.distance_to(b.global_position))
+	return kandidat[0] as Node2D
+
+func _pergi_ke_storage(s: Node2D) -> bool:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	if bot._di_base() and not bot.bot_nav_storage.dalam_base_fizikal(s.global_position):
+		var keluar: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
+		if bot._di_base():
+			return false
+	elif (not bot._di_base()) and bot.bot_nav_storage.dalam_base_fizikal(s.global_position):
+		var masuk: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)
+		if not bot._di_base():
+			return false
+	return true
+
+func tick() -> String:
+	return await jalankan()
+
+func jalankan() -> String:
+	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
+		return "tiada_pemain"
+	if not perlu_thirsty():
+		return "siap"
+	# Kalau dah ada air dalam inventori, server auto minum; tak perlu ambil.
+	if _kira_inventori("item_0010") > 0 or _kira_inventori("item_0011") > 0 or _kira_inventori("item_0012") > 0:
+		return "siap"
+	var s: Node2D = _cari_storage_air()
+	if s == null:
+		bot._log("Thirsty: tiada air dalam Storage.")
+		return "tiada_air"
+	if not await _pergi_ke_storage(s):
+		return "gagal_keluar_gate"
+	var tiba: bool = await bot.bot_nav_storage.jalan_grid(s.global_position, 72.0, 20.0, "storage thirsty", false)
+	if not tiba:
+		tiba = await bot.bot_nav_storage.jalan_ke(s.global_position, 72.0, 8.0, "storage thirsty")
+	if not tiba:
+		return "gagal_jalan"
+	bot.bot_input_storage.lepas_semua_wasd()
+	await bot._tunggu(0.3)
+	if not is_instance_valid(s) or s.is_queued_for_deletion():
+		return "storage_hilang"
+	# Ambil 1 air.
+	NetworkManager.send({
+		"type": "storage_aksi",
+		"x": s.global_position.x,
+		"y": s.global_position.y,
+		"aksi": "ambil",
+		"id": "item_0010",
+		"jumlah": 1,
+	})
+	var akhir := Time.get_ticks_msec() + 2500
+	var sebelum := _kira_inventori("item_0010")
+	while Time.get_ticks_msec() < akhir:
+		await bot.get_tree().physics_frame
+		if _kira_inventori("item_0010") != sebelum:
+			break
+	await bot._tunggu(0.2)
+	if _kira_inventori("item_0010") <= 0:
+		bot._log("Thirsty: gagal ambil air.")
+		return "gagal_ambil"
+	bot._log("Thirsty: air diambil; server auto minum.")
+	return "siap"

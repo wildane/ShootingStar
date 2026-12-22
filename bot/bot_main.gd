@@ -24,6 +24,9 @@ const BotInputStorageScript := preload("res://bot/storage/BotInputStorage.gd")
 const BotNavStorageScript := preload("res://bot/storage/BotNavStorage.gd")
 const BotGateStorageScript := preload("res://bot/storage/BotGateStorage.gd")
 const BotStorageScript := preload("res://bot/storage/BotStorage.gd")
+const BotModulOverweightScript := preload("res://bot/BotModulOverweight.gd")
+const BotModulHungerScript := preload("res://bot/BotModulHunger.gd")
+const BotModulThirstyScript := preload("res://bot/BotModulThirsty.gd")
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
@@ -109,6 +112,9 @@ var bot_input_storage
 var bot_nav_storage
 var bot_gate_storage
 var bot_storage
+var bot_modul_overweight
+var bot_modul_hunger
+var bot_modul_thirsty
 var _state_bot := "pilih"
 var _batal_state := false
 var _guard_state := ""
@@ -152,6 +158,9 @@ func _ready() -> void:
 	bot_nav_storage = BotNavStorageScript.new(self)
 	bot_gate_storage = BotGateStorageScript.new(self)
 	bot_storage = BotStorageScript.new(self)
+	bot_modul_overweight = BotModulOverweightScript.new(self)
+	bot_modul_hunger = BotModulHungerScript.new(self)
+	bot_modul_thirsty = BotModulThirstyScript.new(self)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
@@ -395,6 +404,15 @@ func _reset_fasa_state(state: String) -> void:
 		"storage":
 			if bot_storage != null:
 				bot_storage.reset_fasa()
+		"overweight":
+			if bot_modul_overweight != null:
+				bot_modul_overweight.reset_fasa()
+		"hunger":
+			if bot_modul_hunger != null:
+				bot_modul_hunger.reset_fasa()
+		"thirsty":
+			if bot_modul_thirsty != null:
+				bot_modul_thirsty.reset_fasa()
 
 func _tick_bot() -> void:
 	# 1. Respawn/death sentiasa didahulukan.
@@ -454,6 +472,21 @@ func _tick_bot() -> void:
 			_guard_lapor("storage", r4)
 			if r4 == "siap" or r4 == "cukup" or r4 == "tak_cukup" or r4 == "gagal_jalan" or r4 == "gagal_keluar_gate" or r4 == "tiada_storage" or r4 == "storage_hilang" or r4 == "perlu_lagi":
 				_state_bot = "pilih"
+		"overweight":
+			var ro: String = await bot_modul_overweight.tick()
+			_guard_lapor("overweight", ro)
+			if ro == "siap" or ro == "perlu_lagi" or ro == "gagal_jalan" or ro == "gagal_keluar_gate" or ro == "tiada_storage" or ro == "storage_hilang":
+				_state_bot = "pilih"
+		"hunger":
+			var rh: String = await bot_modul_hunger.tick()
+			_guard_lapor("hunger", rh)
+			if rh == "siap" or rh == "tiada_fillet" or rh == "gagal_jalan" or rh == "gagal_keluar_gate" or rh == "gagal_ambil" or rh == "tiada_kitchen" or rh == "gagal_masuk_gate" or rh == "storage_hilang":
+				_state_bot = "pilih"
+		"thirsty":
+			var rt: String = await bot_modul_thirsty.tick()
+			_guard_lapor("thirsty", rt)
+			if rt == "siap" or rt == "tiada_air" or rt == "gagal_jalan" or rt == "gagal_keluar_gate" or rt == "gagal_ambil" or rt == "storage_hilang":
+				_state_bot = "pilih"
 		"menunggu":
 			await _tunggu(0.25)
 		_:
@@ -470,6 +503,15 @@ func _pilih_state() -> String:
 		return "energi"
 	if tenaga() <= TENAGA_KE_CHARGER and not _guard_state_disekat("energi"):
 		return "energi"
+	if bot_modul_overweight != null and bot_modul_overweight.perlu_overweight() and not _guard_state_disekat("overweight"):
+		_log("Pilih overweight: berat bot melebihi had")
+		return "overweight"
+	if bot_modul_hunger != null and bot_modul_hunger.perlu_hunger() and not _guard_state_disekat("hunger"):
+		_log("Pilih hunger: bot lapar")
+		return "hunger"
+	if bot_modul_thirsty != null and bot_modul_thirsty.perlu_thirsty() and not _guard_state_disekat("thirsty"):
+		_log("Pilih thirsty: bot dahaga")
+		return "thirsty"
 	if _di_base():
 		var output := kira_output_steel()
 		var need := SASARAN_STEEL - output
