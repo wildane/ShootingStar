@@ -201,6 +201,24 @@ func _jalan() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	_semak(p8._akar.size.x >= vp.x - 24.0 and p8._akar.size.y >= vp.y - 24.0,
 		"panel map hampir penuh skrin (%.0fx%.0f / %.0fx%.0f)" % [p8._akar.size.x, p8._akar.size.y, vp.x, vp.y])
+	var rect_akar: Rect2 = p8._akar.get_global_rect()
+	var rect_kanvas: Rect2 = p8._kanvas.get_global_rect()
+	var gaya_akar: StyleBox = p8._akar.get_theme_stylebox("panel")
+	var tebal_akar := 2.0
+	if gaya_akar is StyleBoxFlat:
+		tebal_akar = float((gaya_akar as StyleBoxFlat).border_width_left)
+	_semak(absf(rect_kanvas.position.x - (rect_akar.position.x + tebal_akar)) <= 0.6
+		and absf(rect_kanvas.end.x - (rect_akar.end.x - tebal_akar)) <= 0.6
+		and absf(rect_kanvas.end.y - (rect_akar.end.y - tebal_akar)) <= 0.6,
+		"kandungan map penuh sampai border dalam panel (kanvas %.1f,%.1f-%.1f,%.1f; panel %.1f,%.1f-%.1f,%.1f)"
+		% [rect_kanvas.position.x, rect_kanvas.position.y, rect_kanvas.end.x, rect_kanvas.end.y,
+			rect_akar.position.x, rect_akar.position.y, rect_akar.end.x, rect_akar.end.y])
+	var src_map_awal: String = FileAccess.get_file_as_string("res://scene/ui/MapOverlay.gd")
+	var i_radar_awal := src_map_awal.find("func _lukis_radar")
+	var i_radar_awal_end := src_map_awal.find("\nfunc ", i_radar_awal + 5)
+	var badan_kanvas: String = src_map_awal.substr(i_radar_awal, i_radar_awal_end - i_radar_awal)
+	_semak(not badan_kanvas.contains("WARNA_BINGKAI"),
+		"tiada bingkai biru/cyan dalaman dilukis dalam kanvas map")
 	_semak(p8._butang_tutup.text == "CLOSE" and p8._butang_tengah.text == ""
 		and p8._butang_tengah.icon != null
 		and p8._butang_tengah.icon_alignment == HORIZONTAL_ALIGNMENT_CENTER,

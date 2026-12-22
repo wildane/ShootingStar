@@ -222,16 +222,32 @@ func _bina_ui() -> void:
 	_akar.mouse_filter = Control.MOUSE_FILTER_STOP
 	_akar.visible = false
 	# Guna tema UI sedia ada (sama macam SaveMenu / panel perabot).
-	_akar.theme = TEMA_PERABOT.bina_tema()
+	var tema_map := TEMA_PERABOT.bina_tema()
+	_akar.theme = tema_map
+	# Kandungan map sentuh border dalam panel: margin kiri/kanan/bawah sama
+	# dengan tebal border (2 px), manakala ruang atas dikekalkan untuk bar tajuk.
+	var gaya_panel: StyleBox = tema_map.get_stylebox("panel", "PanelContainer")
+	if gaya_panel != null:
+		var gaya_map := gaya_panel.duplicate() as StyleBox
+		if gaya_map != null:
+			gaya_map.content_margin_left = 2.0
+			gaya_map.content_margin_right = 2.0
+			gaya_map.content_margin_bottom = 2.0
+			_akar.add_theme_stylebox_override("panel", gaya_map)
 	add_child(_akar)
 
 	var susun := VBoxContainer.new()
 	susun.add_theme_constant_override("separation", 4)
 	_akar.add_child(susun)
 
+	var margin_baris := MarginContainer.new()
+	margin_baris.add_theme_constant_override("margin_left", 6)
+	margin_baris.add_theme_constant_override("margin_right", 6)
+	susun.add_child(margin_baris)
+
 	var baris := HBoxContainer.new()
 	baris.add_theme_constant_override("separation", 6)
-	susun.add_child(baris)
+	margin_baris.add_child(baris)
 
 	var tajuk := Label.new()
 	tajuk.name = "TajukMap"
