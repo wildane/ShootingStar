@@ -445,8 +445,10 @@ func _on_carian_berubah(teks: String) -> void:
 
 func _kemas_kini_berat() -> void:
 	if is_instance_valid(label_berat_pemain):
-		label_berat_pemain.text = InventoriSusunRef.teks_berat_pemain(
-			InventoriSusunRef.berat_pemain(self))
+		var berat_p: float = InventoriSusunRef.berat_pemain(self)
+		label_berat_pemain.text = InventoriSusunRef.teks_berat_pemain(berat_p)
+		var kuning: bool = StatusPemainRef.berat_amaran(berat_p, StatusPemainRef.HAD_BERAT_PEMAIN)
+		label_berat_pemain.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning else Color.WHITE
 
 func _tukar_halaman_simpanan(langkah: int) -> void:
 	_halaman_simpanan = _halaman_sah(_halaman_simpanan + langkah,

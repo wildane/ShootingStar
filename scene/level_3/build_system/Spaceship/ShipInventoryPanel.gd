@@ -863,6 +863,8 @@ func _kemas_kini_tajuk_dan_stat() -> void:
 		label_tenaga_stat.text = "%d/%d" % [int(round(tenaga_v)), int(round(tenaga_maks_v))]
 	if is_instance_valid(label_berat_stat):
 		label_berat_stat.text = "%d/%d" % [int(round(berat_v)), int(round(had_berat))]
+		var kuning_s: bool = StatusPemainRef.berat_amaran(berat_v, had_berat)
+		label_berat_stat.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning_s else Color.WHITE
 	_kemas_kini_kelajuan_kapal(berat_v, had_berat)
 	if is_instance_valid(label_kerosakan_stat):
 		label_kerosakan_stat.text = str(int(round(kerosakan_v)))
@@ -1979,8 +1981,10 @@ func _bina_ui_pemain() -> void:
 
 func _kemas_kini_berat() -> void:
 	if is_instance_valid(label_berat_pemain):
-		label_berat_pemain.text = InventoriSusunRef.teks_berat_pemain(
-			InventoriSusunRef.berat_pemain(self))
+		var berat_p: float = InventoriSusunRef.berat_pemain(self)
+		label_berat_pemain.text = InventoriSusunRef.teks_berat_pemain(berat_p)
+		var kuning_p: bool = StatusPemainRef.berat_amaran(berat_p, StatusPemainRef.HAD_BERAT_PEMAIN)
+		label_berat_pemain.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning_p else Color.WHITE
 	if is_instance_valid(label_berat_kapal):
 		var berat: float = 0.0
 		if kapal != null and is_instance_valid(kapal) and kapal.has_method("berat_kapal_berkesan"):
@@ -1988,6 +1992,8 @@ func _kemas_kini_berat() -> void:
 		else:
 			berat = InventoriSusunRef.berat_kapal_pemain(self)
 		label_berat_kapal.text = InventoriSusunRef.teks_berat_kapal(berat)
+		var kuning_k: bool = StatusPemainRef.berat_amaran(berat, StatusPemainRef.HAD_BERAT_KAPAL)
+		label_berat_kapal.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning_k else Color.WHITE
 		_kemas_kini_kelajuan_kapal(berat, StatusPemainRef.HAD_BERAT_KAPAL)
 
 func _kemas_kini_kelajuan_kapal(berat_v: float, had_berat: float) -> void:

@@ -53,6 +53,8 @@ const HAD_BERAT_PEMAIN: float = 100.0
 const HAD_BERAT_KAPAL: float = 500.0
 ## 90%..100% had = kelajuan separuh; >100% had = tidak boleh bergerak.
 const AMBANG_BERAT_PERLAHAN: float = 0.9
+## Warna kuning amaran berat, sama dengan HUD Weight.
+const WARNA_BERAT_AMARAN: Color = Color(1.0, 0.78, 0.35, 1.0)
 const BERAT_LALAI: float = 1.0
 ## Kategori berat: makanan/air/hasil tani kecil/bahan asas = 1; bijih/batu/
 ## alatan/senjata = 2; bar logam/bahagian mesin = 3; mesin siap = 5.
@@ -190,6 +192,10 @@ static func berat_senarai(senarai: Array) -> float:
 			continue
 		jumlah += berat_item(str(e.get("id", ""))) * float(banyak)
 	return jumlah
+
+## True bila berat sudah sampai ambang amaran 90% had.
+static func berat_amaran(berat: float, had: float) -> bool:
+	return had > 0.0 and berat >= had * AMBANG_BERAT_PERLAHAN
 
 ## Faktor kelajuan ikut berat: 1.0 (<90%), 0.5 (90%..100%), 0.0 (>100%).
 static func faktor_kelajuan(berat: float, had: float) -> float:

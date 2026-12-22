@@ -8,6 +8,8 @@ var target_pos: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	_sediakan_komponen_tenaga()
 	_sediakan_komponen_status()
+	if bool(get_meta("local", true)):
+		_sediakan_pemantau_berat()
 	await get_tree().process_frame
 	target_pos = global_position
 	
@@ -24,6 +26,15 @@ func _sediakan_komponen_tenaga() -> void:
 	tenaga.name = "EnergyComponent"
 	tenaga.set_script(load("res://scene/astro/EnergyComponent.gd"))
 	add_child(tenaga)
+
+## Pemantau popup amaran berat (90% / >100%) untuk pemain tempatan sahaja.
+func _sediakan_pemantau_berat() -> void:
+	if get_node_or_null("PemantauBerat") != null:
+		return
+	var pemantau := Node.new()
+	pemantau.name = "PemantauBerat"
+	pemantau.set_script(load("res://scene/ui/PemantauBerat.gd"))
+	add_child(pemantau)
 
 ## Status hunger dan thirsty pemain (sama untuk SP dan cermin pemain jauh MP).
 func _sediakan_komponen_status() -> void:

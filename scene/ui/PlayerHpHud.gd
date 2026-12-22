@@ -6,7 +6,7 @@ extends Control
 const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const WARNA_AMARAN: Color = Color(1.0, 0.78, 0.35, 1.0)
-const SAIZ_IKON_BERAT: float = 18.0
+const SAIZ_IKON_BERAT: float = 22.0
 
 var _bar_hp: HpBar
 var _bar_tenaga: HpBar
@@ -55,7 +55,7 @@ func _cipta_stat_berat() -> Control:
 	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ikon.size = Vector2(SAIZ_IKON_BERAT, SAIZ_IKON_BERAT)
-	ikon.position = Vector2((HpBar.SAIZ_MENEGAK.x - SAIZ_IKON_BERAT) * 0.5, 3.5)
+	ikon.position = Vector2((HpBar.SAIZ_MENEGAK.x - SAIZ_IKON_BERAT) * 0.5, 2.5)
 	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(ikon)
 
@@ -70,7 +70,7 @@ func _cipta_stat_berat() -> Control:
 	nilai.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nilai.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	nilai.offset_top = 22.0
+	nilai.offset_top = 23.5
 	nilai.offset_bottom = -13.0
 	baris.add_child(nilai)
 	_label_berat = nilai

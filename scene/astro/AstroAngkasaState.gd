@@ -44,6 +44,7 @@ var lock_on_comp: LockOnComponent = null
 
 func masuk_state() -> void:
 	print("-> Mengaktifkan Visual AngkasaState (Guna Sentuhan Tepat Komponen)")
+	_hentikan_gegar_berat()
 	
 	var sprite_angkasa = astro.get_node_or_null("SpriteAngkasa")
 	if sprite_angkasa:
@@ -79,6 +80,7 @@ func masuk_state() -> void:
 			lock_on_comp.setup(astro)
 
 func keluar_state() -> void:
+	_hentikan_gegar_berat()
 	var sprite_angkasa = astro.get_node_or_null("SpriteAngkasa")
 	if sprite_angkasa:
 		sprite_angkasa.hide()
@@ -169,6 +171,7 @@ func kemas_kini_fizik(delta: float) -> void:
 		ada_target = false
 		astro.velocity = Vector2.ZERO
 		set_jet_aktif(false)
+		_hentikan_gegar_berat()
 		return
 
 	# Mod bina sedang aktif: player berhenti sepenuhnya (tak gerak / tak pusing)
@@ -177,6 +180,7 @@ func kemas_kini_fizik(delta: float) -> void:
 		joystick_dir = Vector2.ZERO
 		astro.velocity = Vector2.ZERO
 		set_jet_aktif(false)
+		_hentikan_gegar_berat()
 		return
 
 	var sprite_angkasa = astro.get_node_or_null("SpriteAngkasa")
@@ -201,6 +205,7 @@ func kemas_kini_fizik(delta: float) -> void:
 			current_max_speed *= clampf(jarak / maxf(jarak_perlahan, 1.0), 0.25, 1.0)
 
 	# 1. HADKAN PANJANG VEKTOR JOYSTICK (Maksimum 1.0 supaya penjuru tidak melimpah laju)
+	var cuba_gerak_berat: bool = faktor <= 0.0 and arah.length() > 0.01
 	var input_terhad = arah.limit_length(1.0)
 	if faktor <= 0.0:
 		input_terhad = Vector2.ZERO
@@ -235,6 +240,7 @@ func kemas_kini_fizik(delta: float) -> void:
 	velocity_target = input_terhad * current_max_speed
 	astro.velocity = astro.velocity.lerp(velocity_target, acceleration * delta)
 	astro.move_and_slide()
+	_gegar_sprite_berat(cuba_gerak_berat, sprite_angkasa, delta)
 
 	# --- LOGIK VISUAL & ROTASI ---
 	var jet_thruster = astro.get_node_or_null("SpriteAngkasa/JetThruster")

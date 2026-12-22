@@ -40,6 +40,7 @@ var lock_on_comp: LockOnComponent = null
 
 func masuk_state() -> void:
 	print("-> Mengaktifkan Visual BaseState (Guna Sentuhan Tepat Komponen)")
+	_hentikan_gegar_berat()
 	
 	var sprite_base = astro.get_node_or_null("SpriteBase")
 	if sprite_base:
@@ -78,6 +79,7 @@ func masuk_state() -> void:
 			lock_on_comp.setup(astro)
 
 func keluar_state() -> void:
+	_hentikan_gegar_berat()
 	var sprite_base = astro.get_node_or_null("SpriteBase")
 	if sprite_base:
 		sprite_base.hide()
@@ -168,6 +170,7 @@ func kemas_kini_fizik(delta: float) -> void:
 		joystick_active = false
 		ada_target = false
 		astro.velocity = Vector2.ZERO
+		_hentikan_gegar_berat()
 		return
 
 	# Mod bina sedang aktif: player berhenti sepenuhnya (tak gerak / tak pusing)
@@ -175,6 +178,7 @@ func kemas_kini_fizik(delta: float) -> void:
 		ada_target = false
 		joystick_dir = Vector2.ZERO
 		astro.velocity = Vector2.ZERO
+		_hentikan_gegar_berat()
 		return
 
 	# WASD papan kekunci + joystick sentuh (sentuhan diutamakan)
@@ -192,12 +196,14 @@ func kemas_kini_fizik(delta: float) -> void:
 
 	# Penalti berat: 90%..100% had = separuh kelajuan; >100% = tak bergerak.
 	var faktor: float = faktor_kelajuan_pemain()
+	var cuba_gerak_berat: bool = faktor <= 0.0 and arah.length() > 0.01
 	if faktor <= 0.0:
 		arah = Vector2.ZERO
 	astro.velocity = arah * max_speed * faktor
 	astro.move_and_slide()
 
 	var sprite_base = astro.get_node_or_null("SpriteBase")
+	_gegar_sprite_berat(cuba_gerak_berat, sprite_base, delta)
 	var collision = astro.get_node_or_null("CollisionShape2D")
 
 	if sprite_base and lock_on_comp:
