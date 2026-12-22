@@ -1,11 +1,20 @@
 extends RefCounted
 
+## Nav asteroid: guna GridNavigasi (scene/asteroid) untuk pathfinding bila bot
+## berada di dalam asteroid. Di luar asteroid (angkasa) caller patut guna nav
+## asal. Modul ini self-contained; tidak kongsi fail dengan modul lain.
+
 var bot: Node
 
 var _ruang: PhysicsDirectSpaceState2D = null
 var _bentuk_grid := CircleShape2D.new()
 var _grid: Node = null
 var _debug_grid := false
+
+## Cache laluan: kunci String -> PackedVector2Array. Dikosongkan bila
+## versi_dinamik() grid berubah (halangan dinamik/statik berubah).
+var _path_cache: Dictionary = {}
+var _versi_grid_cache: int = -1
 
 func _init(b: Node) -> void:
 	bot = b
@@ -73,6 +82,10 @@ func ada_halangan_di(pos: Vector2, mask: int = bot.MASK_GRID, radius: float = -1
 	return not ruang.intersect_shape(query, 1).is_empty()
 
 func halangan_di(pos: Vector2) -> bool:
+	# Guna grid navigasi asteroid bila ada: tersekat_titik.
+	var g := _cari_grid()
+	if g != null and g.has_method("tersekat_titik"):
+		return bool(g.call("tersekat_titik", pos))
 	return ada_halangan_di(pos, bot.MASK_HALANGAN, 8.0)
 
 func gerak_arah(arah: Vector2, saat: float) -> float:
@@ -144,7 +157,6 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 				masa_jejak = Time.get_ticks_msec()
 			continue
 		bot.bot_input_asteroid.lepas_semua_wasd()
-		# Cuba arah sisi.
 		var berjaya: bool = false
 		var sudut_asas: float = arah_sasar.angle()
 		for step in [0.5, 1.0, 1.57, 2.2, 2.8]:
@@ -181,18 +193,59 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 	bot.bot_input_asteroid.lepas_semua_wasd()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
 
+# ---- GRID / CACHE ----
+
+func _versi_grid() -> int:
+	var g := _cari_grid()
+	if g != null and g.has_method("versi_dinamik"):
+		return int(g.call("versi_dinamik"))
+	return -1
+
+func _cache_invalidate_if_needed() -> void:
+	var v := _versi_grid()
+	if v != _versi_grid_cache:
+		_versi_grid_cache = v
+		_path_cache.clear()
+
+func _path_cache_key(mula: Vector2, sasaran: Vector2) -> String:
+	var sm := Vector2i(int(floor(mula.x / 16.0)), int(floor(mula.y / 16.0)))
+	var ss := Vector2i(int(floor(sasaran.x / 16.0)), int(floor(sasaran.y / 16.0)))
+	return "%d,%d->%d,%d@%d" % [sm.x, sm.y, ss.x, ss.y, _versi_grid_cache]
+
 func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
 	if bot._pemain == null:
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var g := _cari_grid()
-	# Jika ada grid navigasi (asteroid), guna cari_laluan().
+	# Jika ada grid navigasi (asteroid), guna cari_laluan() dengan cache.
 	if g != null and g.has_method("cari_laluan"):
-		var path: PackedVector2Array = g.call("cari_laluan", bot._pemain.global_position, sasaran)
-		if path.size() > 0:
-			if _debug_grid:
+		var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+		var cuba_reroute := 0
+		while Time.get_ticks_msec() < akhir:
+			if bot._pemain == null or not is_instance_valid(bot._pemain):
+				return false
+			if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
+				bot.bot_input_asteroid.lepas_semua_wasd()
+				return true
+			var pos: Vector2 = bot._pemain.global_position
+			if pos.distance_to(sasaran) <= julat:
+				bot.bot_input_asteroid.lepas_semua_wasd()
+				return true
+			_cache_invalidate_if_needed()
+			var key := _path_cache_key(pos, sasaran)
+			var path: PackedVector2Array
+			if _path_cache.has(key):
+				path = _path_cache[key]
+			else:
+				path = g.call("cari_laluan", pos, sasaran)
+				_path_cache[key] = path
+			if path.size() == 0:
+				if _debug_grid:
+					bot._log("Grid asteroid tiada laluan ke %s; cuba terus." % nama)
+				return await jalan_ke(sasaran, julat, minf(8.0, float(akhir - Time.get_ticks_msec()) / 1000.0), nama)
+			if _debug_grid and cuba_reroute == 0:
 				bot._log("Grid asteroid %s: %d titik" % [nama, path.size()])
-			var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+			var maju := false
 			for pt in path:
 				if bot._pemain == null or not is_instance_valid(bot._pemain):
 					return false
@@ -202,16 +255,29 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 					break
 				if bot._pemain.global_position.distance_to(sasaran) <= julat:
 					break
+				var sebelum: Vector2 = bot._pemain.global_position
 				await jalan_ke_simple(pt, 4.0, 2.2, berhenti_gate)
 				bot.bot_input_asteroid.lepas_semua_wasd()
 				await bot.get_tree().physics_frame
 				if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
 					break
+				if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sebelum) >= 1.0:
+					maju = true
 			bot.bot_input_asteroid.lepas_semua_wasd()
-			return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
-	# Tiada grid / tiada laluan: kekalkan cara lama (gerakan terus).
+			if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0:
+				return true
+			if not maju:
+				cuba_reroute += 1
+			else:
+				cuba_reroute += 1
+			if cuba_reroute >= 6:
+				break
+			await bot.get_tree().physics_frame
+		bot.bot_input_asteroid.lepas_semua_wasd()
+		return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
+	# Tiada grid: kekalkan cara lama (gerakan terus).
 	if _debug_grid:
-		bot._log("Grid asteroid tiada laluan ke %s; cuba terus." % nama)
+		bot._log("Grid asteroid tiada; cuba terus ke %s." % nama)
 	return await jalan_ke(sasaran, julat, maks_saat, nama)
 
 func boleh_capai(sasaran: Vector2) -> bool:
@@ -227,8 +293,13 @@ func di_asteroid() -> bool:
 	var g := _cari_grid()
 	if g == null:
 		return false
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var pos: Vector2 = bot._pemain.global_position
+	if g.has_method("_dalam_asteroid"):
+		return bool(g.call("_dalam_asteroid", pos))
 	if g.has_method("boleh_dilalui"):
-		return bool(g.call("boleh_dilalui", bot._pemain.global_position))
+		return bool(g.call("boleh_dilalui", pos))
 	return false
 
 func di_base() -> bool:

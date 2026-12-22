@@ -21,7 +21,10 @@ func _set_debug(v: bool) -> void:
 		_asteroid._debug_grid = v
 
 func _nav():
-	if _asteroid != null and _asteroid.ada_grid():
+	# Guna GridNavigasi asteroid hanya bila bot benar-benar berada di dalam
+	# asteroid. Di base/angkasa guna nav asal supaya pathfinding base tidak
+	# terganggu oleh grid asteroid yang jauh.
+	if _asteroid != null and _asteroid.ada_grid() and _asteroid.has_method("di_asteroid") and bool(_asteroid.call("di_asteroid")):
 		return _asteroid
 	return _asal
 
