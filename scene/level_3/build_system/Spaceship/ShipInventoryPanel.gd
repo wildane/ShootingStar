@@ -1552,6 +1552,30 @@ func _kapal_mp() -> bool:
 	return NetworkManager.aktif and not NetworkManager.mod_server \
 		and kapal != null and is_instance_valid(kapal) and kapal.has_meta("id_server")
 
+## Senarai inventori pemain tempatan (SP atau cermin MP).
+func _senarai_inventori_pemain() -> Array:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return []
+	var senarai = inv.get("senarai_barang")
+	return senarai if typeof(senarai) == TYPE_ARRAY else []
+
+## Berat semasa destinasi bagi had berat: pemain 100, kapal 500 termasuk
+## inventori pemain. Jenis lain tiada had.
+func _kuantiti_ikut_berat(jenis: String, id: String, diminta: int) -> int:
+	if jenis == "pemain":
+		var berat_p: float = StatusPemainRef.berat_senarai(_senarai_inventori_pemain())
+		return StatusPemainRef.kuantiti_ikut_baki_berat(
+			berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id, diminta)
+	if jenis == "kapal":
+		var simpanan = kapal.get("simpanan") if kapal != null and is_instance_valid(kapal) else []
+		var senarai_k: Array = simpanan if typeof(simpanan) == TYPE_ARRAY else []
+		var berat_k: float = StatusPemainRef.berat_kapal(
+			senarai_k, _senarai_inventori_pemain())
+		return StatusPemainRef.kuantiti_ikut_baki_berat(
+			berat_k, StatusPemainRef.HAD_BERAT_KAPAL, id, diminta)
+	return diminta
+
 func _hantar_pindah_mp(id: String, jumlah: int, arah: String) -> void:
 	if id == "" or jumlah <= 0 or kapal == null or not is_instance_valid(kapal):
 		return
@@ -1584,6 +1608,9 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 
 	_dalam_pindah = true
 	if dari_kapal:
+		if _kuantiti_ikut_berat("pemain", id, 1) <= 0:
+			_dalam_pindah = false
+			return
 		var masa_pindah: Array = StatusPemainRef.salin_tamat(data, 1)
 		if not kapal_ok or int(kapal.call("tolak_simpanan", id, 1)) <= 0:
 			_dalam_pindah = false
@@ -1598,6 +1625,9 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 		inv.kemas_kini_selepas_batch()
 	else:
 		if not kapal_ok or not bool(kapal.call("boleh_simpan", id)):
+			_dalam_pindah = false
+			return
+		if _kuantiti_ikut_berat("kapal", id, 1) <= 0:
 			_dalam_pindah = false
 			return
 		var masa_pindah2: Array = inv.masa_tamat_untuk(id, 1) if inv.has_method("masa_tamat_untuk") else []
@@ -1632,6 +1662,9 @@ func _simpan(data: Dictionary) -> void:
 	if not bool(kapal.call("boleh_simpan", id)):
 		return
 	var ada: int = int(inv.bilangan_item(id))
+	if ada <= 0:
+		return
+	ada = _kuantiti_ikut_berat("kapal", id, ada)
 	if ada <= 0:
 		return
 
@@ -1670,12 +1703,18 @@ func _ambil(data: Dictionary) -> void:
 		if banyak_mp > 0:
 			_hantar_pindah_mp(id, banyak_mp, "ke_beg")
 		return
-	var masa_ambil: Array = StatusPemainRef.salin_tamat(data, int(data.get("kuantiti", 0)))
-	var banyak: int = int(kapal.call("tolak_simpanan", id, 999999))
+	var diminta: int = int(data.get("kuantiti", 0))
+	if kapal.has_method("bilangan_simpanan"):
+		diminta = int(kapal.call("bilangan_simpanan", id))
+	var banyak: int = _kuantiti_ikut_berat("pemain", id, diminta)
 	if banyak <= 0:
 		return
+	var masa_ambil: Array = StatusPemainRef.salin_tamat(data, banyak)
+	var diambil: int = int(kapal.call("tolak_simpanan", id, banyak))
+	if diambil <= 0:
+		return
 	_dalam_pindah = true
-	for i in banyak:
+	for i in diambil:
 		var satu_masa: Array = []
 		if i < masa_ambil.size():
 			satu_masa.append(masa_ambil[i])

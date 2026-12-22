@@ -480,6 +480,15 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
+		# Had berat pemain: 100. Ambil hanya kuantiti yang muat dalam baki.
+		var berat_p: float = StatusPemainRef.berat_senarai(
+			_konteks_inventori_email(email))
+		pindah2 = StatusPemainRef.kuantiti_ikut_baki_berat(
+			berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id_item, pindah2)
+		if pindah2 <= 0:
+			_hantar(id, _storage_data(state))
+			_hantar_inventori(id)
+			return
 		var masa_ambil_st: Array = StatusPemainRef.salin_tamat(entri, pindah2)
 		if pindah2 >= ada2:
 			simpanan2.remove_at(indeks2)

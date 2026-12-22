@@ -193,6 +193,25 @@ static func berat_senarai(senarai: Array) -> float:
 		jumlah += berat_item(str(e.get("id", ""))) * float(banyak)
 	return jumlah
 
+## Bilangan unit sebenar yang boleh dipindah ke destinasi berdasarkan baki
+## berat. `diminta` = kuantiti yang hendak dipindah; `had <= 0` = tiada had
+## (contoh Storage/Beg). Baki 0 atau destinasi sudah melebihi had pulangkan 0
+## untuk item berberat; item 0 berat sentiasa penuh.
+static func kuantiti_ikut_baki_berat(berat_destinasi: float, had: float,
+		id_item: String, diminta: int) -> int:
+	if diminta <= 0:
+		return 0
+	if had <= 0.0:
+		return diminta
+	var berat_unit: float = berat_item(id_item)
+	if berat_unit <= 0.0:
+		return diminta
+	var baki: float = had - maxf(berat_destinasi, 0.0)
+	if baki <= 0.0:
+		return 0
+	var muat: int = int(floor((baki + 0.000001) / berat_unit))
+	return clampi(muat, 0, diminta)
+
 ## True bila berat sudah sampai ambang amaran 90% had.
 static func berat_amaran(berat: float, had: float) -> bool:
 	return had > 0.0 and berat >= had * AMBANG_BERAT_PERLAHAN

@@ -528,6 +528,13 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 		_hantar_kapal_kepada(id)
 		return
 	if arah == "ke_kapal":
+		# Had berat kapal: 500 termasuk inventori pemain pemilik.
+		jumlah = StatusPemainRef.kuantiti_ikut_baki_berat(
+			_kapal_berat(k), StatusPemainRef.HAD_BERAT_KAPAL, id_item, jumlah)
+		if jumlah <= 0:
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
 		var senarai: Array = _konteks_inventori_email(email)
 		var jumpa = null
 		for e in senarai:
@@ -551,6 +558,15 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 		item_kapal["masa_tamat"] = masa_ke_kapal
 		_kapal_simpan_tambah(k, item_kapal, jumlah)
 	else:
+		# Had berat pemain: 100.
+		var berat_p: float = StatusPemainRef.berat_senarai(
+			_konteks_inventori_email(email))
+		jumlah = StatusPemainRef.kuantiti_ikut_baki_berat(
+			berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id_item, jumlah)
+		if jumlah <= 0:
+			_hantar_inventori(id)
+			_hantar_kapal_kepada(id)
+			return
 		var entri: Variant = _kapal_entri_simpanan(k, id_item)
 		if entri == null or int(entri.get("kuantiti", 0)) < jumlah:
 			_hantar_inventori(id)

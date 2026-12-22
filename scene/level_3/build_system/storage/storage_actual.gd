@@ -760,6 +760,17 @@ func _kosongkan_keterangan() -> void:
 func _pelanggan_multiplayer() -> bool:
 	return NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false))
 
+## Had berat pemain (100): bilangan unit yang muat dalam baki berat pemain.
+func _kuantiti_ikut_berat_pemain(id: String, diminta: int) -> int:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return 0
+	var senarai = inv.get("senarai_barang")
+	var berat_p: float = StatusPemainRef.berat_senarai(
+		senarai if typeof(senarai) == TYPE_ARRAY else [])
+	return StatusPemainRef.kuantiti_ikut_baki_berat(
+		berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id, diminta)
+
 func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int) -> void:
 	if id_barang.is_empty():
 		return
@@ -834,7 +845,7 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 	_dalam_pindah = true
 	if dari_simpanan:
 		var entri = _cari_entri(id)
-		if entri == null:
+		if entri == null or _kuantiti_ikut_berat_pemain(id, 1) <= 0:
 			_dalam_pindah = false
 			return
 		var masa_keluar: Array = StatusPemainRef.salin_tamat(entri, 1)
@@ -935,7 +946,9 @@ func _ambil(id: String) -> void:
 	var entri = _cari_entri(id)
 	if entri == null:
 		return
-	var banyak: int = int(entri.get("kuantiti", 0))
+	var banyak: int = _kuantiti_ikut_berat_pemain(id, int(entri.get("kuantiti", 0)))
+	if banyak <= 0:
+		return
 	var masa_ambil: Array = StatusPemainRef.salin_tamat(entri, banyak)
 	_dalam_pindah = true
 	# tambah_item menambah 1 keping setiap panggilan, jadi diulang.
@@ -952,7 +965,11 @@ func _ambil(id: String) -> void:
 		}, true)
 	if banyak > 0:
 		inv.kemas_kini_selepas_batch()
-	simpanan.erase(entri)
+	if banyak >= int(entri.get("kuantiti", 0)):
+		simpanan.erase(entri)
+	else:
+		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - banyak)
+		StatusPemainRef.potong_tamat(entri, banyak)
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
