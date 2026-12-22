@@ -129,7 +129,7 @@ func _kemas_kini_ikan_mati() -> void:
 			continue
 		if nod != _dunia and not _dunia.is_ancestor_of(nod):
 			continue
-		if _jenis_musuh(nod) != "fish":
+		if not _jenis_mati_sama(_jenis_musuh(nod)):
 			continue
 		if not _benar(nod.get("is_dying")):
 			continue
@@ -191,6 +191,10 @@ func _data_rupa_mayat(nod: Node2D) -> Dictionary:
 	var laluan_tekstur := ""
 	if sprite.texture != null:
 		laluan_tekstur = str(sprite.texture.resource_path)
+	var radius := 0.0
+	var bentuk := nod.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk != null and bentuk.shape is CircleShape2D:
+		radius = (bentuk.shape as CircleShape2D).radius
 	return {
 		"tekstur": laluan_tekstur,
 		"hframes": sprite.hframes, "vframes": sprite.vframes, "frame": sprite.frame,
@@ -198,6 +202,7 @@ func _data_rupa_mayat(nod: Node2D) -> Dictionary:
 		"offset_x": sprite.offset.x, "offset_y": sprite.offset.y,
 		"rot": sprite.rotation,
 		"skala_x": sprite.scale.x, "skala_y": sprite.scale.y,
+		"radius": radius,
 	}
 
 ## Data penuh satu mayat untuk snapshot dunia dan kesan mayat_muncul.

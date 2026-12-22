@@ -1,0 +1,27 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scene/Mob/MayatMob.gd" id="1_mayat"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/semut_worker.svg" id="2_tekstur"]
+[ext_resource type="Script" path="res://scene/Mob/DropComponent.gd" id="3_drop"]
+[ext_resource type="PackedScene" path="res://scene/Item/0031KitinSemut/0031KitinSemut.tscn" id="4_kitin"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_mayat_semut"]
+radius = 8.0
+
+[node name="MayatSemut" type="Area2D" groups=["Mayat"]]
+collision_layer = 0
+collision_mask = 1
+script = ExtResource("1_mayat")
+jumlah_harvest = 3
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+scale = Vector2(0.16, 0.16)
+texture = ExtResource("2_tekstur")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_mayat_semut")
+
+[node name="DropComponent" type="Node2D" parent="."]
+script = ExtResource("3_drop")
+drop_scenes = Array[PackedScene]([ExtResource("4_kitin")])
+drop_percentages = Array[float]([100.0])

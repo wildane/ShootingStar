@@ -9,6 +9,9 @@ extends CharacterBody2D
 
 signal semut_mati(semut)
 
+## Mayat boleh harvest yang ditinggalkan semua jenis semut (worker/soldier).
+const MAYAT_SEMUT := preload("res://scene/biome/koloni_ant/MayatSemut.tscn")
+
 @export_group("Jenis")
 @export var jenis_semut: String = "worker"
 @export var benih: int = 1
@@ -302,9 +305,12 @@ func _gerak_arah(arah: Vector2, laju: float, delta: float) -> void:
 
 
 func _hadapi(arah: Vector2) -> void:
-	if _sprite != null:
-		# Tekstur semut menghadap atas (-Y), jadi tambah 90 darjah.
-		_sprite.rotation = arah.angle() + PI * 0.5
+	if arah.length_squared() < 0.000001:
+		return
+	# Tekstur semut menghadap atas (-Y), jadi tambah 90 darjah. Putaran akar
+	# dipakai supaya snapshot MP (global_rotation) membawa orientasi yang sama
+	# seperti singleplayer tanpa logik putaran berasingan.
+	rotation = arah.angle() + PI * 0.5
 
 
 func _mainkan_bunyi(nama: String, isipadu_db: float) -> void:
@@ -359,17 +365,10 @@ func _mati() -> void:
 	_mainkan_bunyi(bunyi_mati, isipadu_mati)
 	semut_mati.emit(self)
 
-	# Drop hanya di tempatan (SP). Server MP beri drop melalui server_musuh.
-	var milik_tempatan: bool = not bool(get_meta("dari_server", false)) \
-		and not NetworkManager.mod_server
-	if milik_tempatan:
-		# Masa sama dengan cermin/server (0.45-0.5s) sebelum drop diberi.
-		await get_tree().create_timer(0.45).timeout
-		if is_instance_valid(self):
-			var drop := get_node_or_null("DropComponent")
-			if drop != null and drop.has_method("trigger_drop"):
-				# Kuantiti rawak 1-2.
-				drop.call("trigger_drop", randi_range(1, 2))
+	# SP dan server MP sama-sama tinggalkan mayat boleh harvest. Klien cermin
+	# tidak spawn mayat sendiri; mayat diurus server melalui snapshot.
+	if not bool(get_meta("dari_server", false)):
+		_tinggal_mayat()
 
 	if _sprite != null:
 		var tw := create_tween().set_parallel(true)
@@ -377,6 +376,43 @@ func _mati() -> void:
 		tw.tween_property(_sprite, "scale", _skala_asal * 0.4, 0.45)
 	await get_tree().create_timer(0.45).timeout
 	queue_free()
+
+
+## Spawn mayat di posisi dan orientasi semut. Loot, radius collision dan rupa
+## disalin daripada semut hidup supaya semua jenis semut kekal betul.
+func _tinggal_mayat() -> void:
+	if MAYAT_SEMUT == null:
+		return
+	var ibu := get_parent()
+	if ibu == null:
+		return
+	var mayat := MAYAT_SEMUT.instantiate()
+	if mayat == null:
+		return
+	mayat.jumlah_harvest = maxi(max_hp, 1)
+	var drop_src := get_node_or_null("DropComponent")
+	var drop_dst := mayat.get_node_or_null("DropComponent")
+	if drop_src != null and drop_dst != null:
+		var senarai = drop_src.get("drop_scenes")
+		if typeof(senarai) == TYPE_ARRAY:
+			drop_dst.set("drop_scenes", senarai.duplicate())
+		var peratus = drop_src.get("drop_percentages")
+		if typeof(peratus) == TYPE_ARRAY:
+			drop_dst.set("drop_percentages", peratus.duplicate())
+	var bentuk_src := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	var bentuk_dst := mayat.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk_src != null and bentuk_dst != null and bentuk_src.shape is CircleShape2D:
+		bentuk_dst.shape = (bentuk_src.shape as CircleShape2D).duplicate()
+	mayat.set_meta("posisi_asas", global_position)
+	mayat.set_meta("rotasi_asas", global_rotation)
+	ibu.add_child(mayat)
+	if mayat is Node2D:
+		(mayat as Node2D).global_position = global_position
+		(mayat as Node2D).global_rotation = global_rotation
+		mayat.set_meta("posisi_asas", (mayat as Node2D).global_position)
+		mayat.set_meta("rotasi_asas", (mayat as Node2D).global_rotation)
+	if _sprite != null and mayat.has_method("guna_rupa"):
+		mayat.call("guna_rupa", _sprite, _skala_asal)
 
 
 ## Animasi mati cermin klien (tanpa drop/bunyi tempatan).

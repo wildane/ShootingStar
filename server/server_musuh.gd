@@ -45,10 +45,10 @@ func _senarai_musuh() -> Array:
 		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
 			continue
 		var jenis := _jenis_musuh(nod)
-		# Ikan Galaxy yang sedang mati kekal dalam snapshot sehingga animasi
-		# mati habis supaya semua klien main animasi yang sama. Mob lain kekal
-		# seperti sebelum ini (dibuang sebaik sedang mati).
-		if (_benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying"))) and jenis != "fish":
+		# GalaxyFish, PutterFish dan Piranha yang sedang mati kekal dalam
+		# snapshot sehingga animasi mati habis supaya semua klien main animasi
+		# yang sama. Mob lain dibuang sebaik sedang mati.
+		if (_benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying"))) and not _jenis_mati_sama(jenis):
 			continue
 		var hp_nilai = nod.get("hp")
 		if hp_nilai == null:
@@ -120,6 +120,10 @@ func _jenis_musuh(nod: Node) -> String:
 	if nod.is_in_group("Raider") or str(nod.get("mod_penyerang")) == "true" or laluan.contains("HuskLurkerRaider"):
 		return "raider"
 	return "husk"
+
+## Ikan yang berkongsi logik dan animasi mati GalaxyFish.
+func _jenis_mati_sama(jenis: String) -> bool:
+	return jenis == "fish" or jenis == "piranha" or jenis == "putter"
 
 func _hp_musuh(nod) -> int:
 	var hp_nilai = nod.get("hp")
@@ -259,7 +263,7 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 		if int(nod.get_meta("id_net", 0)) != id_musuh:
 			continue
 		var bunyi_senyap: Array = []
-		if _jenis_musuh(nod) == "fish":
+		if _jenis_mati_sama(_jenis_musuh(nod)):
 			bunyi_senyap = ["letupan"]
 		_dengan_bunyi_senyap(bunyi_senyap, func():
 			if nod.has_method("take_damage"):
@@ -278,12 +282,11 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 				_hantar(id_lain, kesan)
 		return
 
-## Hanya Semut yang singleplayer jatuhkan item terus pada kematian.
-## Piranha, PutterFish, Husk/Raider/Boss/Lebah dan ikan Galaxy meninggalkan
-## mayat untuk di-harvest melalui MayatMob.
-func _musuh_drop_terus(musuh: Node) -> bool:
-	var jenis := _jenis_musuh(musuh)
-	return jenis.begins_with("semut") or musuh.is_in_group("SemutAnt")
+## Semua mob kini meninggalkan mayat untuk di-harvest melalui MayatMob,
+## termasuk Semut, Piranha, PutterFish, Husk/Raider/Boss/Lebah dan GalaxyFish.
+## Tiada drop terus berasingan supaya loot tidak berganda.
+func _musuh_drop_terus(_musuh: Node) -> bool:
+	return false
 
 ## Catat drop terus apabila mob mula mati kerana tembakan klien. Drop diberi
 ## selepas 0.5 s (masa yang sama dengan singleplayer). Server tidak jalankan
@@ -411,7 +414,7 @@ func _kemas_kini_musuh_mati() -> void:
 		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
 			continue
 		var jenis := _jenis_musuh(nod)
-		if jenis == "fish":
+		if _jenis_mati_sama(jenis):
 			continue
 		if not (_benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying"))):
 			continue

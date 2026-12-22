@@ -3,7 +3,8 @@
 [ext_resource type="Script" uid="uid://d3hkceaxdd7ug" path="res://scene/Mob/PutterFish/PutterFish.gd" id="1_8qpun"]
 [ext_resource type="Texture2D" uid="uid://bj36v7fjtwmvi" path="res://scene/Mob/PutterFish/Image_362.png" id="1_vr6me"]
 [ext_resource type="Script" uid="uid://bud0jf471x14a" path="res://scene/Mob/PutterFish/AttackComponent.gd" id="3_6q6gk"]
-[ext_resource type="Script" uid="uid://dlnb766ffu5or" path="res://scene/Mob/HealthComponent.gd" id="4_1tvxh"]
+[ext_resource type="Script" uid="uid://dtjmfboaeffm8" path="res://scene/GalaxyFish/HealthComponent.gd" id="4_1tvxh"]
+[ext_resource type="PackedScene" path="res://scene/Mob/MayatPutterFish.tscn" id="9_mayat"]
 
 [ext_resource type="Script" uid="uid://dq8xh2v4xrros" path="res://scene/Mob/DropComponent.gd" id="5_dropcomp"]
 [ext_resource type="PackedScene" uid="uid://dh24exe0ct35l" path="res://scene/Item/0005SpaceFishFillet/0005SpaceFishFillet.tscn" id="6_drop5"]
@@ -43,3 +44,4 @@ deflate_animation_speed = 0.1
 
 [node name="HealthComponent" type="Node2D" parent="." unique_id=1265711497]
 script = ExtResource("4_1tvxh")
+mayat_scene = ExtResource("9_mayat")

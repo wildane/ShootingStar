@@ -2,7 +2,8 @@
 
 [ext_resource type="Texture2D" uid="uid://dcu2tmveg4drk" path="res://scene/Mob/Piranha/Image_388.png" id="1_ccwde"]
 [ext_resource type="Script" uid="uid://6hw12sfip2ow" path="res://scene/Mob/Piranha/Piranha.gd" id="1_nq4by"]
-[ext_resource type="Script" uid="uid://b0rpai3lw7s03" path="res://scene/Mob/Piranha/HealthComponent.gd" id="3_xp3ep"]
+[ext_resource type="Script" uid="uid://dtjmfboaeffm8" path="res://scene/GalaxyFish/HealthComponent.gd" id="3_xp3ep"]
+[ext_resource type="PackedScene" path="res://scene/Mob/MayatPiranha.tscn" id="9_mayat"]
 [ext_resource type="Script" uid="uid://dq8xh2v4xrros" path="res://scene/Mob/DropComponent.gd" id="4_ld77o"]
 [ext_resource type="Script" uid="uid://dnty725v1mdnj" path="res://scene/Mob/Piranha/AttackComponent.gd" id="5_k24y1"]
 
@@ -45,6 +46,7 @@ drop_percentages = Array[float]([60.0, 35.0, 5.0])
 
 [node name="HealthComponent" type="Node2D" parent="." unique_id=1991635099]
 script = ExtResource("3_xp3ep")
+mayat_scene = ExtResource("9_mayat")
 
 [node name="AttackComponent" type="Node2D" parent="." unique_id=745836898]
 script = ExtResource("5_k24y1")

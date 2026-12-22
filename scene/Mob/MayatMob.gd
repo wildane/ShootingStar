@@ -220,6 +220,13 @@ func pakai_rupa_server(data: Dictionary) -> void:
 	_sprite.frame = int(data.get("frame", _sprite.frame))
 	_sprite.flip_h = bool(data.get("flip_h", _sprite.flip_h))
 	_sprite.flip_v = bool(data.get("flip_v", _sprite.flip_v))
+	var radius := float(data.get("radius", 0.0))
+	if radius > 0.0:
+		var bentuk := get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if bentuk != null and bentuk.shape is CircleShape2D:
+			var bulatan := (bentuk.shape as CircleShape2D).duplicate() as CircleShape2D
+			bulatan.radius = radius
+			bentuk.shape = bulatan
 
 
 ## Tetapkan baki harvest cermin klien ikut nilai server.

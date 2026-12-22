@@ -552,7 +552,7 @@ func _tick_ship_peluru(delta: float) -> void:
 
 func _ship_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
 	var damage := float(p["damage"])
-	var bunyi_senyap: Array = ["letupan"] if _jenis_musuh(musuh) == "fish" else []
+	var bunyi_senyap: Array = ["letupan"] if _jenis_mati_sama(_jenis_musuh(musuh)) else []
 	_dengan_bunyi_senyap(bunyi_senyap, func():
 		if musuh.has_method("take_damage"):
 			musuh.call("take_damage", damage)

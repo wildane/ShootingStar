@@ -4,11 +4,16 @@ extends Node
 @export var max_hp: int = 5
 @export var panic_duration: float = 1.5
 
+@export_group("Mayat")
+## Scene mayat yang ditinggalkan di tempat ikan mati. GalaxyFish, PutterFish
+## dan Piranha berkongsi logik serta animasi mati yang sama; hanya PNG mayat
+## berbeza melalui export ini.
+@export var mayat_scene: PackedScene = preload("res://scene/Mob/MayatGalaxyFish.tscn")
+
 var hp: int = 5
 @onready var parent_fish = get_parent()
 
-# Mayat yang ditinggalkan di tempat ikan mati. Mayat itu boleh di-harvest
-# pemain; bilangan harvest ikut HP maksimum ikan (HP 5 = 5 kali harvest).
+# Nama lama dikekalkan sebagai fallback jika mayat_scene dikosongkan.
 const MAYAT_GALAXY_FISH := preload("res://scene/Mob/MayatGalaxyFish.tscn")
 
 func _ready() -> void:
@@ -148,7 +153,8 @@ func tinggal_mayat() -> void:
 	var ibu := parent_fish.get_parent()
 	if ibu == null:
 		return
-	var mayat := MAYAT_GALAXY_FISH.instantiate()
+	var scene_mayat: PackedScene = mayat_scene if mayat_scene != null else MAYAT_GALAXY_FISH
+	var mayat := scene_mayat.instantiate()
 	if mayat == null:
 		return
 	mayat.jumlah_harvest = maxi(max_hp, 1)

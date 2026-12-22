@@ -447,7 +447,7 @@ func _turret_peluru_hit(p: Dictionary, hit_pos: Vector2, collider: Variant) -> v
 	if musuh != null and is_instance_valid(musuh) and musuh is Node2D:
 		var m2d := musuh as Node2D
 		var damage := float(p.get("damage", 2.0))
-		var bunyi_senyap: Array = ["letupan"] if _jenis_musuh(musuh) == "fish" else []
+		var bunyi_senyap: Array = ["letupan"] if _jenis_mati_sama(_jenis_musuh(musuh)) else []
 		_dengan_bunyi_senyap(bunyi_senyap, func():
 			if musuh.has_method("take_damage"):
 				musuh.call("take_damage", damage)
