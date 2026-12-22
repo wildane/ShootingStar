@@ -9,7 +9,7 @@ const PORT_ENET_LALAI := 7777
 const JARAK_HANTAR := 0.05
 const JARAK_DUNIA := 0.1
 const JARAK_MUSUH := 0.033
-const JARAK_MUSUH_LAJU := 0.016 # 60 Hz: ikan yang sedang lari sahaja
+const JARAK_MUSUH_LAJU := 0.016 # 60 Hz: lebah dan ikan yang sedang lari
 const JARAK_SMELTER := 0.1
 const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
@@ -329,6 +329,17 @@ func _sedut_snapshot() -> void:
 			_snap_masa_akhir.erase(id)
 			continue
 		var p: Dictionary = _snap_pending[id]
+		if p.is_empty():
+			continue
+		# Snapshot gerakan laju (lebah dan ikan lari): hantar setiap bingkai
+		# tanpa tersekat kadar snapshot besar. Jenis ini kekal latest-wins.
+		if p.has("musuh_laju"):
+			var e_laju: Dictionary = p["musuh_laju"]
+			if not bool(e_laju.get("keping", false)):
+				_hantar_snapshot_mentah(int(id), str(e_laju.get("teks", "")),
+						e_laju.get("bait", PackedByteArray()) as PackedByteArray)
+				_snap_dihantar += 1
+				p.erase("musuh_laju")
 		if p.is_empty():
 			continue
 		var jumlah_bait := 0

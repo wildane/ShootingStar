@@ -695,6 +695,14 @@ func pakai_state_server(state: Dictionary) -> void:
 		sprite.modulate = Color.WHITE
 
 
+## Cermin MP: guna semula animasi badan dan timing SP setiap physics tick
+## walaupun AI cermin dimatikan. Rupa sprite tidak diubah.
+func animasi_cermin(delta: float) -> void:
+	if is_dying:
+		return
+	_animasi_badan(delta)
+
+
 ## Pemain mati: lebah berhenti menyerang dan pulang ke sarang tanpa bunyi.
 ## Dipanggil BiomeLebah supaya tiada ancaman menunggu pemain di tempat respawn.
 func tenang_dan_pulang() -> void:

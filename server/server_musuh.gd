@@ -152,7 +152,7 @@ func _hantar_musuh() -> void:
 	}
 	_hantar_snapshot_semua(data)
 
-## Snapshot laju (60 Hz) untuk ikan yang sedang lari sahaja.
+## Snapshot laju (60 Hz) untuk lebah dan ikan yang sedang lari.
 ## Hanya kemas kini posisi/velocity; klien tidak buang musuh lain.
 func _hantar_musuh_lari() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
@@ -163,13 +163,16 @@ func _hantar_musuh_lari() -> void:
 			continue
 		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
 			continue
-		if str(nod.scene_file_path).find("GalaxyFish") == -1:
-			continue
 		if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
 			continue
-		var lari: bool = _benar(nod.get("is_panicking")) or _benar(nod.get("is_fleeing"))
-		if not lari:
-			continue
+		var lebah: bool = nod.is_in_group("Lebah")
+		var ikan_lari: bool = false
+		if not lebah:
+			if str(nod.scene_file_path).find("GalaxyFish") == -1:
+				continue
+			ikan_lari = _benar(nod.get("is_panicking")) or _benar(nod.get("is_fleeing"))
+			if not ikan_lari:
+				continue
 		if not nod.has_meta("id_net"):
 			continue
 		var n: Node2D = nod
@@ -178,9 +181,10 @@ func _hantar_musuh_lari() -> void:
 			var v = nod.get("velocity")
 			if v is Vector2:
 				vel = v
+		var jenis := _jenis_musuh(nod)
 		senarai.append({
 			"id": int(nod.get_meta("id_net")),
-			"jenis": "fish",
+			"jenis": jenis,
 			"x": n.global_position.x,
 			"y": n.global_position.y,
 			"rot": n.global_rotation,
@@ -189,7 +193,7 @@ func _hantar_musuh_lari() -> void:
 			"hp": _hp_musuh(nod),
 			"jenis_state": int(JenisMob.jenis_nod(nod)),
 			"keadaan": int(JenisMob.keadaan_nod(nod)),
-			"lari": true,
+			"lari": ikan_lari,
 		})
 	if senarai.is_empty():
 		return

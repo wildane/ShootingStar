@@ -1184,45 +1184,79 @@ func _on_musuh_update(data: Dictionary) -> void:
 		# daripada snapshot; animasi tempatan yang dikawal peristiwa server.
 		if _musuh_mati.has(id):
 			continue
-		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
-		var rot := float(item.get("rot", 0.0))
-		var hp := int(item.get("hp", 1))
-		var state := {
-			"jenis_state": int(item.get("jenis_state", 2)),
-			"keadaan": int(item.get("keadaan", 0)),
-			"marah": float(item.get("marah", 0.0)),
-			"fasa": str(item.get("fasa", "")),
-			"amaran": float(item.get("amaran", 0.0)),
-		}
 		var lama: Dictionary = _musuh_sasaran.get(id, {})
 		var pos_lama: Vector2 = lama.get("pos", Vector2.INF)
 		var rot_lama := float(lama.get("rot", 999999.0))
 		var hp_lama := int(lama.get("hp", -999999))
 		var state_lama = lama.get("state", {})
+		var jenis_lama := str(lama.get("jenis", ""))
+		var lari_lama := bool(lama.get("lari", false))
+		var jenis_item := str(item.get("jenis", jenis_lama))
+		if jenis_item == "":
+			jenis_item = "husk"
+		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		var rot := float(item.get("rot", 0.0))
+		var hp := int(item.get("hp", hp_lama if hp_lama != -999999 else 1))
+		var state: Dictionary = {}
+		if typeof(state_lama) == TYPE_DICTIONARY:
+			state = (state_lama as Dictionary).duplicate(true)
+		else:
+			state = {"jenis_state": 2, "keadaan": 0, "marah": 0.0, "fasa": "", "amaran": 0.0}
+		for k in ["jenis_state", "keadaan", "marah", "fasa", "amaran"]:
+			if item.has(k):
+				state[k] = item[k]
+		if not state.has("jenis_state"):
+			state["jenis_state"] = 2
+		if not state.has("keadaan"):
+			state["keadaan"] = 0
+		if not state.has("marah"):
+			state["marah"] = 0.0
+		if not state.has("fasa"):
+			state["fasa"] = ""
+		if not state.has("amaran"):
+			state["amaran"] = 0.0
+		var seq_snap := int(data.get("seq", -1))
+		var seq_lama := int(lama.get("seq", -1))
+		# Snapshot penuh boleh tiba selepas snapshot laju dengan masa sampel
+		# lebih lama. Jangan biar kinematik lama menulis semula posisi laju;
+		# state/HP tetap dikemas kini.
+		var gerak_basi: bool = seq_snap >= 0 and seq_lama >= 0 and seq_snap < seq_lama
+		var pos_lama_sah: bool = pos_lama != Vector2.INF
+		if gerak_basi and separa:
+			continue
+		if gerak_basi and pos_lama_sah:
+			pos = pos_lama
+			rot = rot_lama
 		var masa_kini := Time.get_ticks_msec() / 1000.0
 		var halaju_lama: Vector2 = lama.get("halaju", Vector2.ZERO)
 		var halaju := halaju_lama
-		var ada_vel_server: bool = item.has("vx") or item.has("vy")
-		if ada_vel_server:
-			halaju = Vector2(float(item.get("vx", 0.0)), float(item.get("vy", 0.0)))
-		elif pos_lama != Vector2.INF:
-			var dt := masa_kini - float(lama.get("masa", masa_kini))
-			if dt > 0.001 and dt < 1.0:
-				halaju = (pos - pos_lama) / dt
+		var masa_snap := masa_kini
+		if gerak_basi and pos_lama_sah:
+			masa_snap = float(lama.get("masa", masa_kini))
+		else:
+			var ada_vel_server: bool = item.has("vx") or item.has("vy")
+			if ada_vel_server:
+				halaju = Vector2(float(item.get("vx", 0.0)), float(item.get("vy", 0.0)))
+			elif pos_lama_sah:
+				var dt := masa_kini - float(lama.get("masa", masa_kini))
+				if dt > 0.001 and dt < 1.0:
+					halaju = (pos - pos_lama) / dt
 		var pos_berubah: bool = pos_lama.distance_squared_to(pos) > 0.000001
 		var rot_berubah: bool = absf(rot_lama - rot) > 0.0001
 		var hp_berubah: bool = hp_lama != hp
 		var state_berubah: bool = not _state_musuh_sama(state_lama, state)
 		var baru: bool = not _musuh.has(id) or not is_instance_valid(_musuh[id])
+		var seq_simpan := seq_lama if gerak_basi and pos_lama_sah else (seq_snap if seq_snap >= 0 else seq_lama)
 		_musuh_sasaran[id] = {
 			"pos": pos, "rot": rot, "hp": hp, "state": state,
-			"masa": masa_kini, "halaju": halaju,
-			"lari": bool(item.get("lari", false)),
-			"jenis": str(item.get("jenis", "")),
+			"masa": masa_snap, "halaju": halaju,
+			"seq": seq_simpan,
+			"lari": bool(item.get("lari", lari_lama)),
+			"jenis": jenis_item,
 		}
 		var dekat := _objek_dekat(pos)
 		if baru:
-			_spawn_musuh(id, str(item.get("jenis", "husk")), pos, rot, hp, state)
+			_spawn_musuh(id, jenis_item, pos, rot, hp, state)
 			_catat_item(true, not dekat)
 		else:
 			if not pos_berubah and not rot_berubah and not hp_berubah and not state_berubah:
@@ -1451,10 +1485,11 @@ func _gerakkan_musuh(delta: float) -> void:
 		var halaju: Vector2 = sasaran.get("halaju", Vector2.ZERO)
 		var jenis_mob := str(sasaran.get("jenis", ""))
 		var lari := bool(sasaran.get("lari", false))
-		# Ikan (terutama yang sedang lari) guna velocity server untuk gerak
-		# licin setiap bingkai, bukan lerped ke posisi snapshot. Posisi
-		# snapshot hanya betulkan drift (snap jika beza > 64 px).
-		if jenis_mob == "fish" or lari:
+		# Ikan, ikan lari dan lebah guna velocity server untuk gerak licin
+		# setiap bingkai, bukan lerped ke posisi snapshot. Posisi snapshot
+		# hanya betulkan drift (snap jika beza > 64 px).
+		var lebah: bool = jenis_mob.begins_with("lebah")
+		if jenis_mob == "fish" or lari or lebah:
 			# Integrasi velocity setiap bingkai (macam single player).
 			nod.global_position += halaju * delta
 			# Sasaran drift: posisi server + velocity * umur (clamp 0.15 s).
@@ -1467,12 +1502,16 @@ func _gerakkan_musuh(delta: float) -> void:
 				nod.global_position = sasaran_drift
 			elif jarak_drift > 0.5:
 				nod.global_position = nod.global_position.lerp(sasaran_drift, minf(1.0, 5.0 * delta))
-			# Putaran ikut arah gerakan (sama macam single player).
+			# Putaran ikut arah gerakan (sama macam single player: ikan 8,
+			# lebah 7 dalam _gerak).
+			var kadar_putar := 7.0 if lebah else 8.0
 			if halaju.length() > 0.01:
 				var arah_sasaran := halaju.angle()
-				nod.global_rotation = lerp_angle(nod.global_rotation, arah_sasaran, minf(1.0, 8.0 * delta))
+				nod.global_rotation = lerp_angle(nod.global_rotation, arah_sasaran, minf(1.0, kadar_putar * delta))
 			else:
-				nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, minf(1.0, 8.0 * delta))
+				nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, minf(1.0, kadar_putar * delta))
+			if lebah and nod.has_method("animasi_cermin"):
+				nod.call("animasi_cermin", delta)
 			continue
 		# Mob lain: logik sedia ada (ekstrapolasi + lerp/snap).
 		var pos_sasaran := pos_asal
