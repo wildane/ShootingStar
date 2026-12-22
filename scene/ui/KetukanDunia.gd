@@ -61,6 +61,27 @@ static func pemain_berjalan_kaki(dari: Node) -> bool:
 	return true
 
 
+## Benar bila pemain tempatan sedang berada dalam kapal. Utamakan nod ber-meta
+## "local" supaya pemain jauh dalam multiplayer tidak mengunci build pemain
+## tempatan. Tiada nod pemain (ujian tanpa pemain) bermakna tidak dalam kapal.
+static func pemain_dalam_kapal(dari: Node) -> bool:
+	if dari == null or not is_instance_valid(dari) or not dari.is_inside_tree():
+		return false
+	var tempatan: Node = null
+	for pemain in dari.get_tree().get_nodes_in_group("Player"):
+		if pemain == null or not is_instance_valid(pemain):
+			continue
+		if bool(pemain.get_meta("local", false)):
+			tempatan = pemain
+			break
+		if tempatan == null:
+			tempatan = pemain
+	if tempatan == null:
+		return false
+	return tempatan.is_in_group("DalamKapal") \
+		or bool(tempatan.get_meta("dalam_kapal", false))
+
+
 ## Bug 002-7: benar bila ada UI modal dunia sedang terbuka (Inventory/BAG,
 ## panel beg/kapal, MenuUI kilang/perabot, atau pokok dijeda). Butang interaksi
 ## dunia (Board, beg, Scrap, Ship Inventory, senjata) mesti tersembunyi dan

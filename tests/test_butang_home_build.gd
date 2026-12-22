@@ -5,7 +5,8 @@ extends Node2D
 ##   - repair selepas build, mod tukar berulang, tekan Home dua kali,
 ##     tutup/buka panel, mati dan respawn;
 ##   - pemain jauh (> JARAK_BINA) tidak trigger, dekat (<= JARAK_BINA) trigger
-##     untuk build, demolish dan repair dengan nilai jarak yang sama;
+##     untuk build dan demolish; repair guna JARAK_REPAIR (28 px seperti
+##     sebelum 3beef53) supaya berdiri sebelah sasaran tetap berjaya;
 ##   - kerja setengah jalan tidak mengunci repair tile lain;
 ##   - laluan server MP (_build_tap + _kemas_kini_*): jarak, bahan, keadaan bangunan.
 ## Fail data server sebenar disandarkan dan dipulihkan di akhir ujian.
@@ -17,6 +18,7 @@ const FAIL_SERVER := [
 	"user://pemain_inventori.json",
 ]
 const JARAK_BINA_HARAP: float = 20.0
+const JARAK_REPAIR_HARAP: float = 28.0
 const ID_STEEL := "item_0009"
 
 class AsteroidUjian extends Node2D:
@@ -130,9 +132,11 @@ func _home_bersih(grid: Node2D, nama: String) -> bool:
 func _jalan() -> void:
 	await _tunggu_frame()
 	_semak(is_equal_approx(float(GRID_SCRIPT.JARAK_BINA), JARAK_BINA_HARAP),
-		"J1: JARAK_BINA = %.1f px (dikurangkan dari 28.0, sama untuk build/repair/demolish)" % float(GRID_SCRIPT.JARAK_BINA))
+		"J1: JARAK_BINA = %.1f px untuk build/demolish" % float(GRID_SCRIPT.JARAK_BINA))
 	_semak(float(GRID_SCRIPT.JARAK_BINA) > 8.0 and float(GRID_SCRIPT.JARAK_BINA) < 28.0,
-		"J2: jarak dalam julat munasabah (> separuh tile 8 px, < nilai lama 28 px)")
+		"J2: jarak build dalam julat munasabah (> separuh tile 8 px, < nilai lama 28 px)")
+	_semak(is_equal_approx(float(GRID_SCRIPT.JARAK_REPAIR), JARAK_REPAIR_HARAP),
+		"J3: JARAK_REPAIR = %.1f px (jarak repair sebelum 3beef53)" % float(GRID_SCRIPT.JARAK_REPAIR))
 	await _uji_sp_repair_selepas_build()
 	await _uji_sp_tukar_mod_dan_double_home()
 	await _uji_sp_jarak_build_repair_demolish()
@@ -309,16 +313,16 @@ func _uji_sp_jarak_build_repair_demolish() -> void:
 	grid.call("muat_data_save", {"tiles": [{"x": gr.x, "y": gr.y, "jenis": 1, "hp": 2}], "rancang": [], "padam_tanda": [], "baiki_tanda": []})
 	_semak(_tile_jenis(grid, gr) == 1 and int(grid.call("hp_tile", gr)) == 2,
 		"D9: tile Wall rosak 2/3 sedia untuk repair")
-	pemain.global_position = cr + Vector2(24.0, 0.0)
+	pemain.global_position = cr + Vector2(30.0, 0.0)
 	grid.call("_pilih", 4)
 	_semak(bool(grid.call("letak", gr)) and _tanda_ada(grid, "_baiki_tanda", gr),
 		"D10: tanda repair dibuat")
 	_tick(grid, 0.5, 3)
 	_semak(int(grid.call("hp_tile", gr)) == 2 and not _kemajuan_ada(grid, "_baiki_kemajuan", gr),
-		"D11: Repair jauh (24 px) tidak trigger")
-	pemain.global_position = cr + Vector2(19.5, 0.0)
+		"D11: Repair jauh (30 px > 28) tidak trigger dan plan kekal")
+	pemain.global_position = cr + Vector2(24.0, 0.0)
 	_tick(grid, 0.5, 3)
-	_semak(int(grid.call("hp_tile", gr)) == 3, "D12: Repair dekat (19.5 px) trigger dan HP pulih")
+	_semak(int(grid.call("hp_tile", gr)) == 3, "D12: Repair dekat (24 px <= 28) trigger dan HP pulih")
 	s["root"].queue_free()
 	await _tunggu_frame()
 
@@ -478,6 +482,8 @@ func _uji_server_mp() -> void:
 	var c := _tengah(grid, g)
 	var jauh := c + Vector2(24.0, 0.0)
 	var dekat := c + Vector2(19.5, 0.0)
+	var jauh_baiki := c + Vector2(30.0, 0.0)
+	var dekat_baiki := c + Vector2(24.0, 0.0)
 
 	# Jenis tidak sah ditolak server.
 	srv.call("_build_tap", 7, {"jenis": 99, "x": 9, "y": 9})
@@ -527,14 +533,14 @@ func _uji_server_mp() -> void:
 	srv.call("_build_tap", 7, {"jenis": 4, "x": g.x, "y": g.y})
 	_semak(_tanda_ada(grid, "_baiki_tanda", g), "S11: server terima plan Repair")
 	_srv_muat_inv(srv, email)
-	grid.call("_kemas_kini_baiki", 0.5, jauh)
-	grid.call("_kemas_kini_baiki", 0.5, jauh)
+	grid.call("_kemas_kini_baiki", 0.5, jauh_baiki)
+	grid.call("_kemas_kini_baiki", 0.5, jauh_baiki)
 	_semak(int(grid.call("hp_tile", g)) == 2 and not _kemajuan_ada(grid, "_baiki_kemajuan", g),
-		"S12: server tidak repair bila pemain jauh (24 px)")
-	grid.call("_kemas_kini_baiki", 0.5, dekat)
-	grid.call("_kemas_kini_baiki", 0.5, dekat)
+		"S12: server tidak repair bila pemain jauh (30 px > 28)")
+	grid.call("_kemas_kini_baiki", 0.5, dekat_baiki)
+	grid.call("_kemas_kini_baiki", 0.5, dekat_baiki)
 	_srv_simpan_inv(srv, email)
-	_semak(int(grid.call("hp_tile", g)) == 3, "S13: server repair bila pemain dekat (19.5 px)")
+	_semak(int(grid.call("hp_tile", g)) == 3, "S13: server repair bila pemain dekat (24 px <= 28)")
 	_semak(_srv_steel(srv, email) == 45,
 		"S14: server tolak 1 Steel untuk repair (kini %d)" % _srv_steel(srv, email))
 	# Repair pada tile penuh ditolak.
@@ -559,7 +565,10 @@ func _uji_server_mp() -> void:
 	# Server guna JARAK_BINA yang sama dengan klien (20 px).
 	_semak(not bool(grid.call("_pemain_dekat", g, c + Vector2(20.5, 0.0)))
 		and bool(grid.call("_pemain_dekat", g, c + Vector2(19.5, 0.0))),
-		"S20: semakan jarak server = %.1f px (20.5 tak trigger, 19.5 trigger)" % float(GRID_SCRIPT.JARAK_BINA))
+		"S20: semakan jarak build server = %.1f px (20.5 tak trigger, 19.5 trigger)" % float(GRID_SCRIPT.JARAK_BINA))
+	_semak(not bool(grid.call("_pemain_dekat_repair", g, c + Vector2(28.5, 0.0)))
+		and bool(grid.call("_pemain_dekat_repair", g, c + Vector2(27.5, 0.0))),
+		"S21: semakan jarak repair server = %.1f px (28.5 tak trigger, 27.5 trigger)" % float(GRID_SCRIPT.JARAK_REPAIR))
 
 	srv.queue_free()
 	akar.queue_free()

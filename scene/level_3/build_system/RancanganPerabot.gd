@@ -107,11 +107,10 @@ func _ready() -> void:
 	set_process(false)
 	set_process_input(false)
 
-## Multiplayer sahaja: pemain dalam kapal tidak boleh dekat/akses plan
-## perabot atau mula/teruskan pembinaan. Singleplayer tidak terjejas.
-func _dalam_kapal_mp() -> bool:
-	return NetworkManager.aktif and not NetworkManager.mod_server \
-		and not KetukanDunia.pemain_berjalan_kaki(self)
+## Pemain dalam kapal tidak boleh dekat/akses plan perabot atau mula/teruskan
+## pembinaan, dalam SP dan MP.
+func _dalam_kapal_bina() -> bool:
+	return KetukanDunia.pemain_dalam_kapal(self)
 
 # ==========================================================
 # 🟢 MOD RANCANGAN (selepas preview diletak)
@@ -196,7 +195,7 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 	return true
 
 func _process(delta: float) -> void:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		if _dekat:
 			_dekat = false
 			_warna_rancang()
@@ -244,7 +243,7 @@ func _jarak_dekat() -> float:
 # Guna _input (bukan _unhandled_input) kerana AstroStateMachine menandakan tap
 # dunia sebagai handled lebih awal. Tap yang mula di atas UI dikecualikan.
 func _input(event: InputEvent) -> void:
-	if not aktif or _terbuka or _membina or _dalam_kapal_mp():
+	if not aktif or _terbuka or _membina or _dalam_kapal_bina():
 		return
 	if BuildManager.mod_pembinaan or BuildGrid.mod_aktif:
 		return
@@ -356,7 +355,7 @@ static func bertindih_rancangan_lain(nod: Node) -> bool:
 # 🪪 KAD MAKLUMAT
 # ==========================================================
 func buka_kad() -> void:
-	if not aktif or _dalam_kapal_mp():
+	if not aktif or _dalam_kapal_bina():
 		return
 	_bina_kad_jika_perlu()
 	_segarkan_bahan()
@@ -537,7 +536,7 @@ func _segarkan_bahan() -> void:
 # di dunia dengan bar kemajuan dan bunyi kerja (sama macam dinding/lantai).
 func _bina_sekarang() -> void:
 	var p := get_parent()
-	if p == null or not (p is Node2D) or _membina or _mp_pending or _dalam_kapal_mp():
+	if p == null or not (p is Node2D) or _membina or _mp_pending or _dalam_kapal_bina():
 		return
 	# Bahan boleh datang dari beg atau dari Storage dalam zon bina yang sama.
 	var kos: Array = []
@@ -635,7 +634,7 @@ func _buang_bar_bina() -> void:
 	_bar_bina = null
 
 func _kemas_kini_pembinaan(delta: float) -> void:
-	if get_parent() == null or _dalam_kapal_mp():
+	if get_parent() == null or _dalam_kapal_bina():
 		return
 	_kemajuan = clampf(_kemajuan + delta / MASA_BINA, 0.0, 1.0)
 	_masa_bunyi -= delta
@@ -649,7 +648,7 @@ func _kemas_kini_pembinaan(delta: float) -> void:
 	_selesai_bina()
 
 func _selesai_bina() -> void:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		reset_bina_mp()
 		if aktif:
 			set_process(true)

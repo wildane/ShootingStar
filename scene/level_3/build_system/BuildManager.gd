@@ -30,13 +30,12 @@ var _tekan_atas_ui_preview: bool = false
 # ==========================================================
 # 🏗️ CONSTRUCTION INITIALIZATION
 # ==========================================================
-## Multiplayer sahaja: pemain dalam kapal tidak boleh mula/akses mod bina.
-func _dalam_kapal_mp() -> bool:
-	return NetworkManager.aktif and not NetworkManager.mod_server \
-		and not KetukanDunia.pemain_berjalan_kaki(self)
+## Pemain dalam kapal tidak boleh mula/akses mod bina perabot (SP dan MP).
+func _dalam_kapal_bina() -> bool:
+	return KetukanDunia.pemain_dalam_kapal(self)
 
 func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_group: String = ""):
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		tamatkan_pembinaan()
 		return
 	# 1. Bersihkan sebarang mod binaan lama yang tersangkut
@@ -127,7 +126,7 @@ func _tutup_mod_grid() -> void:
 # lain), jangan biar mod pembinaan tersangkut. Kalau tersangkut, player
 # terkunci tak boleh gerak sampai butang build ditekan.
 func _process(_delta: float) -> void:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		if mod_pembinaan:
 			batal_pembinaan()
 		return
@@ -189,7 +188,7 @@ func _input(event: InputEvent):
 # --- VERSI SENTUHAN: heret = gerakkan preview, tap = sahkan bina ---
 # Guna _unhandled_input supaya tap pada butang/panel UI tidak membina bangunan.
 func _unhandled_input(event: InputEvent) -> void:
-	if _dalam_kapal_mp() or not mod_pembinaan or not is_instance_valid(hologram_aktif) or not boleh_terima_sentuhan:
+	if _dalam_kapal_bina() or not mod_pembinaan or not is_instance_valid(hologram_aktif) or not boleh_terima_sentuhan:
 		return
 
 	if event is InputEventScreenTouch:
@@ -244,7 +243,7 @@ func sembunyi_butang_hologram() -> void:
 # Bahan tidak ditolak di sini: pemain kena dekat perabot dan tekan Build dalam
 # kad supaya bahan tak habis semata-mata kerana preview tersalah letak.
 func cuba_bina() -> void:
-	if _dalam_kapal_mp() or not is_instance_valid(hologram_aktif):
+	if _dalam_kapal_bina() or not is_instance_valid(hologram_aktif):
 		return
 
 	var boleh: bool = true
@@ -282,7 +281,7 @@ func _bunyi_gagal() -> void:
 
 # Butang bangunan: tekan jenis yang SAMA = batal, jenis LAIN = tukar preview.
 func tukar_atau_batal_pembinaan(laluan_preview: String, laluan_actual: String) -> void:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		return
 	if mod_pembinaan and laluan_preview_semasa == laluan_preview:
 		batal_pembinaan()

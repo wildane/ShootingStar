@@ -65,9 +65,17 @@ func _grid_simpan_inventori(email: String, inv: Node, id_klien: int) -> void:
 	_simpan_inventori()
 	_hantar_inventori(id_klien)
 
+## Server menolak permintaan bina grid (Home: Floor/Wall/Door/Erase/Repair)
+## daripada pemain yang sedang berada dalam kapal.
+func _klien_dalam_kapal(id: int) -> bool:
+	return has_method("_kapal_klien_dalam_kapal") \
+		and bool(call("_kapal_klien_dalam_kapal", id))
+
 func _build_tap(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
+		return
+	if _klien_dalam_kapal(id):
 		return
 	var grid := _grid_nod()
 	if grid == null:
@@ -94,6 +102,8 @@ func _build_cancel_padam(id: int) -> void:
 	var email := _email_klien(id)
 	if email == "":
 		return
+	if _klien_dalam_kapal(id):
+		return
 	var grid := _grid_nod()
 	if grid == null:
 		return
@@ -109,6 +119,8 @@ func _build_cancel_padam(id: int) -> void:
 func _build_cancel_rancang(id: int) -> void:
 	var email := _email_klien(id)
 	if email == "":
+		return
+	if _klien_dalam_kapal(id):
 		return
 	var grid := _grid_nod()
 	if grid == null:

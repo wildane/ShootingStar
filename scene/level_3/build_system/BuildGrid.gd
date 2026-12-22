@@ -51,6 +51,10 @@ const JARAK_BUKA_PINTU: float = 22.0
 # atau dinyahbina apabila pemain cukup dekat. Bahan bina ialah Steel: lantai
 # 1 keping, dinding dan pintu 3 keping.
 const JARAK_BINA: float = 20.0
+# Repair guna jarak sebelum 3beef53 (28 px). Pemain berdiri di sebelah dinding/
+# pintu selalunya 21-27 px dari pusat tile; pada 20 px repair tidak bermula dan
+# tap kedua membatalkan plan ("Repair plan cancelled").
+const JARAK_REPAIR: float = 28.0
 const MASA_BINA: float = 0.9
 # Bunyi kerja (tukul/sepana/retak) diulang setiap JARAK_BUNYI_KERJA saat
 # selagi kemajuan naik, supaya kedengaran seperti kerja sedang berjalan.
@@ -330,7 +334,7 @@ func _tukar_buka() -> void:
 		return
 	if _buka:
 		_batal()
-	elif _dalam_kapal_mp():
+	elif _dalam_kapal_bina():
 		return
 	else:
 		# Hanya satu sistem bina boleh aktif: preview perabot yang masih
@@ -352,7 +356,7 @@ func _on_rumah_toggled(ditekan: bool) -> void:
 	if _buka:
 		_kemas_butang_rumah()
 		return
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		_batal()
 		return
 	_batal_preview_perabot()
@@ -463,10 +467,13 @@ func _mp_klien() -> bool:
 	var nm = get_node("/root/NetworkManager")
 	return bool(nm.get("aktif")) and bool(nm.get("is_ready")) and not bool(nm.get("mod_server"))
 
-## Multiplayer sahaja: pemain dalam kapal tidak boleh akses plan/bina grid.
-## Peraturan yang sama dengan singleplayer: bina hanya bila berjalan kaki.
-func _dalam_kapal_mp() -> bool:
-	return _mp_klien() and not KetukanDunia.pemain_berjalan_kaki(self)
+## Pemain dalam kapal tidak boleh akses plan/bina grid, dalam SP dan MP.
+## Server (mod_server) tidak guna semakan pemain tempatan kerana ia memproses
+## permintaan klien lain; server menapis klien dalam kapal di server_grid.
+func _dalam_kapal_bina() -> bool:
+	if _mod_server():
+		return false
+	return KetukanDunia.pemain_dalam_kapal(self)
 
 func _hantar_bina(g: Vector2i) -> void:
 	if not has_node("/root/NetworkManager"):
@@ -479,7 +486,7 @@ func _hantar_bina(g: Vector2i) -> void:
 	})
 
 func _pilih(jenis: int) -> void:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		return
 	if _mod == jenis:
 		_batal()
@@ -521,7 +528,7 @@ func _batal() -> void:
 # ==========================================
 # Tap pada butang atas lain dalam VBox (di atas rumah) menutup mod home.
 func _input(event: InputEvent) -> void:
-	if not _buka or _dalam_kapal_mp():
+	if not _buka or _dalam_kapal_bina():
 		return
 	var pos := Vector2.ZERO
 	if event is InputEventScreenTouch and event.pressed:
@@ -551,7 +558,7 @@ func _tekan_dalam_hud(pos: Vector2) -> bool:
 	return false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _mod < 0 or _dalam_kapal_mp():
+	if _mod < 0 or _dalam_kapal_bina():
 		return
 
 	if event is InputEventScreenTouch:
@@ -597,7 +604,7 @@ func _letak_dari_skrin(pos_skrin: Vector2) -> void:
 # ==========================================
 # Boleh dipanggil terus (ujian) tanpa input skrin.
 func letak(g: Vector2i) -> bool:
-	if _mod < 0 or _dalam_kapal_mp():
+	if _mod < 0 or _dalam_kapal_bina():
 		return false
 	if _mp_klien():
 		_hantar_bina(g)
@@ -626,7 +633,7 @@ func letak(g: Vector2i) -> bool:
 
 # Buang tile (dan kolidernya) dari grid. Boleh dipanggil terus untuk ujian.
 func padam(g: Vector2i) -> bool:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_tap", "x": g.x, "y": g.y, "jenis": JENIS_ERASE})
@@ -681,7 +688,7 @@ func boleh_baiki(g: Vector2i) -> bool:
 # nyahbina: tiada apa-apa berlaku sehingga pemain cukup dekat. Tap sekali lagi
 # pada tanda yang sama membatalkan rancangan itu.
 func tanda_baiki(g: Vector2i) -> bool:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_tap", "x": g.x, "y": g.y, "jenis": JENIS_REPAIR})
@@ -741,7 +748,7 @@ func baiki_tile(g: Vector2i) -> bool:
 # Batalkan semua tanda nyahbina (highlight merah). Tiada bahan terlibat kerana
 # nyahbina belum menolak apa-apa bahan.
 func batal_semua_padam() -> bool:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_cancel_padam"})
@@ -759,7 +766,7 @@ func batal_semua_padam() -> bool:
 # Batalkan semua rancangan binaan (highlight hijau). Rancangan yang sudah mula
 # dibina memulangkan Steel ikut jenis tile kerana bahan sudah ditolak.
 func batal_semua_rancang() -> bool:
-	if _dalam_kapal_mp():
+	if _dalam_kapal_bina():
 		return false
 	if _mp_klien():
 		get_node("/root/NetworkManager").send({"type": "build_cancel_rancang"})
@@ -1584,7 +1591,7 @@ func _apung_keluli(banyak: int) -> void:
 func _process(delta: float) -> void:
 	# Mod bina mesti ditutup bila pemain masuk kapal (MP) atau mati. Tanpa
 	# ini mod dan butang Home kekal aktif sampai pemain menekannya semula.
-	if (_dalam_kapal_mp() or _pemain_mati()) and (_mod >= 0 or _buka):
+	if (_dalam_kapal_bina() or _pemain_mati()) and (_mod >= 0 or _buka):
 		_batal()
 	_kemas_kunci_gerak()
 	_kemas_kini_iklan_keluli(delta)
@@ -1671,6 +1678,12 @@ func _mod_server() -> bool:
 func _pemain_dekat(g: Vector2i, pos_pemain: Vector2) -> bool:
 	return pos_pemain.x < INF \
 		and pos_pemain.distance_to(to_global(_tengah_sel(g))) <= JARAK_BINA
+
+## Repair guna JARAK_REPAIR (28 px) supaya berjalan pada jarak berdiri dekat
+## sasaran, termasuk klien MP melalui laluan server yang sama.
+func _pemain_dekat_repair(g: Vector2i, pos_pemain: Vector2) -> bool:
+	return pos_pemain.x < INF \
+		and pos_pemain.distance_to(to_global(_tengah_sel(g))) <= JARAK_REPAIR
 
 func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 	if _rancang.is_empty():
@@ -1817,7 +1830,7 @@ func _kemas_kini_baiki(delta: float, pos_pemain: Vector2) -> void:
 			_baiki_tanda.erase(g)
 			_baiki_kemajuan.erase(g)
 			continue
-		if not _pemain_dekat(g, pos_pemain):
+		if not _pemain_dekat_repair(g, pos_pemain):
 			continue
 		var bermula := _baiki_kemajuan.has(g)
 		if bermula:

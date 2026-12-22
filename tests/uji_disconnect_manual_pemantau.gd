@@ -47,13 +47,13 @@ func _tekan_sambung(menu: Node) -> void:
 	(menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/Sambung") as Button).pressed.emit()
 
 func _jalan() -> void:
-	# Simpan identiti palsu lama untuk pastikan menu tidak auto isi.
+	# Simpan identiti palsu lama untuk pastikan menu isi semula tanpa auto connect.
 	var cfg := ConfigFile.new()
 	cfg.set_value("multiplayer", "nama", "AutoLama")
 	cfg.set_value("multiplayer", "email", "auto.lama@shootingstar.test")
 	cfg.save("user://multiplayer_identiti.cfg")
 
-	# 1) Buka menu, halaman Multiplayer mesti kosong dan tiada auto connect.
+	# 1) Buka menu, halaman Multiplayer isi identiti tersimpan dan tiada auto connect.
 	get_tree().change_scene_to_file("res://scene/main_menu/main_menu.tscn")
 	var ada_menu := await _tunggu_sehingga(5000, func(): return _menu_semasa() != null)
 	_semak(ada_menu, "MPM0: main_menu terbuka")
@@ -67,15 +67,18 @@ func _jalan() -> void:
 	var input_nama: LineEdit = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama")
 	var input_email: LineEdit = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail")
 	var label_status: Label = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/Status")
-	_semak(halaman.visible and input_nama.text == "" and input_email.text == "",
-		"MPM1: halaman Multiplayer kosong (tiada auto isi identiti lama)")
+	_semak(halaman.visible and input_nama.text == "AutoLama"
+		and input_email.text == "auto.lama@shootingstar.test",
+		"MPM1: halaman Multiplayer isi semula nama/email tersimpan")
 	await _tunggu(700)
-	_semak(input_nama.text == "" and input_email.text == "",
-		"MPM2: medan masih kosong selepas menunggu (tiada isi auto)")
+	_semak(input_nama.text == "AutoLama" and input_email.text == "auto.lama@shootingstar.test",
+		"MPM2: medan kekal terisi tetapi tiada auto connect")
 	_semak(NetworkManager.socket == null and not NetworkManager.is_ready,
 		"MPM3: tiada sambungan automatik bila halaman dibuka")
 
 	# 2) Tekan Connect kosong tidak menyambung; kena taip nama dan email.
+	input_nama.text = ""
+	input_email.text = ""
 	_tekan_sambung(menu)
 	await get_tree().process_frame
 	_semak(NetworkManager.socket == null and label_status.text == "Enter your name",
@@ -130,7 +133,7 @@ func _jalan() -> void:
 	_semak(int(NetworkManager.get("_sesi_sambungan")) == sesi_awal,
 		"MPM13: connect_server tidak dipanggil semula secara automatik")
 
-	# 5) Back to Menu, buka Multiplayer semula: medan kosong, tiada auto connect.
+	# 5) Back to Menu, buka Multiplayer semula: medan isi nama terakhir yang berjaya connect, tiada auto connect.
 	if btn_menu != null:
 		btn_menu.pressed.emit()
 	var balik_menu := await _tunggu_sehingga(5000, func(): return _menu_semasa() != null)
@@ -144,12 +147,12 @@ func _jalan() -> void:
 	input_nama = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama")
 	input_email = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail")
 	label_status = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/Status")
-	_semak(input_nama.text == "" and input_email.text == "",
-		"MPM15: medan kosong selepas kembali dari putus (tiada auto isi)")
+	_semak(input_nama.text == "PutusManual" and input_email.text == "putus.manual1@shootingstar.test",
+		"MPM15: medan isi semula nama/email sambungan berjaya terakhir")
 	await _tunggu(900)
-	_semak(input_nama.text == "" and input_email.text == "" and NetworkManager.socket == null
-		and int(NetworkManager.get("_sesi_sambungan")) == sesi_awal,
-		"MPM16: tiada auto isi atau auto connect balik selepas putus")
+	_semak(input_nama.text == "PutusManual" and input_email.text == "putus.manual1@shootingstar.test"
+		and NetworkManager.socket == null and int(NetworkManager.get("_sesi_sambungan")) == sesi_awal,
+		"MPM16: tiada auto connect balik selepas putus")
 
 	# 6) Sambung manual kali kedua dengan taip semula.
 	_input_mp(menu, "PutusManual2", "putus.manual2@shootingstar.test")
