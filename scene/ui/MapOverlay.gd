@@ -20,9 +20,9 @@ class_name MapOverlay
 const TEMA_PERABOT := preload("res://scene/ui/TemaPerabot.gd")
 const WARNA_AKSEN: Color = Color("67cdeb")
 const WARNA_TEKS: Color = Color("b9efff")
-## Radius scan radar: 420 px bila naik kapal, 200 px bila jalan kaki.
+## Radius scan radar: 420 px bila naik kapal, separuh (210 px) bila jalan kaki.
 const RADIUS_SCAN: float = 420.0
-const RADIUS_SCAN_KAKI: float = 200.0
+const RADIUS_SCAN_KAKI: float = RADIUS_SCAN * 0.5
 const SAIZ_SEL: float = 20.0
 const RADIUS_PAPARAN: float = 480.0
 const SELANG_SCAN: float = 0.12
@@ -869,7 +869,7 @@ func _process(delta: float) -> void:
 			return
 	_semak_sampai_penanda()
 	# Radio scan sentiasa berjalan walaupun peta tertutup, ikut posisi dan
-	# radius semasa (kapal 420 px, jalan kaki 200 px).
+	# radius semasa (kapal 420 px, jalan kaki separuh).
 	var radius_kini: float = radius_scan()
 	_masa_scan += delta
 	var pos_kini: Vector2 = _pemain.global_position
@@ -945,6 +945,18 @@ func _dalam_kapal() -> bool:
 
 func radius_scan() -> float:
 	return RADIUS_SCAN if _dalam_kapal() else RADIUS_SCAN_KAKI
+
+
+## Objek dan data live hanya sah dalam sel yang pernah di-scan/dilalui DAN
+## dalam radius scan semasa pemain. Logik sama untuk SP dan MP.
+func dalam_kawasan_scan(pos_dunia: Vector2) -> bool:
+	var sel := Vector2i(floori(pos_dunia.x / SAIZ_SEL), floori(pos_dunia.y / SAIZ_SEL))
+	if not _dilalui.has(sel):
+		return false
+	if not is_instance_valid(_pemain):
+		return false
+	var radius: float = radius_scan()
+	return pos_dunia.distance_squared_to(_pemain.global_position) <= radius * radius
 
 
 func sel_diterokai(pos_dunia: Vector2) -> bool:
@@ -1173,9 +1185,9 @@ func _tambah_objek_calon(senarai: Array, dilihat: Dictionary, n: Node,
 	var pos_n: Vector2 = (n as Node2D).global_position
 	if pos_n.distance_squared_to(pos) > maks * maks:
 		return
-	# Objek/mob di luar kawasan explore tidak ditunjuk di map.
-	var sel := Vector2i(floori(pos_n.x / SAIZ_SEL), floori(pos_n.y / SAIZ_SEL))
-	if not _dilalui.has(sel):
+	# Objek/mob di luar kawasan explore atau luar radius scan semasa tidak
+	# ditunjuk di map.
+	if not dalam_kawasan_scan(pos_n):
 		return
 	var spr := _cari_sprite_objek(n)
 	if spr == null:
@@ -1261,8 +1273,7 @@ func senarai_label_kapal() -> Array:
 		if not is_instance_valid(nod) or not (nod is Node2D):
 			continue
 		var pos_obj: Vector2 = (nod as Node2D).global_position
-		var sel := Vector2i(floori(pos_obj.x / SAIZ_SEL), floori(pos_obj.y / SAIZ_SEL))
-		if not _dilalui.has(sel):
+		if not dalam_kawasan_scan(pos_obj):
 			continue
 		var nama := str(e.get("label", ""))
 		if nama != "":
@@ -1814,8 +1825,7 @@ func _lukis_objek(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: fl
 		if spr is CanvasItem and not (spr as CanvasItem).is_visible_in_tree():
 			continue
 		var pos_obj: Vector2 = (nod as Node2D).global_position
-		var sel := Vector2i(floori(pos_obj.x / SAIZ_SEL), floori(pos_obj.y / SAIZ_SEL))
-		if not _dilalui.has(sel):
+		if not dalam_kawasan_scan(pos_obj):
 			continue
 		var layar_obj := tengah + (pos_obj - pusat) * skala
 		if layar_obj.x < -80.0 or layar_obj.x > w + 80.0 \
