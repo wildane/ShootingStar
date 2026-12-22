@@ -11,6 +11,8 @@ const SAIZ_MUSUH: Vector2 = Vector2(62.0, 12.0)
 const FON_MUSUH: int = 6
 const SAIZ_MENEGAK: Vector2 = Vector2(34.0, 68.0)
 const FON_MENEGAK: int = 7
+## Saiz sebenar ikon heart/energy dalam bar tegak: maxf(8.0, SAIZ_MENEGAK.x * 0.42).
+const SAIZ_IKON_MENEGAK: float = 14.28
 
 const WARNA_SIHAT: Color = Color(0.42, 0.93, 0.52)
 const WARNA_SEDERHANA: Color = Color(1.0, 0.78, 0.28)
@@ -87,6 +89,10 @@ var _kanan_semasa: String = ""
 var _nisbah_semasa: float = -1.0
 var _tween_bar: Tween = null
 var _tween_kilat: Tween = null
+
+## Saiz sebenar ikon heart/energy untuk bar tegak (dikira daripada saiz bar).
+static func saiz_ikon_menegak(saiz_bar_menegak: Vector2 = SAIZ_MENEGAK) -> float:
+	return maxf(8.0, saiz_bar_menegak.x * 0.42)
 
 ## Cipta bar dengan saiz dan jenis yang ditetapkan (sebelum masuk tree).
 static func cipta(p_saiz: Vector2, p_fon: int, p_jenis: String = "hp", p_menegak: bool = false) -> HpBar:
@@ -178,7 +184,7 @@ func _bina() -> void:
 ## Susun atur tegak: isian naik dari bawah, ikon di atas, nilai di tengah.
 func _bina_menegak() -> void:
 	_kiri_kandungan = jidar
-	_lebar_ikon = maxf(8.0, saiz_bar.x * 0.42)
+	_lebar_ikon = saiz_ikon_menegak(saiz_bar)
 
 	# Tiada kotak latar / isian warna: papar simbol + nombor sahaja
 	_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())

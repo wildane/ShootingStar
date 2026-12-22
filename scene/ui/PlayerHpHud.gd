@@ -6,7 +6,7 @@ extends Control
 const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const WARNA_AMARAN: Color = Color(1.0, 0.78, 0.35, 1.0)
-const SAIZ_IKON_BERAT: float = 22.0
+const SAIZ_IKON_BERAT: float = HpBar.SAIZ_IKON_MENEGAK
 
 var _bar_hp: HpBar
 var _bar_tenaga: HpBar

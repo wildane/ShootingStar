@@ -1,9 +1,10 @@
 extends Node
 
 ## Pemantau berat tempatan untuk popup amaran gaya "+1":
-## - "Weight 90%" (kuning) sekali bila berat menyeberang ke 90% had.
-## - "Overweight" (merah) sekali bila berat menyeberang melebihi 100% had.
-## Naik/turun kecil dalam zon yang sama tidak memaparkan popup berulang.
+## - "Weight 90%" (kuning) bila berat 90%..100% had DAN pemain cuba bergerak.
+## - "Overweight" (merah) bila berat melebihi 100% had DAN pemain cuba bergerak.
+## Setiap popup ada cooldown 3 saat sendiri. Pemain yang tidak cuba bergerak
+## tidak memaparkan popup walaupun berat melepasi had.
 ## Guna inventori tempatan yang diselaraskan server dalam MP, dan berat kapal
 ## berkesan (inventori kapal + inventori pemain) semasa memandu kapal.
 
@@ -14,18 +15,19 @@ const WARNA_90: Color = Color(1.0, 0.78, 0.35, 1.0)
 const WARNA_OVERWEIGHT: Color = Color(1.0, 0.42, 0.36, 1.0)
 const TEKS_90: String = "Weight 90%"
 const TEKS_OVERWEIGHT: String = "Overweight"
+const COOLDOWN_SAAT: float = 3.0
 
 var _pemain: Node2D = null
-var _konteks: String = ""
-var _zon: int = 0
-var _sedia: bool = false
+var _masa: float = 0.0
+var _masa_terakhir_90: float = -COOLDOWN_SAAT
+var _masa_terakhir_overweight: float = -COOLDOWN_SAAT
 
 func _ready() -> void:
 	_pemain = get_parent() as Node2D
 	set_process(true)
 
-func _process(_delta: float) -> void:
-	semak_sekarang()
+func _process(delta: float) -> void:
+	_masa += delta
 
 ## Zon berat: 0 = <90%, 1 = 90%..100%, 2 = >100%.
 static func zon_berat(berat: float, had: float) -> int:
@@ -37,46 +39,58 @@ static func zon_berat(berat: float, had: float) -> int:
 		return 1
 	return 0
 
+## Dipanggil state pemain / kapal setiap tick dengan true bila ada input gerak.
+## Popup hanya keluar pada cubaan bergerak sebenar (bukan sekadar berat naik).
+func cuba_gerak(aktif: bool = true) -> void:
+	if not aktif:
+		return
+	var keadaan: Dictionary = _keadaan_semasa()
+	if keadaan.is_empty():
+		return
+	var berat: float = float(keadaan["berat"])
+	var had: float = float(keadaan["had"])
+	var pos_dunia: Vector2 = keadaan["pos"]
+	if berat > had:
+		if _masa - _masa_terakhir_overweight >= COOLDOWN_SAAT:
+			_masa_terakhir_overweight = _masa
+			_papar(TEKS_OVERWEIGHT, WARNA_OVERWEIGHT, pos_dunia)
+	elif StatusPemainRef.berat_amaran(berat, had):
+		if _masa - _masa_terakhir_90 >= COOLDOWN_SAAT:
+			_masa_terakhir_90 = _masa
+			_papar(TEKS_90, WARNA_90, pos_dunia)
+
+## Kekal untuk keserasian; tiada popup automatik tanpa cubaan bergerak.
 func semak_sekarang() -> void:
+	pass
+
+func _keadaan_semasa() -> Dictionary:
 	if _pemain == null or not is_instance_valid(_pemain) or not _pemain.is_inside_tree():
-		return
+		return {}
 	if _pemain.has_meta("local") and not bool(_pemain.get_meta("local")):
-		return
+		return {}
 	var kapal := _kapal_dipandu()
 	var dalam_kapal: bool = _pemain.is_in_group("DalamKapal") \
 		or bool(_pemain.get_meta("dalam_kapal", false))
-	var konteks_baru: String = "pemain"
-	var berat: float = 0.0
-	var had: float = StatusPemainRef.HAD_BERAT_PEMAIN
-	var pos_dunia: Vector2 = _pemain.global_position
 	if dalam_kapal:
 		# Semasa animasi naik/keluar kapal, pemain mungkin belum ada kapal
-		# tempatan yang sah. Tunggu sehingga kapal jelas sebelum tukar konteks.
+		# tempatan yang sah. Tunggu sehingga kapal jelas.
 		if kapal == null or not is_instance_valid(kapal):
-			return
-		konteks_baru = "kapal:%d" % kapal.get_instance_id()
-		had = StatusPemainRef.HAD_BERAT_KAPAL
+			return {}
+		var berat_kapal: float = 0.0
 		if kapal.has_method("berat_kapal_berkesan"):
-			berat = float(kapal.call("berat_kapal_berkesan"))
+			berat_kapal = float(kapal.call("berat_kapal_berkesan"))
 		else:
-			berat = _berat_pemain()
-		pos_dunia = kapal.global_position
-	else:
-		berat = _berat_pemain()
-	var zon: int = zon_berat(berat, had)
-	if not _sedia or konteks_baru != _konteks:
-		# Tetapkan garis dasar tanpa popup bila mula menonton atau tukar
-		# antara berjalan kaki dan kapal.
-		_konteks = konteks_baru
-		_zon = zon
-		_sedia = true
-		return
-	if zon > _zon:
-		if zon >= 2:
-			_papar(TEKS_OVERWEIGHT, WARNA_OVERWEIGHT, pos_dunia)
-		elif zon == 1 and _zon < 1:
-			_papar(TEKS_90, WARNA_90, pos_dunia)
-	_zon = zon
+			berat_kapal = _berat_pemain()
+		return {
+			"berat": berat_kapal,
+			"had": StatusPemainRef.HAD_BERAT_KAPAL,
+			"pos": kapal.global_position,
+		}
+	return {
+		"berat": _berat_pemain(),
+		"had": StatusPemainRef.HAD_BERAT_PEMAIN,
+		"pos": _pemain.global_position,
+	}
 
 func _berat_pemain() -> float:
 	if _pemain == null or not is_instance_valid(_pemain):

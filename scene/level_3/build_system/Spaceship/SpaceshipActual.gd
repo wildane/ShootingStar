@@ -366,10 +366,8 @@ const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
 const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
 ## Saiz ikon HP/tenaga pada skrin (px), sama dengan kotak ikon butang lain.
 const SAIZ_IKON_STATUS: float = 30.0
-## Ikon Weight lebih besar supaya saiz visualnya sama dengan heart dan petir.
-const SAIZ_IKON_BERAT: float = 32.0
-## Gegaran kecil sprite kapal bila cuba bergerak melebihi 100% berat.
-const GEGAR_BERAT_KAPAL_AMPLITUD: float = 1.8
+## Ikon Weight sama saiz dengan ikon heart HUD kapal (SAIZ_IKON_STATUS).
+const SAIZ_IKON_BERAT: float = SAIZ_IKON_STATUS
 ## Jarak menegak yang sama antara butang dan stat dalam lajur HUD kanan kapal.
 const SELA_BUTANG_SISI: int = 4
 ## Margin bingkai untuk setiap ikon butang: 46 - 2 x 8 = kotak ikon 30 px.
@@ -406,7 +404,6 @@ var _baris_tenaga: Control = null
 var _label_tenaga: Label = null
 var _baris_berat: Control = null
 var _label_berat: Label = null
-var _fasa_gegar_berat_kapal: float = 0.0
 
 # Keadaan kawalan sentuh, sama seperti AstroBaseState.
 var _touches: Dictionary = {}
@@ -1704,7 +1701,6 @@ func _keluar() -> void:
 	# Keluar kapal: senjata pemain (dron) dimatikan automatik, senjata kapal
 	# kekal OFF (lihat _senjata_dilepas).
 	_set_dron_dalam_kapal(false)
-	_gegar_kapal_berat(false, 0.0)
 	_dipandu = false
 	_musuh = null
 	_senjata_dilepas()
@@ -1976,12 +1972,10 @@ func _fizik_kapal_mp(delta: float) -> void:
 	if collision_mask != mask:
 		collision_mask = mask
 	if not _dipandu:
-		_gegar_kapal_berat(false, delta)
 		velocity = Vector2.ZERO
 		_sedang_prediksi_kapal = false
 		return
 	if _rosak:
-		_gegar_kapal_berat(false, delta)
 		velocity = Vector2.ZERO
 		_rv_kapal = 0.0
 		_sedang_prediksi_kapal = false
@@ -1989,7 +1983,6 @@ func _fizik_kapal_mp(delta: float) -> void:
 		_hantar_pos_kapal(delta, false)
 		return
 	if _cubit_zoom_aktif():
-		_gegar_kapal_berat(false, delta)
 		velocity = Vector2.ZERO
 		_rv_kapal = 0.0
 		_sedang_prediksi_kapal = false
@@ -2012,7 +2005,7 @@ func _fizik_kapal_mp(delta: float) -> void:
 	if arah.length() > 1.0:
 		arah = arah.normalized()
 	var faktor_beban: float = faktor_kelajuan_kapal()
-	var cuba_gerak_berat: bool = faktor_beban <= 0.0 and arah.length() > 0.01
+	var cuba_gerak_berat: bool = arah.length() > 0.01
 	if faktor_beban <= 0.0:
 		arah = Vector2.ZERO
 	var bergerak := false
@@ -2029,7 +2022,7 @@ func _fizik_kapal_mp(delta: float) -> void:
 		_sedang_prediksi_kapal = false
 		if arah.length() > 0.01 and tenaga <= 0.0:
 			_ada_sasaran = false
-	_gegar_kapal_berat(cuba_gerak_berat, delta)
+	_lapor_cubaan_gerak_kapal(cuba_gerak_berat)
 	_kemas_kini_ekzos(arah if bergerak else Vector2.ZERO, delta)
 	_ikut_pemain()
 	_kemas_kini_status()
@@ -2076,7 +2069,6 @@ func _masuk_kapal_server() -> void:
 		_matikan_senjata()
 		_segarkan_butang()
 	_set_dron_dalam_kapal(true)
-	_gegar_kapal_berat(false, 0.0)
 	_dipandu = true
 	_sedang_board = false
 	_set_fizik_pemain(false)
@@ -2115,7 +2107,6 @@ func _masuk_kapal_server() -> void:
 func lepaskan_pemain_untuk_respawn() -> void:
 	_tutup_panel_inventori()
 	_set_dron_dalam_kapal(false)
-	_gegar_kapal_berat(false, 0.0)
 	_dipandu = false
 	_sedang_board = false
 	set_physics_process(false)
@@ -2518,20 +2509,14 @@ func kelajuan_sebenar_kapal() -> float:
 func faktor_kelajuan_kapal() -> float:
 	return StatusPemainRef.faktor_kelajuan(berat_kapal_berkesan(), StatusPemainRef.HAD_BERAT_KAPAL)
 
-## Gegaran kecil pada sprite kapal bila pemain cuba gerak pada berat >100%.
-## Hanya sprite yang bergetar; posisi fizik, collision dan kamera kekal.
-func _gegar_kapal_berat(aktif: bool, delta: float) -> void:
-	if _sprite == null or not is_instance_valid(_sprite):
+## Lapor cubaan gerak kapal kepada pemantau berat pemain tempatan. Popup
+## amaran berat hanya keluar bila pemandu cuba bergerak.
+func _lapor_cubaan_gerak_kapal(aktif: bool) -> void:
+	if _pemain == null or not is_instance_valid(_pemain):
 		return
-	if not aktif:
-		if _sprite.position != Vector2.ZERO:
-			_sprite.position = Vector2.ZERO
-		_fasa_gegar_berat_kapal = 0.0
-		return
-	_fasa_gegar_berat_kapal += delta * 85.0
-	_sprite.position = Vector2(
-		cos(_fasa_gegar_berat_kapal * 1.9),
-		sin(_fasa_gegar_berat_kapal * 2.7)) * GEGAR_BERAT_KAPAL_AMPLITUD
+	var pemantau := _pemain.get_node_or_null("PemantauBerat")
+	if pemantau != null and pemantau.has_method("cuba_gerak"):
+		pemantau.call("cuba_gerak", aktif)
 
 func _physics_process(delta: float) -> void:
 	if get_meta("dari_server", false):
@@ -2540,18 +2525,15 @@ func _physics_process(delta: float) -> void:
 		_fizik_kapal_mp(delta)
 		return
 	if not _dipandu:
-		_gegar_kapal_berat(false, delta)
 		return
 	# Kapal rosak tidak bergerak dan tidak menembak, walaupun pemain masih
 	# di dalam (contoh rosak semasa animasi naik kapal).
 	if _rosak:
-		_gegar_kapal_berat(false, delta)
 		velocity = Vector2.ZERO
 		_kemas_kini_ekzos(Vector2.ZERO, delta)
 		return
 	# Semasa zoom (cubitan dua jari), kamera sahaja bergerak.
 	if _cubit_zoom_aktif():
-		_gegar_kapal_berat(false, delta)
 		velocity = Vector2.ZERO
 		_kemas_kini_ekzos(Vector2.ZERO, delta)
 		_ikut_pemain()
@@ -2574,7 +2556,7 @@ func _physics_process(delta: float) -> void:
 
 	# Penalti berat kapal: 90%..100% had = separuh kelajuan; >100% = berhenti.
 	var faktor_beban: float = faktor_kelajuan_kapal()
-	var cuba_gerak_berat: bool = faktor_beban <= 0.0 and arah.length() > 0.01
+	var cuba_gerak_berat: bool = arah.length() > 0.01
 	if faktor_beban <= 0.0:
 		arah = Vector2.ZERO
 
@@ -2597,7 +2579,7 @@ func _physics_process(delta: float) -> void:
 			velocity = Vector2.ZERO
 			_ada_sasaran = false
 
-	_gegar_kapal_berat(cuba_gerak_berat, delta)
+	_lapor_cubaan_gerak_kapal(cuba_gerak_berat)
 
 	# Pemulihan tenaga: hanya bila kapal berhenti, selepas jeda pendek.
 	if bergerak:

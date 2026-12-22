@@ -92,30 +92,14 @@ func warisi_kawalan_sentuh(julat_joystick: float, zon_mati: float) -> Dictionary
 # boleh bergerak semula sebaik nod keluar dari kumpulan.
 const KUMPULAN_AKSI: StringName = &"AksiSekatGerak"
 
-## Gegaran kecil sprite pemain bila cuba bergerak pada berat >100%.
-const GEGAR_BERAT_AMPLITUD: float = 1.5
-var _fasa_gegar_berat: float = 0.0
-
-func _gegar_sprite_berat(aktif: bool, sprite: Node2D, delta: float) -> void:
-	if sprite == null or not is_instance_valid(sprite):
+## Lapor cubaan gerak kepada pemantau berat tempatan (logik kongsi SP/MP).
+## Popup amaran berat hanya keluar bila pemain benar-benar cuba bergerak.
+func _lapor_cubaan_gerak_berat(aktif: bool) -> void:
+	if astro == null:
 		return
-	if not aktif:
-		if sprite.position != Vector2.ZERO:
-			sprite.position = Vector2.ZERO
-		_fasa_gegar_berat = 0.0
-		return
-	_fasa_gegar_berat += delta * 85.0
-	sprite.position = Vector2(
-		cos(_fasa_gegar_berat * 1.9),
-		sin(_fasa_gegar_berat * 2.7)) * GEGAR_BERAT_AMPLITUD
-
-func _hentikan_gegar_berat() -> void:
-	if astro != null:
-		for nama in ["SpriteAngkasa", "SpriteBase"]:
-			var sprite := astro.get_node_or_null(nama) as Node2D
-			if sprite != null:
-				sprite.position = Vector2.ZERO
-	_fasa_gegar_berat = 0.0
+	var pemantau := astro.get_node_or_null("PemantauBerat")
+	if pemantau != null and pemantau.has_method("cuba_gerak"):
+		pemantau.call("cuba_gerak", aktif)
 
 ## Faktor kelajuan pemain ikut berat inventori semasa (logik kongsi SP/MP).
 func faktor_kelajuan_pemain() -> float:
