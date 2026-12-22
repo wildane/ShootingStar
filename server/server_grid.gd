@@ -134,6 +134,24 @@ func _build_cancel_rancang(id: int) -> void:
 		_hantar_grid_semua()
 		_simpan_grid()
 
+func _build_cancel_baiki(id: int) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	if _klien_dalam_kapal(id):
+		return
+	var grid := _grid_nod()
+	if grid == null:
+		return
+	var inv := _grid_sediakan_inventori(email)
+	var ok := bool(grid.call("batal_semua_baiki"))
+	_grid_simpan_inventori(email, inv, id)
+	if inv != null:
+		inv.set("_memulihkan", false)
+	if ok:
+		_hantar_grid_semua()
+		_simpan_grid()
+
 func _hantar_grid_semua() -> void:
 	var grid := _grid_nod()
 	if grid == null:

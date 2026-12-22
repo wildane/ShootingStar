@@ -795,7 +795,8 @@ func _kapal_klien_dalam_kapal(id: int) -> bool:
 ## Mesej tindakan bina/rancang yang mesti disekat semasa pemain dalam kapal.
 func _mesej_bina_disekat_kapal(jenis: String) -> bool:
 	if jenis == "build_tap" or jenis == "build_cancel_padam" \
-			or jenis == "build_cancel_rancang" or jenis == "bina_mula":
+			or jenis == "build_cancel_rancang" or jenis == "build_cancel_baiki" \
+			or jenis == "bina_mula":
 		return true
 	return jenis.ends_with("_plan") or jenis.ends_with("_plan_hapus") \
 		or jenis.ends_with("_bina") or jenis.ends_with("_repair") \

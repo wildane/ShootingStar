@@ -2,7 +2,7 @@ extends Node2D
 
 ## Ujian headless tiga pembetulan:
 ## 1. Repair berjaya pada jarak berdiri dekat sasaran (JARAK_REPAIR 28 px) dan
-##    mesej "Repair plan cancelled" hanya keluar bila dibatalkan dengan sengaja.
+##    tap kedua tidak lagi membatalkan repair; butang Cancel biru yang reset mod.
 ## 2. Mod Home build dan build perabot terkunci bila pemain dalam kapal (SP),
 ##    server MP menolak permintaan build Home, dan pulih bila turun kapal.
 ## 3. Nama dan email menu Multiplayer kekal selepas menu ditutup dan dibuka
@@ -135,11 +135,14 @@ func _uji_repair() -> void:
 	_semak(label != null and not label.text.contains("cancelled"),
 		"R7: masih tiada mesej cancel automatik")
 
-	# Tap kedua pada plan yang sama = pemain benar-benar batalkan.
-	grid.call("letak", gj)
-	_semak(not _tanda_ada(grid, "_baiki_tanda", gj) and label != null
-		and label.text == "Repair plan cancelled",
-		"R8: mesej cancel hanya keluar selepas pemain batalkan plan dengan tap kedua")
+	# Tap kedua pada plan yang sama tidak lagi membatalkan repair.
+	_semak(not bool(grid.call("letak", gj)) and _tanda_ada(grid, "_baiki_tanda", gj)
+		and label != null and not label.text.contains("cancelled"),
+		"R8: tap kedua tidak membatalkan plan repair")
+	# Butang Cancel biru batalkan semua plan dan tutup mod Repair.
+	_semak(bool(grid.call("batal_semua_baiki")) and not _tanda_ada(grid, "_baiki_tanda", gj)
+		and int(grid.get("_mod")) == -1 and not bool(GRID_SCRIPT.mod_aktif),
+		"R9: Cancel biru batalkan plan repair dan reset mod")
 	s["root"].queue_free()
 	await _tunggu_frame()
 

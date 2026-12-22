@@ -52,8 +52,8 @@ const JARAK_BUKA_PINTU: float = 22.0
 # 1 keping, dinding dan pintu 3 keping.
 const JARAK_BINA: float = 20.0
 # Repair guna jarak sebelum 3beef53 (28 px). Pemain berdiri di sebelah dinding/
-# pintu selalunya 21-27 px dari pusat tile; pada 20 px repair tidak bermula dan
-# tap kedua membatalkan plan ("Repair plan cancelled").
+# pintu selalunya 21-27 px dari pusat tile; pada 20 px repair tidak bermula.
+# Repair hanya dibatalkan melalui butang Cancel biru atau bila sasaran hilang.
 const JARAK_REPAIR: float = 28.0
 const MASA_BINA: float = 0.9
 # Bunyi kerja (tukul/sepana/retak) diulang setiap JARAK_BUNYI_KERJA saat
@@ -90,6 +90,7 @@ const IKON_HUD_REPAIR: Texture2D = preload("res://scene/level_3/build_system/ico
 # Dua butang batal berwarna: merah = tanda nyahbina, hijau = rancangan binaan.
 const IKON_HUD_BATAL_PADAM: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_batal_padam.png")
 const IKON_HUD_BATAL_RANCANG: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_batal_rancang.png")
+const IKON_HUD_BATAL_BAIKI: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_cancel.png")
 const BAR_HP := preload("res://scene/level_3/build_system/BarHpStruktur.gd")
 
 # Dipakai oleh AstroStateMachine supaya tap semasa mod bina tidak
@@ -153,6 +154,7 @@ var _hantu: Vector2i = Vector2i.ZERO
 var _ada_hantu: bool = false
 
 var _butang: Array[Button] = []
+var _butang_batal_baiki: Button
 var _butang_rumah: Button
 var _kumpulan: Control
 var _kanvas_hud: CanvasLayer
@@ -282,6 +284,13 @@ func _bina_hud() -> void:
 	batal_rancang.position = Vector2(LANGKAH_BUTANG, LANGKAH_BUTANG * float(ikon_jenis.size() + 1))
 	batal_rancang.pressed.connect(batal_semua_rancang)
 	_kumpulan.add_child(batal_rancang)
+
+	_butang_batal_baiki = _buat_butang(IKON_HUD_BATAL_BAIKI, "Cancel blue plans (repair)", tema)
+	_butang_batal_baiki.name = "ButangBatalBaiki"
+	_butang_batal_baiki.position = Vector2(LANGKAH_BUTANG, LANGKAH_BUTANG * float(ikon_jenis.size() + 2))
+	_butang_batal_baiki.visible = false
+	_butang_batal_baiki.pressed.connect(batal_semua_baiki)
+	_kumpulan.add_child(_butang_batal_baiki)
 
 	# Label status kekal nampak walaupun menu tertutup (menunjukkan mod aktif).
 	# Ia diletak di kanan ikon rumah supaya tidak bertindih dengan menu.
@@ -496,6 +505,7 @@ func _pilih(jenis: int) -> void:
 	_mod = jenis
 	mod_aktif = true
 	_ada_hantu = false
+	_kemas_butang_batal_baiki()
 	for i in range(_butang.size()):
 		_butang[i].set_pressed_no_signal(i == jenis)
 	if jenis == JENIS_ERASE:
@@ -517,11 +527,17 @@ func _batal() -> void:
 	_mod = -1
 	mod_aktif = false
 	_reset_sentuhan()
+	_kemas_butang_batal_baiki()
 	for butang in _butang:
 		butang.set_pressed_no_signal(false)
 	_status("")
 	_set_buka(false)
 	queue_redraw()
+
+## Butang Cancel biru hanya muncul semasa mod Repair aktif.
+func _kemas_butang_batal_baiki() -> void:
+	if is_instance_valid(_butang_batal_baiki):
+		_butang_batal_baiki.visible = _mod == JENIS_REPAIR
 
 # ==========================================
 # INPUT: tap = letak, heret = gerak hantu
@@ -559,6 +575,10 @@ func _tekan_dalam_hud(pos: Vector2) -> bool:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _mod < 0 or _dalam_kapal_bina():
+		return
+	# Telefon menghasilkan klik tetikus tiruan selepas sentuhan sebenar.
+	# Abaikan klik tiruan supaya satu ketukan hanya buat satu tindakan.
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 
 	if event is InputEventScreenTouch:
@@ -685,8 +705,8 @@ func boleh_baiki(g: Vector2i) -> bool:
 	return _tile.has(g) and hp_tile(g) < hp_maks_tile(int(_tile[g]))
 
 # Rancang baiki (highlight biru), sama seperti rancangan bina dan tanda
-# nyahbina: tiada apa-apa berlaku sehingga pemain cukup dekat. Tap sekali lagi
-# pada tanda yang sama membatalkan rancangan itu.
+# nyahbina: tiada apa-apa berlaku sehingga pemain cukup dekat. Tap berulang
+# tidak membatalkan plan; guna butang Cancel biru atau biar sasaran hilang.
 func tanda_baiki(g: Vector2i) -> bool:
 	if _dalam_kapal_bina():
 		return false
@@ -705,11 +725,11 @@ func tanda_baiki(g: Vector2i) -> bool:
 		_bunyi("rancang_gagal", to_global(_tengah_sel(g)))
 		return false
 	if _baiki_tanda.has(g):
-		_baiki_tanda.erase(g)
-		_status("Repair plan cancelled")
-		_bunyi("rancang_ok", to_global(_tengah_sel(g)))
-		queue_redraw()
-		return true
+		# Tap berulang pada plan yang sama tidak membatalkan repair.
+		# Repair hanya dibatalkan melalui butang Cancel biru atau bila
+		# sasaran hilang/tidak lagi boleh dibaiki.
+		_status("Already marked for repair")
+		return false
 	_baiki_tanda[g] = true
 	_status("%s marked for repair (%d Steel). Go near to repair" % [
 		NAMA_JENIS[int(_tile[g])], kos_repair_tile(g)])
@@ -789,6 +809,41 @@ func batal_semua_rancang() -> bool:
 		_status("Cancelled %d plan(s)" % bil)
 	queue_redraw()
 	return true
+
+# Butang Cancel biru: batalkan semua rancangan baiki, pulangkan Steel kerja yang
+# sudah bermula, lepas kunci sasaran dan tutup mod Home dengan bersih.
+func batal_semua_baiki() -> bool:
+	if _dalam_kapal_bina():
+		return false
+	var bil: int = _baiki_tanda.size()
+	var ada_kerja: bool = bil > 0 or not _baiki_kemajuan.is_empty() or _mod == JENIS_REPAIR
+	if _mp_klien():
+		get_node("/root/NetworkManager").send({"type": "build_cancel_baiki"})
+		_baiki_tanda.clear()
+		_baiki_kemajuan.clear()
+		_baiki_kemajuan_terima.clear()
+		_baiki_kemajuan_masa_terima.clear()
+		_baiki_kemajuan_aktif.clear()
+		_batal()
+		queue_redraw()
+		return ada_kerja
+	var pulang: int = 0
+	for g in _baiki_kemajuan:
+		if _baiki_tanda.has(g):
+			pulang += kos_repair_tile(g)
+	_baiki_tanda.clear()
+	_baiki_kemajuan.clear()
+	_baiki_kemajuan_terima.clear()
+	_baiki_kemajuan_masa_terima.clear()
+	_baiki_kemajuan_aktif.clear()
+	if pulang > 0:
+		_pulangkan_keluli(pulang)
+		_apung_keluli(pulang)
+	_batal()
+	if bil > 0:
+		_status("Cancelled %d repair plan(s)" % bil)
+	queue_redraw()
+	return ada_kerja
 
 # Buang semua tile: dipakai sebelum memuat semula grid dari fail simpanan.
 func kosongkan() -> void:

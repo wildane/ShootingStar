@@ -732,6 +732,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_build_cancel_padam(id)
 		"build_cancel_rancang":
 			_build_cancel_rancang(id)
+		"build_cancel_baiki":
+			_build_cancel_baiki(id)
 		"bina_mula":
 			_bina_mula(id, data)
 		"inverter_demolish":

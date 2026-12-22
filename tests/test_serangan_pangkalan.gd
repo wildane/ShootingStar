@@ -176,8 +176,12 @@ func _jalan() -> void:
 			"tanda biru hilang selepas dinding dibaiki")
 		grid.kena_serangan(Vector2i(22, 12))  # dinding 2/3 semula
 		_semak(grid.letak(Vector2i(22, 12)), "tanda biru kedua diletak")
-		_semak(grid.letak(Vector2i(22, 12)), "tap tanda biru lagi membatalkan rancangan")
-		_semak(not grid._baiki_tanda.has(Vector2i(22, 12)), "rancangan baiki hilang selepas dibatalkan")
+		_semak(not grid.letak(Vector2i(22, 12)), "tap tanda biru lagi tidak membatalkan rancangan")
+		_semak(grid._baiki_tanda.has(Vector2i(22, 12)), "rancangan baiki kekal selepas tap kedua")
+		_semak(grid.batal_semua_baiki(), "butang Cancel biru membatalkan rancangan baiki")
+		_semak(not grid._baiki_tanda.has(Vector2i(22, 12)) and grid._mod == -1,
+			"rancangan baiki hilang dan mod ditutup selepas Cancel biru")
+		grid._mod = 4
 		_semak(not grid.letak(Vector2i(30, 30)), "mod Repair: tap tile kosong tak membina apa-apa")
 		grid._mod = -1
 
