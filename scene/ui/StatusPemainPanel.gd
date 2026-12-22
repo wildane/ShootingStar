@@ -36,6 +36,10 @@ var label_weight: Label = null
 var label_speed: Label = null
 var nilai_weight: Label = null
 var nilai_speed: Label = null
+var label_overweight_weight: Label = null
+
+const SAIZ_FON_WEIGHT_PEMAIN: int = 5
+const SAIZ_FON_WEIGHT_MIN: int = 3
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -205,16 +209,34 @@ func _bina_stat_ringkas(id: String, nama: String) -> void:
 	var label_nilai := Label.new()
 	label_nilai.name = "Nilai_%s" % id.capitalize()
 	label_nilai.text = "--"
-	label_nilai.add_theme_font_size_override("font_size", 6)
+	var saiz_asas: int = SAIZ_FON_WEIGHT_PEMAIN if id == "weight" else 6
+	label_nilai.add_theme_font_size_override("font_size", saiz_asas)
 	label_nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label_nilai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	baris.add_child(label_nilai)
-
 	if id == "weight":
+		# Ruang nilai berat + teks Overweight! (saiz tetap) di bawah nombor.
+		var kolum := VBoxContainer.new()
+		kolum.name = "KolumNilaiWeight"
+		kolum.add_theme_constant_override("separation", 0)
+		kolum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		kolum.add_child(label_nilai)
+		var oversize := Label.new()
+		oversize.name = "OverweightWeight"
+		oversize.text = StatusPemainRef.TEKS_OVERWEIGHT
+		oversize.add_theme_font_size_override("font_size", 5)
+		oversize.add_theme_color_override("font_color", StatusPemainRef.WARNA_OVERWEIGHT)
+		oversize.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		oversize.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		oversize.visible = false
+		kolum.add_child(oversize)
+		baris.add_child(kolum)
+		label_overweight_weight = oversize
 		label_weight = label_nama
 		nilai_weight = label_nilai
 	else:
+		baris.add_child(label_nilai)
 		label_speed = label_nama
 		nilai_speed = label_nilai
 
@@ -281,7 +303,18 @@ func _kemas_kini_nilai() -> void:
 	var berat: float = StatusPemainRef.berat_senarai(senarai)
 	var had: float = StatusPemainRef.HAD_BERAT_PEMAIN
 	if nilai_weight != null:
-		nilai_weight.text = "%d/%d" % [int(round(berat)), int(round(had))]
+		var teks_berat: String = "%d/%d" % [int(round(berat)), int(round(had))]
+		nilai_weight.text = teks_berat
+		var font: Font = nilai_weight.get_theme_font("font")
+		var lebar: float = nilai_weight.size.x
+		if lebar <= 1.0:
+			lebar = 40.0
+		var saiz: int = StatusPemainRef.saiz_fon_untuk_lebar(teks_berat, font, lebar,
+			SAIZ_FON_WEIGHT_PEMAIN, SAIZ_FON_WEIGHT_MIN)
+		if int(nilai_weight.get_theme_font_size("font_size")) != saiz:
+			nilai_weight.add_theme_font_size_override("font_size", saiz)
+		if label_overweight_weight != null:
+			label_overweight_weight.visible = StatusPemainRef.berat_penuh(berat, had)
 	if nilai_speed != null:
 		if pemain != null:
 			var kelajuan_asas: float = _kelajuan_asas_pemain(pemain)

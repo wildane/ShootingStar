@@ -49,8 +49,8 @@ const WARNA_MAKLUMAT_WEIGHT: Color = Color(1.0, 1.0, 1.0, 1.0)
 ## --- Berat dan kelajuan berkesan (kongsi SP & server MP) ---
 ## Had berat pemain dan kapal. Had kapal merangkumi inventori kapal + inventori
 ## pemain pemilik kapal.
-const HAD_BERAT_PEMAIN: float = 100.0
-const HAD_BERAT_KAPAL: float = 500.0
+const HAD_BERAT_PEMAIN: float = 1000.0
+const HAD_BERAT_KAPAL: float = 10000.0
 ## 90%..100% had = kelajuan separuh; >100% had = tidak boleh bergerak.
 const AMBANG_BERAT_PERLAHAN: float = 0.9
 ## Warna kuning amaran berat, sama dengan HUD Weight.
@@ -215,6 +215,27 @@ static func kuantiti_ikut_baki_berat(berat_destinasi: float, had: float,
 ## True bila berat sudah sampai ambang amaran 90% had.
 static func berat_amaran(berat: float, had: float) -> bool:
 	return had > 0.0 and berat >= had * AMBANG_BERAT_PERLAHAN
+
+## True bila berat sudah penuh (sama dengan atau melebihi had).
+static func berat_penuh(berat: float, had: float) -> bool:
+	return had > 0.0 and berat >= had - 0.0001
+
+## Teks amaran penuh dan warnanya (kongsi panel Ship dan Player).
+const TEKS_OVERWEIGHT: String = "Overweight!"
+const WARNA_OVERWEIGHT: Color = Color(1.0, 0.42, 0.36, 1.0)
+
+## Pilih saiz fon paling besar (dari saiz_asas hingga saiz_min) yang masih
+## muat dalam lebar kawasan yang ada.
+static func saiz_fon_untuk_lebar(teks: String, font: Font, lebar_maks: float,
+		saiz_asas: int, saiz_min: int = 4) -> int:
+	var asas: int = maxi(saiz_asas, 1)
+	var minimum: int = clampi(saiz_min, 1, asas)
+	if font == null or teks == "" or lebar_maks <= 0.0:
+		return asas
+	for saiz in range(asas, minimum - 1, -1):
+		if font.get_string_size(teks, HORIZONTAL_ALIGNMENT_LEFT, -1, saiz).x <= lebar_maks:
+			return saiz
+	return minimum
 
 ## Faktor kelajuan ikut berat: 1.0 (<90%), 0.5 (90%..100%), 0.0 (>100%).
 static func faktor_kelajuan(berat: float, had: float) -> float:

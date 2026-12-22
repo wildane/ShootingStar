@@ -68,6 +68,12 @@ const WARNA_BINGKAI_SASAR: Color = Color(0.36, 0.9, 1, 0.9)
 const WARNA_SLOT_TERPILIH: Color = Color(0.16, 0.34, 0.44, 0.96)
 const WARNA_BINGKAI_TERPILIH: Color = Color(1.0, 0.82, 0.25, 1.0)
 const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
+## Label berat diletak di kanan baris pertama grid. Saiz fon mengecil ikut
+## lebar ruang yang ada; teks Overweight! guna saiz tetap.
+const SAIZ_FON_BERAT: int = 7
+const SAIZ_FON_BERAT_MIN: int = 4
+const SAIZ_FON_OVERWEIGHT: int = 6
+const LEBAR_BERAT_MIN: float = 16.0
 
 ## Satu slot grid berisi barang.
 class SlotGrid extends PanelContainer:
@@ -152,6 +158,10 @@ var _masa_tap_terakhir: float = 0.0
 var _dalam_pindah: bool = false
 var label_berat_pemain: Label = null
 var label_berat_kapal: Label = null
+var label_overweight_pemain: Label = null
+var label_overweight_kapal: Label = null
+var _lapisan_berat: Control = null
+var _pengimbang_kiri_nama: Control = null
 
 ## Tandatangan kandungan terakhir yang dipaparkan. Panel menyemaknya setiap
 ## bingkai semasa terbuka supaya barang yang masuk semasa melombong (atau dari
@@ -222,13 +232,20 @@ func _bina_ui() -> void:
 		baris_tajuk.alignment = BoxContainer.ALIGNMENT_CENTER
 		baris_tajuk.add_theme_constant_override("separation", 4)
 		susun.add_child(baris_tajuk)
+		# Pengimbang kiri sama lebar dengan butang pensel supaya nama kapal
+		# tepat di tengah panel (ikon pensel di sebelah kanan nama).
+		var pengimbang_tajuk := Control.new()
+		pengimbang_tajuk.name = "PengimbangTajukKapal"
+		pengimbang_tajuk.custom_minimum_size = Vector2(22.0, 0.0)
+		pengimbang_tajuk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		baris_tajuk.add_child(pengimbang_tajuk)
 		baris_tajuk.add_child(tajuk)
 		butang_rename = _cipta_butang_rename("ButangRenameKapal", baris_tajuk)
 	else:
 		susun.add_child(tajuk)
 
-	# Baris atas grid: hanya nilai berat kapal di kanan (tiada Sort/Player).
-	# Tinggi baris dikekalkan 18 px supaya susun atur grid tidak berubah.
+	# Baris kosong 18 px dikekalkan supaya susun atur grid tidak berubah.
+	# Label berat kapal diletak di lapisan atas, sebaris dengan baris pertama grid.
 	if mod_sumber == "kapal":
 		var baris_info := HBoxContainer.new()
 		baris_info.name = "BarisInfo"
@@ -240,11 +257,6 @@ func _bina_ui() -> void:
 		jarak_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		jarak_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		baris_info.add_child(jarak_info)
-		label_berat_kapal = Label.new()
-		label_berat_kapal.name = "LabelBeratKapal"
-		label_berat_kapal.text = "0/500"
-		label_berat_kapal.add_theme_font_size_override("font_size", 8)
-		baris_info.add_child(label_berat_kapal)
 
 	scroll_kapal = ScrollContainer.new()
 	scroll_kapal.name = "ScrollSimpanan"
@@ -303,12 +315,6 @@ func _bina_ui() -> void:
 		label_tajuk_pemain = tajuk_beg
 		tajuk_beg.text = _nama_pemain_semasa()
 	baris_tajuk_beg.add_child(tajuk_beg)
-	if mod_sumber == "kapal":
-		label_berat_pemain = Label.new()
-		label_berat_pemain.name = "LabelBeratPemain"
-		label_berat_pemain.text = "0/100"
-		label_berat_pemain.add_theme_font_size_override("font_size", 8)
-		baris_tajuk_beg.add_child(label_berat_pemain)
 
 	scroll_beg = ScrollContainer.new()
 	scroll_beg.name = "ScrollBeg"
@@ -405,6 +411,7 @@ func _bina_ui() -> void:
 	_susun_footer_aksi(susun, pager_beg, kotak_keterangan, kolum_drop, baris_butang)
 	if mod_sumber == "kapal":
 		paparan_inventori = susun
+		_bina_lapisan_berat()
 		_bina_paparan_stat()
 		_bina_lapisan_tab()
 		_bina_lapisan_rename()
@@ -502,6 +509,11 @@ func _bina_paparan_stat() -> void:
 	label_tajuk_stat.name = "LabelSimpananStat"
 	label_tajuk_stat.text = NAMA_KAPAL_LALAI
 	label_tajuk_stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pengimbang_stat := Control.new()
+	pengimbang_stat.name = "PengimbangTajukStat"
+	pengimbang_stat.custom_minimum_size = Vector2(22.0, 0.0)
+	pengimbang_stat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_tajuk.add_child(pengimbang_stat)
 	baris_tajuk.add_child(label_tajuk_stat)
 	butang_rename_stat = _cipta_butang_rename("ButangRenameStat", baris_tajuk)
 
@@ -797,6 +809,10 @@ func _pilih_tab(tab: String, mainkan_bunyi: bool = true) -> void:
 		paparan_inventori.visible = tab_aktif == "inventori"
 	if is_instance_valid(paparan_stat):
 		paparan_stat.visible = tab_aktif == "stat"
+	if is_instance_valid(_lapisan_berat):
+		_lapisan_berat.visible = tab_aktif == "inventori"
+	if tab_aktif == "inventori":
+		_susun_berat.call_deferred()
 	_kemas_kini_tab()
 	if tab_aktif == "inventori":
 		_susun_ikon_tab.call_deferred()
@@ -1100,6 +1116,7 @@ func segarkan() -> void:
 	_segarkan_keterangan()
 	_kemas_kini_tajuk_dan_stat()
 	_kemas_kini_berat()
+	_susun_berat.call_deferred()
 	_kemas_kini_butang_kapal_pemain()
 	_susun_ikon_tab.call_deferred()
 	_tanda_data = _tanda_semasa()
@@ -1570,7 +1587,7 @@ func _senarai_inventori_pemain() -> Array:
 	var senarai = inv.get("senarai_barang")
 	return senarai if typeof(senarai) == TYPE_ARRAY else []
 
-## Berat semasa destinasi bagi had berat: pemain 100, kapal 500 termasuk
+## Berat semasa destinasi bagi had berat: pemain 1000, kapal 10000 termasuk
 ## inventori pemain. Jenis lain tiada had.
 func _kuantiti_ikut_berat(jenis: String, id: String, diminta: int) -> int:
 	if jenis == "pemain":
@@ -2078,9 +2095,13 @@ func _kemas_kini_butang_kapal_pemain() -> void:
 	var kapal_naik := _kapal_dipandu_semasa()
 	if kapal_naik == null:
 		butang_kapal_pemain.visible = false
+		if is_instance_valid(_pengimbang_kiri_nama):
+			_pengimbang_kiri_nama.visible = true
 		_id_kapal_naik_pemain = 0
 		return
 	butang_kapal_pemain.visible = true
+	if is_instance_valid(_pengimbang_kiri_nama):
+		_pengimbang_kiri_nama.visible = false
 	var id: int = kapal_naik.get_instance_id()
 	if id != _id_kapal_naik_pemain:
 		_id_kapal_naik_pemain = id
@@ -2122,6 +2143,14 @@ func _bina_ui_pemain() -> void:
 	butang_kapal_pemain = _cipta_butang_kapal_pemain()
 	butang_kapal_pemain.visible = false
 	baris_nama.add_child(butang_kapal_pemain)
+
+	# Pengimbang kiri 28 px muncul bila butang Ship Inventory tersembunyi,
+	# supaya nama pemain sentiasa tepat di tengah baris/panel.
+	_pengimbang_kiri_nama = Control.new()
+	_pengimbang_kiri_nama.name = "PengimbangNamaKiri"
+	_pengimbang_kiri_nama.custom_minimum_size = Vector2(28.0, 28.0)
+	_pengimbang_kiri_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_nama.add_child(_pengimbang_kiri_nama)
 
 	var label_nama_karakter := Label.new()
 	label_nama_karakter.name = "NamaKarakter"
@@ -2281,12 +2310,87 @@ func _bina_ui_pemain() -> void:
 	baris_butang.add_child(butang_tutup)
 	_susun_footer_aksi(susun, pager_beg, kotak_keterangan, kolum_drop, baris_butang)
 
+func _bina_lapisan_berat() -> void:
+	var lapis := Control.new()
+	lapis.name = "LapisanBerat"
+	lapis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lapis)
+	_lapisan_berat = lapis
+	label_berat_kapal = _cipta_label_berat("LabelBeratKapal")
+	label_overweight_kapal = _cipta_label_overweight("OverweightKapal")
+	label_berat_pemain = _cipta_label_berat("LabelBeratPemain")
+	label_overweight_pemain = _cipta_label_overweight("OverweightPemain")
+	resized.connect(_susun_berat)
+
+func _cipta_label_berat(nama: String) -> Label:
+	var label := Label.new()
+	label.name = nama
+	label.text = "0/0"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = true
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", SAIZ_FON_BERAT)
+	_lapisan_berat.add_child(label)
+	return label
+
+func _cipta_label_overweight(nama: String) -> Label:
+	var label := Label.new()
+	label.name = nama
+	label.text = StatusPemainRef.TEKS_OVERWEIGHT
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	label.clip_text = true
+	label.visible = false
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", SAIZ_FON_OVERWEIGHT)
+	label.add_theme_color_override("font_color", StatusPemainRef.WARNA_OVERWEIGHT)
+	_lapisan_berat.add_child(label)
+	return label
+
+## Ruang label berat: kanan baris pertama grid hingga tepi kanan panel.
+func _kemas_label_berat(label: Label, overd: Label, grid: GridContainer) -> void:
+	if not is_instance_valid(label) or not is_instance_valid(_lapisan_berat):
+		return
+	if not is_instance_valid(grid) or grid.get_child_count() == 0:
+		return
+	var slot: Control = grid.get_child(0) as Control
+	if slot == null:
+		return
+	var lapis_asal: Vector2 = _lapisan_berat.global_position
+	var grid_r: Rect2 = grid.get_global_rect()
+	var kiri: float = grid_r.end.x - lapis_asal.x + 2.0
+	var kanan: float = _lapisan_berat.size.x - 4.0
+	var lebar: float = maxf(kanan - kiri, LEBAR_BERAT_MIN)
+	var font: Font = label.get_theme_font("font")
+	var saiz: int = StatusPemainRef.saiz_fon_untuk_lebar(label.text, font, lebar,
+		SAIZ_FON_BERAT, SAIZ_FON_BERAT_MIN)
+	if int(label.get_theme_font_size("font_size")) != saiz:
+		label.add_theme_font_size_override("font_size", saiz)
+	var tinggi: float = maxf(label.get_minimum_size().y, 1.0)
+	label.size = Vector2(lebar, tinggi)
+	var tengah_baris: float = slot.get_global_rect().get_center().y - lapis_asal.y
+	label.position = Vector2(kiri, tengah_baris - tinggi * 0.5)
+	if is_instance_valid(overd) and overd.visible:
+		var tinggi_o: float = maxf(overd.get_minimum_size().y, 1.0)
+		overd.size = Vector2(lebar, tinggi_o)
+		overd.position = Vector2(kiri, label.position.y + tinggi + 1.0)
+
+func _susun_berat() -> void:
+	if not is_instance_valid(_lapisan_berat):
+		return
+	_kemas_label_berat(label_berat_kapal, label_overweight_kapal, grid_kapal)
+	_kemas_label_berat(label_berat_pemain, label_overweight_pemain, grid_beg)
+
 func _kemas_kini_berat() -> void:
 	if is_instance_valid(label_berat_pemain):
 		var berat_p: float = InventoriSusunRef.berat_pemain(self)
+		var had_p: float = StatusPemainRef.HAD_BERAT_PEMAIN
 		label_berat_pemain.text = InventoriSusunRef.teks_berat_pemain(berat_p)
-		var kuning_p: bool = StatusPemainRef.berat_amaran(berat_p, StatusPemainRef.HAD_BERAT_PEMAIN)
+		var kuning_p: bool = StatusPemainRef.berat_amaran(berat_p, had_p)
 		label_berat_pemain.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning_p else Color.WHITE
+		if is_instance_valid(label_overweight_pemain):
+			label_overweight_pemain.visible = StatusPemainRef.berat_penuh(berat_p, had_p)
 	if is_instance_valid(label_berat_kapal):
 		var berat: float = 0.0
 		if kapal != null and is_instance_valid(kapal) and kapal.has_method("berat_kapal_berkesan"):
@@ -2294,9 +2398,13 @@ func _kemas_kini_berat() -> void:
 		else:
 			berat = InventoriSusunRef.berat_kapal_pemain(self)
 		label_berat_kapal.text = InventoriSusunRef.teks_berat_kapal(berat)
-		var kuning_k: bool = StatusPemainRef.berat_amaran(berat, StatusPemainRef.HAD_BERAT_KAPAL)
+		var had_k: float = StatusPemainRef.HAD_BERAT_KAPAL
+		var kuning_k: bool = StatusPemainRef.berat_amaran(berat, had_k)
 		label_berat_kapal.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning_k else Color.WHITE
-		_kemas_kini_kelajuan_kapal(berat, StatusPemainRef.HAD_BERAT_KAPAL)
+		if is_instance_valid(label_overweight_kapal):
+			label_overweight_kapal.visible = StatusPemainRef.berat_penuh(berat, had_k)
+		_kemas_kini_kelajuan_kapal(berat, had_k)
+	_susun_berat()
 
 func _kemas_kini_kelajuan_kapal(berat_v: float, had_berat: float) -> void:
 	if not is_instance_valid(label_kelajuan_stat):
