@@ -12,8 +12,8 @@ class_name MapOverlay
 # Part D: panel hampir penuh skrin, outline wall/door dari BuildGrid,
 # map boleh pan (drag) + butang kembali ke pemain, waypoint/marker
 # yang disimpan ikut pemain, dan compass dalam HUD bila map ditutup.
-# Part E: zoom (+/- dan pinch), latar hitam dengan border merah kawasan
-# explore, nama tempat terhad, tema panel UI sedia ada, dan warna marker
+# Part E: zoom (+/- dan pinch), latar hitam dengan kawasan explore tanpa
+# border, nama tempat terhad, tema panel UI sedia ada, dan warna marker
 # ikut jenis (player biru, kapal hijau + nama, mob merah).
 # ==========================================================
 
@@ -2023,7 +2023,6 @@ func _lukis_kawasan_explore(c: CanvasItem, pusat: Vector2, tengah: Vector2,
 	var min_y := floori(asal_dunia.y / SAIZ_SEL)
 	var max_y := floori(akhir_dunia.y / SAIZ_SEL)
 	var saiz_layar: float = SAIZ_SEL * skala
-	var tebal_border: float = 1.5
 	var nod_bina: Array = _senarai_nod_boleh_bina()
 	for cx in range(min_x, max_x + 1):
 		for cy in range(min_y, max_y + 1):
@@ -2035,22 +2034,11 @@ func _lukis_kawasan_explore(c: CanvasItem, pusat: Vector2, tengah: Vector2,
 			var layar := tengah + (pusat_sel - pusat) * skala
 			var saiz := Vector2(saiz_layar, saiz_layar)
 			var rect := Rect2(layar - saiz * 0.5, saiz)
-			# Lorek kawasan explore (hijau jika buildable); luar border merah = belum explore.
+			# Lorek kawasan explore (hijau jika buildable); luar kawasan = gelap.
 			var warna_sel: Color = WARNA_BUILDABLE \
 				if _titik_boleh_bina(pusat_sel, nod_bina) else WARNA_EKSPLOR
 			c.draw_rect(rect, warna_sel)
-			var kiri := rect.position.x
-			var kanan := rect.end.x
-			var atas := rect.position.y
-			var bawah := rect.end.y
-			if not _dilalui.has(Vector2i(cx, cy - 1)):
-				c.draw_line(Vector2(kiri, atas), Vector2(kanan, atas), WARNA_BORDER_EXPLORE, tebal_border, true)
-			if not _dilalui.has(Vector2i(cx + 1, cy)):
-				c.draw_line(Vector2(kanan, atas), Vector2(kanan, bawah), WARNA_BORDER_EXPLORE, tebal_border, true)
-			if not _dilalui.has(Vector2i(cx, cy + 1)):
-				c.draw_line(Vector2(kanan, bawah), Vector2(kiri, bawah), WARNA_BORDER_EXPLORE, tebal_border, true)
-			if not _dilalui.has(Vector2i(cx - 1, cy)):
-				c.draw_line(Vector2(kiri, bawah), Vector2(kiri, atas), WARNA_BORDER_EXPLORE, tebal_border, true)
+			# Tiada garis sempadan; hanya lorek kawasan explore.
 
 
 ## Dilukis ke SubViewport statik sekali bila geometri/kandungan berubah.

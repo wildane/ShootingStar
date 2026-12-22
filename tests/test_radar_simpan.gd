@@ -318,11 +318,21 @@ func _jalan() -> void:
 
 	p12._dilalui.clear()
 	p12._dilalui[Vector2i(0, 0)] = true
-	_semak(p12.kira_sisi_sempadan_explore() == 4, "satu sel explore ada 4 sisi border merah")
 	p12._dilalui[Vector2i(1, 0)] = true
-	_semak(p12.kira_sisi_sempadan_explore() == 6, "dua sel bersebelahan kongsi border merah")
-	_semak(SKRIP_RADAR.WARNA_BORDER_EXPLORE.r > 0.9 and SKRIP_RADAR.WARNA_BORDER_EXPLORE.g < 0.4
-		and SKRIP_RADAR.WARNA_BORDER_EXPLORE.b < 0.4, "border kawasan explore berwarna merah")
+	var src_radar: String = FileAccess.get_file_as_string("res://scene/ui/MapOverlay.gd")
+	var i0 := src_radar.find("func _lukis_kawasan_explore")
+	var i1 := src_radar.find("\nfunc ", i0 + 5)
+	var badan_explore: String = src_radar.substr(i0, i1 - i0)
+	_semak(not badan_explore.contains("WARNA_BORDER_EXPLORE") and not badan_explore.contains("draw_line"),
+		"tiada garisan sempadan merah dilukis pada kawasan explore")
+	var warna_explore: Color = p12.warna_sel_explore(Vector2i(0, 0))
+	_semak(warna_explore == SKRIP_RADAR.WARNA_EKSPLOR or warna_explore == SKRIP_RADAR.WARNA_BUILDABLE,
+		"lorek kawasan explore masih dilukis (warna sah)")
+	_semak(SKRIP_RADAR.WARNA_EKSPLOR.a > 0.99 and SKRIP_RADAR.WARNA_EKSPLOR.r < 0.2
+		and SKRIP_RADAR.WARNA_EKSPLOR.g < 0.2 and SKRIP_RADAR.WARNA_EKSPLOR.b < 0.2,
+		"latar kawasan explore kekal gelap")
+	p12._kanvas.queue_redraw()
+	await get_tree().process_frame
 
 	var label_tempat: Array = p12.label_tempat_map()
 	_semak(label_tempat.size() == 2 and str(label_tempat[0].get("nama")) == "The Gate"
