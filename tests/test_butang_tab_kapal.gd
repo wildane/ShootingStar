@@ -68,16 +68,15 @@ func _jalan() -> void:
 	await _tunggu(60)
 	var pr: Rect2 = _panel.get_global_rect()
 	var pgr: Rect2 = pager.get_global_rect()
-	_semak(absf(pgr.get_center().x - pr.get_center().x) <= 1.0,
-		"T2: pager Player Inventory di tengah panel (%.1f vs %.1f)"
-		% [pgr.get_center().x, pr.get_center().x])
-	_semak(pager.get_parent() == _panel.find_child("VBoxContainer", true, false)
-		and pager.size.x >= pr.size.x - 20.0,
-		"T2b: pager satu baris penuh dalam panel (lebar %.1f, panel %.1f)"
-		% [pager.size.x, pr.size.x])
 	var lbl_hal := _panel.get("label_halaman_beg") as Label
 	_semak(lbl_hal != null and absf(lbl_hal.get_global_rect().get_center().x - pr.get_center().x) <= 1.0,
-		"T2c: nombor halaman di tengah panel")
+		"T2: pager Player Inventory di tengah panel (%.1f vs %.1f)"
+		% [lbl_hal.get_global_rect().get_center().x if lbl_hal != null else 0.0, pr.get_center().x])
+	_semak(pr.encloses(pgr) and pgr.size.x >= 150.0,
+		"T2b: pager satu baris dalam panel di kolum kiri footer (lebar %.1f, panel %.1f)"
+		% [pgr.size.x, pr.size.x])
+	_semak(pager.get_parent() == _panel.find_child("KolumKeterangan", true, false),
+		"T2c: pager berada dalam kolum kiri footer yang sama dengan Close")
 
 	# --- Tidak naik kapal: butang Ship Inventory tersembunyi.
 	var btn_kapal := _panel.find_child("ButangShipInventory", true, false) as Button

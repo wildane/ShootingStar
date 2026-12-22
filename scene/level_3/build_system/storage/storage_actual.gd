@@ -209,14 +209,20 @@ func _bina_butang_part13() -> void:
 		butang_up_simpanan.pressed.connect(_naik_semua)
 		pager_simpanan.add_child(butang_up_simpanan)
 		TemaPerabot.kemas_butang_anak_panah(butang_up_simpanan, IKON_NAIK, "Up")
+		_jarak_anak_panah_storan(pager_simpanan, butang_down_simpanan, butang_up_simpanan)
 	var vbox := menu_ui.get_node_or_null("VBoxContainer") if menu_ui != null else null
 	var keterangan = vbox.get_node_or_null("Keterangan") if vbox != null else null
+	var penutup = vbox.get_node_or_null("HBoxContainer") if vbox != null else null
 	if vbox != null and keterangan is HBoxContainer and is_instance_valid(pager_beg):
-		# Footer dua kolum: pager + keterangan di kiri, butang aksi di kanan.
-		# Kolum butang mengisi tinggi dari bawah grid sampai atas Close.
+		# Footer: pager + keterangan + Close di kiri, butang aksi di kanan.
+		# Kolum butang mengisi tinggi penuh dari bawah grid sampai bawah panel;
+		# pager diberi pampasan jarak supaya kekal tepat di tengah panel.
 		var indeks: int = pager_beg.get_index()
 		vbox.remove_child(pager_beg)
 		vbox.remove_child(keterangan)
+		if penutup != null and is_instance_valid(penutup):
+			vbox.remove_child(penutup)
+		_pusat_pager_kolum_storan(pager_beg as HBoxContainer, 52.0)
 		var baris := HBoxContainer.new()
 		baris.name = "BarisBawah"
 		baris.add_theme_constant_override("separation", 6)
@@ -226,6 +232,8 @@ func _bina_butang_part13() -> void:
 		kiri.add_theme_constant_override("separation", 3)
 		kiri.add_child(pager_beg)
 		kiri.add_child(keterangan)
+		if penutup != null and is_instance_valid(penutup):
+			kiri.add_child(penutup)
 		baris.add_child(kiri)
 		var kolum := VBoxContainer.new()
 		kolum.name = "ButangDropKolum"
@@ -255,6 +263,57 @@ func _bina_butang_part13() -> void:
 		butang_drop_semua.visible = false
 		butang_drop_semua.pressed.connect(_on_drop_all_pressed)
 		kolum.add_child(butang_drop_semua)
+
+## Jarak fleksibel kiri/kanan pada baris pager: anak panah kekal di sisi dan
+## pager (<, nombor, >) tepat di tengah panel kerana kedua-dua jarak sama lebar.
+func _jarak_anak_panah_storan(pager: HBoxContainer, kiri: Button, kanan: Button) -> void:
+	if pager == null or not is_instance_valid(kiri) or not is_instance_valid(kanan):
+		return
+	if pager.get_node_or_null("JarakPagerKiri") != null:
+		return
+	var jarak_kiri := Control.new()
+	jarak_kiri.name = "JarakPagerKiri"
+	jarak_kiri.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jarak_kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pager.add_child(jarak_kiri)
+	pager.move_child(jarak_kiri, kiri.get_index() + 1)
+	var jarak_kanan := Control.new()
+	jarak_kanan.name = "JarakPagerKanan"
+	jarak_kanan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jarak_kanan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pager.add_child(jarak_kanan)
+	pager.move_child(jarak_kanan, kanan.get_index())
+
+## Pager di kolum kiri footer: beri pampasan jarak kiri (lebar kolum aksi +
+## jarak) supaya pager kekal tepat di tengah panel, bukan di tengah kolum kiri.
+func _pusat_pager_kolum_storan(pager: HBoxContainer, pampasan: float) -> void:
+	if pager == null or not is_instance_valid(pager):
+		return
+	if pager.get_node_or_null("JarakKolumKiri") != null:
+		return
+	pager.alignment = BoxContainer.ALIGNMENT_BEGIN
+	if pampasan > 0.0:
+		var pad_kiri := Control.new()
+		pad_kiri.name = "PadKolumKiri"
+		pad_kiri.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var jarak: float = float(pager.get_theme_constant("separation"))
+		pad_kiri.custom_minimum_size = Vector2(maxf(pampasan - jarak, 0.0), 0.0)
+		pager.add_child(pad_kiri)
+		pager.move_child(pad_kiri, 0)
+	var jarak_kiri := Control.new()
+	jarak_kiri.name = "JarakKolumKiri"
+	jarak_kiri.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jarak_kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pager.add_child(jarak_kiri)
+	if pampasan > 0.0:
+		pager.move_child(jarak_kiri, 1)
+	else:
+		pager.move_child(jarak_kiri, 0)
+	var jarak_kanan := Control.new()
+	jarak_kanan.name = "JarakKolumKanan"
+	jarak_kanan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	jarak_kanan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pager.add_child(jarak_kanan)
 
 # Grid slot dibina sekali di sini; isinya dibina semula bila kandungan berubah.
 func _bina_grid() -> void:
