@@ -124,6 +124,29 @@ func _jalan() -> void:
 		and _baca_teks(_laluan_slot(SLOT_ID)) == _teks_awal,
 		"U9: data MP tidak mengubah fail save SP")
 
+	# 5b. Selepas keluar MP, semua laluan simpan SP tetap ditolak.
+	var bilangan_slot_awal := SaveManager.senarai_slot().size()
+	var auto_ada_awal := FileAccess.file_exists("user://saves/data_autosave1.json")
+	_semak(not SaveManager.save_game(), "U9b: save_game ditolak selepas keluar MP")
+	_semak(not SaveManager.save_autosave(), "U9c: save_autosave ditolak selepas keluar MP")
+	_semak(not SaveManager.simpan_ke_slot(SLOT_ID), "U9d: simpan_ke_slot ditolak selepas keluar MP")
+	_semak(SaveManager.simpan_slot_baru("Uji MP") == "", "U9e: simpan_slot_baru ditolak selepas keluar MP")
+	_semak(FileAccess.get_sha256(_laluan_slot(SLOT_ID)) == _hash_awal
+		and SaveManager.senarai_slot().size() == bilangan_slot_awal
+		and FileAccess.file_exists("user://saves/data_autosave1.json") == auto_ada_awal,
+		"U9f: tiada fail slot atau autosave baharu selepas keluar MP")
+
+	# 5c. Putus paksa semasa MP juga kosongkan slot, data_player dan inventori.
+	NetworkManager.aktif = true
+	SaveManager.slot_aktif = SLOT_ID
+	SaveManager.data_player = {"pos_x": 111.0, "pos_y": 222.0}
+	InventoryManager.senarai_barang.append(_item_mp())
+	NetworkManager._putus_paksa("uji putus MP")
+	_semak(not NetworkManager.aktif and SaveManager.slot_aktif == ""
+		and SaveManager.data_player.is_empty() and InventoryManager.senarai_barang.is_empty()
+		and SaveManager.sesi_mp,
+		"U9g: putus paksa MP kosongkan slot, data_player dan inventori")
+
 	# 6. Tekan Continue di menu utama.
 	var menu = MENU.instantiate()
 	add_child(menu)
@@ -154,6 +177,31 @@ func _jalan() -> void:
 	_semak(FileAccess.get_sha256(_laluan_slot(SLOT_ID)) == _hash_awal
 		and _baca_teks(_laluan_slot(SLOT_ID)) == _teks_awal,
 		"U16: save SP asal tidak berubah (hash dan kandungan sama)")
+
+	# 8. SP biasa: simpan dan muat semula masih berfungsi selepas Continue.
+	InventoryManager.senarai_barang.append({
+		"id": "item_0003", "nama": "Raw Silica", "ikon": null,
+		"ikon_path": "", "scene_path": URL_SILICA, "kuantiti": 2,
+	})
+	_semak(SaveManager.save_game(), "U17: SP save_game berjaya selepas Continue")
+	var teks_selepas := _baca_teks(_laluan_slot(SLOT_ID))
+	_semak(teks_selepas != _teks_awal and teks_selepas.contains("0003RawSilica.tscn"),
+		"U18: fail slot SP dikemas kini dengan inventori SP semasa")
+	InventoryManager.senarai_barang.clear()
+	SaveManager.slot_aktif = SLOT_ID
+	SaveManager.sesi_mp = false
+	SaveManager.load_game(self)
+	await _tunggu(120)
+	var ada_silica := false
+	var qty_steel := 0
+	for e in InventoryManager.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY:
+			if str(e.get("id", "")) == "item_0003":
+				ada_silica = true
+			if str(e.get("id", "")) == "item_0009":
+				qty_steel = int(e.get("kuantiti", 0))
+	_semak(ada_silica and qty_steel == 7,
+		"U19: load_game SP pulihkan Steel 7 dan Raw Silica 2")
 
 	menu.queue_free()
 	await _tunggu(80)

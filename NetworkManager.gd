@@ -385,6 +385,8 @@ func _mula_semak_resume() -> void:
 ## Tutup soket secara paksa dan maklumkan pemain sambungan terputus.
 func _putus_paksa(sebab: String) -> void:
 	var pernah_bersambung := is_ready
+	var sm: Node = get_node_or_null("/root/SaveManager")
+	var perlu_bersih_mp: bool = aktif or (sm != null and bool(sm.get("sesi_mp")))
 	sebab_terputus = sebab
 	if socket != null:
 		var s = socket
@@ -404,6 +406,8 @@ func _putus_paksa(sebab: String) -> void:
 	_paket_selepas_resume = false
 	pengangkutan = "ws"
 	_kosongkan_state_sesi()
+	if perlu_bersih_mp and sm != null and sm.has_method("bersihkan_sesi_mp"):
+		sm.call("bersihkan_sesi_mp")
 	if pernah_bersambung:
 		print("[Network] Terputus (%s)" % sebab)
 		terputus.emit()
@@ -631,6 +635,8 @@ func smelter_aksi(data: Dictionary) -> void:
 func _tamat_sambungan_tenang() -> void:
 	var pernah_bersambung := is_ready
 	var sedang_menyambung := _menyambung
+	var sm: Node = get_node_or_null("/root/SaveManager")
+	var perlu_bersih_mp: bool = aktif or (sm != null and bool(sm.get("sesi_mp")))
 	socket = null
 	is_ready = false
 	_menyambung = false
@@ -641,6 +647,8 @@ func _tamat_sambungan_tenang() -> void:
 	_paket_selepas_resume = false
 	pengangkutan = "ws"
 	_kosongkan_state_sesi()
+	if perlu_bersih_mp and sm != null and sm.has_method("bersihkan_sesi_mp"):
+		sm.call("bersihkan_sesi_mp")
 	if pernah_bersambung:
 		sebab_terputus = "sambungan tertutup"
 		print("[Network] Terputus")

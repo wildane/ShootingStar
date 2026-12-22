@@ -218,6 +218,11 @@ func tetapkan_slot(id: String) -> void:
 	sesi_mp = false
 	data_player = {}
 	slot_aktif = id
+	# Buang sisa inventori sesi sebelumnya; load_game akan isi semula dari slot.
+	var inv_manager = get_node_or_null("/root/InventoryManager")
+	if inv_manager:
+		inv_manager.senarai_barang.clear()
+		inv_manager.inventory_dikemaskini.emit()
 
 func _kemas_kini_masa_slot(id: String, nama_lalai: String = "") -> void:
 	var katalog := _baca_katalog()
@@ -352,11 +357,16 @@ func _kumpul_data_state() -> Dictionary:
 # ==========================================
 # SIMPAN MANUAL (OVERWRITE) DAN AUTOSAVE 1-2-3
 # ==========================================
+## Hanya sesi single player yang boleh tulis ke slot SP. Sesi MP yang sudah
+## putus masih ditanda sesi_mp sehingga SP dimulakan semula.
+func _boleh_simpan_sp() -> bool:
+	return not NetworkManager.aktif and not sesi_mp
+
 # Butang SIMPAN: tulis semula slot aktif. Slot baharu dicipta hanya kalau
 # permainan ini belum ada slot langsung (permainan baru yang belum disimpan).
 func save_game() -> bool:
 	# Multiplayer tidak guna slot save single player.
-	if NetworkManager.aktif:
+	if not _boleh_simpan_sp():
 		return false
 	# Slot autosave tidak ditimpa oleh simpan manual: sesi yang dimulakan dari
 	# autosave akan dapat slot simpanan sendiri.
@@ -372,7 +382,7 @@ func save_game() -> bool:
 # dengan simpanan paling lama ditulis semula supaya 3 slot sentiasa berputar.
 func save_autosave() -> bool:
 	# Multiplayer tidak guna slot save single player.
-	if NetworkManager.aktif:
+	if not _boleh_simpan_sp():
 		return false
 	var id := _slot_autosave_berikut()
 	var data := _kumpul_data_state()
@@ -387,7 +397,7 @@ func save_autosave() -> bool:
 # Simpan manual ke slot tertentu (dipilih dalam panel SAVE dalam game).
 func simpan_ke_slot(id: String) -> bool:
 	# Multiplayer tidak guna slot save single player.
-	if NetworkManager.aktif:
+	if not _boleh_simpan_sp():
 		return false
 	var data := _kumpul_data_state()
 	if data.is_empty():
@@ -400,7 +410,7 @@ func simpan_ke_slot(id: String) -> bool:
 # Simpan ke slot baharu (butang New Save). Pulangkan id slot, "" kalau gagal.
 func simpan_slot_baru(nama: String = "") -> String:
 	# Multiplayer tidak guna slot save single player.
-	if NetworkManager.aktif:
+	if not _boleh_simpan_sp():
 		return ""
 	var id := cipta_slot_baru(nama)
 	if not simpan_ke_slot(id):

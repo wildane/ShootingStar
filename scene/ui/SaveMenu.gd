@@ -50,7 +50,7 @@ func _ready() -> void:
 	# Di atas semua panel UI tetapi di bawah dialog modal dan transisi scene.
 	layer = 250
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_multiplayer = NetworkManager.aktif
+	_multiplayer = NetworkManager.aktif or SaveManager.sesi_mp
 	_bina_ui()
 	Sfx.pasang_klik(self)
 	# Panel ini hanya dicipta bila pemain membuka menu, jadi bunyi buka sesuai.
@@ -664,6 +664,9 @@ func _dialog_tidak() -> void:
 func _ke_menu_utama() -> void:
 	get_tree().paused = false
 	NetworkManager.putuskan()
+	# Pastikan sisa sesi MP dibuang walaupun soket sudah putus lebih awal.
+	if SaveManager.sesi_mp:
+		SaveManager.bersihkan_sesi_mp()
 	get_tree().change_scene_to_file("res://scene/main_menu/main_menu.tscn")
 
 func _tutup() -> void:
