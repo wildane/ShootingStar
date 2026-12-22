@@ -855,6 +855,7 @@ func _posisi_kompas_lokal() -> Vector2:
 func _kapal_host_kompas() -> Node2D:
 	if not is_instance_valid(_pemain) or not _pemain.is_inside_tree():
 		return null
+	var calon: Node2D = null
 	for kapal in get_tree().get_nodes_in_group("Spaceship"):
 		if kapal == null or not is_instance_valid(kapal) or not (kapal is Node2D):
 			continue
@@ -862,12 +863,18 @@ func _kapal_host_kompas() -> Node2D:
 			continue
 		if bool(kapal.get_meta("dari_server", false)):
 			continue
-		if not bool(kapal.get("_dipandu")):
+		var dipandu: bool = bool(kapal.call("dipandu")) if kapal.has_method("dipandu") \
+			else bool(kapal.get("_dipandu"))
+		if not dipandu:
 			continue
 		var pemandu = kapal.get("_pemain")
-		if pemandu == null or not is_instance_valid(pemandu) or pemandu == _pemain:
+		if pemandu == _pemain:
 			return kapal as Node2D
-	return null
+		# Fallback: sesi lama/MP mungkin belum sempat menetapkan _pemain pada
+		# kapal, tetapi pemain sudah sah berada dalam kapal.
+		if (pemandu == null or not is_instance_valid(pemandu)) and _dalam_kapal():
+			calon = kapal as Node2D
+	return calon if _dalam_kapal() else null
 
 
 ## Posisi tempatan compass di atas bumbung sprite kapal.
