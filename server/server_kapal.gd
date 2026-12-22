@@ -588,53 +588,15 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 	_simpan_kapal()
 	_hantar_kapal()
 
-## Klien minta guna (makan/minum) satu item dari inventori kapal.
-## Akses sama seperti _kapal_pindah: penunggang, atau kapal rosak berdekatan.
+## Makanan/minuman hanya boleh di-Use dari inventori Player (grid bawah),
+## bukan dari inventori kapal. Tolak permintaan dan hantar semula keadaan.
 func _kapal_guna(id: int, data: Dictionary) -> void:
-	var email := _email_klien(id)
-	if email == "" or not _klien.has(id):
+	if not _klien.has(id):
 		return
+	_hantar_inventori(id)
 	var kid := int(data.get("kapal", data.get("kapal_id", 0)))
-	if not _kapal.has(kid):
-		_hantar_inventori(id)
-		return
-	var k: Dictionary = _kapal[kid]
-	if int(k.get("penunggang", 0)) != id:
-		var rosak := bool(k.get("rosak", false))
-		var boleh := not bool(_klien[id].get("dalam_kapal", false))
-		if boleh:
-			var pos_k := Vector2(float(k["x"]), float(k["y"]))
-			var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
-			var had := JARAK_BEG if rosak else JARAK_DEKAT_KAPAL
-			boleh = pos_p.distance_to(pos_k) <= had
-		if not boleh:
-			_hantar_inventori(id)
-			_hantar_kapal_kepada(id)
-			return
-	var id_item := str(data.get("id", ""))
-	if not StatusPemainRef.boleh_dimakan(id_item):
-		_hantar_inventori(id)
+	if _kapal.has(kid):
 		_hantar_kapal_kepada(id)
-		return
-	var v: Dictionary = _vital_email(email)
-	if bool(v.get("mati", false)):
-		_hantar_inventori(id)
-		_hantar_kapal_kepada(id)
-		return
-	var entri: Variant = _kapal_entri_simpanan(k, id_item)
-	if entri == null or int(entri.get("kuantiti", 0)) <= 0:
-		_hantar_inventori(id)
-		_hantar_kapal_kepada(id)
-		return
-	entri["kuantiti"] = int(entri.get("kuantiti", 0)) - 1
-	StatusPemainRef.potong_tamat(entri, 1)
-	if int(entri.get("kuantiti", 0)) <= 0:
-		(k["simpanan"] as Array).erase(entri)
-	_kapal[kid] = k
-	_kapal_kotor = true
-	_simpan_kapal()
-	_hantar_kapal()
-	_vital_beri_pemulihan(id, email, v, id_item)
 
 # ----------------------------------------------------------
 # MESEJ KLIEN

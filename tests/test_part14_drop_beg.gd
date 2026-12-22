@@ -186,11 +186,13 @@ func _uji_sp() -> void:
 	beg_muat.queue_free()
 	await get_tree().process_frame
 
-	# 1b. Butang Use panel beg: makanan/air sahaja; guna kurangkan stok + pulih.
+	# 1b. Panel BAG: Use sentiasa kelihatan tetapi disabled untuk item grid BAG;
+	# makanan/minuman hanya boleh di-Use dari inventori Player.
 	var status_use = load("res://scene/astro/StatusPemain.gd").new()
 	status_use.name = "StatusPemain"
 	pemain.add_child(status_use)
 	status_use.set_process(false)
+	_set_inv([_water(2), _cooked(1), _steel(2)])
 	var beg_use = BEG_SCRIPT.spawn(self, Vector2(1000.0, 1000.0), [_water(2), _cooked(1), _steel(2)])
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -199,27 +201,38 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	panel_use.call("_papar_keterangan", beg_use.call("_cari_entri", "item_0009"), true)
 	await get_tree().process_frame
-	_semak(panel_use.butang_use != null and not panel_use.butang_use.visible,
-		"SP13b: panel beg tiada butang Use untuk Steel (bukan makanan)")
+	_semak(panel_use.butang_use != null and panel_use.butang_use.visible \
+		and panel_use.butang_use.disabled and panel_use.butang_drop.visible \
+		and not panel_use.butang_drop.disabled and panel_use.butang_drop_semua.visible \
+		and not panel_use.butang_drop_semua.disabled,
+		"SP13b: panel beg Steel -> Use disabled, Drop/Drop All aktif")
 	panel_use.call("_papar_keterangan", beg_use.call("_cari_entri", "item_0010"), true)
 	await get_tree().process_frame
 	_semak(panel_use.butang_use != null and panel_use.butang_use.visible \
-		and not panel_use.butang_use.disabled and panel_use.butang_use.text == "Use",
-		"SP13c: panel beg tunjuk butang Use untuk Bottle of Water")
+		and panel_use.butang_use.disabled and panel_use.butang_use.text == "Use",
+		"SP13c: panel beg Bottle of Water dari grid BAG -> Use disabled")
 	panel_use.butang_use.pressed.emit()
 	await get_tree().process_frame
-	_semak(int(beg_use.call("bilangan_simpanan", "item_0010")) == 1 \
+	_semak(int(beg_use.call("bilangan_simpanan", "item_0010")) == 2 \
+		and absf(float(status_use.get("_pulih_thirsty"))) <= 0.01,
+		"SP13d: Use dari grid BAG ditolak; stok beg dan Thirsty tidak berubah")
+	# Item makanan dari grid Player (bawah) boleh di-Use.
+	var air_pemain = panel_use.call("_cari_data_keterangan", false)
+	for e in get_node("/root/InventoryManager").senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == "item_0010":
+			air_pemain = e
+			break
+	panel_use.call("_papar_keterangan", air_pemain, false)
+	await get_tree().process_frame
+	_semak(panel_use.butang_use != null and panel_use.butang_use.visible \
+		and not panel_use.butang_use.disabled,
+		"SP13e: panel beg Bottle of Water dari grid Player -> Use aktif")
+	panel_use.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(int(get_node("/root/InventoryManager").call("bilangan_item", "item_0010")) == 1 \
 		and absf(float(status_use.get("_pulih_thirsty")) - 45.0) <= 0.01 \
-		and int(beg_use.call("bilangan_simpanan", "item_0009")) == 2,
-		"SP13d: Use Bottle of Water -> beg -1, Thirsty +45, item lain kekal")
-	panel_use.call("_papar_keterangan", beg_use.call("_cari_entri", "item_0034"), true)
-	await get_tree().process_frame
-	panel_use.butang_use.pressed.emit()
-	await get_tree().process_frame
-	_semak(int(beg_use.call("bilangan_simpanan", "item_0034")) == 0 \
-		and absf(float(status_use.get("_pulih_hunger")) - 50.0) <= 0.01 \
-		and not panel_use.butang_use.visible,
-		"SP13e: Use Cooked Fish -> stok habis, Hunger +50, butang Use hilang")
+		and int(beg_use.call("bilangan_simpanan", "item_0010")) == 2,
+		"SP13f: Use Bottle of Water dari Player -> Player -1, Thirsty +45, beg kekal")
 	beg_use.call("_tutup_panel")
 	beg_use.queue_free()
 	await get_tree().process_frame
@@ -356,17 +369,17 @@ func _uji_sp() -> void:
 		"SP27: server beg_guna tolak Steel (bukan makanan)")
 	srv_v.call("_beg_guna", 1, {"beg": 7, "id": "item_0010"})
 	b_srv = (srv_v.get("_beg") as Dictionary)["7"]
-	var v_srv: Dictionary = (srv_v.get("_vital_klien") as Dictionary)[emel_srv]
-	_semak(_jumlah(b_srv.get("simpanan", []), "item_0010") == 1 \
+	var v_srv: Dictionary = (srv_v.get("_vital_klien") as Dictionary).get(emel_srv, {})
+	_semak(_jumlah(b_srv.get("simpanan", []), "item_0010") == 2 \
 		and _jumlah(b_srv.get("simpanan", []), "item_0009") == 1 \
-		and absf(float(v_srv.get("pulih_thirsty", 0.0)) - 45.0) <= 0.01,
-		"SP28: server beg_guna air -> beg -1, Thirsty +45, item lain kekal")
+		and float(v_srv.get("pulih_thirsty", 0.0)) == 0.0,
+		"SP28: server beg_guna air dari grid BAG ditolak; stok dan vital kekal")
 	var klien_srv: Dictionary = srv_v.get("_klien")
 	klien_srv[1]["pos"] = Vector2(1000.0, 1000.0)
 	srv_v.set("_klien", klien_srv)
 	srv_v.call("_beg_guna", 1, {"beg": 7, "id": "item_0010"})
 	b_srv = (srv_v.get("_beg") as Dictionary)["7"]
-	_semak(_jumlah(b_srv.get("simpanan", []), "item_0010") == 1,
+	_semak(_jumlah(b_srv.get("simpanan", []), "item_0010") == 2,
 		"SP29: server beg_guna dari jauh ditolak")
 	srv_v.queue_free()
 	await get_tree().process_frame
@@ -383,10 +396,10 @@ func _uji_sp() -> void:
 	srv_k.set("_kapal", {1: k_srv})
 	srv_k.call("_kapal_guna", 1, {"kapal": 1, "id": "item_0010"})
 	var k_semasa: Dictionary = (srv_k.get("_kapal") as Dictionary)[1]
-	var v_srv_k: Dictionary = (srv_k.get("_vital_klien") as Dictionary)[emel_srv]
-	_semak(_jumlah(k_semasa.get("simpanan", []), "item_0010") == 1 \
-		and absf(float(v_srv_k.get("pulih_thirsty", 0.0)) - 45.0) <= 0.01,
-		"SP30: server kapal_guna air -> kapal -1, Thirsty +45")
+	var v_srv_k: Dictionary = (srv_k.get("_vital_klien") as Dictionary).get(emel_srv, {})
+	_semak(_jumlah(k_semasa.get("simpanan", []), "item_0010") == 2 \
+		and float(v_srv_k.get("pulih_thirsty", 0.0)) == 0.0,
+		"SP30: server kapal_guna air dari grid Ship ditolak; stok dan vital kekal")
 	srv_k.queue_free()
 	await get_tree().process_frame
 

@@ -112,6 +112,10 @@ func _jalan() -> void:
 	ship.sediakan(kapal, "kapal")
 	ship.visible = true
 	await _tunggu(80)
+	_semak(ship.butang_use.visible and ship.butang_use.disabled \
+		and ship.butang_drop.visible and ship.butang_drop.disabled \
+		and ship.butang_drop_semua.visible and ship.butang_drop_semua.disabled,
+		"SHIP: Use/Drop/Drop All kelihatan dan disabled tanpa pilihan")
 	ship.call("_papar_keterangan", ITEM_STEEL, true)
 	await _tunggu(80)
 	_semak_pager("SHIP atas", ship, ship.pager_kapal)
@@ -119,16 +123,19 @@ func _jalan() -> void:
 		ship.butang_down_kapal, ship.butang_sebelum_kapal, ship.butang_selepas_kapal, ship.butang_up_kapal)
 	_semak_pager("SHIP bawah", ship, ship.pager_beg)
 	_semak_kolum("SHIP", ship, ship.grid_beg, ship.butang_drop.get_parent(),
-		[ship.butang_drop, ship.butang_drop_semua], 78.0)
-	_semak(ship.butang_use != null and not ship.butang_use.visible,
-		"SHIP: Use tiada untuk item bukan makanan")
+		[ship.butang_use, ship.butang_drop, ship.butang_drop_semua], 78.0)
+	_semak(ship.butang_use != null and ship.butang_use.visible and ship.butang_use.disabled \
+		and ship.butang_drop.visible and not ship.butang_drop.disabled \
+		and ship.butang_drop_semua.visible and not ship.butang_drop_semua.disabled,
+		"SHIP: Steel dipilih -> Use disabled, Drop/Drop All aktif")
 	kapal.simpanan = _typed([ITEM_WATER, ITEM_STEEL])
 	ship.call("segarkan")
 	ship.call("_papar_keterangan", ITEM_WATER, true)
 	await _tunggu(80)
-	_semak(ship.butang_use != null and ship.butang_use.visible and not ship.butang_use.disabled \
-		and ship.butang_use.text == "Use",
-		"SHIP: butang Use muncul dan aktif untuk Bottle of Water")
+	_semak(ship.butang_use != null and ship.butang_use.visible and ship.butang_use.disabled \
+		and ship.butang_use.text == "Use" and ship.butang_drop.visible \
+		and not ship.butang_drop.disabled,
+		"SHIP: Bottle of Water dari grid Ship -> Use disabled, Drop aktif")
 	_semak_kolum("SHIP Use", ship, ship.grid_beg, ship.butang_drop.get_parent(),
 		[ship.butang_use, ship.butang_drop, ship.butang_drop_semua], 78.0)
 
@@ -145,15 +152,18 @@ func _jalan() -> void:
 		"BAG: butang Close kekal dalam panel")
 	bag.call("_papar_keterangan", ITEM_STEEL, true)
 	await _tunggu(80)
-	_semak(bag.butang_use != null and not bag.butang_use.visible,
-		"BAG: Use tiada untuk item bukan makanan")
+	_semak(bag.butang_use != null and bag.butang_use.visible and bag.butang_use.disabled \
+		and bag.butang_drop.visible and not bag.butang_drop.disabled \
+		and bag.butang_drop_semua.visible and not bag.butang_drop_semua.disabled,
+		"BAG: Steel dipilih -> Use disabled, Drop/Drop All aktif")
 	bag.call("_papar_keterangan", ITEM_WATER, true)
 	await _tunggu(80)
-	_semak(bag.butang_use != null and bag.butang_use.visible and not bag.butang_use.disabled \
-		and bag.butang_use.text == "Use",
-		"BAG: butang Use muncul dan aktif untuk Bottle of Water")
+	_semak(bag.butang_use != null and bag.butang_use.visible and bag.butang_use.disabled \
+		and bag.butang_use.text == "Use" and bag.butang_drop.visible \
+		and not bag.butang_drop.disabled,
+		"BAG: Bottle of Water dari grid BAG -> Use disabled, Drop aktif")
 	_semak_kolum("BAG", bag, bag.grid_beg, bag.butang_drop.get_parent(),
-		[bag.butang_use], 78.0)
+		[bag.butang_use, bag.butang_drop, bag.butang_drop_semua], 78.0)
 
 	# --- Character / Player Inventory ---
 	var player = SHIP_PANEL.new()

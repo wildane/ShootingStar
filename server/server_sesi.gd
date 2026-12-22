@@ -973,6 +973,49 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		pos_beg = _pos_drop_beg_kapal(kid, pos_kapal)
 		_simpan_kapal()
 		_hantar_kapal()
+	elif sumber == "beg":
+		# Drop manual dari BAG INVENTORY: semak jarak sama seperti beg_ambil.
+		var bkey := str(int(data.get("beg", data.get("beg_id", 0))))
+		if not _beg.has(bkey):
+			_hantar_beg_kepada(id)
+			return
+		var beg_s: Dictionary = _beg[bkey]
+		var pos_beg_s := Vector2(float(beg_s.get("x", 0.0)), float(beg_s.get("y", 0.0)))
+		if bool(_klien[id].get("dalam_kapal", false)) or pos_pemain.distance_to(pos_beg_s) > JARAK_BEG:
+			_hantar_beg_kepada(id)
+			return
+		var simpanan_b: Array = beg_s.get("simpanan", [])
+		var indeks_b := -1
+		for i in simpanan_b.size():
+			if typeof(simpanan_b[i]) == TYPE_DICTIONARY and str(simpanan_b[i].get("id", "")) == id_item:
+				indeks_b = i
+				break
+		if indeks_b < 0:
+			_hantar_beg_kepada(id)
+			return
+		var entri_b: Dictionary = simpanan_b[indeks_b]
+		var ada_b := int(entri_b.get("kuantiti", 0))
+		ambil = ada_b if semua else mini(jumlah_raw, ada_b)
+		if ambil <= 0:
+			_hantar_beg_kepada(id)
+			return
+		masa_pindah = StatusPemainRef.salin_tamat(entri_b, ambil)
+		salinan = {
+			"id": id_item, "nama": str(entri_b.get("nama", "Item")),
+			"ikon_path": str(entri_b.get("ikon_path", "")),
+			"scene_path": str(entri_b.get("scene_path", "")),
+		}
+		if ambil >= ada_b:
+			simpanan_b.remove_at(indeks_b)
+		else:
+			entri_b["kuantiti"] = ada_b - ambil
+			StatusPemainRef.potong_tamat(entri_b, ambil)
+		beg_s["simpanan"] = simpanan_b
+		_beg[bkey] = beg_s
+		_beg_kotor = true
+		_simpan_beg()
+		_hantar_beg()
+		pos_beg = _pos_drop_beg_selamat(pos_beg_s, 6.0, [], pos_pemain)
 	elif sumber == "storan":
 		var pos_st := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 		if pos_pemain.distance_to(pos_st) > 200.0:
@@ -1050,7 +1093,10 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 	salinan["kuantiti"] = ambil
 	if not masa_pindah.is_empty():
 		salinan["masa_tamat"] = masa_pindah
-	_beg_spawn_gabung(pos_beg, [salinan])
+	if sumber == "beg":
+		_beg_spawn(pos_beg, [salinan])
+	else:
+		_beg_spawn_gabung(pos_beg, [salinan])
 
 func _exit_tree() -> void:
 	for id in _klien.keys():

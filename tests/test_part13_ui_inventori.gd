@@ -174,9 +174,11 @@ func _uji_sp() -> void:
 	add_child(panel)
 	panel.sediakan(kapal, "kapal")
 	await get_tree().process_frame
-	_semak(panel.butang_drop != null and not panel.butang_drop.visible \
-		and panel.butang_drop_semua != null and not panel.butang_drop_semua.visible,
-		"SP1: butang Drop/Drop All tersembunyi bila tiada item dipilih")
+	_semak(panel.butang_use != null and panel.butang_use.visible and panel.butang_use.disabled \
+		and panel.butang_drop != null and panel.butang_drop.visible and panel.butang_drop.disabled \
+		and panel.butang_drop_semua != null and panel.butang_drop_semua.visible \
+		and panel.butang_drop_semua.disabled,
+		"SP1: butang Use/Drop/Drop All kelihatan dan disabled bila tiada item dipilih")
 	_semak(panel.butang_down_kapal.text == "" and panel.butang_up_kapal.text == "" \
 		and panel.butang_down_kapal.icon != null and panel.butang_up_kapal.icon != null \
 		and panel.butang_down_kapal.tooltip_text == "Down" and panel.butang_up_kapal.tooltip_text == "Up" \

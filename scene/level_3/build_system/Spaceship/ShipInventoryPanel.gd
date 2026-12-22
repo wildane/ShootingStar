@@ -182,20 +182,12 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	offset_bottom = SAIZ_PANEL.y * 0.5
 	_bina_ui()
 	_kemas_butang_aksi()
-	# BAG hanya ada butang Use; jangan regangkan satu butang penuh tinggi kolum.
-	if mod_sumber == "beg" and is_instance_valid(butang_use):
-		butang_use.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		butang_use.custom_minimum_size = Vector2(46.0, 22.0)
-	# Beg Part 14 kekal untuk ambil barang sahaja; Up/Down & Drop untuk kapal/storage.
+	# Beg Part 14 kekal untuk ambil barang sahaja; Up/Down untuk kapal/storage.
 	if mod_sumber == "beg":
 		if is_instance_valid(butang_down_kapal):
 			butang_down_kapal.visible = false
 		if is_instance_valid(butang_up_kapal):
 			butang_up_kapal.visible = false
-		if is_instance_valid(butang_drop):
-			butang_drop.visible = false
-		if is_instance_valid(butang_drop_semua):
-			butang_drop_semua.visible = false
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_on_inventori_berubah):
@@ -379,7 +371,7 @@ func _bina_ui() -> void:
 	butang_use.text = "Use"
 	butang_use.custom_minimum_size = Vector2(46.0, 18.0)
 	butang_use.add_theme_font_size_override("font_size", 7)
-	butang_use.visible = false
+	butang_use.disabled = true
 	butang_use.pressed.connect(_on_use_pressed)
 	kolum_drop.add_child(butang_use)
 	butang_drop = Button.new()
@@ -387,7 +379,7 @@ func _bina_ui() -> void:
 	butang_drop.text = "Drop"
 	butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
 	butang_drop.add_theme_font_size_override("font_size", 7)
-	butang_drop.visible = false
+	butang_drop.disabled = true
 	butang_drop.pressed.connect(_on_drop_pressed)
 	kolum_drop.add_child(butang_drop)
 	butang_drop_semua = Button.new()
@@ -395,7 +387,7 @@ func _bina_ui() -> void:
 	butang_drop_semua.text = "Drop All"
 	butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
 	butang_drop_semua.add_theme_font_size_override("font_size", 7)
-	butang_drop_semua.visible = false
+	butang_drop_semua.disabled = true
 	butang_drop_semua.pressed.connect(_on_drop_all_pressed)
 	kolum_drop.add_child(butang_drop_semua)
 
@@ -1510,33 +1502,25 @@ func _tandakan_slot_terpilih(data: Dictionary, dari_kapal: bool) -> void:
 			_hiaskan_slot(s, sama)
 
 func _kemas_kini_butang_drop() -> void:
-	var tunjuk: bool = mod_sumber != "beg" and not _id_keterangan.is_empty() \
-		and _cari_data_keterangan(_dari_kapal_keterangan) != null
-	if is_instance_valid(butang_drop):
-		butang_drop.visible = tunjuk
-	if is_instance_valid(butang_drop_semua):
-		butang_drop_semua.visible = tunjuk
+	var data_semasa = _cari_data_keterangan(_dari_kapal_keterangan) if not _id_keterangan.is_empty() else null
+	var ada_item: bool = data_semasa != null
+	# Use hanya untuk makanan/minuman dari grid Player (bawah), bukan grid
+	# Ship/BAG (atas). Butang kekal kelihatan; hanya disable bila tidak boleh.
+	var boleh_use: bool = ada_item and not _dari_kapal_keterangan \
+		and StatusPemainRef.boleh_dimakan(_id_keterangan)
 	if is_instance_valid(butang_use):
-		var data_semasa = _cari_data_keterangan(_dari_kapal_keterangan) if not _id_keterangan.is_empty() else null
-		var boleh_makan: bool = data_semasa != null \
-			and StatusPemainRef.boleh_dimakan(_id_keterangan)
-		if mod_sumber == "pemain":
-			var boleh: bool = tunjuk and not _dari_kapal_keterangan and boleh_makan
-			# Panel Player: Use sentiasa ditunjuk bersama Drop/Drop All; bukan
-			# makanan hanya dilumpuhkan (disabled), bukan disembunyikan.
-			butang_use.visible = tunjuk
-			butang_use.disabled = not boleh
-		else:
-			# Kapal/beg: Use hanya muncul untuk makanan/air dari grid atas.
-			var dari_storan: bool = (mod_sumber == "kapal" or mod_sumber == "beg") \
-				and _dari_kapal_keterangan and not _id_keterangan.is_empty() \
-				and data_semasa != null
-			var boleh_storan: bool = dari_storan and boleh_makan
-			butang_use.visible = boleh_storan
-			butang_use.disabled = not boleh_storan
+		butang_use.visible = true
+		butang_use.disabled = not boleh_use
+	if is_instance_valid(butang_drop):
+		butang_drop.visible = true
+		butang_drop.disabled = not ada_item
+	if is_instance_valid(butang_drop_semua):
+		butang_drop_semua.visible = true
+		butang_drop_semua.disabled = not ada_item
 
 func _segarkan_keterangan() -> void:
 	if _id_keterangan.is_empty():
+		_kemas_kini_butang_drop()
 		return
 	var data = _cari_data_keterangan(_dari_kapal_keterangan)
 	if data != null:
@@ -1848,48 +1832,25 @@ func _pemain_untuk_guna() -> Node2D:
 func _on_use_pressed() -> void:
 	if _id_keterangan.is_empty():
 		return
-	var mod_player: bool = mod_sumber == "pemain"
-	var mod_storan: bool = (mod_sumber == "kapal" or mod_sumber == "beg") \
-		and _dari_kapal_keterangan
-	if mod_player:
-		if _dari_kapal_keterangan:
-			return
-	elif not mod_storan:
+	# Hanya item daripada inventori Player (grid bawah) boleh di-Use.
+	if _dari_kapal_keterangan:
 		return
 	if not StatusPemainRef.boleh_dimakan(_id_keterangan):
 		return
-	if _cari_data_keterangan(_dari_kapal_keterangan) == null:
+	if _cari_data_keterangan(false) == null:
 		return
 	var id := _id_keterangan
 	if NetworkManager.aktif and not NetworkManager.mod_server:
-		if mod_player:
-			NetworkManager.inventori_guna(id)
-		elif not _kapal_mp():
-			return
-		elif mod_sumber == "kapal":
-			NetworkManager.kapal_guna(int(kapal.get_meta("id_server", 0)), id)
-		else:
-			NetworkManager.beg_guna(int(kapal.get_meta("id_server", 0)), id)
+		NetworkManager.inventori_guna(id)
 		Sfx.mainkan("klik", -8.0)
-		return
-	if mod_storan and (kapal == null or not is_instance_valid(kapal)):
 		return
 	var pemain := _pemain_untuk_guna()
 	if pemain == null:
 		return
 	var status := pemain.get_node_or_null("StatusPemain")
-	if status == null:
+	if status == null or not status.has_method("guna_item"):
 		return
-	var berjaya: bool = false
-	if mod_player:
-		if not status.has_method("guna_item"):
-			return
-		berjaya = bool(status.call("guna_item", id))
-	else:
-		if not status.has_method("guna_item_dari_bekas"):
-			return
-		berjaya = bool(status.call("guna_item_dari_bekas", kapal, id))
-	if berjaya:
+	if bool(status.call("guna_item", id)):
 		Sfx.mainkan("klik", -8.0)
 		segarkan()
 
@@ -1901,8 +1862,6 @@ func _on_drop_all_pressed() -> void:
 
 ## Drop 1 unit atau Drop All stack terpilih sahaja (Part 13).
 func _drop_item(semua: bool) -> void:
-	if mod_sumber == "beg":
-		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null or _id_keterangan.is_empty():
 		return
@@ -1914,17 +1873,22 @@ func _drop_item(semua: bool) -> void:
 	if id.is_empty() or ada <= 0:
 		return
 	var jumlah: int = ada if semua else 1
+	var dari_beg: bool = _dari_kapal_keterangan and mod_sumber == "beg"
 	# MP: semua drop (termasuk Player Inventory yang tiada kapal) diurus server.
 	var mp_klien: bool = NetworkManager.aktif and not NetworkManager.mod_server \
 		and (mod_sumber == "pemain" or _kapal_mp())
 	if mp_klien:
-		var sumber_mp := "kapal" if _dari_kapal_keterangan and _kapal_mp() else "pemain"
+		var sumber_mp := "pemain"
+		if _dari_kapal_keterangan:
+			sumber_mp = "beg" if dari_beg else "kapal"
 		var mesej := {
 			"type": "inventori_drop", "sumber": sumber_mp,
 			"id": id, "jumlah": -1 if semua else 1,
 		}
 		if sumber_mp == "kapal":
 			mesej["kapal"] = int(kapal.get_meta("id_server", 0))
+		elif sumber_mp == "beg":
+			mesej["beg"] = int(kapal.get_meta("id_server", 0))
 		NetworkManager.send(mesej)
 		Sfx.mainkan("klik", -8.0)
 		return
@@ -1957,16 +1921,20 @@ func _drop_item(semua: bool) -> void:
 	_dalam_pindah = false
 	var ibu_beg: Node = _ibu_beg_untuk_drop()
 	var pos_beg: Vector2 = _posisi_pemain_untuk_drop()
-	if _dari_kapal_keterangan and kapal != null and is_instance_valid(kapal):
+	if _dari_kapal_keterangan and not dari_beg and kapal != null and is_instance_valid(kapal):
 		# Drop manual dari inventori kapal: beg keluar di tepi luar badan
 		# kapal, guna helper selamat yang sama.
 		pos_beg = BegBarang.pos_drop_selamat(ibu_beg, kapal.global_position,
 			BegBarang.jejari_kapal(kapal), kapal)
 	else:
-		# Drop dari beg pemain: cari tempat kosong terdekat di tepi pemain.
+		# Drop dari inventori pemain/beg: cari tempat kosong terdekat di tepi pemain.
 		var pemain_drop := _pemain_untuk_drop()
 		pos_beg = BegBarang.pos_drop_selamat(ibu_beg, pos_beg, 6.0, pemain_drop, pos_beg)
-	BegBarang.spawn_atau_gabung(ibu_beg, pos_beg, [salinan])
+	if dari_beg:
+		# Drop dari BAG INVENTORY: beg baharu, bukan gabung semula ke beg sumber.
+		BegBarang.spawn(ibu_beg, pos_beg, [salinan])
+	else:
+		BegBarang.spawn_atau_gabung(ibu_beg, pos_beg, [salinan])
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -2280,7 +2248,7 @@ func _bina_ui_pemain() -> void:
 	butang_use.text = "Use"
 	butang_use.custom_minimum_size = Vector2(46.0, 18.0)
 	butang_use.add_theme_font_size_override("font_size", 7)
-	butang_use.visible = false
+	butang_use.disabled = true
 	butang_use.pressed.connect(_on_use_pressed)
 	kolum_drop.add_child(butang_use)
 	butang_drop = Button.new()
@@ -2288,7 +2256,7 @@ func _bina_ui_pemain() -> void:
 	butang_drop.text = "Drop"
 	butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
 	butang_drop.add_theme_font_size_override("font_size", 7)
-	butang_drop.visible = false
+	butang_drop.disabled = true
 	butang_drop.pressed.connect(_on_drop_pressed)
 	kolum_drop.add_child(butang_drop)
 	butang_drop_semua = Button.new()
@@ -2296,7 +2264,7 @@ func _bina_ui_pemain() -> void:
 	butang_drop_semua.text = "Drop All"
 	butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
 	butang_drop_semua.add_theme_font_size_override("font_size", 7)
-	butang_drop_semua.visible = false
+	butang_drop_semua.disabled = true
 	butang_drop_semua.pressed.connect(_on_drop_all_pressed)
 	kolum_drop.add_child(butang_drop_semua)
 
