@@ -682,34 +682,44 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 ## Hantar permintaan harvest mayat bila pemain tempatan menyentuh mayat
 ## server. Ketukan pertama serta-merta, kemudian setiap sela_harvest.
 ## Klien hanya minta; server yang tolak baki, pilih drop dan simpan item.
-## Jarak sentuh mayat sama dengan collision singleplayer: jejari bentuk mayat
-## + jejari badan pemain (kapsul astro 6 px).
-func _jarak_harvest_mayat(mayat: Node) -> float:
-	var bentuk := mayat.get_node_or_null("CollisionShape2D") as CollisionShape2D
-	if bentuk != null and bentuk.shape is CircleShape2D:
-		return (bentuk.shape as CircleShape2D).radius + 6.0
-	return JARAK_HARVEST_MAYAT
+## Tanda mayat yang sedang di-harvest pada pemain tempatan (kongsikan dengan
+## pemain jauh MP melalui kesan mayat_harvest).
+func _set_meta_harvest_tempatan(pemain: Node, mayat: Node2D) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	if mayat != null:
+		pemain.set_meta("mayat_harvest_aktif", mayat)
+	elif pemain.has_meta("mayat_harvest_aktif"):
+		pemain.remove_meta("mayat_harvest_aktif")
 
 func _kemas_kini_harvest_mayat() -> void:
 	if not NetworkManager.aktif or not NetworkManager.is_ready:
 		return
 	var pemain := _pemain_tempatan()
 	if pemain == null or _dalam_kapal(pemain):
+		_set_meta_harvest_tempatan(pemain, null)
 		return
 	var vital: Dictionary = NetworkManager.vital_tersimpan
 	if bool(vital.get("mati", false)):
+		_set_meta_harvest_tempatan(pemain, null)
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
+	var mayat_aktif: Node2D = null
 	for id in _mayat_server.keys():
 		var mayat = _mayat_server[id]
-		if mayat == null or not is_instance_valid(mayat):
-			continue
-		if mayat.is_queued_for_deletion():
-			continue
-		var jarak := pemain.global_position.distance_to((mayat as Node2D).global_position)
-		if jarak > _jarak_harvest_mayat(mayat):
+		if mayat == null or not is_instance_valid(mayat) or not (mayat is Node2D):
 			_sentuh_mayat.erase(id)
 			continue
+		if mayat.is_queued_for_deletion():
+			_sentuh_mayat.erase(id)
+			continue
+		# Syarat sama tepat dengan SP/mining: bentuk + margin detection +
+		# arah hadap +/- 60 darjah (tiada jalan pintas jarak).
+		if not BentukLombongRef.pemain_boleh_lombong(pemain, mayat as Node2D):
+			_sentuh_mayat.erase(id)
+			continue
+		if mayat_aktif == null:
+			mayat_aktif = mayat as Node2D
 		var baki := 1
 		if mayat.has_method("baki_harvest"):
 			baki = int(mayat.call("baki_harvest"))
@@ -727,6 +737,7 @@ func _kemas_kini_harvest_mayat() -> void:
 		elif sekarang >= bila:
 			_sentuh_mayat[id] = sekarang + sela + 0.05
 			NetworkManager.send({"type": "mayat_harvest", "id": int(id)})
+	_set_meta_harvest_tempatan(pemain, mayat_aktif)
 
 ## Keadaan alat lombong pemain tempatan. Pemain di dalam kapal lombong
 ## memakai keadaan kapal itu; pemain berjalan kaki memakai posisi badannya
@@ -805,10 +816,9 @@ func _jejari_badan_pemain(pemain: Node2D) -> float:
 	return 6.0
 
 func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
-	if not BentukLombongRef.pemain_mengadap_lombong(pemain, met):
-		return false
-	return BentukLombongRef.jarak_bertanda(met, pemain.global_position) \
-			<= _jejari_badan_pemain(pemain) + BentukLombongRef.JIDAR_DETEKSI
+	# Syarat sama tepat dengan SP dan harvest: bentuk + margin detection +
+	# arah hadap +/- 60 darjah.
+	return BentukLombongRef.pemain_boleh_lombong(pemain, met)
 
 func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 	var jarak_terdekat: float = INF
@@ -887,6 +897,10 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 		var nod = _pemain_jauh[id]
 		if not is_instance_valid(nod):
 			continue
+		# Meta animasi harvest pemain jauh tamat ikut sela ketukan server.
+		if bool(nod.get_meta("harvest_jauh_aktif", false)) \
+				and Time.get_ticks_msec() / 1000.0 >= float(nod.get_meta("harvest_jauh_sampai", 0.0)):
+			nod.set_meta("harvest_jauh_aktif", false)
 		var sasaran: Vector2 = _posisi_sasaran.get(id, nod.global_position)
 		if not _boleh_papar_jauh(_kunci_jauh(KUNCI_JAUH_PEMAIN, str(id)), sasaran):
 			_metrik_frame_langkau += 1
@@ -1681,6 +1695,12 @@ func _main_kesan_mayat_harvest(data: Dictionary) -> void:
 	var baki := int(data.get("baki", 0))
 	var sela := maxf(float(data.get("sela_harvest", 1.0)), 0.1)
 	var oleh := str(int(data.get("oleh", 0)))
+	# Pemain jauh MP: papar animasi pickaxe yang sama untuk tempoh ketukan.
+	if oleh != "" and oleh != "0" and oleh != str(NetworkManager.user_id):
+		var jauh = _pemain_jauh.get(oleh)
+		if jauh != null and is_instance_valid(jauh):
+			jauh.set_meta("harvest_jauh_aktif", true)
+			jauh.set_meta("harvest_jauh_sampai", Time.get_ticks_msec() / 1000.0 + sela + 0.08)
 	var mayat = _mayat_server.get(id)
 	if mayat != null and is_instance_valid(mayat):
 		if mayat.has_method("set_baki_server"):

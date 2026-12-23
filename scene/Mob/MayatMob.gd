@@ -1,6 +1,8 @@
 class_name MayatMob
 extends Area2D
 
+const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+
 ## Mayat mob yang boleh di-harvest pemain.
 ##
 ## Bilangan harvest ikut HP maksimum mob yang mati (contoh HP 5 = 5 kali
@@ -24,6 +26,7 @@ extends Area2D
 
 var _baki: int = 0
 var _pemain_di_dalam: bool = false
+var _pemain_harvest: Node2D = null
 var _masa: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
 var _main_anim: bool = false
@@ -48,10 +51,6 @@ func _ready() -> void:
 		muncul.tween_property(_sprite, "modulate:a", _warna_asal.a, masa_muncul)
 		# Apungan dimulakan selepas orientasi terakhir ditetapkan oleh pemanggil.
 		call_deferred("_mula_apung")
-	body_entered.connect(_on_objek_masuk)
-	body_exited.connect(_on_objek_keluar)
-	area_entered.connect(_on_objek_masuk)
-	area_exited.connect(_on_objek_keluar)
 
 
 ## Mayat ikut rupa sprite lebah yang mati: tekstur, saiz dan putaran sama,
@@ -107,12 +106,53 @@ func _langkah_animasi(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _main_anim and _sprite:
 		_langkah_animasi(delta)
+	_kemas_kini_pemain_harvest()
 	if not _pemain_di_dalam or _baki <= 0:
 		_masa = 0.0
 		return
 	_masa += delta
 	if _masa >= sela_harvest:
 		_masa = 0.0
+		harvest()
+
+
+func _boleh_harvest_tempatan() -> bool:
+	return not bool(get_meta("dari_server", false)) and not NetworkManager.mod_server
+
+
+func _lepas_meta_pemain(pemain: Node2D) -> void:
+	if pemain != null and is_instance_valid(pemain):
+		if pemain.has_meta("mayat_harvest_aktif") and pemain.get_meta("mayat_harvest_aktif") == self:
+			pemain.remove_meta("mayat_harvest_aktif")
+
+
+## Pemain mesti bersentuh dalam margin detection yang sama dengan mining
+## (bentuk + jejari badan + 8 px) DAN mengadap mayat dalam +/- 60 darjah.
+func _kemas_kini_pemain_harvest() -> void:
+	if not _boleh_harvest_tempatan():
+		_pemain_di_dalam = false
+		return
+	var calon: Node2D = null
+	for p in get_tree().get_nodes_in_group("Player"):
+		if not (p is Node2D) or not is_instance_valid(p):
+			continue
+		if not bool(p.get_meta("local", true)):
+			continue
+		var pemain := p as Node2D
+		if not _ialah_pemain(pemain):
+			continue
+		if BentukLombongRef.pemain_boleh_lombong(pemain, self):
+			calon = pemain
+			break
+	if calon == _pemain_harvest:
+		_pemain_di_dalam = calon != null
+		return
+	_lepas_meta_pemain(_pemain_harvest)
+	_pemain_harvest = calon
+	_pemain_di_dalam = calon != null
+	_masa = 0.0
+	if calon != null:
+		calon.set_meta("mayat_harvest_aktif", self)
 		harvest()
 
 
@@ -261,22 +301,12 @@ func _ketuk() -> void:
 	tw.parallel().tween_property(_sprite, "modulate", _warna_asal, 0.12)
 
 
-func _on_objek_masuk(target: Node2D) -> void:
-	if get_meta("dari_server", false) or NetworkManager.mod_server:
-		return
-	if not _ialah_pemain(target) or _pemain_di_dalam:
-		return
-	_pemain_di_dalam = true
-	_masa = 0.0
-	# Ketukan pertama serta-merta, sama macam meteorit yang terus dipukul
-	# sebaik pemain menyentuhnya.
-	harvest()
+func _on_objek_masuk(_target: Node2D) -> void:
+	_kemas_kini_pemain_harvest()
 
 
-func _on_objek_keluar(target: Node2D) -> void:
-	if _ialah_pemain(target):
-		_pemain_di_dalam = false
-		_masa = 0.0
+func _on_objek_keluar(_target: Node2D) -> void:
+	_kemas_kini_pemain_harvest()
 
 
 func _ialah_pemain(target: Node2D) -> bool:
@@ -291,6 +321,9 @@ func _ialah_pemain(target: Node2D) -> bool:
 # Mayat habis di-harvest: bunyi pecah, serpihan kecil, kemudian dibuang.
 func _hancur() -> void:
 	Sfx.mainkan_di("pecah", global_position, -4.0)
+	_lepas_meta_pemain(_pemain_harvest)
+	_pemain_harvest = null
+	_pemain_di_dalam = false
 	_serpihan()
 	queue_free()
 

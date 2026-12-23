@@ -58,13 +58,12 @@ static func _dalam_poligon_lombong(objek: Node, titik: Vector2) -> bool:
 ## ialah putaran sprite/badan kapal (Vector2.UP pada 0). Pulangkan true bila
 ## arah hadap berada dalam sudut hadapan +/- 60 darjah ke arah titik terdekat
 ## objek. Titik yang berada di dalam siluet (uji/kedudukan rapat) dikira mengadap.
-static func mengadap_lombong_dari(pos: Vector2, sudut_hadap: float, objek: Node,
+static func _mengadap_dengan_arah(pos: Vector2, arah: Vector2, objek: Node,
 		titik_rujukan = null) -> bool:
 	if objek == null or not is_instance_valid(objek):
 		return false
 	if _dalam_poligon_lombong(objek, pos):
 		return true
-	var arah := Vector2.UP.rotated(sudut_hadap)
 	if arah.length() < 0.001:
 		return false
 	var rujukan: Vector2 = pos
@@ -79,16 +78,79 @@ static func mengadap_lombong_dari(pos: Vector2, sudut_hadap: float, objek: Node,
 	return arah.normalized().dot(ke.normalized()) >= KOS_HADAP_LOMBONG
 
 
-## Pemain berjalan kaki mengadap objek lombong? Arah hadap diambil daripada
-## SpriteAngkasa (sama untuk SP dan MP, tempatan atau cermin).
+static func mengadap_lombong_dari(pos: Vector2, sudut_hadap: float, objek: Node,
+		titik_rujukan = null) -> bool:
+	return _mengadap_dengan_arah(pos, Vector2.UP.rotated(sudut_hadap), objek, titik_rujukan)
+
+
+## Arah hadap pemain berjalan kaki: SpriteAngkasa menghadap atas pada
+## rotation 0 (AngkasaState), SpriteBase menghadap bawah pada rotation 0
+## (BaseState). Sama untuk SP dan MP, tempatan atau cermin.
+static func arah_hadap_pemain(pemain: Node) -> Vector2:
+	if pemain == null or not is_instance_valid(pemain):
+		return Vector2.ZERO
+	var di_base := false
+	var sm = pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		var semasa = sm.get("state_sekarang")
+		if semasa != null:
+			di_base = str(semasa.name).to_lower().contains("base")
+	var sprite: Node2D = null
+	if di_base:
+		sprite = pemain.get_node_or_null("SpriteBase") as Node2D
+		if sprite != null:
+			return Vector2.DOWN.rotated(sprite.global_rotation)
+	sprite = pemain.get_node_or_null("SpriteAngkasa") as Node2D
+	if sprite != null:
+		return Vector2.UP.rotated(sprite.global_rotation)
+	var base := pemain.get_node_or_null("SpriteBase") as Node2D
+	if base != null:
+		return Vector2.DOWN.rotated(base.global_rotation)
+	if pemain is Node2D:
+		return Vector2.UP.rotated((pemain as Node2D).global_rotation)
+	return Vector2.ZERO
+
+
+## Pemain berjalan kaki mengadap objek lombong? Guna arah hadap state aktif.
 static func pemain_mengadap_lombong(pemain: Node, objek: Node) -> bool:
 	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
 		return false
-	var sudut: float = (pemain as Node2D).global_rotation
-	var sprite := pemain.get_node_or_null("SpriteAngkasa") as Node2D
-	if sprite != null:
-		sudut = sprite.global_rotation
-	return mengadap_lombong_dari((pemain as Node2D).global_position, sudut, objek)
+	return _mengadap_dengan_arah((pemain as Node2D).global_position,
+		arah_hadap_pemain(pemain), objek)
+
+
+## Jejari badan pemain daripada CollisionShape2D (kapsul astro 6 px).
+static func jejari_badan_pemain(pemain: Node) -> float:
+	if pemain == null or not is_instance_valid(pemain):
+		return 6.0
+	var cs := pemain.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if cs != null and cs.shape != null:
+		if cs.shape is CircleShape2D:
+			return (cs.shape as CircleShape2D).radius * cs.global_scale.x
+		if cs.shape is CapsuleShape2D:
+			return (cs.shape as CapsuleShape2D).radius * cs.global_scale.x
+	return 6.0
+
+
+## Titik berada dalam jidar sentuh objek lombong? Guna bentuk poligon/bulatan
+## objek + jejari badan pemain + JIDAR_DETEKSI yang sama dengan mining.
+static func dalam_jidar_lombong_dari(pos: Vector2, jejari_badan: float, objek: Node) -> bool:
+	if objek == null or not is_instance_valid(objek):
+		return false
+	return jarak_bertanda(objek, pos) <= jejari_badan + JIDAR_DETEKSI
+
+
+static func pemain_bersentuh_lombong(pemain: Node, objek: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return false
+	return dalam_jidar_lombong_dari((pemain as Node2D).global_position,
+		jejari_badan_pemain(pemain), objek)
+
+
+## Syarat penuh mula/terus melombong atau harvest: bersentuh dalam margin
+## detection DAN mengadap objek dalam sudut hadapan +/- 60 darjah.
+static func pemain_boleh_lombong(pemain: Node, objek: Node) -> bool:
+	return pemain_mengadap_lombong(pemain, objek) and pemain_bersentuh_lombong(pemain, objek)
 
 
 ## Mining Ship mengadap objek lombong? Arah hadap ikut putaran badan kapal

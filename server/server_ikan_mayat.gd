@@ -1,5 +1,8 @@
 extends "res://server/server_musuh.gd"
 
+const BentukLombongMayat := preload("res://scene/meteorite/bentuk_lombong.gd")
+const JEJARI_BADAN_PEMAIN_SERVER: float = 6.0
+
 ## Modul mayat server: kemas kini, senarai, harvest dan respawn.
 ## Semua mayat MayatMob (GalaxyFish, Husk, Raider, Boss, semua Lebah) guna
 ## logik singleplayer yang sama.
@@ -24,13 +27,10 @@ func _cari_mayat_server(id_mayat: int) -> Node2D:
 		return nod as Node2D
 	return null
 
-## Jarak sentuh pemain dengan mayat: jejari bentuk mayat + jejari badan pemain
-## (kapsul astro 6 px), sama dengan collision sentuh singleplayer.
-func _jarak_harvest_mayat_server(nod: Node2D) -> float:
-	var bentuk := nod.get_node_or_null("CollisionShape2D") as CollisionShape2D
-	if bentuk != null and bentuk.shape is CircleShape2D:
-		return (bentuk.shape as CircleShape2D).radius + 6.0
-	return JARAK_HARVEST_MAYAT
+## Sentuh pemain dengan mayat guna bentuk + margin detection yang sama
+## dengan singleplayer/mining (jejari badan 6 px + JIDAR_DETEKSI 8 px).
+func _dalam_jidar_harvest_server(pos: Vector2, nod: Node2D) -> bool:
+	return BentukLombongMayat.dalam_jidar_lombong_dari(pos, JEJARI_BADAN_PEMAIN_SERVER, nod)
 
 ## Reset sentuhan mayat pemain bila dia bergerak jauh dari mayat, supaya
 ## menyentuh semula memberi ketukan pertama serta-merta macam singleplayer.
@@ -47,7 +47,7 @@ func _reset_mayat_jika_jauh(id: int) -> void:
 		klien["mayat_masa"] = 0.0
 		return
 	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
-	if pos.distance_to(mayat.global_position) > _jarak_harvest_mayat_server(mayat):
+	if not _dalam_jidar_harvest_server(pos, mayat):
 		klien["mayat_id"] = 0
 		klien["mayat_masa"] = 0.0
 
@@ -75,7 +75,7 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	if mayat == null:
 		return
 	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
-	if pos.distance_to(mayat.global_position) > _jarak_harvest_mayat_server(mayat):
+	if not _dalam_jidar_harvest_server(pos, mayat):
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
 	var sela := 1.0

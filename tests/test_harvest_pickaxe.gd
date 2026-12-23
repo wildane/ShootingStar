@@ -1,0 +1,267 @@
+extends Node2D
+
+## Ujian pickaxe harvest mayat (SP: default, MP: -- --mod=mp):
+## H1-H8: komponen AlatVisual papar lembaran pickaxe base/space yang betul,
+##        ikut rotation sprite aktif, timing frame tepat, modul sama boleh
+##        tukar mod_aksi lombong/harvest.
+## M1-M6: harvest mayat SP guna arah hadap +/- 60 darjah + margin detection
+##        yang sama dengan mining (boleh mula depan, tidak bila belakang/sisi
+##        atau luar margin).
+## P1-P5: laluan MP guna helper yang sama, meta visual harvest dipasang/dibuang,
+##        dan pemain jauh dapat meta harvest_jauh_aktif.
+
+const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
+const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+const SHEET_BASE := preload("res://assets/astronout/harvest/pickaxe_swing_base.png")
+const SHEET_SPACE := preload("res://assets/astronout/harvest/pickaxe_swing_space.png")
+const ALAT_SCRIPT := preload("res://scene/astro/AlatVisual.gd")
+
+var lulus: bool = true
+var mp_mode: bool = false
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mod=mp":
+			mp_mode = true
+	if mp_mode:
+		NetworkManager.aktif = true
+		NetworkManager.is_ready = true
+		NetworkManager.mod_server = false
+		NetworkManager.user_id = "1"
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu_fizik(n: int) -> void:
+	for _i in n:
+		await get_tree().physics_frame
+
+
+func _tunggu_proses(n: int = 2) -> void:
+	for _i in n:
+		await get_tree().process_frame
+
+
+func _buat_mayat(pos: Vector2, jumlah: int = 2) -> Node2D:
+	var mayat: Node2D = MAYAT_HUSK.instantiate()
+	mayat.set("jumlah_harvest", jumlah)
+	mayat.set("masa_muncul", 0.0)
+	mayat.set("sela_harvest", 1.0)
+	add_child(mayat)
+	mayat.global_position = pos
+	mayat.set_process(false)
+	return mayat
+
+
+func _jalan() -> void:
+	# --- H: komponen visual pickaxe ---
+	var astro: Node2D = ASTRO_SCENE.instantiate()
+	add_child(astro)
+	await _tunggu_proses(4)
+	astro.set_meta("local", true)
+	var sm = astro.get_node("StateMachine")
+	var alat := astro.get_node_or_null("SpriteAlat") as Sprite2D
+	var spr_base := astro.get_node_or_null("SpriteBase") as Sprite2D
+	var spr_angkasa := astro.get_node_or_null("SpriteAngkasa") as Sprite2D
+	_semak(alat != null and alat.get_script() == ALAT_SCRIPT,
+		"H1: SpriteAlat guna komponen AlatVisual")
+	if alat == null:
+		_selesai()
+		return
+	_semak(alat.texture == SHEET_BASE and SHEET_BASE.get_size() == Vector2(4800, 620)
+			and SHEET_SPACE.get_size() == Vector2(4800, 620) and alat.hframes == 12,
+		"H2: lembaran pickaxe 12 frame 400x620 setiap satu (%s)" % str(alat.texture.get_size()))
+	_semak(absf(alat.scale.x - 0.037) < 0.0001 and absf(alat.scale.y - 0.037) < 0.0001,
+		"H3: skala pickaxe sama dengan sprite astronout (0.037)")
+	_semak(not alat.visible, "H4: pickaxe tersorok bila tidak harvest")
+	var tempoh: Array = alat.get("tempoh_frame")
+	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.04) < 0.0001
+			and absf(float(tempoh[1]) - 0.03) < 0.0001
+			and absf(float(tempoh[2]) - 0.03) < 0.0001
+			and absf(float(tempoh[3]) - 0.025) < 0.0001
+			and absf(float(tempoh[4]) - 0.02) < 0.0001
+			and absf(float(tempoh[11]) - 0.02) < 0.0001,
+		"H5: timing frame 40/30/30/25 ms dan 20 ms untuk s00-s07")
+
+	# Timing bingkai tepat (modul diuji tanpa process automatik).
+	alat.set_process(false)
+	var bingkai_ok := true
+	for pasangan in [[0.0, 0], [0.039, 0], [0.04, 1], [0.069, 1], [0.07, 2],
+			[0.099, 2], [0.10, 3], [0.124, 3], [0.125, 4], [0.144, 4],
+			[0.145, 5], [0.265, 11], [0.284, 11], [0.285, 0]]:
+		var b: int = int(alat.call("_bingkai_pada", float(pasangan[0])))
+		if b != int(pasangan[1]):
+			bingkai_ok = false
+			print("  timing ", pasangan[0], " dapat ", b, " jangka ", pasangan[1])
+	_semak(bingkai_ok, "H5b: bingkai bertukar ikut tempoh yang ditetapkan dan berulang")
+
+	# BaseState: meta mayat -> lembaran base (ada kaki, tiada jet).
+	var mayat_tanda := Node2D.new()
+	add_child(mayat_tanda)
+	spr_base.rotation = 0.7
+	astro.set_meta("mayat_harvest_aktif", mayat_tanda)
+	alat.call("_process", 0.01)
+	_semak(alat.visible and alat.texture == SHEET_BASE and not spr_base.visible
+			and absf(alat.rotation - spr_base.rotation) < 0.001,
+		"H6: BaseState papar lembaran base, ikut rotation SpriteBase, sorok SpriteBase")
+	alat.call("_process", 0.031)
+	_semak(alat.frame == 1, "H6b: animasi pickaxe bergerak ke frame 1 selepas 40 ms")
+
+	# AngkasaState: lembaran space (api kecil, tiada kaki).
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await _tunggu_proses(2)
+	spr_angkasa.rotation = PI * 0.5
+	alat.call("_process", 0.01)
+	_semak(alat.visible and alat.texture == SHEET_SPACE and not spr_angkasa.visible
+			and absf(alat.rotation - PI * 0.5) < 0.001 and alat.frame == 0,
+		"H7: AngkasaState papar lembaran space, ikut rotation SpriteAngkasa, sorok SpriteAngkasa")
+	astro.remove_meta("mayat_harvest_aktif")
+	alat.call("_process", 0.01)
+	_semak(not alat.visible and spr_angkasa.visible,
+		"H8: selesai harvest pulihkan sprite Angkasa asal")
+
+	# Modul sama boleh tukar kepada aksi lombong (tanpa logik baharu).
+	alat.set("mod_aksi", "lombong")
+	var batu_tanda := Node2D.new()
+	add_child(batu_tanda)
+	astro.set_meta("batu_lombong_aktif", batu_tanda)
+	alat.call("_process", 0.01)
+	_semak(alat.visible and not spr_angkasa.visible,
+		"H9: komponen sama boleh dipakai untuk mod_aksi lombong")
+	astro.remove_meta("batu_lombong_aktif")
+	alat.call("_process", 0.01)
+	_semak(not alat.visible and spr_angkasa.visible,
+		"H9b: mod_aksi lombong pulihkan sprite asal bila berhenti")
+	alat.set("mod_aksi", "harvest")
+	mayat_tanda.queue_free()
+	batu_tanda.queue_free()
+
+	# --- M: harvest mayat SP (hanya mod SP) ---
+	if not mp_mode:
+		sm.call("tukar_state", sm.get_node("BaseState"))
+		await _tunggu_proses(2)
+		var mayat := _buat_mayat(Vector2(0.0, 100.0), 2)
+		await _tunggu_proses(1)
+		# Jarak 25 px: 12 (jejari) + 6 (badan) + 7 < margin 8. Depan = bawah.
+		astro.global_position = Vector2(0.0, 75.0)
+		spr_base.rotation = 0.0
+		await _tunggu_fizik(2)
+		mayat.call("_process", 0.01)
+		_semak(int(mayat.call("baki_harvest")) == 1
+				and astro.has_meta("mayat_harvest_aktif")
+				and astro.get_meta("mayat_harvest_aktif") == mayat,
+			"M1: SP base depan dalam margin mula harvest serta-merta (baki 2 -> %d)"
+			% int(mayat.call("baki_harvest")))
+		# Pusing belakang (atas): tidak harvest.
+		spr_base.rotation = PI
+		mayat.call("_process", 1.1)
+		_semak(int(mayat.call("baki_harvest")) == 1 and not astro.has_meta("mayat_harvest_aktif"),
+			"M2: SP mengadap belakang tidak harvest (baki kekal 1)")
+		# Bahu/sisi kanan: tidak harvest.
+		spr_base.rotation = -PI * 0.5
+		mayat.call("_process", 1.1)
+		_semak(int(mayat.call("baki_harvest")) == 1 and not astro.has_meta("mayat_harvest_aktif"),
+			"M3: SP bahu/sisi tidak harvest")
+		# Luar margin 8 px: jarak 27 px (jejari 12 + 6 + 9).
+		astro.global_position = Vector2(0.0, 100.0 - 27.0)
+		spr_base.rotation = 0.0
+		mayat.call("_process", 0.01)
+		_semak(int(mayat.call("baki_harvest")) == 1 and not astro.has_meta("mayat_harvest_aktif"),
+			"M4: SP di luar margin detection tidak harvest")
+		# Depan semula dalam margin: harvest terakhir habiskan mayat.
+		astro.global_position = Vector2(0.0, 75.0)
+		mayat.call("_process", 0.01)
+		_semak(int(mayat.call("baki_harvest")) == 0 and mayat.is_queued_for_deletion()
+				and not astro.has_meta("mayat_harvest_aktif"),
+			"M5: SP depan semula habiskan harvest dan lepas meta")
+		await _tunggu_proses(1)
+
+		# AngkasaState: arah hadap pakai SpriteAngkasa (atas pada rotation 0).
+		sm.call("tukar_state", sm.get_node("AngkasaState"))
+		await _tunggu_proses(2)
+		var mayat2 := _buat_mayat(Vector2(0.0, 300.0), 2)
+		await _tunggu_proses(1)
+		astro.global_position = Vector2(0.0, 275.0)
+		spr_angkasa.rotation = PI # hadap bawah
+		mayat2.call("_process", 0.01)
+		_semak(int(mayat2.call("baki_harvest")) == 1
+				and astro.has_meta("mayat_harvest_aktif"),
+			"M6: SP Angkasa depan dalam margin mula harvest (baki 2 -> 1)")
+		spr_angkasa.rotation = 0.0 # hadap atas (belakang)
+		mayat2.call("_process", 1.1)
+		_semak(int(mayat2.call("baki_harvest")) == 1 and not astro.has_meta("mayat_harvest_aktif"),
+			"M6b: SP Angkasa mengadap belakang berhenti harvest")
+		mayat2.queue_free()
+		await _tunggu_proses(1)
+	else:
+		# --- P: laluan MP guna helper dan meta yang sama ---
+		sm.call("tukar_state", sm.get_node("BaseState"))
+		await _tunggu_proses(2)
+		var mayat_mp := _buat_mayat(Vector2(0.0, 500.0), 2)
+		mayat_mp.set_meta("dari_server", true)
+		await _tunggu_proses(1)
+		var mw := Node2D.new()
+		mw.set_script(load("res://scene/level_3/MultiplayerWorld.gd"))
+		add_child(mw)
+		mw.set_physics_process(false)
+		mw.set_process(false)
+		mw.set("_mayat_server", {"9": mayat_mp})
+		mw.set("_sentuh_mayat", {})
+		astro.global_position = Vector2(0.0, 500.0 - 25.0)
+		spr_base.rotation = 0.0
+		await _tunggu_fizik(1)
+		mw.call("_kemas_kini_harvest_mayat")
+		_semak(astro.has_meta("mayat_harvest_aktif")
+				and astro.get_meta("mayat_harvest_aktif") == mayat_mp,
+			"P1: MP depan dalam margin tanda mayat_harvest_aktif (sama SP)")
+		spr_base.rotation = PI
+		mw.call("_kemas_kini_harvest_mayat")
+		_semak(not astro.has_meta("mayat_harvest_aktif"),
+			"P2: MP mengadap belakang tidak harvest")
+		spr_base.rotation = -PI * 0.5
+		mw.call("_kemas_kini_harvest_mayat")
+		_semak(not astro.has_meta("mayat_harvest_aktif"),
+			"P3: MP bahu/sisi tidak harvest")
+		astro.global_position = Vector2(0.0, 500.0 - 27.0)
+		spr_base.rotation = 0.0
+		mw.call("_kemas_kini_harvest_mayat")
+		_semak(not astro.has_meta("mayat_harvest_aktif"),
+			"P4: MP di luar margin detection tidak harvest")
+		astro.global_position = Vector2(0.0, 500.0 - 25.0)
+		mw.call("_kemas_kini_harvest_mayat")
+		_semak(astro.has_meta("mayat_harvest_aktif"),
+			"P4b: MP depan semula dalam margin harvest semula")
+		# Pemain jauh: kesan server pasang meta harvest_jauh_aktif.
+		var jauh := Node2D.new()
+		add_child(jauh)
+		jauh.set_meta("local", false)
+		mw.set("_pemain_jauh", {"2": jauh})
+		mw.call("_main_kesan_mayat_harvest", {
+			"id": 9, "baki": 1, "oleh": 2, "sela_harvest": 1.0, "x": 0.0, "y": 500.0,
+		})
+		_semak(bool(jauh.get_meta("harvest_jauh_aktif", false)),
+			"P5: MP pemain jauh dapat meta harvest_jauh_aktif untuk animasi sama")
+		jauh.queue_free()
+		mayat_mp.queue_free()
+		mw.queue_free()
+		await _tunggu_proses(1)
+
+	astro.queue_free()
+	await _tunggu_proses(1)
+	_selesai()
+
+
+func _selesai() -> void:
+	if mp_mode:
+		NetworkManager.aktif = false
+		NetworkManager.is_ready = false
+		NetworkManager.user_id = ""
+	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)
