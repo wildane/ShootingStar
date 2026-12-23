@@ -20,8 +20,8 @@ extends Sprite2D
 ## Tempoh setiap bingkai (saat). Panjang boleh kurang daripada bilangan_frame;
 ## bingkai selebihnya guna nilai terakhir.
 @export var tempoh_frame: Array[float] = [
-	0.04, 0.03, 0.03, 0.025,
-	0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02,
+	0.055, 0.042, 0.042, 0.035,
+	0.028, 0.028, 0.028, 0.028, 0.028, 0.028, 0.028, 0.028,
 ]
 ## "harvest" untuk mayat, "lombong" untuk meteorit/batu lombong.
 @export var mod_aksi: String = "harvest"

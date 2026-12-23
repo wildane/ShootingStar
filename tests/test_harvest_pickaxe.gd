@@ -82,20 +82,20 @@ func _jalan() -> void:
 		"H3: skala pickaxe sama dengan sprite astronout (0.037)")
 	_semak(not alat.visible, "H4: pickaxe tersorok bila tidak harvest")
 	var tempoh: Array = alat.get("tempoh_frame")
-	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.04) < 0.0001
-			and absf(float(tempoh[1]) - 0.03) < 0.0001
-			and absf(float(tempoh[2]) - 0.03) < 0.0001
-			and absf(float(tempoh[3]) - 0.025) < 0.0001
-			and absf(float(tempoh[4]) - 0.02) < 0.0001
-			and absf(float(tempoh[11]) - 0.02) < 0.0001,
-		"H5: timing frame 40/30/30/25 ms dan 20 ms untuk s00-s07")
+	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.055) < 0.0001
+			and absf(float(tempoh[1]) - 0.042) < 0.0001
+			and absf(float(tempoh[2]) - 0.042) < 0.0001
+			and absf(float(tempoh[3]) - 0.035) < 0.0001
+			and absf(float(tempoh[4]) - 0.028) < 0.0001
+			and absf(float(tempoh[11]) - 0.028) < 0.0001,
+		"H5: timing frame 55/42/42/35 ms dan 28 ms untuk s00-s07")
 
 	# Timing bingkai tepat (modul diuji tanpa process automatik).
 	alat.set_process(false)
 	var bingkai_ok := true
-	for pasangan in [[0.0, 0], [0.039, 0], [0.04, 1], [0.069, 1], [0.07, 2],
-			[0.099, 2], [0.10, 3], [0.124, 3], [0.125, 4], [0.144, 4],
-			[0.145, 5], [0.265, 11], [0.284, 11], [0.285, 0]]:
+	for pasangan in [[0.0, 0], [0.053, 0], [0.056, 1], [0.095, 1], [0.098, 2],
+			[0.137, 2], [0.140, 3], [0.172, 3], [0.175, 4], [0.200, 4],
+			[0.203, 5], [0.366, 10], [0.371, 11], [0.394, 11], [0.399, 0]]:
 		var b: int = int(alat.call("_bingkai_pada", float(pasangan[0])))
 		if b != int(pasangan[1]):
 			bingkai_ok = false
@@ -111,8 +111,8 @@ func _jalan() -> void:
 	_semak(alat.visible and alat.texture == SHEET_BASE and not spr_base.visible
 			and absf(alat.rotation - spr_base.rotation) < 0.001,
 		"H6: BaseState papar lembaran base, ikut rotation SpriteBase, sorok SpriteBase")
-	alat.call("_process", 0.031)
-	_semak(alat.frame == 1, "H6b: animasi pickaxe bergerak ke frame 1 selepas 40 ms")
+	alat.call("_process", 0.046)
+	_semak(alat.frame == 1, "H6b: animasi pickaxe bergerak ke frame 1 selepas 55 ms")
 
 	# AngkasaState: lembaran space (api kecil, tiada kaki).
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
