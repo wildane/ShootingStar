@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dvauxe3r5lof6"
-path="res://.godot/imported/td_sheet_kanan.png-8d00178e153819c2e33d2ad797b06b5f.ctex"
+uid="uid://cd42t44mfr6n"
+path="res://.godot/imported/angin_asap.png-d9962b29fc4b84eab81fd7a6bc2144f1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/astronout/mining/td_sheet_kanan.png"
-dest_files=["res://.godot/imported/td_sheet_kanan.png-8d00178e153819c2e33d2ad797b06b5f.ctex"]
+source_file="res://assets/astronout/mining/src/angin_asap.png"
+dest_files=["res://.godot/imported/angin_asap.png-d9962b29fc4b84eab81fd7a6bc2144f1.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bi6wwnnewgvej"
-path="res://.godot/imported/td_sheet_kiri.png-5e98b56be38f6bde0a1dc5d0d4556ed6.ctex"
+uid="uid://b1l41b0i0cjai"
+path="res://.godot/imported/tangan_kanan.png-f1b522aef03a01c770516a06c4bd36ef.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/astronout/mining/td_sheet_kiri.png"
-dest_files=["res://.godot/imported/td_sheet_kiri.png-5e98b56be38f6bde0a1dc5d0d4556ed6.ctex"]
+source_file="res://assets/astronout/mining/src/tangan_kanan.png"
+dest_files=["res://.godot/imported/tangan_kanan.png-f1b522aef03a01c770516a06c4bd36ef.ctex"]
 
 [params]
 

@@ -3,18 +3,15 @@ extends Node2D
 ## Ujian headless animasi lombong astronout top-down (AngkasaState):
 ## - Tidak mining: sprite angkasa asal kekal, SpriteLombong tersorok.
 ## - Mining (SP: meta sentuh_meteorit / batu_lombong_aktif): SpriteLombong
-##   muncul, sprite asal tersorok, helaian ikut arah hadap (atas/bawah/kiri/kanan),
-##   dan frame beranimasi.
+##   muncul, sprite asal tersorok, satu helai diputarkan ikut rotation
+##   SpriteAngkasa (sama seperti sprite astronaut biasa), dan frame beranimasi.
 ## - Berhenti mining: sprite asal kembali.
 ## - Pemain jauh MP: ikut meta "lombong_jauh_aktif".
 ## - BaseState: animasi tidak muncul.
 ## Jalankan dengan `-- --mod=mp` untuk mod MP.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
-const SHEET_ATAS := preload("res://assets/astronout/mining/td_sheet_atas.png")
-const SHEET_BAWAH := preload("res://assets/astronout/mining/td_sheet_bawah.png")
-const SHEET_KIRI := preload("res://assets/astronout/mining/td_sheet_kiri.png")
-const SHEET_KANAN := preload("res://assets/astronout/mining/td_sheet_kanan.png")
+const SHEET := preload("res://assets/astronout/mining/td_sheet_atas.png")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -72,7 +69,7 @@ func _jalan() -> void:
 		"L2: 6 frame dan skala kecil sepadan (%.2f px/frame)" % (_lombong.scale.x * 160.0))
 	# Helai baru mesti guna badan astronaut float (visor gelap), bukan
 	# astronaut putih lama: visor di separuh atas badan untuk arah atas.
-	var img: Image = SHEET_ATAS.get_image()
+	var img: Image = SHEET.get_image()
 	var n_gelap: int = 0
 	var j_gelap: float = 0.0
 	var n_merah: int = 0
@@ -91,6 +88,8 @@ func _jalan() -> void:
 	_semak(n_gelap > 20 and n_merah > 2 and (j_gelap / float(n_gelap)) < (j_merah / float(n_merah)),
 		"L2b: helai lombong guna badan float baru, visor atas (%.0f < %.0f)" % [
 			j_gelap / float(max(n_gelap, 1)), j_merah / float(max(n_merah, 1))])
+	_semak(_lombong.texture == SHEET and _lombong.rotation == 0.0,
+		"L2c: satu helai sahaja, rotation 0 pada mulanya")
 	_semak(not _lombong.visible, "L3: animasi lombong tersorok pada mulanya")
 
 	_pemain.set_meta("local", true)
@@ -104,29 +103,38 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(_lombong.visible and not _angkasa_asal.visible,
 		"L5: mining (sentuh_meteorit) papar animasi dan sorok sprite asal")
-	_semak(_lombong.texture == SHEET_ATAS, "L6: rotation 0 guna helaian atas")
+	_semak(_lombong.texture == SHEET and is_zero_approx(_lombong.rotation),
+		"L6: sprite asal rotation 0 → SpriteLombong rotation 0")
 	var frame_awal: int = _lombong.frame
 	await _tunggu(260)
 	_semak(_lombong.frame != frame_awal or _lombong.frame >= 0,
 		"L7: frame beranimasi (%d -> %d)" % [frame_awal, _lombong.frame])
 
-	# Arah hadap ikut rotation SpriteAngkasa.
+	# Arah hadap ikut rotation SpriteAngkasa: SpriteLombong diputar sama,
+	# helai kekal satu. Helaian visor atas + rotation +90 = drill ke kanan.
 	_angkasa_asal.rotation = PI * 0.5
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_semak(_lombong.texture == SHEET_KANAN, "L8: rotation +90 guna helaian kanan")
+	_semak(_lombong.texture == SHEET and absf(_lombong.rotation - PI * 0.5) < 0.001
+			and Vector2.UP.rotated(_lombong.rotation).dot(Vector2.RIGHT) > 0.99,
+		"L8: kanan → rotation +90, drill hadap kanan")
 	_angkasa_asal.rotation = PI
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_semak(_lombong.texture == SHEET_BAWAH, "L9: rotation 180 guna helaian bawah")
+	_semak(_lombong.texture == SHEET and absf(_lombong.rotation - PI) < 0.001
+			and Vector2.UP.rotated(_lombong.rotation).dot(Vector2.DOWN) > 0.99,
+		"L9: bawah → rotation 180, drill hadap bawah")
 	_angkasa_asal.rotation = -PI * 0.5
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_semak(_lombong.texture == SHEET_KIRI, "L10: rotation -90 guna helaian kiri")
+	_semak(_lombong.texture == SHEET and absf(_lombong.rotation + PI * 0.5) < 0.001
+			and Vector2.UP.rotated(_lombong.rotation).dot(Vector2.LEFT) > 0.99,
+		"L10: kiri → rotation -90, drill hadap kiri")
 	_angkasa_asal.rotation = 0.0
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_semak(_lombong.texture == SHEET_ATAS, "L11: rotation 0 kembali helaian atas")
+	_semak(_lombong.texture == SHEET and is_zero_approx(_lombong.rotation),
+		"L11: atas → rotation 0, drill hadap atas")
 
 	# SP: meta objek batu_lombong_aktif (seperti meteorit SP).
 	_pemain.remove_meta("sentuh_meteorit")

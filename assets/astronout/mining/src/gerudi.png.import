@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cvvfycmhd0paq"
-path="res://.godot/imported/td_sheet_bawah.png-baa3a4b326717fd66c97c3e59cd12b2f.ctex"
+uid="uid://jyj2yyqqy13o"
+path="res://.godot/imported/gerudi.png-caf7a02503c2ff24f643c7f1e3d0db98.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/astronout/mining/td_sheet_bawah.png"
-dest_files=["res://.godot/imported/td_sheet_bawah.png-baa3a4b326717fd66c97c3e59cd12b2f.ctex"]
+source_file="res://assets/astronout/mining/src/gerudi.png"
+dest_files=["res://.godot/imported/gerudi.png-caf7a02503c2ff24f643c7f1e3d0db98.ctex"]
 
 [params]
 

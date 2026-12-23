@@ -5,11 +5,10 @@ extends Sprite2D
 ## Logik visual sahaja: tidak ubah gerak, collision, HP, drop atau kelajuan.
 ## SP dan MP guna logik yang sama: pemain jauh ikut meta "lombong_jauh_aktif"
 ## yang ditetapkan MultiplayerWorld daripada keadaan "lombong" server.
+## Satu helai sahaja (visor menghadap atas pada rotation 0); sprite diputar
+## ikut rotation SpriteAngkasa, sama seperti sprite astronaut biasa.
 
-const SHEET_ATAS: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas.png")
-const SHEET_BAWAH: Texture2D = preload("res://assets/astronout/mining/td_sheet_bawah.png")
-const SHEET_KIRI: Texture2D = preload("res://assets/astronout/mining/td_sheet_kiri.png")
-const SHEET_KANAN: Texture2D = preload("res://assets/astronout/mining/td_sheet_kanan.png")
+const SHEET: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas.png")
 
 ## 6 frame mendatar (160x160 setiap satu). Satu kitaran penuh = 1 saat,
 ## sama dengan selang ketukan meteorit (1 s).
@@ -23,7 +22,7 @@ func _ready() -> void:
 	visible = false
 	hframes = BILANGAN_FRAME
 	frame = 0
-	texture = SHEET_ATAS
+	texture = SHEET
 
 func _process(delta: float) -> void:
 	var astro := get_parent() as Node2D
@@ -65,18 +64,14 @@ func _sedang_lombong(astro: Node) -> bool:
 		return false
 	return bool(astro.get_meta("lombong_jauh_aktif", false))
 
-## Pilih helaian ikut arah hadap. SpriteAngkasa menghadap atas pada rotation 0.
+## Putar sprite ikut arah hadap, sama seperti SpriteAngkasa:
+## SpriteAngkasa menghadap atas (Vector2.UP) pada rotation 0, jadi rotation
+## sprite lombong sama dengan rotation SpriteAngkasa.
 func _kemas_kini_arah(astro: Node) -> void:
 	var sprite_angkasa := astro.get_node_or_null("SpriteAngkasa") as Node2D
-	var sudut: float = 0.0 if sprite_angkasa == null else sprite_angkasa.rotation
-	var arah := Vector2.UP.rotated(sudut)
-	var teks: Texture2D = SHEET_ATAS
-	if absf(arah.x) > absf(arah.y):
-		teks = SHEET_KANAN if arah.x > 0.0 else SHEET_KIRI
-	else:
-		teks = SHEET_BAWAH if arah.y > 0.0 else SHEET_ATAS
-	if texture != teks:
-		texture = teks
+	if sprite_angkasa == null:
+		return
+	rotation = sprite_angkasa.rotation
 
 ## Sorok/tunjuk sprite angkasa asal (dan zarah jet anaknya) semasa animasi.
 func _sorok_sprite_angkasa(astro: Node, sorok: bool) -> void:
