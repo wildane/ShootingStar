@@ -1,18 +1,39 @@
 class_name PlayerInventoryUI
 extends Control
 
+## HUD Player Inventory: satu nod Control yang memegang panel Player Inventory
+## semasa (Inventory / Equipment / Tools & Weapon). Semua paparan guna panel
+## ShipInventoryPanel yang sama; hanya ruang stat ditukar dengan slot.
+## Butang Equipment dan Tools / Weapon dibina di dalam panel dan memanggil
+## buka_paparan() di sini untuk menukar mod paparan.
+
+const MOD_PEMAIN: String = "pemain"
+const MOD_EQUIPMENT: String = "pemain_equipment"
+const MOD_TOOLS_WEAPON: String = "pemain_tools_weapon"
+const NAMA_PAPARAN: Dictionary = {
+	MOD_PEMAIN: "Inventory",
+	MOD_EQUIPMENT: "Equipment",
+	MOD_TOOLS_WEAPON: "Tools / Weapon",
+}
+
+## Isyarat: panel semasa bertukar (panel, mod). DroneDeployer mendengar isyarat
+## ini untuk bina child button Tool / Weapon yang dipilih dalam UI Tools / Weapon.
+signal panel_ditukar(panel, mod: String)
+
 var _panel = null
 var _latar = null
+var _mod: String = MOD_PEMAIN
 
-func _ready():
+func _ready() -> void:
 	add_to_group("UI_Dunia")
+	add_to_group("PlayerInventoryHUD")
 	LapisanPanelUI.daftar_panel(self, true)
 	self.visible = false
 	self.mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visibility_changed.connect(_on_visibility_changed)
 
-func _on_visibility_changed():
+func _on_visibility_changed() -> void:
 	# Pastikan panel inventori di depan butang HUD semasa terbuka.
 	z_index = 10 if self.visible else 0
 	if self.visible:
@@ -23,9 +44,14 @@ func _on_visibility_changed():
 	# Pastikan popup dunia kekal tersembunyi jika panel lain masih terbuka.
 	if is_inside_tree():
 		LapisanPanelUI.kemas_kini_popup(get_tree(), true)
-
-	# Bina latar dan panel sekali sahaja; jangan cipta salinan setiap kali
-	# keterlihatan berubah (boleh tinggalkan panel bertindih/overlay lama).
+	# Bile HUD disembunyikan dari luar (cth butang Inventory HUD), tutup panel
+	# semasa dan lupakan mod supaya show_inventory() membuka paparan Inventory.
+	if not self.visible:
+		if _panel != null and is_instance_valid(_panel):
+			_panel.visible = false
+		_mod = MOD_PEMAIN
+	# Bina latar dan panel (mod Inventory) sekali sahaja; jangan cipta salinan
+	# setiap kali keterlihatan berubah.
 	if _latar == null:
 		_latar = ColorRect.new()
 		_latar.name = "LatarInventoriPlayer"
@@ -34,21 +60,54 @@ func _on_visibility_changed():
 		_latar.mouse_filter = Control.MOUSE_FILTER_STOP
 		_latar.visible = false
 		add_child(_latar)
-	if _panel == null:
-		var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
-		_panel = skrip_panel.new()
-		add_child(_panel)
-		_panel.sediakan(null, "pemain")
-		if _panel.has_signal("ditutup"):
-			_panel.ditutup.connect(func(): self.visible = false)
+	if _panel == null and self.visible:
+		_bina_panel(_mod)
 
-func show_inventory():
-	_sembunyi_hud(true)
-	self.visible = true
-	if _panel != null:
+## Tutup panel semasa tanpa isyarat ditutup (pertukaran paparan / tutup HUD).
+func _tutup_panel_semasa() -> void:
+	if _panel != null and is_instance_valid(_panel):
+		_panel.visible = false
+		_panel.queue_free()
+	_panel = null
+
+func _bina_panel(mod: String) -> void:
+	_tutup_panel_semasa()
+	_mod = mod
+	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+	_panel = skrip_panel.new()
+	_panel.name = "PanelInventori"
+	add_child(_panel)
+	_panel.sediakan(null, _mod)
+	if _panel.has_signal("ditutup"):
+		_panel.ditutup.connect(_on_panel_ditutup)
+	if self.visible:
 		_panel.visible = true
 		if _panel.has_method("show_inventory"):
 			_panel.show_inventory()
+
+func _on_panel_ditutup() -> void:
+	self.visible = false
+
+func _lapor_panel_ditukar() -> void:
+	panel_ditukar.emit(_panel, _mod)
+
+func show_inventory() -> void:
+	buka_paparan(MOD_PEMAIN)
+
+## Tukar paparan HUD Player: Inventory (stat), Equipment (4 slot) atau
+## Tools / Weapon (slot Tool + Weapon). Semua guna panel yang sama.
+func buka_paparan(mod: String) -> void:
+	if mod != MOD_PEMAIN and mod != MOD_EQUIPMENT and mod != MOD_TOOLS_WEAPON:
+		mod = MOD_PEMAIN
+	_sembunyi_hud(true)
+	self.visible = true
+	if _panel == null or not is_instance_valid(_panel) or _mod != mod:
+		_bina_panel(mod)
+	else:
+		_panel.visible = true
+		if _panel.has_method("show_inventory"):
+			_panel.show_inventory()
+	_lapor_panel_ditukar()
 
 func _ada_panel_inventori_terbuka() -> bool:
 	# Semak panel lain (kapal/beg) yang masih terbuka.
@@ -102,5 +161,5 @@ func _sembunyi_hud(sembunyi: bool) -> void:
 				lapis_kapal.visible = not sembunyi
 
 func _kosongkan_info():
-	if _panel != null and _panel.has_method("_kosongkan_keterangan"):
+	if _panel != null and is_instance_valid(_panel) and _panel.has_method("_kosongkan_keterangan"):
 		_panel._kosongkan_keterangan()

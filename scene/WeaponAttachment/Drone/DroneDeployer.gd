@@ -21,6 +21,9 @@ var _opsi: HBoxContainer
 var _tween_opsi: Tween = null
 var _butang_jenis: Dictionary = {} # indeks dron -> Button
 var _kumpulan: ButtonGroup
+var _butang_tool_weapon: Array[Button] = []
+var _baris_tool_weapon: HBoxContainer = null
+var _jenis_tool_weapon: String = ""
 
 # Warna ikon setiap jenis (sama dengan warna dron dalam game)
 const WARNA_JENIS: Array[Color] = [Color(0.45, 0.95, 1.0), Color.WHITE, Color(1.0, 0.65, 0.25)]
@@ -40,6 +43,114 @@ func _ready() -> void:
 	# jadi bina baris pilihan secara deferred supaya add_child() tak gagal.
 	_bina_pemilih.call_deferred()
 	_sambung_inventori.call_deferred()
+	_sambung_panel_pemain.call_deferred()
+	_bina_butang_tool_weapon.call_deferred()
+
+## Panel Player Tools / Weapon (jika HUD Player ada). Bila pemain memilih
+## Tool / Weapon dalam UI Tools / Weapon, item itu keluar sebagai child
+## button supaya pemain boleh memilihnya untuk digunakan.
+func _panel_tools_weapon() -> Node:
+	for hud in get_tree().get_nodes_in_group("PlayerInventoryHUD"):
+		if is_instance_valid(hud):
+			var panel = hud.get("_panel")
+			if panel != null and is_instance_valid(panel) and str(panel.get("mod_sumber")) == "pemain_tools_weapon":
+				return panel
+	return null
+
+## Item yang dipilih untuk slot Tool atau Weapon ("", "tool", "weapon").
+func _id_tool_weapon(slot: String) -> String:
+	var panel := _panel_tools_weapon()
+	if panel != null and panel.has_method("id_slot_tool_weapon"):
+		return str(panel.call("id_slot_tool_weapon", slot))
+	return ""
+
+## Pilih item untuk slot Tool / Weapon sebagai child button. Butang anak
+## menggunakan ikon item dan menandakan pilihan aktif pada butang utama.
+func _ada_tool_weapon_terpilih() -> bool:
+	return not _id_tool_weapon("tool").is_empty() or not _id_tool_weapon("weapon").is_empty()
+
+## Bina child button kiri/kanan butang utama bagi setiap Tool / Weapon yang
+## dipilih dalam UI Tools / Weapon. Dipanggil setiap kali menu dibuka.
+func _sambung_panel_pemain() -> void:
+	for hud in get_tree().get_nodes_in_group("PlayerInventoryHUD"):
+		if not is_instance_valid(hud):
+			continue
+		var sig := "panel_ditukar"
+		if not hud.has_signal(sig):
+			continue
+		if not hud.is_connected(sig, _on_panel_pemain_ditukar):
+			hud.connect(sig, _on_panel_pemain_ditukar)
+
+func _on_panel_pemain_ditukar(_panel, _mod: String) -> void:
+	_isi_butang_tool_weapon()
+
+## Bina child button Tool / Weapon terus di bawah butang utama (bukan dalam
+## _opsi) supaya ia kelihatan sebagai child button DroneDeployer. Butang ini
+## muncul bila pemain memilih item dalam UI Tools / Weapon.
+func _bina_butang_tool_weapon() -> void:
+	for b in _butang_tool_weapon:
+		if is_instance_valid(b):
+			b.queue_free()
+	_butang_tool_weapon.clear()
+	var parent_induk := _induk_ui()
+	if parent_induk == null:
+		return
+	# Bekas sebaris di bawah butang utama untuk child button Tool / Weapon.
+	if _baris_tool_weapon == null or not is_instance_valid(_baris_tool_weapon):
+		_baris_tool_weapon = HBoxContainer.new()
+		_baris_tool_weapon.name = "ButangToolWeaponAnak"
+		_baris_tool_weapon.visible = false
+		_baris_tool_weapon.z_index = 100
+		_baris_tool_weapon.add_theme_constant_override("separation", 2)
+		_baris_tool_weapon.set_meta("hud_urus_visible", true)
+		parent_induk.add_child(_baris_tool_weapon)
+	_isi_butang_tool_weapon()
+
+func _isi_butang_tool_weapon() -> void:
+	for b in _butang_tool_weapon:
+		if is_instance_valid(b):
+			b.queue_free()
+	_butang_tool_weapon.clear()
+	if _baris_tool_weapon == null or not is_instance_valid(_baris_tool_weapon):
+		return
+	var inv = _inventori()
+	for slot in ["tool", "weapon"]:
+		var id: String = _id_tool_weapon(slot)
+		if id.is_empty():
+			continue
+		var data: Dictionary = {}
+		if inv != null:
+			for barang in inv.senarai_barang:
+				if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
+					data = barang
+					break
+		var b := Button.new()
+		b.name = "Butang_%s" % slot.capitalize()
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(28, 28)
+		b.flat = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.expand_icon = true
+		b.icon = data.get("ikon")
+		b.tooltip_text = str(data.get("nama", id))
+		b.set_meta("jenis_slot", slot)
+		b.set_meta("id_item", id)
+		b.toggled.connect(_on_tool_weapon_ditukar.bind(slot, id))
+		_baris_tool_weapon.add_child(b)
+		_butang_tool_weapon.append(b)
+	_baris_tool_weapon.visible = not _butang_tool_weapon.is_empty()
+	_susun_tanda_aktif()
+
+func _on_tool_weapon_ditukar(ditekan: bool, slot: String, id: String) -> void:
+	if ditekan:
+		_jenis_tool_weapon = slot
+		for b in _butang_tool_weapon:
+			if is_instance_valid(b) and str(b.get_meta("jenis_slot", "")) != slot:
+				b.set_pressed_no_signal(false)
+		_tunjuk_hint("%s selected" % id)
+	elif _jenis_tool_weapon == slot:
+		_jenis_tool_weapon = ""
+
 
 
 func _induk_ui() -> Node:
@@ -65,6 +176,7 @@ func _sambung_inventori() -> void:
 
 func _on_inventori_berubah() -> void:
 	_isi_butang_jenis()
+	_isi_butang_tool_weapon()
 	# Dron yang sedang aktif hilang kebenaran (cth. item dibuang) -> matikan
 	if active_index >= 0 and not _butang_jenis.has(active_index):
 		_matikan_drone()
@@ -142,6 +254,7 @@ func _isi_butang_jenis() -> void:
 		_opsi.remove_child(anak)
 		anak.queue_free()
 	_butang_jenis.clear()
+	_butang_tool_weapon.clear()
 
 	_kumpulan = ButtonGroup.new()
 	_kumpulan.allow_unpress = true # tekan jenis yang sama = matikan dron

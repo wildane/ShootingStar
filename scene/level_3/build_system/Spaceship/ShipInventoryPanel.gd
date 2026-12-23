@@ -73,6 +73,16 @@ const WARNA_BINGKAI_SASAR: Color = Color(0.36, 0.9, 1, 0.9)
 const WARNA_SLOT_TERPILIH: Color = Color(0.16, 0.34, 0.44, 0.96)
 const WARNA_BINGKAI_TERPILIH: Color = Color(1.0, 0.82, 0.25, 1.0)
 const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
+## Mod paparan Player tambahan: UI Equipment (4 slot) dan UI Tools / Weapon
+## (slot Tool + Weapon). Kedua-duanya guna panel Player Inventory yang sama;
+## hanya bahagian stat di kanan avatar diganti dengan slot.
+const MOD_PEMAIN: String = "pemain"
+const MOD_EQUIPMENT: String = "pemain_equipment"
+const MOD_TOOLS_WEAPON: String = "pemain_tools_weapon"
+const SLOT_EQUIPMENT: Array = [["body", "Body"], ["head", "Head"], ["leg", "Leg"], ["hand", "Hand"]]
+const SLOT_TOOLS_WEAPON: Array = [["tool", "Tool"], ["weapon", "Weapon"]]
+## Data yang tidak disimpan dalam fail: pilihan slot Tool/Weapon hanya untuk
+## sesi semasa. Slot Equipment ikut nilai suit yang dipasang (EquipSuit).
 ## Label berat diletak di kanan baris pertama grid. Saiz fon mengecil ikut
 ## lebar ruang yang ada; teks Overweight! guna saiz tetap.
 const SAIZ_FON_BERAT: int = 7
@@ -89,6 +99,10 @@ class SlotGrid extends PanelContainer:
 
 
 signal ditutup
+
+## Benar bila mod ialah panel Player (termasuk Equipment dan Tools / Weapon).
+static func adalah_mod_pemain(mod: String) -> bool:
+	return mod == "pemain" or mod == "pemain_equipment" or mod == "pemain_tools_weapon"
 
 ## Sumber pemilik panel ini (kapal atau beg). Sumber menyimpan array `simpanan`.
 var kapal: Node = null
@@ -107,7 +121,14 @@ var butang_tab_inventori: Button = null
 var butang_tab_stat: Button = null
 var butang_tab_pemain: Button = null
 var butang_kapal_pemain: Button = null
+var butang_equipment: Button = null
+var butang_tools_weapon: Button = null
 var _id_kapal_naik_pemain: int = 0
+## Slot yang menggantikan ruang stat di kanan avatar (Equipment / Tools & Weapon).
+var _kotak_slot_ganti: GridContainer = null
+var _slot_ganti: Dictionary = {}
+## Item dalam beg yang dipilih untuk slot Tool / Weapon (id item, "" = kosong).
+var _pilihan_tool_weapon: Dictionary = {"tool": "", "weapon": ""}
 var tab_aktif: String = "inventori"
 var lapisan_rename: Control = null
 var input_nama_kapal: LineEdit = null
@@ -182,7 +203,7 @@ var _teks_butiran_semasa: String = ""
 func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
 	mod_sumber = mod
-	if mod_sumber == "pemain":
+	if adalah_mod_pemain(mod_sumber):
 		tajuk_sumber = "INVENTORY"
 	elif mod_sumber == "beg":
 		tajuk_sumber = "BAG INVENTORY"
@@ -220,7 +241,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	_bina_lapisan_seret()
 
 func _bina_ui() -> void:
-	if mod_sumber == "pemain":
+	if adalah_mod_pemain(mod_sumber):
 		_bina_ui_pemain()
 		return
 	var susun := VBoxContainer.new()
@@ -456,7 +477,7 @@ func _cipta_butang_rename(nama: String, induk: Node) -> Button:
 	butang.custom_minimum_size = Vector2(22.0, 22.0)
 	butang.tooltip_text = "Rename ship"
 	butang.focus_mode = Control.FOCUS_NONE
-	butang.add_theme_constant_override("icon_max_width", 14)
+	butang.add_theme_constant_override("icon_max_width", 10)
 	for keadaan in ["normal", "hover", "pressed", "focus"]:
 		var kotak := butang.get_theme_stylebox(keadaan)
 		if kotak != null:
@@ -641,6 +662,11 @@ func _cipta_butang_tab_pemain() -> Button:
 func _on_tab_pemain_gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
 		_buka_panel_pemain()
+		accept_event()
+
+func _on_butang_pemain_gui_input(event: InputEvent, mod: String) -> void:
+	if event is InputEventScreenTouch and event.pressed:
+		_buka_paparan_pemain(mod)
 		accept_event()
 
 func _ikon_tab_pemain() -> Texture2D:
@@ -1123,6 +1149,7 @@ func segarkan() -> void:
 		senarai_kapal.size(), _halaman_kapal)
 	_kemas_kini_pager(butang_sebelum_beg, label_halaman_beg, butang_selepas_beg,
 		senarai_beg.size(), _halaman_beg)
+	_kemas_kini_slot_ganti()
 	_segarkan_keterangan()
 	_kemas_kini_tajuk_dan_stat()
 	_kemas_kini_berat()
@@ -1175,7 +1202,7 @@ func _kira_ukuran_slot() -> float:
 	var tinggi: float = rujukan.size.y - JIDAR_GRID * (BARIS_GRID - 1)
 	var sisi: float = minf(lebar / KOLUM_GRID, tinggi / BARIS_GRID)
 	var maks: float = SAIZ_SLOT_MAKS
-	if mod_sumber == "pemain":
+	if adalah_mod_pemain(mod_sumber):
 		maks = SAIZ_SLOT_MAKS_PEMAIN
 	return clampf(sisi, SAIZ_SLOT_MIN, maks)
 
@@ -1351,6 +1378,8 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 		if _slot_equip_untuk_slot(slot) and _dekat_slot_equip(pos):
 			_pasang_suit(slot.data)
 			return
+		if mod_sumber == MOD_TOOLS_WEAPON and _slot_ganti_aktif():
+			return
 		var sasaran = _grid_sasaran_untuk(slot, pos)
 		if sasaran == grid_kapal:
 			_simpan(slot.data)
@@ -1363,7 +1392,16 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 		_slot_tap_terakhir = null
 		_masa_tap_terakhir = 0.0
 		if slot.adalah_equip:
-			_tanggal_suit()
+			if mod_sumber == MOD_TOOLS_WEAPON:
+				# Slot Tool / Weapon: double-tap = kosongkan pilihan.
+				var id_kosong: String = _slot_ganti_untuk(slot)
+				if not id_kosong.is_empty():
+					_pilihan_tool_weapon[id_kosong] = ""
+					segarkan()
+			elif mod_sumber == MOD_PEMAIN:
+				_tanggal_suit()
+		elif mod_sumber == MOD_TOOLS_WEAPON and not slot.dari_kapal and not slot.adalah_equip:
+			_pilih_untuk_slot_tool_weapon(slot.data)
 		elif _slot_equip_untuk_slot(slot):
 			# Double tap Space Suit dalam grid = pasang ke slot equip.
 			_pasang_suit(slot.data)
@@ -1457,7 +1495,7 @@ func _dekat_slot_equip(pos: Vector2) -> bool:
 		or kotak.has_point(pos - Vector2(0.0, JARAK_IKON_SERET))
 
 func _slot_equip_untuk_slot(slot) -> bool:
-	if mod_sumber != "pemain" or not is_instance_valid(slot) or not is_instance_valid(slot_equip):
+	if mod_sumber != MOD_PEMAIN or not is_instance_valid(slot) or not is_instance_valid(slot_equip):
 		return false
 	if slot.adalah_equip or slot.dari_kapal:
 		return false
@@ -1483,7 +1521,7 @@ func _set_suit_pemain(aktif: bool) -> void:
 		EquipSuitRef.set_aktif(pemain, aktif)
 
 func _pasang_suit(data: Dictionary) -> void:
-	if mod_sumber != "pemain":
+	if mod_sumber != MOD_PEMAIN:
 		return
 	if str(data.get("id", "")) != EquipSuitRef.ID_SUIT:
 		return
@@ -1494,7 +1532,7 @@ func _pasang_suit(data: Dictionary) -> void:
 	segarkan()
 
 func _tanggal_suit() -> void:
-	if mod_sumber != "pemain" or not _suit_sedang_dipakai():
+	if mod_sumber != MOD_PEMAIN or not _suit_sedang_dipakai():
 		return
 	_set_suit_pemain(false)
 	Sfx.mainkan("klik", -8.0)
@@ -1507,7 +1545,7 @@ func _tanggal_suit() -> void:
 func _kemas_kini_slot_equip() -> void:
 	if not is_instance_valid(slot_equip):
 		return
-	var pakai: bool = mod_sumber == "pemain" and _suit_sedang_dipakai()
+	var pakai: bool = mod_sumber == MOD_PEMAIN and _suit_sedang_dipakai()
 	var data: Dictionary = _data_suit_semasa() if pakai else {}
 	if pakai and data.is_empty():
 		_set_suit_pemain(false)
@@ -1676,7 +1714,7 @@ func _kemas_kini_butang_drop() -> void:
 	# Use hanya untuk makanan/minuman dari grid Player (bawah), bukan grid
 	# Ship/BAG (atas). Space Suit yang dipilih pula tukar teks kepada
 	# Equip/Unequip. Butang kekal kelihatan; hanya disable bila tidak boleh.
-	var suit_terpilih: bool = mod_sumber == "pemain" and not _dari_kapal_keterangan \
+	var suit_terpilih: bool = mod_sumber == MOD_PEMAIN and not _dari_kapal_keterangan \
 		and _id_keterangan == EquipSuitRef.ID_SUIT
 	var boleh_use: bool = ada_item and not _dari_kapal_keterangan \
 		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or suit_terpilih)
@@ -1782,6 +1820,44 @@ func _hantar_pindah_mp(id: String, jumlah: int, arah: String) -> void:
 			"id": id, "jumlah": jumlah, "arah": arah,
 		})
 	Sfx.mainkan("klik", -8.0)
+
+## Pilih item dalam beg untuk slot Tool / Weapon yang kosong (atau tukar
+## pilihan semasa). Jika item sama dipilih dua kali, slot dikosongkan.
+func _pilih_untuk_slot_tool_weapon(data: Dictionary) -> void:
+	var id: String = str(data.get("id", ""))
+	if id.is_empty():
+		return
+	var slot: String = ""
+	if id == str(_pilihan_tool_weapon.get("tool", "")):
+		slot = "tool"
+	elif id == str(_pilihan_tool_weapon.get("weapon", "")):
+		slot = "weapon"
+	elif _jenis_slot_tool(id) and str(_pilihan_tool_weapon.get("tool", "")).is_empty():
+		slot = "tool"
+	elif not _jenis_slot_tool(id) and str(_pilihan_tool_weapon.get("weapon", "")).is_empty():
+		slot = "weapon"
+	else:
+		slot = "tool" if _jenis_slot_tool(id) else "weapon"
+	if id == str(_pilihan_tool_weapon.get(slot, "")):
+		_pilihan_tool_weapon[slot] = ""
+	else:
+		_pilihan_tool_weapon[slot] = id
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+	_lapor_pilihan_tool_weapon()
+
+func _lapor_pilihan_tool_weapon() -> void:
+	if not is_inside_tree():
+		return
+	for hud in get_tree().get_nodes_in_group("PlayerInventoryHUD"):
+		if is_instance_valid(hud) and hud.has_signal("panel_ditukar"):
+			hud.emit_signal("panel_ditukar", self, mod_sumber)
+			return
+
+## Jenis item untuk slot Tool / Weapon. Drone = weapon; selain itu (cth
+## pickaxe, drill) = tool.
+static func _jenis_slot_tool(id_item: String) -> bool:
+	return not id_item.begins_with("drone_")
 
 func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -2015,7 +2091,7 @@ func _on_use_pressed() -> void:
 	# Hanya item daripada inventori Player (grid bawah) boleh di-Use.
 	if _dari_kapal_keterangan:
 		return
-	if mod_sumber == "pemain" and _id_keterangan == EquipSuitRef.ID_SUIT:
+	if mod_sumber == MOD_PEMAIN and _id_keterangan == EquipSuitRef.ID_SUIT:
 		if _suit_sedang_dipakai():
 			_tanggal_suit()
 		else:
@@ -2064,7 +2140,7 @@ func _drop_item(semua: bool) -> void:
 	var dari_beg: bool = _dari_kapal_keterangan and mod_sumber == "beg"
 	# MP: semua drop (termasuk Player Inventory yang tiada kapal) diurus server.
 	var mp_klien: bool = NetworkManager.aktif and not NetworkManager.mod_server \
-		and (mod_sumber == "pemain" or _kapal_mp())
+		and (adalah_mod_pemain(mod_sumber) or _kapal_mp())
 	if mp_klien:
 		var sumber_mp := "pemain"
 		if _dari_kapal_keterangan:
@@ -2261,7 +2337,7 @@ func _cipta_butang_kapal_pemain() -> Button:
 ## Kemas kini butang Ship Inventory ikut kapal yang sedang dinaiki. Butang
 ## tersembunyi bila pemain tidak menaiki kapal.
 func _kemas_kini_butang_kapal_pemain() -> void:
-	if mod_sumber != "pemain" or not is_instance_valid(butang_kapal_pemain):
+	if not adalah_mod_pemain(mod_sumber) or not is_instance_valid(butang_kapal_pemain):
 		return
 	var kapal_naik := _kapal_dipandu_semasa()
 	if kapal_naik == null:
@@ -2281,7 +2357,7 @@ func _kemas_kini_butang_kapal_pemain() -> void:
 ## Tekan butang Ship Inventory: tutup paparan Player Inventory dan buka panel
 ## inventori kapal yang sedang dinaiki.
 func _on_butang_kapal_pemain_pressed() -> void:
-	if mod_sumber != "pemain":
+	if not adalah_mod_pemain(mod_sumber):
 		return
 	var kapal_naik := _kapal_dipandu_semasa()
 	if kapal_naik == null:
@@ -2290,6 +2366,232 @@ func _on_butang_kapal_pemain_pressed() -> void:
 	if kapal_naik.has_method("buka_panel_inventori"):
 		kapal_naik.call("buka_panel_inventori")
 	Sfx.mainkan("klik", -8.0)
+
+## Mod Player tambahan yang menggantikan ruang stat dengan kotak slot.
+func _slot_ganti_aktif() -> bool:
+	return mod_sumber == MOD_EQUIPMENT or mod_sumber == MOD_TOOLS_WEAPON
+
+## Butang ikon kecil untuk buka paparan Equipment atau Tools / Weapon.
+## Ikon PNG boleh ditukar bila-bila masa (btn_equipment.png / btn_tools_weapon.png).
+func _cipta_butang_pemain(nama: String, fail_ikon: String, label: String) -> Button:
+	var butang := Button.new()
+	butang.name = nama
+	butang.text = label
+	var laluan: String = "res://scene/Inventory/" + fail_ikon
+	butang.icon = load(laluan) as Texture2D if ResourceLoader.exists(laluan) else null
+	butang.expand_icon = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	butang.tooltip_text = label
+	butang.custom_minimum_size = Vector2(46.0, 18.0)
+	butang.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	butang.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	butang.add_theme_font_size_override("font_size", 6)
+	butang.add_theme_constant_override("icon_max_width", 14)
+	butang.add_theme_constant_override("h_separation", 2)
+	for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var kotak := butang.get_theme_stylebox(keadaan)
+		if kotak == null:
+			continue
+		var salinan := kotak.duplicate() as StyleBox
+		if salinan == null:
+			continue
+		salinan.content_margin_left = 2.0
+		salinan.content_margin_right = 2.0
+		salinan.content_margin_top = 0.0
+		salinan.content_margin_bottom = 0.0
+		butang.add_theme_stylebox_override(keadaan, salinan)
+	return butang
+
+func _on_butang_equipment_pressed() -> void:
+	_buka_paparan_pemain(MOD_EQUIPMENT)
+
+func _on_butang_tools_weapon_pressed() -> void:
+	_buka_paparan_pemain(MOD_TOOLS_WEAPON)
+
+## Tutup paparan Player semasa dan buka paparan Player yang diminta. Panel
+## baharu dibina di atas nod HUD Player Inventory yang sama supaya grid, pager,
+## butang aksi, seret dan sorting kekal sama.
+func _buka_paparan_pemain(mod: String) -> void:
+	if mod == mod_sumber and is_inside_tree():
+		return
+	ditutup.emit()
+	if not is_inside_tree():
+		return
+	var ui: Node = null
+	var pokok := get_tree()
+	for nod in pokok.get_nodes_in_group("UI_Dunia"):
+		if nod is PlayerInventoryUI and is_instance_valid(nod):
+			ui = nod
+			break
+	if ui != null and ui.has_method("buka_paparan"):
+		ui.call("buka_paparan", mod)
+	elif ui != null and ui.has_method("show_inventory"):
+		ui.call("show_inventory")
+	Sfx.mainkan("klik", -8.0)
+
+## Nama slot yang menggantikan stat untuk mod semasa (kosong untuk mod lain).
+func _senarai_slot_ganti() -> Array:
+	if mod_sumber == MOD_EQUIPMENT:
+		return SLOT_EQUIPMENT
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		return SLOT_TOOLS_WEAPON
+	return []
+
+## Bina kotak slot di ruang stat: 4 slot Equipment (2x2) atau 2 slot
+## Tool / Weapon (1 kolum).
+func _bina_slot_ganti(kotak: GridContainer) -> void:
+	_slot_ganti.clear()
+	for pasangan in _senarai_slot_ganti():
+		var id: String = str(pasangan[0])
+		var label: String = str(pasangan[1])
+		var slot := SlotGrid.new()
+		slot.name = "Slot_%s" % id.capitalize()
+		slot.adalah_equip = true
+		slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		slot.custom_minimum_size = Vector2(28.0, 28.0)
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		slot.tooltip_text = label
+		_hiaskan_slot(slot, false)
+		for anak in slot.get_children():
+			slot.remove_child(anak)
+			anak.queue_free()
+		var susun_slot := VBoxContainer.new()
+		susun_slot.name = "SusunSlot"
+		susun_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		susun_slot.alignment = BoxContainer.ALIGNMENT_CENTER
+		susun_slot.add_theme_constant_override("separation", 0)
+		slot.add_child(susun_slot)
+		var label_slot: Label = _label_slot_ganti(label)
+		susun_slot.add_child(label_slot)
+		var ruang_ikon := Control.new()
+		ruang_ikon.name = "RuangIkonSlot"
+		ruang_ikon.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		ruang_ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		susun_slot.add_child(ruang_ikon)
+		slot.set_meta("label_slot", label_slot)
+		slot.set_meta("ikon_slot", ruang_ikon)
+		slot.gui_input.connect(_on_slot_ganti_gui_input.bind(slot))
+		kotak.add_child(slot)
+		_slot_ganti[id] = {"slot": slot, "label": label}
+	_kemas_kini_gaya_slot_ganti()
+	_kemas_kini_slot_ganti()
+
+func _label_slot_ganti(teks: String) -> Label:
+	var label := Label.new()
+	label.name = "LabelSlot"
+	label.text = teks
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.clip_text = true
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("font_size", 6)
+	label.add_theme_color_override("font_color", Color(0.65, 0.9, 1.0, 0.9))
+	label.custom_minimum_size = Vector2(0.0, 9.0)
+	return label
+
+func _data_slot_ganti(id: String) -> Dictionary:
+	if mod_sumber == MOD_EQUIPMENT:
+		# Hanya Body yang mempunyai data buat masa ini: Space Suit yang dipakai.
+		if id == "body":
+			var suit: Dictionary = _data_suit_semasa()
+			return suit if not suit.is_empty() else {}
+		return {}
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		var id_item: String = str(_pilihan_tool_weapon.get(id, ""))
+		if id_item.is_empty():
+			return {}
+		for barang in _senarai_inventori_pemain():
+			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_item:
+				return barang
+		_pilihan_tool_weapon[id] = ""
+		return {}
+	return {}
+
+func _kemas_kini_slot_ganti() -> void:
+	if _slot_ganti.is_empty():
+		return
+	for id in _slot_ganti.keys():
+		var maklumat: Dictionary = _slot_ganti[id]
+		var slot: SlotGrid = maklumat.get("slot")
+		if not is_instance_valid(slot):
+			continue
+		var data: Dictionary = _data_slot_ganti(id)
+		slot.data = data
+		slot.dari_kapal = false
+		slot.adalah_equip = true
+		slot.add_theme_stylebox_override("panel", _gaya_slot(slot.terpilih))
+		var ruang: Control = slot.get_meta("ikon_slot", null)
+		if is_instance_valid(ruang):
+			for anak in ruang.get_children():
+				ruang.remove_child(anak)
+				anak.queue_free()
+			if not data.is_empty():
+				var ikon := TextureRect.new()
+				ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				ikon.offset_left = 2.0
+				ikon.offset_top = 1.0
+				ikon.offset_right = -2.0
+				ikon.offset_bottom = -1.0
+				var tekstur = data.get("ikon")
+				if tekstur is Texture2D:
+					ikon.texture = tekstur
+				ruang.add_child(ikon)
+		var nama: String = str(data.get("nama", ""))
+		if is_instance_valid(slot.get_meta("label_slot", null)):
+			(slot.get_meta("label_slot") as Label).text = nama if not nama.is_empty() else str(maklumat.get("label", id))
+		if data.is_empty():
+			slot.tooltip_text = str(maklumat.get("label", id))
+		else:
+			slot.tooltip_text = "%s: %s" % [str(maklumat.get("label", id)), nama]
+
+## Saiz kotak slot ikut ukuran slot grid semasa (maks 38 px) supaya muat ruang
+## stat tanpa mengubah saiz panel 264 x 472.
+func _kemas_kini_gaya_slot_ganti() -> void:
+	var saiz: float = clampf(_ukuran_slot, 26.0, 38.0)
+	for id in _slot_ganti.keys():
+		var slot: SlotGrid = _slot_ganti[id].get("slot")
+		if is_instance_valid(slot):
+			slot.custom_minimum_size = Vector2(saiz, saiz)
+
+## API untuk DroneDeployer: id item dalam slot Tool / Weapon ("" = kosong).
+func id_slot_tool_weapon(slot: String) -> String:
+	return str(_pilihan_tool_weapon.get(slot, ""))
+
+func _slot_ganti_untuk(slot) -> String:
+	for id in _slot_ganti.keys():
+		if _slot_ganti[id].get("slot") == slot:
+			return str(id)
+	return ""
+
+## Tekan slot Equipment: papar keterangan item suit (jika ada).
+## Tekan slot Tool / Weapon: papar keterangan item yang dipilih, atau kosongkan.
+func _on_slot_ganti_gui_input(event: InputEvent, slot: SlotGrid) -> void:
+	var tekan: bool = event is InputEventMouseButton \
+		and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	if not tekan:
+		return
+	get_viewport().set_input_as_handled()
+	var id: String = _slot_ganti_untuk(slot)
+	if id.is_empty():
+		return
+	var data: Dictionary = _data_slot_ganti(id)
+	if data.is_empty():
+		_kosongkan_keterangan()
+		return
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		# Tekan slot Tool / Weapon kosong = pilih item seterusnya dari beg.
+		pass
+	_papar_keterangan(data, false)
 
 func _bina_ui_pemain() -> void:
 	var susun := VBoxContainer.new()
@@ -2371,21 +2673,56 @@ func _bina_ui_pemain() -> void:
 	ikon_base.add_child(slot_equip)
 
 	# Tiga bar status (Health/Hunger/Thirsty) di sebelah kanan PNG base state.
-	var status_pemain := preload("res://scene/ui/StatusPemainPanel.gd").new()
-	status_pemain.name = "RuangStatPemain"
-	status_pemain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status_pemain.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# Sedikit lebih lebar daripada ruang PNG supaya status bergerak ke kiri
-	# sedikit dan lebih rapat dengan astronaut.
-	status_pemain.size_flags_stretch_ratio = 1.05
-	baris_header.add_child(status_pemain)
+	# UI Equipment / Tools & Weapon ganti ruang stat ini dengan kotak slot.
+	if _slot_ganti_aktif():
+		var ruang_slot := VBoxContainer.new()
+		ruang_slot.name = "RuangSlotPemain"
+		ruang_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ruang_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ruang_slot.size_flags_stretch_ratio = 1.05
+		ruang_slot.add_theme_constant_override("separation", 2)
+		baris_header.add_child(ruang_slot)
+		_kotak_slot_ganti = GridContainer.new()
+		_kotak_slot_ganti.name = "KotakSlotPemain"
+		_kotak_slot_ganti.columns = 2 if mod_sumber == MOD_EQUIPMENT else 1
+		_kotak_slot_ganti.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_kotak_slot_ganti.add_theme_constant_override("h_separation", 4)
+		_kotak_slot_ganti.add_theme_constant_override("v_separation", 4)
+		ruang_slot.add_child(_kotak_slot_ganti)
+		_bina_slot_ganti(_kotak_slot_ganti)
+	else:
+		var status_pemain := preload("res://scene/ui/StatusPemainPanel.gd").new()
+		status_pemain.name = "RuangStatPemain"
+		status_pemain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status_pemain.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		# Sedikit lebih lebar daripada ruang PNG supaya status bergerak ke kiri
+		# sedikit dan lebih rapat dengan astronaut.
+		status_pemain.size_flags_stretch_ratio = 1.05
+		baris_header.add_child(status_pemain)
 
-	# Ruang fleksibel: tolak INVENTORY dan grid rapat dengan bahagian bawah.
+	# Butang ikon Equipment dan Tools / Weapon: dua butang kecil sebelah
+	# menyebelah di bawah avatar dan stat, di atas tajuk INVENTORY. Baris ini
+	# mengambil ruang fleksibel JarakHeaderGrid (24 px) supaya saiz panel
+	# kekal 264 x 472 dan baris INVENTORY + grid tidak berubah.
 	var jarak_header := Control.new()
 	jarak_header.name = "JarakHeaderGrid"
 	jarak_header.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	jarak_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	susun.add_child(jarak_header)
+	var baris_butang_pemain := HBoxContainer.new()
+	baris_butang_pemain.name = "BarisButangPemain"
+	baris_butang_pemain.alignment = BoxContainer.ALIGNMENT_CENTER
+	baris_butang_pemain.add_theme_constant_override("separation", 6)
+	jarak_header.add_child(baris_butang_pemain)
+	baris_butang_pemain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	butang_equipment = _cipta_butang_pemain("ButangEquipment", "btn_equipment.png", "Equipment")
+	butang_equipment.pressed.connect(_on_butang_equipment_pressed)
+	butang_equipment.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_EQUIPMENT))
+	baris_butang_pemain.add_child(butang_equipment)
+	butang_tools_weapon = _cipta_butang_pemain("ButangToolsWeapon", "btn_tools_weapon.png", "Tools / Weapon")
+	butang_tools_weapon.pressed.connect(_on_butang_tools_weapon_pressed)
+	butang_tools_weapon.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_TOOLS_WEAPON))
+	baris_butang_pemain.add_child(butang_tools_weapon)
 
 	var tajuk := Label.new()
 	tajuk.name = "TajukInventory"
