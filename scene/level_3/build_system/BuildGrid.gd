@@ -184,6 +184,7 @@ var _iklan_keluli_label: Array[Label] = []
 var _iklan_keluli_masa: Array[float] = []
 var _iklan_keluli_goyang: Array[float] = []
 var _iklan_keluli_pemain: Node2D = null
+var _nod_pemain_cache: Node2D = null
 var _ada_iklan_keluli: bool = false
 
 # Sorotan biru pada tile rangkaian kuasa (dipanggil menu inverter).
@@ -1701,14 +1702,19 @@ func _kemas_kini_iklan_keluli(delta: float) -> void:
 		baris.modulate.a = 1.0 - (p * p * (3.0 - 2.0 * p))
 
 func _pemain_tempatan() -> Node2D:
+	if _nod_pemain_cache != null and is_instance_valid(_nod_pemain_cache) \
+			and _nod_pemain_cache.is_in_group("Player"):
+		return _nod_pemain_cache
 	var pertama: Node2D = null
 	for nod in get_tree().get_nodes_in_group("Player"):
 		if nod == null or not is_instance_valid(nod) or not (nod is Node2D):
 			continue
 		if bool(nod.get_meta("local", false)):
-			return nod as Node2D
+			_nod_pemain_cache = nod as Node2D
+			return _nod_pemain_cache
 		if pertama == null:
 			pertama = nod as Node2D
+	_nod_pemain_cache = pertama
 	return pertama
 
 func _pemain_mati() -> bool:

@@ -14,12 +14,40 @@ extends Node2D
 @export var bunyi: String = "kumbang"
 @export var sela_bunyi: float = 7.0
 @export var isipadu_bunyi: float = -22.0
+## LOD visual: critter jauh tidak dikemas kini (tiada kesan gameplay).
+const LOD_JARAK: float = 1200.0
+const LOD_JARAK2: float = LOD_JARAK * LOD_JARAK
 
 var _sprite: Sprite2D = null
 var _rumah: Vector2 = Vector2.ZERO
 var _sasaran: Vector2 = Vector2.ZERO
 var _masa_bunyi: float = 0.0
 var _goyang: float = 0.0
+static var _lod_frame: int = -1
+static var _lod_pokok: int = 0
+static var _lod_ada: bool = false
+static var _lod_pos: Vector2 = Vector2.ZERO
+
+static func _pos_pemain_terdekat(pokok: SceneTree) -> Variant:
+	if pokok == null:
+		return null
+	var f: int = Engine.get_process_frames()
+	var pid: int = pokok.get_instance_id()
+	if f != _lod_frame or pid != _lod_pokok:
+		_lod_frame = f
+		_lod_pokok = pid
+		_lod_ada = false
+		var terbaik: Node2D = null
+		for p in pokok.get_nodes_in_group("Player"):
+			if p is Node2D and is_instance_valid(p):
+				if terbaik == null or bool(p.get_meta("local", false)):
+					terbaik = p as Node2D
+				if bool(p.get_meta("local", false)):
+					break
+		if terbaik != null:
+			_lod_ada = true
+			_lod_pos = terbaik.global_position
+	return _lod_pos if _lod_ada else null
 
 
 func _ready() -> void:
@@ -36,6 +64,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var pos_p = _pos_pemain_terdekat(get_tree())
+	if pos_p != null and global_position.distance_squared_to(pos_p) > LOD_JARAK2:
+		return
 	_goyang += delta
 	if _sprite != null:
 		# Naik turun kecil supaya tidak nampak seperti pelekat di skrin.

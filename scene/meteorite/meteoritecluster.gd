@@ -66,10 +66,20 @@ func _ready() -> void:
 	if spark_vfx:
 		spark_vfx.emitting = false
 		spark_vfx.visible = false
+	if _boleh_tidur():
+		set_physics_process(false)
 
 # Pergerakan dibuat dalam tick fizik, bukan tick render. Badan pejal meteorit
 # (StaticBody2D) mesti bergerak pada masa yang sama dengan pemain supaya
 # pengesanan perlanggaran tidak menggunakan posisi lama.
+func _boleh_tidur() -> bool:
+	var cermin: bool = bool(get_meta("dari_server", false))
+	if is_being_mined or _gegar_kuat > 0.0 or _kilat_timer > 0.0:
+		return false
+	if cermin:
+		return true
+	return speed == 0.0 and rotation_speed == 0.0
+
 func _physics_process(delta: float) -> void:
 	var cermin: bool = bool(get_meta("dari_server", false))
 	if not cermin:
@@ -109,11 +119,18 @@ func _physics_process(delta: float) -> void:
 			if spark_vfx and not is_being_mined:
 				spark_vfx.emitting = false
 				spark_vfx.visible = false
+	if _boleh_tidur():
+		if sprite:
+			sprite.position = Vector2.ZERO
+		for retak in _keretakan:
+			retak.position = Vector2.ZERO
+		set_physics_process(false)
 
 ## Sentakan kecil bila gerudi Mining Ship mengetuk. Hanya rupa (sprite dan
 ## lapisan retak) yang bergerak; kedudukan global tidak berubah, jadi meteor
 ## tidak hanyut.
 func gegar_dari_kapal() -> void:
+	set_physics_process(true)
 	_gegar_kuat = maxf(_gegar_kuat, GEGAR_KETUKAN)
 
 
@@ -138,6 +155,7 @@ func _kemas_kini_keretakan() -> void:
 		_keretakan[i].visible = i < hilang
 
 func _kilat() -> void:
+	set_physics_process(true)
 	if sprite:
 		sprite.modulate = WARNA_KILAT
 	_kilat_timer = MASA_KILAT
@@ -148,6 +166,7 @@ func _kilat() -> void:
 ## jatuhkan_item = false dipakai server bila klien yang melombong; klien
 ## itu sendiri yang menjatuhkan item secara tempatan.
 func take_damage(jatuhkan_item: bool = true) -> void:
+	set_physics_process(true)
 	hp = maxi(hp - HP_SETIAP_KETUKAN_PEMAIN, 0)
 	jumlah_dilombong += 1
 	print("MELOMBONG -> Baki HP Meteorite: ", hp)
@@ -190,6 +209,7 @@ func _on_objek_masuk(target: Node2D) -> void:
 			target.set_meta("sentuh_meteorit", str(get_meta("id_server", "")))
 			return
 		is_being_mined = true 
+		set_physics_process(true)
 		take_damage() 
 
 func _on_objek_keluar(target: Node2D) -> void:

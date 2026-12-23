@@ -112,7 +112,9 @@ func _physics_process(_delta: float) -> void:
 	if not tukar_state_pemain:
 		return
 
-	var pemain := get_tree().get_first_node_in_group("Player") as Node2D
+	var pemain: Node2D = _pemain
+	if pemain == null or not is_instance_valid(pemain) or not pemain.is_in_group("Player"):
+		pemain = get_tree().get_first_node_in_group("Player") as Node2D
 	if pemain == null or not is_instance_valid(pemain):
 		_pemain = null
 		return

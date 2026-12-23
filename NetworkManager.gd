@@ -594,11 +594,10 @@ func _terima_radar_chunk(data: Dictionary) -> void:
 	var bahagian = data.get("d", null)
 	if seq < 0 or total <= 0 or total > 100000 or idx < 0 or idx >= total or typeof(bahagian) != TYPE_ARRAY:
 		return
-	var key := str(seq)
-	# Buang buffer urutan lama supaya tidak menimbun.
-	for k in _radar_chunk_buf.keys():
-		if str(k) != key:
-			_radar_chunk_buf.erase(k)
+	var key: int = seq
+	# Buang buffer urutan lama supaya tidak menimbun (hanya satu seq aktif).
+	if not _radar_chunk_buf.is_empty() and not _radar_chunk_buf.has(key):
+		_radar_chunk_buf.clear()
 	if not _radar_chunk_buf.has(key):
 		var parts: Array = []
 		for _i in range(total):

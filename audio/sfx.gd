@@ -11,6 +11,11 @@ extends Node
 const KADAR: int = 22050
 const PUNCAK: float = 32000.0
 const BILANGAN_PEMAIN: int = 4  # supaya bunyi boleh bertindih
+## Pool pemain 2D (bunyi berposisi). Dikitar semula; elak bina/queue_free setiap bunyi.
+const BILANGAN_PEMAIN_2D: int = 24
+## Bunyi melebihi jarak ini sudah hampir tidak kedengaran (max_distance 480).
+## Bunyi dekat (<= 520 px) kekal dimainkan tanpa perubahan.
+const JARAK_BUNYI_JAUH: float = 520.0
 const TEMPOH_AMBIEN: float = 14.0
 const KADAR_AMBIEN: int = 11025  # lebih rendah supaya penjanaan pantas
 # Muzik lawan sengaja lebih kuat daripada ambien biasa.
@@ -22,6 +27,10 @@ const TEMPOH_LAWAN: float = 4.0
 var _pemain: Dictionary = {}
 var _giliran: Dictionary = {}
 var _aliran: Dictionary = {}
+var _pemain_2d: Array[AudioStreamPlayer2D] = []
+var _giliran_2d: int = 0
+var _audio_diputar: int = 0
+var _audio_dilangkau_jauh: int = 0
 var _ambien: AudioStreamPlayer = null
 var _muzik_lawan: AudioStreamPlayer = null
 var _tween_ambien: Tween = null
@@ -133,6 +142,34 @@ func mainkan(nama: String, isipadu_db: float = -6.0, pic: float = 1.0) -> void:
 	pemain.play()
 
 
+## Posisi pendengar audio (pemain tempatan atau pusat kamera).
+func _pos_pendengar_audio() -> Variant:
+	if not is_inside_tree():
+		return null
+	var p := get_tree().get_first_node_in_group("Player") as Node2D
+	if is_instance_valid(p):
+		return p.global_position
+	var kam := get_viewport().get_camera_2d()
+	if kam != null:
+		return kam.get_screen_center_position()
+	return null
+
+func _dapat_pemain_2d() -> AudioStreamPlayer2D:
+	for pemain in _pemain_2d:
+		if is_instance_valid(pemain) and not pemain.playing:
+			return pemain
+	if _pemain_2d.size() < BILANGAN_PEMAIN_2D:
+		var baharu := AudioStreamPlayer2D.new()
+		baharu.max_distance = 480.0
+		baharu.attenuation = 1.2
+		baharu.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(baharu)
+		_pemain_2d.append(baharu)
+		return baharu
+	var idx := _giliran_2d % _pemain_2d.size()
+	_giliran_2d += 1
+	return _pemain_2d[idx]
+
 # SFX aksi dimainkan dari kedudukan sumber supaya bunyi jauh semakin perlahan.
 func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 		pic: float = 1.0) -> void:
@@ -140,19 +177,22 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 		return
 	if _siar_server(nama, posisi, isipadu_db, pic, true):
 		return
-	var pemain := AudioStreamPlayer2D.new()
+	var pendengar = _pos_pendengar_audio()
+	if pendengar != null and posisi.distance_squared_to(pendengar) > JARAK_BUNYI_JAUH * JARAK_BUNYI_JAUH:
+		_audio_dilangkau_jauh += 1
+		return
+	var pemain := _dapat_pemain_2d()
 	pemain.stream = _aliran[nama]
 	pemain.volume_db = isipadu_db
 	pemain.pitch_scale = pic * randf_range(0.94, 1.06)
-	pemain.max_distance = 480.0
-	pemain.attenuation = 1.2
-	var induk := get_tree().current_scene
-	if induk == null:
-		induk = self
-	induk.add_child(pemain)
 	pemain.global_position = posisi
-	pemain.finished.connect(pemain.queue_free)
 	pemain.play()
+	_audio_diputar += 1
+
+## Kaunter untuk ujian audio (tiada kesan gameplay).
+func metrik_audio() -> Dictionary:
+	return {"pool": _pemain_2d.size(), "diputar": _audio_diputar,
+		"dilangkau_jauh": _audio_dilangkau_jauh}
 
 ## Mod server: bunyi dihantar kepada klien sebagai kesan "bunyi" dan tidak
 ## dimainkan di server headless. Pulangkan true bila bunyi dikendalikan server.

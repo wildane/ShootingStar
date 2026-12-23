@@ -99,6 +99,7 @@ const GRUP_SUMBER := [
 ]
 ## Kumpulan mob (warna merah, kecuali ikan yang boleh di-harvest).
 const GRUP_MOB := ["mob", "enemy", "enemies", "enemy_mp", "Raider", "miniboss", "Lebah"]
+const GRUP_PELURU := ["Peluru", "peluru", "Bullet", "bullet", "Projectile", "projectile"]
 
 var _pemain: Node2D = null
 var _id_pemain: int = 0
@@ -1253,7 +1254,7 @@ func _tambah_objek_calon(senarai: Array, dilihat: Dictionary, n: Node,
 	if n.is_in_group("Player"):
 		return
 	# Jangan sekali-kali scan/lukis peluru.
-	for g_peluru in ["Peluru", "peluru", "Bullet", "bullet", "Projectile", "projectile"]:
+	for g_peluru in GRUP_PELURU:
 		if n.is_in_group(g_peluru):
 			return
 	if not (n as Node2D).is_visible_in_tree():
@@ -1400,6 +1401,8 @@ func _segarkan_struktur() -> void:
 	if _segmen_pulau_statikk.is_empty() and is_inside_tree():
 		_bina_pulau_statikk()
 	var baharu: Array = []
+	var cincang: int = 17
+	var bilangan: int = 0
 	if is_inside_tree():
 		var grid := get_tree().get_first_node_in_group("BuildGrid")
 		if grid != null:
@@ -1414,7 +1417,9 @@ func _segarkan_struktur() -> void:
 					if jenis != 1 and jenis != 2:
 						continue
 					baharu.append({"sel": g, "jenis": jenis})
-	var tanda := str(baharu)
+					cincang = int((cincang ^ hash(g) ^ (jenis * 31)) * 16777619) & 0x7fffffff
+					bilangan += 1
+	var tanda := "%d:%d" % [bilangan, cincang]
 	if tanda != _tanda_struktur:
 		_tanda_struktur = tanda
 		_senarai_struktur = baharu

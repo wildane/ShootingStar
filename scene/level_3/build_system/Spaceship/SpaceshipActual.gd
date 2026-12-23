@@ -2838,13 +2838,26 @@ func _halakan_menara(delta: float) -> void:
 func _cari_musuh() -> Node2D:
 	var terdekat: Node2D = null
 	var jarak_terdekat: float = detection_range
-	var kumpulan: Array = ["enemy"]
-	# Multiplayer: musuh dimiliki server sebagai cermin "enemy_mp". Keadaan
-	# jenis (neutral/aggressive) ikut snapshot server.
-	if NetworkManager.aktif:
-		kumpulan.append("enemy_mp")
+	# Singleplayer: hanya kumpulan "enemy", tiada dedupe perlu.
+	if not NetworkManager.aktif:
+		for calon in get_tree().get_nodes_in_group("enemy"):
+			if not is_instance_valid(calon) or calon is not Node2D:
+				continue
+			if calon.get("is_dying") == true:
+				continue
+			if not JenisMob.boleh_tembak_auto(calon):
+				continue
+			var jarak: float = global_position.distance_to(calon.global_position)
+			if jarak <= 0.01 or jarak >= jarak_terdekat:
+				continue
+			if _laluan_jelas(calon) and jarak < jarak_terdekat:
+				jarak_terdekat = jarak
+				terdekat = calon
+		return terdekat
+	# Multiplayer: musuh dimiliki server sebagai cermin "enemy_mp"; dedupe
+	# diperlukan kerana cermin boleh berada dalam lebih satu kumpulan.
 	var dilihat := {}
-	for nama_kumpulan in kumpulan:
+	for nama_kumpulan in ["enemy", "enemy_mp"]:
 		for calon in get_tree().get_nodes_in_group(nama_kumpulan):
 			if not is_instance_valid(calon) or calon is not Node2D:
 				continue

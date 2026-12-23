@@ -66,6 +66,8 @@ func _ready() -> void:
 	area_entered.connect(_on_masuk)
 	body_exited.connect(_on_keluar)
 	area_exited.connect(_on_keluar)
+	# Batu tenang tidak perlu _process setiap bingkai; bangun bila disentuh/dipukul.
+	set_process(false)
 
 
 func _process(delta: float) -> void:
@@ -90,6 +92,10 @@ func _process(delta: float) -> void:
 			if _spark != null and not is_being_mined:
 				_spark.emitting = false
 				_spark.visible = false
+	if not is_being_mined and _gegar_kuat <= 0.0 and _kilat_timer <= 0.0:
+		if _sprite != null:
+			_sprite.position = Vector2.ZERO
+		set_process(false)
 
 
 func _bina_percikan() -> void:
@@ -110,6 +116,7 @@ func _bina_percikan() -> void:
 
 
 func take_damage() -> void:
+	set_process(true)
 	hp -= 1
 	jumlah_dilombong += 1
 	_kilat()
@@ -171,6 +178,7 @@ func _serpihan_letup() -> void:
 func _on_masuk(target: Node2D) -> void:
 	if not _ialah_pemain(target):
 		return
+	set_process(true)
 	# Satu batu sahaja dilombong pada satu masa, sama macam meteorit.
 	if target.has_meta("batu_lombong_aktif"):
 		var batu_lain = target.get_meta("batu_lombong_aktif")
