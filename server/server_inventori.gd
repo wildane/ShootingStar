@@ -44,6 +44,11 @@ const IKON_ITEM_MENGIKUT_ID := {
 	"item_0035": "res://scene/Item/0035FishSoup/Image_fish_soup.png",
 	"item_0036": "res://scene/Item/0036SpoiledFood/Image_spoiled_food.png",
 	"item_0037": "res://scene/Item/0037SpaceSuit/Image_space_suit.svg",
+	"item_0038": "res://assets/aurora/icon_baju.png",
+	"item_0039": "res://assets/aurora/icon_helmet.png",
+	"item_0040": "res://assets/aurora/icon_shoe.png",
+	"item_0041": "res://assets/aurora/icon_glove.png",
+	"item_0042": "res://assets/aurora/icon_backpack.png",
 }
 
 ## Laluan ikon untuk entri inventori/kapal/storage/beg. Utamakan ikon_path,

@@ -133,6 +133,7 @@ func _hantar_world() -> void:
 			"perisai": _bilang_perisai(email),
 			"cas": _sedang_dicas(int(id)),
 			"suit": bool(klien.get("suit", false)),
+			"aurora": int(klien.get("aurora", 0)),
 			"hunger": float(vp.get("hunger", 100.0)),
 			"thirsty": float(vp.get("thirsty", 100.0)),
 		}
