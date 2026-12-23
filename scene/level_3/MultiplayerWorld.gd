@@ -931,9 +931,9 @@ func _on_world_update(players: Dictionary) -> void:
 		if lombong_berubah:
 			_lombong_jauh[id] = l_baru
 		# Animasi lombong pemain jauh (berjalan kaki) ikut keadaan server.
-		var nod_jauh := _pemain_jauh.get(id) as Node
-		if nod_jauh != null and is_instance_valid(nod_jauh):
-			nod_jauh.set_meta("lombong_jauh_aktif", _lombong_berjalan_kaki(l_baru))
+		var nod_lombong := _pemain_jauh.get(id) as Node
+		if nod_lombong != null and is_instance_valid(nod_lombong):
+			nod_lombong.set_meta("lombong_jauh_aktif", _lombong_berjalan_kaki(l_baru))
 		var dalam_baru := bool(data.get("dalam_kapal", false))
 		var dalam_berubah: bool = not _dalam_kapal_jauh.has(id) or bool(_dalam_kapal_jauh.get(id, false)) != dalam_baru
 		if dalam_berubah:
