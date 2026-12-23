@@ -70,6 +70,27 @@ func _jalan() -> void:
 	_semak(_lombong.hframes == 6 and int(_lombong.scale.x * 160.0) <= 26
 		and int(_lombong.scale.y * 160.0) <= 26,
 		"L2: 6 frame dan skala kecil sepadan (%.2f px/frame)" % (_lombong.scale.x * 160.0))
+	# Helai baru mesti guna badan astronaut float (visor gelap), bukan
+	# astronaut putih lama: visor di separuh atas badan untuk arah atas.
+	var img: Image = SHEET_ATAS.get_image()
+	var n_gelap: int = 0
+	var j_gelap: float = 0.0
+	var n_merah: int = 0
+	var j_merah: float = 0.0
+	for y in range(0, 160, 2):
+		for x in range(0, 160, 2):
+			var c := img.get_pixel(x, y)
+			if c.a < 0.8:
+				continue
+			if c.r < 0.16 and c.g < 0.18 and c.b < 0.25:
+				n_gelap += 1
+				j_gelap += float(y)
+			elif c.r > 0.7 and c.g < 0.43 and c.b < 0.43:
+				n_merah += 1
+				j_merah += float(y)
+	_semak(n_gelap > 20 and n_merah > 2 and (j_gelap / float(n_gelap)) < (j_merah / float(n_merah)),
+		"L2b: helai lombong guna badan float baru, visor atas (%.0f < %.0f)" % [
+			j_gelap / float(max(n_gelap, 1)), j_merah / float(max(n_merah, 1))])
 	_semak(not _lombong.visible, "L3: animasi lombong tersorok pada mulanya")
 
 	_pemain.set_meta("local", true)
