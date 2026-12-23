@@ -180,7 +180,7 @@ func _jalan() -> void:
 	await _tunggu(80)
 	_semak_pager("CHARACTER pager", player, player.pager_beg)
 	_semak_kolum("CHARACTER", player, player.grid_beg, player.butang_drop.get_parent(),
-		[player.butang_use, player.butang_drop, player.butang_drop_semua], 78.0)
+		[player.butang_use, player.butang_drop, player.butang_drop_semua], 77.0)
 
 	# --- Storage Inventory ---
 	var storage = STORAGE_SCENE.instantiate()

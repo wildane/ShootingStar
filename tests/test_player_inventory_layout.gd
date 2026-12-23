@@ -110,12 +110,16 @@ func _semak_susun(panel: Control, awalan: String) -> void:
 	var lebar_gambar: float = base_r.size.y * (float(tex.get_width()) / float(tex.get_height()))
 	var gambar_r := Rect2(base_r.position.x + (base_r.size.x - lebar_gambar) * 0.5,
 		base_r.position.y, lebar_gambar, base_r.size.y)
-	_semak(stat_r.position.x >= base_r.end.x - 0.01,
-		"%s4: ruang status tidak bertindih kotak PNG (stat %.1f >= PNG %.1f)"
-		% [awalan, stat_r.position.x, base_r.end.x])
-	_semak(not stat_r.intersects(gambar_r) and stat_r.position.x - gambar_r.end.x <= 16.0,
+	# Avatar dikecilkan (56 px tinggi) supaya tile butang 76 px muat dalam panel
+	# 264 x 472: stat kini di sebelah kanan avatar, bukan di bawahnya.
+	_semak(stat_r.position.x >= gambar_r.end.x - 0.01,
+		"%s4: ruang status tidak bertindih PNG avatar (stat %.1f >= PNG %.1f)"
+		% [awalan, stat_r.position.x, gambar_r.end.x])
+	_semak(not stat_r.intersects(gambar_r) and stat_r.position.x - gambar_r.end.x <= 8.0,
 		"%s5: status rapat dengan PNG tetapi tidak bertindih (jarak %.1f px)"
 		% [awalan, stat_r.position.x - gambar_r.end.x])
+	_semak(base_r.size.y <= 60.0,
+		"%s5b: avatar dikecilkan untuk tile 76 px (tinggi %.1f px)" % [awalan, base_r.size.y])
 	var jangka := [["Health", "10.0 / 10.0"], ["Hunger", "100.0 / 100.0"], ["Thirsty", "100.0 / 100.0"]]
 	var status_ok := true
 	var kotak_ok := true

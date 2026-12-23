@@ -1212,6 +1212,7 @@ func _kemas_kini_ukuran_slot() -> void:
 		return
 	_ukuran_slot = sisi
 	_seret.set_ukuran_slot(sisi)
+	_kemas_kini_slot_equip()
 
 func _on_grid_resized() -> void:
 	if _seret_aktif or _dalam_pindah:
@@ -1554,15 +1555,20 @@ func _kemas_kini_slot_equip() -> void:
 	slot_equip.dari_kapal = false
 	slot_equip.adalah_equip = true
 	slot_equip.add_theme_stylebox_override("panel", _gaya_slot(slot_equip.terpilih))
-	slot_equip.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)
+	# Avatar dikecilkan (56 px) dalam paparan Player; kotak equip ditgecil
+	# supaya tidak melebihi avatar.
+	var saiz_equip: float = _ukuran_slot
+	if adalah_mod_pemain(mod_sumber):
+		saiz_equip = minf(_ukuran_slot, SAIZ_AVATAR_PEMAIN - 8.0)
+	slot_equip.custom_minimum_size = Vector2(saiz_equip, saiz_equip)
 	slot_equip.anchor_left = 0.5
 	slot_equip.anchor_top = 0.5
 	slot_equip.anchor_right = 0.5
 	slot_equip.anchor_bottom = 0.5
-	slot_equip.offset_left = -_ukuran_slot * 0.5
-	slot_equip.offset_top = -_ukuran_slot * 0.5
-	slot_equip.offset_right = _ukuran_slot * 0.5
-	slot_equip.offset_bottom = _ukuran_slot * 0.5
+	slot_equip.offset_left = -saiz_equip * 0.5
+	slot_equip.offset_top = -saiz_equip * 0.5
+	slot_equip.offset_right = saiz_equip * 0.5
+	slot_equip.offset_bottom = saiz_equip * 0.5
 	slot_equip.z_index = 1
 	for anak in slot_equip.get_children():
 		slot_equip.remove_child(anak)
@@ -1570,8 +1576,9 @@ func _kemas_kini_slot_equip() -> void:
 	if not data.is_empty():
 		var jidar := MarginContainer.new()
 		jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var jidar_ikon: int = maxi(1, int(round(saiz_equip * 0.1)))
 		for sisi in ["left", "top", "right", "bottom"]:
-			jidar.add_theme_constant_override("margin_" + sisi, _jidar_ikon_slot())
+			jidar.add_theme_constant_override("margin_" + sisi, jidar_ikon)
 		var ikon := TextureRect.new()
 		ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1608,7 +1615,7 @@ func _bina_teks_keterangan(kotak: HBoxContainer) -> void:
 	# border atau kedudukan kotak Keterangan.
 	var bungkus := Control.new()
 	bungkus.name = "TeksKeterangan"
-	bungkus.custom_minimum_size = Vector2(0.0, 32.0 if adalah_mod_pemain(mod_sumber) else 50.0)
+	bungkus.custom_minimum_size = Vector2(0.0, TINGGI_KETERANGAN_PEMAIN if adalah_mod_pemain(mod_sumber) else 50.0)
 	bungkus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bungkus.clip_contents = true
 	bungkus.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2373,17 +2380,21 @@ func _slot_ganti_aktif() -> bool:
 
 ## Tile butang ikon bersegi ikut mockup: ikon PNG (btn_equipment.png /
 ## btn_tools_weapon.png) mengisi kotak bersegi dengan bingkai cyan, label kecil
-## di bawah tile. Saiz dalam panel 264 x 472: 30 px pada mod Inventory (stat)
-## dan 26 px pada mod Equipment / Tools & Weapon, supaya panel kekal 264 x 472
-## dan avatar tidak dikecilkan.
-const SAIZ_TILE_BUTANG: float = 30.0
-const SAIZ_TILE_BUTANG_SLOT: float = 26.0
-const TINGGI_LABEL_TILE: float = 5.0
-const JARAK_TILE_LABEL: float = 1.0
+## di bawah tile. Avatar dikecilkan (120 -> 56 px) supaya dua tile 76 px muat
+## dalam panel 264 x 472 tanpa bertindih dengan avatar, stat/slot atau heading
+## INVENTORY.
+const SAIZ_TILE_BUTANG: float = 76.0
+const TINGGI_LABEL_TILE: float = 7.0
+const JARAK_TILE_LABEL: float = 0.0
+const SAIZ_AVATAR_PEMAIN: float = 56.0
+const JARAK_TILE_BUTANG: float = 8.0
+## Avatar lebih kecil bila stat (5 baris) di kanan; slot Equipment/Tools hanya
+## 2 baris slot sehingga avatar muat lebih tinggi.
+const SAIZ_AVATAR_BARIS: float = 4.0
+const SAIZ_SLOT_GANTI: float = 26.0
+const TINGGI_KETERANGAN_PEMAIN: float = 28.0
 
 func _saiz_tile_butang() -> float:
-	if _slot_ganti_aktif():
-		return SAIZ_TILE_BUTANG_SLOT
 	return SAIZ_TILE_BUTANG
 
 ## Bina kolum tile ikon + label bawah untuk buka paparan Equipment atau
@@ -2410,7 +2421,9 @@ func _cipta_butang_pemain(nama: String, fail_ikon: String, label: String) -> VBo
 	butang.size = Vector2(saiz, saiz)
 	butang.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	butang.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	butang.add_theme_constant_override("icon_max_width", int(saiz) - 18)
+	# Ikon PNG sudah ada bingkai cyan sendiri; buang margin gaya supaya ikon
+	# mengisi kotak bersegi sepenuhnya (gaya tiada teks).
+	butang.add_theme_constant_override("icon_max_width", int(saiz) - 4)
 	# Kotak bersegi: latar navy gelap + bingkai cyan tebal, ikut mockup.
 	for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var kotak := _gaya_tile_butang(keadaan)
@@ -2434,9 +2447,9 @@ func _gaya_tile_butang(keadaan: String) -> StyleBoxFlat:
 	var gaya := StyleBoxFlat.new()
 	gaya.bg_color = Color(0.054, 0.145, 0.211, 0.92)
 	gaya.border_color = Color(0.36, 0.9, 1.0, 0.75)
-	gaya.set_border_width_all(2)
+	gaya.set_border_width_all(1)
 	gaya.set_corner_radius_all(7)
-	gaya.set_content_margin_all(6.0)
+	gaya.set_content_margin_all(2.0)
 	match keadaan:
 		"hover":
 			gaya.bg_color = Color(0.098, 0.278, 0.38, 0.96)
@@ -2598,10 +2611,10 @@ func _kemas_kini_slot_ganti() -> void:
 		else:
 			slot.tooltip_text = "%s: %s" % [str(maklumat.get("label", id)), nama]
 
-## Saiz kotak slot ikut ukuran slot grid semasa (maks 38 px) supaya muat ruang
-## stat tanpa mengubah saiz panel 264 x 472.
+## Saiz kotak slot tetap 26 px supaya baris slot (2 baris dalam 2 kolum) muat
+## dalam ruang stat yang bersebelahan dengan avatar kecil 56 px.
 func _kemas_kini_gaya_slot_ganti() -> void:
-	var saiz: float = clampf(_ukuran_slot, 26.0, 38.0)
+	var saiz: float = SAIZ_SLOT_GANTI
 	for id in _slot_ganti.keys():
 		var slot: SlotGrid = _slot_ganti[id].get("slot")
 		if is_instance_valid(slot):
@@ -2641,15 +2654,15 @@ func _bina_ui_pemain() -> void:
 	var susun := VBoxContainer.new()
 	susun.name = "VBoxContainer"
 	susun.alignment = BoxContainer.ALIGNMENT_BEGIN
-	# 2 px dalam paparan Player (stat/Equipment/Tools) supaya baris tile ikon
-	# muat tanpa mengubah saiz panel 264 x 472 atau avatar.
-	susun.add_theme_constant_override("separation", 2)
+	# 2 px dalam paparan Player (stat/Equipment/Tools). Tile 76 px muat dengan
+	# mengecilkan avatar (HeaderBaseState 56 px) tanpa mengubah panel 264 x 472.
+	susun.add_theme_constant_override("separation", 1)
 	add_child(susun)
 
 	# Header: nama karakter + PNG base state mengisi separuh kiri.
 	var header_atas := VBoxContainer.new()
 	header_atas.name = "HeaderInventory"
-	header_atas.add_theme_constant_override("separation", 2)
+	header_atas.add_theme_constant_override("separation", 1)
 	susun.add_child(header_atas)
 
 	# Baris nama: butang Ship Inventory di kiri (bucu kiri atas), nama pemain
@@ -2680,6 +2693,7 @@ func _bina_ui_pemain() -> void:
 	label_nama_karakter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_nama_karakter.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label_nama_karakter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label_nama_karakter.clip_text = true
 	baris_nama.add_child(label_nama_karakter)
 
 	# Pengimbang kiri supaya nama kekal di tengah baris.
@@ -2693,14 +2707,20 @@ func _bina_ui_pemain() -> void:
 	baris_header.name = "HeaderBaseState"
 	# Rapatkan bar status dengan PNG astronaut tanpa bertindih.
 	baris_header.add_theme_constant_override("separation", 2)
-	baris_header.custom_minimum_size = Vector2(0.0, 120.0)
+	baris_header.custom_minimum_size = Vector2(0.0, SAIZ_AVATAR_PEMAIN)
 	header_atas.add_child(baris_header)
 
 	var ikon_base := TextureRect.new()
 	ikon_base.name = "BaseState"
 	ikon_base.texture = load("res://scene/astro/base_state_player.png")
-	ikon_base.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ikon_base.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# Avatar 56 px: lebar tetap supaya PNG tidak melebar mengikut ruang stat.
+	if adalah_mod_pemain(mod_sumber):
+		ikon_base.custom_minimum_size = Vector2(SAIZ_AVATAR_PEMAIN, SAIZ_AVATAR_PEMAIN)
+		ikon_base.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		ikon_base.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	else:
+		ikon_base.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ikon_base.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	baris_header.add_child(ikon_base)
@@ -2726,23 +2746,27 @@ func _bina_ui_pemain() -> void:
 		ruang_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ruang_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ruang_slot.size_flags_stretch_ratio = 1.05
-		ruang_slot.add_theme_constant_override("separation", 2)
+		ruang_slot.add_theme_constant_override("separation", 0)
 		baris_header.add_child(ruang_slot)
 		_kotak_slot_ganti = GridContainer.new()
 		_kotak_slot_ganti.name = "KotakSlotPemain"
 		_kotak_slot_ganti.columns = 2 if mod_sumber == MOD_EQUIPMENT else 1
 		_kotak_slot_ganti.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_kotak_slot_ganti.add_theme_constant_override("h_separation", 4)
-		_kotak_slot_ganti.add_theme_constant_override("v_separation", 4)
+		_kotak_slot_ganti.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		_kotak_slot_ganti.add_theme_constant_override("h_separation", 2)
+		_kotak_slot_ganti.add_theme_constant_override("v_separation", 2)
 		ruang_slot.add_child(_kotak_slot_ganti)
 		_bina_slot_ganti(_kotak_slot_ganti)
 	else:
 		var status_pemain := preload("res://scene/ui/StatusPemainPanel.gd").new()
 		status_pemain.name = "RuangStatPemain"
+		status_pemain.set("saiz_fon_kecil", true)
 		status_pemain.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		status_pemain.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		# Sedikit lebih lebar daripada ruang PNG supaya status bergerak ke kiri
-		# sedikit dan lebih rapat dengan astronaut.
+		# sedikit dan lebih rapat dengan astronaut. Tinggi SHRINK_CENTER: baris
+		# stat tidak memaksa avatar membesar melebihi 56 px.
+		status_pemain.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		status_pemain.size_flags_stretch_ratio = 1.05
 		baris_header.add_child(status_pemain)
 
@@ -2759,7 +2783,7 @@ func _bina_ui_pemain() -> void:
 	var baris_butang_pemain := HBoxContainer.new()
 	baris_butang_pemain.name = "BarisButangPemain"
 	baris_butang_pemain.alignment = BoxContainer.ALIGNMENT_BEGIN
-	baris_butang_pemain.add_theme_constant_override("separation", 14)
+	baris_butang_pemain.add_theme_constant_override("separation", int(JARAK_TILE_BUTANG))
 	baris_butang_pemain.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	jarak_header.add_child(baris_butang_pemain)
 	baris_butang_pemain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2821,7 +2845,7 @@ func _bina_ui_pemain() -> void:
 
 	var kotak_keterangan := HBoxContainer.new()
 	kotak_keterangan.name = "Keterangan"
-	kotak_keterangan.custom_minimum_size = Vector2(0.0, 32.0)
+	kotak_keterangan.custom_minimum_size = Vector2(0.0, TINGGI_KETERANGAN_PEMAIN)
 	kotak_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	kotak_keterangan.add_theme_constant_override("separation", 6)
 	kotak_keterangan.clip_contents = true
@@ -2829,7 +2853,7 @@ func _bina_ui_pemain() -> void:
 
 	ikon_keterangan = TextureRect.new()
 	ikon_keterangan.name = "IkonKeterangan"
-	ikon_keterangan.custom_minimum_size = Vector2(40.0, 32.0)
+	ikon_keterangan.custom_minimum_size = Vector2(TINGGI_KETERANGAN_PEMAIN, TINGGI_KETERANGAN_PEMAIN)
 	ikon_keterangan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ikon_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ikon_keterangan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

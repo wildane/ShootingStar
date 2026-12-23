@@ -106,8 +106,8 @@ func _jalan() -> void:
 	var r_tw0: Rect2 = btn_tw.get_global_rect()
 	_semak(absf(r_eq0.size.x - r_eq0.size.y) <= 0.5
 		and absf(r_tw0.size.x - r_tw0.size.y) <= 0.5
-		and r_eq0.size.x >= 28.0 and r_eq0.size.x <= 80.0,
-		"T3b: tile butang bersegi ikut skala mockup (%s, %s)" % [str(r_eq0.size), str(r_tw0.size)])
+		and r_eq0.size.x >= 70.0 and r_eq0.size.x <= 80.0,
+		"T3b: tile butang bersegi ikut skala mockup ~76 px (%s, %s)" % [str(r_eq0.size), str(r_tw0.size)])
 	var pr_panel0: Rect2 = panel.get_global_rect()
 	_semak(pr_panel0.size.is_equal_approx(Vector2(264.0, 472.0)),
 		"T3d: panel kekal 264x472 (%s)" % str(pr_panel0.size))
@@ -128,6 +128,16 @@ func _jalan() -> void:
 	var tajuk := panel.find_child("TajukInventory", true, false) as Control
 	_semak(base != null and stat != null and tajuk != null,
 		"T6: avatar, stat dan tajuk INVENTORY wujud dalam paparan Inventory")
+	if base != null and stat != null and tajuk != null:
+		var rb := base.get_global_rect()
+		var rs := stat.get_global_rect()
+		var rt := tajuk.get_global_rect()
+		_semak(rb.size.y <= 60.0,
+			"T6b: avatar dikecilkan ~56 px untuk tile 76 px (%s)" % str(rb.size))
+		_semak(not rs.intersects(rb),
+			"T6c: stat di kanan avatar tidak bertindih (stat %s, avatar %s)" % [str(rs), str(rb)])
+		_semak(not r_eq.intersects(rb) and not r_tw.intersects(rb),
+			"T6d: tile butang tidak bertindih dengan avatar")
 	if base != null and stat != null and tajuk != null:
 		var r_hdr: Rect2 = base.get_global_rect().merge(stat.get_global_rect())
 		var r_tw2: Rect2 = btn_tw.get_global_rect()
