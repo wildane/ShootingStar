@@ -25,7 +25,7 @@ jobs:
   build-unsigned-ipa:
     name: Build unsigned IPA
     # Runner macOS gratis untuk repo awam (2000 minit sebulan). Runner ini perlu macOS.
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
 
     steps:
@@ -125,6 +125,19 @@ jobs:
           fi
           echo "--- isi folder hasil export ---"
           ls -la build
+
+      - name: Pilih Xcode 26
+        run: |
+          set -euo pipefail
+          echo "Xcode yang tersedia:"
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          # Godot 4.7.2 perlukan Xcode/iOS SDK lebih baru; pilih Xcode 26 jika ada.
+          XCODE_APP=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          echo "xcode-select -p: $(xcode-select -p)"
+          xcodebuild -version
 
       - name: Bina dengan xcodebuild (unsigned, iphoneos)
         run: |
