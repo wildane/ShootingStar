@@ -25,7 +25,7 @@ jobs:
   build-unsigned-ipa:
     name: Build unsigned IPA
     # Runner macOS gratis untuk repo awam (2000 minit sebulan). Runner ini perlu macOS.
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
 
     steps:
