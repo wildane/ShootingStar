@@ -301,6 +301,28 @@ func _physics_process(delta: float) -> void:
 	else:
 		print("AMARAN: Tiada state yang sedang aktif dalam State Machine!")
 
+## Pindahkan arah hadap visual antara state tanpa pusingan sementara.
+## SpriteBase menghadap bawah pada 0°, SpriteAngkasa menghadap atas pada 0°,
+## jadi untuk arah hadap dunia yang sama, sprite baru perlu +180°.
+func _selaraskan_putaran_state(state_lama: Node, state_baru: Node) -> void:
+	if state_lama == null or state_baru == null or state_lama == state_baru:
+		return
+	var nama_lama := str(state_lama.name).to_lower()
+	var nama_baru := str(state_baru.name).to_lower()
+	var lama_angkasa := nama_lama.contains("angkasa")
+	var baru_angkasa := nama_baru.contains("angkasa")
+	if lama_angkasa == baru_angkasa:
+		return
+	var astro := get_parent()
+	if astro == null:
+		return
+	var sumber := astro.get_node_or_null("SpriteAngkasa" if lama_angkasa else "SpriteBase") as Node2D
+	var sasaran := astro.get_node_or_null("SpriteAngkasa" if baru_angkasa else "SpriteBase") as Node2D
+	if sumber == null or sasaran == null:
+		return
+	sasaran.rotation = sumber.rotation + PI
+
+
 func tukar_state(state_baru: Node) -> void:
 	if state_baru == null:
 		return
@@ -310,6 +332,7 @@ func tukar_state(state_baru: Node) -> void:
 		# yang sedang terbang ke satu titik terus bergerak selepas bertukar.
 		sasaran_lama_ada = "ada_target" in state_sekarang and bool(state_sekarang.ada_target)
 		sasaran_lama_pos = state_sekarang.pos_target if sasaran_lama_ada else Vector2.ZERO
+		_selaraskan_putaran_state(state_sekarang, state_baru)
 		state_sekarang.keluar_state()
 	
 	state_sekarang = state_baru

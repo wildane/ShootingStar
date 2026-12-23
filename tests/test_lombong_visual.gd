@@ -107,8 +107,9 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(_lombong.visible and not _angkasa_asal.visible,
 		"L5: mining (sentuh_meteorit) papar animasi dan sorok sprite asal")
-	_semak(_lombong.texture == SHEET and is_zero_approx(_lombong.rotation),
-		"L6: sprite asal rotation 0 → SpriteLombong rotation 0")
+	_semak(_lombong.texture == SHEET
+			and absf(angle_difference(_lombong.rotation, _angkasa_asal.rotation)) < 0.001,
+		"L6: SpriteLombong ikut rotation SpriteAngkasa (%.2f)" % _angkasa_asal.rotation)
 	var frame_awal: int = _lombong.frame
 	await _tunggu(260)
 	_semak(_lombong.frame != frame_awal or _lombong.frame >= 0,
