@@ -64,9 +64,9 @@ func _jalan() -> void:
 	if _lombong == null or _angkasa_asal == null:
 		_selesai()
 		return
-	_semak(_lombong.hframes == 6 and int(_lombong.scale.x * 160.0) <= 26
-		and int(_lombong.scale.y * 160.0) <= 26,
-		"L2: 6 frame dan skala kecil sepadan (%.2f px/frame)" % (_lombong.scale.x * 160.0))
+	_semak(_lombong.hframes == 6 and _lombong.texture.get_size() == Vector2(960, 192)
+		and int(_lombong.scale.x * 160.0) <= 26 and int(_lombong.scale.y * 160.0) <= 26,
+		"L2: 6 frame 160x192 dan skala kecil sepadan (%.2f px/frame)" % (_lombong.scale.x * 160.0))
 	# Helai baru mesti guna badan astronaut float (visor gelap), bukan
 	# astronaut putih lama: visor di separuh atas badan untuk arah atas.
 	var img: Image = SHEET.get_image()
@@ -74,7 +74,7 @@ func _jalan() -> void:
 	var j_gelap: float = 0.0
 	var n_merah: int = 0
 	var j_merah: float = 0.0
-	for y in range(0, 160, 2):
+	for y in range(0, 192, 2):
 		for x in range(0, 160, 2):
 			var c := img.get_pixel(x, y)
 			if c.a < 0.8:
@@ -88,6 +88,10 @@ func _jalan() -> void:
 	_semak(n_gelap > 20 and n_merah > 2 and (j_gelap / float(n_gelap)) < (j_merah / float(n_merah)),
 		"L2b: helai lombong guna badan float baru, visor atas (%.0f < %.0f)" % [
 			j_gelap / float(max(n_gelap, 1)), j_merah / float(max(n_merah, 1))])
+	# Badan kekal pada jarak sama dari pusat sel (sel 160x192, pusat y 96)
+	# seperti sel lama 160x160 (pusat y 80): beza pusat - pusat merah = 13.6.
+	_semak(absf((j_merah / float(max(n_merah, 1))) - 96.0 - 13.6) < 1.0,
+		"L2d: badan kekal berpusat sama dalam sel 160x192")
 	_semak(_lombong.texture == SHEET and _lombong.rotation == 0.0,
 		"L2c: satu helai sahaja, rotation 0 pada mulanya")
 	_semak(not _lombong.visible, "L3: animasi lombong tersorok pada mulanya")
