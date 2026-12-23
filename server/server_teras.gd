@@ -422,6 +422,9 @@ func _pecah_teks_keping(teks: String, had_bait: int) -> Array:
 func _mula_hantar_grid_awal(id: int) -> void:
 	if not _klien.has(id):
 		return
+	if bool(_klien[id].get("putus", false)) or not bool(_klien[id].get("siap", false)):
+		return
+	_grid_hantar.erase(id)
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var grid = _dunia.get_node_or_null("BuildGrid")

@@ -185,6 +185,7 @@ func _putus_dengan_grace(id: int, sebab: String, tutup_soket: bool = true) -> vo
 	_snap_pending.erase(id)
 	_snap_masa_akhir.erase(id)
 	_radar_hantar.erase(id)
+	_grid_hantar.erase(id)
 
 ## Tutup soket satu klien (WS atau ENet) dengan kod/sebab yang sesuai.
 func _tutup_soket_klien(id: int, kod: int, sebab: String) -> void:
@@ -325,8 +326,7 @@ func _process(delta: float) -> void:
 				_klien[id]["vital_tenaga"] = float(vv["tenaga"])
 				_klien[id]["vital_hp"] = int(vv["hp"])
 				_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
-				# Grid dihantar berasingan: satu mesej jika kecil, berkeping jika besar.
-				_mula_hantar_grid_awal(id)
+				# Grid dihantar selepas klien sedia (mesej minta_grid_awal dari dunia).
 				# Radar dihantar berasingan dan berkeping selepas init.
 				_mula_hantar_radar(id, email)
 				_hantar_snapshot_kepada(id, _data_dunia(), true)
@@ -580,6 +580,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_snap_masa_akhir.erase(id)
 						_snap_pending.erase(id_grace)
 						_snap_masa_akhir.erase(id_grace)
+						_grid_hantar.erase(id_grace)
 						id = id_grace
 						print("[Server] Sambung semula dalam grace id=%d" % id)
 					_klien[id]["email"] = email
@@ -872,6 +873,9 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inverter_repair(id, data)
 		"minta_snapshot_binaan":
 			_hantar_snapshot_binaan(id)
+		"minta_grid_awal":
+			if _klien.has(id) and bool(_klien[id].get("siap", false)) and not bool(_klien[id].get("putus", false)):
+				_mula_hantar_grid_awal(id)
 		"radar_simpan":
 			if _klien.has(id):
 				var email_radar := _email_klien(id)
@@ -913,6 +917,7 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 	_snap_pending.erase(id)
 	_snap_masa_akhir.erase(id)
 	_radar_hantar.erase(id)
+	_grid_hantar.erase(id)
 	_hantar_world()
 	if _kotor:
 		_simpan_lokasi()

@@ -200,6 +200,8 @@ var nama_server := ""
 ## MultiplayerWorld semak penanda ini supaya tidak bergantung pada signal
 ## init_received yang mungkin sudah terlepas sebelum ia bersedia.
 var init_diterima := false
+## true setelah mesej "pos_tersimpan" berasingan diterima untuk sesi ini.
+var pos_tersimpan_diterima := false
 ## true bila init membawa medan "inventori" (walaupun kosong).
 var inventori_dari_init := false
 ## true setelah mesej "inventori" berasingan diterima untuk sesi ini.
@@ -301,6 +303,7 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 
 func _reset_penanda_sesi() -> void:
 	init_diterima = false
+	pos_tersimpan_diterima = false
 	inventori_dari_init = false
 	inventori_diterima = false
 	ping_ms = -1
@@ -338,6 +341,7 @@ func _kosongkan_state_sesi() -> void:
 	seed_dunia = 0
 	nama_server = ""
 	pos_tersimpan = {}
+	pos_tersimpan_diterima = false
 	inventori_tersimpan = []
 	smelter_tersimpan = {}
 	vital_tersimpan = {}
@@ -855,8 +859,11 @@ func _process(_delta):
 				if data.has("masa_grace"):
 					masa_grace_putus = clampf(float(data["masa_grace"]), 0.1, 120.0)
 				pos_tersimpan = {}
+				pos_tersimpan_diterima = false
 				if data.has("pos_tersimpan") and typeof(data["pos_tersimpan"]) == TYPE_DICTIONARY:
 					pos_tersimpan = data["pos_tersimpan"]
+					# Keserasian server lama yang masih bawa pos dalam init.
+					pos_tersimpan_diterima = true
 				vital_tersimpan = {}
 				if data.has("vital") and typeof(data["vital"]) == TYPE_DICTIONARY:
 					vital_tersimpan = data["vital"]
@@ -907,6 +914,7 @@ func _process(_delta):
 			elif str(data.get("type", "")) == "pos_tersimpan":
 				if typeof(data.get("pos_tersimpan", null)) == TYPE_DICTIONARY:
 					pos_tersimpan = data["pos_tersimpan"]
+					pos_tersimpan_diterima = true
 			elif str(data.get("type", "")) == "inventori":
 				if data.has("items") and typeof(data["items"]) == TYPE_ARRAY:
 					inventori_tersimpan = data["items"]

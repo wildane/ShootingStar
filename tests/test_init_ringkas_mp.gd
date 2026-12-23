@@ -156,6 +156,7 @@ func _uji_akaun(email: String, grid_besar: bool, jangka_tile: int) -> void:
 	var radar_maks := 0
 	var radar_salah := false
 	var semua_data_ada := false
+	var minta_grid_dihantar := false
 	var akhir := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < akhir and not semua_data_ada:
 		ws.poll()
@@ -171,6 +172,9 @@ func _uji_akaun(email: String, grid_besar: bool, jangka_tile: int) -> void:
 					init_ms = Time.get_ticks_msec() - mula_ms
 					init_bait = bait
 					init_medan = d.keys()
+					if not minta_grid_dihantar:
+						minta_grid_dihantar = true
+						ws.send_text(JSON.stringify({"type": "minta_grid_awal"}))
 				"pos_tersimpan":
 					if init_ada:
 						dapat_pos = true
@@ -350,6 +354,7 @@ func _uji_network_manager(grid_besar: bool, jangka_tile: int) -> void:
 		await get_tree().process_frame
 	_semak(int(kira["init"]) > 0, "NetworkManager terima init")
 	NetworkManager.aktif = true
+	NetworkManager.send({"type": "minta_grid_awal"})
 	akhir = Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < akhir:
 		if not NetworkManager.pos_tersimpan.is_empty() and int(kira["inv"]) > 0 \
@@ -398,6 +403,7 @@ func _uji_network_manager(grid_besar: bool, jangka_tile: int) -> void:
 		await get_tree().process_frame
 	_semak(int(enet_kira["init"]) > 0, "ENet terima init")
 	NetworkManager.aktif = true
+	NetworkManager.send({"type": "minta_grid_awal"})
 	akhir = Time.get_ticks_msec() + 15000
 	while Time.get_ticks_msec() < akhir:
 		if not NetworkManager.pos_tersimpan.is_empty() and int(enet_kira["inv"]) > 0 \

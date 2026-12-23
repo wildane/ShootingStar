@@ -104,6 +104,8 @@ var _bekas_meteorit: Node2D = null
 var _masa_hantar := 0.0
 ## Lokasi tersimpan (daripada init) belum dipakai pada pemain tempatan.
 var _pos_tersimpan_dipaka := false
+## Permintaan grid awal sudah dihantar untuk dunia ini.
+var _grid_awal_diminta := false
 ## Inventori tersimpan (daripada init server) sudah diisi ke beg pemain.
 var _inventori_tersimpan_dipaka := false
 ## Server sudah hantar "init" (termasuk inventori, walaupun kosong) untuk sesi ini.
@@ -188,6 +190,7 @@ func _ready() -> void:
 	# init mungkin sudah tiba sebelum _ready (signal init_received terlepas):
 	# semak penanda NetworkManager terus dan pulihkan beg/lokasi sekarang.
 	_semak_init_dari_penanda()
+	_minta_grid_awal()
 	_pakai_inventori_tersimpan()
 	_pakai_vital()
 	_pakai_grid(_dalam_snap_entiti())
@@ -567,28 +570,54 @@ func _kemas_kini_mask_pemain_tempatan() -> void:
 func _pakai_pos_tersimpan() -> void:
 	if _pos_tersimpan_dipaka:
 		return
+	if not bool(NetworkManager.get("pos_tersimpan_diterima")):
+		# Tunggu mesej pos_tersimpan berasingan; jangan hantar pos spawn
+		# ke server sebelum posisi tersimpan sampai (elak lokasi server ditimpa).
+		return
 	var data: Dictionary = NetworkManager.pos_tersimpan
 	if data.is_empty():
-		# init belum tiba atau email ini tiada rekod; tunggu.
+		# Server tiada rekod lokasi untuk email ini: kekal di spawn.
+		_pos_tersimpan_dipaka = true
 		return
 	var pemain := _pemain_tempatan()
 	if pemain == null:
 		return
-	_pos_tersimpan_dipaka = true
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var nama_state := "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
 	var sm = pemain.get_node_or_null("StateMachine")
+	var state_baru = null
 	if sm != null:
 		var nama_nod := "AngkasaState" if nama_state == "angkasa" else "BaseState"
-		var state_baru = sm.get_node_or_null(nama_nod)
+		state_baru = sm.get_node_or_null(nama_nod)
 		if state_baru != null:
-			sm.call("tukar_state", state_baru)
+			if sm.get("state_sekarang") != state_baru:
+				sm.call("tukar_state", state_baru)
+			# Tunggu sehingga state base/angkasa benar-benar aktif sebelum
+			# meletakkan pemain (state boleh reset posisi semasa masuk_state).
+			if sm.get("state_sekarang") != state_baru:
+				return
+	# State sudah aktif: baru tandakan dipakai dan letak posisi tersimpan.
+	_pos_tersimpan_dipaka = true
 	pemain.global_position = pos
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
 	_samakan_sprite_state(pemain, nama_state)
 	_cetus_platform_spawn()
 	print("[Multiplayer] Lokasi tersimpan dipakai: %s %.1f,%.1f" % [nama_state, pos.x, pos.y])
+
+## Minta grid binaan awal hanya selepas dunia dan BuildGrid sedia. Selepas
+## ini server hanya menghantar grid apabila ada perubahan.
+func _minta_grid_awal() -> void:
+	if _grid_awal_diminta:
+		return
+	if not NetworkManager.aktif or not NetworkManager.is_ready:
+		return
+	if not _init_diterima and not bool(NetworkManager.get("init_diterima")):
+		return
+	if get_parent() == null or get_parent().get_node_or_null("BuildGrid") == null:
+		return
+	_grid_awal_diminta = true
+	NetworkManager.send({"type": "minta_grid_awal"})
 
 ## Animasi platform spawn/respawn (logik sama untuk SP dan MP).
 func _cetus_platform_spawn() -> void:
@@ -614,6 +643,10 @@ func _tukar_pemain_ke_base(pemain: Node2D) -> void:
 func _hantar_posisi_sendiri(delta: float) -> void:
 	_masa_hantar += delta
 	if _masa_hantar < JARAK_HANTAR:
+		return
+	if _init_diterima and not _pos_tersimpan_dipaka:
+		# Jangan hantar pos spawn ke server sebelum posisi tersimpan dipakai;
+		# server menyimpan lokasi terakhir daripada mesej pos.
 		return
 	_masa_hantar = 0.0
 	var pemain := _pemain_tempatan()
@@ -4726,6 +4759,8 @@ func _on_init_diterima(data) -> void:
 	_mula_snap_entiti()
 	_bersihkan_state_server_klien()
 	_pos_tersimpan_dipaka = false
+	_grid_awal_diminta = false
+	_minta_grid_awal()
 	_pakai_grid(true)
 	if not NetworkManager.inventori_dari_init and typeof(data) == TYPE_DICTIONARY and data.has("inventori"):
 		NetworkManager.inventori_dari_init = true
