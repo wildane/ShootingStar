@@ -97,6 +97,10 @@ jobs:
           s = p.read_text()
           if 'application/app_store_team_id=""' in s:
               s = s.replace('application/app_store_team_id=""', 'application/app_store_team_id="ABCDE12345"')
+          # Godot: 0 = iPhone, 1 = iPad, 2 = iPhone & iPad. Paksa ada iPhone
+          # supaya actool hasilkan ikon dan Info.plist untuk iPhone juga.
+          import re
+          s = re.sub(r'application/targeted_device_family=\d+', 'application/targeted_device_family=2', s)
           for key, val in [
               ("privacy/file_timestamp_access_reasons", "3"),
               ("privacy/system_boot_time_access_reasons", "1"),
@@ -180,6 +184,69 @@ jobs:
             echo "xcodebuild gagal dengan kod $status"
             exit "$status"
           fi
+
+      - name: Semak dan betulkan Info.plist bundle
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/build"
+          APP=$(find DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "Aplet tidak ditemui untuk semakan Info.plist"
+            exit 1
+          fi
+          PLIST="$APP/Info.plist"
+          PB=/usr/libexec/PlistBuddy
+          BUNDLE_ID=$($PB -c "Print :CFBundleIdentifier" "$PLIST")
+          EXEC=$($PB -c "Print :CFBundleExecutable" "$PLIST")
+          echo "Bundle ID: $BUNDLE_ID  Executable: $EXEC"
+          if [ "$BUNDLE_ID" != "com.wildane.shootingstar" ]; then
+            echo "Bundle ID tidak sepadan dengan provisioning profile (com.wildane.shootingstar)"
+            exit 1
+          fi
+          if [ ! -x "$APP/$EXEC" ]; then
+            echo "Executable tiada atau tidak boleh laku: $APP/$EXEC"
+            exit 1
+          fi
+          file "$APP/$EXEC" | grep -q "arm64" || { echo "Executable bukan arm64"; exit 1; }
+          # UIDeviceFamily mesti ada 1 (iPhone); 2 sahaja bermakna iPad-only dan
+          # iPhone tidak dapat memaparkan ikon/aplikasi dengan betul.
+          FAMILY=$($PB -c "Print :UIDeviceFamily" "$PLIST")
+          echo "UIDeviceFamily: $FAMILY"
+          echo "$FAMILY" | grep -qE '(^|[^0-9])1([^0-9]|$)' || {
+            echo "UIDeviceFamily tiada iPhone (1). Semak application/targeted_device_family dalam export_presets.cfg"
+            exit 1
+          }
+          # iOS 11+ (termasuk iOS 18) guna CFBundleIconName untuk cari ikon
+          # dalam Assets.car. Tanpa ini ikon hilang selepas install.
+          for KEY in "CFBundleIcons" "CFBundleIcons~ipad"; do
+            if ! $PB -c "Print :$KEY" "$PLIST" >/dev/null 2>&1; then
+              $PB -c "Add :$KEY dict" "$PLIST"
+            fi
+            if ! $PB -c "Print :$KEY:CFBundlePrimaryIcon" "$PLIST" >/dev/null 2>&1; then
+              $PB -c "Add :$KEY:CFBundlePrimaryIcon dict" "$PLIST"
+            fi
+            if ! $PB -c "Print :$KEY:CFBundlePrimaryIcon:CFBundleIconName" "$PLIST" >/dev/null 2>&1; then
+              $PB -c "Add :$KEY:CFBundlePrimaryIcon:CFBundleIconName string AppIcon" "$PLIST"
+            fi
+            if ! $PB -c "Print :$KEY:CFBundlePrimaryIcon:CFBundleIconFiles" "$PLIST" >/dev/null 2>&1; then
+              $PB -c "Add :$KEY:CFBundlePrimaryIcon:CFBundleIconFiles array" "$PLIST"
+              $PB -c "Add :$KEY:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$PLIST"
+            fi
+          done
+          echo "--- Info.plist selepas pembaikan ---"
+          for K in CFBundleIdentifier CFBundleExecutable CFBundleDisplayName CFBundleName MinimumOSVersion UIDeviceFamily DTPlatformName DTSDKName DTXcode; do
+            echo "$K = $($PB -c "Print :$K" "$PLIST")"
+          done
+          $PB -c "Print :CFBundleIcons" "$PLIST"
+          # Ikon mesti wujud dalam bundle dan dalam asset catalog.
+          test -s "$APP/Assets.car" || { echo "Assets.car tiada"; exit 1; }
+          test -f "$APP/AppIcon60x60@2x.png" || { echo "AppIcon60x60@2x.png tiada"; exit 1; }
+          sips -g pixelWidth -g pixelHeight "$APP/AppIcon60x60@2x.png"
+          ls -la "$APP" | grep -E "AppIcon|Assets.car"
+          xcrun assetutil --info "$APP/Assets.car" | grep -q "AppIcon" || {
+            echo "AppIcon tiada dalam Assets.car"
+            exit 1
+          }
 
       - name: Bungkus IPA unsigned
         run: |
