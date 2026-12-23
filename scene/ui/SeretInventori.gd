@@ -45,6 +45,9 @@ func _bina_lapisan(induk: Node) -> void:
 	lapisan = Control.new()
 	lapisan.name = "LapisanSeret"
 	lapisan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Sentiasa di atas panel inventori (Player Inventory guna z_index = 10)
+	# supaya ikon terapung dan sorotan sasaran tidak tertutup panel.
+	lapisan.z_index = 4096
 	lapisan.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	induk.add_child(lapisan)
 

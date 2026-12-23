@@ -1658,11 +1658,18 @@ func _kemas_kini_butang_drop() -> void:
 	var data_semasa = _cari_data_keterangan(_dari_kapal_keterangan) if not _id_keterangan.is_empty() else null
 	var ada_item: bool = data_semasa != null
 	# Use hanya untuk makanan/minuman dari grid Player (bawah), bukan grid
-	# Ship/BAG (atas). Butang kekal kelihatan; hanya disable bila tidak boleh.
+	# Ship/BAG (atas). Space Suit yang dipilih pula tukar teks kepada
+	# Equip/Unequip. Butang kekal kelihatan; hanya disable bila tidak boleh.
+	var suit_terpilih: bool = mod_sumber == "pemain" and not _dari_kapal_keterangan \
+		and _id_keterangan == EquipSuitRef.ID_SUIT
 	var boleh_use: bool = ada_item and not _dari_kapal_keterangan \
-		and StatusPemainRef.boleh_dimakan(_id_keterangan)
+		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or suit_terpilih)
 	if is_instance_valid(butang_use):
 		butang_use.visible = true
+		if suit_terpilih:
+			butang_use.text = "Unequip" if _suit_sedang_dipakai() else "Equip"
+		else:
+			butang_use.text = "Use"
 		butang_use.disabled = not boleh_use
 	if is_instance_valid(butang_drop):
 		butang_drop.visible = true
@@ -1991,6 +1998,14 @@ func _on_use_pressed() -> void:
 		return
 	# Hanya item daripada inventori Player (grid bawah) boleh di-Use.
 	if _dari_kapal_keterangan:
+		return
+	if mod_sumber == "pemain" and _id_keterangan == EquipSuitRef.ID_SUIT:
+		if _suit_sedang_dipakai():
+			_tanggal_suit()
+		else:
+			var data_suit = _cari_data_keterangan(false)
+			if data_suit != null:
+				_pasang_suit(data_suit)
 		return
 	if not StatusPemainRef.boleh_dimakan(_id_keterangan):
 		return
