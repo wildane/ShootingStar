@@ -25,6 +25,12 @@ extends Sprite2D
 ]
 ## "harvest" untuk mayat, "lombong" untuk meteorit/batu lombong.
 @export var mod_aksi: String = "harvest"
+## Offset putaran (darjah) ikut arah hadap sprite astronout state tersebut.
+## Lembaran pickaxe base menghadap bawah pada 0 darjah (sama SpriteBase),
+## manakala lembaran pickaxe Angkasa juga menghadap bawah pada 0 darjah
+## (SpriteAngkasa menghadap atas), jadi Angkasa perlu +180 darjah.
+@export var offset_arah_base_deg: float = 0.0
+@export var offset_arah_angkasa_deg: float = 180.0
 
 var _aktif: bool = false
 var _angkasa_aktif: bool = false
@@ -137,12 +143,18 @@ func _sumber_sprite(astro: Node, angkasa: bool) -> Node2D:
 	return astro.get_node_or_null(nama) as Node2D
 
 
+func _offset_arah(angkasa: bool) -> float:
+	return deg_to_rad(offset_arah_angkasa_deg if angkasa else offset_arah_base_deg)
+
+
 func _kemas_kini_arah(astro: Node, angkasa: bool) -> void:
 	var sumber := _sumber_sprite(astro, angkasa)
+	var asas := 0.0
 	if sumber != null:
-		rotation = sumber.rotation
+		asas = sumber.rotation
 	elif astro is Node2D:
-		rotation = (astro as Node2D).rotation
+		asas = (astro as Node2D).rotation
+	rotation = asas + _offset_arah(angkasa)
 
 
 func _sorok_sumber(astro: Node, angkasa: bool, sorok: bool) -> void:

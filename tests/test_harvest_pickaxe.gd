@@ -1,9 +1,10 @@
 extends Node2D
 
 ## Ujian pickaxe harvest mayat (SP: default, MP: -- --mod=mp):
-## H1-H8: komponen AlatVisual papar lembaran pickaxe base/space yang betul,
-##        ikut rotation sprite aktif, timing frame tepat, modul sama boleh
-##        tukar mod_aksi lombong/harvest.
+## H1-H11: komponen AlatVisual papar lembaran pickaxe base/space yang betul,
+##        ikut rotation sprite aktif (base 0 darjah, Angkasa +180 darjah),
+##        timing frame tepat, modul sama boleh tukar mod_aksi lombong/harvest,
+##        dan pemain jauh MP ikut arah hadap yang sama.
 ## M1-M6: harvest mayat SP guna arah hadap +/- 60 darjah + margin detection
 ##        yang sama dengan mining (boleh mula depan, tidak bila belakang/sisi
 ##        atau luar margin).
@@ -119,8 +120,9 @@ func _jalan() -> void:
 	spr_angkasa.rotation = PI * 0.5
 	alat.call("_process", 0.01)
 	_semak(alat.visible and alat.texture == SHEET_SPACE and not spr_angkasa.visible
-			and absf(alat.rotation - PI * 0.5) < 0.001 and alat.frame == 0,
-		"H7: AngkasaState papar lembaran space, ikut rotation SpriteAngkasa, sorok SpriteAngkasa")
+			and absf(angle_difference(alat.rotation, PI * 0.5 + PI)) < 0.001
+			and alat.frame == 0,
+		"H7: AngkasaState papar lembaran space, rotation ikut SpriteAngkasa + 180 darjah, sorok SpriteAngkasa")
 	astro.remove_meta("mayat_harvest_aktif")
 	alat.call("_process", 0.01)
 	_semak(not alat.visible and spr_angkasa.visible,
@@ -141,6 +143,30 @@ func _jalan() -> void:
 	alat.set("mod_aksi", "harvest")
 	mayat_tanda.queue_free()
 	batu_tanda.queue_free()
+
+	# Pemain jauh MP: lembaran dan offset arah hadap sama seperti pemain tempatan.
+	# Angkasa: SpriteAngkasa menghadap bawah (rotation PI), pickaxe space
+	# menghadap bawah pada rotation 0, jadi hasil akhir mesti 0 (bukan PI).
+	astro.set_meta("local", false)
+	spr_angkasa.rotation = PI
+	astro.set_meta("harvest_jauh_aktif", true)
+	alat.call("_process", 0.01)
+	_semak(alat.visible and alat.texture == SHEET_SPACE
+			and absf(angle_difference(alat.rotation, 0.0)) < 0.001,
+		"H10: pemain jauh MP Angkasa ikut arah hadap (depan bawah, bukan terbalik)")
+	astro.set_meta("harvest_jauh_aktif", false)
+	alat.call("_process", 0.01)
+	sm.call("tukar_state", sm.get_node("BaseState"))
+	await _tunggu_proses(2)
+	spr_base.rotation = PI * 0.5
+	astro.set_meta("harvest_jauh_aktif", true)
+	alat.call("_process", 0.01)
+	_semak(alat.visible and alat.texture == SHEET_BASE
+			and absf(angle_difference(alat.rotation, PI * 0.5)) < 0.001,
+		"H11: pemain jauh MP Base ikut rotation SpriteBase")
+	astro.set_meta("harvest_jauh_aktif", false)
+	alat.call("_process", 0.01)
+	astro.set_meta("local", true)
 
 	# --- M: harvest mayat SP (hanya mod SP) ---
 	if not mp_mode:
@@ -237,16 +263,25 @@ func _jalan() -> void:
 		mw.call("_kemas_kini_harvest_mayat")
 		_semak(astro.has_meta("mayat_harvest_aktif"),
 			"P4b: MP depan semula dalam margin harvest semula")
-		# Pemain jauh: kesan server pasang meta harvest_jauh_aktif.
-		var jauh := Node2D.new()
-		add_child(jauh)
+		# Pemain jauh: kesan server pasang meta harvest_jauh_aktif dan pickaxe
+		# pemain jauh ikut arah hadap sprite base yang betul.
+		var jauh: Node2D = ASTRO_SCENE.instantiate()
 		jauh.set_meta("local", false)
+		add_child(jauh)
+		await _tunggu_proses(2)
+		var jauh_alat := jauh.get_node_or_null("SpriteAlat") as Sprite2D
+		var jauh_base := jauh.get_node_or_null("SpriteBase") as Sprite2D
+		jauh_alat.set_process(false)
+		jauh_base.rotation = -PI * 0.5
 		mw.set("_pemain_jauh", {"2": jauh})
 		mw.call("_main_kesan_mayat_harvest", {
 			"id": 9, "baki": 1, "oleh": 2, "sela_harvest": 1.0, "x": 0.0, "y": 500.0,
 		})
-		_semak(bool(jauh.get_meta("harvest_jauh_aktif", false)),
-			"P5: MP pemain jauh dapat meta harvest_jauh_aktif untuk animasi sama")
+		jauh_alat.call("_process", 0.01)
+		_semak(bool(jauh.get_meta("harvest_jauh_aktif", false))
+				and jauh_alat.visible and jauh_alat.texture == SHEET_BASE
+				and absf(angle_difference(jauh_alat.rotation, -PI * 0.5)) < 0.001,
+			"P5: MP pemain jauh dapat animasi pickaxe dan rotation ikut arah hadap")
 		jauh.queue_free()
 		mayat_mp.queue_free()
 		mw.queue_free()
