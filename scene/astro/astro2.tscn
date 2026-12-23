@@ -1,7 +1,6 @@
 [gd_scene format=3 uid="uid://bvv2005q8swsg"]
 
 [ext_resource type="Script" uid="uid://ctkt01shql6br" path="res://scene/astro/astro2.gd" id="1_qs8qy"]
-[ext_resource type="Texture2D" uid="uid://dgepauqufl782" path="res://scene/astro/Image_701.png" id="2_nfbhb"]
 [ext_resource type="Script" uid="uid://cec62ko73n7hx" path="res://scene/astro/AstroStateMachine.gd" id="2_t0ulg"]
 [ext_resource type="Texture2D" uid="uid://b6yp5vvq60gqh" path="res://scene/astro/Image_829.png" id="3_4xig8"]
 [ext_resource type="Script" uid="uid://ddev3t8rab6by" path="res://scene/astro/HealthComponent.gd" id="3_bib32"]
@@ -13,6 +12,8 @@
 [ext_resource type="Script" path="res://scene/astro/LombongVisual.gd" id="11_lombong"]
 [ext_resource type="Script" path="res://scene/astro/WalkVisual.gd" id="12_jalan"]
 [ext_resource type="Texture2D" path="res://assets/astronout/walk/astro_walk_base.png" id="13_jalan"]
+[ext_resource type="Script" path="res://scene/astro/FloatVisual.gd" id="14_float"]
+[ext_resource type="Texture2D" path="res://assets/astronout/walk/astro_float_move.png" id="15_float_move"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_nfbhb"]
 radius = 6.0
@@ -42,10 +43,14 @@ script = ExtResource("3_r7t55")
 max_speed = 50.0
 
 [node name="SpriteAngkasa" type="Sprite2D" parent="." unique_id=760893481]
-scale = Vector2(0.03, 0.03)
-texture = ExtResource("2_nfbhb")
+scale = Vector2(0.037, 0.037)
+texture = ExtResource("15_float_move")
+offset = Vector2(-0.8, 1.1)
+hframes = 4
+script = ExtResource("14_float")
 
 [node name="JetThruster" type="CPUParticles2D" parent="SpriteAngkasa" unique_id=860243657]
+visible = false
 position = Vector2(0, 66.666664)
 scale = Vector2(33.333332, 33.333332)
 emitting = false
