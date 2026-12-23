@@ -930,6 +930,10 @@ func _on_world_update(players: Dictionary) -> void:
 		var lombong_berubah: bool = not _lombong_jauh.has(id) or not _lombong_sama(_lombong_jauh.get(id, {}), l_baru)
 		if lombong_berubah:
 			_lombong_jauh[id] = l_baru
+		# Animasi lombong pemain jauh (berjalan kaki) ikut keadaan server.
+		var nod_jauh := _pemain_jauh.get(id) as Node
+		if nod_jauh != null and is_instance_valid(nod_jauh):
+			nod_jauh.set_meta("lombong_jauh_aktif", _lombong_berjalan_kaki(l_baru))
 		var dalam_baru := bool(data.get("dalam_kapal", false))
 		var dalam_berubah: bool = not _dalam_kapal_jauh.has(id) or bool(_dalam_kapal_jauh.get(id, false)) != dalam_baru
 		if dalam_berubah:
@@ -1133,7 +1137,9 @@ func _samakan_sprite_state(nod: Node2D, nama_state: String) -> void:
 	var angkasa := nod.get_node_or_null("SpriteAngkasa") as Node2D
 	var base := nod.get_node_or_null("SpriteBase") as Node2D
 	if nama_state == "angkasa":
-		if angkasa != null and not angkasa.visible:
+		# Semasa animasi lombong aktif, sprite angkasa asal kekal tersorok.
+		var sedang_lombong := bool(nod.get_meta("lombong_jauh_aktif", false))
+		if angkasa != null and not angkasa.visible and not sedang_lombong:
 			angkasa.visible = true
 		if base != null and base.visible:
 			base.visible = false
@@ -1789,12 +1795,21 @@ func _segerakkan_mayat(senarai: Array) -> void:
 
 ## Cermin kapal lombong pemain jauh: kapal muncul bila alat lombong hidup
 ## (pemain sedang memandu kapal), dan hilang bila pemain berhenti melombong.
+func _lombong_berjalan_kaki(l: Dictionary) -> bool:
+	if not bool(l.get("hidup", false)) or not bool(l.get("menyentuh", false)):
+		return false
+	if str(l.get("warna", "")) != "" or str(l.get("warna_alur", "")) != "":
+		return false
+	return int(l.get("meteorit", 0)) != 0
+
 func _kemas_kini_lombong_jauh(id: String, nod: Node2D) -> void:
+	var l: Dictionary = _lombong_jauh.get(id, {})
+	if nod != null and is_instance_valid(nod):
+		nod.set_meta("lombong_jauh_aktif", _lombong_berjalan_kaki(l))
 	# Part 5: kapal authoritatif datang daripada snapshot "kapal" server.
 	# Cermin lama hanya untuk keserasian bila tiada kapal server.
 	if not _kapal_server.is_empty():
 		return
-	var l: Dictionary = _lombong_jauh.get(id, {})
 	# Kapal lombong cermin hanya untuk pemain yang memandu kapal: keadaannya
 	# ada warna gerudi ("warna") dan medan meteorit tiada / 0. Pemain berjalan
 	# kaki yang melombong meteorit tidak memakai kapal.
