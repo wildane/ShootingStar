@@ -42,6 +42,7 @@ const WARNA_PERISAI := Color(0.6, 1.0, 1.0, 1.0)
 
 # Gelembung bulat bercahaya di sekeliling pemain (bukan ikon petak).
 const SKRIP_KESAN_PERISAI: GDScript = preload("res://scene/astro/ShieldVisual.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 var _kesan_perisai: Node2D = null
 ## Multiplayer: HP dimiliki server. Klien hanya papar nilai rasmi dan hantar
 ## permintaan (makan HP Pill / Protein Drink, respawn) ke server.
@@ -365,6 +366,7 @@ func play_player_death_sequence() -> void:
 			if _Beg != null:
 				var barang_jatuh: Array = (inv.senarai_barang as Array).duplicate(true)
 				inv.senarai_barang.clear()
+				EquipSuitRef.set_aktif(player, false)
 				if inv.has_method("kemas_kini_selepas_batch"):
 					inv.kemas_kini_selepas_batch()
 				var ibu: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()

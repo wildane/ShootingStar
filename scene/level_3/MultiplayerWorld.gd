@@ -35,6 +35,7 @@ const KAPAL_KECIL_SCENE := preload("res://scene/level_3/build_system/Spaceship/S
 const BEG_BARANG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
@@ -74,6 +75,7 @@ var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
 var _perisai_jauh: Dictionary = {} # id -> int (bilangan Magnetic Shield rasmi)
 var _status_jauh: Dictionary = {} # id -> {hunger, thirsty} rasmi server
 var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
+var _suit_jauh: Dictionary = {} # id -> bool (Space Suit dipakai pemain jauh)
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
@@ -673,6 +675,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"bergerak": bool(pemain.velocity.length() > 4.0) if pemain is CharacterBody2D else false,
 		"lombong": _keadaan_lombong_sendiri(pemain),
 		"dalam_kapal": _dalam_kapal(pemain),
+		"suit": EquipSuitRef.suit_aktif(pemain),
 	})
 
 ## Hantar permintaan harvest mayat bila pemain tempatan menyentuh mayat
@@ -939,6 +942,10 @@ func _on_world_update(players: Dictionary) -> void:
 		var cas_berubah: bool = not _cas_jauh.has(id) or bool(_cas_jauh.get(id, false)) != cas_baru
 		if cas_berubah:
 			_cas_jauh[id] = cas_baru
+		var suit_baru := bool(data.get("suit", false))
+		var suit_berubah: bool = not _suit_jauh.has(id) or bool(_suit_jauh.get(id, false)) != suit_baru
+		if suit_berubah:
+			_suit_jauh[id] = suit_baru
 		var nama_baru := str(data.get("nama", ""))
 		var nama_berubah: bool = not _nama_pemain.has(id) or str(_nama_pemain.get(id, "")) != nama_baru
 		if nama_berubah:
@@ -981,7 +988,7 @@ func _on_world_update(players: Dictionary) -> void:
 		var nod_jauh = _pemain_jauh[id]
 		_pakai_status_jauh(nod_jauh, id)
 		var dekat := _objek_dekat(pos)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -1000,7 +1007,7 @@ func _on_world_update(players: Dictionary) -> void:
 				(nod_jauh as CanvasItem).visible = not dalam_baru
 			if not dalam_baru:
 				_pastikan_alpha_penuh_jauh(nod_jauh)
-		if perisai_berubah or cas_berubah:
+		if perisai_berubah or cas_berubah or suit_berubah:
 			_kemas_kini_kesan_pemain_jauh(id, nod_jauh)
 		if nama_berubah:
 			_kemas_kini_label_jauh(id)
@@ -1074,6 +1081,7 @@ func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 			nod.add_child(cas)
 	if cas != null and "aktif" in cas:
 		cas.set("aktif", bool(_cas_jauh.get(id, false)))
+	EquipSuitRef.set_aktif(nod, bool(_suit_jauh.get(id, false)))
 
 ## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
 ## tidak saling menolak (pemain jauh memakai lapisan badan pemain 1, badan
@@ -4538,6 +4546,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	_nama_pemain.erase(id)
 	_perisai_jauh.erase(id)
 	_cas_jauh.erase(id)
+	_suit_jauh.erase(id)
 	_status_jauh.erase(id)
 	_kesan_kerosakan_tertunda.erase(id)
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_PEMAIN, str(id)))
@@ -5035,6 +5044,7 @@ func _bersihkan_entiti_server_klien() -> void:
 	_sasaran_meteorit_jauh.clear()
 	_nama_pemain.clear()
 	_status_jauh.clear()
+	_suit_jauh.clear()
 	for id in _meteorit.keys():
 		_buang_meteorit(str(id))
 	_meteorit.clear()

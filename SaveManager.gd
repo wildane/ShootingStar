@@ -6,6 +6,7 @@ const BAR_HP_STRUKTUR := preload("res://scene/level_3/build_system/BarHpStruktur
 const KESAN_RETAK_STRUKTUR := preload("res://scene/level_3/build_system/KesanRetak.gd")
 # Untuk kumpulan plan yang masih berdiri (plan perabot belum dibina).
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 
 # Simpanan berbilang slot: setiap slot satu fail JSON dalam user://saves/.
 # Nama dan masa setiap slot disimpan dalam katalog supaya boleh ditukar nama
@@ -187,6 +188,8 @@ func mula_permainan_baru() -> void:
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
+		# Permainan baharu: beri satu Space Suit untuk ujian sistem equip.
+		inv_manager.senarai_barang.append(EquipSuitRef.data_suit())
 		inv_manager.inventory_dikemaskini.emit()
 	# Permainan baharu bermula tanpa threat/serangan balas.
 	StorThreat.reset()
@@ -290,6 +293,7 @@ func _kumpul_data_state() -> Dictionary:
 		if status_pemain != null:
 			data_pemain["hunger"] = float(status_pemain.get("hunger"))
 			data_pemain["thirsty"] = float(status_pemain.get("thirsty"))
+		data_pemain["suit_dipasang"] = EquipSuitRef.suit_aktif(pemain)
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
 		# sama seperti sebelum keluar.
 		var state_machine = pemain.get_node_or_null("StateMachine")
@@ -641,6 +645,7 @@ func pakai_data_player(pemain: Node2D) -> void:
 					sm.set("state_awal", state_baru)
 				elif sm.get("state_sekarang") != state_baru and sm.has_method("tukar_state"):
 					sm.call("tukar_state", state_baru)
+	EquipSuitRef.set_aktif(pemain, bool(data_player.get("suit_dipasang", false)))
 
 
 # Nama state pemain yang disimpan ("" kalau tiada).

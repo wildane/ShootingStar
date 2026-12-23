@@ -29,6 +29,7 @@ const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/Upgr
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const SeretInventoriRef := preload("res://scene/ui/SeretInventori.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const NAMA_KAPAL_LALAI: String = "Ship"
 const NAMA_KAPAL_MAKS: int = 16
 const UPGRADE_LOMBONG_MAKLUMAT: Dictionary = {
@@ -80,6 +81,7 @@ class SlotGrid extends PanelContainer:
 	var data: Dictionary = {}
 	var dari_kapal: bool = false
 	var terpilih: bool = false
+	var adalah_equip: bool = false
 
 
 signal ditutup
@@ -117,6 +119,9 @@ var _nama_kapal_lokal: String = NAMA_KAPAL_LALAI
 
 var grid_kapal: GridContainer = null
 var grid_beg: GridContainer = null
+var slot_equip: SlotGrid = null
+var _ikon_base_pemain: TextureRect = null
+var _suit_tempatan: bool = false
 var scroll_kapal: ScrollContainer = null
 var scroll_beg: ScrollContainer = null
 var ikon_keterangan: TextureRect = null
@@ -1103,6 +1108,7 @@ func segarkan() -> void:
 			grid.remove_child(anak)
 			anak.queue_free()
 
+	_kemas_kini_slot_equip()
 	var senarai_kapal: Array = _senarai_kapal()
 	var senarai_beg: Array = _senarai_beg()
 	_halaman_kapal = clampi(_halaman_kapal, 0, _bilangan_halaman(senarai_kapal.size()) - 1)
@@ -1141,10 +1147,13 @@ func _senarai_beg() -> Array:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return hasil
+	var suit_dipakai: bool = _suit_sedang_dipakai()
 	for barang in inv.senarai_barang:
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
 		if int(barang.get("kuantiti", 0)) <= 0:
+			continue
+		if suit_dipakai and str(barang.get("id", "")) == EquipSuitRef.ID_SUIT:
 			continue
 		hasil.append(barang)
 	return hasil
@@ -1331,6 +1340,13 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 	if not is_instance_valid(slot):
 		return
 	if seret:
+		if slot.adalah_equip:
+			if _pos_dalam_kawasan(grid_beg, pos):
+				_tanggal_suit()
+			return
+		if _slot_equip_untuk_slot(slot) and slot_equip.get_global_rect().has_point(pos):
+			_pasang_suit(slot.data)
+			return
 		var sasaran = _grid_sasaran_untuk(slot, pos)
 		if sasaran == grid_kapal:
 			_simpan(slot.data)
@@ -1342,10 +1358,19 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 	if _slot_tap_terakhir == slot and masa - _masa_tap_terakhir <= SELA_DOUBLE_TAP:
 		_slot_tap_terakhir = null
 		_masa_tap_terakhir = 0.0
-		_pindah_satu(slot.data, slot.dari_kapal)
+		if slot.adalah_equip:
+			_tanggal_suit()
+		else:
+			_pindah_satu(slot.data, slot.dari_kapal)
 		return
 	_slot_tap_terakhir = slot
 	_masa_tap_terakhir = masa
+	if slot.adalah_equip:
+		if not slot.data.is_empty():
+			_papar_keterangan(slot.data, false)
+		else:
+			_kosongkan_keterangan()
+		return
 	_papar_keterangan(slot.data, slot.dari_kapal)
 
 func _induk_lapisan_seret() -> Node:
@@ -1395,10 +1420,116 @@ func _kawasan_nampak(grid) -> Rect2:
 	return kotak
 
 func _kawasan_sasaran_seret(slot, pos: Vector2) -> Rect2:
+	if is_instance_valid(slot) and slot.adalah_equip:
+		var kotak_beg: Rect2 = _kawasan_nampak(grid_beg)
+		if kotak_beg.size.x > 0.0 and kotak_beg.size.y > 0.0 and kotak_beg.has_point(pos):
+			return kotak_beg
+		return Rect2()
+	if _slot_equip_untuk_slot(slot) and is_instance_valid(slot_equip):
+		var kotak_equip: Rect2 = slot_equip.get_global_rect()
+		if kotak_equip.has_point(pos):
+			return kotak_equip
 	var sasaran = _grid_sasaran_untuk(slot, pos)
 	if sasaran == null:
 		return Rect2()
 	return _kawasan_nampak(sasaran)
+
+func _pos_dalam_kawasan(grid, pos: Vector2) -> bool:
+	if not is_instance_valid(grid):
+		return false
+	var kotak: Rect2 = _kawasan_nampak(grid)
+	return kotak.size.x > 0.0 and kotak.size.y > 0.0 and kotak.has_point(pos)
+
+func _slot_equip_untuk_slot(slot) -> bool:
+	if mod_sumber != "pemain" or not is_instance_valid(slot) or not is_instance_valid(slot_equip):
+		return false
+	if slot.adalah_equip or slot.dari_kapal:
+		return false
+	return str(slot.data.get("id", "")) == EquipSuitRef.ID_SUIT
+
+func _suit_sedang_dipakai() -> bool:
+	if not is_inside_tree():
+		return _suit_tempatan
+	var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree())
+	if pemain != null:
+		return EquipSuitRef.suit_aktif(pemain)
+	return _suit_tempatan
+
+func _data_suit_semasa() -> Dictionary:
+	return EquipSuitRef.cari_entri_suit(_senarai_inventori_pemain())
+
+func _set_suit_pemain(aktif: bool) -> void:
+	_suit_tempatan = aktif
+	if not is_inside_tree():
+		return
+	var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree())
+	if pemain != null:
+		EquipSuitRef.set_aktif(pemain, aktif)
+
+func _pasang_suit(data: Dictionary) -> void:
+	if mod_sumber != "pemain":
+		return
+	if str(data.get("id", "")) != EquipSuitRef.ID_SUIT:
+		return
+	if _data_suit_semasa().is_empty():
+		return
+	_set_suit_pemain(true)
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+
+func _tanggal_suit() -> void:
+	if mod_sumber != "pemain" or not _suit_sedang_dipakai():
+		return
+	_set_suit_pemain(false)
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+
+## Kemas kini satu kotak slot equip di tengah PNG pemain. Kotak ini anak
+## kepada BaseState supaya dilukis di atas PNG dan saiznya sama dengan slot
+## grid inventori. Item suit kekal dalam inventori tetapi disembunyikan
+## daripada grid semasa dipakai.
+func _kemas_kini_slot_equip() -> void:
+	if not is_instance_valid(slot_equip):
+		return
+	var pakai: bool = mod_sumber == "pemain" and _suit_sedang_dipakai()
+	var data: Dictionary = _data_suit_semasa() if pakai else {}
+	if pakai and data.is_empty():
+		_set_suit_pemain(false)
+		pakai = false
+	slot_equip.data = data
+	slot_equip.dari_kapal = false
+	slot_equip.adalah_equip = true
+	slot_equip.add_theme_stylebox_override("panel", _gaya_slot(slot_equip.terpilih))
+	slot_equip.custom_minimum_size = Vector2(_ukuran_slot, _ukuran_slot)
+	slot_equip.anchor_left = 0.5
+	slot_equip.anchor_top = 0.5
+	slot_equip.anchor_right = 0.5
+	slot_equip.anchor_bottom = 0.5
+	slot_equip.offset_left = -_ukuran_slot * 0.5
+	slot_equip.offset_top = -_ukuran_slot * 0.5
+	slot_equip.offset_right = _ukuran_slot * 0.5
+	slot_equip.offset_bottom = _ukuran_slot * 0.5
+	slot_equip.z_index = 1
+	for anak in slot_equip.get_children():
+		slot_equip.remove_child(anak)
+		anak.queue_free()
+	if not data.is_empty():
+		var jidar := MarginContainer.new()
+		jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for sisi in ["left", "top", "right", "bottom"]:
+			jidar.add_theme_constant_override("margin_" + sisi, _jidar_ikon_slot())
+		var ikon := TextureRect.new()
+		ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var tekstur = data.get("ikon")
+		if tekstur is Texture2D:
+			ikon.texture = tekstur
+		else:
+			ikon.texture = EquipSuitRef.IKON_SUIT
+		jidar.add_child(ikon)
+		slot_equip.add_child(jidar)
+	slot_equip.tooltip_text = "Space Suit (equipped)" if not data.is_empty() else "Equip Slot: Space Suit"
 
 func _selesai_seret() -> void:
 	_seret.selesai()
@@ -1517,6 +1648,11 @@ func _tandakan_slot_terpilih(data: Dictionary, dari_kapal: bool) -> void:
 				and s.dari_kapal == dari_kapal
 			s.terpilih = sama
 			_hiaskan_slot(s, sama)
+	if is_instance_valid(slot_equip):
+		var kena_equip: bool = not dari_kapal and not id.is_empty() \
+			and id == EquipSuitRef.ID_SUIT and _suit_sedang_dipakai()
+		slot_equip.terpilih = kena_equip
+		_kemas_kini_slot_equip()
 
 func _kemas_kini_butang_drop() -> void:
 	var data_semasa = _cari_data_keterangan(_dari_kapal_keterangan) if not _id_keterangan.is_empty() else null
@@ -1550,6 +1686,10 @@ func _segarkan_keterangan() -> void:
 	_kosongkan_keterangan()
 
 func _cari_data_keterangan(dari_kapal: bool):
+	if not dari_kapal and _id_keterangan == EquipSuitRef.ID_SUIT and _suit_sedang_dipakai():
+		var data_suit: Dictionary = _data_suit_semasa()
+		if not data_suit.is_empty():
+			return data_suit
 	var senarai: Array = _senarai_kapal() if dari_kapal else _senarai_beg()
 	for entri in senarai:
 		if str(entri.get("id", "")) == _id_keterangan:
@@ -2185,6 +2325,19 @@ func _bina_ui_pemain() -> void:
 	ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	baris_header.add_child(ikon_base)
+	_ikon_base_pemain = ikon_base
+
+	# Satu kotak slot equip di tengah PNG pemain, dilukis di atas PNG.
+	slot_equip = SlotGrid.new()
+	slot_equip.name = "SlotEquipSuit"
+	slot_equip.adalah_equip = true
+	slot_equip.mouse_filter = Control.MOUSE_FILTER_STOP
+	slot_equip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	slot_equip.tooltip_text = "Equip Slot: Space Suit"
+	slot_equip.set_anchors_preset(Control.PRESET_CENTER)
+	_hiaskan_slot(slot_equip)
+	slot_equip.gui_input.connect(_on_slot_gui_input.bind(slot_equip))
+	ikon_base.add_child(slot_equip)
 
 	# Tiga bar status (Health/Hunger/Thirsty) di sebelah kanan PNG base state.
 	var status_pemain := preload("res://scene/ui/StatusPemainPanel.gd").new()
