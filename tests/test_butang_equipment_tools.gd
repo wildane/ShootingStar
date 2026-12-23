@@ -93,8 +93,28 @@ func _jalan() -> void:
 		print("LULUS=false")
 		get_tree().quit(1)
 		return
-	_semak(btn_eq.text == "Equipment" and btn_tw.text == "Tools / Weapon",
-		"T3: label butang Equipment dan Tools / Weapon")
+	# Mockup: ikon PNG sebagai tile bersegi ~76 px, label di bawah butang.
+	var kolum_eq := btn_eq.get_parent() as Control
+	var kolum_tw := btn_tw.get_parent() as Control
+	var label_eq := kolum_eq.find_child("ButangEquipmentLabel", true, false) as Label if kolum_eq != null else null
+	var label_tw := kolum_tw.find_child("ButangToolsWeaponLabel", true, false) as Label if kolum_tw != null else null
+	_semak(label_eq != null and label_tw != null
+		and label_eq.text == "Equipment" and label_tw.text == "Tools / Weapon"
+		and btn_eq.text == "" and btn_tw.text == "",
+		"T3: label Equipment dan Tools / Weapon di bawah butang ikon")
+	var r_eq0: Rect2 = btn_eq.get_global_rect()
+	var r_tw0: Rect2 = btn_tw.get_global_rect()
+	_semak(absf(r_eq0.size.x - r_eq0.size.y) <= 0.5
+		and absf(r_tw0.size.x - r_tw0.size.y) <= 0.5
+		and r_eq0.size.x >= 28.0 and r_eq0.size.x <= 80.0,
+		"T3b: tile butang bersegi ikut skala mockup (%s, %s)" % [str(r_eq0.size), str(r_tw0.size)])
+	var pr_panel0: Rect2 = panel.get_global_rect()
+	_semak(pr_panel0.size.is_equal_approx(Vector2(264.0, 472.0)),
+		"T3d: panel kekal 264x472 (%s)" % str(pr_panel0.size))
+	if label_eq != null and label_tw != null:
+		_semak(label_eq.get_global_rect().position.y >= r_eq0.end.y - 0.5
+			and label_tw.get_global_rect().position.y >= r_tw0.end.y - 0.5,
+			"T3c: label berada di bawah tile butang")
 	_semak(btn_eq.icon != null and btn_tw.icon != null
 		and btn_eq.icon.resource_path == IKON_EQUIP
 		and btn_tw.icon.resource_path == IKON_TOOLS,
@@ -110,8 +130,15 @@ func _jalan() -> void:
 		"T6: avatar, stat dan tajuk INVENTORY wujud dalam paparan Inventory")
 	if base != null and stat != null and tajuk != null:
 		var r_hdr: Rect2 = base.get_global_rect().merge(stat.get_global_rect())
-		_semak(r_eq.position.y >= r_hdr.end.y - 0.5 and r_eq.end.y <= tajuk.get_global_rect().position.y + 0.5,
+		var r_tw2: Rect2 = btn_tw.get_global_rect()
+		_semak(r_eq.position.y >= r_hdr.end.y - 0.5 and r_eq.end.y <= tajuk.get_global_rect().position.y + 0.5
+			and r_tw2.position.y >= r_hdr.end.y - 0.5,
 			"T7: butang berada di bawah avatar/stat dan di atas heading INVENTORY")
+		var pr_panel: Rect2 = panel.get_global_rect()
+		var lebar_avatar: float = base.get_global_rect().size.x
+		_semak(r_eq.position.x <= pr_panel.position.x + lebar_avatar + 0.5
+			and r_eq.position.x <= r_tw2.position.x - 0.5 and absf(r_eq.position.y - r_tw2.position.y) <= 0.5,
+			"T7b: dua butang sebelah menyebelah di bawah avatar sebelah kiri")
 
 	# Press Equipment -> paparan Equipment dengan 4 slot menggantikan stat.
 	btn_eq.pressed.emit()
