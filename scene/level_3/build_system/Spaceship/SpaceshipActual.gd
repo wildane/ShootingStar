@@ -407,11 +407,18 @@ var _label_berat: Label = null
 
 # Keadaan kawalan sentuh, sama seperti AstroBaseState.
 var _touches: Dictionary = {}
+## Indeks sentuhan yang bermula di atas UI/HUD: tidak masuk joystick kapal.
+var _sentuhan_ui: Dictionary = {}
+var _mouse_ui: bool = false
 var _touch_pernah: bool = false
 var _touch_device: bool = false
 var _joystick_id: int = -1
 var _joystick_pusat: Vector2 = Vector2.ZERO
 var _joystick_arah: Vector2 = Vector2.ZERO
+## Sandaran lepas jari fizikal, sama seperti AstroStateMachine: event lepas
+## boleh ditelan GUI/Button HUD sebelum sampai ke kapal.
+var _pantau_lepas_fizikal: bool = false
+var _tekan_fizikal_dilihat: bool = false
 var _sasaran: Vector2 = Vector2.ZERO
 var _ada_sasaran: bool = false
 var _masa_tembak: float = 0.0
@@ -1163,10 +1170,28 @@ func _tekan_butang_tepi_kapal(event: InputEvent) -> bool:
 		pos = event.position
 	if pos == Vector2.INF:
 		return false
+	return _titik_atas_ui(pos)
+
+## Adakah titik skrin berada di atas kawalan UI/HUD yang menerima sentuhan?
+## Semakan posisi ini penting kerana _input berjalan sebelum fasa GUI dan
+## sentuhan pada butang HUD tidak boleh mula atau menyekat joystick kapal.
+func _titik_atas_ui(pos: Vector2) -> bool:
 	for b in [_butang_board, _butang_railgun, _butang_inventori, _butang_scrap]:
 		if b != null and is_instance_valid(b) and b.visible and not b.disabled:
 			if b.get_global_rect().has_point(pos):
 				return true
+	var hovered := get_viewport().gui_get_hovered_control()
+	if hovered != null and hovered.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+			and hovered.get_global_rect().has_point(pos):
+		return true
+	for c in get_tree().root.find_children("*", "Control", true, false):
+		var kawalan := c as Control
+		if kawalan == null or not kawalan.is_visible_in_tree():
+			continue
+		if kawalan.mouse_filter != Control.MOUSE_FILTER_STOP:
+			continue
+		if kawalan.get_global_rect().has_point(pos):
+			return true
 	return false
 
 func _input(event: InputEvent) -> void:
@@ -1187,23 +1212,72 @@ func _input(event: InputEvent) -> void:
 						_joystick_pusat = Vector2.ZERO
 						_joystick_arah = Vector2.ZERO
 			_touch_pernah = true
-		elif (event is InputEventMouseButton or event is InputEventMouseMotion):
+		elif event is InputEventMouseButton or event is InputEventMouseMotion:
 			if _touch_device:
+				# Web/Safari: lepas jari kadang-kadang sampai sebagai tetikus
+				# tiruan sahaja. Reset joystick kapal jika masih aktif.
+				if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
+						and not event.pressed and event.device == InputEvent.DEVICE_ID_EMULATION \
+						and not _mouse_ui and _ada_kawalan_sentuh_kapal():
+					_kosongkan_semua_sentuh_kapal()
 				return
-		if event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventScreenDrag:
-			var hovered := get_viewport().gui_get_hovered_control()
-			# Sentuhan yang sepatutnya pergi ke UI (butang/panel) tidak dirampas;
-			# GUI mengendalikannya. Dedup juga ditetapkan supaya _unhandled_input
-			# tidak memproses input pandu dua kali.
+		if event is InputEventScreenTouch:
 			_input_pandu_sudah = true
 			_input_pandu_bingkai = Engine.get_process_frames()
-			var atas_ui := hovered != null and hovered.mouse_filter != Control.MOUSE_FILTER_IGNORE
-			if atas_ui:
-				return
-			# Web/Safari: sesetengah event sentuh tidak sampai ke _unhandled_input.
-			# Proses di sini juga, tetapi jangan ganggu butang sisi kapal.
-			if not _tekan_butang_tepi_kapal(event):
+			if event.pressed and not event.canceled:
+				_tanda_tekan_fizikal()
+				if _titik_atas_ui(event.position):
+					# Sentuhan bermula pada butang/panel: biar GUI uruskan,
+					# jangan mula atau ganggu joystick kapal.
+					_sentuhan_ui[event.index] = true
+					return
 				_proses_touch_pandu(event)
+			else:
+				# Lepas/batal sentuhan mesti diproses walaupun di atas HUD;
+				# jika tidak joystick kapal kekal tertekan.
+				if _sentuhan_ui.has(event.index):
+					_sentuhan_ui.erase(event.index)
+					return
+				_proses_touch_pandu(event)
+			return
+		if event is InputEventScreenDrag:
+			_input_pandu_sudah = true
+			_input_pandu_bingkai = Engine.get_process_frames()
+			if _sentuhan_ui.has(event.index):
+				return
+			# Drag jari joystick yang sudah bermula diteruskan walaupun
+			# melintasi HUD, supaya arah kapal tidak tersekat.
+			_proses_touch_pandu(event)
+			return
+		if event is InputEventMouseButton:
+			if event.button_index != MOUSE_BUTTON_LEFT:
+				return
+			_input_pandu_sudah = true
+			_input_pandu_bingkai = Engine.get_process_frames()
+			if event.pressed:
+				_tanda_tekan_fizikal()
+				if _titik_atas_ui(event.position):
+					_mouse_ui = true
+					return
+				_mouse_ui = false
+				_proses_touch_pandu(event)
+			else:
+				var dari_ui := _mouse_ui
+				_mouse_ui = false
+				if dari_ui:
+					return
+				_proses_touch_pandu(event)
+			return
+		if event is InputEventMouseMotion:
+			if _mouse_ui:
+				_input_pandu_sudah = true
+				_input_pandu_bingkai = Engine.get_process_frames()
+				return
+			if not (_touches.has(0) or _joystick_id == 0):
+				return
+			_input_pandu_sudah = true
+			_input_pandu_bingkai = Engine.get_process_frames()
+			_proses_touch_pandu(event)
 			return
 		return
 	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
@@ -1397,6 +1471,7 @@ func _togol_railgun() -> void:
 
 # Butang hanya nampak bila pemain dekat kapal (atau sedang memandu).
 func _process(delta: float) -> void:
+	_semak_lepas_fizikal()
 	# Part 14 (SP): kapal rosak despawn 10 minit selepas musnah. Server MP
 	# mengurus despawn kapal rosak melalui _tick_kapal.
 	if not NetworkManager.aktif and _rosak and not _sedang_scrap:
@@ -1672,9 +1747,10 @@ func _naik() -> void:
 		pemain.add_to_group("DalamKapal")
 	pemain.velocity = Vector2.ZERO
 	if _mesin_state != null:
+		_mesin_state.set_process_input(false)
 		_mesin_state.set_process_unhandled_input(false)
 		_mesin_state.set_physics_process(false)
-	_kosongkan_sentuhan()
+	_kosongkan_semua_sentuh_kapal()
 	_masa_tembak = 0.0
 	_segarkan_butang()
 	Sfx.mainkan("kapal_board", -6.0)
@@ -1717,7 +1793,7 @@ func _keluar() -> void:
 	_dipandu = false
 	_musuh = null
 	_senjata_dilepas()
-	_kosongkan_sentuhan()
+	_kosongkan_semua_sentuh_kapal()
 	_segarkan_butang()
 	set_physics_process(false)
 	set_process_unhandled_input(false)
@@ -1753,6 +1829,8 @@ func _keluar() -> void:
 		pemain.remove_from_group("DalamKapal")
 	_set_fizik_pemain(true)
 	if _mesin_state != null and is_instance_valid(_mesin_state):
+		_kosongkan_semua_sentuh_kapal()
+		_mesin_state.set_process_input(true)
 		_mesin_state.set_process_unhandled_input(true)
 		_mesin_state.set_physics_process(true)
 	# Kemas kini butang serta-merta selepas pemain keluar dari kumpulan
@@ -2092,12 +2170,13 @@ func _masuk_kapal_server() -> void:
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
 	if _mesin_state != null and is_instance_valid(_mesin_state):
+		_mesin_state.set_process_input(false)
 		_mesin_state.set_process_unhandled_input(false)
 		_mesin_state.set_physics_process(false)
 	pemain.visible = false
 	pemain.scale = Vector2.ONE
 	pemain.modulate = Color.WHITE
-	_kosongkan_sentuhan()
+	_kosongkan_semua_sentuh_kapal()
 	_masa_tembak = 0.0
 	_masa_hantar_pos_kapal = 0.0
 	_rv_kapal = 0.0
@@ -2132,7 +2211,7 @@ func lepaskan_pemain_untuk_respawn() -> void:
 	velocity = Vector2.ZERO
 	_musuh = null
 	_senjata_dilepas()
-	_kosongkan_sentuhan()
+	_kosongkan_semua_sentuh_kapal()
 	_masa_tembak = 0.0
 	var pemain := _pemain
 	if pemain != null and is_instance_valid(pemain):
@@ -2144,6 +2223,8 @@ func lepaskan_pemain_untuk_respawn() -> void:
 			pemain.remove_from_group("DalamKapal")
 		_set_fizik_pemain(true)
 		if _mesin_state != null and is_instance_valid(_mesin_state):
+			_kosongkan_semua_sentuh_kapal()
+			_mesin_state.set_process_input(true)
 			_mesin_state.set_process_unhandled_input(true)
 			_mesin_state.set_physics_process(true)
 	_segarkan_butang()
@@ -2292,12 +2373,62 @@ func pakai_state_kapal_server(d: Dictionary) -> void:
 # ----------------------------------------------------------
 func _kosongkan_sentuhan() -> void:
 	_touches.clear()
+	_sentuhan_ui.clear()
+	_mouse_ui = false
 	_touch_pernah = false
-	_touch_device = false
 	_joystick_id = -1
 	_joystick_pusat = Vector2.ZERO
 	_joystick_arah = Vector2.ZERO
 	_ada_sasaran = false
+	_pantau_lepas_fizikal = false
+	_tekan_fizikal_dilihat = false
+	_input_pandu_sudah = false
+	_input_pandu_bingkai = -1
+	velocity = Vector2.ZERO
+
+func _ada_kawalan_sentuh_kapal() -> bool:
+	return _joystick_id != -1 or not _touches.is_empty()
+
+## Sapu semua state sentuh yang berkaitan dengan pemanduan: kapal, mesin
+## state pemain dan kamera. Dipakai semasa naik/keluar kapal dan bila event
+## lepas ditelan HUD supaya tiada joystick kekal tertekan.
+func _kosongkan_semua_sentuh_kapal() -> void:
+	_kosongkan_sentuhan()
+	var pemain := _pemain
+	if pemain == null or not is_instance_valid(pemain):
+		pemain = get_tree().get_first_node_in_group("Player") as Node2D
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var sm = pemain.get_node_or_null("StateMachine")
+	if sm != null and sm.has_method("_kosongkan_semua_sentuhan"):
+		sm.call("_kosongkan_semua_sentuhan")
+	var kamera = pemain.get_node_or_null("Camera2D")
+	if kamera != null and kamera.has_method("_kosongkan_sentuhan"):
+		kamera.call("_kosongkan_sentuhan")
+
+func _tanda_tekan_fizikal() -> void:
+	_pantau_lepas_fizikal = true
+	_tekan_fizikal_dilihat = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
+## Sandaran lepas jari fizikal: jika butang sudah dilepas tetapi event lepas
+## ditelan GUI/Button HUD, reset semua sentuhan kapal dan hentikan kapal.
+func _semak_lepas_fizikal() -> void:
+	if not _pantau_lepas_fizikal:
+		return
+	if not _dipandu:
+		_pantau_lepas_fizikal = false
+		_tekan_fizikal_dilihat = false
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_tekan_fizikal_dilihat = true
+		return
+	if not _tekan_fizikal_dilihat:
+		return
+	_pantau_lepas_fizikal = false
+	_tekan_fizikal_dilihat = false
+	if not _ada_kawalan_sentuh_kapal():
+		return
+	_kosongkan_semua_sentuh_kapal()
 
 # Klik kiri + herek mouse ditukar jadi sentuhan maya (jari 0), sama seperti
 # AstroStateMachine, supaya joystick sentuh berfungsi di desktop.
@@ -2330,7 +2461,10 @@ func _proses_touch_pandu(event: InputEvent) -> void:
 	# mengandungi indeks palsu yang menyebabkan touches=2.
 	if _touch_device and (event is InputEventMouseButton or event is InputEventMouseMotion):
 		return
-	if _tekan_butang_tepi_kapal(event):
+	# Tekan pada butang HUD tidak mula joystick; lepas sentuhan tetap mesti
+	# diproses supaya joystick tidak kekal tertekan.
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed \
+			and _tekan_butang_tepi_kapal(event):
 		return
 	# Semasa mencubit dua jari untuk zoom, kapal tidak menerima kawalan:
 	# zoom hanya ubah kamera, kapal dan pemain tidak bergerak.
@@ -2345,6 +2479,7 @@ func _proses_touch_pandu(event: InputEvent) -> void:
 		_joystick_id = -1
 		_joystick_pusat = Vector2.ZERO
 		_joystick_arah = Vector2.ZERO
+		velocity = Vector2.ZERO
 	if _touches.size() == 1 and _joystick_id != -1 and not _touches.has(_joystick_id):
 		# indeks berubah (web): pindah id ke satu-satunya jari yang tinggal
 		_joystick_id = _touches.keys()[0]
@@ -2378,6 +2513,7 @@ func _proses_touch_pandu(event: InputEvent) -> void:
 					_sasaran = _skrin_ke_dunia(ev.position)
 					_ada_sasaran = true
 		else:
+			_sentuhan_ui.erase(ev.index)
 			# Web: indeks lepas boleh tak sepadan. Bila indeks tak wujud tapi
 			# tinggal satu jari, anggap lepas itu untuk jari itu.
 			if not _touches.has(ev.index) and _touches.size() == 1:
@@ -2391,6 +2527,9 @@ func _proses_touch_pandu(event: InputEvent) -> void:
 				_joystick_id = -1
 				_joystick_pusat = Vector2.ZERO
 				_joystick_arah = Vector2.ZERO
+				_pantau_lepas_fizikal = false
+				_tekan_fizikal_dilihat = false
+				velocity = Vector2.ZERO
 			elif _joystick_id == ev.index or not _touches.has(_joystick_id):
 				if _touches.size() == 1:
 					_joystick_id = _touches.keys()[0]

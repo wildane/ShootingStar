@@ -56,8 +56,22 @@ func _kosongkan_semua_sentuhan() -> void:
 	sasaran_lama_ada = false
 	_pantau_lepas_fizikal = false
 	_tekan_fizikal_dilihat = false
-	if state_sekarang and state_sekarang.has_method("kosongkan_kawalan_sentuh"):
-		state_sekarang.kosongkan_kawalan_sentuh()
+	# Sapu semua state (state aktif, anak StateMachine dan adik-beradik di
+	# bawah pemain), bukan state aktif sahaja, supaya state tidak aktif yang
+	# masih menyimpan sentuhan basi tidak bangkit semula.
+	var calon: Array = []
+	if state_sekarang:
+		calon.append(state_sekarang)
+	for anak in get_children():
+		calon.append(anak)
+	var induk := get_parent()
+	if induk:
+		for adik in induk.get_children():
+			if adik != self:
+				calon.append(adik)
+	for nod in calon:
+		if nod.has_method("kosongkan_kawalan_sentuh"):
+			nod.kosongkan_kawalan_sentuh()
 
 # Dipanggil kamera bila cubitan dua jari bermula: cubitan hanya untuk zoom,
 # jadi joystick dan click-to-move dibatalkan supaya player tidak bergerak.

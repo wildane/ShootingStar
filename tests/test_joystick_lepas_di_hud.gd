@@ -8,10 +8,14 @@ extends Node2D
 ## Jalankan:
 ##   --mod=sp
 ##   --mod=mp
+## Juga menguji kapal: naik kapal (SP _naik / MP _masuk_kapal_server),
+## lepas joystick di atas HUD, tekan butang HUD semasa memandu, dan sentuhan
+## HUD kedua tidak mengganggu joystick kapal.
 
 const SM_SCRIPT := preload("res://scene/astro/AstroStateMachine.gd")
 const BASE_SCRIPT := preload("res://scene/astro/AstroBasteState.gd")
 const ANG_SCRIPT := preload("res://scene/astro/AstroAngkasaState.gd")
+const SHIP_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 
 var lulus: bool = true
 var MODE: String = "sp"
@@ -42,6 +46,12 @@ func _tunggu_proses(n: int = 2) -> void:
 func _tunggu_fizik(n: int = 1) -> void:
 	for _i in n:
 		await get_tree().physics_frame
+
+
+func _tunggu_ms(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
 
 
 func _hantar_touch(index: int, pos: Vector2, tekan: bool, batal: bool = false) -> void:
@@ -298,6 +308,187 @@ func _uji_state(s: Dictionary, kunci: String, nama: String) -> void:
 			"%s: klik butang HUD tidak mengaktifkan joystick" % nama_b)
 
 
+func _uji_kapal(s: Dictionary, nama: String) -> void:
+	var pemain: CharacterBody2D = s["pemain"]
+	var sm = s["sm"]
+	var state = s["base"]
+	var kapal = SHIP_SCENE.instantiate()
+	add_child(kapal)
+	kapal.global_position = Vector2.ZERO
+	await _tunggu_proses(3)
+	_semak(kapal != null and kapal.has_method("dipandu"), "%s: kapal ujian wujud" % nama)
+
+	# State sentuh basi sebelum naik kapal mesti disapu bersih semasa masuk.
+	state.touches = {7: Vector2(10.0, 10.0)}
+	state.joystick_active = true
+	state.joystick_id = 7
+	state.joystick_dir = Vector2.RIGHT
+	sm.jari_tertekan = {7: Vector2(10.0, 10.0)}
+	sm.pusat_jari = {7: Vector2(10.0, 10.0)}
+	sm.jari_joystick = 7
+	if MODE == "mp":
+		# Laluan masuk kapal MP (mesej server kapal_state) mesti reset sama.
+		kapal.call("_masuk_kapal_server")
+		await _tunggu_proses(2)
+	else:
+		kapal.call("_naik")
+		await _tunggu_ms(500)
+	_semak(bool(kapal.get("_dipandu")) and pemain.is_in_group("DalamKapal"),
+		"%s: pemain masuk kapal" % nama)
+	_semak(not bool(state.joystick_active) and int(state.joystick_id) == -1
+		and (state.touches as Dictionary).is_empty(),
+		"%s: state joystick pemain disapu semasa masuk kapal" % nama)
+	_semak((sm.jari_tertekan as Dictionary).is_empty() and int(sm.jari_joystick) == -1,
+		"%s: state sentuh StateMachine disapu semasa masuk kapal" % nama)
+	_semak(not sm.is_processing_input(),
+		"%s: input StateMachine dimatikan semasa memandu kapal" % nama)
+	await _tunggu_fizik(2)
+
+	var saiz: Vector2 = get_viewport().get_visible_rect().size
+	var pos_tekan := Vector2(20.0, saiz.y - 40.0)
+	var pos_drag := pos_tekan + Vector2(70.0, 0.0)
+	var butang: Button = _butang_list[0]
+	var segi: Rect2 = butang.get_global_rect()
+	var pos_lepas: Vector2 = segi.get_center()
+	_semak(not segi.has_point(pos_tekan) and segi.has_point(pos_lepas),
+		"%s: titik joystick di luar HUD, titik lepas di atas butang HUD" % nama)
+
+	# 1) Joystick kapal bergerak, kemudian jari dilepas di atas butang HUD.
+	_hantar_touch(6, pos_tekan, true)
+	await _tunggu_proses(1)
+	_hantar_drag(6, pos_drag, pos_tekan)
+	await _tunggu_proses(1)
+	_semak(int(kapal.get("_joystick_id")) == 6
+		and (kapal.get("_joystick_arah") as Vector2).length() > 0.1,
+		"%s: joystick kapal aktif semasa memandu" % nama)
+	var pos_awal: Vector2 = kapal.global_position
+	await _tunggu_fizik(8)
+	_semak(kapal.global_position.distance_to(pos_awal) > 0.5,
+		"%s: kapal bergerak dengan joystick" % nama)
+	_hantar_touch(6, pos_lepas, false)
+	await _tunggu_proses(1)
+	await _tunggu_fizik(2)
+	_semak(int(kapal.get("_joystick_id")) == -1
+		and (kapal.get("_joystick_arah") as Vector2) == Vector2.ZERO
+		and (kapal.get("_touches") as Dictionary).is_empty()
+		and (kapal.get("_sentuhan_ui") as Dictionary).is_empty(),
+		"%s: lepas di atas butang HUD reset semua state joystick kapal" % nama)
+	_semak(kapal.velocity.length() < 0.01,
+		"%s: kapal berhenti selepas joystick kapal reset" % nama)
+
+	# 2) Touchcancel di atas HUD juga reset joystick kapal.
+	_hantar_touch(7, pos_tekan, true)
+	await _tunggu_proses(1)
+	_hantar_drag(7, pos_drag, pos_tekan)
+	await _tunggu_proses(1)
+	_semak(int(kapal.get("_joystick_id")) == 7, "%s: joystick kapal index 7 aktif" % nama)
+	var batal := InputEventScreenTouch.new()
+	batal.index = 7
+	batal.position = pos_lepas
+	batal.pressed = false
+	batal.canceled = true
+	get_viewport().push_input(batal, true)
+	await _tunggu_proses(1)
+	await _tunggu_fizik(2)
+	_semak(int(kapal.get("_joystick_id")) == -1
+		and (kapal.get("_joystick_arah") as Vector2) == Vector2.ZERO
+		and (kapal.get("_touches") as Dictionary).is_empty(),
+		"%s: touchcancel di atas HUD reset joystick kapal" % nama)
+
+	# 3) Lepas jari Safari yang hanya sampai sebagai tetikus tiruan.
+	_hantar_touch(8, pos_tekan, true)
+	await _tunggu_proses(1)
+	_hantar_drag(8, pos_drag, pos_tekan)
+	await _tunggu_proses(1)
+	_semak(int(kapal.get("_joystick_id")) == 8, "%s: joystick kapal index 8 aktif" % nama)
+	var lepas_tiruan := InputEventMouseButton.new()
+	lepas_tiruan.button_index = MOUSE_BUTTON_LEFT
+	lepas_tiruan.pressed = false
+	lepas_tiruan.position = pos_lepas
+	lepas_tiruan.global_position = pos_lepas
+	lepas_tiruan.device = InputEvent.DEVICE_ID_EMULATION
+	get_viewport().push_input(lepas_tiruan, true)
+	await _tunggu_proses(1)
+	await _tunggu_fizik(2)
+	_semak(int(kapal.get("_joystick_id")) == -1
+		and (kapal.get("_joystick_arah") as Vector2) == Vector2.ZERO
+		and (kapal.get("_touches") as Dictionary).is_empty(),
+		"%s: lepas tetikus tiruan reset joystick kapal di atas HUD" % nama)
+
+	# 4) Tekan butang HUD semasa memandu: butang mesti berfungsi dan joystick
+	# tidak aktif atau tersangkut.
+	var awal := int(_kira_tekan.get(butang, 0))
+	await _klik_fizikal(butang)
+	_semak(int(_kira_tekan.get(butang, 0)) == awal + 1,
+		"%s: butang HUD boleh ditekan semasa memandu kapal" % nama)
+	_semak(int(kapal.get("_joystick_id")) == -1
+		and (kapal.get("_joystick_arah") as Vector2) == Vector2.ZERO
+		and (kapal.get("_touches") as Dictionary).is_empty()
+		and not bool(kapal.get("_mouse_ui")),
+		"%s: tekan butang HUD tidak meninggalkan joystick kapal tertekan" % nama)
+
+	# Butang HUD kapal sendiri (Railgun) juga boleh ditekan semasa memandu.
+	var butang_railgun = kapal.get("_butang_railgun")
+	if butang_railgun != null and is_instance_valid(butang_railgun) and butang_railgun.visible:
+		var rail_awal := bool(kapal.get("_railgun_aktif"))
+		await _klik_fizikal(butang_railgun)
+		_semak(bool(kapal.get("_railgun_aktif")) != rail_awal,
+			"%s: butang HUD kapal (Railgun) berfungsi semasa memandu" % nama)
+		_semak(int(kapal.get("_joystick_id")) == -1
+			and (kapal.get("_touches") as Dictionary).is_empty(),
+			"%s: klik butang HUD kapal tidak mengaktifkan joystick" % nama)
+
+	# 5) Selepas klik HUD, joystick baharu mesti boleh memandu semula kapal.
+	_hantar_touch(9, pos_tekan, true)
+	await _tunggu_proses(1)
+	_hantar_drag(9, pos_drag, pos_tekan)
+	await _tunggu_proses(1)
+	_semak(int(kapal.get("_joystick_id")) == 9
+		and (kapal.get("_joystick_arah") as Vector2).length() > 0.1,
+		"%s: joystick kapal berfungsi semula selepas tekan butang HUD" % nama)
+	var pos_selepas_hud: Vector2 = kapal.global_position
+	await _tunggu_fizik(6)
+	_semak(kapal.global_position.distance_to(pos_selepas_hud) > 0.3,
+		"%s: kapal bergerak semula selepas tekan butang HUD" % nama)
+
+	# 6) Sentuhan kedua pada butang HUD tidak menghalang joystick kapal yang
+	# sedang aktif; lepas sentuhan HUD itu tidak memutuskan joystick.
+	_hantar_touch(10, pos_lepas, true)
+	await _tunggu_proses(1)
+	_semak(int(kapal.get("_joystick_id")) == 9
+		and (kapal.get("_joystick_arah") as Vector2).length() > 0.1,
+		"%s: sentuhan baru pada butang HUD tidak menghalang joystick kapal" % nama)
+	_hantar_touch(10, pos_lepas, false)
+	await _tunggu_proses(1)
+	_semak(int(kapal.get("_joystick_id")) == 9
+		and (kapal.get("_joystick_arah") as Vector2).length() > 0.1,
+		"%s: lepas sentuhan HUD tidak memutuskan joystick kapal" % nama)
+	_hantar_touch(9, pos_drag, false)
+	await _tunggu_proses(1)
+	await _tunggu_fizik(2)
+	_semak(int(kapal.get("_joystick_id")) == -1
+		and (kapal.get("_joystick_arah") as Vector2) == Vector2.ZERO
+		and (kapal.get("_touches") as Dictionary).is_empty()
+		and (kapal.get("_sentuhan_ui") as Dictionary).is_empty(),
+		"%s: lepas joystick terakhir mengosongkan semua state sentuh kapal" % nama)
+
+	# 7) Keluar kapal: StateMachine diaktifkan semula dan bersih.
+	if MODE == "mp":
+		kapal.call("lepaskan_pemain_untuk_respawn")
+		await _tunggu_proses(2)
+	else:
+		kapal.call("_keluar")
+		await _tunggu_ms(500)
+	_semak(not bool(kapal.get("_dipandu")) and sm.is_processing_input(),
+		"%s: keluar kapal mengaktifkan semula input pemain" % nama)
+	_semak((sm.jari_tertekan as Dictionary).is_empty() and int(sm.jari_joystick) == -1
+		and not bool(state.joystick_active),
+		"%s: state sentuh pemain bersih selepas keluar kapal" % nama)
+	kapal.queue_free()
+	await _tunggu_proses(2)
+
+
+
 func _jalan() -> void:
 	_buat_hud()
 	var s: Dictionary = _buat_pemain()
@@ -305,5 +496,6 @@ func _jalan() -> void:
 	var prefiks := "MP" if MODE == "mp" else "SP"
 	await _uji_state(s, "base", prefiks + " Base")
 	await _uji_state(s, "ang", prefiks + " Angkasa")
+	await _uji_kapal(s, prefiks + " Kapal")
 	print("LULUS=%s" % lulus)
 	get_tree().quit(0 if lulus else 1)
