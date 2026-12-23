@@ -1,0 +1,168 @@
+# Hasilkan IPA unsigned (tak ada tanda tangan) untuk ujian Wildan di iPhone.
+# Aksi manual sahaja: tab Actions > pilih jalan "iOS IPA" > Run workflow.
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: "Nama preset export dalam export_presets.cfg"
+        required: false
+        default: "iOS"
+        type: choice
+        options:
+          - "iOS"
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.7.2-stable"
+  PRESET: "iOS"
+  APP_NAME: "ShootingStar"
+
+jobs:
+  build-unsigned-ipa:
+    name: Build unsigned IPA
+    # Runner macOS gratis untuk repo awam (2000 minit sebulan). Runner ini perlu macOS.
+    runs-on: macos-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Cache Godot dan export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/bin/Godot.app
+            ~/templates/extracted
+          key: godot-4.7.2-stable-macos-ios-templates-v1
+
+      - name: Download Godot dan export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/bin" "$HOME/templates"
+          # Godot untuk macOS, supaya boleh export ke Xcode dan bina di runner ini.
+          curl -fL -o "$HOME/bin/godot.zip" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_macos.universal.zip"
+          unzip -q -o "$HOME/bin/godot.zip" -d "$HOME/bin"
+          chmod +x "$HOME/bin/Godot.app/Contents/MacOS/Godot"
+          # Template export semua platform dalam satu fail .tpz.
+          curl -fL -o "$HOME/templates/templates.tpz" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p "$HOME/templates/extracted"
+          unzip -q -o "$HOME/templates/templates.tpz" -d "$HOME/templates/extracted"
+          # Dalam .tpz, fail template terletak di dalam folder versi, misal "4.7.2.stable/ios.zip".
+          find "$HOME/templates/extracted" -name "ios.zip" -o -name "macos.zip" | head
+
+      - name: Pasang template iOS ke tempat yang dicari Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          DEST="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$DEST"
+          # Tempat Godot cari template: fail "ios.zip" terus dalam folder versi ini.
+          SRC=$(find "$HOME/templates/extracted" -name "ios.zip" | head -1)
+          if [ -z "$SRC" ]; then
+            echo "Tidak dapat ditemui ios.zip dalam .tpz. Isi kandungan:"
+            find "$HOME/templates/extracted" -maxdepth 3 | head -50
+            exit 1
+          fi
+          unzip -q -o "$SRC" -d "$DEST"
+          echo "Template iOS dipasang di $DEST"
+          ls "$DEST" | head
+
+      - name: Semak preset, ikon dan entry point
+        run: |
+          set -euo pipefail
+          echo "Preset dalam export_presets.cfg:"
+          grep -E '^\[preset|^name=|^platform=' export_presets.cfg
+          echo "--- project.godot: nama, ikon, skema utama ---"
+          grep -E 'config/name|config/icon|run/main_scene' project.godot
+
+      - name: Export projek iOS kepada project Xcode
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          "$HOME/bin/Godot.app/Contents/MacOS/Godot" --headless \
+            --path "$GITHUB_WORKSPACE" \
+            --export-release "$PRESET" \
+            "$GITHUB_WORKSPACE/build/ShootingStar.xcodeproj" \
+            2>&1 | tee export.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "export gagal dengan kod $status"
+            exit "$status"
+          fi
+          echo "--- isi folder hasil export ---"
+          ls -la build
+
+      - name: Bina dengan xcodebuild (unsigned, iphoneos)
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/build"
+          # Godot hasilkan satu projek Xcode. Skim biasanya sama dengan nama projek;
+          # kalau tidak, xcodebuild akan gagal dan log akan nyatakan skim yang ada.
+          PROJECT=$(ls -d *.xcodeproj | head -1)
+          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          echo "Projek: $PROJECT  Skim: $SCHEME"
+          xcodebuild \
+            -project "$PROJECT" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee xcodebuild.log
+          # Kod keluar sebenar xcodebuild, walaupun ada dalam paip tee.
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            echo "xcodebuild gagal dengan kod $status"
+            exit "$status"
+          fi
+
+      - name: Bungkus IPA unsigned
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/build"
+          APP=$(find DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -type d | head -1)
+          if [ -z "$APP" ]; then
+            echo "Aplet tidak ditemui. Semak produk bina:"
+            find DerivedData/Build/Products -maxdepth 3 -name "*.app" 2>/dev/null | head
+            exit 1
+          fi
+          echo "Aplet: $APP"
+          # IPA mesti ada "Payload/<nama>.app" di pangkalan fail.
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -q -r -y "${APP_NAME}-unsigned.ipa" Payload
+          echo "--- isi IPA (awalan) ---"
+          unzip -l "${APP_NAME}-unsigned.ipa" | head -20
+          ls -la "${APP_NAME}-unsigned.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShootingStar-unsigned-ipa
+          path: build/ShootingStar-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload log bina
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build/export.log
+            build/xcodebuild.log
+          if-no-files-found: ignore
