@@ -25,6 +25,9 @@ const JEJARI_AGEN: float = 10.0
 const BODY_MASK: int = 1 | 2 | 4 | 8 | 16 | 128
 ## Jejari carian sel bebas terdekat (dalam sel) bila mula/tuju di halangan.
 const CARI_SEL_MAKS: int = 24
+## Selang semakan statik/dinamik (ms). Tujuan: elak bina semula setiap bingkai.
+const SELANG_STATIK_MS: int = 50
+const SELANG_DINAMIK_MS: int = 40
 ## Kumpulan objek pejal sebenar di atas asteroid. BuildGrid tile dikesan
 ## melalui data `_tile` (jenis Floor/Wall/Door); perabot melalui kumpulan ini.
 const KELOMPOK_PERABOT: Array[String] = [
@@ -46,6 +49,8 @@ var _peta_boleh: Dictionary = {}    # Vector2i -> true (sel boleh dilalui, terma
 var _statik_boleh: Dictionary = {}  # Vector2i -> true (sel boleh dilalui tanpa dinamik)
 var _dinamik_solid: Dictionary = {} # Vector2i -> true (disekat badan dinamik)
 var _frame_dinamik: int = -1
+var _ms_statik_akhir: int = 0
+var _ms_dinamik_akhir: int = 0
 var _floor: Dictionary = {}         # Vector2i -> true (tile Floor)
 var _dinding: Dictionary = {}       # Vector2i -> true (tile Wall)
 var _pintu: Dictionary = {}         # Vector2i -> true (tile Door)
@@ -70,7 +75,7 @@ func _process(_delta: float) -> void:
 ## laluan perlu dikosongkan.
 func versi_dinamik() -> int:
 	_kemas_kini()
-	_kemas_dinamik(true)
+	_kemas_dinamik()
 	return _versi_dinamik
 
 
@@ -238,10 +243,16 @@ func _kemas_kini(paksa: bool = false) -> void:
 	_sedia_grid()
 	if not _sedia:
 		return
+	var kini := Time.get_ticks_msec()
+	if not paksa and _ms_statik_akhir > 0 and kini - _ms_statik_akhir < SELANG_STATIK_MS:
+		return
+	_ms_statik_akhir = kini
 	# Pastikan BuildGrid wujud dahulu; jika belum, grid kekal semua halangan
 	# sehingga tanda keadaan berubah (contoh tile server tiba di klien MP).
 	var tanda: String = _tanda_semasa()
 	if not paksa and tanda == _tanda_keadaan:
+		return
+	if tanda == _tanda_keadaan:
 		return
 	_tanda_keadaan = tanda
 	_bina_ulang()
@@ -250,18 +261,18 @@ func _kemas_kini(paksa: bool = false) -> void:
 func _tanda_semasa() -> String:
 	if _ibu == null or not is_instance_valid(_ibu):
 		return ""
-	var s: String = "v1;"
+	# Cincangan murah: hash semua tile dan transform perabot (2 tempat perpuluhan,
+	# sama seperti tanda teks lama) tanpa susun kunci atau bina string besar.
+	var h: int = 2166136261
 	var bg: Node = _cari_build_grid()
 	if bg != null:
 		var tiles = bg.get("_tile")
 		if tiles is Dictionary:
-			var kunci: Array = (tiles as Dictionary).keys()
-			kunci.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-				if a.x == b.x:
-					return a.y < b.y
-				return a.x < b.x)
-			for g in kunci:
-				s += "%d,%d:%d;" % [g.x, g.y, int(tiles[g])]
+			for g in (tiles as Dictionary):
+				if not (g is Vector2i):
+					continue
+				h = int((h ^ hash(g)) * 16777619) & 0x7fffffff
+				h = int((h ^ int((tiles as Dictionary)[g])) * 16777619) & 0x7fffffff
 	if is_inside_tree():
 		var sudah: Dictionary = {}
 		for nama in KELOMPOK_PERABOT:
@@ -273,11 +284,10 @@ func _tanda_semasa() -> String:
 					continue
 				sudah[id] = true
 				var t: Transform2D = (nod as Node2D).global_transform
-				s += "%d:%.2f,%.2f,%.2f,%.2f,%.2f,%.2f;" % [
-					id, t.origin.x, t.origin.y, t.x.x, t.x.y, t.y.x, t.y.y,
-				]
-	return s
-
+				h = int((h ^ id) * 16777619) & 0x7fffffff
+				for v in [t.origin.x, t.origin.y, t.x.x, t.x.y, t.y.x, t.y.y]:
+					h = int((h ^ int(round(float(v) * 100.0))) * 16777619) & 0x7fffffff
+	return "h%d" % h
 
 func _cari_build_grid() -> Node:
 	if not is_inside_tree():
@@ -310,6 +320,7 @@ func _bina_ulang() -> void:
 				elif jenis == JENIS_PINTU:
 					_pintu[g] = true
 	_kumpul_perabot()
+	var peta_lama: Dictionary = _peta_boleh
 	var baru_statik: Dictionary = {}
 	var reg: Rect2i = _astar.region
 	for gy in range(reg.position.y, reg.end.y):
@@ -318,20 +329,48 @@ func _bina_ulang() -> void:
 			if _boleh_lalu_mentah(t):
 				baru_statik[t] = true
 	_statik_boleh = baru_statik
-	_kemas_dinamik(true)
+	_peta_boleh = _statik_boleh.duplicate()
+	# Sel A* diselaraskan sekali untuk perubahan statik; perubahan dinamik
+	# selepas ini hanya menyentuh sel yang berubah.
+	for gy in range(reg.position.y, reg.end.y):
+		for gx in range(reg.position.x, reg.end.x):
+			var t2 := Vector2i(gx, gy)
+			_astar.set_point_solid(t2, not _peta_boleh.has(t2))
+	_dinamik_solid = {}
+	_frame_dinamik = -1
+	_kemas_dinamik(true, true)
+	if _peta_berbeza(peta_lama, _peta_boleh):
+		_versi_dinamik += 1
+		grid_berubah.emit(_versi_dinamik)
+
+
+func _peta_berbeza(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return true
+	for t in a:
+		if not b.has(t):
+			return true
+	return false
 
 
 ## Halangan dinamik: badan fizik (pemain, mob, perabot) di atas asteroid.
-## Dibaca semula sekali setiap physics frame; peta boleh lalu dan A* dikemas kini.
-func _kemas_dinamik(paksa: bool = false) -> void:
+## Dibaca semula pada kadar terkawal; peta boleh lalu dan A* hanya dikemas
+## kini untuk sel yang berubah.
+func _kemas_dinamik(paksa: bool = false, senyap: bool = false) -> void:
 	_sedia_grid()
 	if not _sedia:
 		return
 	var frame: int = Engine.get_physics_frames()
-	if not paksa and frame == _frame_dinamik:
-		return
+	if not paksa:
+		if frame == _frame_dinamik:
+			return
+		var kini := Time.get_ticks_msec()
+		if _ms_dinamik_akhir > 0 and kini - _ms_dinamik_akhir < SELANG_DINAMIK_MS:
+			return
+		_ms_dinamik_akhir = kini
+	else:
+		_ms_dinamik_akhir = Time.get_ticks_msec()
 	_frame_dinamik = frame
-	var baru_boleh: Dictionary = _statik_boleh.duplicate()
 	var baru_dinamik: Dictionary = {}
 	var ruang: PhysicsDirectSpaceState2D = null
 	if _ibu != null and is_instance_valid(_ibu) and _ibu.is_inside_tree():
@@ -366,31 +405,30 @@ func _kemas_dinamik(paksa: bool = false) -> void:
 			for gy in range(y0, y1 + 1):
 				for gx in range(x0, x1 + 1):
 					var t := Vector2i(gx, gy)
-					if not _astar.is_in_boundsv(t) or not baru_boleh.has(t):
+					if not _astar.is_in_boundsv(t) or not _statik_boleh.has(t):
 						continue
 					var c: Vector2 = tengah_sel(t)
 					var nx: float = clampf(c.x, aabb.position.x, aabb.end.x)
 					var ny: float = clampf(c.y, aabb.position.y, aabb.end.y)
 					if c.distance_to(Vector2(nx, ny)) <= JEJARI_AGEN:
-						baru_boleh.erase(t)
 						baru_dinamik[t] = true
-	var berubah: bool = baru_boleh.size() != _peta_boleh.size()
-	if not berubah:
-		for t in baru_boleh:
-			if not _peta_boleh.has(t):
-				berubah = true
-				break
-	_peta_boleh = baru_boleh
-	var reg2: Rect2i = _astar.region
-	for gy in range(reg2.position.y, reg2.end.y):
-		for gx in range(reg2.position.x, reg2.end.x):
-			var t2 := Vector2i(gx, gy)
-			_astar.set_point_solid(t2, not _peta_boleh.has(t2))
-	if berubah:
+	var berubah: bool = false
+	# Sel yang tidak lagi disekat badan: pulihkan jika statik membenarkan.
+	for t in _dinamik_solid:
+		if not baru_dinamik.has(t) and _statik_boleh.has(t):
+			_peta_boleh[t] = true
+			_astar.set_point_solid(t, false)
+			berubah = true
+	# Sel yang kini disekat badan.
+	for t in baru_dinamik:
+		if not _dinamik_solid.has(t) and _peta_boleh.has(t):
+			_peta_boleh.erase(t)
+			_astar.set_point_solid(t, true)
+			berubah = true
+	_dinamik_solid = baru_dinamik
+	if berubah and not senyap:
 		_versi_dinamik += 1
 		grid_berubah.emit(_versi_dinamik)
-	_dinamik_solid = baru_dinamik
-
 
 func _boleh_lalu_mentah(t: Vector2i) -> bool:
 	var pusat: Vector2 = tengah_sel(t)

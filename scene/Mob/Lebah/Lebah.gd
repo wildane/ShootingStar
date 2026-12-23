@@ -145,9 +145,50 @@ var _skala_pose: Vector2 = Vector2.ONE
 var _skala_sasaran: Vector2 = Vector2.ONE
 var _laju_pose: float = 9.0
 var _amaran: float = 0.0
+var _lod_jauh: bool = false
+
+static var _cache_frame: int = -1
+static var _cache_pokok: int = 0
+static var _cache_bunga: Array = []
+static var _cache_sarang: Array = []
+static var _cache_lebah: Array = []
+static var _cache_bantuan: Array = []
+
+static func _sedia_cache(pokok: SceneTree) -> void:
+	var f: int = Engine.get_physics_frames()
+	var pid: int = pokok.get_instance_id()
+	if f == _cache_frame and pid == _cache_pokok:
+		return
+	_cache_frame = f
+	_cache_pokok = pid
+	_cache_bunga = pokok.get_nodes_in_group("BungaNektar")
+	_cache_sarang = pokok.get_nodes_in_group("SarangLebah")
+	_cache_lebah = pokok.get_nodes_in_group("Lebah")
+	_cache_bantuan = pokok.get_nodes_in_group("BantuanRatu")
+
+static func senarai_kumpulan(pokok: SceneTree, nama: String) -> Array:
+	if pokok == null:
+		return []
+	if not Engine.is_in_physics_frame():
+		return pokok.get_nodes_in_group(nama)
+	_sedia_cache(pokok)
+	match nama:
+		"BungaNektar":
+			return _cache_bunga
+		"SarangLebah":
+			return _cache_sarang
+		"Lebah":
+			return _cache_lebah
+		"BantuanRatu":
+			return _cache_bantuan
+	return pokok.get_nodes_in_group(nama)
 
 # Pose badan (squash & stretch). Sprite diputar 90 darjah, jadi paksi Y
 # sprite = paksi badan (hidung ke sengat): Y>1 memanjang, X<1 menirus.
+## Jarak (px) untuk LOD visual: lebah tenang yang jauh tidak mengemas kini
+## pose/kepak sprite. Logik, fizik, masa dan sasaran tidak diubah.
+const LOD_JARAK: float = 1100.0
+
 const POSE_REGANG: Vector2 = Vector2(1.18, 0.82)
 const POSE_LURU: Vector2 = Vector2(0.8, 1.28)
 const POSE_HENTAM: Vector2 = Vector2(1.32, 0.7)
@@ -179,7 +220,7 @@ func _ready() -> void:
 func _cari_sarang() -> void:
 	var terbaik: Node2D = null
 	var jarak_terbaik: float = INF
-	for nod in get_tree().get_nodes_in_group("SarangLebah"):
+	for nod in senarai_kumpulan(get_tree(), "SarangLebah"):
 		if nod is Node2D and is_instance_valid(nod):
 			var j: float = global_position.distance_to((nod as Node2D).global_position)
 			if j < jarak_terbaik:
@@ -224,6 +265,7 @@ func _physics_process(delta: float) -> void:
 			# kaku selama-lamanya. Biar lebah terus ikut arah terakhirnya.
 			if sprite:
 				sprite.modulate = Color.WHITE
+	_lod_jauh = is_instance_valid(pemain) and global_position.distance_squared_to(pemain.global_position) > LOD_JARAK * LOD_JARAK
 	current_speed = 0.0
 	# Muzik lawan: lebah yang marah dan sedang mengejar pemain masuk senarai.
 	JenisMob.set_mengejar(self, _marah > 0.0 and is_instance_valid(pemain) and not _pulang_deras)
@@ -425,7 +467,7 @@ func _lahir_bantuan() -> void:
 	if global_position.distance_to(pemain.global_position) > jarak_serang_jauh:
 		return
 	var hidup: int = 0
-	for b in get_tree().get_nodes_in_group("BantuanRatu"):
+	for b in senarai_kumpulan(get_tree(), "BantuanRatu"):
 		if is_instance_valid(b) and not (b as Lebah).is_dying:
 			hidup += 1
 	if hidup > 0:
@@ -516,7 +558,7 @@ func _pilih_arah() -> void:
 
 func _pilih_bunga() -> void:
 	var calon: Array = []
-	for nod in get_tree().get_nodes_in_group("BungaNektar"):
+	for nod in senarai_kumpulan(get_tree(), "BungaNektar"):
 		if not (nod is Node2D) or not is_instance_valid(nod):
 			continue
 		# Tiada had jarak: pekerja boleh terbang ke bunga di seluruh biome.
@@ -739,6 +781,9 @@ func _set_pose(pose: Vector2, laju: float) -> void:
 func _animasi_badan(delta: float) -> void:
 	if sprite == null:
 		return
+	# LOD visual sahaja: jauh + tenang -> elak kemas kini sprite.
+	if _lod_jauh and _marah <= 0.0 and _fasa_serang == "" and not _pulang_deras and _hentam <= 0.0:
+		return
 	_skala_pose = _skala_pose.lerp(_skala_sasaran, 1.0 - exp(-_laju_pose * delta))
 	_kepak += delta * 26.0
 	var denyut: float = 0.04 * sin(_kepak)
@@ -849,7 +894,7 @@ func _patah_balik() -> void:
 
 ## Masih ada lebah lain dalam koloni yang sama sedang marah atau menyerang?
 func _ada_lebah_bertarung() -> bool:
-	for nod in get_tree().get_nodes_in_group("Lebah"):
+	for nod in senarai_kumpulan(get_tree(), "Lebah"):
 		if nod == self or not is_instance_valid(nod) or not (nod is Lebah):
 			continue
 		if nod.is_dying or nod.sarang != sarang:
@@ -1043,7 +1088,7 @@ func kembali_neutral() -> void:
 
 ## Pemain dalam scene sudah mati (menunggu respawn)?
 func _pemain_mati() -> bool:
-	var nod := get_tree().get_first_node_in_group("Player")
+	var nod := SasaranPemain.pemain_pertama(get_tree())
 	return nod != null and not SasaranPemain.hidup(nod)
 
 

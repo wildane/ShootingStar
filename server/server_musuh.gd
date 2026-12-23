@@ -24,10 +24,30 @@ func _nod_musuh_hidup(nod) -> bool:
 		return false
 	return true
 
+## Kumpulan calon musuh dalam dunia semasa, guna kumpulan sedia ada dan bukan
+## find_children("*") seluruh pokok. Susunan/penapis sama dengan imbasan lama.
+func _nod_musuh_semua() -> Array:
+	var senarai: Array = []
+	if _dunia == null or not is_instance_valid(_dunia) or not is_inside_tree():
+		return senarai
+	var sudah: Dictionary = {}
+	for nama in ["enemy", "Lebah"]:
+		for nod in get_tree().get_nodes_in_group(nama):
+			if not is_instance_valid(nod) or not (nod is Node2D):
+				continue
+			if nod == _dunia or not _dunia.is_ancestor_of(nod):
+				continue
+			var id: int = nod.get_instance_id()
+			if sudah.has(id):
+				continue
+			sudah[id] = true
+			senarai.append(nod)
+	return senarai
+
 func _cari_musuh_node(id_musuh: int) -> Node:
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return null
-	for nod in _dunia.find_children("*", "", true, false):
+	for nod in _nod_musuh_semua():
 		if not _nod_musuh_hidup(nod):
 			continue
 		if int(nod.get_meta("id_net", 0)) == id_musuh:
@@ -39,10 +59,8 @@ func _senarai_musuh() -> Array:
 	var senarai: Array = []
 	if _dunia == null or not is_instance_valid(_dunia):
 		return senarai
-	for nod in _dunia.find_children("*", "", true, false):
+	for nod in _nod_musuh_semua():
 		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
-			continue
-		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
 			continue
 		var jenis := _jenis_musuh(nod)
 		# GalaxyFish, PutterFish dan Piranha yang sedang mati kekal dalam
@@ -152,16 +170,14 @@ func _hantar_musuh() -> void:
 	}
 	_hantar_snapshot_semua(data)
 
-## Snapshot laju (60 Hz) untuk lebah dan ikan yang sedang lari.
+## Snapshot laju (30 Hz) untuk lebah dan ikan yang sedang lari.
 ## Hanya kemas kini posisi/velocity; klien tidak buang musuh lain.
 func _hantar_musuh_lari() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var senarai: Array = []
-	for nod in _dunia.find_children("*", "", true, false):
+	for nod in _nod_musuh_semua():
 		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
-			continue
-		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
 			continue
 		if _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")):
 			continue
@@ -261,7 +277,7 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
 	damage = clampf(damage, 0.0, 20.0)
 	if damage <= 0.0:
 		damage = 1.0
-	for nod in _dunia.find_children("*", "", true, false):
+	for nod in _nod_musuh_semua():
 		if not _nod_musuh_hidup(nod):
 			continue
 		if int(nod.get_meta("id_net", 0)) != id_musuh:
@@ -412,10 +428,8 @@ func _kemas_kini_lendir() -> void:
 func _kemas_kini_musuh_mati() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
-	for nod in _dunia.find_children("*", "", true, false):
+	for nod in _nod_musuh_semua():
 		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
-			continue
-		if not (nod.is_in_group("enemy") or nod.is_in_group("Lebah")):
 			continue
 		var jenis := _jenis_musuh(nod)
 		if _jenis_mati_sama(jenis):

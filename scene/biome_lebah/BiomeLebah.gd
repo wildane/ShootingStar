@@ -81,6 +81,8 @@ var rng := RandomNumberGenerator.new()
 ## Setiap koloni: sarang, skrip lebah, scene ratu, senarai slot dan timer.
 var _koloni: Array[Dictionary] = []
 var _pemain_mati: bool = false
+var _nod_pemain: Node = null
+var _hc_pemain: Node = null
 ## Titik isi biome yang sudah diduduki, supaya tiada yang bertindih.
 var _terpakai: Array[Vector2] = []
 
@@ -588,10 +590,15 @@ func _ada_slot_ratu(ki: int) -> bool:
 ## Pemain mati: kitaran respawn ratu setiap koloni bermula semula.
 ## Lebah TIDAK dipaksa pulang; pekerja dan pengawal terus buat kerja biasa.
 func _semak_pemain_mati() -> void:
-	var pemain := get_tree().get_first_node_in_group("Player")
+	if not is_instance_valid(_nod_pemain) or not _nod_pemain.is_in_group("Player"):
+		_nod_pemain = get_tree().get_first_node_in_group("Player")
+		_hc_pemain = null
+	var pemain := _nod_pemain
 	var mati: bool = false
 	if is_instance_valid(pemain):
-		var hc: Node = pemain.get_node_or_null("HealthComponent")
+		if _hc_pemain == null or not is_instance_valid(_hc_pemain) or _hc_pemain.get_parent() != pemain:
+			_hc_pemain = pemain.get_node_or_null("HealthComponent")
+		var hc: Node = _hc_pemain
 		if hc != null and ("is_dead" in hc):
 			mati = bool(hc.is_dead)
 	if mati and not _pemain_mati:

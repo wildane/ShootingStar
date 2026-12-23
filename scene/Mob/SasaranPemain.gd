@@ -6,6 +6,38 @@ extends RefCounted
 ## menunggu butang respawn. Jadi pemain yang sudah mati mesti diabaikan,
 ## kalau tidak musuh terus menyerang tempat kosong.
 
+static var _cache_frame: int = -1
+static var _cache_pokok: int = 0
+static var _cache_spaceship: Array = []
+static var _cache_player: Array = []
+
+static func _sedia_cache(pokok: SceneTree) -> void:
+	var f: int = Engine.get_physics_frames()
+	var pid: int = pokok.get_instance_id()
+	if f == _cache_frame and pid == _cache_pokok:
+		return
+	_cache_frame = f
+	_cache_pokok = pid
+	_cache_spaceship = pokok.get_nodes_in_group("Spaceship")
+	_cache_player = pokok.get_nodes_in_group("Player")
+
+static func _kumpulan(pokok: SceneTree, nama: String) -> Array:
+	if not Engine.is_in_physics_frame():
+		return pokok.get_nodes_in_group(nama)
+	_sedia_cache(pokok)
+	if nama == "Spaceship":
+		return _cache_spaceship
+	return _cache_player
+
+## Nod pemain pertama (sama seperti get_first_node_in_group("Player")).
+static func pemain_pertama(pokok: SceneTree) -> Node2D:
+	if pokok == null:
+		return null
+	var senarai: Array = _kumpulan(pokok, "Player")
+	if senarai.is_empty():
+		return null
+	return senarai[0] as Node2D
+
 ## Pemain ini masih hidup (atau bukan pemain langsung)?
 static func hidup(nod: Node) -> bool:
 	if not is_instance_valid(nod):
@@ -24,17 +56,17 @@ static func cari(pokok: SceneTree, dari: Node2D = null) -> Node2D:
 	if pokok == null:
 		return null
 	if dari == null:
-		for nod in pokok.get_nodes_in_group("Spaceship"):
+		for nod in _kumpulan(pokok, "Spaceship"):
 			if nod is Node2D and is_instance_valid(nod) \
 					and nod.has_method("dipandu") and bool(nod.call("dipandu")):
 				return nod as Node2D
-		var pemain := pokok.get_first_node_in_group("Player") as Node2D
+		var pemain := pemain_pertama(pokok)
 		if not hidup(pemain):
 			return null
 		return pemain
 	var terdekat: Node2D = null
 	var jarak_terdekat := INF
-	for kapal in pokok.get_nodes_in_group("Spaceship"):
+	for kapal in _kumpulan(pokok, "Spaceship"):
 		if kapal is Node2D and is_instance_valid(kapal) \
 				and kapal.has_method("dipandu") and bool(kapal.call("dipandu")):
 			var dk: float = dari.global_position.distance_to((kapal as Node2D).global_position)
@@ -43,7 +75,7 @@ static func cari(pokok: SceneTree, dari: Node2D = null) -> Node2D:
 				terdekat = kapal as Node2D
 	if terdekat != null:
 		return terdekat
-	for p in pokok.get_nodes_in_group("Player"):
+	for p in _kumpulan(pokok, "Player"):
 		if not (p is Node2D) or not hidup(p) or p.is_queued_for_deletion():
 			continue
 		var d: float = dari.global_position.distance_to((p as Node2D).global_position)

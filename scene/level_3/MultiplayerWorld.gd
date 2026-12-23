@@ -362,7 +362,7 @@ func _kemas_kini_semua_label_nama() -> void:
 		var id_s := str(id)
 		var nod = _pemain_jauh[id]
 		if nod != null and is_instance_valid(nod):
-			if not _boleh_papar_jauh("label|%s" % id_s, nod.global_position):
+			if not _boleh_papar_jauh(_kunci_jauh(KUNCI_JAUH_LABEL, id_s), nod.global_position):
 				_metrik_frame_langkau += 1
 				continue
 		_kemas_kini_label_jauh(id_s)
@@ -471,7 +471,16 @@ func _objek_dekat(pos: Vector2) -> bool:
 	return _jarak_ke_pemain(pos) <= JARAK_PAPARAN_PENUH
 
 ## Benar bila objek jauh boleh dipapar semula (jatah 0.5 s) atau objek dekat.
-func _boleh_papar_jauh(kunci: String, pos: Vector2) -> bool:
+const KUNCI_JAUH_LABEL := 1
+const KUNCI_JAUH_PEMAIN := 2
+const KUNCI_JAUH_MUSUH := 3
+const KUNCI_JAUH_METEORIT := 4
+
+## Kunci integer untuk jatah paparan jauh (elak bina string setiap tick).
+func _kunci_jauh(jenis: int, id: String) -> int:
+	return (jenis << 24) | (id.to_int() & 0xFFFFFF)
+
+func _boleh_papar_jauh(kunci, pos: Vector2) -> bool:
 	if _objek_dekat(pos):
 		return true
 	var sekarang := Time.get_ticks_msec()
@@ -862,7 +871,7 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 		if not is_instance_valid(nod):
 			continue
 		var sasaran: Vector2 = _posisi_sasaran.get(id, nod.global_position)
-		if not _boleh_papar_jauh("pemain|%s" % str(id), sasaran):
+		if not _boleh_papar_jauh(_kunci_jauh(KUNCI_JAUH_PEMAIN, str(id)), sasaran):
 			_metrik_frame_langkau += 1
 			continue
 		var pos_sebelum: Vector2 = nod.global_position
@@ -1215,24 +1224,31 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 		var rot := float(item.get("rot", 0.0))
 		var hp := int(item.get("hp", hp_lama if hp_lama != -999999 else 1))
-		var state: Dictionary = {}
-		if typeof(state_lama) == TYPE_DICTIONARY:
-			state = (state_lama as Dictionary).duplicate(true)
-		else:
-			state = {"jenis_state": 2, "keadaan": 0, "marah": 0.0, "fasa": "", "amaran": 0.0}
+		# Guna semula dict state lama bila nilai sama; salin cetek hanya bila
+		# ada perubahan (nilai state semuanya skalar, duplicate(true) tak perlu).
+		var state: Dictionary = state_lama if typeof(state_lama) == TYPE_DICTIONARY else {}
+		var salin_state: bool = typeof(state_lama) != TYPE_DICTIONARY
 		for k in ["jenis_state", "keadaan", "marah", "fasa", "amaran"]:
-			if item.has(k):
+			if item.has(k) and state.get(k) != item[k]:
+				if not salin_state:
+					state = state.duplicate()
+					salin_state = true
 				state[k] = item[k]
-		if not state.has("jenis_state"):
-			state["jenis_state"] = 2
-		if not state.has("keadaan"):
-			state["keadaan"] = 0
-		if not state.has("marah"):
-			state["marah"] = 0.0
-		if not state.has("fasa"):
-			state["fasa"] = ""
-		if not state.has("amaran"):
-			state["amaran"] = 0.0
+		for k in ["jenis_state", "keadaan", "marah", "fasa", "amaran"]:
+			if not state.has(k):
+				if not salin_state:
+					state = state.duplicate()
+					salin_state = true
+				if k == "jenis_state":
+					state[k] = 2
+				elif k == "keadaan":
+					state[k] = 0
+				elif k == "marah":
+					state[k] = 0.0
+				elif k == "fasa":
+					state[k] = ""
+				else:
+					state[k] = 0.0
 		var seq_snap := int(data.get("seq", -1))
 		var seq_lama := int(lama.get("seq", -1))
 		# Snapshot penuh boleh tiba selepas snapshot laju dengan masa sampel
@@ -1461,7 +1477,7 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 		var pj = _pemain_jauh[pid]
 		if pj != null and is_instance_valid(pj):
 			_kecualikan_mob_jauh(pj)
-	_masa_papar_jauh.erase("musuh|%s" % id)
+	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_MUSUH, id))
 
 func _kemas_kini_musuh(nod, hp: int) -> void:
 	if nod == null or not is_instance_valid(nod):
@@ -1543,7 +1559,7 @@ func _gerakkan_musuh(delta: float) -> void:
 		if jarak < 0.01 and beza_rot < 0.001:
 			_metrik_frame_langkau += 1
 			continue
-		if not _boleh_papar_jauh("musuh|%s" % str(id), pos_sasaran):
+		if not _boleh_papar_jauh(_kunci_jauh(KUNCI_JAUH_MUSUH, str(id)), pos_sasaran):
 			_metrik_frame_langkau += 1
 			continue
 		if _dalam_snap_entiti() or jarak > JARAK_SNAP_ENTITI or not _objek_dekat(pos_sasaran):
@@ -1561,7 +1577,7 @@ func _buang_musuh(id: String) -> void:
 	_musuh.erase(id)
 	_musuh_sasaran.erase(id)
 	_musuh_mati.erase(id)
-	_masa_papar_jauh.erase("musuh|%s" % id)
+	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_MUSUH, id))
 
 ## Peristiwa mula mati ikan daripada server: main animasi mati tempatan yang
 ## sama seperti singleplayer, tanpa spawn mayat dan tanpa ubah HP.
@@ -4524,8 +4540,8 @@ func _buang_pemain_jauh(id: String) -> void:
 	_cas_jauh.erase(id)
 	_status_jauh.erase(id)
 	_kesan_kerosakan_tertunda.erase(id)
-	_masa_papar_jauh.erase("pemain|%s" % id)
-	_masa_papar_jauh.erase("label|%s" % id)
+	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_PEMAIN, str(id)))
+	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_LABEL, str(id)))
 	_buang_label_nama(id)
 	var kapal = _kapal_jauh.get(id)
 	if kapal != null and is_instance_valid(kapal):
@@ -4586,7 +4602,7 @@ func _dapat_bekas_meteorit() -> Node2D:
 	return nod
 
 func _spawn_meteorit(id: String, pos: Vector2, rot: float, hp: int) -> void:
-	_masa_papar_jauh.erase("meteorit|%s" % id)
+	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_METEORIT, id))
 	var met := METEOR_SCENE.instantiate() as Node2D
 	if met == null:
 		return
@@ -4643,7 +4659,7 @@ func _gerakkan_meteorit(delta: float) -> void:
 		if jarak < 0.01 and beza_rot < 0.001:
 			_metrik_frame_langkau += 1
 			continue
-		if not _boleh_papar_jauh("meteorit|%s" % str(id), pos_sasaran):
+		if not _boleh_papar_jauh(_kunci_jauh(KUNCI_JAUH_METEORIT, str(id)), pos_sasaran):
 			_metrik_frame_langkau += 1
 			continue
 		if _dalam_snap_entiti() or jarak > JARAK_SNAP_ENTITI or not _objek_dekat(pos_sasaran):
@@ -4661,7 +4677,7 @@ func _buang_meteorit(id: String) -> void:
 		nod.queue_free()
 	_meteorit.erase(id)
 	_meteorit_sasaran.erase(id)
-	_masa_papar_jauh.erase("meteorit|%s" % id)
+	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_METEORIT, id))
 
 ## Bina entri beg daripada data inventori server.
 func _entri_inventori_server(item: Dictionary) -> Dictionary:
