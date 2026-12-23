@@ -39,7 +39,7 @@ jobs:
           path: |
             ~/bin/Godot.app
             ~/templates/extracted
-          key: godot-4.7.2-stable-macos-ios-templates-v1
+          key: godot-4.7.2-stable-macos-ios-templates-v2
 
       - name: Download Godot dan export templates
         if: steps.cache-godot.outputs.cache-hit != 'true'
@@ -60,21 +60,21 @@ jobs:
           find "$HOME/templates/extracted" -name "ios.zip" -o -name "macos.zip" | head
 
       - name: Pasang template iOS ke tempat yang dicari Godot
-        if: steps.cache-godot.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          DEST="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          # Godot cari folder versi "4.7.2.stable" (bukan "4.7.2-stable.stable").
+          DEST="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
           mkdir -p "$DEST"
-          # Tempat Godot cari template: fail "ios.zip" terus dalam folder versi ini.
+          # Godot perlukan fail "ios.zip" itu sendiri dalam folder versi ini.
           SRC=$(find "$HOME/templates/extracted" -name "ios.zip" | head -1)
           if [ -z "$SRC" ]; then
             echo "Tidak dapat ditemui ios.zip dalam .tpz. Isi kandungan:"
             find "$HOME/templates/extracted" -maxdepth 3 | head -50
             exit 1
           fi
-          unzip -q -o "$SRC" -d "$DEST"
+          cp -f "$SRC" "$DEST/ios.zip"
           echo "Template iOS dipasang di $DEST"
-          ls "$DEST" | head
+          ls -lh "$DEST/ios.zip"
 
       - name: Semak preset, ikon dan entry point
         run: |
@@ -87,12 +87,37 @@ jobs:
       - name: Export projek iOS kepada project Xcode
         run: |
           set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          # Preset iOS dalam repo belum ada nilai wajib Godot 4.7 dan kita
+          # hanya hasilkan projek Xcode tanpa tandatangan. Isi nilai placeholder
+          # pada salinan CI sahaja (tidak di-commit) supaya export jalan.
+          python3 - <<'PYCFG'
+          from pathlib import Path
+          p = Path("export_presets.cfg")
+          s = p.read_text()
+          if 'application/app_store_team_id=""' in s:
+              s = s.replace('application/app_store_team_id=""', 'application/app_store_team_id="ABCDE12345"')
+          for key, val in [
+              ("privacy/file_timestamp_access_reasons", "3"),
+              ("privacy/system_boot_time_access_reasons", "1"),
+              ("privacy/disk_space_access_reasons", "3"),
+          ]:
+              if key + "=" not in s:
+                  s = s.replace("privacy/photolibrary=false", "privacy/photolibrary=false\n" + key + "=" + val)
+          p.write_text(s)
+          p = Path("project.godot")
+          s = p.read_text()
+          if "textures/vram_compression/import_etc2_astc=true" not in s:
+              s = s.replace("[rendering]\n", "[rendering]\ntextures/vram_compression/import_etc2_astc=true\n")
+          p.write_text(s)
+          PYCFG
+          rm -rf build
           mkdir -p build
           "$HOME/bin/Godot.app/Contents/MacOS/Godot" --headless \
             --path "$GITHUB_WORKSPACE" \
             --export-release "$PRESET" \
             "$GITHUB_WORKSPACE/build/ShootingStar.xcodeproj" \
-            2>&1 | tee export.log
+            2>&1 | tee build/export.log
           status=${PIPESTATUS[0]}
           if [ "$status" -ne 0 ]; then
             echo "export gagal dengan kod $status"
@@ -107,8 +132,22 @@ jobs:
           cd "$GITHUB_WORKSPACE/build"
           # Godot hasilkan satu projek Xcode. Skim biasanya sama dengan nama projek;
           # kalau tidak, xcodebuild akan gagal dan log akan nyatakan skim yang ada.
-          PROJECT=$(ls -d *.xcodeproj | head -1)
-          SCHEME=$(basename "$PROJECT" .xcodeproj)
+          # Godot 4.7 hasilkan <nama>.xcodeproj, tetapi sesetengah template
+          # guna godot_apple_embedded.xcodeproj. Ambil skim sebenar dari projek.
+          if [ -d "godot_apple_embedded.xcodeproj" ]; then
+            PROJECT="godot_apple_embedded.xcodeproj"
+          else
+            PROJECT=$(ls -d *.xcodeproj | head -1)
+          fi
+          if [ -z "$PROJECT" ]; then
+            echo "Tiada .xcodeproj dalam build/"
+            ls -la
+            exit 1
+          fi
+          SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/{f=1; next} f && NF{print $1; exit}')
+          if [ -z "$SCHEME" ]; then
+            SCHEME="$(basename "$PROJECT" .xcodeproj)"
+          fi
           echo "Projek: $PROJECT  Skim: $SCHEME"
           xcodebuild \
             -project "$PROJECT" \
