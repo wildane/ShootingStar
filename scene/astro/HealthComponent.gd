@@ -107,9 +107,26 @@ func papar_kesan_kerosakan(jumlah: float, perisai: bool = false,
 		_trigger_hit_flash_effect(target_sprite)
 
 ## Multiplayer: visual mati tanpa menetapkan HP (HP sudah ditetapkan server).
+## Mati dalam kapal: guna logik exit sedia ada supaya pemain keluar kapal,
+## kawalan kapal lepas dan senjata/drill off. Kemudian kunci kawalan pemain
+## sehingga RespawnComponent menampakkan semula karakter.
+func _keluarkan_dari_kapal_dan_kunci_kawalan() -> void:
+	if player.has_node("RespawnComponent"):
+		var rc = player.get_node("RespawnComponent")
+		if rc.has_method("keluarkan_pemain_dari_kapal"):
+			rc.call("keluarkan_pemain_dari_kapal")
+	var sm = player.get_node_or_null("StateMachine")
+	if sm != null:
+		if sm.has_method("_kosongkan_semua_sentuhan"):
+			sm.call("_kosongkan_semua_sentuhan")
+		sm.set_process_input(false)
+		sm.set_process_unhandled_input(false)
+		sm.set_physics_process(false)
+
 func play_player_mati_visual_sahaja() -> void:
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()
+	_keluarkan_dari_kapal_dan_kunci_kawalan()
 	player.set_physics_process(false)
 	player.set_process(false)
 	if player is CharacterBody2D:
@@ -357,6 +374,8 @@ func play_player_death_sequence() -> void:
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()
 	
+	# Semua punca kematian SP (bunuh/hunger/thirsty) keluar kapal serta-merta.
+	_keluarkan_dari_kapal_dan_kunci_kawalan()
 	player.set_physics_process(false)
 	player.set_process(false)
 	

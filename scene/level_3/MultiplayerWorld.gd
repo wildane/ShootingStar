@@ -602,7 +602,9 @@ func _pakai_pos_tersimpan() -> void:
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
 	_samakan_sprite_state(pemain, nama_state)
-	_cetus_platform_spawn()
+	# Animasi spawn hanya pada join pertama akaun; rejoin tanpa animasi.
+	if bool(NetworkManager.get("pos_spawn_pertama")):
+		_cetus_platform_spawn()
 	print("[Multiplayer] Lokasi tersimpan dipakai: %s %.1f,%.1f" % [nama_state, pos.x, pos.y])
 
 ## Minta grid binaan awal hanya selepas dunia dan BuildGrid sedia. Selepas

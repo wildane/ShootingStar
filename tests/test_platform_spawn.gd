@@ -236,9 +236,15 @@ func _uji_mp() -> void:
 	if platform == null:
 		NetworkManager.putuskan()
 		return
-	var data_spawn := await _pantau_kesan(platform, 3000)
-	_semak_animasi(data_spawn, platform, "MPSPAWN")
-	_semak(int(data_spawn["bilangan"]) >= 1, "MPSPAWN8: animasi dicetuskan semasa spawn MP")
+	if bool(NetworkManager.get("pos_spawn_pertama")):
+		var data_spawn := await _pantau_kesan(platform, 3000)
+		_semak_animasi(data_spawn, platform, "MPSPAWN")
+		_semak(int(data_spawn["bilangan"]) >= 1, "MPSPAWN8: animasi dicetuskan semasa spawn MP")
+	else:
+		# Akaun sudah ada lokasi tersimpan (join semula): tiada animasi spawn.
+		await _tunggu(600)
+		_semak(int(platform.get("bilangan_kesan")) == 0 and not bool(platform.get("sedang_beranimasi")),
+			"MPSPAWN8: join semula tiada animasi spawn")
 	var pemain := await _tunggu_pemain(1200)
 	_semak(pemain != null, "MP10: pemain lokal wujud")
 	if pemain == null:

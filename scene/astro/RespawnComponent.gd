@@ -27,6 +27,9 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 	if _is_respawning: return
 	_is_respawning = true
 	_tutup_mod_bina()
+	# Semua punca kematian (bunuh/hunger/thirsty): keluar kapal serta-merta
+	# guna logik exit sedia ada supaya kapal tidak lagi dikawal semasa mati.
+	keluarkan_pemain_dari_kapal()
 	
 	# Simpan rujukan ke dalam cache pembolehubah
 	_cached_health_component = health_component
@@ -41,6 +44,7 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 	# Skrin hitam penuh
 	_black_screen = ColorRect.new()
 	_black_screen.color = Color(0, 0, 0, 0)
+	_black_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_black_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas_layer.add_child(_black_screen)
 	
@@ -201,6 +205,19 @@ func _on_respawn_pressed() -> void:
 	if is_instance_valid(player):
 		player.visible = true
 		player.modulate.a = 1.0
+		if player is CharacterBody2D:
+			player.velocity = Vector2.ZERO
+		# Pemain terus boleh bergerak sebaik karakter muncul (tanpa tunggu
+		# fade/animasi platform habis).
+		player.set_physics_process(true)
+		player.set_process(true)
+		var sm = player.get_node_or_null("StateMachine")
+		if sm != null:
+			if sm.has_method("_kosongkan_semua_sentuhan"):
+				sm.call("_kosongkan_semua_sentuhan")
+			sm.set_process_input(true)
+			sm.set_process_unhandled_input(true)
+			sm.set_physics_process(true)
 	if is_instance_valid(_cached_target_sprite):
 		_cached_target_sprite.modulate = Color.WHITE
 		_cached_target_sprite.modulate.a = 1.0
@@ -223,10 +240,6 @@ func _on_respawn_pressed() -> void:
 		bright_tween2.tween_property(_black_screen, "color:a", 0.0, baki)
 		await bright_tween2.finished
 
-	# Re-aktifkan pemprosesan logik dan kawalan input player selepas skrin cerah sepenuhnya
-	player.set_physics_process(true)
-	player.set_process(true)
-	
 	# 5. BERSIHKAN LAPISAN UI DARI MEMORI
 	if is_instance_valid(_canvas_layer):
 		_canvas_layer.queue_free()

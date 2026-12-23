@@ -202,6 +202,8 @@ var nama_server := ""
 var init_diterima := false
 ## true setelah mesej "pos_tersimpan" berasingan diterima untuk sesi ini.
 var pos_tersimpan_diterima := false
+## true bila pos_tersimpan ialah join pertama akaun (untuk animasi spawn).
+var pos_spawn_pertama := false
 ## true bila init membawa medan "inventori" (walaupun kosong).
 var inventori_dari_init := false
 ## true setelah mesej "inventori" berasingan diterima untuk sesi ini.
@@ -304,6 +306,7 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 func _reset_penanda_sesi() -> void:
 	init_diterima = false
 	pos_tersimpan_diterima = false
+	pos_spawn_pertama = false
 	inventori_dari_init = false
 	inventori_diterima = false
 	ping_ms = -1
@@ -342,6 +345,7 @@ func _kosongkan_state_sesi() -> void:
 	nama_server = ""
 	pos_tersimpan = {}
 	pos_tersimpan_diterima = false
+	pos_spawn_pertama = false
 	inventori_tersimpan = []
 	smelter_tersimpan = {}
 	vital_tersimpan = {}
@@ -914,6 +918,7 @@ func _process(_delta):
 			elif str(data.get("type", "")) == "pos_tersimpan":
 				if typeof(data.get("pos_tersimpan", null)) == TYPE_DICTIONARY:
 					pos_tersimpan = data["pos_tersimpan"]
+					pos_spawn_pertama = bool(data.get("spawn_pertama", false))
 					pos_tersimpan_diterima = true
 			elif str(data.get("type", "")) == "inventori":
 				if data.has("items") and typeof(data["items"]) == TYPE_ARRAY:

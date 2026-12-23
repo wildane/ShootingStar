@@ -377,6 +377,12 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 	# Part 14: pemain mati menjatuhkan semua barang inventori ke beg di posisinya.
 	if bool(v["mati"]) and not mati_sebelum:
 		_beg_drop_inventori_pemain(id, email)
+		# Mati dalam kapal: lepaskan penunggang serta-merta guna logik exit
+		# sedia ada (kawalan/railgun/drill/dron off) tanpa tunggu respawn.
+		if has_method("_kapal_keluar_untuk_respawn"):
+			call("_kapal_keluar_untuk_respawn", id)
+		if has_method("_hantar_kapal"):
+			call("_hantar_kapal")
 	if not bool(v["mati"]):
 		pulih = _vital_cuba_pulih(email, id, v)
 	_vital_kirim_bila_berubah(id, v)

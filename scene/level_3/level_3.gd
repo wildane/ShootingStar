@@ -144,7 +144,9 @@ func spawn_local() -> void:
 	else:
 		# Pulihkan HP dan tenaga pemain yang disimpan.
 		SaveManager.pakai_data_player(local_player)
-		_mainkan_kesan_platform_spawn()
+		# Animasi spawn hanya untuk New Game; Load Game terus tanpa animasi.
+		if SaveManager.slot_aktif == "":
+			_mainkan_kesan_platform_spawn()
 	print("[World] Local spawned ✔")
 
 ## Animasi spawn/respawn platform (logik sama untuk SP dan MP).

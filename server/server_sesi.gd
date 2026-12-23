@@ -312,13 +312,15 @@ func _process(delta: float) -> void:
 				_hantar(id, init)
 				var email := str(klien.get("email", ""))
 				var pos_awal: Dictionary
-				if _lokasi_klien.has(email):
+				var pertama_kali := not _lokasi_klien.has(email)
+				if not pertama_kali:
 					pos_awal = _lokasi_klien[email]
 				else:
 					# Akaun baharu: mula di kawasan binaan server supaya terus nampak
 					# semua objek dikongsi tanpa perlu berjalan jauh atau relog.
 					pos_awal = _pos_awal_pemain_baru()
-				_hantar(id, {"type": "pos_tersimpan", "pos_tersimpan": pos_awal})
+				_hantar(id, {"type": "pos_tersimpan", "pos_tersimpan": pos_awal,
+					"spawn_pertama": pertama_kali})
 				_hantar_inventori(id)
 				# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
 				var vv: Dictionary = _vital_email(email)
