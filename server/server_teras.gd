@@ -48,6 +48,10 @@ const RADAR_KEPING_SEL := 512
 const RADAR_KEPING_SEDUTAN_MAKS := 4
 ## Jangan tambah keping radar bila buffer WS sudah melebihi ambang ini (bait).
 const RADAR_TIMBUNAN_WS_MAKS := 32768
+## Saiz keping grid binaan (bait UTF-8) dan had hantar setiap bingkai.
+const GRID_KEPING_BAIT := SNAPSHOT_KEPING_BAIT
+const GRID_KEPING_SEDUTAN_MAKS := 4
+const GRID_TIMBUNAN_WS_MAKS := 32768
 ## Had outbound/inbound buffer WebSocket (bait) sebagai jaring keselamatan.
 const WS_BUFFER_BAIT := 4 * 1024 * 1024
 const HP_MAKS_LALAI := 10
@@ -113,6 +117,8 @@ var _radar_kotor := false
 ## Kepingan radar yang menunggu dihantar: id -> {seq, bahagian, indeks, jumlah}.
 var _radar_hantar: Dictionary = {}
 var _radar_seq := 0
+## Kepingan grid awal yang menunggu dihantar: id -> {seq, bahagian, indeks, jumlah}.
+var _grid_hantar: Dictionary = {}
 ## Nama server semasa (dihantar ke klien dan jadi kunci map radar).
 var _nama_server := NAMA_SERVER_LALAI
 var _masa_simpan_radar := 0.0
@@ -396,6 +402,67 @@ func _sedut_snapshot() -> void:
 			dihantar_giliran += 1
 			p.erase(jenis)
 		# p mungkin masih ada kepingan baki; kekal untuk sedutan seterusnya.
+
+## Pecahkan teks JSON kepada kepingan yang setiap satunya <= had_bait UTF-8.
+func _pecah_teks_keping(teks: String, had_bait: int) -> Array:
+	var keping: Array = []
+	var mula := 0
+	while mula < teks.length():
+		var ambil := mini(had_bait, teks.length() - mula)
+		var potong := teks.substr(mula, ambil)
+		while potong.to_utf8_buffer().size() > had_bait and ambil > 1:
+			ambil = int(ambil * 0.8) if ambil > 16 else ambil - 1
+			potong = teks.substr(mula, ambil)
+		keping.append(potong)
+		mula += ambil
+	return keping
+
+## Hantar data grid binaan awal selepas init: satu mesej jika kecil, atau
+## kepingan kecil jika besar supaya tidak melebihi had buffer WebSocket/MTU.
+func _mula_hantar_grid_awal(id: int) -> void:
+	if not _klien.has(id):
+		return
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var grid = _dunia.get_node_or_null("BuildGrid")
+	if grid == null:
+		return
+	var data_grid: Dictionary = grid.call("dapatkan_data_save")
+	var data := _snap_berikut({"type": "grid", "data": data_grid})
+	var teks := JSON.stringify(data)
+	if teks.to_utf8_buffer().size() <= GRID_KEPING_BAIT:
+		_hantar(id, data)
+		return
+	var bahagian := _pecah_teks_keping(teks, GRID_KEPING_BAIT)
+	_grid_hantar[id] = {"seq": int(data.get("seq", -1)), "bahagian": bahagian, "indeks": 0, "jumlah": bahagian.size()}
+
+## Hantar kepingan grid awal secara berperingkat (reliable, tertib).
+func _sedut_grid_chunk() -> void:
+	if _grid_hantar.is_empty():
+		return
+	for id in _grid_hantar.keys().duplicate():
+		var h: Dictionary = _grid_hantar[id]
+		if not _klien.has(id) or bool(_klien[id].get("putus", false)) or not bool(_klien[id].get("siap", false)):
+			_grid_hantar.erase(id)
+			continue
+		var klien: Dictionary = _klien[id]
+		if str(klien.get("jenis_sambungan", "ws")) == "ws":
+			var ws = klien.get("ws", null)
+			if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+				continue
+			if ws.has_method("get_current_outbound_buffered_amount"):
+				if int(ws.call("get_current_outbound_buffered_amount")) > GRID_TIMBUNAN_WS_MAKS:
+					continue
+		var bahagian: Array = h["bahagian"]
+		var dihantar := 0
+		while int(h["indeks"]) < bahagian.size() and dihantar < GRID_KEPING_SEDUTAN_MAKS:
+			var idx := int(h["indeks"])
+			_hantar(int(id), {"type": "grid_chunk", "seq": int(h["seq"]), "i": idx,
+				"n": int(h["jumlah"]), "d": bahagian[idx]})
+			h["indeks"] = idx + 1
+			dihantar += 1
+		if int(h["indeks"]) >= bahagian.size():
+			_grid_hantar.erase(id)
 
 ## Mula hantar radar pemain berkeping selepas init. Setiap mesej kecil supaya
 ## tidak melebihi had buffer WebSocket; klien cantum bila semua keping tiba.

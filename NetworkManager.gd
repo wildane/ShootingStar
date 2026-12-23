@@ -35,6 +35,8 @@ var _snapshot_terkini: Dictionary = {}
 var _snap_chunk_buf: Dictionary = {}
 ## Buffer kepingan radar berasingan (mesej radar_chunk).
 var _radar_chunk_buf: Dictionary = {}
+## Buffer kepingan grid binaan (mesej grid_chunk).
+var _grid_chunk_buf: Dictionary = {}
 ## Had selamat buffer WebSocket (bait). Data radar dihantar berkeping, tetapi
 ## buffer besar mengelak mesej besar gagal senyap (ERR_OUT_OF_MEMORY).
 const WS_BUFFER_BAIT := 4 * 1024 * 1024
@@ -200,6 +202,8 @@ var nama_server := ""
 var init_diterima := false
 ## true bila init membawa medan "inventori" (walaupun kosong).
 var inventori_dari_init := false
+## true setelah mesej "inventori" berasingan diterima untuk sesi ini.
+var inventori_diterima := false
 ## Identifier sambungan bertambah setiap connect_server (untuk simulasi).
 var _sesi_sambungan := 0
 ## true dalam proses server headless yang memiliki simulasi dunia.
@@ -298,6 +302,7 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 func _reset_penanda_sesi() -> void:
 	init_diterima = false
 	inventori_dari_init = false
+	inventori_diterima = false
 	ping_ms = -1
 	kelajuan_data_kbs = 0.0
 	_masa_ping_hantar_ms = 0
@@ -309,6 +314,7 @@ func _reset_penanda_sesi() -> void:
 	_snapshot_terakhir_seq = {}
 	_snapshot_terkini = {}
 	_radar_chunk_buf.clear()
+	_grid_chunk_buf.clear()
 	snapshot_dibuang = 0
 	snapshot_diterapkan = 0
 
@@ -515,6 +521,61 @@ func _terima_snap_chunk(data: Dictionary) -> void:
 		_snapshot_terakhir_seq[jenis] = seq
 	_snapshot_terkini[jenis] = parsed
 	_snap_chunk_buf.erase(key)
+
+## Cantum kepingan grid binaan. Bila semua keping tiba, jadikan snapshot grid
+## terkini supaya _sedut_snapshot_klien memaparkannya melalui grid_update.
+func _terima_grid_chunk(data: Dictionary) -> void:
+	var seq := int(data.get("seq", -1))
+	var idx := int(data.get("i", -1))
+	var total := int(data.get("n", 0))
+	var bahagian = data.get("d", null)
+	if seq < 0 or total <= 0 or total > 100000 or idx < 0 or idx >= total or typeof(bahagian) != TYPE_STRING:
+		return
+	var seq_lama := int(_snapshot_terakhir_seq.get("grid", -1))
+	if seq <= seq_lama:
+		snapshot_dibuang += 1
+		return
+	for k in _grid_chunk_buf.keys():
+		var b: Dictionary = _grid_chunk_buf[k]
+		if int(b.get("seq", -1)) < seq:
+			_grid_chunk_buf.erase(k)
+	var key := str(seq)
+	if not _grid_chunk_buf.has(key):
+		var parts: Array = []
+		for _i in range(total):
+			parts.append(null)
+		_grid_chunk_buf[key] = {"seq": seq, "total": total, "parts": parts, "diterima": 0, "masa": Time.get_ticks_msec()}
+	var buf: Dictionary = _grid_chunk_buf[key]
+	if int(buf.get("total", 0)) != total:
+		_grid_chunk_buf.erase(key)
+		return
+	var parts2: Array = buf["parts"]
+	if parts2[idx] == null:
+		parts2[idx] = str(bahagian)
+		buf["diterima"] = int(buf.get("diterima", 0)) + 1
+	# Buang buffer lama (>30 s) supaya kepingan grid tidak menimbun.
+	var kini_ms := Time.get_ticks_msec()
+	for k in _grid_chunk_buf.keys().duplicate():
+		var b: Dictionary = _grid_chunk_buf[k]
+		if kini_ms - int(b.get("masa", kini_ms)) > 30000:
+			_grid_chunk_buf.erase(k)
+	if int(buf.get("diterima", 0)) < total:
+		return
+	var teks := ""
+	for p in parts2:
+		teks += str(p)
+	var parsed = JSON.parse_string(teks)
+	_grid_chunk_buf.erase(key)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	if str(parsed.get("type", "")) != "grid" or typeof(parsed.get("data", null)) != TYPE_DICTIONARY:
+		return
+	var seq_hantar := int(parsed.get("seq", seq))
+	if seq_hantar <= int(_snapshot_terakhir_seq.get("grid", -1)):
+		snapshot_dibuang += 1
+		return
+	_snapshot_terakhir_seq["grid"] = seq_hantar
+	_snapshot_terkini["grid"] = parsed
 
 ## Cantum kepingan radar berasingan. Bila semua keping tiba, isi radar_tersimpan
 ## dan maklumkan MapOverlay melalui signal radar_update.
@@ -778,6 +839,9 @@ func _process(_delta):
 			if str(data.get("type", "")) == "snap_chunk":
 				_terima_snap_chunk(data)
 				continue
+			if str(data.get("type", "")) == "grid_chunk":
+				_terima_grid_chunk(data)
+				continue
 			if str(data.get("type", "")) == "radar_chunk":
 				_terima_radar_chunk(data)
 				continue
@@ -798,6 +862,7 @@ func _process(_delta):
 					vital_tersimpan = data["vital"]
 				radar_tersimpan = []
 				_radar_chunk_buf.clear()
+				_grid_chunk_buf.clear()
 				# Keserasian server lama: init masih boleh bawa radar_dilalui.
 				if data.has("radar_dilalui") and typeof(data["radar_dilalui"]) == TYPE_ARRAY:
 					radar_tersimpan = data["radar_dilalui"]
@@ -809,9 +874,11 @@ func _process(_delta):
 				beg_tersimpan = {}
 				inventori_tersimpan = []
 				inventori_dari_init = false
+				inventori_diterima = false
 				if data.has("inventori") and typeof(data["inventori"]) == TYPE_ARRAY:
 					inventori_tersimpan = data["inventori"]
 					inventori_dari_init = true
+					inventori_diterima = true
 				# Tanda sebelum signal: listener yang sambung lewat tetap nampak.
 				init_diterima = true
 				init_received.emit(data)
@@ -837,9 +904,13 @@ func _process(_delta):
 				drone_state_update.emit(data)
 			elif str(data.get("type", "")) == "drop":
 				drop_update.emit(data)
+			elif str(data.get("type", "")) == "pos_tersimpan":
+				if typeof(data.get("pos_tersimpan", null)) == TYPE_DICTIONARY:
+					pos_tersimpan = data["pos_tersimpan"]
 			elif str(data.get("type", "")) == "inventori":
 				if data.has("items") and typeof(data["items"]) == TYPE_ARRAY:
 					inventori_tersimpan = data["items"]
+					inventori_diterima = true
 					inventori_update.emit(data)
 			elif str(data.get("type", "")) == "smelter":
 				if data.has("keadaan") and typeof(data["keadaan"]) == TYPE_DICTIONARY:

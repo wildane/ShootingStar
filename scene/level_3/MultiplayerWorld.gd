@@ -4664,8 +4664,12 @@ func _pakai_inventori_tersimpan() -> void:
 	# Semak penanda NetworkManager: init mungkin sudah diproses sebelum
 	# signal init_received sempat disambung (beg kosong sebelum mine pertama).
 	_semak_init_dari_penanda()
-	# Tunggu init tiba: init sentiasa membawa "inventori" (walaupun []).
+	# Tunggu init dan mesej inventori berasingan tiba (atau init lama yang
+	# masih membawa inventori).
 	if not _init_diterima and not bool(NetworkManager.get("init_diterima")):
+		return
+	if not bool(NetworkManager.get("inventori_diterima")) \
+			and not bool(NetworkManager.get("inventori_dari_init")):
 		return
 	_isikan_beg_daripada_server(NetworkManager.inventori_tersimpan)
 	_inventori_tersimpan_dipaka = true
@@ -4733,6 +4737,11 @@ func _on_init_diterima(data) -> void:
 	_pakai_vital()
 	var inv := get_node_or_null("/root/InventoryManager")
 	if inv == null:
+		return
+	# Server baharu hantar inventori dalam mesej berasingan selepas init.
+	# Jangan kosongkan beg lama semasa menunggu mesej itu.
+	var ada_inventori_init: bool = typeof(data) == TYPE_DICTIONARY and data.has("inventori")
+	if not ada_inventori_init and not bool(NetworkManager.get("inventori_diterima")):
 		return
 	# Palang sementara: kemas kini UI tidak boleh menghantar inventori_minta
 	# balik ke server semasa kita memulihkan beg.

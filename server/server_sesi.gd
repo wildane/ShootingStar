@@ -305,27 +305,29 @@ func _process(delta: float) -> void:
 		if not klien["siap"]:
 			if str(klien.get("email", "")) != "":
 				klien["siap"] = true
+				# Init hanya medan kecil supaya klien cepat masuk game. Data besar
+				# dihantar dalam mesej berasingan sejurus selepas init.
 				var init := {"type": "init", "id": str(id), "seed": _seed_dunia, "masa_grace": _masa_grace_putus, "nama_server": _nama_server}
-				var grid_init2 := _grid_nod()
-				if grid_init2 != null:
-					init["grid"] = grid_init2.call("dapatkan_data_save")
+				_hantar(id, init)
 				var email := str(klien.get("email", ""))
+				var pos_awal: Dictionary
 				if _lokasi_klien.has(email):
-					init["pos_tersimpan"] = _lokasi_klien[email]
+					pos_awal = _lokasi_klien[email]
 				else:
 					# Akaun baharu: mula di kawasan binaan server supaya terus nampak
 					# semua objek dikongsi tanpa perlu berjalan jauh atau relog.
-					init["pos_tersimpan"] = _pos_awal_pemain_baru()
-				init["inventori"] = _konteks_inventori_email(email)
+					pos_awal = _pos_awal_pemain_baru()
+				_hantar(id, {"type": "pos_tersimpan", "pos_tersimpan": pos_awal})
+				_hantar_inventori(id)
 				# HP dan tenaga tersimpan (nilai rasmi server) untuk email ini.
-				init["vital"] = _vital_untuk(email)
-				# Radar dihantar berasingan dan berkeping selepas init supaya init
-				# kekal kecil (akaun dengan peta besar tidak tersangkut).
 				var vv: Dictionary = _vital_email(email)
 				_klien[id]["vital_masa"] = Time.get_ticks_msec()
 				_klien[id]["vital_tenaga"] = float(vv["tenaga"])
 				_klien[id]["vital_hp"] = int(vv["hp"])
-				_hantar(id, init)
+				_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
+				# Grid dihantar berasingan: satu mesej jika kecil, berkeping jika besar.
+				_mula_hantar_grid_awal(id)
+				# Radar dihantar berasingan dan berkeping selepas init.
 				_mula_hantar_radar(id, email)
 				_hantar_snapshot_kepada(id, _data_dunia(), true)
 				_hantar_world()
@@ -334,9 +336,6 @@ func _process(delta: float) -> void:
 				_hantar_smelter_kepada(id, true)
 				_hantar_power_kepada(id, true)
 				_hantar_semua_drone_state(id)
-				var grid_init := _grid_nod()
-				if grid_init != null:
-					_hantar_snapshot_kepada(id, {"type": "grid", "data": grid_init.call("dapatkan_data_save")}, true)
 				# Snapshot penuh dihantar terus masa join supaya semua objek server
 				# (inverter, solar, plan, kilang, perabot) wujud pada klien baharu.
 				_hantar_snapshot_binaan(id)
@@ -502,7 +501,8 @@ func _process(delta: float) -> void:
 
 	# Bug 002-2: hantar snapshot pending terbaru ikut kadar terkawal.
 	_sedut_snapshot()
-	# Hantar keping radar yang masih tertunggak (berperingkat).
+	# Hantar keping grid dan radar yang masih tertunggak (berperingkat).
+	_sedut_grid_chunk()
 	_sedut_radar()
 
 func _mesej_masuk(id: int, teks: String) -> void:

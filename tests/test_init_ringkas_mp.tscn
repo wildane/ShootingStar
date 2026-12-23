@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/test_init_ringkas_mp.gd" id="1"]
+
+[node name="TestInitRingkasMP" type="Node"]
+script = ExtResource("1")
