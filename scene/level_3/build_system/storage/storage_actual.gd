@@ -180,6 +180,7 @@ func _ready() -> void:
 			inv.inventory_dikemaskini.connect(_on_inventori_berubah)
 
 	_bina_butang_part13()
+	_kemas_butang_aksi()
 	_bina_grid()
 	_bina_lapisan_seret()
 	_bina_panel_repair()
@@ -217,38 +218,15 @@ func _bina_butang_part13() -> void:
 		# Footer: pager + keterangan + Close di kiri, butang aksi di kanan.
 		# Kolum butang mengisi tinggi penuh dari bawah grid sampai bawah panel;
 		# pager diberi pampasan jarak supaya kekal tepat di tengah panel.
-		var indeks: int = pager_beg.get_index()
-		vbox.remove_child(pager_beg)
-		vbox.remove_child(keterangan)
-		if penutup != null and is_instance_valid(penutup):
-			vbox.remove_child(penutup)
-		_pusat_pager_kolum_storan(pager_beg as HBoxContainer, 52.0)
-		var baris := HBoxContainer.new()
-		baris.name = "BarisBawah"
-		baris.add_theme_constant_override("separation", 6)
-		var kiri := VBoxContainer.new()
-		kiri.name = "KolumKeterangan"
-		kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		kiri.add_theme_constant_override("separation", 3)
-		kiri.add_child(pager_beg)
-		kiri.add_child(keterangan)
-		if penutup != null and is_instance_valid(penutup):
-			kiri.add_child(penutup)
-		baris.add_child(kiri)
+		# Sama seperti panel Ship/BAG/Player: guna _susun_footer_aksi supaya
+		# pager, keterangan, Close dan kolum butang aksi disusun sama.
 		var kolum := VBoxContainer.new()
 		kolum.name = "ButangDropKolum"
-		kolum.custom_minimum_size = Vector2(46.0, 0.0)
-		kolum.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		kolum.add_theme_constant_override("separation", 2)
-		baris.add_child(kolum)
-		vbox.add_child(baris)
-		vbox.move_child(baris, indeks)
 		butang_drop = Button.new()
 		butang_drop.name = "ButangDrop"
 		butang_drop.text = "Drop"
 		butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
-		butang_drop.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		butang_drop.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		butang_drop.add_theme_font_size_override("font_size", 7)
 		butang_drop.visible = false
 		butang_drop.pressed.connect(_on_drop_pressed)
@@ -257,12 +235,65 @@ func _bina_butang_part13() -> void:
 		butang_drop_semua.name = "ButangDropAll"
 		butang_drop_semua.text = "Drop All"
 		butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
-		butang_drop_semua.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		butang_drop_semua.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		butang_drop_semua.add_theme_font_size_override("font_size", 7)
 		butang_drop_semua.visible = false
 		butang_drop_semua.pressed.connect(_on_drop_all_pressed)
 		kolum.add_child(butang_drop_semua)
+		_susun_footer_aksi(vbox as VBoxContainer, pager_beg, keterangan, kolum, penutup)
+
+## Susun pager + keterangan + Close di kiri dan kolum butang aksi di kanan.
+## Sama seperti panel Ship/BAG/Player. Kolum butang mengisi tinggi penuh dari
+## bawah grid sampai bawah panel; pager kekal tepat di tengah panel.
+func _susun_footer_aksi(susun: VBoxContainer, pager: Control, kotak: Control,
+		kolum: VBoxContainer, baris_butang: Control) -> void:
+	if not is_instance_valid(susun) or not is_instance_valid(pager) \
+			or not is_instance_valid(kotak) or not is_instance_valid(kolum):
+		return
+	var indeks: int = pager.get_index()
+	for nod in [pager, kotak, baris_butang]:
+		if nod != null and is_instance_valid(nod) and nod.get_parent() == susun:
+			susun.remove_child(nod)
+	if kolum.get_parent() != null:
+		kolum.get_parent().remove_child(kolum)
+	_pusat_pager_kolum_storan(pager as HBoxContainer, 52.0)
+	var baris := HBoxContainer.new()
+	baris.name = "BarisBawah"
+	baris.add_theme_constant_override("separation", 6)
+	var kiri := VBoxContainer.new()
+	kiri.name = "KolumKeterangan"
+	kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kiri.add_theme_constant_override("separation", 3)
+	kiri.add_child(pager)
+	kiri.add_child(kotak)
+	if baris_butang != null and is_instance_valid(baris_butang):
+		kiri.add_child(baris_butang)
+	baris.add_child(kiri)
+	kolum.custom_minimum_size = Vector2(46.0, 0.0)
+	kolum.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	baris.add_child(kolum)
+	susun.add_child(baris)
+	susun.move_child(baris, indeks)
+
+## Sama seperti panel Ship/Player: butang Drop/Drop All mengisi tinggi kolum
+## (dari bawah grid sampai atas Close), lebar 46 px, jarak 2 px dikekalkan.
+func _kemas_butang_aksi() -> void:
+	for nod in [butang_drop, butang_drop_semua]:
+		if not is_instance_valid(nod):
+			continue
+		var butang := nod as Button
+		butang.custom_minimum_size = Vector2(46.0, 14.0)
+		butang.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		butang.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var kotak: StyleBox = butang.get_theme_stylebox(keadaan)
+			if kotak == null:
+				continue
+			var salinan := kotak.duplicate() as StyleBox
+			if salinan == null:
+				continue
+			salinan.content_margin_top = 1.0
+			salinan.content_margin_bottom = 1.0
+			butang.add_theme_stylebox_override(keadaan, salinan)
 
 ## Jarak fleksibel kiri/kanan pada baris pager: anak panah kekal di sisi dan
 ## pager (<, nombor, >) tepat di tengah panel kerana kedua-dua jarak sama lebar.

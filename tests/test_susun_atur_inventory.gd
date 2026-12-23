@@ -199,8 +199,27 @@ func _jalan() -> void:
 		storage.butang_down_simpanan, storage.butang_sebelum_simpanan,
 		storage.butang_selepas_simpanan, storage.butang_up_simpanan)
 	_semak_pager("STORAGE bawah", storage.menu_ui, storage.pager_beg)
+	# Sama seperti Ship/Player: butang Drop/Drop All dalam kolum aksi, selebar
+	# 46 px, dan sama tinggi dengan butang aksi Ship.
 	_semak_kolum("STORAGE", storage.menu_ui, storage.grid_beg, storage.butang_drop.get_parent(),
 		[storage.butang_drop, storage.butang_drop_semua], 78.0)
+	var tinggi_ship: float = ship.butang_drop.get_global_rect().size.y
+	var saiz_storan: Vector2 = storage.butang_drop.get_global_rect().size
+	_semak(absf(saiz_storan.x - 46.0) <= 0.5 and absf(saiz_storan.y - 48.0) <= 1.0,
+		"STORAGE: saiz butang Drop sama dengan butang aksi Ship (%.1f x %.1f, Ship tinggi %.1f)"
+		% [saiz_storan.x, saiz_storan.y, tinggi_ship])
+	var jarak_storan: float = storage.butang_drop_semua.get_global_rect().position.y \
+		- storage.butang_drop.get_global_rect().end.y
+	var jarak_ship: float = ship.butang_drop_semua.get_global_rect().position.y \
+		- ship.butang_drop.get_global_rect().end.y
+	_semak(absf(jarak_storan - jarak_ship) <= 0.5,
+		"STORAGE: jarak antara Drop dan Drop All sama dengan Ship (%.1f px vs %.1f px)"
+		% [jarak_storan, jarak_ship])
+	var pr_storan: Rect2 = storage.menu_ui.get_global_rect()
+	var kolum_storan: Rect2 = storage.butang_drop.get_parent().get_global_rect()
+	_semak(absf(kolum_storan.end.x - (pr_storan.end.x - 8.0)) <= 1.0,
+		"STORAGE: kolum butang berada di tepi kanan panel (%.1f vs %.1f)"
+		% [kolum_storan.end.x, pr_storan.end.x - 8.0])
 
 	print("LULUS=", lulus)
 	await get_tree().process_frame
