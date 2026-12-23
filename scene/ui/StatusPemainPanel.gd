@@ -40,10 +40,6 @@ var label_overweight_weight: Label = null
 
 const SAIZ_FON_WEIGHT_PEMAIN: int = 5
 const SAIZ_FON_WEIGHT_MIN: int = 3
-## Panel Player Inventory kecil (264 x 472) dengan avatar 56 px dan tile butang
-## 76 px: fon bar status dikecilkan supaya 5 baris stat muat dalam ruang avatar.
-var saiz_fon_kecil: bool = false
-const SAIZ_FON_KECIL: int = 3
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -56,9 +52,6 @@ func _ready() -> void:
 	_bina_stat_ringkas("weight", "Weight")
 	_bina_stat_ringkas("speed", "Speed")
 	_kemas_kini_nilai()
-
-func _saiz_fon(asas: int) -> int:
-	return SAIZ_FON_KECIL if saiz_fon_kecil else asas
 
 func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	var kotak := PanelContainer.new()
@@ -93,7 +86,7 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	kanan.name = "Kanan_%s" % id.capitalize()
 	kanan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	kanan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	kanan.add_theme_constant_override("separation", 0 if saiz_fon_kecil else 2)
+	kanan.add_theme_constant_override("separation", 2)
 	kanan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	baris.add_child(kanan)
 
@@ -107,7 +100,7 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	var label_nama := Label.new()
 	label_nama.name = "Label_%s" % id.capitalize()
 	label_nama.text = nama
-	label_nama.add_theme_font_size_override("font_size", _saiz_fon(7))
+	label_nama.add_theme_font_size_override("font_size", 7)
 	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_nama.clip_text = true
 	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -135,7 +128,7 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	var label_nilai := Label.new()
 	label_nilai.name = "Nilai_%s" % id.capitalize()
 	label_nilai.text = "--"
-	label_nilai.add_theme_font_size_override("font_size", _saiz_fon(6))
+	label_nilai.add_theme_font_size_override("font_size", 6)
 	label_nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label_nilai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_nilai.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -147,7 +140,7 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	bar.max_value = 100.0
 	bar.value = 100.0
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0.0, 4.0 if saiz_fon_kecil else 6.0)
+	bar.custom_minimum_size = Vector2(0.0, 6.0)
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var trek := StyleBoxFlat.new()
@@ -207,7 +200,7 @@ func _bina_stat_ringkas(id: String, nama: String) -> void:
 	var label_nama := Label.new()
 	label_nama.name = "Label_%s" % id.capitalize()
 	label_nama.text = nama
-	label_nama.add_theme_font_size_override("font_size", _saiz_fon(7))
+	label_nama.add_theme_font_size_override("font_size", 7)
 	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label_nama.clip_text = true
 	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -217,8 +210,6 @@ func _bina_stat_ringkas(id: String, nama: String) -> void:
 	label_nilai.name = "Nilai_%s" % id.capitalize()
 	label_nilai.text = "--"
 	var saiz_asas: int = SAIZ_FON_WEIGHT_PEMAIN if id == "weight" else 6
-	if saiz_fon_kecil:
-		saiz_asas = SAIZ_FON_KECIL
 	label_nilai.add_theme_font_size_override("font_size", saiz_asas)
 	label_nilai.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label_nilai.size_flags_horizontal = Control.SIZE_EXPAND_FILL
