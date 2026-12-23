@@ -3,16 +3,19 @@ extends Node2D
 ## Ujian bentuk collision dan area detection meteorit (poligon siluet sprite).
 ## SP: default
 ## MP: -- --mod=mp (semak peraturan sentuh yang sama dengan multiplayer)
-##   B1-B4: CollisionPolygon2D ada pada Area2D dan StaticBody2D, tiada bulatan,
-##          dan poligon padan dengan siluet opacity sprite Image_316.png.
+##   B1-B4: CollisionPolygon2D ada pada Area2D (area detection, dikembangkan
+##          JIDAR_DETEKSI) dan StaticBody2D (collision, siluet sebenar), tiada
+##          bulatan, dan poligon collision padan dengan siluet sprite.
 ##   B5-B7: bentuk berputar bersama sprite; jarak bertanda ikut poligon, bukan
 ##          bulatan lama 25.5 px.
-##   B8-B10: pemain berjalan kaki berhenti pada poligon dan area sentuh hanya
-##          aktif bila badan benar-benar bersentuh bentuk.
-##   B11-B12: gerudi Mining Ship hanya melombong bila hujung menyentuh poligon;
-##          titik pada bulatan lama tetapi di luar poligon tidak melombong.
-##   B13-B15: sentuh pemain MP guna poligon yang sama (tiada jalan pintas jarak).
-##   B16: batu lombong biome turut guna poligon siluet sprite.
+##   B8-B10: pemain berjalan kaki masuk area detection DAHULU (sebelum collide)
+##          dan kemudian berhenti pada siluet poligon; area sentuh aktif.
+##   B11-B12: gerudi Mining Ship guna margin detection yang sama: tidak
+##          melombong di luar margin, mula sebelum sentuh siluet, dan terus
+##          melombong bila hujung masuk siluet.
+##   B13-B15: sentuh pemain MP guna poligon + margin yang sama (tiada jalan
+##          pintas jarak).
+##   B16: batu lombong biome turut guna poligon siluet dan area lebih besar.
 
 const METEORIT := preload("res://scene/meteorite/meteoritecluster.tscn")
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
@@ -94,14 +97,29 @@ func _jalan() -> void:
 				poly_badan = anak as CollisionPolygon2D
 	_semak(poly_area != null and poly_area.polygon.size() >= 3,
 		"B1: Area2D meteorit guna CollisionPolygon2D (%d bucu)" % (poly_area.polygon.size() if poly_area != null else 0))
+	var luas_badan: float = _luas_poligon(poly_badan.polygon) if poly_badan != null else 0.0
+	var luas_area: float = _luas_poligon(poly_area.polygon) if poly_area != null else 0.0
 	_semak(poly_badan != null and poly_badan.polygon.size() >= 3
-			and poly_badan.polygon == poly_area.polygon,
-		"B2: StaticBody2D meteorit guna poligon siluet yang sama")
+			and poly_area != null and poly_area.polygon != poly_badan.polygon
+			and luas_area > luas_badan,
+		"B2: poligon area lebih besar daripada poligon collision (%.1f > %.1f px2)" % [luas_area, luas_badan])
 	_semak(not ada_bulatan, "B3: tiada CircleShape2D pada meteorit")
-	var poly: PackedVector2Array = poly_area.polygon
+	var poly: PackedVector2Array = poly_badan.polygon
 	var luas: float = _luas_poligon(poly)
 	_semak(luas > 1250.0 and luas < 1600.0,
-		"B4a: luas poligon ikut siluet (%.1f px2, bulatan lama 2078 px2)" % luas)
+		"B4a: luas poligon collision ikut siluet (%.1f px2, bulatan lama 2078 px2)" % luas)
+	# Titik 7 px di luar bucu atas siluet mesti dalam area detection; 9 px di luar
+	# mesti di luar area. Ini sahkan margin detection sekitar JIDAR_DETEKSI.
+	var bucu_atas: Vector2 = poly[0]
+	for p in poly:
+		if p.y < bucu_atas.y:
+			bucu_atas = p
+	var titik_margin_dalam: Vector2 = bucu_atas + Vector2(0.0, -(BENTUK.JIDAR_DETEKSI - 1.0))
+	var titik_margin_luar: Vector2 = bucu_atas + Vector2(0.0, -(BENTUK.JIDAR_DETEKSI + 1.0))
+	_semak(Geometry2D.is_point_in_polygon(titik_margin_dalam, poly_area.polygon)
+			and not Geometry2D.is_point_in_polygon(titik_margin_luar, poly_area.polygon)
+			and poly_area.polygon == BENTUK.poligon_kembang(poly_badan.polygon, BENTUK.JIDAR_DETEKSI),
+		"B4c: poligon area dikembangkan %.0f px ke luar siluet" % BENTUK.JIDAR_DETEKSI)
 	# Bandingkan kandungan poligon dengan alpha sprite (256 px, skala 0.2).
 	var img: Image = TEKS_METEOR.get_image()
 	img.decompress()
@@ -161,25 +179,29 @@ func _jalan() -> void:
 	akar.add_child(pemain)
 	pemain.global_position = Vector2(0.0, -60.0)
 	await _tunggu_fizik(2)
-	# -31 px: sentuh bulatan lama (25.5 + 6 = 31.5) tetapi belum sentuh poligon
-	# (tepi atas poligon ~23.8 + 6 = 29.8).
-	pemain.global_position = Vector2(0.0, -34.0)
+	# -45 px: hujung bawah kapsul (9 px) masih 12 px dari siluet, luar margin
+	# detection 8 px. Lombong belum mula.
+	pemain.global_position = Vector2(0.0, -45.0)
 	await _tunggu_fizik(3)
 	_semak(not pemain.has_meta("batu_lombong_aktif"),
-		"B8: pada bulatan lama tetapi luar poligon, lombong belum mula")
+		"B8: di luar margin detection, lombong belum mula")
+	# -37 px: hujung bawah kapsul 4 px di luar siluet, sudah masuk area
+	# detection tetapi BELUM collide dengan StaticBody2D.
+	pemain.global_position = Vector2(0.0, -37.0)
+	await _tunggu_fizik(3)
+	_semak(pemain.has_meta("batu_lombong_aktif")
+			and pemain.get_meta("batu_lombong_aktif") == met_pemain
+			and pemain.global_position.y <= -36.5,
+		"B9: area detection mula melombong sebelum pemain collide (y %.1f)" % pemain.global_position.y)
 	# Bergerak ke bawah sehingga bersentuh poligon (badan pejal menghalang).
 	for _i in 40:
 		pemain.move_and_collide(Vector2(0.0, 0.5))
 		await get_tree().physics_frame
 	var jidar_pemain: float = BENTUK.jarak_bertanda(met_pemain, pemain.global_position)
-	_semak(jidar_pemain >= 6.0 - 0.8 and pemain.global_position.y < 0.0,
-		"B9: pemain berhenti pada sempadan poligon (jidar %.2f px)" % jidar_pemain)
-	# Tekan sedikit ke dalam bentuk supaya Area2D mengesan sentuhan.
-	pemain.global_position.y += 0.5
-	await _tunggu_fizik(2)
-	_semak(pemain.has_meta("batu_lombong_aktif")
-			and pemain.get_meta("batu_lombong_aktif") == met_pemain,
-		"B10: area sentuh mula melombong bila bersentuh bentuk sebenar")
+	_semak(jidar_pemain >= 9.0 - 1.0 and pemain.global_position.y < 0.0,
+		"B10: pemain berhenti pada sempadan siluet poligon (jidar pusat %.2f px)" % jidar_pemain)
+	_semak(pemain.has_meta("batu_lombong_aktif") and pemain.global_position.y < 0.0,
+		"B10b: lombong kekal aktif semasa pemain dihentikan collision")
 	pemain.queue_free()
 	met_pemain.queue_free()
 	await _tunggu_fizik(2)
@@ -192,18 +214,25 @@ func _jalan() -> void:
 	kapal.set_process(false)
 	kapal.global_position = Vector2.ZERO
 	kapal.set("_dipandu", true)
-	var met_gerudi: Node2D = _buat_meteorit(akar, Vector2(25.5, -15.0))
+	var met_gerudi: Node2D = _buat_meteorit(akar, Vector2(28.0, -15.0))
 	await get_tree().process_frame
 	kapal.set("_alat_aktif", true)
 	for _i in 66:
 		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
 	_semak(kapal.get("_sasaran_lombong") == null and int(met_gerudi.get("hp")) == 10,
-		"B11: hujung gerudi pada bulatan lama (luar poligon) tidak melombong")
+		"B11: hujung gerudi di luar margin detection tidak melombong")
+	# 25.5 px: hujung gerudi ~6.6 px di luar siluet, dalam margin detection 8 px
+	# tetapi belum sentuh bentuk dan belum pada had tembus.
+	_pindah_meteorit(met_gerudi, Vector2(25.5, -15.0))
+	for _i in 66:
+		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
+	_semak(kapal.get("_sasaran_lombong") == met_gerudi and int(met_gerudi.get("hp")) < 10,
+		"B11b: gerudi mula melombong dalam margin detection sebelum sentuh siluet (HP %d)" % int(met_gerudi.get("hp")))
 	_pindah_meteorit(met_gerudi, Vector2(0.0, -35.0))
 	for _i in 66:
 		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
 	_semak(kapal.get("_sasaran_lombong") == met_gerudi and int(met_gerudi.get("hp")) < 10,
-		"B12: hujung gerudi bersentuh poligon mula melombong (HP %d)" % int(met_gerudi.get("hp")))
+		"B12: hujung gerudi masuk siluet poligon terus melombong (HP %d)" % int(met_gerudi.get("hp")))
 	kapal.queue_free()
 	met_gerudi.queue_free()
 	await get_tree().process_frame
@@ -225,14 +254,14 @@ func _jalan() -> void:
 	cs_mp.shape = kapsul
 	p_mp.add_child(cs_mp)
 	akar.add_child(p_mp)
-	p_mp.global_position = Vector2(0.0, 200.0 - 31.0)
+	p_mp.global_position = Vector2(0.0, 200.0 - 39.5)
 	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "",
-		"B13: MP pada bulatan lama tetapi luar poligon tidak dikira sentuh")
-	p_mp.global_position = Vector2(0.0, 200.0 - 28.0)
+		"B13: MP di luar margin detection tidak dikira sentuh")
+	p_mp.global_position = Vector2(0.0, 200.0 - 36.0)
 	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "7",
-		"B14: MP sentuh bila badan bersentuh poligon (sama seperti SP)")
+		"B14: MP sentuh bila dalam margin detection yang sama (sama seperti SP)")
 	_semak(MODE == "mp" or MODE == "sp",
-		"B15: mod %s guna bentuk poligon yang sama" % MODE)
+		"B15: mod %s guna bentuk poligon dan margin yang sama" % MODE)
 	p_mp.queue_free()
 	met_mp.queue_free()
 	mw.free()
@@ -244,14 +273,28 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	var ada_poly_batu := false
 	var ada_bulat_batu := false
-	for anak in batu.find_children("*", "CollisionPolygon2D", true, false):
-		if (anak as CollisionPolygon2D).polygon.size() >= 3:
-			ada_poly_batu = true
 	for anak in batu.find_children("*", "CollisionShape2D", true, false):
 		if (anak as CollisionShape2D).shape is CircleShape2D:
 			ada_bulat_batu = true
-	_semak(ada_poly_batu and not ada_bulat_batu,
-		"B16: batu lombong biome guna poligon siluet, bukan bulatan")
+	var poly_batu_badan: Array[PackedVector2Array] = []
+	var poly_batu_area: Array[PackedVector2Array] = []
+	for anak in batu.get_children():
+		if anak is StaticBody2D:
+			for cucu in anak.get_children():
+				if cucu is CollisionPolygon2D and (cucu as CollisionPolygon2D).polygon.size() >= 3:
+					poly_batu_badan.append((cucu as CollisionPolygon2D).polygon)
+		elif anak is CollisionPolygon2D and (anak as CollisionPolygon2D).polygon.size() >= 3:
+			poly_batu_area.append((anak as CollisionPolygon2D).polygon)
+	var semua_besar := poly_batu_badan.size() > 0 and poly_batu_badan.size() == poly_batu_area.size()
+	if semua_besar:
+		for i in poly_batu_badan.size():
+			ada_poly_batu = true
+			if _luas_poligon(poly_batu_area[i]) <= _luas_poligon(poly_batu_badan[i]):
+				semua_besar = false
+			if poly_batu_area[i] != BENTUK.poligon_kembang(poly_batu_badan[i], BENTUK.JIDAR_DETEKSI):
+				semua_besar = false
+	_semak(ada_poly_batu and semua_besar and not ada_bulat_batu,
+		"B16: batu lombong biome guna poligon siluet dan area +%.0f px (%d poligon)" % [BENTUK.JIDAR_DETEKSI, poly_batu_area.size()])
 
 	print("LULUS=", lulus)
 	await get_tree().process_frame

@@ -3,6 +3,8 @@
 # ==========================================================
 extends Area2D
 
+const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+
 # Kelajuan perlahan mengikut kod base asal anda
 var speed: float = 0.03
 var rotation_speed: float = 0.03
@@ -46,6 +48,7 @@ const WARNA_KILAT: Color = Color(1.8, 1.8, 1.8)
 func _ready() -> void:
 	# Kumpulan ini dipakai tutorial untuk menunjuk meteor terdekat.
 	add_to_group("Meteorit")
+	_sedia_poligon_sentuh()
 	direction = Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized()
 	rotation_speed = randf_range(-0.1, 0.1)
 	
@@ -68,6 +71,16 @@ func _ready() -> void:
 		spark_vfx.visible = false
 	if _boleh_tidur():
 		set_physics_process(false)
+
+## Poligon area sentuh (root Area2D) dikembangkan keluar sebanyak
+## JIDAR_DETEKSI px dari siluet sebenar. StaticBody2D kekal siluet penuh,
+## jadi pemain masuk area detection dahulu sebelum collide dengan batu.
+func _sedia_poligon_sentuh() -> void:
+	var bentuk := get_node_or_null("CollisionPolygon2D") as CollisionPolygon2D
+	if bentuk == null or bentuk.polygon.size() < 3:
+		return
+	bentuk.polygon = BentukLombongRef.poligon_kembang(
+		bentuk.polygon, BentukLombongRef.JIDAR_DETEKSI)
 
 # Pergerakan dibuat dalam tick fizik, bukan tick render. Badan pejal meteorit
 # (StaticBody2D) mesti bergerak pada masa yang sama dengan pemain supaya

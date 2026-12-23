@@ -31,7 +31,6 @@ const KELAJUAN_MENARA := 12.0
 const TOLERANSI_LARAS := 6.0
 const JARAK_LOMBONG := 64.0
 const SELA_LOMBONG := 0.5
-const SENTUH_JIDAR := 2.0
 const JIDAR_MOB := 10.0
 const JEJARI_AOE_MOB := 56.0
 const HUJUNG_GERUDI := Vector2(0.0, -15.0)
@@ -1800,9 +1799,10 @@ func _kapal_cari_lombong(k: Dictionary):
 			if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
 				continue
 			var jarak := BentukLombongRef.jarak_bertanda(objek, hujung)
+			var jidar_sentuh: float = BentukLombongRef.jidar_sentuh_gerudi(objek)
 			if calon.is_in_group("enemy") or calon.is_in_group("Raider") or calon.is_in_group("Lebah"):
 				jarak -= JIDAR_MOB
-			if jarak > SENTUH_JIDAR or jarak >= jarak_terdekat:
+			if jarak > jidar_sentuh or jarak >= jarak_terdekat:
 				continue
 			jarak_terdekat = jarak
 			terdekat = objek

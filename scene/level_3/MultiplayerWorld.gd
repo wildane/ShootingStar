@@ -805,7 +805,8 @@ func _jejari_badan_pemain(pemain: Node2D) -> float:
 	return 6.0
 
 func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
-	return BentukLombongRef.jarak_bertanda(met, pemain.global_position) <= _jejari_badan_pemain(pemain)
+	return BentukLombongRef.jarak_bertanda(met, pemain.global_position) \
+			<= _jejari_badan_pemain(pemain) + BentukLombongRef.JIDAR_DETEKSI
 
 func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 	var jarak_terdekat: float = INF

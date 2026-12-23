@@ -1,6 +1,8 @@
 class_name BatuLombongBiome
 extends Area2D
 
+const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+
 ## Batu yang boleh dilombong di sekitar sarang lebah.
 ## Cara melombong sama dengan meteorit: pemain terbang dekat, batu dipukul
 ## setiap saat, bergegar, berkilat dan retak sehingga hancur.
@@ -63,9 +65,12 @@ func _ready() -> void:
 		badan.add_child(bentuk_badan)
 	add_child(badan)
 
+	# Area detection dikembangkan JIDAR_DETEKSI px ke luar, lebih besar
+	# daripada poligon collision StaticBody2D di atas.
 	for poligon in POLIGON_BATU:
 		var bentuk := CollisionPolygon2D.new()
-		bentuk.polygon = PackedVector2Array(poligon)
+		bentuk.polygon = BentukLombongRef.poligon_kembang(
+			PackedVector2Array(poligon), BentukLombongRef.JIDAR_DETEKSI)
 		add_child(bentuk)
 
 	_bina_percikan()

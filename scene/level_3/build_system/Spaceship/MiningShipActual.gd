@@ -44,9 +44,9 @@ const KUMPULAN_MOB: Array[String] = ["enemy", "Raider", "Lebah"]
 ## Gegaran kecil badan kapal semasa gerudi mengetuk (px).
 const GEGAR_LOMBONG: float = 0.9
 
-## Jidar sentuhan di hujung gerudi (px). Lombong hanya mula bila hujung
-## gerudi berada dalam jidar ini dari sempadan objek lombong. Fixed.
-const SENTUH_JIDAR: float = 2.0
+## Jidar sentuhan gerudi ikut BentukLombong.jidar_sentuh_gerudi(): objek
+## berpoligon guna margin detection yang sama dengan Area2D, objek tanpa
+## poligon (mob/mayat) kekal 2 px.
 
 ## Jidar tambahan untuk mob hidup (px). Kapal dan badan mob berhenti pada
 ## jarak jejari masing-masing, jadi hujung gerudi tetap sedikit di luar
@@ -225,7 +225,8 @@ class GerudiBerputar:
 @export_group("Alat Melombong")
 ## Jarak penapis murah dari pusat kapal ke pusat objek lombong (px). Nilai ini
 ## BUKAN syarat melombong: ia hanya menghadkan objek yang disemak. Syarat
-## sebenar ialah hujung gerudi menyentuh sempadan objek (SENTUH_JIDAR).
+## sebenar ialah hujung gerudi menyentuh sempadan objek
+## (BentukLombong.jidar_sentuh_gerudi).
 @export var jarak_lombong: float = 64.0
 ## Selang antara dua ketukan gerudi (saat). Satu ketukan = satu popup "+1"
 ## dan satu drop. 0.5 saat = dua popup sesaat.
@@ -856,7 +857,7 @@ func _jarak_hujung_ke_sempadan(objek: Node2D) -> float:
 
 ## Hujung gerudi benar-benar menyentuh permukaan objek lombong?
 func _hujung_gerudi_menyentuh(objek: Node2D) -> bool:
-	return _jarak_hujung_ke_sempadan(objek) <= SENTUH_JIDAR
+	return _jarak_hujung_ke_sempadan(objek) <= BentukLombongRef.jidar_sentuh_gerudi(objek)
 
 
 ## Objek lombong yang hujung gerudinya sentuh dan paling hampir. Objek yang
@@ -891,9 +892,10 @@ func _cari_bahan_lombong() -> Node2D:
 				continue
 			# Syarat sebenar: hujung gerudi mesti menyentuh sempadan objek.
 			var jarak: float = _jarak_hujung_ke_sempadan(objek)
+			var jidar_sentuh: float = BentukLombongRef.jidar_sentuh_gerudi(objek)
 			if _ialah_mob(objek):
 				jarak -= JIDAR_MOB
-			if jarak > SENTUH_JIDAR or jarak >= jarak_terdekat:
+			if jarak > jidar_sentuh or jarak >= jarak_terdekat:
 				continue
 			jarak_terdekat = jarak
 			terdekat = objek

@@ -6,6 +6,53 @@ extends RefCounted
 ## CollisionPolygon2D yang mengikut siluet sprite, bukan bulatan anggaran.
 ## Bila objek tiada poligon (contoh mob), guna CircleShape2D seperti dahulu.
 
+## Margin detection di luar sempadan siluet sebenar (px). Poligon Area2D dan
+## semua semakan sentuh lombong (pemain, gerudi, MP) guna nilai yang sama ini.
+## Tujuannya supaya detection bercetus SEBELUM collision fizik menghentikan
+## pemain atau kapal pada siluet. Collision fizik (StaticBody2D) dan had tembus
+## kekal pada siluet sebenar, jadi objek tetap tidak menembusi batu.
+const JIDAR_DETEKSI: float = 8.0
+
+## Jidar sentuh gerudi lama untuk objek tanpa poligon (mob, mayat).
+const JIDAR_SENTUH_BULATAN: float = 2.0
+
+
+## Jidar sentuh gerudi (px) dari sempadan objek lombong. Objek berpoligon
+## (meteorit, batu lombong biome) guna margin detection yang sama dengan
+## poligon Area2D. Objek tanpa poligon (mob, mayat) kekal 2 px seperti dahulu.
+static func jidar_sentuh_gerudi(objek: Node) -> float:
+	if poligon_dunia(objek).is_empty():
+		return JIDAR_SENTUH_BULATAN
+	return JIDAR_DETEKSI
+
+
+## Kembangkan poligon ke luar sebanyak `margin` px. Dipakai untuk poligon
+## area detection supaya ia lebih besar daripada poligon collision.
+static func poligon_kembang(poly: PackedVector2Array, margin: float) -> PackedVector2Array:
+	if poly.size() < 3 or absf(margin) <= 0.001:
+		return poly
+	var hasil: Array = Geometry2D.offset_polygon(poly, margin)
+	if hasil.is_empty():
+		return poly
+	var terbaik: PackedVector2Array = poly
+	var luas_terbaik := -1.0
+	for calon in hasil:
+		if not (calon is PackedVector2Array):
+			continue
+		var p := calon as PackedVector2Array
+		if p.size() < 3:
+			continue
+		var luas := 0.0
+		for i in p.size():
+			var a := p[i]
+			var b := p[(i + 1) % p.size()]
+			luas += a.x * b.y - b.x * a.y
+		luas = absf(luas) * 0.5
+		if luas > luas_terbaik:
+			luas_terbaik = luas
+			terbaik = p
+	return terbaik
+
 
 ## Senarai poligon pepejal dalam ruang dunia. Utamakan StaticBody2D (badan
 ## pejal yang menghalang pemain/kapal), kemudian Area2D, kemudian objek sendiri.
