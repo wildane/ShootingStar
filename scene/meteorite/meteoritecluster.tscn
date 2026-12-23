@@ -12,12 +12,6 @@
 [ext_resource type="Texture2D" path="res://scene/meteorite/MeteoriteCrack3.png" id="8_crk3"]
 [ext_resource type="Texture2D" path="res://scene/meteorite/MeteoriteCrack4.png" id="9_crk4"]
 
-[sub_resource type="CircleShape2D" id="CircleShape2D_rbqd8"]
-radius = 26.019224
-
-[sub_resource type="CircleShape2D" id="CircleShape2D_cm68p"]
-radius = 25.5
-
 [node name="Meteorite" type="Area2D" unique_id=2134363012 groups=["enemies"]]
 z_index = -2
 collision_layer = 8
@@ -47,19 +41,17 @@ visible = false
 scale = Vector2(0.2, 0.2)
 texture = ExtResource("9_crk4")
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1223009758]
-scale = Vector2(0.99999994, 0.99999994)
-shape = SubResource("CircleShape2D_rbqd8")
+; Poligon mengikut siluet sprite Image_316.png (skala 0.2): area sentuh
+; pemain dan badan pejal guna bentuk yang sama, bukan bulatan anggaran.
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="." unique_id=1223009758]
+polygon = PackedVector2Array(0.400, -23.800, -6.200, -21.200, -6.800, -21.200, -7.600, -20.000, -7.800, -20.000, -17.600, -5.800, -17.800, -5.800, -19.400, 3.600, -19.600, 3.600, -19.600, 4.600, -16.600, 13.000, -16.600, 13.400, -9.800, 19.200, -9.800, 19.400, -1.600, 22.600, -1.600, 22.800, 8.000, 24.000, 9.600, 24.000, 18.200, 18.000, 18.400, 18.000, 16.600, 9.800, 16.600, 9.200, 19.400, 0.200, 19.600, 0.200, 18.600, -9.800, 18.600, -11.400, 11.600, -19.600, 11.600, -20.000, 0.400, -24.000)
 
-; Kolider pejal meteorit: bulatan 25.5 px supaya sama dengan saiz sprite
-; (256 px x skala 0.2 = 51.2 px lebar). Sebelum ini kapsul 46.6 x 50.9 px yang
-; diputarkan, jadi kapal nampak separuh masuk ke dalam batu bila berhenti.
 [node name="StaticBody2D" type="StaticBody2D" parent="." unique_id=1231067074]
 collision_layer = 8
 collision_mask = 0
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="StaticBody2D" unique_id=1368350732]
-shape = SubResource("CircleShape2D_cm68p")
+[node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="StaticBody2D" unique_id=1368350732]
+polygon = PackedVector2Array(0.400, -23.800, -6.200, -21.200, -6.800, -21.200, -7.600, -20.000, -7.800, -20.000, -17.600, -5.800, -17.800, -5.800, -19.400, 3.600, -19.600, 3.600, -19.600, 4.600, -16.600, 13.000, -16.600, 13.400, -9.800, 19.200, -9.800, 19.400, -1.600, 22.600, -1.600, 22.800, 8.000, 24.000, 9.600, 24.000, 18.200, 18.000, 18.400, 18.000, 16.600, 9.800, 16.600, 9.200, 19.400, 0.200, 19.600, 0.200, 18.600, -9.800, 18.600, -11.400, 11.600, -19.600, 11.600, -20.000, 0.400, -24.000)
 
 [node name="SparkVFX" type="CPUParticles2D" parent="." unique_id=1174516914]
 emitting = false

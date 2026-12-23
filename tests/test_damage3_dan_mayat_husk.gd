@@ -143,8 +143,8 @@ func _jalan() -> void:
 	meteor.set("speed", 0.0)
 	meteor.set("rotation_speed", 0.0)
 	meteor.set("max_radius", 1000000.0)
-	meteor.global_position = Vector2(0.0, -40.0)
-	meteor.set("global_center_position", Vector2(0.0, -40.0))
+	meteor.global_position = Vector2(0.0, -35.0)
+	meteor.set("global_center_position", Vector2(0.0, -35.0))
 	meteor.rotation = 0.0
 	meteor.set_process(false)
 	meteor.set_physics_process(false)

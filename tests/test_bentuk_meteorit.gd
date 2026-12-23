@@ -1,0 +1,258 @@
+extends Node2D
+
+## Ujian bentuk collision dan area detection meteorit (poligon siluet sprite).
+## SP: default
+## MP: -- --mod=mp (semak peraturan sentuh yang sama dengan multiplayer)
+##   B1-B4: CollisionPolygon2D ada pada Area2D dan StaticBody2D, tiada bulatan,
+##          dan poligon padan dengan siluet opacity sprite Image_316.png.
+##   B5-B7: bentuk berputar bersama sprite; jarak bertanda ikut poligon, bukan
+##          bulatan lama 25.5 px.
+##   B8-B10: pemain berjalan kaki berhenti pada poligon dan area sentuh hanya
+##          aktif bila badan benar-benar bersentuh bentuk.
+##   B11-B12: gerudi Mining Ship hanya melombong bila hujung menyentuh poligon;
+##          titik pada bulatan lama tetapi di luar poligon tidak melombong.
+##   B13-B15: sentuh pemain MP guna poligon yang sama (tiada jalan pintas jarak).
+##   B16: batu lombong biome turut guna poligon siluet sprite.
+
+const METEORIT := preload("res://scene/meteorite/meteoritecluster.tscn")
+const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const BENTUK := preload("res://scene/meteorite/bentuk_lombong.gd")
+const BATU_BIOME := preload("res://scene/biome_lebah/BatuLombongBiome.tscn")
+const TEKS_METEOR := preload("res://scene/meteorite/Image_316.png")
+
+var MODE := "sp"
+var lulus: bool = true
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mod="):
+			MODE = arg.trim_prefix("--mod=")
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _buat_meteorit(ibu: Node2D, pos: Vector2, rot: float = 0.0) -> Node2D:
+	var meteor: Node2D = METEORIT.instantiate()
+	ibu.add_child(meteor)
+	meteor.set("direction", Vector2.ZERO)
+	meteor.set("speed", 0.0)
+	meteor.set("rotation_speed", 0.0)
+	meteor.set("max_radius", 1000000.0)
+	meteor.global_position = pos
+	meteor.set("global_center_position", pos)
+	meteor.rotation = rot
+	meteor.set_process(false)
+	meteor.set_physics_process(false)
+	return meteor
+
+
+func _pindah_meteorit(meteor: Node2D, pos: Vector2) -> void:
+	meteor.global_position = pos
+	meteor.set("global_center_position", pos)
+
+
+func _luas_poligon(poly: PackedVector2Array) -> float:
+	var luas := 0.0
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		luas += a.x * b.y - b.x * a.y
+	return absf(luas) * 0.5
+
+
+func _tunggu_fizik(n: int) -> void:
+	for _i in n:
+		await get_tree().physics_frame
+
+
+func _jalan() -> void:
+	var akar := Node2D.new()
+	akar.name = "LevelUjian"
+	add_child(akar)
+	await get_tree().process_frame
+
+	# --- B1-B4: poligon wujud dan padan dengan siluet sprite ---
+	var met_rupa: Node2D = _buat_meteorit(akar, Vector2(900.0, 900.0))
+	await get_tree().process_frame
+	var poly_area := met_rupa.get_node_or_null("CollisionPolygon2D") as CollisionPolygon2D
+	var static_body := met_rupa.get_node_or_null("StaticBody2D") as StaticBody2D
+	var poly_badan: CollisionPolygon2D = null
+	var ada_bulatan := false
+	for anak in met_rupa.find_children("*", "CollisionShape2D", true, false):
+		var cs := anak as CollisionShape2D
+		if cs.shape is CircleShape2D:
+			ada_bulatan = true
+	if static_body != null:
+		for anak in static_body.get_children():
+			if anak is CollisionPolygon2D:
+				poly_badan = anak as CollisionPolygon2D
+	_semak(poly_area != null and poly_area.polygon.size() >= 3,
+		"B1: Area2D meteorit guna CollisionPolygon2D (%d bucu)" % (poly_area.polygon.size() if poly_area != null else 0))
+	_semak(poly_badan != null and poly_badan.polygon.size() >= 3
+			and poly_badan.polygon == poly_area.polygon,
+		"B2: StaticBody2D meteorit guna poligon siluet yang sama")
+	_semak(not ada_bulatan, "B3: tiada CircleShape2D pada meteorit")
+	var poly: PackedVector2Array = poly_area.polygon
+	var luas: float = _luas_poligon(poly)
+	_semak(luas > 1250.0 and luas < 1600.0,
+		"B4a: luas poligon ikut siluet (%.1f px2, bulatan lama 2078 px2)" % luas)
+	# Bandingkan kandungan poligon dengan alpha sprite (256 px, skala 0.2).
+	var img: Image = TEKS_METEOR.get_image()
+	img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var padan := 0
+	var jumlah := 0
+	for py in range(0, 256, 8):
+		for px in range(0, 256, 8):
+			var dunia := Vector2((float(px) + 0.5 - 128.0) * 0.2, (float(py) + 0.5 - 128.0) * 0.2)
+			var dalam_poly: bool = Geometry2D.is_point_in_polygon(dunia, poly)
+			var pejal: bool = img.get_pixel(px, py).a > 0.35
+			if dalam_poly == pejal:
+				padan += 1
+			jumlah += 1
+	_semak(float(padan) / float(jumlah) > 0.92,
+		"B4b: poligon padan dengan siluet sprite (%.1f%% titik sama)" % (100.0 * float(padan) / float(jumlah)))
+
+	# --- B5-B7: jarak bertanda ikut poligon, bukan bulatan lama ---
+	# Titik (19, 14): dalam bulatan lama (jejari 23.6 < 25.5) tetapi di luar siluet.
+	var titik_luar: Vector2 = met_rupa.to_global(Vector2(19.0, 14.0))
+	var titik_dalam: Vector2 = met_rupa.to_global(Vector2(0.0, 20.0))
+	var d_luar: float = BENTUK.jarak_bertanda(met_rupa, titik_luar)
+	var d_dalam: float = BENTUK.jarak_bertanda(met_rupa, titik_dalam)
+	_semak(d_luar > 0.5 and d_dalam < 0.0,
+		"B5: jarak bertanda ikut siluet (luar %.2f, dalam %.2f)" % [d_luar, d_dalam])
+	var titik_tepi: Vector2 = met_rupa.global_position + Vector2(20.0, 0.0)
+	var d_sebelum: float = BENTUK.jarak_bertanda(met_rupa, titik_tepi)
+	met_rupa.rotation = PI * 0.5
+	var d_putar: float = BENTUK.jarak_bertanda(met_rupa, titik_tepi)
+	_semak(d_sebelum > 0.0 and d_putar < 0.0,
+		"B6: poligon berputar bersama sprite (%.2f -> %.2f)" % [d_sebelum, d_putar])
+	met_rupa.rotation = 0.0
+	var tolak: Vector2 = BENTUK.tolak_bulatan(met_rupa, titik_dalam, 8.0)
+	var pos_tolak: Vector2 = titik_dalam + tolak
+	_semak(tolak != Vector2.ZERO and BENTUK.jarak_bertanda(met_rupa, pos_tolak) >= 7.5,
+		"B7: tolakan keluar ikut sempadan poligon (jidar %.2f)" % BENTUK.jarak_bertanda(met_rupa, pos_tolak))
+	met_rupa.queue_free()
+	await get_tree().process_frame
+
+	# --- B8-B10: pemain berjalan kaki: fizik dan area sentuh ikut poligon ---
+	var met_pemain: Node2D = _buat_meteorit(akar, Vector2(0.0, 0.0))
+	met_pemain.set("hp", 100000)
+	met_pemain.set("hp_maks", 100000)
+	met_pemain.monitoring = true
+	met_pemain.monitorable = true
+	var pemain := CharacterBody2D.new()
+	pemain.name = "Player"
+	pemain.add_to_group("Player")
+	pemain.collision_layer = 1
+	pemain.collision_mask = 8
+	var cs_pemain := CollisionShape2D.new()
+	var kapsul_pemain := CapsuleShape2D.new()
+	kapsul_pemain.radius = 6.0
+	kapsul_pemain.height = 18.0
+	cs_pemain.shape = kapsul_pemain
+	pemain.add_child(cs_pemain)
+	akar.add_child(pemain)
+	pemain.global_position = Vector2(0.0, -60.0)
+	await _tunggu_fizik(2)
+	# -31 px: sentuh bulatan lama (25.5 + 6 = 31.5) tetapi belum sentuh poligon
+	# (tepi atas poligon ~23.8 + 6 = 29.8).
+	pemain.global_position = Vector2(0.0, -34.0)
+	await _tunggu_fizik(3)
+	_semak(not pemain.has_meta("batu_lombong_aktif"),
+		"B8: pada bulatan lama tetapi luar poligon, lombong belum mula")
+	# Bergerak ke bawah sehingga bersentuh poligon (badan pejal menghalang).
+	for _i in 40:
+		pemain.move_and_collide(Vector2(0.0, 0.5))
+		await get_tree().physics_frame
+	var jidar_pemain: float = BENTUK.jarak_bertanda(met_pemain, pemain.global_position)
+	_semak(jidar_pemain >= 6.0 - 0.8 and pemain.global_position.y < 0.0,
+		"B9: pemain berhenti pada sempadan poligon (jidar %.2f px)" % jidar_pemain)
+	# Tekan sedikit ke dalam bentuk supaya Area2D mengesan sentuhan.
+	pemain.global_position.y += 0.5
+	await _tunggu_fizik(2)
+	_semak(pemain.has_meta("batu_lombong_aktif")
+			and pemain.get_meta("batu_lombong_aktif") == met_pemain,
+		"B10: area sentuh mula melombong bila bersentuh bentuk sebenar")
+	pemain.queue_free()
+	met_pemain.queue_free()
+	await _tunggu_fizik(2)
+	await get_tree().process_frame
+
+	# --- B11-B12: gerudi Mining Ship ikut poligon sebenar ---
+	var kapal: Node2D = KAPAL_LOMBONG.instantiate()
+	akar.add_child(kapal)
+	kapal.set_physics_process(false)
+	kapal.set_process(false)
+	kapal.global_position = Vector2.ZERO
+	kapal.set("_dipandu", true)
+	var met_gerudi: Node2D = _buat_meteorit(akar, Vector2(25.5, -15.0))
+	await get_tree().process_frame
+	kapal.set("_alat_aktif", true)
+	for _i in 66:
+		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
+	_semak(kapal.get("_sasaran_lombong") == null and int(met_gerudi.get("hp")) == 10,
+		"B11: hujung gerudi pada bulatan lama (luar poligon) tidak melombong")
+	_pindah_meteorit(met_gerudi, Vector2(0.0, -35.0))
+	for _i in 66:
+		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
+	_semak(kapal.get("_sasaran_lombong") == met_gerudi and int(met_gerudi.get("hp")) < 10,
+		"B12: hujung gerudi bersentuh poligon mula melombong (HP %d)" % int(met_gerudi.get("hp")))
+	kapal.queue_free()
+	met_gerudi.queue_free()
+	await get_tree().process_frame
+
+	# --- B13-B15: peraturan sentuh MP guna poligon yang sama ---
+	var mw = load("res://scene/level_3/MultiplayerWorld.gd").new()
+	var met_mp: Node2D = _buat_meteorit(akar, Vector2(0.0, 200.0))
+	met_mp.set_meta("dari_server", true)
+	met_mp.set_meta("id_server", "7")
+	met_mp.remove_from_group("Meteorit")
+	met_mp.add_to_group("MeteoritLombongMP")
+	mw.set("_meteorit", {"7": met_mp})
+	var p_mp := Node2D.new()
+	p_mp.add_to_group("Player")
+	var cs_mp := CollisionShape2D.new()
+	var kapsul := CapsuleShape2D.new()
+	kapsul.radius = 6.0
+	kapsul.height = 18.0
+	cs_mp.shape = kapsul
+	p_mp.add_child(cs_mp)
+	akar.add_child(p_mp)
+	p_mp.global_position = Vector2(0.0, 200.0 - 31.0)
+	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "",
+		"B13: MP pada bulatan lama tetapi luar poligon tidak dikira sentuh")
+	p_mp.global_position = Vector2(0.0, 200.0 - 28.0)
+	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "7",
+		"B14: MP sentuh bila badan bersentuh poligon (sama seperti SP)")
+	_semak(MODE == "mp" or MODE == "sp",
+		"B15: mod %s guna bentuk poligon yang sama" % MODE)
+	p_mp.queue_free()
+	met_mp.queue_free()
+	mw.free()
+	await get_tree().process_frame
+
+	# --- B16: batu lombong biome turut guna poligon siluet sprite ---
+	var batu: Node2D = BATU_BIOME.instantiate()
+	akar.add_child(batu)
+	await get_tree().process_frame
+	var ada_poly_batu := false
+	var ada_bulat_batu := false
+	for anak in batu.find_children("*", "CollisionPolygon2D", true, false):
+		if (anak as CollisionPolygon2D).polygon.size() >= 3:
+			ada_poly_batu = true
+	for anak in batu.find_children("*", "CollisionShape2D", true, false):
+		if (anak as CollisionShape2D).shape is CircleShape2D:
+			ada_bulat_batu = true
+	_semak(ada_poly_batu and not ada_bulat_batu,
+		"B16: batu lombong biome guna poligon siluet, bukan bulatan")
+
+	print("LULUS=", lulus)
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

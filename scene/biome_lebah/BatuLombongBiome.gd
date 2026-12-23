@@ -30,6 +30,15 @@ const MASA_KILAT: float = 0.09
 const SELANG_KETUKAN: float = 1.0
 const WARNA_KILAT: Color = Color(1.8, 1.8, 1.8)
 
+## Poligon siluet bijih_asteroid.png (skala 0.12) untuk collision pejal dan
+## area sentuh. Sama untuk semua batu lombong biome.
+const POLIGON_BATU: Array = [
+	[Vector2(-0.240, -28.680), Vector2(-1.800, -28.200), Vector2(-2.160, -28.200), Vector2(-9.960, -24.120), Vector2(-9.960, -24.000), Vector2(-16.440, -21.360), Vector2(-16.680, -21.360), Vector2(-20.520, -16.680), Vector2(-20.520, -16.440), Vector2(-23.640, -13.320), Vector2(-23.760, -13.320), Vector2(-27.240, -7.560), Vector2(-27.360, -7.560), Vector2(-28.560, -1.560), Vector2(-28.680, -1.560), Vector2(-29.400, 3.240), Vector2(-29.400, 4.080), Vector2(-29.160, 4.800), Vector2(-29.160, 5.160), Vector2(-27.120, 8.760), Vector2(-27.000, 8.760), Vector2(-26.520, 10.080), Vector2(-26.400, 10.080), Vector2(-24.360, 15.240), Vector2(-24.360, 15.480), Vector2(-23.280, 16.320), Vector2(-23.280, 16.440), Vector2(-18.360, 19.440), Vector2(-18.120, 19.440), Vector2(-15.960, 21.840), Vector2(-15.960, 21.960), Vector2(-11.160, 23.640), Vector2(-10.800, 23.640), Vector2(-7.200, 25.800), Vector2(-7.200, 25.920), Vector2(-6.120, 26.280), Vector2(-6.120, 26.400), Vector2(1.440, 28.800), Vector2(2.400, 28.800), Vector2(17.160, 23.880), Vector2(17.520, 23.880), Vector2(18.240, 23.400), Vector2(18.480, 23.400), Vector2(21.360, 19.680), Vector2(21.360, 19.440), Vector2(21.840, 19.080), Vector2(22.080, 19.080), Vector2(23.040, 18.000), Vector2(23.280, 18.000), Vector2(25.440, 15.720), Vector2(25.560, 15.720), Vector2(26.880, 12.360), Vector2(26.880, 12.000), Vector2(29.160, 6.960), Vector2(29.280, 6.960), Vector2(29.280, 3.720), Vector2(29.400, 3.720), Vector2(29.280, 1.440), Vector2(29.280, 0.720), Vector2(28.440, -0.720), Vector2(28.320, -0.720), Vector2(28.440, -0.840), Vector2(28.440, -6.240), Vector2(28.200, -6.720), Vector2(28.200, -7.080), Vector2(25.080, -12.000), Vector2(25.080, -12.240), Vector2(23.280, -13.920), Vector2(23.160, -13.920), Vector2(22.200, -15.360), Vector2(22.200, -15.600), Vector2(20.520, -17.160), Vector2(20.520, -17.280), Vector2(15.120, -21.480), Vector2(14.880, -21.480), Vector2(13.320, -23.160), Vector2(13.320, -23.280), Vector2(11.640, -24.360), Vector2(11.640, -24.480), Vector2(8.520, -25.920), Vector2(8.520, -26.040), Vector2(4.680, -27.480), Vector2(4.680, -27.600), Vector2(1.800, -28.440), Vector2(1.800, -28.560), Vector2(-0.240, -28.800)],
+	[Vector2(-19.440, -26.040), Vector2(-19.920, -25.920), Vector2(-20.160, -25.920), Vector2(-20.640, -25.320), Vector2(-20.760, -25.320), Vector2(-21.000, -24.360), Vector2(-21.120, -24.360), Vector2(-20.880, -23.640), Vector2(-20.880, -23.400), Vector2(-19.560, -22.800), Vector2(-19.080, -22.800), Vector2(-18.840, -23.040), Vector2(-18.480, -23.040), Vector2(-17.760, -24.000), Vector2(-17.640, -24.000), Vector2(-17.640, -25.200), Vector2(-17.880, -25.440), Vector2(-17.880, -25.680), Vector2(-18.720, -26.040), Vector2(-18.720, -26.160), Vector2(-19.440, -26.160)],
+	[Vector2(21.480, -25.080), Vector2(20.520, -24.600), Vector2(20.280, -24.600), Vector2(19.560, -23.760), Vector2(19.440, -23.760), Vector2(19.200, -22.920), Vector2(19.080, -22.920), Vector2(19.200, -21.840), Vector2(19.200, -21.480), Vector2(21.120, -20.520), Vector2(21.960, -20.520), Vector2(23.280, -21.120), Vector2(23.520, -21.120), Vector2(24.120, -22.080), Vector2(24.240, -22.080), Vector2(24.240, -23.280), Vector2(23.880, -24.120), Vector2(23.880, -24.360), Vector2(23.160, -24.960), Vector2(23.160, -25.080), Vector2(21.480, -25.200)],
+	[Vector2(26.400, -19.440), Vector2(26.040, -19.320), Vector2(25.800, -19.320), Vector2(25.440, -18.840), Vector2(25.320, -18.840), Vector2(25.200, -18.120), Vector2(25.080, -18.120), Vector2(25.320, -17.400), Vector2(25.320, -17.160), Vector2(25.920, -16.680), Vector2(27.000, -16.680), Vector2(27.840, -17.520), Vector2(27.960, -17.520), Vector2(27.840, -18.720), Vector2(27.840, -18.960), Vector2(27.000, -19.440), Vector2(27.000, -19.560), Vector2(26.400, -19.560)]
+]
+
 
 func _ready() -> void:
 	add_to_group("BatuLombong")
@@ -44,21 +53,20 @@ func _ready() -> void:
 	add_child(_sprite)
 
 	# Badan pejal supaya pemain berhenti pada batu macam pada meteorit.
+	# Bentuk guna poligon siluet sprite, bukan bulatan anggaran.
 	var badan := StaticBody2D.new()
 	badan.collision_layer = 8
 	badan.collision_mask = 8
-	var bentuk_badan := CollisionShape2D.new()
-	var bulatan_badan := CircleShape2D.new()
-	bulatan_badan.radius = 22.0
-	bentuk_badan.shape = bulatan_badan
-	badan.add_child(bentuk_badan)
+	for poligon in POLIGON_BATU:
+		var bentuk_badan := CollisionPolygon2D.new()
+		bentuk_badan.polygon = PackedVector2Array(poligon)
+		badan.add_child(bentuk_badan)
 	add_child(badan)
 
-	var bentuk := CollisionShape2D.new()
-	var bulatan := CircleShape2D.new()
-	bulatan.radius = 26.0
-	bentuk.shape = bulatan
-	add_child(bentuk)
+	for poligon in POLIGON_BATU:
+		var bentuk := CollisionPolygon2D.new()
+		bentuk.polygon = PackedVector2Array(poligon)
+		add_child(bentuk)
 
 	_bina_percikan()
 

@@ -14,6 +14,7 @@ extends Node2D
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 const KAPAL_KECIL := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const METEORIT := preload("res://scene/meteorite/meteoritecluster.tscn")
+const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 
 const JEJARI_METEORIT: float = 25.5
 
@@ -126,7 +127,8 @@ func _jalan() -> void:
 	_lombong(kapal, 0.05)
 	_bingkai_fizik(kapal, 1)
 	var jarak: float = kapal.global_position.distance_to(meteor.global_position)
-	_semak(jarak >= JEJARI_METEORIT + 16.0 - 8.0 - 0.5, "d: kapal di dalam objek ditolak ke had tembus (8 px)")
+	var jidar: float = BentukLombongRef.jarak_bertanda(meteor, kapal.global_position)
+	_semak(jidar >= 8.0 - 0.5, "d: kapal di dalam poligon ditolak ke had tembus (8 px, jidar %.2f)" % jidar)
 	_lombong(kapal, 0.05)
 	_semak(kapal.get("_sasaran_lombong") == meteor, "d: hujung gerudi masih bersentuh pada had tembus")
 	# Kapal berundur jauh: ketukan mesti berhenti.
@@ -168,8 +170,9 @@ func _jalan() -> void:
 	for _i in 25:
 		kecil.call("_gerak_kapal", Vector2(0.0, -8.0))
 	var jarak_kecil: float = kecil.global_position.distance_to(meteor2.global_position)
-	_semak(jarak_kecil >= JEJARI_METEORIT + 16.0 - 0.5,
-		"f: kapal kecil berhenti pada sempadan meteorit (jarak %.2f px)" % jarak_kecil)
+	var jidar_kecil: float = BentukLombongRef.jarak_bertanda(meteor2, kecil.global_position)
+	_semak(jidar_kecil >= 16.0 - 0.5 and kecil.global_position.y > meteor2.global_position.y,
+		"f: kapal kecil berhenti pada sempadan poligon meteorit (jidar %.2f px)" % jidar_kecil)
 	_semak(int(kecil.get("collision_mask")) == 154, "f: kapal kecil tidak membuka layer lombong")
 
 	print("LULUS=", lulus)

@@ -1,6 +1,7 @@
 extends "res://scene/level_3/build_system/Spaceship/SpaceshipActual.gd"
 
 const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
+const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 
 ## Kapal lombong (2x2 tile).
 ##
@@ -768,13 +769,11 @@ func _had_tembus() -> void:
 	for _ulang in 2:
 		var ditolak: bool = false
 		for calon in _senarai_lombong_dekat():
-			var objek := calon as Node2D
-			var arah: Vector2 = global_position - objek.global_position
-			var jarak: float = arah.length()
-			var had: float = _jejari_lombong(calon) + JEJARI_GERAK - TEMBUS_MENDALAM
-			if jarak >= had:
+			var tolak: Vector2 = BentukLombongRef.tolak_bulatan(
+				calon, global_position, JEJARI_GERAK - TEMBUS_MENDALAM)
+			if tolak == Vector2.ZERO:
 				continue
-			global_position += _arah_tolak(arah, jarak) * (had - jarak)
+			global_position += tolak
 			ditolak = true
 		if not ditolak:
 			return
@@ -786,13 +785,11 @@ func _tolak_keluar_lombong() -> void:
 	for _ulang in 2:
 		var ditolak: bool = false
 		for calon in _senarai_lombong_dekat():
-			var objek := calon as Node2D
-			var arah: Vector2 = global_position - objek.global_position
-			var jarak: float = arah.length()
-			var had: float = _jejari_lombong(calon) + JEJARI_GERAK + JIDAR_KELUAR
-			if jarak >= had:
+			var tolak: Vector2 = BentukLombongRef.tolak_bulatan(
+				calon, global_position, JEJARI_GERAK + JIDAR_KELUAR)
+			if tolak == Vector2.ZERO:
 				continue
-			global_position += _arah_tolak(arah, jarak) * minf(had - jarak, TOLAK_KELUAR_MAKS)
+			global_position += tolak.limit_length(TOLAK_KELUAR_MAKS)
 			ditolak = true
 		if not ditolak:
 			return
@@ -835,32 +832,6 @@ func _senarai_lombong_dekat() -> Array[Node2D]:
 	return senarai
 
 
-## Jejari fizik objek lombong (px). Badan pejal StaticBody2D diutamakan kerana
-## itulah sempadan yang menghalang kapal (meteorit 25.5 px, batu 22 px).
-## Bila tiada bulatan, guna JEJARI_GERAK supaya tembus kekal kecil.
-func _jejari_lombong(objek: Node) -> float:
-	for anak in objek.get_children():
-		if anak is CollisionObject2D:
-			var jejari: float = _jejari_anak_bentuk(anak)
-			if jejari > 0.0:
-				return jejari
-	var jejari_luar: float = _jejari_anak_bentuk(objek)
-	if jejari_luar > 0.0:
-		return jejari_luar
-	return JEJARI_GERAK
-
-
-## Jejari bulatan perlanggaran pertama dalam senarai anak `ibu`.
-func _jejari_anak_bentuk(ibu: Node) -> float:
-	for anak in ibu.get_children():
-		if not (anak is CollisionShape2D):
-			continue
-		var bentuk = (anak as CollisionShape2D).shape
-		if bentuk is CircleShape2D:
-			return (bentuk as CircleShape2D).radius * (anak as Node2D).global_scale.x
-	return 0.0
-
-
 ## Jarak penapis murah dari pusat kapal ke pusat objek lombong (px). Hujung
 ## gerudi hanya 15 px di hadapan pusat, jadi objek jauh tidak mungkin
 ## bersentuh. Nilai ini BUKAN syarat melombong.
@@ -880,7 +851,7 @@ func _hujung_gerudi() -> Vector2:
 ## Jarak dari hujung gerudi ke SEMPADAN objek lombong (px), bukan ke pusat
 ## kapal. Negatif bermakna hujung gerudi sudah masuk ke dalam batu.
 func _jarak_hujung_ke_sempadan(objek: Node2D) -> float:
-	return _hujung_gerudi().distance_to(objek.global_position) - _jejari_lombong(objek)
+	return BentukLombongRef.jarak_bertanda(objek, _hujung_gerudi())
 
 
 ## Hujung gerudi benar-benar menyentuh permukaan objek lombong?

@@ -7,6 +7,7 @@ extends Node
 
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
 const METEOR_SCENE := preload("res://scene/meteorite/meteoritecluster.tscn")
+const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
 const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
@@ -791,11 +792,20 @@ func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	NetworkManager.send({"type": "lombong", "id": int(id_met)})
 
 ## Id server meteorit cermin yang sedang disentuh badan pemain berjalan kaki.
-## Tiru single player: mula lombong bila collision sentuh sebenar (jejari
-## badan pemain 6 px + sempadan meteorit 25.5 px = 31.5 px).
-## Meta "sentuh_meteorit" ditetapkan oleh isyarat body_entered meteorit sendiri
-## (jalan fizik yang sama dengan single player); jarak 31.5 px adalah sandaran.
-const JARAK_SENTUH_METEORIT := 31.5
+## Peraturan sama dengan single player: guna bentuk poligon meteorit (bukan
+## jarak pusat). Meta "sentuh_meteorit" ditetapkan oleh isyarat body_entered
+## meteorit sendiri; semakan poligon di sini untuk bot/penanda tersasar.
+func _jejari_badan_pemain(pemain: Node2D) -> float:
+	var cs := pemain.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if cs != null and cs.shape != null:
+		if cs.shape is CircleShape2D:
+			return (cs.shape as CircleShape2D).radius * cs.global_scale.x
+		if cs.shape is CapsuleShape2D:
+			return (cs.shape as CapsuleShape2D).radius * cs.global_scale.x
+	return 6.0
+
+func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
+	return BentukLombongRef.jarak_bertanda(met, pemain.global_position) <= _jejari_badan_pemain(pemain)
 
 func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 	var jarak_terdekat: float = INF
@@ -805,8 +815,8 @@ func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 		var id_ditanda := str(pemain.get_meta("meteorit_lombong", ""))
 		if id_ditanda != "":
 			var met_tanda = _meteorit.get(id_ditanda)
-			if met_tanda != null and is_instance_valid(met_tanda):
-				if (met_tanda as Node2D).global_position.distance_to(pemain.global_position) <= JARAK_SENTUH_METEORIT:
+			if met_tanda != null and is_instance_valid(met_tanda) and met_tanda is Node2D:
+				if _pemain_sentuh_meteorit(pemain, met_tanda as Node2D):
 					return id_ditanda
 	var id_sentuh := str(pemain.get_meta("sentuh_meteorit", ""))
 	if id_sentuh != "":
@@ -817,10 +827,10 @@ func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 		var met = _meteorit[id]
 		if met == null or not is_instance_valid(met) or not (met is Node2D):
 			continue
+		if not _pemain_sentuh_meteorit(pemain, met as Node2D):
+			continue
 		var pos := (met as Node2D).global_position
 		var d: float = pemain.global_position.distance_to(pos)
-		if d > JARAK_SENTUH_METEORIT:
-			continue
 		if d < jarak_terdekat:
 			jarak_terdekat = d
 			terdekat = id

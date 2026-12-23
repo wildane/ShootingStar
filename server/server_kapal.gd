@@ -56,6 +56,7 @@ const TOLAK_KELUAR_MAKS := 32.0
 const KUMPULAN_MOB := ["enemy", "Raider", "Lebah"]
 const UpgradeLombongRef := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
 const UpgradeKapalKecilRef := preload("res://scene/level_3/build_system/Spaceship/UpgradeKapalKecil.gd")
+const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 
 ## Badan fizik kapal server. Bentuk dan kumpulan sama seperti kapal singleplayer
 ## supaya mob (Lebah, Husk/Raider, Piranha, Pufferfish, Boss, GalaxyFish)
@@ -1661,22 +1662,19 @@ func _kapal_kawal_tembus(k: Dictionary, nod, tembus: bool) -> void:
 				var objek := calon as Node2D
 				if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
 					continue
-				var jejari := _kapal_jejari_objek(objek)
-				var arah := pos - objek.global_position
-				var jarak := arah.length()
 				if tembus:
-					var had := jejari + JEJARI_GERAK_KAPAL - TEMBUS_MENDALAM
-					if jarak >= had:
+					var tolak := BentukLombongRef.tolak_bulatan(
+						objek, pos, JEJARI_GERAK_KAPAL - TEMBUS_MENDALAM)
+					if tolak == Vector2.ZERO:
 						continue
-					var unit := arah / jarak if jarak > 0.001 else Vector2.UP
-					pos += unit * (had - jarak)
+					pos += tolak
 					ditolak = true
 				else:
-					var had2 := jejari + JEJARI_GERAK_KAPAL + JIDAR_KELUAR
-					if jarak >= had2:
+					var tolak2 := BentukLombongRef.tolak_bulatan(
+						objek, pos, JEJARI_GERAK_KAPAL + JIDAR_KELUAR)
+					if tolak2 == Vector2.ZERO:
 						continue
-					var unit2 := arah / jarak if jarak > 0.001 else Vector2.UP
-					pos += unit2 * minf(had2 - jarak, TOLAK_KELUAR_MAKS)
+					pos += tolak2.limit_length(TOLAK_KELUAR_MAKS)
 					ditolak = true
 		if not ditolak:
 			break
@@ -1743,21 +1741,6 @@ func _tick_railgun_kapal(k: Dictionary, delta: float, peng: int) -> void:
 	_kapal_tembak_peluru(k, terdekat, peng)
 	_kapal_kotor = true
 
-func _kapal_jejari_objek(objek: Node) -> float:
-	for anak in objek.get_children():
-		if anak is CollisionObject2D:
-			for cucu in anak.get_children():
-				if cucu is CollisionShape2D:
-					var bentuk = (cucu as CollisionShape2D).shape
-					if bentuk is CircleShape2D:
-						return (bentuk as CircleShape2D).radius * (cucu as Node2D).global_scale.x
-	for anak in objek.get_children():
-		if anak is CollisionShape2D:
-			var bentuk2 = (anak as CollisionShape2D).shape
-			if bentuk2 is CircleShape2D:
-				return (bentuk2 as CircleShape2D).radius * (anak as Node2D).global_scale.x
-	return 16.0
-
 func _kapal_hujung_gerudi(k: Dictionary) -> Vector2:
 	return Vector2(float(k["x"]), float(k["y"])) + HUJUNG_GERUDI.rotated(float(k["rot"]))
 
@@ -1816,7 +1799,7 @@ func _kapal_cari_lombong(k: Dictionary):
 			var objek := calon as Node2D
 			if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
 				continue
-			var jarak := hujung.distance_to(objek.global_position) - _kapal_jejari_objek(objek)
+			var jarak := BentukLombongRef.jarak_bertanda(objek, hujung)
 			if calon.is_in_group("enemy") or calon.is_in_group("Raider") or calon.is_in_group("Lebah"):
 				jarak -= JIDAR_MOB
 			if jarak > SENTUH_JIDAR or jarak >= jarak_terdekat:
