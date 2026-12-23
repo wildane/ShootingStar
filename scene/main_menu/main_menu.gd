@@ -10,6 +10,7 @@ extends CanvasLayer
 ## iOS/Android/PC = ENet (UDP 7777), Web = WSS (port 443). Pemain tak perlu isi alamat.
 const SkripNetwork := preload("res://NetworkManager.gd")
 const SkripVersi := preload("res://scene/ui/VersiGame.gd")
+const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
 ## Nama dan email pemain multiplayer disimpan setempat (bukan save singleplayer)
 ## supaya borang sudah terisi bila halaman Multiplayer dibuka semula.
 const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
@@ -71,6 +72,7 @@ func _ready() -> void:
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/Multiplayer.pressed.connect(_tunjuk_halaman_multiplayer)
 	butang_sambung.pressed.connect(_on_sambung)
 	$UIRoot/HalamanMultiplayer/Panel/Isi/Kembali.pressed.connect(_on_kembali_multiplayer)
+	_tambah_butang_exit()
 	NetworkManager.sambungan_berjaya.connect(_on_network_bersambung)
 	NetworkManager.sambungan_gagal.connect(_on_network_gagal)
 	NetworkManager.init_received.connect(_on_network_init)
@@ -81,6 +83,24 @@ func _ready() -> void:
 	$UIRoot.modulate.a = 0.0
 	var tween := create_tween()
 	tween.tween_property($UIRoot, "modulate:a", 1.0, 0.35)
+
+## Butang Exit hanya untuk build desktop; web dan iOS tidak melihatnya.
+func _tambah_butang_exit() -> void:
+	if not SkripKeluar.ialah_desktop():
+		return
+	var kotak: VBoxContainer = $UIRoot/HalamanMenu/PanelLatar/Kotak
+	var butang := Button.new()
+	butang.name = "ButangExit"
+	butang.text = "Exit"
+	butang.pressed.connect(_on_exit)
+	kotak.add_child(butang)
+	var panel: NinePatchRect = $UIRoot/HalamanMenu/PanelLatar
+	panel.offset_top = -172.0
+	panel.offset_bottom = 152.0
+
+func _on_exit() -> void:
+	Sfx.mainkan("menu_tutup", -7.0)
+	SkripKeluar.keluar_bersih(get_tree())
 
 # Dialog dibina sendiri (bukan AcceptDialog) supaya rupanya sama dengan panel
 # neon dalam game: bingkai biru, butang biru dan tiada bar tetingkap kelabu.

@@ -6,6 +6,8 @@ extends CanvasLayer
 
 signal ditutup
 
+const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
+
 const MOD_SIMPAN := 0
 const MOD_MUAT := 1
 # Menu kecil dalam game: pilih SAVE, LOAD atau NEW GAME.
@@ -171,6 +173,10 @@ func _bina_ui() -> void:
 
 # Menu kecil dalam game: SAVE, LOAD, NEW GAME, Resume dan Main Menu.
 func _bina_hub(panel: Control) -> void:
+	if SkripKeluar.ialah_desktop():
+		# Ruang tambahan untuk butang Exit pada build desktop sahaja.
+		panel.offset_top = -195.0
+		panel.offset_bottom = 195.0
 	_hub = VBoxContainer.new()
 	_hub.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hub.offset_left = 48.0
@@ -202,6 +208,10 @@ func _bina_hub(panel: Control) -> void:
 		_hub.add_child(_butang_hub("New Game", _tanya_baru))
 		_hub.add_child(_butang_hub("Resume", _tutup))
 		_hub.add_child(_butang_hub("Main Menu", _tanya_menu_utama))
+	if SkripKeluar.ialah_desktop():
+		var butang_exit := _butang_hub("Exit", _on_exit)
+		butang_exit.name = "ButangExit"
+		_hub.add_child(butang_exit)
 
 ## Paparan info server dalam menu multiplayer: guna data sambungan sebenar
 ## yang ada dalam NetworkManager; medan tiada data tidak dipaparkan.
@@ -298,6 +308,10 @@ func _on_hub_simpan() -> void:
 
 func _on_hub_muat() -> void:
 	_buka_senarai(MOD_MUAT)
+
+func _on_exit() -> void:
+	Sfx.mainkan("menu_tutup", -7.0)
+	SkripKeluar.keluar_bersih(get_tree())
 
 # Dialog kecil di atas panel untuk nama simpanan dan pengesahan overwrite.
 func _bina_dialog() -> void:
