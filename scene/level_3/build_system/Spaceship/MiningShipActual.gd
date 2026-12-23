@@ -890,6 +890,9 @@ func _cari_bahan_lombong() -> Node2D:
 			var objek := calon as Node2D
 			if global_position.distance_to(objek.global_position) > _jarak_semak():
 				continue
+			# Syarat arah hadap: kapal mesti mengadap objek (gerudi di hadapan).
+			if not BentukLombongRef.kapal_mengadap_lombong(self, objek):
+				continue
 			# Syarat sebenar: hujung gerudi mesti menyentuh sempadan objek.
 			var jarak: float = _jarak_hujung_ke_sempadan(objek)
 			var jidar_sentuh: float = BentukLombongRef.jidar_sentuh_gerudi(objek)

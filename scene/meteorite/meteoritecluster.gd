@@ -22,6 +22,7 @@ var hp: int = 10
 const HP_SETIAP_KETUKAN_PEMAIN: int = 2
 var is_being_mined: bool = false
 var mine_timer: float = 0.0
+var _pemain_sentuh: Node2D = null
 
 # Berapa kali meteor ini dipukul. Tutorial membancuh kiraan ini untuk tahu
 # pemain sudah mula melombong.
@@ -87,6 +88,8 @@ func _sedia_poligon_sentuh() -> void:
 # pengesanan perlanggaran tidak menggunakan posisi lama.
 func _boleh_tidur() -> bool:
 	var cermin: bool = bool(get_meta("dari_server", false))
+	if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
+		return false
 	if is_being_mined or _gegar_kuat > 0.0 or _kilat_timer > 0.0:
 		return false
 	if cermin:
@@ -105,6 +108,11 @@ func _physics_process(delta: float) -> void:
 			global_position = global_center_position + (global_position - global_center_position).normalized() * max_radius
 			direction = (global_center_position - global_position).normalized()
 			direction = (direction + Vector2(randf_range(-0.1, 0.1), randf_range(-0.1, 0.1))).normalized()
+
+	# Syarat arah hadap (SP/MP sama): mula dan terus melombong hanya bila
+	# pemain yang bersentuh mengadap meteorit. Pemain yang pusing ke belakang
+	# atau bahu/sisi tidak merosakkan meteorit.
+	_kemas_kini_lombong_pemain()
 
 	# Perlombongan tetap berjalan pada meteorit cermin: HP disahkan oleh
 	# server melalui mesej "lombong".
@@ -203,30 +211,69 @@ func _jatuhkan_item() -> void:
 	else:
 		print("Sistem Meteor: AMARAN! Tiada DropComponent diletakkan sebagai anak di Inspector!")
 
+## Semakan arah hadap + sentuh yang sedang aktif. Dipanggil bila pemain
+## masuk area detection dan setiap bingkai fizik semasa masih bersentuh.
+func _kemas_kini_lombong_pemain() -> void:
+	var pemain := _pemain_sentuh
+	if pemain == null or not is_instance_valid(pemain):
+		_pemain_sentuh = null
+		if is_being_mined:
+			_henti_melombong(null)
+		return
+	var mengadap: bool = BentukLombongRef.pemain_mengadap_lombong(pemain, self)
+	if bool(get_meta("dari_server", false)):
+		# Meteorit cermin (dari_server): sentuhan hanya tanda aktif dan mula
+		# ketuk (MultiplayerWorld hantar mesej "lombong"). HP dan drop datang
+		# dari server melalui mesej "dunia"/"drop" sahaja.
+		if mengadap:
+			pemain.set_meta("sentuh_meteorit", str(get_meta("id_server", "")))
+		elif pemain.has_meta("sentuh_meteorit") \
+				and str(pemain.get_meta("sentuh_meteorit")) == str(get_meta("id_server", "")):
+			pemain.remove_meta("sentuh_meteorit")
+		return
+	if mengadap:
+		if is_being_mined:
+			return
+		if pemain.has_meta("batu_lombong_aktif"):
+			var meteor_lain = pemain.get_meta("batu_lombong_aktif")
+			if is_instance_valid(meteor_lain) and meteor_lain != self:
+				return
+		pemain.set_meta("batu_lombong_aktif", self)
+		is_being_mined = true
+		mine_timer = 0.0
+		set_physics_process(true)
+		take_damage()
+	else:
+		if is_being_mined:
+			_henti_melombong(pemain)
+		elif pemain.has_meta("batu_lombong_aktif") and pemain.get_meta("batu_lombong_aktif") == self:
+			pemain.remove_meta("batu_lombong_aktif")
+
+
+func _henti_melombong(pemain: Node2D) -> void:
+	is_being_mined = false
+	mine_timer = 0.0
+	if pemain != null and is_instance_valid(pemain):
+		if pemain.has_meta("batu_lombong_aktif") and pemain.get_meta("batu_lombong_aktif") == self:
+			pemain.remove_meta("batu_lombong_aktif")
+	if spark_vfx:
+		spark_vfx.emitting = false
+		spark_vfx.visible = false
+
+
 func _on_objek_masuk(target: Node2D) -> void:
 	# Pemain dalam kapal tidak boleh melombong. Dia kena turun dulu.
 	if target.is_in_group("DalamKapal"):
 		return
 	if target.name == "Player" or target.is_in_group("Player"):
-		if target.has_meta("batu_lombong_aktif"):
-			var meteor_lain = target.get_meta("batu_lombong_aktif")
-			if is_instance_valid(meteor_lain) and meteor_lain != self:
-				return
-		
-		target.set_meta("batu_lombong_aktif", self)
-
-		# Meteorit cermin (dari_server): sentuhan hanya tanda aktif dan mula
-		# ketuk (MultiplayerWorld hantar mesej "lombong"). HP dan drop datang
-		# dari server melalui mesej "dunia"/"drop" sahaja.
-		if bool(get_meta("dari_server", false)):
-			target.set_meta("sentuh_meteorit", str(get_meta("id_server", "")))
-			return
-		is_being_mined = true 
+		_pemain_sentuh = target
+		_kemas_kini_lombong_pemain()
 		set_physics_process(true)
-		take_damage() 
 
 func _on_objek_keluar(target: Node2D) -> void:
 	if target.name == "Player" or target.is_in_group("Player"):
+		if target == _pemain_sentuh:
+			_pemain_sentuh = null
 		if target.has_meta("batu_lombong_aktif") and target.get_meta("batu_lombong_aktif") == self:
 			target.remove_meta("batu_lombong_aktif")
 		if target.has_meta("sentuh_meteorit") and str(target.get_meta("sentuh_meteorit")) == str(get_meta("id_server", "")):

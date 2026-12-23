@@ -16,6 +16,7 @@ const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 var hp: int = 5
 var is_being_mined: bool = false
 var mine_timer: float = 0.0
+var _pemain_sentuh: Node2D = null
 ## Dikira sama macam meteorit supaya tutorial boleh guna bacaan yang sama.
 var jumlah_dilombong: int = 0
 
@@ -84,6 +85,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_kemas_kini_lombong_pemain()
 	if is_being_mined:
 		_gegar_kuat = maxf(_gegar_kuat, GEGAR_LOMBONG)
 		mine_timer += delta
@@ -105,10 +107,48 @@ func _process(delta: float) -> void:
 			if _spark != null and not is_being_mined:
 				_spark.emitting = false
 				_spark.visible = false
-	if not is_being_mined and _gegar_kuat <= 0.0 and _kilat_timer <= 0.0:
+	if not is_being_mined and _pemain_sentuh == null and _gegar_kuat <= 0.0 and _kilat_timer <= 0.0:
 		if _sprite != null:
 			_sprite.position = Vector2.ZERO
 		set_process(false)
+
+
+## Semakan arah hadap + sentuh yang sedang aktif (sama seperti meteorit).
+func _kemas_kini_lombong_pemain() -> void:
+	var pemain := _pemain_sentuh
+	if pemain == null or not is_instance_valid(pemain):
+		_pemain_sentuh = null
+		if is_being_mined:
+			_henti_melombong(null)
+		return
+	if BentukLombongRef.pemain_mengadap_lombong(pemain, self):
+		if is_being_mined:
+			return
+		if pemain.has_meta("batu_lombong_aktif"):
+			var batu_lain = pemain.get_meta("batu_lombong_aktif")
+			if is_instance_valid(batu_lain) and batu_lain != self \
+					and not (batu_lain as Node).is_queued_for_deletion():
+				return
+		pemain.set_meta("batu_lombong_aktif", self)
+		is_being_mined = true
+		mine_timer = 0.0
+		take_damage()
+	else:
+		if is_being_mined:
+			_henti_melombong(pemain)
+		elif pemain.has_meta("batu_lombong_aktif") and pemain.get_meta("batu_lombong_aktif") == self:
+			pemain.remove_meta("batu_lombong_aktif")
+
+
+func _henti_melombong(pemain: Node2D) -> void:
+	is_being_mined = false
+	mine_timer = 0.0
+	if pemain != null and is_instance_valid(pemain):
+		if pemain.has_meta("batu_lombong_aktif") and pemain.get_meta("batu_lombong_aktif") == self:
+			pemain.remove_meta("batu_lombong_aktif")
+	if _spark != null:
+		_spark.emitting = false
+		_spark.visible = false
 
 
 func _bina_percikan() -> void:
@@ -191,21 +231,16 @@ func _serpihan_letup() -> void:
 func _on_masuk(target: Node2D) -> void:
 	if not _ialah_pemain(target):
 		return
+	_pemain_sentuh = target
 	set_process(true)
-	# Satu batu sahaja dilombong pada satu masa, sama macam meteorit.
-	if target.has_meta("batu_lombong_aktif"):
-		var batu_lain = target.get_meta("batu_lombong_aktif")
-		if is_instance_valid(batu_lain) and batu_lain != self \
-				and not (batu_lain as Node).is_queued_for_deletion():
-			return
-	target.set_meta("batu_lombong_aktif", self)
-	is_being_mined = true
-	take_damage()
+	_kemas_kini_lombong_pemain()
 
 
 func _on_keluar(target: Node2D) -> void:
 	if not _ialah_pemain(target):
 		return
+	if target == _pemain_sentuh:
+		_pemain_sentuh = null
 	if target.has_meta("batu_lombong_aktif") and target.get_meta("batu_lombong_aktif") == self:
 		target.remove_meta("batu_lombong_aktif")
 	is_being_mined = false

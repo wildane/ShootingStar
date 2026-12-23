@@ -16,6 +16,95 @@ const JIDAR_DETEKSI: float = 8.0
 ## Jidar sentuh gerudi lama untuk objek tanpa poligon (mob, mayat).
 const JIDAR_SENTUH_BULATAN: float = 2.0
 
+## Sudut hadapan maksimum untuk mula/terus melombong. Arah hadap mesti berada
+## dalam +/- 60 darjah (kos 60 = 0.5) daripada arah ke titik terdekat objek.
+## Bahu/sisi (90 darjah) dan belakang (180 darjah) tidak boleh melombong.
+const SUDUT_HADAP_LOMBONG: float = 60.0
+const KOS_HADAP_LOMBONG: float = 0.5
+
+
+## Titik paling dekat pada siluet objek lombong dari `dari`. Objek tanpa
+## poligon (mob, mayat) guna kedudukan pusatnya.
+static func titik_terdekat_lombong(objek: Node, dari: Vector2) -> Vector2:
+	var polys: Array[PackedVector2Array] = poligon_dunia(objek)
+	if not polys.is_empty():
+		var terdekat := Vector2.INF
+		var jarak_terdekat := INF
+		for poly in polys:
+			var n := poly.size()
+			for i in n:
+				var a := poly[i]
+				var b := poly[(i + 1) % n]
+				var q := Geometry2D.get_closest_point_to_segment(dari, a, b)
+				var d := dari.distance_to(q)
+				if d < jarak_terdekat:
+					jarak_terdekat = d
+					terdekat = q
+		if terdekat != Vector2.INF:
+			return terdekat
+	if objek is Node2D:
+		return (objek as Node2D).global_position
+	return dari
+
+
+static func _dalam_poligon_lombong(objek: Node, titik: Vector2) -> bool:
+	for poly in poligon_dunia(objek):
+		if Geometry2D.is_point_in_polygon(titik, poly):
+			return true
+	return false
+
+
+## Semakan arah hadap dikongsi SP/MP/bot dan gerudi kapal. `sudut_hadap`
+## ialah putaran sprite/badan kapal (Vector2.UP pada 0). Pulangkan true bila
+## arah hadap berada dalam sudut hadapan +/- 60 darjah ke arah titik terdekat
+## objek. Titik yang berada di dalam siluet (uji/kedudukan rapat) dikira mengadap.
+static func mengadap_lombong_dari(pos: Vector2, sudut_hadap: float, objek: Node,
+		titik_rujukan = null) -> bool:
+	if objek == null or not is_instance_valid(objek):
+		return false
+	if _dalam_poligon_lombong(objek, pos):
+		return true
+	var arah := Vector2.UP.rotated(sudut_hadap)
+	if arah.length() < 0.001:
+		return false
+	var rujukan: Vector2 = pos
+	if titik_rujukan is Vector2:
+		rujukan = titik_rujukan as Vector2
+	var titik := titik_terdekat_lombong(objek, rujukan)
+	var ke := titik - pos
+	if ke.length() < 0.001 and objek is Node2D:
+		ke = (objek as Node2D).global_position - pos
+	if ke.length() < 0.001:
+		return true
+	return arah.normalized().dot(ke.normalized()) >= KOS_HADAP_LOMBONG
+
+
+## Pemain berjalan kaki mengadap objek lombong? Arah hadap diambil daripada
+## SpriteAngkasa (sama untuk SP dan MP, tempatan atau cermin).
+static func pemain_mengadap_lombong(pemain: Node, objek: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return false
+	var sudut: float = (pemain as Node2D).global_rotation
+	var sprite := pemain.get_node_or_null("SpriteAngkasa") as Node2D
+	if sprite != null:
+		sudut = sprite.global_rotation
+	return mengadap_lombong_dari((pemain as Node2D).global_position, sudut, objek)
+
+
+## Mining Ship mengadap objek lombong? Arah hadap ikut putaran badan kapal
+## (gerudi di hadapan), sama seperti _hujung_gerudi().
+static func kapal_mengadap_lombong(kapal: Node, objek: Node) -> bool:
+	if kapal == null or not is_instance_valid(kapal) or not (kapal is Node2D):
+		return false
+	var sudut: float = (kapal as Node2D).global_rotation
+	var badan = kapal.get("_badan")
+	if badan != null and is_instance_valid(badan) and badan is Node2D:
+		sudut = (badan as Node2D).global_rotation
+	var rujukan = null
+	if kapal.has_method("_hujung_gerudi"):
+		rujukan = kapal.call("_hujung_gerudi")
+	return mengadap_lombong_dari((kapal as Node2D).global_position, sudut, objek, rujukan)
+
 
 ## Jidar sentuh gerudi (px) dari sempadan objek lombong. Objek berpoligon
 ## (meteorit, batu lombong biome) guna margin detection yang sama dengan

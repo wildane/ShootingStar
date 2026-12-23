@@ -805,6 +805,8 @@ func _jejari_badan_pemain(pemain: Node2D) -> float:
 	return 6.0
 
 func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
+	if not BentukLombongRef.pemain_mengadap_lombong(pemain, met):
+		return false
 	return BentukLombongRef.jarak_bertanda(met, pemain.global_position) \
 			<= _jejari_badan_pemain(pemain) + BentukLombongRef.JIDAR_DETEKSI
 
@@ -822,8 +824,9 @@ func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 	var id_sentuh := str(pemain.get_meta("sentuh_meteorit", ""))
 	if id_sentuh != "":
 		var met_sentuh = _meteorit.get(id_sentuh)
-		if met_sentuh != null and is_instance_valid(met_sentuh):
-			return id_sentuh
+		if met_sentuh != null and is_instance_valid(met_sentuh) and met_sentuh is Node2D:
+			if _pemain_sentuh_meteorit(pemain, met_sentuh as Node2D):
+				return id_sentuh
 	for id in _meteorit.keys():
 		var met = _meteorit[id]
 		if met == null or not is_instance_valid(met) or not (met is Node2D):

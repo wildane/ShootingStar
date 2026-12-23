@@ -176,6 +176,11 @@ func _jalan() -> void:
 	kapsul_pemain.height = 18.0
 	cs_pemain.shape = kapsul_pemain
 	pemain.add_child(cs_pemain)
+	# Arah hadap pemain: SpriteAngkasa rotation PI = hadap bawah ke meteorit.
+	var sprite_pemain := Node2D.new()
+	sprite_pemain.name = "SpriteAngkasa"
+	sprite_pemain.rotation = PI
+	pemain.add_child(sprite_pemain)
 	akar.add_child(pemain)
 	pemain.global_position = Vector2(0.0, -60.0)
 	await _tunggu_fizik(2)
@@ -202,6 +207,28 @@ func _jalan() -> void:
 		"B10: pemain berhenti pada sempadan siluet poligon (jidar pusat %.2f px)" % jidar_pemain)
 	_semak(pemain.has_meta("batu_lombong_aktif") and pemain.global_position.y < 0.0,
 		"B10b: lombong kekal aktif semasa pemain dihentikan collision")
+	# Pusing belakang (hadap atas, jauh dari meteorit di bawah): berhenti.
+	var hp_pegun: int = int(met_pemain.get("hp"))
+	sprite_pemain.rotation = 0.0
+	await _tunggu_fizik(3)
+	_semak(not pemain.has_meta("batu_lombong_aktif")
+			and not bool(met_pemain.get("is_being_mined")),
+		"B10c: mengadap belakang semasa bersentuh tidak melombong")
+	for _i in 70:
+		await get_tree().physics_frame
+	_semak(int(met_pemain.get("hp")) == hp_pegun,
+		"B10d: HP meteorit tidak turun semasa mengadap belakang (HP %d)" % int(met_pemain.get("hp")))
+	# Bahu/sisi kanan (90 darjah dari arah meteorit): masih tidak melombong.
+	sprite_pemain.rotation = -PI * 0.5
+	await _tunggu_fizik(3)
+	_semak(not pemain.has_meta("batu_lombong_aktif") and int(met_pemain.get("hp")) == hp_pegun,
+		"B10e: bahu/sisi tidak melombong")
+	# Mengadap depan semula: lombong mula semula dan HP turun.
+	sprite_pemain.rotation = PI
+	await _tunggu_fizik(3)
+	_semak(pemain.has_meta("batu_lombong_aktif") and int(met_pemain.get("hp")) < hp_pegun,
+		"B10f: mengadap depan semula mula melombong (HP %d -> %d)"
+		% [hp_pegun, int(met_pemain.get("hp"))])
 	pemain.queue_free()
 	met_pemain.queue_free()
 	await _tunggu_fizik(2)
@@ -253,6 +280,10 @@ func _jalan() -> void:
 	kapsul.height = 18.0
 	cs_mp.shape = kapsul
 	p_mp.add_child(cs_mp)
+	var sprite_mp := Node2D.new()
+	sprite_mp.name = "SpriteAngkasa"
+	sprite_mp.rotation = PI
+	p_mp.add_child(sprite_mp)
 	akar.add_child(p_mp)
 	p_mp.global_position = Vector2(0.0, 200.0 - 39.5)
 	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "",
@@ -260,6 +291,15 @@ func _jalan() -> void:
 	p_mp.global_position = Vector2(0.0, 200.0 - 36.0)
 	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "7",
 		"B14: MP sentuh bila dalam margin detection yang sama (sama seperti SP)")
+	sprite_mp.rotation = 0.0
+	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "",
+		"B14b: MP mengadap belakang tidak dikira sentuh")
+	sprite_mp.rotation = -PI * 0.5
+	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "",
+		"B14c: MP bahu/sisi tidak dikira sentuh")
+	sprite_mp.rotation = PI
+	_semak(str(mw.call("_meteorit_disentuh_pemain", p_mp)) == "7",
+		"B14d: MP mengadap depan dikira sentuh semula")
 	_semak(MODE == "mp" or MODE == "sp",
 		"B15: mod %s guna bentuk poligon dan margin yang sama" % MODE)
 	p_mp.queue_free()

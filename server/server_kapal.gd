@@ -1798,6 +1798,9 @@ func _kapal_cari_lombong(k: Dictionary):
 			var objek := calon as Node2D
 			if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
 				continue
+			# Syarat arah hadap yang sama seperti klien (SP/MP/bot).
+			if not BentukLombongRef.mengadap_lombong_dari(pos, float(k.get("rot", 0.0)), objek, hujung):
+				continue
 			var jarak := BentukLombongRef.jarak_bertanda(objek, hujung)
 			var jidar_sentuh: float = BentukLombongRef.jidar_sentuh_gerudi(objek)
 			if calon.is_in_group("enemy") or calon.is_in_group("Raider") or calon.is_in_group("Lebah"):
