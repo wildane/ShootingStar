@@ -95,23 +95,26 @@ func kendalikan_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		# Sentuhan yang dibatalkan sistem (touchcancel pelayar) dikira lepas jari.
 		if event.pressed and not event.canceled:
+			# Setiap tekan jari baharu mula semula joystick. Web/Safari boleh
+			# kehilangan event lepas, jadi joystick_id lama (indeks berbeza) tidak
+			# boleh menahan jari baharu daripada mengawal gerakan.
+			touches.clear()
 			touches[event.index] = event.position
 			
 			if lock_on_comp:
 				lock_on_comp.periksa_sentuhan(event.position)
 			
-			if joystick_id == -1:
-				joystick_id = event.index
-				joystick_active = true
-				joystick_center = event.position
-				joystick_dir = Vector2.ZERO
-				
-				# CLICK TO MOVE: tekan = terbang ke titik yang ditekan
-				# (dimatikan semasa mod bina supaya klik digunakan untuk letak bangunan,
-				# dan dimatikan terus oleh boleh_gerak_klik)
-				if boleh_gerak_klik and click_to_move and not mod_bina_aktif():
-					pos_target = _skrin_ke_dunia(event.position)
-					ada_target = true
+			joystick_id = event.index
+			joystick_active = true
+			joystick_center = event.position
+			joystick_dir = Vector2.ZERO
+			
+			# CLICK TO MOVE: tekan = terbang ke titik yang ditekan
+			# (dimatikan semasa mod bina supaya klik digunakan untuk letak bangunan,
+			# dan dimatikan terus oleh boleh_gerak_klik)
+			if boleh_gerak_klik and click_to_move and not mod_bina_aktif():
+				pos_target = _skrin_ke_dunia(event.position)
+				ada_target = true
 		else:
 			touches.erase(event.index)
 			if event.index == joystick_id:

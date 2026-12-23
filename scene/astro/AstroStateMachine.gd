@@ -66,10 +66,17 @@ func batal_kawalan_sentuh() -> void:
 	if get_parent() is CharacterBody2D:
 		get_parent().velocity = Vector2.ZERO
 
-# Kamera sedang dalam mod cubit (zoom dua jari).
+# Kamera sedang dalam mod cubit (zoom dua jari). Hanya sekat gerak bila
+# benar-benar ada >=2 jari pada kamera; pinch_mode lama tanpa jari (web/Safari)
+# tidak boleh menyekat satu jari pemain.
 func _cubit_aktif() -> bool:
 	var kamera = get_parent().get_node_or_null("Camera2D")
-	return kamera != null and bool(kamera.get("pinch_mode"))
+	if kamera == null:
+		return false
+	var sentuhan_kamera = kamera.get("touches")
+	if typeof(sentuhan_kamera) == TYPE_DICTIONARY and (sentuhan_kamera as Dictionary).size() < 2:
+		return false
+	return bool(kamera.get("pinch_mode"))
 
 # Release jari ditangkap di _input (sebelum fasa GUI) kerana butang HUD/Control
 # boleh menelan event lepas bila jari dilepaskan di atasnya. Hanya jari yang
@@ -224,8 +231,12 @@ func _rekod_sentuhan(event: InputEvent) -> bool:
 		# Sentuhan yang dibatalkan sistem (touchcancel pelayar) dikira lepas jari,
 		# kalau tidak index itu kekal sebagai "jari" selama-lamanya.
 		if event.pressed and not event.canceled:
-			if jari_joystick == -1:
-				jari_joystick = event.index
+			# Web/Safari: indeks sentuh boleh berubah atau event lepas hilang.
+			# Jari terbaru ambil alih joystick; buang rekod lama supaya id hantu
+			# tidak menyekat gerakan seterusnya.
+			jari_tertekan.clear()
+			pusat_jari.clear()
+			jari_joystick = event.index
 			jari_tertekan[event.index] = event.position
 			pusat_jari[event.index] = event.position
 		else:

@@ -26,6 +26,11 @@ var pinch_mode: bool = false
 var last_pinch_distance: float = 0.0
 var parent_astro: CharacterBody2D
 var _web_pc_kunci_zoom: bool = false
+# Web/Safari: sentuhan boleh terlepas event lepas. Pelihara state kamera sama
+# seperti StateMachine supaya pinch_mode/jari hantu tidak menyekat gerakan.
+var _touch_device: bool = false
+var _pantau_lepas_fizikal: bool = false
+var _tekan_fizikal_dilihat: bool = false
 
 func _ready() -> void:
 	parent_astro = get_parent() as CharacterBody2D
@@ -51,6 +56,30 @@ func _kosongkan_sentuhan() -> void:
 	touches.clear()
 	pinch_mode = false
 	last_pinch_distance = 0.0
+	_pantau_lepas_fizikal = false
+	_tekan_fizikal_dilihat = false
+
+func _tanda_tekan_fizikal() -> void:
+	_pantau_lepas_fizikal = true
+	_tekan_fizikal_dilihat = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+
+## Reset sentuhan kamera jika butang fizikal sudah dilepas tetapi event lepas
+## hilang (Safari/web), supaya pinch_mode tidak kekal true dan menyekat gerak.
+func _semak_lepas_fizikal() -> void:
+	if not _pantau_lepas_fizikal:
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_tekan_fizikal_dilihat = true
+		return
+	if not _tekan_fizikal_dilihat:
+		return
+	_pantau_lepas_fizikal = false
+	_tekan_fizikal_dilihat = false
+	if not touches.is_empty() or pinch_mode:
+		_kosongkan_sentuhan()
+
+func _physics_process(_delta: float) -> void:
+	_semak_lepas_fizikal()
 
 # Cubitan dua jari bermula: batalkan joystick/click-to-move dalam state machine
 # supaya player tidak bergerak semasa zoom in / zoom out.
@@ -78,11 +107,32 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			return
 
+	# Web/Safari: lepas jari kadang-kadang sampai sebagai tetikus tiruan sahaja.
+	# Buang jari hantu tunggal supaya cubitan seterusnya tidak tersekat.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		if _touch_device and event.device == InputEvent.DEVICE_ID_EMULATION:
+			if touches.size() <= 1:
+				_kosongkan_sentuhan()
+
 	# DETECT SENTUHAN JARI
 	if event is InputEventScreenTouch:
+		_touch_device = true
 		# Sentuhan yang dibatalkan sistem (touchcancel pelayar) mesti dibuang,
 		# kalau tidak index itu kekal sebagai "jari" selama-lamanya.
 		if event.pressed and not event.canceled:
+			# State pinch_mode tanpa sebarang jari ialah sisa lama: buang dulu.
+			if touches.is_empty() and pinch_mode:
+				pinch_mode = false
+				last_pinch_distance = 0.0
+			# Web/Safari: jari hantu daripada gesture lama boleh tinggal dalam
+			# `touches`. Bila Input fizikal menunjukkan tiada jari sedang
+			# ditekan, sentuhan lama itu pasti hantu; buang sebelum jari baharu
+			# supaya ia tidak disangka cubitan dua jari (pinch palsu).
+			if not touches.is_empty() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+				touches.clear()
+				pinch_mode = false
+				last_pinch_distance = 0.0
+			_tanda_tekan_fizikal()
 			touches[event.index] = event.position
 			if touches.size() >= 2:
 				_mula_cubit()
@@ -92,6 +142,8 @@ func _input(event: InputEvent) -> void:
 				last_pinch_distance = 0.0
 			if touches.is_empty():
 				pinch_mode = false
+				_pantau_lepas_fizikal = false
+				_tekan_fizikal_dilihat = false
 
 		# Semasa cubit, telan semua sentuhan supaya joystick tidak terima event.
 		if pinch_mode:
