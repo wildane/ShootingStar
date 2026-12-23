@@ -1,5 +1,7 @@
 extends Node2D
 
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
+
 var player_scene = preload("res://scene/astro/astro2.tscn")
 var local_player: CharacterBody2D
 @onready var ysort = $Y_Sort_Container
@@ -32,6 +34,7 @@ func _ready() -> void:
 	# 1. Bina lapisan hitam pekat bersiap sedia di bawah lapisan menu (Alpha = 1.0)
 	bina_overlay_mula()
 	_bina_hud_hp_pemain()
+	_terapkan_safe_area_atas()
 	_bina_peta()
 	_bina_butang_menu()
 	_bina_butang_peta()
@@ -80,6 +83,20 @@ func _bina_hud_hp_pemain() -> void:
 	hud.offset_top = 0
 	hud.offset_bottom = 0
 	canvas.add_child(hud)
+
+# HUD jalur atas (label FPS/CPU/Mem/Ping dan butang bina) turun ke bawah
+# status bar/notch. Tiada perubahan apabila inset 0 (desktop/web/Android).
+func _terapkan_safe_area_atas() -> void:
+	var inset: float = SafeArea.inset_atas()
+	if inset <= 0.0:
+		return
+	var fps_label := get_node_or_null("CanvasLayer/FPSLabel") as Control
+	if fps_label != null:
+		SafeArea.alih_atas(fps_label, fps_label.offset_top, fps_label.offset_bottom, inset)
+	var bina := get_node_or_null("CanvasLayer/MarginContainer") as Control
+	if bina != null:
+		SafeArea.alih_atas(bina, bina.offset_top, bina.offset_bottom, inset)
+
 
 # Membina lapisan hitam pekat di awal game
 func bina_overlay_mula() -> void:

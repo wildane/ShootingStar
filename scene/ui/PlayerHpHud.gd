@@ -4,6 +4,7 @@ extends Control
 ## kaki), bar HP (hati) + bar tenaga (kilat).
 
 const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const WARNA_AMARAN: Color = Color(1.0, 0.78, 0.35, 1.0)
 const SAIZ_IKON_BERAT: float = HpBar.SAIZ_IKON_MENEGAK
@@ -25,9 +26,9 @@ func _ready() -> void:
 	susunan.add_theme_constant_override("separation", 4)
 	susunan.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	susunan.offset_left = -(HpBar.SAIZ_MENEGAK.x * 3.0 + 4.0 * 2.0 + 46.0)
-	susunan.offset_top = 6.0
 	susunan.offset_right = -46.0
-	susunan.offset_bottom = 6.0 + HpBar.SAIZ_MENEGAK.y
+	# Turun ke bawah status bar/notch; inset 0 = kedudukan asal (6 px).
+	SafeArea.alih_atas(susunan, 6.0, 6.0 + HpBar.SAIZ_MENEGAK.y)
 	add_child(susunan)
 
 	_baris_berat = _cipta_stat_berat()

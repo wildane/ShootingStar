@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
+
 ## Kapal angkasa kecil (2x2 tile).
 ##
 ## Bila pemain dekat kapal, satu ikon kapal muncul di tepi kanan skrin. Tekan
@@ -604,8 +606,10 @@ func _bina_butang_sisi() -> void:
 	# bermula betul-betul di bawahnya supaya tidak bertindih.
 	kolum.anchor_top = 0.0
 	kolum.anchor_bottom = 0.0
-	kolum.offset_top = 76.0
-	kolum.offset_bottom = 76.0
+	# Turun bersama bar HP/tenaga HUD ikut inset safe area atas.
+	var inset: float = SafeArea.inset_atas()
+	kolum.offset_top = 76.0 + inset
+	kolum.offset_bottom = 76.0 + inset
 	kolum.offset_left = -58.0
 	kolum.offset_right = -12.0
 	kolum.grow_vertical = Control.GROW_DIRECTION_END

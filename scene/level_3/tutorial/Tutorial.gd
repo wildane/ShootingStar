@@ -18,6 +18,7 @@ extends CanvasLayer
 
 signal tamat
 
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const LALUAN_STATUS: String = "user://tutorial.json"
 const LAYER_TUTORIAL: int = 100  # bawah SaveMenu (101) supaya menu menutupinya
 
@@ -566,7 +567,7 @@ func _tempat_senarai() -> void:
 		return
 	_senarai_semak.position = Vector2(
 		_akar.size.x - _senarai_semak.size.x - JIDAR_SENARAI,
-		Y_SENARAI)
+		Y_SENARAI + SafeArea.inset_atas())
 
 
 func _bina_kad() -> void:

@@ -1,0 +1,147 @@
+extends Node2D
+
+## Ujian headless inset safe area HUD atas:
+## - Desktop/web/Android tanpa notch: inset 0, offset HUD kekal asal.
+## - iPhone ber-notch: inset atas (unit logik) menurunkan label FPS/CPU/Mem,
+##   butang bina, dan bar HP/tenaga/berat HUD dengan jumlah yang sama.
+## - Saiz dan offset lain tidak berubah.
+## Jalankan dengan `-- --mod=mp` untuk semak HUD kongsi dalam MP.
+
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
+const NOTCH_PIKSEL: float = 47.0
+const WIN_SAIZ: Vector2 = Vector2(390.0, 844.0)
+const LOGIK_SAIZ: Vector2 = Vector2(280.0, 606.0)
+const INSET_JANGKAAN: float = 33.75  # 47 * 606 / 844
+
+var lulus: bool = true
+var mp_mode: bool = false
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mod=mp":
+			mp_mode = true
+	if mp_mode:
+		NetworkManager.aktif = true
+	get_window().size = Vector2i(280, 480)
+	call_deferred("_jalan")
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _dekat(a: float, b: float) -> bool:
+	return absf(a - b) <= 0.01
+
+func _jalan() -> void:
+	SafeArea.inset_paksa = -1.0
+	await get_tree().process_frame
+
+	# 1) Kiraan inset: ada notch vs tiada notch.
+	var safe_notch := Rect2(0.0, NOTCH_PIKSEL, WIN_SAIZ.x, WIN_SAIZ.y - NOTCH_PIKSEL)
+	var inset := SafeArea.inset_atas_dari(safe_notch, WIN_SAIZ, LOGIK_SAIZ)
+	_semak(_dekat(inset, INSET_JANGKAAN),
+		"SA1: inset notch dikira dalam unit logik (%.3f)" % inset)
+	_semak(_dekat(SafeArea.inset_atas_dari(Rect2(0.0, 0.0, 1280.0, 720.0),
+		Vector2(1280.0, 720.0), Vector2(1280.0, 720.0)), 0.0),
+		"SA2: desktop/web/Android tanpa notch = inset 0")
+	_semak(SafeArea.inset_atas_dari(Rect2(0.0, 0.0, 0.0, 0.0), WIN_SAIZ, LOGIK_SAIZ) == 0.0,
+		"SA3: rect safe area kosong = inset 0")
+	_semak(SafeArea.inset_atas_dari(safe_notch, Vector2.ZERO, LOGIK_SAIZ) == 0.0,
+		"SA4: saiz tetingkap sifar = inset 0")
+
+	# 2) Peranti semasa (headless desktop) tiada notch.
+	_semak(_dekat(SafeArea.inset_atas(), 0.0),
+		"SA5: inset_atas() peranti semasa = 0 (%.3f)" % SafeArea.inset_atas())
+
+	# 3) HUD jalur atas level_3 (FPSLabel + MarginContainer butang bina).
+	var lvl_skrip: Script = load("res://scene/level_3/level_3.gd")
+	var lvl: Node = lvl_skrip.new()
+	var kanvas := CanvasLayer.new()
+	kanvas.name = "CanvasLayer"
+	lvl.add_child(kanvas)
+	var fps := Label.new()
+	fps.name = "FPSLabel"
+	fps.offset_left = 56.0
+	fps.offset_top = 4.0
+	fps.offset_right = 276.0
+	fps.offset_bottom = 30.0
+	kanvas.add_child(fps)
+	var margin := MarginContainer.new()
+	margin.name = "MarginContainer"
+	margin.offset_right = 52.0
+	margin.offset_bottom = 88.0
+	kanvas.add_child(margin)
+
+	# Tanpa notch: tiada perubahan.
+	SafeArea.inset_paksa = 0.0
+	lvl.call("_terapkan_safe_area_atas")
+	_semak(_dekat(fps.offset_top, 4.0) and _dekat(fps.offset_bottom, 30.0)
+		and _dekat(margin.offset_top, 0.0) and _dekat(margin.offset_bottom, 88.0),
+		"SA6: inset 0 tidak ubah offset FPSLabel/butang bina")
+	_semak(_dekat(fps.offset_left, 56.0) and _dekat(fps.offset_right, 276.0)
+		and _dekat(margin.offset_left, 0.0) and _dekat(margin.offset_right, 52.0),
+		"SA7: offset kiri/kanan HUD kekal")
+
+	# Ada notch: baris FPS/Ping turun, saiz kekal.
+	SafeArea.inset_paksa = INSET_JANGKAAN
+	lvl.call("_terapkan_safe_area_atas")
+	_semak(_dekat(fps.offset_top, 4.0 + INSET_JANGKAAN)
+		and _dekat(fps.offset_bottom, 30.0 + INSET_JANGKAAN),
+		"SA8: FPSLabel turun ikut inset dan tinggi kekal (%.2f..%.2f)" % [
+			fps.offset_top, fps.offset_bottom])
+	_semak(_dekat(margin.offset_top, INSET_JANGKAAN)
+		and _dekat(margin.offset_bottom, 88.0 + INSET_JANGKAAN),
+		"SA9: butang bina turun ikut inset dan tinggi kekal (%.2f..%.2f)" % [
+			margin.offset_top, margin.offset_bottom])
+	lvl.free()
+
+	# 4) Bar HP/tenaga/berat atas kanan (PlayerHpHud).
+	var hud_skrip: Script = load("res://scene/ui/PlayerHpHud.gd")
+	var hud_no_notch := Control.new()
+	hud_no_notch.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_no_notch.set_script(hud_skrip)
+	SafeArea.inset_paksa = 0.0
+	add_child(hud_no_notch)
+	await get_tree().process_frame
+	var susunan0 := _cari_hbox(hud_no_notch)
+	_semak(susunan0 != null and _dekat(susunan0.offset_top, 6.0)
+		and _dekat(susunan0.offset_bottom, 74.0),
+		"SA10: inset 0 bar HP/tenaga/berat kekal (6..74)")
+	hud_no_notch.free()
+
+	var hud_notch := Control.new()
+	hud_notch.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud_notch.set_script(hud_skrip)
+	SafeArea.inset_paksa = INSET_JANGKAAN
+	add_child(hud_notch)
+	await get_tree().process_frame
+	var susunan1 := _cari_hbox(hud_notch)
+	_semak(susunan1 != null and _dekat(susunan1.offset_top, 6.0 + INSET_JANGKAAN)
+		and _dekat(susunan1.offset_bottom, 74.0 + INSET_JANGKAAN),
+		"SA11: bar HP/tenaga/berat turun ikut inset (%.2f..%.2f)" % [
+			susunan1.offset_top if susunan1 != null else 0.0,
+			susunan1.offset_bottom if susunan1 != null else 0.0])
+	_semak(susunan1 != null and _dekat(susunan1.offset_left, -(34.0 * 3.0 + 8.0 + 46.0))
+		and _dekat(susunan1.offset_right, -46.0),
+		"SA12: kedudukan kiri/kanan bar HP kekal")
+	hud_notch.free()
+
+	# 5) Helper alih_atas: control null dan inset 0 tidak beri ralat.
+	SafeArea.alih_atas(null, 0.0, 0.0)
+	_semak(true, "SA13: alih_atas(null) selamat")
+
+	SafeArea.inset_paksa = -1.0
+	NetworkManager.aktif = mp_mode
+	_selesai()
+
+func _cari_hbox(nod: Node) -> HBoxContainer:
+	for anak in nod.get_children():
+		if anak is HBoxContainer:
+			return anak
+	return null
+
+func _selesai() -> void:
+	print("LULUS=", lulus)
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

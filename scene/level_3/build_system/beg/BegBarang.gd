@@ -32,6 +32,7 @@ const JARAK_IKON: float = 32.0
 ## Jarak maksimum untuk menggabungkan drop baharu ke beg sedia ada (Part 13).
 const JARAK_GABUNG: float = 64.0
 const SAIZ_BUTANG: float = 46.0
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
 ## Bug 002-1: ikon beg dikecilkan sedikit (46 - 2*11 = 24 px).
 const JIDAR_IKON: float = 11.0
 ## Saiz visual beg di dunia ~10 px (256 px * 0.0390625).
@@ -97,8 +98,10 @@ func _bina_ui() -> void:
 	_butang.anchor_bottom = 0.0
 	_butang.offset_left = -58.0
 	_butang.offset_right = -12.0
-	_butang.offset_top = 76.0
-	_butang.offset_bottom = 76.0 + SAIZ_BUTANG
+	# Di bawah bar HP/tenaga HUD; ikut inset safe area atas.
+	var inset: float = SafeArea.inset_atas()
+	_butang.offset_top = 76.0 + inset
+	_butang.offset_bottom = 76.0 + SAIZ_BUTANG + inset
 	_butang.visible = false
 	_butang.pressed.connect(_togol_panel)
 	_lapis.add_child(_butang)

@@ -1,6 +1,8 @@
 extends CanvasLayer
 class_name MapOverlay
 
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
+
 # ==========================================================
 # MAP (Part A + Part B + Part C + Part D + Part E)
 # Panel overlay dalam HUD. Permainan TIDAK dipause; pemain dan mob
@@ -219,7 +221,7 @@ func _bina_ui() -> void:
 	_akar.anchor_right = 1.0
 	_akar.anchor_bottom = 1.0
 	_akar.offset_left = 8.0
-	_akar.offset_top = 8.0
+	_akar.offset_top = 8.0 + SafeArea.inset_atas()
 	_akar.offset_right = -8.0
 	_akar.offset_bottom = -8.0
 	_akar.mouse_filter = Control.MOUSE_FILTER_STOP
