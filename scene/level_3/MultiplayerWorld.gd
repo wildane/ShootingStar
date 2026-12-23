@@ -38,6 +38,9 @@ const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/S
 const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+## Panggil fungsi static NetworkManager melalui skrip (elak panggil static pada
+## instance autoload).
+const SkripNetwork := preload("res://NetworkManager.gd")
 const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
@@ -406,8 +409,8 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 			lbl.top_level = false
 			lbl.position = Vector2(-saiz.x * 0.5, -atas - saiz.y)
 			lbl.rotation = -kapal.global_rotation
-			var gs := kapal.global_scale
-			lbl.scale = Vector2(signf(gs.x) if absf(gs.x) > 0.001 else 1.0, signf(gs.y) if absf(gs.y) > 0.001 else 1.0)
+			var gs_kapal := kapal.global_scale
+			lbl.scale = Vector2(signf(gs_kapal.x) if absf(gs_kapal.x) > 0.001 else 1.0, signf(gs_kapal.y) if absf(gs_kapal.y) > 0.001 else 1.0)
 			LapisanPanelUI.papar(lbl, true)
 			return
 		# Fallback: kalau kapal tak jumpa, guna posisi kapal/player dalam dunia.
@@ -438,8 +441,8 @@ func _label_untuk(id: String, pemain: Node2D) -> void:
 	# Teks kekal tegak: lawan putaran sahaja. Skala ikut pemain (saiz
 	# kekal seimbang dengan badan) tetapi jangan terbalik jika pemain di-flip.
 	lbl.rotation = -pemain.global_rotation
-	var gs := pemain.global_scale
-	lbl.scale = Vector2(signf(gs.x) if absf(gs.x) > 0.001 else 1.0, signf(gs.y) if absf(gs.y) > 0.001 else 1.0)
+	var gs_pemain := pemain.global_scale
+	lbl.scale = Vector2(signf(gs_pemain.x) if absf(gs_pemain.x) > 0.001 else 1.0, signf(gs_pemain.y) if absf(gs_pemain.y) > 0.001 else 1.0)
 
 # ==========================================================
 # CULLING & METRIK KLIEN
@@ -1922,7 +1925,7 @@ func _on_beg_update(data: Dictionary) -> void:
 			lama.queue_free()
 		_beg_server.erase(id)
 
-func _terapkan_kapal_item(id: String, id_srv: int, item: Dictionary, kapal: Node2D) -> void:
+func _terapkan_kapal_item(id: String, _id_srv: int, item: Dictionary, kapal: Node2D) -> void:
 	var paksa_snap := _dalam_snap_entiti() or bool(item.get("snap", false))
 	if paksa_snap or not kapal.has_meta("id_server_snap_done"):
 		kapal.set_meta("snap_kapal", true)
@@ -2543,7 +2546,7 @@ func _main_kesan_research_ralat(data: Dictionary) -> void:
 		if s.has_method("research_ralat"):
 			s.call("research_ralat", mesej)
 
-func _main_kesan_research_mula(data: Dictionary) -> void:
+func _main_kesan_research_mula(_data: Dictionary) -> void:
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan"):
 		sfx.mainkan("menu_kajian", -7.0)
@@ -3992,7 +3995,7 @@ func _on_kesan_kapal_scrap_siap(data: Dictionary) -> void:
 		var banyak := int(item.get("jumlah", 0))
 		if banyak <= 0:
 			continue
-		var ikon_tex: Texture2D = NetworkManager.ikon_item(item)
+		var ikon_tex: Texture2D = SkripNetwork.ikon_item(item)
 		DropComponent.tunjuk_popup_bahan(
 			ikon_tex, banyak, str(item.get("nama", "Item")),
 			pos_dunia + Vector2(0.0, ofset), self
@@ -4539,7 +4542,7 @@ func _on_drop_update(data: Dictionary) -> void:
 	var nama := str(item.get("nama", "Item"))
 	var scene_path := str(item.get("scene_path", ""))
 	var jumlah := maxi(1, int(data.get("jumlah", 1)))
-	var ikon_tex: Texture2D = NetworkManager.ikon_item(item)
+	var ikon_tex: Texture2D = SkripNetwork.ikon_item(item)
 	if ikon_tex == null:
 		return
 	var kapal := _kapal_lombong_dipandu()
@@ -4755,13 +4758,13 @@ func _entri_inventori_server(item: Dictionary) -> Dictionary:
 		"id": id_item,
 		"nama": str(item.get("nama", "Item")),
 		"ikon": item.get("ikon", ""),
-		"ikon_path": NetworkManager.laluan_ikon_item(item),
+		"ikon_path": SkripNetwork.laluan_ikon_item(item),
 		"scene_path": str(item.get("scene_path", "")),
 		"kuantiti": max(1, int(item.get("kuantiti", 1))),
 	}
-	var ikon: Texture2D = NetworkManager.ikon_item(bersih)
+	var ikon: Texture2D = SkripNetwork.ikon_item(bersih)
 	if ikon == null:
-		ikon = NetworkManager.ikon_dari_scene(str(bersih["scene_path"]))
+		ikon = SkripNetwork.ikon_dari_scene(str(bersih["scene_path"]))
 		if ikon == null:
 			return {}
 	var hasil := {"id": id_item, "nama": bersih["nama"], "ikon": ikon, "scene_path": bersih["scene_path"], "kuantiti": bersih["kuantiti"]}
@@ -5222,13 +5225,13 @@ func _bersihkan_state_server_klien() -> void:
 		if bool(st.get_meta("server_spawned", false)):
 			st.queue_free()
 	# Buang turret yang pernah dispawn oleh server (akan diganti oleh snapshot).
-	for tr in get_tree().get_nodes_in_group("Turret"):
-		if not is_instance_valid(tr) or not (tr is Node2D):
+	for turret in get_tree().get_nodes_in_group("Turret"):
+		if not is_instance_valid(turret) or not (turret is Node2D):
 			continue
-		if bool(tr.get_meta("server_spawned", false)):
+		if bool(turret.get_meta("server_spawned", false)):
 			if pg != null:
-				pg.nyahdaftar_perabot(tr)
-			tr.queue_free()
+				pg.nyahdaftar_perabot(turret)
+			turret.queue_free()
 	# Buang meja penyelidikan yang pernah dispawn oleh server (akan diganti snapshot).
 	for rs in get_tree().get_nodes_in_group("ResearchTable"):
 		if not is_instance_valid(rs) or not (rs is Node2D):
