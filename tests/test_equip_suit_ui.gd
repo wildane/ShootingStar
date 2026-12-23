@@ -1,9 +1,10 @@
 extends Node2D
 
 ## Ujian UI headless Player Inventory:
-## - Ikon seret kekal di atas panel dan ikut jari; slot equip highlight bila
-##   suit diseret ke atasnya.
+## - Ikon seret kekal di atas panel dan ikut jari; slot equip highlight
+##   sepanjang suit diseret, termasuk bila ikon (20 px di atas jari) di slot.
 ## - Tap suit di grid -> slot kuning, butang Use jadi Equip; tekan Equip.
+## - Double tap suit di grid -> terus equip ke slot.
 ## - Tap slot equip berisi -> slot kuning, butang Use jadi Unequip; tekan Unequip.
 ## - Tap slot kosong -> selection clear, butang kembali Use/disabled.
 ## - Double tap slot equip kekal menanggalkan suit.
@@ -183,13 +184,20 @@ func _jalan() -> void:
 	_hantar_gerak(er.get_center(), true)
 	await get_tree().process_frame
 	_semak(sorotan.visible and sorotan.get_global_rect().is_equal_approx(er),
-		"UI7: slot equip highlight apabila menjadi sasaran sah suit")
+		"UI7: slot equip highlight apabila suit diseret dekatnya")
+	# Pemain nampak ikon 20 px di atas jari: bila ikon di atas slot, titik jari
+	# berada di bawah slot. Sorotan mesti kekal dan lepas mesti tetap equip.
+	var pos_ikon_di_slot: Vector2 = er.get_center() + Vector2(0.0, 20.0)
 	_hantar_gerak(sr.get_center(), true)
 	await get_tree().process_frame
-	_semak(not sorotan.visible, "UI8: sorotan hilang bila bukan di sasaran sah")
-	_hantar_gerak(er.get_center(), true)
+	_semak(sorotan.visible and sorotan.get_global_rect().is_equal_approx(er),
+		"UI8: slot equip kekal highlight sepanjang suit diseret")
+	_hantar_gerak(pos_ikon_di_slot, true)
 	await get_tree().process_frame
-	await _lepas(er.get_center())
+	_semak(sorotan.visible and hantu.global_position.distance_to(
+		er.get_center() - hantu.size * 0.5) <= 1.5,
+		"UI8b: ikon terapung berada di slot equip dan sorotan kekal")
+	await _lepas(pos_ikon_di_slot)
 	await _tunggu(100)
 	_semak(EquipSuitRef.suit_aktif(_player), "UI9: lepas di slot equip memakai suit")
 	_semak(slot_equip.data is Dictionary and str((slot_equip.data as Dictionary).get("id", "")) == EquipSuitRef.ID_SUIT,
@@ -248,6 +256,29 @@ func _jalan() -> void:
 	await _tunggu(120)
 	_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty(),
 		"UI24: double tap slot equip menanggalkan suit seperti sebelum ini")
+	await _tunggu(400)
+
+	# 5b) Double tap Space Suit dalam grid memasang suit ke slot equip.
+	var slot_suit3 = _cari_slot(grid, EquipSuitRef.ID_SUIT)
+	_semak(slot_suit3 != null, "UI26: suit kembali ke grid untuk ujian double tap")
+	if slot_suit3 != null:
+		var pos_suit3: Vector2 = (slot_suit3 as Control).get_global_rect().get_center()
+		await _tap(pos_suit3)
+		await _tunggu(40)
+		await _tap(pos_suit3)
+		await _tunggu(120)
+		_semak(EquipSuitRef.suit_aktif(_player), "UI27: double tap suit dalam grid memasang suit")
+		_semak(not slot_equip.data.is_empty(), "UI28: slot equip berisi suit selepas double tap")
+		_semak(_cari_slot(grid, EquipSuitRef.ID_SUIT) == null,
+			"UI29: suit disembunyikan dari grid selepas double tap equip")
+		# Kemas semula: double tap slot equip masih menanggalkan suit.
+		await _tunggu(400)
+		await _tap(er.get_center())
+		await _tunggu(40)
+		await _tap(er.get_center())
+		await _tunggu(120)
+		_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty(),
+			"UI30: double tap slot equip menanggalkan suit selepas double tap equip")
 
 	# 6) Item biasa yang dipilih kekal guna teks Use (bukan Equip).
 	await _tunggu(400)

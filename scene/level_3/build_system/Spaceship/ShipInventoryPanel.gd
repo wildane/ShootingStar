@@ -61,6 +61,10 @@ const LEBAR_KOLUM_AKSI: float = 46.0
 const JARAK_KOLUM_AKSI: float = 6.0
 const SELA_DOUBLE_TAP: float = 0.35
 const JARAK_SERET: float = 12.0
+## Ikon seret dilukis 20 px di atas titik jari (sama dengan SeretInventori).
+const JARAK_IKON_SERET: float = 20.0
+## Toleransi sasaran slot equip supaya ikon yang nampak di atas slot diterima.
+const JARAK_SASAR_EQUIP: float = 10.0
 const WARNA_SLOT: Color = Color(0.054, 0.145, 0.211, 0.8)
 const WARNA_BINGKAI_SLOT: Color = Color(0.36, 0.9, 1, 0.35)
 const WARNA_SOROT_SASAR: Color = Color(0.36, 0.9, 1, 0.18)
@@ -1344,7 +1348,7 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 			if _pos_dalam_kawasan(grid_beg, pos):
 				_tanggal_suit()
 			return
-		if _slot_equip_untuk_slot(slot) and slot_equip.get_global_rect().has_point(pos):
+		if _slot_equip_untuk_slot(slot) and _dekat_slot_equip(pos):
 			_pasang_suit(slot.data)
 			return
 		var sasaran = _grid_sasaran_untuk(slot, pos)
@@ -1360,6 +1364,9 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 		_masa_tap_terakhir = 0.0
 		if slot.adalah_equip:
 			_tanggal_suit()
+		elif _slot_equip_untuk_slot(slot):
+			# Double tap Space Suit dalam grid = pasang ke slot equip.
+			_pasang_suit(slot.data)
 		else:
 			_pindah_satu(slot.data, slot.dari_kapal)
 		return
@@ -1426,9 +1433,9 @@ func _kawasan_sasaran_seret(slot, pos: Vector2) -> Rect2:
 			return kotak_beg
 		return Rect2()
 	if _slot_equip_untuk_slot(slot) and is_instance_valid(slot_equip):
-		var kotak_equip: Rect2 = slot_equip.get_global_rect()
-		if kotak_equip.has_point(pos):
-			return kotak_equip
+		# Space Suit hanya ada satu destinasi sah dalam Player Inventory, jadi
+		# slot equip sentiasa bercahaya sepanjang suit diseret.
+		return slot_equip.get_global_rect()
 	var sasaran = _grid_sasaran_untuk(slot, pos)
 	if sasaran == null:
 		return Rect2()
@@ -1439,6 +1446,15 @@ func _pos_dalam_kawasan(grid, pos: Vector2) -> bool:
 		return false
 	var kotak: Rect2 = _kawasan_nampak(grid)
 	return kotak.size.x > 0.0 and kotak.size.y > 0.0 and kotak.has_point(pos)
+
+## Titik jari atau pusat ikon terapung (20 px di atas jari) berada dekat slot
+## equip? Toleransi ini sepadan dengan visual ikon yang dilihat pemain.
+func _dekat_slot_equip(pos: Vector2) -> bool:
+	if not is_instance_valid(slot_equip):
+		return false
+	var kotak: Rect2 = slot_equip.get_global_rect().grow(JARAK_SASAR_EQUIP)
+	return kotak.has_point(pos) \
+		or kotak.has_point(pos - Vector2(0.0, JARAK_IKON_SERET))
 
 func _slot_equip_untuk_slot(slot) -> bool:
 	if mod_sumber != "pemain" or not is_instance_valid(slot) or not is_instance_valid(slot_equip):
