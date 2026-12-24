@@ -19,6 +19,12 @@ const TEMPOH_FRAME: float = 1.0 / 6.0
 ## Anjakan alat ke arah pemain (piksel bingkai, ikut putaran sprite) supaya
 ## gerudi kelihatan rapat dengan kepala, bukan jauh di depan.
 const OFFSET_ALAT: Vector2 = Vector2(0.0, 32.0)
+## Getaran kecil gerudi setiap frame, sama seperti animasi badan lombong asal
+## (DefinisiPeralatan.ANIMASI_BAHAGIAN["lombong"]["badan"]).
+const GOYANG_ALAT: Array = [
+	Vector2.ZERO, Vector2(-0.5, -0.2), Vector2(0.9, -0.2),
+	Vector2(-0.3, -0.1), Vector2(0.9, -0.2), Vector2(-0.5, -0.2),
+]
 
 var _aktif: bool = false
 var _masa: float = 0.0
@@ -44,11 +50,13 @@ func _process(delta: float) -> void:
 		texture = _tekstur_lombong(astro)
 		_masa += delta
 		frame = int(_masa / TEMPOH_FRAME) % BILANGAN_FRAME
+		offset = OFFSET_ALAT + (GOYANG_ALAT[clampi(frame, 0, GOYANG_ALAT.size() - 1)] as Vector2)
 		visible = true
 		_sorok_sprite_angkasa(astro, true)
 	elif _aktif:
 		_aktif = false
 		visible = false
+		offset = OFFSET_ALAT
 		_sorok_sprite_angkasa(astro, false)
 
 ## Tekstur aksi daripada spesifikasi equipment (data-driven); fallback helai asal.

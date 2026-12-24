@@ -18,10 +18,12 @@ extends Sprite2D
 ## Bilangan bingkai mendatar dalam lembaran.
 @export var bilangan_frame: int = 12
 ## Tempoh setiap bingkai (saat). Panjang boleh kurang daripada bilangan_frame;
-## bingkai selebihnya guna nilai terakhir.
+## bingkai selebihnya guna nilai terakhir. Jumlah = 1.0 saat, sama dengan
+## selang satu ketukan harvest (`sela_harvest` lalai) supaya satu ayunan
+## kapak = satu ketukan.
 @export var tempoh_frame: Array[float] = [
-	0.055, 0.042, 0.042, 0.035,
-	0.028, 0.028, 0.028, 0.028, 0.028, 0.028, 0.028, 0.028,
+	0.14, 0.11, 0.10, 0.09,
+	0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07,
 ]
 ## "harvest" untuk mayat, "lombong" untuk meteorit/batu lombong.
 @export var mod_aksi: String = "harvest"
@@ -93,6 +95,12 @@ func _guna_tekstur(angkasa: bool) -> void:
 		texture = tex
 	offset = OFFSET_HARVEST if mod_aksi == "harvest" else Vector2.ZERO
 
+
+## Mula semula ayunan dari bingkai pertama tepat pada masa ketukan supaya
+## popup "+1" dan ayunan kapak kekal segerak.
+func tanda_ketukan() -> void:
+	_masa = 0.0
+	frame = 0
 
 ## Bingkai untuk `masa` (saat) mengikut senarai tempoh_frame, berulang.
 func _bingkai_pada(masa: float) -> int:

@@ -299,6 +299,9 @@ func _kumpul_data_state() -> Dictionary:
 			data_pemain["thirsty"] = float(status_pemain.get("thirsty"))
 		data_pemain["suit_dipasang"] = EquipSuitRef.suit_aktif(pemain)
 		data_pemain["aurora_dipasang"] = EquipAuroraRef.mask_aktif(pemain)
+		# Simpan semua item equipment yang sedang dipakai {slot: id_item}
+		# supaya kekal dipakai selepas relog (bukan kembali ke dalam bag).
+		data_pemain["peralatan"] = EquipAuroraRef.slot_items(pemain)
 		data_pemain["kepala"] = EquipAuroraRef.kepala(pemain)
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
 		# sama seperti sebelum keluar.
@@ -652,7 +655,11 @@ func pakai_data_player(pemain: Node2D) -> void:
 				elif sm.get("state_sekarang") != state_baru and sm.has_method("tukar_state"):
 					sm.call("tukar_state", state_baru)
 	EquipSuitRef.set_aktif(pemain, bool(data_player.get("suit_dipasang", false)))
-	EquipAuroraRef.set_mask(pemain, int(data_player.get("aurora_dipasang", 0)))
+	if data_player.has("peralatan") and typeof(data_player.get("peralatan")) == TYPE_DICTIONARY:
+		EquipAuroraRef.set_slot_items(pemain, data_player.get("peralatan", {}))
+	else:
+		# Keserasian simpanan lama yang hanya ada bitmask Aurora.
+		EquipAuroraRef.set_mask(pemain, int(data_player.get("aurora_dipasang", 0)))
 	EquipAuroraRef.set_kepala(pemain, int(data_player.get("kepala", 0)))
 
 

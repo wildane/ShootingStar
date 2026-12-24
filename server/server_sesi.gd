@@ -105,7 +105,8 @@ func _ready() -> void:
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
 func _pos_awal_pemain_baru() -> Dictionary:
-	return {"x": PlatformSpawnRef.POSISI_SPAWN.x, "y": PlatformSpawnRef.POSISI_SPAWN.y, "state": "base"}
+	return {"x": PlatformSpawnRef.POSISI_SPAWN.x, "y": PlatformSpawnRef.POSISI_SPAWN.y, "state": "base",
+		"suit": false, "aurora": 0, "peralatan": {}, "jantina": "lelaki", "kepala": 87}
 
 ## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
 func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
@@ -603,6 +604,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						var rekod: Dictionary = _lokasi_klien[email]
 						_klien[id]["lokasi"] = Vector2(float(rekod.get("x", 0.0)), float(rekod.get("y", 0.0)))
 						_klien[id]["state"] = "angkasa" if str(rekod.get("state", "base")) == "angkasa" else "base"
+						# Pulihkan equipment yang dipakai semasa relog supaya tidak
+						# masuk balik ke bag dan visual kekal sama.
+						_klien[id]["suit"] = bool(rekod.get("suit", false))
+						_klien[id]["aurora"] = int(rekod.get("aurora", 0))
+						_klien[id]["peralatan"] = _normalis_peralatan_mp(rekod.get("peralatan", {}))
+						_klien[id]["jantina"] = "perempuan" if str(rekod.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
+						var kp_rekod := int(rekod.get("kepala", 87))
+						_klien[id]["kepala"] = kp_rekod if kp_rekod >= 81 and kp_rekod <= 90 else 87
 				else:
 					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
 					_tutup_soket_klien(id, 1008, "Valid email is required")
@@ -666,22 +675,30 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				if data.has("bergerak"):
 					_klien[id]["bergerak"] = bool(data.get("bergerak", false))
 				if data.has("suit"):
-					_klien[id]["suit"] = bool(data.get("suit", false))
+					var suit_baru := bool(data.get("suit", false))
+					if suit_baru != bool(_klien[id].get("suit", false)):
+						_kotor = true
+					_klien[id]["suit"] = suit_baru
 				if data.has("jantina"):
-					var jn: String = str(data.get("jantina", "lelaki")).to_lower()
-					_klien[id]["jantina"] = "perempuan" if jn == "perempuan" else "lelaki"
+					var jn: String = "perempuan" if str(data.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
+					if jn != str(_klien[id].get("jantina", "lelaki")):
+						_kotor = true
+					_klien[id]["jantina"] = jn
 				if data.has("kepala"):
 					var kp: int = int(data.get("kepala", 0))
-					_klien[id]["kepala"] = kp if kp >= 81 and kp <= 90 else 87
+					var kp_baru: int = kp if kp >= 81 and kp <= 90 else 87
+					if kp_baru != int(_klien[id].get("kepala", 87)):
+						_kotor = true
+					_klien[id]["kepala"] = kp_baru
 				if data.has("aurora"):
-					_klien[id]["aurora"] = int(data.get("aurora", 0))
+					var aurora_baru := int(data.get("aurora", 0))
+					if aurora_baru != int(_klien[id].get("aurora", 0)):
+						_kotor = true
+					_klien[id]["aurora"] = aurora_baru
 				if data.has("peralatan") and typeof(data.get("peralatan")) == TYPE_DICTIONARY:
-					var p_eq: Dictionary = {}
-					var p_mentah: Dictionary = data.get("peralatan", {})
-					for slot in ["body", "head", "leg", "hand", "backpack"]:
-						var id_eq: String = str(p_mentah.get(slot, "")).substr(0, 40)
-						if id_eq != "":
-							p_eq[slot] = id_eq
+					var p_eq: Dictionary = _normalis_peralatan_mp(data.get("peralatan", {}))
+					if p_eq != _normalis_peralatan_mp(_klien[id].get("peralatan", {})):
+						_kotor = true
 					_klien[id]["peralatan"] = p_eq
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
 					var l: Dictionary = data["lombong"]

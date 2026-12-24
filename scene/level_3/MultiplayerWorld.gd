@@ -582,6 +582,31 @@ func _kemas_kini_mask_pemain_tempatan() -> void:
 	if (badan.collision_layer & 1) != 0 and (badan.collision_mask & 1) == 0:
 		badan.collision_mask |= 1
 
+## Pulihkan equipment yang dipakai daripada rekod server (relog MP).
+func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
+	if data.has("jantina"):
+		EquipAuroraRef.set_jantina(pemain, str(data.get("jantina", "lelaki")))
+	if data.has("kepala"):
+		EquipAuroraRef.set_kepala(pemain, int(data.get("kepala", 0)))
+	if data.has("suit"):
+		EquipSuitRef.set_aktif(pemain, bool(data.get("suit", false)))
+	var eq = data.get("peralatan", null)
+	if typeof(eq) == TYPE_DICTIONARY and not (eq as Dictionary).is_empty():
+		EquipAuroraRef.set_slot_items(pemain, eq)
+	elif int(data.get("aurora", 0)) != 0:
+		EquipAuroraRef.set_mask(pemain, int(data.get("aurora", 0)))
+	elif data.has("peralatan") or data.has("aurora"):
+		EquipAuroraRef.set_slot_items(pemain, {})
+
+## Tanda ketukan pada alat pemain supaya ayunan kapak bermula segerak dengan
+## popup "+1" (satu ayunan = satu ketukan).
+func _tanda_ketukan_alat(pemain: Node) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var alat = pemain.get_node_or_null("SpriteAlat")
+	if alat != null and alat.has_method("tanda_ketukan"):
+		alat.call("tanda_ketukan")
+
 ## Letak pemain tempatan di lokasi terakhir (x, y, state) daripada server
 ## sekali sahaja. Pemain baharu (tiada pos_tersimpan) kekal di default base.
 ## Ganti pos pemain tempatan dengan yang diminta state (exit/enter state).
@@ -618,6 +643,7 @@ func _pakai_pos_tersimpan() -> void:
 				return
 	# State sudah aktif: baru tandakan dipakai dan letak posisi tersimpan.
 	_pos_tersimpan_dipaka = true
+	_pakai_equipment_tersimpan(pemain, data)
 	pemain.global_position = pos
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
@@ -1756,6 +1782,9 @@ func _main_kesan_mayat_harvest(data: Dictionary) -> void:
 		if jauh != null and is_instance_valid(jauh):
 			jauh.set_meta("harvest_jauh_aktif", true)
 			jauh.set_meta("harvest_jauh_sampai", Time.get_ticks_msec() / 1000.0 + sela + 0.08)
+			_tanda_ketukan_alat(jauh)
+	elif oleh == str(NetworkManager.user_id):
+		_tanda_ketukan_alat(_pemain_tempatan())
 	var mayat = _mayat_server.get(id)
 	if mayat != null and is_instance_valid(mayat):
 		if mayat.has_method("set_baki_server"):

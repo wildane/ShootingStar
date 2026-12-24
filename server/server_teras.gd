@@ -513,6 +513,33 @@ func _sedut_radar() -> void:
 		if int(h["indeks"]) >= bahagian.size():
 			_radar_hantar.erase(id)
 
+## Bersihkan peta equipment {slot: id_item} daripada data klien/fail.
+func _normalis_peralatan_mp(mentah) -> Dictionary:
+	var hasil: Dictionary = {}
+	if typeof(mentah) != TYPE_DICTIONARY:
+		return hasil
+	for slot in ["body", "head", "leg", "hand", "backpack"]:
+		var id_eq: String = str((mentah as Dictionary).get(slot, "")).strip_edges().substr(0, 40)
+		if id_eq != "":
+			hasil[slot] = id_eq
+	return hasil
+
+## Rekod kekal (lokasi + equipment dipakai) untuk satu klien ikut email.
+func _rekod_lokasi_dari_klien(klien: Dictionary) -> Dictionary:
+	var p: Vector2 = klien.get("lokasi", Vector2.ZERO)
+	var kepala := int(klien.get("kepala", 87))
+	if kepala < 81 or kepala > 90:
+		kepala = 87
+	return {
+		"x": p.x, "y": p.y,
+		"state": "angkasa" if str(klien.get("state", "base")) == "angkasa" else "base",
+		"suit": bool(klien.get("suit", false)),
+		"aurora": int(klien.get("aurora", 0)),
+		"peralatan": _normalis_peralatan_mp(klien.get("peralatan", {})),
+		"jantina": "perempuan" if str(klien.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki",
+		"kepala": kepala,
+	}
+
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:
 	_lokasi_klien.clear()
@@ -528,11 +555,15 @@ func _muat_lokasi() -> void:
 	for kunci in data.keys():
 		var v = data[kunci]
 		if typeof(v) == TYPE_DICTIONARY:
-			_lokasi_klien[str(kunci)] = {
-				"x": float(v.get("x", 0.0)),
-				"y": float(v.get("y", 0.0)),
-				"state": "angkasa" if str(v.get("state", "base")) == "angkasa" else "base",
-			}
+			_lokasi_klien[str(kunci)] = _rekod_lokasi_dari_klien({
+				"lokasi": Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0))),
+				"state": str(v.get("state", "base")),
+				"suit": v.get("suit", false),
+				"aurora": v.get("aurora", 0),
+				"peralatan": v.get("peralatan", {}),
+				"jantina": v.get("jantina", "lelaki"),
+				"kepala": v.get("kepala", 87),
+			})
 	print("[Server] %d lokasi pemain dimuatkan" % _lokasi_klien.size())
 
 ## Salin lokasi semasa satu klien ke rekod ikut email (sebelum klien dibuang).
@@ -545,8 +576,7 @@ func _simpan_lokasi_klien(id: int) -> void:
 		return
 	if not klien["pos_dihantar"]:
 		return
-	var p: Vector2 = klien["lokasi"]
-	_lokasi_klien[email] = {"x": p.x, "y": p.y, "state": str(klien["state"])}
+	_lokasi_klien[email] = _rekod_lokasi_dari_klien(klien)
 	_kotor = true
 
 func _simpan_lokasi() -> void:
@@ -557,8 +587,7 @@ func _simpan_lokasi() -> void:
 		var email := str(klien.get("email", ""))
 		if email == "" or not SkripNetwork.email_sah(email) or not klien["pos_dihantar"]:
 			continue
-		var p: Vector2 = klien["lokasi"]
-		_lokasi_klien[email] = {"x": p.x, "y": p.y, "state": str(klien["state"])}
+		_lokasi_klien[email] = _rekod_lokasi_dari_klien(klien)
 	var data := {}
 	for email in _lokasi_klien.keys():
 		data[email] = _lokasi_klien[email]

@@ -181,6 +181,13 @@ func _mula_apung() -> void:
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
+func _tanda_ketukan_alat_pemain(pemain: Node) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var alat = pemain.get_node_or_null("SpriteAlat")
+	if alat != null and alat.has_method("tanda_ketukan"):
+		alat.call("tanda_ketukan")
+
 # Satu ketukan harvest: tolak baki, bunyikan ketukan lombong, dan jatuhkan
 # satu item daripada senarai drop mayat ke beg pemain.
 func harvest() -> void:
@@ -193,6 +200,7 @@ func harvest() -> void:
 		return
 	_baki -= 1
 	_ketuk()
+	_tanda_ketukan_alat_pemain(_pemain_harvest)
 	Sfx.mainkan_di("lombong", global_position, -4.0)
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):

@@ -112,6 +112,18 @@ func _jalan() -> void:
 	await _tunggu(260)
 	_semak(_lombong.frame != frame_awal or _lombong.frame >= 0,
 		"L7: frame beranimasi (%d -> %d)" % [frame_awal, _lombong.frame])
+	# Drill bergetar kecil setiap frame, sama seperti animasi badan asal.
+	var offset_awal: Vector2 = _lombong.offset
+	var offset_berubah: bool = false
+	var goyang_maks: float = 0.0
+	var akhir_goyang := Time.get_ticks_msec() + 420
+	while Time.get_ticks_msec() < akhir_goyang:
+		await get_tree().process_frame
+		if not _lombong.offset.is_equal_approx(offset_awal):
+			offset_berubah = true
+		goyang_maks = maxf(goyang_maks, (_lombong.offset - SKRIP_LOMBONG.OFFSET_ALAT).length())
+	_semak(offset_berubah and goyang_maks > 0.0 and goyang_maks <= 1.2,
+		"L7b: gerudi bergetar kecil setiap frame (anjakan maks %.2f px)" % goyang_maks)
 
 	# Arah hadap ikut rotation SpriteAngkasa: SpriteLombong diputar sama,
 	# helai kekal satu. Helaian visor atas + rotation +90 = drill ke kanan.
@@ -143,8 +155,9 @@ func _jalan() -> void:
 	_pemain.remove_meta("sentuh_meteorit")
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_semak(not _lombong.visible and _angkasa_asal.visible,
-		"L12: keluar dari meteorit pulihkan sprite asal")
+	_semak(not _lombong.visible and _angkasa_asal.visible
+			and _lombong.offset == SKRIP_LOMBONG.OFFSET_ALAT,
+		"L12: keluar dari meteorit pulihkan sprite asal dan offset alat")
 	var batu := Node2D.new()
 	add_child(batu)
 	_pemain.set_meta("batu_lombong_aktif", batu)

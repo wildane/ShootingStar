@@ -107,20 +107,27 @@ func _jalan() -> void:
 		"H3b: offset kapak rapat ke pemain (%s)" % str(alat.offset))
 	_semak(not alat.visible, "H4: pickaxe tersorok bila tidak harvest")
 	var tempoh: Array = alat.get("tempoh_frame")
-	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.055) < 0.0001
-			and absf(float(tempoh[1]) - 0.042) < 0.0001
-			and absf(float(tempoh[2]) - 0.042) < 0.0001
-			and absf(float(tempoh[3]) - 0.035) < 0.0001
-			and absf(float(tempoh[4]) - 0.028) < 0.0001
-			and absf(float(tempoh[11]) - 0.028) < 0.0001,
-		"H5: timing frame 55/42/42/35 ms dan 28 ms untuk s00-s07")
+	var jumlah_tempoh := 0.0
+	for t in tempoh:
+		jumlah_tempoh += float(t)
+	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.14) < 0.0001
+			and absf(float(tempoh[1]) - 0.11) < 0.0001
+			and absf(float(tempoh[2]) - 0.10) < 0.0001
+			and absf(float(tempoh[3]) - 0.09) < 0.0001
+			and absf(float(tempoh[4]) - 0.07) < 0.0001
+			and absf(float(tempoh[11]) - 0.07) < 0.0001,
+		"H5: timing frame 140/110/100/90 ms dan 70 ms untuk s04-s11")
+	_semak(absf(jumlah_tempoh - 1.0) < 0.0001,
+		"H5a: satu ayunan penuh = 1.0 saat = satu ketukan harvest (jumlah %.3f s)" % jumlah_tempoh)
 
 	# Timing bingkai tepat (modul diuji tanpa process automatik).
 	alat.set_process(false)
 	var bingkai_ok := true
-	for pasangan in [[0.0, 0], [0.053, 0], [0.056, 1], [0.095, 1], [0.098, 2],
-			[0.137, 2], [0.140, 3], [0.172, 3], [0.175, 4], [0.200, 4],
-			[0.203, 5], [0.366, 10], [0.371, 11], [0.394, 11], [0.399, 0]]:
+	for pasangan in [[0.0, 0], [0.135, 0], [0.145, 1], [0.245, 1], [0.255, 2],
+			[0.345, 2], [0.355, 3], [0.435, 3], [0.445, 4], [0.505, 4],
+			[0.515, 5], [0.575, 5], [0.585, 6], [0.645, 6], [0.655, 7],
+			[0.715, 7], [0.725, 8], [0.785, 8], [0.795, 9], [0.855, 9],
+			[0.865, 10], [0.925, 10], [0.935, 11], [0.995, 11], [1.001, 0]]:
 		var b: int = int(alat.call("_bingkai_pada", float(pasangan[0])))
 		if b != int(pasangan[1]):
 			bingkai_ok = false
@@ -136,8 +143,13 @@ func _jalan() -> void:
 	_semak(alat.visible and alat.texture == SHEET_BASE and not spr_base.visible
 			and absf(alat.rotation - spr_base.rotation) < 0.001,
 		"H6: BaseState papar lembaran base, ikut rotation SpriteBase, sorok SpriteBase")
-	alat.call("_process", 0.046)
-	_semak(alat.frame == 1, "H6b: animasi pickaxe bergerak ke frame 1 selepas 55 ms")
+	alat.call("_process", 0.20)
+	_semak(alat.frame == 1, "H6b: animasi pickaxe bergerak ke frame 1 selepas 140 ms")
+	alat.call("_process", 0.30)
+	var bingkai_sebelum_ketuk: int = alat.frame
+	alat.call("tanda_ketukan")
+	_semak(bingkai_sebelum_ketuk != 0 and alat.frame == 0 and is_zero_approx(float(alat.get("_masa"))),
+		"H6c: tanda_ketukan mula semula ayunan dari frame 0 (segerak popup +1)")
 
 	# AngkasaState: lembaran space (api kecil, tiada kaki).
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
