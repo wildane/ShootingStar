@@ -7,8 +7,8 @@ extends Control
 
 const SAIZ_PEMAIN: Vector2 = Vector2(120.0, 17.0)
 const FON_PEMAIN: int = 8
-const SAIZ_MUSUH: Vector2 = Vector2(62.0, 12.0)
-const FON_MUSUH: int = 6
+const SAIZ_MUSUH: Vector2 = Vector2(44.0, 9.0)
+const FON_MUSUH: int = 5
 const SAIZ_MENEGAK: Vector2 = Vector2(34.0, 68.0)
 const FON_MENEGAK: int = 7
 ## Saiz sebenar ikon heart/energy dalam bar tegak: maxf(8.0, SAIZ_MENEGAK.x * 0.42).

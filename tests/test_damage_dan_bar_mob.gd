@@ -99,14 +99,30 @@ func _jalan() -> void:
 		and absf(bar._nisbah_semasa - 0.7) <= 0.01,
 		"d2: bar HP muncul di atas husk dan tunjuk 7/10")
 
-	# Bar ikut mob bergerak.
+	# Bar ialah anak mob (bukan top_level) dan duduk atas kepala sprite.
+	var kotak0: Rect2 = DamageNumber.kotak_sprite(husk)
+	var pn: Node2D = penunjuk as Node2D if penunjuk != null else null
+	_semak(penunjuk != null and penunjuk.get_parent() == husk and pn != null and not pn.top_level,
+		"d2b: bar HP ialah anak husk (bukan node top_level berasingan)")
+	if pn != null and bar != null and kotak0.size.x > 0.0:
+		var r_bar: Rect2 = (bar as Control).get_global_rect()
+		var tengah_kepala: float = kotak0.position.x + kotak0.size.x * 0.5
+		_semak(r_bar.position.y < kotak0.position.y and r_bar.end.y <= kotak0.position.y + 0.5
+			and kotak0.position.y - r_bar.end.y <= DamageNumber.JARAK_BAR_ATAS + 0.5
+			and absf((r_bar.position.x + r_bar.size.x * 0.5) - tengah_kepala) <= 0.6,
+			"d2c: bar HP rapat di tengah atas kepala sprite (bar %s, kepala %s)" % [str(r_bar), str(kotak0)])
+		_semak(bar.saiz_bar.x < 62.0 and bar.saiz_bar.y < 12.0 and bar.saiz_bar.x >= 38.0 and bar.saiz_bar.y >= 8.0,
+			"d2d: bar HP lebih kecil daripada 62x12 tetapi masih jelas (%s)" % str(bar.saiz_bar))
+
+	# Bar ikut mob bergerak dan kekal di atas kepala sprite.
 	husk.global_position = Vector2(120.0, -50.0)
 	await get_tree().process_frame
-	var pos_jangka: Vector2 = husk.global_position + DamageNumber.OFSET_HP
-	_semak(is_instance_valid(penunjuk)
-		and (penunjuk as Node2D).global_position.distance_to(pos_jangka) <= 0.01,
-		"d3: bar HP ikut mob bergerak (%.1f, %.1f)"
-		% [(penunjuk as Node2D).global_position.x, (penunjuk as Node2D).global_position.y])
+	var kotak1: Rect2 = DamageNumber.kotak_sprite(husk)
+	var atas_tengah := Vector2(kotak1.position.x + kotak1.size.x * 0.5, kotak1.position.y - DamageNumber.JARAK_BAR_ATAS)
+	_semak(is_instance_valid(penunjuk) and pn != null
+		and pn.global_position.distance_to(atas_tengah) <= 0.05,
+		"d3: bar HP ikut mob bergerak dan kekal atas kepala (%.1f, %.1f)"
+		% [pn.global_position.x, pn.global_position.y])
 	husk.global_position = Vector2(0.0, -19.0)
 	await get_tree().process_frame
 
@@ -133,6 +149,9 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(not is_instance_valid(husk) or husk.is_queued_for_deletion(),
 		"d6b: mob hilang selepas bar HP 0 dipaparkan")
+	await get_tree().process_frame
+	_semak(not is_instance_valid(penunjuk_mati),
+		"d6c: bar HP hilang bersama mob (anak mob)")
 
 	# Serangan tanpa kesan papar "NO DAMAGE" guna gaya DamageNumber yang sama.
 	DamageNumber.tunjuk(self, Vector2.ZERO, 0.0)
