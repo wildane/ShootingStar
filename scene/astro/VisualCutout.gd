@@ -10,6 +10,7 @@ extends Node2D
 ## inventory diubah.
 
 const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const SKRIP_JETPACK := preload("res://scene/astro/JetpackAurora.gd")
 
 const T_KEPALA_LELAKI: Texture2D = preload("res://assets/aurora/cutout/kepala_lelaki.png")
 const T_KEPALA_PEREMPUAN: Texture2D = preload("res://assets/aurora/cutout/kepala_perempuan.png")
@@ -99,6 +100,14 @@ func _bina_spr() -> void:
 	_spr_baru("CutBahuKiri", T_BAHU_KIRI)
 	_spr_baru("CutBahuKanan", T_BAHU_KANAN)
 	_spr_baru("CutKepala", T_KEPALA_LELAKI)
+	# Jetpack Aurora sebagai anak kepada sprite kepala (ikut kepala bergerak
+	# dan berskala). Hanya kelihatan bila Aurora Backpack dipakai.
+	var jet: Sprite2D = SKRIP_JETPACK.new() as Sprite2D
+	jet.name = "JetpackAurora"
+	jet.visible = false
+	var kepala := _spr.get("CutKepala") as Sprite2D
+	if kepala != null:
+		kepala.add_child(jet)
 	_spr_baru("CutApi", T_API_KECIL)
 
 func _spr_baru(nama: String, tex: Texture2D) -> void:

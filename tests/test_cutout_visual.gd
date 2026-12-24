@@ -6,7 +6,9 @@ extends Node2D
 ## (Body, Shoe, Glove, Backpack) tiada kesan visual; kepala kekal beranimasi;
 ## pilihan kepala 81..90, simpan SP dan hantar MP kekal berfungsi; semasa
 ## mining/harvest hanya alat + kesan dipaparkan (tiada tangan, lengan, bahu
-## atau glove) dan kepala cut-out/helmet kekal kelihatan.
+## atau glove) dan kepala cut-out/helmet kekal kelihatan; jetpack Aurora anak
+## kepada kepala, muncul hanya dengan Backpack (Base tanpa api, Angkasa idle
+## flame_idle loop, terbang flame_fly loop), sama untuk SP dan MP.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
@@ -44,6 +46,44 @@ func _cut_spr(nama: String) -> Sprite2D:
 	if _cut == null:
 		return null
 	return _cut.get_node_or_null(nama) as Sprite2D
+
+func _jet(nod: Node2D = null) -> Sprite2D:
+	var cut: Node2D = _cut
+	if nod != null:
+		var vis := nod.get_node_or_null("AuroraVisual") as Node2D
+		cut = vis.get_node_or_null("CutoutVisual") as Node2D if vis != null else null
+	if cut == null:
+		return null
+	var kp := cut.get_node_or_null("CutKepala") as Sprite2D
+	if kp == null:
+		return null
+	return kp.get_node_or_null("JetpackAurora") as Sprite2D
+
+func _perhati_jet(ms: int) -> Dictionary:
+	var frame_set := {}
+	var senarai: Array = []
+	var tex_set := {}
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+		var j := _jet()
+		if j != null and j.visible:
+			frame_set[j.frame] = true
+			senarai.append(j.frame)
+			tex_set[_nama_tex(j)] = true
+	return {"frames": frame_set, "senarai": senarai, "tex": tex_set}
+
+func _ada_loop(jangka: Dictionary) -> bool:
+	var senarai: Array = jangka.get("senarai", [])
+	if (jangka.get("frames", {}) as Dictionary).size() != 4:
+		return false
+	var berulang := false
+	for i in range(1, senarai.size()):
+		if senarai[i] != senarai[i - 1]:
+			continue
+		berulang = true
+	# Pastikan semua 4 frame muncul lebih daripada sekali bila tempoh cukup.
+	return berulang and senarai.size() >= 8
 
 func _nama_tex(sp: Sprite2D) -> String:
 	if sp == null or sp.texture == null:
@@ -125,6 +165,9 @@ func _jalan() -> void:
 	var lombong := _player.get_node_or_null("SpriteLombong") as Sprite2D
 	_semak(not spr_base.visible and spr_angkasa != null and alat != null and lombong != null,
 		"K3: sprite asal penuh disembunyi, komponen alat wujud")
+	_semak(_jet() != null and _jet().get_parent() == _cut_spr("CutKepala")
+		and not _jet().visible,
+		"K3b: JetpackAurora anak kepada CutKepala, tersembunyi tanpa Backpack")
 
 	# 2) Pemain bogel: hanya kepala lalai 87, tiada badan/bahu/kasut/backpack/api.
 	_semak(_hanya_kepala("kepala_87.png"),
@@ -218,19 +261,22 @@ func _jalan() -> void:
 		"K7: Shoe sahaja -> tiada kasut Aurora, hanya kepala 87")
 	EquipAuroraRef.set_slot_items(_player, {"backpack": "item_0042"})
 	await _tunggu(80)
-	_semak(_hanya_kepala("kepala_87.png"),
-		"K8: Backpack sahaja -> tiada backpack/api, hanya kepala 87")
+	var j8 := _jet()
+	_semak(_hanya_kepala("kepala_87.png") and j8 != null and j8.visible
+		and _nama_tex(j8) == "jetpack_body.png" and j8.hframes == 1,
+		"K8: Backpack sahaja di Base -> kepala 87 + jetpack badan, tiada api")
 	EquipAuroraRef.set_slot_items(_player, {"hand": "item_0041"})
 	await _tunggu(80)
-	_semak(_hanya_kepala("kepala_87.png"),
-		"K9: Glove sahaja -> tiada lapisan Aurora, hanya kepala 87")
+	_semak(_hanya_kepala("kepala_87.png") and not _jet().visible,
+		"K9: Glove sahaja -> tiada lapisan Aurora/jetpack, hanya kepala 87")
 	EquipAuroraRef.set_slot_items(_player, {
 		"body": "item_0038", "head": "item_0039", "leg": "item_0040",
 		"hand": "item_0041", "backpack": "item_0042",
 	})
 	await _tunggu(80)
-	_semak(_hanya_kepala("helmet.png"),
-		"K9b: set penuh -> hanya kepala helmet, item lain tiada kesan visual")
+	_semak(_hanya_kepala("helmet.png") and _jet().visible
+		and _nama_tex(_jet()) == "jetpack_body.png",
+		"K9b: set penuh di Base -> kepala helmet + jetpack badan, tiada api")
 	EquipAuroraRef.set_slot_items(_player, {})
 
 	# 4) Jalan: hanya kepala, bergerak ikut frame asal; tiada gear.
@@ -245,7 +291,8 @@ func _jalan() -> void:
 	for _i in 70:
 		_player.global_position += Vector2(0.8, 0.0)
 		await get_tree().process_frame
-		if not _hanya_kepala("kepala_87.png"):
+		if not _hanya_kepala("kepala_87.png") or not _jet().visible \
+				or _nama_tex(_jet()) != "jetpack_body.png":
 			bersih_jalan = false
 		var spkep := _cut_spr("CutKepala")
 		if spkep != null and spkep.visible:
@@ -254,7 +301,7 @@ func _jalan() -> void:
 				pos_kepala0 = spkep.position
 			elif not spkep.position.is_equal_approx(pos_kepala0):
 				kepala_bergerak = true
-	_semak(bersih_jalan, "K10: jalan dengan Body+Shoe+Backpack -> hanya kepala, tiada gear")
+	_semak(bersih_jalan, "K10: jalan dengan Body+Shoe+Backpack -> kepala + jetpack badan, tiada api/gear lain")
 	_semak(kepala_bergerak, "K11: jalan -> kepala bergerak ikut frame asal")
 	await _tunggu(360)
 
@@ -263,17 +310,30 @@ func _jalan() -> void:
 	await _ke_angkasa()
 	_player.velocity = Vector2.ZERO
 	await _tunggu(360)
-	_semak(_hanya_kepala("helmet.png"),
-		"K12: terapung idle set penuh -> hanya kepala helmet, tiada api/backpack")
+	_semak(_hanya_kepala("helmet.png") and _jet().visible
+		and _nama_tex(_jet()) == "flame_idle_sheet.png" and _jet().hframes == 4,
+		"K12: terapung idle set penuh -> kepala helmet + jetpack flame_idle 4 frame")
+	var idle_loop := await _perhati_jet(1300)
+	_semak((idle_loop.get("tex", {}) as Dictionary).has("flame_idle_sheet.png")
+		and _ada_loop(idle_loop),
+		"K12b: angkasa idle -> flame_idle loop 4 frame (%s)" % str(idle_loop.get("senarai", [])))
 	var api_tiada_sepanjang := true
 	var sudut_awal := 0.0
 	var ada_sudut := false
 	var kepala_diam := true
+	var fly_frames := {}
+	var fly_list: Array = []
 	for _i in 70:
 		_player.global_position += Vector2(0.8, 0.0)
 		await get_tree().process_frame
 		if not _hanya_kepala("helmet.png"):
 			api_tiada_sepanjang = false
+		var jf := _jet()
+		if jf == null or not jf.visible or _nama_tex(jf) != "flame_fly_sheet.png":
+			api_tiada_sepanjang = false
+		else:
+			fly_frames[jf.frame] = true
+			fly_list.append(jf.frame)
 		var spkep := _cut_spr("CutKepala")
 		if spkep != null and spkep.visible:
 			var deg := snappedf(rad_to_deg(spkep.rotation), 0.05)
@@ -283,15 +343,34 @@ func _jalan() -> void:
 			elif not is_equal_approx(sudut_awal, deg):
 				kepala_diam = false
 	_semak(api_tiada_sepanjang,
-		"K13: terapung_move set penuh -> hanya kepala helmet sepanjang masa")
+		"K13: terapung_move set penuh -> kepala helmet + jetpack flame_fly sepanjang masa")
 	_semak(kepala_diam and ada_sudut,
 		"K14: terapung_move -> kepala (helmet) diam ikut frame asal")
+	_semak(fly_frames.size() == 4 and _ada_loop({"frames": fly_frames, "senarai": fly_list}),
+		"K14b: angkasa terbang -> flame_fly loop 4 frame (%s)" % str(fly_list))
+	await _tunggu(360)
+	_semak(_nama_tex(_jet()) == "flame_idle_sheet.png",
+		"K14c: berhenti terbang -> jetpack kembali flame_idle")
 	EquipAuroraRef.set_slot_items(_player, {"backpack": "item_0042", "body": "item_0038"})
 	await _tunggu(120)
-	_semak(_hanya_kepala("kepala_87.png") and not _cut_spr("CutApi").visible,
-		"K15: terapung tanpa Helmet -> kepala variasi 87, tiada api walaupun ada Backpack")
+	_semak(_hanya_kepala("kepala_87.png") and not _cut_spr("CutApi").visible
+		and _jet().visible and _nama_tex(_jet()) == "flame_idle_sheet.png",
+		"K15: terapung tanpa Helmet -> kepala variasi 87 + jetpack flame_idle, CutApi lama tersembunyi")
+	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
+	await _tunggu(100)
+	_semak(not _jet().visible,
+		"K15b: tanggal Backpack dalam Angkasa -> jetpack dan api hilang")
+	EquipAuroraRef.set_slot_items(_player, {"backpack": "item_0042"})
+	await _tunggu(100)
+	_semak(_jet().visible and _nama_tex(_jet()) == "flame_idle_sheet.png",
+		"K15c: pakai semula Backpack dalam Angkasa -> jetpack kembali")
 	_player.velocity = Vector2.ZERO
 	await _ke_base()
+	await _tunggu(100)
+	_semak(_jet().visible and _nama_tex(_jet()) == "jetpack_body.png"
+		and (_jet().texture != _jet().get_script().T_API_IDLE
+			and _jet().texture != _jet().get_script().T_API_FLY),
+		"K16: kembali ke Base dengan Backpack -> jetpack badan sahaja, tiada api biru")
 
 	# 6) Harvest dan lombong dengan set penuh: kepala/helmet cut-out kekal
 	#    kelihatan; alat + kesan sahaja, tiada tangan, lengan, bahu atau glove.
@@ -305,15 +384,17 @@ func _jalan() -> void:
 	var bersih_h := g_h != null and not g_h.visible \
 		and alat.visible and _nama_tex(alat) == "pickaxe_swing_base_alat.png" \
 		and spr_base_c != null and not spr_base_c.visible \
-		and _hanya_kepala("helmet.png")
+		and _hanya_kepala("helmet.png") and _jet().visible \
+		and _nama_tex(_jet()) == "jetpack_body.png"
 	var akhir_h := Time.get_ticks_msec() + 500
 	while Time.get_ticks_msec() < akhir_h:
 		await get_tree().process_frame
 		if not _hanya_kepala("helmet.png") or (g_h != null and g_h.visible) \
-				or not alat.visible or _nama_tex(alat) != "pickaxe_swing_base_alat.png":
+				or not alat.visible or _nama_tex(alat) != "pickaxe_swing_base_alat.png" \
+				or not _jet().visible or _nama_tex(_jet()) != "jetpack_body.png":
 			bersih_h = false
 	_semak(bersih_h,
-		"K21: harvest Base set penuh -> kepala helmet kekal, kapak + kesan sahaja, tiada tangan/glove")
+		"K21: harvest Base set penuh -> kepala helmet + jetpack badan kekal, kapak + kesan sahaja, tiada tangan/glove")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 	_semak(_hanya_kepala("helmet.png"),
@@ -323,22 +404,24 @@ func _jalan() -> void:
 	await _tunggu(180)
 	var bersih_m := g_l != null and not g_l.visible \
 		and lombong.visible and _nama_tex(lombong) == "td_sheet_atas_alat.png" \
-		and _hanya_kepala("helmet.png")
+		and _hanya_kepala("helmet.png") and _jet().visible
 	var akhir_m := Time.get_ticks_msec() + 400
 	while Time.get_ticks_msec() < akhir_m:
 		await get_tree().process_frame
 		if not _hanya_kepala("helmet.png") or (g_l != null and g_l.visible) \
-				or not lombong.visible or _nama_tex(lombong) != "td_sheet_atas_alat.png":
+				or not lombong.visible or _nama_tex(lombong) != "td_sheet_atas_alat.png" \
+				or not _jet().visible:
 			bersih_m = false
 	_semak(bersih_m,
-		"K22: mining Angkasa set penuh -> kepala helmet kekal, gerudi + kesan sahaja, tiada tangan/glove")
+		"K22: mining Angkasa set penuh -> kepala helmet + jetpack kekal, gerudi + kesan sahaja, tiada tangan/glove")
 	_player.remove_meta("sentuh_meteorit")
 	await _tunggu(160)
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(180)
 	_semak(_hanya_kepala("helmet.png") and g_h != null and not g_h.visible
-		and alat.visible and _nama_tex(alat) == "pickaxe_swing_space_alat.png",
-		"K23: harvest Angkasa set penuh -> kepala helmet kekal, kapak + kesan sahaja, tiada tangan/glove")
+		and alat.visible and _nama_tex(alat) == "pickaxe_swing_space_alat.png"
+		and _jet().visible,
+		"K23: harvest Angkasa set penuh -> kepala helmet + jetpack kekal, kapak + kesan sahaja, tiada tangan/glove")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 	await _ke_base()
@@ -409,12 +492,45 @@ func _jalan() -> void:
 	var data_jauh4 := data_jauh.duplicate(true)
 	data_jauh4["7"]["jantina"] = "perempuan"
 	data_jauh4["7"]["kepala"] = 999
-	data_jauh4["7"]["peralatan"] = {"body": "item_0038", "leg": "item_0040", "backpack": "item_0042"}
+	data_jauh4["7"]["peralatan"] = {"body": "item_0038", "leg": "item_0040"}
 	mw.call("_on_world_update", data_jauh4)
 	await _tunggu(100)
 	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 87
-		and _hanya_kepala_cut(cut_j, "kepala_87.png"),
+		and _hanya_kepala_cut(cut_j, "kepala_87.png") and not _jet(jauh).visible,
 		"K26d: kepala tidak sah jatuh balik ke lalai 87; item lain tiada kesan")
+	var data_jauh5 := data_jauh.duplicate(true)
+	data_jauh5["7"]["peralatan"] = {"backpack": "item_0042"}
+	mw.call("_on_world_update", data_jauh5)
+	await _tunggu(140)
+	_semak(jauh != null and _jet(jauh) != null and _jet(jauh).visible
+		and _jet(jauh).get_parent() == (cut_j.get_node("CutKepala") as Sprite2D)
+		and _nama_tex(_jet(jauh)) == "jetpack_body.png",
+		"K27a: pemain jauh MP Base dengan Backpack -> jetpack badan anak CutKepala, tiada api")
+	var data_jauh6 := data_jauh5.duplicate(true)
+	data_jauh6["7"]["state"] = "angkasa"
+	mw.call("_on_world_update", data_jauh6)
+	await _tunggu(240)
+	_semak(_jet(jauh).visible and _nama_tex(_jet(jauh)) == "flame_idle_sheet.png",
+		"K27b: pemain jauh MP Angkasa idle -> jetpack flame_idle")
+	var data_gerak := data_jauh6.duplicate(true)
+	for i in 30:
+		data_gerak["7"]["x"] = float(data_gerak["7"]["x"]) + 3.0
+		mw.call("_on_world_update", data_gerak)
+		await get_tree().process_frame
+	var jauh_fly_ok: bool = _jet(jauh) != null and _jet(jauh).visible \
+		and _nama_tex(_jet(jauh)) == "flame_fly_sheet.png"
+	_semak(jauh_fly_ok,
+		"K27c: pemain jauh MP Angkasa bergerak -> jetpack flame_fly")
+	await _tunggu(1000)
+	_semak(_nama_tex(_jet(jauh)) == "flame_idle_sheet.png",
+		"K27d: pemain jauh MP berhenti -> jetpack kembali flame_idle")
+	var data_jauh7 := data_jauh.duplicate(true)
+	data_jauh7["7"]["state"] = "base"
+	data_jauh7["7"]["peralatan"] = {}
+	mw.call("_on_world_update", data_jauh7)
+	await _tunggu(140)
+	_semak(_jet(jauh) != null and not _jet(jauh).visible,
+		"K27e: pemain jauh MP tanpa Backpack -> jetpack dan api hilang")
 	ibu_jauh.queue_free()
 	await _tunggu(60)
 	NetworkManager.aktif = se_aktif_asal
