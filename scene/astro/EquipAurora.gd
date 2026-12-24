@@ -142,12 +142,15 @@ static func _pastikan_visual(pemain: Node) -> Node:
 static func item_slot(pemain: Node, slot: String) -> String:
 	if pemain == null or not is_instance_valid(pemain):
 		return ""
-	var items = pemain.get_meta(META_SLOT, {})
-	if typeof(items) == TYPE_DICTIONARY:
-		return str((items as Dictionary).get(str(slot), ""))
+	# Visual ialah sumber semasa untuk slot dipakai (sama seperti slot_items).
+	# Meta hanya sandaran jika visual belum wujud/tidak lengkap, supaya UI bag
+	# dan semakan equip tidak boleh berbeza daripada visual selepas relog MP.
 	var visual: Node = pemain.get_node_or_null("AuroraVisual")
 	if visual != null and visual.has_method("item_slot"):
 		return str(visual.call("item_slot", slot))
+	var items = pemain.get_meta(META_SLOT, {})
+	if typeof(items) == TYPE_DICTIONARY:
+		return str((items as Dictionary).get(str(slot), ""))
 	return ""
 
 ## Semua item equipment yang sedang dipakai: {slot: id_item}.

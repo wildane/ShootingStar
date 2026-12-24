@@ -138,6 +138,38 @@ func _semak_state_base(pemain: Node2D, awalan: String) -> void:
 	_semak(semasa != null and str(semasa.name) == "BaseState",
 		"%sS1: pemain dalam BaseState" % awalan)
 
+func _z_mutlak(item: CanvasItem) -> int:
+	if item == null:
+		return -999
+	var z: int = item.z_index
+	var nod: Node = item
+	while nod is CanvasItem and (nod as CanvasItem).z_as_relative:
+		nod = nod.get_parent()
+		if nod is CanvasItem:
+			z += (nod as CanvasItem).z_index
+	return z
+
+## Kepala cut-out mesti dilukis di atas platform (bukan tertimbus di bawah
+## PlatformSpawn) dan berada dalam kawasan platform pada spawn/respawn.
+func _semak_kepala_atas_platform(pemain: Node2D, platform: Node2D, awalan: String) -> void:
+	var vis := pemain.get_node_or_null("AuroraVisual")
+	var cut := vis.get_node_or_null("CutoutVisual") as Node2D if vis != null else null
+	var kp := cut.get_node_or_null("CutKepala") as Sprite2D if cut != null else null
+	var asas := platform.get_node_or_null("Asas") as CanvasItem
+	_semak(cut != null and kp != null and kp.visible,
+		"%sH1: CutKepala kelihatan pada pemain" % awalan)
+	if cut == null or kp == null or asas == null:
+		return
+	var z_kepala: int = _z_mutlak(cut)
+	var z_platform: int = _z_mutlak(asas)
+	_semak(cut.top_level and not cut.z_as_relative and z_kepala > z_platform,
+		"%sH2: kepala dilukis di atas platform (z %d > %d, top_level, z_as_relative=false)"
+		% [awalan, z_kepala, z_platform])
+	var kotak_platform := Rect2(platform.global_position - Vector2(9.0, 9.0), Vector2(18.0, 18.0))
+	_semak(kotak_platform.has_point(kp.global_position),
+		"%sH3: kepala berada dalam kawasan platform (%.1f, %.1f)"
+		% [awalan, kp.global_position.x, kp.global_position.y])
+
 func _tukar_angkasa(pemain: Node2D) -> void:
 	var sm = pemain.get_node_or_null("StateMachine")
 	if sm != null:
@@ -190,6 +222,7 @@ func _uji_sp() -> void:
 	_semak(pemain.global_position.distance_to(platform.global_position) <= 0.5,
 		"SP11: pemain baru spawn di atas platform (%s)" % str(pemain.global_position))
 	_semak_state_base(pemain, "SP")
+	_semak_kepala_atas_platform(pemain, platform, "SPSPAWN")
 	var hc = pemain.get_node_or_null("HealthComponent")
 	var rc = pemain.get_node_or_null("RespawnComponent")
 	_semak(hc != null and rc != null, "SP12: komponen HP/Respawn wujud")
@@ -203,6 +236,7 @@ func _uji_sp() -> void:
 	_semak(pemain.global_position.distance_to(platform.global_position) <= 0.5,
 		"SPR1: respawn terus ke platform (%s)" % str(pemain.global_position))
 	_semak_state_base(pemain, "SPR")
+	_semak_kepala_atas_platform(pemain, platform, "SPRESPAWN")
 	var data_respawn := await _pantau_kesan(platform, 1500)
 	_semak(int(data_respawn["bilangan"]) >= bil_awal + 1,
 		"SPR2: animasi dicetuskan semula selepas respawn")
@@ -253,6 +287,7 @@ func _uji_mp() -> void:
 	_semak(pemain.global_position.distance_to(platform.global_position) <= 0.5,
 		"MP11: pemain baru MP spawn di atas platform (%s)" % str(pemain.global_position))
 	_semak_state_base(pemain, "MP")
+	_semak_kepala_atas_platform(pemain, platform, "MPSPAWN")
 	var hc = pemain.get_node_or_null("HealthComponent")
 	var rc = pemain.get_node_or_null("RespawnComponent")
 	if hc == null or rc == null:
@@ -265,6 +300,7 @@ func _uji_mp() -> void:
 	_semak(pemain.global_position.distance_to(platform.global_position) <= 0.5,
 		"MPR1: respawn klien ke platform")
 	_semak_state_base(pemain, "MPR")
+	_semak_kepala_atas_platform(pemain, platform, "MPRESPAWN")
 	var data_respawn := await _pantau_kesan(platform, 1500)
 	_semak(int(data_respawn["bilangan"]) >= bil_awal + 1,
 		"MPR2: animasi dicetuskan selepas respawn")
@@ -298,6 +334,8 @@ func _uji_mp() -> void:
 	_semak(berjaya, "MPS1: kesan respawn server tukar ke BaseState di platform dengan animasi")
 	_semak(int(platform.get("bilangan_kesan")) > bil_sebelum,
 		"MPS2: bilangan animasi bertambah selepas kesan respawn server")
+	if berjaya:
+		_semak_kepala_atas_platform(pemain, platform, "MPSERVER")
 	if berjaya:
 		var data_server := await _pantau_kesan(platform, 1500)
 		_semak_animasi(data_server, platform, "MPSERVER")

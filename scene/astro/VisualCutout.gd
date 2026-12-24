@@ -83,9 +83,15 @@ const ANJAK_API_MOVE: Array = [
 
 var _spr: Dictionary = {}
 
+## Z mutlak di atas PlatformSpawn (z 5), SpriteAlat/Lombong (z 11) dan
+## SpriteBase/SpriteAngkasa (z 10). top_level tidak mewarisi z ibu bapa, jadi
+## z mesti ditetapkan mutlak di sini supaya kepala tidak tertimbus platform.
+const Z_KEPALA: int = 12
+
 func _ready() -> void:
 	top_level = true
-	z_index = 1
+	z_as_relative = false
+	z_index = Z_KEPALA
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_bina_spr()
 
