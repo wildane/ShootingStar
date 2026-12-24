@@ -4,9 +4,10 @@ extends CanvasLayer
 ## Ikon tembak untuk mob NEUTRAL.
 ##
 ## Satu ikon bulat muncul di atas setiap mob neutral yang berada dalam jarak
-## tembakan pemain. Ikon ini Control dalam CanvasLayer, jadi ia sentiasa
-## menghadap kamera dan tidak berpusing bersama dunia. Tekan ikon = mob itu
-## bertukar jadi AGGRESSIVE dan senjata automatik mula menembaknya.
+## tembakan pemain. Ikon ini anak kepada mob itu sendiri (sama seperti bar
+## HP), diletak di atas bar HP dan dikemas kini setiap bingkai supaya kekal
+## tegak dan bersaiz sama. Tekan ikon = mob itu bertukar jadi AGGRESSIVE dan
+## senjata automatik mula menembaknya.
 ##
 ## Ikon hanya untuk mob neutral yang masih hidup. Ikon hilang bila mob jadi
 ## aggressive, keluar jarak, atau mati. Satu ikon sahaja bagi setiap mob, dan
@@ -34,6 +35,8 @@ class IkonBulat extends Control:
 		pivot_offset = size * 0.5
 
 	func _input(event: InputEvent) -> void:
+		if not is_visible_in_tree():
+			return
 		var pos := Vector2.ZERO
 		if event is InputEventScreenTouch:
 			if not event.pressed or event.canceled:
@@ -45,7 +48,11 @@ class IkonBulat extends Control:
 			pos = event.position
 		else:
 			return
-		if get_global_rect().has_point(pos):
+		# Ikon kini anak mob dalam ruang dunia: tukar rect ikon ke ruang skrin
+		# dengan transform kanvas (kamera) sebelum uji sentuhan.
+		var tf: Transform2D = get_viewport().get_canvas_transform() * get_global_transform()
+		var rect: Rect2 = tf * Rect2(Vector2.ZERO, size)
+		if rect.has_point(pos):
 			# Telan input ini supaya tekan pada ikon tidak dianggap tekan tanah
 			# (gerak klik) atau sentuhan pada mob di belakangnya.
 			get_viewport().set_input_as_handled()
@@ -59,9 +66,12 @@ class IkonBulat extends Control:
 		draw_texture_rect(TEKSTUR, rect, false)
 
 
-## Jarak ikon di atas kepala mob (px skrin).
-const JARAK_ATAS: float = 26.0
-## Jarak ikon dari kepala mob bila ikon merebut tempat yang sama.
+## Jurang kecil antara bar HP mob dengan kotak ikon tembak (px dunia).
+const JARAK_BAR_IKON: float = 2.0
+## Kedudukan ikon dari mob bila mob tiada sprite (px dunia).
+const OFSET_TANPA_SPRITE: Vector2 = Vector2(0.0, -53.0)
+## Jarak ikon dari tempat asal bila ikon merebut tempat yang sama.
+## Nilainya dalam gandaan saiz kotak sentuh ikon.
 const LANGKAH_SISI: float = 1.0
 
 var _ikon: Dictionary = {}  # id instance mob -> IkonBulat
@@ -71,6 +81,10 @@ func _ready() -> void:
 	layer = 12
 
 func _process(_delta: float) -> void:
+	# HUD disembunyikan (cth panel inventori dibuka): buang ikon sementara.
+	if not visible:
+		_bersihkan({})
+		return
 	var pusat: Node2D = SasaranPemain.cari(get_tree())
 	if pusat == null:
 		_bersihkan({})
@@ -111,27 +125,55 @@ func _process(_delta: float) -> void:
 	var kekal: Dictionary = {}
 	var petak: Array[Rect2] = []
 	var skrin: Rect2 = get_viewport().get_visible_rect()
+	var tf_kanvas: Transform2D = get_viewport().get_canvas_transform()
 	for item in calon:
 		var mob: Node2D = item["mob"]
-		# Ikon dilukis dalam ruang skrin (CanvasLayer), jadi kedudukan dunia
-		# mesti ditukar dengan transform kamera/kanvas. Guna transform kanvas
-		# viewport, sama seperti Tutorial dan DropComponent. Jangan guna
-		# global_position mentah.
-		var asas: Vector2 = get_viewport().get_canvas_transform() * mob.global_position
+		# Ikon ialah anak mob dalam ruang dunia. Kira titik atas kepala (di atas
+		# bar HP) dahulu, kemudian tukar ke ruang skrin untuk semakan kamera.
+		var pusat_ikon: Vector2 = _pusat_ikon(mob)
+		var asas: Vector2 = tf_kanvas * pusat_ikon
 		if not skrin.has_point(asas):
 			continue
-		var tempat: Dictionary = _cari_tempat(asas, petak)
+		var tempat: Dictionary = _cari_tempat(pusat_ikon, petak)
 		if tempat.is_empty():
 			continue
 		var id: int = mob.get_instance_id()
-		var butang: Control = _dapat_ikon(id)
-		butang.position = (tempat["rect"] as Rect2).position
+		var butang: Control = _dapat_ikon(id, mob)
+		# Transform dunia tulen pada jangkar: tiada putaran, skala 1, saiz ikon
+		# kekal walaupun mob berputar, dibesarkan atau dicerminkan.
+		var jangkar := butang.get_parent() as Node2D
+		if jangkar != null:
+			jangkar.global_transform = Transform2D(0.0, (tempat["rect"] as Rect2).position)
 		butang.visible = true
 		_senjata[id] = item["senjata"]
 		petak.append(tempat["rect"])
 		kekal[id] = true
 
 	_bersihkan(kekal)
+
+## Titik tengah ikon tembak dalam ruang dunia: tepat di atas bar HP mob,
+## di tengah mendatar ikut sprite mob.
+func _pusat_ikon(mob: Node2D) -> Vector2:
+	var saiz := Vector2(IkonBulat.SAIZ_SENTUH, IkonBulat.SAIZ_SENTUH)
+	var kotak: Rect2 = DamageNumber.kotak_sprite(mob)
+	if kotak.size.x > 0.0 and kotak.size.y > 0.0:
+		var tinggi_bar: float = _tinggi_bar(mob, kotak.size.x)
+		var tengah_x: float = kotak.position.x + kotak.size.x * 0.5
+		var atas_bar: float = kotak.position.y - DamageNumber.JARAK_BAR_ATAS - tinggi_bar
+		return Vector2(tengah_x, atas_bar - JARAK_BAR_IKON - saiz.y * 0.5)
+	return mob.global_position + OFSET_TANPA_SPRITE
+
+## Tinggi bar HP mob semasa. Guna bar sebenar jika sudah wujud; jika belum,
+## kira dengan formula yang sama seperti DamageNumber supaya ikon tidak
+## melompat bila bar HP muncul kemudian.
+func _tinggi_bar(mob: Node, lebar_sprite: float) -> float:
+	var bar: Node = mob.get_node_or_null("DamageHpLabel/BarHp")
+	if bar is HpBar and is_instance_valid(bar):
+		return (bar as HpBar).saiz_bar.y
+	var lebar_bar: float = clampf(lebar_sprite * DamageNumber.NISBAH_LEBAR_BAR,
+		DamageNumber.LEBAR_BAR_MIN, DamageNumber.LEBAR_BAR_MAKS)
+	return clampf(round(lebar_bar * DamageNumber.NISBAH_TINGGI_BAR),
+		DamageNumber.TINGGI_BAR_MIN, DamageNumber.TINGGI_BAR_MAKS)
 
 ## Senjata AKTIF pertama yang boleh menembak mob ini, atau null.
 ##
@@ -156,12 +198,12 @@ func _senjata_untuk(mob: Node2D) -> Node:
 	return null
 
 
-## Cari tempat kosong untuk satu ikon. Pulang {} kalau semua tempat bertindih.
-func _cari_tempat(asas: Vector2, petak: Array[Rect2]) -> Dictionary:
+## Cari tempat kosong untuk satu ikon dalam ruang dunia. Pulang {} kalau
+## semua tempat bertindih.
+func _cari_tempat(pusat_ikon: Vector2, petak: Array[Rect2]) -> Dictionary:
 	var saiz := Vector2(IkonBulat.SAIZ_SENTUH, IkonBulat.SAIZ_SENTUH)
-	# Pusat ikon mesti JARAK_ATAS di atas pusat mob. Tolak separuh saiz kerana
-	# Position ialah bucu kiri atas kotak sentuh.
-	var pos_asas: Vector2 = asas - Vector2(saiz.x * 0.5, JARAK_ATAS + saiz.y * 0.5)
+	# `pusat_ikon` ialah titik tengah ikon; position ialah bucu kiri atas kotak.
+	var pos_asas: Vector2 = pusat_ikon - saiz * 0.5
 	var calon: Array[Vector2] = [
 		pos_asas,
 		pos_asas + Vector2(-saiz.x * LANGKAH_SISI, 0.0),
@@ -179,12 +221,21 @@ func _cari_tempat(asas: Vector2, petak: Array[Rect2]) -> Dictionary:
 			return {"rect": rect}
 	return {}
 
-func _dapat_ikon(id: int) -> Control:
-	if _ikon.has(id) and is_instance_valid(_ikon[id]):
+func _dapat_ikon(id: int, mob: Node2D) -> Control:
+	if _ikon.has(id) and is_instance_valid(_ikon[id]) and not (_ikon[id] as Node).is_queued_for_deletion():
 		return _ikon[id]
+	# Jangkar Node2D sebagai anak mob (ikut mob bergerak dan hilang bersama
+	# mob); ikon Control duduk di dalamnya supaya boleh diletak tegak dengan
+	# transform dunia tulen.
+	var jangkar := Node2D.new()
+	jangkar.name = "IkonTembakJangkar"
+	jangkar.z_index = 100
+	jangkar.z_as_relative = false
+	mob.add_child(jangkar)
 	var butang := IkonBulat.new()
+	butang.name = "IkonTembakBulat"
 	butang.ditekan.connect(_tekan.bind(id))
-	add_child(butang)
+	jangkar.add_child(butang)
 	_ikon[id] = butang
 	return butang
 
@@ -212,11 +263,21 @@ func _bersihkan(kekal: Dictionary) -> void:
 	for id in _ikon.keys():
 		if kekal.has(id):
 			continue
-		var butang = _ikon[id]
-		if is_instance_valid(butang):
-			butang.queue_free()
+		_buang_ikon(id)
 		_ikon.erase(id)
 		_senjata.erase(id)
+
+## Buang ikon beserta jangkar Node2D-nya (anak mob) supaya tiada jangkar kosong
+## tertinggal pada mob.
+func _buang_ikon(id: int) -> void:
+	var butang = _ikon.get(id)
+	if not is_instance_valid(butang):
+		return
+	var jangkar: Node = butang.get_parent()
+	if jangkar != null and jangkar != self and jangkar.name == "IkonTembakJangkar":
+		jangkar.queue_free()
+	else:
+		butang.queue_free()
 
 ## Mob masih hidup dan masih boleh ditembak?
 func _mob_hidup(mob: Node) -> bool:
