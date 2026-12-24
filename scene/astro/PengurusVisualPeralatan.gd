@@ -7,7 +7,9 @@ extends Node2D
 ## Dikongsi SP/MP; node ini dinamakan "AuroraVisual" untuk keserasian.
 
 const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const SHADER_TOPENG: Shader = preload("res://scene/astro/topeng_sumber.gdshader")
 const SLOT_BADAN_WAJIB: Array = ["body", "head", "leg", "backpack"]
+const MAKS_TOPENG: int = 8
 const META_SLOT: String = "peralatan_slot"
 const META_MASK: String = "aurora_dipasang"
 
@@ -16,6 +18,7 @@ var _mask: int = 0
 var _lapisan: Array = []
 var _sarung: Array = []
 var _sumber_disembunyi: Array = []
+var _bahan_sumber: Dictionary = {}
 
 func _ready() -> void:
 	z_index = 1
@@ -301,9 +304,25 @@ func _liputan_penuh(keadaan: String) -> bool:
 func badan_lengkap() -> bool:
 	return _liputan_penuh(_keadaan_semasa(get_parent()))
 
-## Teksur aksi (drill/harvest) daripada spesifikasi item yang dipakai, atau null.
+## Benar bila ada sekurang-kurangnya satu lapisan badan berganti_sumber aktif.
+func _ada_ganti(keadaan: String) -> bool:
+	for slot in _slot_item.keys():
+		var id_item: String = str(_slot_item[slot])
+		var spec: Dictionary = DefRef.definisi(id_item)
+		if spec.is_empty():
+			continue
+		for layer in _lapisan_keadaan(spec, keadaan):
+			if typeof(layer) == TYPE_DICTIONARY \
+					and str(layer.get("peranan", "badan")) == "badan" \
+					and bool(layer.get("ganti_sumber", false)):
+				return true
+	return false
+
+## Tekstur aksi (drill/harvest) daripada spesifikasi item yang dipakai, atau null.
+## Bila ada mana-mana lapisan badan berganti_sumber, helai alat tanpa badan
+## astronaut dipakai supaya tiada badan asal bertindih dengan peralatan.
 func tekstur_aksi(aksi: String, angkasa: bool) -> Texture2D:
-	if not _liputan_penuh(aksi):
+	if not _ada_ganti(aksi):
 		return null
 	for slot in DefRef.SLOTS:
 		var id_item: String = str(_slot_item.get(slot, ""))
@@ -317,6 +336,14 @@ func tekstur_aksi(aksi: String, angkasa: bool) -> Texture2D:
 		var tex = aksi_spec.get(kunci, aksi_spec.get(aksi, null))
 		if tex is Texture2D:
 			return tex
+	return _tekstur_alat_lalai(aksi, angkasa)
+
+## Helai alat lalai (tanpa badan astronaut) untuk set yang tiada tekstur aksi.
+func _tekstur_alat_lalai(aksi: String, angkasa: bool) -> Texture2D:
+	if aksi == "lombong":
+		return DefRef.T_LOMBONG_ALAT
+	if aksi == "harvest":
+		return DefRef.T_HARVEST_ANGKASA_ALAT if angkasa else DefRef.T_HARVEST_BASE_ALAT
 	return null
 
 func _ada_lapisan_aktif() -> bool:
@@ -330,19 +357,25 @@ func _ada_lapisan_aktif() -> bool:
 func _kemas_kini_badan() -> void:
 	var pemain: Node = get_parent()
 	var keadaan: String = _keadaan_semasa(pemain)
+	var ganti_aktif: Array = []
 	for lap in _lapisan:
 		var sp: Sprite2D = lap.get("sprite")
 		if not is_instance_valid(sp):
 			continue
 		var pakai: bool = str(_slot_item.get(str(lap.get("slot", "")), "")) == str(lap.get("item_id", ""))
 		var keadaan_set: Dictionary = lap.get("keadaan", {})
-		sp.visible = pakai and keadaan_set.has(keadaan)
+		var aktif: bool = pakai and keadaan_set.has(keadaan)
+		sp.visible = aktif
+		if aktif and bool(lap.get("ganti_sumber", false)):
+			ganti_aktif.append(lap)
 	_kemas_kini_visibiliti_sumber(pemain, keadaan)
 	if pemain == null or not _ada_lapisan_aktif():
+		_pasang_topeng_sumber(pemain, [], keadaan)
 		visible = false
 		return
 	var sumber: Sprite2D = _sumber_state(pemain)
 	if sumber == null:
+		_pasang_topeng_sumber(pemain, [], keadaan)
 		visible = false
 		return
 	visible = true
@@ -392,6 +425,62 @@ func _kemas_kini_badan() -> void:
 			sp.position = Vector2(
 				base_w - ax - base_w * 0.5 + sumber.offset.x,
 				angkasa_h - ay - base_anjak - base_h * 0.5 + sumber.offset.y) + offset_lapisan
+	_pasang_topeng_sumber(pemain, ganti_aktif, keadaan)
+
+## Pasang topeng pada sprite asal: setiap piksel yang diliputi lapisan
+## ganti_sumber aktif dipotong, bahagian tanpa peralatan kekal.
+func _pasang_topeng_sumber(pemain: Node, ganti_aktif: Array, keadaan: String) -> void:
+	if pemain == null:
+		return
+	var tutup_penuh: bool = _liputan_penuh(keadaan)
+	var guna: bool = not tutup_penuh and not ganti_aktif.is_empty()
+	for nama in ["SpriteAngkasa", "SpriteBase"]:
+		var spr := pemain.get_node_or_null(str(nama)) as Sprite2D
+		if spr == null:
+			continue
+		if not guna:
+			spr.material = null
+			continue
+		var bahan: ShaderMaterial = _bahan_sumber.get(str(nama))
+		if bahan == null:
+			bahan = ShaderMaterial.new()
+			bahan.shader = SHADER_TOPENG
+			_bahan_sumber[str(nama)] = bahan
+		bahan.set_shader_parameter("arah_flip", Vector2(
+			-1.0 if spr.flip_h else 1.0, -1.0 if spr.flip_v else 1.0))
+		var jumlah: int = mini(ganti_aktif.size(), MAKS_TOPENG)
+		var saiz: Array = []
+		var baris1: Array = []
+		var baris2: Array = []
+		for i in range(MAKS_TOPENG):
+			if i < jumlah:
+				var lap: Dictionary = ganti_aktif[i]
+				var sp: Sprite2D = lap.get("sprite")
+				var tex: Texture2D = sp.texture
+				bahan.set_shader_parameter("topeng%d" % i, tex)
+				var ukuran: Vector2 = tex.get_size()
+				saiz.append(ukuran)
+				var sudut: float = sp.rotation
+				var c: float = cos(sudut)
+				var s: float = sin(sudut)
+				var sx: float = sp.scale.x if absf(sp.scale.x) > 0.00001 else 0.00001
+				var sy: float = sp.scale.y if absf(sp.scale.y) > 0.00001 else 0.00001
+				var p: Vector2 = sp.position
+				var a: float = c / sx
+				var b: float = s / sx
+				var e: float = -s / sy
+				var f: float = c / sy
+				baris1.append(Vector4(a, b, -(a * p.x + b * p.y), 0.0))
+				baris2.append(Vector4(e, f, -(e * p.x + f * p.y), 0.0))
+			else:
+				saiz.append(Vector2.ONE)
+				baris1.append(Vector4.ZERO)
+				baris2.append(Vector4.ZERO)
+		bahan.set_shader_parameter("bilangan_topeng", jumlah)
+		bahan.set_shader_parameter("saiz_topeng", saiz)
+		bahan.set_shader_parameter("baris1", baris1)
+		bahan.set_shader_parameter("baris2", baris2)
+		spr.material = bahan
 
 ## Sprite sumber ikut state aktif (bukan ikut visible).
 func _sumber_state(pemain: Node) -> Sprite2D:

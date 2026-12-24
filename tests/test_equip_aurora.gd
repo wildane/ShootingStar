@@ -79,6 +79,29 @@ func _tekstur_aktif(visual: Node) -> Array:
 func _path_aset(nama: String) -> String:
 	return DIR_ASET + nama
 
+func _bil_topeng(spr: Sprite2D) -> int:
+	if spr == null:
+		return 0
+	var bahan := spr.material as ShaderMaterial
+	if bahan == null:
+		return 0
+	return int(bahan.get_shader_parameter("bilangan_topeng"))
+
+func _senarai_topeng(spr: Sprite2D) -> Array:
+	var hasil: Array = []
+	if spr == null:
+		return hasil
+	var bahan := spr.material as ShaderMaterial
+	if bahan == null:
+		return hasil
+	var n: int = int(bahan.get_shader_parameter("bilangan_topeng"))
+	for i in range(n):
+		var tex = bahan.get_shader_parameter("topeng%d" % i)
+		if tex is Texture2D:
+			hasil.append((tex as Texture2D).resource_path)
+	hasil.sort()
+	return hasil
+
 func _jalan() -> void:
 	await _tunggu(60)
 
@@ -386,6 +409,119 @@ func _jalan() -> void:
 	_semak(not alat.visible and spr_base.visible,
 		"C6: selepas harvest berhenti sprite asal dipulihkan")
 
+	# --- 2e) Tanpa Backpack / separa / campuran: sprite asal dipotong ikut bahagian ---
+	var shld: Array = [_path_aset("aurora_shoulder_left.png"),
+		_path_aset("aurora_shoulder_right.png")]
+	shld.sort()
+	EquipAuroraRef.set_slot_items(_player, {})
+	await _tunggu(80)
+	EquipAuroraRef.set_item(_player, "body", "item_0038")
+	await _tunggu(80)
+	_semak(spr_base.visible and _tekstur_aktif(visual) == shld
+			and _senarai_topeng(spr_base) == shld and _bil_topeng(spr_base) == 2,
+		"E1: Body tanpa Backpack -> sprite asal bertopeng bahu sahaja (tiada ghost)")
+	EquipAuroraRef.set_item(_player, "head", "item_0039")
+	EquipAuroraRef.set_item(_player, "leg", "item_0040")
+	await _tunggu(80)
+	var bahu_dll: Array = shld + [_path_aset("aurora_helmet.png"),
+		_path_aset("aurora_shoe_left.png"), _path_aset("aurora_shoe_right.png")]
+	bahu_dll.sort()
+	_semak(spr_base.visible and _tekstur_aktif(visual) == bahu_dll
+			and _senarai_topeng(spr_base) == bahu_dll and _bil_topeng(spr_base) == 5
+			and not bahu_dll.has(_path_aset("aurora_backpack.png")),
+		"E2: Body+Head+Leg tanpa Backpack -> 5 topeng, tiada topeng backpack")
+	EquipAuroraRef.set_item(_player, "backpack", "item_0042")
+	await _tunggu(80)
+	_semak(not spr_base.visible and _bil_topeng(spr_base) == 0
+			and _tekstur_aktif(visual).size() == 6,
+		"E3: semua dipakai -> sprite asal tersembunyi penuh")
+	EquipAuroraRef.set_item(_player, "backpack", "")
+	await _tunggu(80)
+	_semak(spr_base.visible and _bil_topeng(spr_base) == 5
+			and _senarai_topeng(spr_base) == bahu_dll,
+		"E4: tanggal Backpack sahaja -> sprite asal bertopeng 5 bahagian semula")
+	EquipAuroraRef.set_slot_items(_player, {"head": "item_0039"})
+	await _tunggu(80)
+	_semak(spr_base.visible and _bil_topeng(spr_base) == 1
+			and _senarai_topeng(spr_base) == [_path_aset("aurora_helmet.png")],
+		"E5: Head sahaja -> hanya topeng helmet, bahagian asal lain kekal")
+	EquipAuroraRef.set_slot_items(_player, {"leg": "item_0040"})
+	await _tunggu(80)
+	var kasut: Array = [_path_aset("aurora_shoe_left.png"), _path_aset("aurora_shoe_right.png")]
+	kasut.sort()
+	_semak(spr_base.visible and _bil_topeng(spr_base) == 2
+			and _senarai_topeng(spr_base) == kasut,
+		"E6: Leg sahaja -> hanya topeng kasut")
+	EquipAuroraRef.set_slot_items(_player, {"hand": "item_0041"})
+	await _tunggu(80)
+	_semak(spr_base.visible and spr_base.material == null and _bil_topeng(spr_base) == 0
+			and _tekstur_aktif(visual).is_empty(),
+		"E7: Hand sahaja -> sprite asal penuh tanpa topeng, tiada lapisan badan")
+
+	# Jalan (Base) dan terapung (Angkasa) tanpa Backpack.
+	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
+	await _tunggu(80)
+	_player.global_position += Vector2(3.0, 0.0)
+	await _tunggu(120)
+	_semak(spr_base.visible and _bil_topeng(spr_base) == 2
+			and _senarai_topeng(spr_base) == shld,
+		"E8: Base jalan Body tanpa Backpack -> topeng 2 bahu kekal")
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await _tunggu(120)
+	_semak(spr_angkasa.visible and _bil_topeng(spr_angkasa) == 2
+			and _senarai_topeng(spr_angkasa) == shld and not spr_base.visible,
+		"E9: Angkasa terapung Body tanpa Backpack -> SpriteAngkasa bertopeng 2 bahu")
+
+	# Lombong tanpa Backpack: helai alat tanpa badan asal, tiada ghost.
+	_player.set_meta("lombong_aktif", true)
+	await _tunggu(140)
+	_semak(lombong.visible and lombong.texture == sheet_lombong_alat
+			and not spr_angkasa.visible and _tekstur_aktif(visual) == shld,
+		"E10: lombong Body tanpa Backpack -> helai alat tanpa badan asal + 2 lapisan")
+	_player.remove_meta("lombong_aktif")
+	await _tunggu(140)
+	_semak(not lombong.visible and spr_angkasa.visible and not spr_base.visible
+			and _bil_topeng(spr_angkasa) == 2 and _senarai_topeng(spr_angkasa) == shld,
+		"E11: selepas lombong sprite asal bertopeng semula")
+
+	# Harvest Base dan Angkasa tanpa Backpack.
+	sm.call("tukar_state", sm.get_node("BaseState"))
+	await _tunggu(120)
+	_player.set_meta("harvest_aktif", true)
+	await _tunggu(140)
+	_semak(alat.visible and alat.texture == sheet_alat_base
+			and not spr_base.visible and _tekstur_aktif(visual) == shld,
+		"E12: harvest Base Body tanpa Backpack -> helai alat tanpa badan asal + 2 lapisan")
+	_player.remove_meta("harvest_aktif")
+	await _tunggu(140)
+	_semak(not alat.visible and spr_base.visible and _bil_topeng(spr_base) == 2,
+		"E13: selepas harvest Base sprite asal bertopeng semula")
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await _tunggu(120)
+	_player.set_meta("harvest_aktif", true)
+	await _tunggu(140)
+	_semak(alat.visible and alat.texture == sheet_alat_angkasa
+			and not spr_angkasa.visible and _tekstur_aktif(visual) == shld,
+		"E14: harvest Angkasa Body tanpa Backpack -> helai alat angkasa tanpa badan asal")
+	_player.remove_meta("harvest_aktif")
+	await _tunggu(140)
+
+	# Campuran dua set: topeng ikut lapisan setiap set yang dipakai.
+	sm.call("tukar_state", sm.get_node("BaseState"))
+	await _tunggu(120)
+	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038", "head": "item_9001"})
+	await _tunggu(80)
+	var campur: Array = shld + [_path_aset("aurora_backpack.png")]
+	campur.sort()
+	_semak(spr_base.visible and _bil_topeng(spr_base) == 3
+			and _senarai_topeng(spr_base) == campur and _tekstur_aktif(visual) == campur,
+		"E15: campuran set -> topeng ikut lapisan kedua-dua set")
+	EquipAuroraRef.set_slot_items(_player, {})
+	await _tunggu(80)
+	_semak(spr_base.visible and spr_base.material == null and _bil_topeng(spr_base) == 0
+			and _tekstur_aktif(visual).is_empty(),
+		"E16: semua ditanggalkan -> sprite asal penuh tanpa topeng")
+
 	# --- 2d) Pemain jauh MP: peta equipment ikut snapshot MultiplayerWorld ---
 	var se_aktif_asal: bool = NetworkManager.aktif
 	NetworkManager.aktif = true
@@ -426,12 +562,39 @@ func _jalan() -> void:
 	_semak(nod_jauh != null and nod_jauh.is_inside_tree()
 		and _tekstur_aktif(vis_jauh) == [_path_aset("aurora_helmet.png")],
 		"D2: kemas kini snapshot tukar equipment pemain jauh")
-	var data_jauh3 := data_jauh.duplicate(true)
 	data_jauh2["7"]["peralatan"] = {}
 	mw.call("_on_world_update", data_jauh2)
 	await _tunggu(80)
 	_semak(nod_jauh != null and _tekstur_aktif(vis_jauh).is_empty(),
 		"D3: equipment pemain jauh ditanggalkan ikut snapshot")
+	data_jauh2["7"]["peralatan"] = {"body": "item_0038"}
+	mw.call("_on_world_update", data_jauh2)
+	await _tunggu(80)
+	var jauh_base := nod_jauh.get_node("SpriteBase") as Sprite2D
+	var jauh_alat := nod_jauh.get_node("SpriteAlat") as Sprite2D
+	var jauh_shld: Array = [_path_aset("aurora_shoulder_left.png"),
+		_path_aset("aurora_shoulder_right.png")]
+	jauh_shld.sort()
+	_semak(nod_jauh != null and jauh_base.visible and _bil_topeng(jauh_base) == 2
+			and _senarai_topeng(jauh_base) == jauh_shld
+			and _tekstur_aktif(vis_jauh) == jauh_shld,
+		"D4: pemain jauh MP Body tanpa Backpack -> SpriteBase bertopeng 2 bahu")
+	nod_jauh.set_meta("harvest_jauh_aktif", true)
+	nod_jauh.set_meta("harvest_jauh_sampai", Time.get_ticks_msec() / 1000.0 + 5.0)
+	await _tunggu(140)
+	_semak(jauh_alat.visible and jauh_alat.texture == sheet_alat_base
+			and not jauh_base.visible and _tekstur_aktif(vis_jauh) == jauh_shld,
+		"D5: harvest pemain jauh MP tanpa Backpack -> helai alat tanpa badan asal")
+	nod_jauh.set_meta("harvest_jauh_aktif", false)
+	await _tunggu(140)
+	_semak(not jauh_alat.visible and jauh_base.visible and _bil_topeng(jauh_base) == 2
+			and _senarai_topeng(jauh_base) == jauh_shld,
+		"D6: selepas harvest pemain jauh sprite asal bertopeng semula")
+	data_jauh2["7"]["peralatan"] = {}
+	mw.call("_on_world_update", data_jauh2)
+	await _tunggu(80)
+	_semak(jauh_base.visible and jauh_base.material == null and _bil_topeng(jauh_base) == 0,
+		"D7: equipment pemain jauh ditanggalkan -> sprite asal penuh tanpa topeng")
 	ibu_jauh.queue_free()
 	await _tunggu(60)
 	NetworkManager.aktif = se_aktif_asal
