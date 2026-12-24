@@ -9,6 +9,10 @@ func _init(b: Node) -> void:
 	bot = b
 
 func tekan_wasd(kunci: Array) -> void:
+	if bool(bot.get("mod_npc")) and bot.get("npc_host") != null:
+		bot.npc_host.npc_tekan_wasd(kunci)
+		_kunci_terakhir = kunci.duplicate()
+		return
 	for k in bot.KUNCI_WASD:
 		var mahu: bool = kunci.has(k)
 		if mahu == bool(_kunci_ditekan.get(k, false)):
@@ -88,6 +92,10 @@ func kunci_lapan(sudut: float) -> Array:
 			return [KEY_D, KEY_W]
 
 func klik_skrin(pos_skrin: Vector2) -> void:
+	if bool(bot.get("mod_npc")):
+		if bot.get("npc_host") != null:
+			await bot.npc_host.npc_klik_skrin(pos_skrin)
+		return
 	var tekan := InputEventMouseButton.new()
 	tekan.button_index = MOUSE_BUTTON_LEFT
 	tekan.pressed = true
@@ -104,4 +112,8 @@ func klik_skrin(pos_skrin: Vector2) -> void:
 	await bot.get_tree().process_frame
 
 func klik_dunia(pos_dunia: Vector2) -> void:
+	if bool(bot.get("mod_npc")):
+		if bot.get("npc_host") != null:
+			await bot.npc_host.npc_klik_dunia(pos_dunia)
+		return
 	await klik_skrin(bot.get_viewport().get_canvas_transform() * pos_dunia)

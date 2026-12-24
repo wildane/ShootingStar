@@ -87,6 +87,9 @@ const ANTI_LOOP_SAAT_SEKAT := 20.0
 const ANTI_LOOP_JARAK_KEMAJUAN := 12.0
 
 var _url := "ws://127.0.0.1:8765"
+## Mod NPC: bot_main digerakkan oleh npc/NpcPesa.gd dalam dunia yang sama.
+var mod_npc := false
+var npc_host: Node = null
 var _level: Node = null
 var _pemain: Node2D = null
 var _gate: Node2D = null
@@ -161,6 +164,9 @@ func _ready() -> void:
 	bot_modul_overweight = BotModulOverweightScript.new(self)
 	bot_modul_hunger = BotModulHungerScript.new(self)
 	bot_modul_thirsty = BotModulThirstyScript.new(self)
+	if mod_npc:
+		_jalan_npc()
+		return
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--url="):
 			_url = arg.trim_prefix("--url=")
@@ -168,6 +174,19 @@ func _ready() -> void:
 			bot_nav_asteroid._debug_grid = true
 			bot_nav_lombong._set_debug(true)
 	_jalan()
+
+func _jalan_npc() -> void:
+	if npc_host != null:
+		_level = npc_host.level()
+		_pemain = npc_host.pemain_npc()
+	_log("NPC: mula dalam dunia (mod NPC, tanpa rangkaian)")
+	await get_tree().process_frame
+	bot_gate.cari_gate()
+	bot_gate_storage.cari_gate()
+	bot_craft.cari_smelter()
+	bot_nav_lombong.grid_ready()
+	bot_nav_asteroid.grid_ready()
+	await _kitaran()
 
 func _log(teks: String) -> void:
 	print("[Bot %s] %s" % [Time.get_time_string_from_system(), teks])
@@ -188,10 +207,14 @@ func _state_pemain() -> Node:
 	return sm.get("state_sekarang")
 
 func _nama_state() -> String:
+	if mod_npc and npc_host != null:
+		return str(npc_host.npc_nama_state())
 	var st := _state_pemain()
 	return str(st.name) if st != null else "?"
 
 func tenaga() -> float:
+	if mod_npc and npc_host != null:
+		return float(npc_host.npc_tenaga())
 	return bot_energy.tenaga()
 
 func kamus_meteorit() -> Dictionary:
@@ -250,7 +273,7 @@ func _jalan() -> void:
 
 func _kitaran() -> void:
 	while true:
-		if NetworkManager.socket == null:
+		if not mod_npc and NetworkManager.socket == null:
 			_log("Terputus dari server; sambung semula")
 			NetworkManager.aktif = false
 			if _level != null and is_instance_valid(_level):
@@ -416,7 +439,7 @@ func _reset_fasa_state(state: String) -> void:
 
 func _tick_bot() -> void:
 	# 1. Respawn/death sentiasa didahulukan.
-	if bot_pulih != null and bot_pulih._perlu_respawn():
+	if not mod_npc and bot_pulih != null and bot_pulih._perlu_respawn():
 		_state_bot = "respawn"
 		_hentikan_semua_wasd()
 		_batal_state = true
@@ -426,13 +449,13 @@ func _tick_bot() -> void:
 			_batal_state = false
 		return
 	# 1b. Jika bot dikesan dalam kapal, masuk state pulih untuk keluar kapal.
-	if bot_pulih != null and bot_pulih.bot_dalam_kapal() and not _guard_state_disekat("pulih"):
+	if not mod_npc and bot_pulih != null and bot_pulih.bot_dalam_kapal() and not _guard_state_disekat("pulih"):
 		_state_bot = "pulih"
 		_hentikan_semua_wasd()
 		_batal_state = true
 	# 2. Pulih state jika perlu/paksa anti-loop, tetapi bukan bila tenaga kosong
 	# atau state pulih sedang disekat anti-loop.
-	if bot_pulih != null and tenaga() > 0.0 and not _guard_state_disekat("pulih") and (bot_pulih.perlu_pulih() or _guard_paksa_pulih):
+	if not mod_npc and bot_pulih != null and tenaga() > 0.0 and not _guard_state_disekat("pulih") and (bot_pulih.perlu_pulih() or _guard_paksa_pulih):
 		_state_bot = "pulih"
 		_hentikan_semua_wasd()
 		var paksa := _guard_paksa_pulih
@@ -499,6 +522,16 @@ func _tick_bot() -> void:
 				_state_bot = "pilih"
 
 func _pilih_state() -> String:
+	if mod_npc:
+		if tenaga() <= 0.0:
+			return "energi"
+		if tenaga() <= TENAGA_KE_CHARGER and not _guard_state_disekat("energi"):
+			return "energi"
+		if not _guard_state_disekat("mine"):
+			_log("NPC pilih mine: tenaga=%.0f pos=(%.0f,%.0f)" % [
+				tenaga(), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
+			return "mine"
+		return "menunggu"
 	if tenaga() <= 0.0:
 		return "energi"
 	if tenaga() <= TENAGA_KE_CHARGER and not _guard_state_disekat("energi"):
@@ -541,6 +574,8 @@ func nama_state() -> String:
 	return _nama_state()
 
 func tenaga_maks() -> float:
+	if mod_npc and npc_host != null:
+		return float(npc_host.npc_tenaga_maks())
 	return bot_energy.tenaga_maks()
 
 func smelter_sedang() -> bool:

@@ -16,6 +16,8 @@ func _kemas_kini_proksi_pemain() -> void:
 		if not _klien.has(id):
 			continue
 		var klien: Dictionary = _klien[id]
+		if str(klien.get("jenis_sambungan", "ws")) == "npc":
+			continue
 		if not bool(klien.get("siap", false)) or not bool(klien.get("pos_dihantar", false)):
 			continue
 		var email := _email_klien(id)

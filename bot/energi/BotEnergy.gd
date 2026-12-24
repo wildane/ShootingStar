@@ -21,12 +21,16 @@ func jalankan_state() -> String:
 	return "tenaga_cukup"
 
 func tenaga() -> float:
+	if bool(bot.get("mod_npc")) and bot.get("npc_host") != null:
+		return float(bot.npc_host.npc_tenaga())
 	var v = NetworkManager.vital_tersimpan
 	if typeof(v) == TYPE_DICTIONARY and v.has("tenaga"):
 		return float(v["tenaga"])
 	return bot.TENAGA_PENUH
 
 func tenaga_maks() -> float:
+	if bool(bot.get("mod_npc")) and bot.get("npc_host") != null:
+		return float(bot.npc_host.npc_tenaga_maks())
 	var v = NetworkManager.vital_tersimpan
 	if typeof(v) == TYPE_DICTIONARY and v.has("max_energy"):
 		return float(v["max_energy"])
@@ -48,7 +52,7 @@ func tunggu_tenaga_pulih(sasaran: float, sebab: String) -> void:
 	bot.bot_input_energi.lepas_semua_wasd()
 	bot._log("Tenaga %.0f/%.0f: %s. Tunggu diam (tanpa WASD) sampai %.0f." % [
 		tenaga(), tenaga_maks(), sebab, sasaran])
-	while NetworkManager.socket != null and tenaga() < sasaran:
+	while (bool(bot.get("mod_npc")) or NetworkManager.socket != null) and tenaga() < sasaran:
 		bot.bot_input_energi.lepas_semua_wasd()
 		await bot._tunggu(0.5)
 	bot.bot_input_energi.lepas_semua_wasd()
@@ -85,7 +89,7 @@ func cas_di_stesen(sasaran: float, sebab: String) -> void:
 				bot._pemain.global_position.distance_to(pos) if bot._pemain != null else -1.0, gagal_jalan])
 	bot.bot_input_energi.lepas_semua_wasd()
 	var gelung_tunggu := 0
-	while NetworkManager.socket != null and tenaga() < sasaran:
+	while (bool(bot.get("mod_npc")) or NetworkManager.socket != null) and tenaga() < sasaran:
 		bot.bot_input_energi.lepas_semua_wasd()
 		if bot._pemain != null and stesen != null and is_instance_valid(stesen):
 			var jarak: float = bot._pemain.global_position.distance_to(stesen.global_position)

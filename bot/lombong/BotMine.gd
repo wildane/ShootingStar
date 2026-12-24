@@ -44,6 +44,8 @@ func jalankan_state() -> String:
 	return hasil
 
 func kamus_meteorit() -> Dictionary:
+	if bool(bot.get("mod_npc")) and bot.get("npc_host") != null:
+		return bot.npc_host.npc_kamus_meteorit()
 	var mw: Node = bot._level.get_node_or_null("MultiplayerWorld") if bot._level != null else null
 	if mw == null:
 		return {}

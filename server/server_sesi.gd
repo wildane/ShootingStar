@@ -1,4 +1,4 @@
-extends "res://server/server_snapshot.gd"
+extends "res://server/server_npc.gd"
 
 ## Server multiplayer SHOOTINGSTAR: WebSocket/WSS (TCP) dan ENet (UDP).
 ## Jalankan: godot --headless --path . res://server/server.tscn -- --port=8765 [--enet-port=7777] [--seed=N]
@@ -99,6 +99,7 @@ func _ready() -> void:
 	_muat_identiti_server()
 	_muat_biome()
 	_muat_habitat()
+	_mula_npc_dunia()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
@@ -407,6 +408,7 @@ func _process(delta: float) -> void:
 		_masa_simpan = 0.0
 		_simpan_lokasi()
 	_tick_vital(delta)
+	_kemas_kini_npc()
 	_kemas_kini_proksi_pemain()
 	_tick_tamat_makanan()
 	_masa_simpan_vital += delta

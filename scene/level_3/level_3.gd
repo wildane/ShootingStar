@@ -1,6 +1,7 @@
 extends Node2D
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
+const NPC_PESA := preload("res://npc/NpcPesa.gd")
 
 var player_scene = preload("res://scene/astro/astro2.tscn")
 var local_player: CharacterBody2D
@@ -115,6 +116,8 @@ func bina_overlay_mula() -> void:
 func proses_selesai_load_json() -> void:
 	# 1. Lahirkan player selepas semua perabot siap disusun
 	spawn_local()
+	if not NetworkManager.aktif and not NetworkManager.mod_server:
+		_spawn_npc_pesa()
 	
 	# 2. 🌟 MENURUT LOGIK BARU: Tunggu masa bertenang 0.3 saat sejurus selepas isyarat JSON selesai
 	print("[World] Isyarat JSON diterima. Menahan skrin hitam selama 0.3 saat...")
@@ -126,6 +129,14 @@ func proses_selesai_load_json() -> void:
 	
 	# 4. Mulakan kesan fade terang milik level_3 sendiri selama 1 saat
 	mulakan_fade_terang()
+
+## NPC PesaTheBot dalam dunia single player (MP: dihos server, dipapar sebagai pemain jauh).
+func _spawn_npc_pesa() -> void:
+	if has_node("NpcPesa"):
+		return
+	var host: Node = NPC_PESA.new()
+	host.name = "NpcPesa"
+	add_child(host)
 
 func spawn_local() -> void:
 	if is_instance_valid(local_player):
