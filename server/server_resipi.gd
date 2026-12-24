@@ -48,6 +48,51 @@ const FABRICATOR_RESIPI: Array = [
 			{"id": "item_0014", "nama": "Magnetic Shield", "kuantiti": 1, "ikon": "res://scene/Item/0014MagneticShield/Image_shield.png", "scene_path": "res://scene/Item/0014MagneticShield/MagneticShield.tscn"},
 		],
 	},
+	{
+		"nama": "Aurora Body",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0038", "nama": "Aurora Body", "kuantiti": 1, "ikon": "res://assets/aurora/icon_baju.png", "scene_path": ""},
+		],
+	},
+	{
+		"nama": "Aurora Helmet",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0039", "nama": "Aurora Helmet", "kuantiti": 1, "ikon": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
+		],
+	},
+	{
+		"nama": "Aurora Shoe",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0040", "nama": "Aurora Shoe", "kuantiti": 1, "ikon": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
+		],
+	},
+	{
+		"nama": "Aurora Glove",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0041", "nama": "Aurora Glove", "kuantiti": 1, "ikon": "res://assets/aurora/icon_glove.png", "scene_path": ""},
+		],
+	},
+	{
+		"nama": "Aurora Backpack",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0042", "nama": "Aurora Backpack", "kuantiti": 1, "ikon": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
+		],
+	},
 ]
 
 const SMELTER_RESIPI: Array = [

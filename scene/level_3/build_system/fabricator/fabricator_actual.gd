@@ -13,6 +13,7 @@ const LALUAN_DRON_SEDERHANA: String = "res://scene/WeaponAttachment/Drone/item/D
 const LALUAN_DRON_BERAT: String = "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn"
 const IKON_SILIKA := "res://scene/Item/0003RawSilica/Image_495.png"
 const LALUAN_SLIME := "res://scene/Item/0008HuskSlime/Image_husk_slime.png"
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 
 func _ready() -> void:
@@ -60,7 +61,76 @@ func _ready() -> void:
 			],
 		},
 	]
+	# Resipi ujian untuk semua item Aurora (1 Steel setiap satu).
+	for resipi_aurora in _resipi_aurora():
+		senarai_resipi.append(resipi_aurora)
+	# Fail scene hanya ada 4 kad asas (KadSteel..KadPil). Klon kad untuk
+	# setiap resipi Aurora sebelum menu craft dibina dalam super().
+	_sediakan_kad_aurora()
 	super()
+
+
+## Resipi Aurora ikut pemetaan EquipAurora (item_0038..item_0042).
+func _resipi_aurora() -> Array[Dictionary]:
+	var hasil: Array[Dictionary] = []
+	for slot in EquipAuroraRef.SLOTS:
+		var data: Dictionary = EquipAuroraRef.data_item(str(slot))
+		var id_item: String = str(data.get("id", ""))
+		var nama: String = str(data.get("nama", ""))
+		if id_item == "" or nama == "":
+			continue
+		hasil.append({
+			"nama": nama,
+			"bahan": [
+				{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
+			],
+			"keluaran": [
+				{"id": id_item, "nama": nama, "kuantiti": 1, "ikon": EquipAuroraRef.ikon_path(str(slot)), "scene_path": ""},
+			],
+		})
+	return hasil
+
+
+func _nama_kad_aurora(slot: String) -> String:
+	match slot:
+		"body":
+			return "KadAuroraBody"
+		"head":
+			return "KadAuroraHead"
+		"leg":
+			return "KadAuroraLeg"
+		"hand":
+			return "KadAuroraHand"
+		"backpack":
+			return "KadAuroraBackpack"
+	return "KadAurora_" + slot
+
+
+func _senarai_nama_kad() -> Array:
+	var nama: Array = ["KadSteel", "KadAir", "KadShield", "KadPil"]
+	for slot in EquipAuroraRef.SLOTS:
+		nama.append(_nama_kad_aurora(str(slot)))
+	return nama
+
+
+func _sediakan_kad_aurora() -> void:
+	var bekas := get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi")
+	if bekas == null:
+		return
+	var contoh := bekas.get_node_or_null("KadPil") as Control
+	if contoh == null:
+		return
+	for slot in EquipAuroraRef.SLOTS:
+		var nama: String = _nama_kad_aurora(str(slot))
+		if bekas.get_node_or_null(nama) != null:
+			continue
+		var kad := contoh.duplicate() as Control
+		if kad == null:
+			continue
+		kad.name = nama
+		kad.owner = null
+		kad.visible = true
+		bekas.add_child(kad)
 
 
 # Fail simpan lama guna kunci "fabrikator_...". Bawa masuk ke kunci asas.
