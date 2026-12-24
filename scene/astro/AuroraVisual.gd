@@ -69,19 +69,27 @@ const LOMBONG_TANGAN: Array = [
 ## Sarung tangan pada animasi harvest (pickaxe_swing_*, bingkai 400x620).
 const HARVEST_SEL_W: float = 400.0
 const HARVEST_SEL_H: float = 620.0
-const HARVEST_SKALA: float = 0.85
-const HARVEST_TANGAN: Vector2 = Vector2(100.0, 364.0)
+const HARVEST_SKALA: float = 1.12
+const HARVEST_TANGAN: Vector2 = Vector2(72.0, 395.0)
 
 ## Titik tengah konten sarung tangan dalam kanvas 68x174.
 const SARUNG_TENGAH: Vector2 = Vector2(35.0, 138.5)
+
+## Bit semua lapisan badan Aurora (Body + Head + Leg + Backpack). Bila
+## lengkap, sprite astronaut asal disembunyikan supaya tiada ghost di bawah.
+const BIT_BADAN_LENGKAP: int = 1 | 2 | 4 | 16
 
 var _mask: int = 0
 var _lapisan: Array = [] # [{slot, bit, sprite}]
 var _glove_lombong: Sprite2D = null
 var _glove_harvest: Sprite2D = null
+var _sumber_disembunyi: Array = [] # nama sprite asal yang disembunyikan Aurora
 
 func _ready() -> void:
 	z_index = 1
+	# Jalankan selepas sprite/state/MP mengemas kini visibility supaya sprite
+	# asal tidak sempat muncul di bawah set Aurora pada bingkai yang sama.
+	process_priority = 100
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	for slot in LAPISAN.keys():
 		var bit: int = int(BIT_SLOT.get(str(slot), 0))
@@ -103,6 +111,10 @@ func set_mask(mask: int) -> void:
 
 func get_mask() -> int:
 	return _mask
+
+## Benar bila semua bahagian badan Aurora (Body, Head, Leg, Backpack) dipakai.
+func badan_lengkap() -> bool:
+	return (_mask & BIT_BADAN_LENGKAP) == BIT_BADAN_LENGKAP
 
 func _sedia_sarung_tangan() -> void:
 	var pemain: Node = get_parent()
@@ -141,14 +153,12 @@ func _process(_delta: float) -> void:
 ## Selaraskan lapisan badan dengan sprite pemain yang sedang kelihatan.
 func _kemas_kini_badan() -> void:
 	var pemain: Node = get_parent()
-	var sumber: Sprite2D = null
-	if pemain != null:
-		var angkasa := pemain.get_node_or_null("SpriteAngkasa") as Sprite2D
-		var base := pemain.get_node_or_null("SpriteBase") as Sprite2D
-		if angkasa != null and angkasa.visible and angkasa.texture != null:
-			sumber = angkasa
-		elif base != null and base.visible and base.texture != null:
-			sumber = base
+	var ada_lapisan: bool = (_mask & BIT_BADAN_LENGKAP) != 0
+	_kemas_kini_visibiliti_sumber(pemain)
+	if pemain == null or not ada_lapisan:
+		visible = false
+		return
+	var sumber: Sprite2D = _sumber_state(pemain)
 	if sumber == null:
 		visible = false
 		return
@@ -182,6 +192,60 @@ func _kemas_kini_badan() -> void:
 			sprite.position = Vector2(
 				BASE_W - ax - BASE_W * 0.5 + sumber.offset.x,
 				ANGKASA_H - ay - BASE_ANJAK_Y - BASE_H * 0.5 + sumber.offset.y)
+
+## Sprite sumber ikut state aktif (bukan ikut visible): sprite asal boleh
+## tersembunyi oleh animation lombong/harvest atau oleh Aurora sendiri, tetapi
+## transform dan arah hadapnya masih perlu disalin ke lapisan Aurora.
+func _sumber_state(pemain: Node) -> Sprite2D:
+	var angkasa := pemain.get_node_or_null("SpriteAngkasa") as Sprite2D
+	var base := pemain.get_node_or_null("SpriteBase") as Sprite2D
+	var sm := pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		var semasa = sm.get("state_sekarang")
+		if semasa != null:
+			if str(semasa.name).to_lower().contains("angkasa"):
+				if angkasa != null:
+					return angkasa
+			elif base != null:
+				return base
+	if angkasa != null and angkasa.visible and angkasa.texture != null:
+		return angkasa
+	if base != null and base.visible and base.texture != null:
+		return base
+	return angkasa if angkasa != null else base
+
+## Bila set badan Aurora lengkap dipakai, sertakan sprite asal supaya tiada
+## dua watak bertindih. Bila set ditanggalkan (atau tidak lengkap), pulihkan
+## sprite asal state aktif kecuali animation alat sedang menyembunyikannya.
+func _kemas_kini_visibiliti_sumber(pemain: Node) -> void:
+	if pemain == null:
+		return
+	var lengkap: bool = (_mask & BIT_BADAN_LENGKAP) == BIT_BADAN_LENGKAP
+	if lengkap:
+		for nama in ["SpriteAngkasa", "SpriteBase"]:
+			var spr := pemain.get_node_or_null(str(nama)) as CanvasItem
+			if spr != null and spr.visible:
+				spr.visible = false
+				if not _sumber_disembunyi.has(str(nama)):
+					_sumber_disembunyi.append(str(nama))
+		return
+	if _sumber_disembunyi.is_empty():
+		return
+	if _aksi_alat_aktif(pemain):
+		# Animation alat akan memulihkan sprite sumber sendiri bila selesai.
+		_sumber_disembunyi.clear()
+		return
+	var sumber := _sumber_state(pemain)
+	if sumber != null and _sumber_disembunyi.has(str(sumber.name)):
+		sumber.visible = true
+	_sumber_disembunyi.clear()
+
+func _aksi_alat_aktif(pemain: Node) -> bool:
+	for nama in ["SpriteLombong", "SpriteAlat"]:
+		var alat := pemain.get_node_or_null(str(nama)) as CanvasItem
+		if alat != null and alat.visible:
+			return true
+	return false
 
 func _kemas_kini_sarung() -> void:
 	var pakai: bool = (_mask & int(BIT_SLOT.get("hand", 0))) != 0

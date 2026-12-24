@@ -15,6 +15,9 @@ extends Sprite2D
 @export var tekstur_base: Texture2D = null
 ## Tekstur lembaran untuk AngkasaState (versi api kecil, tiada kaki).
 @export var tekstur_angkasa: Texture2D = null
+## Versi alat sahaja (tanpa badan astronaut asal) bila set Aurora lengkap.
+const TEKSTUR_BASE_AURORA: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_base_alat.png")
+const TEKSTUR_ANGKASA_AURORA: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
 ## Bilangan bingkai mendatar dalam lembaran.
 @export var bilangan_frame: int = 12
 ## Tempoh setiap bingkai (saat). Panjang boleh kurang daripada bilangan_frame;
@@ -58,12 +61,13 @@ func _process(delta: float) -> void:
 			_angkasa_aktif = angkasa
 			_masa = 0.0
 			frame = 0
-			_guna_tekstur(angkasa)
+		_guna_tekstur(angkasa)
 		_kemas_kini_arah(astro, angkasa)
 		_sorok_sumber(astro, angkasa, true)
 		_pernah_sembunyi = true
 		_masa += delta
 		frame = _bingkai_pada(_masa)
+		_guna_tekstur(angkasa)
 		visible = true
 	elif _aktif or _pernah_sembunyi:
 		_aktif = false
@@ -77,8 +81,16 @@ func _guna_tekstur(angkasa: bool) -> void:
 	hframes = maxi(bilangan_frame, 1)
 	vframes = 1
 	var tex: Texture2D = tekstur_angkasa if angkasa else tekstur_base
+	if _aurora_lengkap(get_parent()):
+		tex = TEKSTUR_ANGKASA_AURORA if angkasa else TEKSTUR_BASE_AURORA
 	if tex != null:
 		texture = tex
+
+func _aurora_lengkap(astro: Node) -> bool:
+	if astro == null:
+		return false
+	var visual := astro.get_node_or_null("AuroraVisual")
+	return visual != null and visual.has_method("badan_lengkap") and bool(visual.call("badan_lengkap"))
 
 
 ## Bingkai untuk `masa` (saat) mengikut senarai tempoh_frame, berulang.

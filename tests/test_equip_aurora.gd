@@ -200,11 +200,11 @@ func _jalan() -> void:
 	# Tukar ke AngkasaState: lapisan ikut SpriteAngkasa.
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
 	await _tunggu(120)
-	_semak(spr_angkasa.visible and visual.visible
+	_semak(not spr_angkasa.visible and not spr_base.visible and visual.visible
 		and visual.position.is_equal_approx(spr_angkasa.position)
 		and absf(visual.rotation - spr_angkasa.rotation) <= 0.001
 		and visual.scale.is_equal_approx(spr_angkasa.scale),
-		"A20: lapisan ikut transform SpriteAngkasa di AngkasaState")
+		"A20: lapisan ikut SpriteAngkasa dan sprite asal tersorok (tiada ghost)")
 	var lapisan_pertama: Sprite2D = null
 	for anak in visual.get_children():
 		if anak is Sprite2D and anak.visible and not str(anak.name).begins_with("AuroraGlove"):
@@ -212,12 +212,44 @@ func _jalan() -> void:
 			break
 	_semak(lapisan_pertama != null and absf(lapisan_pertama.rotation) <= 0.001,
 		"A21: lapisan angkasa tidak diputar 180 darjah")
+	var sheet_lombong_alat: Texture2D = load("res://assets/astronout/mining/td_sheet_atas_alat.png")
+	var sheet_alat_angkasa: Texture2D = load("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
+	var sheet_alat_base: Texture2D = load("res://assets/astronout/harvest/pickaxe_swing_base_alat.png")
+	# Mining: Aurora kekal, hanya gerudi (tanpa badan asal) dan tiada harvest.
+	_player.set_meta("lombong_aktif", true)
+	await _tunggu(140)
+	_semak(lombong.visible and lombong.texture == sheet_lombong_alat
+			and not alat.visible and visual.visible and not spr_angkasa.visible,
+		"A22: mining Aurora guna gerudi sahaja + badan Aurora, tiada harvest")
+	_player.remove_meta("lombong_aktif")
+	await _tunggu(140)
+	_semak(not lombong.visible and visual.visible and not spr_angkasa.visible,
+		"A23: selepas mining Aurora kekal tanpa sprite asal")
+	# Harvest Angkasa: pickaxe space tanpa badan asal + badan Aurora.
+	_player.set_meta("harvest_aktif", true)
+	await _tunggu(140)
+	_semak(alat.visible and alat.texture == sheet_alat_angkasa
+			and not lombong.visible and visual.visible and not spr_angkasa.visible,
+		"A24: harvest Angkasa Aurora guna pickaxe space + badan Aurora")
+	_player.remove_meta("harvest_aktif")
+	await _tunggu(140)
 	sm.call("tukar_state", sm.get_node("BaseState"))
-	await _tunggu(120)
+	await _tunggu(140)
+	_semak(not spr_base.visible and visual.visible,
+		"A25: BaseState Aurora sembunyi SpriteBase (tiada ghost)")
+	_player.set_meta("harvest_aktif", true)
+	await _tunggu(140)
+	_semak(alat.visible and alat.texture == sheet_alat_base
+			and not lombong.visible and visual.visible and not spr_base.visible,
+		"A26: harvest Base Aurora guna pickaxe base + badan Aurora")
+	_player.remove_meta("harvest_aktif")
+	await _tunggu(140)
 
 	# --- 3) UI Equipment ---
 	EquipAuroraRef.set_mask(_player, 0)
-	await _tunggu(40)
+	await _tunggu(80)
+	_semak(spr_base.visible and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty(),
+		"A27: tanggalkan Aurora pulihkan SpriteBase asal")
 	var senarai: Array = [_item("item_0009", "Steel", IKON_STEEL)]
 	for slot in EquipAuroraRef.SLOTS:
 		senarai.append(EquipAuroraRef.data_item(str(slot)))
