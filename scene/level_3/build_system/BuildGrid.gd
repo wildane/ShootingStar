@@ -77,10 +77,6 @@ const TEKSTUR_DINDING: Texture2D = preload("res://scene/level_3/build_system/til
 # Sisi yang tiada jiran dinding dilukis dengan rim, jadi lurus, belokan dan
 # dinding dua ketebalan semuanya bercantum tanpa garis dalaman.
 const SAIZ_JUBIN_DINDING: float = 64.0
-# Tebal lapisan luar dinding (rim) dalam piksel dunia. Kolider dinding dipecah
-# kepada lapisan dinding dalam dan lapisan dinding luar (rim) mengikut bentuk
-# autotile yang sama dengan atlas.
-const TEBAL_BINGKAI_DINDING: float = 1.5
 const TEKSTUR_PINTU: Texture2D = preload("res://scene/level_3/build_system/tile_door.png")
 
 # Ikon PNG untuk butang HUD bina (menggantikan teks Floor / Wall / Door / Erase).
@@ -906,9 +902,7 @@ func _buang_tile(g: Vector2i, pulih_lantai: bool = true) -> void:
 		_tile[g] = JENIS_LANTAI
 		_hp_tile[g] = HP_LANTAI
 		_bina_zon_lantai(g)
-	# Bentuk kolider jiran bergantung pada sambungan dinding/pintu, jadi
-	# jiran perlu dibina semula selepas tile ini hilang atau bertukar jenis.
-	_kemas_kini_kolider_jiran(g)
+
 # ==========================================
 # SIMPAN / MUAT TILE
 # ==========================================
@@ -1499,6 +1493,11 @@ func _bina_kolider(g: Vector2i, jenis: int) -> void:
 	badan.position = _tengah_sel(g)
 	badan.collision_layer = LAYER_HALANGAN
 	badan.collision_mask = 0
+	var bentuk := CollisionShape2D.new()
+	var segi := RectangleShape2D.new()
+	segi.size = Vector2(SAIZ_SEL, SAIZ_SEL)
+	bentuk.shape = segi
+	badan.add_child(bentuk)
 	add_child(badan)
 	# Simpan nod sendiri (jangan harap nama): selepas muat semula, nama boleh
 	# bertukar kalau nod lama masih menunggu queue_free.
@@ -1506,136 +1505,6 @@ func _bina_kolider(g: Vector2i, jenis: int) -> void:
 	_badan_tile[g] = badan
 	if jenis == JENIS_PINTU:
 		_badan_pintu[g] = badan
-	_bina_bentuk_kolider(badan, g, jenis)
-	# Dinding/pintu jiran berkongsi tepi: bentuk inner/outer mereka berubah
-	# bila sambungan bertambah atau hilang.
-	_kemas_kini_kolider_jiran(g)
-
-# Arah jiran dinding: bitmask sama dengan atlas (1=N, 2=E, 4=S, 8=W).
-func _arahan_dinding() -> Array:
-	return [
-		[Vector2i(0, -1), 1, "N"],
-		[Vector2i(1, 0), 2, "E"],
-		[Vector2i(0, 1), 4, "S"],
-		[Vector2i(-1, 0), 8, "W"],
-	]
-
-## Bitmask dinding/pintu yang sudah dibina sahaja. Pintu dikira sambungan
-## dinding supaya tepi yang bertemu pintu tidak membina lapisan rim luar.
-func topeng_kolider_dinding(g: Vector2i) -> int:
-	var topeng := 0
-	for pasangan in _arahan_dinding():
-		var jiran: Vector2i = g + (pasangan[0] as Vector2i)
-		var j: int = int(_tile.get(jiran, -1))
-		if j == JENIS_DINDING or j == JENIS_PINTU:
-			topeng |= int(pasangan[1])
-	return topeng
-
-## Poligon setempat (berpusat pada tengah sel) untuk lapisan kolider dinding.
-## `lapisan`: "dalam" = badan dinding, "luar" = jalur rim pada sisi terdedah.
-func poligon_kolider_dinding(g: Vector2i, lapisan: String = "dalam") -> PackedVector2Array:
-	var topeng := topeng_kolider_dinding(g)
-	var separuh: float = float(SAIZ_SEL) * 0.5
-	var tebal: float = TEBAL_BINGKAI_DINDING
-	var kiri: float = -separuh
-	var kanan: float = separuh
-	var atas: float = -separuh
-	var bawah: float = separuh
-	if lapisan == "dalam":
-		if (topeng & 8) == 0:
-			kiri += tebal
-		if (topeng & 2) == 0:
-			kanan -= tebal
-		if (topeng & 1) == 0:
-			atas += tebal
-		if (topeng & 4) == 0:
-			bawah -= tebal
-		return PackedVector2Array([
-			Vector2(kiri, atas), Vector2(kanan, atas),
-			Vector2(kanan, bawah), Vector2(kiri, bawah),
-		])
-	# Lapisan luar dipanggil melalui poligon_kolider_dinding_luar(g, sisi).
-	return PackedVector2Array()
-
-## Poligon jalur rim luar untuk satu sisi terdedah (N/E/S/W).
-func poligon_kolider_dinding_luar(g: Vector2i, sisi: String) -> PackedVector2Array:
-	var topeng := topeng_kolider_dinding(g)
-	var separuh: float = float(SAIZ_SEL) * 0.5
-	var tebal: float = TEBAL_BINGKAI_DINDING
-	match sisi:
-		"N":
-			if (topeng & 1) != 0:
-				return PackedVector2Array()
-			return PackedVector2Array([
-				Vector2(-separuh, -separuh), Vector2(separuh, -separuh),
-				Vector2(separuh, -separuh + tebal), Vector2(-separuh, -separuh + tebal),
-			])
-		"E":
-			if (topeng & 2) != 0:
-				return PackedVector2Array()
-			return PackedVector2Array([
-				Vector2(separuh - tebal, -separuh), Vector2(separuh, -separuh),
-				Vector2(separuh, separuh), Vector2(separuh - tebal, separuh),
-			])
-		"S":
-			if (topeng & 4) != 0:
-				return PackedVector2Array()
-			return PackedVector2Array([
-				Vector2(-separuh, separuh - tebal), Vector2(separuh, separuh - tebal),
-				Vector2(separuh, separuh), Vector2(-separuh, separuh),
-			])
-		"W":
-			if (topeng & 8) != 0:
-				return PackedVector2Array()
-			return PackedVector2Array([
-				Vector2(-separuh, -separuh), Vector2(-separuh + tebal, -separuh),
-				Vector2(-separuh + tebal, separuh), Vector2(-separuh, separuh),
-			])
-	return PackedVector2Array()
-
-## Bina semula anak kolider poligon bagi satu badan dinding/pintu.
-func _bina_bentuk_kolider(badan: StaticBody2D, g: Vector2i, jenis: int) -> void:
-	if badan == null or not is_instance_valid(badan):
-		return
-	for anak in badan.get_children():
-		if anak is CollisionPolygon2D or anak is CollisionShape2D:
-			badan.remove_child(anak)
-			anak.queue_free()
-	if jenis == JENIS_DINDING:
-		var dalam := CollisionPolygon2D.new()
-		dalam.name = "InnerWall"
-		dalam.polygon = poligon_kolider_dinding(g, "dalam")
-		badan.add_child(dalam)
-		for pasangan in _arahan_dinding():
-			var sisi := str(pasangan[2])
-			var poligon := poligon_kolider_dinding_luar(g, sisi)
-			if poligon.size() < 3:
-				continue
-			var luar := CollisionPolygon2D.new()
-			luar.name = "OuterWall_%s" % sisi
-			luar.polygon = poligon
-			badan.add_child(luar)
-		return
-	# Pintu: satu poligon penuh sel; masih poligon, bukan RectangleShape2D.
-	var separuh: float = float(SAIZ_SEL) * 0.5
-	var pintu := CollisionPolygon2D.new()
-	pintu.name = "DoorWall"
-	pintu.polygon = PackedVector2Array([
-		Vector2(-separuh, -separuh), Vector2(separuh, -separuh),
-		Vector2(separuh, separuh), Vector2(-separuh, separuh),
-	])
-	badan.add_child(pintu)
-
-## Bina semula bentuk kolider semua jiran berhampiran selepas tile berubah.
-func _kemas_kini_kolider_jiran(g: Vector2i) -> void:
-	for pasangan in _arahan_dinding():
-		var jiran: Vector2i = g + (pasangan[0] as Vector2i)
-		var jenis := int(_tile.get(jiran, -1))
-		if jenis != JENIS_DINDING and jenis != JENIS_PINTU:
-			continue
-		var badan = _badan_tile.get(jiran, null)
-		if badan is StaticBody2D and is_instance_valid(badan):
-			_bina_bentuk_kolider(badan as StaticBody2D, jiran, jenis)
 
 # Buang zon bina lantai (kalau ada) sebelum sel itu bertukar jadi dinding/pintu.
 func _buang_zon_lantai(g: Vector2i) -> void:

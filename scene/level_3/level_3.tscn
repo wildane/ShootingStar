@@ -123,9 +123,6 @@
 
 [sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_ad8n0"]
 
-[sub_resource type="RectangleShape2D" id="RectangleShape2D_3ucjb"]
-size = Vector2(19, 200)
-
 [node name="Level3" type="Node2D" unique_id=758233922]
 script = ExtResource("1_ia72d")
 metadata/_edit_lock_ = true
@@ -478,87 +475,23 @@ script = ExtResource("61_bgrid")
 y_sort_enabled = true
 metadata/_edit_lock_ = true
 
-[node name="wallkanan" type="StaticBody2D" parent="Y_Sort_Container" unique_id=1545785690]
-position = Vector2(202, 34)
-scale = Vector2(1.04251, 0.9076014)
+[node name="GateWalls" type="StaticBody2D" parent="Y_Sort_Container" unique_id=1545785690]
+position = Vector2(141, 223)
 collision_layer = 3
 collision_mask = 0
 metadata/_edit_lock_ = true
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallkanan" unique_id=1811801193]
-position = Vector2(-1.9184463, 209.343)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
+[node name="DindingKiri" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
+polygon = PackedVector2Array(-90.08, -94.08, -43.36, -94.08, -43.36, 93.6, -91.68, 93.6, -93.92, 89.6, -93.92, -89.6)
 
-[node name="Area2D" type="Area2D" parent="Y_Sort_Container/wallkanan" unique_id=1985413674]
-metadata/_edit_lock_ = true
+[node name="DindingKanan" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
+polygon = PackedVector2Array(43.36, -94.08, 91.6, -94.08, 93.6, -89.6, 93.6, 89.6, 91.68, 93.6, 43.36, 93.6)
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallkanan/Area2D" unique_id=1062158650]
-position = Vector2(-1.9184463, 209.343)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
+[node name="DindingAtas" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
+polygon = PackedVector2Array(-43.36, -94.08, -13.92, -94.08, -13.92, -86.4, 13.6, -86.4, 13.6, -94.08, 43.36, -94.08, 43.36, -32.16, -43.36, -32.16)
 
-[node name="wallkiri" type="StaticBody2D" parent="Y_Sort_Container" unique_id=823605845]
-position = Vector2(79, 19)
-scale = Vector2(1.04251, 0.9076014)
-collision_layer = 3
-collision_mask = 0
-metadata/_edit_lock_ = true
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallkiri" unique_id=800285174]
-position = Vector2(1, 225)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
-
-[node name="Area2D" type="Area2D" parent="Y_Sort_Container/wallkiri" unique_id=472016106]
-metadata/_edit_lock_ = true
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallkiri/Area2D" unique_id=205153407]
-position = Vector2(1, 225)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
-
-[node name="wallatas" type="StaticBody2D" parent="Y_Sort_Container" unique_id=273135220]
-position = Vector2(446.00003, 178)
-rotation = 1.5707964
-scale = Vector2(1.04251, 0.9076014)
-collision_layer = 3
-collision_mask = 0
-metadata/_edit_lock_ = true
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallatas" unique_id=1391860179]
-position = Vector2(-1.9184289, 332.7452)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
-
-[node name="Area2D" type="Area2D" parent="Y_Sort_Container/wallatas" unique_id=534622460]
-metadata/_edit_lock_ = true
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallatas/Area2D" unique_id=1232744933]
-position = Vector2(-1.9184289, 332.7452)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
-
-[node name="wallbawah" type="StaticBody2D" parent="Y_Sort_Container" unique_id=777540264]
-position = Vector2(474.00003, 286)
-rotation = 1.5707964
-scale = Vector2(1.04251, 0.9076014)
-collision_layer = 3
-collision_mask = 0
-metadata/_edit_lock_ = true
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallbawah" unique_id=1038027722]
-position = Vector2(-5.7553215, 363.59576)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
-
-[node name="Area2D" type="Area2D" parent="Y_Sort_Container/wallbawah" unique_id=303063277]
-metadata/_edit_lock_ = true
-
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Y_Sort_Container/wallbawah/Area2D" unique_id=368396855]
-position = Vector2(-5.7553215, 363.59576)
-shape = SubResource("RectangleShape2D_3ucjb")
-metadata/_edit_lock_ = true
+[node name="DindingBawah" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
+polygon = PackedVector2Array(-43.36, 50.88, 43.36, 50.88, 43.36, 93.6, 13.6, 93.6, 13.6, 73.28, -13.92, 73.28, -13.92, 93.6, -43.36, 93.6)
 
 [node name="Doorway" parent="Y_Sort_Container" unique_id=433430658 instance=ExtResource("20_nw5os")]
 position = Vector2(141, 186)
