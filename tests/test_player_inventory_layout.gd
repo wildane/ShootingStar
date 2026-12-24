@@ -210,6 +210,37 @@ func _semak_fungsi(panel: Control, awalan: String) -> void:
 	_semak(_bil_berisi(grid) == 20 and label.text == "1/2",
 		"%s20: semua 25 item kekal dipapar tanpa tapisan search" % awalan)
 
+func _semak_info_penuh(panel: Control, awalan: String) -> void:
+	var now: float = Time.get_unix_time_from_system()
+	var data := {
+		"id": "item_0035", "nama": "Fish Soup", "kuantiti": 1,
+		"ikon": null, "masa_tamat": [now + 596.0],
+	}
+	panel.call("_papar_keterangan", data, false)
+	await _tunggu(80)
+	var ket := panel.find_child("Keterangan", true, false) as Control
+	var bungkus := panel.find_child("TeksKeterangan", true, false) as Control
+	var nama := panel.find_child("LabelNama", true, false) as Label
+	var butiran := panel.find_child("LabelButiran", true, false) as Label
+	var maklumat := panel.find_child("LabelMaklumat", true, false) as RichTextLabel
+	var tutup := panel.find_child("CloseButton", true, false) as Button
+	if ket == null or bungkus == null or nama == null or butiran == null \
+			or maklumat == null or tutup == null:
+		_semak(false, "%s26: bahagian ruang info wujud" % awalan)
+		return
+	var kr: Rect2 = ket.get_global_rect()
+	_semak(absf(kr.size.y - 50.0) <= 0.5 and absf(bungkus.size.y - 50.0) <= 0.5,
+		"%s26: ruang info tetap 50 px sama seperti Ship Inventory (%.1f px)"
+		% [awalan, kr.size.y])
+	_semak(nama.text == "Fish Soup" and butiran.text.begins_with("1 units - Expires in ")
+		and maklumat.visible and maklumat.text != "",
+		"%s27: info Fish Soup, masa tamat dan baris stat dipapar" % awalan)
+	var mr: Rect2 = maklumat.get_global_rect()
+	_semak(kr.encloses(nama.get_global_rect()) and kr.encloses(butiran.get_global_rect())
+		and kr.encloses(mr) and mr.end.y <= tutup.get_global_rect().position.y + 0.5,
+		"%s28: teks info penuh dalam ruang info dan tidak dipotong Close" % awalan)
+	panel.call("_kosongkan_keterangan")
+
 func _semak_buka_tutup(ui: Control, panel: Control, awalan: String) -> void:
 	var close := panel.find_child("CloseButton", true, false) as Button
 	_semak(ui.visible and panel.visible, "%s21: panel Player Inventory terbuka" % awalan)
@@ -254,6 +285,7 @@ func _jalan_sp() -> void:
 	await _tunggu(120)
 	_panel = _ui.get("_panel") as Control
 	await _semak_susun(_panel, "sp")
+	await _semak_info_penuh(_panel, "sp")
 	await _semak_fungsi(_panel, "sp")
 	await _semak_buka_tutup(_ui, _panel, "sp")
 
@@ -301,6 +333,7 @@ func _jalan_mp() -> void:
 	await _tunggu(160)
 	_panel = _ui.get("_panel") as Control
 	await _semak_susun(_panel, "mp")
+	await _semak_info_penuh(_panel, "mp")
 	await _semak_fungsi(_panel, "mp")
 	await _semak_buka_tutup(_ui, _panel, "mp")
 	NetworkManager.putuskan()

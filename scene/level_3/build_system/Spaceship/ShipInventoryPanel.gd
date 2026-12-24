@@ -55,6 +55,13 @@ const SAIZ_SLOT_LALAI: float = 32.0
 ## tiada ruang kosong yang tinggal di antara tajuk INVENTORY dan grid.
 const SAIZ_SLOT_MAKS_PEMAIN: float = 37.0
 const TINGGI_GRID_PEMAIN: float = BARIS_GRID * SAIZ_SLOT_MAKS_PEMAIN + (BARIS_GRID - 1) * JIDAR_GRID
+## Ruang info tetap 50 px sama seperti Ship Inventory. Tinggi ini cukup untuk
+## nama, butiran dan baris stat (Food/Thirsty/Weight) tanpa terpotong.
+const TINGGI_KETERANGAN_PEMAIN: float = 50.0
+## Tinggi tetap PNG/stat pemain di paparan Player Inventory. Dikurangkan 8 px
+## daripada 120 px supaya ruang info 50 px muat dalam panel 264 x 472 tanpa
+## mengubah saiz panel atau grid 5 x 4.
+const TINGGI_HEADER_PEMAIN: float = 112.0
 ## Saiz panel sama dengan panel Storage (264 x 472 px).
 const SAIZ_PANEL := Vector2(264.0, 472.0)
 ## Lebar kolum butang aksi dan jaraknya dengan kolum kiri footer.
@@ -1777,7 +1784,8 @@ func _bina_teks_keterangan(kotak: HBoxContainer) -> void:
 	# border atau kedudukan kotak Keterangan.
 	var bungkus := Control.new()
 	bungkus.name = "TeksKeterangan"
-	bungkus.custom_minimum_size = Vector2(0.0, 32.0 if adalah_mod_pemain(mod_sumber) else 50.0)
+	bungkus.custom_minimum_size = Vector2(0.0,
+		TINGGI_KETERANGAN_PEMAIN if adalah_mod_pemain(mod_sumber) else 50.0)
 	bungkus.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bungkus.clip_contents = true
 	bungkus.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2892,7 +2900,7 @@ func _bina_ui_pemain() -> void:
 	baris_header.name = "HeaderBaseState"
 	# Rapatkan bar status dengan PNG astronaut tanpa bertindih.
 	baris_header.add_theme_constant_override("separation", 2)
-	baris_header.custom_minimum_size = Vector2(0.0, 120.0)
+	baris_header.custom_minimum_size = Vector2(0.0, TINGGI_HEADER_PEMAIN)
 	header_atas.add_child(baris_header)
 
 	var ikon_base := TextureRect.new()
@@ -2948,7 +2956,8 @@ func _bina_ui_pemain() -> void:
 	# Tiga tile butang ikon (Stat, Equipment, Tools / Weapon) di bawah
 	# avatar/stat, sebelah kiri, sebelah menyebelah, di atas heading INVENTORY.
 	# Ruang JarakHeaderGrid (fleksibel) menampung baris ini; saiz panel
-	# 264 x 472 dan baris INVENTORY + grid tidak berubah.
+	# 264 x 472 dan baris INVENTORY + grid tidak berubah. Baki ruang tepat
+	# 30 px supaya ruang info 50 px (sama seperti Ship Inventory) muat.
 	var jarak_header := Control.new()
 	jarak_header.name = "JarakHeaderGrid"
 	jarak_header.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -3022,7 +3031,8 @@ func _bina_ui_pemain() -> void:
 
 	var kotak_keterangan := HBoxContainer.new()
 	kotak_keterangan.name = "Keterangan"
-	kotak_keterangan.custom_minimum_size = Vector2(0.0, 32.0)
+	# Ruang info tetap 50 px, sama seperti layout Ship Inventory.
+	kotak_keterangan.custom_minimum_size = Vector2(0.0, TINGGI_KETERANGAN_PEMAIN)
 	kotak_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	kotak_keterangan.add_theme_constant_override("separation", 6)
 	kotak_keterangan.clip_contents = true
@@ -3030,7 +3040,7 @@ func _bina_ui_pemain() -> void:
 
 	ikon_keterangan = TextureRect.new()
 	ikon_keterangan.name = "IkonKeterangan"
-	ikon_keterangan.custom_minimum_size = Vector2(40.0, 32.0)
+	ikon_keterangan.custom_minimum_size = Vector2(40.0, 40.0)
 	ikon_keterangan.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ikon_keterangan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ikon_keterangan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
