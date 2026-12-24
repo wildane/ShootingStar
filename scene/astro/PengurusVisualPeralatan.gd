@@ -513,6 +513,15 @@ func _kemas_kini_visibiliti_sumber(pemain: Node, keadaan: String) -> void:
 				if not _sumber_disembunyi.has(str(nama)):
 					_sumber_disembunyi.append(str(nama))
 		return
+	# Semasa lombong/harvest, helai alat tanpa badan dipakai bila ada lapisan
+	# badan berganti_sumber. Kekalkan sprite badan asal (bertopeng) kelihatan
+	# supaya badan tidak hilang bila peralatan tidak meliputi semua bahagian.
+	if _aksi_alat_aktif(pemain) and _ada_ganti(keadaan):
+		var sumber_aksi := _sumber_state(pemain)
+		if sumber_aksi != null and not sumber_aksi.visible:
+			sumber_aksi.visible = true
+		_sumber_disembunyi.clear()
+		return
 	if _sumber_disembunyi.is_empty():
 		return
 	if _aksi_alat_aktif(pemain):

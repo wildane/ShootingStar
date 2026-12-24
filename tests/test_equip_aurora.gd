@@ -476,8 +476,10 @@ func _jalan() -> void:
 	_player.set_meta("lombong_aktif", true)
 	await _tunggu(140)
 	_semak(lombong.visible and lombong.texture == sheet_lombong_alat
-			and not spr_angkasa.visible and _tekstur_aktif(visual) == shld,
-		"E10: lombong Body tanpa Backpack -> helai alat tanpa badan asal + 2 lapisan")
+			and spr_angkasa.visible and not spr_base.visible
+			and _bil_topeng(spr_angkasa) == 2 and _senarai_topeng(spr_angkasa) == shld
+			and _tekstur_aktif(visual) == shld,
+		"E10: lombong Body tanpa Backpack -> badan asal bertopeng + helai alat + 2 lapisan")
 	_player.remove_meta("lombong_aktif")
 	await _tunggu(140)
 	_semak(not lombong.visible and spr_angkasa.visible and not spr_base.visible
@@ -490,8 +492,10 @@ func _jalan() -> void:
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(140)
 	_semak(alat.visible and alat.texture == sheet_alat_base
-			and not spr_base.visible and _tekstur_aktif(visual) == shld,
-		"E12: harvest Base Body tanpa Backpack -> helai alat tanpa badan asal + 2 lapisan")
+			and spr_base.visible and not spr_angkasa.visible
+			and _bil_topeng(spr_base) == 2 and _senarai_topeng(spr_base) == shld
+			and _tekstur_aktif(visual) == shld,
+		"E12: harvest Base Body tanpa Backpack -> badan asal bertopeng + helai alat + 2 lapisan")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(140)
 	_semak(not alat.visible and spr_base.visible and _bil_topeng(spr_base) == 2,
@@ -501,8 +505,10 @@ func _jalan() -> void:
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(140)
 	_semak(alat.visible and alat.texture == sheet_alat_angkasa
-			and not spr_angkasa.visible and _tekstur_aktif(visual) == shld,
-		"E14: harvest Angkasa Body tanpa Backpack -> helai alat angkasa tanpa badan asal")
+			and spr_angkasa.visible and not spr_base.visible
+			and _bil_topeng(spr_angkasa) == 2 and _senarai_topeng(spr_angkasa) == shld
+			and _tekstur_aktif(visual) == shld,
+		"E14: harvest Angkasa Body tanpa Backpack -> badan asal bertopeng + helai alat angkasa")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(140)
 
@@ -583,8 +589,10 @@ func _jalan() -> void:
 	nod_jauh.set_meta("harvest_jauh_sampai", Time.get_ticks_msec() / 1000.0 + 5.0)
 	await _tunggu(140)
 	_semak(jauh_alat.visible and jauh_alat.texture == sheet_alat_base
-			and not jauh_base.visible and _tekstur_aktif(vis_jauh) == jauh_shld,
-		"D5: harvest pemain jauh MP tanpa Backpack -> helai alat tanpa badan asal")
+			and jauh_base.visible and _bil_topeng(jauh_base) == 2
+			and _senarai_topeng(jauh_base) == jauh_shld
+			and _tekstur_aktif(vis_jauh) == jauh_shld,
+		"D5: harvest pemain jauh MP tanpa Backpack -> badan asal bertopeng + helai alat")
 	nod_jauh.set_meta("harvest_jauh_aktif", false)
 	await _tunggu(140)
 	_semak(not jauh_alat.visible and jauh_base.visible and _bil_topeng(jauh_base) == 2
