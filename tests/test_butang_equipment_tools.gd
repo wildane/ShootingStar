@@ -216,6 +216,9 @@ func _jalan() -> void:
 			_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == "drone_ringan"
 				or str(panel.call("id_slot_tool_weapon", "tool")) == "drone_ringan",
 				"T16: drone boleh dipilih untuk slot Tools / Weapon")
+			# Kosongkan pilihan supaya bahagian DroneDeployer bermula bersih.
+			panel.call("_set_pilihan_tool_weapon", "tool", "")
+			panel.call("_set_pilihan_tool_weapon", "weapon", "")
 			# Kembali Inventory -> stat kembali.
 			_ui.call("show_inventory")
 			await _tunggu(160)

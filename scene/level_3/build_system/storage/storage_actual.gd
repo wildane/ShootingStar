@@ -25,6 +25,7 @@ const SeretInventoriRef := preload("res://scene/ui/SeretInventori.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
 ## Grid 5 kolum x 4 baris setiap halaman. Saiz slot dikira sendiri supaya
 ## muat dalam panel, jadi ikon boleh dibesarkan.
@@ -146,6 +147,9 @@ var _slot_tap_terakhir = null
 var _masa_tap_terakhir: float = 0.0
 ## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
 var _dalam_pindah: bool = false
+## Kunci stack yang sudah pernah di-drag: drag pertama ikut had berat,
+## drag seterusnya dibenarkan over limit.
+var _drag_stack_sudah: Dictionary = {}
 ## Tandatangan kandungan terakhir yang dipaparkan. Panel menyemaknya setiap
 ## bingkai semasa terbuka supaya perubahan dari luar (smelter, lombong, dll.)
 ## terus muncul tanpa perlu tutup dan buka semula.
@@ -538,6 +542,10 @@ func _id_sedang_dipakai(id_item: String) -> bool:
 
 func _pemain_equipment() -> Node2D:
 	return _pemain_untuk_drop()
+
+## Benar bila item dipakai dalam slot Equipment atau Tool / Weapon pemain.
+func _id_dilindungi(id_item: String) -> bool:
+	return ShipInventoryPanelRef.id_dilindungi_pemain(_pemain_equipment(), id_item)
 
 func _senarai_beg_ditapis() -> Array:
 	var hasil: Array = []
@@ -938,7 +946,7 @@ func _kuantiti_ikut_berat_pemain(id: String, diminta: int) -> int:
 	return StatusPemainRef.kuantiti_ikut_baki_berat(
 		berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id, diminta)
 
-func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int) -> void:
+func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: bool = false) -> void:
 	if id_barang.is_empty():
 		return
 	NetworkManager.send({
@@ -948,6 +956,7 @@ func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int) -> void:
 		"aksi": aksi,
 		"id": id_barang,
 		"jumlah": jumlah,
+		"drag": drag,
 	})
 
 # Terapkan kandungan peti rasmi daripada server (mesej kesan storage_state).
@@ -1066,13 +1075,13 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 # Masukkan SEMUA kepingan satu jenis barang dari beg ke dalam peti (seret
 # stack). Barang dalam peti dianggap dipindahkan sepenuhnya: beg tidak
 # menyimpan salinan.
-func _simpan(id: String) -> void:
+func _simpan(id: String, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if id.is_empty():
 		return
 	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
 	if _pelanggan_multiplayer():
-		_hantar_aksi_storan("simpan", id, -1)
+		_hantar_aksi_storan("simpan", id, -1, sebagai_seret)
 		return
 	if inv == null:
 		return
@@ -1123,22 +1132,33 @@ func _simpan(id: String) -> void:
 	_kemas_kini_senarai()
 
 # Ambil semula SEMUA kepingan satu jenis barang dari peti ke beg (seret stack).
-func _ambil(id: String) -> void:
+func _ambil(id: String, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if id.is_empty():
 		return
 	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
 	if _pelanggan_multiplayer():
-		_hantar_aksi_storan("ambil", id, -1)
+		_hantar_aksi_storan("ambil", id, -1, sebagai_seret)
 		return
 	if inv == null:
 		return
 	var entri = _cari_entri(id)
 	if entri == null:
 		return
-	var banyak: int = _kuantiti_ikut_berat_pemain(id, int(entri.get("kuantiti", 0)))
-	if banyak <= 0:
-		return
+	var diminta: int = int(entri.get("kuantiti", 0))
+	var kunci_storan: String = "storan:" + id
+	var abaikan_berat: bool = false
+	if sebagai_seret:
+		if _drag_stack_sudah.has(kunci_storan) \
+				and int(_drag_stack_sudah.get(kunci_storan, -1)) == diminta:
+			abaikan_berat = true
+		else:
+			_drag_stack_sudah[kunci_storan] = diminta
+	var banyak: int = diminta
+	if not abaikan_berat:
+		banyak = _kuantiti_ikut_berat_pemain(id, diminta)
+		if banyak <= 0:
+			return
 	var masa_ambil: Array = StatusPemainRef.salin_tamat(entri, banyak)
 	_dalam_pindah = true
 	# tambah_item menambah 1 keping setiap panggilan, jadi diulang.
@@ -1160,6 +1180,12 @@ func _ambil(id: String) -> void:
 	else:
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - banyak)
 		StatusPemainRef.potong_tamat(entri, banyak)
+	if sebagai_seret:
+		var sisa_storan: int = diminta - banyak
+		if sisa_storan <= 0:
+			_drag_stack_sudah.erase(kunci_storan)
+		else:
+			_drag_stack_sudah[kunci_storan] = sisa_storan
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
@@ -1176,16 +1202,14 @@ func _naik_semua() -> void:
 	for e in inv.senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
 			var id_e := str(e.get("id", ""))
-			if not id_e.is_empty() and not id_senarai.has(id_e):
+			if not id_e.is_empty() and not id_senarai.has(id_e) and not _id_dilindungi(id_e):
 				id_senarai.append(id_e)
 	if _pelanggan_multiplayer():
 		for id in id_senarai:
-			if not id.is_empty():
-				_hantar_aksi_storan("simpan", id, -1)
+			_hantar_aksi_storan("simpan", id, -1, false)
 		return
 	for id in id_senarai:
-		if not id.is_empty():
-			_simpan(id)
+		_simpan(id, false)
 
 ## Down: pindah SEMUA item daripada peti ke pemain.
 func _turun_semua() -> void:
@@ -1193,18 +1217,20 @@ func _turun_semua() -> void:
 		var id_mp: Array = []
 		for e in simpanan:
 			if int(e.get("kuantiti", 0)) > 0:
-				id_mp.append(str(e.get("id", "")))
+				var id_m := str(e.get("id", ""))
+				if not id_m.is_empty() and not id_mp.has(id_m) and not _id_dilindungi(id_m):
+					id_mp.append(id_m)
 		for id in id_mp:
-			if not id.is_empty():
-				_hantar_aksi_storan("ambil", id, -1)
+			_hantar_aksi_storan("ambil", id, -1, false)
 		return
 	var id_senarai: Array = []
 	for e in simpanan.duplicate(true):
 		if int(e.get("kuantiti", 0)) > 0:
-			id_senarai.append(str(e.get("id", "")))
+			var id_s := str(e.get("id", ""))
+			if not id_s.is_empty() and not id_senarai.has(id_s) and not _id_dilindungi(id_s):
+				id_senarai.append(id_s)
 	for id in id_senarai:
-		if not id.is_empty():
-			_ambil(id)
+		_ambil(id, false)
 
 func _pemain_untuk_drop() -> Node2D:
 	if not is_inside_tree():

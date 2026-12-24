@@ -304,14 +304,26 @@ func _beg_ambil(id: int, data: Dictionary) -> void:
 	if id_item == "" or id_item == "<null>" or jumlah <= 0:
 		_hantar_beg_kepada(id)
 		return
+	var abaikan_berat: bool = _abaikan_berat_drag(id, data, jumlah,
+		"beg:%s:%s" % [str(id_beg), id_item])
+	if abaikan_berat:
+		var ada_beg_drag := 0
+		for e_drag in (beg.get("simpanan", []) as Array):
+			if typeof(e_drag) == TYPE_DICTIONARY and str(e_drag.get("id", "")) == id_item:
+				ada_beg_drag += int(e_drag.get("kuantiti", 0))
+		jumlah = mini(jumlah, ada_beg_drag)
+		if jumlah <= 0:
+			_hantar_beg_kepada(id)
+			return
 	# Had berat pemain: 100. Ambil hanya kuantiti yang muat dalam baki.
-	var berat_p: float = StatusPemainRef.berat_senarai(
-		_konteks_inventori_email(email))
-	jumlah = StatusPemainRef.kuantiti_ikut_baki_berat(
-		berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id_item, jumlah)
-	if jumlah <= 0:
-		_hantar_beg_kepada(id)
-		return
+	if not abaikan_berat:
+		var berat_p: float = StatusPemainRef.berat_senarai(
+			_konteks_inventori_email(email))
+		jumlah = StatusPemainRef.kuantiti_ikut_baki_berat(
+			berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id_item, jumlah)
+		if jumlah <= 0:
+			_hantar_beg_kepada(id)
+			return
 	var senarai: Array = beg.get("simpanan", [])
 	for i in senarai.size():
 		var e = senarai[i]

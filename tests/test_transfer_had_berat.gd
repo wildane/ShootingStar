@@ -194,6 +194,12 @@ func _uji_kapal_pemain_sp() -> void:
 		and kapal.bilangan_simpanan(ID_ORE) == 25
 		and is_equal_approx(_berat_inv(), 1000.0),
 		"K3: Ship->Player baki 50 -> 25 ore, 25 kekal di kapal")
+	# Drag kedua stack yang sama: baki 25 dipindah walaupun over limit.
+	panel.call("_ambil", kapal.simpanan[0])
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 60
+		and kapal.bilangan_simpanan(ID_ORE) == 0
+		and is_equal_approx(_berat_inv(), 1050.0),
+		"K3b: drag kedua Ship->Player pindah baki 25 walaupun over limit")
 
 	# Ship -> Player: baki 0.
 	_set_inv([_steel(300), _ore(50)]) # 1000
@@ -202,6 +208,11 @@ func _uji_kapal_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 50
 		and kapal.bilangan_simpanan(ID_ORE) == 50,
 		"K4: Ship->Player baki 0 -> tiada transfer")
+	panel.call("_ambil", kapal.simpanan[0])
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 100
+		and kapal.bilangan_simpanan(ID_ORE) == 0
+		and is_equal_approx(_berat_inv(), 1100.0),
+		"K4b: drag kedua Ship->Player bila penuh -> semua 50 over limit")
 
 	# Ship -> Player: sudah lebih had.
 	_set_inv([_steel(300), _ore(70)]) # 1040
@@ -210,6 +221,11 @@ func _uji_kapal_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 70
 		and kapal.bilangan_simpanan(ID_ORE) == 50,
 		"K5: Ship->Player lebih had -> tiada transfer")
+	panel.call("_ambil", kapal.simpanan[0])
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 120
+		and kapal.bilangan_simpanan(ID_ORE) == 0
+		and is_equal_approx(_berat_inv(), 1140.0),
+		"K5b: drag kedua Ship->Player lebih had -> semua 50 over limit")
 
 	# Double-tap 1 unit: muat 1 bila baki cukup, 0 bila penuh.
 	_set_inv([_steel(330), _silica(8)]) # 990 + 8 = 998
@@ -238,6 +254,10 @@ func _uji_kapal_pemain_sp() -> void:
 	_semak(kapal.bilangan_simpanan(ID_ORE) == 150
 		and _jumlah(_inv().senarai_barang, ID_ORE) == 50,
 		"K9: Player->Ship baki 300 (10000 termasuk pemain) -> 150 ore sahaja")
+	panel.call("_simpan", {"id": ID_ORE})
+	_semak(kapal.bilangan_simpanan(ID_ORE) == 200
+		and _jumlah(_inv().senarai_barang, ID_ORE) == 0,
+		"K9b: drag kedua Player->Ship -> baki 50 dipindah")
 
 	# Player -> Ship: baki 0 (ship 8000 + player 2000).
 	_set_inv([_steel(600), _ore(100)]) # 1800 + 200 = 2000
@@ -246,6 +266,10 @@ func _uji_kapal_pemain_sp() -> void:
 	_semak(kapal.bilangan_simpanan(ID_ORE) == 0
 		and _jumlah(_inv().senarai_barang, ID_ORE) == 100,
 		"K10: Player->Ship baki 0 -> tiada transfer")
+	panel.call("_simpan", {"id": ID_ORE})
+	_semak(kapal.bilangan_simpanan(ID_ORE) == 100
+		and _jumlah(_inv().senarai_barang, ID_ORE) == 0,
+		"K10b: drag kedua Player->Ship bila penuh -> semua 100 berpindah")
 
 	# Player -> Ship: sudah lebih had (kapal 9600 + pemain 620).
 	_set_inv([_steel(200), _ore(10)]) # 600 + 20 = 620
@@ -254,6 +278,10 @@ func _uji_kapal_pemain_sp() -> void:
 	_semak(kapal.bilangan_simpanan(ID_ORE) == 0
 		and _jumlah(_inv().senarai_barang, ID_ORE) == 10,
 		"K11: Player->Ship lebih had -> tiada transfer")
+	panel.call("_simpan", {"id": ID_ORE})
+	_semak(kapal.bilangan_simpanan(ID_ORE) == 10
+		and _jumlah(_inv().senarai_barang, ID_ORE) == 0,
+		"K11b: drag kedua Player->Ship lebih had -> semua 10 berpindah")
 
 	# Drop All tidak terjejas walaupun pemain penuh (beg dunia tiada had berat).
 	_set_inv([_steel(330), _ore(5)]) # 1000
@@ -303,6 +331,11 @@ func _uji_beg_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 35
 		and beg.bilangan_simpanan(ID_ORE) == 25,
 		"B2: Bag->Player baki 50 -> 25 ore sahaja")
+	panel.call("_ambil", beg.simpanan[0])
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 60
+		and beg.bilangan_simpanan(ID_ORE) == 0
+		and is_equal_approx(_berat_inv(), 1050.0),
+		"B2b: drag kedua Bag->Player pindah baki 25 walaupun over limit")
 
 	_set_inv([_steel(300), _ore(50)]) # 1000
 	beg.simpanan = _typed([_ore(50)])
@@ -310,6 +343,10 @@ func _uji_beg_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 50
 		and beg.bilangan_simpanan(ID_ORE) == 50,
 		"B3: Bag->Player baki 0 -> tiada transfer")
+	panel.call("_ambil", beg.simpanan[0])
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 100
+		and beg.bilangan_simpanan(ID_ORE) == 0,
+		"B3b: drag kedua Bag->Player bila penuh -> semua 50 berpindah")
 
 	_set_inv([_steel(300), _ore(70)]) # 1040
 	beg.simpanan = _typed([_ore(50)])
@@ -317,6 +354,10 @@ func _uji_beg_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 70
 		and beg.bilangan_simpanan(ID_ORE) == 50,
 		"B4: Bag->Player lebih had -> tiada transfer")
+	panel.call("_ambil", beg.simpanan[0])
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 120
+		and beg.bilangan_simpanan(ID_ORE) == 0,
+		"B4b: drag kedua Bag->Player lebih had -> semua 50 berpindah")
 	panel.queue_free()
 	beg.queue_free()
 	await get_tree().process_frame
@@ -343,6 +384,11 @@ func _uji_storage_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 35
 		and int(storage.call("bilangan_storan", ID_ORE)) == 25,
 		"S2: Storage->Player baki 50 -> 25 ore sahaja")
+	storage.call("_ambil", ID_ORE)
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 60
+		and int(storage.call("bilangan_storan", ID_ORE)) == 0
+		and is_equal_approx(_berat_inv(), 1050.0),
+		"S2b: drag kedua Storage->Player pindah baki 25 walaupun over limit")
 
 	_set_inv([_steel(300), _ore(50)]) # 1000
 	storage.set("simpanan", _typed([_ore(50)]))
@@ -350,6 +396,10 @@ func _uji_storage_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 50
 		and int(storage.call("bilangan_storan", ID_ORE)) == 50,
 		"S3: Storage->Player baki 0 -> tiada transfer")
+	storage.call("_ambil", ID_ORE)
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 100
+		and int(storage.call("bilangan_storan", ID_ORE)) == 0,
+		"S3b: drag kedua Storage->Player bila penuh -> semua 50 berpindah")
 
 	_set_inv([_steel(300), _ore(70)]) # 1040
 	storage.set("simpanan", _typed([_ore(50)]))
@@ -357,6 +407,10 @@ func _uji_storage_pemain_sp() -> void:
 	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 70
 		and int(storage.call("bilangan_storan", ID_ORE)) == 50,
 		"S4: Storage->Player lebih had -> tiada transfer")
+	storage.call("_ambil", ID_ORE)
+	_semak(_jumlah(_inv().senarai_barang, ID_ORE) == 120
+		and int(storage.call("bilangan_storan", ID_ORE)) == 0,
+		"S4b: drag kedua Storage->Player lebih had -> semua 50 berpindah")
 
 	# Player -> Storage: tiada had berat storage, semua berpindah.
 	_set_inv([_ore(10)]) # 20
@@ -423,18 +477,27 @@ func _uji_server_mp() -> void:
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 50, "arah": "ke_beg"})
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 35 and _srv_kapal_jumlah(srv, ID_ORE) == 25,
 		"M2: MP Ship->Player baki 50 -> 25 ore")
+	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 50, "arah": "ke_beg"})
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 60 and _srv_kapal_jumlah(srv, ID_ORE) == 0,
+		"M2b: drag kedua MP Ship->Player pindah baki 25 walaupun over limit")
 
 	_srv_pasang(srv, email, [_srv_item(ID_STEEL, "Steel", 300), _srv_item(ID_ORE, "Basic Iron Ore", 50)])
 	_srv_set_kapal(srv, email, [_srv_item(ID_ORE, "Basic Iron Ore", 50)])
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 50, "arah": "ke_beg"})
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 50 and _srv_kapal_jumlah(srv, ID_ORE) == 50,
 		"M3: MP Ship->Player baki 0 -> tiada transfer")
+	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 50, "arah": "ke_beg"})
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 100 and _srv_kapal_jumlah(srv, ID_ORE) == 0,
+		"M3b: drag kedua MP Ship->Player bila penuh -> semua 50 berpindah")
 
 	_srv_pasang(srv, email, [_srv_item(ID_STEEL, "Steel", 300), _srv_item(ID_ORE, "Basic Iron Ore", 70)])
 	_srv_set_kapal(srv, email, [_srv_item(ID_ORE, "Basic Iron Ore", 50)])
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 50, "arah": "ke_beg"})
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 70 and _srv_kapal_jumlah(srv, ID_ORE) == 50,
 		"M4: MP Ship->Player lebih had -> tiada transfer")
+	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 50, "arah": "ke_beg"})
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 120 and _srv_kapal_jumlah(srv, ID_ORE) == 0,
+		"M4b: drag kedua MP Ship->Player lebih had -> semua 50 berpindah")
 
 	# --- Player -> Ship (ke_kapal) ---
 	_srv_pasang(srv, email, [_srv_item(ID_ORE, "Basic Iron Ore", 10)])
@@ -448,18 +511,27 @@ func _uji_server_mp() -> void:
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 200, "arah": "ke_kapal"})
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 50 and _srv_kapal_jumlah(srv, ID_ORE) == 150,
 		"M6: MP Player->Ship baki 300 -> 150 ore sahaja")
+	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 200, "arah": "ke_kapal"})
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 0 and _srv_kapal_jumlah(srv, ID_ORE) == 200,
+		"M6b: drag kedua MP Player->Ship -> baki 50 berpindah")
 
 	_srv_pasang(srv, email, [_srv_item(ID_STEEL, "Steel", 600), _srv_item(ID_ORE, "Basic Iron Ore", 100)])
 	_srv_set_kapal(srv, email, [_srv_item(ID_STEEL, "Steel", 2666), _srv_item(ID_SILICA, "Raw Silica", 2)])
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 100, "arah": "ke_kapal"})
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 100 and _srv_kapal_jumlah(srv, ID_ORE) == 0,
 		"M7: MP Player->Ship baki 0 -> tiada transfer")
+	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 100, "arah": "ke_kapal"})
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 0 and _srv_kapal_jumlah(srv, ID_ORE) == 100,
+		"M7b: drag kedua MP Player->Ship bila penuh -> semua 100 berpindah")
 
 	_srv_pasang(srv, email, [_srv_item(ID_STEEL, "Steel", 200), _srv_item(ID_ORE, "Basic Iron Ore", 10)])
 	_srv_set_kapal(srv, email, [_srv_item(ID_STEEL, "Steel", 3200)])
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 10, "arah": "ke_kapal"})
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 10 and _srv_kapal_jumlah(srv, ID_ORE) == 0,
 		"M8: MP Player->Ship lebih had -> tiada transfer")
+	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_ORE, "jumlah": 10, "arah": "ke_kapal"})
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 0 and _srv_kapal_jumlah(srv, ID_ORE) == 10,
+		"M8b: drag kedua MP Player->Ship lebih had -> semua 10 berpindah")
 
 	# --- Shipping Bag -> Player ---
 	var beg_satu: Dictionary = srv.call("_beg_norm", {
@@ -479,6 +551,10 @@ func _uji_server_mp() -> void:
 	beg_simpan = ((srv.get("_beg") as Dictionary)["1"] as Dictionary).get("simpanan", [])
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 35 and _jumlah(beg_simpan, ID_ORE) == 25,
 		"M10: MP Bag->Player baki 50 -> 25 ore")
+	srv.call("_beg_ambil", 7, {"beg": 1, "id": ID_ORE, "jumlah": 50})
+	beg_simpan = ((srv.get("_beg") as Dictionary)["1"] as Dictionary).get("simpanan", [])
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 60 and _jumlah(beg_simpan, ID_ORE) == 0,
+		"M10b: drag kedua MP Bag->Player pindah baki 25 walaupun over limit")
 
 	beg_satu = srv.call("_beg_norm", {
 		"x": 0.0, "y": 0.0, "simpanan": [_srv_item(ID_ORE, "Basic Iron Ore", 50)]}, 1)
@@ -488,13 +564,23 @@ func _uji_server_mp() -> void:
 	beg_simpan = ((srv.get("_beg") as Dictionary)["1"] as Dictionary).get("simpanan", [])
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 50 and _jumlah(beg_simpan, ID_ORE) == 50,
 		"M11: MP Bag->Player baki 0 -> tiada transfer")
+	srv.call("_beg_ambil", 7, {"beg": 1, "id": ID_ORE, "jumlah": 50})
+	beg_simpan = ((srv.get("_beg") as Dictionary)["1"] as Dictionary).get("simpanan", [])
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 100 and _jumlah(beg_simpan, ID_ORE) == 0,
+		"M11b: drag kedua MP Bag->Player bila penuh -> semua 50 berpindah")
 
+	beg_satu = srv.call("_beg_norm", {
+		"x": 0.0, "y": 0.0, "simpanan": [_srv_item(ID_ORE, "Basic Iron Ore", 50)]}, 1)
 	_srv_pasang(srv, email, [_srv_item(ID_STEEL, "Steel", 300), _srv_item(ID_ORE, "Basic Iron Ore", 70)])
 	srv.set("_beg", {"1": beg_satu})
 	srv.call("_beg_ambil", 7, {"beg": 1, "id": ID_ORE, "jumlah": 50})
 	beg_simpan = ((srv.get("_beg") as Dictionary)["1"] as Dictionary).get("simpanan", [])
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 70 and _jumlah(beg_simpan, ID_ORE) == 50,
 		"M12: MP Bag->Player lebih had -> tiada transfer")
+	srv.call("_beg_ambil", 7, {"beg": 1, "id": ID_ORE, "jumlah": 50})
+	beg_simpan = ((srv.get("_beg") as Dictionary)["1"] as Dictionary).get("simpanan", [])
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 120 and _jumlah(beg_simpan, ID_ORE) == 0,
+		"M12b: drag kedua MP Bag->Player lebih had -> semua 50 berpindah")
 
 	# --- Storage -> Player dan Player -> Storage ---
 	var st_satu := {"x": 0.0, "y": 0.0, "hp": 10,
@@ -514,6 +600,10 @@ func _uji_server_mp() -> void:
 	st_simpan = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 35 and _jumlah(st_simpan, ID_ORE) == 25,
 		"M14: MP Storage->Player baki 50 -> 25 ore")
+	srv.call("_storage_aksi", 7, {"x": 0.0, "y": 0.0, "aksi": "ambil", "id": ID_ORE, "jumlah": -1})
+	st_simpan = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 60 and _jumlah(st_simpan, ID_ORE) == 0,
+		"M14b: drag kedua MP Storage->Player pindah baki 25 walaupun over limit")
 
 	st_satu = {"x": 0.0, "y": 0.0, "hp": 10,
 		"simpanan": [_srv_item(ID_ORE, "Basic Iron Ore", 50)]}
@@ -523,6 +613,10 @@ func _uji_server_mp() -> void:
 	st_simpan = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 50 and _jumlah(st_simpan, ID_ORE) == 50,
 		"M15: MP Storage->Player baki 0 -> tiada transfer")
+	srv.call("_storage_aksi", 7, {"x": 0.0, "y": 0.0, "aksi": "ambil", "id": ID_ORE, "jumlah": -1})
+	st_simpan = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 100 and _jumlah(st_simpan, ID_ORE) == 0,
+		"M15b: drag kedua MP Storage->Player bila penuh -> semua 50 berpindah")
 
 	st_satu = {"x": 0.0, "y": 0.0, "hp": 10,
 		"simpanan": [_srv_item(ID_ORE, "Basic Iron Ore", 50)]}
@@ -532,6 +626,10 @@ func _uji_server_mp() -> void:
 	st_simpan = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
 	_semak(_srv_jumlah(srv, email, ID_ORE) == 70 and _jumlah(st_simpan, ID_ORE) == 50,
 		"M16: MP Storage->Player lebih had -> tiada transfer")
+	srv.call("_storage_aksi", 7, {"x": 0.0, "y": 0.0, "aksi": "ambil", "id": ID_ORE, "jumlah": -1})
+	st_simpan = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
+	_semak(_srv_jumlah(srv, email, ID_ORE) == 120 and _jumlah(st_simpan, ID_ORE) == 0,
+		"M16b: drag kedua MP Storage->Player lebih had -> semua 50 berpindah")
 
 	st_satu = {"x": 0.0, "y": 0.0, "hp": 10, "simpanan": []}
 	_srv_pasang(srv, email, [_srv_item(ID_ORE, "Basic Iron Ore", 10)])

@@ -172,6 +172,33 @@ var _snap_diganti := 0
 ## Pasangan nama/email rawak multiplayer yang sudah diberi kepada klien.
 var _identiti_terpakai: Array = []
 
+## Penanda drag stack pertama bagi satu klien. Drag pertama ikut had berat;
+## drag seterusnya dibenarkan over limit walaupun berat destinasi penuh.
+func _drag_stack_pertama_kali(id: int, kunci: String) -> bool:
+	if not _klien.has(id):
+		return true
+	var klien: Dictionary = _klien[id]
+	var sudah = klien.get("drag_stack_sudah", {})
+	if typeof(sudah) != TYPE_DICTIONARY:
+		sudah = {}
+	var peta: Dictionary = sudah
+	if bool(peta.get(kunci, false)):
+		return false
+	peta[kunci] = true
+	klien["drag_stack_sudah"] = peta
+	_klien[id] = klien
+	return true
+
+## Benar bila permintaan drag stack ini ialah drag seterusnya (bukan drag
+## pertama). Permintaan 1-keping (double-tap) tidak pernah diabaikan had.
+func _abaikan_berat_drag(id: int, data: Dictionary, jumlah: int, kunci: String) -> bool:
+	if not _klien.has(id):
+		return false
+	var drag: bool = bool(data.get("drag", jumlah != 1))
+	if not drag:
+		return false
+	return not _drag_stack_pertama_kali(id, kunci)
+
 func _hantar(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return

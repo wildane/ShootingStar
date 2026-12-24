@@ -317,11 +317,146 @@ func _uji_sp() -> void:
 		"SP Storage: Space Suit belum dipakai -> Use jadi Equip dan aktif")
 	storage.butang_use.pressed.emit()
 	await get_tree().process_frame
-	_semak(EquipSuitRef.suit_aktif(pemain) and _qty_inv("item_0037") == 1,
-		"SP Storage: tekan Equip memakai suit; item kekal dalam inventori")
+	_semak(EquipSuitRef.suit_aktif(pemain) and _qty_inv("item_0037") == 0,
+		"SP Storage: tekan Equip memakai suit; unit equipped keluar dari inventori")
 	EquipSuitRef.set_aktif(pemain, false)
 	storage.queue_free()
 	await get_tree().process_frame
+
+func _uji_updown_slot_dilindungi_sp() -> void:
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		pemain = CharacterBody2D.new()
+		pemain.name = "PemainUjiLindung"
+		pemain.add_to_group("Player")
+		pemain.set_meta("local", true)
+		add_child(pemain)
+	if pemain.get_node_or_null("StatusPemain") == null:
+		var status = STATUS_SCRIPT.new()
+		status.name = "StatusPemain"
+		pemain.add_child(status)
+		status.set_process(false)
+	_set_inv([])
+	await get_tree().process_frame
+
+	var alat := {"id": "item_0004", "nama": "Rock Anomaly", "ikon": null,
+		"ikon_path": "", "scene_path": "", "kuantiti": 1}
+	var senjata := {"id": "drone_ringan", "nama": "Light Drone", "ikon": null,
+		"ikon_path": "", "scene_path": "", "kuantiti": 1}
+	var silica := {"id": "item_0003", "nama": "Raw Silica", "ikon": null,
+		"ikon_path": "", "scene_path": "", "kuantiti": 1}
+	# Pilihan Tool / Weapon disimpan pada pemain dan kekal antara paparan.
+	_set_inv([alat.duplicate(true), senjata.duplicate(true)])
+	var tw = SHIP_PANEL.new()
+	add_child(tw)
+	tw.sediakan(null, "pemain_tools_weapon")
+	await get_tree().process_frame
+	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0004", "nama": "Rock Anomaly"})
+	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "drone_ringan", "nama": "Light Drone"})
+	await get_tree().process_frame
+	tw.queue_free()
+	await get_tree().process_frame
+	var tw2 = SHIP_PANEL.new()
+	add_child(tw2)
+	tw2.sediakan(null, "pemain_tools_weapon")
+	await get_tree().process_frame
+	_semak(str(tw2.call("id_slot_tool_weapon", "tool")) == "item_0004"
+			and str(tw2.call("id_slot_tool_weapon", "weapon")) == "drone_ringan",
+		"SP Tools/Weapon: pilihan tool/weapon kekal selepas panel dibuka semula")
+	tw2.queue_free()
+	await get_tree().process_frame
+
+	pemain.set_meta(EquipSuitRef.META_AKTIF, true)
+	pemain.set_meta(EquipAuroraRef.META_SLOT, {"head": "item_0039", "backpack": "item_0042"})
+	pemain.set_meta(EquipAuroraRef.META_MASK, 2 | 16)
+	var isi_penuh: Array = [STEEL.duplicate(true), silica.duplicate(true),
+		EquipSuitRef.data_suit(), EquipAuroraRef.data_item("head"),
+		EquipAuroraRef.data_item("backpack"), alat.duplicate(true), senjata.duplicate(true)]
+
+	# Ship Up/Down: skip Equipment + Tool/Weapon, item lain berpindah.
+	_set_inv(isi_penuh)
+	var kapal := KapalPalsu.new()
+	add_child(kapal)
+	kapal.simpanan = _typed([])
+	var ship = SHIP_PANEL.new()
+	add_child(ship)
+	ship.sediakan(kapal, "kapal")
+	await get_tree().process_frame
+	ship.call("_naik_semua")
+	await get_tree().process_frame
+	_semak(_jumlah(kapal.simpanan, "item_0009") == 2
+			and _jumlah(kapal.simpanan, "item_0003") == 1
+			and _jumlah(kapal.simpanan, "item_0037") == 0
+			and _jumlah(kapal.simpanan, "item_0039") == 0
+			and _jumlah(kapal.simpanan, "item_0042") == 0
+			and _jumlah(kapal.simpanan, "item_0004") == 0
+			and _jumlah(kapal.simpanan, "drone_ringan") == 0
+			and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1
+			and _qty_inv("item_0042") == 1 and _qty_inv("item_0004") == 1
+			and _qty_inv("drone_ringan") == 1,
+		"SP Ship: Up skip Equipment + Tool/Weapon; Steel/Silica berpindah")
+	kapal.simpanan = _typed([STEEL.duplicate(true), EquipSuitRef.data_suit(),
+		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack"),
+		alat.duplicate(true), senjata.duplicate(true)])
+	_set_inv([])
+	ship.call("_turun_semua")
+	await get_tree().process_frame
+	_semak(_jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 2
+			and _qty_inv("item_0037") == 0 and _qty_inv("item_0039") == 0
+			and _qty_inv("item_0042") == 0 and _qty_inv("item_0004") == 0
+			and _qty_inv("drone_ringan") == 0
+			and _jumlah(kapal.simpanan, "item_0037") == 1
+			and _jumlah(kapal.simpanan, "item_0039") == 1
+			and _jumlah(kapal.simpanan, "item_0042") == 1
+			and _jumlah(kapal.simpanan, "item_0004") == 1
+			and _jumlah(kapal.simpanan, "drone_ringan") == 1,
+		"SP Ship: Down skip Equipment + Tool/Weapon; Steel berpindah ke Player")
+	ship.queue_free()
+	kapal.queue_free()
+	await get_tree().process_frame
+
+	# Storage Up/Down: skip Equipment + Tool/Weapon, item lain berpindah.
+	var storage = STORAGE_SCENE.instantiate()
+	add_child(storage)
+	await get_tree().process_frame
+	_set_inv(isi_penuh)
+	storage.set("simpanan", _typed([]))
+	storage.call("_kemas_kini_senarai")
+	storage.call("_naik_semua")
+	await get_tree().process_frame
+	_semak(_jumlah(storage.get("simpanan"), "item_0009") == 2
+			and _jumlah(storage.get("simpanan"), "item_0003") == 1
+			and _jumlah(storage.get("simpanan"), "item_0037") == 0
+			and _jumlah(storage.get("simpanan"), "item_0039") == 0
+			and _jumlah(storage.get("simpanan"), "item_0042") == 0
+			and _jumlah(storage.get("simpanan"), "item_0004") == 0
+			and _jumlah(storage.get("simpanan"), "drone_ringan") == 0
+			and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1
+			and _qty_inv("item_0042") == 1 and _qty_inv("item_0004") == 1
+			and _qty_inv("drone_ringan") == 1,
+		"SP Storage: Up skip Equipment + Tool/Weapon; Steel/Silica berpindah")
+	storage.set("simpanan", _typed([STEEL.duplicate(true), EquipSuitRef.data_suit(),
+		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack"),
+		alat.duplicate(true), senjata.duplicate(true)]))
+	_set_inv([])
+	storage.call("_turun_semua")
+	await get_tree().process_frame
+	_semak(_jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 2
+			and _qty_inv("item_0037") == 0 and _qty_inv("item_0039") == 0
+			and _qty_inv("item_0042") == 0 and _qty_inv("item_0004") == 0
+			and _qty_inv("drone_ringan") == 0
+			and _jumlah(storage.get("simpanan"), "item_0037") == 1
+			and _jumlah(storage.get("simpanan"), "item_0039") == 1
+			and _jumlah(storage.get("simpanan"), "item_0042") == 1
+			and _jumlah(storage.get("simpanan"), "item_0004") == 1
+			and _jumlah(storage.get("simpanan"), "drone_ringan") == 1,
+		"SP Storage: Down skip Equipment + Tool/Weapon; Steel berpindah ke Player")
+	storage.queue_free()
+	await get_tree().process_frame
+	pemain.remove_meta(EquipSuitRef.META_AKTIF)
+	pemain.remove_meta(EquipAuroraRef.META_SLOT)
+	pemain.remove_meta(EquipAuroraRef.META_MASK)
+	pemain.remove_meta(SHIP_PANEL.META_TOOL_WEAPON)
 
 func _pemain_tempatan() -> Node2D:
 	for p in get_tree().get_nodes_in_group("Player"):
@@ -468,6 +603,7 @@ func _jalan() -> void:
 			NetworkManager.init_received.disconnect(_on_init)
 	else:
 		await _uji_sp()
+		await _uji_updown_slot_dilindungi_sp()
 	await get_tree().process_frame
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)

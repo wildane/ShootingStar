@@ -88,10 +88,13 @@ const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 const MOD_PEMAIN: String = "pemain"
 const MOD_EQUIPMENT: String = "pemain_equipment"
 const MOD_TOOLS_WEAPON: String = "pemain_tools_weapon"
+## Meta pemain: pilihan slot Tool / Weapon ({"tool": id, "weapon": id}).
+const META_TOOL_WEAPON: String = "pilihan_tool_weapon"
 const SLOT_EQUIPMENT: Array = [["body", "Body"], ["head", "Head"], ["leg", "Leg"], ["hand", "Hand"], ["backpack", "Backpack"]]
 const SLOT_TOOLS_WEAPON: Array = [["tool", "Tool"], ["weapon", "Weapon"]]
-## Data yang tidak disimpan dalam fail: pilihan slot Tool/Weapon hanya untuk
-## sesi semasa. Slot Equipment ikut nilai suit yang dipasang (EquipSuit).
+## Pilihan slot Tool/Weapon disimpan pada meta pemain supaya kekal antara
+## paparan dan Up/Down boleh melindungi item tersebut. Slot Equipment ikut
+## nilai suit/Aurora yang dipasang.
 ## Label berat diletak di kanan baris pertama grid. Saiz fon mengecil ikut
 ## lebar ruang yang ada; teks Overweight! guna saiz tetap.
 const SAIZ_FON_BERAT: int = 7
@@ -197,6 +200,9 @@ var _seret_aktif:
 var _slot_tap_terakhir = null
 var _masa_tap_terakhir: float = 0.0
 var _dalam_pindah: bool = false
+## Kunci stack (arah + sumber) yang sudah pernah di-drag: drag pertama ikut
+## had berat, drag seterusnya dibenarkan over limit.
+var _drag_stack_sudah: Dictionary = {}
 var label_berat_pemain: Label = null
 var label_berat_kapal: Label = null
 var label_overweight_pemain: Label = null
@@ -2131,7 +2137,7 @@ func _kuantiti_ikut_berat(jenis: String, id: String, diminta: int) -> int:
 			berat_k, StatusPemainRef.HAD_BERAT_KAPAL, id, diminta)
 	return diminta
 
-func _hantar_pindah_mp(id: String, jumlah: int, arah: String) -> void:
+func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false) -> void:
 	if id == "" or jumlah <= 0 or kapal == null or not is_instance_valid(kapal):
 		return
 	if mod_sumber == "beg":
@@ -2139,12 +2145,12 @@ func _hantar_pindah_mp(id: String, jumlah: int, arah: String) -> void:
 			return
 		NetworkManager.send({
 			"type": "beg_ambil", "beg": int(kapal.get_meta("id_server", 0)),
-			"id": id, "jumlah": jumlah,
+			"id": id, "jumlah": jumlah, "drag": drag,
 		})
 	else:
 		NetworkManager.send({
 			"type": "kapal_pindah", "kapal": int(kapal.get_meta("id_server", 0)),
-			"id": id, "jumlah": jumlah, "arah": arah,
+			"id": id, "jumlah": jumlah, "arah": arah, "drag": drag,
 		})
 	Sfx.mainkan("klik", -8.0)
 
@@ -2239,7 +2245,9 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	segarkan()
 
 ## Seret stack: masukkan SEMUA kepingan jenis ini dari beg ke kapal.
-func _simpan(data: Dictionary) -> void:
+## `sebagai_seret` = drag pemain (drag pertama ikut had berat, drag seterusnya
+## dibenarkan over limit). Butang Up guna false supaya had kekal dikenakan.
+func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 	# Part 14: beg belum menerima simpanan manual daripada pemain.
 	if mod_sumber == "beg":
 		return
@@ -2250,15 +2258,9 @@ func _simpan(data: Dictionary) -> void:
 	if _kapal_mp():
 		var ada_mp: int = int(inv.bilangan_item(id))
 		if ada_mp > 0:
-			_hantar_pindah_mp(id, ada_mp, "ke_kapal")
+			_hantar_pindah_mp(id, ada_mp, "ke_kapal", sebagai_seret)
 		return
 	if not bool(kapal.call("boleh_simpan", id)):
-		return
-	var ada: int = int(inv.bilangan_item(id))
-	if ada <= 0:
-		return
-	ada = _kuantiti_ikut_berat("kapal", id, ada)
-	if ada <= 0:
 		return
 
 	var sumber: Dictionary = {}
@@ -2268,6 +2270,22 @@ func _simpan(data: Dictionary) -> void:
 			break
 	if sumber.is_empty():
 		return
+	var jumlah_semasa: int = int(inv.bilangan_item(id))
+	if jumlah_semasa <= 0:
+		return
+	var ada: int = jumlah_semasa
+	var kunci_simpan: String = "ke_kapal:" + id
+	var abaikan_berat: bool = false
+	if sebagai_seret:
+		if _drag_stack_sudah.has(kunci_simpan) \
+				and int(_drag_stack_sudah.get(kunci_simpan, -1)) == jumlah_semasa:
+			abaikan_berat = true
+		else:
+			_drag_stack_sudah[kunci_simpan] = jumlah_semasa
+	if not abaikan_berat:
+		ada = _kuantiti_ikut_berat("kapal", id, ada)
+		if ada <= 0:
+			return
 
 	var masa_simpan: Array = inv.masa_tamat_untuk(id, ada) if inv.has_method("masa_tamat_untuk") else []
 	_dalam_pindah = true
@@ -2281,12 +2299,20 @@ func _simpan(data: Dictionary) -> void:
 		"scene_path": str(sumber.get("scene_path", "")),
 		"masa_tamat": masa_simpan,
 	}, ada)
+	if sebagai_seret:
+		var sisa_simpan: int = jumlah_semasa - ada
+		if sisa_simpan <= 0:
+			_drag_stack_sudah.erase(kunci_simpan)
+		else:
+			_drag_stack_sudah[kunci_simpan] = sisa_simpan
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
 ## Seret stack: ambil SEMUA kepingan jenis ini dari kapal ke beg.
-func _ambil(data: Dictionary) -> void:
+## `sebagai_seret` = drag pemain (drag pertama ikut had berat, drag seterusnya
+## dibenarkan over limit). Butang Down guna false supaya had kekal dikenakan.
+func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
@@ -2294,18 +2320,36 @@ func _ambil(data: Dictionary) -> void:
 	if _kapal_mp():
 		var banyak_mp: int = int(data.get("kuantiti", 0))
 		if banyak_mp > 0:
-			_hantar_pindah_mp(id, banyak_mp, "ke_beg")
+			_hantar_pindah_mp(id, banyak_mp, "ke_beg", sebagai_seret)
 		return
 	var diminta: int = int(data.get("kuantiti", 0))
 	if kapal.has_method("bilangan_simpanan"):
 		diminta = int(kapal.call("bilangan_simpanan", id))
-	var banyak: int = _kuantiti_ikut_berat("pemain", id, diminta)
-	if banyak <= 0:
+	if diminta <= 0:
 		return
+	var kunci_ambil: String = "ke_beg:" + id
+	var abaikan_berat: bool = false
+	if sebagai_seret:
+		if _drag_stack_sudah.has(kunci_ambil) \
+				and int(_drag_stack_sudah.get(kunci_ambil, -1)) == diminta:
+			abaikan_berat = true
+		else:
+			_drag_stack_sudah[kunci_ambil] = diminta
+	var banyak: int = diminta
+	if not abaikan_berat:
+		banyak = _kuantiti_ikut_berat("pemain", id, diminta)
+		if banyak <= 0:
+			return
 	var masa_ambil: Array = StatusPemainRef.salin_tamat(data, banyak)
 	var diambil: int = int(kapal.call("tolak_simpanan", id, banyak))
 	if diambil <= 0:
 		return
+	if sebagai_seret:
+		var sisa_ambil: int = diminta - diambil
+		if sisa_ambil <= 0:
+			_drag_stack_sudah.erase(kunci_ambil)
+		else:
+			_drag_stack_sudah[kunci_ambil] = sisa_ambil
 	_dalam_pindah = true
 	for i in diambil:
 		var satu_masa: Array = []
@@ -2333,21 +2377,25 @@ func _naik_semua() -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null or kapal == null or not is_instance_valid(kapal):
 		return
+	var pemain := _pemain_tempatan()
 	if _kapal_mp():
 		var senarai_mp: Array = []
 		for e in inv.senarai_barang:
 			if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
-				senarai_mp.append([str(e.get("id", "")), int(e.get("kuantiti", 0))])
+				var id_mp := str(e.get("id", ""))
+				if id_mp != "" and not id_dilindungi_pemain(pemain, id_mp):
+					senarai_mp.append([id_mp, int(e.get("kuantiti", 0))])
 		for pasangan in senarai_mp:
-			_hantar_pindah_mp(str(pasangan[0]), int(pasangan[1]), "ke_kapal")
+			_hantar_pindah_mp(str(pasangan[0]), int(pasangan[1]), "ke_kapal", false)
 		return
 	var id_senarai: Array = []
 	for e in inv.senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
-			id_senarai.append(str(e.get("id", "")))
+			var id_e := str(e.get("id", ""))
+			if id_e != "" and not id_senarai.has(id_e) and not id_dilindungi_pemain(pemain, id_e):
+				id_senarai.append(id_e)
 	for id in id_senarai:
-		if id != "":
-			_simpan({"id": id})
+		_simpan({"id": id}, false)
 	Sfx.mainkan("klik", -8.0)
 
 ## Down: pindah SEMUA item daripada inventori (kapal/storage) ke pemain.
@@ -2357,24 +2405,28 @@ func _turun_semua() -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null or kapal == null or not is_instance_valid(kapal):
 		return
+	var pemain := _pemain_tempatan()
 	if _kapal_mp():
 		var senarai_mp: Array = []
 		for e in _senarai_kapal():
 			if int(e.get("kuantiti", 0)) > 0:
-				senarai_mp.append([str(e.get("id", "")), int(e.get("kuantiti", 0))])
+				var id_mp2 := str(e.get("id", ""))
+				if id_mp2 != "" and not id_dilindungi_pemain(pemain, id_mp2):
+					senarai_mp.append([id_mp2, int(e.get("kuantiti", 0))])
 		for pasangan in senarai_mp:
-			_hantar_pindah_mp(str(pasangan[0]), int(pasangan[1]), "ke_beg")
+			_hantar_pindah_mp(str(pasangan[0]), int(pasangan[1]), "ke_beg", false)
 		return
 	var senarai: Array = []
 	for e in _senarai_kapal():
-		senarai.append({
-			"id": str(e.get("id", "")), "nama": str(e.get("nama", "Item")),
-			"ikon": e.get("ikon"), "scene_path": str(e.get("scene_path", "")),
-			"kuantiti": int(e.get("kuantiti", 0)),
-		})
+		var id_k := str(e.get("id", ""))
+		if id_k != "" and not id_dilindungi_pemain(pemain, id_k):
+			senarai.append({
+				"id": id_k, "nama": str(e.get("nama", "Item")),
+				"ikon": e.get("ikon"), "scene_path": str(e.get("scene_path", "")),
+				"kuantiti": int(e.get("kuantiti", 0)),
+			})
 	for e in senarai:
-		if str(e.get("id", "")) != "":
-			_ambil(e)
+		_ambil(e, false)
 	Sfx.mainkan("klik", -8.0)
 
 func _pemain_untuk_drop() -> Node2D:
@@ -2954,23 +3006,56 @@ func _pemain_tempatan() -> Node:
 		return null
 	return EquipSuitRef.cari_pemain_tempatan(get_tree())
 
-## Baca senjata pistol yang masih aktif pada pemain supaya slot Weapon kekal
-## menunjuk pistol selepas panel dibuka semula.
+## Benar bila item sedang dipakai dalam slot Equipment (Space Suit / Aurora)
+## atau dipilih dalam slot Tool / Weapon pemain. Up/Down tidak menyentuh item ini.
+static func id_dilindungi_pemain(pemain: Node, id_item: String) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or id_item.is_empty():
+		return false
+	if id_item == EquipSuitRef.ID_SUIT and EquipSuitRef.suit_aktif(pemain):
+		return true
+	var slot_items = EquipAuroraRef.slot_items(pemain)
+	if typeof(slot_items) == TYPE_DICTIONARY:
+		for nilai in (slot_items as Dictionary).values():
+			if str(nilai) == id_item:
+				return true
+	var pilihan = pemain.get_meta(META_TOOL_WEAPON, {})
+	if typeof(pilihan) == TYPE_DICTIONARY:
+		var pil: Dictionary = pilihan
+		if str(pil.get("tool", "")) == id_item or str(pil.get("weapon", "")) == id_item:
+			return true
+	if id_item == PistolVisualRef.ID_PISTOL and PistolVisualRef.senjata_aktif(pemain) == id_item:
+		return true
+	return false
+
+## Baca pilihan Tool / Weapon yang disimpan pada pemain supaya slot kekal
+## menunjuk item yang sama selepas panel dibuka semula (dan Up/Down boleh
+## melindungi item tersebut). Pistol aktif menjadi sandaran slot Weapon.
 func _muat_pilihan_weapon() -> void:
 	var pemain: Node = _pemain_tempatan()
-	var id: String = PistolVisualRef.senjata_aktif(pemain) if pemain != null else ""
-	_pilihan_tool_weapon["weapon"] = id if id == PistolVisualRef.ID_PISTOL else ""
+	var tool_id := ""
+	var weapon_id := ""
+	if pemain != null:
+		var pilihan = pemain.get_meta(META_TOOL_WEAPON, {})
+		if typeof(pilihan) == TYPE_DICTIONARY:
+			var pil: Dictionary = pilihan
+			tool_id = str(pil.get("tool", ""))
+			weapon_id = str(pil.get("weapon", ""))
+	if weapon_id == "" and pemain != null:
+		var id: String = PistolVisualRef.senjata_aktif(pemain)
+		if id == PistolVisualRef.ID_PISTOL:
+			weapon_id = id
+	_pilihan_tool_weapon = {"tool": tool_id, "weapon": weapon_id}
 
 ## Tetapkan pilihan satu slot Tool / Weapon dan kemas kini visual pistol pada
-## pemain. Logik weapon lain (dron) tidak diubah.
+## pemain. Pilihan disimpan pada meta pemain supaya kekal antara paparan.
 func _set_pilihan_tool_weapon(slot: String, id_item: String) -> void:
 	if not _pilihan_tool_weapon.has(slot):
 		return
 	_pilihan_tool_weapon[slot] = id_item
-	if slot != "weapon":
-		return
 	var pemain: Node = _pemain_tempatan()
-	if pemain == null:
+	if pemain != null:
+		pemain.set_meta(META_TOOL_WEAPON, _pilihan_tool_weapon.duplicate())
+	if slot != "weapon" or pemain == null:
 		return
 	if id_item == PistolVisualRef.ID_PISTOL:
 		PistolVisualRef.set_senjata(pemain, PistolVisualRef.ID_PISTOL)
