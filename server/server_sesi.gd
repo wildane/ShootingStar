@@ -125,6 +125,8 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"drone_cooldown": 0.0,
 		"dalam_kapal": false,
 		"suit": false,
+		"jantina": "lelaki",
+		"kepala": 0,
 		"aurora": 0,
 		"peralatan": {},
 		"mayat_id": 0,
@@ -665,6 +667,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_klien[id]["bergerak"] = bool(data.get("bergerak", false))
 				if data.has("suit"):
 					_klien[id]["suit"] = bool(data.get("suit", false))
+				if data.has("jantina"):
+					var jn: String = str(data.get("jantina", "lelaki")).to_lower()
+					_klien[id]["jantina"] = "perempuan" if jn == "perempuan" else "lelaki"
+				if data.has("kepala"):
+					var kp: int = int(data.get("kepala", 0))
+					_klien[id]["kepala"] = kp if kp >= 81 and kp <= 90 else 0
 				if data.has("aurora"):
 					_klien[id]["aurora"] = int(data.get("aurora", 0))
 				if data.has("peralatan") and typeof(data.get("peralatan")) == TYPE_DICTIONARY:

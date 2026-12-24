@@ -54,6 +54,7 @@ const META_MASK: String = "aurora_dipasang"
 const META_SLOT: String = "peralatan_slot"
 const META_CUTOUT: String = "gaya_cutout"
 const META_JANTINA: String = "jantina"
+const META_KEPALA: String = "kepala"
 const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const SKRIP_VISUAL: GDScript = preload("res://scene/astro/PengurusVisualPeralatan.gd")
 
@@ -236,3 +237,26 @@ static func jantina(pemain: Node) -> String:
 		return "lelaki"
 	var j: String = str(pemain.get_meta(META_JANTINA, "lelaki")).to_lower()
 	return j if j == "perempuan" else "lelaki"
+
+## Nombor kepala variasi yang sah (81..90). Nilai lain = 0 (kepala asas).
+static func kepala_sah(nilai) -> int:
+	var n: int = int(nilai)
+	return n if n >= 81 and n <= 90 else 0
+
+## Tetapkan pilihan kepala variasi untuk satu pemain (81..90).
+## 0 atau nilai tidak sah = kekalkan kepala asas ikut jantina.
+static func set_kepala(pemain: Node, nilai) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var n: int = kepala_sah(nilai)
+	if n == 0:
+		if pemain.has_meta(META_KEPALA):
+			pemain.remove_meta(META_KEPALA)
+		return
+	pemain.set_meta(META_KEPALA, n)
+
+## Pilihan kepala variasi pemain: 81..90, atau 0 untuk kepala asas.
+static func kepala(pemain: Node) -> int:
+	if pemain == null or not is_instance_valid(pemain):
+		return 0
+	return kepala_sah(pemain.get_meta(META_KEPALA, 0))

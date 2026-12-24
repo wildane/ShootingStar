@@ -124,6 +124,76 @@ func _jalan() -> void:
 		"K5: perempuan -> kepala perempuan")
 	await _set_jantina("lelaki")
 
+	# 2b) Kepala variasi 81..90: menggantikan kepala asas untuk kedua-dua
+	#     jantina, kekal beranimasi, dan kembali ke kepala asas bila 0.
+	var semua_var_ada := true
+	for n in range(81, 91):
+		var p_var := "res://assets/aurora/cutout/kepala_variasi/kepala_%d.png" % n
+		var t_var := load(p_var) as Texture2D
+		if t_var == null or t_var.get_width() <= 0 or t_var.get_height() <= 0 \
+				or t_var.get_image().get_pixel(0, 0).a > 0.05:
+			semua_var_ada = false
+			print("  kepala variasi salah: ", p_var)
+	_semak(semua_var_ada and EquipAuroraRef.kepala(_player) == 0
+		and EquipAuroraRef.kepala_sah(81) == 81 and EquipAuroraRef.kepala_sah(90) == 90
+		and EquipAuroraRef.kepala_sah(80) == 0 and EquipAuroraRef.kepala_sah(91) == 0,
+		"K5b: 10 kepala variasi 81..90 wujud, lutsinar, lalai 0")
+	var var_ok := true
+	for n in range(81, 91):
+		EquipAuroraRef.set_kepala(_player, n)
+		await _tunggu(40)
+		var kp_var := _cut_spr("CutKepala")
+		if EquipAuroraRef.kepala(_player) != n or kp_var == null or not kp_var.visible \
+				or _nama_tex(kp_var) != "kepala_%d.png" % n:
+			var_ok = false
+			print("  kepala gagal: ", n, " -> ", _nama_tex(kp_var))
+		else:
+			var lebar_px: float = kp_var.scale.x * float(kp_var.texture.get_width())
+			var tinggi_px: float = kp_var.scale.y * float(kp_var.texture.get_height())
+			var muat: bool = lebar_px <= 963.0 * 0.2510431154381085 + 1.0 \
+				and tinggi_px <= 989.0 * 0.2523219814241486 + 1.0 \
+				and (absf(lebar_px - 963.0 * 0.2510431154381085) <= 1.0
+					or absf(tinggi_px - 989.0 * 0.2523219814241486) <= 1.0)
+			if absf(kp_var.scale.x - kp_var.scale.y) > 0.0001 or not muat:
+				var_ok = false
+				print("  skala kepala salah: ", n, " -> ", kp_var.scale)
+	_semak(var_ok, "K5c: setiap kepala variasi menggantikan CutKepala dengan nisbah aspek betul")
+	await _set_jantina("perempuan")
+	EquipAuroraRef.set_kepala(_player, 87)
+	await _tunggu(50)
+	_semak(_nama_tex(_cut_spr("CutKepala")) == "kepala_87.png",
+		"K5d: kepala variasi 87 untuk perempuan")
+	EquipAuroraRef.set_kepala(_player, 0)
+	await _tunggu(50)
+	_semak(EquipAuroraRef.kepala(_player) == 0
+		and _nama_tex(_cut_spr("CutKepala")) == "kepala_perempuan.png",
+		"K5e: kepala 0 pulihkan kepala perempuan asas")
+	await _set_jantina("lelaki")
+	EquipAuroraRef.set_kepala(_player, 99)
+	await _tunggu(40)
+	_semak(EquipAuroraRef.kepala(_player) == 0
+		and _nama_tex(_cut_spr("CutKepala")) == "kepala_lelaki.png",
+		"K5f: nilai kepala tidak sah kekal kepala asas")
+	EquipAuroraRef.set_kepala(_player, 85)
+	EquipAuroraRef.set_item(_player, "head", "item_0039")
+	await _tunggu(60)
+	_semak(_nama_tex(_cut_spr("CutKepala")) == "helmet.png",
+		"K5g: Aurora Helmet mengatasi kepala variasi")
+	EquipAuroraRef.set_slot_items(_player, {})
+	EquipAuroraRef.set_kepala(_player, 85)
+	await _tunggu(60)
+	var sudut_var := {}
+	var akhir_kv := Time.get_ticks_msec() + 1000
+	while Time.get_ticks_msec() < akhir_kv:
+		await get_tree().process_frame
+		var kpv := _cut_spr("CutKepala")
+		if kpv != null and kpv.visible:
+			sudut_var[snappedf(rad_to_deg(kpv.rotation - PI), 0.05)] = true
+	_semak(sudut_var.size() >= 2,
+		"K5h: kepala variasi beranimasi ikut frame asal (%s)" % str(sudut_var.keys()))
+	EquipAuroraRef.set_kepala(_player, 0)
+	await _tunggu(60)
+
 	# 3) Satu item, campuran dan set penuh.
 	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
 	await _tunggu(80)
@@ -367,6 +437,21 @@ func _jalan() -> void:
 	_semak(jauh != null and EquipAuroraRef.jantina(jauh) == "perempuan"
 		and kep_j != null and _nama_tex(kep_j) == "kepala_perempuan.png",
 		"K26b: pemain jauh MP ikut jantina snapshot (perempuan)")
+	var data_jauh3 := data_jauh.duplicate(true)
+	data_jauh3["7"]["kepala"] = 87
+	mw.call("_on_world_update", data_jauh3)
+	await _tunggu(100)
+	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 87
+		and kep_j != null and _nama_tex(kep_j) == "kepala_87.png",
+		"K26c: pemain jauh MP ikut kepala snapshot (87)")
+	var data_jauh4 := data_jauh.duplicate(true)
+	data_jauh4["7"]["jantina"] = "perempuan"
+	data_jauh4["7"]["kepala"] = 999
+	mw.call("_on_world_update", data_jauh4)
+	await _tunggu(100)
+	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 0
+		and kep_j != null and _nama_tex(kep_j) == "kepala_perempuan.png",
+		"K26d: kepala tidak sah jatuh balik ke kepala asas ikut jantina")
 	ibu_jauh.queue_free()
 	await _tunggu(60)
 	NetworkManager.aktif = se_aktif_asal

@@ -22,6 +22,19 @@ const T_KASUT_KANAN: Texture2D = preload("res://assets/aurora/cutout/kasut_kanan
 const T_BACKPACK: Texture2D = preload("res://assets/aurora/cutout/backpack.png")
 const T_API_KECIL: Texture2D = preload("res://assets/aurora/cutout/api_kecil.png")
 const T_API_BESAR: Texture2D = preload("res://assets/aurora/cutout/api_besar.png")
+## Sepuluh kepala variasi (rambut + muka sekali, PNG lutsinar).
+const KEPALA_VARIASI: Dictionary = {
+	81: preload("res://assets/aurora/cutout/kepala_variasi/kepala_81.png"),
+	82: preload("res://assets/aurora/cutout/kepala_variasi/kepala_82.png"),
+	83: preload("res://assets/aurora/cutout/kepala_variasi/kepala_83.png"),
+	84: preload("res://assets/aurora/cutout/kepala_variasi/kepala_84.png"),
+	85: preload("res://assets/aurora/cutout/kepala_variasi/kepala_85.png"),
+	86: preload("res://assets/aurora/cutout/kepala_variasi/kepala_86.png"),
+	87: preload("res://assets/aurora/cutout/kepala_variasi/kepala_87.png"),
+	88: preload("res://assets/aurora/cutout/kepala_variasi/kepala_88.png"),
+	89: preload("res://assets/aurora/cutout/kepala_variasi/kepala_89.png"),
+	90: preload("res://assets/aurora/cutout/kepala_variasi/kepala_90.png"),
+}
 
 ## Pemetaan kanvas Aurora 1616x1584 ke bingkai sprite asal (sama seperti
 ## PengurusVisualPeralatan).
@@ -39,6 +52,9 @@ const BASE_ANJAK: float = 120.5
 const R_KEPALA_LELAKI := Rect2(316, 442, 963, 989)
 const R_KEPALA_PEREMPUAN := Rect2(316, 442, 963, 993)
 const R_HELMET := Rect2(316, 442, 963, 989)
+## Kawasan kepala asas dalam kanvas 1616x1584; kepala variasi dimuatkan ke
+## kawasan yang sama (niskala ikut saiz gambar, kekal nisbah aspek).
+const R_KEPALA_VARIASI := Rect2(316, 442, 963, 989)
 const R_BADAN := Rect2(270, 820, 1060, 680)
 const R_BAHU_KIRI := Rect2(90, 736, 259, 391)
 const R_BAHU_KANAN := Rect2(1255, 734, 273, 385)
@@ -144,9 +160,15 @@ func kemas_kini() -> void:
 	_pasang("CutBadan", T_BADAN, R_BADAN, spr_sumber, angkasa, keluarga, "badan", bingkai, true)
 	var tex_kepala: Texture2D = T_KEPALA_PEREMPUAN if jantina == "perempuan" else T_KEPALA_LELAKI
 	var rect_kepala: Rect2 = R_KEPALA_PEREMPUAN if jantina == "perempuan" else R_KEPALA_LELAKI
+	var kepala_var: int = int(pemain.get_meta("kepala", 0))
+	if not KEPALA_VARIASI.has(kepala_var):
+		kepala_var = 0
 	if ada_head:
 		tex_kepala = T_HELMET
 		rect_kepala = R_HELMET
+	elif kepala_var != 0:
+		tex_kepala = KEPALA_VARIASI[kepala_var] as Texture2D
+		rect_kepala = R_KEPALA_VARIASI
 	_pasang("CutKepala", tex_kepala, rect_kepala, spr_sumber, angkasa, keluarga, "kepala", bingkai, true)
 
 	# Bahu kiri/kanan: item Aurora Body.
@@ -226,7 +248,14 @@ func _pasang(nama: String, tex: Texture2D, rect: Rect2, sumber: Sprite2D,
 	sp.offset = Vector2.ZERO
 	sp.flip_h = false
 	sp.flip_v = false
-	sp.scale = Vector2(SX, SY)
+	# Saiz penuh kanvas (rect = saiz tekstur) guna SX/SY tepat; tekstur lain
+	# (kepala variasi) dinaikkan ikut nisbah aspek supaya muat dalam rect.
+	var skala: Vector2 = Vector2(SX, SY)
+	if tex != null and tex.get_size() != rect.size:
+		var f: float = minf(SX * rect.size.x / maxf(tex.get_width(), 1.0),
+			SY * rect.size.y / maxf(tex.get_height(), 1.0))
+		skala = Vector2(f, f)
+	sp.scale = skala
 	var asas_rot: float = 0.0 if angkasa else PI
 	sp.rotation = asas_rot + deg_to_rad(float(anim.get("sudut", 0.0)) + tambah_sudut)
 	sp.position = _pusat_kanvas(rect, sumber, angkasa) + (anim.get("offset", Vector2.ZERO) as Vector2)

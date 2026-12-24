@@ -299,6 +299,7 @@ func _kumpul_data_state() -> Dictionary:
 			data_pemain["thirsty"] = float(status_pemain.get("thirsty"))
 		data_pemain["suit_dipasang"] = EquipSuitRef.suit_aktif(pemain)
 		data_pemain["aurora_dipasang"] = EquipAuroraRef.mask_aktif(pemain)
+		data_pemain["kepala"] = EquipAuroraRef.kepala(pemain)
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
 		# sama seperti sebelum keluar.
 		var state_machine = pemain.get_node_or_null("StateMachine")
@@ -652,6 +653,7 @@ func pakai_data_player(pemain: Node2D) -> void:
 					sm.call("tukar_state", state_baru)
 	EquipSuitRef.set_aktif(pemain, bool(data_player.get("suit_dipasang", false)))
 	EquipAuroraRef.set_mask(pemain, int(data_player.get("aurora_dipasang", 0)))
+	EquipAuroraRef.set_kepala(pemain, int(data_player.get("kepala", 0)))
 
 
 # Nama state pemain yang disimpan ("" kalau tiada).
