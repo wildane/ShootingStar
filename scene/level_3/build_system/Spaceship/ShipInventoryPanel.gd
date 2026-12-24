@@ -2571,30 +2571,17 @@ func _on_butang_kapal_pemain_pressed() -> void:
 func _slot_ganti_aktif() -> bool:
 	return mod_sumber == MOD_EQUIPMENT or mod_sumber == MOD_TOOLS_WEAPON
 
-## Tile butang ikon bersegi ikut mockup: ikon PNG (btn_equipment.png /
-## btn_tools_weapon.png) mengisi kotak bersegi dengan bingkai cyan, label kecil
-## di bawah tile. Saiz dalam panel 264 x 472: 30 px pada mod Inventory (stat)
-## dan 26 px pada mod Equipment / Tools & Weapon, supaya panel kekal 264 x 472
-## dan avatar tidak dikecilkan.
+## Tile butang ikon (Stat, Equipment, Tools / Weapon): saiz tetap 30 px,
+## ikon 22 px, tiada label. Gaya sama seperti tab inventory kapal: tile rounded
+## navy gelap, border cyan, border kuning untuk paparan aktif.
 const SAIZ_TILE_BUTANG: float = 30.0
-const SAIZ_TILE_BUTANG_SLOT: float = 26.0
-const TINGGI_LABEL_TILE: float = 5.0
-const JARAK_TILE_LABEL: float = 1.0
+const SAIZ_IKON_TILE_BUTANG: float = 22.0
+const JARAK_BUTANG_PEMAIN: int = 4
 
-func _saiz_tile_butang() -> float:
-	if _slot_ganti_aktif():
-		return SAIZ_TILE_BUTANG_SLOT
-	return SAIZ_TILE_BUTANG
-
-## Bina kolum tile ikon + label bawah untuk buka paparan Stat, Equipment
-## atau Tools / Weapon. Kembalikan VBox (butang sebenar dicari ikut nama).
-func _cipta_butang_pemain(nama: String, fail_ikon: String, label: String) -> VBoxContainer:
-	var kolum := VBoxContainer.new()
-	kolum.name = nama + "Kolum"
-	kolum.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	kolum.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	kolum.add_theme_constant_override("separation", int(JARAK_TILE_LABEL))
-	kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
+## Bina tile butang ikon untuk buka paparan Stat, Equipment atau Tools / Weapon.
+## Border kuning ditetapkan ikut mod_sumber semasa; panel dibina semula bila
+## tukar paparan, jadi border sentiasa ikut paparan yang sedang dibuka.
+func _cipta_butang_pemain(nama: String, fail_ikon: String, label: String, mod_tile: String) -> Button:
 	var butang := Button.new()
 	butang.name = nama
 	butang.text = ""
@@ -2605,47 +2592,31 @@ func _cipta_butang_pemain(nama: String, fail_ikon: String, label: String) -> VBo
 	butang.focus_mode = Control.FOCUS_NONE
 	butang.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	butang.tooltip_text = label
-	var saiz: float = _saiz_tile_butang()
-	butang.custom_minimum_size = Vector2(saiz, saiz)
-	butang.size = Vector2(saiz, saiz)
+	butang.custom_minimum_size = Vector2(SAIZ_TILE_BUTANG, SAIZ_TILE_BUTANG)
+	butang.size = Vector2(SAIZ_TILE_BUTANG, SAIZ_TILE_BUTANG)
 	butang.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	butang.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	butang.add_theme_constant_override("icon_max_width", int(saiz) - 18)
-	# Kotak bersegi: latar navy gelap + bingkai cyan tebal, ikut mockup.
+	butang.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	butang.add_theme_constant_override("icon_max_width", int(SAIZ_IKON_TILE_BUTANG))
+	var aktif: bool = mod_sumber == mod_tile
 	for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var kotak := _gaya_tile_butang(keadaan)
-		if kotak != null:
-			butang.add_theme_stylebox_override(keadaan, kotak)
-	kolum.add_child(butang)
-	var lbl := Label.new()
-	lbl.name = nama + "Label"
-	lbl.text = label
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.custom_minimum_size = Vector2(0.0, TINGGI_LABEL_TILE)
-	lbl.add_theme_font_size_override("font_size", 6)
-	lbl.add_theme_color_override("font_color", Color(0.85, 0.97, 1.0, 1.0))
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	kolum.add_child(lbl)
-	return kolum
+		butang.add_theme_stylebox_override(keadaan, _gaya_tile_butang(aktif, keadaan))
+	return butang
 
-func _gaya_tile_butang(keadaan: String) -> StyleBoxFlat:
+func _gaya_tile_butang(aktif: bool, keadaan: String = "normal") -> StyleBoxFlat:
 	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.054, 0.145, 0.211, 0.92)
-	gaya.border_color = Color(0.36, 0.9, 1.0, 0.75)
+	gaya.bg_color = WARNA_SLOT
+	gaya.border_color = WARNA_BINGKAI_TERPILIH if aktif else Color(0.36, 0.9, 1.0, 0.9)
 	gaya.set_border_width_all(2)
-	gaya.set_corner_radius_all(7)
-	gaya.set_content_margin_all(6.0)
+	gaya.set_corner_radius_all(6)
+	gaya.set_content_margin_all(4.0)
 	match keadaan:
 		"hover":
 			gaya.bg_color = Color(0.098, 0.278, 0.38, 0.96)
-			gaya.border_color = Color(0.5, 0.97, 1.0, 1.0)
 		"pressed":
-			gaya.bg_color = Color(0.2, 0.55, 0.68, 1.0)
-			gaya.border_color = Color(0.75, 1.0, 1.0, 1.0)
+			gaya.bg_color = Color(0.16, 0.34, 0.44, 0.96)
+		"disabled":
+			gaya.bg_color = Color(0.054, 0.145, 0.211, 0.55)
 		"focus":
-			gaya.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 			gaya.draw_center = false
 			gaya.border_color = Color(0.5, 0.97, 1.0, 1.0)
 	return gaya
@@ -2981,31 +2952,28 @@ func _bina_ui_pemain() -> void:
 	var jarak_header := Control.new()
 	jarak_header.name = "JarakHeaderGrid"
 	jarak_header.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	jarak_header.custom_minimum_size = Vector2(0.0, _saiz_tile_butang() + JARAK_TILE_LABEL + TINGGI_LABEL_TILE)
+	jarak_header.custom_minimum_size = Vector2(0.0, SAIZ_TILE_BUTANG)
 	jarak_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	susun.add_child(jarak_header)
 	var baris_butang_pemain := HBoxContainer.new()
 	baris_butang_pemain.name = "BarisButangPemain"
 	baris_butang_pemain.alignment = BoxContainer.ALIGNMENT_BEGIN
-	baris_butang_pemain.add_theme_constant_override("separation", 14)
+	baris_butang_pemain.add_theme_constant_override("separation", JARAK_BUTANG_PEMAIN)
 	baris_butang_pemain.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	jarak_header.add_child(baris_butang_pemain)
 	baris_butang_pemain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var kolum_stat := _cipta_butang_pemain("ButangStat", "btn_stat.png", "Stat")
-	butang_stat = kolum_stat.find_child("ButangStat", true, false) as Button
+	butang_stat = _cipta_butang_pemain("ButangStat", "btn_stat.png", "Stat", MOD_PEMAIN)
 	butang_stat.pressed.connect(_on_butang_stat_pressed)
 	butang_stat.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_PEMAIN))
-	baris_butang_pemain.add_child(kolum_stat)
-	var kolum_eq := _cipta_butang_pemain("ButangEquipment", "btn_equipment.png", "Equipment")
-	butang_equipment = kolum_eq.find_child("ButangEquipment", true, false) as Button
+	baris_butang_pemain.add_child(butang_stat)
+	butang_equipment = _cipta_butang_pemain("ButangEquipment", "btn_equipment.png", "Equipment", MOD_EQUIPMENT)
 	butang_equipment.pressed.connect(_on_butang_equipment_pressed)
 	butang_equipment.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_EQUIPMENT))
-	baris_butang_pemain.add_child(kolum_eq)
-	var kolum_tw := _cipta_butang_pemain("ButangToolsWeapon", "btn_tools_weapon.png", "Tools / Weapon")
-	butang_tools_weapon = kolum_tw.find_child("ButangToolsWeapon", true, false) as Button
+	baris_butang_pemain.add_child(butang_equipment)
+	butang_tools_weapon = _cipta_butang_pemain("ButangToolsWeapon", "btn_tools_weapon.png", "Tools / Weapon", MOD_TOOLS_WEAPON)
 	butang_tools_weapon.pressed.connect(_on_butang_tools_weapon_pressed)
 	butang_tools_weapon.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_TOOLS_WEAPON))
-	baris_butang_pemain.add_child(kolum_tw)
+	baris_butang_pemain.add_child(butang_tools_weapon)
 
 	var tajuk := Label.new()
 	tajuk.name = "TajukInventory"

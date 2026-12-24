@@ -59,6 +59,21 @@ func _set_inv(senarai: Array) -> void:
 func _panel() -> Control:
 	return _ui.get("_panel") as Control
 
+func _border(btn: Button) -> Color:
+	var gaya = btn.get_theme_stylebox("normal")
+	return (gaya as StyleBoxFlat).border_color if gaya is StyleBoxFlat else Color.TRANSPARENT
+
+func _kuning(btn: Button) -> bool:
+	var c := _border(btn)
+	return c.r > 0.9 and c.g > 0.7 and c.b < 0.4
+
+func _geometri(panel: Control) -> Array:
+	var hasil: Array = []
+	for nama in ["butang_stat", "butang_equipment", "butang_tools_weapon"]:
+		var b := panel.get(nama) as Button
+		hasil.append(b.get_global_rect() if b != null else Rect2())
+	return hasil
+
 func _slot_ganti(panel: Control, id: String) -> Control:
 	var d: Dictionary = panel.get("_slot_ganti")
 	if not d.has(id):
@@ -85,44 +100,53 @@ func _jalan() -> void:
 		get_tree().quit(1)
 		return
 
-	# --- Butang ikon Equipment dan Tools / Weapon ---
+	# --- Butang tile Stat, Equipment dan Tools / Weapon ---
+	var btn_stat := panel.get("butang_stat") as Button
 	var btn_eq := panel.get("butang_equipment") as Button
 	var btn_tw := panel.get("butang_tools_weapon") as Button
-	_semak(btn_eq != null and btn_tw != null, "T2: butang Equipment dan Tools / Weapon wujud")
-	if btn_eq == null or btn_tw == null:
+	_semak(btn_stat != null and btn_eq != null and btn_tw != null,
+		"T2: tiga butang Stat, Equipment dan Tools / Weapon wujud")
+	if btn_stat == null or btn_eq == null or btn_tw == null:
 		print("LULUS=false")
 		get_tree().quit(1)
 		return
-	# Mockup: ikon PNG sebagai tile bersegi ~76 px, label di bawah butang.
-	var kolum_eq := btn_eq.get_parent() as Control
-	var kolum_tw := btn_tw.get_parent() as Control
-	var label_eq := kolum_eq.find_child("ButangEquipmentLabel", true, false) as Label if kolum_eq != null else null
-	var label_tw := kolum_tw.find_child("ButangToolsWeaponLabel", true, false) as Label if kolum_tw != null else null
-	_semak(label_eq != null and label_tw != null
-		and label_eq.text == "Equipment" and label_tw.text == "Tools / Weapon"
-		and btn_eq.text == "" and btn_tw.text == "",
-		"T3: label Equipment dan Tools / Weapon di bawah butang ikon")
+	_semak(panel.find_child("ButangStatLabel", true, false) == null
+		and panel.find_child("ButangEquipmentLabel", true, false) == null
+		and panel.find_child("ButangToolsWeaponLabel", true, false) == null
+		and btn_stat.text == "" and btn_eq.text == "" and btn_tw.text == ""
+		and btn_stat.tooltip_text == "Stat" and btn_eq.tooltip_text == "Equipment"
+		and btn_tw.tooltip_text == "Tools / Weapon",
+		"T3: tiada label bawah tile; nama kekal sebagai tooltip sahaja")
+	var r_stat0: Rect2 = btn_stat.get_global_rect()
 	var r_eq0: Rect2 = btn_eq.get_global_rect()
 	var r_tw0: Rect2 = btn_tw.get_global_rect()
-	_semak(absf(r_eq0.size.x - r_eq0.size.y) <= 0.5
-		and absf(r_tw0.size.x - r_tw0.size.y) <= 0.5
-		and r_eq0.size.x >= 28.0 and r_eq0.size.x <= 80.0,
-		"T3b: tile butang bersegi ikut skala mockup (%s, %s)" % [str(r_eq0.size), str(r_tw0.size)])
+	_semak(r_stat0.size.is_equal_approx(Vector2(30.0, 30.0))
+		and r_eq0.size.is_equal_approx(Vector2(30.0, 30.0))
+		and r_tw0.size.is_equal_approx(Vector2(30.0, 30.0)),
+		"T3b: tiga tile saiz tetap sama 30x30 (%s, %s, %s)" % [
+			str(r_stat0.size), str(r_eq0.size), str(r_tw0.size)])
 	var pr_panel0: Rect2 = panel.get_global_rect()
 	_semak(pr_panel0.size.is_equal_approx(Vector2(264.0, 472.0)),
 		"T3d: panel kekal 264x472 (%s)" % str(pr_panel0.size))
-	if label_eq != null and label_tw != null:
-		_semak(label_eq.get_global_rect().position.y >= r_eq0.end.y - 0.5
-			and label_tw.get_global_rect().position.y >= r_tw0.end.y - 0.5,
-			"T3c: label berada di bawah tile butang")
+	var jarak1: float = r_eq0.position.x - r_stat0.end.x
+	var jarak2: float = r_tw0.position.x - r_eq0.end.x
+	_semak(absf(jarak1 - 4.0) <= 0.5 and absf(jarak2 - 4.0) <= 0.5
+		and jarak1 > 0.0 and jarak2 > 0.0,
+		"T3c: tiga tile rapat dan tidak bertindih (jurang %.1f, %.1f px)" % [jarak1, jarak2])
 	_semak(btn_eq.icon != null and btn_tw.icon != null
 		and btn_eq.icon.resource_path == IKON_EQUIP
-		and btn_tw.icon.resource_path == IKON_TOOLS,
-		"T4: butang guna ikon btn_equipment.png dan btn_tools_weapon.png")
-	var r_eq: Rect2 = btn_eq.get_global_rect()
-	var r_tw: Rect2 = btn_tw.get_global_rect()
-	_semak(absf(r_eq.position.y - r_tw.position.y) <= 0.5 and r_eq.end.x <= r_tw.position.x - 0.5,
-		"T5: kedua-dua butang sebelah menyebelah pada baris sama")
+		and btn_tw.icon.resource_path == IKON_TOOLS
+		and btn_stat.get_theme_constant("icon_max_width") == 22
+		and btn_eq.get_theme_constant("icon_max_width") == 22
+		and btn_tw.get_theme_constant("icon_max_width") == 22,
+		"T4: ikon PNG asal digunakan pada saiz tetap 22 px")
+	_semak(absf(r_eq0.position.y - r_tw0.position.y) <= 0.5
+		and r_eq0.end.x <= r_tw0.position.x - 0.5
+		and r_stat0.end.x <= r_eq0.position.x - 0.5,
+		"T5: tiga butang sebelah menyebelah pada baris sama")
+	_semak(_kuning(btn_stat) and not _kuning(btn_eq) and not _kuning(btn_tw),
+		"T5b: paparan Stat aktif dapat border kuning; lain kekal cyan")
+	var geo0: Array = _geometri(panel)
 	var base := panel.find_child("BaseState", true, false) as Control
 	var stat := panel.find_child("RuangStatPemain", true, false) as Control
 	var tajuk := panel.find_child("TajukInventory", true, false) as Control
@@ -131,13 +155,13 @@ func _jalan() -> void:
 	if base != null and stat != null and tajuk != null:
 		var r_hdr: Rect2 = base.get_global_rect().merge(stat.get_global_rect())
 		var r_tw2: Rect2 = btn_tw.get_global_rect()
-		_semak(r_eq.position.y >= r_hdr.end.y - 0.5 and r_eq.end.y <= tajuk.get_global_rect().position.y + 0.5
+		_semak(r_eq0.position.y >= r_hdr.end.y - 0.5 and r_eq0.end.y <= tajuk.get_global_rect().position.y + 0.5
 			and r_tw2.position.y >= r_hdr.end.y - 0.5,
 			"T7: butang berada di bawah avatar/stat dan di atas heading INVENTORY")
 		var pr_panel: Rect2 = panel.get_global_rect()
 		var lebar_avatar: float = base.get_global_rect().size.x
-		_semak(r_eq.position.x <= pr_panel.position.x + lebar_avatar + 0.5
-			and r_eq.position.x <= r_tw2.position.x - 0.5 and absf(r_eq.position.y - r_tw2.position.y) <= 0.5,
+		_semak(r_eq0.position.x <= pr_panel.position.x + lebar_avatar + 0.5
+			and r_eq0.position.x <= r_tw2.position.x - 0.5 and absf(r_eq0.position.y - r_tw2.position.y) <= 0.5,
 			"T7b: dua butang sebelah menyebelah di bawah avatar sebelah kiri")
 
 	# Press Equipment -> paparan Equipment dengan 4 slot menggantikan stat.
@@ -147,6 +171,11 @@ func _jalan() -> void:
 	_semak(panel != null and str(panel.get("mod_sumber")) == "pemain_equipment",
 		"T8: Equipment membuka paparan Player Inventory mod Equipment")
 	if panel != null:
+		_semak(_geometri(panel) == geo0, "T8b: saiz dan kedudukan tiga butang kekal selepas tukar ke Equipment")
+		_semak(_kuning(panel.get("butang_equipment") as Button)
+			and not _kuning(panel.get("butang_stat") as Button)
+			and not _kuning(panel.get("butang_tools_weapon") as Button),
+			"T8c: border kuning berpindah ke Equipment")
 		_semak(panel.find_child("RuangStatPemain", true, false) == null,
 			"T9: bahagian stat diganti (tiada RuangStatPemain)")
 		var ids := ["body", "head", "leg", "hand"]
@@ -194,12 +223,36 @@ func _jalan() -> void:
 			_semak(panel != null and str(panel.get("mod_sumber")) == "pemain"
 				and panel.find_child("RuangStatPemain", true, false) != null,
 				"T17: Inventory membuka semula paparan stat asal")
+			if panel != null:
+				_semak(_geometri(panel) == geo0 and _kuning(panel.get("butang_stat") as Button)
+					and not _kuning(panel.get("butang_equipment") as Button)
+					and not _kuning(panel.get("butang_tools_weapon") as Button),
+					"T17b: saiz kekal dan border kuning kembali ke Stat")
+			# Tukar paparan berulang kali: saiz dan kedudukan kekal sama.
+			var geo_kitar: Array = geo0
+			var kitar_ok := true
+			for i in 2:
+				for mod in ["pemain_equipment", "pemain_tools_weapon", "pemain"]:
+					_ui.call("buka_paparan", mod)
+					await _tunggu(80)
+					var p_k := _panel()
+					if p_k == null or _geometri(p_k) != geo0:
+						kitar_ok = false
+			_semak(kitar_ok, "T17c: tukar paparan berulang kali tidak ubah saiz/kedudukan butang")
+			panel = _panel()
 			# Butang Close menutup HUD.
 			var close_btn := panel.find_child("CloseButton", true, false) as Button if panel != null else null
 			if close_btn != null:
 				close_btn.pressed.emit()
 				await _tunggu(80)
 				_semak(not _ui.visible, "T18: Close menutup paparan Player")
+			# Buka semula panel: saiz dan border aktif kekal.
+			_ui.call("show_inventory")
+			await _tunggu(160)
+			var panel_buka := _panel()
+			_semak(panel_buka != null and _geometri(panel_buka) == geo0
+				and _kuning(panel_buka.get("butang_stat") as Button),
+				"T18b: buka semula panel kekal saiz dan border kuning Stat")
 
 	# --- DroneDeployer: tool/weapon terpilih keluar sebagai child button ---
 	var deployer := DRONE_DEPLOYER.new()
