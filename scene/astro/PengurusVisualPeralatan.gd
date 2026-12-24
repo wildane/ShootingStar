@@ -381,13 +381,10 @@ func _kemas_kini_badan() -> void:
 		_kemas_kini_visibiliti_sumber(pemain, true)
 		visible = true
 		if is_instance_valid(_cutout):
-			# Semasa mining/harvest hanya alat dan kesan dipaparkan: cut-out
-			# (kepala/helmet) disembunyikan.
-			if _aksi_alat_aktif(pemain):
-				_cutout.visible = false
-			else:
-				_cutout.visible = true
-				_cutout.call("kemas_kini")
+			# Kepala/helmet cut-out kekal dipapar sepanjang masa, termasuk
+			# semasa mining/harvest (alat + kesan sahaja, tiada tangan/bahu).
+			_cutout.visible = true
+			_cutout.call("kemas_kini")
 		return
 	if is_instance_valid(_cutout):
 		_cutout.visible = false
