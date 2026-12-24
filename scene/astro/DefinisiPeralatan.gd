@@ -25,13 +25,55 @@ const T_KASUT_KIRI: Texture2D = preload("res://assets/aurora/aurora_shoe_left.pn
 const T_KASUT_KANAN: Texture2D = preload("res://assets/aurora/aurora_shoe_right.png")
 const T_BACKPACK: Texture2D = preload("res://assets/aurora/aurora_backpack.png")
 const T_GLOVE: Texture2D = preload("res://assets/aurora/aurora_glove.png")
-## Topeng kawasan penuh setiap slot (kanvas 1616x1584): memotong seluruh
-## bahagian asal slot itu, termasuk rim yang lebih besar daripada bentuk
-## lapisan peralatan, supaya tiada sprite asal bertindih (ghost).
-const T_TOPENG_BADAN: Texture2D = preload("res://assets/aurora/topeng_badan.png")
-const T_TOPENG_KEPALA: Texture2D = preload("res://assets/aurora/topeng_kepala.png")
-const T_TOPENG_KAKI: Texture2D = preload("res://assets/aurora/topeng_kaki.png")
-const T_TOPENG_BELAKANG: Texture2D = preload("res://assets/aurora/topeng_belakang.png")
+## Tekstur bahagian asal (dipotong ikut bahagian, setiap frame dan state).
+## Setiap helai disimpan sebagai jalur mendatar n frame, dicrop kepada bbox
+## union bahagian itu. Vector4 = x0, y0, lebar, lebar tinggi (kanvas asal).
+## Lebar/tinggi 0 = bahagian itu tiada piksel dalam state tersebut.
+const DIR_BAHAGIAN: String = "res://assets/astronout/bahagian/"
+const BAHAGIAN_ASAL: Dictionary = {
+	"idle": {"fw": 400, "fh": 330, "n": 4, "parts": {
+		"kepala": Vector4(82, 10, 242, 248),
+		"badan": Vector4(20, 83, 359, 132),
+		"kaki": Vector4(70, 199, 263, 85),
+		"belakang": Vector4(52, 0, 276, 91),
+	}},
+	"jalan": {"fw": 400, "fh": 330, "n": 4, "parts": {
+		"kepala": Vector4(82, 10, 246, 249),
+		"badan": Vector4(20, 80, 360, 135),
+		"kaki": Vector4(70, 199, 263, 85),
+		"belakang": Vector4(52, 0, 278, 95),
+	}},
+	"terapung_idle": {"fw": 400, "fh": 450, "n": 4, "parts": {
+		"kepala": Vector4(21, 66, 298, 265),
+		"badan": Vector4(19, 142, 362, 122),
+		"kaki": Vector4(24, 44, 354, 138),
+		"belakang": Vector4(68, 240, 281, 131),
+	}},
+	"terapung_move": {"fw": 400, "fh": 450, "n": 4, "parts": {
+		"kepala": Vector4(76, 45, 243, 261),
+		"badan": Vector4(20, 118, 361, 119),
+		"kaki": Vector4(0, 0, 0, 0),
+		"belakang": Vector4(72, 215, 274, 235),
+	}},
+	"lombong": {"fw": 160, "fh": 192, "n": 6, "parts": {
+		"kepala": Vector4(50, 37, 62, 90),
+		"badan": Vector4(35, 5, 96, 114),
+		"kaki": Vector4(0, 0, 0, 0),
+		"belakang": Vector4(48, 102, 72, 25),
+	}},
+	"harvest_base": {"fw": 400, "fh": 620, "n": 12, "parts": {
+		"kepala": Vector4(79, 153, 247, 254),
+		"badan": Vector4(20, 196, 356, 239),
+		"kaki": Vector4(20, 335, 317, 100),
+		"belakang": Vector4(49, 139, 282, 175),
+	}},
+	"harvest_angkasa": {"fw": 400, "fh": 620, "n": 12, "parts": {
+		"kepala": Vector4(79, 152, 249, 255),
+		"badan": Vector4(20, 196, 356, 239),
+		"kaki": Vector4(0, 0, 0, 0),
+		"belakang": Vector4(49, 104, 282, 135),
+	}},
+}
 const T_LOMBONG_ALAT: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
 const T_HARVEST_BASE_ALAT: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_base_alat.png")
 const T_HARVEST_ANGKASA_ALAT: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
@@ -53,19 +95,16 @@ const TITIK_LOMBONG: Array = [
 
 static var _registry: Dictionary = {}
 static var _dibina: bool = false
+static var _cache_bahagian: Dictionary = {}
 
-## `topeng` (pilihan): senarai tekstur kawasan potong (kanvas sama dengan
-## tekstur lapisan). Kosong = guna bentuk alfa tekstur lapisan itu sendiri.
 static func lapisan_badan(tekstur: Texture2D, ganti_sumber: bool = true,
-		offset: Vector2 = Vector2.ZERO, pemetaan: Dictionary = {},
-		topeng: Array = []) -> Dictionary:
+		offset: Vector2 = Vector2.ZERO, pemetaan: Dictionary = {}) -> Dictionary:
 	return {
 		"peranan": "badan",
 		"tekstur": tekstur,
 		"ganti_sumber": ganti_sumber,
 		"offset": offset,
 		"pemetaan": pemetaan,
-		"topeng": topeng,
 	}
 
 static func lapisan_tangan(nama_node: String, aksi: String, tekstur: Texture2D,
@@ -107,8 +146,8 @@ static func _bina() -> void:
 			"id": "item_0038", "slot": "body", "nama": "Aurora Body",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
-				lapisan_badan(T_BAHU_KIRI, true, Vector2.ZERO, {}, [T_TOPENG_BADAN]),
-				lapisan_badan(T_BAHU_KANAN, true, Vector2.ZERO, {}, [T_TOPENG_BADAN]),
+				lapisan_badan(T_BAHU_KIRI, true, Vector2.ZERO, {}),
+				lapisan_badan(T_BAHU_KANAN, true, Vector2.ZERO, {}),
 			]),
 			"aksi": aksi_aurora,
 		},
@@ -116,7 +155,7 @@ static func _bina() -> void:
 			"id": "item_0039", "slot": "head", "nama": "Aurora Helmet",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
-				lapisan_badan(T_HELMET, true, Vector2.ZERO, {}, [T_TOPENG_KEPALA]),
+				lapisan_badan(T_HELMET, true, Vector2.ZERO, {}),
 			]),
 			"aksi": aksi_aurora,
 		},
@@ -124,8 +163,8 @@ static func _bina() -> void:
 			"id": "item_0040", "slot": "leg", "nama": "Aurora Shoe",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
-				lapisan_badan(T_KASUT_KIRI, true, Vector2.ZERO, {}, [T_TOPENG_KAKI]),
-				lapisan_badan(T_KASUT_KANAN, true, Vector2.ZERO, {}, [T_TOPENG_KAKI]),
+				lapisan_badan(T_KASUT_KIRI, true, Vector2.ZERO, {}),
+				lapisan_badan(T_KASUT_KANAN, true, Vector2.ZERO, {}),
 			]),
 			"aksi": aksi_aurora,
 		},
@@ -146,7 +185,7 @@ static func _bina() -> void:
 			"id": "item_0042", "slot": "backpack", "nama": "Aurora Backpack",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
-				lapisan_badan(T_BACKPACK, true, Vector2.ZERO, {}, [T_TOPENG_BELAKANG]),
+				lapisan_badan(T_BACKPACK, true, Vector2.ZERO, {}),
 			]),
 			"aksi": aksi_aurora,
 		},
@@ -181,3 +220,34 @@ static func bit_aurora(id_item: String) -> int:
 		if str(ID_AURORA_SLOT[slot]) == str(id_item):
 			return int(BIT_AURORA.get(slot, 0))
 	return 0
+
+## Muat tekstur bahagian asal (lazy). Kosong jika bahagian tiada piksel.
+static func tekstur_bahagian(family: String, part: String) -> Texture2D:
+	var kunci: String = "%s_%s" % [family, part]
+	if _cache_bahagian.has(kunci):
+		return _cache_bahagian[kunci]
+	var fam: Dictionary = BAHAGIAN_ASAL.get(family, {})
+	var parts: Dictionary = fam.get("parts", {})
+	var v: Vector4 = parts.get(part, Vector4.ZERO)
+	if v.z <= 0.0 or v.w <= 0.0:
+		_cache_bahagian[kunci] = null
+		return null
+	var path: String = DIR_BAHAGIAN + ("asal_%s_%s.png" % [family, part])
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		tex = load(path) as Texture2D
+	_cache_bahagian[kunci] = tex
+	return tex
+
+## Geometri bahagian asal: {fw, fh, n, x0, y0, w, h}. Kosong jika tiada.
+static func geometri_bahagian(family: String, part: String) -> Dictionary:
+	var fam: Dictionary = BAHAGIAN_ASAL.get(family, {})
+	if fam.is_empty():
+		return {}
+	var parts: Dictionary = fam.get("parts", {})
+	var v: Vector4 = parts.get(part, Vector4.ZERO)
+	return {
+		"fw": float(fam.get("fw", 0)), "fh": float(fam.get("fh", 0)),
+		"n": int(fam.get("n", 1)),
+		"x0": v.x, "y0": v.y, "w": v.z, "h": v.w,
+	}

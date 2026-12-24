@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnv3j0dop2kc3"
-path="res://.godot/imported/topeng_belakang.png-b7adead43345db910db025e0bca8af1d.ctex"
+uid="uid://k2thi4lrle8q"
+path="res://.godot/imported/asal_jalan_belakang.png-459ec53a92036b50c6b3e16d878b03a8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/aurora/topeng_belakang.png"
-dest_files=["res://.godot/imported/topeng_belakang.png-b7adead43345db910db025e0bca8af1d.ctex"]
+source_file="res://assets/astronout/bahagian/asal_jalan_belakang.png"
+dest_files=["res://.godot/imported/asal_jalan_belakang.png-459ec53a92036b50c6b3e16d878b03a8.ctex"]
 
 [params]
 

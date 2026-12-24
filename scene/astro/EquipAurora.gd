@@ -176,7 +176,7 @@ static func set_slot_items(pemain: Node, items: Dictionary) -> void:
 	if visual.has_method("set_slot_items"):
 		visual.call("set_slot_items", items)
 
-## Tetapkan topeng bahagian Aurora pada satu pemain (tempatan atau jauh).
+## Tetapkan bitmask bahagian Aurora pada satu pemain (tempatan atau jauh).
 ## Visual dipasang/dikemas kini melalui pengurus visual (kongsi SP & MP).
 static func set_mask(pemain: Node, mask: int) -> void:
 	if pemain == null or not is_instance_valid(pemain):

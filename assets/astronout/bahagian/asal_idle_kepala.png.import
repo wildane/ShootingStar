@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c4opapmuyer2e"
-path="res://.godot/imported/topeng_kepala.png-c62b0dfe6d0ccd4f2c6184a4970852b5.ctex"
+uid="uid://ce6v6q7kp1kyt"
+path="res://.godot/imported/asal_idle_kepala.png-2f5a3329d587b4d1117f53b2ab6216a1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/aurora/topeng_kepala.png"
-dest_files=["res://.godot/imported/topeng_kepala.png-c62b0dfe6d0ccd4f2c6184a4970852b5.ctex"]
+source_file="res://assets/astronout/bahagian/asal_idle_kepala.png"
+dest_files=["res://.godot/imported/asal_idle_kepala.png-2f5a3329d587b4d1117f53b2ab6216a1.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://86dgplj2otm4"
-path="res://.godot/imported/topeng_badan.png-bf2c4b06f638c1f16ccb561eb07d433b.ctex"
+uid="uid://da1nfdfrx0q4j"
+path="res://.godot/imported/asal_harvest_angkasa_kepala.png-203b1c09207dd6d65d22d168527de9fd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/aurora/topeng_badan.png"
-dest_files=["res://.godot/imported/topeng_badan.png-bf2c4b06f638c1f16ccb561eb07d433b.ctex"]
+source_file="res://assets/astronout/bahagian/asal_harvest_angkasa_kepala.png"
+dest_files=["res://.godot/imported/asal_harvest_angkasa_kepala.png-203b1c09207dd6d65d22d168527de9fd.ctex"]
 
 [params]
 

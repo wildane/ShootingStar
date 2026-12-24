@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbhmwdpd26qv2"
-path="res://.godot/imported/topeng_kaki.png-1076231797705ba8836119d10471065e.ctex"
+uid="uid://ck0ro04skt02c"
+path="res://.godot/imported/asal_harvest_base_kaki.png-26cc43dd63bc57933bcd2f67f4277d31.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/aurora/topeng_kaki.png"
-dest_files=["res://.godot/imported/topeng_kaki.png-1076231797705ba8836119d10471065e.ctex"]
+source_file="res://assets/astronout/bahagian/asal_harvest_base_kaki.png"
+dest_files=["res://.godot/imported/asal_harvest_base_kaki.png-26cc43dd63bc57933bcd2f67f4277d31.ctex"]
 
 [params]
 

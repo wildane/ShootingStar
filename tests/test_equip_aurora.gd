@@ -79,28 +79,97 @@ func _tekstur_aktif(visual: Node) -> Array:
 func _path_aset(nama: String) -> String:
 	return DIR_ASET + nama
 
-func _bil_topeng(spr: Sprite2D) -> int:
-	if spr == null:
-		return 0
-	var bahan := spr.material as ShaderMaterial
-	if bahan == null:
-		return 0
-	return int(bahan.get_shader_parameter("bilangan_topeng"))
+const PART_SLOT := {
+	"kepala": "head", "badan": "body", "kaki": "leg", "belakang": "backpack",
+}
 
-func _senarai_topeng(spr: Sprite2D) -> Array:
+func _asal_root(visual: Node) -> Node2D:
+	return visual.get_node_or_null("BahagianAsal") as Node2D
+
+func _asal_spr(visual: Node, part: String) -> Sprite2D:
+	var root := _asal_root(visual)
+	if root == null:
+		return null
+	return root.get_node_or_null("Asal_%s" % part) as Sprite2D
+
+func _asal_aktif(visual: Node) -> Array:
 	var hasil: Array = []
-	if spr == null:
+	var root := _asal_root(visual)
+	if root == null or not root.visible:
 		return hasil
-	var bahan := spr.material as ShaderMaterial
-	if bahan == null:
-		return hasil
-	var n: int = int(bahan.get_shader_parameter("bilangan_topeng"))
-	for i in range(n):
-		var tex = bahan.get_shader_parameter("topeng%d" % i)
-		if tex is Texture2D:
-			hasil.append((tex as Texture2D).resource_path)
+	for anak in root.get_children():
+		if anak is Sprite2D and (anak as Sprite2D).visible \
+				and (anak as Sprite2D).texture != null \
+				and str(anak.name).begins_with("Asal_"):
+			hasil.append(str(anak.name).substr(5))
 	hasil.sort()
 	return hasil
+
+func _tekstur_asal(visual: Node, part: String) -> String:
+	var sp := _asal_spr(visual, part)
+	if sp == null or not sp.visible or sp.texture == null:
+		return ""
+	return sp.texture.resource_path
+
+func _keluarga_dari_tex(tex: Texture2D) -> String:
+	if tex == null:
+		return ""
+	match tex.resource_path.get_file():
+		"astro_idle_base.png":
+			return "idle"
+		"astro_walk_base.png":
+			return "jalan"
+		"astro_float_idle.png":
+			return "terapung_idle"
+		"astro_float_move.png":
+			return "terapung_move"
+	return ""
+
+func _keluarga_base(pemain: Node, spr: Sprite2D) -> String:
+	var fam := _keluarga_dari_tex(spr.texture if spr != null else null)
+	if fam != "":
+		return fam
+	var sm := pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		var semasa = sm.get("state_sekarang")
+		if semasa != null and str(semasa.name).to_lower().contains("angkasa"):
+			return "terapung_idle"
+	var walk := pemain.get_node_or_null("SpriteBase")
+	if walk != null and bool(walk.get("_jalan_aktif")):
+		return "jalan"
+	return "idle"
+
+func _path_asal(family: String, part: String) -> String:
+	return "res://assets/astronout/bahagian/asal_%s_%s.png" % [family, part]
+
+func _jangka_asal(family: String, diliputi: Array) -> Array:
+	var hasil: Array = []
+	var fam: Dictionary = DefRef.BAHAGIAN_ASAL.get(family, {})
+	var parts: Dictionary = fam.get("parts", {})
+	for part in ["badan", "kaki", "belakang", "kepala"]:
+		if diliputi.has(str(PART_SLOT[part])):
+			continue
+		var v: Vector4 = parts.get(part, Vector4.ZERO)
+		if v.z > 0.0 and v.w > 0.0:
+			hasil.append(part)
+	hasil.sort()
+	return hasil
+
+func _semak_asal(visual: Node, family: String, diliputi: Array, label: String) -> void:
+	var jangka := _jangka_asal(family, diliputi)
+	var aktif := _asal_aktif(visual)
+	var ok: bool = aktif == jangka
+	if ok:
+		for p in jangka:
+			if _tekstur_asal(visual, str(p)) != _path_asal(family, str(p)):
+				ok = false
+			var sp := _asal_spr(visual, str(p))
+			if sp != null:
+				var g: Dictionary = DefRef.geometri_bahagian(family, str(p))
+				if sp.hframes != int(g.get("n", 1)):
+					ok = false
+	_semak(ok, "%s (aktif %s/%s, jangka %s/%s)" % [
+		label, str(aktif), family, str(jangka), family])
 
 func _jalan() -> void:
 	await _tunggu(60)
@@ -200,50 +269,68 @@ func _jalan() -> void:
 	var teks := _tekstur_aktif(visual)
 	_semak(teks == [_path_aset("aurora_helmet.png")],
 		"A9: helmet sahaja -> hanya lapisan helmet (dapat %s)" % str(teks))
-	# Topeng kawasan penuh setiap slot Aurora: wujud, saiz kanvas, meliputi
-	# kawasan asal di luar bentuk lapisan (contoh rim helmet asal).
-	var topeng_kunci := {"body": "badan", "head": "kepala", "leg": "kaki", "backpack": "belakang"}
-	var topeng_ok := true
-	for slot in ["body", "head", "leg", "backpack"]:
-		var spec: Dictionary = DefRef.definisi(DefRef.ID_AURORA_SLOT[slot])
-		var lapisan: Array = (spec.get("keadaan", {}) as Dictionary).get("idle", [])
-		if lapisan.is_empty():
-			topeng_ok = false
-			continue
-		for lap in lapisan:
-			var daftar = (lap as Dictionary).get("topeng", [])
-			if typeof(daftar) != TYPE_ARRAY or (daftar as Array).is_empty():
-				topeng_ok = false
-				continue
-			for t in daftar:
-				if not (t is Texture2D) or (t as Texture2D).get_size() != Vector2(1616, 1584):
-					topeng_ok = false
-		var tm := load(_path_aset("topeng_%s.png" % str(topeng_kunci[slot]))) as Texture2D
-		if tm == null:
-			topeng_ok = false
-	_semak(topeng_ok, "A28: setiap item badan Aurora ada topeng kawasan penuh 1616x1584")
-	var topeng_titik := {
-		"head": [Vector2i(752, 296), ["aurora_helmet.png"]],
-		"body": [Vector2i(212, 580), ["aurora_shoulder_left.png", "aurora_shoulder_right.png"]],
-		"leg": [Vector2i(424, 188), ["aurora_shoe_left.png", "aurora_shoe_right.png"]],
-		"backpack": [Vector2i(156, 956), ["aurora_backpack.png"]],
+	# Bahagian asal: setiap keluarga ada jalur tekstur setiap bahagian yang
+	# bersih (saiz ikut geometri) dan tiada lagi shader/topeng lama.
+	var asal_aset_ok := true
+	var fail_bahagian := ""
+	for fam in DefRef.BAHAGIAN_ASAL.keys():
+		var fam_d: Dictionary = DefRef.BAHAGIAN_ASAL[fam]
+		var n_f: int = int(fam_d.get("n", 1))
+		var parts_d: Dictionary = fam_d.get("parts", {})
+		for part in parts_d.keys():
+			var v: Vector4 = parts_d[part]
+			var jalur: String = _path_asal(str(fam), str(part))
+			if v.z > 0.0 and v.w > 0.0:
+				var tex_p := load(jalur) as Texture2D
+				if tex_p == null or tex_p.get_size() != Vector2(v.z * n_f, v.w):
+					asal_aset_ok = false
+					fail_bahagian = jalur
+			elif ResourceLoader.exists(jalur):
+				asal_aset_ok = false
+				fail_bahagian = "kosong " + jalur
+	_semak(asal_aset_ok, "A28: jalur bahagian asal wujud dengan saiz geometri betul (%s)" % fail_bahagian)
+	_semak(not ResourceLoader.exists("res://scene/astro/topeng_sumber.gdshader")
+		and not ResourceLoader.exists("res://assets/aurora/topeng_badan.png")
+		and not ResourceLoader.exists("res://assets/aurora/topeng_kepala.png")
+		and not ResourceLoader.exists("res://assets/aurora/topeng_kaki.png")
+		and not ResourceLoader.exists("res://assets/aurora/topeng_belakang.png"),
+		"A29: shader dan tekstur topeng lama sudah dibuang")
+	# Semakan piksel: setiap titik idle hanya dalam satu bahagian asal.
+	var idle_parts: Dictionary = {}
+	for part in ["kepala", "badan", "kaki", "belakang"]:
+		var t_p := load(_path_asal("idle", str(part))) as Texture2D
+		idle_parts[part] = t_p.get_image() if t_p != null else null
+	var titik_bahagian := {
+		"kepala": Vector2i(200, 171), "badan": Vector2i(50, 140),
+		"kaki": Vector2i(110, 255), "belakang": Vector2i(128, 20),
 	}
-	var topeng_luar_ok := true
-	for slot in topeng_titik.keys():
-		var tm := load(_path_aset("topeng_%s.png" % str(topeng_kunci[slot]))) as Texture2D
-		var im_t: Image = tm.get_image() if tm != null else null
-		if im_t == null:
-			topeng_luar_ok = false
-			continue
-		var titik: Vector2i = topeng_titik[slot][0]
-		if im_t.get_pixelv(titik).a <= 0.2:
-			topeng_luar_ok = false
-		for nama_lap in topeng_titik[slot][1]:
-			var lt := load(_path_aset(str(nama_lap))) as Texture2D
-			var im_l: Image = lt.get_image() if lt != null else null
-			if im_l == null or im_l.get_pixelv(titik).a > 0.05:
-				topeng_luar_ok = false
-	_semak(topeng_luar_ok, "A29: topeng setiap slot meliputi kawasan asal di luar bentuk lapisan Aurora")
+	var piksel_ok := true
+	for part in titik_bahagian.keys():
+		var g: Dictionary = DefRef.geometri_bahagian("idle", str(part))
+		var titik: Vector2i = titik_bahagian[part]
+		var lx: int = titik.x - int(g.get("x0", 0))
+		var ly: int = titik.y - int(g.get("y0", 0))
+		for q in titik_bahagian.keys():
+			var im_q: Image = idle_parts.get(q)
+			var ada: bool = false
+			if im_q != null:
+				var gq: Dictionary = DefRef.geometri_bahagian("idle", str(q))
+				var qx: int = titik.x - int(gq.get("x0", 0))
+				var qy: int = titik.y - int(gq.get("y0", 0))
+				if qx >= 0 and qy >= 0 and qx < im_q.get_width() and qy < im_q.get_height():
+					ada = im_q.get_pixel(qx, qy).a > 0.05
+			if (str(q) == str(part)) != ada:
+				piksel_ok = false
+			if str(q) == str(part) and (lx < 0 or ly < 0):
+				piksel_ok = false
+	_semak(piksel_ok, "A29b: piksel idle tiada bertindih atau tertinggal antara bahagian")
+	# Helmet sahaja: sprite asal penuh tersembunyi, 3 bahagian asal lain kekal.
+	_semak(not spr_base.visible
+		and _asal_aktif(visual) == ["badan", "belakang", "kaki"]
+		and _tekstur_asal(visual, "badan") == _path_asal("idle", "badan")
+		and _tekstur_asal(visual, "kaki") == _path_asal("idle", "kaki")
+		and _tekstur_asal(visual, "belakang") == _path_asal("idle", "belakang"),
+		"A29c: helmet sahaja -> SpriteBase tersorok, bahagian asal lain kelihatan")
 	_semak(lombong.get_node_or_null("AuroraGloveLombong") != null
 		and alat.get_node_or_null("AuroraGloveHarvest") != null,
 		"A10: node sarung tangan pada animasi lombong dan harvest wujud")
@@ -251,13 +338,17 @@ func _jalan() -> void:
 	# Satu per satu: tukar hanya satu bahagian.
 	EquipAuroraRef.set_mask(_player, 0)
 	await _tunggu(40)
-	_semak(_tekstur_aktif(visual).is_empty(), "A11: mask 0 -> tiada lapisan Aurora")
+	_semak(_tekstur_aktif(visual).is_empty() and _asal_aktif(visual).is_empty() and spr_base.visible,
+		"A11: mask 0 -> tiada lapisan Aurora, sprite asal penuh")
 
 	EquipAuroraRef.set_slot(_player, "body", true)
 	await _tunggu(40)
 	teks = _tekstur_aktif(visual)
 	_semak(teks == [_path_aset("aurora_shoulder_left.png"), _path_aset("aurora_shoulder_right.png")],
 		"A12: baju sahaja -> hanya bahu kiri/kanan (dapat %s)" % str(teks))
+	_semak_asal(visual, _keluarga_base(_player, spr_base), ["body"],
+		"A12b: baju sahaja -> bahagian asal lain ikut sprite")
+	_semak(not spr_base.visible, "A12c: baju sahaja -> SpriteBase penuh tersorok")
 
 	EquipAuroraRef.set_mask(_player, 0)
 	EquipAuroraRef.set_slot(_player, "leg", true)
@@ -265,6 +356,8 @@ func _jalan() -> void:
 	teks = _tekstur_aktif(visual)
 	_semak(teks == [_path_aset("aurora_shoe_left.png"), _path_aset("aurora_shoe_right.png")],
 		"A13: kasut sahaja -> hanya kasut kiri/kanan (dapat %s)" % str(teks))
+	_semak_asal(visual, _keluarga_base(_player, spr_base), ["leg"],
+		"A13b: kasut sahaja -> bahagian asal lain ikut sprite")
 
 	EquipAuroraRef.set_mask(_player, 0)
 	EquipAuroraRef.set_slot(_player, "backpack", true)
@@ -272,12 +365,15 @@ func _jalan() -> void:
 	teks = _tekstur_aktif(visual)
 	_semak(teks == [_path_aset("aurora_backpack.png")],
 		"A14: backpack sahaja -> hanya backpack (dapat %s)" % str(teks))
+	_semak_asal(visual, _keluarga_base(_player, spr_base), ["backpack"],
+		"A14b: backpack sahaja -> bahagian asal lain ikut sprite")
 
 	# Glove sahaja: tiada lapisan badan, sarung tangan aktif pada alat.
 	EquipAuroraRef.set_mask(_player, 0)
 	EquipAuroraRef.set_slot(_player, "hand", true)
 	await _tunggu(60)
-	_semak(_tekstur_aktif(visual).is_empty(), "A15: glove sahaja -> tiada lapisan badan")
+	_semak(_tekstur_aktif(visual).is_empty() and _asal_aktif(visual).is_empty()
+		and spr_base.visible, "A15: glove sahaja -> tiada lapisan badan, sprite asal penuh")
 	var g_lombong := lombong.get_node_or_null("AuroraGloveLombong") as Sprite2D
 	var g_harvest := alat.get_node_or_null("AuroraGloveHarvest") as Sprite2D
 	_semak(g_lombong != null and g_lombong.visible and g_harvest != null and g_harvest.visible,
@@ -294,8 +390,9 @@ func _jalan() -> void:
 	EquipAuroraRef.set_mask(_player, 31)
 	await _tunggu(60)
 	teks = _tekstur_aktif(visual)
-	_semak(teks.size() == 6 and g_lombong.visible and g_harvest.visible,
-		"A19: semua 5 dipakai -> 6 lapisan badan + glove")
+	_semak(teks.size() == 6 and g_lombong.visible and g_harvest.visible
+		and _asal_aktif(visual).is_empty() and not spr_base.visible,
+		"A19: semua 5 dipakai -> 6 lapisan badan + glove, tiada bahagian asal")
 
 	# Tukar ke AngkasaState: lapisan ikut SpriteAngkasa.
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
@@ -305,6 +402,7 @@ func _jalan() -> void:
 		and absf(visual.rotation - spr_angkasa.rotation) <= 0.001
 		and visual.scale.is_equal_approx(spr_angkasa.scale),
 		"A20: lapisan ikut SpriteAngkasa dan sprite asal tersorok (tiada ghost)")
+	_semak(_asal_aktif(visual).is_empty(), "A20b: semua bahagian Aurora -> tiada bahagian asal")
 	var lapisan_pertama: Sprite2D = null
 	for anak in visual.get_children():
 		if anak is Sprite2D and anak.visible and not str(anak.name).begins_with("AuroraGlove"):
@@ -348,7 +446,8 @@ func _jalan() -> void:
 	# --- 3) UI Equipment ---
 	EquipAuroraRef.set_mask(_player, 0)
 	await _tunggu(80)
-	_semak(spr_base.visible and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty(),
+	_semak(spr_base.visible and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty()
+		and _asal_aktif(visual).is_empty(),
 		"A27: tanggalkan Aurora pulihkan SpriteBase asal")
 
 	# --- 2b) Data-driven: campuran dua set, set baharu dan setiap keadaan ---
@@ -365,18 +464,24 @@ func _jalan() -> void:
 	})
 	EquipAuroraRef.set_item(_player, "head", "item_9001")
 	await _tunggu(60)
+	var fam_b1 := _keluarga_base(_player, spr_base)
 	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_backpack.png")]
-			and _senarai_topeng(spr_base) == [_path_aset("aurora_backpack.png")]
-			and _bil_topeng(spr_base) == 1 and spr_base.visible,
-		"B1: set baharu satu bahagian (head) papar lapisan set itu sahaja, topeng ikut bentuk lapisan")
+			and not spr_base.visible
+			and _asal_aktif(visual) == _jangka_asal(fam_b1, ["head"])
+			and _tekstur_asal(visual, "kepala") == ""
+			and _tekstur_asal(visual, "badan") == _path_asal(fam_b1, "badan")
+			and _tekstur_asal(visual, "kaki") == _path_asal(fam_b1, "kaki")
+			and _tekstur_asal(visual, "belakang") == _path_asal(fam_b1, "belakang"),
+		"B1: set baharu satu bahagian (head) papar lapisan set itu, bahagian asal lain kekal")
 	EquipAuroraRef.set_item(_player, "body", "item_0038")
 	await _tunggu(60)
 	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_backpack.png"),
 			_path_aset("aurora_shoulder_left.png"), _path_aset("aurora_shoulder_right.png")]
-		and spr_base.visible and EquipAuroraRef.mask_aktif(_player) == 1
+		and not spr_base.visible and EquipAuroraRef.mask_aktif(_player) == 1
 		and EquipAuroraRef.item_slot(_player, "head") == "item_9001"
-		and EquipAuroraRef.item_slot(_player, "body") == "item_0038",
-		"B2: campuran dua set (Aurora body + set baharu head) papar kedua-dua lapisan")
+		and EquipAuroraRef.item_slot(_player, "body") == "item_0038"
+		and _asal_aktif(visual) == _jangka_asal(fam_b1, ["body", "head"]),
+		"B2: campuran dua set (Aurora body + set baharu head) papar kedua-dua lapisan, kaki+belakang asal kekal")
 	EquipAuroraRef.set_mask(_player, 1)
 	await _tunggu(60)
 	_semak(EquipAuroraRef.item_slot(_player, "head") == "item_9001"
@@ -386,31 +491,43 @@ func _jalan() -> void:
 		"B2b: set_mask Aurora tidak buang item set lain dalam slot berbeza")
 	EquipAuroraRef.set_slot_items(_player, {})
 	await _tunggu(60)
-	_semak(_tekstur_aktif(visual).is_empty() and spr_base.visible,
+	_semak(_tekstur_aktif(visual).is_empty() and spr_base.visible and _asal_aktif(visual).is_empty(),
 		"B3: tiada equipment -> sprite astronaut asal sahaja")
 
 	EquipAuroraRef.set_item(_player, "head", "item_9003")
 	await _tunggu(60)
-	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_backpack.png")],
-		"B4: keadaan idle guna tekstur idle spesifikasi")
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_backpack.png")]
+		and _asal_aktif(visual) == _jangka_asal("idle", ["head"]),
+		"B4: keadaan idle guna tekstur idle spesifikasi + bahagian asal idle")
 	_player.global_position += Vector2(2.0, 0.0)
 	await _tunggu(30)
-	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_helmet.png")],
-		"B5: keadaan jalan guna tekstur jalan spesifikasi")
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_helmet.png")]
+		and not spr_base.visible
+		and _asal_aktif(visual) == _jangka_asal("jalan", ["head"])
+		and _tekstur_asal(visual, "badan") == _path_asal("jalan", "badan"),
+		"B5: keadaan jalan guna tekstur jalan spesifikasi + bahagian asal jalan")
 	await _tunggu(320)
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
 	await _tunggu(80)
-	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoulder_left.png")],
-		"B6: keadaan terapung guna tekstur terapung spesifikasi")
+	var fam_b6 := _keluarga_dari_tex(spr_angkasa.texture)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoulder_left.png")]
+		and not spr_angkasa.visible
+		and _asal_aktif(visual) == _jangka_asal(fam_b6, ["head"])
+		and _tekstur_asal(visual, "badan") == _path_asal(fam_b6, "badan"),
+		"B6: keadaan terapung guna tekstur terapung spesifikasi + bahagian asal terapung (%s)" % fam_b6)
 	_player.set_meta("lombong_aktif", true)
 	await _tunggu(100)
-	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoe_left.png")],
-		"B7: keadaan lombong guna tekstur lombong spesifikasi")
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoe_left.png")]
+		and lombong.visible and lombong.texture == sheet_lombong_alat
+		and _asal_aktif(visual) == _jangka_asal("lombong", ["head"]),
+		"B7: keadaan lombong guna tekstur lombong spesifikasi + bahagian asal lombong")
 	_player.remove_meta("lombong_aktif")
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(100)
-	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoe_right.png")],
-		"B8: keadaan harvest guna tekstur harvest spesifikasi")
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoe_right.png")]
+		and alat.visible and alat.texture == sheet_alat_angkasa
+		and _asal_aktif(visual) == _jangka_asal("harvest_angkasa", ["head"]),
+		"B8: keadaan harvest guna tekstur harvest spesifikasi + bahagian asal harvest")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(80)
 	EquipAuroraRef.set_mask(_player, 0)
@@ -427,11 +544,13 @@ func _jalan() -> void:
 	await _tunggu(80)
 	_player.set_meta("lombong_aktif", true)
 	await _tunggu(120)
-	_semak(lombong.visible and lombong.texture == sh_lombong_alat and _tekstur_aktif(visual).size() == 6,
-		"C1: Aurora penuh semasa lombong guna helai alat + 6 lapisan")
+	_semak(lombong.visible and lombong.texture == sh_lombong_alat and _tekstur_aktif(visual).size() == 6
+		and not spr_angkasa.visible and _asal_aktif(visual).is_empty(),
+		"C1: Aurora penuh semasa lombong guna helai alat + 6 lapisan, tiada bahagian asal")
 	EquipAuroraRef.set_mask(_player, 0)
 	await _tunggu(120)
-	_semak(lombong.visible and lombong.texture == sh_lombong and _tekstur_aktif(visual).is_empty(),
+	_semak(lombong.visible and lombong.texture == sh_lombong and _tekstur_aktif(visual).is_empty()
+		and _asal_aktif(visual).is_empty(),
 		"C2: tanggal equipment semasa lombong kembali ke helai astronaut asal")
 	_player.remove_meta("lombong_aktif")
 	await _tunggu(120)
@@ -444,96 +563,110 @@ func _jalan() -> void:
 	await _tunggu(60)
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(120)
-	_semak(alat.visible and alat.texture == sh_harvest_base_alat and _tekstur_aktif(visual).size() == 6,
-		"C4: Aurora penuh semasa harvest Base guna helai alat + 6 lapisan")
+	_semak(alat.visible and alat.texture == sh_harvest_base_alat and _tekstur_aktif(visual).size() == 6
+		and not spr_base.visible and _asal_aktif(visual).is_empty(),
+		"C4: Aurora penuh semasa harvest Base guna helai alat + 6 lapisan, tiada bahagian asal")
 	EquipAuroraRef.set_mask(_player, 0)
 	await _tunggu(120)
-	_semak(alat.visible and alat.texture == sh_harvest_base and _tekstur_aktif(visual).is_empty(),
+	_semak(alat.visible and alat.texture == sh_harvest_base and _tekstur_aktif(visual).is_empty()
+		and _asal_aktif(visual).is_empty(),
 		"C5: tanggal equipment semasa harvest kembali ke helai astronaut asal")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(120)
 	_semak(not alat.visible and spr_base.visible,
 		"C6: selepas harvest berhenti sprite asal dipulihkan")
 
-	# --- 2e) Tanpa Backpack / separa / campuran: sprite asal dipotong ikut bahagian ---
+	# --- 2e) Tanpa Backpack / separa / campuran: bahagian asal dipotong ikut slot ---
 	var shld: Array = [_path_aset("aurora_shoulder_left.png"),
 		_path_aset("aurora_shoulder_right.png")]
 	shld.sort()
-	var topeng_badan: Array = [_path_aset("topeng_badan.png")]
-	var topeng_kepala: Array = [_path_aset("topeng_kepala.png")]
-	var topeng_kaki: Array = [_path_aset("topeng_kaki.png")]
 	EquipAuroraRef.set_slot_items(_player, {})
 	await _tunggu(80)
 	EquipAuroraRef.set_item(_player, "body", "item_0038")
 	await _tunggu(80)
-	_semak(spr_base.visible and _tekstur_aktif(visual) == shld
-			and _senarai_topeng(spr_base) == topeng_badan and _bil_topeng(spr_base) == 1,
-		"E1: Body tanpa Backpack -> topeng kawasan badan penuh (tiada ghost)")
+	var fam_e1 := _keluarga_base(_player, spr_base)
+	_semak(not spr_base.visible and _tekstur_aktif(visual) == shld,
+		"E1: Body tanpa Backpack -> SpriteBase tersorok, hanya shoulder Aurora")
+	_semak_asal(visual, fam_e1, ["body"],
+		"E1b: Body sahaja -> kepala/kaki/belakang asal (%s)" % fam_e1)
 	EquipAuroraRef.set_item(_player, "head", "item_0039")
 	EquipAuroraRef.set_item(_player, "leg", "item_0040")
 	await _tunggu(80)
 	var bahu_dll: Array = shld + [_path_aset("aurora_helmet.png"),
 		_path_aset("aurora_shoe_left.png"), _path_aset("aurora_shoe_right.png")]
 	bahu_dll.sort()
-	var topeng_tiga: Array = topeng_badan + topeng_kepala + topeng_kaki
-	topeng_tiga.sort()
-	_semak(spr_base.visible and _tekstur_aktif(visual) == bahu_dll
-			and _senarai_topeng(spr_base) == topeng_tiga and _bil_topeng(spr_base) == 3
-			and not topeng_tiga.has(_path_aset("topeng_belakang.png")),
-		"E2: Body+Head+Leg tanpa Backpack -> 3 topeng kawasan, tiada topeng backpack")
+	_semak(not spr_base.visible and _tekstur_aktif(visual) == bahu_dll,
+		"E2: Body+Head+Leg tanpa Backpack -> 5 lapisan Aurora, SpriteBase tersorok")
+	_semak_asal(visual, fam_e1, ["body", "head", "leg"],
+		"E2b: Body+Head+Leg -> hanya backpack asal kelihatan")
 	EquipAuroraRef.set_item(_player, "backpack", "item_0042")
 	await _tunggu(80)
-	_semak(not spr_base.visible and _bil_topeng(spr_base) == 0
+	_semak(not spr_base.visible and _asal_aktif(visual).is_empty()
 			and _tekstur_aktif(visual).size() == 6,
-		"E3: semua dipakai -> sprite asal tersembunyi penuh")
+		"E3: semua dipakai -> sprite asal tersembunyi penuh, tiada bahagian asal")
 	EquipAuroraRef.set_item(_player, "backpack", "")
 	await _tunggu(80)
-	_semak(spr_base.visible and _bil_topeng(spr_base) == 3
-			and _senarai_topeng(spr_base) == topeng_tiga,
-		"E4: tanggal Backpack sahaja -> sprite asal bertopeng 3 kawasan semula")
+	_semak(not spr_base.visible and _asal_aktif(visual) == _jangka_asal(fam_e1, ["body", "head", "leg"])
+			and _tekstur_aktif(visual) == bahu_dll,
+		"E4: tanggal Backpack sahaja -> bahagian backpack asal kembali, 5 lapisan kekal")
 	EquipAuroraRef.set_slot_items(_player, {"head": "item_0039"})
 	await _tunggu(80)
-	_semak(spr_base.visible and _bil_topeng(spr_base) == 1
-			and _senarai_topeng(spr_base) == topeng_kepala,
-		"E5: Head sahaja -> hanya topeng kawasan kepala, bahagian asal lain kekal")
+	_semak(not spr_base.visible and _asal_aktif(visual) == _jangka_asal(fam_e1, ["head"])
+			and _tekstur_aktif(visual) == [_path_aset("aurora_helmet.png")],
+		"E5: Head sahaja -> hanya kepala Aurora diganti, bahagian asal lain kekal")
 	EquipAuroraRef.set_slot_items(_player, {"leg": "item_0040"})
 	await _tunggu(80)
-	_semak(spr_base.visible and _bil_topeng(spr_base) == 1
-			and _senarai_topeng(spr_base) == topeng_kaki,
-		"E6: Leg sahaja -> hanya topeng kawasan kaki")
+	var kasut_e: Array = [_path_aset("aurora_shoe_left.png"), _path_aset("aurora_shoe_right.png")]
+	kasut_e.sort()
+	_semak(not spr_base.visible and _asal_aktif(visual) == _jangka_asal(fam_e1, ["leg"])
+			and _tekstur_aktif(visual) == kasut_e,
+		"E6: Leg sahaja -> hanya kasut Aurora diganti, bahagian asal lain kekal")
 	EquipAuroraRef.set_slot_items(_player, {"hand": "item_0041"})
 	await _tunggu(80)
-	_semak(spr_base.visible and spr_base.material == null and _bil_topeng(spr_base) == 0
+	_semak(spr_base.visible and spr_base.material == null and _asal_aktif(visual).is_empty()
 			and _tekstur_aktif(visual).is_empty(),
-		"E7: Hand sahaja -> sprite asal penuh tanpa topeng, tiada lapisan badan")
+		"E7: Hand sahaja -> sprite asal penuh, tiada lapisan badan")
 
-	# Jalan (Base) dan terapung (Angkasa) tanpa Backpack.
+	# Jalan (Base) dan terapung (Angkasa) body sahaja.
 	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
 	await _tunggu(80)
 	_player.global_position += Vector2(3.0, 0.0)
 	await _tunggu(120)
-	_semak(spr_base.visible and _bil_topeng(spr_base) == 1
-			and _senarai_topeng(spr_base) == topeng_badan,
-		"E8: Base jalan Body tanpa Backpack -> topeng badan kekal")
+	_semak(not spr_base.visible and not spr_angkasa.visible
+			and _asal_aktif(visual) == _jangka_asal("jalan", ["body"])
+			and _tekstur_asal(visual, "kepala") == _path_asal("jalan", "kepala")
+			and _tekstur_aktif(visual) == shld,
+		"E8: Base jalan Body tanpa Backpack -> bahagian asal jalan, SpriteBase tersorok")
+	_semak(_asal_root(visual) != null and _asal_root(visual).position.is_equal_approx(Vector2.ZERO)
+			and absf(_asal_root(visual).rotation) <= 0.001
+			and _asal_root(visual).scale.is_equal_approx(Vector2.ONE),
+		"E8b: BahagianAsal sejajar dengan visual")
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
 	await _tunggu(120)
-	_semak(spr_angkasa.visible and _bil_topeng(spr_angkasa) == 1
-			and _senarai_topeng(spr_angkasa) == topeng_badan and not spr_base.visible,
-		"E9: Angkasa terapung Body tanpa Backpack -> SpriteAngkasa bertopeng badan")
+	var fam_e9 := _keluarga_dari_tex(spr_angkasa.texture)
+	_semak(not spr_angkasa.visible and not spr_base.visible
+			and _asal_aktif(visual) == _jangka_asal(fam_e9, ["body"])
+			and _tekstur_asal(visual, "kepala") == _path_asal(fam_e9, "kepala")
+			and _tekstur_aktif(visual) == shld,
+		"E9: Angkasa terapung Body tanpa Backpack -> bahagian asal terapung (%s)" % fam_e9)
 
-	# Lombong tanpa Backpack: helai alat tanpa badan asal, tiada ghost.
+	# Lombong tanpa Backpack: helai alat tanpa badan asal + bahagian asal lombong.
 	_player.set_meta("lombong_aktif", true)
 	await _tunggu(140)
 	_semak(lombong.visible and lombong.texture == sheet_lombong_alat
-			and spr_angkasa.visible and not spr_base.visible
-			and _bil_topeng(spr_angkasa) == 1 and _senarai_topeng(spr_angkasa) == topeng_badan
+			and not spr_angkasa.visible and not spr_base.visible
+			and _asal_aktif(visual) == _jangka_asal("lombong", ["body"])
 			and _tekstur_aktif(visual) == shld,
-		"E10: lombong Body tanpa Backpack -> badan asal bertopeng + helai alat + 2 lapisan")
+		"E10: lombong Body tanpa Backpack -> helai alat + bahagian asal lombong + 2 lapisan")
+	_semak(_asal_root(visual) != null
+			and _asal_root(visual).global_transform.is_equal_approx(lombong.global_transform),
+		"E10b: BahagianAsal lombong sejajar dengan SpriteLombong")
 	_player.remove_meta("lombong_aktif")
 	await _tunggu(140)
-	_semak(not lombong.visible and spr_angkasa.visible and not spr_base.visible
-			and _bil_topeng(spr_angkasa) == 1 and _senarai_topeng(spr_angkasa) == topeng_badan,
-		"E11: selepas lombong sprite asal bertopeng semula")
+	var fam_e11 := _keluarga_dari_tex(spr_angkasa.texture)
+	_semak(not lombong.visible and not spr_angkasa.visible and not spr_base.visible
+			and _asal_aktif(visual) == _jangka_asal(fam_e11, ["body"]),
+		"E11: selepas lombong bahagian asal terapung kembali")
 
 	# Harvest Base dan Angkasa tanpa Backpack.
 	sm.call("tukar_state", sm.get_node("BaseState"))
@@ -541,41 +674,45 @@ func _jalan() -> void:
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(140)
 	_semak(alat.visible and alat.texture == sheet_alat_base
-			and spr_base.visible and not spr_angkasa.visible
-			and _bil_topeng(spr_base) == 1 and _senarai_topeng(spr_base) == topeng_badan
+			and not spr_base.visible and not spr_angkasa.visible
+			and _asal_aktif(visual) == _jangka_asal("harvest_base", ["body"])
 			and _tekstur_aktif(visual) == shld,
-		"E12: harvest Base Body tanpa Backpack -> badan asal bertopeng + helai alat + 2 lapisan")
+		"E12: harvest Base Body tanpa Backpack -> helai alat base + bahagian asal harvest base")
+	_semak(_asal_root(visual) != null
+			and _asal_root(visual).global_transform.is_equal_approx(alat.global_transform),
+		"E12b: BahagianAsal harvest sejajar dengan SpriteAlat")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(140)
-	_semak(not alat.visible and spr_base.visible and _bil_topeng(spr_base) == 1,
-		"E13: selepas harvest Base sprite asal bertopeng semula")
+	var fam_e13 := _keluarga_base(_player, spr_base)
+	_semak(not alat.visible and not spr_base.visible
+			and _asal_aktif(visual) == _jangka_asal(fam_e13, ["body"]),
+		"E13: selepas harvest Base bahagian asal base kembali (%s)" % fam_e13)
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
 	await _tunggu(120)
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(140)
 	_semak(alat.visible and alat.texture == sheet_alat_angkasa
-			and spr_angkasa.visible and not spr_base.visible
-			and _bil_topeng(spr_angkasa) == 1 and _senarai_topeng(spr_angkasa) == topeng_badan
+			and not spr_angkasa.visible and not spr_base.visible
+			and _asal_aktif(visual) == _jangka_asal("harvest_angkasa", ["body"])
 			and _tekstur_aktif(visual) == shld,
-		"E14: harvest Angkasa Body tanpa Backpack -> badan asal bertopeng + helai alat angkasa")
+		"E14: harvest Angkasa Body tanpa Backpack -> helai alat angkasa + bahagian asal harvest angkasa")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(140)
 
-	# Campuran dua set: topeng ikut kawasan setiap set yang dipakai.
+	# Campuran dua set: bahagian asal ikut slot.
 	sm.call("tukar_state", sm.get_node("BaseState"))
 	await _tunggu(120)
 	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038", "head": "item_9001"})
 	await _tunggu(80)
+	var fam_e15 := _keluarga_base(_player, spr_base)
 	var campur: Array = shld + [_path_aset("aurora_backpack.png")]
 	campur.sort()
-	var topeng_campur: Array = topeng_badan + [_path_aset("aurora_backpack.png")]
-	topeng_campur.sort()
-	_semak(spr_base.visible and _bil_topeng(spr_base) == 2
-			and _senarai_topeng(spr_base) == topeng_campur and _tekstur_aktif(visual) == campur,
-		"E15: campuran set -> topeng badan + topeng lapisan set lain")
+	_semak(not spr_base.visible and _asal_aktif(visual) == _jangka_asal(fam_e15, ["body", "head"])
+			and _tekstur_aktif(visual) == campur,
+		"E15: campuran set -> bahagian kaki+belakang asal, lapisan Aurora ikut set")
 	EquipAuroraRef.set_slot_items(_player, {})
 	await _tunggu(80)
-	_semak(spr_base.visible and spr_base.material == null and _bil_topeng(spr_base) == 0
+	_semak(spr_base.visible and spr_base.material == null and _asal_aktif(visual).is_empty()
 			and _tekstur_aktif(visual).is_empty(),
 		"E16: semua ditanggalkan -> sprite asal penuh tanpa topeng")
 
@@ -607,53 +744,59 @@ func _jalan() -> void:
 	await _tunggu(100)
 	var nod_jauh = mw.get("_pemain_jauh").get("7") as Node2D
 	var vis_jauh = nod_jauh.get_node_or_null("AuroraVisual") if nod_jauh != null else null
+	var jauh_base = nod_jauh.get_node("SpriteBase") as Sprite2D if nod_jauh != null else null
+	var jauh_alat = nod_jauh.get_node("SpriteAlat") as Sprite2D if nod_jauh != null else null
+	var fam_jauh1 := _keluarga_base(nod_jauh, jauh_base) if nod_jauh != null else "idle"
 	_semak(nod_jauh != null and vis_jauh != null
 		and _tekstur_aktif(vis_jauh) == [_path_aset("aurora_backpack.png"),
 			_path_aset("aurora_shoulder_left.png"), _path_aset("aurora_shoulder_right.png")]
-		and (nod_jauh.get_node("SpriteBase") as Sprite2D).visible,
-		"D1: pemain jauh MP papar campuran set ikut snapshot peralatan")
+		and not jauh_base.visible
+		and _asal_aktif(vis_jauh) == _jangka_asal(fam_jauh1, ["body", "head"]),
+		"D1: pemain jauh MP papar campuran set ikut snapshot peralatan, bahagian asal lain kekal")
 	var data_jauh2 := data_jauh.duplicate(true)
 	data_jauh2["7"]["peralatan"] = {"head": "item_0039"}
 	mw.call("_on_world_update", data_jauh2)
 	await _tunggu(80)
 	_semak(nod_jauh != null and nod_jauh.is_inside_tree()
-		and _tekstur_aktif(vis_jauh) == [_path_aset("aurora_helmet.png")],
+		and _tekstur_aktif(vis_jauh) == [_path_aset("aurora_helmet.png")]
+		and not jauh_base.visible
+		and _asal_aktif(vis_jauh) == _jangka_asal(_keluarga_base(nod_jauh, jauh_base), ["head"]),
 		"D2: kemas kini snapshot tukar equipment pemain jauh")
 	data_jauh2["7"]["peralatan"] = {}
 	mw.call("_on_world_update", data_jauh2)
 	await _tunggu(80)
-	_semak(nod_jauh != null and _tekstur_aktif(vis_jauh).is_empty(),
+	_semak(nod_jauh != null and _tekstur_aktif(vis_jauh).is_empty()
+		and jauh_base.visible and _asal_aktif(vis_jauh).is_empty(),
 		"D3: equipment pemain jauh ditanggalkan ikut snapshot")
 	data_jauh2["7"]["peralatan"] = {"body": "item_0038"}
 	mw.call("_on_world_update", data_jauh2)
 	await _tunggu(80)
-	var jauh_base := nod_jauh.get_node("SpriteBase") as Sprite2D
-	var jauh_alat := nod_jauh.get_node("SpriteAlat") as Sprite2D
 	var jauh_shld: Array = [_path_aset("aurora_shoulder_left.png"),
 		_path_aset("aurora_shoulder_right.png")]
 	jauh_shld.sort()
-	var jauh_topeng: Array = [_path_aset("topeng_badan.png")]
-	_semak(nod_jauh != null and jauh_base.visible and _bil_topeng(jauh_base) == 1
-			and _senarai_topeng(jauh_base) == jauh_topeng
-			and _tekstur_aktif(vis_jauh) == jauh_shld,
-		"D4: pemain jauh MP Body tanpa Backpack -> SpriteBase bertopeng kawasan badan")
+	var fam_jauh4 := _keluarga_base(nod_jauh, jauh_base)
+	_semak(nod_jauh != null and not jauh_base.visible and _tekstur_aktif(vis_jauh) == jauh_shld
+			and _asal_aktif(vis_jauh) == _jangka_asal(fam_jauh4, ["body"])
+			and _tekstur_asal(vis_jauh, "kepala") == _path_asal(fam_jauh4, "kepala"),
+		"D4: pemain jauh MP Body tanpa Backpack -> SpriteBase tersorok, bahagian asal lain kekal")
 	nod_jauh.set_meta("harvest_jauh_aktif", true)
 	nod_jauh.set_meta("harvest_jauh_sampai", Time.get_ticks_msec() / 1000.0 + 5.0)
 	await _tunggu(140)
 	_semak(jauh_alat.visible and jauh_alat.texture == sheet_alat_base
-			and jauh_base.visible and _bil_topeng(jauh_base) == 1
-			and _senarai_topeng(jauh_base) == jauh_topeng
+			and not jauh_base.visible
+			and _asal_aktif(vis_jauh) == _jangka_asal("harvest_base", ["body"])
 			and _tekstur_aktif(vis_jauh) == jauh_shld,
-		"D5: harvest pemain jauh MP tanpa Backpack -> badan asal bertopeng + helai alat")
+		"D5: harvest pemain jauh MP tanpa Backpack -> helai alat + bahagian asal harvest base")
 	nod_jauh.set_meta("harvest_jauh_aktif", false)
 	await _tunggu(140)
-	_semak(not jauh_alat.visible and jauh_base.visible and _bil_topeng(jauh_base) == 1
-			and _senarai_topeng(jauh_base) == jauh_topeng,
-		"D6: selepas harvest pemain jauh sprite asal bertopeng semula")
+	var fam_jauh6 := _keluarga_base(nod_jauh, jauh_base)
+	_semak(not jauh_alat.visible and not jauh_base.visible
+			and _asal_aktif(vis_jauh) == _jangka_asal(fam_jauh6, ["body"]),
+		"D6: selepas harvest pemain jauh bahagian asal base kembali")
 	data_jauh2["7"]["peralatan"] = {}
 	mw.call("_on_world_update", data_jauh2)
 	await _tunggu(80)
-	_semak(jauh_base.visible and jauh_base.material == null and _bil_topeng(jauh_base) == 0,
+	_semak(jauh_base.visible and jauh_base.material == null and _asal_aktif(vis_jauh).is_empty(),
 		"D7: equipment pemain jauh ditanggalkan -> sprite asal penuh tanpa topeng")
 	ibu_jauh.queue_free()
 	await _tunggu(60)
@@ -794,51 +937,72 @@ func _jalan() -> void:
 	var sheet_lombong_asal := load("res://assets/astronout/mining/td_sheet_atas.png") as Texture2D
 	var sheet_alat_angkasa_asal := load("res://assets/astronout/harvest/pickaxe_swing_space.png") as Texture2D
 	var kes_item: Array = [
-		{"slot": "body", "id": "item_0038", "teks": shld,
-			"topeng": _path_aset("topeng_badan.png"), "ganti": true},
-		{"slot": "head", "id": "item_0039", "teks": [_path_aset("aurora_helmet.png")],
-			"topeng": _path_aset("topeng_kepala.png"), "ganti": true},
-		{"slot": "leg", "id": "item_0040", "teks": kasut,
-			"topeng": _path_aset("topeng_kaki.png"), "ganti": true},
-		{"slot": "backpack", "id": "item_0042", "teks": [_path_aset("aurora_backpack.png")],
-			"topeng": _path_aset("topeng_belakang.png"), "ganti": true},
-		{"slot": "hand", "id": "item_0041", "teks": [], "topeng": "", "ganti": false},
+		{"slot": "body", "id": "item_0038", "teks": shld, "ganti": true},
+		{"slot": "head", "id": "item_0039", "teks": [_path_aset("aurora_helmet.png")], "ganti": true},
+		{"slot": "leg", "id": "item_0040", "teks": kasut, "ganti": true},
+		{"slot": "backpack", "id": "item_0042", "teks": [_path_aset("aurora_backpack.png")], "ganti": true},
+		{"slot": "hand", "id": "item_0041", "teks": [], "ganti": false},
 	]
 	for k in kes_item:
 		var slot_k: String = str(k["slot"])
 		var teks_k: Array = k["teks"]
 		var ganti_k: bool = bool(k["ganti"])
-		var topeng_jangka: Array = [] if str(k["topeng"]) == "" else [str(k["topeng"])]
+		var dil_k: Array = [slot_k] if ganti_k else []
 		EquipAuroraRef.set_slot_items(_player, {slot_k: str(k["id"])})
 		await _tunggu(90)
-		_semak(_tekstur_aktif(visual) == teks_k and spr_base.visible
-				and _bil_topeng(spr_base) == topeng_jangka.size()
-				and _senarai_topeng(spr_base) == topeng_jangka,
-			"F1[%s]: idle Base ikut item sahaja tanpa ghost" % slot_k)
+		var fam_f1 := _keluarga_base(_player, spr_base)
+		if ganti_k:
+			var j1: Array = _jangka_asal(fam_f1, dil_k)
+			var p1: String = str(j1[0]) if not j1.is_empty() else ""
+			_semak(_tekstur_aktif(visual) == teks_k and not spr_base.visible
+					and _asal_aktif(visual) == j1
+					and (p1 == "" or _tekstur_asal(visual, p1) == _path_asal(fam_f1, p1)),
+				"F1[%s]: idle Base ikut item, bahagian asal lain kekal (%s)" % [slot_k, fam_f1])
+		else:
+			_semak(_tekstur_aktif(visual) == teks_k and spr_base.visible
+					and _asal_aktif(visual).is_empty(),
+				"F1[%s]: idle Base item tangan -> sprite asal penuh" % slot_k)
 		_player.global_position += Vector2(3.0, 0.0)
 		await _tunggu(100)
-		_semak(_tekstur_aktif(visual) == teks_k and spr_base.visible and not spr_angkasa.visible
-				and _bil_topeng(spr_base) == topeng_jangka.size()
-				and _senarai_topeng(spr_base) == topeng_jangka,
-			"F2[%s]: jalan Base kekal topeng item" % slot_k)
+		if ganti_k:
+			var j2: Array = _jangka_asal("jalan", dil_k)
+			var p2: String = str(j2[0]) if not j2.is_empty() else ""
+			_semak(_tekstur_aktif(visual) == teks_k and not spr_base.visible and not spr_angkasa.visible
+					and _asal_aktif(visual) == j2
+					and (p2 == "" or _tekstur_asal(visual, p2) == _path_asal("jalan", p2)),
+				"F2[%s]: jalan Base bahagian asal jalan" % slot_k)
+		else:
+			_semak(_tekstur_aktif(visual) == teks_k and spr_base.visible and not spr_angkasa.visible
+					and _asal_aktif(visual).is_empty(),
+				"F2[%s]: jalan Base item tangan kekal sprite asal" % slot_k)
 		sm.call("tukar_state", sm.get_node("AngkasaState"))
 		await _tunggu(130)
-		_semak(_tekstur_aktif(visual) == teks_k and spr_angkasa.visible and not spr_base.visible
-				and _bil_topeng(spr_angkasa) == topeng_jangka.size()
-				and _senarai_topeng(spr_angkasa) == topeng_jangka,
-			"F3[%s]: terapung Angkasa ikut topeng item" % slot_k)
+		var fam_f3 := _keluarga_dari_tex(spr_angkasa.texture)
+		if fam_f3 == "":
+			fam_f3 = "terapung_move"
+		if ganti_k:
+			var j3: Array = _jangka_asal(fam_f3, dil_k)
+			var p3: String = str(j3[0]) if not j3.is_empty() else ""
+			_semak(_tekstur_aktif(visual) == teks_k and not spr_angkasa.visible and not spr_base.visible
+					and _asal_aktif(visual) == j3
+					and (p3 == "" or _tekstur_asal(visual, p3) == _path_asal(fam_f3, p3)),
+				"F3[%s]: terapung Angkasa bahagian asal terapung (%s)" % [slot_k, fam_f3])
+		else:
+			_semak(_tekstur_aktif(visual) == teks_k and spr_angkasa.visible and not spr_base.visible
+					and _asal_aktif(visual).is_empty(),
+				"F3[%s]: terapung Angkasa item tangan kekal sprite asal" % slot_k)
 		_player.set_meta("lombong_aktif", true)
 		await _tunggu(140)
 		if ganti_k:
 			_semak(lombong.visible and lombong.texture == sheet_lombong_alat
-					and spr_angkasa.visible and not spr_base.visible
-					and _bil_topeng(spr_angkasa) == topeng_jangka.size()
-					and _senarai_topeng(spr_angkasa) == topeng_jangka
+					and not spr_angkasa.visible and not spr_base.visible
+					and _asal_aktif(visual) == _jangka_asal("lombong", dil_k)
 					and _tekstur_aktif(visual) == teks_k,
-				"F4[%s]: lombong guna helai alat + badan asal bertopeng" % slot_k)
+				"F4[%s]: lombong guna helai alat + bahagian asal lombong" % slot_k)
 		else:
 			_semak(lombong.visible and lombong.texture == sheet_lombong_asal
-					and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty(),
+					and not spr_angkasa.visible and _asal_aktif(visual).is_empty()
+					and _tekstur_aktif(visual).is_empty(),
 				"F4[%s]: lombong item tangan kekal helai asal" % slot_k)
 		_player.remove_meta("lombong_aktif")
 		await _tunggu(120)
@@ -846,38 +1010,45 @@ func _jalan() -> void:
 		await _tunggu(140)
 		if ganti_k:
 			_semak(alat.visible and alat.texture == sheet_alat_angkasa
-					and spr_angkasa.visible and not spr_base.visible
-					and _bil_topeng(spr_angkasa) == topeng_jangka.size()
-					and _senarai_topeng(spr_angkasa) == topeng_jangka
+					and not spr_angkasa.visible and not spr_base.visible
+					and _asal_aktif(visual) == _jangka_asal("harvest_angkasa", dil_k)
 					and _tekstur_aktif(visual) == teks_k,
-				"F5[%s]: harvest Angkasa guna helai alat angkasa + topeng item" % slot_k)
+				"F5[%s]: harvest Angkasa guna helai alat angkasa + bahagian asal harvest angkasa" % slot_k)
 		else:
 			_semak(alat.visible and alat.texture == sheet_alat_angkasa_asal
-					and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty(),
+					and not spr_angkasa.visible and _asal_aktif(visual).is_empty()
+					and _tekstur_aktif(visual).is_empty(),
 				"F5[%s]: harvest Angkasa item tangan kekal helai asal" % slot_k)
 		sm.call("tukar_state", sm.get_node("BaseState"))
 		await _tunggu(140)
 		if ganti_k:
 			_semak(alat.visible and alat.texture == sheet_alat_base
-					and spr_base.visible and not spr_angkasa.visible
-					and _bil_topeng(spr_base) == topeng_jangka.size()
-					and _senarai_topeng(spr_base) == topeng_jangka
+					and not spr_base.visible and not spr_angkasa.visible
+					and _asal_aktif(visual) == _jangka_asal("harvest_base", dil_k)
 					and _tekstur_aktif(visual) == teks_k,
-				"F6[%s]: harvest Base guna helai alat base + topeng item" % slot_k)
+				"F6[%s]: harvest Base guna helai alat base + bahagian asal harvest base" % slot_k)
 		else:
 			_semak(alat.visible and alat.texture == sh_harvest_base
-					and not spr_base.visible and _tekstur_aktif(visual).is_empty(),
+					and not spr_base.visible and _asal_aktif(visual).is_empty()
+					and _tekstur_aktif(visual).is_empty(),
 				"F6[%s]: harvest Base item tangan kekal helai asal" % slot_k)
 		_player.remove_meta("harvest_aktif")
 		await _tunggu(140)
-		_semak(not alat.visible and not lombong.visible and spr_base.visible
-				and not spr_angkasa.visible and _bil_topeng(spr_base) == topeng_jangka.size()
-				and _senarai_topeng(spr_base) == topeng_jangka
-				and _tekstur_aktif(visual) == teks_k,
-			"F7[%s]: selepas aksi rupa item kekal betul" % slot_k)
+		var fam_f7 := _keluarga_base(_player, spr_base)
+		if ganti_k:
+			_semak(not alat.visible and not lombong.visible and not spr_base.visible
+					and not spr_angkasa.visible
+					and _asal_aktif(visual) == _jangka_asal(fam_f7, dil_k)
+					and _tekstur_aktif(visual) == teks_k,
+				"F7[%s]: selepas aksi rupa item kekal betul (%s)" % [slot_k, fam_f7])
+		else:
+			_semak(not alat.visible and not lombong.visible and spr_base.visible
+					and not spr_angkasa.visible and _asal_aktif(visual).is_empty()
+					and _tekstur_aktif(visual) == teks_k,
+				"F7[%s]: selepas aksi item tangan kekal rupa asal" % slot_k)
 		EquipAuroraRef.set_slot_items(_player, {})
 		await _tunggu(100)
-		_semak(spr_base.visible and spr_base.material == null and _bil_topeng(spr_base) == 0
+		_semak(spr_base.visible and spr_base.material == null and _asal_aktif(visual).is_empty()
 				and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty()
 				and not g_lombong.visible and not g_harvest.visible,
 			"F8[%s]: tanggal item pulihkan rupa asal" % slot_k)
