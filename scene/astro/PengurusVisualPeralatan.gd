@@ -751,11 +751,13 @@ func _aksi_alat_aktif(pemain: Node) -> bool:
 	return false
 
 func _kemas_kini_sarung() -> void:
+	# Mod cut-out (kepala sahaja): sarung tangan equipment tidak dipaparkan.
+	var cutout: bool = cutout_aktif()
 	for ent in _sarung:
 		var sp: Sprite2D = ent.get("sprite")
 		if not is_instance_valid(sp):
 			continue
-		var pakai: bool = str(_slot_item.get(str(ent.get("slot", "")), "")) == str(ent.get("item_id", ""))
+		var pakai: bool = not cutout and str(_slot_item.get(str(ent.get("slot", "")), "")) == str(ent.get("item_id", ""))
 		sp.visible = pakai
 		if not pakai:
 			continue

@@ -84,7 +84,7 @@ var _suit_jauh: Dictionary = {} # id -> bool (Space Suit dipakai pemain jauh)
 var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh)
 var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
 var _jantina_jauh: Dictionary = {} # id -> "lelaki"/"perempuan" (lalai lelaki)
-var _kepala_jauh: Dictionary = {} # id -> 81..90, atau 0 = kepala asas
+var _kepala_jauh: Dictionary = {} # id -> 81..90 (lalai 87)
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
@@ -1043,9 +1043,12 @@ func _on_world_update(players: Dictionary) -> void:
 		var jantina_baru: String = "perempuan" if jantina_mentah == "perempuan" else "lelaki"
 		if not _jantina_jauh.has(id) or str(_jantina_jauh.get(id, "lelaki")) != jantina_baru:
 			_jantina_jauh[id] = jantina_baru
-		# Pilihan kepala variasi pemain jauh: snapshot jika ada, klien lama = 0.
+		# Pilihan kepala variasi pemain jauh: snapshot jika ada; klien lama
+		# atau nilai tidak sah guna lalai 87.
 		var kepala_baru: int = EquipAuroraRef.kepala_sah(int(data.get("kepala", 0)))
-		if not _kepala_jauh.has(id) or int(_kepala_jauh.get(id, 0)) != kepala_baru:
+		if kepala_baru == 0:
+			kepala_baru = EquipAuroraRef.KEPALA_LALAI
+		if not _kepala_jauh.has(id) or int(_kepala_jauh.get(id, EquipAuroraRef.KEPALA_LALAI)) != kepala_baru:
 			_kepala_jauh[id] = kepala_baru
 		# Pemain yang baru masuk: terus letak di posisi server (tiada lerp dari bucu).
 		var baru: bool = not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id])
@@ -1059,7 +1062,7 @@ func _on_world_update(players: Dictionary) -> void:
 			var jantina_nod: String = str(_jantina_jauh.get(id, "lelaki"))
 			if str(nod_jauh.get_meta("jantina", "")) != jantina_nod:
 				nod_jauh.set_meta("jantina", jantina_nod)
-			var kepala_nod: int = int(_kepala_jauh.get(id, 0))
+			var kepala_nod: int = int(_kepala_jauh.get(id, EquipAuroraRef.KEPALA_LALAI))
 			if int(nod_jauh.get_meta("kepala", 0)) != kepala_nod:
 				nod_jauh.set_meta("kepala", kepala_nod)
 		_pakai_status_jauh(nod_jauh, id)
@@ -1097,9 +1100,9 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	pemain.name = "PemainJauh_%s" % id
 	pemain.set_meta("local", false)
 	pemain.set_meta("id_jauh", id)
-	# Cut-out lalai; jantina snapshot atau fallback lelaki.
+	# Cut-out lalai; jantina snapshot atau fallback lelaki; kepala lalai 87.
 	pemain.set_meta("jantina", str(_jantina_jauh.get(id, "lelaki")))
-	pemain.set_meta("kepala", int(_kepala_jauh.get(id, 0)))
+	pemain.set_meta("kepala", int(_kepala_jauh.get(id, EquipAuroraRef.KEPALA_LALAI)))
 	var ysort := get_parent().get_node_or_null("Y_Sort_Container")
 	if ysort == null:
 		ysort = get_parent()

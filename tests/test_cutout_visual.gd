@@ -1,14 +1,16 @@
 extends Node2D
 
-## Ujian headless sistem cut-out astronaut lelaki/perempuan (SP default,
-## --mod=mp untuk mod MP): satu gambar setiap bahagian, state idle/jalan/
-## terapung/lombong/harvest, satu item/campuran/set penuh, dan peraturan
-## tiada Backpack = tiada api jetpack.
+## Ujian headless sistem cut-out fasa kepala (SP default, --mod=mp untuk mod MP):
+## hanya CutKepala dipaparkan; kepala lalai variasi 87 untuk lelaki dan
+## perempuan; Aurora Helmet menukar kepala kepada helmet.png; item Aurora lain
+## (Body, Shoe, Glove, Backpack) tiada kesan visual; kepala kekal beranimasi;
+## pilihan kepala 81..90, simpan SP dan hantar MP kekal berfungsi.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
-const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const DIR_CUT := "res://assets/aurora/cutout/"
+const NOD_LARANG := ["CutBadan", "CutBahuKiri", "CutBahuKanan", "CutKasutKiri",
+	"CutKasutKanan", "CutBackpack", "CutApi"]
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -46,9 +48,18 @@ func _nama_tex(sp: Sprite2D) -> String:
 		return ""
 	return sp.texture.resource_path.get_file()
 
-func _ada(nama: String) -> bool:
-	var sp := _cut_spr(nama)
-	return sp != null and sp.visible
+func _hanya_kepala_cut(cut: Node2D, tex: String) -> bool:
+	if cut == null:
+		return false
+	for nm in NOD_LARANG:
+		var sp := cut.get_node_or_null(nm) as Sprite2D
+		if sp != null and sp.visible:
+			return false
+	var kp := cut.get_node_or_null("CutKepala") as Sprite2D
+	return kp != null and kp.visible and _nama_tex(kp) == tex
+
+func _hanya_kepala(tex: String) -> bool:
+	return _hanya_kepala_cut(_cut, tex)
 
 func _ke_angkasa() -> void:
 	_sm.call("tukar_state", _sm.get_node("AngkasaState"))
@@ -64,7 +75,7 @@ func _set_jantina(j: String) -> void:
 
 func _jalan() -> void:
 	await _tunggu(60)
-	# 1) Aset satu gambar setiap bahagian.
+	# 1) Aset satu gambar setiap bahagian (fail lama dikekalkan).
 	var jangka := {
 		"kepala_lelaki.png": Vector2(963, 989),
 		"kepala_perempuan.png": Vector2(963, 993),
@@ -94,15 +105,15 @@ func _jalan() -> void:
 	await _tunggu(120)
 	_sm = _player.get_node_or_null("StateMachine")
 	# Laluan sebenar permainan: AuroraVisual dipasang semasa spawn tanpa
-	# sebarang meta jantina/gaya_cutout.
+	# sebarang meta jantina/gaya_cutout/kepala.
 	EquipAuroraRef.pastikan_visual(_player)
 	await _tunggu(120)
 	_vis = _player.get_node_or_null("AuroraVisual") as Node2D
 	_cut = _vis.get_node_or_null("CutoutVisual") as Node2D if _vis != null else null
 	_semak(_vis != null and _cut != null and _cut.visible
-		and not _player.has_meta("jantina")
+		and not _player.has_meta("jantina") and not _player.has_meta("kepala")
 		and EquipAuroraRef.gaya_cutout(_player),
-		"K2: CutoutVisual aktif secara lalai tanpa set_jantina")
+		"K2: CutoutVisual aktif secara lalai tanpa set_jantina/set_kepala")
 	if _cut == null:
 		_selesai()
 		return
@@ -113,19 +124,16 @@ func _jalan() -> void:
 	_semak(not spr_base.visible and spr_angkasa != null and alat != null and lombong != null,
 		"K3: sprite asal penuh disembunyi, komponen alat wujud")
 
-	# 2) Bogel lelaki/perempuan: kepala manusia + badan sahaja, tiada api.
-	_semak(_ada("CutKepala") and _nama_tex(_cut_spr("CutKepala")) == "kepala_lelaki.png"
-		and _ada("CutBadan") and not _ada("CutBahuKiri") and not _ada("CutBahuKanan")
-		and not _ada("CutKasutKiri") and not _ada("CutKasutKanan")
-		and not _ada("CutBackpack") and not _ada("CutApi"),
-		"K4: lalai lelaki tanpa item -> kepala lelaki + badan, tiada api/gear")
+	# 2) Pemain bogel: hanya kepala lalai 87, tiada badan/bahu/kasut/backpack/api.
+	_semak(_hanya_kepala("kepala_87.png"),
+		"K4: lalai tanpa item -> hanya kepala variasi 87, tiada gear/api")
 	await _set_jantina("perempuan")
-	_semak(_ada("CutKepala") and _nama_tex(_cut_spr("CutKepala")) == "kepala_perempuan.png",
-		"K5: perempuan -> kepala perempuan")
+	_semak(_hanya_kepala("kepala_87.png"),
+		"K5: perempuan -> kepala lalai 87 juga")
 	await _set_jantina("lelaki")
 
-	# 2b) Kepala variasi 81..90: menggantikan kepala asas untuk kedua-dua
-	#     jantina, kekal beranimasi, dan kembali ke kepala asas bila 0.
+	# 2b) Kepala variasi 81..90: pilihan berfungsi, lalai 87, 0/tidak sah
+	#     kembali ke 87, Helmet Aurora mengatasi kepala variasi.
 	var semua_var_ada := true
 	for n in range(81, 91):
 		var p_var := "res://assets/aurora/cutout/kepala_variasi/kepala_%d.png" % n
@@ -134,17 +142,17 @@ func _jalan() -> void:
 				or t_var.get_image().get_pixel(0, 0).a > 0.05:
 			semua_var_ada = false
 			print("  kepala variasi salah: ", p_var)
-	_semak(semua_var_ada and EquipAuroraRef.kepala(_player) == 0
+	_semak(semua_var_ada and EquipAuroraRef.kepala(_player) == 87
+		and EquipAuroraRef.KEPALA_LALAI == 87
 		and EquipAuroraRef.kepala_sah(81) == 81 and EquipAuroraRef.kepala_sah(90) == 90
 		and EquipAuroraRef.kepala_sah(80) == 0 and EquipAuroraRef.kepala_sah(91) == 0,
-		"K5b: 10 kepala variasi 81..90 wujud, lutsinar, lalai 0")
+		"K5b: 10 kepala variasi 81..90 wujud, lutsinar, lalai 87")
 	var var_ok := true
 	for n in range(81, 91):
 		EquipAuroraRef.set_kepala(_player, n)
 		await _tunggu(40)
 		var kp_var := _cut_spr("CutKepala")
-		if EquipAuroraRef.kepala(_player) != n or kp_var == null or not kp_var.visible \
-				or _nama_tex(kp_var) != "kepala_%d.png" % n:
+		if EquipAuroraRef.kepala(_player) != n or not _hanya_kepala("kepala_%d.png" % n):
 			var_ok = false
 			print("  kepala gagal: ", n, " -> ", _nama_tex(kp_var))
 		else:
@@ -161,223 +169,163 @@ func _jalan() -> void:
 	await _set_jantina("perempuan")
 	EquipAuroraRef.set_kepala(_player, 87)
 	await _tunggu(50)
-	_semak(_nama_tex(_cut_spr("CutKepala")) == "kepala_87.png",
+	_semak(_hanya_kepala("kepala_87.png"),
 		"K5d: kepala variasi 87 untuk perempuan")
 	EquipAuroraRef.set_kepala(_player, 0)
 	await _tunggu(50)
-	_semak(EquipAuroraRef.kepala(_player) == 0
-		and _nama_tex(_cut_spr("CutKepala")) == "kepala_perempuan.png",
-		"K5e: kepala 0 pulihkan kepala perempuan asas")
+	_semak(EquipAuroraRef.kepala(_player) == 87 and _hanya_kepala("kepala_87.png"),
+		"K5e: kepala 0 pulihkan kepala lalai 87")
 	await _set_jantina("lelaki")
 	EquipAuroraRef.set_kepala(_player, 99)
 	await _tunggu(40)
-	_semak(EquipAuroraRef.kepala(_player) == 0
-		and _nama_tex(_cut_spr("CutKepala")) == "kepala_lelaki.png",
-		"K5f: nilai kepala tidak sah kekal kepala asas")
+	_semak(EquipAuroraRef.kepala(_player) == 87 and _hanya_kepala("kepala_87.png"),
+		"K5f: nilai kepala tidak sah kekal kepala lalai 87")
 	EquipAuroraRef.set_kepala(_player, 85)
 	EquipAuroraRef.set_item(_player, "head", "item_0039")
 	await _tunggu(60)
-	_semak(_nama_tex(_cut_spr("CutKepala")) == "helmet.png",
-		"K5g: Aurora Helmet mengatasi kepala variasi")
-	EquipAuroraRef.set_slot_items(_player, {})
+	_semak(_hanya_kepala("helmet.png"),
+		"K5g: Aurora Helmet menggantikan kepala variasi dengan helmet")
+	EquipAuroraRef.set_item(_player, "head", "")
+	await _tunggu(60)
+	_semak(_hanya_kepala("kepala_85.png"),
+		"K5g2: tanggal Helmet -> kepala variasi pilihan (85) kembali")
 	EquipAuroraRef.set_kepala(_player, 85)
 	await _tunggu(60)
 	var sudut_var := {}
 	var akhir_kv := Time.get_ticks_msec() + 1000
 	while Time.get_ticks_msec() < akhir_kv:
 		await get_tree().process_frame
+		if not _hanya_kepala("kepala_85.png"):
+			sudut_var[999.0] = true
 		var kpv := _cut_spr("CutKepala")
 		if kpv != null and kpv.visible:
 			sudut_var[snappedf(rad_to_deg(kpv.rotation - PI), 0.05)] = true
-	_semak(sudut_var.size() >= 2,
+	_semak(sudut_var.size() >= 2 and not sudut_var.has(999.0),
 		"K5h: kepala variasi beranimasi ikut frame asal (%s)" % str(sudut_var.keys()))
 	EquipAuroraRef.set_kepala(_player, 0)
 	await _tunggu(60)
 
-	# 3) Satu item, campuran dan set penuh.
+	# 3) Item Aurora lain tiada kesan visual: hanya kepala kekal.
 	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
 	await _tunggu(80)
-	_semak(_ada("CutBahuKiri") and _ada("CutBahuKanan")
-		and _nama_tex(_cut_spr("CutBahuKiri")) == "bahu_kiri.png"
-		and _nama_tex(_cut_spr("CutBahuKanan")) == "bahu_kanan.png"
-		and _nama_tex(_cut_spr("CutKepala")) == "kepala_lelaki.png"
-		and not _ada("CutKasutKiri") and not _ada("CutBackpack"),
-		"K6: Body sahaja -> dua bahu Aurora, kepala manusia kekal")
+	_semak(_hanya_kepala("kepala_87.png"),
+		"K6: Body sahaja -> tiada bahu Aurora, hanya kepala 87")
 	EquipAuroraRef.set_slot_items(_player, {"leg": "item_0040"})
 	await _tunggu(80)
-	_semak(_ada("CutKasutKiri") and _ada("CutKasutKanan")
-		and _nama_tex(_cut_spr("CutKasutKiri")) == "kasut_kiri.png"
-		and _nama_tex(_cut_spr("CutKasutKanan")) == "kasut_kanan.png"
-		and not _ada("CutBahuKiri"),
-		"K7: Shoe sahaja -> dua kasut Aurora, gear lain tiada")
-	EquipAuroraRef.set_slot_items(_player, {"backpack": "item_0042", "head": "item_0039"})
+	_semak(_hanya_kepala("kepala_87.png"),
+		"K7: Shoe sahaja -> tiada kasut Aurora, hanya kepala 87")
+	EquipAuroraRef.set_slot_items(_player, {"backpack": "item_0042"})
 	await _tunggu(80)
-	_semak(_ada("CutBackpack") and _nama_tex(_cut_spr("CutBackpack")) == "backpack.png"
-		and _nama_tex(_cut_spr("CutKepala")) == "helmet.png"
-		and not _ada("CutApi"),
-		"K8: Backpack+Helmet -> backpack dan helmet Aurora, api tersorok di Base")
+	_semak(_hanya_kepala("kepala_87.png"),
+		"K8: Backpack sahaja -> tiada backpack/api, hanya kepala 87")
+	EquipAuroraRef.set_slot_items(_player, {"hand": "item_0041"})
+	await _tunggu(80)
+	_semak(_hanya_kepala("kepala_87.png"),
+		"K9: Glove sahaja -> tiada lapisan Aurora, hanya kepala 87")
 	EquipAuroraRef.set_slot_items(_player, {
 		"body": "item_0038", "head": "item_0039", "leg": "item_0040",
 		"hand": "item_0041", "backpack": "item_0042",
 	})
 	await _tunggu(80)
-	_semak(_ada("CutBahuKiri") and _ada("CutBahuKanan") and _ada("CutKasutKiri")
-		and _ada("CutKasutKanan") and _ada("CutBackpack") and _ada("CutKepala")
-		and _nama_tex(_cut_spr("CutKepala")) == "helmet.png",
-		"K9: set penuh -> semua bahagian cut-out kelihatan")
+	_semak(_hanya_kepala("helmet.png"),
+		"K9b: set penuh -> hanya kepala helmet, item lain tiada kesan visual")
+	EquipAuroraRef.set_slot_items(_player, {})
 
-	# 4) Jalan: kasut tunjuk/sorok bergilir dan berputar; kepala beranimasi.
-	var kasut_kiri := false
-	var kasut_kanan := false
-	var kasut_putar := false
+	# 4) Jalan: hanya kepala, bergerak ikut frame asal; tiada gear.
+	EquipAuroraRef.set_slot_items(_player, {
+		"body": "item_0038", "leg": "item_0040", "backpack": "item_0042",
+	})
+	await _tunggu(80)
+	var bersih_jalan := true
 	var kepala_bergerak := false
 	var pos_kepala0 := Vector2.ZERO
 	var ada_kepala0 := false
 	for _i in 70:
 		_player.global_position += Vector2(0.8, 0.0)
 		await get_tree().process_frame
-		var lk := _ada("CutKasutKiri")
-		var rk := _ada("CutKasutKanan")
-		if lk and not rk:
-			kasut_kiri = true
-		elif rk and not lk:
-			kasut_kanan = true
-		if lk or rk:
-			var spk := _cut_spr("CutKasutKiri") if lk else _cut_spr("CutKasutKanan")
-			if spk != null and absf(rad_to_deg(spk.rotation - PI)) >= 20.0:
-				kasut_putar = true
+		if not _hanya_kepala("kepala_87.png"):
+			bersih_jalan = false
 		var spkep := _cut_spr("CutKepala")
-		if spkep != null:
+		if spkep != null and spkep.visible:
 			if not ada_kepala0:
 				ada_kepala0 = true
 				pos_kepala0 = spkep.position
 			elif not spkep.position.is_equal_approx(pos_kepala0):
 				kepala_bergerak = true
-	_semak(kasut_kiri and kasut_kanan and kasut_putar,
-		"K10: jalan -> kasut kiri/kanan bergilir dan berputar")
+	_semak(bersih_jalan, "K10: jalan dengan Body+Shoe+Backpack -> hanya kepala, tiada gear")
 	_semak(kepala_bergerak, "K11: jalan -> kepala bergerak ikut frame asal")
 	await _tunggu(360)
 
-	# 5) Terbang tanpa Backpack: tiada api, tak kira idle atau gerak; kaki hilang
-	#    masa terapung_move; bahu/helmet diam masa terapung_move.
-	EquipAuroraRef.set_slot_items(_player, {
-		"body": "item_0038", "head": "item_0039", "leg": "item_0040",
-	})
+	# 5) Terbang dengan set penuh + Backpack: tiada api/backpack, hanya kepala.
+	EquipAuroraRef.set_mask(_player, 31)
 	await _ke_angkasa()
 	_player.velocity = Vector2.ZERO
 	await _tunggu(360)
-	_semak(not _ada("CutApi") and not _ada("CutBackpack"),
-		"K12: terapung idle tanpa Backpack -> tiada api")
+	_semak(_hanya_kepala("helmet.png"),
+		"K12: terapung idle set penuh -> hanya kepala helmet, tiada api/backpack")
 	var api_tiada_sepanjang := true
+	var sudut_awal := 0.0
+	var ada_sudut := false
+	var kepala_diam := true
 	for _i in 70:
 		_player.global_position += Vector2(0.8, 0.0)
 		await get_tree().process_frame
-		if _ada("CutApi"):
+		if not _hanya_kepala("helmet.png"):
 			api_tiada_sepanjang = false
-	_semak(api_tiada_sepanjang, "K13: terbang tanpa Backpack -> tiada api sepanjang masa")
-	var kaki_hilang := not _ada("CutKasutKiri") and not _ada("CutKasutKanan")
-	var sudut_awal: Dictionary = {}
-	var diam_bahu := true
-	for _i in 40:
-		_player.global_position += Vector2(0.8, 0.0)
-		await get_tree().process_frame
-		for nm in ["CutBahuKiri", "CutBahuKanan", "CutKepala", "CutBackpack"]:
-			var sp := _cut_spr(nm)
-			if sp != null and sp.visible:
-				var deg := snappedf(rad_to_deg(sp.rotation), 0.05)
-				if not sudut_awal.has(nm):
-					sudut_awal[nm] = deg
-				elif not is_equal_approx(float(sudut_awal[nm]), deg):
-					diam_bahu = false
-	_semak(kaki_hilang, "K14: terapung_move -> kasut disembunyi")
-	_semak(diam_bahu and sudut_awal.has("CutBahuKiri") and sudut_awal.has("CutKepala"),
-		"K15: terapung_move -> bahu dan helmet diam")
-
-	# 6) Terbang dengan Backpack: api kecil masa idle, api panjang beranimasi
-	#    masa gerak; bahu/backpack/helmet kekal diam.
-	EquipAuroraRef.set_slot_items(_player, {
-		"body": "item_0038", "head": "item_0039", "leg": "item_0040",
-		"backpack": "item_0042",
-	})
-	await _tunggu(80)
+		var spkep := _cut_spr("CutKepala")
+		if spkep != null and spkep.visible:
+			var deg := snappedf(rad_to_deg(spkep.rotation), 0.05)
+			if not ada_sudut:
+				ada_sudut = true
+				sudut_awal = deg
+			elif not is_equal_approx(sudut_awal, deg):
+				kepala_diam = false
+	_semak(api_tiada_sepanjang,
+		"K13: terapung_move set penuh -> hanya kepala helmet sepanjang masa")
+	_semak(kepala_diam and ada_sudut,
+		"K14: terapung_move -> kepala (helmet) diam ikut frame asal")
+	EquipAuroraRef.set_slot_items(_player, {"backpack": "item_0042", "body": "item_0038"})
+	await _tunggu(120)
+	_semak(_hanya_kepala("kepala_87.png") and not _cut_spr("CutApi").visible,
+		"K15: terapung tanpa Helmet -> kepala variasi 87, tiada api walaupun ada Backpack")
 	_player.velocity = Vector2.ZERO
-	_player.global_position = _player.global_position
-	await _tunggu(420)
-	var api := _cut_spr("CutApi")
-	_semak(api != null and api.visible and _nama_tex(api) == "api_kecil.png"
-		and _ada("CutKasutKiri") and _ada("CutKasutKanan"),
-		"K16: terapung idle dengan Backpack -> api kecil, kasut kembali")
-	var bentuk_api := {}
-	var sudut_statis := {}
-	var statis_ok := true
-	for _i in 80:
-		_player.global_position += Vector2(0.8, 0.0)
-		await get_tree().process_frame
-		if api != null and api.visible:
-			var kunci := "%s|%s|%s" % [str(api.scale.snapped(Vector2(0.01, 0.01))),
-				str(snappedf(rad_to_deg(api.rotation), 0.1)), str(api.position.snapped(Vector2(0.1, 0.1)))]
-			bentuk_api[kunci] = true
-		for nm in ["CutBahuKiri", "CutBackpack", "CutKepala"]:
-			var sp := _cut_spr(nm)
-			if sp != null and sp.visible:
-				var deg := snappedf(rad_to_deg(sp.rotation), 0.05)
-				if not sudut_statis.has(nm):
-					sudut_statis[nm] = deg
-				elif not is_equal_approx(float(sudut_statis[nm]), deg):
-					statis_ok = false
-	_semak(api != null and api.visible and _nama_tex(api) == "api_besar.png"
-		and bentuk_api.size() >= 3,
-		"K17: terapung_move dengan Backpack -> api panjang beranimasi (%d bentuk)" % bentuk_api.size())
-	_semak(statis_ok and sudut_statis.has("CutBahuKiri") and sudut_statis.has("CutKepala")
-		and not _ada("CutKasutKiri") and not _ada("CutKasutKanan"),
-		"K18: api bergerak, bahu/helmet/backpack diam, tiada kaki")
-	_player.velocity = Vector2.ZERO
-	await _tunggu(420)
-	_semak(api != null and api.visible and _nama_tex(api) == "api_kecil.png",
-		"K19: kembali terapung idle -> api kecil semula")
-	# Tanggal Backpack -> api terus hilang walaupun masih terapung.
-	EquipAuroraRef.set_item(_player, "backpack", "")
-	await _tunggu(80)
-	_semak(not _ada("CutApi"), "K20: tanggal Backpack masa terapung -> api hilang")
-
-	# 7) Harvest dan lombong (Base dan Angkasa) dengan set penuh.
-	EquipAuroraRef.set_mask(_player, 31)
 	await _ke_base()
+
+	# 6) Harvest dan lombong (Base dan Angkasa) dengan set penuh: tiada glove,
+	#    hanya kepala.
+	EquipAuroraRef.set_mask(_player, 31)
+	await _tunggu(80)
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(180)
 	var g_h := alat.get_node_or_null("AuroraGloveHarvest") as Sprite2D
-	var offset_badan := {}
+	var g_l := lombong.get_node_or_null("AuroraGloveLombong") as Sprite2D
+	var bersih_h := g_h != null
 	var akhir_h := Time.get_ticks_msec() + 500
 	while Time.get_ticks_msec() < akhir_h:
 		await get_tree().process_frame
-		var spb := _cut_spr("CutBadan")
-		if spb != null and spb.visible:
-			offset_badan[Vector2i(roundi(spb.position.x), roundi(spb.position.y))] = true
-	_semak(_ada("CutBahuKiri") and _ada("CutKepala") and _ada("CutBackpack")
-		and _ada("CutKasutKiri") and not _ada("CutApi") and offset_badan.size() >= 2
-		and g_h != null and g_h.visible,
-		"K21: harvest Base -> badan beranimasi, gear kekal, glove nampak, tiada api")
+		if not _hanya_kepala("helmet.png") or (g_h != null and g_h.visible):
+			bersih_h = false
+	_semak(bersih_h,
+		"K21: harvest Base set penuh -> hanya kepala helmet, glove Aurora tiada kesan")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 	_player.set_meta("lombong_aktif", true)
 	await _tunggu(180)
-	_semak(_ada("CutBahuKiri") and _ada("CutKepala") and not _ada("CutKasutKiri")
-		and not _ada("CutKasutKanan") and not _ada("CutApi"),
-		"K22: lombong Base -> gear kekal, kasut tiada, tiada api")
+	_semak(_hanya_kepala("helmet.png") and g_l != null and not g_l.visible,
+		"K22: lombong Base set penuh -> hanya kepala helmet, glove Aurora tiada kesan")
 	_player.remove_meta("lombong_aktif")
 	await _tunggu(160)
 	await _ke_angkasa()
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(180)
-	_semak(_ada("CutBahuKiri") and _ada("CutKepala")
-		and not _ada("CutKasutKiri") and not _ada("CutKasutKanan")
-		and not _ada("CutApi"),
-		"K23: harvest Angkasa -> gear kekal, kasut tiada, tiada api")
+	_semak(_hanya_kepala("helmet.png") and g_h != null and not g_h.visible,
+		"K23: harvest Angkasa set penuh -> hanya kepala helmet, glove tiada kesan")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 	await _ke_base()
 
-	# 8) Pemain kedua: lalai lelaki tanpa meta, kemudian tukar perempuan.
+	# 7) Pemain kedua: lalai kepala 87 tanpa meta, body tiada kesan, perempuan
+	#    juga kepala 87.
 	var player2 := ASTRO_SCENE.instantiate() as Node2D
 	player2.name = "PemainCutout2"
 	add_child(player2)
@@ -387,20 +335,16 @@ func _jalan() -> void:
 	await _tunggu(100)
 	var vis2 := player2.get_node_or_null("AuroraVisual") as Node2D
 	var cut2 := vis2.get_node_or_null("CutoutVisual") as Node2D if vis2 != null else null
-	var sep2 := cut2.get_node_or_null("CutKepala") as Sprite2D if cut2 != null else null
-	var bahu2 := cut2.get_node_or_null("CutBahuKiri") as Sprite2D if cut2 != null else null
-	_semak(cut2 != null and cut2.visible and sep2 != null and sep2.visible
-		and _nama_tex(sep2) == "kepala_lelaki.png"
-		and bahu2 != null and bahu2.visible,
-		"K24a: pemain kedua tanpa jantina -> cut-out lalai lelaki + gear")
+	_semak(cut2 != null and cut2.visible and _hanya_kepala_cut(cut2, "kepala_87.png"),
+		"K24a: pemain kedua tanpa meta -> hanya kepala 87, body tiada kesan")
 	EquipAuroraRef.set_jantina(player2, "perempuan")
 	await _tunggu(80)
-	_semak(_nama_tex(sep2) == "kepala_perempuan.png",
-		"K24b: pemain kedua perempuan -> kepala perempuan")
+	_semak(_hanya_kepala_cut(cut2, "kepala_87.png"),
+		"K24b: pemain kedua perempuan -> kepala 87 juga")
 	player2.queue_free()
 
-	# 9) MP: pemain jauh guna cut-out; snapshot tiada jantina = lelaki,
-	#    snapshot dengan jantina = ikut jantina.
+	# 8) MP: pemain jauh ikut snapshot kepala (lalai 87 bila tiada/tidak sah);
+	#    item lain tiada kesan visual.
 	var se_aktif_asal: bool = NetworkManager.aktif
 	NetworkManager.aktif = true
 	NetworkManager.mod_server = false
@@ -426,37 +370,37 @@ func _jalan() -> void:
 	var jauh = mw.get("_pemain_jauh").get("7") as Node2D
 	var vis_j := jauh.get_node_or_null("AuroraVisual") if jauh != null else null
 	var cut_j := vis_j.get_node_or_null("CutoutVisual") if vis_j != null else null
-	var kep_j := cut_j.get_node_or_null("CutKepala") as Sprite2D if cut_j != null else null
-	_semak(cut_j != null and cut_j.visible and kep_j != null and kep_j.visible
-		and _nama_tex(kep_j) == "kepala_lelaki.png",
-		"K26a: pemain jauh MP tanpa jantina snapshot -> cut-out fallback lelaki")
+	_semak(cut_j != null and cut_j.visible and EquipAuroraRef.kepala(jauh) == 87
+		and _hanya_kepala_cut(cut_j, "kepala_87.png"),
+		"K26a: pemain jauh MP tanpa kepala snapshot -> lalai 87")
 	var data_jauh2 := data_jauh.duplicate(true)
 	data_jauh2["7"]["jantina"] = "perempuan"
 	mw.call("_on_world_update", data_jauh2)
 	await _tunggu(100)
 	_semak(jauh != null and EquipAuroraRef.jantina(jauh) == "perempuan"
-		and kep_j != null and _nama_tex(kep_j) == "kepala_perempuan.png",
-		"K26b: pemain jauh MP ikut jantina snapshot (perempuan)")
+		and _hanya_kepala_cut(cut_j, "kepala_87.png"),
+		"K26b: pemain jauh MP perempuan -> kepala 87")
 	var data_jauh3 := data_jauh.duplicate(true)
-	data_jauh3["7"]["kepala"] = 87
+	data_jauh3["7"]["kepala"] = 83
 	mw.call("_on_world_update", data_jauh3)
 	await _tunggu(100)
-	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 87
-		and kep_j != null and _nama_tex(kep_j) == "kepala_87.png",
-		"K26c: pemain jauh MP ikut kepala snapshot (87)")
+	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 83
+		and _hanya_kepala_cut(cut_j, "kepala_83.png"),
+		"K26c: pemain jauh MP ikut kepala snapshot (83)")
 	var data_jauh4 := data_jauh.duplicate(true)
 	data_jauh4["7"]["jantina"] = "perempuan"
 	data_jauh4["7"]["kepala"] = 999
+	data_jauh4["7"]["peralatan"] = {"body": "item_0038", "leg": "item_0040", "backpack": "item_0042"}
 	mw.call("_on_world_update", data_jauh4)
 	await _tunggu(100)
-	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 0
-		and kep_j != null and _nama_tex(kep_j) == "kepala_perempuan.png",
-		"K26d: kepala tidak sah jatuh balik ke kepala asas ikut jantina")
+	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 87
+		and _hanya_kepala_cut(cut_j, "kepala_87.png"),
+		"K26d: kepala tidak sah jatuh balik ke lalai 87; item lain tiada kesan")
 	ibu_jauh.queue_free()
 	await _tunggu(60)
 	NetworkManager.aktif = se_aktif_asal
 
-	# 10) Mod frame-swap lama masih boleh dipilih dengan gaya_cutout=false.
+	# 9) Mod frame-swap lama masih boleh dipilih dengan gaya_cutout=false.
 	EquipAuroraRef.set_gaya_cutout(_player, false)
 	EquipAuroraRef.set_slot_items(_player, {})
 	await _tunggu(120)

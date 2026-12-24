@@ -1,11 +1,11 @@
 extends Node2D
 
-## Sistem visual cut-out astronaut lelaki/perempuan.
-## Satu item = satu gambar; setiap bahagian digerakkan melalui position,
-## rotation dan visible ikut frame serta state astronaut asal.
-## Mod ini aktif secara lalai untuk semua pemain (SP/MP). Meta "jantina"
-## memilih "lelaki" (lalai) atau "perempuan"; meta "gaya_cutout" = false
-## memulihkan mod frame-swap lama (AuroraVisual) untuk perbandingan.
+## Sistem visual cut-out (fasa kepala sahaja).
+## Mod ini aktif secara lalai untuk semua pemain (SP/MP). Hanya CutKepala
+## dipaparkan: helmet Aurora bila item kepala dipakai, atau kepala variasi
+## pilihan pemain (lalai 87) untuk kedua-dua jantina. Bahagian badan, bahu,
+## kasut, backpack dan api jetpack tidak dipaparkan lagi. Meta "gaya_cutout"
+## = false memulihkan mod frame-swap lama (AuroraVisual) untuk perbandingan.
 ## Visual sahaja: tiada logik gerakan, kelajuan, lombong, harvest, HP atau
 ## inventory diubah.
 
@@ -22,6 +22,8 @@ const T_KASUT_KANAN: Texture2D = preload("res://assets/aurora/cutout/kasut_kanan
 const T_BACKPACK: Texture2D = preload("res://assets/aurora/cutout/backpack.png")
 const T_API_KECIL: Texture2D = preload("res://assets/aurora/cutout/api_kecil.png")
 const T_API_BESAR: Texture2D = preload("res://assets/aurora/cutout/api_besar.png")
+## Kepala variasi lalai (lelaki dan perempuan).
+const KEPALA_LALAI: int = 87
 ## Sepuluh kepala variasi (rambut + muka sekali, PNG lutsinar).
 const KEPALA_VARIASI: Dictionary = {
 	81: preload("res://assets/aurora/cutout/kepala_variasi/kepala_81.png"),
@@ -133,9 +135,6 @@ func kemas_kini() -> void:
 	var data_slot = ibu.call("get_slot_items") if ibu.has_method("get_slot_items") else {}
 	if typeof(data_slot) == TYPE_DICTIONARY:
 		slots = data_slot as Dictionary
-	var jantina: String = str(pemain.get_meta("jantina", "lelaki")).to_lower()
-	if jantina != "perempuan":
-		jantina = "lelaki"
 	var angkasa: bool = str(spr_sumber.name).to_lower().contains("angkasa")
 	var bingkai: int = maxi(spr_sumber.frame, 0)
 
@@ -150,19 +149,21 @@ func kemas_kini() -> void:
 	global_scale = skala
 	visible = true
 
-	var ada_body: bool = str(slots.get("body", "")) != ""
 	var ada_head: bool = str(slots.get("head", "")) != ""
-	var ada_leg: bool = str(slots.get("leg", "")) != ""
-	var ada_backpack: bool = str(slots.get("backpack", "")) != ""
 
-	# Badan (torso) sentiasa ada sebagai asas manusia; kepala ikut jantina
-	# atau helmet Aurora bila item kepala dipakai.
-	_pasang("CutBadan", T_BADAN, R_BADAN, spr_sumber, angkasa, keluarga, "badan", bingkai, true)
-	var tex_kepala: Texture2D = T_KEPALA_PEREMPUAN if jantina == "perempuan" else T_KEPALA_LELAKI
-	var rect_kepala: Rect2 = R_KEPALA_PEREMPUAN if jantina == "perempuan" else R_KEPALA_LELAKI
-	var kepala_var: int = int(pemain.get_meta("kepala", 0))
-	if not KEPALA_VARIASI.has(kepala_var):
-		kepala_var = 0
+	# Fasa kepala sahaja: bahagian lain tidak dipaparkan. Kod lama dikekalkan
+	# tetapi tidak digunakan untuk visual sekarang.
+	for nama in ["CutBadan", "CutBahuKiri", "CutBahuKanan", "CutKasutKiri",
+			"CutKasutKanan", "CutBackpack", "CutApi"]:
+		var sp_lain: Sprite2D = _spr.get(nama) as Sprite2D
+		if sp_lain != null:
+			sp_lain.visible = false
+
+	# Kepala: Helmet Aurora bila item kepala dipakai; jika tidak, kepala
+	# variasi pilihan pemain (lalai 87) untuk kedua-dua jantina.
+	var tex_kepala: Texture2D = KEPALA_VARIASI[KEPALA_LALAI] as Texture2D
+	var rect_kepala: Rect2 = R_KEPALA_VARIASI
+	var kepala_var: int = _kepala_sah(pemain.get_meta("kepala", 0))
 	if ada_head:
 		tex_kepala = T_HELMET
 		rect_kepala = R_HELMET
@@ -171,24 +172,12 @@ func kemas_kini() -> void:
 		rect_kepala = R_KEPALA_VARIASI
 	_pasang("CutKepala", tex_kepala, rect_kepala, spr_sumber, angkasa, keluarga, "kepala", bingkai, true)
 
-	# Bahu kiri/kanan: item Aurora Body.
-	_pasang("CutBahuKiri", T_BAHU_KIRI, R_BAHU_KIRI, spr_sumber, angkasa, keluarga, "badan", bingkai, ada_body)
-	_pasang("CutBahuKanan", T_BAHU_KANAN, R_BAHU_KANAN, spr_sumber, angkasa, keluarga, "badan", bingkai, ada_body)
-
-	# Kasut kiri/kanan: item Aurora Shoe. Tunjuk/sorok dan berayun masa jalan;
-	# hilang masa terbang (terapung_move) atau state asal yang tiada kaki.
-	var ada_kaki: bool = ada_leg and _ada_kaki(keluarga)
-	var ayun_kiri: float = SUDUT_AYUN_KASUT if keluarga == "jalan" else 0.0
-	var ayun_kanan: float = -SUDUT_AYUN_KASUT if keluarga == "jalan" else 0.0
-	_pasang("CutKasutKiri", T_KASUT_KIRI, R_KASUT_KIRI, spr_sumber, angkasa, keluarga, "kaki_kiri", bingkai, ada_kaki, ayun_kiri)
-	_pasang("CutKasutKanan", T_KASUT_KANAN, R_KASUT_KANAN, spr_sumber, angkasa, keluarga, "kaki_kanan", bingkai, ada_kaki, ayun_kanan)
-
-	# Backpack: item Aurora Backpack.
-	_pasang("CutBackpack", T_BACKPACK, R_BACKPACK, spr_sumber, angkasa, keluarga, "belakang", bingkai, ada_backpack)
-
-	# Api jetpack: tiada Backpack = tiada api langsung. Dengan Backpack, api
-	# kecil masa terapung idle dan api panjang bercelita masa terapung move.
-	_kemas_api(spr_sumber, keadaan, keluarga, bingkai, ada_backpack)
+## Kepala variasi sah daripada meta (81..90); 0 bermakna guna lalai 87.
+func _kepala_sah(nilai) -> int:
+	var n: int = int(nilai)
+	if n >= 81 and n <= 90 and KEPALA_VARIASI.has(n):
+		return n
+	return 0
 
 func _ada_kaki(keluarga: String) -> bool:
 	var geo: Dictionary = DefRef.geometri_bahagian(keluarga, "kaki")
