@@ -184,6 +184,7 @@ var butang_selepas_beg: Button = null
 var _ukuran_slot: float = SAIZ_SLOT_LALAI
 var _id_keterangan: String = ""
 var _dari_kapal_keterangan: bool = false
+var _data_keterangan: Dictionary = {}
 var _halaman_kapal: int = 0
 var _halaman_beg: int = 0
 var _seret = SeretInventoriRef.new()
@@ -1317,13 +1318,25 @@ func _jidar_ikon_slot() -> int:
 func _saiz_fon_slot() -> int:
 	return clampi(int(round(_ukuran_slot * 0.33)), 5, 9)
 
+## Benar bila slot data ini ialah slot yang sedang dipilih. Item stack ikut
+## id; item non-stack (Equipment/Weapon/Drone) ikut slot dict itu sendiri supaya
+## hanya satu unit yang sama jenis ditanda.
+func _slot_sama(data_slot: Dictionary, data_pilihan: Dictionary) -> bool:
+	if data_slot.is_empty() or data_pilihan.is_empty():
+		return false
+	var id: String = str(data_pilihan.get("id", ""))
+	if id.is_empty() or str(data_slot.get("id", "")) != id:
+		return false
+	if InventoriSusunRef.boleh_stack(id):
+		return true
+	return is_same(data_slot, data_pilihan)
+
 func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
 	slot.data = data
 	slot.dari_kapal = dari_kapal
-	var dipilih: bool = not _id_keterangan.is_empty() \
-		and str(data.get("id", "")) == _id_keterangan \
-		and dari_kapal == _dari_kapal_keterangan
+	var dipilih: bool = dari_kapal == _dari_kapal_keterangan \
+		and _slot_sama(data, _data_keterangan)
 	slot.terpilih = dipilih
 	_hiaskan_slot(slot, dipilih)
 
@@ -1990,6 +2003,7 @@ func _kemas_kini_timer_keterangan() -> void:
 func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 	_id_keterangan = str(data.get("id", ""))
 	_dari_kapal_keterangan = dari_kapal
+	_data_keterangan = data
 	var ikon = data.get("ikon")
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
@@ -2009,9 +2023,7 @@ func _tandakan_slot_terpilih(data: Dictionary, dari_kapal: bool) -> void:
 			if not (anak is SlotGrid):
 				continue
 			var s := anak as SlotGrid
-			var sama: bool = not id.is_empty() and not s.data.is_empty() \
-				and str(s.data.get("id", "")) == id \
-				and s.dari_kapal == dari_kapal
+			var sama: bool = s.dari_kapal == dari_kapal and _slot_sama(s.data, data)
 			s.terpilih = sama
 			_hiaskan_slot(s, sama)
 	if is_instance_valid(slot_equip):
@@ -2074,6 +2086,16 @@ func _segarkan_keterangan() -> void:
 		return
 	_kosongkan_keterangan()
 
+func _data_masih_ada(data: Dictionary, dari_kapal: bool) -> bool:
+	if data.is_empty():
+		return false
+	var senarai: Array = _senarai_kapal() if dari_kapal else _senarai_beg()
+	for entri in senarai:
+		if typeof(entri) == TYPE_DICTIONARY and is_same(entri, data) \
+				and int(entri.get("kuantiti", 0)) > 0:
+			return true
+	return false
+
 func _cari_data_keterangan(dari_kapal: bool):
 	if not dari_kapal and _id_keterangan == EquipSuitRef.ID_SUIT and _suit_sedang_dipakai():
 		var data_suit: Dictionary = _data_suit_semasa()
@@ -2084,6 +2106,8 @@ func _cari_data_keterangan(dari_kapal: bool):
 		var data_aurora: Dictionary = _data_aurora_semasa(_id_keterangan)
 		if not data_aurora.is_empty():
 			return data_aurora
+	if _dari_kapal_keterangan == dari_kapal and _data_masih_ada(_data_keterangan, dari_kapal):
+		return _data_keterangan
 	var senarai: Array = _senarai_kapal() if dari_kapal else _senarai_beg()
 	for entri in senarai:
 		if str(entri.get("id", "")) == _id_keterangan:
@@ -2092,6 +2116,7 @@ func _cari_data_keterangan(dari_kapal: bool):
 
 func _kosongkan_keterangan() -> void:
 	_id_keterangan = ""
+	_data_keterangan = {}
 	_teks_butiran_semasa = ""
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = null
@@ -2255,10 +2280,17 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
 		return
+	var jumlah_semasa: int = int(inv.bilangan_item(id))
+	if jumlah_semasa <= 0:
+		return
+	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
+	# Item non-stack: drag hanya bawa unit dari slot itu. Up/Down (bukan seret)
+	# masih memindah semua unit jenis yang sama.
+	var diminta: int = jumlah_semasa
+	if not boleh_stack and sebagai_seret:
+		diminta = clampi(int(data.get("kuantiti", 1)), 1, jumlah_semasa)
 	if _kapal_mp():
-		var ada_mp: int = int(inv.bilangan_item(id))
-		if ada_mp > 0:
-			_hantar_pindah_mp(id, ada_mp, "ke_kapal", sebagai_seret)
+		_hantar_pindah_mp(id, diminta, "ke_kapal", sebagai_seret)
 		return
 	if not bool(kapal.call("boleh_simpan", id)):
 		return
@@ -2270,10 +2302,7 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 			break
 	if sumber.is_empty():
 		return
-	var jumlah_semasa: int = int(inv.bilangan_item(id))
-	if jumlah_semasa <= 0:
-		return
-	var ada: int = jumlah_semasa
+	var ada: int = diminta
 	var kunci_simpan: String = "ke_kapal:" + id
 	var abaikan_berat: bool = false
 	if sebagai_seret:
@@ -2317,24 +2346,28 @@ func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
 		return
-	if _kapal_mp():
-		var banyak_mp: int = int(data.get("kuantiti", 0))
-		if banyak_mp > 0:
-			_hantar_pindah_mp(id, banyak_mp, "ke_beg", sebagai_seret)
-		return
-	var diminta: int = int(data.get("kuantiti", 0))
+	var jumlah_ada: int = int(data.get("kuantiti", 0))
 	if kapal.has_method("bilangan_simpanan"):
-		diminta = int(kapal.call("bilangan_simpanan", id))
-	if diminta <= 0:
+		jumlah_ada = int(kapal.call("bilangan_simpanan", id))
+	if jumlah_ada <= 0:
+		return
+	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
+	# Item non-stack: drag hanya ambil unit dari slot itu. Down (bukan seret)
+	# masih memindah semua unit jenis yang sama.
+	var diminta: int = jumlah_ada
+	if not boleh_stack and sebagai_seret:
+		diminta = clampi(int(data.get("kuantiti", 1)), 1, jumlah_ada)
+	if _kapal_mp():
+		_hantar_pindah_mp(id, diminta, "ke_beg", sebagai_seret)
 		return
 	var kunci_ambil: String = "ke_beg:" + id
 	var abaikan_berat: bool = false
 	if sebagai_seret:
 		if _drag_stack_sudah.has(kunci_ambil) \
-				and int(_drag_stack_sudah.get(kunci_ambil, -1)) == diminta:
+				and int(_drag_stack_sudah.get(kunci_ambil, -1)) == jumlah_ada:
 			abaikan_berat = true
 		else:
-			_drag_stack_sudah[kunci_ambil] = diminta
+			_drag_stack_sudah[kunci_ambil] = jumlah_ada
 	var banyak: int = diminta
 	if not abaikan_berat:
 		banyak = _kuantiti_ikut_berat("pemain", id, diminta)
@@ -2345,7 +2378,7 @@ func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 	if diambil <= 0:
 		return
 	if sebagai_seret:
-		var sisa_ambil: int = diminta - diambil
+		var sisa_ambil: int = jumlah_ada - diambil
 		if sisa_ambil <= 0:
 			_drag_stack_sudah.erase(kunci_ambil)
 		else:

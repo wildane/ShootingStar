@@ -7,6 +7,9 @@ extends Node2D
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
+const SUSUN := preload("res://scene/Inventory/InventoriSusun.gd")
+const ID_DRONE := "drone_ringan"
+const ID_BACKPACK := "item_0042"
 
 class KapalPalsu extends Node2D:
 	var simpanan: Array[Dictionary] = []
@@ -18,12 +21,22 @@ class KapalPalsu extends Node2D:
 	func boleh_simpan(_id: String) -> bool:
 		return true
 	func bilangan_simpanan(id: String) -> int:
-		var e = _cari(id)
-		return int(e.get("kuantiti", 0)) if e != null else 0
+		var jumlah := 0
+		for e in simpanan:
+			if str(e.get("id", "")) == id:
+				jumlah += int(e.get("kuantiti", 0))
+		return jumlah
 	func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
-		var e = _cari(str(data.get("id", "")))
+		var id: String = str(data.get("id", ""))
+		if not SUSUN.boleh_stack(id):
+			for i in banyak:
+				simpanan.append({"id": id, "nama": str(data.get("nama", "Item")),
+					"ikon": data.get("ikon"), "ikon_path": str(data.get("ikon_path", "")),
+					"scene_path": str(data.get("scene_path", "")), "kuantiti": 1})
+			return banyak
+		var e = _cari(id)
 		if e == null:
-			var baru: Dictionary = {"id": str(data.get("id", "")), "nama": str(data.get("nama", "Item")),
+			var baru: Dictionary = {"id": id, "nama": str(data.get("nama", "Item")),
 				"ikon": data.get("ikon"), "ikon_path": str(data.get("ikon_path", "")),
 				"scene_path": str(data.get("scene_path", "")), "kuantiti": 0}
 			simpanan.append(baru)
@@ -32,16 +45,24 @@ class KapalPalsu extends Node2D:
 		ed["kuantiti"] = int(ed.get("kuantiti", 0)) + banyak
 		return banyak
 	func tolak_simpanan(id: String, banyak: int) -> int:
-		var e = _cari(id)
-		if e == null:
-			return 0
-		var ed: Dictionary = e
-		var ada := int(ed.get("kuantiti", 0))
-		var ambil := mini(ada, banyak)
-		ed["kuantiti"] = ada - ambil
-		if int(ed["kuantiti"]) <= 0:
-			simpanan.erase(ed)
-		return ambil
+		var diambil := 0
+		var baki := banyak
+		for i in range(simpanan.size() - 1, -1, -1):
+			if baki <= 0:
+				break
+			var e: Dictionary = simpanan[i]
+			if str(e.get("id", "")) != id:
+				continue
+			var ada := int(e.get("kuantiti", 0))
+			var ambil := mini(ada, baki)
+			if ambil <= 0:
+				continue
+			e["kuantiti"] = ada - ambil
+			baki -= ambil
+			diambil += ambil
+			if int(e.get("kuantiti", 0)) <= 0:
+				simpanan.remove_at(i)
+		return diambil
 
 var URL := "ws://127.0.0.1:8899"
 var MODE := "sp"
@@ -125,6 +146,31 @@ func _slot_grid(grid: GridContainer, id: String):
 		if anak.get("data") != null and typeof(anak.get("data")) == TYPE_DICTIONARY and str(anak.data.get("id", "")) == id:
 			return anak
 	return null
+
+func _ns_item(id: String, nama: String) -> Dictionary:
+	return {"id": id, "nama": nama, "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 1}
+
+func _slot_grid_semua(grid: GridContainer, id: String) -> Array:
+	var hasil: Array = []
+	for anak in grid.get_children():
+		if anak.get("data") != null and typeof(anak.get("data")) == TYPE_DICTIONARY \
+				and str(anak.data.get("id", "")) == id:
+			hasil.append(anak)
+	return hasil
+
+func _bil_terpilih(grid: GridContainer) -> int:
+	var n := 0
+	for anak in grid.get_children():
+		if anak is PanelContainer and bool(anak.get("terpilih")):
+			n += 1
+	return n
+
+func _klik_slot_objek(panel, slot) -> void:
+	panel.set("_slot_ditekan", slot)
+	panel.set("_seret_aktif", false)
+	panel.set("_slot_tap_terakhir", null)
+	panel.set("_masa_tap_terakhir", 0.0)
+	panel.call("_selesai_tekan", Vector2.ZERO)
 
 func _pilih_slot(panel, id: String, dari_kapal: bool):
 	var grid = panel.get("grid_kapal") if dari_kapal else panel.get("grid_beg")
@@ -321,6 +367,153 @@ func _uji_sp() -> void:
 	if beg != null:
 		beg.queue_free()
 	storage.queue_free()
+	pemain.queue_free()
+	await get_tree().process_frame
+
+# Item non-stack (Aurora Backpack / Light Drone): klik hanya highlight satu
+# slot dan drag hanya pindah unit dari slot itu; double-tap tetap 1 unit.
+func _uji_nonstack_slot_sp() -> void:
+	var inv := get_node("/root/InventoryManager")
+	var pemain := _pemain(Vector2(1000.0, 1000.0))
+	var sm = pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		sm.set_physics_process(false)
+	await get_tree().process_frame
+
+	# --- Ship inventory + Player inventory ---
+	var kapal := KapalPalsu.new()
+	add_child(kapal)
+	kapal.global_position = Vector2(1000.0, 1000.0)
+	kapal.simpanan = _typed([_ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack")])
+	_set_inv([_ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack")])
+	var panel = SHIP_PANEL.new()
+	add_child(panel)
+	panel.sediakan(kapal, "kapal")
+	await get_tree().process_frame
+	var slots_k = _slot_grid_semua(panel.get("grid_kapal"), ID_BACKPACK)
+	_semak(slots_k.size() == 2, "NS1: Ship inventory papar 2 slot Aurora Backpack")
+	_klik_slot_objek(panel, slots_k[1])
+	_semak(slots_k[1].terpilih and not slots_k[0].terpilih \
+			and _bil_terpilih(panel.get("grid_kapal")) == 1,
+		"NS2: klik satu Aurora Backpack hanya highlight slot itu")
+	panel.call("_ambil", slots_k[1].data)
+	_semak(_jumlah(inv.senarai_barang, ID_BACKPACK) == 3 \
+			and kapal.bilangan_simpanan(ID_BACKPACK) == 1,
+		"NS3: drag Aurora Backpack Ship->Player pindah 1 unit sahaja")
+	await get_tree().process_frame
+	var slots_p = _slot_grid_semua(panel.get("grid_beg"), ID_BACKPACK)
+	_semak(slots_p.size() == 3, "NS4: Player inventory papar 3 slot Aurora Backpack")
+	_klik_slot_objek(panel, slots_p[1])
+	_semak(slots_p[1].terpilih and not slots_p[0].terpilih and not slots_p[2].terpilih \
+			and _bil_terpilih(panel.get("grid_beg")) == 1,
+		"NS5: klik satu Aurora Backpack dalam Player inventory hanya highlight slot itu")
+	panel.call("_simpan", slots_p[1].data)
+	_semak(_jumlah(inv.senarai_barang, ID_BACKPACK) == 2 \
+			and kapal.bilangan_simpanan(ID_BACKPACK) == 2,
+		"NS6: drag Aurora Backpack Player->Ship pindah 1 unit sahaja")
+	await get_tree().process_frame
+	slots_p = _slot_grid_semua(panel.get("grid_beg"), ID_BACKPACK)
+	panel.call("_pindah_satu", slots_p[0].data, false)
+	await get_tree().process_frame
+	_semak(_jumlah(inv.senarai_barang, ID_BACKPACK) == 1 \
+			and kapal.bilangan_simpanan(ID_BACKPACK) == 3,
+		"NS7: double-tap Aurora Backpack tetap pindah 1 unit")
+	panel.queue_free()
+	kapal.queue_free()
+	await get_tree().process_frame
+
+	# --- Panel Player Inventory (mod pemain) ---
+	_set_inv([_ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack")])
+	var ppanel = SHIP_PANEL.new()
+	add_child(ppanel)
+	ppanel.sediakan(null, "pemain")
+	await get_tree().process_frame
+	var slots_pp = _slot_grid_semua(ppanel.get("grid_beg"), ID_BACKPACK)
+	_semak(slots_pp.size() == 3, "NS8: panel Player Inventory papar 3 slot Aurora Backpack")
+	_klik_slot_objek(ppanel, slots_pp[1])
+	_semak(slots_pp[1].terpilih and not slots_pp[0].terpilih and not slots_pp[2].terpilih \
+			and _bil_terpilih(ppanel.get("grid_beg")) == 1,
+		"NS9: panel Player Inventory hanya highlight satu slot sama jenis")
+	ppanel.queue_free()
+	await get_tree().process_frame
+
+	# --- Storage ---
+	pemain.global_position = Vector2(3000.0, 3000.0)
+	_set_inv([_ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone")])
+	var storage = STORAGE_SCENE.instantiate()
+	add_child(storage)
+	storage.global_position = Vector2(3000.0, 3000.0)
+	await get_tree().process_frame
+	storage.menu_ui.show()
+	storage.set("simpanan", _typed([_ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone")]))
+	storage.call("_kemas_kini_senarai")
+	await get_tree().process_frame
+	var sslots = _slot_grid_semua(storage.get("grid_simpanan"), ID_DRONE)
+	_semak(sslots.size() == 3, "NS10: Storage papar 3 slot Light Drone")
+	_klik_slot_objek(storage, sslots[1])
+	_semak(sslots[1].terpilih and not sslots[0].terpilih and not sslots[2].terpilih \
+			and _bil_terpilih(storage.get("grid_simpanan")) == 1,
+		"NS11: klik satu Light Drone dalam Storage hanya highlight slot itu")
+	storage.call("_ambil", sslots[1].data)
+	_semak(storage.bilangan_storan(ID_DRONE) == 2 \
+			and _jumlah(inv.senarai_barang, ID_DRONE) == 4,
+		"NS12: drag Light Drone Storage->Player pindah 1 unit sahaja")
+	await get_tree().process_frame
+	var islots = _slot_grid_semua(storage.get("grid_beg"), ID_DRONE)
+	_semak(islots.size() == 4, "NS13: Storage papar 4 slot Light Drone dalam Player inventory")
+	_klik_slot_objek(storage, islots[2])
+	_semak(islots[2].terpilih and _bil_terpilih(storage.get("grid_beg")) == 1,
+		"NS14: klik satu Light Drone dalam Player inventory Storage hanya highlight slot itu")
+	storage.call("_simpan", islots[2].data)
+	_semak(storage.bilangan_storan(ID_DRONE) == 3 \
+			and _jumlah(inv.senarai_barang, ID_DRONE) == 3,
+		"NS15: drag Light Drone Player->Storage pindah 1 unit sahaja")
+	await get_tree().process_frame
+	sslots = _slot_grid_semua(storage.get("grid_simpanan"), ID_DRONE)
+	storage.call("_pindah_satu", sslots[0].data, true)
+	await get_tree().process_frame
+	_semak(storage.bilangan_storan(ID_DRONE) == 2 \
+			and _jumlah(inv.senarai_barang, ID_DRONE) == 4,
+		"NS16: double-tap Light Drone Storage->Player tetap pindah 1 unit")
+	storage.queue_free()
+	await get_tree().process_frame
+
+	# --- Shipping Bag ---
+	pemain.global_position = Vector2(1000.0, 1000.0)
+	_set_inv([])
+	var beg = BEG_SCRIPT.new()
+	beg.simpanan = _typed([_ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone")])
+	beg.global_position = Vector2(1000.0, 1000.0)
+	add_child(beg)
+	await get_tree().process_frame
+	var bpanel = SHIP_PANEL.new()
+	add_child(bpanel)
+	bpanel.sediakan(beg, "beg")
+	await get_tree().process_frame
+	var bslots = _slot_grid_semua(bpanel.get("grid_kapal"), ID_DRONE)
+	_semak(bslots.size() == 3, "NS17: Shipping Bag papar 3 slot Light Drone")
+	_klik_slot_objek(bpanel, bslots[0])
+	_semak(bslots[0].terpilih and not bslots[1].terpilih and not bslots[2].terpilih \
+			and _bil_terpilih(bpanel.get("grid_kapal")) == 1,
+		"NS18: klik satu Light Drone dalam Shipping Bag hanya highlight slot itu")
+	bpanel.call("_ambil", bslots[0].data)
+	_semak(beg.bilangan_simpanan(ID_DRONE) == 2 \
+			and _jumlah(inv.senarai_barang, ID_DRONE) == 1,
+		"NS19: drag Light Drone Bag->Player pindah 1 unit sahaja")
+	await get_tree().process_frame
+	bslots = _slot_grid_semua(bpanel.get("grid_kapal"), ID_DRONE)
+	bpanel.call("_pindah_satu", bslots[1].data, true)
+	await get_tree().process_frame
+	_semak(beg.bilangan_simpanan(ID_DRONE) == 1 \
+			and _jumlah(inv.senarai_barang, ID_DRONE) == 2,
+		"NS20: double-tap Light Drone Bag->Player tetap pindah 1 unit")
+	var b_player_slots = _slot_grid_semua(bpanel.get("grid_beg"), ID_DRONE)
+	_klik_slot_objek(bpanel, b_player_slots[1])
+	_semak(b_player_slots[1].terpilih and not b_player_slots[0].terpilih \
+			and _bil_terpilih(bpanel.get("grid_beg")) == 1,
+		"NS21: klik satu Light Drone dalam Player inventory Shipping Bag hanya highlight slot itu")
+	bpanel.queue_free()
+	beg.queue_free()
 	pemain.queue_free()
 	await get_tree().process_frame
 
@@ -532,6 +725,7 @@ func _jalan() -> void:
 		await _uji_mp()
 	else:
 		await _uji_sp()
+		await _uji_nonstack_slot_sp()
 	if _ws != null:
 		_ws.close()
 	print("LULUS=%s" % lulus)

@@ -127,6 +127,7 @@ var _ukuran_slot: float = SAIZ_SLOT_LALAI
 ## Barang yang sedang dipaparkan dalam ruang Description.
 var _id_keterangan: String = ""
 var _dari_simpanan_keterangan: bool = false
+var _data_keterangan: Dictionary = {}
 ## Halaman grid semasa dan teks carian (menapis kedua-dua grid).
 var _halaman_simpanan: int = 0
 var _halaman_beg: int = 0
@@ -636,14 +637,26 @@ func _tukar_halaman_beg(langkah: int) -> void:
 	_kemas_kini_senarai()
 	Sfx.mainkan("klik", -8.0)
 
+## Benar bila slot data ini ialah slot yang sedang dipilih. Item stack ikut
+## id; item non-stack (Equipment/Weapon/Drone) ikut slot dict itu sendiri supaya
+## hanya satu unit yang sama jenis ditanda.
+func _slot_sama(data_slot: Dictionary, data_pilihan: Dictionary) -> bool:
+	if data_slot.is_empty() or data_pilihan.is_empty():
+		return false
+	var id: String = str(data_pilihan.get("id", ""))
+	if id.is_empty() or str(data_slot.get("id", "")) != id:
+		return false
+	if InventoriSusunRef.boleh_stack(id):
+		return true
+	return is_same(data_slot, data_pilihan)
+
 # Satu slot grid: ikon kecil di tengah dan jumlah di penjuru bawah kanan.
 func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
 	slot.data = data
 	slot.dari_simpanan = dari_simpanan
-	var dipilih: bool = not _id_keterangan.is_empty() \
-		and str(data.get("id", "")) == _id_keterangan \
-		and dari_simpanan == _dari_simpanan_keterangan
+	var dipilih: bool = dari_simpanan == _dari_simpanan_keterangan \
+		and _slot_sama(data, _data_keterangan)
 	slot.terpilih = dipilih
 	_hiaskan_slot(slot, dipilih)
 
@@ -742,9 +755,9 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 		# Tindakan ikut grid sasaran yang sama dengan sorotan yang dipaparkan.
 		var sasaran = _grid_sasaran_untuk(slot, pos)
 		if sasaran == grid_simpanan:
-			_simpan(str(slot.data.get("id", "")))
+			_simpan(slot.data)
 		elif sasaran == grid_beg:
-			_ambil(str(slot.data.get("id", "")))
+			_ambil(slot.data)
 		return
 
 	var masa := Time.get_ticks_msec() / 1000.0
@@ -825,6 +838,7 @@ func _kemas_kini_timer_keterangan() -> void:
 func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
 	_id_keterangan = str(data.get("id", ""))
 	_dari_simpanan_keterangan = dari_simpanan
+	_data_keterangan = data
 	var ikon = data.get("ikon")
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
@@ -835,7 +849,6 @@ func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
 	_kemas_kini_butang_drop()
 
 func _tandakan_slot_terpilih(data: Dictionary, dari_simpanan: bool) -> void:
-	var id: String = str(data.get("id", "")) if not data.is_empty() else ""
 	for grid in [grid_simpanan, grid_beg]:
 		if not is_instance_valid(grid):
 			continue
@@ -843,9 +856,7 @@ func _tandakan_slot_terpilih(data: Dictionary, dari_simpanan: bool) -> void:
 			if not (anak is SlotGrid):
 				continue
 			var s := anak as SlotGrid
-			var sama: bool = not id.is_empty() and not s.data.is_empty() \
-				and str(s.data.get("id", "")) == id \
-				and s.dari_simpanan == dari_simpanan
+			var sama: bool = s.dari_simpanan == dari_simpanan and _slot_sama(s.data, data)
 			s.terpilih = sama
 			_hiaskan_slot(s, sama)
 
@@ -896,9 +907,28 @@ func _segarkan_keterangan() -> void:
 		return
 	_kosongkan_keterangan()
 
+func _data_masih_ada(data: Dictionary, dari_simpanan: bool) -> bool:
+	if data.is_empty():
+		return false
+	if dari_simpanan:
+		for entri in simpanan:
+			if is_same(entri, data) and int(entri.get("kuantiti", 0)) > 0:
+				return true
+		return false
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return false
+	for barang in inv.senarai_barang:
+		if typeof(barang) == TYPE_DICTIONARY and is_same(barang, data) \
+				and int(barang.get("kuantiti", 0)) > 0:
+			return true
+	return false
+
 # Data barang yang dipaparkan, dicari di peti atau di beg (null jika tiada).
 func _cari_data_keterangan(dari_simpanan: bool):
 	if dari_simpanan:
+		if _dari_simpanan_keterangan and _data_masih_ada(_data_keterangan, true):
+			return _data_keterangan
 		var entri = _cari_entri(_id_keterangan)
 		if entri != null and int(entri.get("kuantiti", 0)) > 0:
 			return entri
@@ -906,6 +936,8 @@ func _cari_data_keterangan(dari_simpanan: bool):
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return null
+	if not _dari_simpanan_keterangan and _data_masih_ada(_data_keterangan, false):
+		return _data_keterangan
 	for barang in inv.senarai_barang:
 		if typeof(barang) == TYPE_DICTIONARY \
 				and str(barang.get("id", "")) == _id_keterangan \
@@ -915,6 +947,7 @@ func _cari_data_keterangan(dari_simpanan: bool):
 
 func _kosongkan_keterangan() -> void:
 	_id_keterangan = ""
+	_data_keterangan = {}
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = null
 	if is_instance_valid(label_nama):
@@ -1072,22 +1105,46 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
-# Masukkan SEMUA kepingan satu jenis barang dari beg ke dalam peti (seret
-# stack). Barang dalam peti dianggap dipindahkan sepenuhnya: beg tidak
-# menyimpan salinan.
-func _simpan(id: String, sebagai_seret: bool = true) -> void:
+## Terima sama ada id ringkas (String, maksud semua unit jenis itu) atau data
+## slot (Dictionary, bawa kuantiti slot untuk item non-stack).
+func _id_dan_kuantiti_slot(data) -> Array:
+	if typeof(data) == TYPE_DICTIONARY:
+		return [str(data.get("id", "")), int(data.get("kuantiti", -1))]
+	return [str(data), -1]
+
+func _cari_entri_untuk(data, id: String):
+	if typeof(data) == TYPE_DICTIONARY and not InventoriSusunRef.boleh_stack(id):
+		for entri in simpanan:
+			if is_same(entri, data) and int(entri.get("kuantiti", 0)) > 0:
+				return entri
+	return _cari_entri(id)
+
+# Masukkan kepingan satu jenis barang dari beg ke dalam peti (seret stack).
+# Item non-stack: drag hanya bawa unit dari slot itu; Up/Down pindah semua.
+# Barang dalam peti dianggap dipindahkan sepenuhnya: beg tidak menyimpan salinan.
+func _simpan(data, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
+	var pasangan: Array = _id_dan_kuantiti_slot(data)
+	var id: String = str(pasangan[0])
+	var kuantiti_slot: int = int(pasangan[1])
 	if id.is_empty():
 		return
-	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
+	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
+	# Multiplayer: stack penuh dihantar -1; drag non-stack hanya 1 slot.
 	if _pelanggan_multiplayer():
-		_hantar_aksi_storan("simpan", id, -1, sebagai_seret)
+		var jumlah_mp: int = -1
+		if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
+			jumlah_mp = kuantiti_slot
+		_hantar_aksi_storan("simpan", id, jumlah_mp, sebagai_seret)
 		return
 	if inv == null:
 		return
-	var ada: int = int(inv.bilangan_item(id))
-	if ada <= 0:
+	var ada_total: int = int(inv.bilangan_item(id))
+	if ada_total <= 0:
 		return
+	var pindah: int = ada_total
+	if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
+		pindah = mini(kuantiti_slot, ada_total)
 
 	# Data barang diambil dari beg supaya ikon dan scene_path boleh disimpan.
 	var sumber: Dictionary = {}
@@ -1098,13 +1155,13 @@ func _simpan(id: String, sebagai_seret: bool = true) -> void:
 	if sumber.is_empty():
 		return
 
-	var masa_masuk2: Array = inv.masa_tamat_untuk(id, ada) if inv.has_method("masa_tamat_untuk") else []
+	var masa_masuk2: Array = inv.masa_tamat_untuk(id, pindah) if inv.has_method("masa_tamat_untuk") else []
 	_dalam_pindah = true
-	if not inv.tolak_item(id, ada):
+	if not inv.tolak_item(id, pindah):
 		_dalam_pindah = false
 		return
-	if not InventoriSusunRef.boleh_stack(id):
-		for i in ada:
+	if not boleh_stack:
+		for i in pindah:
 			simpanan.append({
 				"id": id,
 				"nama": str(sumber.get("nama", "Item")),
@@ -1125,35 +1182,52 @@ func _simpan(id: String, sebagai_seret: bool = true) -> void:
 				"kuantiti": 0,
 			}
 			simpanan.append(entri)
-		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + ada)
-		StatusPemainRef.tambah_tamat(entri, ada, masa_masuk2, -1.0, true)
+		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + pindah)
+		StatusPemainRef.tambah_tamat(entri, pindah, masa_masuk2, -1.0, true)
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
-# Ambil semula SEMUA kepingan satu jenis barang dari peti ke beg (seret stack).
-func _ambil(id: String, sebagai_seret: bool = true) -> void:
+# Ambil semula kepingan satu jenis barang dari peti ke beg (seret stack).
+# Item non-stack: drag hanya ambil unit dari slot itu; Down pindah semua.
+func _ambil(data, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
+	var pasangan: Array = _id_dan_kuantiti_slot(data)
+	var id: String = str(pasangan[0])
+	var kuantiti_slot: int = int(pasangan[1])
 	if id.is_empty():
 		return
-	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
+	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
+	# Multiplayer: stack penuh dihantar -1; drag non-stack hanya 1 slot.
 	if _pelanggan_multiplayer():
-		_hantar_aksi_storan("ambil", id, -1, sebagai_seret)
+		var jumlah_mp: int = -1
+		if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
+			jumlah_mp = kuantiti_slot
+		_hantar_aksi_storan("ambil", id, jumlah_mp, sebagai_seret)
 		return
 	if inv == null:
 		return
-	var entri = _cari_entri(id)
+	var entri = _cari_entri_untuk(data, id)
 	if entri == null:
 		return
-	var diminta: int = int(entri.get("kuantiti", 0))
+	var jumlah_ada: int = int(entri.get("kuantiti", 0))
+	if boleh_stack:
+		jumlah_ada = bilangan_storan(id)
+	if jumlah_ada <= 0:
+		return
+	var diminta: int = jumlah_ada
+	if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
+		diminta = mini(kuantiti_slot, jumlah_ada)
+	if diminta <= 0:
+		return
 	var kunci_storan: String = "storan:" + id
 	var abaikan_berat: bool = false
 	if sebagai_seret:
 		if _drag_stack_sudah.has(kunci_storan) \
-				and int(_drag_stack_sudah.get(kunci_storan, -1)) == diminta:
+				and int(_drag_stack_sudah.get(kunci_storan, -1)) == jumlah_ada:
 			abaikan_berat = true
 		else:
-			_drag_stack_sudah[kunci_storan] = diminta
+			_drag_stack_sudah[kunci_storan] = jumlah_ada
 	var banyak: int = diminta
 	if not abaikan_berat:
 		banyak = _kuantiti_ikut_berat_pemain(id, diminta)
@@ -1175,13 +1249,31 @@ func _ambil(id: String, sebagai_seret: bool = true) -> void:
 		}, true)
 	if banyak > 0:
 		inv.kemas_kini_selepas_batch()
-	if banyak >= int(entri.get("kuantiti", 0)):
-		simpanan.erase(entri)
-	else:
-		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - banyak)
-		StatusPemainRef.potong_tamat(entri, banyak)
+	var baki_ambil: int = banyak
+	if not boleh_stack and typeof(data) == TYPE_DICTIONARY and is_same(entri, data) \
+			and baki_ambil <= int(entri.get("kuantiti", 0)):
+		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - baki_ambil)
+		StatusPemainRef.potong_tamat(entri, baki_ambil)
+		if int(entri.get("kuantiti", 0)) <= 0:
+			simpanan.erase(entri)
+		baki_ambil = 0
+	for i in range(simpanan.size() - 1, -1, -1):
+		if baki_ambil <= 0:
+			break
+		var e_s: Dictionary = simpanan[i]
+		if str(e_s.get("id", "")) != id:
+			continue
+		var ada_s: int = int(e_s.get("kuantiti", 0))
+		var ambil_s: int = mini(ada_s, baki_ambil)
+		if ambil_s <= 0:
+			continue
+		e_s.set("kuantiti", ada_s - ambil_s)
+		StatusPemainRef.potong_tamat(e_s, ambil_s)
+		baki_ambil -= ambil_s
+		if int(e_s.get("kuantiti", 0)) <= 0:
+			simpanan.remove_at(i)
 	if sebagai_seret:
-		var sisa_storan: int = diminta - banyak
+		var sisa_storan: int = jumlah_ada - banyak
 		if sisa_storan <= 0:
 			_drag_stack_sudah.erase(kunci_storan)
 		else:
