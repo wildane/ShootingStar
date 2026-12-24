@@ -15,8 +15,8 @@
 [ext_resource type="Script" path="res://scene/astro/FloatVisual.gd" id="14_float"]
 [ext_resource type="Texture2D" path="res://assets/astronout/walk/astro_float_move.png" id="15_float_move"]
 [ext_resource type="Script" path="res://scene/astro/AlatVisual.gd" id="16_alat"]
-[ext_resource type="Texture2D" path="res://assets/astronout/harvest/pickaxe_swing_base.png" id="17_alat_base"]
-[ext_resource type="Texture2D" path="res://assets/astronout/harvest/pickaxe_swing_space.png" id="18_alat_space"]
+[ext_resource type="Texture2D" path="res://assets/astronout/harvest/pickaxe_swing_base_alat.png" id="17_alat_base"]
+[ext_resource type="Texture2D" path="res://assets/astronout/harvest/pickaxe_swing_space_alat.png" id="18_alat_space"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_nfbhb"]
 radius = 6.0

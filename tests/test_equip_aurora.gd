@@ -398,8 +398,8 @@ func _jalan() -> void:
 		and spr_base.visible, "A15: glove sahaja -> tiada lapisan badan, sprite asal penuh")
 	var g_lombong := lombong.get_node_or_null("AuroraGloveLombong") as Sprite2D
 	var g_harvest := alat.get_node_or_null("AuroraGloveHarvest") as Sprite2D
-	_semak(g_lombong != null and g_lombong.visible and g_harvest != null and g_harvest.visible,
-		"A16: glove kelihatan pada animasi lombong dan harvest")
+	_semak(g_lombong != null and not g_lombong.visible and g_harvest != null and not g_harvest.visible,
+		"A16: glove tidak dipaparkan pada animasi lombong dan harvest")
 	_semak(g_lombong != null and g_lombong.texture.resource_path == _path_aset("aurora_glove.png")
 		and g_harvest != null and g_harvest.texture.resource_path == _path_aset("aurora_glove.png"),
 		"A17: glove guna aurora_glove.png")
@@ -412,9 +412,9 @@ func _jalan() -> void:
 	EquipAuroraRef.set_mask(_player, 31)
 	await _tunggu(60)
 	teks = _tekstur_aktif(visual)
-	_semak(teks.size() == 6 and g_lombong.visible and g_harvest.visible
+	_semak(teks.size() == 6 and not g_lombong.visible and not g_harvest.visible
 		and _asal_aktif(visual).is_empty() and not spr_base.visible,
-		"A19: semua 5 dipakai -> 6 lapisan badan + glove, tiada bahagian asal")
+		"A19: semua 5 dipakai -> 6 lapisan badan, glove tersembunyi, tiada bahagian asal")
 
 	# Tukar ke AngkasaState: lapisan ikut SpriteAngkasa.
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
@@ -557,9 +557,9 @@ func _jalan() -> void:
 	await _tunggu(120)
 
 	# --- 2c) Tanggal equipment semasa lombong dan harvest ---
-	var sh_lombong := load("res://assets/astronout/mining/td_sheet_atas.png") as Texture2D
+	var sh_lombong := load("res://assets/astronout/mining/td_sheet_atas_alat.png") as Texture2D
 	var sh_lombong_alat := sheet_lombong_alat
-	var sh_harvest_base := load("res://assets/astronout/harvest/pickaxe_swing_base.png") as Texture2D
+	var sh_harvest_base := load("res://assets/astronout/harvest/pickaxe_swing_base_alat.png") as Texture2D
 	var sh_harvest_base_alat := sheet_alat_base
 	EquipAuroraRef.set_mask(_player, 31)
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
@@ -911,8 +911,8 @@ func _jalan() -> void:
 			slot_ok = false
 	_semak(slot_ok, "U16: setiap slot Equipment memapar item dan ikonnya")
 	_semak(_tekstur_aktif(visual).size() == 6
-		and g_lombong.visible and g_harvest.visible,
-		"U17: semua bahagian kelihatan pada pemain")
+		and not g_lombong.visible and not g_harvest.visible,
+		"U17: semua bahagian kelihatan pada pemain, glove tersembunyi")
 
 	# Tap slot Head -> keterangan Helmet, butang Unequip -> tanggal Head sahaja.
 	var slot_head = slot_ganti.get("head", {}).get("slot")
@@ -937,7 +937,7 @@ func _jalan() -> void:
 	await _tunggu(120)
 	_semak(EquipAuroraRef.mask_aktif(_player) == 25,
 		"U22: double-tap slot Leg menanggalkan Leg sahaja (mask %d)" % EquipAuroraRef.mask_aktif(_player))
-	_semak(g_lombong.visible and g_harvest.visible, "U23: glove kekal selepas Leg ditanggalkan")
+	_semak(not g_lombong.visible and not g_harvest.visible, "U23: glove kekal tersembunyi selepas Leg ditanggalkan")
 
 	# Semua ditanggalkan -> rupa asal.
 	for slot_id in EquipAuroraRef.SLOTS:
@@ -960,8 +960,8 @@ func _jalan() -> void:
 		await _tunggu(120)
 	var kasut: Array = [_path_aset("aurora_shoe_left.png"), _path_aset("aurora_shoe_right.png")]
 	kasut.sort()
-	var sheet_lombong_asal := load("res://assets/astronout/mining/td_sheet_atas.png") as Texture2D
-	var sheet_alat_angkasa_asal := load("res://assets/astronout/harvest/pickaxe_swing_space.png") as Texture2D
+	var sheet_lombong_asal := load("res://assets/astronout/mining/td_sheet_atas_alat.png") as Texture2D
+	var sheet_alat_angkasa_asal := load("res://assets/astronout/harvest/pickaxe_swing_space_alat.png") as Texture2D
 	var kes_item: Array = [
 		{"slot": "body", "id": "item_0038", "teks": shld, "ganti": true},
 		{"slot": "head", "id": "item_0039", "teks": [_path_aset("aurora_helmet.png")], "ganti": true},
@@ -1180,17 +1180,17 @@ func _jalan() -> void:
 	await _tunggu(140)
 	_semak(api != null and not api.visible, "G4c: kembali Base -> api jetpack tersorok")
 
-	# G5: Glove sahaja -> ikut helai alat/hand semasa harvest.
+	# G5: Glove sahaja -> glove tidak dipaparkan semasa harvest.
 	EquipAuroraRef.set_slot_items(_player, {"hand": "item_0041"})
 	await _tunggu(120)
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(160)
-	var pos_glove := {}
+	var glove_nampak := false
 	for _i in 60:
 		await get_tree().process_frame
 		if g_harvest != null and g_harvest.visible:
-			pos_glove[Vector2i(roundi(g_harvest.position.x * 2.0), roundi(g_harvest.position.y * 2.0))] = true
-	_semak(pos_glove.size() >= 2, "G5: Glove harvest bergerak ikut frame tangan asal (%d posisi)" % pos_glove.size())
+			glove_nampak = true
+	_semak(not glove_nampak, "G5: glove tersembunyi semasa harvest")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 

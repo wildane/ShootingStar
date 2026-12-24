@@ -3,7 +3,8 @@ extends Node2D
 ## Ujian headless animasi lombong astronout top-down (AngkasaState):
 ## - Tidak mining: sprite angkasa asal kekal, SpriteLombong tersorok.
 ## - Mining (SP: meta sentuh_meteorit / batu_lombong_aktif): SpriteLombong
-##   muncul, sprite asal tersorok, satu helai diputarkan ikut rotation
+##   muncul dengan helai gerudi + kesan sahaja (tiada tangan, lengan, bahu
+##   atau badan), sprite asal tersorok, satu helai diputarkan ikut rotation
 ##   SpriteAngkasa (sama seperti sprite astronaut biasa), dan frame beranimasi.
 ## - Berhenti mining: sprite asal kembali.
 ## - Pemain jauh MP: ikut meta "lombong_jauh_aktif".
@@ -11,7 +12,7 @@ extends Node2D
 ## Jalankan dengan `-- --mod=mp` untuk mod MP.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
-const SHEET := preload("res://assets/astronout/mining/td_sheet_atas.png")
+const SHEET := preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -67,33 +68,28 @@ func _jalan() -> void:
 	_semak(_lombong.hframes == 6 and _lombong.texture.get_size() == Vector2(960, 192)
 		and int(_lombong.scale.x * 160.0) <= 26 and int(_lombong.scale.y * 160.0) <= 26,
 		"L2: 6 frame 160x192 dan skala kecil sepadan (%.2f px/frame)" % (_lombong.scale.x * 160.0))
-	# Helai baru mesti guna badan astronaut float (visor gelap), bukan
-	# astronaut putih lama: visor di separuh atas badan untuk arah atas.
+	# Helai mesti hanya gerudi + kesan: tiada badan merah (suit), tiada
+	# tangan/glove khaki, tetapi mata gerudi putih dan kesan ada.
 	var img: Image = SHEET.get_image()
-	var n_gelap: int = 0
-	var j_gelap: float = 0.0
 	var n_merah: int = 0
-	var j_merah: float = 0.0
-	for y in range(0, 192, 2):
-		for x in range(0, 160, 2):
+	var n_khaki: int = 0
+	var n_putih: int = 0
+	for y in range(0, 192):
+		for x in range(0, 160):
 			var c := img.get_pixel(x, y)
 			if c.a < 0.8:
 				continue
-			if c.r < 0.16 and c.g < 0.18 and c.b < 0.25:
-				n_gelap += 1
-				j_gelap += float(y)
-			elif c.r > 0.7 and c.g < 0.43 and c.b < 0.43:
+			if c.r > 0.7 and c.g < 0.43 and c.b < 0.43:
 				n_merah += 1
-				j_merah += float(y)
-	_semak(n_gelap > 20 and n_merah > 2 and (j_gelap / float(n_gelap)) < (j_merah / float(n_merah)),
-		"L2b: helai lombong guna badan float baru, visor atas (%.0f < %.0f)" % [
-			j_gelap / float(max(n_gelap, 1)), j_merah / float(max(n_merah, 1))])
-	# Badan kekal pada jarak sama dari pusat sel (sel 160x192, pusat y 96)
-	# seperti sel lama 160x160 (pusat y 80): beza pusat - pusat merah = 13.6.
-	_semak(absf((j_merah / float(max(n_merah, 1))) - 96.0 - 13.6) < 1.0,
-		"L2d: badan kekal berpusat sama dalam sel 160x192")
-	_semak(_lombong.texture == SHEET and _lombong.rotation == 0.0,
-		"L2c: satu helai sahaja, rotation 0 pada mulanya")
+			if c.r > 0.47 and c.g > 0.47 and c.b < c.g - 0.06 and absf(c.r - c.g) < 0.16:
+				n_khaki += 1
+			if c.r > 0.6 and c.g > 0.6 and c.b > 0.65:
+				n_putih += 1
+	_semak(n_merah == 0 and n_khaki <= 20 and n_putih > 5,
+		"L2b: helai lombong hanya gerudi + kesan, tiada badan/tangan/bahu (merah %d, khaki %d)" % [n_merah, n_khaki])
+	_semak(_lombong.texture == SHEET and _lombong.rotation == 0.0
+		and SHEET.resource_path.get_file() == "td_sheet_atas_alat.png",
+		"L2c: satu helai alat sahaja, rotation 0 pada mulanya")
 	_semak(not _lombong.visible, "L3: animasi lombong tersorok pada mulanya")
 
 	_pemain.set_meta("local", true)

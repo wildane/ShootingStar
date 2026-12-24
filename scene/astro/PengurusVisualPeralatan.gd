@@ -381,8 +381,13 @@ func _kemas_kini_badan() -> void:
 		_kemas_kini_visibiliti_sumber(pemain, true)
 		visible = true
 		if is_instance_valid(_cutout):
-			_cutout.visible = true
-			_cutout.call("kemas_kini")
+			# Semasa mining/harvest hanya alat dan kesan dipaparkan: cut-out
+			# (kepala/helmet) disembunyikan.
+			if _aksi_alat_aktif(pemain):
+				_cutout.visible = false
+			else:
+				_cutout.visible = true
+				_cutout.call("kemas_kini")
 		return
 	if is_instance_valid(_cutout):
 		_cutout.visible = false
@@ -751,14 +756,13 @@ func _aksi_alat_aktif(pemain: Node) -> bool:
 	return false
 
 func _kemas_kini_sarung() -> void:
-	# Mod cut-out (kepala sahaja): sarung tangan equipment tidak dipaparkan.
-	var cutout: bool = cutout_aktif()
+	# Glove tidak lagi dipaparkan dalam animasi mining dan harvest (semua mod).
 	for ent in _sarung:
 		var sp: Sprite2D = ent.get("sprite")
 		if not is_instance_valid(sp):
 			continue
-		var pakai: bool = not cutout and str(_slot_item.get(str(ent.get("slot", "")), "")) == str(ent.get("item_id", ""))
-		sp.visible = pakai
+		sp.visible = false
+		var pakai: bool = str(_slot_item.get(str(ent.get("slot", "")), "")) == str(ent.get("item_id", ""))
 		if not pakai:
 			continue
 		var layer: Dictionary = ent.get("layer", {})

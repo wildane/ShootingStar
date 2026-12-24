@@ -1,7 +1,8 @@
 extends Node2D
 
 ## Ujian pickaxe harvest mayat (SP: default, MP: -- --mod=mp):
-## H1-H11: komponen AlatVisual papar lembaran pickaxe base/space yang betul,
+## H1-H11: komponen AlatVisual papar lembaran pickaxe base/space (alat + kesan
+##        sahaja, tiada tangan/lengan/bahu/glove) yang betul,
 ##        ikut rotation sprite aktif (base 0 darjah, Angkasa +180 darjah),
 ##        timing frame tepat, modul sama boleh tukar mod_aksi lombong/harvest,
 ##        dan pemain jauh MP ikut arah hadap yang sama.
@@ -13,8 +14,8 @@ extends Node2D
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
-const SHEET_BASE := preload("res://assets/astronout/harvest/pickaxe_swing_base.png")
-const SHEET_SPACE := preload("res://assets/astronout/harvest/pickaxe_swing_space.png")
+const SHEET_BASE := preload("res://assets/astronout/harvest/pickaxe_swing_base_alat.png")
+const SHEET_SPACE := preload("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
 const ALAT_SCRIPT := preload("res://scene/astro/AlatVisual.gd")
 
 var lulus: bool = true
@@ -76,8 +77,25 @@ func _jalan() -> void:
 		_selesai()
 		return
 	_semak(alat.texture == SHEET_BASE and SHEET_BASE.get_size() == Vector2(4800, 620)
-			and SHEET_SPACE.get_size() == Vector2(4800, 620) and alat.hframes == 12,
+			and SHEET_SPACE.get_size() == Vector2(4800, 620) and alat.hframes == 12
+			and SHEET_BASE.resource_path.get_file() == "pickaxe_swing_base_alat.png"
+			and SHEET_SPACE.resource_path.get_file() == "pickaxe_swing_space_alat.png",
 		"H2: lembaran pickaxe 12 frame 400x620 setiap satu (%s)" % str(alat.texture.get_size()))
+	var n_merah_s := 0
+	var n_kayu_s := 0
+	for tex_s in [SHEET_BASE, SHEET_SPACE]:
+		var im_s: Image = tex_s.get_image()
+		for y in range(0, im_s.get_height(), 2):
+			for x in range(0, im_s.get_width(), 2):
+				var c := im_s.get_pixel(x, y)
+				if c.a < 0.8:
+					continue
+				if c.r > 0.7 and c.g < 0.43 and c.b < 0.43:
+					n_merah_s += 1
+				if c.r > 0.45 and c.r < 0.75 and c.g > 0.3 and c.g < 0.55 and c.b < 0.3:
+					n_kayu_s += 1
+	_semak(n_merah_s == 0 and n_kayu_s > 500,
+		"H2b: helai pickaxe hanya alat + kesan, tiada tangan/bahu/badan (merah %d, kayu %d)" % [n_merah_s, n_kayu_s])
 	_semak(absf(alat.scale.x - 0.037) < 0.0001 and absf(alat.scale.y - 0.037) < 0.0001,
 		"H3: skala pickaxe sama dengan sprite astronout (0.037)")
 	_semak(not alat.visible, "H4: pickaxe tersorok bila tidak harvest")

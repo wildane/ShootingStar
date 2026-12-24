@@ -4,7 +4,9 @@ extends Node2D
 ## hanya CutKepala dipaparkan; kepala lalai variasi 87 untuk lelaki dan
 ## perempuan; Aurora Helmet menukar kepala kepada helmet.png; item Aurora lain
 ## (Body, Shoe, Glove, Backpack) tiada kesan visual; kepala kekal beranimasi;
-## pilihan kepala 81..90, simpan SP dan hantar MP kekal berfungsi.
+## pilihan kepala 81..90, simpan SP dan hantar MP kekal berfungsi; semasa
+## mining/harvest hanya alat + kesan dipaparkan (tiada kepala, tangan, lengan,
+## bahu atau glove).
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
@@ -291,35 +293,50 @@ func _jalan() -> void:
 	_player.velocity = Vector2.ZERO
 	await _ke_base()
 
-	# 6) Harvest dan lombong (Base dan Angkasa) dengan set penuh: tiada glove,
-	#    hanya kepala.
+	# 6) Harvest dan lombong dengan set penuh: hanya alat + kesan, tiada
+	#    kepala/helmet cut-out, tangan, lengan, bahu atau glove.
 	EquipAuroraRef.set_mask(_player, 31)
 	await _tunggu(80)
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(180)
 	var g_h := alat.get_node_or_null("AuroraGloveHarvest") as Sprite2D
 	var g_l := lombong.get_node_or_null("AuroraGloveLombong") as Sprite2D
-	var bersih_h := g_h != null
+	var spr_base_c := _player.get_node_or_null("SpriteBase") as Sprite2D
+	var bersih_h := g_h != null and not g_h.visible \
+		and alat.visible and _nama_tex(alat) == "pickaxe_swing_base_alat.png" \
+		and spr_base_c != null and not spr_base_c.visible
 	var akhir_h := Time.get_ticks_msec() + 500
 	while Time.get_ticks_msec() < akhir_h:
 		await get_tree().process_frame
-		if not _hanya_kepala("helmet.png") or (g_h != null and g_h.visible):
+		if _cut.visible or (g_h != null and g_h.visible) \
+				or not alat.visible or _nama_tex(alat) != "pickaxe_swing_base_alat.png":
 			bersih_h = false
 	_semak(bersih_h,
-		"K21: harvest Base set penuh -> hanya kepala helmet, glove Aurora tiada kesan")
+		"K21: harvest Base set penuh -> kapak + kesan sahaja, tiada kepala/tangan/glove")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
-	_player.set_meta("lombong_aktif", true)
-	await _tunggu(180)
-	_semak(_hanya_kepala("helmet.png") and g_l != null and not g_l.visible,
-		"K22: lombong Base set penuh -> hanya kepala helmet, glove Aurora tiada kesan")
-	_player.remove_meta("lombong_aktif")
-	await _tunggu(160)
+	_semak(_hanya_kepala("helmet.png"),
+		"K21b: selepas harvest Base -> kepala helmet kembali")
 	await _ke_angkasa()
+	_player.set_meta("sentuh_meteorit", "123")
+	await _tunggu(180)
+	var bersih_m := g_l != null and not g_l.visible \
+		and lombong.visible and _nama_tex(lombong) == "td_sheet_atas_alat.png"
+	var akhir_m := Time.get_ticks_msec() + 400
+	while Time.get_ticks_msec() < akhir_m:
+		await get_tree().process_frame
+		if _cut.visible or (g_l != null and g_l.visible) \
+				or not lombong.visible or _nama_tex(lombong) != "td_sheet_atas_alat.png":
+			bersih_m = false
+	_semak(bersih_m,
+		"K22: mining Angkasa set penuh -> gerudi + kesan sahaja, tiada kepala/tangan/glove")
+	_player.remove_meta("sentuh_meteorit")
+	await _tunggu(160)
 	_player.set_meta("harvest_aktif", true)
 	await _tunggu(180)
-	_semak(_hanya_kepala("helmet.png") and g_h != null and not g_h.visible,
-		"K23: harvest Angkasa set penuh -> hanya kepala helmet, glove tiada kesan")
+	_semak(not _cut.visible and g_h != null and not g_h.visible
+		and alat.visible and _nama_tex(alat) == "pickaxe_swing_space_alat.png",
+		"K23: harvest Angkasa set penuh -> kapak + kesan sahaja, tiada kepala/tangan/glove")
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 	await _ke_base()

@@ -5,10 +5,12 @@ extends Sprite2D
 ## Logik visual sahaja: tidak ubah gerak, collision, HP, drop atau kelajuan.
 ## SP dan MP guna logik yang sama: pemain jauh ikut meta "lombong_jauh_aktif"
 ## yang ditetapkan MultiplayerWorld daripada keadaan "lombong" server.
-## Satu helai sahaja (visor menghadap atas pada rotation 0); sprite diputar
+## Satu helai sahaja (alat menghadap atas pada rotation 0); sprite diputar
 ## ikut rotation SpriteAngkasa, sama seperti sprite astronaut biasa.
+## Helai ini hanya mengandungi gerudi + kesan angin/asap (tiada tangan, lengan,
+## bahu atau badan astronaut) untuk semua pemain SP/MP.
 
-const SHEET: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas.png")
+const SHEET: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
 
 ## 6 frame mendatar (160x160 setiap satu). Satu kitaran penuh = 1 saat,
 ## sama dengan selang ketukan meteorit (1 s).
