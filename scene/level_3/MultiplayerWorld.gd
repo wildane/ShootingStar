@@ -82,6 +82,7 @@ var _status_jauh: Dictionary = {} # id -> {hunger, thirsty} rasmi server
 var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
 var _suit_jauh: Dictionary = {} # id -> bool (Space Suit dipakai pemain jauh)
 var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh)
+var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
@@ -683,6 +684,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"dalam_kapal": _dalam_kapal(pemain),
 		"suit": EquipSuitRef.suit_aktif(pemain),
 		"aurora": EquipAuroraRef.mask_aktif(pemain),
+		"peralatan": EquipAuroraRef.slot_items(pemain),
 	})
 
 ## Hantar permintaan harvest mayat bila pemain tempatan menyentuh mayat
@@ -988,6 +990,18 @@ func _on_world_update(players: Dictionary) -> void:
 		var aurora_berubah: bool = not _aurora_jauh.has(id) or int(_aurora_jauh.get(id, 0)) != aurora_baru
 		if aurora_berubah:
 			_aurora_jauh[id] = aurora_baru
+		var peralatan_berubah: bool = false
+		if data.has("peralatan") and typeof(data.get("peralatan")) == TYPE_DICTIONARY:
+			var peralatan_baru: Dictionary = {}
+			var mentah: Dictionary = data.get("peralatan", {})
+			for slot in ["body", "head", "leg", "hand", "backpack"]:
+				var id_eq: String = str(mentah.get(slot, ""))
+				if id_eq != "":
+					peralatan_baru[slot] = id_eq
+			peralatan_berubah = not _peralatan_jauh.has(id) \
+				or _peralatan_jauh.get(id, {}) != peralatan_baru
+			if peralatan_berubah:
+				_peralatan_jauh[id] = peralatan_baru.duplicate()
 		var nama_baru := str(data.get("nama", ""))
 		var nama_berubah: bool = not _nama_pemain.has(id) or str(_nama_pemain.get(id, "")) != nama_baru
 		if nama_berubah:
@@ -1030,7 +1044,7 @@ func _on_world_update(players: Dictionary) -> void:
 		var nod_jauh = _pemain_jauh[id]
 		_pakai_status_jauh(nod_jauh, id)
 		var dekat := _objek_dekat(pos)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -1049,7 +1063,7 @@ func _on_world_update(players: Dictionary) -> void:
 				(nod_jauh as CanvasItem).visible = not dalam_baru
 			if not dalam_baru:
 				_pastikan_alpha_penuh_jauh(nod_jauh)
-		if perisai_berubah or cas_berubah or suit_berubah or aurora_berubah:
+		if perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah:
 			_kemas_kini_kesan_pemain_jauh(id, nod_jauh)
 		if nama_berubah:
 			_kemas_kini_label_jauh(id)
@@ -1124,7 +1138,10 @@ func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 	if cas != null and "aktif" in cas:
 		cas.set("aktif", bool(_cas_jauh.get(id, false)))
 	EquipSuitRef.set_aktif(nod, bool(_suit_jauh.get(id, false)))
-	EquipAuroraRef.set_mask(nod, int(_aurora_jauh.get(id, 0)))
+	if _peralatan_jauh.has(id):
+		EquipAuroraRef.set_slot_items(nod, _peralatan_jauh.get(id, {}))
+	else:
+		EquipAuroraRef.set_mask(nod, int(_aurora_jauh.get(id, 0)))
 
 ## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
 ## tidak saling menolak (pemain jauh memakai lapisan badan pemain 1, badan
@@ -4608,6 +4625,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	_cas_jauh.erase(id)
 	_suit_jauh.erase(id)
 	_aurora_jauh.erase(id)
+	_peralatan_jauh.erase(id)
 	_status_jauh.erase(id)
 	_kesan_kerosakan_tertunda.erase(id)
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_PEMAIN, str(id)))
@@ -5107,6 +5125,7 @@ func _bersihkan_entiti_server_klien() -> void:
 	_status_jauh.clear()
 	_suit_jauh.clear()
 	_aurora_jauh.clear()
+	_peralatan_jauh.clear()
 	for id in _meteorit.keys():
 		_buang_meteorit(str(id))
 	_meteorit.clear()

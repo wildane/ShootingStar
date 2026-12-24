@@ -9,9 +9,6 @@ extends Sprite2D
 ## ikut rotation SpriteAngkasa, sama seperti sprite astronaut biasa.
 
 const SHEET: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas.png")
-## Apabila set badan Aurora lengkap dipakai, badan astronaut asal dalam helai
-## ini tidak dipaparkan; hanya gerudi (tekstur alat) dengan lapisan Aurora.
-const SHEET_ALAT: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
 
 ## 6 frame mendatar (160x160 setiap satu). Satu kitaran penuh = 1 saat,
 ## sama dengan selang ketukan meteorit (1 s).
@@ -38,7 +35,7 @@ func _process(delta: float) -> void:
 			_masa = 0.0
 			frame = 0
 		_kemas_kini_arah(astro)
-		texture = SHEET_ALAT if _aurora_lengkap(astro) else SHEET
+		texture = _tekstur_lombong(astro)
 		_masa += delta
 		frame = int(_masa / TEMPOH_FRAME) % BILANGAN_FRAME
 		visible = true
@@ -48,12 +45,14 @@ func _process(delta: float) -> void:
 		visible = false
 		_sorok_sprite_angkasa(astro, false)
 
-func _aurora_lengkap(astro: Node) -> bool:
-	var sm := astro.get_node_or_null("StateMachine")
-	if sm == null:
-		return false
+## Tekstur aksi daripada spesifikasi equipment (data-driven); fallback helai asal.
+func _tekstur_lombong(astro: Node) -> Texture2D:
 	var visual := astro.get_node_or_null("AuroraVisual")
-	return visual != null and visual.has_method("badan_lengkap") and bool(visual.call("badan_lengkap"))
+	if visual != null and visual.has_method("tekstur_aksi"):
+		var tex = visual.call("tekstur_aksi", "lombong", true)
+		if tex is Texture2D:
+			return tex
+	return SHEET
 
 func _di_angkasa(astro: Node) -> bool:
 	var sm := astro.get_node_or_null("StateMachine")

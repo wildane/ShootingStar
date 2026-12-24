@@ -13,6 +13,7 @@ extends Node2D
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const IKON_STEEL := preload("res://scene/Item/0009Steel/Image_steel.png")
 const DIR_ASET := "res://assets/aurora/"
 const PART_1616 := ["aurora_shoulder_left.png", "aurora_shoulder_right.png",
@@ -80,6 +81,38 @@ func _path_aset(nama: String) -> String:
 
 func _jalan() -> void:
 	await _tunggu(60)
+
+	# Set ujian (set baharu didaftar sebagai data; tiada logik pemain diubah).
+	var tex_mock := load("res://assets/aurora/aurora_backpack.png") as Texture2D
+	var tex_mock2 := load("res://assets/aurora/aurora_helmet.png") as Texture2D
+	DefRef.daftar("item_9001", {
+		"slot": "head", "pemetaan": DefRef.PEMETAAN_AURORA,
+		"keadaan": DefRef.keadaan_sama([DefRef.lapisan_badan(tex_mock)]),
+		"aksi": {},
+	})
+	DefRef.daftar("item_9002", {
+		"slot": "body", "pemetaan": DefRef.PEMETAAN_AURORA,
+		"keadaan": DefRef.keadaan_sama([DefRef.lapisan_badan(tex_mock2)]),
+		"aksi": {},
+	})
+	var tex_state: Array = [
+		load("res://assets/aurora/aurora_backpack.png") as Texture2D,
+		load("res://assets/aurora/aurora_helmet.png") as Texture2D,
+		load("res://assets/aurora/aurora_shoulder_left.png") as Texture2D,
+		load("res://assets/aurora/aurora_shoe_left.png") as Texture2D,
+		load("res://assets/aurora/aurora_shoe_right.png") as Texture2D,
+	]
+	DefRef.daftar("item_9004", {
+		"slot": "head", "pemetaan": DefRef.PEMETAAN_AURORA,
+		"keadaan": {
+			"idle": [DefRef.lapisan_badan(tex_state[0])],
+			"jalan": [DefRef.lapisan_badan(tex_state[1])],
+			"terapung": [DefRef.lapisan_badan(tex_state[2])],
+			"lombong": [DefRef.lapisan_badan(tex_state[3])],
+			"harvest": [DefRef.lapisan_badan(tex_state[4])],
+		},
+		"aksi": {},
+	})
 
 	# --- 1) Aset dan data item ---
 	var aset_ok := true
@@ -250,6 +283,159 @@ func _jalan() -> void:
 	await _tunggu(80)
 	_semak(spr_base.visible and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty(),
 		"A27: tanggalkan Aurora pulihkan SpriteBase asal")
+
+	# --- 2b) Data-driven: campuran dua set, set baharu dan setiap keadaan ---
+	DefRef.daftar("item_9003", {
+		"slot": "head", "pemetaan": DefRef.PEMETAAN_AURORA,
+		"keadaan": {
+			"idle": [DefRef.lapisan_badan(load("res://assets/aurora/aurora_backpack.png") as Texture2D)],
+			"jalan": [DefRef.lapisan_badan(load("res://assets/aurora/aurora_helmet.png") as Texture2D)],
+			"terapung": [DefRef.lapisan_badan(load("res://assets/aurora/aurora_shoulder_left.png") as Texture2D)],
+			"lombong": [DefRef.lapisan_badan(load("res://assets/aurora/aurora_shoe_left.png") as Texture2D)],
+			"harvest": [DefRef.lapisan_badan(load("res://assets/aurora/aurora_shoe_right.png") as Texture2D)],
+		},
+		"aksi": {},
+	})
+	EquipAuroraRef.set_item(_player, "head", "item_9001")
+	await _tunggu(60)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_backpack.png")] and spr_base.visible,
+		"B1: set baharu satu bahagian (head) papar lapisan set itu sahaja, badan asal kekal")
+	EquipAuroraRef.set_item(_player, "body", "item_0038")
+	await _tunggu(60)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_backpack.png"),
+			_path_aset("aurora_shoulder_left.png"), _path_aset("aurora_shoulder_right.png")]
+		and spr_base.visible and EquipAuroraRef.mask_aktif(_player) == 1
+		and EquipAuroraRef.item_slot(_player, "head") == "item_9001"
+		and EquipAuroraRef.item_slot(_player, "body") == "item_0038",
+		"B2: campuran dua set (Aurora body + set baharu head) papar kedua-dua lapisan")
+	EquipAuroraRef.set_mask(_player, 1)
+	await _tunggu(60)
+	_semak(EquipAuroraRef.item_slot(_player, "head") == "item_9001"
+		and EquipAuroraRef.mask_aktif(_player) == 1
+		and _tekstur_aktif(visual) == [_path_aset("aurora_backpack.png"),
+			_path_aset("aurora_shoulder_left.png"), _path_aset("aurora_shoulder_right.png")],
+		"B2b: set_mask Aurora tidak buang item set lain dalam slot berbeza")
+	EquipAuroraRef.set_slot_items(_player, {})
+	await _tunggu(60)
+	_semak(_tekstur_aktif(visual).is_empty() and spr_base.visible,
+		"B3: tiada equipment -> sprite astronaut asal sahaja")
+
+	EquipAuroraRef.set_item(_player, "head", "item_9003")
+	await _tunggu(60)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_backpack.png")],
+		"B4: keadaan idle guna tekstur idle spesifikasi")
+	_player.global_position += Vector2(2.0, 0.0)
+	await _tunggu(30)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_helmet.png")],
+		"B5: keadaan jalan guna tekstur jalan spesifikasi")
+	await _tunggu(320)
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await _tunggu(80)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoulder_left.png")],
+		"B6: keadaan terapung guna tekstur terapung spesifikasi")
+	_player.set_meta("lombong_aktif", true)
+	await _tunggu(100)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoe_left.png")],
+		"B7: keadaan lombong guna tekstur lombong spesifikasi")
+	_player.remove_meta("lombong_aktif")
+	_player.set_meta("harvest_aktif", true)
+	await _tunggu(100)
+	_semak(_tekstur_aktif(visual) == [_path_aset("aurora_shoe_right.png")],
+		"B8: keadaan harvest guna tekstur harvest spesifikasi")
+	_player.remove_meta("harvest_aktif")
+	await _tunggu(80)
+	EquipAuroraRef.set_mask(_player, 0)
+	sm.call("tukar_state", sm.get_node("BaseState"))
+	await _tunggu(120)
+
+	# --- 2c) Tanggal equipment semasa lombong dan harvest ---
+	var sh_lombong := load("res://assets/astronout/mining/td_sheet_atas.png") as Texture2D
+	var sh_lombong_alat := sheet_lombong_alat
+	var sh_harvest_base := load("res://assets/astronout/harvest/pickaxe_swing_base.png") as Texture2D
+	var sh_harvest_base_alat := sheet_alat_base
+	EquipAuroraRef.set_mask(_player, 31)
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await _tunggu(80)
+	_player.set_meta("lombong_aktif", true)
+	await _tunggu(120)
+	_semak(lombong.visible and lombong.texture == sh_lombong_alat and _tekstur_aktif(visual).size() == 6,
+		"C1: Aurora penuh semasa lombong guna helai alat + 6 lapisan")
+	EquipAuroraRef.set_mask(_player, 0)
+	await _tunggu(120)
+	_semak(lombong.visible and lombong.texture == sh_lombong and _tekstur_aktif(visual).is_empty(),
+		"C2: tanggal equipment semasa lombong kembali ke helai astronaut asal")
+	_player.remove_meta("lombong_aktif")
+	await _tunggu(120)
+	_semak(not lombong.visible and spr_angkasa.visible,
+		"C3: selepas lombong berhenti sprite asal dipulihkan")
+
+	sm.call("tukar_state", sm.get_node("BaseState"))
+	await _tunggu(80)
+	EquipAuroraRef.set_mask(_player, 31)
+	await _tunggu(60)
+	_player.set_meta("harvest_aktif", true)
+	await _tunggu(120)
+	_semak(alat.visible and alat.texture == sh_harvest_base_alat and _tekstur_aktif(visual).size() == 6,
+		"C4: Aurora penuh semasa harvest Base guna helai alat + 6 lapisan")
+	EquipAuroraRef.set_mask(_player, 0)
+	await _tunggu(120)
+	_semak(alat.visible and alat.texture == sh_harvest_base and _tekstur_aktif(visual).is_empty(),
+		"C5: tanggal equipment semasa harvest kembali ke helai astronaut asal")
+	_player.remove_meta("harvest_aktif")
+	await _tunggu(120)
+	_semak(not alat.visible and spr_base.visible,
+		"C6: selepas harvest berhenti sprite asal dipulihkan")
+
+	# --- 2d) Pemain jauh MP: peta equipment ikut snapshot MultiplayerWorld ---
+	var se_aktif_asal: bool = NetworkManager.aktif
+	NetworkManager.aktif = true
+	NetworkManager.mod_server = false
+	NetworkManager.user_id = "1"
+	_player.set_meta("local", true)
+	var ibu_jauh := Node2D.new()
+	add_child(ibu_jauh)
+	var ysort := Node2D.new()
+	ysort.name = "Y_Sort_Container"
+	ibu_jauh.add_child(ysort)
+	var mw := Node.new()
+	mw.name = "MultiplayerWorldUji"
+	mw.set_script(load("res://scene/level_3/MultiplayerWorld.gd"))
+	ibu_jauh.add_child(mw)
+	await _tunggu(40)
+	var data_jauh := {
+		"7": {
+			"x": 130.0, "y": 120.0, "state": "base", "rot": 0.0, "rot_visual": 0.0,
+			"nama": "Rakan", "dalam_kapal": false, "bergerak": false,
+			"lombong": {"hidup": false}, "suit": false, "aurora": 0,
+			"peralatan": {"body": "item_0038", "head": "item_9001"},
+		},
+	}
+	mw.call("_on_world_update", data_jauh)
+	await _tunggu(100)
+	var nod_jauh = mw.get("_pemain_jauh").get("7") as Node2D
+	var vis_jauh = nod_jauh.get_node_or_null("AuroraVisual") if nod_jauh != null else null
+	_semak(nod_jauh != null and vis_jauh != null
+		and _tekstur_aktif(vis_jauh) == [_path_aset("aurora_backpack.png"),
+			_path_aset("aurora_shoulder_left.png"), _path_aset("aurora_shoulder_right.png")]
+		and (nod_jauh.get_node("SpriteBase") as Sprite2D).visible,
+		"D1: pemain jauh MP papar campuran set ikut snapshot peralatan")
+	var data_jauh2 := data_jauh.duplicate(true)
+	data_jauh2["7"]["peralatan"] = {"head": "item_0039"}
+	mw.call("_on_world_update", data_jauh2)
+	await _tunggu(80)
+	_semak(nod_jauh != null and nod_jauh.is_inside_tree()
+		and _tekstur_aktif(vis_jauh) == [_path_aset("aurora_helmet.png")],
+		"D2: kemas kini snapshot tukar equipment pemain jauh")
+	var data_jauh3 := data_jauh.duplicate(true)
+	data_jauh2["7"]["peralatan"] = {}
+	mw.call("_on_world_update", data_jauh2)
+	await _tunggu(80)
+	_semak(nod_jauh != null and _tekstur_aktif(vis_jauh).is_empty(),
+		"D3: equipment pemain jauh ditanggalkan ikut snapshot")
+	ibu_jauh.queue_free()
+	await _tunggu(60)
+	NetworkManager.aktif = se_aktif_asal
+	NetworkManager.mod_server = false
 	var senarai: Array = [_item("item_0009", "Steel", IKON_STEEL)]
 	for slot in EquipAuroraRef.SLOTS:
 		senarai.append(EquipAuroraRef.data_item(str(slot)))

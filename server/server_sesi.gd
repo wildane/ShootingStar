@@ -126,6 +126,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"dalam_kapal": false,
 		"suit": false,
 		"aurora": 0,
+		"peralatan": {},
 		"mayat_id": 0,
 		"mayat_masa": 0.0,
 		"sarang_id": 0,
@@ -666,6 +667,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_klien[id]["suit"] = bool(data.get("suit", false))
 				if data.has("aurora"):
 					_klien[id]["aurora"] = int(data.get("aurora", 0))
+				if data.has("peralatan") and typeof(data.get("peralatan")) == TYPE_DICTIONARY:
+					var p_eq: Dictionary = {}
+					var p_mentah: Dictionary = data.get("peralatan", {})
+					for slot in ["body", "head", "leg", "hand", "backpack"]:
+						var id_eq: String = str(p_mentah.get(slot, "")).substr(0, 40)
+						if id_eq != "":
+							p_eq[slot] = id_eq
+					_klien[id]["peralatan"] = p_eq
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
 					var l: Dictionary = data["lombong"]
 					_klien[id]["lombong"] = {

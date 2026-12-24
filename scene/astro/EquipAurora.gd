@@ -51,7 +51,9 @@ const IKON: Dictionary = {
 }
 
 const META_MASK: String = "aurora_dipasang"
-const SKRIP_VISUAL: GDScript = preload("res://scene/astro/AuroraVisual.gd")
+const META_SLOT: String = "peralatan_slot"
+const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const SKRIP_VISUAL: GDScript = preload("res://scene/astro/PengurusVisualPeralatan.gd")
 
 ## Bit setiap slot dalam topeng (bitmask) yang disimpan pada pemain.
 static func bit_slot(slot: String) -> int:
@@ -123,22 +125,65 @@ static func mask_aktif(pemain: Node) -> int:
 		return 0
 	return int(pemain.get_meta(META_MASK, 0))
 
-static func slot_aktif(pemain: Node, slot: String) -> bool:
-	var bit: int = bit_slot(slot)
-	return bit != 0 and (mask_aktif(pemain) & bit) != 0
-
-## Tetapkan topeng bahagian Aurora pada satu pemain (tempatan atau jauh).
-## Visual dipasang/dikemas kini melalui AuroraVisual (kongsi SP & MP).
-static func set_mask(pemain: Node, mask: int) -> void:
-	if pemain == null or not is_instance_valid(pemain):
-		return
-	mask &= 31
-	pemain.set_meta(META_MASK, mask)
+static func _pastikan_visual(pemain: Node) -> Node:
 	var visual: Node = pemain.get_node_or_null("AuroraVisual")
 	if visual == null:
 		visual = SKRIP_VISUAL.new()
 		visual.name = "AuroraVisual"
 		pemain.add_child(visual)
+	return visual
+
+## Item equipment yang sedang dipakai dalam satu slot (mana-mana set).
+static func item_slot(pemain: Node, slot: String) -> String:
+	if pemain == null or not is_instance_valid(pemain):
+		return ""
+	var items = pemain.get_meta(META_SLOT, {})
+	if typeof(items) == TYPE_DICTIONARY:
+		return str((items as Dictionary).get(str(slot), ""))
+	var visual: Node = pemain.get_node_or_null("AuroraVisual")
+	if visual != null and visual.has_method("item_slot"):
+		return str(visual.call("item_slot", slot))
+	return ""
+
+## Semua item equipment yang sedang dipakai: {slot: id_item}.
+static func slot_items(pemain: Node) -> Dictionary:
+	if pemain == null or not is_instance_valid(pemain):
+		return {}
+	var visual: Node = pemain.get_node_or_null("AuroraVisual")
+	if visual != null and visual.has_method("get_slot_items"):
+		return visual.call("get_slot_items")
+	var items = pemain.get_meta(META_SLOT, {})
+	return (items as Dictionary).duplicate() if typeof(items) == TYPE_DICTIONARY else {}
+
+static func slot_aktif(pemain: Node, slot: String) -> bool:
+	return item_slot(pemain, slot) != ""
+
+## Tetapkan item equipment untuk satu slot (generik, mana-mana set).
+static func set_item(pemain: Node, slot: String, id_item: String) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	if not DefRef.SLOTS.has(str(slot)):
+		return
+	var visual: Node = _pastikan_visual(pemain)
+	if visual.has_method("set_item"):
+		visual.call("set_item", str(slot), str(id_item))
+
+## Tetapkan peta {slot: id_item} sekali gus (untuk sync pemain jauh MP).
+static func set_slot_items(pemain: Node, items: Dictionary) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var visual: Node = _pastikan_visual(pemain)
+	if visual.has_method("set_slot_items"):
+		visual.call("set_slot_items", items)
+
+## Tetapkan topeng bahagian Aurora pada satu pemain (tempatan atau jauh).
+## Visual dipasang/dikemas kini melalui pengurus visual (kongsi SP & MP).
+static func set_mask(pemain: Node, mask: int) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	mask &= 31
+	pemain.set_meta(META_MASK, mask)
+	var visual: Node = _pastikan_visual(pemain)
 	if visual.has_method("set_mask"):
 		visual.call("set_mask", mask)
 
@@ -147,6 +192,9 @@ static func set_slot(pemain: Node, slot: String, aktif: bool) -> void:
 	var bit: int = bit_slot(slot)
 	if bit == 0:
 		return
-	var mask: int = mask_aktif(pemain)
-	mask = (mask | bit) if aktif else (mask & ~bit)
-	set_mask(pemain, mask)
+	var id_aurora: String = id_untuk_slot(slot)
+	if aktif:
+		set_item(pemain, slot, id_aurora)
+		return
+	if item_slot(pemain, slot) == id_aurora:
+		set_item(pemain, slot, "")
