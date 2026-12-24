@@ -45,6 +45,9 @@ func _ready() -> void:
 	_sambung_inventori.call_deferred()
 	_sambung_panel_pemain.call_deferred()
 	_bina_butang_tool_weapon.call_deferred()
+	# Butang child ikut saiz/kedudukan butang utama bila layout HUD berubah.
+	if not item_rect_changed.is_connected(_letak_baris_tool_weapon):
+		item_rect_changed.connect(_letak_baris_tool_weapon)
 
 ## Panel Player Tools / Weapon (jika HUD Player ada). Bila pemain memilih
 ## Tool / Weapon dalam UI Tools / Weapon, item itu keluar sebagai child
@@ -84,18 +87,15 @@ func _sambung_panel_pemain() -> void:
 func _on_panel_pemain_ditukar(_panel, _mod: String) -> void:
 	_isi_butang_tool_weapon()
 
-## Bina child button Tool / Weapon terus di bawah butang utama (bukan dalam
-## _opsi) supaya ia kelihatan sebagai child button DroneDeployer. Butang ini
-## muncul bila pemain memilih item dalam UI Tools / Weapon.
+## Bina child button Tool / Weapon sebagai anak butang utama (ikon
+## WeaponAttachment) supaya ia sentiasa rapat dan ikut kedudukan ikon.
+## Butang ini muncul bila pemain memilih item dalam UI Tools / Weapon.
 func _bina_butang_tool_weapon() -> void:
 	for b in _butang_tool_weapon:
 		if is_instance_valid(b):
 			b.queue_free()
 	_butang_tool_weapon.clear()
-	var parent_induk := _induk_ui()
-	if parent_induk == null:
-		return
-	# Bekas sebaris di bawah butang utama untuk child button Tool / Weapon.
+	# Bekas sebaris di kanan ikon utama untuk child button Tool / Weapon.
 	if _baris_tool_weapon == null or not is_instance_valid(_baris_tool_weapon):
 		_baris_tool_weapon = HBoxContainer.new()
 		_baris_tool_weapon.name = "ButangToolWeaponAnak"
@@ -103,13 +103,33 @@ func _bina_butang_tool_weapon() -> void:
 		_baris_tool_weapon.z_index = 100
 		_baris_tool_weapon.add_theme_constant_override("separation", 2)
 		_baris_tool_weapon.set_meta("hud_urus_visible", true)
-		parent_induk.add_child(_baris_tool_weapon)
+		add_child(_baris_tool_weapon)
+		_letak_baris_tool_weapon()
 	_isi_butang_tool_weapon()
 
+## Letak baris child button rapat di kanan ikon utama, sejajar tengah.
+## Bawah ikon sudah ada ButangThreat, jadi kanan ikon ialah ruang kosong.
+func _letak_baris_tool_weapon() -> void:
+	if _baris_tool_weapon == null or not is_instance_valid(_baris_tool_weapon):
+		return
+	var tinggi := maxf(_baris_tool_weapon.size.y, _baris_tool_weapon.get_combined_minimum_size().y)
+	if tinggi <= 0.0:
+		tinggi = 28.0
+	_baris_tool_weapon.position = Vector2(size.x + 2.0, maxf(0.0, (size.y - tinggi) * 0.5))
+
+## Lebar baris child button bila kelihatan (0 bila kosong/tersembunyi).
+func _lebar_baris_tool_weapon() -> float:
+	if _baris_tool_weapon == null or not is_instance_valid(_baris_tool_weapon) or not _baris_tool_weapon.visible:
+		return 0.0
+	return maxf(_baris_tool_weapon.size.x, _baris_tool_weapon.get_combined_minimum_size().x)
+
 func _isi_butang_tool_weapon() -> void:
-	for b in _butang_tool_weapon:
-		if is_instance_valid(b):
-			b.queue_free()
+	if _baris_tool_weapon != null and is_instance_valid(_baris_tool_weapon):
+		# Buang semua anak baris (bukan hanya yang dijejak) supaya tiada butang
+		# lama tertinggal/berganda bila senarai dibina semula.
+		for anak in _baris_tool_weapon.get_children():
+			_baris_tool_weapon.remove_child(anak)
+			anak.queue_free()
 	_butang_tool_weapon.clear()
 	if _baris_tool_weapon == null or not is_instance_valid(_baris_tool_weapon):
 		return
@@ -139,6 +159,8 @@ func _isi_butang_tool_weapon() -> void:
 		_baris_tool_weapon.add_child(b)
 		_butang_tool_weapon.append(b)
 	_baris_tool_weapon.visible = not _butang_tool_weapon.is_empty()
+	_baris_tool_weapon.reset_size()
+	_letak_baris_tool_weapon()
 	_susun_tanda_aktif()
 
 func _on_tool_weapon_ditukar(ditekan: bool, slot: String, id: String) -> void:
@@ -254,7 +276,6 @@ func _isi_butang_jenis() -> void:
 		_opsi.remove_child(anak)
 		anak.queue_free()
 	_butang_jenis.clear()
-	_butang_tool_weapon.clear()
 
 	_kumpulan = ButtonGroup.new()
 	_kumpulan.allow_unpress = true # tekan jenis yang sama = matikan dron
@@ -332,8 +353,13 @@ func _on_self_pressed() -> void:
 	_isi_butang_jenis()
 	_susun_tanda_aktif()
 
-	# Letak baris tepat di kanan butang ini
-	_opsi.position = global_position + Vector2(size.x + 2.0, 0.0)
+	# Letak baris pilihan dron di kanan butang ini. Kalau child button Tool /
+	# Weapon sedang kelihatan, letak selepas baris itu supaya tidak bertindih.
+	var jarak := size.x + 2.0
+	var lebar_baris := _lebar_baris_tool_weapon()
+	if lebar_baris > 0.0:
+		jarak += lebar_baris + 2.0
+	_opsi.position = global_position + Vector2(jarak, 0.0)
 	_opsi.pivot_offset = Vector2.ZERO
 	_batal_tween_opsi()
 	_opsi.scale.x = 0.0
