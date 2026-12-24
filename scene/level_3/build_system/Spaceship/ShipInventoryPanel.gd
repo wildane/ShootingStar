@@ -1379,7 +1379,17 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 	if seret:
 		if slot.adalah_equip:
 			if _pos_dalam_kawasan(grid_beg, pos):
-				_tanggal_suit()
+				if mod_sumber == MOD_EQUIPMENT and not _slot_ganti_untuk(slot).is_empty():
+					# Slot Equipment: seret keluar ke beg = tanggal item dalam slot itu.
+					_tanggal_item_equip(slot.data)
+				else:
+					_tanggal_suit()
+			return
+		if mod_sumber == MOD_EQUIPMENT and _slot_ganti_aktif():
+			# Slot Equipment: lepas item dari beg ke slot yang sepadan = pasang.
+			var id_sasaran: String = _slot_ganti_di_pos(pos)
+			if not id_sasaran.is_empty():
+				_pasang_ke_slot_equipment(slot.data, id_sasaran)
 			return
 		if _slot_equip_untuk_slot(slot) and _dekat_slot_equip(pos):
 			_pasang_suit(slot.data)
@@ -1487,6 +1497,14 @@ func _kawasan_sasaran_seret(slot, pos: Vector2) -> Rect2:
 		if kotak_beg.size.x > 0.0 and kotak_beg.size.y > 0.0 and kotak_beg.has_point(pos):
 			return kotak_beg
 		return Rect2()
+	if mod_sumber == MOD_EQUIPMENT and _slot_ganti_aktif():
+		# Highlight slot Equipment yang sepadan hanya bila item diseret dekatnya.
+		var id_sasaran: String = _slot_ganti_sasaran_untuk(slot.data)
+		if id_sasaran.is_empty():
+			return Rect2()
+		if _slot_ganti_di_pos(pos) != id_sasaran:
+			return Rect2()
+		return _slot_ganti_rect(id_sasaran)
 	if _slot_equip_untuk_slot(slot) and is_instance_valid(slot_equip):
 		# Space Suit hanya ada satu destinasi sah dalam Player Inventory, jadi
 		# slot equip sentiasa bercahaya sepanjang suit diseret.
@@ -1512,11 +1530,74 @@ func _dekat_slot_equip(pos: Vector2) -> bool:
 		or kotak.has_point(pos - Vector2(0.0, JARAK_IKON_SERET))
 
 func _slot_equip_untuk_slot(slot) -> bool:
-	if mod_sumber != MOD_PEMAIN or not is_instance_valid(slot) or not is_instance_valid(slot_equip):
+	if (mod_sumber != MOD_PEMAIN and mod_sumber != MOD_EQUIPMENT) \
+			or not is_instance_valid(slot) or not is_instance_valid(slot_equip):
 		return false
 	if slot.adalah_equip or slot.dari_kapal:
 		return false
 	return str(slot.data.get("id", "")) == EquipSuitRef.ID_SUIT
+
+## Slot Equipment yang sepadan untuk satu item (Aurora ikut bahagiannya,
+## Space Suit untuk slot Body). "" jika item bukan item peralatan.
+func _slot_ganti_sasaran_untuk(data) -> String:
+	if mod_sumber != MOD_EQUIPMENT or typeof(data) != TYPE_DICTIONARY:
+		return ""
+	var id_item: String = str((data as Dictionary).get("id", ""))
+	if id_item == "":
+		return ""
+	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
+	if slot_aurora != "":
+		return slot_aurora
+	if id_item == EquipSuitRef.ID_SUIT:
+		return "body"
+	return ""
+
+func _slot_ganti_rect(id_slot: String) -> Rect2:
+	if not _slot_ganti.has(id_slot):
+		return Rect2()
+	var slot: SlotGrid = _slot_ganti[id_slot].get("slot")
+	if not is_instance_valid(slot):
+		return Rect2()
+	return slot.get_global_rect()
+
+## Slot Equipment yang berada dekat titik jari/ikon terapung. Titik jari terus
+## diutamakan; titik ikon terapung (20 px di atas jari) dipakai jika tiada.
+func _slot_ganti_di_pos(pos: Vector2) -> String:
+	for titik in [pos, pos - Vector2(0.0, JARAK_IKON_SERET)]:
+		for id in _slot_ganti.keys():
+			var kotak: Rect2 = _slot_ganti_rect(str(id))
+			if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+				continue
+			if kotak.grow(JARAK_SASAR_EQUIP).has_point(titik):
+				return str(id)
+	return ""
+
+## Lepas item peralatan ke slot Equipment yang sepadan (drag dari beg).
+## Item Aurora hanya mengisi bahagiannya sendiri. Di slot Body, Aurora Body
+## dan Space Suit saling menggantikan (tukar item).
+func _pasang_ke_slot_equipment(data: Dictionary, id_sasaran: String) -> void:
+	if mod_sumber != MOD_EQUIPMENT or id_sasaran == "":
+		return
+	var id_item: String = str(data.get("id", ""))
+	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
+	if slot_aurora != "":
+		# Satu item Aurora hanya untuk bahagiannya sendiri.
+		if slot_aurora != id_sasaran:
+			return
+		_pasang_aurora(data)
+		return
+	if id_item == EquipSuitRef.ID_SUIT and id_sasaran == "body":
+		_pasang_suit(data)
+
+## Tanggal item peralatan yang dipaparkan dalam satu slot Equipment.
+func _tanggal_item_equip(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	var id_item: String = str(data.get("id", ""))
+	if id_item == EquipSuitRef.ID_SUIT:
+		_tanggal_suit()
+	elif EquipAuroraRef.slot_untuk_id(id_item) != "":
+		_tanggal_aurora(data)
 
 func _suit_sedang_dipakai() -> bool:
 	if not is_inside_tree():
@@ -1538,18 +1619,22 @@ func _set_suit_pemain(aktif: bool) -> void:
 		EquipSuitRef.set_aktif(pemain, aktif)
 
 func _pasang_suit(data: Dictionary) -> void:
-	if mod_sumber != MOD_PEMAIN:
+	if mod_sumber != MOD_PEMAIN and mod_sumber != MOD_EQUIPMENT:
 		return
 	if str(data.get("id", "")) != EquipSuitRef.ID_SUIT:
 		return
 	if _data_suit_semasa().is_empty():
 		return
+	# Di UI Equipment, slot Body hanya ada satu item: Space Suit menggantikan
+	# Aurora Body jika itu yang sedang dipakai.
+	if mod_sumber == MOD_EQUIPMENT and _aurora_sedang_dipakai("body"):
+		_set_aurora_slot("body", false)
 	_set_suit_pemain(true)
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
 func _tanggal_suit() -> void:
-	if mod_sumber != MOD_PEMAIN or not _suit_sedang_dipakai():
+	if (mod_sumber != MOD_PEMAIN and mod_sumber != MOD_EQUIPMENT) or not _suit_sedang_dipakai():
 		return
 	_set_suit_pemain(false)
 	Sfx.mainkan("klik", -8.0)
@@ -1603,6 +1688,10 @@ func _pasang_aurora(data: Dictionary) -> void:
 		return
 	if EquipAuroraRef.cari_entri(_senarai_inventori_pemain(), id_item).is_empty():
 		return
+	# Di UI Equipment, slot Body hanya ada satu item: Aurora Body menggantikan
+	# Space Suit jika itu yang sedang dipakai.
+	if mod_sumber == MOD_EQUIPMENT and slot == "body" and _suit_sedang_dipakai():
+		_set_suit_pemain(false)
 	_set_aurora_slot(slot, true)
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
@@ -1804,8 +1893,8 @@ func _kemas_kini_butang_drop() -> void:
 	# Use hanya untuk makanan/minuman dari grid Player (bawah), bukan grid
 	# Ship/BAG (atas). Space Suit yang dipilih pula tukar teks kepada
 	# Equip/Unequip. Butang kekal kelihatan; hanya disable bila tidak boleh.
-	var suit_terpilih: bool = mod_sumber == MOD_PEMAIN and not _dari_kapal_keterangan \
-		and _id_keterangan == EquipSuitRef.ID_SUIT
+	var suit_terpilih: bool = (mod_sumber == MOD_PEMAIN or mod_sumber == MOD_EQUIPMENT) \
+		and not _dari_kapal_keterangan and _id_keterangan == EquipSuitRef.ID_SUIT
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(_id_keterangan)
 	var aurora_terpilih: bool = (mod_sumber == MOD_PEMAIN or mod_sumber == MOD_EQUIPMENT) \
 		and not _dari_kapal_keterangan and slot_aurora != ""
@@ -2191,7 +2280,7 @@ func _on_use_pressed() -> void:
 	# Hanya item daripada inventori Player (grid bawah) boleh di-Use.
 	if _dari_kapal_keterangan:
 		return
-	if mod_sumber == MOD_PEMAIN and _id_keterangan == EquipSuitRef.ID_SUIT:
+	if (mod_sumber == MOD_PEMAIN or mod_sumber == MOD_EQUIPMENT) and _id_keterangan == EquipSuitRef.ID_SUIT:
 		if _suit_sedang_dipakai():
 			_tanggal_suit()
 		else:
@@ -2634,7 +2723,12 @@ func _bina_slot_ganti(kotak: GridContainer) -> void:
 		susun_slot.add_child(ruang_ikon)
 		slot.set_meta("label_slot", label_slot)
 		slot.set_meta("ikon_slot", ruang_ikon)
-		slot.gui_input.connect(_on_slot_ganti_gui_input.bind(slot))
+		# Slot Equipment guna laluan input yang sama seperti slot suit tengah
+		# (drag, highlight, double-tap). Slot Tool / Weapon kekal seperti sedia ada.
+		if mod_sumber == MOD_EQUIPMENT:
+			slot.gui_input.connect(_on_slot_gui_input.bind(slot))
+		else:
+			slot.gui_input.connect(_on_slot_ganti_gui_input.bind(slot))
 		kotak.add_child(slot)
 		_slot_ganti[id] = {"slot": slot, "label": label}
 	_kemas_kini_gaya_slot_ganti()
