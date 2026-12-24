@@ -327,6 +327,14 @@ func _jalan() -> void:
 	p12.buka(null, null, null, Vector2.ZERO, pemain)
 	await get_tree().process_frame
 	_semak(absf(p12.zoom_semasa() - z_simpan) < 0.0001, "zoom kekal antara buka tutup map")
+	_semak(SKRIP_RADAR.ZOOM_MAKS >= 8.0 and SKRIP_RADAR.ZOOM_LANGKAH > 1.0,
+		"zoom in map lebih dekat (maks %.1fx)" % SKRIP_RADAR.ZOOM_MAKS)
+	p12._zoom = 1.0
+	p12.zoom_masuk()
+	for i in 9:
+		p12.zoom_masuk()
+	_semak(p12.zoom_semasa() > 3.0 and p12.zoom_semasa() <= SKRIP_RADAR.ZOOM_MAKS,
+		"zoom in map melepasi had lama 3x (%.2fx)" % p12.zoom_semasa())
 	for i in 40:
 		p12.zoom_masuk()
 	_semak(absf(p12.zoom_semasa() - SKRIP_RADAR.ZOOM_MAKS) < 0.001, "zoom ada had atas")
