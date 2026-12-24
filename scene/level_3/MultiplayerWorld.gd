@@ -605,6 +605,9 @@ func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
 		EquipAuroraRef.set_mask(pemain, int(data.get("aurora", 0)))
 	elif data.has("peralatan") or data.has("aurora"):
 		EquipAuroraRef.set_slot_items(pemain, {})
+	# Equipment MP dipulihkan daripada rekod server; unit equipped tidak lagi
+	# berada dalam inventori, jadi baki non-stack dalam beg kekal kelihatan.
+	pemain.set_meta("equip_dipindah", true)
 
 ## Tanda ketukan pada alat pemain supaya ayunan kapak bermula segerak dengan
 ## popup "+1" (satu ayunan = satu ketukan).

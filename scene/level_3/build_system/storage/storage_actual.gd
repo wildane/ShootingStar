@@ -544,10 +544,27 @@ func _senarai_beg_ditapis() -> Array:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return hasil
+	# Sembunyi SATU unit bagi setiap equipment yang dipakai; baki non-stack kekal.
+	# Model baharu sudah pindah unit equipped keluar dari inventori.
+	var pemain_eq := _pemain_equipment()
+	var sudah_dipindah: bool = pemain_eq != null and bool(pemain_eq.get_meta("equip_dipindah", false))
+	var sudah_sembunyi: Dictionary = {}
 	for barang in inv.senarai_barang:
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
-		if int(barang.get("kuantiti", 0)) <= 0:
+		var banyak: int = int(barang.get("kuantiti", 0))
+		if banyak <= 0:
+			continue
+		var id_barang: String = str(barang.get("id", ""))
+		if not sudah_dipindah and _id_sedang_dipakai(id_barang) and not bool(sudah_sembunyi.get(id_barang, false)):
+			sudah_sembunyi[id_barang] = true
+			banyak -= 1
+			if banyak <= 0:
+				continue
+			var baki: Dictionary = (barang as Dictionary).duplicate(true)
+			baki["kuantiti"] = banyak
+			if _sepadan_carian(str(baki.get("nama", ""))):
+				hasil.append(baki)
 			continue
 		if _sepadan_carian(str(barang.get("nama", ""))):
 			hasil.append(barang)
@@ -1243,6 +1260,8 @@ func _on_use_pressed() -> void:
 					NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", true)
 			if not mp_eq and inv_eq != null:
 				inv_eq.kemas_kini_selepas_batch()
+			if pemain != null:
+				pemain.set_meta("equip_dipindah", true)
 			Sfx.mainkan("klik", -8.0)
 			_kemas_kini_senarai()
 		return
@@ -1267,6 +1286,8 @@ func _on_use_pressed() -> void:
 					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, true)
 			if not mp_eq and inv_eq != null:
 				inv_eq.kemas_kini_selepas_batch()
+			if pemain != null:
+				pemain.set_meta("equip_dipindah", true)
 			Sfx.mainkan("klik", -8.0)
 			_kemas_kini_senarai()
 		return

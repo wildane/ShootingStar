@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://j4y45hm8o5ek"]
 
 [ext_resource type="Script" uid="uid://bj52hrmqiderg" path="res://scene/level_3/level_3.gd" id="1_ia72d"]
-[ext_resource type="Texture2D" uid="uid://dllu1fykvlmds" path="res://scene/level_3/Image_443.jpeg" id="3_nov40"]
+[ext_resource type="Texture2D" path="res://scene/level_3/Image_443.png" id="3_nov40"]
 [ext_resource type="Texture2D" uid="uid://b2vga6iw2glt" path="res://scene/level_3/build_system/Image_683.png" id="5_fs2q3"]
 [ext_resource type="Script" uid="uid://cisia6l0kcnuj" path="res://scene/level_3/build_system/BuildSystem.gd" id="5_q54y3"]
 [ext_resource type="Script" uid="uid://ciqvjhk7yt328" path="res://scene/level_3/level_3fps_label.gd" id="5_rnch0"]
@@ -482,16 +482,16 @@ collision_mask = 0
 metadata/_edit_lock_ = true
 
 [node name="DindingKiri" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
-polygon = PackedVector2Array(-90.08, -94.08, -43.36, -94.08, -43.36, 93.6, -91.68, 93.6, -93.92, 89.6, -93.92, -89.6)
+polygon = PackedVector2Array(-94, 94, -94, -94, -31.7, -49.4, -53, -32, -56, -9, -63, -2.3, -63, 10, -56.4, 15.7, -57, 19, -50.4, 22, -51, 36, -47.4, 44)
 
 [node name="DindingKanan" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
-polygon = PackedVector2Array(43.36, -94.08, 91.6, -94.08, 93.6, -89.6, 93.6, 89.6, 91.68, 93.6, 43.36, 93.6)
+polygon = PackedVector2Array(94, -94, 94, 94, 48.4, 44, 64.7, 3.3, 63.4, -9, 50.7, -17.7, 49, -38.4, 51.7, -42)
 
 [node name="DindingAtas" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
-polygon = PackedVector2Array(-43.36, -94.08, -13.92, -94.08, -13.92, -86.4, 13.6, -86.4, 13.6, -94.08, 43.36, -94.08, 43.36, -32.16, -43.36, -32.16)
+polygon = PackedVector2Array(-94, -94, -13.92, -94, -13.92, -86.4, 13.6, -86.4, 13.6, -94, 94, -94, 51.7, -42, 46.4, -47, 16, -48, 10.7, -32, 5.3, -29, -13.7, -32, -23, -48.4, -31.7, -49.4)
 
 [node name="DindingBawah" type="CollisionPolygon2D" parent="Y_Sort_Container/GateWalls"]
-polygon = PackedVector2Array(-43.36, 50.88, 43.36, 50.88, 43.36, 93.6, 13.6, 93.6, 13.6, 73.28, -13.92, 73.28, -13.92, 93.6, -43.36, 93.6)
+polygon = PackedVector2Array(94, 94, 13.6, 93.6, 13.6, 73.28, -13.92, 73.28, -13.92, 93.6, -94, 94, -47.4, 44, -17.7, 46, -14.7, 56, 18.7, 56.7, 24.3, 45, 48.4, 44)
 
 [node name="Doorway" parent="Y_Sort_Container" unique_id=433430658 instance=ExtResource("20_nw5os")]
 position = Vector2(141, 186)

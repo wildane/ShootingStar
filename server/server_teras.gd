@@ -533,7 +533,7 @@ func _normalis_peralatan_mp(mentah) -> Dictionary:
 	return hasil
 
 ## Rekod kekal (lokasi + equipment dipakai) untuk satu klien ikut email.
-func _rekod_lokasi_dari_klien(klien: Dictionary) -> Dictionary:
+func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) -> Dictionary:
 	var p: Vector2 = klien.get("lokasi", Vector2.ZERO)
 	var kepala := int(klien.get("kepala", 87))
 	if kepala < 81 or kepala > 90:
@@ -544,6 +544,7 @@ func _rekod_lokasi_dari_klien(klien: Dictionary) -> Dictionary:
 		"suit": bool(klien.get("suit", false)),
 		"aurora": int(klien.get("aurora", 0)),
 		"peralatan": _normalis_peralatan_mp(klien.get("peralatan", {})),
+		"equip_dipindah": equip_dipindah,
 		"jantina": "perempuan" if str(klien.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki",
 		"kepala": kepala,
 	}
@@ -571,7 +572,7 @@ func _muat_lokasi() -> void:
 				"peralatan": v.get("peralatan", {}),
 				"jantina": v.get("jantina", "lelaki"),
 				"kepala": v.get("kepala", 87),
-			})
+			}, bool(v.get("equip_dipindah", false)))
 	print("[Server] %d lokasi pemain dimuatkan" % _lokasi_klien.size())
 
 ## Salin lokasi semasa satu klien ke rekod ikut email (sebelum klien dibuang).

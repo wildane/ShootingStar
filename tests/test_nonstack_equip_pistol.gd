@@ -181,11 +181,25 @@ func _jalan() -> void:
 		"N5: equip 1 Helmet -> 1 unit masuk slot equipment, baki 1 kekal dalam beg")
 	_semak(is_instance_valid(label_head) and (label_head as Label).text == "Head",
 		"N6: label slot kekal 'Head' selepas equip (%s)" % ((label_head as Label).text if is_instance_valid(label_head) else "tiada"))
+	_semak(_bil_slot_grid(panel.get("grid_beg"), ID_HEAD) == 1,
+		"N6b: grid Player papar 1 Helmet (baki); unit equipped tidak keluar dalam grid")
 	panel.call("_tanggal_aurora", {"id": ID_HEAD})
 	await _tunggu(140)
 	_semak(not EquipAuroraRef.slot_aktif(_pemain, "head")
 			and _bil_entri(ID_HEAD) == 2 and _semua_satu(ID_HEAD),
 		"N7: unequip pulangkan 1 Helmet -> beg ada 2 slot berasingan")
+	# N7b: inventori lama/MP belum sync masih simpan unit equipped + baki.
+	# Grid mesti sembunyi 1 unit equipped sahaja, baki tetap kelihatan.
+	EquipAuroraRef.set_slot(_pemain, "head", true)
+	_pemain.set_meta("equip_dipindah", false)
+	panel.call("segarkan")
+	await _tunggu(120)
+	_semak(_bil_entri(ID_HEAD) == 2 and _bil_slot_grid(panel.get("grid_beg"), ID_HEAD) == 1,
+		"N7b: grid sembunyi 1 unit equipped dan kekalkan baki 1 Helmet")
+	EquipAuroraRef.set_slot(_pemain, "head", false)
+	_pemain.set_meta("equip_dipindah", true)
+	panel.call("segarkan")
+	await _tunggu(120)
 	panel.queue_free()
 	_panel = null
 	_pemain.queue_free()
@@ -228,6 +242,16 @@ func _jalan() -> void:
 	print("LULUS=" + str(lulus).to_lower())
 	get_tree().quit(0 if lulus else 1)
 
+
+func _bil_slot_grid(grid, id_item: String) -> int:
+	if not is_instance_valid(grid):
+		return -1
+	var n := 0
+	for anak in grid.get_children():
+		var d = anak.get("data")
+		if typeof(d) == TYPE_DICTIONARY and str(d.get("id", "")) == id_item:
+			n += 1
+	return n
 
 func _semua_satu_output(senarai: Array, id_item: String) -> bool:
 	for e in senarai:

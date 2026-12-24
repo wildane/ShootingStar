@@ -1189,15 +1189,52 @@ func _senarai_kapal() -> Array:
 		hasil.append(entri)
 	return hasil
 
+## Bilangan unit yang sedang dipakai bagi setiap id equipment. Satu unit
+## disembunyikan dari grid; baki unit lain (non-stack) kekal kelihatan.
+func _unit_equip_tersembunyi() -> Dictionary:
+	var kira: Dictionary = {}
+	# Model baharu: equip sudah pindah 1 unit keluar dari inventori, jadi baki
+	# dalam beg mesti kekal kelihatan. Untuk data lama yang belum dipindah,
+	# sembunyi satu unit equipped daripada grid.
+	var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree()) if is_inside_tree() else null
+	if pemain != null and bool(pemain.get_meta("equip_dipindah", false)):
+		return kira
+	if _suit_sedang_dipakai():
+		kira[EquipSuitRef.ID_SUIT] = 1
+	for slot in EquipAuroraRef.SLOTS:
+		if _aurora_sedang_dipakai(str(slot)):
+			var id_slot: String = EquipAuroraRef.id_untuk_slot(str(slot))
+			kira[id_slot] = int(kira.get(id_slot, 0)) + 1
+	return kira
+
+func _tanda_equip_dipindah() -> void:
+	if not is_inside_tree():
+		return
+	var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree())
+	if pemain != null:
+		pemain.set_meta("equip_dipindah", true)
+
 func _senarai_beg() -> Array:
 	var hasil: Array = []
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return hasil
+	var sembunyi: Dictionary = _unit_equip_tersembunyi()
 	for barang in inv.senarai_barang:
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
-		if int(barang.get("kuantiti", 0)) <= 0:
+		var banyak: int = int(barang.get("kuantiti", 0))
+		if banyak <= 0:
+			continue
+		var id_barang: String = str(barang.get("id", ""))
+		if int(sembunyi.get(id_barang, 0)) > 0:
+			sembunyi[id_barang] = int(sembunyi[id_barang]) - 1
+			banyak -= 1
+			if banyak <= 0:
+				continue
+			var baki: Dictionary = (barang as Dictionary).duplicate(true)
+			baki["kuantiti"] = banyak
+			hasil.append(baki)
 			continue
 		hasil.append(barang)
 	return hasil
@@ -1683,6 +1720,7 @@ func _pasang_suit(data: Dictionary) -> void:
 		_dalam_pindah = dalam_sebelum
 		if not ok_buang:
 			return
+	_tanda_equip_dipindah()
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -1694,6 +1732,7 @@ func _tanggal_suit() -> void:
 		NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", false)
 	else:
 		_pulang_satu_ke_beg(EquipSuitRef.data_suit())
+	_tanda_equip_dipindah()
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -1783,6 +1822,7 @@ func _pasang_aurora(data: Dictionary) -> void:
 		_dalam_pindah = dalam_sebelum
 		if not ok_buang:
 			return
+	_tanda_equip_dipindah()
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -1797,6 +1837,7 @@ func _tanggal_aurora(data: Dictionary) -> void:
 		NetworkManager.equip_aksi(str(data.get("id", EquipAuroraRef.id_untuk_slot(slot))), slot, false)
 	else:
 		_pulang_satu_ke_beg(EquipAuroraRef.data_item(slot))
+	_tanda_equip_dipindah()
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 

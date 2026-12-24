@@ -142,17 +142,19 @@ func _jalan() -> void:
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		var dalam_lulus := true
-		for t in [Vector2(141, 223), Vector2(141, 250), Vector2(101, 223),
-				Vector2(181, 223), Vector2(141, 193), Vector2(141, 271)]:
+		for t in [Vector2(141, 223), Vector2(141, 243), Vector2(96, 223),
+				Vector2(186, 223), Vector2(101, 246), Vector2(181, 233),
+				Vector2(141, 271)]:
 			if _ada_zarah(t, 2):
 				dalam_lulus = false
-		_semak(dalam_lulus, "G3: lantai dalam The Gate bebas untuk pemain")
+		_semak(dalam_lulus, "G3: lantai dalam ikut garisan merah The Gate bebas untuk pemain")
 		var dinding_lulus := true
-		for t in [Vector2(81, 223), Vector2(201, 223), Vector2(141, 163),
-				Vector2(141, 283), Vector2(141, 183)]:
+		for t in [Vector2(61, 223), Vector2(221, 223), Vector2(141, 153),
+				Vector2(141, 283), Vector2(141, 183), Vector2(111, 168),
+				Vector2(171, 171), Vector2(71, 153), Vector2(211, 223)]:
 			if not _ada_zarah(t, 2):
 				dinding_lulus = false
-		_semak(dinding_lulus, "G4: dinding luar/dalam The Gate menghalang pemain")
+		_semak(dinding_lulus, "G4: dinding luar/dalam ikut garisan merah menghalang pemain")
 		var luar_lulus := true
 		for t in [Vector2(41, 223), Vector2(241, 223), Vector2(141, 133), Vector2(141, 308)]:
 			if _ada_zarah(t, 2):
@@ -160,6 +162,51 @@ func _jalan() -> void:
 		_semak(luar_lulus, "G5: luar bangunan dan takuk tengah atas/bawah bebas")
 		gate.queue_free()
 	await get_tree().physics_frame
+
+	# 6b) Trigger Area2D pintu mesti menjangkau pemain di luar bangunan (y=128)
+	# dan pemain dalam bangunan (y=200) tanpa mengubah posisi teleport.
+	var pintu_scene := load("res://scene/level_3/build_system/doorway/Doorway_Actual.tscn") as PackedScene
+	var pintu := pintu_scene.instantiate() as Node2D
+	var area_pintu := pintu.get_node_or_null("Area2D")
+	var jangkau_luar := false
+	var jangkau_dalam := false
+	if area_pintu != null:
+		for anak in area_pintu.get_children():
+			if not (anak is CollisionShape2D):
+				continue
+			var cs := anak as CollisionShape2D
+			if not (cs.shape is RectangleShape2D):
+				continue
+			var saiz := (cs.shape as RectangleShape2D).size
+			var kotak := Rect2(Vector2(141, 186) + cs.position - saiz * 0.5, saiz)
+			if kotak.has_point(Vector2(144, 128)):
+				jangkau_luar = true
+			if kotak.has_point(Vector2(144, 200)):
+				jangkau_dalam = true
+	_semak(jangkau_luar and jangkau_dalam,
+		"G6: Area2D trigger pintu menjangkau pemain luar (128) dan dalam (200)")
+	var skrip_pintu: GDScript = pintu.get_script() as GDScript
+	var kod_pintu: String = skrip_pintu.source_code if skrip_pintu != null else ""
+	_semak(kod_pintu.contains("const OUTSIDE_POS := Vector2(144, 200)")
+		and kod_pintu.contains("const INSIDE_POS := Vector2(144, 128)"),
+		"G7: logik dan posisi teleport pintu tidak berubah (OUTSIDE 144,200 / INSIDE 144,128)")
+	pintu.free()
+
+	# 6c) Sprite bangunan The Gate guna PNG lut sinar, bukan border hitam JPEG.
+	var tex_gate = load("res://scene/level_3/Image_443.png")
+	var img_gate: Image = tex_gate.get_image() if tex_gate is Texture2D else null
+	if img_gate != null and img_gate.is_compressed():
+		img_gate.decompress()
+	_semak(img_gate != null and img_gate.get_pixel(0, 0).a == 0.0
+		and img_gate.get_pixel(img_gate.get_width() - 1, 0).a == 0.0
+		and img_gate.get_pixel(img_gate.get_width() / 2, img_gate.get_height() / 2).a > 0.9,
+		"G8: sprite The Gate guna PNG lut sinar (sudut telus, tengah legap)")
+	var level_semula := ps.instantiate()
+	var kapal_gate := level_semula.get_node_or_null("SpaceShip") as Sprite2D
+	_semak(kapal_gate != null and kapal_gate.texture != null
+		and kapal_gate.texture.resource_path == "res://scene/level_3/Image_443.png",
+		"G9: SpaceShip The Gate guna Image_443.png tanpa border hitam")
+	level_semula.free()
 
 	# 7) Atlas dinding dan rim pintu kekal cerah (visual sahaja).
 	var img: Image = TEKSTUR_DINDING.get_image()

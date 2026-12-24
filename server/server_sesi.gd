@@ -612,6 +612,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_klien[id]["state"] = "angkasa" if str(rekod.get("state", "base")) == "angkasa" else "base"
 						# Pulihkan equipment yang dipakai semasa relog supaya tidak
 						# masuk balik ke bag dan visual kekal sama.
+						_migrasi_equip_lama_mp(email, rekod)
 						_klien[id]["suit"] = bool(rekod.get("suit", false))
 						_klien[id]["aurora"] = int(rekod.get("aurora", 0))
 						_klien[id]["peralatan"] = _normalis_peralatan_mp(rekod.get("peralatan", {}))

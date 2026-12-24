@@ -500,6 +500,21 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 				if _inventori_bilangan(email, id_a) <= 0:
 					_inventori_tambah(email, EquipAuroraRef.data_item(str(slot)), 1)
 
+## Data MP lama menyimpan unit equipped dalam inventori; buang sekali sahaja
+## supaya item equipped tidak kembali muncul dalam beg selepas relog.
+func _migrasi_equip_lama_mp(email: String, rekod: Dictionary) -> void:
+	if bool(rekod.get("equip_dipindah", false)):
+		return
+	rekod["equip_dipindah"] = true
+	_kotor = true
+	if bool(rekod.get("suit", false)):
+		_inventori_tolak_satu(email, EquipSuitRef.ID_SUIT)
+	var peralatan: Dictionary = _normalis_peralatan_mp(rekod.get("peralatan", {}))
+	for slot in peralatan.keys():
+		var id_eq := str(peralatan.get(slot, ""))
+		if id_eq != "":
+			_inventori_tolak_satu(email, id_eq)
+
 ## Pindah 1 unit equipment antara inventori server dan slot equipment pemain.
 ## Klien menghantar niat; server yang tolak/tambah inventori dan simpan state.
 func _equip_aksi(id: int, data: Dictionary) -> void:

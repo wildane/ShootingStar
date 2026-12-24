@@ -143,8 +143,8 @@ func _jalan() -> void:
 	_semak(_cari_slot(grid, EquipSuitRef.ID_SUIT) == null,
 		"E15: Space Suit tidak lagi dipaparkan dalam grid inventori semasa dipakai")
 	var inv := get_node("/root/InventoryManager")
-	_semak(EquipSuitRef.ada_suit(inv.senarai_barang),
-		"E16: item suit kekal sebagai sumber pemilikan (tiada pendua/hilang)")
+	_semak(not EquipSuitRef.ada_suit(inv.senarai_barang) and EquipSuitRef.suit_aktif(_player),
+		"E16: item suit dipindah 1 unit ke slot equipment (tiada pendua dalam inventori)")
 
 	# Tarik keluar dari slot equip ke grid inventori.
 	var gr2: Rect2 = grid.get_global_rect()

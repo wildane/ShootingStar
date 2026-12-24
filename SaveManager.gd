@@ -314,6 +314,7 @@ func _kumpul_data_state() -> Dictionary:
 		# Simpan semua item equipment yang sedang dipakai {slot: id_item}
 		# supaya kekal dipakai selepas relog (bukan kembali ke dalam bag).
 		data_pemain["peralatan"] = EquipAuroraRef.slot_items(pemain)
+		data_pemain["equip_dipindah"] = true
 		data_pemain["kepala"] = EquipAuroraRef.kepala(pemain)
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
 		# sama seperti sebelum keluar.
@@ -696,6 +697,46 @@ func pakai_data_player(pemain: Node2D) -> void:
 		# Keserasian simpanan lama yang hanya ada bitmask Aurora.
 		EquipAuroraRef.set_mask(pemain, int(data_player.get("aurora_dipasang", 0)))
 	EquipAuroraRef.set_kepala(pemain, int(data_player.get("kepala", 0)))
+	# Simpanan lama menyimpan unit equipped dalam inventori; pindahkan keluar
+	# sekali sahaja supaya item equipped tidak muncul semula dalam grid.
+	if not bool(data_player.get("equip_dipindah", false)):
+		_migrasi_equip_lama(pemain)
+		data_player["equip_dipindah"] = true
+	pemain.set_meta("equip_dipindah", true)
+
+## Buang satu unit bagi setiap equipment aktif daripada inventori lama (SP).
+func _migrasi_equip_lama(pemain: Node2D) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var perlu: Array = []
+	if EquipSuitRef.suit_aktif(pemain):
+		perlu.append(EquipSuitRef.ID_SUIT)
+	for slot in EquipAuroraRef.SLOTS:
+		if EquipAuroraRef.slot_aktif(pemain, str(slot)):
+			perlu.append(EquipAuroraRef.id_untuk_slot(str(slot)))
+	if perlu.is_empty():
+		return
+	var berubah := false
+	for id_item in perlu:
+		for e in inv.senarai_barang:
+			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != str(id_item):
+				continue
+			var ada := int(e.get("kuantiti", 0))
+			if ada <= 0:
+				continue
+			e["kuantiti"] = ada - 1
+			berubah = true
+			break
+	if berubah:
+		var bersih: Array = []
+		for e in inv.senarai_barang:
+			if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
+				bersih.append(e)
+		inv.senarai_barang.clear()
+		for e in bersih:
+			inv.senarai_barang.append(e)
+		inv.inventory_dikemaskini.emit()
 
 
 # Nama state pemain yang disimpan ("" kalau tiada).
