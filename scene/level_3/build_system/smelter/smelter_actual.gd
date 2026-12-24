@@ -14,6 +14,7 @@ const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/Po
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/Pusat/MenuUI")
 @onready var butang_tutup = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
@@ -890,16 +891,26 @@ func _bilangan_output(id_barang: String) -> int:
 # Ada ruang untuk semua jenis dalam senarai? Jenis yang sudah ada dalam slot
 # output tidak memerlukan slot baharu.
 func _ada_ruang_untuk(senarai: Array) -> bool:
-	var jenis: Array = []
+	var jenis_stack: Array = []
 	for barang in inventori_perabot:
-		jenis.append(str(barang.get("id", "")))
+		var id_e: String = str(barang.get("id", ""))
+		if SusunRef.boleh_stack(id_e):
+			jenis_stack.append(id_e)
+	var jumlah_entri: int = inventori_perabot.size()
 	for data in senarai:
 		var id: String = str(data["id"])
-		if id in jenis:
+		var banyak: int = maxi(1, int(data.get("kuantiti", 1)))
+		if not SusunRef.boleh_stack(id):
+			jumlah_entri += banyak
+			if jumlah_entri > _hasil_slot.size():
+				return false
 			continue
-		if jenis.size() >= _hasil_slot.size():
+		if id in jenis_stack:
+			continue
+		if jumlah_entri >= _hasil_slot.size():
 			return false
-		jenis.append(id)
+		jenis_stack.append(id)
+		jumlah_entri += 1
 	return true
 
 # Semua bahan satu kitaran ada dalam slot output?
@@ -1203,13 +1214,14 @@ func _klien_maks(indeks: int) -> void:
 func _klien_craft(indeks: int) -> void:
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return
-	var niat: Dictionary = _niat_tempahan()
 	if bool(_keadaan_server.get("sedang", false)):
 		if indeks == _resipi_server and not bool(_keadaan_server.get("berhenti", false)):
 			_hantar_tindakan({"aksi": "cancel"})
 		return
-	if int(niat.get("resipi", _resipi_server)) != indeks:
-		_niat_server = {"resipi": indeks, "kuantiti": 1}
+	# Sentiasa hantar resipi kad yang ditekan, walaupun resipi itu sudah dipilih.
+	# Sebelum ini craft tidak dihantar bila resipi sama, jadi kad Pistol nampak
+	# tidak berbuat apa-apa atau craft lama (Backpack) terus berjalan.
+	_niat_server = {"resipi": indeks, "kuantiti": 1}
 	_hantar_tindakan({"aksi": "craft"})
 
 func _klien_cancel(indeks: int) -> void:
@@ -1586,6 +1598,20 @@ func _masukkan_hasil(produk: Dictionary) -> bool:
 		return false
 	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
 	var sekarang: float = Time.get_unix_time_from_system()
+	if not SusunRef.boleh_stack(id):
+		if inventori_perabot.size() + banyak > _hasil_slot.size():
+			return false
+		for i in banyak:
+			var satu := {
+				"id": id,
+				"nama": str(produk["nama"]),
+				"ikon": str(produk["ikon"]),
+				"scene_path": str(produk.get("scene_path", "")),
+				"kuantiti": 1,
+			}
+			inventori_perabot.append(satu)
+		_kemas_kini_hasil()
+		return true
 	for barang in inventori_perabot:
 		if str(barang["id"]) == id:
 			barang["kuantiti"] = int(barang["kuantiti"]) + banyak

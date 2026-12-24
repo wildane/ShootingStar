@@ -24,6 +24,17 @@ func _storage_bersih_simpanan(mentah) -> Array:
 		var k := int(e.get("kuantiti", 0))
 		if id == "" or id == "<null>" or k <= 0:
 			continue
+		if not boleh_stack_item(id):
+			for i in k:
+				var satu_st := {
+					"id": id,
+					"nama": str(e.get("nama", "Item")),
+					"ikon_path": _laluan_ikon_item(e),
+					"scene_path": str(e.get("scene_path", "")),
+					"kuantiti": 1,
+				}
+				hasil.append(satu_st)
+			continue
 		var jumpa := false
 		for g in hasil:
 			if str(g.get("id", "")) == id:
@@ -409,39 +420,46 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			return
 		var sumber: Dictionary = senarai[indeks]
 		var ada := int(sumber.get("kuantiti", 0))
-		var pindah := ada if ambil_semua else jumlah_raw
-		if pindah <= 0 or pindah > ada:
+		var ada_total := _inventori_bilangan(email, id_item)
+		var pindah := ada_total if ambil_semua else jumlah_raw
+		if pindah <= 0 or pindah > ada_total or ada <= 0:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
 		var masa_simpan_st: Array = StatusPemainRef.salin_tamat(sumber, pindah)
-		if pindah >= ada:
-			senarai.remove_at(indeks)
-		else:
-			sumber["kuantiti"] = ada - pindah
-			StatusPemainRef.potong_tamat(sumber, pindah)
-		_inventori_klien[email] = senarai
-		_inventori_kotor = true
-		_simpan_inventori()
+		if not _tolak_bahan_inventori(email, id_item, pindah):
+			_hantar(id, _storage_data(state))
+			_hantar_inventori(id)
+			return
 		var simpanan: Array = _storage_bersih_simpanan(state.get("simpanan", []))
-		var ketemu := false
-		for e in simpanan:
-			if str(e.get("id", "")) == id_item:
-				e["kuantiti"] = int(e.get("kuantiti", 0)) + pindah
-				StatusPemainRef.tambah_tamat(e, pindah, masa_simpan_st, -1.0, true)
-				ketemu = true
-				break
-		if not ketemu:
-			var entri_st_simpan := {
-				"id": id_item,
-				"nama": str(sumber.get("nama", "Item")),
-				"ikon_path": _laluan_ikon_item(sumber),
-				"scene_path": str(sumber.get("scene_path", "")),
-				"kuantiti": pindah,
-			}
-			if StatusPemainRef.adalah_makanan_bertimer(id_item):
-				StatusPemainRef.tambah_tamat(entri_st_simpan, pindah, masa_simpan_st, -1.0, true)
-			simpanan.append(entri_st_simpan)
+		if not boleh_stack_item(id_item):
+			for i in pindah:
+				simpanan.append({
+					"id": id_item,
+					"nama": str(sumber.get("nama", "Item")),
+					"ikon_path": _laluan_ikon_item(sumber),
+					"scene_path": str(sumber.get("scene_path", "")),
+					"kuantiti": 1,
+				})
+		else:
+			var ketemu := false
+			for e in simpanan:
+				if str(e.get("id", "")) == id_item:
+					e["kuantiti"] = int(e.get("kuantiti", 0)) + pindah
+					StatusPemainRef.tambah_tamat(e, pindah, masa_simpan_st, -1.0, true)
+					ketemu = true
+					break
+			if not ketemu:
+				var entri_st_simpan := {
+					"id": id_item,
+					"nama": str(sumber.get("nama", "Item")),
+					"ikon_path": _laluan_ikon_item(sumber),
+					"scene_path": str(sumber.get("scene_path", "")),
+					"kuantiti": pindah,
+				}
+				if StatusPemainRef.adalah_makanan_bertimer(id_item):
+					StatusPemainRef.tambah_tamat(entri_st_simpan, pindah, masa_simpan_st, -1.0, true)
+				simpanan.append(entri_st_simpan)
 		state["simpanan"] = simpanan
 		_simpan_storage()
 		_hantar_storage_state(pos)
@@ -459,9 +477,12 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			return
 		var entri: Dictionary = simpanan2[indeks2]
-		var ada2 := int(entri.get("kuantiti", 0))
-		var pindah2 := ada2 if ambil_semua else jumlah_raw
-		if pindah2 <= 0 or pindah2 > ada2:
+		var ada_total2 := 0
+		for e2 in simpanan2:
+			if str(e2.get("id", "")) == id_item:
+				ada_total2 += int(e2.get("kuantiti", 0))
+		var pindah2 := ada_total2 if ambil_semua else jumlah_raw
+		if pindah2 <= 0 or pindah2 > ada_total2:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
@@ -475,11 +496,20 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			return
 		var masa_ambil_st: Array = StatusPemainRef.salin_tamat(entri, pindah2)
-		if pindah2 >= ada2:
-			simpanan2.remove_at(indeks2)
-		else:
-			entri["kuantiti"] = ada2 - pindah2
-			StatusPemainRef.potong_tamat(entri, pindah2)
+		var baki2 := pindah2
+		for i in range(simpanan2.size() - 1, -1, -1):
+			if baki2 <= 0:
+				break
+			var e2: Dictionary = simpanan2[i]
+			if str(e2.get("id", "")) != id_item:
+				continue
+			var ada2 := int(e2.get("kuantiti", 0))
+			var ambil2 := mini(ada2, baki2)
+			e2["kuantiti"] = ada2 - ambil2
+			StatusPemainRef.potong_tamat(e2, ambil2)
+			baki2 -= ambil2
+			if int(e2.get("kuantiti", 0)) <= 0:
+				simpanan2.remove_at(i)
 		state["simpanan"] = simpanan2
 		_inventori_tambah(email, {
 			"id": id_item,

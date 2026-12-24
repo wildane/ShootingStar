@@ -549,8 +549,6 @@ func _senarai_beg_ditapis() -> Array:
 			continue
 		if int(barang.get("kuantiti", 0)) <= 0:
 			continue
-		if _id_sedang_dipakai(str(barang.get("id", ""))):
-			continue
 		if _sepadan_carian(str(barang.get("nama", ""))):
 			hasil.append(barang)
 	return hasil
@@ -886,8 +884,7 @@ func _cari_data_keterangan(dari_simpanan: bool):
 	for barang in inv.senarai_barang:
 		if typeof(barang) == TYPE_DICTIONARY \
 				and str(barang.get("id", "")) == _id_keterangan \
-				and int(barang.get("kuantiti", 0)) > 0 \
-				and not _id_sedang_dipakai(_id_keterangan):
+				and int(barang.get("kuantiti", 0)) > 0:
 			return barang
 	return null
 
@@ -946,10 +943,11 @@ func pakai_keadaan_storan(senarai_mentah) -> void:
 # ==========================================================
 # Bilangan satu jenis bahan yang ada dalam peti.
 func bilangan_storan(id_barang: String) -> int:
-	var entri = _cari_entri(id_barang)
-	if entri == null:
-		return 0
-	return int(entri.get("kuantiti", 0))
+	var jumlah := 0
+	for entri in simpanan:
+		if str(entri.get("id", "")) == id_barang:
+			jumlah += int(entri.get("kuantiti", 0))
+	return jumlah
 
 # Ambil sehingga `banyak` keping dari peti (bukan 1-1). Pulangkan bilangan
 # yang benar-benar diambil supaya pemanggil tahu bakinya.
@@ -1019,19 +1017,30 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 		if not inv.tolak_item(id, 1):
 			_dalam_pindah = false
 			return
-		var entri = _cari_entri(id)
-		if entri == null:
-			entri = {
+		if not InventoriSusunRef.boleh_stack(id):
+			var baru := {
 				"id": id,
 				"nama": str(data.get("nama", "Item")),
 				"ikon": data.get("ikon"),
 				"ikon_path": _laluan_ikon(data.get("ikon")),
 				"scene_path": str(data.get("scene_path", "")),
-				"kuantiti": 0,
+				"kuantiti": 1,
 			}
-			simpanan.append(entri)
-		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + 1)
-		StatusPemainRef.tambah_tamat(entri, 1, masa_masuk, -1.0, true)
+			simpanan.append(baru)
+		else:
+			var entri = _cari_entri(id)
+			if entri == null:
+				entri = {
+					"id": id,
+					"nama": str(data.get("nama", "Item")),
+					"ikon": data.get("ikon"),
+					"ikon_path": _laluan_ikon(data.get("ikon")),
+					"scene_path": str(data.get("scene_path", "")),
+					"kuantiti": 0,
+				}
+				simpanan.append(entri)
+			entri.set("kuantiti", int(entri.get("kuantiti", 0)) + 1)
+			StatusPemainRef.tambah_tamat(entri, 1, masa_masuk, -1.0, true)
 	_dalam_pindah = false
 
 	Sfx.mainkan("klik", -8.0)
@@ -1042,7 +1051,7 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 # menyimpan salinan.
 func _simpan(id: String) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
-	if id.is_empty() or _id_sedang_dipakai(id):
+	if id.is_empty():
 		return
 	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
 	if _pelanggan_multiplayer():
@@ -1068,19 +1077,30 @@ func _simpan(id: String) -> void:
 	if not inv.tolak_item(id, ada):
 		_dalam_pindah = false
 		return
-	var entri = _cari_entri(id)
-	if entri == null:
-		entri = {
-			"id": id,
-			"nama": str(sumber.get("nama", "Item")),
-			"ikon": sumber.get("ikon"),
-			"ikon_path": _laluan_ikon(sumber.get("ikon")),
-			"scene_path": str(sumber.get("scene_path", "")),
-			"kuantiti": 0,
-		}
-		simpanan.append(entri)
-	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + ada)
-	StatusPemainRef.tambah_tamat(entri, ada, masa_masuk2, -1.0, true)
+	if not InventoriSusunRef.boleh_stack(id):
+		for i in ada:
+			simpanan.append({
+				"id": id,
+				"nama": str(sumber.get("nama", "Item")),
+				"ikon": sumber.get("ikon"),
+				"ikon_path": _laluan_ikon(sumber.get("ikon")),
+				"scene_path": str(sumber.get("scene_path", "")),
+				"kuantiti": 1,
+			})
+	else:
+		var entri = _cari_entri(id)
+		if entri == null:
+			entri = {
+				"id": id,
+				"nama": str(sumber.get("nama", "Item")),
+				"ikon": sumber.get("ikon"),
+				"ikon_path": _laluan_ikon(sumber.get("ikon")),
+				"scene_path": str(sumber.get("scene_path", "")),
+				"kuantiti": 0,
+			}
+			simpanan.append(entri)
+		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + ada)
+		StatusPemainRef.tambah_tamat(entri, ada, masa_masuk2, -1.0, true)
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
@@ -1139,7 +1159,7 @@ func _naik_semua() -> void:
 	for e in inv.senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
 			var id_e := str(e.get("id", ""))
-			if not id_e.is_empty() and not _id_sedang_dipakai(id_e):
+			if not id_e.is_empty() and not id_senarai.has(id_e):
 				id_senarai.append(id_e)
 	if _pelanggan_multiplayer():
 		for id in id_senarai:
@@ -1201,17 +1221,52 @@ func _on_use_pressed() -> void:
 	if _cari_data_keterangan(false) == null:
 		return
 	var pemain := _pemain_equipment()
+	var inv_eq = get_node_or_null("/root/InventoryManager")
+	var mp_eq: bool = NetworkManager.aktif and not NetworkManager.mod_server and NetworkManager.is_ready
 	if _id_keterangan == EquipSuitRef.ID_SUIT:
 		if pemain != null:
-			EquipSuitRef.set_aktif(pemain, not EquipSuitRef.suit_aktif(pemain))
+			if EquipSuitRef.suit_aktif(pemain):
+				EquipSuitRef.set_aktif(pemain, false)
+				if mp_eq:
+					NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", false)
+				elif inv_eq != null:
+					inv_eq.tambah_item(EquipSuitRef.data_suit(), true)
+			else:
+				if not mp_eq and (inv_eq == null or not inv_eq.tolak_item(EquipSuitRef.ID_SUIT, 1)):
+					return
+				if EquipAuroraRef.slot_aktif(pemain, "body"):
+					EquipAuroraRef.set_slot(pemain, "body", false)
+					if not mp_eq and inv_eq != null:
+						inv_eq.tambah_item(EquipAuroraRef.data_item("body"), true)
+				EquipSuitRef.set_aktif(pemain, true)
+				if mp_eq:
+					NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", true)
+			if not mp_eq and inv_eq != null:
+				inv_eq.kemas_kini_selepas_batch()
 			Sfx.mainkan("klik", -8.0)
 			_kemas_kini_senarai()
 		return
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(_id_keterangan)
 	if slot_aurora != "":
 		if pemain != null:
-			EquipAuroraRef.set_slot(pemain, slot_aurora,
-				not EquipAuroraRef.slot_aktif(pemain, slot_aurora))
+			if EquipAuroraRef.slot_aktif(pemain, slot_aurora):
+				EquipAuroraRef.set_slot(pemain, slot_aurora, false)
+				if mp_eq:
+					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, false)
+				elif inv_eq != null:
+					inv_eq.tambah_item(EquipAuroraRef.data_item(slot_aurora), true)
+			else:
+				if not mp_eq and (inv_eq == null or not inv_eq.tolak_item(_id_keterangan, 1)):
+					return
+				if slot_aurora == "body" and EquipSuitRef.suit_aktif(pemain):
+					EquipSuitRef.set_aktif(pemain, false)
+					if not mp_eq and inv_eq != null:
+						inv_eq.tambah_item(EquipSuitRef.data_suit(), true)
+				EquipAuroraRef.set_slot(pemain, slot_aurora, true)
+				if mp_eq:
+					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, true)
+			if not mp_eq and inv_eq != null:
+				inv_eq.kemas_kini_selepas_batch()
 			Sfx.mainkan("klik", -8.0)
 			_kemas_kini_senarai()
 		return

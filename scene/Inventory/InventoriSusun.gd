@@ -59,6 +59,11 @@ const KATEGORI_ITEM: Dictionary = {
 static func kategori_item(id_item: String) -> String:
 	return str(KATEGORI_ITEM.get(id_item, "Common"))
 
+## Equipment, Aurora, dron dan weapon tidak boleh stack: satu item satu slot.
+static func boleh_stack(id_item: String) -> bool:
+	var kategori := kategori_item(id_item)
+	return not (kategori == "Equipment" or kategori == "Weapon" or kategori == "Drone")
+
 static func _kunci_urut(data: Dictionary) -> Array:
 	var id_item := str(data.get("id", ""))
 	return [
@@ -79,6 +84,12 @@ static func gabung_dan_urut(senarai: Array) -> void:
 		var id_item := str(e.get("id", ""))
 		var banyak := int(e.get("kuantiti", 0))
 		if id_item.is_empty() or id_item == "<null>" or banyak <= 0:
+			continue
+		if not boleh_stack(id_item):
+			for i in banyak:
+				var satu: Dictionary = (e as Dictionary).duplicate(true)
+				satu["kuantiti"] = 1
+				hasil.append(satu)
 			continue
 		if not ikut.has(id_item):
 			var salinan: Dictionary = (e as Dictionary).duplicate(true)

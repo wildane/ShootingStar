@@ -96,6 +96,19 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	if id_item == "" or id_item == "<null>":
 		return
 	var ikon_item := _laluan_ikon_item(item)
+	if not boleh_stack_item(id_item):
+		for i in jumlah:
+			senarai.append({
+				"id": id_item,
+				"nama": str(item.get("nama", "Item")),
+				"ikon_path": ikon_item,
+				"scene_path": str(item.get("scene_path", "")),
+				"kuantiti": 1,
+			})
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		return
 	for e in senarai:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
 			e["kuantiti"] = int(e.get("kuantiti", 1)) + jumlah
@@ -142,23 +155,26 @@ func _inventori_buang(id: int, data: Dictionary) -> void:
 		_hantar_inventori(id)
 		return
 	var senarai: Array = _konteks_inventori_email(email)
-	for i in senarai.size():
+	if _inventori_bilangan(email, id_item) < jumlah:
+		_hantar_inventori(id)
+		return
+	var baki := jumlah
+	for i in range(senarai.size() - 1, -1, -1):
+		if baki <= 0:
+			break
 		var e = senarai[i]
 		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
 			continue
 		var ada := int(e.get("kuantiti", 0))
-		if ada < jumlah:
-			_hantar_inventori(id)
-			return
-		e["kuantiti"] = ada - jumlah
-		StatusPemainRef.potong_tamat(e, jumlah)
+		var ambil := mini(ada, baki)
+		e["kuantiti"] = ada - ambil
+		StatusPemainRef.potong_tamat(e, ambil)
+		baki -= ambil
 		if int(e["kuantiti"]) <= 0:
 			senarai.remove_at(i)
-		_inventori_klien[email] = senarai
-		_inventori_kotor = true
-		_simpan_inventori()
-		_hantar_inventori(id)
-		return
+	_inventori_klien[email] = senarai
+	_inventori_kotor = true
+	_simpan_inventori()
 	_hantar_inventori(id)
 
 ## Klien minta pindah item antara beg dan kapal: {id, jumlah, arah}.
@@ -287,7 +303,13 @@ func _muat_inventori() -> void:
 			}
 			if StatusPemainRef.adalah_makanan_bertimer(id_item):
 				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, e.get("masa_tamat", []))
-			senarai.append(entri_muat)
+			if not boleh_stack_item(id_item) and kuantiti > 1:
+				for i in kuantiti:
+					var satu: Dictionary = entri_muat.duplicate(true)
+					satu["kuantiti"] = 1
+					senarai.append(satu)
+			else:
+				senarai.append(entri_muat)
 		_inventori_klien[email] = senarai
 	if ada_ikon_dibaiki:
 		_inventori_kotor = true

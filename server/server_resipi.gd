@@ -94,12 +94,12 @@ const FABRICATOR_RESIPI: Array = [
 		],
 	},
 	{
-		"nama": "Pistol",
+		"nama": "Gun",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0043", "nama": "Pistol", "kuantiti": 1, "ikon": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
+			{"id": "item_0043", "nama": "Gun", "kuantiti": 1, "ikon": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
 		],
 	},
 ]
@@ -213,8 +213,13 @@ const KITCHEN_RESIPI: Array = [
 func _smelter_kosong() -> Dictionary:
 	return {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": []}
 
+## Indeks resipi mesti tepat. Jangan clamp ke resipi terakhir: indeks tidak sah
+## dahulu menjadi Aurora Backpack (index 8) secara senyap.
 func _fabricator_resipi_sah(indeks: int) -> int:
-	return clampi(indeks, 0, FABRICATOR_RESIPI.size() - 1)
+	if indeks < 0 or indeks >= FABRICATOR_RESIPI.size():
+		return -1
+	return indeks
+
 
 func _kitchen_resipi_sah(indeks: int) -> int:
 	return clampi(indeks, 0, KITCHEN_RESIPI.size() - 1)
@@ -230,43 +235,60 @@ func _bilangan_jumlah(keadaan: Dictionary, id_item: String) -> int:
 	return jumlah
 
 func _stok_inventori(email: String, id_item: String) -> int:
+	var jumlah := 0
 	for e in _konteks_inventori_email(email):
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
-			return int(e.get("kuantiti", 0))
-	return 0
+			jumlah += int(e.get("kuantiti", 0))
+	return jumlah
 
 func _ada_ruang_untuk(keadaan: Dictionary, senarai: Array) -> bool:
-	var jenis: Array = []
-	for e in keadaan.get("hasil", []):
-		jenis.append(str(e.get("id", "")))
+	var hasil: Array = keadaan.get("hasil", [])
+	var jenis_stack: Array = []
+	for e in hasil:
+		var id_e := str(e.get("id", ""))
+		if boleh_stack_item(id_e):
+			jenis_stack.append(id_e)
+	var jumlah_entri: int = hasil.size()
 	for d in senarai:
 		var id := str(d.get("id", ""))
-		if id in jenis:
+		var banyak: int = maxi(1, int(d.get("kuantiti", 1)))
+		if not boleh_stack_item(id):
+			jumlah_entri += banyak
+			if jumlah_entri > SAIZ_SLOT_SMELTER:
+				return false
 			continue
-		if jenis.size() >= SAIZ_SLOT_SMELTER:
+		if id in jenis_stack:
+			continue
+		if jumlah_entri >= SAIZ_SLOT_SMELTER:
 			return false
-		jenis.append(id)
+		jenis_stack.append(id)
+		jumlah_entri += 1
 	return true
 
 func _tolak_bahan_inventori(email: String, id_item: String, jumlah: int) -> bool:
 	if jumlah <= 0:
 		return true
+	if _stok_inventori(email, id_item) < jumlah:
+		return false
 	var senarai: Array = _konteks_inventori_email(email)
-	for i in senarai.size():
+	var baki := jumlah
+	for i in range(senarai.size() - 1, -1, -1):
+		if baki <= 0:
+			break
 		var e = senarai[i]
 		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
 			continue
 		var ada := int(e.get("kuantiti", 0))
-		if ada < jumlah:
-			return false
-		e["kuantiti"] = ada - jumlah
+		var ambil := mini(ada, baki)
+		e["kuantiti"] = ada - ambil
+		StatusPemainRef.potong_tamat(e, ambil)
+		baki -= ambil
 		if int(e["kuantiti"]) <= 0:
 			senarai.remove_at(i)
-		_inventori_klien[email] = senarai
-		_inventori_kotor = true
-		_simpan_inventori()
-		return true
-	return false
+	_inventori_klien[email] = senarai
+	_inventori_kotor = true
+	_simpan_inventori()
+	return true
 
 func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
 	var id := str(produk.get("id", ""))
@@ -275,6 +297,14 @@ func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
 	var banyak: int = maxi(1, int(produk.get("kuantiti", 1)))
 	var sekarang: float = Time.get_unix_time_from_system()
 	var hasil: Array = keadaan.get("hasil", [])
+	if not boleh_stack_item(id):
+		if hasil.size() + banyak > SAIZ_SLOT_SMELTER:
+			return false
+		for i in banyak:
+			var satu := {"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": 1}
+			hasil.append(satu)
+		keadaan["hasil"] = hasil
+		return true
 	for e in hasil:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
 			e["kuantiti"] = int(e.get("kuantiti", 0)) + banyak
@@ -311,7 +341,10 @@ func _tolak_bahan_satu_unit_smelter(keadaan: Dictionary, resipi: Dictionary) -> 
 	return true
 
 func _mula_unit_fabricator(keadaan: Dictionary) -> bool:
-	var resipi: Dictionary = FABRICATOR_RESIPI[_fabricator_resipi_sah(int(keadaan.get("resipi", 0)))]
+	var indeks: int = _fabricator_resipi_sah(int(keadaan.get("resipi", 0)))
+	if indeks < 0:
+		return false
+	var resipi: Dictionary = FABRICATOR_RESIPI[indeks]
 	if not _ada_ruang_untuk(keadaan, resipi.get("keluaran", [])):
 		return false
 	if not _tolak_bahan_satu_unit_smelter(keadaan, resipi):

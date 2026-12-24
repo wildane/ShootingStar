@@ -184,6 +184,14 @@ static func set_slot_items(pemain: Node, items: Dictionary) -> void:
 	if visual.has_method("set_slot_items"):
 		visual.call("set_slot_items", items)
 
+## Kira bitmask Aurora daripada peta {slot: id_item}.
+static func mask_dari_items(items: Dictionary) -> int:
+	var mask := 0
+	for slot in SLOTS:
+		if str(items.get(str(slot), "")) != "":
+			mask |= bit_slot(str(slot))
+	return mask
+
 ## Tetapkan bitmask bahagian Aurora pada satu pemain (tempatan atau jauh).
 ## Visual dipasang/dikemas kini melalui pengurus visual (kongsi SP & MP).
 static func set_mask(pemain: Node, mask: int) -> void:

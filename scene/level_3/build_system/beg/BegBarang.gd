@@ -1,6 +1,8 @@
 class_name BegBarang
 extends Node2D
 
+const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
+
 ## Beg barang yang jatuh bila pemain, perabot atau kapal musnah.
 ## Satu struktur simpanan yang sama dengan kapal/storage: setiap entri
 ## {id, nama, ikon, ikon_path, scene_path, kuantiti}. Part 13 boleh guna
@@ -396,29 +398,34 @@ static func normalisasi_senarai(mentah) -> Array[Dictionary]:
 			ikon = _muat_ikon(ikon_path, scene_path)
 		if ikon_path.is_empty() and ikon is Texture2D:
 			ikon_path = (ikon as Texture2D).resource_path
+		var boleh_stack: bool = SusunRef.boleh_stack(id)
 		var jumpa := false
-		for g in hasil:
-			if str(g.get("id", "")) == id:
-				g["kuantiti"] = int(g.get("kuantiti", 0)) + banyak
-				SPR.tambah_tamat(g, banyak, e.get("masa_tamat", []))
-				if str(g.get("ikon_path", "")).is_empty() and not ikon_path.is_empty():
-					g["ikon_path"] = ikon_path
-				if str(g.get("scene_path", "")).is_empty() and not scene_path.is_empty():
-					g["scene_path"] = scene_path
-				jumpa = true
-				break
+		if boleh_stack:
+			for g in hasil:
+				if str(g.get("id", "")) == id:
+					g["kuantiti"] = int(g.get("kuantiti", 0)) + banyak
+					SPR.tambah_tamat(g, banyak, e.get("masa_tamat", []))
+					if str(g.get("ikon_path", "")).is_empty() and not ikon_path.is_empty():
+						g["ikon_path"] = ikon_path
+					if str(g.get("scene_path", "")).is_empty() and not scene_path.is_empty():
+						g["scene_path"] = scene_path
+					jumpa = true
+					break
 		if not jumpa:
-			var baru := {
-				"id": id,
-				"nama": str(e.get("nama", "Item")),
-				"ikon": ikon,
-				"ikon_path": ikon_path,
-				"scene_path": scene_path,
-				"kuantiti": banyak,
-			}
-			if SPR.adalah_makanan_bertimer(id):
-				SPR.tambah_tamat(baru, banyak, e.get("masa_tamat", []))
-			hasil.append(baru)
+			var ulang: int = 1 if boleh_stack else banyak
+			for _j in ulang:
+				var jumlah: int = banyak if boleh_stack else 1
+				var baru := {
+					"id": id,
+					"nama": str(e.get("nama", "Item")),
+					"ikon": ikon,
+					"ikon_path": ikon_path,
+					"scene_path": scene_path,
+					"kuantiti": jumlah,
+				}
+				if SPR.adalah_makanan_bertimer(id):
+					SPR.tambah_tamat(baru, jumlah, e.get("masa_tamat", []))
+				hasil.append(baru)
 	return hasil
 
 ## Senarai JSON-safe untuk fail simpanan/server.
@@ -438,10 +445,11 @@ static func senarai_untuk_data(senarai: Array) -> Array:
 	return hasil
 
 func bilangan_simpanan(id_barang: String) -> int:
+	var jumlah := 0
 	for e in simpanan:
 		if str(e.get("id", "")) == id_barang:
-			return int(e.get("kuantiti", 0))
-	return 0
+			jumlah += int(e.get("kuantiti", 0))
+	return jumlah
 
 ## Beg tiada had jenis: semua barang yang jatuh mesti muat.
 func boleh_simpan(_id_barang: String) -> bool:
@@ -453,6 +461,12 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 	var id: String = str(data.get("id", ""))
 	if id.is_empty() or id == "<null>":
 		return 0
+	if not SusunRef.boleh_stack(id):
+		for i in banyak:
+			var satu := data.duplicate(true)
+			satu["kuantiti"] = 1
+			tambah_simpanan(satu, 1)
+		return banyak
 	var entri = _cari_entri(id)
 	if entri == null:
 		var ikon = data.get("ikon", null)
@@ -483,21 +497,29 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 func tolak_simpanan(id_barang: String, banyak: int) -> int:
 	if banyak <= 0:
 		return 0
-	var entri = _cari_entri(id_barang)
-	if entri == null:
-		return 0
-	var ada: int = int(entri.get("kuantiti", 0))
-	var ambil: int = mini(ada, banyak)
-	if ambil <= 0:
-		return 0
-	entri["kuantiti"] = ada - ambil
 	var SPR2 = load("res://scene/astro/StatusPemain.gd")
-	SPR2.potong_tamat(entri, ambil)
-	if int(entri.get("kuantiti", 0)) <= 0:
-		simpanan.erase(entri)
-	simpanan_dikemaskini.emit()
-	_segarkan_panel_jika_buka()
-	return ambil
+	var diambil_total := 0
+	var baki := banyak
+	for i in range(simpanan.size() - 1, -1, -1):
+		if baki <= 0:
+			break
+		var entri: Dictionary = simpanan[i]
+		if str(entri.get("id", "")) != id_barang:
+			continue
+		var ada: int = int(entri.get("kuantiti", 0))
+		var ambil: int = mini(ada, baki)
+		if ambil <= 0:
+			continue
+		entri["kuantiti"] = ada - ambil
+		SPR2.potong_tamat(entri, ambil)
+		baki -= ambil
+		diambil_total += ambil
+		if int(entri.get("kuantiti", 0)) <= 0:
+			simpanan.remove_at(i)
+	if diambil_total > 0:
+		simpanan_dikemaskini.emit()
+		_segarkan_panel_jika_buka()
+	return diambil_total
 
 ## Gabungkan barang dari beg lain (disediakan untuk Part 13, belum dipakai UI).
 func gabung_simpanan(lain: Array) -> void:

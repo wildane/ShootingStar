@@ -29,7 +29,7 @@ const ITEM_SIMPAN := [
 	{"id": "item_0040", "nama": "Aurora Shoe", "ikon_path": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
 	{"id": "item_0041", "nama": "Aurora Glove", "ikon_path": "res://assets/aurora/icon_glove.png", "scene_path": ""},
 	{"id": "item_0042", "nama": "Aurora Backpack", "ikon_path": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
-	{"id": "item_0043", "nama": "Pistol", "ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
+	{"id": "item_0043", "nama": "Gun", "ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
 ]
 
 const DATA_DIR := "/tmp/ss_simpan_equip_test"

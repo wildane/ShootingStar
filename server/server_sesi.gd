@@ -741,6 +741,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_drone_shot(id, data)
 		"inventori_buang":
 			_inventori_buang(id, data)
+		"equip_aksi":
+			_equip_aksi(id, data)
 		"inventori_pindah":
 			_inventori_pindah(id, data)
 		"item_guna":

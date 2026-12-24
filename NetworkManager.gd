@@ -739,6 +739,12 @@ func inventori_pindah(id_barang: String, jumlah: int, arah: String) -> void:
 func inventori_minta() -> void:
 	send({"type": "inventori_minta"})
 
+## Pindah 1 unit equipment antara inventori pemain dan slot equipment (MP).
+func equip_aksi(id_barang: String, slot: String, pakai: bool) -> void:
+	if id_barang == "" or slot == "":
+		return
+	send({"type": "equip_aksi", "id": id_barang, "slot": slot, "pakai": pakai})
+
 ## Minta server guna (makan/minum) satu item makanan/minuman dari inventori.
 func inventori_guna(id_barang: String) -> void:
 	if id_barang == "":

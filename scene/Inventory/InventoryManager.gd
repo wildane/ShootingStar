@@ -4,6 +4,7 @@
 extends Node
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 
 signal inventory_dikemaskini
 
@@ -63,12 +64,28 @@ func masa_tamat_untuk(id_barang: String, jumlah: int = 1) -> Array:
 
 # Kira berapa banyak satu item ada dalam beg (0 jika tiada)
 func bilangan_item(id_barang: String) -> int:
+	var jumlah := 0
 	for barang in senarai_barang:
-		if barang.get("id") == id_barang:
-			return int(barang.get("kuantiti", 0))
-	return 0
+		if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_barang:
+			jumlah += int(barang.get("kuantiti", 0))
+	return jumlah
 
 func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
+	var id_masuk := str(data_barang.get("id", ""))
+	# Equipment/Aurora/dron/weapon: satu item satu slot, tidak stack.
+	if not SusunRef.boleh_stack(id_masuk):
+		var jumlah_masuk: int = maxi(1, int(data_barang.get("kuantiti", 1)))
+		for i in jumlah_masuk:
+			var satu: Dictionary = data_barang.duplicate(true)
+			satu["kuantiti"] = 1
+			satu.erase("masa_tamat")
+			senarai_barang.append(satu)
+		if not senyap:
+			inventory_dikemaskini.emit()
+			if not _memulihkan and has_node("/root/NetworkManager") and NetworkManager.aktif and NetworkManager.is_ready and not NetworkManager.mod_server:
+				NetworkManager.inventori_minta()
+			print("Sistem: Barang baharu dimasukkan ke slot kosong: ", data_barang.get("nama"))
+		return true
 	# 1. SEMAK JIKA BARANG SUDAH WUJUD
 	for barang in senarai_barang:
 		if barang.get("id") == data_barang.get("id"):
@@ -119,28 +136,27 @@ func tolak_item(id_barang: String, kuantiti_ditolak: int) -> bool:
 	if not _memulihkan and has_node("/root/NetworkManager") and NetworkManager.aktif and NetworkManager.is_ready and not NetworkManager.mod_server:
 		NetworkManager.inventori_buang(id_barang, kuantiti_ditolak)
 		return true
-	# 1. GUNAKAN GELUNG KE BELAKANG (REVERSE LOOP) UNTUK PEMADAMAN SELAMAT
+	if kuantiti_ditolak <= 0:
+		return true
+	if bilangan_item(id_barang) < kuantiti_ditolak:
+		print("InventoryManager: Kuantiti tidak cukup untuk ditolak!")
+		return false
+	# Tolak merentas beberapa entri (item non-stack disimpan satu unit satu slot).
+	var baki: int = kuantiti_ditolak
 	for i in range(senarai_barang.size() - 1, -1, -1):
+		if baki <= 0:
+			break
 		var barang = senarai_barang[i]
-		if barang.get("id") == id_barang:
-			# 🔥 DIPERBAIKI: Paksa guna int() untuk operasi penolakan
+		if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_barang:
 			var kuantiti_semasa = int(barang.get("kuantiti", 0))
-			
-			if kuantiti_semasa >= kuantiti_ditolak:
-				barang["kuantiti"] = kuantiti_semasa - int(kuantiti_ditolak)
-				StatusPemainRef.potong_tamat(barang, int(kuantiti_ditolak))
-				print("InventoryManager: ", barang.get("nama"), " ditolak ", kuantiti_ditolak, ". Baki: ", barang["kuantiti"])
-				
-				# 2. JIKA BARANG HABIS (0), BUANG SLOT TERSEBUT DARI ARRAY
-				if barang["kuantiti"] <= 0:
-					print("InventoryManager: Slot ", barang.get("nama"), " dikosongkan.")
-					senarai_barang.remove_at(i)
-				
-				inventory_dikemaskini.emit()
-				return true
-			else:
-				print("InventoryManager: Kuantiti tidak cukup untuk ditolak!")
-				return false
-				
-	print("InventoryManager: Ralat! ID ", id_barang, " tiada dalam inventori.")
-	return false
+			var ambil: int = mini(kuantiti_semasa, baki)
+			if ambil <= 0:
+				continue
+			barang["kuantiti"] = kuantiti_semasa - ambil
+			StatusPemainRef.potong_tamat(barang, ambil)
+			baki -= ambil
+			if int(barang["kuantiti"]) <= 0:
+				senarai_barang.remove_at(i)
+	print("InventoryManager: ", id_barang, " ditolak ", kuantiti_ditolak, ". Baki: ", bilangan_item(id_barang))
+	inventory_dikemaskini.emit()
+	return true

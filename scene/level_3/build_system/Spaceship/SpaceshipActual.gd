@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
+const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 
 ## Kapal angkasa kecil (2x2 tile).
 ##
@@ -948,15 +949,18 @@ func _sembunyi_hud_kanan(sembunyi: bool) -> void:
 # sistem bina, craft, smelter dan perabot tidak boleh guna isi kapal.
 ## Bilangan satu jenis barang dalam inventori kapal ini.
 func bilangan_simpanan(id_barang: String) -> int:
-	var entri = _cari_entri_simpanan(id_barang)
-	if entri == null:
-		return 0
-	return int(entri.get("kuantiti", 0))
+	var jumlah := 0
+	for entri in simpanan:
+		if str(entri.get("id", "")) == id_barang:
+			jumlah += int(entri.get("kuantiti", 0))
+	return jumlah
 
 ## Boleh simpan barang ini? Jenis baharu hanya diterima bila ada ruang.
+## Item non-stack (equipment/Aurora/dron/weapon) perlukan satu slot setiap unit.
 func boleh_simpan(id_barang: String) -> bool:
-	if _cari_entri_simpanan(id_barang) != null:
-		return true
+	if SusunRef.boleh_stack(id_barang):
+		if _cari_entri_simpanan(id_barang) != null:
+			return true
 	return simpanan.size() < KAPASITI_JENIS_SIMPANAN
 
 ## Masukkan `banyak` keping ke inventori kapal. Pulangkan bilangan yang masuk
@@ -967,6 +971,24 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 	var id: String = str(data.get("id", ""))
 	if id.is_empty():
 		return 0
+	var SPR = load("res://scene/astro/StatusPemain.gd")
+	if not SusunRef.boleh_stack(id):
+		var masuk := 0
+		for i in banyak:
+			if simpanan.size() >= KAPASITI_JENIS_SIMPANAN:
+				break
+			simpanan.append({
+				"id": id,
+				"nama": str(data.get("nama", "Item")),
+				"ikon": data.get("ikon"),
+				"ikon_path": _laluan_ikon(data.get("ikon")),
+				"scene_path": str(data.get("scene_path", "")),
+				"kuantiti": 1,
+			})
+			masuk += 1
+		if masuk > 0:
+			simpanan_dikemaskini.emit()
+		return masuk
 	var entri = _cari_entri_simpanan(id)
 	if entri == null:
 		if simpanan.size() >= KAPASITI_JENIS_SIMPANAN:
@@ -981,7 +1003,6 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 		}
 		simpanan.append(entri)
 	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + banyak)
-	var SPR = load("res://scene/astro/StatusPemain.gd")
 	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []), -1.0, true)
 	simpanan_dikemaskini.emit()
 	return banyak
@@ -991,20 +1012,28 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 func tolak_simpanan(id_barang: String, banyak: int) -> int:
 	if banyak <= 0:
 		return 0
-	var entri = _cari_entri_simpanan(id_barang)
-	if entri == null:
-		return 0
-	var ada: int = int(entri.get("kuantiti", 0))
-	var ambil: int = mini(ada, banyak)
-	if ambil <= 0:
-		return 0
-	entri.set("kuantiti", ada - ambil)
 	var SPR = load("res://scene/astro/StatusPemain.gd")
-	SPR.potong_tamat(entri, ambil)
-	if int(entri.get("kuantiti", 0)) <= 0:
-		simpanan.erase(entri)
-	simpanan_dikemaskini.emit()
-	return ambil
+	var diambil := 0
+	var baki := banyak
+	for i in range(simpanan.size() - 1, -1, -1):
+		if baki <= 0:
+			break
+		var entri: Dictionary = simpanan[i]
+		if str(entri.get("id", "")) != id_barang:
+			continue
+		var ada: int = int(entri.get("kuantiti", 0))
+		var ambil: int = mini(ada, baki)
+		if ambil <= 0:
+			continue
+		entri.set("kuantiti", ada - ambil)
+		SPR.potong_tamat(entri, ambil)
+		baki -= ambil
+		diambil += ambil
+		if int(entri.get("kuantiti", 0)) <= 0:
+			simpanan.remove_at(i)
+	if diambil > 0:
+		simpanan_dikemaskini.emit()
+	return diambil
 
 func _cari_entri_simpanan(id_barang: String):
 	for entri in simpanan:

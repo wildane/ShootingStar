@@ -70,12 +70,12 @@ func _ready() -> void:
 	# Pistol: 1 Steel sahaja. Diletak selepas Aurora supaya indeks resipi
 	# sepadan dengan FABRICATOR_RESIPI di server MP.
 	senarai_resipi.append({
-		"nama": "Pistol",
+		"nama": "Gun",
 		"bahan": [
 			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
 		],
 		"keluaran": [
-			{"id": ID_PISTOL, "nama": "Pistol", "kuantiti": 1, "ikon": IKON_PISTOL, "scene_path": LALUAN_PISTOL},
+			{"id": ID_PISTOL, "nama": "Gun", "kuantiti": 1, "ikon": IKON_PISTOL, "scene_path": LALUAN_PISTOL},
 		],
 	})
 	# Fail scene hanya ada 4 kad asas (KadSteel..KadPil). Klon kad untuk

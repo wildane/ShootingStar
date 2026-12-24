@@ -34,16 +34,20 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 			if id_item == "" or id_item == "<null>" or banyak <= 0:
 				continue
 			var ikon_path := _laluan_ikon_item(e)
-			var entri_beg := {
-				"id": id_item,
-				"nama": str(e.get("nama", "Item")),
-				"ikon_path": ikon_path,
-				"scene_path": str(e.get("scene_path", "")),
-				"kuantiti": banyak,
-			}
-			if StatusPemainRef.adalah_makanan_bertimer(id_item):
-				StatusPemainRef.tambah_tamat(entri_beg, banyak, e.get("masa_tamat", []))
-			simpanan.append(entri_beg)
+			var boleh_stack: bool = boleh_stack_item(id_item)
+			var ulang: int = 1 if boleh_stack else banyak
+			for _j in ulang:
+				var jumlah: int = banyak if boleh_stack else 1
+				var entri_beg := {
+					"id": id_item,
+					"nama": str(e.get("nama", "Item")),
+					"ikon_path": ikon_path,
+					"scene_path": str(e.get("scene_path", "")),
+					"kuantiti": jumlah,
+				}
+				if StatusPemainRef.adalah_makanan_bertimer(id_item):
+					StatusPemainRef.tambah_tamat(entri_beg, jumlah, e.get("masa_tamat", []))
+				simpanan.append(entri_beg)
 	return {
 		"id": id,
 		"x": float(d.get("x", 0.0)),
@@ -173,6 +177,12 @@ func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> in
 		var beg: Dictionary = _beg[id_terdekat]
 		var simpanan: Array = beg.get("simpanan", [])
 		for e in bersih:
+			if not boleh_stack_item(str(e.get("id", ""))):
+				for i in maxi(1, int(e.get("kuantiti", 1))):
+					var satu: Dictionary = e.duplicate(true)
+					satu["kuantiti"] = 1
+					simpanan.append(satu)
+				continue
 			var ketemu := false
 			for lama in simpanan:
 				if typeof(lama) == TYPE_DICTIONARY and str(lama.get("id", "")) == str(e.get("id", "")):

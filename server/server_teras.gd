@@ -1,5 +1,13 @@
 extends Node
 
+## Equipment/Aurora/dron/weapon tidak boleh stack: satu item satu slot.
+func boleh_stack_item(id_item: String) -> bool:
+	if id_item.begins_with("drone_"):
+		return false
+	if id_item in ["item_0037", "item_0038", "item_0039", "item_0040", "item_0041", "item_0042", "item_0043"]:
+		return false
+	return true
+
 ## Teras server multiplayer SHOOTINGSTAR (WebSocket/WSS dan ENet).
 ## Simpan semua const, state kongsi dan helper rangkaian asas.
 ## Modul lain mewarisi fail ini melalui rantaian extends.

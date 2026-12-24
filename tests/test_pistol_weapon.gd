@@ -42,7 +42,7 @@ func _tunggu(ms: int) -> void:
 func _item_pistol() -> Dictionary:
 	return {
 		"id": ID_PISTOL,
-		"nama": "Pistol",
+		"nama": "Gun",
 		"ikon": load(IKON_PISTOL) as Texture2D,
 		"ikon_path": IKON_PISTOL,
 		"scene_path": SCENE_PISTOL,
@@ -87,9 +87,9 @@ func _jalan() -> void:
 			and topdown.get_size() == Vector2(256, 256),
 		"P2: ikon dan sprite pistol 256x256 dimuatkan")
 	var item := ITEM_SCENE.instantiate()
-	_semak(str(item.get("id_barang")) == ID_PISTOL and str(item.get("nama_barang")) == "Pistol"
+	_semak(str(item.get("id_barang")) == ID_PISTOL and str(item.get("nama_barang")) == "Gun"
 			and item.get("ikon_barang") == ikon,
-		"P3: scene item Pistol ada id, nama dan ikon yang betul")
+		"P3: scene item Gun ada id, nama dan ikon yang betul")
 	item.free()
 
 	# 2) Resipi Fabricator: 1 Steel, kad KadPistol, sepadan dengan server.
@@ -99,7 +99,7 @@ func _jalan() -> void:
 	var resipi: Array = fab.get("senarai_resipi")
 	var idx_pistol := -1
 	for i in resipi.size():
-		if str((resipi[i] as Dictionary).get("nama", "")) == "Pistol":
+		if str((resipi[i] as Dictionary).get("nama", "")) == "Gun":
 			idx_pistol = i
 			break
 	var resipi_ok := false
@@ -113,7 +113,7 @@ func _jalan() -> void:
 			and int(keluaran[0].get("kuantiti", 0)) == 1 \
 			and ResourceLoader.exists(str(keluaran[0].get("ikon", "")))
 	_semak(idx_pistol >= 0 and resipi_ok,
-		"P4: resipi Fabricator Pistol kos 1 Steel sahaja (indeks %d)" % idx_pistol)
+		"P4: resipi Fabricator Gun kos 1 Steel sahaja (indeks %d)" % idx_pistol)
 	var akar_fab := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi")
 	_semak(akar_fab != null and akar_fab.get_node_or_null("KadPistol") != null,
 		"P5: kad KadPistol wujud dalam menu Fabricator")
@@ -122,7 +122,7 @@ func _jalan() -> void:
 	var srv_ok: bool = resipi_srv.size() == resipi.size() and idx_pistol >= 0 \
 		and idx_pistol < resipi_srv.size() \
 		and str(((resipi_srv[idx_pistol] as Dictionary).get("keluaran", [{}])[0] as Dictionary).get("id", "")) == ID_PISTOL
-	_semak(srv_ok, "P6: indeks resipi Pistol sepadan dengan FABRICATOR_RESIPI server (%d/%d)" % [resipi_srv.size(), resipi.size()])
+	_semak(srv_ok, "P6: indeks resipi Gun sepadan dengan FABRICATOR_RESIPI server (%d/%d)" % [resipi_srv.size(), resipi.size()])
 	fab.queue_free()
 	await _tunggu(100)
 

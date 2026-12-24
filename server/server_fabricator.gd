@@ -149,7 +149,7 @@ func _fabricator_pemain_bersihkan(s: Dictionary) -> void:
 	if not s.has("has_power"):
 		s["has_power"] = true
 	var r: int = _fabricator_resipi_sah(int(s.get("resipi", 0)))
-	s["resipi"] = r
+	s["resipi"] = r if r >= 0 else 0
 	s["kuantiti"] = clampi(int(s.get("kuantiti", 1)), 1, 99)
 	s["sedang"] = bool(s.get("sedang", false))
 	s["berhenti"] = bool(s.get("berhenti", false))
@@ -261,7 +261,12 @@ func _tick_fabricator_pemain(delta: float) -> void:
 			continue
 		if not bool(s.get("sedang", false)):
 			continue
-		var resipi: Dictionary = FABRICATOR_RESIPI[_fabricator_resipi_sah(int(s.get("resipi", 0)))]
+		var indeks_resipi: int = _fabricator_resipi_sah(int(s.get("resipi", 0)))
+		if indeks_resipi < 0:
+			s["sedang"] = false
+			s["masa"] = 0.0
+			continue
+		var resipi: Dictionary = FABRICATOR_RESIPI[indeks_resipi]
 		var masa_lalu: float = float(s.get("masa", 0.0)) + delta * MASA_LEBUR_FABRICATOR_KADAR
 		while masa_lalu >= MASA_LEBUR_FABRICATOR and bool(s.get("sedang", false)):
 			masa_lalu -= MASA_LEBUR_FABRICATOR
@@ -330,6 +335,9 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 		return
 	var resipi: int = _fabricator_resipi_sah(int(data.get("resipi", s.get("resipi", 0))))
 	if aksi == "pilih_resipi" or aksi == "kuantiti":
+		if resipi < 0:
+			_hantar_fabricator_pemain_state_kepada(id, s)
+			return
 		if not bool(s.get("sedang", false)):
 			if resipi != int(s.get("resipi", 0)):
 				s["resipi"] = resipi
@@ -364,6 +372,9 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 		_hantar_fabricator_pemain_state_kepada(id, s)
 		return
 	if aksi == "craft":
+		if resipi < 0:
+			_hantar_fabricator_pemain_state_kepada(id, s)
+			return
 		if bool(s.get("sedang", false)):
 			return
 		if resipi != int(s.get("resipi", 0)):

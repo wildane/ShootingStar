@@ -500,6 +500,92 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 				if _inventori_bilangan(email, id_a) <= 0:
 					_inventori_tambah(email, EquipAuroraRef.data_item(str(slot)), 1)
 
+## Pindah 1 unit equipment antara inventori server dan slot equipment pemain.
+## Klien menghantar niat; server yang tolak/tambah inventori dan simpan state.
+func _equip_aksi(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var id_item := str(data.get("id", ""))
+	var slot := str(data.get("slot", ""))
+	var pakai := bool(data.get("pakai", false))
+	var klien: Dictionary = _klien[id]
+	var peralatan: Dictionary = klien.get("peralatan", {})
+	if typeof(peralatan) != TYPE_DICTIONARY:
+		peralatan = {}
+	if pakai:
+		if id_item == "" or _inventori_bilangan(email, id_item) <= 0:
+			_hantar_inventori(id)
+			return
+		if id_item == EquipSuitRef.ID_SUIT and slot == "suit":
+			# Space Suit menggantikan Aurora Body; pulangkan Aurora Body ke beg.
+			var lama := str(peralatan.get("body", ""))
+			if lama != "":
+				peralatan.erase("body")
+				_inventori_tambah(email, EquipAuroraRef.data_item("body"), 1)
+			if not _inventori_tolak_satu(email, id_item):
+				_hantar_inventori(id)
+				return
+			klien["suit"] = true
+		else:
+			var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
+			if slot_aurora == "" or slot_aurora != slot:
+				_hantar_inventori(id)
+				return
+			if slot_aurora == "body" and bool(klien.get("suit", false)):
+				klien["suit"] = false
+				_inventori_tambah(email, EquipSuitRef.data_suit(), 1)
+			var lama: String = str(peralatan.get(slot_aurora, ""))
+			if lama != "" and lama != id_item:
+				_inventori_tambah(email, EquipAuroraRef.data_item(slot_aurora), 1)
+			if not _inventori_tolak_satu(email, id_item):
+				_hantar_inventori(id)
+				return
+			peralatan[slot_aurora] = id_item
+	else:
+		if slot == "suit" and bool(klien.get("suit", false)):
+			klien["suit"] = false
+			_inventori_tambah(email, EquipSuitRef.data_suit(), 1)
+		else:
+			var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
+			if slot_aurora == "" and slot in EquipAuroraRef.SLOTS:
+				slot_aurora = slot
+			if slot_aurora != "":
+				var lama: String = str(peralatan.get(slot_aurora, ""))
+				if lama == "":
+					lama = EquipAuroraRef.id_untuk_slot(slot_aurora)
+				peralatan.erase(slot_aurora)
+				_inventori_tambah(email, EquipAuroraRef.data_item(slot_aurora), 1)
+	klien["aurora"] = EquipAuroraRef.mask_dari_items(peralatan)
+	klien["peralatan"] = peralatan
+	_klien[id] = klien
+	_kotor = true
+	if bool(klien.get("pos_dihantar", false)):
+		_simpan_lokasi_klien(id)
+	_hantar_inventori(id)
+
+## Tolak tepat 1 unit item daripada inventori server (guna salinan konteks).
+func _inventori_tolak_satu(email: String, id_item: String) -> bool:
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in range(senarai.size() - 1, -1, -1):
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada <= 0:
+			continue
+		e["kuantiti"] = ada - 1
+		StatusPemainRef.potong_tamat(e, 1)
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		return true
+	return false
+
 ## Buang semua equipment yang dipakai pemain di server (mati/respawn).
 func _kosongkan_equipment_pemain_server(id: int) -> void:
 	if not _klien.has(id):

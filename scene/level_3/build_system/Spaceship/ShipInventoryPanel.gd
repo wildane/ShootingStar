@@ -1194,17 +1194,10 @@ func _senarai_beg() -> Array:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return hasil
-	var suit_dipakai: bool = _suit_sedang_dipakai()
 	for barang in inv.senarai_barang:
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
 		if int(barang.get("kuantiti", 0)) <= 0:
-			continue
-		if suit_dipakai and str(barang.get("id", "")) == EquipSuitRef.ID_SUIT:
-			continue
-		var id_barang: String = str(barang.get("id", ""))
-		var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_barang)
-		if slot_aurora != "" and _aurora_sedang_dipakai(slot_aurora):
 			continue
 		hasil.append(barang)
 	return hasil
@@ -1639,18 +1632,57 @@ func _set_suit_pemain(aktif: bool) -> void:
 	if pemain != null:
 		EquipSuitRef.set_aktif(pemain, aktif)
 
+func _mp_klien_aktif() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server and NetworkManager.is_ready
+
+func _bilangan_di_beg(id_item: String) -> int:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return 0
+	return int(inv.bilangan_item(id_item))
+
+func _buang_satu_dari_beg(id_item: String) -> bool:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or _bilangan_di_beg(id_item) <= 0:
+		return false
+	return bool(inv.tolak_item(id_item, 1))
+
+func _pulang_satu_ke_beg(data: Dictionary) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or data.is_empty():
+		return
+	inv.tambah_item(data, true)
+	inv.kemas_kini_selepas_batch()
+
 func _pasang_suit(data: Dictionary) -> void:
 	if mod_sumber != MOD_PEMAIN and mod_sumber != MOD_EQUIPMENT:
 		return
 	if str(data.get("id", "")) != EquipSuitRef.ID_SUIT:
 		return
-	if _data_suit_semasa().is_empty():
+	if _suit_sedang_dipakai():
 		return
+	if _bilangan_di_beg(EquipSuitRef.ID_SUIT) <= 0:
+		return
+	var mp: bool = _mp_klien_aktif()
 	# Di UI Equipment, slot Body hanya ada satu item: Space Suit menggantikan
 	# Aurora Body jika itu yang sedang dipakai.
 	if mod_sumber == MOD_EQUIPMENT and _aurora_sedang_dipakai("body"):
-		_set_aurora_slot("body", false)
-	_set_suit_pemain(true)
+		if mp:
+			_set_aurora_slot("body", false)
+		else:
+			_tanggal_aurora({"id": EquipAuroraRef.id_untuk_slot("body")})
+	if mp:
+		_set_suit_pemain(true)
+		NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", true)
+	else:
+		var dalam_sebelum: bool = _dalam_pindah
+		_dalam_pindah = true
+		var ok_buang: bool = _buang_satu_dari_beg(EquipSuitRef.ID_SUIT)
+		if ok_buang:
+			_set_suit_pemain(true)
+		_dalam_pindah = dalam_sebelum
+		if not ok_buang:
+			return
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -1658,6 +1690,10 @@ func _tanggal_suit() -> void:
 	if (mod_sumber != MOD_PEMAIN and mod_sumber != MOD_EQUIPMENT) or not _suit_sedang_dipakai():
 		return
 	_set_suit_pemain(false)
+	if _mp_klien_aktif():
+		NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", false)
+	else:
+		_pulang_satu_ke_beg(EquipSuitRef.data_suit())
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -1723,13 +1759,30 @@ func _pasang_aurora(data: Dictionary) -> void:
 	var slot: String = EquipAuroraRef.slot_untuk_id(id_item)
 	if slot == "":
 		return
-	if EquipAuroraRef.cari_entri(_senarai_inventori_pemain(), id_item).is_empty():
+	if _aurora_sedang_dipakai(slot):
 		return
+	if _bilangan_di_beg(id_item) <= 0:
+		return
+	var mp: bool = _mp_klien_aktif()
 	# Di UI Equipment, slot Body hanya ada satu item: Aurora Body menggantikan
 	# Space Suit jika itu yang sedang dipakai.
 	if mod_sumber == MOD_EQUIPMENT and slot == "body" and _suit_sedang_dipakai():
-		_set_suit_pemain(false)
-	_set_aurora_slot(slot, true)
+		if mp:
+			_set_suit_pemain(false)
+		else:
+			_tanggal_suit()
+	if mp:
+		_set_aurora_slot(slot, true)
+		NetworkManager.equip_aksi(id_item, slot, true)
+	else:
+		var dalam_sebelum: bool = _dalam_pindah
+		_dalam_pindah = true
+		var ok_buang: bool = _buang_satu_dari_beg(id_item)
+		if ok_buang:
+			_set_aurora_slot(slot, true)
+		_dalam_pindah = dalam_sebelum
+		if not ok_buang:
+			return
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -1740,6 +1793,10 @@ func _tanggal_aurora(data: Dictionary) -> void:
 	if slot == "" or not _aurora_sedang_dipakai(slot):
 		return
 	_set_aurora_slot(slot, false)
+	if _mp_klien_aktif():
+		NetworkManager.equip_aksi(str(data.get("id", EquipAuroraRef.id_untuk_slot(slot))), slot, false)
+	else:
+		_pulang_satu_ke_beg(EquipAuroraRef.data_item(slot))
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
@@ -2827,8 +2884,10 @@ func _kemas_kini_slot_ganti() -> void:
 					ikon.texture = tekstur
 				ruang.add_child(ikon)
 		var nama: String = str(data.get("nama", ""))
+		# Label slot kekal ikut jenis slot (Head/Body/Leg/Hand/Backpack),
+		# bukan nama equipment yang dipakai.
 		if is_instance_valid(slot.get_meta("label_slot", null)):
-			(slot.get_meta("label_slot") as Label).text = nama if not nama.is_empty() else str(maklumat.get("label", id))
+			(slot.get_meta("label_slot") as Label).text = str(maklumat.get("label", id))
 		if data.is_empty():
 			slot.tooltip_text = str(maklumat.get("label", id))
 		else:

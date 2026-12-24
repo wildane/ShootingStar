@@ -406,6 +406,22 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 	var id_item := str(item.get("id", ""))
 	if id_item == "" or id_item == "<null>":
 		return 0
+	if not boleh_stack_item(id_item):
+		var masuk := 0
+		for i in jumlah:
+			if (k["simpanan"] as Array).size() >= KAPASITI_KAPAL:
+				break
+			(k["simpanan"] as Array).append({
+				"id": id_item,
+				"nama": str(item.get("nama", "Item")),
+				"ikon_path": _laluan_ikon_item(item),
+				"scene_path": str(item.get("scene_path", "")),
+				"kuantiti": 1,
+			})
+			masuk += 1
+		if masuk > 0:
+			_kapal_kotor = true
+		return masuk
 	var entri = _kapal_entri_simpanan(k, id_item)
 	if entri == null:
 		if (k["simpanan"] as Array).size() >= KAPASITI_KAPAL:
@@ -454,40 +470,53 @@ func _kapal_beri_drop(k: Dictionary, drop: Variant, pos: Vector2, id_objek: int 
 func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
 	if jumlah <= 0:
 		return 0
-	var entri: Variant = _kapal_entri_simpanan(k, id_item)
-	if entri == null:
-		return 0
-	var ada := int(entri.get("kuantiti", 0))
-	var ambil := mini(ada, jumlah)
-	if ambil <= 0:
-		return 0
-	entri["kuantiti"] = ada - ambil
-	StatusPemainRef.potong_tamat(entri, ambil)
-	if int(entri.get("kuantiti", 0)) <= 0:
-		(k["simpanan"] as Array).erase(entri)
-	_kapal_kotor = true
-	return ambil
+	var diambil_total := 0
+	var baki := jumlah
+	var simpanan_k: Array = k["simpanan"]
+	for i in range(simpanan_k.size() - 1, -1, -1):
+		if baki <= 0:
+			break
+		var entri_k = simpanan_k[i]
+		if typeof(entri_k) != TYPE_DICTIONARY or str(entri_k.get("id", "")) != id_item:
+			continue
+		var ada := int(entri_k.get("kuantiti", 0))
+		var ambil := mini(ada, baki)
+		if ambil <= 0:
+			continue
+		entri_k["kuantiti"] = ada - ambil
+		StatusPemainRef.potong_tamat(entri_k, ambil)
+		baki -= ambil
+		diambil_total += ambil
+		if int(entri_k.get("kuantiti", 0)) <= 0:
+			simpanan_k.remove_at(i)
+	if diambil_total > 0:
+		_kapal_kotor = true
+	return diambil_total
 
 func _inventori_tolak_id(email: String, id_item: String, jumlah: int) -> bool:
 	if jumlah <= 0:
 		return true
+	if _inventori_bilangan(email, id_item) < jumlah:
+		return false
 	var senarai: Array = _konteks_inventori_email(email)
-	for i in senarai.size():
+	var baki := jumlah
+	for i in range(senarai.size() - 1, -1, -1):
+		if baki <= 0:
+			break
 		var e = senarai[i]
 		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
 			continue
 		var ada := int(e.get("kuantiti", 0))
-		if ada < jumlah:
-			return false
-		e["kuantiti"] = ada - jumlah
-		StatusPemainRef.potong_tamat(e, jumlah)
+		var ambil := mini(ada, baki)
+		e["kuantiti"] = ada - ambil
+		StatusPemainRef.potong_tamat(e, ambil)
+		baki -= ambil
 		if int(e["kuantiti"]) <= 0:
 			senarai.remove_at(i)
-		_inventori_klien[email] = senarai
-		_inventori_kotor = true
-		_simpan_inventori()
-		return true
-	return false
+	_inventori_klien[email] = senarai
+	_inventori_kotor = true
+	_simpan_inventori()
+	return true
 
 func _kapal_pindah(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
@@ -544,11 +573,16 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
 				jumpa = e
 				break
-		if jumpa == null or int(jumpa.get("kuantiti", 0)) < jumlah:
+		if jumpa == null or _inventori_bilangan(email, id_item) < jumlah:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
-		if _kapal_entri_simpanan(k, id_item) == null and (k["simpanan"] as Array).size() >= KAPASITI_KAPAL:
+		if not boleh_stack_item(id_item):
+			if (k["simpanan"] as Array).size() + jumlah > KAPASITI_KAPAL:
+				_hantar_inventori(id)
+				_hantar_kapal_kepada(id)
+				return
+		elif _kapal_entri_simpanan(k, id_item) == null and (k["simpanan"] as Array).size() >= KAPASITI_KAPAL:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
@@ -571,7 +605,11 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		var entri: Variant = _kapal_entri_simpanan(k, id_item)
-		if entri == null or int(entri.get("kuantiti", 0)) < jumlah:
+		var ada_kapal := 0
+		for e_k in (k["simpanan"] as Array):
+			if typeof(e_k) == TYPE_DICTIONARY and str(e_k.get("id", "")) == id_item:
+				ada_kapal += int(e_k.get("kuantiti", 0))
+		if entri == null or ada_kapal < jumlah:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
