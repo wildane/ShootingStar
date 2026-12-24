@@ -76,6 +76,26 @@ func _tekstur_aktif(visual: Node) -> Array:
 	hasil.sort()
 	return hasil
 
+func _lapisan_tekstur(visual: Node, nama_fail: String) -> Sprite2D:
+	for anak in visual.get_children():
+		if anak is Sprite2D and (anak as Sprite2D).texture != null \
+				and (anak as Sprite2D).texture.resource_path.get_file() == nama_fail:
+			return anak as Sprite2D
+	return null
+
+func _kasut_aktif(visual: Node) -> Array:
+	var hasil: Array = []
+	for anak in visual.get_children():
+		if anak is Sprite2D and (anak as Sprite2D).visible and (anak as Sprite2D).texture != null:
+			var nama: String = (anak as Sprite2D).texture.resource_path.get_file()
+			if nama == "aurora_shoe_left.png" or nama == "aurora_shoe_right.png":
+				hasil.append(nama)
+	hasil.sort()
+	return hasil
+
+func _api_jet(visual: Node) -> Sprite2D:
+	return visual.get_node_or_null("ApiJetpack/Api") as Sprite2D
+
 func _path_aset(nama: String) -> String:
 	return DIR_ASET + nama
 
@@ -408,7 +428,7 @@ func _jalan() -> void:
 		if anak is Sprite2D and anak.visible and not str(anak.name).begins_with("AuroraGlove"):
 			lapisan_pertama = anak as Sprite2D
 			break
-	_semak(lapisan_pertama != null and absf(lapisan_pertama.rotation) <= 0.001,
+	_semak(lapisan_pertama != null and absf(lapisan_pertama.rotation) < 0.2,
 		"A21: lapisan angkasa tidak diputar 180 darjah")
 	var sheet_lombong_alat: Texture2D = load("res://assets/astronout/mining/td_sheet_atas_alat.png")
 	var sheet_alat_angkasa: Texture2D = load("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
@@ -967,7 +987,12 @@ func _jalan() -> void:
 		if ganti_k:
 			var j2: Array = _jangka_asal("jalan", dil_k)
 			var p2: String = str(j2[0]) if not j2.is_empty() else ""
-			_semak(_tekstur_aktif(visual) == teks_k and not spr_base.visible and not spr_angkasa.visible
+			var teks_f2: Array = _tekstur_aktif(visual)
+			var ok_f2: bool = teks_f2 == teks_k
+			if slot_k == "leg":
+				# Kasut Aurora bergilir ikut frame jalan asal (satu kasut setiap frame).
+				ok_f2 = teks_f2.size() == 1 and teks_k.has(str(teks_f2[0]))
+			_semak(ok_f2 and not spr_base.visible and not spr_angkasa.visible
 					and _asal_aktif(visual) == j2
 					and (p2 == "" or _tekstur_asal(visual, p2) == _path_asal("jalan", p2)),
 				"F2[%s]: jalan Base bahagian asal jalan" % slot_k)
@@ -1052,6 +1077,134 @@ func _jalan() -> void:
 				and not spr_angkasa.visible and _tekstur_aktif(visual).is_empty()
 				and not g_lombong.visible and not g_harvest.visible,
 			"F8[%s]: tanggal item pulihkan rupa asal" % slot_k)
+	# --- 5) Animasi setiap item Aurora satu per satu (idle/jalan/terbang) ---
+	EquipAuroraRef.set_slot_items(_player, {})
+	await _tunggu(100)
+	if str(sm.get("state_sekarang").name) != "BaseState":
+		sm.call("tukar_state", sm.get_node("BaseState"))
+		await _tunggu(140)
+	_player.set_meta("local", true)
+
+	# G1: Shoe sahaja -> kasut melangkah bergilir ikut frame jalan asal.
+	EquipAuroraRef.set_slot_items(_player, {"leg": "item_0040"})
+	await _tunggu(120)
+	_semak(_kasut_aktif(visual).size() == 2, "G1a: Shoe sahaja idle papar dua kasut Aurora")
+	var lihat_kiri := false
+	var lihat_kanan := false
+	for _i in 90:
+		_player.global_position += Vector2(0.8, 0.0)
+		await get_tree().process_frame
+		var kasut_g1 := _kasut_aktif(visual)
+		if kasut_g1.size() == 1 and str(kasut_g1[0]) == "aurora_shoe_left.png":
+			lihat_kiri = true
+		elif kasut_g1.size() == 1 and str(kasut_g1[0]) == "aurora_shoe_right.png":
+			lihat_kanan = true
+	_semak(lihat_kiri and lihat_kanan,
+		"G1b: Shoe sahaja jalan -> kasut kiri/kanan bergilir ikut frame")
+	await _tunggu(360)
+	_semak(_kasut_aktif(visual).size() == 2, "G1c: Shoe sahaja berhenti -> dua kasut kembali")
+
+	# G2: Helmet sahaja -> ikut frame kepala asal (sudut berubah setiap frame).
+	EquipAuroraRef.set_slot_items(_player, {"head": "item_0039"})
+	await _tunggu(120)
+	var sudut_helmet := {}
+	var akhir_g2 := Time.get_ticks_msec() + 1700
+	while Time.get_ticks_msec() < akhir_g2:
+		await get_tree().process_frame
+		var lap_h := _lapisan_tekstur(visual, "aurora_helmet.png")
+		if lap_h != null and lap_h.visible:
+			sudut_helmet[snappedf(rad_to_deg(lap_h.rotation - PI), 0.05)] = true
+	_semak(sudut_helmet.size() >= 2 and sudut_helmet.has(0.0),
+		"G2: Helmet sahaja idle -> sudut kepala beranimasi ikut 4 frame asal (%s)" % str(sudut_helmet.keys()))
+
+	# G3: Backpack sahaja -> api jetpack main bila terbang (panjang + percikan).
+	EquipAuroraRef.set_slot_items(_player, {"backpack": "item_0042"})
+	await _tunggu(120)
+	var api := _api_jet(visual)
+	_semak(api != null and not api.visible, "G3a: Backpack sahaja di Base -> api jetpad tersorok")
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await _tunggu(160)
+	_semak(api != null and api.visible and api.texture == DefRef.T_API_TERAPUNG,
+		"G3b: Backpack sahaja terapung idle -> api jet kecil main")
+	var frame_api := {}
+	for _i in 90:
+		_player.global_position += Vector2(0.8, 0.0)
+		await get_tree().process_frame
+		if api != null and api.visible:
+			frame_api[api.frame] = true
+	_semak(api != null and api.visible and api.texture == DefRef.T_API_TERBANG
+			and frame_api.size() >= 3,
+		"G3c: Backpack sahaja terbang -> api panjang + percikan beranimasi (%s)" % str(frame_api.keys()))
+	var lap_bp := _lapisan_tekstur(visual, "aurora_backpack.png")
+	_semak(lap_bp != null and absf(lap_bp.rotation) <= 0.001,
+		"G3d: Backpack terbang -> bahu/backpack diam, api sahaja bergerak")
+
+	# G4: Set penuh terbang -> api main, tiada kaki Aurora, bahu diam.
+	EquipAuroraRef.set_mask(_player, 31)
+	await _tunggu(120)
+	var frame_api4 := {}
+	var bahu_beku := true
+	var pos_bahu: Vector2 = Vector2.ZERO
+	var ada_bahu := false
+	var lepas_bahu := false
+	for _i in 90:
+		_player.global_position += Vector2(0.8, 0.0)
+		await get_tree().process_frame
+		if api != null and api.visible and api.texture == DefRef.T_API_TERBANG:
+			frame_api4[api.frame] = true
+		var lap_s := _lapisan_tekstur(visual, "aurora_shoulder_left.png")
+		if lap_s != null and lap_s.visible:
+			if not ada_bahu:
+				ada_bahu = true
+				pos_bahu = lap_s.position
+				lepas_bahu = true
+			elif lepas_bahu and not lap_s.position.is_equal_approx(pos_bahu):
+				bahu_beku = false
+	var kaki_penuh := _kasut_aktif(visual)
+	_semak(api != null and api.visible and api.texture == DefRef.T_API_TERBANG
+			and frame_api4.size() >= 3 and kaki_penuh.is_empty() and bahu_beku,
+		"G4: set penuh terbang -> api beranimasi, tiada kaki, bahu diam (api %s, kasut %s)" % [
+			str(frame_api4.keys()), str(kaki_penuh)])
+	_player.velocity = Vector2.ZERO
+	await _tunggu(360)
+	_semak(_kasut_aktif(visual).size() == 2 and api != null and api.visible
+			and api.texture == DefRef.T_API_TERAPUNG,
+		"G4b: set penuh terapung idle -> kasut kembali, api kecil main")
+	sm.call("tukar_state", sm.get_node("BaseState"))
+	await _tunggu(140)
+	_semak(api != null and not api.visible, "G4c: kembali Base -> api jetpack tersorok")
+
+	# G5: Glove sahaja -> ikut helai alat/hand semasa harvest.
+	EquipAuroraRef.set_slot_items(_player, {"hand": "item_0041"})
+	await _tunggu(120)
+	_player.set_meta("harvest_aktif", true)
+	await _tunggu(160)
+	var pos_glove := {}
+	for _i in 60:
+		await get_tree().process_frame
+		if g_harvest != null and g_harvest.visible:
+			pos_glove[Vector2i(roundi(g_harvest.position.x * 2.0), roundi(g_harvest.position.y * 2.0))] = true
+	_semak(pos_glove.size() >= 2, "G5: Glove harvest bergerak ikut frame tangan asal (%d posisi)" % pos_glove.size())
+	_player.remove_meta("harvest_aktif")
+	await _tunggu(160)
+
+	# G6: Body sahaja -> bahu beranimasi ikut frame badan asal.
+	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
+	await _tunggu(120)
+	var pos_badan := {}
+	var akhir_g6 := Time.get_ticks_msec() + 1700
+	while Time.get_ticks_msec() < akhir_g6:
+		await get_tree().process_frame
+		var lap_b := _lapisan_tekstur(visual, "aurora_shoulder_left.png")
+		if lap_b != null and lap_b.visible:
+			pos_badan[Vector2i(roundi(lap_b.position.x * 100.0), roundi(lap_b.position.y * 100.0))] = true
+	_semak(pos_badan.size() >= 2, "G6: Body sahaja idle -> bahu beranimasi ikut frame badan asal")
+	EquipAuroraRef.set_slot_items(_player, {})
+	await _tunggu(100)
+	if str(sm.get("state_sekarang").name) != "BaseState":
+		sm.call("tukar_state", sm.get_node("BaseState"))
+		await _tunggu(140)
+
 	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
 	await _tunggu(70)
 	EquipAuroraRef.set_item(_player, "body", "item_tidak_wujud")

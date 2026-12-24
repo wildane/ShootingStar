@@ -74,6 +74,66 @@ const BAHAGIAN_ASAL: Dictionary = {
 		"belakang": Vector4(49, 104, 282, 135),
 	}},
 }
+## Helai api jetpack sahaja (4 frame 400x450) untuk backpack Aurora.
+## Diambil daripada helai api astronaut asal; aset asal tidak diubah.
+const T_API_TERBANG: Texture2D = preload("res://assets/astronout/walk/aurora_api_float_move.png")
+const T_API_TERAPUNG: Texture2D = preload("res://assets/astronout/walk/aurora_api_float_idle.png")
+## Jadual animasi setiap bahagian Aurora ikut frame dan state astronaut asal.
+## offset = anjakan dalam piksel kanvas sumber; sudut = darjah; visible = ada
+## piksel pada frame itu. Frame yang tiada bahagian dibiarkan kosong/0 supaya
+## bahagian itu diam.
+const _Z: Vector2 = Vector2.ZERO
+const ANIMASI_BAHAGIAN: Dictionary = {
+	"idle": {  # 4 frame
+		"kepala": {"offset": [_Z, Vector2(0, 1), _Z, _Z], "sudut": [0.0, 1.2, 0.0, -1.8]},
+		"badan": {"offset": [_Z, Vector2(0, 1), _Z, Vector2(0, -2)], "sudut": [0.0, 0.2, 0.0, -0.2]},
+		"belakang": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0]},
+		"kaki_kiri": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, -0.1, 0.0, 0.1]},
+		"kaki_kanan": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.1, 0.0, 0.1]},
+	},
+	"jalan": {  # 4 frame; kasut kiri/kanan bergilir seperti frame asal
+		"kepala": {"offset": [_Z, Vector2(-1.6, -1.3), _Z, Vector2(-1.3, -0.2)], "sudut": [0.0, 4.3, 0.0, 0.4]},
+		"badan": {"offset": [_Z, Vector2(-2.7, 8.2), _Z, Vector2(-5.0, -2.2)], "sudut": [0.0, -0.8, 0.0, -1.1]},
+		"belakang": {"offset": [_Z, Vector2(-2.6, 1.5), _Z, Vector2(3.6, -1.1)], "sudut": [0.0, -1.2, 0.0, 0.8]},
+		"kaki_kiri": {"offset": [_Z, _Z, _Z, Vector2(-0.4, 0.2)], "sudut": [0.0, 0.0, 0.0, 1.1], "visible": [0, 1, 0, 1]},
+		"kaki_kanan": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0], "visible": [1, 0, 1, 0]},
+	},
+	"terapung_idle": {  # 4 frame; terapung naik-turun kecil
+		"kepala": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 1.8, 0.0, -3.2]},
+		"badan": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, -0.9, 0.0, -1.5]},
+		"belakang": {"offset": [_Z, Vector2(0.7, -2.5), _Z, Vector2(-1.0, 1.0)], "sudut": [0.0, -1.1, 0.0, -0.5]},
+		"kaki_kiri": {"offset": [_Z, Vector2(0, 2), _Z, Vector2(0, -1)], "sudut": [0.0, 1.5, 0.0, -0.9]},
+		"kaki_kanan": {"offset": [_Z, Vector2(0, 2), _Z, Vector2(0, -1)], "sudut": [0.0, 2.3, 0.0, -3.2]},
+	},
+	"terapung_move": {  # 4 frame; bahu/backpack diam, api sahaja bergerak, tiada kaki
+		"kepala": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0]},
+		"badan": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0]},
+		"belakang": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0]},
+		"kaki_kiri": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0], "visible": [0, 0, 0, 0]},
+		"kaki_kanan": {"offset": [_Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0], "visible": [0, 0, 0, 0]},
+	},
+	"lombong": {  # 6 frame
+		"kepala": {"offset": [_Z, _Z, _Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+		"badan": {"offset": [_Z, Vector2(-0.5, -0.2), Vector2(0.9, -0.2), Vector2(-0.3, -0.1), Vector2(0.9, -0.2), Vector2(-0.5, -0.2)], "sudut": [0.0, -0.2, -0.3, -0.2, -0.3, -0.2]},
+		"belakang": {"offset": [_Z, _Z, _Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+		"kaki_kiri": {"offset": [_Z, _Z, _Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+		"kaki_kanan": {"offset": [_Z, _Z, _Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+	},
+	"harvest_base": {  # 12 frame
+		"kepala": {"offset": [_Z, _Z, _Z, _Z, Vector2(3.9, -2.9), Vector2(-2.7, 3.3), Vector2(3.9, 3.1), Vector2(-2.7, -2.7), Vector2(2.9, -2.0), Vector2(-2.9, 2.0), Vector2(2.0, 2.0), Vector2(-1.9, -2.0)], "sudut": [0.0, -0.6, 0.0, 0.0, -0.5, -1.0, -0.5, -1.0, -0.3, -0.9, 0.0, -0.3]},
+		"badan": {"offset": [_Z, Vector2(-6.2, 6.5), Vector2(-17.0, 14.2), Vector2(-18.7, 16.3), Vector2(-8.6, 7.2), Vector2(-12.2, 11.8), Vector2(-8.5, 13.1), Vector2(-12.3, 5.9), Vector2(-9.6, 7.5), Vector2(-9.9, 12.2), Vector2(-9.6, 13.3), Vector2(-8.3, 8.9)], "sudut": [0.0, -2.1, -4.3, -5.6, -3.3, -3.1, -3.3, -3.2, -3.2, -3.5, -3.6, -3.6]},
+		"belakang": {"offset": [_Z, Vector2(-2.4, 0.9), Vector2(-2.4, 0.9), Vector2(11.4, 9.0), Vector2(15.2, 6.0), Vector2(7.2, 12.0), Vector2(15.2, 12.0), Vector2(7.2, 6.0), Vector2(15.3, 7.2), Vector2(9.3, 11.2), Vector2(13.4, 11.0), Vector2(9.4, 7.0)], "sudut": [0.0, -0.6, -0.6, 6.3, 6.3, 6.3, 6.3, 6.3, 6.6, 6.6, 6.3, 6.3]},
+		"kaki_kiri": {"offset": [_Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+		"kaki_kanan": {"offset": [_Z, _Z, _Z, _Z, Vector2(4.0, -3.0), Vector2(-4.0, 3.0), Vector2(4.0, 3.0), Vector2(-4.0, -3.0), Vector2(3.0, -2.0), Vector2(-3.0, 2.0), Vector2(2.0, 2.0), Vector2(-2.0, -2.0)], "sudut": [0.0, 0.0, 0.0, 0.0, 0.4, 0.4, 0.4, 0.4, -0.5, -0.5, 0.0, 0.0]},
+	},
+	"harvest_angkasa": {  # 12 frame
+		"kepala": {"offset": [_Z, _Z, _Z, _Z, Vector2(3.9, -2.9), Vector2(-2.7, 3.3), Vector2(3.9, 3.1), Vector2(-2.7, -2.7), Vector2(2.9, -2.0), Vector2(-2.9, 2.0), Vector2(2.0, 2.0), Vector2(-1.9, -2.0)], "sudut": [0.0, -0.6, 0.0, 0.0, -0.5, -1.0, -0.5, -1.0, -0.3, -0.9, 0.0, -0.3]},
+		"badan": {"offset": [_Z, Vector2(-9.6, 7.4), Vector2(-14.7, 11.1), Vector2(-25.8, 20.8), Vector2(-28.0, 19.6), Vector2(-26.4, 21.6), Vector2(-28.0, 25.5), Vector2(-26.5, 15.7), Vector2(-28.2, 20.3), Vector2(-25.7, 22.5), Vector2(-27.5, 24.1), Vector2(-25.1, 18.9)], "sudut": [0.0, -2.5, -3.6, -6.6, -6.9, -6.2, -6.9, -6.3, -6.9, -6.6, -6.9, -6.7]},
+		"belakang": {"offset": [_Z, Vector2(-2.3, 0.9), Vector2(-2.3, 0.9), Vector2(-2.3, 0.9), Vector2(2.3, -2.6), Vector2(-5.7, 3.4), Vector2(2.3, 3.4), Vector2(-5.7, -2.6), Vector2(1.2, -1.2), Vector2(-4.8, 2.8), Vector2(-0.3, 2.9), Vector2(-4.3, -1.1)], "sudut": [0.0, -0.7, -0.7, -0.7, -0.6, -0.6, -0.6, -0.6, -0.5, -0.5, -0.7, -0.7]},
+		"kaki_kiri": {"offset": [_Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+		"kaki_kanan": {"offset": [_Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z, _Z], "sudut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]},
+	},
+}
 const T_LOMBONG_ALAT: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
 const T_HARVEST_BASE_ALAT: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_base_alat.png")
 const T_HARVEST_ANGKASA_ALAT: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
@@ -177,7 +237,12 @@ static func _bina() -> void:
 					0.25, Vector2(160.0, 192.0), TITIK_LOMBONG, Vector2(35.0, 138.5),
 					"SpriteLombong")],
 				"harvest": [lapisan_tangan("AuroraGloveHarvest", "harvest", T_GLOVE,
-					1.12, Vector2(400.0, 620.0), Vector2(72.0, 395.0),
+					1.12, Vector2(400.0, 620.0), [
+						Vector2(72.0, 395.0), Vector2(72.5, 345.0), Vector2(73.1, 355.0),
+						Vector2(67.8, 398.0), Vector2(71.8, 395.0), Vector2(63.8, 401.0),
+						Vector2(71.8, 401.0), Vector2(63.8, 395.0), Vector2(70.8, 396.0),
+						Vector2(64.8, 400.0), Vector2(69.8, 400.0), Vector2(65.8, 396.0),
+					],
 					Vector2(35.0, 138.5), "SpriteAlat")],
 			},
 		},

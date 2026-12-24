@@ -22,6 +22,7 @@ var _sarung: Array = []
 var _sumber_disembunyi: Array = []
 var _asal_root: Node2D = null
 var _asal_spr: Dictionary = {}
+var _api_spr: Sprite2D = null
 
 func _ready() -> void:
 	z_index = 1
@@ -30,6 +31,7 @@ func _ready() -> void:
 	process_priority = 100
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sedia_bahagian_asal()
+	_sedia_api()
 	_sedia_sarung_tangan()
 	var pemain: Node = get_parent()
 	if pemain != null and pemain.has_meta(META_SLOT):
@@ -370,11 +372,13 @@ func _kemas_kini_badan() -> void:
 	_kemas_kini_visibiliti_sumber(pemain, not diliputi.is_empty())
 	if pemain == null or not _ada_lapisan_aktif():
 		_kemas_kini_bahagian_asal(pemain, keadaan, {})
+		_kemas_kini_api(null, keadaan, "", {})
 		visible = false
 		return
 	var sumber: Sprite2D = _sumber_state(pemain)
 	if sumber == null:
 		_kemas_kini_bahagian_asal(pemain, keadaan, {})
+		_kemas_kini_api(null, keadaan, "", {})
 		visible = false
 		return
 	visible = true
@@ -387,6 +391,8 @@ func _kemas_kini_badan() -> void:
 		skala.y = -skala.y
 	scale = skala
 	_kemas_kini_bahagian_asal(pemain, keadaan, diliputi)
+	var keluarga: String = _keluarga_semasa(pemain, keadaan, sumber)
+	_kemas_kini_api(sumber, keadaan, keluarga, diliputi)
 	var angkasa_aktif: bool = str(sumber.name).to_lower().contains("angkasa")
 	for lap in _lapisan:
 		var sp2: Sprite2D = lap.get("sprite")
@@ -413,18 +419,131 @@ func _kemas_kini_badan() -> void:
 		var ax: float = angkasa_kx - kanvas_kiri * sx
 		var ay: float = angkasa_ky - kanvas_atas * sy
 		var offset_lapisan: Vector2 = lap.get("offset", Vector2.ZERO)
+		var rot_asas: float = 0.0 if angkasa_aktif else PI
+		var pos_asas: Vector2
 		if angkasa_aktif:
-			sp2.rotation = 0.0
-			sp2.scale = Vector2(sx, sy)
-			sp2.position = Vector2(
+			pos_asas = Vector2(
 				ax - angkasa_w * 0.5 + sumber.offset.x,
 				ay - angkasa_h * 0.5 + sumber.offset.y) + offset_lapisan
 		else:
-			sp2.rotation = PI
-			sp2.scale = Vector2(sx, sy)
-			sp2.position = Vector2(
+			pos_asas = Vector2(
 				base_w - ax - base_w * 0.5 + sumber.offset.x,
 				angkasa_h - ay - base_anjak - base_h * 0.5 + sumber.offset.y) + offset_lapisan
+		# Animasi setiap bahagian ikut frame dan state astronaut asal.
+		var bahagian: String = _bahagian_lapisan(lap)
+		var anim: Dictionary = DefRef.ANIMASI_BAHAGIAN.get(keluarga, {}).get(bahagian, {})
+		var bingkai: int = maxi(sumber.frame, 0)
+		var lihat = anim.get("visible", [])
+		if typeof(lihat) == TYPE_ARRAY and not (lihat as Array).is_empty():
+			if int((lihat as Array)[clampi(bingkai, 0, (lihat as Array).size() - 1)]) == 0:
+				sp2.visible = false
+				continue
+		var sudut: float = 0.0
+		var sudut_data = anim.get("sudut", [])
+		if typeof(sudut_data) == TYPE_ARRAY and not (sudut_data as Array).is_empty():
+			sudut = deg_to_rad(float((sudut_data as Array)[clampi(bingkai, 0, (sudut_data as Array).size() - 1)]))
+		var offset_frame: Vector2 = Vector2.ZERO
+		var offset_data = anim.get("offset", [])
+		if typeof(offset_data) == TYPE_ARRAY and not (offset_data as Array).is_empty():
+			offset_frame = offset_data[clampi(bingkai, 0, (offset_data as Array).size() - 1)]
+		var pangsi: Vector2 = _pangsi_bahagian(keluarga, bahagian, sumber)
+		sp2.rotation = rot_asas + sudut
+		sp2.scale = Vector2(sx, sy)
+		sp2.position = pangsi + (pos_asas - pangsi).rotated(sudut) + offset_frame
+
+## Nama keluarga animasi asal untuk keadaan semasa.
+func _keluarga_semasa(pemain: Node, keadaan: String, sumber: Sprite2D) -> String:
+	if keadaan == "lombong":
+		return "lombong"
+	if keadaan == "harvest":
+		return "harvest_angkasa" if _di_angkasa(pemain) else "harvest_base"
+	if sumber != null and sumber.texture != null:
+		match sumber.texture.resource_path.get_file():
+			"astro_idle_base.png":
+				return "idle"
+			"astro_walk_base.png":
+				return "jalan"
+			"astro_float_idle.png":
+				return "terapung_idle"
+			"astro_float_move.png":
+				return "terapung_move"
+	if keadaan == "jalan":
+		return "jalan"
+	if keadaan == "terapung":
+		return "terapung_move"
+	return "idle"
+
+## Bahagian animasi bagi satu lapisan Aurora (ikut slot dan helai).
+func _bahagian_lapisan(lap: Dictionary) -> String:
+	var slot: String = str(lap.get("slot", ""))
+	if slot == "head":
+		return "kepala"
+	if slot == "backpack":
+		return "belakang"
+	if slot == "body":
+		return "badan"
+	if slot == "leg":
+		var sp: Sprite2D = lap.get("sprite")
+		var nama: String = ""
+		if is_instance_valid(sp) and sp.texture != null:
+			nama = sp.texture.resource_path.get_file()
+		if nama.contains("right") and not nama.contains("left"):
+			return "kaki_kanan"
+		return "kaki_kiri"
+	return ""
+
+## Titik pusat bahagian dalam koordinat tempatan visual (untuk putaran).
+func _pangsi_bahagian(keluarga: String, bahagian: String, sumber: Sprite2D) -> Vector2:
+	var part: String = "kaki" if bahagian.begins_with("kaki") else bahagian
+	var geo: Dictionary = DefRef.geometri_bahagian(keluarga, part)
+	if geo.is_empty() or sumber == null:
+		return sumber.offset if sumber != null else Vector2.ZERO
+	var cx: float = float(geo.get("x0", 0.0)) + float(geo.get("w", 0.0)) * 0.5
+	var cy: float = float(geo.get("y0", 0.0)) + float(geo.get("h", 0.0)) * 0.5
+	var fw: float = float(geo.get("fw", 0.0))
+	var fh: float = float(geo.get("fh", 0.0))
+	return Vector2(cx - fw * 0.5 + sumber.offset.x, cy - fh * 0.5 + sumber.offset.y)
+
+## Sediakan node api jetpack (anak berasingan supaya tidak dikira lapisan).
+func _sedia_api() -> void:
+	if is_instance_valid(_api_spr):
+		return
+	var root := Node2D.new()
+	root.name = "ApiJetpack"
+	root.visible = false
+	add_child(root)
+	var sp := Sprite2D.new()
+	sp.name = "Api"
+	sp.centered = true
+	sp.hframes = 4
+	sp.vframes = 1
+	sp.visible = false
+	sp.z_index = -1
+	root.add_child(sp)
+	_api_spr = sp
+
+## Papar api jetpack bila Backpack Aurora dipakai dan pemain terbang.
+## Helai dan frame ikut state asal: terapung_move = api panjang + percikan,
+## terapung_idle = api kecil.
+func _kemas_kini_api(sumber: Sprite2D, keadaan: String, keluarga: String, diliputi: Dictionary) -> void:
+	if not is_instance_valid(_api_spr):
+		return
+	var root := _api_spr.get_parent() as Node2D
+	if root == null:
+		return
+	var aktif: bool = keadaan == "terapung" and diliputi.has("backpack") \
+			and sumber != null and (keluarga == "terapung_idle" or keluarga == "terapung_move")
+	root.visible = aktif
+	_api_spr.visible = aktif
+	if not aktif:
+		return
+	_api_spr.texture = DefRef.T_API_TERBANG if keluarga == "terapung_move" else DefRef.T_API_TERAPUNG
+	_api_spr.hframes = 4
+	_api_spr.vframes = 1
+	_api_spr.frame = clampi(sumber.frame, 0, 3)
+	_api_spr.position = sumber.offset
+	_api_spr.rotation = 0.0
+	_api_spr.scale = Vector2.ONE
 
 ## Node pengusung tekstur bahagian asal yang dipotong ikut bahagian.
 func _sedia_bahagian_asal() -> void:
