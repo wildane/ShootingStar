@@ -126,6 +126,7 @@ var butang_stat: Button = null
 var butang_equipment: Button = null
 var butang_tools_weapon: Button = null
 var _id_kapal_naik_pemain: int = 0
+var _sedang_tukar_paparan: bool = false
 ## Slot yang menggantikan ruang stat di kanan avatar (Equipment / Tools & Weapon).
 var _kotak_slot_ganti: GridContainer = null
 var _slot_ganti: Dictionary = {}
@@ -2664,10 +2665,11 @@ func _on_butang_tools_weapon_pressed() -> void:
 ## baharu dibina di atas nod HUD Player Inventory yang sama supaya grid, pager,
 ## butang aksi, seret dan sorting kekal sama.
 func _buka_paparan_pemain(mod: String) -> void:
-	if mod == mod_sumber and is_inside_tree():
+	# Abaikan isyarat butang lama/dwi (cth iPhone menghantar `pressed` semula
+	# bila butang yang ditekan disembunyikan semasa pertukaran paparan).
+	if _sedang_tukar_paparan or not visible or not is_inside_tree():
 		return
-	ditutup.emit()
-	if not is_inside_tree():
+	if mod == mod_sumber:
 		return
 	var ui: Node = null
 	var pokok := get_tree()
@@ -2676,9 +2678,20 @@ func _buka_paparan_pemain(mod: String) -> void:
 			ui = nod
 			break
 	if ui != null and ui.has_method("buka_paparan"):
+		# Panel pemain: tukar paparan pada nod HUD yang sama terus tanpa
+		# tutup/buka semula HUD (elak pertukaran keterlihatan bersarang).
+		_sedang_tukar_paparan = true
 		ui.call("buka_paparan", mod)
-	elif ui != null and ui.has_method("show_inventory"):
+		_sedang_tukar_paparan = false
+		Sfx.mainkan("klik", -8.0)
+		return
+	ditutup.emit()
+	if not is_inside_tree():
+		return
+	if ui != null and ui.has_method("show_inventory"):
 		ui.call("show_inventory")
+	elif ui is CanvasItem:
+		(ui as CanvasItem).visible = true
 	Sfx.mainkan("klik", -8.0)
 
 ## Nama slot yang menggantikan stat untuk mod semasa (kosong untuk mod lain).

@@ -58,8 +58,10 @@ func _on_visibility_changed() -> void:
 		_latar.color = Color(0.0, 0.0, 0.0, 0.55)
 		_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_latar.mouse_filter = Control.MOUSE_FILTER_STOP
-		_latar.visible = false
+		_latar.visible = self.visible
 		add_child(_latar)
+	if self.visible and _panel != null and is_instance_valid(_panel):
+		_panel.visible = true
 	if _panel == null and self.visible:
 		_bina_panel(_mod)
 
