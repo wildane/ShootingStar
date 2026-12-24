@@ -10,8 +10,11 @@ func _ready() -> void:
 	var port := PORT_LALAI
 	var port_enet := -1
 	var seed_arg := 0
+	var npc_enabled := false
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--port="):
+		if arg == "--npc" or arg == "--npc=1":
+			npc_enabled = true
+		elif arg.begins_with("--port="):
 			port = int(arg.trim_prefix("--port="))
 		elif arg.begins_with("--enet-port="):
 			port_enet = int(arg.trim_prefix("--enet-port="))
@@ -99,7 +102,10 @@ func _ready() -> void:
 	_muat_identiti_server()
 	_muat_biome()
 	_muat_habitat()
-	_mula_npc_dunia()
+	# NPC PesaTheBot dimatikan lalai dalam MP supaya tiada bunyi/kesan lombong
+	# hantu tanpa pemain. Hidupkan hanya secara eksplisit dengan --npc=1.
+	if npc_enabled:
+		_mula_npc_dunia()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),

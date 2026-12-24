@@ -126,6 +126,11 @@ func _jalan() -> void:
 	_semak(m2["item"] == 300, "30 musuh x 10 snapshot = 300 item dikira (%s)" % m2["item"])
 	_semak(m2["apply"] <= 32, "apply musuh sama dielak (%s/%s)" % [m2["apply"], m2["item"]])
 	_semak(m2["langkau_sama"] >= 270, "kebanyakan item musuh sama dilangkau (%s)" % m2["langkau_sama"])
+	# Spawn berperingkat: tunggu giliran spawn selesai (maks 3 nod/bingkai).
+	for i in 30:
+		if mw.get("_musuh").size() == 30:
+			break
+		await _tunggu(1)
 	_semak(mw.get("_musuh").size() == 30, "semua 30 musuh berjaya di-spawn (join/awal)")
 
 	# Perubahan HP/state musuh dekat mesti sampai walaupun snapshot sama posisi.

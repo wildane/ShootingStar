@@ -4,6 +4,7 @@ extends "res://server/server_snapshot.gd"
 ## NPC dihos dalam dunia server (npc/NpcPesa.gd) dan disiarkan melalui
 ## snapshot "world" yang sama seperti pemain lain. Tiada mesej rangkaian
 ## dihantar kepada NPC; tindakan lombongnya guna _lombong_meteorit sedia ada.
+## Dimatikan lalai dalam MP (server_sesi.gd); hanya hidup dengan --npc=1.
 
 const NpcPesaRef := preload("res://npc/NpcPesa.gd")
 const EMAIL_NPC := "npc.pesa@shootingstar.test"

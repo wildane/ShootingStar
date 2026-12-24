@@ -105,6 +105,8 @@ var _musuh_mati: Dictionary = {} # id_server -> {selesai: bool} (ikan main anima
 ## Kiraan frame musuh hilang dari snapshot; buang hanya selepas 6 frame
 ## untuk elak pop bila culling/paket hilang.
 var _musuh_hilang_frame: Dictionary = {}
+var _spawn_musuh_tertunda: Array = [] # id_server yang menunggu giliran spawn
+var _spawn_musuh_dalam_baris: Dictionary = {} # id_server -> true
 var _ikan_mati_tertunda: Dictionary = {} # id_server -> data peristiwa mula mati
 var _mayat_server: Dictionary = {} # id_mayat_server -> Node2D cermin mayat
 var _sentuh_mayat: Dictionary = {} # id_mayat_server -> masa seterusnya boleh minta (saat)
@@ -131,6 +133,11 @@ var _snap_entiti_sehingga := 0.0
 const MASA_SNAP_ENTITI := 1.5
 ## Sasaran yang melompat lebih jauh daripada ini terus di-snap, bukan lerp.
 const JARAK_SNAP_ENTITI := 120.0
+## Had spawn musuh baharu setiap bingkai. Memasuki kawasan ramai musuh
+## (contoh biome lebah: 26 lebah) tidak lagi mencipta semua nod dalam satu
+## bingkai yang membekukan main thread dan menaikkan bacaan ping.
+const SPAWN_MUSUH_MAKS_BINGKAI := 3
+const SPAWN_MUSUH_BAJET_USEC := 3000
 ## Culling klien: dalam lingkungan ini (liputan skrin pada zoom minimum 0.4)
 ## objek diproses kadar penuh. Di luar lingkungan, paparan dikemas kini jarang
 ## (0.5 s) atau serta-merta bila pemain menghampiri. Keadaan server tidak diubah.
@@ -257,6 +264,7 @@ func _physics_process(delta: float) -> void:
 	_kemas_kini_harvest_sarang()
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
+	_proses_spawn_musuh_tertunda()
 	_gerakkan_musuh(delta)
 	# Buang musuh yang hilang dari snapshot selepas beberapa frame (elak pop).
 	for id in _musuh_hilang_frame.keys().duplicate():
@@ -1413,8 +1421,13 @@ func _on_musuh_update(data: Dictionary) -> void:
 		}
 		var dekat := _objek_dekat(pos)
 		if baru:
-			_spawn_musuh(id, jenis_item, pos, rot, hp, state)
-			_catat_item(true, not dekat)
+			# Semua musuh baharu masuk giliran; _physics_process mencipta
+			# sebilangan kecil setiap bingkai supaya tiada freeze beramai-ramai.
+			if _spawn_musuh_dalam_baris.has(id):
+				_catat_item(false, not dekat, true)
+			else:
+				_tambah_spawn_musuh_tertunda(id)
+				_catat_item(true, not dekat)
 		else:
 			if not pos_berubah and not rot_berubah and not hp_berubah and not state_berubah:
 				_catat_item(false, not dekat, true)
@@ -1439,14 +1452,52 @@ func _on_musuh_update(data: Dictionary) -> void:
 					_main_kesan_ikan_mati_mula(data_tertunda)
 	if not separa:
 		_musuh_aktif = wujud
+		# Buang giliran spawn yang tidak lagi wujud dalam snapshot penuh (kecuali
+		# lebah yang statusnya dikawal snapshot laju musuh_laju).
+		for id_q in _spawn_musuh_tertunda.duplicate():
+			var id_qs := str(id_q)
+			if wujud.has(id_qs):
+				continue
+			var sq: Dictionary = _musuh_sasaran.get(id_qs, {})
+			if not str(sq.get("jenis", "")).begins_with("lebah"):
+				_batal_spawn_musuh_tertunda(id_qs)
 		# Musuh yang tiada dalam senarai server sudah mati: buang dari klien.
 		# Ikan yang sedang beranimasi dibuang selepas animasinya selesai.
 		# Tahan 3 snapshot untuk elak pop bila culling/paket hilang.
+		# Lebah tidak ada dalam snapshot penuh; ia dikawal musuh_laju di bawah.
 		for id in _musuh.keys():
 			if wujud.has(id):
 				_musuh_hilang_frame.erase(id)
 				continue
 			if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
+				continue
+			var sm: Dictionary = _musuh_sasaran.get(str(id), {})
+			if str(sm.get("jenis", "")).begins_with("lebah"):
+				continue
+			if not _musuh_hilang_frame.has(id):
+				_musuh_hilang_frame[id] = 0
+			_musuh_hilang_frame[id] = int(_musuh_hilang_frame[id]) + 1
+			if int(_musuh_hilang_frame[id]) >= 3 and _musuh.has(id):
+				_musuh_hilang_frame.erase(id)
+				_buang_musuh(id)
+	else:
+		# Snapshot laju (lebah/ikan lari): lebah hanya muncul di sini, jadi
+		# buang lebah yang hilang dari musuh_laju (cth keluar radius culling).
+		for id_q in _spawn_musuh_tertunda.duplicate():
+			var id_qs := str(id_q)
+			if wujud.has(id_qs):
+				continue
+			var sq: Dictionary = _musuh_sasaran.get(id_qs, {})
+			if str(sq.get("jenis", "")).begins_with("lebah"):
+				_batal_spawn_musuh_tertunda(id_qs)
+		for id in _musuh.keys():
+			if wujud.has(id):
+				_musuh_hilang_frame.erase(id)
+				continue
+			if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
+				continue
+			var sm: Dictionary = _musuh_sasaran.get(str(id), {})
+			if not str(sm.get("jenis", "")).begins_with("lebah"):
 				continue
 			if not _musuh_hilang_frame.has(id):
 				_musuh_hilang_frame[id] = 0
@@ -1551,6 +1602,48 @@ func _scene_musuh(jenis: String) -> PackedScene:
 			return PUTTER_SCENE
 		_:
 			return HUSK_SCENE
+
+func _tambah_spawn_musuh_tertunda(id: String) -> void:
+	if _spawn_musuh_dalam_baris.has(id):
+		return
+	_spawn_musuh_dalam_baris[id] = true
+	_spawn_musuh_tertunda.append(id)
+
+func _batal_spawn_musuh_tertunda(id: String) -> void:
+	if not _spawn_musuh_dalam_baris.has(id):
+		return
+	_spawn_musuh_dalam_baris.erase(id)
+	_spawn_musuh_tertunda.erase(id)
+	_musuh_sasaran.erase(id)
+
+func _kosongkan_spawn_musuh_tertunda() -> void:
+	_spawn_musuh_tertunda.clear()
+	_spawn_musuh_dalam_baris.clear()
+
+## Cipta musuh baharu secara beransur (kuota + bajet masa) supaya kemasukan ke
+## kawasan ramai musuh tidak membekukan main thread.
+func _proses_spawn_musuh_tertunda() -> void:
+	if _spawn_musuh_tertunda.is_empty():
+		return
+	var mula := Time.get_ticks_usec()
+	var dikerjakan := 0
+	while not _spawn_musuh_tertunda.is_empty() and dikerjakan < SPAWN_MUSUH_MAKS_BINGKAI:
+		var id := str(_spawn_musuh_tertunda.pop_front())
+		_spawn_musuh_dalam_baris.erase(id)
+		if _musuh.has(id) and is_instance_valid(_musuh[id]):
+			continue
+		var s: Dictionary = _musuh_sasaran.get(id, {})
+		if s.is_empty():
+			continue
+		var jenis := str(s.get("jenis", ""))
+		if jenis == "":
+			continue
+		var st = s.get("state", {})
+		_spawn_musuh(id, jenis, s.get("pos", Vector2.ZERO), float(s.get("rot", 0.0)),
+			int(s.get("hp", 1)), st if typeof(st) == TYPE_DICTIONARY else {})
+		dikerjakan += 1
+		if Time.get_ticks_usec() - mula >= SPAWN_MUSUH_BAJET_USEC:
+			break
 
 func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, state: Dictionary = {}) -> void:
 	var scene := _scene_musuh(jenis)
@@ -1694,6 +1787,9 @@ func _gerakkan_musuh(delta: float) -> void:
 			nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, laju)
 
 func _buang_musuh(id: String) -> void:
+	if _spawn_musuh_dalam_baris.has(id):
+		_spawn_musuh_dalam_baris.erase(id)
+		_spawn_musuh_tertunda.erase(id)
 	var nod = _musuh.get(id)
 	if nod != null and is_instance_valid(nod):
 		nod.queue_free()
@@ -5194,6 +5290,7 @@ func _bersihkan_entiti_server_klien() -> void:
 		_buang_musuh(str(id))
 	_musuh.clear()
 	_musuh_sasaran.clear()
+	_kosongkan_spawn_musuh_tertunda()
 	for id in _mayat_server.keys():
 		_buang_mayat_server(str(id))
 	_mayat_server.clear()

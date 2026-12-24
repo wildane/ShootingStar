@@ -56,7 +56,7 @@ func _pump(ws: WebSocketPeer, simpan: Dictionary, ms: int, kira_laju: bool = fal
 					continue
 				if kira_laju and jenis == "musuh_laju":
 					simpan["bil_laju"] = int(simpan.get("bil_laju", 0)) + 1
-				if jenis == "musuh" or jenis == "musuh_laju":
+				if jenis == "musuh" or jenis == "musuh_laju" or jenis == "world":
 					simpan[jenis] = d
 		await get_tree().process_frame
 
@@ -118,12 +118,23 @@ func _jalan() -> void:
 		get_tree().quit(1)
 		return
 
-	# Dekat biome (980,-1240): semua lebah dan sarang mesti disiarkan.
+	# Dekat biome (980,-1240): semua lebah (musuh_laju) dan sarang (musuh) mesti disiarkan.
 	_kirim_pos(ws, Vector2(980.0, -1240.0))
 	var simpan := {}
 	await _pump(ws, simpan, 1200)
+	# NPC PesaTheBot tidak lagi dihidupkan lalai dalam server MP.
+	var world_snap: Dictionary = simpan.get("world", {})
+	var players = world_snap.get("players", {})
+	var ada_npc := false
+	if typeof(players) == TYPE_DICTIONARY:
+		for k in players.keys():
+			if typeof(players[k]) == TYPE_DICTIONARY and str(players[k].get("nama", "")) == "PesaTheBot":
+				ada_npc = true
+	_semak(not ada_npc, "1b: NPC PesaTheBot tidak dihidupkan lalai dalam MP")
 	var snap: Dictionary = simpan.get("musuh", {})
-	_semak(_bil_lebah(snap) == 26, "2: snapshot dekat biome ada 26 lebah (%d)" % _bil_lebah(snap))
+	var snap_laju: Dictionary = simpan.get("musuh_laju", {})
+	_semak(_bil_lebah(snap_laju) == 26, "2: snapshot laju dekat biome ada 26 lebah (%d)" % _bil_lebah(snap_laju))
+	_semak(_bil_lebah(snap) == 0, "2b: snapshot penuh tidak mengulang lebah (%d)" % _bil_lebah(snap))
 	_semak((snap.get("sarang", []) as Array).size() == 3,
 		"3: snapshot dekat biome ada 3 sarang (%d)" % (snap.get("sarang", []) as Array).size())
 
@@ -140,14 +151,16 @@ func _jalan() -> void:
 	simpan.erase("musuh")
 	await _pump(ws, simpan, 500)
 	snap = simpan.get("musuh", {})
-	_semak(_bil_lebah(snap) == 0, "5: culling jarak buang lebah biome untuk pemain jauh (%d)" % _bil_lebah(snap))
+	var snap_laju_jauh: Dictionary = simpan.get("musuh_laju", {})
+	_semak(_bil_lebah(snap_laju_jauh) == 0, "5: culling jarak buang lebah biome untuk pemain jauh (%d)" % _bil_lebah(snap_laju_jauh))
+	_semak(_bil_lebah(snap) == 0, "5b: snapshot penuh jauh tiada lebah (%d)" % _bil_lebah(snap))
 	_semak((snap.get("sarang", []) as Array).is_empty(), "6: culling jarak buang sarang untuk pemain jauh")
 
-	# Dekat semula: lebah kembali dalam snapshot.
+	# Dekat semula: lebah kembali dalam snapshot laju.
 	_kirim_pos(ws, Vector2(980.0, -1240.0))
 	await _pump(ws, simpan, 800)
-	snap = simpan.get("musuh", {})
-	_semak(_bil_lebah(snap) == 26, "7: lebah kembali bila pemain dekat semula (%d)" % _bil_lebah(snap))
+	snap_laju = simpan.get("musuh_laju", {})
+	_semak(_bil_lebah(snap_laju) == 26, "7: lebah kembali bila pemain dekat semula (%d)" % _bil_lebah(snap_laju))
 	ws.close()
 	await _tunggu(200)
 	_henti_server()

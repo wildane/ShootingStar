@@ -125,6 +125,37 @@ func _jalan() -> void:
 			ada_string = true
 	_semak(not ada_string, "14: tiada kunci string hot-path dalam jatah paparan jauh")
 
+	# 7) Masuk kawasan ramai musuh (26 lebah): spawn dipecah ikut bingkai,
+	# bukan semua sekali gus; akhirnya semua tetap muncul dan tiada pendua.
+	# Tunggu giliran spawn kecil (musuh id 6) selesai dahulu supaya kiraan tepat.
+	for i in 5:
+		if (mw.get("_spawn_musuh_tertunda") as Array).is_empty():
+			break
+		await _tunggu(1)
+	var jumlah_awal: int = (mw.get("_musuh") as Dictionary).size()
+	var ramai: Array = []
+	for i in 26:
+		ramai.append({"id": 1000 + i, "jenis": "lebah", "x": 100.0 + float(i), "y": 100.0,
+			"rot": 0.0, "vx": 1.0, "vy": 0.0, "hp": 3, "jenis_state": 0, "keadaan": 0})
+	mw.call("_on_musuh_update", {"type": "musuh_laju", "musuh": ramai})
+	var serta: int = (mw.get("_musuh") as Dictionary).size() - jumlah_awal
+	_semak(serta == 0,
+		"15: 26 lebah baharu tidak spawn serta-merta dalam handler (%d)" % serta)
+	await _tunggu(1)
+	var satu_bingkai: int = (mw.get("_musuh") as Dictionary).size() - jumlah_awal
+	_semak(satu_bingkai >= 1 and satu_bingkai <= 6,
+		"16: spawn musuh dihadkan beberapa nod sebingkai, bukan 26 (%d)" % satu_bingkai)
+	for i in 40:
+		if (mw.get("_musuh") as Dictionary).size() >= jumlah_awal + 26:
+			break
+		await _tunggu(1)
+	_semak((mw.get("_musuh") as Dictionary).size() == jumlah_awal + 26,
+		"17: semua 26 lebah muncul selepas beberapa bingkai (%d)" % ((mw.get("_musuh") as Dictionary).size() - jumlah_awal))
+	mw.call("_on_musuh_update", {"type": "musuh_laju", "musuh": ramai})
+	await _tunggu(6)
+	_semak((mw.get("_musuh") as Dictionary).size() == jumlah_awal + 26,
+		"18: snapshot laju berulang tidak spawn/duplikat lebah (%d)" % ((mw.get("_musuh") as Dictionary).size() - jumlah_awal))
+
 	NetworkManager.aktif = false
 	pemain.queue_free()
 	mw.get_parent().queue_free()

@@ -55,12 +55,16 @@ func _cari_musuh_node(id_musuh: int) -> Node:
 	return null
 
 ## Semua musuh hidup yang dimiliki server: husk, boss dan lebah biome.
-func _senarai_musuh() -> Array:
+## termasuk_lebah=false untuk snapshot penuh berkala: lebah sudah dihantar
+## 30 Hz dalam snapshot "musuh_laju" (elak data berganda dan beban JSON).
+func _senarai_musuh(termasuk_lebah: bool = true) -> Array:
 	var senarai: Array = []
 	if _dunia == null or not is_instance_valid(_dunia):
 		return senarai
 	for nod in _nod_musuh_semua():
 		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if not termasuk_lebah and nod.is_in_group("Lebah"):
 			continue
 		var jenis := _jenis_musuh(nod)
 		# GalaxyFish, PutterFish dan Piranha yang sedang mati kekal dalam
@@ -164,7 +168,7 @@ func _hantar_musuh() -> void:
 		serangan = call("_senarai_serangan")
 	var data := {
 		"type": "musuh",
-		"musuh": _senarai_musuh(),
+		"musuh": _senarai_musuh(false),
 		"sarang": senarai_sarang,
 		"serangan": serangan,
 	}
@@ -190,7 +194,8 @@ func _hantar_musuh_lari() -> void:
 			if not ikan_lari:
 				continue
 		if not nod.has_meta("id_net"):
-			continue
+			nod.set_meta("id_net", _id_musuh)
+			_id_musuh += 1
 		var n: Node2D = nod
 		var vel := Vector2.ZERO
 		if "velocity" in nod:

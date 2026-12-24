@@ -571,6 +571,8 @@ func _simpan_lokasi_klien(id: int) -> void:
 	if not _klien.has(id):
 		return
 	var klien: Dictionary = _klien[id]
+	if str(klien.get("jenis_sambungan", "ws")) == "npc":
+		return
 	var email := str(klien.get("email", ""))
 	if email == "" or not SkripNetwork.email_sah(email):
 		return
@@ -584,6 +586,8 @@ func _simpan_lokasi() -> void:
 	# Simpan lokasi semasa klien yang masih bersambung (ikut email).
 	for id in _klien.keys():
 		var klien: Dictionary = _klien[id]
+		if str(klien.get("jenis_sambungan", "ws")) == "npc":
+			continue
 		var email := str(klien.get("email", ""))
 		if email == "" or not SkripNetwork.email_sah(email) or not klien["pos_dihantar"]:
 			continue
