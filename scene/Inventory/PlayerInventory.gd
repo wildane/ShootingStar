@@ -101,7 +101,12 @@ func buka_paparan(mod: String) -> void:
 		mod = MOD_PEMAIN
 	_sembunyi_hud(true)
 	self.visible = true
-	if _panel == null or not is_instance_valid(_panel) or _mod != mod:
+	# Semak juga mod_sumber panel sebenar: _mod boleh direset ke "pemain" bila
+	# panel disembunyikan, jadi jangan guna semula panel mod lain (cth kembali
+	# dari Equipment / Tools / Weapon ke Stat).
+	var panel_sepadan: bool = _panel != null and is_instance_valid(_panel) \
+		and _mod == mod and str(_panel.get("mod_sumber")) == mod
+	if not panel_sepadan:
 		_bina_panel(mod)
 	else:
 		_panel.visible = true

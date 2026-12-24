@@ -122,6 +122,7 @@ var butang_tab_inventori: Button = null
 var butang_tab_stat: Button = null
 var butang_tab_pemain: Button = null
 var butang_kapal_pemain: Button = null
+var butang_stat: Button = null
 var butang_equipment: Button = null
 var butang_tools_weapon: Button = null
 var _id_kapal_naik_pemain: int = 0
@@ -2495,8 +2496,8 @@ func _saiz_tile_butang() -> float:
 		return SAIZ_TILE_BUTANG_SLOT
 	return SAIZ_TILE_BUTANG
 
-## Bina kolum tile ikon + label bawah untuk buka paparan Equipment atau
-## Tools / Weapon. Kembalikan VBox (butang sebenar dicari ikut nama).
+## Bina kolum tile ikon + label bawah untuk buka paparan Stat, Equipment
+## atau Tools / Weapon. Kembalikan VBox (butang sebenar dicari ikut nama).
 func _cipta_butang_pemain(nama: String, fail_ikon: String, label: String) -> VBoxContainer:
 	var kolum := VBoxContainer.new()
 	kolum.name = nama + "Kolum"
@@ -2558,6 +2559,11 @@ func _gaya_tile_butang(keadaan: String) -> StyleBoxFlat:
 			gaya.draw_center = false
 			gaya.border_color = Color(0.5, 0.97, 1.0, 1.0)
 	return gaya
+
+## Butang Stat: kembali ke paparan stat asal (Health, Hunger, Thirsty,
+## Weight, Speed).
+func _on_butang_stat_pressed() -> void:
+	_buka_paparan_pemain(MOD_PEMAIN)
 
 func _on_butang_equipment_pressed() -> void:
 	_buka_paparan_pemain(MOD_EQUIPMENT)
@@ -2861,10 +2867,10 @@ func _bina_ui_pemain() -> void:
 		status_pemain.size_flags_stretch_ratio = 1.05
 		baris_header.add_child(status_pemain)
 
-	# Dua tile butang ikon (Equipment, Tools / Weapon) di bawah avatar/stat,
-	# sebelah kiri, sebelah menyebelah, di atas heading INVENTORY. Ruang
-	# JarakHeaderGrid (fleksibel) menampung baris ini; saiz panel 264 x 472
-	# dan baris INVENTORY + grid tidak berubah.
+	# Tiga tile butang ikon (Stat, Equipment, Tools / Weapon) di bawah
+	# avatar/stat, sebelah kiri, sebelah menyebelah, di atas heading INVENTORY.
+	# Ruang JarakHeaderGrid (fleksibel) menampung baris ini; saiz panel
+	# 264 x 472 dan baris INVENTORY + grid tidak berubah.
 	var jarak_header := Control.new()
 	jarak_header.name = "JarakHeaderGrid"
 	jarak_header.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2878,6 +2884,11 @@ func _bina_ui_pemain() -> void:
 	baris_butang_pemain.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	jarak_header.add_child(baris_butang_pemain)
 	baris_butang_pemain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var kolum_stat := _cipta_butang_pemain("ButangStat", "btn_stat.png", "Stat")
+	butang_stat = kolum_stat.find_child("ButangStat", true, false) as Button
+	butang_stat.pressed.connect(_on_butang_stat_pressed)
+	butang_stat.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_PEMAIN))
+	baris_butang_pemain.add_child(kolum_stat)
 	var kolum_eq := _cipta_butang_pemain("ButangEquipment", "btn_equipment.png", "Equipment")
 	butang_equipment = kolum_eq.find_child("ButangEquipment", true, false) as Button
 	butang_equipment.pressed.connect(_on_butang_equipment_pressed)
