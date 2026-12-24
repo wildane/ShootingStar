@@ -156,6 +156,7 @@ func _bina_lapisan() -> void:
 						"ganti_sumber": ganti,
 						"offset": offset,
 						"pemetaan": pemetaan,
+						"topeng": layer.get("topeng", []),
 					}
 					kunci_map[kunci] = entri
 					_lapisan.append(entri)
@@ -367,7 +368,19 @@ func _kemas_kini_badan() -> void:
 		var aktif: bool = pakai and keadaan_set.has(keadaan)
 		sp.visible = aktif
 		if aktif and bool(lap.get("ganti_sumber", false)):
-			ganti_aktif.append(lap)
+			var daftar = lap.get("topeng", [])
+			if typeof(daftar) != TYPE_ARRAY or (daftar as Array).is_empty():
+				daftar = [sp.texture]
+			for tex_topeng in daftar:
+				if not (tex_topeng is Texture2D):
+					continue
+				var sudah: bool = false
+				for ada in ganti_aktif:
+					if (ada as Dictionary).get("tekstur") == tex_topeng:
+						sudah = true
+						break
+				if not sudah:
+					ganti_aktif.append({"sprite": sp, "tekstur": tex_topeng})
 	_kemas_kini_visibiliti_sumber(pemain, keadaan)
 	if pemain == null or not _ada_lapisan_aktif():
 		_pasang_topeng_sumber(pemain, [], keadaan)
@@ -456,7 +469,7 @@ func _pasang_topeng_sumber(pemain: Node, ganti_aktif: Array, keadaan: String) ->
 			if i < jumlah:
 				var lap: Dictionary = ganti_aktif[i]
 				var sp: Sprite2D = lap.get("sprite")
-				var tex: Texture2D = sp.texture
+				var tex: Texture2D = lap.get("tekstur", sp.texture)
 				bahan.set_shader_parameter("topeng%d" % i, tex)
 				var ukuran: Vector2 = tex.get_size()
 				saiz.append(ukuran)

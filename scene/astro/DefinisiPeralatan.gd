@@ -25,6 +25,13 @@ const T_KASUT_KIRI: Texture2D = preload("res://assets/aurora/aurora_shoe_left.pn
 const T_KASUT_KANAN: Texture2D = preload("res://assets/aurora/aurora_shoe_right.png")
 const T_BACKPACK: Texture2D = preload("res://assets/aurora/aurora_backpack.png")
 const T_GLOVE: Texture2D = preload("res://assets/aurora/aurora_glove.png")
+## Topeng kawasan penuh setiap slot (kanvas 1616x1584): memotong seluruh
+## bahagian asal slot itu, termasuk rim yang lebih besar daripada bentuk
+## lapisan peralatan, supaya tiada sprite asal bertindih (ghost).
+const T_TOPENG_BADAN: Texture2D = preload("res://assets/aurora/topeng_badan.png")
+const T_TOPENG_KEPALA: Texture2D = preload("res://assets/aurora/topeng_kepala.png")
+const T_TOPENG_KAKI: Texture2D = preload("res://assets/aurora/topeng_kaki.png")
+const T_TOPENG_BELAKANG: Texture2D = preload("res://assets/aurora/topeng_belakang.png")
 const T_LOMBONG_ALAT: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
 const T_HARVEST_BASE_ALAT: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_base_alat.png")
 const T_HARVEST_ANGKASA_ALAT: Texture2D = preload("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
@@ -47,14 +54,18 @@ const TITIK_LOMBONG: Array = [
 static var _registry: Dictionary = {}
 static var _dibina: bool = false
 
+## `topeng` (pilihan): senarai tekstur kawasan potong (kanvas sama dengan
+## tekstur lapisan). Kosong = guna bentuk alfa tekstur lapisan itu sendiri.
 static func lapisan_badan(tekstur: Texture2D, ganti_sumber: bool = true,
-		offset: Vector2 = Vector2.ZERO, pemetaan: Dictionary = {}) -> Dictionary:
+		offset: Vector2 = Vector2.ZERO, pemetaan: Dictionary = {},
+		topeng: Array = []) -> Dictionary:
 	return {
 		"peranan": "badan",
 		"tekstur": tekstur,
 		"ganti_sumber": ganti_sumber,
 		"offset": offset,
 		"pemetaan": pemetaan,
+		"topeng": topeng,
 	}
 
 static func lapisan_tangan(nama_node: String, aksi: String, tekstur: Texture2D,
@@ -96,21 +107,25 @@ static func _bina() -> void:
 			"id": "item_0038", "slot": "body", "nama": "Aurora Body",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
-				lapisan_badan(T_BAHU_KIRI), lapisan_badan(T_BAHU_KANAN),
+				lapisan_badan(T_BAHU_KIRI, true, Vector2.ZERO, {}, [T_TOPENG_BADAN]),
+				lapisan_badan(T_BAHU_KANAN, true, Vector2.ZERO, {}, [T_TOPENG_BADAN]),
 			]),
 			"aksi": aksi_aurora,
 		},
 		{
 			"id": "item_0039", "slot": "head", "nama": "Aurora Helmet",
 			"pemetaan": PEMETAAN_AURORA,
-			"keadaan": keadaan_sama([lapisan_badan(T_HELMET)]),
+			"keadaan": keadaan_sama([
+				lapisan_badan(T_HELMET, true, Vector2.ZERO, {}, [T_TOPENG_KEPALA]),
+			]),
 			"aksi": aksi_aurora,
 		},
 		{
 			"id": "item_0040", "slot": "leg", "nama": "Aurora Shoe",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
-				lapisan_badan(T_KASUT_KIRI), lapisan_badan(T_KASUT_KANAN),
+				lapisan_badan(T_KASUT_KIRI, true, Vector2.ZERO, {}, [T_TOPENG_KAKI]),
+				lapisan_badan(T_KASUT_KANAN, true, Vector2.ZERO, {}, [T_TOPENG_KAKI]),
 			]),
 			"aksi": aksi_aurora,
 		},
@@ -130,7 +145,9 @@ static func _bina() -> void:
 		{
 			"id": "item_0042", "slot": "backpack", "nama": "Aurora Backpack",
 			"pemetaan": PEMETAAN_AURORA,
-			"keadaan": keadaan_sama([lapisan_badan(T_BACKPACK)]),
+			"keadaan": keadaan_sama([
+				lapisan_badan(T_BACKPACK, true, Vector2.ZERO, {}, [T_TOPENG_BELAKANG]),
+			]),
 			"aksi": aksi_aurora,
 		},
 	]
