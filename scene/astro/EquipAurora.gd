@@ -52,6 +52,8 @@ const IKON: Dictionary = {
 
 const META_MASK: String = "aurora_dipasang"
 const META_SLOT: String = "peralatan_slot"
+const META_CUTOUT: String = "gaya_cutout"
+const META_JANTINA: String = "jantina"
 const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const SKRIP_VISUAL: GDScript = preload("res://scene/astro/PengurusVisualPeralatan.gd")
 
@@ -198,3 +200,30 @@ static func set_slot(pemain: Node, slot: String, aktif: bool) -> void:
 		return
 	if item_slot(pemain, slot) == id_aurora:
 		set_item(pemain, slot, "")
+
+## Mod visual cut-out (lelaki/perempuan). Lalai: mod frame-swap lama.
+static func set_gaya_cutout(pemain: Node, aktif: bool) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	pemain.set_meta(META_CUTOUT, aktif)
+
+static func gaya_cutout(pemain: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	return bool(pemain.get_meta(META_CUTOUT, false)) or str(pemain.get_meta(META_JANTINA, "")) != ""
+
+## Tetapkan jantina visual: "lelaki" atau "perempuan". Menetapkan jantina
+## turut mengaktifkan mod cut-out (pemilihan pemain belum dibina).
+static func set_jantina(pemain: Node, jantina: String) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var j: String = str(jantina).to_lower()
+	if j != "lelaki" and j != "perempuan":
+		return
+	pemain.set_meta(META_JANTINA, j)
+
+static func jantina(pemain: Node) -> String:
+	if pemain == null or not is_instance_valid(pemain):
+		return "lelaki"
+	var j: String = str(pemain.get_meta(META_JANTINA, "lelaki")).to_lower()
+	return j if j == "perempuan" else "lelaki"

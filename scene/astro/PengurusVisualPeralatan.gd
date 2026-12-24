@@ -7,6 +7,7 @@ extends Node2D
 ## Dikongsi SP/MP; node ini dinamakan "AuroraVisual" untuk keserasian.
 
 const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const SKRIP_CUTOUT := preload("res://scene/astro/VisualCutout.gd")
 const SLOT_BADAN_WAJIB: Array = ["body", "head", "leg", "backpack"]
 const PART_SLOT: Dictionary = {
 	"belakang": "backpack", "badan": "body", "kaki": "leg", "kepala": "head",
@@ -23,6 +24,7 @@ var _sumber_disembunyi: Array = []
 var _asal_root: Node2D = null
 var _asal_spr: Dictionary = {}
 var _api_spr: Sprite2D = null
+var _cutout: Node2D = null
 
 func _ready() -> void:
 	z_index = 1
@@ -32,6 +34,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_sedia_bahagian_asal()
 	_sedia_api()
+	_sedia_cutout()
 	_sedia_sarung_tangan()
 	var pemain: Node = get_parent()
 	if pemain != null and pemain.has_meta(META_SLOT):
@@ -325,7 +328,7 @@ func _ada_ganti(keadaan: String) -> bool:
 ## Bila ada mana-mana lapisan badan berganti_sumber, helai alat tanpa badan
 ## astronaut dipakai supaya tiada badan asal bertindih dengan peralatan.
 func tekstur_aksi(aksi: String, angkasa: bool) -> Texture2D:
-	if not _ada_ganti(aksi):
+	if not cutout_aktif() and not _ada_ganti(aksi):
 		return null
 	for slot in DefRef.SLOTS:
 		var id_item: String = str(_slot_item.get(slot, ""))
@@ -359,6 +362,30 @@ func _ada_lapisan_aktif() -> bool:
 ## Selaraskan lapisan badan dengan sprite pemain yang sedang kelihatan.
 func _kemas_kini_badan() -> void:
 	var pemain: Node = get_parent()
+	_sedia_cutout()
+	if cutout_aktif():
+		for lap in _lapisan:
+			var sp_c: Sprite2D = lap.get("sprite")
+			if is_instance_valid(sp_c):
+				sp_c.visible = false
+		if is_instance_valid(_asal_root):
+			_asal_root.visible = false
+			for sp_a in _asal_spr.values():
+				if is_instance_valid(sp_a):
+					(sp_a as Sprite2D).visible = false
+		if is_instance_valid(_api_spr):
+			_api_spr.visible = false
+			var root_api := _api_spr.get_parent() as Node2D
+			if root_api != null:
+				root_api.visible = false
+		_kemas_kini_visibiliti_sumber(pemain, true)
+		visible = true
+		if is_instance_valid(_cutout):
+			_cutout.visible = true
+			_cutout.call("kemas_kini")
+		return
+	if is_instance_valid(_cutout):
+		_cutout.visible = false
 	var keadaan: String = _keadaan_semasa(pemain)
 	var diliputi: Dictionary = _slot_diliputi(keadaan)
 	for lap in _lapisan:
@@ -503,6 +530,27 @@ func _pangsi_bahagian(keluarga: String, bahagian: String, sumber: Sprite2D) -> V
 	var fw: float = float(geo.get("fw", 0.0))
 	var fh: float = float(geo.get("fh", 0.0))
 	return Vector2(cx - fw * 0.5 + sumber.offset.x, cy - fh * 0.5 + sumber.offset.y)
+
+## Mod cut-out aktif bila meta "gaya_cutout" true atau "jantina" ditetapkan.
+func cutout_aktif() -> bool:
+	var pemain: Node = get_parent()
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	if bool(pemain.get_meta("gaya_cutout", false)):
+		return true
+	return str(pemain.get_meta("jantina", "")) != ""
+
+func gaya_cutout() -> bool:
+	return cutout_aktif()
+
+## Sediakan node visual cut-out (tersembunyi selagi mod cut-out tidak aktif).
+func _sedia_cutout() -> void:
+	if is_instance_valid(_cutout):
+		return
+	_cutout = SKRIP_CUTOUT.new()
+	_cutout.name = "CutoutVisual"
+	_cutout.visible = false
+	add_child(_cutout)
 
 ## Sediakan node api jetpack (anak berasingan supaya tidak dikira lapisan).
 func _sedia_api() -> void:

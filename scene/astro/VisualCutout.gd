@@ -1,0 +1,262 @@
+extends Node2D
+
+## Sistem visual cut-out astronaut lelaki/perempuan.
+## Satu item = satu gambar; setiap bahagian digerakkan melalui position,
+## rotation dan visible ikut frame serta state astronaut asal.
+## Mod ini aktif hanya bila meta "gaya_cutout" = true atau meta "jantina"
+## ditetapkan pada pemain. Mod frame-swap lama (AuroraVisual) kekal sebagai
+## lalai supaya boleh dibandingkan dan dipulihkan.
+## Visual sahaja: tiada logik gerakan, kelajuan, lombong, harvest, HP atau
+## inventory diubah.
+
+const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+
+const T_KEPALA_LELAKI: Texture2D = preload("res://assets/aurora/cutout/kepala_lelaki.png")
+const T_KEPALA_PEREMPUAN: Texture2D = preload("res://assets/aurora/cutout/kepala_perempuan.png")
+const T_HELMET: Texture2D = preload("res://assets/aurora/cutout/helmet.png")
+const T_BADAN: Texture2D = preload("res://assets/aurora/cutout/badan.png")
+const T_BAHU_KIRI: Texture2D = preload("res://assets/aurora/cutout/bahu_kiri.png")
+const T_BAHU_KANAN: Texture2D = preload("res://assets/aurora/cutout/bahu_kanan.png")
+const T_KASUT_KIRI: Texture2D = preload("res://assets/aurora/cutout/kasut_kiri.png")
+const T_KASUT_KANAN: Texture2D = preload("res://assets/aurora/cutout/kasut_kanan.png")
+const T_BACKPACK: Texture2D = preload("res://assets/aurora/cutout/backpack.png")
+const T_API_KECIL: Texture2D = preload("res://assets/aurora/cutout/api_kecil.png")
+const T_API_BESAR: Texture2D = preload("res://assets/aurora/cutout/api_besar.png")
+
+## Pemetaan kanvas Aurora 1616x1584 ke bingkai sprite asal (sama seperti
+## PengurusVisualPeralatan).
+const SX: float = 0.2510431154381085
+const SY: float = 0.2523219814241486
+const AX: float = -2.593880389429763
+const AY: float = -3.9411764705882316
+const ANGKASA_W: float = 400.0
+const ANGKASA_H: float = 450.0
+const BASE_W: float = 400.0
+const BASE_H: float = 330.0
+const BASE_ANJAK: float = 120.5
+
+## Rect setiap bahagian dalam kanvas 1616x1584 (satu gambar setiap bahagian).
+const R_KEPALA_LELAKI := Rect2(316, 442, 963, 989)
+const R_KEPALA_PEREMPUAN := Rect2(316, 442, 963, 993)
+const R_HELMET := Rect2(316, 442, 963, 989)
+const R_BADAN := Rect2(270, 820, 1060, 680)
+const R_BAHU_KIRI := Rect2(90, 736, 259, 391)
+const R_BAHU_KANAN := Rect2(1255, 734, 273, 385)
+const R_KASUT_KIRI := Rect2(276, 190, 308, 558)
+const R_KASUT_KANAN := Rect2(1018, 190, 308, 558)
+const R_BACKPACK := Rect2(298, 1110, 1100, 372)
+## Rect api dalam bingkai 400x450 (kanan = api panjang + percikan).
+const R_API_KECIL := Rect2(144, 331, 125, 39)
+const R_API_BESAR := Rect2(126, 306, 161, 144)
+
+const SUDUT_AYUN_KASUT: float = 22.0
+const SKALA_API_IDLE: Array = [
+	Vector2(1.0, 1.0), Vector2(1.06, 1.12), Vector2(0.94, 0.9), Vector2(1.04, 1.06),
+]
+const PUSING_API_IDLE: Array = [0.0, 4.0, -4.0, 2.0]
+const SKALA_API_MOVE: Array = [
+	Vector2(1.0, 1.05), Vector2(1.07, 0.9), Vector2(0.94, 1.14), Vector2(1.04, 0.97),
+]
+const PUSING_API_MOVE: Array = [0.0, 6.0, -6.0, 3.0]
+const ANJAK_API_MOVE: Array = [
+	Vector2.ZERO, Vector2(4.0, 0.0), Vector2(-4.0, 3.0), Vector2(2.0, -3.0),
+]
+
+var _spr: Dictionary = {}
+
+func _ready() -> void:
+	top_level = true
+	z_index = 1
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_bina_spr()
+
+func _bina_spr() -> void:
+	if not _spr.is_empty():
+		return
+	# Urutan anak = urutan lukis (belakang ke depan).
+	_spr_baru("CutBadan", T_BADAN)
+	_spr_baru("CutBackpack", T_BACKPACK)
+	_spr_baru("CutKasutKiri", T_KASUT_KIRI)
+	_spr_baru("CutKasutKanan", T_KASUT_KANAN)
+	_spr_baru("CutBahuKiri", T_BAHU_KIRI)
+	_spr_baru("CutBahuKanan", T_BAHU_KANAN)
+	_spr_baru("CutKepala", T_KEPALA_LELAKI)
+	_spr_baru("CutApi", T_API_KECIL)
+
+func _spr_baru(nama: String, tex: Texture2D) -> void:
+	var sp := Sprite2D.new()
+	sp.name = nama
+	sp.texture = tex
+	sp.centered = true
+	sp.visible = false
+	sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(sp)
+	_spr[nama] = sp
+
+func spr(nama: String) -> Sprite2D:
+	return _spr.get(nama) as Sprite2D
+
+## Dipanggil oleh PengurusVisualPeralatan setiap bingkai bila mod cut-out aktif.
+func kemas_kini() -> void:
+	var ibu: Node = get_parent()
+	if ibu == null or not is_instance_valid(ibu):
+		visible = false
+		return
+	var pemain: Node = ibu.get_parent()
+	if pemain == null or not is_instance_valid(pemain):
+		visible = false
+		return
+	var sumber = ibu.call("_sumber_state", pemain)
+	if not (sumber is Sprite2D):
+		visible = false
+		return
+	var spr_sumber: Sprite2D = sumber as Sprite2D
+	var keadaan: String = str(ibu.call("_keadaan_semasa", pemain))
+	var keluarga: String = str(ibu.call("_keluarga_semasa", pemain, keadaan, spr_sumber))
+	var slots: Dictionary = {}
+	var data_slot = ibu.call("get_slot_items") if ibu.has_method("get_slot_items") else {}
+	if typeof(data_slot) == TYPE_DICTIONARY:
+		slots = data_slot as Dictionary
+	var jantina: String = str(pemain.get_meta("jantina", "lelaki")).to_lower()
+	if jantina != "perempuan":
+		jantina = "lelaki"
+	var angkasa: bool = str(spr_sumber.name).to_lower().contains("angkasa")
+	var bingkai: int = maxi(spr_sumber.frame, 0)
+
+	# Transform ikut sprite state aktif (sama seperti lapisan Aurora lama).
+	global_position = spr_sumber.global_position
+	global_rotation = spr_sumber.global_rotation
+	var skala: Vector2 = spr_sumber.global_scale
+	if spr_sumber.flip_h:
+		skala.x = -skala.x
+	if spr_sumber.flip_v:
+		skala.y = -skala.y
+	global_scale = skala
+	visible = true
+
+	var ada_body: bool = str(slots.get("body", "")) != ""
+	var ada_head: bool = str(slots.get("head", "")) != ""
+	var ada_leg: bool = str(slots.get("leg", "")) != ""
+	var ada_backpack: bool = str(slots.get("backpack", "")) != ""
+
+	# Badan (torso) sentiasa ada sebagai asas manusia; kepala ikut jantina
+	# atau helmet Aurora bila item kepala dipakai.
+	_pasang("CutBadan", T_BADAN, R_BADAN, spr_sumber, angkasa, keluarga, "badan", bingkai, true)
+	var tex_kepala: Texture2D = T_KEPALA_PEREMPUAN if jantina == "perempuan" else T_KEPALA_LELAKI
+	var rect_kepala: Rect2 = R_KEPALA_PEREMPUAN if jantina == "perempuan" else R_KEPALA_LELAKI
+	if ada_head:
+		tex_kepala = T_HELMET
+		rect_kepala = R_HELMET
+	_pasang("CutKepala", tex_kepala, rect_kepala, spr_sumber, angkasa, keluarga, "kepala", bingkai, true)
+
+	# Bahu kiri/kanan: item Aurora Body.
+	_pasang("CutBahuKiri", T_BAHU_KIRI, R_BAHU_KIRI, spr_sumber, angkasa, keluarga, "badan", bingkai, ada_body)
+	_pasang("CutBahuKanan", T_BAHU_KANAN, R_BAHU_KANAN, spr_sumber, angkasa, keluarga, "badan", bingkai, ada_body)
+
+	# Kasut kiri/kanan: item Aurora Shoe. Tunjuk/sorok dan berayun masa jalan;
+	# hilang masa terbang (terapung_move) atau state asal yang tiada kaki.
+	var ada_kaki: bool = ada_leg and _ada_kaki(keluarga)
+	var ayun_kiri: float = SUDUT_AYUN_KASUT if keluarga == "jalan" else 0.0
+	var ayun_kanan: float = -SUDUT_AYUN_KASUT if keluarga == "jalan" else 0.0
+	_pasang("CutKasutKiri", T_KASUT_KIRI, R_KASUT_KIRI, spr_sumber, angkasa, keluarga, "kaki_kiri", bingkai, ada_kaki, ayun_kiri)
+	_pasang("CutKasutKanan", T_KASUT_KANAN, R_KASUT_KANAN, spr_sumber, angkasa, keluarga, "kaki_kanan", bingkai, ada_kaki, ayun_kanan)
+
+	# Backpack: item Aurora Backpack.
+	_pasang("CutBackpack", T_BACKPACK, R_BACKPACK, spr_sumber, angkasa, keluarga, "belakang", bingkai, ada_backpack)
+
+	# Api jetpack: tiada Backpack = tiada api langsung. Dengan Backpack, api
+	# kecil masa terapung idle dan api panjang bercelita masa terapung move.
+	_kemas_api(spr_sumber, keadaan, keluarga, bingkai, ada_backpack)
+
+func _ada_kaki(keluarga: String) -> bool:
+	var geo: Dictionary = DefRef.geometri_bahagian(keluarga, "kaki")
+	if geo.is_empty():
+		return true
+	return float(geo.get("w", 0.0)) > 0.0 and float(geo.get("h", 0.0)) > 0.0
+
+func _animasi(keluarga: String, bahagian: String, bingkai: int) -> Dictionary:
+	var hasil: Dictionary = {"visible": true, "sudut": 0.0, "offset": Vector2.ZERO}
+	var fam = DefRef.ANIMASI_BAHAGIAN.get(keluarga, {})
+	if typeof(fam) != TYPE_DICTIONARY:
+		return hasil
+	var a = (fam as Dictionary).get(bahagian, {})
+	if typeof(a) != TYPE_DICTIONARY:
+		return hasil
+	var kamus: Dictionary = a as Dictionary
+	var lihat = kamus.get("visible", [])
+	if typeof(lihat) == TYPE_ARRAY and not (lihat as Array).is_empty():
+		var idx_l: int = clampi(bingkai, 0, (lihat as Array).size() - 1)
+		hasil["visible"] = int((lihat as Array)[idx_l]) != 0
+	var sudut_data = kamus.get("sudut", [])
+	if typeof(sudut_data) == TYPE_ARRAY and not (sudut_data as Array).is_empty():
+		var idx_s: int = clampi(bingkai, 0, (sudut_data as Array).size() - 1)
+		hasil["sudut"] = float((sudut_data as Array)[idx_s])
+	var offset_data = kamus.get("offset", [])
+	if typeof(offset_data) == TYPE_ARRAY and not (offset_data as Array).is_empty():
+		var idx_o: int = clampi(bingkai, 0, (offset_data as Array).size() - 1)
+		hasil["offset"] = offset_data[idx_o]
+	return hasil
+
+func _pusat_kanvas(rect: Rect2, sumber: Sprite2D, angkasa: bool) -> Vector2:
+	var c: Vector2 = rect.position + rect.size * 0.5
+	if angkasa:
+		return Vector2(
+			AX - ANGKASA_W * 0.5 + sumber.offset.x + c.x * SX,
+			AY - ANGKASA_H * 0.5 + sumber.offset.y + c.y * SY)
+	return Vector2(
+		BASE_W - AX - BASE_W * 0.5 + sumber.offset.x - c.x * SX,
+		ANGKASA_H - AY - BASE_ANJAK - BASE_H * 0.5 + sumber.offset.y - c.y * SY)
+
+func _pasang(nama: String, tex: Texture2D, rect: Rect2, sumber: Sprite2D,
+		angkasa: bool, keluarga: String, bahagian: String, bingkai: int,
+		aktif: bool, tambah_sudut: float = 0.0) -> void:
+	var sp: Sprite2D = _spr.get(nama) as Sprite2D
+	if sp == null:
+		return
+	if not aktif:
+		sp.visible = false
+		return
+	var anim: Dictionary = _animasi(keluarga, bahagian, bingkai)
+	if not bool(anim.get("visible", true)):
+		sp.visible = false
+		return
+	sp.visible = true
+	sp.texture = tex
+	sp.centered = true
+	sp.offset = Vector2.ZERO
+	sp.flip_h = false
+	sp.flip_v = false
+	sp.scale = Vector2(SX, SY)
+	var asas_rot: float = 0.0 if angkasa else PI
+	sp.rotation = asas_rot + deg_to_rad(float(anim.get("sudut", 0.0)) + tambah_sudut)
+	sp.position = _pusat_kanvas(rect, sumber, angkasa) + (anim.get("offset", Vector2.ZERO) as Vector2)
+
+func _kemas_api(sumber: Sprite2D, keadaan: String, keluarga: String, bingkai: int,
+		ada_backpack: bool) -> void:
+	var sp: Sprite2D = _spr.get("CutApi") as Sprite2D
+	if sp == null:
+		return
+	var terapung: bool = keluarga == "terapung_idle" or keluarga == "terapung_move"
+	if not ada_backpack or keadaan != "terapung" or not terapung:
+		sp.visible = false
+		return
+	var kecil: bool = keluarga == "terapung_idle"
+	sp.visible = true
+	sp.texture = T_API_KECIL if kecil else T_API_BESAR
+	sp.centered = true
+	sp.offset = Vector2.ZERO
+	sp.flip_h = false
+	sp.flip_v = false
+	var rect: Rect2 = R_API_KECIL if kecil else R_API_BESAR
+	var c: Vector2 = rect.position + rect.size * 0.5
+	# Pusat bingkai 400x450 berada pada sumber.offset dalam koordinat tempatan.
+	var pos: Vector2 = sumber.offset + Vector2(c.x - ANGKASA_W * 0.5, c.y - ANGKASA_H * 0.5)
+	var idx: int = clampi(bingkai, 0, 3)
+	var skala: Vector2 = (SKALA_API_IDLE as Array)[idx] if kecil else (SKALA_API_MOVE as Array)[idx]
+	var pusing: float = float((PUSING_API_IDLE as Array)[idx] if kecil else (PUSING_API_MOVE as Array)[idx])
+	sp.scale = skala
+	sp.rotation = deg_to_rad(pusing)
+	if kecil:
+		sp.position = pos
+	else:
+		sp.position = pos + (ANJAK_API_MOVE as Array)[idx]
