@@ -368,8 +368,10 @@ const IKON_TENAGA: Texture2D = preload("res://assets/ui/ikon_energy.png")
 const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
 ## Saiz ikon HP/tenaga pada skrin (px), sama dengan kotak ikon butang lain.
 const SAIZ_IKON_STATUS: float = 30.0
-## Ikon Weight sama saiz dengan ikon heart HUD kapal (SAIZ_IKON_STATUS).
-const SAIZ_IKON_BERAT: float = SAIZ_IKON_STATUS
+## Saiz tetap ikon Weight HUD (px), sama dengan HUD pemain. Ikon heart/tenaga
+## kekal SAIZ_IKON_STATUS; tekstur Weight dipotong padding lutsinarnya.
+const SAIZ_IKON_BERAT: float = 22.0
+const BERAT_REGION: Rect2 = Rect2(72.0, 72.0, 112.0, 112.0)
 ## Jarak menegak yang sama antara butang dan stat dalam lajur HUD kanan kapal.
 const SELA_BUTANG_SISI: int = 4
 ## Margin bingkai untuk setiap ikon butang: 46 - 2 x 8 = kotak ikon 30 px.
@@ -656,12 +658,20 @@ func _bina_butang_sisi() -> void:
 	_label_tenaga = _baris_tenaga.get_node_or_null("Nilai")
 	kolum.add_child(_baris_tenaga)
 
-	var baris_berat := _buat_baris_status("BarisBerat", IKON_BERAT, SAIZ_IKON_BERAT)
+	var baris_berat := _buat_baris_status("BarisBerat", _tekstur_berat(), SAIZ_IKON_BERAT)
 	_baris_berat = baris_berat
 	_baris_berat.visible = false
 	_label_berat = _baris_berat.get_node_or_null("Nilai")
 	kolum.add_child(_baris_berat)
 	_kemas_kini_status()
+
+## Potong padding lutsinar weight_icon.png tanpa ubah fail asal (popup kekal).
+func _tekstur_berat() -> Texture2D:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = IKON_BERAT
+	atlas.region = BERAT_REGION
+	atlas.filter_clip = true
+	return atlas
 
 ## Satu baris status: ikon (30 px lalai) + nombor di sebelahnya.
 func _buat_baris_status(nama: String, ikon: Texture2D, saiz_ikon: float = SAIZ_IKON_STATUS) -> VBoxContainer:

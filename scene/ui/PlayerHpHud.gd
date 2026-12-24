@@ -7,7 +7,10 @@ const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const WARNA_AMARAN: Color = Color(1.0, 0.78, 0.35, 1.0)
-const SAIZ_IKON_BERAT: float = HpBar.SAIZ_IKON_MENEGAK
+## Saiz tetap ikon Weight HUD (px), sama dengan HUD kapal. Tekstur asal ada
+## padding lutsinar besar; region dipotong supaya saiz nampak setanding hati.
+const SAIZ_IKON_BERAT: float = 22.0
+const BERAT_REGION: Rect2 = Rect2(72.0, 72.0, 112.0, 112.0)
 
 var _bar_hp: HpBar
 var _bar_tenaga: HpBar
@@ -43,7 +46,7 @@ func _ready() -> void:
 	susunan.add_child(_bar_tenaga)
 
 ## Stat Weight tegak: ikon biru glow di atas, nilai x/had di bawahnya.
-## Gaya dan saiz sama dengan bar HP/tenaga pemain (tanpa kotak latar).
+## Gaya sama dengan bar HP/tenaga pemain (tanpa kotak latar).
 func _cipta_stat_berat() -> Control:
 	var baris := Control.new()
 	baris.name = "BarisBerat"
@@ -52,7 +55,7 @@ func _cipta_stat_berat() -> Control:
 
 	var ikon := TextureRect.new()
 	ikon.name = "Ikon"
-	ikon.texture = IKON_BERAT
+	ikon.texture = _tekstur_berat()
 	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ikon.size = Vector2(SAIZ_IKON_BERAT, SAIZ_IKON_BERAT)
@@ -76,6 +79,14 @@ func _cipta_stat_berat() -> Control:
 	baris.add_child(nilai)
 	_label_berat = nilai
 	return baris
+
+## Potong padding lutsinar weight_icon.png tanpa ubah fail asal (popup kekal).
+func _tekstur_berat() -> Texture2D:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = IKON_BERAT
+	atlas.region = BERAT_REGION
+	atlas.filter_clip = true
+	return atlas
 
 func _process(_delta: float) -> void:
 	if _bar_hp == null or _bar_tenaga == null:
