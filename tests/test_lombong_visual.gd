@@ -13,6 +13,7 @@ extends Node2D
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const SHEET := preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
+const SKRIP_LOMBONG := preload("res://scene/astro/LombongVisual.gd")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -88,8 +89,9 @@ func _jalan() -> void:
 	_semak(n_merah == 0 and n_khaki <= 20 and n_putih > 5,
 		"L2b: helai lombong hanya gerudi + kesan, tiada badan/tangan/bahu (merah %d, khaki %d)" % [n_merah, n_khaki])
 	_semak(_lombong.texture == SHEET and _lombong.rotation == 0.0
-		and SHEET.resource_path.get_file() == "td_sheet_atas_alat.png",
-		"L2c: satu helai alat sahaja, rotation 0 pada mulanya")
+		and SHEET.resource_path.get_file() == "td_sheet_atas_alat.png"
+		and _lombong.offset == SKRIP_LOMBONG.OFFSET_ALAT,
+		"L2c: satu helai alat sahaja, rotation 0 dan offset rapat ke pemain")
 	_semak(not _lombong.visible, "L3: animasi lombong tersorok pada mulanya")
 
 	_pemain.set_meta("local", true)

@@ -12,6 +12,7 @@ extends Node2D
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const PROKSI_PEMAIN := preload("res://server/proksi_pemain.gd")
 const DIR_CUT := "res://assets/aurora/cutout/"
 const NOD_LARANG := ["CutBadan", "CutBahuKiri", "CutBahuKanan", "CutKasutKiri",
 	"CutKasutKanan", "CutBackpack", "CutApi"]
@@ -102,6 +103,39 @@ func _hanya_kepala_cut(cut: Node2D, tex: String) -> bool:
 
 func _hanya_kepala(tex: String) -> bool:
 	return _hanya_kepala_cut(_cut, tex)
+
+## Kotak siluet kepala cut-out (AABB ringkas ikut saiz tekstur dan skala).
+func _kotak_kepala(kp: Sprite2D) -> Rect2:
+	if kp == null or kp.texture == null:
+		return Rect2()
+	var saiz: Vector2 = kp.texture.get_size()
+	var lebar: float = absf(saiz.x * kp.global_scale.x)
+	var tinggi: float = absf(saiz.y * kp.global_scale.y)
+	return Rect2(kp.global_position - Vector2(lebar, tinggi) * 0.5, Vector2(lebar, tinggi))
+
+## Kotak alat dalam ruang dunia daripada bbox kandungan bingkai (piksel).
+func _kotak_alat(sp: Sprite2D, kandungan: Rect2, saiz_bingkai: Vector2) -> Rect2:
+	if sp == null:
+		return Rect2()
+	var sudut: Array = [
+		kandungan.position,
+		Vector2(kandungan.end.x, kandungan.position.y),
+		kandungan.end,
+		Vector2(kandungan.position.x, kandungan.end.y),
+	]
+	var minima := Vector2.INF
+	var maksima := -Vector2.INF
+	for p in sudut:
+		var titik: Vector2 = sp.to_global((p as Vector2) - saiz_bingkai * 0.5 + sp.offset)
+		minima = minima.min(titik)
+		maksima = maksima.max(titik)
+	return Rect2(minima, maksima - minima)
+
+## Jarak antara dua kotak (0 bila bertindih).
+func _jarak_kotak(a: Rect2, b: Rect2) -> Vector2:
+	var dx: float = maxf(0.0, maxf(a.position.x - b.end.x, b.position.x - a.end.x))
+	var dy: float = maxf(0.0, maxf(a.position.y - b.end.y, b.position.y - a.end.y))
+	return Vector2(dx, dy)
 
 func _ke_angkasa() -> void:
 	_sm.call("tukar_state", _sm.get_node("AngkasaState"))
@@ -313,6 +347,12 @@ func _jalan() -> void:
 	_semak(_hanya_kepala("helmet.png") and _jet().visible
 		and _nama_tex(_jet()) == "flame_idle_sheet.png" and _jet().hframes == 4,
 		"K12: terapung idle set penuh -> kepala helmet + jetpack flame_idle 4 frame")
+	var kol_ang := _player.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	var kp_ang := _cut_spr("CutKepala")
+	_semak(kol_ang != null and kp_ang != null
+			and kol_ang.global_position.distance_to(kp_ang.global_position) <= 0.6
+			and absf(angle_difference(kol_ang.global_rotation, spr_angkasa.global_rotation)) <= 0.05,
+		"K28c: collision Angkasa ikut kedudukan dan putaran kepala")
 	var idle_loop := await _perhati_jet(1300)
 	_semak((idle_loop.get("tex", {}) as Dictionary).has("flame_idle_sheet.png")
 		and _ada_loop(idle_loop),
@@ -372,6 +412,30 @@ func _jalan() -> void:
 			and _jet().texture != _jet().get_script().T_API_FLY),
 		"K16: kembali ke Base dengan Backpack -> jetpack badan sahaja, tiada api biru")
 
+	# 5b) Collision pemain ikut siluet kepala cut-out (kepala 87 lalai):
+	#     saiz dan pusat sama dengan kepala, berputar bersama kepala.
+	await _tunggu(60)
+	var kol := _player.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	var kapsul := kol.shape as CapsuleShape2D if kol != null else null
+	var kp_kol := _cut_spr("CutKepala")
+	if kp_kol != null and kp_kol.texture != null:
+		var lebar_kepala: float = kp_kol.texture.get_width() * absf(kp_kol.global_scale.x)
+		var tinggi_kepala: float = kp_kol.texture.get_height() * absf(kp_kol.global_scale.y)
+		_semak(kapsul != null
+				and absf(kapsul.radius * 2.0 - lebar_kepala) <= 0.25
+				and absf(kapsul.height - tinggi_kepala) <= 0.25
+				and kol.global_position.distance_to(kp_kol.global_position) <= 0.6,
+			"K28: collision Base sepadan siluet kepala 87 (lebar %.2f/%.2f tinggi %.2f/%.2f)"
+			% [kapsul.radius * 2.0 if kapsul != null else -1.0, lebar_kepala,
+				kapsul.height if kapsul != null else -1.0, tinggi_kepala])
+		spr_base.rotation = 0.9
+		await _tunggu(80)
+		_semak(kol.global_position.distance_to(kp_kol.global_position) <= 0.6
+				and absf(angle_difference(kol.global_rotation, spr_base.global_rotation)) <= 0.05,
+			"K28b: collision Base ikut kepala semasa berputar")
+		spr_base.rotation = 0.0
+		await _tunggu(80)
+
 	# 6) Harvest dan lombong dengan set penuh: kepala/helmet cut-out kekal
 	#    kelihatan; alat + kesan sahaja, tiada tangan, lengan, bahu atau glove.
 	EquipAuroraRef.set_mask(_player, 31)
@@ -395,6 +459,11 @@ func _jalan() -> void:
 			bersih_h = false
 	_semak(bersih_h,
 		"K21: harvest Base set penuh -> kepala helmet + jetpack badan kekal, kapak + kesan sahaja, tiada tangan/glove")
+	var kotak_kh := _kotak_kepala(_cut_spr("CutKepala"))
+	var kotak_ah := _kotak_alat(alat, Rect2(5, 226, 95, 391), Vector2(400, 620))
+	_semak(_jarak_kotak(kotak_ah, kotak_kh).length() <= 0.6
+			and kotak_ah.get_center().distance_to(kotak_kh.get_center()) <= 7.0,
+		"K21c: kapak Base rapat dengan kepala (jarak pusat %.2f px)" % kotak_ah.get_center().distance_to(kotak_kh.get_center()))
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 	_semak(_hanya_kepala("helmet.png"),
@@ -414,6 +483,11 @@ func _jalan() -> void:
 			bersih_m = false
 	_semak(bersih_m,
 		"K22: mining Angkasa set penuh -> kepala helmet + jetpack kekal, gerudi + kesan sahaja, tiada tangan/glove")
+	var kotak_km := _kotak_kepala(_cut_spr("CutKepala"))
+	var kotak_am := _kotak_alat(lombong, Rect2(41, 5, 90, 115), Vector2(160, 192))
+	_semak(_jarak_kotak(kotak_am, kotak_km).length() <= 0.6
+			and kotak_am.get_center().distance_to(kotak_km.get_center()) <= 3.0,
+		"K22b: gerudi rapat dengan kepala (jarak pusat %.2f px)" % kotak_am.get_center().distance_to(kotak_km.get_center()))
 	_player.remove_meta("sentuh_meteorit")
 	await _tunggu(160)
 	_player.set_meta("harvest_aktif", true)
@@ -422,6 +496,11 @@ func _jalan() -> void:
 		and alat.visible and _nama_tex(alat) == "pickaxe_swing_space_alat.png"
 		and _jet().visible,
 		"K23: harvest Angkasa set penuh -> kepala helmet + jetpack kekal, kapak + kesan sahaja, tiada tangan/glove")
+	var kotak_ka := _kotak_kepala(_cut_spr("CutKepala"))
+	var kotak_aa := _kotak_alat(alat, Rect2(5, 226, 95, 391), Vector2(400, 620))
+	_semak(_jarak_kotak(kotak_aa, kotak_ka).length() <= 0.6
+			and kotak_aa.get_center().distance_to(kotak_ka.get_center()) <= 7.0,
+		"K23b: kapak Angkasa rapat dengan kepala (jarak pusat %.2f px)" % kotak_aa.get_center().distance_to(kotak_ka.get_center()))
 	_player.remove_meta("harvest_aktif")
 	await _tunggu(160)
 	await _ke_base()
@@ -531,6 +610,27 @@ func _jalan() -> void:
 	await _tunggu(140)
 	_semak(_jet(jauh) != null and not _jet(jauh).visible,
 		"K27e: pemain jauh MP tanpa Backpack -> jetpack dan api hilang")
+	var kol_j := jauh.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	var kp_j := cut_j.get_node_or_null("CutKepala") as Sprite2D if cut_j != null else null
+	var kol_l := _player.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	var kapsul_l := kol_l.shape as CapsuleShape2D if kol_l != null else null
+	var kapsul_j := kol_j.shape as CapsuleShape2D if kol_j != null else null
+	await _tunggu(80)
+	_semak(kapsul_l != null and kapsul_j != null and kp_j != null and kp_j.visible
+			and absf(kapsul_j.radius - kapsul_l.radius) <= 0.001
+			and absf(kapsul_j.height - kapsul_l.height) <= 0.001
+			and kol_j.global_position.distance_to(kp_j.global_position) <= 0.6,
+		"K28d: collision pemain jauh MP sama saiz dan ikut kepala")
+	var proksi = PROKSI_PEMAIN.new()
+	add_child(proksi)
+	await _tunggu(30)
+	var kol_p := proksi.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	var kapsul_p := kol_p.shape as CapsuleShape2D if kol_p != null else null
+	_semak(kapsul_p != null and kapsul_l != null
+			and absf(kapsul_p.radius - kapsul_l.radius) <= 0.001
+			and absf(kapsul_p.height - kapsul_l.height) <= 0.001,
+		"K28e: proksi pemain server guna saiz collision kepala yang sama")
+	proksi.queue_free()
 	ibu_jauh.queue_free()
 	await _tunggu(60)
 	NetworkManager.aktif = se_aktif_asal

@@ -16,6 +16,9 @@ const SHEET: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas_al
 ## sama dengan selang ketukan meteorit (1 s).
 const BILANGAN_FRAME: int = 6
 const TEMPOH_FRAME: float = 1.0 / 6.0
+## Anjakan alat ke arah pemain (piksel bingkai, ikut putaran sprite) supaya
+## gerudi kelihatan rapat dengan kepala, bukan jauh di depan.
+const OFFSET_ALAT: Vector2 = Vector2(0.0, 32.0)
 
 var _aktif: bool = false
 var _masa: float = 0.0
@@ -25,6 +28,7 @@ func _ready() -> void:
 	hframes = BILANGAN_FRAME
 	frame = 0
 	texture = SHEET
+	offset = OFFSET_ALAT
 
 func _process(delta: float) -> void:
 	var astro := get_parent() as Node2D

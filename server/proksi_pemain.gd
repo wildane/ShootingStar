@@ -19,6 +19,11 @@ class ProksiHP:
 
 signal kerosakan(jumlah: float)
 
+## Saiz collider siluet kepala cut-out (kepala 87 lalai), sama dengan
+## CollisionShape2D pemain dalam scene/astro/astro2.tscn.
+const JEJARI_KEPALA: float = 4.0735
+const TINGGI_KEPALA: float = 9.2332
+
 var _hc: ProksiHP = null
 
 func _ready() -> void:
@@ -27,8 +32,8 @@ func _ready() -> void:
 	add_to_group("Player")
 	add_to_group("PemainServer")
 	var bentuk := CapsuleShape2D.new()
-	bentuk.radius = 6.0
-	bentuk.height = 18.0
+	bentuk.radius = JEJARI_KEPALA
+	bentuk.height = TINGGI_KEPALA
 	var kolider := CollisionShape2D.new()
 	kolider.name = "CollisionShape2D"
 	kolider.shape = bentuk

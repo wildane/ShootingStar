@@ -31,6 +31,9 @@ extends Sprite2D
 ## (SpriteAngkasa menghadap atas), jadi Angkasa perlu +180 darjah.
 @export var offset_arah_base_deg: float = 0.0
 @export var offset_arah_angkasa_deg: float = 180.0
+## Anjakan kapak ke arah pemain (piksel bingkai, ikut putaran alat) supaya
+## kapak kelihatan rapat dengan kepala, bukan jauh di depan.
+const OFFSET_HARVEST: Vector2 = Vector2(54.0, -68.0)
 
 var _aktif: bool = false
 var _angkasa_aktif: bool = false
@@ -44,6 +47,7 @@ func _ready() -> void:
 	vframes = 1
 	frame = 0
 	texture = tekstur_base if tekstur_base != null else tekstur_angkasa
+	offset = OFFSET_HARVEST if mod_aksi == "harvest" else Vector2.ZERO
 
 
 func _process(delta: float) -> void:
@@ -87,6 +91,7 @@ func _guna_tekstur(angkasa: bool) -> void:
 				tex = ganti
 	if tex != null:
 		texture = tex
+	offset = OFFSET_HARVEST if mod_aksi == "harvest" else Vector2.ZERO
 
 
 ## Bingkai untuk `masa` (saat) mengikut senarai tempoh_frame, berulang.

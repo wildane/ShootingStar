@@ -67,6 +67,11 @@ func _jalan() -> void:
 	add_child(astro)
 	await _tunggu_proses(4)
 	astro.set_meta("local", true)
+	var bentuk_pemain := (astro.get_node("CollisionShape2D") as CollisionShape2D).shape as CapsuleShape2D
+	var jejari_pemain: float = bentuk_pemain.radius if bentuk_pemain != null else 4.0735
+	# Mayat radius 12 + jejari kepala pemain + margin 8 px.
+	var jarak_dalam: float = 12.0 + jejari_pemain + 6.0
+	var jarak_luar: float = 12.0 + jejari_pemain + 9.0
 	var sm = astro.get_node("StateMachine")
 	var alat := astro.get_node_or_null("SpriteAlat") as Sprite2D
 	var spr_base := astro.get_node_or_null("SpriteBase") as Sprite2D
@@ -98,6 +103,8 @@ func _jalan() -> void:
 		"H2b: helai pickaxe hanya alat + kesan, tiada tangan/bahu/badan (merah %d, kayu %d)" % [n_merah_s, n_kayu_s])
 	_semak(absf(alat.scale.x - 0.037) < 0.0001 and absf(alat.scale.y - 0.037) < 0.0001,
 		"H3: skala pickaxe sama dengan sprite astronout (0.037)")
+	_semak(alat.offset == ALAT_SCRIPT.OFFSET_HARVEST,
+		"H3b: offset kapak rapat ke pemain (%s)" % str(alat.offset))
 	_semak(not alat.visible, "H4: pickaxe tersorok bila tidak harvest")
 	var tempoh: Array = alat.get("tempoh_frame")
 	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.055) < 0.0001
@@ -192,8 +199,8 @@ func _jalan() -> void:
 		await _tunggu_proses(2)
 		var mayat := _buat_mayat(Vector2(0.0, 100.0), 2)
 		await _tunggu_proses(1)
-		# Jarak 25 px: 12 (jejari) + 6 (badan) + 7 < margin 8. Depan = bawah.
-		astro.global_position = Vector2(0.0, 75.0)
+		# Jarak dalam margin 8 px: jejari mayat 12 + jejari kepala + 6. Depan = bawah.
+		astro.global_position = Vector2(0.0, 100.0 - jarak_dalam)
 		spr_base.rotation = 0.0
 		await _tunggu_fizik(2)
 		mayat.call("_process", 0.01)
@@ -212,14 +219,14 @@ func _jalan() -> void:
 		mayat.call("_process", 1.1)
 		_semak(int(mayat.call("baki_harvest")) == 1 and not astro.has_meta("mayat_harvest_aktif"),
 			"M3: SP bahu/sisi tidak harvest")
-		# Luar margin 8 px: jarak 27 px (jejari 12 + 6 + 9).
-		astro.global_position = Vector2(0.0, 100.0 - 27.0)
+		# Luar margin 8 px: jejari 12 + jejari kepala + 9.
+		astro.global_position = Vector2(0.0, 100.0 - jarak_luar)
 		spr_base.rotation = 0.0
 		mayat.call("_process", 0.01)
 		_semak(int(mayat.call("baki_harvest")) == 1 and not astro.has_meta("mayat_harvest_aktif"),
 			"M4: SP di luar margin detection tidak harvest")
 		# Depan semula dalam margin: harvest terakhir habiskan mayat.
-		astro.global_position = Vector2(0.0, 75.0)
+		astro.global_position = Vector2(0.0, 100.0 - jarak_dalam)
 		mayat.call("_process", 0.01)
 		_semak(int(mayat.call("baki_harvest")) == 0 and mayat.is_queued_for_deletion()
 				and not astro.has_meta("mayat_harvest_aktif"),
@@ -231,7 +238,7 @@ func _jalan() -> void:
 		await _tunggu_proses(2)
 		var mayat2 := _buat_mayat(Vector2(0.0, 300.0), 2)
 		await _tunggu_proses(1)
-		astro.global_position = Vector2(0.0, 275.0)
+		astro.global_position = Vector2(0.0, 300.0 - jarak_dalam)
 		spr_angkasa.rotation = PI # hadap bawah
 		mayat2.call("_process", 0.01)
 		_semak(int(mayat2.call("baki_harvest")) == 1
@@ -257,7 +264,7 @@ func _jalan() -> void:
 		mw.set_process(false)
 		mw.set("_mayat_server", {"9": mayat_mp})
 		mw.set("_sentuh_mayat", {})
-		astro.global_position = Vector2(0.0, 500.0 - 25.0)
+		astro.global_position = Vector2(0.0, 500.0 - jarak_dalam)
 		spr_base.rotation = 0.0
 		await _tunggu_fizik(1)
 		mw.call("_kemas_kini_harvest_mayat")
@@ -272,12 +279,12 @@ func _jalan() -> void:
 		mw.call("_kemas_kini_harvest_mayat")
 		_semak(not astro.has_meta("mayat_harvest_aktif"),
 			"P3: MP bahu/sisi tidak harvest")
-		astro.global_position = Vector2(0.0, 500.0 - 27.0)
+		astro.global_position = Vector2(0.0, 500.0 - jarak_luar)
 		spr_base.rotation = 0.0
 		mw.call("_kemas_kini_harvest_mayat")
 		_semak(not astro.has_meta("mayat_harvest_aktif"),
 			"P4: MP di luar margin detection tidak harvest")
-		astro.global_position = Vector2(0.0, 500.0 - 25.0)
+		astro.global_position = Vector2(0.0, 500.0 - jarak_dalam)
 		mw.call("_kemas_kini_harvest_mayat")
 		_semak(astro.has_meta("mayat_harvest_aktif"),
 			"P4b: MP depan semula dalam margin harvest semula")

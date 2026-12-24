@@ -19,8 +19,8 @@
 [ext_resource type="Texture2D" path="res://assets/astronout/harvest/pickaxe_swing_space_alat.png" id="18_alat_space"]
 
 [sub_resource type="CapsuleShape2D" id="CapsuleShape2D_nfbhb"]
-radius = 6.0
-height = 18.0
+radius = 4.0735
+height = 9.2332
 
 [node name="Astro2" type="CharacterBody2D" unique_id=1307357202 groups=["Player"]]
 z_index = 10
