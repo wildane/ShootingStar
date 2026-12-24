@@ -1,6 +1,8 @@
 extends "res://server/server_beg.gd"
 
 const PlatformSpawnRef := preload("res://scene/level_3/PlatformSpawn.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
 ## Titik respawn sama dengan RespawnComponent dan platform spawn (SP/MP).
@@ -374,9 +376,14 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
 	v["mati"] = int(v["hp"]) <= 0
 	var pulih := ""
-	# Part 14: pemain mati menjatuhkan semua barang inventori ke beg di posisinya.
+	# Part 14: pemain mati menjatuhkan semua barang inventori ke beg di posisinya,
+	# termasuk equipment yang sedang dipakai. Equipment dikosongkan serta-merta.
 	if bool(v["mati"]) and not mati_sebelum:
+		_tambah_equipment_pemain_untuk_drop(id, email)
 		_beg_drop_inventori_pemain(id, email)
+		_kosongkan_equipment_pemain_server(id)
+		if has_method("_hantar_world"):
+			call("_hantar_world")
 		# Mati dalam kapal: lepaskan penunggang serta-merta guna logik exit
 		# sedia ada (kawalan/railgun/drill/dron off) tanpa tunggu respawn.
 		if has_method("_kapal_keluar_untuk_respawn"):
@@ -464,6 +471,46 @@ func _indeks_item_vital(email: String, id_item: String) -> int:
 
 ## Klien minta respawn: HP penuh, mati false, dan pemain keluar dari kapal
 ## (single player: RespawnComponent ke titik respawn, di luar kapal).
+## Pastikan item equipment yang sedang dipakai pemain ada dalam inventori
+## sebelum mati drop, walaupun entri inventori asal tiada.
+func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	if bool(klien.get("suit", false)) and _inventori_bilangan(email, EquipSuitRef.ID_SUIT) <= 0:
+		_inventori_tambah(email, EquipSuitRef.data_suit(), 1)
+	var peralatan = klien.get("peralatan", {})
+	if typeof(peralatan) == TYPE_DICTIONARY and not (peralatan as Dictionary).is_empty():
+		for slot in (peralatan as Dictionary).keys():
+			var id_eq := str((peralatan as Dictionary).get(slot, ""))
+			if id_eq.is_empty() or _inventori_bilangan(email, id_eq) > 0:
+				continue
+			var data_eq: Dictionary = EquipAuroraRef.data_item(str(slot))
+			if data_eq.is_empty() or str(data_eq.get("id", "")) != id_eq:
+				data_eq = {"id": id_eq, "nama": id_eq,
+					"ikon_path": _laluan_ikon_item({"id": id_eq}), "scene_path": ""}
+			_inventori_tambah(email, data_eq, 1)
+	else:
+		var mask := int(klien.get("aurora", 0))
+		if mask != 0:
+			for slot in EquipAuroraRef.SLOTS:
+				if (mask & EquipAuroraRef.bit_slot(str(slot))) == 0:
+					continue
+				var id_a: String = EquipAuroraRef.id_untuk_slot(str(slot))
+				if _inventori_bilangan(email, id_a) <= 0:
+					_inventori_tambah(email, EquipAuroraRef.data_item(str(slot)), 1)
+
+## Buang semua equipment yang dipakai pemain di server (mati/respawn).
+func _kosongkan_equipment_pemain_server(id: int) -> void:
+	if not _klien.has(id):
+		return
+	_klien[id]["suit"] = false
+	_klien[id]["aurora"] = 0
+	_klien[id]["peralatan"] = {}
+	if bool(_klien[id].get("pos_dihantar", false)):
+		_simpan_lokasi_klien(id)
+	_kotor = true
+
 func _vital_respawn(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
@@ -484,6 +531,9 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 	v["pulih_thirsty"] = 0.0
 	v["progres_hp"] = 0.0
 	if _klien.has(id):
+		_klien[id]["suit"] = false
+		_klien[id]["aurora"] = 0
+		_klien[id]["peralatan"] = {}
 		_klien[id]["pos"] = POS_RESPAWN
 		_klien[id]["pos_dihantar"] = true
 		_klien[id]["dalam_kapal"] = false

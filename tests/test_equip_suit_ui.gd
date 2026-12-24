@@ -157,6 +157,8 @@ func _jalan() -> void:
 		return
 	_semak(int(lapisan.z_index) > int(_ui.z_index),
 		"UI2: lapisan seret di atas panel (z %d > %d)" % [int(lapisan.z_index), int(_ui.z_index)])
+	_semak(not (slot_equip as Control).visible,
+		"UI2b: slot equip kosong tersembunyi sebelum equipment dipakai")
 
 	var slot_suit = _cari_slot(grid, EquipSuitRef.ID_SUIT)
 	var er: Rect2 = (slot_equip as Control).get_global_rect()
@@ -200,8 +202,9 @@ func _jalan() -> void:
 	await _lepas(pos_ikon_di_slot)
 	await _tunggu(100)
 	_semak(EquipSuitRef.suit_aktif(_player), "UI9: lepas di slot equip memakai suit")
-	_semak(slot_equip.data is Dictionary and str((slot_equip.data as Dictionary).get("id", "")) == EquipSuitRef.ID_SUIT,
-		"UI10: slot equip berisi Space Suit selepas drag")
+	_semak(slot_equip.data is Dictionary and str((slot_equip.data as Dictionary).get("id", "")) == EquipSuitRef.ID_SUIT \
+		and (slot_equip as Control).visible,
+		"UI10: slot equip berisi Space Suit dan kelihatan selepas drag")
 	await _tunggu(400)
 
 	# 2) Tap slot equip berisi -> highlight + butang Unequip.
@@ -212,8 +215,9 @@ func _jalan() -> void:
 		"UI12: butang Use jadi Unequip dan aktif")
 	await _klik_butang(butang_use)
 	await _tunggu(120)
-	_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty(),
-		"UI13: tekan Unequip menanggalkan suit")
+	_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty() \
+		and not (slot_equip as Control).visible,
+		"UI13: tekan Unequip menanggalkan suit dan slot kosong tersembunyi")
 	_semak(_cari_slot(grid, EquipSuitRef.ID_SUIT) != null,
 		"UI14: suit kembali ke grid")
 	_semak(butang_use.text == "Equip" and not butang_use.disabled,
@@ -231,7 +235,8 @@ func _jalan() -> void:
 			"UI18: butang Use jadi Equip dan aktif")
 		await _klik_butang(butang_use)
 		await _tunggu(120)
-		_semak(EquipSuitRef.suit_aktif(_player) and not slot_equip.data.is_empty(),
+		_semak(EquipSuitRef.suit_aktif(_player) and not slot_equip.data.is_empty() \
+			and (slot_equip as Control).visible,
 			"UI19: tekan Equip memakai suit ke slot")
 		_semak(bool(slot_equip.get("terpilih")) and butang_use.text == "Unequip",
 			"UI20: slot equip highlight dan butang jadi Unequip selepas Equip")
@@ -254,7 +259,8 @@ func _jalan() -> void:
 	await _tunggu(40)
 	await _tap(er.get_center())
 	await _tunggu(120)
-	_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty(),
+	_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty() \
+		and not (slot_equip as Control).visible,
 		"UI24: double tap slot equip menanggalkan suit seperti sebelum ini")
 	await _tunggu(400)
 
@@ -277,7 +283,8 @@ func _jalan() -> void:
 		await _tunggu(40)
 		await _tap(er.get_center())
 		await _tunggu(120)
-		_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty(),
+		_semak(not EquipSuitRef.suit_aktif(_player) and slot_equip.data.is_empty() \
+			and not (slot_equip as Control).visible,
 			"UI30: double tap slot equip menanggalkan suit selepas double tap equip")
 
 	# 6) Item biasa yang dipilih kekal guna teks Use (bukan Equip).

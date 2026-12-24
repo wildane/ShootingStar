@@ -1727,6 +1727,8 @@ func _kemas_kini_slot_equip() -> void:
 		_set_suit_pemain(false)
 		pakai = false
 	slot_equip.data = data
+	# Kotak slot di tengah avatar hanya ditunjuk bila ada equipment dipakai.
+	slot_equip.visible = not data.is_empty()
 	slot_equip.dari_kapal = false
 	slot_equip.adalah_equip = true
 	slot_equip.add_theme_stylebox_override("panel", _gaya_slot(slot_equip.terpilih))

@@ -111,8 +111,9 @@ func _jalan() -> void:
 		"E6: slot equip di tengah PNG pemain (%s vs %s)" % [str(tengah_equip), str(tengah_base)])
 	_semak((slot_equip as Control).mouse_filter == Control.MOUSE_FILTER_STOP,
 		"E7: slot equip boleh menerima input seret")
-	_semak(slot_equip.data.is_empty() and int(slot_equip.z_index) >= 1,
-		"E8: slot equip bermula kosong dan berada di atas PNG")
+	_semak(slot_equip.data.is_empty() and int(slot_equip.z_index) >= 1 \
+		and not (slot_equip as Control).visible,
+		"E8: slot equip bermula kosong, tersembunyi dan berada di atas PNG")
 
 	# Grid memaparkan Steel dan Space Suit sebelum equip.
 	var slot_steel = _cari_slot(grid, "item_0009")
@@ -132,8 +133,9 @@ func _jalan() -> void:
 		_panel.call("_lepas_seret_slot", slot_suit, er.get_center(), true)
 		await _tunggu(120)
 	_semak(EquipSuitRef.suit_aktif(_player), "E11: Space Suit dipakai pada pemain selepas seret ke slot")
-	_semak(not slot_equip.data.is_empty() and str(slot_equip.data.get("id", "")) == EquipSuitRef.ID_SUIT,
-		"E12: slot equip memaparkan Space Suit")
+	_semak(not slot_equip.data.is_empty() and str(slot_equip.data.get("id", "")) == EquipSuitRef.ID_SUIT \
+		and (slot_equip as Control).visible,
+		"E12: slot equip kelihatan dan memaparkan Space Suit")
 	_semak(slot_equip.get_child_count() > 0, "E13: ikon Space Suit kelihatan dalam slot equip")
 	var visual := _player.get_node_or_null("SuitVisual")
 	_semak(visual != null and bool(visual.get("aktif")) and visual.visible,
@@ -149,7 +151,8 @@ func _jalan() -> void:
 	_panel.call("_lepas_seret_slot", slot_equip, gr2.get_center(), true)
 	await _tunggu(120)
 	_semak(not EquipSuitRef.suit_aktif(_player), "E17: Space Suit ditanggalkan bila ditarik keluar")
-	_semak(slot_equip.data.is_empty(), "E18: slot equip kosong semula")
+	_semak(slot_equip.data.is_empty() and not (slot_equip as Control).visible,
+		"E18: slot equip kosong dan tersembunyi semula")
 	_semak(_cari_slot(grid, EquipSuitRef.ID_SUIT) != null,
 		"E19: Space Suit kembali ke grid inventori")
 	_semak(visual != null and not bool(visual.get("aktif")),

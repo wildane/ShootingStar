@@ -23,6 +23,8 @@ const IKON_NAIK := preload("res://scene/ui/arrow_up.svg")
 const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
 const SeretInventoriRef := preload("res://scene/ui/SeretInventori.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 ## Grid 5 kolum x 4 baris setiap halaman. Saiz slot dikira sendiri supaya
 ## muat dalam panel, jadi ikon boleh dibesarkan.
@@ -107,6 +109,7 @@ class SlotGrid extends PanelContainer:
 ## Part 13: butang Up/Down dan Drop/Drop All dibina dalam kod.
 var butang_down_simpanan: Button = null
 var butang_up_simpanan: Button = null
+var butang_use: Button = null
 var butang_drop: Button = null
 var butang_drop_semua: Button = null
 
@@ -223,6 +226,14 @@ func _bina_butang_part13() -> void:
 		var kolum := VBoxContainer.new()
 		kolum.name = "ButangDropKolum"
 		kolum.add_theme_constant_override("separation", 2)
+		butang_use = Button.new()
+		butang_use.name = "ButangUse"
+		butang_use.text = "Use"
+		butang_use.custom_minimum_size = Vector2(46.0, 18.0)
+		butang_use.add_theme_font_size_override("font_size", 7)
+		butang_use.visible = false
+		butang_use.pressed.connect(_on_use_pressed)
+		kolum.add_child(butang_use)
 		butang_drop = Button.new()
 		butang_drop.name = "ButangDrop"
 		butang_drop.text = "Drop"
@@ -274,10 +285,10 @@ func _susun_footer_aksi(susun: VBoxContainer, pager: Control, kotak: Control,
 	susun.add_child(baris)
 	susun.move_child(baris, indeks)
 
-## Sama seperti panel Ship/Player: butang Drop/Drop All mengisi tinggi kolum
+## Sama seperti panel Ship/Player: butang Use/Drop/Drop All mengisi tinggi kolum
 ## (dari bawah grid sampai atas Close), lebar 46 px, jarak 2 px dikekalkan.
 func _kemas_butang_aksi() -> void:
-	for nod in [butang_drop, butang_drop_semua]:
+	for nod in [butang_use, butang_drop, butang_drop_semua]:
 		if not is_instance_valid(nod):
 			continue
 		var butang := nod as Button
@@ -404,6 +415,11 @@ func _tanda_semasa() -> Array:
 		for barang in inv.senarai_barang:
 			if typeof(barang) == TYPE_DICTIONARY:
 				tanda.append("b:%s:%d" % [str(barang.get("id", "")), int(barang.get("kuantiti", 0))])
+	var pemain := _pemain_equipment()
+	if pemain != null:
+		tanda.append("suit:%s" % str(EquipSuitRef.suit_aktif(pemain)))
+		for slot in EquipAuroraRef.SLOTS:
+			tanda.append("eq:%s:%s" % [str(slot), EquipAuroraRef.item_slot(pemain, str(slot))])
 	return tanda
 
 
@@ -502,6 +518,24 @@ func _senarai_simpanan_ditapis() -> Array:
 			hasil.append(entri)
 	return hasil
 
+## Benar bila item sedang dipakai sebagai equipment. Item equipped kekal dalam
+## inventori sebagai sumber pemilikan tetapi tidak disenaraikan dalam grid.
+func _id_sedang_dipakai(id_item: String) -> bool:
+	if id_item.is_empty():
+		return false
+	var pemain := _pemain_equipment()
+	if pemain == null:
+		return false
+	if id_item == EquipSuitRef.ID_SUIT:
+		return EquipSuitRef.suit_aktif(pemain)
+	var slot: String = EquipAuroraRef.slot_untuk_id(id_item)
+	if slot == "":
+		return false
+	return EquipAuroraRef.slot_aktif(pemain, slot)
+
+func _pemain_equipment() -> Node2D:
+	return _pemain_untuk_drop()
+
 func _senarai_beg_ditapis() -> Array:
 	var hasil: Array = []
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -511,6 +545,8 @@ func _senarai_beg_ditapis() -> Array:
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
 		if int(barang.get("kuantiti", 0)) <= 0:
+			continue
+		if _id_sedang_dipakai(str(barang.get("id", ""))):
 			continue
 		if _sepadan_carian(str(barang.get("nama", ""))):
 			hasil.append(barang)
@@ -790,10 +826,31 @@ func _tandakan_slot_terpilih(data: Dictionary, dari_simpanan: bool) -> void:
 func _kemas_kini_butang_drop() -> void:
 	var tunjuk: bool = not _id_keterangan.is_empty() \
 		and _cari_data_keterangan(_dari_simpanan_keterangan) != null
+	# Use hanya untuk item dari grid Player (bawah), bukan grid Storage (atas):
+	# makanan/minuman atau pasang/tanggal equipment (sama seperti Player/Ship
+	# Inventory). Butang kekal disabled bila item tidak boleh digunakan.
+	var pemain := _pemain_equipment()
+	var suit_terpilih: bool = not _dari_simpanan_keterangan \
+		and _id_keterangan == EquipSuitRef.ID_SUIT
+	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(_id_keterangan)
+	var aurora_terpilih: bool = not _dari_simpanan_keterangan and slot_aurora != ""
+	var boleh_use: bool = tunjuk and not _dari_simpanan_keterangan \
+		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or suit_terpilih or aurora_terpilih)
+	if is_instance_valid(butang_use):
+		butang_use.visible = tunjuk
+		if suit_terpilih:
+			butang_use.text = "Unequip" if EquipSuitRef.suit_aktif(pemain) else "Equip"
+		elif aurora_terpilih:
+			butang_use.text = "Unequip" if EquipAuroraRef.slot_aktif(pemain, slot_aurora) else "Equip"
+		else:
+			butang_use.text = "Use"
+		butang_use.disabled = not boleh_use
 	if is_instance_valid(butang_drop):
 		butang_drop.visible = tunjuk
+		butang_drop.disabled = not tunjuk
 	if is_instance_valid(butang_drop_semua):
 		butang_drop_semua.visible = tunjuk
+		butang_drop_semua.disabled = not tunjuk
 
 # Kemas kini Description untuk barang yang sama selepas barang berpindah:
 # jumlah terbaru dipaparkan dan ruang hanya dikosongkan bila barang itu sudah
@@ -824,7 +881,8 @@ func _cari_data_keterangan(dari_simpanan: bool):
 	for barang in inv.senarai_barang:
 		if typeof(barang) == TYPE_DICTIONARY \
 				and str(barang.get("id", "")) == _id_keterangan \
-				and int(barang.get("kuantiti", 0)) > 0:
+				and int(barang.get("kuantiti", 0)) > 0 \
+				and not _id_sedang_dipakai(_id_keterangan):
 			return barang
 	return null
 
@@ -979,7 +1037,7 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 # menyimpan salinan.
 func _simpan(id: String) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
-	if id.is_empty():
+	if id.is_empty() or _id_sedang_dipakai(id):
 		return
 	# Multiplayer: seret seluruh stack = minta server pindah semua yang ada.
 	if _pelanggan_multiplayer():
@@ -1075,7 +1133,9 @@ func _naik_semua() -> void:
 	var id_senarai: Array = []
 	for e in inv.senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
-			id_senarai.append(str(e.get("id", "")))
+			var id_e := str(e.get("id", ""))
+			if not id_e.is_empty() and not _id_sedang_dipakai(id_e):
+				id_senarai.append(id_e)
 	if _pelanggan_multiplayer():
 		for id in id_senarai:
 			if not id.is_empty():
@@ -1127,6 +1187,44 @@ func _ibu_beg_untuk_drop() -> Node:
 	if is_inside_tree() and get_tree().current_scene != null:
 		return get_tree().current_scene
 	return get_parent()
+
+## Butang Use: makan/minum item makanan atau air yang dipilih dari grid
+## Player (SP & MP). Item dari grid Storage tidak boleh di-Use.
+func _on_use_pressed() -> void:
+	if _id_keterangan.is_empty() or _dari_simpanan_keterangan:
+		return
+	if _cari_data_keterangan(false) == null:
+		return
+	var pemain := _pemain_equipment()
+	if _id_keterangan == EquipSuitRef.ID_SUIT:
+		if pemain != null:
+			EquipSuitRef.set_aktif(pemain, not EquipSuitRef.suit_aktif(pemain))
+			Sfx.mainkan("klik", -8.0)
+			_kemas_kini_senarai()
+		return
+	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(_id_keterangan)
+	if slot_aurora != "":
+		if pemain != null:
+			EquipAuroraRef.set_slot(pemain, slot_aurora,
+				not EquipAuroraRef.slot_aktif(pemain, slot_aurora))
+			Sfx.mainkan("klik", -8.0)
+			_kemas_kini_senarai()
+		return
+	if not StatusPemainRef.boleh_dimakan(_id_keterangan):
+		return
+	var id := _id_keterangan
+	if _pelanggan_multiplayer():
+		NetworkManager.inventori_guna(id)
+		Sfx.mainkan("klik", -8.0)
+		return
+	if pemain == null:
+		return
+	var status := pemain.get_node_or_null("StatusPemain")
+	if status == null or not status.has_method("guna_item"):
+		return
+	if bool(status.call("guna_item", id)):
+		Sfx.mainkan("klik", -8.0)
+		_kemas_kini_senarai()
 
 func _on_drop_pressed() -> void:
 	_drop_item(false)

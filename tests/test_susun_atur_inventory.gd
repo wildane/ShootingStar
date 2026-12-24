@@ -189,6 +189,8 @@ func _jalan() -> void:
 	storage.menu_ui.show()
 	await _tunggu(80)
 	storage.call("_papar_keterangan", ITEM_STEEL, true)
+	if storage.butang_use != null:
+		storage.butang_use.visible = true
 	if storage.butang_drop != null:
 		storage.butang_drop.visible = true
 	if storage.butang_drop_semua != null:
@@ -199,15 +201,20 @@ func _jalan() -> void:
 		storage.butang_down_simpanan, storage.butang_sebelum_simpanan,
 		storage.butang_selepas_simpanan, storage.butang_up_simpanan)
 	_semak_pager("STORAGE bawah", storage.menu_ui, storage.pager_beg)
-	# Sama seperti Ship/Player: butang Drop/Drop All dalam kolum aksi, selebar
-	# 46 px, dan sama tinggi dengan butang aksi Ship.
+	# Sama seperti Ship/Player: butang Use/Drop/Drop All dalam kolum aksi,
+	# selebar 46 px, tersusun Use -> Drop -> Drop All.
 	_semak_kolum("STORAGE", storage.menu_ui, storage.grid_beg, storage.butang_drop.get_parent(),
-		[storage.butang_drop, storage.butang_drop_semua], 78.0)
-	var tinggi_ship: float = ship.butang_drop.get_global_rect().size.y
+		[storage.butang_use, storage.butang_drop, storage.butang_drop_semua], 78.0)
+	var saiz_use: Vector2 = storage.butang_use.get_global_rect().size
 	var saiz_storan: Vector2 = storage.butang_drop.get_global_rect().size
-	_semak(absf(saiz_storan.x - 46.0) <= 0.5 and absf(saiz_storan.y - 48.0) <= 1.0,
-		"STORAGE: saiz butang Drop sama dengan butang aksi Ship (%.1f x %.1f, Ship tinggi %.1f)"
-		% [saiz_storan.x, saiz_storan.y, tinggi_ship])
+	_semak(absf(saiz_storan.x - 46.0) <= 0.5 and absf(saiz_use.x - 46.0) <= 0.5 \
+		and absf(saiz_storan.y - saiz_use.y) <= 1.0 and saiz_storan.y >= 18.0,
+		"STORAGE: tiga butang Use/Drop/Drop All sama saiz (Use %.1f x %.1f, Drop %.1f x %.1f)"
+		% [saiz_use.x, saiz_use.y, saiz_storan.x, saiz_storan.y])
+	var jarak_use_drop: float = storage.butang_drop.get_global_rect().position.y \
+		- storage.butang_use.get_global_rect().end.y
+	_semak(absf(jarak_use_drop - 2.0) <= 0.5,
+		"STORAGE: jarak Use ke Drop 2 px (%.1f px)" % jarak_use_drop)
 	var jarak_storan: float = storage.butang_drop_semua.get_global_rect().position.y \
 		- storage.butang_drop.get_global_rect().end.y
 	var jarak_ship: float = ship.butang_drop_semua.get_global_rect().position.y \

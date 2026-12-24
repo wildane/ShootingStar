@@ -63,6 +63,35 @@ func _process(delta: float) -> void:
 		_cuba_pulih_hp()
 	_kemas_kini_kesan_perisai()
 
+## Kosongkan semua equipment (Space Suit + semua slot peralatan) pada pemain.
+func _kosongkan_equipment_pemain() -> void:
+	if not is_instance_valid(player):
+		return
+	EquipSuitRef.set_aktif(player, false)
+	EquipAuroraRef.set_slot_items(player, {})
+
+## Tambah entri equipment yang sedang dipakai ke senarai barang jatuh jika
+## entri itu tiada dalam inventori (biasanya item kekal dalam inventori).
+func _tambah_equipment_ke_senarai_jatuh(barang: Array) -> void:
+	if not is_instance_valid(player):
+		return
+	var id_ada: Dictionary = {}
+	for e in barang:
+		if typeof(e) == TYPE_DICTIONARY:
+			id_ada[str(e.get("id", ""))] = true
+	if EquipSuitRef.suit_aktif(player) and not id_ada.has(EquipSuitRef.ID_SUIT):
+		barang.append(EquipSuitRef.data_suit())
+	var items: Dictionary = EquipAuroraRef.slot_items(player)
+	for slot in items.keys():
+		var id_eq := str(items.get(slot, ""))
+		if id_eq.is_empty() or id_ada.has(id_eq):
+			continue
+		var data_eq: Dictionary = EquipAuroraRef.data_item(str(slot))
+		if data_eq.is_empty() or str(data_eq.get("id", "")) != id_eq:
+			data_eq = {"id": id_eq, "nama": id_eq, "ikon": null, "ikon_path": "",
+				"scene_path": "", "kuantiti": 1}
+		barang.append(data_eq)
+
 ## Tetapkan HP rasmi dari server (multiplayer).
 func pakai_hp_server(nilai: int, mati: bool = false) -> void:
 	hp = clampi(nilai, 0, max_hp)
@@ -71,6 +100,7 @@ func pakai_hp_server(nilai: int, mati: bool = false) -> void:
 		play_player_mati_visual_sahaja()
 	elif not mati and is_dead:
 		is_dead = false
+		_kosongkan_equipment_pemain()
 		player.set_physics_process(true)
 		player.set_process(true)
 		if player is CharacterBody2D:
@@ -128,6 +158,8 @@ func _keluarkan_dari_kapal_dan_kunci_kawalan() -> void:
 func play_player_mati_visual_sahaja() -> void:
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()
+	# Mati (MP): equipment tidak lagi dipakai selepas respawn.
+	_kosongkan_equipment_pemain()
 	_keluarkan_dari_kapal_dan_kunci_kawalan()
 	player.set_physics_process(false)
 	player.set_process(false)
@@ -358,22 +390,24 @@ func play_player_death_sequence() -> void:
 		play_player_mati_visual_sahaja()
 		return
 	
-	# Part 14 (SP): semua barang dalam inventori jatuh sebagai beg di posisi mati.
+	# Part 14 (SP): semua barang dalam inventori jatuh sebagai beg di posisi mati,
+	# termasuk equipment yang sedang dipakai. Equipment dikosongkan serta-merta.
 	# Server MP melakukan drop ini secara autoritatif dalam server_vital.gd.
 	if not rangkaian:
 		var inv = get_node_or_null("/root/InventoryManager")
-		if inv != null and inv.get("senarai_barang") != null and not (inv.senarai_barang as Array).is_empty():
+		if inv != null and inv.get("senarai_barang") != null:
 			var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
 			if _Beg != null:
 				var barang_jatuh: Array = (inv.senarai_barang as Array).duplicate(true)
+				_tambah_equipment_ke_senarai_jatuh(barang_jatuh)
 				inv.senarai_barang.clear()
-				EquipSuitRef.set_aktif(player, false)
-				EquipAuroraRef.set_mask(player, 0)
+				_kosongkan_equipment_pemain()
 				if inv.has_method("kemas_kini_selepas_batch"):
 					inv.kemas_kini_selepas_batch()
-				var ibu: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()
-				# Beg pemain mati mesti di coordinate tepat lokasi mati.
-				_Beg.spawn(ibu, player.global_position, barang_jatuh)
+				if not barang_jatuh.is_empty():
+					var ibu: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()
+					# Beg pemain mati mesti di coordinate tepat lokasi mati.
+					_Beg.spawn(ibu, player.global_position, barang_jatuh)
 
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()

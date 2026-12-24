@@ -9,6 +9,9 @@ extends Node2D
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 const STATUS_SCRIPT := preload("res://scene/astro/StatusPemain.gd")
+const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 const STEEL := {"id": "item_0009", "nama": "Steel", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 2}
 const WATER := {"id": "item_0010", "nama": "Bottle of Water", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 2}
@@ -98,6 +101,13 @@ func _item_inv(id: String) -> Variant:
 func _qty_inv(id: String) -> int:
 	var e = _item_inv(id)
 	return int(e.get("kuantiti", 0)) if typeof(e) == TYPE_DICTIONARY else 0
+
+func _jumlah(senarai: Array, id: String) -> int:
+	var n := 0
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			n += int(e.get("kuantiti", 0))
+	return n
 
 func _shutdown_sp(pemain: Node, status: Node) -> void:
 	if is_instance_valid(status):
@@ -228,6 +238,89 @@ func _uji_sp() -> void:
 	ship.queue_free()
 	player_panel.queue_free()
 	kapal.queue_free()
+	await get_tree().process_frame
+
+	# --- STORAGE: butang Use + item equipped tidak disenaraikan ---
+	var storage = STORAGE_SCENE.instantiate()
+	add_child(storage)
+	storage.global_position = Vector2(1400.0, 1000.0)
+	await get_tree().process_frame
+	storage.menu_ui.show()
+	_set_inv([WATER.duplicate(true), STEEL.duplicate(true)])
+	storage.call("_kemas_kini_senarai")
+	await get_tree().process_frame
+	await _pilihan(storage, _item_inv("item_0010"), false)
+	_semak(storage.butang_use != null and storage.butang_use.visible \
+		and not storage.butang_use.disabled \
+		and storage.butang_drop.visible and not storage.butang_drop.disabled \
+		and storage.butang_drop_semua.visible and not storage.butang_drop_semua.disabled,
+		"SP Storage: Bottle of Water grid Player -> Use/Drop/Drop All aktif")
+	status.set("_pulih_thirsty", 0.0)
+	storage.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(_qty_inv("item_0010") == 1 \
+		and absf(float(status.get("_pulih_thirsty")) - 45.0) <= 0.01,
+		"SP Storage: Use Bottle of Water -> stok -1, Thirsty +45")
+	await _pilihan(storage, _item_inv("item_0009"), false)
+	_semak(storage.butang_use.visible and storage.butang_use.disabled \
+		and storage.butang_use.text == "Use",
+		"SP Storage: Steel grid Player -> Use disabled")
+	storage.set("simpanan", _typed([WATER.duplicate(true)]))
+	storage.call("_kemas_kini_senarai")
+	await get_tree().process_frame
+	await _pilihan(storage, (storage.get("simpanan") as Array)[0], true)
+	_semak(storage.butang_use.visible and storage.butang_use.disabled \
+		and storage.butang_drop.visible and not storage.butang_drop.disabled,
+		"SP Storage: Bottle of Water grid Storage -> Use disabled, Drop aktif")
+	# Equipment yang sedang dipakai kekal dalam inventori tetapi tidak
+	# disenaraikan dalam grid Player Storage dan tidak dipindah oleh Up.
+	_set_inv([STEEL.duplicate(true), EquipSuitRef.data_suit(),
+		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack")])
+	pemain.set_meta(EquipSuitRef.META_AKTIF, true)
+	pemain.set_meta(EquipAuroraRef.META_SLOT, {"head": "item_0039", "backpack": "item_0042"})
+	pemain.set_meta(EquipAuroraRef.META_MASK, 2 | 16)
+	storage.set("simpanan", [])
+	storage.call("_kemas_kini_senarai")
+	await get_tree().process_frame
+	var id_grid: Array = []
+	for anak in storage.grid_beg.get_children():
+		if anak.get("data") != null and typeof(anak.get("data")) == TYPE_DICTIONARY \
+				and not (anak.get("data") as Dictionary).is_empty():
+			id_grid.append(str(anak.get("data").get("id", "")))
+	_semak(id_grid.has("item_0009") and not id_grid.has("item_0037") \
+		and not id_grid.has("item_0039") and not id_grid.has("item_0042"),
+		"SP Storage: suit/helmet/backpack equipped tidak disenaraikan; Steel kekal")
+	storage.call("_naik_semua")
+	await get_tree().process_frame
+	_semak(_jumlah(storage.get("simpanan"), "item_0009") == 2 \
+		and _jumlah(storage.get("simpanan"), "item_0037") == 0 \
+		and _jumlah(storage.get("simpanan"), "item_0039") == 0 \
+		and _jumlah(storage.get("simpanan"), "item_0042") == 0 \
+		and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1 \
+		and _qty_inv("item_0042") == 1,
+		"SP Storage: Up pindah item belum dipakai sahaja; equipment kekal (storan steel=%d suit=%d head=%d bag=%d; inv suit=%d head=%d bag=%d)"
+		% [_jumlah(storage.get("simpanan"), "item_0009"),
+			_jumlah(storage.get("simpanan"), "item_0037"), _jumlah(storage.get("simpanan"), "item_0039"),
+			_jumlah(storage.get("simpanan"), "item_0042"), _qty_inv("item_0037"),
+			_qty_inv("item_0039"), _qty_inv("item_0042")])
+	pemain.remove_meta(EquipSuitRef.META_AKTIF)
+	pemain.remove_meta(EquipAuroraRef.META_SLOT)
+	pemain.remove_meta(EquipAuroraRef.META_MASK)
+	# Suit yang belum dipakai boleh di-Equip dengan butang Use dari Storage.
+	_set_inv([STEEL.duplicate(true), EquipSuitRef.data_suit()])
+	storage.set("simpanan", [])
+	storage.call("_kemas_kini_senarai")
+	await get_tree().process_frame
+	await _pilihan(storage, _item_inv("item_0037"), false)
+	_semak(storage.butang_use.visible and not storage.butang_use.disabled \
+		and storage.butang_use.text == "Equip",
+		"SP Storage: Space Suit belum dipakai -> Use jadi Equip dan aktif")
+	storage.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(EquipSuitRef.suit_aktif(pemain) and _qty_inv("item_0037") == 1,
+		"SP Storage: tekan Equip memakai suit; item kekal dalam inventori")
+	EquipSuitRef.set_aktif(pemain, false)
+	storage.queue_free()
 	await get_tree().process_frame
 
 func _pemain_tempatan() -> Node2D:
