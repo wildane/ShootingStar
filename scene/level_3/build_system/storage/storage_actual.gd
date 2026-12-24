@@ -231,7 +231,8 @@ func _bina_butang_part13() -> void:
 		butang_use.text = "Use"
 		butang_use.custom_minimum_size = Vector2(46.0, 18.0)
 		butang_use.add_theme_font_size_override("font_size", 7)
-		butang_use.visible = false
+		butang_use.visible = true
+		butang_use.disabled = true
 		butang_use.pressed.connect(_on_use_pressed)
 		kolum.add_child(butang_use)
 		butang_drop = Button.new()
@@ -239,7 +240,8 @@ func _bina_butang_part13() -> void:
 		butang_drop.text = "Drop"
 		butang_drop.custom_minimum_size = Vector2(46.0, 18.0)
 		butang_drop.add_theme_font_size_override("font_size", 7)
-		butang_drop.visible = false
+		butang_drop.visible = true
+		butang_drop.disabled = true
 		butang_drop.pressed.connect(_on_drop_pressed)
 		kolum.add_child(butang_drop)
 		butang_drop_semua = Button.new()
@@ -247,7 +249,8 @@ func _bina_butang_part13() -> void:
 		butang_drop_semua.text = "Drop All"
 		butang_drop_semua.custom_minimum_size = Vector2(46.0, 18.0)
 		butang_drop_semua.add_theme_font_size_override("font_size", 7)
-		butang_drop_semua.visible = false
+		butang_drop_semua.visible = true
+		butang_drop_semua.disabled = true
 		butang_drop_semua.pressed.connect(_on_drop_all_pressed)
 		kolum.add_child(butang_drop_semua)
 		_susun_footer_aksi(vbox as VBoxContainer, pager_beg, keterangan, kolum, penutup)
@@ -836,8 +839,10 @@ func _kemas_kini_butang_drop() -> void:
 	var aurora_terpilih: bool = not _dari_simpanan_keterangan and slot_aurora != ""
 	var boleh_use: bool = tunjuk and not _dari_simpanan_keterangan \
 		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or suit_terpilih or aurora_terpilih)
+	# Butang sentiasa kelihatan seperti panel Player/Ship: hanya disabled
+	# berubah ikut pilihan semasa, bukan keterlihatan.
 	if is_instance_valid(butang_use):
-		butang_use.visible = tunjuk
+		butang_use.visible = true
 		if suit_terpilih:
 			butang_use.text = "Unequip" if EquipSuitRef.suit_aktif(pemain) else "Equip"
 		elif aurora_terpilih:
@@ -846,10 +851,10 @@ func _kemas_kini_butang_drop() -> void:
 			butang_use.text = "Use"
 		butang_use.disabled = not boleh_use
 	if is_instance_valid(butang_drop):
-		butang_drop.visible = tunjuk
+		butang_drop.visible = true
 		butang_drop.disabled = not tunjuk
 	if is_instance_valid(butang_drop_semua):
-		butang_drop_semua.visible = tunjuk
+		butang_drop_semua.visible = true
 		butang_drop_semua.disabled = not tunjuk
 
 # Kemas kini Description untuk barang yang sama selepas barang berpindah:

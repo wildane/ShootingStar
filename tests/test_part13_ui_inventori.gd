@@ -273,10 +273,11 @@ func _uji_sp() -> void:
 		and storage.butang_down_simpanan.custom_minimum_size == storage.butang_sebelum_simpanan.custom_minimum_size \
 		and storage.butang_up_simpanan.custom_minimum_size == storage.butang_selepas_simpanan.custom_minimum_size,
 		"SP14: storage: Down kiri Prev, Up kanan Next, ikon anak panah, saiz sama")
-	_semak(storage.butang_use != null and not storage.butang_use.visible \
-		and storage.butang_drop != null and not storage.butang_drop.visible \
-		and storage.butang_drop_semua != null and not storage.butang_drop_semua.visible,
-		"SP15: storage: Use/Drop/Drop All tersembunyi sebelum pilih item")
+	_semak(storage.butang_use != null and storage.butang_use.visible and storage.butang_use.disabled \
+		and storage.butang_drop != null and storage.butang_drop.visible and storage.butang_drop.disabled \
+		and storage.butang_drop_semua != null and storage.butang_drop_semua.visible \
+		and storage.butang_drop_semua.disabled,
+		"SP15: storage: Use/Drop/Drop All kelihatan dan disabled sebelum pilih item")
 	storage.butang_up_simpanan.pressed.emit()
 	await get_tree().process_frame
 	_semak(_jumlah(inv.senarai_barang, "item_0009") == 0 and _jumlah(inv.senarai_barang, "item_0003") == 0 \
@@ -296,7 +297,7 @@ func _uji_sp() -> void:
 	_semak(sslot.terpilih and sgaya.border_width_top == 3 \
 		and storage.butang_use.visible and storage.butang_use.disabled \
 		and storage.butang_drop.visible and storage.butang_drop_semua.visible,
-		"SP18: storage: tekan item -> highlight slot & Use/Drop/Drop All muncul (Use disabled untuk Steel)")
+		"SP18: storage: tekan item -> highlight slot & Use/Drop/Drop All kekal kelihatan (Use disabled untuk Steel)")
 	storage.butang_drop.pressed.emit()
 	await get_tree().process_frame
 	bags = _beg_di(Vector2(3000.0, 3000.0))
