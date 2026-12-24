@@ -260,6 +260,8 @@ func _jalan() -> void:
 	_player = ASTRO_SCENE.instantiate() as Node2D
 	_player.name = "PemainUjianAurora"
 	_player.set_meta("local", true)
+	# Ujian ini menguji mod frame-swap lama; cut-out ada ujian sendiri.
+	_player.set_meta("gaya_cutout", false)
 	add_child(_player)
 	await _tunggu(120)
 	var sm: Node = _player.get_node_or_null("StateMachine")
@@ -763,6 +765,10 @@ func _jalan() -> void:
 	mw.call("_on_world_update", data_jauh)
 	await _tunggu(100)
 	var nod_jauh = mw.get("_pemain_jauh").get("7") as Node2D
+	if nod_jauh != null:
+		# Bahagian D menguji mod frame-swap pada pemain jauh MP.
+		nod_jauh.set_meta("gaya_cutout", false)
+		await _tunggu(80)
 	var vis_jauh = nod_jauh.get_node_or_null("AuroraVisual") if nod_jauh != null else null
 	var jauh_base = nod_jauh.get_node("SpriteBase") as Sprite2D if nod_jauh != null else null
 	var jauh_alat = nod_jauh.get_node("SpriteAlat") as Sprite2D if nod_jauh != null else null

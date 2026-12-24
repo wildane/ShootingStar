@@ -531,14 +531,15 @@ func _pangsi_bahagian(keluarga: String, bahagian: String, sumber: Sprite2D) -> V
 	var fh: float = float(geo.get("fh", 0.0))
 	return Vector2(cx - fw * 0.5 + sumber.offset.x, cy - fh * 0.5 + sumber.offset.y)
 
-## Mod cut-out aktif bila meta "gaya_cutout" true atau "jantina" ditetapkan.
+## Mod cut-out aktif secara lalai untuk semua pemain (SP/MP). Mod frame-swap
+## lama kekal boleh dipilih dengan meta "gaya_cutout" = false.
 func cutout_aktif() -> bool:
 	var pemain: Node = get_parent()
 	if pemain == null or not is_instance_valid(pemain):
-		return false
-	if bool(pemain.get_meta("gaya_cutout", false)):
 		return true
-	return str(pemain.get_meta("jantina", "")) != ""
+	if pemain.has_meta("gaya_cutout"):
+		return bool(pemain.get_meta("gaya_cutout"))
+	return true
 
 func gaya_cutout() -> bool:
 	return cutout_aktif()

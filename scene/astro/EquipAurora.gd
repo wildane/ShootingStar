@@ -209,8 +209,17 @@ static func set_gaya_cutout(pemain: Node, aktif: bool) -> void:
 
 static func gaya_cutout(pemain: Node) -> bool:
 	if pemain == null or not is_instance_valid(pemain):
-		return false
-	return bool(pemain.get_meta(META_CUTOUT, false)) or str(pemain.get_meta(META_JANTINA, "")) != ""
+		return true
+	if pemain.has_meta(META_CUTOUT):
+		return bool(pemain.get_meta(META_CUTOUT))
+	return true
+
+## Pastikan pemain mempunyai node visual peralatan (AuroraVisual/CutoutVisual)
+## sejak awal, walaupun belum memakai sebarang item.
+static func pastikan_visual(pemain: Node) -> Node:
+	if pemain == null or not is_instance_valid(pemain):
+		return null
+	return _pastikan_visual(pemain)
 
 ## Tetapkan jantina visual: "lelaki" atau "perempuan". Menetapkan jantina
 ## turut mengaktifkan mod cut-out (pemilihan pemain belum dibina).

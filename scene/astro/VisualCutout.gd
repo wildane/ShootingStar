@@ -3,9 +3,9 @@ extends Node2D
 ## Sistem visual cut-out astronaut lelaki/perempuan.
 ## Satu item = satu gambar; setiap bahagian digerakkan melalui position,
 ## rotation dan visible ikut frame serta state astronaut asal.
-## Mod ini aktif hanya bila meta "gaya_cutout" = true atau meta "jantina"
-## ditetapkan pada pemain. Mod frame-swap lama (AuroraVisual) kekal sebagai
-## lalai supaya boleh dibandingkan dan dipulihkan.
+## Mod ini aktif secara lalai untuk semua pemain (SP/MP). Meta "jantina"
+## memilih "lelaki" (lalai) atau "perempuan"; meta "gaya_cutout" = false
+## memulihkan mod frame-swap lama (AuroraVisual) untuk perbandingan.
 ## Visual sahaja: tiada logik gerakan, kelajuan, lombong, harvest, HP atau
 ## inventory diubah.
 

@@ -2,6 +2,7 @@ extends Node2D
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const NPC_PESA := preload("res://npc/NpcPesa.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 var player_scene = preload("res://scene/astro/astro2.tscn")
 var local_player: CharacterBody2D
@@ -150,6 +151,8 @@ func spawn_local() -> void:
 		
 	local_player = player_scene.instantiate()
 	local_player.set_meta("local", true)
+	# Visual cut-out aktif secara lalai (lelaki jika tiada pilihan jantina).
+	EquipAuroraRef.pastikan_visual(local_player)
 	if NetworkManager.aktif:
 		# Mod multiplayer: kedudukan mula tetap, bukan dari save single player.
 		local_player.global_position = PlatformSpawn.POSISI_SPAWN

@@ -93,13 +93,16 @@ func _jalan() -> void:
 	add_child(_player)
 	await _tunggu(120)
 	_sm = _player.get_node_or_null("StateMachine")
-	EquipAuroraRef.set_jantina(_player, "lelaki")
-	EquipAuroraRef.set_slot_items(_player, {})
+	# Laluan sebenar permainan: AuroraVisual dipasang semasa spawn tanpa
+	# sebarang meta jantina/gaya_cutout.
+	EquipAuroraRef.pastikan_visual(_player)
 	await _tunggu(120)
 	_vis = _player.get_node_or_null("AuroraVisual") as Node2D
 	_cut = _vis.get_node_or_null("CutoutVisual") as Node2D if _vis != null else null
-	_semak(_vis != null and _cut != null and _cut.visible,
-		"K2: CutoutVisual aktif bila jantina ditetapkan")
+	_semak(_vis != null and _cut != null and _cut.visible
+		and not _player.has_meta("jantina")
+		and EquipAuroraRef.gaya_cutout(_player),
+		"K2: CutoutVisual aktif secara lalai tanpa set_jantina")
 	if _cut == null:
 		_selesai()
 		return
@@ -115,7 +118,7 @@ func _jalan() -> void:
 		and _ada("CutBadan") and not _ada("CutBahuKiri") and not _ada("CutBahuKanan")
 		and not _ada("CutKasutKiri") and not _ada("CutKasutKanan")
 		and not _ada("CutBackpack") and not _ada("CutApi"),
-		"K4: lelaki tanpa item -> kepala lelaki + badan, tiada api/gear")
+		"K4: lalai lelaki tanpa item -> kepala lelaki + badan, tiada api/gear")
 	await _set_jantina("perempuan")
 	_semak(_ada("CutKepala") and _nama_tex(_cut_spr("CutKepala")) == "kepala_perempuan.png",
 		"K5: perempuan -> kepala perempuan")
@@ -304,12 +307,12 @@ func _jalan() -> void:
 	await _tunggu(160)
 	await _ke_base()
 
-	# 8) Pemain kedua (laluan pemain jauh MP) dengan jantina perempuan.
+	# 8) Pemain kedua: lalai lelaki tanpa meta, kemudian tukar perempuan.
 	var player2 := ASTRO_SCENE.instantiate() as Node2D
 	player2.name = "PemainCutout2"
 	add_child(player2)
 	await _tunggu(80)
-	EquipAuroraRef.set_jantina(player2, "perempuan")
+	EquipAuroraRef.pastikan_visual(player2)
 	EquipAuroraRef.set_slot_items(player2, {"body": "item_0038"})
 	await _tunggu(100)
 	var vis2 := player2.get_node_or_null("AuroraVisual") as Node2D
@@ -317,17 +320,65 @@ func _jalan() -> void:
 	var sep2 := cut2.get_node_or_null("CutKepala") as Sprite2D if cut2 != null else null
 	var bahu2 := cut2.get_node_or_null("CutBahuKiri") as Sprite2D if cut2 != null else null
 	_semak(cut2 != null and cut2.visible and sep2 != null and sep2.visible
-		and _nama_tex(sep2) == "kepala_perempuan.png"
+		and _nama_tex(sep2) == "kepala_lelaki.png"
 		and bahu2 != null and bahu2.visible,
-		"K24: pemain kedua perempuan -> cut-out perempuan + gear berfungsi")
+		"K24a: pemain kedua tanpa jantina -> cut-out lalai lelaki + gear")
+	EquipAuroraRef.set_jantina(player2, "perempuan")
+	await _tunggu(80)
+	_semak(_nama_tex(sep2) == "kepala_perempuan.png",
+		"K24b: pemain kedua perempuan -> kepala perempuan")
 	player2.queue_free()
-	EquipAuroraRef.set_jantina(_player, "")
-	_player.remove_meta("gaya_cutout")
-	_player.remove_meta("jantina")
-	EquipAuroraRef.set_slot_items(_player, {})
+
+	# 9) MP: pemain jauh guna cut-out; snapshot tiada jantina = lelaki,
+	#    snapshot dengan jantina = ikut jantina.
+	var se_aktif_asal: bool = NetworkManager.aktif
+	NetworkManager.aktif = true
+	NetworkManager.mod_server = false
+	var ibu_jauh := Node2D.new()
+	add_child(ibu_jauh)
+	var ysort := Node2D.new()
+	ysort.name = "Y_Sort_Container"
+	ibu_jauh.add_child(ysort)
+	var mw := Node.new()
+	mw.name = "MultiplayerWorldCutout"
+	mw.set_script(load("res://scene/level_3/MultiplayerWorld.gd"))
+	ibu_jauh.add_child(mw)
+	await _tunggu(40)
+	var data_jauh := {
+		"7": {
+			"x": 130.0, "y": 120.0, "state": "base", "rot": 0.0, "rot_visual": 0.0,
+			"nama": "Rakan", "dalam_kapal": false, "bergerak": false,
+			"lombong": {"hidup": false}, "suit": false, "aurora": 0, "peralatan": {},
+		},
+	}
+	mw.call("_on_world_update", data_jauh)
+	await _tunggu(120)
+	var jauh = mw.get("_pemain_jauh").get("7") as Node2D
+	var vis_j := jauh.get_node_or_null("AuroraVisual") if jauh != null else null
+	var cut_j := vis_j.get_node_or_null("CutoutVisual") if vis_j != null else null
+	var kep_j := cut_j.get_node_or_null("CutKepala") as Sprite2D if cut_j != null else null
+	_semak(cut_j != null and cut_j.visible and kep_j != null and kep_j.visible
+		and _nama_tex(kep_j) == "kepala_lelaki.png",
+		"K26a: pemain jauh MP tanpa jantina snapshot -> cut-out fallback lelaki")
+	var data_jauh2 := data_jauh.duplicate(true)
+	data_jauh2["7"]["jantina"] = "perempuan"
+	mw.call("_on_world_update", data_jauh2)
 	await _tunggu(100)
-	_semak(not _cut.visible and spr_base.visible and not _vis.visible,
-		"K25: tanpa jantina cut-out tersorok, mod frame-swap lama pulih")
+	_semak(jauh != null and EquipAuroraRef.jantina(jauh) == "perempuan"
+		and kep_j != null and _nama_tex(kep_j) == "kepala_perempuan.png",
+		"K26b: pemain jauh MP ikut jantina snapshot (perempuan)")
+	ibu_jauh.queue_free()
+	await _tunggu(60)
+	NetworkManager.aktif = se_aktif_asal
+
+	# 10) Mod frame-swap lama masih boleh dipilih dengan gaya_cutout=false.
+	EquipAuroraRef.set_gaya_cutout(_player, false)
+	EquipAuroraRef.set_slot_items(_player, {})
+	await _tunggu(120)
+	_semak(not _cut.visible and spr_base.visible and not _vis.visible
+		and not EquipAuroraRef.gaya_cutout(_player),
+		"K25: gaya_cutout=false pulihkan mod frame-swap lama")
+	EquipAuroraRef.set_gaya_cutout(_player, true)
 	_selesai()
 
 func _selesai() -> void:

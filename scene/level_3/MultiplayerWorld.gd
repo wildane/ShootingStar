@@ -83,6 +83,7 @@ var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
 var _suit_jauh: Dictionary = {} # id -> bool (Space Suit dipakai pemain jauh)
 var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh)
 var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
+var _jantina_jauh: Dictionary = {} # id -> "lelaki"/"perempuan" (lalai lelaki)
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
@@ -685,6 +686,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"suit": EquipSuitRef.suit_aktif(pemain),
 		"aurora": EquipAuroraRef.mask_aktif(pemain),
 		"peralatan": EquipAuroraRef.slot_items(pemain),
+		"jantina": EquipAuroraRef.jantina(pemain),
 	})
 
 ## Hantar permintaan harvest mayat bila pemain tempatan menyentuh mayat
@@ -1034,6 +1036,11 @@ func _on_world_update(players: Dictionary) -> void:
 				_sasaran_meteorit_jauh.erase(id)
 				if str(_meteorit_aktif_kesan.get(met_lama, "")) == id:
 					_hentikan_kesan_meteorit(met_lama)
+		# Jantina visual pemain jauh: ikut snapshot jika ada, fallback lelaki.
+		var jantina_mentah := str(data.get("jantina", "lelaki")).to_lower()
+		var jantina_baru: String = "perempuan" if jantina_mentah == "perempuan" else "lelaki"
+		if not _jantina_jauh.has(id) or str(_jantina_jauh.get(id, "lelaki")) != jantina_baru:
+			_jantina_jauh[id] = jantina_baru
 		# Pemain yang baru masuk: terus letak di posisi server (tiada lerp dari bucu).
 		var baru: bool = not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id])
 		if baru:
@@ -1042,6 +1049,10 @@ func _on_world_update(players: Dictionary) -> void:
 			_catat_item(true, not _objek_dekat(pos))
 			continue
 		var nod_jauh = _pemain_jauh[id]
+		if nod_jauh != null and is_instance_valid(nod_jauh):
+			var jantina_nod: String = str(_jantina_jauh.get(id, "lelaki"))
+			if str(nod_jauh.get_meta("jantina", "")) != jantina_nod:
+				nod_jauh.set_meta("jantina", jantina_nod)
 		_pakai_status_jauh(nod_jauh, id)
 		var dekat := _objek_dekat(pos)
 		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah
@@ -1077,6 +1088,8 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	pemain.name = "PemainJauh_%s" % id
 	pemain.set_meta("local", false)
 	pemain.set_meta("id_jauh", id)
+	# Cut-out lalai; jantina snapshot atau fallback lelaki.
+	pemain.set_meta("jantina", str(_jantina_jauh.get(id, "lelaki")))
 	var ysort := get_parent().get_node_or_null("Y_Sort_Container")
 	if ysort == null:
 		ysort = get_parent()
@@ -1084,6 +1097,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	# pergerakan palsu dari (0,0) (bucu kiri skrin) ke lokasi server.
 	pemain.position = Vector2.ZERO
 	ysort.add_child(pemain)
+	EquipAuroraRef.pastikan_visual(pemain)
 	pemain.global_position = pos
 	_kemas_kini_lapisan_pemain_jauh(pemain, bool(_dalam_kapal_jauh.get(id, false)))
 	# Pemain jauh bukan pemain tempatan: jangan kongsi kumpulan Player.
@@ -4609,6 +4623,7 @@ func _buang_pemain_jauh(id: String) -> void:
 		nod.queue_free()
 	_pemain_jauh.erase(id)
 	_dalam_kapal_jauh.erase(id)
+	_jantina_jauh.erase(id)
 	var dron = _dron_pemain.get(id, null)
 	if dron != null and is_instance_valid(dron):
 		dron.queue_free()
@@ -5126,6 +5141,7 @@ func _bersihkan_entiti_server_klien() -> void:
 	_suit_jauh.clear()
 	_aurora_jauh.clear()
 	_peralatan_jauh.clear()
+	_jantina_jauh.clear()
 	for id in _meteorit.keys():
 		_buang_meteorit(str(id))
 	_meteorit.clear()
