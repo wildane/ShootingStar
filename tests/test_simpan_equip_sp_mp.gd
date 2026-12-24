@@ -20,6 +20,17 @@ const EQ := {
 	"hand": "item_0041",
 	"backpack": "item_0042",
 }
+## Item yang dimiliki pemain semasa simpan: suit, 5 bahagian Aurora dan pistol.
+## Item Aurora/pistol tiada scene_path atau guna scene item; ikon mesti kekal.
+const ITEM_SIMPAN := [
+	{"id": "item_0037", "nama": "Space Suit", "ikon_path": "res://scene/Item/0037SpaceSuit/Image_space_suit.svg", "scene_path": "res://scene/Item/0037SpaceSuit/SpaceSuit.tscn"},
+	{"id": "item_0038", "nama": "Aurora Body", "ikon_path": "res://assets/aurora/icon_baju.png", "scene_path": ""},
+	{"id": "item_0039", "nama": "Aurora Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
+	{"id": "item_0040", "nama": "Aurora Shoe", "ikon_path": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
+	{"id": "item_0041", "nama": "Aurora Glove", "ikon_path": "res://assets/aurora/icon_glove.png", "scene_path": ""},
+	{"id": "item_0042", "nama": "Aurora Backpack", "ikon_path": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
+	{"id": "item_0043", "nama": "Pistol", "ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
+]
 
 const DATA_DIR := "/tmp/ss_simpan_equip_test"
 const PORT := 8891
@@ -73,6 +84,87 @@ func _pemain() -> Node2D:
 
 func _dir_data() -> String:
 	return DATA_DIR + "/godot/app_userdata/ShootingStar"
+
+
+func _entri_inventori(id: String) -> Dictionary:
+	for e in ITEM_SIMPAN:
+		if str(e["id"]) == id:
+			var ikon_path := str(e["ikon_path"])
+			var ikon: Texture2D = load(ikon_path) if ResourceLoader.exists(ikon_path) else null
+			return {
+				"id": id, "nama": str(e["nama"]), "ikon": ikon, "ikon_path": ikon_path,
+				"scene_path": str(e["scene_path"]), "kuantiti": 1,
+			}
+	return {}
+
+
+func _isi_inventori_penuh(inv) -> void:
+	if inv == null:
+		return
+	inv.senarai_barang.clear()
+	for e in ITEM_SIMPAN:
+		inv.senarai_barang.append(_entri_inventori(str(e["id"])))
+
+
+func _qty(inv, id: String) -> int:
+	if inv == null:
+		return 0
+	for e in inv.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			return int(e.get("kuantiti", 0))
+	return 0
+
+
+func _ada_ikon(inv, id: String) -> bool:
+	if inv == null:
+		return false
+	for e in inv.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			return e.get("ikon") is Texture2D and str(e.get("ikon_path", "")) != ""
+	return false
+
+
+func _semak_panel_equipment(pemain: Node, tag: String) -> void:
+	var skrip_panel = load("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+	var panel = skrip_panel.new()
+	add_child(panel)
+	panel.sediakan(null, "pemain_equipment")
+	panel.show_inventory()
+	await _tunggu(120)
+	var data_head: Dictionary = panel.call("_data_slot_ganti", "head")
+	var data_back: Dictionary = panel.call("_data_slot_ganti", "backpack")
+	_semak(EquipAuroraRef.slot_aktif(pemain, "head") and EquipAuroraRef.slot_aktif(pemain, "backpack")
+			and EquipAuroraRef.slot_aktif(pemain, "body") and EquipAuroraRef.slot_aktif(pemain, "leg")
+			and EquipAuroraRef.slot_aktif(pemain, "hand")
+			and data_head.get("ikon") is Texture2D and data_back.get("ikon") is Texture2D,
+		tag + ": panel Equipment papar ikon Helmet/Backpack dan semua slot kekal aktif")
+	panel.queue_free()
+	await _tunggu(80)
+
+
+func _tulis_inventori_awal_mp() -> void:
+	var dir := _dir_data()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var laluan := dir + "/pemain_inventori.json"
+	var data: Dictionary = {}
+	if FileAccess.file_exists(laluan):
+		var f0 := FileAccess.open(laluan, FileAccess.READ)
+		if f0 != null:
+			var lama = JSON.parse_string(f0.get_as_text())
+			f0.close()
+			if typeof(lama) == TYPE_DICTIONARY:
+				data = lama
+	var senarai: Array = []
+	for e in ITEM_SIMPAN:
+		senarai.append({
+			"id": str(e["id"]), "nama": str(e["nama"]), "ikon_path": str(e["ikon_path"]),
+			"scene_path": str(e["scene_path"]), "kuantiti": 1,
+		})
+	data[_email] = senarai
+	var f := FileAccess.open(laluan, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+		f.close()
 
 
 func _on_init(_d) -> void:
@@ -147,8 +239,7 @@ func _uji_sp() -> void:
 	EquipAuroraRef.set_slot_items(p, EQ)
 	EquipAuroraRef.set_kepala(p, 88)
 	var inv = get_node_or_null("/root/InventoryManager")
-	if inv:
-		inv.senarai_barang.clear()
+	_isi_inventori_penuh(inv)
 	SaveManager.hapus_slot(SLOT)
 	SaveManager.sesi_mp = false
 	var simpan_ok: bool = SaveManager.simpan_ke_slot(SLOT)
@@ -159,6 +250,19 @@ func _uji_sp() -> void:
 	_semak(typeof(eq_simpan) == TYPE_DICTIONARY and (eq_simpan as Dictionary) == EQ
 			and bool(pd.get("suit_dipasang", false)),
 		"SP4: fail save SP simpan semua equipment dipakai (%s)" % str(eq_simpan))
+	var inv_disk: Array = fail.get("inventory_items", [])
+	var id_disk := {}
+	var ikon_disk_ok := true
+	for e in inv_disk:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var id_e := str(e.get("id", ""))
+		id_disk[id_e] = true
+		if str(e.get("ikon_path", "")) == "":
+			ikon_disk_ok = false
+	_semak(inv_disk.size() == ITEM_SIMPAN.size() and id_disk.has("item_0039")
+			and id_disk.has("item_0042") and id_disk.has("item_0043") and ikon_disk_ok,
+		"SP4b: fail save SP simpan item Aurora/pistol bersama id dan ikon_path")
 	p.queue_free()
 	await _tunggu(120)
 
@@ -178,6 +282,14 @@ func _uji_sp() -> void:
 			and EquipAuroraRef.slot_aktif(p2, "leg") and EquipAuroraRef.slot_aktif(p2, "hand")
 			and EquipAuroraRef.slot_aktif(p2, "backpack"),
 		"SP6: semua 5 slot equipment aktif selepas load")
+	var inv2 = get_node_or_null("/root/InventoryManager")
+	_semak(_qty(inv2, "item_0037") == 1 and _qty(inv2, "item_0038") == 1
+			and _qty(inv2, "item_0039") == 1 and _qty(inv2, "item_0042") == 1
+			and _qty(inv2, "item_0043") == 1
+			and _ada_ikon(inv2, "item_0039") and _ada_ikon(inv2, "item_0042")
+			and _ada_ikon(inv2, "item_0043"),
+		"SP7: inventori SP selepas load pulih item Aurora/pistol dengan ikon")
+	await _semak_panel_equipment(p2, "SP8")
 	p2.queue_free()
 	await _tunggu(120)
 	SaveManager.hapus_slot(SLOT)
@@ -201,6 +313,7 @@ func _rekod_lokasi_disk() -> Dictionary:
 
 
 func _uji_mp() -> void:
+	_tulis_inventori_awal_mp()
 	_mula_server()
 	await _tunggu(8000)
 	_semak(await _sambung_dan_muat_level(), "MP1: sambung pertama dan muat level berjaya")
@@ -208,6 +321,12 @@ func _uji_mp() -> void:
 		return
 	var p := _pemain()
 	await _tunggu(350)
+	var inv_mp = get_node_or_null("/root/InventoryManager")
+	await _tunggu_syarat(4000, func(): return _qty(inv_mp, "item_0039") == 1)
+	_semak(_qty(inv_mp, "item_0039") == 1 and _qty(inv_mp, "item_0042") == 1
+			and _qty(inv_mp, "item_0043") == 1 and _ada_ikon(inv_mp, "item_0039")
+			and _ada_ikon(inv_mp, "item_0043"),
+		"MP1b: inventori MP awal (Aurora/pistol) diterima dengan ikon")
 	EquipSuitRef.set_aktif(p, true)
 	EquipAuroraRef.set_slot_items(p, EQ)
 	EquipAuroraRef.set_kepala(p, 88)
@@ -241,6 +360,14 @@ func _uji_mp() -> void:
 		"MP4: equipment dipakai dipulihkan selepas relog MP (%s)" % str(eq_pulih))
 	_semak(EquipAuroraRef.jantina(p2) == "perempuan",
 		"MP5: pilihan jantina kekal selepas relog")
+	var inv2 = get_node_or_null("/root/InventoryManager")
+	await _tunggu_syarat(4000, func(): return _qty(inv2, "item_0039") == 1)
+	_semak(_qty(inv2, "item_0037") == 1 and _qty(inv2, "item_0039") == 1
+			and _qty(inv2, "item_0042") == 1 and _qty(inv2, "item_0043") == 1
+			and _ada_ikon(inv2, "item_0039") and _ada_ikon(inv2, "item_0042")
+			and _ada_ikon(inv2, "item_0043"),
+		"MP5b: inventori Aurora/pistol kekal dengan ikon selepas relog MP")
+	await _semak_panel_equipment(p2, "MP6")
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
 	await _tunggu(250)

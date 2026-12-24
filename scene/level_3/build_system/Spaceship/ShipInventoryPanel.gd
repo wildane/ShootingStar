@@ -31,6 +31,7 @@ const SeretInventoriRef := preload("res://scene/ui/SeretInventori.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const NAMA_KAPAL_LALAI: String = "Ship"
 const NAMA_KAPAL_MAKS: int = 16
 const UPGRADE_LOMBONG_MAKLUMAT: Dictionary = {
@@ -213,6 +214,9 @@ var _teks_butiran_semasa: String = ""
 func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
 	mod_sumber = mod
+	_pilihan_tool_weapon = {"tool": "", "weapon": ""}
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		_muat_pilihan_weapon()
 	if adalah_mod_pemain(mod_sumber):
 		tajuk_sumber = "INVENTORY"
 	elif mod_sumber == "beg":
@@ -1090,6 +1094,8 @@ func _on_tutup() -> void:
 
 func show_inventory() -> void:
 	visible = true
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		_muat_pilihan_weapon()
 	segarkan()
 
 # ==========================================================
@@ -1420,7 +1426,7 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 				# Slot Tool / Weapon: double-tap = kosongkan pilihan.
 				var id_kosong: String = _slot_ganti_untuk(slot)
 				if not id_kosong.is_empty():
-					_pilihan_tool_weapon[id_kosong] = ""
+					_set_pilihan_tool_weapon(id_kosong, "")
 					segarkan()
 			elif mod_sumber == MOD_PEMAIN:
 				_tanggal_suit()
@@ -1616,7 +1622,14 @@ func _suit_sedang_dipakai() -> bool:
 	return _suit_tempatan
 
 func _data_suit_semasa() -> Dictionary:
-	return EquipSuitRef.cari_entri_suit(_senarai_inventori_pemain())
+	var data: Dictionary = EquipSuitRef.cari_entri_suit(_senarai_inventori_pemain())
+	if not data.is_empty():
+		return data
+	# Sinkron inventori MP/lama mungkin belum tiba; equipment yang sedang
+	# dipakai kekal dipaparkan dengan data definisi suit.
+	if _suit_sedang_dipakai():
+		return EquipSuitRef.data_suit()
+	return {}
 
 func _set_suit_pemain(aktif: bool) -> void:
 	_suit_tempatan = aktif
@@ -1669,14 +1682,30 @@ func _data_aurora_semasa(id_item: String) -> Dictionary:
 	return EquipAuroraRef.data_item(slot)
 
 ## Data item Aurora yang sedang dipakai untuk satu slot Equipment. Kosong jika
-## tiada. Item yang sudah tiada dalam inventori ditanggalkan secara automatik.
+## tiada. Data definisi dipakai sebagai sandaran supaya ikon dan visual kekal
+## walaupun sinkron inventori (MP) belum tiba; equipment tidak ditanggalkan
+## secara senyap di sini.
 func _data_aurora_slot(slot: String) -> Dictionary:
 	if not _aurora_sedang_dipakai(slot):
 		return {}
-	var data: Dictionary = _data_aurora_semasa(EquipAuroraRef.id_untuk_slot(slot))
-	if data.is_empty() or EquipAuroraRef.cari_entri(_senarai_inventori_pemain(), str(data.get("id", ""))).is_empty():
-		_set_aurora_slot(slot, false)
-		return {}
+	var id_item: String = EquipAuroraRef.id_untuk_slot(slot)
+	var entri: Dictionary = EquipAuroraRef.cari_entri(_senarai_inventori_pemain(), id_item)
+	var data: Dictionary = entri.duplicate() if not entri.is_empty() else _data_aurora_semasa(id_item)
+	if data.is_empty():
+		data = EquipAuroraRef.data_item(slot)
+	if not (data.get("ikon") is Texture2D):
+		var data_def: Dictionary = EquipAuroraRef.data_item(slot)
+		data["ikon"] = data_def.get("ikon")
+		if str(data.get("id", "")).is_empty():
+			data["id"] = id_item
+		if str(data.get("nama", "")).is_empty():
+			data["nama"] = data_def.get("nama", "")
+		if str(data.get("ikon_path", "")).is_empty():
+			data["ikon_path"] = data_def.get("ikon_path", "")
+		if str(data.get("scene_path", "")) == "":
+			data["scene_path"] = ""
+	if int(data.get("kuantiti", 0)) <= 0:
+		data["kuantiti"] = 1
 	return data
 
 func _set_aurora_slot(slot: String, aktif: bool) -> void:
@@ -2039,9 +2068,9 @@ func _pilih_untuk_slot_tool_weapon(data: Dictionary) -> void:
 	else:
 		slot = "tool" if _jenis_slot_tool(id) else "weapon"
 	if id == str(_pilihan_tool_weapon.get(slot, "")):
-		_pilihan_tool_weapon[slot] = ""
+		_set_pilihan_tool_weapon(slot, "")
 	else:
-		_pilihan_tool_weapon[slot] = id
+		_set_pilihan_tool_weapon(slot, id)
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 	_lapor_pilihan_tool_weapon()
@@ -2054,10 +2083,10 @@ func _lapor_pilihan_tool_weapon() -> void:
 			hud.emit_signal("panel_ditukar", self, mod_sumber)
 			return
 
-## Jenis item untuk slot Tool / Weapon. Drone = weapon; selain itu (cth
-## pickaxe, drill) = tool.
+## Jenis item untuk slot Tool / Weapon. Drone dan Pistol = weapon; selain itu
+## (cth pickaxe, drill) = tool.
 static func _jenis_slot_tool(id_item: String) -> bool:
-	return not id_item.begins_with("drone_")
+	return not (id_item.begins_with("drone_") or id_item == PistolVisualRef.ID_PISTOL)
 
 func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -2761,7 +2790,7 @@ func _data_slot_ganti(id: String) -> Dictionary:
 		for barang in _senarai_inventori_pemain():
 			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_item:
 				return barang
-		_pilihan_tool_weapon[id] = ""
+		_set_pilihan_tool_weapon(id, "")
 		return {}
 	return {}
 
@@ -2819,6 +2848,34 @@ func _kemas_kini_gaya_slot_ganti() -> void:
 ## API untuk DroneDeployer: id item dalam slot Tool / Weapon ("" = kosong).
 func id_slot_tool_weapon(slot: String) -> String:
 	return str(_pilihan_tool_weapon.get(slot, ""))
+
+func _pemain_tempatan() -> Node:
+	if not is_inside_tree():
+		return null
+	return EquipSuitRef.cari_pemain_tempatan(get_tree())
+
+## Baca senjata pistol yang masih aktif pada pemain supaya slot Weapon kekal
+## menunjuk pistol selepas panel dibuka semula.
+func _muat_pilihan_weapon() -> void:
+	var pemain: Node = _pemain_tempatan()
+	var id: String = PistolVisualRef.senjata_aktif(pemain) if pemain != null else ""
+	_pilihan_tool_weapon["weapon"] = id if id == PistolVisualRef.ID_PISTOL else ""
+
+## Tetapkan pilihan satu slot Tool / Weapon dan kemas kini visual pistol pada
+## pemain. Logik weapon lain (dron) tidak diubah.
+func _set_pilihan_tool_weapon(slot: String, id_item: String) -> void:
+	if not _pilihan_tool_weapon.has(slot):
+		return
+	_pilihan_tool_weapon[slot] = id_item
+	if slot != "weapon":
+		return
+	var pemain: Node = _pemain_tempatan()
+	if pemain == null:
+		return
+	if id_item == PistolVisualRef.ID_PISTOL:
+		PistolVisualRef.set_senjata(pemain, PistolVisualRef.ID_PISTOL)
+	else:
+		PistolVisualRef.set_senjata(pemain, "")
 
 func _slot_ganti_untuk(slot) -> String:
 	for id in _slot_ganti.keys():

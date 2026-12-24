@@ -93,6 +93,15 @@ const FABRICATOR_RESIPI: Array = [
 			{"id": "item_0042", "nama": "Aurora Backpack", "kuantiti": 1, "ikon": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
 		],
 	},
+	{
+		"nama": "Pistol",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0043", "nama": "Pistol", "kuantiti": 1, "ikon": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
+		],
+	},
 ]
 
 const SMELTER_RESIPI: Array = [

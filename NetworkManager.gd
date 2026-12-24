@@ -670,6 +670,17 @@ func label_protokol_semasa() -> String:
 		return "WSS"
 	return "WS"
 
+## Ikon fallback ikut id item (sama seperti scene/Item dan server).
+const IKON_ITEM_IKUT_ID := {
+	"item_0037": "res://scene/Item/0037SpaceSuit/Image_space_suit.svg",
+	"item_0038": "res://assets/aurora/icon_baju.png",
+	"item_0039": "res://assets/aurora/icon_helmet.png",
+	"item_0040": "res://assets/aurora/icon_shoe.png",
+	"item_0041": "res://assets/aurora/icon_glove.png",
+	"item_0042": "res://assets/aurora/icon_backpack.png",
+	"item_0043": "res://scene/Item/0043Pistol/Image_pistol.png",
+}
+
 ## Laluan ikon untuk mesej drop: server hantar ikon_path (PNG/tekstur).
 static func laluan_ikon_item(data_barang: Dictionary) -> String:
 	var ikon = data_barang.get("ikon", null)
@@ -684,6 +695,9 @@ static func laluan_ikon_item(data_barang: Dictionary) -> String:
 		var s := str(ikon).strip_edges()
 		if s.begins_with("res://"):
 			return s
+	var id_item := str(data_barang.get("id", ""))
+	if IKON_ITEM_IKUT_ID.has(id_item):
+		return str(IKON_ITEM_IKUT_ID[id_item])
 	return ""
 
 ## Baca semula ikon daripada scene item bila ikon_path hilang/tak sah.

@@ -13,6 +13,9 @@ const LALUAN_DRON_SEDERHANA: String = "res://scene/WeaponAttachment/Drone/item/D
 const LALUAN_DRON_BERAT: String = "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn"
 const IKON_SILIKA := "res://scene/Item/0003RawSilica/Image_495.png"
 const LALUAN_SLIME := "res://scene/Item/0008HuskSlime/Image_husk_slime.png"
+const ID_PISTOL := "item_0043"
+const IKON_PISTOL := "res://scene/Item/0043Pistol/Image_pistol.png"
+const LALUAN_PISTOL := "res://scene/Item/0043Pistol/0043Pistol.tscn"
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 
@@ -64,8 +67,19 @@ func _ready() -> void:
 	# Resipi ujian untuk semua item Aurora (1 Steel setiap satu).
 	for resipi_aurora in _resipi_aurora():
 		senarai_resipi.append(resipi_aurora)
+	# Pistol: 1 Steel sahaja. Diletak selepas Aurora supaya indeks resipi
+	# sepadan dengan FABRICATOR_RESIPI di server MP.
+	senarai_resipi.append({
+		"nama": "Pistol",
+		"bahan": [
+			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
+		],
+		"keluaran": [
+			{"id": ID_PISTOL, "nama": "Pistol", "kuantiti": 1, "ikon": IKON_PISTOL, "scene_path": LALUAN_PISTOL},
+		],
+	})
 	# Fail scene hanya ada 4 kad asas (KadSteel..KadPil). Klon kad untuk
-	# setiap resipi Aurora sebelum menu craft dibina dalam super().
+	# setiap resipi Aurora dan Pistol sebelum menu craft dibina dalam super().
 	_sediakan_kad_aurora()
 	super()
 
@@ -110,6 +124,7 @@ func _senarai_nama_kad() -> Array:
 	var nama: Array = ["KadSteel", "KadAir", "KadShield", "KadPil"]
 	for slot in EquipAuroraRef.SLOTS:
 		nama.append(_nama_kad_aurora(str(slot)))
+	nama.append("KadPistol")
 	return nama
 
 
@@ -120,14 +135,17 @@ func _sediakan_kad_aurora() -> void:
 	var contoh := bekas.get_node_or_null("KadPil") as Control
 	if contoh == null:
 		return
+	var senarai_kad: Array = []
 	for slot in EquipAuroraRef.SLOTS:
-		var nama: String = _nama_kad_aurora(str(slot))
-		if bekas.get_node_or_null(nama) != null:
+		senarai_kad.append(_nama_kad_aurora(str(slot)))
+	senarai_kad.append("KadPistol")
+	for nama in senarai_kad:
+		if bekas.get_node_or_null(str(nama)) != null:
 			continue
 		var kad := contoh.duplicate() as Control
 		if kad == null:
 			continue
-		kad.name = nama
+		kad.name = str(nama)
 		kad.owner = null
 		kad.visible = true
 		bekas.add_child(kad)

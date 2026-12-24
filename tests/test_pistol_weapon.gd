@@ -1,0 +1,198 @@
+extends Node2D
+
+## Ujian headless: pistol sebagai item Weapon (item_0043).
+## - Ikon dan sprite top-down dimuat dari aset yang dilampirkan.
+## - Resipi Fabricator: 1 Steel sahaja; indeks sepadan dengan server MP.
+## - Slot Weapon dalam UI Tools / Weapon mengikat pistol pada tangan pemain,
+##   ikut putaran sprite Base/Angkasa dan skala sprite sedia ada.
+
+const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
+const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+const FABRICATOR_SCENE := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
+const PISTOL_VISUAL := preload("res://scene/astro/PistolVisual.gd")
+const ITEM_SCENE := preload("res://scene/Item/0043Pistol/0043Pistol.tscn")
+
+const ID_PISTOL := "item_0043"
+const IKON_PISTOL := "res://scene/Item/0043Pistol/Image_pistol.png"
+const TOPDOWN_PISTOL := "res://scene/astro/pistol_topdown.png"
+const SCENE_PISTOL := "res://scene/Item/0043Pistol/0043Pistol.tscn"
+
+var lulus: bool = true
+var _pemain: Node2D = null
+var _panel = null
+
+
+func _ready() -> void:
+	NetworkManager.aktif = false
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+
+func _item_pistol() -> Dictionary:
+	return {
+		"id": ID_PISTOL,
+		"nama": "Pistol",
+		"ikon": load(IKON_PISTOL) as Texture2D,
+		"ikon_path": IKON_PISTOL,
+		"scene_path": SCENE_PISTOL,
+		"kuantiti": 1,
+	}
+
+
+func _set_inv(senarai: Array) -> void:
+	var inv := get_node("/root/InventoryManager")
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+
+
+func _buka_panel() -> Control:
+	_panel = SHIP_PANEL.new()
+	_panel.name = "PanelUjiPistol"
+	add_child(_panel)
+	_panel.sediakan(null, "pemain_tools_weapon")
+	_panel.show_inventory()
+	await _tunggu(120)
+	return _panel
+
+
+func _tutup_panel() -> void:
+	if _panel != null and is_instance_valid(_panel):
+		_panel.queue_free()
+	_panel = null
+	await _tunggu(80)
+
+
+func _jalan() -> void:
+	await _tunggu(60)
+
+	# 1) Aset dan item pistol.
+	_semak(ResourceLoader.exists(IKON_PISTOL) and ResourceLoader.exists(TOPDOWN_PISTOL)
+			and ResourceLoader.exists(SCENE_PISTOL),
+		"P1: aset ikon, sprite top-down dan scene item pistol wujud")
+	var ikon := load(IKON_PISTOL) as Texture2D
+	var topdown := load(TOPDOWN_PISTOL) as Texture2D
+	_semak(ikon != null and topdown != null and ikon.get_size() == Vector2(256, 256)
+			and topdown.get_size() == Vector2(256, 256),
+		"P2: ikon dan sprite pistol 256x256 dimuatkan")
+	var item := ITEM_SCENE.instantiate()
+	_semak(str(item.get("id_barang")) == ID_PISTOL and str(item.get("nama_barang")) == "Pistol"
+			and item.get("ikon_barang") == ikon,
+		"P3: scene item Pistol ada id, nama dan ikon yang betul")
+	item.free()
+
+	# 2) Resipi Fabricator: 1 Steel, kad KadPistol, sepadan dengan server.
+	var fab = FABRICATOR_SCENE.instantiate()
+	add_child(fab)
+	await _tunggu(160)
+	var resipi: Array = fab.get("senarai_resipi")
+	var idx_pistol := -1
+	for i in resipi.size():
+		if str((resipi[i] as Dictionary).get("nama", "")) == "Pistol":
+			idx_pistol = i
+			break
+	var resipi_ok := false
+	if idx_pistol >= 0:
+		var r: Dictionary = resipi[idx_pistol]
+		var bahan: Array = r.get("bahan", [])
+		var keluaran: Array = r.get("keluaran", [])
+		resipi_ok = bahan.size() == 1 and str(bahan[0].get("id", "")) == "item_0009" \
+			and int(bahan[0].get("kuantiti", 0)) == 1 and str(bahan[0].get("nama", "")) == "Steel" \
+			and keluaran.size() == 1 and str(keluaran[0].get("id", "")) == ID_PISTOL \
+			and int(keluaran[0].get("kuantiti", 0)) == 1 \
+			and ResourceLoader.exists(str(keluaran[0].get("ikon", "")))
+	_semak(idx_pistol >= 0 and resipi_ok,
+		"P4: resipi Fabricator Pistol kos 1 Steel sahaja (indeks %d)" % idx_pistol)
+	var akar_fab := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi")
+	_semak(akar_fab != null and akar_fab.get_node_or_null("KadPistol") != null,
+		"P5: kad KadPistol wujud dalam menu Fabricator")
+	var peta_srv: Dictionary = (load("res://server/server_resipi.gd") as Script).get_script_constant_map()
+	var resipi_srv: Array = peta_srv.get("FABRICATOR_RESIPI", [])
+	var srv_ok: bool = resipi_srv.size() == resipi.size() and idx_pistol >= 0 \
+		and idx_pistol < resipi_srv.size() \
+		and str(((resipi_srv[idx_pistol] as Dictionary).get("keluaran", [{}])[0] as Dictionary).get("id", "")) == ID_PISTOL
+	_semak(srv_ok, "P6: indeks resipi Pistol sepadan dengan FABRICATOR_RESIPI server (%d/%d)" % [resipi_srv.size(), resipi.size()])
+	fab.queue_free()
+	await _tunggu(100)
+
+	# 3) Slot Weapon: pistol jadi anak pemain dan ikut arah/skala sprite.
+	_pemain = ASTRO_SCENE.instantiate() as Node2D
+	_pemain.set_meta("local", true)
+	add_child(_pemain)
+	await _tunggu(160)
+	_set_inv([_item_pistol()])
+	var panel := await _buka_panel()
+	_semak(SHIP_PANEL._jenis_slot_tool(ID_PISTOL) == false
+			and SHIP_PANEL._jenis_slot_tool("drone_ringan") == false
+			and SHIP_PANEL._jenis_slot_tool("item_0009") == true,
+		"P7: Pistol dan dron dikelaskan Weapon; item lain kekal Tool")
+	panel.call("_pilih_untuk_slot_tool_weapon", _item_pistol())
+	await _tunggu(100)
+	_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == ID_PISTOL
+			and str(panel.call("id_slot_tool_weapon", "tool")) == "",
+		"P8: pistol dipilih ke slot Weapon sahaja")
+	var pistol := _pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(pistol != null and pistol.get_parent() == _pemain and pistol.visible
+			and pistol.texture == topdown and PISTOL_VISUAL.senjata_aktif(_pemain) == ID_PISTOL,
+		"P9: pistol menjadi anak pemain dengan tekstur top-down dan kelihatan")
+
+	var sprite_base := _pemain.get_node_or_null("SpriteBase") as Node2D
+	var sprite_angkasa := _pemain.get_node_or_null("SpriteAngkasa") as Node2D
+	if pistol != null and sprite_base != null:
+		sprite_base.rotation = -PI * 0.5
+		await _tunggu(50)
+		var arah_kanan: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01
+		var pos_kanan: bool = pistol.position.x > 0.0 and absf(pistol.position.y) < 0.01
+		sprite_base.rotation = 0.0
+		await _tunggu(50)
+		var ikut_bawah: bool = absf(angle_difference(pistol.rotation, PI * 0.5)) < 0.01
+		var skala_ikut: bool = pistol.scale.is_equal_approx(sprite_base.scale)
+		_semak(arah_kanan and pos_kanan and ikut_bawah and skala_ikut,
+			"P10: pistol ikut putaran arah pemain dan skala sprite sedia ada (%s, skala %s)" % [
+				str(pistol.rotation), str(pistol.scale)])
+	var sm := _pemain.get_node_or_null("StateMachine")
+	if sm != null and pistol != null and sprite_angkasa != null:
+		sm.call("tukar_state", sm.get_node("AngkasaState"))
+		await _tunggu(180)
+		sprite_angkasa.rotation = PI * 0.5
+		await _tunggu(60)
+		var ikut_angkasa: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01 \
+			and pistol.scale.is_equal_approx(sprite_angkasa.scale) and pistol.visible
+		_semak(ikut_angkasa, "P11: pistol ikut arah dan skala SpriteAngkasa dalam AngkasaState")
+		sm.call("tukar_state", sm.get_node("BaseState"))
+		await _tunggu(120)
+
+	# Panel dibuka semula: pilihan Weapon kekal.
+	await _tutup_panel()
+	panel = await _buka_panel()
+	_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == ID_PISTOL
+			and PISTOL_VISUAL.senjata_aktif(_pemain) == ID_PISTOL,
+		"P12: pilihan pistol kekal bila panel Tools / Weapon dibuka semula")
+	# Pilih pistol sekali lagi = kosongkan slot; visual pistol tersorok.
+	panel.call("_pilih_untuk_slot_tool_weapon", _item_pistol())
+	await _tunggu(80)
+	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == ""
+			and PISTOL_VISUAL.senjata_aktif(_pemain) == ""
+			and (pistol == null or not pistol.visible),
+		"P13: kosongkan slot Weapon menyorokkan pistol dari tangan")
+	await _tutup_panel()
+	if is_instance_valid(_pemain):
+		_pemain.queue_free()
+		_pemain = null
+	await _tunggu(80)
+	_set_inv([])
+
+	print("LULUS=" + str(lulus).to_lower())
+	get_tree().quit(0 if lulus else 1)

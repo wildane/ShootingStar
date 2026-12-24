@@ -275,7 +275,19 @@ func _kumpul_data_state() -> Dictionary:
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
 		for barang: Dictionary in inv_manager.senarai_barang:
-			var entri_inv := {"scene_path": barang.get("scene_path", ""), "kuantiti": barang.get("kuantiti", 1)}
+			var ikon_path := str(barang.get("ikon_path", ""))
+			var ikon = barang.get("ikon", null)
+			if ikon_path == "" and ikon is Texture2D:
+				ikon_path = (ikon as Texture2D).resource_path
+			elif ikon_path == "" and typeof(ikon) == TYPE_STRING:
+				ikon_path = str(ikon)
+			var entri_inv := {
+				"id": str(barang.get("id", "")),
+				"nama": str(barang.get("nama", "")),
+				"ikon_path": ikon_path,
+				"scene_path": str(barang.get("scene_path", "")),
+				"kuantiti": barang.get("kuantiti", 1),
+			}
 			if barang.has("masa_tamat"):
 				entri_inv["masa_tamat"] = barang.get("masa_tamat")
 			data_keseluruhan["inventory_items"].append(entri_inv)
@@ -534,17 +546,40 @@ func load_game(scene_aktif: Node = null):
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
 		for item in inventori_bersih:
-			var path = item.get("scene_path", "")
-			var hantu = (load(path) as PackedScene).instantiate()
-			var id_d = path.get_file().get_basename()
-			var nama_d = "Item Tanpa Nama"
-			var ikon_d = null
-			if "id_barang" in hantu: id_d = hantu.id_barang
-			if "nama_barang" in hantu: nama_d = hantu.nama_barang
-			if "ikon_barang" in hantu: ikon_d = hantu.ikon_barang
-			hantu.queue_free()
+			if typeof(item) != TYPE_DICTIONARY:
+				continue
+			var path := str(item.get("scene_path", ""))
+			var id_d := str(item.get("id", ""))
+			var nama_d := str(item.get("nama", ""))
+			var ikon_path := str(item.get("ikon_path", ""))
+			var ikon_d: Texture2D = null
+			if path != "" and ResourceLoader.exists(path):
+				var scene_item := load(path) as PackedScene
+				var hantu = scene_item.instantiate() if scene_item != null else null
+				if hantu != null:
+					if "id_barang" in hantu: id_d = str(hantu.id_barang)
+					if "nama_barang" in hantu: nama_d = str(hantu.nama_barang)
+					if "ikon_barang" in hantu: ikon_d = hantu.ikon_barang as Texture2D
+					hantu.queue_free()
+			if id_d == "" and path != "":
+				id_d = path.get_file().get_basename()
+			if id_d == "":
+				continue
+			if nama_d == "":
+				nama_d = "Item Tanpa Nama"
+			if ikon_path != "" and ResourceLoader.exists(ikon_path):
+				var tex_ikon := load(ikon_path) as Texture2D
+				if tex_ikon != null:
+					ikon_d = tex_ikon
+			if ikon_d == null:
+				var skrip_net = load("res://NetworkManager.gd")
+				if skrip_net != null:
+					ikon_d = skrip_net.ikon_item({"id": id_d, "ikon_path": ikon_path, "scene_path": path})
 
-			var entri_muat := {"id": id_d, "nama": nama_d, "ikon": ikon_d, "scene_path": path, "kuantiti": item.get("kuantiti", 1)}
+			var entri_muat := {
+				"id": id_d, "nama": nama_d, "ikon": ikon_d, "ikon_path": ikon_path,
+				"scene_path": path, "kuantiti": item.get("kuantiti", 1),
+			}
 			var SPR_muat = load("res://scene/astro/StatusPemain.gd")
 			if SPR_muat != null and SPR_muat.adalah_makanan_bertimer(str(id_d)):
 				SPR_muat.tambah_tamat(entri_muat, int(entri_muat["kuantiti"]), item.get("masa_tamat", []))
@@ -694,18 +729,21 @@ func _bersihkan_senarai_scene(data: Dictionary, kunci: String) -> bool:
 	if not (senarai is Array):
 		data[kunci] = []
 		return true
-	var bersih := _tapisan_scene_wujud(senarai)
+	var bersih := _tapisan_scene_wujud(senarai, kunci == "inventory_items")
 	data[kunci] = bersih
 	return bersih.size() < senarai.size()
 
 # Senarai entri simpanan (inventori/objek dunia) tanpa entri yang
-# scene_path-nya tiada.
-func _tapisan_scene_wujud(senarai: Array) -> Array:
+# scene_path-nya tiada. Entri inventori yang ada id (cth item Aurora/pistol
+# tanpa scene) dikekalkan kerana dipulihkan melalui id dan ikon_path.
+func _tapisan_scene_wujud(senarai: Array, kekalkan_id: bool = false) -> Array:
 	var bersih: Array = []
 	for data in senarai:
 		if data is Dictionary:
 			var path := str(data.get("scene_path", ""))
-			if path != "" and ResourceLoader.exists(path):
+			var wujud: bool = path != "" and ResourceLoader.exists(path)
+			var ada_id: bool = kekalkan_id and str(data.get("id", "")) != ""
+			if wujud or ada_id:
 				bersih.append(data)
 	if bersih.size() < senarai.size():
 		print("[Save] %d entri basi dibuang daripada simpanan (scene tiada)." % (senarai.size() - bersih.size()))

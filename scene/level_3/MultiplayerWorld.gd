@@ -4843,7 +4843,7 @@ func _entri_inventori_server(item: Dictionary) -> Dictionary:
 		ikon = SkripNetwork.ikon_dari_scene(str(bersih["scene_path"]))
 		if ikon == null:
 			return {}
-	var hasil := {"id": id_item, "nama": bersih["nama"], "ikon": ikon, "scene_path": bersih["scene_path"], "kuantiti": bersih["kuantiti"]}
+	var hasil := {"id": id_item, "nama": bersih["nama"], "ikon": ikon, "ikon_path": bersih["ikon_path"], "scene_path": bersih["scene_path"], "kuantiti": bersih["kuantiti"]}
 	if typeof(item.get("masa_tamat", null)) == TYPE_ARRAY:
 		hasil["masa_tamat"] = (item.get("masa_tamat") as Array).duplicate()
 	return hasil
