@@ -102,7 +102,7 @@ drag_right_margin = 0.0
 drag_bottom_margin = 0.0
 script = ExtResource("7_od5ul")
 min_zoom = 0.4
-max_zoom = 1.5
+max_zoom = 4.0
 
 [node name="HealthComponent" type="Node2D" parent="." unique_id=947456384]
 script = ExtResource("3_bib32")

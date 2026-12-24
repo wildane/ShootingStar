@@ -6,7 +6,9 @@ class_name AstroCamera
 # ==========================================================
 @export_group("Had Jarak Zoom Mobile")
 @export var min_zoom: float = 0.5            # Jarak paling jauh (Zoom Out)
-@export var max_zoom: float = 3.0            # Jarak paling dekat (Zoom In)
+@export var max_zoom: float = 4.0            # Jarak paling dekat (Zoom In)
+## Had zoom khas web PC (dikunci) yang dikekalkan seperti tetapan asal.
+@export var zoom_web_pc_maks: float = 1.5
 
 @export_group("Sensitiviti Cubitan Jari")
 @export var zoom_sensitivity: float = 0.003  # Kecekapan cubitan jari (Makin tinggi makin laju)
@@ -39,8 +41,8 @@ func _ready() -> void:
 	zoom = Vector2(zoom_awal, zoom_awal)
 	_web_pc_kunci_zoom = OS.has_feature("web") and _web_ialah_pc()
 	if _web_pc_kunci_zoom:
-		# Web di PC: terus zoom masuk maksimum dan kunci.
-		zoom = Vector2(max_zoom, max_zoom)
+		# Web di PC: terus zoom masuk had web PC dan kunci.
+		zoom = Vector2(zoom_web_pc_maks, zoom_web_pc_maks)
 
 # Sentuhan boleh "tersangkut" bila SceneTree dipause (menu) atau tetingkap
 # hilang fokus: event lepas jari tidak sampai ke kamera, jadi index lama kekal
@@ -194,9 +196,9 @@ func _web_ialah_pc() -> bool:
 	return true
 
 func _handle_scroll_zoom(arah: float) -> void:
-	# Web di PC: zoom dikunci pada maksimum.
+	# Web di PC: zoom dikunci pada had web PC.
 	if _web_pc_kunci_zoom:
-		zoom = Vector2(max_zoom, max_zoom)
+		zoom = Vector2(zoom_web_pc_maks, zoom_web_pc_maks)
 		return
 	var new_zoom: float = zoom.x * (1.0 + arah * zoom_scroll_step)
 	new_zoom = clamp(new_zoom, min_zoom, max_zoom)
@@ -208,9 +210,9 @@ func _mouse_di_atas_ui() -> bool:
 	return kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE
 
 func _handle_pinch() -> void:
-	# Web di PC: zoom dikunci pada maksimum.
+	# Web di PC: zoom dikunci pada had web PC.
 	if _web_pc_kunci_zoom:
-		zoom = Vector2(max_zoom, max_zoom)
+		zoom = Vector2(zoom_web_pc_maks, zoom_web_pc_maks)
 		return
 	var v: Array = touches.values()
 	if v.size() < 2:

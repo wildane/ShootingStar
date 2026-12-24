@@ -58,9 +58,7 @@ const WARNA_KAPAL: Color = Color("4dff7a")
 const WARNA_MOB: Color = Color("ff3b3b")
 const WARNA_LOKASI: Color = Color(0.82, 0.95, 1.0, 0.95)
 const ZOOM_MIN: float = 0.5
-## Had zoom in dinaikkan supaya pemain boleh lihat detail peta lebih dekat
-## (3.0 -> 8.0, kira-kira 10 tekanan butang + dari zoom 1.0).
-const ZOOM_MAKS: float = 8.0
+const ZOOM_MAKS: float = 3.0
 const ZOOM_LANGKAH: float = 1.25
 const SELANG_OBJEK: float = 0.75
 ## Hadkan redraw lapisan dynamic ke ~10 fps.

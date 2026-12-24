@@ -78,10 +78,19 @@ func _jalan() -> void:
 				_semak(sprite.position.distance_to(Vector2.ZERO) < 0.001,
 					"%s: sprite %s tidak di-offset (%s)" % [saiz, nama, sprite.position])
 
-		# Zoom tatal masih berfungsi.
+		# Zoom tatal masih berfungsi dan boleh zoom in lebih dekat daripada
+		# had lama 1.5x, kemudian zoom out balik ke normal.
 		kamera.call("_handle_scroll_zoom", 1.0)
 		_semak(kamera.zoom.x > 1.0 and kamera.zoom.x <= kamera.max_zoom,
 			"%s: zoom tatal masih berfungsi (%.3f)" % [saiz, kamera.zoom.x])
+		for i in 40:
+			kamera.call("_handle_scroll_zoom", 1.0)
+		_semak(kamera.zoom.x > 1.5 and absf(kamera.zoom.x - kamera.max_zoom) < 0.001,
+			"%s: zoom in player lebih dekat (%.2fx)" % [saiz, kamera.zoom.x])
+		for i in 60:
+			kamera.call("_handle_scroll_zoom", -1.0)
+		_semak(absf(kamera.zoom.x - kamera.min_zoom) < 0.001,
+			"%s: zoom out balik ke had asal (%.2fx)" % [saiz, kamera.zoom.x])
 		kamera.zoom = Vector2.ONE
 		await _tunggu_bingkai(1)
 
@@ -103,6 +112,10 @@ func _jalan() -> void:
 	cam_sp.call("_handle_scroll_zoom", 1.0)
 	_semak(cam_sp.zoom.x > 1.0 and cam_sp.zoom.x <= cam_sp.max_zoom,
 		"SP: zoom tatal masih berfungsi (%.3f)" % cam_sp.zoom.x)
+	for i in 40:
+		cam_sp.call("_handle_scroll_zoom", 1.0)
+	_semak(cam_sp.zoom.x > 1.5 and absf(cam_sp.zoom.x - cam_sp.max_zoom) < 0.001,
+		"SP: zoom in player lebih dekat (%.2fx)" % cam_sp.zoom.x)
 	cam_sp.zoom = Vector2.ONE
 	await _tunggu_bingkai(1)
 	cam_sp.call("goncang", 2.0, 0.15)
