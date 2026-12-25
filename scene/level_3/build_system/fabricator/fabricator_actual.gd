@@ -16,6 +16,12 @@ const LALUAN_SLIME := "res://scene/Item/0008HuskSlime/Image_husk_slime.png"
 const ID_PISTOL := "item_0043"
 const IKON_PISTOL := "res://scene/Item/0043Pistol/Image_pistol.png"
 const LALUAN_PISTOL := "res://scene/Item/0043Pistol/0043Pistol.tscn"
+const ID_PICKAXE := "item_0044"
+const IKON_PICKAXE := "res://scene/Item/0044Pickaxe/Image_pickaxe.png"
+const LALUAN_PICKAXE := "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn"
+const ID_DRILL := "item_0045"
+const IKON_DRILL := "res://scene/Item/0045Drill/Image_drill.png"
+const LALUAN_DRILL := "res://scene/Item/0045Drill/0045Drill.tscn"
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 
@@ -78,6 +84,25 @@ func _ready() -> void:
 			{"id": ID_PISTOL, "nama": "Gun", "kuantiti": 1, "ikon": IKON_PISTOL, "scene_path": LALUAN_PISTOL},
 		],
 	})
+	# Pickaxe dan Drill: 1 Steel setiap satu, indeks sepadan server MP.
+	senarai_resipi.append({
+		"nama": "Pickaxe",
+		"bahan": [
+			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
+		],
+		"keluaran": [
+			{"id": ID_PICKAXE, "nama": "Pickaxe", "kuantiti": 1, "ikon": IKON_PICKAXE, "scene_path": LALUAN_PICKAXE},
+		],
+	})
+	senarai_resipi.append({
+		"nama": "Drill",
+		"bahan": [
+			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
+		],
+		"keluaran": [
+			{"id": ID_DRILL, "nama": "Drill", "kuantiti": 1, "ikon": IKON_DRILL, "scene_path": LALUAN_DRILL},
+		],
+	})
 	# Fail scene hanya ada 4 kad asas (KadSteel..KadPil). Klon kad untuk
 	# setiap resipi Aurora dan Pistol sebelum menu craft dibina dalam super().
 	_sediakan_kad_aurora()
@@ -125,6 +150,8 @@ func _senarai_nama_kad() -> Array:
 	for slot in EquipAuroraRef.SLOTS:
 		nama.append(_nama_kad_aurora(str(slot)))
 	nama.append("KadPistol")
+	nama.append("KadPickaxe")
+	nama.append("KadDrill")
 	return nama
 
 
@@ -139,6 +166,8 @@ func _sediakan_kad_aurora() -> void:
 	for slot in EquipAuroraRef.SLOTS:
 		senarai_kad.append(_nama_kad_aurora(str(slot)))
 	senarai_kad.append("KadPistol")
+	senarai_kad.append("KadPickaxe")
+	senarai_kad.append("KadDrill")
 	for nama in senarai_kad:
 		if bekas.get_node_or_null(str(nama)) != null:
 			continue

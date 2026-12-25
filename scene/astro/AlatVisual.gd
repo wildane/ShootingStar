@@ -42,12 +42,14 @@ const OFFSET_HARVEST: Vector2 = Vector2(54.0, -68.0)
 const SELA_BUNYI_KAPAK: float = 0.375
 ## Satu kitaran ayunan harvest = 0.25 s (4 ayunan/saat), tidak berubah.
 const KITARAN_HARVEST: float = 0.25
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 var _aktif: bool = false
 var _angkasa_aktif: bool = false
 var _pernah_sembunyi: bool = false
 var _masa: float = 0.0
 var _masa_bunyi_kapak: float = 0.0
+var _tangan_sekarang: String = "right_hand"
 
 
 func _ready() -> void:
@@ -57,6 +59,7 @@ func _ready() -> void:
 	frame = 0
 	texture = tekstur_base if tekstur_base != null else tekstur_angkasa
 	offset = OFFSET_HARVEST if mod_aksi == "harvest" else Vector2.ZERO
+	flip_h = false
 
 
 func _process(delta: float) -> void:
@@ -74,14 +77,17 @@ func _process(delta: float) -> void:
 			# Ketukan pertama (t=0) sudah dibunyikan oleh harvest_sekali (ketuk +
 			# chime). Ketukan satu-shot seterusnya bermula selepas satu jarak.
 			_masa_bunyi_kapak = SELA_BUNYI_KAPAK if mod_aksi == "harvest" else 0.0
+		_tangan_sekarang = EquipSenjataRef.tangan_untuk_aksi(astro, mod_aksi)
 		_guna_tekstur(angkasa)
 		_kemas_kini_arah(astro, angkasa)
+		_kemas_kini_tangan()
 		_sorok_sumber(astro, angkasa, true)
 		_pernah_sembunyi = true
 		_masa += delta
 		frame = _bingkai_pada(_masa)
 		_kemas_kini_gelung(astro, delta)
 		_guna_tekstur(angkasa)
+		_kemas_kini_tangan()
 		visible = true
 	elif _aktif or _pernah_sembunyi:
 		_masa_bunyi_kapak = 0.0
@@ -122,6 +128,18 @@ func _guna_tekstur(angkasa: bool) -> void:
 	if tex != null:
 		texture = tex
 	offset = OFFSET_HARVEST if mod_aksi == "harvest" else Vector2.ZERO
+
+
+## Tangan yang menggerakkan ayunan: Right Hand kekal seperti asal, Left Hand
+## dicermin ke sisi bertentangan (tekstur dan offset x).
+func _kemas_kini_tangan() -> void:
+	if mod_aksi != "harvest":
+		flip_h = _tangan_sekarang == "left_hand"
+		offset = Vector2.ZERO
+		return
+	var kiri: bool = _tangan_sekarang == "left_hand"
+	flip_h = kiri
+	offset = Vector2(-OFFSET_HARVEST.x, OFFSET_HARVEST.y) if kiri else OFFSET_HARVEST
 
 
 ## Mula semula ayunan dari bingkai pertama tepat pada masa ketukan supaya

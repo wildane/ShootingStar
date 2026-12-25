@@ -559,15 +559,38 @@ func _normalis_peralatan_mp(mentah) -> Dictionary:
 			hasil[slot] = id_eq
 	return hasil
 
-## Bersihkan peta equipment Tool / Weapon {slot: id_item} daripada data klien/fail.
+## Bersihkan peta equipment tiga slot {left_hand, right_hand, drone} daripada
+## data klien/fail. Data lama {tool, weapon} dimigrasi: tool/Gun -> tangan,
+## dron -> Drone.
 func _normalis_tool_weapon_mp(mentah) -> Dictionary:
 	var hasil: Dictionary = {}
 	if typeof(mentah) != TYPE_DICTIONARY:
 		return hasil
-	for slot in ["tool", "weapon"]:
-		var id_tw: String = str((mentah as Dictionary).get(slot, "")).strip_edges().substr(0, 40)
-		if id_tw != "":
+	var d: Dictionary = mentah
+	var tangan_sah: Array = ["item_0043", "item_0044", "item_0045"]
+	var dron_sah: Array = ["drone_ringan", "drone_sederhana", "drone_berat"]
+	var id_drone: String = str(d.get("drone", "")).strip_edges().substr(0, 40)
+	for slot in ["left_hand", "right_hand"]:
+		var id_tw: String = str(d.get(slot, "")).strip_edges().substr(0, 40)
+		if tangan_sah.has(id_tw) and not hasil.has(slot):
 			hasil[slot] = id_tw
+	# Migrasi data lama.
+	var lama_tool: String = str(d.get("tool", "")).strip_edges().substr(0, 40)
+	if tangan_sah.has(lama_tool):
+		if not hasil.has("right_hand"):
+			hasil["right_hand"] = lama_tool
+		elif not hasil.has("left_hand"):
+			hasil["left_hand"] = lama_tool
+	var lama_weapon: String = str(d.get("weapon", "")).strip_edges().substr(0, 40)
+	if dron_sah.has(lama_weapon) and id_drone == "":
+		id_drone = lama_weapon
+	elif tangan_sah.has(lama_weapon):
+		if not hasil.has("right_hand"):
+			hasil["right_hand"] = lama_weapon
+		elif not hasil.has("left_hand"):
+			hasil["left_hand"] = lama_weapon
+	if dron_sah.has(id_drone):
+		hasil["drone"] = id_drone
 	return hasil
 
 ## Rekod kekal (lokasi + equipment dipakai) untuk satu klien ikut email.

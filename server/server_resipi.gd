@@ -102,6 +102,24 @@ const FABRICATOR_RESIPI: Array = [
 			{"id": "item_0043", "nama": "Gun", "kuantiti": 1, "ikon": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
 		],
 	},
+	{
+		"nama": "Pickaxe",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0044", "nama": "Pickaxe", "kuantiti": 1, "ikon": "res://scene/Item/0044Pickaxe/Image_pickaxe.png", "scene_path": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn"},
+		],
+	},
+	{
+		"nama": "Drill",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0045", "nama": "Drill", "kuantiti": 1, "ikon": "res://scene/Item/0045Drill/Image_drill.png", "scene_path": "res://scene/Item/0045Drill/0045Drill.tscn"},
+		],
+	},
 ]
 
 const SMELTER_RESIPI: Array = [

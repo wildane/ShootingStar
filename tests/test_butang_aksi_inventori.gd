@@ -339,7 +339,7 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	_set_inv([])
 	await get_tree().process_frame
 
-	var alat := {"id": "item_0004", "nama": "Rock Anomaly", "ikon": null,
+	var alat := {"id": "item_0045", "nama": "Drill", "ikon": null,
 		"ikon_path": "", "scene_path": "", "kuantiti": 1}
 	var senjata := {"id": "drone_ringan", "nama": "Light Drone", "ikon": null,
 		"ikon_path": "", "scene_path": "", "kuantiti": 1}
@@ -351,7 +351,7 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	add_child(tw)
 	tw.sediakan(null, "pemain_tools_weapon")
 	await get_tree().process_frame
-	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0004", "nama": "Rock Anomaly"})
+	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0045", "nama": "Drill"})
 	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "drone_ringan", "nama": "Light Drone"})
 	await get_tree().process_frame
 	tw.queue_free()
@@ -360,9 +360,9 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	add_child(tw2)
 	tw2.sediakan(null, "pemain_tools_weapon")
 	await get_tree().process_frame
-	_semak(str(tw2.call("id_slot_tool_weapon", "tool")) == "item_0004"
-			and str(tw2.call("id_slot_tool_weapon", "weapon")) == "drone_ringan",
-		"SP Tools/Weapon: pilihan tool/weapon kekal selepas panel dibuka semula")
+	_semak(str(tw2.call("id_slot_tool_weapon", "right_hand")) == "item_0045"
+			and str(tw2.call("id_slot_tool_weapon", "drone")) == "drone_ringan",
+		"SP Tools/Weapon: pilihan Right Hand/Drone kekal selepas panel dibuka semula")
 	tw2.queue_free()
 	await get_tree().process_frame
 
@@ -389,10 +389,10 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 			and _jumlah(kapal.simpanan, "item_0037") == 0
 			and _jumlah(kapal.simpanan, "item_0039") == 0
 			and _jumlah(kapal.simpanan, "item_0042") == 0
-			and _jumlah(kapal.simpanan, "item_0004") == 0
+			and _jumlah(kapal.simpanan, "item_0045") == 0
 			and _jumlah(kapal.simpanan, "drone_ringan") == 0
 			and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1
-			and _qty_inv("item_0042") == 1 and _qty_inv("item_0004") == 1
+			and _qty_inv("item_0042") == 1 and _qty_inv("item_0045") == 1
 			and _qty_inv("drone_ringan") == 1,
 		"SP Ship: Up skip Equipment + Tool/Weapon; Steel/Silica berpindah")
 	kapal.simpanan = _typed([STEEL.duplicate(true), EquipSuitRef.data_suit(),
@@ -403,12 +403,12 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	await get_tree().process_frame
 	_semak(_jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 2
 			and _qty_inv("item_0037") == 0 and _qty_inv("item_0039") == 0
-			and _qty_inv("item_0042") == 0 and _qty_inv("item_0004") == 0
+			and _qty_inv("item_0042") == 0 and _qty_inv("item_0045") == 0
 			and _qty_inv("drone_ringan") == 0
 			and _jumlah(kapal.simpanan, "item_0037") == 1
 			and _jumlah(kapal.simpanan, "item_0039") == 1
 			and _jumlah(kapal.simpanan, "item_0042") == 1
-			and _jumlah(kapal.simpanan, "item_0004") == 1
+			and _jumlah(kapal.simpanan, "item_0045") == 1
 			and _jumlah(kapal.simpanan, "drone_ringan") == 1,
 		"SP Ship: Down skip Equipment + Tool/Weapon; Steel berpindah ke Player")
 	ship.queue_free()
@@ -429,10 +429,10 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 			and _jumlah(storage.get("simpanan"), "item_0037") == 0
 			and _jumlah(storage.get("simpanan"), "item_0039") == 0
 			and _jumlah(storage.get("simpanan"), "item_0042") == 0
-			and _jumlah(storage.get("simpanan"), "item_0004") == 0
+			and _jumlah(storage.get("simpanan"), "item_0045") == 0
 			and _jumlah(storage.get("simpanan"), "drone_ringan") == 0
 			and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1
-			and _qty_inv("item_0042") == 1 and _qty_inv("item_0004") == 1
+			and _qty_inv("item_0042") == 1 and _qty_inv("item_0045") == 1
 			and _qty_inv("drone_ringan") == 1,
 		"SP Storage: Up skip Equipment + Tool/Weapon; Steel/Silica berpindah")
 	storage.set("simpanan", _typed([STEEL.duplicate(true), EquipSuitRef.data_suit(),
@@ -443,12 +443,12 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	await get_tree().process_frame
 	_semak(_jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 2
 			and _qty_inv("item_0037") == 0 and _qty_inv("item_0039") == 0
-			and _qty_inv("item_0042") == 0 and _qty_inv("item_0004") == 0
+			and _qty_inv("item_0042") == 0 and _qty_inv("item_0045") == 0
 			and _qty_inv("drone_ringan") == 0
 			and _jumlah(storage.get("simpanan"), "item_0037") == 1
 			and _jumlah(storage.get("simpanan"), "item_0039") == 1
 			and _jumlah(storage.get("simpanan"), "item_0042") == 1
-			and _jumlah(storage.get("simpanan"), "item_0004") == 1
+			and _jumlah(storage.get("simpanan"), "item_0045") == 1
 			and _jumlah(storage.get("simpanan"), "drone_ringan") == 1,
 		"SP Storage: Down skip Equipment + Tool/Weapon; Steel berpindah ke Player")
 	storage.queue_free()

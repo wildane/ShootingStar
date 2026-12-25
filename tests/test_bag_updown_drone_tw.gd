@@ -26,6 +26,7 @@ const IKON_STEEL := "res://scene/Item/0009Steel/Image_steel.png"
 const IKON_WATER := "res://scene/Item/0010BottleOfWater/Image_water_bottle.png"
 const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
+const IKON_LALAI := "res://scene/WeaponAttachment/weapon_attachment_default.png"
 
 const DATA_DIR := "/tmp/ss_bag_tw_mp_test"
 const PORT := 8892
@@ -199,6 +200,7 @@ func _uji_sp() -> void:
 		_entri("item_0009", "Steel", IKON_STEEL, 1),
 		_entri("drone_ringan", "Light Drone", IKON_DRONE, 1),
 		_entri("item_0043", "Gun", IKON_GUN, 1),
+		_entri("item_0045", "Drill", IKON_GUN, 1),
 	])
 	var tw = SHIP_PANEL.new()
 	add_child(tw)
@@ -208,38 +210,54 @@ func _uji_sp() -> void:
 	var drone_data: Dictionary = _item_inv("drone_ringan").duplicate(true)
 	var gun_data: Dictionary = _item_inv("item_0043").duplicate(true)
 	var steel_data: Dictionary = _item_inv("item_0009").duplicate(true)
+	var drill_data: Dictionary = _item_inv("item_0045").duplicate(true)
 	tw.call("_pilih_untuk_slot_tool_weapon", drone_data)
 	await get_tree().process_frame
-	_semak(str(tw.call("id_slot_tool_weapon", "weapon")) == "drone_ringan"
-			and str(tw.call("id_slot_tool_weapon", "tool")) == ""
+	_semak(str(tw.call("id_slot_tool_weapon", "drone")) == "drone_ringan"
+			and str(tw.call("id_slot_tool_weapon", "left_hand")) == ""
+			and str(tw.call("id_slot_tool_weapon", "right_hand")) == ""
 			and _qty_inv("drone_ringan") == 0
-			and EquipSenjataRef.item_slot(pemain, "weapon") == "drone_ringan",
-		"SP TW: drone di-equip ke slot Weapon dan keluar dari beg")
+			and EquipSenjataRef.item_slot(pemain, "drone") == "drone_ringan",
+		"SP TW: drone di-equip ke slot Drone dan keluar dari beg")
 
-	# Highlight drag: item weapon hanya sorot slot Weapon; tool hanya slot Tool.
-	var sl_weapon := SlotPalsu.new()
-	sl_weapon.data = drone_data
-	var sl_tool := SlotPalsu.new()
-	sl_tool.data = steel_data
-	var kotak_weapon = tw.call("_kawasan_sasaran_seret", sl_weapon, Vector2.ZERO)
-	var kotak_tool = tw.call("_kawasan_sasaran_seret", sl_tool, Vector2.ZERO)
-	var rect_weapon: Rect2 = tw.call("_slot_ganti_rect", "weapon")
-	var rect_tool: Rect2 = tw.call("_slot_ganti_rect", "tool")
-	_semak(kotak_weapon is Rect2 and (kotak_weapon as Rect2) == rect_weapon
-			and rect_weapon.size.x > 0.0
-			and kotak_tool is Rect2 and (kotak_tool as Rect2) == rect_tool
-			and rect_tool != rect_weapon,
-		"SP highlight: slot Weapon cerah untuk drone, slot Tool cerah untuk Steel")
+	# Highlight drag: drone -> slot Drone; Drill -> Right Hand (auto); Steel tiada.
+	var sl_drone := SlotPalsu.new()
+	sl_drone.data = drone_data
+	var sl_drill := SlotPalsu.new()
+	sl_drill.data = drill_data
+	var sl_steel := SlotPalsu.new()
+	sl_steel.data = steel_data
+	var kotak_drone = tw.call("_kawasan_sasaran_seret", sl_drone, Vector2.ZERO)
+	var kotak_drill = tw.call("_kawasan_sasaran_seret", sl_drill, Vector2.ZERO)
+	var kotak_steel = tw.call("_kawasan_sasaran_seret", sl_steel, Vector2.ZERO)
+	var rect_drone: Rect2 = tw.call("_slot_ganti_rect", "drone")
+	var rect_right: Rect2 = tw.call("_slot_ganti_rect", "right_hand")
+	var rect_left: Rect2 = tw.call("_slot_ganti_rect", "left_hand")
+	_semak(kotak_drone is Rect2 and (kotak_drone as Rect2) == rect_drone
+			and kotak_drill is Rect2 and (kotak_drill as Rect2) == rect_right
+			and rect_left.size.x > 0.0 and rect_left != rect_right
+			and kotak_steel is Rect2 and (kotak_steel as Rect2).size.x <= 0.0,
+		"SP highlight: Drone sorot slot Drone, Drill sorot Right Hand, Steel tiada slot")
 
-	# Ganti drone dengan Gun: drone pulang ke beg; satu item satu slot.
+	# Drill auto Right Hand; kedua-dua alat boleh serentak dengan Drone.
+	tw.call("_pilih_untuk_slot_tool_weapon", drill_data)
+	await get_tree().process_frame
+	_semak(str(tw.call("id_slot_tool_weapon", "right_hand")) == "item_0045"
+			and str(tw.call("id_slot_tool_weapon", "left_hand")) == ""
+			and _qty_inv("item_0045") == 0
+			and EquipSenjataRef.item_slot(pemain, "right_hand") == "item_0045",
+		"SP TW: Drill auto masuk Right Hand")
+
+	# Gun ketika Right Hand berisi -> auto masuk Left Hand.
 	tw.call("_pilih_untuk_slot_tool_weapon", gun_data)
 	await get_tree().process_frame
-	_semak(str(tw.call("id_slot_tool_weapon", "weapon")) == "item_0043"
-			and _qty_inv("drone_ringan") == 1 and _qty_inv("item_0043") == 0
-			and EquipSenjataRef.item_slot(pemain, "weapon") == "item_0043",
-		"SP TW: Gun menggantikan drone dalam slot Weapon; drone kembali ke beg")
+	_semak(str(tw.call("id_slot_tool_weapon", "left_hand")) == "item_0043"
+			and str(tw.call("id_slot_tool_weapon", "right_hand")) == "item_0045"
+			and str(tw.call("id_slot_tool_weapon", "drone")) == "drone_ringan"
+			and _qty_inv("item_0043") == 0,
+		"SP TW: Gun auto masuk Left Hand; ketiga-tiga slot berisi serentak")
 
-	# DroneDeployer hanya nampak drone yang di-equip dalam slot Weapon.
+	# DroneDeployer hanya nampak drone yang di-equip dalam slot Drone.
 	var lapis := CanvasLayer.new()
 	add_child(lapis)
 	var deployer := DRONE_DEPLOYER.new()
@@ -250,32 +268,23 @@ func _uji_sp() -> void:
 	deployer.drone_item_ids = ["drone_ringan"]
 	lapis.add_child(deployer)
 	await _tunggu(120)
-	_semak((deployer.call("_jenis_terbuka") as Array).is_empty(),
-		"SP DroneDeployer: drone dalam beg tidak disenaraikan (slot Weapon berisi Gun)")
+	_semak((deployer.call("_jenis_terbuka") as Array) == [0],
+		"SP DroneDeployer: drone yang di-equip dalam slot Drone disenaraikan")
 
-	# Equip drone semula menggantikan Gun.
-	drone_data = _item_inv("drone_ringan").duplicate(true)
-	tw.call("_pilih_untuk_slot_tool_weapon", drone_data)
-	await _tunggu(80)
-	deployer.call("_isi_butang_jenis")
-	await _tunggu(80)
-	_semak(str(tw.call("id_slot_tool_weapon", "weapon")) == "drone_ringan"
-			and _qty_inv("item_0043") == 1
-			and (deployer.call("_jenis_terbuka") as Array) == [0],
-		"SP DroneDeployer: drone yang di-equip dalam slot Weapon disenaraikan")
-
-	# Use jadi Unequip untuk item equipped; tekan pulangkan ke beg.
-	tw.call("_papar_keterangan", tw.call("_data_slot_ganti", "weapon"), false)
+	# Use jadi Unequip untuk item equipped; tekan pulangkan drone ke beg.
+	tw.call("_papar_keterangan", tw.call("_data_slot_ganti", "drone"), false)
 	await get_tree().process_frame
 	_semak(tw.butang_use.visible and not tw.butang_use.disabled
 			and tw.butang_use.text == "Unequip",
 		"SP Use: item equipped tunjuk butang Unequip")
 	tw.butang_use.pressed.emit()
 	await _tunggu(80)
-	_semak(str(tw.call("id_slot_tool_weapon", "weapon")) == ""
+	_semak(str(tw.call("id_slot_tool_weapon", "drone")) == ""
 			and _qty_inv("drone_ringan") == 1
-			and EquipSenjataRef.item_slot(pemain, "weapon") == "",
-		"SP Use: Unequip pulangkan drone ke beg dan kosongkan slot Weapon")
+			and EquipSenjataRef.item_slot(pemain, "drone") == ""
+			and EquipSenjataRef.item_slot(pemain, "right_hand") == "item_0045"
+			and EquipSenjataRef.item_slot(pemain, "left_hand") == "item_0043",
+		"SP Use: Unequip pulangkan drone ke beg; kedua-dua tangan kekal berisi")
 	tw.queue_free()
 	deployer.queue_free()
 	lapis.queue_free()
@@ -340,6 +349,8 @@ func _tulis_fixture_mp() -> void:
 		{"id": "drone_ringan", "nama": "Light Drone", "ikon_path": IKON_DRONE,
 			"scene_path": "", "kuantiti": 1},
 		{"id": "item_0043", "nama": "Gun", "ikon_path": IKON_GUN,
+			"scene_path": "", "kuantiti": 1},
+		{"id": "item_0045", "nama": "Drill", "ikon_path": "res://scene/Item/0045Drill/Image_drill.png",
 			"scene_path": "", "kuantiti": 1},
 	]
 	var f2 := FileAccess.open(dir + "/pemain_inventori.json", FileAccess.WRITE)
@@ -463,8 +474,8 @@ func _uji_mp() -> void:
 	var drone_data: Dictionary = _item_inv("drone_ringan").duplicate(true)
 	var gun_data: Dictionary = _item_inv("item_0043").duplicate(true)
 	tw.call("_pilih_untuk_slot_tool_weapon", drone_data)
-	var ok_drone: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "drone_ringan" and _qty_inv("drone_ringan") == 0)
-	_semak(ok_drone, "MP TW: drone di-equip ke slot Weapon melalui server")
+	var ok_drone: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "drone")) == "drone_ringan" and _qty_inv("drone_ringan") == 0)
+	_semak(ok_drone, "MP TW: drone di-equip ke slot Drone melalui server")
 
 	var lapis := CanvasLayer.new()
 	add_child(lapis)
@@ -479,7 +490,7 @@ func _uji_mp() -> void:
 	deployer.call("_isi_butang_jenis")
 	await _tunggu(80)
 	_semak((deployer.call("_jenis_terbuka") as Array) == [0],
-		"MP DroneDeployer: drone dalam slot Weapon disenaraikan")
+		"MP DroneDeployer: drone dalam slot Drone disenaraikan")
 	var glow_dron_mp: Texture2D = IkonWarnaRef.ikon(load(IKON_DRONE) as Texture2D, Color(0.45, 0.95, 1.0, 1.0))
 	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_DRONE
 			and bool(deployer.get("_aset_dipanaskan"))
@@ -489,7 +500,7 @@ func _uji_mp() -> void:
 	await _tunggu(120)
 	_semak(hud_deployer != null and hud_deployer.icon != null
 			and hud_deployer.icon.resource_path == IKON_DRONE,
-		"MP DroneDeployer: butang Weapon Attachment HUD sebenar ikut drone di slot Weapon")
+		"MP DroneDeployer: butang Weapon Attachment HUD sebenar ikut drone di slot Drone")
 	_ralat_mesej = ""
 	_drone_state = -99
 	var t_tekan_mp := Time.get_ticks_usec()
@@ -506,18 +517,35 @@ func _uji_mp() -> void:
 	_semak(_drone_state == -1 and int(deployer.active_index) == -1,
 		"MP DroneDeployer: tekan kedua hantar drone_toggle OFF")
 
-	# Ganti dengan Gun: server pulangkan drone ke beg, reset drone aktif.
+	# Equip Gun: auto ke Right Hand; drone kekal dalam slot Drone.
 	tw.call("_pilih_untuk_slot_tool_weapon", gun_data)
-	var ok_gun: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "item_0043" and _qty_inv("item_0043") == 0 and _qty_inv("drone_ringan") == 1)
-	_semak(ok_gun, "MP TW: Gun menggantikan drone dalam slot Weapon; drone kembali ke beg")
+	var ok_gun: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "right_hand")) == "item_0043" and _qty_inv("item_0043") == 0 and _qty_inv("drone_ringan") == 0)
+	_semak(ok_gun and str(tw.call("id_slot_tool_weapon", "drone")) == "drone_ringan",
+		"MP TW: Gun auto masuk Right Hand; drone kekal dalam slot Drone")
+	# Drill masuk Left Hand kerana Right Hand berisi Gun: dua tangan serentak.
+	var drill_data: Dictionary = _item_inv("item_0045").duplicate(true)
+	tw.call("_pilih_untuk_slot_tool_weapon", drill_data)
+	var ok_drill: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "left_hand")) == "item_0045" and _qty_inv("item_0045") == 0)
+	_semak(ok_drill and str(tw.call("id_slot_tool_weapon", "right_hand")) == "item_0043"
+			and str(tw.call("id_slot_tool_weapon", "drone")) == "drone_ringan"
+			and EquipSenjataRef.item_slot(pemain, "left_hand") == "item_0045"
+			and EquipSenjataRef.item_slot(pemain, "right_hand") == "item_0043",
+		"MP TW: Drill masuk Left Hand melalui server; tiga slot berisi serentak")
 	await _tunggu(120)
 	var pistol_mp := pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(hud_deployer != null and hud_deployer.icon != null
-			and hud_deployer.icon.resource_path == IKON_GUN
+			and hud_deployer.icon.resource_path == IKON_DRONE
 			and EquipSenjataRef.senjata_aktif(pemain) == ""
 			and (pistol_mp == null or not pistol_mp.visible),
-		"MP DroneDeployer: ikon HUD ikut Gun dan pistol tersimpan selepas equip")
-	# Tekan butang Gun: ikon menyala, pistol keluar di tangan; tekan lagi simpan.
+		"MP DroneDeployer: ikon HUD kekal ikut drone; pistol tersimpan selepas equip")
+
+	# Buang drone ke beg: ikon lalai; tekan butang kawal Gun di Right Hand.
+	tw.call("_tanggal_tool_weapon", tw.call("_data_slot_ganti", "drone"), "drone")
+	var ok_tanggal: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "drone")) == "" and _qty_inv("drone_ringan") == 1)
+	await _tunggu(120)
+	_semak(ok_tanggal and deployer.icon != null
+			and deployer.icon.resource_path == IKON_LALAI,
+		"MP DroneDeployer: drone di-unequip ke beg -> ikon butang kembali lalai")
 	deployer.pressed.emit()
 	await _tunggu(120)
 	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
@@ -525,47 +553,30 @@ func _uji_mp() -> void:
 			and deployer.icon.resource_path == ""
 			and pistol_mp != null and pistol_mp.visible
 			and EquipSenjataRef.pistol_aktif(pemain),
-		"MP Gun: tekan butang menyalakan ikon dan keluarkan pistol di tangan")
+		"MP Gun: tekan butang menyalakan ikon lalai dan keluarkan pistol di tangan")
 	deployer.pressed.emit()
 	await _tunggu(120)
 	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(not bool(deployer.get("_gun_aktif")) and deployer.icon != null
-			and deployer.icon.resource_path == IKON_GUN
+			and deployer.icon.resource_path == IKON_LALAI
 			and EquipSenjataRef.senjata_aktif(pemain) == ""
 			and (pistol_mp == null or not pistol_mp.visible),
-		"MP Gun: tekan kedua mematikan nyala ikon dan simpan pistol")
-	# Pistol aktif, tukar ke drone: pistol terus disimpan dan ikon ikut drone.
-	deployer.pressed.emit()
-	await _tunggu(100)
-	tw.call("_pilih_untuk_slot_tool_weapon", drone_data)
-	var ok_drone2: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "drone_ringan" and _qty_inv("drone_ringan") == 0 and _qty_inv("item_0043") == 1)
-	await _tunggu(120)
-	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
-	_semak(ok_drone2 and not bool(deployer.get("_gun_aktif"))
-			and deployer.icon != null and deployer.icon.resource_path == IKON_DRONE
-			and EquipSenjataRef.senjata_aktif(pemain) == ""
-			and (pistol_mp == null or not pistol_mp.visible),
-		"MP Gun: tukar item Weapon semasa pistol aktif menyimpan pistol dan tukar ikon")
-	# Kembalikan Gun ke slot Weapon untuk ujian simpan/relog.
-	tw.call("_pilih_untuk_slot_tool_weapon", gun_data)
-	var ok_gun2: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "item_0043" and _qty_inv("item_0043") == 0 and _qty_inv("drone_ringan") == 1)
-	await _tunggu(120)
-	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
-	_semak(ok_gun2 and EquipSenjataRef.senjata_aktif(pemain) == ""
-			and (pistol_mp == null or not pistol_mp.visible),
-		"MP Gun: equip semula Gun kekal menyimpan pistol")
+		"MP Gun: tekan kedua mematikan nyala ikon lalai dan simpan pistol")
+
+	# Server tolak drone_toggle bila tiada dron dalam slot Drone.
 	_ralat_mesej = ""
 	NetworkManager.send({"type": "drone_toggle", "index": 0})
 	var ok_ralat: bool = await _tunggu_syarat(3000, func(): return _ralat_mesej != "")
-	_semak(ok_ralat and _ralat_mesej.contains("Weapon slot"),
-		"MP DroneDeployer: server tolak drone yang tidak di-equip dalam slot Weapon (%s)" % _ralat_mesej)
+	_semak(ok_ralat and _ralat_mesej.contains("Drone slot"),
+		"MP DroneDeployer: server tolak drone yang tidak di-equip dalam slot Drone (%s)" % _ralat_mesej)
 
 	# Server simpan tool/weapon dalam pemain_lokasi.json.
 	await _tunggu(1400)
 	var rekod := _rekod_lokasi_disk()
 	var tw_disk = rekod.get("tool_weapon", {})
-	_semak(typeof(tw_disk) == TYPE_DICTIONARY and str((tw_disk as Dictionary).get("weapon", "")) == "item_0043",
-		"MP simpan: tool_weapon tersimpan di pemain_lokasi.json (%s)" % str(tw_disk))
+	_semak(typeof(tw_disk) == TYPE_DICTIONARY and str((tw_disk as Dictionary).get("right_hand", "")) == "item_0043"
+			and str((tw_disk as Dictionary).get("drone", "")) == "",
+		"MP simpan: tool_weapon tiga slot tersimpan di pemain_lokasi.json (%s)" % str(tw_disk))
 
 	# Relog: slot Weapon (Gun) dipulihkan daripada rekod server.
 	tw.queue_free()
@@ -582,17 +593,18 @@ func _uji_mp() -> void:
 	_semak(await _sambung_dan_muat_level(), "MP4: relog berjaya")
 	pemain = _pemain()
 	if pemain != null:
-		var ok_pulih: bool = await _tunggu_syarat(5000, func(): return EquipSenjataRef.item_slot(pemain, "weapon") == "item_0043")
+		var ok_pulih: bool = await _tunggu_syarat(5000, func(): return EquipSenjataRef.item_slot(pemain, "right_hand") == "item_0043")
 		var pistol_pulih := pemain.get_node_or_null("Pistol") as Sprite2D
 		_semak(ok_pulih and EquipSenjataRef.senjata_aktif(pemain) == ""
+				and EquipSenjataRef.item_slot(pemain, "drone") == ""
 				and (pistol_pulih == null or not pistol_pulih.visible),
-			"MP5: slot Weapon (Gun) dipulihkan selepas relog dan pistol kekal tersimpan")
+			"MP5: slot Right Hand (Gun) dipulihkan selepas relog dan pistol kekal tersimpan")
 		var hud_pulih = _level.get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer/WeaponAttachment")
 		await _tunggu(250)
 		_semak(hud_pulih != null and hud_pulih.icon != null
-				and hud_pulih.icon.resource_path == IKON_GUN
+				and hud_pulih.icon.resource_path == IKON_LALAI
 				and bool(hud_pulih.get("_aset_dipanaskan")),
-			"MP6: selepas relog ikon Weapon Attachment ikut Gun dalam slot Weapon")
+			"MP6: selepas relog slot Drone kosong -> ikon Weapon Attachment lalai")
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
 	await _tunggu(300)

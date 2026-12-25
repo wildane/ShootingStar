@@ -89,10 +89,10 @@ const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 const MOD_PEMAIN: String = "pemain"
 const MOD_EQUIPMENT: String = "pemain_equipment"
 const MOD_TOOLS_WEAPON: String = "pemain_tools_weapon"
-## Meta pemain: pilihan slot Tool / Weapon ({"tool": id, "weapon": id}).
+## Meta pemain: pilihan tiga slot ({"left_hand": id, "right_hand": id, "drone": id}).
 const META_TOOL_WEAPON: String = "pilihan_tool_weapon"
 const SLOT_EQUIPMENT: Array = [["body", "Body"], ["head", "Head"], ["leg", "Leg"], ["hand", "Hand"], ["backpack", "Backpack"]]
-const SLOT_TOOLS_WEAPON: Array = [["tool", "Tool"], ["weapon", "Weapon"]]
+const SLOT_TOOLS_WEAPON: Array = [["left_hand", "Left Hand"], ["right_hand", "Right Hand"], ["drone", "Drone"]]
 ## Pilihan slot Tool/Weapon disimpan pada meta pemain supaya kekal antara
 ## paparan dan Up/Down boleh melindungi item tersebut. Slot Equipment ikut
 ## nilai suit/Aurora yang dipasang.
@@ -143,7 +143,7 @@ var _sedang_tukar_paparan: bool = false
 var _kotak_slot_ganti: GridContainer = null
 var _slot_ganti: Dictionary = {}
 ## Item dalam beg yang dipilih untuk slot Tool / Weapon (id item, "" = kosong).
-var _pilihan_tool_weapon: Dictionary = {"tool": "", "weapon": ""}
+var _pilihan_tool_weapon: Dictionary = {"left_hand": "", "right_hand": "", "drone": ""}
 var tab_aktif: String = "inventori"
 var lapisan_rename: Control = null
 var input_nama_kapal: LineEdit = null
@@ -224,7 +224,7 @@ var _teks_butiran_semasa: String = ""
 func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
 	mod_sumber = mod
-	_pilihan_tool_weapon = {"tool": "", "weapon": ""}
+	_pilihan_tool_weapon = {"left_hand": "", "right_hand": "", "drone": ""}
 	if mod_sumber == MOD_TOOLS_WEAPON or adalah_mod_pemain(mod_sumber):
 		_muat_pilihan_weapon()
 	if adalah_mod_pemain(mod_sumber):
@@ -1456,9 +1456,9 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 			if _pos_dalam_kawasan(grid_beg, pos):
 				if mod_sumber == MOD_EQUIPMENT and not _slot_ganti_untuk(slot).is_empty():
 					# Slot Equipment: seret keluar ke beg = tanggal item dalam slot itu.
-					_tanggal_item_equip(slot.data)
+					_tanggal_item_equip(slot.data, _slot_ganti_untuk(slot))
 				elif mod_sumber == MOD_TOOLS_WEAPON:
-					_tanggal_item_equip(slot.data)
+					_tanggal_item_equip(slot.data, _slot_ganti_untuk(slot))
 				else:
 					_tanggal_suit()
 			return
@@ -1485,8 +1485,8 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 		_masa_tap_terakhir = 0.0
 		if slot.adalah_equip:
 			if mod_sumber == MOD_TOOLS_WEAPON:
-				# Slot Tool / Weapon: double-tap = unequip item ke beg.
-				_tanggal_item_equip(slot.data)
+				# Slot Left Hand / Right Hand / Drone: double-tap = unequip ke beg.
+				_tanggal_item_equip(slot.data, _slot_ganti_untuk(slot))
 			elif mod_sumber == MOD_PEMAIN:
 				_tanggal_suit()
 			elif mod_sumber == MOD_EQUIPMENT:
@@ -1622,7 +1622,7 @@ func _slot_ganti_sasaran_untuk(data) -> String:
 	if id_item == "":
 		return ""
 	if mod_sumber == MOD_TOOLS_WEAPON:
-		return EquipSenjataRef.slot_untuk_id(id_item)
+		return _slot_auto_untuk_id(id_item)
 	if mod_sumber != MOD_EQUIPMENT:
 		return ""
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
@@ -1660,7 +1660,7 @@ func _pasang_ke_slot_equipment(data: Dictionary, id_sasaran: String) -> void:
 		return
 	var id_item: String = str(data.get("id", ""))
 	if mod_sumber == MOD_TOOLS_WEAPON:
-		if EquipSenjataRef.slot_untuk_id(id_item) != id_sasaran:
+		if not EquipSenjataRef.slot_sah_untuk_id(id_item, id_sasaran):
 			return
 		_pasang_tool_weapon(data, id_sasaran)
 		return
@@ -1677,12 +1677,12 @@ func _pasang_ke_slot_equipment(data: Dictionary, id_sasaran: String) -> void:
 		_pasang_suit(data)
 
 ## Tanggal item peralatan yang dipaparkan dalam satu slot Equipment.
-func _tanggal_item_equip(data: Dictionary) -> void:
+func _tanggal_item_equip(data: Dictionary, slot_id: String = "") -> void:
 	if data.is_empty():
 		return
 	var id_item: String = str(data.get("id", ""))
 	if mod_sumber == MOD_TOOLS_WEAPON:
-		_tanggal_tool_weapon(data)
+		_tanggal_tool_weapon(data, slot_id)
 		return
 	if id_item == EquipSuitRef.ID_SUIT:
 		_tanggal_suit()
@@ -2129,7 +2129,7 @@ func _data_masih_ada(data: Dictionary, dari_kapal: bool) -> bool:
 
 func _cari_data_keterangan(dari_kapal: bool):
 	if not dari_kapal and _tool_weapon_sedang_dipakai(_id_keterangan):
-		var slot_tw: String = EquipSenjataRef.slot_untuk_id(_id_keterangan)
+		var slot_tw: String = _slot_dipakai_untuk_id(_id_keterangan)
 		if mod_sumber != MOD_TOOLS_WEAPON and not _boleh_equip_tw_dari_pemain(_id_keterangan):
 			slot_tw = ""
 		if slot_tw != "":
@@ -2221,27 +2221,44 @@ func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false
 
 ## Equip item dari beg ke slot Tool / Weapon, atau unequip jika item yang
 ## sama dipilih lagi. Drone dan Gun hanya untuk slot Weapon; item lain Tool.
+## Slot auto untuk satu id: Drone -> Drone; tool/Gun -> Right Hand dahulu,
+## kemudian Left Hand. Jika kedua-dua tangan penuh, Right Hand ditukar
+## (item lama dipulangkan ke beg seperti cara tukar sedia ada).
+func _slot_auto_untuk_id(id_item: String) -> String:
+	if EquipSenjataRef.adalah_drone(id_item):
+		return "drone"
+	if EquipSenjataRef.adalah_alat_tangan(id_item):
+		return EquipSenjataRef.slot_tangan_auto(_pemain_tempatan(), id_item)
+	return ""
+
+func _slot_dipakai_untuk_id(id_item: String) -> String:
+	if id_item.is_empty():
+		return ""
+	for s in ["right_hand", "left_hand", "drone"]:
+		if str(_pilihan_tool_weapon.get(s, "")) == id_item:
+			return str(s)
+	var pemain := _pemain_tempatan()
+	if pemain != null:
+		for s in ["right_hand", "left_hand", "drone"]:
+			if EquipSenjataRef.item_slot(pemain, str(s)) == id_item:
+				return str(s)
+	return ""
+
 func _pilih_untuk_slot_tool_weapon(data: Dictionary) -> void:
 	var id: String = str(data.get("id", ""))
 	if id.is_empty():
 		return
 	if mod_sumber != MOD_TOOLS_WEAPON and not _boleh_equip_tw_dari_pemain(id):
 		return
-	var slot: String = EquipSenjataRef.slot_untuk_id(id)
-	var sedang: String = str(_pilihan_tool_weapon.get(slot, ""))
-	if mod_sumber == MOD_TOOLS_WEAPON and sedang == "":
-		# Serasi lama: item boleh berada di slot lawan jika dipilih ujian/API.
-		if id == str(_pilihan_tool_weapon.get("tool", "")):
-			slot = "tool"
-		elif id == str(_pilihan_tool_weapon.get("weapon", "")):
-			slot = "weapon"
-		else:
-			slot = "tool" if _jenis_slot_tool(id) else "weapon"
-		sedang = str(_pilihan_tool_weapon.get(slot, ""))
-	if id == sedang:
-		_tanggal_tool_weapon(data if not data.is_empty() else _data_slot_ganti(slot), slot)
+	var slot: String = _slot_auto_untuk_id(id)
+	if slot.is_empty():
 		return
+	var sedang: String = str(_pilihan_tool_weapon.get(slot, ""))
 	if _bilangan_di_beg(id) <= 0:
+		var slot_lama: String = _slot_dipakai_untuk_id(id)
+		if slot_lama != "":
+			_tanggal_tool_weapon(data if not data.is_empty() else _data_slot_ganti(slot_lama), slot_lama)
+			return
 		# Serasi ujian API lama: tiada unit untuk dipindah, simpan pilihan sahaja.
 		_set_pilihan_tool_weapon(slot, id, data)
 		Sfx.mainkan("klik", -8.0)
@@ -2250,25 +2267,21 @@ func _pilih_untuk_slot_tool_weapon(data: Dictionary) -> void:
 		return
 	_pasang_tool_weapon(data, slot)
 
-## Benar bila item ialah dron/Gun atau tool yang boleh di-equip dari Player.
+## Benar bila item ialah Drone atau tool/Gun yang boleh di-equip dari Player.
 func _boleh_equip_tw_dari_pemain(id_item: String) -> bool:
 	if id_item.is_empty():
 		return false
-	if EquipSenjataRef.adalah_weapon(id_item):
+	if EquipSenjataRef.adalah_drone(id_item) or EquipSenjataRef.adalah_alat_tangan(id_item):
 		return true
 	var pemain := _pemain_tempatan()
 	if pemain != null and EquipSenjataRef.ada_di_slot(pemain, id_item):
 		return true
-	return str(_pilihan_tool_weapon.get("tool", "")) == id_item
+	return _slot_dipakai_untuk_id(id_item) != ""
 
 func _tool_weapon_sedang_dipakai(id_item: String) -> bool:
 	if id_item.is_empty():
 		return false
-	var pemain := _pemain_tempatan()
-	if pemain != null and EquipSenjataRef.ada_di_slot(pemain, id_item):
-		return true
-	return str(_pilihan_tool_weapon.get("tool", "")) == id_item \
-		or str(_pilihan_tool_weapon.get("weapon", "")) == id_item
+	return _slot_dipakai_untuk_id(id_item) != ""
 
 ## Pasang item dari beg ke satu slot Tool / Weapon. Item lama dalam slot
 ## dikembalikan ke beg; beg <-> slot hanya satu unit setiap satu item.
@@ -2280,10 +2293,8 @@ func _pasang_tool_weapon(data: Dictionary, slot: String = "") -> void:
 	if id_item.is_empty():
 		return
 	if slot == "":
-		slot = EquipSenjataRef.slot_untuk_id(id_item)
-	if slot != "tool" and slot != "weapon":
-		return
-	if EquipSenjataRef.slot_untuk_id(id_item) != slot:
+		slot = _slot_auto_untuk_id(id_item)
+	if not EquipSenjataRef.slot_sah_untuk_id(id_item, slot):
 		return
 	if _bilangan_di_beg(id_item) <= 0:
 		return
@@ -2324,8 +2335,10 @@ func _tanggal_tool_weapon(data: Dictionary = {}, slot: String = "") -> void:
 		return
 	var id_item: String = str(data.get("id", ""))
 	if slot == "":
-		slot = EquipSenjataRef.slot_untuk_id(id_item)
-	if slot != "tool" and slot != "weapon":
+		slot = _slot_dipakai_untuk_id(id_item)
+	if slot == "":
+		slot = _slot_auto_untuk_id(id_item)
+	if not EquipSenjataRef.SLOTS.has(slot):
 		return
 	var lama_id: String = str(_pilihan_tool_weapon.get(slot, ""))
 	if id_item == "":
@@ -2642,15 +2655,19 @@ func _on_use_pressed() -> void:
 		return
 	if mod_sumber == MOD_TOOLS_WEAPON or _boleh_equip_tw_dari_pemain(_id_keterangan):
 		if mod_sumber == MOD_PEMAIN or mod_sumber == MOD_EQUIPMENT or mod_sumber == MOD_TOOLS_WEAPON:
-			if _tool_weapon_sedang_dipakai(_id_keterangan):
-				var slot_tw: String = EquipSenjataRef.slot_untuk_id(_id_keterangan)
-				var data_tw: Dictionary = _data_slot_ganti(slot_tw)
-				if data_tw.is_empty():
-					data_tw = _cari_data_keterangan(false) if not _id_keterangan.is_empty() else null
-				if data_tw is Dictionary and not (data_tw as Dictionary).is_empty():
-					_tanggal_tool_weapon(data_tw, slot_tw)
-				return
+			var slot_tw: String = _slot_dipakai_untuk_id(_id_keterangan)
 			var data_equip = _cari_data_keterangan(false)
+			if data_equip == null or not (data_equip is Dictionary) or (data_equip as Dictionary).is_empty():
+				data_equip = _data_keterangan
+			# Item sudah di-equip dan tiada salinan dalam beg = unequip (Use).
+			if slot_tw != "" and _bilangan_di_beg(_id_keterangan) <= 0:
+				var data_tw: Dictionary = data_equip if data_equip is Dictionary else {}
+				if data_tw.is_empty() and mod_sumber == MOD_TOOLS_WEAPON:
+					data_tw = _data_slot_ganti(slot_tw)
+				if data_tw.is_empty():
+					data_tw = EquipSenjataRef.data_lalai(_id_keterangan)
+				_tanggal_tool_weapon(data_tw, slot_tw)
+				return
 			if data_equip is Dictionary and not (data_equip as Dictionary).is_empty():
 				_pasang_tool_weapon(data_equip)
 			return
@@ -3134,6 +3151,14 @@ func _data_slot_ganti(id: String) -> Dictionary:
 		return _pastikan_ikon_data(data_slot, id_item)
 	return {}
 
+## Ikon peralatan mengisi slot penuh (tiada jidar dalam).
+func node_ikon_penuh(ikon: TextureRect) -> void:
+	ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ikon.offset_left = 0.0
+	ikon.offset_top = 0.0
+	ikon.offset_right = 0.0
+	ikon.offset_bottom = 0.0
+
 ## Pastikan data item mempunyai Texture2D jika ikon_path wujud.
 func _pastikan_ikon_data(data: Dictionary, id_item: String) -> Dictionary:
 	var hasil: Dictionary = data.duplicate(true)
@@ -3177,20 +3202,19 @@ func _kemas_kini_slot_ganti() -> void:
 				ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-				ikon.offset_left = 2.0
-				ikon.offset_top = 1.0
-				ikon.offset_right = -2.0
-				ikon.offset_bottom = -1.0
+				node_ikon_penuh(ikon)
+				# Ikon mengisi slot penuh (label disembunyikan bila berisi).
 				var tekstur = data.get("ikon")
 				if tekstur is Texture2D:
 					ikon.texture = tekstur
 				ruang.add_child(ikon)
 		var nama: String = str(data.get("nama", ""))
-		# Label slot kekal ikut jenis slot (Head/Body/Leg/Hand/Backpack),
-		# bukan nama equipment yang dipakai.
+		# Label slot (Head/Body/Leg/Hand/Backpack/Left Hand/Right Hand/Drone)
+		# disembunyikan bila slot berisi supaya ikon memenuhi slot penuh.
 		if is_instance_valid(slot.get_meta("label_slot", null)):
-			(slot.get_meta("label_slot") as Label).text = str(maklumat.get("label", id))
+			var label_slot: Label = slot.get_meta("label_slot") as Label
+			label_slot.text = str(maklumat.get("label", id))
+			label_slot.visible = data.is_empty()
 		if data.is_empty():
 			slot.tooltip_text = str(maklumat.get("label", id))
 		else:
@@ -3199,8 +3223,8 @@ func _kemas_kini_slot_ganti() -> void:
 ## Saiz kotak slot ikut ukuran slot grid semasa (maks 38 px) supaya muat ruang
 ## stat tanpa mengubah saiz panel 264 x 472.
 func _kemas_kini_gaya_slot_ganti() -> void:
-	# Equipment ada 5 slot (3 baris) supaya muat ruang stat 120 px.
-	var saiz_maks: float = 34.0 if mod_sumber == MOD_EQUIPMENT else 38.0
+	# Equipment ada 5 slot (3 baris); Tools & Weapon ada 3 slot sebaris.
+	var saiz_maks: float = 34.0 if mod_sumber == MOD_EQUIPMENT else 32.0
 	var saiz: float = clampf(_ukuran_slot, 26.0, saiz_maks)
 	for id in _slot_ganti.keys():
 		var slot: SlotGrid = _slot_ganti[id].get("slot")
@@ -3209,14 +3233,25 @@ func _kemas_kini_gaya_slot_ganti() -> void:
 
 ## API untuk DroneDeployer: id item dalam slot Tool / Weapon ("" = kosong).
 func id_slot_tool_weapon(slot: String) -> String:
-	var id_item: String = str(_pilihan_tool_weapon.get(slot, ""))
+	var s: String = _slot_ui_normalis(slot)
+	var id_item: String = str(_pilihan_tool_weapon.get(s, ""))
 	if id_item == "":
 		var pemain: Node = _pemain_tempatan()
 		if pemain != null:
-			id_item = EquipSenjataRef.item_slot(pemain, slot)
+			id_item = EquipSenjataRef.item_slot(pemain, s)
 			if id_item != "":
-				_pilihan_tool_weapon[slot] = id_item
+				_pilihan_tool_weapon[s] = id_item
 	return id_item
+
+static func _slot_ui_normalis(slot: String) -> String:
+	match str(slot):
+		"left", "left_hand", "kiri":
+			return "left_hand"
+		"right", "right_hand", "kanan", "tool":
+			return "right_hand"
+		"drone", "weapon":
+			return "drone"
+	return ""
 
 func _pemain_tempatan() -> Node:
 	if not is_inside_tree():
@@ -3235,13 +3270,9 @@ static func id_dilindungi_pemain(pemain: Node, id_item: String) -> bool:
 		for nilai in (slot_items as Dictionary).values():
 			if str(nilai) == id_item:
 				return true
-	var pilihan = pemain.get_meta(META_TOOL_WEAPON, {})
-	if typeof(pilihan) == TYPE_DICTIONARY:
-		var pil: Dictionary = pilihan
-		if str(pil.get("tool", "")) == id_item or str(pil.get("weapon", "")) == id_item:
+	for nilai in EquipSenjataRef.slot_items(pemain).values():
+		if str(nilai) == id_item:
 			return true
-	if id_item == PistolVisualRef.ID_PISTOL and PistolVisualRef.senjata_aktif(pemain) == id_item:
-		return true
 	return false
 
 ## Baca pilihan Tool / Weapon yang disimpan pada pemain supaya slot kekal
@@ -3249,27 +3280,24 @@ static func id_dilindungi_pemain(pemain: Node, id_item: String) -> bool:
 ## melindungi item tersebut). Pistol aktif menjadi sandaran slot Weapon.
 func _muat_pilihan_weapon() -> void:
 	var pemain: Node = _pemain_tempatan()
-	var tool_id := ""
-	var weapon_id := ""
+	var pilihan: Dictionary = {"left_hand": "", "right_hand": "", "drone": ""}
 	if pemain != null:
-		var pilihan: Dictionary = EquipSenjataRef.slot_items(pemain)
-		tool_id = str(pilihan.get("tool", ""))
-		weapon_id = str(pilihan.get("weapon", ""))
-	if weapon_id == "" and pemain != null:
-		var id: String = PistolVisualRef.senjata_aktif(pemain)
-		if id == PistolVisualRef.ID_PISTOL:
-			weapon_id = id
-	_pilihan_tool_weapon = {"tool": tool_id, "weapon": weapon_id}
+		var semasa: Dictionary = EquipSenjataRef.slot_items(pemain)
+		for s in EquipSenjataRef.SLOTS:
+			pilihan[str(s)] = str(semasa.get(str(s), ""))
+	_pilihan_tool_weapon = pilihan
 
-## Tetapkan satu slot Tool / Weapon (dan snapshot datanya) pada pemain.
-## Pilihan disimpan pada meta pemain supaya kekal antara paparan dan MP.
+## Tetapkan satu slot Left Hand / Right Hand / Drone (dan snapshot datanya)
+## pada pemain. Pilihan disimpan pada meta pemain supaya kekal antara paparan
+## dan MP (SP dan MP guna logik yang sama).
 func _set_pilihan_tool_weapon(slot: String, id_item: String, data: Dictionary = {}) -> void:
-	if not _pilihan_tool_weapon.has(slot):
+	var s: String = _slot_ui_normalis(slot)
+	if not _pilihan_tool_weapon.has(s):
 		return
-	_pilihan_tool_weapon[slot] = id_item
+	_pilihan_tool_weapon[s] = id_item
 	var pemain: Node = _pemain_tempatan()
 	if pemain != null:
-		EquipSenjataRef.set_slot(pemain, slot, id_item, data)
+		EquipSenjataRef.set_slot(pemain, s, id_item, data)
 
 func _slot_ganti_untuk(slot) -> String:
 	for id in _slot_ganti.keys():

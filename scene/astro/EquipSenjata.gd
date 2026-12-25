@@ -1,17 +1,25 @@
 class_name EquipSenjata
 extends RefCounted
 
-## Logik kongsi SP & MP untuk slot Tool / Weapon: drone dan Gun masuk slot
-## Weapon; item lain (tool) masuk slot Tool. Satu item satu slot. Item yang
-## sedang dipakai tidak lagi berada dalam beg; unequip mengembalikannya ke beg.
+## Logik kongsi SP & MP untuk tiga slot peralatan pemain:
+## - left_hand / right_hand: Drill, Pickaxe atau Gun
+## - drone: Light/Medium/Heavy Drone
+## Satu item satu slot. Item yang sedang dipakai tidak lagi berada dalam beg;
+## unequip mengembalikannya ke beg. Tool/Gun auto masuk Right Hand dahulu,
+## kemudian Left Hand jika Right Hand sudah berisi.
 
-const SLOTS: Array = ["tool", "weapon"]
+const SLOTS: Array = ["left_hand", "right_hand", "drone"]
+const SLOTS_TANGAN: Array = ["left_hand", "right_hand"]
 const META_SLOT: String = "pilihan_tool_weapon"
 const META_DATA: String = "tool_weapon_data"
 const ID_PISTOL: String = "item_0043"
+const ID_KAPAK: String = "item_0044"
+const ID_GERUDI: String = "item_0045"
 const DRONE_IDS: Array = ["drone_ringan", "drone_sederhana", "drone_berat"]
 const IKON_DRON: Texture2D = preload("res://scene/WeaponAttachment/Drone/Image_836.png")
 const IKON_PISTOL: Texture2D = preload("res://scene/Item/0043Pistol/Image_pistol.png")
+const IKON_KAPAK: Texture2D = preload("res://scene/Item/0044Pickaxe/Image_pickaxe.png")
+const IKON_GERUDI: Texture2D = preload("res://scene/Item/0045Drill/Image_drill.png")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 
 const DATA_DRONE: Dictionary = {
@@ -32,6 +40,24 @@ const DATA_DRONE: Dictionary = {
 	},
 }
 
+const DATA_ALAT: Dictionary = {
+	"item_0043": {
+		"nama": "Gun",
+		"ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png",
+		"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
+	},
+	"item_0044": {
+		"nama": "Pickaxe",
+		"ikon_path": "res://scene/Item/0044Pickaxe/Image_pickaxe.png",
+		"scene_path": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn",
+	},
+	"item_0045": {
+		"nama": "Drill",
+		"ikon_path": "res://scene/Item/0045Drill/Image_drill.png",
+		"scene_path": "res://scene/Item/0045Drill/0045Drill.tscn",
+	},
+}
+
 const IKON_MENGIKUT_ID: Dictionary = {
 	"item_0001": "res://scene/Item/0001BasicIronOre/Image_959.png",
 	"item_0002": "res://scene/Item/0002MeteoriteIce/Image_393.png",
@@ -40,14 +66,73 @@ const IKON_MENGIKUT_ID: Dictionary = {
 	"item_0009": "res://scene/Item/0009Steel/Image_steel.png",
 }
 
-static func adalah_weapon(id_item: String) -> bool:
-	return id_item.begins_with("drone_") or id_item == ID_PISTOL
+static func adalah_drone(id_item: String) -> bool:
+	return DRONE_IDS.has(id_item)
 
-## Slot yang sah untuk satu id item: \"weapon\" atau \"tool\".
+## Tool/Gun yang sah untuk Left Hand / Right Hand.
+static func adalah_alat_tangan(id_item: String) -> bool:
+	return id_item == ID_PISTOL or id_item == ID_KAPAK or id_item == ID_GERUDI
+
+## Keserasian lama: dron dan Gun dikira Weapon.
+static func adalah_weapon(id_item: String) -> bool:
+	return adalah_drone(id_item) or id_item == ID_PISTOL
+
+## Jenis alat ikut id: "drone", "pistol", "kapak", "gerudi" atau "".
+static func jenis_alat(id_item: String) -> String:
+	if adalah_drone(id_item):
+		return "drone"
+	if id_item == ID_PISTOL:
+		return "pistol"
+	if id_item == ID_KAPAK:
+		return "kapak"
+	if id_item == ID_GERUDI:
+		return "gerudi"
+	return ""
+
+## Slot lalai untuk satu id: drone -> "drone", tool/Gun -> "right_hand".
 static func slot_untuk_id(id_item: String) -> String:
 	if id_item.is_empty():
 		return ""
-	return "weapon" if adalah_weapon(id_item) else "tool"
+	if adalah_drone(id_item):
+		return "drone"
+	if adalah_alat_tangan(id_item):
+		return "right_hand"
+	return ""
+
+## Benar bila `slot` sah untuk id item tersebut (Drone khusus, tool/Gun dua tangan).
+static func slot_sah_untuk_id(id_item: String, slot: String) -> bool:
+	var s: String = _normalis_slot(slot)
+	if s.is_empty():
+		return false
+	if adalah_drone(id_item):
+		return s == "drone"
+	if adalah_alat_tangan(id_item):
+		return SLOTS_TANGAN.has(s)
+	return false
+
+## Auto pilih slot tangan: Right Hand dahulu, kemudian Left Hand.
+## Jika kedua-dua penuh, kekalkan Right Hand (cara tukar sedia ada: item lama
+## dipulangkan ke beg oleh pemanggil).
+static func slot_tangan_auto(pemain: Node, id_item: String) -> String:
+	var items: Dictionary = slot_items(pemain)
+	var kanan: String = str(items.get("right_hand", ""))
+	var kiri: String = str(items.get("left_hand", ""))
+	if kanan == "":
+		return "right_hand"
+	if kiri == "":
+		return "left_hand"
+	return "right_hand"
+
+## Tukar nama slot lama (tool/weapon) atau alias ringkas kepada slot baharu.
+static func _normalis_slot(slot: String) -> String:
+	match str(slot):
+		"left", "left_hand", "kiri":
+			return "left_hand"
+		"right", "right_hand", "kanan", "tool":
+			return "right_hand"
+		"drone", "weapon":
+			return "drone"
+	return ""
 
 static func _item_meta(pemain: Node) -> Dictionary:
 	if pemain == null or not is_instance_valid(pemain):
@@ -65,33 +150,47 @@ static func _item_meta(pemain: Node) -> Dictionary:
 
 ## {slot: id_item} yang sedang di-equip pada pemain.
 static func slot_items(pemain: Node) -> Dictionary:
-	var hasil: Dictionary = {"tool": "", "weapon": ""}
+	var hasil: Dictionary = {"left_hand": "", "right_hand": "", "drone": ""}
 	var ada: Dictionary = _item_meta(pemain)
 	for slot in SLOTS:
 		hasil[slot] = str(ada.get(slot, ""))
 	return hasil
 
 static func item_slot(pemain: Node, slot: String) -> String:
-	if not SLOTS.has(slot):
+	var s: String = _normalis_slot(slot)
+	if not SLOTS.has(s):
 		return ""
-	return str(slot_items(pemain).get(slot, ""))
+	return str(slot_items(pemain).get(s, ""))
 
 ## Id senjata yang sedang diaktifkan pada tangan pemain ("" = tiada).
 static func senjata_aktif(pemain: Node) -> String:
 	return PistolVisualRef.senjata_aktif(pemain)
 
-## Benar bila Gun di-equip dalam slot Weapon DAN diaktifkan pada tangan.
-static func pistol_aktif(pemain: Node) -> bool:
-	return item_slot(pemain, "weapon") == ID_PISTOL and senjata_aktif(pemain) == ID_PISTOL
+static func tangan_senjata_aktif(pemain: Node) -> String:
+	return PistolVisualRef.tangan_senjata(pemain)
 
-## Aktifkan atau simpan senjata di tangan. Hanya item yang benar-benar berada
-## dalam slot Weapon boleh diaktifkan; selain itu pistol disembunyikan. Logik
-## ini dikongsi SP & MP dan sedia untuk logik tembakan kemudian.
+## Benar bila Gun di-equip dalam salah satu tangan DAN diaktifkan.
+static func pistol_aktif(pemain: Node) -> bool:
+	if senjata_aktif(pemain) != ID_PISTOL:
+		return false
+	var t: String = tangan_senjata_aktif(pemain)
+	return t != "" and item_slot(pemain, t) == ID_PISTOL
+
+static func tangan_guna(pemain: Node, id_item: String) -> String:
+	var items: Dictionary = slot_items(pemain)
+	for slot in SLOTS_TANGAN:
+		if str(items.get(slot, "")) == id_item:
+			return str(slot)
+	return ""
+
+## Aktifkan atau simpan Gun di tangan yang memegangnya. Hanya Gun yang benar-
+## benar berada dalam Left Hand / Right Hand boleh diaktifkan.
 static func set_senjata_aktif(pemain: Node, id_item: String) -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
-	var sah: bool = id_item == ID_PISTOL and item_slot(pemain, "weapon") == ID_PISTOL
-	PistolVisualRef.set_senjata(pemain, ID_PISTOL if sah else "")
+	var tangan: String = tangan_guna(pemain, ID_PISTOL) if id_item == ID_PISTOL else ""
+	var sah: bool = id_item == ID_PISTOL and tangan != ""
+	PistolVisualRef.set_senjata(pemain, ID_PISTOL if sah else "", tangan)
 
 static func ada_di_slot(pemain: Node, id_item: String) -> bool:
 	if id_item.is_empty():
@@ -100,6 +199,21 @@ static func ada_di_slot(pemain: Node, id_item: String) -> bool:
 		if str(nilai) == id_item:
 			return true
 	return false
+
+## Tangan yang menggerakkan aksi: "lombong" ikut Drill, "harvest" ikut Pickaxe.
+## Fallback Right Hand supaya tingkah laku lama tanpa alat kekal sama.
+static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
+	var cari: String = ""
+	if aksi == "lombong":
+		cari = ID_GERUDI
+	elif aksi == "harvest":
+		cari = ID_KAPAK
+	var items: Dictionary = slot_items(pemain)
+	if cari != "":
+		for slot in SLOTS_TANGAN:
+			if str(items.get(slot, "")) == cari:
+				return str(slot)
+	return "right_hand"
 
 static func _data_meta(pemain: Node) -> Dictionary:
 	if pemain == null or not is_instance_valid(pemain):
@@ -111,8 +225,9 @@ static func _data_meta(pemain: Node) -> Dictionary:
 
 ## Data item yang disimpan untuk satu slot (nama, ikon, dll).
 static func data_slot(pemain: Node, slot: String) -> Dictionary:
+	var s: String = _normalis_slot(slot)
 	var peta: Dictionary = _data_meta(pemain)
-	var mentah = peta.get(slot, {})
+	var mentah = peta.get(s, {})
 	if typeof(mentah) == TYPE_DICTIONARY:
 		return (mentah as Dictionary).duplicate(true)
 	return {}
@@ -134,13 +249,21 @@ static func data_lalai(id_item: String) -> Dictionary:
 			"scene_path": str(d.get("scene_path", "")),
 			"kuantiti": 1,
 		}
-	if id_item == ID_PISTOL:
+	if DATA_ALAT.has(id_item):
+		var a: Dictionary = DATA_ALAT[id_item]
+		var ikon_alat: Texture2D = null
+		if id_item == ID_PISTOL:
+			ikon_alat = IKON_PISTOL
+		elif id_item == ID_KAPAK:
+			ikon_alat = IKON_KAPAK
+		elif id_item == ID_GERUDI:
+			ikon_alat = IKON_GERUDI
 		return {
 			"id": id_item,
-			"nama": "Gun",
-			"ikon": IKON_PISTOL,
-			"ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png",
-			"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
+			"nama": str(a.get("nama", id_item)),
+			"ikon": ikon_alat,
+			"ikon_path": str(a.get("ikon_path", "")),
+			"scene_path": str(a.get("scene_path", "")),
 			"kuantiti": 1,
 		}
 	var ikon_path: String = str(IKON_MENGIKUT_ID.get(id_item, ""))
@@ -180,42 +303,93 @@ static func _data_bersih(data: Dictionary, id_item: String) -> Dictionary:
 
 ## Set satu slot. `data` (jika ada) disimpan sebagai snapshot untuk UI.
 static func set_slot(pemain: Node, slot: String, id_item: String, data: Dictionary = {}) -> void:
-	if pemain == null or not is_instance_valid(pemain) or not SLOTS.has(slot):
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var s: String = _normalis_slot(slot)
+	if not SLOTS.has(s):
+		return
+	if id_item != "" and not slot_sah_untuk_id(id_item, s):
 		return
 	var items: Dictionary = slot_items(pemain)
-	items[slot] = id_item
+	items[s] = id_item
 	var bersih: Dictionary = {}
-	for s in SLOTS:
-		var v := str(items.get(s, ""))
+	for k in SLOTS:
+		var v := str(items.get(k, ""))
 		if v != "":
-			bersih[s] = v
+			bersih[k] = v
 	pemain.set_meta(META_SLOT, bersih)
 	var peta: Dictionary = _data_meta(pemain)
 	if id_item == "":
-		peta.erase(slot)
+		peta.erase(s)
 	elif not data.is_empty():
-		peta[slot] = _data_bersih(data, id_item)
-	elif not peta.has(slot) or str((peta.get(slot, {}) as Dictionary).get("id", "")) != id_item:
-		peta[slot] = data_lalai(id_item)
+		peta[s] = _data_bersih(data, id_item)
+	elif not peta.has(s) or str((peta.get(s, {}) as Dictionary).get("id", "")) != id_item:
+		peta[s] = data_lalai(id_item)
 	pemain.set_meta(META_DATA, peta)
-	if slot == "weapon":
-		# Equip atau tukar item Weapon: pistol sentiasa bermula tersimpan.
-		PistolVisualRef.set_senjata(pemain, "")
+	# Equip atau tukar item tangan: pistol yang tidak lagi sah disimpan.
+	if SLOTS_TANGAN.has(s) or s == "drone":
+		var tangan_aktif: String = tangan_senjata_aktif(pemain)
+		if senjata_aktif(pemain) == ID_PISTOL \
+				and (tangan_aktif == "" or item_slot(pemain, tangan_aktif) != ID_PISTOL):
+			PistolVisualRef.set_senjata(pemain, "")
 
-## Tetapkan kedua-dua slot sekali gus (sync pemain jauh / pulih relog).
+static func _id_tangan_sah(id_item: String) -> bool:
+	return adalah_alat_tangan(id_item)
+
+## Tetapkan semua slot sekali gus (sync pemain jauh / pulih relog).
+## Menyokong data lama {tool, weapon}: tool -> Right Hand, weapon dron -> Drone,
+## weapon Gun -> Right Hand (atau Left Hand jika Right Hand penuh).
 static func set_slot_items(pemain: Node, items: Dictionary, data_map: Dictionary = {}) -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
+	var bahan: Dictionary = {}
+	if typeof(items) == TYPE_DICTIONARY:
+		for k in SLOTS:
+			if items.has(k):
+				bahan[k] = str(items.get(k, ""))
+		# Data lama: tool + weapon.
+		var lama_tool: String = str(items.get("tool", ""))
+		var lama_weapon: String = str(items.get("weapon", ""))
+		if lama_tool != "":
+			if not bahan.has("right_hand") or str(bahan.get("right_hand", "")) == "":
+				bahan["right_hand"] = lama_tool
+			elif not bahan.has("left_hand") or str(bahan.get("left_hand", "")) == "":
+				bahan["left_hand"] = lama_tool
+		if lama_weapon != "":
+			if adalah_drone(lama_weapon):
+				if not bahan.has("drone") or str(bahan.get("drone", "")) == "":
+					bahan["drone"] = lama_weapon
+			elif adalah_alat_tangan(lama_weapon):
+				if not bahan.has("right_hand") or str(bahan.get("right_hand", "")) == "":
+					bahan["right_hand"] = lama_weapon
+				elif not bahan.has("left_hand") or str(bahan.get("left_hand", "")) == "":
+					bahan["left_hand"] = lama_weapon
 	var bersih: Dictionary = {}
 	var lama: Dictionary = _data_meta(pemain)
 	var peta: Dictionary = {}
 	for slot in SLOTS:
-		var id_item: String = str(items.get(slot, "")) if typeof(items) == TYPE_DICTIONARY else ""
-		if id_item == "":
+		var id_item: String = str(bahan.get(slot, ""))
+		if id_item == "" or not slot_sah_untuk_id(id_item, slot):
 			continue
 		bersih[slot] = id_item
-		if typeof(data_map) == TYPE_DICTIONARY and typeof(data_map.get(slot, null)) == TYPE_DICTIONARY:
-			peta[slot] = _data_bersih(data_map.get(slot, {}), id_item)
+		var data_mentah = null
+		if typeof(data_map) == TYPE_DICTIONARY:
+			if typeof(data_map.get(slot, null)) == TYPE_DICTIONARY:
+				data_mentah = data_map.get(slot, {})
+			elif slot == "right_hand" and typeof(data_map.get("tool", null)) == TYPE_DICTIONARY \
+					and str((data_map.get("tool", {}) as Dictionary).get("id", "")) == id_item:
+				data_mentah = data_map.get("tool", {})
+			elif slot == "left_hand" and typeof(data_map.get("tool", null)) == TYPE_DICTIONARY \
+					and str((data_map.get("tool", {}) as Dictionary).get("id", "")) == id_item:
+				data_mentah = data_map.get("tool", {})
+			elif slot == "drone" and typeof(data_map.get("weapon", null)) == TYPE_DICTIONARY \
+					and str((data_map.get("weapon", {}) as Dictionary).get("id", "")) == id_item:
+				data_mentah = data_map.get("weapon", {})
+			elif slot in SLOTS_TANGAN and typeof(data_map.get("weapon", null)) == TYPE_DICTIONARY \
+					and str((data_map.get("weapon", {}) as Dictionary).get("id", "")) == id_item:
+				data_mentah = data_map.get("weapon", {})
+		if typeof(data_mentah) == TYPE_DICTIONARY:
+			peta[slot] = _data_bersih(data_mentah, id_item)
 		elif typeof(lama.get(slot, null)) == TYPE_DICTIONARY \
 				and str((lama.get(slot, {}) as Dictionary).get("id", "")) == id_item:
 			peta[slot] = lama.get(slot)
@@ -223,8 +397,7 @@ static func set_slot_items(pemain: Node, items: Dictionary, data_map: Dictionary
 			peta[slot] = data_lalai(id_item)
 	pemain.set_meta(META_SLOT, bersih)
 	pemain.set_meta(META_DATA, peta)
-	# Sinkron slot (termasuk relog MP): pistol kekal tersimpan sehingga
-	# pemain mengaktifkannya melalui butang Weapon Attachment.
+	# Sinkron penuh (relog/MP): Gun kekal tersimpan sehingga diaktifkan.
 	PistolVisualRef.set_senjata(pemain, "")
 
 ## Data JSON-safe untuk simpan SP (tanpa Texture2D).

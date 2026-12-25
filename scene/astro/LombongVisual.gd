@@ -11,6 +11,7 @@ extends Sprite2D
 ## bahu atau badan astronaut) untuk semua pemain SP/MP.
 
 const SHEET: Texture2D = preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 ## 6 frame mendatar (160x160 setiap satu). Satu kitaran penuh = 1 saat,
 ## sama dengan selang ketukan meteorit (1 s).
@@ -30,6 +31,7 @@ var _aktif: bool = false
 var _masa: float = 0.0
 var _kunci_gelung: String = ""
 var _gelung_dimulakan: bool = false
+var _tangan_sekarang: String = "right_hand"
 
 func _ready() -> void:
 	visible = false
@@ -51,17 +53,24 @@ func _process(delta: float) -> void:
 			frame = 0
 			_kunci_gelung = "lombong_%d" % astro.get_instance_id()
 			_gelung_dimulakan = true
+			_tangan_sekarang = EquipSenjataRef.tangan_untuk_aksi(astro, "lombong")
 			_kemas_kini_arah(astro)
 			texture = _tekstur_lombong(astro)
 			# Gerudi mula dari awal setiap sesi melombong dan berulang
 			# sepanjang animasi melombong berjalan.
 			Sfx.mula_gelung(_kunci_gelung, "mining_drill", astro.global_position, -5.0, 1.0, true)
 		else:
+			_tangan_sekarang = EquipSenjataRef.tangan_untuk_aksi(astro, "lombong")
 			_kemas_kini_arah(astro)
 			Sfx.kemas_kini_gelung(_kunci_gelung, astro.global_position)
 		_masa += delta
 		frame = int(_masa / TEMPOH_FRAME) % BILANGAN_FRAME
-		offset = OFFSET_ALAT + (GOYANG_ALAT[clampi(frame, 0, GOYANG_ALAT.size() - 1)] as Vector2)
+		var kiri: bool = _tangan_sekarang == "left_hand"
+		flip_h = kiri
+		var goyang: Vector2 = GOYANG_ALAT[clampi(frame, 0, GOYANG_ALAT.size() - 1)] as Vector2
+		if kiri:
+			goyang.x = -goyang.x
+		offset = OFFSET_ALAT + goyang
 		visible = true
 		_sorok_sprite_angkasa(astro, true)
 	elif _aktif:

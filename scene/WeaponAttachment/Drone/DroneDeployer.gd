@@ -42,7 +42,7 @@ func _ready() -> void:
 	tooltip_text = "Weapon Attachment"
 	_pra_panaskan_aset()
 	icon = _ikon_slot_weapon()
-	_id_slot_terakhir = _id_tool_weapon("weapon")
+	_id_slot_terakhir = _id_tool_weapon("drone")
 	_sambung_inventori.call_deferred()
 	_sambung_panel_pemain.call_deferred()
 	_susun_tanda_aktif.call_deferred()
@@ -82,7 +82,7 @@ func _pra_panaskan_aset() -> void:
 func _process(_delta: float) -> void:
 	if not is_inside_tree():
 		return
-	var id := _id_tool_weapon("weapon")
+	var id := _id_tool_weapon("drone")
 	if id != _id_slot_terakhir:
 		_kemas_kini_alat()
 
@@ -100,7 +100,7 @@ func _pemain_tempatan() -> Node:
 		return null
 	return EquipSuitRef.cari_pemain_tempatan(get_tree())
 
-## Item yang sedang di-equip dalam slot Tool atau Weapon pemain ("", "tool", "weapon").
+## Item yang sedang di-equip dalam slot pemain (cth. "drone", "left_hand", "right_hand").
 func _id_tool_weapon(slot: String) -> String:
 	if is_inside_tree():
 		var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree())
@@ -155,14 +155,14 @@ func _ada_dalam_beg(id_item: String) -> bool:
 			return true
 	return false
 
-## Benar bila dron sedang di-equip dalam slot Weapon pemain.
+## Benar bila dron sedang di-equip dalam slot Drone pemain.
 func _ada_di_slot_weapon(id_item: String) -> bool:
 	if id_item == "":
 		return false
-	return _id_tool_weapon("weapon") == id_item
+	return _id_tool_weapon("drone") == id_item
 
 # Senarai indeks jenis dron yang sah: hanya dron yang sedang di-equip dalam
-# slot Weapon.
+# slot Drone.
 func _jenis_terbuka() -> Array:
 	var hasil: Array = []
 	for i in drone_scenes.size():
@@ -194,7 +194,7 @@ func _indeks_drone_id(id_item: String) -> int:
 	return -1
 
 func _indeks_drone_slot_weapon() -> int:
-	return _indeks_drone_id(_id_tool_weapon("weapon"))
+	return _indeks_drone_id(_id_tool_weapon("drone"))
 
 ## Data item untuk satu slot: cari dalam beg dahulu, kemudian snapshot slot.
 func _data_item_slot(slot: String, id_item: String) -> Dictionary:
@@ -212,12 +212,13 @@ func _data_item_slot(slot: String, id_item: String) -> Dictionary:
 			return data
 	return {}
 
-## Ikon butang utama: ikut item di slot Weapon; kosong = ikon lalai.
+## Ikon butang Weapon Attachment: ikut dron dalam slot Drone sahaja;
+## slot kosong (atau bukan dron) = weapon_attachment_default.png.
 func _ikon_slot_weapon() -> Texture2D:
-	var id := _id_tool_weapon("weapon")
-	if id.is_empty():
+	var id := _id_tool_weapon("drone")
+	if id.is_empty() or not _ialah_drone(id):
 		return IKON_LALAI
-	var data: Dictionary = _data_item_slot("weapon", id)
+	var data: Dictionary = _data_item_slot("drone", id)
 	if data.get("ikon") is Texture2D:
 		return data["ikon"] as Texture2D
 	var lalai: Dictionary = EquipSenjataRef.data_lalai(id)
@@ -226,15 +227,17 @@ func _ikon_slot_weapon() -> Texture2D:
 	return IKON_LALAI
 
 func _susun_tanda_aktif() -> void:
-	var id := _id_tool_weapon("weapon")
+	var id := _id_tool_weapon("drone")
 	var ikon: Texture2D = _ikon_slot_weapon()
 	var aktif: bool = false
+	var pemain := _pemain_tempatan()
+	if pemain != null:
+		_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
 	if _ialah_drone(id):
 		aktif = not _dalam_kapal and active_index >= 0 and active_index == _indeks_drone_id(id)
-	elif id == EquipSenjataRef.ID_PISTOL:
-		var pemain := _pemain_tempatan()
-		if pemain != null:
-			_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
+	elif _ialah_drone(id) == false and pemain != null \
+			and EquipSenjataRef.tangan_guna(pemain, EquipSenjataRef.ID_PISTOL) != "":
+		# Tiada dron: butang kekal boleh aktif/simpan Gun di tangan.
 		aktif = not _dalam_kapal and _gun_aktif
 	if aktif and ikon != null:
 		icon = IkonWarnaRef.ikon(ikon, WARNA_AKTIF)
@@ -242,19 +245,14 @@ func _susun_tanda_aktif() -> void:
 		icon = ikon
 	self_modulate = Color.WHITE
 
-## Dipanggil selepas inventory/panel/slot Weapon berubah.
+## Dipanggil selepas inventory/panel/slot Drone atau tangan berubah.
 func _kemas_kini_alat() -> void:
-	var id := _id_tool_weapon("weapon")
+	var id := _id_tool_weapon("drone")
 	_id_slot_terakhir = id
 	if active_index >= 0 and _indeks_drone_id(id) != active_index:
 		_matikan_drone()
 	var pemain := _pemain_tempatan()
-	if id != EquipSenjataRef.ID_PISTOL:
-		# Tukar kepada item lain / kosong: pistol terus disimpan.
-		_gun_aktif = false
-		if pemain != null:
-			EquipSenjataRef.set_senjata_aktif(pemain, "")
-	elif pemain != null:
+	if pemain != null:
 		_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
 	_susun_tanda_aktif()
 
@@ -291,13 +289,10 @@ func sedang_dalam_kapal() -> bool:
 	return _dalam_kapal
 
 func _on_self_pressed() -> void:
-	var id := _id_tool_weapon("weapon")
+	var id := _id_tool_weapon("drone")
 	if _dalam_kapal:
 		if _ialah_drone(id):
 			_tunjuk_hint("Drone is off while piloting the ship")
-		return
-	if id.is_empty():
-		_tunjuk_hint("Equip a weapon in the Weapon slot first")
 		return
 	if _ialah_drone(id):
 		var i := _indeks_drone_id(id)
@@ -308,16 +303,15 @@ func _on_self_pressed() -> void:
 		else:
 			_aktifkan(i)
 		return
-	if id == EquipSenjataRef.ID_PISTOL:
-		# Tekan = keluarkan pistol di tangan (ikon menyala); tekan lagi = simpan.
-		var pemain := _pemain_tempatan()
-		if pemain != null:
-			var aktif: bool = not EquipSenjataRef.pistol_aktif(pemain)
-			EquipSenjataRef.set_senjata_aktif(pemain, EquipSenjataRef.ID_PISTOL if aktif else "")
-			_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
-		else:
-			_gun_aktif = not _gun_aktif
+	# Slot Drone kosong: butang masih boleh aktif/simpan Gun yang di tangan.
+	var pemain := _pemain_tempatan()
+	if pemain != null and EquipSenjataRef.tangan_guna(pemain, EquipSenjataRef.ID_PISTOL) != "":
+		var aktif: bool = not EquipSenjataRef.pistol_aktif(pemain)
+		EquipSenjataRef.set_senjata_aktif(pemain, EquipSenjataRef.ID_PISTOL if aktif else "")
+		_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
 		_susun_tanda_aktif()
+		return
+	_tunjuk_hint("Equip a drone in the Drone slot first")
 
 # Aktifkan jenis dron i (jenis lain automatik dimatikan)
 func _aktifkan(i: int) -> void:
@@ -330,7 +324,7 @@ func _aktifkan(i: int) -> void:
 		return
 	var id_item: String = drone_item_ids[i] if i < drone_item_ids.size() else ""
 	if id_item == "" or not _ada_di_slot_weapon(id_item):
-		_tunjuk_hint("Equip a drone in the Weapon slot first")
+		_tunjuk_hint("Equip a drone in the Drone slot first")
 		return
 
 	# Multiplayer: server yang sahkan dan siar state dron.

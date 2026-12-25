@@ -51,6 +51,8 @@ const KATEGORI_ITEM: Dictionary = {
 	"item_0041": "Equipment",
 	"item_0042": "Equipment",
 	"item_0043": "Weapon",
+	"item_0044": "Tool",
+	"item_0045": "Tool",
 	"drone_ringan": "Drone",
 	"drone_sederhana": "Drone",
 	"drone_berat": "Drone",
@@ -59,10 +61,10 @@ const KATEGORI_ITEM: Dictionary = {
 static func kategori_item(id_item: String) -> String:
 	return str(KATEGORI_ITEM.get(id_item, "Common"))
 
-## Equipment, Aurora, dron dan weapon tidak boleh stack: satu item satu slot.
+## Equipment, Aurora, dron, weapon dan tool tidak boleh stack: satu item satu slot.
 static func boleh_stack(id_item: String) -> bool:
 	var kategori := kategori_item(id_item)
-	return not (kategori == "Equipment" or kategori == "Weapon" or kategori == "Drone")
+	return not (kategori == "Equipment" or kategori == "Weapon" or kategori == "Drone" or kategori == "Tool")
 
 static func _kunci_urut(data: Dictionary) -> Array:
 	var id_item := str(data.get("id", ""))

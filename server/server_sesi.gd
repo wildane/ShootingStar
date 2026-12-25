@@ -716,11 +716,13 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_kotor = true
 					_klien[id]["tool_weapon"] = p_tw
 				if data.has("senjata_aktif"):
-					# Senjata di tangan hanya sah bila item sama berada di slot Weapon.
+					# Gun hanya sah aktif bila berada dalam Left Hand atau Right Hand.
 					var sa_mentah := str(data.get("senjata_aktif", "")).strip_edges().substr(0, 40)
 					var tw_semasa = _klien[id].get("tool_weapon", {})
-					var sa_sah: bool = sa_mentah != "" and typeof(tw_semasa) == TYPE_DICTIONARY \
-						and str((tw_semasa as Dictionary).get("weapon", "")) == sa_mentah
+					var pistol_di_tangan: bool = typeof(tw_semasa) == TYPE_DICTIONARY \
+						and (str((tw_semasa as Dictionary).get("left_hand", "")) == "item_0043" \
+							or str((tw_semasa as Dictionary).get("right_hand", "")) == "item_0043")
+					var sa_sah: bool = sa_mentah == "item_0043" and pistol_di_tangan
 					_klien[id]["senjata_aktif"] = sa_mentah if sa_sah else ""
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
 					var l: Dictionary = data["lombong"]

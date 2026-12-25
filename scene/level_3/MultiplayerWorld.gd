@@ -89,7 +89,7 @@ var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
 var _suit_jauh: Dictionary = {} # id -> bool (Space Suit dipakai pemain jauh)
 var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh)
 var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
-var _tool_weapon_jauh: Dictionary = {} # id -> {tool/weapon: id_item} tool/weapon pemain jauh
+var _tool_weapon_jauh: Dictionary = {} # id -> {left_hand/right_hand/drone: id_item} pemain jauh
 var _senjata_aktif_jauh: Dictionary = {} # id -> id senjata aktif di tangan ("" = tiada)
 var _jantina_jauh: Dictionary = {} # id -> "lelaki"/"perempuan" (lalai lelaki)
 var _kepala_jauh: Dictionary = {} # id -> 81..90 (lalai 87)
@@ -1070,10 +1070,19 @@ func _on_world_update(players: Dictionary) -> void:
 		if data.has("tool_weapon") and typeof(data.get("tool_weapon")) == TYPE_DICTIONARY:
 			var tw_baru: Dictionary = {}
 			var tw_mentah: Dictionary = data.get("tool_weapon", {})
-			for slot in ["tool", "weapon"]:
+			for slot in ["left_hand", "right_hand", "drone"]:
 				var id_tw: String = str(tw_mentah.get(slot, ""))
 				if id_tw != "":
 					tw_baru[slot] = id_tw
+			# Migrasi data lama {tool, weapon} untuk klien lama.
+			var lama_tool: String = str(tw_mentah.get("tool", ""))
+			if lama_tool != "" and not tw_baru.has("right_hand"):
+				tw_baru["right_hand"] = lama_tool
+			var lama_weapon: String = str(tw_mentah.get("weapon", ""))
+			if lama_weapon.begins_with("drone_") and not tw_baru.has("drone"):
+				tw_baru["drone"] = lama_weapon
+			elif lama_weapon != "" and not tw_baru.has("right_hand"):
+				tw_baru["right_hand"] = lama_weapon
 			tool_weapon_berubah = not _tool_weapon_jauh.has(id) \
 				or _tool_weapon_jauh.get(id, {}) != tw_baru
 			if tool_weapon_berubah:

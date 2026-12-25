@@ -7,6 +7,7 @@ extends Sprite2D
 
 const ID_PISTOL: String = "item_0043"
 const META_SENJATA: String = "senjata_aktif"
+const META_TANGAN: String = "senjata_tangan"
 const TEKSTUR_PISTOL: Texture2D = preload("res://scene/astro/pistol_topdown.png")
 const SKALA_LALAI: float = 0.037
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
@@ -18,6 +19,9 @@ const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 ## (menghadap atas): glove kanan di kanan bingkai, x = +200 (tepi glove ~377).
 const ANCHOR_BASE: Vector2 = Vector2(-198.0, -15.0)  # (2, 150) pada 400x330
 const ANCHOR_ANGKASA: Vector2 = Vector2(200.0, -50.0) # (400, 175) pada 400x450
+## Cermin sisi untuk Left Hand (tangan kiri di sebelah bertentangan).
+const ANCHOR_KIRI_BASE: Vector2 = Vector2(198.0, -15.0)
+const ANCHOR_KIRI_ANGKASA: Vector2 = Vector2(-200.0, -50.0)
 
 var _aktif: bool = false
 
@@ -28,13 +32,39 @@ static func senjata_aktif(pemain: Node) -> String:
 	return str(pemain.get_meta(META_SENJATA, ""))
 
 
+## Tangan yang memegang pistol aktif: "left_hand", "right_hand" atau "".
+static func tangan_senjata(pemain: Node) -> String:
+	if pemain == null or not is_instance_valid(pemain):
+		return ""
+	var t: String = str(pemain.get_meta(META_TANGAN, ""))
+	return t if t == "left_hand" or t == "right_hand" else ""
+
+
+static func _tangan_pistol_dari_slot(pemain: Node) -> String:
+	var mentah = pemain.get_meta("pilihan_tool_weapon", {})
+	if typeof(mentah) != TYPE_DICTIONARY:
+		return ""
+	if str((mentah as Dictionary).get("right_hand", "")) == ID_PISTOL:
+		return "right_hand"
+	if str((mentah as Dictionary).get("left_hand", "")) == ID_PISTOL:
+		return "left_hand"
+	return ""
+
+
 ## Tetapkan senjata aktif pada pemain. "" atau selain pistol menyembunyikan
-## visual pistol. Item lain tidak diubah.
-static func set_senjata(pemain: Node, id_item: String) -> void:
+## visual pistol. Item lain tidak diubah. `tangan` menentukan Left/Right Hand.
+static func set_senjata(pemain: Node, id_item: String, tangan: String = "") -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
 	var id_bersih: String = ID_PISTOL if id_item == ID_PISTOL else ""
+	var t_bersih: String = ""
+	if id_bersih == ID_PISTOL:
+		if tangan == "left_hand" or tangan == "right_hand":
+			t_bersih = tangan
+		else:
+			t_bersih = _tangan_pistol_dari_slot(pemain)
 	pemain.set_meta(META_SENJATA, id_bersih)
+	pemain.set_meta(META_TANGAN, t_bersih)
 	var nod = pemain.get_node_or_null("Pistol")
 	if id_bersih == ID_PISTOL:
 		if nod == null:
@@ -99,7 +129,12 @@ func _kemas_kini() -> void:
 		scale = Vector2(absf(skala.x), absf(skala.y))
 		var kepala: Dictionary = _gerak_kepala(spr, angkasa)
 		rotation = spr.rotation + arah_asas + float(kepala.get("sudut", 0.0))
-		var anchor: Vector2 = ANCHOR_ANGKASA if angkasa else ANCHOR_BASE
+		var kiri: bool = tangan_senjata(pemain) == "left_hand"
+		var anchor: Vector2
+		if angkasa:
+			anchor = ANCHOR_KIRI_ANGKASA if kiri else ANCHOR_ANGKASA
+		else:
+			anchor = ANCHOR_KIRI_BASE if kiri else ANCHOR_BASE
 		var pangkah: Vector2 = anchor
 		var pangsi: Vector2 = kepala.get("pangsi", Vector2.ZERO)
 		var sudut: float = float(kepala.get("sudut", 0.0))
@@ -115,7 +150,12 @@ func _kemas_kini() -> void:
 		else:
 			scale = Vector2(SKALA_LALAI, SKALA_LALAI)
 		rotation = sumber.rotation + arah_asas
-		var anchor_lalai: Vector2 = ANCHOR_ANGKASA if angkasa else ANCHOR_BASE
+		var kiri_lalai: bool = tangan_senjata(pemain) == "left_hand"
+		var anchor_lalai: Vector2
+		if angkasa:
+			anchor_lalai = ANCHOR_KIRI_ANGKASA if kiri_lalai else ANCHOR_ANGKASA
+		else:
+			anchor_lalai = ANCHOR_KIRI_BASE if kiri_lalai else ANCHOR_BASE
 		var ofset_lalai: Vector2 = spr.offset if spr != null else Vector2.ZERO
 		position = (anchor_lalai + ofset_lalai).rotated(sumber.rotation) * scale.x
 

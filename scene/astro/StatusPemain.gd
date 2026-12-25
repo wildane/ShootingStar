@@ -102,6 +102,8 @@ const BERAT_ITEM: Dictionary = {
 	"item_0041": 5.0, # Aurora Glove - peralatan
 	"item_0042": 5.0, # Aurora Backpack - peralatan
 	"item_0043": 2.0, # Pistol - senjata
+	"item_0044": 2.0, # Pickaxe - alatan
+	"item_0045": 2.0, # Drill - alatan
 	"drone_ringan": 5.0, # Light Drone - mesin siap
 	"drone_sederhana": 5.0, # Medium Drone - mesin siap
 	"drone_berat": 5.0, # Heavy Drone - mesin siap

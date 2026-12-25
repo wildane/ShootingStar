@@ -167,9 +167,10 @@ func _jalan() -> void:
 		"P7: Pistol dan dron dikelaskan Weapon; item lain kekal Tool")
 	panel.call("_pilih_untuk_slot_tool_weapon", _item_pistol())
 	await _tunggu(100)
-	_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == ID_PISTOL
-			and str(panel.call("id_slot_tool_weapon", "tool")) == "",
-		"P8: pistol dipilih ke slot Weapon sahaja")
+	_semak(str(panel.call("id_slot_tool_weapon", "right_hand")) == ID_PISTOL
+			and str(panel.call("id_slot_tool_weapon", "left_hand")) == ""
+			and str(panel.call("id_slot_tool_weapon", "drone")) == "",
+		"P8: pistol auto masuk Right Hand dahulu (Drone kosong)")
 	var pistol := _pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak((pistol == null or not pistol.visible)
 			and PISTOL_VISUAL.senjata_aktif(_pemain) == "",
@@ -283,17 +284,17 @@ func _jalan() -> void:
 	# Panel dibuka semula: pilihan Weapon kekal.
 	await _tutup_panel()
 	panel = await _buka_panel()
-	_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == ID_PISTOL
+	_semak(str(panel.call("id_slot_tool_weapon", "right_hand")) == ID_PISTOL
 			and PISTOL_VISUAL.senjata_aktif(_pemain) == ID_PISTOL,
-		"P12: pilihan pistol dan keadaan aktif kekal bila panel Tools / Weapon dibuka semula")
+		"P12: pilihan pistol (Right Hand) dan keadaan aktif kekal bila panel dibuka semula")
 	# Pilih pistol sekali lagi = kosongkan slot; visual pistol tersorok.
 	panel.call("_pilih_untuk_slot_tool_weapon", _item_pistol())
 	await _tunggu(80)
 	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
-	_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == ""
+	_semak(str(panel.call("id_slot_tool_weapon", "right_hand")) == ""
 			and PISTOL_VISUAL.senjata_aktif(_pemain) == ""
 			and (pistol == null or not pistol.visible),
-		"P13: kosongkan slot Weapon menyorokkan pistol dari tangan")
+		"P13: kosongkan slot Right Hand menyorokkan pistol dari tangan")
 	await _tutup_panel()
 	if is_instance_valid(_pemain):
 		_pemain.queue_free()

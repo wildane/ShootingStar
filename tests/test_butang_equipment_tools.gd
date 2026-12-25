@@ -90,6 +90,7 @@ func _jalan() -> void:
 		_item("item_0009", "Steel", ikon, 2),
 		_item("item_0008", "Husk Slime", ikon, 1),
 		_item("drone_ringan", "Light Drone", load(IKON_DRONE) as Texture2D, 1),
+		_item("item_0045", "Drill", ikon, 1),
 	])
 	_ui = INVENTORI_UI.instantiate()
 	add_child(_ui)
@@ -201,26 +202,42 @@ func _jalan() -> void:
 		_semak(panel != null and str(panel.get("mod_sumber")) == "pemain_tools_weapon",
 			"T13: Tools / Weapon membuka paparan Player Inventory mod Tools / Weapon")
 		if panel != null:
-			var ts := _slot_ganti(panel, "tool")
-			var ws := _slot_ganti(panel, "weapon")
-			_semak(ts != null and ws != null and panel.find_child("RuangStatPemain", true, false) == null,
-				"T14: slot Tool dan Weapon menggantikan stat")
-			# Pilih item dalam beg untuk slot Tool / Weapon (double-tap = pilih).
-			var sel = panel.get("_slot_tap_terakhir")
-			panel.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0009", "nama": "Steel"})
+			var ls := _slot_ganti(panel, "left_hand")
+			var rs := _slot_ganti(panel, "right_hand")
+			var ds := _slot_ganti(panel, "drone")
+			var lbl_l := ls.find_child("LabelSlot", true, false) as Label if ls != null else null
+			var lbl_r := rs.find_child("LabelSlot", true, false) as Label if rs != null else null
+			var lbl_d := ds.find_child("LabelSlot", true, false) as Label if ds != null else null
+			_semak(ls != null and rs != null and ds != null
+					and lbl_l != null and lbl_l.text == "Left Hand" and lbl_l.visible
+					and lbl_r != null and lbl_r.text == "Right Hand" and lbl_r.visible
+					and lbl_d != null and lbl_d.text == "Drone" and lbl_d.visible
+					and panel.find_child("RuangStatPemain", true, false) == null,
+				"T14: slot Left Hand, Right Hand dan Drone menggantikan stat")
+			# Pilih Dril dalam beg: auto masuk Right Hand dahulu.
+			panel.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0045", "nama": "Drill"})
 			await _tunggu(120)
-			var tool_id := str(panel.call("id_slot_tool_weapon", "tool"))
-			var weapon_id := str(panel.call("id_slot_tool_weapon", "weapon"))
-			_semak(tool_id == "item_0009" or weapon_id == "item_0009",
-				"T15: item beg dipilih untuk slot Tool / Weapon")
+			var tool_id := str(panel.call("id_slot_tool_weapon", "right_hand"))
+			var left_id := str(panel.call("id_slot_tool_weapon", "left_hand"))
+			_semak(tool_id == "item_0045" and left_id == "",
+				"T15: tool beg auto masuk Right Hand dahulu")
+			# Label slot berisi disembunyikan; ikon pula mengisi slot.
+			var rs2 := _slot_ganti(panel, "right_hand")
+			var lbl_r2 := rs2.find_child("LabelSlot", true, false) as Label
+			var ruang_r := rs2.find_child("RuangIkonSlot", true, false) as Control
+			var ikon_r := ruang_r.get_child(0) as TextureRect if ruang_r != null and ruang_r.get_child_count() > 0 else null
+			_semak(lbl_r2 != null and not lbl_r2.visible and ikon_r != null
+					and ikon_r.get_global_rect().size.x >= ruang_r.get_global_rect().size.x - 2.5,
+				"T15b: label slot berisi hide dan ikon mengisi slot penuh")
 			panel.call("_pilih_untuk_slot_tool_weapon", {"id": "drone_ringan", "nama": "Light Drone"})
 			await _tunggu(120)
-			_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == "drone_ringan"
-				or str(panel.call("id_slot_tool_weapon", "tool")) == "drone_ringan",
-				"T16: drone boleh dipilih untuk slot Tools / Weapon")
+			_semak(str(panel.call("id_slot_tool_weapon", "drone")) == "drone_ringan"
+					and str(panel.call("id_slot_tool_weapon", "right_hand")) == "item_0045",
+				"T16: drone masuk slot Drone, tool kekal di Right Hand")
 			# Kosongkan pilihan supaya bahagian DroneDeployer bermula bersih.
-			panel.call("_set_pilihan_tool_weapon", "tool", "")
-			panel.call("_set_pilihan_tool_weapon", "weapon", "")
+			panel.call("_set_pilihan_tool_weapon", "right_hand", "")
+			panel.call("_set_pilihan_tool_weapon", "left_hand", "")
+			panel.call("_set_pilihan_tool_weapon", "drone", "")
 			# Kembali Inventory -> stat kembali.
 			_ui.call("show_inventory")
 			await _tunggu(160)

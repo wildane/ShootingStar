@@ -507,11 +507,24 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 				continue
 			_inventori_tambah(email, _data_tool_weapon_server(id_tw), 1)
 
-## Drone dan Gun = Weapon; item lain = Tool (sama dengan EquipSenjata).
-func _adalah_weapon_tw(id_item: String) -> bool:
-	return id_item.begins_with("drone_") or id_item == "item_0043"
+## Slot sah: left_hand / right_hand untuk Gun, Pickaxe, Drill; drone untuk dron.
+func _adalah_drone_tw(id_item: String) -> bool:
+	return id_item == "drone_ringan" or id_item == "drone_sederhana" or id_item == "drone_berat"
 
-## Data item untuk slot Tool / Weapon daripada id sahaja (relog MP).
+func _adalah_alat_tangan_tw(id_item: String) -> bool:
+	return id_item == "item_0043" or id_item == "item_0044" or id_item == "item_0045"
+
+func _slot_sah_tw(id_item: String, slot: String) -> bool:
+	if _adalah_drone_tw(id_item):
+		return slot == "drone"
+	if _adalah_alat_tangan_tw(id_item):
+		return slot == "left_hand" or slot == "right_hand"
+	return false
+
+func _adalah_weapon_tw(id_item: String) -> bool:
+	return _adalah_drone_tw(id_item) or id_item == "item_0043"
+
+## Data item untuk slot Left Hand / Right Hand / Drone daripada id sahaja (relog MP).
 func _data_tool_weapon_server(id_item: String) -> Dictionary:
 	if id_item.begins_with("drone_"):
 		var nama_dron := {
@@ -532,6 +545,20 @@ func _data_tool_weapon_server(id_item: String) -> Dictionary:
 			"ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png",
 			"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
 		}
+	if id_item == "item_0044":
+		return {
+			"id": id_item,
+			"nama": "Pickaxe",
+			"ikon_path": "res://scene/Item/0044Pickaxe/Image_pickaxe.png",
+			"scene_path": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn",
+		}
+	if id_item == "item_0045":
+		return {
+			"id": id_item,
+			"nama": "Drill",
+			"ikon_path": "res://scene/Item/0045Drill/Image_drill.png",
+			"scene_path": "res://scene/Item/0045Drill/0045Drill.tscn",
+		}
 	return {
 		"id": id_item,
 		"nama": id_item,
@@ -539,10 +566,10 @@ func _data_tool_weapon_server(id_item: String) -> Dictionary:
 		"scene_path": "",
 	}
 
-## Pindah 1 unit Tool / Weapon antara inventori server dan slot pemain.
+## Pindah 1 unit tool/Gun/dron antara inventori server dan satu slot tangan/dron.
 func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 		id_item: String, slot: String, pakai: bool) -> void:
-	if slot != "tool" and slot != "weapon":
+	if slot != "left_hand" and slot != "right_hand" and slot != "drone":
 		return
 	var tw = klien.get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
@@ -551,12 +578,14 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 		if id_item == "" or _inventori_bilangan(email, id_item) <= 0:
 			_hantar_inventori(id)
 			return
-		var slot_sah: String = "weapon" if _adalah_weapon_tw(id_item) else "tool"
-		if slot_sah != slot:
+		if not _slot_sah_tw(id_item, slot):
 			_hantar_inventori(id)
 			return
 		var lama: String = str(tw.get(slot, ""))
-		if lama != "" and lama != id_item:
+		if lama == id_item:
+			_hantar_inventori(id)
+			return
+		if lama != "":
 			_inventori_tambah(email, _data_tool_weapon_server(lama), 1)
 			(tw as Dictionary).erase(slot)
 		if not _inventori_tolak_satu(email, id_item):
@@ -571,10 +600,13 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 			return
 		(tw as Dictionary).erase(slot)
 		_inventori_tambah(email, _data_tool_weapon_server(lama_off), 1)
-	if slot == "weapon":
-		# Tukar/kosongkan slot Weapon: pistol/server senjata aktif disimpan.
-		klien["senjata_aktif"] = ""
-	if slot == "weapon" and int(klien.get("drone", -1)) >= 0:
+	if slot == "left_hand" or slot == "right_hand":
+		# Pistol/Gun yang tiada lagi dalam mana-mana tangan disimpan.
+		var masih_tangan: bool = str((tw as Dictionary).get("left_hand", "")) == "item_0043" \
+			or str((tw as Dictionary).get("right_hand", "")) == "item_0043"
+		if not masih_tangan:
+			klien["senjata_aktif"] = ""
+	if slot == "drone" and int(klien.get("drone", -1)) >= 0:
 		klien["drone"] = -1
 		if has_method("_hantar_drone_state"):
 			call("_hantar_drone_state", id, -1)
@@ -612,7 +644,7 @@ func _equip_aksi(id: int, data: Dictionary) -> void:
 	var slot := str(data.get("slot", ""))
 	var pakai := bool(data.get("pakai", false))
 	var klien: Dictionary = _klien[id]
-	if slot == "tool" or slot == "weapon":
+	if slot == "left_hand" or slot == "right_hand" or slot == "drone":
 		_equip_aksi_tw(id, email, klien, id_item, slot, pakai)
 		return
 	var peralatan: Dictionary = klien.get("peralatan", {})
