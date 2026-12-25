@@ -285,8 +285,14 @@ func _kemas_kini_bunyi_tertunda(delta: float) -> void:
 		i -= 1
 
 ## Klien menembak musuh: server yang tentukan HP dan kematian.
-func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
-	if not _klien_ada_alat_untuk_aksi(id_klien, "lombong"):
+## `dari_kapal` = ketukan gerudi Mining Ship yang dikira server sendiri. Pemandu
+## berada dalam kapal dan tangan kosong, jadi semakan alat tangan tidak dipakai
+## (sama seperti SP: kapal lombong melombong tanpa alat tangan pemain).
+func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0,
+		dari_kapal: bool = false) -> void:
+	if not _klien.has(id_klien):
+		return
+	if not dari_kapal and not _klien_ada_alat_untuk_aksi(id_klien, "lombong"):
 		return
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return

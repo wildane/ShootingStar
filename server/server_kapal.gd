@@ -1962,7 +1962,7 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 					mob.set_meta("id_net", _id_musuh)
 					_id_musuh += 1
 				id_musuh = int(mob.get_meta("id_net", 0))
-			_lombong_musuh(peng, id_musuh, float(damage))
+			_lombong_musuh(peng, id_musuh, float(damage), true)
 			var pos_mob := (mob as Node2D).global_position
 			var hp_mob := _kapal_hp_mob(mob)
 			_siar_kesan({"type": "kesan", "kesan": "kapal_lombong_mob",

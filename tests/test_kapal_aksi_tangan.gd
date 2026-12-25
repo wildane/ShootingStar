@@ -341,6 +341,7 @@ func _uji_server() -> void:
 	srv.name = "ServerUjiKapal"
 	add_child(srv)
 	srv.set_meta("server_uji", true)
+	srv.set("_dunia", self)
 	srv.set("_klien", {
 		1: {"siap": true, "email": "p1@test", "kapal_id": 90, "dalam_kapal": true,
 			"tool_weapon": {}},
@@ -383,6 +384,41 @@ func _uji_server() -> void:
 	_semak(srv.call("_kapal_cari_lombong", kapal) == mayat,
 		"S6: server dengan upgrade gerudi pilih mayat untuk kapal (tangan kosong)")
 	mayat.queue_free()
+
+	# Server: gerudi kapal lombong yang di-upgrade mesti tolak HP mob walaupun
+	# pemandu tangan kosong. Sebelum ini _lombong_musuh menolak ketukan kerana
+	# pemandu dalam kapal tiada alat tangan, jadi nombor damage keluar tetapi HP
+	# mob tidak turun.
+	kapal["upgrade"] = {"gerudi": 1}
+	kapal["alat_aktif"] = true
+	kapal["masa_lombong"] = 0.0
+	var mob := _buat_mob(Vector2(2000.0, 2000.0 - 19.0))
+	await get_tree().process_frame
+	_semak(srv.call("_kapal_cari_lombong", kapal) == mob,
+		"S7: server pilih mob hidup sebagai sasaran gerudi kapal lombong")
+	srv.call("_tick_lombong_kapal", kapal, 0.5, 1)
+	_semak(mob.hp == 7,
+		"S8: server kapal lombong cedera mob 3 damage ikut formula SP (HP 10 -> %d)" % mob.hp)
+	var kesan_mob: Dictionary = {}
+	for e in srv.kesan_disiar:
+		if str(e.get("kesan", "")) == "kapal_lombong_mob":
+			kesan_mob = e
+	_semak(int(kesan_mob.get("damage", 0)) == 3 and int(kesan_mob.get("hp", -1)) == 7
+			and int(kesan_mob.get("max_hp", 0)) == 10
+			and int(kesan_mob.get("musuh", 0)) == int(mob.get_meta("id_net", 0)),
+		"S9: kesan MP papar damage 3 dan HP 7/10 yang sama dengan HP mob sebenar")
+	# Mesej musuh daripada klien pemandu tidak boleh tambah damage berganda.
+	srv.call("_lombong_musuh", 1, int(mob.get_meta("id_net", 0)), 3.0)
+	_semak(mob.hp == 7,
+		"S10: mesej musuh klien dalam kapal tidak tambah damage berganda (HP kekal %d)" % mob.hp)
+	# Ketukan terakhir: mob mati bila HP habis.
+	mob.hp = 3
+	kapal["masa_lombong"] = 0.0
+	srv.call("_tick_lombong_kapal", kapal, 0.5, 1)
+	_semak(mob.hp == 0,
+		"S11: ketukan gerudi habiskan HP mob (HP 3 -> %d)" % mob.hp)
+	mob.queue_free()
+
 	srv.queue_free()
 	NetworkManager.mod_server = false
 	await get_tree().process_frame
