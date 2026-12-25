@@ -200,20 +200,31 @@ static func ada_di_slot(pemain: Node, id_item: String) -> bool:
 			return true
 	return false
 
-## Tangan yang menggerakkan aksi: "lombong" ikut Drill, "harvest" ikut Pickaxe.
-## Fallback Right Hand supaya tingkah laku lama tanpa alat kekal sama.
-static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
-	var cari: String = ""
+## Id alat wajib untuk satu aksi: "lombong" = Drill, "harvest" = Pickaxe.
+static func _id_untuk_aksi(aksi: String) -> String:
 	if aksi == "lombong":
-		cari = ID_GERUDI
-	elif aksi == "harvest":
-		cari = ID_KAPAK
+		return ID_GERUDI
+	if aksi == "harvest":
+		return ID_KAPAK
+	return ""
+
+## Tangan yang menggerakkan aksi: "lombong" ikut Drill, "harvest" ikut Pickaxe.
+## Pulangkan "" bila alat tiada dalam Left Hand atau Right Hand (tiada fallback
+## yang membolehkan aksi tanpa alat).
+static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
+	var cari: String = _id_untuk_aksi(aksi)
+	if cari == "":
+		return ""
 	var items: Dictionary = slot_items(pemain)
-	if cari != "":
-		for slot in SLOTS_TANGAN:
-			if str(items.get(slot, "")) == cari:
-				return str(slot)
-	return "right_hand"
+	for slot in SLOTS_TANGAN:
+		if str(items.get(slot, "")) == cari:
+			return str(slot)
+	return ""
+
+## Benar bila pemain ada alat yang diwajibkan untuk aksi ini di salah satu
+## tangan. Dipakai oleh semua laluan trigger berkongsi SP/MP/bot/kapal.
+static func ada_alat_untuk_aksi(pemain: Node, aksi: String) -> bool:
+	return tangan_untuk_aksi(pemain, aksi) != ""
 
 static func _data_meta(pemain: Node) -> Dictionary:
 	if pemain == null or not is_instance_valid(pemain):

@@ -548,6 +548,27 @@ func _sedut_radar() -> void:
 		if int(h["indeks"]) >= bahagian.size():
 			_radar_hantar.erase(id)
 
+## Benar bila klien ada alat wajib untuk aksi ("lombong" = Drill,
+## "harvest" = Pickaxe) dalam Left Hand atau Right Hand mengikut rekod server.
+func _klien_ada_alat_untuk_aksi(id_klien: int, aksi: String) -> bool:
+	if not _klien.has(id_klien):
+		return false
+	var rekod = _klien[id_klien]
+	if typeof(rekod) != TYPE_DICTIONARY:
+		return false
+	var tw = (rekod as Dictionary).get("tool_weapon", {})
+	if typeof(tw) != TYPE_DICTIONARY:
+		return false
+	var id_alat := ""
+	if aksi == "lombong":
+		id_alat = "item_0045"
+	elif aksi == "harvest":
+		id_alat = "item_0044"
+	else:
+		return false
+	return str((tw as Dictionary).get("left_hand", "")) == id_alat \
+			or str((tw as Dictionary).get("right_hand", "")) == id_alat
+
 ## Bersihkan peta equipment {slot: id_item} daripada data klien/fail.
 func _normalis_peralatan_mp(mentah) -> Dictionary:
 	var hasil: Dictionary = {}

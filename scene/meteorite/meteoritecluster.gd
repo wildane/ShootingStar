@@ -4,6 +4,7 @@
 extends Area2D
 
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 # Kelajuan perlahan mengikut kod base asal anda
 var speed: float = 0.03
@@ -222,7 +223,8 @@ func _kemas_kini_lombong_pemain() -> void:
 		if is_being_mined:
 			_henti_melombong(null)
 		return
-	var mengadap: bool = BentukLombongRef.pemain_mengadap_lombong(pemain, self)
+	var mengadap: bool = BentukLombongRef.pemain_mengadap_lombong(pemain, self) \
+			and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong")
 	if bool(get_meta("dari_server", false)):
 		# Meteorit cermin (dari_server): sentuhan hanya tanda aktif dan mula
 		# ketuk (MultiplayerWorld hantar mesej "lombong"). HP dan drop datang

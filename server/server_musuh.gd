@@ -286,6 +286,8 @@ func _kemas_kini_bunyi_tertunda(delta: float) -> void:
 
 ## Klien menembak musuh: server yang tentukan HP dan kematian.
 func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0) -> void:
+	if not _klien_ada_alat_untuk_aksi(id_klien, "lombong"):
+		return
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return
 	damage = clampf(damage, 0.0, 20.0)

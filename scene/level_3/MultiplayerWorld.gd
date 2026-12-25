@@ -126,6 +126,7 @@ var _meteorit_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_meteorit: Node2D = null
 var _masa_hantar := 0.0
 var _senjata_aktif_dihantar: String = ""
+var _tool_weapon_dihantar: Dictionary = {}
 ## Lokasi tersimpan (daripada init) belum dipakai pada pemain tempatan.
 var _pos_tersimpan_dipaka := false
 ## Permintaan grid awal sudah dihantar untuk dunia ini.
@@ -729,7 +730,8 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 	# Aktif/nyahaktif pistol dihantar serta-merta supaya gun_shot pertama tidak
 	# mendahului state senjata_aktif di server.
 	var senjata_kini: String = EquipSenjataRef.senjata_aktif(pemain) if pemain != null else ""
-	if senjata_kini != _senjata_aktif_dihantar:
+	var tool_kini: Dictionary = EquipSenjataRef.slot_items(pemain) if pemain != null else {}
+	if senjata_kini != _senjata_aktif_dihantar or tool_kini != _tool_weapon_dihantar:
 		_masa_hantar = JARAK_HANTAR
 	if _masa_hantar < JARAK_HANTAR:
 		return
@@ -741,6 +743,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 	if pemain == null:
 		return
 	_senjata_aktif_dihantar = senjata_kini
+	_tool_weapon_dihantar = tool_kini.duplicate()
 	NetworkManager.send({
 		"type": "pos",
 		"x": pemain.global_position.x,
@@ -782,6 +785,10 @@ func _kemas_kini_harvest_mayat() -> void:
 		return
 	var vital: Dictionary = NetworkManager.vital_tersimpan
 	if bool(vital.get("mati", false)):
+		_set_meta_harvest_tempatan(pemain, null)
+		return
+	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
+		_sentuh_mayat.clear()
 		_set_meta_harvest_tempatan(pemain, null)
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
@@ -827,6 +834,9 @@ func _kemas_kini_harvest_mayat() -> void:
 func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
 	var kosong := {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "meteorit": 0, "x": 0.0, "y": 0.0}
 	if _dalam_kapal(pemain):
+		if not (EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong") \
+				or EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest")):
+			return kosong
 		for kapal in get_tree().get_nodes_in_group("Spaceship"):
 			if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
 				continue
@@ -843,6 +853,8 @@ func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
 		return kosong
 	# Pemain berjalan kaki di angkasa: melombong meteorit yang bersentuhan.
 	if _state_pemain(pemain) != "angkasa":
+		return kosong
+	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
 		return kosong
 	var met := _meteorit_disentuh_pemain(pemain)
 	if met == "":
@@ -865,6 +877,9 @@ func _ada_penanda_bot(pemain: Node2D) -> bool:
 ## kesan kilat + gegaran serta-merta. HP cermin dan item drop datang dari
 ## server sahaja (mesej "dunia" dan "drop").
 func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
+	if pemain == null or not is_instance_valid(pemain) \
+			or not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+		return
 	var met = _meteorit.get(id_met)
 	if met == null or not is_instance_valid(met):
 		return
@@ -897,8 +912,10 @@ func _jejari_badan_pemain(pemain: Node2D) -> float:
 	return 6.0
 
 func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
-	# Syarat sama tepat dengan SP dan harvest: bentuk + margin detection +
-	# arah hadap +/- 60 darjah.
+	# Syarat sama tepat dengan SP dan harvest: Drill di tangan + bentuk +
+	# margin detection + arah hadap +/- 60 darjah.
+	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+		return false
 	return BentukLombongRef.pemain_boleh_lombong(pemain, met)
 
 func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
@@ -1096,6 +1113,9 @@ func _on_world_update(players: Dictionary) -> void:
 				or _tool_weapon_jauh.get(id, {}) != tw_baru
 			if tool_weapon_berubah:
 				_tool_weapon_jauh[id] = tw_baru.duplicate()
+				var nod_tw = _pemain_jauh.get(id)
+				if nod_tw != null and is_instance_valid(nod_tw):
+					EquipSenjataRef.set_slot_items(nod_tw, tw_baru.duplicate())
 		var senjata_baru := str(data.get("senjata_aktif", ""))
 		if senjata_baru != EquipSenjataRef.ID_PISTOL:
 			senjata_baru = ""
@@ -4289,6 +4309,9 @@ func _kemas_kini_harvest_sarang() -> void:
 		return
 	var vital: Dictionary = NetworkManager.vital_tersimpan
 	if bool(vital.get("mati", false)):
+		return
+	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
+		_sentuh_sarang.clear()
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
 	for id in _sarang_server.keys():

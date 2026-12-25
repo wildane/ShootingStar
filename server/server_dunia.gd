@@ -200,6 +200,8 @@ func _hantar_dunia() -> void:
 ## dapat satu drop ikut komponen drop meteorit itu (atau tiada bila HP 0 /
 ## meteorit tiada / meteorit tiada drop).
 func _lombong_meteorit(id_klien: int, id_met: int) -> void:
+	if not _klien_ada_alat_untuk_aksi(id_klien, "lombong"):
+		return
 	if _dunia == null or not is_instance_valid(_dunia) or id_met <= 0:
 		return
 	var bekas := _dunia.get_node_or_null("MeteoriteSpawnerContainer")

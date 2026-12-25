@@ -288,7 +288,8 @@ func _jalan() -> void:
 	add_child(srv)
 	srv.add_to_group("ServerUtama")
 	srv.set("_klien", {
-		1: {"siap": true, "email": "p1@test", "kapal_id": 90, "dalam_kapal": true},
+		1: {"siap": true, "email": "p1@test", "kapal_id": 90, "dalam_kapal": true,
+			"tool_weapon": {"right_hand": "item_0045"}},
 		2: {"siap": true, "email": "p2@test", "kapal_id": 0, "dalam_kapal": false},
 	})
 	var kapal_k := {

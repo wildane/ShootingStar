@@ -348,7 +348,8 @@ func _fasa1() -> void:
 	_semak(str(k5.get("jenis", "")) == "kapal_kecil", "kapal kilang id 5 jenis kapal_kecil")
 
 	# 3) Biome: harvest Amber -> madu turun, ratu keluar; bunuh seorang pekerja.
-	_hantar({"type": "pos", "x": pos_amber.x, "y": pos_amber.y, "state": "base", "rot_visual": 0.0})
+	_hantar({"type": "pos", "x": pos_amber.x, "y": pos_amber.y, "state": "base", "rot_visual": 0.0,
+		"tool_weapon": {"left_hand": "item_0044", "right_hand": "item_0045"}})
 	await _pump(250)
 	_hantar({"type": "sarang_harvest", "id": id_amber})
 	var harvest_ok := await _tunggu(4000, func():

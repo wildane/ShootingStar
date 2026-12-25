@@ -2,6 +2,7 @@ class_name BatuLombongBiome
 extends Area2D
 
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 ## Batu yang boleh dilombong di sekitar sarang lebah.
 ## Cara melombong sama dengan meteorit: pemain terbang dekat, batu dipukul
@@ -121,7 +122,8 @@ func _kemas_kini_lombong_pemain() -> void:
 		if is_being_mined:
 			_henti_melombong(null)
 		return
-	if BentukLombongRef.pemain_mengadap_lombong(pemain, self):
+	if BentukLombongRef.pemain_mengadap_lombong(pemain, self) \
+			and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
 		if is_being_mined:
 			return
 		if pemain.has_meta("batu_lombong_aktif"):

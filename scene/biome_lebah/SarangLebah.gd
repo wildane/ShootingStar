@@ -1,6 +1,8 @@
 class_name SarangLebah
 extends Area2D
 
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+
 ## Sarang lebah: sumber madu yang dijaga. Pemain boleh mengetuk sarang
 ## (sentuh = harvest segera, kemudian setiap `sela_harvest` saat) untuk
 ## mengambil madu. Setiap ketukan menaikkan kemarahan koloni: pengawal
@@ -39,6 +41,8 @@ var masa_respawn: float = 0.0
 
 var _masa: float = 0.0
 var _pemain_di_dalam: bool = false
+var _pemain_harvest: Node2D = null
+var _alat_sedia: bool = false
 var _masa_dengung: float = 0.0
 var _label_pemasa: Label = null
 var _skala_asal: Vector2 = Vector2.ONE
@@ -94,11 +98,25 @@ func _process(delta: float) -> void:
 		if not habis:
 			Sfx.mainkan_di(bunyi_dengung, global_position, -26.0, 0.8)
 
-	if _pemain_di_dalam and not habis:
-		_masa += delta
-		if _masa >= sela_harvest:
+	if _pemain_di_dalam:
+		if _pemain_harvest == null or not is_instance_valid(_pemain_harvest):
+			_pemain_di_dalam = false
+			_pemain_harvest = null
+			_alat_sedia = false
 			_masa = 0.0
-			harvest()
+		elif not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_harvest, "harvest"):
+			_alat_sedia = false
+			_masa = 0.0
+		elif not habis:
+			if not _alat_sedia:
+				_alat_sedia = true
+				_masa = 0.0
+				harvest()
+			else:
+				_masa += delta
+				if _masa >= sela_harvest:
+					_masa = 0.0
+					harvest()
 
 
 
@@ -310,14 +328,19 @@ func _on_masuk(target: Node2D) -> void:
 	if not _ialah_pemain(target) or _pemain_di_dalam:
 		return
 	_pemain_di_dalam = true
+	_pemain_harvest = target
 	_masa = 0.0
-	# Ketukan pertama serta-merta, sama macam meteorit.
-	harvest()
+	_alat_sedia = EquipSenjataRef.ada_alat_untuk_aksi(target, "harvest")
+	# Ketukan pertama serta-merta bila ada Pickaxe, sama macam meteorit.
+	if _alat_sedia:
+		harvest()
 
 
 func _on_keluar(target: Node2D) -> void:
 	if _ialah_pemain(target):
 		_pemain_di_dalam = false
+		_pemain_harvest = null
+		_alat_sedia = false
 		_masa = 0.0
 
 

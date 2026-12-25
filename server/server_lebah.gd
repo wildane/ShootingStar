@@ -254,6 +254,8 @@ func _reset_sarang_jika_jauh(id: int) -> void:
 func _lombong_sarang(id_klien: int, id_sarang: int) -> void:
 	if not _klien.has(id_klien) or id_sarang <= 0:
 		return
+	if not _klien_ada_alat_untuk_aksi(id_klien, "harvest"):
+		return
 	var klien: Dictionary = _klien[id_klien]
 	if not bool(klien.get("siap", false)):
 		return

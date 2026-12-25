@@ -2,6 +2,7 @@ class_name MayatMob
 extends Area2D
 
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 ## Mayat mob yang boleh di-harvest pemain.
 ##
@@ -145,7 +146,8 @@ func _kemas_kini_pemain_harvest() -> void:
 		var pemain := p as Node2D
 		if not _ialah_pemain(pemain):
 			continue
-		if BentukLombongRef.pemain_boleh_lombong(pemain, self):
+		if BentukLombongRef.pemain_boleh_lombong(pemain, self) \
+				and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
 			calon = pemain
 			break
 	if calon == _pemain_harvest:
@@ -200,6 +202,13 @@ func harvest() -> void:
 	# Server pula guna harvest_server() sahaja supaya satu ketukan klien =
 	# satu harvest (proxy pemain server tidak mencetuskan harvest tempatan).
 	if get_meta("dari_server", false) or NetworkManager.mod_server:
+		return
+	if _pemain_harvest != null and is_instance_valid(_pemain_harvest) \
+			and not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_harvest, "harvest"):
+		_lepas_meta_pemain(_pemain_harvest)
+		_pemain_harvest = null
+		_pemain_di_dalam = false
+		_masa = 0.0
 		return
 	if _baki <= 0:
 		return

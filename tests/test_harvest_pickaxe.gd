@@ -17,6 +17,7 @@ const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
 const SHEET_BASE := preload("res://assets/astronout/harvest/pickaxe_swing_base_alat.png")
 const SHEET_SPACE := preload("res://assets/astronout/harvest/pickaxe_swing_space_alat.png")
 const ALAT_SCRIPT := preload("res://scene/astro/AlatVisual.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -67,6 +68,8 @@ func _jalan() -> void:
 	add_child(astro)
 	await _tunggu_proses(4)
 	astro.set_meta("local", true)
+	# Harvest kini wajib Pickaxe dalam Left Hand / Right Hand.
+	EquipSenjataRef.set_slot_items(astro, {"right_hand": "item_0044"})
 	var bentuk_pemain := (astro.get_node("CollisionShape2D") as CollisionShape2D).shape as CapsuleShape2D
 	var jejari_pemain: float = bentuk_pemain.radius if bentuk_pemain != null else 4.0735
 	# Mayat radius 12 + jejari kepala pemain + margin 8 px.

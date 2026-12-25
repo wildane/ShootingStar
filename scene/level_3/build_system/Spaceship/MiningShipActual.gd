@@ -2,6 +2,7 @@ extends "res://scene/level_3/build_system/Spaceship/SpaceshipActual.gd"
 
 const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 ## Kapal lombong (2x2 tile).
 ##
@@ -304,13 +305,24 @@ func _ready() -> void:
 func jenis_kapal() -> String:
 	return "kapal_lombong"
 
+## Alat tangan wajib ikut aksi. Nod pemain tiada (ujian/legasi tanpa pemandu)
+## kekal seperti sedia ada; dalam permainan pemain sentiasa ada semasa memandu.
+func _pemain_ada_alat_untuk_aksi(aksi: String) -> bool:
+	if _pemain == null or not is_instance_valid(_pemain):
+		return true
+	return EquipSenjataRef.ada_alat_untuk_aksi(_pemain, aksi)
+
+func _ada_alat_kapal() -> bool:
+	return _pemain_ada_alat_untuk_aksi("lombong") \
+			or _pemain_ada_alat_untuk_aksi("harvest")
+
 
 ## Keadaan alat lombong untuk multiplayer. Klien lain mainkan rupa gerudi
 ## yang sama (glow, alur, tujah, gegaran badan) daripada nilai ini.
 func keadaan_lombong() -> Dictionary:
 	var menyentuh: bool = _gerudi != null and is_instance_valid(_gerudi) and _gerudi.menyentuh
 	return {
-		"hidup": _alat_aktif and not _rosak and _dipandu,
+		"hidup": _alat_aktif and _ada_alat_kapal() and not _rosak and _dipandu,
 		"menyentuh": menyentuh,
 		"warna": _gerudi.warna.to_html(false) if _gerudi != null and is_instance_valid(_gerudi) else "",
 		"warna_alur": _gerudi.warna_alur.to_html(false) if _gerudi != null and is_instance_valid(_gerudi) else "",
@@ -430,7 +442,7 @@ func pasang_upgrade_power_drill() -> void:
 ## Mask gerakan prediksi klien: alat hidup buka layer lombong, sama seperti
 ## server dan singleplayer. Multiplayer tambah lapisan pemain (1).
 func _mask_gerak_mp() -> int:
-	if bool(get("_alat_aktif")) and not _rosak:
+	if bool(get("_alat_aktif")) and _ada_alat_kapal() and not _rosak:
 		return (MASK_GERAK | 1) & ~LAYER_LOMBONG
 	return MASK_GERAK | 1
 
@@ -439,7 +451,7 @@ func _mask_gerak_mp() -> int:
 ## dan singleplayer supaya kapal tidak masuk jauh ke dalam objek lombong.
 func _prediksi_gerak_kapal(arah: Vector2, delta: float) -> void:
 	super(arah, delta)
-	if bool(get("_alat_aktif")) and not _rosak:
+	if bool(get("_alat_aktif")) and _ada_alat_kapal() and not _rosak:
 		_had_tembus()
 
 
@@ -593,10 +605,13 @@ func _senjata_dilepas() -> void:
 
 
 func _togol_alat_lombong() -> void:
-	if _kapal_mp_server():
-		NetworkManager.send({"type": "kapal_alat", "id": _id_server_kapal(), "aktif": not _alat_aktif})
+	var mahu: bool = not _alat_aktif
+	if mahu and not _ada_alat_kapal():
 		return
-	_alat_aktif = not _alat_aktif
+	if _kapal_mp_server():
+		NetworkManager.send({"type": "kapal_alat", "id": _id_server_kapal(), "aktif": mahu})
+		return
+	_alat_aktif = mahu
 	if not _alat_aktif:
 		_sasaran_lombong = null
 		_masa_lombong = 0.0
@@ -639,6 +654,13 @@ func _kemas_kini_senjata(delta: float) -> void:
 		_sasaran_lombong = null
 		_masa_lombong = 0.0
 		_set_gerudi_aktif(false)
+		return
+	if not _ada_alat_kapal():
+		_alat_aktif = false
+		_sasaran_lombong = null
+		_masa_lombong = 0.0
+		_set_gerudi_aktif(false)
+		_segarkan_butang()
 		return
 	var calon := _cari_bahan_lombong()
 	if calon != _sasaran_lombong:
@@ -979,6 +1001,8 @@ func _hujung_gerudi_menyentuh(objek: Node2D) -> bool:
 func _cari_bahan_lombong() -> Node2D:
 	var terdekat: Node2D = null
 	var jarak_terdekat: float = INF
+	var ada_gerudi: bool = _pemain_ada_alat_untuk_aksi("lombong")
+	var ada_kapak: bool = _pemain_ada_alat_untuk_aksi("harvest")
 	var kumpulan: Array[String] = ["Meteorit", "BatuLombong"]
 	# Upgrade membuka mayat mob dan mob hidup sebagai sasaran gerudi.
 	if sudah_upgrade("gerudi"):
@@ -995,10 +1019,13 @@ func _cari_bahan_lombong() -> Node2D:
 			if sudah.has(calon):
 				continue
 			sudah[calon] = true
-			if calon.is_in_group("Mayat") or _ialah_mob(calon):
-				if not sudah_upgrade("gerudi") or not _adalah_sasaran_upgrade(calon):
+			if calon.is_in_group("Mayat"):
+				if not ada_kapak or not sudah_upgrade("gerudi") or not _adalah_sasaran_upgrade(calon):
 					continue
-			elif not ("hp" in calon):
+			elif _ialah_mob(calon):
+				if not ada_gerudi or not sudah_upgrade("gerudi") or not _adalah_mob_hidup(calon):
+					continue
+			elif not ada_gerudi or not ("hp" in calon):
 				continue
 			var objek := calon as Node2D
 			if global_position.distance_to(objek.global_position) > _jarak_semak():
@@ -1077,10 +1104,12 @@ func _ketuk_sasaran() -> void:
 	if sasaran == null or not is_instance_valid(sasaran):
 		_sasaran_lombong = null
 		return
+	var ada_gerudi: bool = _pemain_ada_alat_untuk_aksi("lombong")
+	var ada_kapak: bool = _pemain_ada_alat_untuk_aksi("harvest")
 	# Mayat mob: satu ketukan = satu harvest. Drop masuk inventori KAPAL,
 	# bukan beg pemain, dan mayat tidak memanggil DropComponent pemain.
 	if sasaran.is_in_group("Mayat"):
-		if not sudah_upgrade("gerudi") or not _adalah_mayat_boleh_lombong(sasaran):
+		if not ada_kapak or not sudah_upgrade("gerudi") or not _adalah_mayat_boleh_lombong(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 			return
@@ -1097,7 +1126,7 @@ func _ketuk_sasaran() -> void:
 	# Mob hidup: satu ketukan = serangan AOE gerudi kepada SEMUA mob hidup
 	# dalam kawasan di sekeliling hujung gerudi dengan damage sedia ada.
 	if _ialah_mob(sasaran):
-		if not sudah_upgrade("gerudi") or not _adalah_mob_hidup(sasaran):
+		if not ada_gerudi or not sudah_upgrade("gerudi") or not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
 			return
@@ -1116,6 +1145,10 @@ func _ketuk_sasaran() -> void:
 		if not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
+		return
+	if not ada_gerudi:
+		_sasaran_lombong = null
+		_masa_lombong = 0.0
 		return
 	# Multiplayer: meteorit cermin milik server. Hantar ketukan dan tunggu
 	# mesej "drop" server; HP dan item tidak diubah tempatan.
