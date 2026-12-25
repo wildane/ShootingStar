@@ -12,6 +12,8 @@ const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
 const IKON_LALAI := "res://scene/WeaponAttachment/weapon_attachment_default.png"
+const DRONE_RINGAN_PATH := "res://scene/WeaponAttachment/Drone/DroneRingan.tscn"
+const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 
 class VitalPalsu extends Node:
 	var hp: float = 10.0
@@ -66,6 +68,15 @@ func _jalan() -> void:
 	_deployer = deployer
 	await _tunggu(120)
 
+	# 0. Aset dron/ikon dipanaskan semasa load (bukan semasa tekan pertama).
+	var ikon_dron_tex := load(IKON_DRONE) as Texture2D
+	var glow_dron := IkonWarnaRef.ikon(ikon_dron_tex, Color(0.45, 0.95, 1.0, 1.0))
+	_semak(bool(_deployer.get("_aset_dipanaskan"))
+			and ResourceLoader.has_cached(DRONE_RINGAN_PATH)
+			and ResourceLoader.has_cached(IKON_DRONE)
+			and glow_dron != null,
+		"W0: scene dron, tekstur dan ikon glow dipanaskan semasa load")
+
 	# 1. Slot Weapon kosong: ikon lalai baharu, tiada ikon tambahan.
 	_semak(_deployer.find_child("ButangToolWeaponAnak", true, false) == null
 			and _deployer.get_child_count() == 0,
@@ -83,15 +94,19 @@ func _jalan() -> void:
 		"W3: equip drone tukar ikon butang kepada ikon drone")
 	var ikon_drone_off: Texture2D = _deployer.icon
 
-	# 3. Tekan: drone aktif, ikon menyala, drone berpusing.
+	# 3. Tekan: drone aktif serta-merta, ikon menyala, drone berpusing.
+	var t_tekan := Time.get_ticks_usec()
 	_deployer.pressed.emit()
-	await _tunggu(180)
+	var ms_tekan: float = float(Time.get_ticks_usec() - t_tekan) / 1000.0
 	var dron: Node2D = _deployer.get("active_drone") as Node2D
+	_semak(int(_deployer.get("active_index")) == 0 and dron != null and is_instance_valid(dron)
+			and not dron.is_queued_for_deletion() and ms_tekan < 100.0,
+		"W4: tekan pertama aktifkan drone serta-merta tanpa load (%.2f ms)" % ms_tekan)
+	await _tunggu(180)
 	var ikon_drone_on: Texture2D = _deployer.icon
-	_semak(int(_deployer.get("active_index")) == 0 and dron != null and is_instance_valid(dron),
-		"W4: tekan ikon menghidupkan drone yang di-equip")
-	_semak(ikon_drone_on != null and ikon_drone_on != ikon_drone_off and ikon_drone_on.resource_path == "",
-		"W5: ikon butang menyala (glow sian) semasa drone aktif")
+	_semak(ikon_drone_on != null and ikon_drone_on == glow_dron and ikon_drone_on != ikon_drone_off
+			and ikon_drone_on.resource_path == "",
+		"W5: ikon butang menyala guna glow yang sudah dipanaskan semasa load")
 	var pusing := false
 	if dron != null and is_instance_valid(dron):
 		var sudut0: float = float(dron.get("angle"))
@@ -193,6 +208,21 @@ func _jalan() -> void:
 	await _set_weapon("tool", "item_0009")
 	_semak(_deployer.icon != null and _deployer.icon.resource_path == IKON_LALAI,
 		"W13: slot Weapon kosong (Tool sahaja) kembali ke ikon lalai")
+
+	# 8. Simulasi load save/relog: slot Weapon dipulihkan tanpa isyarat
+	# inventori; ikon mesti ikut item dalam slot secara automatik.
+	EquipSenjataRef.set_slot_items(_pemain, {"weapon": "drone_ringan"})
+	await _tunggu(120)
+	_semak(_deployer.icon != null and _deployer.icon.resource_path == IKON_DRONE,
+		"W14: load save pulihkan drone -> ikon Weapon Attachment ikut drone")
+	EquipSenjataRef.set_slot_items(_pemain, {"weapon": "item_0043"})
+	await _tunggu(120)
+	var pistol_simpan := _pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(_deployer.icon != null and _deployer.icon.resource_path == IKON_GUN
+			and not bool(_deployer.get("_gun_aktif"))
+			and EquipSenjataRef.senjata_aktif(_pemain) == ""
+			and (pistol_simpan == null or not pistol_simpan.visible),
+		"W15: load save pulihkan Gun -> ikon Gun tidak menyala dan pistol tersimpan")
 
 	print("MOD=SP LULUS=%s" % str(lulus).to_lower())
 	get_tree().quit(0 if lulus else 1)

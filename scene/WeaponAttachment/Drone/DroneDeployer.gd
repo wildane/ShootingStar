@@ -12,6 +12,15 @@ const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 const IKON_LALAI: Texture2D = preload("res://scene/WeaponAttachment/weapon_attachment_default.png")
+const IKON_DRON: Texture2D = preload("res://scene/WeaponAttachment/Drone/Image_836.png")
+const IKON_PISTOL: Texture2D = preload("res://scene/Item/0043Pistol/Image_pistol.png")
+## Aset dron dipanaskan semasa load supaya tekan pertama tidak memuatkan
+## scene/tekstur/ikon glow secara mendadak.
+const DRONE_PRAPRELOAD: Array = [
+	preload("res://scene/WeaponAttachment/Drone/DroneRingan.tscn"),
+	preload("res://scene/WeaponAttachment/Drone/DroneSederhana.tscn"),
+	preload("res://scene/WeaponAttachment/Drone/DroneBerat.tscn"),
+]
 const WARNA_AKTIF: Color = Color(0.45, 0.95, 1.0, 1.0)
 
 # --- KEADAAN ---
@@ -22,16 +31,60 @@ var active_index: int = -1
 var _dalam_kapal: bool = false
 ## Tanda aktif visual untuk Gun (belum ada logik tembak).
 var _gun_aktif: bool = false
+## Id item slot Weapon terakhir yang digunakan untuk ikon/keadaan.
+var _id_slot_terakhir: String = ""
+var _aset_dipanaskan: bool = false
 
 
 func _ready() -> void:
 	add_to_group("DroneDeployer")
 	pressed.connect(_on_self_pressed)
 	tooltip_text = "Weapon Attachment"
+	_pra_panaskan_aset()
 	icon = _ikon_slot_weapon()
+	_id_slot_terakhir = _id_tool_weapon("weapon")
 	_sambung_inventori.call_deferred()
 	_sambung_panel_pemain.call_deferred()
 	_susun_tanda_aktif.call_deferred()
+
+## Preload + panaskan semua aset dron dan ikon glow semasa load. Ini elak
+## lag tekan pertama (instantiate scene, muat tekstur, jana ikon glow).
+func _pra_panaskan_aset() -> void:
+	if _aset_dipanaskan:
+		return
+	_aset_dipanaskan = true
+	# Jana/cache ikon glow aktif untuk dron dan pistol sekali sahaja di sini.
+	if IKON_DRON != null:
+		IkonWarnaRef.ikon(IKON_DRON, WARNA_AKTIF)
+	if IKON_PISTOL != null:
+		IkonWarnaRef.ikon(IKON_PISTOL, WARNA_AKTIF)
+	var sudah: Dictionary = {}
+	var senarai: Array = []
+	senarai.append_array(DRONE_PRAPRELOAD)
+	senarai.append_array(drone_scenes)
+	for s in senarai:
+		if not (s is PackedScene):
+			continue
+		var ps := s as PackedScene
+		var kunci: String = ps.resource_path
+		if kunci != "" and sudah.has(kunci):
+			continue
+		if kunci != "":
+			sudah[kunci] = true
+		# Instantiate dan buang tanpa masuk pokok: cache scene/tekstur/subscene
+		# sudah panas, jadi tekan pertama hanya add_child.
+		var calon := ps.instantiate()
+		if calon != null:
+			calon.free()
+
+## Semak slot Weapon setiap bingkai (murah): selepas relog/load save, slot
+## dipulihkan oleh sistem simpan tanpa isyarat inventori; ikon mesti ikut.
+func _process(_delta: float) -> void:
+	if not is_inside_tree():
+		return
+	var id := _id_tool_weapon("weapon")
+	if id != _id_slot_terakhir:
+		_kemas_kini_alat()
 
 ## Panel Player Tools / Weapon (jika HUD Player ada).
 func _panel_tools_weapon() -> Node:
@@ -192,6 +245,7 @@ func _susun_tanda_aktif() -> void:
 ## Dipanggil selepas inventory/panel/slot Weapon berubah.
 func _kemas_kini_alat() -> void:
 	var id := _id_tool_weapon("weapon")
+	_id_slot_terakhir = id
 	if active_index >= 0 and _indeks_drone_id(id) != active_index:
 		_matikan_drone()
 	var pemain := _pemain_tempatan()

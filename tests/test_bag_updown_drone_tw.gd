@@ -15,6 +15,7 @@ const STATUS_SCRIPT := preload("res://scene/astro/StatusPemain.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DRONE_DEPLOYER := preload("res://scene/WeaponAttachment/Drone/DroneDeployer.gd")
+const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 
 class SlotPalsu extends RefCounted:
@@ -479,8 +480,11 @@ func _uji_mp() -> void:
 	await _tunggu(80)
 	_semak((deployer.call("_jenis_terbuka") as Array) == [0],
 		"MP DroneDeployer: drone dalam slot Weapon disenaraikan")
-	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_DRONE,
-		"MP DroneDeployer: ikon butang ikut drone di slot Weapon")
+	var glow_dron_mp: Texture2D = IkonWarnaRef.ikon(load(IKON_DRONE) as Texture2D, Color(0.45, 0.95, 1.0, 1.0))
+	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_DRONE
+			and bool(deployer.get("_aset_dipanaskan"))
+			and ResourceLoader.has_cached("res://scene/WeaponAttachment/Drone/DroneRingan.tscn"),
+		"MP DroneDeployer: ikon butang ikut drone dan aset dipanaskan semasa load")
 	var hud_deployer = _level.get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer/WeaponAttachment")
 	await _tunggu(120)
 	_semak(hud_deployer != null and hud_deployer.icon != null
@@ -488,7 +492,11 @@ func _uji_mp() -> void:
 		"MP DroneDeployer: butang Weapon Attachment HUD sebenar ikut drone di slot Weapon")
 	_ralat_mesej = ""
 	_drone_state = -99
+	var t_tekan_mp := Time.get_ticks_usec()
 	deployer.pressed.emit()
+	var ms_tekan_mp: float = float(Time.get_ticks_usec() - t_tekan_mp) / 1000.0
+	_semak(int(deployer.active_index) == 0 and deployer.icon == glow_dron_mp and ms_tekan_mp < 100.0,
+		"MP DroneDeployer: tekan pertama aktif serta-merta tanpa load (%.2f ms)" % ms_tekan_mp)
 	await _tunggu(500)
 	_semak(_drone_state == 0 and _ralat_mesej == "" and int(deployer.active_index) == 0,
 		"MP DroneDeployer: tekan butang Weapon Attachment hantar drone_toggle aktif")
@@ -579,6 +587,12 @@ func _uji_mp() -> void:
 		_semak(ok_pulih and EquipSenjataRef.senjata_aktif(pemain) == ""
 				and (pistol_pulih == null or not pistol_pulih.visible),
 			"MP5: slot Weapon (Gun) dipulihkan selepas relog dan pistol kekal tersimpan")
+		var hud_pulih = _level.get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer/WeaponAttachment")
+		await _tunggu(250)
+		_semak(hud_pulih != null and hud_pulih.icon != null
+				and hud_pulih.icon.resource_path == IKON_GUN
+				and bool(hud_pulih.get("_aset_dipanaskan")),
+			"MP6: selepas relog ikon Weapon Attachment ikut Gun dalam slot Weapon")
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
 	await _tunggu(300)

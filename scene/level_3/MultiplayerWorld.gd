@@ -23,6 +23,11 @@ const SEMUT_SOLDIER_SCENE := preload("res://scene/biome/koloni_ant/semut_soldier
 const LENDIR_HUSK_SCENE := preload("res://scene/Mob/HuskLurker/Lendir.tscn")
 const LENDIR_RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/LendirRaider.tscn")
 const LENDIR_BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/LendirBoss.tscn")
+const DRONE_SCENES := [
+	preload("res://scene/WeaponAttachment/Drone/DroneRingan.tscn"),
+	preload("res://scene/WeaponAttachment/Drone/DroneSederhana.tscn"),
+	preload("res://scene/WeaponAttachment/Drone/DroneBerat.tscn"),
+]
 const DRONE_BULLET_SCENES := [
 	preload("res://scene/WeaponAttachment/Drone/DroneBulletRingan.tscn"),
 	preload("res://scene/WeaponAttachment/Drone/DroneBulletSederhana.tscn"),
@@ -1551,9 +1556,13 @@ func _on_musuh_update(data: Dictionary) -> void:
 
 
 func _scene_drone(index: int) -> PackedScene:
+	if index < 0:
+		return null
 	var deployer = get_tree().get_first_node_in_group("DroneDeployer")
-	if deployer != null and index >= 0 and index < deployer.drone_scenes.size():
+	if deployer != null and index < deployer.drone_scenes.size():
 		return deployer.drone_scenes[index] as PackedScene
+	if index < DRONE_SCENES.size():
+		return DRONE_SCENES[index] as PackedScene
 	return null
 
 func _on_drone_state_update(data: Dictionary) -> void:
