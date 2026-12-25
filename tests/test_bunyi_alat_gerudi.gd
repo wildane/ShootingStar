@@ -207,10 +207,25 @@ func _jalan() -> void:
 	await _tunggu(30)
 	_semak(Sfx.gelung_aktif(kunci_kapal),
 		"M3: bunyi drill main semasa kapal benar-benar menggerudi")
+	# M4: hilang satu bingkai -> kekal menyentuh dalam grace ~0.2 s.
 	kapal.call("_set_gerudi_menyentuh", false)
+	await _tunggu(80)
+	var keadaan_grace: Dictionary = kapal.call("keadaan_lombong")
+	_semak(Sfx.gelung_aktif(kunci_kapal) and bool(keadaan_grace.get("menyentuh", false)),
+		"M4a: sentuh tempatan kekal true dalam grace 0.2 s selepas hilang satu bingkai")
+	# Sentuh semula dalam grace menyambung tanpa jeda dan menganjak masa tamat.
+	kapal.call("_set_gerudi_menyentuh", true)
 	await _tunggu(160)
-	_semak(not Sfx.gelung_aktif(kunci_kapal),
-		"M4: bunyi drill berhenti bila sentuhan sasaran berhenti")
+	_semak(Sfx.gelung_aktif(kunci_kapal),
+		"M4b: sentuh semula dalam grace kekalkan gelung tanpa jeda")
+	kapal.call("_set_gerudi_menyentuh", false)
+	await _tunggu(120)
+	_semak(Sfx.gelung_aktif(kunci_kapal),
+		"M4c: gelung masih aktif pada 120 ms (masih dalam grace)")
+	await _tunggu(260)
+	_semak(not Sfx.gelung_aktif(kunci_kapal)
+			and not bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", true)),
+		"M4d: gelung dan keadaan menyentuh berhenti selepas grace tamat")
 	kapal.call("set_keadaan_lombong", true, false)
 	await _tunggu(20)
 	_semak(not Sfx.gelung_aktif(kunci_kapal),
@@ -219,10 +234,14 @@ func _jalan() -> void:
 	await _tunggu(20)
 	_semak(Sfx.gelung_aktif(kunci_kapal),
 		"M6: cermin MP mula bunyi drill bila menyentuh sasaran")
+	# M7: cermin MP guna grace yang sama untuk satu snapshot tidak menyentuh.
 	kapal.call("set_keadaan_lombong", true, false)
-	await _tunggu(160)
+	await _tunggu(100)
+	_semak(Sfx.gelung_aktif(kunci_kapal),
+		"M7a: cermin MP kekal menyentuh dalam grace selepas snapshot tidak menyentuh")
+	await _tunggu(280)
 	_semak(not Sfx.gelung_aktif(kunci_kapal),
-		"M7: cermin MP hentikan bunyi drill bila sentuhan berhenti")
+		"M7b: cermin MP hentikan bunyi drill selepas grace tamat")
 	kapal.call("set_keadaan_lombong", true, true)
 	await _tunggu(20)
 	var sebelum_off := _kira_main_biasa("railgun_off")

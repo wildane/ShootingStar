@@ -273,6 +273,12 @@ var _tembus_aktif: bool = false
 var _kunci_gelung_lombong: String = ""
 ## true bila gelung bunyi gerudi kapal sedang diminta berbunyi.
 var _gelung_lombong_berbunyi: bool = false
+## Grace/histeresis keadaan menyentuh gerudi: hilang satu bingkai tidak
+## terus mematikan gerudi/bunyi; kekal true selama ini (saat).
+const MASA_GRACE_SENTUH_GERUDI: float = 0.2
+var _masa_sentuh_gerudi_terakhir: float = -1000.0
+var _token_grace_sentuh: int = 0
+var _timer_grace_sentuh_aktif: bool = false
 
 # ----------------------------------------------------------
 # Rupa: PNG sendiri + gerudi berpusing di hadapan
@@ -320,14 +326,19 @@ func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", 
 	if warna_alur_html != "":
 		_gerudi.warna_alur = Color.html(warna_alur_html)
 	_gerudi.hidup = hidup
-	_gerudi.menyentuh = hidup and menyentuh
-	_gerudi.queue_redraw()
-	# Bunyi gerudi hanya semasa kapal benar-benar menggerudi/menuai sasaran.
-	if hidup and menyentuh:
-		_kemas_kini_gelung_lombong()
-	else:
+	if not hidup:
+		# Alat dimatikan: bersih serta-merta tanpa grace.
+		_batalkan_grace_sentuh()
+		_gerudi.menyentuh = false
+		_gerudi.queue_redraw()
 		_henti_gelung_lombong()
-	if not hidup or not menyentuh:
+		_hentikan_gegar_badan()
+		return
+	# Cermin MP guna grace yang sama: satu snapshot "tidak menyentuh" tidak
+	# terus mematikan gelung jika sentuhan kembali dalam ~0.2 saat.
+	_set_gerudi_menyentuh(menyentuh)
+	_gerudi.queue_redraw()
+	if not _gerudi.menyentuh:
 		_hentikan_gegar_badan()
 
 
@@ -725,6 +736,8 @@ func _hentikan_gegar_sasaran() -> void:
 
 ## Hidupkan atau matikan rupa gerudi. Bila mati, kedudukan badan dipulihkan.
 func _set_gerudi_aktif(aktif: bool) -> void:
+	if not aktif:
+		_batalkan_grace_sentuh()
 	if _gerudi != null and is_instance_valid(_gerudi):
 		_gerudi.hidup = aktif
 		_gerudi.menyentuh = aktif and _gerudi.menyentuh
@@ -762,15 +775,66 @@ func _henti_gelung_lombong() -> void:
 
 
 ## Gerudi menusuk objek (putaran laju + tujah) atau hanya berpusing perlahan.
+## Keadaan menyentuh mempunyai grace ~0.2 s: kehilangan satu bingkai tidak
+## terus mematikan putaran laju/bunyi; sentuh semula dalam tempoh itu
+## menyambung tanpa jeda. Alat dimatikan memaksa false serta-merta.
 func _set_gerudi_menyentuh(sentuh: bool) -> void:
+	if _gerudi == null or not is_instance_valid(_gerudi):
+		return
+	if sentuh:
+		_masa_sentuh_gerudi_terakhir = Time.get_ticks_msec() / 1000.0
+		_token_grace_sentuh += 1
+		_timer_grace_sentuh_aktif = false
+		_pakai_menyentuh_gerudi(true)
+		return
+	if not _gerudi.menyentuh:
+		_batalkan_grace_sentuh()
+		return
+	if Time.get_ticks_msec() / 1000.0 - _masa_sentuh_gerudi_terakhir < MASA_GRACE_SENTUH_GERUDI:
+		_jadual_grace_sentuh()
+		return
+	_batalkan_grace_sentuh()
+	_pakai_menyentuh_gerudi(false)
+
+func _pakai_menyentuh_gerudi(sentuh: bool) -> void:
 	if _gerudi == null or not is_instance_valid(_gerudi):
 		return
 	var dulu: bool = _gerudi.menyentuh
 	_gerudi.menyentuh = sentuh
+	_gerudi.queue_redraw()
 	if sentuh:
 		_kemas_kini_gelung_lombong()
 	elif dulu:
 		_henti_gelung_lombong()
+		_hentikan_gegar_badan()
+
+func _batalkan_grace_sentuh() -> void:
+	_token_grace_sentuh += 1
+	_timer_grace_sentuh_aktif = false
+	_masa_sentuh_gerudi_terakhir = -1000.0
+
+func _jadual_grace_sentuh() -> void:
+	if _timer_grace_sentuh_aktif:
+		return
+	_timer_grace_sentuh_aktif = true
+	var token: int = _token_grace_sentuh
+	var sisa: float = maxf(0.0, MASA_GRACE_SENTUH_GERUDI - (Time.get_ticks_msec() / 1000.0 - _masa_sentuh_gerudi_terakhir))
+	if not is_inside_tree():
+		_selesai_grace_sentuh(token)
+		return
+	get_tree().create_timer(sisa).timeout.connect(_selesai_grace_sentuh.bind(token))
+
+func _selesai_grace_sentuh(token: int) -> void:
+	if token != _token_grace_sentuh:
+		return
+	_timer_grace_sentuh_aktif = false
+	if _gerudi == null or not is_instance_valid(_gerudi):
+		return
+	if Time.get_ticks_msec() / 1000.0 - _masa_sentuh_gerudi_terakhir < MASA_GRACE_SENTUH_GERUDI - 0.001:
+		_jadual_grace_sentuh()
+		return
+	if _gerudi.menyentuh:
+		_pakai_menyentuh_gerudi(false)
 
 
 # ----------------------------------------------------------
