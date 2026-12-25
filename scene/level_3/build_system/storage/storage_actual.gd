@@ -150,9 +150,6 @@ var _slot_terpilih: SlotGrid = null
 var _masa_tap_terakhir: float = 0.0
 ## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
 var _dalam_pindah: bool = false
-## Kunci stack yang sudah pernah di-drag: drag pertama ikut had berat,
-## drag seterusnya dibenarkan over limit.
-var _drag_stack_sudah: Dictionary = {}
 ## Tandatangan kandungan terakhir yang dipaparkan. Panel menyemaknya setiap
 ## bingkai semasa terbuka supaya perubahan dari luar (smelter, lombong, dll.)
 ## terus muncul tanpa perlu tutup dan buka semula.
@@ -1253,19 +1250,9 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 		diminta = mini(kuantiti_slot, jumlah_ada)
 	if diminta <= 0:
 		return
-	var kunci_storan: String = "storan:" + id
-	var abaikan_berat: bool = false
-	if sebagai_seret:
-		if _drag_stack_sudah.has(kunci_storan) \
-				and int(_drag_stack_sudah.get(kunci_storan, -1)) == jumlah_ada:
-			abaikan_berat = true
-		else:
-			_drag_stack_sudah[kunci_storan] = jumlah_ada
-	var banyak: int = diminta
-	if not abaikan_berat:
-		banyak = _kuantiti_ikut_berat_pemain(id, diminta)
-		if banyak <= 0:
-			return
+	var banyak: int = _kuantiti_ikut_berat_pemain(id, diminta)
+	if banyak <= 0:
+		return
 	var masa_ambil: Array = StatusPemainRef.salin_tamat(entri, banyak)
 	_dalam_pindah = true
 	# tambah_item menambah 1 keping setiap panggilan, jadi diulang.
@@ -1305,12 +1292,6 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 		baki_ambil -= ambil_s
 		if int(e_s.get("kuantiti", 0)) <= 0:
 			simpanan.remove_at(i)
-	if sebagai_seret:
-		var sisa_storan: int = jumlah_ada - banyak
-		if sisa_storan <= 0:
-			_drag_stack_sudah.erase(kunci_storan)
-		else:
-			_drag_stack_sudah[kunci_storan] = sisa_storan
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()

@@ -206,9 +206,6 @@ var _slot_tap_terakhir = null
 var _slot_terpilih: SlotGrid = null
 var _masa_tap_terakhir: float = 0.0
 var _dalam_pindah: bool = false
-## Kunci stack (arah + sumber) yang sudah pernah di-drag: drag pertama ikut
-## had berat, drag seterusnya dibenarkan over limit.
-var _drag_stack_sudah: Dictionary = {}
 var label_berat_pemain: Label = null
 var label_berat_kapal: Label = null
 var label_overweight_pemain: Label = null
@@ -2475,9 +2472,9 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
-## Seret stack: masukkan SEMUA kepingan jenis ini dari beg ke kapal.
-## `sebagai_seret` = drag pemain (drag pertama ikut had berat, drag seterusnya
-## dibenarkan over limit). Butang Up guna false supaya had kekal dikenakan.
+## Seret stack: masukkan kepingan jenis ini dari beg ke kapal ikut had berat
+## destinasi. `sebagai_seret` = drag pemain (item non-stack bawa satu slot).
+## Butang Up guna false supaya semua unit dihantar.
 func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
@@ -2506,15 +2503,7 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 	if sumber.is_empty():
 		return
 	var ada: int = diminta
-	var kunci_simpan: String = "ke_kapal:" + id
-	var abaikan_berat: bool = false
-	if sebagai_seret:
-		if _drag_stack_sudah.has(kunci_simpan) \
-				and int(_drag_stack_sudah.get(kunci_simpan, -1)) == jumlah_semasa:
-			abaikan_berat = true
-		else:
-			_drag_stack_sudah[kunci_simpan] = jumlah_semasa
-	if not abaikan_berat and mod_sumber != "beg":
+	if mod_sumber != "beg":
 		ada = _kuantiti_ikut_berat("kapal", id, ada)
 		if ada <= 0:
 			return
@@ -2531,19 +2520,13 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 		"scene_path": str(sumber.get("scene_path", "")),
 		"masa_tamat": masa_simpan,
 	}, ada)
-	if sebagai_seret:
-		var sisa_simpan: int = jumlah_semasa - ada
-		if sisa_simpan <= 0:
-			_drag_stack_sudah.erase(kunci_simpan)
-		else:
-			_drag_stack_sudah[kunci_simpan] = sisa_simpan
 	_dalam_pindah = false
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 
-## Seret stack: ambil SEMUA kepingan jenis ini dari kapal ke beg.
-## `sebagai_seret` = drag pemain (drag pertama ikut had berat, drag seterusnya
-## dibenarkan over limit). Butang Down guna false supaya had kekal dikenakan.
+## Seret stack: ambil kepingan jenis ini dari kapal ke beg ikut had berat
+## pemain. `sebagai_seret` = drag pemain (item non-stack ambil satu slot).
+## Butang Down guna false supaya semua unit dihantar.
 func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
@@ -2563,29 +2546,13 @@ func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 	if _kapal_mp():
 		_hantar_pindah_mp(id, diminta, "ke_beg", sebagai_seret)
 		return
-	var kunci_ambil: String = "ke_beg:" + id
-	var abaikan_berat: bool = false
-	if sebagai_seret:
-		if _drag_stack_sudah.has(kunci_ambil) \
-				and int(_drag_stack_sudah.get(kunci_ambil, -1)) == jumlah_ada:
-			abaikan_berat = true
-		else:
-			_drag_stack_sudah[kunci_ambil] = jumlah_ada
-	var banyak: int = diminta
-	if not abaikan_berat:
-		banyak = _kuantiti_ikut_berat("pemain", id, diminta)
-		if banyak <= 0:
-			return
+	var banyak: int = _kuantiti_ikut_berat("pemain", id, diminta)
+	if banyak <= 0:
+		return
 	var masa_ambil: Array = StatusPemainRef.salin_tamat(data, banyak)
 	var diambil: int = int(kapal.call("tolak_simpanan", id, banyak))
 	if diambil <= 0:
 		return
-	if sebagai_seret:
-		var sisa_ambil: int = jumlah_ada - diambil
-		if sisa_ambil <= 0:
-			_drag_stack_sudah.erase(kunci_ambil)
-		else:
-			_drag_stack_sudah[kunci_ambil] = sisa_ambil
 	_dalam_pindah = true
 	for i in diambil:
 		var satu_masa: Array = []

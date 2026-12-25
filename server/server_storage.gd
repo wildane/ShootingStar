@@ -486,20 +486,15 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
-		var abaikan_berat: bool = _abaikan_berat_drag(id, data, jumlah_raw,
-			"storage:%d:%d:%s" % [
-				int(round(float(data.get("x", 0.0)))),
-				int(round(float(data.get("y", 0.0)))), id_item])
 		# Had berat pemain: 100. Ambil hanya kuantiti yang muat dalam baki.
-		if not abaikan_berat:
-			var berat_p: float = StatusPemainRef.berat_senarai(
-				_konteks_inventori_email(email))
-			pindah2 = StatusPemainRef.kuantiti_ikut_baki_berat(
-				berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id_item, pindah2)
-			if pindah2 <= 0:
-				_hantar(id, _storage_data(state))
-				_hantar_inventori(id)
-				return
+		var berat_p: float = StatusPemainRef.berat_senarai(
+			_konteks_inventori_email(email))
+		pindah2 = StatusPemainRef.kuantiti_ikut_baki_berat(
+			berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id_item, pindah2)
+		if pindah2 <= 0:
+			_hantar(id, _storage_data(state))
+			_hantar_inventori(id)
+			return
 		var masa_ambil_st: Array = StatusPemainRef.salin_tamat(entri, pindah2)
 		var baki2 := pindah2
 		for i in range(simpanan2.size() - 1, -1, -1):
