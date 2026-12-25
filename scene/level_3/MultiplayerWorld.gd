@@ -93,6 +93,7 @@ var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh
 var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
 var _tool_weapon_jauh: Dictionary = {} # id -> {left_hand/right_hand/drone: id_item} pemain jauh
 var _senjata_aktif_jauh: Dictionary = {} # id -> id senjata aktif di tangan ("" = tiada)
+var _mati_jauh: Dictionary = {} # id -> bool (pemain jauh dalam state mati)
 var _jantina_jauh: Dictionary = {} # id -> "lelaki"/"perempuan" (lalai lelaki)
 var _kepala_jauh: Dictionary = {} # id -> 81..90 (lalai 87)
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
@@ -1033,6 +1034,10 @@ func _on_world_update(players: Dictionary) -> void:
 			"hunger": float(data.get("hunger", 100.0)),
 			"thirsty": float(data.get("thirsty", 100.0)),
 		}
+		var mati_baru := bool(data.get("mati", false))
+		var mati_berubah: bool = not _mati_jauh.has(id) or bool(_mati_jauh.get(id, false)) != mati_baru
+		if mati_berubah:
+			_mati_jauh[id] = mati_baru
 		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 		var state_baru := "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
 		var state_berubah: bool = not _state_jauh.has(id) or str(_state_jauh.get(id, "")) != state_baru
@@ -1181,7 +1186,11 @@ func _on_world_update(players: Dictionary) -> void:
 				nod_jauh.set_meta("kepala", kepala_nod)
 		_pakai_status_jauh(nod_jauh, id)
 		var dekat := _objek_dekat(pos)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah
+		if mati_berubah and nod_jauh != null and is_instance_valid(nod_jauh):
+			var hc_jauh = nod_jauh.get_node_or_null("HealthComponent")
+			if hc_jauh != null and hc_jauh.has_method("set_ikon_mati_aktif"):
+				hc_jauh.call("set_ikon_mati_aktif", mati_baru)
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah or mati_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -1304,6 +1313,9 @@ func _kecualikan_mob_jauh(nod: Node2D) -> void:
 
 ## Samakan state visual pemain jauh dengan state daripada server.
 func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
+	var hc_ikon = nod.get_node_or_null("HealthComponent")
+	if hc_ikon != null and hc_ikon.has_method("set_ikon_mati_aktif"):
+		hc_ikon.call("set_ikon_mati_aktif", bool(_mati_jauh.get(id, false)))
 	var sm = nod.get_node_or_null("StateMachine")
 	if sm == null:
 		return
@@ -4644,6 +4656,12 @@ func _main_kesan_respawn(data: Dictionary) -> void:
 		_cetus_platform_spawn()
 		Sfx.mainkan("respawn", -9.0)
 	if id != "" and id != id_saya:
+		var jauh_mati = _pemain_jauh.get(id)
+		if jauh_mati != null and is_instance_valid(jauh_mati):
+			var hc_far = jauh_mati.get_node_or_null("HealthComponent")
+			if hc_far != null and hc_far.has_method("set_ikon_mati_aktif"):
+				hc_far.call("set_ikon_mati_aktif", false)
+		_mati_jauh.erase(id)
 		return
 	var pemain := _pemain_tempatan()
 	if pemain == null:
@@ -4696,6 +4714,8 @@ func _main_kesan_kerosakan(data: Dictionary) -> void:
 		hc = jauh.get_node_or_null("HealthComponent")
 	if hc == null or not hc.has_method("papar_kesan_kerosakan"):
 		return
+	if bool(data.get("mati", false)) and hc.has_method("set_ikon_mati_aktif"):
+		hc.call("set_ikon_mati_aktif", true)
 	var perisai := bool(data.get("perisai", false))
 	if perisai:
 		hc.call("papar_kesan_kerosakan", 0.0, true, int(data.get("baki_perisai", 0)), "", true)
@@ -4995,6 +5015,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	_tool_weapon_jauh.erase(id)
 	_senjata_aktif_jauh.erase(id)
 	_status_jauh.erase(id)
+	_mati_jauh.erase(id)
 	_kesan_kerosakan_tertunda.erase(id)
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_PEMAIN, str(id)))
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_LABEL, str(id)))
@@ -5298,7 +5319,7 @@ func _pakai_vital() -> void:
 		hc.set("rangkaian", true)
 		if "hp" in hc and "max_hp" in hc:
 			hc.set("max_hp", maxi(int(vital.get("max_hp", hc.get("max_hp"))), 1))
-		hc.call("pakai_hp_server", int(vital.get("hp", 1)), bool(vital.get("mati", false)))
+		hc.call("pakai_hp_server", int(vital.get("hp", 1)), bool(vital.get("mati", false)), float(vital.get("baki_mati", 0.0)))
 	if ec != null:
 		ec.set("rangkaian", true)
 		ec.set("_regen_server", true)
@@ -5417,7 +5438,7 @@ func _on_vital_update(vital) -> void:
 	ec.set("_regen_server", true)
 	if "max_hp" in hc:
 		hc.set("max_hp", maxi(int(vital.get("max_hp", hc.get("max_hp"))), 1))
-	hc.call("pakai_hp_server", int(vital.get("hp", 1)), bool(vital.get("mati", false)))
+	hc.call("pakai_hp_server", int(vital.get("hp", 1)), bool(vital.get("mati", false)), float(vital.get("baki_mati", 0.0)))
 	if "max_energy" in ec:
 		ec.set("max_energy", maxf(float(vital.get("max_energy", ec.get("max_energy"))), 1.0))
 	ec.call("pakai_nilai_server", float(vital.get("tenaga", 0.0)))
@@ -5491,6 +5512,7 @@ func _bersihkan_entiti_server_klien() -> void:
 	_sasaran_meteorit_jauh.clear()
 	_nama_pemain.clear()
 	_status_jauh.clear()
+	_mati_jauh.clear()
 	_suit_jauh.clear()
 	_aurora_jauh.clear()
 	_peralatan_jauh.clear()

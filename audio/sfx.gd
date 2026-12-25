@@ -52,6 +52,7 @@ const RMS_FAIL_MP3: Dictionary = {
 	"dapat_item": -19.98,
 	"harvest_kapak_laju": -24.78,
 	"harvest_sekali": -17.22,
+	"mati": -18.0,
 }
 const RMS_SEMUT_ASAL: Dictionary = {
 	"semut_idle": -25.70,
@@ -164,6 +165,8 @@ func _ready() -> void:
 	_sedia_fail_audio("dapat_item", "dapat_item.mp3")
 	_sedia_fail_audio("harvest_kapak_laju", "harvest_kapak_laju.mp3")
 	_sedia_fail_audio("harvest_sekali", "harvest_sekali.mp3")
+	# Bunyi pemain mati (fail sebenar, sekali sahaja setiap kematian).
+	_sedia_fail_audio("mati", "bunyi_player_mati.mp3")
 	# Satu ketukan kapak bersih (satu-shot, bukan gelung) + gelung gerudi WAV
 	# tanpa celah/padding; kapak tidak lagi menggunakan gelung.
 	_sedia_wav_audio("harvest_kapak_ketuk", "harvest_kapak_ketuk.wav")

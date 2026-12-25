@@ -6,6 +6,8 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
 ## Titik respawn sama dengan RespawnComponent dan platform spawn (SP/MP).
+## Tempoh state mati di server sebelum respawn dibenarkan (saat).
+const MASA_MATI_SEBELUM_RESPAWN: float = 1.5
 const POS_RESPAWN := PlatformSpawnRef.POSISI_SPAWN
 ## Formula sama dengan single player:
 ## - EnergyComponent.guna_gerak/guna_tembakan/langkah_regenerasi.
@@ -22,7 +24,7 @@ func _vital_lalai() -> Dictionary:
 		"pulih_hunger": 0.0, "pulih_thirsty": 0.0,
 		"progres_hp": 0.0,
 		"masa": 0, "baki_rehat": 0.0, "cooldown_pulih": 0.0,
-		"gerak_tertunda": 0.0, "tembakan": 0, "mati": false,
+		"gerak_tertunda": 0.0, "tembakan": 0, "mati": false, "masa_mati": 0,
 	}
 
 ## Rekod vital untuk email (cipta baru jika tiada), sebagai rujukan kamus.
@@ -59,7 +61,17 @@ func _vital_untuk(email: String) -> Dictionary:
 		"berat": berat, "berat_had": had_berat,
 		"speed_peratus": StatusPemainRef.peratus_kelajuan(berat, had_berat),
 		"masa": int(v.get("masa", 0)),
+		"baki_mati": _baki_mati_vital(v),
 	}
+
+func _baki_mati_vital(v: Dictionary) -> float:
+	if not bool(v.get("mati", false)):
+		return 0.0
+	var mula := int(v.get("masa_mati", 0))
+	if mula <= 0:
+		return 0.0
+	var lewat := float(Time.get_ticks_msec() - mula) / 1000.0
+	return maxf(0.0, MASA_MATI_SEBELUM_RESPAWN - lewat)
 
 func _hantar_vital(id: int) -> void:
 	var email := _email_klien(id)
@@ -379,9 +391,12 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 	# Part 14: pemain mati menjatuhkan semua barang inventori ke beg di posisinya,
 	# termasuk equipment yang sedang dipakai. Equipment dikosongkan serta-merta.
 	if bool(v["mati"]) and not mati_sebelum:
+		v["masa_mati"] = Time.get_ticks_msec()
 		_tambah_equipment_pemain_untuk_drop(id, email)
 		_beg_drop_inventori_pemain(id, email)
 		_kosongkan_equipment_pemain_server(id)
+		# Bunyi mati sekali sahaja, disiar server kepada semua klien MP.
+		Sfx.mainkan("mati", -6.0)
 		if has_method("_hantar_world"):
 			call("_hantar_world")
 		# Mati dalam kapal: lepaskan penunggang serta-merta guna logik exit
@@ -477,35 +492,47 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 	if not _klien.has(id):
 		return
 	var klien: Dictionary = _klien[id]
-	if bool(klien.get("suit", false)) and _inventori_bilangan(email, EquipSuitRef.ID_SUIT) <= 0:
-		_inventori_tambah(email, EquipSuitRef.data_suit(), 1)
+	# Bilangan item yang sudah ada dalam inventori sebelum drop (stok lama).
+	var baki_inv: Dictionary = {}
+	for e in _konteks_inventori_email(email):
+		if typeof(e) == TYPE_DICTIONARY:
+			var id_e := str(e.get("id", ""))
+			if id_e != "":
+				baki_inv[id_e] = int(baki_inv.get(id_e, 0)) + maxi(1, int(e.get("kuantiti", 1)))
+	var tambah := func(id_eq: String, data_eq: Dictionary) -> void:
+		if id_eq.is_empty():
+			return
+		if int(baki_inv.get(id_eq, 0)) > 0:
+			baki_inv[id_eq] = int(baki_inv[id_eq]) - 1
+			return
+		_inventori_tambah(email, data_eq, 1)
+	if bool(klien.get("suit", false)):
+		tambah.call(EquipSuitRef.ID_SUIT, EquipSuitRef.data_suit())
 	var peralatan = klien.get("peralatan", {})
 	if typeof(peralatan) == TYPE_DICTIONARY and not (peralatan as Dictionary).is_empty():
 		for slot in (peralatan as Dictionary).keys():
 			var id_eq := str((peralatan as Dictionary).get(slot, ""))
-			if id_eq.is_empty() or _inventori_bilangan(email, id_eq) > 0:
+			if id_eq.is_empty():
 				continue
 			var data_eq: Dictionary = EquipAuroraRef.data_item(str(slot))
 			if data_eq.is_empty() or str(data_eq.get("id", "")) != id_eq:
 				data_eq = {"id": id_eq, "nama": id_eq,
 					"ikon_path": _laluan_ikon_item({"id": id_eq}), "scene_path": ""}
-			_inventori_tambah(email, data_eq, 1)
+			tambah.call(id_eq, data_eq)
 	else:
 		var mask := int(klien.get("aurora", 0))
 		if mask != 0:
 			for slot in EquipAuroraRef.SLOTS:
 				if (mask & EquipAuroraRef.bit_slot(str(slot))) == 0:
 					continue
-				var id_a: String = EquipAuroraRef.id_untuk_slot(str(slot))
-				if _inventori_bilangan(email, id_a) <= 0:
-					_inventori_tambah(email, EquipAuroraRef.data_item(str(slot)), 1)
+				tambah.call(EquipAuroraRef.id_untuk_slot(str(slot)), EquipAuroraRef.data_item(str(slot)))
 	var tw_drop = klien.get("tool_weapon", {})
 	if typeof(tw_drop) == TYPE_DICTIONARY and not (tw_drop as Dictionary).is_empty():
 		for slot_tw in (tw_drop as Dictionary).keys():
 			var id_tw := str((tw_drop as Dictionary).get(slot_tw, ""))
-			if id_tw.is_empty() or _inventori_bilangan(email, id_tw) > 0:
+			if id_tw.is_empty():
 				continue
-			_inventori_tambah(email, _data_tool_weapon_server(id_tw), 1)
+			tambah.call(id_tw, _data_tool_weapon_server(id_tw))
 
 ## Slot sah: left_hand / right_hand untuk Gun, Pickaxe, Drill; drone untuk dron.
 func _adalah_drone_tw(id_item: String) -> bool:
@@ -743,8 +770,13 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 	# Keluarkan penunggang dari kapal; kapal kekal di posisinya tanpa penunggang.
 	if has_method("_kapal_keluar_untuk_respawn"):
 		call("_kapal_keluar_untuk_respawn", id)
+	# Server uruskan tempoh state mati 1.5 saat sebelum respawn dibenarkan.
+	if bool(v.get("mati", false)) and _baki_mati_vital(v) > 0.0:
+		_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
+		return
 	v["hp"] = int(v["max_hp"])
 	v["mati"] = false
+	v["masa_mati"] = 0
 	v["cooldown_pulih"] = 0.0
 	v["baki_rehat"] = 0.0
 	v["hunger"] = 100.0

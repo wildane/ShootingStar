@@ -44,7 +44,17 @@ const WARNA_PERISAI := Color(0.6, 1.0, 1.0, 1.0)
 const SKRIP_KESAN_PERISAI: GDScript = preload("res://scene/astro/ShieldVisual.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const IKON_MATI_TEX: Texture2D = preload("res://assets/ui/ikon_mati.png")
+## Selepas mati, pemain kekal dalam state mati selama ini sebelum skrin respawn.
+const MASA_MATI_SEBELUM_RESPAWN: float = 1.5
+const IKON_MATI_JARAK: float = -30.0
+const IKON_MATI_SKALA: float = 0.0625
 var _kesan_perisai: Node2D = null
+var _ikon_mati: Sprite2D = null
+var _masa_ikon_mati: float = 0.0
+var _gen_mati: int = 0
+var _dalam_state_mati: bool = false
 ## Multiplayer: HP dimiliki server. Klien hanya papar nilai rasmi dan hantar
 ## permintaan (makan HP Pill / Protein Drink, respawn) ke server.
 var rangkaian := false
@@ -62,6 +72,9 @@ func _process(delta: float) -> void:
 	if not rangkaian:
 		_cuba_pulih_hp()
 	_kemas_kini_kesan_perisai()
+	if is_instance_valid(_ikon_mati) and _ikon_mati.visible:
+		_masa_ikon_mati += delta
+		_ikon_mati.position.y = IKON_MATI_JARAK - 2.0 + sin(_masa_ikon_mati * 3.0) * 2.0
 
 ## Kosongkan semua equipment (Space Suit + semua slot peralatan) pada pemain.
 func _kosongkan_equipment_pemain() -> void:
@@ -69,38 +82,71 @@ func _kosongkan_equipment_pemain() -> void:
 		return
 	EquipSuitRef.set_aktif(player, false)
 	EquipAuroraRef.set_slot_items(player, {})
+	EquipSenjataRef.set_slot_items(player, {})
+	EquipSenjataRef.set_senjata_aktif(player, "")
 
 ## Tambah entri equipment yang sedang dipakai ke senarai barang jatuh jika
 ## entri itu tiada dalam inventori (biasanya item kekal dalam inventori).
+func _tambah_equip_jatuh(barang: Array, baki_inv: Dictionary, id_eq: String, data_eq: Dictionary) -> void:
+	if id_eq.is_empty():
+		return
+	if int(baki_inv.get(id_eq, 0)) > 0:
+		baki_inv[id_eq] = int(baki_inv[id_eq]) - 1
+		return
+	var salinan: Dictionary = data_eq.duplicate(true) if not data_eq.is_empty() else EquipSenjataRef.data_lalai(id_eq)
+	salinan["id"] = id_eq
+	if int(salinan.get("kuantiti", 0)) <= 0:
+		salinan["kuantiti"] = 1
+	barang.append(salinan)
+
 func _tambah_equipment_ke_senarai_jatuh(barang: Array) -> void:
 	if not is_instance_valid(player):
 		return
-	var id_ada: Dictionary = {}
+	var baki_inv: Dictionary = {}
 	for e in barang:
 		if typeof(e) == TYPE_DICTIONARY:
-			id_ada[str(e.get("id", ""))] = true
-	if EquipSuitRef.suit_aktif(player) and not id_ada.has(EquipSuitRef.ID_SUIT):
-		barang.append(EquipSuitRef.data_suit())
+			var id_e := str(e.get("id", ""))
+			if id_e != "":
+				baki_inv[id_e] = int(baki_inv.get(id_e, 0)) + maxi(1, int(e.get("kuantiti", 1)))
+	if EquipSuitRef.suit_aktif(player):
+		_tambah_equip_jatuh(barang, baki_inv, EquipSuitRef.ID_SUIT, EquipSuitRef.data_suit())
 	var items: Dictionary = EquipAuroraRef.slot_items(player)
 	for slot in items.keys():
 		var id_eq := str(items.get(slot, ""))
-		if id_eq.is_empty() or id_ada.has(id_eq):
+		if id_eq.is_empty():
 			continue
 		var data_eq: Dictionary = EquipAuroraRef.data_item(str(slot))
 		if data_eq.is_empty() or str(data_eq.get("id", "")) != id_eq:
 			data_eq = {"id": id_eq, "nama": id_eq, "ikon": null, "ikon_path": "",
 				"scene_path": "", "kuantiti": 1}
-		barang.append(data_eq)
+		_tambah_equip_jatuh(barang, baki_inv, id_eq, data_eq)
+	var tw: Dictionary = EquipSenjataRef.slot_items(player)
+	for slot_tw in EquipSenjataRef.SLOTS:
+		var id_tw := str(tw.get(str(slot_tw), ""))
+		if id_tw.is_empty():
+			continue
+		var data_tw: Dictionary = EquipSenjataRef.data_slot(player, str(slot_tw))
+		if data_tw.is_empty() or str(data_tw.get("id", "")) != id_tw:
+			data_tw = EquipSenjataRef.data_lalai(id_tw)
+		_tambah_equip_jatuh(barang, baki_inv, id_tw, data_tw)
 
-## Tetapkan HP rasmi dari server (multiplayer).
-func pakai_hp_server(nilai: int, mati: bool = false) -> void:
+## Tetapkan HP rasmi dari server (multiplayer). baki_mati = baki saat
+## sebelum skrin respawn keluar (dikira oleh server).
+func pakai_hp_server(nilai: int, mati: bool = false, baki_mati: float = 1.5) -> void:
 	hp = clampi(nilai, 0, max_hp)
-	if mati and not is_dead:
+	if mati:
+		hp = 0
 		is_dead = true
-		play_player_mati_visual_sahaja()
-	elif not mati and is_dead:
+		_kosongkan_equipment_pemain()
+		if not _dalam_state_mati:
+			_masuk_state_mati(false)
+			_jadualkan_skrin_respawn(_gen_mati, baki_mati)
+	elif is_dead or _dalam_state_mati:
+		_gen_mati += 1
+		_dalam_state_mati = false
 		is_dead = false
 		_kosongkan_equipment_pemain()
+		set_ikon_mati_aktif(false)
 		player.set_physics_process(true)
 		player.set_process(true)
 		if player is CharacterBody2D:
@@ -156,17 +202,52 @@ func _keluarkan_dari_kapal_dan_kunci_kawalan() -> void:
 		sm.set_physics_process(false)
 
 func play_player_mati_visual_sahaja() -> void:
+	is_dead = true
+	_masuk_state_mati(false)
+
+## Ikon tengkorak terapung di atas kepala, nampak kepada semua klien.
+func set_ikon_mati_aktif(aktif: bool) -> void:
+	if not is_instance_valid(player):
+		return
+	if aktif:
+		if not is_instance_valid(_ikon_mati):
+			_ikon_mati = Sprite2D.new()
+			_ikon_mati.name = "IkonMati"
+			_ikon_mati.texture = IKON_MATI_TEX
+			_ikon_mati.scale = Vector2(IKON_MATI_SKALA, IKON_MATI_SKALA)
+			_ikon_mati.position = Vector2(0, IKON_MATI_JARAK)
+			_ikon_mati.z_index = 20
+			player.add_child(_ikon_mati)
+		_ikon_mati.visible = true
+		_ikon_mati.modulate = Color.WHITE
+		_ikon_mati.position = Vector2(0, IKON_MATI_JARAK)
+		_masa_ikon_mati = 0.0
+	elif is_instance_valid(_ikon_mati):
+		_ikon_mati.visible = false
+
+## Masuk state mati: HP sifar, equipment/weapon jatuh, kawalan dikunci,
+## ikon tengkorak kekal, satu bunyi mati, kemudian skrin respawn selepas 1.5 s.
+func _masuk_state_mati(plays_sound: bool) -> void:
+	if _dalam_state_mati:
+		return
+	_dalam_state_mati = true
+	is_dead = true
+	_gen_mati += 1
+	hp = 0
+	set_ikon_mati_aktif(true)
+	if plays_sound:
+		Sfx.mainkan("mati", -6.0)
 	if active_hit_tween and active_hit_tween.is_valid():
 		active_hit_tween.kill()
-	# Mati (MP): equipment tidak lagi dipakai selepas respawn.
 	_kosongkan_equipment_pemain()
 	_keluarkan_dari_kapal_dan_kunci_kawalan()
-	player.set_physics_process(false)
-	player.set_process(false)
-	if player is CharacterBody2D:
-		player.velocity = Vector2.ZERO
-		player.set_collision_layer_value(1, false)
-		player.set_collision_mask_value(1, false)
+	if is_instance_valid(player):
+		player.set_physics_process(false)
+		player.set_process(false)
+		if player is CharacterBody2D:
+			player.velocity = Vector2.ZERO
+			player.set_collision_layer_value(1, false)
+			player.set_collision_mask_value(1, false)
 	var target_sprite = _find_player_sprite()
 	if is_instance_valid(target_sprite):
 		var tw = create_tween().set_loops(4)
@@ -174,8 +255,24 @@ func play_player_mati_visual_sahaja() -> void:
 		tw.tween_property(target_sprite, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.05)
 		var fade_tw = create_tween()
 		fade_tw.tween_property(target_sprite, "modulate:a", 0.0, 0.5)
+
+func _jadualkan_skrin_respawn(gen: int, baki: float) -> void:
+	var tunggu: float = maxf(baki, 0.0)
+	if tunggu > 0.0:
+		await get_tree().create_timer(tunggu).timeout
+	if not is_inside_tree() or gen != _gen_mati or not _dalam_state_mati or not is_dead:
+		return
+	if not is_instance_valid(player):
+		return
 	if player.has_node("RespawnComponent"):
-		player.get_node("RespawnComponent").execute_player_respawn(self, target_sprite)
+		player.get_node("RespawnComponent").execute_player_respawn(self, _find_player_sprite())
+
+## Tamatkan state mati (dipanggil RespawnComponent semasa pemain dihidupkan).
+func selesaikan_state_mati() -> void:
+	_gen_mati += 1
+	_dalam_state_mati = false
+	is_dead = false
+	set_ikon_mati_aktif(false)
 
 func _cuba_pulih_hp() -> void:
 	# Multiplayer: server yang tentukan makan HP Pill / Protein Drink.
@@ -320,7 +417,7 @@ func _papar_kesan_perisai() -> void:
 	_kesan_perisai.call("kilat")
 
 func take_damage(amount: float) -> void:
-	if is_dead: return
+	if is_dead or _dalam_state_mati: return
 	if kebal: return
 	# Multiplayer: HP rasmi di server. Minta server kurangkan HP.
 	if rangkaian:
@@ -331,7 +428,7 @@ func take_damage(amount: float) -> void:
 	if _cuba_serap_dengan_perisai():
 		return
 	
-	hp -= int(amount)
+	hp = maxi(hp - int(amount), 0)
 	print("PLAYER HP -> Hits left: ", hp, " / ", max_hp)
 
 	# Nombor damage terapung di atas player (HP kekal dipaparkan di HUD skrin)
@@ -383,58 +480,44 @@ func _trigger_hit_flash_effect(sprite_node: Node2D) -> void:
 	active_hit_tween.tween_property(sprite_node, "modulate:a", 1.0, 0.05)
 
 func play_player_death_sequence() -> void:
+	if _dalam_state_mati:
+		return
 	is_dead = true
+	hp = 0
 	if rangkaian:
 		# HP 0 ditetapkan oleh server (mesej vital); visual mati sama seperti
 		# single player, respawn diminta ke server.
 		play_player_mati_visual_sahaja()
+		_jadualkan_skrin_respawn(_gen_mati, MASA_MATI_SEBELUM_RESPAWN)
 		return
 	
 	# Part 14 (SP): semua barang dalam inventori jatuh sebagai beg di posisi mati,
 	# termasuk equipment yang sedang dipakai. Equipment dikosongkan serta-merta.
 	# Server MP melakukan drop ini secara autoritatif dalam server_vital.gd.
-	if not rangkaian:
-		var inv = get_node_or_null("/root/InventoryManager")
-		if inv != null and inv.get("senarai_barang") != null:
-			var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
-			if _Beg != null:
-				var barang_jatuh: Array = (inv.senarai_barang as Array).duplicate(true)
-				_tambah_equipment_ke_senarai_jatuh(barang_jatuh)
-				inv.senarai_barang.clear()
-				_kosongkan_equipment_pemain()
-				if inv.has_method("kemas_kini_selepas_batch"):
-					inv.kemas_kini_selepas_batch()
-				if not barang_jatuh.is_empty():
-					var ibu: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()
-					# Beg pemain mati mesti di coordinate tepat lokasi mati.
-					_Beg.spawn(ibu, player.global_position, barang_jatuh)
-
-	if active_hit_tween and active_hit_tween.is_valid():
-		active_hit_tween.kill()
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null and inv.get("senarai_barang") != null:
+		var _Beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+		if _Beg != null:
+			var barang_jatuh: Array = (inv.senarai_barang as Array).duplicate(true)
+			_tambah_equipment_ke_senarai_jatuh(barang_jatuh)
+			inv.senarai_barang.clear()
+			_kosongkan_equipment_pemain()
+			if inv.has_method("kemas_kini_selepas_batch"):
+				inv.kemas_kini_selepas_batch()
+			if not barang_jatuh.is_empty():
+				var ibu: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()
+				# Beg pemain mati mesti di coordinate tepat lokasi mati.
+				_Beg.spawn(ibu, player.global_position, barang_jatuh)
 	
-	# Semua punca kematian SP (bunuh/hunger/thirsty) keluar kapal serta-merta.
-	_keluarkan_dari_kapal_dan_kunci_kawalan()
-	player.set_physics_process(false)
-	player.set_process(false)
-	
-	if player is CharacterBody2D:
-		player.velocity = Vector2.ZERO
-		player.set_collision_layer_value(1, false)
-		player.set_collision_mask_value(1, false)
-	
-	var target_sprite = _find_player_sprite()
-		
-	if is_instance_valid(target_sprite):
-		var tw = create_tween().set_loops(4)
-		tw.tween_property(target_sprite, "modulate", Color(5.0, 5.0, 5.0, 1.0), 0.05)
-		tw.tween_property(target_sprite, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.05)
-		
-		var fade_tw = create_tween()
-		fade_tw.tween_property(target_sprite, "modulate:a", 0.0, 0.5)
-		
-	await get_tree().create_timer(0.6).timeout
+	_masuk_state_mati(true)
+	await get_tree().create_timer(MASA_MATI_SEBELUM_RESPAWN).timeout
+	if not is_inside_tree() or not _dalam_state_mati or not is_dead:
+		return
+	if not is_instance_valid(player):
+		return
 	
 	# 🌟 PANGGIL RESPAWN COMPONENT YANG BAHARU SECARA SELAMAT 🌟
+	var target_sprite = _find_player_sprite()
 	if player.has_node("RespawnComponent"):
 		player.get_node("RespawnComponent").execute_player_respawn(self, target_sprite)
 	else:
@@ -442,7 +525,7 @@ func play_player_death_sequence() -> void:
 		# Pelan sandaran jika anda terlupa pasang node: hidupkan cara lama
 		player.global_position = PlatformSpawn.POSISI_SPAWN
 		hp = max_hp
-		is_dead = false
+		selesaikan_state_mati()
 		var status_fallback := player.get_node_or_null("StatusPemain")
 		if status_fallback != null and status_fallback.has_method("reset_penuh"):
 			status_fallback.call("reset_penuh")

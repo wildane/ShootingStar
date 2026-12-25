@@ -179,7 +179,10 @@ func _on_respawn_pressed() -> void:
 				NetworkManager.send({"type": "vital_respawn"})
 		else:
 			_cached_health_component.hp = _cached_health_component.max_hp
-			_cached_health_component.is_dead = false
+			if _cached_health_component.has_method("selesaikan_state_mati"):
+				_cached_health_component.call("selesaikan_state_mati")
+			else:
+				_cached_health_component.is_dead = false
 		
 	if is_instance_valid(_cached_target_sprite):
 		_cached_target_sprite.modulate = Color.WHITE

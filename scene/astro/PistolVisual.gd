@@ -268,6 +268,9 @@ func _proses_auto_tembak(delta: float) -> void:
 	var pemain := get_parent()
 	if pemain == null or not (pemain is Node2D) or not is_instance_valid(pemain):
 		return
+	var hc_mati = pemain.get_node_or_null("HealthComponent")
+	if hc_mati != null and bool(hc_mati.get("is_dead")):
+		return
 	var pemain2d := pemain as Node2D
 	var pistol_list: Array = _pistol_semua_aktif(pemain2d)
 	if pistol_list.is_empty():

@@ -211,7 +211,7 @@ func _uji_sp() -> void:
 	await _tunggu(150)
 	_semak(kapal.global_position.distance_to(pos_kapal) <= 0.5, "SPK7: kapal tidak lagi bergerak selepas mati")
 	# Respawn: pemain terus boleh gerak bila nampak.
-	await _tunggu_syarat(1200, func(): return bool(rc.get("_is_respawning")))
+	await _tunggu_syarat(2500, func(): return bool(rc.get("_is_respawning")))
 	_tekan_respawn(rc)
 	await _tunggu_syarat(1200, func(): return bool(p.get("visible")) and bool(rc.get("_is_respawning")))
 	await _semak_boleh_gerak(p, platform, rc, "SPRH")
@@ -239,7 +239,7 @@ func _uji_sp() -> void:
 		"SPL4: mati dalam kapal lombong -> keluar kapal serta-merta")
 	_semak(not bool(lombong.get("_alat_aktif")) and gerudi != null and not bool(gerudi.get("hidup")),
 		"SPL5: alat lombong + drill off")
-	await _tunggu_syarat(1200, func(): return bool(rc.get("_is_respawning")))
+	await _tunggu_syarat(2500, func(): return bool(rc.get("_is_respawning")))
 	_tekan_respawn(rc)
 	await _tunggu_syarat(1200, func(): return bool(p.get("visible")) and bool(rc.get("_is_respawning")))
 	await _semak_boleh_gerak(p, platform, rc, "SPRK")
@@ -256,7 +256,7 @@ func _uji_sp() -> void:
 	hc.set("is_dead", false)
 	status.call("_langkah_tempatan", 0.2)
 	_semak(bool(hc.get("is_dead")), "SPT1: mati kehausan")
-	await _tunggu_syarat(1200, func(): return bool(rc.get("_is_respawning")))
+	await _tunggu_syarat(2500, func(): return bool(rc.get("_is_respawning")))
 	_tekan_respawn(rc)
 	await _tunggu_syarat(1200, func(): return bool(p.get("visible")) and bool(rc.get("_is_respawning")))
 	await _semak_boleh_gerak(p, platform, rc, "SPRT")
@@ -412,7 +412,7 @@ func _uji_mp() -> void:
 			and not bool(s.get("railgun_aktif", true)) and not bool(s.get("alat_aktif", true)))
 	var snap1: Dictionary = _kapal_snapshot(mw, "1")
 	_semak(snap_ok, "MPK6: server lepas penunggang + railgun/drill off (%s)" % str(snap1))
-	await _tunggu_syarat(1500, func(): return bool(rc.get("_is_respawning")))
+	await _tunggu_syarat(2500, func(): return bool(rc.get("_is_respawning")))
 	_tekan_respawn(rc)
 	await _tunggu_syarat(1500, func(): return bool(p.get("visible")) and bool(rc.get("_is_respawning")))
 	await _tunggu_syarat(2000, func():
@@ -445,7 +445,7 @@ func _uji_mp() -> void:
 		return not s.is_empty() and str(s.get("penunggang", "x")) == "" \
 			and not bool(s.get("alat_aktif", true)) and not bool(s.get("railgun_aktif", true)))
 	_semak(snap2_ok, "MPL5: server lepas penunggang + alat/drill off (%s)" % str(_kapal_snapshot(mw, "2")))
-	await _tunggu_syarat(1500, func(): return bool(rc.get("_is_respawning")))
+	await _tunggu_syarat(2500, func(): return bool(rc.get("_is_respawning")))
 	_tekan_respawn(rc)
 	await _tunggu_syarat(1500, func(): return bool(p.get("visible")))
 	await _tunggu_respawn_tamat(rc)
@@ -465,7 +465,7 @@ func _uji_mp() -> void:
 			_sedia_rc_respawn(rc_h)
 			var mati_h: bool = await _tunggu_syarat(3000, func(): return bool(hc_h.get("is_dead")) or bool(rc_h.get("_is_respawning")))
 			_semak(mati_h, "MPH3: mati kelaparan MP (logik server)")
-			await _tunggu_syarat(1500, func(): return bool(rc_h.get("_is_respawning")))
+			await _tunggu_syarat(2500, func(): return bool(rc_h.get("_is_respawning")))
 			_tekan_respawn(rc_h)
 			await _tunggu_syarat(1500, func(): return bool(p.get("visible")) and bool(rc_h.get("_is_respawning")))
 			await _tunggu_syarat(2000, func():
@@ -488,7 +488,7 @@ func _uji_mp() -> void:
 			_sedia_rc_respawn(rc_t)
 			var mati_t: bool = await _tunggu_syarat(3000, func(): return bool(hc_t.get("is_dead")) or bool(rc_t.get("_is_respawning")))
 			_semak(mati_t, "MPT3: mati kehausan MP (logik server)")
-			await _tunggu_syarat(1500, func(): return bool(rc_t.get("_is_respawning")))
+			await _tunggu_syarat(2500, func(): return bool(rc_t.get("_is_respawning")))
 			_tekan_respawn(rc_t)
 			await _tunggu_syarat(1500, func(): return bool(p.get("visible")) and bool(rc_t.get("_is_respawning")))
 			await _tunggu_syarat(2000, func():

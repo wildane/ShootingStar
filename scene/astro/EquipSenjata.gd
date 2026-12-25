@@ -217,8 +217,14 @@ static func dalam_kapal(pemain: Node) -> bool:
 ## Tangan yang menggerakkan aksi: "lombong" ikut Drill, "harvest" ikut Pickaxe.
 ## Pulangkan "" bila alat tiada dalam Left Hand atau Right Hand (tiada fallback
 ## yang membolehkan aksi tanpa alat) atau pemain sedang menaiki kapal.
+static func _pemain_mati(pemain: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	var hc = pemain.get_node_or_null("HealthComponent")
+	return hc != null and bool(hc.get("is_dead"))
+
 static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
-	if dalam_kapal(pemain):
+	if dalam_kapal(pemain) or _pemain_mati(pemain):
 		return ""
 	var cari: String = _id_untuk_aksi(aksi)
 	if cari == "":
