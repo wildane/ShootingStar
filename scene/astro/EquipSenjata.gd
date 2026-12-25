@@ -169,12 +169,10 @@ static func senjata_aktif(pemain: Node) -> String:
 static func tangan_senjata_aktif(pemain: Node) -> String:
 	return PistolVisualRef.tangan_senjata(pemain)
 
-## Benar bila Gun di-equip dalam salah satu tangan DAN diaktifkan.
+## Benar bila Gun di-equip dalam Left Hand atau Right Hand. Pistol sentiasa
+## aktif automatik apabila Gun berada di tangan (tiada toggle on/off).
 static func pistol_aktif(pemain: Node) -> bool:
-	if senjata_aktif(pemain) != ID_PISTOL:
-		return false
-	var t: String = tangan_senjata_aktif(pemain)
-	return t != "" and item_slot(pemain, t) == ID_PISTOL
+	return tangan_guna(pemain, ID_PISTOL) != ""
 
 static func tangan_guna(pemain: Node, id_item: String) -> String:
 	var items: Dictionary = slot_items(pemain)
@@ -183,14 +181,16 @@ static func tangan_guna(pemain: Node, id_item: String) -> String:
 			return str(slot)
 	return ""
 
-## Aktifkan atau simpan Gun di tangan yang memegangnya. Hanya Gun yang benar-
-## benar berada dalam Left Hand / Right Hand boleh diaktifkan.
-static func set_senjata_aktif(pemain: Node, id_item: String) -> void:
+## Selaraskan pistol dengan slot tangan: aktif automatik bila Gun ada di
+## Left Hand / Right Hand, tersimpan bila tiada. Tiada toggle on/off.
+static func set_senjata_aktif(pemain: Node, _id_item: String = "") -> void:
+	_selaraskan_pistol(pemain)
+
+static func _selaraskan_pistol(pemain: Node) -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
-	var tangan: String = tangan_guna(pemain, ID_PISTOL) if id_item == ID_PISTOL else ""
-	var sah: bool = id_item == ID_PISTOL and tangan != ""
-	PistolVisualRef.set_senjata(pemain, ID_PISTOL if sah else "", tangan)
+	var tangan: String = tangan_guna(pemain, ID_PISTOL)
+	PistolVisualRef.set_senjata(pemain, ID_PISTOL if tangan != "" else "", tangan)
 
 static func ada_di_slot(pemain: Node, id_item: String) -> bool:
 	if id_item.is_empty():
@@ -337,12 +337,9 @@ static func set_slot(pemain: Node, slot: String, id_item: String, data: Dictiona
 	elif not peta.has(s) or str((peta.get(s, {}) as Dictionary).get("id", "")) != id_item:
 		peta[s] = data_lalai(id_item)
 	pemain.set_meta(META_DATA, peta)
-	# Equip atau tukar item tangan: pistol yang tidak lagi sah disimpan.
-	if SLOTS_TANGAN.has(s) or s == "drone":
-		var tangan_aktif: String = tangan_senjata_aktif(pemain)
-		if senjata_aktif(pemain) == ID_PISTOL \
-				and (tangan_aktif == "" or item_slot(pemain, tangan_aktif) != ID_PISTOL):
-			PistolVisualRef.set_senjata(pemain, "")
+	# Pistol ikut slot tangan secara automatik: keluar bila Gun di tangan,
+	# tersimpan bila Gun dikeluarkan.
+	_selaraskan_pistol(pemain)
 
 static func _id_tangan_sah(id_item: String) -> bool:
 	return adalah_alat_tangan(id_item)
@@ -408,8 +405,8 @@ static func set_slot_items(pemain: Node, items: Dictionary, data_map: Dictionary
 			peta[slot] = data_lalai(id_item)
 	pemain.set_meta(META_SLOT, bersih)
 	pemain.set_meta(META_DATA, peta)
-	# Sinkron penuh (relog/MP): Gun kekal tersimpan sehingga diaktifkan.
-	PistolVisualRef.set_senjata(pemain, "")
+	# Sinkron penuh (relog/MP): pistol kekal aktif automatik bila Gun di tangan.
+	_selaraskan_pistol(pemain)
 
 ## Data JSON-safe untuk simpan SP (tanpa Texture2D).
 static func data_untuk_simpan(pemain: Node) -> Dictionary:

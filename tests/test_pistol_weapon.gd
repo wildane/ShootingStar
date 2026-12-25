@@ -3,8 +3,8 @@ extends Node2D
 ## Ujian headless: pistol sebagai item Weapon (item_0043).
 ## - Ikon dan sprite top-down dimuat dari aset yang dilampirkan.
 ## - Resipi Fabricator: 1 Steel sahaja; indeks sepadan dengan server MP.
-## - Equip Gun ke slot Weapon menyimpan pistol (tidak nampak). Mengaktifkan
-##   senjata menampilkan pistol di tangan; animasi ikut kepala sprite Base/
+## - Equip Gun ke Left/Right Hand terus menampilkan pistol di tangan secara
+##   automatik (tiada toggle); keluarkan Gun menyembunyikan pistol. Animasi ikut kepala sprite Base/
 ##   Angkasa dan skala sprite sedia ada.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
@@ -172,16 +172,10 @@ func _jalan() -> void:
 			and str(panel.call("id_slot_tool_weapon", "drone")) == "",
 		"P8: pistol auto masuk Right Hand dahulu (Drone kosong)")
 	var pistol := _pemain.get_node_or_null("Pistol") as Sprite2D
-	_semak((pistol == null or not pistol.visible)
-			and PISTOL_VISUAL.senjata_aktif(_pemain) == "",
-		"P9a: pistol tidak nampak di tangan selepas equip Gun")
-	EquipSenjataRef.set_senjata_aktif(_pemain, ID_PISTOL)
-	await _tunggu(40)
-	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(pistol != null and pistol.get_parent() == _pemain and pistol.visible
 			and pistol.texture == topdown and PISTOL_VISUAL.senjata_aktif(_pemain) == ID_PISTOL
 			and EquipSenjataRef.pistol_aktif(_pemain),
-		"P9b: aktifkan senjata -> pistol menjadi anak pemain, tekstur top-down dan kelihatan")
+		"P9: equip Gun -> pistol terus muncul automatik di tangan, tekstur top-down")
 
 	var sprite_base := _pemain.get_node_or_null("SpriteBase") as Node2D
 	var sprite_angkasa := _pemain.get_node_or_null("SpriteAngkasa") as Node2D

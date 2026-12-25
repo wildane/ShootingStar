@@ -1,13 +1,13 @@
 extends Node2D
 
 ## Ujian headless ciri Auto-fire Gun (SP: default, MP: -- --mod=mp):
-## - Tembak auto bila Gun di tangan dan pistol aktif; sasaran dalam 300 px
-##   dan sudut hadapan (±90°), bukan belakang/neutral/luar julat.
+## - Tembak auto automatik bila Gun di Left/Right Hand (tiada toggle); sasaran
+##   dalam 200 px dan sudut hadapan (±90°), bukan belakang/neutral/luar julat.
 ## - Cooldown 0.25 s, damage 1, 2 peluru kemudian reload 1 s tanpa tembak.
 ## - Pistol auto-aim; badan hadap musuh tanpa ubah gerakan/kelajuan.
 ## - Ikon reload 360° selama 1 s di atas pistol (anak pemain), kemudian hilang.
-## - Peluru DroneBullet speed 600, max_range 300, damage 1; tidak cedera player.
-## - MP: klien hantar gun_shot, server tolak HP mob dan siar kesan hit.
+## - Peluru DroneBullet speed 600, max_range 200, damage 1; tidak cedera player.
+## - MP: klien hantar gun_shot, server sahkan tangan/julat 200, tolak HP mob.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
@@ -127,12 +127,15 @@ func _uji_sp() -> void:
 	await _tunggu(120)
 
 	EquipSenjataRef.set_slot_items(_pemain, {"right_hand": ID_GUN})
-	EquipSenjataRef.set_senjata_aktif(_pemain, ID_GUN)
 	await _tunggu(60)
 	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
-	_semak(pistol != null and PistolVisualRef.senjata_aktif(_pemain) == ID_GUN
-			and EquipSenjataRef.tangan_senjata_aktif(_pemain) == "right_hand",
-		"SP0: Gun aktif di Right Hand, node Pistol wujud")
+	_semak(pistol != null and pistol.visible
+			and PistolVisualRef.senjata_aktif(_pemain) == ID_GUN
+			and EquipSenjataRef.tangan_senjata_aktif(_pemain) == "right_hand"
+			and EquipSenjataRef.pistol_aktif(_pemain)
+			and is_equal_approx(GunAutoFireRef.JARAK_SASARAN, 200.0)
+			and is_equal_approx(GunAutoFireRef.JARAK_PELURU, 200.0),
+		"SP0: equip Gun -> pistol terus aktif automatik di Right Hand; julat 200 px")
 	if pistol == null:
 		return
 	# Kawal proses secara manual untuk ujian sasaran/stat yang deterministik.
@@ -143,7 +146,7 @@ func _uji_sp() -> void:
 		sprite_base.rotation = 0.0 # Base menghadap bawah.
 	await get_tree().process_frame
 
-	# --- Carian sasaran: hadapan ±90°, julat 300, bukan neutral ---
+	# --- Carian sasaran: hadapan ±90°, julat 200, bukan neutral ---
 	var depan := _buat_mob(Vector2(1000.0, 1100.0))
 	var belakang := _buat_mob(Vector2(1000.0, 980.0))
 	var neutral := _buat_mob(Vector2(1000.0, 1040.0))
@@ -152,11 +155,11 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	_semak(GunAutoFireRef.cari_sasaran(_pemain) == depan,
 		"SP1: sasaran terdekat depan dipilih; belakang dan neutral diabaikan")
-	depan.global_position = Vector2(1000.0, 1360.0) # 360 px, luar julat
+	depan.global_position = Vector2(1000.0, 1205.0) # 205 px, luar julat 200
 	belakang.global_position = Vector2(1000.0, 700.0) # belakang, luar sudut
 	await get_tree().process_frame
 	_semak(GunAutoFireRef.cari_sasaran(_pemain) == sisi,
-		"SP2: sisi 90° masih dalam sudut; musuh depan luar julat 300 px diabaikan")
+		"SP2: sisi 90° masih dalam sudut; musuh depan 205 px (luar julat 200) diabaikan")
 	sisi.queue_free()
 	neutral.queue_free()
 	await get_tree().process_frame
@@ -169,7 +172,7 @@ func _uji_sp() -> void:
 
 	# --- Tembak auto: kelajuan peluru, damage 1, cooldown 0.25, reload 1 s ---
 	belakang.queue_free()
-	var sasaran := _buat_mob(Vector2(1120.0, 1160.0), 10) # 200 px, depan-kanan
+	var sasaran := _buat_mob(Vector2(1110.0, 1140.0), 10) # ~178 px, depan-kanan
 	depan.queue_free()
 	await get_tree().process_frame
 	var sudut_sasaran: float = (sasaran.global_position - _pemain.global_position).angle()
@@ -190,8 +193,8 @@ func _uji_sp() -> void:
 	_semak(ada_peluru and peluru != null
 			and absf(float(peluru.get("speed")) - 600.0) < 0.01
 			and absf(float(peluru.get("damage")) - 1.0) < 0.01
-			and absf(float(peluru.get("max_range")) - 300.0) < 0.01,
-		"SP4: peluru DroneBullet dicipta dengan speed 600, damage 1, max_range 300")
+			and absf(float(peluru.get("max_range")) - 200.0) < 0.01,
+		"SP4: peluru DroneBullet dicipta dengan speed 600, damage 1, max_range 200")
 	_semak(peluru != null and absf(_arahan_pistol_ke(pistol, sasaran)) < 0.08,
 		"SP5: pistol auto-aim menghala ke musuh yang dipilih")
 	await _tunggu(180)
@@ -268,6 +271,27 @@ func _uji_sp() -> void:
 				var sudut_ang: float = Vector2(100.0, 40.0).angle() + deg_to_rad(90.0)
 				_semak(absf(angle_difference(sprite_ang.rotation, sudut_ang)) < 0.25,
 					"SP16: badan Angkasa menghadap musuh semasa auto-aim")
+
+	# Keluarkan Gun dari tangan -> pistol tersimpan automatik (tiada toggle).
+	pistol.set_process(false)
+	EquipSenjataRef.set_slot_items(_pemain, {})
+	await _tunggu(40)
+	_semak(PistolVisualRef.senjata_aktif(_pemain) == ""
+			and not EquipSenjataRef.pistol_aktif(_pemain)
+			and not pistol.visible,
+		"SP17: keluarkan Gun dari tangan -> pistol terus tersimpan")
+	# Gun di Left Hand juga aktif automatik.
+	EquipSenjataRef.set_slot_items(_pemain, {"right_hand": "item_0045", "left_hand": ID_GUN})
+	await _tunggu(40)
+	pistol.set_process(false)
+	_semak(PistolVisualRef.senjata_aktif(_pemain) == ID_GUN
+			and PistolVisualRef.tangan_senjata(_pemain) == "left_hand"
+			and pistol.visible,
+		"SP18: Gun di Left Hand -> pistol aktif automatik di tangan kiri")
+	EquipSenjataRef.set_slot_items(_pemain, {"right_hand": "item_0045"})
+	await _tunggu(40)
+	_semak(PistolVisualRef.senjata_aktif(_pemain) == "" and not pistol.visible,
+		"SP19: buang Gun dari Left Hand -> pistol tersimpan semula")
 
 	pistol.queue_free()
 	sasaran.queue_free()
@@ -397,7 +421,6 @@ func _uji_mp() -> void:
 		return EquipSenjataRef.item_slot(_pemain, "right_hand") == ID_GUN)
 	await _tunggu(500)
 	_semak(ok_equip, "MP3: server equip Gun ke Right Hand (tool_weapon disegerakkan)")
-	EquipSenjataRef.set_senjata_aktif(_pemain, ID_GUN)
 	await _tunggu(400)
 
 	# Tunggu cermin mob ujian dan pistol aktif di tangan.
@@ -413,7 +436,9 @@ func _uji_mp() -> void:
 	if sprite_base != null:
 		sprite_base.rotation = 0.0
 	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
-	_semak(pistol != null and pistol.visible, "MP5: pistol aktif dan kelihatan pada pemain tempatan")
+	_semak(pistol != null and pistol.visible and EquipSenjataRef.pistol_aktif(_pemain)
+			and EquipSenjataRef.senjata_aktif(_pemain) == ID_GUN,
+		"MP5: pistol aktif automatik dan kelihatan tanpa toggle/butang")
 	await _tunggu(500)
 	_kesan_gelombang.clear()
 
@@ -479,6 +504,17 @@ func _uji_mp() -> void:
 		if str(k.get("kesan", "")) == "gun_shot":
 			ada_kesan_palsu = true
 	_semak(not ada_kesan_palsu, "MP11: server tolak gun_shot kepada mob tidak sah")
+	# Server tolak tembakan di luar julat 200 px.
+	_pemain.global_position = Vector2(141.0, 900.0)
+	await _tunggu(500)
+	_kesan_gelombang.clear()
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI, "dx": 141.0, "dy": 900.0})
+	await _tunggu(300)
+	var ada_kesan_jauh := false
+	for k in _kesan_gelombang:
+		if str(k.get("kesan", "")) == "gun_shot":
+			ada_kesan_jauh = true
+	_semak(not ada_kesan_jauh, "MP12: server tolak gun_shot di luar julat 200 px")
 
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false

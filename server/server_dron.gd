@@ -21,7 +21,7 @@ const GUN_COOLDOWN := 0.25
 const GUN_KITAR_SEBELUM_RELOAD := 2
 const GUN_MASA_RELOAD := 1.0
 const GUN_SPEED := 600.0
-const GUN_JARAK := 300.0
+const GUN_JARAK := 200.0
 const GUN_JEJARI_POSISI := 80.0
 var _drone_cache: Dictionary = {}
 var _drone_peluru: Array = []
@@ -216,17 +216,15 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, tembak)
 
-## Tembakan auto Gun (server-authoritative, logik sama SP): sahkan pistol
-## aktif dalam tangan, cooldown 0.25 s, reload 1 s tiap 2 peluru, julat 300,
-## kemudian simulasikan peluru dan turunkan HP mob apabila kena.
+## Tembakan auto Gun (server-authoritative, logik sama SP): sahkan Gun di
+## Left/Right Hand (pistol automatik aktif), cooldown 0.25 s, reload 1 s tiap
+## 2 peluru, julat 200, kemudian simulasikan peluru dan turunkan HP mob.
 func _gun_shot(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
 	if _kapal_klien_dalam_kapal(id):
 		return
 	var klien: Dictionary = _klien[id]
-	if str(klien.get("senjata_aktif", "")) != GUN_ITEM_ID:
-		return
 	var tw = klien.get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
 		return

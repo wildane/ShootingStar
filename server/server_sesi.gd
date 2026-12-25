@@ -738,16 +738,15 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					if p_tw != _normalis_tool_weapon_mp(_klien[id].get("tool_weapon", {})):
 						_kotor = true
 					_klien[id]["tool_weapon"] = p_tw
-				if data.has("senjata_aktif"):
-					# Gun hanya sah aktif bila berada dalam Left Hand atau Right Hand.
-					var sa_mentah := str(data.get("senjata_aktif", "")).strip_edges().substr(0, 40)
+				if data.has("tool_weapon") or data.has("senjata_aktif"):
+					# Pistol automatik aktif bila Gun berada dalam Left Hand atau
+					# Right Hand; tiada toggle on/off. Server terbitkan state sendiri.
 					var tw_semasa = _klien[id].get("tool_weapon", {})
 					var pistol_di_tangan: bool = typeof(tw_semasa) == TYPE_DICTIONARY \
 						and (str((tw_semasa as Dictionary).get("left_hand", "")) == "item_0043" \
 							or str((tw_semasa as Dictionary).get("right_hand", "")) == "item_0043")
-					var sa_sah: bool = sa_mentah == "item_0043" and pistol_di_tangan
 					var sa_lama := str(_klien[id].get("senjata_aktif", ""))
-					var sa_baru: String = sa_mentah if sa_sah else ""
+					var sa_baru: String = "item_0043" if pistol_di_tangan else ""
 					_set_senjata_aktif_klien(id, sa_lama, sa_baru)
 					_klien[id]["senjata_aktif"] = sa_baru
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:

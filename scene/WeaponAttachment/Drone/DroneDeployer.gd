@@ -13,7 +13,6 @@ const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 const IKON_LALAI: Texture2D = preload("res://scene/WeaponAttachment/weapon_attachment_default.png")
 const IKON_DRON: Texture2D = preload("res://scene/WeaponAttachment/Drone/Image_836.png")
-const IKON_PISTOL: Texture2D = preload("res://scene/Item/0043Pistol/Image_pistol.png")
 ## Aset dron dipanaskan semasa load supaya tekan pertama tidak memuatkan
 ## scene/tekstur/ikon glow secara mendadak.
 const DRONE_PRAPRELOAD: Array = [
@@ -29,8 +28,6 @@ var active_drone: Node2D = null
 var active_index: int = -1
 ## true bila pemain sedang memandu kapal: dron dimatikan dan dikunci OFF.
 var _dalam_kapal: bool = false
-## Tanda aktif visual untuk Gun (belum ada logik tembak).
-var _gun_aktif: bool = false
 ## Id item slot Weapon terakhir yang digunakan untuk ikon/keadaan.
 var _id_slot_terakhir: String = ""
 var _aset_dipanaskan: bool = false
@@ -53,11 +50,9 @@ func _pra_panaskan_aset() -> void:
 	if _aset_dipanaskan:
 		return
 	_aset_dipanaskan = true
-	# Jana/cache ikon glow aktif untuk dron dan pistol sekali sahaja di sini.
+	# Jana/cache ikon glow aktif untuk dron sekali sahaja di sini.
 	if IKON_DRON != null:
 		IkonWarnaRef.ikon(IKON_DRON, WARNA_AKTIF)
-	if IKON_PISTOL != null:
-		IkonWarnaRef.ikon(IKON_PISTOL, WARNA_AKTIF)
 	var sudah: Dictionary = {}
 	var senarai: Array = []
 	senarai.append_array(DRONE_PRAPRELOAD)
@@ -230,15 +225,8 @@ func _susun_tanda_aktif() -> void:
 	var id := _id_tool_weapon("drone")
 	var ikon: Texture2D = _ikon_slot_weapon()
 	var aktif: bool = false
-	var pemain := _pemain_tempatan()
-	if pemain != null:
-		_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
 	if _ialah_drone(id):
 		aktif = not _dalam_kapal and active_index >= 0 and active_index == _indeks_drone_id(id)
-	elif _ialah_drone(id) == false and pemain != null \
-			and EquipSenjataRef.tangan_guna(pemain, EquipSenjataRef.ID_PISTOL) != "":
-		# Tiada dron: butang kekal boleh aktif/simpan Gun di tangan.
-		aktif = not _dalam_kapal and _gun_aktif
 	if aktif and ikon != null:
 		icon = IkonWarnaRef.ikon(ikon, WARNA_AKTIF)
 	else:
@@ -251,9 +239,6 @@ func _kemas_kini_alat() -> void:
 	_id_slot_terakhir = id
 	if active_index >= 0 and _indeks_drone_id(id) != active_index:
 		_matikan_drone()
-	var pemain := _pemain_tempatan()
-	if pemain != null:
-		_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
 	_susun_tanda_aktif()
 
 ## Keserasian: panggilan lama untuk segarkan pilihan jenis/ikon.
@@ -277,10 +262,6 @@ func set_dalam_kapal(nilai: bool) -> void:
 		return
 	_dalam_kapal = nilai
 	_matikan_drone()
-	_gun_aktif = false
-	var pemain := _pemain_tempatan()
-	if pemain != null:
-		EquipSenjataRef.set_senjata_aktif(pemain, "")
 	tutup_menu()
 	_susun_tanda_aktif()
 
@@ -290,28 +271,19 @@ func sedang_dalam_kapal() -> bool:
 
 func _on_self_pressed() -> void:
 	var id := _id_tool_weapon("drone")
+	if not _ialah_drone(id):
+		_tunjuk_hint("Equip a drone in the Drone slot first")
+		return
 	if _dalam_kapal:
-		if _ialah_drone(id):
-			_tunjuk_hint("Drone is off while piloting the ship")
+		_tunjuk_hint("Drone is off while piloting the ship")
 		return
-	if _ialah_drone(id):
-		var i := _indeks_drone_id(id)
-		if i < 0 or i >= drone_scenes.size() or drone_scenes[i] == null:
-			return
-		if active_index >= 0:
-			_matikan_drone()
-		else:
-			_aktifkan(i)
+	var i := _indeks_drone_id(id)
+	if i < 0 or i >= drone_scenes.size() or drone_scenes[i] == null:
 		return
-	# Slot Drone kosong: butang masih boleh aktif/simpan Gun yang di tangan.
-	var pemain := _pemain_tempatan()
-	if pemain != null and EquipSenjataRef.tangan_guna(pemain, EquipSenjataRef.ID_PISTOL) != "":
-		var aktif: bool = not EquipSenjataRef.pistol_aktif(pemain)
-		EquipSenjataRef.set_senjata_aktif(pemain, EquipSenjataRef.ID_PISTOL if aktif else "")
-		_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
-		_susun_tanda_aktif()
-		return
-	_tunjuk_hint("Equip a drone in the Drone slot first")
+	if active_index >= 0:
+		_matikan_drone()
+	else:
+		_aktifkan(i)
 
 # Aktifkan jenis dron i (jenis lain automatik dimatikan)
 func _aktifkan(i: int) -> void:

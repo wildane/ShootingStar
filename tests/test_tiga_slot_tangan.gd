@@ -278,9 +278,8 @@ func _jalan() -> void:
 		lombong.call("_process", 0.016)
 		_semak(lombong.visible and not lombong.flip_h,
 			"V5: Drill di Right Hand -> gerudi keluar dari tangan kanan")
-		# Gun di tangan kiri: anchor cermin dan meta tangan kiri.
+		# Gun di tangan kiri: pistol aktif automatik, anchor cermin dan meta tangan kiri.
 		EquipSenjataRef.set_slot_items(pemain, {"right_hand": ID_KAPAK, "left_hand": ID_GUN})
-		EquipSenjataRef.set_senjata_aktif(pemain, ID_GUN)
 		await _tunggu(40)
 		var pistol := pemain.get_node_or_null("Pistol") as Sprite2D
 		_semak(EquipSenjataRef.tangan_senjata_aktif(pemain) == "left_hand"
@@ -289,11 +288,11 @@ func _jalan() -> void:
 				and PistolVisualRef.ANCHOR_KIRI_BASE.x == -PistolVisualRef.ANCHOR_BASE.x
 				and PistolVisualRef.ANCHOR_KIRI_ANGKASA.x == -PistolVisualRef.ANCHOR_ANGKASA.x,
 			"V6: Gun di Left Hand aktif di tangan kiri dengan anchor cermin")
-		EquipSenjataRef.set_senjata_aktif(pemain, "")
+		EquipSenjataRef.set_slot_items(pemain, {"right_hand": ID_KAPAK})
 		pistol = pemain.get_node_or_null("Pistol") as Sprite2D
 		_semak(EquipSenjataRef.senjata_aktif(pemain) == ""
 				and (pistol == null or not pistol.visible),
-			"V7: simpan Gun menyembunyikan pistol dari tangan kiri")
+			"V7: keluarkan Gun dari tangan kiri menyembunyikan pistol")
 		if is_instance_valid(alat):
 			alat.set_process(true)
 
