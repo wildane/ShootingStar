@@ -301,12 +301,13 @@ func kesan_ketuk_kapal_server() -> void:
 
 ## Main kesan ketukan (dan bunyi) pada cermin klien bila server sahkan ketukan.
 ## Ketukan pertama satu sesi guna harvest_sekali (ketuk + chime); ketukan
-## seterusnya guna chime dapat_item. Gelung kapak diurus AlatVisual.
+## seterusnya guna chime dapat_item. Ambang 1.5 s memisahkan sesi baharu
+## (sela_harvest 1 s) supaya ketukan kapak tidak berganda dengan AlatVisual.
 func kesan_ketuk_server() -> void:
 	_ketuk()
 	var sekarang: float = Time.get_ticks_msec() / 1000.0
 	var bunyi: String = "dapat_item"
-	if sekarang - _masa_ketuk_server > 0.6:
+	if sekarang - _masa_ketuk_server > 1.5:
 		bunyi = "harvest_sekali"
 	_masa_ketuk_server = sekarang
 	Sfx.mainkan_di(bunyi, global_position, -4.0)

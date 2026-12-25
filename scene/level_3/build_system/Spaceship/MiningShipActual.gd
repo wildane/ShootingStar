@@ -273,9 +273,10 @@ var _tembus_aktif: bool = false
 var _kunci_gelung_lombong: String = ""
 ## true bila gelung bunyi gerudi kapal sedang diminta berbunyi.
 var _gelung_lombong_berbunyi: bool = false
-## Grace/histeresis keadaan menyentuh gerudi: hilang satu bingkai tidak
-## terus mematikan gerudi/bunyi; kekal true selama ini (saat).
-const MASA_GRACE_SENTUH_GERUDI: float = 0.2
+## Grace/histeresis keadaan menyentuh gerudi: hilang satu bingkai/sasaran
+## pecah sekejap tidak terus mematikan gerudi; kekal true selama ini (saat).
+## Nilai longgar ~0.4 s supaya bunyi drill berterusan tanpa mula/henti berulang.
+const MASA_GRACE_SENTUH_GERUDI: float = 0.4
 var _masa_sentuh_gerudi_terakhir: float = -1000.0
 var _token_grace_sentuh: int = 0
 var _timer_grace_sentuh_aktif: bool = false
@@ -335,7 +336,7 @@ func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", 
 		_hentikan_gegar_badan()
 		return
 	# Cermin MP guna grace yang sama: satu snapshot "tidak menyentuh" tidak
-	# terus mematikan gelung jika sentuhan kembali dalam ~0.2 saat.
+	# terus mematikan gelung jika sentuhan kembali dalam ~0.4 saat.
 	_set_gerudi_menyentuh(menyentuh)
 	_gerudi.queue_redraw()
 	if not _gerudi.menyentuh:
@@ -765,6 +766,9 @@ func _kunci_bunyi_gelung_lombong() -> String:
 	return _kunci_gelung_lombong
 
 func _kemas_kini_gelung_lombong() -> void:
+	if _gelung_lombong_berbunyi:
+		Sfx.kemas_kini_gelung(_kunci_bunyi_gelung_lombong(), global_position)
+		return
 	_gelung_lombong_berbunyi = true
 	Sfx.mula_gelung(_kunci_bunyi_gelung_lombong(), "mining_drill", global_position, -5.0)
 
@@ -775,9 +779,10 @@ func _henti_gelung_lombong() -> void:
 
 
 ## Gerudi menusuk objek (putaran laju + tujah) atau hanya berpusing perlahan.
-## Keadaan menyentuh mempunyai grace ~0.2 s: kehilangan satu bingkai tidak
-## terus mematikan putaran laju/bunyi; sentuh semula dalam tempoh itu
-## menyambung tanpa jeda. Alat dimatikan memaksa false serta-merta.
+## Keadaan menyentuh mempunyai grace ~0.4 s: kehilangan satu bingkai/sasaran
+## pecah tidak terus mematikan putaran laju; sentuh semula dalam tempoh itu
+## menyambung tanpa jeda. Gelung bunyi kekal berterusan selagi alat hidup
+## (walaupun sasaran pecah); alat dimatikan memaksa false dan henti serta-merta.
 func _set_gerudi_menyentuh(sentuh: bool) -> void:
 	if _gerudi == null or not is_instance_valid(_gerudi):
 		return
@@ -805,7 +810,13 @@ func _pakai_menyentuh_gerudi(sentuh: bool) -> void:
 	if sentuh:
 		_kemas_kini_gelung_lombong()
 	elif dulu:
-		_henti_gelung_lombong()
+		# Sasaran pecah/hilang bukan sebab untuk mematikan bunyi gerudi:
+		# gelung hanya berhenti bila alat dimatikan (_set_gerudi_aktif(false)
+		# atau set_keadaan_lombong(hidup=false)).
+		if _gerudi.hidup:
+			_kemas_kini_gelung_lombong()
+		else:
+			_henti_gelung_lombong()
 		_hentikan_gegar_badan()
 
 func _batalkan_grace_sentuh() -> void:

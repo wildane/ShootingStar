@@ -2,17 +2,17 @@ extends Node2D
 
 ## Ujian headless bunyi alat (SP: default, MP: -- --mod=mp):
 ## A1-A4: fail audio sebenar didaftar dalam Sfx (satu tembakan + gelung).
-## G1-G4: gelung gerudi lombong main berulang sepanjang animasi melombong
-##        dan berhenti bila melombong tamat.
-## K1-K7: animasi ayunan kekal 0.25 s; gelung kapak guna pitch 0.7
-##        (~0.71 s setiap ketuk, lebih perlahan), bermula selepas ketukan
-##        pertama, berhenti bila harvest tamat, dan tidak berbunyi untuk
-##        pemain dalam kapal.
-## M1-M11: bunyi butang Mining Tool, gelung gerudi hanya semasa sentuh sasaran,
-##        cermin MP, dan kapal lombong tiada bunyi kapak pemain.
+## G1-G4: gelung gerudi lombong WAV tanpa celah main sepanjang animasi
+##        melombong dan berhenti bila melombong tamat.
+## K1-K7: animasi ayunan kekal 0.25 s; kapak guna SATU ketukan satu-shot
+##        (harvest_kapak_ketuk.wav) setiap ~0.65 s, tiada gelung kapak, dan
+##        tidak berbunyi untuk pemain dalam kapal.
+## M1-M11: bunyi butang Mining Tool, gelung gerudi berterusan sepanjang alat
+##        hidup (grace 0.4 s; sasaran pecah tidak mematikan gelung), cermin MP,
+##        dan kapal lombong tiada bunyi kapak pemain.
 ## H1-H3: ketukan pertama harvest guna harvest_sekali (ketuk + chime),
 ##        ketukan seterusnya guna dapat_item (chime +1 yang sama).
-## MP: cermin mayat server guna bunyi yang sama; pemain jauh dapat gelung.
+## MP: cermin mayat server guna bunyi yang sama; pemain jauh dapat satu-shot.
 ## Server: tiada bunyi gelung dimainkan di proses server.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
@@ -94,17 +94,22 @@ func _jalan() -> void:
 	# --- A: fail audio sebenar ---
 	_semak(_nama_fail(_aliran("mining_drill")) == "mining_drill_asal.mp3"
 			and _nama_fail(_aliran("dapat_item")) == "dapat_item.mp3"
-			and _nama_fail(_aliran("harvest_kapak_laju")) == "harvest_kapak_laju.mp3"
+			and _nama_fail(_aliran("harvest_kapak_ketuk")) == "harvest_kapak_ketuk.wav"
 			and _nama_fail(_aliran("harvest_sekali")) == "harvest_sekali.mp3",
-		"A1: bunyi mining_drill/dapat_item/harvest_kapak_laju/harvest_sekali didaftar")
-	var g_gerudi := _aliran_gelung("mining_drill")
-	var g_kapak := _aliran_gelung("harvest_kapak_laju")
-	_semak(g_gerudi != null and g_gerudi is AudioStreamMP3
-			and (g_gerudi as AudioStreamMP3).loop,
-		"A2: gelung gerudi guna MP3 asal dan bertanda loop")
-	_semak(g_kapak != null and g_kapak is AudioStreamMP3
-			and (g_kapak as AudioStreamMP3).loop,
-		"A3: gelung kapak guna MP3 asal dan bertanda loop")
+		"A1: bunyi mining_drill/dapat_item/harvest_kapak_ketuk/harvest_sekali didaftar")
+	var g_gerudi := _aliran_gelung("mining_drill") as AudioStreamWAV
+	var bingkai_loop: int = 0
+	if g_gerudi != null:
+		bingkai_loop = g_gerudi.data.size() / (2 * (2 if g_gerudi.stereo else 1))
+	_semak(g_gerudi != null and g_gerudi.loop_mode == AudioStreamWAV.LOOP_FORWARD
+			and g_gerudi.loop_begin == 0 and g_gerudi.loop_end == bingkai_loop
+			and _nama_fail(g_gerudi) == "mining_drill_loop.wav",
+		"A2: gelung gerudi guna WAV loop PCM penuh tanpa padding (%d bingkai)" % bingkai_loop)
+	var g_kapak = _aliran_gelung("harvest_kapak_laju")
+	var s_ketuk := _aliran("harvest_kapak_ketuk") as AudioStreamWAV
+	_semak(g_kapak == null and s_ketuk != null
+			and s_ketuk.loop_mode == AudioStreamWAV.LOOP_DISABLED,
+		"A3: tiada gelung kapak; kapak guna satu-shot harvest_kapak_ketuk.wav")
 	_semak(_aliran("dapat_item") != null and _aliran("dapat_item") == _aliran("dapat_item"),
 		"A4: chime +1 sama untuk mining dan harvest")
 
@@ -132,7 +137,7 @@ func _jalan() -> void:
 		var pemain_gerudi = ent.get("pemain") if ent is Dictionary else null
 		_semak(is_instance_valid(pemain_gerudi)
 				and pemain_gerudi.stream == g_gerudi,
-			"G3: gelung gerudi guna aliran mining_drill_asal.mp3")
+			"G3: gelung gerudi guna aliran WAV mining_drill_loop.wav")
 		astro.remove_meta("batu_lombong_aktif")
 		lombong.call("_process", 0.016)
 		await _tunggu(220)
@@ -155,32 +160,43 @@ func _jalan() -> void:
 		var mayat_tanda := Node2D.new()
 		add_child(mayat_tanda)
 		astro.set_meta("mayat_harvest_aktif", mayat_tanda)
-		alat.call("_process", 0.01)
-		alat.call("_process", 0.80)
 		var kunci_kapak := "harvest_%d" % astro.get_instance_id()
-		_semak(Sfx.gelung_aktif(kunci_kapak),
-			"K3: gelung kapak main semasa harvest selepas ketukan pertama")
-		var gelung_d: Dictionary = Sfx.get("_gelung")
-		var ent = gelung_d.get(kunci_kapak, {})
-		var pemain_kapak = ent.get("pemain") if ent is Dictionary else null
-		var pic_kapak: float = 0.7
-		_semak(is_instance_valid(pemain_kapak) and pemain_kapak.stream == g_kapak
-				and absf(float(pemain_kapak.pitch_scale) - pic_kapak) < 0.001,
-			"K4: gelung kapak guna pitch %.1f (~0.71 s setiap ketuk)" % pic_kapak)
+		var sebelum_tukul := int((Sfx.metrik_audio() as Dictionary).get("diputar", 0))
+		alat.call("_process", 0.01)
+		_semak(not bool((Sfx.get("_gelung") as Dictionary).has(kunci_kapak))
+				and int((Sfx.metrik_audio() as Dictionary).get("diputar", 0)) == sebelum_tukul,
+			"K3a: tiada gelung kapak dan belum ada ketukan semasa mula harvest")
+		alat.call("_process", 0.66)
+		_semak(not bool((Sfx.get("_gelung") as Dictionary).has(kunci_kapak))
+				and int((Sfx.metrik_audio() as Dictionary).get("diputar", 0)) > sebelum_tukul
+				and _kira_main("harvest_kapak_ketuk") > 0,
+			"K3b: ketukan satu-shot harvest_kapak_ketuk berbunyi tanpa gelung")
+		var sela_kapak: float = float((alat.get_script() as GDScript)
+			.get_script_constant_map().get("SELA_BUNYI_KAPAK", 0.0))
+		_semak(sela_kapak >= 0.6 and sela_kapak <= 0.7,
+			"K4: jarak bunyi kapak %.2f s (dalam julat 0.6-0.7 s)" % sela_kapak)
+		var sebelum_tanda := int((Sfx.metrik_audio() as Dictionary).get("diputar", 0))
 		alat.call("tanda_ketukan")
-		_semak(alat.frame == 0 and Sfx.gelung_aktif(kunci_kapak),
-			"K5: tanda_ketukan mula semula ayunan dan gelung kekal aktif")
+		_semak(alat.frame == 0
+				and int((Sfx.metrik_audio() as Dictionary).get("diputar", 0)) == sebelum_tanda,
+			"K5a: tanda_ketukan mula semula ayunan tanpa memulakan semula bunyi")
+		alat.call("_process", 0.30)
+		_semak(int((Sfx.metrik_audio() as Dictionary).get("diputar", 0)) == sebelum_tanda,
+			"K5b: tiada ketukan kedua sebelum jarak 0.65 s tamat")
+		alat.call("_process", 0.36)
+		_semak(int((Sfx.metrik_audio() as Dictionary).get("diputar", 0)) > sebelum_tanda,
+			"K5c: ketukan satu-shot seterusnya berbunyi selepas ~0.65 s")
 		astro.remove_meta("mayat_harvest_aktif")
 		alat.call("_process", 0.01)
-		await _tunggu(220)
-		_semak(not Sfx.gelung_aktif(kunci_kapak),
-			"K6: gelung kapak berhenti bila harvest tamat")
+		await _tunggu(60)
+		_semak(not bool((Sfx.get("_gelung") as Dictionary).has(kunci_kapak)),
+			"K6: tiada gelung kapak yang perlu dihentikan bila harvest tamat")
 		# Pemain dalam kapal (cth. kapal lombong) tidak main bunyi/ayunan kapak.
 		astro.add_to_group("DalamKapal")
 		astro.set_meta("mayat_harvest_aktif", mayat_tanda)
 		alat.call("_process", 0.01)
 		alat.call("_process", 0.26)
-		_semak(not Sfx.gelung_aktif(kunci_kapak) and not alat.visible,
+		_semak(not bool((Sfx.get("_gelung") as Dictionary).has(kunci_kapak)) and not alat.visible,
 			"K7: pemain dalam kapal tiada bunyi atau animasi kapak")
 		astro.remove_from_group("DalamKapal")
 		astro.remove_meta("mayat_harvest_aktif")
@@ -207,49 +223,74 @@ func _jalan() -> void:
 	await _tunggu(30)
 	_semak(Sfx.gelung_aktif(kunci_kapal),
 		"M3: bunyi drill main semasa kapal benar-benar menggerudi")
-	# M4: hilang satu bingkai -> kekal menyentuh dalam grace ~0.2 s.
+	var gelung_d: Dictionary = Sfx.get("_gelung")
+	var pemain_awal = (gelung_d.get(kunci_kapal, {}) as Dictionary).get("pemain")
+	# M4: hilang sentuhan -> kekal menyentuh dalam grace ~0.4 s.
 	kapal.call("_set_gerudi_menyentuh", false)
-	await _tunggu(80)
+	await _tunggu(200)
 	var keadaan_grace: Dictionary = kapal.call("keadaan_lombong")
 	_semak(Sfx.gelung_aktif(kunci_kapal) and bool(keadaan_grace.get("menyentuh", false)),
-		"M4a: sentuh tempatan kekal true dalam grace 0.2 s selepas hilang satu bingkai")
+		"M4a: sentuh tempatan kekal true dalam grace 0.4 s selepas hilang satu bingkai")
 	# Sentuh semula dalam grace menyambung tanpa jeda dan menganjak masa tamat.
 	kapal.call("_set_gerudi_menyentuh", true)
-	await _tunggu(160)
+	await _tunggu(200)
 	_semak(Sfx.gelung_aktif(kunci_kapal),
 		"M4b: sentuh semula dalam grace kekalkan gelung tanpa jeda")
 	kapal.call("_set_gerudi_menyentuh", false)
-	await _tunggu(120)
+	await _tunggu(200)
 	_semak(Sfx.gelung_aktif(kunci_kapal),
-		"M4c: gelung masih aktif pada 120 ms (masih dalam grace)")
-	await _tunggu(260)
-	_semak(not Sfx.gelung_aktif(kunci_kapal)
+		"M4c: gelung masih aktif pada 200 ms (masih dalam grace 0.4 s)")
+	await _tunggu(300)
+	var keadaan_lepas: Dictionary = kapal.call("keadaan_lombong")
+	_semak(not bool(keadaan_lepas.get("menyentuh", true)) and Sfx.gelung_aktif(kunci_kapal),
+		"M4d: selepas grace tamat menyentuh false, tetapi gelung kekal kerana alat masih aktif")
+	# M4e: sasaran pecah / tiada sasaran semasa alat hidup -> gelung terus.
+	kapal.set("_sasaran_lombong", null)
+	kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
+	_semak(Sfx.gelung_aktif(kunci_kapal)
 			and not bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", true)),
-		"M4d: gelung dan keadaan menyentuh berhenti selepas grace tamat")
-	kapal.call("set_keadaan_lombong", true, false)
-	await _tunggu(20)
-	_semak(not Sfx.gelung_aktif(kunci_kapal),
-		"M5: cermin MP alat hidup tanpa sentuh tiada bunyi drill")
-	kapal.call("set_keadaan_lombong", true, true)
-	await _tunggu(20)
-	_semak(Sfx.gelung_aktif(kunci_kapal),
-		"M6: cermin MP mula bunyi drill bila menyentuh sasaran")
-	# M7: cermin MP guna grace yang sama untuk satu snapshot tidak menyentuh.
-	kapal.call("set_keadaan_lombong", true, false)
-	await _tunggu(100)
-	_semak(Sfx.gelung_aktif(kunci_kapal),
-		"M7a: cermin MP kekal menyentuh dalam grace selepas snapshot tidak menyentuh")
-	await _tunggu(280)
-	_semak(not Sfx.gelung_aktif(kunci_kapal),
-		"M7b: cermin MP hentikan bunyi drill selepas grace tamat")
-	kapal.call("set_keadaan_lombong", true, true)
-	await _tunggu(20)
+		"M4e: sasaran pecah semasa alat aktif tidak mematikan gelung drill")
+	# M4f: sentuh sasaran baharu -> gelung yang sama diteruskan (tiada mula semula).
+	kapal.call("_set_gerudi_menyentuh", true)
+	await _tunggu(50)
+	var gelung_d2: Dictionary = Sfx.get("_gelung")
+	var pemain_selepas = (gelung_d2.get(kunci_kapal, {}) as Dictionary).get("pemain")
+	_semak(Sfx.gelung_aktif(kunci_kapal) and pemain_selepas == pemain_awal,
+		"M4f: sentuh semula menggunakan pemain gelung yang sama tanpa mula semula")
+	# M8: matikan alat -> gelung berhenti serta-merta (selepas tangguh pendek).
 	var sebelum_off := _kira_main_biasa("railgun_off")
 	kapal.call("_togol_alat_lombong")
 	await _tunggu(160)
 	_semak(_kira_main_biasa("railgun_off") > sebelum_off
 			and not Sfx.gelung_aktif(kunci_kapal),
 		"M8: tekan matikan drill main bunyi mati dan hentikan gelung")
+	# M5: cermin MP alat hidup tanpa sentuh (belum pernah sentuh) tiada bunyi.
+	kapal.call("set_keadaan_lombong", true, false)
+	await _tunggu(30)
+	_semak(not Sfx.gelung_aktif(kunci_kapal),
+		"M5: cermin MP alat hidup tanpa sentuh tiada bunyi drill")
+	kapal.call("set_keadaan_lombong", true, true)
+	await _tunggu(30)
+	_semak(Sfx.gelung_aktif(kunci_kapal),
+		"M6: cermin MP mula bunyi drill bila menyentuh sasaran")
+	# M7: cermin MP guna grace ~0.4 s dan gelung kekal selagi alat hidup.
+	kapal.call("set_keadaan_lombong", true, false)
+	await _tunggu(200)
+	_semak(Sfx.gelung_aktif(kunci_kapal)
+			and bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", false)),
+		"M7a: cermin MP kekal menyentuh dalam grace selepas snapshot tidak menyentuh")
+	await _tunggu(300)
+	_semak(not bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", true))
+			and Sfx.gelung_aktif(kunci_kapal),
+		"M7b: cermin MP selepas grace menyentuh false, tetapi gelung kekal kerana alat hidup")
+	kapal.call("set_keadaan_lombong", true, true)
+	await _tunggu(40)
+	_semak(Sfx.gelung_aktif(kunci_kapal),
+		"M7c: cermin MP sentuh semula teruskan gelung yang sama")
+	kapal.call("set_keadaan_lombong", false, false)
+	await _tunggu(160)
+	_semak(not Sfx.gelung_aktif(kunci_kapal),
+		"M7d: cermin MP alat dimatikan menghentikan gelung drill")
 
 	# Kapal lombong menuai mayat: tiada bunyi kapak pemain.
 	var mayat_kapal: Node2D = MAYAT_HUSK.instantiate()
@@ -345,20 +386,22 @@ func _jalan() -> void:
 		mayat.call("kesan_ketuk_server")
 		_semak(_kira_main("dapat_item") > sebelum_chime,
 			"H2: cermin MP ketukan seterusnya guna dapat_item")
-		# Pemain jauh: gelung kapak ikut meta harvest_jauh_aktif.
+		# Pemain jauh: bunyi kapak satu-shot ikut meta harvest_jauh_aktif.
 		astro.set_meta("local", false)
 		astro.set_meta("harvest_jauh_aktif", true)
 		if alat != null:
-			alat.call("_process", 0.01)
-			alat.call("_process", 0.80)
 			var kunci_jauh := "harvest_%d" % astro.get_instance_id()
-			_semak(Sfx.gelung_aktif(kunci_jauh),
-				"H3: pemain jauh MP dapat gelung kapak yang sama")
+			var sebelum_jauh := int((Sfx.metrik_audio() as Dictionary).get("diputar", 0))
+			alat.call("_process", 0.01)
+			alat.call("_process", 0.66)
+			_semak(not bool((Sfx.get("_gelung") as Dictionary).has(kunci_jauh))
+					and int((Sfx.metrik_audio() as Dictionary).get("diputar", 0)) > sebelum_jauh,
+				"H3: pemain jauh MP dapat ketukan satu-shot tanpa gelung kapak")
 			astro.remove_meta("harvest_jauh_aktif")
 			alat.call("_process", 0.01)
-			await _tunggu(220)
-			_semak(not Sfx.gelung_aktif(kunci_jauh),
-				"H3b: gelung kapak pemain jauh berhenti selepas harvest")
+			await _tunggu(60)
+			_semak(not bool((Sfx.get("_gelung") as Dictionary).has(kunci_jauh)),
+				"H3b: tiada gelung kapak pemain jauh selepas harvest")
 		mayat.queue_free()
 
 	# --- Server: tiada gelung dimainkan di proses server ---

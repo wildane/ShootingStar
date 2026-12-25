@@ -37,21 +37,15 @@ extends Sprite2D
 const OFFSET_HARVEST: Vector2 = Vector2(54.0, -68.0)
 ## Satu kitaran ayunan harvest = 0.25 s (4 ketukan/saat).
 const KITARAN_HARVEST: float = 0.25
-## Fail kapak asal mempunyai 2 ketukan/saat (0.5 s setiap ketuk). Pitch 0.7
-## melambatkannya kepada ~0.71 s setiap ketuk; animasi ayunan dan kadar +1
-## tidak berubah.
-const PIC_KAPAK: float = 0.7
-## Bunyi gelung kapak hanya bermula selepas ketukan pertama harvest_sekali
-## selesai, supaya ketukan tidak bertindih rapat.
-const TUNGGU_GELUNG_KAPAK: float = 0.75
+## Bunyi kapak ialah SATU ketukan satu-shot, bukan gelung. Jarak antara
+## ketukan ~0.65 saat; animasi ayunan dan kadar +1 tidak berubah.
+const SELA_BUNYI_KAPAK: float = 0.65
 
 var _aktif: bool = false
 var _angkasa_aktif: bool = false
 var _pernah_sembunyi: bool = false
 var _masa: float = 0.0
-var _kunci_gelung: String = ""
-var _gelung_dimulakan: bool = false
-var _tunggu_gelung: float = 0.0
+var _masa_bunyi_kapak: float = 0.0
 
 
 func _ready() -> void:
@@ -75,11 +69,9 @@ func _process(delta: float) -> void:
 			_angkasa_aktif = angkasa
 			_masa = 0.0
 			frame = 0
-			_kunci_gelung = "%s_%d" % [mod_aksi, astro.get_instance_id()]
-			_gelung_dimulakan = false
-			# Ayunan pertama menggunakan harvest_sekali (ketuk + chime); gelung
-			# kapak mula selepas ketukan pertama selesai supaya tiada ketukan ganda.
-			_tunggu_gelung = TUNGGU_GELUNG_KAPAK if mod_aksi == "harvest" else 0.0
+			# Ketukan pertama (t=0) sudah dibunyikan oleh harvest_sekali (ketuk +
+			# chime). Ketukan satu-shot seterusnya bermula selepas satu jarak.
+			_masa_bunyi_kapak = SELA_BUNYI_KAPAK if mod_aksi == "harvest" else 0.0
 		_guna_tekstur(angkasa)
 		_kemas_kini_arah(astro, angkasa)
 		_sorok_sumber(astro, angkasa, true)
@@ -90,10 +82,7 @@ func _process(delta: float) -> void:
 		_guna_tekstur(angkasa)
 		visible = true
 	elif _aktif or _pernah_sembunyi:
-		if _aktif and _gelung_dimulakan:
-			Sfx.henti_gelung(_kunci_gelung, 0.10)
-		_gelung_dimulakan = false
-		_tunggu_gelung = 0.0
+		_masa_bunyi_kapak = 0.0
 		_aktif = false
 		visible = false
 		if _pernah_sembunyi:
@@ -101,22 +90,20 @@ func _process(delta: float) -> void:
 			_pernah_sembunyi = false
 
 
-## Bunyi gelung kapak (~0.71 s setiap ketuk). Mula selepas ketukan pertama
-## selesai supaya kes sekali ketuk (harvest_sekali) sudah mengandungi
-## ketuk + chime.
+## Bunyi kapak: satu ketukan satu-shot setiap ~0.65 s, tiada gelung.
+## Ketukan pertama datang daripada harvest_sekali; fungsi ini membunyikan
+## ketukan seterusnya pada jarak tetap tanpa mengubah ayunan atau +1.
 func _kemas_kini_gelung(astro: Node, delta: float) -> void:
 	if mod_aksi != "harvest":
 		return
-	var posisi: Vector2 = (astro as Node2D).global_position if astro is Node2D else Vector2.ZERO
-	if not _gelung_dimulakan:
-		_tunggu_gelung -= delta
-		if _tunggu_gelung > 0.0:
-			return
-		_gelung_dimulakan = true
-		Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0,
-			PIC_KAPAK, true)
+	_masa_bunyi_kapak -= delta
+	if _masa_bunyi_kapak > 0.0:
 		return
-	Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0, PIC_KAPAK)
+	_masa_bunyi_kapak += SELA_BUNYI_KAPAK
+	if _masa_bunyi_kapak <= 0.0:
+		_masa_bunyi_kapak = SELA_BUNYI_KAPAK
+	var posisi: Vector2 = (astro as Node2D).global_position if astro is Node2D else Vector2.ZERO
+	Sfx.mainkan_di("harvest_kapak_ketuk", posisi, -4.0)
 
 
 func _guna_tekstur(angkasa: bool) -> void:
@@ -136,17 +123,11 @@ func _guna_tekstur(angkasa: bool) -> void:
 
 
 ## Mula semula ayunan dari bingkai pertama tepat pada masa ketukan supaya
-## popup "+1" dan ayunan kapak kekal segerak. Bunyi gelung tidak dimulakan
-## semula di sini (ulang = false): ia terus berdegup perlahan tanpa ketukan
-## rapat berganda.
+## popup "+1" dan ayunan kapak kekal segerak. Bunyi satu-shot tidak dimulakan
+## semula di sini; ia kekal pada jarak tetap tanpa ketukan rapat berganda.
 func tanda_ketukan() -> void:
 	_masa = 0.0
 	frame = 0
-	if mod_aksi == "harvest" and _gelung_dimulakan:
-		var astro := get_parent()
-		var posisi: Vector2 = (astro as Node2D).global_position if astro is Node2D else Vector2.ZERO
-		Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0,
-			PIC_KAPAK)
 
 ## Bingkai untuk `masa` (saat) mengikut senarai tempoh_frame, berulang.
 func _bingkai_pada(masa: float) -> int:

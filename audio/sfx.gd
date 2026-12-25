@@ -158,8 +158,10 @@ func _ready() -> void:
 	_sedia_fail_audio("dapat_item", "dapat_item.mp3")
 	_sedia_fail_audio("harvest_kapak_laju", "harvest_kapak_laju.mp3")
 	_sedia_fail_audio("harvest_sekali", "harvest_sekali.mp3")
-	_sedia_gelung_stream("mining_drill", "mining_drill_asal.mp3")
-	_sedia_gelung_stream("harvest_kapak_laju", "harvest_kapak_laju.mp3")
+	# Satu ketukan kapak bersih (satu-shot, bukan gelung) + gelung gerudi WAV
+	# tanpa celah/padding; kapak tidak lagi menggunakan gelung.
+	_sedia_wav_audio("harvest_kapak_ketuk", "harvest_kapak_ketuk.wav")
+	_sedia_gelung_stream("mining_drill", "mining_drill_loop.wav")
 	_aliran["teleport"] = _jana_teleport()
 	_rekod_rms("teleport", _aliran["teleport"])
 	_mula_ambien()
@@ -533,6 +535,35 @@ func _sedia_fail_audio(nama: String, fail: String) -> void:
 	_aliran[nama] = stream
 	_giliran[nama] = 0
 
+## Daftar bunyi satu tembakan daripada fail WAV dalam folder audio/.
+## PCM dibaca terus dari cakera supaya tiada padding codec.
+func _sedia_wav_audio(nama: String, fail: String) -> void:
+	var laluan: String = "res://audio/" + fail
+	var stream: AudioStream = null
+	if FileAccess.file_exists(laluan):
+		stream = AudioStreamWAV.load_from_file(laluan)
+	if stream == null and ResourceLoader.exists(laluan):
+		stream = load(laluan) as AudioStream
+	if stream == null:
+		push_warning("Sfx: fail bunyi WAV tiada - " + laluan)
+		return
+	if stream is AudioStreamWAV:
+		var w := stream as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	if stream.resource_path == "":
+		stream.take_over_path(laluan)
+	_rekod_rms(nama, stream)
+	var senarai: Array = []
+	for i in BILANGAN_PEMAIN:
+		var pemain := AudioStreamPlayer.new()
+		pemain.stream = stream
+		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pemain)
+		senarai.append(pemain)
+	_pemain[nama] = senarai
+	_aliran[nama] = stream
+	_giliran[nama] = 0
+
 ## Turunkan gain WAV 16-bit dengan menulis semula sampel (bukan sekadar
 ## volume pemain), supaya puncak aliran tidak kekal 0 dB.
 func _skala_gain_wav(w: AudioStreamWAV, gain: float) -> AudioStreamWAV:
@@ -554,6 +585,28 @@ func _skala_gain_wav(w: AudioStreamWAV, gain: float) -> AudioStreamWAV:
 # Muat fail audio sebagai aliran gelung berasingan (loop tanpa jeda).
 func _muat_gelung_audio(fail: String) -> AudioStream:
 	var laluan: String = "res://audio/" + fail
+	if fail.to_lower().ends_with(".wav"):
+		var w_asal: AudioStream = null
+		if FileAccess.file_exists(laluan):
+			w_asal = AudioStreamWAV.load_from_file(laluan)
+		if w_asal == null and ResourceLoader.exists(laluan):
+			w_asal = load(laluan) as AudioStream
+		if w_asal == null:
+			push_warning("Sfx: fail bunyi gelung WAV tiada - " + laluan)
+			return null
+		var w := w_asal as AudioStreamWAV
+		if w == null:
+			return w_asal
+		if w.resource_path == "":
+			w.take_over_path(laluan)
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		var saluran: int = 2 if w.stereo else 1
+		var bait_sampel: int = 2 if w.format == AudioStreamWAV.FORMAT_16_BITS else 1
+		if w.format == AudioStreamWAV.FORMAT_8_BITS:
+			bait_sampel = 1
+		w.loop_end = w.data.size() / (bait_sampel * saluran)
+		return w
 	if not ResourceLoader.exists(laluan):
 		push_warning("Sfx: fail bunyi gelung tiada - " + laluan)
 		return null
