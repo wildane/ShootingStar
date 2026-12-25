@@ -11,6 +11,7 @@ const SKALA: float = 0.055
 var aktif: bool = false
 var masa_total: float = 1.0
 var masa: float = 0.0
+var tangan: String = "right_hand"
 var _ring: Sprite2D = null
 var _bullet: Sprite2D = null
 
@@ -45,8 +46,9 @@ func _pastikan_lapisan() -> void:
 		_bullet.scale = Vector2(SKALA, SKALA)
 
 
-func mula(durasi: float = 1.0) -> void:
+func mula(durasi: float = 1.0, tangan_baru: String = "right_hand") -> void:
 	_pastikan_lapisan()
+	tangan = tangan_baru if tangan_baru == "left_hand" or tangan_baru == "right_hand" else "right_hand"
 	masa_total = maxf(durasi, 0.001)
 	masa = 0.0
 	aktif = true
@@ -74,6 +76,11 @@ func _ikut_pistol() -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
 	var pistol := pemain.get_node_or_null("Pistol") as Node2D
+	if tangan == "left_hand":
+		var kiri := pemain.get_node_or_null("PistolKiri") as Node2D
+		if kiri != null and is_instance_valid(kiri) and bool(kiri.get("_aktif")) \
+				and str(kiri.get("_tangan_tetap")) == "left_hand":
+			pistol = kiri
 	if pistol != null and is_instance_valid(pistol):
 		position = pistol.position
 	else:

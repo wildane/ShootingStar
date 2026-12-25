@@ -4094,11 +4094,15 @@ func _main_kesan_gun_shot(data: Dictionary) -> void:
 	var owner_id := str(data.get("owner", ""))
 	if owner_id != str(NetworkManager.user_id):
 		Sfx.mainkan_di("tembakan", pos_tembak, -7.0)
-		# Semua klien nampak animasi reload 1 s pada pistol penembak lain.
+		# Semua klien nampak pistol tersembunyi dan ikon reload pada tangan yang
+		# betul: 3 s satu pistol, kanan kemudian kiri (6 s) untuk dua pistol.
 		if bool(data.get("reload", false)):
 			var pemain_jauh = _pemain_jauh.get(owner_id)
 			if pemain_jauh != null and is_instance_valid(pemain_jauh) and pemain_jauh is Node2D:
-				PistolVisualRef.mula_reload_visual(pemain_jauh as Node2D, 1.0)
+				var senarai_tangan = data.get("reload_tangan", [])
+				if typeof(senarai_tangan) != TYPE_ARRAY or (senarai_tangan as Array).is_empty():
+					senarai_tangan = ["right_hand"]
+				PistolVisualRef.mula_reload_remote(pemain_jauh as Node2D, senarai_tangan as Array)
 
 func _main_kesan_drone_peluru(data: Dictionary) -> void:
 	var pid := int(data.get("pid", 0))

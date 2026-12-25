@@ -19,7 +19,9 @@ const GUN_ITEM_ID := "item_0043"
 const GUN_DAMAGE := 1.0
 const GUN_COOLDOWN := 0.25
 const GUN_KITAR_SEBELUM_RELOAD := 2
-const GUN_MASA_RELOAD := 1.0
+const GUN_MASA_RELOAD := 3.0
+## Dua pistol (kanan + kiri): 3 s setiap pistol, jumlah 6 s.
+const GUN_MASA_RELOAD_DUA := 6.0
 const GUN_SPEED := 600.0
 const GUN_JARAK := 200.0
 const GUN_JEJARI_POSISI := 80.0
@@ -217,8 +219,8 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 			_hantar(id_lain, tembak)
 
 ## Tembakan auto Gun (server-authoritative, logik sama SP): sahkan Gun di
-## Left/Right Hand (pistol automatik aktif), cooldown 0.25 s, reload 1 s tiap
-## 2 peluru, julat 200, kemudian simulasikan peluru dan turunkan HP mob.
+## Left/Right Hand (pistol automatik aktif), cooldown 0.25 s, reload 3 s tiap
+## 2 peluru (6 s jika dua pistol), julat 200, kemudian simulasikan peluru.
 func _gun_shot(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
@@ -265,10 +267,16 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	klien["gun_cooldown"] = kini + GUN_COOLDOWN
 	var kitar := int(klien.get("gun_kitar", 0)) + 1
 	var reload := false
+	var tangan_reload: Array = []
 	if kitar >= GUN_KITAR_SEBELUM_RELOAD:
 		kitar = 0
 		reload = true
-		klien["gun_reload_sampai"] = kini + GUN_MASA_RELOAD
+		if str((tw as Dictionary).get("right_hand", "")) == GUN_ITEM_ID:
+			tangan_reload.append("right_hand")
+		if str((tw as Dictionary).get("left_hand", "")) == GUN_ITEM_ID:
+			tangan_reload.append("left_hand")
+		var masa_reload: float = GUN_MASA_RELOAD_DUA if tangan_reload.size() >= 2 else GUN_MASA_RELOAD
+		klien["gun_reload_sampai"] = kini + masa_reload
 	klien["gun_kitar"] = kitar
 	var pid := _id_peluru_dron
 	_id_peluru_dron += 1
@@ -284,7 +292,7 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 		"dx": pos_tembak.x, "dy": pos_tembak.y,
 		"mx": musuh2d.global_position.x, "my": musuh2d.global_position.y,
 		"index": 0, "speed": GUN_SPEED, "range": GUN_JARAK,
-		"damage": GUN_DAMAGE, "reload": reload,
+		"damage": GUN_DAMAGE, "reload": reload, "reload_tangan": tangan_reload,
 	}
 	for id_lain in _klien.keys():
 		if _klien[id_lain]["siap"]:

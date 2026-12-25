@@ -30,11 +30,48 @@ var _masa_cooldown: float = 0.0
 var _kitar_peluru: int = 0
 var _dalam_reload: bool = false
 var _masa_reload: float = 0.0
+var _tangan_tetap: String = ""
+var _kawal_tembak: bool = true
+var _disembunyi_reload: bool = false
+var _senarai_reload: Array = []
+var _indeks_reload: int = 0
+var _durasi_reload: float = 0.0
 
 
 ## Mula animasi reload untuk pemain (tempatan atau jauh dalam MP).
-static func mula_reload_visual(pemain: Node2D, durasi: float = GunAutoFireRef.MASA_RELOAD) -> Node2D:
-	return GunAutoFireRef.mula_reload_visual(pemain, durasi)
+static func mula_reload_visual(pemain: Node2D, durasi: float = GunAutoFireRef.MASA_RELOAD,
+		tangan: String = "right_hand") -> Node2D:
+	return GunAutoFireRef.mula_reload_visual(pemain, durasi, tangan)
+
+
+## Mula urutan reload penuh (pistol tersembunyi + ikon) untuk pemain jauh MP.
+static func mula_reload_remote(pemain: Node2D, senarai_tangan: Array,
+		durasi: float = GunAutoFireRef.MASA_RELOAD) -> Node2D:
+	if pemain == null or not is_instance_valid(pemain):
+		return null
+	if senarai_tangan.is_empty():
+		senarai_tangan = ["right_hand"]
+	var nod := pemain.get_node_or_null("Pistol") as Node2D
+	if nod == null or not is_instance_valid(nod) or not nod.has_method("mula_reload_urut"):
+		return GunAutoFireRef.mula_reload_visual(pemain, durasi, str(senarai_tangan[0]))
+	nod.call("mula_reload_urut", senarai_tangan, durasi)
+	return nod
+
+
+## Senarai tangan yang memegang Gun, kanan dahulu (kanan -> kiri untuk dua pistol).
+static func tangan_pistol_tersedia(pemain: Node) -> Array:
+	var hasil: Array = []
+	if pemain == null or not is_instance_valid(pemain):
+		return hasil
+	var mentah = pemain.get_meta("pilihan_tool_weapon", {})
+	if typeof(mentah) != TYPE_DICTIONARY:
+		return hasil
+	var d: Dictionary = mentah
+	if str(d.get("right_hand", "")) == ID_PISTOL:
+		hasil.append("right_hand")
+	if str(d.get("left_hand", "")) == ID_PISTOL:
+		hasil.append("left_hand")
+	return hasil
 
 
 static func senjata_aktif(pemain: Node) -> String:
@@ -52,40 +89,45 @@ static func tangan_senjata(pemain: Node) -> String:
 
 
 static func _tangan_pistol_dari_slot(pemain: Node) -> String:
-	var mentah = pemain.get_meta("pilihan_tool_weapon", {})
-	if typeof(mentah) != TYPE_DICTIONARY:
-		return ""
-	if str((mentah as Dictionary).get("right_hand", "")) == ID_PISTOL:
-		return "right_hand"
-	if str((mentah as Dictionary).get("left_hand", "")) == ID_PISTOL:
-		return "left_hand"
-	return ""
+	var senarai: Array = tangan_pistol_tersedia(pemain)
+	return str(senarai[0]) if not senarai.is_empty() else ""
+
+
+static func _pastikan_nod(pemain: Node, nama: String) -> Node2D:
+	var nod := pemain.get_node_or_null(nama) as Node2D
+	if nod != null and is_instance_valid(nod):
+		return nod
+	nod = new()
+	nod.name = nama
+	pemain.add_child(nod)
+	return nod
 
 
 ## Tetapkan senjata aktif pada pemain. "" atau selain pistol menyembunyikan
-## visual pistol. Item lain tidak diubah. `tangan` menentukan Left/Right Hand.
+## visual pistol. Item lain tidak diubah. Dua Gun (kanan + kiri) -> dua visual.
 static func set_senjata(pemain: Node, id_item: String, tangan: String = "") -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
-	var id_bersih: String = ID_PISTOL if id_item == ID_PISTOL else ""
-	var t_bersih: String = ""
-	if id_bersih == ID_PISTOL:
-		if tangan == "left_hand" or tangan == "right_hand":
-			t_bersih = tangan
-		else:
-			t_bersih = _tangan_pistol_dari_slot(pemain)
+	var pistol_ada: bool = id_item == ID_PISTOL
+	var tangan_list: Array = tangan_pistol_tersedia(pemain) if pistol_ada else []
+	if pistol_ada and tangan_list.is_empty() and (tangan == "left_hand" or tangan == "right_hand"):
+		tangan_list.append(tangan)
+	var id_bersih: String = ID_PISTOL if pistol_ada and not tangan_list.is_empty() else ""
+	var t_bersih: String = str(tangan_list[0]) if not tangan_list.is_empty() else ""
 	pemain.set_meta(META_SENJATA, id_bersih)
 	pemain.set_meta(META_TANGAN, t_bersih)
-	var nod = pemain.get_node_or_null("Pistol")
+	var nod := _pastikan_nod(pemain, "Pistol")
 	if id_bersih == ID_PISTOL:
-		if nod == null:
-			nod = new()
-			nod.name = "Pistol"
-			pemain.add_child(nod)
-		if nod != null and nod.has_method("_aktifkan"):
-			nod.call("_aktifkan", true)
-	elif nod != null and is_instance_valid(nod) and nod.has_method("_aktifkan"):
+		nod.call("_sediakan", t_bersih, true)
+		nod.call("_aktifkan", true)
+	elif nod != null:
 		nod.call("_aktifkan", false)
+	var kiri := _pastikan_nod(pemain, "PistolKiri")
+	if id_bersih == ID_PISTOL and tangan_list.size() >= 2:
+		kiri.call("_sediakan", "left_hand", false)
+		kiri.call("_aktifkan", true)
+	elif kiri != null:
+		kiri.call("_matikan_visual")
 
 
 func _ready() -> void:
@@ -98,12 +140,50 @@ func _ready() -> void:
 	visible = false
 	set_process(false)
 	var pemain := get_parent()
+	if _tangan_tetap != "left_hand" and _tangan_tetap != "right_hand":
+		_tangan_tetap = tangan_senjata(pemain) if pemain != null else "right_hand"
+		if _tangan_tetap == "":
+			_tangan_tetap = "right_hand"
 	if pemain != null and senjata_aktif(pemain) == ID_PISTOL:
 		_aktifkan(true)
 
 
+func _sediakan(tangan_baru: String, kawal_tembak: bool) -> void:
+	_tangan_tetap = tangan_baru if tangan_baru == "left_hand" or tangan_baru == "right_hand" else ""
+	_kawal_tembak = kawal_tembak
+
+
+func _matikan_visual() -> void:
+	_aktif = false
+	_disembunyi_reload = false
+	visible = false
+	set_process(false)
+	_tangan_tetap = ""
+	_kawal_tembak = false
+	_dalam_reload = false
+	_masa_reload = 0.0
+	_senarai_reload = []
+	_indeks_reload = 0
+
+
+func _set_disembunyi_reload(ya: bool) -> void:
+	_disembunyi_reload = ya
+	visible = _aktif and not ya
+
+
+func _bersih_reload_semua(pemain: Node) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	GunAutoFireRef.hentikan_semua_ikon_reload(pemain as Node2D)
+	for nama in ["Pistol", "PistolKiri"]:
+		var nod = pemain.get_node_or_null(nama)
+		if nod != null and nod.has_method("_set_disembunyi_reload"):
+			nod.call("_set_disembunyi_reload", false)
+
+
 func _aktifkan(aktif: bool) -> void:
 	_aktif = aktif
+	_disembunyi_reload = false
 	visible = aktif
 	set_process(aktif)
 	if aktif:
@@ -112,6 +192,11 @@ func _aktifkan(aktif: bool) -> void:
 		_kitar_peluru = 0
 		_dalam_reload = false
 		_masa_reload = 0.0
+		_senarai_reload = []
+		_indeks_reload = 0
+		if _kawal_tembak:
+			_bersih_reload_semua(get_parent())
+			visible = true
 		_kemas_kini()
 	else:
 		_hentikan_auto(get_parent())
@@ -123,15 +208,17 @@ func _hentikan_auto(pemain: Node) -> void:
 	_kitar_peluru = 0
 	_dalam_reload = false
 	_masa_reload = 0.0
+	_senarai_reload = []
+	_indeks_reload = 0
+	_disembunyi_reload = false
 	if pemain == null or not is_instance_valid(pemain):
 		return
-	if pemain.has_meta("senjata_sasaran"):
-		pemain.remove_meta("senjata_sasaran")
-	if pemain.has_meta("senjata_arah"):
-		pemain.remove_meta("senjata_arah")
-	var ikon = pemain.get_node_or_null("ReloadIcon")
-	if ikon != null and ikon.has_method("henti"):
-		ikon.call("henti")
+	if _kawal_tembak:
+		if pemain.has_meta("senjata_sasaran"):
+			pemain.remove_meta("senjata_sasaran")
+		if pemain.has_meta("senjata_arah"):
+			pemain.remove_meta("senjata_arah")
+		_bersih_reload_semua(pemain)
 
 
 func _process(delta: float) -> void:
@@ -146,38 +233,88 @@ func _process(delta: float) -> void:
 
 
 func _proses_auto_tembak(delta: float) -> void:
+	if not _kawal_tembak:
+		return
 	var pemain := get_parent()
 	if pemain == null or not (pemain is Node2D) or not is_instance_valid(pemain):
 		return
 	var pemain2d := pemain as Node2D
-	# Pemain jauh (MP) tidak menembak tempatan; peluru mereka datang dari server.
-	if pemain2d.has_meta("local") and not bool(pemain2d.get_meta("local")):
-		return
-	var calon: Node2D = GunAutoFireRef.cari_sasaran(pemain2d)
-	if calon != null and is_instance_valid(calon):
-		_sasaran = calon
-		pemain2d.set_meta("senjata_sasaran", calon)
-		pemain2d.set_meta("senjata_arah", calon.global_position - pemain2d.global_position)
-	else:
-		_sasaran = null
-		if pemain2d.has_meta("senjata_sasaran"):
-			pemain2d.remove_meta("senjata_sasaran")
-		if pemain2d.has_meta("senjata_arah"):
-			pemain2d.remove_meta("senjata_arah")
+	var tempatan: bool = not pemain2d.has_meta("local") or bool(pemain2d.get_meta("local"))
+	if tempatan:
+		var calon: Node2D = GunAutoFireRef.cari_sasaran(pemain2d)
+		if calon != null and is_instance_valid(calon):
+			_sasaran = calon
+			pemain2d.set_meta("senjata_sasaran", calon)
+			pemain2d.set_meta("senjata_arah", calon.global_position - pemain2d.global_position)
+		else:
+			_sasaran = null
+			if pemain2d.has_meta("senjata_sasaran"):
+				pemain2d.remove_meta("senjata_sasaran")
+			if pemain2d.has_meta("senjata_arah"):
+				pemain2d.remove_meta("senjata_arah")
 
 	if _dalam_reload:
-		_masa_reload = maxf(0.0, _masa_reload - delta)
-		if _masa_reload <= 0.0:
-			_dalam_reload = false
-			var ikon = pemain2d.get_node_or_null("ReloadIcon")
-			if ikon != null and ikon.has_method("henti"):
-				ikon.call("henti")
+		_proses_reload(pemain2d, delta)
+		return
+	if not tempatan:
 		return
 	if _masa_cooldown > 0.0:
 		_masa_cooldown = maxf(0.0, _masa_cooldown - delta)
 	if _sasaran == null or _masa_cooldown > 0.0:
 		return
 	_tembak_auto(pemain2d, _sasaran)
+
+
+## Mula urutan reload: satu tangan 3 s, dua pistol kanan dahulu kemudian kiri (6 s).
+func mula_reload_urut(senarai_tangan: Array, durasi: float = 0.0) -> void:
+	var pemain := get_parent()
+	if pemain == null or not (pemain is Node2D) or not is_instance_valid(pemain):
+		return
+	var bersih: Array = []
+	for t in senarai_tangan:
+		var ts := str(t)
+		if (ts == "left_hand" or ts == "right_hand") and not bersih.has(ts):
+			bersih.append(ts)
+	if bersih.is_empty():
+		return
+	_durasi_reload = maxf(durasi, 0.001) if durasi > 0.0 else GunAutoFireRef.MASA_RELOAD
+	_senarai_reload = bersih
+	_indeks_reload = 0
+	_dalam_reload = true
+	_masa_reload = _durasi_reload
+	_mula_giliran_reload(pemain as Node2D, str(_senarai_reload[0]))
+
+
+func _mula_giliran_reload(pemain: Node2D, tangan: String) -> void:
+	var nod: Node2D = GunAutoFireRef.node_pistol_tangan(pemain, tangan)
+	if nod != null and nod.has_method("_set_disembunyi_reload"):
+		nod.call("_set_disembunyi_reload", true)
+	GunAutoFireRef.mula_reload_visual(pemain, _durasi_reload, tangan)
+
+
+func _proses_reload(pemain: Node2D, delta: float) -> void:
+	_masa_reload = maxf(0.0, _masa_reload - delta)
+	if _masa_reload > 0.0:
+		return
+	var tangan_semasa: String = ""
+	if _indeks_reload >= 0 and _indeks_reload < _senarai_reload.size():
+		tangan_semasa = str(_senarai_reload[_indeks_reload])
+	if tangan_semasa != "":
+		GunAutoFireRef.hentikan_ikon_reload(pemain, tangan_semasa)
+	_indeks_reload += 1
+	if _indeks_reload < _senarai_reload.size():
+		_masa_reload = _durasi_reload
+		_mula_giliran_reload(pemain, str(_senarai_reload[_indeks_reload]))
+		return
+	_dalam_reload = false
+	_senarai_reload = []
+	_indeks_reload = 0
+	_masa_reload = 0.0
+	GunAutoFireRef.hentikan_semua_ikon_reload(pemain)
+	for nama in ["Pistol", "PistolKiri"]:
+		var nod = pemain.get_node_or_null(nama)
+		if nod != null and nod.has_method("_set_disembunyi_reload"):
+			nod.call("_set_disembunyi_reload", false)
 
 
 func _tembak_auto(pemain: Node2D, sasaran: Node2D) -> void:
@@ -201,9 +338,10 @@ func _tembak_auto(pemain: Node2D, sasaran: Node2D) -> void:
 	Sfx.mainkan_di("tembakan", asal, -7.0)
 	if _kitar_peluru >= GunAutoFireRef.PELURU_SEBELUM_RELOAD:
 		_kitar_peluru = 0
-		_dalam_reload = true
-		_masa_reload = GunAutoFireRef.MASA_RELOAD
-		GunAutoFireRef.mula_reload_visual(pemain, GunAutoFireRef.MASA_RELOAD)
+		var senarai: Array = tangan_pistol_tersedia(pemain)
+		if senarai.is_empty():
+			senarai = [_tangan_tetap if _tangan_tetap != "" else "right_hand"]
+		mula_reload_urut(senarai, GunAutoFireRef.MASA_RELOAD)
 
 
 func _kemas_kini() -> void:
@@ -226,7 +364,7 @@ func _kemas_kini() -> void:
 		scale = Vector2(absf(skala.x), absf(skala.y))
 		var kepala: Dictionary = _gerak_kepala(spr, angkasa)
 		rotation = spr.rotation + arah_asas + float(kepala.get("sudut", 0.0))
-		var kiri: bool = tangan_senjata(pemain) == "left_hand"
+		var kiri: bool = _tangan_tetap == "left_hand"
 		var anchor: Vector2
 		if angkasa:
 			anchor = ANCHOR_KIRI_ANGKASA if kiri else ANCHOR_ANGKASA
@@ -247,7 +385,7 @@ func _kemas_kini() -> void:
 		else:
 			scale = Vector2(SKALA_LALAI, SKALA_LALAI)
 		rotation = sumber.rotation + arah_asas
-		var kiri_lalai: bool = tangan_senjata(pemain) == "left_hand"
+		var kiri_lalai: bool = _tangan_tetap == "left_hand"
 		var anchor_lalai: Vector2
 		if angkasa:
 			anchor_lalai = ANCHOR_KIRI_ANGKASA if kiri_lalai else ANCHOR_ANGKASA

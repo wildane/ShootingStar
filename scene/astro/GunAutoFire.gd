@@ -11,7 +11,7 @@ const SUDUT_HADAPAN_DEG: float = 90.0
 const KEROSAKAN: float = 1.0
 const COOLDOWN: float = 0.25
 const PELURU_SEBELUM_RELOAD: int = 2
-const MASA_RELOAD: float = 1.0
+const MASA_RELOAD: float = 3.0
 const KELAJUAN_PELURU: float = 600.0
 const JARAK_PELURU: float = 200.0
 const SCENE_PELURU: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
@@ -141,25 +141,66 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D) -> Node2D:
 	return peluru
 
 
-## Dapatkan atau cipta ikon reload sebagai anak terus pemain.
-static func pastikan_ikon_reload(pemain: Node2D) -> Node2D:
+## Nod pistol aktif untuk satu tangan (kanan: "Pistol", kiri: "PistolKiri"
+## bila dua pistol; pistol tunggal kiri guna nod "Pistol").
+static func node_pistol_tangan(pemain: Node, tangan: String) -> Node2D:
 	if pemain == null or not is_instance_valid(pemain):
 		return null
-	var sedia := pemain.get_node_or_null("ReloadIcon") as Node2D
+	for nama in ["Pistol", "PistolKiri"]:
+		var nod := pemain.get_node_or_null(nama) as Node2D
+		if nod == null or not is_instance_valid(nod):
+			continue
+		if bool(nod.get("_aktif")) and str(nod.get("_tangan_tetap")) == tangan:
+			return nod
+	return null
+
+
+static func _nama_ikon_reload(pemain: Node, tangan: String) -> String:
+	if tangan == "left_hand":
+		var kiri := pemain.get_node_or_null("PistolKiri") as Node2D
+		if kiri != null and bool(kiri.get("_aktif")):
+			return "ReloadIconKiri"
+	return "ReloadIcon"
+
+
+## Dapatkan atau cipta ikon reload sebagai anak terus pemain.
+static func pastikan_ikon_reload(pemain: Node2D, tangan: String = "right_hand") -> Node2D:
+	if pemain == null or not is_instance_valid(pemain):
+		return null
+	var nama: String = _nama_ikon_reload(pemain, tangan)
+	var sedia := pemain.get_node_or_null(nama) as Node2D
 	if sedia != null and is_instance_valid(sedia):
 		return sedia
 	var ikon = SKRIP_RELOAD.new() as Node2D
 	if ikon == null:
 		return null
-	ikon.name = "ReloadIcon"
+	ikon.name = nama
 	ikon.set("z_index", 4)
 	pemain.add_child(ikon)
 	return ikon
 
 
-## Mula animasi reload 360° selama `durasi` saat di atas pistol pemain.
-static func mula_reload_visual(pemain: Node2D, durasi: float = MASA_RELOAD) -> Node2D:
-	var ikon := pastikan_ikon_reload(pemain)
+## Mula animasi reload 360° selama `durasi` saat di atas pistol tangan itu.
+static func mula_reload_visual(pemain: Node2D, durasi: float = MASA_RELOAD,
+		tangan: String = "right_hand") -> Node2D:
+	var ikon := pastikan_ikon_reload(pemain, tangan)
 	if ikon != null and ikon.has_method("mula"):
-		ikon.call("mula", durasi)
+		ikon.call("mula", durasi, tangan)
 	return ikon
+
+
+static func hentikan_ikon_reload(pemain: Node2D, tangan: String) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var ikon = pemain.get_node_or_null(_nama_ikon_reload(pemain, tangan))
+	if ikon != null and ikon.has_method("henti"):
+		ikon.call("henti")
+
+
+static func hentikan_semua_ikon_reload(pemain: Node2D) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	for nama in ["ReloadIcon", "ReloadIconKiri"]:
+		var ikon = pemain.get_node_or_null(nama)
+		if ikon != null and ikon.has_method("henti"):
+			ikon.call("henti")
