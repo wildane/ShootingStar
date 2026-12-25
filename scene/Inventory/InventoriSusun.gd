@@ -66,6 +66,64 @@ static func boleh_stack(id_item: String) -> bool:
 	var kategori := kategori_item(id_item)
 	return not (kategori == "Equipment" or kategori == "Weapon" or kategori == "Drone" or kategori == "Tool")
 
+static func separuh_besar(jumlah: int) -> int:
+	return maxi(jumlah - floori(float(jumlah) / 2.0), 0)
+
+static func separuh_kecil(jumlah: int) -> int:
+	return maxi(floori(float(jumlah) / 2.0), 0)
+
+## Boleh split separuh hanya untuk item stack yang ada sekurang-kurangnya 2 unit.
+static func boleh_belah(data: Dictionary) -> bool:
+	var id_item := str(data.get("id", ""))
+	var banyak := int(data.get("kuantiti", 0))
+	return not id_item.is_empty() and id_item != "<null>" and banyak >= 2 and boleh_stack(id_item)
+
+## Split separuh entri pada `indeks`. Separuh besar kekal di entri asal,
+## separuh kecil ditambah sebagai entri baharu di hujung senarai (slot kosong).
+## Timer makanan aktif/beku dipecah tanpa reset masa. Pulang {} bila tidak sah.
+static func belah_entri(senarai: Array, indeks: int) -> Dictionary:
+	if senarai == null or indeks < 0 or indeks >= senarai.size():
+		return {}
+	if typeof(senarai[indeks]) != TYPE_DICTIONARY:
+		return {}
+	var data: Dictionary = senarai[indeks]
+	if not boleh_belah(data):
+		return {}
+	var jumlah := int(data.get("kuantiti", 0))
+	var kecil := separuh_kecil(jumlah)
+	var besar := jumlah - kecil
+	if kecil <= 0 or besar <= 0:
+		return {}
+	var id_item := str(data.get("id", ""))
+	var baru: Dictionary = data.duplicate(true)
+	if StatusPemainRef.adalah_makanan_bertimer(id_item):
+		if StatusPemainRef.adalah_berhenti_tamat(data):
+			StatusPemainRef.siapkan_tamat(data)
+			var arr: Array = (data.get("masa_tamat", []) as Array).duplicate()
+			arr.sort()
+			var ambil: int = mini(kecil, arr.size())
+			var ts_baru: Array = arr.slice(arr.size() - ambil, arr.size())
+			var sisa: Array = arr.slice(0, arr.size() - ambil)
+			data["kuantiti"] = besar
+			data["masa_tamat"] = sisa
+			baru["kuantiti"] = kecil
+			baru["masa_tamat"] = ts_baru
+		else:
+			var ts_aktif: Array = StatusPemainRef.salin_tamat(data, kecil)
+			data["kuantiti"] = besar
+			StatusPemainRef.potong_tamat(data, kecil)
+			baru["kuantiti"] = kecil
+			baru.erase("masa_tamat")
+			StatusPemainRef.tambah_tamat(baru, kecil, ts_aktif)
+	else:
+		data["kuantiti"] = besar
+		baru["kuantiti"] = kecil
+	senarai.append(baru)
+	return {
+		"asal": data, "baharu": baru, "indeks": indeks,
+		"indeks_baharu": senarai.size() - 1, "besar": besar, "kecil": kecil,
+	}
+
 static func _kunci_urut(data: Dictionary) -> Array:
 	var id_item := str(data.get("id", ""))
 	return [

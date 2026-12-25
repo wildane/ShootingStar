@@ -26,6 +26,7 @@ const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+const IKON_BELAH := preload("res://scene/Inventory/ikon_split_half.png")
 
 ## Grid 5 kolum x 4 baris setiap halaman. Saiz slot dikira sendiri supaya
 ## muat dalam panel, jadi ikon boleh dibesarkan.
@@ -110,6 +111,8 @@ class SlotGrid extends PanelContainer:
 ## Part 13: butang Up/Down dan Drop/Drop All dibina dalam kod.
 var butang_down_simpanan: Button = null
 var butang_up_simpanan: Button = null
+var butang_belah: Button = null
+var _lapisan_belah: Control = null
 var butang_use: Button = null
 var butang_drop: Button = null
 var butang_drop_semua: Button = null
@@ -189,6 +192,7 @@ func _ready() -> void:
 	_bina_butang_part13()
 	_kemas_butang_aksi()
 	_bina_grid()
+	_bina_lapisan_belah()
 	_bina_lapisan_seret()
 	_bina_panel_repair()
 	for skrol in [scroll_simpanan, scroll_beg]:
@@ -217,7 +221,9 @@ func _bina_butang_part13() -> void:
 		butang_up_simpanan.pressed.connect(_naik_semua)
 		pager_simpanan.add_child(butang_up_simpanan)
 		TemaPerabot.kemas_butang_anak_panah(butang_up_simpanan, IKON_NAIK, "Up")
-		_jarak_anak_panah_storan(pager_simpanan, butang_down_simpanan, butang_up_simpanan)
+		pager_simpanan.add_theme_constant_override("separation", 4)
+	if is_instance_valid(pager_beg):
+		pager_beg.add_theme_constant_override("separation", 4)
 	var vbox := menu_ui.get_node_or_null("VBoxContainer") if menu_ui != null else null
 	var keterangan = vbox.get_node_or_null("Keterangan") if vbox != null else null
 	var penutup = vbox.get_node_or_null("HBoxContainer") if vbox != null else null
@@ -373,6 +379,75 @@ func _bina_grid() -> void:
 		grid_beg = _cipta_grid()
 		center_beg.add_child(grid_beg)
 
+func _cipta_gaya_belah(keadaan: String = "normal") -> StyleBoxFlat:
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = WARNA_SLOT
+	gaya.border_color = Color(0.36, 0.9, 1.0, 0.9)
+	gaya.set_border_width_all(2)
+	gaya.set_corner_radius_all(6)
+	gaya.set_content_margin_all(4.0)
+	match keadaan:
+		"hover":
+			gaya.bg_color = Color(0.098, 0.278, 0.38, 0.96)
+		"pressed":
+			gaya.bg_color = Color(0.16, 0.34, 0.44, 0.96)
+		"focus":
+			gaya.draw_center = false
+			gaya.border_color = Color(0.5, 0.97, 1.0, 1.0)
+	return gaya
+
+func _bina_lapisan_belah() -> void:
+	if menu_ui == null or is_instance_valid(_lapisan_belah):
+		return
+	var lapis := Control.new()
+	lapis.name = "LapisanBelah"
+	lapis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_ui.add_child(lapis)
+	_lapisan_belah = lapis
+	butang_belah = Button.new()
+	butang_belah.name = "ButangSplitHalf"
+	butang_belah.icon = IKON_BELAH
+	butang_belah.expand_icon = true
+	butang_belah.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang_belah.focus_mode = Control.FOCUS_NONE
+	butang_belah.tooltip_text = "Split Half"
+	butang_belah.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	butang_belah.custom_minimum_size = Vector2(28.0, 28.0)
+	butang_belah.size = Vector2(28.0, 28.0)
+	butang_belah.add_theme_constant_override("icon_max_width", 22)
+	for keadaan in ["normal", "hover", "pressed", "focus"]:
+		butang_belah.add_theme_stylebox_override(keadaan, _cipta_gaya_belah(keadaan))
+	butang_belah.pressed.connect(_on_belah_half_pressed)
+	lapis.add_child(butang_belah)
+	menu_ui.resized.connect(_susun_butang_belah_storan)
+	_susun_butang_belah_storan.call_deferred()
+
+## Butang Split Half di kanan grid (baris kedua), sebelah paparan berat.
+func _susun_butang_belah_storan() -> void:
+	if not is_instance_valid(butang_belah) or not is_instance_valid(_lapisan_belah):
+		return
+	if menu_ui == null or not is_instance_valid(menu_ui):
+		return
+	var grid: GridContainer = null
+	if is_instance_valid(grid_simpanan):
+		grid = grid_simpanan
+	elif is_instance_valid(grid_beg):
+		grid = grid_beg
+	if not is_instance_valid(grid) or grid.get_child_count() == 0:
+		return
+	var slot: Control = grid.get_child(mini(KOLUM_GRID, grid.get_child_count() - 1)) as Control
+	if slot == null:
+		slot = grid.get_child(0) as Control
+	if slot == null:
+		return
+	var pr: Rect2 = menu_ui.get_global_rect()
+	var gr: Rect2 = grid.get_global_rect()
+	var x_abs: float = clampf(gr.end.x + 3.0, pr.position.x + 2.0,
+		pr.end.x - 2.0 - 28.0)
+	var y_abs: float = slot.get_global_rect().get_center().y
+	butang_belah.visible = true
+	butang_belah.position = Vector2(x_abs, y_abs - 14.0) - _lapisan_belah.global_position
+
 # Lapisan bantuan seret kongsi: anak CanvasLayer yang sama dengan menu tetapi
 # di atasnya, jadi ikon terapung tidak terpotong ScrollContainer.
 func _bina_lapisan_seret() -> void:
@@ -476,6 +551,7 @@ func _kemas_kini_senarai() -> void:
 	# dikosongkan, supaya pemain nampak baki kepingan selepas pindah 1-1.
 	_segarkan_keterangan()
 	_kemas_kini_berat()
+	_susun_butang_belah_storan.call_deferred()
 	_tanda_data = _tanda_semasa()
 
 # Saiz slot dikira daripada ruang sebenar panel: 5 kolum x 4 baris mesti muat,
@@ -1015,6 +1091,85 @@ func _kosongkan_keterangan() -> void:
 		label_maklumat.visible = false
 	_tandakan_slot_terpilih({}, false)
 	_kemas_kini_butang_drop()
+
+# ==========================================================
+# SPLIT HALF
+# ==========================================================
+func _on_belah_half_pressed() -> void:
+	_belah_separuh()
+
+func _cari_indeks_raw_belah(senarai: Array, data: Dictionary) -> int:
+	for i in senarai.size():
+		if typeof(senarai[i]) == TYPE_DICTIONARY and is_same(senarai[i], data):
+			return i
+	for i in senarai.size():
+		if typeof(senarai[i]) != TYPE_DICTIONARY:
+			continue
+		var e: Dictionary = senarai[i]
+		if str(e.get("id", "")) == str(data.get("id", "")) \
+				and int(e.get("kuantiti", 0)) == int(data.get("kuantiti", 0)):
+			return i
+	return -1
+
+## Split separuh item terpilih (grid Storage atau Player). Tiada tindakan jika
+## item non-stack/1 unit atau tiada slot kosong pada halaman semasa.
+func _belah_separuh() -> bool:
+	if _id_keterangan.is_empty():
+		return false
+	var data_var = _cari_data_keterangan(_dari_simpanan_keterangan)
+	if not (data_var is Dictionary):
+		return false
+	var data: Dictionary = data_var
+	if not InventoriSusunRef.boleh_belah(data):
+		return false
+	var id_item: String = str(data.get("id", ""))
+	var jumlah: int = int(data.get("kuantiti", 0))
+	var dari_storan: bool = _dari_simpanan_keterangan
+	var raw: Array = []
+	var indeks: int = -1
+	if dari_storan:
+		var tampil: Array = _senarai_simpanan_ditapis()
+		if (_halaman_simpanan + 1) * SLOT_SESEHALAMAN <= tampil.size():
+			return false
+		raw = simpanan
+		indeks = _cari_indeks_raw_belah(raw, data)
+	else:
+		var tampil_b: Array = _senarai_beg_ditapis()
+		if (_halaman_beg + 1) * SLOT_SESEHALAMAN <= tampil_b.size():
+			return false
+		var inv = get_node_or_null("/root/InventoryManager")
+		if inv == null:
+			return false
+		var senarai = inv.get("senarai_barang")
+		if typeof(senarai) != TYPE_ARRAY:
+			return false
+		raw = senarai
+		indeks = _cari_indeks_raw_belah(raw, data)
+	if indeks < 0:
+		return false
+	if _pelanggan_multiplayer():
+		NetworkManager.send({
+			"type": "storage_aksi",
+			"x": global_position.x, "y": global_position.y,
+			"aksi": "belah",
+			"sumber": "simpanan" if dari_storan else "pemain",
+			"id": id_item, "indeks": indeks, "jumlah": jumlah,
+		})
+		Sfx.mainkan("klik", -8.0)
+		return true
+	_dalam_pindah = true
+	var hasil: Dictionary = InventoriSusunRef.belah_entri(raw, indeks)
+	if hasil.is_empty():
+		_dalam_pindah = false
+		return false
+	if not dari_storan:
+		var inv2 = get_node_or_null("/root/InventoryManager")
+		if inv2 != null and inv2.has_method("kemas_kini_selepas_batch"):
+			inv2.call("kemas_kini_selepas_batch")
+	_dalam_pindah = false
+	Sfx.mainkan("klik", -8.0)
+	_kemas_kini_senarai()
+	return true
 
 # ==========================================================
 # 🌐 MULTIPLAYER (server-authoritative)
@@ -1727,6 +1882,7 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 			menu_ui.visible = !menu_ui.visible
 			if menu_ui.visible:
 				KunciMenuSentuh.kunci(menu_ui)
+				_susun_butang_belah_storan.call_deferred()
 				Sfx.mainkan("menu_fabrikasi", -7.0)
 				_segarkan_repair()
 				_kemas_kini_senarai()

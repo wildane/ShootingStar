@@ -35,27 +35,18 @@ func _storage_bersih_simpanan(mentah) -> Array:
 				}
 				hasil.append(satu_st)
 			continue
-		var jumpa := false
-		for g in hasil:
-			if str(g.get("id", "")) == id:
-				var masa_aktif: Array = []
-				if StatusPemainRef.adalah_makanan_bertimer(id):
-					masa_aktif = StatusPemainRef.salin_tamat(e, k)
-				g["kuantiti"] = int(g.get("kuantiti", 0)) + k
-				StatusPemainRef.tambah_tamat(g, k, masa_aktif, -1.0, true)
-				jumpa = true
-				break
-		if not jumpa:
-			var entri_st := {
-				"id": id,
-				"nama": str(e.get("nama", "Item")),
-				"ikon_path": _laluan_ikon_item(e),
-				"scene_path": str(e.get("scene_path", "")),
-				"kuantiti": k,
-			}
-			if StatusPemainRef.adalah_makanan_bertimer(id):
-				StatusPemainRef.muat_tamat_berhenti(entri_st, e)
-			hasil.append(entri_st)
+		# Kekalkan setiap entri stack berasingan supaya hasil Split Half tidak
+		# digabung semula semasa simpan/hantar state.
+		var entri_st := {
+			"id": id,
+			"nama": str(e.get("nama", "Item")),
+			"ikon_path": _laluan_ikon_item(e),
+			"scene_path": str(e.get("scene_path", "")),
+			"kuantiti": k,
+		}
+		if StatusPemainRef.adalah_makanan_bertimer(id):
+			StatusPemainRef.muat_tamat_berhenti(entri_st, e)
+		hasil.append(entri_st)
 	return hasil
 
 func _storage_cari(pos: Vector2) -> Dictionary:
@@ -407,6 +398,32 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		_hantar_inventori(id)
 		return
 	var ambil_semua := jumlah_raw == -1
+	if aksi == "belah":
+		var sumber_belah := str(data.get("sumber", "simpanan"))
+		var indeks_belah := int(data.get("indeks", -1))
+		var jumlah_belah := int(data.get("jumlah", -1))
+		if sumber_belah == "pemain":
+			var senarai_p: Array = _konteks_inventori_email(email)
+			var idx_p: int = _cari_indeks_entri_belah(senarai_p, id_item, indeks_belah, jumlah_belah)
+			if idx_p >= 0 and InventoriSusunRef.boleh_belah(senarai_p[idx_p]):
+				var hasil_p: Dictionary = InventoriSusunRef.belah_entri(senarai_p, idx_p)
+				if not hasil_p.is_empty():
+					_inventori_klien[email] = senarai_p
+					_inventori_kotor = true
+					_simpan_inventori()
+			_hantar_storage_state(pos)
+			_hantar_inventori(id)
+			return
+		var simpanan_b: Array = _storage_bersih_simpanan(state.get("simpanan", []))
+		var idx_b: int = _cari_indeks_entri_belah(simpanan_b, id_item, indeks_belah, jumlah_belah)
+		if idx_b >= 0 and InventoriSusunRef.boleh_belah(simpanan_b[idx_b]):
+			var hasil_b: Dictionary = InventoriSusunRef.belah_entri(simpanan_b, idx_b)
+			if not hasil_b.is_empty():
+				state["simpanan"] = simpanan_b
+				_simpan_storage()
+		_hantar_storage_state(pos)
+		_hantar_inventori(id)
+		return
 	if aksi == "simpan":
 		var senarai: Array = _konteks_inventori_email(email)
 		var indeks := -1

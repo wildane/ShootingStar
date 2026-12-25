@@ -456,6 +456,38 @@ func _tick_beg(delta: float) -> void:
 		_simpan_beg()
 		_hantar_beg()
 
+## Split separuh stack item dalam beg. Server semak jarak dan beg wujud.
+func _beg_belah(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var id_beg := str(int(data.get("beg", data.get("id_beg", 0))))
+	if not _beg.has(id_beg):
+		_hantar_beg_kepada(id)
+		return
+	if bool(_klien[id].get("dalam_kapal", false)):
+		_hantar_beg_kepada(id)
+		return
+	var beg: Dictionary = _beg[id_beg]
+	var pos_beg := Vector2(float(beg.get("x", 0.0)), float(beg.get("y", 0.0)))
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(pos_beg) > JARAK_BEG:
+		_hantar_beg_kepada(id)
+		return
+	var id_item := str(data.get("id", ""))
+	var indeks := int(data.get("indeks", -1))
+	var jumlah := int(data.get("jumlah", -1))
+	var senarai: Array = beg.get("simpanan", [])
+	var idx: int = _cari_indeks_entri_belah(senarai, id_item, indeks, jumlah)
+	if idx >= 0 and InventoriSusunRef.boleh_belah(senarai[idx]):
+		var hasil: Dictionary = InventoriSusunRef.belah_entri(senarai, idx)
+		if not hasil.is_empty():
+			beg["simpanan"] = senarai
+			_beg[id_beg] = beg
+			_beg_kotor = true
+			_simpan_beg()
+	_hantar_beg()
+
 ## Bug 002-1: pemain menutup inventori beg. Server authoritatif: beg yang
 ## kosong terus dibuang; beg berisi kekal sehingga timer 600 s tamat.
 func _beg_tutup(id: int, data: Dictionary) -> void:

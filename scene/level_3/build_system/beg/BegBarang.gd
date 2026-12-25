@@ -376,8 +376,9 @@ static func _muat_ikon(ikon_path: String, scene_path: String) -> Texture2D:
 	item.free()
 	return ikon as Texture2D
 
-## Normalisasi senarai barang: buang entri tidak sah, cantum id sama dan muat ikon.
-static func normalisasi_senarai(mentah) -> Array[Dictionary]:
+## Normalisasi senarai barang: buang entri tidak sah, cantum id sama (jika
+## `cantum`) dan muat ikon. `cantum=false` mengekalkan stack split berasingan.
+static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary]:
 	var hasil: Array[Dictionary] = []
 	if typeof(mentah) != TYPE_ARRAY:
 		return hasil
@@ -400,7 +401,7 @@ static func normalisasi_senarai(mentah) -> Array[Dictionary]:
 			ikon_path = (ikon as Texture2D).resource_path
 		var boleh_stack: bool = SusunRef.boleh_stack(id)
 		var jumpa := false
-		if boleh_stack:
+		if boleh_stack and cantum:
 			for g in hasil:
 				if str(g.get("id", "")) == id:
 					g["kuantiti"] = int(g.get("kuantiti", 0)) + banyak
@@ -431,7 +432,7 @@ static func normalisasi_senarai(mentah) -> Array[Dictionary]:
 ## Senarai JSON-safe untuk fail simpanan/server.
 static func senarai_untuk_data(senarai: Array) -> Array:
 	var hasil: Array = []
-	for e in normalisasi_senarai(senarai):
+	for e in normalisasi_senarai(senarai, false):
 		var entri := {
 			"id": str(e.get("id", "")),
 			"nama": str(e.get("nama", "Item")),
@@ -579,7 +580,7 @@ func pakai_state_beg_server(d: Dictionary) -> void:
 		set_meta("id_server", id_srv)
 	if d.has("x") or d.has("y"):
 		global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
-	simpanan = normalisasi_senarai(d.get("simpanan", []))
+	simpanan = normalisasi_senarai(d.get("simpanan", []), false)
 	if d.has("baki"):
 		_baki_despawn = clampf(float(d.get("baki", MASA_DESPAWN)), 0.0, MASA_DESPAWN)
 	simpanan_dikemaskini.emit()

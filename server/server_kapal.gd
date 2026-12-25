@@ -633,6 +633,44 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 	_simpan_kapal()
 	_hantar_kapal()
 
+## Split separuh stack item dalam inventori kapal. Server semak akses yang
+## sama dengan pindah barang dan had kapasiti kapal.
+func _kapal_belah(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var kid := int(data.get("kapal", data.get("kapal_id", 0)))
+	if not _kapal.has(kid):
+		_hantar_kapal_kepada(id)
+		return
+	var k: Dictionary = _kapal[kid]
+	var rosak := bool(k.get("rosak", false))
+	if int(k.get("penunggang", 0)) != id:
+		var dalam_kapal := bool(_klien[id].get("dalam_kapal", false))
+		var boleh_akses := false
+		if not dalam_kapal:
+			var pos_k := Vector2(float(k["x"]), float(k["y"]))
+			var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+			var had := JARAK_BEG if rosak else JARAK_DEKAT_KAPAL
+			boleh_akses = pos_p.distance_to(pos_k) <= had
+		if not boleh_akses:
+			_hantar_kapal_kepada(id)
+			return
+	var id_item := str(data.get("id", ""))
+	var indeks := int(data.get("indeks", -1))
+	var jumlah := int(data.get("jumlah", -1))
+	var senarai: Array = k.get("simpanan", [])
+	var idx: int = _cari_indeks_entri_belah(senarai, id_item, indeks, jumlah)
+	if idx >= 0 and InventoriSusunRef.boleh_belah(senarai[idx]) \
+			and senarai.size() < KAPASITI_KAPAL:
+		var hasil: Dictionary = InventoriSusunRef.belah_entri(senarai, idx)
+		if not hasil.is_empty():
+			k["simpanan"] = senarai
+			_kapal[kid] = k
+			_kapal_kotor = true
+			_simpan_kapal()
+	_hantar_kapal()
+
 ## Makanan/minuman hanya boleh di-Use dari inventori Player (grid bawah),
 ## bukan dari inventori kapal. Tolak permintaan dan hantar semula keadaan.
 func _kapal_guna(id: int, data: Dictionary) -> void:

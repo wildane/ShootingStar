@@ -18,6 +18,7 @@ const IkonWarna := preload("res://scene/ui/IkonWarna.gd")
 const IKON_NAIK := preload("res://scene/ui/arrow_up.svg")
 const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
 const IKON_TAB_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
+const IKON_BELAH := preload("res://scene/Inventory/ikon_split_half.png")
 const IKON_PEMAIN := preload("res://scene/astro/base_state_player.png")
 const IKON_RENAME := preload("res://scene/ui/ikon_rename.svg")
 const IKON_HP := preload("res://assets/ui/ikon_hp.png")
@@ -188,6 +189,8 @@ var butang_sebelum_beg: Button = null
 var label_halaman_beg: Label = null
 var butang_selepas_beg: Button = null
 var butang_up_beg: Button = null
+var butang_belah: Button = null
+var _lapisan_belah: Control = null
 
 var _ukuran_slot: float = SAIZ_SLOT_LALAI
 var _id_keterangan: String = ""
@@ -250,6 +253,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	offset_bottom = SAIZ_PANEL.y * 0.5
 	_bina_ui()
 	_kemas_butang_aksi()
+	_bina_lapisan_belah()
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_on_inventori_berubah):
@@ -328,7 +332,7 @@ func _bina_ui() -> void:
 	pager_kapal = HBoxContainer.new()
 	pager_kapal.name = "PagerSimpanan"
 	pager_kapal.alignment = BoxContainer.ALIGNMENT_CENTER
-	pager_kapal.add_theme_constant_override("separation", 8)
+	pager_kapal.add_theme_constant_override("separation", 4)
 	susun.add_child(pager_kapal)
 	# Part 13: Down di kiri Prev, Up di kanan Next; saiz sama 30 x 18.
 	butang_down_kapal = _cipta_anak_panah("ButangDownSimpanan", "Down", 0,
@@ -351,7 +355,6 @@ func _bina_ui() -> void:
 		_naik_semua, true)
 	pager_kapal.add_child(butang_up_kapal)
 	TemaPerabot.kemas_butang_anak_panah(butang_up_kapal, IKON_NAIK, "Up")
-	_jarak_anak_panah(pager_kapal, butang_down_kapal, butang_up_kapal)
 
 	# Baris tajuk pemain: nama tajuk di tengah, nilai berat pemain di kanan.
 	var baris_tajuk_beg := HBoxContainer.new()
@@ -388,7 +391,7 @@ func _bina_ui() -> void:
 	pager_beg.alignment = BoxContainer.ALIGNMENT_CENTER
 	# Pager Player Inventory: hanya anak panah halaman < > dan nombor halaman.
 	# Pasangan Up/Down di sisi grid Beg kekal di pager_kapal; jangan ulang di sini.
-	pager_beg.add_theme_constant_override("separation", 8)
+	pager_beg.add_theme_constant_override("separation", 4)
 	susun.add_child(pager_beg)
 	butang_sebelum_beg = _cipta_anak_panah("SebelumBeg", "<", -1, _tukar_halaman_beg)
 	pager_beg.add_child(butang_sebelum_beg)
@@ -874,8 +877,11 @@ func _pilih_tab(tab: String, mainkan_bunyi: bool = true) -> void:
 		paparan_stat.visible = tab_aktif == "stat"
 	if is_instance_valid(_lapisan_berat):
 		_lapisan_berat.visible = tab_aktif == "inventori"
+	if is_instance_valid(_lapisan_belah):
+		_lapisan_belah.visible = tab_aktif == "inventori"
 	if tab_aktif == "inventori":
 		_susun_berat.call_deferred()
+		_susun_butang_belah.call_deferred()
 	_kemas_kini_tab()
 	if tab_aktif == "inventori":
 		_susun_ikon_tab.call_deferred()
@@ -1184,6 +1190,7 @@ func segarkan() -> void:
 	_kemas_kini_tajuk_dan_stat()
 	_kemas_kini_berat()
 	_susun_berat.call_deferred()
+	_susun_butang_belah.call_deferred()
 	_kemas_kini_butang_kapal_pemain()
 	_susun_ikon_tab.call_deferred()
 	_tanda_data = _tanda_semasa()
@@ -1282,6 +1289,7 @@ func _on_grid_resized() -> void:
 		return
 	if absf(_kira_ukuran_slot() - _ukuran_slot) < 0.5:
 		_susun_ikon_tab.call_deferred()
+		_susun_butang_belah.call_deferred()
 		return
 	segarkan()
 
@@ -2293,6 +2301,155 @@ func _kosongkan_keterangan() -> void:
 	_kemas_kini_butang_drop()
 
 # ==========================================================
+# SPLIT HALF
+# ==========================================================
+func _cipta_butang_belah() -> Button:
+	var butang := Button.new()
+	butang.name = "ButangSplitHalf"
+	butang.icon = IKON_BELAH
+	butang.expand_icon = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.tooltip_text = "Split Half"
+	butang.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	butang.custom_minimum_size = Vector2(28.0, 28.0)
+	butang.size = Vector2(28.0, 28.0)
+	butang.add_theme_constant_override("icon_max_width", 22)
+	for keadaan in ["normal", "hover", "pressed", "focus"]:
+		butang.add_theme_stylebox_override(keadaan, _gaya_tile_butang(false, keadaan))
+	butang.pressed.connect(_on_belah_half_pressed)
+	return butang
+
+func _bina_lapisan_belah() -> void:
+	if is_instance_valid(_lapisan_belah):
+		return
+	var lapis := Control.new()
+	lapis.name = "LapisanBelah"
+	lapis.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lapis)
+	_lapisan_belah = lapis
+	butang_belah = _cipta_butang_belah()
+	lapis.add_child(butang_belah)
+	resized.connect(_susun_butang_belah)
+	_susun_butang_belah.call_deferred()
+
+## Butang Split Half di kanan grid (baris kedua), sebelah paparan berat.
+func _susun_butang_belah() -> void:
+	if not is_instance_valid(butang_belah) or not is_instance_valid(_lapisan_belah):
+		return
+	if mod_sumber == "kapal" and tab_aktif == "stat":
+		return
+	var grid: GridContainer = null
+	if mod_sumber != MOD_PEMAIN and is_instance_valid(grid_kapal):
+		grid = grid_kapal
+	elif is_instance_valid(grid_beg):
+		grid = grid_beg
+	if not is_instance_valid(grid) or grid.get_child_count() == 0:
+		return
+	var slot: Control = grid.get_child(mini(KOLUM_GRID, grid.get_child_count() - 1)) as Control
+	if slot == null:
+		slot = grid.get_child(0) as Control
+	if slot == null:
+		return
+	var pr: Rect2 = get_global_rect()
+	var gr: Rect2 = grid.get_global_rect()
+	var x_abs: float = clampf(gr.end.x + 3.0, pr.position.x + 2.0,
+		pr.end.x - 2.0 - 28.0)
+	var y_abs: float = slot.get_global_rect().get_center().y
+	butang_belah.visible = true
+	butang_belah.position = Vector2(x_abs, y_abs - 14.0) - _lapisan_belah.global_position
+
+func _cari_indeks_raw_belah(senarai: Array, data: Dictionary) -> int:
+	for i in senarai.size():
+		if typeof(senarai[i]) == TYPE_DICTIONARY and is_same(senarai[i], data):
+			return i
+	for i in senarai.size():
+		if typeof(senarai[i]) != TYPE_DICTIONARY:
+			continue
+		var e: Dictionary = senarai[i]
+		if str(e.get("id", "")) == str(data.get("id", "")) \
+				and int(e.get("kuantiti", 0)) == int(data.get("kuantiti", 0)):
+			return i
+	return -1
+
+func _on_belah_half_pressed() -> void:
+	_belah_separuh()
+
+## Split separuh item terpilih. Tiada tindakan jika item non-stack/1 unit,
+## tiada slot kosong pada halaman semasa, atau item tidak dijumpai.
+func _belah_separuh() -> bool:
+	if _id_keterangan.is_empty():
+		return false
+	var data_var = _cari_data_keterangan(_dari_kapal_keterangan)
+	if not (data_var is Dictionary):
+		return false
+	var data: Dictionary = data_var
+	if not InventoriSusunRef.boleh_belah(data):
+		return false
+	var id_item: String = str(data.get("id", ""))
+	var jumlah: int = int(data.get("kuantiti", 0))
+	var dari_atas: bool = _dari_kapal_keterangan
+	var raw: Array = []
+	var indeks: int = -1
+	if dari_atas:
+		var tampil: Array = _senarai_kapal()
+		if (_halaman_kapal + 1) * SLOT_SESEHALAMAN <= tampil.size():
+			return false
+		if kapal == null or not is_instance_valid(kapal):
+			return false
+		var mentah = kapal.get("simpanan")
+		if typeof(mentah) != TYPE_ARRAY:
+			return false
+		raw = mentah
+		if mod_sumber == "kapal" and raw.size() >= 40:
+			return false
+		indeks = _cari_indeks_raw_belah(raw, data)
+	else:
+		var tampil_b: Array = _senarai_beg()
+		if (_halaman_beg + 1) * SLOT_SESEHALAMAN <= tampil_b.size():
+			return false
+		raw = _senarai_inventori_pemain()
+		indeks = _cari_indeks_raw_belah(raw, data)
+	if indeks < 0:
+		return false
+	var mp_klien: bool = NetworkManager.aktif and not NetworkManager.mod_server \
+		and (adalah_mod_pemain(mod_sumber) or _kapal_mp())
+	if mp_klien:
+		if dari_atas:
+			if mod_sumber == "beg":
+				NetworkManager.send({
+					"type": "beg_belah",
+					"beg": int(kapal.get_meta("id_server", 0)),
+					"id": id_item, "indeks": indeks, "jumlah": jumlah,
+				})
+			else:
+				NetworkManager.send({
+					"type": "kapal_belah",
+					"kapal": int(kapal.get_meta("id_server", 0)),
+					"id": id_item, "indeks": indeks, "jumlah": jumlah,
+				})
+		else:
+			NetworkManager.send({
+				"type": "inventori_belah",
+				"id": id_item, "indeks": indeks, "jumlah": jumlah,
+			})
+		Sfx.mainkan("klik", -8.0)
+		return true
+	_dalam_pindah = true
+	var hasil: Dictionary = InventoriSusunRef.belah_entri(raw, indeks)
+	if hasil.is_empty():
+		_dalam_pindah = false
+		return false
+	if not dari_atas:
+		var inv = get_node_or_null("/root/InventoryManager")
+		if inv != null and inv.has_method("kemas_kini_selepas_batch"):
+			inv.call("kemas_kini_selepas_batch")
+	_dalam_pindah = false
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+	return true
+
+# ==========================================================
 # PINDAH BARANG (1 KEPING / SEMUA STACK)
 # ==========================================================
 ## Pindah satu keping: kapal -> beg atau beg -> kapal.
@@ -2899,6 +3056,7 @@ func _on_keterlihatan() -> void:
 		# lapisan seret supaya ikon terapung & sorotan tidak tertutup panel.
 		angkat_lapisan_seret.call_deferred()
 		_susun_ikon_tab.call_deferred()
+		_susun_butang_belah.call_deferred()
 		return
 	_selesai_seret()
 	_tutup_rename()
@@ -3604,7 +3762,7 @@ func _bina_ui_pemain() -> void:
 	pager_beg = HBoxContainer.new()
 	pager_beg.name = "PagerBeg"
 	pager_beg.alignment = BoxContainer.ALIGNMENT_CENTER
-	pager_beg.add_theme_constant_override("separation", 8)
+	pager_beg.add_theme_constant_override("separation", 4)
 	susun.add_child(pager_beg)
 	butang_sebelum_beg = _cipta_anak_panah("SebelumBeg", "<", -1, _tukar_halaman_beg)
 	pager_beg.add_child(butang_sebelum_beg)
@@ -3755,6 +3913,8 @@ func _susun_berat() -> void:
 		return
 	_kemas_label_berat(label_berat_kapal, label_overweight_kapal, grid_kapal)
 	_kemas_label_berat(label_berat_pemain, label_overweight_pemain, grid_beg)
+	if is_instance_valid(butang_belah):
+		_susun_butang_belah()
 
 func _kemas_kini_berat() -> void:
 	if is_instance_valid(label_berat_pemain):

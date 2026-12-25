@@ -1,6 +1,7 @@
 extends "res://server/server_teras.gd"
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 ## Throttle tick spoil MP sama seperti InventoryManager SP (0.25 s).
 var _masa_tick_tamat_makanan := 0
 
@@ -222,6 +223,39 @@ func _tick_tamat_makanan(sekarang: float = -1.0) -> int:
 					and bool(_klien[id_klien].get("siap", false)):
 				_hantar_inventori(int(id_klien))
 	return jumlah_basi
+
+## Cari indeks entri untuk split: utamakan indeks dihantar klien, padanan
+## id + kuantiti (menolak entri split id sama yang lain).
+func _cari_indeks_entri_belah(senarai: Array, id_item: String, indeks: int, jumlah: int = -1) -> int:
+	if indeks >= 0 and indeks < senarai.size():
+		var e = senarai[indeks]
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item \
+				and (jumlah < 0 or int(e.get("kuantiti", 0)) == jumlah):
+			return indeks
+	for i in senarai.size():
+		var e2 = senarai[i]
+		if typeof(e2) == TYPE_DICTIONARY and str(e2.get("id", "")) == id_item \
+				and (jumlah < 0 or int(e2.get("kuantiti", 0)) == jumlah):
+			return i
+	return -1
+
+## Split separuh item dalam inventori pemain (server-authoritative).
+func _inventori_belah(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var id_item := str(data.get("id", ""))
+	var indeks := int(data.get("indeks", -1))
+	var jumlah := int(data.get("jumlah", -1))
+	var senarai: Array = _konteks_inventori_email(email)
+	var idx: int = _cari_indeks_entri_belah(senarai, id_item, indeks, jumlah)
+	if idx >= 0 and InventoriSusunRef.boleh_belah(senarai[idx]):
+		var hasil: Dictionary = InventoriSusunRef.belah_entri(senarai, idx)
+		if not hasil.is_empty():
+			_inventori_klien[email] = senarai
+			_inventori_kotor = true
+			_simpan_inventori()
+	_hantar_inventori(id)
 
 func _inventori_pindah(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
