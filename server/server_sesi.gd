@@ -12,11 +12,14 @@ func _ready() -> void:
 	var seed_arg := 0
 	var npc_enabled := false
 	var uji_mob_gun := false
+	var uji_los_gun := false
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--npc" or arg == "--npc=1":
 			npc_enabled = true
 		elif arg == "--uji-mob-gun":
 			uji_mob_gun = true
+		elif arg == "--uji-los-gun":
+			uji_los_gun = true
 		elif arg.begins_with("--port="):
 			port = int(arg.trim_prefix("--port="))
 		elif arg.begins_with("--enet-port="):
@@ -111,10 +114,11 @@ func _ready() -> void:
 		_mula_npc_dunia()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
 	if uji_mob_gun:
-		call_deferred("_spawn_mob_uji_gun")
+		call_deferred("_spawn_mob_uji_gun", uji_los_gun)
 
 ## Mob ujian untuk ujian headless MP Gun (hanya dengan argumen --uji-mob-gun).
-func _spawn_mob_uji_gun() -> void:
+## Dengan --uji-los-gun, tambah dinding dan mob kedua di belakangnya.
+func _spawn_mob_uji_gun(tambah_los: bool = false) -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var packed := load("res://scene/Mob/HuskLurker/HuskLurker.tscn") as PackedScene
@@ -128,8 +132,36 @@ func _spawn_mob_uji_gun() -> void:
 	mob.set("jenis_asal", JenisMob.Jenis.AGGRESSIVE)
 	_dunia.add_child(mob)
 	mob.set("hp", 20)
-	mob.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(0.0, 70.0)
+	mob.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(0.0, 15.0)
 	mob.set_meta("id_net", 900001)
+	# Mob ujian kekal di depannya; AI tidak boleh bergerak ke sebalik dinding Gate.
+	mob.set_physics_process(false)
+	mob.set_process(false)
+	if tambah_los:
+		# Dinding ujian antara pemain dan mob kedua (id 900002); mob utama
+		# (id 900001) kekal terbuka untuk ujian tembakan biasa.
+		var dinding := StaticBody2D.new()
+		dinding.name = "DindingUjiGun"
+		dinding.collision_layer = 2
+		dinding.collision_mask = 0
+		var bentuk := CollisionShape2D.new()
+		var segi := RectangleShape2D.new()
+		segi.size = Vector2(30.0, 14.0)
+		bentuk.shape = segi
+		dinding.add_child(bentuk)
+		_dunia.add_child(dinding)
+		dinding.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(25.0, 8.0)
+		var mob_los := packed.instantiate() as Node2D
+		if mob_los != null:
+			mob_los.name = "MusuhUjiGunLOS"
+			mob_los.set("max_hp", 20)
+			mob_los.set("jenis_asal", JenisMob.Jenis.AGGRESSIVE)
+			_dunia.add_child(mob_los)
+			mob_los.set("hp", 20)
+			mob_los.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(50.0, 15.0)
+			mob_los.set_meta("id_net", 900002)
+			mob_los.set_physics_process(false)
+			mob_los.set_process(false)
 
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.

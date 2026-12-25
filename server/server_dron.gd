@@ -25,6 +25,9 @@ const GUN_MASA_RELOAD_DUA := 6.0
 const GUN_SPEED := 600.0
 const GUN_JARAK := 200.0
 const GUN_JEJARI_POSISI := 80.0
+## Dinding/bangunan/The Gate (2), meteorit/batu (8), perabot/penghalang (16),
+## dan badan musuh (128). Untuk semakan line of sight sasaran sahaja.
+const GUN_MASK_SOLID := 2 | 8 | 16 | 128
 var _drone_cache: Dictionary = {}
 var _drone_peluru: Array = []
 var _id_peluru_dron := 1
@@ -218,6 +221,45 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, tembak)
 
+## Musuh pemilik collider raycast (badan atau anak seperti Penghalang).
+func _gun_musuh_collider(collider: Variant) -> Node2D:
+	if collider == null or not (collider is Node) or not is_instance_valid(collider):
+		return null
+	var n: Node = collider as Node
+	while n != null:
+		if n.is_in_group("enemy") or n.is_in_group("enemy_mp"):
+			return n as Node2D if n is Node2D else null
+		n = n.get_parent()
+	return null
+
+
+## Line of sight yang sama seperti klien: raycast solid dari muncung ke musuh.
+func _gun_ada_garis_pandang(asal: Vector2, musuh2d: Node2D) -> bool:
+	if musuh2d == null or not is_instance_valid(musuh2d):
+		return false
+	if _dunia == null or not is_instance_valid(_dunia) or not _dunia.is_inside_tree():
+		return true
+	var sasaran := musuh2d.global_position
+	var jarak_ke := asal.distance_to(sasaran)
+	if jarak_ke <= 0.01:
+		return true
+	var ruang: PhysicsDirectSpaceState2D = _dunia.get_world_2d().direct_space_state
+	if ruang == null:
+		return true
+	var q := PhysicsRayQueryParameters2D.create(asal, sasaran)
+	q.collision_mask = GUN_MASK_SOLID
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var kena: Dictionary = ruang.intersect_ray(q)
+	if kena.is_empty():
+		return true
+	var pemilik := _gun_musuh_collider(kena.get("collider", null))
+	if pemilik == musuh2d:
+		return true
+	var titik: Vector2 = kena.get("position", sasaran)
+	return asal.distance_to(titik) >= jarak_ke - 1.0
+
+
 ## Tembakan auto Gun (server-authoritative, logik sama SP): sahkan Gun di
 ## Left/Right Hand (pistol automatik aktif), cooldown 0.25 s, reload 3 s tiap
 ## 2 peluru (6 s jika dua pistol), julat 200, kemudian simulasikan peluru.
@@ -259,6 +301,8 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	var pos_tembak := Vector2(float(data.get("dx", pos_pemain.x)), float(data.get("dy", pos_pemain.y)))
 	if pos_tembak.distance_to(pos_pemain) > GUN_JEJARI_POSISI:
 		pos_tembak = pos_pemain
+	if not _gun_ada_garis_pandang(pos_tembak, musuh2d):
+		return
 	var arah := musuh2d.global_position - pos_tembak
 	if arah.length() <= 0.001:
 		arah = Vector2.RIGHT

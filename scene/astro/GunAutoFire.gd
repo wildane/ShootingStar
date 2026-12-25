@@ -14,6 +14,10 @@ const PELURU_SEBELUM_RELOAD: int = 2
 const MASA_RELOAD: float = 3.0
 const KELAJUAN_PELURU: float = 600.0
 const JARAK_PELURU: float = 200.0
+## Dinding/bangunan/The Gate (2), meteorit/batu (8), perabot/penghalang (16),
+## dan badan musuh (128). Untuk semakan line of sight sasaran sahaja; peluru
+## kekal guna collision lama.
+const MASK_SOLID: int = 2 | 8 | 16 | 128
 const SCENE_PELURU: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const IKON_RELOAD_RING: Texture2D = preload("res://scene/astro/reload/icon_reload_ring.png")
 const IKON_RELOAD_BULLET: Texture2D = preload("res://scene/astro/reload/icon_reload_bullet.png")
@@ -62,6 +66,48 @@ static func _calon_sah(mob: Node2D, pemain: Node2D) -> bool:
 	return true
 
 
+## Musuh pemilik collider raycast (badan atau anak seperti Penghalang).
+static func musuh_dari_collider(collider: Variant) -> Node2D:
+	if collider == null or not (collider is Node) or not is_instance_valid(collider):
+		return null
+	var n: Node = collider as Node
+	while n != null:
+		if n.is_in_group("enemy") or n.is_in_group("enemy_mp"):
+			return n as Node2D if n is Node2D else null
+		n = n.get_parent()
+	return null
+
+
+## Semak line of sight dari muncung pistol ke pusat musuh dengan raycast solid.
+## Musuh di belakang dinding, bangunan, The Gate, batu atau meteorit tidak nampak.
+static func ada_garis_pandang(pemain: Node2D, calon: Node2D) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
+		return false
+	if calon == null or not is_instance_valid(calon) or not calon.is_inside_tree():
+		return false
+	var asal := posisi_tembak(pemain)
+	var sasaran := calon.global_position
+	var jarak_ke := asal.distance_to(sasaran)
+	if jarak_ke <= 0.01:
+		return true
+	var ruang := pemain.get_world_2d().direct_space_state
+	if ruang == null:
+		return true
+	var q := PhysicsRayQueryParameters2D.create(asal, sasaran)
+	q.collision_mask = MASK_SOLID
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var kena: Dictionary = ruang.intersect_ray(q)
+	if kena.is_empty():
+		return true
+	var collider = kena.get("collider", null)
+	var pemilik := musuh_dari_collider(collider)
+	if pemilik == calon:
+		return true
+	var titik: Vector2 = kena.get("position", sasaran)
+	return asal.distance_to(titik) >= jarak_ke - 1.0
+
+
 ## Mob terdekat dalam julat dan sudut hadapan player yang sah untuk ditembak.
 static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
 		separuh_sudut_deg: float = SUDUT_HADAPAN_DEG) -> Node2D:
@@ -91,6 +137,8 @@ static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
 			if jarak_ke <= 0.01 or jarak_ke > jarak:
 				continue
 			if arah.dot(ke / jarak_ke) < kos_min:
+				continue
+			if not ada_garis_pandang(pemain2d, calon):
 				continue
 			if jarak_ke < jarak_terbaik:
 				jarak_terbaik = jarak_ke

@@ -245,7 +245,7 @@ func _jalan() -> void:
 		await _tunggu(300)
 		NetworkManager.equip_aksi(ID_GUN, "right_hand", true)
 		EquipSenjataRef.set_slot_items(pemain, {"right_hand": ID_GUN})
-		pemain.global_position = Vector2(141.0, 250.0)
+		pemain.global_position = Vector2(141.0, 220.0)
 		var pistol := pemain.get_node_or_null("Pistol") as Node2D
 		if pistol != null:
 			pistol.set_process(false)

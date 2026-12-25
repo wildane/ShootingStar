@@ -28,6 +28,7 @@ const PORT := 8896
 const PORT_ENET := 8895
 const URL := "ws://127.0.0.1:8896"
 const ID_MOB_UJI := 900001
+const ID_MOB_LOS := 900002
 
 class MobUji extends CharacterBody2D:
 	var jenis: int = JenisMob.Jenis.AGGRESSIVE
@@ -129,6 +130,20 @@ func _buat_mob(pos: Vector2, hp: int = 10) -> MobUji:
 	return mob
 
 
+func _buat_dinding(pos: Vector2, saiz: Vector2) -> StaticBody2D:
+	var dinding := StaticBody2D.new()
+	dinding.collision_layer = 2
+	dinding.collision_mask = 0
+	var bentuk := CollisionShape2D.new()
+	var segi := RectangleShape2D.new()
+	segi.size = saiz
+	bentuk.shape = segi
+	dinding.add_child(bentuk)
+	add_child(dinding)
+	dinding.global_position = pos
+	return dinding
+
+
 func _arahan_pistol_ke(pistol: Node2D, sasaran: Node2D) -> float:
 	return angle_difference(pistol.global_rotation,
 		(sasaran.global_position - pistol.global_position).angle())
@@ -189,6 +204,40 @@ func _uji_sp() -> void:
 		"SP3: tiada musuh sah dalam julat/sudut hadapan -> tiada sasaran (tidak tembak)")
 	kanan_belakang.queue_free()
 	await get_tree().process_frame
+
+	# --- Line of sight: musuh di belakang dinding tidak dipilih ---
+	var dinding := _buat_dinding(Vector2(1040.0, 1041.0), Vector2(60.0, 16.0))
+	var terlindung := _buat_mob(Vector2(1080.0, 1080.0), 10)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_semak(GunAutoFireRef.cari_sasaran(_pemain) == null,
+		"SP3b: musuh di belakang dinding tidak dipilih (tiada sasaran)")
+	var terbuka := _buat_mob(Vector2(980.0, 1150.0), 10) # lebih jauh daripada musuh terlindung
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_semak(GunAutoFireRef.cari_sasaran(_pemain) == terbuka,
+		"SP3c: musuh terlindung diabaikan; musuh terbuka yang lebih jauh dipilih")
+	terbuka.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	# Pistol tidak boleh pusing ke musuh terlindung dan tidak menembak.
+	pistol.set_process(true)
+	await _tunggu(80)
+	var sudut_ke_terlindung: float = absf(angle_difference(pistol.rotation,
+		(terlindung.global_position - pistol.global_position).angle()))
+	var ada_peluru_los := false
+	for anak in get_children():
+		if anak is Area2D and anak.get_script() != null \
+				and str((anak as Node).get_script().resource_path).ends_with("DroneBullet.gd"):
+			ada_peluru_los = true
+	_semak(not _pemain.has_meta("senjata_sasaran") and sudut_ke_terlindung > 0.25
+			and not ada_peluru_los and int(pistol.get("_kitar_peluru")) == 0,
+		"SP3d: pistol tak pusing ke musuh terlindung dan tak tembak")
+	pistol.set_process(false)
+	dinding.queue_free()
+	terlindung.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 
 	# --- Tembak auto: kelajuan peluru, damage 1, cooldown 0.25, reload 1 s ---
 	belakang.queue_free()
@@ -513,7 +562,7 @@ func _mula_server() -> void:
 		"XDG_DATA_HOME=" + DATA_DIR, exe, "--headless", "--path", proj,
 		"res://server/server.tscn", "--", "--port=%d" % PORT,
 		"--enet-port=%d" % PORT_ENET, "--seed=12345", "--grace-putus=1.0",
-		"--uji-mob-gun",
+		"--uji-mob-gun", "--uji-los-gun",
 	]), false)
 
 
@@ -716,6 +765,16 @@ func _uji_mp() -> void:
 			and ring_mp.scale == bullet_mp.scale
 			and absf(ring_mp.rotation - sudut_mp) > 0.1 and absf(bullet_mp.rotation) < 0.0001,
 		"MP13: ikon reload MP dua lapisan sama (Ring pusing, Bullet diam)")
+	# Server tolak tembakan kepada musuh di belakang dinding (line of sight).
+	var ada_mirror_los: bool = await _tunggu_syarat(3000, func():
+		return _cari_musuh_mp(ID_MOB_LOS) != null)
+	_semak(ada_mirror_los, "MP13b: cermin mob ujian belakang dinding muncul")
+	await _tunggu(400)
+	_kesan_gelombang.clear()
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_LOS, "dx": 141.0, "dy": 250.0})
+	await _tunggu(300)
+	_semak(not _ada_kesan("gun_shot"),
+		"MP13c: server tolak gun_shot kepada musuh di belakang dinding")
 	# Server tolak mob tidak sah dan tembakan luar julat 200 px (selepas cooldown).
 	await _tunggu(400)
 	_kesan_gelombang.clear()
