@@ -5,8 +5,10 @@ extends Node2D
 ## - HP sifar, kawalan dikunci, musuh tidak boleh cedera lagi.
 ## - Bunyi mati guna fail dalam repo dan dimainkan sekali.
 ## - Ikon tengkorak terapung di atas kepala dan kekal sepanjang state mati.
-## - Skrin respawn hanya keluar selepas 1.5 saat; respawn pulihkan state normal.
-## - Server MP pegang masa mati 1.5 saat dan tolak respawn awal.
+## - Pop-up "You Died" keluar selepas 1.5 saat tanpa skrin gelap/fade.
+## - Butang kira detik 20 saat (disabled), kemudian jadi "Respawn" dan hanya
+##   butang itu mencetuskan respawn ke platform.
+## - Respawn pulihkan state normal; server MP pegang masa mati 1.5 saat.
 
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
@@ -84,9 +86,11 @@ func _uji_sp() -> void:
 	})
 	await get_tree().process_frame
 	var sfx = get_node("/root/Sfx")
+	var bait_bunyi: PackedByteArray = FileAccess.get_file_as_bytes(BUNYI_MATI_PATH)
 	_semak(sfx.get("_aliran").has("mati")
-		and str((sfx.get("_aliran") as Dictionary)["mati"].resource_path) == BUNYI_MATI_PATH,
-		"SP1: bunyi mati didaftar daripada fail repo")
+		and str((sfx.get("_aliran") as Dictionary)["mati"].resource_path) == BUNYI_MATI_PATH
+		and bait_bunyi.size() == 10087,
+		"SP1: bunyi mati versi baharu didaftar daripada fail repo (%d bait)" % bait_bunyi.size())
 	var giliran_sebelum: int = int((sfx.get("_giliran") as Dictionary).get("mati", 0))
 	hc.call("take_damage", 99.0)
 	_semak(int(hc.get("hp")) == 0 and bool(hc.get("is_dead")),
@@ -134,15 +138,49 @@ func _uji_sp() -> void:
 	var skrin := await _tunggu_syarat(1800, func(): return bool(rc.get("_is_respawning")))
 	_semak(skrin, "SP13: skrin respawn keluar selepas 1.5 saat")
 	_semak(ikon != null and ikon.visible, "SP14: ikon tengkorak kekal semasa state mati")
-	await _tunggu_syarat(1200, func():
-		var b: Button = rc.get("_respawn_button") as Button
-		return b != null and not b.disabled)
+	var btn_mati: Button = rc.get("_respawn_button") as Button
+	var lbl_mati: Label = rc.get("_death_label") as Label
+	_semak(rc.get("_black_screen") == null,
+		"SP14a: tiada skrin gelap/fade semasa pop-up mati")
+	_semak(lbl_mati != null and lbl_mati.text == "You Died"
+		and btn_mati != null and btn_mati.disabled
+		and btn_mati.text == "Respawn in 20s",
+		"SP14b: pop-up You Died dengan butang kira detik 20 saat disabled")
+	var bil_butang: int = 0
+	var lapisan = rc.get("_canvas_layer")
+	if is_instance_valid(lapisan):
+		bil_butang = lapisan.find_children("*", "Button", true, false).size()
+	_semak(bil_butang == 1, "SP14c: pop-up hanya ada satu butang (%d)" % bil_butang)
+	var pos_mati: Vector2 = p.global_position
 	rc.call("_on_respawn_pressed")
-	var pulih := await _tunggu_syarat(1500, func():
+	await get_tree().process_frame
+	_semak(bool(hc.get("is_dead")) and p.global_position.distance_to(pos_mati) <= 0.01
+		and not p.is_physics_processing(),
+		"SP14d: butang disabled tidak respawn dan kawalan kekal dikunci")
+	await _tunggu(1100)
+	_semak(is_instance_valid(btn_mati) and btn_mati.disabled
+		and btn_mati.text.begins_with("Respawn in ")
+		and btn_mati.text != "Respawn in 20s",
+		"SP14d2: kira detik turun sendiri dari 20 saat (%s)" % btn_mati.text)
+	# Percepat baki kira detik untuk ujian; teks mesti bertukar jadi Respawn.
+	rc.set("_baki_kira_detik", 0.05)
+	var sedia := await _tunggu_syarat(800, func(): return is_instance_valid(btn_mati) and not btn_mati.disabled and btn_mati.text == "Respawn")
+	_semak(sedia, "SP14e: kira detik tamat -> butang jadi Respawn dan boleh ditekan")
+	_semak(bool(hc.get("is_dead")) and bool(rc.get("_is_respawning")),
+		"SP14f: selepas kira detik tamat pemain masih mati sehingga butang ditekan")
+	_semak(not p.is_physics_processing() and not p.get_node("StateMachine").is_physics_processing(),
+		"SP14g: kawalan masih dikunci sepanjang pop-up terbuka")
+	btn_mati.pressed.emit()
+	var pulih := await _tunggu_syarat(5000, func():
 		return not bool(rc.get("_is_respawning")) and not bool(hc.get("is_dead")))
 	_semak(pulih and int(hc.get("hp")) == int(hc.get("max_hp")),
 		"SP15: respawn pulihkan HP dan state normal")
+	_semak(p.global_position.distance_to(PlatformSpawn.POSISI_SPAWN) <= 0.5
+		and p.global_position.distance_to(pos_mati) > 10.0,
+		"SP15b: respawn keluar di platform, bukan lokasi mati (%s)" % str(p.global_position))
 	_semak(ikon == null or not ikon.visible, "SP16: ikon tengkorak hilang selepas respawn")
+	_semak(rc.get("_canvas_layer") == null and rc.get("_respawn_button") == null,
+		"SP16b: pop-up mati ditutup selepas respawn")
 	_semak(p.is_physics_processing() and p.get_node("StateMachine").is_physics_processing()
 		and p.get_node("StateMachine").is_processing_unhandled_input(),
 		"SP17: player boleh gerak semula selepas respawn")
@@ -174,7 +212,24 @@ func _uji_mp_klien() -> void:
 	await _tunggu(400)
 	_semak(not bool(rc.get("_is_respawning")), "MP4: skrin respawn ikut baki_mati server")
 	var skrin := await _tunggu_syarat(1000, func(): return bool(rc.get("_is_respawning")))
-	_semak(skrin, "MP5: skrin respawn keluar selepas baki_mati tamat")
+	_semak(skrin, "MP5: pop-up mati keluar selepas baki_mati tamat")
+	var btn_mp: Button = rc.get("_respawn_button") as Button
+	var lbl_mp: Label = rc.get("_death_label") as Label
+	_semak(rc.get("_black_screen") == null and lbl_mp != null and lbl_mp.text == "You Died"
+		and btn_mp != null and btn_mp.disabled and btn_mp.text == "Respawn in 20s",
+		"MP5b: pop-up MP tiada skrin gelap, teks You Died dan kira detik 20 disabled")
+	rc.call("_on_respawn_pressed")
+	await get_tree().process_frame
+	_semak(bool(hc.get("is_dead")) and bool(rc.get("_is_respawning")),
+		"MP5c: butang disabled MP tidak respawn")
+	rc.set("_baki_kira_detik", 0.05)
+	var sedia_mp := await _tunggu_syarat(800, func(): return is_instance_valid(btn_mp) and not btn_mp.disabled and btn_mp.text == "Respawn")
+	_semak(sedia_mp, "MP5d: kira detik MP tamat -> butang Respawn aktif")
+	btn_mp.pressed.emit()
+	await _tunggu_syarat(800, func(): return p.global_position.distance_to(PlatformSpawn.POSISI_SPAWN) <= 0.5)
+	_semak(p.global_position.distance_to(PlatformSpawn.POSISI_SPAWN) <= 0.5
+		and p.is_physics_processing(),
+		"MP5e: butang Respawn MP hantar pemain ke platform dan buka kawalan")
 	hc.call("pakai_hp_server", int(hc.get("max_hp")), false, 0.0)
 	_semak(not bool(hc.get("is_dead")) and (ikon == null or not ikon.visible),
 		"MP6: respawn MP pulihkan state dan buang ikon tengkorak")

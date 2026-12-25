@@ -155,6 +155,13 @@ func pakai_hp_server(nilai: int, mati: bool = false, baki_mati: float = 1.5) -> 
 			var sprite := _find_player_sprite()
 			if is_instance_valid(sprite):
 				sprite.modulate = Color.WHITE
+		# Respawn di luar aliran butang (contoh server hidupkan semula): tutup
+		# pop-up mati jika masih terbuka. Semasa butang Respawn memanggil
+		# selesaikan_state_mati, _sedang_respawn benar jadi pop-up sudah ditutup.
+		if player.has_node("RespawnComponent"):
+			var rc := player.get_node("RespawnComponent")
+			if rc.has_method("tutup_popup_mati") and not bool(rc.get("_sedang_respawn")):
+				rc.call("tutup_popup_mati")
 
 ## Multiplayer: kesan luka/perisai daripada server tanpa ubah HP (HP rasmi
 ## sudah datang melalui mesej vital). Guna semula kesan single player.

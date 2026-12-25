@@ -3,8 +3,9 @@ extends Node2D
 ## Ujian headless (2026-12-23):
 ## 1) Mati dalam kapal (bunuh/hunger/thirst) keluar guna logik exit sedia ada:
 ##    pemain keluar kapal, kawalan lepas, railgun/drill off, SP & MP.
-## 2) Sebaik karakter nampak selepas respawn, pemain terus boleh bergerak
-##    walaupun fade/animasi platform belum habis (SP & MP, bunuh/hunger/thirst).
+## 2) Pop-up mati tiada skrin gelap/fade; sebaik tekan Respawn pemain terus
+##    berada di platform dan boleh bergerak walaupun animasi platform belum habis
+##    (SP & MP, bunuh/hunger/thirst).
 ## 3) Animasi spawn hanya New Game (SP) / join pertama (MP); Load Game & rejoin
 ##    tiada animasi spawn; respawn animation tetap main.
 
@@ -88,13 +89,15 @@ func _platform(level: Node) -> Node2D:
 
 func _semak_boleh_gerak(pemain: Node2D, platform: Node2D, rc: Node, awalan: String) -> void:
 	var black: ColorRect = rc.get("_black_screen") as ColorRect
-	_semak(bool(pemain.get("visible")), "%s1: karakter nampak selepas tekan respawn" % awalan)
+	_semak(bool(pemain.get("visible")), "%s1: karakter nampak sebaik tekan respawn" % awalan)
+	_semak(pemain.global_position.distance_to(platform.global_position) <= 10.0,
+		"%s1b: pemain berhampiran platform respawn (%s)" % [awalan, str(pemain.global_position)])
 	_semak(platform != null and bool(platform.get("sedang_beranimasi")),
 		"%s2: animasi platform masih berjalan semasa ujian gerak" % awalan)
-	_semak(black != null and black.color.a > 0.05,
-		"%s3: fade belum habis (alfa %.2f) semasa ujian gerak" % [awalan, black.color.a if black != null else -1.0])
-	_semak(black != null and black.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-		"%s4: skrin fade tidak menyekat input sentuh" % awalan)
+	_semak(black == null or black.color.a <= 0.01,
+		"%s3: tiada skrin gelap/fade semasa respawn" % awalan)
+	_semak(rc.get("_canvas_layer") == null,
+		"%s4: pop-up mati ditutup selepas tekan Respawn" % awalan)
 	_semak(pemain.is_physics_processing(), "%s5: physics pemain aktif sebaik nampak" % awalan)
 	var sm = pemain.get_node_or_null("StateMachine")
 	var base = sm.get_node_or_null("BaseState") if sm != null else null
@@ -112,8 +115,7 @@ func _semak_boleh_gerak(pemain: Node2D, platform: Node2D, rc: Node, awalan: Stri
 		var x: float = pemain.global_position.x
 		if x > max_x:
 			max_x = x
-		if x > pos_awal.x + 1.5 and platform != null and bool(platform.get("sedang_beranimasi")) \
-				and black != null and is_instance_valid(black) and black.color.a > 0.05:
+		if x > pos_awal.x + 1.5 and platform != null and bool(platform.get("sedang_beranimasi")):
 			bergerak_semasa_anim = true
 		if bergerak_semasa_anim:
 			break
@@ -121,9 +123,11 @@ func _semak_boleh_gerak(pemain: Node2D, platform: Node2D, rc: Node, awalan: Stri
 	_semak(max_x > pos_awal.x + 1.5,
 		"%s7: pemain terus bergerak semasa animasi/fade (%.1f -> %.1f)" % [awalan, pos_awal.x, max_x])
 	_semak(bergerak_semasa_anim,
-		"%s8: gerakan berlaku sebelum animasi platform/fade tamat" % awalan)
+		"%s8: gerakan berlaku sebelum animasi platform tamat" % awalan)
 
 func _sedia_rc_respawn(rc: Node) -> void:
+	# Percepat kira detik untuk ujian ini; ujian urutan mati menyemak 20 saat.
+	rc.set("respawn_delay", 0.0)
 	rc.set("fade_out_duration", 0.05)
 	rc.set("fade_in_duration", 1.2)
 
@@ -293,7 +297,7 @@ func _mula_server() -> void:
 		"--enet-port=%d" % PORT_ENET, "--seed=12345",
 		"--email-hunger=" + EMAIL_H, "--email-thirst=" + EMAIL_T,
 	]), false)
-	await _tunggu(5000)
+	await _tunggu(10000)
 
 func _henti_server() -> void:
 	if _pid > 0:

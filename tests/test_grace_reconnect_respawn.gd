@@ -109,7 +109,11 @@ func _jalankan_uji_respawn(pemain: Node2D, rc: Node, platform: Node2D, tag: Stri
 	await _tunggu_sehingga(2500, func(): return not bool(platform.get("sedang_beranimasi")))
 	var bil_awal: int = int(platform.get("bilangan_kesan"))
 	var black: ColorRect = rc.get("_black_screen") as ColorRect
-	_semak(black != null and black.color.a >= 0.9, "%s1: skrin gelap penuh sebelum tekan RESPAWN" % tag)
+	_semak(black == null or black.color.a <= 0.01,
+		"%s1: tiada skrin gelap/fade sebelum tekan RESPAWN" % tag)
+	var btn_respawn: Button = rc.get("_respawn_button") as Button
+	_semak(btn_respawn != null and btn_respawn.text == "Respawn" and not btn_respawn.disabled,
+		"%s1a: butang Respawn sedia selepas kira detik tamat" % tag)
 	var t_press := Time.get_ticks_msec()
 	if guna_butang:
 		var btn: Button = rc.get("_respawn_button") as Button
@@ -120,7 +124,7 @@ func _jalankan_uji_respawn(pemain: Node2D, rc: Node, platform: Node2D, tag: Stri
 	else:
 		rc.call("_on_respawn_pressed")
 	await get_tree().process_frame
-	_semak(not bool(pemain.get("visible")), "%s1b: player tersembunyi semasa skrin gelap" % tag)
+	_semak(bool(pemain.get("visible")), "%s1b: player kelihatan sebaik tekan RESPAWN" % tag)
 	var mula_kesan := false
 	var t_mula := 0
 	var alpha_mula := 2.0
@@ -135,7 +139,7 @@ func _jalankan_uji_respawn(pemain: Node2D, rc: Node, platform: Node2D, tag: Stri
 		if not mula_kesan and bil > bil_awal:
 			mula_kesan = true
 			t_mula = sekarang - t_press
-			alpha_mula = black.color.a if black != null and is_instance_valid(black) else 2.0
+			alpha_mula = black.color.a if black != null and is_instance_valid(black) else 0.0
 			bunyi = _semak_bunyi_respawn()
 			pemain_nampak = bool(pemain.get("visible"))
 		if mula_kesan and not bool(platform.get("sedang_beranimasi")) and int(platform.get("bilangan_kesan")) > bil_awal:
@@ -146,19 +150,19 @@ func _jalankan_uji_respawn(pemain: Node2D, rc: Node, platform: Node2D, tag: Stri
 	_semak(mula_kesan, "%s2: animasi platform dicetuskan selepas tekan RESPAWN" % tag)
 	_semak(mula_kesan and t_mula <= 600,
 		"%s3: animasi mula serta-merta dengan fade cerah (tunggu %.2fs)" % [tag, float(t_mula) / 1000.0])
-	_semak(mula_kesan and alpha_mula > 0.5,
-		"%s4: fade belum habis semasa animasi mula (alfa %.2f)" % [tag, alpha_mula])
+	_semak(mula_kesan and alpha_mula <= 0.01,
+		"%s4: tiada fade gelap semasa animasi mula (alfa %.2f)" % [tag, alpha_mula])
 	_semak(mula_kesan and pemain_nampak and bool(bunyi.get("main", false)),
 		"%s4b: player muncul dan bunyi main serentak dengan animasi" % tag)
 	_semak(mula_kesan and t_tamat > 800,
 		"%s5: animasi platform lebih 0.8s (%.2fs)" % [tag, float(t_tamat) / 1000.0])
-	_semak(alpha_akhir_anim > 0.05,
-		"%s5b: fade penuh hilang selepas animasi habis (alfa %.2f)" % [tag, alpha_akhir_anim])
+	_semak(alpha_akhir_anim <= 0.01,
+		"%s5b: tiada skrin gelap selepas animasi habis (alfa %.2f)" % [tag, alpha_akhir_anim])
 	_semak(bool(bunyi.get("ada", false)) and float(bunyi.get("tempoh", 0.0)) > 0.2,
 		"%s6: bunyi respawn wujud (%.2fs, main=%s)" % [tag, float(bunyi.get("tempoh", 0.0)), str(bunyi.get("main", false))])
 	await _tunggu_sehingga(4500, func(): return not bool(rc.get("_is_respawning")))
-	_semak(not bool(rc.get("_is_respawning")), "%s7: proses respawn tamat dan skrin terang" % tag)
-	_semak(not is_instance_valid(black) or black.color.a <= 0.01, "%s7b: fade penuh hilang selepas respawn" % tag)
+	_semak(not bool(rc.get("_is_respawning")), "%s7: proses respawn tamat tanpa skrin gelap" % tag)
+	_semak(not is_instance_valid(black) or black.color.a <= 0.01, "%s7b: tiada fade gelap selepas respawn" % tag)
 	_semak(int(hc.get("hp")) == int(hc.get("max_hp")) and not bool(hc.get("is_dead")),
 		"%s8: HP penuh dan pemain hidup selepas respawn" % tag)
 	_semak(pemain.global_position.distance_to(PlatformSpawnRef.POSISI_SPAWN) <= 0.5,
@@ -185,6 +189,7 @@ func _uji_sp() -> void:
 		return
 	rc.set("fade_out_duration", 0.05)
 	rc.set("fade_in_duration", FADE_IN_SP)
+	rc.set("respawn_delay", 0.05)
 	hc.set("hp", 0)
 	hc.set("is_dead", true)
 	rc.call("execute_player_respawn", hc, null)
@@ -253,6 +258,10 @@ func _uji_mp_grace() -> void:
 	_semak(mw != null and pemain != null, "MPG1: MultiplayerWorld dan pemain lokal wujud")
 	if mw == null or pemain == null:
 		return
+	# Percepat kira detik pop-up untuk ujian (default sebenar 20 saat).
+	var rc_awal := pemain.get_node_or_null("RespawnComponent")
+	if rc_awal != null:
+		rc_awal.set("respawn_delay", 0.05)
 	await _tunggu_sehingga(2000, func():
 		return pemain.global_position.distance_to(Vector2(1000.0, 1000.0)) <= 1.0)
 	# Turunkan HP dan tenaga supaya nilai bukan default diuji.
@@ -319,7 +328,7 @@ func _uji_mp_grace() -> void:
 		"MPG15: state akhir mati diterima (hp=%s mati=%s)" % [str(_vital.get("hp")), str(_vital.get("mati"))])
 	_semak(hc != null and bool(hc.get("is_dead")), "MPG16: HealthComponent klien dalam state mati")
 	_semak(rc != null and bool(rc.get("_is_respawning")),
-		"MPG17: overlay YOU HAVE DIED/RESPAWN dipaparkan untuk pemain mati")
+		"MPG17: pop-up You Died/Respawn dipaparkan untuk pemain mati")
 	_semak(InventoryManager.senarai_barang.is_empty(),
 		"MPG18: inventori kosong selepas mati (barang dijatuhkan) (%d)" % InventoryManager.senarai_barang.size())
 	var beg_list := _pos_beg_server()
