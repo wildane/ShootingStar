@@ -205,21 +205,39 @@ func _uji_sp() -> void:
 	await _tunggu(150) # ~330 ms dari tembakan pertama
 	_semak(int(pistol.get("_kitar_peluru")) == 0 and bool(pistol.get("_dalam_reload")),
 		"SP8: selepas 2 peluru, reload bermula dan tembakan berhenti")
-	var ikon := _pemain.get_node_or_null("ReloadIcon") as Sprite2D
-	_semak(ikon != null and ikon.visible and ikon.get_parent() == _pemain
-			and ikon.position.distance_to(pistol.position) < 0.5
-			and absf(ikon.rotation) > 0.001,
-		"SP9: ikon reload muncul sebagai anak pemain, ikut posisi pistol dan berputar")
+	var ikon := _pemain.get_node_or_null("ReloadIcon") as Node2D
+	var ring := ikon.get_node_or_null("Ring") as Sprite2D if ikon != null else null
+	var bullet := ikon.get_node_or_null("Bullet") as Sprite2D if ikon != null else null
+	var ikon_ok: bool = ikon != null and ikon.visible and ikon.get_parent() == _pemain \
+			and ikon.position.distance_to(pistol.position) < 0.5 \
+			and ring != null and bullet != null \
+			and ring.texture != null and bullet.texture != null \
+			and ring.texture.resource_path.ends_with("icon_reload_ring.png") \
+			and bullet.texture.resource_path.ends_with("icon_reload_bullet.png") \
+			and ring.centered and bullet.centered \
+			and ring.position == Vector2.ZERO and bullet.position == Vector2.ZERO \
+			and ring.scale == bullet.scale and absf(ring.scale.x - 0.055) < 0.0001 \
+			and absf(ring.rotation) > 0.001 and absf(bullet.rotation) < 0.0001
+	_semak(ikon_ok,
+		"SP9: ikon reload dua lapisan (Ring pusing, Bullet diam) anak pemain, ikut pistol")
+	var sudut_ring_sp9: float = ring.rotation if ring != null else 0.0
 	await _tunggu(620) # ~950 ms: masih reload, belum ada tembakan ketiga
 	_semak(bool(pistol.get("_dalam_reload")) and sasaran.hp == 8,
 		"SP10: damage 1 setiap peluru (HP 10 -> 8) dan masih dalam tempoh reload 1 s")
+	_semak(ring != null and bullet != null and ring.visible and bullet.visible
+			and absf(ring.rotation - sudut_ring_sp9) > 0.1
+			and absf(bullet.rotation) < 0.0001
+			and ring.position == bullet.position,
+		"SP10b: Ring terus berpusing; Bullet kekal diam dan sepusat")
 	await _tunggu(80) # ~1030 ms
 	_semak(bool(pistol.get("_dalam_reload")),
 		"SP11: reload belum tamat sebelum 1 saat (tiada tembakan semasa reload)")
 	var tamat: bool = await _tunggu_syarat(600, func(): return not bool(pistol.get("_dalam_reload")))
 	pistol.set_process(false)
-	_semak(tamat and ikon != null and not ikon.visible,
-		"SP12: selepas 1 s reload tamat dan ikon reload hilang")
+	_semak(tamat and ikon != null and not ikon.visible
+			and ring != null and not ring.is_visible_in_tree()
+			and bullet != null and not bullet.is_visible_in_tree(),
+		"SP12: selepas 1 s reload tamat dan kedua-dua lapisan ikon hilang")
 	_semak(sasaran.hp >= 8 and sasaran.hp <= 9,
 		"SP13: hanya 2 peluru pertama mengena sebelum reload selesai (HP %d)" % sasaran.hp)
 
@@ -438,6 +456,21 @@ func _uji_mp() -> void:
 	if pistol != null and is_instance_valid(pistol):
 		pistol.set_process(false)
 	await _tunggu(120)
+	var ikon_mp := PistolVisualRef.mula_reload_visual(_pemain, 1.0)
+	await _tunggu(100)
+	var ring_mp := ikon_mp.get_node_or_null("Ring") as Sprite2D if ikon_mp != null else null
+	var bullet_mp := ikon_mp.get_node_or_null("Bullet") as Sprite2D if ikon_mp != null else null
+	var sudut_mp: float = ring_mp.rotation if ring_mp != null else 0.0
+	await _tunggu(100)
+	_semak(ikon_mp != null and ikon_mp.visible and ikon_mp.get_parent() == _pemain
+			and ring_mp != null and bullet_mp != null
+			and ring_mp.texture != null and bullet_mp.texture != null
+			and ring_mp.texture.resource_path.ends_with("icon_reload_ring.png")
+			and bullet_mp.texture.resource_path.ends_with("icon_reload_bullet.png")
+			and ring_mp.position == Vector2.ZERO and bullet_mp.position == Vector2.ZERO
+			and ring_mp.scale == bullet_mp.scale
+			and absf(ring_mp.rotation - sudut_mp) > 0.1 and absf(bullet_mp.rotation) < 0.0001,
+		"MP10: ikon reload MP dua lapisan sama (Ring pusing, Bullet diam)")
 	_kesan_gelombang.clear()
 	NetworkManager.send({"type": "gun_shot", "id_musuh": 999999, "dx": 141.0, "dy": 250.0})
 	await _tunggu(250)
@@ -445,7 +478,7 @@ func _uji_mp() -> void:
 	for k in _kesan_gelombang:
 		if str(k.get("kesan", "")) == "gun_shot":
 			ada_kesan_palsu = true
-	_semak(not ada_kesan_palsu, "MP10: server tolak gun_shot kepada mob tidak sah")
+	_semak(not ada_kesan_palsu, "MP11: server tolak gun_shot kepada mob tidak sah")
 
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false

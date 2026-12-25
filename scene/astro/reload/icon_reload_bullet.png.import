@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b4ia3u45hug0b"
-path="res://.godot/imported/icon_reload.png-132383bdd7e77d09a68dbdb8bf9083b4.ctex"
+uid="uid://bx4kp865ccigb"
+path="res://.godot/imported/icon_reload_bullet.png-ce27c4c25b90956368f2707c83ddcd9a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://scene/astro/reload/icon_reload.png"
-dest_files=["res://.godot/imported/icon_reload.png-132383bdd7e77d09a68dbdb8bf9083b4.ctex"]
+source_file="res://scene/astro/reload/icon_reload_bullet.png"
+dest_files=["res://.godot/imported/icon_reload_bullet.png-ce27c4c25b90956368f2707c83ddcd9a.ctex"]
 
 [params]
 

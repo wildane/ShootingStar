@@ -15,7 +15,8 @@ const MASA_RELOAD: float = 1.0
 const KELAJUAN_PELURU: float = 600.0
 const JARAK_PELURU: float = 300.0
 const SCENE_PELURU: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
-const IKON_RELOAD: Texture2D = preload("res://scene/astro/reload/icon_reload.png")
+const IKON_RELOAD_RING: Texture2D = preload("res://scene/astro/reload/icon_reload_ring.png")
+const IKON_RELOAD_BULLET: Texture2D = preload("res://scene/astro/reload/icon_reload_bullet.png")
 const SKRIP_RELOAD := preload("res://scene/astro/reload/ReloadVisual.gd")
 
 
