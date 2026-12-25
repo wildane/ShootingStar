@@ -292,9 +292,16 @@ func set_baki_server(baki: int) -> void:
 	_baki = maxi(baki, 0)
 
 
+## Ketukan harvest oleh Mining Ship pada cermin klien MP: kesan ketuk dan
+## chime +1 sahaja. Tiada bunyi kapak pemain pada kapal lombong.
+func kesan_ketuk_kapal_server() -> void:
+	_ketuk()
+	Sfx.mainkan_di("dapat_item", global_position, -4.0)
+
+
 ## Main kesan ketukan (dan bunyi) pada cermin klien bila server sahkan ketukan.
 ## Ketukan pertama satu sesi guna harvest_sekali (ketuk + chime); ketukan
-## seterusnya guna chime dapat_item. Gelung kapak 4/saat diurus AlatVisual.
+## seterusnya guna chime dapat_item. Gelung kapak diurus AlatVisual.
 func kesan_ketuk_server() -> void:
 	_ketuk()
 	var sekarang: float = Time.get_ticks_msec() / 1000.0

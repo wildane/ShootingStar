@@ -1900,20 +1900,26 @@ func _main_kesan_mayat_harvest(data: Dictionary) -> void:
 	var baki := int(data.get("baki", 0))
 	var sela := maxf(float(data.get("sela_harvest", 1.0)), 0.1)
 	var oleh := str(int(data.get("oleh", 0)))
-	# Pemain jauh MP: papar animasi pickaxe yang sama untuk tempoh ketukan.
-	if oleh != "" and oleh != "0" and oleh != str(NetworkManager.user_id):
-		var jauh = _pemain_jauh.get(oleh)
-		if jauh != null and is_instance_valid(jauh):
-			jauh.set_meta("harvest_jauh_aktif", true)
-			jauh.set_meta("harvest_jauh_sampai", Time.get_ticks_msec() / 1000.0 + sela + 0.08)
-			_tanda_ketukan_alat(jauh)
-	elif oleh == str(NetworkManager.user_id):
-		_tanda_ketukan_alat(_pemain_tempatan())
+	# Kapal lombong menuai mayat: tiada animasi atau bunyi kapak pemain.
+	var oleh_kapal: bool = int(data.get("kapal", 0)) > 0
+	if not oleh_kapal:
+		# Pemain jauh MP: papar animasi pickaxe yang sama untuk tempoh ketukan.
+		if oleh != "" and oleh != "0" and oleh != str(NetworkManager.user_id):
+			var jauh = _pemain_jauh.get(oleh)
+			if jauh != null and is_instance_valid(jauh):
+				jauh.set_meta("harvest_jauh_aktif", true)
+				jauh.set_meta("harvest_jauh_sampai", Time.get_ticks_msec() / 1000.0 + sela + 0.08)
+				_tanda_ketukan_alat(jauh)
+		elif oleh == str(NetworkManager.user_id):
+			_tanda_ketukan_alat(_pemain_tempatan())
 	var mayat = _mayat_server.get(id)
 	if mayat != null and is_instance_valid(mayat):
 		if mayat.has_method("set_baki_server"):
 			mayat.call("set_baki_server", baki)
-		if mayat.has_method("kesan_ketuk_server"):
+		if oleh_kapal:
+			if mayat.has_method("kesan_ketuk_kapal_server"):
+				mayat.call("kesan_ketuk_kapal_server")
+		elif mayat.has_method("kesan_ketuk_server"):
 			mayat.call("kesan_ketuk_server")
 		if baki <= 0:
 			if mayat.has_method("kesan_hancur_server"):

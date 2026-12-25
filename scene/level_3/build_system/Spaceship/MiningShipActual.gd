@@ -271,6 +271,8 @@ var _sasaran_gegar: Node2D = null
 var _tembus_aktif: bool = false
 ## Kunci bunyi gelung gerudi kapal (satu pemain 2D per kapal).
 var _kunci_gelung_lombong: String = ""
+## true bila gelung bunyi gerudi kapal sedang diminta berbunyi.
+var _gelung_lombong_berbunyi: bool = false
 
 # ----------------------------------------------------------
 # Rupa: PNG sendiri + gerudi berpusing di hadapan
@@ -320,7 +322,8 @@ func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", 
 	_gerudi.hidup = hidup
 	_gerudi.menyentuh = hidup and menyentuh
 	_gerudi.queue_redraw()
-	if hidup:
+	# Bunyi gerudi hanya semasa kapal benar-benar menggerudi/menuai sasaran.
+	if hidup and menyentuh:
 		_kemas_kini_gelung_lombong()
 	else:
 		_henti_gelung_lombong()
@@ -726,9 +729,9 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 		_gerudi.hidup = aktif
 		_gerudi.menyentuh = aktif and _gerudi.menyentuh
 		_gerudi.queue_redraw()
-	if aktif:
-		_kemas_kini_gelung_lombong()
-	else:
+	# Alat hidup sahaja (belum menyentuh sasaran) tidak memainkan gelung
+	# gerudi. Hanya bunyi butang aktifkan dimainkan oleh _togol_alat_lombong.
+	if not aktif:
 		_henti_gelung_lombong()
 	_set_tembus(aktif)
 	if aktif:
@@ -740,26 +743,34 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 	_hentikan_gegar_sasaran()
 
 
-## Gelung gerudi kapal: berbunyi berulang sepanjang Mining Tool hidup dan
-## dihentikan bila alat mati, pemain turun atau kapal musnah.
+## Gelung gerudi kapal: berbunyi berulang hanya bila gerudi benar-benar
+## menggerudi/menuai sasaran, dan dihentikan bila sasaran hilang, alat mati,
+## pemain turun atau kapal musnah.
 func _kunci_bunyi_gelung_lombong() -> String:
 	if _kunci_gelung_lombong == "":
 		_kunci_gelung_lombong = "kapal_lombong_%d" % get_instance_id()
 	return _kunci_gelung_lombong
 
 func _kemas_kini_gelung_lombong() -> void:
+	_gelung_lombong_berbunyi = true
 	Sfx.mula_gelung(_kunci_bunyi_gelung_lombong(), "mining_drill", global_position, -5.0)
 
 func _henti_gelung_lombong() -> void:
-	if _kunci_gelung_lombong != "":
+	if _kunci_gelung_lombong != "" and _gelung_lombong_berbunyi:
 		Sfx.henti_gelung(_kunci_gelung_lombong, 0.10)
+	_gelung_lombong_berbunyi = false
 
 
 ## Gerudi menusuk objek (putaran laju + tujah) atau hanya berpusing perlahan.
 func _set_gerudi_menyentuh(sentuh: bool) -> void:
 	if _gerudi == null or not is_instance_valid(_gerudi):
 		return
+	var dulu: bool = _gerudi.menyentuh
 	_gerudi.menyentuh = sentuh
+	if sentuh:
+		_kemas_kini_gelung_lombong()
+	elif dulu:
+		_henti_gelung_lombong()
 
 
 # ----------------------------------------------------------

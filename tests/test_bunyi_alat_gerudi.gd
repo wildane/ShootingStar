@@ -4,8 +4,11 @@ extends Node2D
 ## A1-A4: fail audio sebenar didaftar dalam Sfx (satu tembakan + gelung).
 ## G1-G4: gelung gerudi lombong main berulang sepanjang animasi melombong
 ##        dan berhenti bila melombong tamat.
-## K1-K6: gelung kapak 4 ketukan/saat (2x laju fail asal), segerak dengan
-##        animation 0.25 s, dan berhenti bila harvest tamat.
+## K1-K7: animasi ayunan kekal 0.25 s; gelung kapak guna pitch normal
+##        (2 ketukan/saat, lebih perlahan), berhenti bila harvest tamat, dan
+##        tidak berbunyi untuk pemain dalam kapal.
+## M1-M11: bunyi butang Mining Tool, gelung gerudi hanya semasa sentuh sasaran,
+##        cermin MP, dan kapal lombong tiada bunyi kapak pemain.
 ## H1-H3: ketukan pertama harvest guna harvest_sekali (ketuk + chime),
 ##        ketukan seterusnya guna dapat_item (chime +1 yang sama).
 ## MP: cermin mayat server guna bunyi yang sama; pemain jauh dapat gelung.
@@ -13,6 +16,7 @@ extends Node2D
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -55,6 +59,15 @@ func _aliran_gelung(nama: String) -> AudioStream:
 		return d[nama] as AudioStream
 	return null
 
+
+func _kira_main_biasa(nama: String) -> int:
+	var d: Dictionary = Sfx.get("_pemain")
+	var senarai = d.get(nama, [])
+	var n := 0
+	for p in senarai:
+		if p != null and is_instance_valid(p) and bool(p.playing):
+			n += 1
+	return n
 
 func _kira_main(nama: String) -> int:
 	# Bunyi berposisi (mainkan_di) guna pool AudioStreamPlayer2D, bukan pool
@@ -150,8 +163,8 @@ func _jalan() -> void:
 		var ent = gelung_d.get(kunci_kapak, {})
 		var pemain_kapak = ent.get("pemain") if ent is Dictionary else null
 		_semak(is_instance_valid(pemain_kapak) and pemain_kapak.stream == g_kapak
-				and absf(float(pemain_kapak.pitch_scale) - 2.0) < 0.001,
-			"K4: gelung kapak 2x laju = 4 ketukan/saat, ikut animation")
+				and absf(float(pemain_kapak.pitch_scale) - 1.0) < 0.001,
+			"K4: gelung kapak guna pitch normal 1.0 (2 ketukan/saat)")
 		alat.call("tanda_ketukan")
 		_semak(alat.frame == 0 and Sfx.gelung_aktif(kunci_kapak),
 			"K5: tanda_ketukan mula semula ayunan dan gelung segerak")
@@ -160,6 +173,121 @@ func _jalan() -> void:
 		await _tunggu(220)
 		_semak(not Sfx.gelung_aktif(kunci_kapak),
 			"K6: gelung kapak berhenti bila harvest tamat")
+		# Pemain dalam kapal (cth. kapal lombong) tidak main bunyi/ayunan kapak.
+		astro.add_to_group("DalamKapal")
+		astro.set_meta("mayat_harvest_aktif", mayat_tanda)
+		alat.call("_process", 0.01)
+		alat.call("_process", 0.26)
+		_semak(not Sfx.gelung_aktif(kunci_kapak) and not alat.visible,
+			"K7: pemain dalam kapal tiada bunyi atau animasi kapak")
+		astro.remove_from_group("DalamKapal")
+		astro.remove_meta("mayat_harvest_aktif")
+		alat.call("_process", 0.01)
+
+	# --- M: Mining Ship: aktifkan drill, gerudi hanya semasa sentuh sasaran ---
+	var kapal: Node2D = KAPAL_LOMBONG.instantiate()
+	add_child(kapal)
+	kapal.set_physics_process(false)
+	kapal.set_process(false)
+	kapal.set("_dipandu", true)
+	await _tunggu(80)
+	var kunci_kapal := "kapal_lombong_%d" % kapal.get_instance_id()
+	var sebelum_on := _kira_main_biasa("railgun_on")
+	kapal.call("_togol_alat_lombong")
+	_semak(_kira_main_biasa("railgun_on") > sebelum_on
+			and not Sfx.gelung_aktif(kunci_kapal),
+		"M1: tekan aktif drill main bunyi aktifkan sahaja, tiada gelung mining_drill")
+	for _i in 8:
+		kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
+	_semak(not Sfx.gelung_aktif(kunci_kapal),
+		"M2: alat hidup tanpa sasaran tiada bunyi drill")
+	kapal.call("_set_gerudi_menyentuh", true)
+	await _tunggu(30)
+	_semak(Sfx.gelung_aktif(kunci_kapal),
+		"M3: bunyi drill main semasa kapal benar-benar menggerudi")
+	kapal.call("_set_gerudi_menyentuh", false)
+	await _tunggu(160)
+	_semak(not Sfx.gelung_aktif(kunci_kapal),
+		"M4: bunyi drill berhenti bila sentuhan sasaran berhenti")
+	kapal.call("set_keadaan_lombong", true, false)
+	await _tunggu(20)
+	_semak(not Sfx.gelung_aktif(kunci_kapal),
+		"M5: cermin MP alat hidup tanpa sentuh tiada bunyi drill")
+	kapal.call("set_keadaan_lombong", true, true)
+	await _tunggu(20)
+	_semak(Sfx.gelung_aktif(kunci_kapal),
+		"M6: cermin MP mula bunyi drill bila menyentuh sasaran")
+	kapal.call("set_keadaan_lombong", true, false)
+	await _tunggu(160)
+	_semak(not Sfx.gelung_aktif(kunci_kapal),
+		"M7: cermin MP hentikan bunyi drill bila sentuhan berhenti")
+	kapal.call("set_keadaan_lombong", true, true)
+	await _tunggu(20)
+	var sebelum_off := _kira_main_biasa("railgun_off")
+	kapal.call("_togol_alat_lombong")
+	await _tunggu(160)
+	_semak(_kira_main_biasa("railgun_off") > sebelum_off
+			and not Sfx.gelung_aktif(kunci_kapal),
+		"M8: tekan matikan drill main bunyi mati dan hentikan gelung")
+
+	# Kapal lombong menuai mayat: tiada bunyi kapak pemain.
+	var mayat_kapal: Node2D = MAYAT_HUSK.instantiate()
+	mayat_kapal.set("jumlah_harvest", 3)
+	mayat_kapal.set("masa_muncul", 0.0)
+	mayat_kapal.set("sela_harvest", 1.0)
+	add_child(mayat_kapal)
+	mayat_kapal.set_process(false)
+	await _tunggu(20)
+	var sebelum_axe_m := _kira_main("harvest_sekali")
+	var sebelum_chime_m := _kira_main("dapat_item")
+	mayat_kapal.call("harvest_untuk_kapal")
+	_semak(_kira_main("harvest_sekali") == sebelum_axe_m
+			and _kira_main("dapat_item") == sebelum_chime_m,
+		"M9: kapal lombong harvest mayat tiada bunyi kapak atau chime pemain")
+	var sebelum_axe2 := _kira_main("harvest_sekali")
+	var sebelum_chime2 := _kira_main("dapat_item")
+	mayat_kapal.call("kesan_ketuk_kapal_server")
+	_semak(_kira_main("harvest_sekali") == sebelum_axe2
+			and _kira_main("dapat_item") > sebelum_chime2,
+		"M10: cermin MP kapal harvest tiada bunyi kapak, chime +1 kekal")
+	mayat_kapal.queue_free()
+	await _tunggu(40)
+
+	# Kesan mayat_harvest bertanda kapal: tiada pickaxe/bunyi kapak pemain jauh.
+	var mayat_cermin: Node2D = MAYAT_HUSK.instantiate()
+	mayat_cermin.set_meta("dari_server", true)
+	mayat_cermin.set("jumlah_harvest", 3)
+	add_child(mayat_cermin)
+	await _tunggu(30)
+	mayat_cermin.set_process(false)
+	var jauh_kapal: Node2D = ASTRO_SCENE.instantiate()
+	jauh_kapal.set_meta("local", false)
+	add_child(jauh_kapal)
+	await _tunggu(30)
+	var mw := Node2D.new()
+	mw.set_script(load("res://scene/level_3/MultiplayerWorld.gd"))
+	add_child(mw)
+	mw.set_physics_process(false)
+	mw.set_process(false)
+	mw.set("_mayat_server", {"9": mayat_cermin})
+	mw.set("_sentuh_mayat", {})
+	mw.set("_pemain_jauh", {"2": jauh_kapal})
+	var sebelum_axe3 := _kira_main("harvest_sekali")
+	var sebelum_chime3 := _kira_main("dapat_item")
+	mw.call("_main_kesan_mayat_harvest", {
+		"id": 9, "baki": 2, "oleh": 2, "kapal": 90,
+		"sela_harvest": 1.0, "x": 0.0, "y": 0.0,
+	})
+	await _tunggu(30)
+	_semak(not bool(jauh_kapal.get_meta("harvest_jauh_aktif", false))
+			and _kira_main("harvest_sekali") == sebelum_axe3
+			and _kira_main("dapat_item") > sebelum_chime3,
+		"M11: kesan kapal MP tiada animasi atau bunyi kapak pemain, chime kekal")
+	mw.queue_free()
+	jauh_kapal.queue_free()
+	mayat_cermin.queue_free()
+	kapal.queue_free()
+	await _tunggu(60)
 
 	# --- H: satu ketuk + chime, kemudian chime +1 yang sama ---
 	if not mp_mode:

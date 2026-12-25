@@ -1937,6 +1937,7 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 			"id": id_mayat, "baki": baki_baru,
 			"x": pos_mayat.x, "y": pos_mayat.y,
 			"oleh": peng, "sela_harvest": sela,
+			"kapal": int(k["id"]),
 		})
 		return
 	if sasaran.is_in_group("enemy") or sasaran.is_in_group("Raider") or sasaran.is_in_group("Lebah"):

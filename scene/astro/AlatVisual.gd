@@ -37,9 +37,10 @@ extends Sprite2D
 const OFFSET_HARVEST: Vector2 = Vector2(54.0, -68.0)
 ## Satu kitaran ayunan harvest = 0.25 s (4 ketukan/saat).
 const KITARAN_HARVEST: float = 0.25
-## Fail kapak berlaju asal 2 ketukan/saat; main 2x laju = 4 ketukan/saat,
-## segerak dengan ayunan animasi.
-const PIC_KAPAK_LAJU: float = 2.0
+## Fail kapak asal 2 ketukan/saat. Main pada pitch normal (1.0) supaya
+## bunyi ketuk kekal perlahan seperti ketukan biasa; animasi ayunan kekal
+## 4 ayunan/saat dan kadar +1 tidak berubah.
+const PIC_KAPAK: float = 1.0
 
 var _aktif: bool = false
 var _angkasa_aktif: bool = false
@@ -109,9 +110,9 @@ func _kemas_kini_gelung(astro: Node, delta: float) -> void:
 			return
 		_gelung_dimulakan = true
 		Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0,
-			PIC_KAPAK_LAJU, true)
+			PIC_KAPAK, true)
 		return
-	Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0, PIC_KAPAK_LAJU)
+	Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0, PIC_KAPAK)
 
 
 func _guna_tekstur(angkasa: bool) -> void:
@@ -139,7 +140,7 @@ func tanda_ketukan() -> void:
 		var astro := get_parent()
 		var posisi: Vector2 = (astro as Node2D).global_position if astro is Node2D else Vector2.ZERO
 		Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0,
-			PIC_KAPAK_LAJU, true)
+			PIC_KAPAK, true)
 
 ## Bingkai untuk `masa` (saat) mengikut senarai tempoh_frame, berulang.
 func _bingkai_pada(masa: float) -> int:
@@ -172,6 +173,10 @@ func _di_angkasa(astro: Node) -> bool:
 
 
 func _sedang_aksi(astro: Node) -> bool:
+	# Kapak harvest hanya untuk pemain yang berjalan kaki. Semasa dalam kapal
+	# (termasuk kapal lombong), tiada bunyi atau ayunan kapak pemain.
+	if mod_aksi == "harvest" and astro.is_in_group("DalamKapal"):
+		return false
 	var lokal: bool = bool(astro.get_meta("local", false))
 	if mod_aksi == "lombong":
 		if lokal:
