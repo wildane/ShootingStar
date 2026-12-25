@@ -203,7 +203,7 @@ func _ready() -> void:
 	_sedia_fail_audio("mati", "bunyi_player_mati.mp3")
 	# Bunyi UI perabot craft: tekan butang + gelung semasa bar kemajuan bergerak.
 	_sedia_fail_audio(BUNYI_CRAFT_TEKAN, "bunyi_craft_tekan.mp3")
-	_sedia_gelung_stream(BUNYI_CRAFT_PROGRES, "bunyi_craft_progres.mp3")
+	_sedia_gelung_stream(BUNYI_CRAFT_PROGRES, "bunyi_craft_progres.wav")
 	_rms_sumber[BUNYI_CRAFT_PROGRES] = float(RMS_FAIL_MP3.get(BUNYI_CRAFT_PROGRES, -31.26))
 	# Satu ketukan kapak bersih (satu-shot, bukan gelung) + gelung gerudi WAV
 	# tanpa celah/padding; kapak tidak lagi menggunakan gelung.
@@ -297,11 +297,20 @@ func mula_craft_progres(pemilik: Node = null) -> void:
 		return
 	_pemilik_craft_progres = pemilik
 	var p: AudioStreamPlayer = _pemain_progres_audio()
-	p.stream = _aliran_gelung[BUNYI_CRAFT_PROGRES]
-	p.volume_db = ARAS_CRAFT_PROGRES - rms_sumber_db(BUNYI_CRAFT_PROGRES)
+	var stream: AudioStream = _aliran_gelung[BUNYI_CRAFT_PROGRES]
+	var vol: float = ARAS_CRAFT_PROGRES - rms_sumber_db(BUNYI_CRAFT_PROGRES)
+	if p.playing:
+		# Jangan tetapkan semula stream atau play() setiap frame; itu
+		# me-restart gelung dan menyebabkan bunyi tersangkut.
+		if not is_equal_approx(p.volume_db, vol):
+			p.volume_db = vol
+		if not is_equal_approx(p.pitch_scale, 1.0):
+			p.pitch_scale = 1.0
+		return
+	p.stream = stream
+	p.volume_db = vol
 	p.pitch_scale = 1.0
-	if not p.playing:
-		p.play()
+	p.play()
 
 ## Hentikan gelung bunyi progres craft. Bila `pemilik` diberi, hanya pemilik
 ## semasa yang boleh menghentikannya (pemilik sudah dibuang pun dihentikan).

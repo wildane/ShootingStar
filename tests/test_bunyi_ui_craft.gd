@@ -96,16 +96,18 @@ func _semak_aras(label: String, semak_progres: bool = true) -> void:
 			var eff_p: float = rms_prog + pp.volume_db
 			_semak(absf(eff_p + 31.3) < 0.02 and eff_p <= -31.29,
 				"B4: aras progres efektif %.2f dB (sasaran -31.3, tidak lebih kuat)" % eff_p)
-			var stream := pp.stream as AudioStreamMP3
-			_semak(stream != null and stream.loop,
-				"B5: bunyi progres ialah gelung (loop=true)")
+			var stream := pp.stream as AudioStreamWAV
+			var bingkai: int = stream.data.size() / (2 * (2 if stream.stereo else 1)) if stream != null else 0
+			_semak(stream != null and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+					and stream.loop_begin == 0 and stream.loop_end == bingkai and bingkai > 0,
+				"B5: bunyi progres ialah gelung WAV penuh tanpa jeda")
 	_semak(-27.1 >= -32.5 and -27.1 <= -26.5 and -31.3 >= -32.5 and -31.3 <= -26.5,
 		"B6: aras tekan/progres kekal dalam julat ambient..ambient+6 dB")
 
 
 func _semak_fail() -> void:
 	_semak(ResourceLoader.exists("res://audio/bunyi_craft_tekan.mp3")
-			and ResourceLoader.exists("res://audio/bunyi_craft_progres.mp3")
+			and ResourceLoader.exists("res://audio/bunyi_craft_progres.wav")
 			and ResourceLoader.exists("res://audio/dapat_item.mp3"),
 		"F1: fail bunyi_craft_tekan/progres dan dapat_item ada dalam repo")
 	_semak((Sfx.get("_pemain") as Dictionary).has("craft_tekan")
