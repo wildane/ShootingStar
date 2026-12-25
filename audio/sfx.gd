@@ -20,6 +20,16 @@ const TEMPOH_AMBIEN: float = 20.0
 const KADAR_AMBIEN: int = 11025  # kadar aliran ambient lama (tidak lagi dijana)
 # Fail ambient baharu (klip 20 saat, dimainkan sebagai gelung tanpa jeda).
 const FAIL_AMBIEN: String = "angkasa_chord_irama.mp3"
+# Muzik gitar santai (fail 60 saat, main sekali) untuk pemain tenang.
+const FAIL_GITAR: String = "muzik_gitar_pantai.mp3"
+const ISIPADU_GITAR: float = ISIPADU_AMBIEN
+const JEDA_GITAR_MIN: float = 300.0
+const JEDA_GITAR_MAKS: float = 600.0
+const MASA_TENANG: float = 10.0
+const MASA_FADE_GITAR: float = 2.0
+const JARAK_TENANG_DIAM: float = 2.0
+const MASA_SELEPAS_TEMBAKAN: float = 0.5
+const JARAK_TEMBAKAN_DEKAT: float = 96.0
 # Muzik lawan diselaraskan dengan ambien: ~-33 dB RMS dan puncak ~-25 dB
 # apabila dimainkan pada ISIPADU_LAWAN (rujukan compare_ambient_lawan_sama).
 const ISIPADU_LAWAN: float = -19.7
@@ -86,8 +96,20 @@ var _audio_diputar: int = 0
 var _audio_dilangkau_jauh: int = 0
 var _ambien: AudioStreamPlayer = null
 var _muzik_lawan: AudioStreamPlayer = null
+var _muzik_gitar: AudioStreamPlayer = null
 var _tween_ambien: Tween = null
 var _tween_lawan: Tween = null
+var _tween_gitar: Tween = null
+var _gitar_aktif: bool = false
+var _gitar_sedang_pudar: bool = false
+var _gitar_masa_main: float = 0.0
+var _masa_gitar_berikut: float = 0.0
+var _masa_tenang: float = 0.0
+var _tenang_sebelum: bool = false
+var _posisi_tenang: Vector2 = Vector2.ZERO
+var _ada_posisi_tenang: bool = false
+var _pemain_tenang_id: int = 0
+var _masa_tembakan_terakhir: float = -1000.0
 ## Keadaan logik muzik lawan (true = mob mengejar aktif); berbeza daripada
 ## _muzik_lawan.playing semasa fade keluar 1.5 saat.
 var _lawan_aktif: bool = false
@@ -188,6 +210,8 @@ func _ready() -> void:
 	_rekod_rms("teleport", _aliran["teleport"])
 	_mula_ambien()
 	_mula_muzik_lawan()
+	_mula_muzik_gitar()
+	_masa_gitar_berikut = _jeda_gitar_rawak()
 
 # Pasang bunyi klik pada semua butang di bawah `akar`, termasuk butang yang
 # dibina dalam kod. Panggil semula setiap kali senarai butang dibina semula.
@@ -253,6 +277,8 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 		return
 	if _siar_server(nama, posisi, isipadu_db, pic, true):
 		return
+	if nama == "tembakan" or nama == "kapal_tembak":
+		_catat_tembakan_berdekatan(posisi)
 	var vol := isipadu_terlaras(nama, isipadu_db)
 	var pendengar = _pos_pendengar_audio()
 	if pendengar != null and posisi.distance_squared_to(pendengar) > JARAK_BUNYI_JAUH * JARAK_BUNYI_JAUH:
@@ -499,8 +525,10 @@ func muzik_lawan(nyala: bool) -> void:
 	if _muzik_lawan == null:
 		return
 	if nyala:
-		# Ambient -> lawan: serta-merta, tiada fade.
+		# Ambient -> lawan: serta-merta, tiada fade. Muzik gitar tenang
+		# dihentikan serta-merta dan pemasanya dikira semula.
 		_lawan_aktif = true
+		_hentikan_gitar_segera()
 		if _tween_lawan != null and _tween_lawan.is_valid():
 			_tween_lawan.kill()
 		_tween_lawan = null
@@ -531,10 +559,274 @@ func _selesai_fade_lawan() -> void:
 		_muzik_lawan.stop()
 	_muzik_lawan.volume_db = ISIPADU_LAWAN
 
+func _jeda_gitar_rawak() -> float:
+	return randf_range(JEDA_GITAR_MIN, JEDA_GITAR_MAKS)
+
+## Catat tembakan pemain tempatan (dipanggil dari senjata/kapal tempatan).
+func catat_tembakan_lokal() -> void:
+	_masa_tembakan_terakhir = _jam
+
+func _catat_tembakan_berdekatan(posisi: Vector2) -> void:
+	if not is_inside_tree():
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return
+	if pemain.global_position.distance_to(posisi) <= JARAK_TEMBAKAN_DEKAT:
+		_masa_tembakan_terakhir = _jam
+
+func _pemain_tempatan() -> Node2D:
+	if not is_inside_tree():
+		return null
+	var fallback: Node2D = null
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p == null or not is_instance_valid(p) or not (p is Node2D):
+			continue
+		if bool(p.get_meta("local", false)):
+			return p as Node2D
+		if not p.has_meta("local") and fallback == null:
+			fallback = p as Node2D
+	return fallback
+
+func _meta_aktif(nod: Node, kunci: String) -> bool:
+	if nod == null or not is_instance_valid(nod) or not nod.has_meta(kunci):
+		return false
+	var v = nod.get_meta(kunci)
+	if v == null:
+		return false
+	if typeof(v) == TYPE_BOOL:
+		return bool(v)
+	if typeof(v) == TYPE_STRING:
+		return str(v) != ""
+	if v is Object:
+		return is_instance_valid(v)
+	return true
+
+func _ada_menu_save_terbuka() -> bool:
+	if not is_inside_tree():
+		return false
+	for nod in get_tree().root.find_children("*", "CanvasLayer", true, false):
+		if nod is SaveMenu and is_instance_valid(nod) and not nod.is_queued_for_deletion() and nod.visible:
+			return true
+	return false
+
+func _kapal_tempatan(pemain: Node2D) -> Node:
+	if pemain == null or not is_inside_tree():
+		return null
+	for s in get_tree().get_nodes_in_group("Spaceship"):
+		if s == null or not is_instance_valid(s):
+			continue
+		if s.get("_pemain") == pemain:
+			return s
+	for s in get_tree().get_nodes_in_group("Spaceship"):
+		if s == null or not is_instance_valid(s):
+			continue
+		if not (s is Node2D):
+			continue
+		if s.has_method("dipandu") and bool(s.call("dipandu")) \
+				and (s as Node2D).global_position.distance_to(pemain.global_position) <= 120.0:
+			return s
+	return null
+
+func _sedang_melombong_atau_harvest(pemain: Node2D) -> bool:
+	if pemain == null:
+		return false
+	for kunci in ["lombong_aktif", "harvest_aktif", "batu_lombong_aktif",
+			"mayat_harvest_aktif", "sentuh_meteorit", "menggerudi",
+			"sedang_melombong", "sedang_harvest", "mine_aktif"]:
+		if _meta_aktif(pemain, kunci):
+			return true
+	var kapal := _kapal_tempatan(pemain)
+	if kapal != null:
+		for kunci in ["lombong_aktif", "harvest_aktif", "batu_lombong_aktif",
+				"mayat_harvest_aktif", "menggerudi"]:
+			if _meta_aktif(kapal, kunci):
+				return true
+		if kapal.has_method("keadaan_lombong"):
+			var keadaan = kapal.call("keadaan_lombong")
+			if keadaan is Dictionary and bool(keadaan.get("hidup", false)):
+				return true
+		if kapal.has_method("dipandu") and bool(kapal.call("dipandu")):
+			var alat = kapal.get("_alat_aktif")
+			if typeof(alat) == TYPE_BOOL and bool(alat):
+				return true
+	return false
+
+func _sedang_menembak(pemain: Node2D) -> bool:
+	if pemain == null:
+		return false
+	for kunci in ["menembak", "tembak_aktif", "sedang_tembak", "senjata_tembak_aktif"]:
+		if _meta_aktif(pemain, kunci):
+			return true
+	return _jam - _masa_tembakan_terakhir < MASA_SELEPAS_TEMBAKAN
+
+func _syarat_tenang_segera(pemain: Node2D) -> bool:
+	if pemain == null:
+		return false
+	if not SasaranPemain.hidup(pemain):
+		return false
+	if _lawan_aktif:
+		return false
+	if not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty():
+		return false
+	if _muzik_lawan != null and _muzik_lawan.playing:
+		return false
+	if KetukanDunia.ada_ui_terbuka(pemain, true):
+		return false
+	if _ada_menu_save_terbuka():
+		return false
+	if _sedang_menembak(pemain):
+		return false
+	if _sedang_melombong_atau_harvest(pemain):
+		return false
+	return true
+
+func _kemas_kini_tenang(delta: float) -> bool:
+	if not is_inside_tree():
+		return false
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		_pemain_tenang_id = 0
+		_ada_posisi_tenang = false
+		_masa_tenang = 0.0
+		return false
+	var pid: int = pemain.get_instance_id()
+	if pid != _pemain_tenang_id:
+		var ada_lama: bool = _pemain_tenang_id != 0
+		_pemain_tenang_id = pid
+		_posisi_tenang = pemain.global_position
+		_ada_posisi_tenang = true
+		if ada_lama:
+			_masa_tenang = 0.0
+	if not _syarat_tenang_segera(pemain):
+		_masa_tenang = 0.0
+		_posisi_tenang = pemain.global_position
+		_ada_posisi_tenang = true
+		return false
+	var pos: Vector2 = pemain.global_position
+	if not _ada_posisi_tenang:
+		_posisi_tenang = pos
+		_ada_posisi_tenang = true
+	elif pos.distance_to(_posisi_tenang) > JARAK_TENANG_DIAM:
+		_masa_tenang = 0.0
+		_posisi_tenang = pos
+		return false
+	_masa_tenang += maxf(delta, 0.0)
+	return _masa_tenang >= MASA_TENANG
+
+## Untuk ujian: benar bila pemain tempatan memenuhi semua syarat tenang
+## (termasuk sudah diam selama MASA_TENANG).
+func pemain_tenang() -> bool:
+	if not is_inside_tree():
+		return false
+	var pemain := _pemain_tempatan()
+	if not _syarat_tenang_segera(pemain):
+		return false
+	return _masa_tenang >= MASA_TENANG
+
+func _reset_pemasa_gitar() -> void:
+	_masa_tenang = 0.0
+	_tenang_sebelum = false
+	_masa_gitar_berikut = _jeda_gitar_rawak()
+
+func _tempoh_gitar() -> float:
+	if _muzik_gitar != null and _muzik_gitar.stream != null:
+		var tempoh: float = _muzik_gitar.stream.get_length()
+		if tempoh > 0.0:
+			return tempoh
+	return 60.0
+
+func _fade_ambien_gitar(db: float, masa: float) -> void:
+	if _tween_ambien != null and _tween_ambien.is_valid():
+		_tween_ambien.kill()
+	if _ambien == null:
+		return
+	if not _ambien.playing:
+		_ambien.play()
+	_tween_ambien = create_tween()
+	_tween_ambien.tween_property(_ambien, "volume_db", db, masa)
+
+func _mula_gitar() -> void:
+	if _muzik_gitar == null or _gitar_aktif:
+		return
+	_gitar_aktif = true
+	_gitar_sedang_pudar = false
+	_gitar_masa_main = 0.0
+	if _tween_gitar != null and _tween_gitar.is_valid():
+		_tween_gitar.kill()
+	_muzik_gitar.volume_db = ISIPADU_SENYAP
+	_muzik_gitar.play(0.0)
+	_fade_ambien_gitar(ISIPADU_SENYAP, MASA_FADE_GITAR)
+	_tween_gitar = create_tween()
+	_tween_gitar.tween_property(_muzik_gitar, "volume_db", ISIPADU_GITAR, MASA_FADE_GITAR)
+
+func _pudarkan_gitar() -> void:
+	if not _gitar_aktif or _gitar_sedang_pudar:
+		return
+	_gitar_sedang_pudar = true
+	if _tween_gitar != null and _tween_gitar.is_valid():
+		_tween_gitar.kill()
+	_fade_ambien_gitar(ISIPADU_AMBIEN, MASA_FADE_GITAR)
+	_tween_gitar = create_tween()
+	if _muzik_gitar != null:
+		_tween_gitar.tween_property(_muzik_gitar, "volume_db", ISIPADU_SENYAP, MASA_FADE_GITAR)
+	_tween_gitar.tween_callback(_selesai_gitar)
+
+func _selesai_gitar() -> void:
+	_tween_gitar = null
+	if _muzik_gitar != null:
+		if _muzik_gitar.playing:
+			_muzik_gitar.stop()
+		_muzik_gitar.volume_db = ISIPADU_SENYAP
+	_gitar_aktif = false
+	_gitar_sedang_pudar = false
+	_gitar_masa_main = 0.0
+	_masa_gitar_berikut = _jeda_gitar_rawak()
+
+func _hentikan_gitar_segera() -> void:
+	if _tween_gitar != null and _tween_gitar.is_valid():
+		_tween_gitar.kill()
+	_tween_gitar = null
+	if _muzik_gitar != null:
+		if _muzik_gitar.playing:
+			_muzik_gitar.stop()
+		_muzik_gitar.volume_db = ISIPADU_SENYAP
+	_gitar_aktif = false
+	_gitar_sedang_pudar = false
+	_gitar_masa_main = 0.0
+	_reset_pemasa_gitar()
+
+func _proses_gitar(delta: float) -> void:
+	if _muzik_gitar == null or not is_inside_tree():
+		return
+	var tenang: bool = _kemas_kini_tenang(delta)
+	if not tenang:
+		if _gitar_aktif and not _gitar_sedang_pudar:
+			_pudarkan_gitar()
+		if _tenang_sebelum:
+			_masa_gitar_berikut = _jeda_gitar_rawak()
+		_tenang_sebelum = false
+		return
+	_tenang_sebelum = true
+	if _gitar_aktif:
+		if not _gitar_sedang_pudar:
+			_gitar_masa_main += delta
+			if _gitar_masa_main >= _tempoh_gitar() - MASA_FADE_GITAR:
+				_pudarkan_gitar()
+		return
+	_masa_gitar_berikut = maxf(0.0, _masa_gitar_berikut - delta)
+	if _masa_gitar_berikut <= 0.0:
+		_mula_gitar()
+
 ## Hentikan muzik lawan dan reset pemasa. Dipanggil bila keluar MP, putus
 ## sambungan atau sesi MP dibersihkan. Peralihan ke ambient kekal fade 1.5 s.
 func hentikan_muzik_lawan() -> void:
 	_masa_serangan = -1000.0
+	var gitar_bermain: bool = _gitar_aktif
+	if gitar_bermain:
+		_hentikan_gitar_segera()
+		if not _lawan_aktif and (_muzik_lawan == null or not _muzik_lawan.playing):
+			_tukar_ambien(_ambien, MASA_FADE_AMBIEN)
 	muzik_lawan(false)
 
 # Muzik lawan dikawal senarai pusat JenisMob.KUMPULAN_MENGEJAR: mob
@@ -552,6 +844,36 @@ func _process(delta: float) -> void:
 	elif _lawan_aktif:
 		# Tiada lagi mob mengejar: muzik lawan fade keluar, ambien fade masuk.
 		muzik_lawan(false)
+	_proses_gitar(delta)
+
+func _muat_audio_gitar() -> AudioStream:
+	var laluan: String = "res://audio/" + FAIL_GITAR
+	if not ResourceLoader.exists(laluan):
+		push_warning("Sfx: fail muzik gitar tiada - " + laluan)
+		return null
+	var asal := load(laluan) as AudioStream
+	if asal == null:
+		return null
+	var stream := asal.duplicate() as AudioStream
+	if stream is AudioStreamMP3:
+		var m := stream as AudioStreamMP3
+		m.loop = false
+		m.loop_offset = 0.0
+	elif stream is AudioStreamWAV:
+		var w := stream as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	return stream
+
+func _mula_muzik_gitar() -> void:
+	var stream := _muat_audio_gitar()
+	if stream == null:
+		return
+	_muzik_gitar = AudioStreamPlayer.new()
+	_muzik_gitar.name = "MuzikGitar"
+	_muzik_gitar.stream = stream
+	_muzik_gitar.volume_db = ISIPADU_SENYAP
+	_muzik_gitar.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_muzik_gitar)
 
 func _mula_muzik_lawan() -> void:
 	# Versi perlahan muzik kawasan AquaHusk kini dipakai sebagai muzik lawan.

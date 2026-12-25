@@ -450,6 +450,7 @@ func _tembak_pistol(pemain: Node2D, nod: Node2D, sasaran: Node2D) -> bool:
 		if GunAutoFireRef.tembak_sp(pemain, sasaran, nod) == null:
 			return false
 	Sfx.mainkan_di("tembakan", asal, -7.0)
+	Sfx.catat_tembakan_lokal()
 	return true
 
 
