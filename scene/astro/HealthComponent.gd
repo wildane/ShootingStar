@@ -48,7 +48,7 @@ const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const IKON_MATI_TEX: Texture2D = preload("res://assets/ui/ikon_mati.png")
 ## Selepas mati, pemain kekal dalam state mati selama ini sebelum skrin respawn.
 const MASA_MATI_SEBELUM_RESPAWN: float = 1.5
-const IKON_MATI_JARAK: float = -30.0
+const IKON_MATI_JARAK: float = -16.0
 const IKON_MATI_SKALA: float = 0.0625
 var _kesan_perisai: Node2D = null
 var _ikon_mati: Sprite2D = null

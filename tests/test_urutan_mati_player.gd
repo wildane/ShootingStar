@@ -140,6 +140,8 @@ func _uji_sp() -> void:
 		and ikon.texture.get_size() == Vector2(256.0, 256.0)
 		and is_equal_approx(ikon.modulate.a, 1.0),
 		"SP10: ikon tengkorak terapung di atas kepala (256x256)")
+	_semak(ikon != null and ikon.position.y >= -20.1 and ikon.position.y <= -15.9,
+		"SP10b: ikon tengkorak dekat atas kepala (offset %.1f px)" % (ikon.position.y if ikon != null else 0.0))
 	_semak(not bool(rc.get("_is_respawning")), "SP11: skrin respawn belum keluar sebelum 1.5 saat")
 	await _tunggu(500)
 	_semak(not bool(rc.get("_is_respawning")) and ikon != null and ikon.visible
