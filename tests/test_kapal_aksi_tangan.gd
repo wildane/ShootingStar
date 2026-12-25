@@ -419,6 +419,26 @@ func _uji_server() -> void:
 		"S11: ketukan gerudi habiskan HP mob (HP 3 -> %d)" % mob.hp)
 	mob.queue_free()
 
+	# Power Drill Lv10: formula SP beri 23 damage. Server mesti guna nilai sama,
+	# bukan dipotong pada 20.
+	await get_tree().process_frame
+	kapal["upgrade"] = {"gerudi": 1, "power_drill": 10}
+	kapal["masa_lombong"] = 0.0
+	var mob_power := _buat_mob(Vector2(2000.0, 2000.0 - 19.0))
+	mob_power.max_hp = 50
+	mob_power.hp = 50
+	await get_tree().process_frame
+	srv.kesan_disiar.clear()
+	srv.call("_tick_lombong_kapal", kapal, 0.5, 1)
+	var kesan_power: Dictionary = {}
+	for e in srv.kesan_disiar:
+		if str(e.get("kesan", "")) == "kapal_lombong_mob":
+			kesan_power = e
+	_semak(mob_power.hp == 27 and int(kesan_power.get("damage", 0)) == 23
+			and int(kesan_power.get("hp", -1)) == 27 and int(kesan_power.get("max_hp", 0)) == 50,
+		"S12: Power Drill Lv10 beri 23 damage di MP sama seperti SP (HP 50 -> %d)" % mob_power.hp)
+	mob_power.queue_free()
+
 	srv.queue_free()
 	NetworkManager.mod_server = false
 	await get_tree().process_frame

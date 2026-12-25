@@ -296,7 +296,9 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0,
 		return
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return
-	damage = clampf(damage, 0.0, 20.0)
+	# Had klien kekal 20. Ketukan gerudi Mining Ship dikira server dan formula
+	# SP boleh sampai 23 (Power Drill Lv10), jadi jangan potong lebih awal.
+	damage = clampf(damage, 0.0, 23.0 if dari_kapal else 20.0)
 	if damage <= 0.0:
 		damage = 1.0
 	for nod in _nod_musuh_semua():

@@ -1891,7 +1891,9 @@ func _kapal_hp_mob(mob: Node) -> Vector2i:
 	var hp := 0
 	var hp_maks := 0
 	if "hp" in sumber:
-		hp = int(sumber.get("hp"))
+		# Overkill tidak boleh menghantar HP negatif ke klien; bar HP tunjuk 0
+		# sama seperti paparan singleplayer.
+		hp = maxi(0, int(sumber.get("hp")))
 	if "max_hp" in sumber:
 		hp_maks = int(sumber.get("max_hp"))
 	return Vector2i(hp, hp_maks)
@@ -1937,10 +1939,10 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 			return
 		var lvl := UpgradeLombongRef.hadkan_level("gerudi", int((k["upgrade"] as Dictionary).get("gerudi", 0)))
 		var lvl_power := UpgradeLombongRef.hadkan_level("power_drill", int((k["upgrade"] as Dictionary).get("power_drill", 0)))
+		# Formula sama dengan SP (3 hingga 23). Jangan potong di bawah maksimum
+		# formula supaya Power Drill Lv10 tidak berbeza antara SP dan MP.
 		var damage: float = float(UpgradeLombongRef.damage_gerudi(lvl, lvl_power))
-		# Sama dengan had dalam _lombong_musuh: nilai yang dipapar mesti sama
-		# dengan damage yang benar-benar dikenakan pada mob.
-		damage = clampf(damage, 1.0, 20.0)
+		damage = clampf(damage, 1.0, 23.0)
 		var pusat := _kapal_hujung_gerudi(k)
 		var terkena: Array = []
 		for g in KUMPULAN_MOB:
