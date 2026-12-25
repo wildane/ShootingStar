@@ -2,8 +2,13 @@ extends Node2D
 
 ## Ujian headless bunyi jetpack terbang (SP: default, MP: -- --mod=mp).
 ## - Fail WAV bunyi_jetpack_fly.wav ada dalam audio/ dan tidak diubah (saiz
-##   asal), stereo 44.1 kHz, 2.00 saat, RMS -29 dB.
-## - Gelung penuh LOOP_FORWARD tanpa jeda; aras efektif -29 dB (tidak kuat).
+##   asal), stereo 44.1 kHz, 2.00 saat, RMS -26.4 dB.
+## - Gelung penuh LOOP_FORWARD tanpa jeda; aras efektif -26.4 dB (had atas
+##   julat ambient + 6 dB).
+## - Aliran import QOA (tiada fail sumber dalam PCK eksport) tetap merekod
+##   RMS -26.4 dB supaya volume_db tidak jatuh ke -26.4 dB.
+## - Terbang sebenar: joystick sentuh -> fizik AstroAngkasaState menyalakan
+##   JetThruster -> bunyi main (bukan set_jet_aktif terus).
 ## - Bunyi hanya main bila pemain tempatan di AngkasaState, jetpack aktif
 ##   (JetThruster menyala), dan slot backpack ada jetpack.
 ## - Berhenti bila berhenti fly, masuk base, jetpack ditanggal, mati, atau
@@ -69,7 +74,24 @@ func _semak_fail_dan_stream() -> void:
 		_semak(w.stereo and w.mix_rate == 44100 and absf(w.get_length() - JANGKA_DETIK) < 0.02,
 			"F5: WAV stereo 44.1 kHz, 2.00 saat (%.3f s)" % w.get_length())
 		var rms_w: float = float(Sfx.call("rms_sumber_db", "jetpack_fly"))
-		_semak(absf(rms_w + 29.0) < 0.1, "F6: RMS sumber %.2f dB (~-29 dB)" % rms_w)
+		_semak(absf(rms_w + 26.4) < 0.1, "F6: RMS sumber %.2f dB (~-26.4 dB)" % rms_w)
+	# Eksport: fail WAV sumber tiada dalam PCK, Sfx guna aliran import (QOA,
+	# bukan PCM 16-bit). RMS mesti tetap direkod; jika tidak,
+	# volume_db = ARAS - 0 = -26.4 dB dan bunyi jadi senyap (~-53 dB).
+	var imp := AudioStreamWAV.new()
+	imp.format = AudioStreamWAV.FORMAT_QOA
+	imp.mix_rate = 44100
+	imp.stereo = true
+	imp.data = (ag.get("jetpack_fly") as AudioStreamWAV).data.slice(0, 16) if ag.has("jetpack_fly") else PackedByteArray([0, 0])
+	Sfx.call("_rekod_rms", "jetpack_fly", imp)
+	var rms_imp: float = float(Sfx.call("rms_sumber_db", "jetpack_fly"))
+	_semak(absf(rms_imp + 26.4) < 0.05,
+		"F7: RMS sumber aliran import QOA %.2f dB (~-26.4 dB)" % rms_imp)
+	# Pulihkan RMS daripada aliran gelung sebenar (PCM 16-bit).
+	if ag.has("jetpack_fly"):
+		Sfx.call("_rekod_rms", "jetpack_fly", ag["jetpack_fly"])
+	var rms_pulih: float = float(Sfx.call("rms_sumber_db", "jetpack_fly"))
+	_semak(absf(rms_pulih + 26.4) < 0.1, "F8: RMS sumber gelung dipulihkan %.2f dB" % rms_pulih)
 
 
 func _semak_aras_dan_loop() -> void:
@@ -78,8 +100,8 @@ func _semak_aras_dan_loop() -> void:
 	await _tunggu(20)
 	var p := Sfx.get("_pemain_jetpack_fly") as AudioStreamPlayer
 	var eff: float = float(Sfx.call("rms_sumber_db", "jetpack_fly")) + (p.volume_db if p != null else 0.0)
-	_semak(Sfx.jetpack_fly_aktif() and p != null and absf(eff + 29.0) < 0.02 and eff <= -28.99,
-		"L1: loop jetpack aktif, efektif %.2f dB (sasaran -29, tidak lebih kuat)" % eff)
+	_semak(Sfx.jetpack_fly_aktif() and p != null and absf(eff + 26.4) < 0.02 and eff <= -26.39,
+		"L1: loop jetpack aktif, efektif %.2f dB (sasaran -26.4, tidak lebih kuat)" % eff)
 	if p != null:
 		var stream_awal: AudioStream = p.stream
 		var pos_awal: float = p.get_playback_position()
@@ -150,8 +172,8 @@ func _uji_pemain() -> void:
 	var ag: Dictionary = Sfx.get("_aliran_gelung") as Dictionary
 	var eff: float = float(Sfx.call("rms_sumber_db", "jetpack_fly")) + (p.volume_db if p != null else 0.0)
 	_semak(Sfx.jetpack_fly_aktif() and p != null and p.stream == ag.get("jetpack_fly")
-			and absf(eff + 29.0) < 0.02,
-		"J6: terbang dengan backpack main loop jetpack pada -29 dB")
+			and absf(eff + 26.4) < 0.02,
+		"J6: terbang dengan backpack main loop jetpack pada -26.4 dB")
 	if p != null:
 		var stream_awal: AudioStream = p.stream
 		var pos_awal: float = p.get_playback_position()
@@ -202,12 +224,67 @@ func _uji_pemain() -> void:
 	_semak(not Sfx.jetpack_fly_aktif(), "J16: bunyi berhenti bila keluar permainan")
 
 
+func _uji_terbang_sebenar() -> void:
+	# Aliran sebenar: pemain dalam AngkasaState, tekan gerak guna joystick
+	# sentuh, lalu fizik AstroAngkasaState sendiri menyalakan JetThruster.
+	# Ujian tidak memanggil set_jet_aktif secara terus.
+	var astro: Node2D = ASTRO_SCENE.instantiate()
+	astro.set_meta("local", true)
+	add_child(astro)
+	await _tunggu(100)
+	var sm = astro.get_node("StateMachine")
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	EquipAuroraRef.set_item(astro, "backpack", "item_0042")
+	await _tunggu(60)
+	_semak(EquipAuroraRef.item_slot(astro, "backpack") == "item_0042",
+		"R1: slot backpack ada Aurora Backpack (item_0042)")
+	var jet := astro.get_node_or_null("SpriteAngkasa/JetThruster") as CPUParticles2D
+	var angkasa := astro.get_node_or_null("SpriteAngkasa")
+	_semak(jet != null and not jet.emitting and not Sfx.jetpack_fly_aktif(),
+		"R2: dalam angkasa tanpa gerak jet padam dan tiada bunyi")
+	var state_angkasa = sm.get("state_sekarang")
+	var tekan := InputEventScreenTouch.new()
+	tekan.index = 0
+	tekan.pressed = true
+	tekan.position = Vector2(200, 200)
+	state_angkasa.call("kendalikan_input", tekan)
+	var seret := InputEventScreenDrag.new()
+	seret.index = 0
+	seret.position = Vector2(260, 200)
+	state_angkasa.call("kendalikan_input", seret)
+	await _tunggu(300)
+	var semasa = sm.get("state_sekarang")
+	_semak(semasa != null and str(semasa.name).to_lower().contains("angkasa"),
+		"R3: pemain kekal dalam AngkasaState semasa terbang")
+	_semak(jet != null and jet.emitting, "R4: JetThruster emitting bila tekan gerak")
+	_semak(Sfx.jetpack_fly_aktif(), "R5: bunyi jetpack main semasa terbang sebenar")
+	if angkasa != null and jet != null:
+		var gerak = angkasa.get("_gerak_aktif")
+		_semak(gerak != null and bool(gerak) == jet.emitting,
+			"R6: _gerak_aktif SpriteAngkasa segerak dengan JetThruster (%s/%s)" % [str(gerak), str(jet.emitting)])
+	var p := Sfx.get("_pemain_jetpack_fly") as AudioStreamPlayer
+	var eff: float = float(Sfx.call("rms_sumber_db", "jetpack_fly")) + (p.volume_db if p != null else 0.0)
+	_semak(p != null and absf(eff + 26.4) < 0.02,
+		"R7: aras efektif terbang sebenar %.2f dB (sasaran -26.4)" % eff)
+	var lepas := InputEventScreenTouch.new()
+	lepas.index = 0
+	lepas.pressed = false
+	lepas.position = Vector2(260, 200)
+	state_angkasa.call("kendalikan_input", lepas)
+	await _tunggu(250)
+	_semak(jet != null and not jet.emitting and not Sfx.jetpack_fly_aktif(),
+		"R8: lepas gerak -> JetThruster padam dan bunyi berhenti")
+	astro.queue_free()
+	await _tunggu(80)
+
+
 func _jalan() -> void:
 	await _tunggu(80)
 	_semak_fail_dan_stream()
 	await _semak_aras_dan_loop()
 	await _semak_mod_server()
 	await _uji_pemain()
+	await _uji_terbang_sebenar()
 	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
 	await get_tree().process_frame
 	get_tree().quit(0 if lulus else 1)

@@ -77,9 +77,16 @@ const BUNYI_PERABOT_PROSES: String = "perabot_proses"
 const ARAS_PERABOT_UI: float = -28.0
 const ARAS_PERABOT_PROSES: float = -29.0
 ## Bunyi jetpack terbang pemain tempatan (fail WAV sebenar dalam audio/).
-## Gelung penuh 2.0 saat; aras ikut sumber asal -29 dB.
+## Gelung penuh 2.0 saat; aras sasaran RMS efektif -26.4 dB (had atas julat
+## ambient + 6 dB).
 const BUNYI_JETPACK_FLY: String = "jetpack_fly"
-const ARAS_JETPACK_FLY: float = -29.0
+const ARAS_JETPACK_FLY: float = -26.4
+## RMS sumber (dBFS) fail WAV yang dimuat sebagai aliran import (QOA) dalam
+## eksport kerana fail sumber audio/ tidak dimasukkan ke dalam PCK. Nilai
+## diukur daripada fail asal dalam audio/ (tidak boleh baca PCM terus).
+const RMS_WAV_IMPORT: Dictionary = {
+	"jetpack_fly": -26.4,
+}
 ## Bunyi langkah pemain tempatan. Hanya dimainkan di klien tempatan, tidak
 ## pernah disiarkan kepada klien lain atau dimainkan di server.
 const KUNCI_LANGKAH_PEMAIN: String = "langkah_pemain"
@@ -1165,6 +1172,12 @@ func _rekod_rms(nama: String, stream: AudioStream) -> void:
 		var w := stream as AudioStreamWAV
 		if w.format == AudioStreamWAV.FORMAT_16_BITS:
 			_rms_sumber[nama] = _rms_db_wav16(w)
+			return
+		# Eksport: WAV sumber tiada dalam PCK, aliran import QOA digunakan.
+		# Tanpa RMS, rms_sumber_db pulang 0 dan volume_db jatuh ke ARAS
+		# (bunyi jadi senyap).
+		if RMS_WAV_IMPORT.has(nama):
+			_rms_sumber[nama] = float(RMS_WAV_IMPORT[nama])
 			return
 	if RMS_FAIL_MP3.has(nama):
 		_rms_sumber[nama] = float(RMS_FAIL_MP3[nama])
