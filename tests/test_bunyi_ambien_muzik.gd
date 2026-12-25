@@ -4,12 +4,13 @@ extends Node2D
 ## - A1-A5: ambient guna angkasa_chord_irama.mp3 sebagai gelung 20 saat,
 ##   aras kekal -13 dB; muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB.
 ## - B1-B5: kumpulan MobMengejar mencetuskan muzik lawan serta-merta pada
-##   aras penuh; ambien terus senyap. Bila lawan hilang, muzik berhenti
-##   serta-merta dan ambien masuk semula serta-merta (tiada tunggu/pudar).
+##   aras penuh; ambien terus senyap. Bila lawan hilang, muzik lawan fade
+##   keluar dan ambien fade masuk bersama sepanjang 1.5 saat.
 ## - MP: mob cermin (husk/raider, piranha, boss, lebah, semut) masuk/keluar
 ##   kumpulan MobMengejar ikut keadaan server + jarak pemain tempatan, kemudian
 ##   ambient kembali. Termasuk ujian login: mob jauh senyap, mob dekat berbunyi,
-##   dan pembersihan kumpulan/muzik bila putus atau dunia MP dibuang.
+##   dan pembersihan kumpulan/bunyi bila putus atau dunia MP dibuang
+##   (peralihan ke ambient kekal fade 1.5 saat).
 
 const MW_SCRIPT := preload("res://scene/level_3/MultiplayerWorld.gd")
 const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
@@ -41,6 +42,15 @@ func _tunggu(ms: int) -> void:
 	var akhir := Time.get_ticks_msec() + ms
 	while Time.get_ticks_msec() < akhir:
 		await get_tree().process_frame
+
+
+func _tunggu_syarat(ms: int, syarat: Callable) -> bool:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		if bool(syarat.call()):
+			return true
+		await get_tree().process_frame
+	return bool(syarat.call())
 
 
 func _ambien() -> AudioStreamPlayer:
@@ -117,9 +127,9 @@ func _jalan() -> void:
 			eff_rms, eff_puncak, isipadu_lawan])
 	_semak(not muzik.playing, "A5: muzik lawan senyap bila tiada mob mengejar")
 	_semak(absf(float(konstan.get("TEMPOH_LAWAN", 1.0))) <= 0.001
-			and absf(float(konstan.get("MASA_FADE_AMBIEN", 1.0))) <= 0.001
-			and absf(float(konstan.get("MASA_FADE_LAWAN", 1.0))) <= 0.001,
-		"A6: tiada tempoh tunggu/fade; muzik lawan dan ambient bertukar serta-merta")
+			and absf(float(konstan.get("MASA_FADE_LAWAN", 0.0)) - 1.5) <= 0.001
+			and absf(float(konstan.get("MASA_FADE_AMBIEN", 0.0)) - 1.5) <= 0.001,
+		"A6: tanpa tempoh tunggu; lawan->ambient fade 1.5 saat")
 
 	if not mp_mode:
 		var mob := Node.new()
@@ -137,14 +147,24 @@ func _jalan() -> void:
 			"B2: muzik kekal aras penuh dan ambien kekal senyap semasa lawan")
 		JenisMob.set_mengejar(mob, false)
 		await _tunggu(80)
-		_semak(not muzik.playing and amb.playing
+		_semak(muzik.playing and amb.playing
+				and muzik.volume_db < isipadu_lawan - 0.1 and muzik.volume_db > -39.5
+				and amb.volume_db > -39.5 and amb.volume_db < isipadu_ambien - 0.1,
+			"B3: lawan hilang -> muzik lawan mula fade keluar, ambien mula fade masuk (muzik %.2f dB, ambien %.2f dB)" % [
+				muzik.volume_db, amb.volume_db])
+		await _tunggu(600)
+		_semak(muzik.playing and amb.playing
+				and muzik.volume_db < isipadu_lawan - 1.0 and muzik.volume_db > -39.5
+				and amb.volume_db > -39.5 and amb.volume_db < isipadu_ambien - 1.0,
+			"B4: fade masih berjalan di tengah 1.5 saat (muzik %.2f dB, ambien %.2f dB)" % [
+				muzik.volume_db, amb.volume_db])
+		var siap_sp: bool = await _tunggu_syarat(1400, func(): return not muzik.playing)
+		await _tunggu(60)
+		_semak(siap_sp and not muzik.playing and amb.playing
 				and absf(amb.volume_db - isipadu_ambien) < 0.1,
-			"B3: lawan hilang -> muzik berhenti terus dan ambien masuk terus (%.2f dB)" % amb.volume_db)
-		await _tunggu(500)
-		_semak(not muzik.playing and absf(amb.volume_db - isipadu_ambien) < 0.1,
-			"B4: tiada pudar atau sisa muzik selepas lawan hilang")
+			"B5: selepas 1.5 saat muzik lawan berhenti dan ambien pulih ke -13 dB (%.2f dB)" % amb.volume_db)
 		_semak(absf(muzik.volume_db - isipadu_lawan) < 0.1,
-			"B5: aras muzik lawan kekal pada nilai imbangan (%.2f dB)" % muzik.volume_db)
+			"B5b: aras muzik lawan kekal pada nilai imbangan (%.2f dB)" % muzik.volume_db)
 	else:
 		await _jalan_mp(muzik, isipadu_lawan, isipadu_ambien)
 
@@ -173,12 +193,23 @@ func _jalan_mp(muzik: AudioStreamPlayer, isipadu_lawan: float, isipadu_ambien: f
 	_semak(not husk.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
 		"MP4: husk cermin keluar MobMengejar bila server hantar keadaan TENANG")
 	await _tunggu(80)
-	_semak(not muzik.playing and amb.playing
-			and absf(amb.volume_db - isipadu_ambien) < 0.1,
-		"MP5: lawan hilang -> muzik berhenti terus dan ambien masuk terus (%.2f dB)" % amb.volume_db)
-	await _tunggu(500)
-	_semak(not muzik.playing and absf(amb.volume_db - isipadu_ambien) < 0.1,
-		"MP6: tiada pudar atau sisa muzik selepas lawan hilang (%.2f dB)" % amb.volume_db)
+	_semak(muzik.playing and amb.playing
+			and muzik.volume_db < isipadu_lawan - 0.1 and muzik.volume_db > -39.5
+			and amb.volume_db > -39.5 and amb.volume_db < isipadu_ambien - 0.1,
+		"MP5: lawan hilang -> muzik lawan mula fade keluar, ambien mula fade masuk (muzik %.2f dB, ambien %.2f dB)" % [
+			muzik.volume_db, amb.volume_db])
+	await _tunggu(600)
+	_semak(muzik.playing and amb.playing
+			and muzik.volume_db < isipadu_lawan - 1.0 and muzik.volume_db > -39.5
+			and amb.volume_db > -39.5 and amb.volume_db < isipadu_ambien - 1.0,
+		"MP5b: fade masih berjalan di tengah 1.5 saat (muzik %.2f dB, ambien %.2f dB)" % [
+			muzik.volume_db, amb.volume_db])
+	var siap_mp: bool = await _tunggu_syarat(1400, func(): return not muzik.playing)
+	await _tunggu(60)
+	_semak(siap_mp and not muzik.playing and amb.playing
+			and absf(amb.volume_db - isipadu_ambien) < 0.1
+			and absf(muzik.volume_db - isipadu_lawan) < 0.1,
+		"MP6: selepas 1.5 saat muzik lawan berhenti dan ambien pulih ke -13 dB (%.2f dB)" % amb.volume_db)
 
 	# Piranha: SERANG (3) = mengejar; TENANG (0) = berhenti.
 	var piranha := _mob_uji(PIRANHA_SCENE)
@@ -221,14 +252,16 @@ func _jalan_mp(muzik: AudioStreamPlayer, isipadu_lawan: float, isipadu_ambien: f
 			nod.queue_free()
 	await _tunggu(60)
 	dunia.free()
-	await _jalan_login_mp(muzik, isipadu_lawan)
+	await _jalan_login_mp(muzik, isipadu_lawan, isipadu_ambien)
 
 
 ## Ujian login MP melalui laluan snapshot musuh sebenar: mob jauh yang
 ## mengejar pemain lain tidak boleh cetuskan muzik; mob dekat yang mengejar
 ## pemain tempatan mesti cetuskan muzik. Putus/logout mesti bersihkan
-## MobMengejar dan hentikan muzik serta-merta.
-func _jalan_login_mp(muzik: AudioStreamPlayer, _isipadu_lawan: float) -> void:
+## MobMengejar dan mula fade ke ambient sepanjang 1.5 saat.
+func _jalan_login_mp(muzik: AudioStreamPlayer, isipadu_lawan: float,
+		isipadu_ambien: float) -> void:
+	var amb := _ambien()
 	var dunia = MW_SCRIPT.new()
 	dunia.name = "DuniaLoginUji"
 	add_child(dunia)
@@ -277,14 +310,23 @@ func _jalan_login_mp(muzik: AudioStreamPlayer, _isipadu_lawan: float) -> void:
 	_semak(jauh.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
 		"MP15: mob yang menghampiri pemain masuk MobMengejar selepas semakan jarak")
 
-	# 4) Putus sambungan / bersihkan entiti server: kumpulan dan muzik bersih.
+	# 4) Putus sambungan / bersihkan entiti server: kumpulan kosong; muzik lawan
+	# fade keluar dan ambient fade masuk sepanjang 1.5 saat.
 	dunia.call("_bersihkan_entiti_server_klien")
+	await _tunggu(80)
 	_semak(get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
-			and not muzik.playing,
-		"MP16: putus/bersihkan entiti kosongkan MobMengejar dan hentikan muzik serta-merta")
+			and muzik.playing and amb.playing
+			and muzik.volume_db < isipadu_lawan - 0.1 and muzik.volume_db > -39.5
+			and amb.volume_db > -39.5 and amb.volume_db < isipadu_ambien - 0.1,
+		"MP16: putus/bersihkan entiti kosongkan MobMengejar dan mula fade 1.5 saat")
+	var siap_putus: bool = await _tunggu_syarat(1600, func(): return not muzik.playing)
+	await _tunggu(60)
+	_semak(siap_putus and not muzik.playing
+			and absf(amb.volume_db - isipadu_ambien) < 0.1,
+		"MP16b: selepas fade 1.5 saat muzik berhenti dan ambien pulih (%.2f dB)" % amb.volume_db)
 
 	# 5) Logout (dunia MP dibuang): mob dekat cetuskan muzik, kemudian exit tree
-	# mesti kosongkan kumpulan dan hentikan muzik tanpa menunggu TEMPOH_LAWAN.
+	# kosongkan kumpulan dan mula fade yang sama 1.5 saat.
 	dunia.call("_on_musuh_update", {
 		"type": "musuh", "seq": 3,
 		"musuh": [buat_item.call(103, 80.0, 0.0)],
@@ -297,8 +339,15 @@ func _jalan_login_mp(muzik: AudioStreamPlayer, _isipadu_lawan: float) -> void:
 	dunia.queue_free()
 	await _tunggu(160)
 	_semak(get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
-			and not muzik.playing,
-		"MP18: logout/exit tree kosongkan MobMengejar dan hentikan muzik serta-merta")
+			and muzik.playing and amb.playing
+			and muzik.volume_db < isipadu_lawan - 0.1 and muzik.volume_db > -39.5
+			and amb.volume_db > -39.5 and amb.volume_db < isipadu_ambien - 0.1,
+		"MP18: logout/exit tree kosongkan MobMengejar dan mula fade 1.5 saat")
+	var siap_logout: bool = await _tunggu_syarat(1600, func(): return not muzik.playing)
+	await _tunggu(60)
+	_semak(siap_logout and not muzik.playing
+			and absf(amb.volume_db - isipadu_ambien) < 0.1,
+		"MP18b: selepas fade 1.5 saat muzik berhenti dan ambien pulih (%.2f dB)" % amb.volume_db)
 
 
 func _selesai() -> void:

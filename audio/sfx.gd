@@ -24,10 +24,12 @@ const FAIL_AMBIEN: String = "angkasa_chord_irama.mp3"
 # apabila dimainkan pada ISIPADU_LAWAN (rujukan compare_ambient_lawan_sama).
 const ISIPADU_LAWAN: float = -19.7
 const ISIPADU_AMBIEN: float = -13.0
-# Peralihan muzik lawan <-> ambient adalah serta-merta (tiada tunggu/pudar).
+# Ambient -> muzik lawan kekal serta-merta. Muzik lawan -> ambient memudar
+# keluar/masuk secara perlahan sepanjang 1.5 saat (SP & MP, termasuk logout).
 const TEMPOH_LAWAN: float = 0.0
-const MASA_FADE_LAWAN: float = 0.0
-const MASA_FADE_AMBIEN: float = 0.0
+const MASA_FADE_LAWAN: float = 1.5
+const MASA_FADE_AMBIEN: float = 1.5
+const ISIPADU_SENYAP: float = -40.0
 ## Julat RMS efektif SFX (ambient -32.45 dB .. ambient + 6 dB = -26.45 dB).
 ## Sasaran diletak sedikit di dalam julat supaya ada margin keselamatan.
 const RMS_EFEKTIF_MIN: float = -31.0
@@ -74,6 +76,10 @@ var _audio_dilangkau_jauh: int = 0
 var _ambien: AudioStreamPlayer = null
 var _muzik_lawan: AudioStreamPlayer = null
 var _tween_ambien: Tween = null
+var _tween_lawan: Tween = null
+## Keadaan logik muzik lawan (true = mob mengejar aktif); berbeza daripada
+## _muzik_lawan.playing semasa fade keluar 1.5 saat.
+var _lawan_aktif: bool = false
 ## RMS sumber (dBFS) setiap nama bunyi untuk pengimbangan aras automatik.
 var _rms_sumber: Dictionary = {}
 # Jam tempatan dan masa serangan mob terakhir (untuk muzik lawan).
@@ -391,34 +397,50 @@ func _tukar_ambien(sasaran: AudioStreamPlayer, masa: float) -> void:
 	_tween_ambien = create_tween()
 	_tween_ambien.tween_property(_ambien, "volume_db", ISIPADU_AMBIEN, masa)
 
-# Muzik lawan: main bila mob aggressive menyerang pemain.
+## Muzik lawan: masuk serta-merta bila mob aggressive menyerang pemain.
+## Bila lawan hilang, muzik lawan fade keluar dan ambient fade masuk bersama
+## sepanjang MASA_FADE_LAWAN / MASA_FADE_AMBIEN (SP & MP).
 func muzik_lawan(nyala: bool) -> void:
 	if _muzik_lawan == null:
 		return
 	if nyala:
-		# Muzik lawan masuk serta-merta pada aras penuh; ambien terus senyap.
+		# Ambient -> lawan: serta-merta, tiada fade.
+		_lawan_aktif = true
+		if _tween_lawan != null and _tween_lawan.is_valid():
+			_tween_lawan.kill()
+		_tween_lawan = null
+		_muzik_lawan.volume_db = ISIPADU_LAWAN
 		if not _muzik_lawan.playing:
-			_muzik_lawan.volume_db = ISIPADU_LAWAN
 			_muzik_lawan.play()
 		_tukar_ambien(null, 0.0)
 	else:
-		# Muzik lawan berhenti serta-merta; ambien terus pulih tanpa pudar.
+		# Sudah dalam proses fade keluar: jangan mula semula.
+		if not _lawan_aktif and _tween_lawan != null and _tween_lawan.is_valid():
+			return
+		_lawan_aktif = false
 		if _muzik_lawan.playing:
-			_muzik_lawan.stop()
-		_muzik_lawan.volume_db = ISIPADU_LAWAN
-		_tukar_ambien(_ambien, 0.0)
+			if _tween_lawan != null and _tween_lawan.is_valid():
+				_tween_lawan.kill()
+			_tween_lawan = create_tween()
+			_tween_lawan.tween_property(_muzik_lawan, "volume_db", ISIPADU_SENYAP, MASA_FADE_LAWAN)
+			_tween_lawan.tween_callback(_selesai_fade_lawan)
+			_tukar_ambien(_ambien, MASA_FADE_AMBIEN)
+		else:
+			_muzik_lawan.volume_db = ISIPADU_LAWAN
 
-## Hentikan muzik lawan serta-merta dan reset pemasa TEMPOH_LAWAN.
-## Dipanggil bila keluar MP, putus sambungan atau sesi MP dibersihkan.
+func _selesai_fade_lawan() -> void:
+	_tween_lawan = null
+	if _lawan_aktif or _muzik_lawan == null:
+		return
+	if _muzik_lawan.playing:
+		_muzik_lawan.stop()
+	_muzik_lawan.volume_db = ISIPADU_LAWAN
+
+## Hentikan muzik lawan dan reset pemasa. Dipanggil bila keluar MP, putus
+## sambungan atau sesi MP dibersihkan. Peralihan ke ambient kekal fade 1.5 s.
 func hentikan_muzik_lawan() -> void:
 	_masa_serangan = -1000.0
-	var sedang_main: bool = _muzik_lawan != null and _muzik_lawan.playing
-	if _muzik_lawan != null:
-		if sedang_main:
-			_muzik_lawan.stop()
-		_muzik_lawan.volume_db = ISIPADU_LAWAN
-	if sedang_main:
-		_tukar_ambien(_ambien, 0.0)
+	muzik_lawan(false)
 
 # Muzik lawan dikawal senarai pusat JenisMob.KUMPULAN_MENGEJAR: mob
 # aggressive masuk senarai ini sebaik mula mengejar pemain, sebelum ia
@@ -430,10 +452,10 @@ func _process(delta: float) -> void:
 	var ada_mengejar: bool = not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
 	if ada_mengejar:
 		_masa_serangan = _jam
-		if not _muzik_lawan.playing:
+		if not _lawan_aktif:
 			muzik_lawan(true)
-	elif _muzik_lawan.playing:
-		# Tiada lagi mob mengejar: muzik lawan berhenti terus, ambien terus masuk.
+	elif _lawan_aktif:
+		# Tiada lagi mob mengejar: muzik lawan fade keluar, ambien fade masuk.
 		muzik_lawan(false)
 
 func _mula_muzik_lawan() -> void:
