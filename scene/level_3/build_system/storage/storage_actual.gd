@@ -1022,6 +1022,8 @@ func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: boo
 		"jumlah": jumlah,
 		"drag": drag,
 	})
+	# Bunyi sama seperti laluan SP selepas pindahan berjaya.
+	Sfx.mainkan("klik", -8.0)
 
 # Terapkan kandungan peti rasmi daripada server (mesej kesan storage_state).
 func pakai_keadaan_storan(senarai_mentah) -> void:

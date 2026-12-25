@@ -244,10 +244,40 @@ func _sedang_server_audio() -> bool:
 	var nm := get_node_or_null("/root/NetworkManager")
 	return nm != null and bool(nm.get("mod_server"))
 
+## Pastikan pool bunyi UI craft wujud. Cache import yang basi atau gagal
+## (contohnya selepas aset audio ditukar) boleh buat ResourceLoader.exists/load
+## pulangkan null; dalam kes itu muat terus fail MP3 mentah dari audio/ supaya
+## bunyi tekan dan ambil output tidak senyap walaupun fail asal ada.
+func _pastikan_pool_bunyi_ui(nama: String, fail: String) -> void:
+	if _pemain.has(nama) and not (_pemain[nama] as Array).is_empty():
+		return
+	var laluan: String = "res://audio/" + fail
+	var stream: AudioStream = null
+	if fail.to_lower().ends_with(".mp3") and FileAccess.file_exists(laluan):
+		stream = AudioStreamMP3.load_from_file(laluan)
+	if stream == null and ResourceLoader.exists(laluan):
+		stream = load(laluan) as AudioStream
+	if stream == null:
+		return
+	if stream is AudioStreamMP3:
+		(stream as AudioStreamMP3).loop = false
+	_rms_sumber[nama] = float(RMS_FAIL_MP3.get(nama, -18.0))
+	var senarai: Array = []
+	for i in BILANGAN_PEMAIN:
+		var pemain := AudioStreamPlayer.new()
+		pemain.stream = stream
+		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pemain)
+		senarai.append(pemain)
+	_pemain[nama] = senarai
+	_aliran[nama] = stream
+	_giliran[nama] = 0
+
 ## Bunyi tekan butang UI perabot craft: sekali, pemain tempatan sahaja.
 func mainkan_craft_tekan() -> void:
 	if _sedang_server_audio():
 		return
+	_pastikan_pool_bunyi_ui(BUNYI_CRAFT_TEKAN, "bunyi_craft_tekan.mp3")
 	if not _pemain.has(BUNYI_CRAFT_TEKAN):
 		return
 	var senarai: Array = _pemain[BUNYI_CRAFT_TEKAN]
@@ -264,6 +294,7 @@ func mainkan_craft_tekan() -> void:
 func mainkan_dapat_item_ui() -> void:
 	if _sedang_server_audio():
 		return
+	_pastikan_pool_bunyi_ui("dapat_item", "dapat_item.mp3")
 	if not _pemain.has("dapat_item"):
 		return
 	var senarai: Array = _pemain["dapat_item"]

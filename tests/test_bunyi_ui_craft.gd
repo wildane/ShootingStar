@@ -9,6 +9,8 @@ extends Node2D
 ##   atau menu ditutup (Smelter dan SpaceFactory).
 ## - Ambil output guna dapat_item.mp3.
 ## - Mod server tidak memainkan bunyi; klien MP guna pemain tempatan sahaja.
+## - Pool tekan/dapat_item dipulihkan daripada fail MP3 mentah jika cache import
+##   tiada, dan pemain satu-shot benar-benar playing semasa bunyi dicetuskan.
 
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
@@ -156,6 +158,60 @@ func _tekan_kad(panel: Control) -> void:
 	panel.gui_input.emit(ev)
 
 
+func _uji_fallback_pool_ui() -> void:
+	var pm: Dictionary = Sfx.get("_pemain")
+	var al: Dictionary = Sfx.get("_aliran")
+	var gi: Dictionary = Sfx.get("_giliran")
+	var rms: Dictionary = Sfx.get("_rms_sumber")
+	var simpanan: Array = []
+	for nama in ["craft_tekan", "dapat_item"]:
+		simpanan.append([nama, pm.get(nama), al.get(nama), gi.get(nama), rms.get(nama)])
+		pm.erase(nama)
+		al.erase(nama)
+		gi.erase(nama)
+		rms.erase(nama)
+
+	Sfx.mainkan_craft_tekan()
+	var arr_tekan: Array = pm.get("craft_tekan", []) as Array
+	var p_tekan: AudioStreamPlayer = arr_tekan[0] as AudioStreamPlayer if not arr_tekan.is_empty() else null
+	var semak_tekan: bool = p_tekan != null and p_tekan.stream is AudioStreamMP3 \
+		and p_tekan.playing and int(gi.get("craft_tekan", 0)) == 1 \
+		and absf(float(Sfx.call("rms_sumber_db", "craft_tekan")) + p_tekan.volume_db + 27.1) < 0.05
+	Sfx.mainkan_dapat_item_ui()
+	var arr_item: Array = pm.get("dapat_item", []) as Array
+	var p_item: AudioStreamPlayer = arr_item[0] as AudioStreamPlayer if not arr_item.is_empty() else null
+	var semak_item: bool = p_item != null and p_item.stream is AudioStreamMP3 \
+		and p_item.playing and int(gi.get("dapat_item", 0)) == 1
+
+	for nama in ["craft_tekan", "dapat_item"]:
+		for p in (pm.get(nama, []) as Array):
+			if is_instance_valid(p):
+				(p as Node).queue_free()
+	for entri in simpanan:
+		var nama: String = str(entri[0])
+		if entri[1] == null:
+			pm.erase(nama)
+		else:
+			pm[nama] = entri[1]
+		if entri[2] == null:
+			al.erase(nama)
+		else:
+			al[nama] = entri[2]
+		if entri[3] == null:
+			gi.erase(nama)
+		else:
+			gi[nama] = entri[3]
+		if entri[4] == null:
+			rms.erase(nama)
+		else:
+			rms[nama] = entri[4]
+
+	_semak(semak_tekan,
+		"F3: pool craft_tekan dipulihkan dari fail mentah bila cache import tiada")
+	_semak(semak_item,
+		"F4: pool dapat_item dipulihkan dari fail mentah bila cache import tiada")
+
+
 func _uji_smelter_sp() -> void:
 	var simpanan := _sedia_inventori()
 	var smelter: Node2D = SMELTER.instantiate()
@@ -257,6 +313,10 @@ func _uji_smelter_sp() -> void:
 	smelter.call("_ambil_hasil", 0)
 	_semak(_bil_press("dapat_item", gi) == 1,
 		"M24: ambil output main dapat_item.mp3 sekali")
+	var arr_item_sp: Array = (Sfx.get("_pemain") as Dictionary).get("dapat_item", []) as Array
+	var p_item_sp: AudioStreamPlayer = arr_item_sp[posmod(_giliran("dapat_item") - 1, arr_item_sp.size())] as AudioStreamPlayer if not arr_item_sp.is_empty() else null
+	_semak(p_item_sp != null and p_item_sp.playing and p_item_sp.stream is AudioStreamMP3,
+		"M24b: pemain dapat_item benar-benar playing selepas ambil output SP")
 	_semak((smelter.get("inventori_perabot") as Array).is_empty(),
 		"M25: output dipindah ke beg selepas diambil")
 
@@ -300,9 +360,17 @@ func _uji_smelter_mp() -> void:
 	var gt := _giliran("craft_tekan")
 	Sfx.mainkan_craft_tekan()
 	_semak(_bil_press("craft_tekan", gt) == 1, "P6: klien MP main bunyi tekan tempatan")
+	var arr_tekan_mp: Array = (Sfx.get("_pemain") as Dictionary).get("craft_tekan", []) as Array
+	var p_tekan_mp: AudioStreamPlayer = arr_tekan_mp[posmod(_giliran("craft_tekan") - 1, arr_tekan_mp.size())] as AudioStreamPlayer if not arr_tekan_mp.is_empty() else null
+	_semak(p_tekan_mp != null and p_tekan_mp.playing and p_tekan_mp.stream is AudioStreamMP3,
+		"P6b: pemain craft_tekan klien MP benar-benar playing")
 	var gi := _giliran("dapat_item")
 	Sfx.mainkan_dapat_item_ui()
 	_semak(_bil_press("dapat_item", gi) == 1, "P7: klien MP main dapat_item tempatan")
+	var arr_item_mp: Array = (Sfx.get("_pemain") as Dictionary).get("dapat_item", []) as Array
+	var p_item_mp: AudioStreamPlayer = arr_item_mp[posmod(_giliran("dapat_item") - 1, arr_item_mp.size())] as AudioStreamPlayer if not arr_item_mp.is_empty() else null
+	_semak(p_item_mp != null and p_item_mp.playing and p_item_mp.stream is AudioStreamMP3,
+		"P7b: pemain dapat_item klien MP benar-benar playing")
 
 	smelter.queue_free()
 	await _tunggu(40)
@@ -390,6 +458,7 @@ func _jalan() -> void:
 	else:
 		await _uji_smelter_sp()
 	await _uji_factory()
+	_uji_fallback_pool_ui()
 	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
 	await get_tree().process_frame
 	get_tree().quit(0 if lulus else 1)
