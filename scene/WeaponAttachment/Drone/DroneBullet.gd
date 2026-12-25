@@ -6,6 +6,8 @@ extends Area2D
 # Jarak maksimum (ikut detection_range drone). Peluru hilang bila sampai,
 # kena atau tak kena sasaran.
 @export var max_range: float = 150.0
+## Jarak perhentian khusus (Gun guna titik raycast). -1 = guna max_range.
+var jarak_perhenti: float = -1.0
 
 var is_direction_set: bool = false
 var movement_direction: Vector2 = Vector2.RIGHT
@@ -31,11 +33,14 @@ func _physics_process(delta):
 		titik_mula = global_position
 		is_direction_set = true
 
-	global_position += movement_direction * speed * delta
-
-	# Sampai had jarak drone: hilang, tak kira kena atau tidak
-	if global_position.distance_to(titik_mula) >= max_range:
+	# Sampai had jarak (atau titik hentam raycast Gun): berhenti tepat lalu hilang.
+	var had_jarak: float = jarak_perhenti if jarak_perhenti >= 0.0 else max_range
+	var langkah: float = speed * delta
+	if global_position.distance_to(titik_mula) + langkah >= had_jarak:
+		global_position = titik_mula + movement_direction * had_jarak
 		queue_free()
+		return
+	global_position += movement_direction * langkah
 
 func _on_body_entered(object):
 	var actual_enemy = object

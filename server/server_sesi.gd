@@ -128,8 +128,34 @@ func _spawn_mob_uji_gun() -> void:
 	mob.set("jenis_asal", JenisMob.Jenis.AGGRESSIVE)
 	_dunia.add_child(mob)
 	mob.set("hp", 20)
-	mob.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(0.0, 70.0)
+	mob.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(0.0, 170.0)
 	mob.set_meta("id_net", 900001)
+	# Fixture statik (tiada AI bergerak) di kawasan lapang bawah GateWalls.
+	mob.set_physics_process(false)
+	mob.set_process(false)
+	# Dinding pejal menegak + mob kedua di belakangnya (sebelah timur).
+	var dinding := StaticBody2D.new()
+	dinding.name = "DindingUjiGun"
+	dinding.collision_layer = 2
+	dinding.collision_mask = 0
+	var bentuk_d := CollisionShape2D.new()
+	var segi := RectangleShape2D.new()
+	segi.size = Vector2(6.0, 40.0)
+	bentuk_d.shape = segi
+	dinding.add_child(bentuk_d)
+	_dunia.add_child(dinding)
+	dinding.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(40.0, 100.0)
+	var mob2 := packed.instantiate() as Node2D
+	if mob2 != null:
+		mob2.name = "MusuhUjiGunDinding"
+		mob2.set("max_hp", 20)
+		mob2.set("jenis_asal", JenisMob.Jenis.AGGRESSIVE)
+		_dunia.add_child(mob2)
+		mob2.set("hp", 20)
+		mob2.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(80.0, 100.0)
+		mob2.set_meta("id_net", 900002)
+		mob2.set_physics_process(false)
+		mob2.set_process(false)
 
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
