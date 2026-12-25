@@ -94,7 +94,8 @@ func _jalan() -> void:
 	# --- Peraturan 3: berhenti + Mining Tool hidup tetapi tiada objek -> tiada api ---
 	kapal.set("_alat_aktif", true)
 	_langkah(kapal, Vector2.ZERO, 60)
-	_semak(gerudi.get("hidup") == true, "r3: Mining Tool hidup, gerudi berpusing")
+	_semak(gerudi.get("hidup") == false,
+		"r3: Mining Tool hidup tanpa sasaran, animasi gerudi berhenti")
 	_semak(kapal.get("_sasaran_lombong") == null and gerudi.get("menyentuh") == false,
 		"r3: tiada objek lombong dalam jangkauan gerudi")
 	_semak(float(ekzos.get("intensiti")) <= 0.01,
@@ -157,8 +158,8 @@ func _jalan() -> void:
 	# api mesti padam semula.
 	_pindah_meteorit(meteor, Vector2(0.0, -300.0))
 	_langkah(kapal, Vector2.ZERO, 60)
-	_semak(gerudi.get("hidup") == true and kapal.get("_sasaran_lombong") == null,
-		"r3b: Mining Tool masih hidup, objek dijauhkan, tiada sasaran")
+	_semak(gerudi.get("hidup") == false and kapal.get("_sasaran_lombong") == null,
+		"r3b: Mining Tool masih hidup, objek dijauhkan, gerudi berhenti")
 	_semak(float(ekzos.get("intensiti")) <= 0.01,
 		"r3b: gerudi tidak menggerudi objek, api padam (intensiti %.3f)"
 		% float(ekzos.get("intensiti")))
@@ -187,8 +188,8 @@ func _jalan() -> void:
 	kapal.set("_joystick_arah", Vector2(0.0, 1.0))
 	for _i in 40:
 		kapal.call("_physics_process", 1.0 / 60.0)
-	_semak(gerudi.get("hidup") == true and float(ekzos.get("intensiti")) >= 0.9,
-		"r1b: bergerak sambil Mining Tool hidup, api biasa (intensiti %.2f)"
+	_semak(gerudi.get("hidup") == false and float(ekzos.get("intensiti")) >= 0.9,
+		"r1b: bergerak sambil Mining Tool hidup tanpa sasaran, gerudi berhenti, api biasa (intensiti %.2f)"
 		% float(ekzos.get("intensiti")))
 	kapal.set("_joystick_arah", Vector2.ZERO)
 	# Berhenti semula tanpa objek lombong: api padam walaupun Mining Tool hidup.

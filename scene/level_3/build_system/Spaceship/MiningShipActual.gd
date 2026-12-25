@@ -273,13 +273,6 @@ var _tembus_aktif: bool = false
 var _kunci_gelung_lombong: String = ""
 ## true bila gelung bunyi gerudi kapal sedang diminta berbunyi.
 var _gelung_lombong_berbunyi: bool = false
-## Grace/histeresis keadaan menyentuh gerudi: hilang satu bingkai/sasaran
-## pecah sekejap tidak terus mematikan gerudi; kekal true selama ini (saat).
-## Nilai longgar ~0.4 s supaya bunyi drill berterusan tanpa mula/henti berulang.
-const MASA_GRACE_SENTUH_GERUDI: float = 0.4
-var _masa_sentuh_gerudi_terakhir: float = -1000.0
-var _token_grace_sentuh: int = 0
-var _timer_grace_sentuh_aktif: bool = false
 
 # ----------------------------------------------------------
 # Rupa: PNG sendiri + gerudi berpusing di hadapan
@@ -318,7 +311,8 @@ func keadaan_lombong() -> Dictionary:
 
 
 ## Cermin keadaan alat lombong daripada pemain lain. Tiada logik lombong:
-## hanya rupa gerudi yang dimainkan.
+## hanya rupa gerudi yang dimainkan. Tanpa sasaran sah (menyentuh false),
+## animasi dan gelung bunyi berhenti serta-merta.
 func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", warna_alur_html: String = "") -> void:
 	if _gerudi == null or not is_instance_valid(_gerudi):
 		return
@@ -326,21 +320,15 @@ func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", 
 		_gerudi.warna = Color.html(warna_html)
 	if warna_alur_html != "":
 		_gerudi.warna_alur = Color.html(warna_alur_html)
-	_gerudi.hidup = hidup
-	if not hidup:
-		# Alat dimatikan: bersih serta-merta tanpa grace.
-		_batalkan_grace_sentuh()
-		_gerudi.menyentuh = false
-		_gerudi.queue_redraw()
+	var aktif: bool = hidup and menyentuh
+	_gerudi.hidup = aktif
+	_gerudi.menyentuh = aktif
+	_gerudi.queue_redraw()
+	if not aktif:
 		_henti_gelung_lombong()
 		_hentikan_gegar_badan()
 		return
-	# Cermin MP guna grace yang sama: satu snapshot "tidak menyentuh" tidak
-	# terus mematikan gelung jika sentuhan kembali dalam ~0.4 saat.
-	_set_gerudi_menyentuh(menyentuh)
-	_gerudi.queue_redraw()
-	if not _gerudi.menyentuh:
-		_hentikan_gegar_badan()
+	_kemas_kini_gelung_lombong()
 
 
 ## Level upgrade semasa (0 = belum ada, 1..10 = level).
@@ -646,16 +634,14 @@ func _kemas_kini_senjata(delta: float) -> void:
 		_hentikan_gegar_sasaran()
 		_sasaran_lombong = calon
 		_masa_lombong = 0.0
-	# Alat hidup: gerudi sentiasa menyala. Bila hujung gerudi TIDAK menyentuh
-	# batu, gerudi hanya berpusing perlahan: tiada ketukan, tiada popup,
-	# tiada gegaran dan HP objek tidak berkurang.
-	_set_gerudi_aktif(true)
 	if _sasaran_lombong == null or not is_instance_valid(_sasaran_lombong):
+		# Tiada sasaran sah (contoh ikan lari keluar julat): animasi dan
+		# gelung bunyi gerudi berhenti serta-merta. Tembus objek lombong
+		# dikekalkan selagi Mining Tool hidup supaya peraturan kapal sama.
 		_sasaran_lombong = null
-		_set_gerudi_menyentuh(false)
-		_hentikan_gegar_sasaran()
-		_hentikan_gegar_badan()
+		_hentikan_gerudi_tanpa_sasaran()
 		return
+	_set_gerudi_aktif(true)
 	_set_gerudi_menyentuh(true)
 	_gegar_badan(GEGAR_LOMBONG)
 	_masa_lombong += delta
@@ -737,8 +723,6 @@ func _hentikan_gegar_sasaran() -> void:
 
 ## Hidupkan atau matikan rupa gerudi. Bila mati, kedudukan badan dipulihkan.
 func _set_gerudi_aktif(aktif: bool) -> void:
-	if not aktif:
-		_batalkan_grace_sentuh()
 	if _gerudi != null and is_instance_valid(_gerudi):
 		_gerudi.hidup = aktif
 		_gerudi.menyentuh = aktif and _gerudi.menyentuh
@@ -755,6 +739,21 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 	if _gerudi != null and is_instance_valid(_gerudi):
 		_gerudi.menyentuh = false
 	_hentikan_gegar_sasaran()
+
+
+## Hentikan animasi dan bunyi gerudi serta-merta bila tiada sasaran sah,
+## tanpa menukar keadaan tembus objek lombong (Mining Tool masih hidup).
+func _hentikan_gerudi_tanpa_sasaran() -> void:
+	_set_tembus(true)
+	if _gerudi != null and is_instance_valid(_gerudi):
+		_gerudi.hidup = false
+		_gerudi.menyentuh = false
+		_gerudi.queue_redraw()
+	_henti_gelung_lombong()
+	_hentikan_gegar_sasaran()
+	_hentikan_gegar_badan()
+	if _badan != null and is_instance_valid(_badan):
+		_badan.position = Vector2.ZERO
 
 
 ## Gelung gerudi kapal: berbunyi berulang hanya bila gerudi benar-benar
@@ -774,78 +773,27 @@ func _kemas_kini_gelung_lombong() -> void:
 
 func _henti_gelung_lombong() -> void:
 	if _kunci_gelung_lombong != "" and _gelung_lombong_berbunyi:
-		Sfx.henti_gelung(_kunci_gelung_lombong, 0.10)
+		Sfx.henti_gelung(_kunci_gelung_lombong, 0.0)
 	_gelung_lombong_berbunyi = false
 
 
-## Gerudi menusuk objek (putaran laju + tujah) atau hanya berpusing perlahan.
-## Keadaan menyentuh mempunyai grace ~0.4 s: kehilangan satu bingkai/sasaran
-## pecah tidak terus mematikan putaran laju; sentuh semula dalam tempoh itu
-## menyambung tanpa jeda. Gelung bunyi kekal berterusan selagi alat hidup
-## (walaupun sasaran pecah); alat dimatikan memaksa false dan henti serta-merta.
+## Gerudi menusuk objek (putaran laju + tujah) bila sasaran sah menyentuh.
+## Bila sentuh hilang, animasi dan gelung bunyi berhenti serta-merta; sasaran
+## baharu yang masuk julat menghidupkan semula gerudi dan bunyi.
 func _set_gerudi_menyentuh(sentuh: bool) -> void:
 	if _gerudi == null or not is_instance_valid(_gerudi):
 		return
 	if sentuh:
-		_masa_sentuh_gerudi_terakhir = Time.get_ticks_msec() / 1000.0
-		_token_grace_sentuh += 1
-		_timer_grace_sentuh_aktif = false
-		_pakai_menyentuh_gerudi(true)
-		return
-	if not _gerudi.menyentuh:
-		_batalkan_grace_sentuh()
-		return
-	if Time.get_ticks_msec() / 1000.0 - _masa_sentuh_gerudi_terakhir < MASA_GRACE_SENTUH_GERUDI:
-		_jadual_grace_sentuh()
-		return
-	_batalkan_grace_sentuh()
-	_pakai_menyentuh_gerudi(false)
-
-func _pakai_menyentuh_gerudi(sentuh: bool) -> void:
-	if _gerudi == null or not is_instance_valid(_gerudi):
-		return
-	var dulu: bool = _gerudi.menyentuh
-	_gerudi.menyentuh = sentuh
-	_gerudi.queue_redraw()
-	if sentuh:
+		_gerudi.hidup = true
+		_gerudi.menyentuh = true
+		_gerudi.queue_redraw()
 		_kemas_kini_gelung_lombong()
-	elif dulu:
-		# Sasaran pecah/hilang bukan sebab untuk mematikan bunyi gerudi:
-		# gelung hanya berhenti bila alat dimatikan (_set_gerudi_aktif(false)
-		# atau set_keadaan_lombong(hidup=false)).
-		if _gerudi.hidup:
-			_kemas_kini_gelung_lombong()
-		else:
-			_henti_gelung_lombong()
-		_hentikan_gegar_badan()
-
-func _batalkan_grace_sentuh() -> void:
-	_token_grace_sentuh += 1
-	_timer_grace_sentuh_aktif = false
-	_masa_sentuh_gerudi_terakhir = -1000.0
-
-func _jadual_grace_sentuh() -> void:
-	if _timer_grace_sentuh_aktif:
 		return
-	_timer_grace_sentuh_aktif = true
-	var token: int = _token_grace_sentuh
-	var sisa: float = maxf(0.0, MASA_GRACE_SENTUH_GERUDI - (Time.get_ticks_msec() / 1000.0 - _masa_sentuh_gerudi_terakhir))
-	if not is_inside_tree():
-		_selesai_grace_sentuh(token)
-		return
-	get_tree().create_timer(sisa).timeout.connect(_selesai_grace_sentuh.bind(token))
-
-func _selesai_grace_sentuh(token: int) -> void:
-	if token != _token_grace_sentuh:
-		return
-	_timer_grace_sentuh_aktif = false
-	if _gerudi == null or not is_instance_valid(_gerudi):
-		return
-	if Time.get_ticks_msec() / 1000.0 - _masa_sentuh_gerudi_terakhir < MASA_GRACE_SENTUH_GERUDI - 0.001:
-		_jadual_grace_sentuh()
-		return
-	if _gerudi.menyentuh:
-		_pakai_menyentuh_gerudi(false)
+	_gerudi.hidup = false
+	_gerudi.menyentuh = false
+	_gerudi.queue_redraw()
+	_henti_gelung_lombong()
+	_hentikan_gegar_badan()
 
 
 # ----------------------------------------------------------

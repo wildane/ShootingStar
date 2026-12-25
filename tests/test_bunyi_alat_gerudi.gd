@@ -7,9 +7,10 @@ extends Node2D
 ## K1-K7: animasi ayunan kekal 0.25 s; kapak guna SATU ketukan satu-shot
 ##        (harvest_kapak_ketuk.wav) setiap 0.375 s, tiada gelung kapak, dan
 ##        tidak berbunyi untuk pemain dalam kapal.
-## M1-M11: bunyi butang Mining Tool, gelung gerudi berterusan sepanjang alat
-##        hidup (grace 0.4 s; sasaran pecah tidak mematikan gelung), cermin MP,
-##        dan kapal lombong tiada bunyi kapak pemain.
+## M1-M11: bunyi butang Mining Tool, gelung gerudi hanya semasa sasaran sah
+##        (berhenti serta-merta bila sasaran hilang dan main semula bila
+##        sasaran baharu masuk julat), cermin MP, dan kapal lombong tiada
+##        bunyi kapak pemain.
 ## H1-H3: ketukan pertama harvest guna harvest_sekali (ketuk + chime),
 ##        ketukan seterusnya guna dapat_item (chime +1 yang sama).
 ## MP: cermin mayat server guna bunyi yang sama; pemain jauh dapat satu-shot.
@@ -217,6 +218,7 @@ func _jalan() -> void:
 	kapal.set("_dipandu", true)
 	await _tunggu(80)
 	var kunci_kapal := "kapal_lombong_%d" % kapal.get_instance_id()
+	var gerudi_kapal: Node2D = kapal.get("_gerudi")
 	var sebelum_on := _kira_main_biasa("railgun_on")
 	kapal.call("_togol_alat_lombong")
 	_semak(_kira_main_biasa("railgun_on") > sebelum_on
@@ -232,38 +234,27 @@ func _jalan() -> void:
 		"M3: bunyi drill main semasa kapal benar-benar menggerudi")
 	var gelung_d: Dictionary = Sfx.get("_gelung")
 	var pemain_awal = (gelung_d.get(kunci_kapal, {}) as Dictionary).get("pemain")
-	# M4: hilang sentuhan -> kekal menyentuh dalam grace ~0.4 s.
+	# M4: sasaran hilang -> animasi drill dan gelung bunyi berhenti serta-merta.
 	kapal.call("_set_gerudi_menyentuh", false)
-	await _tunggu(200)
-	var keadaan_grace: Dictionary = kapal.call("keadaan_lombong")
-	_semak(Sfx.gelung_aktif(kunci_kapal) and bool(keadaan_grace.get("menyentuh", false)),
-		"M4a: sentuh tempatan kekal true dalam grace 0.4 s selepas hilang satu bingkai")
-	# Sentuh semula dalam grace menyambung tanpa jeda dan menganjak masa tamat.
-	kapal.call("_set_gerudi_menyentuh", true)
-	await _tunggu(200)
-	_semak(Sfx.gelung_aktif(kunci_kapal),
-		"M4b: sentuh semula dalam grace kekalkan gelung tanpa jeda")
-	kapal.call("_set_gerudi_menyentuh", false)
-	await _tunggu(200)
-	_semak(Sfx.gelung_aktif(kunci_kapal),
-		"M4c: gelung masih aktif pada 200 ms (masih dalam grace 0.4 s)")
-	await _tunggu(300)
-	var keadaan_lepas: Dictionary = kapal.call("keadaan_lombong")
-	_semak(not bool(keadaan_lepas.get("menyentuh", true)) and Sfx.gelung_aktif(kunci_kapal),
-		"M4d: selepas grace tamat menyentuh false, tetapi gelung kekal kerana alat masih aktif")
-	# M4e: sasaran pecah / tiada sasaran semasa alat hidup -> gelung terus.
+	_semak(not Sfx.gelung_aktif(kunci_kapal)
+			and not bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", true))
+			and not bool(gerudi_kapal.get("hidup")),
+		"M4: sentuh hilang -> animasi dan gelung bunyi drill berhenti serta-merta")
+	# M4e: tiada sasaran semasa alat hidup -> kekal berhenti.
 	kapal.set("_sasaran_lombong", null)
 	kapal.call("_kemas_kini_senjata", 1.0 / 60.0)
-	_semak(Sfx.gelung_aktif(kunci_kapal)
+	_semak(not Sfx.gelung_aktif(kunci_kapal)
+			and not bool(gerudi_kapal.get("hidup"))
 			and not bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", true)),
-		"M4e: sasaran pecah semasa alat aktif tidak mematikan gelung drill")
-	# M4f: sentuh sasaran baharu -> gelung yang sama diteruskan (tiada mula semula).
+		"M4e: tiada sasaran semasa alat aktif, animasi dan gelung kekal berhenti")
+	# M4f: sasaran baharu masuk julat -> bunyi main semula dengan pemain sama.
 	kapal.call("_set_gerudi_menyentuh", true)
 	await _tunggu(50)
 	var gelung_d2: Dictionary = Sfx.get("_gelung")
 	var pemain_selepas = (gelung_d2.get(kunci_kapal, {}) as Dictionary).get("pemain")
-	_semak(Sfx.gelung_aktif(kunci_kapal) and pemain_selepas == pemain_awal,
-		"M4f: sentuh semula menggunakan pemain gelung yang sama tanpa mula semula")
+	_semak(Sfx.gelung_aktif(kunci_kapal) and pemain_selepas == pemain_awal
+			and bool(gerudi_kapal.get("hidup")),
+		"M4f: sentuh sasaran baharu hidupkan semula bunyi dan animasi gerudi")
 	# M8: matikan alat -> gelung berhenti serta-merta (selepas tangguh pendek).
 	var sebelum_off := _kira_main_biasa("railgun_off")
 	kapal.call("_togol_alat_lombong")
@@ -271,32 +262,26 @@ func _jalan() -> void:
 	_semak(_kira_main_biasa("railgun_off") > sebelum_off
 			and not Sfx.gelung_aktif(kunci_kapal),
 		"M8: tekan matikan drill main bunyi mati dan hentikan gelung")
-	# M5: cermin MP alat hidup tanpa sentuh (belum pernah sentuh) tiada bunyi.
+	# M5: cermin MP alat hidup tanpa sentuh -> tiada bunyi dan animasi berhenti.
 	kapal.call("set_keadaan_lombong", true, false)
 	await _tunggu(30)
-	_semak(not Sfx.gelung_aktif(kunci_kapal),
-		"M5: cermin MP alat hidup tanpa sentuh tiada bunyi drill")
+	_semak(not Sfx.gelung_aktif(kunci_kapal) and not bool(gerudi_kapal.get("hidup")),
+		"M5: cermin MP alat hidup tanpa sentuh tiada bunyi dan tiada animasi drill")
 	kapal.call("set_keadaan_lombong", true, true)
 	await _tunggu(30)
-	_semak(Sfx.gelung_aktif(kunci_kapal),
-		"M6: cermin MP mula bunyi drill bila menyentuh sasaran")
-	# M7: cermin MP guna grace ~0.4 s dan gelung kekal selagi alat hidup.
+	_semak(Sfx.gelung_aktif(kunci_kapal) and bool(gerudi_kapal.get("hidup")),
+		"M6: cermin MP mula bunyi dan animasi drill bila menyentuh sasaran")
+	# M7: cermin MP berhenti serta-merta bila sentuhan hilang, hidup semula bila kembali.
 	kapal.call("set_keadaan_lombong", true, false)
-	await _tunggu(200)
-	_semak(Sfx.gelung_aktif(kunci_kapal)
-			and bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", false)),
-		"M7a: cermin MP kekal menyentuh dalam grace selepas snapshot tidak menyentuh")
-	await _tunggu(300)
-	_semak(not bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", true))
-			and Sfx.gelung_aktif(kunci_kapal),
-		"M7b: cermin MP selepas grace menyentuh false, tetapi gelung kekal kerana alat hidup")
+	_semak(not Sfx.gelung_aktif(kunci_kapal)
+			and not bool((kapal.call("keadaan_lombong") as Dictionary).get("menyentuh", true))
+			and not bool(gerudi_kapal.get("hidup")),
+		"M7a: cermin MP tanpa sentuhan hentikan bunyi dan animasi serta-merta")
 	kapal.call("set_keadaan_lombong", true, true)
-	await _tunggu(40)
-	_semak(Sfx.gelung_aktif(kunci_kapal),
-		"M7c: cermin MP sentuh semula teruskan gelung yang sama")
+	_semak(Sfx.gelung_aktif(kunci_kapal) and bool(gerudi_kapal.get("hidup")),
+		"M7b: cermin MP sentuh semula hidupkan semula bunyi dan animasi drill")
 	kapal.call("set_keadaan_lombong", false, false)
-	await _tunggu(160)
-	_semak(not Sfx.gelung_aktif(kunci_kapal),
+	_semak(not Sfx.gelung_aktif(kunci_kapal) and not bool(gerudi_kapal.get("hidup")),
 		"M7d: cermin MP alat dimatikan menghentikan gelung drill")
 
 	# Kapal lombong menuai mayat: tiada bunyi kapak pemain.

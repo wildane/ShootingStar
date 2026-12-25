@@ -72,12 +72,22 @@ func _jalan() -> void:
 	_semak((gerudi.call("glow_v") as Dictionary).is_empty(),
 		"a0: alat mati, tiada geometri glow")
 
-	# Alat hidup tanpa sasaran: glow garisan V wujud.
+	# Alat hidup tanpa sasaran: tiada glow (drill berhenti).
 	kapal.set("_alat_aktif", true)
 	_lombong(kapal, 1.0 / 60.0)
 	gerudi.call("_process", 1.0 / 60.0)
+	var v_kosong: Dictionary = gerudi.call("glow_v")
+	_semak(v_kosong.is_empty() and gerudi.get("hidup") == false,
+		"a1: alat hidup tanpa sasaran, glow tiada dan gerudi berhenti")
+
+	# Sasaran sah dalam julat: glow garisan V wujud semula.
+	var meteor: Node2D = _buat_meteorit(akar, Vector2(0.0, -20.0))
+	await get_tree().process_frame
+	_lombong(kapal, 1.0 / 60.0)
+	gerudi.call("_process", 1.0 / 60.0)
 	var v: Dictionary = gerudi.call("glow_v")
-	_semak(not v.is_empty(), "a1: glow garisan V wujud bila alat hidup")
+	_semak(not v.is_empty() and gerudi.get("hidup") == true,
+		"a1b: glow garisan V wujud bila ada sasaran sah")
 	_semak(v.has("kiri") and v.has("kanan"), "a2: glow ada garisan kiri dan kanan")
 	_semak(not v.has("titik") and not v.has("segitiga"),
 		"a3: glow tiada geometri isi padu (tiada titik/segi tiga)")
@@ -156,10 +166,11 @@ func _jalan() -> void:
 		"d3: titik hujung V diletak pada hujung gerudi dalam badan kapal")
 
 	# Tujah gerudi: glow ikut kedudukan gerudi.
-	var meteor: Node2D = _buat_meteorit(akar, Vector2(0.0, -20.0))
 	await get_tree().process_frame
 	badan.rotation = 0.0
 	kapal.global_position = Vector2.ZERO
+	meteor.global_position = Vector2(0.0, -20.0)
+	meteor.set("global_center_position", Vector2(0.0, -20.0))
 	kapal.set("_alat_aktif", true)
 	_lombong(kapal, 0.05)
 	var kedudukan_awal: Vector2 = gerudi.position
@@ -192,8 +203,9 @@ func _jalan() -> void:
 	meteor.set("global_center_position", Vector2(0.0, -60.0))
 	_lombong(kapal, 1.5)
 	_semak(int(meteor.get("hp")) == 10, "f5: hujung gerudi tidak sentuh, HP meteorit kekal")
-	_semak(not (gerudi.call("glow_v") as Dictionary).is_empty(),
-		"f6: glow tetap wujud bila alat hidup walaupun tiada sentuhan")
+	_semak((gerudi.call("glow_v") as Dictionary).is_empty()
+			and gerudi.get("hidup") == false,
+		"f6: tiada sasaran dalam julat -> glow hilang dan gerudi berhenti")
 
 	# Alat dimatikan: glow hilang.
 	kapal.call("_togol_alat_lombong")
@@ -205,9 +217,11 @@ func _jalan() -> void:
 
 	# Gerudi hilang: tiada ralat skrip.
 	kapal.call("_togol_alat_lombong")
+	meteor.global_position = Vector2(0.0, -20.0)
+	meteor.set("global_center_position", Vector2(0.0, -20.0))
 	_lombong(kapal, 1.0 / 60.0)
 	_semak(not (gerudi.call("glow_v") as Dictionary).is_empty(),
-		"e4: glow hidup semula bila alat dihidupkan")
+		"e4: glow hidup semula bila alat dihidupkan dan ada sasaran")
 	gerudi.queue_free()
 	await get_tree().process_frame
 	kapal.call("_kemas_kini_senjata", 1.0 / 60.0)

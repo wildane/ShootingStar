@@ -1871,16 +1871,25 @@ func _kapal_cari_lombong(k: Dictionary):
 	return terdekat
 
 func _tick_lombong_kapal(k: Dictionary, delta: float, peng: int) -> void:
+	var dulu_menyentuh: bool = bool(k.get("alat_menyentuh", false))
 	if bool(k.get("rosak", false)) or not bool(k.get("alat_aktif", false)) or peng <= 0:
 		k["alat_menyentuh"] = false
 		k["masa_lombong"] = 0.0
+		if dulu_menyentuh:
+			_hantar_kapal()
 		return
 	var sasaran = _kapal_cari_lombong(k)
 	if sasaran == null:
 		k["alat_menyentuh"] = false
 		k["masa_lombong"] = 0.0
+		# Sasaran hilang/keluar julat: maklumkan segera kepada klien supaya
+		# animasi dan gelung bunyi gerudi berhenti tanpa menunggu snapshot.
+		if dulu_menyentuh:
+			_hantar_kapal()
 		return
 	k["alat_menyentuh"] = true
+	if not dulu_menyentuh:
+		_hantar_kapal()
 	k["masa_lombong"] = float(k.get("masa_lombong", 0.0)) + delta
 	while float(k["masa_lombong"]) >= SELA_LOMBONG and is_instance_valid(sasaran):
 		k["masa_lombong"] = float(k["masa_lombong"]) - SELA_LOMBONG
