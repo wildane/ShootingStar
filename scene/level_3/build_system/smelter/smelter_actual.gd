@@ -549,6 +549,11 @@ func _tukar_halaman(langkah: int) -> void:
 		_bingkai_resipi = -1
 	_kemas_halaman_resipi()
 	_kemas_kini_ui()
+	_bunyi_halaman_ditukar()
+
+## Hook bunyi tukar halaman kad resipi. Lalai tiada bunyi; Kitchen meng-override.
+func _bunyi_halaman_ditukar() -> void:
+	pass
 
 # Hanya kad pada halaman semasa dipaparkan; anak panah dimatikan di hujung.
 func _kemas_halaman_resipi() -> void:
@@ -1830,8 +1835,22 @@ func _on_body_exited(body: Node2D) -> void:
 		player_dekat = false
 		_kemas_kini_warna_visual()
 		if menu_ui:
+			var dibuka: bool = menu_ui.visible
 			menu_ui.hide()
+			if dibuka:
+				_bunyi_menu_ditutup_tambahan()
 		_kemas_bunyi_craft()
+
+## Hook bunyi bila menu ditutup selain butang toggle/Close. Lalai tiada bunyi.
+func _bunyi_menu_ditutup_tambahan() -> void:
+	pass
+
+## Hook bunyi menu dibuka/ditutup. Lalai ikut bunyi relau asal.
+func _bunyi_menu_dibuka() -> void:
+	Sfx.mainkan("menu_relau", -7.0)
+
+func _bunyi_menu_ditutup() -> void:
+	Sfx.mainkan("menu_tutup", -7.0)
 
 func _input(event: InputEvent) -> void:
 	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
@@ -1893,11 +1912,11 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 	if menu_ui:
 		# Menu yang sedang terbuka akan ditutup: mainkan bunyi tutup generik.
 		if menu_ui.visible:
-			Sfx.mainkan("menu_tutup", -7.0)
+			_bunyi_menu_ditutup()
 		menu_ui.visible = not menu_ui.visible
 		if menu_ui.visible:
 			KunciMenuSentuh.kunci(menu_ui)
-			Sfx.mainkan("menu_relau", -7.0)
+			_bunyi_menu_dibuka()
 			# Minta state terkini daripada server supaya paparan pertama betul.
 			if _rangkaian_klien():
 				_hantar_tindakan({"aksi": "sync"})
@@ -1907,7 +1926,10 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 
 func _on_butang_tutup_pressed() -> void:
 	if menu_ui:
+		var dibuka: bool = menu_ui.visible
 		menu_ui.hide()
+		if dibuka:
+			_bunyi_menu_ditutup_tambahan()
 	_kemas_bunyi_craft()
 
 # Kos bina ikut Smelter_Preview.tscn: 6 Basic Iron Ore + 2 Raw Silica.

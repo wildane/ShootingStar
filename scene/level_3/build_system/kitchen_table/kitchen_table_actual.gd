@@ -93,6 +93,32 @@ func _ready() -> void:
 
 
 ## Kitchen ada 6 kad resipi (5 kad sedia ada + kad Fish Soup).
+## Hook bunyi khusus Kitchen sahaja. Perabot lain kekal bunyi asal.
+func _bunyi_menu_dibuka() -> void:
+	Sfx.mainkan_perabot_buka()
+
+func _bunyi_menu_ditutup() -> void:
+	Sfx.mainkan_perabot_tutup()
+
+func _bunyi_menu_ditutup_tambahan() -> void:
+	Sfx.mainkan_perabot_tutup()
+
+func _bunyi_halaman_ditukar() -> void:
+	Sfx.mainkan_perabot_halaman()
+
+## Loop proses Kitchen: WAV penuh 3.0 saat (sama dengan MASA_LEBUR).
+func _kemas_bunyi_craft() -> void:
+	var patut: bool = menu_ui != null and menu_ui.visible and sedang_lebur \
+		and not _berhenti_selepas_unit
+	if patut:
+		Sfx.mula_perabot_proses(self)
+	else:
+		Sfx.henti_perabot_proses(self)
+
+func _exit_tree() -> void:
+	Sfx.henti_perabot_proses(self)
+	super()
+
 func _senarai_nama_kad() -> Array:
 	return ["KadSteel", "KadAir", "KadShield", "KadPil", "KadIkan", "KadSup"]
 
