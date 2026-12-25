@@ -1,0 +1,217 @@
+extends Node2D
+
+## Ujian headless bunyi ambient & muzik lawan (SP: default, MP: -- --mod=mp).
+## - A1-A5: ambient guna angkasa_chord_irama.mp3 sebagai gelung 20 saat,
+##   aras kekal -13 dB; muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB.
+## - B1-B5: kumpulan MobMengejar mencetuskan muzik lawan; ambien perlahan
+##   keluar (0.25 s), kekal senyap semasa lawan, dan masuk semula selepas
+##   TEMPOH_LAWAN + pudar 0.9 s.
+## - MP: mob cermin (husk/raider, piranha, boss, lebah, semut) masuk/keluar
+##   kumpulan MobMengejar ikut keadaan server, kemudian ambient kembali.
+
+const MW_SCRIPT := preload("res://scene/level_3/MultiplayerWorld.gd")
+const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
+const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
+const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
+const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const SEMUT_SCENE := preload("res://scene/biome/koloni_ant/semut_worker.tscn")
+
+var lulus: bool = true
+var mp_mode: bool = false
+var _pemain: Node2D = null
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mod=mp":
+			mp_mode = true
+	NetworkManager.aktif = false
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+
+func _ambien() -> AudioStreamPlayer:
+	return Sfx.get("_ambien") as AudioStreamPlayer
+
+
+func _muzik() -> AudioStreamPlayer:
+	return Sfx.get("_muzik_lawan") as AudioStreamPlayer
+
+
+func _stats_muzik(stream: AudioStreamWAV) -> Dictionary:
+	var data: PackedByteArray = stream.data
+	var jumlah := data.size() / 2
+	var jumlah2 := 0.0
+	var puncak := 0.0
+	for i in jumlah:
+		var v: float = float(data.decode_s16(i * 2)) / 32768.0
+		jumlah2 += v * v
+		puncak = maxf(puncak, absf(v))
+	var rms: float = sqrt(jumlah2 / float(maxi(jumlah, 1)))
+	return {
+		"rms_db": 20.0 * log(maxf(rms, 0.000001)) / log(10.0),
+		"peak_db": 20.0 * log(maxf(puncak, 0.000001)) / log(10.0),
+	}
+
+
+func _keadaan_musuh(jenis_state: int, keadaan: int, marah: float = 0.0) -> Dictionary:
+	return {"jenis_state": jenis_state, "keadaan": keadaan, "marah": marah,
+		"fasa": "", "amaran": 0.0}
+
+
+func _mob_uji(scene: PackedScene) -> Node2D:
+	var m := scene.instantiate() as Node2D
+	m.set_meta("dari_server", true)
+	add_child(m)
+	m.set_physics_process(false)
+	m.set_process(false)
+	return m
+
+
+func _jalan() -> void:
+	await _tunggu(80)
+	_pemain = Node2D.new()
+	_pemain.name = "PemainUji"
+	_pemain.add_to_group("Player")
+	add_child(_pemain)
+
+	var konstan: Dictionary = (Sfx.get_script() as GDScript).get_script_constant_map()
+	var isipadu_lawan: float = float(konstan.get("ISIPADU_LAWAN", 0.0))
+	var isipadu_ambien: float = float(konstan.get("ISIPADU_AMBIEN", 0.0))
+
+	# --- A: fail ambient, loop dan aras ---
+	var amb := _ambien()
+	var muzik := _muzik()
+	_semak(amb != null and muzik != null, "A0: pemain ambient dan muzik lawan wujud")
+	if amb == null or muzik == null:
+		_selesai()
+		return
+	_semak(amb.stream is AudioStreamMP3
+			and str(konstan.get("FAIL_AMBIEN", "")) == "angkasa_chord_irama.mp3"
+			and ResourceLoader.exists("res://audio/angkasa_chord_irama.mp3"),
+		"A1: ambient guna fail angkasa_chord_irama.mp3")
+	var mp3 := amb.stream as AudioStreamMP3
+	_semak(mp3 != null and mp3.loop and absf(mp3.get_length() - 20.0) < 0.5,
+		"A2: ambient MP3 bertanda loop, panjang ~20 s (%.3f s)" % (mp3.get_length() if mp3 != null else 0.0))
+	_semak(amb.playing and absf(amb.volume_db - isipadu_ambien) < 0.01 and isipadu_ambien == -13.0,
+		"A3: ambient kekal di aras -13 dB (%.2f dB)" % amb.volume_db)
+	var st: Dictionary = _stats_muzik(muzik.stream as AudioStreamWAV)
+	var eff_rms: float = float(st.get("rms_db", 0.0)) + isipadu_lawan
+	var eff_puncak: float = float(st.get("peak_db", 0.0)) + isipadu_lawan
+	_semak(eff_rms > -33.8 and eff_rms < -32.2 and eff_puncak > -25.8 and eff_puncak < -24.2,
+		"A4: muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB (RMS %.2f, puncak %.2f, volume %.1f dB)" % [
+			eff_rms, eff_puncak, isipadu_lawan])
+	_semak(not muzik.playing, "A5: muzik lawan senyap bila tiada mob mengejar")
+
+	if not mp_mode:
+		var mob := Node.new()
+		mob.name = "MobUji"
+		add_child(mob)
+		JenisMob.set_mengejar(mob, true)
+		await _tunggu(120)
+		_semak(muzik.playing and amb.volume_db < -14.0 and amb.volume_db > -39.9,
+			"B1: mob mengejar cetuskan muzik lawan; ambien sedang pudar (%.2f dB)" % amb.volume_db)
+		await _tunggu(780)
+		_semak(muzik.playing and absf(muzik.volume_db - isipadu_lawan) < 0.5
+				and amb.volume_db <= -39.0,
+			"B2: muzik lawan naik ke aras sasaran, ambien keluar (muzik %.2f dB, ambien %.2f dB)" % [
+				muzik.volume_db, amb.volume_db])
+		JenisMob.set_mengejar(mob, false)
+		await _tunggu(900)
+		_semak(muzik.playing and amb.volume_db <= -39.0,
+			"B3: muzik lawan kekal sebentar (TEMPOH_LAWAN) dan ambien kekal keluar")
+		await _tunggu(3200)
+		_semak(not muzik.playing, "B4: muzik lawan berhenti selepas tempoh lawan tamat")
+		await _tunggu(1100)
+		_semak(amb.playing and absf(amb.volume_db - isipadu_ambien) < 0.5,
+			"B5: ambien kembali ke aras asal (%.2f dB)" % amb.volume_db)
+	else:
+		await _jalan_mp(muzik, isipadu_lawan, isipadu_ambien)
+
+	if is_instance_valid(_pemain):
+		_pemain.queue_free()
+	_selesai()
+
+
+func _jalan_mp(muzik: AudioStreamPlayer, isipadu_lawan: float, isipadu_ambien: float) -> void:
+	var amb := _ambien()
+	var dunia = MW_SCRIPT.new()
+	dunia.name = "DuniaUji"
+	var husk := _mob_uji(HUSK_SCENE)
+	dunia.call("_kemas_kini_state_musuh", husk, _keadaan_musuh(2, 2))
+	_semak(husk.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP1: husk cermin masuk MobMengejar bila server hantar keadaan KEJAR")
+	await _tunggu(120)
+	_semak(muzik.playing and amb.volume_db < -14.0 and amb.volume_db > -39.9,
+		"MP2: muzik lawan dicetuskan daripada keadaan server; ambien sedang pudar (%.2f dB)" % amb.volume_db)
+	await _tunggu(780)
+	_semak(muzik.playing and absf(muzik.volume_db - isipadu_lawan) < 0.5
+			and amb.volume_db <= -39.0,
+		"MP3: aras muzik lawan dan pudar ambien sama macam SP")
+	dunia.call("_kemas_kini_state_musuh", husk, _keadaan_musuh(2, 0))
+	_semak(not husk.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP4: husk cermin keluar MobMengejar bila server hantar keadaan TENANG")
+	await _tunggu(4100)
+	_semak(not muzik.playing, "MP5: muzik lawan berhenti selepas tempoh lawan tamat")
+	await _tunggu(1100)
+	_semak(amb.playing and absf(amb.volume_db - isipadu_ambien) < 0.5,
+		"MP6: ambien kembali ke aras asal selepas lawan habis (%.2f dB)" % amb.volume_db)
+
+	# Piranha: SERANG (3) = mengejar; TENANG (0) = berhenti.
+	var piranha := _mob_uji(PIRANHA_SCENE)
+	dunia.call("_kemas_kini_state_musuh", piranha, _keadaan_musuh(2, 3))
+	var piranha_on: bool = piranha.is_in_group(JenisMob.KUMPULAN_MENGEJAR)
+	dunia.call("_kemas_kini_state_musuh", piranha, _keadaan_musuh(2, 0))
+	_semak(piranha_on and not piranha.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP7: piranha cermin ikut keadaan serang/tenang")
+
+	# Boss AquaHusk: enum sendiri KEJAR=1; DUDUK/BALIK bukan muzik lawan.
+	var boss := _mob_uji(BOSS_SCENE)
+	var boss_mini: bool = boss.is_in_group("miniboss")
+	dunia.call("_kemas_kini_state_musuh", boss, _keadaan_musuh(2, 1))
+	var boss_on: bool = boss.is_in_group(JenisMob.KUMPULAN_MENGEJAR)
+	dunia.call("_kemas_kini_state_musuh", boss, _keadaan_musuh(2, 2))
+	var boss_off: bool = not boss.is_in_group(JenisMob.KUMPULAN_MENGEJAR)
+	_semak(boss_mini and boss_on and boss_off,
+		"MP8: boss cermin masuk MobMengejar bila KEJAR dan keluar bila BALIK")
+
+	# Lebah: marah > 0 dan ada pemain; 0 = berhenti (kumpulan Lebah sudah dibuang).
+	var lebah := _mob_uji(LEBAH_SCENE)
+	lebah.remove_from_group("Lebah")
+	dunia.call("_kemas_kini_state_musuh", lebah, _keadaan_musuh(2, 2, 5.0))
+	var lebah_on: bool = lebah.is_in_group(JenisMob.KUMPULAN_MENGEJAR)
+	dunia.call("_kemas_kini_state_musuh", lebah, _keadaan_musuh(2, 0, 0.0))
+	_semak(lebah_on and not lebah.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP9: lebah cermin ikut nilai marah/tenang")
+
+	# Semut: keadaan != TENANG = mengejar.
+	var semut := _mob_uji(SEMUT_SCENE)
+	dunia.call("_kemas_kini_state_musuh", semut, _keadaan_musuh(2, 2))
+	var semut_on: bool = semut.is_in_group(JenisMob.KUMPULAN_MENGEJAR)
+	dunia.call("_kemas_kini_state_musuh", semut, _keadaan_musuh(2, 0))
+	_semak(semut_on and not semut.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP10: semut cermin ikut keadaan mengejar/tenang")
+
+	JenisMob.set_mengejar(husk, false)
+	for nod in [husk, piranha, boss, lebah, semut]:
+		if is_instance_valid(nod):
+			nod.queue_free()
+	await _tunggu(60)
+	dunia.free()
+
+
+func _selesai() -> void:
+	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

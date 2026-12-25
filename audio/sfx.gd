@@ -16,10 +16,13 @@ const BILANGAN_PEMAIN_2D: int = 24
 ## Bunyi melebihi jarak ini sudah hampir tidak kedengaran (max_distance 480).
 ## Bunyi dekat (<= 520 px) kekal dimainkan tanpa perubahan.
 const JARAK_BUNYI_JAUH: float = 520.0
-const TEMPOH_AMBIEN: float = 14.0
-const KADAR_AMBIEN: int = 11025  # lebih rendah supaya penjanaan pantas
-# Muzik lawan sengaja lebih kuat daripada ambien biasa.
-const ISIPADU_LAWAN: float = 6.0
+const TEMPOH_AMBIEN: float = 20.0
+const KADAR_AMBIEN: int = 11025  # kadar aliran ambient lama (tidak lagi dijana)
+# Fail ambient baharu (klip 20 saat, dimainkan sebagai gelung tanpa jeda).
+const FAIL_AMBIEN: String = "angkasa_chord_irama.mp3"
+# Muzik lawan diselaraskan dengan ambien: ~-33 dB RMS dan puncak ~-25 dB
+# apabila dimainkan pada ISIPADU_LAWAN (rujukan compare_ambient_lawan_sama).
+const ISIPADU_LAWAN: float = -19.7
 const ISIPADU_AMBIEN: float = -13.0
 # Saat tanpa serangan baru sebelum muzik lawan berhenti dan ambien kembali.
 const TEMPOH_LAWAN: float = 4.0
@@ -381,7 +384,7 @@ func isipadu_ambien(db: float) -> void:
 		p.volume_db = db
 
 func _mula_ambien() -> void:
-	var stream := _jana_ambien()
+	var stream := _muat_gelung_audio(FAIL_AMBIEN)
 	if stream == null:
 		return
 	_ambien = AudioStreamPlayer.new()
@@ -428,23 +431,32 @@ func _sedia_fail_audio(nama: String, fail: String) -> void:
 	_aliran[nama] = stream
 	_giliran[nama] = 0
 
-# Daftar aliran gelung berasingan supaya bunyi satu tembakan tidak berulang.
-func _sedia_gelung_stream(nama: String, fail: String) -> void:
+# Muat fail audio sebagai aliran gelung berasingan (loop tanpa jeda).
+func _muat_gelung_audio(fail: String) -> AudioStream:
 	var laluan: String = "res://audio/" + fail
 	if not ResourceLoader.exists(laluan):
 		push_warning("Sfx: fail bunyi gelung tiada - " + laluan)
-		return
+		return null
 	var asal := load(laluan) as AudioStream
 	if asal == null:
-		return
+		return null
 	var stream := asal.duplicate() as AudioStream
 	if stream is AudioStreamMP3:
-		(stream as AudioStreamMP3).loop = true
+		var m := stream as AudioStreamMP3
+		m.loop = true
+		m.loop_offset = 0.0
 	elif stream is AudioStreamWAV:
 		var w := stream as AudioStreamWAV
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		w.loop_begin = 0
 		w.loop_end = int(roundf(w.get_length() * float(w.mix_rate)))
+	return stream
+
+# Daftar aliran gelung berasingan supaya bunyi satu tembakan tidak berulang.
+func _sedia_gelung_stream(nama: String, fail: String) -> void:
+	var stream := _muat_gelung_audio(fail)
+	if stream == null:
+		return
 	_aliran_gelung[nama] = stream
 
 # Daftar bunyi daripada fail WAV projek (aset biome).
@@ -671,57 +683,7 @@ func _jana_lombong() -> AudioStreamWAV:
 	_normal(s, 0.9)
 	return _ke_stream(s, false)
 
-# ---- Ambien angkasa: pad lembut + bintang berkelip --------------------
-
-func _jana_ambien() -> AudioStreamWAV:
-	var kadar: int = KADAR_AMBIEN
-	var gelung: int = int(kadar * TEMPOH_AMBIEN)
-	var silang: int = int(kadar * 1.0)  # crossfade untuk gelung licin
-	var n: int = gelung + silang
-	var s := PackedFloat32Array()
-	s.resize(n)
-	# Pad lembut: A2, E3, C4 — setiap satu dua oscillator detune supaya
-	# ada "beating" perlahan seperti bunyi ambient angkasa.
-	var nada := [110.0, 164.81, 261.63]
-	var lfo_kadar := [1.0, 2.0, 3.0]
-	for i in n:
-		var t: float = float(i) / float(kadar)
-		var pad: float = 0.0
-		for j in nada.size():
-			var f: float = nada[j]
-			var am: float = 0.5 + 0.5 * sin(TAU * lfo_kadar[j] * t / TEMPOH_AMBIEN + float(j) * 1.7)
-			pad += (sin(TAU * f * t) + 0.6 * sin(TAU * f * 1.004 * t)) * am
-		pad /= float(nada.size()) * 1.6
-		# Kilau tinggi yang berdenyut perlahan.
-		var kilau: float = sin(TAU * 1046.5 * t + 1.5 * sin(TAU * 2.0 * t / TEMPOH_AMBIEN)) * 0.05
-		kilau *= 0.5 + 0.5 * sin(TAU * 3.0 * t / TEMPOH_AMBIEN + 0.8)
-		s[i] = pad * 0.9 + kilau
-	# Bintang berkelip: loceng halus bertaburan sepanjang gelung.
-	var nada_bintang := [1318.5, 1568.0, 1760.0, 2093.0]
-	for _k in 12:
-		var mula: float = randf_range(0.5, TEMPOH_AMBIEN - 2.0)
-		var f2: float = nada_bintang.pick_random()
-		var amp: float = randf_range(0.05, 0.11)
-		var i0: int = int(mula * kadar)
-		var panjang: int = int(2.0 * kadar)
-		var fasa2: float = 0.0
-		for i in panjang:
-			var idx: int = i0 + i
-			if idx >= n:
-				break
-			var t2: float = float(i) / float(kadar)
-			fasa2 += TAU * f2 / float(kadar)
-			s[idx] += sin(fasa2) * exp(-t2 * 2.0) * amp
-	_normal(s, 0.5)
-	# Crossfade hujung ke kepala supaya gelung tidak "pop".
-	for i in silang:
-		var w: float = float(i) / float(silang)
-		s[i] = s[i] * w + s[n - silang + i] * (1.0 - w)
-	var hasil := PackedFloat32Array()
-	hasil.resize(gelung)
-	for i in gelung:
-		hasil[i] = s[i]
-	return _ke_stream(hasil, true, kadar)
+# ---- Ambien angkasa: fail MP3 gelung (angkasa_chord_irama.mp3) --------
 
 # ---- Bunyi teleport: whoosh tenaga + nada sci-fi ---------------------
 

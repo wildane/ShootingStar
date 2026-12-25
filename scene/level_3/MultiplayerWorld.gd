@@ -1682,7 +1682,8 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 	_dapat_bekas_musuh().add_child(musuh)
 	# Keluarkan dari kumpulan AI SELEPAS masuk pokok: skrip mob menambah
 	# kumpulan itu dalam _ready().
-	for kumpulan in ["enemy", "enemies", "Raider", "Lebah", "PengawalLebah", "Mayat"]:
+	for kumpulan in ["enemy", "enemies", "Raider", "Lebah", "PengawalLebah", "Mayat",
+			JenisMob.KUMPULAN_MENGEJAR]:
 		if musuh.is_in_group(kumpulan):
 			musuh.remove_from_group(kumpulan)
 	# Kumpulan sasaran dron (tidak kacau AI).
@@ -1738,6 +1739,10 @@ func _kemas_kini_state_musuh(nod, state: Dictionary) -> void:
 		nod.set("keadaan", int(state.get("keadaan", 0)))
 	if nod.has_method("pakai_state_server"):
 		nod.call("pakai_state_server", state)
+	# Segerakkan kumpulan muzik lawan dengan keadaan server (sama seperti SP).
+	var mengejar: bool = JenisMob.mengejar_dari_state_server(
+		nod, int(state.get("keadaan", 0)), float(state.get("marah", 0.0)))
+	JenisMob.set_mengejar(nod, mengejar)
 
 func _gerakkan_musuh(delta: float) -> void:
 	for id in _musuh.keys():
@@ -1814,6 +1819,7 @@ func _buang_musuh(id: String) -> void:
 		_spawn_musuh_tertunda.erase(id)
 	var nod = _musuh.get(id)
 	if nod != null and is_instance_valid(nod):
+		JenisMob.set_mengejar(nod, false)
 		nod.queue_free()
 	_musuh.erase(id)
 	_musuh_sasaran.erase(id)

@@ -203,7 +203,7 @@ func _hantar_musuh_lari() -> void:
 			if v is Vector2:
 				vel = v
 		var jenis := _jenis_musuh(nod)
-		senarai.append({
+		var data_laju := {
 			"id": int(nod.get_meta("id_net")),
 			"jenis": jenis,
 			"x": n.global_position.x,
@@ -215,7 +215,16 @@ func _hantar_musuh_lari() -> void:
 			"jenis_state": int(JenisMob.jenis_nod(nod)),
 			"keadaan": int(JenisMob.keadaan_nod(nod)),
 			"lari": ikan_lari,
-		})
+		}
+		# Lebah hanya dihantar dalam snapshot laju: sertakan kemarahan/fasa
+		# supaya cermin klien boleh memicu muzik lawan dan visual sama macam SP.
+		if "_marah" in nod and nod.get("_marah") != null:
+			data_laju["marah"] = float(nod.get("_marah"))
+		if "_fasa_serang" in nod and nod.get("_fasa_serang") != null:
+			data_laju["fasa"] = str(nod.get("_fasa_serang"))
+		if "_amaran" in nod and nod.get("_amaran") != null:
+			data_laju["amaran"] = float(nod.get("_amaran"))
+		senarai.append(data_laju)
 	if senarai.is_empty():
 		return
 	_hantar_snapshot_semua({"type": "musuh_laju", "musuh": senarai})

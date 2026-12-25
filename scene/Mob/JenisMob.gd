@@ -76,6 +76,26 @@ static func set_mengejar(mob: Node, mengejar: bool) -> void:
 	else:
 		mob.remove_from_group(KUMPULAN_MENGEJAR)
 
+## Mob cermin MP: tentukan keahlian kumpulan muzik lawan daripada keadaan
+## yang dihantar server. Peraturan sama dengan mob SP masing-masing, jadi
+## Sfx.muzik_lawan dan pudar ambien dikongsi tanpa logik audio berasingan.
+static func mengejar_dari_state_server(mob: Node, keadaan: int, marah: float) -> bool:
+	if mob == null or not is_instance_valid(mob):
+		return false
+	var pokok := mob.get_tree()
+	if pokok == null:
+		return false
+	if not is_instance_valid(pokok.get_first_node_in_group("Player")):
+		return false
+	# Lebah: marah dan masih ada pemain (SP: _marah > 0 dan pemain sah).
+	if "_marah" in mob:
+		return marah > 0.0
+	# Boss AquaHusk guna enum sendiri: DUDUK=0, KEJAR=1, BALIK=2.
+	if mob.is_in_group("miniboss"):
+		return keadaan == 1
+	# Husk/Raider/Piranha/Semut: mengejar atau menyerang, bukan TENANG.
+	return keadaan != Keadaan.TENANG
+
 static func nama_jenis(jenis: int) -> String:
 	match jenis:
 		Jenis.PASSIVE:
