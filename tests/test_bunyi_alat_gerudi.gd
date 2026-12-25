@@ -4,7 +4,7 @@ extends Node2D
 ## A1-A4: fail audio sebenar didaftar dalam Sfx (satu tembakan + gelung).
 ## G1-G4: gelung gerudi lombong WAV tanpa celah main sepanjang animasi
 ##        melombong dan berhenti bila melombong tamat.
-## K1-K7: animasi ayunan 0.375 s; kapak guna SATU ketukan satu-shot
+## K1-K7: animasi ayunan kekal 0.25 s; kapak guna SATU ketukan satu-shot
 ##        (harvest_kapak_ketuk.wav) setiap 0.375 s, tiada gelung kapak, dan
 ##        tidak berbunyi untuk pemain dalam kapal.
 ## M1-M11: bunyi butang Mining Tool, gelung gerudi berterusan sepanjang alat
@@ -144,7 +144,7 @@ func _jalan() -> void:
 		_semak(not Sfx.gelung_aktif(kunci_gerudi),
 			"G4: gelung gerudi berhenti bila melombong tamat")
 
-	# --- K: animasi 0.375 s; bunyi kapak 0.375 s setiap ketuk ---
+	# --- K: animasi kekal 0.25 s; bunyi kapak 0.375 s setiap ketuk ---
 	var alat := astro.get_node_or_null("SpriteAlat")
 	_semak(alat != null, "K1: SpriteAlat wujud")
 	if alat != null:
@@ -153,10 +153,10 @@ func _jalan() -> void:
 		var jumlah := 0.0
 		for t in tempoh:
 			jumlah += float(t)
-		_semak(absf(jumlah - 0.375) < 0.0001
-				and int(alat.call("_bingkai_pada", 0.376)) == 0
-				and int(alat.call("_bingkai_pada", 0.178)) == 4,
-			"K2: satu ayunan = 0.375 s (2.67 ketukan/saat, 12 bingkai)")
+		_semak(absf(jumlah - 0.25) < 0.0001
+				and int(alat.call("_bingkai_pada", 0.251)) == 0
+				and int(alat.call("_bingkai_pada", 0.125)) == 4,
+			"K2: satu ayunan kekal 0.25 s (4 ketukan/saat, 12 bingkai)")
 		var mayat_tanda := Node2D.new()
 		add_child(mayat_tanda)
 		astro.set_meta("mayat_harvest_aktif", mayat_tanda)
@@ -175,8 +175,9 @@ func _jalan() -> void:
 			.get_script_constant_map().get("SELA_BUNYI_KAPAK", 0.0))
 		var kitaran_kapak: float = float((alat.get_script() as GDScript)
 			.get_script_constant_map().get("KITARAN_HARVEST", 0.0))
-		_semak(sela_kapak >= 0.35 and sela_kapak <= 0.4 and absf(kitaran_kapak - sela_kapak) < 0.0001,
-			"K4: jarak bunyi dan ayunan kapak %.3f s (dalam julat 0.35-0.4 s)" % sela_kapak)
+		_semak(sela_kapak >= 0.35 and sela_kapak <= 0.4 and absf(kitaran_kapak - 0.25) < 0.0001,
+			"K4: jarak bunyi %.3f s (dalam julat 0.35-0.4 s), ayunan kekal %.3f s"
+			% [sela_kapak, kitaran_kapak])
 		var panjang_ketuk: float = s_ketuk.get_length() if s_ketuk != null else 99.0
 		_semak(panjang_ketuk > 0.0 and panjang_ketuk <= sela_kapak,
 			"K4b: fail ketuk %.3f s tidak lebih panjang daripada jarak %.3f s (tiada bertindih)"

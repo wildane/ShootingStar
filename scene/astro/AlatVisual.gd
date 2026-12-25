@@ -18,11 +18,11 @@ extends Sprite2D
 ## Bilangan bingkai mendatar dalam lembaran.
 @export var bilangan_frame: int = 12
 ## Tempoh setiap bingkai (saat). Panjang boleh kurang daripada bilangan_frame;
-## bingkai selebihnya guna nilai terakhir. Jumlah = 0.375 saat, sama dengan
-## jarak bunyi ketuk kapak (`SELA_BUNYI_KAPAK`).
+## bingkai selebihnya guna nilai terakhir. Jumlah = 0.25 saat = 4 ketukan
+## kapak sesaat; empat ayunan genap dalam kitaran 1 saat (`sela_harvest`).
 @export var tempoh_frame: Array[float] = [
-	0.0525, 0.04125, 0.0375, 0.03375,
-	0.02625, 0.02625, 0.02625, 0.02625, 0.02625, 0.02625, 0.02625, 0.02625,
+	0.035, 0.0275, 0.025, 0.0225,
+	0.0175, 0.0175, 0.0175, 0.0175, 0.0175, 0.0175, 0.0175, 0.0175,
 ]
 ## "harvest" untuk mayat, "lombong" untuk meteorit/batu lombong.
 @export var mod_aksi: String = "harvest"
@@ -40,8 +40,8 @@ const OFFSET_HARVEST: Vector2 = Vector2(54.0, -68.0)
 ## 0.65 saat tetapi masih lebih panjang daripada fail ketuk supaya tiada
 ## ketukan bertindih. Kadar +1, HP dan drop tidak berubah.
 const SELA_BUNYI_KAPAK: float = 0.375
-## Satu kitaran ayunan harvest = 0.375 s, sama dengan jarak bunyi ketuk.
-const KITARAN_HARVEST: float = SELA_BUNYI_KAPAK
+## Satu kitaran ayunan harvest = 0.25 s (4 ayunan/saat), tidak berubah.
+const KITARAN_HARVEST: float = 0.25
 
 var _aktif: bool = false
 var _angkasa_aktif: bool = false
@@ -94,7 +94,7 @@ func _process(delta: float) -> void:
 
 ## Bunyi kapak: satu ketukan satu-shot setiap 0.375 s, tiada gelung.
 ## Ketukan pertama datang daripada harvest_sekali; fungsi ini membunyikan
-## ketukan seterusnya pada jarak tetap tanpa mengubah kadar +1.
+## ketukan seterusnya pada jarak tetap tanpa mengubah ayunan atau kadar +1.
 func _kemas_kini_gelung(astro: Node, delta: float) -> void:
 	if mod_aksi != "harvest":
 		return
