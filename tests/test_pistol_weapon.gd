@@ -12,6 +12,7 @@ const FABRICATOR_SCENE := preload("res://scene/level_3/build_system/fabricator/F
 const PISTOL_VISUAL := preload("res://scene/astro/PistolVisual.gd")
 const ITEM_SCENE := preload("res://scene/Item/0043Pistol/0043Pistol.tscn")
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const SHEET_IDLE := preload("res://assets/astronout/walk/astro_idle_base.png")
 const SHEET_WALK := preload("res://assets/astronout/walk/astro_walk_base.png")
 const SHEET_FLOAT_IDLE := preload("res://assets/astronout/walk/astro_float_idle.png")
@@ -42,6 +43,26 @@ func _tunggu(ms: int) -> void:
 	var akhir := Time.get_ticks_msec() + ms
 	while Time.get_ticks_msec() < akhir:
 		await get_tree().process_frame
+
+
+## Pecahan piksel badan sprite yang bertindih dengan kotak pistol (0..1).
+## Kotak pistol dalam piksel bingkai: tebal 54, panjang 209 (selepas putaran).
+func _tindih_badan(sprite: Node2D, sheet: Texture2D, fw: int, fh: int, pistol: Sprite2D) -> float:
+	var pos_bingkai: Vector2 = pistol.position.rotated(-sprite.rotation) / absf(sprite.scale.x) \
+		+ Vector2(fw * 0.5, fh * 0.5)
+	var img: Image = sheet.get_image()
+	var kiri: int = int(round(pos_bingkai.x - 27.0))
+	var atas: int = int(round(pos_bingkai.y - 104.5))
+	var kena := 0
+	for y in range(atas, atas + 209):
+		if y < 0 or y >= fh:
+			continue
+		for x in range(kiri, kiri + 54):
+			if x < 0 or x >= img.get_width():
+				continue
+			if img.get_pixel(x, y).a > 0.12:
+				kena += 1
+	return float(kena) / float(54 * 209)
 
 
 func _item_pistol() -> Dictionary:
@@ -163,14 +184,19 @@ func _jalan() -> void:
 		sprite_base.rotation = -PI * 0.5
 		await _tunggu(50)
 		var arah_kanan: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01
-		var pos_kanan: bool = pistol.position.x > 0.5 and pistol.position.y > 0.5
+		# Menghadap kanan (rotation -90°): tangan kanan di sisi bawah skrin.
+		var pos_kanan: bool = pistol.position.y > 4.0
 		sprite_base.rotation = 0.0
+		sprite_base.texture = SHEET_IDLE
+		sprite_base.frame = 0
+		pistol.call("_kemas_kini")
 		await _tunggu(50)
 		var ikut_bawah: bool = absf(angle_difference(pistol.rotation, PI * 0.5)) < 0.01
 		var skala_ikut: bool = pistol.scale.is_equal_approx(sprite_base.scale)
-		_semak(arah_kanan and pos_kanan and ikut_bawah and skala_ikut,
-			"P10: pistol ikut putaran arah pemain dan skala sprite sedia ada (%s, skala %s)" % [
-				str(pistol.rotation), str(pistol.scale)])
+		var tindih_bawah: float = _tindih_badan(sprite_base, SHEET_IDLE, 400, 330, pistol)
+		_semak(arah_kanan and pos_kanan and ikut_bawah and skala_ikut and tindih_bawah < 0.10,
+			"P10: pistol di kanan pemain, ikut putaran/skala, di luar badan (tindih %.1f%%, %s)" % [
+				tindih_bawah * 100.0, str(pistol.position)])
 		# Kepala beranimasi: pistol ikut sudut dan anjakan kepala setiap bingkai.
 		sprite_base.texture = SHEET_WALK
 		sprite_base.frame = 0
@@ -199,15 +225,19 @@ func _jalan() -> void:
 		await _tunggu(60)
 		var ikut_angkasa: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01 \
 			and pistol.scale.is_equal_approx(sprite_angkasa.scale) and pistol.visible \
-			and pistol.position.x > 0.5 and pistol.position.y > 0.5
+			and pistol.position.y > 4.0
 		_semak(ikut_angkasa, "P11: pistol ikut arah dan skala SpriteAngkasa dalam AngkasaState")
 		# Terbang menghadap atas (rotation 0): pistol mesti di tangan kanan,
-		# bukan tenggelam dalam helmet.
+		# di luar siluet badan, bukan tenggelam dalam helmet.
 		sprite_angkasa.rotation = 0.0
+		sprite_angkasa.texture = SHEET_FLOAT_IDLE
+		sprite_angkasa.frame = 0
 		pistol.call("_kemas_kini")
 		var pos_terbang: Vector2 = pistol.position
-		_semak(pos_terbang.x > 4.0 and pos_terbang.y < 0.0,
-			"P11b: pistol terbang kelihatan di tangan kanan, bukan dalam kepala (%s)" % str(pos_terbang))
+		var tindih_terbang: float = _tindih_badan(sprite_angkasa, SHEET_FLOAT_IDLE, 400, 450, pistol)
+		_semak(pos_terbang.x > 6.5 and pos_terbang.y < 0.0 and tindih_terbang < 0.10,
+			"P11b: pistol terbang di tangan kanan, luar badan (tindih %.1f%%, %s)" % [
+				tindih_terbang * 100.0, str(pos_terbang)])
 		# Kepala terapung beranimasi: pistol ikut sudut kepala setiap bingkai.
 		sprite_angkasa.texture = SHEET_FLOAT_IDLE
 		sprite_angkasa.frame = 0
@@ -225,6 +255,21 @@ func _jalan() -> void:
 		sprite_angkasa.frame = 0
 		sm.call("tukar_state", sm.get_node("BaseState"))
 		await _tunggu(120)
+
+	# Space Suit: SuitVisual mesti menyalin sprite badan, bukan pistol.
+	if is_instance_valid(_pemain) and pistol != null:
+		if sprite_base != null:
+			sprite_base.visible = true
+		EquipSuitRef.set_aktif(_pemain, true)
+		await _tunggu(120)
+		var suit := _pemain.get_node_or_null("SuitVisual") as Sprite2D
+		var suit_ok: bool = suit != null and suit.visible and suit.texture != pistol.texture \
+			and sprite_base != null and suit.texture == (sprite_base as Sprite2D).texture
+		_semak(suit_ok, "P14: SuitVisual menyalin sprite badan, bukan tekstur pistol")
+		EquipSuitRef.set_aktif(_pemain, false)
+		if suit != null:
+			suit.queue_free()
+		await _tunggu(60)
 
 	# Panel dibuka semula: pilihan Weapon kekal.
 	await _tutup_panel()

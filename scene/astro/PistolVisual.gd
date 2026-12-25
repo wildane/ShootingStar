@@ -11,10 +11,13 @@ const TEKSTUR_PISTOL: Texture2D = preload("res://scene/astro/pistol_topdown.png"
 const SKALA_LALAI: float = 0.037
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 ## Titik pegangan tangan kanan dalam piksel bingkai sumber, relatif pusat
-## bingkai (400x330 base / 400x450 angkasa). Dipilih pada sarung tangan kanan
-## supaya pistol tidak tenggelam dalam helmet, termasuk semasa terbang.
-const ANCHOR_BASE: Vector2 = Vector2(-130.0, 30.0)   # (70, 195) pada 400x330
-const ANCHOR_ANGKASA: Vector2 = Vector2(145.0, -50.0) # (345, 175) pada 400x450
+## bingkai (400x330 base / 400x450 angkasa). Nilai dipilih pada tepi luar
+## sarung tangan kanan supaya pistol berada di luar siluet badan dan tidak
+## bertindih dengan helmet. Base (menghadap bawah): glove kanan di kiri
+## bingkai, x = -198 (pinggir luar glove, badan mula ~x=21). Angkasa
+## (menghadap atas): glove kanan di kanan bingkai, x = +200 (tepi glove ~377).
+const ANCHOR_BASE: Vector2 = Vector2(-198.0, -15.0)  # (2, 150) pada 400x330
+const ANCHOR_ANGKASA: Vector2 = Vector2(200.0, -50.0) # (400, 175) pada 400x450
 
 var _aktif: bool = false
 
@@ -47,9 +50,9 @@ static func set_senjata(pemain: Node, id_item: String) -> void:
 func _ready() -> void:
 	texture = TEKSTUR_PISTOL
 	centered = true
-	# Di atas lapisan Aurora/cutout dan SpriteAlat (z 1) supaya pistol kekal
-	# kelihatan walaupun memakai suit Aurora.
-	z_index = 2
+	# Di atas lapisan Aurora/cutout (z mutlak 12) dan SpriteAlat (z 1)
+	# supaya pistol kekal kelihatan walaupun memakai suit Aurora.
+	z_index = 3
 	_aktif = false
 	visible = false
 	set_process(false)

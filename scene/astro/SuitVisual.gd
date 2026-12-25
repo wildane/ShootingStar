@@ -66,8 +66,14 @@ func _cari_sprite_aktif() -> Sprite2D:
 		return null
 	var terjumpa: Sprite2D = null
 	for anak in pemain.get_children():
-		if anak is Sprite2D and anak != self:
-			var sprite: Sprite2D = anak as Sprite2D
-			if sprite.visible and sprite.texture != null:
-				terjumpa = sprite
+		if not (anak is Sprite2D) or anak == self:
+			continue
+		var nama: String = str(anak.name)
+		# Hanya sprite badan pemain. Jangan salin pistol, alat atau lombok
+		# (anak Sprite2D lain) menjadi visual Space Suit.
+		if nama != "SpriteAngkasa" and nama != "SpriteBase":
+			continue
+		var sprite: Sprite2D = anak as Sprite2D
+		if sprite.visible and sprite.texture != null:
+			terjumpa = sprite
 	return terjumpa
