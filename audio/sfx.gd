@@ -383,6 +383,8 @@ func mula_langkah(jenis: String, pic: float = 1.0) -> void:
 	var nm := get_node_or_null("/root/NetworkManager")
 	if nm != null and bool(nm.get("mod_server")):
 		return
+	var vol := isipadu_terlaras(nama, ISIPADU_LANGKAH)
+	var pic_mahu: float = clampf(pic, PITCH_LANGKAH_MIN, PITCH_LANGKAH_MAX)
 	var pemain: AudioStreamPlayer = null
 	var ent = _gelung.get(KUNCI_LANGKAH_PEMAIN)
 	if ent is Dictionary and ent.get("pemain") is AudioStreamPlayer and is_instance_valid(ent.get("pemain")):
@@ -393,12 +395,26 @@ func mula_langkah(jenis: String, pic: float = 1.0) -> void:
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(pemain)
 		_gelung[KUNCI_LANGKAH_PEMAIN] = {"pemain": pemain, "nama": nama}
-	elif str(_gelung[KUNCI_LANGKAH_PEMAIN].get("nama", "")) != nama or pemain.stream != _aliran_gelung[nama]:
+		pemain.stream = _aliran_gelung[nama]
+		pemain.volume_db = vol
+		pemain.pitch_scale = pic_mahu
+		pemain.play()
+		return
+	if str(_gelung[KUNCI_LANGKAH_PEMAIN].get("nama", "")) != nama or pemain.stream != _aliran_gelung[nama]:
+		# Tukar permukaan sahaja: tukar stream dan mula semula sekali.
 		pemain.stop()
 		_gelung[KUNCI_LANGKAH_PEMAIN]["nama"] = nama
-	pemain.stream = _aliran_gelung[nama]
-	pemain.volume_db = isipadu_terlaras(nama, ISIPADU_LANGKAH)
-	pemain.pitch_scale = clampf(pic, PITCH_LANGKAH_MIN, PITCH_LANGKAH_MAX)
+		pemain.stream = _aliran_gelung[nama]
+		pemain.volume_db = vol
+		pemain.pitch_scale = pic_mahu
+		pemain.play()
+		return
+	# Permukaan sama: JANGAN tetapkan semula `stream` atau `play()` setiap
+	# frame. Itu akan me-restart loop dan menyebabkan bunyi tersangkut.
+	if not is_equal_approx(pemain.volume_db, vol):
+		pemain.volume_db = vol
+	if absf(pemain.pitch_scale - pic_mahu) > 0.001:
+		pemain.pitch_scale = pic_mahu
 	if not pemain.playing:
 		pemain.play()
 
@@ -408,7 +424,7 @@ func henti_langkah() -> void:
 	if not (ent is Dictionary):
 		return
 	var pemain = ent.get("pemain")
-	if is_instance_valid(pemain):
+	if is_instance_valid(pemain) and bool(pemain.playing):
 		pemain.stop()
 
 ## Untuk ujian: benar bila gelung langkah sedang bermain.

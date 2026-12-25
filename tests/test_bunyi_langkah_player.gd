@@ -81,6 +81,24 @@ func _jalan() -> void:
 		"L2a: berjalan atas lantai besi main loop besi (%s)" % Sfx.nama_langkah_aktif())
 	_semak(is_equal_approx(Sfx.pitch_langkah(), 1.0),
 		"L3a: kelajuan 50/max 50 -> pitch 1.0 (%.2f)" % Sfx.pitch_langkah())
+	# Loop mesti berterusan (posisi main bertambah) walaupun mula_langkah
+	# dipanggil setiap frame oleh komponen.
+	var ent_langkah = (Sfx.get("_gelung") as Dictionary).get("langkah_pemain")
+	var pemain_langkah: AudioStreamPlayer = ent_langkah.get("pemain") if ent_langkah is Dictionary else null
+	var bil_komponen: int = 0
+	for anak in _pemain.get_children():
+		if str(anak.name) == "FootstepComponent":
+			bil_komponen += 1
+	var bil_pemain_langkah: int = 0
+	for anak in Sfx.get_children():
+		if str(anak.name).begins_with("PemainLangkah"):
+			bil_pemain_langkah += 1
+	_semak(bil_komponen == 1 and bil_pemain_langkah == 1 and pemain_langkah != null,
+		"L2d: hanya satu komponen dan satu pemain langkah aktif")
+	await get_tree().create_timer(0.35).timeout
+	var pos_satu: float = pemain_langkah.get_playback_position() if pemain_langkah != null else -1.0
+	_semak(pemain_langkah != null and pemain_langkah.playing and pos_satu > 0.15,
+		"L2e: loop main berterusan tanpa restart setiap frame (pos %.2f s)" % pos_satu)
 
 	# L3: tempo ikut kelajuan, had 0.6x..1.6x.
 	_pemain.velocity = Vector2(10, 0)
@@ -95,6 +113,16 @@ func _jalan() -> void:
 	await _tunggu_frame(2)
 	_semak(Sfx.langkah_aktif() and is_equal_approx(Sfx.pitch_langkah(), 0.6),
 		"L3d: nisbah 0.5 dihadkan ke 0.6x (%.2f)" % Sfx.pitch_langkah())
+	# Tukar kelajuan berulang kali: posisi loop mesti terus maju, bukan mula
+	# semula dari awal.
+	var pos_sebelum: float = pemain_langkah.get_playback_position() if pemain_langkah != null else -1.0
+	_pemain.velocity = Vector2(30, 0)
+	await _tunggu_frame(2)
+	_pemain.velocity = Vector2(80, 0)
+	await get_tree().create_timer(0.25).timeout
+	var pos_semasa: float = pemain_langkah.get_playback_position() if pemain_langkah != null else -1.0
+	_semak(pemain_langkah != null and pemain_langkah.playing and pos_semasa > pos_sebelum + 0.05,
+		"L3e: tempo berubah tanpa restart loop (%.2f -> %.2f s)" % [pos_sebelum, pos_semasa])
 
 	# L2: luar lantai (asteroid/pulau/tanah) -> loop pasir; tukar semula ke besi.
 	_pemain.global_position = Vector2(40, 8)
@@ -110,7 +138,8 @@ func _jalan() -> void:
 	# L4: berhenti.
 	_pemain.velocity = Vector2.ZERO
 	await _tunggu_frame(2)
-	_semak(not Sfx.langkah_aktif(), "L4a: pemain berhenti -> bunyi langkah berhenti")
+	_semak(not Sfx.langkah_aktif() and (pemain_langkah == null or not pemain_langkah.playing),
+		"L4a: pemain berhenti -> bunyi langkah berhenti tanpa sisa")
 
 	# L4: dalam kapal.
 	_pemain.velocity = Vector2(50, 0)
