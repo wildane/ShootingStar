@@ -110,24 +110,24 @@ func _jalan() -> void:
 	var jumlah_tempoh := 0.0
 	for t in tempoh:
 		jumlah_tempoh += float(t)
-	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.035) < 0.0001
-			and absf(float(tempoh[1]) - 0.0275) < 0.0001
-			and absf(float(tempoh[2]) - 0.025) < 0.0001
-			and absf(float(tempoh[3]) - 0.0225) < 0.0001
-			and absf(float(tempoh[4]) - 0.0175) < 0.0001
-			and absf(float(tempoh[11]) - 0.0175) < 0.0001,
-		"H5: timing frame 35/27.5/25/22.5 ms dan 17.5 ms untuk s04-s11")
-	_semak(absf(jumlah_tempoh - 0.25) < 0.0001,
-		"H5a: satu ayunan penuh = 0.25 saat = 4 ketukan kapak sesaat (jumlah %.3f s)" % jumlah_tempoh)
+	_semak(tempoh.size() == 12 and absf(float(tempoh[0]) - 0.0525) < 0.0001
+			and absf(float(tempoh[1]) - 0.04125) < 0.0001
+			and absf(float(tempoh[2]) - 0.0375) < 0.0001
+			and absf(float(tempoh[3]) - 0.03375) < 0.0001
+			and absf(float(tempoh[4]) - 0.02625) < 0.0001
+			and absf(float(tempoh[11]) - 0.02625) < 0.0001,
+		"H5: timing frame 52.5/41.25/37.5/33.75 ms dan 26.25 ms untuk s04-s11")
+	_semak(absf(jumlah_tempoh - 0.375) < 0.0001,
+		"H5a: satu ayunan penuh = 0.375 saat = 2.67 ketukan kapak sesaat (jumlah %.3f s)" % jumlah_tempoh)
 
 	# Timing bingkai tepat (modul diuji tanpa process automatik).
 	alat.set_process(false)
 	var bingkai_ok := true
-	for pasangan in [[0.0, 0], [0.034, 0], [0.036, 1], [0.061, 1], [0.063, 2],
-			[0.086, 2], [0.088, 3], [0.109, 3], [0.111, 4], [0.126, 4],
-			[0.128, 5], [0.144, 5], [0.146, 6], [0.161, 6], [0.163, 7],
-			[0.179, 7], [0.181, 8], [0.196, 8], [0.198, 9], [0.214, 9],
-			[0.216, 10], [0.231, 10], [0.233, 11], [0.249, 11], [0.251, 0]]:
+	for pasangan in [[0.0, 0], [0.051, 0], [0.054, 1], [0.0915, 1], [0.0945, 2],
+			[0.129, 2], [0.132, 3], [0.1635, 3], [0.1665, 4], [0.189, 4],
+			[0.192, 5], [0.216, 5], [0.219, 6], [0.2415, 6], [0.2445, 7],
+			[0.2685, 7], [0.2715, 8], [0.294, 8], [0.297, 9], [0.321, 9],
+			[0.324, 10], [0.3465, 10], [0.3495, 11], [0.3735, 11], [0.3765, 0]]:
 		var b: int = int(alat.call("_bingkai_pada", float(pasangan[0])))
 		if b != int(pasangan[1]):
 			bingkai_ok = false
@@ -143,8 +143,8 @@ func _jalan() -> void:
 	_semak(alat.visible and alat.texture == SHEET_BASE and not spr_base.visible
 			and absf(alat.rotation - spr_base.rotation) < 0.001,
 		"H6: BaseState papar lembaran base, ikut rotation SpriteBase, sorok SpriteBase")
-	alat.call("_process", 0.04)
-	_semak(alat.frame == 1, "H6b: animasi pickaxe bergerak ke frame 1 selepas 35 ms")
+	alat.call("_process", 0.06)
+	_semak(alat.frame == 1, "H6b: animasi pickaxe bergerak ke frame 1 selepas 52.5 ms")
 	alat.call("_process", 0.30)
 	var bingkai_sebelum_ketuk: int = alat.frame
 	alat.call("tanda_ketukan")
