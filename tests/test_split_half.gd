@@ -174,6 +174,24 @@ func _total_id(senarai, id: String) -> int:
 func _berat(senarai) -> float:
 	return STATUS.berat_senarai(senarai if typeof(senarai) == TYPE_ARRAY else [])
 
+func _slot_q(grid: GridContainer) -> Array:
+	var hasil: Array = []
+	if grid == null or not is_instance_valid(grid):
+		return hasil
+	for s in grid.get_children():
+		var d = s.get("data")
+		if typeof(d) == TYPE_DICTIONARY and not (d as Dictionary).is_empty():
+			hasil.append("%s:%d" % [str(d.get("id", "")), int(d.get("kuantiti", 0))])
+	return hasil
+
+func _bil_slot_id(grid: GridContainer, id: String, qty: int = -1) -> int:
+	var n := 0
+	for s in _slot_q(grid):
+		var t := str(s)
+		if t.begins_with(id + ":") and (qty < 0 or t == "%s:%d" % [id, qty]):
+			n += 1
+	return n
+
 func _tekan_belah(panel, data: Variant, dari_atas: bool) -> void:
 	if data == null:
 		return
@@ -227,7 +245,8 @@ func _semak_pager_rapat(awalan: String, panel: Control, pager: HBoxContainer,
 			awalan + ": semua anak panah dalam panel")
 
 func _semak_butang_belah(awalan: String, panel: Control, grid: GridContainer,
-		label_berat: Label = null, btn_override = null) -> void:
+		label_berat: Label = null, btn_override = null, indeks_baris: int = 5,
+		nama_baris: String = "kedua") -> void:
 	var btn = btn_override if btn_override != null else panel.get("butang_belah")
 	_semak(btn != null and is_instance_valid(btn) and btn.visible,
 		awalan + ": butang Split Half wujud & kelihatan")
@@ -244,10 +263,10 @@ func _semak_butang_belah(awalan: String, panel: Control, grid: GridContainer,
 	_semak(pr.encloses(br), awalan + ": butang Split Half dalam panel")
 	_semak(br.position.x >= gr.end.x - 0.5,
 		"%s: butang di kanan grid (%.1f vs %.1f)" % [awalan, br.position.x, gr.end.x])
-	var slot: Control = grid.get_child(mini(5, grid.get_child_count() - 1)) as Control
+	var slot: Control = grid.get_child(mini(indeks_baris, grid.get_child_count() - 1)) as Control
 	if slot != null:
 		_semak(absf(br.get_center().y - slot.get_global_rect().get_center().y) <= 1.5,
-			awalan + ": butang sebaris baris kedua grid")
+			awalan + ": butang sebaris baris %s grid" % nama_baris)
 	var tindih := false
 	for anak in grid.get_children():
 		if anak is Control and (anak as Control).visible and br.intersects((anak as Control).get_global_rect()):
@@ -302,6 +321,25 @@ func _uji_sp() -> void:
 	_semak(is_equal_approx(_berat(kapal.simpanan), berat_kapal_asal)
 			and is_equal_approx(_berat(_senarai_inv()), berat_pemain_asal),
 		"SHIP atas: berat kapal & pemain tidak berubah selepas split")
+	# Kekal dua stack selepas render beberapa bingkai & susun semula grid.
+	await _tunggu(300)
+	_semak(_bil_slot_id(ship.grid_kapal, "item_0009", 5) == 2
+			and _slot_q(ship.grid_kapal).size() == 5
+			and _total_id(kapal.simpanan, "item_0009") == 10,
+		"SHIP atas: grid papar dua stack 5 + 5 selepas render (%s)"
+		% str(_slot_q(ship.grid_kapal)))
+	ship.segarkan()
+	await _tunggu(150)
+	_semak(_bil_slot_id(ship.grid_kapal, "item_0009", 5) == 2,
+		"SHIP atas: dua stack 5 + 5 kekal selepas segarkan/susun semula")
+	ship.visible = false
+	await _tunggu(60)
+	ship.visible = true
+	await _tunggu(150)
+	_semak(_kuantiti_entri(kapal.simpanan, "item_0009") == [5, 5]
+			and _bil_slot_id(ship.grid_kapal, "item_0009", 5) == 2
+			and not is_same(kapal.simpanan[0], kapal.simpanan[1]),
+		"SHIP atas: dua stack 5 + 5 berasingan kekal selepas panel ditutup & dibuka semula")
 
 	# Ganjil 9 -> 5 + 4 (separuh besar di slot asal)
 	await _tekan_belah(ship, _entri_id(kapal.simpanan, "item_0003"), true)
@@ -319,17 +357,42 @@ func _uji_sp() -> void:
 			and _kuantiti_entri(kapal.simpanan, "item_0010") == [1],
 		"SHIP atas: item 1 unit tiada tindakan")
 
-	# Halaman penuh 20 item: tiada split, tiada drop
+	# Halaman pertama penuh 20 item tetapi kapasiti kapal 40: split mesti jadi
+	# dan stack baharu masuk halaman kedua (bukan ditolak kerana halaman penuh).
 	var penuh: Array[Dictionary] = []
-	for i in 20:
+	for i in 19:
 		penuh.append(_item("item_0009", 3))
+	penuh.append(_item("item_0003", 10))
 	kapal.simpanan = penuh
+	ship.set("_halaman_kapal", 0)
 	ship.segarkan()
-	await get_tree().process_frame
+	await _tunggu(120)
+	await _tekan_belah(ship, kapal.simpanan[19], true)
+	await _tunggu(200)
+	_semak(kapal.simpanan.size() == 21
+			and _kuantiti_entri(kapal.simpanan, "item_0003") == [5, 5]
+			and not is_same(kapal.simpanan[19], kapal.simpanan[20]),
+		"SHIP atas: halaman 1 penuh -> split jadi dua stack berasingan (21 entri)")
+	var lbl_kapal := ship.label_halaman_kapal as Label
+	_semak(lbl_kapal != null and lbl_kapal.text == "1/2",
+		"SHIP atas: pager jadi 1/2 selepas stack baharu masuk halaman 2 (%s)"
+		% (lbl_kapal.text if lbl_kapal != null else "-"))
+	ship.call("_tukar_halaman_kapal", 1)
+	await _tunggu(150)
+	_semak(_slot_q(ship.grid_kapal) == ["item_0003:5"],
+		"SHIP atas: halaman 2 papar stack kecil 5 (%s)" % str(_slot_q(ship.grid_kapal)))
+	# Kapasiti 40 entri penuh: tiada split, tiada drop/hilang.
+	var kapasiti_penuh: Array[Dictionary] = []
+	for i in 40:
+		kapasiti_penuh.append(_item("item_0009", 3))
+	kapal.simpanan = kapasiti_penuh
+	ship.set("_halaman_kapal", 0)
+	ship.segarkan()
+	await _tunggu(120)
 	await _tekan_belah(ship, kapal.simpanan[0], true)
-	_semak(kapal.simpanan.size() == 20
-			and _kuantiti_entri(kapal.simpanan, "item_0009") == [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3],
-		"SHIP atas: halaman penuh 20 item -> tiada split, tiada item hilang/drop")
+	await _tunggu(150)
+	_semak(kapal.simpanan.size() == 40 and _total_id(kapal.simpanan, "item_0009") == 120,
+		"SHIP atas: kapasiti 40 penuh -> tiada split, tiada item hilang/drop")
 
 	# Section bawah (Player Inventory) genap, ganjil, halaman penuh
 	kapal.simpanan = _typed([_item("item_0009", 10)])
@@ -346,11 +409,19 @@ func _uji_sp() -> void:
 	for i in 20:
 		inv_penuh.append(_item("item_0009", 3))
 	_set_inv(inv_penuh)
+	ship.set("_halaman_beg", 0)
 	ship.segarkan()
-	await get_tree().process_frame
-	await _tekan_belah(ship, _entri_id(_senarai_inv(), "item_0009"), false)
-	_semak(_senarai_inv().size() == 20 and _total_id(_senarai_inv(), "item_0009") == 60,
-		"SHIP bawah: halaman penuh 20 item -> tiada split, jumlah kekal 60")
+	await _tunggu(120)
+	await _tekan_belah(ship, _senarai_inv()[0], false)
+	await _tunggu(200)
+	_semak(_senarai_inv().size() == 21 and _total_id(_senarai_inv(), "item_0009") == 60
+			and _kuantiti_entri(_senarai_inv(), "item_0009")[0] == 2
+			and _kuantiti_entri(_senarai_inv(), "item_0009")[20] == 1,
+		"SHIP bawah: halaman 1 penuh -> split jadi 2 + 1 di halaman 2, jumlah kekal 60")
+	ship.call("_tukar_halaman_beg", 1)
+	await _tunggu(150)
+	_semak(_slot_q(ship.grid_beg) == ["item_0009:1"],
+		"SHIP bawah: halaman 2 papar stack kecil 1 (%s)" % str(_slot_q(ship.grid_beg)))
 	ship.queue_free()
 	kapal.queue_free()
 	await _tunggu(60)
@@ -375,6 +446,30 @@ func _uji_sp() -> void:
 	await _tekan_belah(bag, _entri_id(_senarai_inv(), "item_0003"), false)
 	_semak(_kuantiti_entri(_senarai_inv(), "item_0003") == [5, 4],
 		"BAG bawah: 9 -> 5 + 4")
+	await _tunggu(300)
+	_semak(_slot_q(bag.grid_kapal) == ["item_0009:5", "item_0009:5"],
+		"BAG atas: grid papar dua stack 5+5 selepas render (%s)" % str(_slot_q(bag.grid_kapal)))
+	bag.segarkan()
+	await _tunggu(150)
+	_semak(_kuantiti_entri(beg.simpanan, "item_0009") == [5, 5]
+			and _slot_q(bag.grid_kapal) == ["item_0009:5", "item_0009:5"],
+		"BAG atas: dua stack 5+5 kekal selepas segarkan/susun semula")
+	# Simpan/muat beg (ke_data/dari_data melalui spawn) tidak boleh cantum balik.
+	var skrip_beg = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+	var beg_simpan = skrip_beg.spawn(self, Vector2.ZERO, beg.simpanan.duplicate(true))
+	await _tunggu(100)
+	_semak(beg_simpan != null and _kuantiti_entri(beg_simpan.simpanan, "item_0009") == [5, 5],
+		"BAG atas: spawn/simpan kekal dua stack 5+5")
+	if beg_simpan != null:
+		var data_beg: Dictionary = beg_simpan.ke_data()
+		var beg_muat = skrip_beg.dari_data(self, data_beg)
+		await _tunggu(100)
+		_semak(beg_muat != null and _kuantiti_entri(beg_muat.simpanan, "item_0009") == [5, 5],
+			"BAG atas: muat semula dari data kekal dua stack 5+5 (%s)"
+			% str(_kuantiti_entri(beg_muat.simpanan, "item_0009") if beg_muat != null else []))
+		if beg_muat != null:
+			beg_muat.queue_free()
+		beg_simpan.queue_free()
 	bag.queue_free()
 	beg.queue_free()
 	await _tunggu(60)
@@ -388,7 +483,7 @@ func _uji_sp() -> void:
 	await _tunggu(100)
 	_semak_pager_rapat("PLAYER", player, player.pager_beg, null,
 		player.butang_sebelum_beg, player.label_halaman_beg, player.butang_selepas_beg, null)
-	_semak_butang_belah("PLAYER", player, player.grid_beg)
+	_semak_butang_belah("PLAYER", player, player.grid_beg, null, null, 0, "pertama")
 	await _tekan_belah(player, _entri_id(_senarai_inv(), "item_0009"), false)
 	_semak(_kuantiti_entri(_senarai_inv(), "item_0009") == [5, 5],
 		"PLAYER: 10 -> 5 + 5")
@@ -399,6 +494,22 @@ func _uji_sp() -> void:
 	await _tekan_belah(player, _entri_id(_senarai_inv(), "item_0010"), false)
 	_semak(_senarai_inv().size() == bil_p,
 		"PLAYER: item 1 unit tiada tindakan")
+	# Halaman 1 penuh 20 item: split masih jadi ke halaman 2.
+	var inv_p_penuh: Array = []
+	for i in 20:
+		inv_p_penuh.append(_item("item_0009", 3))
+	_set_inv(inv_p_penuh)
+	player.set("_halaman_beg", 0)
+	player.segarkan()
+	await _tunggu(120)
+	await _tekan_belah(player, _senarai_inv()[0], false)
+	await _tunggu(200)
+	_semak(_senarai_inv().size() == 21 and _total_id(_senarai_inv(), "item_0009") == 60,
+		"PLAYER: halaman 1 penuh -> split jadi ke halaman 2, jumlah kekal 60")
+	player.call("_tukar_halaman_beg", 1)
+	await _tunggu(150)
+	_semak(_slot_q(player.grid_beg) == ["item_0009:1"],
+		"PLAYER: halaman 2 papar stack kecil 1 (%s)" % str(_slot_q(player.grid_beg)))
 	player.queue_free()
 	await _tunggu(60)
 
@@ -435,14 +546,43 @@ func _uji_sp() -> void:
 	await _tekan_belah(storage, _entri_id(_senarai_inv(), "item_0003"), false)
 	_semak(_kuantiti_entri(_senarai_inv(), "item_0003") == [5, 4],
 		"STORAGE bawah: 9 -> 5 + 4 dalam Player Inventory")
+	# Kekal dua stack selepas render, segarkan dan simpan/muat state storage.
+	await _tunggu(300)
+	var slot_st := _slot_q(storage.grid_simpanan)
+	_semak(_bil_slot_id(storage.grid_simpanan, "item_0009", 5) == 2
+			and _bil_slot_id(storage.grid_simpanan, "item_0003", 5) == 1
+			and _bil_slot_id(storage.grid_simpanan, "item_0003", 4) == 1,
+		"STORAGE atas: grid papar stack 5+5 dan 5+4 selepas render (%s)" % str(slot_st))
+	storage.call("_kemas_kini_senarai")
+	await _tunggu(150)
+	_semak(_bil_slot_id(storage.grid_simpanan, "item_0009", 5) == 2,
+		"STORAGE atas: dua stack 5+5 kekal selepas kemas kini/susun semula")
+	var data_st: Dictionary = storage.call("get_data_simpanan_tambahan")
+	storage.simpanan.clear()
+	storage.call("pakai_data_simpanan_tambahan", data_st)
+	await _tunggu(150)
+	_semak(_kuantiti_entri(storage.simpanan, "item_0009") == [5, 5]
+			and _kuantiti_entri(storage.simpanan, "item_0003") == [5, 4]
+			and _bil_slot_id(storage.grid_simpanan, "item_0009", 5) == 2,
+		"STORAGE atas: dua stack kekal selepas simpan/muat state & render")
+	# Halaman 1 penuh 20 item: storage tiada had entri, split ke halaman 2.
 	var penuh_st: Array[Dictionary] = []
 	for i in 20:
 		penuh_st.append(_item("item_0009", 3))
 	storage.simpanan = penuh_st
+	storage.set("_halaman_simpanan", 0)
 	storage.call("_kemas_kini_senarai")
-	await get_tree().process_frame
+	await _tunggu(120)
 	await _tekan_belah(storage, storage.simpanan[0], true)
-	_semak(storage.simpanan.size() == 20, "STORAGE atas: halaman penuh -> tiada split")
+	await _tunggu(200)
+	_semak(storage.simpanan.size() == 21
+			and _kuantiti_entri(storage.simpanan, "item_0009")[0] == 2
+			and _kuantiti_entri(storage.simpanan, "item_0009")[20] == 1,
+		"STORAGE atas: halaman 1 penuh -> split jadi 2 + 1 di halaman 2")
+	storage.call("_tukar_halaman_simpanan", 1)
+	await _tunggu(150)
+	_semak(_slot_q(storage.grid_simpanan) == ["item_0009:1"],
+		"STORAGE atas: halaman 2 papar stack kecil 1 (%s)" % str(_slot_q(storage.grid_simpanan)))
 	storage.queue_free()
 	await _tunggu(60)
 
@@ -481,6 +621,23 @@ func _uji_sp() -> void:
 # ==========================================================
 func _dir_data() -> String:
 	return DATA_DIR + "/godot/app_userdata/ShootingStar"
+
+func _baca_json(nama: String):
+	var f := FileAccess.open(_dir_data() + "/" + nama, FileAccess.READ)
+	if f == null:
+		return null
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	return data
+
+func _qty_json(senarai, id: String) -> Array:
+	var hasil: Array = []
+	if typeof(senarai) != TYPE_ARRAY:
+		return hasil
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			hasil.append(int(e.get("kuantiti", 0)))
+	return hasil
 
 func _tulis_json(nama: String, data) -> void:
 	var dir := _dir_data()
@@ -629,6 +786,30 @@ func _uji_mp() -> void:
 	await _tekan_belah(ship_panel, _entri_id(kapal.get("simpanan"), "item_0009"), true)
 	var ok_ship_even: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(kapal.get("simpanan"), "item_0009") == [5, 5])
 	_semak(ok_ship_even, "MP SHIP: kapal_belah 10 -> 5 + 5")
+	# Kekal dua stack selepas sync server, render lama, segarkan & buka semula.
+	await _tunggu(1000)
+	_semak(_kuantiti_entri(kapal.get("simpanan"), "item_0009") == [5, 5]
+			and _bil_slot_id(ship_panel.grid_kapal, "item_0009", 5) == 2,
+		"MP SHIP: dua stack 5+5 kekal selepas sync & render (%s)"
+		% str(_slot_q(ship_panel.grid_kapal)))
+	ship_panel.segarkan()
+	await _tunggu(200)
+	_semak(_bil_slot_id(ship_panel.grid_kapal, "item_0009", 5) == 2,
+		"MP SHIP: dua stack 5+5 kekal selepas segarkan/susun semula")
+	var dk = _baca_json("kapal_server.json")
+	var sk_kapal = dk.get("kapal", {}).get("1", {}).get("simpanan", []) if typeof(dk) == TYPE_DICTIONARY else []
+	_semak(_qty_json(sk_kapal, "item_0009") == [5, 5],
+		"MP SHIP: fail server kapal simpan dua stack 5+5 (%s)"
+		% str(_qty_json(sk_kapal, "item_0009")))
+	kapal.call("_tutup_panel_inventori")
+	await _tunggu(150)
+	kapal.call("buka_panel_inventori")
+	await _tunggu(250)
+	ship_panel = kapal.get("_panel_inventori")
+	_semak(ship_panel != null and ship_panel.visible
+			and _kuantiti_entri(kapal.get("simpanan"), "item_0009") == [5, 5]
+			and _bil_slot_id(ship_panel.grid_kapal, "item_0009", 5) == 2,
+		"MP SHIP: dua stack 5+5 kekal selepas panel ditutup & dibuka semula")
 	await _tekan_belah(ship_panel, _entri_id(kapal.get("simpanan"), "item_0003"), true)
 	var ok_ship_odd: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(kapal.get("simpanan"), "item_0003") == [5, 4])
 	_semak(ok_ship_odd, "MP SHIP: kapal_belah 9 -> 5 + 4")
@@ -651,6 +832,20 @@ func _uji_mp() -> void:
 		await _tekan_belah(bag_panel, _entri_id(beg.get("simpanan"), "item_0009"), true)
 		var ok_bag: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(beg.get("simpanan"), "item_0009") == [5, 5])
 		_semak(ok_bag, "MP BAG: beg_belah 10 -> 5 + 5")
+		await _tunggu(1000)
+		_semak(_kuantiti_entri(beg.get("simpanan"), "item_0009") == [5, 5]
+				and _bil_slot_id(bag_panel.grid_kapal, "item_0009", 5) == 2,
+			"MP BAG: dua stack 5+5 kekal selepas sync & render (%s)"
+			% str(_slot_q(bag_panel.grid_kapal)))
+		bag_panel.segarkan()
+		await _tunggu(200)
+		_semak(_bil_slot_id(bag_panel.grid_kapal, "item_0009", 5) == 2,
+			"MP BAG: dua stack 5+5 kekal selepas segarkan/susun semula")
+		var db = _baca_json("beg_server.json")
+		var sb = db.get("beg", {}).get("1", {}).get("simpanan", []) if typeof(db) == TYPE_DICTIONARY else []
+		_semak(_qty_json(sb, "item_0009") == [5, 5],
+			"MP BAG: fail server beg simpan dua stack 5+5 (%s)"
+			% str(_qty_json(sb, "item_0009")))
 		beg.call("_tutup_panel")
 	await _tunggu(150)
 
@@ -660,10 +855,24 @@ func _uji_mp() -> void:
 	player_panel.sediakan(null, "pemain")
 	player_panel.visible = true
 	await _tunggu(120)
-	_semak_butang_belah("MP PLAYER", player_panel, player_panel.grid_beg)
+	_semak_butang_belah("MP PLAYER", player_panel, player_panel.grid_beg, null, null, 0, "pertama")
 	await _tekan_belah(player_panel, _entri_id(_senarai_inv(), "item_0009"), false)
 	var ok_player: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(_senarai_inv(), "item_0009") == [5, 5] and _total_id(_senarai_inv(), "item_0009") == 10)
 	_semak(ok_player, "MP PLAYER: inventori_belah 10 -> 5 + 5")
+	await _tunggu(1000)
+	_semak(_kuantiti_entri(_senarai_inv(), "item_0009") == [5, 5]
+			and _bil_slot_id(player_panel.grid_beg, "item_0009", 5) == 2,
+		"MP PLAYER: dua stack 5+5 kekal selepas sync & render (%s)"
+		% str(_slot_q(player_panel.grid_beg)))
+	player_panel.segarkan()
+	await _tunggu(200)
+	_semak(_bil_slot_id(player_panel.grid_beg, "item_0009", 5) == 2,
+		"MP PLAYER: dua stack 5+5 kekal selepas segarkan/susun semula")
+	var dp = _baca_json("pemain_inventori.json")
+	var sp_json = dp.get(EMAIL, []) if typeof(dp) == TYPE_DICTIONARY else []
+	_semak(_qty_json(sp_json, "item_0009") == [5, 5],
+		"MP PLAYER: fail server inventori simpan dua stack 5+5 (%s)"
+		% str(_qty_json(sp_json, "item_0009")))
 	player_panel.queue_free()
 	await _tunggu(100)
 
@@ -682,6 +891,22 @@ func _uji_mp() -> void:
 	await _tekan_belah(storage, _entri_id(storage.simpanan, "item_0009"), true)
 	var ok_st_even: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(storage.simpanan, "item_0009") == [5, 5])
 	_semak(ok_st_even, "MP STORAGE atas: storage_aksi belah 10 -> 5 + 5")
+	await _tunggu(1000)
+	_semak(_kuantiti_entri(storage.simpanan, "item_0009") == [5, 5]
+			and _bil_slot_id(storage.grid_simpanan, "item_0009", 5) == 2,
+		"MP STORAGE atas: dua stack 5+5 kekal selepas sync & render (%s)"
+		% str(_slot_q(storage.grid_simpanan)))
+	storage.call("_kemas_kini_senarai")
+	await _tunggu(200)
+	_semak(_bil_slot_id(storage.grid_simpanan, "item_0009", 5) == 2,
+		"MP STORAGE atas: dua stack 5+5 kekal selepas kemas kini/susun semula")
+	var ds = _baca_json("storage_state.json")
+	var ss_st = []
+	if typeof(ds) == TYPE_ARRAY and not (ds as Array).is_empty() and typeof(ds[0]) == TYPE_DICTIONARY:
+		ss_st = (ds[0] as Dictionary).get("simpanan", [])
+	_semak(_qty_json(ss_st, "item_0009") == [5, 5],
+		"MP STORAGE atas: fail server storage simpan dua stack 5+5 (%s)"
+		% str(_qty_json(ss_st, "item_0009")))
 	await _tekan_belah(storage, _entri_id(storage.simpanan, "item_0003"), true)
 	var ok_st_odd: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(storage.simpanan, "item_0003") == [5, 4])
 	_semak(ok_st_odd, "MP STORAGE atas: storage_aksi belah 9 -> 5 + 4")

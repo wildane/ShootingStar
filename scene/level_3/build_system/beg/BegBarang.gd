@@ -550,7 +550,7 @@ func gabung_simpanan(lain: Array) -> void:
 
 ## Ambil semua barang (untuk gabung/despawn terkawal).
 func tarik_semua_simpanan() -> Array[Dictionary]:
-	var semua: Array[Dictionary] = normalisasi_senarai(simpanan)
+	var semua: Array[Dictionary] = normalisasi_senarai(simpanan, false)
 	simpanan.clear()
 	simpanan_dikemaskini.emit()
 	_segarkan_panel_jika_buka()
@@ -597,7 +597,8 @@ func ke_data() -> Dictionary:
 
 ## Cipta beg dalam dunia. Pulangkan null bila tiada barang.
 static func spawn(ibu: Node, pos: Vector2, barang: Array, masa_baki: float = MASA_DESPAWN) -> BegBarang:
-	var bersih := normalisasi_senarai(barang)
+	# Kekalkan stack split berasingan (contoh simpan/muat beg Split Half).
+	var bersih := normalisasi_senarai(barang, false)
 	if bersih.is_empty() or ibu == null:
 		return null
 	var induk: Node = ibu
@@ -616,7 +617,7 @@ static func spawn(ibu: Node, pos: Vector2, barang: Array, masa_baki: float = MAS
 ## Drop berulang di posisi yang sama masuk ke beg yang sama.
 static func spawn_atau_gabung(ibu: Node, pos: Vector2, barang: Array,
 		radius: float = JARAK_GABUNG) -> BegBarang:
-	var bersih := normalisasi_senarai(barang)
+	var bersih := normalisasi_senarai(barang, false)
 	if bersih.is_empty() or ibu == null:
 		return null
 	var terdekat: BegBarang = null

@@ -1128,15 +1128,10 @@ func _belah_separuh() -> bool:
 	var raw: Array = []
 	var indeks: int = -1
 	if dari_storan:
-		var tampil: Array = _senarai_simpanan_ditapis()
-		if (_halaman_simpanan + 1) * SLOT_SESEHALAMAN <= tampil.size():
-			return false
+		# Tiada had entri: halaman penuh masih ada slot di halaman seterusnya.
 		raw = simpanan
 		indeks = _cari_indeks_raw_belah(raw, data)
 	else:
-		var tampil_b: Array = _senarai_beg_ditapis()
-		if (_halaman_beg + 1) * SLOT_SESEHALAMAN <= tampil_b.size():
-			return false
 		var inv = get_node_or_null("/root/InventoryManager")
 		if inv == null:
 			return false

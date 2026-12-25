@@ -2333,7 +2333,8 @@ func _bina_lapisan_belah() -> void:
 	resized.connect(_susun_butang_belah)
 	_susun_butang_belah.call_deferred()
 
-## Butang Split Half di kanan grid (baris kedua), sebelah paparan berat.
+## Butang Split Half di kanan grid: Player Inventory sebaris baris pertama,
+## panel Ship/Bag/Storage sebaris baris kedua, sebelah paparan berat.
 func _susun_butang_belah() -> void:
 	if not is_instance_valid(butang_belah) or not is_instance_valid(_lapisan_belah):
 		return
@@ -2346,7 +2347,8 @@ func _susun_butang_belah() -> void:
 		grid = grid_beg
 	if not is_instance_valid(grid) or grid.get_child_count() == 0:
 		return
-	var slot: Control = grid.get_child(mini(KOLUM_GRID, grid.get_child_count() - 1)) as Control
+	var indeks_baris: int = 0 if adalah_mod_pemain(mod_sumber) else KOLUM_GRID
+	var slot: Control = grid.get_child(mini(indeks_baris, grid.get_child_count() - 1)) as Control
 	if slot == null:
 		slot = grid.get_child(0) as Control
 	if slot == null:
@@ -2392,22 +2394,18 @@ func _belah_separuh() -> bool:
 	var raw: Array = []
 	var indeks: int = -1
 	if dari_atas:
-		var tampil: Array = _senarai_kapal()
-		if (_halaman_kapal + 1) * SLOT_SESEHALAMAN <= tampil.size():
-			return false
 		if kapal == null or not is_instance_valid(kapal):
 			return false
 		var mentah = kapal.get("simpanan")
 		if typeof(mentah) != TYPE_ARRAY:
 			return false
 		raw = mentah
+		# Kapal ada had 40 entri; beg tiada had. Halaman penuh bukan bermakna
+		# inventori penuh: stack baharu boleh masuk halaman seterusnya.
 		if mod_sumber == "kapal" and raw.size() >= 40:
 			return false
 		indeks = _cari_indeks_raw_belah(raw, data)
 	else:
-		var tampil_b: Array = _senarai_beg()
-		if (_halaman_beg + 1) * SLOT_SESEHALAMAN <= tampil_b.size():
-			return false
 		raw = _senarai_inventori_pemain()
 		indeks = _cari_indeks_raw_belah(raw, data)
 	if indeks < 0:
