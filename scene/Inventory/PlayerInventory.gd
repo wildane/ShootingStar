@@ -96,6 +96,38 @@ func _lapor_panel_ditukar() -> void:
 func show_inventory() -> void:
 	buka_paparan(MOD_PEMAIN)
 
+## Togol HUD Player Inventory dari pintasan papan kekunci. Bila butang HUD
+## Inventory wujud, guna laluan yang sama seperti tekan butang itu.
+func toggol_inventori() -> bool:
+	if is_inside_tree():
+		var akar := get_tree().current_scene
+		if akar != null:
+			var btn := akar.find_child("InventoryButton", true, false)
+			if btn != null and btn.has_method("_on_self_pressed"):
+				btn.call("_on_self_pressed")
+				return true
+	if self.visible:
+		self.visible = false
+		_kosongkan_info()
+		return true
+	show_inventory()
+	return true
+
+## Tab: tukar paparan Stat -> Equipment -> Tools / Weapon -> Stat.
+func tukar_tab_pintasan() -> bool:
+	if not visible:
+		return false
+	var semasa: String = _mod
+	if _panel != null and is_instance_valid(_panel):
+		var mod_panel := str(_panel.get("mod_sumber"))
+		if mod_panel != "":
+			semasa = mod_panel
+	var urutan: Array[String] = [MOD_PEMAIN, MOD_EQUIPMENT, MOD_TOOLS_WEAPON]
+	var indeks: int = urutan.find(semasa)
+	var seterusnya: String = urutan[(indeks + 1) % urutan.size()] if indeks >= 0 else MOD_PEMAIN
+	buka_paparan(seterusnya)
+	return true
+
 ## Tukar paparan HUD Player: Inventory (stat), Equipment (4 slot) atau
 ## Tools / Weapon (slot Tool + Weapon). Semua guna panel yang sama.
 func buka_paparan(mod: String) -> void:

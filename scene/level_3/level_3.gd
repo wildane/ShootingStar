@@ -3,6 +3,7 @@ extends Node2D
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const NPC_PESA := preload("res://npc/NpcPesa.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const PintasanPapanKekunciRef := preload("res://scene/ui/PintasanPapanKekunci.gd")
 
 var player_scene = preload("res://scene/astro/astro2.tscn")
 var local_player: CharacterBody2D
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_bina_peta()
 	_bina_butang_menu()
 	_bina_butang_peta()
+	_bina_pintasan_papan_kekunci()
 	if not NetworkManager.aktif:
 		_bina_tutorial()
 	_bina_ikon_tembak()
@@ -63,6 +65,14 @@ func _ready() -> void:
 
 ## Satu pengurus ikon tembak dalam level. Ikon hanya muncul untuk mob NEUTRAL
 ## yang berada dalam jarak tembakan.
+func _bina_pintasan_papan_kekunci() -> void:
+	if has_node("PintasanPapanKekunci"):
+		return
+	var nod := Node.new()
+	nod.name = "PintasanPapanKekunci"
+	nod.set_script(PintasanPapanKekunciRef)
+	add_child(nod)
+
 func _bina_ikon_tembak() -> void:
 	if is_instance_valid(ikon_tembak):
 		return

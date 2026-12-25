@@ -636,6 +636,34 @@ func _tukar_halaman_beg(langkah: int) -> void:
 	_kemas_kini_senarai()
 	Sfx.mainkan("klik", -8.0)
 
+## Kiri/kanan: tukar halaman pager < > yang aktif (storan atau beg pemain).
+## Sama seperti panel Ship/Beg/Player: grid sumber item terpilih diutamakan
+## bila kedua-dua grid ada lebih daripada satu halaman; jika tidak, grid
+## storan diutamakan, kemudian grid beg pemain.
+func tukar_halaman_pintasan(langkah: int) -> bool:
+	if menu_ui == null or not is_instance_valid(menu_ui) or not menu_ui.visible:
+		return false
+	var atas_total: int = _bilangan_halaman(_senarai_simpanan_ditapis().size())
+	var bawah_total: int = _bilangan_halaman(_senarai_beg_ditapis().size())
+	var guna_bawah: bool = false
+	if atas_total > 1 and bawah_total > 1:
+		guna_bawah = not _id_keterangan.is_empty() and not _dari_simpanan_keterangan
+	elif atas_total <= 1 and bawah_total > 1:
+		guna_bawah = true
+	if guna_bawah and bawah_total > 1:
+		var tujuan_b: int = clampi(_halaman_beg + langkah, 0, bawah_total - 1)
+		if tujuan_b == _halaman_beg:
+			return false
+		_tukar_halaman_beg(langkah)
+		return true
+	if not guna_bawah and atas_total > 1:
+		var tujuan_a: int = clampi(_halaman_simpanan + langkah, 0, atas_total - 1)
+		if tujuan_a == _halaman_simpanan:
+			return false
+		_tukar_halaman_simpanan(langkah)
+		return true
+	return false
+
 ## Benar bila slot data ini ialah slot yang sedang dipilih. Item stack ikut
 ## id; item non-stack (Equipment/Weapon/Drone) ikut slot dict itu sendiri supaya
 ## hanya satu unit yang sama jenis ditanda.

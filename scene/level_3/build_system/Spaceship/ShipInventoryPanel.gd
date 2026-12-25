@@ -1319,6 +1319,46 @@ func _tukar_halaman_beg(langkah: int) -> void:
 	segarkan()
 	Sfx.mainkan("klik", -8.0)
 
+## Tab: tukar tab Ship Inventory (Inventory <-> Ship Stats).
+func tukar_tab_pintasan() -> bool:
+	if not visible or is_queued_for_deletion():
+		return false
+	if mod_sumber != "kapal" or not is_instance_valid(paparan_stat):
+		return false
+	_pilih_tab("stat" if tab_aktif == "inventori" else "inventori")
+	return true
+
+## Kiri/kanan: tukar halaman pager < > yang aktif. Guna grid sumber item
+## terpilih bila kedua-dua grid ada lebih daripada satu halaman; jika tidak,
+## grid atas (kapal/beg/storan) diutamakan, kemudian grid pemain.
+func tukar_halaman_pintasan(langkah: int) -> bool:
+	if not visible or is_queued_for_deletion():
+		return false
+	var atas_total: int = 0
+	var bawah_total: int = 0
+	if mod_sumber != MOD_PEMAIN and is_instance_valid(pager_kapal):
+		atas_total = _bilangan_halaman(_senarai_kapal().size())
+	if is_instance_valid(pager_beg):
+		bawah_total = _bilangan_halaman(_senarai_beg().size())
+	var guna_bawah: bool = mod_sumber == MOD_PEMAIN
+	if not guna_bawah and atas_total > 1 and bawah_total > 1:
+		guna_bawah = not _id_keterangan.is_empty() and not _dari_kapal_keterangan
+	elif not guna_bawah:
+		guna_bawah = atas_total <= 1 and bawah_total > 1
+	if guna_bawah and bawah_total > 1:
+		var tujuan_b: int = clampi(_halaman_beg + langkah, 0, bawah_total - 1)
+		if tujuan_b == _halaman_beg:
+			return false
+		_tukar_halaman_beg(langkah)
+		return true
+	if not guna_bawah and atas_total > 1:
+		var tujuan_a: int = clampi(_halaman_kapal + langkah, 0, atas_total - 1)
+		if tujuan_a == _halaman_kapal:
+			return false
+		_tukar_halaman_kapal(langkah)
+		return true
+	return false
+
 func _jidar_ikon_slot() -> int:
 	return maxi(1, int(round(_ukuran_slot * 0.1)))
 
