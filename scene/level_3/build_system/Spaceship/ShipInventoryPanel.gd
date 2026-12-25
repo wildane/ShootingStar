@@ -57,6 +57,11 @@ const SAIZ_SLOT_LALAI: float = 32.0
 ## tiada ruang kosong yang tinggal di antara tajuk INVENTORY dan grid.
 const SAIZ_SLOT_MAKS_PEMAIN: float = 37.0
 const TINGGI_GRID_PEMAIN: float = BARIS_GRID * SAIZ_SLOT_MAKS_PEMAIN + (BARIS_GRID - 1) * JIDAR_GRID
+## Slot Equipment / Tools & Weapon: label di luar atas kotak slot. Tiga baris
+## (label + kotak) mesti muat dalam TINGGI_HEADER_PEMAIN tanpa menukar panel.
+const TINGGI_LABEL_SLOT_GANTI: float = 9.0
+const BIL_BARIS_SLOT_GANTI: int = 3
+const JARAK_BARIS_SLOT_GANTI: int = 3
 ## Ruang info tetap 50 px sama seperti Ship Inventory. Tinggi ini cukup untuk
 ## nama, butiran dan baris stat (Food/Thirsty/Weight) tanpa terpotong.
 const TINGGI_KETERANGAN_PEMAIN: float = 50.0
@@ -1565,9 +1570,12 @@ func _kawasan_sasaran_seret(slot, pos: Vector2) -> Rect2:
 			return kotak_beg
 		return Rect2()
 	if _slot_ganti_aktif():
-		# Slot Equipment / Tool / Weapon yang sah bercahaya sepanjang item
-		# diseret (bukan hanya bila jari hampir slot).
-		var id_sasaran: String = _slot_ganti_sasaran_untuk(slot.data)
+		# Slot Equipment / Tool / Weapon di bawah jari (atau ikon terapung)
+		# mengikut peraturan highlight yang sama seperti grid Storage/Ship.
+		# Jika jari tiada di atas slot sah, slot sasaran auto kekal bercahaya.
+		var id_sasaran: String = _slot_ganti_sasaran_di_pos(slot.data, pos)
+		if id_sasaran.is_empty():
+			id_sasaran = _slot_ganti_sasaran_untuk(slot.data)
 		if id_sasaran.is_empty():
 			return Rect2()
 		return _slot_ganti_rect(id_sasaran)
@@ -1621,6 +1629,35 @@ func _slot_ganti_sasaran_untuk(data) -> String:
 	if id_item == EquipSuitRef.ID_SUIT:
 		return "body"
 	return ""
+
+## Slot Equipment / Tool / Weapon sah untuk item ini di bawah titik jari atau
+## ikon terapung (20 px di atas jari). "" jika tiada.
+func _slot_ganti_sasaran_di_pos(data, pos: Vector2) -> String:
+	if typeof(data) != TYPE_DICTIONARY:
+		return ""
+	var id_item: String = str((data as Dictionary).get("id", ""))
+	if id_item.is_empty():
+		return ""
+	var id_tetap: String = _slot_ganti_sasaran_untuk(data)
+	if id_tetap.is_empty():
+		return ""
+	for titik in [pos, pos - Vector2(0.0, JARAK_IKON_SERET)]:
+		for id in _slot_ganti.keys():
+			var id_slot: String = str(id)
+			if not _slot_ganti_sah_untuk(id_slot, id_item, id_tetap):
+				continue
+			var kotak: Rect2 = _slot_ganti_rect(id_slot)
+			if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+				continue
+			if kotak.grow(JARAK_SASAR_EQUIP).has_point(titik):
+				return id_slot
+	return ""
+
+## Benar bila satu slot Equipment / Tool / Weapon sah untuk item tersebut.
+func _slot_ganti_sah_untuk(id_slot: String, id_item: String, id_tetap: String) -> bool:
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		return EquipSenjataRef.slot_sah_untuk_id(id_item, id_slot)
+	return id_slot == id_tetap
 
 func _slot_ganti_rect(id_slot: String) -> Rect2:
 	if not _slot_ganti.has(id_slot):
@@ -3086,6 +3123,17 @@ func _bina_slot_ganti(kotak: GridContainer) -> void:
 	for pasangan in _senarai_slot_ganti():
 		var id: String = str(pasangan[0])
 		var label: String = str(pasangan[1])
+		# Bekas menegak: label di luar atas kotak slot, kemudian kotak slot.
+		# Alignment END mengekalkan kotak di tempat yang sama bila label
+		# disembunyikan (slot berisi).
+		var bekas := VBoxContainer.new()
+		bekas.name = "BekasSlot_%s" % id.capitalize()
+		bekas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bekas.alignment = BoxContainer.ALIGNMENT_END
+		bekas.add_theme_constant_override("separation", 0)
+		bekas.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var label_slot: Label = _label_slot_ganti(label)
+		bekas.add_child(label_slot)
 		var slot := SlotGrid.new()
 		slot.name = "Slot_%s" % id.capitalize()
 		slot.adalah_equip = true
@@ -3098,26 +3146,19 @@ func _bina_slot_ganti(kotak: GridContainer) -> void:
 		for anak in slot.get_children():
 			slot.remove_child(anak)
 			anak.queue_free()
-		var susun_slot := VBoxContainer.new()
-		susun_slot.name = "SusunSlot"
-		susun_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		susun_slot.alignment = BoxContainer.ALIGNMENT_CENTER
-		susun_slot.add_theme_constant_override("separation", 0)
-		slot.add_child(susun_slot)
-		var label_slot: Label = _label_slot_ganti(label)
-		susun_slot.add_child(label_slot)
 		var ruang_ikon := Control.new()
 		ruang_ikon.name = "RuangIkonSlot"
-		ruang_ikon.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		ruang_ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		susun_slot.add_child(ruang_ikon)
+		ruang_ikon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		slot.add_child(ruang_ikon)
 		slot.set_meta("label_slot", label_slot)
 		slot.set_meta("ikon_slot", ruang_ikon)
 		# Slot Equipment / Tool / Weapon guna laluan input yang sama seperti slot
 		# suit tengah (drag, highlight, double-tap).
 		slot.gui_input.connect(_on_slot_gui_input.bind(slot))
-		kotak.add_child(slot)
-		_slot_ganti[id] = {"slot": slot, "label": label}
+		bekas.add_child(slot)
+		kotak.add_child(bekas)
+		_slot_ganti[id] = {"slot": slot, "label": label, "bekas": bekas, "label_ui": label_slot}
 	_kemas_kini_gaya_slot_ganti()
 	_kemas_kini_slot_ganti()
 
@@ -3129,11 +3170,11 @@ func _label_slot_ganti(teks: String) -> Label:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	label.clip_text = true
+	label.clip_text = false
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_font_size_override("font_size", 6)
 	label.add_theme_color_override("font_color", Color(0.65, 0.9, 1.0, 0.9))
-	label.custom_minimum_size = Vector2(0.0, 9.0)
+	label.custom_minimum_size = Vector2(0.0, TINGGI_LABEL_SLOT_GANTI)
 	return label
 
 func _data_slot_ganti(id: String) -> Dictionary:
@@ -3239,13 +3280,23 @@ func _kemas_kini_slot_ganti() -> void:
 ## Saiz kotak slot ikut ukuran slot grid semasa (maks 38 px) supaya muat ruang
 ## stat tanpa mengubah saiz panel 264 x 472.
 func _kemas_kini_gaya_slot_ganti() -> void:
-	# Equipment ada 5 slot (3 baris); Tools & Weapon ada 3 slot sebaris.
+	# Equipment (5 slot, 2 kolum) dan Tools & Weapon (3 slot, 1 kolum) ada 3
+	# baris. Label berada di luar atas kotak, jadi saiz kotak dihadkan supaya
+	# 3 x (label + kotak) + jarak baris muat dalam TINGGI_HEADER_PEMAIN.
 	var saiz_maks: float = 34.0 if mod_sumber == MOD_EQUIPMENT else 32.0
-	var saiz: float = clampf(_ukuran_slot, 26.0, saiz_maks)
+	var tinggi_baris: float = (TINGGI_HEADER_PEMAIN
+		- float(BIL_BARIS_SLOT_GANTI) * TINGGI_LABEL_SLOT_GANTI
+		- float(BIL_BARIS_SLOT_GANTI - 1) * float(JARAK_BARIS_SLOT_GANTI)) \
+		/ float(BIL_BARIS_SLOT_GANTI)
+	var saiz: float = clampf(_ukuran_slot, 22.0, minf(saiz_maks, floorf(tinggi_baris)))
 	for id in _slot_ganti.keys():
-		var slot: SlotGrid = _slot_ganti[id].get("slot")
+		var maklumat: Dictionary = _slot_ganti[id]
+		var slot: SlotGrid = maklumat.get("slot")
 		if is_instance_valid(slot):
 			slot.custom_minimum_size = Vector2(saiz, saiz)
+		var bekas: Control = maklumat.get("bekas") as Control
+		if is_instance_valid(bekas):
+			bekas.custom_minimum_size = Vector2(0.0, TINGGI_LABEL_SLOT_GANTI + saiz)
 
 ## API untuk DroneDeployer: id item dalam slot Tool / Weapon ("" = kosong).
 func id_slot_tool_weapon(slot: String) -> String:
@@ -3437,7 +3488,7 @@ func _bina_ui_pemain() -> void:
 		_kotak_slot_ganti.columns = 2 if mod_sumber == MOD_EQUIPMENT else 1
 		_kotak_slot_ganti.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_kotak_slot_ganti.add_theme_constant_override("h_separation", 4)
-		_kotak_slot_ganti.add_theme_constant_override("v_separation", 4)
+		_kotak_slot_ganti.add_theme_constant_override("v_separation", JARAK_BARIS_SLOT_GANTI)
 		ruang_slot.add_child(_kotak_slot_ganti)
 		_bina_slot_ganti(_kotak_slot_ganti)
 	else:

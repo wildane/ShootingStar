@@ -223,7 +223,7 @@ func _jalan() -> void:
 	var ikon_penuh := true
 	for id_slot in ["left_hand", "right_hand", "drone"]:
 		var sl: Control = slot_ganti[id_slot].get("slot") as Control
-		var lbl := sl.find_child("LabelSlot", true, false) as Label if sl != null else null
+		var lbl: Label = sl.get_meta("label_slot", null) as Label if sl != null else null
 		var ruang := sl.find_child("RuangIkonSlot", true, false) as Control if sl != null else null
 		var ikon := ruang.get_child(0) as TextureRect if ruang != null and ruang.get_child_count() > 0 else null
 		if lbl == null or lbl.visible:
@@ -236,11 +236,25 @@ func _jalan() -> void:
 	panel.call("_tanggal_tool_weapon", panel.call("_data_slot_ganti", "left_hand"), "left_hand")
 	await _tunggu(80)
 	var sl_kiri: Control = slot_ganti["left_hand"].get("slot") as Control
-	var lbl_kiri := sl_kiri.find_child("LabelSlot", true, false) as Label
+	var lbl_kiri: Label = sl_kiri.get_meta("label_slot", null) as Label
 	_semak(str(panel.call("id_slot_tool_weapon", "left_hand")) == ""
 			and _qty(ID_KAPAK) == 1 and lbl_kiri != null and lbl_kiri.visible
 			and lbl_kiri.text == "Left Hand",
 		"U7: Unequip Left Hand pulangkan Pickaxe ke beg dan label muncul semula")
+	var label_luar := true
+	for id_slot in ["left_hand", "right_hand", "drone"]:
+		var sl: Control = slot_ganti[id_slot].get("slot") as Control
+		var lbl: Label = sl.get_meta("label_slot", null) as Label
+		var ruang := sl.find_child("RuangIkonSlot", true, false) as Control
+		if lbl == null or ruang == null:
+			label_luar = false
+			continue
+		var lr: Rect2 = lbl.get_global_rect()
+		var sr: Rect2 = sl.get_global_rect()
+		var rr: Rect2 = ruang.get_global_rect()
+		if lr.end.y > sr.position.y + 0.5 or lr.intersects(sr) or lr.intersects(rr):
+			label_luar = false
+	_semak(label_luar, "U8: label Tools / Weapon berada di luar atas kotak, tidak bertindih kotak atau ikon")
 	panel.queue_free()
 	await _tunggu(80)
 

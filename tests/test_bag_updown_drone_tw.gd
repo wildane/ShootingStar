@@ -248,6 +248,14 @@ func _uji_sp() -> void:
 			and rect_left.size.x > 0.0 and rect_left != rect_right
 			and kotak_steel is Rect2 and (kotak_steel as Rect2).size.x <= 0.0,
 		"SP highlight: Drone sorot slot Drone, Drill sorot Right Hand, Steel tiada slot")
+	# Ikut posisi seret: Drill di slot Left Hand sorot Left Hand, bukan Right Hand.
+	var kotak_drill_kiri = tw.call("_kawasan_sasaran_seret", sl_drill, rect_left.get_center())
+	var kotak_drill_drone = tw.call("_kawasan_sasaran_seret", sl_drill, rect_drone.get_center())
+	var kotak_steel_kiri = tw.call("_kawasan_sasaran_seret", sl_steel, rect_left.get_center())
+	_semak(kotak_drill_kiri is Rect2 and (kotak_drill_kiri as Rect2) == rect_left
+			and kotak_drill_drone is Rect2 and (kotak_drill_drone as Rect2) == rect_right
+			and kotak_steel_kiri is Rect2 and (kotak_steel_kiri as Rect2).size.x <= 0.0,
+		"SP highlight: Drill di posisi Left Hand sorot Left Hand; Drill di Drone kekal sorot Right Hand; Steel tiada slot")
 
 	# Drill auto Right Hand; kedua-dua alat boleh serentak dengan Drone.
 	tw.call("_pilih_untuk_slot_tool_weapon", drill_data)
@@ -541,6 +549,17 @@ func _uji_mp() -> void:
 			and EquipSenjataRef.item_slot(pemain, "left_hand") == "item_0045"
 			and EquipSenjataRef.item_slot(pemain, "right_hand") == "item_0043",
 		"MP TW: Drill masuk Left Hand melalui server; tiga slot berisi serentak")
+	# Highlight drag MP: posisi jari menentukan slot yang menyala.
+	var sl_mp_kiri := SlotPalsu.new()
+	sl_mp_kiri.data = drill_data
+	var rect_mp_kiri: Rect2 = tw.call("_slot_ganti_rect", "left_hand")
+	var rect_mp_kanan: Rect2 = tw.call("_slot_ganti_rect", "right_hand")
+	var rect_mp_drone: Rect2 = tw.call("_slot_ganti_rect", "drone")
+	var mp_sorot_kiri = tw.call("_kawasan_sasaran_seret", sl_mp_kiri, rect_mp_kiri.get_center())
+	var mp_sorot_drone = tw.call("_kawasan_sasaran_seret", sl_mp_kiri, rect_mp_drone.get_center())
+	_semak(mp_sorot_kiri is Rect2 and (mp_sorot_kiri as Rect2) == rect_mp_kiri
+			and mp_sorot_drone is Rect2 and (mp_sorot_drone as Rect2) == rect_mp_kanan,
+		"MP highlight: Drill di posisi Left Hand sorot Left Hand; di slot Drone kekal sorot slot sah")
 	await _tunggu(120)
 	var pistol_mp := pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(hud_deployer != null and hud_deployer.icon != null

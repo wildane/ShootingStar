@@ -82,6 +82,14 @@ func _slot_ganti(panel: Control, id: String) -> Control:
 		return null
 	return (d[id] as Dictionary).get("slot") as Control
 
+func _label_slot(slot: Control) -> Label:
+	if slot == null or not is_instance_valid(slot):
+		return null
+	var lbl = slot.get_meta("label_slot", null)
+	if lbl is Label:
+		return lbl as Label
+	return null
+
 func _jalan() -> void:
 	await _tunggu(60)
 	_pemain()
@@ -181,14 +189,23 @@ func _jalan() -> void:
 			"T8c: border kuning berpindah ke Equipment")
 		_semak(panel.find_child("RuangStatPemain", true, false) == null,
 			"T9: bahagian stat diganti (tiada RuangStatPemain)")
-		var ids := ["body", "head", "leg", "hand"]
+		var ids := ["body", "head", "leg", "hand", "backpack"]
 		var ada := true
+		var label_luar := true
 		for id in ids:
 			var s := _slot_ganti(panel, id)
-			var lbl := s.find_child("LabelSlot", true, false) as Label if s != null else null
-			if s == null or s.find_child("RuangIkonSlot", true, false) == null or lbl == null or lbl.text != id.capitalize():
+			var lbl := _label_slot(s)
+			var ruang := s.find_child("RuangIkonSlot", true, false) as Control if s != null else null
+			if s == null or ruang == null or lbl == null or lbl.text != id.capitalize():
 				ada = false
-		_semak(ada, "T10: 4 slot Equipment (Body, Head, Leg, Hand) ada dalam ruang stat")
+				continue
+			var lr: Rect2 = lbl.get_global_rect()
+			var sr: Rect2 = s.get_global_rect()
+			var rr: Rect2 = ruang.get_global_rect()
+			if lr.end.y > sr.position.y + 0.5 or lr.intersects(sr) or lr.intersects(rr):
+				label_luar = false
+		_semak(ada, "T10: 5 slot Equipment (Body, Head, Leg, Hand, Backpack) ada dalam ruang stat")
+		_semak(label_luar, "T10b: label Equipment berada di luar atas kotak, tidak bertindih kotak atau ikon")
 		_semak(panel.find_child("grid_beg", true, false) == null and panel.get("grid_beg") != null,
 			"T11: grid inventory kekal")
 
@@ -205,15 +222,29 @@ func _jalan() -> void:
 			var ls := _slot_ganti(panel, "left_hand")
 			var rs := _slot_ganti(panel, "right_hand")
 			var ds := _slot_ganti(panel, "drone")
-			var lbl_l := ls.find_child("LabelSlot", true, false) as Label if ls != null else null
-			var lbl_r := rs.find_child("LabelSlot", true, false) as Label if rs != null else null
-			var lbl_d := ds.find_child("LabelSlot", true, false) as Label if ds != null else null
+			var lbl_l := _label_slot(ls)
+			var lbl_r := _label_slot(rs)
+			var lbl_d := _label_slot(ds)
 			_semak(ls != null and rs != null and ds != null
 					and lbl_l != null and lbl_l.text == "Left Hand" and lbl_l.visible
 					and lbl_r != null and lbl_r.text == "Right Hand" and lbl_r.visible
 					and lbl_d != null and lbl_d.text == "Drone" and lbl_d.visible
 					and panel.find_child("RuangStatPemain", true, false) == null,
 				"T14: slot Left Hand, Right Hand dan Drone menggantikan stat")
+			var label_luar_tw := true
+			for s in [ls, rs, ds]:
+				if s == null:
+					label_luar_tw = false
+					continue
+				var lbl := _label_slot(s)
+				var ruang := s.find_child("RuangIkonSlot", true, false) as Control
+				var lr: Rect2 = lbl.get_global_rect() if lbl != null else Rect2()
+				var sr: Rect2 = s.get_global_rect()
+				var rr: Rect2 = ruang.get_global_rect() if ruang != null else Rect2()
+				if lbl == null or lr.end.y > sr.position.y + 0.5 or lr.intersects(sr) or lr.intersects(rr):
+					label_luar_tw = false
+			_semak(label_luar_tw,
+				"T14b: label Tools / Weapon di luar atas kotak, tidak bertindih kotak atau ikon")
 			# Pilih Dril dalam beg: auto masuk Right Hand dahulu.
 			panel.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0045", "nama": "Drill"})
 			await _tunggu(120)
@@ -223,7 +254,7 @@ func _jalan() -> void:
 				"T15: tool beg auto masuk Right Hand dahulu")
 			# Label slot berisi disembunyikan; ikon pula mengisi slot.
 			var rs2 := _slot_ganti(panel, "right_hand")
-			var lbl_r2 := rs2.find_child("LabelSlot", true, false) as Label
+			var lbl_r2 := _label_slot(rs2)
 			var ruang_r := rs2.find_child("RuangIkonSlot", true, false) as Control
 			var ikon_r := ruang_r.get_child(0) as TextureRect if ruang_r != null and ruang_r.get_child_count() > 0 else null
 			_semak(lbl_r2 != null and not lbl_r2.visible and ikon_r != null
