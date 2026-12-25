@@ -15,6 +15,7 @@ func _ready() -> void:
 	_sediakan_komponen_status()
 	if bool(get_meta("local", true)):
 		_sediakan_pemantau_berat()
+		_sediakan_komponen_langkah()
 	await get_tree().process_frame
 	target_pos = global_position
 	
@@ -83,6 +84,16 @@ func _sediakan_pemantau_berat() -> void:
 	pemantau.name = "PemantauBerat"
 	pemantau.set_script(load("res://scene/ui/PemantauBerat.gd"))
 	add_child(pemantau)
+
+## Bunyi langkah pemain tempatan sahaja (SP & MP). Pemain jauh tidak dapat
+## komponen ini supaya bunyi tidak diduplikasi atau dihantar ke klien lain.
+func _sediakan_komponen_langkah() -> void:
+	if get_node_or_null("FootstepComponent") != null:
+		return
+	var langkah := Node.new()
+	langkah.name = "FootstepComponent"
+	langkah.set_script(load("res://scene/astro/FootstepComponent.gd"))
+	add_child(langkah)
 
 ## Status hunger dan thirsty pemain (sama untuk SP dan cermin pemain jauh MP).
 func _sediakan_komponen_status() -> void:

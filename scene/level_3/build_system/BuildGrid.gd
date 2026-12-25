@@ -1367,6 +1367,12 @@ func hancurkan(g: Vector2i) -> bool:
 	print("BuildGrid: %s di %s musnah diserang husk" % [NAMA_JENIS[jenis], g])
 	return true
 
+## Adakah posisi dunia berada di atas lantai besi yang telah dibina? Lantai
+## di bawah pintu dikira lantai besi; lantai yang masih dirancang tidak.
+func ada_lantai_besi(pos_dunia: Vector2) -> bool:
+	var g := _sel_dari_dunia(to_local(pos_dunia))
+	return int(_tile.get(g, -1)) == JENIS_LANTAI or _lantai_bawah.has(g)
+
 # Bilangan tile siap dibina bagi satu jenis (lalai: lantai). Dipakai tutorial
 # untuk mengira kemajuan "bina 4 lantai".
 func bilangan_tile(jenis: int = JENIS_LANTAI) -> int:

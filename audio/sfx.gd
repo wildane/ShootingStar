@@ -54,6 +54,16 @@ const RMS_FAIL_MP3: Dictionary = {
 	"harvest_sekali": -17.22,
 	"mati": -18.0,
 }
+## Bunyi langkah pemain tempatan. Hanya dimainkan di klien tempatan, tidak
+## pernah disiarkan kepada klien lain atau dimainkan di server.
+const KUNCI_LANGKAH_PEMAIN: String = "langkah_pemain"
+const JENIS_LANGKAH_BESI: String = "besi"
+const JENIS_LANGKAH_PASIR: String = "pasir"
+const NAMA_LANGKAH_BESI: String = "langkah_besi"
+const NAMA_LANGKAH_PASIR: String = "langkah_pasir"
+const PITCH_LANGKAH_MIN: float = 0.6
+const PITCH_LANGKAH_MAX: float = 1.6
+const ISIPADU_LANGKAH: float = 0.0
 const RMS_SEMUT_ASAL: Dictionary = {
 	"semut_idle": -25.70,
 	"semut_serang": -16.40,
@@ -171,6 +181,9 @@ func _ready() -> void:
 	# tanpa celah/padding; kapak tidak lagi menggunakan gelung.
 	_sedia_wav_audio("harvest_kapak_ketuk", "harvest_kapak_ketuk.wav")
 	_sedia_gelung_stream("mining_drill", "mining_drill_loop.wav")
+	# Bunyi langkah pemain tempatan (loop fail sebenar; tiada siaran MP).
+	_sedia_gelung_stream(NAMA_LANGKAH_BESI, "bunyi_step_besi_loop_laju.mp3")
+	_sedia_gelung_stream(NAMA_LANGKAH_PASIR, "bunyi_step_pasir_loop.mp3")
 	_aliran["teleport"] = _jana_teleport()
 	_rekod_rms("teleport", _aliran["teleport"])
 	_mula_ambien()
@@ -352,6 +365,69 @@ func gelung_aktif(kunci: String) -> bool:
 		return false
 	var pemain = ent.get("pemain")
 	return is_instance_valid(pemain) and bool(pemain.playing)
+
+## Main atau kemas kini gelung langkah pemain tempatan. `jenis` ialah
+## "besi" (lantai besi base) atau "pasir" (asteroid/pulau/tanah lain).
+## `pic` dihadkan antara 0.6x dan 1.6x mengikut kelajuan pemain.
+## Bunyi ini tidak disiarkan kepada klien lain dan tidak dimainkan di server.
+func mula_langkah(jenis: String, pic: float = 1.0) -> void:
+	var nama := ""
+	if jenis == JENIS_LANGKAH_BESI:
+		nama = NAMA_LANGKAH_BESI
+	elif jenis == JENIS_LANGKAH_PASIR:
+		nama = NAMA_LANGKAH_PASIR
+	else:
+		return
+	if not _aliran_gelung.has(nama):
+		return
+	var nm := get_node_or_null("/root/NetworkManager")
+	if nm != null and bool(nm.get("mod_server")):
+		return
+	var pemain: AudioStreamPlayer = null
+	var ent = _gelung.get(KUNCI_LANGKAH_PEMAIN)
+	if ent is Dictionary and ent.get("pemain") is AudioStreamPlayer and is_instance_valid(ent.get("pemain")):
+		pemain = ent.get("pemain") as AudioStreamPlayer
+	if pemain == null:
+		pemain = AudioStreamPlayer.new()
+		pemain.name = "PemainLangkah"
+		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pemain)
+		_gelung[KUNCI_LANGKAH_PEMAIN] = {"pemain": pemain, "nama": nama}
+	elif str(_gelung[KUNCI_LANGKAH_PEMAIN].get("nama", "")) != nama or pemain.stream != _aliran_gelung[nama]:
+		pemain.stop()
+		_gelung[KUNCI_LANGKAH_PEMAIN]["nama"] = nama
+	pemain.stream = _aliran_gelung[nama]
+	pemain.volume_db = isipadu_terlaras(nama, ISIPADU_LANGKAH)
+	pemain.pitch_scale = clampf(pic, PITCH_LANGKAH_MIN, PITCH_LANGKAH_MAX)
+	if not pemain.playing:
+		pemain.play()
+
+## Hentikan gelung langkah pemain tempatan serta-merta.
+func henti_langkah() -> void:
+	var ent = _gelung.get(KUNCI_LANGKAH_PEMAIN)
+	if not (ent is Dictionary):
+		return
+	var pemain = ent.get("pemain")
+	if is_instance_valid(pemain):
+		pemain.stop()
+
+## Untuk ujian: benar bila gelung langkah sedang bermain.
+func langkah_aktif() -> bool:
+	return gelung_aktif(KUNCI_LANGKAH_PEMAIN)
+
+## Untuk ujian: nama aliran langkah yang sedang aktif ("" jika tiada).
+func nama_langkah_aktif() -> String:
+	var ent = _gelung.get(KUNCI_LANGKAH_PEMAIN)
+	if not (ent is Dictionary) or not langkah_aktif():
+		return ""
+	return str(ent.get("nama", ""))
+
+## Untuk ujian: pitch semasa gelung langkah (1.0 jika tiada pemain).
+func pitch_langkah() -> float:
+	var ent = _gelung.get(KUNCI_LANGKAH_PEMAIN)
+	if ent is Dictionary and ent.get("pemain") is AudioStreamPlayer and is_instance_valid(ent.get("pemain")):
+		return (ent.get("pemain") as AudioStreamPlayer).pitch_scale
+	return 1.0
 
 ## Mod server: bunyi dihantar kepada klien sebagai kesan "bunyi" dan tidak
 ## dimainkan di server headless. Pulangkan true bila bunyi dikendalikan server.
