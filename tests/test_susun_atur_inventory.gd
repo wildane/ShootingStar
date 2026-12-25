@@ -147,6 +147,19 @@ func _jalan() -> void:
 	await _tunggu(80)
 	_semak_pager("BAG pager atas", bag, bag.pager_kapal)
 	_semak_pager("BAG pager bawah", bag, bag.pager_beg)
+	_semak_anak_panah("BAG atas", bag, bag.pager_kapal,
+		bag.butang_down_kapal, bag.butang_sebelum_kapal, bag.butang_selepas_kapal, bag.butang_up_kapal)
+	_semak(bag.butang_down_beg == null and bag.butang_up_beg == null
+			and bag.find_child("ButangDownBeg", true, false) == null
+			and bag.find_child("ButangUpBeg", true, false) == null,
+		"BAG: tiada pasangan Up/Down bawah yang berulang")
+	var bil_btn_beg: int = 0
+	for a in bag.pager_beg.get_children():
+		if a is Button:
+			bil_btn_beg += 1
+	_semak(bil_btn_beg == 2 and bag.butang_sebelum_beg.visible and bag.butang_selepas_beg.visible
+			and bag.label_halaman_beg.visible and bag.label_halaman_beg.text == "1/1",
+		"BAG: pager Player Inventory masih ada < 1/1 > sahaja (%d butang)" % bil_btn_beg)
 	var close_bag := bag.find_child("ButtonTutup", true, false) as Button
 	_semak(close_bag != null and bag.get_global_rect().encloses(close_bag.get_global_rect()),
 		"BAG: butang Close kekal dalam panel")

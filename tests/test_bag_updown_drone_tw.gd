@@ -107,14 +107,24 @@ func _bil_beg(beg: Node, id: String) -> int:
 	return n
 
 func _semak_bag_panel(panel, label: String) -> void:
-	var atas: Button = panel.get("butang_up_beg")
-	var bawah: Button = panel.get("butang_down_beg")
+	# Pasangan Up/Down yang kekal ialah pasangan tengah di sisi grid BAG
+	# (pager_kapal), bukan pasangan bawah di pager Player Inventory.
+	var atas: Button = panel.get("butang_up_kapal")
+	var bawah: Button = panel.get("butang_down_kapal")
 	var l_kapal: Label = panel.get("label_berat_kapal")
 	var l_pemain: Label = panel.get("label_berat_pemain")
 	_semak(atas != null and bawah != null and atas.visible and bawah.visible
 			and atas.icon != null and bawah.icon != null
 			and atas.tooltip_text == "Up" and bawah.tooltip_text == "Down",
-		label + ": butang Up/Down bag wujud dan kelihatan")
+		label + ": butang Up/Down tengah di sisi grid BAG wujud dan kelihatan")
+	_semak(panel.get("butang_up_beg") == null and panel.get("butang_down_beg") == null
+			and panel.find_child("ButangUpBeg", true, false) == null
+			and panel.find_child("ButangDownBeg", true, false) == null,
+		label + ": butang Up/Down bawah di pager Player Inventory tiada")
+	_semak(panel.butang_sebelum_beg != null and panel.butang_selepas_beg != null
+			and panel.butang_sebelum_beg.visible and panel.butang_selepas_beg.visible
+			and panel.label_halaman_beg != null and panel.label_halaman_beg.visible,
+		label + ": pager Player Inventory (<, nombor halaman, >) dikekalkan")
 	_semak(l_pemain != null and l_pemain.visible and l_pemain.text.contains("/1000")
 			and l_kapal != null and not l_kapal.visible,
 		label + ": label berat pemain x/1000 dipaparkan; label berat kapal tersembunyi (%s)"
@@ -178,14 +188,14 @@ func _uji_sp() -> void:
 	])
 	bag_panel.call("segarkan")
 	await get_tree().process_frame
-	bag_panel.butang_up_beg.pressed.emit()
+	bag_panel.butang_up_kapal.pressed.emit()
 	await _tunggu(80)
 	_semak(_qty_inv("item_0009") == 0 and _qty_inv("item_0010") == 0
 			and _qty_inv("drone_ringan") == 0 and _qty_inv("item_0043") == 0
 			and _bil_beg(beg, "item_0009") == 3 and _bil_beg(beg, "item_0010") == 1
 			and _bil_beg(beg, "drone_ringan") == 1 and _bil_beg(beg, "item_0043") == 1,
 		"SP BAG: Up pindah semua barang Player -> bag")
-	bag_panel.butang_down_beg.pressed.emit()
+	bag_panel.butang_down_kapal.pressed.emit()
 	await _tunggu(80)
 	_semak(_qty_inv("item_0009") == 3 and _qty_inv("item_0010") == 1
 			and _qty_inv("drone_ringan") == 1 and _qty_inv("item_0043") == 1
