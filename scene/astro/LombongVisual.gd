@@ -28,6 +28,8 @@ const GOYANG_ALAT: Array = [
 
 var _aktif: bool = false
 var _masa: float = 0.0
+var _kunci_gelung: String = ""
+var _gelung_dimulakan: bool = false
 
 func _ready() -> void:
 	visible = false
@@ -42,18 +44,30 @@ func _process(delta: float) -> void:
 		return
 	var aktif: bool = _di_angkasa(astro) and _sedang_lombong(astro)
 	if aktif:
-		if not _aktif:
+		var baru: bool = not _aktif
+		if baru:
 			_aktif = true
 			_masa = 0.0
 			frame = 0
-		_kemas_kini_arah(astro)
-		texture = _tekstur_lombong(astro)
+			_kunci_gelung = "lombong_%d" % astro.get_instance_id()
+			_gelung_dimulakan = true
+			_kemas_kini_arah(astro)
+			texture = _tekstur_lombong(astro)
+			# Gerudi mula dari awal setiap sesi melombong dan berulang
+			# sepanjang animasi melombong berjalan.
+			Sfx.mula_gelung(_kunci_gelung, "mining_drill", astro.global_position, -5.0, 1.0, true)
+		else:
+			_kemas_kini_arah(astro)
+			Sfx.kemas_kini_gelung(_kunci_gelung, astro.global_position)
 		_masa += delta
 		frame = int(_masa / TEMPOH_FRAME) % BILANGAN_FRAME
 		offset = OFFSET_ALAT + (GOYANG_ALAT[clampi(frame, 0, GOYANG_ALAT.size() - 1)] as Vector2)
 		visible = true
 		_sorok_sprite_angkasa(astro, true)
 	elif _aktif:
+		if _gelung_dimulakan:
+			Sfx.henti_gelung(_kunci_gelung, 0.12)
+		_gelung_dimulakan = false
 		_aktif = false
 		visible = false
 		offset = OFFSET_ALAT

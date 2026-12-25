@@ -195,7 +195,8 @@ func take_damage(jatuhkan_item: bool = true) -> void:
 	_kemas_kini_keretakan()
 	_kilat()
 	_gegar_kuat = maxf(_gegar_kuat, GEGAR_KETUKAN)
-	Sfx.mainkan_di("lombong", global_position, -4.0)
+	# Bunyi ketuk lombong lama diganti gelung gerudi (LombongVisual) dan
+	# chime +1 (dapat_item) apabila item dijatuhkan.
 	if jatuhkan_item:
 		_jatuhkan_item()
 	# Mesej "lombong" untuk meteorit cermin dihantar oleh MultiplayerWorld
@@ -208,6 +209,7 @@ func _jatuhkan_item() -> void:
 	var drop_comp = find_child("DropComponent", true, false)
 	if drop_comp != null and drop_comp.has_method("trigger_drop"):
 		drop_comp.trigger_drop()
+		Sfx.mainkan_di("dapat_item", global_position, -4.0)
 	else:
 		print("Sistem Meteor: AMARAN! Tiada DropComponent diletakkan sebagai anak di Inspector!")
 

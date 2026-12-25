@@ -27,6 +27,12 @@ const TEMPOH_LAWAN: float = 4.0
 var _pemain: Dictionary = {}
 var _giliran: Dictionary = {}
 var _aliran: Dictionary = {}
+## Aliran khas gelung (loop) untuk bunyi berterusan (gerudi, kapak).
+var _aliran_gelung: Dictionary = {}
+## Pemain 2D khusus gelung, ikut kunci (cth. pemain/kapal yang sedang melombong).
+var _gelung: Dictionary = {}
+## Token pembatal untuk henti gelung bertangguh (elak potong bunyi ketukan).
+var _gelung_batal: Dictionary = {}
 var _pemain_2d: Array[AudioStreamPlayer2D] = []
 var _giliran_2d: int = 0
 var _audio_diputar: int = 0
@@ -111,6 +117,13 @@ func _ready() -> void:
 	_sedia_fail("semut_serang")
 	_sedia_fail("semut_luka")
 	_sedia_fail("semut_mati")
+	# Bunyi fail sebenar: gerudi lombong, chime +1, kapak harvest.
+	_sedia_fail_audio("mining_drill", "mining_drill_asal.mp3")
+	_sedia_fail_audio("dapat_item", "dapat_item.mp3")
+	_sedia_fail_audio("harvest_kapak_laju", "harvest_kapak_laju.mp3")
+	_sedia_fail_audio("harvest_sekali", "harvest_sekali.mp3")
+	_sedia_gelung_stream("mining_drill", "mining_drill_asal.mp3")
+	_sedia_gelung_stream("harvest_kapak_laju", "harvest_kapak_laju.mp3")
 	_aliran["teleport"] = _jana_teleport()
 	_mula_ambien()
 	_mula_muzik_lawan()
@@ -193,6 +206,81 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 func metrik_audio() -> Dictionary:
 	return {"pool": _pemain_2d.size(), "diputar": _audio_diputar,
 		"dilangkau_jauh": _audio_dilangkau_jauh}
+
+## Mula atau kemas kini bunyi gelung berposisi (cth. gerudi lombong).
+## `ulang = true` memulakan semula gelung dari awal (segerak ketukan baharu).
+func mula_gelung(kunci: String, nama: String, posisi: Vector2,
+		isipadu_db: float = -5.0, pic: float = 1.0, ulang: bool = false) -> void:
+	if not _aliran_gelung.has(nama):
+		return
+	var nm := get_node_or_null("/root/NetworkManager")
+	if nm != null and bool(nm.get("mod_server")):
+		return
+	_gelung_batal[kunci] = int(_gelung_batal.get(kunci, 0)) + 1
+	var ent = _gelung.get(kunci)
+	var pemain: AudioStreamPlayer2D = null
+	if ent is Dictionary and is_instance_valid(ent.get("pemain")):
+		pemain = ent.get("pemain")
+	if pemain == null:
+		pemain = AudioStreamPlayer2D.new()
+		pemain.max_distance = 480.0
+		pemain.attenuation = 1.2
+		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pemain)
+		_gelung[kunci] = {"pemain": pemain, "nama": nama}
+	else:
+		_gelung[kunci]["nama"] = nama
+	pemain.stream = _aliran_gelung[nama]
+	pemain.volume_db = isipadu_db
+	pemain.pitch_scale = pic
+	pemain.global_position = posisi
+	if ulang and pemain.playing:
+		pemain.stop()
+		pemain.play(0.0)
+	elif not pemain.playing:
+		pemain.play()
+
+## Kemas kini kedudukan bunyi gelung yang sedang bermain.
+func kemas_kini_gelung(kunci: String, posisi: Vector2) -> void:
+	var ent = _gelung.get(kunci)
+	if not (ent is Dictionary):
+		return
+	var pemain = ent.get("pemain")
+	if is_instance_valid(pemain):
+		pemain.global_position = posisi
+
+## Hentikan gelung. `tangguh` memberi masa pendek supaya ketukan terakhir
+## sempat selesai sebelum bunyi dipotong.
+func henti_gelung(kunci: String, tangguh: float = 0.0) -> void:
+	var ent = _gelung.get(kunci)
+	if not (ent is Dictionary):
+		return
+	var token: int = int(_gelung_batal.get(kunci, 0)) + 1
+	_gelung_batal[kunci] = token
+	if tangguh <= 0.0:
+		var pemain = ent.get("pemain")
+		if is_instance_valid(pemain):
+			pemain.stop()
+		return
+	if not is_inside_tree():
+		return
+	get_tree().create_timer(tangguh).timeout.connect(func() -> void:
+		if int(_gelung_batal.get(kunci, 0)) != token:
+			return
+		var e = _gelung.get(kunci)
+		if e is Dictionary:
+			var p = e.get("pemain")
+			if is_instance_valid(p):
+				p.stop()
+	)
+
+## Untuk ujian: benar bila gelung bagi kunci sedang bermain.
+func gelung_aktif(kunci: String) -> bool:
+	var ent = _gelung.get(kunci)
+	if not (ent is Dictionary):
+		return false
+	var pemain = ent.get("pemain")
+	return is_instance_valid(pemain) and bool(pemain.playing)
 
 ## Mod server: bunyi dihantar kepada klien sebagai kesan "bunyi" dan tidak
 ## dimainkan di server headless. Pulangkan true bila bunyi dikendalikan server.
@@ -319,6 +407,45 @@ func _sedia(nama: String) -> void:
 	_pemain[nama] = senarai
 	_aliran[nama] = stream
 	_giliran[nama] = 0
+
+# Daftar bunyi satu tembakan daripada fail MP3 dalam folder audio/.
+func _sedia_fail_audio(nama: String, fail: String) -> void:
+	var laluan: String = "res://audio/" + fail
+	if not ResourceLoader.exists(laluan):
+		push_warning("Sfx: fail bunyi tiada - " + laluan)
+		return
+	var stream := load(laluan) as AudioStream
+	if stream == null:
+		return
+	var senarai: Array = []
+	for i in BILANGAN_PEMAIN:
+		var pemain := AudioStreamPlayer.new()
+		pemain.stream = stream
+		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pemain)
+		senarai.append(pemain)
+	_pemain[nama] = senarai
+	_aliran[nama] = stream
+	_giliran[nama] = 0
+
+# Daftar aliran gelung berasingan supaya bunyi satu tembakan tidak berulang.
+func _sedia_gelung_stream(nama: String, fail: String) -> void:
+	var laluan: String = "res://audio/" + fail
+	if not ResourceLoader.exists(laluan):
+		push_warning("Sfx: fail bunyi gelung tiada - " + laluan)
+		return
+	var asal := load(laluan) as AudioStream
+	if asal == null:
+		return
+	var stream := asal.duplicate() as AudioStream
+	if stream is AudioStreamMP3:
+		(stream as AudioStreamMP3).loop = true
+	elif stream is AudioStreamWAV:
+		var w := stream as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = int(roundf(w.get_length() * float(w.mix_rate)))
+	_aliran_gelung[nama] = stream
 
 # Daftar bunyi daripada fail WAV projek (aset biome).
 func _sedia_fail(nama: String) -> void:

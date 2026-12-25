@@ -853,7 +853,7 @@ func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	_kilat_meteorit(id_met)
 	if met.has_method("gegar_dari_kapal"):
 		met.call("gegar_dari_kapal")
-	Sfx.mainkan_di("lombong", met.global_position, -4.0)
+	# Bunyi gerudi gelung diurus LombongVisual; chime +1 datang dari "drop".
 	NetworkManager.send({"type": "lombong", "id": int(id_met)})
 
 ## Id server meteorit cermin yang sedang disentuh badan pemain berjalan kaki.
@@ -2282,7 +2282,7 @@ func _on_kesan_update(data: Dictionary) -> void:
 		_main_kesan_bunyi(data)
 		return
 	if jenis == "kapal_lombong":
-		Sfx.mainkan_di("lombong", Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))), -4.0)
+		# Bunyi gerudi gelung kapal diurus oleh MiningShipActual.
 		return
 	if jenis == "kapal_lombong_mob":
 		_main_kesan_kapal_lombong_mob(data)
@@ -3960,7 +3960,6 @@ func _buang_peluru_dron(pid: int) -> void:
 ## server, dan bar HP dikemas kini ikut hp/max_hp server.
 func _main_kesan_kapal_lombong_mob(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-	Sfx.mainkan_di("lombong", pos, -4.0)
 	var id := str(int(data.get("musuh", 0)))
 	var mob = _musuh.get(id)
 	var hp := int(data.get("hp", 0))
@@ -4703,7 +4702,7 @@ func _main_kesan_lombong(data: Dictionary) -> void:
 		var musuh = _musuh.get(id_musuh)
 		if musuh == null or not is_instance_valid(musuh):
 			return
-		Sfx.mainkan_di("lombong", (musuh as Node2D).global_position, -4.0)
+		# Bunyi gerudi gelung kapal diurus MiningShipActual.
 		return
 	var id_met := str(int(data.get("id", 0)))
 	if id_met == "0" or id_met == "":
@@ -4714,7 +4713,7 @@ func _main_kesan_lombong(data: Dictionary) -> void:
 	_kilat_meteorit(id_met)
 	if met.has_method("gegar_dari_kapal"):
 		met.call("gegar_dari_kapal")
-	Sfx.mainkan_di("lombong", (met as Node2D).global_position, -4.0)
+	# Bunyi gerudi gelung diurus LombongVisual / MiningShipActual.
 
 ## Server beri drop untuk ketukan sah dengan `jumlah` ikut kadar singleplayer
 ## (Harvest Module menambah kuantiti ikut level). Pemain dalam Mining Ship
@@ -4761,6 +4760,10 @@ func _on_drop_update(data: Dictionary) -> void:
 			return
 		pos_dunia = (met as Node2D).global_position
 	DropComponent.tunjuk_popup_terapung(ikon_tex, "+%d %s" % [jumlah, nama], pos_dunia, self)
+	# Chime +1 mining/harvest. Drop mayat sudah berbunyi melalui
+	# kesan mayat_harvest (kesan_ketuk_server) supaya tiada chime berganda.
+	if bool(data.get("dari_lombong", false)) and not bool(data.get("dari_mayat", false)):
+		Sfx.mainkan_di("dapat_item", pos_dunia, -4.0)
 
 ## Mining Ship tempatan yang sedang dipandu pemain (tool lombong hidup),
 ## atau null bila pemain berjalan kaki / tiada kapal.

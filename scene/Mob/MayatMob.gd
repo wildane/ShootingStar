@@ -32,6 +32,10 @@ var _skala_asal: Vector2 = Vector2.ONE
 var _main_anim: bool = false
 var _masa_bingkai: float = 0.0
 var _warna_asal: Color = Color.WHITE
+## Ketukan pertama satu sesi harvest guna harvest_sekali (ketuk + chime).
+var _sesi_baru: bool = true
+## Cap masa ketuk terakhir pada cermin MP (elak chime berganda).
+var _masa_ketuk_server: float = -100.0
 
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
 
@@ -152,6 +156,7 @@ func _kemas_kini_pemain_harvest() -> void:
 	_pemain_di_dalam = calon != null
 	_masa = 0.0
 	if calon != null:
+		_sesi_baru = true
 		calon.set_meta("mayat_harvest_aktif", self)
 		harvest()
 
@@ -188,7 +193,7 @@ func _tanda_ketukan_alat_pemain(pemain: Node) -> void:
 	if alat != null and alat.has_method("tanda_ketukan"):
 		alat.call("tanda_ketukan")
 
-# Satu ketukan harvest: tolak baki, bunyikan ketukan lombong, dan jatuhkan
+# Satu ketukan harvest: tolak baki, bunyikan kapak + chime +1, dan jatuhkan
 # satu item daripada senarai drop mayat ke beg pemain.
 func harvest() -> void:
 	# Salinan klien (dari_server): server pemilik mayat, jangan harvest tempatan.
@@ -201,7 +206,13 @@ func harvest() -> void:
 	_baki -= 1
 	_ketuk()
 	_tanda_ketukan_alat_pemain(_pemain_harvest)
-	Sfx.mainkan_di("lombong", global_position, -4.0)
+	# Ketukan pertama: harvest_sekali mengandungi satu ketuk kapak + chime.
+	# Walaupun pemain terus beredar, satu ketuk + chime tetap berbunyi.
+	# Ketukan seterusnya (setiap 1 saat): chime dapat_item sahaja; gelung
+	# kapak 4 ketuk/saat diurus oleh AlatVisual.
+	Sfx.mainkan_di("harvest_sekali" if _sesi_baru else "dapat_item",
+		global_position, -4.0)
+	_sesi_baru = false
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):
 		drop.trigger_drop()
@@ -219,7 +230,7 @@ func harvest_untuk_kapal() -> void:
 		return
 	_baki -= 1
 	_ketuk()
-	Sfx.mainkan_di("lombong", global_position, -4.0)
+	# Bunyi kapak/chime diurus pemain pemandu kapal (bukan bunyi ketuk lombong).
 	if _baki <= 0:
 		_hancur()
 
@@ -233,7 +244,6 @@ func harvest_server() -> void:
 		return
 	_baki -= 1
 	_ketuk()
-	Sfx.mainkan_di("lombong", global_position, -4.0)
 	if _baki <= 0:
 		_hancur()
 
@@ -283,9 +293,16 @@ func set_baki_server(baki: int) -> void:
 
 
 ## Main kesan ketukan (dan bunyi) pada cermin klien bila server sahkan ketukan.
+## Ketukan pertama satu sesi guna harvest_sekali (ketuk + chime); ketukan
+## seterusnya guna chime dapat_item. Gelung kapak 4/saat diurus AlatVisual.
 func kesan_ketuk_server() -> void:
 	_ketuk()
-	Sfx.mainkan_di("lombong", global_position, -4.0)
+	var sekarang: float = Time.get_ticks_msec() / 1000.0
+	var bunyi: String = "dapat_item"
+	if sekarang - _masa_ketuk_server > 0.6:
+		bunyi = "harvest_sekali"
+	_masa_ketuk_server = sekarang
+	Sfx.mainkan_di(bunyi, global_position, -4.0)
 
 
 ## Main kesan mayat habis pada cermin klien bila server sahkan baki 0.

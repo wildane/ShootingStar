@@ -269,6 +269,8 @@ var _gerudi: GerudiBerputar = null
 var _sasaran_gegar: Node2D = null
 ## true semasa gerudi dibenarkan menembus objek lombong (Mining Tool hidup).
 var _tembus_aktif: bool = false
+## Kunci bunyi gelung gerudi kapal (satu pemain 2D per kapal).
+var _kunci_gelung_lombong: String = ""
 
 # ----------------------------------------------------------
 # Rupa: PNG sendiri + gerudi berpusing di hadapan
@@ -286,6 +288,8 @@ func _ready() -> void:
 	_gerudi.position = Vector2(0.0, -10.0)
 	_badan.add_child(_gerudi)
 	_kemas_kini_warna_gerudi()
+	if not tree_exiting.is_connected(_henti_gelung_lombong):
+		tree_exiting.connect(_henti_gelung_lombong)
 
 
 func jenis_kapal() -> String:
@@ -316,6 +320,10 @@ func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", 
 	_gerudi.hidup = hidup
 	_gerudi.menyentuh = hidup and menyentuh
 	_gerudi.queue_redraw()
+	if hidup:
+		_kemas_kini_gelung_lombong()
+	else:
+		_henti_gelung_lombong()
 	if not hidup or not menyentuh:
 		_hentikan_gegar_badan()
 
@@ -718,6 +726,10 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 		_gerudi.hidup = aktif
 		_gerudi.menyentuh = aktif and _gerudi.menyentuh
 		_gerudi.queue_redraw()
+	if aktif:
+		_kemas_kini_gelung_lombong()
+	else:
+		_henti_gelung_lombong()
 	_set_tembus(aktif)
 	if aktif:
 		return
@@ -726,6 +738,21 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 	if _gerudi != null and is_instance_valid(_gerudi):
 		_gerudi.menyentuh = false
 	_hentikan_gegar_sasaran()
+
+
+## Gelung gerudi kapal: berbunyi berulang sepanjang Mining Tool hidup dan
+## dihentikan bila alat mati, pemain turun atau kapal musnah.
+func _kunci_bunyi_gelung_lombong() -> String:
+	if _kunci_gelung_lombong == "":
+		_kunci_gelung_lombong = "kapal_lombong_%d" % get_instance_id()
+	return _kunci_gelung_lombong
+
+func _kemas_kini_gelung_lombong() -> void:
+	Sfx.mula_gelung(_kunci_bunyi_gelung_lombong(), "mining_drill", global_position, -5.0)
+
+func _henti_gelung_lombong() -> void:
+	if _kunci_gelung_lombong != "":
+		Sfx.henti_gelung(_kunci_gelung_lombong, 0.10)
 
 
 ## Gerudi menusuk objek (putaran laju + tujah) atau hanya berpusing perlahan.
@@ -1000,7 +1027,6 @@ func _ketuk_sasaran() -> void:
 			var hp_mob: Vector2i = _hp_dan_maks_mob(mob)
 			if hp_mob.y > 0:
 				DamageNumber.tunjuk_hp(mob, maxi(0, hp_mob.x), hp_mob.y)
-		Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
 		if not _adalah_mob_hidup(sasaran):
 			_sasaran_lombong = null
 			_masa_lombong = 0.0
@@ -1010,7 +1036,6 @@ func _ketuk_sasaran() -> void:
 	if sasaran.get_meta("dari_server", false):
 		if sasaran.has_method("_kilat"):
 			sasaran.call("_kilat")
-		Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
 		_gegar_ketukan_sasaran(sasaran)
 		NetworkManager.send({"type": "lombong", "id": int(sasaran.get_meta("id_server", 0))})
 		return
@@ -1021,7 +1046,6 @@ func _ketuk_sasaran() -> void:
 		sasaran.call("_kemas_kini_keretakan")
 	if sasaran.has_method("_kilat"):
 		sasaran.call("_kilat")
-	Sfx.mainkan_di("lombong", sasaran.global_position, -4.0)
 	_beri_hasil(sasaran)
 	if baki > 0:
 		_gegar_ketukan_sasaran(sasaran)
@@ -1106,8 +1130,10 @@ func _beri_hasil(sasaran: Node) -> void:
 		return
 	var ikon = data.get("ikon")
 	var teks_popup: String = "+%d %s" % [banyak, str(data.get("nama", "Item"))]
-	DropComponent.tunjuk_popup_terapung(ikon, teks_popup,
-		(sasaran as Node2D).global_position, self)
+	var pos_dunia: Vector2 = (sasaran as Node2D).global_position
+	DropComponent.tunjuk_popup_terapung(ikon, teks_popup, pos_dunia, self)
+	# Chime +1 yang sama untuk mining dan harvest.
+	Sfx.mainkan_di("dapat_item", pos_dunia, -4.0)
 
 
 ## Pilih satu item daripada DropComponent objek lombong, ikut peratus drop

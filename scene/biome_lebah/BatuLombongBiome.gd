@@ -174,7 +174,7 @@ func take_damage() -> void:
 	jumlah_dilombong += 1
 	_kilat()
 	_gegar_kuat = maxf(_gegar_kuat, GEGAR_KETUKAN)
-	Sfx.mainkan_di("lombong", global_position, isipadu_bunyi)
+	# Bunyi gerudi gelung diurus LombongVisual; tiada bunyi ketuk lombong lama.
 	if hp <= 0:
 		hancur()
 

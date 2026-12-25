@@ -18,12 +18,11 @@ extends Sprite2D
 ## Bilangan bingkai mendatar dalam lembaran.
 @export var bilangan_frame: int = 12
 ## Tempoh setiap bingkai (saat). Panjang boleh kurang daripada bilangan_frame;
-## bingkai selebihnya guna nilai terakhir. Jumlah = 1.0 saat, sama dengan
-## selang satu ketukan harvest (`sela_harvest` lalai) supaya satu ayunan
-## kapak = satu ketukan.
+## bingkai selebihnya guna nilai terakhir. Jumlah = 0.25 saat = 4 ketukan
+## kapak sesaat; empat ayunan genap dalam kitaran 1 saat (`sela_harvest`).
 @export var tempoh_frame: Array[float] = [
-	0.14, 0.11, 0.10, 0.09,
-	0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07,
+	0.035, 0.0275, 0.025, 0.0225,
+	0.0175, 0.0175, 0.0175, 0.0175, 0.0175, 0.0175, 0.0175, 0.0175,
 ]
 ## "harvest" untuk mayat, "lombong" untuk meteorit/batu lombong.
 @export var mod_aksi: String = "harvest"
@@ -36,11 +35,19 @@ extends Sprite2D
 ## Anjakan kapak ke arah pemain (piksel bingkai, ikut putaran alat) supaya
 ## kapak kelihatan rapat dengan kepala, bukan jauh di depan.
 const OFFSET_HARVEST: Vector2 = Vector2(54.0, -68.0)
+## Satu kitaran ayunan harvest = 0.25 s (4 ketukan/saat).
+const KITARAN_HARVEST: float = 0.25
+## Fail kapak berlaju asal 2 ketukan/saat; main 2x laju = 4 ketukan/saat,
+## segerak dengan ayunan animasi.
+const PIC_KAPAK_LAJU: float = 2.0
 
 var _aktif: bool = false
 var _angkasa_aktif: bool = false
 var _pernah_sembunyi: bool = false
 var _masa: float = 0.0
+var _kunci_gelung: String = ""
+var _gelung_dimulakan: bool = false
+var _tunggu_gelung: float = 0.0
 
 
 func _ready() -> void:
@@ -64,20 +71,47 @@ func _process(delta: float) -> void:
 			_angkasa_aktif = angkasa
 			_masa = 0.0
 			frame = 0
+			_kunci_gelung = "%s_%d" % [mod_aksi, astro.get_instance_id()]
+			_gelung_dimulakan = false
+			# Ayunan pertama menggunakan harvest_sekali (ketuk + chime); gelung
+			# kapak mula pada ayunan kedua (0.25 s) supaya tiada ketukan ganda.
+			_tunggu_gelung = KITARAN_HARVEST if mod_aksi == "harvest" else 0.0
 		_guna_tekstur(angkasa)
 		_kemas_kini_arah(astro, angkasa)
 		_sorok_sumber(astro, angkasa, true)
 		_pernah_sembunyi = true
 		_masa += delta
 		frame = _bingkai_pada(_masa)
+		_kemas_kini_gelung(astro, delta)
 		_guna_tekstur(angkasa)
 		visible = true
 	elif _aktif or _pernah_sembunyi:
+		if _aktif and _gelung_dimulakan:
+			Sfx.henti_gelung(_kunci_gelung, 0.10)
+		_gelung_dimulakan = false
+		_tunggu_gelung = 0.0
 		_aktif = false
 		visible = false
 		if _pernah_sembunyi:
 			_pulihkan_sumber(astro, angkasa)
 			_pernah_sembunyi = false
+
+
+## Bunyi gelung kapak (4 ketuk/saat). Mula selepas ayunan pertama selesai
+## supaya kes sekali ketuk (harvest_sekali) sudah mengandungi ketuk + chime.
+func _kemas_kini_gelung(astro: Node, delta: float) -> void:
+	if mod_aksi != "harvest":
+		return
+	var posisi: Vector2 = (astro as Node2D).global_position if astro is Node2D else Vector2.ZERO
+	if not _gelung_dimulakan:
+		_tunggu_gelung -= delta
+		if _tunggu_gelung > 0.0:
+			return
+		_gelung_dimulakan = true
+		Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0,
+			PIC_KAPAK_LAJU, true)
+		return
+	Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0, PIC_KAPAK_LAJU)
 
 
 func _guna_tekstur(angkasa: bool) -> void:
@@ -101,6 +135,11 @@ func _guna_tekstur(angkasa: bool) -> void:
 func tanda_ketukan() -> void:
 	_masa = 0.0
 	frame = 0
+	if mod_aksi == "harvest" and _gelung_dimulakan:
+		var astro := get_parent()
+		var posisi: Vector2 = (astro as Node2D).global_position if astro is Node2D else Vector2.ZERO
+		Sfx.mula_gelung(_kunci_gelung, "harvest_kapak_laju", posisi, -4.0,
+			PIC_KAPAK_LAJU, true)
 
 ## Bingkai untuk `masa` (saat) mengikut senarai tempoh_frame, berulang.
 func _bingkai_pada(masa: float) -> int:

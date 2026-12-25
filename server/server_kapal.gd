@@ -443,7 +443,8 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 ## seperti singleplayer MiningShipActual._beri_hasil), simpan dalam inventori
 ## kapal, kemudian siar popup "+jumlah <nama>" kepada klien. Tiada drop = tiada
 ## mesej. Pulangkan bilangan item yang benar-benar masuk.
-func _kapal_beri_drop(k: Dictionary, drop: Variant, pos: Vector2, id_objek: int = 0) -> int:
+func _kapal_beri_drop(k: Dictionary, drop: Variant, pos: Vector2, id_objek: int = 0,
+		dari_mayat: bool = false) -> int:
 	if typeof(drop) != TYPE_DICTIONARY or (drop as Dictionary).is_empty():
 		return 0
 	var jumlah := 1
@@ -460,11 +461,14 @@ func _kapal_beri_drop(k: Dictionary, drop: Variant, pos: Vector2, id_objek: int 
 	if banyak <= 0:
 		return 0
 	_kapal_kotor = true
-	_siar_kesan({
+	var kesan_drop := {
 		"type": "drop", "item": drop, "jumlah": banyak,
 		"id": id_objek, "x": pos.x, "y": pos.y,
-		"kapal": int(k["id"]),
-	})
+		"kapal": int(k["id"]), "dari_lombong": true,
+	}
+	if dari_mayat:
+		kesan_drop["dari_mayat"] = true
+	_siar_kesan(kesan_drop)
 	return banyak
 
 func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
@@ -1926,7 +1930,7 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 		var baki_baru := baki_sebelum - 1
 		if is_instance_valid(sasaran) and sasaran.has_method("baki_harvest"):
 			baki_baru = int(sasaran.call("baki_harvest"))
-		_kapal_beri_drop(k, drop_mayat, pos_mayat, id_mayat)
+		_kapal_beri_drop(k, drop_mayat, pos_mayat, id_mayat, true)
 		_kapal_kotor = true
 		_siar_kesan({
 			"type": "kesan", "kesan": "mayat_harvest",

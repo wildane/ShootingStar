@@ -115,7 +115,7 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	_hantar_inventori(id_klien)
 	_hantar(id_klien, {
 		"type": "drop", "item": drop, "jumlah": 1, "id": id_mayat,
-		"x": pos_mayat.x, "y": pos_mayat.y,
+		"x": pos_mayat.x, "y": pos_mayat.y, "dari_mayat": true,
 	})
 
 ## Ikan Galaxy yang mula mati: siar peristiwa mula mati sekali kepada semua

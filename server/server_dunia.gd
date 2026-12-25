@@ -242,7 +242,8 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 				_inventori_tambah(email, drop, jumlah_drop)
 				_hantar_inventori(id_klien)
 			_hantar(id_klien, {"type": "drop", "item": drop, "jumlah": jumlah_drop,
-				"id": id_met, "x": pos_met.x, "y": pos_met.y})
+				"id": id_met, "x": pos_met.x, "y": pos_met.y,
+				"dari_lombong": true})
 			return
 
 ## Pilih satu item drop daripada DropComponent objek (jadual peratus sama

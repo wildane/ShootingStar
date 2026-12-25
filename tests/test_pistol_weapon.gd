@@ -11,6 +11,11 @@ const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInve
 const FABRICATOR_SCENE := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
 const PISTOL_VISUAL := preload("res://scene/astro/PistolVisual.gd")
 const ITEM_SCENE := preload("res://scene/Item/0043Pistol/0043Pistol.tscn")
+const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const SHEET_IDLE := preload("res://assets/astronout/walk/astro_idle_base.png")
+const SHEET_WALK := preload("res://assets/astronout/walk/astro_walk_base.png")
+const SHEET_FLOAT_IDLE := preload("res://assets/astronout/walk/astro_float_idle.png")
+const SHEET_FLOAT_MOVE := preload("res://assets/astronout/walk/astro_float_move.png")
 
 const ID_PISTOL := "item_0043"
 const IKON_PISTOL := "res://scene/Item/0043Pistol/Image_pistol.png"
@@ -150,6 +155,11 @@ func _jalan() -> void:
 	var sprite_base := _pemain.get_node_or_null("SpriteBase") as Node2D
 	var sprite_angkasa := _pemain.get_node_or_null("SpriteAngkasa") as Node2D
 	if pistol != null and sprite_base != null:
+		var walk_script = sprite_base.get_script()
+		if walk_script != null:
+			sprite_base.set_process(false)
+		sprite_base.texture = SHEET_IDLE
+		sprite_base.frame = 0
 		sprite_base.rotation = -PI * 0.5
 		await _tunggu(50)
 		var arah_kanan: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01
@@ -161,16 +171,58 @@ func _jalan() -> void:
 		_semak(arah_kanan and pos_kanan and ikut_bawah and skala_ikut,
 			"P10: pistol ikut putaran arah pemain dan skala sprite sedia ada (%s, skala %s)" % [
 				str(pistol.rotation), str(pistol.scale)])
+		# Kepala beranimasi: pistol ikut sudut dan anjakan kepala setiap bingkai.
+		sprite_base.texture = SHEET_WALK
+		sprite_base.frame = 0
+		pistol.call("_kemas_kini")
+		var pos_f0: Vector2 = pistol.position
+		var rot_f0: float = pistol.rotation
+		sprite_base.frame = 1
+		pistol.call("_kemas_kini")
+		var sudut_walk: float = deg_to_rad(float(
+			DefinisiRef.ANIMASI_BAHAGIAN["jalan"]["kepala"]["sudut"][1]))
+		_semak(absf(angle_difference(pistol.rotation, rot_f0 + sudut_walk)) < 0.001
+				and pistol.position.distance_to(pos_f0) > 0.02,
+			"P10b: pistol ikut gerak kepala semasa berjalan (frame 1)")
+		sprite_base.texture = SHEET_IDLE
+		sprite_base.frame = 0
+		pistol.call("_kemas_kini")
 	var sm := _pemain.get_node_or_null("StateMachine")
 	if sm != null and pistol != null and sprite_angkasa != null:
 		sm.call("tukar_state", sm.get_node("AngkasaState"))
 		await _tunggu(180)
+		if sprite_angkasa.get_script() != null:
+			sprite_angkasa.set_process(false)
+		sprite_angkasa.texture = SHEET_FLOAT_MOVE
+		sprite_angkasa.frame = 0
 		sprite_angkasa.rotation = PI * 0.5
 		await _tunggu(60)
 		var ikut_angkasa: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01 \
 			and pistol.scale.is_equal_approx(sprite_angkasa.scale) and pistol.visible \
 			and pistol.position.x > 0.5 and pistol.position.y > 0.5
 		_semak(ikut_angkasa, "P11: pistol ikut arah dan skala SpriteAngkasa dalam AngkasaState")
+		# Terbang menghadap atas (rotation 0): pistol mesti di tangan kanan,
+		# bukan tenggelam dalam helmet.
+		sprite_angkasa.rotation = 0.0
+		pistol.call("_kemas_kini")
+		var pos_terbang: Vector2 = pistol.position
+		_semak(pos_terbang.x > 4.0 and pos_terbang.y < 0.0,
+			"P11b: pistol terbang kelihatan di tangan kanan, bukan dalam kepala (%s)" % str(pos_terbang))
+		# Kepala terapung beranimasi: pistol ikut sudut kepala setiap bingkai.
+		sprite_angkasa.texture = SHEET_FLOAT_IDLE
+		sprite_angkasa.frame = 0
+		pistol.call("_kemas_kini")
+		var pos_ang_f0: Vector2 = pistol.position
+		var rot_ang_f0: float = pistol.rotation
+		sprite_angkasa.frame = 3
+		pistol.call("_kemas_kini")
+		var sudut_float: float = deg_to_rad(float(
+			DefinisiRef.ANIMASI_BAHAGIAN["terapung_idle"]["kepala"]["sudut"][3]))
+		_semak(absf(angle_difference(pistol.rotation, rot_ang_f0 + sudut_float)) < 0.001
+				and pistol.position.distance_to(pos_ang_f0) > 0.01,
+			"P11c: pistol ikut gerak kepala semasa terbang (frame 3)")
+		sprite_angkasa.texture = SHEET_FLOAT_MOVE
+		sprite_angkasa.frame = 0
 		sm.call("tukar_state", sm.get_node("BaseState"))
 		await _tunggu(120)
 
