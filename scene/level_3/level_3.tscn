@@ -22,7 +22,7 @@
 [ext_resource type="Texture2D" path="res://scene/level_3/build_system/turret/TurretIcon.png" id="46_turret"]
 [ext_resource type="Texture2D" path="res://scene/level_3/build_system/storage/StorageIcon.svg" id="47_storage"]
 [ext_resource type="Texture2D" uid="uid://b63du44vwlasy" path="res://scene/level_3/build_system/PowerInverter/Image_127.png" id="16_2w3p3"]
-[ext_resource type="Texture2D" uid="uid://bg5enkd6gvggt" path="res://scene/WeaponAttachment/Drone/Image_836.png" id="16_hr2ua"]
+[ext_resource type="Texture2D" uid="uid://bvxvqs4bp7q85" path="res://scene/WeaponAttachment/weapon_attachment_default.png" id="16_hr2ua"]
 [ext_resource type="Script" uid="uid://buqleo35c8ejd" path="res://scene/WeaponAttachment/Drone/DroneDeployer.gd" id="18_6tocp"]
 [ext_resource type="PackedScene" path="res://scene/WeaponAttachment/Drone/DroneRingan.tscn" id="19_bkd2d"]
 [ext_resource type="PackedScene" uid="uid://dbya4w0m1j8on" path="res://scene/meteorite/MeteoriteSpawner.tscn" id="20_6tocp"]

@@ -479,17 +479,33 @@ func _uji_mp() -> void:
 	await _tunggu(80)
 	_semak((deployer.call("_jenis_terbuka") as Array) == [0],
 		"MP DroneDeployer: drone dalam slot Weapon disenaraikan")
+	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_DRONE,
+		"MP DroneDeployer: ikon butang ikut drone di slot Weapon")
+	var hud_deployer = _level.get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer/WeaponAttachment")
+	await _tunggu(120)
+	_semak(hud_deployer != null and hud_deployer.icon != null
+			and hud_deployer.icon.resource_path == IKON_DRONE,
+		"MP DroneDeployer: butang Weapon Attachment HUD sebenar ikut drone di slot Weapon")
 	_ralat_mesej = ""
 	_drone_state = -99
-	NetworkManager.send({"type": "drone_toggle", "index": 0})
+	deployer.pressed.emit()
 	await _tunggu(500)
-	_semak(_drone_state == 0 and _ralat_mesej == "",
-		"MP DroneDeployer: drone_toggle aktif bila drone di slot Weapon")
+	_semak(_drone_state == 0 and _ralat_mesej == "" and int(deployer.active_index) == 0,
+		"MP DroneDeployer: tekan butang Weapon Attachment hantar drone_toggle aktif")
+	_drone_state = -99
+	deployer.pressed.emit()
+	await _tunggu(500)
+	_semak(_drone_state == -1 and int(deployer.active_index) == -1,
+		"MP DroneDeployer: tekan kedua hantar drone_toggle OFF")
 
 	# Ganti dengan Gun: server pulangkan drone ke beg, reset drone aktif.
 	tw.call("_pilih_untuk_slot_tool_weapon", gun_data)
 	var ok_gun: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "item_0043" and _qty_inv("item_0043") == 0 and _qty_inv("drone_ringan") == 1)
 	_semak(ok_gun, "MP TW: Gun menggantikan drone dalam slot Weapon; drone kembali ke beg")
+	await _tunggu(120)
+	_semak(hud_deployer != null and hud_deployer.icon != null
+			and hud_deployer.icon.resource_path == IKON_GUN,
+		"MP DroneDeployer: butang Weapon Attachment HUD sebenar ikut Gun di slot Weapon")
 	_ralat_mesej = ""
 	NetworkManager.send({"type": "drone_toggle", "index": 0})
 	var ok_ralat: bool = await _tunggu_syarat(3000, func(): return _ralat_mesej != "")

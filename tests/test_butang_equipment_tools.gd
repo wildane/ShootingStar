@@ -7,6 +7,8 @@ const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
 const DRONE_DEPLOYER := preload("res://scene/WeaponAttachment/Drone/DroneDeployer.gd")
 const IKON_EQUIP := "res://scene/Inventory/btn_equipment.png"
 const IKON_TOOLS := "res://scene/Inventory/btn_tools_weapon.png"
+const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
+const IKON_LALAI := "res://scene/WeaponAttachment/weapon_attachment_default.png"
 
 class VitalPalsu extends Node:
 	var hp: float = 10.0
@@ -87,7 +89,7 @@ func _jalan() -> void:
 	_set_inv([
 		_item("item_0009", "Steel", ikon, 2),
 		_item("item_0008", "Husk Slime", ikon, 1),
-		_item("drone_ringan", "Light Drone", ikon, 1),
+		_item("drone_ringan", "Light Drone", load(IKON_DRONE) as Texture2D, 1),
 	])
 	_ui = INVENTORI_UI.instantiate()
 	add_child(_ui)
@@ -257,10 +259,9 @@ func _jalan() -> void:
 				and _kuning(panel_buka.get("butang_stat") as Button),
 				"T18b: buka semula panel kekal saiz dan border kuning Stat")
 
-	# --- DroneDeployer: tool/weapon terpilih keluar sebagai child button ---
+	# --- DroneDeployer: satu ikon utama, tiada ikon tambahan di sebelah ---
 	var deployer := DRONE_DEPLOYER.new()
 	deployer.name = "WeaponAttachment"
-	deployer.spawn_icon = ikon
 	deployer.drone_scenes = [load("res://scene/WeaponAttachment/Drone/DroneRingan.tscn") as PackedScene]
 	deployer.drone_names = ["Light Drone"]
 	deployer.drone_item_ids = ["drone_ringan"]
@@ -273,30 +274,32 @@ func _jalan() -> void:
 	await _tunggu(120)
 	panel = _panel()
 	panel.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0009", "nama": "Steel"})
-	await _tunggu(80)
-	deployer.call("_isi_butang_jenis")
-	await _tunggu(80)
-	var baris: Node = deployer.get("_baris_tool_weapon")
-	var anak: Array = []
-	if baris != null:
-		for c in baris.get_children():
-			if c is Button and c.has_meta("jenis_slot"):
-				anak.append(c)
-	_semak(anak.size() >= 1 and (baris as Control).visible,
-		"T19: DroneDeployer bina child button untuk Tool / Weapon terpilih (%d)" % anak.size())
-	var b_anak: Button = anak[0] as Button if anak.size() > 0 else null
-	if b_anak != null:
-		_semak(b_anak.icon != null and b_anak.tooltip_text != "",
-			"T19b: child button ada ikon dan label item")
-		b_anak.button_pressed = true
-		await _tunggu(40)
-		_semak(str(deployer.get("_jenis_tool_weapon")) == str(b_anak.get_meta("jenis_slot", "")),
-			"T20: butang anak boleh dipilih oleh pemain")
-		# Kosongkan slot -> child button hilang.
-		panel.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0009", "nama": "Steel"})
-		await _tunggu(80)
-		_semak(not (baris as Control).visible,
-			"T21: child button hilang bila slot Tool / Weapon dikosongkan")
+	await _tunggu(120)
+	_semak(deployer.find_child("ButangToolWeaponAnak", true, false) == null
+			and deployer.get_child_count() == 0,
+		"T19: tiada ikon atau butang tambahan di sebelah Weapon Attachment")
+	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_LALAI,
+		"T19b: slot Weapon kosong guna ikon lalai weapon_attachment_default.png")
+	panel.call("_pilih_untuk_slot_tool_weapon", {
+		"id": "drone_ringan", "nama": "Light Drone",
+		"ikon": load(IKON_DRONE) as Texture2D, "ikon_path": IKON_DRONE,
+		"scene_path": "", "kuantiti": 1,
+	})
+	await _tunggu(120)
+	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_DRONE,
+		"T20: equip drone tukar ikon butang utama kepada ikon drone")
+	deployer.pressed.emit()
+	await _tunggu(120)
+	var ikon_nyala: Texture2D = deployer.icon
+	_semak(int(deployer.active_index) == 0 and deployer.active_drone != null
+			and is_instance_valid(deployer.active_drone)
+			and ikon_nyala != null and ikon_nyala != load(IKON_DRONE),
+		"T20b: tekan ikon aktifkan drone dan ikon menyala")
+	deployer.pressed.emit()
+	await _tunggu(100)
+	_semak(int(deployer.active_index) == -1
+			and deployer.icon != null and deployer.icon.resource_path == IKON_DRONE,
+		"T21: tekan sekali lagi matikan drone dan nyala hilang")
 
 	print("LULUS=" + str(lulus).to_lower())
 	get_tree().quit(0 if lulus else 1)
