@@ -606,6 +606,8 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 			or str((tw as Dictionary).get("right_hand", "")) == "item_0043"
 		if not masih_tangan:
 			klien["senjata_aktif"] = ""
+			if has_method("_reset_stat_gun"):
+				call("_reset_stat_gun", id)
 	if slot == "drone" and int(klien.get("drone", -1)) >= 0:
 		klien["drone"] = -1
 		if has_method("_hantar_drone_state"):

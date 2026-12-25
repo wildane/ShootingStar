@@ -11,9 +11,12 @@ func _ready() -> void:
 	var port_enet := -1
 	var seed_arg := 0
 	var npc_enabled := false
+	var uji_mob_gun := false
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--npc" or arg == "--npc=1":
 			npc_enabled = true
+		elif arg == "--uji-mob-gun":
+			uji_mob_gun = true
 		elif arg.begins_with("--port="):
 			port = int(arg.trim_prefix("--port="))
 		elif arg.begins_with("--enet-port="):
@@ -107,6 +110,26 @@ func _ready() -> void:
 	if npc_enabled:
 		_mula_npc_dunia()
 	print("[Server] Dunia dimulakan dengan benih %d" % _seed_dunia)
+	if uji_mob_gun:
+		call_deferred("_spawn_mob_uji_gun")
+
+## Mob ujian untuk ujian headless MP Gun (hanya dengan argumen --uji-mob-gun).
+func _spawn_mob_uji_gun() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var packed := load("res://scene/Mob/HuskLurker/HuskLurker.tscn") as PackedScene
+	if packed == null:
+		return
+	var mob := packed.instantiate() as Node2D
+	if mob == null:
+		return
+	mob.name = "MusuhUjiGun"
+	mob.set("max_hp", 20)
+	mob.set("jenis_asal", JenisMob.Jenis.AGGRESSIVE)
+	_dunia.add_child(mob)
+	mob.set("hp", 20)
+	mob.global_position = PlatformSpawnRef.POSISI_SPAWN + Vector2(0.0, 70.0)
+	mob.set_meta("id_net", 900001)
 
 ## Titik mula akaun baharu: dekat kawasan binaan server (contoh inverter),
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
@@ -723,7 +746,10 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						and (str((tw_semasa as Dictionary).get("left_hand", "")) == "item_0043" \
 							or str((tw_semasa as Dictionary).get("right_hand", "")) == "item_0043")
 					var sa_sah: bool = sa_mentah == "item_0043" and pistol_di_tangan
-					_klien[id]["senjata_aktif"] = sa_mentah if sa_sah else ""
+					var sa_lama := str(_klien[id].get("senjata_aktif", ""))
+					var sa_baru: String = sa_mentah if sa_sah else ""
+					_set_senjata_aktif_klien(id, sa_lama, sa_baru)
+					_klien[id]["senjata_aktif"] = sa_baru
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
 					var l: Dictionary = data["lombong"]
 					_klien[id]["lombong"] = {
@@ -757,6 +783,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_drone_toggle(id, int(data.get("index", -1)))
 		"drone_shot":
 			_drone_shot(id, data)
+		"gun_shot":
+			_gun_shot(id, data)
 		"inventori_buang":
 			_inventori_buang(id, data)
 		"equip_aksi":

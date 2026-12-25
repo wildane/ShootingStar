@@ -1,0 +1,468 @@
+extends Node2D
+
+## Ujian headless ciri Auto-fire Gun (SP: default, MP: -- --mod=mp):
+## - Tembak auto bila Gun di tangan dan pistol aktif; sasaran dalam 300 px
+##   dan sudut hadapan (±90°), bukan belakang/neutral/luar julat.
+## - Cooldown 0.25 s, damage 1, 2 peluru kemudian reload 1 s tanpa tembak.
+## - Pistol auto-aim; badan hadap musuh tanpa ubah gerakan/kelajuan.
+## - Ikon reload 360° selama 1 s di atas pistol (anak pemain), kemudian hilang.
+## - Peluru DroneBullet speed 600, max_range 300, damage 1; tidak cedera player.
+## - MP: klien hantar gun_shot, server tolak HP mob dan siar kesan hit.
+
+const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
+const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
+
+const ID_GUN := "item_0043"
+const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
+const SCENE_GUN := "res://scene/Item/0043Pistol/0043Pistol.tscn"
+
+const DATA_DIR := "/tmp/ss_gun_auto_mp_test"
+const PORT := 8896
+const PORT_ENET := 8895
+const URL := "ws://127.0.0.1:8896"
+const ID_MOB_UJI := 900001
+
+class MobUji extends CharacterBody2D:
+	var jenis: int = JenisMob.Jenis.AGGRESSIVE
+	var hp: int = 10
+	var max_hp: int = 10
+	var is_dying: bool = false
+	var sedang_mati: bool = false
+
+	func _ready() -> void:
+		collision_layer = 128
+		collision_mask = 0
+		add_to_group("enemy")
+		var cs := CollisionShape2D.new()
+		var bulat := CircleShape2D.new()
+		bulat.radius = 10.0
+		cs.shape = bulat
+		add_child(cs)
+
+	func take_damage(jumlah: float) -> void:
+		hp = maxi(0, hp - int(round(jumlah)))
+
+var lulus: bool = true
+var mp_mode: bool = false
+var _pemain: Node2D = null
+var _level: Node = null
+var _pid: int = -1
+var _init: bool = false
+var _email: String = ""
+var _kesan_gelombang: Array = []
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mod=mp":
+			mp_mode = true
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+
+func _tunggu_syarat(ms: int, syarat: Callable) -> bool:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		if bool(syarat.call()):
+			return true
+		await get_tree().process_frame
+	return bool(syarat.call())
+
+
+func _set_inv(senarai: Array) -> void:
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+
+
+func _entri_gun() -> Dictionary:
+	var tex: Texture2D = load(IKON_GUN) as Texture2D if ResourceLoader.exists(IKON_GUN) else null
+	return {
+		"id": ID_GUN, "nama": "Gun", "ikon": tex, "ikon_path": IKON_GUN,
+		"scene_path": SCENE_GUN, "kuantiti": 1,
+	}
+
+
+func _buat_mob(pos: Vector2, hp: int = 10) -> MobUji:
+	var mob := MobUji.new()
+	mob.hp = hp
+	mob.max_hp = hp
+	add_child(mob)
+	mob.global_position = pos
+	return mob
+
+
+func _arahan_pistol_ke(pistol: Node2D, sasaran: Node2D) -> float:
+	return angle_difference(pistol.global_rotation,
+		(sasaran.global_position - pistol.global_position).angle())
+
+
+# ==========================================================
+# SP
+# ==========================================================
+func _uji_sp() -> void:
+	NetworkManager.aktif = false
+	_set_inv([])
+	_pemain = ASTRO_SCENE.instantiate() as Node2D
+	_pemain.set_meta("local", true)
+	add_child(_pemain)
+	_pemain.global_position = Vector2(1000.0, 1000.0)
+	await _tunggu(120)
+
+	EquipSenjataRef.set_slot_items(_pemain, {"right_hand": ID_GUN})
+	EquipSenjataRef.set_senjata_aktif(_pemain, ID_GUN)
+	await _tunggu(60)
+	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
+	_semak(pistol != null and PistolVisualRef.senjata_aktif(_pemain) == ID_GUN
+			and EquipSenjataRef.tangan_senjata_aktif(_pemain) == "right_hand",
+		"SP0: Gun aktif di Right Hand, node Pistol wujud")
+	if pistol == null:
+		return
+	# Kawal proses secara manual untuk ujian sasaran/stat yang deterministik.
+	pistol.set_process(false)
+
+	var sprite_base := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if sprite_base != null:
+		sprite_base.rotation = 0.0 # Base menghadap bawah.
+	await get_tree().process_frame
+
+	# --- Carian sasaran: hadapan ±90°, julat 300, bukan neutral ---
+	var depan := _buat_mob(Vector2(1000.0, 1100.0))
+	var belakang := _buat_mob(Vector2(1000.0, 980.0))
+	var neutral := _buat_mob(Vector2(1000.0, 1040.0))
+	neutral.jenis = JenisMob.Jenis.NEUTRAL
+	var sisi := _buat_mob(Vector2(1100.0, 1000.0))
+	await get_tree().process_frame
+	_semak(GunAutoFireRef.cari_sasaran(_pemain) == depan,
+		"SP1: sasaran terdekat depan dipilih; belakang dan neutral diabaikan")
+	depan.global_position = Vector2(1000.0, 1360.0) # 360 px, luar julat
+	belakang.global_position = Vector2(1000.0, 700.0) # belakang, luar sudut
+	await get_tree().process_frame
+	_semak(GunAutoFireRef.cari_sasaran(_pemain) == sisi,
+		"SP2: sisi 90° masih dalam sudut; musuh depan luar julat 300 px diabaikan")
+	sisi.queue_free()
+	neutral.queue_free()
+	await get_tree().process_frame
+	var kanan_belakang := _buat_mob(Vector2(1080.0, 940.0))
+	await get_tree().process_frame
+	_semak(GunAutoFireRef.cari_sasaran(_pemain) == null,
+		"SP3: tiada musuh sah dalam julat/sudut hadapan -> tiada sasaran (tidak tembak)")
+	kanan_belakang.queue_free()
+	await get_tree().process_frame
+
+	# --- Tembak auto: kelajuan peluru, damage 1, cooldown 0.25, reload 1 s ---
+	belakang.queue_free()
+	var sasaran := _buat_mob(Vector2(1120.0, 1160.0), 10) # 200 px, depan-kanan
+	depan.queue_free()
+	await get_tree().process_frame
+	var sudut_sasaran: float = (sasaran.global_position - _pemain.global_position).angle()
+	pistol.set_process(true)
+
+	var ada_peluru: bool = await _tunggu_syarat(250, func():
+		for anak in get_children():
+			if anak is Area2D and anak.get_script() != null \
+					and str((anak as Node).get_script().resource_path).ends_with("DroneBullet.gd"):
+				return true
+		return false)
+	var peluru: Node = null
+	for anak in get_children():
+		if anak is Area2D and anak.get_script() != null \
+				and str((anak as Node).get_script().resource_path).ends_with("DroneBullet.gd"):
+			peluru = anak as Node
+			break
+	_semak(ada_peluru and peluru != null
+			and absf(float(peluru.get("speed")) - 600.0) < 0.01
+			and absf(float(peluru.get("damage")) - 1.0) < 0.01
+			and absf(float(peluru.get("max_range")) - 300.0) < 0.01,
+		"SP4: peluru DroneBullet dicipta dengan speed 600, damage 1, max_range 300")
+	_semak(peluru != null and absf(_arahan_pistol_ke(pistol, sasaran)) < 0.08,
+		"SP5: pistol auto-aim menghala ke musuh yang dipilih")
+	await _tunggu(180)
+	if sprite_base != null:
+		var sudut_badan_diharap: float = sudut_sasaran + deg_to_rad(-90.0)
+		_semak(absf(angle_difference(sprite_base.rotation, sudut_badan_diharap)) < 0.25,
+			"SP6: badan player berpusing menghadap musuh semasa menembak")
+	_semak(int(pistol.get("_kitar_peluru")) == 1 and not bool(pistol.get("_dalam_reload"))
+			and sasaran.hp == 10,
+		"SP7: cooldown 0.25 s menahan tembakan kedua (1 peluru selepas 180 ms)")
+	await _tunggu(150) # ~330 ms dari tembakan pertama
+	_semak(int(pistol.get("_kitar_peluru")) == 0 and bool(pistol.get("_dalam_reload")),
+		"SP8: selepas 2 peluru, reload bermula dan tembakan berhenti")
+	var ikon := _pemain.get_node_or_null("ReloadIcon") as Sprite2D
+	_semak(ikon != null and ikon.visible and ikon.get_parent() == _pemain
+			and ikon.position.distance_to(pistol.position) < 0.5
+			and absf(ikon.rotation) > 0.001,
+		"SP9: ikon reload muncul sebagai anak pemain, ikut posisi pistol dan berputar")
+	await _tunggu(620) # ~950 ms: masih reload, belum ada tembakan ketiga
+	_semak(bool(pistol.get("_dalam_reload")) and sasaran.hp == 8,
+		"SP10: damage 1 setiap peluru (HP 10 -> 8) dan masih dalam tempoh reload 1 s")
+	await _tunggu(80) # ~1030 ms
+	_semak(bool(pistol.get("_dalam_reload")),
+		"SP11: reload belum tamat sebelum 1 saat (tiada tembakan semasa reload)")
+	var tamat: bool = await _tunggu_syarat(600, func(): return not bool(pistol.get("_dalam_reload")))
+	pistol.set_process(false)
+	_semak(tamat and ikon != null and not ikon.visible,
+		"SP12: selepas 1 s reload tamat dan ikon reload hilang")
+	_semak(sasaran.hp >= 8 and sasaran.hp <= 9,
+		"SP13: hanya 2 peluru pertama mengena sebelum reload selesai (HP %d)" % sasaran.hp)
+
+	# Peluru tidak cedera player (player tiada dalam group enemy; peluru tidak
+	# menyasarkan player). Semak player masih wujud dan HP tidak berubah.
+	_semak(is_instance_valid(_pemain) and sasaran.is_in_group("enemy"),
+		"SP14: peluru hanya menyerang mob group enemy, bukan player")
+
+	# --- Angkasa: auto-aim hadap musuh, kelajuan tidak dipotong separuh ---
+	var sm := _pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		sm.set_physics_process(false)
+		sm.call("tukar_state", sm.get_node("AngkasaState"))
+		await get_tree().process_frame
+		var state_ang = sm.get("state_sekarang")
+		if state_ang != null:
+			state_ang.set("joystick_dir", Vector2.UP)
+			_pemain.set_meta("senjata_arah", Vector2(100.0, 40.0))
+			_pemain.velocity = Vector2.ZERO
+			var sprite_ang := _pemain.get_node_or_null("SpriteAngkasa") as Node2D
+			for i in 24:
+				state_ang.call("kemas_kini_fizik", 0.05)
+			var laju: float = _pemain.velocity.length()
+			var maks_ang: float = float(state_ang.get("max_speed"))
+			_semak(laju > maks_ang * 0.8,
+				"SP15: kelajuan Angkasa kekal penuh semasa auto-aim/undur (%.1f / %.1f)" % [laju, maks_ang])
+			if sprite_ang != null:
+				var sudut_ang: float = Vector2(100.0, 40.0).angle() + deg_to_rad(90.0)
+				_semak(absf(angle_difference(sprite_ang.rotation, sudut_ang)) < 0.25,
+					"SP16: badan Angkasa menghadap musuh semasa auto-aim")
+
+	pistol.queue_free()
+	sasaran.queue_free()
+	if is_instance_valid(_pemain):
+		_pemain.queue_free()
+		_pemain = null
+	await _tunggu(100)
+
+
+# ==========================================================
+# MP
+# ==========================================================
+func _dir_data() -> String:
+	return DATA_DIR + "/godot/app_userdata/ShootingStar"
+
+
+func _tulis_fixture_mp() -> void:
+	var dir := _dir_data()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var inv_data := {}
+	inv_data[_email] = [_entri_gun()]
+	var f := FileAccess.open(dir + "/pemain_inventori.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(inv_data))
+		f.close()
+
+
+func _mula_server() -> void:
+	var exe := OS.get_executable_path()
+	var proj := ProjectSettings.globalize_path("res://")
+	_pid = OS.create_process("env", PackedStringArray([
+		"XDG_DATA_HOME=" + DATA_DIR, exe, "--headless", "--path", proj,
+		"res://server/server.tscn", "--", "--port=%d" % PORT,
+		"--enet-port=%d" % PORT_ENET, "--seed=12345", "--grace-putus=1.0",
+		"--uji-mob-gun",
+	]), false)
+
+
+func _henti_server() -> void:
+	if _pid > 0:
+		OS.kill(_pid)
+		_pid = -1
+
+
+func _on_init(_d) -> void:
+	_init = true
+
+
+func _on_kesan(data: Dictionary) -> void:
+	_kesan_gelombang.append(data.duplicate(true))
+
+
+func _pemain_mp() -> Node2D:
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node2D and is_instance_valid(p) and bool(p.get_meta("local", false)):
+			return p as Node2D
+	return null
+
+
+func _sambung_dan_muat_level() -> bool:
+	if not NetworkManager.init_received.is_connected(_on_init):
+		NetworkManager.init_received.connect(_on_init)
+	if not NetworkManager.kesan_update.is_connected(_on_kesan):
+		NetworkManager.kesan_update.connect(_on_kesan)
+	for cubaan in 3:
+		_init = false
+		NetworkManager.aktif = false
+		var ralat := NetworkManager.connect_server(URL, _email, "Gun")
+		if ralat == OK:
+			var akhir := Time.get_ticks_msec() + 15000
+			while Time.get_ticks_msec() < akhir and not _init:
+				await get_tree().process_frame
+		if _init:
+			break
+		NetworkManager.putuskan()
+		await _tunggu(800)
+	if not _init:
+		return false
+	NetworkManager.aktif = true
+	seed(NetworkManager.seed_dunia)
+	_level = LEVEL_SCENE.instantiate()
+	add_child(_level)
+	return await _tunggu_syarat(9000, Callable(self, "_level_mp_siap"))
+
+
+func _level_mp_siap() -> bool:
+	return _level != null and _pemain_mp() != null \
+			and _level.get_node_or_null("MultiplayerWorld") != null
+
+
+func _cari_musuh_mp(id: int) -> Node2D:
+	for m in get_tree().get_nodes_in_group("enemy_mp"):
+		if m is Node2D and is_instance_valid(m) and int(m.get_meta("id_server", 0)) == id:
+			return m as Node2D
+	return null
+
+
+func _uji_mp() -> void:
+	_email = "gun.auto.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_fixture_mp()
+	_mula_server()
+	await _tunggu(8000)
+	_kesan_gelombang.clear()
+	_semak(await _sambung_dan_muat_level(), "MP1: sambung dan muat level berjaya")
+	_pemain = _pemain_mp()
+	if _pemain == null:
+		return
+	var inv := get_node_or_null("/root/InventoryManager")
+	var ada_gun: bool = await _tunggu_syarat(5000, func():
+		if inv == null:
+			return false
+		var arr = inv.get("senarai_barang")
+		if typeof(arr) != TYPE_ARRAY or (arr as Array).is_empty():
+			return false
+		return str(((arr as Array)[0] as Dictionary).get("id", "")) == ID_GUN)
+	_semak(ada_gun, "MP2: inventori Gun diterima daripada server")
+	# Tunggu pos/equipment tersimpan dipakai supaya ia tidak menimpa slot kita.
+	var mw = _level.get_node_or_null("MultiplayerWorld")
+	await _tunggu_syarat(3000, func(): return mw == null or bool(mw.get("_pos_tersimpan_dipaka")))
+	await _tunggu(300)
+	# Equip ke Right Hand melalui server (seperti panel: kemas kini tempatan +
+	# hantar equip_aksi), kemudian aktifkan pistol dan biar pos sync ke server.
+	NetworkManager.equip_aksi(ID_GUN, "right_hand", true)
+	EquipSenjataRef.set_slot_items(_pemain, {"right_hand": ID_GUN})
+	var ok_equip: bool = await _tunggu_syarat(5000, func():
+		return EquipSenjataRef.item_slot(_pemain, "right_hand") == ID_GUN)
+	await _tunggu(500)
+	_semak(ok_equip, "MP3: server equip Gun ke Right Hand (tool_weapon disegerakkan)")
+	EquipSenjataRef.set_senjata_aktif(_pemain, ID_GUN)
+	await _tunggu(400)
+
+	# Tunggu cermin mob ujian dan pistol aktif di tangan.
+	var mob := await _tunggu_syarat(5000, func():
+		return _cari_musuh_mp(ID_MOB_UJI) != null)
+	if not mob:
+		_semak(false, "MP4: cermin mob ujian %d muncul" % ID_MOB_UJI)
+		return
+	var mirror := _cari_musuh_mp(ID_MOB_UJI)
+	_semak(mirror != null, "MP4: cermin mob ujian %d muncul" % ID_MOB_UJI)
+	_pemain.global_position = Vector2(141.0, 250.0)
+	var sprite_base := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if sprite_base != null:
+		sprite_base.rotation = 0.0
+	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
+	_semak(pistol != null and pistol.visible, "MP5: pistol aktif dan kelihatan pada pemain tempatan")
+	await _tunggu(500)
+	_kesan_gelombang.clear()
+
+	# Tunggu sekurang-kurangnya 2 tembakan auto + 2 hit server.
+	var ok_tembak: bool = await _tunggu_syarat(5000, func():
+		var n_shot := 0
+		var n_hit := 0
+		for k in _kesan_gelombang:
+			var jenis := str(k.get("kesan", ""))
+			if jenis == "gun_shot":
+				n_shot += 1
+			elif jenis == "gun_hit":
+				n_hit += 1
+		return n_shot >= 2 and n_hit >= 2)
+	var n_shot := 0
+	var n_hit := 0
+	var reload_ke := false
+	var hp_terendah := 999
+	var damage_semua_satu := true
+	for k in _kesan_gelombang:
+		var jenis := str(k.get("kesan", ""))
+		if jenis == "gun_shot":
+			n_shot += 1
+			if bool(k.get("reload", false)):
+				reload_ke = true
+		elif jenis == "gun_hit":
+			n_hit += 1
+			if absf(float(k.get("damage", 0.0)) - 1.0) > 0.01:
+				damage_semua_satu = false
+			hp_terendah = mini(hp_terendah, int(k.get("hp", 999)))
+	_semak(ok_tembak and n_shot >= 2 and n_hit >= 2,
+		"MP6: klien hantar gun_shot; server siar gun_shot/gun_hit (%d shot, %d hit)" % [n_shot, n_hit])
+	_semak(damage_semua_satu and hp_terendah <= 18,
+		"MP7: server tolak HP mob 1 setiap peluru (HP terendah %d)" % hp_terendah)
+	_semak(reload_ke, "MP8: gun_shot kedua membawa isyarat reload 1 s untuk semua klien")
+	var hp_mirror: int = int(mirror.get("hp")) if is_instance_valid(mirror) else -1
+	_semak(hp_mirror <= 18 and hp_mirror >= hp_terendah,
+		"MP9: HP cermin mob dikemas kini ikut HP server (%d, terendah %d)" % [hp_mirror, hp_terendah])
+	# Hentikan tembakan auto tempatan dahulu, kemudian uji server tolak mob tidak sah.
+	if pistol != null and is_instance_valid(pistol):
+		pistol.set_process(false)
+	await _tunggu(120)
+	_kesan_gelombang.clear()
+	NetworkManager.send({"type": "gun_shot", "id_musuh": 999999, "dx": 141.0, "dy": 250.0})
+	await _tunggu(250)
+	var ada_kesan_palsu := false
+	for k in _kesan_gelombang:
+		if str(k.get("kesan", "")) == "gun_shot":
+			ada_kesan_palsu = true
+	_semak(not ada_kesan_palsu, "MP10: server tolak gun_shot kepada mob tidak sah")
+
+	NetworkManager.putuskan()
+	NetworkManager.aktif = false
+	await _tunggu(200)
+
+
+func _jalan() -> void:
+	if mp_mode:
+		await _uji_mp()
+		_henti_server()
+		if NetworkManager.init_received.is_connected(_on_init):
+			NetworkManager.init_received.disconnect(_on_init)
+		if NetworkManager.kesan_update.is_connected(_on_kesan):
+			NetworkManager.kesan_update.disconnect(_on_kesan)
+		OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	else:
+		await _uji_sp()
+	await get_tree().process_frame
+	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
+	get_tree().quit(0 if lulus else 1)

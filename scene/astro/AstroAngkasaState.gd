@@ -218,8 +218,14 @@ func kemas_kini_fizik(delta: float) -> void:
 			else:
 				input_terhad = Vector2.ZERO
 
+	# Auto-aim Gun: badan hadap musuh. Kelajuan tidak dipotong semasa auto-aim
+	# supaya pemain boleh lari/undur sambil menembak dengan speed sama.
+	var arah_senjata = astro.get_meta("senjata_arah", Vector2.ZERO)
+	var auto_aim: bool = typeof(arah_senjata) == TYPE_VECTOR2 \
+			and (arah_senjata as Vector2).length() > 0.01
+
 	# 2. LOGIK KELAJUAN UNDUR (REVERSE SPEED)
-	if input_terhad.length() > 0:
+	if input_terhad.length() > 0 and not auto_aim:
 		if lock_on_comp and lock_on_comp.is_locked and is_instance_valid(lock_on_comp.target_mob):
 			# JIKA LOCK-ON AKTIF: Undur dikira menjauhi sasaran musuh
 			var arah_ke_musuh = (lock_on_comp.target_mob.global_position - astro.global_position).normalized()
@@ -252,7 +258,12 @@ func kemas_kini_fizik(delta: float) -> void:
 		if jet_thruster and jet_thruster.emitting:
 			set_jet_aktif(false)
 
-	if sprite_angkasa and lock_on_comp:
+	if sprite_angkasa and auto_aim:
+		var final_target_angle: float = (arah_senjata as Vector2).angle() + deg_to_rad(sprite_direction_offset)
+		sprite_angkasa.rotation = lerp_angle(sprite_angkasa.rotation, final_target_angle, rotation_speed * delta)
+		if collision:
+			collision.rotation = sprite_angkasa.rotation
+	elif sprite_angkasa and lock_on_comp:
 		var data_lock = lock_on_comp.dapatkan_sudut_pandangan(input_terhad)
 		
 		if data_lock.has_target:

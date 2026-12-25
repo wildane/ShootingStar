@@ -14,9 +14,34 @@ const DRONE_SCENES := [
 const DRONE_ITEM_IDS := ["drone_ringan", "drone_sederhana", "drone_berat"]
 ## Jarak sentuh peluru dron dengan badan ikan (sama seperti peluru Area2D).
 const JARAK_HIT_DRON := 12.0
+# Gun auto-fire (sama dengan scene/astro/GunAutoFire.gd).
+const GUN_ITEM_ID := "item_0043"
+const GUN_DAMAGE := 1.0
+const GUN_COOLDOWN := 0.25
+const GUN_KITAR_SEBELUM_RELOAD := 2
+const GUN_MASA_RELOAD := 1.0
+const GUN_SPEED := 600.0
+const GUN_JARAK := 300.0
+const GUN_JEJARI_POSISI := 80.0
 var _drone_cache: Dictionary = {}
 var _drone_peluru: Array = []
 var _id_peluru_dron := 1
+
+## Reset cooldown/reload Gun bila senjata aktif bertukar atau diunequip.
+func _reset_stat_gun(id: int) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	klien.erase("gun_cooldown")
+	klien.erase("gun_reload_sampai")
+	klien.erase("gun_kitar")
+
+func _set_senjata_aktif_klien(id: int, sa_lama: String, sa_baru: String) -> void:
+	if not _klien.has(id):
+		return
+	var lama: String = str(_klien[id].get("senjata_aktif", sa_lama))
+	if lama != sa_baru or sa_baru != GUN_ITEM_ID:
+		_reset_stat_gun(id)
 
 func _drone_data(index: int) -> Dictionary:
 	if index < 0 or index >= DRONE_SCENES.size():
@@ -191,15 +216,93 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, tembak)
 
+## Tembakan auto Gun (server-authoritative, logik sama SP): sahkan pistol
+## aktif dalam tangan, cooldown 0.25 s, reload 1 s tiap 2 peluru, julat 300,
+## kemudian simulasikan peluru dan turunkan HP mob apabila kena.
+func _gun_shot(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	if _kapal_klien_dalam_kapal(id):
+		return
+	var klien: Dictionary = _klien[id]
+	if str(klien.get("senjata_aktif", "")) != GUN_ITEM_ID:
+		return
+	var tw = klien.get("tool_weapon", {})
+	if typeof(tw) != TYPE_DICTIONARY:
+		return
+	var di_tangan: bool = str((tw as Dictionary).get("left_hand", "")) == GUN_ITEM_ID \
+			or str((tw as Dictionary).get("right_hand", "")) == GUN_ITEM_ID
+	if not di_tangan:
+		return
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var v := _vital_email(email)
+	if bool(v.get("mati", false)):
+		return
+	var kini := Time.get_ticks_msec() / 1000.0
+	# Toleransi kecil untuk jitter rangkaian; permintaan terlalu awal ditolak.
+	if kini + 0.06 < float(klien.get("gun_reload_sampai", 0.0)):
+		return
+	if kini + 0.03 < float(klien.get("gun_cooldown", 0.0)):
+		return
+	var id_musuh := int(data.get("id_musuh", data.get("id", 0)))
+	var musuh := _cari_musuh_node(id_musuh)
+	if musuh == null or not (musuh is Node2D):
+		return
+	if not JenisMob.boleh_tembak_auto(musuh):
+		return
+	var musuh2d := musuh as Node2D
+	var pos_pemain: Vector2 = klien.get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(musuh2d.global_position) > GUN_JARAK:
+		return
+	var pos_tembak := Vector2(float(data.get("dx", pos_pemain.x)), float(data.get("dy", pos_pemain.y)))
+	if pos_tembak.distance_to(pos_pemain) > GUN_JEJARI_POSISI:
+		pos_tembak = pos_pemain
+	var arah := musuh2d.global_position - pos_tembak
+	if arah.length() <= 0.001:
+		arah = Vector2.RIGHT
+	arah = arah.normalized()
+	# Stat cooldown + reload (2 peluru kemudian rehat 1 s).
+	klien["gun_cooldown"] = kini + GUN_COOLDOWN
+	var kitar := int(klien.get("gun_kitar", 0)) + 1
+	var reload := false
+	if kitar >= GUN_KITAR_SEBELUM_RELOAD:
+		kitar = 0
+		reload = true
+		klien["gun_reload_sampai"] = kini + GUN_MASA_RELOAD
+	klien["gun_kitar"] = kitar
+	var pid := _id_peluru_dron
+	_id_peluru_dron += 1
+	_drone_peluru.append({
+		"pid": pid, "owner": str(id), "musuh": id_musuh, "index": 0,
+		"jenis": "gun", "pos": pos_tembak, "mula": pos_tembak,
+		"speed": GUN_SPEED, "max_range": GUN_JARAK, "jarak": 0.0,
+		"damage": GUN_DAMAGE, "arah": arah,
+	})
+	var tembak := {
+		"type": "kesan", "kesan": "gun_shot",
+		"pid": pid, "owner": str(id), "musuh": id_musuh,
+		"dx": pos_tembak.x, "dy": pos_tembak.y,
+		"mx": musuh2d.global_position.x, "my": musuh2d.global_position.y,
+		"index": 0, "speed": GUN_SPEED, "range": GUN_JARAK,
+		"damage": GUN_DAMAGE, "reload": reload,
+	}
+	for id_lain in _klien.keys():
+		if _klien[id_lain]["siap"]:
+			_hantar(id_lain, tembak)
+
 func _hantar_drone_peluru_pos(p: Dictionary) -> void:
 	var pos: Vector2 = p["pos"]
-	var mesej := {"type": "kesan", "kesan": "drone_peluru", "pid": int(p["pid"]), "x": pos.x, "y": pos.y}
+	var nama_kesan: String = "gun_peluru" if str(p.get("jenis", "drone")) == "gun" else "drone_peluru"
+	var mesej := {"type": "kesan", "kesan": nama_kesan, "pid": int(p["pid"]), "x": pos.x, "y": pos.y}
 	for id_lain in _klien.keys():
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, mesej)
 
 func _hantar_drone_luput(p: Dictionary) -> void:
-	var mesej := {"type": "kesan", "kesan": "drone_luput", "pid": int(p["pid"])}
+	var nama_kesan: String = "gun_luput" if str(p.get("jenis", "drone")) == "gun" else "drone_luput"
+	var mesej := {"type": "kesan", "kesan": nama_kesan, "pid": int(p["pid"])}
 	for id_lain in _klien.keys():
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, mesej)
@@ -261,8 +364,9 @@ func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
 	var hp_sekarang: int = int(sumber_hp.get("hp")) if ("hp" in sumber_hp) else 0
 	var hp_maks: int = int(sumber_hp.get("max_hp")) if ("max_hp" in sumber_hp) else 0
 	var pos := musuh.global_position
+	var nama_kesan: String = "gun_hit" if str(p.get("jenis", "drone")) == "gun" else "drone_hit"
 	var kesan := {
-		"type": "kesan", "kesan": "drone_hit",
+		"type": "kesan", "kesan": nama_kesan,
 		"pid": int(p["pid"]), "owner": str(p["owner"]), "musuh": int(p["musuh"]),
 		"x": pos.x, "y": pos.y, "mx": pos.x, "my": pos.y,
 		"index": int(p["index"]), "damage": damage,

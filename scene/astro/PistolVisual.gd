@@ -11,6 +11,7 @@ const META_TANGAN: String = "senjata_tangan"
 const TEKSTUR_PISTOL: Texture2D = preload("res://scene/astro/pistol_topdown.png")
 const SKALA_LALAI: float = 0.037
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 ## Titik pegangan tangan kanan dalam piksel bingkai sumber, relatif pusat
 ## bingkai (400x330 base / 400x450 angkasa). Nilai dipilih pada tepi luar
 ## sarung tangan kanan supaya pistol berada di luar siluet badan dan tidak
@@ -24,6 +25,16 @@ const ANCHOR_KIRI_BASE: Vector2 = Vector2(198.0, -15.0)
 const ANCHOR_KIRI_ANGKASA: Vector2 = Vector2(-200.0, -50.0)
 
 var _aktif: bool = false
+var _sasaran: Node2D = null
+var _masa_cooldown: float = 0.0
+var _kitar_peluru: int = 0
+var _dalam_reload: bool = false
+var _masa_reload: float = 0.0
+
+
+## Mula animasi reload untuk pemain (tempatan atau jauh dalam MP).
+static func mula_reload_visual(pemain: Node2D, durasi: float = GunAutoFireRef.MASA_RELOAD) -> Node2D:
+	return GunAutoFireRef.mula_reload_visual(pemain, durasi)
 
 
 static func senjata_aktif(pemain: Node) -> String:
@@ -96,17 +107,103 @@ func _aktifkan(aktif: bool) -> void:
 	visible = aktif
 	set_process(aktif)
 	if aktif:
+		_sasaran = null
+		_masa_cooldown = 0.0
+		_kitar_peluru = 0
+		_dalam_reload = false
+		_masa_reload = 0.0
 		_kemas_kini()
+	else:
+		_hentikan_auto(get_parent())
 
 
-func _process(_delta: float) -> void:
+func _hentikan_auto(pemain: Node) -> void:
+	_sasaran = null
+	_masa_cooldown = 0.0
+	_kitar_peluru = 0
+	_dalam_reload = false
+	_masa_reload = 0.0
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	if pemain.has_meta("senjata_sasaran"):
+		pemain.remove_meta("senjata_sasaran")
+	if pemain.has_meta("senjata_arah"):
+		pemain.remove_meta("senjata_arah")
+	var ikon = pemain.get_node_or_null("ReloadIcon")
+	if ikon != null and ikon.has_method("henti"):
+		ikon.call("henti")
+
+
+func _process(delta: float) -> void:
 	if not _aktif:
 		return
 	var pemain := get_parent()
 	if pemain == null or senjata_aktif(pemain) != ID_PISTOL:
 		_aktifkan(false)
 		return
+	_proses_auto_tembak(delta)
 	_kemas_kini()
+
+
+func _proses_auto_tembak(delta: float) -> void:
+	var pemain := get_parent()
+	if pemain == null or not (pemain is Node2D) or not is_instance_valid(pemain):
+		return
+	var pemain2d := pemain as Node2D
+	# Pemain jauh (MP) tidak menembak tempatan; peluru mereka datang dari server.
+	if pemain2d.has_meta("local") and not bool(pemain2d.get_meta("local")):
+		return
+	var calon: Node2D = GunAutoFireRef.cari_sasaran(pemain2d)
+	if calon != null and is_instance_valid(calon):
+		_sasaran = calon
+		pemain2d.set_meta("senjata_sasaran", calon)
+		pemain2d.set_meta("senjata_arah", calon.global_position - pemain2d.global_position)
+	else:
+		_sasaran = null
+		if pemain2d.has_meta("senjata_sasaran"):
+			pemain2d.remove_meta("senjata_sasaran")
+		if pemain2d.has_meta("senjata_arah"):
+			pemain2d.remove_meta("senjata_arah")
+
+	if _dalam_reload:
+		_masa_reload = maxf(0.0, _masa_reload - delta)
+		if _masa_reload <= 0.0:
+			_dalam_reload = false
+			var ikon = pemain2d.get_node_or_null("ReloadIcon")
+			if ikon != null and ikon.has_method("henti"):
+				ikon.call("henti")
+		return
+	if _masa_cooldown > 0.0:
+		_masa_cooldown = maxf(0.0, _masa_cooldown - delta)
+	if _sasaran == null or _masa_cooldown > 0.0:
+		return
+	_tembak_auto(pemain2d, _sasaran)
+
+
+func _tembak_auto(pemain: Node2D, sasaran: Node2D) -> void:
+	if sasaran == null or not is_instance_valid(sasaran):
+		return
+	var asal: Vector2 = GunAutoFireRef.posisi_tembak(pemain)
+	if NetworkManager.aktif:
+		var id_musuh: int = int(sasaran.get_meta("id_server", sasaran.get_meta("id_net", 0)))
+		if id_musuh <= 0:
+			return
+		NetworkManager.send({
+			"type": "gun_shot",
+			"id_musuh": id_musuh,
+			"dx": asal.x,
+			"dy": asal.y,
+		})
+	else:
+		GunAutoFireRef.tembak_sp(pemain, sasaran)
+	_kitar_peluru += 1
+	_masa_cooldown = GunAutoFireRef.COOLDOWN
+	Sfx.mainkan_di("tembakan", asal, -7.0)
+	if _kitar_peluru >= GunAutoFireRef.PELURU_SEBELUM_RELOAD:
+		_kitar_peluru = 0
+		_dalam_reload = true
+		_masa_reload = GunAutoFireRef.MASA_RELOAD
+		GunAutoFireRef.mula_reload_visual(pemain, GunAutoFireRef.MASA_RELOAD)
 
 
 func _kemas_kini() -> void:
@@ -158,6 +255,13 @@ func _kemas_kini() -> void:
 			anchor_lalai = ANCHOR_KIRI_BASE if kiri_lalai else ANCHOR_BASE
 		var ofset_lalai: Vector2 = spr.offset if spr != null else Vector2.ZERO
 		position = (anchor_lalai + ofset_lalai).rotated(sumber.rotation) * scale.x
+	# Auto-aim: muncung pistol menghala tepat ke sasaran yang dipilih.
+	if pemain.has_meta("senjata_sasaran"):
+		var sasaran = pemain.get_meta("senjata_sasaran")
+		if sasaran != null and is_instance_valid(sasaran) and sasaran is Node2D:
+			var ke_sasaran: Vector2 = pemain.to_local((sasaran as Node2D).global_position) - position
+			if ke_sasaran.length() > 0.001:
+				rotation = ke_sasaran.angle()
 
 
 ## Gerak kepala untuk bingkai animasi semasa (idle/jalan/terapung).

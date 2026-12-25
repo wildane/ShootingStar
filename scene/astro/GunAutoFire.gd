@@ -1,0 +1,164 @@
+extends RefCounted
+
+## Logik bersama tembakan auto Gun (SP & MP).
+## Stat, carian sasaran dan penciptaan peluru dikongsi oleh pemain tempatan
+## dalam kedua-dua mod; server hanya mengesahkan dan menyiarkan kesan MP.
+
+const ID_PISTOL: String = "item_0043"
+const JARAK_SASARAN: float = 300.0
+## Separuh sudut hadapan: hadapan + sisi (±90°), bukan belakang.
+const SUDUT_HADAPAN_DEG: float = 90.0
+const KEROSAKAN: float = 1.0
+const COOLDOWN: float = 0.25
+const PELURU_SEBELUM_RELOAD: int = 2
+const MASA_RELOAD: float = 1.0
+const KELAJUAN_PELURU: float = 600.0
+const JARAK_PELURU: float = 300.0
+const SCENE_PELURU: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
+const IKON_RELOAD: Texture2D = preload("res://scene/astro/reload/icon_reload.png")
+const SKRIP_RELOAD := preload("res://scene/astro/reload/ReloadVisual.gd")
+
+
+static func di_angkasa(pemain: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	var sm := pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		var semasa = sm.get("state_sekarang")
+		if semasa is Node:
+			return str((semasa as Node).name).to_lower().contains("angkasa")
+	return false
+
+
+## Arah hadap player di dunia berdasarkan putaran sprite badan semasa.
+static func arah_hadap(pemain: Node) -> Vector2:
+	if pemain == null or not is_instance_valid(pemain):
+		return Vector2.DOWN
+	var angkasa: bool = di_angkasa(pemain)
+	var sumber := pemain.get_node_or_null("SpriteAngkasa" if angkasa else "SpriteBase") as Node2D
+	if sumber == null:
+		sumber = pemain as Node2D
+	if sumber == null:
+		return Vector2.DOWN
+	var offset: float = deg_to_rad(90.0 if angkasa else -90.0)
+	var arah: Vector2 = Vector2.RIGHT.rotated(sumber.global_rotation - offset)
+	if arah.length() <= 0.001:
+		return Vector2.DOWN
+	return arah.normalized()
+
+
+static func _calon_sah(mob: Node2D, pemain: Node2D) -> bool:
+	if mob == null or not is_instance_valid(mob) or not mob.is_inside_tree():
+		return false
+	if mob == pemain or mob.is_queued_for_deletion():
+		return false
+	if mob.get("is_dying") == true or mob.get("sedang_mati") == true:
+		return false
+	if mob.has_meta("senjata_bukan_sasaran"):
+		return false
+	if not JenisMob.boleh_tembak_auto(mob):
+		return false
+	return true
+
+
+## Mob terdekat dalam julat dan sudut hadapan player yang sah untuk ditembak.
+static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
+		separuh_sudut_deg: float = SUDUT_HADAPAN_DEG) -> Node2D:
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return null
+	var pemain2d := pemain as Node2D
+	if not pemain2d.is_inside_tree():
+		return null
+	var arah: Vector2 = arah_hadap(pemain2d)
+	var kos_min: float = cos(deg_to_rad(separuh_sudut_deg)) - 0.001
+	var terbaik: Node2D = null
+	var jarak_terbaik: float = INF
+	var sudah: Dictionary = {}
+	for nama_kumpulan in ["enemy", "enemy_mp"]:
+		for nod in pemain2d.get_tree().get_nodes_in_group(nama_kumpulan):
+			if not (nod is Node2D):
+				continue
+			var calon := nod as Node2D
+			var id_inst: int = calon.get_instance_id()
+			if sudah.has(id_inst):
+				continue
+			sudah[id_inst] = true
+			if not _calon_sah(calon, pemain2d):
+				continue
+			var ke: Vector2 = calon.global_position - pemain2d.global_position
+			var jarak_ke: float = ke.length()
+			if jarak_ke <= 0.01 or jarak_ke > jarak:
+				continue
+			if arah.dot(ke / jarak_ke) < kos_min:
+				continue
+			if jarak_ke < jarak_terbaik:
+				jarak_terbaik = jarak_ke
+				terbaik = calon
+	return terbaik
+
+
+## Posisi muncung pistol (anak pemain "Pistol") atau posisi pemain.
+static func posisi_tembak(pemain: Node2D) -> Vector2:
+	if pemain == null or not is_instance_valid(pemain):
+		return Vector2.ZERO
+	var pistol := pemain.get_node_or_null("Pistol") as Node2D
+	if pistol != null and is_instance_valid(pistol):
+		return pistol.global_position
+	return pemain.global_position
+
+
+## Cipta peluru DroneBullet dengan stat Gun untuk SP.
+static func tembak_sp(pemain: Node2D, sasaran: Node2D) -> Node2D:
+	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
+		return null
+	if sasaran == null or not is_instance_valid(sasaran):
+		return null
+	if SCENE_PELURU == null:
+		return null
+	var peluru := SCENE_PELURU.instantiate() as Node2D
+	if peluru == null:
+		return null
+	if "speed" in peluru:
+		peluru.set("speed", KELAJUAN_PELURU)
+	if "damage" in peluru:
+		peluru.set("damage", KEROSAKAN)
+	if "max_range" in peluru:
+		peluru.set("max_range", JARAK_PELURU)
+	var asal: Vector2 = posisi_tembak(pemain)
+	var arah: Vector2 = sasaran.global_position - asal
+	if arah.length() <= 0.001:
+		arah = Vector2.RIGHT
+	var bekas: Node = pemain.get_tree().current_scene
+	if bekas == null:
+		bekas = pemain.get_parent()
+	if bekas == null:
+		peluru.free()
+		return null
+	bekas.add_child(peluru)
+	peluru.global_position = asal
+	peluru.global_rotation = arah.angle()
+	return peluru
+
+
+## Dapatkan atau cipta ikon reload sebagai anak terus pemain.
+static func pastikan_ikon_reload(pemain: Node2D) -> Node2D:
+	if pemain == null or not is_instance_valid(pemain):
+		return null
+	var sedia := pemain.get_node_or_null("ReloadIcon") as Node2D
+	if sedia != null and is_instance_valid(sedia):
+		return sedia
+	var ikon = SKRIP_RELOAD.new() as Node2D
+	if ikon == null:
+		return null
+	ikon.name = "ReloadIcon"
+	ikon.set("z_index", 4)
+	pemain.add_child(ikon)
+	return ikon
+
+
+## Mula animasi reload 360° selama `durasi` saat di atas pistol pemain.
+static func mula_reload_visual(pemain: Node2D, durasi: float = MASA_RELOAD) -> Node2D:
+	var ikon := pastikan_ikon_reload(pemain)
+	if ikon != null and ikon.has_method("mula"):
+		ikon.call("mula", durasi)
+	return ikon

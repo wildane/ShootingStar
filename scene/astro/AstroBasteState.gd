@@ -204,8 +204,16 @@ func kemas_kini_fizik(delta: float) -> void:
 
 	var sprite_base = astro.get_node_or_null("SpriteBase")
 	var collision = astro.get_node_or_null("CollisionShape2D")
-
-	if sprite_base and lock_on_comp:
+	# Auto-aim Gun: badan hadap musuh tanpa ubah gerakan joystick/kelajuan.
+	var arah_senjata = astro.get_meta("senjata_arah", Vector2.ZERO)
+	var auto_aim: bool = typeof(arah_senjata) == TYPE_VECTOR2 \
+			and (arah_senjata as Vector2).length() > 0.01
+	if sprite_base and auto_aim:
+		var final_target_angle: float = (arah_senjata as Vector2).angle() + deg_to_rad(sprite_direction_offset)
+		sprite_base.rotation = lerp_angle(sprite_base.rotation, final_target_angle, rotation_speed * delta)
+		if collision:
+			collision.rotation = sprite_base.rotation
+	elif sprite_base and lock_on_comp:
 		var data_lock = lock_on_comp.dapatkan_sudut_pandangan(arah)
 		
 		if data_lock.has_target:

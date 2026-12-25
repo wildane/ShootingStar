@@ -48,6 +48,8 @@ const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 ## instance autoload).
 const SkripNetwork := preload("res://NetworkManager.gd")
 const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
+const GUN_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
+const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
 const JARAK_HARVEST_MAYAT := 24.0
@@ -123,6 +125,7 @@ var _meteorit: Dictionary = {} # id_server -> Node2D
 var _meteorit_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_meteorit: Node2D = null
 var _masa_hantar := 0.0
+var _senjata_aktif_dihantar: String = ""
 ## Lokasi tersimpan (daripada init) belum dipakai pada pemain tempatan.
 var _pos_tersimpan_dipaka := false
 ## Permintaan grid awal sudah dihantar untuk dunia ini.
@@ -722,6 +725,12 @@ func _tukar_pemain_ke_base(pemain: Node2D) -> void:
 
 func _hantar_posisi_sendiri(delta: float) -> void:
 	_masa_hantar += delta
+	var pemain := _pemain_tempatan()
+	# Aktif/nyahaktif pistol dihantar serta-merta supaya gun_shot pertama tidak
+	# mendahului state senjata_aktif di server.
+	var senjata_kini: String = EquipSenjataRef.senjata_aktif(pemain) if pemain != null else ""
+	if senjata_kini != _senjata_aktif_dihantar:
+		_masa_hantar = JARAK_HANTAR
 	if _masa_hantar < JARAK_HANTAR:
 		return
 	if _init_diterima and not _pos_tersimpan_dipaka:
@@ -729,9 +738,9 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		# server menyimpan lokasi terakhir daripada mesej pos.
 		return
 	_masa_hantar = 0.0
-	var pemain := _pemain_tempatan()
 	if pemain == null:
 		return
+	_senjata_aktif_dihantar = senjata_kini
 	NetworkManager.send({
 		"type": "pos",
 		"x": pemain.global_position.x,
@@ -2445,6 +2454,18 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "drone_luput":
 		_main_kesan_drone_luput(data)
 		return
+	if jenis == "gun_shot":
+		_main_kesan_gun_shot(data)
+		return
+	if jenis == "gun_peluru":
+		_main_kesan_drone_peluru(data)
+		return
+	if jenis == "gun_hit":
+		_main_kesan_drone_hit(data)
+		return
+	if jenis == "gun_luput":
+		_main_kesan_drone_luput(data)
+		return
 	if jenis == "ship_shot":
 		_main_kesan_ship_shot(data)
 		return
@@ -4017,6 +4038,47 @@ func _main_kesan_drone_shot(data: Dictionary) -> void:
 	# Bunyi tembakan dron pemain lain; pemilik sudah mainkan bunyi tempatan.
 	if str(data.get("owner", "")) != str(NetworkManager.user_id):
 		Sfx.mainkan_di("tembakan", pos, -7.0)
+
+## Tembakan auto Gun server (gun_shot): peluru visual DroneBullet untuk semua
+## klien; pemilik tempatan sudah mainkan bunyi dan ikon reload sendiri.
+func _main_kesan_gun_shot(data: Dictionary) -> void:
+	var pid := int(data.get("pid", 0))
+	if pid <= 0:
+		return
+	if not _peluru_dron.has(pid):
+		var peluru: Node2D = null
+		if GUN_BULLET_SCENE != null:
+			peluru = GUN_BULLET_SCENE.instantiate() as Node2D
+		if peluru != null:
+			# Visual sahaja: server tentukan posisi, hit dan damage HP mob.
+			peluru.set_physics_process(false)
+			peluru.set_process(false)
+			if peluru is Area2D:
+				(peluru as Area2D).monitoring = false
+				(peluru as Area2D).monitorable = false
+				(peluru as Area2D).collision_layer = 0
+				(peluru as Area2D).collision_mask = 0
+			var pos := Vector2(float(data.get("dx", 0.0)), float(data.get("dy", 0.0)))
+			var sasaran := Vector2(float(data.get("mx", pos.x)), float(data.get("my", pos.y)))
+			var arah := sasaran - pos
+			if arah.length() > 0.001:
+				peluru.global_rotation = arah.angle()
+			var bekas: Node = get_tree().current_scene
+			if bekas == null:
+				bekas = get_parent()
+			if bekas != null:
+				bekas.add_child(peluru)
+				peluru.global_position = pos
+				_peluru_dron[pid] = peluru
+	var pos_tembak := Vector2(float(data.get("dx", 0.0)), float(data.get("dy", 0.0)))
+	var owner_id := str(data.get("owner", ""))
+	if owner_id != str(NetworkManager.user_id):
+		Sfx.mainkan_di("tembakan", pos_tembak, -7.0)
+		# Semua klien nampak animasi reload 1 s pada pistol penembak lain.
+		if bool(data.get("reload", false)):
+			var pemain_jauh = _pemain_jauh.get(owner_id)
+			if pemain_jauh != null and is_instance_valid(pemain_jauh) and pemain_jauh is Node2D:
+				PistolVisualRef.mula_reload_visual(pemain_jauh as Node2D, 1.0)
 
 func _main_kesan_drone_peluru(data: Dictionary) -> void:
 	var pid := int(data.get("pid", 0))
