@@ -80,12 +80,14 @@ static func musuh_dari_collider(collider: Variant) -> Node2D:
 
 ## Semak line of sight dari muncung pistol ke pusat musuh dengan raycast solid.
 ## Musuh di belakang dinding, bangunan, The Gate, batu atau meteorit tidak nampak.
-static func ada_garis_pandang(pemain: Node2D, calon: Node2D) -> bool:
+static func ada_garis_pandang(pemain: Node2D, calon: Node2D, asal_tembak: Variant = null) -> bool:
 	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
 		return false
 	if calon == null or not is_instance_valid(calon) or not calon.is_inside_tree():
 		return false
-	var asal := posisi_tembak(pemain)
+	var asal: Vector2 = posisi_tembak(pemain)
+	if asal_tembak is Vector2:
+		asal = asal_tembak as Vector2
 	var sasaran := calon.global_position
 	var jarak_ke := asal.distance_to(sasaran)
 	if jarak_ke <= 0.01:
@@ -110,7 +112,8 @@ static func ada_garis_pandang(pemain: Node2D, calon: Node2D) -> bool:
 
 ## Mob terdekat dalam julat dan sudut hadapan player yang sah untuk ditembak.
 static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
-		separuh_sudut_deg: float = SUDUT_HADAPAN_DEG) -> Node2D:
+		separuh_sudut_deg: float = SUDUT_HADAPAN_DEG, asal_tembak: Variant = null,
+		kecuali: Array = []) -> Node2D:
 	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
 		return null
 	var pemain2d := pemain as Node2D
@@ -120,6 +123,10 @@ static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
 	var kos_min: float = cos(deg_to_rad(separuh_sudut_deg)) - 0.001
 	var terbaik: Node2D = null
 	var jarak_terbaik: float = INF
+	var jarak_muncung_terbaik: float = INF
+	var ukur_dari: Vector2 = posisi_tembak(pemain2d)
+	if asal_tembak is Vector2:
+		ukur_dari = asal_tembak as Vector2
 	var sudah: Dictionary = {}
 	for nama_kumpulan in ["enemy", "enemy_mp"]:
 		for nod in pemain2d.get_tree().get_nodes_in_group(nama_kumpulan):
@@ -132,16 +139,20 @@ static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
 			sudah[id_inst] = true
 			if not _calon_sah(calon, pemain2d):
 				continue
+			if kecuali.has(calon):
+				continue
 			var ke: Vector2 = calon.global_position - pemain2d.global_position
 			var jarak_ke: float = ke.length()
 			if jarak_ke <= 0.01 or jarak_ke > jarak:
 				continue
 			if arah.dot(ke / jarak_ke) < kos_min:
 				continue
-			if not ada_garis_pandang(pemain2d, calon):
+			if not ada_garis_pandang(pemain2d, calon, asal_tembak):
 				continue
-			if jarak_ke < jarak_terbaik:
+			var jarak_muncung: float = ukur_dari.distance_to(calon.global_position)
+			if jarak_ke < jarak_terbaik - 0.001 or (absf(jarak_ke - jarak_terbaik) <= 0.001 and jarak_muncung < jarak_muncung_terbaik):
 				jarak_terbaik = jarak_ke
+				jarak_muncung_terbaik = jarak_muncung
 				terbaik = calon
 	return terbaik
 
@@ -157,7 +168,7 @@ static func posisi_tembak(pemain: Node2D) -> Vector2:
 
 
 ## Cipta peluru DroneBullet dengan stat Gun untuk SP.
-static func tembak_sp(pemain: Node2D, sasaran: Node2D) -> Node2D:
+static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) -> Node2D:
 	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
 		return null
 	if sasaran == null or not is_instance_valid(sasaran):
@@ -174,6 +185,8 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D) -> Node2D:
 	if "max_range" in peluru:
 		peluru.set("max_range", JARAK_PELURU)
 	var asal: Vector2 = posisi_tembak(pemain)
+	if pistol != null and is_instance_valid(pistol):
+		asal = pistol.global_position
 	var arah: Vector2 = sasaran.global_position - asal
 	if arah.length() <= 0.001:
 		arah = Vector2.RIGHT

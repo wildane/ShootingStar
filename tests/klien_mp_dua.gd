@@ -184,6 +184,11 @@ func _jejak_peluru(pemain: Node2D, musuh: Node2D, pistol: Node2D) -> Dictionary:
 	var peluru: Array = []
 	var semua_ok := true
 	var muzzle: Vector2 = pistol.global_position if pistol != null and is_instance_valid(pistol) else pemain.global_position
+	var pistol_kiri := pemain.get_node_or_null("PistolKiri") as Node2D
+	var muzzle_kiri: Vector2 = pistol_kiri.global_position if pistol_kiri != null and is_instance_valid(pistol_kiri) else muzzle
+	var dekat_kanan := false
+	var dekat_kiri := false
+	var titik_unik: Dictionary = {}
 	for pid in dilacak.keys():
 		var rec: Dictionary = dilacak[pid]
 		var start: Vector2 = rec["start"]
@@ -200,11 +205,18 @@ func _jejak_peluru(pemain: Node2D, musuh: Node2D, pistol: Node2D) -> Dictionary:
 			"dekat_muncung": dekat_muncung,
 		}
 		peluru.append(item)
+		if start.distance_to(muzzle) <= 100.0:
+			dekat_kanan = true
+		if start.distance_to(muzzle_kiri) <= 100.0:
+			dekat_kiri = true
+		titik_unik[Vector2i(roundi(start.x), roundi(start.y))] = true
 		semua_ok = semua_ok and bool(rec["visible_ok"]) and bool(rec["script_ok"]) \
 			and bool(rec["parent_ok"]) and bool(rec["removed"]) \
 			and float(rec["max_move"]) > 3.0 and arah_ok and dekat_muncung
+	var dua_muncung: bool = peluru.size() >= 2 and dekat_kanan and dekat_kiri and titik_unik.size() >= 2
 	return {
 		"semua_ok": semua_ok,
+		"dua_muncung": dua_muncung,
 		"peluru": peluru,
 		"bil_peluru": peluru.size(),
 		"gun_shot": _hitung_kesan("gun_shot"),
@@ -244,7 +256,10 @@ func _jalan() -> void:
 		await _tunggu_syarat(3000, func(): return mw == null or bool(mw.get("_pos_tersimpan_dipaka")))
 		await _tunggu(300)
 		NetworkManager.equip_aksi(ID_GUN, "right_hand", true)
-		EquipSenjataRef.set_slot_items(pemain, {"right_hand": ID_GUN})
+		await _tunggu(250)
+		NetworkManager.equip_aksi(ID_GUN, "left_hand", true)
+		await _tunggu(250)
+		EquipSenjataRef.set_slot_items(pemain, {"right_hand": ID_GUN, "left_hand": ID_GUN})
 		pemain.global_position = Vector2(141.0, 220.0)
 		var pistol := pemain.get_node_or_null("Pistol") as Node2D
 		if pistol != null:
@@ -264,7 +279,8 @@ func _jalan() -> void:
 		var hasil := await _jejak_peluru(pemain, musuh, pistol)
 		laporan["hasil"] = hasil
 		laporan["ok"] = bool(hasil.get("semua_ok", false)) \
-			and int(hasil.get("bil_peluru", 0)) > 0 \
+			and int(hasil.get("bil_peluru", 0)) >= 2 \
+			and bool(hasil.get("dua_muncung", false)) \
 			and int(hasil.get("gun_hit", 0)) >= 2 \
 			and int(hasil.get("hp_musuh", 99)) <= 18 \
 			and bool(hasil.get("damage_number", false)) \
@@ -277,7 +293,8 @@ func _jalan() -> void:
 			wadah_jauh["nod"] = p
 			return p != null and is_instance_valid(p) \
 				and EquipSenjataRef.senjata_aktif(p) == ID_GUN \
-				and p.get_node_or_null("Pistol") != null)
+				and p.get_node_or_null("Pistol") != null \
+				and p.get_node_or_null("PistolKiri") != null)
 		var pemain_jauh: Node2D = wadah_jauh["nod"] as Node2D
 		laporan["pemain_jauh_siap"] = siap
 		if siap and pemain_jauh != null and is_instance_valid(pemain_jauh):
@@ -289,7 +306,8 @@ func _jalan() -> void:
 			var hasil := await _jejak_peluru(pemain_jauh, musuh, pistol_jauh)
 			laporan["hasil"] = hasil
 			laporan["ok"] = bool(hasil.get("semua_ok", false)) \
-				and int(hasil.get("bil_peluru", 0)) > 0 \
+				and int(hasil.get("bil_peluru", 0)) >= 2 \
+				and bool(hasil.get("dua_muncung", false)) \
 				and int(hasil.get("gun_hit", 0)) >= 2 \
 				and int(hasil.get("hp_musuh", 99)) <= 18 \
 				and bool(hasil.get("damage_number", false)) \

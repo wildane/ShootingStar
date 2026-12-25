@@ -40,6 +40,8 @@ func _reset_stat_gun(id: int) -> void:
 	klien.erase("gun_cooldown")
 	klien.erase("gun_reload_sampai")
 	klien.erase("gun_kitar")
+	klien.erase("gun_tangan")
+	klien.erase("gun_reload_tertunda")
 
 func _set_senjata_aktif_klien(id: int, sa_lama: String, sa_baru: String) -> void:
 	if not _klien.has(id):
@@ -286,7 +288,25 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	# Toleransi kecil untuk jitter rangkaian; permintaan terlalu awal ditolak.
 	if kini + 0.06 < float(klien.get("gun_reload_sampai", 0.0)):
 		return
-	if kini + 0.03 < float(klien.get("gun_cooldown", 0.0)):
+	var tangan := str(data.get("tangan", ""))
+	if tangan != "right_hand" and tangan != "left_hand":
+		# Klien lama tanpa medan tangan: guna tangan kanan jika ada Gun,
+		# jika tidak tangan kiri.
+		if str((tw as Dictionary).get("right_hand", "")) == GUN_ITEM_ID:
+			tangan = "right_hand"
+		elif str((tw as Dictionary).get("left_hand", "")) == GUN_ITEM_ID:
+			tangan = "left_hand"
+		else:
+			return
+	if str((tw as Dictionary).get(tangan, "")) != GUN_ITEM_ID:
+		return
+	var gun_tangan = klien.get("gun_tangan", {})
+	if typeof(gun_tangan) != TYPE_DICTIONARY:
+		gun_tangan = {}
+	var state_t = (gun_tangan as Dictionary).get(tangan, {})
+	if typeof(state_t) != TYPE_DICTIONARY:
+		state_t = {}
+	if kini + 0.03 < float((state_t as Dictionary).get("cooldown", 0.0)):
 		return
 	var id_musuh := int(data.get("id_musuh", data.get("id", 0)))
 	var musuh := _cari_musuh_node(id_musuh)
@@ -307,21 +327,28 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	if arah.length() <= 0.001:
 		arah = Vector2.RIGHT
 	arah = arah.normalized()
-	# Stat cooldown + reload (2 peluru kemudian rehat 1 s).
-	klien["gun_cooldown"] = kini + GUN_COOLDOWN
-	var kitar := int(klien.get("gun_kitar", 0)) + 1
+	# Stat cooldown + peluru setiap tangan. Reload bermula selepas 2 peluru;
+	# ditangguhkan ke akhir tick supaya dua tembakan serentak dua tangan
+	# dalam tick yang sama diterima sebelum blok reload bermula.
+	state_t["cooldown"] = kini + GUN_COOLDOWN
+	var kitar := int((state_t as Dictionary).get("kitar", 0)) + 1
 	var reload := false
 	var tangan_reload: Array = []
 	if kitar >= GUN_KITAR_SEBELUM_RELOAD:
 		kitar = 0
-		reload = true
-		if str((tw as Dictionary).get("right_hand", "")) == GUN_ITEM_ID:
-			tangan_reload.append("right_hand")
-		if str((tw as Dictionary).get("left_hand", "")) == GUN_ITEM_ID:
-			tangan_reload.append("left_hand")
-		var masa_reload: float = GUN_MASA_RELOAD_DUA if tangan_reload.size() >= 2 else GUN_MASA_RELOAD
-		klien["gun_reload_sampai"] = kini + masa_reload
-	klien["gun_kitar"] = kitar
+		if not klien.has("gun_reload_tertunda"):
+			reload = true
+			if str((tw as Dictionary).get("right_hand", "")) == GUN_ITEM_ID:
+				tangan_reload.append("right_hand")
+			if str((tw as Dictionary).get("left_hand", "")) == GUN_ITEM_ID:
+				tangan_reload.append("left_hand")
+			if tangan_reload.is_empty():
+				tangan_reload.append(tangan)
+			var masa_reload: float = GUN_MASA_RELOAD_DUA if tangan_reload.size() >= 2 else GUN_MASA_RELOAD
+			klien["gun_reload_tertunda"] = {"sampai": kini + masa_reload, "tangan": tangan_reload}
+	state_t["kitar"] = kitar
+	gun_tangan[tangan] = state_t
+	klien["gun_tangan"] = gun_tangan
 	var pid := _id_peluru_dron
 	_id_peluru_dron += 1
 	_drone_peluru.append({
@@ -337,10 +364,33 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 		"mx": musuh2d.global_position.x, "my": musuh2d.global_position.y,
 		"index": 0, "speed": GUN_SPEED, "range": GUN_JARAK,
 		"damage": GUN_DAMAGE, "reload": reload, "reload_tangan": tangan_reload,
+		"tangan": tangan,
 	}
 	for id_lain in _klien.keys():
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, tembak)
+
+func _gun_finalize_reload_semua() -> void:
+	for id in _klien.keys():
+		if not _klien.has(id):
+			continue
+		var klien: Dictionary = _klien[id]
+		if not klien.has("gun_reload_tertunda"):
+			continue
+		var p = klien.get("gun_reload_tertunda", {})
+		klien.erase("gun_reload_tertunda")
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		klien["gun_reload_sampai"] = float((p as Dictionary).get("sampai", 0.0))
+		var gt = klien.get("gun_tangan", {})
+		if typeof(gt) == TYPE_DICTIONARY:
+			for t in (gt as Dictionary).keys():
+				var st = (gt as Dictionary)[t]
+				if typeof(st) == TYPE_DICTIONARY:
+					(st as Dictionary)["kitar"] = 0
+					(gt as Dictionary)[t] = st
+			klien["gun_tangan"] = gt
+
 
 func _hantar_drone_peluru_pos(p: Dictionary) -> void:
 	var pos: Vector2 = p["pos"]

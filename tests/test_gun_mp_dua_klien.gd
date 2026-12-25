@@ -48,7 +48,7 @@ func _tulis_fixture() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	DirAccess.make_dir_recursive_absolute(DIR_LAPOR)
 	var data := {
-		"penembak@shootingstar.test": [_entri_gun()],
+		"penembak@shootingstar.test": [_entri_gun(), _entri_gun()],
 		"pemerhati@shootingstar.test": [],
 	}
 	var f := FileAccess.open(dir + "/pemain_inventori.json", FileAccess.WRITE)
@@ -101,8 +101,10 @@ func _semak_klien(laporan: Dictionary, label: String) -> void:
 	var hasil: Dictionary = laporan.get("hasil", {}) if typeof(laporan.get("hasil", {})) == TYPE_DICTIONARY else {}
 	_semak(bool(laporan.get("sambung", false)), "%s1: klien sambung dan muat level MP" % label)
 	_semak(bool(laporan.get("ok", false)), "%s2: laporan klien lulus" % label)
-	_semak(int(hasil.get("bil_peluru", 0)) > 0,
-		"%s3: peluru visual pistol dicipta (%d)" % [label, int(hasil.get("bil_peluru", 0))])
+	_semak(int(hasil.get("bil_peluru", 0)) >= 2,
+		"%s3: dua peluru visual pistol dicipta (%d)" % [label, int(hasil.get("bil_peluru", 0))])
+	_semak(bool(hasil.get("dua_muncung", false)),
+		"%s3b: dua peluru keluar dari dua muncung pistol serentak" % label)
 	_semak(bool(hasil.get("semua_ok", false)),
 		"%s4: peluru kelihatan, bergerak dari muncung ke arah mob, dan berhenti selepas kena" % label)
 	_semak(int(hasil.get("gun_hit", 0)) >= 2 and int(hasil.get("hp_musuh", 99)) <= 18,

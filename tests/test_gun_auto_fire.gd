@@ -149,6 +149,15 @@ func _arahan_pistol_ke(pistol: Node2D, sasaran: Node2D) -> float:
 		(sasaran.global_position - pistol.global_position).angle())
 
 
+func _senarai_peluru() -> Array:
+	var hasil: Array = []
+	for anak in get_children():
+		if anak is Area2D and anak.get_script() != null \
+				and str((anak as Node).get_script().resource_path).ends_with("DroneBullet.gd"):
+			hasil.append(anak)
+	return hasil
+
+
 # ==========================================================
 # SP
 # ==========================================================
@@ -401,14 +410,31 @@ func _uji_reload_dua_dan_kiri() -> void:
 	var sprite_base := pemain.get_node_or_null("SpriteBase") as Node2D
 	if sprite_base != null:
 		sprite_base.rotation = 0.0
-	var sasaran := _buat_mob(Vector2(1500.0, 1620.0), 10)
-	await get_tree().process_frame
+	kanan.set_process(false)
+	# Dua sasaran berbeza: pistol kanan dan kiri pilih sasaran masing-masing.
+	var sasaran_a := _buat_mob(Vector2(1450.0, 1600.0), 10)
+	var sasaran_b := _buat_mob(Vector2(1550.0, 1600.0), 10)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	kanan.set_process(true)
+	var dua_sasaran: bool = await _tunggu_syarat(250, func():
+		var sa = kanan.get("_sasaran")
+		var sb = kiri.get("_sasaran")
+		return sa != null and sb != null and sa != sb \
+			and int(kanan.get("_kitar_peluru")) >= 1 and int(kiri.get("_kitar_peluru")) >= 1 \
+			and absf(float(kanan.get("_masa_cooldown")) - float(kiri.get("_masa_cooldown"))) < 0.08)
+	var peluru_awal: Array = _senarai_peluru()
+	_semak(dua_sasaran and peluru_awal.size() >= 2,
+		"SP21: dua pistol tembak serentak ke dua sasaran berbeza (%d peluru)" % peluru_awal.size())
 	var mula_ms: int = await _tunggu_mula_reload(kanan, 1800)
-	_semak(mula_ms > 0 and sasaran.hp >= 8 and sasaran.hp <= 9,
-		"SP21: selepas 2 peluru reload dua pistol bermula (HP %d)" % sasaran.hp)
 	if mula_ms < 0:
+		_semak(false, "SP21b: reload dua pistol bermula selepas 2 peluru setiap pistol")
 		return
-	await _tunggu(120)
+	await _tunggu(380)
+	_semak(sasaran_a.hp == 8 and sasaran_b.hp == 8
+			and int(kanan.get("_kitar_peluru")) == 0 and int(kiri.get("_kitar_peluru")) == 0
+			and bool(kanan.get("_dalam_reload")) and bool(kiri.get("_dalam_reload")),
+		"SP21b: setiap pistol 2 peluru (HP %d/%d); reload dua pistol bermula" % [sasaran_a.hp, sasaran_b.hp])
 	var ikon_kanan := pemain.get_node_or_null("ReloadIcon") as Node2D
 	var ring_kanan := ikon_kanan.get_node_or_null("Ring") as Sprite2D if ikon_kanan != null else null
 	_semak(not kanan.visible and kiri.visible
@@ -418,9 +444,10 @@ func _uji_reload_dua_dan_kiri() -> void:
 			and ring_kanan != null and absf(ring_kanan.rotation) > 0.001,
 		"SP22: giliran kanan -> pistol kanan hilang, pistol kiri kekal, ikon di tangan kanan")
 	var sudut_kanan: float = ring_kanan.rotation if ring_kanan != null else 0.0
-	await _tunggu(1500)
-	_semak(bool(kanan.get("_dalam_reload")) and not kanan.visible and kiri.visible
-			and sasaran.hp == 8
+	await _tunggu(1200)
+	_semak(bool(kanan.get("_dalam_reload")) and bool(kiri.get("_dalam_reload"))
+			and not kanan.visible and kiri.visible
+			and sasaran_a.hp == 8 and sasaran_b.hp == 8
 			and ring_kanan != null and ring_kanan.visible
 			and absf(angle_difference(ring_kanan.rotation, sudut_kanan)) > 0.1,
 		"SP23: di tengah giliran kanan 3 s, kiri masih kelihatan, tiada tembakan")
@@ -433,19 +460,21 @@ func _uji_reload_dua_dan_kiri() -> void:
 	await _tunggu(120)
 	var ikon_kiri := pemain.get_node_or_null("ReloadIconKiri") as Node2D
 	var ring_kiri := ikon_kiri.get_node_or_null("Ring") as Sprite2D if ikon_kiri != null else null
-	_semak(bool(kanan.get("_dalam_reload")) and not kanan.visible and not kiri.visible
+	_semak(bool(kanan.get("_dalam_reload")) and bool(kiri.get("_dalam_reload"))
+			and not kanan.visible and not kiri.visible
 			and ikon_kanan != null and not ikon_kanan.visible
 			and ikon_kiri != null and ikon_kiri.visible
 			and ikon_kiri.position.distance_to(kiri.position) < 0.5
 			and ring_kiri != null and absf(ring_kiri.rotation) > 0.001
-			and sasaran.hp == 8,
+			and sasaran_a.hp == 8 and sasaran_b.hp == 8,
 		"SP25: giliran kiri -> pistol kiri hilang, kanan kekal tersembunyi, ikon di tangan kiri")
 	var sudut_kiri: float = ring_kiri.rotation if ring_kiri != null else 0.0
 	await _tunggu(1400)
-	_semak(bool(kanan.get("_dalam_reload")) and not kanan.visible and not kiri.visible
+	_semak(bool(kanan.get("_dalam_reload")) and bool(kiri.get("_dalam_reload"))
+			and not kanan.visible and not kiri.visible
 			and ikon_kiri != null and ikon_kiri.visible
 			and ring_kiri != null and absf(angle_difference(ring_kiri.rotation, sudut_kiri)) > 0.1
-			and sasaran.hp == 8,
+			and sasaran_a.hp == 8 and sasaran_b.hp == 8,
 		"SP26: di tengah giliran kiri kedua-dua pistol kekal tersembunyi; tiada tembakan")
 	var siap_dua: bool = await _tunggu_syarat(2600, func(): return not bool(kanan.get("_dalam_reload")))
 	var jumlah_ms: int = Time.get_ticks_msec() - mula_ms
@@ -453,13 +482,54 @@ func _uji_reload_dua_dan_kiri() -> void:
 	kiri.set_process(false)
 	_semak(siap_dua and jumlah_ms >= 5600 and jumlah_ms < 6900
 			and kanan.visible and kiri.visible
+			and not bool(kiri.get("_dalam_reload"))
 			and ikon_kanan != null and not ikon_kanan.visible
 			and ikon_kiri != null and not ikon_kiri.visible
-			and sasaran.hp == 8,
+			and sasaran_a.hp == 8 and sasaran_b.hp == 8,
 		"SP27: dua pistol reload bergilir jumlah ~6 s (%.0f ms), ikon hilang, kedua pistol keluar semula" % float(jumlah_ms))
-	sasaran.queue_free()
+	sasaran_a.queue_free()
+	sasaran_b.queue_free()
 	pemain.queue_free()
 	await _tunggu(100)
+
+	# --- Satu tangan tiada sasaran nampak: tangan itu tak tembak, tangan lain tetap ---
+	var pemain3 := ASTRO_SCENE.instantiate() as Node2D
+	pemain3.set_meta("local", true)
+	add_child(pemain3)
+	pemain3.global_position = Vector2(1700.0, 1700.0)
+	await _tunggu(120)
+	EquipSenjataRef.set_slot_items(pemain3, {"right_hand": ID_GUN, "left_hand": ID_GUN})
+	await _tunggu(60)
+	var kanan3 := pemain3.get_node_or_null("Pistol") as Node2D
+	var kiri3 := pemain3.get_node_or_null("PistolKiri") as Node2D
+	if kanan3 == null or kiri3 == null:
+		_semak(false, "SP28: dua pistol untuk ujian satu tangan tiada sasaran")
+		return
+	kanan3.set_process(false)
+	var sprite_base3 := pemain3.get_node_or_null("SpriteBase") as Node2D
+	if sprite_base3 != null:
+		sprite_base3.rotation = 0.0
+	var sasaran3 := _buat_mob(Vector2(1700.0, 1800.0), 10)
+	# Dinding kecil hanya menghalang garis pandang muncung pistol kiri.
+	var dinding3 := _buat_dinding(kiri3.global_position + Vector2(0.0, 5.0), Vector2(4.0, 4.0))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	kanan3.set_process(true)
+	var kanan_nampak: bool = await _tunggu_syarat(500, func():
+		return kanan3.get("_sasaran") == sasaran3 \
+			and kiri3.get("_sasaran") == null \
+			and int(kanan3.get("_kitar_peluru")) >= 1)
+	_semak(kanan_nampak and int(kiri3.get("_kitar_peluru")) == 0,
+		"SP28: satu tangan tiada sasaran nampak -> pistol kiri tak tembak, pistol kanan tetap tembak")
+	await _tunggu(450)
+	_semak(sasaran3.hp == 8 and bool(kanan3.get("_dalam_reload")) and int(kiri3.get("_kitar_peluru")) == 0,
+		"SP29: pistol kanan tetap 2 peluru (HP %d); pistol kiri tak menembak" % sasaran3.hp)
+	kanan3.set_process(false)
+	dinding3.queue_free()
+	sasaran3.queue_free()
+	pemain3.queue_free()
+	await _tunggu(100)
+
 
 	# --- Satu pistol di tangan kiri: reload 3 s, ikon di tangan kiri ---
 	var pemain2 := ASTRO_SCENE.instantiate() as Node2D
@@ -474,7 +544,7 @@ func _uji_reload_dua_dan_kiri() -> void:
 	_semak(pistol_kiri != null and pistol_kiri.visible
 			and str(pistol_kiri.get("_tangan_tetap")) == "left_hand"
 			and (kiri2 == null or not kiri2.visible),
-		"SP28: satu Gun di Left Hand -> pistol aktif di tangan kiri sahaja")
+		"SP30: satu Gun di Left Hand -> pistol aktif di tangan kiri sahaja")
 	if pistol_kiri == null:
 		return
 	var sprite_base2 := pemain2.get_node_or_null("SpriteBase") as Node2D
@@ -492,14 +562,14 @@ func _uji_reload_dua_dan_kiri() -> void:
 			and pemain2.get_node_or_null("ReloadIconKiri") == null
 			and ring2 != null and absf(ring2.rotation) > 0.001
 			and sasaran2.hp == 8,
-		"SP29: pistol kiri tunggal tersembunyi dan ikon reload berpusing di tangan kiri")
+		"SP31: pistol kiri tunggal tersembunyi dan ikon reload berpusing di tangan kiri")
 	var siap_kiri: bool = await _tunggu_syarat(3200, func(): return not bool(pistol_kiri.get("_dalam_reload")))
 	var masa_kiri: int = Time.get_ticks_msec() - mula_kiri
 	pistol_kiri.set_process(false)
 	_semak(siap_kiri and masa_kiri >= 2700 and masa_kiri < 3700
 			and pistol_kiri.visible and ikon2 != null and not ikon2.visible
 			and sasaran2.hp == 8,
-		"SP30: pistol kiri tunggal reload ~3 s (%.0f ms), ikon hilang dan pistol keluar semula" % float(masa_kiri))
+		"SP32: pistol kiri tunggal reload ~3 s (%.0f ms), ikon hilang dan pistol keluar semula" % float(masa_kiri))
 	sasaran2.queue_free()
 	pemain2.queue_free()
 	await _tunggu(100)
@@ -520,18 +590,18 @@ func _uji_reload_dua_dan_kiri() -> void:
 	_semak(j_kanan != null and j_kiri != null and not j_kanan.visible and j_kiri.visible
 			and j_ikon_kanan != null and j_ikon_kanan.visible
 			and j_ikon_kanan.position.distance_to(j_kanan.position) < 0.5,
-		"SP31: visual jauh MP mula reload tangan kanan (kanan hilang, ikon kanan)")
+		"SP33: visual jauh MP mula reload tangan kanan (kanan hilang, ikon kanan)")
 	var j_tukar: bool = await _tunggu_syarat(600, func():
 		var ik = jauh.get_node_or_null("ReloadIconKiri") as Node2D
 		return ik != null and ik.visible)
 	_semak(j_tukar and j_kanan != null and not j_kanan.visible
 			and j_kiri != null and not j_kiri.visible
 			and j_ikon_kanan != null and not j_ikon_kanan.visible,
-		"SP32: visual jauh MP bertukar ke tangan kiri (kedua pistol tersembunyi, ikon kiri)")
+		"SP34: visual jauh MP bertukar ke tangan kiri (kedua pistol tersembunyi, ikon kiri)")
 	var j_siap: bool = await _tunggu_syarat(700, func(): return not bool(j_kanan.get("_dalam_reload")))
 	_semak(j_siap and j_kanan != null and j_kanan.visible
 			and j_kiri != null and j_kiri.visible,
-		"SP33: visual jauh MP selesai -> kedua pistol kelihatan semula")
+		"SP35: visual jauh MP selesai -> kedua pistol kelihatan semula")
 	jauh.queue_free()
 	await _tunggu(80)
 
@@ -788,48 +858,108 @@ func _uji_mp() -> void:
 	await _tunggu(300)
 	_semak(not _ada_kesan("gun_shot"), "MP15: server tolak gun_shot di luar julat 200 px")
 
-	# --- Dua pistol MP: equip Gun kedua di tangan kiri; server guna 6 s ---
+	# --- Dua pistol MP: dua tembakan serentak dua tangan diterima; reload 6 s ---
 	_pemain.global_position = Vector2(141.0, 250.0)
-	await _tunggu(400)
-	NetworkManager.equip_aksi(ID_GUN, "left_hand", true)
+	await _tunggu(450)
+	# Selesaikan kitaran pistol kanan daripada ujian satu pistol (2 peluru -> reload 3 s)
+	# supaya state kedua tangan bermula bersih sebelum ujian dua pistol.
 	await _tunggu(200)
+	_kesan_gelombang.clear()
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": 141.0, "dy": 250.0, "tangan": "right_hand"})
+	var reset_ok: bool = await _tunggu_syarat(700, func(): return _ada_kesan("gun_shot"))
+	await _tunggu(3300)
+	_kesan_gelombang.clear()
+	NetworkManager.equip_aksi(ID_GUN, "left_hand", true)
+	await _tunggu(250)
 	EquipSenjataRef.set_slot_items(_pemain, {"right_hand": ID_GUN, "left_hand": ID_GUN})
 	if pistol != null and is_instance_valid(pistol):
 		pistol.set_process(false)
-	await _tunggu(400)
+	await _tunggu(900)
 	var kiri_mp := _pemain.get_node_or_null("PistolKiri") as Node2D
-	_semak(kiri_mp != null and kiri_mp.visible,
+	_semak(reset_ok and kiri_mp != null and kiri_mp.visible,
 		"MP16: dua Gun di tangan -> pistol kiri kelihatan bersama pistol kanan")
+	if kiri_mp == null:
+		return
+	var asal_kanan: Vector2 = pistol.global_position if pistol != null and is_instance_valid(pistol) else Vector2(141.0, 250.0)
+	var asal_kiri: Vector2 = kiri_mp.global_position
+	# Serangan 1: dua tangan hantar dua gun_shot serentak dalam frame sama.
 	_kesan_gelombang.clear()
-	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI, "dx": 141.0, "dy": 250.0})
-	var dual_reload := await _tunggu_syarat(1200, func():
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kanan.x, "dy": asal_kanan.y, "tangan": "right_hand"})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kiri.x, "dy": asal_kiri.y, "tangan": "left_hand"})
+	await _tunggu(320)
+	var shot_pair1: Array = []
+	for k in _kesan_gelombang:
+		if str(k.get("kesan", "")) == "gun_shot":
+			shot_pair1.append(k)
+	var tangan_pair1: Array = []
+	var pid_pair1: Array = []
+	for k in shot_pair1:
+		tangan_pair1.append(str(k.get("tangan", "")))
+		pid_pair1.append(int(k.get("pid", 0)))
+	var serentak_ok: bool = shot_pair1.size() == 2 \
+			and tangan_pair1.has("right_hand") and tangan_pair1.has("left_hand") \
+			and int(pid_pair1[0]) != int(pid_pair1[1])
+	_semak(serentak_ok,
+		"MP17: server terima dua tembakan serentak dua tangan (%d shot, tangan %s)" % [shot_pair1.size(), str(tangan_pair1)])
+	# Serangan 2 selepas cooldown 0.25 s: dua tangan serentak, kemudian reload 6 s.
+	await _tunggu(120)
+	_kesan_gelombang.clear()
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kanan.x, "dy": asal_kanan.y, "tangan": "right_hand"})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kiri.x, "dy": asal_kiri.y, "tangan": "left_hand"})
+	var balas_dua: bool = await _tunggu_syarat(1200, func():
+		var n := 0
+		var t := {}
+		var reload_ok := false
 		for k in _kesan_gelombang:
-			if str(k.get("kesan", "")) == "gun_shot" and bool(k.get("reload", false)):
-				return k.get("reload_tangan", []) == ["right_hand", "left_hand"]
-		return false)
-	_semak(dual_reload,
-		"MP17: server siar reload dua pistol tangan kanan -> kiri untuk semua klien")
+			if str(k.get("kesan", "")) != "gun_shot":
+				continue
+			n += 1
+			t[str(k.get("tangan", ""))] = true
+			if bool(k.get("reload", false)) and k.get("reload_tangan", []) == ["right_hand", "left_hand"]:
+				reload_ok = true
+		return n >= 2 and t.has("right_hand") and t.has("left_hand") and reload_ok)
+	_semak(balas_dua,
+		"MP18: dua tembakan kedua dua tangan diterima; server siar reload kanan -> kiri 6 s")
 	var masa_dual := Time.get_ticks_msec()
 	await _tunggu(700)
 	_kesan_gelombang.clear()
-	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI, "dx": 141.0, "dy": 250.0})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kanan.x, "dy": asal_kanan.y, "tangan": "right_hand"})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kiri.x, "dy": asal_kiri.y, "tangan": "left_hand"})
 	await _tunggu(250)
 	_semak(not _ada_kesan("gun_shot"),
-		"MP18: server tolak gun_shot semasa awal reload dua pistol 6 s")
+		"MP19: server tolak kedua-dua tangan semasa awal reload dua pistol 6 s")
 	while Time.get_ticks_msec() - masa_dual < 3200:
 		await get_tree().process_frame
 	_kesan_gelombang.clear()
-	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI, "dx": 141.0, "dy": 250.0})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kanan.x, "dy": asal_kanan.y, "tangan": "right_hand"})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kiri.x, "dy": asal_kiri.y, "tangan": "left_hand"})
 	await _tunggu(250)
 	_semak(not _ada_kesan("gun_shot"),
-		"MP19: selepas 3 s (giliran kanan tamat) server masih tolak gun_shot kerana jumlah 6 s")
-	while Time.get_ticks_msec() - masa_dual < 6500:
+		"MP20: selepas 3 s (giliran kanan tamat) server masih tolak gun_shot kerana jumlah 6 s")
+	while Time.get_ticks_msec() - masa_dual < 6600:
 		await get_tree().process_frame
 	_kesan_gelombang.clear()
-	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI, "dx": 141.0, "dy": 250.0})
-	var diterima_dual := await _tunggu_syarat(700, func(): return _ada_kesan("gun_shot"))
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kanan.x, "dy": asal_kanan.y, "tangan": "right_hand"})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI,
+		"dx": asal_kiri.x, "dy": asal_kiri.y, "tangan": "left_hand"})
+	var diterima_dual: bool = await _tunggu_syarat(700, func():
+		var t := {}
+		for k in _kesan_gelombang:
+			if str(k.get("kesan", "")) == "gun_shot":
+				t[str(k.get("tangan", ""))] = true
+		return t.has("right_hand") and t.has("left_hand"))
 	_semak(diterima_dual,
-		"MP20: selepas reload dua pistol 6 s tamat server terima gun_shot semula")
+		"MP21: selepas reload dua pistol 6 s tamat server terima dua tangan serentak semula")
 
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false

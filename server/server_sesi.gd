@@ -415,6 +415,9 @@ func _process(delta: float) -> void:
 				_tutup_soket_klien(id, 1008, "Valid email required")
 				_buang_klien(id, "tiada email")
 
+	# Selesaikan reload pistol tertunda selepas semua mesej klien dalam tick ini
+	# diproses, supaya dua tembakan serentak dua tangan diterima bersama.
+	_gun_finalize_reload_semua()
 	# Siar kematian mob selepas mesej klien diproses dan sebelum snapshot musuh
 	# seterusnya, supaya kesan tiba dahulu sebelum cermin mob dibuang.
 	_kemas_kini_musuh_mati()
