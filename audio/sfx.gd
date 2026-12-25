@@ -25,11 +25,7 @@ const FAIL_GITAR: String = "muzik_gitar_pantai.mp3"
 const ISIPADU_GITAR: float = ISIPADU_AMBIEN
 const JEDA_GITAR_MIN: float = 300.0
 const JEDA_GITAR_MAKS: float = 600.0
-const MASA_TENANG: float = 10.0
 const MASA_FADE_GITAR: float = 2.0
-const JARAK_TENANG_DIAM: float = 2.0
-const MASA_SELEPAS_TEMBAKAN: float = 0.5
-const JARAK_TEMBAKAN_DEKAT: float = 96.0
 # Muzik lawan diselaraskan dengan ambien: ~-33 dB RMS dan puncak ~-25 dB
 # apabila dimainkan pada ISIPADU_LAWAN (rujukan compare_ambient_lawan_sama).
 const ISIPADU_LAWAN: float = -19.7
@@ -104,12 +100,7 @@ var _gitar_aktif: bool = false
 var _gitar_sedang_pudar: bool = false
 var _gitar_masa_main: float = 0.0
 var _masa_gitar_berikut: float = 0.0
-var _masa_tenang: float = 0.0
 var _tenang_sebelum: bool = false
-var _posisi_tenang: Vector2 = Vector2.ZERO
-var _ada_posisi_tenang: bool = false
-var _pemain_tenang_id: int = 0
-var _masa_tembakan_terakhir: float = -1000.0
 ## Keadaan logik muzik lawan (true = mob mengejar aktif); berbeza daripada
 ## _muzik_lawan.playing semasa fade keluar 1.5 saat.
 var _lawan_aktif: bool = false
@@ -277,8 +268,6 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 		return
 	if _siar_server(nama, posisi, isipadu_db, pic, true):
 		return
-	if nama == "tembakan" or nama == "kapal_tembak":
-		_catat_tembakan_berdekatan(posisi)
 	var vol := isipadu_terlaras(nama, isipadu_db)
 	var pendengar = _pos_pendengar_audio()
 	if pendengar != null and posisi.distance_squared_to(pendengar) > JARAK_BUNYI_JAUH * JARAK_BUNYI_JAUH:
@@ -562,19 +551,6 @@ func _selesai_fade_lawan() -> void:
 func _jeda_gitar_rawak() -> float:
 	return randf_range(JEDA_GITAR_MIN, JEDA_GITAR_MAKS)
 
-## Catat tembakan pemain tempatan (dipanggil dari senjata/kapal tempatan).
-func catat_tembakan_lokal() -> void:
-	_masa_tembakan_terakhir = _jam
-
-func _catat_tembakan_berdekatan(posisi: Vector2) -> void:
-	if not is_inside_tree():
-		return
-	var pemain := _pemain_tempatan()
-	if pemain == null:
-		return
-	if pemain.global_position.distance_to(posisi) <= JARAK_TEMBAKAN_DEKAT:
-		_masa_tembakan_terakhir = _jam
-
 func _pemain_tempatan() -> Node2D:
 	if not is_inside_tree():
 		return null
@@ -588,20 +564,6 @@ func _pemain_tempatan() -> Node2D:
 			fallback = p as Node2D
 	return fallback
 
-func _meta_aktif(nod: Node, kunci: String) -> bool:
-	if nod == null or not is_instance_valid(nod) or not nod.has_meta(kunci):
-		return false
-	var v = nod.get_meta(kunci)
-	if v == null:
-		return false
-	if typeof(v) == TYPE_BOOL:
-		return bool(v)
-	if typeof(v) == TYPE_STRING:
-		return str(v) != ""
-	if v is Object:
-		return is_instance_valid(v)
-	return true
-
 func _ada_menu_save_terbuka() -> bool:
 	if not is_inside_tree():
 		return false
@@ -610,56 +572,37 @@ func _ada_menu_save_terbuka() -> bool:
 			return true
 	return false
 
-func _kapal_tempatan(pemain: Node2D) -> Node:
-	if pemain == null or not is_inside_tree():
-		return null
-	for s in get_tree().get_nodes_in_group("Spaceship"):
-		if s == null or not is_instance_valid(s):
-			continue
-		if s.get("_pemain") == pemain:
-			return s
-	for s in get_tree().get_nodes_in_group("Spaceship"):
-		if s == null or not is_instance_valid(s):
-			continue
-		if not (s is Node2D):
-			continue
-		if s.has_method("dipandu") and bool(s.call("dipandu")) \
-				and (s as Node2D).global_position.distance_to(pemain.global_position) <= 120.0:
-			return s
-	return null
-
-func _sedang_melombong_atau_harvest(pemain: Node2D) -> bool:
-	if pemain == null:
-		return false
-	for kunci in ["lombong_aktif", "harvest_aktif", "batu_lombong_aktif",
-			"mayat_harvest_aktif", "sentuh_meteorit", "menggerudi",
-			"sedang_melombong", "sedang_harvest", "mine_aktif"]:
-		if _meta_aktif(pemain, kunci):
+## MenuUI milik stesen craft (Smelter/Fabricator/Kitchen/SpaceFactory) ialah
+## aktiviti craft yang dikira tenang, bukan menu modal yang menghalang muzik.
+func _menunya_stesen_craft(menu_ui: Node) -> bool:
+	var nod: Node = menu_ui
+	while nod != null:
+		if nod.is_in_group("Smelter") or nod.is_in_group("Kitchen") \
+				or nod.is_in_group("SpaceFactory"):
 			return true
-	var kapal := _kapal_tempatan(pemain)
-	if kapal != null:
-		for kunci in ["lombong_aktif", "harvest_aktif", "batu_lombong_aktif",
-				"mayat_harvest_aktif", "menggerudi"]:
-			if _meta_aktif(kapal, kunci):
-				return true
-		if kapal.has_method("keadaan_lombong"):
-			var keadaan = kapal.call("keadaan_lombong")
-			if keadaan is Dictionary and bool(keadaan.get("hidup", false)):
-				return true
-		if kapal.has_method("dipandu") and bool(kapal.call("dipandu")):
-			var alat = kapal.get("_alat_aktif")
-			if typeof(alat) == TYPE_BOOL and bool(alat):
-				return true
+		nod = nod.get_parent()
 	return false
 
-func _sedang_menembak(pemain: Node2D) -> bool:
-	if pemain == null:
+func _ada_menu_atau_ui_terbuka(pemain: Node2D) -> bool:
+	if pemain == null or not is_inside_tree():
 		return false
-	for kunci in ["menembak", "tembak_aktif", "sedang_tembak", "senjata_tembak_aktif"]:
-		if _meta_aktif(pemain, kunci):
+	var pokok := get_tree()
+	if pokok.paused:
+		return true
+	for nod in pokok.get_nodes_in_group("UI_Dunia"):
+		if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
 			return true
-	return _jam - _masa_tembakan_terakhir < MASA_SELEPAS_TEMBAKAN
+	for nod in pokok.root.find_children("MenuUI", "Control", true, false):
+		if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
+			if not _menunya_stesen_craft(nod):
+				return true
+	if _ada_menu_save_terbuka():
+		return true
+	return false
 
+## Pemain tenang: pemain tempatan hidup, tiada lawan/muzik lawan, dan
+## tiada menu/UI terbuka (kecuali menu stesen craft). Bergerak, menembak,
+## melombong, harvest dan craft tidak menghalang lagu gitar.
 func _syarat_tenang_segera(pemain: Node2D) -> bool:
 	if pemain == null:
 		return false
@@ -671,61 +614,17 @@ func _syarat_tenang_segera(pemain: Node2D) -> bool:
 		return false
 	if _muzik_lawan != null and _muzik_lawan.playing:
 		return false
-	if KetukanDunia.ada_ui_terbuka(pemain, true):
-		return false
-	if _ada_menu_save_terbuka():
-		return false
-	if _sedang_menembak(pemain):
-		return false
-	if _sedang_melombong_atau_harvest(pemain):
+	if _ada_menu_atau_ui_terbuka(pemain):
 		return false
 	return true
 
-func _kemas_kini_tenang(delta: float) -> bool:
-	if not is_inside_tree():
-		return false
-	var pemain := _pemain_tempatan()
-	if pemain == null:
-		_pemain_tenang_id = 0
-		_ada_posisi_tenang = false
-		_masa_tenang = 0.0
-		return false
-	var pid: int = pemain.get_instance_id()
-	if pid != _pemain_tenang_id:
-		var ada_lama: bool = _pemain_tenang_id != 0
-		_pemain_tenang_id = pid
-		_posisi_tenang = pemain.global_position
-		_ada_posisi_tenang = true
-		if ada_lama:
-			_masa_tenang = 0.0
-	if not _syarat_tenang_segera(pemain):
-		_masa_tenang = 0.0
-		_posisi_tenang = pemain.global_position
-		_ada_posisi_tenang = true
-		return false
-	var pos: Vector2 = pemain.global_position
-	if not _ada_posisi_tenang:
-		_posisi_tenang = pos
-		_ada_posisi_tenang = true
-	elif pos.distance_to(_posisi_tenang) > JARAK_TENANG_DIAM:
-		_masa_tenang = 0.0
-		_posisi_tenang = pos
-		return false
-	_masa_tenang += maxf(delta, 0.0)
-	return _masa_tenang >= MASA_TENANG
-
-## Untuk ujian: benar bila pemain tempatan memenuhi semua syarat tenang
-## (termasuk sudah diam selama MASA_TENANG).
+## Untuk ujian: benar bila pemain tempatan memenuhi syarat tenang.
 func pemain_tenang() -> bool:
 	if not is_inside_tree():
 		return false
-	var pemain := _pemain_tempatan()
-	if not _syarat_tenang_segera(pemain):
-		return false
-	return _masa_tenang >= MASA_TENANG
+	return _syarat_tenang_segera(_pemain_tempatan())
 
 func _reset_pemasa_gitar() -> void:
-	_masa_tenang = 0.0
 	_tenang_sebelum = false
 	_masa_gitar_berikut = _jeda_gitar_rawak()
 
@@ -799,7 +698,7 @@ func _hentikan_gitar_segera() -> void:
 func _proses_gitar(delta: float) -> void:
 	if _muzik_gitar == null or not is_inside_tree():
 		return
-	var tenang: bool = _kemas_kini_tenang(delta)
+	var tenang: bool = _syarat_tenang_segera(_pemain_tempatan())
 	if not tenang:
 		if _gitar_aktif and not _gitar_sedang_pudar:
 			_pudarkan_gitar()

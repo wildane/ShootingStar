@@ -3022,7 +3022,6 @@ func _tembak(musuh: Node2D) -> bool:
 		_masa_rehat = 0.0
 		_kemas_kini_status()
 		Sfx.mainkan_di("kapal_tembak", global_position, -9.0)
-		Sfx.catat_tembakan_lokal()
 	return ditembak
 
 ## Tembakan rail gun multiplayer: hanya menara yang larasnya sudah menghala
@@ -3051,7 +3050,6 @@ func _tembak_server(net: Node, musuh: Node2D) -> bool:
 	tenaga = maxf(0.0, tenaga - kos_tenaga_tembakan)
 	_masa_rehat = 0.0
 	_kemas_kini_status()
-	Sfx.catat_tembakan_lokal()
 	# Kilat muncung dan bunyi tembakan datang sekali sahaja daripada siaran
 	# ship_shot server (termasuk kepada penembak), supaya tiada kesan berganda.
 	return true
