@@ -145,6 +145,8 @@ var _seret_aktif:
 	set(nilai):
 		_seret.seret_aktif = nilai
 var _slot_tap_terakhir = null
+## Slot tepat yang dipilih (satu sahaja) untuk bingkai kuning.
+var _slot_terpilih: SlotGrid = null
 var _masa_tap_terakhir: float = 0.0
 ## Elak grid dibina semula berulang kali semasa satu pemindahan barang.
 var _dalam_pindah: bool = false
@@ -655,10 +657,10 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
 	slot.data = data
 	slot.dari_simpanan = dari_simpanan
-	var dipilih: bool = dari_simpanan == _dari_simpanan_keterangan \
-		and _slot_sama(data, _data_keterangan)
-	slot.terpilih = dipilih
-	_hiaskan_slot(slot, dipilih)
+	# Highlight ditetapkan selepas grid dibina oleh _tandakan_slot_terpilih
+	# supaya hanya satu slot tepat yang bertanda.
+	slot.terpilih = false
+	_hiaskan_slot(slot, false)
 
 	var jidar := MarginContainer.new()
 	jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -768,7 +770,7 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 		return
 	_slot_tap_terakhir = slot
 	_masa_tap_terakhir = masa
-	_papar_keterangan(slot.data, slot.dari_simpanan)
+	_papar_keterangan(slot.data, slot.dari_simpanan, slot)
 
 # Seret dari peti hanya boleh masuk beg dan sebaliknya, jadi grid asal tidak
 # pernah disorot: pemain nampak terus di mana stack akan mendarat.
@@ -835,7 +837,7 @@ func _kemas_kini_timer_keterangan() -> void:
 		return
 	_kemas_kini_teks_keterangan(data)
 
-func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
+func _papar_keterangan(data: Dictionary, dari_simpanan: bool, slot_asal = null) -> void:
 	_id_keterangan = str(data.get("id", ""))
 	_dari_simpanan_keterangan = dari_simpanan
 	_data_keterangan = data
@@ -845,10 +847,15 @@ func _papar_keterangan(data: Dictionary, dari_simpanan: bool) -> void:
 	if is_instance_valid(label_nama):
 		label_nama.text = str(data.get("nama", "Item"))
 	_kemas_kini_teks_keterangan(data)
-	_tandakan_slot_terpilih(data, dari_simpanan)
+	_tandakan_slot_terpilih(data, dari_simpanan, slot_asal)
 	_kemas_kini_butang_drop()
 
-func _tandakan_slot_terpilih(data: Dictionary, dari_simpanan: bool) -> void:
+## Cari satu slot sahaja untuk data yang dipilih (tanpa slot klik).
+func _cari_slot_untuk_data(data: Dictionary, dari_simpanan: bool, slot_asal = null) -> SlotGrid:
+	if slot_asal is SlotGrid and is_instance_valid(slot_asal):
+		return slot_asal as SlotGrid
+	if data.is_empty():
+		return null
 	for grid in [grid_simpanan, grid_beg]:
 		if not is_instance_valid(grid):
 			continue
@@ -856,7 +863,30 @@ func _tandakan_slot_terpilih(data: Dictionary, dari_simpanan: bool) -> void:
 			if not (anak is SlotGrid):
 				continue
 			var s := anak as SlotGrid
-			var sama: bool = s.dari_simpanan == dari_simpanan and _slot_sama(s.data, data)
+			if s.dari_simpanan == dari_simpanan and is_same(s.data, data):
+				return s
+	for grid in [grid_simpanan, grid_beg]:
+		if not is_instance_valid(grid):
+			continue
+		for anak in grid.get_children():
+			if not (anak is SlotGrid):
+				continue
+			var s := anak as SlotGrid
+			if s.dari_simpanan == dari_simpanan and _slot_sama(s.data, data):
+				return s
+	return null
+
+func _tandakan_slot_terpilih(data: Dictionary, dari_simpanan: bool, slot_asal = null) -> void:
+	var slot_pilih: SlotGrid = _cari_slot_untuk_data(data, dari_simpanan, slot_asal)
+	_slot_terpilih = slot_pilih
+	for grid in [grid_simpanan, grid_beg]:
+		if not is_instance_valid(grid):
+			continue
+		for anak in grid.get_children():
+			if not (anak is SlotGrid):
+				continue
+			var s := anak as SlotGrid
+			var sama: bool = s == slot_pilih
 			s.terpilih = sama
 			_hiaskan_slot(s, sama)
 
@@ -896,6 +926,7 @@ func _kemas_kini_butang_drop() -> void:
 # tiada di kedua-dua belah.
 func _segarkan_keterangan() -> void:
 	if _id_keterangan.is_empty():
+		_tandakan_slot_terpilih({}, false)
 		return
 	var data = _cari_data_keterangan(_dari_simpanan_keterangan)
 	if data != null:

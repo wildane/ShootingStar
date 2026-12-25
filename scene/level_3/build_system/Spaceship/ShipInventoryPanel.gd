@@ -202,6 +202,8 @@ var _seret_aktif:
 	set(nilai):
 		_seret.seret_aktif = nilai
 var _slot_tap_terakhir = null
+## Slot tepat yang dipilih (satu sahaja) untuk bingkai kuning.
+var _slot_terpilih: SlotGrid = null
 var _masa_tap_terakhir: float = 0.0
 var _dalam_pindah: bool = false
 ## Kunci stack (arah + sumber) yang sudah pernah di-drag: drag pertama ikut
@@ -1351,10 +1353,10 @@ func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
 	slot.data = data
 	slot.dari_kapal = dari_kapal
-	var dipilih: bool = dari_kapal == _dari_kapal_keterangan \
-		and _slot_sama(data, _data_keterangan)
-	slot.terpilih = dipilih
-	_hiaskan_slot(slot, dipilih)
+	# Highlight ditetapkan selepas grid dibina oleh _tandakan_slot_terpilih
+	# supaya hanya satu slot tepat yang bertanda.
+	slot.terpilih = false
+	_hiaskan_slot(slot, false)
 
 	var jidar := MarginContainer.new()
 	jidar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1520,11 +1522,11 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 	_masa_tap_terakhir = masa
 	if slot.adalah_equip:
 		if not slot.data.is_empty():
-			_papar_keterangan(slot.data, false)
+			_papar_keterangan(slot.data, false, slot)
 		else:
 			_kosongkan_keterangan()
 		return
-	_papar_keterangan(slot.data, slot.dari_kapal)
+	_papar_keterangan(slot.data, slot.dari_kapal, slot)
 
 func _induk_lapisan_seret() -> Node:
 	var nod: Node = get_parent()
@@ -2031,7 +2033,7 @@ func _kemas_kini_timer_keterangan() -> void:
 		_teks_butiran_semasa = teks
 		_kemas_kini_teks_keterangan(data)
 
-func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
+func _papar_keterangan(data: Dictionary, dari_kapal: bool, slot_asal = null) -> void:
 	_id_keterangan = str(data.get("id", ""))
 	_dari_kapal_keterangan = dari_kapal
 	_data_keterangan = data
@@ -2042,11 +2044,49 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool) -> void:
 		label_nama.text = str(data.get("nama", "Item"))
 	_teks_butiran_semasa = _teks_butiran(data)
 	_kemas_kini_teks_keterangan(data)
-	_tandakan_slot_terpilih(data, dari_kapal)
+	_tandakan_slot_terpilih(data, dari_kapal, slot_asal)
 	_kemas_kini_butang_drop()
 
-func _tandakan_slot_terpilih(data: Dictionary, dari_kapal: bool) -> void:
-	var id: String = str(data.get("id", "")) if not data.is_empty() else ""
+## Cari satu slot sahaja untuk data yang dipilih (tanpa slot klik). Slot
+## Equipment/Weapon diutamakan, kemudian padanan data tepat, kemudian padanan
+## pertama. Hanya satu slot dipulangkan supaya tiada highlight berbilang.
+func _cari_slot_untuk_data(data: Dictionary, dari_kapal: bool, slot_asal = null) -> SlotGrid:
+	if slot_asal is SlotGrid and is_instance_valid(slot_asal):
+		return slot_asal as SlotGrid
+	if data.is_empty():
+		return null
+	var id: String = str(data.get("id", ""))
+	# Kekalkan slot tepat yang masih sah (contoh slot Weapon kekal selepas
+	# segarkan) walaupun ada item jenis sama di slot lain.
+	if is_instance_valid(_slot_terpilih):
+		var kekal: bool = _slot_terpilih == slot_equip
+		if not kekal:
+			for slot_id in _slot_ganti.keys():
+				if _slot_ganti[slot_id].get("slot") == _slot_terpilih:
+					kekal = true
+					break
+		var data_lama: Dictionary = _slot_terpilih.data
+		if kekal and not data_lama.is_empty() and (is_same(data_lama, data) \
+				or (not id.is_empty() and str(data_lama.get("id", "")) == id)):
+			return _slot_terpilih
+	if not dari_kapal:
+		var calon_ganti: Array = []
+		for slot_id in _slot_ganti.keys():
+			var sg = _slot_ganti[slot_id].get("slot")
+			if not is_instance_valid(sg):
+				continue
+			var data_sg: Dictionary = (sg as SlotGrid).data
+			if data_sg.is_empty():
+				continue
+			if is_same(data_sg, data):
+				return sg as SlotGrid
+			if not id.is_empty() and str(data_sg.get("id", "")) == id:
+				calon_ganti.append(sg)
+		if calon_ganti.size() > 0:
+			return calon_ganti[0] as SlotGrid
+		if not id.is_empty() and id == EquipSuitRef.ID_SUIT and _suit_sedang_dipakai() \
+				and is_instance_valid(slot_equip) and not slot_equip.data.is_empty():
+			return slot_equip
 	for grid in [grid_kapal, grid_beg]:
 		if not is_instance_valid(grid):
 			continue
@@ -2054,23 +2094,40 @@ func _tandakan_slot_terpilih(data: Dictionary, dari_kapal: bool) -> void:
 			if not (anak is SlotGrid):
 				continue
 			var s := anak as SlotGrid
-			var sama: bool = s.dari_kapal == dari_kapal and _slot_sama(s.data, data)
+			if s.dari_kapal == dari_kapal and is_same(s.data, data):
+				return s
+	for grid in [grid_kapal, grid_beg]:
+		if not is_instance_valid(grid):
+			continue
+		for anak in grid.get_children():
+			if not (anak is SlotGrid):
+				continue
+			var s := anak as SlotGrid
+			if s.dari_kapal == dari_kapal and _slot_sama(s.data, data):
+				return s
+	return null
+
+func _tandakan_slot_terpilih(data: Dictionary, dari_kapal: bool, slot_asal = null) -> void:
+	var slot_pilih: SlotGrid = _cari_slot_untuk_data(data, dari_kapal, slot_asal)
+	_slot_terpilih = slot_pilih
+	for grid in [grid_kapal, grid_beg]:
+		if not is_instance_valid(grid):
+			continue
+		for anak in grid.get_children():
+			if not (anak is SlotGrid):
+				continue
+			var s := anak as SlotGrid
+			var sama: bool = s == slot_pilih
 			s.terpilih = sama
 			_hiaskan_slot(s, sama)
 	if is_instance_valid(slot_equip):
-		var kena_equip: bool = not dari_kapal and not id.is_empty() \
-			and id == EquipSuitRef.ID_SUIT and _suit_sedang_dipakai()
-		slot_equip.terpilih = kena_equip
+		slot_equip.terpilih = slot_equip == slot_pilih
 		_kemas_kini_slot_equip()
-	# Highlight slot Equipment yang itemnya sedang dipilih.
 	for slot_id in _slot_ganti.keys():
 		var slot_ganti = _slot_ganti[slot_id].get("slot")
 		if not is_instance_valid(slot_ganti):
 			continue
-		var data_slot: Dictionary = _data_slot_ganti(str(slot_id))
-		var sama_ganti: bool = not id.is_empty() and not data_slot.is_empty() \
-			and str(data_slot.get("id", "")) == id
-		slot_ganti.terpilih = sama_ganti
+		slot_ganti.terpilih = slot_ganti == slot_pilih
 	if not _slot_ganti.is_empty():
 		_kemas_kini_slot_ganti()
 
@@ -2109,6 +2166,7 @@ func _kemas_kini_butang_drop() -> void:
 
 func _segarkan_keterangan() -> void:
 	if _id_keterangan.is_empty():
+		_tandakan_slot_terpilih({}, false)
 		_kemas_kini_butang_drop()
 		return
 	var data = _cari_data_keterangan(_dari_kapal_keterangan)
@@ -3327,7 +3385,7 @@ func _on_slot_ganti_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 	if mod_sumber == MOD_TOOLS_WEAPON:
 		# Tekan slot Tool / Weapon kosong = pilih item seterusnya dari beg.
 		pass
-	_papar_keterangan(data, false)
+	_papar_keterangan(data, false, slot)
 
 func _bina_ui_pemain() -> void:
 	var susun := VBoxContainer.new()
