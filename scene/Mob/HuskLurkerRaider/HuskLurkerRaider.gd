@@ -49,6 +49,8 @@ var _pos_terakhir: Vector2 = Vector2.ZERO
 var _masa_tersangkut: float = 0.0
 
 func _ready() -> void:
+	# Raider ialah musuh lain: kekalkan AI asal, jangan guna mod rayap dinding.
+	_mod_rayap_dinding = false
 	super._ready()
 	_layer_asal = collision_layer
 	_mask_asal = collision_mask

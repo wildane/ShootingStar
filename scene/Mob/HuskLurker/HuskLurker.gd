@@ -13,6 +13,19 @@ const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
 @export var home_speed: float = 60.0
 @export var wander_change_time: float = 2.5
 
+@export_group("Rayapan Dinding")
+## Kelajuan menjalar sepanjang permukaan pejal. Jauh lebih perlahan daripada
+## chase_speed lama (95 px/s) dan wander_speed lama (28 px/s).
+@export var crawl_speed: float = 12.0
+## Kelajuan merapati dinding terdekat bila husk berada di kawasan lapang.
+@export var approach_wall_speed: float = 16.0
+## Jarak maksimum pusat badan ke permukaan untuk mula/kekal melekat.
+@export var jarak_lekat_dinding: float = 4.0
+## Jejari carian dinding terdekat semasa husk belum melekat.
+@export var jarak_cari_dinding: float = 1200.0
+## Sela semakan semula dinding terdekat semasa merapati (saat).
+@export var selang_cari_dinding: float = 0.25
+
 @export_group("AI & Serangan Lendir")
 @export var detection_radius: float = 220.0
 @export var jarak_berhenti: float = 80.0       # Berhenti dekat-dekat player, tak sentuh
@@ -86,6 +99,31 @@ var _dikecualikan: Array[Node] = []
 const LAYER_PENGHALANG: int = 16
 var _penghalang: StaticBody2D = null
 
+## Permukaan pejal untuk rayapan: wall/bangunan/The Gate (2) dan batu (8).
+## Badan pemain (1) dan kapal tidak dianggap dinding; kapal dikecualikan RID.
+const MASK_PERMUKAAN_DINDING: int = 2 | 8
+## Tekanan kecil ke arah dinding supaya husk tidak terlepas atau terapung.
+const TEKAN_LEKAT_DINDING: float = 3.0
+## Radius sudut untuk ujian permukaan dekat / carian dinding jauh.
+const BIL_ARAH_PROBE_DINDING: int = 12
+const BIL_ARAH_CARI_DINDING: int = 32
+
+## Mod rayap dinding. HuskLurkerRaider menetapkan ini false dalam _ready()
+## supaya tingkah laku Raider (musuh lain) tidak berubah.
+var _mod_rayap_dinding: bool = true
+## Benar bila husk sedang melekat pada dinding/bangunan/batu/obstacle pejal.
+var melekat_dinding: bool = false
+## Normal permukaan terkini (menghala keluar dari dinding ke badan husk).
+var normal_dinding: Vector2 = Vector2.ZERO
+## Arah edaran sepanjang permukaan: +1 atau -1.
+var arah_jalar: float = 1.0
+var _jejari_dinding: float = 9.0
+var _masa_cari_dinding: float = 0.0
+var _titik_dinding_sasaran: Vector2 = Vector2.ZERO
+var _ada_dinding_sasaran: bool = false
+var _masa_tersekat_jalar: float = 0.0
+var _pos_terakhir_jalar: Vector2 = Vector2.ZERO
+
 # Pergerakan licin (anti-tersentak)
 var arah_sasaran: Vector2 = Vector2.RIGHT
 var kelajuan_semasa: float = 0.0
@@ -112,7 +150,13 @@ func _ready() -> void:
 	if not is_in_group("mob"):
 		add_to_group("mob")
 	skala_asas = sprite.scale if sprite else Vector2.ONE
+	# Cermin klien MP: paparan sahaja, tiada AI/rayapan tempatan.
+	if bool(get_meta("dari_server", false)):
+		set_physics_process(false)
+		set_process(false)
 	_bina_penghalang()
+	_jejari_dinding = _jejari_badan_husk()
+	_pos_terakhir_jalar = global_position
 	call_deferred("_tetapkan_rumah")
 	pilih_arah_rawak()
 	print("HuskLurker: muncul di ", global_position)
@@ -135,6 +179,11 @@ func _physics_process(delta: float) -> void:
 	var jarak: float = 999999.0
 	if is_instance_valid(player):
 		jarak = global_position.distance_to(player.global_position)
+
+	# Mod baharu Husk: melekat dan menjalar perlahan pada permukaan pejal.
+	if _mod_rayap_dinding:
+		_fizik_rayap_dinding(delta, player, jarak)
+		return
 
 	var jarak_sarang: float = global_position.distance_to(rumah)
 
@@ -260,6 +309,237 @@ func _physics_process(delta: float) -> void:
 
 	if arah != Vector2.ZERO and kelajuan_semasa > 0.5:
 		rotation = lerp_angle(rotation, arah.angle(), 6.0 * delta)
+
+## ---------- MOD RAYAP DINDING (Husk biasa) ----------
+## Husk melekat pada dinding/bangunan/The Gate/batu dan menjalar perlahan
+## mengikut permukaan. Jika tiada permukaan dekat, ia bergerak perlahan ke
+## dinding terdekat dahulu. Tembakan kekal guna julat/kerosakan yang sama dan
+## tidak menghentikan rayapan.
+func _fizik_rayap_dinding(delta: float, player: Node2D, jarak: float) -> void:
+	if sedang_tembus:
+		_set_tembus(false)
+	# Jika badan tersangkut dalam dinding, pindah ke titik selamat terdekat.
+	if _dalam_dinding():
+		var selamat: Vector2 = _cari_titik_selamat(global_position)
+		if selamat.distance_squared_to(global_position) > 0.01:
+			global_position = selamat
+		melekat_dinding = false
+		normal_dinding = Vector2.ZERO
+		_ada_dinding_sasaran = false
+
+	# Pandangan dan keadaan sama seperti Husk lama.
+	var nampak_player: bool = false
+	if is_instance_valid(player) and jarak <= detection_radius:
+		nampak_player = _boleh_nampak(player)
+	if nampak_player:
+		timer_hilang_pandangan = 0.0
+	else:
+		timer_hilang_pandangan += delta
+	var masih_ingat_player: bool = timer_hilang_pandangan <= masa_hilang_pandangan
+	sedang_balik = false
+	sedang_kejar = nampak_player or (is_instance_valid(player) and masih_ingat_player and jarak <= detection_radius)
+	if sedang_kejar and is_instance_valid(player):
+		keadaan = JenisMob.Keadaan.SERANG if jarak <= jarak_tembak else JenisMob.Keadaan.KEJAR
+	else:
+		keadaan = JenisMob.Keadaan.TENANG
+	JenisMob.set_mengejar(self, keadaan != JenisMob.Keadaan.TENANG)
+
+	# Tembak macam sekarang: hanya bila player kelihatan dan dalam julat.
+	# Bila jauh/keluar julat, tiada tembakan; rayapan diteruskan.
+	if is_instance_valid(player) and nampak_player and jarak <= jarak_tembak:
+		_tembak_lendir(player)
+
+	# Cari dinding terdekat jika belum melekat.
+	if not melekat_dinding:
+		_cari_dinding_untuk_didekati(delta, player)
+
+	# Semak permukaan dekat (dinding/bangunan/Gate/batu).
+	var jarak_probe: float = _jejari_dinding + jarak_lekat_dinding + 1.0
+	var dekat: Dictionary = _cari_permukaan_terdekat(jarak_probe, BIL_ARAH_PROBE_DINDING)
+	if not dekat.is_empty():
+		var normal_dekat: Vector2 = dekat.get("normal", Vector2.ZERO)
+		if not melekat_dinding:
+			if normal_dekat.length_squared() > 0.01:
+				_mula_melekat(dekat, player)
+		elif normal_dekat.length_squared() > 0.01:
+			normal_dinding = normal_dekat.normalized()
+	else:
+		if melekat_dinding:
+			melekat_dinding = false
+			normal_dinding = Vector2.ZERO
+
+	var kelajuan_sasaran: float = 0.0
+	var arah_gerak: Vector2 = arah
+	if melekat_dinding:
+		var tangent: Vector2 = normal_dinding.orthogonal() * arah_jalar
+		if tangent.length_squared() > 0.0001:
+			tangent = tangent.normalized()
+		arah_gerak = tangent
+		kelajuan_sasaran = maxf(crawl_speed, 0.0)
+		# Jika tersekat di hujung dinding mati, pusing arah supaya rayapan
+		# berterusan dan husk tidak bergetar di sudut.
+		var gerak_sebenar: float = global_position.distance_to(_pos_terakhir_jalar)
+		_pos_terakhir_jalar = global_position
+		if kelajuan_semasa > 0.5 and gerak_sebenar < 0.035:
+			_masa_tersekat_jalar += delta
+			if _masa_tersekat_jalar >= 0.45:
+				arah_jalar = -arah_jalar
+				_masa_tersekat_jalar = 0.0
+				arah_gerak = normal_dinding.orthogonal() * arah_jalar
+				if arah_gerak.length_squared() > 0.0001:
+					arah_gerak = arah_gerak.normalized()
+		else:
+			_masa_tersekat_jalar = 0.0
+	elif _ada_dinding_sasaran:
+		var ke_dinding: Vector2 = _titik_dinding_sasaran - global_position
+		if ke_dinding.length_squared() > 0.01:
+			var arah_sasaran: Vector2 = ke_dinding.normalized()
+			if arah.dot(arah_sasaran) < -0.95:
+				arah = arah_sasaran
+			else:
+				arah = arah.lerp(arah_sasaran, 4.0 * delta).normalized()
+			arah_gerak = arah
+		kelajuan_sasaran = maxf(minf(approach_wall_speed, wander_speed), 0.0)
+	else:
+		# Tiada dinding dalam julat carian: gerak bebas perlahan (jarang).
+		# Hadkan ikut wander_speed supaya ujian lama yang menetapkan 0 kekal pegun.
+		var laju_bebas: float = maxf(minf(approach_wall_speed, wander_speed), 0.0)
+		if laju_bebas > 0.0:
+			if is_instance_valid(player):
+				var ke_player: Vector2 = player.global_position - global_position
+				if ke_player.length_squared() > 0.01:
+					var arah_player: Vector2 = ke_player.normalized()
+					if arah.dot(arah_player) < -0.95:
+						arah = arah_player
+					else:
+						arah = arah.lerp(arah_player, 2.5 * delta).normalized()
+			else:
+				timer_rawak += delta
+				if timer_rawak >= wander_change_time:
+					pilih_arah_rawak()
+				arah = arah.lerp(arah_sasaran, 2.5 * delta).normalized()
+			arah_gerak = arah
+		kelajuan_sasaran = laju_bebas
+	if arah_gerak.length_squared() > 0.0001:
+		arah = arah_gerak.normalized()
+
+	kelajuan_semasa = lerp(kelajuan_semasa, kelajuan_sasaran, 4.0 * delta)
+	if kelajuan_semasa < 0.6:
+		kelajuan_semasa = 0.0
+
+	# Animasi sama seperti Husk lama.
+	denyut_fasa += delta * (5.0 + kelajuan_semasa * 0.08)
+	lendir_fasa = max(0.0, lendir_fasa - delta * 4.0)
+	kilat = max(0.0, kilat - delta * 8.0)
+	if sprite:
+		var amplitud: float = 0.10 if kelajuan_semasa > 5.0 else 0.04
+		var denyut: float = sin(denyut_fasa) * amplitud
+		var regang_x: float = 1.0 + 0.30 * lendir_fasa
+		var regang_y: float = 1.0 - 0.22 * lendir_fasa
+		sprite.scale = skala_asas * Vector2(regang_x * (1.0 - denyut), regang_y * (1.0 + denyut))
+		sprite.position = Vector2(0.0, sin(denyut_fasa * 2.0) * 1.5)
+		sprite.rotation = sin(denyut_fasa * 0.5) * 0.12
+		warna_semasa = warna_semasa.lerp(chase_color if sedang_kejar else Color.WHITE, 6.0 * delta)
+		var kilau: float = 1.0 + 0.10 * sin(denyut_fasa * 1.5) + 2.6 * kilat
+		sprite.modulate = Color(
+			warna_semasa.r * kilau,
+			warna_semasa.g * kilau,
+			warna_semasa.b * kilau,
+			1.0
+		)
+
+	# Fizik: semasa melekat, tekanan kecil ke arah dinding menahan badan pada
+	# permukaan supaya tidak terapung atau terlepas dari dinding.
+	if melekat_dinding and kelajuan_semasa > 0.05:
+		velocity = arah_gerak * kelajuan_semasa - normal_dinding * TEKAN_LEKAT_DINDING
+	else:
+		velocity = arah_gerak * kelajuan_semasa
+	move_and_slide()
+
+	# Kemas kini normal daripada perlanggaran permukaan sebenar (sudut).
+	if melekat_dinding:
+		for i in get_slide_collision_count():
+			var perlanggaran := get_slide_collision(i)
+			if perlanggaran == null:
+				continue
+			var badan := perlanggaran.get_collider()
+			if badan is CollisionObject2D \
+					and ((badan as CollisionObject2D).collision_layer & MASK_PERMUKAAN_DINDING) != 0:
+				var normal_langgar: Vector2 = perlanggaran.get_normal()
+				if normal_langgar.length_squared() > 0.01:
+					normal_dinding = normal_langgar.normalized()
+				break
+
+	if arah_gerak != Vector2.ZERO and kelajuan_semasa > 0.5:
+		rotation = lerp_angle(rotation, arah_gerak.angle(), 6.0 * delta)
+
+func _jejari_badan_husk() -> float:
+	var bentuk := get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if bentuk != null and bentuk.shape is CircleShape2D:
+		return (bentuk.shape as CircleShape2D).radius
+	return 9.0
+
+func _mula_melekat(info: Dictionary, player: Node2D) -> void:
+	melekat_dinding = true
+	var n: Vector2 = info.get("normal", Vector2.ZERO)
+	normal_dinding = n.normalized() if n.length_squared() > 0.01 else Vector2.UP
+	_ada_dinding_sasaran = false
+	_masa_tersekat_jalar = 0.0
+	_pos_terakhir_jalar = global_position
+	var tujuan: Vector2 = rumah
+	if mod_penyerang:
+		tujuan = posisi_pangkalan
+	if is_instance_valid(player):
+		tujuan = player.global_position
+	var tangent: Vector2 = normal_dinding.orthogonal()
+	if tangent.length_squared() > 0.0001:
+		tangent = tangent.normalized()
+	arah_jalar = 1.0 if (tujuan - global_position).dot(tangent) >= 0.0 else -1.0
+
+func _cari_dinding_untuk_didekati(delta: float, _player: Node2D) -> void:
+	_masa_cari_dinding -= delta
+	if _masa_cari_dinding <= 0.0:
+		_masa_cari_dinding = maxf(selang_cari_dinding, 0.05)
+		var calon: Dictionary = _cari_permukaan_terdekat(jarak_cari_dinding, BIL_ARAH_CARI_DINDING)
+		if calon.is_empty():
+			_ada_dinding_sasaran = false
+		else:
+			_titik_dinding_sasaran = calon.get("titik", global_position)
+			_ada_dinding_sasaran = true
+
+## Cari titik permukaan pejal terdekat melalui pancaran bulatan. Mask hanya
+## dinding/bangunan/The Gate (2) dan batu (8); player dan kapal dikecualikan.
+func _cari_permukaan_terdekat(jarak_maks: float, bil_arah: int = BIL_ARAH_PROBE_DINDING) -> Dictionary:
+	var dunia := get_world_2d()
+	if dunia == null or jarak_maks <= 0.0:
+		return {}
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return {}
+	var kecuali: Array[RID] = [get_rid()]
+	kecuali.append_array(_rid_kapal())
+	var terbaik: Dictionary = {}
+	var jarak_terbaik: float = INF
+	var asal: Vector2 = global_position
+	var jumlah_arah: int = maxi(1, bil_arah)
+	for i in jumlah_arah:
+		var arah_ray: Vector2 = Vector2.RIGHT.rotated(TAU * float(i) / float(jumlah_arah))
+		var query := PhysicsRayQueryParameters2D.create(
+			asal, asal + arah_ray * jarak_maks, MASK_PERMUKAAN_DINDING, kecuali)
+		query.collide_with_areas = false
+		query.collide_with_bodies = true
+		var hit: Dictionary = ruang.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var normal_hit: Vector2 = hit.get("normal", Vector2.ZERO)
+		if normal_hit.length_squared() < 0.01:
+			continue
+		var titik: Vector2 = hit.get("position", asal)
+		var jarak: float = asal.distance_to(titik)
+		if jarak < jarak_terbaik:
+			jarak_terbaik = jarak
+			terbaik = {"jarak": jarak, "titik": titik, "normal": normal_hit.normalized()}
+	return terbaik
 
 # ---------- PENYERANG PANGKALAN ----------
 # Bergerak menuju pangkalan pemain. Bila player kelihatan, tukar sasaran
