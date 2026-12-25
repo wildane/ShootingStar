@@ -556,6 +556,10 @@ func _klien_ada_alat_untuk_aksi(id_klien: int, aksi: String) -> bool:
 	var rekod = _klien[id_klien]
 	if typeof(rekod) != TYPE_DICTIONARY:
 		return false
+	if bool((rekod as Dictionary).get("dalam_kapal", false)):
+		return false
+	if has_method("_kapal_klien_dalam_kapal") and bool(call("_kapal_klien_dalam_kapal", id_klien)):
+		return false
 	var tw = (rekod as Dictionary).get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
 		return false

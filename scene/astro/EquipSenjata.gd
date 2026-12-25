@@ -208,10 +208,18 @@ static func _id_untuk_aksi(aksi: String) -> String:
 		return ID_KAPAK
 	return ""
 
+## Pemain sedang dalam kapal (termasuk kapal lombong): aksi tangan mesti mati.
+static func dalam_kapal(pemain: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	return pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false))
+
 ## Tangan yang menggerakkan aksi: "lombong" ikut Drill, "harvest" ikut Pickaxe.
 ## Pulangkan "" bila alat tiada dalam Left Hand atau Right Hand (tiada fallback
-## yang membolehkan aksi tanpa alat).
+## yang membolehkan aksi tanpa alat) atau pemain sedang menaiki kapal.
 static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
+	if dalam_kapal(pemain):
+		return ""
 	var cari: String = _id_untuk_aksi(aksi)
 	if cari == "":
 		return ""

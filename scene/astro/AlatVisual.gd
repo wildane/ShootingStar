@@ -180,9 +180,9 @@ func _di_angkasa(astro: Node) -> bool:
 
 
 func _sedang_aksi(astro: Node) -> bool:
-	# Kapak harvest hanya untuk pemain yang berjalan kaki. Semasa dalam kapal
-	# (termasuk kapal lombong), tiada bunyi atau ayunan kapak pemain.
-	if mod_aksi == "harvest" and astro.is_in_group("DalamKapal"):
+	# Semua aksi tangan hanya untuk pemain yang berjalan kaki. Semasa dalam
+	# kapal (termasuk kapal lombong), tiada bunyi atau ayunan alat pemain.
+	if astro.is_in_group("DalamKapal") or bool(astro.get_meta("dalam_kapal", false)):
 		return false
 	var lokal: bool = bool(astro.get_meta("local", false))
 	if mod_aksi == "lombong":

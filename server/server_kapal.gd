@@ -340,14 +340,9 @@ func _kapal_berat(k: Dictionary) -> float:
 	var simpanan: Array = k.get("simpanan", []) if typeof(k.get("simpanan", [])) == TYPE_ARRAY else []
 	return StatusPemainRef.berat_kapal(simpanan, inv_pemain)
 
-func _kapal_peng_ada_alat(peng: int, aksi: String) -> bool:
-	return peng > 0 and _klien_ada_alat_untuk_aksi(peng, aksi)
-
 func _kapal_data(k: Dictionary) -> Dictionary:
 	var peng := int(k.get("penunggang", 0))
-	var ada_alat: bool = _kapal_peng_ada_alat(peng, "lombong") or _kapal_peng_ada_alat(peng, "harvest")
-	var alat_aktif_sah: bool = bool(k.get("alat_aktif", false)) and ada_alat
-	var hidup := alat_aktif_sah and not bool(k.get("rosak", false)) and peng > 0
+	var hidup := bool(k.get("alat_aktif", false)) and not bool(k.get("rosak", false)) and peng > 0
 	var berat: float = _kapal_berat(k)
 	var had_berat: float = StatusPemainRef.HAD_BERAT_KAPAL
 	return {
@@ -368,7 +363,7 @@ func _kapal_data(k: Dictionary) -> Dictionary:
 		"rosak": bool(k["rosak"]),
 		"baki_rosak": float(k.get("rosak_masa", 0.0)),
 		"railgun_aktif": bool(k["railgun_aktif"]),
-		"alat_aktif": alat_aktif_sah,
+		"alat_aktif": bool(k["alat_aktif"]),
 		"alat_hidup": hidup,
 		"alat_menyentuh": bool(k.get("alat_menyentuh", false)),
 		"warna": str(k.get("warna", "")),
@@ -1101,10 +1096,7 @@ func _kapal_alat(id: int, data: Dictionary) -> void:
 		return
 	if bool(k.get("rosak", false)):
 		return
-	var aktif_baru := bool(data.get("aktif", not bool(k.get("alat_aktif", false))))
-	if aktif_baru and not (_kapal_peng_ada_alat(id, "lombong") or _kapal_peng_ada_alat(id, "harvest")):
-		return
-	k["alat_aktif"] = aktif_baru
+	k["alat_aktif"] = bool(data.get("aktif", not bool(k.get("alat_aktif", false))))
 	if not bool(k["alat_aktif"]):
 		k["alat_menyentuh"] = false
 		k["masa_lombong"] = 0.0
@@ -1835,16 +1827,14 @@ func _kapal_mob_hidup(nod: Node) -> bool:
 		return true
 	return false
 
-func _kapal_cari_lombong(k: Dictionary, peng: int):
+func _kapal_cari_lombong(k: Dictionary):
 	var hujung := _kapal_hujung_gerudi(k)
 	var pos := Vector2(float(k["x"]), float(k["y"]))
 	var terdekat = null
 	var jarak_terdekat := INF
-	var ada_upgrade := int((k["upgrade"] as Dictionary).get("gerudi", 0)) > 0
-	var ada_gerudi: bool = _kapal_peng_ada_alat(peng, "lombong")
-	var ada_kapak: bool = _kapal_peng_ada_alat(peng, "harvest")
+	var ada_gerudi := int((k["upgrade"] as Dictionary).get("gerudi", 0)) > 0
 	var kumpulan: Array = ["Meteorit", "BatuLombong"]
-	if ada_upgrade:
+	if ada_gerudi:
 		kumpulan.append("Mayat")
 		for g in KUMPULAN_MOB:
 			kumpulan.append(g)
@@ -1857,12 +1847,12 @@ func _kapal_cari_lombong(k: Dictionary, peng: int):
 				continue
 			sudah[calon] = true
 			if calon.is_in_group("Mayat"):
-				if not ada_kapak or not ada_upgrade or not calon.has_method("baki_harvest") or int(calon.call("baki_harvest")) <= 0:
+				if not ada_gerudi or not calon.has_method("baki_harvest") or int(calon.call("baki_harvest")) <= 0:
 					continue
 			elif calon.is_in_group("enemy") or calon.is_in_group("Raider") or calon.is_in_group("Lebah"):
-				if not ada_gerudi or not ada_upgrade or not _kapal_mob_hidup(calon):
+				if not ada_gerudi or not _kapal_mob_hidup(calon):
 					continue
-			elif not ada_gerudi or not ("hp" in calon):
+			elif not ("hp" in calon):
 				continue
 			var objek := calon as Node2D
 			if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
@@ -1885,11 +1875,7 @@ func _tick_lombong_kapal(k: Dictionary, delta: float, peng: int) -> void:
 		k["alat_menyentuh"] = false
 		k["masa_lombong"] = 0.0
 		return
-	if not (_kapal_peng_ada_alat(peng, "lombong") or _kapal_peng_ada_alat(peng, "harvest")):
-		k["alat_menyentuh"] = false
-		k["masa_lombong"] = 0.0
-		return
-	var sasaran = _kapal_cari_lombong(k, peng)
+	var sasaran = _kapal_cari_lombong(k)
 	if sasaran == null:
 		k["alat_menyentuh"] = false
 		k["masa_lombong"] = 0.0
@@ -1901,7 +1887,7 @@ func _tick_lombong_kapal(k: Dictionary, delta: float, peng: int) -> void:
 		_kapal_ketuk_lombong(k, sasaran, peng)
 		if not is_instance_valid(sasaran):
 			break
-		if _kapal_cari_lombong(k, peng) != sasaran:
+		if _kapal_cari_lombong(k) != sasaran:
 			break
 
 func _kapal_hp_mob(mob: Node) -> Vector2i:
@@ -1920,8 +1906,6 @@ func _kapal_hp_mob(mob: Node) -> Vector2i:
 
 func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 	if sasaran.is_in_group("Mayat"):
-		if not _kapal_peng_ada_alat(peng, "harvest"):
-			return
 		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
 			return
 		if not _ialah_mayat_server(sasaran) or not sasaran.has_method("harvest_server"):
@@ -1955,8 +1939,6 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 			"oleh": peng, "sela_harvest": sela,
 			"kapal": int(k["id"]),
 		})
-		return
-	if not _kapal_peng_ada_alat(peng, "lombong"):
 		return
 	if sasaran.is_in_group("enemy") or sasaran.is_in_group("Raider") or sasaran.is_in_group("Lebah"):
 		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:

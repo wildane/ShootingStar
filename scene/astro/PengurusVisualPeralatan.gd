@@ -253,6 +253,8 @@ func _keadaan_semasa(pemain: Node) -> String:
 	return "idle"
 
 func _sedang_lombong(astro: Node) -> bool:
+	if astro.is_in_group("DalamKapal") or bool(astro.get_meta("dalam_kapal", false)):
+		return false
 	if bool(astro.get_meta("local", false)):
 		if bool(astro.get_meta("lombong_aktif", false)):
 			return true
@@ -266,6 +268,8 @@ func _sedang_lombong(astro: Node) -> bool:
 	return bool(astro.get_meta("lombong_jauh_aktif", false))
 
 func _sedang_harvest(astro: Node) -> bool:
+	if astro.is_in_group("DalamKapal") or bool(astro.get_meta("dalam_kapal", false)):
+		return false
 	if bool(astro.get_meta("local", false)):
 		if bool(astro.get_meta("harvest_aktif", false)):
 			return true

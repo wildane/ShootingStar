@@ -834,9 +834,6 @@ func _kemas_kini_harvest_mayat() -> void:
 func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
 	var kosong := {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "meteorit": 0, "x": 0.0, "y": 0.0}
 	if _dalam_kapal(pemain):
-		if not (EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong") \
-				or EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest")):
-			return kosong
 		for kapal in get_tree().get_nodes_in_group("Spaceship"):
 			if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
 				continue

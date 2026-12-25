@@ -99,6 +99,8 @@ func _di_angkasa(astro: Node) -> bool:
 	return semasa != null and str(semasa.name).to_lower().contains("angkasa")
 
 func _sedang_lombong(astro: Node) -> bool:
+	if astro.is_in_group("DalamKapal") or bool(astro.get_meta("dalam_kapal", false)):
+		return false
 	if bool(astro.get_meta("local", false)):
 		if bool(astro.get_meta("lombong_aktif", false)):
 			return true

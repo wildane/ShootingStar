@@ -256,6 +256,12 @@ func _process(delta: float) -> void:
 	_kemas_kini()
 
 
+func _dalam_kapal(pemain: Node2D) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	return pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false))
+
+
 func _proses_auto_tembak(delta: float) -> void:
 	if not _kawal_tembak:
 		return
@@ -267,6 +273,18 @@ func _proses_auto_tembak(delta: float) -> void:
 	if pistol_list.is_empty():
 		return
 	var tempatan: bool = not pemain2d.has_meta("local") or bool(pemain2d.get_meta("local"))
+	if _dalam_kapal(pemain2d):
+		# Dalam kapal: pistol tidak membidik dan tidak menembak.
+		for nod in pistol_list:
+			if nod != null and is_instance_valid(nod):
+				nod.set("_sasaran", null)
+		if pemain2d.has_meta("senjata_sasaran"):
+			pemain2d.remove_meta("senjata_sasaran")
+		if pemain2d.has_meta("senjata_arah"):
+			pemain2d.remove_meta("senjata_arah")
+		if _dalam_reload:
+			_proses_reload(pemain2d, delta)
+		return
 	if tempatan:
 		var sasaran_utama: Node2D = null
 		for i in range(pistol_list.size()):
