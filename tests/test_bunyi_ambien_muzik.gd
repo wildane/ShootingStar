@@ -3,9 +3,9 @@ extends Node2D
 ## Ujian headless bunyi ambient & muzik lawan (SP: default, MP: -- --mod=mp).
 ## - A1-A5: ambient guna angkasa_chord_irama.mp3 sebagai gelung 20 saat,
 ##   aras kekal -13 dB; muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB.
-## - B1-B5: kumpulan MobMengejar mencetuskan muzik lawan; ambien perlahan
-##   keluar (0.25 s), kekal senyap semasa lawan, dan masuk semula selepas
-##   TEMPOH_LAWAN + pudar 0.9 s.
+## - B1-B6: kumpulan MobMengejar mencetuskan muzik lawan; ambien perlahan
+##   keluar (0.25 s), kekal senyap semasa lawan, muzik pudar keluar selepas
+##   TEMPOH_LAWAN 1.5 s, dan ambien masuk semula dalam 0.4 s.
 ## - MP: mob cermin (husk/raider, piranha, boss, lebah, semut) masuk/keluar
 ##   kumpulan MobMengejar ikut keadaan server + jarak pemain tempatan, kemudian
 ##   ambient kembali. Termasuk ujian login: mob jauh senyap, mob dekat berbunyi,
@@ -116,6 +116,10 @@ func _jalan() -> void:
 		"A4: muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB (RMS %.2f, puncak %.2f, volume %.1f dB)" % [
 			eff_rms, eff_puncak, isipadu_lawan])
 	_semak(not muzik.playing, "A5: muzik lawan senyap bila tiada mob mengejar")
+	_semak(absf(float(konstan.get("TEMPOH_LAWAN", 0.0)) - 1.5) <= 0.05
+			and absf(float(konstan.get("MASA_FADE_AMBIEN", 0.0)) - 0.4) <= 0.05
+			and float(konstan.get("MASA_FADE_LAWAN", 0.0)) > 0.0,
+		"A6: TEMPOH_LAWAN 1.5 s, fade muzik keluar dan fade ambient masuk 0.4 s")
 
 	if not mp_mode:
 		var mob := Node.new()
@@ -134,11 +138,14 @@ func _jalan() -> void:
 		await _tunggu(900)
 		_semak(muzik.playing and amb.volume_db <= -39.0,
 			"B3: muzik lawan kekal sebentar (TEMPOH_LAWAN) dan ambien kekal keluar")
-		await _tunggu(3200)
-		_semak(not muzik.playing, "B4: muzik lawan berhenti selepas tempoh lawan tamat")
-		await _tunggu(1100)
+		await _tunggu(700)
+		_semak(muzik.playing and muzik.volume_db < isipadu_lawan - 0.1,
+			"B3b: muzik lawan mula pudar keluar selepas TEMPOH_LAWAN 1.5 s (%.2f dB)" % muzik.volume_db)
+		await _tunggu(500)
+		_semak(not muzik.playing, "B4: muzik lawan berhenti selepas pudar keluar tamat")
+		await _tunggu(600)
 		_semak(amb.playing and absf(amb.volume_db - isipadu_ambien) < 0.5,
-			"B5: ambien kembali ke aras asal (%.2f dB)" % amb.volume_db)
+			"B5: ambien kembali ke aras asal dalam 0.4 s (%.2f dB)" % amb.volume_db)
 	else:
 		await _jalan_mp(muzik, isipadu_lawan, isipadu_ambien)
 

@@ -24,8 +24,40 @@ const FAIL_AMBIEN: String = "angkasa_chord_irama.mp3"
 # apabila dimainkan pada ISIPADU_LAWAN (rujukan compare_ambient_lawan_sama).
 const ISIPADU_LAWAN: float = -19.7
 const ISIPADU_AMBIEN: float = -13.0
-# Saat tanpa serangan baru sebelum muzik lawan berhenti dan ambien kembali.
-const TEMPOH_LAWAN: float = 4.0
+# Saat tanpa serangan baru sebelum muzik lawan pudar dan ambien kembali.
+const TEMPOH_LAWAN: float = 1.5
+## Tempoh pudar muzik lawan keluar dan ambien masuk semula.
+const MASA_FADE_LAWAN: float = 0.35
+const MASA_FADE_AMBIEN: float = 0.4
+## Julat RMS efektif SFX (ambient -32.45 dB .. ambient + 6 dB = -26.45 dB).
+## Sasaran diletak sedikit di dalam julat supaya ada margin keselamatan.
+const RMS_EFEKTIF_MIN: float = -31.0
+const RMS_EFEKTIF_MAX: float = -27.0
+## Aras diminta lalai sebelum peralihan; dipetakan ke RMS_EFEKTIF_MIN/MAX.
+const ISIPADU_DIMINTA_LAZIM: float = -6.0
+## Nisbah sasaran pada aras lalai (-29 dB) berbanding ambient (-32.45 dB).
+const ARAS_SASAR_LAZIM: float = -29.0
+## Pelarasan tambahan (dB) untuk bunyi yang masih perlu diturunkan berbanding
+## aras lamanya walaupun aras diminta sudah rendah.
+const PEMBETULAN_ARAS: Dictionary = {
+	"harvest_kapak_laju": -3.0,
+	"roboh_siap": -1.0,
+}
+## Gain fail WAV semut semasa didaftar supaya puncaknya tidak 0 dB.
+const GAIN_WAV_SEMUT: float = 0.35
+## RMS sumber fail MP3 (diukur daripada audio terdekod) dan WAV semut asal.
+const RMS_FAIL_MP3: Dictionary = {
+	"mining_drill": -19.23,
+	"dapat_item": -19.98,
+	"harvest_kapak_laju": -24.78,
+	"harvest_sekali": -17.22,
+}
+const RMS_SEMUT_ASAL: Dictionary = {
+	"semut_idle": -25.70,
+	"semut_serang": -16.40,
+	"semut_luka": -19.24,
+	"semut_mati": -19.42,
+}
 
 var _pemain: Dictionary = {}
 var _giliran: Dictionary = {}
@@ -43,6 +75,10 @@ var _audio_dilangkau_jauh: int = 0
 var _ambien: AudioStreamPlayer = null
 var _muzik_lawan: AudioStreamPlayer = null
 var _tween_ambien: Tween = null
+var _tween_muzik: Tween = null
+var _fade_lawan_keluar: bool = false
+## RMS sumber (dBFS) setiap nama bunyi untuk pengimbangan aras automatik.
+var _rms_sumber: Dictionary = {}
 # Jam tempatan dan masa serangan mob terakhir (untuk muzik lawan).
 var _jam: float = 0.0
 var _masa_serangan: float = -1000.0
@@ -128,6 +164,7 @@ func _ready() -> void:
 	_sedia_gelung_stream("mining_drill", "mining_drill_asal.mp3")
 	_sedia_gelung_stream("harvest_kapak_laju", "harvest_kapak_laju.mp3")
 	_aliran["teleport"] = _jana_teleport()
+	_rekod_rms("teleport", _aliran["teleport"])
 	_mula_ambien()
 	_mula_muzik_lawan()
 
@@ -145,15 +182,17 @@ func _bunyi_klik() -> void:
 func mainkan(nama: String, isipadu_db: float = -6.0, pic: float = 1.0) -> void:
 	if not _pemain.has(nama):
 		return
+	# Hantar aras asal kepada klien; setiap klien mengimbang sekali sahaja.
 	if _siar_server(nama, Vector2.ZERO, isipadu_db, pic, false):
 		return
+	var vol := isipadu_terlaras(nama, isipadu_db)
 	var senarai: Array = _pemain[nama]
 	if senarai.is_empty():
 		return
 	var idx: int = _giliran[nama]
 	_giliran[nama] = (idx + 1) % senarai.size()
 	var pemain: AudioStreamPlayer = senarai[idx]
-	pemain.volume_db = isipadu_db
+	pemain.volume_db = vol
 	pemain.pitch_scale = pic * randf_range(0.94, 1.06)
 	pemain.play()
 
@@ -193,17 +232,37 @@ func mainkan_di(nama: String, posisi: Vector2, isipadu_db: float = -6.0,
 		return
 	if _siar_server(nama, posisi, isipadu_db, pic, true):
 		return
+	var vol := isipadu_terlaras(nama, isipadu_db)
 	var pendengar = _pos_pendengar_audio()
 	if pendengar != null and posisi.distance_squared_to(pendengar) > JARAK_BUNYI_JAUH * JARAK_BUNYI_JAUH:
 		_audio_dilangkau_jauh += 1
 		return
 	var pemain := _dapat_pemain_2d()
 	pemain.stream = _aliran[nama]
-	pemain.volume_db = isipadu_db
+	pemain.volume_db = vol
 	pemain.pitch_scale = pic * randf_range(0.94, 1.06)
 	pemain.global_position = posisi
 	pemain.play()
 	_audio_diputar += 1
+
+## RMS sumber (dBFS) bagi satu bunyi; 0.0 jika tidak direkod.
+func rms_sumber_db(nama: String) -> float:
+	return float(_rms_sumber.get(nama, 0.0))
+
+## Isipadu akhir untuk satu SFX supaya RMS efektifnya berada dalam julat
+## ambient .. ambient + 6 dB. Perbezaan isipadu yang diminta dikekalkan
+## sebanyak mungkin, kemudian dihadkan pada RMS_EFEKTIF_MIN/MAX.
+func isipadu_terlaras(nama: String, isipadu_db: float) -> float:
+	if not _rms_sumber.has(nama):
+		return isipadu_db
+	var rms := float(_rms_sumber[nama])
+	var sasaran := ARAS_SASAR_LAZIM + (isipadu_db - ISIPADU_DIMINTA_LAZIM) + float(PEMBETULAN_ARAS.get(nama, 0.0))
+	sasaran = clampf(sasaran, RMS_EFEKTIF_MIN, RMS_EFEKTIF_MAX)
+	return sasaran - rms
+
+## RMS efektif (dB) yang akan didengar pada aras diminta selepas imbangan.
+func rms_berkesan_db(nama: String, isipadu_db: float = -6.0) -> float:
+	return rms_sumber_db(nama) + isipadu_terlaras(nama, isipadu_db)
 
 ## Kaunter untuk ujian audio (tiada kesan gameplay).
 func metrik_audio() -> Dictionary:
@@ -216,6 +275,7 @@ func mula_gelung(kunci: String, nama: String, posisi: Vector2,
 		isipadu_db: float = -5.0, pic: float = 1.0, ulang: bool = false) -> void:
 	if not _aliran_gelung.has(nama):
 		return
+	var vol := isipadu_terlaras(nama, isipadu_db)
 	var nm := get_node_or_null("/root/NetworkManager")
 	if nm != null and bool(nm.get("mod_server")):
 		return
@@ -234,7 +294,7 @@ func mula_gelung(kunci: String, nama: String, posisi: Vector2,
 	else:
 		_gelung[kunci]["nama"] = nama
 	pemain.stream = _aliran_gelung[nama]
-	pemain.volume_db = isipadu_db
+	pemain.volume_db = vol
 	pemain.pitch_scale = pic
 	pemain.global_position = posisi
 	if ulang and pemain.playing:
@@ -328,26 +388,53 @@ func muzik_lawan(nyala: bool) -> void:
 	if _muzik_lawan == null:
 		return
 	if nyala:
+		if _tween_muzik != null and _tween_muzik.is_valid():
+			_tween_muzik.kill()
+		_fade_lawan_keluar = false
 		if not _muzik_lawan.playing:
 			# Pudar masuk ringkas supaya serangan terasa tiba-tiba.
 			_muzik_lawan.volume_db = -12.0
 			_muzik_lawan.play()
-			var naik := create_tween()
-			naik.tween_property(_muzik_lawan, "volume_db", ISIPADU_LAWAN, 0.7)
+			_tween_muzik = create_tween()
+			_tween_muzik.tween_property(_muzik_lawan, "volume_db", ISIPADU_LAWAN, 0.7)
 			# Ambien direndam semasa muzik lawan main.
 			_tukar_ambien(null, 0.25)
+		elif _muzik_lawan.volume_db < ISIPADU_LAWAN:
+			# Lawan muncul semula semasa muzik sedang pudar keluar.
+			_tween_muzik = create_tween()
+			_tween_muzik.tween_property(_muzik_lawan, "volume_db", ISIPADU_LAWAN, 0.2)
 	else:
-		if _muzik_lawan.playing:
-			_muzik_lawan.stop()
-		# Kembali ke ambien ruang angkasa.
-		_tukar_ambien(_ambien, 0.9)
+		if _muzik_lawan.playing and not _fade_lawan_keluar:
+			# Pudar keluar dahulu, kemudian berhenti; ambien masuk semula.
+			_fade_lawan_keluar = true
+			if _tween_muzik != null and _tween_muzik.is_valid():
+				_tween_muzik.kill()
+			_tween_muzik = create_tween()
+			_tween_muzik.tween_property(_muzik_lawan, "volume_db", -40.0, MASA_FADE_LAWAN)
+			_tween_muzik.tween_callback(_selesai_pudar_muzik_lawan)
+		# Kembali ke ambien ruang angkasa dengan pantas.
+		_tukar_ambien(_ambien, MASA_FADE_AMBIEN)
+
+func _selesai_pudar_muzik_lawan() -> void:
+	if _muzik_lawan != null and _fade_lawan_keluar:
+		_muzik_lawan.stop()
+		_muzik_lawan.volume_db = ISIPADU_LAWAN
+	_fade_lawan_keluar = false
 
 ## Hentikan muzik lawan serta-merta dan reset pemasa TEMPOH_LAWAN.
 ## Dipanggil bila keluar MP, putus sambungan atau sesi MP dibersihkan.
 func hentikan_muzik_lawan() -> void:
 	_masa_serangan = -1000.0
+	_fade_lawan_keluar = false
+	if _tween_muzik != null and _tween_muzik.is_valid():
+		_tween_muzik.kill()
+	var sedang_main: bool = _muzik_lawan != null and _muzik_lawan.playing
 	if _muzik_lawan != null:
-		muzik_lawan(false)
+		if sedang_main:
+			_muzik_lawan.stop()
+		_muzik_lawan.volume_db = ISIPADU_LAWAN
+	if sedang_main:
+		_tukar_ambien(_ambien, MASA_FADE_AMBIEN)
 
 # Muzik lawan dikawal senarai pusat JenisMob.KUMPULAN_MENGEJAR: mob
 # aggressive masuk senarai ini sebaik mula mengejar pemain, sebelum ia
@@ -359,10 +446,10 @@ func _process(delta: float) -> void:
 	var ada_mengejar: bool = not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
 	if ada_mengejar:
 		_masa_serangan = _jam
-		if not _muzik_lawan.playing:
+		if not _muzik_lawan.playing or _fade_lawan_keluar:
 			muzik_lawan(true)
-	elif _muzik_lawan.playing and _jam - _masa_serangan >= TEMPOH_LAWAN:
-		# Tiada lagi mob mengejar selama TEMPOH_LAWAN saat.
+	elif _muzik_lawan.playing and not _fade_lawan_keluar and _jam - _masa_serangan >= TEMPOH_LAWAN:
+		# Tiada lagi mob mengejar selama TEMPOH_LAWAN saat: pudar keluar.
 		muzik_lawan(false)
 
 func _mula_muzik_lawan() -> void:
@@ -403,10 +490,34 @@ func _mula_ambien() -> void:
 
 # ---- Peralatan bunyi -------------------------------------------------
 
+## RMS (dBFS) aliran WAV 16-bit PCM, dikira terus daripada sampel.
+func _rms_db_wav16(w: AudioStreamWAV) -> float:
+	var d: PackedByteArray = w.data
+	var n: int = d.size() / 2
+	if n <= 0:
+		return 0.0
+	var jumlah: float = 0.0
+	for i in n:
+		var v: float = float(d.decode_s16(i * 2)) / 32768.0
+		jumlah += v * v
+	return 10.0 * log(maxf(jumlah / float(n), 0.000000000001)) / log(10.0)
+
+func _rekod_rms(nama: String, stream: AudioStream) -> void:
+	if stream is AudioStreamWAV:
+		var w := stream as AudioStreamWAV
+		if w.format == AudioStreamWAV.FORMAT_16_BITS:
+			_rms_sumber[nama] = _rms_db_wav16(w)
+			return
+	if RMS_FAIL_MP3.has(nama):
+		_rms_sumber[nama] = float(RMS_FAIL_MP3[nama])
+	elif RMS_SEMUT_ASAL.has(nama):
+		_rms_sumber[nama] = float(RMS_SEMUT_ASAL[nama])
+
 func _sedia(nama: String) -> void:
 	var stream := _jana(nama)
 	if stream == null:
 		return
+	_rekod_rms(nama, stream)
 	var senarai: Array = []
 	for i in BILANGAN_PEMAIN:
 		var pemain := AudioStreamPlayer.new()
@@ -427,6 +538,8 @@ func _sedia_fail_audio(nama: String, fail: String) -> void:
 	var stream := load(laluan) as AudioStream
 	if stream == null:
 		return
+	# RMS fail MP3 diukur daripada audio terdekod (tidak boleh baca PCM terus).
+	_rms_sumber[nama] = float(RMS_FAIL_MP3.get(nama, -18.0))
 	var senarai: Array = []
 	for i in BILANGAN_PEMAIN:
 		var pemain := AudioStreamPlayer.new()
@@ -437,6 +550,24 @@ func _sedia_fail_audio(nama: String, fail: String) -> void:
 	_pemain[nama] = senarai
 	_aliran[nama] = stream
 	_giliran[nama] = 0
+
+## Turunkan gain WAV 16-bit dengan menulis semula sampel (bukan sekadar
+## volume pemain), supaya puncak aliran tidak kekal 0 dB.
+func _skala_gain_wav(w: AudioStreamWAV, gain: float) -> AudioStreamWAV:
+	var d: PackedByteArray = w.data.duplicate()
+	var n: int = d.size() / 2
+	for i in n:
+		var v: int = clampi(int(roundf(float(d.decode_s16(i * 2)) * gain)), -32768, 32767)
+		d.encode_s16(i * 2, v)
+	var hasil := AudioStreamWAV.new()
+	hasil.format = AudioStreamWAV.FORMAT_16_BITS
+	hasil.mix_rate = w.mix_rate
+	hasil.stereo = w.stereo
+	hasil.loop_mode = w.loop_mode
+	hasil.loop_begin = w.loop_begin
+	hasil.loop_end = w.loop_end
+	hasil.data = d
+	return hasil
 
 # Muat fail audio sebagai aliran gelung berasingan (loop tanpa jeda).
 func _muat_gelung_audio(fail: String) -> AudioStream:
@@ -472,9 +603,23 @@ func _sedia_fail(nama: String) -> void:
 	if not ResourceLoader.exists(laluan):
 		push_warning("Sfx: fail bunyi tiada - " + laluan)
 		return
-	var stream := load(laluan) as AudioStream
+	# Utamakan sumber WAV PCM di cakera supaya gain boleh diturunkan terus pada
+	# sampel semasa pendaftaran. Fallback: aliran import (jika sumber tiada).
+	var stream: AudioStream = null
+	if FileAccess.file_exists(laluan):
+		stream = AudioStreamWAV.load_from_file(laluan)
+	if stream == null:
+		stream = load(laluan) as AudioStream
 	if stream == null:
 		return
+	if stream is AudioStreamWAV:
+		var w := stream as AudioStreamWAV
+		if w.format == AudioStreamWAV.FORMAT_16_BITS:
+			w = _skala_gain_wav(w, GAIN_WAV_SEMUT)
+			stream = w
+		elif RMS_SEMUT_ASAL.has(nama):
+			push_warning("Sfx: WAV semut bukan PCM 16-bit, gain pendaftaran dilangkau - " + nama)
+	_rekod_rms(nama, stream)
 	var senarai: Array = []
 	for i in BILANGAN_PEMAIN:
 		var pemain := AudioStreamPlayer.new()

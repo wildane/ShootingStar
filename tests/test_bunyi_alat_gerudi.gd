@@ -4,9 +4,10 @@ extends Node2D
 ## A1-A4: fail audio sebenar didaftar dalam Sfx (satu tembakan + gelung).
 ## G1-G4: gelung gerudi lombong main berulang sepanjang animasi melombong
 ##        dan berhenti bila melombong tamat.
-## K1-K7: animasi ayunan kekal 0.25 s; gelung kapak guna pitch normal
-##        (2 ketukan/saat, lebih perlahan), berhenti bila harvest tamat, dan
-##        tidak berbunyi untuk pemain dalam kapal.
+## K1-K7: animasi ayunan kekal 0.25 s; gelung kapak guna pitch 0.7
+##        (~0.71 s setiap ketuk, lebih perlahan), bermula selepas ketukan
+##        pertama, berhenti bila harvest tamat, dan tidak berbunyi untuk
+##        pemain dalam kapal.
 ## M1-M11: bunyi butang Mining Tool, gelung gerudi hanya semasa sentuh sasaran,
 ##        cermin MP, dan kapal lombong tiada bunyi kapak pemain.
 ## H1-H3: ketukan pertama harvest guna harvest_sekali (ketuk + chime),
@@ -138,7 +139,7 @@ func _jalan() -> void:
 		_semak(not Sfx.gelung_aktif(kunci_gerudi),
 			"G4: gelung gerudi berhenti bila melombong tamat")
 
-	# --- K: animation + gelung kapak 4 ketukan/saat ---
+	# --- K: animasi kekal 0.25 s; bunyi kapak ~0.71 s setiap ketuk ---
 	var alat := astro.get_node_or_null("SpriteAlat")
 	_semak(alat != null, "K1: SpriteAlat wujud")
 	if alat != null:
@@ -155,19 +156,20 @@ func _jalan() -> void:
 		add_child(mayat_tanda)
 		astro.set_meta("mayat_harvest_aktif", mayat_tanda)
 		alat.call("_process", 0.01)
-		alat.call("_process", 0.26)
+		alat.call("_process", 0.80)
 		var kunci_kapak := "harvest_%d" % astro.get_instance_id()
 		_semak(Sfx.gelung_aktif(kunci_kapak),
-			"K3: gelung kapak main semasa harvest")
+			"K3: gelung kapak main semasa harvest selepas ketukan pertama")
 		var gelung_d: Dictionary = Sfx.get("_gelung")
 		var ent = gelung_d.get(kunci_kapak, {})
 		var pemain_kapak = ent.get("pemain") if ent is Dictionary else null
+		var pic_kapak: float = 0.7
 		_semak(is_instance_valid(pemain_kapak) and pemain_kapak.stream == g_kapak
-				and absf(float(pemain_kapak.pitch_scale) - 1.0) < 0.001,
-			"K4: gelung kapak guna pitch normal 1.0 (2 ketukan/saat)")
+				and absf(float(pemain_kapak.pitch_scale) - pic_kapak) < 0.001,
+			"K4: gelung kapak guna pitch %.1f (~0.71 s setiap ketuk)" % pic_kapak)
 		alat.call("tanda_ketukan")
 		_semak(alat.frame == 0 and Sfx.gelung_aktif(kunci_kapak),
-			"K5: tanda_ketukan mula semula ayunan dan gelung segerak")
+			"K5: tanda_ketukan mula semula ayunan dan gelung kekal aktif")
 		astro.remove_meta("mayat_harvest_aktif")
 		alat.call("_process", 0.01)
 		await _tunggu(220)
@@ -329,7 +331,7 @@ func _jalan() -> void:
 		astro.set_meta("harvest_jauh_aktif", true)
 		if alat != null:
 			alat.call("_process", 0.01)
-			alat.call("_process", 0.26)
+			alat.call("_process", 0.80)
 			var kunci_jauh := "harvest_%d" % astro.get_instance_id()
 			_semak(Sfx.gelung_aktif(kunci_jauh),
 				"H3: pemain jauh MP dapat gelung kapak yang sama")
