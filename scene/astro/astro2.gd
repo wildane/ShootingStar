@@ -16,6 +16,7 @@ func _ready() -> void:
 	if bool(get_meta("local", true)):
 		_sediakan_pemantau_berat()
 		_sediakan_komponen_langkah()
+		_sedia_komponen_jetpack()
 	await get_tree().process_frame
 	target_pos = global_position
 	
@@ -94,6 +95,16 @@ func _sediakan_komponen_langkah() -> void:
 	langkah.name = "FootstepComponent"
 	langkah.set_script(load("res://scene/astro/FootstepComponent.gd"))
 	add_child(langkah)
+
+## Bunyi jetpack terbang pemain tempatan sahaja (SP & MP). Pemain jauh tidak
+## dapat komponen ini supaya bunyi tidak diduplikasi atau dihantar ke klien lain.
+func _sedia_komponen_jetpack() -> void:
+	if get_node_or_null("JetpackSoundComponent") != null:
+		return
+	var jet := Node.new()
+	jet.name = "JetpackSoundComponent"
+	jet.set_script(load("res://scene/astro/JetpackSoundComponent.gd"))
+	add_child(jet)
 
 ## Status hunger dan thirsty pemain (sama untuk SP dan cermin pemain jauh MP).
 func _sediakan_komponen_status() -> void:
