@@ -5,7 +5,7 @@ extends RefCounted
 ## dalam kedua-dua mod; server hanya mengesahkan dan menyiarkan kesan MP.
 
 const ID_PISTOL: String = "item_0043"
-const JARAK_SASARAN: float = 200.0
+const JARAK_SASARAN: float = 150.0
 ## Separuh sudut hadapan: hadapan + sisi (±90°), bukan belakang.
 const SUDUT_HADAPAN_DEG: float = 90.0
 const KEROSAKAN: float = 1.0
@@ -13,7 +13,7 @@ const COOLDOWN: float = 0.25
 const PELURU_SEBELUM_RELOAD: int = 2
 const MASA_RELOAD: float = 3.0
 const KELAJUAN_PELURU: float = 600.0
-const JARAK_PELURU: float = 200.0
+const JARAK_PELURU: float = 150.0
 ## Dinding/bangunan/The Gate (2), meteorit/batu (8), perabot/penghalang (16),
 ## dan badan musuh (128). Untuk semakan line of sight sasaran sahaja; peluru
 ## kekal guna collision lama.

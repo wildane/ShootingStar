@@ -2,15 +2,15 @@ extends Node2D
 
 ## Ujian headless ciri Auto-fire Gun (SP: default, MP: -- --mod=mp):
 ## - Tembak auto automatik bila Gun di Left/Right Hand (tiada toggle); sasaran
-##   dalam 200 px dan sudut hadapan (±90°), bukan belakang/neutral/luar julat.
+##   dalam 150 px dan sudut hadapan (±90°), bukan belakang/neutral/luar julat.
 ## - Cooldown 0.25 s, damage 1, 2 peluru kemudian reload 3 s tanpa tembak.
 ## - Reload: pistol tangan itu tersembunyi; ikon dua lapisan di tangan itu
 ##   (Ring pusing 360°, Bullet diam), kemudian pistol keluar semula.
 ## - Dua pistol (Gun kanan + kiri): reload bergilir kanan 3 s kemudian kiri
 ##   3 s (jumlah 6 s); semasa giliran kiri kedua-dua pistol tersembunyi.
 ## - Pistol auto-aim; badan hadap musuh tanpa ubah gerakan/kelajuan.
-## - Peluru DroneBullet speed 600, max_range 200, damage 1; tidak cedera player.
-## - MP: klien hantar gun_shot, server sahkan tangan/julat 200, tolak HP mob;
+## - Peluru DroneBullet speed 600, max_range 150, damage 1; tidak cedera player.
+## - MP: klien hantar gun_shot, server sahkan tangan/julat 150, tolak HP mob;
 ##   server guna reload 3 s (satu pistol) / 6 s (dua pistol) dan siar tangan reload.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
@@ -177,9 +177,9 @@ func _uji_sp() -> void:
 			and PistolVisualRef.senjata_aktif(_pemain) == ID_GUN
 			and EquipSenjataRef.tangan_senjata_aktif(_pemain) == "right_hand"
 			and EquipSenjataRef.pistol_aktif(_pemain)
-			and is_equal_approx(GunAutoFireRef.JARAK_SASARAN, 200.0)
-			and is_equal_approx(GunAutoFireRef.JARAK_PELURU, 200.0),
-		"SP0: equip Gun -> pistol terus aktif automatik di Right Hand; julat 200 px")
+			and is_equal_approx(GunAutoFireRef.JARAK_SASARAN, 150.0)
+			and is_equal_approx(GunAutoFireRef.JARAK_PELURU, 150.0),
+		"SP0: equip Gun -> pistol terus aktif automatik di Right Hand; julat 150 px")
 	if pistol == null:
 		return
 	# Kawal proses secara manual untuk ujian sasaran/stat yang deterministik.
@@ -190,20 +190,20 @@ func _uji_sp() -> void:
 		sprite_base.rotation = 0.0 # Base menghadap bawah.
 	await get_tree().process_frame
 
-	# --- Carian sasaran: hadapan ±90°, julat 200, bukan neutral ---
-	var depan := _buat_mob(Vector2(1000.0, 1100.0))
+	# --- Carian sasaran: hadapan ±90°, julat 150, bukan neutral ---
+	var depan := _buat_mob(Vector2(1000.0, 1090.0)) # 90 px: lebih dekat daripada sisi 100 px
 	var belakang := _buat_mob(Vector2(1000.0, 980.0))
-	var neutral := _buat_mob(Vector2(1000.0, 1040.0))
+	var neutral := _buat_mob(Vector2(1040.0, 1050.0)) # neutral di sisi, tidak menghalang depan
 	neutral.jenis = JenisMob.Jenis.NEUTRAL
 	var sisi := _buat_mob(Vector2(1100.0, 1000.0))
 	await get_tree().process_frame
 	_semak(GunAutoFireRef.cari_sasaran(_pemain) == depan,
 		"SP1: sasaran terdekat depan dipilih; belakang dan neutral diabaikan")
-	depan.global_position = Vector2(1000.0, 1205.0) # 205 px, luar julat 200
+	depan.global_position = Vector2(1000.0, 1155.0) # 155 px, luar julat 150
 	belakang.global_position = Vector2(1000.0, 700.0) # belakang, luar sudut
 	await get_tree().process_frame
 	_semak(GunAutoFireRef.cari_sasaran(_pemain) == sisi,
-		"SP2: sisi 90° masih dalam sudut; musuh depan 205 px (luar julat 200) diabaikan")
+		"SP2: sisi 90° masih dalam sudut; musuh depan 155 px (luar julat 150) diabaikan")
 	sisi.queue_free()
 	neutral.queue_free()
 	await get_tree().process_frame
@@ -221,7 +221,7 @@ func _uji_sp() -> void:
 	await get_tree().physics_frame
 	_semak(GunAutoFireRef.cari_sasaran(_pemain) == null,
 		"SP3b: musuh di belakang dinding tidak dipilih (tiada sasaran)")
-	var terbuka := _buat_mob(Vector2(980.0, 1150.0), 10) # lebih jauh daripada musuh terlindung
+	var terbuka := _buat_mob(Vector2(990.0, 1145.0), 10) # ~145 px (dalam julat 150), lebih jauh daripada musuh terlindung
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_semak(GunAutoFireRef.cari_sasaran(_pemain) == terbuka,
@@ -250,7 +250,7 @@ func _uji_sp() -> void:
 
 	# --- Tembak auto: kelajuan peluru, damage 1, cooldown 0.25, reload 1 s ---
 	belakang.queue_free()
-	var sasaran := _buat_mob(Vector2(1110.0, 1140.0), 10) # ~178 px, depan-kanan
+	var sasaran := _buat_mob(Vector2(1080.0, 1120.0), 10) # ~144 px, depan-kanan dalam julat 150
 	depan.queue_free()
 	await get_tree().process_frame
 	var sudut_sasaran: float = (sasaran.global_position - _pemain.global_position).angle()
@@ -271,8 +271,8 @@ func _uji_sp() -> void:
 	_semak(ada_peluru and peluru != null
 			and absf(float(peluru.get("speed")) - 600.0) < 0.01
 			and absf(float(peluru.get("damage")) - 1.0) < 0.01
-			and absf(float(peluru.get("max_range")) - 200.0) < 0.01,
-		"SP4: peluru DroneBullet dicipta dengan speed 600, damage 1, max_range 200")
+			and absf(float(peluru.get("max_range")) - 150.0) < 0.01,
+		"SP4: peluru DroneBullet dicipta dengan speed 600, damage 1, max_range 150")
 	_semak(peluru != null and absf(_arahan_pistol_ke(pistol, sasaran)) < 0.08,
 		"SP5: pistol auto-aim menghala ke musuh yang dipilih")
 	await _tunggu(180)
@@ -845,22 +845,26 @@ func _uji_mp() -> void:
 	await _tunggu(300)
 	_semak(not _ada_kesan("gun_shot"),
 		"MP13c: server tolak gun_shot kepada musuh di belakang dinding")
-	# Server tolak mob tidak sah dan tembakan luar julat 200 px (selepas cooldown).
+	# Server tolak mob tidak sah dan tembakan luar julat 150 px (masih dalam 200 px lama).
 	await _tunggu(400)
 	_kesan_gelombang.clear()
 	NetworkManager.send({"type": "gun_shot", "id_musuh": 999999, "dx": 141.0, "dy": 250.0})
 	await _tunggu(300)
 	_semak(not _ada_kesan("gun_shot"), "MP14: server tolak gun_shot kepada mob tidak sah")
-	_pemain.global_position = Vector2(141.0, 900.0)
+	_pemain.global_position = Vector2(141.0, 420.0) # 155 px dari mob (141,265): luar 150, dalam 200 lama
 	await _tunggu(500)
 	_kesan_gelombang.clear()
-	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI, "dx": 141.0, "dy": 900.0})
+	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI, "dx": 141.0, "dy": 420.0})
 	await _tunggu(300)
-	_semak(not _ada_kesan("gun_shot"), "MP15: server tolak gun_shot di luar julat 200 px")
+	_semak(not _ada_kesan("gun_shot"), "MP15: server tolak gun_shot 155 px di luar julat 150 px")
 
 	# --- Dua pistol MP: dua tembakan serentak dua tangan diterima; reload 6 s ---
+	# Teleport jauh dahulu (>200 px) supaya server terima posisi baharu, kemudian
+	# kembali ke posisi ujian (141,250).
+	_pemain.global_position = Vector2(141.0, 900.0)
+	await _tunggu(180)
 	_pemain.global_position = Vector2(141.0, 250.0)
-	await _tunggu(450)
+	await _tunggu(500)
 	# Selesaikan kitaran pistol kanan daripada ujian satu pistol (2 peluru -> reload 3 s)
 	# supaya state kedua tangan bermula bersih sebelum ujian dua pistol.
 	await _tunggu(200)

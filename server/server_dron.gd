@@ -23,7 +23,7 @@ const GUN_MASA_RELOAD := 3.0
 ## Dua pistol (kanan + kiri): 3 s setiap pistol, jumlah 6 s.
 const GUN_MASA_RELOAD_DUA := 6.0
 const GUN_SPEED := 600.0
-const GUN_JARAK := 200.0
+const GUN_JARAK := 150.0
 const GUN_JEJARI_POSISI := 80.0
 ## Dinding/bangunan/The Gate (2), meteorit/batu (8), perabot/penghalang (16),
 ## dan badan musuh (128). Untuk semakan line of sight sasaran sahaja.
@@ -264,7 +264,7 @@ func _gun_ada_garis_pandang(asal: Vector2, musuh2d: Node2D) -> bool:
 
 ## Tembakan auto Gun (server-authoritative, logik sama SP): sahkan Gun di
 ## Left/Right Hand (pistol automatik aktif), cooldown 0.25 s, reload 3 s tiap
-## 2 peluru (6 s jika dua pistol), julat 200, kemudian simulasikan peluru.
+## 2 peluru (6 s jika dua pistol), julat 150, kemudian simulasikan peluru.
 func _gun_shot(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
