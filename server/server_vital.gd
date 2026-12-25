@@ -571,6 +571,9 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 			return
 		(tw as Dictionary).erase(slot)
 		_inventori_tambah(email, _data_tool_weapon_server(lama_off), 1)
+	if slot == "weapon":
+		# Tukar/kosongkan slot Weapon: pistol/server senjata aktif disimpan.
+		klien["senjata_aktif"] = ""
 	if slot == "weapon" and int(klien.get("drone", -1)) >= 0:
 		klien["drone"] = -1
 		if has_method("_hantar_drone_state"):

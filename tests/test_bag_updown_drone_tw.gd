@@ -503,9 +503,49 @@ func _uji_mp() -> void:
 	var ok_gun: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "item_0043" and _qty_inv("item_0043") == 0 and _qty_inv("drone_ringan") == 1)
 	_semak(ok_gun, "MP TW: Gun menggantikan drone dalam slot Weapon; drone kembali ke beg")
 	await _tunggu(120)
+	var pistol_mp := pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(hud_deployer != null and hud_deployer.icon != null
-			and hud_deployer.icon.resource_path == IKON_GUN,
-		"MP DroneDeployer: butang Weapon Attachment HUD sebenar ikut Gun di slot Weapon")
+			and hud_deployer.icon.resource_path == IKON_GUN
+			and EquipSenjataRef.senjata_aktif(pemain) == ""
+			and (pistol_mp == null or not pistol_mp.visible),
+		"MP DroneDeployer: ikon HUD ikut Gun dan pistol tersimpan selepas equip")
+	# Tekan butang Gun: ikon menyala, pistol keluar di tangan; tekan lagi simpan.
+	deployer.pressed.emit()
+	await _tunggu(120)
+	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(bool(deployer.get("_gun_aktif")) and deployer.icon != null
+			and deployer.icon.resource_path == ""
+			and pistol_mp != null and pistol_mp.visible
+			and EquipSenjataRef.pistol_aktif(pemain),
+		"MP Gun: tekan butang menyalakan ikon dan keluarkan pistol di tangan")
+	deployer.pressed.emit()
+	await _tunggu(120)
+	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(not bool(deployer.get("_gun_aktif")) and deployer.icon != null
+			and deployer.icon.resource_path == IKON_GUN
+			and EquipSenjataRef.senjata_aktif(pemain) == ""
+			and (pistol_mp == null or not pistol_mp.visible),
+		"MP Gun: tekan kedua mematikan nyala ikon dan simpan pistol")
+	# Pistol aktif, tukar ke drone: pistol terus disimpan dan ikon ikut drone.
+	deployer.pressed.emit()
+	await _tunggu(100)
+	tw.call("_pilih_untuk_slot_tool_weapon", drone_data)
+	var ok_drone2: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "drone_ringan" and _qty_inv("drone_ringan") == 0 and _qty_inv("item_0043") == 1)
+	await _tunggu(120)
+	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(ok_drone2 and not bool(deployer.get("_gun_aktif"))
+			and deployer.icon != null and deployer.icon.resource_path == IKON_DRONE
+			and EquipSenjataRef.senjata_aktif(pemain) == ""
+			and (pistol_mp == null or not pistol_mp.visible),
+		"MP Gun: tukar item Weapon semasa pistol aktif menyimpan pistol dan tukar ikon")
+	# Kembalikan Gun ke slot Weapon untuk ujian simpan/relog.
+	tw.call("_pilih_untuk_slot_tool_weapon", gun_data)
+	var ok_gun2: bool = await _tunggu_syarat(5000, func(): return str(tw.call("id_slot_tool_weapon", "weapon")) == "item_0043" and _qty_inv("item_0043") == 0 and _qty_inv("drone_ringan") == 1)
+	await _tunggu(120)
+	pistol_mp = pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(ok_gun2 and EquipSenjataRef.senjata_aktif(pemain) == ""
+			and (pistol_mp == null or not pistol_mp.visible),
+		"MP Gun: equip semula Gun kekal menyimpan pistol")
 	_ralat_mesej = ""
 	NetworkManager.send({"type": "drone_toggle", "index": 0})
 	var ok_ralat: bool = await _tunggu_syarat(3000, func(): return _ralat_mesej != "")
@@ -535,7 +575,10 @@ func _uji_mp() -> void:
 	pemain = _pemain()
 	if pemain != null:
 		var ok_pulih: bool = await _tunggu_syarat(5000, func(): return EquipSenjataRef.item_slot(pemain, "weapon") == "item_0043")
-		_semak(ok_pulih, "MP5: slot Weapon (Gun) dipulihkan selepas relog")
+		var pistol_pulih := pemain.get_node_or_null("Pistol") as Sprite2D
+		_semak(ok_pulih and EquipSenjataRef.senjata_aktif(pemain) == ""
+				and (pistol_pulih == null or not pistol_pulih.visible),
+			"MP5: slot Weapon (Gun) dipulihkan selepas relog dan pistol kekal tersimpan")
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
 	await _tunggu(300)

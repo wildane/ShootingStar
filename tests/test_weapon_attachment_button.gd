@@ -4,7 +4,8 @@ extends Node2D
 ## - tiada ikon tambahan di sebelah butang utama;
 ## - ikon bertukar ikut item slot Weapon (drone / Gun / lalai);
 ## - tekan = aktif (ikon menyala, drone berpusing), tekan lagi = off;
-## - Gun hanya tanda aktif visual, tiada node atau perubahan gameplay.
+## - Gun: equip = pistol tersimpan; tekan = ikon menyala + pistol di tangan;
+##   tekan lagi = pistol disimpan; tukar item Weapon = pistol terus disimpan.
 
 const DRONE_DEPLOYER := preload("res://scene/WeaponAttachment/Drone/DroneDeployer.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
@@ -116,10 +117,14 @@ func _jalan() -> void:
 			masih_ada = true
 	_semak(not masih_ada, "W7b: tiada drone aktif tertinggal selepas off")
 
-	# 5. Equip Gun: ikon bertukar ke ikon Gun; tekan = tanda aktif visual sahaja.
+	# 5. Equip Gun: ikon bertukar ke ikon Gun (tidak menyala), pistol tersimpan.
 	await _set_weapon("weapon", "item_0043")
-	_semak(_deployer.icon != null and _deployer.icon.resource_path == IKON_GUN,
-		"W8: equip Gun tukar ikon butang kepada ikon Gun")
+	var pistol_awal := _pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(_deployer.icon != null and _deployer.icon.resource_path == IKON_GUN
+			and not bool(_deployer.get("_gun_aktif"))
+			and EquipSenjataRef.senjata_aktif(_pemain) == ""
+			and (pistol_awal == null or not pistol_awal.visible),
+		"W8: equip Gun tukar ikon ke ikon Gun (tidak menyala) dan pistol tidak nampak di tangan")
 	var ikon_gun_off: Texture2D = _deployer.icon
 	var anak_sebelum: int = get_child_count()
 	var dron_sebelum: int = get_tree().get_nodes_in_group("Drone").size()
@@ -129,9 +134,12 @@ func _jalan() -> void:
 	_deployer.pressed.emit()
 	await _tunggu(100)
 	var ikon_gun_on: Texture2D = _deployer.icon
+	var pistol := _pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(bool(_deployer.get("_gun_aktif")) and ikon_gun_on != null
-			and ikon_gun_on != ikon_gun_off and ikon_gun_on.resource_path == "",
-		"W9: tekan Gun hanya menyalakan ikon (tanda aktif)")
+			and ikon_gun_on != ikon_gun_off and ikon_gun_on.resource_path == ""
+			and pistol != null and pistol.visible and pistol.get_parent() == _pemain
+			and EquipSenjataRef.senjata_aktif(_pemain) == "item_0043",
+		"W9: tekan Gun menyalakan ikon dan keluarkan pistol di tangan pemain")
 	_semak(get_child_count() == anak_sebelum
 			and get_tree().get_nodes_in_group("Drone").size() == dron_sebelum
 			and get_tree().get_nodes_in_group("DroneBullet").size() == peluru_sebelum
@@ -140,9 +148,12 @@ func _jalan() -> void:
 		"W10: Gun tidak cipta peluru/drone dan tidak ubah gameplay")
 	_deployer.pressed.emit()
 	await _tunggu(100)
+	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(not bool(_deployer.get("_gun_aktif"))
-			and _deployer.icon != null and _deployer.icon.resource_path == IKON_GUN,
-		"W11: tekan Gun sekali lagi hilangkan nyala ikon")
+			and _deployer.icon != null and _deployer.icon.resource_path == IKON_GUN
+			and EquipSenjataRef.senjata_aktif(_pemain) == ""
+			and (pistol == null or not pistol.visible),
+		"W11: tekan Gun sekali lagi hilangkan nyala ikon dan simpan pistol")
 
 	# 6. Tukar kepada Gun semasa drone aktif -> drone dimatikan automatik.
 	await _set_weapon("weapon", "drone_ringan")
@@ -150,10 +161,32 @@ func _jalan() -> void:
 	await _tunggu(140)
 	var aktif_sebelum: int = int(_deployer.get("active_index"))
 	await _set_weapon("weapon", "item_0043")
+	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(aktif_sebelum == 0 and int(_deployer.get("active_index")) == -1
 			and _deployer.get("active_drone") == null
-			and _deployer.icon != null and _deployer.icon.resource_path == IKON_GUN,
-		"W12: equip Gun semasa drone aktif mematikan drone dan tukar ikon")
+			and _deployer.icon != null and _deployer.icon.resource_path == IKON_GUN
+			and EquipSenjataRef.senjata_aktif(_pemain) == ""
+			and (pistol == null or not pistol.visible),
+		"W12: equip Gun semasa drone aktif mematikan drone, tukar ikon dan simpan pistol")
+
+	# 6b. Pistol aktif, kemudian tukar item Weapon lain -> pistol terus disimpan.
+	_deployer.pressed.emit()
+	await _tunggu(80)
+	await _set_weapon("weapon", "drone_ringan")
+	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(not bool(_deployer.get("_gun_aktif"))
+			and _deployer.icon != null and _deployer.icon.resource_path == IKON_DRONE
+			and EquipSenjataRef.senjata_aktif(_pemain) == ""
+			and (pistol == null or not pistol.visible),
+		"W12b: tukar item Weapon semasa pistol aktif menyimpan pistol dan tukar ikon")
+
+	# 6c. Equip semula Gun: pistol kekal tersimpan sehingga ditekan.
+	await _set_weapon("weapon", "item_0043")
+	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak(_deployer.icon != null and _deployer.icon.resource_path == IKON_GUN
+			and EquipSenjataRef.senjata_aktif(_pemain) == ""
+			and (pistol == null or not pistol.visible),
+		"W12c: equip semula Gun simpan pistol sehingga butang ditekan")
 
 	# 7. Kosongkan Weapon (Tool sahaja) -> ikon lalai semula.
 	await _set_weapon("weapon", "")

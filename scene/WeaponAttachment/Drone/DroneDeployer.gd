@@ -42,6 +42,11 @@ func _panel_tools_weapon() -> Node:
 				return panel
 	return null
 
+func _pemain_tempatan() -> Node:
+	if not is_inside_tree():
+		return null
+	return EquipSuitRef.cari_pemain_tempatan(get_tree())
+
 ## Item yang sedang di-equip dalam slot Tool atau Weapon pemain ("", "tool", "weapon").
 func _id_tool_weapon(slot: String) -> String:
 	if is_inside_tree():
@@ -174,6 +179,9 @@ func _susun_tanda_aktif() -> void:
 	if _ialah_drone(id):
 		aktif = not _dalam_kapal and active_index >= 0 and active_index == _indeks_drone_id(id)
 	elif id == EquipSenjataRef.ID_PISTOL:
+		var pemain := _pemain_tempatan()
+		if pemain != null:
+			_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
 		aktif = not _dalam_kapal and _gun_aktif
 	if aktif and ikon != null:
 		icon = IkonWarnaRef.ikon(ikon, WARNA_AKTIF)
@@ -186,8 +194,14 @@ func _kemas_kini_alat() -> void:
 	var id := _id_tool_weapon("weapon")
 	if active_index >= 0 and _indeks_drone_id(id) != active_index:
 		_matikan_drone()
+	var pemain := _pemain_tempatan()
 	if id != EquipSenjataRef.ID_PISTOL:
+		# Tukar kepada item lain / kosong: pistol terus disimpan.
 		_gun_aktif = false
+		if pemain != null:
+			EquipSenjataRef.set_senjata_aktif(pemain, "")
+	elif pemain != null:
+		_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
 	_susun_tanda_aktif()
 
 ## Keserasian: panggilan lama untuk segarkan pilihan jenis/ikon.
@@ -212,6 +226,9 @@ func set_dalam_kapal(nilai: bool) -> void:
 	_dalam_kapal = nilai
 	_matikan_drone()
 	_gun_aktif = false
+	var pemain := _pemain_tempatan()
+	if pemain != null:
+		EquipSenjataRef.set_senjata_aktif(pemain, "")
 	tutup_menu()
 	_susun_tanda_aktif()
 
@@ -238,8 +255,14 @@ func _on_self_pressed() -> void:
 			_aktifkan(i)
 		return
 	if id == EquipSenjataRef.ID_PISTOL:
-		# Gun belum ada logik tembak: hanya tanda aktif visual.
-		_gun_aktif = not _gun_aktif
+		# Tekan = keluarkan pistol di tangan (ikon menyala); tekan lagi = simpan.
+		var pemain := _pemain_tempatan()
+		if pemain != null:
+			var aktif: bool = not EquipSenjataRef.pistol_aktif(pemain)
+			EquipSenjataRef.set_senjata_aktif(pemain, EquipSenjataRef.ID_PISTOL if aktif else "")
+			_gun_aktif = EquipSenjataRef.pistol_aktif(pemain)
+		else:
+			_gun_aktif = not _gun_aktif
 		_susun_tanda_aktif()
 
 # Aktifkan jenis dron i (jenis lain automatik dimatikan)

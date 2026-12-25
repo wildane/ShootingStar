@@ -715,6 +715,13 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					if p_tw != _normalis_tool_weapon_mp(_klien[id].get("tool_weapon", {})):
 						_kotor = true
 					_klien[id]["tool_weapon"] = p_tw
+				if data.has("senjata_aktif"):
+					# Senjata di tangan hanya sah bila item sama berada di slot Weapon.
+					var sa_mentah := str(data.get("senjata_aktif", "")).strip_edges().substr(0, 40)
+					var tw_semasa = _klien[id].get("tool_weapon", {})
+					var sa_sah: bool = sa_mentah != "" and typeof(tw_semasa) == TYPE_DICTIONARY \
+						and str((tw_semasa as Dictionary).get("weapon", "")) == sa_mentah
+					_klien[id]["senjata_aktif"] = sa_mentah if sa_sah else ""
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
 					var l: Dictionary = data["lombong"]
 					_klien[id]["lombong"] = {

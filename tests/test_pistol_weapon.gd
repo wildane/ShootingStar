@@ -3,8 +3,9 @@ extends Node2D
 ## Ujian headless: pistol sebagai item Weapon (item_0043).
 ## - Ikon dan sprite top-down dimuat dari aset yang dilampirkan.
 ## - Resipi Fabricator: 1 Steel sahaja; indeks sepadan dengan server MP.
-## - Slot Weapon dalam UI Tools / Weapon mengikat pistol pada tangan pemain,
-##   ikut putaran sprite Base/Angkasa dan skala sprite sedia ada.
+## - Equip Gun ke slot Weapon menyimpan pistol (tidak nampak). Mengaktifkan
+##   senjata menampilkan pistol di tangan; animasi ikut kepala sprite Base/
+##   Angkasa dan skala sprite sedia ada.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
@@ -13,6 +14,7 @@ const PISTOL_VISUAL := preload("res://scene/astro/PistolVisual.gd")
 const ITEM_SCENE := preload("res://scene/Item/0043Pistol/0043Pistol.tscn")
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const SHEET_IDLE := preload("res://assets/astronout/walk/astro_idle_base.png")
 const SHEET_WALK := preload("res://assets/astronout/walk/astro_walk_base.png")
 const SHEET_FLOAT_IDLE := preload("res://assets/astronout/walk/astro_float_idle.png")
@@ -169,9 +171,16 @@ func _jalan() -> void:
 			and str(panel.call("id_slot_tool_weapon", "tool")) == "",
 		"P8: pistol dipilih ke slot Weapon sahaja")
 	var pistol := _pemain.get_node_or_null("Pistol") as Sprite2D
+	_semak((pistol == null or not pistol.visible)
+			and PISTOL_VISUAL.senjata_aktif(_pemain) == "",
+		"P9a: pistol tidak nampak di tangan selepas equip Gun")
+	EquipSenjataRef.set_senjata_aktif(_pemain, ID_PISTOL)
+	await _tunggu(40)
+	pistol = _pemain.get_node_or_null("Pistol") as Sprite2D
 	_semak(pistol != null and pistol.get_parent() == _pemain and pistol.visible
-			and pistol.texture == topdown and PISTOL_VISUAL.senjata_aktif(_pemain) == ID_PISTOL,
-		"P9: pistol menjadi anak pemain dengan tekstur top-down dan kelihatan")
+			and pistol.texture == topdown and PISTOL_VISUAL.senjata_aktif(_pemain) == ID_PISTOL
+			and EquipSenjataRef.pistol_aktif(_pemain),
+		"P9b: aktifkan senjata -> pistol menjadi anak pemain, tekstur top-down dan kelihatan")
 
 	var sprite_base := _pemain.get_node_or_null("SpriteBase") as Node2D
 	var sprite_angkasa := _pemain.get_node_or_null("SpriteAngkasa") as Node2D
@@ -276,7 +285,7 @@ func _jalan() -> void:
 	panel = await _buka_panel()
 	_semak(str(panel.call("id_slot_tool_weapon", "weapon")) == ID_PISTOL
 			and PISTOL_VISUAL.senjata_aktif(_pemain) == ID_PISTOL,
-		"P12: pilihan pistol kekal bila panel Tools / Weapon dibuka semula")
+		"P12: pilihan pistol dan keadaan aktif kekal bila panel Tools / Weapon dibuka semula")
 	# Pilih pistol sekali lagi = kosongkan slot; visual pistol tersorok.
 	panel.call("_pilih_untuk_slot_tool_weapon", _item_pistol())
 	await _tunggu(80)

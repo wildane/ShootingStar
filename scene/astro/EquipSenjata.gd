@@ -76,6 +76,23 @@ static func item_slot(pemain: Node, slot: String) -> String:
 		return ""
 	return str(slot_items(pemain).get(slot, ""))
 
+## Id senjata yang sedang diaktifkan pada tangan pemain ("" = tiada).
+static func senjata_aktif(pemain: Node) -> String:
+	return PistolVisualRef.senjata_aktif(pemain)
+
+## Benar bila Gun di-equip dalam slot Weapon DAN diaktifkan pada tangan.
+static func pistol_aktif(pemain: Node) -> bool:
+	return item_slot(pemain, "weapon") == ID_PISTOL and senjata_aktif(pemain) == ID_PISTOL
+
+## Aktifkan atau simpan senjata di tangan. Hanya item yang benar-benar berada
+## dalam slot Weapon boleh diaktifkan; selain itu pistol disembunyikan. Logik
+## ini dikongsi SP & MP dan sedia untuk logik tembakan kemudian.
+static func set_senjata_aktif(pemain: Node, id_item: String) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var sah: bool = id_item == ID_PISTOL and item_slot(pemain, "weapon") == ID_PISTOL
+	PistolVisualRef.set_senjata(pemain, ID_PISTOL if sah else "")
+
 static func ada_di_slot(pemain: Node, id_item: String) -> bool:
 	if id_item.is_empty():
 		return false
@@ -182,7 +199,8 @@ static func set_slot(pemain: Node, slot: String, id_item: String, data: Dictiona
 		peta[slot] = data_lalai(id_item)
 	pemain.set_meta(META_DATA, peta)
 	if slot == "weapon":
-		PistolVisualRef.set_senjata(pemain, ID_PISTOL if id_item == ID_PISTOL else "")
+		# Equip atau tukar item Weapon: pistol sentiasa bermula tersimpan.
+		PistolVisualRef.set_senjata(pemain, "")
 
 ## Tetapkan kedua-dua slot sekali gus (sync pemain jauh / pulih relog).
 static func set_slot_items(pemain: Node, items: Dictionary, data_map: Dictionary = {}) -> void:
@@ -205,7 +223,9 @@ static func set_slot_items(pemain: Node, items: Dictionary, data_map: Dictionary
 			peta[slot] = data_lalai(id_item)
 	pemain.set_meta(META_SLOT, bersih)
 	pemain.set_meta(META_DATA, peta)
-	PistolVisualRef.set_senjata(pemain, ID_PISTOL if str(bersih.get("weapon", "")) == ID_PISTOL else "")
+	# Sinkron slot (termasuk relog MP): pistol kekal tersimpan sehingga
+	# pemain mengaktifkannya melalui butang Weapon Attachment.
+	PistolVisualRef.set_senjata(pemain, "")
 
 ## Data JSON-safe untuk simpan SP (tanpa Texture2D).
 static func data_untuk_simpan(pemain: Node) -> Dictionary:

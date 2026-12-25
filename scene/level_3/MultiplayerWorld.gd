@@ -85,6 +85,7 @@ var _suit_jauh: Dictionary = {} # id -> bool (Space Suit dipakai pemain jauh)
 var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh)
 var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
 var _tool_weapon_jauh: Dictionary = {} # id -> {tool/weapon: id_item} tool/weapon pemain jauh
+var _senjata_aktif_jauh: Dictionary = {} # id -> id senjata aktif di tangan ("" = tiada)
 var _jantina_jauh: Dictionary = {} # id -> "lelaki"/"perempuan" (lalai lelaki)
 var _kepala_jauh: Dictionary = {} # id -> 81..90 (lalai 87)
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
@@ -740,6 +741,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"aurora": EquipAuroraRef.mask_aktif(pemain),
 		"peralatan": EquipAuroraRef.slot_items(pemain),
 		"tool_weapon": EquipSenjataRef.slot_items(pemain),
+		"senjata_aktif": EquipSenjataRef.senjata_aktif(pemain),
 		"jantina": EquipAuroraRef.jantina(pemain),
 		"kepala": EquipAuroraRef.kepala(pemain),
 	})
@@ -1071,6 +1073,13 @@ func _on_world_update(players: Dictionary) -> void:
 				or _tool_weapon_jauh.get(id, {}) != tw_baru
 			if tool_weapon_berubah:
 				_tool_weapon_jauh[id] = tw_baru.duplicate()
+		var senjata_baru := str(data.get("senjata_aktif", ""))
+		if senjata_baru != EquipSenjataRef.ID_PISTOL:
+			senjata_baru = ""
+		var senjata_berubah: bool = not _senjata_aktif_jauh.has(id) \
+			or str(_senjata_aktif_jauh.get(id, "")) != senjata_baru
+		if senjata_berubah:
+			_senjata_aktif_jauh[id] = senjata_baru
 		var nama_baru := str(data.get("nama", ""))
 		var nama_berubah: bool = not _nama_pemain.has(id) or str(_nama_pemain.get(id, "")) != nama_baru
 		if nama_berubah:
@@ -1132,7 +1141,7 @@ func _on_world_update(players: Dictionary) -> void:
 				nod_jauh.set_meta("kepala", kepala_nod)
 		_pakai_status_jauh(nod_jauh, id)
 		var dekat := _objek_dekat(pos)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -1151,7 +1160,7 @@ func _on_world_update(players: Dictionary) -> void:
 				(nod_jauh as CanvasItem).visible = not dalam_baru
 			if not dalam_baru:
 				_pastikan_alpha_penuh_jauh(nod_jauh)
-		if perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah:
+		if perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah:
 			_kemas_kini_kesan_pemain_jauh(id, nod_jauh)
 		if nama_berubah:
 			_kemas_kini_label_jauh(id)
@@ -1236,6 +1245,7 @@ func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 		EquipAuroraRef.set_mask(nod, int(_aurora_jauh.get(id, 0)))
 	if _tool_weapon_jauh.has(id):
 		EquipSenjataRef.set_slot_items(nod, _tool_weapon_jauh.get(id, {}))
+	EquipSenjataRef.set_senjata_aktif(nod, str(_senjata_aktif_jauh.get(id, "")))
 
 ## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
 ## tidak saling menolak (pemain jauh memakai lapisan badan pemain 1, badan
@@ -4879,6 +4889,7 @@ func _buang_pemain_jauh(id: String) -> void:
 	_aurora_jauh.erase(id)
 	_peralatan_jauh.erase(id)
 	_tool_weapon_jauh.erase(id)
+	_senjata_aktif_jauh.erase(id)
 	_status_jauh.erase(id)
 	_kesan_kerosakan_tertunda.erase(id)
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_PEMAIN, str(id)))
@@ -5380,6 +5391,7 @@ func _bersihkan_entiti_server_klien() -> void:
 	_aurora_jauh.clear()
 	_peralatan_jauh.clear()
 	_tool_weapon_jauh.clear()
+	_senjata_aktif_jauh.clear()
 	_jantina_jauh.clear()
 	_kepala_jauh.clear()
 	for id in _meteorit.keys():
