@@ -4666,6 +4666,9 @@ func _main_kesan_respawn(data: Dictionary) -> void:
 	var pemain := _pemain_tempatan()
 	if pemain == null:
 		return
+	var hc_respawn = pemain.get_node_or_null("HealthComponent")
+	if hc_respawn != null and hc_respawn.has_method("set_ikon_mati_aktif"):
+		hc_respawn.call("set_ikon_mati_aktif", false)
 	var rc_respawn = pemain.get_node_or_null("RespawnComponent")
 	if rc_respawn != null and rc_respawn.has_method("keluarkan_pemain_dari_kapal"):
 		rc_respawn.call("keluarkan_pemain_dari_kapal")

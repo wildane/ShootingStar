@@ -114,7 +114,9 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 	_popup_panel.custom_minimum_size = Vector2(230.0, 140.0)
 	_popup_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var gaya := StyleBoxFlat.new()
-	gaya.bg_color = Color(0.06, 0.07, 0.09, 0.92)
+	# Latar gelap lutsinar sikit (0.72) supaya dunia di belakang masih nampak
+	# tanpa mengurangkan kontras teks merah "You Died".
+	gaya.bg_color = Color(0.06, 0.07, 0.09, 0.72)
 	gaya.border_color = Color(0.8, 0.15, 0.15, 1.0)
 	gaya.set_border_width_all(2)
 	gaya.set_corner_radius_all(8)

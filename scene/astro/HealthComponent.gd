@@ -462,6 +462,10 @@ func _find_player_sprite() -> Node2D:
 	var cadangan: Node2D = null
 	for child in player.get_children():
 		if child is Sprite2D or child is AnimatedSprite2D:
+			# Ikon tengkorak bukan sprite karakter: jangan sekali-kali difade
+			# atau dikilatkan oleh animasi mati.
+			if child == _ikon_mati or str(child.name) == "IkonMati":
+				continue
 			if (child as CanvasItem).visible:
 				return child
 			if cadangan == null:
