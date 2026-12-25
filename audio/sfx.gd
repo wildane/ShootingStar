@@ -76,17 +76,6 @@ const BUNYI_PERABOT_HALAMAN: String = "perabot_halaman"
 const BUNYI_PERABOT_PROSES: String = "perabot_proses"
 const ARAS_PERABOT_UI: float = -28.0
 const ARAS_PERABOT_PROSES: float = -29.0
-## Bunyi jetpack terbang pemain tempatan (fail WAV sebenar dalam audio/).
-## Gelung penuh 2.0 saat; aras sasaran RMS efektif -26.4 dB (had atas julat
-## ambient + 6 dB).
-const BUNYI_JETPACK_FLY: String = "jetpack_fly"
-const ARAS_JETPACK_FLY: float = -26.4
-## RMS sumber (dBFS) fail WAV yang dimuat sebagai aliran import (QOA) dalam
-## eksport kerana fail sumber audio/ tidak dimasukkan ke dalam PCK. Nilai
-## diukur daripada fail asal dalam audio/ (tidak boleh baca PCM terus).
-const RMS_WAV_IMPORT: Dictionary = {
-	"jetpack_fly": -26.4,
-}
 ## Bunyi langkah pemain tempatan. Hanya dimainkan di klien tempatan, tidak
 ## pernah disiarkan kepada klien lain atau dimainkan di server.
 const KUNCI_LANGKAH_PEMAIN: String = "langkah_pemain"
@@ -119,9 +108,6 @@ var _pemilik_craft_progres: Object = null
 ## Pemain gelung bunyi proses perabot Kitchen dan pemilik aktifnya.
 var _pemain_perabot_proses: AudioStreamPlayer = null
 var _pemilik_perabot_proses: Object = null
-## Pemain gelung bunyi jetpack terbang dan pemilik aktifnya.
-var _pemain_jetpack_fly: AudioStreamPlayer = null
-var _pemilik_jetpack_fly: Object = null
 var _pemain_2d: Array[AudioStreamPlayer2D] = []
 var _giliran_2d: int = 0
 var _audio_diputar: int = 0
@@ -237,10 +223,6 @@ func _ready() -> void:
 	_sedia_gelung_stream(BUNYI_PERABOT_PROSES, "bunyi_perabot_process_panjang.wav")
 	if _aliran_gelung.has(BUNYI_PERABOT_PROSES):
 		_rekod_rms(BUNYI_PERABOT_PROSES, _aliran_gelung[BUNYI_PERABOT_PROSES])
-	# Bunyi jetpack terbang pemain tempatan (gelung penuh 2.0 saat).
-	_sedia_gelung_stream(BUNYI_JETPACK_FLY, "bunyi_jetpack_fly.wav")
-	if _aliran_gelung.has(BUNYI_JETPACK_FLY):
-		_rekod_rms(BUNYI_JETPACK_FLY, _aliran_gelung[BUNYI_JETPACK_FLY])
 	# Satu ketukan kapak bersih (satu-shot, bukan gelung) + gelung gerudi WAV
 	# tanpa celah/padding; kapak tidak lagi menggunakan gelung.
 	_sedia_wav_audio("harvest_kapak_ketuk", "harvest_kapak_ketuk.wav")
@@ -411,67 +393,6 @@ func _proses_perabot_proses() -> void:
 		_pemilik_perabot_proses = null
 		if _pemain_perabot_proses.playing:
 			_pemain_perabot_proses.stop()
-
-func _pemain_jetpack_fly_audio() -> AudioStreamPlayer:
-	if _pemain_jetpack_fly == null or not is_instance_valid(_pemain_jetpack_fly):
-		_pemain_jetpack_fly = AudioStreamPlayer.new()
-		_pemain_jetpack_fly.name = "PemainJetpackFly"
-		_pemain_jetpack_fly.process_mode = Node.PROCESS_MODE_ALWAYS
-		add_child(_pemain_jetpack_fly)
-	return _pemain_jetpack_fly
-
-## Mula gelung bunyi jetpack terbang untuk `pemilik` (pemain tempatan).
-## Pemain tempatan sahaja; tidak disiarkan ke klien lain.
-func mula_jetpack_fly(pemilik: Node = null) -> void:
-	if _sedang_server_audio():
-		return
-	if not _aliran_gelung.has(BUNYI_JETPACK_FLY):
-		return
-	if pemilik != null and _pemilik_jetpack_fly != null \
-			and is_instance_valid(_pemilik_jetpack_fly) \
-			and _pemilik_jetpack_fly != pemilik:
-		return
-	_pemilik_jetpack_fly = pemilik
-	var p: AudioStreamPlayer = _pemain_jetpack_fly_audio()
-	var stream: AudioStream = _aliran_gelung[BUNYI_JETPACK_FLY]
-	var vol: float = ARAS_JETPACK_FLY - rms_sumber_db(BUNYI_JETPACK_FLY)
-	if p.playing:
-		# Jangan tetapkan semula stream atau play() setiap frame; itu
-		# me-restart gelung dan menyebabkan bunyi tersangkut.
-		if not is_equal_approx(p.volume_db, vol):
-			p.volume_db = vol
-		if not is_equal_approx(p.pitch_scale, 1.0):
-			p.pitch_scale = 1.0
-		return
-	p.stream = stream
-	p.volume_db = vol
-	p.pitch_scale = 1.0
-	p.play()
-
-## Hentikan gelung bunyi jetpack terbang. Bila `pemilik` diberi, hanya
-## pemilik semasa yang boleh menghentikannya.
-func henti_jetpack_fly(pemilik: Node = null) -> void:
-	if pemilik != null and _pemilik_jetpack_fly != null \
-			and _pemilik_jetpack_fly != pemilik \
-			and is_instance_valid(_pemilik_jetpack_fly):
-		return
-	_pemilik_jetpack_fly = null
-	if _pemain_jetpack_fly != null and is_instance_valid(_pemain_jetpack_fly):
-		if _pemain_jetpack_fly.playing:
-			_pemain_jetpack_fly.stop()
-
-## Untuk ujian: benar bila gelung bunyi jetpack terbang sedang bermain.
-func jetpack_fly_aktif() -> bool:
-	return _pemain_jetpack_fly != null and is_instance_valid(_pemain_jetpack_fly) \
-		and _pemain_jetpack_fly.playing
-
-func _proses_jetpack_fly() -> void:
-	if _pemain_jetpack_fly == null or not is_instance_valid(_pemain_jetpack_fly):
-		return
-	if _pemilik_jetpack_fly != null and not is_instance_valid(_pemilik_jetpack_fly):
-		_pemilik_jetpack_fly = null
-		if _pemain_jetpack_fly.playing:
-			_pemain_jetpack_fly.stop()
 
 ## Bunyi ambil hasil output craft: pemain tempatan sahaja (tiada siaran MP).
 func mainkan_dapat_item_ui() -> void:
@@ -1075,7 +996,6 @@ func _process(delta: float) -> void:
 	_jam += delta
 	_proses_craft_progres()
 	_proses_perabot_proses()
-	_proses_jetpack_fly()
 	if _muzik_lawan == null or not is_inside_tree():
 		return
 	var ada_mengejar: bool = not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
@@ -1172,12 +1092,6 @@ func _rekod_rms(nama: String, stream: AudioStream) -> void:
 		var w := stream as AudioStreamWAV
 		if w.format == AudioStreamWAV.FORMAT_16_BITS:
 			_rms_sumber[nama] = _rms_db_wav16(w)
-			return
-		# Eksport: WAV sumber tiada dalam PCK, aliran import QOA digunakan.
-		# Tanpa RMS, rms_sumber_db pulang 0 dan volume_db jatuh ke ARAS
-		# (bunyi jadi senyap).
-		if RMS_WAV_IMPORT.has(nama):
-			_rms_sumber[nama] = float(RMS_WAV_IMPORT[nama])
 			return
 	if RMS_FAIL_MP3.has(nama):
 		_rms_sumber[nama] = float(RMS_FAIL_MP3[nama])
