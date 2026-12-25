@@ -499,6 +499,88 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 				var id_a: String = EquipAuroraRef.id_untuk_slot(str(slot))
 				if _inventori_bilangan(email, id_a) <= 0:
 					_inventori_tambah(email, EquipAuroraRef.data_item(str(slot)), 1)
+	var tw_drop = klien.get("tool_weapon", {})
+	if typeof(tw_drop) == TYPE_DICTIONARY and not (tw_drop as Dictionary).is_empty():
+		for slot_tw in (tw_drop as Dictionary).keys():
+			var id_tw := str((tw_drop as Dictionary).get(slot_tw, ""))
+			if id_tw.is_empty() or _inventori_bilangan(email, id_tw) > 0:
+				continue
+			_inventori_tambah(email, _data_tool_weapon_server(id_tw), 1)
+
+## Drone dan Gun = Weapon; item lain = Tool (sama dengan EquipSenjata).
+func _adalah_weapon_tw(id_item: String) -> bool:
+	return id_item.begins_with("drone_") or id_item == "item_0043"
+
+## Data item untuk slot Tool / Weapon daripada id sahaja (relog MP).
+func _data_tool_weapon_server(id_item: String) -> Dictionary:
+	if id_item.begins_with("drone_"):
+		var nama_dron := {
+			"drone_ringan": "Light Drone",
+			"drone_sederhana": "Medium Drone",
+			"drone_berat": "Heavy Drone",
+		}
+		return {
+			"id": id_item,
+			"nama": str(nama_dron.get(id_item, id_item)),
+			"ikon_path": "res://scene/WeaponAttachment/Drone/Image_836.png",
+			"scene_path": "",
+		}
+	if id_item == "item_0043":
+		return {
+			"id": id_item,
+			"nama": "Gun",
+			"ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png",
+			"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
+		}
+	return {
+		"id": id_item,
+		"nama": id_item,
+		"ikon_path": _laluan_ikon_item({"id": id_item}),
+		"scene_path": "",
+	}
+
+## Pindah 1 unit Tool / Weapon antara inventori server dan slot pemain.
+func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
+		id_item: String, slot: String, pakai: bool) -> void:
+	if slot != "tool" and slot != "weapon":
+		return
+	var tw = klien.get("tool_weapon", {})
+	if typeof(tw) != TYPE_DICTIONARY:
+		tw = {}
+	if pakai:
+		if id_item == "" or _inventori_bilangan(email, id_item) <= 0:
+			_hantar_inventori(id)
+			return
+		var slot_sah: String = "weapon" if _adalah_weapon_tw(id_item) else "tool"
+		if slot_sah != slot:
+			_hantar_inventori(id)
+			return
+		var lama: String = str(tw.get(slot, ""))
+		if lama != "" and lama != id_item:
+			_inventori_tambah(email, _data_tool_weapon_server(lama), 1)
+			(tw as Dictionary).erase(slot)
+		if not _inventori_tolak_satu(email, id_item):
+			_klien[id] = klien
+			_hantar_inventori(id)
+			return
+		(tw as Dictionary)[slot] = id_item
+	else:
+		var lama_off: String = str(tw.get(slot, ""))
+		if lama_off == "":
+			_hantar_inventori(id)
+			return
+		(tw as Dictionary).erase(slot)
+		_inventori_tambah(email, _data_tool_weapon_server(lama_off), 1)
+	if slot == "weapon" and int(klien.get("drone", -1)) >= 0:
+		klien["drone"] = -1
+		if has_method("_hantar_drone_state"):
+			call("_hantar_drone_state", id, -1)
+	klien["tool_weapon"] = tw
+	_klien[id] = klien
+	_kotor = true
+	if bool(klien.get("pos_dihantar", false)):
+		_simpan_lokasi_klien(id)
+	_hantar_inventori(id)
 
 ## Data MP lama menyimpan unit equipped dalam inventori; buang sekali sahaja
 ## supaya item equipped tidak kembali muncul dalam beg selepas relog.
@@ -527,6 +609,9 @@ func _equip_aksi(id: int, data: Dictionary) -> void:
 	var slot := str(data.get("slot", ""))
 	var pakai := bool(data.get("pakai", false))
 	var klien: Dictionary = _klien[id]
+	if slot == "tool" or slot == "weapon":
+		_equip_aksi_tw(id, email, klien, id_item, slot, pakai)
+		return
 	var peralatan: Dictionary = klien.get("peralatan", {})
 	if typeof(peralatan) != TYPE_DICTIONARY:
 		peralatan = {}
@@ -608,6 +693,7 @@ func _kosongkan_equipment_pemain_server(id: int) -> void:
 	_klien[id]["suit"] = false
 	_klien[id]["aurora"] = 0
 	_klien[id]["peralatan"] = {}
+	_klien[id]["tool_weapon"] = {}
 	if bool(_klien[id].get("pos_dihantar", false)):
 		_simpan_lokasi_klien(id)
 	_kotor = true
@@ -635,6 +721,7 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 		_klien[id]["suit"] = false
 		_klien[id]["aurora"] = 0
 		_klien[id]["peralatan"] = {}
+		_klien[id]["tool_weapon"] = {}
 		_klien[id]["pos"] = POS_RESPAWN
 		_klien[id]["pos_dihantar"] = true
 		_klien[id]["dalam_kapal"] = false

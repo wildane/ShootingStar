@@ -84,10 +84,13 @@ func _drone_toggle(id: int, index: int) -> void:
 	if d.is_empty():
 		_hantar(id, {"type": "ralat", "mesej": "Drone tidak sah"})
 		return
-	# Sahkan item dron ada dalam beg (sama seperti DroneDeployer).
+	# Sahkan dron sedang di-equip dalam slot Weapon pemain.
 	var email := _email_klien(id)
-	if email == "" or _inventori_bilangan(email, str(d["id_item"])) <= 0:
-		_hantar(id, {"type": "ralat", "mesej": "Dron belum dibuat"})
+	var tw = klien.get("tool_weapon", {})
+	var di_weapon: bool = typeof(tw) == TYPE_DICTIONARY \
+		and str((tw as Dictionary).get("weapon", "")) == str(d["id_item"])
+	if email == "" or not di_weapon:
+		_hantar(id, {"type": "ralat", "mesej": "Drone must be equipped in the Weapon slot"})
 		_hantar_drone_state(id, -1)
 		return
 	# Tidak boleh aktif semasa pemain mati.

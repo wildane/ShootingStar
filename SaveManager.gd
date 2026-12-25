@@ -8,6 +8,7 @@ const KESAN_RETAK_STRUKTUR := preload("res://scene/level_3/build_system/KesanRet
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 # Simpanan berbilang slot: setiap slot satu fail JSON dalam user://saves/.
 # Nama dan masa setiap slot disimpan dalam katalog supaya boleh ditukar nama
@@ -314,6 +315,8 @@ func _kumpul_data_state() -> Dictionary:
 		# Simpan semua item equipment yang sedang dipakai {slot: id_item}
 		# supaya kekal dipakai selepas relog (bukan kembali ke dalam bag).
 		data_pemain["peralatan"] = EquipAuroraRef.slot_items(pemain)
+		data_pemain["tool_weapon"] = EquipSenjataRef.slot_items(pemain)
+		data_pemain["tool_weapon_data"] = EquipSenjataRef.data_untuk_simpan(pemain)
 		data_pemain["equip_dipindah"] = true
 		data_pemain["kepala"] = EquipAuroraRef.kepala(pemain)
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
@@ -697,6 +700,9 @@ func pakai_data_player(pemain: Node2D) -> void:
 		# Keserasian simpanan lama yang hanya ada bitmask Aurora.
 		EquipAuroraRef.set_mask(pemain, int(data_player.get("aurora_dipasang", 0)))
 	EquipAuroraRef.set_kepala(pemain, int(data_player.get("kepala", 0)))
+	if data_player.has("tool_weapon") and typeof(data_player.get("tool_weapon")) == TYPE_DICTIONARY:
+		EquipSenjataRef.set_slot_items(pemain, data_player.get("tool_weapon", {}),
+			data_player.get("tool_weapon_data", {}))
 	# Simpanan lama menyimpan unit equipped dalam inventori; pindahkan keluar
 	# sekali sahaja supaya item equipped tidak muncul semula dalam grid.
 	if not bool(data_player.get("equip_dipindah", false)):

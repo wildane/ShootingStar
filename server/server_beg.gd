@@ -354,6 +354,100 @@ func _beg_ambil(id: int, data: Dictionary) -> void:
 		return
 	_hantar_beg_kepada(id)
 
+## Pindah barang dari inventori pemain ke beg (Up pada BAG INVENTORY).
+## Server authoritatif: tolak unit dari inventori, gabung ke simpanan beg.
+func _beg_simpan(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var id_beg := str(int(data.get("beg", data.get("id_beg", 0))))
+	if not _beg.has(id_beg):
+		_hantar_beg_kepada(id)
+		return
+	if bool(_klien[id].get("dalam_kapal", false)):
+		_hantar_beg_kepada(id)
+		return
+	var beg: Dictionary = _beg[id_beg]
+	var pos_beg := Vector2(float(beg.get("x", 0.0)), float(beg.get("y", 0.0)))
+	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+	if pos_pemain.distance_to(pos_beg) > JARAK_BEG:
+		_hantar_beg_kepada(id)
+		return
+	var id_item := str(data.get("id", ""))
+	var jumlah := int(data.get("jumlah", 1))
+	if id_item == "" or id_item == "<null>" or jumlah <= 0:
+		_hantar_beg_kepada(id)
+		return
+	if _inventori_bilangan(email, id_item) < jumlah:
+		_hantar_beg_kepada(id)
+		return
+	var senarai: Array = _konteks_inventori_email(email)
+	var diambil: Array = []
+	var baki: int = jumlah
+	for i in range(senarai.size() - 1, -1, -1):
+		if baki <= 0:
+			break
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada <= 0:
+			continue
+		var ambil: int = mini(ada, baki)
+		diambil.append({
+			"id": id_item,
+			"nama": str(e.get("nama", "Item")),
+			"ikon_path": _laluan_ikon_item(e),
+			"scene_path": str(e.get("scene_path", "")),
+			"masa_tamat": StatusPemainRef.salin_tamat(e, ambil),
+		}, )
+		diambil[diambil.size() - 1]["jumlah"] = ambil
+		e["kuantiti"] = ada - ambil
+		StatusPemainRef.potong_tamat(e, ambil)
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		baki -= ambil
+	if baki > 0:
+		_hantar_beg_kepada(id)
+		return
+	_inventori_klien[email] = senarai
+	_inventori_kotor = true
+	_simpan_inventori()
+	var simpanan: Array = beg.get("simpanan", [])
+	var boleh_stack: bool = boleh_stack_item(id_item)
+	for unit in diambil:
+		var jum := int(unit.get("jumlah", 1))
+		var salinan := {
+			"id": id_item,
+			"nama": str(unit.get("nama", "Item")),
+			"ikon_path": str(unit.get("ikon_path", "")),
+			"scene_path": str(unit.get("scene_path", "")),
+			"kuantiti": jum,
+		}
+		if StatusPemainRef.adalah_makanan_bertimer(id_item):
+			StatusPemainRef.tambah_tamat(salinan, jum, unit.get("masa_tamat", []))
+		if boleh_stack:
+			var ketemu := false
+			for lama in simpanan:
+				if typeof(lama) == TYPE_DICTIONARY and str(lama.get("id", "")) == id_item:
+					lama["kuantiti"] = int(lama.get("kuantiti", 0)) + jum
+					StatusPemainRef.tambah_tamat(lama, jum, unit.get("masa_tamat", []))
+					ketemu = true
+					break
+			if not ketemu:
+				simpanan.append(salinan)
+		else:
+			for _j in jum:
+				var satu: Dictionary = salinan.duplicate(true)
+				satu["kuantiti"] = 1
+				simpanan.append(satu)
+	beg["simpanan"] = simpanan
+	_beg[id_beg] = beg
+	_beg_kotor = true
+	_simpan_beg()
+	_hantar_beg()
+	_hantar_inventori(id)
+
 func _tick_beg(delta: float) -> void:
 	if _beg.is_empty():
 		return

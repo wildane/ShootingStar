@@ -6,8 +6,8 @@ extends RefCounted
 ## Storage asal.
 
 const JARAK_SERET: float = 12.0
-const WARNA_SOROT_SASAR: Color = Color(0.36, 0.9, 1, 0.18)
-const WARNA_BINGKAI_SASAR: Color = Color(0.36, 0.9, 1, 0.9)
+const WARNA_SOROT_SASAR: Color = Color(0.42, 0.95, 1, 0.32)
+const WARNA_BINGKAI_SASAR: Color = Color(0.55, 0.98, 1, 1.0)
 
 var slot_ditekan = null
 var titik_mula: Vector2 = Vector2.ZERO

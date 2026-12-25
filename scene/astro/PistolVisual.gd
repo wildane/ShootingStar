@@ -9,8 +9,10 @@ const ID_PISTOL: String = "item_0043"
 const META_SENJATA: String = "senjata_aktif"
 const TEKSTUR_PISTOL: Texture2D = preload("res://scene/astro/pistol_topdown.png")
 const SKALA_LALAI: float = 0.037
-## Jarak pusat pistol ke arah muncung, dalam piksel sprite (didaftar skala).
-const JARAK_TANGAN_PX: float = 44.0
+## Anjakan pistol ke tangan kanan pemain, dalam piksel sprite (didaftar
+## skala sprite). X = ke depan ikut arah hadap, Y = ke sisi kanan pemain.
+const OFFSET_DEPAN_PX: float = 40.0
+const OFFSET_KANAN_PX: float = 58.0
 
 var _aktif: bool = false
 
@@ -89,7 +91,7 @@ func _kemas_kini() -> void:
 		scale = Vector2(absf(skala.x), absf(skala.y))
 	else:
 		scale = Vector2(SKALA_LALAI, SKALA_LALAI)
-	position = Vector2(JARAK_TANGAN_PX * scale.x, 0.0).rotated(rotation)
+	position = (Vector2(OFFSET_DEPAN_PX, 0.0) + Vector2(0.0, OFFSET_KANAN_PX)).rotated(rotation) * scale.x
 
 
 func _di_angkasa(pemain: Node) -> bool:

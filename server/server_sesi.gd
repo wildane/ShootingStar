@@ -112,7 +112,8 @@ func _ready() -> void:
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
 func _pos_awal_pemain_baru() -> Dictionary:
 	return {"x": PlatformSpawnRef.POSISI_SPAWN.x, "y": PlatformSpawnRef.POSISI_SPAWN.y, "state": "base",
-		"suit": false, "aurora": 0, "peralatan": {}, "jantina": "lelaki", "kepala": 87}
+		"suit": false, "aurora": 0, "peralatan": {}, "tool_weapon": {},
+		"jantina": "lelaki", "kepala": 87}
 
 ## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
 func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
@@ -136,6 +137,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"kepala": 87,
 		"aurora": 0,
 		"peralatan": {},
+		"tool_weapon": {},
 		"mayat_id": 0,
 		"mayat_masa": 0.0,
 		"sarang_id": 0,
@@ -616,6 +618,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_klien[id]["suit"] = bool(rekod.get("suit", false))
 						_klien[id]["aurora"] = int(rekod.get("aurora", 0))
 						_klien[id]["peralatan"] = _normalis_peralatan_mp(rekod.get("peralatan", {}))
+						_klien[id]["tool_weapon"] = _normalis_tool_weapon_mp(rekod.get("tool_weapon", {}))
 						_klien[id]["jantina"] = "perempuan" if str(rekod.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
 						var kp_rekod := int(rekod.get("kepala", 87))
 						_klien[id]["kepala"] = kp_rekod if kp_rekod >= 81 and kp_rekod <= 90 else 87
@@ -707,6 +710,11 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					if p_eq != _normalis_peralatan_mp(_klien[id].get("peralatan", {})):
 						_kotor = true
 					_klien[id]["peralatan"] = p_eq
+				if data.has("tool_weapon") and typeof(data.get("tool_weapon")) == TYPE_DICTIONARY:
+					var p_tw: Dictionary = _normalis_tool_weapon_mp(data.get("tool_weapon", {}))
+					if p_tw != _normalis_tool_weapon_mp(_klien[id].get("tool_weapon", {})):
+						_kotor = true
+					_klien[id]["tool_weapon"] = p_tw
 				if data.has("lombong") and typeof(data["lombong"]) == TYPE_DICTIONARY:
 					var l: Dictionary = data["lombong"]
 					_klien[id]["lombong"] = {
@@ -752,6 +760,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_beg_guna(id, data)
 		"beg_ambil":
 			_beg_ambil(id, data)
+		"beg_simpan":
+			_beg_simpan(id, data)
 		"beg_tutup":
 			_beg_tutup(id, data)
 		"kapal_bina":

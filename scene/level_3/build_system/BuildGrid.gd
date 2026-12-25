@@ -307,6 +307,10 @@ func _bina_hud() -> void:
 	_bina_iklan_keluli()
 	_susun_hud()
 	_set_buka(false)
+	if is_instance_valid(_kanvas_hud):
+		Sfx.pasang_klik(_kanvas_hud)
+	if is_instance_valid(_butang_rumah):
+		Sfx.pasang_klik(_butang_rumah)
 
 func _bekas_butang() -> Control:
 	# VBox kiri atas yang menempatkan BuildSystem, Inventory dan Weapon Attachment.

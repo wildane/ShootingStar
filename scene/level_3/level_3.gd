@@ -44,6 +44,12 @@ func _ready() -> void:
 		_bina_tutorial()
 	_bina_ikon_tembak()
 	
+	# Semua butang HUD kiri (Build, Inventory, Home, Drone, Threat, dll.)
+	# berbunyi klik. Butang dinamik memasang semula selepas ia dibina.
+	var hud_kiri := get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer")
+	if hud_kiri != null:
+		Sfx.pasang_klik(hud_kiri)
+
 	# 2. Hubungkan isyarat daripada JSON
 	if not SaveManager.semua_data_siap_di_load.is_connected(proses_selesai_load_json):
 		SaveManager.semua_data_siap_di_load.connect(proses_selesai_load_json)

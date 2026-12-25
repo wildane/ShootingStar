@@ -462,10 +462,31 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 	if id.is_empty() or id == "<null>":
 		return 0
 	if not SusunRef.boleh_stack(id):
+		# Barang non-stack (cth. drone/Gun): satu entri setiap unit, terus ke
+		# senarai simpanan tanpa rekursi tak berkesudahan.
+		var ikon_satu = data.get("ikon", null)
+		var ikon_path_satu := str(data.get("ikon_path", ""))
+		if ikon_path_satu.is_empty():
+			ikon_path_satu = _laluan_ikon(ikon_satu)
+		var scene_path_satu := str(data.get("scene_path", ""))
+		if not (ikon_satu is Texture2D):
+			ikon_satu = _muat_ikon(ikon_path_satu, scene_path_satu)
+		if ikon_path_satu.is_empty() and ikon_satu is Texture2D:
+			ikon_path_satu = (ikon_satu as Texture2D).resource_path
 		for i in banyak:
-			var satu := data.duplicate(true)
-			satu["kuantiti"] = 1
-			tambah_simpanan(satu, 1)
+			var satu := {
+				"id": id,
+				"nama": str(data.get("nama", "Item")),
+				"ikon": ikon_satu,
+				"ikon_path": ikon_path_satu,
+				"scene_path": scene_path_satu,
+				"kuantiti": 1,
+			}
+			var SPR_unit = load("res://scene/astro/StatusPemain.gd")
+			SPR_unit.tambah_tamat(satu, 1, data.get("masa_tamat", []))
+			simpanan.append(satu)
+		simpanan_dikemaskini.emit()
+		_segarkan_panel_jika_buka()
 		return banyak
 	var entri = _cari_entri(id)
 	if entri == null:

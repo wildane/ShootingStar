@@ -559,6 +559,17 @@ func _normalis_peralatan_mp(mentah) -> Dictionary:
 			hasil[slot] = id_eq
 	return hasil
 
+## Bersihkan peta equipment Tool / Weapon {slot: id_item} daripada data klien/fail.
+func _normalis_tool_weapon_mp(mentah) -> Dictionary:
+	var hasil: Dictionary = {}
+	if typeof(mentah) != TYPE_DICTIONARY:
+		return hasil
+	for slot in ["tool", "weapon"]:
+		var id_tw: String = str((mentah as Dictionary).get(slot, "")).strip_edges().substr(0, 40)
+		if id_tw != "":
+			hasil[slot] = id_tw
+	return hasil
+
 ## Rekod kekal (lokasi + equipment dipakai) untuk satu klien ikut email.
 func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) -> Dictionary:
 	var p: Vector2 = klien.get("lokasi", Vector2.ZERO)
@@ -571,6 +582,7 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 		"suit": bool(klien.get("suit", false)),
 		"aurora": int(klien.get("aurora", 0)),
 		"peralatan": _normalis_peralatan_mp(klien.get("peralatan", {})),
+		"tool_weapon": _normalis_tool_weapon_mp(klien.get("tool_weapon", {})),
 		"equip_dipindah": equip_dipindah,
 		"jantina": "perempuan" if str(klien.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki",
 		"kepala": kepala,
@@ -597,6 +609,7 @@ func _muat_lokasi() -> void:
 				"suit": v.get("suit", false),
 				"aurora": v.get("aurora", 0),
 				"peralatan": v.get("peralatan", {}),
+				"tool_weapon": v.get("tool_weapon", {}),
 				"jantina": v.get("jantina", "lelaki"),
 				"kepala": v.get("kepala", 87),
 			}, bool(v.get("equip_dipindah", false)))

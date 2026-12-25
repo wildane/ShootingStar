@@ -32,6 +32,7 @@ const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const NAMA_KAPAL_LALAI: String = "Ship"
 const NAMA_KAPAL_MAKS: int = 16
 const UPGRADE_LOMBONG_MAKLUMAT: Dictionary = {
@@ -177,9 +178,11 @@ var butang_use: Button = null
 var butang_drop: Button = null
 var butang_drop_semua: Button = null
 var pager_beg: HBoxContainer = null
+var butang_down_beg: Button = null
 var butang_sebelum_beg: Button = null
 var label_halaman_beg: Label = null
 var butang_selepas_beg: Button = null
+var butang_up_beg: Button = null
 
 var _ukuran_slot: float = SAIZ_SLOT_LALAI
 var _id_keterangan: String = ""
@@ -222,7 +225,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
 	mod_sumber = mod
 	_pilihan_tool_weapon = {"tool": "", "weapon": ""}
-	if mod_sumber == MOD_TOOLS_WEAPON:
+	if mod_sumber == MOD_TOOLS_WEAPON or adalah_mod_pemain(mod_sumber):
 		_muat_pilihan_weapon()
 	if adalah_mod_pemain(mod_sumber):
 		tajuk_sumber = "INVENTORY"
@@ -243,12 +246,6 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	offset_bottom = SAIZ_PANEL.y * 0.5
 	_bina_ui()
 	_kemas_butang_aksi()
-	# Beg Part 14 kekal untuk ambil barang sahaja; Up/Down untuk kapal/storage.
-	if mod_sumber == "beg":
-		if is_instance_valid(butang_down_kapal):
-			butang_down_kapal.visible = false
-		if is_instance_valid(butang_up_kapal):
-			butang_up_kapal.visible = false
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_on_inventori_berubah):
@@ -387,6 +384,11 @@ func _bina_ui() -> void:
 	pager_beg.alignment = BoxContainer.ALIGNMENT_CENTER
 	pager_beg.add_theme_constant_override("separation", 8)
 	susun.add_child(pager_beg)
+	if mod_sumber == "beg":
+		butang_down_beg = _cipta_anak_panah("ButangDownBeg", "Down", 0,
+			_turun_semua, true)
+		pager_beg.add_child(butang_down_beg)
+		TemaPerabot.kemas_butang_anak_panah(butang_down_beg, IKON_TURUN, "Down")
 	butang_sebelum_beg = _cipta_anak_panah("SebelumBeg", "<", -1, _tukar_halaman_beg)
 	pager_beg.add_child(butang_sebelum_beg)
 	label_halaman_beg = Label.new()
@@ -397,6 +399,12 @@ func _bina_ui() -> void:
 	pager_beg.add_child(label_halaman_beg)
 	butang_selepas_beg = _cipta_anak_panah("SelepasBeg", ">", 1, _tukar_halaman_beg)
 	pager_beg.add_child(butang_selepas_beg)
+	if mod_sumber == "beg":
+		butang_up_beg = _cipta_anak_panah("ButangUpBeg", "Up", 1,
+			_naik_semua, true)
+		pager_beg.add_child(butang_up_beg)
+		TemaPerabot.kemas_butang_anak_panah(butang_up_beg, IKON_NAIK, "Up")
+		_jarak_anak_panah(pager_beg, butang_down_beg, butang_up_beg)
 
 	var kotak_keterangan := HBoxContainer.new()
 	kotak_keterangan.name = "Keterangan"
@@ -467,6 +475,10 @@ func _bina_ui() -> void:
 		_bina_lapisan_tab()
 		_bina_lapisan_rename()
 		_pilih_tab("inventori", false)
+	elif mod_sumber == "beg":
+		paparan_inventori = susun
+		_bina_lapisan_berat()
+		_susun_berat.call_deferred()
 
 ## Butang Use/Drop/Drop All mengisi tinggi kolum footer (dari bawah grid
 ## sampai atas Close). Lebar 46 px, jarak 2 px dan teks tengah dikekalkan.
@@ -1101,7 +1113,7 @@ func _on_tutup() -> void:
 
 func show_inventory() -> void:
 	visible = true
-	if mod_sumber == MOD_TOOLS_WEAPON:
+	if mod_sumber == MOD_TOOLS_WEAPON or adalah_mod_pemain(mod_sumber):
 		_muat_pilihan_weapon()
 	segarkan()
 
@@ -1445,19 +1457,20 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 				if mod_sumber == MOD_EQUIPMENT and not _slot_ganti_untuk(slot).is_empty():
 					# Slot Equipment: seret keluar ke beg = tanggal item dalam slot itu.
 					_tanggal_item_equip(slot.data)
+				elif mod_sumber == MOD_TOOLS_WEAPON:
+					_tanggal_item_equip(slot.data)
 				else:
 					_tanggal_suit()
 			return
-		if mod_sumber == MOD_EQUIPMENT and _slot_ganti_aktif():
-			# Slot Equipment: lepas item dari beg ke slot yang sepadan = pasang.
+		if _slot_ganti_aktif():
+			# Slot Equipment / Tool / Weapon: lepas item dari beg ke slot
+			# yang sepadan = pasang.
 			var id_sasaran: String = _slot_ganti_di_pos(pos)
 			if not id_sasaran.is_empty():
 				_pasang_ke_slot_equipment(slot.data, id_sasaran)
 			return
 		if _slot_equip_untuk_slot(slot) and _dekat_slot_equip(pos):
 			_pasang_suit(slot.data)
-			return
-		if mod_sumber == MOD_TOOLS_WEAPON and _slot_ganti_aktif():
 			return
 		var sasaran = _grid_sasaran_untuk(slot, pos)
 		if sasaran == grid_kapal:
@@ -1472,11 +1485,8 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 		_masa_tap_terakhir = 0.0
 		if slot.adalah_equip:
 			if mod_sumber == MOD_TOOLS_WEAPON:
-				# Slot Tool / Weapon: double-tap = kosongkan pilihan.
-				var id_kosong: String = _slot_ganti_untuk(slot)
-				if not id_kosong.is_empty():
-					_set_pilihan_tool_weapon(id_kosong, "")
-					segarkan()
+				# Slot Tool / Weapon: double-tap = unequip item ke beg.
+				_tanggal_item_equip(slot.data)
 			elif mod_sumber == MOD_PEMAIN:
 				_tanggal_suit()
 			elif mod_sumber == MOD_EQUIPMENT:
@@ -1488,6 +1498,10 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 					elif EquipAuroraRef.slot_untuk_id(str(data_slot.get("id", ""))) != "":
 						_tanggal_aurora(data_slot)
 		elif mod_sumber == MOD_TOOLS_WEAPON and not slot.dari_kapal and not slot.adalah_equip:
+			_pilih_untuk_slot_tool_weapon(slot.data)
+		elif mod_sumber != MOD_TOOLS_WEAPON and not slot.dari_kapal and not slot.adalah_equip \
+				and _boleh_equip_tw_dari_pemain(str(slot.data.get("id", ""))):
+			# Double-tap dron/Gun dalam Player Inventory = equip ke slot Weapon.
 			_pilih_untuk_slot_tool_weapon(slot.data)
 		elif _slot_equip_untuk_slot(slot):
 			# Double tap Space Suit dalam grid = pasang ke slot equip.
@@ -1560,12 +1574,11 @@ func _kawasan_sasaran_seret(slot, pos: Vector2) -> Rect2:
 		if kotak_beg.size.x > 0.0 and kotak_beg.size.y > 0.0 and kotak_beg.has_point(pos):
 			return kotak_beg
 		return Rect2()
-	if mod_sumber == MOD_EQUIPMENT and _slot_ganti_aktif():
-		# Highlight slot Equipment yang sepadan hanya bila item diseret dekatnya.
+	if _slot_ganti_aktif():
+		# Slot Equipment / Tool / Weapon yang sah bercahaya sepanjang item
+		# diseret (bukan hanya bila jari hampir slot).
 		var id_sasaran: String = _slot_ganti_sasaran_untuk(slot.data)
 		if id_sasaran.is_empty():
-			return Rect2()
-		if _slot_ganti_di_pos(pos) != id_sasaran:
 			return Rect2()
 		return _slot_ganti_rect(id_sasaran)
 	if _slot_equip_untuk_slot(slot) and is_instance_valid(slot_equip):
@@ -1603,10 +1616,14 @@ func _slot_equip_untuk_slot(slot) -> bool:
 ## Slot Equipment yang sepadan untuk satu item (Aurora ikut bahagiannya,
 ## Space Suit untuk slot Body). "" jika item bukan item peralatan.
 func _slot_ganti_sasaran_untuk(data) -> String:
-	if mod_sumber != MOD_EQUIPMENT or typeof(data) != TYPE_DICTIONARY:
+	if typeof(data) != TYPE_DICTIONARY:
 		return ""
 	var id_item: String = str((data as Dictionary).get("id", ""))
 	if id_item == "":
+		return ""
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		return EquipSenjataRef.slot_untuk_id(id_item)
+	if mod_sumber != MOD_EQUIPMENT:
 		return ""
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
 	if slot_aurora != "":
@@ -1639,9 +1656,16 @@ func _slot_ganti_di_pos(pos: Vector2) -> String:
 ## Item Aurora hanya mengisi bahagiannya sendiri. Di slot Body, Aurora Body
 ## dan Space Suit saling menggantikan (tukar item).
 func _pasang_ke_slot_equipment(data: Dictionary, id_sasaran: String) -> void:
-	if mod_sumber != MOD_EQUIPMENT or id_sasaran == "":
+	if id_sasaran == "":
 		return
 	var id_item: String = str(data.get("id", ""))
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		if EquipSenjataRef.slot_untuk_id(id_item) != id_sasaran:
+			return
+		_pasang_tool_weapon(data, id_sasaran)
+		return
+	if mod_sumber != MOD_EQUIPMENT:
+		return
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
 	if slot_aurora != "":
 		# Satu item Aurora hanya untuk bahagiannya sendiri.
@@ -1657,6 +1681,9 @@ func _tanggal_item_equip(data: Dictionary) -> void:
 	if data.is_empty():
 		return
 	var id_item: String = str(data.get("id", ""))
+	if mod_sumber == MOD_TOOLS_WEAPON:
+		_tanggal_tool_weapon(data)
+		return
 	if id_item == EquipSuitRef.ID_SUIT:
 		_tanggal_suit()
 	elif EquipAuroraRef.slot_untuk_id(id_item) != "":
@@ -2054,14 +2081,18 @@ func _kemas_kini_butang_drop() -> void:
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(_id_keterangan)
 	var aurora_terpilih: bool = (mod_sumber == MOD_PEMAIN or mod_sumber == MOD_EQUIPMENT) \
 		and not _dari_kapal_keterangan and slot_aurora != ""
+	var tw_terpilih: bool = not _dari_kapal_keterangan and not _id_keterangan.is_empty() \
+		and (mod_sumber == MOD_TOOLS_WEAPON or _boleh_equip_tw_dari_pemain(_id_keterangan))
 	var boleh_use: bool = ada_item and not _dari_kapal_keterangan \
-		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or suit_terpilih or aurora_terpilih)
+		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or suit_terpilih or aurora_terpilih or tw_terpilih)
 	if is_instance_valid(butang_use):
 		butang_use.visible = true
 		if suit_terpilih:
 			butang_use.text = "Unequip" if _suit_sedang_dipakai() else "Equip"
 		elif aurora_terpilih:
 			butang_use.text = "Unequip" if _aurora_sedang_dipakai(slot_aurora) else "Equip"
+		elif tw_terpilih:
+			butang_use.text = "Unequip" if _tool_weapon_sedang_dipakai(_id_keterangan) else "Equip"
 		else:
 			butang_use.text = "Use"
 		butang_use.disabled = not boleh_use
@@ -2097,6 +2128,14 @@ func _data_masih_ada(data: Dictionary, dari_kapal: bool) -> bool:
 	return false
 
 func _cari_data_keterangan(dari_kapal: bool):
+	if not dari_kapal and _tool_weapon_sedang_dipakai(_id_keterangan):
+		var slot_tw: String = EquipSenjataRef.slot_untuk_id(_id_keterangan)
+		if mod_sumber != MOD_TOOLS_WEAPON and not _boleh_equip_tw_dari_pemain(_id_keterangan):
+			slot_tw = ""
+		if slot_tw != "":
+			var data_tw: Dictionary = _data_slot_ganti(slot_tw)
+			if not data_tw.is_empty():
+				return data_tw
 	if not dari_kapal and _id_keterangan == EquipSuitRef.ID_SUIT and _suit_sedang_dipakai():
 		var data_suit: Dictionary = _data_suit_semasa()
 		if not data_suit.is_empty():
@@ -2166,10 +2205,11 @@ func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false
 	if id == "" or jumlah <= 0 or kapal == null or not is_instance_valid(kapal):
 		return
 	if mod_sumber == "beg":
-		if arah != "ke_beg":
+		if arah != "ke_beg" and arah != "ke_kapal":
 			return
 		NetworkManager.send({
-			"type": "beg_ambil", "beg": int(kapal.get_meta("id_server", 0)),
+			"type": "beg_ambil" if arah == "ke_beg" else "beg_simpan",
+			"beg": int(kapal.get_meta("id_server", 0)),
 			"id": id, "jumlah": jumlah, "drag": drag,
 		})
 	else:
@@ -2179,27 +2219,133 @@ func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false
 		})
 	Sfx.mainkan("klik", -8.0)
 
-## Pilih item dalam beg untuk slot Tool / Weapon yang kosong (atau tukar
-## pilihan semasa). Jika item sama dipilih dua kali, slot dikosongkan.
+## Equip item dari beg ke slot Tool / Weapon, atau unequip jika item yang
+## sama dipilih lagi. Drone dan Gun hanya untuk slot Weapon; item lain Tool.
 func _pilih_untuk_slot_tool_weapon(data: Dictionary) -> void:
 	var id: String = str(data.get("id", ""))
 	if id.is_empty():
 		return
-	var slot: String = ""
-	if id == str(_pilihan_tool_weapon.get("tool", "")):
-		slot = "tool"
-	elif id == str(_pilihan_tool_weapon.get("weapon", "")):
-		slot = "weapon"
-	elif _jenis_slot_tool(id) and str(_pilihan_tool_weapon.get("tool", "")).is_empty():
-		slot = "tool"
-	elif not _jenis_slot_tool(id) and str(_pilihan_tool_weapon.get("weapon", "")).is_empty():
-		slot = "weapon"
-	else:
-		slot = "tool" if _jenis_slot_tool(id) else "weapon"
-	if id == str(_pilihan_tool_weapon.get(slot, "")):
+	if mod_sumber != MOD_TOOLS_WEAPON and not _boleh_equip_tw_dari_pemain(id):
+		return
+	var slot: String = EquipSenjataRef.slot_untuk_id(id)
+	var sedang: String = str(_pilihan_tool_weapon.get(slot, ""))
+	if mod_sumber == MOD_TOOLS_WEAPON and sedang == "":
+		# Serasi lama: item boleh berada di slot lawan jika dipilih ujian/API.
+		if id == str(_pilihan_tool_weapon.get("tool", "")):
+			slot = "tool"
+		elif id == str(_pilihan_tool_weapon.get("weapon", "")):
+			slot = "weapon"
+		else:
+			slot = "tool" if _jenis_slot_tool(id) else "weapon"
+		sedang = str(_pilihan_tool_weapon.get(slot, ""))
+	if id == sedang:
+		_tanggal_tool_weapon(data if not data.is_empty() else _data_slot_ganti(slot), slot)
+		return
+	if _bilangan_di_beg(id) <= 0:
+		# Serasi ujian API lama: tiada unit untuk dipindah, simpan pilihan sahaja.
+		_set_pilihan_tool_weapon(slot, id, data)
+		Sfx.mainkan("klik", -8.0)
+		segarkan()
+		_lapor_pilihan_tool_weapon()
+		return
+	_pasang_tool_weapon(data, slot)
+
+## Benar bila item ialah dron/Gun atau tool yang boleh di-equip dari Player.
+func _boleh_equip_tw_dari_pemain(id_item: String) -> bool:
+	if id_item.is_empty():
+		return false
+	if EquipSenjataRef.adalah_weapon(id_item):
+		return true
+	var pemain := _pemain_tempatan()
+	if pemain != null and EquipSenjataRef.ada_di_slot(pemain, id_item):
+		return true
+	return str(_pilihan_tool_weapon.get("tool", "")) == id_item
+
+func _tool_weapon_sedang_dipakai(id_item: String) -> bool:
+	if id_item.is_empty():
+		return false
+	var pemain := _pemain_tempatan()
+	if pemain != null and EquipSenjataRef.ada_di_slot(pemain, id_item):
+		return true
+	return str(_pilihan_tool_weapon.get("tool", "")) == id_item \
+		or str(_pilihan_tool_weapon.get("weapon", "")) == id_item
+
+## Pasang item dari beg ke satu slot Tool / Weapon. Item lama dalam slot
+## dikembalikan ke beg; beg <-> slot hanya satu unit setiap satu item.
+func _pasang_tool_weapon(data: Dictionary, slot: String = "") -> void:
+	if mod_sumber != MOD_PEMAIN and mod_sumber != MOD_EQUIPMENT \
+			and mod_sumber != MOD_TOOLS_WEAPON:
+		return
+	var id_item: String = str(data.get("id", ""))
+	if id_item.is_empty():
+		return
+	if slot == "":
+		slot = EquipSenjataRef.slot_untuk_id(id_item)
+	if slot != "tool" and slot != "weapon":
+		return
+	if EquipSenjataRef.slot_untuk_id(id_item) != slot:
+		return
+	if _bilangan_di_beg(id_item) <= 0:
+		return
+	if mod_sumber != MOD_TOOLS_WEAPON and not _boleh_equip_tw_dari_pemain(id_item):
+		return
+	var lama_id: String = str(_pilihan_tool_weapon.get(slot, ""))
+	var lama_data: Dictionary = _data_slot_ganti(slot) if lama_id != "" else {}
+	if lama_id == id_item:
+		return
+	if _mp_klien_aktif():
+		_set_pilihan_tool_weapon(slot, id_item, data)
+		NetworkManager.equip_aksi(id_item, slot, true)
+		_tanda_equip_dipindah()
+		Sfx.mainkan("klik", -8.0)
+		segarkan()
+		_lapor_pilihan_tool_weapon()
+		return
+	var dalam_sebelum: bool = _dalam_pindah
+	_dalam_pindah = true
+	var ok_buang: bool = _buang_satu_dari_beg(id_item)
+	if not ok_buang:
+		_dalam_pindah = dalam_sebelum
+		return
+	if lama_id != "" and lama_id != id_item:
+		var pulang: Dictionary = lama_data if not lama_data.is_empty() else EquipSenjataRef.data_lalai(lama_id)
+		_pulang_satu_ke_beg(pulang)
+	_set_pilihan_tool_weapon(slot, id_item, data)
+	_dalam_pindah = dalam_sebelum
+	_tanda_equip_dipindah()
+	Sfx.mainkan("klik", -8.0)
+	segarkan()
+	_lapor_pilihan_tool_weapon()
+
+## Unequip satu slot Tool / Weapon dan pulangkan item ke beg.
+func _tanggal_tool_weapon(data: Dictionary = {}, slot: String = "") -> void:
+	if mod_sumber != MOD_PEMAIN and mod_sumber != MOD_EQUIPMENT \
+			and mod_sumber != MOD_TOOLS_WEAPON:
+		return
+	var id_item: String = str(data.get("id", ""))
+	if slot == "":
+		slot = EquipSenjataRef.slot_untuk_id(id_item)
+	if slot != "tool" and slot != "weapon":
+		return
+	var lama_id: String = str(_pilihan_tool_weapon.get(slot, ""))
+	if id_item == "":
+		id_item = lama_id
+	if id_item == "" or id_item != lama_id:
+		return
+	var data_pulang: Dictionary = data if not data.is_empty() else _data_slot_ganti(slot)
+	if data_pulang.is_empty():
+		data_pulang = EquipSenjataRef.data_lalai(id_item)
+	if _mp_klien_aktif():
 		_set_pilihan_tool_weapon(slot, "")
-	else:
-		_set_pilihan_tool_weapon(slot, id)
+		NetworkManager.equip_aksi(id_item, slot, false)
+		_tanda_equip_dipindah()
+		Sfx.mainkan("klik", -8.0)
+		segarkan()
+		_lapor_pilihan_tool_weapon()
+		return
+	_set_pilihan_tool_weapon(slot, "")
+	_pulang_satu_ke_beg(data_pulang)
+	_tanda_equip_dipindah()
 	Sfx.mainkan("klik", -8.0)
 	segarkan()
 	_lapor_pilihan_tool_weapon()
@@ -2215,7 +2361,7 @@ func _lapor_pilihan_tool_weapon() -> void:
 ## Jenis item untuk slot Tool / Weapon. Drone dan Pistol = weapon; selain itu
 ## (cth pickaxe, drill) = tool.
 static func _jenis_slot_tool(id_item: String) -> bool:
-	return not (id_item.begins_with("drone_") or id_item == PistolVisualRef.ID_PISTOL)
+	return not EquipSenjataRef.adalah_weapon(id_item)
 
 func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -2223,8 +2369,6 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	if inv == null or id.is_empty():
 		return
 	# Part 14: beg hanya untuk mengambil barang; simpan ke beg menyusul Part 13.
-	if mod_sumber == "beg" and not dari_kapal:
-		return
 	if _kapal_mp():
 		_hantar_pindah_mp(id, 1, "ke_beg" if dari_kapal else "ke_kapal")
 		return
@@ -2251,7 +2395,7 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 		if not kapal_ok or not bool(kapal.call("boleh_simpan", id)):
 			_dalam_pindah = false
 			return
-		if _kuantiti_ikut_berat("kapal", id, 1) <= 0:
+		if mod_sumber != "beg" and _kuantiti_ikut_berat("kapal", id, 1) <= 0:
 			_dalam_pindah = false
 			return
 		var masa_pindah2: Array = inv.masa_tamat_untuk(id, 1) if inv.has_method("masa_tamat_untuk") else []
@@ -2273,9 +2417,6 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 ## `sebagai_seret` = drag pemain (drag pertama ikut had berat, drag seterusnya
 ## dibenarkan over limit). Butang Up guna false supaya had kekal dikenakan.
 func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
-	# Part 14: beg belum menerima simpanan manual daripada pemain.
-	if mod_sumber == "beg":
-		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
@@ -2311,7 +2452,7 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 			abaikan_berat = true
 		else:
 			_drag_stack_sudah[kunci_simpan] = jumlah_semasa
-	if not abaikan_berat:
+	if not abaikan_berat and mod_sumber != "beg":
 		ada = _kuantiti_ikut_berat("kapal", id, ada)
 		if ada <= 0:
 			return
@@ -2405,8 +2546,6 @@ func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 # ==========================================================
 ## Up: pindah SEMUA item daripada pemain ke inventori (kapal/storage).
 func _naik_semua() -> void:
-	if mod_sumber == "beg":
-		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null or kapal == null or not is_instance_valid(kapal):
 		return
@@ -2433,8 +2572,6 @@ func _naik_semua() -> void:
 
 ## Down: pindah SEMUA item daripada inventori (kapal/storage) ke pemain.
 func _turun_semua() -> void:
-	if mod_sumber == "beg":
-		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null or kapal == null or not is_instance_valid(kapal):
 		return
@@ -2503,6 +2640,20 @@ func _on_use_pressed() -> void:
 	# Hanya item daripada inventori Player (grid bawah) boleh di-Use.
 	if _dari_kapal_keterangan:
 		return
+	if mod_sumber == MOD_TOOLS_WEAPON or _boleh_equip_tw_dari_pemain(_id_keterangan):
+		if mod_sumber == MOD_PEMAIN or mod_sumber == MOD_EQUIPMENT or mod_sumber == MOD_TOOLS_WEAPON:
+			if _tool_weapon_sedang_dipakai(_id_keterangan):
+				var slot_tw: String = EquipSenjataRef.slot_untuk_id(_id_keterangan)
+				var data_tw: Dictionary = _data_slot_ganti(slot_tw)
+				if data_tw.is_empty():
+					data_tw = _cari_data_keterangan(false) if not _id_keterangan.is_empty() else null
+				if data_tw is Dictionary and not (data_tw as Dictionary).is_empty():
+					_tanggal_tool_weapon(data_tw, slot_tw)
+				return
+			var data_equip = _cari_data_keterangan(false)
+			if data_equip is Dictionary and not (data_equip as Dictionary).is_empty():
+				_pasang_tool_weapon(data_equip)
+			return
 	if (mod_sumber == MOD_PEMAIN or mod_sumber == MOD_EQUIPMENT) and _id_keterangan == EquipSuitRef.ID_SUIT:
 		if _suit_sedang_dipakai():
 			_tanggal_suit()
@@ -2929,12 +3080,9 @@ func _bina_slot_ganti(kotak: GridContainer) -> void:
 		susun_slot.add_child(ruang_ikon)
 		slot.set_meta("label_slot", label_slot)
 		slot.set_meta("ikon_slot", ruang_ikon)
-		# Slot Equipment guna laluan input yang sama seperti slot suit tengah
-		# (drag, highlight, double-tap). Slot Tool / Weapon kekal seperti sedia ada.
-		if mod_sumber == MOD_EQUIPMENT:
-			slot.gui_input.connect(_on_slot_gui_input.bind(slot))
-		else:
-			slot.gui_input.connect(_on_slot_ganti_gui_input.bind(slot))
+		# Slot Equipment / Tool / Weapon guna laluan input yang sama seperti slot
+		# suit tengah (drag, highlight, double-tap).
+		slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 		kotak.add_child(slot)
 		_slot_ganti[id] = {"slot": slot, "label": label}
 	_kemas_kini_gaya_slot_ganti()
@@ -2967,15 +3115,44 @@ func _data_slot_ganti(id: String) -> Dictionary:
 			return suit if not suit.is_empty() else {}
 		return {}
 	if mod_sumber == MOD_TOOLS_WEAPON:
+		var pemain: Node = _pemain_tempatan()
 		var id_item: String = str(_pilihan_tool_weapon.get(id, ""))
+		var id_meta: String = EquipSenjataRef.item_slot(pemain, id) if pemain != null else ""
+		if id_item == "" and id_meta != "":
+			id_item = id_meta
+			_pilihan_tool_weapon[id] = id_meta
 		if id_item.is_empty():
 			return {}
 		for barang in _senarai_inventori_pemain():
 			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_item:
 				return barang
-		_set_pilihan_tool_weapon(id, "")
-		return {}
+		# Item sudah di-equip (keluar dari beg): guna snapshot slot, kemudian
+		# data lalai supaya ikon/nama kekal walaupun selepas relog MP.
+		var data_slot: Dictionary = EquipSenjataRef.data_slot(pemain, id) if pemain != null else {}
+		if data_slot.is_empty() or str(data_slot.get("id", "")) != id_item:
+			data_slot = EquipSenjataRef.data_lalai(id_item)
+		return _pastikan_ikon_data(data_slot, id_item)
 	return {}
+
+## Pastikan data item mempunyai Texture2D jika ikon_path wujud.
+func _pastikan_ikon_data(data: Dictionary, id_item: String) -> Dictionary:
+	var hasil: Dictionary = data.duplicate(true)
+	if hasil.is_empty():
+		hasil = EquipSenjataRef.data_lalai(id_item)
+	if str(hasil.get("id", "")) == "" and id_item != "":
+		hasil["id"] = id_item
+	if hasil.get("ikon") is Texture2D:
+		return hasil
+	var laluan: String = str(hasil.get("ikon_path", ""))
+	if laluan != "" and ResourceLoader.exists(laluan):
+		var tex = load(laluan)
+		if tex is Texture2D:
+			hasil["ikon"] = tex as Texture2D
+	if not (hasil.get("ikon") is Texture2D):
+		var lalai: Dictionary = EquipSenjataRef.data_lalai(id_item)
+		if lalai.get("ikon") is Texture2D:
+			hasil["ikon"] = lalai["ikon"]
+	return hasil
 
 func _kemas_kini_slot_ganti() -> void:
 	if _slot_ganti.is_empty():
@@ -3032,7 +3209,14 @@ func _kemas_kini_gaya_slot_ganti() -> void:
 
 ## API untuk DroneDeployer: id item dalam slot Tool / Weapon ("" = kosong).
 func id_slot_tool_weapon(slot: String) -> String:
-	return str(_pilihan_tool_weapon.get(slot, ""))
+	var id_item: String = str(_pilihan_tool_weapon.get(slot, ""))
+	if id_item == "":
+		var pemain: Node = _pemain_tempatan()
+		if pemain != null:
+			id_item = EquipSenjataRef.item_slot(pemain, slot)
+			if id_item != "":
+				_pilihan_tool_weapon[slot] = id_item
+	return id_item
 
 func _pemain_tempatan() -> Node:
 	if not is_inside_tree():
@@ -3068,32 +3252,24 @@ func _muat_pilihan_weapon() -> void:
 	var tool_id := ""
 	var weapon_id := ""
 	if pemain != null:
-		var pilihan = pemain.get_meta(META_TOOL_WEAPON, {})
-		if typeof(pilihan) == TYPE_DICTIONARY:
-			var pil: Dictionary = pilihan
-			tool_id = str(pil.get("tool", ""))
-			weapon_id = str(pil.get("weapon", ""))
+		var pilihan: Dictionary = EquipSenjataRef.slot_items(pemain)
+		tool_id = str(pilihan.get("tool", ""))
+		weapon_id = str(pilihan.get("weapon", ""))
 	if weapon_id == "" and pemain != null:
 		var id: String = PistolVisualRef.senjata_aktif(pemain)
 		if id == PistolVisualRef.ID_PISTOL:
 			weapon_id = id
 	_pilihan_tool_weapon = {"tool": tool_id, "weapon": weapon_id}
 
-## Tetapkan pilihan satu slot Tool / Weapon dan kemas kini visual pistol pada
-## pemain. Pilihan disimpan pada meta pemain supaya kekal antara paparan.
-func _set_pilihan_tool_weapon(slot: String, id_item: String) -> void:
+## Tetapkan satu slot Tool / Weapon (dan snapshot datanya) pada pemain.
+## Pilihan disimpan pada meta pemain supaya kekal antara paparan dan MP.
+func _set_pilihan_tool_weapon(slot: String, id_item: String, data: Dictionary = {}) -> void:
 	if not _pilihan_tool_weapon.has(slot):
 		return
 	_pilihan_tool_weapon[slot] = id_item
 	var pemain: Node = _pemain_tempatan()
 	if pemain != null:
-		pemain.set_meta(META_TOOL_WEAPON, _pilihan_tool_weapon.duplicate())
-	if slot != "weapon" or pemain == null:
-		return
-	if id_item == PistolVisualRef.ID_PISTOL:
-		PistolVisualRef.set_senjata(pemain, PistolVisualRef.ID_PISTOL)
-	else:
-		PistolVisualRef.set_senjata(pemain, "")
+		EquipSenjataRef.set_slot(pemain, slot, id_item, data)
 
 func _slot_ganti_untuk(slot) -> String:
 	for id in _slot_ganti.keys():
@@ -3379,6 +3555,10 @@ func _bina_lapisan_berat() -> void:
 	label_overweight_kapal = _cipta_label_overweight("OverweightKapal")
 	label_berat_pemain = _cipta_label_berat("LabelBeratPemain")
 	label_overweight_pemain = _cipta_label_overweight("OverweightPemain")
+	if mod_sumber == "beg":
+		# Beg tiada had berat; hanya berat pemain (x/1000) dipaparkan.
+		label_berat_kapal.visible = false
+		label_overweight_kapal.visible = false
 	resized.connect(_susun_berat)
 
 func _cipta_label_berat(nama: String) -> Label:
@@ -3450,7 +3630,7 @@ func _kemas_kini_berat() -> void:
 		label_berat_pemain.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning_p else Color.WHITE
 		if is_instance_valid(label_overweight_pemain):
 			label_overweight_pemain.visible = StatusPemainRef.berat_penuh(berat_p, had_p)
-	if is_instance_valid(label_berat_kapal):
+	if is_instance_valid(label_berat_kapal) and mod_sumber != "beg":
 		var berat: float = 0.0
 		if kapal != null and is_instance_valid(kapal) and kapal.has_method("berat_kapal_berkesan"):
 			berat = float(kapal.call("berat_kapal_berkesan"))

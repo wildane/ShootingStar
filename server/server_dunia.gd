@@ -139,6 +139,7 @@ func _hantar_world() -> void:
 			"kepala": int(klien.get("kepala", 87)),
 			"aurora": int(klien.get("aurora", 0)),
 			"peralatan": klien.get("peralatan", {}),
+			"tool_weapon": klien.get("tool_weapon", {}),
 			"hunger": float(vp.get("hunger", 100.0)),
 			"thirsty": float(vp.get("thirsty", 100.0)),
 		}

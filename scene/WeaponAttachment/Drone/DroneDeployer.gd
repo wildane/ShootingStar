@@ -10,6 +10,9 @@ extends Button
 @export var drone_item_ids: Array[String] = []
 @export var spawn_icon: Texture2D
 
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+
 # --- KEADAAN ---
 # Hanya SATU dron boleh aktif pada satu masa
 var active_drone: Node2D = null
@@ -60,8 +63,14 @@ func _panel_tools_weapon() -> Node:
 				return panel
 	return null
 
-## Item yang dipilih untuk slot Tool atau Weapon ("", "tool", "weapon").
+## Item yang sedang di-equip dalam slot Tool atau Weapon pemain ("", "tool", "weapon").
 func _id_tool_weapon(slot: String) -> String:
+	if is_inside_tree():
+		var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree())
+		if pemain != null:
+			var id: String = EquipSenjataRef.item_slot(pemain, slot)
+			if id != "":
+				return id
 	var panel := _panel_tools_weapon()
 	if panel != null and panel.has_method("id_slot_tool_weapon"):
 		return str(panel.call("id_slot_tool_weapon", slot))
@@ -86,6 +95,11 @@ func _sambung_panel_pemain() -> void:
 
 func _on_panel_pemain_ditukar(_panel, _mod: String) -> void:
 	_isi_butang_tool_weapon()
+	_isi_butang_jenis()
+	if active_index >= 0 and not _butang_jenis.has(active_index):
+		_matikan_drone()
+	_susun_tanda_aktif()
+	Sfx.pasang_klik(self)
 
 ## Bina child button Tool / Weapon sebagai anak butang utama (ikon
 ## WeaponAttachment) supaya ia sentiasa rapat dan ikut kedudukan ikon.
@@ -134,6 +148,7 @@ func _isi_butang_tool_weapon() -> void:
 	if _baris_tool_weapon == null or not is_instance_valid(_baris_tool_weapon):
 		return
 	var inv = _inventori()
+	var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree()) if is_inside_tree() else null
 	for slot in ["tool", "weapon"]:
 		var id: String = _id_tool_weapon(slot)
 		if id.is_empty():
@@ -144,6 +159,15 @@ func _isi_butang_tool_weapon() -> void:
 				if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
 					data = barang
 					break
+		# Item sudah di-equip (keluar dari beg): guna snapshot slot / data lalai.
+		if data.is_empty() and pemain != null:
+			data = EquipSenjataRef.data_slot(pemain, slot)
+		if not (data.get("ikon") is Texture2D):
+			var lalai: Dictionary = EquipSenjataRef.data_lalai(id)
+			if lalai.get("ikon") is Texture2D:
+				data["ikon"] = lalai["ikon"]
+			if str(data.get("nama", "")) == "" or str(data.get("nama", "")) == id:
+				data["nama"] = str(lalai.get("nama", id))
 		var b := Button.new()
 		b.name = "Butang_%s" % slot.capitalize()
 		b.toggle_mode = true
@@ -157,6 +181,7 @@ func _isi_butang_tool_weapon() -> void:
 		b.set_meta("id_item", id)
 		b.toggled.connect(_on_tool_weapon_ditukar.bind(slot, id))
 		_baris_tool_weapon.add_child(b)
+		Sfx.pasang_klik(b)
 		_butang_tool_weapon.append(b)
 	_baris_tool_weapon.visible = not _butang_tool_weapon.is_empty()
 	_baris_tool_weapon.reset_size()
@@ -199,7 +224,7 @@ func _sambung_inventori() -> void:
 func _on_inventori_berubah() -> void:
 	_isi_butang_jenis()
 	_isi_butang_tool_weapon()
-	# Dron yang sedang aktif hilang kebenaran (cth. item dibuang) -> matikan
+	# Dron yang sedang aktif tidak lagi di-equip dalam slot Weapon -> matikan
 	if active_index >= 0 and not _butang_jenis.has(active_index):
 		_matikan_drone()
 	_susun_tanda_aktif()
@@ -215,14 +240,22 @@ func _ada_dalam_beg(id_item: String) -> bool:
 	return false
 
 
-# Senarai indeks jenis dron yang sudah dibuat oleh player
+## Benar bila dron sedang di-equip dalam slot Weapon pemain.
+func _ada_di_slot_weapon(id_item: String) -> bool:
+	if id_item == "":
+		return false
+	return _id_tool_weapon("weapon") == id_item
+
+
+# Senarai indeks jenis dron yang sah: hanya dron yang sedang di-equip dalam
+# slot Weapon. Dron dalam beg tidak lagi muncul di dropdown.
 func _jenis_terbuka() -> Array:
 	var hasil: Array = []
 	for i in drone_scenes.size():
 		if drone_scenes[i] == null:
 			continue
 		var id_item: String = drone_item_ids[i] if i < drone_item_ids.size() else ""
-		if id_item != "" and not _ada_dalam_beg(id_item):
+		if id_item != "" and not _ada_di_slot_weapon(id_item):
 			continue
 		hasil.append(i)
 	return hasil
@@ -293,6 +326,7 @@ func _isi_butang_jenis() -> void:
 		b.tooltip_text = _nama_jenis(i)
 		b.toggled.connect(_on_jenis_ditukar.bind(i))
 		_opsi.add_child(b)
+		Sfx.pasang_klik(b)
 		_butang_jenis[i] = b
 
 
@@ -336,7 +370,7 @@ func _on_self_pressed() -> void:
 
 	if _jenis_terbuka().is_empty():
 		tutup_menu()
-		_tunjuk_hint("Craft a drone at the Fabricator first")
+		_tunjuk_hint("Equip a drone in the Weapon slot first")
 		return
 
 	# Menu benar-benar terbuka (kelihatan dan tidak terlipat) -> tekan tutup.

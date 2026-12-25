@@ -153,7 +153,7 @@ func _jalan() -> void:
 		sprite_base.rotation = -PI * 0.5
 		await _tunggu(50)
 		var arah_kanan: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01
-		var pos_kanan: bool = pistol.position.x > 0.0 and absf(pistol.position.y) < 0.01
+		var pos_kanan: bool = pistol.position.x > 0.5 and pistol.position.y > 0.5
 		sprite_base.rotation = 0.0
 		await _tunggu(50)
 		var ikut_bawah: bool = absf(angle_difference(pistol.rotation, PI * 0.5)) < 0.01
@@ -168,7 +168,8 @@ func _jalan() -> void:
 		sprite_angkasa.rotation = PI * 0.5
 		await _tunggu(60)
 		var ikut_angkasa: bool = absf(angle_difference(pistol.rotation, 0.0)) < 0.01 \
-			and pistol.scale.is_equal_approx(sprite_angkasa.scale) and pistol.visible
+			and pistol.scale.is_equal_approx(sprite_angkasa.scale) and pistol.visible \
+			and pistol.position.x > 0.5 and pistol.position.y > 0.5
 		_semak(ikut_angkasa, "P11: pistol ikut arah dan skala SpriteAngkasa dalam AngkasaState")
 		sm.call("tukar_state", sm.get_node("BaseState"))
 		await _tunggu(120)
