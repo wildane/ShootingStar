@@ -713,6 +713,7 @@ func _maks_unit() -> int:
 	return _maks_unit_resipi(resipi_semasa)
 
 # Sama seperti _maks_unit, tetapi untuk kad tertentu (setiap kad ada butang Max).
+# Had juga ikut kapasiti kotak output yang tinggal (slot yang belum dipakai).
 func _maks_unit_resipi(indeks: int) -> int:
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return 0
@@ -720,7 +721,46 @@ func _maks_unit_resipi(indeks: int) -> int:
 	for bahan in senarai_resipi[indeks]["bahan"]:
 		var perlu: int = maxi(1, int(bahan["kuantiti"]))
 		maks = mini(maks, int(floor(float(_bilangan_sedia(bahan["id"])) / float(perlu))))
-	return maxi(0, maks)
+	maks = maxi(0, maks)
+	return _maks_unit_ikut_ruang(indeks, maks)
+
+## Had unit ikut ruang kotak output. Bahan dan hasil stack kongsi satu slot
+## setiap jenis; hasil non-stack perlukan satu slot setiap unit.
+func _maks_unit_ikut_ruang(indeks: int, maks_bahan: int) -> int:
+	if maks_bahan <= 0 or indeks < 0 or indeks >= senarai_resipi.size():
+		return 0
+	var resipi: Dictionary = senarai_resipi[indeks]
+	var kapasiti: int = maxi(1, _hasil_slot.size())
+	var entri: int = inventori_perabot.size()
+	var id_stack: Array = []
+	for barang in inventori_perabot:
+		var id_e: String = str(barang.get("id", ""))
+		if SusunRef.boleh_stack(id_e) and not id_stack.has(id_e):
+			id_stack.append(id_e)
+	for bahan in resipi.get("bahan", []):
+		var id_b: String = str(bahan.get("id", ""))
+		var banyak_b: int = maxi(1, int(bahan.get("kuantiti", 1)))
+		if SusunRef.boleh_stack(id_b):
+			if not id_stack.has(id_b):
+				id_stack.append(id_b)
+				entri += 1
+		else:
+			entri += banyak_b
+	var entri_hasil_nonstack: int = 0
+	for produk in resipi.get("keluaran", []):
+		var id_p: String = str(produk.get("id", ""))
+		var banyak_p: int = maxi(1, int(produk.get("kuantiti", 1)))
+		if SusunRef.boleh_stack(id_p):
+			if not id_stack.has(id_p):
+				id_stack.append(id_p)
+				entri += 1
+		else:
+			entri_hasil_nonstack += banyak_p
+	if entri > kapasiti:
+		return 0
+	if entri_hasil_nonstack > 0:
+		return clampi((kapasiti - entri) / entri_hasil_nonstack, 0, maks_bahan)
+	return maks_bahan
 
 # Tukar kad yang dipilih tanpa resipi terpilih berubah diam-diam.
 func _jadikan_aktif(indeks: int) -> bool:
@@ -1243,9 +1283,15 @@ func _klien_craft(indeks: int) -> void:
 			_hantar_tindakan({"aksi": "cancel"})
 		return
 	# Sentiasa hantar resipi kad yang ditekan, walaupun resipi itu sudah dipilih.
-	# Sebelum ini craft tidak dihantar bila resipi sama, jadi kad Pistol nampak
-	# tidak berbuat apa-apa atau craft lama (Backpack) terus berjalan.
-	_niat_server = {"resipi": indeks, "kuantiti": 1}
+	# Sama seperti SP: kad lain yang ditekan jadi resipi baharu dengan kuantiti
+	# 1; kad semasa mengekalkan kuantiti/Max yang dipilih.
+	var kuantiti: int = 1
+	var niat: Dictionary = _niat_tempahan()
+	if int(niat.get("resipi", _resipi_server)) == indeks:
+		kuantiti = clampi(int(niat.get("kuantiti", _kuantiti_server)), 1, 99)
+	elif indeks == _resipi_server:
+		kuantiti = clampi(kuantiti_pilihan, 1, 99)
+	_niat_server = {"resipi": indeks, "kuantiti": kuantiti}
 	_hantar_tindakan({"aksi": "craft"})
 
 func _klien_cancel(indeks: int) -> void:
@@ -1477,7 +1523,7 @@ func _kemas_kawalan_kad(maks_aktif: int) -> void:
 				kad["butang_craft"].disabled = true
 			else:
 				kad["butang_craft"].text = "Craft"
-				kad["butang_craft"].disabled = (not has_power) or (not _bahan_cukup_resipi(i)) or REPAIR.rosak(self)
+				kad["butang_craft"].disabled = (not has_power) or (_maks_unit_resipi(i) <= 0) or REPAIR.rosak(self)
 		if kad["baris_craft"]:
 			kad["baris_craft"].visible = memproses
 		if kad["butang_cancel"]:

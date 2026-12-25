@@ -342,7 +342,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 			if resipi != int(s.get("resipi", 0)):
 				s["resipi"] = resipi
 				s["kuantiti"] = 1
-			elif aksi == "kuantiti":
+			if aksi == "kuantiti":
 				s["kuantiti"] = clampi(int(data.get("kuantiti", s.get("kuantiti", 1))), 1, 99)
 		_simpan_fabricator_pemain()
 		_hantar_fabricator_pemain_state(s)
@@ -398,8 +398,8 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 			var perlu := maxi(1, int(b.get("kuantiti", 1)))
 			unit_beg = mini(unit_beg, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
 		unit_beg = maxi(0, unit_beg)
-		var dapat: int = mini(minta, unit_kotak + unit_beg)
-		if dapat <= 0 or not _ada_ruang_untuk(s, r.get("keluaran", [])):
+		var dapat: int = _maks_unit_ruang(s, r, mini(minta, unit_kotak + unit_beg))
+		if dapat <= 0:
 			_simpan_fabricator_pemain()
 			_hantar_fabricator_pemain_state(s)
 			return

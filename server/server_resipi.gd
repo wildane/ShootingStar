@@ -308,6 +308,47 @@ func _tolak_bahan_inventori(email: String, id_item: String, jumlah: int) -> bool
 	_simpan_inventori()
 	return true
 
+## Had unit ikut kapasiti kotak output yang tinggal (sama seperti SP
+## _maks_unit_ikut_ruang). Bahan dan hasil stack kongsi satu slot setiap
+## jenis; hasil non-stack perlukan satu slot setiap unit.
+func _maks_unit_ruang(keadaan: Dictionary, resipi: Dictionary, maks_bahan: int) -> int:
+	if maks_bahan <= 0:
+		return 0
+	var kapasiti: int = SAIZ_SLOT_SMELTER
+	var hasil: Array = keadaan.get("hasil", [])
+	var entri: int = hasil.size()
+	var id_stack: Array = []
+	for e in hasil:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var id_e := str(e.get("id", ""))
+		if boleh_stack_item(id_e) and not id_stack.has(id_e):
+			id_stack.append(id_e)
+	for b in resipi.get("bahan", []):
+		var id_b := str(b.get("id", ""))
+		var banyak_b := maxi(1, int(b.get("kuantiti", 1)))
+		if boleh_stack_item(id_b):
+			if not id_stack.has(id_b):
+				id_stack.append(id_b)
+				entri += 1
+		else:
+			entri += banyak_b
+	var entri_hasil_nonstack: int = 0
+	for produk in resipi.get("keluaran", []):
+		var id_p := str(produk.get("id", ""))
+		var banyak_p := maxi(1, int(produk.get("kuantiti", 1)))
+		if boleh_stack_item(id_p):
+			if not id_stack.has(id_p):
+				id_stack.append(id_p)
+				entri += 1
+		else:
+			entri_hasil_nonstack += banyak_p
+	if entri > kapasiti:
+		return 0
+	if entri_hasil_nonstack > 0:
+		return clampi((kapasiti - entri) / entri_hasil_nonstack, 0, maks_bahan)
+	return maks_bahan
+
 func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
 	var id := str(produk.get("id", ""))
 	if id == "":

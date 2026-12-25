@@ -151,7 +151,7 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 			if resipi != int(_smelter.get("resipi", 0)):
 				_smelter["resipi"] = resipi
 				_smelter["kuantiti"] = 1
-			elif aksi == "kuantiti":
+			if aksi == "kuantiti":
 				_smelter["kuantiti"] = clampi(int(data.get("kuantiti", _smelter.get("kuantiti", 1))), 1, 99)
 			_smelter_kotor = true
 		_hantar_smelter()
@@ -200,8 +200,8 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 			var perlu := maxi(1, int(b.get("kuantiti", 1)))
 			unit_beg = mini(unit_beg, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
 		unit_beg = maxi(0, unit_beg)
-		var dapat: int = mini(minta, unit_kotak + unit_beg)
-		if dapat <= 0 or not _ada_ruang_untuk(_smelter, r.get("keluaran", [])):
+		var dapat: int = _maks_unit_ruang(_smelter, r, mini(minta, unit_kotak + unit_beg))
+		if dapat <= 0:
 			_hantar_smelter()
 			return
 		# Guna bahan yang sudah ada dalam kotak dahulu; tarik baki dari beg.
