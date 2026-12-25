@@ -7,7 +7,9 @@ extends Node2D
 ##   keluar (0.25 s), kekal senyap semasa lawan, dan masuk semula selepas
 ##   TEMPOH_LAWAN + pudar 0.9 s.
 ## - MP: mob cermin (husk/raider, piranha, boss, lebah, semut) masuk/keluar
-##   kumpulan MobMengejar ikut keadaan server, kemudian ambient kembali.
+##   kumpulan MobMengejar ikut keadaan server + jarak pemain tempatan, kemudian
+##   ambient kembali. Termasuk ujian login: mob jauh senyap, mob dekat berbunyi,
+##   dan pembersihan kumpulan/muzik bila putus atau dunia MP dibuang.
 
 const MW_SCRIPT := preload("res://scene/level_3/MultiplayerWorld.gd")
 const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
@@ -84,6 +86,7 @@ func _jalan() -> void:
 	_pemain = Node2D.new()
 	_pemain.name = "PemainUji"
 	_pemain.add_to_group("Player")
+	_pemain.set_meta("local", true)
 	add_child(_pemain)
 
 	var konstan: Dictionary = (Sfx.get_script() as GDScript).get_script_constant_map()
@@ -209,6 +212,84 @@ func _jalan_mp(muzik: AudioStreamPlayer, isipadu_lawan: float, isipadu_ambien: f
 			nod.queue_free()
 	await _tunggu(60)
 	dunia.free()
+	await _jalan_login_mp(muzik, isipadu_lawan)
+
+
+## Ujian login MP melalui laluan snapshot musuh sebenar: mob jauh yang
+## mengejar pemain lain tidak boleh cetuskan muzik; mob dekat yang mengejar
+## pemain tempatan mesti cetuskan muzik. Putus/logout mesti bersihkan
+## MobMengejar dan hentikan muzik serta-merta.
+func _jalan_login_mp(muzik: AudioStreamPlayer, _isipadu_lawan: float) -> void:
+	var dunia = MW_SCRIPT.new()
+	dunia.name = "DuniaLoginUji"
+	add_child(dunia)
+	dunia.set_physics_process(false)
+	dunia.set_process(false)
+	var buat_item := func(id: int, x: float, y: float) -> Dictionary:
+		return {
+			"id": id, "jenis": "husk", "x": x, "y": y, "rot": 0.0, "hp": 10,
+			"jenis_state": 2, "keadaan": 2, "marah": 0.0, "fasa": "", "amaran": 0.0,
+		}
+
+	# 1) Login: server hantar mob jauh yang sedang KEJAR (pemain lain).
+	dunia.call("_on_musuh_update", {
+		"type": "musuh", "seq": 1,
+		"musuh": [buat_item.call(101, 1400.0, 0.0)],
+	})
+	dunia.call("_proses_spawn_musuh_tertunda")
+	var jauh = dunia.get("_musuh").get("101", null)
+	_semak(jauh != null and is_instance_valid(jauh)
+			and not jauh.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP11: login dengan mob jauh (KEJAR) tidak masukkan mob cermin ke MobMengejar")
+	await _tunggu(160)
+	_semak(not muzik.playing,
+		"MP12: muzik lawan kekal senyap semasa login bila tiada mob dekat mengejar")
+
+	# 2) Snapshot seterusnya: mob dekat yang mengejar pemain tempatan.
+	dunia.call("_on_musuh_update", {
+		"type": "musuh", "seq": 2,
+		"musuh": [buat_item.call(101, 1400.0, 0.0), buat_item.call(102, 90.0, 0.0)],
+	})
+	dunia.call("_proses_spawn_musuh_tertunda")
+	var dekat = dunia.get("_musuh").get("102", null)
+	_semak(dekat != null and is_instance_valid(dekat)
+			and dekat.is_in_group(JenisMob.KUMPULAN_MENGEJAR)
+			and jauh != null and is_instance_valid(jauh)
+			and not jauh.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP13: mob dekat (KEJAR) masuk MobMengejar; mob jauh kekal di luar")
+	await _tunggu(160)
+	_semak(muzik.playing,
+		"MP14: muzik lawan tercetus bila mob mengejar pemain tempatan dalam radius")
+
+	# 3) Mob jauh bergerak menghampiri pemain tanpa perubahan keadaan server:
+	# semakan jarak berkala mesti memasukkannya ke MobMengejar.
+	jauh.global_position = Vector2(90.0, 0.0)
+	dunia.call("_segarkan_musik_musuh")
+	_semak(jauh.is_in_group(JenisMob.KUMPULAN_MENGEJAR),
+		"MP15: mob yang menghampiri pemain masuk MobMengejar selepas semakan jarak")
+
+	# 4) Putus sambungan / bersihkan entiti server: kumpulan dan muzik bersih.
+	dunia.call("_bersihkan_entiti_server_klien")
+	_semak(get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
+			and not muzik.playing,
+		"MP16: putus/bersihkan entiti kosongkan MobMengejar dan hentikan muzik serta-merta")
+
+	# 5) Logout (dunia MP dibuang): mob dekat cetuskan muzik, kemudian exit tree
+	# mesti kosongkan kumpulan dan hentikan muzik tanpa menunggu TEMPOH_LAWAN.
+	dunia.call("_on_musuh_update", {
+		"type": "musuh", "seq": 3,
+		"musuh": [buat_item.call(103, 80.0, 0.0)],
+	})
+	dunia.call("_proses_spawn_musuh_tertunda")
+	await _tunggu(160)
+	_semak(muzik.playing
+			and not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty(),
+		"MP17: mob dekat cetuskan muzik semula selepas sesi dibersihkan")
+	dunia.queue_free()
+	await _tunggu(160)
+	_semak(get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()
+			and not muzik.playing,
+		"MP18: logout/exit tree kosongkan MobMengejar dan hentikan muzik serta-merta")
 
 
 func _selesai() -> void:

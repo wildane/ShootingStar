@@ -76,16 +76,65 @@ static func set_mengejar(mob: Node, mengejar: bool) -> void:
 	else:
 		mob.remove_from_group(KUMPULAN_MENGEJAR)
 
+## Pemain tempatan untuk ujian jarak muzik lawan. Utamakan nod ber-meta
+## "local"; jika tiada (ujian/SP), guna nod Player pertama yang sah.
+static func pemain_tempatan_untuk_muzik(mob: Node) -> Node2D:
+	if mob == null or not is_instance_valid(mob):
+		return null
+	var pokok := mob.get_tree()
+	if pokok == null:
+		return null
+	var pemain_pertama: Node2D = null
+	for p in pokok.get_nodes_in_group("Player"):
+		if p == null or not is_instance_valid(p) or not (p is Node2D):
+			continue
+		if bool(p.get_meta("local", false)):
+			return p as Node2D
+		if pemain_pertama == null:
+			pemain_pertama = p as Node2D
+	return pemain_pertama
+
+## Radius deria munasabah untuk muzik lawan ikut jenis mob. Nilai diambil
+## daripada sifat deria/jarak yang memang digunakan AI mob masing-masing.
+static func radius_mengejar(mob: Node) -> float:
+	if mob == null or not is_instance_valid(mob):
+		return 0.0
+	# Lebah: jarak serang jauh; hanya marah apabila pemain menghampiri.
+	if "_marah" in mob:
+		var sj = mob.get("jarak_serang_jauh")
+		if (typeof(sj) == TYPE_FLOAT or typeof(sj) == TYPE_INT) and float(sj) > 0.0:
+			return float(sj)
+		return 330.0
+	# Boss AquaHusk: mula mengejar apabila pemain dalam jarak_jaga.
+	if mob.is_in_group("miniboss"):
+		for k in ["jarak_jaga", "jarak_serang"]:
+			var v = mob.get(k)
+			if (typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT) and float(v) > 0.0:
+				return float(v)
+		return 320.0
+	# Husk (detection_radius), Raider (jarak_cari_sasaran), Piranha
+	# (detection_radius), Semut (jarak_aggro).
+	for k in ["detection_radius", "jarak_cari_sasaran", "jarak_aggro", "jarak_lihat"]:
+		if k in mob:
+			var v = mob.get(k)
+			if (typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT) and float(v) > 0.0:
+				return float(v)
+	return 300.0
+
 ## Mob cermin MP: tentukan keahlian kumpulan muzik lawan daripada keadaan
-## yang dihantar server. Peraturan sama dengan mob SP masing-masing, jadi
-## Sfx.muzik_lawan dan pudar ambien dikongsi tanpa logik audio berasingan.
+## yang dihantar server DAN jarak kepada pemain tempatan. Mob jauh atau yang
+## hanya mengejar pemain lain tidak mencetuskan muzik lawan. Peraturan
+## keadaan sama dengan mob SP masing-masing, jadi Sfx.muzik_lawan dan pudar
+## ambien dikongsi tanpa logik audio berasingan.
 static func mengejar_dari_state_server(mob: Node, keadaan: int, marah: float) -> bool:
 	if mob == null or not is_instance_valid(mob):
 		return false
-	var pokok := mob.get_tree()
-	if pokok == null:
+	var pemain := pemain_tempatan_untuk_muzik(mob)
+	if pemain == null:
 		return false
-	if not is_instance_valid(pokok.get_first_node_in_group("Player")):
+	if not (mob is Node2D):
+		return false
+	if (mob as Node2D).global_position.distance_to(pemain.global_position) > radius_mengejar(mob):
 		return false
 	# Lebah: marah dan masih ada pemain (SP: _marah > 0 dan pemain sah).
 	if "_marah" in mob:

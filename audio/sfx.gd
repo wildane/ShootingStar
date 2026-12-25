@@ -342,6 +342,13 @@ func muzik_lawan(nyala: bool) -> void:
 		# Kembali ke ambien ruang angkasa.
 		_tukar_ambien(_ambien, 0.9)
 
+## Hentikan muzik lawan serta-merta dan reset pemasa TEMPOH_LAWAN.
+## Dipanggil bila keluar MP, putus sambungan atau sesi MP dibersihkan.
+func hentikan_muzik_lawan() -> void:
+	_masa_serangan = -1000.0
+	if _muzik_lawan != null:
+		muzik_lawan(false)
+
 # Muzik lawan dikawal senarai pusat JenisMob.KUMPULAN_MENGEJAR: mob
 # aggressive masuk senarai ini sebaik mula mengejar pemain, sebelum ia
 # menyentuh atau mencederakan pemain. Mob passive/neutral tidak masuk.

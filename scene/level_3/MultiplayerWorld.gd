@@ -157,6 +157,10 @@ var _metrik_langkau_jauh := 0
 var _metrik_frame := 0
 var _metrik_frame_langkau := 0
 
+# Sela semakan semula jarak muzik lawan mob cermin MP (saat).
+const SELA_SEMAK_MUSIK_MUSUH := 0.15
+var _masa_semak_musik_musuh := 0.0
+
 # Rujukan pemain tempatan untuk culling jarak (dikemas kini setiap fizik).
 var _pos_cull := Vector2.ZERO
 var _ada_pos_cull := false
@@ -223,6 +227,12 @@ func _ready() -> void:
 	if not NetworkManager.beg_tersimpan.is_empty():
 		_on_beg_update(NetworkManager.beg_tersimpan)
 
+func _exit_tree() -> void:
+	# Keluar MP/logout: jangan tinggalkan kumpulan muzik lawan atau muzik
+	# yang masih berbunyi selepas dunia MP dibuang.
+	_bersihkan_kumpulan_muzik_musuh()
+	_hentikan_muzik_lawan_mp()
+
 func _notification(what: int) -> void:
 	# App kembali dari latar belakang: posisi sasaran mungkin sudah jauh
 	# berubah. Snap terus, jangan gelek dari posisi lama.
@@ -268,6 +278,7 @@ func _physics_process(delta: float) -> void:
 	_gerakkan_meteorit(delta)
 	_proses_spawn_musuh_tertunda()
 	_gerakkan_musuh(delta)
+	_kemas_kini_muzik_musuh(delta)
 	# Buang musuh yang hilang dari snapshot selepas beberapa frame (elak pop).
 	for id in _musuh_hilang_frame.keys().duplicate():
 		if _musuh_mati.has(id) and not bool(_musuh_mati[id].get("selesai", false)):
@@ -1744,6 +1755,54 @@ func _kemas_kini_state_musuh(nod, state: Dictionary) -> void:
 		nod, int(state.get("keadaan", 0)), float(state.get("marah", 0.0)))
 	JenisMob.set_mengejar(nod, mengejar)
 
+## Semak semula keahlian MobMengejar untuk semua mob cermin secara berkala:
+## pemain atau mob boleh bergerak tanpa keadaan server berubah.
+func _kemas_kini_muzik_musuh(delta: float) -> void:
+	_masa_semak_musik_musuh += delta
+	if _masa_semak_musik_musuh < SELA_SEMAK_MUSIK_MUSUH:
+		return
+	_masa_semak_musik_musuh = 0.0
+	_segarkan_musik_musuh()
+
+func _segarkan_musik_musuh() -> void:
+	if _musuh.is_empty():
+		return
+	for id in _musuh.keys():
+		var nod = _musuh[id]
+		if nod == null or not is_instance_valid(nod):
+			continue
+		if _musuh_mati.has(id) or (nod is Node and (nod as Node).is_queued_for_deletion()):
+			JenisMob.set_mengejar(nod, false)
+			continue
+		var s: Dictionary = _musuh_sasaran.get(str(id), {})
+		var state = s.get("state", {})
+		var st: Dictionary = state if typeof(state) == TYPE_DICTIONARY else {}
+		var keadaan := int(st.get("keadaan", JenisMob.keadaan_nod(nod)))
+		var marah := float(st.get("marah", 0.0))
+		if st.is_empty() and "_marah" in nod:
+			var m = nod.get("_marah")
+			if typeof(m) == TYPE_FLOAT or typeof(m) == TYPE_INT:
+				marah = float(m)
+		JenisMob.set_mengejar(nod, JenisMob.mengejar_dari_state_server(nod, keadaan, marah))
+
+## Keluarkan semua nod daripada kumpulan muzik lawan (logout/putus/sesi baharu).
+func _bersihkan_kumpulan_muzik_musuh() -> void:
+	var pokok := Engine.get_main_loop() as SceneTree
+	if pokok == null:
+		return
+	for nod in pokok.get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR):
+		if nod != null and is_instance_valid(nod) and nod is Node:
+			(nod as Node).remove_from_group(JenisMob.KUMPULAN_MENGEJAR)
+
+## Hentikan muzik lawan serta-merta dan reset pemasa TEMPOH_LAWAN Sfx.
+func _hentikan_muzik_lawan_mp() -> void:
+	var pokok := Engine.get_main_loop() as SceneTree
+	if pokok == null:
+		return
+	var sfx := pokok.root.get_node_or_null("Sfx")
+	if sfx != null and sfx.has_method("hentikan_muzik_lawan"):
+		sfx.call("hentikan_muzik_lawan")
+
 func _gerakkan_musuh(delta: float) -> void:
 	for id in _musuh.keys():
 		_metrik_frame += 1
@@ -1840,6 +1899,7 @@ func _main_kesan_ikan_mati_mula(data: Dictionary) -> void:
 	var rot := float(data.get("rot", 0.0))
 	var arah := Vector2(float(data.get("arah_x", 1.0)), float(data.get("arah_y", 0.0)))
 	_musuh_mati[id] = {"selesai": false}
+	JenisMob.set_mengejar(nod, false)
 	var hc = nod.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("mainkan_animasi_mati_klien"):
 		hc.call("mainkan_animasi_mati_klien", pos, rot, arah)
@@ -1872,6 +1932,7 @@ func _main_kesan_musuh_mati(data: Dictionary) -> void:
 		_ikan_mati_tertunda[id] = data
 		return
 	_musuh_mati[id] = {"selesai": false}
+	JenisMob.set_mengejar(nod, false)
 	if nod.has_method("mainkan_mati_klien"):
 		nod.call("mainkan_mati_klien")
 	else:
@@ -5337,6 +5398,8 @@ func _bersihkan_entiti_server_klien() -> void:
 	_musuh_mati.clear()
 	_musuh_aktif.clear()
 	_ikan_mati_tertunda.clear()
+	_bersihkan_kumpulan_muzik_musuh()
+	_hentikan_muzik_lawan_mp()
 	_dron_pending.clear()
 	for id in _label_nama.keys():
 		var lbl = _label_nama[id]
