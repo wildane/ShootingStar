@@ -7,9 +7,7 @@ extends Node2D
 ## - Pistol auto-aim; badan hadap musuh tanpa ubah gerakan/kelajuan.
 ## - Ikon reload 360° selama 1 s di atas pistol (anak pemain), kemudian hilang.
 ## - Peluru DroneBullet speed 600, max_range 200, damage 1; tidak cedera player.
-## - Raycast dari muncung: musuh terbuka kena; musuh di belakang dinding tidak
-##   kena; kesan peluru/hit pada titik collision pertama.
-## - MP: klien hantar gun_shot, server raycast sama, tolak hit tembus collision.
+## - MP: klien hantar gun_shot, server sahkan tangan/julat 200, tolak HP mob.
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
@@ -26,7 +24,6 @@ const PORT := 8896
 const PORT_ENET := 8895
 const URL := "ws://127.0.0.1:8896"
 const ID_MOB_UJI := 900001
-const ID_MOB_UJI_DINDING := 900002
 
 class MobUji extends CharacterBody2D:
 	var jenis: int = JenisMob.Jenis.AGGRESSIVE
@@ -47,16 +44,6 @@ class MobUji extends CharacterBody2D:
 
 	func take_damage(jumlah: float) -> void:
 		hp = maxi(0, hp - int(round(jumlah)))
-
-class DindingUji extends StaticBody2D:
-	func _ready() -> void:
-		collision_layer = 2
-		collision_mask = 0
-		var cs := CollisionShape2D.new()
-		var segi := RectangleShape2D.new()
-		segi.size = Vector2(80.0, 10.0)
-		cs.shape = segi
-		add_child(cs)
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -127,36 +114,6 @@ func _arahan_pistol_ke(pistol: Node2D, sasaran: Node2D) -> float:
 		(sasaran.global_position - pistol.global_position).angle())
 
 
-func _buat_dinding(pos: Vector2, rot: float) -> DindingUji:
-	var d := DindingUji.new()
-	add_child(d)
-	d.global_position = pos
-	d.global_rotation = rot
-	return d
-
-
-func _raycast_ujian(asal: Vector2, hujung: Vector2) -> Dictionary:
-	var q := PhysicsRayQueryParameters2D.create(asal, hujung)
-	q.collision_mask = GunAutoFireRef.MASK_SOLID
-	q.collide_with_bodies = true
-	q.collide_with_areas = false
-	return _pemain.get_world_2d().direct_space_state.intersect_ray(q)
-
-
-func _jarak_kesan_terdekat(titik: Vector2) -> float:
-	var terdekat: float = INF
-	for n in get_tree().get_nodes_in_group("KesanHentamanGun"):
-		if n is Node2D and is_instance_valid(n):
-			terdekat = minf(terdekat, (n as Node2D).global_position.distance_to(titik))
-	return terdekat
-
-
-func _bersih_kesan_gelombang() -> void:
-	for n in get_tree().get_nodes_in_group("KesanHentamanGun"):
-		if is_instance_valid(n):
-			n.queue_free()
-
-
 # ==========================================================
 # SP
 # ==========================================================
@@ -217,7 +174,6 @@ func _uji_sp() -> void:
 	belakang.queue_free()
 	var sasaran := _buat_mob(Vector2(1110.0, 1140.0), 10) # ~178 px, depan-kanan
 	depan.queue_free()
-	await get_tree().physics_frame
 	await get_tree().process_frame
 	var sudut_sasaran: float = (sasaran.global_position - _pemain.global_position).angle()
 	pistol.set_process(true)
@@ -316,63 +272,6 @@ func _uji_sp() -> void:
 				_semak(absf(angle_difference(sprite_ang.rotation, sudut_ang)) < 0.25,
 					"SP16: badan Angkasa menghadap musuh semasa auto-aim")
 
-	# --- Raycast Gun (SP): musuh terbuka kena, musuh di belakang dinding tidak ---
-	sasaran.queue_free()
-	await _tunggu(60)
-	_bersih_kesan_gelombang()
-	await _tunggu(20)
-	var asal_uji: Vector2 = GunAutoFireRef.posisi_tembak(_pemain)
-	var mob_buka := _buat_mob(asal_uji + Vector2(0.0, 100.0), 10)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	var eks_buka := _raycast_ujian(asal_uji, mob_buka.global_position)
-	_semak(not eks_buka.is_empty()
-			and GunAutoFireRef.musuh_dari_collider(eks_buka.get("collider")) == mob_buka,
-		"SP20: raycast dari muncung mengenai musuh terbuka dahulu")
-	var pel_buka := GunAutoFireRef.tembak_sp(_pemain, mob_buka)
-	await _tunggu(40)
-	_semak(pel_buka != null and absf(float(pel_buka.get("jarak_perhenti"))
-				- asal_uji.distance_to(eks_buka.get("position", mob_buka.global_position))) < 1.5,
-		"SP21: peluru visual bergerak berhenti di titik raycast musuh")
-	await _tunggu(260)
-	var pos_eks_buka: Vector2 = eks_buka.get("position", mob_buka.global_position)
-	_semak(mob_buka.hp == 9,
-		"SP22: tembakan musuh terbuka kena (HP 10 -> 9)")
-	_semak(_jarak_kesan_terdekat(pos_eks_buka) <= 1.5,
-		"SP23: kesan hit pada titik collision pertama musuh")
-	mob_buka.queue_free()
-	await _tunggu(30)
-	_bersih_kesan_gelombang()
-	await _tunggu(20)
-
-	var mob_dinding := _buat_mob(asal_uji + Vector2(0.0, 100.0), 10)
-	var tengah := asal_uji.lerp(mob_dinding.global_position, 0.45)
-	var arah_uji: Vector2 = (mob_dinding.global_position - asal_uji).normalized()
-	var dinding := _buat_dinding(tengah, arah_uji.angle() + PI * 0.5)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	var eks_dinding := _raycast_ujian(asal_uji, mob_dinding.global_position)
-	_semak(not eks_dinding.is_empty() and eks_dinding.get("collider") == dinding
-			and GunAutoFireRef.musuh_dari_collider(eks_dinding.get("collider")) == null,
-		"SP24: raycast berhenti pada dinding sebelum musuh di belakang")
-	var pel_dinding := GunAutoFireRef.tembak_sp(_pemain, mob_dinding)
-	await _tunggu(40)
-	_semak(pel_dinding != null
-			and float(pel_dinding.get("jarak_perhenti")) < asal_uji.distance_to(mob_dinding.global_position) - 10.0,
-		"SP25: peluru visual berhenti pada dinding, bukan menembusi musuh")
-	await _tunggu(260)
-	var pos_eks_dinding: Vector2 = eks_dinding.get("position", tengah)
-	_semak(mob_dinding.hp == 10,
-		"SP26: musuh di belakang dinding tidak kena (HP kekal 10)")
-	_semak(_jarak_kesan_terdekat(pos_eks_dinding) <= 1.5
-			and _jarak_kesan_terdekat(mob_dinding.global_position) > 10.0,
-		"SP27: kesan peluru pada titik dinding, bukan pada musuh di belakang")
-	dinding.queue_free()
-	mob_dinding.queue_free()
-	await _tunggu(30)
-	_bersih_kesan_gelombang()
-	await _tunggu(20)
-
 	# Keluarkan Gun dari tangan -> pistol tersimpan automatik (tiada toggle).
 	pistol.set_process(false)
 	EquipSenjataRef.set_slot_items(_pemain, {})
@@ -395,8 +294,7 @@ func _uji_sp() -> void:
 		"SP19: buang Gun dari Left Hand -> pistol tersimpan semula")
 
 	pistol.queue_free()
-	if sasaran != null and is_instance_valid(sasaran):
-		sasaran.queue_free()
+	sasaran.queue_free()
 	if is_instance_valid(_pemain):
 		_pemain.queue_free()
 		_pemain = null
@@ -533,12 +431,7 @@ func _uji_mp() -> void:
 		return
 	var mirror := _cari_musuh_mp(ID_MOB_UJI)
 	_semak(mirror != null, "MP4: cermin mob ujian %d muncul" % ID_MOB_UJI)
-	var ada_mob2: bool = await _tunggu_syarat(3000, func():
-		return _cari_musuh_mp(ID_MOB_UJI_DINDING) != null)
-	var mirror2 := _cari_musuh_mp(ID_MOB_UJI_DINDING)
-	_semak(ada_mob2 and mirror2 != null,
-		"MP4b: cermin mob ujian dinding %d muncul" % ID_MOB_UJI_DINDING)
-	_pemain.global_position = Vector2(141.0, 350.0)
+	_pemain.global_position = Vector2(141.0, 250.0)
 	var sprite_base := _pemain.get_node_or_null("SpriteBase") as Node2D
 	if sprite_base != null:
 		sprite_base.rotation = 0.0
@@ -581,8 +474,6 @@ func _uji_mp() -> void:
 	_semak(damage_semua_satu and hp_terendah <= 18,
 		"MP7: server tolak HP mob 1 setiap peluru (HP terendah %d)" % hp_terendah)
 	_semak(reload_ke, "MP8: gun_shot kedua membawa isyarat reload 1 s untuk semua klien")
-	await _tunggu_syarat(1200, func():
-		return is_instance_valid(mirror) and int(mirror.get("hp")) <= hp_terendah)
 	var hp_mirror: int = int(mirror.get("hp")) if is_instance_valid(mirror) else -1
 	_semak(hp_mirror <= 18 and hp_mirror >= hp_terendah,
 		"MP9: HP cermin mob dikemas kini ikut HP server (%d, terendah %d)" % [hp_mirror, hp_terendah])
@@ -613,39 +504,6 @@ func _uji_mp() -> void:
 		if str(k.get("kesan", "")) == "gun_shot":
 			ada_kesan_palsu = true
 	_semak(not ada_kesan_palsu, "MP11: server tolak gun_shot kepada mob tidak sah")
-	# Server raycast: musuh di belakang dinding tidak kena; kesan pada dinding.
-	_bersih_kesan_gelombang()
-	await _tunggu(20)
-	_kesan_gelombang.clear()
-	NetworkManager.send({"type": "gun_shot", "id_musuh": ID_MOB_UJI_DINDING,
-		"dx": 141.0, "dy": 350.0})
-	var ada_hentam: bool = await _tunggu_syarat(600, func():
-		for k in _kesan_gelombang:
-			if str(k.get("kesan", "")) == "gun_hentam":
-				return true
-		return false)
-	var pos_hentam := Vector2.ZERO
-	var ada_hit_dinding := false
-	for k in _kesan_gelombang:
-		var jen := str(k.get("kesan", ""))
-		if jen == "gun_hit" and int(k.get("musuh", 0)) == ID_MOB_UJI_DINDING:
-			ada_hit_dinding = true
-		if jen == "gun_hentam":
-			pos_hentam = Vector2(float(k.get("x", 0.0)), float(k.get("y", 0.0)))
-	_semak(ada_hentam and absf(pos_hentam.x - 178.0) < 8.0
-			and absf(pos_hentam.y - 350.0) < 15.0,
-		"MP14: server hantar gun_hentam pada titik dinding (%s)" % str(pos_hentam))
-	_semak(_jarak_kesan_terdekat(pos_hentam) <= 2.0,
-		"MP15: klien nampak kesan hentaman Gun pada titik dinding")
-	await _tunggu(300)
-	for k in _kesan_gelombang:
-		if str(k.get("kesan", "")) == "gun_hit" and int(k.get("musuh", 0)) == ID_MOB_UJI_DINDING:
-			ada_hit_dinding = true
-	_semak(not ada_hit_dinding,
-		"MP13: server tolak gun_hit musuh di belakang dinding")
-	var hp_dinding: int = int(mirror2.get("hp")) if is_instance_valid(mirror2) else -1
-	_semak(hp_dinding == 20,
-		"MP16: HP musuh di belakang dinding kekal 20 (cermin %d)" % hp_dinding)
 	# Server tolak tembakan di luar julat 200 px.
 	_pemain.global_position = Vector2(141.0, 900.0)
 	await _tunggu(500)

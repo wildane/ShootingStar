@@ -50,7 +50,6 @@ const SkripNetwork := preload("res://NetworkManager.gd")
 const TURRET_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const GUN_BULLET_SCENE := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
-const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const JARAK_HANTAR := 0.05
 ## Jarak sentuh pemain dengan mayat GalaxyFish (sama dengan server).
 const JARAK_HARVEST_MAYAT := 24.0
@@ -2484,9 +2483,6 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "gun_hit":
 		_main_kesan_drone_hit(data)
 		return
-	if jenis == "gun_hentam":
-		_main_kesan_gun_hentam(data)
-		return
 	if jenis == "gun_luput":
 		_main_kesan_drone_luput(data)
 		return
@@ -4122,29 +4118,14 @@ func _main_kesan_drone_hit(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", data.get("mx", 0.0))), float(data.get("y", data.get("my", 0.0))))
 	var hp := int(data.get("hp", 0))
 	var hp_maks := int(data.get("max_hp", 0))
-	var senjata := str(data.get("senjata", "drone"))
 	if mob != null and is_instance_valid(mob):
-		if senjata != "gun":
-			pos = (mob as Node2D).global_position
+		pos = (mob as Node2D).global_position
 		_kemas_kini_musuh(mob, hp)
 		if _musuh_sasaran.has(id):
 			_musuh_sasaran[id]["hp"] = hp
 		DamageNumber.tunjuk(mob, pos, float(data.get("damage", 0.0)))
 		if hp_maks > 0:
 			DamageNumber.tunjuk_hp(mob, hp, hp_maks)
-	if senjata == "gun":
-		_kesan_hentaman_gun(pos)
-
-func _main_kesan_gun_hentam(data: Dictionary) -> void:
-	_buang_peluru_dron(int(data.get("pid", 0)))
-	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-	_kesan_hentaman_gun(pos)
-
-func _kesan_hentaman_gun(pos: Vector2) -> void:
-	var akar: Node = get_tree().current_scene if is_inside_tree() else null
-	if akar == null:
-		akar = self
-	GunAutoFireRef.papar_kesan_hentaman(pos, akar)
 
 func _main_kesan_drone_luput(data: Dictionary) -> void:
 	_buang_peluru_dron(int(data.get("pid", 0)))
