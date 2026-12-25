@@ -382,11 +382,14 @@ func _bina_ui() -> void:
 	pager_beg = HBoxContainer.new()
 	pager_beg.name = "PagerBeg"
 	pager_beg.alignment = BoxContainer.ALIGNMENT_CENTER
-	pager_beg.add_theme_constant_override("separation", 8)
+	# BAG INVENTORY ada butang Up/Down di pager bawah; rapatkan jarak dan
+	# kecilkan anak panah supaya footer + kolum aksi muat dalam panel 264 px.
+	pager_beg.add_theme_constant_override("separation", 2 if mod_sumber == "beg" else 8)
 	susun.add_child(pager_beg)
 	if mod_sumber == "beg":
 		butang_down_beg = _cipta_anak_panah("ButangDownBeg", "Down", 0,
 			_turun_semua, true)
+		butang_down_beg.custom_minimum_size = Vector2(24.0, 18.0)
 		pager_beg.add_child(butang_down_beg)
 		TemaPerabot.kemas_butang_anak_panah(butang_down_beg, IKON_TURUN, "Down")
 	butang_sebelum_beg = _cipta_anak_panah("SebelumBeg", "<", -1, _tukar_halaman_beg)
@@ -402,6 +405,7 @@ func _bina_ui() -> void:
 	if mod_sumber == "beg":
 		butang_up_beg = _cipta_anak_panah("ButangUpBeg", "Up", 1,
 			_naik_semua, true)
+		butang_up_beg.custom_minimum_size = Vector2(24.0, 18.0)
 		pager_beg.add_child(butang_up_beg)
 		TemaPerabot.kemas_butang_anak_panah(butang_up_beg, IKON_NAIK, "Up")
 		_jarak_anak_panah(pager_beg, butang_down_beg, butang_up_beg)

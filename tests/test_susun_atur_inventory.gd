@@ -164,6 +164,16 @@ func _jalan() -> void:
 		"BAG: Bottle of Water dari grid BAG -> Use disabled, Drop aktif")
 	_semak_kolum("BAG", bag, bag.grid_beg, bag.butang_drop.get_parent(),
 		[bag.butang_use, bag.butang_drop, bag.butang_drop_semua], 78.0)
+	var br: Rect2 = bag.get_global_rect()
+	_semak(br.size.is_equal_approx(Vector2(264.0, 472.0)),
+		"BAG: panel kekal 264x472 dan muat skrin potret (%s)" % str(br.size))
+	_semak(br.encloses(close_bag.get_global_rect())
+			and close_bag.get_global_rect().position.y > bag.grid_beg.get_global_rect().end.y,
+		"BAG: butang Close penuh di bawah grid dan dalam panel")
+	var kr_bag: Rect2 = bag.butang_drop.get_parent().get_global_rect()
+	_semak(absf(kr_bag.end.x - (br.end.x - 8.0)) <= 1.0,
+		"BAG: kolum butang aksi di tepi kanan panel tanpa terpotong (%.1f vs %.1f)"
+		% [kr_bag.end.x, br.end.x - 8.0])
 
 	# --- Character / Player Inventory ---
 	var player = SHIP_PANEL.new()
@@ -227,6 +237,16 @@ func _jalan() -> void:
 	_semak(absf(kolum_storan.end.x - (pr_storan.end.x - 8.0)) <= 1.0,
 		"STORAGE: kolum butang berada di tepi kanan panel (%.1f vs %.1f)"
 		% [kolum_storan.end.x, pr_storan.end.x - 8.0])
+	# BAG guna saiz butang Use/Drop/Drop All yang sama dengan Storage.
+	var saiz_bag_use: Vector2 = bag.butang_use.get_global_rect().size
+	var saiz_bag_drop: Vector2 = bag.butang_drop.get_global_rect().size
+	_semak(absf(saiz_bag_use.x - saiz_use.x) <= 0.5
+			and absf(saiz_bag_use.y - saiz_use.y) <= 1.0
+			and absf(saiz_bag_drop.x - saiz_storan.x) <= 0.5
+			and absf(saiz_bag_drop.y - saiz_storan.y) <= 1.0,
+		"BAG: saiz Use/Drop/Drop All sama dengan Storage (Use %.1f x %.1f vs %.1f x %.1f, Drop %.1f x %.1f vs %.1f x %.1f)"
+		% [saiz_bag_use.x, saiz_bag_use.y, saiz_use.x, saiz_use.y,
+			saiz_bag_drop.x, saiz_bag_drop.y, saiz_storan.x, saiz_storan.y])
 
 	print("LULUS=", lulus)
 	await get_tree().process_frame
