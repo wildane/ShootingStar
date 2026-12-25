@@ -72,13 +72,14 @@ func _jalan() -> void:
 	_semak((gerudi.call("glow_v") as Dictionary).is_empty(),
 		"a0: alat mati, tiada geometri glow")
 
-	# Alat hidup tanpa sasaran: tiada glow (drill berhenti).
+	# Alat hidup tanpa sasaran: glow V kekal menyala, animasi gerudi berhenti.
 	kapal.set("_alat_aktif", true)
 	_lombong(kapal, 1.0 / 60.0)
 	gerudi.call("_process", 1.0 / 60.0)
-	var v_kosong: Dictionary = gerudi.call("glow_v")
-	_semak(v_kosong.is_empty() and gerudi.get("hidup") == false,
-		"a1: alat hidup tanpa sasaran, glow tiada dan gerudi berhenti")
+	var v_menyala: Dictionary = gerudi.call("glow_v")
+	_semak(not v_menyala.is_empty() and bool(gerudi.get("menyala"))
+			and gerudi.get("hidup") == false,
+		"a1: alat hidup tanpa sasaran, glow V kekal menyala dan gerudi berhenti")
 
 	# Sasaran sah dalam julat: glow garisan V wujud semula.
 	var meteor: Node2D = _buat_meteorit(akar, Vector2(0.0, -20.0))
@@ -203,15 +204,16 @@ func _jalan() -> void:
 	meteor.set("global_center_position", Vector2(0.0, -60.0))
 	_lombong(kapal, 1.5)
 	_semak(int(meteor.get("hp")) == 10, "f5: hujung gerudi tidak sentuh, HP meteorit kekal")
-	_semak((gerudi.call("glow_v") as Dictionary).is_empty()
-			and gerudi.get("hidup") == false,
-		"f6: tiada sasaran dalam julat -> glow hilang dan gerudi berhenti")
+	_semak(not (gerudi.call("glow_v") as Dictionary).is_empty()
+			and gerudi.get("hidup") == false and bool(gerudi.get("menyala")),
+		"f6: tiada sasaran dalam julat -> glow kekal, gerudi berhenti")
 
 	# Alat dimatikan: glow hilang.
 	kapal.call("_togol_alat_lombong")
 	gerudi.call("_process", 1.0 / 60.0)
 	_semak(kapal.get("_alat_aktif") == false, "e1: Mining Tool dimatikan")
-	_semak(gerudi.get("hidup") == false, "e2: gerudi berhenti")
+	_semak(gerudi.get("hidup") == false and gerudi.get("menyala") == false,
+		"e2: gerudi berhenti dan glow padam")
 	_semak((gerudi.call("glow_v") as Dictionary).is_empty(),
 		"e3: glow hilang bila alat dimatikan")
 

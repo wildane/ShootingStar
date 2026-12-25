@@ -139,6 +139,11 @@ class GerudiBerputar:
 	var warna: Color = WARNA
 	var warna_alur: Color = WARNA_ALUR_BIRU
 
+	## True bila Mining Tool hidup: glow V sentiasa dilukis dan berdenyut,
+	## walaupun gerudi belum menyentuh sasaran. Berasingan daripada `hidup`
+	## supaya glow tidak hilang bila tiada sasaran.
+	var menyala: bool = false
+	## True bila gerudi sedang menggerudi (animasi alur/tujah aktif).
 	var hidup: bool = false
 	## True bila gerudi sedang menusuk objek lombong: putaran laju + tujah.
 	var menyentuh: bool = false
@@ -155,15 +160,18 @@ class GerudiBerputar:
 		set_process(true)
 
 	func _process(delta: float) -> void:
-		if not hidup:
+		if not menyala and not hidup:
 			return
 		_masa += delta
-		var laju: float = LAJU_ALUR if menyentuh else LAJU_ALUR_LAHAN
-		_alur = fmod(_alur + delta * laju, JARAK_ALUR)
-		# Tujah: gerudi maju ke arah batu lalu berundur, hanya bila menyentuh.
-		if menyentuh:
-			var tujah: float = 0.5 - 0.5 * cos(_masa * TAU * LAJU_TUJAH)
-			position = _asal + Vector2(0.0, -JARAK_TUJAH * tujah)
+		if hidup:
+			var laju: float = LAJU_ALUR if menyentuh else LAJU_ALUR_LAHAN
+			_alur = fmod(_alur + delta * laju, JARAK_ALUR)
+			# Tujah: gerudi maju ke arah batu lalu berundur, hanya bila menyentuh.
+			if menyentuh:
+				var tujah: float = 0.5 - 0.5 * cos(_masa * TAU * LAJU_TUJAH)
+				position = _asal + Vector2(0.0, -JARAK_TUJAH * tujah)
+			else:
+				position = _asal
 		else:
 			position = _asal
 		queue_redraw()
@@ -173,7 +181,7 @@ class GerudiBerputar:
 	## (0, GLOW_HUJUNG_Y), kanan cermin daripadanya. Tiada titik isi padu.
 	## Pulangan kosong bila gerudi mati, jadi glow hilang bersama gerudi.
 	func glow_v() -> Dictionary:
-		if not hidup:
+		if not menyala and not hidup:
 			return {}
 		var hujung := Vector2(0.0, GLOW_HUJUNG_Y)
 		return {
@@ -184,7 +192,7 @@ class GerudiBerputar:
 		}
 
 	func _draw() -> void:
-		if not hidup:
+		if not menyala and not hidup:
 			return
 		var denyut: float = 0.88 + 0.12 * sin(_masa * 12.0)
 		# Glow GARISAN V sian: dua garisan nipis bercahaya dari pangkal lebar
@@ -208,7 +216,10 @@ class GerudiBerputar:
 					minf(warna.b * 1.08, 1.0), GLOW_ALFA_TERAS * denyut), GLOW_TEBAL_TERAS, true)
 		# Alur spiral: bergerak ke bawah badan gerudi dan miring bergilir,
 		# jadi nampak berpusing pada paksi panjang, bukan seperti kipas.
-		# Gerudi asal dalam PNG kekal kelihatan di bawah alur ini.
+		# Gerudi asal dalam PNG kekal kelihatan di bawah alur ini. Alur hanya
+		# dilukis semasa gerudi benar-benar menggerudi; glow V kekal menyala.
+		if not hidup:
+			return
 		var panjang: float = PANGKAL_Y - HUJUNG_Y
 		var i: int = 0
 		while true:
@@ -320,6 +331,8 @@ func set_keadaan_lombong(hidup: bool, menyentuh: bool, warna_html: String = "", 
 		_gerudi.warna = Color.html(warna_html)
 	if warna_alur_html != "":
 		_gerudi.warna_alur = Color.html(warna_alur_html)
+	# Glow V ikut Mining Tool hidup; animasi dan bunyi hanya bila menyentuh.
+	_gerudi.menyala = hidup
 	var aktif: bool = hidup and menyentuh
 	_gerudi.hidup = aktif
 	_gerudi.menyentuh = aktif
@@ -724,6 +737,7 @@ func _hentikan_gegar_sasaran() -> void:
 ## Hidupkan atau matikan rupa gerudi. Bila mati, kedudukan badan dipulihkan.
 func _set_gerudi_aktif(aktif: bool) -> void:
 	if _gerudi != null and is_instance_valid(_gerudi):
+		_gerudi.menyala = aktif
 		_gerudi.hidup = aktif
 		_gerudi.menyentuh = aktif and _gerudi.menyentuh
 		_gerudi.queue_redraw()
@@ -746,6 +760,8 @@ func _set_gerudi_aktif(aktif: bool) -> void:
 func _hentikan_gerudi_tanpa_sasaran() -> void:
 	_set_tembus(true)
 	if _gerudi != null and is_instance_valid(_gerudi):
+		# Mining Tool masih hidup: glow V kekal menyala walaupun tiada sasaran.
+		_gerudi.menyala = true
 		_gerudi.hidup = false
 		_gerudi.menyentuh = false
 		_gerudi.queue_redraw()

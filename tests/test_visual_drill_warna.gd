@@ -115,12 +115,13 @@ func _jalan() -> void:
 	_semak((gerudi.call("glow_v") as Dictionary).is_empty(),
 		"w3: drill mati tiada kesan glow")
 
-	# Drill hidup tetapi tiada sasaran: kesan tidak muncul.
+	# Drill hidup tetapi tiada sasaran: glow biru kekal kelihatan.
 	kapal.set("_alat_aktif", true)
 	_lombong(kapal, 1.0 / 60.0)
-	_semak(bool(gerudi.get("hidup")) == false
-			and (gerudi.call("glow_v") as Dictionary).is_empty(),
-		"w4: drill hidup tanpa sentuhan tiada kesan")
+	_semak(bool(gerudi.get("hidup")) == false and bool(gerudi.get("menyala"))
+			and not (gerudi.call("glow_v") as Dictionary).is_empty()
+			and _biru(gerudi.get("warna")) and _biru(gerudi.get("warna_alur")),
+		"w4: drill hidup tanpa sentuhan tunjuk glow biru")
 	var meteor: Node2D = _buat_meteorit(akar, Vector2(0.0, -20.0))
 	await get_tree().process_frame
 
@@ -131,13 +132,14 @@ func _jalan() -> void:
 			and bool(gerudi.get("menyentuh")) and _biru(gerudi.get("warna")),
 		"w5: drill biasa menyentuh sasaran tunjuk kesan biru")
 
-	# Berhenti menyentuh (meteorit jauh): kesan hilang.
+	# Berhenti menyentuh (meteorit jauh): glow biru kekal, gerudi berhenti.
 	_pindah_meteorit(meteor, Vector2(0.0, -200.0))
 	await get_tree().process_frame
 	_lombong(kapal, 1.0 / 60.0)
-	_semak(bool(gerudi.get("hidup")) == false
-			and (gerudi.call("glow_v") as Dictionary).is_empty(),
-		"w6: kesan biru hilang bila drill berhenti/tidak menyentuh")
+	_semak(bool(gerudi.get("hidup")) == false and bool(gerudi.get("menyentuh")) == false
+			and not (gerudi.call("glow_v") as Dictionary).is_empty()
+			and _biru(gerudi.get("warna")),
+		"w6: kesan biru kekal bila drill berhenti/tidak menyentuh")
 
 	# Sambung sentuh semula: kesan biru muncul semula.
 	_pindah_meteorit(meteor, Vector2(0.0, -20.0))
@@ -163,8 +165,9 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_lombong(kapal, 1.0 / 60.0)
 	_semak(bool(gerudi.get("hidup")) == false
-			and (gerudi.call("glow_v") as Dictionary).is_empty(),
-		"w11: kesan merah hilang bila drill berhenti/tidak menyentuh")
+			and not (gerudi.call("glow_v") as Dictionary).is_empty()
+			and _merah(gerudi.get("warna")) and _merah(gerudi.get("warna_alur")),
+		"w11: kesan merah kekal kelihatan bila drill berhenti/tidak menyentuh")
 
 	# MP: cermin klien ikut state server, warna betul untuk kedua-dua jenis.
 	var asal_aktif: bool = NetworkManager.aktif
@@ -194,9 +197,10 @@ func _jalan() -> void:
 
 	kapal_mp.call("pakai_state_kapal_server", _snapshot_mp(kapal_mp, 1, true, false))
 	await get_tree().process_frame
-	_semak(bool(gerudi_mp.get("hidup")) == false
-			and (gerudi_mp.call("glow_v") as Dictionary).is_empty(),
-		"m3: klien MP padam kesan bila server hantar drill tidak menyentuh")
+	_semak(bool(gerudi_mp.get("hidup")) == false and bool(gerudi_mp.get("menyala"))
+			and not (gerudi_mp.call("glow_v") as Dictionary).is_empty()
+			and _merah(gerudi_mp.get("warna")) and _merah(gerudi_mp.get("warna_alur")),
+		"m3: klien MP kekalkan glow merah bila drill hidup tapi tidak menyentuh")
 
 	# State server hidup+menyentuh semula: kesan merah kembali (bukan biru).
 	kapal_mp.call("pakai_state_kapal_server", _snapshot_mp(kapal_mp, 1, true, true))
