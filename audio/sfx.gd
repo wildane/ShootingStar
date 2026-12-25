@@ -59,7 +59,15 @@ const RMS_FAIL_MP3: Dictionary = {
 	"harvest_kapak_laju": -24.78,
 	"harvest_sekali": -17.22,
 	"mati": -18.0,
+	"craft_tekan": -27.07,
+	"craft_progres": -31.26,
 }
+## Bunyi UI perabot craft (fail sebenar dalam audio/). Aras sasaran RMS efektif
+## ditetapkan Wildan; bunyi tidak boleh lebih kuat daripada nilai ini.
+const BUNYI_CRAFT_TEKAN: String = "craft_tekan"
+const BUNYI_CRAFT_PROGRES: String = "craft_progres"
+const ARAS_CRAFT_TEKAN: float = -27.1
+const ARAS_CRAFT_PROGRES: float = -31.3
 ## Bunyi langkah pemain tempatan. Hanya dimainkan di klien tempatan, tidak
 ## pernah disiarkan kepada klien lain atau dimainkan di server.
 const KUNCI_LANGKAH_PEMAIN: String = "langkah_pemain"
@@ -86,6 +94,9 @@ var _aliran_gelung: Dictionary = {}
 var _gelung: Dictionary = {}
 ## Token pembatal untuk henti gelung bertangguh (elak potong bunyi ketukan).
 var _gelung_batal: Dictionary = {}
+## Pemain gelung bunyi progres craft (UI menu) dan pemilik aktifnya.
+var _pemain_craft_progres: AudioStreamPlayer = null
+var _pemilik_craft_progres: Object = null
 var _pemain_2d: Array[AudioStreamPlayer2D] = []
 var _giliran_2d: int = 0
 var _audio_diputar: int = 0
@@ -190,6 +201,10 @@ func _ready() -> void:
 	_sedia_fail_audio("harvest_sekali", "harvest_sekali.mp3")
 	# Bunyi pemain mati (fail sebenar, sekali sahaja setiap kematian).
 	_sedia_fail_audio("mati", "bunyi_player_mati.mp3")
+	# Bunyi UI perabot craft: tekan butang + gelung semasa bar kemajuan bergerak.
+	_sedia_fail_audio(BUNYI_CRAFT_TEKAN, "bunyi_craft_tekan.mp3")
+	_sedia_gelung_stream(BUNYI_CRAFT_PROGRES, "bunyi_craft_progres.mp3")
+	_rms_sumber[BUNYI_CRAFT_PROGRES] = float(RMS_FAIL_MP3.get(BUNYI_CRAFT_PROGRES, -31.26))
 	# Satu ketukan kapak bersih (satu-shot, bukan gelung) + gelung gerudi WAV
 	# tanpa celah/padding; kapak tidak lagi menggunakan gelung.
 	_sedia_wav_audio("harvest_kapak_ketuk", "harvest_kapak_ketuk.wav")
@@ -214,6 +229,108 @@ func pasang_klik(akar: Node) -> void:
 
 func _bunyi_klik() -> void:
 	mainkan("klik", -7.0)
+
+## Pasang bunyi tekan perabot craft pada semua butang di bawah `akar`.
+func pasang_klik_craft(akar: Node) -> void:
+	for anak in akar.get_children():
+		if anak is Button and not anak.pressed.is_connected(_bunyi_klik_craft):
+			anak.pressed.connect(_bunyi_klik_craft)
+		pasang_klik_craft(anak)
+
+func _bunyi_klik_craft() -> void:
+	mainkan_craft_tekan()
+
+func _sedang_server_audio() -> bool:
+	var nm := get_node_or_null("/root/NetworkManager")
+	return nm != null and bool(nm.get("mod_server"))
+
+## Bunyi tekan butang UI perabot craft: sekali, pemain tempatan sahaja.
+func mainkan_craft_tekan() -> void:
+	if _sedang_server_audio():
+		return
+	if not _pemain.has(BUNYI_CRAFT_TEKAN):
+		return
+	var senarai: Array = _pemain[BUNYI_CRAFT_TEKAN]
+	if senarai.is_empty():
+		return
+	var idx: int = int(_giliran.get(BUNYI_CRAFT_TEKAN, 0))
+	_giliran[BUNYI_CRAFT_TEKAN] = (idx + 1) % senarai.size()
+	var pemain: AudioStreamPlayer = senarai[idx]
+	pemain.volume_db = ARAS_CRAFT_TEKAN - rms_sumber_db(BUNYI_CRAFT_TEKAN)
+	pemain.pitch_scale = 1.0
+	pemain.play()
+
+## Bunyi ambil hasil output craft: pemain tempatan sahaja (tiada siaran MP).
+func mainkan_dapat_item_ui() -> void:
+	if _sedang_server_audio():
+		return
+	if not _pemain.has("dapat_item"):
+		return
+	var senarai: Array = _pemain["dapat_item"]
+	if senarai.is_empty():
+		return
+	var idx: int = int(_giliran.get("dapat_item", 0))
+	_giliran["dapat_item"] = (idx + 1) % senarai.size()
+	var pemain: AudioStreamPlayer = senarai[idx]
+	pemain.volume_db = isipadu_terlaras("dapat_item", -4.0)
+	pemain.pitch_scale = 1.0
+	pemain.play()
+
+func _pemain_progres_audio() -> AudioStreamPlayer:
+	if _pemain_craft_progres == null or not is_instance_valid(_pemain_craft_progres):
+		_pemain_craft_progres = AudioStreamPlayer.new()
+		_pemain_craft_progres.name = "PemainCraftProgres"
+		_pemain_craft_progres.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_pemain_craft_progres)
+	return _pemain_craft_progres
+
+## Mula gelung bunyi progres craft untuk `pemilik` (menu yang terbuka).
+## Pemain tempatan sahaja; tidak disiarkan ke klien lain.
+func mula_craft_progres(pemilik: Node = null) -> void:
+	if _sedang_server_audio():
+		return
+	if not _aliran_gelung.has(BUNYI_CRAFT_PROGRES):
+		return
+	if pemilik != null and _pemilik_craft_progres != null \
+			and is_instance_valid(_pemilik_craft_progres) \
+			and _pemilik_craft_progres != pemilik:
+		return
+	_pemilik_craft_progres = pemilik
+	var p: AudioStreamPlayer = _pemain_progres_audio()
+	p.stream = _aliran_gelung[BUNYI_CRAFT_PROGRES]
+	p.volume_db = ARAS_CRAFT_PROGRES - rms_sumber_db(BUNYI_CRAFT_PROGRES)
+	p.pitch_scale = 1.0
+	if not p.playing:
+		p.play()
+
+## Hentikan gelung bunyi progres craft. Bila `pemilik` diberi, hanya pemilik
+## semasa yang boleh menghentikannya (pemilik sudah dibuang pun dihentikan).
+func henti_craft_progres(pemilik: Node = null) -> void:
+	if pemilik != null and _pemilik_craft_progres != null \
+			and _pemilik_craft_progres != pemilik \
+			and is_instance_valid(_pemilik_craft_progres):
+		return
+	_pemilik_craft_progres = null
+	if _pemain_craft_progres != null and is_instance_valid(_pemain_craft_progres):
+		if _pemain_craft_progres.playing:
+			_pemain_craft_progres.stop()
+
+## Untuk ujian: benar bila gelung progres craft sedang bermain.
+func craft_progres_aktif() -> bool:
+	return _pemain_craft_progres != null and is_instance_valid(_pemain_craft_progres) \
+		and _pemain_craft_progres.playing
+
+func _proses_craft_progres() -> void:
+	if _pemain_craft_progres == null or not is_instance_valid(_pemain_craft_progres):
+		return
+	if _pemilik_craft_progres != null and not is_instance_valid(_pemilik_craft_progres):
+		_henti_craft_progres_paksa()
+
+func _henti_craft_progres_paksa() -> void:
+	_pemilik_craft_progres = null
+	if _pemain_craft_progres != null and is_instance_valid(_pemain_craft_progres):
+		if _pemain_craft_progres.playing:
+			_pemain_craft_progres.stop()
 
 func mainkan(nama: String, isipadu_db: float = -6.0, pic: float = 1.0) -> void:
 	if not _pemain.has(nama):
@@ -733,6 +850,7 @@ func hentikan_muzik_lawan() -> void:
 # menyentuh atau mencederakan pemain. Mob passive/neutral tidak masuk.
 func _process(delta: float) -> void:
 	_jam += delta
+	_proses_craft_progres()
 	if _muzik_lawan == null or not is_inside_tree():
 		return
 	var ada_mengejar: bool = not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty()

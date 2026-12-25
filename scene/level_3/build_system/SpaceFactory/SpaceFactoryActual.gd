@@ -334,6 +334,8 @@ func _ready() -> void:
 	_bina_rupa()
 	_bina_menu()
 	_bina_panel_repair()
+	if Sfx != null and Sfx.has_method("pasang_klik_craft"):
+		Sfx.pasang_klik_craft(_lapis)
 	set_process(false)
 	set_physics_process(true)
 
@@ -899,8 +901,8 @@ func _bina_menu() -> void:
 	_pesan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_kotak_pesan.add_child(_pesan)
 
-	if Sfx != null and Sfx.has_method("pasang_klik"):
-		Sfx.pasang_klik(_menu)
+	if Sfx != null and Sfx.has_method("pasang_klik_craft"):
+		Sfx.pasang_klik_craft(_lapis)
 
 ## Bina satu kad kapal: ikon, nama, status dan senarai bahan dalam jadual
 ## dua lajur (lajur kiri dan kanan sama lebar, jarak sela tetap). Kad
@@ -1183,7 +1185,6 @@ func _tukar_halaman_upgrade(langkah: int) -> void:
 	_indeks_upgrade = clampi(mula, 0, UPGRADE.size() - 1)
 	_kad_upgrade_terpilih = false
 	_segarkan_menu()
-	Sfx.mainkan("klik", -7.0)
 
 
 ## Ada popup upgrade (penerangan atau pengesahan) sedang dibuka?
@@ -1627,10 +1628,10 @@ func _on_kad_upgrade_mod_input(event: InputEvent, indeks: int, mod: String) -> v
 		_indeks_upgrade = indeks
 		_kad_upgrade_terpilih = true
 		_segarkan_menu()
-		Sfx.mainkan("klik", -7.0)
+		Sfx.mainkan_craft_tekan()
 		return
 	_buka_popup_upgrade(indeks)
-	Sfx.mainkan("klik", -7.0)
+	Sfx.mainkan_craft_tekan()
 
 
 ## Tap di luar kad Upgrade: hilangkan pilihan (highlight) tanpa buka popup.
@@ -1674,7 +1675,6 @@ func _minta_pengesahan_upgrade() -> void:
 		_segarkan_menu()
 		return
 	_buka_popup_pengesahan_upgrade(_data_upgrade(_mod_upgrade, id_up), level_arus, kos)
-	Sfx.mainkan("klik", -7.0)
 
 
 ## Isi dan buka popup pengesahan upgrade di atas semua panel lain.
@@ -1700,7 +1700,6 @@ func _buka_popup_pengesahan_upgrade(up: Dictionary, level_arus: int, kos: Array)
 ## Cancel: tutup popup pengesahan, tiada bahan ditolak dan level kekal.
 func _batal_pengesahan_upgrade() -> void:
 	_tutup_popup_pengesahan_upgrade()
-	Sfx.mainkan("klik", -7.0)
 
 
 ## Upgrade pada popup pengesahan: tutup popup, kemudian tolak bahan dan naik
@@ -1856,7 +1855,6 @@ func _pilih_tab(indeks: int) -> void:
 	if indeks != 2:
 		_kad_upgrade_terpilih = false
 	_segarkan_menu()
-	Sfx.mainkan("klik", -7.0)
 
 
 ## Ketuk kad kapal pada tab Build untuk pilih kapal yang akan di-Craft.
@@ -1867,7 +1865,7 @@ func _pilih_bp(indeks: int) -> void:
 		return
 	_indeks_bp = indeks
 	_segarkan_menu()
-	Sfx.mainkan("klik", -7.0)
+	Sfx.mainkan_craft_tekan()
 
 
 ## Titik dunia berada di dalam bangunan kilang?
@@ -2165,7 +2163,6 @@ func _tutup_menu() -> void:
 	_tutup_popup_pengesahan_upgrade()
 	_kad_upgrade_terpilih = false
 	_menu.visible = false
-	Sfx.mainkan("menu_tutup", -7.0)
 
 # ----------------------------------------------------------
 # KAD KAPAL: CRAFT, BATAL, DAN KETUKAN HOLOGRAM
@@ -2571,6 +2568,7 @@ func pakai_state_factory(data: Dictionary) -> void:
 		_label_tap.visible = aktif and not membina and _jarak_hologram() <= JARAK_HOLOGRAM
 	if _butang_batal != null:
 		_butang_batal.visible = aktif and not membina
+	_kemas_bunyi_craft()
 	if _menu != null and _menu.visible:
 		_segarkan_menu()
 
@@ -2612,7 +2610,6 @@ func _on_craft() -> void:
 	_bar.value = 0.0
 	set_process(true)
 	_segarkan_menu()
-	Sfx.mainkan("klik", -7.0)
 	_tutup_menu()
 	_mesej("Hologram created. Tap it to build.")
 
@@ -2631,7 +2628,7 @@ func _batal_hologram() -> void:
 	if _label_tap != null:
 		_label_tap.visible = false
 	BahanBinaan.pulangkan_senarai(self, BLUEPRINT[_bp_hologram]["kos"], to_global(Vector2(0.0, 4.0)))
-	Sfx.mainkan("menu_tutup", -7.0)
+	Sfx.henti_craft_progres(self)
 	_mesej("Hologram cancelled. Materials returned.")
 	_segarkan_menu()
 
@@ -2658,8 +2655,17 @@ func _ketuk_hologram() -> void:
 		_label_tap.visible = false
 	set_process(true)
 	Sfx.mainkan("klik", -7.0)
+	_kemas_bunyi_craft()
+
+## Gelung progres bina hanya semasa bar kemajuan bergerak.
+func _kemas_bunyi_craft() -> void:
+	if _membina:
+		Sfx.mula_craft_progres(self)
+	else:
+		Sfx.henti_craft_progres(self)
 
 func _process(delta: float) -> void:
+	_kemas_bunyi_craft()
 	if _hologram != null and _hologram.visible:
 		_masa_hologram += delta
 		_hologram.modulate.a = 0.4 + 0.2 * sin(_masa_hologram * 3.0)
@@ -2683,6 +2689,7 @@ func _process(delta: float) -> void:
 func _selesai_bina() -> void:
 	_membina = false
 	_hologram_aktif = false
+	Sfx.henti_craft_progres(self)
 	_bar.visible = false
 	_hologram.visible = false
 	if _label_tap != null:
@@ -2731,7 +2738,7 @@ func _mesej(teks: String) -> void:
 # DEMOLISH
 # ----------------------------------------------------------
 func _on_demolish() -> void:
-	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Space Factory?", "Demolish", _roboh)
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Space Factory?", "Demolish", _roboh, "Cancel", true)
 
 func _roboh() -> void:
 	if _mp_klien_factory():
@@ -2744,6 +2751,7 @@ func _roboh() -> void:
 
 func _exit_tree() -> void:
 	_gen_pesan += 1
+	Sfx.henti_craft_progres(self)
 	# MP: server yang pulangkan bahan hologram/kilang; klien jangan pulangkan
 	# dua kali ke dalam beg tempatan.
 	if _mp_klien_factory():

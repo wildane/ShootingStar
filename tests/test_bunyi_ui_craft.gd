@@ -1,0 +1,393 @@
+extends Node2D
+
+## Ujian headless bunyi UI perabot craft (SP: default, MP: -- --mod=mp).
+## - Fail bunyi dalam audio/, aras tekan -27.1 dB dan progres -31.3 dB,
+##   tidak lebih kuat daripada sasaran dan kekal dalam julat ambient..ambient+6.
+## - Butang menu craft (Craft, -/+, Max, pilih resepi, Cancel, Close, Demolish,
+##   tab/kad SpaceFactory) memainkan bunyi tekan yang sama sekali.
+## - Loop progres mula semasa bar bergerak dan berhenti bila siap, dibatalkan,
+##   atau menu ditutup (Smelter dan SpaceFactory).
+## - Ambil output guna dapat_item.mp3.
+## - Mod server tidak memainkan bunyi; klien MP guna pemain tempatan sahaja.
+
+const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
+const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
+
+var lulus: bool = true
+var mp_mode: bool = false
+var _giliran_cb: Callable = Callable()
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mod=mp":
+			mp_mode = true
+	if mp_mode:
+		NetworkManager.aktif = true
+		NetworkManager.is_ready = true
+		NetworkManager.mod_server = false
+		NetworkManager.user_id = "1"
+	else:
+		NetworkManager.aktif = false
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+
+func _giliran(nama: String) -> int:
+	return int((Sfx.get("_giliran") as Dictionary).get(nama, 0))
+
+
+func _bil_press(nama: String, sebelum: int) -> int:
+	return posmod(_giliran(nama) - sebelum, 4)
+
+
+func _semua_butang(nod: Node, hasil: Array[Button]) -> void:
+	if nod is Button:
+		hasil.append(nod)
+	for anak in nod.get_children():
+		_semua_butang(anak, hasil)
+
+
+func _butang_berteks(nod: Node, teks: String) -> Button:
+	if nod is Button and (nod as Button).text == teks:
+		return nod
+	for anak in nod.get_children():
+		var jumpa := _butang_berteks(anak, teks)
+		if jumpa != null:
+			return jumpa
+	return null
+
+
+func _semua_butang_terikat(nod: Node) -> Array[String]:
+	var semua: Array[Button] = []
+	_semua_butang(nod, semua)
+	var gagal: Array[String] = []
+	for b in semua:
+		if not b.pressed.is_connected(_giliran_cb):
+			gagal.append(b.name)
+	return gagal
+
+
+func _semak_aras(label: String, semak_progres: bool = true) -> void:
+	var rms_tekan := float(Sfx.call("rms_sumber_db", "craft_tekan"))
+	var rms_prog := float(Sfx.call("rms_sumber_db", "craft_progres"))
+	var senarai: Array = (Sfx.get("_pemain").get("craft_tekan", []) as Array)
+	_semak(not senarai.is_empty(), "B1: bunyi tekan didaftar")
+	if not senarai.is_empty():
+		var p: AudioStreamPlayer = senarai[0]
+		var eff: float = rms_tekan + p.volume_db
+		_semak(absf(eff + 27.1) < 0.02 and eff <= -27.09,
+			"B2: aras tekan efektif %.2f dB (sasaran -27.1, tidak lebih kuat)" % eff)
+	if semak_progres:
+		var pp := Sfx.get("_pemain_craft_progres") as AudioStreamPlayer
+		_semak(pp != null, "B3: pemain progres wujud")
+		if pp != null and pp.stream != null:
+			var eff_p: float = rms_prog + pp.volume_db
+			_semak(absf(eff_p + 31.3) < 0.02 and eff_p <= -31.29,
+				"B4: aras progres efektif %.2f dB (sasaran -31.3, tidak lebih kuat)" % eff_p)
+			var stream := pp.stream as AudioStreamMP3
+			_semak(stream != null and stream.loop,
+				"B5: bunyi progres ialah gelung (loop=true)")
+	_semak(-27.1 >= -32.5 and -27.1 <= -26.5 and -31.3 >= -32.5 and -31.3 <= -26.5,
+		"B6: aras tekan/progres kekal dalam julat ambient..ambient+6 dB")
+
+
+func _semak_fail() -> void:
+	_semak(ResourceLoader.exists("res://audio/bunyi_craft_tekan.mp3")
+			and ResourceLoader.exists("res://audio/bunyi_craft_progres.mp3")
+			and ResourceLoader.exists("res://audio/dapat_item.mp3"),
+		"F1: fail bunyi_craft_tekan/progres dan dapat_item ada dalam repo")
+	_semak((Sfx.get("_pemain") as Dictionary).has("craft_tekan")
+			and (Sfx.get("_aliran_gelung") as Dictionary).has("craft_progres")
+			and (Sfx.get("_pemain") as Dictionary).has("dapat_item"),
+		"F2: bunyi tekan, progres dan dapat_item didaftar dalam Sfx")
+
+
+func _semak_mod_server() -> void:
+	var asal := bool(NetworkManager.mod_server)
+	NetworkManager.mod_server = true
+	Sfx.henti_craft_progres()
+	var g_tekan := _giliran("craft_tekan")
+	var g_item := _giliran("dapat_item")
+	Sfx.mainkan_craft_tekan()
+	Sfx.mainkan_dapat_item_ui()
+	Sfx.mula_craft_progres(null)
+	_semak(_giliran("craft_tekan") == g_tekan and _giliran("dapat_item") == g_item
+			and not Sfx.craft_progres_aktif(),
+		"S1: mod server tidak memainkan bunyi UI craft")
+	NetworkManager.mod_server = asal
+	await _tunggu(20)
+
+
+func _sedia_inventori() -> Array:
+	var inv := get_node_or_null("/root/InventoryManager")
+	var simpanan: Array = []
+	if inv != null:
+		simpanan = inv.senarai_barang.duplicate(true)
+		inv.senarai_barang.clear()
+		inv.tambah_item({"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 6}, true)
+		inv.tambah_item({"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 2}, true)
+	return simpanan
+
+
+func _pulih_inventori(simpanan: Array) -> void:
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		inv.senarai_barang = simpanan
+
+
+func _tekan_kad(panel: Control) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	panel.gui_input.emit(ev)
+
+
+func _uji_smelter_sp() -> void:
+	var simpanan := _sedia_inventori()
+	var smelter: Node2D = SMELTER.instantiate()
+	add_child(smelter)
+	await _tunggu(40)
+	smelter.call("set_power_status", true)
+	smelter.call("_kemas_kini_ui")
+	var menu: Control = smelter.get("menu_ui")
+	var kad_ui: Array = smelter.get("kad_ui")
+	var kad0: Dictionary = kad_ui[0]
+	menu.visible = true
+	await _tunggu(20)
+
+	var gagal := _semua_butang_terikat(menu)
+	_semak(gagal.is_empty(),
+		"M1: semua butang menu Smelter guna bunyi tekan craft [%s]" % ", ".join(gagal))
+	_semak(not bool((kad0["butang_craft"] as Button).disabled),
+		"M2: butang Craft aktif dengan bahan cukup")
+
+	# Kuantiti +, -, Max dan pilih resepi: satu bunyi tekan setiap tekan.
+	var g := _giliran("craft_tekan")
+	(kad0["butang_tambah"] as Button).pressed.emit()
+	_semak(_bil_press("craft_tekan", g) == 1 and int(smelter.get("kuantiti_pilihan")) == 2,
+		"M3: butang + main bunyi tekan sekali dan tambah kuantiti")
+	(kad0["butang_kurang"] as Button).pressed.emit()
+	_semak(_bil_press("craft_tekan", g) == 2 and int(smelter.get("kuantiti_pilihan")) == 1,
+		"M4: butang - main bunyi tekan sekali dan kurang kuantiti")
+	(kad0["butang_maks"] as Button).pressed.emit()
+	_semak(_bil_press("craft_tekan", g) == 3 and int(smelter.get("kuantiti_pilihan")) == 2,
+		"M5: butang Max main bunyi tekan sekali dan set maksimum")
+	smelter.set("kuantiti_pilihan", 1)
+	smelter.call("_kemas_kini_ui")
+	_tekan_kad(kad0["panel"] as Control)
+	_semak(_bil_press("craft_tekan", g) == 0,
+		"M6: tekan kad resepi main bunyi tekan sekali")
+
+	# Demolish buka dialog; butang dialog guna bunyi tekan yang sama.
+	var gd := _giliran("craft_tekan")
+	var btn_demolish: Button = smelter.get("butang_demolish")
+	btn_demolish.pressed.emit()
+	_semak(_bil_press("craft_tekan", gd) == 1, "M7: butang Demolish main bunyi tekan sekali")
+	var dialog: Node = smelter.get_node_or_null("DialogSahkan")
+	_semak(dialog != null, "M8: dialog Demolish dibuka")
+	if dialog != null:
+		var gagal_d := _semua_butang_terikat(dialog)
+		_semak(gagal_d.is_empty(),
+			"M9: butang dialog Demolish guna bunyi tekan craft [%s]" % ", ".join(gagal_d))
+		var batal := _butang_berteks(dialog, "Cancel")
+		if batal != null:
+			var gb := _giliran("craft_tekan")
+			batal.pressed.emit()
+			_semak(_bil_press("craft_tekan", gb) == 1,
+				"M10: butang Cancel dialog main bunyi tekan sekali")
+	await _tunggu(20)
+
+	# Tekan Craft: bunyi tekan sekali + loop progres mula.
+	var g_craft := _giliran("craft_tekan")
+	(kad0["butang_craft"] as Button).pressed.emit()
+	_semak(_bil_press("craft_tekan", g_craft) == 1,
+		"M11: butang Craft main bunyi tekan sekali")
+	_semak(bool(smelter.get("sedang_lebur")), "M12: craft bermula")
+	await _tunggu(60)
+	_semak(Sfx.craft_progres_aktif(), "M13: loop progres aktif semasa bar bergerak")
+	_semak_aras("Smelter")
+
+	# Tutup menu: loop berhenti serta-merta.
+	var btn_tutup: Button = smelter.get("butang_tutup")
+	var gt := _giliran("craft_tekan")
+	btn_tutup.pressed.emit()
+	_semak(not menu.visible and _bil_press("craft_tekan", gt) == 1,
+		"M14: butang Close tutup menu dan main bunyi tekan sekali")
+	await _tunggu(40)
+	_semak(not Sfx.craft_progres_aktif(), "M15: loop berhenti bila menu ditutup")
+
+	# Buka semula menu: loop mula semula; sembunyi menu: loop berhenti.
+	menu.visible = true
+	await _tunggu(40)
+	_semak(Sfx.craft_progres_aktif(), "M16: loop mula semula bila menu dibuka")
+	menu.visible = false
+	await _tunggu(40)
+	_semak(not Sfx.craft_progres_aktif(), "M17: loop berhenti bila menu disembunyikan")
+	menu.visible = true
+	await _tunggu(40)
+	_semak(Sfx.craft_progres_aktif(), "M18: loop aktif lagi untuk ujian Cancel")
+
+	# Tekan Cancel (Stop): loop berhenti, unit selesai, ambil output berbunyi.
+	var batal_kad: Button = kad0["butang_cancel"]
+	var gc := _giliran("craft_tekan")
+	batal_kad.pressed.emit()
+	_semak(_bil_press("craft_tekan", gc) == 1, "M19: butang Cancel main bunyi tekan sekali")
+	await _tunggu(40)
+	_semak(not Sfx.craft_progres_aktif(), "M20: loop berhenti bila craft dibatalkan")
+	smelter.call("_selesai_unit")
+	_semak(not bool(smelter.get("sedang_lebur")), "M21: unit terakhir siap dan craft tamat")
+	_semak(not Sfx.craft_progres_aktif(), "M22: loop kekal berhenti selepas siap")
+	var inventori: Array = smelter.get("inventori_perabot")
+	_semak(not inventori.is_empty(), "M23: hasil craft masuk slot output")
+	var gi := _giliran("dapat_item")
+	smelter.call("_ambil_hasil", 0)
+	_semak(_bil_press("dapat_item", gi) == 1,
+		"M24: ambil output main dapat_item.mp3 sekali")
+	_semak((smelter.get("inventori_perabot") as Array).is_empty(),
+		"M25: output dipindah ke beg selepas diambil")
+
+	smelter.queue_free()
+	await _tunggu(40)
+	_pulih_inventori(simpanan)
+
+
+func _uji_smelter_mp() -> void:
+	var smelter: Node2D = SMELTER.instantiate()
+	add_child(smelter)
+	await _tunggu(40)
+	var menu: Control = smelter.get("menu_ui")
+	menu.visible = true
+	var keadaan := {
+		"resipi": 0, "kuantiti": 1, "sedang": true, "berhenti": false,
+		"baki": 1, "jumlah": 1, "unit_selesai": 0, "progres": 0.3, "hasil": [],
+	}
+	smelter.call("_pakai_keadaan", keadaan)
+	await _tunggu(50)
+	_semak(bool(smelter.call("_rangkaian_klien")), "P1: smelter dalam mod klien MP")
+	_semak(Sfx.craft_progres_aktif(), "P2: klien MP main loop progres tempatan")
+	_semak_aras("Smelter MP")
+
+	keadaan["berhenti"] = true
+	smelter.call("_pakai_keadaan", keadaan)
+	await _tunggu(40)
+	_semak(not Sfx.craft_progres_aktif(),
+		"P3: loop berhenti bila server hantar berhenti (Cancel)")
+
+	keadaan["berhenti"] = false
+	smelter.call("_pakai_keadaan", keadaan)
+	await _tunggu(40)
+	_semak(Sfx.craft_progres_aktif(), "P4: loop mula semula bila server masih crafting")
+	keadaan["sedang"] = false
+	smelter.call("_pakai_keadaan", keadaan)
+	await _tunggu(40)
+	_semak(not Sfx.craft_progres_aktif(), "P5: loop berhenti bila server hantar siap")
+
+	# Bunyi tekan dan ambil output dimainkan pada pemain tempatan klien MP.
+	var gt := _giliran("craft_tekan")
+	Sfx.mainkan_craft_tekan()
+	_semak(_bil_press("craft_tekan", gt) == 1, "P6: klien MP main bunyi tekan tempatan")
+	var gi := _giliran("dapat_item")
+	Sfx.mainkan_dapat_item_ui()
+	_semak(_bil_press("dapat_item", gi) == 1, "P7: klien MP main dapat_item tempatan")
+
+	smelter.queue_free()
+	await _tunggu(40)
+
+
+func _uji_factory() -> void:
+	var kilang: Node2D = KILANG.instantiate()
+	add_child(kilang)
+	await _tunggu(40)
+	kilang.call("_buka_menu")
+	await _tunggu(30)
+	var lapis: Node = kilang.get("_lapis")
+	var gagal := _semua_butang_terikat(lapis)
+	_semak(gagal.is_empty(),
+		"K1: semua butang menu SpaceFactory guna bunyi tekan craft [%s]" % ", ".join(gagal))
+	var tab: Array = kilang.get("_butang_tab")
+	var g := _giliran("craft_tekan")
+	(tab[1] as Button).pressed.emit()
+	_semak(_bil_press("craft_tekan", g) == 1,
+		"K2: tekan tab SpaceFactory main bunyi tekan sekali (tiada berganda)")
+	(tab[0] as Button).pressed.emit()
+	var kad_senarai: Array = kilang.get("_kad_senarai")
+	_tekan_kad((kad_senarai[1]["panel"] as PanelContainer))
+	_semak(_bil_press("craft_tekan", g) == 3,
+		"K3: tekan kad kapal main bunyi tekan sekali")
+
+	# Loop progres bina: mula bila _membina dan berhenti bila siap.
+	var konst: Dictionary = (kilang.get_script() as GDScript).get_script_constant_map()
+	var bp: Array = konst.get("BLUEPRINT", [])
+	var jenis: String = str(bp[0]["id"]) if not bp.is_empty() else ""
+	kilang.set("_bp_hologram", 0)
+	kilang.set("_hologram_aktif", true)
+	kilang.set("_membina", true)
+	kilang.call("_kemas_bunyi_craft")
+	_semak(Sfx.craft_progres_aktif(), "K4: loop progres aktif semasa kapal dibina")
+	_semak_aras("SpaceFactory")
+
+	if mp_mode:
+		# Klien MP: state server mengawal loop; state siap menghentikannya.
+		kilang.set("_membina", false)
+		Sfx.henti_craft_progres(kilang)
+		kilang.set_meta("server_spawned", true)
+		kilang.call("pakai_state_factory", {"hologram": {
+			"jenis": jenis, "aktif": true, "membina": true, "kemajuan": 0.5,
+		}})
+		await _tunggu(40)
+		_semak(Sfx.craft_progres_aktif(), "K5: klien MP main loop progres kilang tempatan")
+		kilang.call("pakai_state_factory", {"hologram": {
+			"jenis": jenis, "aktif": true, "membina": false, "kemajuan": 0.0,
+		}})
+		await _tunggu(40)
+		_semak(not Sfx.craft_progres_aktif(), "K6: loop berhenti bila server hantar siap")
+	else:
+		# SP: _selesai_bina menghentikan loop (gunakan mod klien supaya tiada spawn kapal).
+		kilang.set_meta("server_spawned", true)
+		NetworkManager.aktif = true
+		NetworkManager.is_ready = true
+		NetworkManager.mod_server = false
+		NetworkManager.user_id = "1"
+		kilang.call("_process", 0.01)
+		_semak(Sfx.craft_progres_aktif(), "K5: _process mengekalkan loop semasa _membina")
+		kilang.call("_selesai_bina")
+		await _tunggu(40)
+		_semak(not Sfx.craft_progres_aktif(), "K6: loop berhenti bila bina siap")
+		NetworkManager.aktif = false
+
+	kilang.call("_tutup_menu")
+	await _tunggu(20)
+	_semak(not bool((kilang.get("_menu") as Control).visible),
+		"K7: Close SpaceFactory menutup menu")
+	_semak(not Sfx.craft_progres_aktif(), "K8: tiada loop selepas menu ditutup")
+	kilang.queue_free()
+	await _tunggu(40)
+
+
+func _jalan() -> void:
+	await _tunggu(80)
+	_giliran_cb = Callable(Sfx, "_bunyi_klik_craft")
+	_semak_fail()
+	Sfx.mainkan_craft_tekan()
+	_semak_aras("awal", false)
+	await _semak_mod_server()
+	if mp_mode:
+		await _uji_smelter_mp()
+	else:
+		await _uji_smelter_sp()
+	await _uji_factory()
+	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

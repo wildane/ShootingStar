@@ -23,7 +23,7 @@ const NAMA_NOD: String = "DialogSahkan"
 class KadSahkan extends Control:
 	var bila_ya: Callable
 
-	func bina(tajuk: String, mesej: String, teks_ya: String, fungsi_ya: Callable, teks_tidak: String) -> void:
+	func bina(tajuk: String, mesej: String, teks_ya: String, fungsi_ya: Callable, teks_tidak: String, bunyi_craft: bool = false) -> void:
 		bila_ya = fungsi_ya
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -81,8 +81,11 @@ class KadSahkan extends Control:
 		butang_ya.pressed.connect(_tekan_ya)
 		baris.add_child(butang_ya)
 
-		# Bunyi klik sama seperti butang menu lain (Sfx memasang pada semua Button).
-		Sfx.pasang_klik(kad)
+		# Bunyi tekan: bunyi craft untuk dialog perabot craft, klik biasa untuk yang lain.
+		if bunyi_craft and Sfx.has_method("pasang_klik_craft"):
+			Sfx.pasang_klik_craft(kad)
+		else:
+			Sfx.pasang_klik(kad)
 
 	# Pemain batalkan: tutup dialog, tiada tindakan lain.
 	func _tekan_tidak() -> void:
@@ -106,7 +109,7 @@ class KadSahkan extends Control:
 
 ## Buka dialog pengesahan pada ibu (perabot/rancangan). Satu dialog sahaja
 ## untuk setiap ibu; permintaan baharu menggantikan dialog sedia ada.
-static func tanya(ibu: Node, tajuk: String, mesej: String, teks_ya: String, bila_ya: Callable, teks_tidak: String = "Cancel") -> void:
+static func tanya(ibu: Node, tajuk: String, mesej: String, teks_ya: String, bila_ya: Callable, teks_tidak: String = "Cancel", bunyi_craft: bool = false) -> void:
 	if ibu == null or not is_instance_valid(ibu):
 		return
 	var lama := ibu.get_node_or_null(NAMA_NOD)
@@ -121,4 +124,4 @@ static func tanya(ibu: Node, tajuk: String, mesej: String, teks_ya: String, bila
 	var kad := KadSahkan.new()
 	lapis.add_child(kad)
 	kad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	kad.bina(tajuk, mesej, teks_ya, bila_ya, teks_tidak)
+	kad.bina(tajuk, mesej, teks_ya, bila_ya, teks_tidak, bunyi_craft)

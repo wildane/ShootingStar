@@ -210,6 +210,8 @@ func _ready() -> void:
 	_bina_bulatan()
 	_bina_panel_repair()
 	_bina_kotak_output()
+	if menu_ui:
+		Sfx.pasang_klik_craft(menu_ui)
 	_kemas_kini_ui()
 	_kemas_kini_warna_visual()
 
@@ -601,6 +603,7 @@ func _on_kad_input(event: InputEvent, indeks: int) -> void:
 	var klik := event as InputEventMouseButton
 	if klik == null or not klik.pressed or klik.button_index != MOUSE_BUTTON_LEFT:
 		return
+	Sfx.mainkan_craft_tekan()
 	_pilih_resipi(indeks)
 
 # Gaya kad resipi: tiada kotak dan tiada latar. Kad telus, jadi latar panel
@@ -778,6 +781,7 @@ func _on_cancel_kad(indeks: int) -> void:
 		return
 	_berhenti_selepas_unit = true
 	_kemas_kini_ui()
+	_kemas_bunyi_craft()
 
 # ==========================================================
 # SIMPAN / MUAT STATE LEBUR
@@ -843,6 +847,7 @@ func _on_craft_baris(indeks: int) -> void:
 		if indeks == resipi_semasa and not _berhenti_selepas_unit:
 			_berhenti_selepas_unit = true
 			_kemas_kini_ui()
+			_kemas_bunyi_craft()
 		return
 	if indeks != resipi_semasa:
 		resipi_semasa = indeks
@@ -964,6 +969,7 @@ func _mula_unit() -> bool:
 		_cahaya.visible = true
 	_kosongkan_bar_kad()
 	_kemas_kini_ui()
+	_kemas_bunyi_craft()
 	return true
 
 # Pindahkan bahan untuk `unit` kitaran ke slot output. Beg pemain dahulu,
@@ -1029,9 +1035,21 @@ func _batalkan_kitaran(pesan: String) -> void:
 		_bulatan.set_kemajuan(0.0, "0/1")
 	_kemas_kini_warna_visual()
 	_kemas_kini_ui()
+	_kemas_bunyi_craft()
+
+## Bunyi loop progres craft hanya semasa menu terbuka dan satu unit sedang
+## diproses (bukan semasa menunggu unit siap selepas Cancel/Stop).
+func _kemas_bunyi_craft() -> void:
+	var patut: bool = menu_ui != null and menu_ui.visible and sedang_lebur \
+		and not _berhenti_selepas_unit
+	if patut:
+		Sfx.mula_craft_progres(self)
+	else:
+		Sfx.henti_craft_progres(self)
 
 # Animasi relau + kemajuan peleburan.
 func _process(delta: float) -> void:
+	_kemas_bunyi_craft()
 	if _rangkaian_klien():
 		# Multiplayer: server pegang masa sebenar; klien kongsi kadar masa
 		# (MASA_LEBUR_SMELTER_KADAR) supaya bar bergerak licin antara mesej,
@@ -1109,6 +1127,7 @@ func _selesai_unit() -> void:
 	kuantiti_pilihan = 1
 	_kosongkan_bar_kad()
 	_kemas_kini_ui()
+	_kemas_bunyi_craft()
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv:
 		inv.kemas_kini_selepas_batch()
@@ -1242,6 +1261,7 @@ func _klien_ambil_hasil(indeks: int) -> void:
 	var id: String = str(slot.get_meta("id_barang", ""))
 	if id.is_empty():
 		return
+	Sfx.mainkan_dapat_item_ui()
 	_hantar_tindakan({"aksi": "ambil", "id": id})
 
 func _kosongkan_keadaan() -> void:
@@ -1323,6 +1343,7 @@ func _pakai_keadaan_server() -> void:
 		_bulatan.tekstur = _muat_ikon(str(_keluaran_resipi()[0]["ikon"]))
 	if sedang:
 		_kemas_progres(progres)
+	_kemas_bunyi_craft()
 
 func _kemas_kini_ui() -> void:
 	if is_instance_valid(_panel_repair):
@@ -1712,6 +1733,7 @@ func _ambil_hasil(indeks: int) -> void:
 	inventori_perabot.remove_at(indeks)
 	inv.kemas_kini_selepas_batch()
 	_kemas_kini_ui()
+	Sfx.mainkan_dapat_item_ui()
 
 # Butang Max: terus set kuantiti ke maksimum yang bahan benarkan.
 # ==========================================================
@@ -1763,6 +1785,7 @@ func _henti_batch() -> void:
 		_cahaya.visible = false
 	_kemas_kini_warna_visual()
 	_kemas_kini_ui()
+	_kemas_bunyi_craft()
 
 func _kemas_kini_warna_visual() -> void:
 	if not sprite:
@@ -1808,6 +1831,7 @@ func _on_body_exited(body: Node2D) -> void:
 		_kemas_kini_warna_visual()
 		if menu_ui:
 			menu_ui.hide()
+		_kemas_bunyi_craft()
 
 func _input(event: InputEvent) -> void:
 	# Satu laluan input sahaja: sentuhan sebenar atau tetikus sebenar. Tetikus
@@ -1878,12 +1902,13 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 			if _rangkaian_klien():
 				_hantar_tindakan({"aksi": "sync"})
 			_kemas_kini_ui()
+		_kemas_bunyi_craft()
 	get_viewport().set_input_as_handled()
 
 func _on_butang_tutup_pressed() -> void:
-	Sfx.mainkan("menu_tutup", -7.0)
 	if menu_ui:
 		menu_ui.hide()
+	_kemas_bunyi_craft()
 
 # Kos bina ikut Smelter_Preview.tscn: 6 Basic Iron Ore + 2 Raw Silica.
 # Sumber tunggal: server multiplayer juga guna fungsi statik ini.
@@ -1907,7 +1932,7 @@ func kos_bina() -> Array:
 
 func _on_butang_demolish_pressed() -> void:
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
-	DialogSahkan.tanya(self, "DEMOLISH", "Demolish %s?" % nama_stesen, "Demolish", _roboh_sekarang)
+	DialogSahkan.tanya(self, "DEMOLISH", "Demolish %s?" % nama_stesen, "Demolish", _roboh_sekarang, "Cancel", true)
 
 func _roboh_sekarang() -> void:
 	# Multiplayer: hantar permintaan ke server; server yang sahkan dan siar perubahan.
@@ -1935,4 +1960,5 @@ func _roboh_sekarang() -> void:
 	queue_free()
 
 func _exit_tree() -> void:
+	Sfx.henti_craft_progres(self)
 	PowerGridRef.nyahdaftar_perabot(self)
