@@ -4,158 +4,74 @@ class_name MapOverlay
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 
 # ==========================================================
-# MAP (Part A + Part B + Part C + Part D + Part E)
-# Panel overlay dalam HUD. Permainan TIDAK dipause; pemain dan mob
-# terus bergerak. Radar scan grid dalam radius RADIUS_SCAN sekitar
-# pemain. Rekod kawasan dilalui disimpan ikut pemain: fail JSON lokal
-# untuk SP, dan server (ikut email) untuk MP. Data rosak diabaikan.
-# Part C: outline objek dari tekstur sprite (cache), kon pandang dan
-# penanda pemain.
-# Part D: panel hampir penuh skrin, outline wall/door dari BuildGrid,
-# map boleh pan (drag) + butang kembali ke pemain, waypoint/marker
-# yang disimpan ikut pemain, dan compass dalam HUD bila map ditutup.
-# Part E: zoom (+/- dan pinch), latar hitam dengan border merah kawasan
-# explore, nama tempat terhad, tema panel UI sedia ada, dan warna marker
-# ikut jenis (player biru, kapal hijau + nama, mob merah).
+# MAP RINGAN (client-side sahaja)
+# Peta hanya melukis bentuk statik dunia yang kekal sekali (asteroid besar,
+# The Gate, The Aqua Husk, pulau Koloni Ant, biome lebah, dan dinding statik
+# level), titik pemain, titik kapal, marker waypoint pilihan pemain, dan
+# label "The Gate". Tiada radar scan, tiada kawasan explore, tiada simpan
+# data scan, tiada server/save, dan tiada lapisan viewport besar.
 # ==========================================================
 
 const TEMA_PERABOT := preload("res://scene/ui/TemaPerabot.gd")
 const WARNA_AKSEN: Color = Color("67cdeb")
 const WARNA_TEKS: Color = Color("b9efff")
-## Radius scan radar: 420 px bila naik kapal, separuh (210 px) bila jalan kaki.
-const RADIUS_SCAN: float = 420.0
-const RADIUS_SCAN_KAKI: float = RADIUS_SCAN * 0.5
-const SAIZ_SEL: float = 20.0
 const RADIUS_PAPARAN: float = 480.0
-const SELANG_SCAN: float = 0.12
-const SELANG_SIMPAN: float = 10.0
-const FAIL_RADAR_LOKAL := "user://pemain_radar.json"
-const FAIL_PENANDA_LOKAL := "user://pemain_penanda.json"
-const DATA_SEL_MAKS: int = 50000
 ## Border/panel ikut tema UI sedia ada (TemaPerabot: cyan).
 const WARNA_BINGKAI: Color = Color(0.36, 0.9, 1.0, 0.9)
 const WARNA_LATAR_MAP: Color = Color(0.0, 0.0, 0.0, 1.0)
-const WARNA_BORDER_EXPLORE: Color = Color(1.0, 0.22, 0.22, 1.0)
-## Kawasan explore biasa dan kawasan buildable (hijau, ikut data asteroid/island).
-const WARNA_EKSPLOR: Color = Color(0.07, 0.13, 0.16, 1.0)
-const WARNA_BUILDABLE: Color = Color(0.12, 0.60, 0.25, 1.0)
-## Kumpulan nod yang menyediakan `boleh_bina_di` (tempat floor boleh diletak).
-const GRUP_BUILDABLE: Array[String] = ["Asteroid", "BiomeKoloniAnt"]
-const WARNA_OBJEK: Color = Color(0.82, 0.97, 1.0, 0.96)
-## Oren untuk mayat dan benda boleh mine/harvest (bijih, fish, meteorite, tumbuhan).
-const WARNA_SUMBER: Color = Color("ff9b3b")
-const WARNA_OREN: Color = WARNA_SUMBER
-## Kuning/emas untuk beg barang yang jatuh.
-const WARNA_BEG: Color = Color("ffd23b")
-const WARNA_EMAS: Color = WARNA_BEG
-const WARNA_DINDING: Color = Color(1.0, 0.78, 0.42, 0.98)
-const WARNA_PINTU: Color = Color(0.55, 1.0, 0.65, 0.98)
-## Garis bentuk pulau/planet Koloni Ant dalam map.
+## Garis bentuk pulau/planet dan biome dalam map.
 const WARNA_PULAU: Color = Color(0.85, 0.66, 0.42, 0.98)
+## Garis struktur statik kekal (dinding level, The Gate, The Aqua Husk, asteroid).
+const WARNA_STATIK: Color = Color(0.82, 0.97, 1.0, 0.96)
 const WARNA_PENANDA: Color = Color("ff5c7a")
 const WARNA_PEMAIN: Color = Color("3b9dff")
 const WARNA_KAPAL: Color = Color("4dff7a")
-const WARNA_MOB: Color = Color("ff3b3b")
 const WARNA_LOKASI: Color = Color(0.82, 0.95, 1.0, 0.95)
 const ZOOM_MIN: float = 0.5
 const ZOOM_MAKS: float = 3.0
 const ZOOM_LANGKAH: float = 1.25
-const SELANG_OBJEK: float = 0.75
-## Hadkan redraw lapisan dynamic ke ~10 fps.
+## Hadkan redraw marker dynamic ke ~10 fps semasa peta dibuka.
 const SELANG_LUKIS: float = 0.10
-## Selang minimum bina semula tekstur statik semasa kawasan explore berubah.
-const SELANG_STATIK: float = 0.5
-const SAIZ_TEKSTUR_STATIK_MAKS: int = 2048
-const OUTLINE_CACHE_MAKS: int = 512
 const RADIUS_TEKAN_PENANDA: float = 16.0
 const RADIUS_SAMPAI_PENANDA: float = 70.0
 const JARAK_SERET_MIN: float = 6.0
 const SKRIP_PENANDA_DUNIA := preload("res://scene/ui/PenandaDunia.gd")
 const SKRIP_KOMPAS := preload("res://scene/ui/KompasPenanda.gd")
-const SAIZ_TILE_BINA: float = 16.0
-const SAIZ_JUBIN_DINDING: float = 64.0
-## Panjang sub-segmen struktur statik (level wall/TheAquaHusk) dalam world px.
+## Panjang sub-segmen struktur statik dalam world px.
 const SEGMEN_STRUKTUR_LANGKAH: float = 16.0
-const TEKSTUR_DINDING: Texture2D = preload("res://scene/level_3/build_system/tile_wall_atlas.png")
-const TEKSTUR_PINTU: Texture2D = preload("res://scene/level_3/build_system/tile_door.png")
-## Dua nama tempat sahaja pada map.
+const FAIL_PENANDA_LOKAL := "user://pemain_penanda.json"
+## Posisi lalai label The Gate / The Aqua Husk tidak dipaparkan sebagai label.
 const TEMPAT_GATE_POS := Vector2(141.0, 186.0)
-const TEMPAT_AQUA_POS := Vector2(-40.0, -1200.0)
-## Kumpulan objek dunia bukan mob yang dilukis outline di atas radar.
-## Mob diambil dari group "mob" sahaja; peluru tidak pernah di-scan.
-const GRUP_SCAN_OBJEK := [
-	"Meteorit", "MeteoritLombongMP", "Asteroid", "Furniture", "PerabotNeutral",
-	"Spaceship", "BegBarang", "BatuLombong", "BungaNektar", "KristalMadu",
-	"SarangLebah", "Ikan", "Fish", "Storage", "Smelter", "Relau",
-	"Turret", "PowerInverter", "ResearchTable", "Kitchen", "Pintu",
-	"SolarModule", "SpaceFactory", "Drone", "DroneDeployer", "Mayat", "MayatServer", "StesenCas",
-]
-## Semua kumpulan objek/mob (untuk pengecualian struktur statik).
-const GRUP_OBJEK := GRUP_SCAN_OBJEK + [
-	"mob", "enemy", "enemies", "enemy_mp", "Raider", "miniboss", "Lebah",
-]
-## Kumpulan sumber boleh mine/harvest (warna oren).
-const GRUP_SUMBER := [
+## Kumpulan objek dinamik/perabot/pintu binaan yang TIDAK dilukis pada peta.
+## Jika StaticBody2D atau ibu bapanya dalam kumpulan ini, ia diabaikan.
+const GRUP_BUKAN_STATIK: Array[String] = [
+	"Player", "BuildGrid", "Furniture", "PerabotNeutral", "Pintu",
+	"SolarModule", "PowerInverter", "Smelter", "Relau", "Storage",
+	"SpaceFactory", "Turret", "ResearchTable", "Kitchen", "ChargingStation",
+	"StesenCas", "Drone", "DroneDeployer", "Spaceship",
 	"Meteorit", "MeteoritLombongMP", "Asteroid", "BatuLombong",
 	"BungaNektar", "KristalMadu", "SarangLebah", "Ikan", "Fish",
+	"BegBarang", "Mayat", "MayatServer", "mob", "enemy", "enemies",
+	"enemy_mp", "Raider", "miniboss", "Lebah",
 ]
-## Kumpulan mob (warna merah, kecuali ikan yang boleh di-harvest).
-const GRUP_MOB := ["mob", "enemy", "enemies", "enemy_mp", "Raider", "miniboss", "Lebah"]
-const GRUP_PELURU := ["Peluru", "peluru", "Bullet", "bullet", "Projectile", "projectile"]
+## Kumpulan bentuk dunia kekal yang dilukis sekali.
+const GRUP_BENTUK_DUNIA: Array[String] = ["Asteroid", "BiomeKoloniAnt", "BiomeLebah"]
+const BILANGAN_SISI_BIOME_LEBAH: int = 40
 
 var _pemain: Node2D = null
-var _id_pemain: int = 0
 var _terbuka: bool = false
-## Rekod kawasan dilalui dalam memori: Vector2i sel -> true.
-var _dilalui: Dictionary = {}
-var _masa_scan: float = 0.0
-var _pos_scan: Vector2 = Vector2.INF
-var _radius_scan_akhir: float = -1.0
-var _masa_simpan: float = 0.0
-var _kotor: bool = false
-var _multiplayer: bool = false
-## Part C: cache outline tekstur dan senarai objek berdekatan.
-var _cache_outline: Dictionary = {}
-var _cache_jubin: Dictionary = {}
-var _senarai_objek: Array = []
-var _senarai_struktur: Array = []
-## Cache segmen struktur statik (StaticBody2D/CollisionShape2D/Polygon2D).
-var _segmen_struktur_statikk: Array = []
-## Segmen garis bentuk pulau/planet Koloni Ant (ikut poligon sebenar).
-var _segmen_pulau_statikk: Array = []
-var _struktur_statikk_siap: bool = false
-var _masa_objek: float = 0.0
-var _masa_lukis: float = 0.0
-var _pos_lukis: Vector2 = Vector2.INF
-var _pusat_lukis: Vector2 = Vector2.INF
-var _arah_lukis: Vector2 = Vector2.UP
-var _arah_pandang: Vector2 = Vector2.UP
-var _radius_lukis: float = 0.0
-var _versi_lukis: int = -1
-var _objek_kotor: bool = false
-## Lapisan statik: kawasan explore, wall/door, struktur dan nama tempat
-## dilukis sekali ke tekstur world-space lalu diguna semula.
-var _stvp_statik: SubViewport = null
-var _pelukis_statik: Node2D = null
-var _tekstur_statik: Texture2D = null
-var _kunci_statik: String = ""
-var _statik_perlu_lukis: bool = false
-var _versi_struktur_statik: int = -1
-var _label_statik: String = ""
-var _kotak_statik: Rect2 = Rect2()
-var _st_asal: Vector2 = Vector2.ZERO
-var _st_skala_tex: float = 1.0
-var _st_saiz: Vector2 = Vector2.ONE
-var _masa_statik_bina: float = -100.0
+## Cache segmen statik dunia: [Vector2 a, Vector2 b, Color warna, float tebal].
+var _segmen_statik: Array = []
+var _label_gate: Dictionary = {}
+var _statik_siap: bool = false
+var _kira_bina_statik: int = 0
 var _kira_lukis_statik: int = 0
-var _versi_dilalui: int = 0
-var _versi_struktur: int = 0
-var _tanda_bina_statik: String = ""
-var _tanda_struktur: String = ""
-var _bbox_versi: int = -1
-var _bbox_saiz: int = -1
-var _bbox_min: Vector2i = Vector2i.ZERO
-var _bbox_maks: Vector2i = Vector2i.ZERO
+## Rekod ringkas lukisan terakhir untuk ujian/pengesahan (bukan state gameplay).
+var _pemain_dilukis: bool = false
+var _pemain_dalam_kapal_dilukis: bool = false
+var _marker_pemain_dunia: Vector2 = Vector2.INF
+var _marker_kapal_dunia: Array[Vector2] = []
+var _label_dilukis: Array[String] = []
 ## Part D: waypoint, pan dan compass.
 var _zoom: float = 1.0
 var _sentuhan: Dictionary = {}
@@ -173,9 +89,12 @@ var _seret_mula: Vector2 = Vector2.ZERO
 var _pos_seret_akhir: Vector2 = Vector2.ZERO
 var _sudut_kompas: float = 99.0
 var _teks_kompas: String = ""
+var _masa_lukis: float = 0.0
 
 var _akar: PanelContainer
 var _kanvas: Control
+var _latar: ColorRect
+var _lapisan_statik: Node2D
 var _butang_tutup: Button
 var _butang_tengah: Button
 var _butang_zoom_masuk: Button
@@ -192,18 +111,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_multiplayer = NetworkManager.aktif
 	_bina_ui()
 	_siapkan_lapisan_statik()
 	set_process(true)
-	if _multiplayer:
-		if not NetworkManager.init_received.is_connected(_on_init_radar):
-			NetworkManager.init_received.connect(_on_init_radar)
-		if not NetworkManager.radar_update.is_connected(_on_radar_update):
-			NetworkManager.radar_update.connect(_on_radar_update)
-		_terapkan_data_radar(NetworkManager.radar_tersimpan, true)
-	else:
-		_muat_radar_lokal()
 	# Marker waypoint sentiasa client-side (fail klien) untuk SP dan MP.
 	_muat_penanda_lokal()
 	_kemas_kompas()
@@ -318,15 +228,24 @@ func _bina_ui() -> void:
 	baris.add_child(_butang_tutup)
 
 	_kanvas = Control.new()
-	_kanvas.name = "KanvasRadar"
+	_kanvas.name = "KanvasPeta"
 	_kanvas.custom_minimum_size = Vector2(120.0, 120.0)
 	_kanvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_kanvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_kanvas.clip_contents = true
 	_kanvas.mouse_filter = Control.MOUSE_FILTER_STOP
-	_kanvas.draw.connect(_lukis_radar)
+	_kanvas.draw.connect(_lukis_peta)
 	_kanvas.gui_input.connect(_on_kanvas_input)
+	_kanvas.resized.connect(_kanvas.queue_redraw)
 	susun.add_child(_kanvas)
+
+	_latar = ColorRect.new()
+	_latar.name = "LatarMap"
+	_latar.color = WARNA_LATAR_MAP
+	_latar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_latar.z_index = -2
+	_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_kanvas.add_child(_latar)
 
 
 func _buat_ikon_lokasi() -> ImageTexture:
@@ -357,21 +276,16 @@ func _lukis_ikon_lokasi(ikon: Control) -> void:
 
 
 func _siapkan_lapisan_statik() -> void:
-	if _stvp_statik != null:
+	if _lapisan_statik != null and is_instance_valid(_lapisan_statik):
 		return
-	_stvp_statik = SubViewport.new()
-	_stvp_statik.name = "LapisanStatikMap"
-	_stvp_statik.transparent_bg = true
-	_stvp_statik.disable_3d = true
-	_stvp_statik.gui_disable_input = true
-	_stvp_statik.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_stvp_statik.size = Vector2i(1, 1)
-	add_child(_stvp_statik)
-	_pelukis_statik = Node2D.new()
-	_pelukis_statik.name = "PelukisStatik"
-	_stvp_statik.add_child(_pelukis_statik)
-	_pelukis_statik.draw.connect(_lukis_lapisan_statik)
-	_tekstur_statik = _stvp_statik.get_texture()
+	if not is_instance_valid(_kanvas):
+		return
+	_lapisan_statik = Node2D.new()
+	_lapisan_statik.name = "LapisanStatikMap"
+	_lapisan_statik.z_index = -1
+	_lapisan_statik.visible = false
+	_kanvas.add_child(_lapisan_statik)
+	_lapisan_statik.draw.connect(_lukis_lapisan_statik)
 
 
 # ==========================================================
@@ -381,8 +295,8 @@ func terbuka() -> bool:
 	return _terbuka
 
 
-## Buka panel radar. Parameter kamera/hud dikekalkan untuk keserasian
-## panggilan lama; radar kini tidak menukar kamera dan tidak pause game.
+## Buka panel peta. Parameter kamera/hud dikekalkan untuk keserasian
+## panggilan lama; peta tidak menukar kamera dan tidak pause game.
 func buka(kamera_peta = null, kamera_pemain = null, hud = null,
 		pusat: Vector2 = Vector2.ZERO, pemain: Node2D = null) -> void:
 	if _terbuka:
@@ -400,13 +314,6 @@ func buka(kamera_peta = null, kamera_pemain = null, hud = null,
 		var p := get_tree().get_first_node_in_group("Player")
 		if p is Node2D:
 			_pemain = p as Node2D
-	if is_instance_valid(_pemain):
-		var id_baru := int(_pemain.get_instance_id())
-		if _id_pemain != 0 and _id_pemain != id_baru:
-			# Rekod ikut pemain sendiri; jangan bawa rekod pemain lain.
-			_dilalui.clear()
-		_id_pemain = id_baru
-		_rekod_scan()
 	_terbuka = true
 	_dipan = false
 	_seret_tengah = false
@@ -415,13 +322,11 @@ func buka(kamera_peta = null, kamera_pemain = null, hud = null,
 	_pinch_aktif = false
 	_jarak_pinch = 0.0
 	_akar.visible = true
-	_masa_objek = 0.0
 	_masa_lukis = 0.0
-	_objek_kotor = false
-	_segarkan_objek()
+	_pastikan_statik()
+	_kemas_kompas()
 	if is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
-	_kemas_kompas()
 
 
 func tutup() -> void:
@@ -435,16 +340,18 @@ func tutup() -> void:
 	_jarak_pinch = 0.0
 	if is_instance_valid(_akar):
 		_akar.visible = false
-	if _kotor or _penanda_kotor:
-		simpan_sekarang()
+	if _penanda_kotor:
+		_simpan_penanda_lokal()
+		_penanda_kotor = false
 	_kemas_kompas()
 
 
 func _exit_tree() -> void:
 	_buang_penanda_dunia()
 	_buang_kompas()
-	if _kotor or _penanda_kotor:
-		simpan_sekarang()
+	if _penanda_kotor:
+		_simpan_penanda_lokal()
+		_penanda_kotor = false
 
 
 # ==========================================================
@@ -543,10 +450,8 @@ func _ubah_zoom(faktor: float) -> void:
 	if absf(baharu - _zoom) < 0.0001:
 		return
 	_zoom = baharu
-	if _terbuka:
-		_segarkan_objek()
-		if is_instance_valid(_kanvas):
-			_kanvas.queue_redraw()
+	if _terbuka and is_instance_valid(_kanvas):
+		_kanvas.queue_redraw()
 
 
 func _mula_seret(pos: Vector2) -> void:
@@ -630,10 +535,6 @@ func tengah_pada_pemain() -> void:
 	_dipan = false
 	_seret_tengah = false
 	_seret_aktif = false
-	_pusat_lukis = Vector2.INF
-	if is_instance_valid(_pemain):
-		_rekod_scan()
-	_segarkan_objek()
 	if is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
 
@@ -723,7 +624,8 @@ func tetapkan_penanda(pos_dunia: Vector2) -> void:
 	_penanda = pos_dunia
 	_penanda_kotor = true
 	_kemas_penanda_dunia()
-	simpan_sekarang()
+	_simpan_penanda_lokal()
+	_penanda_kotor = false
 	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
 	_kemas_kompas()
@@ -736,7 +638,8 @@ func buang_penanda() -> void:
 	_penanda = Vector2.INF
 	_penanda_kotor = true
 	_kemas_penanda_dunia()
-	simpan_sekarang()
+	_simpan_penanda_lokal()
+	_penanda_kotor = false
 	if _terbuka and is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
 	_kemas_kompas()
@@ -744,11 +647,21 @@ func buang_penanda() -> void:
 
 ## Kunci simpanan marker klien: SP ikut slot save, MP ikut email pemain.
 func _kunci_penanda_lokal() -> String:
-	if _multiplayer or NetworkManager.aktif:
+	if NetworkManager.aktif:
 		var email := str(NetworkManager.get("email")).strip_edges().to_lower()
 		if email != "":
 			return "mp:" + email
 	return _kunci_lokal()
+
+
+func _kunci_lokal() -> String:
+	var sm := get_node_or_null("/root/SaveManager")
+	var slot := ""
+	if sm != null:
+		slot = str(sm.get("slot_aktif"))
+	if slot != "":
+		return "slot:" + slot
+	return "lokal"
 
 
 func _muat_penanda_lokal() -> void:
@@ -810,7 +723,7 @@ func sudut_kompas_relatif() -> float:
 	var d: Vector2 = _penanda - _pemain.global_position
 	if d.length_squared() < 0.0001:
 		return 0.0
-	var depan: Vector2 = arah_pandang_pemain()
+	var depan: Vector2 = _arah_pandang_pemain()
 	if depan.length_squared() < 0.0001:
 		depan = Vector2.UP
 	return depan.angle_to(d)
@@ -840,6 +753,25 @@ func _buang_kompas() -> void:
 	if is_instance_valid(_kompas):
 		_kompas.queue_free()
 	_kompas = null
+
+
+## Arah pandang pemain untuk kompas; fallback arah terakhir.
+func _arah_pandang_pemain() -> Vector2:
+	if is_instance_valid(_pemain):
+		var spr_angkasa := _pemain.get_node_or_null("SpriteAngkasa") as Node2D
+		if spr_angkasa != null and spr_angkasa.visible:
+			var a := Vector2.UP.rotated(spr_angkasa.rotation)
+			if a.length_squared() > 0.0001:
+				return a.normalized()
+		var spr_base := _pemain.get_node_or_null("SpriteBase") as Node2D
+		if spr_base != null and spr_base.visible:
+			var b := Vector2.DOWN.rotated(spr_base.rotation)
+			if b.length_squared() > 0.0001:
+				return b.normalized()
+		var vel = _pemain.get("velocity")
+		if typeof(vel) == TYPE_VECTOR2 and (vel as Vector2).length_squared() > 1.0:
+			return (vel as Vector2).normalized()
+	return Vector2.UP
 
 
 ## Posisi tempatan compass sebagai anak pemain: di atas label nama pemain.
@@ -932,7 +864,7 @@ func _kemas_kompas() -> void:
 
 
 # ==========================================================
-# SCAN RADAR (memori sesi sahaja)
+# PROSES RINGAN
 # ==========================================================
 func _process(delta: float) -> void:
 	if not is_instance_valid(_pemain):
@@ -943,73 +875,15 @@ func _process(delta: float) -> void:
 			_kemas_kompas()
 			return
 	_semak_sampai_penanda()
-	# Radio scan sentiasa berjalan walaupun peta tertutup, ikut posisi dan
-	# radius semasa (kapal 420 px, jalan kaki separuh).
-	var radius_kini: float = radius_scan()
-	_masa_scan += delta
-	var pos_kini: Vector2 = _pemain.global_position
-	var perlu_scan: bool = _pos_scan == Vector2.INF \
-			or absf(radius_kini - _radius_scan_akhir) > 0.01 \
-			or _pos_scan.distance_squared_to(pos_kini) > 0.25
-	if perlu_scan and (_masa_scan >= SELANG_SCAN or _pos_scan == Vector2.INF
-			or absf(radius_kini - _radius_scan_akhir) > 0.01):
-		_masa_scan = 0.0
-		_rekod_scan()
-	_masa_simpan += delta
-	if (_kotor or _penanda_kotor) and _masa_simpan >= SELANG_SIMPAN:
-		_masa_simpan = 0.0
-		simpan_sekarang()
-	if _terbuka and is_instance_valid(_kanvas):
-		# Lapisan statik di-cache dalam tekstur; lapisan dynamic sahaja
-		# dilukis semula, dihadkan ke ~10 fps.
-		_masa_lukis += delta
-		_masa_objek += delta
-		if _masa_objek >= SELANG_OBJEK:
-			_masa_objek = 0.0
-			_segarkan_objek()
-		var arah_kini: Vector2 = arah_pandang_pemain()
-		var pusat_kini: Vector2 = _pusat_pandangan()
-		var berubah := _pos_lukis == Vector2.INF \
-				or _pusat_lukis == Vector2.INF \
-				or _pos_lukis.distance_squared_to(pos_kini) > 0.25 \
-				or _pusat_lukis.distance_squared_to(pusat_kini) > 0.25 \
-				or absf(_arah_lukis.angle_to(arah_kini)) > 0.02 \
-				or absf(_radius_lukis - radius_kini) > 0.01 \
-				or _versi_lukis != _versi_dilalui \
-				or _objek_kotor or _statik_perlu_lukis
-		if berubah and _masa_lukis >= SELANG_LUKIS:
-			_masa_lukis = 0.0
-			_objek_kotor = false
-			_statik_perlu_lukis = false
-			_kanvas.queue_redraw()
-	else:
+	if not _terbuka:
 		_kemas_kompas()
-
-
-func _rekod_scan() -> void:
-	if not is_instance_valid(_pemain):
 		return
-	var pos: Vector2 = _pemain.global_position
-	var radius: float = radius_scan()
-	var tengah := Vector2i(floori(pos.x / SAIZ_SEL), floori(pos.y / SAIZ_SEL))
-	var jejari := int(ceil(radius / SAIZ_SEL)) + 1
-	var r2: float = radius * radius
-	var berubah := false
-	for dx in range(-jejari, jejari + 1):
-		for dy in range(-jejari, jejari + 1):
-			var sel := Vector2i(tengah.x + dx, tengah.y + dy)
-			if _dilalui.has(sel):
-				continue
-			var pusat := Vector2((float(sel.x) + 0.5) * SAIZ_SEL,
-				(float(sel.y) + 0.5) * SAIZ_SEL)
-			if pusat.distance_squared_to(pos) <= r2:
-				_dilalui[sel] = true
-				berubah = true
-	_pos_scan = pos
-	_radius_scan_akhir = radius
-	if berubah:
-		_kotor = true
-		_versi_dilalui += 1
+	# Peta dibuka: hanya redraw marker (~10 fps). Tiada scan dunia.
+	_masa_lukis += delta
+	if _masa_lukis >= SELANG_LUKIS:
+		_masa_lukis = 0.0
+		if is_instance_valid(_kanvas):
+			_kanvas.queue_redraw()
 
 
 func _dalam_kapal() -> bool:
@@ -1018,508 +892,90 @@ func _dalam_kapal() -> bool:
 	return _pemain.is_in_group("DalamKapal") or bool(_pemain.get_meta("dalam_kapal", false))
 
 
-func radius_scan() -> float:
-	return RADIUS_SCAN if _dalam_kapal() else RADIUS_SCAN_KAKI
-
-
-## Objek dan data live hanya sah dalam sel yang pernah di-scan/dilalui DAN
-## dalam radius scan semasa pemain. Logik sama untuk SP dan MP.
-func dalam_kawasan_scan(pos_dunia: Vector2) -> bool:
-	var sel := Vector2i(floori(pos_dunia.x / SAIZ_SEL), floori(pos_dunia.y / SAIZ_SEL))
-	if not _dilalui.has(sel):
-		return false
+func _posisi_pemain_map() -> Vector2:
 	if not is_instance_valid(_pemain):
-		return false
-	var radius: float = radius_scan()
-	return pos_dunia.distance_squared_to(_pemain.global_position) <= radius * radius
-
-
-func sel_diterokai(pos_dunia: Vector2) -> bool:
-	var sel := Vector2i(floori(pos_dunia.x / SAIZ_SEL), floori(pos_dunia.y / SAIZ_SEL))
-	return _dilalui.has(sel)
-
-
-func bilangan_sel_diterokai() -> int:
-	return _dilalui.size()
-
-
-func kosongkan_rekod() -> void:
-	_dilalui.clear()
-	_pos_scan = Vector2.INF
-	_radius_scan_akhir = -1.0
-	_versi_dilalui += 1
-	if _terbuka and is_instance_valid(_kanvas):
-		_kanvas.queue_redraw()
-
-
-func paksa_scan() -> void:
-	_rekod_scan()
+		return Vector2.INF
+	if _dalam_kapal():
+		var kapal := _kapal_host_kompas()
+		if kapal != null and is_instance_valid(kapal):
+			return kapal.global_position
+	return _pemain.global_position
 
 
 # ==========================================================
-# SIMPAN / MUAT RADAR (Part B)
+# LAPISAN STATIK (disediakan sekali sahaja)
 # ==========================================================
-func data_radar() -> Array:
-	var hasil: Array = []
-	for sel in _dilalui.keys():
-		if typeof(sel) == TYPE_VECTOR2I:
-			hasil.append(sel.x)
-			hasil.append(sel.y)
-	return hasil
-
-
-## Baca senarai sel [x,y,x,y...] dengan selamat. Data rosak -> kosong.
-func _baca_sel(mentah) -> Dictionary:
-	var hasil: Dictionary = {}
-	if typeof(mentah) != TYPE_ARRAY:
-		return hasil
-	if mentah.size() % 2 != 0 or mentah.size() > DATA_SEL_MAKS * 2:
-		return hasil
-	for i in range(0, mentah.size(), 2):
-		var x = mentah[i]
-		var y = mentah[i + 1]
-		if not ((typeof(x) == TYPE_INT or typeof(x) == TYPE_FLOAT) \
-				and (typeof(y) == TYPE_INT or typeof(y) == TYPE_FLOAT)):
-			return {}
-		var fx := float(x)
-		var fy := float(y)
-		if not is_finite(fx) or not is_finite(fy) or absf(fx) > 100000.0 or absf(fy) > 100000.0:
-			return {}
-		hasil[Vector2i(int(fx), int(fy))] = true
-	return hasil
-
-
-func _terapkan_data_radar(mentah, ganti: bool) -> void:
-	var sel := _baca_sel(mentah)
-	if ganti:
-		_dilalui = sel
-	else:
-		for k in sel.keys():
-			_dilalui[k] = true
-	_pos_scan = Vector2.INF
-	_radius_scan_akhir = -1.0
-	_versi_dilalui += 1
-	if _terbuka and is_instance_valid(_kanvas):
-		_kanvas.queue_redraw()
-
-
-func muat_data_radar(mentah) -> void:
-	_terapkan_data_radar(mentah, true)
-
-
-func _kunci_lokal() -> String:
-	var sm := get_node_or_null("/root/SaveManager")
-	var slot := ""
-	if sm != null:
-		slot = str(sm.get("slot_aktif"))
-	if slot != "":
-		return "slot:" + slot
-	return "lokal"
-
-
-func _muat_radar_lokal() -> void:
-	if not FileAccess.file_exists(FAIL_RADAR_LOKAL):
+func _pastikan_statik() -> void:
+	if _statik_siap:
 		return
-	var f := FileAccess.open(FAIL_RADAR_LOKAL, FileAccess.READ)
-	if f == null:
+	_bina_statik()
+
+
+func _bina_statik() -> void:
+	_segmen_statik.clear()
+	_statik_siap = true
+	_kira_bina_statik += 1
+	if not is_inside_tree():
+		_statik_siap = false
 		return
-	var teks := f.get_as_text()
-	f.close()
-	var j := JSON.new()
-	if j.parse(teks) != OK or typeof(j.data) != TYPE_DICTIONARY:
-		# Fail rosak: mula kosong, jangan crash.
-		_dilalui.clear()
-		return
-	_terapkan_data_radar(j.data.get(_kunci_lokal(), []), true)
+	_bina_segmen_bentuk_dunia()
+	_bina_segmen_struktur_statikk()
+	_bina_label_gate()
+	if _lapisan_statik != null and is_instance_valid(_lapisan_statik):
+		_lapisan_statik.visible = true
+		_lapisan_statik.queue_redraw()
 
 
-func _simpan_radar_lokal() -> void:
-	var data: Dictionary = {}
-	if FileAccess.file_exists(FAIL_RADAR_LOKAL):
-		var f0 := FileAccess.open(FAIL_RADAR_LOKAL, FileAccess.READ)
-		if f0 != null:
-			var j0 := JSON.new()
-			var ok0 := j0.parse(f0.get_as_text()) == OK
-			f0.close()
-			if ok0 and typeof(j0.data) == TYPE_DICTIONARY:
-				data = j0.data
-	data[_kunci_lokal()] = data_radar()
-	var f := FileAccess.open(FAIL_RADAR_LOKAL, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_string(JSON.stringify(data))
-	f.close()
-
-
-## Simpan sekarang (dipanggil berkala, masa tutup peta, atau keluar dunia).
-## Rekod radar MP kekal dihantar ke server; marker waypoint client-side sahaja.
-func simpan_sekarang() -> void:
-	if _multiplayer:
-		if NetworkManager.is_ready and str(NetworkManager.get("user_id")) != "":
-			if _kotor:
-				NetworkManager.send({"type": "radar_simpan", "sel": data_radar()})
-				_kotor = false
-	else:
-		if _kotor:
-			_simpan_radar_lokal()
-			_kotor = false
-	if _penanda_kotor:
-		_simpan_penanda_lokal()
-		_penanda_kotor = false
-
-
-func _on_init_radar(_data) -> void:
-	if not _multiplayer:
-		return
-	# Init/reconnect server: gabung sel server dengan memori semasa supaya
-	# tiada rekod hilang dan rekod pemain lain tidak bercampur.
-	_terapkan_data_radar(NetworkManager.radar_tersimpan, false)
-
-
-## Semua kepingan radar sudah tiba: gabung ke peta semasa.
-func _on_radar_update(_sel) -> void:
-	if not _multiplayer:
-		return
-	_terapkan_data_radar(NetworkManager.radar_tersimpan, false)
-
-
-# ==========================================================
-# PART C: OUTLINE OBJEK, KON PANDANG, PENANDA
-# ==========================================================
-## Arah pandang semasa pemain. Utamakan sprite aktif yang diputar oleh
-## state pemain; fallback kepada halaju, kemudian arah terakhir.
-func arah_pandang_pemain() -> Vector2:
-	if is_instance_valid(_pemain):
-		var spr_angkasa := _pemain.get_node_or_null("SpriteAngkasa") as Node2D
-		if spr_angkasa != null and spr_angkasa.visible:
-			var a := Vector2.UP.rotated(spr_angkasa.rotation)
-			if a.length_squared() > 0.0001:
-				return a.normalized()
-		var spr_base := _pemain.get_node_or_null("SpriteBase") as Node2D
-		if spr_base != null and spr_base.visible:
-			var b := Vector2.DOWN.rotated(spr_base.rotation)
-			if b.length_squared() > 0.0001:
-				return b.normalized()
-		var vel = _pemain.get("velocity")
-		if typeof(vel) == TYPE_VECTOR2 and (vel as Vector2).length_squared() > 1.0:
-			return (vel as Vector2).normalized()
-	return _arah_pandang
-
-
-func _cari_sprite_objek(nod: Node) -> Node:
-	if nod is Sprite2D:
-		var s0 := nod as Sprite2D
-		if s0.visible and s0.texture != null:
-			return s0
-	elif nod is AnimatedSprite2D:
-		var a0 := nod as AnimatedSprite2D
-		if a0.visible and a0.sprite_frames != null:
-			return a0
-	var terbaik: Node = null
-	var luas_terbaik: float = -1.0
-	for anak in nod.get_children():
-		if anak is Sprite2D:
-			var spr := anak as Sprite2D
-			if not spr.visible or spr.texture == null:
+func _bina_segmen_bentuk_dunia() -> void:
+	var dilihat: Dictionary = {}
+	for nama_kumpulan in GRUP_BENTUK_DUNIA:
+		for n in get_tree().get_nodes_in_group(nama_kumpulan):
+			if not is_instance_valid(n) or not (n is Node2D):
 				continue
-			var nama := spr.name.to_lower()
-			if nama.contains("crack") or nama.contains("retak") or nama.contains("preview") \
-					or nama.contains("glow") or nama.contains("shield") or nama.contains("spark"):
+			var nid := int(n.get_instance_id())
+			if dilihat.has(nid):
 				continue
-			var luas := float(spr.texture.get_width() * spr.texture.get_height())
-			if luas > luas_terbaik:
-				luas_terbaik = luas
-				terbaik = spr
-		elif anak is AnimatedSprite2D:
-			var asp := anak as AnimatedSprite2D
-			if not asp.visible or asp.sprite_frames == null:
+			dilihat[nid] = true
+			var node := n as Node2D
+			if nama_kumpulan == "BiomeLebah":
+				var jejari = node.get("jejari_biome")
+				if jejari != null and float(jejari) > 0.0:
+					var pol := PackedVector2Array()
+					for i in BILANGAN_SISI_BIOME_LEBAH:
+						var a := TAU * float(i) / float(BILANGAN_SISI_BIOME_LEBAH)
+						pol.append(node.global_position + Vector2(cos(a), sin(a)) * float(jejari))
+					_tambah_poligon_segmen(pol, WARNA_PULAU, 1.2)
 				continue
-			var tex := _tekstur_anak_animasi(asp)
-			var luas := float(tex.get_width() * tex.get_height()) if tex != null else 0.0
-			if luas > luas_terbaik:
-				luas_terbaik = luas
-				terbaik = asp
-	if terbaik != null:
-		return terbaik
-	for anak in nod.get_children():
-		if anak is Node2D and not (anak is Sprite2D) and not (anak is AnimatedSprite2D):
-			var dalam := _cari_sprite_objek(anak)
-			if dalam != null:
-				return dalam
-	return null
+			var poligon := PackedVector2Array()
+			if node.has_method("poligon_map"):
+				var hasil = node.call("poligon_map")
+				if typeof(hasil) == TYPE_PACKED_VECTOR2_ARRAY:
+					poligon = hasil
+			elif typeof(node.get("_poligon")) == TYPE_PACKED_VECTOR2_ARRAY:
+				var lokal: PackedVector2Array = node.get("_poligon")
+				for p in lokal:
+					poligon.append(node.to_global(p))
+			if poligon.size() < 3:
+				continue
+			var warna: Color = WARNA_PULAU if node.is_in_group("BiomeKoloniAnt") else WARNA_STATIK
+			_tambah_poligon_segmen(poligon, warna, 1.25)
 
 
-func _tambah_objek_calon(senarai: Array, dilihat: Dictionary, n: Node,
-		pos: Vector2, maks: float) -> void:
-	if not is_instance_valid(n) or not (n is Node2D):
-		return
-	if n.is_in_group("Player"):
-		return
-	# Jangan sekali-kali scan/lukis peluru.
-	for g_peluru in GRUP_PELURU:
-		if n.is_in_group(g_peluru):
-			return
-	if not (n as Node2D).is_visible_in_tree():
-		return
-	var nid := int(n.get_instance_id())
-	if dilihat.has(nid):
-		return
-	var pos_n: Vector2 = (n as Node2D).global_position
-	if pos_n.distance_squared_to(pos) > maks * maks:
-		return
-	# Objek/mob di luar kawasan explore atau luar radius scan semasa tidak
-	# ditunjuk di map.
-	if not dalam_kawasan_scan(pos_n):
-		return
-	var spr := _cari_sprite_objek(n)
-	if spr == null:
-		return
-	dilihat[nid] = true
-	var jenis := jenis_objek(n)
-	var label := _nama_kapal(n) if jenis == "kapal" else ""
-	senarai.append({"nod": n, "sprite": spr, "jenis": jenis, "label": label})
-
-
-## Segarkan senarai objek berdekatan (bukan setiap frame). Mob hanya
-## diambil dari group "mob"; peluru dan seluruh scene tree tidak di-scan.
-func _segarkan_objek() -> void:
-	_segarkan_struktur()
-	var senarai_baru: Array = []
-	if is_inside_tree() and is_instance_valid(_pemain):
-		var pos: Vector2 = _pusat_pandangan()
-		var maks: float = RADIUS_PAPARAN * 2.0 / maxf(_zoom, ZOOM_MIN)
-		var dilihat: Dictionary = {}
-		for g in GRUP_SCAN_OBJEK:
-			for n in get_tree().get_nodes_in_group(g):
-				_tambah_objek_calon(senarai_baru, dilihat, n, pos, maks)
-		for n in get_tree().get_nodes_in_group("mob"):
-			_tambah_objek_calon(senarai_baru, dilihat, n, pos, maks)
-	_senarai_objek = senarai_baru
-	_objek_kotor = true
-
-
-## Jenis marker objek: kapal (hijau), beg (emas), mayat/sumber (oren),
-## mob (merah), atau objek lain.
-func jenis_objek(nod: Node) -> String:
-	if nod == null or not is_instance_valid(nod):
-		return "objek"
-	if nod.is_in_group("Spaceship"):
-		return "kapal"
-	if nod.is_in_group("BegBarang"):
-		return "beg"
-	if nod.is_in_group("Mayat") or nod.is_in_group("MayatServer"):
-		return "mayat"
-	for g in GRUP_SUMBER:
-		if nod.is_in_group(g):
-			return "sumber"
-	for g in GRUP_MOB:
-		if nod.is_in_group(g):
-			return "mob"
-	return "objek"
-
-
-func warna_objek(jenis: String) -> Color:
-	match jenis:
-		"kapal":
-			return WARNA_KAPAL
-		"mob":
-			return WARNA_MOB
-		"beg", "bag", "drop", "emas":
-			return WARNA_BEG
-		"mayat", "sumber", "lombong", "harvest", "bijih", "fish", "ikan", "tumbuhan", "meteorit":
-			return WARNA_SUMBER
-		_:
-			return WARNA_OBJEK
-
-
-func _nama_kapal(nod: Node) -> String:
-	if nod == null or not is_instance_valid(nod):
-		return ""
-	if nod.has_method("nama_kapal_semasa"):
-		var n = nod.call("nama_kapal_semasa")
-		if n != null and str(n) != "":
-			return str(n)
-	var nama = nod.get("nama_kapal")
-	if nama != null and str(nama) != "":
-		return str(nama)
-	return ""
-
-
-## Nama kapal yang dipaparkan di sebelah marker hijau pada map.
-func senarai_label_kapal() -> Array:
-	var hasil: Array = []
-	for e in _senarai_objek:
-		if str(e.get("jenis", "")) != "kapal":
-			continue
-		var nod = e.get("nod")
-		if not is_instance_valid(nod) or not (nod is Node2D):
-			continue
-		var pos_obj: Vector2 = (nod as Node2D).global_position
-		if not dalam_kawasan_scan(pos_obj):
-			continue
-		var nama := str(e.get("label", ""))
-		if nama != "":
-			hasil.append(nama)
-	return hasil
-
-
-## Dua nama tempat sahaja pada map (The Gate dan The Aqua Husk).
-func label_tempat_map() -> Array:
-	var pos_gate := TEMPAT_GATE_POS
-	var pos_aqua := TEMPAT_AQUA_POS
-	if is_inside_tree():
-		var gate := get_tree().get_first_node_in_group("Pintu")
-		if gate is Node2D:
-			pos_gate = (gate as Node2D).global_position
-		var bos := get_tree().get_first_node_in_group("miniboss")
-		if bos is Node2D:
-			var asal = bos.get("titik_asal")
-			if typeof(asal) == TYPE_VECTOR2 and (asal as Vector2) != Vector2.ZERO:
-				pos_aqua = asal
-			elif (bos as Node2D).global_position != Vector2.ZERO:
-				pos_aqua = (bos as Node2D).global_position
-	return [
-		{"nama": "The Gate", "pos": pos_gate},
-		{"nama": "The Aqua Husk", "pos": pos_aqua},
-	]
-
-
-## Bilangan sisi border merah kawasan explore (sisi bersebelahan belum explore).
-func kira_sisi_sempadan_explore() -> int:
-	var n := 0
-	for sel in _dilalui.keys():
-		if typeof(sel) != TYPE_VECTOR2I:
-			continue
-		for d in [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]:
-			if not _dilalui.has((sel as Vector2i) + (d as Vector2i)):
-				n += 1
-	return n
-
-
-## Segarkan jubin wall/door yang dibina dalam BuildGrid (client-side).
-func _segarkan_struktur() -> void:
-	if not _struktur_statikk_siap:
-		_bina_cache_struktur_statikk()
-	if _segmen_pulau_statikk.is_empty() and is_inside_tree():
-		_bina_pulau_statikk()
-	var baharu: Array = []
-	var cincang: int = 17
-	var bilangan: int = 0
-	if is_inside_tree():
-		var grid := get_tree().get_first_node_in_group("BuildGrid")
-		if grid != null:
-			var tile = grid.get("_tile")
-			if typeof(tile) == TYPE_DICTIONARY:
-				var kamus: Dictionary = tile
-				for g in kamus.keys():
-					if typeof(g) != TYPE_VECTOR2I:
-						continue
-					var jenis := int(kamus[g])
-					# 1 = Wall, 2 = Door (sama dengan BuildGrid.JENIS_DINDING / JENIS_PINTU).
-					if jenis != 1 and jenis != 2:
-						continue
-					baharu.append({"sel": g, "jenis": jenis})
-					cincang = int((cincang ^ hash(g) ^ (jenis * 31)) * 16777619) & 0x7fffffff
-					bilangan += 1
-	var tanda := "%d:%d" % [bilangan, cincang]
-	if tanda != _tanda_struktur:
-		_tanda_struktur = tanda
-		_senarai_struktur = baharu
-		_versi_struktur += 1
-
-
-## Badan statik yang dianggap struktur level (bukan BuildGrid/perabot/objek).
+## Badan statik yang dianggap struktur level kekal (bukan BuildGrid/perabot/
+## pintu binaan/mesin/objek dinamik).
 func _badan_struktur_statikk(badan: StaticBody2D) -> bool:
 	if (badan.collision_layer & 2) == 0:
 		return false
-	if badan.is_in_group("Player") or badan.is_in_group("BuildGrid"):
-		return false
-	for g in GRUP_OBJEK:
-		if badan.is_in_group(g):
-			return false
-	var p := badan.get_parent()
+	var p: Node = badan
 	while p != null:
-		if p.is_in_group("BuildGrid") or p.is_in_group("Player"):
-			return false
-		for g in GRUP_OBJEK:
+		for g in GRUP_BUKAN_STATIK:
 			if p.is_in_group(g):
 				return false
 		p = p.get_parent()
 	return true
 
 
-func _tambah_segmen_world(a: Vector2, b: Vector2) -> void:
-	var panjang := a.distance_to(b)
-	if panjang < 0.05:
-		return
-	var bil := maxi(1, int(ceil(panjang / SEGMEN_STRUKTUR_LANGKAH)))
-	var sebelum := a
-	for i in range(1, bil + 1):
-		var kini := a.lerp(b, float(i) / float(bil))
-		_segmen_struktur_statikk.append(PackedVector2Array([sebelum, kini]))
-		sebelum = kini
-
-
-func _tambah_poligon_ke_segmen(titik: PackedVector2Array, xf: Transform2D, tutup: bool) -> void:
-	var n := titik.size()
-	if n < 2:
-		return
-	var jumlah := n if tutup else n - 1
-	for i in range(jumlah):
-		var a: Vector2 = xf * titik[i]
-		var b: Vector2 = xf * titik[(i + 1) % n]
-		_tambah_segmen_world(a, b)
-
-
-func _tambah_bentuk_ke_segmen(shape: Shape2D, xf: Transform2D) -> void:
-	if shape == null:
-		return
-	if shape is RectangleShape2D:
-		var half := (shape as RectangleShape2D).size * 0.5
-		var pts := PackedVector2Array([
-			Vector2(-half.x, -half.y), Vector2(half.x, -half.y),
-			Vector2(half.x, half.y), Vector2(-half.x, half.y),
-		])
-		_tambah_poligon_ke_segmen(pts, xf, true)
-	elif shape is ConvexPolygonShape2D:
-		_tambah_poligon_ke_segmen((shape as ConvexPolygonShape2D).points, xf, true)
-	elif shape is ConcavePolygonShape2D:
-		var segs: PackedVector2Array = (shape as ConcavePolygonShape2D).segments
-		var i := 0
-		while i + 1 < segs.size():
-			_tambah_segmen_world(xf * segs[i], xf * segs[i + 1])
-			i += 2
-	elif shape is SegmentShape2D:
-		var sg := shape as SegmentShape2D
-		_tambah_segmen_world(xf * sg.a, xf * sg.b)
-	elif shape is CircleShape2D:
-		var r := (shape as CircleShape2D).radius
-		var pts := PackedVector2Array()
-		for i in 16:
-			pts.append(Vector2.from_angle(TAU * float(i) / 16.0) * r)
-		_tambah_poligon_ke_segmen(pts, xf, true)
-	elif shape is CapsuleShape2D:
-		var cap := shape as CapsuleShape2D
-		var r := cap.radius
-		var hh := maxf(cap.height * 0.5 - r, 0.0)
-		var pts := PackedVector2Array()
-		for i in range(7):
-			var a := PI + PI * float(i) / 6.0
-			pts.append(Vector2(cos(a) * r, -hh + sin(a) * r))
-		for i in range(7):
-			var a := PI * float(i) / 6.0
-			pts.append(Vector2(cos(a) * r, hh + sin(a) * r))
-		_tambah_poligon_ke_segmen(pts, xf, true)
-
-
-## Bina cache segmen struktur statik sekali sahaja (level wall, The Gate,
-## The Aqua Husk, StaticBody2D + CollisionPolygon2D/CollisionShape2D).
-func _bina_cache_struktur_statikk() -> void:
-	_segmen_struktur_statikk.clear()
-	if not is_inside_tree():
-		_struktur_statikk_siap = false
-		return
-	_struktur_statikk_siap = true
+func _bina_segmen_struktur_statikk() -> void:
 	var semua := get_tree().root.find_children("*", "StaticBody2D", true, false)
 	for n in semua:
 		var badan := n as StaticBody2D
@@ -1532,421 +988,157 @@ func _bina_cache_struktur_statikk() -> void:
 				var cp := anak as CollisionPolygon2D
 				if cp.disabled or cp.polygon.size() < 2:
 					continue
-				_tambah_poligon_ke_segmen(cp.polygon, cp.global_transform, true)
+				_tambah_poligon_segmen_transform(cp.polygon, cp.global_transform, WARNA_STATIK, 1.15)
 			elif anak is CollisionShape2D:
 				var cs := anak as CollisionShape2D
 				if cs.disabled or cs.shape == null:
 					continue
-				_tambah_bentuk_ke_segmen(cs.shape, cs.global_transform)
-	_bina_pulau_statikk()
+				_tambah_bentuk_segmen(cs.shape, cs.global_transform, WARNA_STATIK, 1.15)
 
 
-## Bina segmen garis bentuk pulau/planet daripada poligon sebenar
-## (group BiomeKoloniAnt), bukan petak.
-func _bina_pulau_statikk() -> void:
-	_segmen_pulau_statikk.clear()
-	if not is_inside_tree():
+func _bina_label_gate() -> void:
+	var pos_gate := TEMPAT_GATE_POS
+	var gate := get_tree().get_first_node_in_group("Pintu")
+	if gate is Node2D:
+		pos_gate = (gate as Node2D).global_position
+	_label_gate = {"nama": "The Gate", "pos": pos_gate}
+
+
+func _tambah_segmen_world(a: Vector2, b: Vector2, warna: Color, tebal: float) -> void:
+	var panjang := a.distance_to(b)
+	if panjang < 0.05:
 		return
-	for n in get_tree().get_nodes_in_group("BiomeKoloniAnt"):
-		if not is_instance_valid(n) or not n.has_method("poligon_map"):
-			continue
-		var pol: PackedVector2Array = n.call("poligon_map")
-		if pol.size() < 3:
-			continue
-		for i in range(pol.size()):
-			var a: Vector2 = pol[i]
-			var b: Vector2 = pol[(i + 1) % pol.size()]
-			var panjang := a.distance_to(b)
-			if panjang < 0.05:
-				continue
-			var bil := maxi(1, int(ceil(panjang / SEGMEN_STRUKTUR_LANGKAH)))
-			var sebelum := a
-			for j in range(1, bil + 1):
-				var kini := a.lerp(b, float(j) / float(bil))
-				_segmen_pulau_statikk.append(PackedVector2Array([sebelum, kini]))
-				sebelum = kini
+	var bil := maxi(1, int(ceil(panjang / SEGMEN_STRUKTUR_LANGKAH)))
+	var sebelum := a
+	for i in range(1, bil + 1):
+		var kini := a.lerp(b, float(i) / float(bil))
+		_segmen_statik.append([sebelum, kini, warna, tebal])
+		sebelum = kini
 
 
-func segmen_pulau_statikk() -> Array:
-	return _segmen_pulau_statikk.duplicate()
+func _tambah_poligon_segmen(titik: PackedVector2Array, warna: Color, tebal: float) -> void:
+	_tambah_poligon_segmen_transform(titik, Transform2D.IDENTITY, warna, tebal)
 
 
-## Bilangan segmen garis pulau yang berada dalam sel sudah diterokai.
-func bilangan_segmen_pulau_terlihat() -> int:
-	var n := 0
-	for s in _segmen_pulau_statikk:
-		var a: Vector2 = s[0]
-		var b: Vector2 = s[1]
-		var mid := (a + b) * 0.5
-		var sel := Vector2i(floori(mid.x / SAIZ_SEL), floori(mid.y / SAIZ_SEL))
-		if _dilalui.has(sel):
-			n += 1
-	return n
-
-
-func struktur_statikk_siap() -> bool:
-	return _struktur_statikk_siap
-
-
-func bilangan_segmen_struktur_statikk() -> int:
-	return _segmen_struktur_statikk.size()
-
-
-func segmen_struktur_statikk() -> Array:
-	return _segmen_struktur_statikk.duplicate()
-
-
-## Bilangan segmen struktur statik yang berada dalam sel sudah diterokai.
-func kira_segmen_struktur_statikk_terlihat() -> int:
-	var n := 0
-	for s in _segmen_struktur_statikk:
-		var a: Vector2 = s[0]
-		var b: Vector2 = s[1]
-		var mid := (a + b) * 0.5
-		var sel := Vector2i(floori(mid.x / SAIZ_SEL), floori(mid.y / SAIZ_SEL))
-		if _dilalui.has(sel):
-			n += 1
-	return n
-
-
-func _lukis_struktur_statikk(c: CanvasItem, pusat: Vector2, tengah: Vector2,
-		skala: float, w: float, h: float) -> void:
-	if c != null and not _segmen_pulau_statikk.is_empty():
-		for s in _segmen_pulau_statikk:
-			var pa: Vector2 = s[0]
-			var pb: Vector2 = s[1]
-			var pmid := (pa + pb) * 0.5
-			var psel := Vector2i(floori(pmid.x / SAIZ_SEL), floori(pmid.y / SAIZ_SEL))
-			if not _dilalui.has(psel):
-				continue
-			var psa := tengah + (pa - pusat) * skala
-			var psb := tengah + (pb - pusat) * skala
-			if (psa.x < 0.0 and psb.x < 0.0) or (psa.x > w and psb.x > w) \
-					or (psa.y < 0.0 and psb.y < 0.0) or (psa.y > h and psb.y > h):
-				continue
-			c.draw_line(psa, psb, WARNA_PULAU, 1.35, true)
-	if c == null or _segmen_struktur_statikk.is_empty():
+func _tambah_poligon_segmen_transform(titik: PackedVector2Array, xf: Transform2D,
+		warna: Color, tebal: float, tutup: bool = true) -> void:
+	var n := titik.size()
+	if n < 2:
 		return
-	for s in _segmen_struktur_statikk:
-		var a: Vector2 = s[0]
-		var b: Vector2 = s[1]
-		var mid := (a + b) * 0.5
-		var sel := Vector2i(floori(mid.x / SAIZ_SEL), floori(mid.y / SAIZ_SEL))
-		if not _dilalui.has(sel):
-			continue
-		var sa := tengah + (a - pusat) * skala
-		var sb := tengah + (b - pusat) * skala
-		if (sa.x < 0.0 and sb.x < 0.0) or (sa.x > w and sb.x > w) \
-				or (sa.y < 0.0 and sb.y < 0.0) or (sa.y > h and sb.y > h):
-			continue
-		c.draw_line(sa, sb, WARNA_DINDING, 1.15, true)
+	var jumlah := n if tutup else n - 1
+	for i in range(jumlah):
+		var a: Vector2 = xf * titik[i]
+		var b: Vector2 = xf * titik[(i + 1) % n]
+		_tambah_segmen_world(a, b, warna, tebal)
 
 
-func _tekstur_anak_animasi(spr: AnimatedSprite2D) -> Texture2D:
-	if spr.sprite_frames == null or spr.sprite_frames.get_animation_names().is_empty():
-		return null
-	var anim := spr.animation
-	if not spr.sprite_frames.has_animation(anim):
-		anim = spr.sprite_frames.get_animation_names()[0]
-	var kira: int = spr.sprite_frames.get_frame_count(anim)
-	if kira <= 0:
-		return null
-	var idx: int = clampi(spr.frame, 0, kira - 1)
-	return spr.sprite_frames.get_frame_texture(anim, idx)
-
-
-## Poligon outline dalam koordinat lokal sprite (dari alpha tekstur, bukan
-## kotak collision). Hasil di-cache ikut tekstur/frame/offset/flip.
-func _poligon_untuk_sprite(spr: Node) -> Array:
-	if spr == null or not is_instance_valid(spr):
-		return []
-	var tex: Texture2D = null
-	var pangkal := Rect2()
-	var saiz_penuh := Vector2.ZERO
-	var centered := true
-	var offset := Vector2.ZERO
-	var flip_h := false
-	var flip_v := false
-	var jenis := ""
-	if spr is Sprite2D:
-		var s := spr as Sprite2D
-		tex = s.texture
-		if tex == null:
-			return []
-		jenis = "S"
-		centered = s.centered
-		offset = s.offset
-		flip_h = s.flip_h
-		flip_v = s.flip_v
-		saiz_penuh = tex.get_size()
-		pangkal = Rect2(Vector2.ZERO, saiz_penuh)
-		if s.region_enabled:
-			pangkal = s.region_rect
-		elif s.hframes > 1 or s.vframes > 1:
-			var fw := saiz_penuh.x / float(maxi(s.hframes, 1))
-			var fh := saiz_penuh.y / float(maxi(s.vframes, 1))
-			var koor := s.frame_coords
-			pangkal = Rect2(Vector2(koor.x * fw, koor.y * fh), Vector2(fw, fh))
-	elif spr is AnimatedSprite2D:
-		var a := spr as AnimatedSprite2D
-		tex = _tekstur_anak_animasi(a)
-		if tex == null:
-			return []
-		jenis = "A"
-		centered = a.centered
-		offset = a.offset
-		flip_h = a.flip_h
-		flip_v = a.flip_v
-		saiz_penuh = tex.get_size()
-		pangkal = Rect2(Vector2.ZERO, saiz_penuh)
-	else:
-		return []
-	var kunci := "%s|%d|%s|%s|%s|%s|%s" % [jenis, int(tex.get_instance_id()),
-		str(pangkal), str(centered), str(offset), str(flip_h), str(flip_v)]
-	if _cache_outline.has(kunci):
-		return _cache_outline[kunci]
-	var img: Image = tex.get_image()
-	if img == null:
-		return []
-	if img.is_compressed():
-		img.decompress()
-	if img.get_format() != Image.FORMAT_RGBA8:
-		img.convert(Image.FORMAT_RGBA8)
-	var rp := Rect2i(int(pangkal.position.x), int(pangkal.position.y),
-		int(pangkal.size.x), int(pangkal.size.y))
-	if rp.position != Vector2i.ZERO or rp.size != img.get_size():
-		if rp.size.x <= 0 or rp.size.y <= 0:
-			return []
-		img = img.get_region(rp)
-	var saiz := Vector2(img.get_width(), img.get_height())
-	var bm := BitMap.new()
-	bm.create_from_image_alpha(img, 0.2)
-	var mentah := bm.opaque_to_polygons(Rect2(Vector2.ZERO, saiz), 1.0)
-	var poligon: Array = []
-	for p in mentah:
-		if p.size() < 3:
-			continue
-		var lokal := PackedVector2Array()
-		for titik in p:
-			var q: Vector2 = titik
-			if flip_h:
-				q.x = saiz.x - q.x
-			if flip_v:
-				q.y = saiz.y - q.y
-			if centered:
-				q -= saiz * 0.5
-			q += offset
-			lokal.append(q)
-		poligon.append(lokal)
-	if _cache_outline.size() >= OUTLINE_CACHE_MAKS:
-		_cache_outline.clear()
-	_cache_outline[kunci] = poligon
-	return poligon
-
-
-## Poligon jubin struktur (wall/door) dalam unit tile 16px, berpusat di 0.
-func _poligon_jubin(tex: Texture2D, rp: Rect2, kunci: String) -> Array:
-	if _cache_jubin.has(kunci):
-		return _cache_jubin[kunci]
-	if tex == null or rp.size.x <= 0.0 or rp.size.y <= 0.0:
-		return []
-	var img: Image = tex.get_image()
-	if img == null:
-		return []
-	if img.is_compressed():
-		img.decompress()
-	if img.get_format() != Image.FORMAT_RGBA8:
-		img.convert(Image.FORMAT_RGBA8)
-	var r := Rect2i(int(rp.position.x), int(rp.position.y), int(rp.size.x), int(rp.size.y))
-	if r.position != Vector2i.ZERO or r.size != img.get_size():
-		if r.position.x < 0 or r.position.y < 0 \
-				or r.end.x > img.get_width() or r.end.y > img.get_height():
-			return []
-		img = img.get_region(r)
-	var saiz := Vector2(img.get_width(), img.get_height())
-	var bm := BitMap.new()
-	bm.create_from_image_alpha(img, 0.2)
-	var mentah := bm.opaque_to_polygons(Rect2(Vector2.ZERO, saiz), 1.0)
-	var poligon: Array = []
-	for p in mentah:
-		if p.size() < 3:
-			continue
-		var lokal := PackedVector2Array()
-		for titik in p:
-			var q: Vector2 = (titik / saiz - Vector2(0.5, 0.5)) * SAIZ_TILE_BINA
-			lokal.append(q)
-		poligon.append(lokal)
-	if _cache_jubin.size() >= OUTLINE_CACHE_MAKS:
-		_cache_jubin.clear()
-	_cache_jubin[kunci] = poligon
-	return poligon
-
-
-func bilangan_cache_outline() -> int:
-	return _cache_outline.size()
-
-
-func bilangan_cache_jubin() -> int:
-	return _cache_jubin.size()
-
-
-func senarai_objek_radar() -> Array:
-	return _senarai_objek.duplicate()
-
-
-func senarai_struktur_radar() -> Array:
-	return _senarai_struktur.duplicate(true)
-
-
-## Bilangan tile wall/door yang selnya sudah diterokai (dilukis di map).
-func bilangan_struktur_map() -> int:
-	var n := 0
-	for e in _senarai_struktur:
-		var g: Vector2i = e.get("sel", Vector2i.ZERO)
-		var pusat := (Vector2(g) + Vector2(0.5, 0.5)) * SAIZ_TILE_BINA
-		var sel := Vector2i(floori(pusat.x / SAIZ_SEL), floori(pusat.y / SAIZ_SEL))
-		if _dilalui.has(sel):
-			n += 1
-	return n
-
-
-func _lukis_struktur(c: CanvasItem, pusat: Vector2, tengah: Vector2,
-		skala: float, w: float, h: float) -> void:
-	if c == null or _senarai_struktur.is_empty():
+func _tambah_bentuk_segmen(shape: Shape2D, xf: Transform2D, warna: Color, tebal: float) -> void:
+	if shape == null:
 		return
-	var grid: Node = null
-	if is_inside_tree():
-		grid = get_tree().get_first_node_in_group("BuildGrid")
-	var tile_dict = grid.get("_tile") if grid != null else null
-	for e in _senarai_struktur:
-		var g: Vector2i = e.get("sel", Vector2i.ZERO)
-		var jenis := int(e.get("jenis", 0))
-		var pusat_tile := (Vector2(g) + Vector2(0.5, 0.5)) * SAIZ_TILE_BINA
-		var sel := Vector2i(floori(pusat_tile.x / SAIZ_SEL), floori(pusat_tile.y / SAIZ_SEL))
-		if not _dilalui.has(sel):
-			continue
-		var layar_tile := tengah + (pusat_tile - pusat) * skala
-		if layar_tile.x < -60.0 or layar_tile.x > w + 60.0 \
-				or layar_tile.y < -60.0 or layar_tile.y > h + 60.0:
-			continue
-		var poligon: Array = []
-		var warna: Color = WARNA_DINDING
-		var putaran := 0.0
-		if jenis == 1:
-			var topeng := 0
-			if grid != null and grid.has_method("_topeng_dinding"):
-				topeng = int(grid.call("_topeng_dinding", g))
-			elif typeof(tile_dict) == TYPE_DICTIONARY:
-				for pasangan in [
-					[Vector2i(0, -1), 1], [Vector2i(1, 0), 2],
-					[Vector2i(0, 1), 4], [Vector2i(-1, 0), 8],
-				]:
-					var j := int((tile_dict as Dictionary).get(g + (pasangan[0] as Vector2i), -1))
-					if j == 1 or j == 2:
-						topeng |= int(pasangan[1])
-			var jubin := Rect2(
-				Vector2(float(topeng % 4), float(topeng / 4)) * SAIZ_JUBIN_DINDING,
-				Vector2(SAIZ_JUBIN_DINDING, SAIZ_JUBIN_DINDING))
-			poligon = _poligon_jubin(TEKSTUR_DINDING, jubin, "W|%d" % topeng)
-			warna = WARNA_DINDING
-		elif jenis == 2:
-			var menegak := false
-			if typeof(tile_dict) == TYPE_DICTIONARY:
-				var kamus: Dictionary = tile_dict
-				menegak = int(kamus.get(g + Vector2i(0, -1), -1)) == 1 \
-					and int(kamus.get(g + Vector2i(0, 1), -1)) == 1
-			if menegak:
-				putaran = PI * 0.5
-			poligon = _poligon_jubin(TEKSTUR_PINTU,
-				Rect2(Vector2.ZERO, TEKSTUR_PINTU.get_size()), "D|%d" % int(menegak))
-			warna = WARNA_PINTU
-		if poligon.is_empty():
-			continue
-		var xf := Transform2D(putaran, Vector2.ZERO)
-		for p in poligon:
-			if p.size() < 3:
-				continue
-			var layar := PackedVector2Array()
-			layar.resize(p.size() + 1)
-			for i in range(p.size()):
-				var q: Vector2 = xf * (p[i] as Vector2)
-				layar[i] = layar_tile + q * skala
-			layar[p.size()] = layar[0]
-			c.draw_polyline(layar, warna, 1.15, true)
+	if shape is RectangleShape2D:
+		var half := (shape as RectangleShape2D).size * 0.5
+		var pts := PackedVector2Array([
+			Vector2(-half.x, -half.y), Vector2(half.x, -half.y),
+			Vector2(half.x, half.y), Vector2(-half.x, half.y),
+		])
+		_tambah_poligon_segmen_transform(pts, xf, warna, tebal, true)
+	elif shape is ConvexPolygonShape2D:
+		_tambah_poligon_segmen_transform((shape as ConvexPolygonShape2D).points, xf, warna, tebal, true)
+	elif shape is ConcavePolygonShape2D:
+		var segs: PackedVector2Array = (shape as ConcavePolygonShape2D).segments
+		var i := 0
+		while i + 1 < segs.size():
+			_tambah_segmen_world(xf * segs[i], xf * segs[i + 1], warna, tebal)
+			i += 2
+	elif shape is SegmentShape2D:
+		var sg := shape as SegmentShape2D
+		_tambah_segmen_world(xf * sg.a, xf * sg.b, warna, tebal)
+	elif shape is CircleShape2D:
+		var r := (shape as CircleShape2D).radius
+		var pts := PackedVector2Array()
+		for i in 16:
+			pts.append(Vector2.from_angle(TAU * float(i) / 16.0) * r)
+		_tambah_poligon_segmen_transform(pts, xf, warna, tebal, true)
+	elif shape is CapsuleShape2D:
+		var cap := shape as CapsuleShape2D
+		var r := cap.radius
+		var hh := maxf(cap.height * 0.5 - r, 0.0)
+		var pts := PackedVector2Array()
+		for i in range(7):
+			var a := PI + PI * float(i) / 6.0
+			pts.append(Vector2(cos(a) * r, -hh + sin(a) * r))
+		for i in range(7):
+			var a := PI * float(i) / 6.0
+			pts.append(Vector2(cos(a) * r, hh + sin(a) * r))
+		_tambah_poligon_segmen_transform(pts, xf, warna, tebal, true)
 
 
+## Dilukis sekali ke lapisan statik (koordinat dunia). Pan/zoom hanya
+## mengubah transform lapisan; tiada redraw atau scan semula.
+func _lukis_lapisan_statik() -> void:
+	_kira_lukis_statik += 1
+	if _lapisan_statik == null or not is_instance_valid(_lapisan_statik):
+		return
+	for s in _segmen_statik:
+		_lapisan_statik.draw_line(s[0], s[1], s[2], float(s[3]), true)
+
+
+func _kemas_transform_statik(tengah: Vector2, pusat: Vector2, skala: float) -> void:
+	if _lapisan_statik == null or not is_instance_valid(_lapisan_statik):
+		return
+	_lapisan_statik.position = tengah - pusat * skala
+	_lapisan_statik.scale = Vector2(skala, skala)
+
+
+func statik_siap() -> bool:
+	return _statik_siap
+
+
+func bilangan_bina_statik() -> int:
+	return _kira_bina_statik
+
+
+func bilangan_lukis_lapisan_statik() -> int:
+	return _kira_lukis_statik
+
+
+func segmen_statik() -> Array:
+	return _segmen_statik.duplicate(true)
+
+
+func label_tempat_map() -> Array:
+	if _label_gate.is_empty():
+		return [{"nama": "The Gate", "pos": TEMPAT_GATE_POS}]
+	return [_label_gate.duplicate()]
+
+
+# ==========================================================
+# LUKISAN PETA (marker sahaja; latar & bentuk statik di anak lapisan)
+# ==========================================================
 func _lukis_teks_map(c: CanvasItem, pos: Vector2, teks: String, warna: Color,
 		saiz: int = 9) -> void:
-	if c == null:
+	if c == null or teks == "":
 		return
 	var fon: Font = ThemeDB.fallback_font
-	if fon == null or teks == "":
+	if fon == null:
 		return
 	c.draw_string_outline(fon, pos, teks, HORIZONTAL_ALIGNMENT_LEFT, -1, saiz, 2,
 		Color(0.0, 0.0, 0.0, 0.95))
 	c.draw_string(fon, pos, teks, HORIZONTAL_ALIGNMENT_LEFT, -1, saiz, warna)
 
 
-func _lukis_label_tempat(c: CanvasItem, pusat: Vector2, tengah: Vector2,
-		skala: float, w: float, h: float) -> void:
-	if c == null:
-		return
+func _lukis_label_gate(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
 	for e in label_tempat_map():
 		var pos: Vector2 = e.get("pos", Vector2.ZERO)
 		var layar := tengah + (pos - pusat) * skala
 		if layar.x < -120.0 or layar.x > w + 40.0 or layar.y < -30.0 or layar.y > h + 30.0:
 			continue
-		_lukis_teks_map(c, layar + Vector2(4.0, -4.0), str(e.get("nama", "")), WARNA_LOKASI, 9)
+		var nama := str(e.get("nama", ""))
+		_lukis_teks_map(_kanvas, layar + Vector2(4.0, -4.0), nama, WARNA_LOKASI, 9)
+		_label_dilukis.append(nama)
 
 
-func _lukis_objek(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
-	if _senarai_objek.is_empty():
-		return
-	var tebal: float = 1.15
-	for e in _senarai_objek:
-		var nod = e.get("nod")
-		var spr = e.get("sprite")
-		if not is_instance_valid(nod) or not is_instance_valid(spr):
-			continue
-		if spr is CanvasItem and not (spr as CanvasItem).is_visible_in_tree():
-			continue
-		var pos_obj: Vector2 = (nod as Node2D).global_position
-		if not dalam_kawasan_scan(pos_obj):
-			continue
-		var layar_obj := tengah + (pos_obj - pusat) * skala
-		if layar_obj.x < -80.0 or layar_obj.x > w + 80.0 \
-				or layar_obj.y < -80.0 or layar_obj.y > h + 80.0:
-			continue
-		var jenis := str(e.get("jenis", "objek"))
-		var warna := warna_objek(jenis)
-		var poligon: Array = _poligon_untuk_sprite(spr)
-		if not poligon.is_empty():
-			var xf: Transform2D = (spr as Node2D).global_transform
-			for p in poligon:
-				if p.size() < 3:
-					continue
-				var layar := PackedVector2Array()
-				layar.resize(p.size() + 1)
-				for i in range(p.size()):
-					var wp: Vector2 = xf * p[i]
-					layar[i] = tengah + (wp - pusat) * skala
-				layar[p.size()] = layar[0]
-				_kanvas.draw_polyline(layar, warna, tebal, true)
-		if jenis == "kapal":
-			# Marker kapal hijau dengan nama kapal di sebelahnya.
-			_kanvas.draw_circle(layar_obj, 3.0, warna)
-			var nama := str(e.get("label", ""))
-			if nama != "":
-				_lukis_teks_map(_kanvas, layar_obj + Vector2(7.0, -5.0), nama, WARNA_KAPAL, 8)
-		elif jenis == "beg":
-			_kanvas.draw_circle(layar_obj, 2.6, warna)
-
-
-## Marker pemain: bulat biru sahaja, tiada kon pandang.
-func _lukis_penanda_pemain(tengah: Vector2, _arah: Vector2 = Vector2.ZERO) -> void:
-	_kanvas.draw_circle(tengah, 5.4, WARNA_PEMAIN)
-
-
+## Marker waypoint pilihan pemain (client-side).
 func _lukis_penanda_waypoint(pusat: Vector2, tengah: Vector2, skala: float) -> void:
 	if not _ada_penanda:
 		return
@@ -1959,236 +1151,17 @@ func _lukis_penanda_waypoint(pusat: Vector2, tengah: Vector2, skala: float) -> v
 	_kanvas.draw_circle(p, 2.0, Color(1.0, 1.0, 1.0, 0.98))
 
 
-## Kemas sempadan sel explore; bbox hanya dikira semula bila data berubah.
-func _kemas_bbox_dilalui() -> bool:
-	if _dilalui.is_empty():
-		_bbox_versi = _versi_dilalui
-		_bbox_saiz = 0
-		return false
-	if _bbox_versi == _versi_dilalui and _bbox_saiz == _dilalui.size():
-		return true
-	var min_x := 2147483647
-	var min_y := 2147483647
-	var max_x := -2147483647
-	var max_y := -2147483647
-	for k in _dilalui.keys():
-		if typeof(k) != TYPE_VECTOR2I:
-			continue
-		var sel := k as Vector2i
-		min_x = mini(min_x, sel.x)
-		min_y = mini(min_y, sel.y)
-		max_x = maxi(max_x, sel.x)
-		max_y = maxi(max_y, sel.y)
-	if min_x > max_x or min_y > max_y:
-		return false
-	_bbox_min = Vector2i(min_x, min_y)
-	_bbox_maks = Vector2i(max_x, max_y)
-	_bbox_versi = _versi_dilalui
-	_bbox_saiz = _dilalui.size()
-	return true
-
-
-## Nod yang menentukan kawasan buildable sebenar (asteroid + pulau biome).
-func _senarai_nod_boleh_bina() -> Array:
-	var hasil: Array = []
-	if not is_inside_tree():
-		return hasil
-	var dilihat: Dictionary = {}
-	for nama_kumpulan in GRUP_BUILDABLE:
-		for n in get_tree().get_nodes_in_group(nama_kumpulan):
-			if not is_instance_valid(n) or not n.has_method("boleh_bina_di"):
-				continue
-			var id_nod: int = n.get_instance_id()
-			if dilihat.has(id_nod):
-				continue
-			dilihat[id_nod] = true
-			hasil.append(n)
-	return hasil
-
-
-func _tanda_boleh_bina() -> String:
-	var bahagian: Array = []
-	for n in _senarai_nod_boleh_bina():
-		var pos: Vector2 = (n as Node2D).global_position if n is Node2D else Vector2.ZERO
-		bahagian.append("%d@%.1f,%.1f" % [n.get_instance_id(), pos.x, pos.y])
-	bahagian.sort()
-	return ",".join(bahagian)
-
-
-func _titik_boleh_bina(pos_dunia: Vector2, nod_bina: Array) -> bool:
-	for n in nod_bina:
-		if is_instance_valid(n) and bool(n.call("boleh_bina_di", pos_dunia)):
-			return true
-	return false
-
-
-## Adakah titik dunia ini dalam kawasan boleh letak floor (data sebenar)?
-func sel_boleh_bina(pos_dunia: Vector2) -> bool:
-	return _titik_boleh_bina(pos_dunia, _senarai_nod_boleh_bina())
-
-
-## Warna sel explore: hijau bila pusat sel dalam kawasan buildable.
-func warna_sel_explore(sel: Vector2i) -> Color:
-	var pusat_sel := Vector2((float(sel.x) + 0.5) * SAIZ_SEL,
-		(float(sel.y) + 0.5) * SAIZ_SEL)
-	if _titik_boleh_bina(pusat_sel, _senarai_nod_boleh_bina()):
-		return WARNA_BUILDABLE
-	return WARNA_EKSPLOR
-
-
-## Bilangan sel yang sudah diterokai dan berada dalam kawasan buildable.
-func bilangan_sel_explore_boleh_bina() -> int:
-	var nod_bina: Array = _senarai_nod_boleh_bina()
-	var jumlah: int = 0
-	for k in _dilalui.keys():
-		if typeof(k) != TYPE_VECTOR2I:
-			continue
-		var sel := k as Vector2i
-		var pusat_sel := Vector2((float(sel.x) + 0.5) * SAIZ_SEL,
-			(float(sel.y) + 0.5) * SAIZ_SEL)
-		if _titik_boleh_bina(pusat_sel, nod_bina):
-			jumlah += 1
-	return jumlah
-
-
-func _lukis_kawasan_explore(c: CanvasItem, pusat: Vector2, tengah: Vector2,
-		skala: float, w: float, h: float) -> void:
-	if c == null or _dilalui.is_empty():
-		return
-	var asal_dunia := pusat - tengah / skala
-	var akhir_dunia := pusat + (Vector2(w, h) - tengah) / skala
-	var min_x := floori(asal_dunia.x / SAIZ_SEL)
-	var max_x := floori(akhir_dunia.x / SAIZ_SEL)
-	var min_y := floori(asal_dunia.y / SAIZ_SEL)
-	var max_y := floori(akhir_dunia.y / SAIZ_SEL)
-	var saiz_layar: float = SAIZ_SEL * skala
-	var tebal_border: float = 1.5
-	var nod_bina: Array = _senarai_nod_boleh_bina()
-	for cx in range(min_x, max_x + 1):
-		for cy in range(min_y, max_y + 1):
-			var sel := Vector2i(cx, cy)
-			if not _dilalui.has(sel):
-				continue
-			var pusat_sel := Vector2((float(cx) + 0.5) * SAIZ_SEL,
-				(float(cy) + 0.5) * SAIZ_SEL)
-			var layar := tengah + (pusat_sel - pusat) * skala
-			var saiz := Vector2(saiz_layar, saiz_layar)
-			var rect := Rect2(layar - saiz * 0.5, saiz)
-			# Lorek kawasan explore (hijau jika buildable); luar border merah = belum explore.
-			var warna_sel: Color = WARNA_BUILDABLE \
-				if _titik_boleh_bina(pusat_sel, nod_bina) else WARNA_EKSPLOR
-			c.draw_rect(rect, warna_sel)
-			var kiri := rect.position.x
-			var kanan := rect.end.x
-			var atas := rect.position.y
-			var bawah := rect.end.y
-			if not _dilalui.has(Vector2i(cx, cy - 1)):
-				c.draw_line(Vector2(kiri, atas), Vector2(kanan, atas), WARNA_BORDER_EXPLORE, tebal_border, true)
-			if not _dilalui.has(Vector2i(cx + 1, cy)):
-				c.draw_line(Vector2(kanan, atas), Vector2(kanan, bawah), WARNA_BORDER_EXPLORE, tebal_border, true)
-			if not _dilalui.has(Vector2i(cx, cy + 1)):
-				c.draw_line(Vector2(kanan, bawah), Vector2(kiri, bawah), WARNA_BORDER_EXPLORE, tebal_border, true)
-			if not _dilalui.has(Vector2i(cx - 1, cy)):
-				c.draw_line(Vector2(kiri, bawah), Vector2(kiri, atas), WARNA_BORDER_EXPLORE, tebal_border, true)
-
-
-## Dilukis ke SubViewport statik sekali bila geometri/kandungan berubah.
-func _lukis_lapisan_statik() -> void:
-	if _pelukis_statik == null or not is_instance_valid(_pelukis_statik):
-		return
-	_kira_lukis_statik += 1
-	var c: CanvasItem = _pelukis_statik
-	var pusat: Vector2 = _st_asal
-	var tengah := Vector2.ZERO
-	var skala: float = _st_skala_tex
-	var w: float = _st_saiz.x
-	var h: float = _st_saiz.y
-	_lukis_kawasan_explore(c, pusat, tengah, skala, w, h)
-	_lukis_struktur(c, pusat, tengah, skala, w, h)
-	_lukis_struktur_statikk(c, pusat, tengah, skala, w, h)
-	_lukis_label_tempat(c, pusat, tengah, skala, w, h)
-
-
-func _lukis_statik_ke_kanvas(pusat: Vector2, tengah: Vector2,
-		skala: float, w: float, h: float) -> void:
-	_lukis_kawasan_explore(_kanvas, pusat, tengah, skala, w, h)
-	_lukis_struktur(_kanvas, pusat, tengah, skala, w, h)
-	_lukis_struktur_statikk(_kanvas, pusat, tengah, skala, w, h)
-	_lukis_label_tempat(_kanvas, pusat, tengah, skala, w, h)
-
-
-## Pastikan tekstur statik world-space sedia. Ia diguna semula untuk pan,
-## zoom dan pergerakan pemain; dibina semula hanya bila explore/wall/
-## nama tempat berubah (dengan had kadar semasa explore berterusan).
-func _pastikan_lapisan_statik() -> void:
-	if not _kemas_bbox_dilalui():
-		_tekstur_statik = null
-		_kotak_statik = Rect2()
-		_kunci_statik = "kosong|%d" % _versi_dilalui
-		return
-	var min_w := Vector2(_bbox_min) * SAIZ_SEL - Vector2(SAIZ_SEL, SAIZ_SEL)
-	var max_w := (Vector2(_bbox_maks) + Vector2.ONE) * SAIZ_SEL + Vector2(SAIZ_SEL, SAIZ_SEL)
-	var kotak := Rect2(min_w, max_w - min_w)
-	var saiz_world: Vector2 = kotak.size
-	var skala_tex := minf(1.0, float(SAIZ_TEKSTUR_STATIK_MAKS) / maxf(maxf(saiz_world.x, saiz_world.y), 1.0))
-	var saiz_tex := Vector2i(maxi(1, int(ceil(saiz_world.x * skala_tex))),
-		maxi(1, int(ceil(saiz_world.y * skala_tex))))
-	var label_key := str(label_tempat_map())
-	var tanda_bina := _tanda_boleh_bina()
-	var kunci := "%s|%d|%d|%d|%s|%s|%s" % [str(kotak), _versi_dilalui,
-		_dilalui.size(), _versi_struktur, str(saiz_tex), label_key, tanda_bina]
-	if kunci == _kunci_statik and _tekstur_statik != null and _kotak_statik.size.x > 0.0:
-		return
-	var sekarang := float(Time.get_ticks_msec()) / 1000.0
-	var struktur_berubah := _versi_struktur != _versi_struktur_statik \
-			or label_key != _label_statik or tanda_bina != _tanda_bina_statik
-	# Semasa pemain meneroka kawasan baharu, bina semula tekstur statik
-	# paling kerap sekali setiap SELANG_STATIK; perubahan wall/nama serta-merta.
-	if _kunci_statik != "" and _tekstur_statik != null \
-			and not struktur_berubah \
-			and (sekarang - _masa_statik_bina) < SELANG_STATIK:
-		_statik_perlu_lukis = true
-		return
-	_kunci_statik = kunci
-	_versi_struktur_statik = _versi_struktur
-	_label_statik = label_key
-	_tanda_bina_statik = tanda_bina
-	_kotak_statik = kotak
-	_st_asal = kotak.position
-	_st_skala_tex = skala_tex
-	_st_saiz = Vector2(saiz_tex)
-	_masa_statik_bina = sekarang
-	if _stvp_statik == null:
-		_siapkan_lapisan_statik()
-	if _stvp_statik == null or _pelukis_statik == null:
-		_tekstur_statik = null
-		return
-	if _stvp_statik.size != saiz_tex:
-		_stvp_statik.size = saiz_tex
-	_pelukis_statik.queue_redraw()
-	_stvp_statik.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_tekstur_statik = _stvp_statik.get_texture()
-	# Redraw dynamic seterusnya selepas viewport statik siap dilukis.
-	_statik_perlu_lukis = true
-
-
-func ada_tekstur_statik() -> bool:
-	return _tekstur_statik != null and _kotak_statik.size.x > 0.0
-
-
-func bilangan_lukis_lapisan_statik() -> int:
-	return _kira_lukis_statik
-
-
-func _lukis_radar() -> void:
+func _lukis_peta() -> void:
+	_label_dilukis.clear()
+	_marker_kapal_dunia.clear()
+	_pemain_dilukis = false
+	_pemain_dalam_kapal_dilukis = false
 	if not is_instance_valid(_kanvas):
 		return
 	var w: float = _kanvas.size.x
 	var h: float = _kanvas.size.y
 	if w <= 0.0 or h <= 0.0:
 		return
-	# Latar map hitam.
-	_kanvas.draw_rect(Rect2(Vector2.ZERO, Vector2(w, h)), WARNA_LATAR_MAP)
 	if not is_instance_valid(_pemain):
 		return
 	var pusat: Vector2 = _pusat_pandangan()
@@ -2196,28 +1169,54 @@ func _lukis_radar() -> void:
 	var skala := _skala_semasa()
 	if skala <= 0.0:
 		return
-	# Lapisan statik (explore, wall/door, struktur, nama tempat) daripada
-	# tekstur cache; lapisan dynamic sahaja dilukis setiap redraw.
-	_pastikan_lapisan_statik()
-	if _tekstur_statik != null and _kotak_statik.size.x > 0.0:
-		var pos_teks: Vector2 = tengah + (_kotak_statik.position - pusat) * skala
-		_kanvas.draw_texture_rect(_tekstur_statik, Rect2(pos_teks, _kotak_statik.size * skala), false)
-	else:
-		_lukis_statik_ke_kanvas(pusat, tengah, skala, w, h)
-	_lukis_objek(pusat, tengah, skala, w, h)
-	var pos_pemain: Vector2 = _pemain.global_position
-	var layar_pemain := tengah + (pos_pemain - pusat) * skala
-	var radius_semasa: float = radius_scan()
-	_kanvas.draw_arc(layar_pemain, radius_semasa * skala, 0.0, TAU, 48,
-		Color(WARNA_AKSEN, 0.40), 1.0)
-	var arah: Vector2 = arah_pandang_pemain()
-	if arah.length_squared() < 0.0001:
-		arah = Vector2.UP
-	_arah_pandang = arah.normalized()
-	_lukis_penanda_pemain(layar_pemain)
+	_pastikan_statik()
+	_kemas_transform_statik(tengah, pusat, skala)
+	_lukis_label_gate(pusat, tengah, skala, w, h)
+	# Kapal: sentiasa ditunjuk tanpa scan walaupun jauh.
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if kapal == null or not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		if kapal.is_queued_for_deletion():
+			continue
+		var kapal_nod := kapal as Node2D
+		var pos_kapal: Vector2 = kapal_nod.global_position
+		_marker_kapal_dunia.append(pos_kapal)
+		var layar_kapal := tengah + (pos_kapal - pusat) * skala
+		_kanvas.draw_circle(layar_kapal, 4.0, WARNA_KAPAL)
+		_kanvas.draw_arc(layar_kapal, 5.6, 0.0, TAU, 16, WARNA_KAPAL, 1.2, true)
+	# Pemain: bulat biru. Bila dalam kapal, ditunjuk di posisi kapal yang
+	# dipandu dengan bulatan biru di atas marker hijau kapal.
+	var pos_pemain: Vector2 = _posisi_pemain_map()
+	if pos_pemain.is_finite():
+		_pemain_dilukis = true
+		_pemain_dalam_kapal_dilukis = _dalam_kapal()
+		_marker_pemain_dunia = pos_pemain
+		var layar_pemain := tengah + (pos_pemain - pusat) * skala
+		_kanvas.draw_circle(layar_pemain, 6.6, Color(0.0, 0.0, 0.0, 0.85))
+		_kanvas.draw_circle(layar_pemain, 5.4, WARNA_PEMAIN)
+		if _pemain_dalam_kapal_dilukis:
+			_kanvas.draw_arc(layar_pemain, 8.2, 0.0, TAU, 16, WARNA_PEMAIN, 1.3, true)
 	_lukis_penanda_waypoint(pusat, tengah, skala)
-	_pos_lukis = pos_pemain
-	_pusat_lukis = pusat
-	_arah_lukis = _arah_pandang
-	_radius_lukis = radius_semasa
-	_versi_lukis = _versi_dilalui
+
+
+# ==========================================================
+# AKSES RINGKAS UNTUK UJIAN
+# ==========================================================
+func posisi_marker_pemain_dilukis() -> Vector2:
+	return _marker_pemain_dunia
+
+
+func pemain_dilukis() -> bool:
+	return _pemain_dilukis
+
+
+func pemain_dalam_kapal_dilukis() -> bool:
+	return _pemain_dalam_kapal_dilukis
+
+
+func posisi_marker_kapal_dilukis() -> Array:
+	return _marker_kapal_dunia.duplicate()
+
+
+func label_dilukis() -> Array:
+	return _label_dilukis.duplicate()

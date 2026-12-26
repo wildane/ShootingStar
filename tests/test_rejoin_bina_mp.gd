@@ -167,11 +167,9 @@ func _uji_mp() -> void:
 			and _grid().get("_tile") != null)
 	_semak(data_ok, "MP2: pos/inventori/vital/radar/grid split-init tiba")
 	var peta = _level.get("peta")
-	var radar_ok := false
-	if peta != null:
-		var dil = peta.get("_dilalui")
-		radar_ok = typeof(dil) == TYPE_DICTIONARY and (dil as Dictionary).size() >= 60
-	_semak(radar_ok, "MP3: MapOverlay memakai data radar")
+	var peta_ringan: bool = peta != null and peta.get("_dilalui") == null \
+		and not peta.has_method("paksa_scan") and not peta.has_method("muat_data_radar")
+	_semak(peta_ringan, "MP3: MapOverlay client-side tanpa data radar/scan")
 	_semak(int(_pemain().get_node("HealthComponent").get("hp")) == int(NetworkManager.vital_tersimpan.get("hp", -1)), "MP4: vital HP=%d dipakai" % int(NetworkManager.vital_tersimpan.get("hp", -1)))
 
 	# Bina floor, wall, door dan smelter.

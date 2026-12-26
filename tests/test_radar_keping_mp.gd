@@ -1,7 +1,7 @@
 extends Node
 
 ## Ujian headless: server hantar init kecil + radar berkeping selepas init.
-## Akaun besar (peta 28,728 sel) dan akaun kecil kedua-duanya dapat radar penuh.
+## Protokol radar server/NetworkManager kekal; MapOverlay tidak lagi memakainya.
 ## Test ini jalankan server anak dengan XDG_DATA_HOME sementara.
 
 const DATA_DIR := "/tmp/ss_radar_keping_test"
@@ -191,8 +191,8 @@ func _uji_network_manager() -> void:
 	_semak(_nm_radar, "NetworkManager terima semua keping radar")
 	_semak(NetworkManager.radar_tersimpan.size() == _data_besar().size(),
 		"radar_tersimpan berisi penuh (%d sel)" % (NetworkManager.radar_tersimpan.size() / 2))
-	_semak(peta.bilangan_sel_diterokai() == JUMLAH_SEL_BESAR,
-		"MapOverlay isi peta selepas semua keping tiba (%d sel)" % peta.bilangan_sel_diterokai())
+	_semak(peta.get("_dilalui") == null and not peta.has_method("muat_data_radar"),
+		"MapOverlay client-side tidak memakai data radar server")
 	NetworkManager.init_received.disconnect(cb_init)
 	NetworkManager.radar_update.disconnect(cb_radar)
 	NetworkManager.putuskan()

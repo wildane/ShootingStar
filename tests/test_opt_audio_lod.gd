@@ -1,6 +1,6 @@
 extends Node2D
 
-## Ujian optimasi pusingan 2: pool audio + LOD objek + cache pemain + hash MapOverlay.
+## Ujian optimasi pusingan 2: pool audio + LOD objek + cache pemain + cache statik MapOverlay.
 ## Dijalankan dalam mod SP dan MP (--mod=mp).
 
 const FAIL := "user://tmp"
@@ -206,25 +206,16 @@ func _uji_buildgrid_map() -> void:
 	p1.remove_from_group("Player")
 	_semak(bg.call("_pemain_tempatan") == p2, "BuildGrid: cache diperbaharui bila local tiada")
 
-	var tile := {
-		Vector2i(1, 1): 1,
-		Vector2i(2, 1): 2,
-		Vector2i(3, 1): 3,
-	}
-	bg.set("_tile", tile)
 	var peta: CanvasLayer = load("res://scene/ui/MapOverlay.gd").new()
 	add_child(peta)
 	await get_tree().process_frame
-	peta.call("_segarkan_struktur")
-	var sen0: Array = peta.get("_senarai_struktur")
-	_semak(sen0.size() == 2, "MapOverlay: struktur dinding+pintu sahaja (%d)" % sen0.size())
-	var v0: int = int(peta.get("_versi_struktur"))
-	peta.call("_segarkan_struktur")
-	_semak(int(peta.get("_versi_struktur")) == v0, "MapOverlay: tiada perubahan = versi sama")
-	tile[Vector2i(4, 1)] = 1
-	peta.call("_segarkan_struktur")
-	_semak(int(peta.get("_versi_struktur")) == v0 + 1, "MapOverlay: tambah dinding = versi naik")
-	_semak((peta.get("_senarai_struktur") as Array).size() == 3, "MapOverlay: senarai struktur 3")
+	peta.call("_pastikan_statik")
+	var bina0: int = int(peta.call("bilangan_bina_statik"))
+	peta.call("_pastikan_statik")
+	_semak(bool(peta.call("statik_siap")) and int(peta.call("bilangan_bina_statik")) == bina0,
+		"MapOverlay: bentuk statik dibina sekali")
+	_semak(peta.get("_dilalui") == null and not peta.has_method("paksa_scan"),
+		"MapOverlay: tiada data explore/scan")
 	bg.queue_free()
 	peta.queue_free()
 	p1.queue_free()

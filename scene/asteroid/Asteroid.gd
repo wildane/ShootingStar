@@ -128,6 +128,13 @@ func dalam_asteroid(pos_dunia: Vector2) -> bool:
 		return false
 	return Geometry2D.is_point_in_polygon(to_local(pos_dunia), _poligon_dalam)
 
+## Titik bentuk asteroid dalam koordinat dunia (untuk lukisan map).
+func poligon_map() -> PackedVector2Array:
+	var hasil := PackedVector2Array()
+	for p in _poligon:
+		hasil.append(to_global(p))
+	return hasil
+
 # ==========================================
 # TUKAR STATE PEMAIN (dalam = Base, luar = Angkasa)
 # ==========================================
