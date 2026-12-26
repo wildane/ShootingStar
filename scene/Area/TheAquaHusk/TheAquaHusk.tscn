@@ -5,8 +5,7 @@
 [ext_resource type="PackedScene" path="res://scene/Mob/HuskLurker/HuskLurker.tscn" id="3_husk"]
 [ext_resource type="PackedScene" path="res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn" id="4_boss"]
 
-[node name="TheAquaHusk" type="StaticBody2D" unique_id=369141896]
-collision_layer = 2
+[node name="TheAquaHusk" type="Node2D" unique_id=369141896]
 metadata/_edit_lock_ = true
 metadata/_edit_vertical_guides_ = [656.0]
 
