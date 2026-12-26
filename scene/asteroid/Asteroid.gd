@@ -36,7 +36,7 @@ var _pemain_dalam: bool = false
 
 func _ready() -> void:
 	add_to_group("Asteroid")
-	_bina_bentuk()
+	_sedia_bentuk()
 	_bina_grid_navigasi_asteroid()
 
 func _bina_grid_navigasi_asteroid() -> void:
@@ -49,22 +49,45 @@ func _bina_grid_navigasi_asteroid() -> void:
 func grid_navigasi() -> Node:
 	return get_node_or_null("GridNavigasi")
 
+# Bentuk utama diambil daripada poligon dalam scene (Permukaan.polygon) supaya
+# boleh dilihat dan dilaras dalam editor. Formula hanya dipakai jika scene
+# tiada poligon.
+func _sedia_bentuk() -> void:
+	if _permukaan != null and _permukaan.polygon.size() >= 3:
+		_poligon = _permukaan.polygon.duplicate()
+		_kira_poligon_dalam()
+		_kemas_kini_rupa()
+		queue_redraw()
+		return
+	_bina_bentuk()
+
 func _bina_bentuk() -> void:
 	_poligon = PackedVector2Array()
-	_poligon_dalam = PackedVector2Array()
 	for i in range(bilangan_sisi):
 		var sudut: float = TAU * float(i) / float(bilangan_sisi)
 		# Sedikit tak seragam supaya nampak seperti batu, bukan bulatan sempurna.
 		var r: float = jejari * (1.0 + 0.09 * sin(sudut * 3.0 + 0.7) + 0.05 * cos(sudut * 5.0))
-		var r_dalam: float = maxf(r - ketebalan, jejari * 0.15)
 		var arah := Vector2(cos(sudut), sin(sudut))
 		_poligon.append(arah * r)
-		_poligon_dalam.append(arah * r_dalam)
+	_kira_poligon_dalam()
 
 	# Tiada StaticBody2D / CollisionPolygon2D di sini dengan sengaja: asteroid
 	# tidak menyekat pemain, jadi pemain boleh terbang masuk terus.
 	_kemas_kini_rupa()
 	queue_redraw()
+
+# Kawasan bina dalam asteroid dikira daripada poligon luar, jadi laras bentuk
+# dalam scene turut mengubah kawasan bina.
+func _kira_poligon_dalam() -> void:
+	_poligon_dalam = PackedVector2Array()
+	var r_min: float = jejari * 0.15
+	for p in _poligon:
+		var r: float = p.length()
+		var r_dalam: float = maxf(r - ketebalan, r_min)
+		if r > 0.0:
+			_poligon_dalam.append(p / r * r_dalam)
+		else:
+			_poligon_dalam.append(Vector2.ZERO)
 
 # Isi bentuk batu dengan tekstur permukaan (kawah, habuk, rekahan) dan
 # selaraskan garis tepi dengan poligon yang sama.
