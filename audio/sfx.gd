@@ -18,13 +18,16 @@ const BILANGAN_PEMAIN_2D: int = 24
 const JARAK_BUNYI_JAUH: float = 520.0
 const TEMPOH_AMBIEN: float = 20.0
 const KADAR_AMBIEN: int = 11025  # kadar aliran ambient lama (tidak lagi dijana)
-# Fail ambient baharu (klip 20 saat, dimainkan sebagai gelung tanpa jeda).
-const FAIL_AMBIEN: String = "angkasa_chord_irama.mp3"
-# Muzik gitar santai (fail 60 saat, main sekali) untuk pemain tenang.
+# Ambient biasa: loceng ting-ting (klip 60 saat, gelung tanpa jeda).
+const FAIL_AMBIEN: String = "ambien_tingting_santai_60s.mp3"
+# Tiga track rawak 2-5 minit dalam game (fail 60 saat, main sekali).
 const FAIL_GITAR: String = "muzik_gitar_pantai.mp3"
+const FAIL_PIANO: String = "ambien_piano_santai_60s.mp3"
+const FAIL_LOCENG_SANTAI: String = "ambien_loceng_santai_60s.mp3"
+const SENARAI_RAWAK: Array = [FAIL_GITAR, FAIL_PIANO, FAIL_LOCENG_SANTAI]
 const ISIPADU_GITAR: float = ISIPADU_AMBIEN
-const JEDA_GITAR_MIN: float = 300.0
-const JEDA_GITAR_MAKS: float = 600.0
+const JEDA_GITAR_MIN: float = 120.0
+const JEDA_GITAR_MAKS: float = 300.0
 const MASA_FADE_GITAR: float = 2.0
 # Muzik lawan diselaraskan dengan ambien: ~-33 dB RMS dan puncak ~-25 dB
 # apabila dimainkan pada ISIPADU_LAWAN (rujukan compare_ambient_lawan_sama).
@@ -115,6 +118,9 @@ var _audio_dilangkau_jauh: int = 0
 var _ambien: AudioStreamPlayer = null
 var _muzik_lawan: AudioStreamPlayer = null
 var _muzik_gitar: AudioStreamPlayer = null
+var _aliran_rawak: Dictionary = {}
+var _fail_rawak_semasa: String = ""
+var _menu_utama_aktif: bool = false
 var _tween_ambien: Tween = null
 var _tween_lawan: Tween = null
 var _tween_gitar: Tween = null
@@ -790,6 +796,8 @@ func muzik_lawan(nyala: bool) -> void:
 		# Sudah dalam proses fade keluar: jangan mula semula.
 		if not _lawan_aktif and _tween_lawan != null and _tween_lawan.is_valid():
 			return
+		if _lawan_aktif:
+			_masa_gitar_berikut = _jeda_gitar_rawak()
 		_lawan_aktif = false
 		if _muzik_lawan.playing:
 			if _tween_lawan != null and _tween_lawan.is_valid():
@@ -811,6 +819,16 @@ func _selesai_fade_lawan() -> void:
 
 func _jeda_gitar_rawak() -> float:
 	return randf_range(JEDA_GITAR_MIN, JEDA_GITAR_MAKS)
+
+## Benar bila scene semasa ialah menu utama (termasuk nod MainMenu dalam ujian).
+func _di_menu_utama() -> bool:
+	if not is_inside_tree():
+		return false
+	var cs: Node = get_tree().current_scene
+	if cs != null and cs.scene_file_path != "" \
+			and cs.scene_file_path.ends_with("scene/main_menu/main_menu.tscn"):
+		return true
+	return get_tree().root.find_child("MainMenu", true, false) != null
 
 func _pemain_tempatan() -> Node2D:
 	if not is_inside_tree():
@@ -861,21 +879,19 @@ func _ada_menu_atau_ui_terbuka(pemain: Node2D) -> bool:
 		return true
 	return false
 
-## Pemain tenang: pemain tempatan hidup, tiada lawan/muzik lawan, dan
-## tiada menu/UI terbuka (kecuali menu stesen craft). Bergerak, menembak,
-## melombong, harvest dan craft tidak menghalang lagu gitar.
-func _syarat_tenang_segera(pemain: Node2D) -> bool:
-	if pemain == null:
+## Dalam game aktif untuk jadual rawak: bukan menu utama, tiada lawan
+## mengejar dan muzik lawan tidak sedang berbunyi. Tiada syarat aktiviti
+## pemain (bergerak, melombong, harvest, craft atau menu dunia tidak halang).
+func _syarat_tenang_segera(_pemain: Node2D = null) -> bool:
+	if not is_inside_tree():
 		return false
-	if not SasaranPemain.hidup(pemain):
+	if _di_menu_utama() or _menu_utama_aktif:
 		return false
 	if _lawan_aktif:
 		return false
 	if not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty():
 		return false
 	if _muzik_lawan != null and _muzik_lawan.playing:
-		return false
-	if _ada_menu_atau_ui_terbuka(pemain):
 		return false
 	return true
 
@@ -896,6 +912,10 @@ func _tempoh_gitar() -> float:
 			return tempoh
 	return 60.0
 
+## Pilih satu fail rawak antara gitar, piano santai dan loceng santai.
+func _pilih_fail_rawak() -> String:
+	return str(SENARAI_RAWAK[randi() % SENARAI_RAWAK.size()])
+
 func _fade_ambien_gitar(db: float, masa: float) -> void:
 	if _tween_ambien != null and _tween_ambien.is_valid():
 		_tween_ambien.kill()
@@ -909,6 +929,18 @@ func _fade_ambien_gitar(db: float, masa: float) -> void:
 func _mula_gitar() -> void:
 	if _muzik_gitar == null or _gitar_aktif:
 		return
+	var fail: String = _pilih_fail_rawak()
+	var stream: AudioStream = _aliran_rawak.get(fail, null) as AudioStream
+	if stream == null:
+		for calon in SENARAI_RAWAK:
+			stream = _aliran_rawak.get(str(calon), null) as AudioStream
+			if stream != null:
+				fail = str(calon)
+				break
+	if stream == null:
+		return
+	_fail_rawak_semasa = fail
+	_muzik_gitar.stream = stream
 	_gitar_aktif = true
 	_gitar_sedang_pudar = false
 	_gitar_masa_main = 0.0
@@ -959,15 +991,19 @@ func _hentikan_gitar_segera() -> void:
 func _proses_gitar(delta: float) -> void:
 	if _muzik_gitar == null or not is_inside_tree():
 		return
-	var tenang: bool = _syarat_tenang_segera(_pemain_tempatan())
-	if not tenang:
-		if _gitar_aktif and not _gitar_sedang_pudar:
-			_pudarkan_gitar()
-		if _tenang_sebelum:
+	# Menu utama: loceng ting-ting sahaja, tiada track rawak dan tiada jadual.
+	if _di_menu_utama():
+		if _gitar_aktif:
+			_hentikan_gitar_segera()
+		if not _lawan_aktif and (_muzik_lawan == null or not _muzik_lawan.playing):
+			if _ambien != null and (not _ambien.playing \
+					or absf(_ambien.volume_db - ISIPADU_AMBIEN) > 0.01):
+				_tukar_ambien(_ambien, 0.0)
+		if not _gitar_aktif:
 			_masa_gitar_berikut = _jeda_gitar_rawak()
-		_tenang_sebelum = false
 		return
-	_tenang_sebelum = true
+	if not _syarat_tenang_segera(_pemain_tempatan()):
+		return
 	if _gitar_aktif:
 		if not _gitar_sedang_pudar:
 			_gitar_masa_main += delta
@@ -1008,10 +1044,10 @@ func _process(delta: float) -> void:
 		muzik_lawan(false)
 	_proses_gitar(delta)
 
-func _muat_audio_gitar() -> AudioStream:
-	var laluan: String = "res://audio/" + FAIL_GITAR
+func _muat_audio_rawak(fail: String) -> AudioStream:
+	var laluan: String = "res://audio/" + fail
 	if not ResourceLoader.exists(laluan):
-		push_warning("Sfx: fail muzik gitar tiada - " + laluan)
+		push_warning("Sfx: fail muzik rawak tiada - " + laluan)
 		return null
 	var asal := load(laluan) as AudioStream
 	if asal == null:
@@ -1027,12 +1063,16 @@ func _muat_audio_gitar() -> AudioStream:
 	return stream
 
 func _mula_muzik_gitar() -> void:
-	var stream := _muat_audio_gitar()
-	if stream == null:
+	_aliran_rawak.clear()
+	for fail in SENARAI_RAWAK:
+		var aliran := _muat_audio_rawak(str(fail))
+		if aliran != null:
+			_aliran_rawak[str(fail)] = aliran
+	if not _aliran_rawak.has(FAIL_GITAR):
 		return
 	_muzik_gitar = AudioStreamPlayer.new()
 	_muzik_gitar.name = "MuzikGitar"
-	_muzik_gitar.stream = stream
+	_muzik_gitar.stream = _aliran_rawak[FAIL_GITAR]
 	_muzik_gitar.volume_db = ISIPADU_SENYAP
 	_muzik_gitar.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_muzik_gitar)

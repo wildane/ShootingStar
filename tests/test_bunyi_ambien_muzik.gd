@@ -1,8 +1,8 @@
 extends Node2D
 
 ## Ujian headless bunyi ambient & muzik lawan (SP: default, MP: -- --mod=mp).
-## - A1-A5: ambient guna angkasa_chord_irama.mp3 sebagai gelung 20 saat,
-##   aras kekal -13 dB; muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB.
+## - A1-A5: ambient biasa guna ambien_tingting_santai_60s.mp3 sebagai gelung
+##   60 saat, aras kekal -13 dB; muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB.
 ## - B1-B5: kumpulan MobMengejar mencetuskan muzik lawan serta-merta pada
 ##   aras penuh; ambien terus senyap. Bila lawan hilang, muzik lawan fade
 ##   keluar dan ambien fade masuk bersama sepanjang 1.5 saat.
@@ -111,12 +111,12 @@ func _jalan() -> void:
 		_selesai()
 		return
 	_semak(amb.stream is AudioStreamMP3
-			and str(konstan.get("FAIL_AMBIEN", "")) == "angkasa_chord_irama.mp3"
-			and ResourceLoader.exists("res://audio/angkasa_chord_irama.mp3"),
-		"A1: ambient guna fail angkasa_chord_irama.mp3")
+			and str(konstan.get("FAIL_AMBIEN", "")) == "ambien_tingting_santai_60s.mp3"
+			and ResourceLoader.exists("res://audio/ambien_tingting_santai_60s.mp3"),
+		"A1: ambient guna fail loceng ting-ting ambien_tingting_santai_60s.mp3")
 	var mp3 := amb.stream as AudioStreamMP3
-	_semak(mp3 != null and mp3.loop and absf(mp3.get_length() - 20.0) < 0.5,
-		"A2: ambient MP3 bertanda loop, panjang ~20 s (%.3f s)" % (mp3.get_length() if mp3 != null else 0.0))
+	_semak(mp3 != null and mp3.loop and absf(mp3.get_length() - 60.0) < 1.0,
+		"A2: ambient MP3 bertanda loop, panjang ~60 s (%.3f s)" % (mp3.get_length() if mp3 != null else 0.0))
 	_semak(amb.playing and absf(amb.volume_db - isipadu_ambien) < 0.01 and isipadu_ambien == -13.0,
 		"A3: ambient kekal di aras -13 dB (%.2f dB)" % amb.volume_db)
 	var st: Dictionary = _stats_muzik(muzik.stream as AudioStreamWAV)
