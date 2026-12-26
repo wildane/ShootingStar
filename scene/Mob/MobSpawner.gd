@@ -6,27 +6,24 @@ extends Area2D
 @export var spawn_radius: float = 300.0:
 	set(value):
 		spawn_radius = value
-		recalculate_min_max()
 		update_editor_collision()
 		queue_redraw()
 
 # Boleh laras masa respawn (dalam saat) terus dari Inspector untuk setiap spawner
 @export var respawn_time: float = 300.0 
 
-@export_group("Laras Pembahagi (Formula)")
-@export_range(1.0, 500.0, 0.5) var min_divider: float = 60.0:
+@export_group("Bilangan Mob")
+@export_range(1, 100, 1) var min_mobs: int = 1:
 	set(value):
-		min_divider = value
-		recalculate_min_max()
+		min_mobs = clampi(value, 1, 100)
+		if max_mobs < min_mobs:
+			max_mobs = min_mobs
 
-@export_range(1.0, 500.0, 0.5) var max_divider: float = 25.0:
+@export_range(1, 300, 1) var max_mobs: int = 3:
 	set(value):
-		max_divider = value
-		recalculate_min_max()
-
-@export_group("Anggaran Bilangan Mob (Auto)")
-@export var min_mobs: int = 1
-@export var max_mobs: int = 3
+		max_mobs = clampi(value, 1, 300)
+		if min_mobs > max_mobs:
+			min_mobs = max_mobs
 
 @export var spawner_id: String = "spawner_1" 
 
@@ -79,7 +76,11 @@ var _poly_diubah_inspektor: bool = false
 @onready var container: Node = $Container
 
 func _ready() -> void:
-	recalculate_min_max()
+	# Pastikan julat min/max sah walaupun nilai scene lama tidak konsisten.
+	min_mobs = clampi(min_mobs, 1, 100)
+	max_mobs = clampi(max_mobs, 1, 300)
+	if min_mobs > max_mobs:
+		max_mobs = min_mobs
 	update_editor_collision()
 	_kemas_jejari_kolider()
 	
@@ -173,15 +174,6 @@ func _tanda_scene_kotor() -> void:
 	var ei = Engine.get_singleton("EditorInterface")
 	if ei != null and ei.has_method("mark_scene_as_unsaved"):
 		ei.call("mark_scene_as_unsaved")
-
-func recalculate_min_max() -> void:
-	var safe_min_div = max(1.0, min_divider)
-	var safe_max_div = max(1.0, max_divider)
-	
-	min_mobs = clampi(int(spawn_radius / safe_min_div), 1, 100)
-	max_mobs = clampi(int(spawn_radius / safe_max_div), 3, 300)
-	
-	notify_property_list_changed()
 
 func update_editor_collision() -> void:
 	for child in get_children():

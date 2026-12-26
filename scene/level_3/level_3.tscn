@@ -561,6 +561,8 @@ metadata/_edit_lock_ = true
 position = Vector2(192, -232)
 mob_scene = ExtResource("21_6tocp")
 spawn_radius = 300.0
+min_mobs = 1
+max_mobs = 3
 metadata/_edit_lock_ = true
 
 [node name="MobSpawner3" parent="MobSpawnerContainer" unique_id=483721954 instance=ExtResource("24_hbouw")]
@@ -568,24 +570,32 @@ position = Vector2(144, -176)
 mob_scene = ExtResource("31_2w3p3")
 spawn_radius = 300.0
 respawn_time = 1.0
+min_mobs = 1
+max_mobs = 3
 metadata/_edit_lock_ = true
 
 [node name="MobSpawner4" parent="MobSpawnerContainer" unique_id=656173941 instance=ExtResource("24_hbouw")]
 position = Vector2(-88, 472)
 mob_scene = ExtResource("21_6tocp")
 spawn_radius = 200.0
+min_mobs = 1
+max_mobs = 3
 metadata/_edit_lock_ = true
 
 [node name="MobSpawner5" parent="MobSpawnerContainer" unique_id=1925824665 instance=ExtResource("24_hbouw")]
 position = Vector2(464, 248)
 mob_scene = ExtResource("21_6tocp")
 spawn_radius = 200.0
+min_mobs = 1
+max_mobs = 3
 metadata/_edit_lock_ = true
 
 [node name="MobSpawner2" parent="MobSpawnerContainer" unique_id=976432393 instance=ExtResource("24_hbouw")]
 position = Vector2(728, -776)
 mob_scene = ExtResource("30_ad8n0")
 respawn_time = 1.0
+min_mobs = 1
+max_mobs = 3
 metadata/_edit_lock_ = true
 
 [node name="BiomeLebah" parent="." instance=ExtResource("80_biome_lebah")]

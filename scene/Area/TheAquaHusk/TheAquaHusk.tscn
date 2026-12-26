@@ -24,6 +24,8 @@ position = Vector2(312, -315.5)
 mob_scene = ExtResource("3_husk")
 spawn_radius = 60.0
 respawn_time = 25.0
+min_mobs = 1
+max_mobs = 3
 kawasan_polygon = Array[PackedVector2Array]([PackedVector2Array(-285, -62.5, 285, -62.5, 285, 62.5, -285, 62.5)])
 metadata/_edit_lock_ = true
 
@@ -32,6 +34,8 @@ position = Vector2(277, 97)
 mob_scene = ExtResource("3_husk")
 spawn_radius = 70.0
 respawn_time = 25.0
+min_mobs = 1
+max_mobs = 3
 kawasan_polygon = Array[PackedVector2Array]([PackedVector2Array(-60, -340, 60, -340, 60, 340, -60, 340)])
 metadata/_edit_lock_ = true
 
@@ -50,6 +54,8 @@ position = Vector2(302, 612)
 mob_scene = ExtResource("3_husk")
 spawn_radius = 60.0
 respawn_time = 25.0
+min_mobs = 5
+max_mobs = 7
 kawasan_polygon = Array[PackedVector2Array]([PackedVector2Array(-280, -60, 280, -60, 280, 60, -280, 60)])
 metadata/_edit_lock_ = true
 

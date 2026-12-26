@@ -11,6 +11,8 @@ extends Node2D
 const MOB_SPAWNER := preload("res://scene/Mob/MobSpawner.tscn")
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const LEBAH := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
+const AQUA_SCENE := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
+const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 
 var lulus: bool = true
 
@@ -58,6 +60,24 @@ func _buat_spawner(scene: PackedScene, pos: Vector2, kawasan: Rect2) -> Area2D:
 
 func _dalam_kawasan(titik: Vector2, kawasan: Rect2) -> bool:
 	return kawasan.has_point(titik)
+
+
+func _baca_prop_scene(state: SceneState, nama_nod: String, nama_prop: String) -> Variant:
+	for i in state.get_node_count():
+		if str(state.get_node_name(i)) == nama_nod:
+			for p in state.get_node_property_count(i):
+				if str(state.get_node_property_name(i, p)) == nama_prop:
+					return state.get_node_property_value(i, p)
+	return null
+
+
+func _semak_jumlah_scene(state: SceneState, jangkaan: Dictionary, label: String) -> void:
+	for nama in jangkaan:
+		var lo = _baca_prop_scene(state, nama, "min_mobs")
+		var hi = _baca_prop_scene(state, nama, "max_mobs")
+		var dijangka: Array = jangkaan[nama]
+		_semak(lo != null and hi != null and int(lo) == int(dijangka[0]) and int(hi) == int(dijangka[1]),
+			"%s/%s min_mobs=%d max_mobs=%d eksplisit" % [label, nama, int(dijangka[0]), int(dijangka[1])])
 
 
 func _jalan() -> void:
@@ -244,7 +264,101 @@ func _jalan() -> void:
 	NetworkManager.aktif = false
 	NetworkManager.mod_server = false
 
-	for nod in [spawner, spawner_perabot, spawner_spacing, spawner_leba, dummy]:
+	# --- 8) Jumlah mob eksplisit: spawn_radius tidak ubah jumlah; semakan min > max ---
+	var spawner_jumlah: Area2D = MOB_SPAWNER.instantiate()
+	spawner_jumlah.set("is_loaded_from_save", true)
+	spawner_jumlah.set("spawner_id", "UjiJumlah")
+	add_child(spawner_jumlah)
+	spawner_jumlah.global_position = Vector2(-20000.0, -20000.0)
+	await get_tree().physics_frame
+	var nama_prop: Array = []
+	for pr in spawner_jumlah.get_property_list():
+		nama_prop.append(str(pr.get("name", "")))
+	_semak(not nama_prop.has("min_divider") and not nama_prop.has("max_divider"),
+		"min_divider/max_divider tiada lagi dalam MobSpawner")
+	_semak(int(spawner_jumlah.get("min_mobs")) == 1 and int(spawner_jumlah.get("max_mobs")) == 3,
+		"nilai lalai min_mobs=1, max_mobs=3")
+	spawner_jumlah.set("min_mobs", 5)
+	spawner_jumlah.set("max_mobs", 7)
+	spawner_jumlah.set("target_count", 6)
+	spawner_jumlah.set("spawn_radius", 1000.0)
+	spawner_jumlah.set("spawn_radius", 40.0)
+	_semak(int(spawner_jumlah.get("min_mobs")) == 5 and int(spawner_jumlah.get("max_mobs")) == 7
+			and int(spawner_jumlah.get("target_count")) == 6,
+		"ubah spawn_radius tidak ubah min_mobs/max_mobs/target_count")
+	spawner_jumlah.set("min_mobs", 9)
+	spawner_jumlah.set("max_mobs", 4)
+	_semak(int(spawner_jumlah.get("min_mobs")) <= int(spawner_jumlah.get("max_mobs")),
+		"semakan min_mobs > max_mobs membetulkan julat (%d..%d)" % [
+			int(spawner_jumlah.get("min_mobs")), int(spawner_jumlah.get("max_mobs"))])
+	spawner_jumlah.queue_free()
+
+	# Undian target_count ikut min_mobs..max_mobs (5..7), bukan spawn_radius.
+	seed(424242)
+	var undian: Array = []
+	var semua_dalam_julat: bool = true
+	for i in 40:
+		var sp_undi: Area2D = MOB_SPAWNER.instantiate()
+		sp_undi.set("spawner_id", "UjiUndi%d" % i)
+		sp_undi.set("min_mobs", 5)
+		sp_undi.set("max_mobs", 7)
+		sp_undi.set("spawn_radius", 50.0 + float(i))
+		add_child(sp_undi)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var tc: int = int(sp_undi.get("target_count"))
+		undian.append(tc)
+		if tc < 5 or tc > 7:
+			semua_dalam_julat = false
+		sp_undi.queue_free()
+	await _tunggu(60)
+	_semak(semua_dalam_julat and undian.has(5) and undian.has(7),
+		"target_count diundi antara min_mobs=5 dan max_mobs=7 (%s)" % str(undian))
+
+	# --- 9) Scene: semua spawner lain kekal jumlah asal 1..3; Aqua spawner3 = 5..7 ---
+	_semak_jumlah_scene(AQUA_SCENE.get_state(), {
+		"HuskLurkerSpawner1": [1, 3],
+		"HuskLurkerSpawner2": [1, 3],
+		"HuskLurkerSpawner3": [5, 7],
+	}, "TheAquaHusk")
+	_semak_jumlah_scene(LEVEL_SCENE.get_state(), {
+		"MobSpawner": [1, 3],
+		"MobSpawner2": [1, 3],
+		"MobSpawner3": [1, 3],
+		"MobSpawner4": [1, 3],
+		"MobSpawner5": [1, 3],
+	}, "level_3")
+
+	# --- 10) Respawn masih ikut respawn_time ---
+	var pusat_respawn := Vector2(-22000.0, -22000.0)
+	var spawner_respawn: Area2D = _buat_spawner(HUSK, pusat_respawn,
+		Rect2(-22140.0, -22140.0, 280.0, 280.0))
+	spawner_respawn.set("min_mobs", 1)
+	spawner_respawn.set("max_mobs", 1)
+	spawner_respawn.set("respawn_time", 0.8)
+	spawner_respawn.set("target_count", 1)
+	await get_tree().physics_frame
+	spawner_respawn.call("spawn_mob")
+	var anak_respawn: Array = spawner_respawn.get_node("Container").get_children()
+	_semak(anak_respawn.size() == 1, "respawn: husk mula di-spawn")
+	var id_respawn: int = (anak_respawn[0] as Node).get_instance_id() if not anak_respawn.is_empty() else 0
+	if not anak_respawn.is_empty():
+		(anak_respawn[0] as Node).queue_free()
+	await get_tree().physics_frame
+	await _tunggu(250)
+	_semak(int(spawner_respawn.get_node("Container").get_child_count()) == 0,
+		"respawn belum berlaku sebelum respawn_time (0.8 saat)")
+	var ada_baru: bool = false
+	var akhir_respawn := Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < akhir_respawn and not ada_baru:
+		for c in spawner_respawn.get_node("Container").get_children():
+			if is_instance_valid(c) and (c as Node).get_instance_id() != id_respawn:
+				ada_baru = true
+		if not ada_baru:
+			await get_tree().process_frame
+	_semak(ada_baru, "respawn berlaku selepas respawn_time")
+
+	for nod in [spawner, spawner_perabot, spawner_spacing, spawner_leba, spawner_respawn, dummy]:
 		if is_instance_valid(nod):
 			nod.queue_free()
 	await _tunggu(120)

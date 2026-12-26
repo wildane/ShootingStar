@@ -11,8 +11,8 @@ collision_layer = 0
 collision_mask = 0
 script = ExtResource("1_inida")
 spawn_radius = 500.0
-min_divider = 300.0
-max_divider = 200.0
+min_mobs = 1
+max_mobs = 3
 
 [node name="Timer" type="Timer" parent="." unique_id=568052144]
 
