@@ -1,9 +1,10 @@
 extends Node2D
 
 ## Ujian headless pintasan papan kekunci PC (SP: default, MP: -- --mod=mp):
-## I (Player/Ship Inventory), F (UI interaksi terdekat), 1 (senjata/drill
-## kapal), Tab (tukar tab inventory), Kiri/Kanan (halaman < >), Esc (tutup
-## panel; tidak ganggu pause/dialog). Sentuhan/tetikus tidak diuji di sini.
+## I (togol Player/Ship Inventory), F (togol UI interaksi terdekat), E
+## (togol Board/Exit kapal), 1 (togol senjata/drill kapal), Tab (tukar tab
+## inventory), Kiri/Kanan (halaman < >), Esc (tutup panel; tiada panel ->
+## togol Main Menu; tidak ganggu pause/dialog). Sentuhan/tetikus tidak diuji.
 
 const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
@@ -59,6 +60,24 @@ var mp_mode: bool = false
 var _pintasan: Node = null
 var _pemain: CharacterBody2D = null
 var _ui: Control = null
+var _menu_uji: SaveMenu = null
+
+## Tiru level_3._buka_menu_game() untuk ujian Esc Main Menu.
+func _buka_menu_game() -> void:
+	if is_instance_valid(_menu_uji):
+		return
+	if not NetworkManager.aktif:
+		get_tree().paused = true
+	_menu_uji = SaveMenu.new()
+	_menu_uji.mod_semasa = SaveMenu.MOD_MENU
+	_menu_uji.ditutup.connect(_tutup_menu_uji)
+	add_child(_menu_uji)
+
+func _tutup_menu_uji() -> void:
+	get_tree().paused = false
+	if is_instance_valid(_menu_uji):
+		_menu_uji.queue_free()
+	_menu_uji = null
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -147,6 +166,71 @@ func _jalan() -> void:
 	_ui = INVENTORI_UI.instantiate()
 	add_child(_ui)
 	await _tunggu(100)
+
+	# ======================================================
+	# 0) Esc: tiada panel -> Main Menu; Esc lagi tutup; modal lain block
+	# ======================================================
+	_semak(_menu_uji == null and not _ui.visible, "Esc: tiada panel/Main Menu pada mulanya")
+	await _tekan(KEY_ESCAPE)
+	await _tunggu(150)
+	_semak(_menu_uji != null and _menu_uji.visible and int(_menu_uji.mod_semasa) == SaveMenu.MOD_MENU
+			and bool(_menu_uji.get("_hub").visible),
+		"Esc: tiada panel terbuka -> buka Main Menu (hub MENU)")
+	_semak(get_tree().paused == (not mp_mode),
+		"Esc: Main Menu pause SP; MP kekal berjalan (paused=%s)" % str(get_tree().paused))
+	# Kunci lain tidak boleh bertindak di belakang Main Menu.
+	await _tekan(KEY_I)
+	await _tekan(KEY_F)
+	await _tekan(KEY_E)
+	await _tekan(KEY_1)
+	await _tunggu(100)
+	_semak(not _ui.visible and _menu_uji != null and _menu_uji.visible,
+		"Main Menu: I/F/E/1 tidak mencetuskan aksi semasa menu terbuka")
+	# Dialog modal dalam Main Menu: Esc tidak menutup menu.
+	_menu_uji.call("_tanya_menu_utama")
+	await _tunggu(60)
+	await _tekan(KEY_ESCAPE)
+	await _tunggu(60)
+	_semak(_menu_uji != null and _menu_uji.visible and bool(_menu_uji.get("_lapis_dialog").visible),
+		"Esc: tidak tutup Main Menu bila dialog pengesahan terbuka")
+	_menu_uji.call("_dialog_tidak")
+	await _tunggu(60)
+	await _tekan(KEY_ESCAPE)
+	await _tunggu(150)
+	_semak(_menu_uji == null and not get_tree().paused and not _ui.visible,
+		"Esc: tekan Esc lagi tutup Main Menu dan nyahpause")
+	# Esc tidak buka Main Menu bila fokus dalam LineEdit.
+	var le := LineEdit.new()
+	add_child(le)
+	le.grab_focus()
+	await _tunggu(60)
+	await _tekan(KEY_ESCAPE)
+	await _tunggu(80)
+	_semak(_menu_uji == null and _ui.visible == false and not get_tree().paused,
+		"Esc: tidak buka Main Menu semasa fokus LineEdit")
+	le.release_focus()
+	le.queue_free()
+	await _tunggu(60)
+	# Esc tidak buka Main Menu ketika DialogSahkan modal terbuka.
+	var dialog_awal := CanvasLayer.new()
+	dialog_awal.name = "DialogSahkan"
+	add_child(dialog_awal)
+	await _tekan(KEY_ESCAPE)
+	await _tunggu(60)
+	_semak(_menu_uji == null, "Esc: tidak buka Main Menu bila DialogSahkan terbuka")
+	dialog_awal.queue_free()
+	await _tunggu(60)
+	# Esc tidak buka Main Menu semasa pause lain (tanpa SaveMenu).
+	get_tree().paused = true
+	var ev_pause_esc := InputEventKey.new()
+	ev_pause_esc.keycode = KEY_ESCAPE
+	ev_pause_esc.physical_keycode = KEY_ESCAPE
+	ev_pause_esc.pressed = true
+	get_viewport().push_input(ev_pause_esc, true)
+	get_tree().paused = false
+	await _tunggu(80)
+	_semak(_menu_uji == null, "Esc: tidak buka Main Menu semasa pause lain")
+
 	_semak(not _ui.visible, "I: Player Inventory tertutup pada mulanya")
 	await _tekan(KEY_I)
 	await _tunggu(100)
@@ -303,6 +387,14 @@ func _jalan() -> void:
 	await _tunggu(60)
 	_semak(p1.dipanggil == 1 and p1.menu_ui.visible and p2.dipanggil == 0 and not p2.menu_ui.visible,
 		"F: buka perabot terdekat dalam jarak player_dekat sedia ada")
+	await _tekan(KEY_F)
+	await _tunggu(60)
+	_semak(p1.dipanggil == 1 and not p1.menu_ui.visible and p2.dipanggil == 0 and not p2.menu_ui.visible,
+		"F: tekan F semula tutup UI perabot yang sama")
+	await _tekan(KEY_F)
+	await _tunggu(60)
+	_semak(p1.dipanggil == 2 and p1.menu_ui.visible,
+		"F: tekan F lagi buka semula UI perabot yang sama")
 	await _tekan(KEY_ESCAPE)
 	await _tunggu(60)
 	_semak(not p1.menu_ui.visible, "Esc: tutup menu perabot yang dibuka dengan F")
@@ -339,14 +431,22 @@ func _jalan() -> void:
 	await _tunggu(60)
 	_semak(konsol.jumlah_buka == 1 and mk.visible,
 		"F: buka konsol SpaceFactory yang menyala dalam jarak sedia ada")
-	await _tekan(KEY_ESCAPE)
+	await _tekan(KEY_F)
 	await _tunggu(60)
 	_semak(konsol.jumlah_tutup == 1 and not mk.visible,
+		"F: tekan F semula tutup menu konsol yang sama")
+	await _tekan(KEY_F)
+	await _tunggu(60)
+	_semak(konsol.jumlah_buka == 2 and mk.visible,
+		"F: tekan F lagi buka semula menu konsol")
+	await _tekan(KEY_ESCAPE)
+	await _tunggu(60)
+	_semak(konsol.jumlah_tutup == 2 and not mk.visible,
 		"Esc: tutup menu konsol SpaceFactory")
 	konsol.menyala = false
 	await _tekan(KEY_F)
 	await _tunggu(60)
-	_semak(konsol.jumlah_buka == 1 and not mk.visible,
+	_semak(konsol.jumlah_buka == 2 and not mk.visible,
 		"F: konsol padam (menyala false) tidak dibuka")
 	konsol.queue_free()
 	await _tunggu(40)
@@ -359,6 +459,12 @@ func _jalan() -> void:
 	await _tekan(KEY_F)
 	await _tunggu(80)
 	_semak(storage.menu_ui.visible, "F: buka Storage dalam jarak player_dekat sedia ada")
+	await _tekan(KEY_F)
+	await _tunggu(80)
+	_semak(not storage.menu_ui.visible, "F: tekan F semula tutup Storage yang sama")
+	await _tekan(KEY_F)
+	await _tunggu(100)
+	_semak(storage.menu_ui.visible, "F: tekan F lagi buka semula Storage")
 	await _tekan(KEY_RIGHT)
 	await _tunggu(40)
 	await _tekan(KEY_ESCAPE)
@@ -401,6 +507,12 @@ func _jalan() -> void:
 		await _tekan(KEY_F)
 		await _tunggu(100)
 		_semak(beg._panel != null and beg._panel.visible, "F: buka inventori beg terdekat")
+		await _tekan(KEY_F)
+		await _tunggu(80)
+		_semak(beg._panel != null and not beg._panel.visible, "F: tekan F semula tutup inventori beg yang sama")
+		await _tekan(KEY_F)
+		await _tunggu(100)
+		_semak(beg._panel != null and beg._panel.visible, "F: tekan F lagi buka semula inventori beg")
 		await _tekan(KEY_ESCAPE)
 		await _tunggu(80)
 		_semak(beg._panel != null and not beg._panel.visible, "Esc: tutup inventori beg")
@@ -423,27 +535,62 @@ func _jalan() -> void:
 	await _tunggu(100)
 	_semak(kapal._panel_inventori != null and kapal._panel_inventori.visible,
 		"F: buka Ship Inventory kapal terdekat semasa jalan kaki")
+	await _tekan(KEY_F)
+	await _tunggu(80)
+	_semak(kapal._panel_inventori != null and not kapal._panel_inventori.visible,
+		"F: tekan F semula tutup Ship Inventory yang sama")
+	await _tekan(KEY_F)
+	await _tunggu(100)
+	_semak(kapal._panel_inventori != null and kapal._panel_inventori.visible,
+		"F: tekan F lagi buka semula Ship Inventory")
+	# E tidak menaiki kapal bila panel Ship Inventory terbuka.
+	await _tekan(KEY_E)
+	await _tunggu(100)
+	_semak(not bool(kapal.get("_dipandu")) and not _pemain.is_in_group("DalamKapal")
+			and kapal._panel_inventori.visible,
+		"E: tidak naik kapal semasa panel Ship Inventory terbuka")
 	await _tekan(KEY_ESCAPE)
 	await _tunggu(80)
 	_semak(kapal._panel_inventori != null and not kapal._panel_inventori.visible,
 		"Esc: tutup Ship Inventory")
-	# Kapal jauh: F tidak buka.
+	# Kapal jauh: F dan E tidak buka/tidak naik (tiada jarak baharu).
 	_pemain.global_position = Vector2(900.0, 900.0)
 	await _tunggu(180)
 	kapal.call("_segarkan_butang")
 	await _tunggu(60)
-	_semak(not kapal._butang_inventori.visible,
-		"Kapal: butang Ship Inventory tersembunyi di luar jarak")
+	_semak(not kapal._butang_inventori.visible and not kapal._butang_board.visible,
+		"Kapal: butang Ship Inventory & Board tersembunyi di luar jarak")
 	await _tekan(KEY_F)
 	await _tunggu(80)
 	_semak(not kapal._panel_inventori.visible,
 		"F: Ship Inventory tidak dibuka di luar jarak interaksi")
-	# Naik kapal: I buka/tutup Ship Inventory, 1 togol railgun.
-	_pemain.global_position = kapal.global_position
-	_pemain.add_to_group("DalamKapal")
-	kapal._dipandu = true
-	kapal._pemain = _pemain
+	await _tekan(KEY_E)
+	await _tunggu(100)
+	_semak(not bool(kapal.get("_dipandu")) and not _pemain.is_in_group("DalamKapal"),
+		"E: tidak naik kapal di luar jarak interaksi sedia ada")
+	# E naik/turun kapal sama seperti butang Board/Exit sedia ada.
+	_pemain.global_position = kapal.global_position + Vector2(20.0, 0.0)
 	await _tunggu(180)
+	kapal.call("_segarkan_butang")
+	await _tunggu(60)
+	_semak(kapal._butang_board.visible and not kapal._butang_board.disabled,
+		"Kapal: butang Board sedia bila pemain dekat")
+	await _tekan(KEY_E)
+	await _tunggu(400)
+	_semak(bool(kapal.get("_dipandu")) and _pemain.is_in_group("DalamKapal")
+			and not bool(kapal.get("_sedang_board")),
+		"E: naik kapal sama seperti butang Board")
+	await _tekan(KEY_E)
+	await _tunggu(450)
+	_semak(not bool(kapal.get("_dipandu")) and not _pemain.is_in_group("DalamKapal")
+			and not bool(kapal.get("_sedang_board")) and _pemain.visible,
+		"E: tekan E semula turun kapal sama seperti butang Exit")
+	# Tekan E lagi untuk naik semula; ujian I & 1 diteruskan dalam kapal.
+	await _tekan(KEY_E)
+	await _tunggu(400)
+	_semak(bool(kapal.get("_dipandu")) and _pemain.is_in_group("DalamKapal")
+			and not bool(kapal.get("_sedang_board")),
+		"E: tekan E lagi naik semula kapal")
 	kapal.call("_segarkan_butang")
 	await _tunggu(60)
 	await _tekan(KEY_I)
