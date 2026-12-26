@@ -6,23 +6,37 @@ const SafeArea := preload("res://scene/ui/SafeArea.gd")
 # ==========================================================
 # MAP RINGAN (client-side sahaja)
 # Peta hanya melukis bentuk statik dunia yang kekal sekali (asteroid besar,
-# The Gate, The Aqua Husk, pulau Koloni Ant, biome lebah, dan dinding statik
-# level), titik pemain, titik kapal, marker waypoint pilihan pemain, dan
-# label "The Gate". Tiada radar scan, tiada kawasan explore, tiada simpan
-# data scan, tiada server/save, dan tiada lapisan viewport besar.
+# The Gate, The Aqua Husk, pulau Koloni Ant, dan dinding statik level), titik
+# pemain, titik kapal, marker waypoint pilihan pemain, label "The Gate", nama
+# kapal di sebelah marker kapal, dan kawasan dijelajah client-side (ingatan
+# sahaja). Tiada simpan data peta, tiada server/save, dan tiada viewport besar.
 # ==========================================================
 
 const TEMA_PERABOT := preload("res://scene/ui/TemaPerabot.gd")
 const WARNA_AKSEN: Color = Color("67cdeb")
 const WARNA_TEKS: Color = Color("b9efff")
 const RADIUS_PAPARAN: float = 480.0
-## Border/panel ikut tema UI sedia ada (TemaPerabot: cyan).
-const WARNA_BINGKAI: Color = Color(0.36, 0.9, 1.0, 0.9)
+## Panel peta: latar hitam dengan sempadan merah bergerigi.
+const WARNA_BINGKAI: Color = Color(1.0, 0.22, 0.22, 1.0)
 const WARNA_LATAR_MAP: Color = Color(0.0, 0.0, 0.0, 1.0)
-## Garis bentuk pulau/planet dan biome dalam map.
-const WARNA_PULAU: Color = Color(0.85, 0.66, 0.42, 0.98)
+## Garis bentuk pulau/planet dalam map.
+const WARNA_PULAU: Color = Color(1.0, 0.78, 0.42, 1.0)
 ## Garis struktur statik kekal (dinding level, The Gate, The Aqua Husk, asteroid).
-const WARNA_STATIK: Color = Color(0.82, 0.97, 1.0, 0.96)
+const WARNA_STATIK: Color = Color(0.92, 0.99, 1.0, 1.0)
+## Isian lembut kawasan yang sudah dijelajah dan sempadannya.
+const WARNA_DIJELAJAH: Color = Color(0.16, 0.30, 0.36, 0.92)
+const WARNA_SEMPADAN_DIJELAJAH: Color = Color(1.0, 0.28, 0.28, 0.72)
+## Grid halus latar peta (alpha rendah supaya tidak terlalu terang).
+const WARNA_GRID: Color = Color(0.55, 0.84, 0.95, 0.10)
+const WARNA_GRID_UTAMA: Color = Color(0.60, 0.88, 0.98, 0.16)
+const SAIZ_GRID_DUNIA: float = 32.0
+## Jejak kawasan dijelajah: grid ringan client-side, tiada simpan/server.
+const SAIZ_SEL_DIJELAJAH: float = 24.0
+const RADIUS_DIJELAJAH_KAKI: int = 5
+const RADIUS_DIJELAJAH_KAPAL: int = 8
+const SEL_DIJELAJAH_MAKS: int = 20000
+const JARAK_KEMAS_DIJELAJAH: float = 10.0
+const TEBAL_BINGKAI_PETA: float = 4.0
 const WARNA_PENANDA: Color = Color("ff5c7a")
 const WARNA_PEMAIN: Color = Color("3b9dff")
 const WARNA_KAPAL: Color = Color("4dff7a")
@@ -52,16 +66,25 @@ const GRUP_BUKAN_STATIK: Array[String] = [
 	"Meteorit", "MeteoritLombongMP", "Asteroid", "BatuLombong",
 	"BungaNektar", "KristalMadu", "SarangLebah", "Ikan", "Fish",
 	"BegBarang", "Mayat", "MayatServer", "mob", "enemy", "enemies",
-	"enemy_mp", "Raider", "miniboss", "Lebah",
+	"enemy_mp", "Raider", "miniboss", "Lebah", "BiomeLebah",
 ]
-## Kumpulan bentuk dunia kekal yang dilukis sekali.
-const GRUP_BENTUK_DUNIA: Array[String] = ["Asteroid", "BiomeKoloniAnt", "BiomeLebah"]
-const BILANGAN_SISI_BIOME_LEBAH: int = 40
+## Kumpulan bentuk dunia kekal yang dilukis sekali (tanpa Biome Lebah).
+const GRUP_BENTUK_DUNIA: Array[String] = ["Asteroid", "BiomeKoloniAnt"]
 
 var _pemain: Node2D = null
 var _terbuka: bool = false
 ## Cache segmen statik dunia: [Vector2 a, Vector2 b, Color warna, float tebal].
 var _segmen_statik: Array = []
+## Jejak kawasan dijelajah dalam ingatan (client-side; tiada fail/server).
+var _kawasan_dijelajah: Dictionary = {}
+var _pos_dijelajah_terakhir: Vector2 = Vector2.INF
+var _versi_dijelajah: int = 0
+var _versi_latar_dilukis: int = -1
+var _label_kapal_dilukis: Array[String] = []
+var _peta_pusat_semasa: Vector2 = Vector2.ZERO
+var _peta_tengah_semasa: Vector2 = Vector2.ZERO
+var _peta_skala_semasa: float = 0.0
+var _peta_saiz_semasa: Vector2 = Vector2.ZERO
 var _label_gate: Dictionary = {}
 var _statik_siap: bool = false
 var _kira_bina_statik: int = 0
@@ -92,8 +115,10 @@ var _teks_kompas: String = ""
 var _masa_lukis: float = 0.0
 
 var _akar: PanelContainer
+var _bingkai: Control
 var _kanvas: Control
 var _latar: ColorRect
+var _lapisan_latar: Node2D
 var _lapisan_statik: Node2D
 var _butang_tutup: Button
 var _butang_tengah: Button
@@ -136,20 +161,39 @@ func _bina_ui() -> void:
 	_akar.offset_bottom = -8.0
 	_akar.mouse_filter = Control.MOUSE_FILTER_STOP
 	_akar.visible = false
-	# Guna tema UI sedia ada (sama macam SaveMenu / panel perabot).
+	# Tema butang ikut UI sedia ada; panel peta kekal hitam dengan sempadan
+	# merah bergerigi (tiada bingkai cyan di dalam kanvas).
 	var tema_map := TEMA_PERABOT.bina_tema()
 	_akar.theme = tema_map
-	# Kandungan map sentuh border dalam panel: margin kiri/kanan/bawah sama
-	# dengan tebal border (2 px), manakala ruang atas dikekalkan untuk bar tajuk.
-	var gaya_panel: StyleBox = tema_map.get_stylebox("panel", "PanelContainer")
-	if gaya_panel != null:
-		var gaya_map := gaya_panel.duplicate() as StyleBox
-		if gaya_map != null:
-			gaya_map.content_margin_left = 2.0
-			gaya_map.content_margin_right = 2.0
-			gaya_map.content_margin_bottom = 2.0
-			_akar.add_theme_stylebox_override("panel", gaya_map)
+	var gaya_map := StyleBoxFlat.new()
+	gaya_map.bg_color = WARNA_LATAR_MAP
+	gaya_map.border_color = WARNA_BINGKAI
+	gaya_map.set_border_width_all(int(TEBAL_BINGKAI_PETA))
+	gaya_map.set_corner_radius_all(0)
+	gaya_map.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	gaya_map.shadow_size = 8
+	gaya_map.content_margin_left = TEBAL_BINGKAI_PETA
+	gaya_map.content_margin_right = TEBAL_BINGKAI_PETA
+	gaya_map.content_margin_bottom = TEBAL_BINGKAI_PETA
+	gaya_map.content_margin_top = 8.0
+	_akar.add_theme_stylebox_override("panel", gaya_map)
 	add_child(_akar)
+	# Lapisan sempadan bergerigi di atas panel (di bawah tidak menutup peta).
+	_bingkai = Control.new()
+	_bingkai.name = "BingkaiGerigiPeta"
+	_bingkai.anchor_left = 0.0
+	_bingkai.anchor_top = 0.0
+	_bingkai.anchor_right = 1.0
+	_bingkai.anchor_bottom = 1.0
+	_bingkai.offset_left = 8.0
+	_bingkai.offset_top = 8.0 + SafeArea.inset_atas()
+	_bingkai.offset_right = -8.0
+	_bingkai.offset_bottom = -8.0
+	_bingkai.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bingkai.visible = false
+	_bingkai.draw.connect(_lukis_bingkai_gerigi)
+	_bingkai.resized.connect(_bingkai.queue_redraw)
+	add_child(_bingkai)
 
 	var susun := VBoxContainer.new()
 	susun.add_theme_constant_override("separation", 4)
@@ -278,9 +322,17 @@ func _lukis_ikon_lokasi(ikon: Control) -> void:
 
 
 func _siapkan_lapisan_statik() -> void:
-	if _lapisan_statik != null and is_instance_valid(_lapisan_statik):
-		return
 	if not is_instance_valid(_kanvas):
+		return
+	if _lapisan_latar == null or not is_instance_valid(_lapisan_latar):
+		_lapisan_latar = Node2D.new()
+		_lapisan_latar.name = "LapisanLatarPeta"
+		# Di atas latar panel, di bawah lapisan statik dan marker _kanvas.
+		_lapisan_latar.show_behind_parent = true
+		_lapisan_latar.visible = false
+		_kanvas.add_child(_lapisan_latar)
+		_lapisan_latar.draw.connect(_lukis_latar_peta)
+	if _lapisan_statik != null and is_instance_valid(_lapisan_statik):
 		return
 	_lapisan_statik = Node2D.new()
 	_lapisan_statik.name = "LapisanStatikMap"
@@ -290,6 +342,40 @@ func _siapkan_lapisan_statik() -> void:
 	_lapisan_statik.visible = false
 	_kanvas.add_child(_lapisan_statik)
 	_lapisan_statik.draw.connect(_lukis_lapisan_statik)
+
+
+## Sempadan panel merah bergerigi (dilukis dalam margin panel).
+func _lukis_bingkai_gerigi() -> void:
+	if _bingkai == null or not is_instance_valid(_bingkai):
+		return
+	var w: float = _bingkai.size.x
+	var h: float = _bingkai.size.y
+	if w <= 0.0 or h <= 0.0:
+		return
+	var langkah: float = 14.0
+	var tinggi: float = 6.0
+	var x: float = 0.0
+	while x < w:
+		var x_tengah: float = minf(x + langkah * 0.5, w)
+		var x_hujung: float = minf(x + langkah, w)
+		_bingkai.draw_colored_polygon(PackedVector2Array([
+			Vector2(x, 0.0), Vector2(x_tengah, tinggi), Vector2(x_hujung, 0.0),
+		]), WARNA_BINGKAI)
+		_bingkai.draw_colored_polygon(PackedVector2Array([
+			Vector2(x, h), Vector2(x_tengah, h - tinggi), Vector2(x_hujung, h),
+		]), WARNA_BINGKAI)
+		x += langkah
+	var y: float = 0.0
+	while y < h:
+		var y_tengah: float = minf(y + langkah * 0.5, h)
+		var y_hujung: float = minf(y + langkah, h)
+		_bingkai.draw_colored_polygon(PackedVector2Array([
+			Vector2(0.0, y), Vector2(tinggi, y_tengah), Vector2(0.0, y_hujung),
+		]), WARNA_BINGKAI)
+		_bingkai.draw_colored_polygon(PackedVector2Array([
+			Vector2(w, y), Vector2(w - tinggi, y_tengah), Vector2(w, y_hujung),
+		]), WARNA_BINGKAI)
+		y += langkah
 
 
 # ==========================================================
@@ -326,11 +412,17 @@ func buka(kamera_peta = null, kamera_pemain = null, hud = null,
 	_pinch_aktif = false
 	_jarak_pinch = 0.0
 	_akar.visible = true
+	if _bingkai != null and is_instance_valid(_bingkai):
+		_bingkai.visible = true
+		_bingkai.queue_redraw()
 	_masa_lukis = 0.0
 	_pastikan_statik()
+	_tanda_dijelajah_dari_pemain()
 	_kemas_kompas()
 	if is_instance_valid(_kanvas):
 		_kanvas.queue_redraw()
+	if _lapisan_latar != null and is_instance_valid(_lapisan_latar):
+		_lapisan_latar.queue_redraw()
 
 
 func tutup() -> void:
@@ -344,6 +436,8 @@ func tutup() -> void:
 	_jarak_pinch = 0.0
 	if is_instance_valid(_akar):
 		_akar.visible = false
+	if is_instance_valid(_bingkai):
+		_bingkai.visible = false
 	if _penanda_kotor:
 		_simpan_penanda_lokal()
 		_penanda_kotor = false
@@ -879,6 +973,7 @@ func _process(delta: float) -> void:
 			_kemas_kompas()
 			return
 	_semak_sampai_penanda()
+	_tanda_dijelajah_dari_pemain()
 	if not _terbuka:
 		_kemas_kompas()
 		return
@@ -888,6 +983,45 @@ func _process(delta: float) -> void:
 		_masa_lukis = 0.0
 		if is_instance_valid(_kanvas):
 			_kanvas.queue_redraw()
+
+
+## Tanda kawasan di sekeliling pemain sebagai sudah dijelajah (client-side,
+## ingatan sahaja). Tiada simpan, tiada server dan tiada semakan nod dunia.
+func _tanda_dijelajah_dari_pemain() -> void:
+	if not is_instance_valid(_pemain) or not _pemain.is_inside_tree():
+		return
+	if _pemain.has_meta("local") and not bool(_pemain.get_meta("local")):
+		return
+	var pos: Vector2 = _posisi_pemain_map()
+	if not pos.is_finite():
+		return
+	if _pos_dijelajah_terakhir.is_finite() \
+			and _pos_dijelajah_terakhir.distance_to(pos) < JARAK_KEMAS_DIJELAJAH:
+		return
+	_pos_dijelajah_terakhir = pos
+	_tanda_dijelajah_di(pos)
+
+
+func _tanda_dijelajah_di(pos: Vector2) -> void:
+	var sel_pusat := Vector2i(floori(pos.x / SAIZ_SEL_DIJELAJAH),
+		floori(pos.y / SAIZ_SEL_DIJELAJAH))
+	var radius: int = RADIUS_DIJELAJAH_KAPAL if _dalam_kapal() else RADIUS_DIJELAJAH_KAKI
+	var baru: bool = false
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			if dx * dx + dy * dy > radius * radius:
+				continue
+			var sel := Vector2i(sel_pusat.x + dx, sel_pusat.y + dy)
+			if _kawasan_dijelajah.has(sel):
+				continue
+			if _kawasan_dijelajah.size() >= SEL_DIJELAJAH_MAKS:
+				break
+			_kawasan_dijelajah[sel] = true
+			baru = true
+	if baru:
+		_versi_dijelajah += 1
+		if _terbuka and _lapisan_latar != null and is_instance_valid(_lapisan_latar):
+			_lapisan_latar.queue_redraw()
 
 
 func _dalam_kapal() -> bool:
@@ -925,6 +1059,9 @@ func _bina_statik() -> void:
 	_bina_segmen_bentuk_dunia()
 	_bina_segmen_struktur_statikk()
 	_bina_label_gate()
+	if _lapisan_latar != null and is_instance_valid(_lapisan_latar):
+		_lapisan_latar.visible = true
+		_lapisan_latar.queue_redraw()
 	if _lapisan_statik != null and is_instance_valid(_lapisan_statik):
 		_lapisan_statik.visible = true
 		_lapisan_statik.queue_redraw()
@@ -941,15 +1078,6 @@ func _bina_segmen_bentuk_dunia() -> void:
 				continue
 			dilihat[nid] = true
 			var node := n as Node2D
-			if nama_kumpulan == "BiomeLebah":
-				var jejari = node.get("jejari_biome")
-				if jejari != null and float(jejari) > 0.0:
-					var pol := PackedVector2Array()
-					for i in BILANGAN_SISI_BIOME_LEBAH:
-						var a := TAU * float(i) / float(BILANGAN_SISI_BIOME_LEBAH)
-						pol.append(node.global_position + Vector2(cos(a), sin(a)) * float(jejari))
-					_tambah_poligon_segmen(pol, WARNA_PULAU, 1.2)
-				continue
 			var poligon := PackedVector2Array()
 			if node.has_method("poligon_map"):
 				var hasil = node.call("poligon_map")
@@ -962,7 +1090,7 @@ func _bina_segmen_bentuk_dunia() -> void:
 			if poligon.size() < 3:
 				continue
 			var warna: Color = WARNA_PULAU if node.is_in_group("BiomeKoloniAnt") else WARNA_STATIK
-			_tambah_poligon_segmen(poligon, warna, 1.25)
+			_tambah_poligon_segmen(poligon, warna, 2.0)
 
 
 ## Badan statik yang dianggap struktur level kekal (bukan BuildGrid/perabot/
@@ -992,12 +1120,12 @@ func _bina_segmen_struktur_statikk() -> void:
 				var cp := anak as CollisionPolygon2D
 				if cp.disabled or cp.polygon.size() < 2:
 					continue
-				_tambah_poligon_segmen_transform(cp.polygon, cp.global_transform, WARNA_STATIK, 1.15)
+				_tambah_poligon_segmen_transform(cp.polygon, cp.global_transform, WARNA_STATIK, 1.9)
 			elif anak is CollisionShape2D:
 				var cs := anak as CollisionShape2D
 				if cs.disabled or cs.shape == null:
 					continue
-				_tambah_bentuk_segmen(cs.shape, cs.global_transform, WARNA_STATIK, 1.15)
+				_tambah_bentuk_segmen(cs.shape, cs.global_transform, WARNA_STATIK, 1.9)
 
 
 func _bina_label_gate() -> void:
@@ -1083,8 +1211,77 @@ func _lukis_lapisan_statik() -> void:
 	_kira_lukis_statik += 1
 	if _lapisan_statik == null or not is_instance_valid(_lapisan_statik):
 		return
+	# Lapisan gelap nipis di bawah garis supaya sempadan kekal tajam dan jelas.
+	for s in _segmen_statik:
+		_lapisan_statik.draw_line(s[0], s[1], Color(0.0, 0.0, 0.0, 0.62),
+			float(s[3]) + 2.6, true)
 	for s in _segmen_statik:
 		_lapisan_statik.draw_line(s[0], s[1], s[2], float(s[3]), true)
+
+
+## Latar peta dalam koordinat skrin: isian kawasan dijelajah, grid halus dan
+## sempadan kawasan merah bergerigi. Dilukis di bawah lapisan statik.
+func _lukis_latar_peta() -> void:
+	if _lapisan_latar == null or not is_instance_valid(_lapisan_latar):
+		return
+	var w: float = _peta_saiz_semasa.x
+	var h: float = _peta_saiz_semasa.y
+	var skala: float = _peta_skala_semasa
+	if w <= 0.0 or h <= 0.0 or skala <= 0.0:
+		return
+	var pusat: Vector2 = _peta_pusat_semasa
+	var tengah: Vector2 = _peta_tengah_semasa
+	var asal_dunia := pusat - tengah / skala
+	var akhir_dunia := pusat + (Vector2(w, h) - tengah) / skala
+	var min_x := floori(asal_dunia.x / SAIZ_SEL_DIJELAJAH)
+	var max_x := floori(akhir_dunia.x / SAIZ_SEL_DIJELAJAH)
+	var min_y := floori(asal_dunia.y / SAIZ_SEL_DIJELAJAH)
+	var max_y := floori(akhir_dunia.y / SAIZ_SEL_DIJELAJAH)
+	var saiz_sel: float = SAIZ_SEL_DIJELAJAH * skala
+	for cx in range(min_x, max_x + 1):
+		for cy in range(min_y, max_y + 1):
+			var sel := Vector2i(cx, cy)
+			if not _kawasan_dijelajah.has(sel):
+				continue
+			var pusat_sel := Vector2((float(cx) + 0.5) * SAIZ_SEL_DIJELAJAH,
+				(float(cy) + 0.5) * SAIZ_SEL_DIJELAJAH)
+			var layar := tengah + (pusat_sel - pusat) * skala
+			var rect := Rect2(layar - Vector2(saiz_sel, saiz_sel) * 0.5,
+				Vector2(saiz_sel + 0.6, saiz_sel + 0.6))
+			_lapisan_latar.draw_rect(rect, WARNA_DIJELAJAH)
+			if not _kawasan_dijelajah.has(Vector2i(cx, cy - 1)):
+				_lapisan_latar.draw_line(rect.position, Vector2(rect.end.x, rect.position.y),
+					WARNA_SEMPADAN_DIJELAJAH, 1.4, true)
+			if not _kawasan_dijelajah.has(Vector2i(cx + 1, cy)):
+				_lapisan_latar.draw_line(Vector2(rect.end.x, rect.position.y), rect.end,
+					WARNA_SEMPADAN_DIJELAJAH, 1.4, true)
+			if not _kawasan_dijelajah.has(Vector2i(cx, cy + 1)):
+				_lapisan_latar.draw_line(rect.end, Vector2(rect.position.x, rect.end.y),
+					WARNA_SEMPADAN_DIJELAJAH, 1.4, true)
+			if not _kawasan_dijelajah.has(Vector2i(cx - 1, cy)):
+				_lapisan_latar.draw_line(Vector2(rect.position.x, rect.end.y), rect.position,
+					WARNA_SEMPADAN_DIJELAJAH, 1.4, true)
+	# Grid halus: jarak dunia dilaras supaya kekal nipis bila zoom.
+	var langkah: float = SAIZ_GRID_DUNIA
+	while langkah * skala < 18.0:
+		langkah *= 2.0
+	var gx: float = floorf(asal_dunia.x / langkah) * langkah
+	while gx <= akhir_dunia.x + langkah:
+		var sx: float = tengah.x + (gx - pusat.x) * skala
+		if sx >= 0.0 and sx <= w:
+			var utama: bool = int(round(gx / langkah)) % 4 == 0
+			_lapisan_latar.draw_line(Vector2(sx, 0.0), Vector2(sx, h),
+				WARNA_GRID_UTAMA if utama else WARNA_GRID, 1.0, true)
+		gx += langkah
+	var gy: float = floorf(asal_dunia.y / langkah) * langkah
+	while gy <= akhir_dunia.y + langkah:
+		var sy: float = tengah.y + (gy - pusat.y) * skala
+		if sy >= 0.0 and sy <= h:
+			var utama_y: bool = int(round(gy / langkah)) % 4 == 0
+			_lapisan_latar.draw_line(Vector2(0.0, sy), Vector2(w, sy),
+				WARNA_GRID_UTAMA if utama_y else WARNA_GRID, 1.0, true)
+		gy += langkah
+	_versi_latar_dilukis = _versi_dijelajah
 
 
 func _kemas_transform_statik(tengah: Vector2, pusat: Vector2, skala: float) -> void:
@@ -1131,6 +1328,43 @@ func _lukis_teks_map(c: CanvasItem, pos: Vector2, teks: String, warna: Color,
 	c.draw_string(fon, pos, teks, HORIZONTAL_ALIGNMENT_LEFT, -1, saiz, warna)
 
 
+## Nama kapal untuk label di sebelah marker hijau.
+func _nama_kapal(nod: Node) -> String:
+	if nod == null or not is_instance_valid(nod):
+		return ""
+	if nod.has_method("nama_kapal_semasa"):
+		var n = nod.call("nama_kapal_semasa")
+		if n != null and str(n) != "":
+			return str(n)
+	var nama = nod.get("nama_kapal")
+	if nama != null and str(nama) != "":
+		return str(nama)
+	return ""
+
+
+## Nama semua kapal sah yang dipaparkan pada peta.
+func senarai_label_kapal() -> Array:
+	var hasil: Array = []
+	if not is_inside_tree():
+		return hasil
+	for kapal in get_tree().get_nodes_in_group("Spaceship"):
+		if kapal == null or not is_instance_valid(kapal) or not (kapal is Node2D):
+			continue
+		if kapal.is_queued_for_deletion():
+			continue
+		var nama := _nama_kapal(kapal)
+		if nama != "":
+			hasil.append(nama)
+	return hasil
+
+
+func _lukis_glow_marker(pos: Vector2, warna: Color, jejari: float) -> void:
+	var lapis: Array = [[11.0, 0.06], [8.0, 0.10], [5.5, 0.15]]
+	for l in lapis:
+		_kanvas.draw_circle(pos, jejari + float(l[0]),
+			Color(warna.r, warna.g, warna.b, float(l[1])))
+
+
 func _lukis_label_gate(pusat: Vector2, tengah: Vector2, skala: float, w: float, h: float) -> void:
 	for e in label_tempat_map():
 		var pos: Vector2 = e.get("pos", Vector2.ZERO)
@@ -1157,6 +1391,7 @@ func _lukis_penanda_waypoint(pusat: Vector2, tengah: Vector2, skala: float) -> v
 
 func _lukis_peta() -> void:
 	_label_dilukis.clear()
+	_label_kapal_dilukis.clear()
 	_marker_kapal_dunia.clear()
 	_pemain_dilukis = false
 	_pemain_dalam_kapal_dilukis = false
@@ -1175,8 +1410,18 @@ func _lukis_peta() -> void:
 		return
 	_pastikan_statik()
 	_kemas_transform_statik(tengah, pusat, skala)
+	var latar_berubah: bool = _peta_pusat_semasa != pusat \
+		or _peta_tengah_semasa != tengah or not is_equal_approx(_peta_skala_semasa, skala) \
+		or _peta_saiz_semasa != Vector2(w, h) \
+		or _versi_latar_dilukis != _versi_dijelajah
+	_peta_pusat_semasa = pusat
+	_peta_tengah_semasa = tengah
+	_peta_skala_semasa = skala
+	_peta_saiz_semasa = Vector2(w, h)
+	if latar_berubah and _lapisan_latar != null and is_instance_valid(_lapisan_latar):
+		_lapisan_latar.queue_redraw()
 	_lukis_label_gate(pusat, tengah, skala, w, h)
-	# Kapal: sentiasa ditunjuk tanpa scan walaupun jauh.
+	# Kapal: sentiasa ditunjuk tanpa scan walaupun jauh, dengan glow dan nama.
 	for kapal in get_tree().get_nodes_in_group("Spaceship"):
 		if kapal == null or not is_instance_valid(kapal) or not (kapal is Node2D):
 			continue
@@ -1186,20 +1431,28 @@ func _lukis_peta() -> void:
 		var pos_kapal: Vector2 = kapal_nod.global_position
 		_marker_kapal_dunia.append(pos_kapal)
 		var layar_kapal := tengah + (pos_kapal - pusat) * skala
-		_kanvas.draw_circle(layar_kapal, 4.0, WARNA_KAPAL)
-		_kanvas.draw_arc(layar_kapal, 5.6, 0.0, TAU, 16, WARNA_KAPAL, 1.2, true)
-	# Pemain: bulat biru. Bila dalam kapal, ditunjuk di posisi kapal yang
-	# dipandu dengan bulatan biru di atas marker hijau kapal.
+		_lukis_glow_marker(layar_kapal, WARNA_KAPAL, 4.8)
+		_kanvas.draw_circle(layar_kapal, 6.4, Color(0.0, 0.0, 0.0, 0.65))
+		_kanvas.draw_circle(layar_kapal, 4.4, WARNA_KAPAL)
+		_kanvas.draw_arc(layar_kapal, 6.2, 0.0, TAU, 18, WARNA_KAPAL, 1.4, true)
+		var nama_kapal := _nama_kapal(kapal_nod)
+		if nama_kapal != "":
+			_lukis_teks_map(_kanvas, layar_kapal + Vector2(10.0, 4.0), nama_kapal,
+				WARNA_KAPAL, 10)
+			_label_kapal_dilukis.append(nama_kapal)
+	# Pemain: bulat biru dengan glow lembut. Bila dalam kapal, ditunjuk di
+	# posisi kapal yang dipandu dengan bulatan biru di atas marker hijau kapal.
 	var pos_pemain: Vector2 = _posisi_pemain_map()
 	if pos_pemain.is_finite():
 		_pemain_dilukis = true
 		_pemain_dalam_kapal_dilukis = _dalam_kapal()
 		_marker_pemain_dunia = pos_pemain
 		var layar_pemain := tengah + (pos_pemain - pusat) * skala
-		_kanvas.draw_circle(layar_pemain, 6.6, Color(0.0, 0.0, 0.0, 0.85))
-		_kanvas.draw_circle(layar_pemain, 5.4, WARNA_PEMAIN)
+		_lukis_glow_marker(layar_pemain, WARNA_PEMAIN, 5.8)
+		_kanvas.draw_circle(layar_pemain, 7.4, Color(0.0, 0.0, 0.0, 0.75))
+		_kanvas.draw_circle(layar_pemain, 5.6, WARNA_PEMAIN)
 		if _pemain_dalam_kapal_dilukis:
-			_kanvas.draw_arc(layar_pemain, 8.2, 0.0, TAU, 16, WARNA_PEMAIN, 1.3, true)
+			_kanvas.draw_arc(layar_pemain, 8.6, 0.0, TAU, 18, WARNA_PEMAIN, 1.4, true)
 	_lukis_penanda_waypoint(pusat, tengah, skala)
 
 
@@ -1224,3 +1477,11 @@ func posisi_marker_kapal_dilukis() -> Array:
 
 func label_dilukis() -> Array:
 	return _label_dilukis.duplicate()
+
+
+func label_kapal_dilukis() -> Array:
+	return _label_kapal_dilukis.duplicate()
+
+
+func bilangan_sel_dijelajah() -> int:
+	return _kawasan_dijelajah.size()

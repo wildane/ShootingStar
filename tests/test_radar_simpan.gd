@@ -167,8 +167,12 @@ func _jalan() -> void:
 	_semak(p1._butang_zoom_masuk.text == "+" and p1._butang_zoom_keluar.text == "-",
 		"butang zoom + dan - dalam English")
 	var gaya_panel: StyleBox = p1._akar.get_theme_stylebox("panel")
-	_semak(gaya_panel != null and gaya_panel.border_color.b > gaya_panel.border_color.r,
-		"panel map ikut tema UI sedia ada (border cyan)")
+	_semak(gaya_panel != null and gaya_panel.bg_color.r < 0.01
+			and gaya_panel.bg_color.g < 0.01 and gaya_panel.bg_color.b < 0.01,
+		"panel map berlatar hitam")
+	_semak(gaya_panel != null and gaya_panel.border_color.r > 0.8
+			and gaya_panel.border_color.g < 0.5 and gaya_panel.border_color.b < 0.5,
+		"panel map bersempadan merah")
 	var label_tempat: Array = p1.label_tempat_map()
 	_semak(label_tempat.size() == 1 and str(label_tempat[0].get("nama", "")) == "The Gate",
 		"hanya satu label tempat: The Gate")
@@ -177,8 +181,8 @@ func _jalan() -> void:
 		and SKRIP_PETA.WARNA_KAPAL.g > SKRIP_PETA.WARNA_KAPAL.b, "marker kapal hijau")
 	_semak(SKRIP_PETA.WARNA_LATAR_MAP.r < 0.01 and SKRIP_PETA.WARNA_LATAR_MAP.g < 0.01
 		and SKRIP_PETA.WARNA_LATAR_MAP.b < 0.01, "latar map hitam")
-	_semak(SKRIP_PETA.WARNA_BINGKAI.b > 0.8 and SKRIP_PETA.WARNA_BINGKAI.g > 0.8
-		and SKRIP_PETA.WARNA_BINGKAI.r < 0.6, "bingkai map ikut tema UI cyan")
+	_semak(SKRIP_PETA.WARNA_BINGKAI.r > 0.8 and SKRIP_PETA.WARNA_BINGKAI.g < 0.5
+		and SKRIP_PETA.WARNA_BINGKAI.b < 0.5, "bingkai map merah")
 
 	# 6. Waypoint: letak, simpan ikut pemain, muat semula, tekan sama buang.
 	var pos_marker := Vector2(420.0, 360.0)

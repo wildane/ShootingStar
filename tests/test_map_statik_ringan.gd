@@ -2,11 +2,11 @@ extends Node
 
 ## Ujian peta statik ringan (client-side):
 ## - tiada radar scan / data explore / simpan radar / SubViewport / kerja 0.12 s;
-## - bentuk statik kekal dilukis sekali (asteroid, pulau, biome lebah, The Gate,
-##   The Aqua Husk, struktur statik level);
+## - bentuk statik kekal dilukis sekali (asteroid, pulau, The Gate,
+##   The Aqua Husk, struktur statik level) tanpa Biome Lebah;
 ## - perabot, dinding binaan, pintu, mesin, mob, mayat dan bag TIDAK dilukis;
 ## - pemain dan kapal jauh sentiasa ditunjuk tanpa scan; pemain dalam kapal jelas;
-## - hanya label "The Gate"; tiada label lain/nama kapal;
+## - label tempat The Gate dan nama kapal di sebelah marker kapal;
 ## - peta tertutup tidak memicu bina/lukis statik semula.
 
 const SKRIP_PETA := preload("res://scene/ui/MapOverlay.gd")
@@ -129,6 +129,17 @@ func _jalan() -> void:
 	biome_lebah.add_to_group("BiomeLebah")
 	add_child(biome_lebah)
 	biome_lebah.global_position = Vector2(900.0, 900.0)
+	# Badan statik di bawah Biome Lebah juga mesti diabaikan sepenuhnya.
+	var biome_body := StaticBody2D.new()
+	biome_body.name = "BadanBiomeLebahUji"
+	biome_body.collision_layer = 2
+	var cs_biome := CollisionShape2D.new()
+	var rect_biome := RectangleShape2D.new()
+	rect_biome.size = Vector2(40.0, 40.0)
+	cs_biome.shape = rect_biome
+	biome_body.add_child(cs_biome)
+	biome_lebah.add_child(biome_body)
+	biome_body.global_position = Vector2(900.0, 900.0)
 
 	var gate_label := _badan_statikk(Vector2(141.0, 186.0), Vector2(20.0, 12.5), ["Pintu", "PerabotNeutral"])
 	gate_label.name = "PintuTheGate"
@@ -266,8 +277,10 @@ func _jalan() -> void:
 		"asteroid besar dilukis pada peta")
 	_semak(_ada_segmen_dekat(segmen, pulau.global_position, 130.0),
 		"pulau Koloni Ant dilukis pada peta")
-	_semak(_ada_segmen_dekat(segmen, biome_lebah.global_position, 100.0),
-		"biome lebah dilukis pada peta")
+	_semak(not _ada_segmen_dekat(segmen, biome_lebah.global_position, 100.0),
+		"biome lebah tidak dilukis pada peta")
+	_semak(not _ada_segmen_dekat(segmen, biome_body.global_position, 60.0),
+		"badan statik biome lebah tidak dilukis pada peta")
 	_semak(_ada_segmen_dekat(segmen, gate_walls.global_position, 110.0),
 		"The Gate dilukis pada peta")
 	_semak(_ada_segmen_dekat(segmen, aqua.global_position, 40.0),
@@ -304,6 +317,9 @@ func _jalan() -> void:
 	var label_lukis: Array = peta.label_dilukis()
 	_semak(label_lukis.size() == 1 and str(label_lukis[0]) == "The Gate",
 		"label dilukis hanya The Gate (%s)" % str(label_lukis))
+	var nama_kapal_lukis: Array = peta.label_kapal_dilukis()
+	_semak(nama_kapal_lukis.has("Bintang") and peta.senarai_label_kapal().has("Bintang"),
+		"nama kapal dipaparkan di sebelah marker kapal (%s)" % str(nama_kapal_lukis))
 	var teks_ui: Array = []
 	for anak in peta._akar.find_children("*", "Label", true, false):
 		teks_ui.append((anak as Label).text)

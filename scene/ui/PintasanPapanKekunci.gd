@@ -7,6 +7,7 @@ extends Node
 ##   I      : togol Player Inventory (jalan kaki) atau Ship Inventory (dalam kapal)
 ##   F      : togol UI interaksi terdekat (perabot/konsol/Storage/beg/kapal)
 ##   E      : togol Board/Exit kapal (syarat butang Board sedia ada)
+##   M      : buka/tutup peta (client-side, tiada pause)
 ##   1      : togol senjata/drill kapal (butang activate sedia ada)
 ##   Tab    : tukar tab inventory semasa panel inventory terbuka
 ##   Kiri   : halaman sebelumnya dalam inventory yang ada butang < >
@@ -45,6 +46,12 @@ func _input(event: InputEvent) -> void:
 	if kod == KEY_ESCAPE:
 		# Esc ada laluan sendiri: panel -> tutup, tiada panel -> Main Menu.
 		if _esc():
+			get_viewport().set_input_as_handled()
+		return
+	if kod == KEY_M:
+		# M tutup peta walaupun peta ialah modal lain; bila peta tertutup,
+		# jangan ganggu dialog, menu atau pause yang sedang dibuka.
+		if (_peta_terbuka() or not _ada_modal_lain()) and _togol_peta_host():
 			get_viewport().set_input_as_handled()
 		return
 	if _ada_modal_lain():
@@ -106,6 +113,25 @@ func _peta_terbuka() -> bool:
 				return true
 	return false
 
+
+func _togol_peta_host() -> bool:
+	if not is_inside_tree():
+		return false
+	var hos: Node = null
+	var n: Node = get_parent()
+	while n != null:
+		if n.has_method("_togol_peta"):
+			hos = n
+			break
+		n = n.get_parent()
+	if hos == null and get_tree().current_scene != null \
+			and get_tree().current_scene.has_method("_togol_peta"):
+		hos = get_tree().current_scene
+	if hos == null:
+		return false
+	hos.call("_togol_peta")
+	return true
+
 func _menu_save_terbuka() -> SaveMenu:
 	if not is_inside_tree():
 		return null
@@ -155,7 +181,7 @@ func _buka_menu_utama() -> bool:
 	return true
 
 ## Esc: panel paling atas ditutup dahulu (tingkah laku sedia ada). Bila tiada
-## panel, Esc togol Main Menu. Pause/dialog/peta modal lain tidak diganggu.
+## panel, Esc togol Main Menu. Pause/dialog tidak diganggu; peta ditutup Esc.
 func _esc() -> bool:
 	if not is_inside_tree():
 		return false
