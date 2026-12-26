@@ -1,3 +1,4 @@
+@tool
 extends Asteroid
 
 ## Biome Koloni Ant (Part 2): planet/pulau terapung.
@@ -42,6 +43,9 @@ var _masa_semut_berjalan: bool = false
 
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		_sedia_paparan_editor()
+		return
 	add_to_group("BiomeKoloniAnt")
 	_permukaan = get_node_or_null("Tanah") as Polygon2D
 	_tepi = get_node_or_null("Tepi") as Line2D
@@ -131,6 +135,10 @@ func _on_semut_mati(semut: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		if tunjuk_grid_editor:
+			_proses_paparan_editor(delta)
+		return
 	_proses_ambient(delta)
 	if not _masa_semut_berjalan or _klien_mp():
 		return
@@ -144,6 +152,105 @@ func _process(delta: float) -> void:
 			if _lahir_semut(jenis) == null:
 				_menunggu_semut.append({"jenis": jenis, "baki": 2.0})
 		i -= 1
+
+
+# ---- Override paparan editor Koloni Ant ----
+
+func _ed_pakai_physics() -> bool:
+	return false
+
+
+func _ed_ambil_poligon_mentah() -> PackedVector2Array:
+	var pn := get_node_or_null("Tanah") as Polygon2D
+	if pn != null and pn.polygon.size() >= 3:
+		return pn.polygon.duplicate()
+	var hasil := PackedVector2Array()
+	var n: int = maxi(24, bilangan_sisi)
+	var r_dasar: float = maxf(jejari, 1.0)
+	for i in range(n):
+		var sudut: float = TAU * float(i) / float(n)
+		var gerigi: float = 0.03 if (i % 2 == 0) else -0.03
+		var r: float = r_dasar * (1.0 \
+			+ 0.09 * sin(sudut * 5.0 + 0.5) \
+			+ 0.05 * cos(sudut * 8.0 + 1.2) \
+			+ 0.035 * sin(sudut * 15.0) \
+			+ gerigi)
+		r = maxf(r, r_dasar * 0.82)
+		var arah := Vector2(cos(sudut), sin(sudut))
+		hasil.append(arah * r)
+	return hasil
+
+
+func _ed_dalam_kawasan(pos_dunia: Vector2) -> bool:
+	if _ed_poligon_luar.size() < 3:
+		return false
+	return Geometry2D.is_point_in_polygon(to_local(pos_dunia), _ed_poligon_luar)
+
+
+func _ed_tanda_semasa() -> int:
+	var data: Array = [super._ed_tanda_semasa()]
+	if is_inside_tree():
+		for nama_bekas in ["HiasanKoloniAnt", "TelurSemut"]:
+			var bekas := get_node_or_null(nama_bekas)
+			if bekas == null:
+				continue
+			for anak in bekas.get_children():
+				if anak is Sprite2D and anak.has_meta("jejari_halangan"):
+					var sp := anak as Sprite2D
+					data.append([sp.get_instance_id(), sp.global_transform,
+						float(sp.get_meta("jejari_halangan")), sp.visible])
+		for nama in ["Sarang", "PintuTerowong1", "PintuTerowong2"]:
+			var nod := get_node_or_null(nama) as Node2D
+			if nod != null:
+				var j: float = float(nod.get_meta("jejari_halangan")) if nod.has_meta("jejari_halangan") else -1.0
+				data.append([nod.get_instance_id(), nod.global_transform, j])
+	return hash(data)
+
+
+func _ed_bina_data() -> void:
+	_ed_sel_halangan.clear()
+	_ed_poligon_luar = _ed_ambil_poligon_mentah()
+	_ed_poligon_dalam = _ed_kira_dalam(_ed_poligon_luar)
+	_ed_region = _ed_kira_region(_ed_poligon_luar)
+	_ed_kumpul_dekor()
+	_ed_kumpul_binaan()
+
+
+func _ed_kumpul_dekor() -> void:
+	if _ed_region.size.x <= 0 or _ed_region.size.y <= 0 or not is_inside_tree():
+		return
+	var sel_saiz: float = float(GRID_NAVIGASI.SEL)
+	var agen: float = float(GRID_NAVIGASI.JEJARI_AGEN)
+	var halangan: Array = []
+	for nama_bekas in ["HiasanKoloniAnt", "TelurSemut"]:
+		var bekas := get_node_or_null(nama_bekas)
+		if bekas == null:
+			continue
+		for anak in bekas.get_children():
+			if anak is Sprite2D and anak.has_meta("jejari_halangan"):
+				var sp := anak as Sprite2D
+				var r: float = float(sp.get_meta("jejari_halangan")) * maxf(absf(sp.scale.x), absf(sp.scale.y))
+				halangan.append({"pos": sp.global_position, "jejari": r})
+	for nama in ["Sarang", "PintuTerowong1", "PintuTerowong2"]:
+		var nod := get_node_or_null(nama) as Node2D
+		if nod == null:
+			continue
+		var r: float = float(nod.get_meta("jejari_halangan")) if nod.has_meta("jejari_halangan") else (JEJARI_HALANGAN_SARANG if nama == "Sarang" else JEJARI_HALANGAN_PINTU)
+		halangan.append({"pos": nod.global_position, "jejari": r})
+	for h in halangan:
+		var pusat: Vector2 = h["pos"]
+		var rr: float = float(h["jejari"]) + agen
+		var x0 := int(floor((pusat.x - rr) / sel_saiz))
+		var x1 := int(floor((pusat.x + rr) / sel_saiz))
+		var y0 := int(floor((pusat.y - rr) / sel_saiz))
+		var y1 := int(floor((pusat.y + rr) / sel_saiz))
+		for gy in range(y0, y1 + 1):
+			for gx in range(x0, x1 + 1):
+				var t := Vector2i(gx, gy)
+				if not _ed_region.has_point(t):
+					continue
+				if _ed_tengah_sel(t).distance_to(pusat) <= rr:
+					_ed_sel_halangan[t] = true
 
 
 ## Bentuk pulau: poligon radial tak seragam dengan tepi bergerigi/organik.
@@ -171,7 +278,8 @@ func _bina_bentuk() -> void:
 
 # Tanah dilukis oleh Polygon2D "Tanah"; elak isian berganda dari root.
 func _draw() -> void:
-	pass
+	if Engine.is_editor_hint() and tunjuk_grid_editor:
+		_ed_lukis_paparan()
 
 
 ## Semua hiasan (Patch*) dipotong ikut bentuk pulau supaya tak jatuh keluar.
