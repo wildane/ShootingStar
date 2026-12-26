@@ -4,8 +4,8 @@ extends Node2D
 ## - Root Node2D, bukan StaticBody2D; StaticBody2D2 + CollisionPolygon2D kekal.
 ## - Dinding masih pejal untuk mask pemain dan kapal (154).
 ## - Husk masih melekat dan merayap pada dinding TheAquaHusk sebenar.
-## - Spawner dan boss kekal pada posisi dunia yang sama; spawner respawn dalam
-##   polygon sama dan boss respawn di titik asal dunia yang sama.
+## - Spawner dan boss kekal pada posisi dunia yang sama; spawner respawn tepat
+##   pada Marker2D dan boss respawn di titik asal dunia yang sama.
 ## - Scene dimuat tanpa ralat.
 
 const AQUA_SCENE := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
@@ -156,10 +156,19 @@ func _jalan() -> void:
 	pemain.queue_free()
 	await get_tree().physics_frame
 
-	# 4) Spawner respawn husk dalam polygon dunia yang sama.
+	# 4) Spawner respawn husk tepat pada Marker2D dalam kawasan dunia.
 	var sp_uji := spawners[0] as Node2D
 	sp_uji.set("respawn_time", 1.0)
 	var container := sp_uji.get_node("Container")
+	var marker_uji: Array = []
+	for m in sp_uji.get_children():
+		if m is Marker2D:
+			marker_uji.append(m)
+	var pada_marker := func(pos: Vector2) -> bool:
+		for m in marker_uji:
+			if pos.distance_to((m as Marker2D).global_position) <= 0.1:
+				return true
+		return false
 	sp_uji.call("spawn_mob")
 	await get_tree().physics_frame
 	var anak_awal: Array = container.get_children()
@@ -168,10 +177,8 @@ func _jalan() -> void:
 	if not anak_awal.is_empty() and anak_awal[0] is Node2D:
 		pos_awal_spawn = (anak_awal[0] as Node2D).global_position
 		id_lama = (anak_awal[0] as Node).get_instance_id()
-	var poly_spawn: PackedVector2Array = (sp_uji.get("kawasan_polygon") as Array)[0]
-	_semak(pos_awal_spawn.is_finite()
-			and Geometry2D.is_point_in_polygon(pos_awal_spawn - sp_uji.global_position, poly_spawn),
-		"spawner spawn husk dalam polygon dunia TheAquaHusk")
+	_semak(pos_awal_spawn.is_finite() and bool(pada_marker.call(pos_awal_spawn)),
+		"spawner spawn husk tepat pada Marker2D TheAquaHusk")
 	if id_lama != 0:
 		for c in container.get_children():
 			if is_instance_valid(c):
@@ -186,9 +193,8 @@ func _jalan() -> void:
 		if is_instance_valid(c) and c is Node2D and c.get_instance_id() != id_lama:
 			pos_respawn = (c as Node2D).global_position
 			break
-	_semak(ada_respawn and pos_respawn.is_finite()
-			and Geometry2D.is_point_in_polygon(pos_respawn - sp_uji.global_position, poly_spawn),
-		"spawner respawn husk dalam polygon dunia yang sama")
+	_semak(ada_respawn and pos_respawn.is_finite() and bool(pada_marker.call(pos_respawn)),
+		"spawner respawn husk tepat pada Marker2D")
 
 	# 5) Boss respawn pada titik asal dunia yang sama.
 	if boss != null:

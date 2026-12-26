@@ -321,6 +321,22 @@ func _jalan() -> void:
 		"HuskLurkerSpawner2": [10, 12],
 		"HuskLurkerSpawner3": [5, 7],
 	}, "TheAquaHusk")
+	var aqua_contoh: Node = AQUA_SCENE.instantiate()
+	var jangka_titik := {"HuskLurkerSpawner1": 10, "HuskLurkerSpawner2": 12, "HuskLurkerSpawner3": 7}
+	for nama in jangka_titik:
+		var sp_titik := aqua_contoh.get_node_or_null(nama)
+		var bilangan_titik: int = 0
+		var skrip_titik_ok: bool = false
+		if sp_titik != null:
+			for anak_titik in sp_titik.get_children():
+				if anak_titik is Marker2D:
+					bilangan_titik += 1
+			var skrip = sp_titik.get_script()
+			var laluan: String = str(skrip.resource_path) if skrip != null else ""
+			skrip_titik_ok = laluan.ends_with("/HuskSpawnerTitik.gd") and not laluan.ends_with("/MobSpawner.gd")
+		_semak(sp_titik != null and skrip_titik_ok and bilangan_titik == int(jangka_titik[nama]),
+			"TheAquaHusk/%s guna HuskSpawnerTitik.gd dengan %d Marker2D" % [nama, int(jangka_titik[nama])])
+	aqua_contoh.free()
 	_semak_jumlah_scene(LEVEL_SCENE.get_state(), {
 		"MobSpawner": [1, 3],
 		"MobSpawner2": [1, 3],

@@ -8,8 +8,8 @@ extends Node2D
 ## - Lendir ada collision dengan player dan struktur (tidak tembus), jarak
 ##   terbang 170 px, dan tidak muncul dalam 50 px dari player.
 ## - Husk tidak tembak lendir terlalu dekat muka player (>50 px).
-## - MP (`-- --mod=mp`): server spawn husk guna MobSpawner yang sama dan klien
-##   menerima cermin husk daripada snapshot.
+## - MP (`-- --mod=mp`): server spawn husk guna HuskSpawnerTitik yang sama dan
+##   klien menerima cermin husk daripada snapshot.
 
 const MOB_SPAWNER := preload("res://scene/Mob/MobSpawner.tscn")
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
@@ -185,44 +185,50 @@ func _semak_konfigurasi_level() -> void:
 		_semak(idx >= 0 and ada_pos and pos_dunia.distance_to(POSISI_DUNIA_DIJANGKA[nama]) < 0.01,
 			"%s dalam TheAquaHusk posisi dunia kekal (%.1f, %.1f)" % [nama, pos_dunia.x, pos_dunia.y])
 
-	# 4) Polygon spawner: local kepada spawner, polygon dunia sama seperti sebelum pindah,
-	#    tanpa Rect2 lama dan tanpa kawasan pintu masuk.
+	# 4) Spawner titik tetap: skrip sendiri, bilangan Marker2D dan posisi dalam
+	#    kawasan lama (polygon sebelum ini), tidak bertindih.
+	var jangka_titik := {
+		"HuskLurkerSpawner1": 10,
+		"HuskLurkerSpawner2": 12,
+		"HuskLurkerSpawner3": 7,
+	}
+	var aqua_contoh: Node = AQUA_SCENE.instantiate()
 	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
-		var idx := _cari_nod_state(state_aqua, nama)
-		var jumpa: bool = false
-		var pintu_bersih: bool = true
-		var poly_sama: bool = false
-		var ada_rect_lama: bool = false
-		var pos_lokal := Vector2.ZERO
-		var nilai_poly = null
-		if idx >= 0:
-			for p in state_aqua.get_node_property_count(idx):
-				var nama_prop := str(state_aqua.get_node_property_name(idx, p))
-				if nama_prop == "position":
-					pos_lokal = state_aqua.get_node_property_value(idx, p) as Vector2
-				elif nama_prop == "kawasan_spawn":
-					ada_rect_lama = true
-				elif nama_prop == "kawasan_polygon":
-					nilai_poly = state_aqua.get_node_property_value(idx, p)
-		if nilai_poly is Array and (nilai_poly as Array).size() == 1:
-			var poly = (nilai_poly as Array)[0]
-			if poly is PackedVector2Array and (poly as PackedVector2Array).size() >= 4:
-				var poly_dunia := PackedVector2Array()
-				var pos_dunia := pos_akar + pos_lokal
-				for titik in (poly as PackedVector2Array):
-					poly_dunia.append(pos_dunia + titik)
-				jumpa = true
-				var dijangka: PackedVector2Array = _poly_dunia_dijangka(nama)
-				poly_sama = poly_dunia.size() == dijangka.size()
-				if poly_sama:
-					for k in poly_dunia.size():
-						if poly_dunia[k].distance_to(dijangka[k]) > 0.01:
-							poly_sama = false
+		var sp := aqua_contoh.get_node_or_null(nama)
+		var skrip_ok: bool = false
+		var titik_ok: bool = false
+		var semua_dalam: bool = true
+		var tiada_tindih: bool = true
+		var bilangan: int = 0
+		if sp != null:
+			var skrip = sp.get_script()
+			var laluan: String = str(skrip.resource_path) if skrip != null else ""
+			skrip_ok = laluan.ends_with("/HuskSpawnerTitik.gd") and not laluan.ends_with("/MobSpawner.gd")
+			var marker: Array = []
+			for anak in sp.get_children():
+				if anak is Marker2D:
+					marker.append(anak)
+			bilangan = marker.size()
+			titik_ok = bilangan == int(jangka_titik[nama])
+			var poly_dunia: PackedVector2Array = _poly_dunia_dijangka(nama)
+			var pos_dunia_sp: Vector2 = pos_akar + (sp as Node2D).position
+			for i in marker.size():
+				var m: Marker2D = marker[i]
+				if not str(m.name).begins_with("TitikSpawn_"):
+					titik_ok = false
+				var p_dunia: Vector2 = pos_dunia_sp + m.position
+				if not Geometry2D.is_point_in_polygon(p_dunia, poly_dunia):
+					semua_dalam = false
 				for t in [Vector2(141.0, 186.0), Vector2(141.0, 205.0), Vector2(141.0, 223.0)]:
-					if Geometry2D.is_point_in_polygon(t, poly_dunia):
-						pintu_bersih = false
-		_semak(jumpa and poly_sama and pintu_bersih and not ada_rect_lama,
-			"%s dalam TheAquaHusk: polygon dunia kekal, local kepada spawner, tanpa Rect2 lama dan tanpa pintu masuk" % nama)
+					if p_dunia.distance_to(t) < 60.0:
+						semua_dalam = false
+				for j in range(i + 1, marker.size()):
+					var d: float = m.position.distance_to((marker[j] as Marker2D).position)
+					if d < 50.0:
+						tiada_tindih = false
+		_semak(sp != null and skrip_ok and titik_ok and semua_dalam and tiada_tindih,
+			"%s dalam TheAquaHusk: guna HuskSpawnerTitik.gd, %d titik Marker2D dalam kawasan lama dan tidak bertindih" % [nama, bilangan])
+	aqua_contoh.free()
 
 
 func _semak_spawn_dan_simpan_muat_aqua() -> void:
@@ -243,8 +249,7 @@ func _semak_spawn_dan_simpan_muat_aqua() -> void:
 		_semak(str(sp.get("spawner_id")) == nama,
 			"%s spawner_id kekal ikut nama (%s)" % [nama, str(sp.get("spawner_id"))])
 
-	# Setiap spawner masih spawn dalam polygon dunia yang sama.
-	var spawn_ok: bool = true
+	# Setiap spawner spawn husk tepat pada salah satu Marker2D dalam kawasan lama.
 	var posisi_sah := {}
 	for sp in spawners:
 		var nama := str(sp.name)
@@ -257,12 +262,20 @@ func _semak_spawn_dan_simpan_muat_aqua() -> void:
 				pos_spawn = (a as Node2D).global_position
 				break
 		posisi_sah[nama] = pos_spawn
-		var dalam: bool = anak.size() > sebelum and pos_spawn.is_finite() \
-			and Geometry2D.is_point_in_polygon(pos_spawn - (sp as Node2D).global_position,
-				(sp.get("kawasan_polygon") as Array)[0])
-		if not dalam:
-			spawn_ok = false
-		_semak(dalam, "%s spawn husk dalam polygon dunia di TheAquaHusk" % nama)
+		var marker: Array = []
+		for m in sp.get_children():
+			if m is Marker2D:
+				marker.append(m)
+		var pada_marker: bool = false
+		for m in marker:
+			if pos_spawn.distance_to((m as Marker2D).global_position) <= 0.1:
+				pada_marker = true
+				break
+		var dalam: bool = anak.size() > sebelum and pos_spawn.is_finite() and pada_marker \
+			and Geometry2D.is_point_in_polygon(pos_spawn, _poly_dunia_dijangka(nama))
+		_semak(dalam, "%s spawn husk tepat pada Marker2D dalam kawasan dunia" % nama)
+		_semak(str(sp.get_script().resource_path).ends_with("/HuskSpawnerTitik.gd"),
+			"%s guna HuskSpawnerTitik.gd (bukan MobSpawner.gd)" % nama)
 
 	# Simpanan: SaveManager._kumpul_data_state mesti jumpa ketiga-tiga spawner ikut nama lama.
 	var sm: Node = load("res://SaveManager.gd").new()
@@ -276,7 +289,7 @@ func _semak_spawn_dan_simpan_muat_aqua() -> void:
 			kunci_lengkap = false
 	_semak(kunci_lengkap, "save data ada spawner_data untuk HuskLurkerSpawner1/2/3")
 
-	# Muat semula BMP/save sedia ada (kunci sama, posisi mob dalam polygon).
+	# Muat semula BMP/save sedia ada (kunci sama, posisi mob pada marker).
 	var muat_ok: bool = true
 	for sp in spawners:
 		var nama := str(sp.name)
