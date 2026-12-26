@@ -19,6 +19,7 @@ func _vital_lalai() -> Dictionary:
 		"hp": HP_MAKS_LALAI, "max_hp": HP_MAKS_LALAI,
 		"tenaga": TENAGA_MAKS_LALAI, "max_energy": TENAGA_MAKS_LALAI,
 		"hunger": 100.0, "thirsty": 100.0,
+		"oxygen": 100.0, "baki_oxygen": 0.0,
 		"baki_lapar": 0.0, "baki_dahaga": 0.0,
 		"pulih_hunger": 0.0, "pulih_thirsty": 0.0,
 		"progres_hp": 0.0,
@@ -39,6 +40,8 @@ func _vital_email(email: String) -> Dictionary:
 	v["max_energy"] = maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0)
 	v["hunger"] = clampf(float(v.get("hunger", 100.0)), 0.0, 100.0)
 	v["thirsty"] = clampf(float(v.get("thirsty", 100.0)), 0.0, 100.0)
+	v["oxygen"] = clampf(float(v.get("oxygen", 100.0)), 0.0, 100.0)
+	v["baki_oxygen"] = maxf(float(v.get("baki_oxygen", 0.0)), 0.0)
 	v["baki_lapar"] = maxf(float(v.get("baki_lapar", 0.0)), 0.0)
 	v["baki_dahaga"] = maxf(float(v.get("baki_dahaga", 0.0)), 0.0)
 	v["pulih_hunger"] = maxf(float(v.get("pulih_hunger", 0.0)), 0.0)
@@ -55,6 +58,8 @@ func _vital_untuk(email: String) -> Dictionary:
 		"hp": int(v["hp"]), "max_hp": int(v["max_hp"]), "mati": bool(v["mati"]),
 		"tenaga": float(v["tenaga"]), "max_energy": float(v["max_energy"]),
 		"hunger": float(v["hunger"]), "thirsty": float(v["thirsty"]),
+		"oxygen": float(v.get("oxygen", 100.0)),
+		"baki_oxygen": float(v.get("baki_oxygen", 0.0)),
 		"pulih_hunger": float(v.get("pulih_hunger", 0.0)),
 		"pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
 		"berat": berat, "berat_had": had_berat,
@@ -94,18 +99,21 @@ func _vital_kirim_bila_berubah(id: int, v: Dictionary) -> void:
 	var hp_lama := int(klien.get("vital_hp", -1))
 	var hunger_lama := float(klien.get("vital_hunger", -999.0))
 	var thirsty_lama := float(klien.get("vital_thirsty", -999.0))
+	var oxygen_lama := float(klien.get("vital_oxygen", -999.0))
 	# Hunger/thirsty dihantar lebih kerap semasa berubah supaya bar klien ikut
 	# pemulihan beransur yang dikira server (kadar tetap, bukan setiap tick).
 	var perlu := baru - lama >= int(JARAK_VITAL * 1000.0) \
 		or absf(float(v["tenaga"]) - tenaga_lama) >= 0.05 or int(v["hp"]) != hp_lama \
 		or absf(float(v["hunger"]) - hunger_lama) >= 0.5 \
-		or absf(float(v["thirsty"]) - thirsty_lama) >= 0.5
+		or absf(float(v["thirsty"]) - thirsty_lama) >= 0.5 \
+		or absf(float(v.get("oxygen", 100.0)) - oxygen_lama) >= 0.5
 	if perlu:
 		klien["vital_masa"] = baru
 		klien["vital_tenaga"] = float(v["tenaga"])
 		klien["vital_hp"] = int(v["hp"])
 		klien["vital_hunger"] = float(v["hunger"])
 		klien["vital_thirsty"] = float(v["thirsty"])
+		klien["vital_oxygen"] = float(v.get("oxygen", 100.0))
 		_hantar(id, {"type": "vital", "vital": _vital_untuk(str(klien.get("email", "")))})
 
 ## Kadar cas tenaga untuk satu klien (sama dengan EnergyComponent._kira_kadar_cas).
@@ -158,6 +166,30 @@ func _sedang_dicas(id: int) -> bool:
 				return true
 	return false
 
+## MP: Oxygen hanya menyusut di angkasa, tanpa perlindungan lengkap
+## (Space Helmet + Space Suit Aurora) dan di luar kawasan beroksigen
+## (The Gate / Ant Island / Bee Biome).
+func _oxygen_menyusut_klien(klien: Dictionary) -> bool:
+	if str(klien.get("state", "base")) != "angkasa":
+		return false
+	var peralatan = klien.get("peralatan", {})
+	var ada_helm: bool = false
+	var ada_badan: bool = false
+	if typeof(peralatan) == TYPE_DICTIONARY:
+		ada_helm = str((peralatan as Dictionary).get("head", "")) == StatusPemainRef.ID_HELMET_AURORA
+		ada_badan = str((peralatan as Dictionary).get("body", "")) == StatusPemainRef.ID_BADAN_AURORA
+	var topeng: int = int(klien.get("aurora", 0))
+	if not ada_helm and (topeng & EquipAuroraRef.bit_slot("head")) != 0:
+		ada_helm = true
+	if not ada_badan and (topeng & EquipAuroraRef.bit_slot("body")) != 0:
+		ada_badan = true
+	if ada_helm and ada_badan:
+		return false
+	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+	if StatusPemainRef.kawasan_beroksigen(pos, _dunia):
+		return false
+	return true
+
 func _tick_vital(delta: float) -> void:
 	_masa_vital += delta
 	if _masa_vital < 0.05:
@@ -208,6 +240,11 @@ func _tick_vital(delta: float) -> void:
 			v["baki_dahaga"] = float(status["baki_dahaga"])
 			v["pulih_hunger"] = float(status.get("pulih_hunger", 0.0))
 			v["pulih_thirsty"] = float(status.get("pulih_thirsty", 0.0))
+			var ox: Dictionary = StatusPemainRef.langkah_oxygen(
+				float(v.get("oxygen", 100.0)), float(v.get("baki_oxygen", 0.0)), dt,
+				_oxygen_menyusut_klien(_klien[id]))
+			v["oxygen"] = float(ox["oxygen"])
+			v["baki_oxygen"] = float(ox["baki_oxygen"])
 			# Hunger -> HP: 30 Hunger ditukar jadi 1 HP dalam 5 saat; hanya
 			# bermula bila Hunger cukup 30, berhenti bila Hunger 0 atau HP penuh.
 			var regen: Dictionary = StatusPemainRef.langkah_regen_hp(
@@ -227,7 +264,10 @@ func _tick_vital(delta: float) -> void:
 			for _i in int(status.get("tik_dahaga", 0)):
 				_hantar(id, {"type": "kesan", "kesan": "status_popup", "id": str(id),
 					"punca": "thirsty", "teks": "HP -1 due to thirsty"})
-			var rosak: int = int(status["kerosakan"])
+			for _i in int(ox.get("tik_oxygen", 0)):
+				_hantar(id, {"type": "kesan", "kesan": "status_popup", "id": str(id),
+					"punca": "oxygen", "teks": "HP -1 due to oxygen"})
+			var rosak: int = int(status["kerosakan"]) + int(ox.get("kerosakan", 0))
 			for _i in rosak:
 				if bool(v.get("mati", false)):
 					break
@@ -1012,6 +1052,8 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 	v["baki_rehat"] = 0.0
 	v["hunger"] = 100.0
 	v["thirsty"] = 100.0
+	v["oxygen"] = 100.0
+	v["baki_oxygen"] = 0.0
 	v["baki_lapar"] = 0.0
 	v["baki_dahaga"] = 0.0
 	v["pulih_hunger"] = 0.0
@@ -1039,6 +1081,7 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 		_klien[id]["vital_masa"] = Time.get_ticks_msec()
 		_klien[id]["vital_tenaga"] = float(v["tenaga"])
 		_klien[id]["vital_hp"] = int(v["hp"])
+		_klien[id]["vital_oxygen"] = float(v["oxygen"])
 		_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
 	# Kesan respawn: semua klien mainkan animasi platform; pemilik tukar BaseState.
 	for id_lain in _klien.keys():
@@ -1088,6 +1131,7 @@ func _vital_untuk_header(v: Dictionary) -> Dictionary:
 		"mati": bool(v.get("mati", false)),
 		"tenaga": float(v.get("tenaga", TENAGA_MAKS_LALAI)), "max_energy": float(v.get("max_energy", TENAGA_MAKS_LALAI)),
 		"hunger": float(v.get("hunger", 100.0)), "thirsty": float(v.get("thirsty", 100.0)),
+		"oxygen": float(v.get("oxygen", 100.0)), "baki_oxygen": float(v.get("baki_oxygen", 0.0)),
 		"pulih_hunger": float(v.get("pulih_hunger", 0.0)), "pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
 		"progres_hp": float(v.get("progres_hp", 0.0)),
 		"masa": int(v.get("masa", 0)),
@@ -1119,6 +1163,8 @@ func _muat_vital() -> void:
 		rekod["max_energy"] = maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0)
 		rekod["hunger"] = clampf(float(v.get("hunger", 100.0)), 0.0, 100.0)
 		rekod["thirsty"] = clampf(float(v.get("thirsty", 100.0)), 0.0, 100.0)
+		rekod["oxygen"] = clampf(float(v.get("oxygen", 100.0)), 0.0, 100.0)
+		rekod["baki_oxygen"] = 0.0
 		rekod["baki_lapar"] = 0.0
 		rekod["baki_dahaga"] = 0.0
 		rekod["pulih_hunger"] = maxf(float(v.get("pulih_hunger", 0.0)), 0.0)

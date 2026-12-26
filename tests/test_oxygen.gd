@@ -1,0 +1,655 @@
+extends Node2D
+
+## Ujian Oxygen (SP dan MP):
+## - Bar Oxygen putih, nilai penuh 100, label English, saiz UI kekal.
+## - Susut di angkasa luar zon beroksigen; tidak susut di The Gate, Ant Island
+##   dan Bee Biome.
+## - Tidak susut bila pakai Space Helmet + Space Suit (Aurora Helmet + Body);
+##   pakai salah satu sahaja masih susut.
+## - Tanpa perlindungan habis ~2 minit; bila 0 tolak 1 HP setiap 5 s + popup
+##   merah "HP -1 due to oxygen".
+## - Simpan/muat SP dan state server MP kekal selepas reconnect.
+## SP: default
+## MP: -- --mod=mp
+
+const StatusRef := preload("res://scene/astro/StatusPemain.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const PanelRef := preload("res://scene/ui/StatusPemainPanel.gd")
+const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
+const DATA_DIR := "/tmp/ss_oxygen_mp_test"
+const PORT := 8893
+const PORT_ENET := 8892
+const URL := "ws://127.0.0.1:8893"
+const POS_GATE := Vector2(141, 250)
+const POS_ANT := Vector2(2262, 2307)
+const POS_BEE := Vector2(980, -1240)
+const POS_ANGKASA := Vector2(600, 1200)
+
+var MODE := "sp"
+var lulus: bool = true
+var _dunia: Node = null
+var _pid: int = -1
+var _init: bool = false
+var _email: String = ""
+var _level: Node = null
+var _vital_terakhir: Dictionary = {}
+var _hp_turun := false
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mod="):
+			MODE = arg.trim_prefix("--mod=")
+	call_deferred("_jalan")
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+func _tunggu_syarat(ms: int, syarat: Callable) -> bool:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		if bool(syarat.call()):
+			return true
+		await get_tree().process_frame
+	return bool(syarat.call())
+
+# ==========================================================
+# Panel UI
+# ==========================================================
+func _semak_panel(status, awalan: String, teks_nilai: String) -> void:
+	var cl := CanvasLayer.new()
+	cl.name = "CanvasLayer"
+	add_child(cl)
+	var panel = PanelRef.new()
+	cl.add_child(panel)
+	await _tunggu(120)
+	var bar := panel.find_child("Fill_Oxygen", true, false) as ProgressBar
+	var label := panel.find_child("Label_Oxygen", true, false) as Label
+	var nilai := panel.find_child("Nilai_Oxygen", true, false) as Label
+	var ikon := panel.find_child("Ikon_Oxygen", true, false) as TextureRect
+	_semak(bar != null and label != null and nilai != null and ikon != null,
+		"%s1: elemen bar Oxygen wujud" % awalan)
+	if bar != null and label != null and nilai != null and ikon != null:
+		var isi = bar.get_theme_stylebox("fill")
+		var putih := false
+		if isi is StyleBoxFlat:
+			putih = (isi as StyleBoxFlat).bg_color.is_equal_approx(Color(1, 1, 1, 1))
+		_semak(putih, "%s2: bar Oxygen berwarna putih" % awalan)
+		_semak(label.text == "Oxygen", "%s3: label English 'Oxygen' (%s)" % [awalan, label.text])
+		_semak(nilai.text == teks_nilai,
+			"%s4: nilai Oxygen '%s' (dapat '%s')" % [awalan, teks_nilai, nilai.text])
+		_semak(ikon.texture != null, "%s5: ikon Oxygen ada" % awalan)
+		var label_h := panel.find_child("Label_Health", true, false) as Label
+		var nilai_h := panel.find_child("Nilai_Health", true, false) as Label
+		var bar_h := panel.find_child("Fill_Health", true, false) as ProgressBar
+		_semak(label.get_theme_font_size("font_size") == label_h.get_theme_font_size("font_size")
+			and nilai.get_theme_font_size("font_size") == nilai_h.get_theme_font_size("font_size")
+			and bar.custom_minimum_size == bar_h.custom_minimum_size,
+			"%s6: saiz UI Oxygen sama dengan bar sedia ada (fon %d/%d, tinggi %.1f)" % [
+				awalan, label.get_theme_font_size("font_size"),
+				nilai.get_theme_font_size("font_size"), bar.custom_minimum_size.y])
+		_semak(panel.find_child("AnakPanah_Oxygen", true, false) == null,
+			"%s7: tiada panah pemulihan pada Oxygen" % awalan)
+	cl.queue_free()
+	await get_tree().process_frame
+
+# ==========================================================
+# Static logic
+# ==========================================================
+func _semak_static() -> void:
+	_semak(is_equal_approx(StatusRef.KADAR_OXYGEN, 100.0 / 120.0)
+		and is_equal_approx(StatusRef.SELANG_KEROSAKAN_OXYGEN, 5.0),
+		"0: kadar 100/120 s dan tick 5 s")
+	var h: Dictionary = StatusRef.langkah_oxygen(100.0, 0.0, 119.9, true)
+	_semak(float(h["oxygen"]) > 0.0 and float(h["oxygen"]) < 0.2 and int(h["kerosakan"]) == 0,
+		"0b: 119.9 s belum habis (%.3f)" % float(h["oxygen"]))
+	h = StatusRef.langkah_oxygen(float(h["oxygen"]), 0.0, 0.1, true)
+	_semak(float(h["oxygen"]) == 0.0 and int(h["kerosakan"]) == 0,
+		"0c: 120 s Oxygen habis tanpa kerosakan serta-merta")
+	h = StatusRef.langkah_oxygen(0.0, 4.8, 0.1, true)
+	_semak(int(h["tik_oxygen"]) == 0 and int(h["kerosakan"]) == 0,
+		"0d: belum 5 s pada Oxygen 0, tiada tolak HP")
+	h = StatusRef.langkah_oxygen(0.0, float(h["baki_oxygen"]), 0.2, true)
+	_semak(int(h["tik_oxygen"]) == 1 and int(h["kerosakan"]) == 1,
+		"0e: setiap 5 s pada Oxygen 0 tolak 1 HP")
+	h = StatusRef.langkah_oxygen(0.0, 4.9, 1.0, false)
+	_semak(int(h["kerosakan"]) == 0 and float(h["baki_oxygen"]) == 0.0,
+		"0f: dalam zon beroksigen timer damai ditetapkan semula")
+
+# ==========================================================
+# SP
+# ==========================================================
+func _popup_dengan_teks(teks: String) -> Control:
+	for nod in get_tree().get_nodes_in_group(LapisanPanelUI.GRUP_POPUP):
+		if not is_instance_valid(nod) or not (nod is CanvasItem):
+			continue
+		for anak in nod.get_children():
+			if anak is Label and (anak as Label).text == teks:
+				return nod as Control
+	return null
+
+func _tunggu_popup(teks: String, ms: int) -> Control:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		var p := _popup_dengan_teks(teks)
+		if p != null:
+			return p
+		await get_tree().process_frame
+	return _popup_dengan_teks(teks)
+
+func _semak_popup_merah(popup: Control, teks: String, pemain: Node2D, awalan: String) -> void:
+	_semak(popup != null, "%s1: popup '%s' muncul" % [awalan, teks])
+	if popup == null:
+		return
+	var label: Label = null
+	for anak in popup.get_children():
+		if anak is Label and (anak as Label).text == teks:
+			label = anak as Label
+			break
+	_semak(label != null and label.get_theme_font_size("font_size") == 7,
+		"%s2: teks popup betul dan saiz fon sama (7px)" % awalan)
+	_semak(label != null and label.get_theme_color("font_color").is_equal_approx(Color(1.0, 0.42, 0.36, 1.0)),
+		"%s3: teks popup merah" % awalan)
+	_semak(str(popup.get_parent().name) == "CanvasLayer",
+		"%s4: popup dalam CanvasLayer" % awalan)
+	await _tunggu(1100)
+	_semak(not is_instance_valid(popup) and _popup_dengan_teks(teks) == null,
+		"%s5: popup hilang sendiri" % awalan)
+
+func _sedia_pemain_sp() -> Node:
+	var pemain: Node = load("res://scene/astro/astro2.tscn").instantiate()
+	add_child(pemain)
+	await _tunggu(150)
+	var status = pemain.get_node_or_null("StatusPemain")
+	if status == null:
+		var s = StatusRef.new()
+		s.name = "StatusPemain"
+		pemain.add_child(s)
+		await get_tree().process_frame
+		status = pemain.get_node("StatusPemain")
+	status.set("rangkaian", false)
+	return pemain
+
+func _ke_angkasa(pemain: Node, pos: Vector2) -> void:
+	var sm = pemain.get_node("StateMachine")
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await get_tree().process_frame
+	pemain.global_position = pos
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	sm.set_physics_process(false)
+	pemain.set_physics_process(false)
+	await get_tree().process_frame
+
+func _set_equip(pemain: Node, head: String, body: String) -> void:
+	EquipAuroraRef.set_item(pemain, "head", head)
+	EquipAuroraRef.set_item(pemain, "body", body)
+
+func _uji_sp() -> void:
+	await _semak_static()
+	_dunia = LEVEL_SCENE.instantiate()
+	add_child(_dunia)
+	await _tunggu(350)
+	_semak(StatusRef.kawasan_beroksigen(POS_GATE, self), "SP0a: The Gate zon beroksigen")
+	_semak(StatusRef.kawasan_beroksigen(POS_ANT, self), "SP0b: Ant Island zon beroksigen")
+	_semak(StatusRef.kawasan_beroksigen(POS_BEE, self), "SP0c: Bee Biome zon beroksigen")
+	_semak(not StatusRef.kawasan_beroksigen(POS_ANGKASA, self), "SP0d: angkasa luar zon menyusut")
+
+	var cl := CanvasLayer.new()
+	cl.name = "CanvasLayer"
+	add_child(cl)
+	var pemain: Node = await _sedia_pemain_sp()
+	var status = pemain.get_node("StatusPemain")
+	var hc = pemain.get_node("HealthComponent")
+	hc.set("max_hp", 5)
+	hc.set("hp", 5)
+	hc.set("is_dead", false)
+	status.set("hunger", 100.0)
+	status.set("thirsty", 100.0)
+	status.set("oxygen", 100.0)
+	status.set("_baki_oxygen", 0.0)
+	await _tunggu(120)
+	await _semak_panel(status, "SPUI", "100.0 / 100.0")
+
+	# 1) Susut di angkasa tanpa perlindungan.
+	await _ke_angkasa(pemain, POS_ANGKASA)
+	status.set("oxygen", 60.0)
+	status.set("_baki_oxygen", 0.0)
+	await _tunggu(1500)
+	var ox1: float = float(status.get("oxygen"))
+	_semak(ox1 < 60.0 and ox1 > 58.0,
+		"SP1: Oxygen susut di angkasa tanpa perlindungan (60 -> %.2f)" % ox1)
+
+	# 2) Helmet sahaja masih susut.
+	_set_equip(pemain, "item_0039", "")
+	status.set("oxygen", 60.0)
+	await _tunggu(1500)
+	var ox2: float = float(status.get("oxygen"))
+	_semak(ox2 < 60.0 and ox2 > 58.0,
+		"SP2: helmet sahaja masih susut (60 -> %.2f)" % ox2)
+
+	# 3) Suit sahaja masih susut.
+	_set_equip(pemain, "", "item_0038")
+	status.set("oxygen", 60.0)
+	await _tunggu(1500)
+	var ox3: float = float(status.get("oxygen"))
+	_semak(ox3 < 60.0 and ox3 > 58.0,
+		"SP3: suit sahaja masih susut (60 -> %.2f)" % ox3)
+
+	# 4) Helmet + suit lengkap: tidak susut.
+	_set_equip(pemain, "item_0039", "item_0038")
+	status.set("oxygen", 60.0)
+	await _tunggu(1500)
+	var ox4: float = float(status.get("oxygen"))
+	_semak(is_equal_approx(ox4, 60.0),
+		"SP4: Space Helmet + Space Suit hentikan penyusutan (%.3f)" % ox4)
+
+	# 5) Zon beroksigen: tidak susut (tanpa perlindungan).
+	_set_equip(pemain, "", "")
+	for zon in [["Gate", POS_GATE], ["Ant", POS_ANT], ["Bee", POS_BEE]]:
+		pemain.global_position = zon[1]
+		status.set("oxygen", 40.0)
+		await _tunggu(1200)
+		var oxz: float = float(status.get("oxygen"))
+		_semak(is_equal_approx(oxz, 40.0),
+			"SP5: tidak susut di %s (%.3f)" % [zon[0], oxz])
+
+	# 6) Perlindungan lengkap habis ~2 minit (pecut melalui langkah SP).
+	pemain.global_position = POS_ANGKASA
+	await _tunggu(80)
+	status.set_process(false)
+	status.set("oxygen", 100.0)
+	status.set("_baki_oxygen", 0.0)
+	hc.set("hp", 5)
+	status.call("_langkah_tempatan", 119.9)
+	_semak(float(status.get("oxygen")) > 0.0 and float(status.get("oxygen")) < 0.2
+		and int(hc.get("hp")) == 5,
+		"SP6: 119.9 s Oxygen belum habis (%.3f)" % float(status.get("oxygen")))
+	status.call("_langkah_tempatan", 0.1)
+	_semak(float(status.get("oxygen")) == 0.0 and int(hc.get("hp")) == 5,
+		"SP7: 120 s Oxygen habis, HP belum ditolak")
+	status.call("_langkah_tempatan", 4.8)
+	_semak(int(hc.get("hp")) == 5, "SP8: belum 5 s selepas habis, HP kekal")
+	status.call("_langkah_tempatan", 0.2)
+	_semak(int(hc.get("hp")) == 4, "SP9: tick pertama tolak 1 HP (HP=%d)" % int(hc.get("hp")))
+	await _tunggu(80)
+	var p1 := _popup_dengan_teks("HP -1 due to oxygen")
+	_semak(p1 != null, "SP10: popup 'HP -1 due to oxygen' muncul")
+	# Bersihkan popup dari ujian pecut sebelum ujian masa nyata.
+	if p1 != null and is_instance_valid(p1):
+		p1.queue_free()
+	await get_tree().process_frame
+	status.set_process(true)
+
+	# 7) Masa nyata: Oxygen 0 tolak 1 HP setiap 5 s + popup merah.
+	hc.set("max_hp", 5)
+	hc.set("hp", 5)
+	hc.set("is_dead", false)
+	status.set("hunger", 20.0)
+	status.set("thirsty", 20.0)
+	status.set("oxygen", 0.0)
+	status.set("_baki_oxygen", 0.0)
+	await _tunggu(500)
+	_semak(_popup_dengan_teks("HP -1 due to oxygen") == null and int(hc.get("hp")) == 5,
+		"SP11: tiada popup serta-merta sebelum 5 s")
+	var t0 := Time.get_ticks_msec()
+	var pop := await _tunggu_popup("HP -1 due to oxygen", 7500)
+	var dt := Time.get_ticks_msec() - t0
+	_semak(pop != null and dt >= 3800 and dt <= 6200 and int(hc.get("hp")) == 4,
+		"SP12: tick pertama ~5 s tolak 1 HP (%.1f s, HP=%d)" % [float(dt) / 1000.0, int(hc.get("hp"))])
+	await _semak_popup_merah(pop, "HP -1 due to oxygen", pemain, "SP13")
+	var pop2 := await _tunggu_popup("HP -1 due to oxygen", 7500)
+	_semak(pop2 != null and int(hc.get("hp")) == 3,
+		"SP14: tick kedua ~5 s tolak 1 HP lagi (HP=%d)" % int(hc.get("hp")))
+	if pop2 != null and is_instance_valid(pop2):
+		pop2.queue_free()
+
+	# 8) Simpan/muat dan reset.
+	status.set_process(false)
+	status.set("oxygen", 37.5)
+	status.set("_baki_oxygen", 2.25)
+	var data: Dictionary = status.call("data_simpan")
+	_semak(is_equal_approx(float(data.get("oxygen", -1.0)), 37.5)
+		and is_equal_approx(float(data.get("baki_oxygen", -1.0)), 2.25),
+		"SP15: data_simpan menyimpan oxygen dan baki")
+	status.set("oxygen", 100.0)
+	status.set("_baki_oxygen", 0.0)
+	status.call("pakai_data_save", data)
+	_semak(is_equal_approx(float(status.get("oxygen")), 37.5)
+		and is_equal_approx(float(status.get("_baki_oxygen")), 2.25),
+		"SP16: pakai_data_save memulihkan oxygen dan baki (%.2f, %.2f)" % [
+			float(status.get("oxygen")), float(status.get("_baki_oxygen"))])
+	status.call("reset_penuh")
+	_semak(is_equal_approx(float(status.get("oxygen")), 100.0)
+		and is_equal_approx(float(status.get("_baki_oxygen")), 0.0),
+		"SP17: reset_penuh penuhkan Oxygen 100 dan baki 0")
+	cl.queue_free()
+
+# ==========================================================
+# MP
+# ==========================================================
+func _dir_data() -> String:
+	return DATA_DIR + "/godot/app_userdata/ShootingStar"
+
+func _tulis_vital_mp(oxygen: float, hp: int = 5, lokasi: Variant = null,
+		hunger: float = 100.0, thirsty: float = 100.0) -> void:
+	var dir := _dir_data()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var vital := {}
+	vital[_email] = {
+		"hp": hp, "max_hp": 5, "mati": false,
+		"tenaga": 100.0, "max_energy": 100.0,
+		"hunger": hunger, "thirsty": thirsty,
+		"oxygen": oxygen, "baki_oxygen": 0.0,
+	}
+	var f := FileAccess.open(dir + "/pemain_vital.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(vital))
+		f.close()
+	if lokasi != null:
+		var loc := {}
+		loc[_email] = lokasi
+		var fl := FileAccess.open(dir + "/pemain_lokasi.json", FileAccess.WRITE)
+		if fl != null:
+			fl.store_string(JSON.stringify(loc))
+			fl.close()
+	var fi := FileAccess.open(dir + "/pemain_inventori.json", FileAccess.WRITE)
+	if fi != null:
+		var inv := {}
+		inv[_email] = []
+		fi.store_string(JSON.stringify(inv))
+		fi.close()
+
+func _mula_server() -> void:
+	var exe := OS.get_executable_path()
+	var proj := ProjectSettings.globalize_path("res://")
+	_pid = OS.create_process("env", PackedStringArray([
+		"XDG_DATA_HOME=" + DATA_DIR, exe, "--headless", "--path", proj,
+		"res://server/server.tscn", "--", "--port=%d" % PORT,
+		"--enet-port=%d" % PORT_ENET, "--seed=12345", "--grace-putus=1.0",
+	]), false)
+
+func _henti_server() -> void:
+	if _pid > 0:
+		OS.kill(_pid)
+		_pid = -1
+
+func _on_init_data(_data = null) -> void:
+	_init = true
+
+func _on_vital(v) -> void:
+	if typeof(v) != TYPE_DICTIONARY:
+		return
+	_vital_terakhir = v.duplicate(true)
+	if int(v.get("hp", 5)) < 5:
+		_hp_turun = true
+
+func _pemain_mp() -> Node2D:
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node2D and is_instance_valid(p) and bool(p.get_meta("local", false)):
+			return p as Node2D
+	return null
+
+func _status_mp():
+	var p := _pemain_mp()
+	if p == null:
+		return null
+	return p.get_node_or_null("StatusPemain")
+
+func _sambung_dan_muat_level() -> bool:
+	if not NetworkManager.init_received.is_connected(_on_init_data):
+		NetworkManager.init_received.connect(_on_init_data)
+	for cubaan in 3:
+		_init = false
+		NetworkManager.aktif = false
+		var ralat := NetworkManager.connect_server(URL, _email, "OxygenTest")
+		if ralat == OK:
+			var akhir := Time.get_ticks_msec() + 12000
+			while Time.get_ticks_msec() < akhir and not _init:
+				await get_tree().process_frame
+		if _init:
+			break
+		NetworkManager.putuskan()
+		await _tunggu(800)
+	if not _init:
+		return false
+	NetworkManager.aktif = true
+	seed(NetworkManager.seed_dunia)
+	_level = LEVEL_SCENE.instantiate()
+	add_child(_level)
+	var siap: bool = await _tunggu_syarat(9000, func():
+		return _level != null and _pemain_mp() != null and _status_mp() != null)
+	return siap
+
+func _putus_dan_tutup_level() -> void:
+	NetworkManager.putuskan()
+	await _tunggu(500)
+	if _level != null and is_instance_valid(_level):
+		_level.queue_free()
+		_level = null
+	await _tunggu(300)
+
+func _ke_angkasa_mp(pos: Vector2) -> void:
+	var pemain := _pemain_mp()
+	if pemain == null:
+		return
+	var sm = pemain.get_node("StateMachine")
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await get_tree().process_frame
+	pemain.global_position = pos
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	sm.set_physics_process(false)
+	pemain.set_physics_process(false)
+	await _tunggu(250)
+
+func _mp_oxygen() -> float:
+	return float(NetworkManager.vital_tersimpan.get("oxygen", -1.0))
+
+func _semak_hud_mp(status, awalan: String, jangka: float) -> void:
+	await _tunggu(100)
+	var cl := CanvasLayer.new()
+	cl.name = "CanvasLayerHudMP"
+	add_child(cl)
+	var panel = PanelRef.new()
+	cl.add_child(panel)
+	await _tunggu(120)
+	var nilai := panel.find_child("Nilai_Oxygen", true, false) as Label
+	var bar := panel.find_child("Fill_Oxygen", true, false) as ProgressBar
+	var label := panel.find_child("Label_Oxygen", true, false) as Label
+	var isi = bar.get_theme_stylebox("fill") if bar != null else null
+	_semak(bar != null and label != null and nilai != null
+		and label.text == "Oxygen" and isi is StyleBoxFlat
+		and (isi as StyleBoxFlat).bg_color.is_equal_approx(Color(1, 1, 1, 1)),
+		"%s: bar Oxygen putih dan label English" % awalan)
+	var semasa: float = float(status.get("oxygen")) if status != null else -1.0
+	var beza: float = absf(float(nilai.text.split(" /")[0]) - semasa) if nilai != null else 999.0
+	_semak(nilai != null and nilai.text.ends_with(" / 100.0") and beza <= 1.0,
+		"%s: nilai HUD ikut status (%.2f, teks '%s')" % [
+			awalan, semasa, nilai.text if nilai != null else "-"])
+	cl.queue_free()
+	await get_tree().process_frame
+
+func _tunggu_muat_mp() -> bool:
+	var ok := await _tunggu_syarat(6000, func():
+		return _status_mp() != null and _pemain_mp() != null and not NetworkManager.vital_tersimpan.is_empty())
+	if not ok:
+		return false
+	# Tunggu MultiplayerWorld memakai posisi/lokasi tersimpan dan mula hantar pos.
+	var mw = _level.get_node_or_null("MultiplayerWorld")
+	await _tunggu_syarat(3500, func():
+		return mw != null and bool(mw.get("_pos_tersimpan_dipaka")))
+	await _tunggu(250)
+	return true
+
+func _semak_tak_susut_mp(pos: Vector2, label: String, awalan: String) -> void:
+	var pemain := _pemain_mp()
+	if pemain == null:
+		_semak(false, "%s: pemain wujud" % awalan)
+		return
+	await _ke_angkasa_mp(pos)
+	await _tunggu(350)
+	var ox0 := _mp_oxygen()
+	var kl0: float = float(_status_mp().get("oxygen"))
+	await _tunggu(1600)
+	var ox1 := _mp_oxygen()
+	var kl1: float = float(_status_mp().get("oxygen"))
+	_semak(absf(ox1 - ox0) < 0.05 and absf(kl1 - kl0) < 0.05,
+		"%s: tidak susut di %s (server %.2f -> %.2f, klien %.2f -> %.2f)" % [
+			awalan, label, ox0, ox1, kl0, kl1])
+
+func _semak_susut_mp(pos: Vector2, label: String, awalan: String) -> void:
+	var pemain := _pemain_mp()
+	if pemain == null:
+		_semak(false, "%s: pemain wujud" % awalan)
+		return
+	await _ke_angkasa_mp(pos)
+	await _tunggu(350)
+	var ox0 := _mp_oxygen()
+	await _tunggu(1500)
+	var ox1 := _mp_oxygen()
+	var kl1: float = float(_status_mp().get("oxygen"))
+	_semak(ox0 - ox1 > 0.8 and absf(kl1 - ox1) < 0.9,
+		"%s: masih susut di %s (server %.2f -> %.2f, klien %.2f)" % [
+			awalan, label, ox0, ox1, kl1])
+
+func _uji_mp() -> void:
+	await _semak_static()
+	_email = "oxygen.mp.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_vital_mp(100.0)
+	NetworkManager.vital_update.connect(_on_vital)
+	_mula_server()
+	await _tunggu(5000)
+	var siap := await _sambung_dan_muat_level()
+	_semak(siap, "MP0: klien bersambung dan level dimuat")
+	if not siap:
+		_henti_server()
+		return
+	var ok_muat := await _tunggu_muat_mp()
+	var status = _status_mp()
+	var hc = _pemain_mp().get_node_or_null("HealthComponent")
+	_semak(ok_muat and status != null and is_equal_approx(_mp_oxygen(), 100.0)
+		and is_equal_approx(float(status.get("oxygen")), 100.0),
+		"MP1: vital awal server dan klien Oxygen 100 (server %.2f, klien %.2f)" % [
+			_mp_oxygen(), float(status.get("oxygen")) if status != null else -1.0])
+	await _semak_hud_mp(status, "MPUI", 100.0)
+
+	# 1) Susut di angkasa tanpa perlindungan; klien ikut server.
+	var pemain := _pemain_mp()
+	await _ke_angkasa_mp(POS_ANGKASA)
+	await _tunggu(350)
+	var ox0 := _mp_oxygen()
+	await _tunggu(1800)
+	var ox1 := _mp_oxygen()
+	var kl1: float = float(status.get("oxygen"))
+	_semak(ox0 - ox1 > 1.0 and absf(kl1 - ox1) < 0.9,
+		"MP2: Oxygen susut di angkasa di server dan klien ikut (server %.2f -> %.2f, klien %.2f)" % [
+			ox0, ox1, kl1])
+	await _semak_hud_mp(status, "MPUI2", kl1)
+
+	# 2) Helmet sahaja masih susut.
+	EquipAuroraRef.set_item(pemain, "head", "item_0039")
+	EquipAuroraRef.set_item(pemain, "body", "")
+	await _semak_susut_mp(POS_ANGKASA, "angkasa (helmet sahaja)", "MP3")
+
+	# 3) Suit sahaja masih susut.
+	EquipAuroraRef.set_item(pemain, "head", "")
+	EquipAuroraRef.set_item(pemain, "body", "item_0038")
+	await _semak_susut_mp(POS_ANGKASA, "angkasa (suit sahaja)", "MP4")
+
+	# 4) Helmet + suit lengkap: tidak susut.
+	EquipAuroraRef.set_item(pemain, "head", "item_0039")
+	EquipAuroraRef.set_item(pemain, "body", "item_0038")
+	await _semak_tak_susut_mp(POS_ANGKASA, "angkasa (helmet + suit)", "MP5")
+
+	# 5) Zon beroksigen: tidak susut.
+	EquipAuroraRef.set_item(pemain, "head", "")
+	EquipAuroraRef.set_item(pemain, "body", "")
+	await _semak_tak_susut_mp(POS_GATE, "The Gate", "MP6")
+	await _semak_tak_susut_mp(POS_ANT, "Ant Island", "MP7")
+	await _semak_tak_susut_mp(POS_BEE, "Bee Biome", "MP8")
+
+	# Kembali ke angkasa (simpan posisi angkasa untuk ujian kekal).
+	await _ke_angkasa_mp(POS_ANGKASA)
+	await _tunggu(500)
+	var ox_saved := _mp_oxygen()
+	await _putus_dan_tutup_level()
+	_henti_server()
+	await _tunggu(800)
+
+	# 6) State kekal di server selepas restart dan reconnect (snapshot join).
+	_mula_server()
+	await _tunggu(5000)
+	_init = false
+	var siap2 := await _sambung_dan_muat_level()
+	_semak(siap2, "MP9: reconnect selepas restart server berjaya")
+	if siap2:
+		var ok2 := await _tunggu_muat_mp()
+		var status2 = _status_mp()
+		var ox2 := _mp_oxygen()
+		_semak(ok2 and ox2 > 0.0 and ox2 <= ox_saved + 0.1 and ox2 >= ox_saved - 4.0,
+			"MP10: Oxygen kekal di server selepas reconnect (%.2f -> %.2f)" % [ox_saved, ox2])
+		await _tunggu(1200)
+		var ox3 := _mp_oxygen()
+		_semak(status2 != null and absf(float(status2.get("oxygen")) - ox3) < 0.9,
+			"MP11: klien terima snapshot Oxygen selepas join lewat (server %.2f, klien %.2f)" % [
+				ox3, float(status2.get("oxygen")) if status2 != null else -1.0])
+		await _putus_dan_tutup_level()
+	_henti_server()
+	await _tunggu(800)
+
+	# 7) Oxygen 0 di server: tolak 1 HP setiap 5 s + popup merah.
+	_email = "oxygen.tick.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_vital_mp(0.0, 5, {"x": POS_ANGKASA.x, "y": POS_ANGKASA.y, "state": "angkasa"}, 20.0, 20.0)
+	_hp_turun = false
+	_mula_server()
+	await _tunggu(5000)
+	_init = false
+	var siap3 := await _sambung_dan_muat_level()
+	_semak(siap3, "MP12: klien tick bersambung")
+	if not siap3:
+		_henti_server()
+		return
+	var ok3 := await _tunggu_muat_mp()
+	var status3 = _status_mp()
+	var pemain3 := _pemain_mp()
+	_semak(ok3 and status3 != null and is_equal_approx(_mp_oxygen(), 0.0)
+		and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 5,
+		"MP13: vital awal server Oxygen 0 HP 5 (ox=%.2f hp=%s)" % [
+			_mp_oxygen(), str(NetworkManager.vital_tersimpan.get("hp"))])
+	var pop := await _tunggu_popup("HP -1 due to oxygen", 8500)
+	_semak(pop != null and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 4
+		and int(pemain3.get_node("HealthComponent").get("hp")) == 4 and _hp_turun,
+		"MP14: tick pertama tolak 1 HP di server dan klien (server hp=%s, klien hp=%s)" % [
+			str(NetworkManager.vital_tersimpan.get("hp")),
+			str(pemain3.get_node("HealthComponent").get("hp"))])
+	await _semak_popup_merah(pop, "HP -1 due to oxygen", pemain3, "MP15")
+	_semak(is_equal_approx(float(status3.get("oxygen")), 0.0)
+		and is_equal_approx(_mp_oxygen(), 0.0), "MP16: Oxygen kekal 0 di server dan klien")
+	var pop2 := await _tunggu_popup("HP -1 due to oxygen", 8000)
+	_semak(pop2 != null and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 3,
+		"MP17: tick kedua ~5 s tolak 1 HP lagi (server hp=%s)" % str(
+			NetworkManager.vital_tersimpan.get("hp")))
+	if pop2 != null and is_instance_valid(pop2):
+		pop2.queue_free()
+	await _putus_dan_tutup_level()
+	_henti_server()
+	await _tunggu(300)
+
+func _jalan() -> void:
+	if MODE == "mp":
+		await _uji_mp()
+	else:
+		await _uji_sp()
+	print("LULUS=%s" % lulus)
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

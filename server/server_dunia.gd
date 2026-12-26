@@ -147,6 +147,7 @@ func _hantar_world() -> void:
 			"senjata_aktif": str(klien.get("senjata_aktif", "")),
 			"hunger": float(vp.get("hunger", 100.0)),
 			"thirsty": float(vp.get("thirsty", 100.0)),
+			"oxygen": float(vp.get("oxygen", 100.0)),
 			"mati": bool(vp.get("mati", false)),
 		}
 	var data := {"type": "world", "players": players}

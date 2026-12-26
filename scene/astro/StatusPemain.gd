@@ -15,6 +15,18 @@ const SELANG_KEROSAKAN_LAPAR: float = 20.0
 const SELANG_KEROSAKAN_DAHAGA: float = 12.0
 ## Flag utama: Hunger/Thirsty kosong menolak HP ikut kadar sedia ada.
 const DAMAGE_BILA_KOSONG: bool = true
+## Oxygen: penuh 100, habis dalam 2 minit di angkasa tanpa helmet.
+## Bila 0: 1 HP lesap setiap 5 s. Zon beroksigen (The Gate, Ant Island, Bee Biome) dan
+## helmet Aurora menghalang penyusutan.
+const KADAR_OXYGEN: float = 100.0 / (2.0 * 60.0)
+const SELANG_KEROSAKAN_OXYGEN: float = 5.0
+const OXYGEN_DAMAGE_BILA_KOSONG: bool = true
+const RADIUS_OXYGEN_GATE: float = 160.0
+const RADIUS_OXYGEN_ANT: float = 1700.0
+const RADIUS_OXYGEN_BEE: float = 700.0
+const ID_HELMET_AURORA: String = "item_0039"
+const ID_BADAN_AURORA: String = "item_0038"
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 ## Pemulihan makanan/minuman beransur: 3 mata bar sesaat. Satu ikan masak
 ## (+50 hunger) pulih ~17 saat; satu botol air (+45 thirsty) pulih ~15 saat.
 const KADAR_PULIH_HUNGER: float = 3.0
@@ -114,8 +126,11 @@ const SCENE_MAKANAN_BASI: String = "res://scene/Item/0036SpoiledFood/0036Spoiled
 
 @export var max_hunger: float = 100.0
 @export var max_thirsty: float = 100.0
+@export var max_oxygen: float = 100.0
 var hunger: float = 100.0
 var thirsty: float = 100.0
+var oxygen: float = 100.0
+var _baki_oxygen: float = 0.0
 ## Multiplayer: nilai rasmi dari server; komponen klien tidak menolak/mencederakan.
 var rangkaian: bool = false
 var _baki_lapar: float = 0.0
@@ -660,6 +675,94 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 		"tik_lapar": tik_lapar, "tik_dahaga": tik_dahaga,
 	}
 
+## Satu langkah Oxygen (kongsi SP dan server MP). `menyusut` true hanya di
+## angkasa, tanpa helmet dan di luar zon beroksigen. Bila Oxygen 0, timer
+## mengira 1 tick setiap SELANG_KEROSAKAN_OXYGEN untuk tolak HP + popup.
+static func langkah_oxygen(oxygen_semasa: float, baki_oxygen: float, delta: float,
+		menyusut: bool) -> Dictionary:
+	var ox: float = clampf(oxygen_semasa, 0.0, MAKS)
+	var baki: float = maxf(baki_oxygen, 0.0)
+	var dt: float = maxf(delta, 0.0)
+	var tik: int = 0
+	if not menyusut:
+		baki = 0.0
+	elif dt > 0.0:
+		if ox > 0.0:
+			ox = maxf(0.0, ox - KADAR_OXYGEN * dt)
+			baki = 0.0
+		else:
+			baki += dt
+			while baki >= SELANG_KEROSAKAN_OXYGEN:
+				baki -= SELANG_KEROSAKAN_OXYGEN
+				tik += 1
+	var rosak: int = tik if OXYGEN_DAMAGE_BILA_KOSONG else 0
+	return {
+		"oxygen": ox, "baki_oxygen": baki,
+		"kerosakan": rosak, "tik_oxygen": tik,
+	}
+
+## True bila posisi berada dalam kawasan beroksigen: sekitar The Gate,
+## Ant Island atau Bee Biome. Zon dikenal pasti dari pokok dunia (SP dan server MP).
+static func kawasan_beroksigen(pos: Vector2, dunia: Node) -> bool:
+	if dunia == null or not is_instance_valid(dunia):
+		return false
+	var gate: Node2D = null
+	var nod_gate: Node = dunia.get_node_or_null("Y_Sort_Container/GateWalls")
+	if nod_gate == null:
+		nod_gate = dunia.find_child("GateWalls", true, false)
+	if nod_gate is Node2D:
+		gate = nod_gate as Node2D
+	if gate != null and pos.distance_to(gate.global_position) <= RADIUS_OXYGEN_GATE:
+		return true
+	var pokok := dunia.get_tree()
+	if pokok != null:
+		for n in pokok.get_nodes_in_group("BiomeKoloniAnt"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if n.has_method("dalam_asteroid") and bool(n.call("dalam_asteroid", pos)):
+				return true
+			if pos.distance_to((n as Node2D).global_position) <= RADIUS_OXYGEN_ANT:
+				return true
+		for n in pokok.get_nodes_in_group("BiomeLebah"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			var jejari: float = RADIUS_OXYGEN_BEE
+			if n.get("jejari_biome") != null:
+				jejari = float(n.get("jejari_biome"))
+			if pos.distance_to((n as Node2D).global_position) <= jejari:
+				return true
+	return false
+
+func _dunia_untuk_pemain(pemain: Node) -> Node:
+	if pemain == null or not is_instance_valid(pemain):
+		return null
+	var pokok := pemain.get_tree()
+	if pokok != null and pokok.current_scene != null:
+		return pokok.current_scene
+	if pemain.owner != null:
+		return pemain.owner
+	return pemain.get_parent()
+
+## SP: Oxygen menyusut hanya bila state angkasa, tiada perlindungan lengkap
+## (Space Helmet + Space Suit Aurora) dan berada di luar zon beroksigen.
+func _menyusut_oxygen() -> bool:
+	var pemain: Node = get_parent()
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	var sm: Node = pemain.get_node_or_null("StateMachine")
+	if sm == null:
+		return false
+	var semasa = sm.get("state_sekarang")
+	if semasa == null or not str(semasa.name).to_lower().contains("angkasa"):
+		return false
+	var ada_helm: bool = EquipAuroraRef.item_slot(pemain, "head") == ID_HELMET_AURORA
+	var ada_badan: bool = EquipAuroraRef.item_slot(pemain, "body") == ID_BADAN_AURORA
+	if ada_helm and ada_badan:
+		return false
+	if pemain is Node2D and kawasan_beroksigen((pemain as Node2D).global_position, _dunia_untuk_pemain(pemain)):
+		return false
+	return true
+
 func _process(delta: float) -> void:
 	if rangkaian:
 		return
@@ -690,9 +793,13 @@ func _langkah_tempatan(delta: float) -> int:
 		if int(regen["hp"]) != int(hc.get("hp")):
 			hc.set("hp", int(regen["hp"]))
 	_auto_makan_minum()
-	var rosak: int = int(hasil["kerosakan"])
+	var hasil_o: Dictionary = langkah_oxygen(oxygen, _baki_oxygen, delta, _menyusut_oxygen())
+	oxygen = clampf(float(hasil_o["oxygen"]), 0.0, max_oxygen)
+	_baki_oxygen = float(hasil_o["baki_oxygen"])
+	var rosak: int = int(hasil["kerosakan"]) + int(hasil_o["kerosakan"])
 	var tik_lapar: int = int(hasil.get("tik_lapar", 0))
 	var tik_dahaga: int = int(hasil.get("tik_dahaga", 0))
+	var tik_oxygen: int = int(hasil_o.get("tik_oxygen", 0))
 	if rosak > 0 and hc != null:
 		for _i in rosak:
 			if bool(hc.get("is_dead")) or int(hc.get("hp")) <= 0:
@@ -703,6 +810,8 @@ func _langkah_tempatan(delta: float) -> int:
 		_papar_popup_status("HP -1 due to hunger")
 	for _i in tik_dahaga:
 		_papar_popup_status("HP -1 due to thirsty")
+	for _i in tik_oxygen:
+		_papar_popup_status("HP -1 due to oxygen")
 	return rosak
 
 func _papar_popup_status(teks: String) -> void:
@@ -718,6 +827,8 @@ func _papar_popup_status(teks: String) -> void:
 func reset_penuh() -> void:
 	hunger = max_hunger
 	thirsty = max_thirsty
+	oxygen = max_oxygen
+	_baki_oxygen = 0.0
 	_baki_lapar = 0.0
 	_baki_dahaga = 0.0
 	_pulih_hunger = 0.0
@@ -792,19 +903,28 @@ func _kenakan_pemulihan_item(id_item: String) -> void:
 
 ## Terima nilai rasmi hunger/thirsty (dan pilihan pemulihan) dari server (MP).
 func pakai_nilai_server(h: float, t: float,
-		pulih_hunger_semasa: float = -1.0, pulih_thirsty_semasa: float = -1.0) -> void:
+		pulih_hunger_semasa: float = -1.0, pulih_thirsty_semasa: float = -1.0,
+		oxygen_semasa: float = -1.0, baki_oxygen_semasa: float = -1.0) -> void:
 	hunger = clampf(h, 0.0, max_hunger)
 	thirsty = clampf(t, 0.0, max_thirsty)
 	if pulih_hunger_semasa >= 0.0:
 		_pulih_hunger = pulih_hunger_semasa
 	if pulih_thirsty_semasa >= 0.0:
 		_pulih_thirsty = pulih_thirsty_semasa
+	if oxygen_semasa >= 0.0:
+		oxygen = clampf(oxygen_semasa, 0.0, max_oxygen)
+	if baki_oxygen_semasa >= 0.0:
+		_baki_oxygen = maxf(baki_oxygen_semasa, 0.0)
 
 func pakai_data_save(data: Dictionary) -> void:
 	if data.has("hunger"):
 		hunger = clampf(float(data["hunger"]), 0.0, max_hunger)
 	if data.has("thirsty"):
 		thirsty = clampf(float(data["thirsty"]), 0.0, max_thirsty)
+	if data.has("oxygen"):
+		oxygen = clampf(float(data["oxygen"]), 0.0, max_oxygen)
+	if data.has("baki_oxygen"):
+		_baki_oxygen = maxf(float(data["baki_oxygen"]), 0.0)
 	_pulih_hunger = maxf(float(data.get("pulih_hunger", 0.0)), 0.0)
 	_pulih_thirsty = maxf(float(data.get("pulih_thirsty", 0.0)), 0.0)
 	_progres_hp = clampf(float(data.get("progres_hp", 0.0)), 0.0, HUNGER_PER_HP)
@@ -812,6 +932,7 @@ func pakai_data_save(data: Dictionary) -> void:
 func data_simpan() -> Dictionary:
 	return {
 		"hunger": hunger, "thirsty": thirsty,
+		"oxygen": oxygen, "baki_oxygen": _baki_oxygen,
 		"pulih_hunger": _pulih_hunger, "pulih_thirsty": _pulih_thirsty,
 		"progres_hp": _progres_hp,
 	}

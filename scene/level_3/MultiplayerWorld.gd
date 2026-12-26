@@ -1047,6 +1047,7 @@ func _on_world_update(players: Dictionary) -> void:
 		_status_jauh[id] = {
 			"hunger": float(data.get("hunger", 100.0)),
 			"thirsty": float(data.get("thirsty", 100.0)),
+			"oxygen": float(data.get("oxygen", 100.0)),
 		}
 		var mati_baru := bool(data.get("mati", false))
 		var mati_berubah: bool = not _mati_jauh.has(id) or bool(_mati_jauh.get(id, false)) != mati_baru
@@ -1281,7 +1282,8 @@ func _pakai_status_jauh(nod: Node, id: String) -> void:
 	var data: Dictionary = _status_jauh.get(id, {})
 	sp.set("rangkaian", true)
 	sp.call("pakai_nilai_server", float(data.get("hunger", 100.0)),
-		float(data.get("thirsty", 100.0)))
+		float(data.get("thirsty", 100.0)), -1.0, -1.0,
+		float(data.get("oxygen", 100.0)))
 
 func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 	if nod == null or not is_instance_valid(nod):
@@ -5394,7 +5396,9 @@ func _pakai_vital() -> void:
 		sp.set("rangkaian", true)
 		sp.call("pakai_nilai_server", float(vital.get("hunger", float(sp.get("hunger")))),
 			float(vital.get("thirsty", float(sp.get("thirsty")))),
-			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)))
+			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)),
+			float(vital.get("oxygen", float(sp.get("oxygen")))),
+			float(vital.get("baki_oxygen", -1.0)))
 	print("[Multiplayer] HP/tenaga server dipakai: hp=%d tenaga=%.1f" % [
 		int(vital.get("hp", 0)), float(vital.get("tenaga", 0.0))])
 
@@ -5510,7 +5514,9 @@ func _on_vital_update(vital) -> void:
 		sp.set("rangkaian", true)
 		sp.call("pakai_nilai_server", float(vital.get("hunger", float(sp.get("hunger")))),
 			float(vital.get("thirsty", float(sp.get("thirsty")))),
-			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)))
+			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)),
+			float(vital.get("oxygen", float(sp.get("oxygen")))),
+			float(vital.get("baki_oxygen", -1.0)))
 	_vital_dipaka = true
 
 ## Hantar tindakan/tolakan HP-tenaga ke server. Server yang sahkan.

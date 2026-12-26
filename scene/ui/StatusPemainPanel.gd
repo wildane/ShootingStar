@@ -8,6 +8,7 @@ extends VBoxContainer
 const IKON_HP: Texture2D = preload("res://assets/ui/ikon_hp.png")
 const IKON_HUNGER: Texture2D = preload("res://assets/ui/ikon_hunger.png")
 const IKON_THIRSTY: Texture2D = preload("res://assets/ui/ikon_thirsty.png")
+const IKON_OXYGEN: Texture2D = preload("res://scene/ui/oxygen.svg")
 const IKON_PULIH: Texture2D = preload("res://scene/ui/arrow_up.svg")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const WARNA_PULIH: Color = Color(0.45, 1.0, 0.55, 1.0)
@@ -15,21 +16,26 @@ const WARNA_PULIH: Color = Color(0.45, 1.0, 0.55, 1.0)
 const WARNA_HEALTH: Color = Color("e0313a")
 const WARNA_HUNGER: Color = Color("f2942a")
 const WARNA_THIRSTY: Color = Color("3bb3e8")
+const WARNA_OXYGEN: Color = Color(1.0, 1.0, 1.0, 1.0)
 const WARNA_TREK: Color = Color(0.03, 0.075, 0.115, 0.9)
 const WARNA_BINGKAI_BAR: Color = Color(0.36, 0.9, 1.0, 0.35)
 
 var bar_health: ProgressBar = null
 var bar_hunger: ProgressBar = null
 var bar_thirsty: ProgressBar = null
+var bar_oxygen: ProgressBar = null
 var label_health: Label = null
 var label_hunger: Label = null
 var label_thirsty: Label = null
+var label_oxygen: Label = null
 var nilai_health: Label = null
 var nilai_hunger: Label = null
 var nilai_thirsty: Label = null
+var nilai_oxygen: Label = null
 var ikon_health: TextureRect = null
 var ikon_hunger: TextureRect = null
 var ikon_thirsty: TextureRect = null
+var ikon_oxygen: TextureRect = null
 var panah_hunger: TextureRect = null
 var panah_thirsty: TextureRect = null
 var label_weight: Label = null
@@ -45,10 +51,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 3)
+	add_theme_constant_override("separation", 2)
 	_bina_bar("health", "Health", IKON_HP, WARNA_HEALTH)
 	_bina_bar("hunger", "Hunger", IKON_HUNGER, WARNA_HUNGER)
 	_bina_bar("thirsty", "Thirsty", IKON_THIRSTY, WARNA_THIRSTY)
+	_bina_bar("oxygen", "Oxygen", IKON_OXYGEN, WARNA_OXYGEN)
 	_bina_stat_ringkas("weight", "Weight")
 	_bina_stat_ringkas("speed", "Speed")
 	_kemas_kini_nilai()
@@ -106,7 +113,7 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 	label_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	atas.add_child(label_nama)
 
-	if id != "health":
+	if id != "health" and id != "oxygen":
 		var panah := TextureRect.new()
 		panah.name = "AnakPanah_%s" % id.capitalize()
 		panah.texture = IKON_PULIH
@@ -171,6 +178,9 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 			label_thirsty = label_nama
 			nilai_thirsty = label_nilai
 			bar_thirsty = bar
+		"oxygen":
+			nilai_oxygen = label_nilai
+			bar_oxygen = bar
 
 ## Baris teks ringkas tanpa kotak/bar untuk Weight dan Speed dalam ruang sedia ada.
 func _bina_stat_ringkas(id: String, nama: String) -> void:
@@ -267,6 +277,8 @@ func _kemas_kini_nilai() -> void:
 	var hp_maks: float = 0.0
 	var hunger: float = 0.0
 	var thirsty: float = 0.0
+	var oxygen: float = 100.0
+	var maks_oxygen: float = 100.0
 	var maks_status: float = 100.0
 	var pulih_hunger: float = 0.0
 	var pulih_thirsty: float = 0.0
@@ -281,8 +293,12 @@ func _kemas_kini_nilai() -> void:
 				hunger = clampf(float(status.get("hunger")), 0.0, 100.0)
 			if "thirsty" in status:
 				thirsty = clampf(float(status.get("thirsty")), 0.0, 100.0)
+			if "oxygen" in status:
+				oxygen = clampf(float(status.get("oxygen")), 0.0, 100.0)
 			if "max_hunger" in status:
 				maks_status = maxf(float(status.get("max_hunger")), 1.0)
+			if "max_oxygen" in status:
+				maks_oxygen = maxf(float(status.get("max_oxygen")), 1.0)
 			if "_pulih_hunger" in status:
 				pulih_hunger = float(status.get("_pulih_hunger"))
 			if "_pulih_thirsty" in status:
@@ -290,6 +306,7 @@ func _kemas_kini_nilai() -> void:
 	_set_nilai(bar_health, nilai_health, hp, hp_maks)
 	_set_nilai(bar_hunger, nilai_hunger, hunger, maks_status)
 	_set_nilai(bar_thirsty, nilai_thirsty, thirsty, maks_status)
+	_set_nilai(bar_oxygen, nilai_oxygen, oxygen, maks_oxygen)
 	if panah_hunger != null:
 		panah_hunger.visible = pulih_hunger > 0.0001
 	if panah_thirsty != null:

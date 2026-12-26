@@ -327,6 +327,8 @@ func _kumpul_data_state() -> Dictionary:
 		if status_pemain != null:
 			data_pemain["hunger"] = float(status_pemain.get("hunger"))
 			data_pemain["thirsty"] = float(status_pemain.get("thirsty"))
+			data_pemain["oxygen"] = float(status_pemain.get("oxygen"))
+			data_pemain["baki_oxygen"] = float(status_pemain.get("_baki_oxygen"))
 		data_pemain["aurora_dipasang"] = EquipAuroraRef.mask_aktif(pemain)
 		# Simpan semua item equipment yang sedang dipakai {slot: id_item}
 		# supaya kekal dipakai selepas relog (bukan kembali ke dalam bag).
