@@ -317,11 +317,10 @@ func _physics_process(delta: float) -> void:
 	if arah != Vector2.ZERO and kelajuan_semasa > 0.5:
 		rotation = lerp_angle(rotation, arah.angle(), 6.0 * delta)
 
-## ---------- MOD RAYAP DINDING (Husk biasa) ----------
-## Husk melekat pada dinding/bangunan/The Gate/batu dan menjalar perlahan
-## mengikut permukaan. Jika tiada permukaan dekat, ia bergerak perlahan ke
-## dinding terdekat dahulu. Tembakan kekal guna julat/kerosakan yang sama dan
-## tidak menghentikan rayapan.
+## ---------- MOD DINDING STATIK (Husk biasa) ----------
+## Husk merapati dinding/bangunan/The Gate/batu terdekat, kemudian kekal
+## pegun pada dinding itu. Ia tidak merayap atau merayau lagi. Tembakan kekal
+## guna julat, garis penglihatan, cooldown dan kerosakan yang sama.
 func _fizik_rayap_dinding(delta: float, player: Node2D, jarak: float) -> void:
 	if sedang_tembus:
 		_set_tembus(false)
@@ -362,7 +361,7 @@ func _fizik_rayap_dinding(delta: float, player: Node2D, jarak: float) -> void:
 
 	# Semak permukaan dekat (dinding/bangunan/Gate/batu).
 	var jarak_probe: float = _jejari_dinding + jarak_lekat_dinding + 1.0
-	var dekat: Dictionary = _cari_permukaan_terdekat(jarak_probe, BIL_ARAH_PROBE_DINDING)
+	var dekat: Dictionary = _cari_permukaan_dekat(jarak_probe)
 	if not dekat.is_empty():
 		var normal_dekat: Vector2 = dekat.get("normal", Vector2.ZERO)
 		if not melekat_dinding:
@@ -370,33 +369,15 @@ func _fizik_rayap_dinding(delta: float, player: Node2D, jarak: float) -> void:
 				_mula_melekat(dekat, player)
 		elif normal_dekat.length_squared() > 0.01:
 			normal_dinding = normal_dekat.normalized()
-	else:
-		if melekat_dinding:
-			melekat_dinding = false
-			normal_dinding = Vector2.ZERO
+	elif melekat_dinding and normal_dinding.length_squared() <= 0.01:
+		normal_dinding = Vector2.UP
 
 	var kelajuan_sasaran: float = 0.0
 	var arah_gerak: Vector2 = arah
 	if melekat_dinding:
-		var tangent: Vector2 = normal_dinding.orthogonal() * arah_jalar
-		if tangent.length_squared() > 0.0001:
-			tangent = tangent.normalized()
-		arah_gerak = tangent
-		kelajuan_sasaran = maxf(crawl_speed, 0.0)
-		# Jika tersekat di hujung dinding mati, pusing arah supaya rayapan
-		# berterusan dan husk tidak bergetar di sudut.
-		var gerak_sebenar: float = global_position.distance_to(_pos_terakhir_jalar)
-		_pos_terakhir_jalar = global_position
-		if kelajuan_semasa > 0.5 and gerak_sebenar < 0.035:
-			_masa_tersekat_jalar += delta
-			if _masa_tersekat_jalar >= 0.45:
-				arah_jalar = -arah_jalar
-				_masa_tersekat_jalar = 0.0
-				arah_gerak = normal_dinding.orthogonal() * arah_jalar
-				if arah_gerak.length_squared() > 0.0001:
-					arah_gerak = arah_gerak.normalized()
-		else:
-			_masa_tersekat_jalar = 0.0
+		# Kekal pegun di dinding; tiada rayapan atau pusing arah.
+		arah_gerak = Vector2.ZERO
+		kelajuan_sasaran = 0.0
 	elif _ada_dinding_sasaran:
 		var ke_dinding: Vector2 = _titik_dinding_sasaran - global_position
 		if ke_dinding.length_squared() > 0.01:
@@ -455,10 +436,9 @@ func _fizik_rayap_dinding(delta: float, player: Node2D, jarak: float) -> void:
 			1.0
 		)
 
-	# Fizik: semasa melekat, tekanan kecil ke arah dinding menahan badan pada
-	# permukaan supaya tidak terapung atau terlepas dari dinding.
-	if melekat_dinding and kelajuan_semasa > 0.05:
-		velocity = arah_gerak * kelajuan_semasa - normal_dinding * TEKAN_LEKAT_DINDING
+	# Fizik: bila melekat, husk berhenti sepenuhnya di dinding.
+	if melekat_dinding:
+		velocity = Vector2.ZERO
 	else:
 		velocity = arah_gerak * kelajuan_semasa
 	move_and_slide()
@@ -513,6 +493,40 @@ func _cari_dinding_untuk_didekati(delta: float, _player: Node2D) -> void:
 		else:
 			_titik_dinding_sasaran = calon.get("titik", global_position)
 			_ada_dinding_sasaran = true
+
+## Cari permukaan pejal dekat melalui bentuk bulatan, termasuk sudut dinding.
+## Mask hanya dinding/bangunan/The Gate (2) dan batu (8); player dan kapal
+## dikecualikan.
+func _cari_permukaan_dekat(jarak_maks: float) -> Dictionary:
+	var dunia := get_world_2d()
+	if dunia == null or jarak_maks <= 0.0:
+		return {}
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return {}
+	var bentuk := CircleShape2D.new()
+	bentuk.radius = jarak_maks
+	var query := PhysicsShapeQueryParameters2D.new()
+	query.shape = bentuk
+	query.transform = Transform2D(0.0, global_position)
+	query.collision_mask = MASK_PERMUKAAN_DINDING
+	var kecuali: Array[RID] = [get_rid()]
+	kecuali.append_array(_rid_kapal())
+	query.exclude = kecuali
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	var info: Dictionary = ruang.get_rest_info(query)
+	if info.is_empty():
+		return {}
+	var normal_info: Vector2 = info.get("normal", Vector2.ZERO)
+	if normal_info.length_squared() < 0.01:
+		return {}
+	var titik: Vector2 = info.get("point", global_position)
+	return {
+		"jarak": global_position.distance_to(titik),
+		"titik": titik,
+		"normal": normal_info.normalized(),
+	}
 
 ## Cari titik permukaan pejal terdekat melalui pancaran bulatan. Mask hanya
 ## dinding/bangunan/The Gate (2) dan batu (8); player dan kapal dikecualikan.

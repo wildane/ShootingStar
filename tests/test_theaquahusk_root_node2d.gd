@@ -3,7 +3,7 @@ extends Node2D
 ## Ujian regresi root TheAquaHusk ialah Node2D:
 ## - Root Node2D, bukan StaticBody2D; StaticBody2D2 + CollisionPolygon2D kekal.
 ## - Dinding masih pejal untuk mask pemain dan kapal (154).
-## - Husk masih melekat dan merayap pada dinding TheAquaHusk sebenar.
+## - Husk masih melekat dan kekal pegun pada dinding TheAquaHusk sebenar.
 ## - Spawner dan boss kekal pada posisi dunia yang sama; spawner respawn tepat
 ##   pada Marker2D dan boss respawn di titik asal dunia yang sama.
 ## - Scene dimuat tanpa ralat.
@@ -126,7 +126,7 @@ func _jalan() -> void:
 	_semak(badan != null and _dinding_kena(badan, titik_dalam, 154),
 		"dinding TheAquaHusk pejal untuk kapal (mask MASK_GERAK=154)")
 
-	# 3) Husk masih melekat dan merayap pada dinding TheAquaHusk sebenar.
+	# 3) Husk masih melekat dan kekal pegun pada dinding TheAquaHusk sebenar.
 	var pemain := _buat_pemain_jauh()
 	var husk: CharacterBody2D = HUSK.instantiate() as CharacterBody2D
 	add_child(husk)
@@ -150,8 +150,8 @@ func _jalan() -> void:
 	var jarak_jalar: float = pos_mula.distance_to(husk.global_position)
 	var masih_lekat: bool = bool(husk.get("melekat_dinding"))
 	var jarak_muka_akhir: float = absf(husk.global_position.x - muka_dinding)
-	_semak(masih_lekat and jarak_muka_akhir <= 16.0 and jarak_jalar > 3.0,
-		"husk masih merayap pada dinding TheAquaHusk (gerak %.2f px)" % jarak_jalar)
+	_semak(masih_lekat and jarak_muka_akhir <= 16.0 and jarak_jalar <= 0.5,
+		"husk masih pegun pada dinding TheAquaHusk (gerak %.2f px)" % jarak_jalar)
 	husk.queue_free()
 	pemain.queue_free()
 	await get_tree().physics_frame

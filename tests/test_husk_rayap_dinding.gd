@@ -2,11 +2,11 @@ extends Node2D
 
 ## Ujian headless perubahan Husk:
 ## - Husk melekat pada dinding/bangunan/Gate (layer 2) dan batu (layer 8).
-## - Husk menjalar perlahan sepanjang permukaan, kekal dekat dinding.
+## - Husk yang sampai ke dinding kekal pegun di situ, tidak merayap.
 ## - Tembak hanya bila player dalam julat; bila jauh berhenti tembak dan
-##   terus menjalar perlahan.
+##   husk tetap pegun di dinding.
 ## - Tiada dinding dekat: bergerak perlahan ke dinding terdekat lalu melekat.
-## - Cermin MP (dari_server) tidak menjalankan AI/rayapan tempatan.
+## - Cermin MP (dari_server) tidak menjalankan AI/tembakan tempatan.
 
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 
@@ -114,7 +114,7 @@ func _jalan() -> void:
 	_semak(melekat and jarak_muka <= 14.5 and jarak_muka >= 7.0,
 		"Husk melekat pada permukaan tanpa terapung/tertanam (jarak pusat %.2f px)" % jarak_muka)
 
-	# Beri masa pecutan licin, kemudian ukur rayapan 2 saat.
+	# Beri masa pegun, kemudian ukur 2 saat: husk mesti kekal diam di dinding.
 	for i in 20:
 		await get_tree().physics_frame
 	var pos_mula: Vector2 = husk.global_position
@@ -128,12 +128,12 @@ func _jalan() -> void:
 	var pos_akhir: Vector2 = husk.global_position
 	var jarak_jalar: float = pos_mula.distance_to(pos_akhir)
 	_semak(kekal_lekat and max_jarak_muka <= 14.5,
-		"Husk kekal melekat sepanjang rayapan (jarak maks %.2f px)" % max_jarak_muka)
-	_semak(jarak_jalar > 8.0 and jarak_jalar <= 34.0,
-		"Husk menjalar perlahan sepanjang dinding, bukan bebas (%.2f px dalam 2 saat)" % jarak_jalar)
+		"Husk kekal melekat sepanjang ujian (jarak maks %.2f px)" % max_jarak_muka)
+	_semak(jarak_jalar <= 0.5,
+		"Husk kekal pegun pada dinding, tidak merayap (%.2f px dalam 2 saat)" % jarak_jalar)
 	_semak(float(husk.get("crawl_speed")) < float(husk.get("wander_speed"))
 			and float(husk.get("crawl_speed")) < float(husk.get("chase_speed")),
-		"Kelajuan rayap lebih perlahan daripada kelajuan lama (%.1f px/s)" % float(husk.get("crawl_speed")))
+		"Nilai crawl_speed kekal lebih perlahan daripada wander/chase (%.1f px/s)" % float(husk.get("crawl_speed")))
 
 	# --- 2) Tembak dalam julat sambil melekat; berhenti bila player jauh ---
 	pemain.global_position = husk.global_position + Vector2(-70.0, 0.0)
@@ -148,7 +148,7 @@ func _jalan() -> void:
 	_semak(lekat_semasa_tembak and absf(husk.global_position.x - muka_kiri) <= 14.5,
 		"Husk kekal melekat pada dinding semasa menembak")
 
-	# Player jauh/keluar julat: tiada tembakan baharu, rayapan diteruskan.
+	# Player jauh/keluar julat: tiada tembakan baharu, husk kekal pegun.
 	pemain.global_position = husk.global_position + Vector2(-500.0, 0.0)
 	for i in 30:
 		await get_tree().physics_frame
@@ -163,8 +163,8 @@ func _jalan() -> void:
 	_semak(_bil_lendir == bil_sebelum_jauh,
 		"Husk berhenti tembak bila player jauh (%d -> %d)" % [bil_sebelum_jauh, _bil_lendir])
 	_semak(lekat_semasa_jauh and absf(husk.global_position.x - muka_kiri) <= 14.5
-			and gerak_jauh > 4.0,
-		"Husk terus menjalar perlahan pada dinding bila player jauh (gerak %.2f px)" % gerak_jauh)
+			and gerak_jauh <= 0.5,
+		"Husk kekal pegun pada dinding bila player jauh (gerak %.2f px)" % gerak_jauh)
 
 	# --- 3) Tiada dinding dekat: gerak perlahan ke dinding terdekat (batu layer 8) ---
 	pemain.queue_free()
@@ -192,7 +192,7 @@ func _jalan() -> void:
 	batu.queue_free()
 	await get_tree().physics_frame
 
-	# --- 3b) Menjalar ikut sudut obstacle pejal tanpa terlepas ---
+	# --- 3b) Kekal pegun pada obstacle pejal tanpa terlepas ---
 	var saiz_kiub := Vector2(64.0, 64.0)
 	var pusat_kiub := Vector2(2600.0, 0.0)
 	var kiub: StaticBody2D = _buat_dinding(akar, pusat_kiub, saiz_kiub, 8)
@@ -212,9 +212,11 @@ func _jalan() -> void:
 			lekat_sudut = false
 		max_jauh_kiub = maxf(max_jauh_kiub, _jarak_ke_segi(husk3.global_position, pusat_kiub, saiz_kiub))
 	var gerak_kiub: float = pos_kiub_mula.distance_to(husk3.global_position)
-	_semak(lekat_sudut and max_jauh_kiub <= 15.5 and gerak_kiub > 8.0,
-		"Husk kekal melekat dan menjalar ikut sudut kiub (jarak maks %.2f px, gerak %.2f px)"
+	_semak(lekat_sudut and max_jauh_kiub <= 15.5 and gerak_kiub <= 0.5,
+		"Husk kekal melekat dan pegun pada kiub (jarak maks %.2f px, gerak %.2f px)"
 		% [max_jauh_kiub, gerak_kiub])
+	_semak(not bool(husk3.call("_dalam_dinding")),
+		"Husk tidak tersangkut dalam kiub semasa pegun")
 	husk3.queue_free()
 	kiub.queue_free()
 	await get_tree().physics_frame
