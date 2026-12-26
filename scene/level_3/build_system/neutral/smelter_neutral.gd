@@ -6,17 +6,19 @@ extends "res://scene/level_3/build_system/smelter/smelter_actual.gd"
 ## bukan "Furniture". Jadi raider tidak menjadikannya sasaran dan rangkaian
 ## kuasa pemain tidak mengawal bekalan elektriknya.
 ##
-## Relau ini sentiasa bertenaga (tiada inverter diperlukan), hanya boleh
-## melebur Steel, dan tiada butang demolish kerana ia bukan perabot pemain.
+## Relau ini sentiasa bertenaga (tiada inverter diperlukan), boleh melebur
+## Steel dan Water + Oxygen, dan tiada butang demolish kerana ia bukan perabot pemain.
 
 const KUMPULAN_NEUTRAL: String = "PerabotNeutral"
 
 func _ready() -> void:
-	# Buang resipi "Water + Oxygen" SEBELUM menu dibina: relau ini Steel sahaja.
-	var hanya_steel: Array[Dictionary] = []
-	if not senarai_resipi.is_empty():
-		hanya_steel.append(senarai_resipi[0])
-	senarai_resipi = hanya_steel
+	# Kekalkan resipi Steel dan "Water + Oxygen" sahaja SEBELUM menu dibina.
+	var dibenarkan: Array[String] = ["Steel", "Water + Oxygen"]
+	var senarai_neutral: Array[Dictionary] = []
+	for r in senarai_resipi:
+		if dibenarkan.has(str(r.get("nama", ""))):
+			senarai_neutral.append(r)
+	senarai_resipi = senarai_neutral
 
 	super._ready()
 
@@ -25,10 +27,6 @@ func _ready() -> void:
 	# Tiada butang demolish: perabot neutral tidak boleh dirobohkan pemain.
 	if butang_demolish != null:
 		butang_demolish.visible = false
-	# Kad resipi air/oksigen disembunyikan (relau ini Steel sahaja).
-	var kad_air := get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir")
-	if kad_air != null:
-		kad_air.visible = false
 
 	_kemas_kini_warna_visual()
 	_kemas_kini_ui()
@@ -52,3 +50,7 @@ func _jadikan_neutral() -> void:
 # Relau neutral tiada sambungan kuasa, jadi sentiasa dianggap bertenaga.
 func set_power_status(_status_elektrik: bool, _pembekal: Node2D = null) -> void:
 	has_power = true
+
+# Relau neutral bukan perabot pemain: tidak boleh dirobohkan.
+func _roboh_sekarang() -> void:
+	pass

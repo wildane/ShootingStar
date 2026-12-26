@@ -1,10 +1,12 @@
 extends Node2D
 
-## Ujian headless Fabricator neutral dan Kitchen neutral dalam The Gate:
+## Ujian headless Fabricator, Kitchen dan Smelter neutral dalam The Gate:
 ## - Bukan perabot pemain (tiada Furniture/SaveComponent/PowerGrid), sentiasa
 ##   bertenaga, tiada demolish, penempatan tidak bertindih.
 ## - Fabricator: Repair/Scrap seperti biasa; Craft hanya Gun/Pickaxe/Drill.
 ## - Kitchen: Craft hanya Cooked Fish.
+## - Smelter: Craft hanya Steel dan Water + Oxygen, nilai resipi sama dengan
+##   Smelter pemain.
 ## - SP guna logik stesen; MP (`-- --mod=mp`) state dikongsi di server sebenar.
 ## - Fabricator/Kitchen pemain masih ada resipi penuh dan kumpulan Furniture.
 
@@ -20,6 +22,8 @@ const URL := "ws://127.0.0.1:8885"
 const STEEL := "item_0009"
 const FILLET := "item_0005"
 const WATER := "item_0010"
+const OXYGEN_CAN := "item_0011"
+const METEORITE_ICE := "item_0002"
 const GUN := "item_0043"
 const PICKAXE := "item_0044"
 const DRILL := "item_0045"
@@ -179,7 +183,9 @@ func _uji_sp() -> void:
 	var ysc: Node = _level.get_node_or_null("Y_Sort_Container")
 	var fab: Node = ysc.get_node_or_null("FabricatorNeutral") if ysc != null else null
 	var kitchen: Node = ysc.get_node_or_null("KitchenNeutral") if ysc != null else null
-	_semak(fab != null and kitchen != null, "SP1: FabricatorNeutral dan KitchenNeutral ada bawah Y_Sort_Container")
+	var smelter: Node = ysc.get_node_or_null("SmelterNeutral") if ysc != null else null
+	_semak(fab != null and kitchen != null and smelter != null,
+		"SP1: FabricatorNeutral, KitchenNeutral dan SmelterNeutral ada bawah Y_Sort_Container")
 
 	# Penempatan: dalam The Gate, tiada pertindihan dinding/pintu/perabot lain.
 	if fab != null and kitchen != null:
@@ -201,7 +207,7 @@ func _uji_sp() -> void:
 		_semak(ada_nod, "SP5: kedua nod wujud dalam level_3.tscn untuk editor (kedudukan boleh diadjust)")
 
 	# Ciri neutral.
-	for pasangan in [["FabricatorNeutral", fab], ["KitchenNeutral", kitchen]]:
+	for pasangan in [["FabricatorNeutral", fab], ["KitchenNeutral", kitchen], ["SmelterNeutral", smelter]]:
 		var nama: String = str(pasangan[0])
 		var n = pasangan[1]
 		if n == null:
@@ -339,6 +345,66 @@ func _uji_sp() -> void:
 		kitchen.call("_on_craft_baris", 1)
 		_semak(not bool(kitchen.get("sedang_lebur")), "SP21: Kitchen neutral tiada resipi lain untuk dicraft")
 
+	# Smelter neutral: resipi Steel dan Water + Oxygen sahaja, nilai sama dengan pemain.
+	if smelter != null:
+		var nama_sm := _nama_resipi(smelter)
+		_semak(nama_sm == ["Steel", "Water + Oxygen"],
+			"SP24: resipi Smelter neutral hanya Steel dan Water + Oxygen (%s)" % str(nama_sm))
+		var r_s: Array = smelter.get("senarai_resipi")
+		var steel_ok: bool = r_s.size() == 2 \
+				and (r_s[0].get("bahan", []) as Array).size() == 2 \
+				and str(r_s[0]["bahan"][0].get("id", "")) == IRON and int(r_s[0]["bahan"][0].get("kuantiti", 0)) == 3 \
+				and str(r_s[0]["bahan"][1].get("id", "")) == METEORITE_ICE and int(r_s[0]["bahan"][1].get("kuantiti", 0)) == 1 \
+				and (r_s[0].get("keluaran", []) as Array).size() == 1 \
+				and str(r_s[0]["keluaran"][0].get("id", "")) == STEEL and int(r_s[0]["keluaran"][0].get("kuantiti", 0)) == 1
+		var air_ok: bool = r_s.size() == 2 \
+				and (r_s[1].get("bahan", []) as Array).size() == 1 \
+				and str(r_s[1]["bahan"][0].get("id", "")) == METEORITE_ICE and int(r_s[1]["bahan"][0].get("kuantiti", 0)) == 2 \
+				and (r_s[1].get("keluaran", []) as Array).size() == 2 \
+				and str(r_s[1]["keluaran"][0].get("id", "")) == WATER and int(r_s[1]["keluaran"][0].get("kuantiti", 0)) == 1 \
+				and str(r_s[1]["keluaran"][1].get("id", "")) == OXYGEN_CAN and int(r_s[1]["keluaran"][1].get("kuantiti", 0)) == 1
+		_semak(steel_ok and air_ok, "SP25: kos dan output Steel serta Water + Oxygen sepadan resipi Smelter pemain")
+		var kad_air: Control = smelter.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadAir") as Control
+		_semak((smelter.get("kad_ui") as Array).size() == 2 and _kad_visible_count(smelter) == 2
+				and kad_air != null and kad_air.visible,
+			"SP26: Smelter neutral papar 2 kad Craft termasuk KadAir (%d/%d)" % [(smelter.get("kad_ui") as Array).size(), _kad_visible_count(smelter)])
+		# Craft Steel: 3 ore + 1 ice -> 1 Steel.
+		_set_inv([_item(IRON, "Basic Iron Ore", 3), _item(METEORITE_ICE, "Meteorite Ice", 3)])
+		(smelter.get("inventori_perabot") as Array).clear()
+		smelter.call("_kemas_kini_hasil")
+		smelter.set("resipi_semasa", 0)
+		smelter.set("kuantiti_pilihan", 1)
+		smelter.call("_mula_craft")
+		if bool(smelter.get("sedang_lebur")):
+			smelter.call("_selesai_unit")
+		_semak(_jumlah_out(smelter, STEEL) == 1 and _jumlah_inv(IRON) == 0
+				and _jumlah_inv(METEORITE_ICE) == 2,
+			"SP27: Smelter neutral craft Steel guna 3 ore + 1 ice (ore=%d, ice=%d)" % [_jumlah_inv(IRON), _jumlah_inv(METEORITE_ICE)])
+		(smelter.get("inventori_perabot") as Array).clear()
+		smelter.call("_kemas_kini_hasil")
+		smelter.set("sedang_lebur", false)
+		smelter.set("masa_berlalu", 0.0)
+		# Craft Water + Oxygen: 2 ice -> 1 Water + 1 Oxygen Can.
+		smelter.set("resipi_semasa", 1)
+		smelter.set("kuantiti_pilihan", 1)
+		smelter.call("_mula_craft")
+		if bool(smelter.get("sedang_lebur")):
+			smelter.call("_selesai_unit")
+		_semak(_jumlah_out(smelter, WATER) == 1 and _jumlah_out(smelter, OXYGEN_CAN) == 1
+				and _jumlah_inv(METEORITE_ICE) == 0,
+			"SP28: Smelter neutral craft Water + Oxygen guna 2 ice (ice=%d)" % _jumlah_inv(METEORITE_ICE))
+		(smelter.get("inventori_perabot") as Array).clear()
+		smelter.call("_kemas_kini_hasil")
+		smelter.set("sedang_lebur", false)
+		smelter.set("masa_berlalu", 0.0)
+		# Resipi indeks lain (Magnetic Shield/HP Pill) tidak wujud pada Smelter neutral.
+		_set_inv([_item(STEEL, "Steel", 3), _item(METEORITE_ICE, "Meteorite Ice", 5)])
+		smelter.call("_on_craft_baris", 2)
+		smelter.call("_on_craft_baris", 3)
+		_semak(not bool(smelter.get("sedang_lebur")) and _jumlah_out(smelter, WATER) == 0
+				and _jumlah_inv(METEORITE_ICE) == 5,
+			"SP29: indeks resipi lain tidak boleh dicraft pada Smelter neutral")
+
 	# Fabricator/Kitchen pemain tidak terjejas.
 	var fab_p := FABRICATOR_SCENE.instantiate() as Node2D
 	fab_p.name = "FabPemainUji"
@@ -389,6 +455,8 @@ func _tulis_fixture_mp() -> void:
 		_item_server(FILLET, "Space Fish Fillet", 2),
 		_item_server(WATER, "Bottle of Water", 1),
 		_item_server(PICKAXE, "Pickaxe", 1, 50),
+		_item_server(IRON, "Basic Iron Ore", 3),
+		_item_server(METEORITE_ICE, "Meteorite Ice", 3),
 		_item_server("drone_ringan", "Light Drone", 1, 100),
 	]
 	var data := {_email: senarai}
@@ -481,20 +549,24 @@ func _uji_mp() -> void:
 	var ysc: Node = _level.get_node_or_null("Y_Sort_Container")
 	var fab: Node = ysc.get_node_or_null("FabricatorNeutral") if ysc != null else null
 	var kitchen: Node = ysc.get_node_or_null("KitchenNeutral") if ysc != null else null
-	if fab == null or kitchen == null:
+	var smelter: Node = ysc.get_node_or_null("SmelterNeutral") if ysc != null else null
+	if fab == null or kitchen == null or smelter == null:
 		_semak(false, "MP2: nod neutral ada dalam level klien")
 		return
 	var fpos: Vector2 = (fab as Node2D).global_position
 	var kpos: Vector2 = (kitchen as Node2D).global_position
 	var inv = get_node("/root/InventoryManager")
-	var sync_ok: bool = await _tunggu_syarat(6000, func(): return bool(fab.get("_rangkaian_tersedia")) and bool(kitchen.get("_rangkaian_tersedia")) and _jumlah_inv(STEEL) == 10)
+	var sync_ok: bool = await _tunggu_syarat(6000, func(): return bool(fab.get("_rangkaian_tersedia")) and bool(kitchen.get("_rangkaian_tersedia")) and bool(smelter.get("_rangkaian_tersedia")) and _jumlah_inv(STEEL) == 10 and _jumlah_inv(METEORITE_ICE) == 3)
 	_semak(sync_ok, "MP2: state awal stesen neutral dan inventori disegerakkan dari server")
 	_semak(not bool(fab.get_meta("server_spawned", false)) and not bool(kitchen.get_meta("server_spawned", false))
 			and fab.is_in_group("PerabotNeutral") and kitchen.is_in_group("PerabotNeutral")
 			and not _cari_duplikat_server_spawned(ysc, fpos, kpos),
 		"MP3: klien tiada salinan tempatan server_spawned bagi stesen neutral")
-	_semak(bool(fab.get("has_power")) and bool(kitchen.get("has_power")),
-		"MP4: kedua stesen neutral bertenaga tanpa power")
+	_semak(bool(fab.get("has_power")) and bool(kitchen.get("has_power")) and bool(smelter.get("has_power")),
+		"MP4: ketiga-tiga stesen neutral bertenaga tanpa power")
+	_semak(not bool(smelter.get_meta("server_spawned", false)) and smelter.is_in_group("PerabotNeutral")
+			and _nama_resipi(smelter) == ["Steel", "Water + Oxygen"],
+		"MP4b: Smelter neutral klien tiada server_spawned dan hanya ada 2 resipi")
 
 	# Resipi lain ditolak oleh server untuk Fabricator neutral.
 	NetworkManager.send({"type": "fabricator_aksi", "aksi": "craft", "resipi": 0, "kuantiti": 1, "x": fpos.x, "y": fpos.y})
@@ -541,6 +613,41 @@ func _uji_mp() -> void:
 		"kuantiti": 1, "x": kpos.x, "y": kpos.y})
 	var kitchen_ok: bool = await _tunggu_syarat(5000, func(): return _jumlah_out(kitchen, COOKED_FISH) == 1 and not bool(kitchen.get("sedang_lebur")) and _jumlah_inv(FILLET) == 1 and _jumlah_inv(WATER) == 1)
 	_semak(kitchen_ok, "MP10: Kitchen neutral craft Cooked Fish (resipi server 4) dan output dikongsi")
+
+	# Smelter neutral: resipi 2/3 ditolak, Steel dan Water + Oxygen dikongsi server.
+	NetworkManager.send({"type": "smelter_aksi", "aksi": "craft", "resipi": 2, "kuantiti": 1})
+	NetworkManager.send({"type": "smelter_aksi", "aksi": "craft", "resipi": 3, "kuantiti": 1})
+	await _tunggu(700)
+	_semak(_jumlah_inv(METEORITE_ICE) == 3 and _jumlah_inv(IRON) == 3
+			and (smelter.get("inventori_perabot") as Array).is_empty()
+			and not bool(smelter.get("sedang_lebur")),
+		"MP12: server tolak craft resipi selain Steel/Water + Oxygen pada Smelter neutral")
+	NetworkManager.send({"type": "smelter_aksi", "aksi": "craft", "resipi": 0, "kuantiti": 1})
+	var smelter_steel_ok: bool = await _tunggu_syarat(6000, func(): return _jumlah_out(smelter, STEEL) == 1 and not bool(smelter.get("sedang_lebur")) and _jumlah_inv(STEEL) == 6 and _jumlah_inv(IRON) == 0 and _jumlah_inv(METEORITE_ICE) == 2)
+	_semak(smelter_steel_ok, "MP13: Smelter neutral craft Steel (resipi server 0) dan state/output dikongsi")
+	await _tunggu(150)
+	NetworkManager.send({"type": "smelter_aksi", "aksi": "craft", "resipi": 1, "kuantiti": 1})
+	var smelter_air_ok: bool = await _tunggu_syarat(6000, func(): return _jumlah_out(smelter, WATER) == 1 and _jumlah_out(smelter, OXYGEN_CAN) == 1 and not bool(smelter.get("sedang_lebur")) and _jumlah_inv(METEORITE_ICE) == 0 and _jumlah_inv(WATER) == 1 and int(smelter.get("_resipi_server")) == 1)
+	_semak(smelter_air_ok, "MP14: Smelter neutral craft Water + Oxygen (resipi server 1) dan output dikongsi")
+	var fail_ok: bool = false
+	var laluan_sm := _dir_data() + "/smelter_base.json"
+	if FileAccess.file_exists(laluan_sm):
+		var f_sm := FileAccess.open(laluan_sm, FileAccess.READ)
+		if f_sm != null:
+			var data_sm = JSON.parse_string(f_sm.get_as_text())
+			f_sm.close()
+			if typeof(data_sm) == TYPE_DICTIONARY:
+				var hasil_sm: Array = data_sm.get("hasil", [])
+				var ada_air := false
+				var ada_oksigen := false
+				for e in hasil_sm:
+					if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) >= 1:
+						if str(e.get("id", "")) == WATER:
+							ada_air = true
+						elif str(e.get("id", "")) == OXYGEN_CAN:
+							ada_oksigen = true
+				fail_ok = int(data_sm.get("resipi", -1)) == 1 and ada_air and ada_oksigen
+	_semak(fail_ok, "MP15: state Smelter neutral kekal dalam fail server (resipi 1, Water + Oxygen)")
 
 	# Demolish ditolak: stesen neutral kekal.
 	NetworkManager.send({"type": "fabricator_demolish", "x": fpos.x, "y": fpos.y})

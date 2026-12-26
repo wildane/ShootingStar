@@ -3,6 +3,8 @@ extends "res://server/server_storage.gd"
 ## Modul smelter base server: state, simpan/muat, tick dan aksi smelter base.
 
 const FAIL_SMELTER := "user://smelter_base.json"
+# Smelter neutral hanya ada resipi Steel (0) dan Water + Oxygen (1).
+const SMELTER_NEUTRAL_RESIPI: Array = [0, 1]
 # Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
 # sedang, berhenti, baki, jumlah, unit_selesai, masa, hasil: Array}
 var _smelter: Dictionary = {}
@@ -12,6 +14,8 @@ var _masa_smelter_lalu := 0.0
 
 func _smelter_bersihkan() -> void:
 	var r: int = _smelter_resipi_sah(int(_smelter.get("resipi", 0)))
+	if not SMELTER_NEUTRAL_RESIPI.has(r):
+		r = 0
 	_smelter["resipi"] = r
 	_smelter["kuantiti"] = clampi(int(_smelter.get("kuantiti", 1)), 1, 99)
 	_smelter["sedang"] = bool(_smelter.get("sedang", false))
@@ -142,8 +146,8 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 	_smelter_bersihkan()
 	var aksi := str(data.get("aksi", ""))
 	var resipi: int = _smelter_resipi_sah(int(data.get("resipi", _smelter.get("resipi", 0))))
-	# Smelter base hanya ada resipi Steel (indeks 0), sama seperti single player.
-	if resipi != 0:
+	# Smelter neutral hanya ada resipi Steel dan Water + Oxygen.
+	if not SMELTER_NEUTRAL_RESIPI.has(resipi):
 		_hantar_smelter()
 		return
 	if aksi == "pilih_resipi" or aksi == "kuantiti":
