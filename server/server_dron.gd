@@ -181,6 +181,11 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 	var sedia := float(klien.get("drone_cooldown", 0.0))
 	if kini < sedia:
 		return
+	var id_drone_tw := str(klien.get("tool_weapon", {}).get("drone", ""))
+	var peta_tw_drone = klien.get("tool_weapon_dura", {})
+	if typeof(peta_tw_drone) == TYPE_DICTIONARY and id_drone_tw != "" and DurabilityRef.ada(id_drone_tw):
+		if int((peta_tw_drone as Dictionary).get("drone", 100)) <= 0:
+			return
 	var id_musuh := int(data.get("id_musuh", data.get("id", 0)))
 	var musuh := _cari_musuh_node(id_musuh)
 	if musuh == null or not (musuh is Node2D):
@@ -197,6 +202,7 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 	# Lulus: set cooldown dan mula peluru yang disimulasikan server.
 	# HP TIDAK diturunkan sekarang; ia diturunkan bila peluru sampai ke ikan.
 	klien["drone_cooldown"] = kini + float(d["cooldown"])
+	_dur_turun_alat_klien(id, "drone", 1)
 	var pos_dron := Vector2(float(data.get("dx", pos_pemain.x)), float(data.get("dy", pos_pemain.y)))
 	var arah := musuh2d.global_position - pos_dron
 	if arah.length() <= 0.001:
@@ -300,6 +306,10 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 			return
 	if str((tw as Dictionary).get(tangan, "")) != GUN_ITEM_ID:
 		return
+	var peta_tw_gun = klien.get("tool_weapon_dura", {})
+	if typeof(peta_tw_gun) == TYPE_DICTIONARY and DurabilityRef.ada(GUN_ITEM_ID):
+		if int((peta_tw_gun as Dictionary).get(tangan, 100)) <= 0:
+			return
 	var gun_tangan = klien.get("gun_tangan", {})
 	if typeof(gun_tangan) != TYPE_DICTIONARY:
 		gun_tangan = {}
@@ -331,6 +341,7 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	# ditangguhkan ke akhir tick supaya dua tembakan serentak dua tangan
 	# dalam tick yang sama diterima sebelum blok reload bermula.
 	state_t["cooldown"] = kini + GUN_COOLDOWN
+	_dur_turun_alat_klien(id, tangan, 1)
 	var kitar := int((state_t as Dictionary).get("kitar", 0)) + 1
 	var reload := false
 	var tangan_reload: Array = []

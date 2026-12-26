@@ -361,6 +361,7 @@ func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
 			return false
 		for i in banyak:
 			var satu := {"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": 1}
+			DurabilityRef.siapkan(satu)
 			hasil.append(satu)
 		keadaan["hasil"] = hasil
 		return true
@@ -372,6 +373,7 @@ func _masukkan_hasil_smelter(keadaan: Dictionary, produk: Dictionary) -> bool:
 	if hasil.size() >= SAIZ_SLOT_SMELTER:
 		return false
 	var entri := {"id": id, "nama": str(produk.get("nama", "Item")), "ikon": str(produk.get("ikon", "")), "scene_path": str(produk.get("scene_path", "")), "kuantiti": banyak}
+	DurabilityRef.siapkan(entri)
 	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang, true)
 	hasil.append(entri)
 	keadaan["hasil"] = hasil
@@ -431,3 +433,132 @@ func _mula_unit_kitchen(keadaan: Dictionary) -> bool:
 	keadaan["sedang"] = true
 	keadaan["masa"] = 0.0
 	return true
+
+func _dur_resipi_untuk(id_item: String) -> Dictionary:
+	var r: Dictionary = DurabilityRef.cari_resipi(FABRICATOR_RESIPI, id_item)
+	if r.is_empty():
+		r = DurabilityRef.cari_resipi(SMELTER_RESIPI, id_item)
+	return r
+
+## Repair / scrap item di server guna formula kongsi Durability.gd.
+func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
+	if not _klien.has(id):
+		return
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var klien: Dictionary = _klien[id]
+	var id_item := str(data.get("id", ""))
+	var resipi: Dictionary = _dur_resipi_untuk(id_item)
+	if resipi.is_empty() or not DurabilityRef.ada(id_item):
+		_hantar_inventori(id)
+		return
+	var sumber := str(data.get("sumber", "pemain"))
+	var dura_req: int = int(data.get("durability", -1))
+	if mod == "repair":
+		var dur: int = -1
+		if sumber == "dipakai":
+			var jenis := str(data.get("jenis", ""))
+			var slot := str(data.get("slot", ""))
+			if jenis == "suit" and bool(klien.get("suit", false)):
+				dur = int(klien.get("suit_dura", DurabilityRef.MAX))
+			elif jenis == "aurora":
+				var peta_a = klien.get("peralatan_dura", {})
+				if typeof(peta_a) == TYPE_DICTIONARY:
+					dur = int((peta_a as Dictionary).get(slot, DurabilityRef.MAX))
+			elif jenis == "senjata":
+				var peta_tw = klien.get("tool_weapon_dura", {})
+				if typeof(peta_tw) == TYPE_DICTIONARY:
+					dur = int((peta_tw as Dictionary).get(slot, DurabilityRef.MAX))
+			if dur < 0 or dur >= DurabilityRef.MAX:
+				_hantar_inventori(id)
+				return
+			var kos: Array = DurabilityRef.kos_repair(resipi, dur)
+			for b in kos:
+				if _inventori_bilangan(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)):
+					_hantar_inventori(id)
+					return
+			for b in kos:
+				_tolak_bahan_inventori(email, str(b.get("id", "")), int(b.get("kuantiti", 1)))
+			if jenis == "suit":
+				klien["suit_dura"] = DurabilityRef.MAX
+			elif jenis == "aurora":
+				var peta_a2: Dictionary = klien.get("peralatan_dura", {})
+				if typeof(peta_a2) == TYPE_DICTIONARY:
+					peta_a2[slot] = DurabilityRef.MAX
+					klien["peralatan_dura"] = peta_a2
+			elif jenis == "senjata":
+				var peta_tw2: Dictionary = klien.get("tool_weapon_dura", {})
+				if typeof(peta_tw2) == TYPE_DICTIONARY:
+					peta_tw2[slot] = DurabilityRef.MAX
+					klien["tool_weapon_dura"] = peta_tw2
+			_klien[id] = klien
+			_kotor = true
+			_hantar_inventori(id)
+			return
+		var senarai: Array = _konteks_inventori_email(email)
+		var indeks := -1
+		for i in senarai.size():
+			if typeof(senarai[i]) != TYPE_DICTIONARY or str(senarai[i].get("id", "")) != id_item:
+				continue
+			if dura_req >= 0 and DurabilityRef.nilai(senarai[i]) != dura_req:
+				continue
+			if DurabilityRef.nilai(senarai[i]) < DurabilityRef.MAX:
+				indeks = i
+				break
+		if indeks < 0:
+			_hantar_inventori(id)
+			return
+		dur = DurabilityRef.nilai(senarai[indeks])
+		var kos2: Array = DurabilityRef.kos_repair(resipi, dur)
+		for b2 in kos2:
+			if _inventori_bilangan(email, str(b2.get("id", ""))) < int(b2.get("kuantiti", 1)):
+				_hantar_inventori(id)
+				return
+		for b2 in kos2:
+			_tolak_bahan_inventori(email, str(b2.get("id", "")), int(b2.get("kuantiti", 1)))
+		var senarai2: Array = _konteks_inventori_email(email)
+		for e in senarai2:
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and DurabilityRef.nilai(e) < DurabilityRef.MAX:
+				if dura_req >= 0 and DurabilityRef.nilai(e) != dura_req:
+					continue
+				DurabilityRef.set_nilai(e, DurabilityRef.MAX)
+				break
+		_inventori_klien[email] = senarai2
+		_inventori_kotor = true
+		_simpan_inventori()
+		_hantar_inventori(id)
+		return
+	# Scrap: hanya inventori pemain; item dipilih ikut durability.
+	var senarai_s: Array = _konteks_inventori_email(email)
+	var idx_s := -1
+	for i in senarai_s.size():
+		if typeof(senarai_s[i]) != TYPE_DICTIONARY or str(senarai_s[i].get("id", "")) != id_item:
+			continue
+		if dura_req >= 0 and DurabilityRef.nilai(senarai_s[i]) != dura_req:
+			continue
+		if str(senarai_s[i].get("sumber", "pemain")) == "dipakai":
+			continue
+		idx_s = i
+		break
+	if idx_s < 0:
+		_hantar_inventori(id)
+		return
+	var dur_s: int = DurabilityRef.nilai(senarai_s[idx_s])
+	var hasil: Array = DurabilityRef.hasil_scrap(resipi, dur_s)
+	var e_s: Dictionary = senarai_s[idx_s]
+	var ada_s: int = int(e_s.get("kuantiti", 1))
+	if not boleh_stack_item(id_item) or DurabilityRef.ada(id_item):
+		senarai_s.remove_at(idx_s)
+	elif ada_s > 1:
+		e_s["kuantiti"] = ada_s - 1
+	else:
+		senarai_s.remove_at(idx_s)
+	_inventori_klien[email] = senarai_s
+	_inventori_kotor = true
+	_simpan_inventori()
+	for b3 in hasil:
+		var ikon_b: String = str(b3.get("ikon", ""))
+		_inventori_tambah(email, {"id": str(b3.get("id", "")), "nama": str(b3.get("nama", "Item")), "ikon_path": ikon_b, "scene_path": ""}, maxi(1, int(b3.get("kuantiti", 1))))
+	_hantar_inventori(id)
+

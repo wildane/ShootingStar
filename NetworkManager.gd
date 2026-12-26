@@ -747,6 +747,18 @@ func equip_aksi(id_barang: String, slot: String, pakai: bool) -> void:
 		return
 	send({"type": "equip_aksi", "id": id_barang, "slot": slot, "pakai": pakai})
 
+## Hantar durability peralatan yang dipakai ke server MP.
+func dur_sync(data: Dictionary) -> void:
+	send({"type": "dur_sync", "data": data})
+
+## Beritahu server item dipakai sudah patah (durability 0) dan perlu
+## dipulangkan ke inventori dengan durability yang sama.
+func dur_patah(id_barang: String, slot: String, jenis: String, data: Dictionary) -> void:
+	if id_barang == "":
+		return
+	send({"type": "dur_patah", "id": id_barang, "slot": slot, "jenis": jenis,
+		"durability": int(data.get("durability", 0))})
+
 ## Minta server guna (makan/minum) satu item makanan/minuman dari inventori.
 func inventori_guna(id_barang: String) -> void:
 	if id_barang == "":

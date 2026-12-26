@@ -9,6 +9,7 @@ const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPe
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 # Simpanan berbilang slot: setiap slot satu fail JSON dalam user://saves/.
 # Nama dan masa setiap slot disimpan dalam katalog supaya boleh ditukar nama
@@ -303,6 +304,10 @@ func _kumpul_data_state() -> Dictionary:
 			}
 			if barang.has("masa_tamat"):
 				entri_inv["masa_tamat"] = barang.get("masa_tamat")
+			if DurabilityRef.ada(str(barang.get("id", ""))):
+				entri_inv["durability"] = DurabilityRef.nilai(barang)
+			if barang.has("shield_damage"):
+				entri_inv["shield_damage"] = float(barang.get("shield_damage", 0.0))
 			data_keseluruhan["inventory_items"].append(entri_inv)
 
 	# 1b. Simpan data pemain: kedudukan, HP dan tenaga.
@@ -327,6 +332,8 @@ func _kumpul_data_state() -> Dictionary:
 		# Simpan semua item equipment yang sedang dipakai {slot: id_item}
 		# supaya kekal dipakai selepas relog (bukan kembali ke dalam bag).
 		data_pemain["peralatan"] = EquipAuroraRef.slot_items(pemain)
+		data_pemain["peralatan_dura"] = EquipAuroraRef.dura_map(pemain)
+		data_pemain["suit_dura"] = EquipSuitRef.dura_aktif(pemain)
 		data_pemain["tool_weapon"] = EquipSenjataRef.slot_items(pemain)
 		data_pemain["tool_weapon_data"] = EquipSenjataRef.data_untuk_simpan(pemain)
 		data_pemain["equip_dipindah"] = true
@@ -596,10 +603,15 @@ func load_game(scene_aktif: Node = null):
 				"id": id_d, "nama": nama_d, "ikon": ikon_d, "ikon_path": ikon_path,
 				"scene_path": path, "kuantiti": item.get("kuantiti", 1),
 			}
+			if DurabilityRef.ada(str(id_d)):
+				entri_muat["durability"] = clampi(int(item.get("durability", 100)), 0, 100)
+			if item.has("shield_damage"):
+				entri_muat["shield_damage"] = float(item.get("shield_damage", 0.0))
 			var SPR_muat = load("res://scene/astro/StatusPemain.gd")
 			if SPR_muat != null and SPR_muat.adalah_makanan_bertimer(str(id_d)):
 				SPR_muat.tambah_tamat(entri_muat, int(entri_muat["kuantiti"]), item.get("masa_tamat", []))
 			inv_manager.senarai_barang.append(entri_muat)
+		DurabilityRef.pecah_senarai(inv_manager.senarai_barang)
 		inv_manager.inventory_dikemaskini.emit()
 
 	# 2. Muat Semula Objek Dunia Terus dari Senarai Rata
@@ -709,11 +721,15 @@ func pakai_data_player(pemain: Node2D) -> void:
 				elif sm.get("state_sekarang") != state_baru and sm.has_method("tukar_state"):
 					sm.call("tukar_state", state_baru)
 	EquipSuitRef.set_aktif(pemain, bool(data_player.get("suit_dipasang", false)))
+	if data_player.has("suit_dura"):
+		EquipSuitRef.set_dura_aktif(pemain, int(data_player.get("suit_dura", 100)))
 	if data_player.has("peralatan") and typeof(data_player.get("peralatan")) == TYPE_DICTIONARY:
 		EquipAuroraRef.set_slot_items(pemain, data_player.get("peralatan", {}))
 	else:
 		# Keserasian simpanan lama yang hanya ada bitmask Aurora.
 		EquipAuroraRef.set_mask(pemain, int(data_player.get("aurora_dipasang", 0)))
+	if data_player.has("peralatan_dura"):
+		EquipAuroraRef.pakai_dura_map(pemain, data_player.get("peralatan_dura", {}))
 	EquipAuroraRef.set_kepala(pemain, int(data_player.get("kepala", 0)))
 	if data_player.has("tool_weapon") and typeof(data_player.get("tool_weapon")) == TYPE_DICTIONARY:
 		EquipSenjataRef.set_slot_items(pemain, data_player.get("tool_weapon", {}),

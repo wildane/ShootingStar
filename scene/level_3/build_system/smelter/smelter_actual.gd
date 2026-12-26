@@ -15,6 +15,10 @@ const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/Pusat/MenuUI")
 @onready var butang_tutup = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
@@ -177,6 +181,16 @@ var _butang_sebelum: Button = null
 var _butang_seterusnya: Button = null
 var _label_halaman: Label = null
 var _halaman_resipi: int = 0
+# Mod menu perabot: "craft" (lalai), "repair" atau "scrap".
+var _mod_perabot: String = "craft"
+var _butang_repair: Button = null
+var _butang_scrap: Button = null
+var _panel_durasi: PanelContainer = null
+var _kotak_durasi: VBoxContainer = null
+var _label_durasi: Label = null
+var _baris_durasi: Array[Dictionary] = []
+var _senarai_dur: Array[Dictionary] = []
+var _dur_proses: Dictionary = {}
 # Cincin kemajuan di atas relau (ikon item + "1/7")
 var _bulatan: Node2D = null
 var _tekstur_steel: Texture2D = null
@@ -517,6 +531,36 @@ func _jumlah_halaman() -> int:
 func _bina_kawalan_halaman() -> void:
 	if menu_ui == null or _label_halaman != null:
 		return
+	var vbox := menu_ui.get_node_or_null("VBoxContainer") as VBoxContainer
+	var halaman := menu_ui.get_node_or_null("VBoxContainer/HalamanResipi") as HBoxContainer
+	if halaman == null and vbox != null:
+		# Fabricator tiada nod pager dalam scene: bina dengan saiz tetap sama.
+		halaman = HBoxContainer.new()
+		halaman.name = "HalamanResipi"
+		halaman.custom_minimum_size = Vector2(0, 16)
+		halaman.alignment = BoxContainer.ALIGNMENT_CENTER
+		halaman.add_theme_constant_override("separation", 4)
+		halaman.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var b_prev := Button.new()
+		b_prev.name = "ButangSebelum"
+		b_prev.custom_minimum_size = Vector2(20, 16)
+		b_prev.text = "<"
+		b_prev.add_theme_font_size_override("font_size", 8)
+		halaman.add_child(b_prev)
+		var lbl := Label.new()
+		lbl.name = "LabelHalaman"
+		lbl.text = "1/1"
+		lbl.add_theme_font_size_override("font_size", 7)
+		lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		halaman.add_child(lbl)
+		var b_next := Button.new()
+		b_next.name = "ButangSeterusnya"
+		b_next.custom_minimum_size = Vector2(20, 16)
+		b_next.text = ">"
+		b_next.add_theme_font_size_override("font_size", 8)
+		halaman.add_child(b_next)
+		vbox.add_child(halaman)
+		vbox.move_child(halaman, 1)
 	_label_halaman = menu_ui.get_node_or_null("VBoxContainer/HalamanResipi/LabelHalaman") as Label
 	_butang_sebelum = menu_ui.get_node_or_null("VBoxContainer/HalamanResipi/ButangSebelum") as Button
 	_butang_seterusnya = menu_ui.get_node_or_null("VBoxContainer/HalamanResipi/ButangSeterusnya") as Button
@@ -526,6 +570,414 @@ func _bina_kawalan_halaman() -> void:
 	if _butang_seterusnya:
 		_butang_seterusnya.tooltip_text = "Next page"
 		_butang_seterusnya.pressed.connect(_on_halaman_seterusnya)
+	if halaman != null:
+		_butang_scrap = Button.new()
+		_butang_scrap.name = "ButangScrap"
+		_butang_scrap.text = "Scrap"
+		_butang_scrap.custom_minimum_size = Vector2(44, 16)
+		_butang_scrap.add_theme_font_size_override("font_size", 8)
+		_butang_scrap.tooltip_text = "Scrap items"
+		_gaya_butang_kecil(_butang_scrap)
+		_butang_scrap.pressed.connect(_tukar_mod_perabot.bind("scrap"))
+		halaman.add_child(_butang_scrap)
+		halaman.move_child(_butang_scrap, 0)
+		_butang_repair = Button.new()
+		_butang_repair.name = "ButangRepair"
+		_butang_repair.text = "Repair"
+		_butang_repair.custom_minimum_size = Vector2(44, 16)
+		_butang_repair.add_theme_font_size_override("font_size", 8)
+		_butang_repair.tooltip_text = "Repair items"
+		_gaya_butang_kecil(_butang_repair)
+		_butang_repair.pressed.connect(_tukar_mod_perabot.bind("repair"))
+		halaman.add_child(_butang_repair)
+		_kemas_gaya_mod_perabot()
+	_bina_panel_durasi()
+
+func _kemas_gaya_mod_perabot() -> void:
+	for pasangan in [[_butang_scrap, "scrap"], [_butang_repair, "repair"]]:
+		var b: Button = pasangan[0]
+		if b == null:
+			continue
+		if _mod_perabot == str(pasangan[1]):
+			b.add_theme_color_override("font_color", Color(1.0, 0.9, 0.45, 1.0))
+		else:
+			b.remove_theme_color_override("font_color")
+
+func _tukar_mod_perabot(mod: String) -> void:
+	if not _dur_proses.is_empty() or sedang_lebur:
+		return
+	_mod_perabot = mod if mod in ["repair", "scrap"] else "craft"
+	_kemas_gaya_mod_perabot()
+	_kemas_kini_ui()
+
+func _bina_panel_durasi() -> void:
+	if _panel_durasi != null:
+		return
+	var vbox := menu_ui.get_node_or_null("VBoxContainer") as VBoxContainer if menu_ui != null else null
+	if vbox == null:
+		return
+	_panel_durasi = PanelContainer.new()
+	_panel_durasi.name = "PanelDurability"
+	_panel_durasi.custom_minimum_size = Vector2(0, 262)
+	_panel_durasi.visible = false
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.035, 0.075, 0.11, 0.92)
+	gaya.border_color = Color(0.24, 0.5, 0.64, 0.7)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(4)
+	gaya.set_content_margin_all(4)
+	_panel_durasi.add_theme_stylebox_override("panel", gaya)
+	vbox.add_child(_panel_durasi)
+	var halaman := menu_ui.get_node_or_null("VBoxContainer/HalamanResipi")
+	if halaman != null:
+		vbox.move_child(_panel_durasi, halaman.get_index() + 1)
+	_kotak_durasi = VBoxContainer.new()
+	_kotak_durasi.add_theme_constant_override("separation", 4)
+	_panel_durasi.add_child(_kotak_durasi)
+	_label_durasi = Label.new()
+	_label_durasi.text = "Repair"
+	_label_durasi.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_durasi.add_theme_font_size_override("font_size", 9)
+	_kotak_durasi.add_child(_label_durasi)
+	for i in 3:
+		var baris := HBoxContainer.new()
+		baris.name = "BarisDurability%d" % i
+		baris.custom_minimum_size = Vector2(0, 74)
+		baris.add_theme_constant_override("separation", 4)
+		_kotak_durasi.add_child(baris)
+		var ikon := TextureRect.new()
+		ikon.name = "Ikon"
+		ikon.custom_minimum_size = Vector2(32, 32)
+		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ikon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		baris.add_child(ikon)
+		var tengah := VBoxContainer.new()
+		tengah.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tengah.add_theme_constant_override("separation", 2)
+		baris.add_child(tengah)
+		var lbl_nama := Label.new()
+		lbl_nama.name = "Nama"
+		lbl_nama.add_theme_font_size_override("font_size", 8)
+		lbl_nama.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tengah.add_child(lbl_nama)
+		var lbl_dur := Label.new()
+		lbl_dur.name = "Durability"
+		lbl_dur.add_theme_font_size_override("font_size", 7)
+		lbl_dur.add_theme_color_override("font_color", Color(0.75, 0.88, 0.95, 1.0))
+		tengah.add_child(lbl_dur)
+		var lbl_bahan := Label.new()
+		lbl_bahan.name = "Materials"
+		lbl_bahan.add_theme_font_size_override("font_size", 7)
+		lbl_bahan.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45, 1.0))
+		lbl_bahan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tengah.add_child(lbl_bahan)
+		var kanan := VBoxContainer.new()
+		kanan.custom_minimum_size = Vector2(62, 0)
+		kanan.add_theme_constant_override("separation", 2)
+		baris.add_child(kanan)
+		var butang := Button.new()
+		butang.name = "ButangAksi"
+		butang.custom_minimum_size = Vector2(62, 24)
+		butang.add_theme_font_size_override("font_size", 8)
+		_gaya_craft(butang)
+		butang.pressed.connect(_mula_dur.bind(i))
+		kanan.add_child(butang)
+		var bar := ProgressBar.new()
+		bar.name = "Progress"
+		bar.custom_minimum_size = Vector2(62, 8)
+		bar.show_percentage = false
+		bar.min_value = 0.0
+		bar.max_value = 1.0
+		bar.value = 0.0
+		bar.visible = false
+		kanan.add_child(bar)
+		_baris_durasi.append({"baris": baris, "ikon": ikon, "nama": lbl_nama, "dura": lbl_dur, "bahan": lbl_bahan, "butang": butang, "bar": bar})
+
+func _kemas_mod_perabot() -> void:
+	var senarai := menu_ui.get_node_or_null("VBoxContainer/SenaraiResipi") as Control if menu_ui != null else null
+	if senarai != null:
+		senarai.visible = _mod_perabot == "craft"
+	if _panel_durasi != null:
+		_panel_durasi.visible = _mod_perabot != "craft"
+
+func _pemain_dur() -> Node:
+	if not is_inside_tree():
+		return null
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node and p.get_meta("local", false) and not p.has_meta("id_jauh"):
+			return p
+	return null
+
+func _senarai_simpanan_berdekatan() -> Array:
+	var hasil: Array = []
+	for peti in BahanBinaan.storan_zona_sama(self):
+		if is_instance_valid(peti) and typeof(peti.get("simpanan")) == TYPE_ARRAY:
+			hasil.append(peti)
+	if not is_inside_tree():
+		return hasil
+	var grid := get_tree().get_first_node_in_group("BuildGrid")
+	if grid == null or not grid.has_method("zon_sama"):
+		return hasil
+	var pos: Vector2 = global_position
+	for grp in ["Furniture", "Spaceship"]:
+		for nod in get_tree().get_nodes_in_group(grp):
+			if not is_instance_valid(nod) or nod == self or not (nod is Node2D):
+				continue
+			if hasil.has(nod):
+				continue
+			if typeof(nod.get("simpanan")) != TYPE_ARRAY:
+				continue
+			if grid.zon_sama(pos, (nod as Node2D).global_position):
+				hasil.append(nod)
+	return hasil
+
+func _entri_repair(data: Dictionary, sumber: String, slot: String = "", jenis: String = "") -> Dictionary:
+	var id := str(data.get("id", ""))
+	if id.is_empty() or not DurabilityRef.ada(id):
+		return {}
+	var resipi: Dictionary = DurabilityRef.cari_resipi(senarai_resipi, id)
+	if resipi.is_empty():
+		return {}
+	var dur: int = DurabilityRef.nilai(data)
+	if dur >= DurabilityRef.MAX:
+		return {}
+	var kos: Array = DurabilityRef.kos_repair(resipi, dur)
+	return {
+		"mod": "repair", "data": data, "id": id, "nama": str(data.get("nama", "Item")),
+		"resipi": resipi, "durability": dur, "kos": kos, "hasil": [],
+		"sumber": sumber, "slot": slot, "jenis": jenis,
+	}
+
+func _senarai_repair() -> Array[Dictionary]:
+	var hasil: Array[Dictionary] = []
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null and typeof(inv.get("senarai_barang")) == TYPE_ARRAY:
+		for e in inv.get("senarai_barang"):
+			if typeof(e) == TYPE_DICTIONARY:
+				var en: Dictionary = _entri_repair(e, "pemain")
+				if not en.is_empty():
+					hasil.append(en)
+	for peti in _senarai_simpanan_berdekatan():
+		for e in peti.get("simpanan"):
+			if typeof(e) == TYPE_DICTIONARY:
+				var en2: Dictionary = _entri_repair(e, "storan")
+				if not en2.is_empty():
+					en2["peti"] = peti
+					hasil.append(en2)
+	var pemain: Node = _pemain_dur()
+	for pakai in DurabilityRef.senarai_dipakai(pemain):
+		if typeof(pakai) != TYPE_DICTIONARY:
+			continue
+		var data_p: Dictionary = pakai.get("data", {})
+		var en3: Dictionary = _entri_repair(data_p, "dipakai", str(pakai.get("slot", "")), str(pakai.get("jenis", "")))
+		if not en3.is_empty():
+			hasil.append(en3)
+	for i in hasil.size():
+		var e_h: Dictionary = hasil[i]
+		e_h["kunci"] = "repair|%d|%s|%d|%s|%s" % [i, str(e_h.get("id", "")), int(e_h.get("durability", 0)), str(e_h.get("sumber", "")), str(e_h.get("slot", ""))]
+	return hasil
+
+func _senarai_scrap() -> Array[Dictionary]:
+	var hasil: Array[Dictionary] = []
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or typeof(inv.get("senarai_barang")) != TYPE_ARRAY:
+		return hasil
+	var i: int = 0
+	for e in inv.get("senarai_barang"):
+		if typeof(e) != TYPE_DICTIONARY:
+			i += 1
+			continue
+		var data: Dictionary = e
+		var id := str(data.get("id", ""))
+		var resipi: Dictionary = DurabilityRef.cari_resipi(senarai_resipi, id)
+		if resipi.is_empty():
+			i += 1
+			continue
+		var dur: int = DurabilityRef.nilai(data)
+		hasil.append({
+			"mod": "scrap", "data": data, "id": id, "nama": str(data.get("nama", "Item")),
+			"resipi": resipi, "durability": dur,
+			"kos": DurabilityRef.hasil_scrap(resipi, dur), "hasil": DurabilityRef.hasil_scrap(resipi, dur),
+			"sumber": "pemain", "slot": "", "jenis": "",
+			"kunci": "scrap|%d|%s|%d" % [i, id, dur],
+		})
+		i += 1
+	return hasil
+
+func _teks_bahan_dur(list_bahan: Array) -> String:
+	var bahagian: Array = []
+	for b in list_bahan:
+		if typeof(b) == TYPE_DICTIONARY:
+			bahagian.append("%d %s" % [int(b.get("kuantiti", 1)), str(b.get("nama", b.get("id", "Item")))])
+	return ", ".join(bahagian)
+
+func _tekstur_dur(data: Dictionary) -> Texture2D:
+	var ikon = data.get("ikon")
+	if ikon is Texture2D:
+		return ikon
+	return _tekstur_ikon_barang(data)
+
+func _boleh_bayar_dur(kos: Array) -> bool:
+	if _rangkaian_klien():
+		var inv = get_node_or_null("/root/InventoryManager")
+		if inv == null:
+			return false
+		for b in kos:
+			if int(inv.bilangan_item(str(b.get("id", "")))) < int(b.get("kuantiti", 1)):
+				return false
+		return true
+	return BahanBinaan.cukup_bahan(self, kos)
+
+func _kemas_kini_durasi() -> void:
+	if _panel_durasi == null:
+		return
+	_senarai_dur = _senarai_repair() if _mod_perabot == "repair" else _senarai_scrap()
+	if _label_durasi != null:
+		_label_durasi.text = "Repair" if _mod_perabot == "repair" else "Scrap"
+	for i in _baris_durasi.size():
+		var r: Dictionary = _baris_durasi[i]
+		var baris: Control = r["baris"]
+		var ikon: TextureRect = r["ikon"]
+		var lbl_nama: Label = r["nama"]
+		var lbl_dur: Label = r["dura"]
+		var lbl_bahan: Label = r["bahan"]
+		var butang: Button = r["butang"]
+		var bar: ProgressBar = r["bar"]
+		if i >= _senarai_dur.size():
+			baris.visible = false
+			continue
+		baris.visible = true
+		var e: Dictionary = _senarai_dur[i]
+		var data: Dictionary = e.get("data", {})
+		ikon.texture = _tekstur_dur(data)
+		lbl_nama.text = str(e.get("nama", "Item"))
+		lbl_dur.text = "Durability %d/%d" % [int(e.get("durability", 100)), DurabilityRef.MAX]
+		if _mod_perabot == "repair":
+			lbl_bahan.text = "Need: " + _teks_bahan_dur(e.get("kos", []))
+			butang.text = "Repair"
+			butang.disabled = not _dur_proses.is_empty() or not _boleh_bayar_dur(e.get("kos", []))
+		else:
+			lbl_bahan.text = "Yield: " + _teks_bahan_dur(e.get("hasil", []))
+			butang.text = "Scrap"
+			butang.disabled = not _dur_proses.is_empty()
+		var kunci: String = str(e.get("kunci", ""))
+		bar.visible = not _dur_proses.is_empty() and str(_dur_proses.get("kunci", "")) == kunci
+		bar.value = clampf(float(_dur_proses.get("masa", 0.0)) / MASA_LEBUR, 0.0, 1.0) if bar.visible else 0.0
+	if _dur_proses.is_empty():
+		for r2 in _baris_durasi:
+			var b2: Button = r2["butang"]
+			b2.disabled = b2.disabled
+
+func _mula_dur(indeks: int) -> void:
+	if not _dur_proses.is_empty() or sedang_lebur:
+		return
+	if indeks < 0 or indeks >= _senarai_dur.size():
+		return
+	var e: Dictionary = _senarai_dur[indeks]
+	if str(e.get("mod", "")) == "repair" and not _boleh_bayar_dur(e.get("kos", [])):
+		return
+	_dur_proses = {"mod": str(e.get("mod", "")), "kunci": str(e.get("kunci", "")), "masa": 0.0, "entri": e.duplicate(false)}
+	_kemas_kini_durasi()
+
+func _proses_dur(delta: float) -> void:
+	if _dur_proses.is_empty():
+		return
+	_dur_proses["masa"] = float(_dur_proses.get("masa", 0.0)) + delta
+	var kunci: String = str(_dur_proses.get("kunci", ""))
+	var nisbah: float = clampf(float(_dur_proses.get("masa", 0.0)) / MASA_LEBUR, 0.0, 1.0)
+	for r in _baris_durasi:
+		var bar: ProgressBar = r["bar"]
+		if bar.visible and not _senarai_dur.is_empty():
+			bar.value = nisbah
+	if nisbah >= 1.0:
+		_selesai_dur()
+
+func _cari_entri_kunci(kunci: String, mod: String) -> Dictionary:
+	var senarai: Array[Dictionary] = _senarai_repair() if mod == "repair" else _senarai_scrap()
+	for e in senarai:
+		if str(e.get("kunci", "")) == kunci:
+			return e
+	return {}
+
+func _selesai_dur() -> void:
+	var proses: Dictionary = _dur_proses
+	_dur_proses = {}
+	var mod: String = str(proses.get("mod", ""))
+	var kunci: String = str(proses.get("kunci", ""))
+	var e: Dictionary = _cari_entri_kunci(kunci, mod)
+	if e.is_empty():
+		_kemas_kini_ui()
+		return
+	if _rangkaian_klien():
+		var aksi: String = "repair_item" if mod == "repair" else "scrap_item"
+		NetworkManager.send({
+			"type": aksi, "id": str(e.get("id", "")),
+			"durability": int(e.get("durability", 0)),
+			"sumber": str(e.get("sumber", "pemain")),
+			"slot": str(e.get("slot", "")), "jenis": str(e.get("jenis", "")),
+		})
+		_kemas_kini_ui()
+		return
+	if mod == "repair":
+		if not BahanBinaan.tolak_bahan(self, e.get("kos", [])):
+			_kemas_kini_ui()
+			return
+		var sumber: String = str(e.get("sumber", ""))
+		var data: Dictionary = e.get("data", {})
+		var id: String = str(e.get("id", ""))
+		if sumber == "dipakai":
+			var pemain: Node = _pemain_dur()
+			var jenis: String = str(e.get("jenis", ""))
+			var slot: String = str(e.get("slot", ""))
+			if jenis == "suit":
+				EquipSuitRef.set_dura_aktif(pemain, DurabilityRef.MAX)
+			elif jenis == "aurora":
+				EquipAuroraRef.set_dura(pemain, slot, DurabilityRef.MAX)
+			elif jenis == "senjata":
+				var d: Dictionary = DurabilityRef.data_alat(pemain, slot)
+				if not d.is_empty():
+					DurabilityRef.set_nilai(d, DurabilityRef.MAX)
+					EquipSenjataRef.set_slot(pemain, slot, id, d)
+		else:
+			DurabilityRef.set_nilai(data, DurabilityRef.MAX)
+	else:
+		var inv = get_node_or_null("/root/InventoryManager")
+		if inv == null or typeof(inv.get("senarai_barang")) != TYPE_ARRAY:
+			_kemas_kini_ui()
+			return
+		var id_s: String = str(e.get("id", ""))
+		var data_s: Dictionary = e.get("data", {})
+		var arr: Array = inv.get("senarai_barang")
+		var dibuang: bool = false
+		if not SusunRef.boleh_stack(id_s):
+			for i in range(arr.size() - 1, -1, -1):
+				if typeof(arr[i]) == TYPE_DICTIONARY and is_same(arr[i], data_s):
+					arr.remove_at(i)
+					dibuang = true
+					break
+		if not dibuang:
+			if arr.has(data_s):
+				arr.erase(data_s)
+				dibuang = true
+			else:
+				dibuang = bool(inv.tolak_item(id_s, 1))
+		if not dibuang:
+			_kemas_kini_ui()
+			return
+		for b in e.get("hasil", []):
+			if typeof(b) != TYPE_DICTIONARY:
+				continue
+			var ikon_b = _muat_ikon(str(b.get("ikon", "")))
+			for _n in maxi(1, int(b.get("kuantiti", 1))):
+				inv.tambah_item({
+					"id": str(b.get("id", "")), "nama": str(b.get("nama", "Item")),
+					"ikon": ikon_b, "ikon_path": str(b.get("ikon", "")), "masa_tamat": [],
+				}, true)
+	var inv2 = get_node_or_null("/root/InventoryManager")
+	if inv2 != null and inv2.has_method("kemas_kini_selepas_batch"):
+		inv2.kemas_kini_selepas_batch()
+	_kemas_kini_ui()
 
 func _on_halaman_sebelum() -> void:
 	_tukar_halaman(-1)
@@ -1094,6 +1546,7 @@ func _kemas_bunyi_craft() -> void:
 
 # Animasi relau + kemajuan peleburan.
 func _process(delta: float) -> void:
+	_proses_dur(delta)
 	_kemas_bunyi_craft()
 	if _rangkaian_klien():
 		# Multiplayer: server pegang masa sebenar; klien kongsi kadar masa
@@ -1401,6 +1854,10 @@ func _kemas_kini_ui() -> void:
 		_panel_repair.segarkan()
 	if not _tindakan_ui_dibenarkan():
 		return
+	_kemas_mod_perabot()
+	if _mod_perabot != "craft":
+		_kemas_kini_durasi()
+		return
 	# Semasa craft, bahan sudah dalam slot output: papar baki kitaran yang
 	# bahan itu benarkan. Sebelum craft, kira dari beg + Storage.
 	var maks: int = _unit_dari_output() if sedang_lebur else _maks_unit()
@@ -1681,6 +2138,7 @@ func _masukkan_hasil(produk: Dictionary) -> bool:
 				"scene_path": str(produk.get("scene_path", "")),
 				"kuantiti": 1,
 			}
+			DurabilityRef.siapkan(satu, produk)
 			inventori_perabot.append(satu)
 		_kemas_kini_hasil()
 		return true
@@ -1699,6 +2157,7 @@ func _masukkan_hasil(produk: Dictionary) -> bool:
 		"scene_path": str(produk.get("scene_path", "")),
 		"kuantiti": banyak,
 	}
+	DurabilityRef.siapkan(entri, produk)
 	StatusPemainRef.tambah_tamat(entri, banyak, [], sekarang, true)
 	inventori_perabot.append(entri)
 	_kemas_kini_hasil()
@@ -1774,13 +2233,13 @@ func _ambil_hasil(indeks: int) -> void:
 		var satu_masa: Array = []
 		if i < masa_salin.size():
 			satu_masa.append(masa_salin[i])
-		inv.tambah_item({
+		inv.tambah_item(DurabilityRef.salin_dura(barang, {
 			"id": str(barang["id"]),
 			"nama": str(barang["nama"]),
 			"ikon": ikon,
 			"scene_path": str(barang.get("scene_path", "")),
 			"masa_tamat": satu_masa,
-		}, true)
+		}), true)
 	inventori_perabot.remove_at(indeks)
 	inv.kemas_kini_selepas_batch()
 	_kemas_kini_ui()

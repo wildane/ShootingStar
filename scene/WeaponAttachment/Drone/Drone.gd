@@ -1,5 +1,7 @@
 extends Node2D
 
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
+
 @export var rotation_speed: float = 3.0    # Kelajuan dron pusing keliling player
 @export var orbit_radius: float = 20.0     # Jarak rapat dron dengan Player
 @export var detection_range: float = 150.0  # Julat jarak untuk serang musuh
@@ -192,6 +194,9 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 		var tenaga = target_player.get_node_or_null("EnergyComponent")
 		if tenaga and not tenaga.guna_tembakan(kos_tenaga_tembakan):
 			return false
+		var data_dron: Dictionary = DurabilityRef.data_alat(target_player, "drone")
+		if data_dron.is_empty() or DurabilityRef.nilai(data_dron) <= 0:
+			return false
 
 	var net = get_node_or_null("/root/NetworkManager")
 	var ke_server := false
@@ -225,6 +230,13 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 			bullet.max_range = detection_range
 	Sfx.mainkan_di("tembakan", global_position, -7.0)
 	_shake_drone_sprite()
+	if is_instance_valid(target_player):
+		var baru: int = DurabilityRef.kurangkan_alat(target_player, "drone", 1)
+		if baru <= 0:
+			for dep in get_tree().get_nodes_in_group("DroneDeployer"):
+				if is_instance_valid(dep) and dep.has_method("_matikan_drone"):
+					dep.call_deferred("_matikan_drone")
+					break
 	return true
 
 func _shake_drone_sprite():

@@ -168,6 +168,7 @@ func _spawn_mob_uji_gun(tambah_los: bool = false) -> void:
 func _pos_awal_pemain_baru() -> Dictionary:
 	return {"x": PlatformSpawnRef.POSISI_SPAWN.x, "y": PlatformSpawnRef.POSISI_SPAWN.y, "state": "base",
 		"suit": false, "aurora": 0, "peralatan": {}, "tool_weapon": {},
+		"suit_dura": 100, "peralatan_dura": {}, "tool_weapon_dura": {},
 		"jantina": "lelaki", "kepala": 87}
 
 ## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
@@ -193,6 +194,9 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"aurora": 0,
 		"peralatan": {},
 		"tool_weapon": {},
+		"suit_dura": 100,
+		"peralatan_dura": {},
+		"tool_weapon_dura": {},
 		"mayat_id": 0,
 		"mayat_masa": 0.0,
 		"sarang_id": 0,
@@ -677,6 +681,9 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_klien[id]["aurora"] = int(rekod.get("aurora", 0))
 						_klien[id]["peralatan"] = _normalis_peralatan_mp(rekod.get("peralatan", {}))
 						_klien[id]["tool_weapon"] = _normalis_tool_weapon_mp(rekod.get("tool_weapon", {}))
+						_klien[id]["suit_dura"] = clampi(int(rekod.get("suit_dura", 100)), 0, 100)
+						_klien[id]["peralatan_dura"] = rekod.get("peralatan_dura", {}) if typeof(rekod.get("peralatan_dura", {})) == TYPE_DICTIONARY else {}
+						_klien[id]["tool_weapon_dura"] = rekod.get("tool_weapon_dura", {}) if typeof(rekod.get("tool_weapon_dura", {})) == TYPE_DICTIONARY else {}
 						_klien[id]["jantina"] = "perempuan" if str(rekod.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
 						var kp_rekod := int(rekod.get("kepala", 87))
 						_klien[id]["kepala"] = kp_rekod if kp_rekod >= 81 and kp_rekod <= 90 else 87
@@ -773,6 +780,26 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					if p_tw != _normalis_tool_weapon_mp(_klien[id].get("tool_weapon", {})):
 						_kotor = true
 					_klien[id]["tool_weapon"] = p_tw
+				if data.has("equip_dura") and typeof(data.get("equip_dura")) == TYPE_DICTIONARY:
+					var ed: Dictionary = data.get("equip_dura", {})
+					if ed.has("suit"):
+						_klien[id]["suit_dura"] = clampi(int(ed.get("suit", 100)), 0, 100)
+					if typeof(ed.get("tool_weapon", {})) == TYPE_DICTIONARY:
+						var twd: Dictionary = ed.get("tool_weapon", {})
+						var map_tw: Dictionary = _klien[id].get("tool_weapon_dura", {})
+						if typeof(map_tw) != TYPE_DICTIONARY:
+							map_tw = {}
+						for sl in twd.keys():
+							map_tw[str(sl)] = clampi(int(twd[sl]), 0, 100)
+						_klien[id]["tool_weapon_dura"] = map_tw
+					if typeof(ed.get("peralatan", {})) == TYPE_DICTIONARY:
+						var pad: Dictionary = ed.get("peralatan", {})
+						var map_a: Dictionary = _klien[id].get("peralatan_dura", {})
+						if typeof(map_a) != TYPE_DICTIONARY:
+							map_a = {}
+						for sl2 in pad.keys():
+							map_a[str(sl2)] = clampi(int(pad[sl2]), 0, 100)
+						_klien[id]["peralatan_dura"] = map_a
 				if data.has("tool_weapon") or data.has("senjata_aktif"):
 					# Pistol automatik aktif bila Gun berada dalam Left Hand atau
 					# Right Hand; tiada toggle on/off. Server terbitkan state sendiri.
@@ -823,6 +850,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inventori_buang(id, data)
 		"equip_aksi":
 			_equip_aksi(id, data)
+		"dur_sync":
+			_dur_sync(id, data)
+		"dur_patah":
+			_dur_patah(id, data)
+		"repair_item":
+			_dur_repair_scrap(id, data, "repair")
+		"scrap_item":
+			_dur_repair_scrap(id, data, "scrap")
 		"inventori_pindah":
 			_inventori_pindah(id, data)
 		"inventori_belah":

@@ -2,6 +2,7 @@ class_name SarangLebah
 extends Area2D
 
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 ## Sarang lebah: sumber madu yang dijaga. Pemain boleh mengetuk sarang
 ## (sentuh = harvest segera, kemudian setiap `sela_harvest` saat) untuk
@@ -130,6 +131,16 @@ func harvest() -> void:
 	if madu <= 0:
 		_habis()
 		return
+	var pemain_kapak: Node = _pemain_harvest
+	if pemain_kapak == null or not is_instance_valid(pemain_kapak):
+		for p in get_tree().get_nodes_in_group("Player"):
+			if is_instance_valid(p) and bool(p.get_meta("local", true)):
+				pemain_kapak = p
+				break
+	if pemain_kapak != null and is_instance_valid(pemain_kapak):
+		var tangan: String = EquipSenjataRef.tangan_untuk_aksi(pemain_kapak, "harvest")
+		if tangan != "":
+			DurabilityRef.kurangkan_alat(pemain_kapak, tangan, 1)
 	madu -= 1
 	marah = masa_marah
 	Sfx.mainkan_di("madu", global_position, -7.0)

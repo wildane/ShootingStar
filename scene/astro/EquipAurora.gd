@@ -52,6 +52,7 @@ const IKON: Dictionary = {
 
 const META_MASK: String = "aurora_dipasang"
 const META_SLOT: String = "peralatan_slot"
+const META_DURA: String = "peralatan_dura"
 const META_CUTOUT: String = "gaya_cutout"
 const META_JANTINA: String = "jantina"
 const META_KEPALA: String = "kepala"
@@ -105,6 +106,7 @@ static func data_item(slot: String) -> Dictionary:
 		"ikon_path": str(maklumat.get("ikon_path", "")),
 		"scene_path": "",
 		"kuantiti": 1,
+		"durability": 100,
 	}
 
 static func data_semua_item() -> Array:
@@ -165,6 +167,42 @@ static func slot_items(pemain: Node) -> Dictionary:
 
 static func slot_aktif(pemain: Node, slot: String) -> bool:
 	return item_slot(pemain, slot) != ""
+
+## Durability bahagian Aurora yang sedang dipakai (0..100, lalai 100).
+static func dura_slot(pemain: Node, slot: String) -> int:
+	if pemain == null or not is_instance_valid(pemain) or item_slot(pemain, slot) == "":
+		return 100
+	var mentah = pemain.get_meta(META_DURA, {})
+	if typeof(mentah) == TYPE_DICTIONARY:
+		return clampi(int((mentah as Dictionary).get(str(slot), 100)), 0, 100)
+	return 100
+
+static func set_dura(pemain: Node, slot: String, nilai: int) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var mentah = pemain.get_meta(META_DURA, {})
+	var peta: Dictionary = (mentah as Dictionary).duplicate() if typeof(mentah) == TYPE_DICTIONARY else {}
+	if item_slot(pemain, slot) == "":
+		peta.erase(str(slot))
+	else:
+		peta[str(slot)] = clampi(nilai, 0, 100)
+	pemain.set_meta(META_DURA, peta)
+
+static func dura_map(pemain: Node) -> Dictionary:
+	var hasil: Dictionary = {}
+	if pemain == null or not is_instance_valid(pemain):
+		return hasil
+	for slot in SLOTS:
+		if item_slot(pemain, str(slot)) != "":
+			hasil[str(slot)] = dura_slot(pemain, str(slot))
+	return hasil
+
+static func pakai_dura_map(pemain: Node, peta) -> void:
+	if pemain == null or not is_instance_valid(pemain) or typeof(peta) != TYPE_DICTIONARY:
+		return
+	for slot in SLOTS:
+		if item_slot(pemain, str(slot)) != "" and (peta as Dictionary).has(slot):
+			set_dura(pemain, str(slot), int((peta as Dictionary).get(slot, 100)))
 
 ## Tetapkan item equipment untuk satu slot (generik, mana-mana set).
 static func set_item(pemain: Node, slot: String, id_item: String) -> void:

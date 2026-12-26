@@ -97,6 +97,7 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	var drop: Dictionary = call("_pilih_drop_server", mayat)
 	if not mayat.has_method("harvest_server"):
 		return
+	_dur_turun_alat_tangan(id_klien, "item_0044", 1)
 	# Bunyi "lombong" dan "pecah" sudah dimainkan klien melalui kesan mayat_harvest.
 	_dengan_bunyi_senyap(["lombong", "pecah"], func(): mayat.call("harvest_server"))
 	klien["mayat_id"] = id_mayat

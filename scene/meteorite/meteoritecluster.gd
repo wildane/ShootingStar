@@ -5,6 +5,7 @@ extends Area2D
 
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 # Kelajuan perlahan mengikut kod base asal anda
 var speed: float = 0.03
@@ -124,6 +125,13 @@ func _physics_process(delta: float) -> void:
 		mine_timer += delta
 		if mine_timer >= 1.0:
 			mine_timer = 0.0
+			if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
+				var tangan_g: String = EquipSenjataRef.tangan_untuk_aksi(_pemain_sentuh, "lombong")
+				if tangan_g != "":
+					DurabilityRef.kurangkan_alat(_pemain_sentuh, tangan_g, 1)
+					if not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_sentuh, "lombong"):
+						_henti_melombong(_pemain_sentuh)
+						return
 			take_damage()
 	else:
 		mine_timer = 0.0

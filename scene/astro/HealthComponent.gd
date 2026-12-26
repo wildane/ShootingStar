@@ -1,5 +1,7 @@
 extends Node
 
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
+
 @export_group("Player Health Settings")
 @export var max_hp: int = 10
 
@@ -365,6 +367,14 @@ func set_perisai_mp(baki: int) -> void:
 	perisai_mp_aktif = baki > 0 and not is_dead
 	_kemas_kini_kesan_perisai()
 
+## Entri Magnetic Shield dalam beg yang masih berfungsi (durability > 0).
+func _entri_perisai_aktif() -> Variant:
+	for e in InventoryManager.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD \
+				and int(e.get("kuantiti", 0)) > 0 and DurabilityRef.nilai(e) > 0:
+			return e
+	return null
+
 func perisai_sedia() -> bool:
 	if is_dead:
 		return false
@@ -372,18 +382,35 @@ func perisai_sedia() -> bool:
 		return perisai_mp_aktif
 	if not is_instance_valid(player) or not player.is_in_group("Player"):
 		return false
-	return InventoryManager.bilangan_item(ID_MAGNETIC_SHIELD) > 0
+	return _entri_perisai_aktif() != null
 
-# Serap satu serangan penuh, kemudian tolak satu Magnetic Shield dari beg.
-func _cuba_serap_dengan_perisai() -> bool:
+## Serap serangan penuh. Shield tidak dimakan: durability -1 setiap 10 damage
+## terkumpul. Shield durability 0 tidak memberi kesan dan kekal di beg.
+func _cuba_serap_dengan_perisai(jumlah: float = 1.0) -> bool:
 	if not perisai_sedia():
 		return false
-	if not InventoryManager.tolak_item(ID_MAGNETIC_SHIELD, 1):
+	var e = _entri_perisai_aktif()
+	if e == null:
 		return false
-	var baki_perisai: int = InventoryManager.bilangan_item(ID_MAGNETIC_SHIELD)
+	var entri: Dictionary = e
+	var prog: float = float(entri.get("shield_damage", 0.0)) + maxf(jumlah, 0.0)
+	var unit: int = int(floor(prog / 10.0))
+	if unit > 0:
+		prog -= float(unit) * 10.0
+		var dur_baru: int = maxi(0, DurabilityRef.nilai(entri) - unit)
+		DurabilityRef.set_nilai(entri, dur_baru)
+		if dur_baru <= 0:
+			prog = 0.0
+	entri["shield_damage"] = prog
+	InventoryManager.kemas_kini_selepas_batch()
+	var baki_perisai: int = 0
+	for el in InventoryManager.senarai_barang:
+		if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD \
+				and int(el.get("kuantiti", 0)) > 0 and DurabilityRef.nilai(el) > 0:
+			baki_perisai += int(el.get("kuantiti", 1))
 	_papar_kesan_perisai()
 	_popup_perisai("Shield blocked  x" + str(baki_perisai))
-	print("Magnetic Shield: serangan diserap. Baki perisai: ", baki_perisai)
+	print("Magnetic Shield: serangan diserap. Durability: ", DurabilityRef.nilai(entri), " Baki aktif: ", baki_perisai)
 	return true
 
 func _popup_perisai(teks: String) -> void:
@@ -432,7 +459,7 @@ func take_damage(amount: float) -> void:
 		return
 
 	# Perisai magnetik menyerap serangan penuh sebelum HP dikurangkan.
-	if _cuba_serap_dengan_perisai():
+	if _cuba_serap_dengan_perisai(amount):
 		return
 	
 	hp = maxi(hp - int(amount), 0)

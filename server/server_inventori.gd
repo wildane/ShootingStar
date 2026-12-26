@@ -99,13 +99,17 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	var ikon_item := _laluan_ikon_item(item)
 	if not boleh_stack_item(id_item):
 		for i in jumlah:
-			senarai.append({
+			var satu_inv := {
 				"id": id_item,
 				"nama": str(item.get("nama", "Item")),
 				"ikon_path": ikon_item,
 				"scene_path": str(item.get("scene_path", "")),
 				"kuantiti": 1,
-			})
+			}
+			DurabilityRef.siapkan(satu_inv, item)
+			if item.has("shield_damage"):
+				satu_inv["shield_damage"] = float(item.get("shield_damage", 0.0))
+			senarai.append(satu_inv)
 		_inventori_klien[email] = senarai
 		_inventori_kotor = true
 		_simpan_inventori()
@@ -131,12 +135,40 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 		"scene_path": str(item.get("scene_path", "")),
 		"kuantiti": jumlah,
 	}
+	DurabilityRef.siapkan(entri_baru, item)
+	if item.has("shield_damage"):
+		entri_baru["shield_damage"] = float(item.get("shield_damage", 0.0))
 	if StatusPemainRef.adalah_makanan_bertimer(id_item):
 		StatusPemainRef.tambah_tamat(entri_baru, jumlah, item.get("masa_tamat", []))
 	senarai.append(entri_baru)
 	_inventori_klien[email] = senarai
 	_inventori_kotor = true
 	_simpan_inventori()
+
+## Ambil tepat satu unit (pilihan ikut durability) dari inventori server.
+func _inventori_ambil_satu(email: String, id_item: String, dura: int = -1) -> Dictionary:
+	var senarai: Array = _konteks_inventori_email(email)
+	for i in range(senarai.size() - 1, -1, -1):
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		if dura >= 0 and DurabilityRef.ada(id_item) and DurabilityRef.nilai(e) != dura:
+			continue
+		var ada := int(e.get("kuantiti", 0))
+		if ada <= 0:
+			continue
+		var salinan: Dictionary = e.duplicate(true)
+		salinan["kuantiti"] = 1
+		DurabilityRef.siapkan(salinan, e)
+		e["kuantiti"] = ada - 1
+		StatusPemainRef.potong_tamat(e, 1)
+		if int(e["kuantiti"]) <= 0:
+			senarai.remove_at(i)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		return salinan
+	return {}
 
 ## Hantar inventori semasa (server-authoritative) kepada klien pemilik.
 func _hantar_inventori(id: int) -> void:
@@ -335,9 +367,12 @@ func _muat_inventori() -> void:
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": kuantiti,
 			}
+			DurabilityRef.siapkan(entri_muat, e)
+			if e.has("shield_damage"):
+				entri_muat["shield_damage"] = float(e.get("shield_damage", 0.0))
 			if StatusPemainRef.adalah_makanan_bertimer(id_item):
 				StatusPemainRef.tambah_tamat(entri_muat, kuantiti, e.get("masa_tamat", []))
-			if not boleh_stack_item(id_item) and kuantiti > 1:
+			if (not boleh_stack_item(id_item) or DurabilityRef.ada(id_item)) and kuantiti > 1:
 				for i in kuantiti:
 					var satu: Dictionary = entri_muat.duplicate(true)
 					satu["kuantiti"] = 1

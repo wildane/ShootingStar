@@ -24,7 +24,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 		var k := int(e.get("kuantiti", 0))
 		if id == "" or id == "<null>" or k <= 0:
 			continue
-		if not boleh_stack_item(id):
+		if not boleh_stack_item(id) or DurabilityRef.ada(id):
 			for i in k:
 				var satu_st := {
 					"id": id,
@@ -33,6 +33,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 					"scene_path": str(e.get("scene_path", "")),
 					"kuantiti": 1,
 				}
+				DurabilityRef.siapkan(satu_st, e)
 				hasil.append(satu_st)
 			continue
 		# Kekalkan setiap entri stack berasingan supaya hasil Split Half tidak
@@ -44,6 +45,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 			"scene_path": str(e.get("scene_path", "")),
 			"kuantiti": k,
 		}
+		DurabilityRef.siapkan(entri_st, e)
 		if StatusPemainRef.adalah_makanan_bertimer(id):
 			StatusPemainRef.muat_tamat_berhenti(entri_st, e)
 		hasil.append(entri_st)
@@ -600,6 +602,13 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			return
 		var sumber: Dictionary = senarai[indeks]
+		if DurabilityRef.ada(id_item) and data.has("durability"):
+			var dura_cari: int = int(data.get("durability", 100))
+			for i in senarai.size():
+				if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item and DurabilityRef.nilai(senarai[i]) == dura_cari:
+					indeks = i
+					sumber = senarai[i]
+					break
 		var ada := int(sumber.get("kuantiti", 0))
 		var ada_total := _inventori_bilangan(email, id_item)
 		var pindah := ada_total if ambil_semua else jumlah_raw
@@ -615,13 +624,15 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		var simpanan: Array = _storage_bersih_simpanan(state.get("simpanan", []))
 		if not boleh_stack_item(id_item):
 			for i in pindah:
-				simpanan.append({
+				var st_baru := {
 					"id": id_item,
 					"nama": str(sumber.get("nama", "Item")),
 					"ikon_path": _laluan_ikon_item(sumber),
 					"scene_path": str(sumber.get("scene_path", "")),
 					"kuantiti": 1,
-				})
+				}
+				DurabilityRef.siapkan(st_baru, sumber)
+				simpanan.append(st_baru)
 		else:
 			var ketemu := false
 			for e in simpanan:
@@ -657,6 +668,12 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
+		if DurabilityRef.ada(id_item) and data.has("durability"):
+			var dura_a: int = int(data.get("durability", 100))
+			for i in simpanan2.size():
+				if typeof(simpanan2[i]) == TYPE_DICTIONARY and str(simpanan2[i].get("id", "")) == id_item and DurabilityRef.nilai(simpanan2[i]) == dura_a:
+					indeks2 = i
+					break
 		var entri: Dictionary = simpanan2[indeks2]
 		var ada_total2 := 0
 		for e2 in simpanan2:

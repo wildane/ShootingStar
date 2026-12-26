@@ -15,6 +15,7 @@ const PART_SLOT: Dictionary = {
 const URUTAN_ASAL: Array = ["belakang", "badan", "kaki", "kepala"]
 const META_SLOT: String = "peralatan_slot"
 const META_MASK: String = "aurora_dipasang"
+const META_DURA: String = "peralatan_dura"
 
 var _slot_item: Dictionary = {}
 var _mask: int = 0
@@ -90,6 +91,12 @@ func slot_aktif(slot: String) -> bool:
 	return str(_slot_item.get(slot, "")) != ""
 
 func _set_slot_items(items, update_meta: bool = true) -> void:
+	var dura_lama: Dictionary = {}
+	var pemain_dura: Node = get_parent()
+	if pemain_dura != null:
+		var mentah_dura = pemain_dura.get_meta(META_DURA, {})
+		if typeof(mentah_dura) == TYPE_DICTIONARY:
+			dura_lama = (mentah_dura as Dictionary).duplicate()
 	var bersih: Dictionary = {}
 	if typeof(items) == TYPE_DICTIONARY:
 		for slot in DefRef.SLOTS:
@@ -106,10 +113,15 @@ func _set_slot_items(items, update_meta: bool = true) -> void:
 		var bit: int = int(DefRef.bit_aurora(str(_slot_item[slot])))
 		if bit != 0:
 			_mask |= bit
+	# Kekalkan durability item yang sama; item baharu mula 100.
+	var dura_baru: Dictionary = {}
+	for slot in _slot_item.keys():
+		dura_baru[str(slot)] = clampi(int(dura_lama.get(str(slot), 100)), 0, 100)
 	var pemain: Node = get_parent()
 	if update_meta and pemain != null:
 		pemain.set_meta(META_SLOT, _slot_item.duplicate())
 		pemain.set_meta(META_MASK, _mask)
+		pemain.set_meta(META_DURA, dura_baru)
 	_bina_lapisan()
 	_kemas_kini_lapisan()
 

@@ -1,5 +1,7 @@
 extends Node
 
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
+
 ## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.
 func boleh_stack_item(id_item: String) -> bool:
 	if id_item.begins_with("drone_"):
@@ -543,8 +545,18 @@ func _klien_ada_alat_untuk_aksi(id_klien: int, aksi: String) -> bool:
 		id_alat = "item_0044"
 	else:
 		return false
-	return str((tw as Dictionary).get("left_hand", "")) == id_alat \
-			or str((tw as Dictionary).get("right_hand", "")) == id_alat
+	var slot_tangan := ""
+	if str((tw as Dictionary).get("left_hand", "")) == id_alat:
+		slot_tangan = "left_hand"
+	elif str((tw as Dictionary).get("right_hand", "")) == id_alat:
+		slot_tangan = "right_hand"
+	if slot_tangan == "":
+		return false
+	var peta = (rekod as Dictionary).get("tool_weapon_dura", {})
+	if typeof(peta) == TYPE_DICTIONARY and DurabilityRef.ada(id_alat):
+		if int((peta as Dictionary).get(slot_tangan, 100)) <= 0:
+			return false
+	return true
 
 ## Bersihkan peta equipment {slot: id_item} daripada data klien/fail.
 func _normalis_peralatan_mp(mentah) -> Dictionary:
@@ -604,6 +616,9 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 		"aurora": int(klien.get("aurora", 0)),
 		"peralatan": _normalis_peralatan_mp(klien.get("peralatan", {})),
 		"tool_weapon": _normalis_tool_weapon_mp(klien.get("tool_weapon", {})),
+		"suit_dura": clampi(int(klien.get("suit_dura", 100)), 0, 100),
+		"peralatan_dura": klien.get("peralatan_dura", {}) if typeof(klien.get("peralatan_dura", {})) == TYPE_DICTIONARY else {},
+		"tool_weapon_dura": klien.get("tool_weapon_dura", {}) if typeof(klien.get("tool_weapon_dura", {})) == TYPE_DICTIONARY else {},
 		"equip_dipindah": equip_dipindah,
 		"jantina": "perempuan" if str(klien.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki",
 		"kepala": kepala,
@@ -631,6 +646,9 @@ func _muat_lokasi() -> void:
 				"aurora": v.get("aurora", 0),
 				"peralatan": v.get("peralatan", {}),
 				"tool_weapon": v.get("tool_weapon", {}),
+				"suit_dura": v.get("suit_dura", 100),
+				"peralatan_dura": v.get("peralatan_dura", {}),
+				"tool_weapon_dura": v.get("tool_weapon_dura", {}),
 				"jantina": v.get("jantina", "lelaki"),
 				"kepala": v.get("kepala", 87),
 			}, bool(v.get("equip_dipindah", false)))

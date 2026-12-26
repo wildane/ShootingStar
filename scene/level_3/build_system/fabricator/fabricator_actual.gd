@@ -22,7 +22,6 @@ const LALUAN_PICKAXE := "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn"
 const ID_DRILL := "item_0045"
 const IKON_DRILL := "res://scene/Item/0045Drill/Image_drill.png"
 const LALUAN_DRILL := "res://scene/Item/0045Drill/0045Drill.tscn"
-const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 
 func _ready() -> void:

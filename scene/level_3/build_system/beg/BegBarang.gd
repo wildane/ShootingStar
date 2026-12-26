@@ -2,6 +2,7 @@ class_name BegBarang
 extends Node2D
 
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 ## Beg barang yang jatuh bila pemain, perabot atau kapal musnah.
 ## Satu struktur simpanan yang sama dengan kapal/storage: setiap entri
@@ -424,6 +425,7 @@ static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary
 					"scene_path": scene_path,
 					"kuantiti": jumlah,
 				}
+				DurabilityRef.siapkan(baru, e)
 				if SPR.adalah_makanan_bertimer(id):
 					SPR.tambah_tamat(baru, jumlah, e.get("masa_tamat", []))
 				hasil.append(baru)
@@ -442,6 +444,8 @@ static func senarai_untuk_data(senarai: Array) -> Array:
 		}
 		if e.has("masa_tamat"):
 			entri["masa_tamat"] = e.get("masa_tamat")
+		if e.has("durability"):
+			entri["durability"] = DurabilityRef.nilai(e)
 		hasil.append(entri)
 	return hasil
 
@@ -483,6 +487,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 				"scene_path": scene_path_satu,
 				"kuantiti": 1,
 			}
+			DurabilityRef.siapkan(satu, data)
 			var SPR_unit = load("res://scene/astro/StatusPemain.gd")
 			SPR_unit.tambah_tamat(satu, 1, data.get("masa_tamat", []))
 			simpanan.append(satu)

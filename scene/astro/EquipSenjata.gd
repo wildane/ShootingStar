@@ -232,6 +232,9 @@ static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
 	var items: Dictionary = slot_items(pemain)
 	for slot in SLOTS_TANGAN:
 		if str(items.get(slot, "")) == cari:
+			var d: Dictionary = data_slot(pemain, str(slot))
+			if not d.is_empty() and int(d.get("durability", 100)) <= 0:
+				return ""
 			return str(slot)
 	return ""
 
@@ -273,6 +276,7 @@ static func data_lalai(id_item: String) -> Dictionary:
 			"ikon_path": str(d.get("ikon_path", "")),
 			"scene_path": str(d.get("scene_path", "")),
 			"kuantiti": 1,
+			"durability": 100,
 		}
 	if DATA_ALAT.has(id_item):
 		var a: Dictionary = DATA_ALAT[id_item]
@@ -290,6 +294,7 @@ static func data_lalai(id_item: String) -> Dictionary:
 			"ikon_path": str(a.get("ikon_path", "")),
 			"scene_path": str(a.get("scene_path", "")),
 			"kuantiti": 1,
+			"durability": 100,
 		}
 	var ikon_path: String = str(IKON_MENGIKUT_ID.get(id_item, ""))
 	var ikon: Texture2D = null
@@ -315,6 +320,7 @@ static func _data_bersih(data: Dictionary, id_item: String) -> Dictionary:
 		"ikon_path": str(data.get("ikon_path", lalai.get("ikon_path", ""))),
 		"scene_path": str(data.get("scene_path", lalai.get("scene_path", ""))),
 		"kuantiti": 1,
+		"durability": clampi(int(data.get("durability", lalai.get("durability", 100))), 0, 100),
 	}
 	if not (hasil["ikon"] is Texture2D) and str(hasil.get("ikon_path", "")) != "":
 		var laluan := str(hasil["ikon_path"])
@@ -354,6 +360,21 @@ static func set_slot(pemain: Node, slot: String, id_item: String, data: Dictiona
 	# Pistol ikut slot tangan secara automatik: keluar bila Gun di tangan,
 	# tersimpan bila Gun dikeluarkan.
 	_selaraskan_pistol(pemain)
+
+## Kemas kini durability sahaja tanpa menyentuh slot/visual (untuk drain).
+static func set_dura_slot(pemain: Node, slot: String, dura: int) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var s: String = _normalis_slot(slot)
+	if not SLOTS.has(s):
+		return
+	var peta: Dictionary = _data_meta(pemain)
+	var d: Dictionary = peta.get(s, {})
+	if d.is_empty():
+		return
+	d["durability"] = clampi(dura, 0, 100)
+	peta[s] = d
+	pemain.set_meta(META_DATA, peta)
 
 static func _id_tangan_sah(id_item: String) -> bool:
 	return adalah_alat_tangan(id_item)
@@ -436,5 +457,6 @@ static func data_untuk_simpan(pemain: Node) -> Dictionary:
 			"nama": str(d.get("nama", "")),
 			"ikon_path": str(d.get("ikon_path", "")),
 			"scene_path": str(d.get("scene_path", "")),
+			"durability": clampi(int(d.get("durability", 100)), 0, 100),
 		}
 	return hasil

@@ -1,0 +1,392 @@
+extends RefCounted
+
+## Logik kongsi SP & MP untuk durability, kos repair dan hasil scrap.
+## Semua item di DURABLE tidak stack (satu unit satu slot) dan ada durability
+## 0..100. Item lama tanpa medan durability dianggap 100.
+
+const MAX: int = 100
+const OVERLAY_PATH: String = "res://assets/ui/durability_broken_overlay_v3.png"
+const OVERLAY_TEX: Texture2D = preload("res://assets/ui/durability_broken_overlay_v3.png")
+
+const ID_SHIELD: String = "item_0014"
+const ID_SUIT: String = "item_0037"
+const ID_DRONE_RINGAN: String = "drone_ringan"
+const ID_DRONE_SEDERHANA: String = "drone_sederhana"
+const ID_DRONE_BERAT: String = "drone_berat"
+const ID_PISTOL: String = "item_0043"
+const ID_PICKAXE: String = "item_0044"
+const ID_DRILL: String = "item_0045"
+const ID_BACKPACK: String = "item_0042"
+const ID_HELMET: String = "item_0039"
+
+const DURABLE: Array = [
+	"item_0014", "item_0037", "item_0038", "item_0039", "item_0040",
+	"item_0041", "item_0042", "item_0043", "item_0044", "item_0045",
+	"drone_ringan", "drone_sederhana", "drone_berat",
+]
+
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const PenandaRef := preload("res://scene/Item/PenandaDurability.gd")
+
+static func ada(id_item: String) -> bool:
+	return DURABLE.has(id_item)
+
+static func nilai(data) -> int:
+	if typeof(data) != TYPE_DICTIONARY:
+		return MAX
+	var d: Dictionary = data
+	if not ada(str(d.get("id", ""))):
+		return MAX
+	return clampi(int(d.get("durability", MAX)), 0, MAX)
+
+static func set_nilai(data: Dictionary, nilai_baru: int) -> void:
+	if not ada(str(data.get("id", ""))):
+		return
+	data["durability"] = clampi(nilai_baru, 0, MAX)
+
+## Pastikan item durable ada medan durability (item lama = 100).
+static func siapkan(data: Dictionary, sumber: Dictionary = {}) -> Dictionary:
+	if not data.is_empty() and ada(str(data.get("id", ""))):
+		if not data.has("durability"):
+			if not sumber.is_empty() and sumber.has("durability"):
+				data["durability"] = clampi(int(sumber.get("durability", MAX)), 0, MAX)
+			else:
+				data["durability"] = MAX
+		data["durability"] = clampi(int(data.get("durability", MAX)), 0, MAX)
+	return data
+
+static func salin_dura(sumber: Dictionary, sasaran: Dictionary) -> Dictionary:
+	if ada(str(sumber.get("id", ""))):
+		sasaran["durability"] = nilai(sumber)
+	return sasaran
+
+## Pecahkan stack lama: item durable dengan kuantiti > 1 jadi satu entri setiap
+## unit dengan durability sendiri. Mutasi senarai di tempatnya.
+static func pecah_senarai(senarai) -> bool:
+	if typeof(senarai) != TYPE_ARRAY:
+		return false
+	var arr: Array = senarai
+	var berubah: bool = false
+	var i: int = 0
+	while i < arr.size():
+		var e = arr[i]
+		if typeof(e) != TYPE_DICTIONARY:
+			i += 1
+			continue
+		var d: Dictionary = e
+		var id_item: String = str(d.get("id", ""))
+		if not ada(id_item):
+			i += 1
+			continue
+		if not d.has("durability"):
+			d["durability"] = MAX
+			berubah = true
+		var dur: int = nilai(d)
+		var banyak: int = maxi(1, int(d.get("kuantiti", 1)))
+		if banyak > 1:
+			d["kuantiti"] = 1
+			d["durability"] = dur
+			for n in range(1, banyak):
+				var satu: Dictionary = d.duplicate(true)
+				satu["kuantiti"] = 1
+				satu["durability"] = dur
+				arr.insert(i + n, satu)
+			berubah = true
+		i += banyak
+	return berubah
+
+static func kurangkan(data: Dictionary, n: int = 1) -> int:
+	if data.is_empty() or not ada(str(data.get("id", ""))) or n <= 0:
+		return nilai(data)
+	var baru: int = maxi(0, nilai(data) - n)
+	data["durability"] = baru
+	return baru
+
+## Kos repair ikut durability hilang. Setiap bahan resipi:
+## ceil(qty * (100 - durability) / 400), minimum 1.
+static func kos_repair(resipi: Dictionary, durability: int) -> Array:
+	var hasil: Array = []
+	var hilang: int = clampi(MAX - clampi(durability, 0, MAX), 0, MAX)
+	for b in resipi.get("bahan", []):
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		var qty: int = maxi(1, int(b.get("kuantiti", 1)))
+		var perlu: int = maxi(1, int(ceil(float(qty * hilang) / 400.0)))
+		hasil.append({
+			"id": str(b.get("id", "")),
+			"nama": str(b.get("nama", "Item")),
+			"ikon": b.get("ikon", ""),
+			"kuantiti": perlu,
+		})
+	return hasil
+
+## Hasil scrap ikut durability. durability > 0:
+## max(1, floor(qty * durability / 100)) setiap bahan. durability == 0:
+## 1 unit bahan asas pertama sahaja.
+static func hasil_scrap(resipi: Dictionary, durability: int) -> Array:
+	var hasil: Array = []
+	var bahan: Array = resipi.get("bahan", [])
+	if clampi(durability, 0, MAX) <= 0:
+		for b in bahan:
+			if typeof(b) == TYPE_DICTIONARY:
+				hasil.append({
+					"id": str(b.get("id", "")),
+					"nama": str(b.get("nama", "Item")),
+					"ikon": b.get("ikon", ""),
+					"kuantiti": 1,
+				})
+				break
+		return hasil
+	for b in bahan:
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		var qty: int = maxi(1, int(b.get("kuantiti", 1)))
+		var dapat: int = maxi(1, int(floor(float(qty * clampi(durability, 0, MAX)) / 100.0)))
+		hasil.append({
+			"id": str(b.get("id", "")),
+			"nama": str(b.get("nama", "Item")),
+			"ikon": b.get("ikon", ""),
+			"kuantiti": dapat,
+		})
+	return hasil
+
+## Resipi pertama yang menghasilkan id_item dalam senarai perabot.
+static func cari_resipi(resipi_list: Array, id_item: String) -> Dictionary:
+	if id_item == "":
+		return {}
+	for r in resipi_list:
+		if typeof(r) != TYPE_DICTIONARY:
+			continue
+		for k in r.get("keluaran", []):
+			if typeof(k) == TYPE_DICTIONARY and str(k.get("id", "")) == id_item:
+				return r
+	return {}
+
+static func boleh_repair(resipi_list: Array, id_item: String) -> bool:
+	return ada(id_item) and not cari_resipi(resipi_list, id_item).is_empty()
+
+static func boleh_scrap(resipi_list: Array, id_item: String) -> bool:
+	return boleh_repair(resipi_list, id_item)
+
+## Teks durability untuk ruang detail item (English): " - Durability 80/100".
+static func teks_butiran(data: Dictionary) -> String:
+	if not ada(str(data.get("id", ""))):
+		return ""
+	return " - Durability %d/%d" % [nilai(data), MAX]
+
+## Lampirkan bar kecil + overlay retak pada slot (saiz slot tidak berubah).
+static func pasang_penanda(slot: Control, data: Dictionary) -> void:
+	if slot == null or not is_instance_valid(slot) or data.is_empty():
+		return
+	if not ada(str(data.get("id", ""))):
+		return
+	var p = PenandaRef.new()
+	p.name = "PenandaDurability"
+	p.data = data
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	p.z_index = 2
+
+# ==========================================================
+# DATA PERALATAN DIPAKAI (SP & MP)
+# ==========================================================
+static func data_alat(pemain: Node, slot: String) -> Dictionary:
+	if pemain == null or not is_instance_valid(pemain):
+		return {}
+	var d: Dictionary = EquipSenjataRef.data_slot(pemain, slot)
+	if d.is_empty() or str(d.get("id", "")) != EquipSenjataRef.item_slot(pemain, slot):
+		var id_item: String = EquipSenjataRef.item_slot(pemain, slot)
+		if id_item == "":
+			return {}
+		d = EquipSenjataRef.data_lalai(id_item)
+	return siapkan(d)
+
+static func data_aurora(pemain: Node, slot: String) -> Dictionary:
+	if pemain == null or not is_instance_valid(pemain):
+		return {}
+	if EquipAuroraRef.item_slot(pemain, slot) == "":
+		return {}
+	var d: Dictionary = EquipAuroraRef.data_item(slot)
+	if d.is_empty():
+		return {}
+	d["durability"] = EquipAuroraRef.dura_slot(pemain, slot)
+	return d
+
+static func data_suit(pemain: Node) -> Dictionary:
+	if pemain == null or not is_instance_valid(pemain) or not EquipSuitRef.suit_aktif(pemain):
+		return {}
+	var d: Dictionary = EquipSuitRef.data_suit()
+	d["durability"] = EquipSuitRef.dura_aktif(pemain)
+	return d
+
+## Semua item peralatan/senjata yang sedang dipakai: [{slot, jenis, data}].
+static func senarai_dipakai(pemain: Node) -> Array:
+	var hasil: Array = []
+	if pemain == null or not is_instance_valid(pemain):
+		return hasil
+	if EquipSuitRef.suit_aktif(pemain):
+		var ds: Dictionary = data_suit(pemain)
+		if not ds.is_empty():
+			hasil.append({"slot": "suit", "jenis": "suit", "data": ds})
+	for slot in EquipAuroraRef.SLOTS:
+		var da: Dictionary = data_aurora(pemain, str(slot))
+		if not da.is_empty():
+			hasil.append({"slot": str(slot), "jenis": "aurora", "data": da})
+	for slot in EquipSenjataRef.SLOTS:
+		var dt: Dictionary = data_alat(pemain, str(slot))
+		if not dt.is_empty():
+			hasil.append({"slot": str(slot), "jenis": "senjata", "data": dt})
+	return hasil
+
+## Kurangkan durability item yang sedang dipakai (alat/senjata).
+## Pulangkan durability baru (-1 jika tiada item sedemikian).
+static func kurangkan_alat(pemain: Node, slot: String, n: int = 1) -> int:
+	var d: Dictionary = data_alat(pemain, slot)
+	if d.is_empty():
+		return -1
+	var id_item: String = str(d.get("id", ""))
+	if not ada(id_item):
+		return -1
+	var baru: int = kurangkan(d, n)
+	if baru > 0:
+		EquipSenjataRef.set_dura_slot(pemain, slot, baru)
+	else:
+		patah_alat(pemain, slot, d)
+	return baru
+
+static func patah_alat(pemain: Node, slot: String, data: Dictionary = {}) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	if data.is_empty():
+		data = data_alat(pemain, slot)
+	var id_item: String = str(data.get("id", ""))
+	EquipSenjataRef.set_slot(pemain, slot, "", {})
+	if id_item == "":
+		return
+	_token_ke_beg(pemain, data, slot, "left_hand" if slot == "left_hand" or slot == "right_hand" else "drone")
+
+static func kurangkan_aurora(pemain: Node, slot: String, n: int = 1) -> int:
+	if pemain == null or not is_instance_valid(pemain):
+		return -1
+	var d: Dictionary = data_aurora(pemain, slot)
+	if d.is_empty() or not ada(str(d.get("id", ""))):
+		return -1
+	var baru: int = maxi(0, nilai(d) - n)
+	EquipAuroraRef.set_dura(pemain, slot, baru)
+	if baru <= 0:
+		patah_aurora(pemain, slot)
+	return baru
+
+static func patah_aurora(pemain: Node, slot: String) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var d: Dictionary = data_aurora(pemain, slot)
+	var id_item: String = str(d.get("id", ""))
+	if id_item == "":
+		return
+	d["durability"] = 0
+	EquipAuroraRef.set_item(pemain, slot, "")
+	EquipAuroraRef.set_dura(pemain, slot, MAX)
+	_token_ke_beg(pemain, d, slot, "aurora")
+
+static func kurangkan_suit(pemain: Node, n: int = 1) -> int:
+	if pemain == null or not is_instance_valid(pemain) or not EquipSuitRef.suit_aktif(pemain):
+		return -1
+	var baru: int = maxi(0, EquipSuitRef.dura_aktif(pemain) - n)
+	EquipSuitRef.set_dura_aktif(pemain, baru)
+	if baru <= 0:
+		patah_suit(pemain)
+	return baru
+
+static func patah_suit(pemain: Node) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var d: Dictionary = data_suit(pemain)
+	if d.is_empty():
+		return
+	d["durability"] = 0
+	EquipSuitRef.set_aktif(pemain, false)
+	EquipSuitRef.set_dura_aktif(pemain, MAX)
+	_token_ke_beg(pemain, d, "suit", "suit")
+
+## Pulangkan item patah ke Player inventory (SP) atau minta server (MP).
+static func _token_ke_beg(pemain: Node, data: Dictionary, slot: String, jenis: String) -> void:
+	var mp: bool = _mp_klien()
+	var inv = pemain.get_node_or_null("/root/InventoryManager") if pemain.is_inside_tree() else null
+	if inv == null and pemain.is_inside_tree():
+		inv = pemain.get_tree().root.get_node_or_null("InventoryManager")
+	if mp:
+		# Server akan pindahkan item yang sama (dengan durability) ke inventori.
+		if NetworkManager.has_method("dur_patah"):
+			NetworkManager.dur_patah(str(data.get("id", "")), slot, jenis, data)
+		if inv != null:
+			inv.tambah_item(data, true)
+			inv.kemas_kini_selepas_batch()
+	else:
+		if inv != null:
+			inv.tambah_item(data, true)
+			inv.kemas_kini_selepas_batch()
+	_sync_ke_server()
+
+static func _mp_klien() -> bool:
+	var root := (Engine.get_main_loop() as SceneTree).root if Engine.get_main_loop() is SceneTree else null
+	if root == null:
+		return false
+	var nm = root.get_node_or_null("NetworkManager")
+	if nm == null:
+		return false
+	return bool(nm.get("aktif")) and not bool(nm.get("mod_server")) and bool(nm.get("is_ready"))
+
+## Hantar snapshot durability peralatan yang dipakai ke server MP.
+static func equip_dura(pemain: Node) -> Dictionary:
+	var hasil: Dictionary = {"suit": MAX, "tool_weapon": {}, "peralatan": {}}
+	if pemain == null or not is_instance_valid(pemain):
+		return hasil
+	if EquipSuitRef.suit_aktif(pemain):
+		hasil["suit"] = EquipSuitRef.dura_aktif(pemain)
+	for slot in EquipAuroraRef.SLOTS:
+		if EquipAuroraRef.item_slot(pemain, str(slot)) != "":
+			(hasil["peralatan"] as Dictionary)[str(slot)] = EquipAuroraRef.dura_slot(pemain, str(slot))
+	for slot in EquipSenjataRef.SLOTS:
+		var d: Dictionary = data_alat(pemain, str(slot))
+		if not d.is_empty():
+			(hasil["tool_weapon"] as Dictionary)[str(slot)] = nilai(d)
+	return hasil
+
+static func _sync_ke_server() -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root if Engine.get_main_loop() is SceneTree else null
+	if root == null:
+		return
+	var nm = root.get_node_or_null("NetworkManager")
+	if nm == null or not bool(nm.get("aktif")) or bool(nm.get("mod_server")) or not bool(nm.get("is_ready")):
+		return
+	if nm.has_method("dur_sync"):
+		var pokok := root.get_tree() if root is Node else null
+		if pokok == null:
+			return
+		var pemain: Node = EquipSuitRef.cari_pemain_tempatan(pokok)
+		if pemain != null:
+			nm.call("dur_sync", equip_dura(pemain))
+
+## Terapkan durability peralatan daripada snapshot server/client lain.
+static func pakai_equip_dura(pemain: Node, data) -> void:
+	if pemain == null or not is_instance_valid(pemain) or typeof(data) != TYPE_DICTIONARY:
+		return
+	var d: Dictionary = data
+	if EquipSuitRef.suit_aktif(pemain) and d.has("suit"):
+		EquipSuitRef.set_dura_aktif(pemain, clampi(int(d.get("suit", MAX)), 0, MAX))
+	var peta_aurora = d.get("peralatan", {})
+	if typeof(peta_aurora) == TYPE_DICTIONARY:
+		for slot in (peta_aurora as Dictionary).keys():
+			if EquipAuroraRef.item_slot(pemain, str(slot)) != "":
+				EquipAuroraRef.set_dura(pemain, str(slot), clampi(int((peta_aurora as Dictionary).get(slot, MAX)), 0, MAX))
+	var peta_tw = d.get("tool_weapon", {})
+	if typeof(peta_tw) == TYPE_DICTIONARY:
+		for slot in (peta_tw as Dictionary).keys():
+			var dt: Dictionary = data_alat(pemain, str(slot))
+			if dt.is_empty():
+				continue
+			EquipSenjataRef.set_dura_slot(pemain, str(slot), clampi(int((peta_tw as Dictionary).get(slot, MAX)), 0, MAX))

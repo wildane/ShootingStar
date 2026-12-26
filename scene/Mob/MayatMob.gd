@@ -3,6 +3,7 @@ extends Area2D
 
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 ## Mayat mob yang boleh di-harvest pemain.
 ##
@@ -213,6 +214,10 @@ func harvest() -> void:
 	if _baki <= 0:
 		return
 	_baki -= 1
+	if _pemain_harvest != null and is_instance_valid(_pemain_harvest):
+		var tangan: String = EquipSenjataRef.tangan_untuk_aksi(_pemain_harvest, "harvest")
+		if tangan != "":
+			DurabilityRef.kurangkan_alat(_pemain_harvest, tangan, 1)
 	_ketuk()
 	_tanda_ketukan_alat_pemain(_pemain_harvest)
 	# Ketukan pertama: harvest_sekali mengandungi satu ketuk kapak + chime.

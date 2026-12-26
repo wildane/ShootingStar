@@ -1,0 +1,118 @@
+extends Node
+
+## Ujian headless durability: formula repair/scrap, pecah stack, drain alat,
+## auto-unequip pada 0, penanda slot, dan simpan/muat durability inventori.
+
+const DurRef := preload("res://scene/Item/Durability.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+
+var lulus: bool = true
+
+func _ready() -> void:
+	NetworkManager.aktif = false
+	call_deferred("_jalan")
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+	if not lulus:
+		pass
+
+func _buat_pemain() -> Node2D:
+	var pemain := Node2D.new()
+	pemain.name = "PlayerDuraUji"
+	pemain.add_to_group("Player")
+	pemain.set_meta("local", true)
+	var sprite := Node2D.new()
+	sprite.name = "SpriteAngkasa"
+	pemain.add_child(sprite)
+	add_child(pemain)
+	return pemain
+
+func _tolak_semua_inv() -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	inv.senarai_barang.clear()
+
+func _jalan() -> void:
+	var resipi := {"bahan": [
+		{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 4},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 2},
+	]}
+	var kos0: Array = DurRef.kos_repair(resipi, 0)
+	_semak(int(kos0[0]["kuantiti"]) == 1 and int(kos0[1]["kuantiti"]) == 1, "Kos repair dur 0 minimum 1 setiap bahan")
+	var kos50: Array = DurRef.kos_repair(resipi, 50)
+	_semak(int(kos50[0]["kuantiti"]) == 1 and int(kos50[1]["kuantiti"]) == 1, "Kos repair dur 50 minimum 1 setiap bahan")
+	var resipi_besar := {"bahan": [{"id": "item_0001", "nama": "Iron", "kuantiti": 20}]}
+	_semak(int(DurRef.kos_repair(resipi_besar, 0)[0]["kuantiti"]) == 5, "Kos repair ceil(20*100/400)=5")
+	var scrap50: Array = DurRef.hasil_scrap({"bahan": [{"id": "item_0001", "nama": "Iron", "kuantiti": 5}]}, 50)
+	_semak(int(scrap50[0]["kuantiti"]) == 2, "Scrap dur 50 floor(5*50/100)=2")
+	var scrap1: Array = DurRef.hasil_scrap({"bahan": [{"id": "item_0001", "nama": "Iron", "kuantiti": 5}]}, 1)
+	_semak(int(scrap1[0]["kuantiti"]) == 1, "Scrap dur 1 minimum 1")
+	var scrap0: Array = DurRef.hasil_scrap(resipi, 0)
+	_semak(scrap0.size() == 1 and str(scrap0[0]["id"]) == "item_0001" and int(scrap0[0]["kuantiti"]) == 1, "Scrap dur 0 dapat 1 bahan asas pertama sahaja")
+
+	var senarai: Array = [{"id": "item_0044", "nama": "Pickaxe", "kuantiti": 3, "durability": 40}]
+	DurRef.pecah_senarai(senarai)
+	_semak(senarai.size() == 3 and int(senarai[0]["kuantiti"]) == 1 and int(senarai[1]["durability"]) == 40, "Stack lama dipecah ikut durability")
+	_semak(not DurRef.ada("item_0001") and DurRef.ada("item_0044") and DurRef.ada("drone_ringan"), "Senarai item durable")
+
+	var inv = get_node_or_null("/root/InventoryManager")
+	_tolak_semua_inv()
+	inv.tambah_item({"id": "item_0044", "nama": "Pickaxe", "ikon": null}, true)
+	inv.tambah_item({"id": "item_0044", "nama": "Pickaxe", "ikon": null}, true)
+	_semak(inv.senarai_barang.size() == 2 and int(inv.senarai_barang[0]["durability"]) == 100, "Pickaxe baru durability 100 dan tak stack")
+	inv.senarai_barang[1]["durability"] = 55
+	DurRef.set_nilai(inv.senarai_barang[0], 30)
+
+	var pemain := _buat_pemain()
+	EquipSenjataRef.set_slot_items(pemain, {})
+	var data_alat := {"id": "item_0044", "nama": "Pickaxe", "durability": 1}
+	EquipSenjataRef.set_slot(pemain, "right_hand", "item_0044", data_alat)
+	_tolak_semua_inv()
+	var dur_baru: int = DurRef.kurangkan_alat(pemain, "right_hand", 1)
+	_semak(dur_baru == 0, "Pickaxe -1 capai 0")
+	_semak(EquipSenjataRef.item_slot(pemain, "right_hand") == "", "Tool 0 auto-unequip")
+	_semak(inv.senarai_barang.size() == 1 and str(inv.senarai_barang[0]["id"]) == "item_0044" and int(inv.senarai_barang[0]["durability"]) == 0, "Tool patah kembali ke beg dengan durability 0")
+	_semak(not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"), "Tool 0 tak boleh harvest")
+	EquipSenjataRef.set_slot(pemain, "right_hand", "item_0045", {"id": "item_0045", "durability": 0})
+	_semak(not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"), "Tool 0 tak boleh mining")
+
+	# Shield: -1 durability setiap 10 damage terkumpul; tidak consume.
+	_tolak_semua_inv()
+	inv.tambah_item({"id": "item_0014", "nama": "Magnetic Shield", "ikon": null, "durability": 100}, true)
+	var hc_skrip = load("res://scene/astro/HealthComponent.gd")
+	var hc = hc_skrip.new()
+	pemain.add_child(hc)
+	await get_tree().process_frame
+	for i in 6:
+		hc._cuba_serap_dengan_perisai(2.0)
+	_semak(inv.senarai_barang.size() == 1 and int(inv.senarai_barang[0]["durability"]) == 99, "Shield -1 setiap 10 damage dan tidak hilang")
+	inv.senarai_barang[0]["durability"] = 0
+	_semak(not hc.perisai_sedia(), "Shield 0 tiada effect")
+	hc.queue_free()
+
+	# Equip Aurora & Suit simpan durability.
+	_tolak_semua_inv()
+	EquipAuroraRef.set_slot_items(pemain, {})
+	EquipAuroraRef.set_slot(pemain, "backpack", true)
+	EquipAuroraRef.set_dura(pemain, "backpack", 42)
+	_semak(int(DurRef.data_aurora(pemain, "backpack").get("durability", -1)) == 42, "Durability jetpack disimpan")
+	EquipSuitRef.set_aktif(pemain, true)
+	EquipSuitRef.set_dura_aktif(pemain, 77)
+	_semak(int(EquipSuitRef.data_suit_aktif(pemain).get("durability", -1)) == 77, "Durability suit disimpan")
+
+	# Penanda overlay/bar dipasang tanpa ubah saiz slot.
+	var slot := Control.new()
+	slot.custom_minimum_size = Vector2(40, 40)
+	slot.size = Vector2(40, 40)
+	add_child(slot)
+	DurRef.pasang_penanda(slot, {"id": "item_0044", "durability": 0})
+	_semak(slot.get_node_or_null("PenandaDurability") != null and slot.custom_minimum_size == Vector2(40, 40), "Penanda durability dipasang, saiz slot kekal")
+
+	print("HASIL DURABILITY: " + ("LULUS" if lulus else "GAGAL"))
+	get_tree().quit(0 if lulus else 1)

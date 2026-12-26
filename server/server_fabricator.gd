@@ -174,7 +174,9 @@ func _fabricator_pemain_bersihkan(s: Dictionary) -> void:
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				hasil.append({"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2})
+				var satu_f := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
+				DurabilityRef.siapkan(satu_f, e)
+				hasil.append(satu_f)
 	s["hasil"] = hasil
 	if not bool(s.get("sedang", false)):
 		s["baki"] = 0
@@ -364,7 +366,9 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 			hasil.remove_at(i)
 			s["hasil"] = hasil
 			if banyak > 0:
-				_inventori_tambah(email, {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", ""))}, banyak)
+				var ambil_fab: Dictionary = {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", ""))}
+				DurabilityRef.siapkan(ambil_fab, e)
+				_inventori_tambah(email, ambil_fab, banyak)
 				_hantar_inventori(id)
 		_simpan_fabricator_pemain()
 		_hantar_fabricator_pemain_state(s)

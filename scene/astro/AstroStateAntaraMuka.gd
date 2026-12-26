@@ -2,6 +2,7 @@ extends Node
 class_name AstroAntaramuka
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 var astro: CharacterBody2D  # Rujukan kepada Astro2 utama
 
@@ -135,6 +136,11 @@ func set_jet_aktif(hidup: bool) -> void:
 	if jet == null:
 		return
 	if hidup:
+		# Jetpack hanya berfungsi jika Aurora Backpack dipakai dan durability > 0.
+		if EquipAuroraRef.item_slot(astro, "backpack") != "item_0042" \
+				or EquipAuroraRef.dura_slot(astro, "backpack") <= 0:
+			jet.emitting = false
+			return
 		jet.emitting = true
 		return
 	jet.emitting = false

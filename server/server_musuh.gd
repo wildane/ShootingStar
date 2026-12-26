@@ -294,6 +294,8 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0,
 		return
 	if not dari_kapal and not _klien_ada_alat_untuk_aksi(id_klien, "lombong"):
 		return
+	if not dari_kapal:
+		_dur_turun_alat_tangan(id_klien, "item_0045", 1)
 	if _dunia == null or not is_instance_valid(_dunia) or id_musuh <= 0:
 		return
 	# Had klien kekal 20. Ketukan gerudi Mining Ship dikira server dan formula

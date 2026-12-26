@@ -140,6 +140,7 @@ func _hantar_world() -> void:
 			"aurora": int(klien.get("aurora", 0)),
 			"peralatan": klien.get("peralatan", {}),
 			"tool_weapon": klien.get("tool_weapon", {}),
+			"equip_dura": {"suit": int(klien.get("suit_dura", 100)), "tool_weapon": klien.get("tool_weapon_dura", {}), "peralatan": klien.get("peralatan_dura", {})},
 			"senjata_aktif": str(klien.get("senjata_aktif", "")),
 			"hunger": float(vp.get("hunger", 100.0)),
 			"thirsty": float(vp.get("thirsty", 100.0)),
@@ -220,6 +221,7 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			var hp_sebelum := int(m.get("hp"))
 			if hp_sebelum <= 0:
 				return
+			_dur_turun_alat_tangan(id_klien, "item_0045", 1)
 			# Posisi dunia objek diambil sebelum destroy() membuang nod; klien
 			# perlukan x/y ini untuk meletakkan popup "+N" pada objek sebenar.
 			var pos_met: Vector2 = (m as Node2D).global_position

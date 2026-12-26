@@ -44,6 +44,7 @@ const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
 const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 ## Panggil fungsi static NetworkManager melalui skrip (elak panggil static pada
 ## instance autoload).
 const SkripNetwork := preload("res://NetworkManager.gd")
@@ -128,6 +129,7 @@ var _bekas_meteorit: Node2D = null
 var _masa_hantar := 0.0
 var _senjata_aktif_dihantar: String = ""
 var _tool_weapon_dihantar: Dictionary = {}
+var _equip_dura_dihantar: Dictionary = {}
 ## Lokasi tersimpan (daripada init) belum dipakai pada pemain tempatan.
 var _pos_tersimpan_dipaka := false
 ## Permintaan grid awal sudah dihantar untuk dunia ini.
@@ -631,6 +633,14 @@ func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
 		EquipAuroraRef.set_slot_items(pemain, {})
 	if data.has("tool_weapon") and typeof(data.get("tool_weapon")) == TYPE_DICTIONARY:
 		EquipSenjataRef.set_slot_items(pemain, data.get("tool_weapon", {}))
+	if data.has("equip_dura"):
+		DurabilityRef.pakai_equip_dura(pemain, data.get("equip_dura", {}))
+	elif data.has("suit_dura") or data.has("peralatan_dura") or data.has("tool_weapon_dura"):
+		DurabilityRef.pakai_equip_dura(pemain, {
+			"suit": int(data.get("suit_dura", 100)),
+			"tool_weapon": data.get("tool_weapon_dura", {}),
+			"peralatan": data.get("peralatan_dura", {}),
+		})
 	# Equipment MP dipulihkan daripada rekod server; unit equipped tidak lagi
 	# berada dalam inventori, jadi baki non-stack dalam beg kekal kelihatan.
 	pemain.set_meta("equip_dipindah", true)
@@ -732,7 +742,8 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 	# mendahului state senjata_aktif di server.
 	var senjata_kini: String = EquipSenjataRef.senjata_aktif(pemain) if pemain != null else ""
 	var tool_kini: Dictionary = EquipSenjataRef.slot_items(pemain) if pemain != null else {}
-	if senjata_kini != _senjata_aktif_dihantar or tool_kini != _tool_weapon_dihantar:
+	var dura_kini: Dictionary = DurabilityRef.equip_dura(pemain) if pemain != null else {}
+	if senjata_kini != _senjata_aktif_dihantar or tool_kini != _tool_weapon_dihantar or dura_kini != _equip_dura_dihantar:
 		_masa_hantar = JARAK_HANTAR
 	if _masa_hantar < JARAK_HANTAR:
 		return
@@ -745,6 +756,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		return
 	_senjata_aktif_dihantar = senjata_kini
 	_tool_weapon_dihantar = tool_kini.duplicate()
+	_equip_dura_dihantar = dura_kini.duplicate(true)
 	NetworkManager.send({
 		"type": "pos",
 		"x": pemain.global_position.x,
@@ -759,6 +771,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"aurora": EquipAuroraRef.mask_aktif(pemain),
 		"peralatan": EquipAuroraRef.slot_items(pemain),
 		"tool_weapon": EquipSenjataRef.slot_items(pemain),
+		"equip_dura": dura_kini,
 		"senjata_aktif": EquipSenjataRef.senjata_aktif(pemain),
 		"jantina": EquipAuroraRef.jantina(pemain),
 		"kepala": EquipAuroraRef.kepala(pemain),
@@ -5180,6 +5193,10 @@ func _entri_inventori_server(item: Dictionary) -> Dictionary:
 	var hasil := {"id": id_item, "nama": bersih["nama"], "ikon": ikon, "ikon_path": bersih["ikon_path"], "scene_path": bersih["scene_path"], "kuantiti": bersih["kuantiti"]}
 	if typeof(item.get("masa_tamat", null)) == TYPE_ARRAY:
 		hasil["masa_tamat"] = (item.get("masa_tamat") as Array).duplicate()
+	if item.has("durability"):
+		hasil["durability"] = clampi(int(item.get("durability", 100)), 0, 100)
+	if item.has("shield_damage"):
+		hasil["shield_damage"] = float(item.get("shield_damage", 0.0))
 	return hasil
 
 ## Isi beg pemain daripada inventori tersimpan server (email ini), sekali saja.

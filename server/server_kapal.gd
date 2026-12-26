@@ -157,9 +157,16 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": banyak,
 			}
+			DurabilityRef.siapkan(entri_simpan, e)
 			if StatusPemainRef.adalah_makanan_bertimer(str(e.get("id", ""))):
 				StatusPemainRef.muat_tamat_berhenti(entri_simpan, e)
-			simpanan.append(entri_simpan)
+			if (not boleh_stack_item(str(e.get("id", ""))) or DurabilityRef.ada(str(e.get("id", "")))) and banyak > 1:
+				for _i in banyak:
+					var satu_k: Dictionary = entri_simpan.duplicate(true)
+					satu_k["kuantiti"] = 1
+					simpanan.append(satu_k)
+			else:
+				simpanan.append(entri_simpan)
 	var upgrade: Dictionary = {}
 	var mentah_up = d.get("upgrade", {})
 	if typeof(mentah_up) == TYPE_DICTIONARY:
@@ -411,13 +418,15 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 		for i in jumlah:
 			if (k["simpanan"] as Array).size() >= KAPASITI_KAPAL:
 				break
-			(k["simpanan"] as Array).append({
+			var satu_s := {
 				"id": id_item,
 				"nama": str(item.get("nama", "Item")),
 				"ikon_path": _laluan_ikon_item(item),
 				"scene_path": str(item.get("scene_path", "")),
 				"kuantiti": 1,
-			})
+			}
+			DurabilityRef.siapkan(satu_s, item)
+			(k["simpanan"] as Array).append(satu_s)
 			masuk += 1
 		if masuk > 0:
 			_kapal_kotor = true
@@ -433,6 +442,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 			"scene_path": str(item.get("scene_path", "")),
 			"kuantiti": 0,
 		}
+		DurabilityRef.siapkan(entri, item)
 		(k["simpanan"] as Array).append(entri)
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + jumlah
 	StatusPemainRef.tambah_tamat(entri, jumlah, item.get("masa_tamat", []), -1.0, true)
@@ -471,7 +481,7 @@ func _kapal_beri_drop(k: Dictionary, drop: Variant, pos: Vector2, id_objek: int 
 	_siar_kesan(kesan_drop)
 	return banyak
 
-func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
+func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int, dura: int = -1) -> int:
 	if jumlah <= 0:
 		return 0
 	var diambil_total := 0
@@ -482,6 +492,8 @@ func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
 			break
 		var entri_k = simpanan_k[i]
 		if typeof(entri_k) != TYPE_DICTIONARY or str(entri_k.get("id", "")) != id_item:
+			continue
+		if dura >= 0 and DurabilityRef.ada(id_item) and DurabilityRef.nilai(entri_k) != dura:
 			continue
 		var ada := int(entri_k.get("kuantiti", 0))
 		var ambil := mini(ada, baki)
@@ -497,7 +509,7 @@ func _kapal_simpan_tolak(k: Dictionary, id_item: String, jumlah: int) -> int:
 		_kapal_kotor = true
 	return diambil_total
 
-func _inventori_tolak_id(email: String, id_item: String, jumlah: int) -> bool:
+func _inventori_tolak_id(email: String, id_item: String, jumlah: int, dura: int = -1) -> bool:
 	if jumlah <= 0:
 		return true
 	if _inventori_bilangan(email, id_item) < jumlah:
@@ -509,6 +521,8 @@ func _inventori_tolak_id(email: String, id_item: String, jumlah: int) -> bool:
 			break
 		var e = senarai[i]
 		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+			continue
+		if dura >= 0 and DurabilityRef.ada(id_item) and DurabilityRef.nilai(e) != dura:
 			continue
 		var ada := int(e.get("kuantiti", 0))
 		var ambil := mini(ada, baki)
@@ -591,7 +605,10 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		var masa_ke_kapal: Array = StatusPemainRef.salin_tamat(jumpa, jumlah)
-		if not _inventori_tolak_id(email, id_item, jumlah):
+		var dura_kirim: int = int(data.get("durability", -1))
+		if dura_kirim < 0 and DurabilityRef.ada(id_item):
+			dura_kirim = DurabilityRef.nilai(jumpa)
+		if not _inventori_tolak_id(email, id_item, jumlah, dura_kirim):
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
@@ -617,14 +634,15 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
-		var salinan := {
+		var salinan := DurabilityRef.salin_dura(entri, {
 			"id": id_item,
 			"nama": str(entri.get("nama", "Item")),
 			"ikon_path": _laluan_ikon_item(entri),
 			"scene_path": str(entri.get("scene_path", "")),
 			"masa_tamat": StatusPemainRef.salin_tamat(entri, jumlah),
-		}
-		if _kapal_simpan_tolak(k, id_item, jumlah) < jumlah:
+		})
+		var dura_ambil: int = int(data.get("durability", -1))
+		if _kapal_simpan_tolak(k, id_item, jumlah, dura_ambil) < jumlah:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return

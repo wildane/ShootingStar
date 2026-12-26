@@ -199,7 +199,9 @@ func _smelter_pemain_bersihkan(s: Dictionary) -> void:
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				hasil.append({"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2})
+				var satu_h := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
+				DurabilityRef.siapkan(satu_h, e)
+				hasil.append(satu_h)
 	s["hasil"] = hasil
 	if not bool(s.get("sedang", false)):
 		s["baki"] = 0
@@ -379,7 +381,9 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 			hasil.remove_at(i)
 			s["hasil"] = hasil
 			if banyak > 0:
-				_inventori_tambah(email, {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", ""))}, banyak)
+				var ambil_data: Dictionary = {"id": id_ambil, "nama": str(e.get("nama", "Item")), "ikon_path": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", ""))}
+				DurabilityRef.siapkan(ambil_data, e)
+				_inventori_tambah(email, ambil_data, banyak)
 				_hantar_inventori(id)
 		_simpan_smelter_pemain()
 		_hantar_smelter_pemain_state(s)

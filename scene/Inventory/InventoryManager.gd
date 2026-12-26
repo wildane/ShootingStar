@@ -5,6 +5,7 @@ extends Node
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 signal inventory_dikemaskini
 
@@ -79,6 +80,7 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 			var satu: Dictionary = data_barang.duplicate(true)
 			satu["kuantiti"] = 1
 			satu.erase("masa_tamat")
+			DurabilityRef.siapkan(satu)
 			senarai_barang.append(satu)
 		if not senyap:
 			inventory_dikemaskini.emit()
@@ -128,6 +130,7 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 # Tanpa ini, menambah puluhan item serentak membina semula grid berpuluh kali
 # (punca fps drop). Simpanan dibuat oleh autosave/manual save sahaja.
 func kemas_kini_selepas_batch() -> void:
+	DurabilityRef.pecah_senarai(senarai_barang)
 	inventory_dikemaskini.emit()
 
 func tolak_item(id_barang: String, kuantiti_ditolak: int) -> bool:

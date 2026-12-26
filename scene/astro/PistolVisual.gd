@@ -12,6 +12,7 @@ const TEKSTUR_PISTOL: Texture2D = preload("res://scene/astro/pistol_topdown.png"
 const SKALA_LALAI: float = 0.037
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 ## Titik pegangan tangan kanan dalam piksel bingkai sumber, relatif pusat
 ## bingkai (400x330 base / 400x450 angkasa). Nilai dipilih pada tepi luar
 ## sarung tangan kanan supaya pistol berada di luar siluet badan dan tidak
@@ -435,6 +436,10 @@ func _tembak_pistol(pemain: Node2D, nod: Node2D, sasaran: Node2D) -> bool:
 	var tangan: String = str(nod.get("_tangan_tetap"))
 	if tangan != "left_hand" and tangan != "right_hand":
 		tangan = _tangan_tetap if _tangan_tetap != "" else "right_hand"
+	var data_gun: Dictionary = DurabilityRef.data_alat(pemain, tangan)
+	if data_gun.is_empty() or str(data_gun.get("id", "")) != ID_PISTOL \
+			or DurabilityRef.nilai(data_gun) <= 0:
+		return false
 	if NetworkManager.aktif:
 		var id_musuh: int = int(sasaran.get_meta("id_server", sasaran.get_meta("id_net", 0)))
 		if id_musuh <= 0:
@@ -449,6 +454,7 @@ func _tembak_pistol(pemain: Node2D, nod: Node2D, sasaran: Node2D) -> bool:
 	else:
 		if GunAutoFireRef.tembak_sp(pemain, sasaran, nod) == null:
 			return false
+	DurabilityRef.kurangkan_alat(pemain, tangan, 1)
 	Sfx.mainkan_di("tembakan", asal, -7.0)
 	return true
 

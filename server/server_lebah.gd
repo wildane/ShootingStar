@@ -285,6 +285,7 @@ func _lombong_sarang(id_klien: int, id_sarang: int) -> void:
 	var habis_sebelum := bool(sarang.get("habis"))
 	if not sarang.has_method("harvest"):
 		return
+	_dur_turun_alat_tangan(id_klien, "item_0044", 1)
 	sarang.call("harvest")
 	if not is_instance_valid(sarang):
 		return

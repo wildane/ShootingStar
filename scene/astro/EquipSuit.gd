@@ -13,6 +13,7 @@ const NAMA_SUIT: String = "Space Suit"
 const IKON_SUIT_PATH: String = "res://scene/Item/0037SpaceSuit/Image_space_suit.svg"
 const SCENE_SUIT_PATH: String = "res://scene/Item/0037SpaceSuit/SpaceSuit.tscn"
 const META_AKTIF: String = "suit_dipasang"
+const META_DURA: String = "suit_dura"
 const SKRIP_VISUAL: GDScript = preload("res://scene/astro/SuitVisual.gd")
 const IKON_SUIT: Texture2D = preload("res://scene/Item/0037SpaceSuit/Image_space_suit.svg")
 
@@ -25,7 +26,25 @@ static func data_suit() -> Dictionary:
 		"ikon_path": IKON_SUIT_PATH,
 		"scene_path": SCENE_SUIT_PATH,
 		"kuantiti": 1,
+		"durability": 100,
 	}
+
+## Durability Space Suit yang sedang dipakai (0..100, lalai 100).
+static func dura_aktif(pemain: Node) -> int:
+	if pemain == null or not is_instance_valid(pemain):
+		return 100
+	return clampi(int(pemain.get_meta(META_DURA, 100)), 0, 100)
+
+static func set_dura_aktif(pemain: Node, nilai: int) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	pemain.set_meta(META_DURA, clampi(nilai, 0, 100))
+
+## Data Space Suit aktif termasuk durability semasa.
+static func data_suit_aktif(pemain: Node) -> Dictionary:
+	var d: Dictionary = data_suit()
+	d["durability"] = dura_aktif(pemain)
+	return d
 
 ## Cari entri suit dalam senarai inventori. Kosong jika tiada.
 static func cari_entri_suit(senarai: Array) -> Dictionary:
@@ -63,6 +82,8 @@ static func set_aktif(pemain: Node, aktif: bool) -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
 	pemain.set_meta(META_AKTIF, aktif)
+	if aktif and not pemain.has_meta(META_DURA):
+		pemain.set_meta(META_DURA, 100)
 	var visual: Node = pemain.get_node_or_null("SuitVisual")
 	if aktif:
 		if visual == null:
