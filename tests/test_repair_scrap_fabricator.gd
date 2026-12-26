@@ -1,0 +1,317 @@
+extends Node2D
+
+## Ujian headless UI durability Fabricator (SP + logik server MP):
+## - Butang Repair/Scrap hanya untuk Fabricator (Smelter/Kitchen tiada).
+## - Butang Demolish jadi Back dalam panel Repair/Scrap dan kembali ke Craft.
+## - Panel Repair tiada grid output dan tunjuk lebih banyak item (4 baris).
+## - Panel Scrap kekal grid output kongsi craft; hasil scrap masuk slot sama.
+## - Page count ikut item repair/scrap sebenar, bukan halaman resepi craft.
+
+const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
+const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
+const KITCHEN := preload("res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn")
+const IKON_BESI := "res://scene/Item/0001BasicIronOre/Image_959.png"
+const FAIL_INVENTORI := "user://pemain_inventori.json"
+
+var lulus: bool = true
+var _simpan_inv: Array = []
+var _sd_inv: Variant = null
+
+
+func _ready() -> void:
+	NetworkManager.aktif = false
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		_simpan_inv = inv.senarai_barang.duplicate(true)
+	if FileAccess.file_exists(FAIL_INVENTORI):
+		_sd_inv = FileAccess.get_file_as_bytes(FAIL_INVENTORI)
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _item(id: String, nama: String, q: int = 1, dura: int = -1) -> Dictionary:
+	var d: Dictionary = {
+		"id": id, "nama": nama, "ikon": null, "ikon_path": "",
+		"scene_path": "", "kuantiti": q,
+	}
+	if dura >= 0:
+		d["durability"] = dura
+	return d
+
+
+func _set_inv(senarai: Array) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+	inv.inventory_dikemaskini.emit()
+
+
+func _jumlah(senarai: Array, id: String) -> int:
+	var n: int = 0
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			n += int(e.get("kuantiti", 0))
+	return n
+
+
+func _jumlah_out(fab: Node, id: String) -> int:
+	return _jumlah(fab.get("inventori_perabot"), id)
+
+
+func _baris_visible(fab: Node) -> int:
+	var n: int = 0
+	for r in fab.get("_baris_durasi"):
+		if (r["baris"] as Control).visible:
+			n += 1
+	return n
+
+
+func _buat(scene: PackedScene, nama: String) -> Node2D:
+	var n: Node2D = scene.instantiate()
+	n.name = nama
+	add_child(n)
+	return n
+
+
+func _uji_butang_fabricator_sahaja() -> void:
+	var fab := _buat(FABRICATOR, "FabButang")
+	await get_tree().process_frame
+	var pager := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi")
+	_semak(pager != null and pager.get_node_or_null("ButangScrap") != null
+			and pager.get_node_or_null("ButangRepair") != null,
+		"F1: Fabricator ada butang Scrap dan Repair")
+	_semak(fab.get("_panel_durasi") != null, "F2: Fabricator ada panel Repair/Scrap")
+	fab.queue_free()
+	await get_tree().process_frame
+
+	for pasangan in [["Smelter", SMELTER], ["Kitchen", KITCHEN]]:
+		var nama: String = str(pasangan[0])
+		var p: Node2D = _buat(pasangan[1], "BukanFab_" + nama)
+		await get_tree().process_frame
+		var pager_p := p.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi")
+		_semak(pager_p != null and pager_p.get_node_or_null("ButangScrap") == null
+				and pager_p.get_node_or_null("ButangRepair") == null,
+			"F3 %s: tiada butang Scrap/Repair" % nama)
+		_semak(p.get("_panel_durasi") == null and str(p.get("_mod_perabot")) == "craft",
+			"F4 %s: tiada panel Repair/Scrap dan kekal mod craft" % nama)
+		var out := p.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/BekasKotakOutput") as Control
+		var demo := p.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish") as Button
+		_semak(out != null and out.visible and demo != null and demo.text == "Demolish",
+			"F5 %s: grid output dan butang Demolish asal kekal" % nama)
+		p.queue_free()
+		await get_tree().process_frame
+
+
+func _uji_back_dan_visibiliti(fab: Node) -> void:
+	_set_inv([])
+	fab.call("_kemas_kini_ui")
+	var senarai := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi") as Control
+	var out := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/BekasKotakOutput") as Control
+	var jarak := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/JarakOutput") as Control
+	var panel := fab.get("_panel_durasi") as Control
+	var demo := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish") as Button
+	var saiz_menu_awal: Vector2 = (fab.get_node("CanvasLayer/Pusat/MenuUI") as Control).size
+
+	fab.call("_tukar_mod_perabot", "repair")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "repair" and panel.visible and not senarai.visible,
+		"B1: mod Repair buka panel Repair dan sembunyi resepi Craft")
+	_semak(out != null and not out.visible and jarak != null and not jarak.visible,
+		"B2: panel Repair tiada grid slot output bawah")
+	_semak(panel.size.y > 262.0,
+		"B3: panel Repair dapat ruang lebih besar (%.1f > 262)" % panel.size.y)
+	_semak(demo != null and demo.text == "Back",
+		"B4: butang Demolish jadi Back dalam panel Repair")
+	_semak((fab.get_node("CanvasLayer/Pusat/MenuUI") as Control).size == saiz_menu_awal,
+		"B5: saiz menu kekal (%s)" % str(saiz_menu_awal))
+
+	demo.pressed.emit()
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "craft" and not panel.visible and senarai.visible,
+		"B6: Back tutup panel Repair dan kembali ke menu Craft")
+	_semak(out != null and out.visible and demo.text == "Demolish",
+		"B7: Back pulihkan grid output dan teks Demolish")
+	_semak(is_instance_valid(fab) and not fab.is_queued_for_deletion(),
+		"B8: Fabricator tidak dirobohkan oleh butang Back")
+
+	fab.call("_tukar_mod_perabot", "scrap")
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "scrap" and panel.visible and out.visible
+			and jarak.visible and demo.text == "Back",
+		"B9: mod Scrap kekal grid output dan butang Back")
+	demo.pressed.emit()
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "craft" and out.visible and demo.text == "Demolish",
+		"B10: Back dari Scrap kembali ke Craft")
+
+
+func _uji_repair_page_dan_baris(fab: Node) -> void:
+	_set_inv([_item("item_0044", "Pickaxe", 1, 40)])
+	fab.call("_tukar_mod_perabot", "repair")
+	var label := fab.get("_label_halaman") as Label
+	var prev := fab.get("_butang_sebelum") as Button
+	var next := fab.get("_butang_seterusnya") as Button
+	_semak((fab.get("_senarai_dur") as Array).size() == 1
+			and label != null and label.text == "1/1",
+		"P1: 1 item repair -> page count 1/1 (bukan ikut resepi craft)")
+	_semak(prev != null and prev.disabled and next != null and next.disabled,
+		"P2: anak panah < > mati untuk 1 item repair")
+	_semak(_baris_visible(fab) == 1, "P3: hanya 1 baris repair kelihatan untuk 1 item")
+	_semak(fab.get("_bekas_output") != null and not (fab.get("_bekas_output") as Control).visible,
+		"P4: grid output kekal tersembunyi dalam mod Repair")
+
+	_set_inv([
+		_item("item_0044", "Pickaxe", 1, 90), _item("item_0044", "Pickaxe", 1, 80),
+		_item("item_0044", "Pickaxe", 1, 70), _item("item_0044", "Pickaxe", 1, 60),
+	])
+	fab.call("_kemas_kini_ui")
+	_semak((fab.get("_senarai_dur") as Array).size() == 4 and _baris_visible(fab) == 4
+			and label.text == "1/1",
+		"P5: 4 item repair muat 4 baris dalam satu halaman")
+	_semak(next.disabled, "P6: anak panah > mati untuk 4 item repair")
+
+	_set_inv([
+		_item("item_0044", "Pickaxe", 1, 90), _item("item_0044", "Pickaxe", 1, 80),
+		_item("item_0044", "Pickaxe", 1, 70), _item("item_0044", "Pickaxe", 1, 60),
+		_item("item_0044", "Pickaxe", 1, 50),
+	])
+	fab.call("_kemas_kini_ui")
+	var halaman_resipi_asal: int = int(fab.get("_halaman_resipi"))
+	_semak((fab.get("_senarai_dur") as Array).size() == 5 and label.text == "1/2"
+			and not next.disabled and prev.disabled,
+		"P7: 5 item repair -> 2 halaman (1/2), anak panah > hidup")
+	next.pressed.emit()
+	_semak(label.text == "2/2" and prev.disabled == false and next.disabled
+			and _baris_visible(fab) == 1,
+		"P8: halaman repair 2/2 papar 1 item, anak panah > mati")
+	_semak(int(fab.get("_halaman_resipi")) == halaman_resipi_asal
+			and str(fab.get("_mod_perabot")) == "repair",
+		"P9: tukar halaman repair tidak ubah halaman resepi Craft")
+	prev.pressed.emit()
+	_semak(label.text == "1/2" and _baris_visible(fab) == 4,
+		"P10: anak panah < kembali ke halaman repair 1/2")
+
+
+func _uji_scrap_kongsi_dan_page(fab: Node) -> void:
+	_set_inv([_item("drone_ringan", "Light Drone", 1, 100)])
+	var out: Array = fab.get("inventori_perabot")
+	out.clear()
+	fab.call("_kemas_kini_hasil")
+	fab.call("_masukkan_hasil", {
+		"id": "item_0001", "nama": "Basic Iron Ore", "ikon": IKON_BESI,
+		"scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "kuantiti": 20,
+	})
+	fab.call("_tukar_mod_perabot", "scrap")
+	var label := fab.get("_label_halaman") as Label
+	var prev := fab.get("_butang_sebelum") as Button
+	var next := fab.get("_butang_seterusnya") as Button
+	var grid := fab.get("_bekas_output") as Control
+	var hasil_slot: Array = fab.get("_hasil_slot")
+	var bil0: Label = hasil_slot[0]["bil"] if not hasil_slot.is_empty() else null
+	_semak((fab.get("_senarai_dur") as Array).size() == 1 and label.text == "1/1"
+			and prev.disabled and next.disabled,
+		"S1: 1 item scrap -> page count 1/1 dan anak panah mati")
+	_semak(grid != null and grid.visible and bil0 != null and bil0.text == "20",
+		"S2: panel Scrap kekal grid output dengan 20 iron sedia ada")
+
+	fab.call("_mula_dur", 0)
+	_semak(not (fab.get("_dur_proses") as Dictionary).is_empty(), "S3: butang Scrap mula proses")
+	fab.set("_dur_proses", {"mod": "scrap", "kunci": str((fab.get("_dur_proses") as Dictionary).get("kunci", "")), "masa": 99.0, "entri": (fab.get("_dur_proses") as Dictionary).get("entri", {})})
+	fab.call("_proses_dur", 0.0)
+	_semak(_jumlah_out(fab, "item_0001") == 25 and _jumlah_out(fab, "drone_ringan") == 0,
+		"S4: hasil scrap 5 iron masuk slot output kongsi (20 -> 25)")
+	_semak(_jumlah(get_node("/root/InventoryManager").senarai_barang, "drone_ringan") == 0
+			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0001") == 0,
+		"S5: item scrap dibuang dari beg; hasil tidak masuk beg pemain")
+	_semak(bil0 != null and bil0.text == "25",
+		"S6: slot output dalam panel Scrap papar 25 iron")
+
+	fab.call("_tukar_mod_perabot", "craft")
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "craft" and bil0 != null and bil0.text == "25"
+			and _jumlah_out(fab, "item_0001") == 25,
+		"S7: menu Craft nampak slot output sama dengan 25 iron")
+
+	_set_inv([
+		_item("drone_ringan", "Light Drone", 1, 100), _item("drone_ringan", "Light Drone", 1, 90),
+		_item("drone_ringan", "Light Drone", 1, 80), _item("drone_ringan", "Light Drone", 1, 70),
+	])
+	fab.call("_tukar_mod_perabot", "scrap")
+	fab.call("_kemas_kini_ui")
+	_semak((fab.get("_senarai_dur") as Array).size() == 4 and label.text == "1/2"
+			and _baris_visible(fab) == 3 and not next.disabled,
+		"S8: 4 item scrap -> 2 halaman (3 baris sehalaman), page 1/2")
+	next.pressed.emit()
+	_semak(label.text == "2/2" and _baris_visible(fab) == 1 and next.disabled and not prev.disabled,
+		"S9: halaman scrap 2/2 papar 1 item, anak panah > mati")
+
+
+func _uji_server_mp_scrap_shared() -> void:
+	var srv = load("res://server/server.gd").new()
+	srv._klien = {1: {"siap": true, "email": "mp.scrap@shootingstar.test", "jenis_sambungan": "ws", "ws": null}}
+	var email := "mp.scrap@shootingstar.test"
+	var state: Dictionary = {
+		"x": 10.0, "y": 20.0, "hp": 2,
+		"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0,
+		"jumlah": 0, "unit_selesai": 0, "masa": 0.0, "has_power": true,
+		"hasil": [{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": IKON_BESI, "scene_path": "", "kuantiti": 20}],
+	}
+	srv._fabricator_pemain = [state]
+	srv._inventori_klien = {email: [{"id": "drone_ringan", "nama": "Light Drone", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 100}]}
+	srv._dur_repair_scrap(1, {"id": "drone_ringan", "durability": 100, "sumber": "pemain", "x": 10.0, "y": 20.0}, "scrap")
+	var fab: Dictionary = srv._fabricator_pemain_cari(Vector2(10.0, 20.0))
+	var out_n: int = _jumlah(fab.get("hasil", []), "item_0001")
+	_semak(out_n == 25 and _jumlah(srv._konteks_inventori_email(email), "drone_ringan") == 0
+			and _jumlah(srv._konteks_inventori_email(email), "item_0001") == 0,
+		"MP1: server MP masukkan hasil scrap ke slot output kongsi Fabricator (20 -> 25), bukan beg")
+
+	# Posisi bukan Fabricator ditolak: item dan output tidak berubah.
+	srv._inventori_klien = {email: [{"id": "drone_ringan", "nama": "Light Drone", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 100}]}
+	fab["hasil"] = [{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": IKON_BESI, "scene_path": "", "kuantiti": 20}]
+	srv._dur_repair_scrap(1, {"id": "drone_ringan", "durability": 100, "sumber": "pemain", "x": 99.0, "y": 99.0}, "scrap")
+	_semak(_jumlah(fab.get("hasil", []), "item_0001") == 20
+			and _jumlah(srv._konteks_inventori_email(email), "drone_ringan") == 1,
+		"MP2: scrap dari posisi bukan Fabricator ditolak")
+	srv.free()
+
+
+func _pulih_fail() -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		inv.set("_memulihkan", true)
+		inv.set("senarai_barang", _simpan_inv)
+		inv.set("_memulihkan", false)
+	if _sd_inv == null:
+		if FileAccess.file_exists(FAIL_INVENTORI):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(FAIL_INVENTORI))
+	else:
+		var f := FileAccess.open(FAIL_INVENTORI, FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(_sd_inv)
+			f.close()
+
+
+func _jalan() -> void:
+	await get_tree().process_frame
+	await _uji_butang_fabricator_sahaja()
+
+	var fab := _buat(FABRICATOR, "FabUji")
+	await get_tree().process_frame
+	await _uji_back_dan_visibiliti(fab)
+	_uji_repair_page_dan_baris(fab)
+	await _uji_scrap_kongsi_dan_page(fab)
+	fab.queue_free()
+	await get_tree().process_frame
+
+	_uji_server_mp_scrap_shared()
+	_pulih_fail()
+	print("LULUS=%s" % lulus)
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

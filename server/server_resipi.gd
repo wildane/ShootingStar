@@ -440,12 +440,34 @@ func _dur_resipi_untuk(id_item: String) -> Dictionary:
 		r = DurabilityRef.cari_resipi(SMELTER_RESIPI, id_item)
 	return r
 
+## Hook Fabricator untuk repair/scrap item (ditindih dalam server_fabricator.gd).
+func _dur_fabricator_di(_pos: Vector2) -> Dictionary:
+	return {}
+
+func _dur_fabricator_tambah_output(_keadaan: Dictionary, _produk: Dictionary) -> bool:
+	return false
+
+func _dur_fabricator_simpan() -> void:
+	pass
+
+func _dur_fabricator_hantar_state(_keadaan: Dictionary) -> void:
+	pass
+
 ## Repair / scrap item di server guna formula kongsi Durability.gd.
+## Hanya sah dari Fabricator; hasil scrap masuk slot output kongsi Fabricator.
 func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 	if not _klien.has(id):
 		return
 	var email := _email_klien(id)
 	if email == "":
+		return
+	if not data.has("x") or not data.has("y"):
+		_hantar_inventori(id)
+		return
+	var pos_fab := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var fab_state: Dictionary = _dur_fabricator_di(pos_fab)
+	if fab_state.is_empty():
+		_hantar_inventori(id)
 		return
 	var klien: Dictionary = _klien[id]
 	var id_item := str(data.get("id", ""))
@@ -526,6 +548,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		_hantar_inventori(id)
 		return
 	# Scrap: hanya inventori pemain; item dipilih ikut durability.
+	# Hasil masuk slot output kongsi Fabricator, bukan inventori pemain.
 	var senarai_s: Array = _konteks_inventori_email(email)
 	var idx_s := -1
 	for i in senarai_s.size():
@@ -542,6 +565,9 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		return
 	var dur_s: int = DurabilityRef.nilai(senarai_s[idx_s])
 	var hasil: Array = DurabilityRef.hasil_scrap(resipi, dur_s)
+	if not _ada_ruang_untuk(fab_state, hasil):
+		_hantar_inventori(id)
+		return
 	var e_s: Dictionary = senarai_s[idx_s]
 	var ada_s: int = int(e_s.get("kuantiti", 1))
 	if not boleh_stack_item(id_item) or DurabilityRef.ada(id_item):
@@ -554,7 +580,16 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 	_inventori_kotor = true
 	_simpan_inventori()
 	for b3 in hasil:
-		var ikon_b: String = str(b3.get("ikon", ""))
-		_inventori_tambah(email, {"id": str(b3.get("id", "")), "nama": str(b3.get("nama", "Item")), "ikon_path": ikon_b, "scene_path": ""}, maxi(1, int(b3.get("kuantiti", 1))))
+		if typeof(b3) != TYPE_DICTIONARY:
+			continue
+		_dur_fabricator_tambah_output(fab_state, {
+			"id": str(b3.get("id", "")),
+			"nama": str(b3.get("nama", "Item")),
+			"ikon": str(b3.get("ikon", "")),
+			"scene_path": "",
+			"kuantiti": maxi(1, int(b3.get("kuantiti", 1))),
+		})
+	_dur_fabricator_simpan()
+	_dur_fabricator_hantar_state(fab_state)
 	_hantar_inventori(id)
 

@@ -175,11 +175,15 @@ const KOTAK_SEBARIS: int = 5
 var _bekas_output: VBoxContainer = null
 ## Setiap baris ialah satu HBoxContainer berisi kotak output.
 var _baris_output: Array = []
+const BARIS_DUR_PER_HALAMAN_REPAIR: int = 4
+const BARIS_DUR_PER_HALAMAN_SCRAP: int = 3
 # Kawalan halaman kad resipi (kiri/kanan + penanda halaman).
 var _butang_sebelum: Button = null
 var _butang_seterusnya: Button = null
 var _label_halaman: Label = null
 var _halaman_resipi: int = 0
+var _jarak_output: Control = null
+var _halaman_dur: int = 0
 # Mod menu perabot: "craft" (lalai), "repair" atau "scrap".
 var _mod_perabot: String = "craft"
 var _butang_repair: Button = null
@@ -569,7 +573,7 @@ func _bina_kawalan_halaman() -> void:
 	if _butang_seterusnya:
 		_butang_seterusnya.tooltip_text = "Next page"
 		_butang_seterusnya.pressed.connect(_on_halaman_seterusnya)
-	if halaman != null:
+	if halaman != null and _boleh_repair_scrap():
 		_butang_scrap = Button.new()
 		_butang_scrap.name = "ButangScrap"
 		_butang_scrap.text = "Scrap"
@@ -590,7 +594,12 @@ func _bina_kawalan_halaman() -> void:
 		_butang_repair.pressed.connect(_tukar_mod_perabot.bind("repair"))
 		halaman.add_child(_butang_repair)
 		_kemas_gaya_mod_perabot()
-	_bina_panel_durasi()
+	if _boleh_repair_scrap():
+		_bina_panel_durasi()
+
+## Repair/Scrap item hanya untuk Fabricator; perabot lain kekal menu asal.
+func _boleh_repair_scrap() -> bool:
+	return nama_stesen == "Fabricator"
 
 func _kemas_gaya_mod_perabot() -> void:
 	for pasangan in [[_butang_scrap, "scrap"], [_butang_repair, "repair"]]:
@@ -603,9 +612,14 @@ func _kemas_gaya_mod_perabot() -> void:
 			b.remove_theme_color_override("font_color")
 
 func _tukar_mod_perabot(mod: String) -> void:
+	if not _boleh_repair_scrap():
+		return
 	if not _dur_proses.is_empty() or sedang_lebur:
 		return
-	_mod_perabot = mod if mod in ["repair", "scrap"] else "craft"
+	var baru: String = mod if mod in ["repair", "scrap"] else "craft"
+	if baru != _mod_perabot:
+		_mod_perabot = baru
+		_halaman_dur = 0
 	_kemas_gaya_mod_perabot()
 	_kemas_kini_ui()
 
@@ -618,6 +632,7 @@ func _bina_panel_durasi() -> void:
 	_panel_durasi = PanelContainer.new()
 	_panel_durasi.name = "PanelDurability"
 	_panel_durasi.custom_minimum_size = Vector2(0, 262)
+	_panel_durasi.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_panel_durasi.visible = false
 	var gaya := StyleBoxFlat.new()
 	gaya.bg_color = Color(0.035, 0.075, 0.11, 0.92)
@@ -638,7 +653,7 @@ func _bina_panel_durasi() -> void:
 	_label_durasi.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label_durasi.add_theme_font_size_override("font_size", 9)
 	_kotak_durasi.add_child(_label_durasi)
-	for i in 3:
+	for i in BARIS_DUR_PER_HALAMAN_REPAIR:
 		var baris := HBoxContainer.new()
 		baris.name = "BarisDurability%d" % i
 		baris.custom_minimum_size = Vector2(0, 74)
@@ -699,6 +714,13 @@ func _kemas_mod_perabot() -> void:
 		senarai.visible = _mod_perabot == "craft"
 	if _panel_durasi != null:
 		_panel_durasi.visible = _mod_perabot != "craft"
+	# Panel Repair tiada grid output: ruang grid dipakai senarai repair.
+	if _bekas_output != null:
+		_bekas_output.visible = _mod_perabot != "repair"
+	if _jarak_output != null:
+		_jarak_output.visible = _mod_perabot != "repair"
+	if butang_demolish != null:
+		butang_demolish.text = "Back" if _mod_perabot != "craft" else "Demolish"
 
 func _pemain_dur() -> Node:
 	if not is_inside_tree():
@@ -828,12 +850,31 @@ func _boleh_bayar_dur(kos: Array) -> bool:
 		return true
 	return BahanBinaan.cukup_bahan(self, kos)
 
+func _baris_dur_sehalaman() -> int:
+	return BARIS_DUR_PER_HALAMAN_REPAIR if _mod_perabot == "repair" else BARIS_DUR_PER_HALAMAN_SCRAP
+
+func _jumlah_halaman_dur() -> int:
+	return maxi(1, int(ceil(float(_senarai_dur.size()) / float(_baris_dur_sehalaman()))))
+
+func _kemas_halaman_durasi() -> void:
+	var jumlah: int = _jumlah_halaman_dur()
+	_halaman_dur = clampi(_halaman_dur, 0, jumlah - 1)
+	if _label_halaman != null:
+		_label_halaman.text = "%d/%d" % [_halaman_dur + 1, jumlah]
+	if _butang_sebelum != null:
+		_butang_sebelum.disabled = not _dur_proses.is_empty() or _halaman_dur <= 0
+	if _butang_seterusnya != null:
+		_butang_seterusnya.disabled = not _dur_proses.is_empty() or _halaman_dur >= jumlah - 1
+
 func _kemas_kini_durasi() -> void:
 	if _panel_durasi == null:
 		return
 	_senarai_dur = _senarai_repair() if _mod_perabot == "repair" else _senarai_scrap()
 	if _label_durasi != null:
 		_label_durasi.text = "Repair" if _mod_perabot == "repair" else "Scrap"
+	var per_halaman: int = _baris_dur_sehalaman()
+	_halaman_dur = clampi(_halaman_dur, 0, _jumlah_halaman_dur() - 1)
+	var mula: int = _halaman_dur * per_halaman
 	for i in _baris_durasi.size():
 		var r: Dictionary = _baris_durasi[i]
 		var baris: Control = r["baris"]
@@ -843,11 +884,11 @@ func _kemas_kini_durasi() -> void:
 		var lbl_bahan: Label = r["bahan"]
 		var butang: Button = r["butang"]
 		var bar: ProgressBar = r["bar"]
-		if i >= _senarai_dur.size():
+		if i >= per_halaman or mula + i >= _senarai_dur.size():
 			baris.visible = false
 			continue
 		baris.visible = true
-		var e: Dictionary = _senarai_dur[i]
+		var e: Dictionary = _senarai_dur[mula + i]
 		var data: Dictionary = e.get("data", {})
 		ikon.texture = _tekstur_dur(data)
 		lbl_nama.text = str(e.get("nama", "Item"))
@@ -859,22 +900,24 @@ func _kemas_kini_durasi() -> void:
 		else:
 			lbl_bahan.text = "Yield: " + _teks_bahan_dur(e.get("hasil", []))
 			butang.text = "Scrap"
-			butang.disabled = not _dur_proses.is_empty()
+			butang.disabled = not _dur_proses.is_empty() or not _ada_ruang_untuk(e.get("hasil", []))
 		var kunci: String = str(e.get("kunci", ""))
 		bar.visible = not _dur_proses.is_empty() and str(_dur_proses.get("kunci", "")) == kunci
 		bar.value = clampf(float(_dur_proses.get("masa", 0.0)) / MASA_LEBUR, 0.0, 1.0) if bar.visible else 0.0
-	if _dur_proses.is_empty():
-		for r2 in _baris_durasi:
-			var b2: Button = r2["butang"]
-			b2.disabled = b2.disabled
+	_kemas_halaman_durasi()
+	if _mod_perabot == "scrap":
+		_kemas_kini_hasil()
 
-func _mula_dur(indeks: int) -> void:
+func _mula_dur(indeks_baris: int) -> void:
 	if not _dur_proses.is_empty() or sedang_lebur:
 		return
+	var indeks: int = _halaman_dur * _baris_dur_sehalaman() + indeks_baris
 	if indeks < 0 or indeks >= _senarai_dur.size():
 		return
 	var e: Dictionary = _senarai_dur[indeks]
 	if str(e.get("mod", "")) == "repair" and not _boleh_bayar_dur(e.get("kos", [])):
+		return
+	if str(e.get("mod", "")) == "scrap" and not _ada_ruang_untuk(e.get("hasil", [])):
 		return
 	_dur_proses = {"mod": str(e.get("mod", "")), "kunci": str(e.get("kunci", "")), "masa": 0.0, "entri": e.duplicate(false)}
 	_kemas_kini_durasi()
@@ -915,6 +958,7 @@ func _selesai_dur() -> void:
 			"durability": int(e.get("durability", 0)),
 			"sumber": str(e.get("sumber", "pemain")),
 			"slot": str(e.get("slot", "")), "jenis": str(e.get("jenis", "")),
+			"x": global_position.x, "y": global_position.y,
 		})
 		_kemas_kini_ui()
 		return
@@ -943,6 +987,9 @@ func _selesai_dur() -> void:
 		if inv == null or typeof(inv.get("senarai_barang")) != TYPE_ARRAY:
 			_kemas_kini_ui()
 			return
+		if not _ada_ruang_untuk(e.get("hasil", [])):
+			_kemas_kini_ui()
+			return
 		var id_s: String = str(e.get("id", ""))
 		var data_s: Dictionary = e.get("data", {})
 		var arr: Array = inv.get("senarai_barang")
@@ -965,22 +1012,37 @@ func _selesai_dur() -> void:
 		for b in e.get("hasil", []):
 			if typeof(b) != TYPE_DICTIONARY:
 				continue
-			var ikon_b = _muat_ikon(str(b.get("ikon", "")))
-			for _n in maxi(1, int(b.get("kuantiti", 1))):
-				inv.tambah_item({
-					"id": str(b.get("id", "")), "nama": str(b.get("nama", "Item")),
-					"ikon": ikon_b, "ikon_path": str(b.get("ikon", "")), "masa_tamat": [],
-				}, true)
+			_masukkan_hasil({
+				"id": str(b.get("id", "")), "nama": str(b.get("nama", "Item")),
+				"ikon": str(b.get("ikon", "")), "scene_path": "",
+				"kuantiti": maxi(1, int(b.get("kuantiti", 1))),
+			})
 	var inv2 = get_node_or_null("/root/InventoryManager")
 	if inv2 != null and inv2.has_method("kemas_kini_selepas_batch"):
 		inv2.kemas_kini_selepas_batch()
 	_kemas_kini_ui()
 
 func _on_halaman_sebelum() -> void:
+	if _mod_perabot != "craft":
+		_tukar_halaman_dur(-1)
+		return
 	_tukar_halaman(-1)
 
 func _on_halaman_seterusnya() -> void:
+	if _mod_perabot != "craft":
+		_tukar_halaman_dur(1)
+		return
 	_tukar_halaman(1)
+
+func _tukar_halaman_dur(langkah: int) -> void:
+	if not _boleh_repair_scrap() or not _dur_proses.is_empty() or sedang_lebur:
+		return
+	var jumlah: int = _jumlah_halaman_dur()
+	var halaman: int = clampi(_halaman_dur + langkah, 0, jumlah - 1)
+	if halaman == _halaman_dur:
+		return
+	_halaman_dur = halaman
+	_kemas_kini_durasi()
 
 # Tukar halaman: kad pertama pada halaman itu jadi resipi pilihan.
 func _tukar_halaman(langkah: int) -> void:
@@ -2048,6 +2110,7 @@ func _bina_kotak_output() -> void:
 	_bekas_output = menu_ui.get_node_or_null("VBoxContainer/BekasKotakOutput") as VBoxContainer
 	if _bekas_output == null:
 		return
+	_jarak_output = menu_ui.get_node_or_null("VBoxContainer/JarakOutput") as Control
 	_bina_slot_output()
 
 # Bina baris kotak output ke dalam bekas. Bilangan baris dan bilangan kotak
@@ -2341,6 +2404,7 @@ func _on_body_exited(body: Node2D) -> void:
 			menu_ui.hide()
 			if dibuka:
 				_bunyi_menu_ditutup_tambahan()
+			_kembali_ke_mod_craft()
 		_kemas_bunyi_craft()
 
 ## Hook bunyi bila menu ditutup selain butang toggle/Close. Lalai tiada bunyi.
@@ -2416,6 +2480,8 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 		if menu_ui.visible:
 			_bunyi_menu_ditutup()
 		menu_ui.visible = not menu_ui.visible
+		if not menu_ui.visible:
+			_kembali_ke_mod_craft()
 		if menu_ui.visible:
 			KunciMenuSentuh.kunci(menu_ui)
 			_bunyi_menu_dibuka()
@@ -2426,12 +2492,26 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 		_kemas_bunyi_craft()
 	get_viewport().set_input_as_handled()
 
+func _kembali_ke_mod_craft() -> void:
+	if not _boleh_repair_scrap() or _mod_perabot == "craft":
+		return
+	if not _dur_proses.is_empty() or sedang_lebur:
+		return
+	_mod_perabot = "craft"
+	_halaman_dur = 0
+	_kemas_gaya_mod_perabot()
+	if menu_ui != null and menu_ui.visible:
+		_kemas_kini_ui()
+	else:
+		_kemas_mod_perabot()
+
 func _on_butang_tutup_pressed() -> void:
 	if menu_ui:
 		var dibuka: bool = menu_ui.visible
 		menu_ui.hide()
 		if dibuka:
 			_bunyi_menu_ditutup_tambahan()
+		_kembali_ke_mod_craft()
 	_kemas_bunyi_craft()
 
 # Kos bina ikut Smelter_Preview.tscn: 6 Basic Iron Ore + 2 Raw Silica.
@@ -2455,6 +2535,10 @@ func kos_bina() -> Array:
 	return hasil
 
 func _on_butang_demolish_pressed() -> void:
+	# Dalam panel Repair/Scrap, butang yang sama jadi Back ke menu Craft.
+	if _mod_perabot != "craft":
+		_tukar_mod_perabot("craft")
+		return
 	# Tanya pengesahan dahulu; bahan baru dipulangkan selepas pemain sahkan.
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish %s?" % nama_stesen, "Demolish", _roboh_sekarang, "Cancel", true)
 

@@ -644,6 +644,20 @@ func _fabricator_demolish(id: int, data: Dictionary) -> void:
 			_hantar(int(cid), {"type": "kesan", "kesan": "fabricator_hapus", "x": spos.x, "y": spos.y, "rosak": damaged})
 	PowerGrid.tanda_kotor_semua("fabricator_demolish")
 
+## Hook Repair/Scrap item: guna state Fabricator di posisi pemain dan
+## simpan hasil scrap ke slot output kongsi (hasil craft) Fabricator itu.
+func _dur_fabricator_di(pos: Vector2) -> Dictionary:
+	return _fabricator_pemain_cari(pos)
+
+func _dur_fabricator_tambah_output(keadaan: Dictionary, produk: Dictionary) -> bool:
+	return _masukkan_hasil_smelter(keadaan, produk)
+
+func _dur_fabricator_simpan() -> void:
+	_simpan_fabricator_pemain()
+
+func _dur_fabricator_hantar_state(keadaan: Dictionary) -> void:
+	_hantar_fabricator_pemain_state(keadaan)
+
 func _fabricator_aksi(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
