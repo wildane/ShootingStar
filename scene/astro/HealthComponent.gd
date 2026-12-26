@@ -446,7 +446,9 @@ func _papar_kesan_perisai() -> void:
 	_kesan_perisai.call("set_aktif", true)
 	_kesan_perisai.call("kilat")
 
-func take_damage(amount: float) -> void:
+## `dari_mob` true hanya untuk serangan mob sebenar. Tick status, damage diri
+## dan sumber persekitaran lain tidak menolak durability peralatan/perisai.
+func take_damage(amount: float, dari_mob: bool = false) -> void:
 	if is_dead or _dalam_state_mati: return
 	if kebal: return
 	# Multiplayer: HP rasmi di server. Minta server kurangkan HP.
@@ -454,19 +456,19 @@ func take_damage(amount: float) -> void:
 		_minta_vital({"aksi": "kerosakan", "jumlah": float(amount)})
 		return
 
-	# Perisai magnetik menyerap serangan penuh sebelum HP dikurangkan.
-	if _cuba_serap_dengan_perisai(amount):
+	# Perisai magnetik menyerap serangan mob penuh sebelum HP dikurangkan.
+	if dari_mob and _cuba_serap_dengan_perisai(amount):
 		return
 	
 	hp = maxi(hp - int(amount), 0)
-	# Space Suit: tolak 5 durability setiap 1 damage yang diterima.
-	if amount > 0.0 and is_instance_valid(player) \
+	# Space Suit: tolak 5 durability setiap 1 damage serangan mob.
+	if dari_mob and amount > 0.0 and is_instance_valid(player) \
 			and EquipAuroraRef.item_slot(player, "body") == DurabilityRef.ID_SUIT:
 		var susut_suit: int = DurabilityRef.susut_kerosakan_suit(amount)
 		if susut_suit > 0:
 			DurabilityRef.kurangkan_aurora(player, "body", susut_suit)
-	# Space Helmet: tolak 5 durability setiap 1 damage yang diterima.
-	if amount > 0.0 and is_instance_valid(player) \
+	# Space Helmet: tolak 5 durability setiap 1 damage serangan mob.
+	if dari_mob and amount > 0.0 and is_instance_valid(player) \
 			and EquipAuroraRef.item_slot(player, "head") == DurabilityRef.ID_HELMET:
 		var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(amount)
 		if susut_helm > 0:

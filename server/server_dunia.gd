@@ -116,7 +116,7 @@ func _pemain_pos_bertindih(pos: Vector2, id: int) -> bool:
 func _on_proksi_kerosakan(jumlah: float, id: int) -> void:
 	if not _klien.has(id):
 		return
-	_vital_aksi(id, {"aksi": "kerosakan", "jumlah": jumlah})
+	_vital_aksi(id, {"aksi": "kerosakan", "jumlah": jumlah}, true)
 	_kemas_kini_proksi_pemain()
 
 func _hantar_world() -> void:

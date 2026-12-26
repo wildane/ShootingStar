@@ -54,7 +54,7 @@ func execute_bite_attack(target_player: Node2D) -> void:
 	if is_instance_valid(target_player) and SasaranPemain.hidup(target_player):
 		# Jika player mempunyai HealthComponent
 		if target_player.has_node("HealthComponent"):
-			target_player.get_node("HealthComponent").take_damage(bite_damage)
+			target_player.get_node("HealthComponent").take_damage(bite_damage, true)
 		# Jika player mempunyai fungsi take_damage terus pada skrip utamanya
 		elif target_player.has_method("take_damage"):
 			target_player.take_damage(bite_damage) 

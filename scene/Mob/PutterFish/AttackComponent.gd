@@ -32,7 +32,7 @@ func execute_bite_attack(target_player: Node2D) -> void:
 	# --- MENCEDERAKAN PLAYER SECARA AUTOMATIK ---
 	if is_instance_valid(target_player):
 		if target_player.has_node("HealthComponent"):
-			target_player.get_node("HealthComponent").take_damage(bite_damage)
+			target_player.get_node("HealthComponent").take_damage(bite_damage, true)
 		elif target_player.has_method("take_damage"):
 			target_player.take_damage(bite_damage) 
 		elif "health" in target_player:

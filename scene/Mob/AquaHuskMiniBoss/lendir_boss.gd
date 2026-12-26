@@ -114,7 +114,7 @@ func _on_body_entered(body: Node) -> void:
 	if body.has_node("HealthComponent"):
 		var hc = body.get_node("HealthComponent")
 		if hc.has_method("take_damage"):
-			hc.take_damage(kerosakan)
+			hc.take_damage(kerosakan, true)
 			print("LendirBoss: kena player! (-", kerosakan, " hp)")
 			_pecah()
 			return

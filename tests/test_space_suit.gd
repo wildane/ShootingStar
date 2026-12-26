@@ -4,7 +4,9 @@ extends Node2D
 ## dan MP (-- --mod=mp):
 ## - Nama paparan baharu, id kekal, ikon Aurora sedia ada.
 ## - Resipi Fabricator: Suit = 1 Steel + 1 Oxygen Can; Helmet = 1 Steel + 1 Raw Silica.
-## - Durability 100; susut 2 setiap 60 s dipakai; tolak 5 setiap 1 damage.
+## - Durability 100; susut 2 setiap 60 s dipakai; tolak 5 setiap 1 damage
+##   serangan mob sahaja. Tick hunger/thirsty/oxygen dan damage diri tidak
+##   menolak durability.
 ## - Nilai kekal melalui simpan/muat SP dan server MP, serta tersegerak ke klien.
 ## - Oxygen masih mengenali item_0038 (Suit) dan item_0039 (Helmet).
 
@@ -30,6 +32,16 @@ const NAMA_BARU := "Basic Space Suit"
 const NAMA_HELMET := "Basic Space Helmet"
 const IKON_SUIT := "res://assets/aurora/icon_baju.png"
 const IKON_HELMET := "res://assets/aurora/icon_helmet.png"
+
+class WsUji extends RefCounted:
+	var mesej: Array = []
+	func get_ready_state() -> int:
+		return WebSocketPeer.STATE_OPEN
+	func send_text(teks: String) -> int:
+		var data = JSON.parse_string(teks)
+		if typeof(data) == TYPE_DICTIONARY:
+			mesej.append(data)
+		return OK
 
 var MODE := "sp"
 var lulus: bool = true
@@ -293,13 +305,84 @@ func _uji_sp() -> void:
 	EquipAuroraRef.set_dura(pemain, "body", 100)
 	_set_inv([_item(ID_SUIT, NAMA_BARU, IKON_SUIT, "", 1)])
 
-	hc.call("take_damage", 1.0)
+	hc.call("take_damage", 1.0, true)
 	_semak(int(hc.get("hp")) == 9 and EquipAuroraRef.dura_slot(pemain, "body") == 95,
-		"SP2: damage 1 tolak 5 durability (100 -> %d, hp=%d)" % [
+		"SP2: serangan mob damage 1 tolak 5 durability (100 -> %d, hp=%d)" % [
 			EquipAuroraRef.dura_slot(pemain, "body"), int(hc.get("hp"))])
-	hc.call("take_damage", 2.0)
+	hc.call("take_damage", 2.0, true)
 	_semak(int(hc.get("hp")) == 7 and EquipAuroraRef.dura_slot(pemain, "body") == 85,
-		"SP3: damage 2 tolak 10 durability (95 -> %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+		"SP3: serangan mob damage 2 tolak 10 durability (85 -> %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+
+	# Bukan serangan mob: damage diri dan tick hunger/thirsty/oxygen tidak menolak
+	# durability suit, helmet atau perisai berdura.
+	EquipAuroraRef.set_slot_items(pemain, {"body": ID_SUIT, "head": ID_HELMET})
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	_set_inv([_item("item_0014", "Magnetic Shield", "", "", 1)])
+	_inv().senarai_barang[0]["durability"] = 100
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
+	hc.call("take_damage", 2.0)
+	_semak(int(hc.get("hp")) == 8 and EquipAuroraRef.dura_slot(pemain, "body") == 100
+			and EquipAuroraRef.dura_slot(pemain, "head") == 100
+			and DurRef.nilai(_inv().senarai_barang[0]) == 100,
+		"SP3c: damage diri bukan mob tidak tolak durability suit/helmet/shield (hp=%d, suit=%d, helmet=%d, shield=%d)" % [
+			int(hc.get("hp")), EquipAuroraRef.dura_slot(pemain, "body"),
+			EquipAuroraRef.dura_slot(pemain, "head"), DurRef.nilai(_inv().senarai_barang[0])])
+	status.set("hunger", 0.0)
+	status.set("thirsty", 0.0)
+	status.set("_baki_lapar", 19.9)
+	status.set("_baki_dahaga", 11.9)
+	status.set("oxygen", 100.0)
+	status.set("_baki_oxygen", 0.0)
+	status.set("_masa_suit_dura", 0.0)
+	status.set("_masa_helmet_dura", 0.0)
+	hc.set("hp", 10)
+	status.call("_langkah_tempatan", 0.2)
+	_semak(int(hc.get("hp")) == 8 and EquipAuroraRef.dura_slot(pemain, "body") == 100
+			and EquipAuroraRef.dura_slot(pemain, "head") == 100
+			and DurRef.nilai(_inv().senarai_barang[0]) == 100,
+		"SP3d: tick hunger dan thirsty tidak tolak durability (hp=%d)" % int(hc.get("hp")))
+	EquipAuroraRef.set_slot_items(pemain, {"body": ID_SUIT})
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	status.set("hunger", 100.0)
+	status.set("thirsty", 100.0)
+	status.set("_baki_lapar", 0.0)
+	status.set("_baki_dahaga", 0.0)
+	status.set("oxygen", 0.0)
+	status.set("_baki_oxygen", 4.9)
+	status.set("_masa_suit_dura", 0.0)
+	hc.set("hp", 10)
+	status.call("_langkah_tempatan", 0.2)
+	_semak(int(hc.get("hp")) == 9 and EquipAuroraRef.dura_slot(pemain, "body") == 100
+			and DurRef.nilai(_inv().senarai_barang[0]) == 100,
+		"SP3e: tick oxygen tidak tolak durability suit (hp=%d, suit=%d)" % [
+			int(hc.get("hp")), EquipAuroraRef.dura_slot(pemain, "body")])
+	EquipAuroraRef.set_slot_items(pemain, {"head": ID_HELMET})
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	status.set("oxygen", 0.0)
+	status.set("_baki_oxygen", 4.9)
+	status.set("_masa_helmet_dura", 0.0)
+	hc.set("hp", 10)
+	status.call("_langkah_tempatan", 0.2)
+	_semak(int(hc.get("hp")) == 9 and EquipAuroraRef.dura_slot(pemain, "head") == 100
+			and DurRef.nilai(_inv().senarai_barang[0]) == 100,
+		"SP3f: tick oxygen tidak tolak durability helmet (hp=%d, helmet=%d)" % [
+			int(hc.get("hp")), EquipAuroraRef.dura_slot(pemain, "head")])
+	# Pulihkan keadaan untuk ujian seterusnya.
+	EquipAuroraRef.set_slot_items(pemain, {"body": ID_SUIT})
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	_set_inv([])
+	status.set("hunger", 100.0)
+	status.set("thirsty", 100.0)
+	status.set("_baki_lapar", 0.0)
+	status.set("_baki_dahaga", 0.0)
+	status.set("oxygen", 100.0)
+	status.set("_baki_oxygen", 0.0)
+	status.set("_masa_suit_dura", 0.0)
+	status.set("_masa_helmet_dura", 0.0)
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
 
 	# Pemakaian: 2 setiap 60 s; timer reset bila ditanggalkan.
 	EquipAuroraRef.set_dura(pemain, "body", 100)
@@ -331,7 +414,7 @@ func _uji_sp() -> void:
 	_set_inv([])
 	EquipAuroraRef.set_dura(pemain, "body", 5)
 	hc.set("hp", 10)
-	hc.call("take_damage", 1.0)
+	hc.call("take_damage", 1.0, true)
 	var entri_patah: Dictionary = {}
 	for e in _inv().senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_SUIT:
@@ -349,13 +432,13 @@ func _uji_sp() -> void:
 	_set_inv([_item(ID_HELMET, NAMA_HELMET, IKON_HELMET, "", 1)])
 	hc.set("hp", 10)
 	hc.set("is_dead", false)
-	hc.call("take_damage", 1.0)
+	hc.call("take_damage", 1.0, true)
 	_semak(int(hc.get("hp")) == 9 and EquipAuroraRef.dura_slot(pemain, "head") == 95,
-		"SP2b: damage 1 tolak 5 durability helmet (100 -> %d, hp=%d)" % [
+		"SP2b: serangan mob damage 1 tolak 5 durability helmet (100 -> %d, hp=%d)" % [
 			EquipAuroraRef.dura_slot(pemain, "head"), int(hc.get("hp"))])
-	hc.call("take_damage", 2.0)
+	hc.call("take_damage", 2.0, true)
 	_semak(int(hc.get("hp")) == 7 and EquipAuroraRef.dura_slot(pemain, "head") == 85,
-		"SP3b: damage 2 tolak 10 durability helmet (95 -> %d)" % EquipAuroraRef.dura_slot(pemain, "head"))
+		"SP3b: serangan mob damage 2 tolak 10 durability helmet (85 -> %d)" % EquipAuroraRef.dura_slot(pemain, "head"))
 	# Reset status supaya ujian masa helmet tidak dicemari tick lapar/dahaga.
 	status.set("hunger", 100.0)
 	status.set("thirsty", 100.0)
@@ -391,7 +474,7 @@ func _uji_sp() -> void:
 	_set_inv([])
 	EquipAuroraRef.set_dura(pemain, "head", 5)
 	hc.set("hp", 10)
-	hc.call("take_damage", 1.0)
+	hc.call("take_damage", 1.0, true)
 	var entri_patah_h: Dictionary = {}
 	for e in _inv().senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_HELMET:
@@ -558,8 +641,68 @@ func _semak_panel_nama_mp(pemain: Node, tag: String) -> void:
 	panel.queue_free()
 	await get_tree().process_frame
 
+func _semak_server_serangan_mob() -> void:
+	var srv = load("res://server/server.gd").new()
+	var email := "mob.dur@shootingstar.test"
+	var ws := WsUji.new()
+	var klien := {
+		"jenis_sambungan": "ws", "ws": ws, "enet_id": 0,
+		"pos": Vector2.ZERO, "pos_dihantar": true, "lokasi": Vector2.ZERO,
+		"nama": "MobDur", "state": "base", "rot": 0.0, "rot_visual": 0.0,
+		"bergerak": false, "siap": true, "putus": false, "putus_masa": 0,
+		"email": email, "masa_mula": Time.get_ticks_msec(),
+		"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
+		"lombong": {}, "vital_masa": 0, "drone": -1, "drone_cooldown": 0.0,
+		"dalam_kapal": false, "jantina": "lelaki", "kepala": 87,
+		"aurora": EquipAuroraRef.mask_dari_items({"body": ID_SUIT, "head": ID_HELMET}),
+		"peralatan": {"body": ID_SUIT, "head": ID_HELMET},
+		"tool_weapon": {}, "peralatan_dura": {"body": 100, "head": 100},
+		"tool_weapon_dura": {}, "equip_rev": 0,
+		"mayat_id": 0, "mayat_masa": 0.0, "sarang_id": 0, "sarang_masa": 0.0,
+		"ship_cooldown": 0.0, "kapal_id": 0,
+	}
+	srv._klien = {1: klien}
+	srv._inventori_klien = {email: []}
+	srv._vital_klien = {email: srv.call("_vital_lalai")}
+	srv._lokasi_klien = {}
+
+	# Proksi pemain diserang mob: 5 durability setiap 1 damage (server autoritatif).
+	srv.call("_on_proksi_kerosakan", 2.0, 1)
+	var kd: Dictionary = srv._klien[1]
+	var pd = kd.get("peralatan_dura", {})
+	var ws_ok := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "equip_dura":
+			var ed = m.get("equip_dura", {})
+			var pa = ed.get("peralatan", {}) if typeof(ed) == TYPE_DICTIONARY else {}
+			if typeof(pa) == TYPE_DICTIONARY and int(pa.get("body", -1)) == 90 \
+					and int(pa.get("head", -1)) == 90:
+				ws_ok = true
+	_semak(typeof(pd) == TYPE_DICTIONARY and int(pd.get("body", -1)) == 90
+			and int(pd.get("head", -1)) == 90
+			and int(srv._vital_klien[email].get("hp", -1)) == 8 and ws_ok,
+		"MP-S1: serangan mob 2 tolak 10 durability suit + helmet di server dan snapshot dihantar ke klien")
+	var rekod = srv._lokasi_klien.get(email, {})
+	var rd = rekod.get("peralatan_dura", {}) if typeof(rekod) == TYPE_DICTIONARY else {}
+	_semak(typeof(rd) == TYPE_DICTIONARY and int(rd.get("body", -1)) == 90
+			and int(rd.get("head", -1)) == 90,
+		"MP-S2: durability selepas serangan mob disimpan dalam rekod lokasi")
+
+	# Tick status dan permintaan kerosakan klien (walaupun ditanda dari_mob) tidak
+	# boleh menolak durability.
+	srv.call("_vital_terapkan_kerosakan", 1, email, srv._vital_klien[email], {"jumlah": 1.0})
+	srv.call("_vital_aksi", 1, {"aksi": "kerosakan", "jumlah": 1.0, "dari_mob": true})
+	var kd2: Dictionary = srv._klien[1]
+	var pd2 = kd2.get("peralatan_dura", {})
+	_semak(int(srv._vital_klien[email].get("hp", -1)) == 6
+			and typeof(pd2) == TYPE_DICTIONARY and int(pd2.get("body", -1)) == 90
+			and int(pd2.get("head", -1)) == 90,
+		"MP-S3: tick status dan damage klien bukan mob tidak tolak durability")
+	srv.free()
+
 func _uji_mp() -> void:
 	await _semak_data()
+	_semak_server_serangan_mob()
 	_email = "space.suit.%d@shootingstar.test" % Time.get_ticks_msec()
 	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
 	_tulis_fixture_mp()
@@ -618,23 +761,23 @@ func _uji_mp() -> void:
 		"MP4: HP rasmi server 10 dan HealthComponent rangkaian")
 	hc.call("take_damage", 2.0)
 	var damage_ok: bool = await _tunggu_syarat(5000, func():
-		return (EquipAuroraRef.dura_slot(pemain, "body") == 90
-			and EquipAuroraRef.dura_slot(pemain, "head") == 90
-			and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 8))
-	_semak(damage_ok,
-		"MP5: damage 2 tolak 5 durability/damage di server (suit 100 -> %d, helmet 100 -> %d, hp=%s)" % [
+		return int(NetworkManager.vital_tersimpan.get("hp", -1)) == 8)
+	await _tunggu(350)
+	_semak(damage_ok and EquipAuroraRef.dura_slot(pemain, "body") == 100
+			and EquipAuroraRef.dura_slot(pemain, "head") == 100,
+		"MP5: damage bukan mob dari klien turunkan HP tanpa tolak durability (suit 100 -> %d, helmet 100 -> %d, hp=%s)" % [
 			EquipAuroraRef.dura_slot(pemain, "body"), EquipAuroraRef.dura_slot(pemain, "head"),
 			str(NetworkManager.vital_tersimpan.get("hp"))])
 
-	# Pemakaian 60 s: server susut 2 dan hantar ke klien (90 -> 88).
+	# Pemakaian 60 s: server susut 2 dan hantar ke klien (100 -> 98).
 	var t0 := Time.get_ticks_msec()
 	var wear_ok: bool = await _tunggu_syarat(66000, func():
-		return EquipAuroraRef.dura_slot(pemain, "body") <= 88 and EquipAuroraRef.dura_slot(pemain, "head") <= 88)
+		return EquipAuroraRef.dura_slot(pemain, "body") <= 98 and EquipAuroraRef.dura_slot(pemain, "head") <= 98)
 	var dt_wear: float = float(Time.get_ticks_msec() - t0) / 1000.0
-	_semak(wear_ok and EquipAuroraRef.dura_slot(pemain, "body") == 88
-			and EquipAuroraRef.dura_slot(pemain, "head") == 88
+	_semak(wear_ok and EquipAuroraRef.dura_slot(pemain, "body") == 98
+			and EquipAuroraRef.dura_slot(pemain, "head") == 98
 			and dt_wear >= 57.0 and dt_wear <= 65.0,
-		"MP6: 60 s dipakai susut 2 di server (suit 90 -> %d, helmet 90 -> %d, %.1f s)" % [
+		"MP6: 60 s dipakai susut 2 di server (suit 100 -> %d, helmet 100 -> %d, %.1f s)" % [
 			EquipAuroraRef.dura_slot(pemain, "body"), EquipAuroraRef.dura_slot(pemain, "head"), dt_wear])
 
 	# Putus, server simpan, mula semula, sambung semula: durability kekal.

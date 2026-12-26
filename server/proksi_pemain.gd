@@ -12,7 +12,7 @@ class ProksiHP:
 	var max_hp: int = 10
 	var is_dead: bool = false
 
-	func take_damage(amount: float) -> void:
+	func take_damage(amount: float, _dari_mob: bool = false) -> void:
 		if is_dead:
 			return
 		kerosakan.emit(amount)
@@ -47,9 +47,9 @@ func _on_health_kerosakan(jumlah: float) -> void:
 	kerosakan.emit(jumlah)
 
 ## Mob yang memanggil terus badannya (lendir Husk Lurker).
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, dari_mob: bool = true) -> void:
 	if _hc != null:
-		_hc.take_damage(amount)
+		_hc.take_damage(amount, dari_mob)
 
 ## Selaraskan HP/is_dead dengan vital rasmi server.
 func pakai_hp(hp: int, max_hp: int, mati: bool) -> void:

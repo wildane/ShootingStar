@@ -957,7 +957,7 @@ func _sengat(target: Node2D) -> void:
 	Sfx.mainkan_di(bunyi_sengat, global_position, -8.0)
 	var hc = target.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):
-		hc.take_damage(damage_sengat)
+		hc.take_damage(damage_sengat, true)
 	elif target.has_method("take_damage"):
 		target.take_damage(damage_sengat)
 

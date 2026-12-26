@@ -330,7 +330,7 @@ func _serang(target: Node2D) -> void:
 	_mainkan_bunyi(bunyi_serang, isipadu_serang)
 	var hc = target.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):
-		hc.call("take_damage", float(damage))
+		hc.call("take_damage", float(damage), true)
 	elif target.has_method("take_damage"):
 		target.call("take_damage", float(damage))
 

@@ -75,7 +75,7 @@ func _kena(body: Node) -> void:
 	set_deferred("monitorable", false)
 	var hc = body.get_node_or_null("HealthComponent")
 	if hc != null and hc.has_method("take_damage"):
-		hc.take_damage(kerosakan)
+		hc.take_damage(kerosakan, true)
 	elif body.has_method("take_damage"):
 		body.take_damage(kerosakan)
 	_percik()

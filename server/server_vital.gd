@@ -289,7 +289,7 @@ func _vital_gerak(v: Dictionary, delta: float) -> void:
 	v["tenaga"] = maxf(0.0, float(v["tenaga"]) - KOS_GERAK_SESAAT * d)
 	v["baki_rehat"] = MASA_REHAT
 
-func _vital_aksi(id: int, data: Dictionary) -> Dictionary:
+func _vital_aksi(id: int, data: Dictionary, dari_mob: bool = false) -> Dictionary:
 	var email := _email_klien(id)
 	if email == "":
 		return {}
@@ -311,7 +311,10 @@ func _vital_aksi(id: int, data: Dictionary) -> Dictionary:
 				v["tembakan"] = int(v.get("tembakan", 0)) + 1
 			_vital_kirim_bila_berubah(id, v)
 		"kerosakan":
-			var hasil: Dictionary = _vital_terapkan_kerosakan(id, email, v, data)
+			var data_kerosakan: Dictionary = data.duplicate()
+			# Hanya laluan server (proksi mob) boleh menandakan serangan mob.
+			data_kerosakan["dari_mob"] = dari_mob
+			var hasil: Dictionary = _vital_terapkan_kerosakan(id, email, v, data_kerosakan)
 			if not hasil.is_empty():
 				_hantar_kesan_kerosakan(id, hasil)
 			return hasil
@@ -400,53 +403,56 @@ func _vital_tolak_item(email: String, id_item: String, jumlah: int) -> bool:
 		return true
 	return false
 
-## Kerosakan masuk: perisai magnetik menyerap satu serangan penuh, kemudian
+## Kerosakan masuk: perisai magnetik menyerap satu serangan mob penuh, kemudian
 ## HP dikurangkan dan auto-pulih dijalankan (logik HealthComponent single
-## player). Pulangkan hasil untuk kesan "kerosakan" klien pemilik.
+## player). Hanya serangan mob (`dari_mob`) menolak durability peralatan.
+## Pulangkan hasil untuk kesan "kerosakan" klien pemilik.
 func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dictionary) -> Dictionary:
 	var jumlah: float = clampf(float(data.get("jumlah", 0.0)), 0.0, 100.0)
 	if jumlah <= 0.0 or bool(v.get("mati", false)):
 		return {}
-	# Perisai magnetik: durability -1 setiap 10 damage terkumpul; tiada consume.
-	var senarai: Array = _konteks_inventori_email(email)
-	var aktif_perisai := false
-	for i in senarai.size():
-		var e = senarai[i]
-		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0 and DurabilityRef.nilai(e) > 0:
-			aktif_perisai = true
-			var kumpul: float = float(e.get("shield_damage", 0.0)) + jumlah
-			var turun: int = int(floor(kumpul / 10.0))
-			e["shield_damage"] = kumpul - float(turun) * 10.0
-			if turun > 0:
-				DurabilityRef.kurangkan(e, turun)
-			break
-	if aktif_perisai:
-		_inventori_klien[email] = senarai
-		_inventori_kotor = true
-		_simpan_inventori()
-		_hantar_inventori(id)
-		_vital_kirim_bila_berubah(id, v)
-		var baki := 0
-		for el in senarai:
-			if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD and DurabilityRef.nilai(el) > 0:
-				baki += int(el.get("kuantiti", 0))
-		return {"perisai": true, "baki_perisai": baki}
-	# Space Suit: tolak 5 durability setiap 1 damage yang diterima (server autoritatif).
-	if _klien.has(id):
-		var per_suit = _klien[id].get("peralatan", {})
-		if typeof(per_suit) == TYPE_DICTIONARY \
-				and str((per_suit as Dictionary).get("body", "")) == DurabilityRef.ID_SUIT:
-			var susut_suit: int = DurabilityRef.susut_kerosakan_suit(jumlah)
-			if susut_suit > 0:
-				_dur_turun_aurora_klien(id, "body", susut_suit)
-	# Space Helmet: tolak 5 durability setiap 1 damage yang diterima (server autoritatif).
-	if _klien.has(id):
-		var per_helm = _klien[id].get("peralatan", {})
-		if typeof(per_helm) == TYPE_DICTIONARY \
-				and str((per_helm as Dictionary).get("head", "")) == DurabilityRef.ID_HELMET:
-			var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(jumlah)
-			if susut_helm > 0:
-				_dur_turun_aurora_klien(id, "head", susut_helm)
+	var dari_mob: bool = bool(data.get("dari_mob", false))
+	if dari_mob:
+		# Perisai magnetik: durability -1 setiap 10 damage mob terkumpul; tiada consume.
+		var senarai: Array = _konteks_inventori_email(email)
+		var aktif_perisai := false
+		for i in senarai.size():
+			var e = senarai[i]
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0 and DurabilityRef.nilai(e) > 0:
+				aktif_perisai = true
+				var kumpul: float = float(e.get("shield_damage", 0.0)) + jumlah
+				var turun: int = int(floor(kumpul / 10.0))
+				e["shield_damage"] = kumpul - float(turun) * 10.0
+				if turun > 0:
+					DurabilityRef.kurangkan(e, turun)
+				break
+		if aktif_perisai:
+			_inventori_klien[email] = senarai
+			_inventori_kotor = true
+			_simpan_inventori()
+			_hantar_inventori(id)
+			_vital_kirim_bila_berubah(id, v)
+			var baki := 0
+			for el in senarai:
+				if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD and DurabilityRef.nilai(el) > 0:
+					baki += int(el.get("kuantiti", 0))
+			return {"perisai": true, "baki_perisai": baki}
+		# Space Suit: tolak 5 durability setiap 1 damage serangan mob (server autoritatif).
+		if _klien.has(id):
+			var per_suit = _klien[id].get("peralatan", {})
+			if typeof(per_suit) == TYPE_DICTIONARY \
+					and str((per_suit as Dictionary).get("body", "")) == DurabilityRef.ID_SUIT:
+				var susut_suit: int = DurabilityRef.susut_kerosakan_suit(jumlah)
+				if susut_suit > 0:
+					_dur_turun_aurora_klien(id, "body", susut_suit)
+		# Space Helmet: tolak 5 durability setiap 1 damage serangan mob (server autoritatif).
+		if _klien.has(id):
+			var per_helm = _klien[id].get("peralatan", {})
+			if typeof(per_helm) == TYPE_DICTIONARY \
+					and str((per_helm as Dictionary).get("head", "")) == DurabilityRef.ID_HELMET:
+				var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(jumlah)
+				if susut_helm > 0:
+					_dur_turun_aurora_klien(id, "head", susut_helm)
 	var mati_sebelum := bool(v.get("mati", false))
 	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
 	v["mati"] = int(v["hp"]) <= 0
