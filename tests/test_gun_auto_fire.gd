@@ -5,7 +5,7 @@ extends Node2D
 ##   dalam 150 px dan sudut hadapan (±90°), bukan belakang/neutral/luar julat.
 ## - Cooldown 0.25 s, damage 1, 2 peluru kemudian reload 3 s tanpa tembak.
 ## - Reload: pistol tangan itu tersembunyi; ikon dua lapisan di tangan itu
-##   (Ring pusing 360°, Bullet diam), kemudian pistol keluar semula.
+##   (Ring pusing 360°, Bullet ikut arah hadap 8 arah), kemudian pistol keluar semula.
 ## - Dua pistol (Gun kanan + kiri): reload bergilir kanan 3 s kemudian kiri
 ##   3 s (jumlah 6 s); semasa giliran kiri kedua-dua pistol tersembunyi.
 ## - Pistol auto-aim; badan hadap musuh tanpa ubah gerakan/kelajuan.
@@ -18,6 +18,7 @@ const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
+const ReloadVisualRef := preload("res://scene/astro/reload/ReloadVisual.gd")
 
 const ID_GUN := "item_0043"
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
@@ -147,6 +148,74 @@ func _buat_dinding(pos: Vector2, saiz: Vector2) -> StaticBody2D:
 func _arahan_pistol_ke(pistol: Node2D, sasaran: Node2D) -> float:
 	return angle_difference(pistol.global_rotation,
 		(sasaran.global_position - pistol.global_position).angle())
+
+
+func _semak_arah_peluru(bullet: Sprite2D, arah: Vector2) -> bool:
+	if bullet == null or arah.length() <= 0.001:
+		return false
+	var hala: Vector2 = Vector2.UP.rotated(bullet.global_rotation)
+	return hala.dot(arah.normalized()) > 0.999
+
+
+## Uji ikon reload sebenar untuk semua 8 arah hadap (Base atau Angkasa):
+## Bullet mesti menunjuk ikut arah hadap, Ring kekal berpusing, dan saiz
+## kedua-dua lapisan sama serta lebih kecil daripada 0.055.
+func _uji_lapan_arah_reload(awalan: String, angkasa: bool = false) -> void:
+	var pemain := ASTRO_SCENE.instantiate() as Node2D
+	pemain.set_meta("local", false)
+	add_child(pemain)
+	pemain.global_position = Vector2(1850.0, 1850.0)
+	await _tunggu(60)
+	var sm := pemain.get_node_or_null("StateMachine")
+	if sm != null:
+		sm.set_physics_process(false)
+		if angkasa:
+			var state_ang = sm.get_node_or_null("AngkasaState")
+			if state_ang != null:
+				sm.call("tukar_state", state_ang)
+				await get_tree().process_frame
+	var spr := pemain.get_node_or_null("SpriteAngkasa" if angkasa else "SpriteBase") as Node2D
+	var ikon := PistolVisualRef.mula_reload_visual(pemain, 4.0, "right_hand")
+	await get_tree().process_frame
+	var ring := ikon.get_node_or_null("Ring") as Sprite2D if ikon != null and is_instance_valid(ikon) else null
+	var bullet := ikon.get_node_or_null("Bullet") as Sprite2D if ikon != null and is_instance_valid(ikon) else null
+	if spr == null or ring == null or bullet == null:
+		_semak(false, "%s: ikon reload atau sprite hadap tiada" % awalan)
+		pemain.queue_free()
+		await _tunggu(60)
+		return
+	var arah_lapan: Array[Vector2] = [
+		Vector2.UP,
+		Vector2(1.0, -1.0).normalized(),
+		Vector2.RIGHT,
+		Vector2(1.0, 1.0).normalized(),
+		Vector2.DOWN,
+		Vector2(-1.0, 1.0).normalized(),
+		Vector2.LEFT,
+		Vector2(-1.0, -1.0).normalized(),
+	]
+	var arah_asas: Vector2 = Vector2.UP if angkasa else Vector2.DOWN
+	var semua_ok: bool = true
+	var butiran: String = ""
+	var ring_berubah: bool = false
+	var sudut_ring_sebelum: float = ring.rotation
+	for i in arah_lapan.size():
+		var arah: Vector2 = arah_lapan[i]
+		spr.rotation = arah_asas.angle_to(arah)
+		await _tunggu(40)
+		if not _semak_arah_peluru(bullet, arah):
+			semua_ok = false
+			butiran += " arah%d=%s" % [i, str(Vector2.UP.rotated(bullet.global_rotation))]
+		if absf(angle_difference(ring.rotation, sudut_ring_sebelum)) > 0.001:
+			ring_berubah = true
+		sudut_ring_sebelum = ring.rotation
+	var saiz_ok: bool = absf(ring.scale.x - ReloadVisualRef.SKALA) < 0.0001 \
+			and ring.scale == bullet.scale and ring.scale.x < 0.055
+	_semak(semua_ok and ring_berubah and saiz_ok,
+		"%s: Bullet ikut 8 arah hadap, Ring kekal pusing, saiz kecil sama %.3f%s" % [
+			awalan, ring.scale.x, butiran])
+	pemain.queue_free()
+	await _tunggu(60)
 
 
 func _senarai_peluru() -> Array:
@@ -298,19 +367,21 @@ func _uji_sp() -> void:
 		and bullet.texture.resource_path.ends_with("icon_reload_bullet.png") \
 		and ring.centered and bullet.centered \
 		and ring.position == Vector2.ZERO and bullet.position == Vector2.ZERO \
-		and ring.scale == bullet.scale and absf(ring.scale.x - 0.055) < 0.0001 \
-		and absf(ring.rotation) > 0.001 and absf(bullet.rotation) < 0.0001
+		and ring.scale == bullet.scale and absf(ring.scale.x - ReloadVisualRef.SKALA) < 0.0001 \
+		and ring.scale.x < 0.055 \
+		and absf(ring.rotation) > 0.001 \
+		and _semak_arah_peluru(bullet, GunAutoFireRef.arah_hadap(_pemain))
 	_semak(ikon_ok,
-		"SP9: pistol tersembunyi; ikon reload dua lapisan (Ring pusing, Bullet diam) di tangan")
+		"SP9: pistol tersembunyi; ikon reload dua lapisan (Ring pusing, Bullet ikut arah hadap) di tangan")
 	var sudut_ring_sp9: float = ring.rotation if ring != null else 0.0
 	await _tunggu(620) # ~950 ms: masih reload, belum ada tembakan ketiga
 	_semak(bool(pistol.get("_dalam_reload")) and not pistol.visible and sasaran.hp == 8,
 		"SP10: damage 1 setiap peluru (HP 10 -> 8), pistol kekal tersembunyi dalam reload 3 s")
 	_semak(ring != null and bullet != null and ring.visible and bullet.visible
 			and absf(ring.rotation - sudut_ring_sp9) > 0.1
-			and absf(bullet.rotation) < 0.0001
+			and _semak_arah_peluru(bullet, GunAutoFireRef.arah_hadap(_pemain))
 			and ring.position == bullet.position,
-		"SP10b: Ring terus berpusing; Bullet kekal diam dan sepusat")
+		"SP10b: Ring terus berpusing; Bullet kekal ikut arah hadap dan sepusat")
 	await _tunggu(300) # ~1250 ms: masih awal reload 3 s
 	_semak(bool(pistol.get("_dalam_reload")) and not pistol.visible,
 		"SP11: reload belum tamat sebelum 3 saat (tiada tembakan semasa reload)")
@@ -328,6 +399,9 @@ func _uji_sp() -> void:
 	# menyasarkan player). Semak player masih wujud dan HP tidak berubah.
 	_semak(is_instance_valid(_pemain) and sasaran.is_in_group("enemy"),
 		"SP14: peluru hanya menyerang mob group enemy, bukan player")
+
+	await _uji_lapan_arah_reload("SP14b", false)
+	await _uji_lapan_arah_reload("SP14c", true)
 
 	# --- Angkasa: auto-aim hadap musuh, kelajuan tidak dipotong separuh ---
 	var sm := _pemain.get_node_or_null("StateMachine")
@@ -833,8 +907,13 @@ func _uji_mp() -> void:
 			and bullet_mp.texture.resource_path.ends_with("icon_reload_bullet.png")
 			and ring_mp.position == Vector2.ZERO and bullet_mp.position == Vector2.ZERO
 			and ring_mp.scale == bullet_mp.scale
-			and absf(ring_mp.rotation - sudut_mp) > 0.1 and absf(bullet_mp.rotation) < 0.0001,
-		"MP13: ikon reload MP dua lapisan sama (Ring pusing, Bullet diam)")
+			and absf(ring_mp.scale.x - ReloadVisualRef.SKALA) < 0.0001
+			and ring_mp.scale.x < 0.055
+			and absf(ring_mp.rotation - sudut_mp) > 0.1
+			and _semak_arah_peluru(bullet_mp, GunAutoFireRef.arah_hadap(_pemain)),
+		"MP13: ikon reload MP dua lapisan sama (Ring pusing, Bullet ikut arah hadap)")
+	await _uji_lapan_arah_reload("MP13d", false)
+	await _uji_lapan_arah_reload("MP13e", true)
 	# Server tolak tembakan kepada musuh di belakang dinding (line of sight).
 	var ada_mirror_los: bool = await _tunggu_syarat(3000, func():
 		return _cari_musuh_mp(ID_MOB_LOS) != null)
