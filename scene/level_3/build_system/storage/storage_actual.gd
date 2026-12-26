@@ -422,7 +422,7 @@ func _bina_lapisan_belah() -> void:
 	menu_ui.resized.connect(_susun_butang_belah_storan)
 	_susun_butang_belah_storan.call_deferred()
 
-## Butang Split Half di kanan grid (baris kedua), sebelah paparan berat.
+## Butang Split Half di kanan grid (baris pertama), sebelah paparan berat.
 func _susun_butang_belah_storan() -> void:
 	if not is_instance_valid(butang_belah) or not is_instance_valid(_lapisan_belah):
 		return
@@ -435,9 +435,7 @@ func _susun_butang_belah_storan() -> void:
 		grid = grid_beg
 	if not is_instance_valid(grid) or grid.get_child_count() == 0:
 		return
-	var slot: Control = grid.get_child(mini(KOLUM_GRID, grid.get_child_count() - 1)) as Control
-	if slot == null:
-		slot = grid.get_child(0) as Control
+	var slot: Control = grid.get_child(0) as Control
 	if slot == null:
 		return
 	var pr: Rect2 = menu_ui.get_global_rect()

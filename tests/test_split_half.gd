@@ -2,7 +2,8 @@ extends Node2D
 
 ## Ujian headless Split Half + susun atur pager rapat (SP & MP):
 ## - Pager: Down, <, n/n, >, Up (atau < n/n > Player) rapat & seimbang.
-## - Butang Split Half PNG glow biru 28x28 di kanan grid baris kedua.
+## - Butang Split Half PNG glow biru 28x28 di kanan grid: baris pertama untuk
+##   Player/Bag/Storage, baris kedua untuk Ship.
 ## - Split genap 10 -> 5+5, ganjil 9 -> 5+4 (separuh besar kekal slot asal).
 ## - Item 1 unit / non-stack / halaman penuh: tiada perubahan, tiada drop.
 ## - Ship, Bag, Storage, Player; section atas & bawah; berat kekal.
@@ -437,7 +438,7 @@ func _uji_sp() -> void:
 	bag.visible = true
 	await _tunggu(100)
 	_semak_pager_panel("BAG", bag, bag.pager_kapal, bag.pager_beg)
-	_semak_butang_belah("BAG", bag, bag.grid_kapal, bag.label_berat_pemain)
+	_semak_butang_belah("BAG", bag, bag.grid_kapal, bag.label_berat_pemain, null, 0, "pertama")
 	_semak(bag.butang_down_beg == null and bag.butang_up_beg == null,
 		"BAG: Player Inventory bawah kekal < n/n > tanpa Up/Down berulang")
 	await _tekan_belah(bag, _entri_id(beg.simpanan, "item_0009"), true)
@@ -530,7 +531,7 @@ func _uji_sp() -> void:
 	_semak_pager_rapat("STORAGE bawah", storage.menu_ui, storage.pager_beg,
 		null, storage.butang_sebelum_beg, storage.label_halaman_beg, storage.butang_selepas_beg, null)
 	_semak_butang_belah("STORAGE", storage.menu_ui, storage.grid_simpanan,
-		storage.label_berat_pemain, storage.butang_belah)
+		storage.label_berat_pemain, storage.butang_belah, 0, "pertama")
 	var berat_st_asal: float = _berat(storage.simpanan)
 	await _tekan_belah(storage, _entri_id(storage.simpanan, "item_0009"), true)
 	_semak(_kuantiti_entri(storage.simpanan, "item_0009") == [5, 5],
@@ -828,7 +829,8 @@ func _uji_mp() -> void:
 	var bag_panel = beg.get("_panel")
 	_semak(bag_panel != null and bag_panel.visible, "MP4: panel BAG INVENTORY terbuka")
 	if bag_panel != null:
-		_semak_butang_belah("MP BAG", bag_panel, bag_panel.grid_kapal, bag_panel.label_berat_pemain)
+		_semak_butang_belah("MP BAG", bag_panel, bag_panel.grid_kapal,
+			bag_panel.label_berat_pemain, null, 0, "pertama")
 		await _tekan_belah(bag_panel, _entri_id(beg.get("simpanan"), "item_0009"), true)
 		var ok_bag: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(beg.get("simpanan"), "item_0009") == [5, 5])
 		_semak(ok_bag, "MP BAG: beg_belah 10 -> 5 + 5")
@@ -887,7 +889,7 @@ func _uji_mp() -> void:
 	storage.call("_kemas_kini_senarai")
 	await _tunggu(100)
 	_semak_butang_belah("MP STORAGE", storage.menu_ui, storage.grid_simpanan,
-		storage.label_berat_pemain, storage.butang_belah)
+		storage.label_berat_pemain, storage.butang_belah, 0, "pertama")
 	await _tekan_belah(storage, _entri_id(storage.simpanan, "item_0009"), true)
 	var ok_st_even: bool = await _tunggu_syarat(5000, func(): return _kuantiti_entri(storage.simpanan, "item_0009") == [5, 5])
 	_semak(ok_st_even, "MP STORAGE atas: storage_aksi belah 10 -> 5 + 5")
