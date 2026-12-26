@@ -33,32 +33,32 @@ func _ready() -> void:
 	# Resipi fabrikasi: dron dan Magnetic Shield daripada barang sedia ada.
 	senarai_resipi = [
 		{
-			"nama": "Light Drone",
+			"nama": "Mk I Combat Drone",
 			"bahan": [
 				{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 5, "ikon": LALUAN_BESI},
 			],
 			"keluaran": [
-				{"id": "drone_ringan", "nama": "Light Drone", "kuantiti": 1, "ikon": IKON_DRON, "scene_path": LALUAN_DRON_RINGAN},
+				{"id": "drone_ringan", "nama": "Mk I Combat Drone", "kuantiti": 1, "ikon": IKON_DRON, "scene_path": LALUAN_DRON_RINGAN},
 			],
 		},
 		{
-			"nama": "Medium Drone",
+			"nama": "Mk II Combat Drone",
 			"bahan": [
 				{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 8, "ikon": LALUAN_BESI},
 				{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 3, "ikon": IKON_SILIKA},
 			],
 			"keluaran": [
-				{"id": "drone_sederhana", "nama": "Medium Drone", "kuantiti": 1, "ikon": IKON_DRON, "scene_path": LALUAN_DRON_SEDERHANA},
+				{"id": "drone_sederhana", "nama": "Mk II Combat Drone", "kuantiti": 1, "ikon": IKON_DRON, "scene_path": LALUAN_DRON_SEDERHANA},
 			],
 		},
 		{
-			"nama": "Heavy Drone",
+			"nama": "Mk III Combat Drone",
 			"bahan": [
 				{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 12, "ikon": LALUAN_BESI},
 				{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 5, "ikon": IKON_SILIKA},
 			],
 			"keluaran": [
-				{"id": "drone_berat", "nama": "Heavy Drone", "kuantiti": 1, "ikon": IKON_DRON, "scene_path": LALUAN_DRON_BERAT},
+				{"id": "drone_berat", "nama": "Mk III Combat Drone", "kuantiti": 1, "ikon": IKON_DRON, "scene_path": LALUAN_DRON_BERAT},
 			],
 		},
 		{

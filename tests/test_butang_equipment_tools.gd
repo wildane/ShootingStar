@@ -97,7 +97,7 @@ func _jalan() -> void:
 	_set_inv([
 		_item("item_0009", "Steel", ikon, 2),
 		_item("item_0008", "Husk Slime", ikon, 1),
-		_item("drone_ringan", "Light Drone", load(IKON_DRONE) as Texture2D, 1),
+		_item("drone_ringan", "Mk I Combat Drone", load(IKON_DRONE) as Texture2D, 1),
 		_item("item_0045", "Drill", ikon, 1),
 	])
 	_ui = INVENTORI_UI.instantiate()
@@ -260,7 +260,7 @@ func _jalan() -> void:
 			_semak(lbl_r2 != null and not lbl_r2.visible and ikon_r != null
 					and ikon_r.get_global_rect().size.x >= ruang_r.get_global_rect().size.x - 2.5,
 				"T15b: label slot berisi hide dan ikon mengisi slot penuh")
-			panel.call("_pilih_untuk_slot_tool_weapon", {"id": "drone_ringan", "nama": "Light Drone"})
+			panel.call("_pilih_untuk_slot_tool_weapon", {"id": "drone_ringan", "nama": "Mk I Combat Drone"})
 			await _tunggu(120)
 			_semak(str(panel.call("id_slot_tool_weapon", "drone")) == "drone_ringan"
 					and str(panel.call("id_slot_tool_weapon", "right_hand")) == "item_0045",
@@ -311,7 +311,7 @@ func _jalan() -> void:
 	var deployer := DRONE_DEPLOYER.new()
 	deployer.name = "WeaponAttachment"
 	deployer.drone_scenes = [load("res://scene/WeaponAttachment/Drone/DroneRingan.tscn") as PackedScene]
-	deployer.drone_names = ["Light Drone"]
+	deployer.drone_names = ["Mk I Combat Drone"]
 	deployer.drone_item_ids = ["drone_ringan"]
 	var lapis := CanvasLayer.new()
 	lapis.name = "LapisanDron"
@@ -329,7 +329,7 @@ func _jalan() -> void:
 	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_LALAI,
 		"T19b: slot Weapon kosong guna ikon lalai weapon_attachment_default.png")
 	panel.call("_pilih_untuk_slot_tool_weapon", {
-		"id": "drone_ringan", "nama": "Light Drone",
+		"id": "drone_ringan", "nama": "Mk I Combat Drone",
 		"ikon": load(IKON_DRONE) as Texture2D, "ikon_path": IKON_DRONE,
 		"scene_path": "", "kuantiti": 1,
 	})

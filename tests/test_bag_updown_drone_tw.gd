@@ -183,7 +183,7 @@ func _uji_sp() -> void:
 	_set_inv([
 		_entri("item_0009", "Steel", IKON_STEEL, 2),
 		_entri("item_0010", "Bottle of Water", IKON_WATER, 1),
-		_entri("drone_ringan", "Light Drone", IKON_DRONE, 1),
+		_entri("drone_ringan", "Mk I Combat Drone", IKON_DRONE, 1),
 		_entri("item_0043", "Basic EVA Blaster", IKON_GUN, 1),
 	])
 	bag_panel.call("segarkan")
@@ -208,7 +208,7 @@ func _uji_sp() -> void:
 	# --- Tools / Weapon: drone & Gun slot Weapon, Tool slot Tool ---
 	_set_inv([
 		_entri("item_0009", "Steel", IKON_STEEL, 1),
-		_entri("drone_ringan", "Light Drone", IKON_DRONE, 1),
+		_entri("drone_ringan", "Mk I Combat Drone", IKON_DRONE, 1),
 		_entri("item_0043", "Basic EVA Blaster", IKON_GUN, 1),
 		_entri("item_0045", "Drill", IKON_GUN, 1),
 	])
@@ -282,7 +282,7 @@ func _uji_sp() -> void:
 	deployer.name = "WeaponAttachment"
 	deployer.spawn_icon = load("res://scene/WeaponAttachment/Drone/Image_836.png")
 	deployer.drone_scenes = [load("res://scene/WeaponAttachment/Drone/DroneRingan.tscn") as PackedScene]
-	deployer.drone_names = ["Light Drone"]
+	deployer.drone_names = ["Mk I Combat Drone"]
 	deployer.drone_item_ids = ["drone_ringan"]
 	lapis.add_child(deployer)
 	await _tunggu(120)
@@ -364,7 +364,7 @@ func _tulis_fixture_mp() -> void:
 			"scene_path": "", "kuantiti": 1},
 		{"id": "item_0010", "nama": "Bottle of Water", "ikon_path": IKON_WATER,
 			"scene_path": "", "kuantiti": 1},
-		{"id": "drone_ringan", "nama": "Light Drone", "ikon_path": IKON_DRONE,
+		{"id": "drone_ringan", "nama": "Mk I Combat Drone", "ikon_path": IKON_DRONE,
 			"scene_path": "", "kuantiti": 1},
 		{"id": "item_0043", "nama": "Basic EVA Blaster", "ikon_path": IKON_GUN,
 			"scene_path": "", "kuantiti": 1},
@@ -501,7 +501,7 @@ func _uji_mp() -> void:
 	deployer.name = "WeaponAttachment"
 	deployer.spawn_icon = load("res://scene/WeaponAttachment/Drone/Image_836.png")
 	deployer.drone_scenes = [load("res://scene/WeaponAttachment/Drone/DroneRingan.tscn") as PackedScene]
-	deployer.drone_names = ["Light Drone"]
+	deployer.drone_names = ["Mk I Combat Drone"]
 	deployer.drone_item_ids = ["drone_ringan"]
 	lapis.add_child(deployer)
 	await _tunggu(180)

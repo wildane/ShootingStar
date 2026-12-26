@@ -163,7 +163,7 @@ func _jalan() -> void:
 	_set_inv([
 		_item("item_0045", "Drill", IKON_DRILL),
 		_item("item_0044", "Pickaxe", "res://scene/Item/0044Pickaxe/Image_pickaxe.png"),
-		_item("drone_ringan", "Light Drone", IKON_DRONE),
+		_item("drone_ringan", "Mk I Combat Drone", IKON_DRONE),
 		_item("item_0043", "Basic EVA Blaster", IKON_GUN),
 		_item("item_0009", "Steel", IKON_STEEL),
 	])

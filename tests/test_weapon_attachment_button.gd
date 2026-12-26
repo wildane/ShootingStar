@@ -62,7 +62,7 @@ func _jalan() -> void:
 	var deployer := DRONE_DEPLOYER.new()
 	deployer.name = "WeaponAttachment"
 	deployer.drone_scenes = [load("res://scene/WeaponAttachment/Drone/DroneRingan.tscn") as PackedScene]
-	deployer.drone_names = ["Light Drone"]
+	deployer.drone_names = ["Mk I Combat Drone"]
 	deployer.drone_item_ids = ["drone_ringan"]
 	lapis.add_child(deployer)
 	_deployer = deployer

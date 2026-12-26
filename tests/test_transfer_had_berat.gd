@@ -16,7 +16,7 @@ const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const ID_ORE := "item_0001"   # Basic Iron Ore, berat 2
 const ID_STEEL := "item_0009" # Steel, berat 3
 const ID_SILICA := "item_0003" # Raw Silica, berat 1
-const ID_DRONE := "drone_ringan" # Light Drone, non-stack
+const ID_DRONE := "drone_ringan" # Mk I Combat Drone, non-stack
 const FAIL_SERVER := [
 	"user://pemain_inventori.json",
 	"user://kapal_server.json",
@@ -571,9 +571,9 @@ func _srv_kapal_jumlah(srv, id: String) -> int:
 ## Item non-stack MP: drag jumlah=1 hanya pindah 1 slot, bukan semua unit sama
 ## jenis. Double-tap (drag=false) juga 1 unit.
 func _uji_server_mp_nonstack(srv, email: String) -> void:
-	# Ship -> Player: 2 slot Light Drone, drag 1 pindah 1 sahaja.
+	# Ship -> Player: 2 slot Mk I Combat Drone, drag 1 pindah 1 sahaja.
 	_srv_pasang(srv, email, [])
-	_srv_set_kapal(srv, email, [_srv_item(ID_DRONE, "Light Drone", 1), _srv_item(ID_DRONE, "Light Drone", 1)])
+	_srv_set_kapal(srv, email, [_srv_item(ID_DRONE, "Mk I Combat Drone", 1), _srv_item(ID_DRONE, "Mk I Combat Drone", 1)])
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_DRONE, "jumlah": 1, "arah": "ke_beg", "drag": true})
 	_semak(_srv_jumlah(srv, email, ID_DRONE) == 1 and _srv_kapal_jumlah(srv, ID_DRONE) == 1,
 		"MN1: MP drag Ship->Player non-stack pindah 1 unit sahaja")
@@ -581,20 +581,20 @@ func _uji_server_mp_nonstack(srv, email: String) -> void:
 	_semak(_srv_jumlah(srv, email, ID_DRONE) == 2 and _srv_kapal_jumlah(srv, ID_DRONE) == 0,
 		"MN2: MP drag kedua Ship->Player non-stack pindah baki 1 unit")
 	_srv_pasang(srv, email, [])
-	_srv_set_kapal(srv, email, [_srv_item(ID_DRONE, "Light Drone", 1), _srv_item(ID_DRONE, "Light Drone", 1)])
+	_srv_set_kapal(srv, email, [_srv_item(ID_DRONE, "Mk I Combat Drone", 1), _srv_item(ID_DRONE, "Mk I Combat Drone", 1)])
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_DRONE, "jumlah": 1, "arah": "ke_beg", "drag": false})
 	_semak(_srv_jumlah(srv, email, ID_DRONE) == 1 and _srv_kapal_jumlah(srv, ID_DRONE) == 1,
 		"MN3: MP double-tap Ship->Player non-stack pindah 1 unit")
 
-	# Player -> Ship: 2 slot Light Drone, drag 1 pindah 1 sahaja.
-	_srv_pasang(srv, email, [_srv_item(ID_DRONE, "Light Drone", 1), _srv_item(ID_DRONE, "Light Drone", 1)])
+	# Player -> Ship: 2 slot Mk I Combat Drone, drag 1 pindah 1 sahaja.
+	_srv_pasang(srv, email, [_srv_item(ID_DRONE, "Mk I Combat Drone", 1), _srv_item(ID_DRONE, "Mk I Combat Drone", 1)])
 	_srv_set_kapal(srv, email, [])
 	srv.call("_kapal_pindah", 7, {"kapal": 1, "id": ID_DRONE, "jumlah": 1, "arah": "ke_kapal", "drag": true})
 	_semak(_srv_jumlah(srv, email, ID_DRONE) == 1 and _srv_kapal_jumlah(srv, ID_DRONE) == 1,
 		"MN4: MP drag Player->Ship non-stack pindah 1 unit sahaja")
 
 	# Storage: drag simpan & ambil non-stack 1 unit.
-	_srv_pasang(srv, email, [_srv_item(ID_DRONE, "Light Drone", 1), _srv_item(ID_DRONE, "Light Drone", 1)])
+	_srv_pasang(srv, email, [_srv_item(ID_DRONE, "Mk I Combat Drone", 1), _srv_item(ID_DRONE, "Mk I Combat Drone", 1)])
 	srv.set("_storage", [{"x": 0.0, "y": 0.0, "hp": 10, "simpanan": []}])
 	srv.call("_storage_aksi", 7, {"x": 0.0, "y": 0.0, "aksi": "simpan", "id": ID_DRONE, "jumlah": 1, "drag": true})
 	var st_simpan: Array = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
@@ -602,17 +602,17 @@ func _uji_server_mp_nonstack(srv, email: String) -> void:
 		"MN5: MP drag Player->Storage non-stack pindah 1 unit sahaja")
 	_srv_pasang(srv, email, [])
 	srv.set("_storage", [{"x": 0.0, "y": 0.0, "hp": 10,
-		"simpanan": [_srv_item(ID_DRONE, "Light Drone", 1), _srv_item(ID_DRONE, "Light Drone", 1)]}])
+		"simpanan": [_srv_item(ID_DRONE, "Mk I Combat Drone", 1), _srv_item(ID_DRONE, "Mk I Combat Drone", 1)]}])
 	srv.call("_storage_aksi", 7, {"x": 0.0, "y": 0.0, "aksi": "ambil", "id": ID_DRONE, "jumlah": 1, "drag": true})
 	st_simpan = ((srv.get("_storage") as Array)[0] as Dictionary).get("simpanan", [])
 	_semak(_srv_jumlah(srv, email, ID_DRONE) == 1 and _jumlah(st_simpan, ID_DRONE) == 1,
 		"MN6: MP drag Storage->Player non-stack pindah 1 unit sahaja")
 
-	# Bag -> Player: drag 1 unit daripada 2 slot Light Drone.
+	# Bag -> Player: drag 1 unit daripada 2 slot Mk I Combat Drone.
 	_srv_pasang(srv, email, [])
 	var beg_satu = srv.call("_beg_norm", {
 		"x": 0.0, "y": 0.0,
-		"simpanan": [_srv_item(ID_DRONE, "Light Drone", 1), _srv_item(ID_DRONE, "Light Drone", 1)]}, 1)
+		"simpanan": [_srv_item(ID_DRONE, "Mk I Combat Drone", 1), _srv_item(ID_DRONE, "Mk I Combat Drone", 1)]}, 1)
 	srv.set("_beg", {"1": beg_satu})
 	srv.call("_beg_ambil", 7, {"beg": 1, "id": ID_DRONE, "jumlah": 1, "drag": true})
 	var beg_simpan = ((srv.get("_beg") as Dictionary)["1"] as Dictionary).get("simpanan", [])

@@ -294,7 +294,7 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	await get_tree().process_frame
 	var alat := {"id": "item_0045", "nama": "Drill", "ikon": null,
 		"ikon_path": "", "scene_path": "", "kuantiti": 1}
-	var senjata := {"id": "drone_ringan", "nama": "Light Drone", "ikon": null,
+	var senjata := {"id": "drone_ringan", "nama": "Mk I Combat Drone", "ikon": null,
 		"ikon_path": "", "scene_path": "", "kuantiti": 1}
 	var silica := {"id": "item_0003", "nama": "Raw Silica", "ikon": null,
 		"ikon_path": "", "scene_path": "", "kuantiti": 1}
@@ -305,7 +305,7 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	tw.sediakan(null, "pemain_tools_weapon")
 	await get_tree().process_frame
 	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "item_0045", "nama": "Drill"})
-	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "drone_ringan", "nama": "Light Drone"})
+	tw.call("_pilih_untuk_slot_tool_weapon", {"id": "drone_ringan", "nama": "Mk I Combat Drone"})
 	await get_tree().process_frame
 	tw.queue_free()
 	await get_tree().process_frame

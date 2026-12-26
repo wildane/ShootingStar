@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Logik kongsi SP & MP untuk tiga slot peralatan pemain:
 ## - left_hand / right_hand: Drill, Pickaxe atau Gun
-## - drone: Light/Medium/Heavy Drone
+## - drone: Mk I/II/III Combat Drone
 ## Satu item satu slot. Item yang sedang dipakai tidak lagi berada dalam beg;
 ## unequip mengembalikannya ke beg. Tool/Gun auto masuk Right Hand dahulu,
 ## kemudian Left Hand jika Right Hand sudah berisi.
@@ -25,17 +25,17 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 const DATA_DRONE: Dictionary = {
 	"drone_ringan": {
-		"nama": "Light Drone",
+		"nama": "Mk I Combat Drone",
 		"ikon_path": "res://scene/WeaponAttachment/Drone/Image_836.png",
 		"scene_path": "res://scene/WeaponAttachment/Drone/item/DroneRinganItem.tscn",
 	},
 	"drone_sederhana": {
-		"nama": "Medium Drone",
+		"nama": "Mk II Combat Drone",
 		"ikon_path": "res://scene/WeaponAttachment/Drone/Image_836.png",
 		"scene_path": "res://scene/WeaponAttachment/Drone/item/DroneSederhanaItem.tscn",
 	},
 	"drone_berat": {
-		"nama": "Heavy Drone",
+		"nama": "Mk III Combat Drone",
 		"ikon_path": "res://scene/WeaponAttachment/Drone/Image_836.png",
 		"scene_path": "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn",
 	},
@@ -58,6 +58,18 @@ const DATA_ALAT: Dictionary = {
 		"scene_path": "res://scene/Item/0045Drill/0045Drill.tscn",
 	},
 }
+
+## Nama paparan rasmi untuk dron atau alat (kosong jika bukan item EquipSenjata).
+static func nama_paparan(id_item: String) -> String:
+	if DATA_DRONE.has(id_item):
+		return str((DATA_DRONE[id_item] as Dictionary).get("nama", ""))
+	if DATA_ALAT.has(id_item):
+		return str((DATA_ALAT[id_item] as Dictionary).get("nama", ""))
+	return EquipAuroraRef.nama_paparan(id_item)
+
+static func nama_kanonik(id_item: String, nama_lama: String = "Item") -> String:
+	var rasmi: String = nama_paparan(id_item)
+	return rasmi if rasmi != "" else nama_lama
 
 const IKON_MENGIKUT_ID: Dictionary = {
 	"item_0001": "res://scene/Item/0001BasicIronOre/Image_959.png",
@@ -317,7 +329,7 @@ static func _data_bersih(data: Dictionary, id_item: String) -> Dictionary:
 	var nama_data: String = str(data.get("nama", lalai.get("nama", id_item)))
 	var hasil: Dictionary = {
 		"id": id_item,
-		"nama": EquipAuroraRef.nama_kanonik(id_item, nama_data),
+		"nama": nama_kanonik(id_item, nama_data),
 		"ikon": data.get("ikon"),
 		"ikon_path": str(data.get("ikon_path", lalai.get("ikon_path", ""))),
 		"scene_path": str(data.get("scene_path", lalai.get("scene_path", ""))),
@@ -454,9 +466,10 @@ static func data_untuk_simpan(pemain: Node) -> Dictionary:
 		if typeof(mentah) != TYPE_DICTIONARY:
 			continue
 		var d: Dictionary = mentah
+		var id_slot: String = str(d.get("id", ""))
 		hasil[slot] = {
-			"id": str(d.get("id", "")),
-			"nama": str(d.get("nama", "")),
+			"id": id_slot,
+			"nama": nama_kanonik(id_slot, str(d.get("nama", ""))),
 			"ikon_path": str(d.get("ikon_path", "")),
 			"scene_path": str(d.get("scene_path", "")),
 			"durability": clampi(int(d.get("durability", 100)), 0, 100),

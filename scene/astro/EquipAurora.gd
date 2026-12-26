@@ -42,6 +42,14 @@ const ITEM: Dictionary = {
 	},
 }
 
+## Nama paparan rasmi untuk item lain yang telah ditukar nama (bukan slot EVA).
+const NAMA_LAIN: Dictionary = {
+	"item_0043": "Basic EVA Blaster",
+	"drone_ringan": "Mk I Combat Drone",
+	"drone_sederhana": "Mk II Combat Drone",
+	"drone_berat": "Mk III Combat Drone",
+}
+
 const IKON: Dictionary = {
 	"body": preload("res://assets/aurora/icon_baju.png"),
 	"head": preload("res://assets/aurora/icon_helmet.png"),
@@ -89,17 +97,17 @@ static func slot_untuk_id(id_item: String) -> String:
 			return str(slot)
 	return ""
 
-## Nama paparan rasmi untuk id item gear EVA (kosong jika bukan gear EVA).
+## Nama paparan rasmi untuk id item gear EVA dan dron (kosong jika tiada).
 static func nama_paparan(id_item: String) -> String:
 	var slot: String = slot_untuk_id(id_item)
 	if slot != "" and ITEM.has(slot):
 		return str((ITEM[slot] as Dictionary).get("nama", ""))
-	if str(id_item) == "item_0043":
-		return "Basic EVA Blaster"
+	if NAMA_LAIN.has(id_item):
+		return str(NAMA_LAIN[id_item])
 	return ""
 
-## Nama kanonik untuk paparan: nama baharu gear EVA, atau nama lama jika
-## bukan gear EVA. Tidak mengubah id, kunci data atau laluan fail.
+## Nama kanonik untuk paparan: nama baharu item yang ditukar nama, atau nama
+## lama jika item lain. Tidak mengubah id, kunci data atau laluan fail.
 static func nama_kanonik(id_item: String, nama_lama: String = "Item") -> String:
 	var rasmi: String = nama_paparan(id_item)
 	return rasmi if rasmi != "" else nama_lama

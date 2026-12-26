@@ -144,7 +144,7 @@ func _nama(id: String) -> String:
 		"item_0045": return "Drill"
 		"item_0043": return "Basic EVA Blaster"
 		"item_0044": return "Pickaxe"
-		"drone_ringan": return "Light Drone"
+		"drone_ringan": return "Mk I Combat Drone"
 	return "Item"
 
 func _item(id: String, qty: int = 1) -> Dictionary:

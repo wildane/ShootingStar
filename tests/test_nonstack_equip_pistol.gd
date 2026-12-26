@@ -137,7 +137,7 @@ func _jalan() -> void:
 		}, true)
 	for i in 2:
 		_inv().tambah_item({
-			"id": "drone_ringan", "nama": "Light Drone", "kuantiti": 1,
+			"id": "drone_ringan", "nama": "Mk I Combat Drone", "kuantiti": 1,
 		}, true)
 	_semak(_bil_entri(ID_HEAD) == 2 and _semua_satu(ID_HEAD)
 			and _bil_entri(ID_GUN) == 2 and _semua_satu(ID_GUN)

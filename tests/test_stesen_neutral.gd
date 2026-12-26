@@ -297,7 +297,7 @@ func _uji_sp() -> void:
 			_semak(dura == [100] and _jumlah_inv(STEEL) == 9,
 				"SP14: Repair Fabricator neutral pulihkan Pickaxe 50->100 dan guna 1 Steel (%s, steel=%d)" % [str(dura), _jumlah_inv(STEEL)])
 
-		_set_inv([_item("drone_ringan", "Light Drone", 1, 100)])
+		_set_inv([_item("drone_ringan", "Mk I Combat Drone", 1, 100)])
 		(fab.get("inventori_perabot") as Array).clear()
 		fab.call("_kemas_kini_ui")
 		fab.call("_tukar_mod_perabot", "scrap")
@@ -307,7 +307,7 @@ func _uji_sp() -> void:
 			if str(e2.get("id", "")) == "drone_ringan" and str(e2.get("mod", "")) == "scrap":
 				idx_s = i
 				break
-		_semak(idx_s >= 0, "SP15: Fabricator neutral senaraikan Light Drone untuk Scrap")
+		_semak(idx_s >= 0, "SP15: Fabricator neutral senaraikan Mk I Combat Drone untuk Scrap")
 		if idx_s >= 0:
 			fab.call("_mula_dur", idx_s)
 			fab.set("_dur_proses", {"mod": "scrap",
@@ -457,7 +457,7 @@ func _tulis_fixture_mp() -> void:
 		_item_server(PICKAXE, "Pickaxe", 1, 50),
 		_item_server(IRON, "Basic Iron Ore", 3),
 		_item_server(METEORITE_ICE, "Meteorite Ice", 3),
-		_item_server("drone_ringan", "Light Drone", 1, 100),
+		_item_server("drone_ringan", "Mk I Combat Drone", 1, 100),
 	]
 	var data := {_email: senarai}
 	var f := FileAccess.open(dir + "/pemain_inventori.json", FileAccess.WRITE)

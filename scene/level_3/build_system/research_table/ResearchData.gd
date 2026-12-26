@@ -8,14 +8,14 @@ extends RefCounted
 const DEFINISI: Array[Dictionary] = [
 	{
 		"id": "drone_ringan",
-		"nama": "Light Drone Blueprint",
-		"penerangan": "Unlocks the Light Drone blueprint for the Fabricator.",
+		"nama": "Mk I Combat Drone Blueprint",
+		"penerangan": "Unlocks the Mk I Combat Drone blueprint for the Fabricator.",
 		"masa": 6.0,
 		"prasyarat": [],
 		"kos": [
 			{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 5},
 		],
-		"hasil": {"jenis": "blueprint", "id": "drone_ringan", "nama": "Light Drone"},
+		"hasil": {"jenis": "blueprint", "id": "drone_ringan", "nama": "Mk I Combat Drone"},
 	},
 	{
 		"id": "perisai_magnet",
@@ -31,27 +31,27 @@ const DEFINISI: Array[Dictionary] = [
 	},
 	{
 		"id": "drone_sederhana",
-		"nama": "Medium Drone Blueprint",
-		"penerangan": "Unlocks the Medium Drone blueprint for the Fabricator.",
+		"nama": "Mk II Combat Drone Blueprint",
+		"penerangan": "Unlocks the Mk II Combat Drone blueprint for the Fabricator.",
 		"masa": 8.0,
 		"prasyarat": ["drone_ringan"],
 		"kos": [
 			{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 8},
 			{"id": "item_0003", "nama": "Raw Silica", "ikon_path": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "jumlah": 3},
 		],
-		"hasil": {"jenis": "blueprint", "id": "drone_sederhana", "nama": "Medium Drone"},
+		"hasil": {"jenis": "blueprint", "id": "drone_sederhana", "nama": "Mk II Combat Drone"},
 	},
 	{
 		"id": "drone_berat",
-		"nama": "Heavy Drone Blueprint",
-		"penerangan": "Unlocks the Heavy Drone blueprint for the Fabricator.",
+		"nama": "Mk III Combat Drone Blueprint",
+		"penerangan": "Unlocks the Mk III Combat Drone blueprint for the Fabricator.",
 		"masa": 10.0,
 		"prasyarat": ["drone_sederhana"],
 		"kos": [
 			{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn", "jumlah": 12},
 			{"id": "item_0003", "nama": "Raw Silica", "ikon_path": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "jumlah": 5},
 		],
-		"hasil": {"jenis": "blueprint", "id": "drone_berat", "nama": "Heavy Drone"},
+		"hasil": {"jenis": "blueprint", "id": "drone_berat", "nama": "Mk III Combat Drone"},
 	},
 ]
 

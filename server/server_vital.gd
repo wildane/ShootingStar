@@ -641,9 +641,9 @@ func _data_tool_weapon_server(id_item: String) -> Dictionary:
 func _data_tool_weapon_asas(id_item: String) -> Dictionary:
 	if id_item.begins_with("drone_"):
 		var nama_dron := {
-			"drone_ringan": "Light Drone",
-			"drone_sederhana": "Medium Drone",
-			"drone_berat": "Heavy Drone",
+			"drone_ringan": "Mk I Combat Drone",
+			"drone_sederhana": "Mk II Combat Drone",
+			"drone_berat": "Mk III Combat Drone",
 		}
 		return {
 			"id": id_item,

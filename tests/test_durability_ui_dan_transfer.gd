@@ -237,7 +237,7 @@ func _uji_sp() -> void:
 		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
 		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 		_item(ID_DRILL, "Drill", 81),
-		_item("drone_ringan", "Light Drone", 64),
+		_item("drone_ringan", "Mk I Combat Drone", 64),
 	])
 	var panel = SHIP_PANEL.new()
 	add_child(panel)

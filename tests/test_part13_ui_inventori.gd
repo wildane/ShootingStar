@@ -370,7 +370,7 @@ func _uji_sp() -> void:
 	pemain.queue_free()
 	await get_tree().process_frame
 
-# Item non-stack (Basic EVA Jetpack / Light Drone): klik hanya highlight satu
+# Item non-stack (Basic EVA Jetpack / Mk I Combat Drone): klik hanya highlight satu
 # slot dan drag hanya pindah unit dari slot itu; double-tap tetap 1 unit.
 func _uji_nonstack_slot_sp() -> void:
 	var inv := get_node("/root/InventoryManager")
@@ -439,42 +439,42 @@ func _uji_nonstack_slot_sp() -> void:
 
 	# --- Storage ---
 	pemain.global_position = Vector2(3000.0, 3000.0)
-	_set_inv([_ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone")])
+	_set_inv([_ns_item(ID_DRONE, "Mk I Combat Drone"), _ns_item(ID_DRONE, "Mk I Combat Drone"), _ns_item(ID_DRONE, "Mk I Combat Drone")])
 	var storage = STORAGE_SCENE.instantiate()
 	add_child(storage)
 	storage.global_position = Vector2(3000.0, 3000.0)
 	await get_tree().process_frame
 	storage.menu_ui.show()
-	storage.set("simpanan", _typed([_ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone")]))
+	storage.set("simpanan", _typed([_ns_item(ID_DRONE, "Mk I Combat Drone"), _ns_item(ID_DRONE, "Mk I Combat Drone"), _ns_item(ID_DRONE, "Mk I Combat Drone")]))
 	storage.call("_kemas_kini_senarai")
 	await get_tree().process_frame
 	var sslots = _slot_grid_semua(storage.get("grid_simpanan"), ID_DRONE)
-	_semak(sslots.size() == 3, "NS10: Storage papar 3 slot Light Drone")
+	_semak(sslots.size() == 3, "NS10: Storage papar 3 slot Mk I Combat Drone")
 	_klik_slot_objek(storage, sslots[1])
 	_semak(sslots[1].terpilih and not sslots[0].terpilih and not sslots[2].terpilih \
 			and _bil_terpilih(storage.get("grid_simpanan")) == 1,
-		"NS11: klik satu Light Drone dalam Storage hanya highlight slot itu")
+		"NS11: klik satu Mk I Combat Drone dalam Storage hanya highlight slot itu")
 	storage.call("_ambil", sslots[1].data)
 	_semak(storage.bilangan_storan(ID_DRONE) == 2 \
 			and _jumlah(inv.senarai_barang, ID_DRONE) == 4,
-		"NS12: drag Light Drone Storage->Player pindah 1 unit sahaja")
+		"NS12: drag Mk I Combat Drone Storage->Player pindah 1 unit sahaja")
 	await get_tree().process_frame
 	var islots = _slot_grid_semua(storage.get("grid_beg"), ID_DRONE)
-	_semak(islots.size() == 4, "NS13: Storage papar 4 slot Light Drone dalam Player inventory")
+	_semak(islots.size() == 4, "NS13: Storage papar 4 slot Mk I Combat Drone dalam Player inventory")
 	_klik_slot_objek(storage, islots[2])
 	_semak(islots[2].terpilih and _bil_terpilih(storage.get("grid_beg")) == 1,
-		"NS14: klik satu Light Drone dalam Player inventory Storage hanya highlight slot itu")
+		"NS14: klik satu Mk I Combat Drone dalam Player inventory Storage hanya highlight slot itu")
 	storage.call("_simpan", islots[2].data)
 	_semak(storage.bilangan_storan(ID_DRONE) == 3 \
 			and _jumlah(inv.senarai_barang, ID_DRONE) == 3,
-		"NS15: drag Light Drone Player->Storage pindah 1 unit sahaja")
+		"NS15: drag Mk I Combat Drone Player->Storage pindah 1 unit sahaja")
 	await get_tree().process_frame
 	sslots = _slot_grid_semua(storage.get("grid_simpanan"), ID_DRONE)
 	storage.call("_pindah_satu", sslots[0].data, true)
 	await get_tree().process_frame
 	_semak(storage.bilangan_storan(ID_DRONE) == 2 \
 			and _jumlah(inv.senarai_barang, ID_DRONE) == 4,
-		"NS16: double-tap Light Drone Storage->Player tetap pindah 1 unit")
+		"NS16: double-tap Mk I Combat Drone Storage->Player tetap pindah 1 unit")
 	storage.queue_free()
 	await get_tree().process_frame
 
@@ -482,7 +482,7 @@ func _uji_nonstack_slot_sp() -> void:
 	pemain.global_position = Vector2(1000.0, 1000.0)
 	_set_inv([])
 	var beg = BEG_SCRIPT.new()
-	beg.simpanan = _typed([_ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone"), _ns_item(ID_DRONE, "Light Drone")])
+	beg.simpanan = _typed([_ns_item(ID_DRONE, "Mk I Combat Drone"), _ns_item(ID_DRONE, "Mk I Combat Drone"), _ns_item(ID_DRONE, "Mk I Combat Drone")])
 	beg.global_position = Vector2(1000.0, 1000.0)
 	add_child(beg)
 	await get_tree().process_frame
@@ -491,27 +491,27 @@ func _uji_nonstack_slot_sp() -> void:
 	bpanel.sediakan(beg, "beg")
 	await get_tree().process_frame
 	var bslots = _slot_grid_semua(bpanel.get("grid_kapal"), ID_DRONE)
-	_semak(bslots.size() == 3, "NS17: Shipping Bag papar 3 slot Light Drone")
+	_semak(bslots.size() == 3, "NS17: Shipping Bag papar 3 slot Mk I Combat Drone")
 	_klik_slot_objek(bpanel, bslots[0])
 	_semak(bslots[0].terpilih and not bslots[1].terpilih and not bslots[2].terpilih \
 			and _bil_terpilih(bpanel.get("grid_kapal")) == 1,
-		"NS18: klik satu Light Drone dalam Shipping Bag hanya highlight slot itu")
+		"NS18: klik satu Mk I Combat Drone dalam Shipping Bag hanya highlight slot itu")
 	bpanel.call("_ambil", bslots[0].data)
 	_semak(beg.bilangan_simpanan(ID_DRONE) == 2 \
 			and _jumlah(inv.senarai_barang, ID_DRONE) == 1,
-		"NS19: drag Light Drone Bag->Player pindah 1 unit sahaja")
+		"NS19: drag Mk I Combat Drone Bag->Player pindah 1 unit sahaja")
 	await get_tree().process_frame
 	bslots = _slot_grid_semua(bpanel.get("grid_kapal"), ID_DRONE)
 	bpanel.call("_pindah_satu", bslots[1].data, true)
 	await get_tree().process_frame
 	_semak(beg.bilangan_simpanan(ID_DRONE) == 1 \
 			and _jumlah(inv.senarai_barang, ID_DRONE) == 2,
-		"NS20: double-tap Light Drone Bag->Player tetap pindah 1 unit")
+		"NS20: double-tap Mk I Combat Drone Bag->Player tetap pindah 1 unit")
 	var b_player_slots = _slot_grid_semua(bpanel.get("grid_beg"), ID_DRONE)
 	_klik_slot_objek(bpanel, b_player_slots[1])
 	_semak(b_player_slots[1].terpilih and not b_player_slots[0].terpilih \
 			and _bil_terpilih(bpanel.get("grid_beg")) == 1,
-		"NS21: klik satu Light Drone dalam Player inventory Shipping Bag hanya highlight slot itu")
+		"NS21: klik satu Mk I Combat Drone dalam Player inventory Shipping Bag hanya highlight slot itu")
 	bpanel.queue_free()
 	beg.queue_free()
 	pemain.queue_free()

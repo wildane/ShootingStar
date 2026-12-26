@@ -170,6 +170,10 @@ func _jenis_terbuka() -> Array:
 	return hasil
 
 func _nama_jenis(i: int) -> String:
+	var id_item: String = drone_item_ids[i] if i >= 0 and i < drone_item_ids.size() else ""
+	var nama_rasmi: String = EquipSenjataRef.nama_paparan(id_item)
+	if nama_rasmi != "":
+		return nama_rasmi
 	if i < drone_names.size() and drone_names[i] != "":
 		return drone_names[i]
 	var s := drone_scenes[i]

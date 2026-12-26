@@ -212,7 +212,7 @@ func _uji_repair_page_dan_baris(fab: Node) -> void:
 
 
 func _uji_scrap_kongsi_dan_page(fab: Node) -> void:
-	_set_inv([_item("drone_ringan", "Light Drone", 1, 100)])
+	_set_inv([_item("drone_ringan", "Mk I Combat Drone", 1, 100)])
 	var out: Array = fab.get("inventori_perabot")
 	out.clear()
 	fab.call("_kemas_kini_hasil")
@@ -252,8 +252,8 @@ func _uji_scrap_kongsi_dan_page(fab: Node) -> void:
 		"S7: menu Craft nampak slot output sama dengan 25 iron")
 
 	_set_inv([
-		_item("drone_ringan", "Light Drone", 1, 100), _item("drone_ringan", "Light Drone", 1, 90),
-		_item("drone_ringan", "Light Drone", 1, 80), _item("drone_ringan", "Light Drone", 1, 70),
+		_item("drone_ringan", "Mk I Combat Drone", 1, 100), _item("drone_ringan", "Mk I Combat Drone", 1, 90),
+		_item("drone_ringan", "Mk I Combat Drone", 1, 80), _item("drone_ringan", "Mk I Combat Drone", 1, 70),
 	])
 	fab.call("_tukar_mod_perabot", "scrap")
 	fab.call("_kemas_kini_ui")
@@ -286,7 +286,7 @@ func _uji_server_mp_scrap_shared() -> void:
 		"hasil": [{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": IKON_BESI, "scene_path": "", "kuantiti": 20}],
 	}
 	srv._fabricator_pemain = [state]
-	srv._inventori_klien = {email: [{"id": "drone_ringan", "nama": "Light Drone", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 100}]}
+	srv._inventori_klien = {email: [{"id": "drone_ringan", "nama": "Mk I Combat Drone", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 100}]}
 	srv._dur_repair_scrap(1, {"id": "drone_ringan", "durability": 100, "sumber": "pemain", "x": 10.0, "y": 20.0}, "scrap")
 	var fab: Dictionary = srv._fabricator_pemain_cari(Vector2(10.0, 20.0))
 	var out_n: int = _jumlah(fab.get("hasil", []), "item_0001")
@@ -300,7 +300,7 @@ func _uji_server_mp_scrap_shared() -> void:
 		"MP1b: server siar dapat_item sekali di posisi Fabricator bila scrap siap")
 
 	# Posisi bukan Fabricator ditolak: item dan output tidak berubah, tiada bunyi.
-	srv._inventori_klien = {email: [{"id": "drone_ringan", "nama": "Light Drone", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 100}]}
+	srv._inventori_klien = {email: [{"id": "drone_ringan", "nama": "Mk I Combat Drone", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 100}]}
 	fab["hasil"] = [{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": IKON_BESI, "scene_path": "", "kuantiti": 20}]
 	ws.mesej.clear()
 	srv._dur_repair_scrap(1, {"id": "drone_ringan", "durability": 100, "sumber": "pemain", "x": 99.0, "y": 99.0}, "scrap")

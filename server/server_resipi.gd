@@ -10,32 +10,32 @@ const MASA_LEBUR_SMELTER_KADAR := 2.0
 const SAIZ_SLOT_SMELTER := 10
 const FABRICATOR_RESIPI: Array = [
 	{
-		"nama": "Light Drone",
+		"nama": "Mk I Combat Drone",
 		"bahan": [
 			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 5, "ikon": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"},
 		],
 		"keluaran": [
-			{"id": "drone_ringan", "nama": "Light Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneRinganItem.tscn"},
+			{"id": "drone_ringan", "nama": "Mk I Combat Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneRinganItem.tscn"},
 		],
 	},
 	{
-		"nama": "Medium Drone",
+		"nama": "Mk II Combat Drone",
 		"bahan": [
 			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 8, "ikon": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"},
 			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 3, "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
 		],
 		"keluaran": [
-			{"id": "drone_sederhana", "nama": "Medium Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneSederhanaItem.tscn"},
+			{"id": "drone_sederhana", "nama": "Mk II Combat Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneSederhanaItem.tscn"},
 		],
 	},
 	{
-		"nama": "Heavy Drone",
+		"nama": "Mk III Combat Drone",
 		"bahan": [
 			{"id": "item_0001", "nama": "Basic Iron Ore", "kuantiti": 12, "ikon": "res://scene/Item/0001BasicIronOre/Image_959.png", "scene_path": "res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn"},
 			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 5, "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
 		],
 		"keluaran": [
-			{"id": "drone_berat", "nama": "Heavy Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn"},
+			{"id": "drone_berat", "nama": "Mk III Combat Drone", "kuantiti": 1, "ikon": "res://scene/WeaponAttachment/Drone/Image_836.png", "scene_path": "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn"},
 		],
 	},
 	{

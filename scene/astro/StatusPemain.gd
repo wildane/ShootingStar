@@ -117,9 +117,9 @@ const BERAT_ITEM: Dictionary = {
 	"item_0043": 2.0, # Pistol - senjata
 	"item_0044": 2.0, # Pickaxe - alatan
 	"item_0045": 2.0, # Drill - alatan
-	"drone_ringan": 5.0, # Light Drone - mesin siap
-	"drone_sederhana": 5.0, # Medium Drone - mesin siap
-	"drone_berat": 5.0, # Heavy Drone - mesin siap
+	"drone_ringan": 5.0, # Mk I Combat Drone - mesin siap
+	"drone_sederhana": 5.0, # Mk II Combat Drone - mesin siap
+	"drone_berat": 5.0, # Mk III Combat Drone - mesin siap
 }
 const ID_MAKANAN_BASI: String = "item_0036"
 const NAMA_MAKANAN_BASI: String = "Spoiled Food"
