@@ -283,10 +283,26 @@ static func faktor_kelajuan(berat: float, had: float) -> float:
 static func peratus_kelajuan(berat: float, had: float) -> int:
 	return int(round(faktor_kelajuan(berat, had) * 100.0))
 
-## Kelajuan berkesan (px/s) selepas penalti berat: penuh, separuh atau 0.
-## Nilai asas datang daripada state/kapal sebenar, bukan pemalar di sini.
-static func kelajuan_berkesan(kelajuan_asas: float, berat: float, had: float) -> int:
-	return int(round(maxf(kelajuan_asas, 0.0) * faktor_kelajuan(berat, had)))
+## Faktor kelajuan jetpack untuk paparan/gerakan: base/kapal/stesen kekal 1.0;
+## di angkasa 1.0 dengan Basic EVA Jetpack berdura, 0.5 tanpa atau durability 0.
+static func faktor_kelajuan_jetpack(angkasa: bool, item_backpack: String,
+		durability: int) -> float:
+	if not angkasa:
+		return 1.0
+	return DurabilityRef.faktor_kelajuan_jetpack(item_backpack, durability)
+
+## Faktor kelajuan jetpack daripada peta equipment/durability (SP & server MP).
+static func faktor_kelajuan_jetpack_peta(angkasa: bool, items, durability) -> float:
+	if not angkasa:
+		return 1.0
+	return DurabilityRef.faktor_kelajuan_jetpack_peta(items, durability)
+
+## Kelajuan berkesan (px/s) selepas penalti berat dan jetpack: penuh, separuh
+## atau 0. Nilai asas datang daripada state/kapal sebenar, bukan pemalar di sini.
+static func kelajuan_berkesan(kelajuan_asas: float, berat: float, had: float,
+		faktor_jetpack: float = 1.0) -> int:
+	var faktor: float = faktor_kelajuan(berat, had) * clampf(faktor_jetpack, 0.0, 1.0)
+	return int(round(maxf(kelajuan_asas, 0.0) * faktor))
 
 ## Berat kapal = inventori kapal + inventori pemain pemilik.
 static func berat_kapal(senarai_kapal: Array, senarai_pemain: Array) -> float:

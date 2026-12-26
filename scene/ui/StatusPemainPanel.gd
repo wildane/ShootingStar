@@ -11,6 +11,7 @@ const IKON_THIRSTY: Texture2D = preload("res://assets/ui/ikon_thirsty.png")
 const IKON_OXYGEN: Texture2D = preload("res://scene/ui/oxygen.svg")
 const IKON_PULIH: Texture2D = preload("res://scene/ui/arrow_up.svg")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const WARNA_PULIH: Color = Color(0.45, 1.0, 0.55, 1.0)
 
 const WARNA_HEALTH: Color = Color("e0313a")
@@ -271,6 +272,26 @@ func _kelajuan_asas_pemain(pemain: Node) -> float:
 				return maxf(float(state.get("max_speed")), 0.0)
 	return 0.0
 
+## Faktor jetpack ikut state aktif: hanya AngkasaState di luar kapal terjejas.
+## BaseState, kapal dan stesen kekal 1.0; guna helper kongsi SP/server MP.
+func _faktor_kelajuan_jetpack_pemain(pemain: Node) -> float:
+	if pemain == null or not is_instance_valid(pemain):
+		return 1.0
+	var angkasa: bool = false
+	var sm = pemain.get_node_or_null("StateMachine")
+	if sm != null and ("state_sekarang" in sm):
+		var state = sm.get("state_sekarang")
+		if state != null and is_instance_valid(state):
+			angkasa = (state is AstroAngkasaState) \
+				or str(state.name).to_lower().contains("angkasa")
+	if not angkasa:
+		return 1.0
+	if pemain.is_in_group("DalamKapal") or bool(pemain.get_meta("dalam_kapal", false)):
+		return 1.0
+	return StatusPemainRef.faktor_kelajuan_jetpack(true,
+		EquipAuroraRef.item_slot(pemain, "backpack"),
+		EquipAuroraRef.dura_slot(pemain, "backpack"))
+
 func _kemas_kini_nilai() -> void:
 	var pemain: Node = _pemain_tempatan()
 	var hp: float = 0.0
@@ -335,7 +356,9 @@ func _kemas_kini_nilai() -> void:
 	if nilai_speed != null:
 		if pemain != null:
 			var kelajuan_asas: float = _kelajuan_asas_pemain(pemain)
-			nilai_speed.text = str(StatusPemainRef.kelajuan_berkesan(kelajuan_asas, berat, had))
+			var faktor_jetpack: float = _faktor_kelajuan_jetpack_pemain(pemain)
+			nilai_speed.text = str(StatusPemainRef.kelajuan_berkesan(
+				kelajuan_asas, berat, had, faktor_jetpack))
 		else:
 			nilai_speed.text = "--"
 
