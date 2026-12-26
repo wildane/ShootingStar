@@ -246,6 +246,16 @@ func _jalan() -> void:
 	await get_tree().process_frame
 
 	_semak(peta.statik_siap(), "cache bentuk statik siap")
+	# Lapisan latar dan statik mesti di atas latar panel (bukan z_index negatif)
+	# dan di belakang lukisan marker _kanvas.
+	var latar_map := peta.get("_latar") as ColorRect
+	var lapisan_map := peta.get("_lapisan_statik") as Node2D
+	_semak(latar_map != null and lapisan_map != null
+			and latar_map.show_behind_parent and lapisan_map.show_behind_parent
+			and _z_berkesan(latar_map) >= 0 and _z_berkesan(lapisan_map) >= 0,
+		"latar dan lapisan statik di atas latar panel, di belakang marker (z %d/%d)"
+		% [_z_berkesan(latar_map) if latar_map != null else -1,
+			_z_berkesan(lapisan_map) if lapisan_map != null else -1])
 	var bina0: int = peta.bilangan_bina_statik()
 	var lukis0: int = peta.bilangan_lukis_lapisan_statik()
 	_semak(bina0 == 1, "bentuk statik dibina sekali (%d)" % bina0)
@@ -372,3 +382,12 @@ func _ada_subteks(senarai: Array, cari: String) -> bool:
 		if str(t).contains(cari):
 			return true
 	return false
+
+
+func _z_berkesan(item: CanvasItem) -> int:
+	if item == null:
+		return 0
+	var z: int = item.z_index
+	if item.z_as_relative and item.get_parent() is CanvasItem:
+		z += _z_berkesan(item.get_parent() as CanvasItem)
+	return z

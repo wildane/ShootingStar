@@ -243,7 +243,9 @@ func _bina_ui() -> void:
 	_latar.name = "LatarMap"
 	_latar.color = WARNA_LATAR_MAP
 	_latar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_latar.z_index = -2
+	# show_behind_parent: di belakang lukisan marker _kanvas, tetapi di atas
+	# latar panel. z_index negatif akan melukis di belakang latar panel.
+	_latar.show_behind_parent = true
 	_latar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_kanvas.add_child(_latar)
 
@@ -282,7 +284,9 @@ func _siapkan_lapisan_statik() -> void:
 		return
 	_lapisan_statik = Node2D.new()
 	_lapisan_statik.name = "LapisanStatikMap"
-	_lapisan_statik.z_index = -1
+	# show_behind_parent: garisan statik di atas latar panel dan di bawah
+	# marker _kanvas. z_index negatif menyebabkan garisan tertutup latar panel.
+	_lapisan_statik.show_behind_parent = true
 	_lapisan_statik.visible = false
 	_kanvas.add_child(_lapisan_statik)
 	_lapisan_statik.draw.connect(_lukis_lapisan_statik)
