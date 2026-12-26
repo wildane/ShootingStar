@@ -34,6 +34,11 @@ var sesi_mp: bool = false
 # Data pemain terakhir yang dibaca dari fail (posisi, HP, tenaga).
 var data_player: Dictionary = {}
 
+# Permainan baharu SP: Drill/Pickaxe sudah diletak dalam inventori dan perlu
+# di-equip ke tangan pada spawn pertama sahaja (bukan load/respawn/MP).
+var _alat_permulaan_menunggu: bool = false
+const ID_ALAT_PERMULAAN: Array = [EquipSenjataRef.ID_GERUDI, EquipSenjataRef.ID_KAPAK]
+
 func _ready() -> void:
 	_sediakan_direktori()
 	_migrasi_simpanan_lama()
@@ -187,6 +192,7 @@ func mula_permainan_baru() -> void:
 	sesi_mp = false
 	slot_aktif = ""
 	data_player = {}
+	_alat_permulaan_menunggu = true
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
@@ -195,6 +201,10 @@ func mula_permainan_baru() -> void:
 		# Permainan baharu: beri set Aurora (5 bahagian) untuk ujian Equipment.
 		for item_aurora in EquipAuroraRef.data_semua_item():
 			inv_manager.senarai_barang.append(item_aurora)
+		# Permainan baharu SP: Drill dan Pickaxe masuk inventori dahulu; spawn
+		# pertama akan equip ke tangan ikut peraturan Right Hand -> Left Hand.
+		for id_alat in ID_ALAT_PERMULAAN:
+			inv_manager.senarai_barang.append(EquipSenjataRef.data_lalai(str(id_alat)))
 		inv_manager.inventory_dikemaskini.emit()
 	# Permainan baharu bermula tanpa threat/serangan balas.
 	StorThreat.reset()
@@ -216,6 +226,7 @@ func bersihkan_sesi_mp() -> void:
 func _kosongkan_state_sesi() -> void:
 	slot_aktif = ""
 	data_player = {}
+	_alat_permulaan_menunggu = false
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
@@ -225,6 +236,7 @@ func _kosongkan_state_sesi() -> void:
 func tetapkan_slot(id: String) -> void:
 	sesi_mp = false
 	data_player = {}
+	_alat_permulaan_menunggu = false
 	slot_aktif = id
 	# Buang sisa inventori sesi sebelumnya; load_game akan isi semula dari slot.
 	var inv_manager = get_node_or_null("/root/InventoryManager")
@@ -667,7 +679,10 @@ func posisi_awal_player(nilai_lalai: Vector2) -> Vector2:
 
 # Pakai data pemain yang disimpan pada player yang baru di-spawn.
 func pakai_data_player(pemain: Node2D) -> void:
-	if not is_instance_valid(pemain) or data_player.is_empty():
+	if not is_instance_valid(pemain):
+		return
+	if data_player.is_empty():
+		_pakai_alat_permulaan(pemain)
 		return
 	if data_player.has("pos_x") and data_player.has("pos_y"):
 		pemain.global_position = Vector2(float(data_player["pos_x"]), float(data_player["pos_y"]))
@@ -709,6 +724,44 @@ func pakai_data_player(pemain: Node2D) -> void:
 		_migrasi_equip_lama(pemain)
 		data_player["equip_dipindah"] = true
 	pemain.set_meta("equip_dipindah", true)
+
+## Equip Drill/Pickaxe permulaan SP sekali sahaja semasa spawn permainan
+## baharu. Guna peraturan sedia ada: Right Hand dahulu, Left Hand jika Right
+## Hand penuh; item yang di-equip keluar dari inventori seperti UI Equip.
+func _pakai_alat_permulaan(pemain: Node2D) -> void:
+	if not _alat_permulaan_menunggu:
+		return
+	_alat_permulaan_menunggu = false
+	if not is_instance_valid(pemain) or NetworkManager.aktif:
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var ada_dipasang: bool = false
+	for id_mentah in ID_ALAT_PERMULAAN:
+		var id_item := str(id_mentah)
+		if int(inv.bilangan_item(id_item)) <= 0:
+			continue
+		var slot := EquipSenjataRef.slot_tangan_auto(pemain, id_item)
+		if slot == "" or not EquipSenjataRef.slot_sah_untuk_id(id_item, slot):
+			continue
+		var lama_id := EquipSenjataRef.item_slot(pemain, slot)
+		if lama_id == id_item:
+			continue
+		if not bool(inv.tolak_item(id_item, 1)):
+			continue
+		if lama_id != "":
+			var data_lama: Dictionary = EquipSenjataRef.data_slot(pemain, slot)
+			if data_lama.is_empty() or str(data_lama.get("id", "")) != lama_id:
+				data_lama = EquipSenjataRef.data_lalai(lama_id)
+			if not data_lama.is_empty():
+				inv.tambah_item(data_lama, true)
+		EquipSenjataRef.set_slot(pemain, slot, id_item, EquipSenjataRef.data_lalai(id_item))
+		ada_dipasang = true
+	if inv.has_method("kemas_kini_selepas_batch"):
+		inv.kemas_kini_selepas_batch()
+	if ada_dipasang:
+		pemain.set_meta("equip_dipindah", true)
 
 ## Buang satu unit bagi setiap equipment aktif daripada inventori lama (SP).
 func _migrasi_equip_lama(pemain: Node2D) -> void:
