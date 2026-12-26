@@ -741,10 +741,13 @@ func inventori_minta() -> void:
 	send({"type": "inventori_minta"})
 
 ## Pindah 1 unit equipment antara inventori pemain dan slot equipment (MP).
-func equip_aksi(id_barang: String, slot: String, pakai: bool) -> void:
+func equip_aksi(id_barang: String, slot: String, pakai: bool, durability: int = -1) -> void:
 	if id_barang == "" or slot == "":
 		return
-	send({"type": "equip_aksi", "id": id_barang, "slot": slot, "pakai": pakai})
+	var mesej := {"type": "equip_aksi", "id": id_barang, "slot": slot, "pakai": pakai}
+	if durability >= 0:
+		mesej["durability"] = durability
+	send(mesej)
 
 ## Hantar durability peralatan yang dipakai ke server MP.
 func dur_sync(data: Dictionary) -> void:

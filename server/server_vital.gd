@@ -917,6 +917,8 @@ func _kosongkan_equipment_pemain_server(id: int) -> void:
 	_klien[id]["aurora"] = 0
 	_klien[id]["peralatan"] = {}
 	_klien[id]["tool_weapon"] = {}
+	_klien[id]["peralatan_dura"] = {}
+	_klien[id]["tool_weapon_dura"] = {}
 	if bool(_klien[id].get("pos_dihantar", false)):
 		_simpan_lokasi_klien(id)
 	_kotor = true

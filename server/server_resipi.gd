@@ -512,6 +512,14 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 					klien["tool_weapon_dura"] = peta_tw2
 			_klien[id] = klien
 			_kotor = true
+			_hantar(id, {
+				"type": "kesan",
+				"kesan": "equip_dura",
+				"equip_dura": {
+					"tool_weapon": klien.get("tool_weapon_dura", {}),
+					"peralatan": klien.get("peralatan_dura", {}),
+				},
+			})
 			_hantar_inventori(id)
 			return
 		var senarai: Array = _konteks_inventori_email(email)

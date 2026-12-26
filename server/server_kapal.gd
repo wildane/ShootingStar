@@ -591,7 +591,11 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		var senarai: Array = _konteks_inventori_email(email)
+		var dura_kirim: int = int(data.get("durability", -1))
 		var idx_src: int = _cari_indeks_entri_ikut_id(senarai, id_item, indeks_pindah)
+		if idx_src >= 0 and DurabilityRef.ada(id_item) and dura_kirim >= 0 \
+				and DurabilityRef.nilai(senarai[idx_src]) != dura_kirim:
+			idx_src = -1
 		var jumpa = null
 		if idx_src >= 0:
 			jumpa = senarai[idx_src]
@@ -601,9 +605,13 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 				return
 		else:
 			for e in senarai:
-				if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
-					jumpa = e
-					break
+				if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+					continue
+				if DurabilityRef.ada(id_item) and dura_kirim >= 0 \
+						and DurabilityRef.nilai(e) != dura_kirim:
+					continue
+				jumpa = e
+				break
 			if jumpa == null or _inventori_bilangan(email, id_item) < jumlah:
 				_hantar_inventori(id)
 				_hantar_kapal_kepada(id)
@@ -618,10 +626,11 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		var masa_ke_kapal: Array = StatusPemainRef.salin_tamat(jumpa, jumlah)
-		var dura_kirim: int = int(data.get("durability", -1))
 		if dura_kirim < 0 and DurabilityRef.ada(id_item):
 			dura_kirim = DurabilityRef.nilai(jumpa)
 		var item_kapal: Dictionary = jumpa.duplicate(true)
+		if DurabilityRef.ada(id_item):
+			DurabilityRef.set_nilai(item_kapal, dura_kirim)
 		var ok_tolak: bool = false
 		if idx_src >= 0:
 			ok_tolak = InventoriSusunRef.tolak_entri_kuantiti(senarai, idx_src, jumlah) == jumlah
@@ -648,21 +657,32 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		var senarai_k: Array = k["simpanan"]
+		var dura_ambil: int = int(data.get("durability", -1))
 		var idx_k: int = _cari_indeks_entri_ikut_id(senarai_k, id_item, indeks_pindah)
+		if idx_k >= 0 and DurabilityRef.ada(id_item) and dura_ambil >= 0 \
+				and DurabilityRef.nilai(senarai_k[idx_k]) != dura_ambil:
+			idx_k = -1
 		var entri: Variant = null
 		var ada_kapal := 0
 		if idx_k >= 0:
 			entri = senarai_k[idx_k]
 			ada_kapal = int(entri.get("kuantiti", 0))
 		else:
-			entri = _kapal_entri_simpanan(k, id_item)
 			for e_k in senarai_k:
-				if typeof(e_k) == TYPE_DICTIONARY and str(e_k.get("id", "")) == id_item:
-					ada_kapal += int(e_k.get("kuantiti", 0))
+				if typeof(e_k) != TYPE_DICTIONARY or str(e_k.get("id", "")) != id_item:
+					continue
+				if DurabilityRef.ada(id_item) and dura_ambil >= 0 \
+						and DurabilityRef.nilai(e_k) != dura_ambil:
+					continue
+				if entri == null:
+					entri = e_k
+				ada_kapal += int(e_k.get("kuantiti", 0))
 		if entri == null or ada_kapal < jumlah:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
+		if DurabilityRef.ada(id_item) and dura_ambil < 0:
+			dura_ambil = DurabilityRef.nilai(entri)
 		var salinan := DurabilityRef.salin_dura(entri, {
 			"id": id_item,
 			"nama": str(entri.get("nama", "Item")),
@@ -670,7 +690,6 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			"scene_path": str(entri.get("scene_path", "")),
 			"masa_tamat": StatusPemainRef.salin_tamat(entri, jumlah),
 		})
-		var dura_ambil: int = int(data.get("durability", -1))
 		if idx_k >= 0:
 			if InventoriSusunRef.tolak_entri_kuantiti(senarai_k, idx_k, jumlah) < jumlah:
 				_hantar_inventori(id)

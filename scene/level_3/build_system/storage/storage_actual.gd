@@ -1290,7 +1290,7 @@ func _kuantiti_ikut_berat_pemain(id: String, diminta: int) -> int:
 		berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id, diminta)
 
 func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: bool = false,
-		indeks: int = -1) -> void:
+		indeks: int = -1, durability: int = -1) -> void:
 	if id_barang.is_empty():
 		return
 	var mesej := {
@@ -1304,6 +1304,8 @@ func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: boo
 	}
 	if indeks >= 0:
 		mesej["indeks"] = indeks
+	if durability >= 0 and DurabilityRef.ada(id_barang):
+		mesej["durability"] = durability
 	NetworkManager.send(mesej)
 	# Bunyi sama seperti laluan SP selepas pindahan berjaya.
 	Sfx.mainkan("klik", -8.0)
@@ -1379,7 +1381,8 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 		return
 	# Multiplayer: peti milik server. Hantar permintaan dan tunggu state rasmi.
 	if _pelanggan_multiplayer():
-		_hantar_aksi_storan("ambil" if dari_simpanan else "simpan", id, 1)
+		var dura_p: int = DurabilityRef.nilai(data) if (DurabilityRef.ada(id) and typeof(data) == TYPE_DICTIONARY) else -1
+		_hantar_aksi_storan("ambil" if dari_simpanan else "simpan", id, 1, false, -1, dura_p)
 		return
 	if inv == null:
 		return
@@ -1473,12 +1476,13 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 	# kuantiti tepat bersama indeks entri supaya server tolak stack yang dipilih.
 	if _pelanggan_multiplayer():
 		var jumlah_mp: int = -1
-		if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
-			jumlah_mp = kuantiti_slot
+		if not boleh_stack and not data_dict.is_empty():
+			jumlah_mp = 1
 		elif stack_berbilang:
 			jumlah_mp = clampi(kuantiti_slot, 1, maxi(ada_total, 1))
 		var indeks_mp: int = InventoriSusunRef.cari_indeks_entri(senarai_p, data_dict) if stack_berbilang else -1
-		_hantar_aksi_storan("simpan", id, jumlah_mp, sebagai_seret, indeks_mp)
+		var dura_mp: int = DurabilityRef.nilai(data_dict) if (DurabilityRef.ada(id) and not data_dict.is_empty()) else -1
+		_hantar_aksi_storan("simpan", id, jumlah_mp, sebagai_seret, indeks_mp, dura_mp)
 		return
 	if inv == null:
 		return
@@ -1487,14 +1491,19 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 	var pindah: int = ada_total
 	if stack_berbilang:
 		pindah = mini(kuantiti_slot, ada_total)
-	elif not boleh_stack and sebagai_seret and kuantiti_slot > 0:
-		pindah = mini(kuantiti_slot, ada_total)
+	elif not boleh_stack:
+		pindah = 1 if not data_dict.is_empty() else ada_total
 
 	var indeks_src: int = InventoriSusunRef.cari_indeks_entri(senarai_p, data_dict) if stack_berbilang else -1
 	# Data barang diambil dari beg supaya ikon dan scene_path boleh disimpan.
 	var sumber: Dictionary = {}
 	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_p.size():
 		sumber = senarai_p[indeks_src]
+	if sumber.is_empty() and not boleh_stack and not data_dict.is_empty():
+		for barang in inv.senarai_barang:
+			if typeof(barang) == TYPE_DICTIONARY and is_same(barang, data_dict):
+				sumber = barang
+				break
 	if sumber.is_empty():
 		for barang in inv.senarai_barang:
 			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
@@ -1512,6 +1521,10 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 			return
 		if inv.has_signal("inventory_dikemaskini"):
 			inv.emit_signal("inventory_dikemaskini")
+	elif not boleh_stack and not data_dict.is_empty():
+		if not _buang_data_inv(data_dict, id):
+			_dalam_pindah = false
+			return
 	elif not inv.tolak_item(id, pindah):
 		_dalam_pindah = false
 		return
@@ -1562,12 +1575,13 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 	# kuantiti tepat bersama indeks entri supaya server ambil stack yang dipilih.
 	if _pelanggan_multiplayer():
 		var jumlah_mp: int = -1
-		if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
-			jumlah_mp = kuantiti_slot
+		if not boleh_stack and not data_dict.is_empty():
+			jumlah_mp = 1
 		elif stack_berbilang:
 			jumlah_mp = maxi(kuantiti_slot, 1)
 		var indeks_mp: int = InventoriSusunRef.cari_indeks_entri(senarai_s, data_dict) if stack_berbilang else -1
-		_hantar_aksi_storan("ambil", id, jumlah_mp, sebagai_seret, indeks_mp)
+		var dura_mp: int = DurabilityRef.nilai(data_dict) if (DurabilityRef.ada(id) and not data_dict.is_empty()) else -1
+		_hantar_aksi_storan("ambil", id, jumlah_mp, sebagai_seret, indeks_mp, dura_mp)
 		return
 	if inv == null:
 		return
@@ -1646,15 +1660,26 @@ func _naik_semua() -> void:
 	if inv == null:
 		return
 	var id_senarai: Array = []
+	var entri_nonstack: Array = []
 	for e in inv.senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and int(e.get("kuantiti", 0)) > 0:
 			var id_e := str(e.get("id", ""))
-			if not id_e.is_empty() and not id_senarai.has(id_e) and not _id_dilindungi(id_e):
-				id_senarai.append(id_e)
+			if id_e.is_empty() or _id_dilindungi(id_e):
+				continue
+			if InventoriSusunRef.boleh_stack(id_e):
+				if not id_senarai.has(id_e):
+					id_senarai.append(id_e)
+			else:
+				entri_nonstack.append(e)
 	if _pelanggan_multiplayer():
+		for e in entri_nonstack:
+			var id_n := str(e.get("id", ""))
+			_hantar_aksi_storan("simpan", id_n, 1, false, -1, DurabilityRef.nilai(e))
 		for id in id_senarai:
 			_hantar_aksi_storan("simpan", id, -1, false)
 		return
+	for e in entri_nonstack:
+		_simpan(e, false)
 	for id in id_senarai:
 		_simpan(id, false)
 
@@ -1662,20 +1687,38 @@ func _naik_semua() -> void:
 func _turun_semua() -> void:
 	if _pelanggan_multiplayer():
 		var id_mp: Array = []
+		var entri_mp: Array = []
 		for e in simpanan:
 			if int(e.get("kuantiti", 0)) > 0:
 				var id_m := str(e.get("id", ""))
-				if not id_m.is_empty() and not id_mp.has(id_m) and not _id_dilindungi(id_m):
-					id_mp.append(id_m)
+				if id_m.is_empty() or _id_dilindungi(id_m):
+					continue
+				if InventoriSusunRef.boleh_stack(id_m):
+					if not id_mp.has(id_m):
+						id_mp.append(id_m)
+				else:
+					entri_mp.append(e)
+		for e in entri_mp:
+			var id_n := str(e.get("id", ""))
+			_hantar_aksi_storan("ambil", id_n, 1, false, -1, DurabilityRef.nilai(e))
 		for id in id_mp:
 			_hantar_aksi_storan("ambil", id, -1, false)
 		return
 	var id_senarai: Array = []
-	for e in simpanan.duplicate(true):
-		if int(e.get("kuantiti", 0)) > 0:
-			var id_s := str(e.get("id", ""))
-			if not id_s.is_empty() and not id_senarai.has(id_s) and not _id_dilindungi(id_s):
+	var entri_senarai: Array = []
+	for e in simpanan.duplicate():
+		if typeof(e) != TYPE_DICTIONARY or int(e.get("kuantiti", 0)) <= 0:
+			continue
+		var id_s := str(e.get("id", ""))
+		if id_s.is_empty() or _id_dilindungi(id_s):
+			continue
+		if InventoriSusunRef.boleh_stack(id_s):
+			if not id_senarai.has(id_s):
 				id_senarai.append(id_s)
+		else:
+			entri_senarai.append(e)
+	for e in entri_senarai:
+		_ambil(e, false)
 	for id in id_senarai:
 		_ambil(id, false)
 
@@ -1728,12 +1771,12 @@ func _on_use_pressed() -> void:
 				var data_a: Dictionary = data_pilih_a if typeof(data_pilih_a) == TYPE_DICTIONARY else {}
 				if DurabilityRef.nilai(data_a) <= 0:
 					return
-					if not mp_eq and (inv_eq == null or not _buang_data_inv(data_a, _id_keterangan)):
-						return
-					EquipAuroraRef.set_slot(pemain, slot_aurora, true)
+				if not mp_eq and (inv_eq == null or not _buang_data_inv(data_a, _id_keterangan)):
+					return
+				EquipAuroraRef.set_slot(pemain, slot_aurora, true)
 				EquipAuroraRef.set_dura(pemain, slot_aurora, DurabilityRef.nilai(data_a))
 				if mp_eq:
-					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, true)
+					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, true, DurabilityRef.nilai(data_a))
 			if not mp_eq and inv_eq != null:
 				inv_eq.kemas_kini_selepas_batch()
 			if pemain != null:
@@ -1777,12 +1820,15 @@ func _drop_item(semua: bool) -> void:
 		return
 	var jumlah: int = ada if semua else 1
 	if _pelanggan_multiplayer():
-		NetworkManager.send({
+		var mesej_mp := {
 			"type": "inventori_drop",
 			"sumber": "storan" if _dari_simpanan_keterangan else "pemain",
 			"x": global_position.x, "y": global_position.y,
 			"id": id, "jumlah": -1 if semua else 1,
-		})
+		}
+		if DurabilityRef.ada(id):
+			mesej_mp["durability"] = DurabilityRef.nilai(data)
+		NetworkManager.send(mesej_mp)
 		Sfx.mainkan("klik", -8.0)
 		return
 	var ikon_path := str(data.get("ikon_path", ""))

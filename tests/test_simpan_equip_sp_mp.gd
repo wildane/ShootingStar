@@ -10,6 +10,7 @@ extends Node2D
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 const SLOT := "slot_uji_equip_sp"
 const EQ := {
@@ -89,10 +90,15 @@ func _entri_inventori(id: String) -> Dictionary:
 		if str(e["id"]) == id:
 			var ikon_path := str(e["ikon_path"])
 			var ikon: Texture2D = load(ikon_path) if ResourceLoader.exists(ikon_path) else null
-			return {
+			var entri: Dictionary = {
 				"id": id, "nama": str(e["nama"]), "ikon": ikon, "ikon_path": ikon_path,
 				"scene_path": str(e["scene_path"]), "kuantiti": 1,
 			}
+			if id == "item_0042":
+				entri["durability"] = 64
+			elif id == "item_0043":
+				entri["durability"] = 81
+			return entri
 	return {}
 
 
@@ -234,7 +240,11 @@ func _uji_sp() -> void:
 	add_child(p)
 	await _tunggu(120)
 	EquipAuroraRef.set_slot_items(p, EQ)
+	EquipAuroraRef.set_dura(p, "backpack", 79)
+	EquipAuroraRef.set_dura(p, "head", 55)
 	EquipAuroraRef.set_kepala(p, 88)
+	EquipSenjataRef.set_slot(p, "right_hand", "item_0043",
+		{"id": "item_0043", "nama": "Gun", "durability": 67})
 	var inv = get_node_or_null("/root/InventoryManager")
 	_isi_inventori_penuh(inv)
 	SaveManager.hapus_slot(SLOT)
@@ -244,9 +254,14 @@ func _uji_sp() -> void:
 	var fail = SaveManager._baca_fail_slot(SaveManager._laluan_slot(SLOT))
 	var pd = fail.get("player_data", {})
 	var eq_simpan = pd.get("peralatan", {}) if typeof(pd) == TYPE_DICTIONARY else {}
+	var dura_simpan: Dictionary = pd.get("peralatan_dura", {}) if typeof(pd.get("peralatan_dura", {})) == TYPE_DICTIONARY else {}
+	var tw_simpan: Dictionary = pd.get("tool_weapon_data", {}) if typeof(pd.get("tool_weapon_data", {})) == TYPE_DICTIONARY else {}
+	var tw_rh: Dictionary = tw_simpan.get("right_hand", {}) if typeof(tw_simpan.get("right_hand", {})) == TYPE_DICTIONARY else {}
 	_semak(typeof(eq_simpan) == TYPE_DICTIONARY and (eq_simpan as Dictionary) == EQ
+			and int(dura_simpan.get("backpack", -1)) == 79 and int(dura_simpan.get("head", -1)) == 55
+			and int(tw_rh.get("durability", -1)) == 67
 			and not pd.has("suit_dipasang") and not pd.has("suit_dura"),
-		"SP4: fail save SP simpan semua equipment dipakai (%s)" % str(eq_simpan))
+		"SP4: fail save SP simpan semua equipment dipakai dan durability (%s)" % str(eq_simpan))
 	var inv_disk: Array = fail.get("inventory_items", [])
 	var id_disk := {}
 	var ikon_disk_ok := true
@@ -271,21 +286,35 @@ func _uji_sp() -> void:
 	await _tunggu(120)
 	SaveManager.pakai_data_player(p2)
 	var eq_pulih: Dictionary = EquipAuroraRef.slot_items(p2)
+	var gun_pulih: Dictionary = EquipSenjataRef.data_slot(p2, "right_hand")
 	_semak(eq_pulih == EQ
 			and EquipAuroraRef.mask_aktif(p2) == 31
-			and EquipAuroraRef.kepala(p2) == 88,
-		"SP5: equipment dipakai dipulihkan dari save SP (%s)" % str(eq_pulih))
+			and EquipAuroraRef.kepala(p2) == 88
+			and EquipAuroraRef.dura_slot(p2, "backpack") == 79
+			and EquipAuroraRef.dura_slot(p2, "head") == 55
+			and int(gun_pulih.get("durability", -1)) == 67,
+		"SP5: equipment dipakai dan durability dipulihkan dari save SP (%s)" % str(eq_pulih))
 	_semak(EquipAuroraRef.slot_aktif(p2, "body") and EquipAuroraRef.slot_aktif(p2, "head")
 			and EquipAuroraRef.slot_aktif(p2, "leg") and EquipAuroraRef.slot_aktif(p2, "hand")
 			and EquipAuroraRef.slot_aktif(p2, "backpack"),
 		"SP6: semua 5 slot equipment aktif selepas load")
 	var inv2 = get_node_or_null("/root/InventoryManager")
+	var dura_bp_inv := -1
+	var dura_gun_inv := -1
+	for e in inv2.senarai_barang:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		if str(e.get("id", "")) == "item_0042":
+			dura_bp_inv = int(e.get("durability", -1))
+		elif str(e.get("id", "")) == "item_0043":
+			dura_gun_inv = int(e.get("durability", -1))
 	_semak(_qty(inv2, "item_0037") == 0 and _qty(inv2, "item_0038") == 1
 			and _qty(inv2, "item_0039") == 1 and _qty(inv2, "item_0042") == 1
 			and _qty(inv2, "item_0043") == 1
 			and _ada_ikon(inv2, "item_0039") and _ada_ikon(inv2, "item_0042")
-			and _ada_ikon(inv2, "item_0043"),
-		"SP7: inventori SP selepas load pulih item Aurora/pistol dengan ikon")
+			and _ada_ikon(inv2, "item_0043")
+			and dura_bp_inv == 64 and dura_gun_inv == 81,
+		"SP7: inventori SP selepas load pulih item Aurora/pistol, ikon dan durability")
 	await _semak_panel_equipment(p2, "SP8")
 	p2.queue_free()
 	await _tunggu(120)

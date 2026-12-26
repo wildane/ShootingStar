@@ -2419,6 +2419,14 @@ func _on_kesan_update(data: Dictionary) -> void:
 	var jenis := str(data.get("kesan", ""))
 	if _kesan_state_boleh_skip(data):
 		return
+	if jenis == "equip_dura":
+		var pemain_ed := _pemain_tempatan()
+		if pemain_ed != null:
+			DurabilityRef.pakai_equip_dura(pemain_ed, data.get("equip_dura", {}))
+			var inv_ed = get_node_or_null("/root/InventoryManager")
+			if inv_ed != null and inv_ed.has_signal("inventory_dikemaskini"):
+				inv_ed.emit_signal("inventory_dikemaskini")
+		return
 	if jenis == "bunyi":
 		_main_kesan_bunyi(data)
 		return

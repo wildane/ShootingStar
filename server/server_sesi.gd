@@ -1110,6 +1110,7 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 	if id_item == "" or id_item == "<null>" or jumlah_raw == 0 or jumlah_raw < -1:
 		return
 	var semua := jumlah_raw == -1
+	var dura_req := int(data.get("durability", -1))
 	var pos_pemain: Vector2 = _klien[id].get("pos", Vector2.ZERO)
 	var pos_beg: Vector2 = pos_pemain
 	var salinan: Dictionary = {}
@@ -1130,7 +1131,14 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			if dalam_kapal or pos_pemain.distance_to(pos_kapal) > had:
 				_hantar_kapal_kepada(id)
 				return
-		var entri = _kapal_entri_simpanan(k, id_item)
+		var entri = null
+		for e_k in k["simpanan"]:
+			if typeof(e_k) != TYPE_DICTIONARY or str(e_k.get("id", "")) != id_item:
+				continue
+			if DurabilityRef.ada(id_item) and dura_req >= 0 and DurabilityRef.nilai(e_k) != dura_req:
+				continue
+			entri = e_k
+			break
 		if entri == null:
 			_hantar_kapal_kepada(id)
 			return
@@ -1140,12 +1148,12 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		masa_pindah = StatusPemainRef.salin_tamat(entri, ambil)
-		salinan = {
+		salinan = DurabilityRef.salin_dura(entri, {
 			"id": id_item, "nama": str(entri.get("nama", "Item")),
 			"ikon_path": _laluan_ikon_item(entri),
 			"scene_path": str(entri.get("scene_path", "")),
-		}
-		_kapal_simpan_tolak(k, id_item, ambil)
+		})
+		_kapal_simpan_tolak(k, id_item, ambil, DurabilityRef.nilai(entri) if DurabilityRef.ada(id_item) else -1)
 		# Drop manual dari inventori kapal: beg di tepi luar badan kapal,
 		# guna helper selamat yang sama seperti kapal rosak/scrap.
 		pos_beg = _pos_drop_beg_kapal(kid, pos_kapal)
@@ -1165,9 +1173,12 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		var simpanan_b: Array = beg_s.get("simpanan", [])
 		var indeks_b := -1
 		for i in simpanan_b.size():
-			if typeof(simpanan_b[i]) == TYPE_DICTIONARY and str(simpanan_b[i].get("id", "")) == id_item:
-				indeks_b = i
-				break
+			if typeof(simpanan_b[i]) != TYPE_DICTIONARY or str(simpanan_b[i].get("id", "")) != id_item:
+				continue
+			if DurabilityRef.ada(id_item) and dura_req >= 0 and DurabilityRef.nilai(simpanan_b[i]) != dura_req:
+				continue
+			indeks_b = i
+			break
 		if indeks_b < 0:
 			_hantar_beg_kepada(id)
 			return
@@ -1178,11 +1189,11 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			_hantar_beg_kepada(id)
 			return
 		masa_pindah = StatusPemainRef.salin_tamat(entri_b, ambil)
-		salinan = {
+		salinan = DurabilityRef.salin_dura(entri_b, {
 			"id": id_item, "nama": str(entri_b.get("nama", "Item")),
 			"ikon_path": _laluan_ikon_item(entri_b),
 			"scene_path": str(entri_b.get("scene_path", "")),
-		}
+		})
 		if ambil >= ada_b:
 			simpanan_b.remove_at(indeks_b)
 		else:
@@ -1204,9 +1215,12 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		var simpanan: Array = _storage_bersih_simpanan(state.get("simpanan", []))
 		var indeks := -1
 		for i in simpanan.size():
-			if str(simpanan[i].get("id", "")) == id_item:
-				indeks = i
-				break
+			if typeof(simpanan[i]) != TYPE_DICTIONARY or str(simpanan[i].get("id", "")) != id_item:
+				continue
+			if DurabilityRef.ada(id_item) and dura_req >= 0 and DurabilityRef.nilai(simpanan[i]) != dura_req:
+				continue
+			indeks = i
+			break
 		if indeks < 0:
 			_hantar_storage_state(pos_st)
 			return
@@ -1217,11 +1231,11 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			_hantar_storage_state(pos_st)
 			return
 		masa_pindah = StatusPemainRef.salin_tamat(entri2, ambil)
-		salinan = {
+		salinan = DurabilityRef.salin_dura(entri2, {
 			"id": id_item, "nama": str(entri2.get("nama", "Item")),
 			"ikon_path": _laluan_ikon_item(entri2),
 			"scene_path": str(entri2.get("scene_path", "")),
-		}
+		})
 		if ambil >= ada_s:
 			simpanan.remove_at(indeks)
 		else:
@@ -1237,9 +1251,12 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 		var senarai: Array = _konteks_inventori_email(email)
 		var indeks2 := -1
 		for i in senarai.size():
-			if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item:
-				indeks2 = i
-				break
+			if typeof(senarai[i]) != TYPE_DICTIONARY or str(senarai[i].get("id", "")) != id_item:
+				continue
+			if DurabilityRef.ada(id_item) and dura_req >= 0 and DurabilityRef.nilai(senarai[i]) != dura_req:
+				continue
+			indeks2 = i
+			break
 		if indeks2 < 0:
 			_hantar_inventori(id)
 			return
@@ -1250,11 +1267,11 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			return
 		masa_pindah = StatusPemainRef.salin_tamat(sumber_p, ambil)
-		salinan = {
+		salinan = DurabilityRef.salin_dura(sumber_p, {
 			"id": id_item, "nama": str(sumber_p.get("nama", "Item")),
 			"ikon_path": _laluan_ikon_item(sumber_p),
 			"scene_path": str(sumber_p.get("scene_path", "")),
-		}
+		})
 		if ambil >= ada_p:
 			senarai.remove_at(indeks2)
 		else:

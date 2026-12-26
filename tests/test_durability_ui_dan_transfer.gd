@@ -1,0 +1,607 @@
+extends Node2D
+
+## Ujian regresi durability:
+## - UI inventory/Equipment/Repair guna satu sumber nilai durability.
+## - SP: transfer kapal/storage/beg/up/down/ambil/simpan kekal durability.
+## - MP (logik server): beg/storage/kapal/drop/repair/scrap pilih unit ikut
+##   durability dan hantar kemas kini equipped (equip_dura) kepada klien.
+
+const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+const SHIP_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
+const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
+const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
+const DurRef := preload("res://scene/Item/Durability.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const SUSUN := preload("res://scene/Inventory/InventoriSusun.gd")
+
+const ID_BACKPACK := "item_0042"
+const ID_HELMET := "item_0039"
+const ID_DRILL := "item_0045"
+const ID_GUN := "item_0043"
+
+class WsPalsu extends RefCounted:
+	var mesej: Array = []
+	func get_ready_state() -> int:
+		return WebSocketPeer.STATE_OPEN
+	func send_text(teks: String) -> int:
+		var data = JSON.parse_string(teks)
+		if typeof(data) == TYPE_DICTIONARY:
+			mesej.append(data)
+		return OK
+
+var lulus: bool = true
+var _pemain_uji: Node2D = null
+
+func _ready() -> void:
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	call_deferred("_jalan")
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _item(id: String, nama: String, dura: int = 100) -> Dictionary:
+	var d: Dictionary = {
+		"id": id, "nama": nama, "ikon": null, "ikon_path": "",
+		"scene_path": "", "kuantiti": 1,
+	}
+	if DurRef.ada(id):
+		d["durability"] = dura
+	return d
+
+func _set_inv(senarai: Array) -> void:
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+
+func _typed(senarai: Array) -> Array[Dictionary]:
+	var hasil: Array[Dictionary] = []
+	for e in senarai:
+		hasil.append(e)
+	return hasil
+
+func _cari_dura(senarai: Array, id: String, dura: int) -> Dictionary:
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id \
+				and DurRef.nilai(e) == dura:
+			return e
+	return {}
+
+func _ada_dura(senarai: Array, id: String, dura: int) -> bool:
+	return not _cari_dura(senarai, id, dura).is_empty()
+
+func _buat_pemain() -> Node2D:
+	var pemain := Node2D.new()
+	pemain.name = "PemainDuraUI"
+	pemain.add_to_group("Player")
+	pemain.set_meta("local", true)
+	var sprite := Node2D.new()
+	sprite.name = "SpriteAngkasa"
+	pemain.add_child(sprite)
+	add_child(pemain)
+	return pemain
+
+# ==========================================================
+# 1) UI: Equipment, Player Inventory, Repair baca nilai sama
+# ==========================================================
+func _uji_ui() -> void:
+	var pemain := _pemain_uji
+	pemain.set_meta("equip_dipindah", true)
+	_set_inv([])
+	EquipAuroraRef.set_slot_items(pemain, {})
+	EquipSenjataRef.set_slot_items(pemain, {})
+	EquipAuroraRef.set_slot(pemain, "backpack", true)
+	EquipAuroraRef.set_dura(pemain, "backpack", 79)
+	EquipSenjataRef.set_slot(pemain, "right_hand", ID_DRILL,
+		{"id": ID_DRILL, "nama": "Drill", "durability": 81})
+
+	var panel = SHIP_PANEL.new()
+	add_child(panel)
+	panel.sediakan(null, "pemain_equipment")
+	panel.show_inventory()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var da: Dictionary = panel.call("_data_aurora_semasa", ID_BACKPACK)
+	var ds: Dictionary = panel.call("_data_slot_ganti", "backpack")
+	_semak(int(da.get("durability", -1)) == 79 and int(ds.get("durability", -1)) == 79,
+		"U1: panel Equipment baca durability Backpack sebenar 79 (bukan 100)")
+	panel.set("_id_keterangan", ID_BACKPACK)
+	panel.set("_dari_kapal_keterangan", false)
+	panel.set("_data_keterangan", {})
+	panel.call("_kemas_kini_timer_keterangan")
+	var lbl := panel.find_child("LabelButiran", true, false) as Label
+	_semak(lbl != null and lbl.text.contains("Durability 79/100"),
+		"U2: LabelButiran Equipment papar Backpack 79/100 (%s)" % (lbl.text if lbl != null else "tiada"))
+	var tanda: Array = panel.call("_tanda_semasa")
+	_semak(tanda.has("e:backpack:%s:79" % ID_BACKPACK)
+			and tanda.has("e:right_hand:%s:81" % ID_DRILL),
+		"U4: tanda segar panel sertakan durability equipment")
+	# Unit beg berasingan dengan id sama mesti kekal papar durability sendiri.
+	var beg_bp := _item(ID_BACKPACK, "Aurora Backpack", 100)
+	_set_inv([beg_bp])
+	var beg_entri: Dictionary = get_node("/root/InventoryManager").senarai_barang[0]
+	panel.set("_id_keterangan", ID_BACKPACK)
+	panel.set("_data_keterangan", beg_entri)
+	panel.set("_dari_kapal_keterangan", false)
+	var dik: Dictionary = panel.call("_cari_data_keterangan", false)
+	_semak(int(dik.get("durability", -1)) == 100,
+		"U5: unit beg Backpack 100 tidak tertukar dengan equipment 79")
+
+	var tpanel = SHIP_PANEL.new()
+	add_child(tpanel)
+	tpanel.sediakan(null, "pemain_tools_weapon")
+	tpanel.show_inventory()
+	await get_tree().process_frame
+	var dt: Dictionary = tpanel.call("_data_slot_ganti", "right_hand")
+	_semak(int(dt.get("durability", -1)) == 81,
+		"U6: panel Tools/Weapon baca durability Drill equipped 81")
+	tpanel.set("_id_keterangan", ID_DRILL)
+	tpanel.set("_dari_kapal_keterangan", false)
+	tpanel.set("_data_keterangan", {})
+	tpanel.call("_kemas_kini_timer_keterangan")
+	var lbl_t := tpanel.find_child("LabelButiran", true, false) as Label
+	_semak(lbl_t != null and lbl_t.text.contains("Durability 81/100"),
+		"U6b: LabelButiran Tools/Weapon papar Drill 81/100 (%s)" % (lbl_t.text if lbl_t != null else "tiada"))
+
+	# Fabricator mod Repair mesti papar nilai equipment yang sama.
+	var fab: Node2D = FABRICATOR.instantiate()
+	add_child(fab)
+	await get_tree().process_frame
+	fab.call("_tukar_mod_perabot", "repair")
+	await get_tree().process_frame
+	var senarai: Array = fab.call("_senarai_repair")
+	var ada_bp := false
+	var ada_drill := false
+	for e in senarai:
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("sumber", "")) != "dipakai":
+			continue
+		if str(e.get("id", "")) == ID_BACKPACK and int(e.get("durability", -1)) == 79:
+			ada_bp = true
+		if str(e.get("id", "")) == ID_DRILL and int(e.get("durability", -1)) == 81:
+			ada_drill = true
+	_semak(ada_bp and ada_drill,
+		"U7: panel Repair Fabricator papar Backpack 79 dan Drill 81 sama seperti inventory")
+	fab.queue_free()
+	await get_tree().process_frame
+
+	# Repair -> 100; semua paparan ikut sumber yang sama.
+	EquipAuroraRef.set_dura(pemain, "backpack", 100)
+	var d_tw: Dictionary = DurRef.data_alat(pemain, "right_hand")
+	DurRef.set_nilai(d_tw, 100)
+	EquipSenjataRef.set_slot(pemain, "right_hand", ID_DRILL, d_tw)
+	_semak(int(panel.call("_data_aurora_semasa", ID_BACKPACK).get("durability", -1)) == 100
+			and int(tpanel.call("_data_slot_ganti", "right_hand").get("durability", -1)) == 100,
+		"U8: repair ke 100 dikemas kini pada sumber data")
+	panel.queue_free()
+	tpanel.queue_free()
+	await get_tree().process_frame
+	# Semak semula terus melalui panel baharu selepas repair.
+	var panel2 = SHIP_PANEL.new()
+	add_child(panel2)
+	panel2.sediakan(null, "pemain_equipment")
+	panel2.show_inventory()
+	await get_tree().process_frame
+	_semak(int(panel2.call("_data_aurora_semasa", ID_BACKPACK).get("durability", -1)) == 100,
+		"U9: panel Equipment papar 100 selepas repair")
+	panel2.queue_free()
+	await get_tree().process_frame
+
+	# Repair tersimpan di server (MP): klien guna pakai_equip_dura yang sama.
+	DurRef.pakai_equip_dura(pemain, {
+		"peralatan": {"backpack": 100},
+		"tool_weapon": {"right_hand": 100},
+	})
+	_semak(EquipAuroraRef.dura_slot(pemain, "backpack") == 100
+			and int(DurRef.data_alat(pemain, "right_hand").get("durability", -1)) == 100,
+		"U10: pakai_equip_dura kemas kini Aurora dan Tool/Weapon")
+	EquipAuroraRef.set_slot_items(pemain, {})
+	EquipSenjataRef.set_slot_items(pemain, {})
+
+# ==========================================================
+# 2) SP: transfer kapal/storage/beg kekal durability
+# ==========================================================
+func _uji_sp() -> void:
+	var inv := get_node("/root/InventoryManager")
+	var kapal: Node2D = SHIP_SCENE.instantiate()
+	add_child(kapal)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	kapal.get("simpanan").clear()
+
+	# Uji semua id DURABLE melalui tambah/tolak simpanan kapal sebenar.
+	var semua_ok := true
+	for id in DurRef.DURABLE:
+		kapal.get("simpanan").clear()
+		var masuk: int = kapal.call("tambah_simpanan", _item(str(id), str(id), 37), 1)
+		var simpanan: Array = kapal.get("simpanan")
+		if masuk != 1 or not _ada_dura(simpanan, str(id), 37):
+			semua_ok = false
+	_semak(semua_ok, "S1: tambah_simpanan kapal kekalkan durability untuk semua %d item DURABLE" % DurRef.DURABLE.size())
+
+	# Panel kapal: Up/Down semua item non-stack dengan durability berbeza.
+	kapal.get("simpanan").clear()
+	_set_inv([
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_DRILL, "Drill", 81),
+		_item("drone_ringan", "Light Drone", 64),
+	])
+	var panel = SHIP_PANEL.new()
+	add_child(panel)
+	panel.sediakan(kapal, "kapal")
+	panel.show_inventory()
+	await get_tree().process_frame
+	panel.call("_naik_semua")
+	await get_tree().process_frame
+	var simpanan: Array = kapal.get("simpanan")
+	_semak(_ada_dura(simpanan, ID_BACKPACK, 79) and _ada_dura(simpanan, ID_BACKPACK, 100)
+			and _ada_dura(simpanan, ID_DRILL, 81) and _ada_dura(simpanan, "drone_ringan", 64)
+			and inv.senarai_barang.is_empty(),
+		"SP1: Up semua pindah semua unit dengan durability masing-masing")
+	panel.call("_turun_semua")
+	await get_tree().process_frame
+	var inv_list: Array = inv.senarai_barang
+	_semak(kapal.get("simpanan").is_empty()
+			and _ada_dura(inv_list, ID_BACKPACK, 79) and _ada_dura(inv_list, ID_BACKPACK, 100)
+			and _ada_dura(inv_list, ID_DRILL, 81) and _ada_dura(inv_list, "drone_ringan", 64),
+		"SP2: Down semua pulangkan durability tanpa hilang")
+	# Ambil satu unit yang bukan hujung senarai (durability 79 vs 100).
+	kapal.set("simpanan", _typed([
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+	]))
+	_set_inv([])
+	panel.call("segarkan")
+	await get_tree().process_frame
+	var entry_79: Dictionary = _cari_dura(kapal.get("simpanan"), ID_BACKPACK, 79)
+	panel.call("_ambil", entry_79, true)
+	await get_tree().process_frame
+	_semak(_ada_dura(inv.senarai_barang, ID_BACKPACK, 79)
+			and _ada_dura(kapal.get("simpanan"), ID_BACKPACK, 100)
+			and not _ada_dura(kapal.get("simpanan"), ID_BACKPACK, 79),
+		"SP4b: ambil unit 79 di hujung tengah kekalkan unit 100")
+	# Simpan/ambil satu unit tepat ikut durability.
+	kapal.get("simpanan").clear()
+	_set_inv([
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	])
+	panel.call("segarkan")
+	await get_tree().process_frame
+	var bp79: Dictionary = inv.senarai_barang[0]
+	panel.call("_simpan", bp79, true)
+	await get_tree().process_frame
+	var simpanan2: Array = kapal.get("simpanan")
+	_semak(_ada_dura(simpanan2, ID_BACKPACK, 79) and not _ada_dura(simpanan2, ID_BACKPACK, 100)
+			and _ada_dura(inv.senarai_barang, ID_BACKPACK, 100)
+			and not _ada_dura(inv.senarai_barang, ID_BACKPACK, 79),
+		"SP3: simpan satu Backpack pilih unit 79; unit 100 kekal di inventory")
+	var entry_k: Dictionary = _cari_dura(kapal.get("simpanan"), ID_BACKPACK, 79)
+	panel.call("_ambil", entry_k, true)
+	await get_tree().process_frame
+	_semak(_ada_dura(inv.senarai_barang, ID_BACKPACK, 79)
+			and _ada_dura(inv.senarai_barang, ID_BACKPACK, 100)
+			and kapal.get("simpanan").is_empty(),
+		"SP4: ambil satu Backpack pulangkan unit 79 tanpa sentuh unit 100")
+	panel.queue_free()
+	kapal.queue_free()
+	await get_tree().process_frame
+
+	# Storage: simpan/ambil unit durability berbeza.
+	var storage: Node2D = STORAGE_SCENE.instantiate()
+	add_child(storage)
+	await get_tree().process_frame
+	storage.set("simpanan", [])
+	_set_inv([
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	])
+	await get_tree().process_frame
+	var st79: Dictionary = inv.senarai_barang[0]
+	storage.call("_simpan", st79, true)
+	await get_tree().process_frame
+	var st_list: Array = storage.get("simpanan")
+	_semak(_ada_dura(st_list, ID_BACKPACK, 79) and _ada_dura(inv.senarai_barang, ID_BACKPACK, 100),
+		"SP5: Storage simpan pilih unit 79; unit 100 kekal")
+	var st_entry: Dictionary = _cari_dura(storage.get("simpanan"), ID_BACKPACK, 79)
+	storage.call("_ambil", st_entry, true)
+	await get_tree().process_frame
+	_semak(_ada_dura(inv.senarai_barang, ID_BACKPACK, 79)
+			and _ada_dura(inv.senarai_barang, ID_BACKPACK, 100)
+			and storage.get("simpanan").is_empty(),
+		"SP6: Storage ambil pulangkan durability 79 dan kekalkan unit 100")
+	storage.call("_naik_semua")
+	await get_tree().process_frame
+	_semak(_ada_dura(storage.get("simpanan"), ID_BACKPACK, 79)
+			and _ada_dura(storage.get("simpanan"), ID_BACKPACK, 100),
+		"SP7: Storage Up semua kekal durability")
+	storage.call("_turun_semua")
+	await get_tree().process_frame
+	_semak(_ada_dura(inv.senarai_barang, ID_BACKPACK, 79)
+			and _ada_dura(inv.senarai_barang, ID_BACKPACK, 100),
+		"SP8: Storage Down semua kekal durability")
+	storage.queue_free()
+	await get_tree().process_frame
+	_set_inv([])
+
+# ==========================================================
+# 3) MP: server autoriti, pemilihan unit ikut durability
+# ==========================================================
+func _klien_srv(srv, email: String, ws = null) -> void:
+	srv._klien = {1: {
+		"email": email, "pos": Vector2.ZERO, "dalam_kapal": false,
+		"siap": false, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+	}}
+
+func _uji_server() -> void:
+	var srv = load("res://server/server.gd").new()
+	var email := "dura.transfer@shootingstar.test"
+	var ws := WsPalsu.new()
+	_klien_srv(srv, email, ws)
+
+	# Beg: semua item DURABLE, dua unit durability berbeza.
+	srv._beg = {}
+	var semua_beg_ok := true
+	for id_v in DurRef.DURABLE:
+		var id := str(id_v)
+		srv._beg = {"1": {"x": 0.0, "y": 0.0, "simpanan": []}}
+		srv.set("_beg_id_seterusnya", 2)
+		srv._inventori_klien = {email: [
+			_item(id, id, 37), _item(id, id, 73),
+		]}
+		srv.call("_beg_simpan", 1, {"beg": 1, "id": id, "jumlah": 1, "durability": 37})
+		var beg_simpan: Array = (srv._beg["1"] as Dictionary).get("simpanan", [])
+		var inv_sisa: Array = srv.call("_konteks_inventori_email", email)
+		if not (_ada_dura(beg_simpan, id, 37) and not _ada_dura(beg_simpan, id, 73)
+				and _ada_dura(inv_sisa, id, 73) and not _ada_dura(inv_sisa, id, 37)):
+			semua_beg_ok = false
+			_semak(false, "M1: beg simpan %s pilih durability 37" % id)
+		srv._inventori_klien = {email: []}
+		srv.call("_beg_ambil", 1, {"beg": 1, "id": id, "jumlah": 1, "durability": 37})
+		var inv_ambil: Array = srv.call("_konteks_inventori_email", email)
+		var beg_baki_loop: Array = (srv._beg["1"] as Dictionary).get("simpanan", [])
+		if not (_ada_dura(inv_ambil, id, 37) and not _ada_dura(beg_baki_loop, id, 37)):
+			semua_beg_ok = false
+			_semak(false, "M1: beg ambil %s kekal durability 37" % id)
+	_semak(semua_beg_ok, "M1: server beg simpan/ambil pilih dan kekalkan durability untuk semua item DURABLE")
+	srv._beg = {"1": {"x": 0.0, "y": 0.0, "simpanan": [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]}}
+	srv._inventori_klien = {email: [
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+	]}
+	srv.call("_beg_ambil", 1, {"beg": 1, "id": ID_BACKPACK, "jumlah": 1, "durability": 100})
+	var beg_baki: Array = (srv._beg["1"] as Dictionary).get("simpanan", [])
+	var inv_ambil2: Array = srv.call("_konteks_inventori_email", email)
+	var bil100 := 0
+	for e in inv_ambil2:
+		if str(e.get("id", "")) == ID_BACKPACK and DurRef.nilai(e) == 100:
+			bil100 += 1
+	_semak(bil100 == 2 and _ada_dura(beg_baki, ID_BACKPACK, 79)
+			and not _ada_dura(beg_baki, ID_BACKPACK, 100),
+		"M2: server beg ambil pilih unit 100 sebenar, bukan unit 79")
+	srv._beg = {"1": {"x": 0.0, "y": 0.0, "simpanan": []}}
+	srv._inventori_klien = {email: [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]}
+	srv.call("_beg_simpan", 1, {"beg": 1, "id": ID_BACKPACK, "jumlah": 1, "durability": 79})
+	var beg_baru_list: Array = (srv._beg["1"] as Dictionary).get("simpanan", [])
+	var inv_simpan2: Array = srv.call("_konteks_inventori_email", email)
+	_semak(_ada_dura(beg_baru_list, ID_BACKPACK, 79)
+			and not _ada_dura(beg_baru_list, ID_BACKPACK, 100)
+			and _ada_dura(inv_simpan2, ID_BACKPACK, 100),
+		"M3: server beg simpan pilih unit 79, unit 100 kekal di inventori")
+
+	# Storage: simpan/ambil unit durability berbeza.
+	srv._storage = [{"x": 0.0, "y": 0.0, "hp": 10, "simpanan": []}]
+	srv._inventori_klien = {email: [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]}
+	srv.call("_storage_aksi", 1, {"x": 0.0, "y": 0.0, "aksi": "simpan",
+		"id": ID_BACKPACK, "jumlah": 1, "durability": 79})
+	var st_simpan: Array = (srv._storage[0] as Dictionary).get("simpanan", [])
+	var inv_setelah_simpan: Array = srv.call("_konteks_inventori_email", email)
+	_semak(_ada_dura(st_simpan, ID_BACKPACK, 79) and not _ada_dura(st_simpan, ID_BACKPACK, 100)
+			and _ada_dura(inv_setelah_simpan, ID_BACKPACK, 100)
+			and not _ada_dura(inv_setelah_simpan, ID_BACKPACK, 79),
+		"M4: server storage simpan pilih unit 79; unit 100 kekal")
+	srv._inventori_klien = {email: []}
+	(srv._storage[0] as Dictionary)["simpanan"] = [
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+	]
+	srv.call("_storage_aksi", 1, {"x": 0.0, "y": 0.0, "aksi": "ambil",
+		"id": ID_BACKPACK, "jumlah": 1, "durability": 79})
+	var inv_ambil3: Array = srv.call("_konteks_inventori_email", email)
+	_semak(_ada_dura(inv_ambil3, ID_BACKPACK, 79)
+			and _ada_dura((srv._storage[0] as Dictionary).get("simpanan", []), ID_BACKPACK, 100)
+			and not _ada_dura((srv._storage[0] as Dictionary).get("simpanan", []), ID_BACKPACK, 79),
+		"M5: server storage ambil pulangkan 79 dan kekalkan 100")
+	# Uji semua id DURABLE untuk storage simpan/ambil.
+	var semua_st_ok := true
+	for id_v in DurRef.DURABLE:
+		var id := str(id_v)
+		srv._storage = [{"x": 0.0, "y": 0.0, "hp": 10, "simpanan": []}]
+		srv._inventori_klien = {email: [_item(id, id, 42)]}
+		srv.call("_storage_aksi", 1, {"x": 0.0, "y": 0.0, "aksi": "simpan",
+			"id": id, "jumlah": 1, "durability": 42})
+		var st_l: Array = (srv._storage[0] as Dictionary).get("simpanan", [])
+		srv._inventori_klien = {email: []}
+		srv.call("_storage_aksi", 1, {"x": 0.0, "y": 0.0, "aksi": "ambil",
+			"id": id, "jumlah": 1, "durability": 42})
+		var inv_l: Array = srv.call("_konteks_inventori_email", email)
+		var st_baki_l: Array = (srv._storage[0] as Dictionary).get("simpanan", [])
+		if not (_ada_dura(st_l, id, 42) and _ada_dura(inv_l, id, 42)
+				and not _ada_dura(st_baki_l, id, 42)):
+			semua_st_ok = false
+			_semak(false, "M6: storage %s kekal durability 42" % id)
+	_semak(semua_st_ok, "M6: server storage simpan/ambil kekal durability semua item DURABLE")
+
+	# Kapal: ke_kapal/ke_beg pilih unit ikut durability.
+	var kapal: Dictionary = srv.call("_kapal_norm", {
+		"jenis": "kapal_kecil", "pemilik": email, "x": 0.0, "y": 0.0,
+		"penunggang": 1, "simpanan": [],
+	}, 1)
+	srv._kapal = {1: kapal}
+	srv._inventori_klien = {email: [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]}
+	srv.call("_kapal_pindah", 1, {"kapal": 1, "id": ID_BACKPACK, "jumlah": 1,
+		"arah": "ke_kapal", "durability": 79})
+	var kapal_simpan: Array = kapal.get("simpanan", [])
+	var inv_kapal1: Array = srv.call("_konteks_inventori_email", email)
+	_semak(_ada_dura(kapal_simpan, ID_BACKPACK, 79) and not _ada_dura(kapal_simpan, ID_BACKPACK, 100)
+			and _ada_dura(inv_kapal1, ID_BACKPACK, 100),
+		"M7: server kapal ke_kapal pilih unit 79; unit 100 kekal")
+	srv.call("_kapal_pindah", 1, {"kapal": 1, "id": ID_BACKPACK, "jumlah": 1,
+		"arah": "ke_beg", "durability": 79})
+	var inv_kapal2: Array = srv.call("_konteks_inventori_email", email)
+	_semak(kapal.get("simpanan", []).is_empty() and _ada_dura(inv_kapal2, ID_BACKPACK, 79)
+			and _ada_dura(inv_kapal2, ID_BACKPACK, 100),
+		"M8: server kapal ke_beg pulangkan durability 79")
+
+	# Drop dari pemain/kapal/beg/storan kekal durability dan pilih unit tepat.
+	srv._beg = {}
+	srv.set("_beg_id_seterusnya", 1)
+	srv._inventori_klien = {email: [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]}
+	srv.call("_inventori_drop", 1, {"sumber": "pemain", "id": ID_BACKPACK,
+		"jumlah": 1, "durability": 79})
+	var drop_pemain_ok := false
+	for b in srv._beg.values():
+		if typeof(b) == TYPE_DICTIONARY and _ada_dura(b.get("simpanan", []), ID_BACKPACK, 79):
+			drop_pemain_ok = true
+	_semak(drop_pemain_ok and _ada_dura(srv.call("_konteks_inventori_email", email), ID_BACKPACK, 100)
+			and not _ada_dura(srv.call("_konteks_inventori_email", email), ID_BACKPACK, 79),
+		"M9: server drop pemain hantar unit 79 dan beg simpan 79")
+	srv._beg = {}
+	srv.set("_beg_id_seterusnya", 1)
+	srv._storage = [{"x": 0.0, "y": 0.0, "hp": 10, "simpanan": [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]}]
+	srv.call("_inventori_drop", 1, {"sumber": "storan", "x": 0.0, "y": 0.0,
+		"id": ID_BACKPACK, "jumlah": 1, "durability": 100})
+	var drop_st_ok := false
+	for b in srv._beg.values():
+		if typeof(b) == TYPE_DICTIONARY and _ada_dura(b.get("simpanan", []), ID_BACKPACK, 100):
+			drop_st_ok = true
+	_semak(drop_st_ok and _ada_dura((srv._storage[0] as Dictionary).get("simpanan", []), ID_BACKPACK, 79)
+			and not _ada_dura((srv._storage[0] as Dictionary).get("simpanan", []), ID_BACKPACK, 100),
+		"M10: server drop storan pilih unit 100, baki 79 kekal")
+	srv._beg = {}
+	srv.set("_beg_id_seterusnya", 1)
+	kapal["simpanan"] = [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]
+	srv._kapal = {1: kapal}
+	srv.call("_inventori_drop", 1, {"sumber": "kapal", "kapal": 1,
+		"id": ID_BACKPACK, "jumlah": 1, "durability": 79})
+	var drop_kapal_ok := false
+	for b in srv._beg.values():
+		if typeof(b) == TYPE_DICTIONARY and _ada_dura(b.get("simpanan", []), ID_BACKPACK, 79):
+			drop_kapal_ok = true
+	_semak(drop_kapal_ok and _ada_dura(kapal.get("simpanan", []), ID_BACKPACK, 100)
+			and not _ada_dura(kapal.get("simpanan", []), ID_BACKPACK, 79),
+		"M11: server drop kapal pilih unit 79, baki 100 kekal")
+	srv._beg = {"1": {"x": 0.0, "y": 0.0, "simpanan": [
+		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Aurora Backpack", 100),
+	]}}
+	srv.set("_beg_id_seterusnya", 2)
+	srv.call("_inventori_drop", 1, {"sumber": "beg", "beg": 1,
+		"id": ID_BACKPACK, "jumlah": 1, "durability": 100})
+	var drop_beg_ok := false
+	for key_b in srv._beg.keys():
+		if str(key_b) == "1":
+			continue
+		if typeof(srv._beg[key_b]) == TYPE_DICTIONARY and _ada_dura(srv._beg[key_b].get("simpanan", []), ID_BACKPACK, 100):
+			drop_beg_ok = true
+	_semak(drop_beg_ok and _ada_dura((srv._beg["1"] as Dictionary).get("simpanan", []), ID_BACKPACK, 79)
+			and not _ada_dura((srv._beg["1"] as Dictionary).get("simpanan", []), ID_BACKPACK, 100),
+		"M12: server drop beg pilih unit 100, baki 79 kekal")
+
+	# Repair equipped di server: kemas kini peta 100 dan hantar equip_dura.
+	ws.mesej.clear()
+	_klien_srv(srv, email, ws)
+	var klien: Dictionary = srv._klien[1]
+	klien["peralatan"] = {"backpack": ID_BACKPACK, "head": ID_HELMET}
+	klien["peralatan_dura"] = {"backpack": 79, "head": 55}
+	klien["tool_weapon"] = {"right_hand": ID_DRILL}
+	klien["tool_weapon_dura"] = {"right_hand": 81}
+	srv._klien[1] = klien
+	srv._fabricator_pemain = [{
+		"x": 10.0, "y": 20.0, "hp": 2, "resipi": 0, "kuantiti": 1, "sedang": false,
+		"berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0,
+		"has_power": true, "hasil": [],
+	}]
+	srv._inventori_klien = {email: [
+		{"id": "item_0009", "nama": "Steel", "ikon_path": "",
+			"scene_path": "", "kuantiti": 20},
+	]}
+	srv.call("_dur_repair_scrap", 1, {"id": ID_BACKPACK, "durability": 79,
+		"sumber": "dipakai", "jenis": "aurora", "slot": "backpack",
+		"x": 10.0, "y": 20.0}, "repair")
+	var klien2: Dictionary = srv._klien[1]
+	_semak(int((klien2.get("peralatan_dura", {}) as Dictionary).get("backpack", -1)) == 100
+			and int((klien2.get("peralatan_dura", {}) as Dictionary).get("head", -1)) == 55,
+		"M13: repair server set durability Backpack equipped 100 (slot lain kekal)")
+	var mesej_ed := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "equip_dura":
+			var ed: Dictionary = m.get("equip_dura", {})
+			if int((ed.get("peralatan", {}) as Dictionary).get("backpack", -1)) == 100:
+				mesej_ed = true
+	_semak(mesej_ed, "M14: repair server hantar kemas kini equip_dura 100 ke klien")
+	srv.call("_dur_repair_scrap", 1, {"id": ID_DRILL, "durability": 81,
+		"sumber": "dipakai", "jenis": "senjata", "slot": "right_hand",
+		"x": 10.0, "y": 20.0}, "repair")
+	var klien3: Dictionary = srv._klien[1]
+	_semak(int((klien3.get("tool_weapon_dura", {}) as Dictionary).get("right_hand", -1)) == 100,
+		"M15: repair server set durability Drill equipped 100")
+	# Scrap item inventory: pilih unit ikut durability.
+	srv._inventori_klien = {email: [
+		_item(ID_DRILL, "Drill", 81),
+		_item(ID_DRILL, "Drill", 100),
+	]}
+	srv._fabricator_pemain[0]["hasil"] = []
+	srv.call("_dur_repair_scrap", 1, {"id": ID_DRILL, "durability": 81,
+		"sumber": "pemain", "x": 10.0, "y": 20.0}, "scrap")
+	var inv_scrap: Array = srv.call("_konteks_inventori_email", email)
+	_semak(_ada_dura(inv_scrap, ID_DRILL, 100) and not _ada_dura(inv_scrap, ID_DRILL, 81),
+		"M16: scrap server buang unit durability 81, unit 100 kekal")
+
+	# Simpan/muat server: durability dalam fail inventori/equip.
+	srv._inventori_kotor = true
+	srv._simpan_inventori()
+	srv._inventori_klien = {}
+	srv._muat_inventori()
+	var inv_disk: Array = srv.call("_konteks_inventori_email", email)
+	_semak(_ada_dura(inv_disk, ID_DRILL, 100),
+		"M17: simpan/muat inventori server kekal durability 100")
+	srv.free()
+
+func _jalan() -> void:
+	_pemain_uji = _buat_pemain()
+	await get_tree().process_frame
+	await _uji_ui()
+	await _uji_sp()
+	_semak(_pemain_uji != null and is_instance_valid(_pemain_uji), "S0: pemain ujian wujud")
+	_uji_server()
+	print("HASIL DURABILITY UI/TRANSFER: " + ("LULUS" if lulus else "GAGAL"))
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

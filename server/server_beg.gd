@@ -45,6 +45,7 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 					"scene_path": str(e.get("scene_path", "")),
 					"kuantiti": jumlah,
 				}
+				DurabilityRef.siapkan(entri_beg, e)
 				if StatusPemainRef.adalah_makanan_bertimer(id_item):
 					StatusPemainRef.tambah_tamat(entri_beg, jumlah, e.get("masa_tamat", []))
 				simpanan.append(entri_beg)
@@ -312,60 +313,47 @@ func _beg_ambil(id: int, data: Dictionary) -> void:
 	if jumlah <= 0:
 		_hantar_beg_kepada(id)
 		return
+	var dura_req := int(data.get("durability", -1))
 	var senarai: Array = beg.get("simpanan", [])
 	var idx_ambil: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
-	if idx_ambil >= 0:
-		var e_idx: Dictionary = senarai[idx_ambil]
-		var ada_idx := int(e_idx.get("kuantiti", 0))
-		if ada_idx < jumlah:
-			_hantar_beg_kepada(id)
-			return
-		var salinan_idx := {
-			"id": id_item,
-			"nama": str(e_idx.get("nama", "Item")),
-			"ikon_path": _laluan_ikon_item(e_idx),
-			"scene_path": str(e_idx.get("scene_path", "")),
-			"masa_tamat": StatusPemainRef.salin_tamat(e_idx, jumlah),
-		}
-		if InventoriSusunRef.tolak_entri_kuantiti(senarai, idx_ambil, jumlah) < jumlah:
-			_hantar_beg_kepada(id)
-			return
-		beg["simpanan"] = senarai
-		_beg[str(id_beg)] = beg
-		_beg_kotor = true
-		_inventori_tambah(email, salinan_idx, jumlah)
-		_simpan_beg()
-		_hantar_beg()
-		_hantar_inventori(id)
+	if idx_ambil >= 0 and DurabilityRef.ada(id_item) and dura_req >= 0 \
+			and DurabilityRef.nilai(senarai[idx_ambil]) != dura_req:
+		idx_ambil = -1
+	if idx_ambil < 0:
+		for i in senarai.size():
+			var e_cari = senarai[i]
+			if typeof(e_cari) != TYPE_DICTIONARY or str(e_cari.get("id", "")) != id_item:
+				continue
+			if DurabilityRef.ada(id_item) and dura_req >= 0 \
+					and DurabilityRef.nilai(e_cari) != dura_req:
+				continue
+			idx_ambil = i
+			break
+	if idx_ambil < 0:
+		_hantar_beg_kepada(id)
 		return
-	for i in senarai.size():
-		var e = senarai[i]
-		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
-			continue
-		var ada := int(e.get("kuantiti", 0))
-		if ada < jumlah:
-			_hantar_beg_kepada(id)
-			return
-		var salinan := {
-			"id": id_item,
-			"nama": str(e.get("nama", "Item")),
-			"ikon_path": _laluan_ikon_item(e),
-			"scene_path": str(e.get("scene_path", "")),
-			"masa_tamat": StatusPemainRef.salin_tamat(e, jumlah),
-		}
-		e["kuantiti"] = ada - jumlah
-		StatusPemainRef.potong_tamat(e, jumlah)
-		if int(e["kuantiti"]) <= 0:
-			senarai.remove_at(i)
-		beg["simpanan"] = senarai
-		_beg[str(id_beg)] = beg
-		_beg_kotor = true
-		_inventori_tambah(email, salinan, jumlah)
-		_simpan_beg()
-		_hantar_beg()
-		_hantar_inventori(id)
+	var e_idx: Dictionary = senarai[idx_ambil]
+	var ada_idx := int(e_idx.get("kuantiti", 0))
+	if ada_idx < jumlah:
+		_hantar_beg_kepada(id)
 		return
-	_hantar_beg_kepada(id)
+	var salinan := DurabilityRef.salin_dura(e_idx, {
+		"id": id_item,
+		"nama": str(e_idx.get("nama", "Item")),
+		"ikon_path": _laluan_ikon_item(e_idx),
+		"scene_path": str(e_idx.get("scene_path", "")),
+		"masa_tamat": StatusPemainRef.salin_tamat(e_idx, jumlah),
+	})
+	if InventoriSusunRef.tolak_entri_kuantiti(senarai, idx_ambil, jumlah) < jumlah:
+		_hantar_beg_kepada(id)
+		return
+	beg["simpanan"] = senarai
+	_beg[str(id_beg)] = beg
+	_beg_kotor = true
+	_inventori_tambah(email, salinan, jumlah)
+	_simpan_beg()
+	_hantar_beg()
+	_hantar_inventori(id)
 
 ## Pindah barang dari inventori pemain ke beg (Up pada BAG INVENTORY).
 ## Server authoritatif: tolak unit dari inventori, gabung ke simpanan beg.
@@ -391,8 +379,19 @@ func _beg_simpan(id: int, data: Dictionary) -> void:
 	if id_item == "" or id_item == "<null>" or jumlah <= 0:
 		_hantar_beg_kepada(id)
 		return
+	var dura_req := int(data.get("durability", -1))
 	var senarai: Array = _konteks_inventori_email(email)
 	var idx_simpan: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
+	if idx_simpan >= 0 and DurabilityRef.ada(id_item) and dura_req >= 0 \
+			and DurabilityRef.nilai(senarai[idx_simpan]) != dura_req:
+		idx_simpan = -1
+	if idx_simpan < 0 and DurabilityRef.ada(id_item) and dura_req >= 0:
+		for i in senarai.size():
+			var e_cari = senarai[i]
+			if typeof(e_cari) == TYPE_DICTIONARY and str(e_cari.get("id", "")) == id_item \
+					and DurabilityRef.nilai(e_cari) == dura_req:
+				idx_simpan = i
+				break
 	if idx_simpan >= 0:
 		if int(senarai[idx_simpan].get("kuantiti", 0)) < jumlah:
 			_hantar_beg_kepada(id)
@@ -405,14 +404,14 @@ func _beg_simpan(id: int, data: Dictionary) -> void:
 	if idx_simpan >= 0:
 		var e_idx: Dictionary = senarai[idx_simpan]
 		var ada_idx := int(e_idx.get("kuantiti", 0))
-		diambil.append({
+		diambil.append(DurabilityRef.salin_dura(e_idx, {
 			"id": id_item,
 			"nama": str(e_idx.get("nama", "Item")),
 			"ikon_path": _laluan_ikon_item(e_idx),
 			"scene_path": str(e_idx.get("scene_path", "")),
 			"masa_tamat": StatusPemainRef.salin_tamat(e_idx, jumlah),
 			"jumlah": jumlah,
-		})
+		}))
 		e_idx["kuantiti"] = ada_idx - jumlah
 		StatusPemainRef.potong_tamat(e_idx, jumlah)
 		if int(e_idx["kuantiti"]) <= 0:
@@ -425,17 +424,20 @@ func _beg_simpan(id: int, data: Dictionary) -> void:
 			var e = senarai[i]
 			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
 				continue
+			if DurabilityRef.ada(id_item) and dura_req >= 0 \
+					and DurabilityRef.nilai(e) != dura_req:
+				continue
 			var ada := int(e.get("kuantiti", 0))
 			if ada <= 0:
 				continue
 			var ambil: int = mini(ada, baki)
-			diambil.append({
+			diambil.append(DurabilityRef.salin_dura(e, {
 				"id": id_item,
 				"nama": str(e.get("nama", "Item")),
 				"ikon_path": _laluan_ikon_item(e),
 				"scene_path": str(e.get("scene_path", "")),
 				"masa_tamat": StatusPemainRef.salin_tamat(e, ambil),
-			}, )
+			}))
 			diambil[diambil.size() - 1]["jumlah"] = ambil
 			e["kuantiti"] = ada - ambil
 			StatusPemainRef.potong_tamat(e, ambil)
@@ -452,13 +454,13 @@ func _beg_simpan(id: int, data: Dictionary) -> void:
 	var boleh_stack: bool = boleh_stack_item(id_item)
 	for unit in diambil:
 		var jum := int(unit.get("jumlah", 1))
-		var salinan := {
+		var salinan := DurabilityRef.salin_dura(unit, {
 			"id": id_item,
 			"nama": str(unit.get("nama", "Item")),
 			"ikon_path": str(unit.get("ikon_path", "")),
 			"scene_path": str(unit.get("scene_path", "")),
 			"kuantiti": jum,
-		}
+		})
 		if StatusPemainRef.adalah_makanan_bertimer(id_item):
 			StatusPemainRef.tambah_tamat(salinan, jum, unit.get("masa_tamat", []))
 		if boleh_stack:

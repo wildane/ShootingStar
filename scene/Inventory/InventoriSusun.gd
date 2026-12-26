@@ -5,6 +5,7 @@ extends RefCounted
 ## Stack id yang sama digabung menjadi satu stack tanpa reset timer.
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 ## Kategori item diambil daripada skrip/scene item sedia ada.
 const KATEGORI_ITEM: Dictionary = {
@@ -62,6 +63,8 @@ static func kategori_item(id_item: String) -> String:
 
 ## Equipment, Aurora, dron, weapon dan tool tidak boleh stack: satu item satu slot.
 static func boleh_stack(id_item: String) -> bool:
+	if DurabilityRef.ada(id_item):
+		return false
 	var kategori := kategori_item(id_item)
 	return not (kategori == "Equipment" or kategori == "Weapon" or kategori == "Drone" or kategori == "Tool")
 

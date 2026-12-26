@@ -2,6 +2,7 @@ extends CharacterBody2D
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 ## Kapal angkasa kecil (2x2 tile).
 ##
@@ -978,14 +979,16 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 		for i in banyak:
 			if simpanan.size() >= KAPASITI_JENIS_SIMPANAN:
 				break
-			simpanan.append({
+			var entri_baru := {
 				"id": id,
 				"nama": str(data.get("nama", "Item")),
 				"ikon": data.get("ikon"),
 				"ikon_path": _laluan_ikon(data.get("ikon")),
 				"scene_path": str(data.get("scene_path", "")),
 				"kuantiti": 1,
-			})
+			}
+			DurabilityRef.salin_dura(data, entri_baru)
+			simpanan.append(entri_baru)
 			masuk += 1
 		if masuk > 0:
 			simpanan_dikemaskini.emit()
@@ -1002,6 +1005,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 			"scene_path": str(data.get("scene_path", "")),
 			"kuantiti": 0,
 		}
+		DurabilityRef.salin_dura(data, entri)
 		simpanan.append(entri)
 	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + banyak)
 	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []), -1.0, true)
