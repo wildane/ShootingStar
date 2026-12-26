@@ -16,6 +16,10 @@ extends Area2D
 # Kekalkan ID asal anda mengikut fail save JSON sedia ada
 @export var spawner_id: String = "" 
 
+## Jarak pusat minimum antara dua meteorit. Siluet meteorit berjejari ~26 px,
+## jadi 60 px memastikan dua meteorit tidak bertindih walaupun berputar.
+const JARAK_MIN_METEORIT: float = 60.0
+
 var min_meteorites: int = 1
 var max_meteorites: int = 3
 var target_count: int = 0
@@ -78,15 +82,32 @@ func spawn_meteorite_at_random() -> void:
 	spawn_meteorite_at_position(titik)
 
 # Titik rawak dalam bulatan spawner yang tidak berada dalam zon larangan bina
-# (contoh: dalam Space Factory). Pulang Vector2.INF kalau tiada titik bebas.
+# (contoh: dalam Space Factory) dan tidak bertindih dengan meteorit sedia ada
+# (termasuk spawner lain). Pulang Vector2.INF kalau tiada titik bebas.
 func _cari_titik_bebas() -> Vector2:
-	for _cubaan in range(20):
+	for _cubaan in range(60):
 		var sudut: float = randf() * TAU
-		var jarak: float = randf() * spawn_radius
+		# sqrt supaya taburan sekata dalam bulatan, bukan bertompok di tengah.
+		var jarak: float = sqrt(randf()) * spawn_radius
 		var calon: Vector2 = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
-		if not ZonBinaan.bulatan_kena_zon(get_world_2d(), calon, 24.0):
-			return calon
+		if ZonBinaan.bulatan_kena_zon(get_world_2d(), calon, 24.0):
+			continue
+		if _dekat_meteorit_lain(calon):
+			continue
+		return calon
 	return Vector2.INF
+
+## Benar bila calon berada lebih dekat daripada JARAK_MIN_METEORIT dengan mana-
+## mana meteorit yang masih ada di dunia.
+func _dekat_meteorit_lain(calon: Vector2) -> bool:
+	for m in get_tree().get_nodes_in_group("Meteorit"):
+		if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
+			continue
+		if not m.is_inside_tree():
+			continue
+		if calon.distance_to((m as Node2D).global_position) < JARAK_MIN_METEORIT:
+			return true
+	return false
 
 func spawn_meteorite_at_position(global_pos: Vector2) -> void:
 	if not meteorite_scene: return
@@ -151,6 +172,11 @@ func muat_data_save(data: Dictionary) -> void:
 	
 	for pos_dict in positions:
 		var global_pos = Vector2(pos_dict.get("x", 0.0), pos_dict.get("y", 0.0))
+		# Simpanan lama mungkin ada meteorit bertindih: pindahkan ke titik bebas.
+		if _dekat_meteorit_lain(global_pos):
+			var titik_bebas := _cari_titik_bebas()
+			if titik_bebas != Vector2.INF:
+				global_pos = titik_bebas
 		spawn_meteorite_at_position(global_pos)
 		
 	if data.has("waktu_simpanan") and jumlah_hidup < target_count:
