@@ -31,11 +31,13 @@ extends Area2D
 @export var spawner_id: String = "spawner_1" 
 
 @export_group("Had Kawasan Spawn")
-## Polygon kawasan spawn (koordinat dunia). Jika ada polygon sah, ia diutamakan
-## daripada kawasan_spawn Rect2 dan bulatan spawn_radius.
+## Polygon kawasan spawn (koordinat local kepada spawner). Ikut bergerak bila
+## node spawner digerakkan. Jika ada polygon sah, ia diutamakan daripada
+## kawasan_spawn Rect2 dan bulatan spawn_radius.
 @export var kawasan_polygon: Array[PackedVector2Array] = []:
 	set(value):
 		kawasan_polygon = value
+		_poly_diubah_inspektor = true
 		queue_redraw()
 ## Jika tidak kosong, titik spawn mesti berada dalam salah satu Rect2 (koordinat
 ## dunia). Untuk HuskLurker kosong, kawasan lalai husk digunakan.
@@ -69,6 +71,11 @@ const JARAK_MIN_HUSK_PEMAIN: float = 50.0
 var target_count: int = 0
 var is_loaded_from_save: bool = false 
 
+# Editor sahaja: pemegang titik polygon (Marker2D) untuk drag dalam 2D editor.
+# Tidak di-save ke scene dan tidak wujud masa runtime.
+var _marker_polygon: Array = []
+var _poly_diubah_inspektor: bool = false
+
 @onready var container: Node = $Container
 
 func _ready() -> void:
@@ -77,6 +84,7 @@ func _ready() -> void:
 	_kemas_jejari_kolider()
 	
 	if Engine.is_editor_hint():
+		_kemas_marker_polygon()
 		return
 		
 	if spawner_id == "" or spawner_id == "spawner_1":
@@ -94,10 +102,77 @@ func _ready() -> void:
 			spawn_mob()
 
 func _process(_delta: float) -> void:
-	# Editor sahaja: pastikan lukisan polygon/Rect2 dikemas kini serta-merta
-	# walaupun titik polygon diubah terus dalam Inspector. Tiada logik spawn.
+	# Editor sahaja: selaraskan titik Marker2D dengan kawasan_polygon dan
+	# lukis semula bentuk. Tiada logik spawn, save atau MP di sini.
 	if Engine.is_editor_hint():
+		_kemas_marker_polygon()
 		queue_redraw()
+
+# --- Editor sahaja: titik polygon boleh di-drag dalam 2D editor ---
+
+func _struktur_polygon_sama() -> bool:
+	if _marker_polygon.size() != kawasan_polygon.size():
+		return false
+	for i in kawasan_polygon.size():
+		if (_marker_polygon[i] as Array).size() != kawasan_polygon[i].size():
+			return false
+	return true
+
+func _bersih_marker_polygon() -> void:
+	for senarai in _marker_polygon:
+		for m in senarai:
+			if is_instance_valid(m):
+				m.queue_free()
+	_marker_polygon.clear()
+
+func _bina_marker_polygon() -> void:
+	_bersih_marker_polygon()
+	for i in kawasan_polygon.size():
+		var senarai: Array = []
+		for j in kawasan_polygon[i].size():
+			var m := Marker2D.new()
+			m.name = "TitikPoligon_%d_%d" % [i, j]
+			m.gizmo_extents = 8.0
+			m.position = kawasan_polygon[i][j]
+			# Owner null: hanya pemegang editor, tidak disimpan ke scene.
+			add_child(m, false, Node.INTERNAL_MODE_DISABLED)
+			senarai.append(m)
+		_marker_polygon.append(senarai)
+	_poly_diubah_inspektor = false
+
+func _kemas_marker_polygon() -> void:
+	if not _struktur_polygon_sama():
+		_bina_marker_polygon()
+		return
+	if _poly_diubah_inspektor:
+		for i in kawasan_polygon.size():
+			for j in kawasan_polygon[i].size():
+				(_marker_polygon[i][j] as Node2D).position = kawasan_polygon[i][j]
+		_poly_diubah_inspektor = false
+		return
+	var berubah: bool = false
+	for i in kawasan_polygon.size():
+		var poly: PackedVector2Array = kawasan_polygon[i]
+		for j in poly.size():
+			var pos: Vector2 = (_marker_polygon[i][j] as Node2D).position
+			if pos.distance_to(poly[j]) > 0.01:
+				poly[j] = pos
+				berubah = true
+		if berubah:
+			kawasan_polygon[i] = poly
+	if berubah:
+		_tanda_scene_kotor()
+		queue_redraw()
+
+func _tanda_scene_kotor() -> void:
+	var akar := get_tree().edited_scene_root
+	if akar == null:
+		return
+	if self != akar and not akar.is_ancestor_of(self):
+		return
+	var ei = Engine.get_singleton("EditorInterface")
+	if ei != null and ei.has_method("mark_scene_as_unsaved"):
+		ei.call("mark_scene_as_unsaved")
 
 func recalculate_min_max() -> void:
 	var safe_min_div = max(1.0, min_divider)
@@ -117,38 +192,41 @@ func update_editor_collision() -> void:
 func _draw() -> void:
 	if not Engine.is_editor_hint():
 		return
-	# Polygon kawasan spawn: garis oren tebal dan isi lut sinar.
-	var warna_poly_isi = Color(1.0, 0.45, 0.1, 0.16)
-	var warna_poly_garis = Color(1.0, 0.5, 0.1, 0.95)
-	for poly in kawasan_polygon_berkesan():
-		var lokal := PackedVector2Array()
-		for titik in poly:
-			lokal.append(to_local(titik))
-		var tutup := PackedVector2Array(lokal)
-		tutup.append(lokal[0])
-		draw_polyline(tutup, warna_poly_garis, 3.0)
-		var segi: PackedInt32Array = Geometry2D.triangulate_polygon(lokal)
-		for i in range(0, segi.size() - 2, 3):
-			draw_colored_polygon(PackedVector2Array([
-				lokal[segi[i]], lokal[segi[i + 1]], lokal[segi[i + 2]]]), warna_poly_isi)
-	# Rect2 kawasan spawn: garis hijau dan isi lut sinar.
-	var warna_rect_isi = Color(0.2, 0.85, 0.45, 0.14)
-	var warna_rect_garis = Color(0.2, 0.9, 0.5, 0.9)
-	for r in kawasan_spawn:
-		var rect_lokal := PackedVector2Array([
-			to_local(r.position),
-			to_local(Vector2(r.end.x, r.position.y)),
-			to_local(r.end),
-			to_local(Vector2(r.position.x, r.end.y)),
-		])
-		var tutup_rect := PackedVector2Array(rect_lokal)
-		tutup_rect.append(rect_lokal[0])
-		draw_colored_polygon(rect_lokal, warna_rect_isi)
-		draw_polyline(tutup_rect, warna_rect_garis, 2.5)
-	# Bulatan asal hanya dipaparkan jika tiada kawasan polygon/Rect2.
-	if kawasan_polygon_berkesan().is_empty() and kawasan_spawn.is_empty():
-		draw_circle(Vector2.ZERO, spawn_radius, Color(0.2, 0.6, 1.0, 0.15))
-		draw_arc(Vector2.ZERO, spawn_radius, 0, TAU, 64, Color(0.2, 0.6, 1.0, 0.4), 2.0)
+	var polygons: Array[PackedVector2Array] = kawasan_polygon_berkesan()
+	if not polygons.is_empty():
+		# Polygon kawasan spawn (koordinat local): garis oren dan isi lut sinar.
+		var warna_poly_isi = Color(1.0, 0.45, 0.1, 0.16)
+		var warna_poly_garis = Color(1.0, 0.5, 0.1, 0.95)
+		for poly in polygons:
+			var tutup := PackedVector2Array(poly)
+			tutup.append(poly[0])
+			var segi: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
+			for i in range(0, segi.size() - 2, 3):
+				draw_colored_polygon(PackedVector2Array([
+					poly[segi[i]], poly[segi[i + 1]], poly[segi[i + 2]]]), warna_poly_isi)
+			draw_polyline(tutup, warna_poly_garis, 3.0)
+		return
+	if _adalah_husk() and kawasan_spawn.is_empty():
+		return
+	if not kawasan_spawn.is_empty():
+		# Rect2 kawasan spawn (koordinat dunia): garis hijau dan isi lut sinar.
+		var warna_rect_isi = Color(0.2, 0.85, 0.45, 0.14)
+		var warna_rect_garis = Color(0.2, 0.9, 0.5, 0.9)
+		for r in kawasan_spawn:
+			var rect_lokal := PackedVector2Array([
+				to_local(r.position),
+				to_local(Vector2(r.end.x, r.position.y)),
+				to_local(r.end),
+				to_local(Vector2(r.position.x, r.end.y)),
+			])
+			var tutup_rect := PackedVector2Array(rect_lokal)
+			tutup_rect.append(rect_lokal[0])
+			draw_colored_polygon(rect_lokal, warna_rect_isi)
+			draw_polyline(tutup_rect, warna_rect_garis, 2.5)
+		return
+	# Bulatan asal hanya dipaparkan jika tiada polygon dan tiada Rect2.
+	draw_circle(Vector2.ZERO, spawn_radius, Color(0.2, 0.6, 1.0, 0.15))
+	draw_arc(Vector2.ZERO, spawn_radius, 0, TAU, 64, Color(0.2, 0.6, 1.0, 0.4), 2.0)
 
 # Cari titik spawn yang sah: dalam kawasan/bulatan spawner, tidak bertindih
 # dinding, tidak terlalu dekat pemain/robot/musuh lain. Pulangkan Vector2.INF
@@ -166,9 +244,11 @@ func cari_posisi_spawn() -> Vector2:
 	for i in range(maxi(1, cubaan_spawn)):
 		var calon: Vector2
 		if not polygons.is_empty():
-			calon = _pilih_titik_rawak_poligon(polygons)
-			if not calon.is_finite():
+			# Polygon dalam koordinat local; tambah global_position untuk dunia.
+			var calon_lokal: Vector2 = _pilih_titik_rawak_poligon(polygons)
+			if not calon_lokal.is_finite():
 				continue
+			calon = global_position + calon_lokal
 		elif not kawasan.is_empty():
 			calon = _pilih_titik_rawak_kawasan(kawasan)
 			if not calon.is_finite():
@@ -262,8 +342,10 @@ func _pilih_titik_rawak_poligon(polygons: Array[PackedVector2Array]) -> Vector2:
 func _dalam_kawasan_spawn(titik: Vector2) -> bool:
 	var polygons: Array[PackedVector2Array] = kawasan_polygon_berkesan()
 	if not polygons.is_empty():
+		# Polygon dalam koordinat local kepada spawner.
+		var lokal: Vector2 = titik - global_position
 		for poly in polygons:
-			if Geometry2D.is_point_in_polygon(titik, poly):
+			if Geometry2D.is_point_in_polygon(lokal, poly):
 				return true
 		return false
 	var kawasan: Array[Rect2] = kawasan_spawn_berkesan()

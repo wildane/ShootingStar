@@ -125,22 +125,33 @@ func _semak_konfigurasi_level() -> void:
 	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
 		var jumpa: bool = false
 		var pintu_bersih: bool = true
+		var pos_nod := Vector2.ZERO
+		var ada_rect_lama: bool = false
 		for i in state.get_node_count():
 			if str(state.get_node_name(i)) != nama:
 				continue
+			var nilai_poly = null
 			for p in state.get_node_property_count(i):
-				if str(state.get_node_property_name(i, p)) != "kawasan_polygon":
-					continue
-				var nilai = state.get_node_property_value(i, p)
-				if nilai is Array and (nilai as Array).size() == 1:
-					var poly = (nilai as Array)[0]
-					if poly is PackedVector2Array and (poly as PackedVector2Array).size() >= 4:
-						jumpa = true
-						for t in [Vector2(141.0, 186.0), Vector2(141.0, 205.0), Vector2(141.0, 223.0)]:
-							if Geometry2D.is_point_in_polygon(t, poly as PackedVector2Array):
-								pintu_bersih = false
+				var nama_prop := str(state.get_node_property_name(i, p))
+				if nama_prop == "position":
+					pos_nod = state.get_node_property_value(i, p) as Vector2
+				elif nama_prop == "kawasan_spawn":
+					ada_rect_lama = true
+				elif nama_prop == "kawasan_polygon":
+					nilai_poly = state.get_node_property_value(i, p)
+			if nilai_poly is Array and (nilai_poly as Array).size() == 1:
+				var poly = (nilai_poly as Array)[0]
+				if poly is PackedVector2Array and (poly as PackedVector2Array).size() >= 4:
+					var poly_dunia := PackedVector2Array()
+					for titik in (poly as PackedVector2Array):
+						poly_dunia.append(pos_nod + titik)
+					jumpa = true
+					for t in [Vector2(141.0, 186.0), Vector2(141.0, 205.0), Vector2(141.0, 223.0)]:
+						if Geometry2D.is_point_in_polygon(t, poly_dunia):
+							pintu_bersih = false
 			break
-		_semak(jumpa and pintu_bersih, "%s dalam level_3 guna polygon kawasan spawn tanpa pintu masuk" % nama)
+		_semak(jumpa and pintu_bersih and not ada_rect_lama,
+			"%s dalam level_3 guna polygon local kawasan spawn tanpa Rect2 lama dan tanpa pintu masuk" % nama)
 
 
 func _uji_sp() -> void:

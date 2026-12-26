@@ -155,14 +155,14 @@ func _jalan() -> void:
 	_semak(int(spawner_sesak.get_node("Container").get_child_count()) == 0,
 		"kawasan sesak: tiada spawn paksa")
 
-	# --- 6b) Kawasan polygon: dalam/luar, depan pintu dikecualikan, tiada paksa ---
+	# --- 6b) Kawasan polygon (local): dalam/luar, gerak spawner, depan pintu, tiada paksa ---
 	var pusat_poly := Vector2(-15000.0, -15000.0)
-	# Polygon berbentuk U: takuk di tengah bawah ialah kawasan depan pintu.
+	# Polygon local kepada spawner, bentuk U: takuk tengah bawah = depan pintu.
 	var poly := PackedVector2Array([
-		Vector2(-15060.0, -15060.0), Vector2(-14940.0, -15060.0),
-		Vector2(-14940.0, -14940.0), Vector2(-14980.0, -14940.0),
-		Vector2(-14980.0, -15000.0), Vector2(-15020.0, -15000.0),
-		Vector2(-15020.0, -14940.0), Vector2(-15060.0, -14940.0),
+		Vector2(-60.0, -60.0), Vector2(60.0, -60.0),
+		Vector2(60.0, 60.0), Vector2(20.0, 60.0),
+		Vector2(20.0, 0.0), Vector2(-20.0, 0.0),
+		Vector2(-20.0, 60.0), Vector2(-60.0, 60.0),
 	])
 	var spawner_poly: Area2D = MOB_SPAWNER.instantiate()
 	spawner_poly.set("is_loaded_from_save", true)
@@ -174,26 +174,35 @@ func _jalan() -> void:
 	add_child(spawner_poly)
 	spawner_poly.global_position = pusat_poly
 	await get_tree().physics_frame
-	_semak(bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15040.0, -15000.0))),
-		"polygon: titik dalam kawasan diterima")
-	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15080.0, -15000.0))),
-		"polygon: titik luar kawasan ditolak")
-	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15000.0, -14970.0))),
-		"polygon: kawasan depan pintu dikecualikan")
+	_semak(bool(spawner_poly.call("posisi_sah_untuk_mob", pusat_poly + Vector2(-40.0, 0.0))),
+		"polygon local: titik dalam kawasan diterima")
+	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", pusat_poly + Vector2(-80.0, 0.0))),
+		"polygon local: titik luar kawasan ditolak")
+	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", pusat_poly + Vector2(0.0, 30.0))),
+		"polygon local: kawasan depan pintu dikecualikan")
 	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15250.0, -14850.0))),
 		"polygon diutamakan daripada kawasan_spawn Rect2")
+	# Gerak node spawner: polygon local mesti ikut bergerak (global_position).
+	spawner_poly.global_position = pusat_poly + Vector2(300.0, 300.0)
+	await get_tree().physics_frame
+	_semak(bool(spawner_poly.call("posisi_sah_untuk_mob", pusat_poly + Vector2(300.0, 300.0) + Vector2(-40.0, 0.0))),
+		"polygon local ikut bergerak bila spawner digerakkan")
+	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", pusat_poly + Vector2(-40.0, 0.0))),
+		"titik dunia lama ditolak selepas spawner digerakkan")
+	spawner_poly.global_position = pusat_poly
+	await get_tree().physics_frame
 	spawner_poly.set("target_count", 1)
 	spawner_poly.call("spawn_mob")
 	var anak_poly: Array = spawner_poly.get_node("Container").get_children()
 	var pos_poly: Vector2 = (anak_poly[0] as Node2D).global_position if not anak_poly.is_empty() else Vector2.INF
 	_semak(anak_poly.size() == 1 and pos_poly.is_finite()
-			and Geometry2D.is_point_in_polygon(pos_poly, poly),
-		"spawn polygon berada dalam bentuk polygon")
+			and Geometry2D.is_point_in_polygon(pos_poly - spawner_poly.global_position, poly),
+		"spawn polygon berada dalam bentuk polygon (local + global_position)")
 
 	var pusat_poly_sesak := Vector2(-17000.0, -17000.0)
 	var poly_sesak := PackedVector2Array([
-		Vector2(-17010.0, -17010.0), Vector2(-16990.0, -17010.0),
-		Vector2(-16990.0, -16990.0), Vector2(-17010.0, -16990.0),
+		Vector2(-10.0, -10.0), Vector2(10.0, -10.0),
+		Vector2(10.0, 10.0), Vector2(-10.0, 10.0),
 	])
 	var spawner_poly_sesak: Area2D = MOB_SPAWNER.instantiate()
 	spawner_poly_sesak.set("is_loaded_from_save", true)
