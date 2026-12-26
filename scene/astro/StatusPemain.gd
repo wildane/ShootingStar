@@ -109,7 +109,7 @@ const BERAT_ITEM: Dictionary = {
 	"item_0035": 1.0, # Fish Soup - makanan
 	"item_0036": 1.0, # Spoiled Food - makanan
 	"item_0038": 5.0, # Aurora Body - peralatan
-	"item_0039": 5.0, # Aurora Helmet - peralatan
+	"item_0039": 5.0, # Basic Space Helmet - peralatan
 	"item_0040": 5.0, # Aurora Shoe - peralatan
 	"item_0041": 5.0, # Aurora Glove - peralatan
 	"item_0042": 5.0, # Aurora Backpack - peralatan
@@ -143,6 +143,8 @@ var _pulih_thirsty: float = 0.0
 var _progres_hp: float = 0.0
 ## Timer pemakaian Space Suit (2 durability setiap 60 s, SP).
 var _masa_suit_dura: float = 0.0
+## Timer pemakaian Space Helmet (2 durability setiap 60 s, SP).
+var _masa_helmet_dura: float = 0.0
 
 ## Kesan item makanan/minuman ikut id item. Kosong = bukan makanan/minuman.
 static func kesan_makanan(id_item: String) -> Dictionary:
@@ -777,6 +779,7 @@ func _langkah_tempatan(delta: float) -> int:
 	if hc != null and (bool(hc.get("is_dead")) or int(hc.get("hp")) <= 0):
 		return 0
 	_kemas_kini_suit_dura(delta)
+	_kemas_kini_helmet_dura(delta)
 	var regen_aktif: bool = hc != null and regen_hp_aktif(
 		int(hc.get("hp")), int(hc.get("max_hp")), hunger, _progres_hp)
 	var hasil: Dictionary = langkah(hunger, thirsty, _baki_lapar, _baki_dahaga, delta,
@@ -845,8 +848,27 @@ func _kemas_kini_suit_dura(delta: float) -> void:
 		n -= ambil
 
 ## Respawn: penuhkan semula Hunger dan Thirsty (100/100) serta kosongkan timer.
+## SP: Basic Space Helmet yang dipakai susut 2 durability setiap 60 s.
+func _kemas_kini_helmet_dura(delta: float) -> void:
+	var pemain: Node = get_parent()
+	if pemain == null or not is_instance_valid(pemain):
+		_masa_helmet_dura = 0.0
+		return
+	var dipakai: bool = EquipAuroraRef.item_slot(pemain, "head") == ID_HELMET_AURORA
+	var hasil: Dictionary = DurabilityRef.langkah_masa_helmet(_masa_helmet_dura, delta, dipakai)
+	_masa_helmet_dura = float(hasil["masa"])
+	var n: int = int(hasil["susut"])
+	while n > 0:
+		if EquipAuroraRef.item_slot(pemain, "head") != ID_HELMET_AURORA:
+			break
+		var ambil: int = mini(n, DurabilityRef.SUSUT_HELMET_DIPAKAI)
+		DurabilityRef.kurangkan_aurora(pemain, "head", ambil)
+		n -= ambil
+
+## Respawn: penuhkan semula Hunger dan Thirsty (100/100) serta kosongkan timer.
 func reset_penuh() -> void:
 	_masa_suit_dura = 0.0
+	_masa_helmet_dura = 0.0
 	hunger = max_hunger
 	thirsty = max_thirsty
 	oxygen = max_oxygen

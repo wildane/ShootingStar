@@ -3,9 +3,7 @@ class_name AstroAngkasaState
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const MASA_JET_DURA: float = 1.0
-const MASA_HELM_DURA: float = 30.0
 var _masa_jet_dura: float = 0.0
-var _masa_helm_dura: float = 0.0
 
 ## Gerak bila tekan tanah (click to move): DIMATIKAN. Tukar kepada true untuk
 ## hidupkan semula. Kawalan lain (joystick, WASD, ikon tembak, UI) tidak
@@ -50,7 +48,6 @@ var lock_on_comp: LockOnComponent = null
 
 func masuk_state() -> void:
 	_masa_jet_dura = 0.0
-	_masa_helm_dura = 0.0
 	print("-> Mengaktifkan Visual AngkasaState (Guna Sentuhan Tepat Komponen)")
 	
 	var sprite_angkasa = astro.get_node_or_null("SpriteAngkasa")
@@ -167,8 +164,9 @@ func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 	# Tukar posisi skrin (klik) kepada posisi dunia (ikut kamera)
 	return astro.get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
 
-## Durability: jetpack -1 setiap 1 saat terbang, helmet -1 setiap 30 saat di
-## angkasa. Hanya pemain tempatan; SP dan MP guna logik yang sama.
+## Durability: jetpack -1 setiap 1 saat terbang. Hanya pemain tempatan;
+## SP dan MP guna logik yang sama. Space Helmet pula susut 2 setiap 60 s
+## dipakai melalui StatusPemain (SP) / server_vital (MP).
 func _kemas_kini_dura(delta: float) -> void:
 	if astro == null or not is_instance_valid(astro) or not bool(astro.get_meta("local", false)):
 		return
@@ -183,13 +181,6 @@ func _kemas_kini_dura(delta: float) -> void:
 					set_jet_aktif(false)
 	else:
 		_masa_jet_dura = 0.0
-	if EquipAuroraRef.item_slot(astro, "head") == "item_0039":
-		_masa_helm_dura += delta
-		if _masa_helm_dura >= MASA_HELM_DURA:
-			_masa_helm_dura = 0.0
-			DurabilityRef.kurangkan_aurora(astro, "head", 1)
-	else:
-		_masa_helm_dura = 0.0
 
 func kemas_kini_fizik(delta: float) -> void:
 	_kemas_kini_dura(delta)

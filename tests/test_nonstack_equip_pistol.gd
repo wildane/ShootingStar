@@ -86,6 +86,16 @@ func _steel(n: int) -> Dictionary:
 	}
 
 
+func _silica(n: int) -> Dictionary:
+	return {
+		"id": "item_0003", "nama": "Raw Silica",
+		"ikon": load("res://scene/Item/0003RawSilica/Image_495.png") as Texture2D,
+		"ikon_path": "res://scene/Item/0003RawSilica/Image_495.png",
+		"scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn",
+		"kuantiti": n,
+	}
+
+
 func _buka_panel(mod: String) -> Control:
 	_panel = SHIP_PANEL.new()
 	_panel.name = "PanelUjiNonStack"
@@ -140,9 +150,9 @@ func _jalan() -> void:
 	add_child(fab)
 	await _tunggu(160)
 	fab.set("has_power", true)
-	var idx_head := _cari_indeks_resipi(fab, "Aurora Helmet")
-	_semak(idx_head >= 0, "N2: resipi Aurora Helmet wujud (indeks %d)" % idx_head)
-	_set_inv([_steel(2)])
+	var idx_head := _cari_indeks_resipi(fab, "Basic Space Helmet")
+	_semak(idx_head >= 0, "N2: resipi Basic Space Helmet wujud (indeks %d)" % idx_head)
+	_set_inv([_steel(2), _silica(2)])
 	fab.set("resipi_semasa", idx_head)
 	fab.set("kuantiti_pilihan", 2)
 	var kad_head: Dictionary = (fab.get("kad_ui") as Array)[idx_head]

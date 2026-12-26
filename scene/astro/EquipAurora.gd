@@ -22,7 +22,7 @@ const ITEM: Dictionary = {
 	},
 	"head": {
 		"id": "item_0039",
-		"nama": "Aurora Helmet",
+		"nama": "Basic Space Helmet",
 		"ikon_path": "res://assets/aurora/icon_helmet.png",
 	},
 	"leg": {

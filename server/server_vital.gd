@@ -207,6 +207,7 @@ func _tick_vital(delta: float) -> void:
 			continue
 		var v: Dictionary = _vital_email(email)
 		_tick_suit_dura_klien(id, dt)
+		_tick_helmet_dura_klien(id, dt)
 		# Kumpul permintaan gerak tertunda (0.1 s di klien).
 		var tertunda: float = float(v.get("gerak_tertunda", 0.0))
 		if tertunda > 0.0:
@@ -437,6 +438,14 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 			var susut_suit: int = DurabilityRef.susut_kerosakan_suit(jumlah)
 			if susut_suit > 0:
 				_dur_turun_aurora_klien(id, "body", susut_suit)
+	# Space Helmet: tolak 5 durability setiap 1 damage yang diterima (server autoritatif).
+	if _klien.has(id):
+		var per_helm = _klien[id].get("peralatan", {})
+		if typeof(per_helm) == TYPE_DICTIONARY \
+				and str((per_helm as Dictionary).get("head", "")) == DurabilityRef.ID_HELMET:
+			var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(jumlah)
+			if susut_helm > 0:
+				_dur_turun_aurora_klien(id, "head", susut_helm)
 	var mati_sebelum := bool(v.get("mati", false))
 	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
 	v["mati"] = int(v["hp"]) <= 0
@@ -895,6 +904,30 @@ func _tick_suit_dura_klien(id: int, delta: float) -> void:
 			break
 		var ambil: int = mini(n, DurabilityRef.SUSUT_SUIT_DIPAKAI)
 		_dur_turun_aurora_klien(id, "body", ambil)
+		n -= ambil
+
+## Space Helmet dipakai: susut 2 durability setiap 60 s di server (MP).
+func _tick_helmet_dura_klien(id: int, delta: float) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	var peralatan = klien.get("peralatan", {})
+	var dipakai: bool = typeof(peralatan) == TYPE_DICTIONARY \
+		and str((peralatan as Dictionary).get("head", "")) == DurabilityRef.ID_HELMET
+	var hasil: Dictionary = DurabilityRef.langkah_masa_helmet(
+		float(klien.get("masa_helmet_dura", 0.0)), delta, dipakai)
+	klien["masa_helmet_dura"] = float(hasil["masa"])
+	_klien[id] = klien
+	var n: int = int(hasil["susut"])
+	while n > 0:
+		if not _klien.has(id):
+			break
+		var per_terkini = _klien[id].get("peralatan", {})
+		if typeof(per_terkini) != TYPE_DICTIONARY \
+				or str((per_terkini as Dictionary).get("head", "")) != DurabilityRef.ID_HELMET:
+			break
+		var ambil: int = mini(n, DurabilityRef.SUSUT_HELMET_DIPAKAI)
+		_dur_turun_aurora_klien(id, "head", ambil)
 		n -= ambil
 
 ## Turunkan durability Aurora (backpack/helmet) di server; item rosak dikembalikan

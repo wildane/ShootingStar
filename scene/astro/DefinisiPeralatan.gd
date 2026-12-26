@@ -212,7 +212,7 @@ static func _bina() -> void:
 			"aksi": aksi_aurora,
 		},
 		{
-			"id": "item_0039", "slot": "head", "nama": "Aurora Helmet",
+			"id": "item_0039", "slot": "head", "nama": "Basic Space Helmet",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
 				lapisan_badan(T_HELMET, true, Vector2.ZERO, {}),

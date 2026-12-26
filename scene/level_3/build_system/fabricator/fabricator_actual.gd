@@ -24,6 +24,7 @@ const IKON_DRILL := "res://scene/Item/0045Drill/Image_drill.png"
 const LALUAN_DRILL := "res://scene/Item/0045Drill/0045Drill.tscn"
 const ID_OXYGEN := "item_0011"
 const IKON_OXYGEN := "res://scene/Item/0011OxygenCan/Image_oxygen_can.png"
+const ID_SILICA := "item_0003"
 
 
 func _ready() -> void:
@@ -71,7 +72,7 @@ func _ready() -> void:
 			],
 		},
 	]
-	# Resipi item Aurora: 1 Steel setiap satu; Basic Space Suit tambah 1 Oxygen Can.
+	# Resipi item Aurora: 1 Steel setiap satu; Suit + Oxygen Can, Helmet + Raw Silica.
 	for resipi_aurora in _resipi_aurora():
 		senarai_resipi.append(resipi_aurora)
 	# Pistol: 1 Steel sahaja. Diletak selepas Aurora supaya indeks resipi
@@ -130,6 +131,8 @@ func _resipi_aurora() -> Array[Dictionary]:
 		]
 		if str(slot) == "body":
 			bahan.append({"id": ID_OXYGEN, "nama": "Oxygen Can", "kuantiti": 1, "ikon": IKON_OXYGEN})
+		elif str(slot) == "head":
+			bahan.append({"id": ID_SILICA, "nama": "Raw Silica", "kuantiti": 1, "ikon": IKON_SILIKA})
 		hasil.append({
 			"nama": nama,
 			"bahan": bahan,

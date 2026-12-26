@@ -22,6 +22,10 @@ const ID_SUIT: String = "item_0038"
 const MASA_SUSUT_SUIT: float = 60.0
 const SUSUT_SUIT_DIPAKAI: int = 2
 const SUSUT_SUIT_KEROSAKAN: int = 5
+## Space Helmet: susut 2 durability setiap 60 s dipakai; tolak 5 setiap 1 damage.
+const MASA_SUSUT_HELMET: float = 60.0
+const SUSUT_HELMET_DIPAKAI: int = 2
+const SUSUT_HELMET_KEROSAKAN: int = 5
 
 const DURABLE: Array = [
 	"item_0014", "item_0038", "item_0039", "item_0040",
@@ -117,6 +121,24 @@ static func langkah_masa_suit(masa: float, delta: float, dipakai: bool) -> Dicti
 	while m >= MASA_SUSUT_SUIT:
 		m -= MASA_SUSUT_SUIT
 		susut += SUSUT_SUIT_DIPAKAI
+	return {"masa": m, "susut": susut}
+
+## Durability Space Helmet yang ditolak untuk jumlah damage diterima.
+static func susut_kerosakan_helmet(jumlah: float) -> int:
+	if jumlah <= 0.0:
+		return 0
+	return maxi(1, int(round(jumlah * float(SUSUT_HELMET_KEROSAKAN))))
+
+## Kira timer pemakaian Space Helmet (2 durability setiap 60 s).
+## Pulangkan {masa, susut}; timer ditetapkan semula bila item tidak dipakai.
+static func langkah_masa_helmet(masa: float, delta: float, dipakai: bool) -> Dictionary:
+	if not dipakai:
+		return {"masa": 0.0, "susut": 0}
+	var m: float = maxf(masa, 0.0) + maxf(delta, 0.0)
+	var susut: int = 0
+	while m >= MASA_SUSUT_HELMET:
+		m -= MASA_SUSUT_HELMET
+		susut += SUSUT_HELMET_DIPAKAI
 	return {"masa": m, "susut": susut}
 
 static func kurangkan(data: Dictionary, n: int = 1) -> int:

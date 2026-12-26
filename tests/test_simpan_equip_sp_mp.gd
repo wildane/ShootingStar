@@ -24,7 +24,7 @@ const EQ := {
 ## Item Aurora/pistol tiada scene_path atau guna scene item; ikon mesti kekal.
 const ITEM_SIMPAN := [
 	{"id": "item_0038", "nama": "Basic Space Suit", "ikon_path": "res://assets/aurora/icon_baju.png", "scene_path": ""},
-	{"id": "item_0039", "nama": "Aurora Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
+	{"id": "item_0039", "nama": "Basic Space Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
 	{"id": "item_0040", "nama": "Aurora Shoe", "ikon_path": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
 	{"id": "item_0041", "nama": "Aurora Glove", "ikon_path": "res://assets/aurora/icon_glove.png", "scene_path": ""},
 	{"id": "item_0042", "nama": "Aurora Backpack", "ikon_path": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
