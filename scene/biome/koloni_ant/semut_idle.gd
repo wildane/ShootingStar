@@ -57,6 +57,7 @@ var jenis: JenisMob.Jenis = JenisMob.Jenis.AGGRESSIVE
 var keadaan: JenisMob.Keadaan = JenisMob.Keadaan.TENANG
 
 var hp: int = 3
+var _dikecualikan: Array[Node] = []
 var sedang_mati: bool = false
 var is_dying: bool = false
 
@@ -121,6 +122,7 @@ func _cari_grid() -> Node:
 func _physics_process(delta: float) -> void:
 	if sedang_mati:
 		return
+	JenisMob.kecualikan_pemain(self, _dikecualikan)
 	# Semut idle: bunyi perlahan dan berkala semasa tenang.
 	if keadaan == JenisMob.Keadaan.TENANG:
 		_masa_bunyi_idle -= delta

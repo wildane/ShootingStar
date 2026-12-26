@@ -33,6 +33,7 @@ var frenzy_timer: float = 0.0
 
 var is_returning_home: bool = false
 var is_dying: bool = false 
+var _dikecualikan: Array[Node] = []
 var is_attacking_dash: bool = false           # Diperlukan oleh AttackComponent untuk menyekat fizik
 
 ## Jenis mob: piranha terus mengejar dan menggigit pemain bila nampak dia,
@@ -54,6 +55,7 @@ func _lock_spawn_position() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dying: return 
+	JenisMob.kecualikan_pemain(self, _dikecualikan)
 
 	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
 	target_player = SasaranPemain.cari(get_tree(), self)

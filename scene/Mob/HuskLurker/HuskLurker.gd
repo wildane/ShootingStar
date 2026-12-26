@@ -86,14 +86,17 @@ var timer_hilang_pandangan: float = 0.0
 var mask_asal: int = 3
 var sedang_tembus: bool = false
 
-# Badan (kapal dan pemain) yang husk tidak boleh berlanggar dengannya.
+# Badan (kapal SP dan semua pemain) yang husk tidak boleh berlanggar dengannya.
 # Tanpa ini, kapal/pemain yang bergerak menyentuh husk akan menolak atau
 # menyeret husk bersama-sama.
 var _dikecualikan: Array[Node] = []
+# Pemain yang dikecualikan daripada Penghalang (kapal kekal pejal).
+var _dikecualikan_penghalang: Array[Node] = []
 
-# Penghalang pejal untuk kapal dan pemain. Ia berada pada lapisan perabot
-# (16): kapal dan pemain memeriksa lapisan itu, jadi mereka berhenti pada
-# husk. Peluru tidak memeriksa lapisan ini, jadi peluru tetap kena badan husk
+# Penghalang pejal untuk kapal. Ia berada pada lapisan perabot (16): kapal
+# memeriksa lapisan itu, jadi kapal berhenti pada husk; pemain dikecualikan
+# daripada Penghalang melalui exception. Peluru tidak memeriksa lapisan ini,
+# jadi peluru tetap kena badan husk
 # (lapisan 128). Badan husk sendiri tidak berlanggar dengan penghalang ini,
 # dan ia dikecualikan daripada kapal/pemain, jadi husk pejal tetapi tidak
 # boleh ditolak atau diseret.
@@ -624,29 +627,25 @@ func _set_penghalang_aktif(aktif: bool) -> void:
 	_penghalang.set_deferred("collision_layer", LAYER_PENGHALANG if aktif else 0)
 	_penghalang.set_deferred("collision_mask", 0)
 
-# Badan husk dikecualikan daripada kapal dan pemain supaya husk tidak boleh
-# ditolak atau diseret. Penghalang pejal di atas yang menghentikan kapal dan
-# pemain. Pengecualian dipasang dua hala; badan baharu (kapal dibina kemudian
-# atau pemain yang muncul) terus dikecualikan pada bingkai berikutnya.
+# Badan husk dikecualikan daripada kapal (SP) dan semua pemain (SP/server)
+# supaya husk tidak boleh ditolak atau diseret. Penghalang pejal di atas
+# menghentikan kapal sahaja: pemain dikecualikan daripada Penghalang juga.
+# Pengecualian dipasang dua hala; badan baharu (kapal dibina kemudian atau
+# pemain yang muncul) terus dikecualikan pada bingkai berikutnya.
 func _kemas_kini_pengecualian() -> void:
-	# Multiplayer server: proksi pemain dan kapal berada di lapisan berbeza dan
-	# mesti pejal terhadap husk; tiada pengecualian seperti singleplayer.
-	if NetworkManager.mod_server:
-		if not _dikecualikan.is_empty():
-			_dikecualikan.clear()
-		return
 	var masih_sah: Array[Node] = []
 	for nod in _dikecualikan:
 		if is_instance_valid(nod) and nod is PhysicsBody2D:
 			masih_sah.append(nod)
 	_dikecualikan = masih_sah
 
+	# Kapal hanya dikecualikan daripada badan husk dalam SP; dalam server MP
+	# kapal kekal berlanggar dengan husk seperti sebelumnya. Penghalang tidak
+	# pernah dikecualikan daripada kapal.
 	var calon: Array[Node] = []
-	for kapal in get_tree().get_nodes_in_group("Spaceship"):
-		calon.append(kapal)
-	var pemain := get_tree().get_first_node_in_group("Player")
-	if pemain != null:
-		calon.append(pemain)
+	if not NetworkManager.mod_server:
+		for kapal in get_tree().get_nodes_in_group("Spaceship"):
+			calon.append(kapal)
 	for nod in calon:
 		if not (nod is PhysicsBody2D) or not is_instance_valid(nod):
 			continue
@@ -655,6 +654,12 @@ func _kemas_kini_pengecualian() -> void:
 		_dikecualikan.append(nod)
 		add_collision_exception_with(nod)
 		(nod as PhysicsBody2D).add_collision_exception_with(self)
+
+	# Semua pemain (termasuk proksi server) menembusi badan husk.
+	JenisMob.kecualikan_pemain(self, _dikecualikan)
+	# Pemain juga menembusi Penghalang; kapal kekal berhenti padanya.
+	if _penghalang != null and is_instance_valid(_penghalang):
+		JenisMob.kecualikan_pemain(_penghalang, _dikecualikan_penghalang)
 
 # RID semua kapal dalam scene. Kapal berada pada lapisan dinding (2), jadi
 # kapal mesti dikecualikan daripada semakan dinding: husk yang dilanggar

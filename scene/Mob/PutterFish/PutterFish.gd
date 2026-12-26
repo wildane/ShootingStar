@@ -21,6 +21,7 @@ var target_player: Node2D = null
 var is_inflated: bool = false
 var is_returning_home: bool = false
 var is_dying: bool = false 
+var _dikecualikan: Array[Node] = []
 
 ## Jenis mob: puffer fish tidak mengejar sesiapa. Ia hanya menggigit bila
 ## pemain menyentuhnya, jadi ia passive.
@@ -42,6 +43,7 @@ func _lock_spawn_position() -> void:
 
 func _physics_process(delta: float) -> void:
 	if is_dying: return 
+	JenisMob.kecualikan_pemain(self, _dikecualikan)
 
 	# Ambil data visual daripada AttackComponent
 	var check_norm_scale: Vector2 = attack_comp.get("normal_scale") if is_instance_valid(attack_comp) and attack_comp.get("normal_scale") != null else Vector2(1.0, 1.0)

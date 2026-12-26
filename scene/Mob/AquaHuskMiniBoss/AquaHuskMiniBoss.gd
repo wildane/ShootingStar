@@ -66,6 +66,7 @@ var fasa_renang: float = 0.0
 var kilat: float = 0.0
 var nampak_player: bool = false
 var masa_hilang_pandangan: float = 0.0
+var _dikecualikan: Array[Node] = []
 
 @onready var sprite: Sprite2D = $Sprite2D
 
@@ -113,6 +114,7 @@ func _keluar_dari_group_musuh() -> void:
 func _physics_process(delta: float) -> void:
 	if sedang_mati:
 		return
+	JenisMob.kecualikan_pemain(self, _dikecualikan)
 
 	if cooldown_lendir > 0.0:
 		cooldown_lendir -= delta

@@ -39,7 +39,8 @@ const KUMPULAN_MENGEJAR: StringName = &"MobMengejar"
 
 ## Jarak sentuh antara dua badan fizik: jejari badan A + jejari badan B + 2 px.
 ## Mob berhenti pada jarak ini supaya ia tidak berjalan masuk ke badan player
-## atau kapal (enjin fizik akan menolaknya keluar dan ia nampak "ditolak").
+## atau kapal. Pemain kini boleh menembusi mob melalui exception; mob masih
+## berhenti pada julat AI masing-masing, bukan bergantung pada collision.
 static func jarak_sentuh(a: Node, b: Node) -> float:
 	if a == null or b == null:
 		return 16.0
@@ -64,6 +65,56 @@ static func _cari_bentuk(nod: Node) -> Shape2D:
 		if dalam != null:
 			return dalam
 	return null
+
+## Cache senarai pemain untuk pengecualian perlanggaran, sama corak dengan
+## SasaranPemain/Lebah: satu carian group dikongsi setiap physics frame.
+static var _cache_pemain_exc_frame: int = -1
+static var _cache_pemain_exc_pokok: int = 0
+static var _cache_pemain_exc: Array = []
+
+static func _senarai_pemain_exc(pokok: SceneTree) -> Array:
+	if pokok == null:
+		return []
+	if not Engine.is_in_physics_frame():
+		return pokok.get_nodes_in_group("Player")
+	var f: int = Engine.get_physics_frames()
+	var pid: int = pokok.get_instance_id()
+	if f == _cache_pemain_exc_frame and pid == _cache_pemain_exc_pokok:
+		return _cache_pemain_exc
+	_cache_pemain_exc_frame = f
+	_cache_pemain_exc_pokok = pid
+	_cache_pemain_exc = pokok.get_nodes_in_group("Player")
+	return _cache_pemain_exc
+
+## Tambah exception dua hala antara dua badan fizik.
+static func tambah_exception_dua_hala(a: PhysicsBody2D, b: PhysicsBody2D) -> void:
+	if a == null or b == null or a == b or not is_instance_valid(a) or not is_instance_valid(b):
+		return
+	a.add_collision_exception_with(b)
+	b.add_collision_exception_with(a)
+
+## Kecualikan badan (mob atau Penghalang) daripada semua pemain dua hala.
+## Kulit peluru/LOS dan kapal tidak disentuh. Cache menyimpan pemain yang
+## sudah dikecualikan supaya exception hanya ditambah sekali.
+static func kecualikan_pemain(badan: PhysicsBody2D, cache: Array) -> void:
+	if badan == null or not is_instance_valid(badan):
+		return
+	var i: int = cache.size() - 1
+	while i >= 0:
+		var nod = cache[i]
+		if nod == null or not is_instance_valid(nod) or not (nod is PhysicsBody2D):
+			cache.remove_at(i)
+		i -= 1
+	var pokok := badan.get_tree()
+	if pokok == null:
+		return
+	for p in _senarai_pemain_exc(pokok):
+		if p == null or not is_instance_valid(p) or p == badan or not (p is PhysicsBody2D):
+			continue
+		if cache.has(p):
+			continue
+		cache.append(p)
+		tambah_exception_dua_hala(badan, p as PhysicsBody2D)
 
 ## Tanda/nyah tanda mob dalam senarai pusat. Selamat dipanggil setiap frame.
 static func set_mengejar(mob: Node, mengejar: bool) -> void:

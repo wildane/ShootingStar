@@ -57,15 +57,17 @@ func _kemas_kini_proksi_pemain() -> void:
 				n.queue_free()
 			_proksi_pemain.erase(id_s)
 
-## Badan pejal yang boleh menghalang pemain di server: proksi pemain lain,
-## kapal, mob/Husk/Raider/Lebah/boss. Dinding dan perabot tidak termasuk.
+## Badan pejal yang boleh menghalang pemain di server: proksi pemain lain
+## dan kapal. Mob (termasuk Penghalang husk/raider) tidak termasuk kerana
+## pemain boleh menembusi semua mob sama seperti SP. Dinding dan perabot
+## tidak termasuk.
 func _badan_pejal_pemain(c) -> bool:
 	if c == null or not is_instance_valid(c) or not (c is Node):
 		return false
 	var n := c as Node
 	if n.is_queued_for_deletion():
 		return false
-	var kumpulan := ["PemainServer", "Spaceship", "enemy", "enemies", "Raider", "Lebah", "PengawalLebah"]
+	var kumpulan := ["PemainServer", "Spaceship"]
 	for k in kumpulan:
 		if n.is_in_group(k):
 			return true
@@ -92,7 +94,9 @@ func _pemain_pos_bertindih(pos: Vector2, id: int) -> bool:
 	var q := PhysicsShapeQueryParameters2D.new()
 	q.shape = _bentuk_kapsul_pemain
 	q.transform = Transform2D(0.0, pos)
-	q.collision_mask = 1 | 2 | 16 | 128
+	# Proksi pemain (1) dan kapal (2). Mob (128) serta Penghalang/perabot (16)
+	# tidak menghalang pergerakan pemain.
+	q.collision_mask = 1 | 2
 	q.collide_with_bodies = true
 	q.collide_with_areas = false
 	var kecuali: Array[RID] = []

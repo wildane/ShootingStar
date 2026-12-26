@@ -710,9 +710,10 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						dalam = false
 					_klien[id]["dalam_kapal"] = dalam
 				# Multiplayer: pemain di luar kapal tidak boleh bertindih dengan
-				# pemain, kapal, mob, Husk, Raider atau boss lain. Tolak posisi
-				# baharu yang bertindih dan kekalkan posisi lama. Teleport jauh
-				# (gate/respawn) dikecualikan.
+				# pemain lain atau kapal. Mob tidak menghalang kerana pemain boleh
+				# menembusi semua mob (sama seperti SP). Tolak posisi baharu yang
+				# bertindih dan kekalkan posisi lama. Teleport jauh (gate/respawn)
+				# dikecualikan.
 				if not dalam and pos_baru.distance_to(pos_lama) <= 200.0 \
 						and _pemain_pos_bertindih(pos_baru, id) \
 						and not _pemain_pos_bertindih(pos_lama, id):

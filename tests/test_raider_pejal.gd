@@ -1,8 +1,8 @@
 extends Node2D
 
-# Ujian HuskLurkerRaider pejal dan tidak boleh ditolak/diseret:
-#   - Selepas teleport habis, raider pejal: kapal dan pemain berhenti padanya
-#     dan tidak boleh menembusinya.
+# Ujian HuskLurkerRaider pejal untuk kapal tetapi pemain boleh menembusi:
+#   - Selepas teleport habis, kapal berhenti pada raider dan tidak boleh
+#     menembusinya; pemain boleh menembusi raider dan Penghalangnya.
 #   - Kedudukan raider tidak berubah langsung selepas dilanggar.
 #   - Dengan AI aktif, kapal yang melanggar raider tetap berhenti dan tidak
 #     tembus; raider masih bergerak sendiri.
@@ -205,7 +205,7 @@ func _jalan() -> void:
 	await _uji_kapal_langgar_raider_ai(KAPAL, "Spaceship", akar)
 	await _uji_kapal_langgar_raider_ai(KAPAL_LOMBONG, "MiningShip", akar)
 
-	# 3) Pemain berjalan ke arah raider terhalang dan tidak tembus; raider diam.
+	# 3) Pemain berjalan ke arah raider menembusi raider dan Penghalang; raider diam.
 	var raider_p: CharacterBody2D = _buat_raider(akar, Vector2(60.0, 100.0))
 	await _tunggu_teleport()
 	var pemain: CharacterBody2D = _buat_pemain(akar, Vector2(0.0, 100.0))
@@ -213,14 +213,14 @@ func _jalan() -> void:
 	var pos_p_awal: Vector2 = raider_p.global_position
 	var gerak_raider_p: float = 0.0
 	var x_pemain_maks: float = -99999.0
-	for i in range(120):
+	for i in range(80):
 		pemain.velocity = Vector2(80.0, 0.0)
 		pemain.move_and_slide()
 		await get_tree().physics_frame
 		gerak_raider_p = maxf(gerak_raider_p, raider_p.global_position.distance_to(pos_p_awal))
 		x_pemain_maks = maxf(x_pemain_maks, pemain.global_position.x)
-	_semak(x_pemain_maks <= 46.0 and x_pemain_maks >= 40.0,
-		"Pemain: pemain berhenti di raider, tidak tembus (x maks %.2f px, had %.0f)" % [x_pemain_maks, 45.0])
+	_semak(x_pemain_maks > 100.0,
+		"Pemain: pemain menembusi raider dan Penghalang (x maks %.2f px)" % x_pemain_maks)
 	_semak(gerak_raider_p < 0.001,
 		"Pemain: raider tidak ditolak atau bergerak langsung (gerak %.4f px)" % gerak_raider_p)
 	var x_pemain_min: float = 99999.0
@@ -231,7 +231,7 @@ func _jalan() -> void:
 		gerak_raider_p = maxf(gerak_raider_p, raider_p.global_position.distance_to(pos_p_awal))
 		x_pemain_min = minf(x_pemain_min, pemain.global_position.x)
 	_semak(x_pemain_min < 0.0,
-		"Pemain: pemain boleh bergerak pergi selepas berhenti (x min %.1f px)" % x_pemain_min)
+		"Pemain: pemain boleh bergerak balik menembusi raider (x min %.1f px)" % x_pemain_min)
 	_semak(gerak_raider_p < 0.001,
 		"Pemain: raider kekal diam selepas pemain bergerak pergi (gerak %.4f px)" % gerak_raider_p)
 	if pemain.is_in_group("Player"):

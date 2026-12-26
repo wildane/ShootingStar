@@ -110,6 +110,7 @@ var _masa_tanpa_pemain: float = 0.0
 @export var fps_terbang: float = 14.0
 
 var is_dying: bool = false
+var _dikecualikan: Array[Node] = []
 var sarang: Node2D = null
 var bunga: Node2D = null
 var pemain: Node2D = null
@@ -238,6 +239,7 @@ func _cari_sarang() -> void:
 func _physics_process(delta: float) -> void:
 	if is_dying:
 		return
+	JenisMob.kecualikan_pemain(self, _dikecualikan)
 	_masa_sengat = maxf(_masa_sengat - delta, 0.0)
 	var marah_sebelum: float = _marah
 	_marah = maxf(_marah - delta, 0.0)
@@ -1105,8 +1107,8 @@ func matikan() -> void:
 
 
 ## Semua lebah (pekerja, pengawal, ratu) berada pada layer musuh seperti mob
-## lain, jadi badan pemain berhenti pada lebah dan tidak boleh tembus.
-## Mask lebah tidak mengandungi layer badan pemain (1), jadi lebah tidak
-## menolak pemain dan pemain juga tidak menolak lebah: dua-dua hanya berhenti.
+## lain untuk peluru/dron. Pemain dikecualikan daripada badan lebah melalui
+## JenisMob.kecualikan_pemain, jadi pemain boleh menembusi lebah dan lebah
+## tidak terpental oleh pemain. Serangan sengat kekal ikut jarak dan jeda.
 func _sah(nod) -> bool:
 	return nod != null and is_instance_valid(nod) and (nod as Node).is_inside_tree()

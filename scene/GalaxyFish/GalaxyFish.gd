@@ -31,6 +31,7 @@ var is_braking: bool = false
 var braking_timer: float = 0.0
 var is_returning_home: bool = false
 var is_dying: bool = false 
+var _dikecualikan: Array[Node] = []
 
 ## Jenis mob: ikan ini tidak menyerang pemain. Bila ditembak, ia lari daripada
 ## penembak selama 3 saat, kemudian tenang semula berhampiran tempat asal.
@@ -66,6 +67,7 @@ func _cari_pemain() -> Node2D:
 
 func _physics_process(delta: float) -> void:
 	if is_dying: return 
+	JenisMob.kecualikan_pemain(self, _dikecualikan)
 	
 	# Sasaran: kapal yang dipandu (pemain di dalamnya) atau pemain berjalan.
 	target_player = _cari_pemain()

@@ -102,6 +102,7 @@ var _beg_server: Dictionary = {} # id_server -> Node2D (BegBarang authoritatif s
 var _lendir_mp: Dictionary = {} # id_server -> Node2D (visual lendir musuh)
 var _sengat_ratu: Dictionary = {} # id_server -> Node2D (visual sengat jauh ratu)
 var _musuh: Dictionary = {} # id_server -> Node2D
+var _pemain_tempatan_dikecualikan: Node2D = null
 var _dron_pemain: Dictionary = {} # id_pemain -> Node2D
 var _dron_pending: Dictionary = {} # id_pemain -> index (sebelum pemain wujud)
 var _peluru_dron: Dictionary = {} # pid -> Node2D (peluru visual dikawal server)
@@ -609,6 +610,11 @@ func _pemain_tempatan() -> Node2D:
 ## asal singleplayer (154, tiada lapisan 1) tidak diubah.
 func _kemas_kini_mask_pemain_tempatan() -> void:
 	var pemain := _pemain_tempatan()
+	# Pemain tempatan juga mesti menembusi semua cermin mob (SP & MP sama).
+	if pemain != _pemain_tempatan_dikecualikan:
+		_pemain_tempatan_dikecualikan = pemain
+		if pemain != null:
+			_kecualikan_mob_pemain(pemain)
 	if pemain == null or not (pemain is CharacterBody2D):
 		return
 	var badan := pemain as CharacterBody2D
@@ -1250,7 +1256,7 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	_pos_terakhir_jauh[id] = pos
 	_kemas_kini_state_jauh(id, pemain)
 	_putar_pemain_jauh(id, pemain)
-	_kecualikan_mob_jauh(pemain)
+	_kecualikan_mob_pemain(pemain)
 	_kemas_kini_lombong_jauh(id, pemain)
 	_kemas_kini_jet_jauh(id, pemain)
 	_kemas_kini_kesan_pemain_jauh(id, pemain)
@@ -1299,20 +1305,21 @@ func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 		EquipSenjataRef.set_slot_items(nod, _tool_weapon_jauh.get(id, {}))
 	EquipSenjataRef.set_senjata_aktif(nod, str(_senjata_aktif_jauh.get(id, "")))
 
-## Kecualikan badan pemain jauh daripada badan cermin musuh supaya mereka
-## tidak saling menolak (pemain jauh memakai lapisan badan pemain 1, badan
-## cermin memakai lapisan mob 128). Dipasang dua hala, sekali sahaja.
-func _kecualikan_mob_jauh(nod: Node2D) -> void:
+## Kecualikan badan pemain (tempatan atau jauh) daripada badan cermin musuh
+## supaya pemain boleh menembusi mob. Kapal tidak dikecualikan. Dipasang dua
+## hala, sekali sahaja bagi setiap pasangan nod.
+func _kecualikan_mob_pemain(nod: Node2D) -> void:
 	if not (nod is PhysicsBody2D):
 		return
 	for id in _musuh.keys():
 		var m = _musuh.get(id)
 		if m == null or not is_instance_valid(m) or not (m is PhysicsBody2D):
 			continue
-		if not nod.has_meta("kecuali_mob_%s" % str(id)):
-			(nod as PhysicsBody2D).add_collision_exception_with(m)
-			(m as PhysicsBody2D).add_collision_exception_with(nod)
-			nod.set_meta("kecuali_mob_%s" % str(id), true)
+		var kunci := "kecuali_mob_%s" % str(id)
+		if int(nod.get_meta(kunci, 0)) == m.get_instance_id():
+			continue
+		JenisMob.tambah_exception_dua_hala(nod as PhysicsBody2D, m as PhysicsBody2D)
+		nod.set_meta(kunci, m.get_instance_id())
 
 ## Samakan state visual pemain jauh dengan state daripada server.
 func _kemas_kini_state_jauh(id: String, nod: Node2D) -> void:
@@ -1770,10 +1777,10 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 	musuh.add_to_group("enemy_mp")
 	musuh.set_physics_process(false)
 	musuh.set_process(false)
-	# Mob cermin: semua jenis berada di lapisan 128 supaya pemain dan kapal
-	# tempatan pejal terhadapnya (tiada tembus), tetapi topeng 0 supaya badan
-	# cermin tidak pernah menolak atau menarik badan lain. Fish/putter/piranha
-	# kekal lapisan 128 untuk sasaran dron.
+	# Mob cermin: semua jenis berada di lapisan 128 untuk sasaran peluru/dron
+	# dan kapal kekal pejal terhadapnya. Pemain dikecualikan melalui exception
+	# dalam _kecualikan_mob_pemain; topeng 0 supaya badan cermin tidak menolak
+	# atau menarik badan lain.
 	musuh.collision_layer = 128
 	musuh.collision_mask = 0
 	# Sesetengah mob (cth. boss) menetapkan semula lapisan/topeng secara deferred
@@ -1791,11 +1798,14 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 	_kemas_kini_musuh(musuh, hp)
 	_kemas_kini_state_musuh(musuh, state)
 	_musuh[id] = musuh
-	# Pemain jauh sedia ada juga perlu pengecualian perlanggaran dengan mob baharu.
+	# Pemain sedia ada (tempatan dan jauh) perlu pengecualian dengan mob baharu.
 	for pid in _pemain_jauh.keys():
 		var pj = _pemain_jauh[pid]
 		if pj != null and is_instance_valid(pj):
-			_kecualikan_mob_jauh(pj)
+			_kecualikan_mob_pemain(pj)
+	var pemain_tempatan := _pemain_tempatan()
+	if pemain_tempatan != null and is_instance_valid(pemain_tempatan):
+		_kecualikan_mob_pemain(pemain_tempatan)
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_MUSUH, id))
 
 func _kemas_kini_musuh(nod, hp: int) -> void:
@@ -1941,6 +1951,22 @@ func _gerakkan_musuh(delta: float) -> void:
 			nod.global_position = nod.global_position.lerp(pos_sasaran, laju)
 			nod.global_rotation = lerp_angle(nod.global_rotation, rot_sasaran, laju)
 
+## Buang exception pemain-cermin mob sebelum cermin dimusnahkan supaya senarai
+## exception pemain tidak menyimpan RID mob yang sudah bebas.
+func _lepas_kecuali_mob_pemain(nod: Node) -> void:
+	if nod == null or not is_instance_valid(nod) or not (nod is PhysicsBody2D):
+		return
+	var badan := nod as PhysicsBody2D
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p == null or not is_instance_valid(p) or not (p is PhysicsBody2D):
+			continue
+		var pb := p as PhysicsBody2D
+		pb.remove_collision_exception_with(badan)
+		badan.remove_collision_exception_with(pb)
+		for k in pb.get_meta_list():
+			if str(k).begins_with("kecuali_mob_") and int(pb.get_meta(k, 0)) == badan.get_instance_id():
+				pb.remove_meta(k)
+
 func _buang_musuh(id: String) -> void:
 	if _spawn_musuh_dalam_baris.has(id):
 		_spawn_musuh_dalam_baris.erase(id)
@@ -1948,6 +1974,7 @@ func _buang_musuh(id: String) -> void:
 	var nod = _musuh.get(id)
 	if nod != null and is_instance_valid(nod):
 		JenisMob.set_mengejar(nod, false)
+		_lepas_kecuali_mob_pemain(nod)
 		nod.queue_free()
 	_musuh.erase(id)
 	_musuh_sasaran.erase(id)

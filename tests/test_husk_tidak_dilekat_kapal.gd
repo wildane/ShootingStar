@@ -1,9 +1,9 @@
 extends Node2D
 
-# Ujian husk PEJAL tetapi tidak boleh ditolak/diseret:
+# Ujian husk PEJAL untuk kapal tetapi pemain boleh menembusi:
 #   - Kapal (Spaceship dan MiningShip) yang bergerak ke arah husk berhenti/
 #     terhalang pada husk dan tidak boleh menembusinya.
-#   - Pemain berjalan ke arah husk juga terhalang dan tidak tembus.
+#   - Pemain berjalan ke arah husk boleh menembusi husk dan Penghalangnya.
 #   - Kedudukan husk tidak berubah langsung selepas perlanggaran.
 #   - Husk masih boleh diserang peluru, mati meninggalkan mayat boleh lombong
 #     (item tidak terus masuk inventori), dan masih bergerak sendiri (AI merayau).
@@ -183,7 +183,7 @@ func _jalan() -> void:
 	await _uji_kapal_langgar_husk_ai(KAPAL, "Spaceship", akar)
 	await _uji_kapal_langgar_husk_ai(KAPAL_LOMBONG, "MiningShip", akar)
 
-	# 2) Pemain berjalan ke arah husk terhalang dan tidak tembus; husk tidak
+	# 2) Pemain berjalan ke arah husk menembusi husk dan Penghalang; husk tidak
 	# bergerak langsung.
 	var husk_p: CharacterBody2D = _buat_husk(akar, Vector2(60.0, 100.0))
 	var pemain: CharacterBody2D = _buat_pemain(akar, Vector2(0.0, 100.0))
@@ -191,17 +191,17 @@ func _jalan() -> void:
 	var pos_p_awal: Vector2 = husk_p.global_position
 	var gerak_husk_p: float = 0.0
 	var x_pemain_maks: float = -99999.0
-	for i in range(120):
+	for i in range(80):
 		pemain.velocity = Vector2(80.0, 0.0)
 		pemain.move_and_slide()
 		await get_tree().physics_frame
 		gerak_husk_p = maxf(gerak_husk_p, husk_p.global_position.distance_to(pos_p_awal))
 		x_pemain_maks = maxf(x_pemain_maks, pemain.global_position.x)
-	_semak(x_pemain_maks <= 46.0 and x_pemain_maks >= 40.0,
-		"Pemain: pemain berhenti di husk, tidak tembus (x maks %.2f px, had %.0f)" % [x_pemain_maks, 45.0])
+	_semak(x_pemain_maks > 100.0,
+		"Pemain: pemain menembusi husk dan Penghalang (x maks %.2f px)" % x_pemain_maks)
 	_semak(gerak_husk_p < 0.001,
 		"Pemain: husk tidak ditolak atau bergerak langsung (gerak %.4f px)" % gerak_husk_p)
-	# Pemain patah balik: mesti boleh bergerak pergi, husk tetap diam.
+	# Pemain patah balik: mesti boleh bergerak pergi melalui husk lagi.
 	var x_pemain_min: float = 99999.0
 	for i in range(120):
 		pemain.velocity = Vector2(-80.0, 0.0)
@@ -210,7 +210,7 @@ func _jalan() -> void:
 		gerak_husk_p = maxf(gerak_husk_p, husk_p.global_position.distance_to(pos_p_awal))
 		x_pemain_min = minf(x_pemain_min, pemain.global_position.x)
 	_semak(x_pemain_min < 0.0,
-		"Pemain: pemain boleh bergerak pergi selepas berhenti (x min %.1f px)" % x_pemain_min)
+		"Pemain: pemain boleh bergerak balik menembusi husk (x min %.1f px)" % x_pemain_min)
 	_semak(gerak_husk_p < 0.001,
 		"Pemain: husk kekal diam selepas pemain bergerak pergi (gerak %.4f px)" % gerak_husk_p)
 	if pemain.is_in_group("Player"):

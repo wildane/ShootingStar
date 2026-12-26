@@ -2,6 +2,7 @@ extends Node
 
 @export_group("Attack Settings")
 @export var bite_damage: int = 10             # Jumlah damage setiap kali bersentuhan
+@export var bite_cooldown_time: float = 1.0   # Jeda antara dua gigitan (sama seperti Piranha)
 
 @export_group("Pufferfish Custom Settings")
 @export var detection_radius: float = 20.0    # Jarak 20px untuk terus aktif
@@ -13,8 +14,16 @@ extends Node
 
 # Pengisytiharan wajib bagi mengelakkan Parser Error
 @onready var parent_entity: CharacterBody2D = get_parent()
+var bite_cooldown_timer: float = 0.0
+
+func _physics_process(delta: float) -> void:
+	if bite_cooldown_timer > 0.0:
+		bite_cooldown_timer -= delta
 
 func execute_bite_attack(target_player: Node2D) -> void:
+	if bite_cooldown_timer > 0.0:
+		return
+	bite_cooldown_timer = bite_cooldown_time
 	print(parent_entity.name, ": RADIUS 20PX DIKESAN -> INSTANT ACTIVE!")
 	
 	# --- PAKSA IKAN KEMBUNG SERTA-MERTA ---
@@ -29,8 +38,8 @@ func execute_bite_attack(target_player: Node2D) -> void:
 		elif "health" in target_player:
 			target_player.health -= bite_damage
 
-	# Knockback dibuang: mob tidak menolak player. Collision kekal menghalang
-	# kedua-dua badan, jadi tiada siapa tersorong.
+	# Knockback dibuang: mob tidak menolak player. Pemain boleh menembusi
+	# badan ikan; damage dikawal oleh bite_cooldown_time, bukan collision.
 	# --- KEMPISKAN BALIK VISUAL SECARA AUTOMATIK ---
 	var deflate_tween = parent_entity.create_tween()
 	deflate_tween.tween_interval(0.2) 
