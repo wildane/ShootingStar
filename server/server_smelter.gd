@@ -41,7 +41,7 @@ func _smelter_bersihkan() -> void:
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				hasil.append({"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k})
+				hasil.append({"id": id, "nama": EquipAurora.nama_kanonik(id, str(e.get("nama", "Item"))), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k})
 	_smelter["hasil"] = hasil
 	if not bool(_smelter.get("sedang", false)):
 		_smelter["baki"] = 0

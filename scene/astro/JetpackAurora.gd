@@ -1,7 +1,7 @@
 extends Sprite2D
 
 ## Jetpack Aurora (anak kepada sprite kepala CutKepala).
-## Muncul hanya bila Aurora Backpack (item_0042) dipakai. Dalam Base tiada
+## Muncul hanya bila Basic EVA Jetpack (item_0042) dipakai. Dalam Base tiada
 ## api biru; dalam Angkasa idle guna helai flame_idle (4 frame loop), dan
 ## semasa terbang guna helai flame_fly (4 frame loop). Visual sahaja: tiada
 ## logik gerakan, kelajuan atau collision diubah.

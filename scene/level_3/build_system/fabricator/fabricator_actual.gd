@@ -78,12 +78,12 @@ func _ready() -> void:
 	# Pistol: 1 Steel sahaja. Diletak selepas Aurora supaya indeks resipi
 	# sepadan dengan FABRICATOR_RESIPI di server MP.
 	senarai_resipi.append({
-		"nama": "Gun",
+		"nama": "Basic EVA Blaster",
 		"bahan": [
 			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
 		],
 		"keluaran": [
-			{"id": ID_PISTOL, "nama": "Gun", "kuantiti": 1, "ikon": IKON_PISTOL, "scene_path": LALUAN_PISTOL},
+			{"id": ID_PISTOL, "nama": "Basic EVA Blaster", "kuantiti": 1, "ikon": IKON_PISTOL, "scene_path": LALUAN_PISTOL},
 		],
 	})
 	# Pickaxe dan Drill: 1 Steel setiap satu, indeks sepadan server MP.

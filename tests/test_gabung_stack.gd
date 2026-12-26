@@ -142,7 +142,7 @@ func _nama(id: String) -> String:
 		"item_0010": return "Bottle of Water"
 		"item_0034": return "Cooked Fish"
 		"item_0045": return "Drill"
-		"item_0043": return "Gun"
+		"item_0043": return "Basic EVA Blaster"
 		"item_0044": return "Pickaxe"
 		"drone_ringan": return "Light Drone"
 	return "Item"

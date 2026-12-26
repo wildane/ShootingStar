@@ -26,11 +26,12 @@ func _storage_bersih_simpanan(mentah) -> Array:
 		var k := int(e.get("kuantiti", 0))
 		if id == "" or id == "<null>" or k <= 0:
 			continue
+		var nama_item := EquipAurora.nama_kanonik(id, str(e.get("nama", "Item")))
 		if not boleh_stack_item(id) or DurabilityRef.ada(id):
 			for i in k:
 				var satu_st := {
 					"id": id,
-					"nama": str(e.get("nama", "Item")),
+					"nama": nama_item,
 					"ikon_path": _laluan_ikon_item(e),
 					"scene_path": str(e.get("scene_path", "")),
 					"kuantiti": 1,
@@ -42,7 +43,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 		# digabung semula semasa simpan/hantar state.
 		var entri_st := {
 			"id": id,
-			"nama": str(e.get("nama", "Item")),
+			"nama": nama_item,
 			"ikon_path": _laluan_ikon_item(e),
 			"scene_path": str(e.get("scene_path", "")),
 			"kuantiti": k,

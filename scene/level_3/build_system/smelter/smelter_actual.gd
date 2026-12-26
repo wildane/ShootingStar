@@ -1376,6 +1376,7 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 	for barang in data.get("smelter_hasil", []):
 		if barang is Dictionary and barang.has("id"):
 			var entri_simpan: Dictionary = barang.duplicate(true)
+			entri_simpan["nama"] = EquipAuroraRef.nama_kanonik(str(entri_simpan.get("id", "")), str(entri_simpan.get("nama", "Item")))
 			StatusPemainRef.muat_tamat_berhenti(entri_simpan, entri_simpan)
 			inventori_perabot.append(entri_simpan)
 	_kemas_kini_hasil()
@@ -1877,7 +1878,7 @@ func _pakai_keadaan_server() -> void:
 				continue
 			var ikon: String = str(barang.get("ikon", ""))
 			var scene_path: String = str(barang.get("scene_path", ""))
-			var nama_barang: String = str(barang.get("nama", "Item"))
+			var nama_barang: String = EquipAuroraRef.nama_kanonik(id, str(barang.get("nama", "Item")))
 			if ikon == "" or scene_path == "":
 				var data_item: Dictionary = _data_ikon_item(id)
 				if not data_item.is_empty():

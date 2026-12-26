@@ -87,7 +87,7 @@ func _tap(panel, slot: Control) -> void:
 	await get_tree().process_frame
 
 func _uji_dua_pistol() -> void:
-	_set_inv([_item(ID_PISTOL, "Gun"), _item(ID_PISTOL, "Gun")])
+	_set_inv([_item(ID_PISTOL, "Basic EVA Blaster"), _item(ID_PISTOL, "Basic EVA Blaster")])
 	var panel: Control = SHIP_PANEL.new()
 	add_child(panel)
 	panel.call("sediakan", null, "pemain_tools_weapon")
@@ -96,9 +96,9 @@ func _uji_dua_pistol() -> void:
 	var ganti: Dictionary = panel.get("_slot_ganti")
 	var kiri = (ganti["left_hand"] as Dictionary).get("slot")
 	var kanan = (ganti["right_hand"] as Dictionary).get("slot")
-	panel.call("_pasang_tool_weapon", _item(ID_PISTOL, "Gun"), "right_hand")
+	panel.call("_pasang_tool_weapon", _item(ID_PISTOL, "Basic EVA Blaster"), "right_hand")
 	await _tunggu(40)
-	panel.call("_pasang_tool_weapon", _item(ID_PISTOL, "Gun"), "left_hand")
+	panel.call("_pasang_tool_weapon", _item(ID_PISTOL, "Basic EVA Blaster"), "left_hand")
 	await _tunggu(80)
 	_semak(str(kiri.get("data").get("id", "")) == ID_PISTOL
 		and str(kanan.get("data").get("id", "")) == ID_PISTOL,

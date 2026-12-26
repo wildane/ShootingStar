@@ -69,7 +69,7 @@ func _tindih_badan(sprite: Node2D, sheet: Texture2D, fw: int, fh: int, pistol: S
 func _item_pistol() -> Dictionary:
 	return {
 		"id": ID_PISTOL,
-		"nama": "Gun",
+		"nama": "Basic EVA Blaster",
 		"ikon": load(IKON_PISTOL) as Texture2D,
 		"ikon_path": IKON_PISTOL,
 		"scene_path": SCENE_PISTOL,
@@ -114,9 +114,9 @@ func _jalan() -> void:
 			and topdown.get_size() == Vector2(256, 256),
 		"P2: ikon dan sprite pistol 256x256 dimuatkan")
 	var item := ITEM_SCENE.instantiate()
-	_semak(str(item.get("id_barang")) == ID_PISTOL and str(item.get("nama_barang")) == "Gun"
+	_semak(str(item.get("id_barang")) == ID_PISTOL and str(item.get("nama_barang")) == "Basic EVA Blaster"
 			and item.get("ikon_barang") == ikon,
-		"P3: scene item Gun ada id, nama dan ikon yang betul")
+		"P3: scene item Basic EVA Blaster ada id, nama dan ikon yang betul")
 	item.free()
 
 	# 2) Resipi Fabricator: 1 Steel, kad KadPistol, sepadan dengan server.
@@ -126,7 +126,7 @@ func _jalan() -> void:
 	var resipi: Array = fab.get("senarai_resipi")
 	var idx_pistol := -1
 	for i in resipi.size():
-		if str((resipi[i] as Dictionary).get("nama", "")) == "Gun":
+		if str((resipi[i] as Dictionary).get("nama", "")) == "Basic EVA Blaster":
 			idx_pistol = i
 			break
 	var resipi_ok := false

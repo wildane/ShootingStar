@@ -34,13 +34,14 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 			if id_item == "" or id_item == "<null>" or banyak <= 0:
 				continue
 			var ikon_path := _laluan_ikon_item(e)
+			var nama_item := EquipAurora.nama_kanonik(id_item, str(e.get("nama", "Item")))
 			var boleh_stack: bool = boleh_stack_item(id_item)
 			var ulang: int = 1 if boleh_stack else banyak
 			for _j in ulang:
 				var jumlah: int = banyak if boleh_stack else 1
 				var entri_beg := {
 					"id": id_item,
-					"nama": str(e.get("nama", "Item")),
+					"nama": nama_item,
 					"ikon_path": ikon_path,
 					"scene_path": str(e.get("scene_path", "")),
 					"kuantiti": jumlah,

@@ -156,7 +156,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 				_kapal_kotor = true
 			var entri_simpan := {
 				"id": str(e.get("id", "")),
-				"nama": str(e.get("nama", "Item")),
+				"nama": EquipAurora.nama_kanonik(id_simpan, str(e.get("nama", "Item"))),
 				"ikon_path": ikon_simpan,
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": banyak,
@@ -417,6 +417,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 	var id_item := str(item.get("id", ""))
 	if id_item == "" or id_item == "<null>":
 		return 0
+	var nama_item := EquipAurora.nama_kanonik(id_item, str(item.get("nama", "Item")))
 	if not boleh_stack_item(id_item):
 		var masuk := 0
 		for i in jumlah:
@@ -424,7 +425,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 				break
 			var satu_s := {
 				"id": id_item,
-				"nama": str(item.get("nama", "Item")),
+				"nama": nama_item,
 				"ikon_path": _laluan_ikon_item(item),
 				"scene_path": str(item.get("scene_path", "")),
 				"kuantiti": 1,
@@ -441,7 +442,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 			return 0
 		entri = {
 			"id": id_item,
-			"nama": str(item.get("nama", "Item")),
+			"nama": nama_item,
 			"ikon_path": _laluan_ikon_item(item),
 			"scene_path": str(item.get("scene_path", "")),
 			"kuantiti": 0,

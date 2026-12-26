@@ -589,13 +589,16 @@ func _on_grid_resized() -> void:
 	_kemas_kini_senarai()
 
 # Carian menapis kedua-dua grid: nama barang mesti mengandungi teks carian.
+func _nama_paparan_item(data: Dictionary) -> String:
+	return EquipAuroraRef.nama_kanonik(str(data.get("id", "")), str(data.get("nama", "Item")))
+
 func _sepadan_carian(nama: String) -> bool:
 	return _teks_carian.is_empty() or _teks_carian in nama.to_lower()
 
 func _senarai_simpanan_ditapis() -> Array:
 	var hasil: Array = []
 	for entri in simpanan:
-		if _sepadan_carian(str(entri.get("nama", ""))):
+		if _sepadan_carian(_nama_paparan_item(entri)):
 			hasil.append(entri)
 	return hasil
 
@@ -794,7 +797,7 @@ func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
 	jumlah.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	DurabilityRef.pasang_penanda(slot, data)
 
-	slot.tooltip_text = str(data.get("nama", "Item"))
+	slot.tooltip_text = _nama_paparan_item(data)
 	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	return slot
@@ -1054,7 +1057,7 @@ func _papar_keterangan(data: Dictionary, dari_simpanan: bool, slot_asal = null) 
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
 	if is_instance_valid(label_nama):
-		label_nama.text = str(data.get("nama", "Item"))
+		label_nama.text = _nama_paparan_item(data)
 	_kemas_kini_teks_keterangan(data)
 	_tandakan_slot_terpilih(data, dari_simpanan, slot_asal)
 	_kemas_kini_butang_drop()
@@ -1901,7 +1904,7 @@ func get_data_simpanan_tambahan() -> Dictionary:
 	for entri in simpanan:
 		var e_simpan := {
 			"id": str(entri.get("id", "")),
-			"nama": str(entri.get("nama", "")),
+			"nama": _nama_paparan_item(entri),
 			"ikon_path": str(entri.get("ikon_path", "")),
 			"scene_path": str(entri.get("scene_path", "")),
 			"kuantiti": int(entri.get("kuantiti", 0)),
@@ -1936,7 +1939,7 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 			var jumlah_b: int = banyak if boleh_stack_b else 1
 			var e_baru := {
 				"id": str(entri.get("id", "")),
-				"nama": str(entri.get("nama", "")),
+				"nama": _nama_paparan_item(entri),
 				"ikon": ikon_b,
 				"ikon_path": ikon_path,
 				"scene_path": scene_path,

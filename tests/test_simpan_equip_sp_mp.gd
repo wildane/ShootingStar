@@ -23,12 +23,12 @@ const EQ := {
 ## Item yang dimiliki pemain semasa simpan: 5 bahagian Aurora dan pistol.
 ## Item Aurora/pistol tiada scene_path atau guna scene item; ikon mesti kekal.
 const ITEM_SIMPAN := [
-	{"id": "item_0038", "nama": "Basic Space Suit", "ikon_path": "res://assets/aurora/icon_baju.png", "scene_path": ""},
-	{"id": "item_0039", "nama": "Basic Space Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
-	{"id": "item_0040", "nama": "Aurora Shoe", "ikon_path": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
-	{"id": "item_0041", "nama": "Aurora Glove", "ikon_path": "res://assets/aurora/icon_glove.png", "scene_path": ""},
-	{"id": "item_0042", "nama": "Aurora Backpack", "ikon_path": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
-	{"id": "item_0043", "nama": "Gun", "ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
+	{"id": "item_0038", "nama": "Basic EVA Suit", "ikon_path": "res://assets/aurora/icon_baju.png", "scene_path": ""},
+	{"id": "item_0039", "nama": "Basic EVA Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
+	{"id": "item_0040", "nama": "Basic EVA Shoes", "ikon_path": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
+	{"id": "item_0041", "nama": "Basic EVA Glove", "ikon_path": "res://assets/aurora/icon_glove.png", "scene_path": ""},
+	{"id": "item_0042", "nama": "Basic EVA Jetpack", "ikon_path": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
+	{"id": "item_0043", "nama": "Basic EVA Blaster", "ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
 ]
 
 const DATA_DIR := "/tmp/ss_simpan_equip_test"
@@ -245,7 +245,7 @@ func _uji_sp() -> void:
 	EquipAuroraRef.set_dura(p, "body", 42)
 	EquipAuroraRef.set_kepala(p, 88)
 	EquipSenjataRef.set_slot(p, "right_hand", "item_0043",
-		{"id": "item_0043", "nama": "Gun", "durability": 67})
+		{"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 67})
 	var inv = get_node_or_null("/root/InventoryManager")
 	_isi_inventori_penuh(inv)
 	SaveManager.hapus_slot(SLOT)

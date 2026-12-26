@@ -1,6 +1,6 @@
 extends Node2D
 
-## Ujian Basic Space Suit (item_0038) + Basic Space Helmet (item_0039) SP (default)
+## Ujian Basic EVA Suit (item_0038) + Basic EVA Helmet (item_0039) SP (default)
 ## dan MP (-- --mod=mp):
 ## - Nama paparan baharu, id kekal, ikon Aurora sedia ada.
 ## - Resipi Fabricator: Suit = 1 Steel + 1 Oxygen Can; Helmet = 1 Steel + 1 Raw Silica.
@@ -28,8 +28,8 @@ const ID_HELMET := "item_0039"
 const ID_STEEL := "item_0009"
 const ID_OXYGEN := "item_0011"
 const ID_SILICA := "item_0003"
-const NAMA_BARU := "Basic Space Suit"
-const NAMA_HELMET := "Basic Space Helmet"
+const NAMA_BARU := "Basic EVA Suit"
+const NAMA_HELMET := "Basic EVA Helmet"
 const IKON_SUIT := "res://assets/aurora/icon_baju.png"
 const IKON_HELMET := "res://assets/aurora/icon_helmet.png"
 
@@ -183,7 +183,7 @@ func _semak_resipi_sp(fab: Node) -> void:
 		and int(kel[0].get("kuantiti", 0)) == 1 \
 		and str(kel[0].get("ikon", "")) == IKON_SUIT
 	_semak(steel_ok and ox_ok and kel_ok,
-		"1b: resipi = 1 Steel + 1 Oxygen Can -> 1 Basic Space Suit (%s)" % str(bahan))
+		"1b: resipi = 1 Steel + 1 Oxygen Can -> 1 Basic EVA Suit (%s)" % str(bahan))
 	var peta := (load("res://server/server_resipi.gd") as Script).get_script_constant_map()
 	var srv: Array = peta.get("FABRICATOR_RESIPI", [])
 	var sepadan: bool = srv.size() == (fab.get("senarai_resipi") as Array).size() and idx < srv.size()
@@ -211,7 +211,7 @@ func _semak_resipi_sp(fab: Node) -> void:
 			and int(kh[0].get("kuantiti", 0)) == 1 \
 			and str(kh[0].get("ikon", "")) == IKON_HELMET
 		_semak(helmet_ok,
-			"1e: resipi helmet = 1 Steel + 1 Raw Silica -> 1 Basic Space Helmet (%s)" % str(bh))
+			"1e: resipi helmet = 1 Steel + 1 Raw Silica -> 1 Basic EVA Helmet (%s)" % str(bh))
 		var sepadan_h: bool = srv.size() == (fab.get("senarai_resipi") as Array).size() and idx_h < srv.size()
 		if sepadan_h:
 			var rsh: Dictionary = srv[idx_h]
@@ -256,7 +256,7 @@ func _uji_sp() -> void:
 			break
 	_semak(siap and not hasil.is_empty() and int(hasil.get("durability", -1)) == 100
 			and str(hasil.get("nama", "")) == NAMA_BARU,
-		"SP1: craft 1 Steel + 1 Oxygen Can hasilkan Basic Space Suit durability 100 (%s)" % str(hasil))
+		"SP1: craft 1 Steel + 1 Oxygen Can hasilkan Basic EVA Suit durability 100 (%s)" % str(hasil))
 	_semak(_qty_inv(ID_STEEL) == 0 and _qty_inv(ID_OXYGEN) == 0,
 		"SP1b: bahan Steel dan Oxygen Can ditolak (steel=%d, oxygen=%d)" % [_qty_inv(ID_STEEL), _qty_inv(ID_OXYGEN)])
 	var idx_h := _cari_resipi(fab, NAMA_HELMET)
@@ -280,7 +280,7 @@ func _uji_sp() -> void:
 			break
 	_semak(siap_h and not hasil_h.is_empty() and int(hasil_h.get("durability", -1)) == 100
 			and str(hasil_h.get("nama", "")) == NAMA_HELMET,
-		"SP1c: craft 1 Steel + 1 Raw Silica hasilkan Basic Space Helmet durability 100 (%s)" % str(hasil_h))
+		"SP1c: craft 1 Steel + 1 Raw Silica hasilkan Basic EVA Helmet durability 100 (%s)" % str(hasil_h))
 	_semak(_qty_inv(ID_STEEL) == 0 and _qty_inv(ID_SILICA) == 0,
 		"SP1d: bahan Steel dan Raw Silica ditolak (steel=%d, silica=%d)" % [_qty_inv(ID_STEEL), _qty_inv(ID_SILICA)])
 	fab.queue_free()
@@ -425,7 +425,7 @@ func _uji_sp() -> void:
 			and str(entri_patah.get("nama", "")) == NAMA_BARU,
 		"SP8: durability 0 -> suit tertanggal dan masuk beg durability 0")
 
-	# Basic Space Helmet: damage -5 setiap 1 damage; masa -2 setiap 60 s.
+	# Basic EVA Helmet: damage -5 setiap 1 damage; masa -2 setiap 60 s.
 	_set_inv([])
 	EquipAuroraRef.set_slot_items(pemain, {"head": ID_HELMET})
 	EquipAuroraRef.set_dura(pemain, "head", 100)
@@ -497,7 +497,7 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	pemain.global_position = Vector2(600, 1200)
 	_semak(not bool(status.call("_menyusut_oxygen")),
-		"SP9: Basic Space Helmet (item_0039) + Basic Space Suit (item_0038) hentikan penyusutan Oxygen")
+		"SP9: Basic EVA Helmet (item_0039) + Basic EVA Suit (item_0038) hentikan penyusutan Oxygen")
 	EquipAuroraRef.set_item(pemain, "head", "")
 	_semak(bool(status.call("_menyusut_oxygen")),
 		"SP9b: suit sahaja masih susut Oxygen (perlindungan perlu helmet)")
@@ -521,6 +521,8 @@ func _pemain_mp() -> Node2D:
 func _dir_data() -> String:
 	return DATA_DIR + "/godot/app_userdata/ShootingStar"
 
+## Fixture sengaja guna nama lama (Aurora Body/Aurora Helmet) untuk uji
+## keserasian save lama: server mesti papar nama baharu Basic EVA.
 func _tulis_fixture_mp() -> void:
 	var dir := _dir_data()
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -817,7 +819,7 @@ func _uji_mp() -> void:
 			var st = p2.get_node("StatusPemain")
 			_semak(st != null and EquipAuroraRef.item_slot(p2, "head") == ID_HELMET
 					and StatusRef.ID_HELMET_AURORA == ID_HELMET,
-				"MP10: StatusPemain wujud bersama Basic Space Helmet id item_0039")
+				"MP10: StatusPemain wujud bersama Basic EVA Helmet id item_0039")
 		await _putus_dan_tutup_level()
 	_henti_server()
 	await _tunggu(400)

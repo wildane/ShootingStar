@@ -109,11 +109,11 @@ const BERAT_ITEM: Dictionary = {
 	"item_0034": 1.0, # Cooked Fish - makanan
 	"item_0035": 1.0, # Fish Soup - makanan
 	"item_0036": 1.0, # Spoiled Food - makanan
-	"item_0038": 5.0, # Aurora Body - peralatan
-	"item_0039": 5.0, # Basic Space Helmet - peralatan
-	"item_0040": 5.0, # Aurora Shoe - peralatan
-	"item_0041": 5.0, # Aurora Glove - peralatan
-	"item_0042": 5.0, # Aurora Backpack - peralatan
+	"item_0038": 5.0, # Basic EVA Suit - peralatan
+	"item_0039": 5.0, # Basic EVA Helmet - peralatan
+	"item_0040": 5.0, # Basic EVA Shoes - peralatan
+	"item_0041": 5.0, # Basic EVA Glove - peralatan
+	"item_0042": 5.0, # Basic EVA Jetpack - peralatan
 	"item_0043": 2.0, # Pistol - senjata
 	"item_0044": 2.0, # Pickaxe - alatan
 	"item_0045": 2.0, # Drill - alatan
@@ -766,7 +766,7 @@ func _dunia_untuk_pemain(pemain: Node) -> Node:
 	return pemain.get_parent()
 
 ## SP: Oxygen menyusut di angkasa/asteroid (BaseState atau AngkasaState) bila
-## tiada perlindungan lengkap (Basic Space Helmet + Basic Space Suit) dan berada
+## tiada perlindungan lengkap (Basic EVA Helmet + Basic EVA Suit) dan berada
 ## di luar tiga zon beroksigen: The Gate, Ant Island, Bee Biome.
 func _menyusut_oxygen() -> bool:
 	var pemain: Node = get_parent()
@@ -865,7 +865,7 @@ func _kemas_kini_suit_dura(delta: float) -> void:
 		n -= ambil
 
 ## Respawn: penuhkan semula Hunger dan Thirsty (100/100) serta kosongkan timer.
-## SP: Basic Space Helmet yang dipakai susut 2 durability setiap 60 s.
+## SP: Basic EVA Helmet yang dipakai susut 2 durability setiap 60 s.
 func _kemas_kini_helmet_dura(delta: float) -> void:
 	var pemain: Node = get_parent()
 	if pemain == null or not is_instance_valid(pemain):

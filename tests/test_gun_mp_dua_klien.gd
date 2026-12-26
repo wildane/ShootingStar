@@ -38,7 +38,7 @@ func _dir_data() -> String:
 func _entri_gun() -> Dictionary:
 	var tex: Texture2D = load(IKON_GUN) as Texture2D if ResourceLoader.exists(IKON_GUN) else null
 	return {
-		"id": ID_GUN, "nama": "Gun", "ikon": tex, "ikon_path": IKON_GUN,
+		"id": ID_GUN, "nama": "Basic EVA Blaster", "ikon": tex, "ikon_path": IKON_GUN,
 		"scene_path": SCENE_GUN, "kuantiti": 1,
 	}
 

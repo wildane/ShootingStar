@@ -4,6 +4,7 @@ extends Node2D
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 ## Beg barang yang jatuh bila pemain, perabot atau kapal musnah.
 ## Satu struktur simpanan yang sama dengan kapal/storage: setiap entri
@@ -403,6 +404,7 @@ static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary
 			ikon = _muat_ikon(ikon_path, scene_path)
 		if ikon_path.is_empty() and ikon is Texture2D:
 			ikon_path = (ikon as Texture2D).resource_path
+		var nama_item := EquipAuroraRef.nama_kanonik(id, str(e.get("nama", "Item")))
 		var boleh_stack: bool = SusunRef.boleh_stack(id)
 		var jumpa := false
 		if boleh_stack and cantum:
@@ -422,7 +424,7 @@ static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary
 				var jumlah: int = banyak if boleh_stack else 1
 				var baru := {
 					"id": id,
-					"nama": str(e.get("nama", "Item")),
+					"nama": nama_item,
 					"ikon": ikon,
 					"ikon_path": ikon_path,
 					"scene_path": scene_path,
@@ -469,6 +471,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 	var id: String = str(data.get("id", ""))
 	if id.is_empty() or id == "<null>":
 		return 0
+	var nama_item := EquipAuroraRef.nama_kanonik(id, str(data.get("nama", "Item")))
 	if not SusunRef.boleh_stack(id):
 		# Barang non-stack (cth. drone/Gun): satu entri setiap unit, terus ke
 		# senarai simpanan tanpa rekursi tak berkesudahan.
@@ -484,7 +487,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 		for i in banyak:
 			var satu := {
 				"id": id,
-				"nama": str(data.get("nama", "Item")),
+				"nama": nama_item,
 				"ikon": ikon_satu,
 				"ikon_path": ikon_path_satu,
 				"scene_path": scene_path_satu,
@@ -510,13 +513,14 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 			ikon_path = (ikon as Texture2D).resource_path
 		entri = {
 			"id": id,
-			"nama": str(data.get("nama", "Item")),
+			"nama": nama_item,
 			"ikon": ikon,
 			"ikon_path": ikon_path,
 			"scene_path": scene_path,
 			"kuantiti": 0,
 		}
 		simpanan.append(entri)
+	entri["nama"] = nama_item
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + banyak
 	var SPR = load("res://scene/astro/StatusPemain.gd")
 	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []))

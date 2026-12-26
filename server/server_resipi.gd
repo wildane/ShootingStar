@@ -49,59 +49,59 @@ const FABRICATOR_RESIPI: Array = [
 		],
 	},
 	{
-		"nama": "Basic Space Suit",
+		"nama": "Basic EVA Suit",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 1, "ikon": "res://scene/Item/0011OxygenCan/Image_oxygen_can.png", "scene_path": "res://scene/Item/0011OxygenCan/OxygenCan.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0038", "nama": "Basic Space Suit", "kuantiti": 1, "ikon": "res://assets/aurora/icon_baju.png", "scene_path": ""},
+			{"id": "item_0038", "nama": "Basic EVA Suit", "kuantiti": 1, "ikon": "res://assets/aurora/icon_baju.png", "scene_path": ""},
 		],
 	},
 	{
-		"nama": "Basic Space Helmet",
+		"nama": "Basic EVA Helmet",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 1, "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0039", "nama": "Basic Space Helmet", "kuantiti": 1, "ikon": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
+			{"id": "item_0039", "nama": "Basic EVA Helmet", "kuantiti": 1, "ikon": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
 		],
 	},
 	{
-		"nama": "Aurora Shoe",
+		"nama": "Basic EVA Shoes",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0040", "nama": "Aurora Shoe", "kuantiti": 1, "ikon": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
+			{"id": "item_0040", "nama": "Basic EVA Shoes", "kuantiti": 1, "ikon": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
 		],
 	},
 	{
-		"nama": "Aurora Glove",
+		"nama": "Basic EVA Glove",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0041", "nama": "Aurora Glove", "kuantiti": 1, "ikon": "res://assets/aurora/icon_glove.png", "scene_path": ""},
+			{"id": "item_0041", "nama": "Basic EVA Glove", "kuantiti": 1, "ikon": "res://assets/aurora/icon_glove.png", "scene_path": ""},
 		],
 	},
 	{
-		"nama": "Aurora Backpack",
+		"nama": "Basic EVA Jetpack",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0042", "nama": "Aurora Backpack", "kuantiti": 1, "ikon": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
+			{"id": "item_0042", "nama": "Basic EVA Jetpack", "kuantiti": 1, "ikon": "res://assets/aurora/icon_backpack.png", "scene_path": ""},
 		],
 	},
 	{
-		"nama": "Gun",
+		"nama": "Basic EVA Blaster",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0043", "nama": "Gun", "kuantiti": 1, "ikon": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
+			{"id": "item_0043", "nama": "Basic EVA Blaster", "kuantiti": 1, "ikon": "res://scene/Item/0043Pistol/Image_pistol.png", "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn"},
 		],
 	},
 	{
@@ -234,7 +234,7 @@ func _smelter_kosong() -> Dictionary:
 	return {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": []}
 
 ## Indeks resipi mesti tepat. Jangan clamp ke resipi terakhir: indeks tidak sah
-## dahulu menjadi Aurora Backpack (index 8) secara senyap.
+## dahulu menjadi Basic EVA Jetpack (index 8) secara senyap.
 func _fabricator_resipi_sah(indeks: int) -> int:
 	if indeks < 0 or indeks >= FABRICATOR_RESIPI.size():
 		return -1

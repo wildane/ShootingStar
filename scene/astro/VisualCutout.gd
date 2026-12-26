@@ -107,7 +107,7 @@ func _bina_spr() -> void:
 	_spr_baru("CutBahuKanan", T_BAHU_KANAN)
 	_spr_baru("CutKepala", T_KEPALA_LELAKI)
 	# Jetpack Aurora sebagai anak kepada sprite kepala (ikut kepala bergerak
-	# dan berskala). Hanya kelihatan bila Aurora Backpack dipakai.
+	# dan berskala). Hanya kelihatan bila Basic EVA Jetpack dipakai.
 	var jet: Sprite2D = SKRIP_JETPACK.new() as Sprite2D
 	jet.name = "JetpackAurora"
 	jet.visible = false

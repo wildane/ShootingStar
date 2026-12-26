@@ -130,7 +130,7 @@ func _uji_ui() -> void:
 			and tanda.has("e:right_hand:%s:81" % ID_DRILL),
 		"U4: tanda segar panel sertakan durability equipment")
 	# Unit beg berasingan dengan id sama mesti kekal papar durability sendiri.
-	var beg_bp := _item(ID_BACKPACK, "Aurora Backpack", 100)
+	var beg_bp := _item(ID_BACKPACK, "Basic EVA Jetpack", 100)
 	_set_inv([beg_bp])
 	var beg_entri: Dictionary = get_node("/root/InventoryManager").senarai_barang[0]
 	panel.set("_id_keterangan", ID_BACKPACK)
@@ -234,8 +234,8 @@ func _uji_sp() -> void:
 	# Panel kapal: Up/Down semua item non-stack dengan durability berbeza.
 	kapal.get("simpanan").clear()
 	_set_inv([
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 		_item(ID_DRILL, "Drill", 81),
 		_item("drone_ringan", "Light Drone", 64),
 	])
@@ -260,8 +260,8 @@ func _uji_sp() -> void:
 		"SP2: Down semua pulangkan durability tanpa hilang")
 	# Ambil satu unit yang bukan hujung senarai (durability 79 vs 100).
 	kapal.set("simpanan", _typed([
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
 	]))
 	_set_inv([])
 	panel.call("segarkan")
@@ -276,8 +276,8 @@ func _uji_sp() -> void:
 	# Simpan/ambil satu unit tepat ikut durability.
 	kapal.get("simpanan").clear()
 	_set_inv([
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	])
 	panel.call("segarkan")
 	await get_tree().process_frame
@@ -306,8 +306,8 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	storage.set("simpanan", [])
 	_set_inv([
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	])
 	await get_tree().process_frame
 	var st79: Dictionary = inv.senarai_barang[0]
@@ -378,12 +378,12 @@ func _uji_server() -> void:
 			_semak(false, "M1: beg ambil %s kekal durability 37" % id)
 	_semak(semua_beg_ok, "M1: server beg simpan/ambil pilih dan kekalkan durability untuk semua item DURABLE")
 	srv._beg = {"1": {"x": 0.0, "y": 0.0, "simpanan": [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]}}
 	srv._inventori_klien = {email: [
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
 	]}
 	srv.call("_beg_ambil", 1, {"beg": 1, "id": ID_BACKPACK, "jumlah": 1, "durability": 100})
 	var beg_baki: Array = (srv._beg["1"] as Dictionary).get("simpanan", [])
@@ -397,8 +397,8 @@ func _uji_server() -> void:
 		"M2: server beg ambil pilih unit 100 sebenar, bukan unit 79")
 	srv._beg = {"1": {"x": 0.0, "y": 0.0, "simpanan": []}}
 	srv._inventori_klien = {email: [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]}
 	srv.call("_beg_simpan", 1, {"beg": 1, "id": ID_BACKPACK, "jumlah": 1, "durability": 79})
 	var beg_baru_list: Array = (srv._beg["1"] as Dictionary).get("simpanan", [])
@@ -411,8 +411,8 @@ func _uji_server() -> void:
 	# Storage: simpan/ambil unit durability berbeza.
 	srv._storage = [{"x": 0.0, "y": 0.0, "hp": 10, "simpanan": []}]
 	srv._inventori_klien = {email: [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]}
 	srv.call("_storage_aksi", 1, {"x": 0.0, "y": 0.0, "aksi": "simpan",
 		"id": ID_BACKPACK, "jumlah": 1, "durability": 79})
@@ -424,8 +424,8 @@ func _uji_server() -> void:
 		"M4: server storage simpan pilih unit 79; unit 100 kekal")
 	srv._inventori_klien = {email: []}
 	(srv._storage[0] as Dictionary)["simpanan"] = [
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
 	]
 	srv.call("_storage_aksi", 1, {"x": 0.0, "y": 0.0, "aksi": "ambil",
 		"id": ID_BACKPACK, "jumlah": 1, "durability": 79})
@@ -461,8 +461,8 @@ func _uji_server() -> void:
 	}, 1)
 	srv._kapal = {1: kapal}
 	srv._inventori_klien = {email: [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]}
 	srv.call("_kapal_pindah", 1, {"kapal": 1, "id": ID_BACKPACK, "jumlah": 1,
 		"arah": "ke_kapal", "durability": 79})
@@ -482,8 +482,8 @@ func _uji_server() -> void:
 	srv._beg = {}
 	srv.set("_beg_id_seterusnya", 1)
 	srv._inventori_klien = {email: [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]}
 	srv.call("_inventori_drop", 1, {"sumber": "pemain", "id": ID_BACKPACK,
 		"jumlah": 1, "durability": 79})
@@ -497,8 +497,8 @@ func _uji_server() -> void:
 	srv._beg = {}
 	srv.set("_beg_id_seterusnya", 1)
 	srv._storage = [{"x": 0.0, "y": 0.0, "hp": 10, "simpanan": [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]}]
 	srv.call("_inventori_drop", 1, {"sumber": "storan", "x": 0.0, "y": 0.0,
 		"id": ID_BACKPACK, "jumlah": 1, "durability": 100})
@@ -512,8 +512,8 @@ func _uji_server() -> void:
 	srv._beg = {}
 	srv.set("_beg_id_seterusnya", 1)
 	kapal["simpanan"] = [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]
 	srv._kapal = {1: kapal}
 	srv.call("_inventori_drop", 1, {"sumber": "kapal", "kapal": 1,
@@ -526,8 +526,8 @@ func _uji_server() -> void:
 			and not _ada_dura(kapal.get("simpanan", []), ID_BACKPACK, 79),
 		"M11: server drop kapal pilih unit 79, baki 100 kekal")
 	srv._beg = {"1": {"x": 0.0, "y": 0.0, "simpanan": [
-		_item(ID_BACKPACK, "Aurora Backpack", 79),
-		_item(ID_BACKPACK, "Aurora Backpack", 100),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 79),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 100),
 	]}}
 	srv.set("_beg_id_seterusnya", 2)
 	srv.call("_inventori_drop", 1, {"sumber": "beg", "beg": 1,
@@ -648,7 +648,7 @@ func _uji_server() -> void:
 	var msg_aurora: Dictionary = _mesej_equip_dura(ws)
 	_semak(int((srv._klien[1].get("peralatan_dura", {}) as Dictionary).get("backpack", -1)) == 99
 			and int(((msg_aurora.get("equip_dura", {}) as Dictionary).get("peralatan", {}) as Dictionary).get("backpack", -1)) == 99,
-		"M21: server kurangkan Aurora Backpack 100->99 melalui dur_guna")
+		"M21: server kurangkan Basic EVA Jetpack 100->99 melalui dur_guna")
 	# dur_sync lama dengan nilai 100 tidak boleh menimpa nilai server 99.
 	ws.mesej.clear()
 	srv.call("_dur_sync", 1, {"data": {
@@ -691,7 +691,7 @@ func _uji_server() -> void:
 			and _ada_dura(inv_bp_rosak, ID_BACKPACK, 0)
 			and not ((msg_bp_rosak.get("peralatan", {}) as Dictionary).has("backpack"))
 			and not (((msg_bp_rosak.get("equip_dura", {}) as Dictionary).get("peralatan", {}) as Dictionary).has("backpack")),
-		"M24: Aurora Backpack rosak 0 dibuang dari equipped, masuk inventory 0, dan dihantar ke klien")
+		"M24: Basic EVA Jetpack rosak 0 dibuang dari equipped, masuk inventory 0, dan dihantar ke klien")
 	srv.call("_dur_repair_scrap", 1, {"id": ID_BACKPACK, "durability": 0,
 		"sumber": "pemain", "x": 10.0, "y": 20.0}, "repair")
 	var inv_bp_baik: Array = srv.call("_konteks_inventori_email", email)

@@ -235,7 +235,7 @@ func _kitchen_pemain_bersihkan(s: Dictionary) -> void:
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				var entri_hasil := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
+				var entri_hasil := {"id": id, "nama": EquipAurora.nama_kanonik(id, str(e.get("nama", "Item"))), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
 				if timer_item:
 					StatusPemainRef.muat_tamat_berhenti(entri_hasil, e)
 				hasil.append(entri_hasil)

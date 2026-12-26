@@ -136,7 +136,7 @@ func set_jet_aktif(hidup: bool) -> void:
 	if jet == null:
 		return
 	if hidup:
-		# Jetpack hanya berfungsi jika Aurora Backpack dipakai dan durability > 0.
+		# Jetpack hanya berfungsi jika Basic EVA Jetpack dipakai dan durability > 0.
 		if EquipAuroraRef.item_slot(astro, "backpack") != "item_0042" \
 				or EquipAuroraRef.dura_slot(astro, "backpack") <= 0:
 			jet.emitting = false

@@ -1437,7 +1437,7 @@ func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
 	lapisan.add_child(jumlah)
 	DurabilityRef.pasang_penanda(slot, data)
 
-	slot.tooltip_text = str(data.get("nama", "Item"))
+	slot.tooltip_text = _nama_paparan_item(data)
 	slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	slot.gui_input.connect(_on_slot_gui_input.bind(slot))
 	return slot
@@ -1840,7 +1840,7 @@ func _slot_ganti_di_pos(pos: Vector2) -> String:
 	return ""
 
 ## Lepas item peralatan ke slot Equipment yang sepadan (drag dari beg).
-## Item Aurora hanya mengisi bahagiannya sendiri. Di slot Body, Aurora Body
+## Item Aurora hanya mengisi bahagiannya sendiri. Di slot Body, Basic EVA Suit
 ## saling menggantikan (tukar item).
 func _pasang_ke_slot_equipment(data: Dictionary, id_sasaran: String) -> void:
 	if id_sasaran == "":
@@ -1926,7 +1926,10 @@ func _data_aurora_semasa(id_item: String) -> Dictionary:
 				data_eq["ikon"] = def.get("ikon")
 			if str(data_eq.get("ikon_path", "")) == "":
 				data_eq["ikon_path"] = str(def.get("ikon_path", ""))
-			if str(data_eq.get("nama", "")) == "":
+			var nama_eq: String = EquipAuroraRef.nama_paparan(id_item)
+			if nama_eq != "":
+				data_eq["nama"] = nama_eq
+			elif str(data_eq.get("nama", "")) == "":
 				data_eq["nama"] = str(def.get("nama", ""))
 			if int(data_eq.get("kuantiti", 0)) <= 0:
 				data_eq["kuantiti"] = 1
@@ -1952,7 +1955,10 @@ func _data_aurora_slot(slot: String) -> Dictionary:
 		data["ikon"] = def.get("ikon")
 	if str(data.get("id", "")).is_empty():
 		data["id"] = id_item
-	if str(data.get("nama", "")).is_empty():
+	var nama_slot: String = EquipAuroraRef.nama_paparan(id_item)
+	if nama_slot != "":
+		data["nama"] = nama_slot
+	elif str(data.get("nama", "")).is_empty():
 		data["nama"] = def.get("nama", "")
 	if str(data.get("ikon_path", "")).is_empty():
 		data["ikon_path"] = def.get("ikon_path", "")
@@ -2128,7 +2134,7 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool, slot_asal = null) -> 
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
 	if is_instance_valid(label_nama):
-		label_nama.text = str(data.get("nama", "Item"))
+		label_nama.text = _nama_paparan_item(data)
 	_teks_butiran_semasa = _teks_butiran(data)
 	_kemas_kini_teks_keterangan(data)
 	_tandakan_slot_terpilih(data, dari_kapal, slot_asal)
@@ -3515,6 +3521,9 @@ func node_ikon_penuh(ikon: TextureRect) -> void:
 	ikon.offset_right = 0.0
 	ikon.offset_bottom = 0.0
 
+func _nama_paparan_item(data: Dictionary) -> String:
+	return EquipAuroraRef.nama_kanonik(str(data.get("id", "")), str(data.get("nama", "Item")))
+
 ## Pastikan data item mempunyai Texture2D jika ikon_path wujud.
 func _pastikan_ikon_data(data: Dictionary, id_item: String) -> Dictionary:
 	var hasil: Dictionary = data.duplicate(true)
@@ -3522,6 +3531,7 @@ func _pastikan_ikon_data(data: Dictionary, id_item: String) -> Dictionary:
 		hasil = EquipSenjataRef.data_lalai(id_item)
 	if str(hasil.get("id", "")) == "" and id_item != "":
 		hasil["id"] = id_item
+	hasil["nama"] = _nama_paparan_item(hasil)
 	if hasil.get("ikon") is Texture2D:
 		return hasil
 	var laluan: String = str(hasil.get("ikon_path", ""))
@@ -3565,7 +3575,7 @@ func _kemas_kini_slot_ganti() -> void:
 					ikon.texture = tekstur
 				ruang.add_child(ikon)
 				DurabilityRef.pasang_penanda(ruang, data)
-		var nama: String = str(data.get("nama", ""))
+		var nama: String = _nama_paparan_item(data)
 		# Label slot (Head/Body/Leg/Hand/Backpack/Left Hand/Right Hand/Drone)
 		# disembunyikan bila slot berisi supaya ikon memenuhi slot penuh.
 		if is_instance_valid(slot.get_meta("label_slot", null)):

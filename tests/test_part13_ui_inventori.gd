@@ -370,7 +370,7 @@ func _uji_sp() -> void:
 	pemain.queue_free()
 	await get_tree().process_frame
 
-# Item non-stack (Aurora Backpack / Light Drone): klik hanya highlight satu
+# Item non-stack (Basic EVA Jetpack / Light Drone): klik hanya highlight satu
 # slot dan drag hanya pindah unit dari slot itu; double-tap tetap 1 unit.
 func _uji_nonstack_slot_sp() -> void:
 	var inv := get_node("/root/InventoryManager")
@@ -384,52 +384,52 @@ func _uji_nonstack_slot_sp() -> void:
 	var kapal := KapalPalsu.new()
 	add_child(kapal)
 	kapal.global_position = Vector2(1000.0, 1000.0)
-	kapal.simpanan = _typed([_ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack")])
-	_set_inv([_ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack")])
+	kapal.simpanan = _typed([_ns_item(ID_BACKPACK, "Basic EVA Jetpack"), _ns_item(ID_BACKPACK, "Basic EVA Jetpack")])
+	_set_inv([_ns_item(ID_BACKPACK, "Basic EVA Jetpack"), _ns_item(ID_BACKPACK, "Basic EVA Jetpack")])
 	var panel = SHIP_PANEL.new()
 	add_child(panel)
 	panel.sediakan(kapal, "kapal")
 	await get_tree().process_frame
 	var slots_k = _slot_grid_semua(panel.get("grid_kapal"), ID_BACKPACK)
-	_semak(slots_k.size() == 2, "NS1: Ship inventory papar 2 slot Aurora Backpack")
+	_semak(slots_k.size() == 2, "NS1: Ship inventory papar 2 slot Basic EVA Jetpack")
 	_klik_slot_objek(panel, slots_k[1])
 	_semak(slots_k[1].terpilih and not slots_k[0].terpilih \
 			and _bil_terpilih(panel.get("grid_kapal")) == 1,
-		"NS2: klik satu Aurora Backpack hanya highlight slot itu")
+		"NS2: klik satu Basic EVA Jetpack hanya highlight slot itu")
 	panel.call("_ambil", slots_k[1].data)
 	_semak(_jumlah(inv.senarai_barang, ID_BACKPACK) == 3 \
 			and kapal.bilangan_simpanan(ID_BACKPACK) == 1,
-		"NS3: drag Aurora Backpack Ship->Player pindah 1 unit sahaja")
+		"NS3: drag Basic EVA Jetpack Ship->Player pindah 1 unit sahaja")
 	await get_tree().process_frame
 	var slots_p = _slot_grid_semua(panel.get("grid_beg"), ID_BACKPACK)
-	_semak(slots_p.size() == 3, "NS4: Player inventory papar 3 slot Aurora Backpack")
+	_semak(slots_p.size() == 3, "NS4: Player inventory papar 3 slot Basic EVA Jetpack")
 	_klik_slot_objek(panel, slots_p[1])
 	_semak(slots_p[1].terpilih and not slots_p[0].terpilih and not slots_p[2].terpilih \
 			and _bil_terpilih(panel.get("grid_beg")) == 1,
-		"NS5: klik satu Aurora Backpack dalam Player inventory hanya highlight slot itu")
+		"NS5: klik satu Basic EVA Jetpack dalam Player inventory hanya highlight slot itu")
 	panel.call("_simpan", slots_p[1].data)
 	_semak(_jumlah(inv.senarai_barang, ID_BACKPACK) == 2 \
 			and kapal.bilangan_simpanan(ID_BACKPACK) == 2,
-		"NS6: drag Aurora Backpack Player->Ship pindah 1 unit sahaja")
+		"NS6: drag Basic EVA Jetpack Player->Ship pindah 1 unit sahaja")
 	await get_tree().process_frame
 	slots_p = _slot_grid_semua(panel.get("grid_beg"), ID_BACKPACK)
 	panel.call("_pindah_satu", slots_p[0].data, false)
 	await get_tree().process_frame
 	_semak(_jumlah(inv.senarai_barang, ID_BACKPACK) == 1 \
 			and kapal.bilangan_simpanan(ID_BACKPACK) == 3,
-		"NS7: double-tap Aurora Backpack tetap pindah 1 unit")
+		"NS7: double-tap Basic EVA Jetpack tetap pindah 1 unit")
 	panel.queue_free()
 	kapal.queue_free()
 	await get_tree().process_frame
 
 	# --- Panel Player Inventory (mod pemain) ---
-	_set_inv([_ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack"), _ns_item(ID_BACKPACK, "Aurora Backpack")])
+	_set_inv([_ns_item(ID_BACKPACK, "Basic EVA Jetpack"), _ns_item(ID_BACKPACK, "Basic EVA Jetpack"), _ns_item(ID_BACKPACK, "Basic EVA Jetpack")])
 	var ppanel = SHIP_PANEL.new()
 	add_child(ppanel)
 	ppanel.sediakan(null, "pemain")
 	await get_tree().process_frame
 	var slots_pp = _slot_grid_semua(ppanel.get("grid_beg"), ID_BACKPACK)
-	_semak(slots_pp.size() == 3, "NS8: panel Player Inventory papar 3 slot Aurora Backpack")
+	_semak(slots_pp.size() == 3, "NS8: panel Player Inventory papar 3 slot Basic EVA Jetpack")
 	_klik_slot_objek(ppanel, slots_pp[1])
 	_semak(slots_pp[1].terpilih and not slots_pp[0].terpilih and not slots_pp[2].terpilih \
 			and _bil_terpilih(ppanel.get("grid_beg")) == 1,

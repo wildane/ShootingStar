@@ -3,6 +3,7 @@ extends CharacterBody2D
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 ## Kapal angkasa kecil (2x2 tile).
 ##
@@ -1077,7 +1078,7 @@ func get_data_simpanan_tambahan() -> Dictionary:
 		for entri in simpanan:
 			var e_simpan := {
 				"id": str(entri.get("id", "")),
-				"nama": str(entri.get("nama", "")),
+				"nama": EquipAuroraRef.nama_kanonik(str(entri.get("id", "")), str(entri.get("nama", ""))),
 				"ikon_path": str(entri.get("ikon_path", "")),
 				"scene_path": str(entri.get("scene_path", "")),
 				"kuantiti": int(entri.get("kuantiti", 0)),
@@ -1109,7 +1110,7 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 		var scene_path := str(entri.get("scene_path", ""))
 		var e_baru := {
 			"id": str(entri.get("id", "")),
-			"nama": str(entri.get("nama", "")),
+			"nama": EquipAuroraRef.nama_kanonik(str(entri.get("id", "")), str(entri.get("nama", ""))),
 			"ikon": _muat_ikon_simpanan(ikon_path, scene_path),
 			"ikon_path": ikon_path,
 			"scene_path": scene_path,
@@ -2187,7 +2188,7 @@ func _pakai_simpanan_server(senarai: Array) -> void:
 		var scene_path := str(entri.get("scene_path", ""))
 		var e_baru := {
 			"id": str(entri.get("id", "")),
-			"nama": str(entri.get("nama", "Item")),
+			"nama": EquipAuroraRef.nama_kanonik(str(entri.get("id", "")), str(entri.get("nama", "Item"))),
 			"ikon": _muat_ikon_simpanan(ikon_path, scene_path),
 			"ikon_path": ikon_path,
 			"scene_path": scene_path,

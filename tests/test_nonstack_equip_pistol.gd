@@ -130,7 +130,7 @@ func _jalan() -> void:
 		_inv().tambah_item(EquipAuroraRef.data_item("head"), true)
 	for i in 2:
 		_inv().tambah_item({
-			"id": ID_GUN, "nama": "Gun",
+			"id": ID_GUN, "nama": "Basic EVA Blaster",
 			"ikon": load("res://scene/Item/0043Pistol/Image_pistol.png") as Texture2D,
 			"ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png",
 			"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
@@ -150,8 +150,8 @@ func _jalan() -> void:
 	add_child(fab)
 	await _tunggu(160)
 	fab.set("has_power", true)
-	var idx_head := _cari_indeks_resipi(fab, "Basic Space Helmet")
-	_semak(idx_head >= 0, "N2: resipi Basic Space Helmet wujud (indeks %d)" % idx_head)
+	var idx_head := _cari_indeks_resipi(fab, "Basic EVA Helmet")
+	_semak(idx_head >= 0, "N2: resipi Basic EVA Helmet wujud (indeks %d)" % idx_head)
 	_set_inv([_steel(2), _silica(2)])
 	fab.set("resipi_semasa", idx_head)
 	fab.set("kuantiti_pilihan", 2)
@@ -223,10 +223,10 @@ func _jalan() -> void:
 	add_child(fab2)
 	await _tunggu(160)
 	fab2.set("has_power", true)
-	var idx_gun := _cari_indeks_resipi(fab2, "Gun")
-	var idx_jet := _cari_indeks_resipi(fab2, "Aurora Backpack")
+	var idx_gun := _cari_indeks_resipi(fab2, "Basic EVA Blaster")
+	var idx_jet := _cari_indeks_resipi(fab2, "Basic EVA Jetpack")
 	_semak(idx_gun >= 0 and idx_jet >= 0 and idx_gun != idx_jet,
-		"N8: resipi Gun (indeks %d) dan Aurora Backpack (indeks %d) berasingan" % [idx_gun, idx_jet])
+		"N8: resipi Basic EVA Blaster (indeks %d) dan Basic EVA Jetpack (indeks %d) berasingan" % [idx_gun, idx_jet])
 	var r_gun: Dictionary = (fab2.get("senarai_resipi") as Array)[idx_gun]
 	var bahan: Array = r_gun.get("bahan", [])
 	_semak(bahan.size() == 1 and str(bahan[0].get("id", "")) == "item_0009"
@@ -242,9 +242,9 @@ func _jalan() -> void:
 	var siap_gun: bool = await _tunggu_syarat(5000, func():
 		return _keluaran_ada(fab2, ID_GUN) and not bool(fab2.get("sedang_lebur")))
 	_semak(siap_gun and _keluaran_ada(fab2, ID_GUN) and not _keluaran_ada(fab2, "item_0042"),
-		"N11: Craft kad Gun hasilkan Gun item_0043, bukan Aurora Backpack")
+		"N11: Craft kad Basic EVA Blaster hasilkan Basic EVA Blaster item_0043, bukan Basic EVA Jetpack")
 	var nama_keluar := str((fab2.call("_keluaran_resipi") as Array)[0].get("nama", ""))
-	_semak(nama_keluar == "Gun", "N12: nama paparan keluaran ialah Gun (%s)" % nama_keluar)
+	_semak(nama_keluar == "Basic EVA Blaster", "N12: nama paparan keluaran ialah Basic EVA Blaster (%s)" % nama_keluar)
 	fab2.queue_free()
 	await _tunggu(100)
 	_set_inv([])

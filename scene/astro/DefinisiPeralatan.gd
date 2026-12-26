@@ -203,7 +203,7 @@ static func _bina() -> void:
 	}
 	var spesifikasi: Array = [
 		{
-			"id": "item_0038", "slot": "body", "nama": "Basic Space Suit",
+			"id": "item_0038", "slot": "body", "nama": "Basic EVA Suit",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
 				lapisan_badan(T_BAHU_KIRI, true, Vector2.ZERO, {}),
@@ -212,7 +212,7 @@ static func _bina() -> void:
 			"aksi": aksi_aurora,
 		},
 		{
-			"id": "item_0039", "slot": "head", "nama": "Basic Space Helmet",
+			"id": "item_0039", "slot": "head", "nama": "Basic EVA Helmet",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
 				lapisan_badan(T_HELMET, true, Vector2.ZERO, {}),
@@ -220,7 +220,7 @@ static func _bina() -> void:
 			"aksi": aksi_aurora,
 		},
 		{
-			"id": "item_0040", "slot": "leg", "nama": "Aurora Shoe",
+			"id": "item_0040", "slot": "leg", "nama": "Basic EVA Shoes",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
 				lapisan_badan(T_KASUT_KIRI, true, Vector2.ZERO, {}),
@@ -229,7 +229,7 @@ static func _bina() -> void:
 			"aksi": aksi_aurora,
 		},
 		{
-			"id": "item_0041", "slot": "hand", "nama": "Aurora Glove",
+			"id": "item_0041", "slot": "hand", "nama": "Basic EVA Glove",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": {
 				"idle": [], "jalan": [], "terapung": [],
@@ -247,7 +247,7 @@ static func _bina() -> void:
 			},
 		},
 		{
-			"id": "item_0042", "slot": "backpack", "nama": "Aurora Backpack",
+			"id": "item_0042", "slot": "backpack", "nama": "Basic EVA Jetpack",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
 				lapisan_badan(T_BACKPACK, true, Vector2.ZERO, {}),

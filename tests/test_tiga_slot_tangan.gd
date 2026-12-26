@@ -180,7 +180,7 @@ func _jalan() -> void:
 	_set_inv([
 		_entri(ID_GERUDI, "Drill", IKON_GERUDI),
 		_entri(ID_KAPAK, "Pickaxe", IKON_KAPAK),
-		_entri(ID_GUN, "Gun", "res://scene/Item/0043Pistol/Image_pistol.png"),
+		_entri(ID_GUN, "Basic EVA Blaster", "res://scene/Item/0043Pistol/Image_pistol.png"),
 		_entri("drone_ringan", "Light Drone", "res://scene/WeaponAttachment/Drone/Image_836.png"),
 	])
 	var pemain := ASTRO_SCENE.instantiate() as Node2D

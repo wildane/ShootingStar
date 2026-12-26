@@ -21,6 +21,7 @@ const IKON_PISTOL: Texture2D = preload("res://scene/Item/0043Pistol/Image_pistol
 const IKON_KAPAK: Texture2D = preload("res://scene/Item/0044Pickaxe/Image_pickaxe.png")
 const IKON_GERUDI: Texture2D = preload("res://scene/Item/0045Drill/Image_drill.png")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 const DATA_DRONE: Dictionary = {
 	"drone_ringan": {
@@ -42,7 +43,7 @@ const DATA_DRONE: Dictionary = {
 
 const DATA_ALAT: Dictionary = {
 	"item_0043": {
-		"nama": "Gun",
+		"nama": "Basic EVA Blaster",
 		"ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png",
 		"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
 	},
@@ -313,9 +314,10 @@ static func data_lalai(id_item: String) -> Dictionary:
 
 static func _data_bersih(data: Dictionary, id_item: String) -> Dictionary:
 	var lalai: Dictionary = data_lalai(id_item)
+	var nama_data: String = str(data.get("nama", lalai.get("nama", id_item)))
 	var hasil: Dictionary = {
 		"id": id_item,
-		"nama": str(data.get("nama", lalai.get("nama", id_item))),
+		"nama": EquipAuroraRef.nama_kanonik(id_item, nama_data),
 		"ikon": data.get("ikon"),
 		"ikon_path": str(data.get("ikon_path", lalai.get("ikon_path", ""))),
 		"scene_path": str(data.get("scene_path", lalai.get("scene_path", ""))),

@@ -232,7 +232,7 @@ func _fabricator_pemain_bersihkan(s: Dictionary) -> void:
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				var satu_f := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
+				var satu_f := {"id": id, "nama": EquipAurora.nama_kanonik(id, str(e.get("nama", "Item"))), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
 				DurabilityRef.siapkan(satu_f, e)
 				hasil.append(satu_f)
 	s["hasil"] = hasil

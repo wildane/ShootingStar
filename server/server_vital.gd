@@ -166,7 +166,7 @@ func _sedang_dicas(id: int) -> bool:
 	return false
 
 ## MP: Oxygen menyusut di angkasa/asteroid (state base atau angkasa), tanpa
-## perlindungan lengkap (Basic Space Helmet + Basic Space Suit) dan di luar
+## perlindungan lengkap (Basic EVA Helmet + Basic EVA Suit) dan di luar
 ## tiga kawasan beroksigen: The Gate / Ant Island / Bee Biome.
 func _oxygen_menyusut_klien(klien: Dictionary) -> bool:
 	# Sebelum posisi pertama klien tiba, zon tidak dapat ditentukan (pos masih 0,0).
@@ -654,7 +654,7 @@ func _data_tool_weapon_asas(id_item: String) -> Dictionary:
 	if id_item == "item_0043":
 		return {
 			"id": id_item,
-			"nama": "Gun",
+			"nama": EquipAuroraRef.nama_paparan(id_item) if EquipAuroraRef.nama_paparan(id_item) != "" else "Basic EVA Blaster",
 			"ikon_path": "res://scene/Item/0043Pistol/Image_pistol.png",
 			"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
 		}

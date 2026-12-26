@@ -199,7 +199,7 @@ func _smelter_pemain_bersihkan(s: Dictionary) -> void:
 					sedia = true
 					break
 			if not sedia and hasil.size() < SAIZ_SLOT_SMELTER:
-				var satu_h := {"id": id, "nama": str(e.get("nama", "Item")), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
+				var satu_h := {"id": id, "nama": EquipAurora.nama_kanonik(id, str(e.get("nama", "Item"))), "ikon": str(e.get("ikon", "")), "scene_path": str(e.get("scene_path", "")), "kuantiti": k2}
 				DurabilityRef.siapkan(satu_h, e)
 				hasil.append(satu_h)
 	s["hasil"] = hasil

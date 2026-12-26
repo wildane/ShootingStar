@@ -17,27 +17,27 @@ const SLOTS: Array = ["body", "head", "leg", "hand", "backpack"]
 const ITEM: Dictionary = {
 	"body": {
 		"id": "item_0038",
-		"nama": "Basic Space Suit",
+		"nama": "Basic EVA Suit",
 		"ikon_path": "res://assets/aurora/icon_baju.png",
 	},
 	"head": {
 		"id": "item_0039",
-		"nama": "Basic Space Helmet",
+		"nama": "Basic EVA Helmet",
 		"ikon_path": "res://assets/aurora/icon_helmet.png",
 	},
 	"leg": {
 		"id": "item_0040",
-		"nama": "Aurora Shoe",
+		"nama": "Basic EVA Shoes",
 		"ikon_path": "res://assets/aurora/icon_shoe.png",
 	},
 	"hand": {
 		"id": "item_0041",
-		"nama": "Aurora Glove",
+		"nama": "Basic EVA Glove",
 		"ikon_path": "res://assets/aurora/icon_glove.png",
 	},
 	"backpack": {
 		"id": "item_0042",
-		"nama": "Aurora Backpack",
+		"nama": "Basic EVA Jetpack",
 		"ikon_path": "res://assets/aurora/icon_backpack.png",
 	},
 }
@@ -89,12 +89,20 @@ static func slot_untuk_id(id_item: String) -> String:
 			return str(slot)
 	return ""
 
-## Nama paparan rasmi untuk id item Aurora (kosong jika bukan item Aurora).
+## Nama paparan rasmi untuk id item gear EVA (kosong jika bukan gear EVA).
 static func nama_paparan(id_item: String) -> String:
 	var slot: String = slot_untuk_id(id_item)
-	if slot == "" or not ITEM.has(slot):
-		return ""
-	return str((ITEM[slot] as Dictionary).get("nama", ""))
+	if slot != "" and ITEM.has(slot):
+		return str((ITEM[slot] as Dictionary).get("nama", ""))
+	if str(id_item) == "item_0043":
+		return "Basic EVA Blaster"
+	return ""
+
+## Nama kanonik untuk paparan: nama baharu gear EVA, atau nama lama jika
+## bukan gear EVA. Tidak mengubah id, kunci data atau laluan fail.
+static func nama_kanonik(id_item: String, nama_lama: String = "Item") -> String:
+	var rasmi: String = nama_paparan(id_item)
+	return rasmi if rasmi != "" else nama_lama
 
 static func ikon_path(slot: String) -> String:
 	if ITEM.has(slot):

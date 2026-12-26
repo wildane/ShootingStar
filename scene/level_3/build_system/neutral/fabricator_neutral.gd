@@ -8,7 +8,7 @@ extends "res://scene/level_3/build_system/fabricator/fabricator_actual.gd"
 ## Repair/Scrap item kekal seperti Fabricator biasa.
 
 const KUMPULAN_NEUTRAL: String = "PerabotNeutral"
-const NAMA_RESIPI_CRAFT: Array = ["Gun", "Pickaxe", "Drill"]
+const NAMA_RESIPI_CRAFT: Array = ["Basic EVA Blaster", "Pickaxe", "Drill"]
 const NAMA_KAD_CRAFT: Array = ["KadPistol", "KadPickaxe", "KadDrill"]
 # Indeks resipi yang sama dengan FABRICATOR_RESIPI di server MP.
 const RESIPI_SERVER: Array = [9, 10, 11]

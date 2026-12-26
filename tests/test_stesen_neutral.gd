@@ -3,7 +3,7 @@ extends Node2D
 ## Ujian headless Fabricator, Kitchen dan Smelter neutral dalam The Gate:
 ## - Bukan perabot pemain (tiada Furniture/SaveComponent/PowerGrid), sentiasa
 ##   bertenaga, tiada demolish, penempatan tidak bertindih.
-## - Fabricator: Repair/Scrap seperti biasa; Craft hanya Gun/Pickaxe/Drill.
+## - Fabricator: Repair/Scrap seperti biasa; Craft hanya Basic EVA Blaster/Pickaxe/Drill.
 ## - Kitchen: Craft hanya Cooked Fish.
 ## - Smelter: Craft hanya Steel dan Water + Oxygen, nilai resipi sama dengan
 ##   Smelter pemain.
@@ -228,7 +228,7 @@ func _uji_sp() -> void:
 	# Fabricator neutral: resipi Craft terhad, kad, Repair/Scrap penuh.
 	if fab != null:
 		var nama_fab := _nama_resipi(fab)
-		_semak(nama_fab == ["Gun", "Pickaxe", "Drill"], "SP7: resipi Craft Fabricator neutral hanya Gun/Pickaxe/Drill (%s)" % str(nama_fab))
+		_semak(nama_fab == ["Basic EVA Blaster", "Pickaxe", "Drill"], "SP7: resipi Craft Fabricator neutral hanya Basic EVA Blaster/Pickaxe/Drill (%s)" % str(nama_fab))
 		var kos_ok: bool = true
 		var output_ok: bool = true
 		var output_id := [GUN, PICKAXE, DRILL]
@@ -240,7 +240,7 @@ func _uji_sp() -> void:
 			var k: Array = r.get("keluaran", [])
 			if k.size() != 1 or str(k[0].get("id", "")) != str(output_id[i]):
 				output_ok = false
-		_semak(kos_ok and output_ok, "SP8: kos 1 Steel dan output Gun/Pickaxe/Drill sepadan resipi sedia ada")
+		_semak(kos_ok and output_ok, "SP8: kos 1 Steel dan output Basic EVA Blaster/Pickaxe/Drill sepadan resipi sedia ada")
 		_semak((fab.get("kad_ui") as Array).size() == 3 and _kad_visible_count(fab) == 3,
 			"SP9: Fabricator neutral papar 3 kad Craft sahaja (%d/%d)" % [(fab.get("kad_ui") as Array).size(), _kad_visible_count(fab)])
 		_semak(fab.call("_boleh_repair_scrap") and fab.get("_panel_durasi") != null
@@ -575,7 +575,7 @@ func _uji_mp() -> void:
 	_semak(_jumlah_inv(STEEL) == 10 and _jumlah_out(fab, GUN) == 0
 			and (fab.get("inventori_perabot") as Array).is_empty()
 			and not bool(fab.get("sedang_lebur")),
-		"MP5: server tolak craft resipi bukan Gun/Pickaxe/Drill pada Fabricator neutral")
+		"MP5: server tolak craft resipi bukan Basic EVA Blaster/Pickaxe/Drill pada Fabricator neutral")
 
 	# Repair dan Scrap melalui server kongsi.
 	NetworkManager.send({"type": "repair_item", "id": PICKAXE, "durability": 50,
