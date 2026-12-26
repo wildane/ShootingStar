@@ -460,6 +460,14 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 				var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(jumlah)
 				if susut_helm > 0:
 					_dur_turun_aurora_klien(id, "head", susut_helm)
+		# Basic EVA Jetpack: tolak 5 durability setiap 1 damage serangan mob (server autoritatif).
+		if _klien.has(id):
+			var per_jet = _klien[id].get("peralatan", {})
+			if typeof(per_jet) == TYPE_DICTIONARY \
+					and str((per_jet as Dictionary).get("backpack", "")) == DurabilityRef.ID_BACKPACK:
+				var susut_jet: int = DurabilityRef.susut_kerosakan_jetpack(jumlah)
+				if susut_jet > 0:
+					_dur_turun_aurora_klien(id, "backpack", susut_jet)
 	var mati_sebelum := bool(v.get("mati", false))
 	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
 	v["mati"] = int(v["hp"]) <= 0

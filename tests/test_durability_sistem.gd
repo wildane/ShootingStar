@@ -102,6 +102,29 @@ func _jalan() -> void:
 	EquipAuroraRef.set_dura(pemain, "backpack", 42)
 	_semak(int(DurRef.data_aurora(pemain, "backpack").get("durability", -1)) == 42, "Durability jetpack disimpan")
 
+	# Helper durability Basic EVA Jetpack: -1 setiap 3 s terbang; -5 setiap 1 damage.
+	_semak(DurRef.ID_BACKPACK == "item_0042" and DurRef.MAX == 100
+			and DurRef.MASA_SUSUT_JETPACK == 3.0
+			and DurRef.SUSUT_JETPACK_DIPAKAI == 1
+			and DurRef.SUSUT_JETPACK_KEROSAKAN == 5,
+		"Jetpack: konstanta durability 100, 1/3 s terbang, 5/damage")
+	_semak(DurRef.susut_kerosakan_jetpack(1.0) == 5 and DurRef.susut_kerosakan_jetpack(2.0) == 10
+			and DurRef.susut_kerosakan_jetpack(0.0) == 0,
+		"Jetpack: kerosakan 5 durability setiap 1 damage")
+	var j1: Dictionary = DurRef.langkah_masa_jetpack(0.0, 2.9, true)
+	var j2: Dictionary = DurRef.langkah_masa_jetpack(float(j1.get("masa", 0.0)), 0.1, true)
+	_semak(int(j1.get("susut", -1)) == 0 and int(j2.get("susut", -1)) == 1
+			and is_zero_approx(float(j2.get("masa", -1.0))),
+		"Jetpack: 3 s terbang tolak 1 durability")
+	var j_reset: Dictionary = DurRef.langkah_masa_jetpack(2.5, 1.0, false)
+	var j_total: Dictionary = DurRef.langkah_masa_jetpack(0.0, 300.0, true)
+	_semak(float(j_reset.get("masa", -1.0)) == 0.0 and int(j_reset.get("susut", -1)) == 0
+			and int(j_total.get("susut", -1)) == 100,
+		"Jetpack: timer reset bila tidak terbang; 100 durability = 300 s (5 minit) terbang")
+	var peta_astro: Dictionary = (load("res://scene/astro/AstroAngkasaState.gd") as Script).get_script_constant_map()
+	_semak(is_equal_approx(float(peta_astro.get("MASA_JET_DURA", 0.0)), 3.0),
+		"Jetpack: AstroAngkasaState.MASA_JET_DURA = 3.0 s")
+
 	# Penanda overlay/bar dipasang tanpa ubah saiz slot.
 	var slot := Control.new()
 	slot.custom_minimum_size = Vector2(40, 40)

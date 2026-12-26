@@ -2,7 +2,7 @@ extends AstroAntaramuka
 class_name AstroAngkasaState
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
-const MASA_JET_DURA: float = 1.0
+const MASA_JET_DURA: float = 3.0
 var _masa_jet_dura: float = 0.0
 
 ## Gerak bila tekan tanah (click to move): DIMATIKAN. Tukar kepada true untuk
@@ -164,23 +164,26 @@ func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 	# Tukar posisi skrin (klik) kepada posisi dunia (ikut kamera)
 	return astro.get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
 
-## Durability: jetpack -1 setiap 1 saat terbang. Hanya pemain tempatan;
+## Durability: jetpack -1 setiap 3 saat terbang. Hanya pemain tempatan;
 ## SP dan MP guna logik yang sama. Space Helmet pula susut 2 setiap 60 s
 ## dipakai melalui StatusPemain (SP) / server_vital (MP).
 func _kemas_kini_dura(delta: float) -> void:
 	if astro == null or not is_instance_valid(astro) or not bool(astro.get_meta("local", false)):
 		return
 	var jet := astro.get_node_or_null("SpriteAngkasa/JetThruster") as CPUParticles2D
-	if jet != null and jet.emitting:
-		_masa_jet_dura += delta
-		if _masa_jet_dura >= MASA_JET_DURA:
-			_masa_jet_dura = 0.0
-			if EquipAuroraRef.item_slot(astro, "backpack") == "item_0042":
-				DurabilityRef.kurangkan_aurora(astro, "backpack", 1)
-				if EquipAuroraRef.dura_slot(astro, "backpack") <= 0:
-					set_jet_aktif(false)
-	else:
-		_masa_jet_dura = 0.0
+	var terbang: bool = jet != null and jet.emitting
+	var hasil: Dictionary = DurabilityRef.langkah_masa_jetpack(_masa_jet_dura, delta, terbang)
+	_masa_jet_dura = float(hasil.get("masa", 0.0))
+	var baki_susut: int = int(hasil.get("susut", 0))
+	while baki_susut > 0:
+		if EquipAuroraRef.item_slot(astro, "backpack") != "item_0042":
+			break
+		var ambil: int = mini(baki_susut, DurabilityRef.SUSUT_JETPACK_DIPAKAI)
+		var sisa: int = DurabilityRef.kurangkan_aurora(astro, "backpack", ambil)
+		baki_susut -= ambil
+		if sisa <= 0:
+			set_jet_aktif(false)
+			break
 
 func kemas_kini_fizik(delta: float) -> void:
 	_kemas_kini_dura(delta)

@@ -26,6 +26,10 @@ const SUSUT_SUIT_KEROSAKAN: int = 5
 const MASA_SUSUT_HELMET: float = 60.0
 const SUSUT_HELMET_DIPAKAI: int = 2
 const SUSUT_HELMET_KEROSAKAN: int = 5
+## Basic EVA Jetpack: susut 1 durability setiap 3 s terbang; tolak 5 setiap 1 damage.
+const MASA_SUSUT_JETPACK: float = 3.0
+const SUSUT_JETPACK_DIPAKAI: int = 1
+const SUSUT_JETPACK_KEROSAKAN: int = 5
 
 const DURABLE: Array = [
 	"item_0014", "item_0038", "item_0039", "item_0040",
@@ -139,6 +143,24 @@ static func langkah_masa_helmet(masa: float, delta: float, dipakai: bool) -> Dic
 	while m >= MASA_SUSUT_HELMET:
 		m -= MASA_SUSUT_HELMET
 		susut += SUSUT_HELMET_DIPAKAI
+	return {"masa": m, "susut": susut}
+
+## Durability Basic EVA Jetpack yang ditolak untuk jumlah damage diterima.
+static func susut_kerosakan_jetpack(jumlah: float) -> int:
+	if jumlah <= 0.0:
+		return 0
+	return maxi(1, int(round(jumlah * float(SUSUT_JETPACK_KEROSAKAN))))
+
+## Kira timer terbang Basic EVA Jetpack (1 durability setiap 3 s).
+## Pulangkan {masa, susut}; timer ditetapkan semula bila jet tidak aktif.
+static func langkah_masa_jetpack(masa: float, delta: float, terbang: bool) -> Dictionary:
+	if not terbang:
+		return {"masa": 0.0, "susut": 0}
+	var m: float = maxf(masa, 0.0) + maxf(delta, 0.0)
+	var susut: int = 0
+	while m >= MASA_SUSUT_JETPACK:
+		m -= MASA_SUSUT_JETPACK
+		susut += SUSUT_JETPACK_DIPAKAI
 	return {"masa": m, "susut": susut}
 
 static func kurangkan(data: Dictionary, n: int = 1) -> int:

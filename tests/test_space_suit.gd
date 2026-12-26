@@ -25,13 +25,17 @@ const PORT_ENET := 8908
 const URL := "ws://127.0.0.1:8909"
 const ID_SUIT := "item_0038"
 const ID_HELMET := "item_0039"
+const ID_BACKPACK := "item_0042"
 const ID_STEEL := "item_0009"
 const ID_OXYGEN := "item_0011"
+const ID_OXYFUEL := "item_0046"
 const ID_SILICA := "item_0003"
 const NAMA_BARU := "Basic EVA Suit"
 const NAMA_HELMET := "Basic EVA Helmet"
+const NAMA_JETPACK := "Basic EVA Jetpack"
 const IKON_SUIT := "res://assets/aurora/icon_baju.png"
 const IKON_HELMET := "res://assets/aurora/icon_helmet.png"
+const IKON_OXYFUEL := "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png"
 
 class WsUji extends RefCounted:
 	var mesej: Array = []
@@ -223,6 +227,31 @@ func _semak_resipi_sp(fab: Node) -> void:
 				and ksh.size() == 1 and str(ksh[0].get("id", "")) == ID_HELMET \
 				and str(ksh[0].get("nama", "")) == NAMA_HELMET
 		_semak(sepadan_h, "1f: resipi helmet server MP sepadan dengan Fabricator SP")
+	var idx_j := _cari_resipi(fab, NAMA_JETPACK)
+	_semak(idx_j >= 0, "1g: resipi '%s' wujud dalam Fabricator" % NAMA_JETPACK)
+	if idx_j >= 0:
+		var rj: Dictionary = (fab.get("senarai_resipi") as Array)[idx_j]
+		var bj: Array = rj.get("bahan", [])
+		var kj: Array = rj.get("keluaran", [])
+		var jetpack_ok := bj.size() == 2 \
+				and str(bj[0].get("id", "")) == ID_STEEL and int(bj[0].get("kuantiti", 0)) == 1 \
+				and str(bj[1].get("id", "")) == ID_OXYFUEL and int(bj[1].get("kuantiti", 0)) == 1 \
+				and kj.size() == 1 and str(kj[0].get("id", "")) == ID_BACKPACK \
+				and str(kj[0].get("nama", "")) == NAMA_JETPACK \
+				and int(kj[0].get("kuantiti", 0)) == 1
+		_semak(jetpack_ok,
+			"1h: resipi jetpack = 1 Steel + 1 Oxyfuel -> 1 Basic EVA Jetpack (%s)" % str(bj))
+		var sepadan_j: bool = srv.size() == (fab.get("senarai_resipi") as Array).size() and idx_j < srv.size()
+		if sepadan_j:
+			var rsj: Dictionary = srv[idx_j]
+			var bsj: Array = rsj.get("bahan", [])
+			var ksj: Array = rsj.get("keluaran", [])
+			sepadan_j = str(rsj.get("nama", "")) == NAMA_JETPACK and bsj.size() == 2 \
+					and str(bsj[0].get("id", "")) == ID_STEEL and int(bsj[0].get("kuantiti", 0)) == 1 \
+					and str(bsj[1].get("id", "")) == ID_OXYFUEL and int(bsj[1].get("kuantiti", 0)) == 1 \
+					and ksj.size() == 1 and str(ksj[0].get("id", "")) == ID_BACKPACK \
+					and str(ksj[0].get("nama", "")) == NAMA_JETPACK
+		_semak(sepadan_j, "1i: resipi jetpack server MP sepadan dengan Fabricator SP")
 
 # ==========================================================
 # SP
@@ -283,6 +312,29 @@ func _uji_sp() -> void:
 		"SP1c: craft 1 Steel + 1 Raw Silica hasilkan Basic EVA Helmet durability 100 (%s)" % str(hasil_h))
 	_semak(_qty_inv(ID_STEEL) == 0 and _qty_inv(ID_SILICA) == 0,
 		"SP1d: bahan Steel dan Raw Silica ditolak (steel=%d, silica=%d)" % [_qty_inv(ID_STEEL), _qty_inv(ID_SILICA)])
+	var idx_j := _cari_resipi(fab, NAMA_JETPACK)
+	_set_inv([
+		_item(ID_STEEL, "Steel", "res://scene/Item/0009Steel/Image_steel.png", "res://scene/Item/0009Steel/Steel.tscn", 1),
+		_item(ID_OXYFUEL, "Oxyfuel", IKON_OXYFUEL, "res://scene/Item/0046Oxyfuel/Oxyfuel.tscn", 1),
+	])
+	if idx_j >= 0 and idx_j < kad_ui.size():
+		fab.set("resipi_semasa", idx_j)
+		fab.set("kuantiti_pilihan", 1)
+		(kad_ui[idx_j]["butang_craft"] as Button).pressed.emit()
+	var siap_j: bool = await _tunggu_syarat(9000, func():
+		for e in fab.get("inventori_perabot"):
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_BACKPACK:
+				return not bool(fab.get("sedang_lebur"))
+		return false)
+	var hasil_j: Dictionary = {}
+	for e in fab.get("inventori_perabot"):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_BACKPACK:
+			hasil_j = e
+			break
+	_semak(siap_j and not hasil_j.is_empty() and int(hasil_j.get("durability", -1)) == 100
+			and str(hasil_j.get("nama", "")) == NAMA_JETPACK
+			and _qty_inv(ID_STEEL) == 0 and _qty_inv(ID_OXYFUEL) == 0,
+		"SP1e: craft 1 Steel + 1 Oxyfuel hasilkan Basic EVA Jetpack durability 100 (%s)" % str(hasil_j))
 	fab.queue_free()
 	await _tunggu(100)
 
@@ -485,6 +537,58 @@ func _uji_sp() -> void:
 			and str(entri_patah_h.get("nama", "")) == NAMA_HELMET,
 		"SP8b: durability 0 -> helmet tertanggal dan masuk beg durability 0")
 
+	# Basic EVA Jetpack: damage -5 setiap 1 damage; bukan mob tidak tolak.
+	_set_inv([])
+	EquipAuroraRef.set_slot_items(pemain, {"backpack": ID_BACKPACK})
+	EquipAuroraRef.set_dura(pemain, "backpack", 100)
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
+	hc.call("take_damage", 1.0, true)
+	_semak(int(hc.get("hp")) == 9 and EquipAuroraRef.dura_slot(pemain, "backpack") == 95,
+		"SP2j: serangan mob damage 1 tolak 5 durability jetpack (100 -> %d, hp=%d)" % [
+			EquipAuroraRef.dura_slot(pemain, "backpack"), int(hc.get("hp"))])
+	hc.call("take_damage", 2.0, true)
+	_semak(int(hc.get("hp")) == 7 and EquipAuroraRef.dura_slot(pemain, "backpack") == 85,
+		"SP3j: serangan mob damage 2 tolak 10 durability jetpack (85 -> %d)" % EquipAuroraRef.dura_slot(pemain, "backpack"))
+	hc.call("take_damage", 2.0)
+	_semak(int(hc.get("hp")) == 5 and EquipAuroraRef.dura_slot(pemain, "backpack") == 85,
+		"SP4j: damage diri bukan mob tidak tolak durability jetpack")
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
+
+	# Basic EVA Jetpack: terbang susut 1 durability setiap 3 s; 0 hentikan jet.
+	_set_inv([])
+	EquipAuroraRef.set_slot_items(pemain, {"backpack": ID_BACKPACK})
+	EquipAuroraRef.set_dura(pemain, "backpack", 100)
+	var sm_jet = pemain.get_node("StateMachine")
+	sm_jet.call("tukar_state", sm_jet.get_node("AngkasaState"))
+	await get_tree().process_frame
+	var state_jet = sm_jet.get_node("AngkasaState")
+	var jet_uji = pemain.get_node_or_null("SpriteAngkasa/JetThruster") as CPUParticles2D
+	if jet_uji != null:
+		jet_uji.emitting = false
+		state_jet.call("_kemas_kini_dura", 2.9)
+		jet_uji.emitting = true
+		state_jet.call("_kemas_kini_dura", 2.9)
+		var dura_terbang1: int = EquipAuroraRef.dura_slot(pemain, "backpack")
+		state_jet.call("_kemas_kini_dura", 0.1)
+		var dura_terbang2: int = EquipAuroraRef.dura_slot(pemain, "backpack")
+		_semak(dura_terbang1 == 100 and dura_terbang2 == 99,
+			"SP4k: jetpack terbang susut 1 setiap 3 s (100 -> %d -> %d)" % [dura_terbang1, dura_terbang2])
+		jet_uji.emitting = false
+		state_jet.call("_kemas_kini_dura", 2.0)
+		jet_uji.emitting = true
+		state_jet.call("_kemas_kini_dura", 2.9)
+		_semak(EquipAuroraRef.dura_slot(pemain, "backpack") == 99,
+			"SP5k: timer jetpack ditetapkan semula bila tidak terbang (kekal 99)")
+		EquipAuroraRef.set_dura(pemain, "backpack", 1)
+		jet_uji.emitting = true
+		state_jet.call("_kemas_kini_dura", 3.0)
+		_semak(EquipAuroraRef.item_slot(pemain, "backpack") == "" and not jet_uji.emitting,
+			"SP6k: jetpack durability 0 tertanggal dan jet berhenti")
+	else:
+		_semak(false, "SP4k: JetThruster wujud untuk ujian durability terbang")
+
 	# Oxygen: perlindungan kekal dengan id item_0038 dan item_0039.
 	status.set_process(false)
 	hc.set("hp", 10)
@@ -656,9 +760,9 @@ func _semak_server_serangan_mob() -> void:
 		"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
 		"lombong": {}, "vital_masa": 0, "drone": -1, "drone_cooldown": 0.0,
 		"dalam_kapal": false, "jantina": "lelaki", "kepala": 87,
-		"aurora": EquipAuroraRef.mask_dari_items({"body": ID_SUIT, "head": ID_HELMET}),
-		"peralatan": {"body": ID_SUIT, "head": ID_HELMET},
-		"tool_weapon": {}, "peralatan_dura": {"body": 100, "head": 100},
+		"aurora": EquipAuroraRef.mask_dari_items({"body": ID_SUIT, "head": ID_HELMET, "backpack": ID_BACKPACK}),
+		"peralatan": {"body": ID_SUIT, "head": ID_HELMET, "backpack": ID_BACKPACK},
+		"tool_weapon": {}, "peralatan_dura": {"body": 100, "head": 100, "backpack": 100},
 		"tool_weapon_dura": {}, "equip_rev": 0,
 		"mayat_id": 0, "mayat_masa": 0.0, "sarang_id": 0, "sarang_masa": 0.0,
 		"ship_cooldown": 0.0, "kapal_id": 0,
@@ -678,16 +782,19 @@ func _semak_server_serangan_mob() -> void:
 			var ed = m.get("equip_dura", {})
 			var pa = ed.get("peralatan", {}) if typeof(ed) == TYPE_DICTIONARY else {}
 			if typeof(pa) == TYPE_DICTIONARY and int(pa.get("body", -1)) == 90 \
-					and int(pa.get("head", -1)) == 90:
+					and int(pa.get("head", -1)) == 90 \
+					and int(pa.get("backpack", -1)) == 90:
 				ws_ok = true
 	_semak(typeof(pd) == TYPE_DICTIONARY and int(pd.get("body", -1)) == 90
 			and int(pd.get("head", -1)) == 90
+			and int(pd.get("backpack", -1)) == 90
 			and int(srv._vital_klien[email].get("hp", -1)) == 8 and ws_ok,
-		"MP-S1: serangan mob 2 tolak 10 durability suit + helmet di server dan snapshot dihantar ke klien")
+		"MP-S1: serangan mob 2 tolak 10 durability suit + helmet + jetpack di server dan snapshot dihantar ke klien")
 	var rekod = srv._lokasi_klien.get(email, {})
 	var rd = rekod.get("peralatan_dura", {}) if typeof(rekod) == TYPE_DICTIONARY else {}
 	_semak(typeof(rd) == TYPE_DICTIONARY and int(rd.get("body", -1)) == 90
-			and int(rd.get("head", -1)) == 90,
+			and int(rd.get("head", -1)) == 90
+			and int(rd.get("backpack", -1)) == 90,
 		"MP-S2: durability selepas serangan mob disimpan dalam rekod lokasi")
 
 	# Tick status dan permintaan kerosakan klien (walaupun ditanda dari_mob) tidak
@@ -698,7 +805,8 @@ func _semak_server_serangan_mob() -> void:
 	var pd2 = kd2.get("peralatan_dura", {})
 	_semak(int(srv._vital_klien[email].get("hp", -1)) == 6
 			and typeof(pd2) == TYPE_DICTIONARY and int(pd2.get("body", -1)) == 90
-			and int(pd2.get("head", -1)) == 90,
+			and int(pd2.get("head", -1)) == 90
+			and int(pd2.get("backpack", -1)) == 90,
 		"MP-S3: tick status dan damage klien bukan mob tidak tolak durability")
 	srv.free()
 

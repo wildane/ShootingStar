@@ -559,6 +559,8 @@ func _uji_server() -> void:
 	srv._inventori_klien = {email: [
 		{"id": "item_0009", "nama": "Steel", "ikon_path": "",
 			"scene_path": "", "kuantiti": 20},
+		{"id": "item_0046", "nama": "Oxyfuel", "ikon_path": "",
+			"scene_path": "", "kuantiti": 20},
 	]}
 	srv.call("_dur_repair_scrap", 1, {"id": ID_BACKPACK, "durability": 79,
 		"sumber": "dipakai", "jenis": "aurora", "slot": "backpack",
@@ -677,6 +679,7 @@ func _uji_server() -> void:
 	# Aurora rosak (0) masuk inventori dan disenaraikan untuk repair.
 	srv._inventori_klien = {email: [
 		{"id": "item_0009", "nama": "Steel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
+		{"id": "item_0046", "nama": "Oxyfuel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
 	]}
 	kd = srv._klien[1]
 	kd["peralatan_dura"]["backpack"] = 1

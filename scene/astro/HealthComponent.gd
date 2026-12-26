@@ -473,6 +473,12 @@ func take_damage(amount: float, dari_mob: bool = false) -> void:
 		var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(amount)
 		if susut_helm > 0:
 			DurabilityRef.kurangkan_aurora(player, "head", susut_helm)
+	# Basic EVA Jetpack: tolak 5 durability setiap 1 damage serangan mob.
+	if dari_mob and amount > 0.0 and is_instance_valid(player) \
+			and EquipAuroraRef.item_slot(player, "backpack") == DurabilityRef.ID_BACKPACK:
+		var susut_jet: int = DurabilityRef.susut_kerosakan_jetpack(amount)
+		if susut_jet > 0:
+			DurabilityRef.kurangkan_aurora(player, "backpack", susut_jet)
 	print("PLAYER HP -> Hits left: ", hp, " / ", max_hp)
 
 	# Nombor damage terapung di atas player (HP kekal dipaparkan di HUD skrin)

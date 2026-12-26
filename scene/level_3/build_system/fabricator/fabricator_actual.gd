@@ -133,6 +133,8 @@ func _resipi_aurora() -> Array[Dictionary]:
 			bahan.append({"id": ID_OXYGEN, "nama": "Oxygen Can", "kuantiti": 1, "ikon": IKON_OXYGEN})
 		elif str(slot) == "head":
 			bahan.append({"id": ID_SILICA, "nama": "Raw Silica", "kuantiti": 1, "ikon": IKON_SILIKA})
+		elif str(slot) == "backpack":
+			bahan.append({"id": ID_OXYFUEL, "nama": "Oxyfuel", "kuantiti": 1, "ikon": IKON_OXYFUEL})
 		hasil.append({
 			"nama": nama,
 			"bahan": bahan,

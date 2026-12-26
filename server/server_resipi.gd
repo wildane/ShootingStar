@@ -90,6 +90,7 @@ const FABRICATOR_RESIPI: Array = [
 		"nama": "Basic EVA Jetpack",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+			{"id": "item_0046", "nama": "Oxyfuel", "kuantiti": 1, "ikon": "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png", "scene_path": "res://scene/Item/0046Oxyfuel/Oxyfuel.tscn"},
 		],
 		"keluaran": [
 			{"id": "item_0042", "nama": "Basic EVA Jetpack", "kuantiti": 1, "ikon": "res://assets/aurora/icon_backpack.png", "scene_path": ""},

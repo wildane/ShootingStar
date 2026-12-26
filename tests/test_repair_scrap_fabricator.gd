@@ -351,6 +351,7 @@ func _uji_server_mp_bunyi_siap() -> void:
 	srv._klien[1]["peralatan_dura"] = {"backpack": 50}
 	srv._inventori_klien = {email: [
 		{"id": "item_0009", "nama": "Steel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
+		{"id": "item_0046", "nama": "Oxyfuel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
 	]}
 	ws.mesej.clear()
 	srv._dur_repair_scrap(1, {"id": "item_0042", "durability": 50, "sumber": "dipakai", "jenis": "aurora", "slot": "backpack", "x": 10.0, "y": 20.0}, "repair")
