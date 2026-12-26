@@ -62,13 +62,14 @@ const BUNYI_CRAFT_PROGRES: String = "craft_progres"
 const ARAS_CRAFT_TEKAN: float = -27.1
 const ARAS_CRAFT_PROGRES: float = -31.3
 ## Bunyi UI perabot Kitchen sahaja (fail WAV sebenar dalam audio/).
-## Aras ikut sumber asal: one-shot -28 dB, gelung proses -29 dB.
+## One-shot kekal -28 dB; gelung proses dinaikkan ke -24 dB supaya jelas
+## dalam julat SFX ambient..ambient+6 dB tanpa ubah perabot lain.
 const BUNYI_PERABOT_BUKA: String = "perabot_buka"
 const BUNYI_PERABOT_TUTUP: String = "perabot_tutup"
 const BUNYI_PERABOT_HALAMAN: String = "perabot_halaman"
 const BUNYI_PERABOT_PROSES: String = "perabot_proses"
 const ARAS_PERABOT_UI: float = -28.0
-const ARAS_PERABOT_PROSES: float = -29.0
+const ARAS_PERABOT_PROSES: float = -24.0
 ## Bunyi langkah pemain tempatan. Hanya dimainkan di klien tempatan, tidak
 ## pernah disiarkan kepada klien lain atau dimainkan di server.
 const KUNCI_LANGKAH_PEMAIN: String = "langkah_pemain"
