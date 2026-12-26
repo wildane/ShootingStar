@@ -123,6 +123,20 @@ func _semak_static() -> void:
 	h = StatusRef.langkah_oxygen(0.0, 4.9, 1.0, false)
 	_semak(int(h["kerosakan"]) == 0 and float(h["baki_oxygen"]) == 0.0,
 		"0f: dalam zon beroksigen timer damai ditetapkan semula")
+	var a: Dictionary = StatusRef.langkah_amaran_nafas(-1.0, false, 1.0)
+	_semak(float(a["masa"]) == -1.0 and int(a["popup"]) == 0,
+		"0g: amaran nafas tidak aktif bila Oxygen tidak susut")
+	a = StatusRef.langkah_amaran_nafas(-1.0, true, 0.1)
+	_semak(int(a["popup"]) == 1 and absf(float(a["masa"]) - 0.1) < 0.001,
+		"0h: amaran nafas serta-merta bila Oxygen mula susut")
+	a = StatusRef.langkah_amaran_nafas(float(a["masa"]), true, 4.8)
+	_semak(int(a["popup"]) == 0 and float(a["masa"]) < 5.0,
+		"0i: belum 5 s tiada amaran kedua")
+	a = StatusRef.langkah_amaran_nafas(float(a["masa"]), true, 0.1)
+	_semak(int(a["popup"]) == 1, "0j: amaran nafas berulang setiap 5 s")
+	a = StatusRef.langkah_amaran_nafas(float(a["masa"]), false, 5.0)
+	_semak(int(a["popup"]) == 0 and float(a["masa"]) == -1.0,
+		"0k: amaran nafas ditetapkan semula bila berhenti susut")
 
 # ==========================================================
 # SP
@@ -145,6 +159,16 @@ func _tunggu_popup(teks: String, ms: int) -> Control:
 		await get_tree().process_frame
 	return _popup_dengan_teks(teks)
 
+func _bersih_popup(teks: String) -> void:
+	for nod in get_tree().get_nodes_in_group(LapisanPanelUI.GRUP_POPUP):
+		if not is_instance_valid(nod) or not (nod is CanvasItem):
+			continue
+		for anak in nod.get_children():
+			if anak is Label and (anak as Label).text == teks:
+				nod.queue_free()
+				break
+	await get_tree().process_frame
+
 func _semak_popup_merah(popup: Control, teks: String, pemain: Node2D, awalan: String) -> void:
 	_semak(popup != null, "%s1: popup '%s' muncul" % [awalan, teks])
 	if popup == null:
@@ -160,6 +184,17 @@ func _semak_popup_merah(popup: Control, teks: String, pemain: Node2D, awalan: St
 		"%s3: teks popup merah" % awalan)
 	_semak(str(popup.get_parent().name) == "CanvasLayer",
 		"%s4: popup dalam CanvasLayer" % awalan)
+	var bil_label := 0
+	var bil_ikon := 0
+	for anak in popup.get_children():
+		if anak is Label:
+			bil_label += 1
+		elif anak is TextureRect:
+			bil_ikon += 1
+	_semak(label != null and popup.get_theme_constant("separation") == 1
+		and label.get_theme_constant("outline_size") == 3
+		and bil_label == 1 and bil_ikon == 0,
+		"%s4b: gaya popup sama seperti +1, teks '%s' sahaja tanpa ikon" % [awalan, teks])
 	await _tunggu(1100)
 	_semak(not is_instance_valid(popup) and _popup_dengan_teks(teks) == null,
 		"%s5: popup hilang sendiri" % awalan)
@@ -312,6 +347,49 @@ func _uji_sp() -> void:
 		_semak(is_equal_approx(oxz, 40.0),
 			"SP5: tidak susut di %s (%.3f)" % [zon[0], oxz])
 
+	# 5b) Amaran "Can't breathe": serta-merta, setiap 5 s, berhenti bila
+	# selamat atau perlindungan lengkap.
+	status.set_process(false)
+	_set_equip(pemain, "item_0039", "item_0038")
+	pemain.global_position = POS_ANGKASA
+	status.set("oxygen", 60.0)
+	status.set("_baki_oxygen", 0.0)
+	status.call("_langkah_tempatan", 0.1)
+	await _bersih_popup("Can't breathe")
+	_set_equip(pemain, "", "item_0038")
+	status.call("_langkah_tempatan", 0.2)
+	await get_tree().process_frame
+	var pn1 := _popup_dengan_teks("Can't breathe")
+	_semak(pn1 != null, "SP5b: popup 'Can't breathe' serta-merta bila Oxygen mula susut")
+	await _semak_popup_merah(pn1, "Can't breathe", pemain, "SP5c")
+	status.call("_langkah_tempatan", 4.7)
+	await get_tree().process_frame
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"SP5d: belum 5 s tiada popup 'Can't breathe' kedua")
+	status.call("_langkah_tempatan", 0.2)
+	await get_tree().process_frame
+	var pn2 := _popup_dengan_teks("Can't breathe")
+	_semak(pn2 != null, "SP5e: popup 'Can't breathe' berulang setiap 5 s")
+	await _bersih_popup("Can't breathe")
+	_set_equip(pemain, "item_0039", "item_0038")
+	status.call("_langkah_tempatan", 5.2)
+	await get_tree().process_frame
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"SP5f: popup berhenti bila suit + helmet dipakai dan masih elok")
+	_set_equip(pemain, "", "item_0038")
+	status.call("_langkah_tempatan", 0.2)
+	await get_tree().process_frame
+	_semak(_popup_dengan_teks("Can't breathe") != null,
+		"SP5g: popup muncul semula di luar zon tanpa helmet")
+	await _bersih_popup("Can't breathe")
+	pemain.global_position = POS_GATE
+	status.call("_langkah_tempatan", 5.2)
+	await get_tree().process_frame
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"SP5h: popup berhenti di zon selamat (The Gate)")
+	_set_equip(pemain, "", "")
+	await _bersih_popup("Can't breathe")
+
 	# 6) Perlindungan lengkap habis ~2 minit (pecut melalui langkah SP).
 	pemain.global_position = POS_ANGKASA
 	await _tunggu(80)
@@ -336,7 +414,7 @@ func _uji_sp() -> void:
 	# Bersihkan popup dari ujian pecut sebelum ujian masa nyata.
 	if p1 != null and is_instance_valid(p1):
 		p1.queue_free()
-	await get_tree().process_frame
+	await _bersih_popup("Can't breathe")
 	status.set_process(true)
 
 	# 7) Masa nyata: Oxygen 0 tolak 1 HP setiap 5 s + popup merah.
@@ -596,6 +674,16 @@ func _uji_mp() -> void:
 	# 1) Susut di angkasa tanpa perlindungan; klien ikut server.
 	var pemain := _pemain_mp()
 	await _ke_angkasa_mp(POS_ANGKASA)
+	var nafas1 := await _tunggu_popup("Can't breathe", 2500)
+	_semak(nafas1 != null,
+		"MP1b: popup 'Can't breathe' muncul bila Oxygen mula susut (server->klien)")
+	await _semak_popup_merah(nafas1, "Can't breathe", pemain, "MP1c")
+	var t_nafas := Time.get_ticks_msec()
+	var nafas2 := await _tunggu_popup("Can't breathe", 7000)
+	var dt_nafas := Time.get_ticks_msec() - t_nafas
+	_semak(nafas2 != null and dt_nafas >= 2500 and dt_nafas <= 6000,
+		"MP1d: popup 'Can't breathe' berulang setiap ~5 s (%.1f s)" % (float(dt_nafas) / 1000.0))
+	await _bersih_popup("Can't breathe")
 	await _tunggu(350)
 	var ox0 := _mp_oxygen()
 	await _tunggu(1800)
@@ -620,6 +708,10 @@ func _uji_mp() -> void:
 	EquipAuroraRef.set_item(pemain, "head", "item_0039")
 	EquipAuroraRef.set_item(pemain, "body", "item_0038")
 	await _semak_tak_susut_mp(POS_ANGKASA, "angkasa (helmet + suit)", "MP5")
+	await _bersih_popup("Can't breathe")
+	await _tunggu(5300)
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"MP5e: popup 'Can't breathe' berhenti bila suit + helmet dipakai")
 
 	# 5) Asteroid (BaseState): tanpa perlindungan susut; satu bahagian masih
 	# susut; suit + helmet sahaja Oxygen kekal.
@@ -640,6 +732,10 @@ func _uji_mp() -> void:
 	EquipAuroraRef.set_item(pemain, "head", "")
 	EquipAuroraRef.set_item(pemain, "body", "")
 	await _semak_tak_susut_mp(POS_GATE, "The Gate", "MP6")
+	await _bersih_popup("Can't breathe")
+	await _tunggu(5300)
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"MP6b: popup 'Can't breathe' berhenti di zon selamat (The Gate)")
 	await _semak_tak_susut_mp(POS_ANT, "Ant Island", "MP7")
 	await _semak_tak_susut_mp(POS_BEE, "Bee Biome", "MP8")
 
@@ -700,6 +796,10 @@ func _uji_mp() -> void:
 		"MP13: vital awal server Oxygen 0 HP 5 (ox=%.2f hp=%s)" % [
 			_mp_oxygen(), str(NetworkManager.vital_tersimpan.get("hp"))])
 	var pop := await _tunggu_popup("HP -1 due to oxygen", 8500)
+	if pop != null:
+		var akhir_hp1 := Time.get_ticks_msec() + 800
+		while Time.get_ticks_msec() < akhir_hp1 and (int(NetworkManager.vital_tersimpan.get("hp", -1)) != 4 or int(pemain3.get_node("HealthComponent").get("hp")) != 4):
+			await get_tree().process_frame
 	_semak(pop != null and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 4
 		and int(pemain3.get_node("HealthComponent").get("hp")) == 4 and _hp_turun,
 		"MP14: tick pertama tolak 1 HP di server dan klien (server hp=%s, klien hp=%s)" % [
@@ -709,6 +809,10 @@ func _uji_mp() -> void:
 	_semak(is_equal_approx(float(status3.get("oxygen")), 0.0)
 		and is_equal_approx(_mp_oxygen(), 0.0), "MP16: Oxygen kekal 0 di server dan klien")
 	var pop2 := await _tunggu_popup("HP -1 due to oxygen", 8000)
+	if pop2 != null:
+		var akhir_hp2 := Time.get_ticks_msec() + 800
+		while Time.get_ticks_msec() < akhir_hp2 and int(NetworkManager.vital_tersimpan.get("hp", -1)) != 3:
+			await get_tree().process_frame
 	_semak(pop2 != null and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 3,
 		"MP17: tick kedua ~5 s tolak 1 HP lagi (server hp=%s)" % str(
 			NetworkManager.vital_tersimpan.get("hp")))

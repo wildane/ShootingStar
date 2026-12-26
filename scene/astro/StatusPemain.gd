@@ -20,6 +20,7 @@ const DAMAGE_BILA_KOSONG: bool = true
 ## helmet Aurora menghalang penyusutan.
 const KADAR_OXYGEN: float = 100.0 / (2.0 * 60.0)
 const SELANG_KEROSAKAN_OXYGEN: float = 5.0
+const SELANG_AMARAN_NAFAS: float = 5.0
 const OXYGEN_DAMAGE_BILA_KOSONG: bool = true
 const RADIUS_OXYGEN_GATE: float = 160.0
 const RADIUS_OXYGEN_ANT: float = 1700.0
@@ -132,6 +133,8 @@ var hunger: float = 100.0
 var thirsty: float = 100.0
 var oxygen: float = 100.0
 var _baki_oxygen: float = 0.0
+## Timer amaran "Can't breathe"; -1 = belum aktif (bukan menyusut).
+var _masa_amaran_nafas: float = -1.0
 ## Multiplayer: nilai rasmi dari server; komponen klien tidak menolak/mencederakan.
 var rangkaian: bool = false
 var _baki_lapar: float = 0.0
@@ -706,6 +709,20 @@ static func langkah_oxygen(oxygen_semasa: float, baki_oxygen: float, delta: floa
 		"kerosakan": rosak, "tik_oxygen": tik,
 	}
 
+## Amaran "Can't breathe": satu popup serta-merta bila Oxygen mula susut,
+## kemudian setiap SELANG_AMARAN_NAFAS (5 s) sepanjang menyusut. Pulangkan
+## {masa, popup}; masa -1 bermaksud timer tidak aktif.
+static func langkah_amaran_nafas(masa: float, menyusut: bool, delta: float) -> Dictionary:
+	if not menyusut:
+		return {"masa": -1.0, "popup": 0}
+	var m: float = maxf(masa, 0.0) if masa >= 0.0 else 0.0
+	var jumlah: int = 1 if masa < 0.0 else 0
+	m += maxf(delta, 0.0)
+	while m >= SELANG_AMARAN_NAFAS - 0.000001:
+		m = maxf(m - SELANG_AMARAN_NAFAS, 0.0)
+		jumlah += 1
+	return {"masa": m, "popup": jumlah}
+
 ## True bila posisi berada dalam kawasan beroksigen: sekitar The Gate,
 ## Ant Island atau Bee Biome. Zon dikenal pasti dari pokok dunia (SP dan server MP).
 static func kawasan_beroksigen(pos: Vector2, dunia: Node) -> bool:
@@ -795,9 +812,12 @@ func _langkah_tempatan(delta: float) -> int:
 		if int(regen["hp"]) != int(hc.get("hp")):
 			hc.set("hp", int(regen["hp"]))
 	_auto_makan_minum()
-	var hasil_o: Dictionary = langkah_oxygen(oxygen, _baki_oxygen, delta, _menyusut_oxygen())
+	var menyusut_oxygen: bool = _menyusut_oxygen()
+	var hasil_o: Dictionary = langkah_oxygen(oxygen, _baki_oxygen, delta, menyusut_oxygen)
 	oxygen = clampf(float(hasil_o["oxygen"]), 0.0, max_oxygen)
 	_baki_oxygen = float(hasil_o["baki_oxygen"])
+	var amaran_nafas: Dictionary = langkah_amaran_nafas(_masa_amaran_nafas, menyusut_oxygen, delta)
+	_masa_amaran_nafas = float(amaran_nafas["masa"])
 	var rosak: int = int(hasil["kerosakan"]) + int(hasil_o["kerosakan"])
 	var tik_lapar: int = int(hasil.get("tik_lapar", 0))
 	var tik_dahaga: int = int(hasil.get("tik_dahaga", 0))
@@ -808,6 +828,8 @@ func _langkah_tempatan(delta: float) -> int:
 				break
 			hc.call("take_damage", 1.0)
 	# Popup visual setiap tick timer; HP tidak ditolak bila flag false.
+	for _i in int(amaran_nafas.get("popup", 0)):
+		_papar_popup_status("Can't breathe")
 	for _i in tik_lapar:
 		_papar_popup_status("HP -1 due to hunger")
 	for _i in tik_dahaga:
@@ -864,6 +886,7 @@ func _kemas_kini_helmet_dura(delta: float) -> void:
 func reset_penuh() -> void:
 	_masa_suit_dura = 0.0
 	_masa_helmet_dura = 0.0
+	_masa_amaran_nafas = -1.0
 	hunger = max_hunger
 	thirsty = max_thirsty
 	oxygen = max_oxygen
@@ -967,6 +990,7 @@ func pakai_data_save(data: Dictionary) -> void:
 	_pulih_hunger = maxf(float(data.get("pulih_hunger", 0.0)), 0.0)
 	_pulih_thirsty = maxf(float(data.get("pulih_thirsty", 0.0)), 0.0)
 	_progres_hp = clampf(float(data.get("progres_hp", 0.0)), 0.0, HUNGER_PER_HP)
+	_masa_amaran_nafas = -1.0
 
 func data_simpan() -> Dictionary:
 	return {

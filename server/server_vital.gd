@@ -242,11 +242,15 @@ func _tick_vital(delta: float) -> void:
 			v["baki_dahaga"] = float(status["baki_dahaga"])
 			v["pulih_hunger"] = float(status.get("pulih_hunger", 0.0))
 			v["pulih_thirsty"] = float(status.get("pulih_thirsty", 0.0))
+			var menyusut_oxygen: bool = _oxygen_menyusut_klien(_klien[id])
 			var ox: Dictionary = StatusPemainRef.langkah_oxygen(
 				float(v.get("oxygen", 100.0)), float(v.get("baki_oxygen", 0.0)), dt,
-				_oxygen_menyusut_klien(_klien[id]))
+				menyusut_oxygen)
 			v["oxygen"] = float(ox["oxygen"])
 			v["baki_oxygen"] = float(ox["baki_oxygen"])
+			var amaran_nafas: Dictionary = StatusPemainRef.langkah_amaran_nafas(
+				float(_klien[id].get("amaran_nafas_masa", -1.0)), menyusut_oxygen, dt)
+			_klien[id]["amaran_nafas_masa"] = float(amaran_nafas["masa"])
 			# Hunger -> HP: 30 Hunger ditukar jadi 1 HP dalam 5 saat; hanya
 			# bermula bila Hunger cukup 30, berhenti bila Hunger 0 atau HP penuh.
 			var regen: Dictionary = StatusPemainRef.langkah_regen_hp(
@@ -260,6 +264,9 @@ func _tick_vital(delta: float) -> void:
 			_vital_auto_makan_minum(id, email, v)
 			# Popup visual untuk pemain sendiri setiap tick timer (server yang
 			# tentukan tick); HP sebenar hanya ditolak bila flag damage aktif.
+			for _i in int(amaran_nafas.get("popup", 0)):
+				_hantar(id, {"type": "kesan", "kesan": "status_popup", "id": str(id),
+					"punca": "nafas", "teks": "Can't breathe"})
 			for _i in int(status.get("tik_lapar", 0)):
 				_hantar(id, {"type": "kesan", "kesan": "status_popup", "id": str(id),
 					"punca": "hunger", "teks": "HP -1 due to hunger"})
