@@ -20,6 +20,11 @@ const DurabilityRef := preload("res://scene/Item/Durability.gd")
 ## 3 ketukan.
 @export var had_harvest: int = 0
 @export var sela_harvest: float = 1.0
+## Damage racun setiap ketukan harvest (0 = tiada). Mayat Puffer Fish = 1,
+## sama dengan bite_damage Puffer Fish hidup; setiap ketuk kena pemain melalui
+## HealthComponent.take_damage(..., true) supaya perisai, durability gear dan
+## popup sama seperti serangan mob.
+@export var racun_ketuk: int = 0
 ## Masa mayat muncul secara pudar selepas ikan mati.
 @export var masa_muncul: float = 0.3
 
@@ -242,8 +247,23 @@ func harvest() -> void:
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):
 		drop.trigger_drop()
+	_racun_pemain(_pemain_harvest)
 	if _baki <= 0:
 		_hancur()
+
+
+## Setiap ketukan mayat beracun cedera pemain melalui logik damage mob sedia
+## ada (sama seperti AttackComponent Puffer Fish hidup).
+func _racun_pemain(pemain: Node2D) -> void:
+	if racun_ketuk <= 0 or pemain == null or not is_instance_valid(pemain):
+		return
+	var hc = pemain.get_node_or_null("HealthComponent")
+	if hc != null and hc.has_method("take_damage"):
+		hc.call("take_damage", float(racun_ketuk), true)
+	elif pemain.has_method("take_damage"):
+		pemain.call("take_damage", float(racun_ketuk))
+	elif "health" in pemain:
+		pemain.set("health", float(pemain.get("health")) - float(racun_ketuk))
 
 
 ## Satu ketukan harvest oleh Mining Ship: baki dan kesan ketukan sama seperti

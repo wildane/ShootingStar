@@ -95,6 +95,9 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	if baki_sebelum <= 0:
 		return
 	var drop: Dictionary = call("_pilih_drop_server", mayat)
+	var racun := 0
+	if mayat.get("racun_ketuk") != null:
+		racun = maxi(int(mayat.get("racun_ketuk")), 0)
 	if not mayat.has_method("harvest_server"):
 		return
 	_dur_turun_alat_tangan(id_klien, "item_0044", 1)
@@ -112,14 +115,20 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 		"x": pos_mayat.x, "y": pos_mayat.y,
 		"oleh": id_klien, "sela_harvest": sela,
 	})
-	if drop.is_empty():
-		return
-	_inventori_tambah(email, drop, 1)
-	_hantar_inventori(id_klien)
-	_hantar(id_klien, {
-		"type": "drop", "item": drop, "jumlah": 1, "id": id_mayat,
-		"x": pos_mayat.x, "y": pos_mayat.y, "dari_mayat": true,
-	})
+	if not drop.is_empty():
+		_inventori_tambah(email, drop, 1)
+		_hantar_inventori(id_klien)
+		_hantar(id_klien, {
+			"type": "drop", "item": drop, "jumlah": 1, "id": id_mayat,
+			"x": pos_mayat.x, "y": pos_mayat.y, "dari_mayat": true,
+		})
+	# Mayat beracun: setiap ketukan sah cedera pemain melalui logik vital
+	# mob yang sama (_on_proksi_kerosakan), termasuk perisai, durability gear
+	# dan kesan kerosakan kepada klien. Server yang kira, klien tidak kira sendiri.
+	if racun > 0:
+		_vital_aksi(id_klien, {"aksi": "kerosakan", "jumlah": float(racun)}, true)
+		if has_method("_kemas_kini_proksi_pemain"):
+			call("_kemas_kini_proksi_pemain")
 
 ## Ikan Galaxy yang mula mati: siar peristiwa mula mati sekali kepada semua
 ## klien dengan posisi, rotasi dan arah renang terakhir yang sama dengan
