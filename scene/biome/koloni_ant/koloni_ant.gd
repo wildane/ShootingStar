@@ -88,16 +88,27 @@ func _mula_koloni_semut() -> void:
 		_lahir_semut("soldier")
 
 
-func _posisi_lahir_semut() -> Vector2:
+func _posisi_lahir_semut(jenis: String = "worker") -> Vector2:
 	if _poligon_dalam.size() < 3:
-		return Vector2.ZERO
-	for _cuba in range(24):
+		return Vector2.INF
+	var adegan: PackedScene = SEMUT_WORKER if jenis == "worker" else SEMUT_SOLDIER
+	var jejari: float = JenisMob.jejari_kolider_scene(adegan)
+	var dunia := get_world_2d() if is_inside_tree() else null
+	for _cuba in range(60):
 		var sudut: float = _rng_semut.randf() * TAU
 		var jarak: float = _rng_semut.randf_range(24.0, maxf(jejari_spawn_semut, 24.0))
 		var calon := Vector2(cos(sudut), sin(sudut)) * jarak
-		if Geometry2D.is_point_in_polygon(calon, _poligon_dalam):
-			return calon
-	return Vector2.ZERO
+		if not Geometry2D.is_point_in_polygon(calon, _poligon_dalam):
+			continue
+		var titik_dunia := to_global(calon)
+		if JenisMob.bertindih_benda_pejal(dunia, titik_dunia, jejari):
+			continue
+		if ZonBinaan.bulatan_kena_zon(dunia, titik_dunia, jejari):
+			continue
+		if JenisMob.terlalu_dekat_mob_lain(get_tree() if is_inside_tree() else null, titik_dunia, jejari):
+			continue
+		return calon
+	return Vector2.INF
 
 
 func _lahir_semut(jenis: String) -> Node2D:
@@ -107,6 +118,9 @@ func _lahir_semut(jenis: String) -> Node2D:
 		return null
 	if jenis == "soldier" and _semut_soldier_hidup >= max_soldier:
 		return null
+	var posisi: Vector2 = _posisi_lahir_semut(jenis)
+	if not posisi.is_finite():
+		return null
 	var adegan: PackedScene = SEMUT_WORKER if jenis == "worker" else SEMUT_SOLDIER
 	var semut := adegan.instantiate() as Node2D
 	if semut == null:
@@ -114,7 +128,7 @@ func _lahir_semut(jenis: String) -> Node2D:
 	_kira_lahir_semut += 1
 	semut.name = ("SemutWorker%d" if jenis == "worker" else "SemutSoldier%d") % _kira_lahir_semut
 	semut.set("benih", _kira_lahir_semut * 17 + (11 if jenis == "worker" else 101))
-	semut.position = _posisi_lahir_semut()
+	semut.position = posisi
 	add_child(semut)
 	if semut.has_signal("semut_mati"):
 		semut.connect("semut_mati", Callable(self, "_on_semut_mati"))
@@ -147,7 +161,8 @@ func _process(delta: float) -> void:
 		if float(e["baki"]) <= 0.0:
 			var jenis := str(e.get("jenis", "worker"))
 			_menunggu_semut.remove_at(i)
-			_lahir_semut(jenis)
+			if _lahir_semut(jenis) == null:
+				_menunggu_semut.append({"jenis": jenis, "baki": 2.0})
 		i -= 1
 
 

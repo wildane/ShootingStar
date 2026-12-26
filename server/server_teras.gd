@@ -223,6 +223,14 @@ func _simpan_snapshot(id: int, jenis: String, teks: String, bait: PackedByteArra
 	var p: Dictionary = _snap_pending[id]
 	if p.has(jenis):
 		_snap_diganti += 1
+		# Jangan ganti snapshot berkeping yang belum habis dihantar; kalau tidak
+		# kepingan terakhir tidak pernah sampai semasa snapshot baharu datang
+		# lebih cepat daripada kadar sedutan.
+		var lama = p[jenis]
+		if typeof(lama) == TYPE_DICTIONARY and bool(lama.get("keping", false)):
+			var baki: Array = lama.get("bahagian", [])
+			if int(lama.get("indeks", 0)) < baki.size():
+				return
 	# Chunk hanya untuk snapshot besar yang dibenarkan (join/penuh). Snapshot
 	# berkala (musuh_sync dsb.) kekal satu mesej supaya pergerakan smooth.
 	if not boleh_chunk or bait.size() <= SNAPSHOT_KEPING_BAIT:

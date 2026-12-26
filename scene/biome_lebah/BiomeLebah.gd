@@ -49,6 +49,8 @@ const SKRIP_KRITTER: Script = preload("res://scene/biome_lebah/CritterBiome.gd")
 
 ## Semua meteorit dalam jarak ini dari sarang dibuang dan diganti batu lombong.
 const JARAK_SARANG_BERSIH: float = 420.0
+## Jejari pejal batu lombong biome (poligon ~29.4 px) + 4 px ruang.
+const JEJARI_BATU_PEJI: float = 34.0
 
 @export_group("Saiz Biome")
 @export var jejari_biome: float = 700.0
@@ -101,6 +103,9 @@ func _ready() -> void:
 		rng.seed = NetworkManager.seed_dunia
 	else:
 		rng.seed = benih
+	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
 	_bina_nebula()
 	_bina_koloni()
 	_bersih_meteorit_dekat_sarang()
@@ -214,18 +219,21 @@ func _bina_koloni() -> void:
 func _bina_lebah(ki: int, scene: PackedScene, bilangan: int, besar: bool) -> void:
 	var slot: Array = _koloni[ki]["slot"]
 	var pusat: Vector2 = (_koloni[ki]["sarang"] as Node2D).global_position
+	var jejari_lebah: float = JenisMob.jejari_kolider_scene(scene)
 	for i in bilangan:
-		var sudut := rng.randf() * TAU
 		# Pekerja mula bertaburan jauh di seluruh biome. Pengawal kekal
 		# dekat sarang kerana tugasnya menjaga.
-		var jarak := rng.randf_range(40.0, 150.0) if besar \
-			else rng.randf_range(150.0, jejari_biome * 0.9)
+		var jarak_min: float = 40.0 if besar else 150.0
+		var jarak_maks: float = 150.0 if besar else jejari_biome * 0.9
+		var posisi: Vector2 = _cari_posisi_lebah(pusat, jarak_min, jarak_maks, jejari_lebah)
+		if not posisi.is_finite():
+			continue
 		slot.append({
 			"scene": scene,
 			"besar": besar,
 			"hidup": true,
 			"baki": 0.0,
-			"posisi": pusat + Vector2(cos(sudut), sin(sudut)) * jarak,
+			"posisi": posisi,
 		})
 		_lahir(ki, slot.size() - 1)
 
@@ -269,16 +277,26 @@ func _bina_batu_lombong() -> void:
 		var sarang = k["sarang"]
 		if not _sah(sarang):
 			continue
+		var pusat: Vector2 = (sarang as Node2D).global_position
+		var titik: Vector2 = Vector2.INF
+		# Pastikan batu tidak bertindih dengan sarang, isi lain atau benda pejal.
+		for cubaan in 60:
+			var calon: Vector2 = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
+			if _dekat_titik(calon, 120.0) or _titik_pejal(calon, JEJARI_BATU_PEJI):
+				continue
+			titik = calon
+			break
+		if not titik.is_finite():
+			for cubaan in 120:
+				var calon2: Vector2 = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
+				if not _titik_pejal(calon2, JEJARI_BATU_PEJI):
+					titik = calon2
+					break
+		if not titik.is_finite():
+			continue
 		var batu: Area2D = BATU_LOMBONG.instantiate()
 		batu.name = "BatuLombong" + String(k["nama"])
 		add_child(batu)
-		var pusat: Vector2 = (sarang as Node2D).global_position
-		var titik: Vector2 = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
-		# Pastikan batu tidak bertindih dengan sarang atau isi lain.
-		for cubaan in 12:
-			if not _dekat_titik(titik, 120.0):
-				break
-			titik = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
 		batu.global_position = titik
 		_terpakai.append(titik)
 
@@ -398,20 +416,44 @@ func _bina_sumber() -> void:
 	]
 	for j in jenis:
 		for i in int(j["bil"]):
+			var titik: Vector2 = _posisi_bebas(180.0, jejari_biome * 0.92, 150.0, JEJARI_BATU_PEJI)
+			if not titik.is_finite():
+				continue
 			var sumber: Area2D = BATU_LOMBONG.instantiate()
 			sumber.name = "%s%d" % [j["nama"], i + 1]
 			sumber.set("tekstur", j["tex"])
 			sumber.set("skala", rng.randf_range((j["skala"] as Vector2).x, (j["skala"] as Vector2).y))
 			sumber.rotation = rng.randf() * TAU
 			add_child(sumber)
-			sumber.global_position = _posisi_bebas(180.0, jejari_biome * 0.92, 150.0)
+			sumber.global_position = titik
 
+
+## Titik pejal/zon larangan atau terlalu dekat mob lain.
+func _titik_pejal(titik: Vector2, jejari: float) -> bool:
+	var dunia := get_world_2d() if is_inside_tree() else null
+	if JenisMob.bertindih_benda_pejal(dunia, titik, jejari):
+		return true
+	if ZonBinaan.bulatan_kena_zon(dunia, titik, jejari):
+		return true
+	return JenisMob.terlalu_dekat_mob_lain(get_tree() if is_inside_tree() else null, titik, jejari)
+
+func _cari_posisi_lebah(pusat: Vector2, jarak_min: float, jarak_maks: float, jejari: float) -> Vector2:
+	for _cubaan in range(60):
+		var sudut := rng.randf() * TAU
+		var jarak := rng.randf_range(jarak_min, maxf(jarak_min, jarak_maks))
+		var calon: Vector2 = pusat + Vector2(cos(sudut), sin(sudut)) * jarak
+		if _titik_pejal(calon, jejari):
+			continue
+		return calon
+	return Vector2.INF
 
 ## Cari tempat kosong dalam biome supaya isi tidak bertindih.
 ## `jarak_min`/`jarak_maks` ialah jarak dari pusat biome, `jarak_gap` jarak
-## minimum antara satu isi dengan isi lain.
-func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float) -> Vector2:
-	for cubaan in 30:
+## minimum antara satu isi dengan isi lain. Jika `jejari_pejal` > 0, calon juga
+## mesti bebas daripada benda pejal/zon/mob dan tiada spawn paksa bila penuh.
+func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float,
+		jejari_pejal: float = 0.0) -> Vector2:
+	for cubaan in 60:
 		var sudut := rng.randf() * TAU
 		var jarak := rng.randf_range(jarak_min, jarak_maks)
 		var titik: Vector2 = global_position + Vector2(cos(sudut), sin(sudut)) * jarak
@@ -420,9 +462,22 @@ func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float) -> Vec
 			if titik.distance_to(lain) < jarak_gap:
 				bebas = false
 				break
+		if bebas and jejari_pejal > 0.0 and _titik_pejal(titik, jejari_pejal):
+			bebas = false
 		if bebas:
 			_terpakai.append(titik)
 			return titik
+	if jejari_pejal > 0.0:
+		# Cuba lagi tanpa jarak hiasan, tetapi masih elak benda pejal/zon/mob.
+		for _cubaan in range(120):
+			var sudut2 := rng.randf() * TAU
+			var jarak2 := rng.randf_range(jarak_min, jarak_maks)
+			var titik2: Vector2 = global_position + Vector2(cos(sudut2), sin(sudut2)) * jarak2
+			if _titik_pejal(titik2, jejari_pejal):
+				continue
+			_terpakai.append(titik2)
+			return titik2
+		return Vector2.INF
 	# Biome sudah penuh: guna tempat terakhir sahaja daripada bertindih teruk.
 	var guna: Vector2 = global_position + Vector2(cos(rng.randf() * TAU), sin(rng.randf() * TAU)) * jarak_maks
 	_terpakai.append(guna)
@@ -433,6 +488,9 @@ func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float) -> Vec
 ## Kristal ini tiada tapak, jadi ia boleh berpusing penuh tanpa nampak terbalik.
 func _bina_kristal_lombong() -> void:
 	for i in jumlah_kristal_tenaga:
+		var titik: Vector2 = _posisi_bebas(160.0, jejari_biome * 0.92, 150.0, JEJARI_BATU_PEJI)
+		if not titik.is_finite():
+			continue
 		var kristal: Area2D = BATU_LOMBONG.instantiate()
 		kristal.name = "KristalTenaga%d" % (i + 1)
 		kristal.set("tekstur", KRISTAL_TENAGA_TEX)
@@ -441,7 +499,7 @@ func _bina_kristal_lombong() -> void:
 		# Kristal tiada tapak, jadi putaran penuh 360 darjah nampak betul.
 		kristal.rotation = rng.randf() * TAU
 		add_child(kristal)
-		kristal.global_position = _posisi_bebas(160.0, jejari_biome * 0.92, 150.0)
+		kristal.global_position = titik
 
 
 # ---- respawn per koloni ----------------------------------------------

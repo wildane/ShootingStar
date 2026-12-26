@@ -35,16 +35,17 @@ extends Area2D
 @export var kawasan_spawn: Array[Rect2] = []
 
 @export_group("Penapis Spawn")
-# Jarak minimum daripada pemain dan musuh lain supaya mob tidak
-# muncul bertindih atau terus di atas pemain.
+# Jarak minimum daripada pemain supaya mob tidak muncul terus di atas pemain.
 @export var jarak_selamat_pemain: float = 120.0
+# Kekal untuk keserasian scene/skrip lama; jarak sesama mob kini dikira
+# daripada jejari collider sebenar kedua-dua mob + 8 px.
 @export var jarak_selamat_mob: float = 32.0
-# Jejari badan mob untuk ujian pertindihan dengan dinding.
-@export var jejari_kolider_mob: float = 14.0
-@export_range(1, 200, 1) var cubaan_spawn: int = 40
+# Dikira daripada CollisionShape2D mob_scene (jejari terbesar + 4 px) dalam
+# _kemas_jejari_kolider(); bukan lagi nombor tetap 14 px.
+var jejari_kolider_mob: float = 0.0
+var _scene_jejari: PackedScene = null
+@export_range(1, 200, 1) var cubaan_spawn: int = 60
 
-# Dinding/lantai statik berada pada lapisan 1 dan 2.
-const MASK_DINDING_JERAMI := 1 | 2
 const LALUAN_SCENE_HUSK: String = "res://scene/Mob/HuskLurker/HuskLurker.tscn"
 ## Kawasan dalam base yang dibenarkan untuk husk (dalam line merah): bilik
 ## atas, lorong tengah dan bilik bawah. Pintu masuk dan luar line merah tidak.
@@ -63,6 +64,7 @@ var is_loaded_from_save: bool = false
 func _ready() -> void:
 	recalculate_min_max()
 	update_editor_collision()
+	_kemas_jejari_kolider()
 	
 	if Engine.is_editor_hint():
 		return
@@ -107,7 +109,14 @@ func _draw() -> void:
 # Cari titik spawn yang sah: dalam kawasan/bulatan spawner, tidak bertindih
 # dinding, tidak terlalu dekat pemain/robot/musuh lain. Pulangkan Vector2.INF
 # kalau tiada ruang kosong (jangan spawn).
+func _kemas_jejari_kolider() -> void:
+	if mob_scene == _scene_jejari and jejari_kolider_mob > 0.0:
+		return
+	_scene_jejari = mob_scene
+	jejari_kolider_mob = JenisMob.jejari_kolider_scene(mob_scene)
+
 func cari_posisi_spawn() -> Vector2:
+	_kemas_jejari_kolider()
 	var kawasan: Array[Rect2] = kawasan_spawn_berkesan()
 	for i in range(maxi(1, cubaan_spawn)):
 		var calon: Vector2
@@ -173,13 +182,14 @@ func _ada_pemain_terlalu_dekat(titik: Vector2, jarak_min: float) -> bool:
 	return false
 
 func posisi_sah_untuk_mob(titik: Vector2) -> bool:
+	_kemas_jejari_kolider()
 	if not _dalam_kawasan_spawn(titik):
 		return false
 	if terlalu_dekat_kumpulan(titik, "Player", jarak_selamat_pemain):
 		return false
 	if _adalah_husk() and _ada_pemain_terlalu_dekat(titik, JARAK_MIN_HUSK_PEMAIN):
 		return false
-	if terlalu_dekat_kumpulan(titik, "enemy", jarak_selamat_mob):
+	if JenisMob.terlalu_dekat_mob_lain(get_tree(), titik, jejari_kolider_mob):
 		return false
 	# Zon larangan spawn (contoh: dalam Space Factory). Jangan spawn di bawah
 	# perabot, mesin atau dalam dinding kawasan itu.
@@ -197,18 +207,8 @@ func terlalu_dekat_kumpulan(titik: Vector2, kumpulan: String, jarak_min: float) 
 	return false
 
 func bertindih_dinding(titik: Vector2) -> bool:
-	var ruang := get_world_2d().direct_space_state
-	if ruang == null:
-		return false
-	var bentuk := CircleShape2D.new()
-	bentuk.radius = maxf(1.0, jejari_kolider_mob)
-	var params := PhysicsShapeQueryParameters2D.new()
-	params.shape = bentuk
-	params.transform = Transform2D(0.0, titik)
-	params.collision_mask = MASK_DINDING_JERAMI
-	params.collide_with_bodies = true
-	params.collide_with_areas = false
-	return not ruang.intersect_shape(params, 1).is_empty()
+	_kemas_jejari_kolider()
+	return JenisMob.bertindih_benda_pejal(get_world_2d(), titik, jejari_kolider_mob)
 
 func spawn_mob() -> void:
 	if not mob_scene: return

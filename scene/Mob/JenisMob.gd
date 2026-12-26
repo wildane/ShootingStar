@@ -40,6 +40,13 @@ const KUMPULAN_MENGEJAR: StringName = &"MobMengejar"
 ## Separation lembut mob: mob hanya ditolak oleh mob lain melalui halaju
 ## tambahan yang kecil (bukan collision fizik mob-mob). Layer badan mob = 128.
 const LAYER_MOB: int = 1 << 7
+const LAYER_PEMAIN: int = 1 << 0
+## Semua lapisan fizik kecuali lapisan pemain (1) dan mob (128).
+const MASK_BENDA_PEJAL_SPAWN: int = 0xFFFFFFFF ^ (LAYER_PEMAIN | LAYER_MOB)
+## Ruang tambahan di sekeliling collider mob semasa semakan spawn.
+const RUANG_KOLIDER_SPAWN: float = 4.0
+## Jarak tambahan antara dua mob semasa spawn (selepas jejari kedua-dua collider).
+const JARAK_TAMBAHAN_MOB_SPAWN: float = 8.0
 const PISAH_HALAJU_MAKS: float = 32.0
 ## Jejari penderia minimum untuk mengesan jiran yang lebih besar (cth. boss).
 const PISAH_JARAK_MINIMUM_SENSOR: float = 36.0
@@ -93,6 +100,129 @@ static func _jejari_pisah(nod: Node) -> float:
 		var skala: Vector2 = (nod as Node2D).global_scale
 		r *= maxf(absf(skala.x), absf(skala.y))
 	return maxf(r, 1.0)
+
+## Jejari collider terbesar daripada scene mob (termasuk skala nod), ditambah
+## ruang 4 px. Digunakan untuk semakan pertindihan pejal dan jarak sesama mob.
+static func jejari_kolider_scene(scene: PackedScene, tambahan: float = RUANG_KOLIDER_SPAWN) -> float:
+	if scene == null:
+		return 8.0 + tambahan
+	var contoh := scene.instantiate()
+	if contoh == null:
+		return 8.0 + tambahan
+	var r: float = _jejari_kolider_karakter(contoh)
+	contoh.free()
+	return maxf(r, 1.0) + tambahan
+
+## Jejari collider mob yang sudah wujud dalam dunia (termasuk skala nod),
+## ditambah ruang 4 px. Abaikan badan fizik anak (contoh Penghalang husk).
+static func jejari_kolider_mob(nod: Node, tambahan: float = RUANG_KOLIDER_SPAWN) -> float:
+	if nod == null or not is_instance_valid(nod):
+		return 8.0 + tambahan
+	return maxf(_jejari_kolider_karakter(nod), 1.0) + tambahan
+
+static func _jejari_kolider_karakter(akar: Node) -> float:
+	if akar == null:
+		return 0.0
+	var skala := Vector2.ONE
+	if akar is Node2D:
+		var a := akar as Node2D
+		skala = a.global_scale if a.is_inside_tree() else a.scale
+	var maks: float = 0.0
+	for anak in akar.get_children():
+		maks = maxf(maks, _jejari_kolider_cabang(anak, skala, Vector2.ZERO))
+	return maks
+
+static func _jejari_kolider_cabang(nod: Node, skala_induk: Vector2, offset_induk: Vector2) -> float:
+	# Jangan kira collider badan fizik lain di bawah mob (Penghalang/Kawasan).
+	if nod is CollisionObject2D:
+		return 0.0
+	var skala := skala_induk
+	var offset := offset_induk
+	if nod is Node2D:
+		var n := nod as Node2D
+		offset = offset_induk + skala_induk * n.position
+		skala = skala_induk * n.scale
+	var maks: float = 0.0
+	var skala_maks: float = maxf(absf(skala.x), absf(skala.y))
+	if nod is CollisionShape2D:
+		var cs := nod as CollisionShape2D
+		if cs.shape != null:
+			maks = maxf(maks, offset.length() + _jejari_bentuk_kolider(cs.shape) * skala_maks)
+	elif nod is CollisionPolygon2D:
+		var cp := nod as CollisionPolygon2D
+		var r: float = 0.0
+		for p in cp.polygon:
+			r = maxf(r, p.length())
+		maks = maxf(maks, offset.length() + r * skala_maks)
+	for anak in nod.get_children():
+		maks = maxf(maks, _jejari_kolider_cabang(anak, skala, offset))
+	return maks
+
+static func _jejari_bentuk_kolider(bentuk: Shape2D) -> float:
+	if bentuk is CircleShape2D:
+		return (bentuk as CircleShape2D).radius
+	if bentuk is CapsuleShape2D:
+		var kapsul := bentuk as CapsuleShape2D
+		return maxf(kapsul.radius, kapsul.height * 0.5)
+	if bentuk is RectangleShape2D:
+		return (bentuk as RectangleShape2D).size.length() * 0.5
+	if bentuk is ConvexPolygonShape2D:
+		var r: float = 0.0
+		for p in (bentuk as ConvexPolygonShape2D).points:
+			r = maxf(r, p.length())
+		return r
+	if bentuk is ConcavePolygonShape2D:
+		var r: float = 0.0
+		for p in (bentuk as ConcavePolygonShape2D).segments:
+			r = maxf(r, p.length())
+		return r
+	if bentuk is SegmentShape2D:
+		var s := bentuk as SegmentShape2D
+		return maxf(s.a.length(), s.b.length())
+	if bentuk is SeparationRayShape2D:
+		return maxf((bentuk as SeparationRayShape2D).length, 0.0)
+	return 0.0
+
+## Semak bulatan spawn terhadap semua badan pejal pada semua lapisan kecuali
+## lapisan pemain (1) dan mob (128). Area2D tidak dikira (bukan pejal).
+static func bertindih_benda_pejal(dunia: World2D, titik: Vector2, jejari: float) -> bool:
+	if dunia == null:
+		return false
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return false
+	var bentuk := CircleShape2D.new()
+	bentuk.radius = maxf(1.0, jejari)
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = bentuk
+	q.transform = Transform2D(0.0, titik)
+	q.collision_mask = MASK_BENDA_PEJAL_SPAWN
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	return not ruang.intersect_shape(q, 1).is_empty()
+
+## Adakah titik terlalu dekat dengan mob lain? Jarak minimum = jejari mob ini
+## (sudah termasuk ruang 4 px) + jejari mob lain (termasuk 4 px) + 8 px.
+static func terlalu_dekat_mob_lain(pokok: SceneTree, titik: Vector2, jejari_mob_ini: float,
+		jarak_tambahan: float = JARAK_TAMBAHAN_MOB_SPAWN) -> bool:
+	if pokok == null:
+		return false
+	var dilihat := {}
+	for kumpulan in ["enemy", "mob"]:
+		for nod in pokok.get_nodes_in_group(kumpulan):
+			if not (nod is Node2D) or not is_instance_valid(nod):
+				continue
+			var id: int = nod.get_instance_id()
+			if dilihat.has(id):
+				continue
+			dilihat[id] = true
+			var n2 := nod as Node2D
+			if n2.is_queued_for_deletion():
+				continue
+			var jejari_lain: float = jejari_kolider_mob(n2)
+			if n2.global_position.distance_to(titik) < jejari_mob_ini + jejari_lain + jarak_tambahan:
+				return true
+	return false
 
 ## Berat tolakan ikut saiz/jenis: ikan kecil & lebah sedikit, Raider sederhana,
 ## boss AquaHusk dan Ratu tidak ditolak langsung.

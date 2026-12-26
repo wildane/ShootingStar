@@ -31,6 +31,8 @@ const JEJARI_TIBA: float = 26.0
 var scene_penyerang: PackedScene = preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
 
 var _simpan_tick: float = 2.0
+var _scene_jejari: PackedScene = null
+var _jejari_spawn_nilai: float = 0.0
 
 # Kiraan dan baki masa disimpan pada stor static (dikongsi menu threat),
 # supaya menu tetap menunjukkan angka terbaru walaupun nilai di sini hilang.
@@ -154,7 +156,11 @@ func _lancar_serangan() -> bool:
 	var jejari_asteroid: float = float(kawasan.get("jejari", 120.0))
 	var pusat_bina: Vector2 = kawasan.get("pusat_bina", pusat_asteroid)
 
+	var berjaya_spawn: int = 0
 	for i in range(jumlah):
+		var posisi_spawn: Vector2 = _posisi_spawn(i, jumlah, pusat_asteroid, jejari_asteroid)
+		if not posisi_spawn.is_finite():
+			continue
 		var penyerang := scene_penyerang.instantiate() as Node2D
 		if penyerang == null:
 			continue
@@ -162,14 +168,19 @@ func _lancar_serangan() -> bool:
 		penyerang.set("mod_penyerang", true)
 		penyerang.set("posisi_pangkalan", pusat_bina)
 		bekas.add_child(penyerang)
-		penyerang.global_position = _posisi_spawn(i, jumlah, pusat_asteroid, jejari_asteroid)
+		penyerang.global_position = posisi_spawn
+		berjaya_spawn += 1
 		print("SeranganBalas: penyerang muncul di ", penyerang.global_position, " (pangkal ", pusat_bina, ")")
 
-	print("SeranganBalas: %d penyerang husk muncul di keliling asteroid %s (threat %d%%)" % [jumlah, pusat_asteroid, StorThreat.peratus()])
+	if berjaya_spawn <= 0:
+		print("SeranganBalas: tiada titik spawn selamat, cuba lagi 2 saat")
+		StorThreat.masa_serang = 2.0
+		return false
+	print("SeranganBalas: %d penyerang husk muncul di keliling asteroid %s (threat %d%%)" % [berjaya_spawn, pusat_asteroid, StorThreat.peratus()])
 	# Gelombang sudah dilancarkan: pemasa berhenti, threat dikekalkan untuk
 	# gelombang seterusnya yang bermula pada bunuhan husk berikutnya.
 	StorThreat.selesai_gelombang()
-	serangan_bermula.emit(jumlah)
+	serangan_bermula.emit(berjaya_spawn)
 	return true
 
 # ==========================================
@@ -282,45 +293,59 @@ func _cari_player() -> Node2D:
 # Titik spawn rawak di keliling asteroid (sedikit di luar tepi batu) supaya
 # penyerang datang dari semua arah. Jika titik terkena dinding, cuba sudut lain
 # supaya penyerang tidak tersangkut dalam batu.
+func _jejari_spawn_berkesan() -> float:
+	if scene_penyerang == _scene_jejari and _jejari_spawn_nilai > 0.0:
+		return _jejari_spawn_nilai
+	_scene_jejari = scene_penyerang
+	if scene_penyerang != null:
+		_jejari_spawn_nilai = JenisMob.jejari_kolider_scene(scene_penyerang)
+	else:
+		_jejari_spawn_nilai = maxf(1.0, jejari_kolider_spawn)
+	return _jejari_spawn_nilai
+
+func _dunia_fizik() -> World2D:
+	if not is_inside_tree():
+		return null
+	var vp := get_viewport()
+	return vp.find_world_2d() if vp != null else null
+
 func _posisi_spawn(indeks: int, jumlah: int, pusat: Vector2, jejari: float) -> Vector2:
 	var jumlah_selamat: int = maxi(1, jumlah)
 	# Cuba sudut rawak dahulu, kemudian semua arah penuh. Titik yang jatuh
-	# dalam zon larangan (contoh: dalam Space Factory) atau dalam dinding
-	# ditolak dan titik lain dicari.
-	for _cubaan in range(24):
+	# dalam zon larangan, benda pejal atau atas mob lain ditolak.
+	for _cubaan in range(60):
 		var sudut: float = TAU * float(indeks) / float(jumlah_selamat) + randf_range(-0.5, 0.5)
 		var jarak: float = jejari + randf_range(jarak_min_spawn, maxf(jarak_min_spawn, tambahan_jarak_spawn))
 		var calon: Vector2 = pusat + Vector2.RIGHT.rotated(sudut) * jarak
 		if _posisi_sah(calon):
 			return calon
 	# Cuba sekeliling penuh pada jarak tetap.
-	for i in range(16):
-		var sudut_penuh: float = TAU * float(i) / 16.0
+	for i in range(24):
+		var sudut_penuh: float = TAU * float(i) / 24.0
 		var calon2: Vector2 = pusat + Vector2.RIGHT.rotated(sudut_penuh) \
 			* (jejari + maxf(jarak_min_spawn, tambahan_jarak_spawn))
 		if _posisi_sah(calon2):
 			return calon2
+	# Tiada titik selamat: jangan spawn di atas benda lain.
+	return Vector2.INF
 
-	var sudut_asas: float = TAU * float(indeks) / float(jumlah_selamat)
-	return pusat + Vector2.RIGHT.rotated(sudut_asas) * (jejari + jarak_min_spawn)
-
-# Titik spawn sah: tiada dinding pejal dan tiada zon larangan bina/spawn.
+# Titik spawn sah: tiada benda pejal, tiada zon larangan, bukan atas pemain/mob.
 func _posisi_sah(titik: Vector2) -> bool:
-	if _dalam_dinding(titik):
+	var jejari := _jejari_spawn_berkesan()
+	if _dalam_dinding(titik, jejari):
 		return false
-	var dunia := get_viewport().find_world_2d() if get_viewport() != null else null
-	return not ZonBinaan.bulatan_kena_zon(dunia, titik, jejari_kolider_spawn)
+	var dunia := _dunia_fizik()
+	if ZonBinaan.bulatan_kena_zon(dunia, titik, jejari):
+		return false
+	if is_inside_tree():
+		for nod in get_tree().get_nodes_in_group("Player"):
+			if nod is Node2D and not nod.is_queued_for_deletion():
+				if (nod as Node2D).global_position.distance_to(titik) < 120.0:
+					return false
+		if JenisMob.terlalu_dekat_mob_lain(get_tree(), titik, jejari):
+			return false
+	return true
 
-func _dalam_dinding(titik: Vector2) -> bool:
-	var dunia := get_viewport().find_world_2d() if get_viewport() != null else null
-	if dunia == null:
-		return false
-	var bentuk := CircleShape2D.new()
-	bentuk.radius = jejari_kolider_spawn
-	var query := PhysicsShapeQueryParameters2D.new()
-	query.shape = bentuk
-	query.transform = Transform2D(0.0, titik)
-	query.collision_mask = 2  # Layer dinding
-	query.collide_with_areas = false
-	query.collide_with_bodies = true
-	return not dunia.direct_space_state.intersect_shape(query, 1).is_empty()
+func _dalam_dinding(titik: Vector2, jejari: float = -1.0) -> bool:
+	var r: float = _jejari_spawn_berkesan() if jejari < 0.0 else jejari
+	return JenisMob.bertindih_benda_pejal(_dunia_fizik(), titik, r)
