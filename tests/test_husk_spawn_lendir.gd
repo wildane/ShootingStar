@@ -27,16 +27,16 @@ func _poly_dunia_dijangka(nama: String) -> PackedVector2Array:
 	match nama:
 		"HuskLurkerSpawner1":
 			return PackedVector2Array([
-				Vector2(-285.0, -1370.0), Vector2(285.0, -1370.0),
-				Vector2(285.0, -1245.0), Vector2(-285.0, -1245.0)])
+				Vector2(-362.0, -1317.0), Vector2(273.0, -1317.0),
+				Vector2(273.0, -1067.0), Vector2(-362.0, -1067.0)])
 		"HuskLurkerSpawner2":
 			return PackedVector2Array([
-				Vector2(-95.0, -1235.0), Vector2(25.0, -1235.0),
-				Vector2(25.0, -555.0), Vector2(-95.0, -555.0)])
+				Vector2(-172.0, -1057.0), Vector2(113.0, -1057.0),
+				Vector2(113.0, -547.0), Vector2(-172.0, -547.0)])
 		"HuskLurkerSpawner3":
 			return PackedVector2Array([
-				Vector2(-290.0, -440.0), Vector2(270.0, -440.0),
-				Vector2(270.0, -320.0), Vector2(-290.0, -320.0)])
+				Vector2(-337.0, -552.0), Vector2(268.0, -552.0),
+				Vector2(268.0, -272.0), Vector2(-337.0, -272.0)])
 	return PackedVector2Array()
 
 const DATA_DIR := "/tmp/ss_husk_spawn_mp_test"
@@ -185,18 +185,24 @@ func _semak_konfigurasi_level() -> void:
 		_semak(idx >= 0 and ada_pos and pos_dunia.distance_to(POSISI_DUNIA_DIJANGKA[nama]) < 0.01,
 			"%s dalam TheAquaHusk posisi dunia kekal (%.1f, %.1f)" % [nama, pos_dunia.x, pos_dunia.y])
 
-	# 4) Spawner titik tetap: skrip sendiri, bilangan Marker2D dan posisi dalam
-	#    kawasan lama (polygon sebelum ini), tidak bertindih.
+	# 4) Spawner titik tetap: skrip sendiri, bilangan Marker2D, julat mob dan
+	#    posisi dalam zon garisan lakaran baharu, tidak bertindih.
 	var jangka_titik := {
 		"HuskLurkerSpawner1": 10,
 		"HuskLurkerSpawner2": 12,
 		"HuskLurkerSpawner3": 7,
+	}
+	var jangka_julat := {
+		"HuskLurkerSpawner1": [5, 5],
+		"HuskLurkerSpawner2": [10, 12],
+		"HuskLurkerSpawner3": [5, 7],
 	}
 	var aqua_contoh: Node = AQUA_SCENE.instantiate()
 	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
 		var sp := aqua_contoh.get_node_or_null(nama)
 		var skrip_ok: bool = false
 		var titik_ok: bool = false
+		var julat_ok: bool = false
 		var semua_dalam: bool = true
 		var tiada_tindih: bool = true
 		var bilangan: int = 0
@@ -204,6 +210,8 @@ func _semak_konfigurasi_level() -> void:
 			var skrip = sp.get_script()
 			var laluan: String = str(skrip.resource_path) if skrip != null else ""
 			skrip_ok = laluan.ends_with("/HuskSpawnerTitik.gd") and not laluan.ends_with("/MobSpawner.gd")
+			julat_ok = int(sp.get("min_mobs")) == int(jangka_julat[nama][0]) \
+				and int(sp.get("max_mobs")) == int(jangka_julat[nama][1])
 			var marker: Array = []
 			for anak in sp.get_children():
 				if anak is Marker2D:
@@ -226,8 +234,8 @@ func _semak_konfigurasi_level() -> void:
 					var d: float = m.position.distance_to((marker[j] as Marker2D).position)
 					if d < 50.0:
 						tiada_tindih = false
-		_semak(sp != null and skrip_ok and titik_ok and semua_dalam and tiada_tindih,
-			"%s dalam TheAquaHusk: guna HuskSpawnerTitik.gd, %d titik Marker2D dalam kawasan lama dan tidak bertindih" % [nama, bilangan])
+		_semak(sp != null and skrip_ok and julat_ok and titik_ok and semua_dalam and tiada_tindih,
+			"%s dalam TheAquaHusk: guna HuskSpawnerTitik.gd, julat %d..%d, %d titik Marker2D dalam zon garisan dan tidak bertindih" % [nama, int(jangka_julat[nama][0]), int(jangka_julat[nama][1]), bilangan])
 	aqua_contoh.free()
 
 
@@ -249,7 +257,11 @@ func _semak_spawn_dan_simpan_muat_aqua() -> void:
 		_semak(str(sp.get("spawner_id")) == nama,
 			"%s spawner_id kekal ikut nama (%s)" % [nama, str(sp.get("spawner_id"))])
 
-	# Setiap spawner spawn husk tepat pada salah satu Marker2D dalam kawasan lama.
+	# Spawner1 dijangka spawn 5 husk (5..5); setiap spawner spawn tepat pada Marker2D.
+	var sp_awal: Node = aqua.get_node_or_null("HuskLurkerSpawner1")
+	var jumlah_awal_sah: bool = sp_awal != null and int(sp_awal.get("min_mobs")) == 5 \
+			and int(sp_awal.get("max_mobs")) == 5
+	_semak(jumlah_awal_sah, "HuskLurkerSpawner1 dijangka min_mobs=5, max_mobs=5 (spawn 5 husk)")
 	var posisi_sah := {}
 	for sp in spawners:
 		var nama := str(sp.name)
@@ -613,6 +625,8 @@ func _uji_mp() -> void:
 		return _senarai_husk_mp().size() >= 3)
 	var husks: Array = _senarai_husk_mp()
 	_semak(ada_husk, "MP2: server spawn banyak husk dan klien terima cermin husk (%d)" % husks.size())
+	_semak(husks.size() >= 20 and husks.size() <= 24,
+		"MP2b: jumlah husk ikut spawner 1=5 + 10..12 + 5..7 (20..24, dapat %d)" % husks.size())
 	var semua_dari_server: bool = not husks.is_empty()
 	var semua_skrip_mp: bool = not husks.is_empty()
 	for m in husks:

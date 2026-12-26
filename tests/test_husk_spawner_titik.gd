@@ -2,8 +2,10 @@ extends Node2D
 
 ## Ujian HuskSpawnerTitik (spawner husk titik tetap TheAquaHusk):
 ## - Jumlah Marker2D: Spawner1=10, Spawner2=12, Spawner3=7; skrip sendiri.
-## - Mob spawn tepat pada posisi Marker2D, tanpa ulang.
-## - Undian target_count 10..10, 10..12 dan 5..7.
+## - Spawner1 = 5..5 (garisan merah atas), Spawner2 = 10..12 (dua garisan
+##   kuning tengah), Spawner3 = 5..7 (garisan oren bawah).
+## - Mob spawn tepat pada posisi Marker2D, tanpa ulang; semua titik sah.
+## - Undian target_count 5..5, 10..12 dan 5..7.
 ## - Respawn ikut respawn_time dan kembali ke Marker2D.
 ## - Titik tidak sah (dalam dinding) dilangkau; tiada spawn paksa.
 ## - Save/load mengekalkan target_count dan posisi mob.
@@ -18,19 +20,24 @@ const JANGKA_TITIK := {
 }
 var POLY_LOKAL := {
 	"HuskLurkerSpawner1": PackedVector2Array([
-		Vector2(-285.0, -62.5), Vector2(285.0, -62.5),
-		Vector2(285.0, 62.5), Vector2(-285.0, 62.5)]),
+		Vector2(-350.0, 0.0), Vector2(260.0, 0.0),
+		Vector2(260.0, 230.0), Vector2(-350.0, 230.0)]),
 	"HuskLurkerSpawner2": PackedVector2Array([
-		Vector2(-60.0, -340.0), Vector2(60.0, -340.0),
-		Vector2(60.0, 340.0), Vector2(-60.0, 340.0)]),
+		Vector2(-135.0, -160.0), Vector2(140.0, -160.0),
+		Vector2(140.0, 320.0), Vector2(-135.0, 320.0)]),
 	"HuskLurkerSpawner3": PackedVector2Array([
-		Vector2(-280.0, -60.0), Vector2(280.0, -60.0),
-		Vector2(280.0, 60.0), Vector2(-280.0, 60.0)]),
+		Vector2(-300.0, -165.0), Vector2(265.0, -165.0),
+		Vector2(265.0, 90.0), Vector2(-300.0, 90.0)]),
 }
 const JANGKA_MAKS := {
-	"HuskLurkerSpawner1": 10,
+	"HuskLurkerSpawner1": 5,
 	"HuskLurkerSpawner2": 12,
 	"HuskLurkerSpawner3": 7,
+}
+const JANGKA_JULAT := {
+	"HuskLurkerSpawner1": [5, 5],
+	"HuskLurkerSpawner2": [10, 12],
+	"HuskLurkerSpawner3": [5, 7],
 }
 
 var lulus: bool = true
@@ -133,10 +140,13 @@ func _jalan() -> void:
 		var nama_ok: bool = true
 		var dalam_ok: bool = true
 		var jarak_ok: bool = true
+		var julat_ok: bool = false
 		if sp != null:
 			var skrip = sp.get_script()
 			var laluan: String = str(skrip.resource_path) if skrip != null else ""
 			skrip_ok = laluan.ends_with("/HuskSpawnerTitik.gd") and not laluan.ends_with("/MobSpawner.gd")
+			julat_ok = int(sp.get("min_mobs")) == int(JANGKA_JULAT[nama][0]) \
+				and int(sp.get("max_mobs")) == int(JANGKA_JULAT[nama][1])
 			marker = _markers(sp)
 			for i in marker.size():
 				var m: Marker2D = marker[i]
@@ -149,10 +159,12 @@ func _jalan() -> void:
 						jarak_ok = false
 		_semak(sp != null and skrip_ok,
 			"%s guna HuskSpawnerTitik.gd (bukan MobSpawner.gd)" % nama)
+		_semak(julat_ok,
+			"%s min_mobs/max_mobs = %d..%d" % [nama, int(JANGKA_JULAT[nama][0]), int(JANGKA_JULAT[nama][1])])
 		_semak(marker.size() == int(JANGKA_TITIK[nama]) and nama_ok,
 			"%s ada %d titik Marker2D bernama TitikSpawn_*" % [nama, int(JANGKA_TITIK[nama])])
 		_semak(dalam_ok and jarak_ok,
-			"%s: semua titik dalam kawasan spawn lama dan tidak bertindih" % nama)
+			"%s: semua titik dalam zon garisan spawn dan tidak bertindih" % nama)
 	aqua_contoh.free()
 
 	# --- 2) Mob spawn tepat pada Marker2D, tanpa ulang ---
@@ -165,6 +177,19 @@ func _jalan() -> void:
 	add_child(aqua)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	var semua_titik_sah: bool = true
+	var jumlah_titik: int = 0
+	for nama in JANGKA_TITIK:
+		var sp_sah := aqua.get_node_or_null(nama) as Node2D
+		if sp_sah == null:
+			semua_titik_sah = false
+			continue
+		for m in _markers(sp_sah):
+			jumlah_titik += 1
+			if not bool(sp_sah.call("posisi_sah_untuk_mob", (m as Marker2D).global_position)):
+				semua_titik_sah = false
+	_semak(semua_titik_sah and jumlah_titik == 29,
+		"semua %d titik Marker2D sah (tidak dalam dinding/pintu/terlalu rapat)" % jumlah_titik)
 	for nama in JANGKA_TITIK:
 		var sp := aqua.get_node(nama) as Node2D
 		var marker: Array = _markers(sp)
@@ -243,17 +268,17 @@ func _jalan() -> void:
 
 	# --- 4) Undian target_count ikut min_mobs..max_mobs ---
 	seed(246810)
-	var semua_10_10: bool = true
+	var semua_5_5: bool = true
 	for i in 15:
-		var sp_u := _buat_spawner_undi(10, 10)
+		var sp_u := _buat_spawner_undi(5, 5)
 		add_child(sp_u)
 		await get_tree().process_frame
 		await get_tree().process_frame
-		if int(sp_u.get("target_count")) != 10:
-			semua_10_10 = false
+		if int(sp_u.get("target_count")) != 5:
+			semua_5_5 = false
 		sp_u.queue_free()
 		await get_tree().process_frame
-	_semak(semua_10_10, "undian 10..10 sentiasa target_count 10")
+	_semak(semua_5_5, "undian 5..5 sentiasa target_count 5")
 
 	var undi_10_12: Array = []
 	var ok_10_12: bool = true

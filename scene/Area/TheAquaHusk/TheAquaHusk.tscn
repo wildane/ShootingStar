@@ -26,41 +26,41 @@ collision_mask = 0
 script = ExtResource("5_titik")
 mob_scene = ExtResource("3_husk")
 respawn_time = 25.0
-min_mobs = 10
-max_mobs = 10
+min_mobs = 5
+max_mobs = 5
 metadata/_edit_lock_ = true
 
 [node name="Container" type="Node" parent="HuskLurkerSpawner1"]
 
 [node name="TitikSpawn_1" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(-240, -60)
+position = Vector2(-262, 15.5)
 
 [node name="TitikSpawn_2" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(-120, -60)
+position = Vector2(-122, 15.5)
 
 [node name="TitikSpawn_3" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(0, -60)
+position = Vector2(18, 15.5)
 
 [node name="TitikSpawn_4" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(120, -60)
+position = Vector2(158, 15.5)
 
 [node name="TitikSpawn_5" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(240, -60)
+position = Vector2(246, 90.5)
 
 [node name="TitikSpawn_6" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(-240, 30)
+position = Vector2(246, 200.5)
 
 [node name="TitikSpawn_7" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(-120, 30)
+position = Vector2(168, 217.5)
 
 [node name="TitikSpawn_8" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(0, 30)
+position = Vector2(-242, 217.5)
 
 [node name="TitikSpawn_9" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(120, 30)
+position = Vector2(-334, 105.5)
 
 [node name="TitikSpawn_10" type="Marker2D" parent="HuskLurkerSpawner1"]
-position = Vector2(240, 30)
+position = Vector2(-334, 175.5)
 
 [node name="HuskLurkerSpawner2" type="Area2D" parent="." unique_id=1577170642]
 position = Vector2(277, 97)
@@ -76,40 +76,40 @@ metadata/_edit_lock_ = true
 [node name="Container" type="Node" parent="HuskLurkerSpawner2"]
 
 [node name="TitikSpawn_1" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(-30, -220)
+position = Vector2(-102, -137)
 
 [node name="TitikSpawn_2" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(30, -220)
+position = Vector2(-115, -53)
 
 [node name="TitikSpawn_3" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(-30, -120)
+position = Vector2(-119, 31)
 
 [node name="TitikSpawn_4" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(30, -120)
+position = Vector2(-119, 115)
 
 [node name="TitikSpawn_5" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(-30, -20)
+position = Vector2(-119, 199)
 
 [node name="TitikSpawn_6" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(30, -20)
+position = Vector2(-117, 283)
 
 [node name="TitikSpawn_7" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(-30, 80)
+position = Vector2(106, -142)
 
 [node name="TitikSpawn_8" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(30, 80)
+position = Vector2(120, -53)
 
 [node name="TitikSpawn_9" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(-30, 180)
+position = Vector2(119, 36)
 
 [node name="TitikSpawn_10" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(30, 180)
+position = Vector2(119, 125)
 
 [node name="TitikSpawn_11" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(-30, 280)
+position = Vector2(117, 214)
 
 [node name="TitikSpawn_12" type="Marker2D" parent="HuskLurkerSpawner2"]
-position = Vector2(30, 280)
+position = Vector2(115, 303)
 
 [node name="AquaHuskMiniBoss" parent="." unique_id=2013353578 instance=ExtResource("4_boss")]
 position = Vector2(272, -208)
@@ -135,25 +135,25 @@ metadata/_edit_lock_ = true
 [node name="Container" type="Node" parent="HuskLurkerSpawner3"]
 
 [node name="TitikSpawn_1" type="Marker2D" parent="HuskLurkerSpawner3"]
-position = Vector2(-180, -30)
+position = Vector2(-127, -147)
 
 [node name="TitikSpawn_2" type="Marker2D" parent="HuskLurkerSpawner3"]
-position = Vector2(-60, -30)
+position = Vector2(-197, -124)
 
 [node name="TitikSpawn_3" type="Marker2D" parent="HuskLurkerSpawner3"]
-position = Vector2(60, -30)
+position = Vector2(-277, -52)
 
 [node name="TitikSpawn_4" type="Marker2D" parent="HuskLurkerSpawner3"]
-position = Vector2(180, -30)
+position = Vector2(-182, 73)
 
 [node name="TitikSpawn_5" type="Marker2D" parent="HuskLurkerSpawner3"]
-position = Vector2(-120, 30)
+position = Vector2(108, -132)
 
 [node name="TitikSpawn_6" type="Marker2D" parent="HuskLurkerSpawner3"]
-position = Vector2(0, 30)
+position = Vector2(248, -37)
 
 [node name="TitikSpawn_7" type="Marker2D" parent="HuskLurkerSpawner3"]
-position = Vector2(120, 30)
+position = Vector2(183, 73)
 
 [node name="CollisionPolygon2D" type="CollisionPolygon2D" parent="StaticBody2D2" unique_id=422519977]
 polygon = PackedVector2Array(-8, 400, -64, 400, -64, 728, -8, 728, -8, 768, 192, 760, 184, 888, 232, 888, 224, 856, 224, 752, 184, 720, 152, 720, 8, 712, -32, 672, -32, 472, -16, 432, 24, 432, 64, 472, 152, 464, 160, 440, 168, 440, 168, 416, 160, 408, 136, 384, 136, 144, 136, -8, 160, -32, 152, -48, 152, -72, -40, -72, -48, -160, -48, -280, -16, -280, 8, -328, 200, -328, 288, -328, 440, -328, 536, -328, 568, -288, 576, -240, 592, -192, 592, -72, 544, -72, 440, -72, 400, -72, 400, -32, 416, -16, 416, 144, 408, 448, 520, 448, 544, 432, 576, 440, 584, 672, 528, 720, 336, 720, 320, 848, 304, 864, 304, 896, 360, 896, 360, 840, 352, 760, 560, 760, 560, 728, 616, 720, 616, 400, 560, 400, 560, -32, 616, -32, 624, -296, 584, -296, 584, -360, 376, -360, 288, -360, 184, -360, 120, -360, -24, -360, -24, -296, -64, -296, -64, -32, 0, -32)
