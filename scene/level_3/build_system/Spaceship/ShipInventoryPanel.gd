@@ -2453,22 +2453,29 @@ func _kuantiti_ikut_berat(jenis: String, id: String, diminta: int) -> int:
 			berat_k, StatusPemainRef.HAD_BERAT_KAPAL, id, diminta)
 	return diminta
 
-func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false) -> void:
+func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false,
+		indeks: int = -1) -> void:
 	if id == "" or jumlah <= 0 or kapal == null or not is_instance_valid(kapal):
 		return
 	if mod_sumber == "beg":
 		if arah != "ke_beg" and arah != "ke_kapal":
 			return
-		NetworkManager.send({
+		var mesej_b := {
 			"type": "beg_ambil" if arah == "ke_beg" else "beg_simpan",
 			"beg": int(kapal.get_meta("id_server", 0)),
 			"id": id, "jumlah": jumlah, "drag": drag,
-		})
+		}
+		if indeks >= 0:
+			mesej_b["indeks"] = indeks
+		NetworkManager.send(mesej_b)
 	else:
-		NetworkManager.send({
+		var mesej_k := {
 			"type": "kapal_pindah", "kapal": int(kapal.get_meta("id_server", 0)),
 			"id": id, "jumlah": jumlah, "arah": arah, "drag": drag,
-		})
+		}
+		if indeks >= 0:
+			mesej_k["indeks"] = indeks
+		NetworkManager.send(mesej_k)
 	Sfx.mainkan("klik", -8.0)
 
 ## Equip item dari beg ke slot Tool / Weapon, atau unequip jika item yang
@@ -2697,36 +2704,48 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 	segarkan()
 
 ## Seret stack: masukkan kepingan jenis ini dari beg ke kapal ikut had berat
-## destinasi. `sebagai_seret` = drag pemain (item non-stack bawa satu slot).
+## destinasi. `sebagai_seret` = drag pemain (item non-stack bawa satu slot;
+## stack hasil Split Half bawa kuantiti stack itu sahaja).
 ## Butang Up guna false supaya semua unit dihantar.
 func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
 		return
+	var senarai_p: Array = _senarai_inventori_pemain()
 	var jumlah_semasa: int = int(inv.bilangan_item(id))
 	if jumlah_semasa <= 0:
 		return
 	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
-	# Item non-stack: drag hanya bawa unit dari slot itu. Up/Down (bukan seret)
-	# masih memindah semua unit jenis yang sama.
+	# Drag item non-stack hanya bawa unit dari slot itu. Stack berbilang (hasil
+	# Split Half) pula hanya bawa kuantiti stack yang dipilih; item biasa kekal
+	# pindah semua unit jenis seperti tingkah laku lama.
+	var stack_berbilang: bool = boleh_stack and sebagai_seret \
+		and InventoriSusunRef.ada_banyak_stack(senarai_p, id) \
+		and int(data.get("kuantiti", 0)) > 0
 	var diminta: int = jumlah_semasa
-	if not boleh_stack and sebagai_seret:
+	if stack_berbilang:
 		diminta = clampi(int(data.get("kuantiti", 1)), 1, jumlah_semasa)
+	elif not boleh_stack and sebagai_seret:
+		diminta = clampi(int(data.get("kuantiti", 1)), 1, jumlah_semasa)
+	var indeks_src: int = InventoriSusunRef.cari_indeks_entri(senarai_p, data) if stack_berbilang else -1
 	if _kapal_mp():
-		_hantar_pindah_mp(id, diminta, "ke_kapal", sebagai_seret)
+		_hantar_pindah_mp(id, diminta, "ke_kapal", sebagai_seret, indeks_src if stack_berbilang else -1)
 		return
 	if not bool(kapal.call("boleh_simpan", id)):
 		return
 
 	var sumber: Dictionary = {}
-	for barang in inv.senarai_barang:
-		if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
-			if boleh_stack or is_same(barang, data):
-				sumber = barang
-				break
-			if sumber.is_empty():
-				sumber = barang
+	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_p.size():
+		sumber = senarai_p[indeks_src]
+	if sumber.is_empty():
+		for barang in inv.senarai_barang:
+			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
+				if boleh_stack or is_same(barang, data):
+					sumber = barang
+					break
+				if sumber.is_empty():
+					sumber = barang
 	if sumber.is_empty():
 		return
 	var ada: int = diminta
@@ -2735,9 +2754,16 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 		if ada <= 0:
 			return
 
-	var masa_simpan: Array = inv.masa_tamat_untuk(id, ada) if inv.has_method("masa_tamat_untuk") else []
+	var masa_simpan: Array = StatusPemainRef.salin_tamat(sumber, ada) \
+		if stack_berbilang else (inv.masa_tamat_untuk(id, ada) if inv.has_method("masa_tamat_untuk") else [])
 	_dalam_pindah = true
-	var ok_tolak: bool = _buang_satu_dari_beg(id, sumber) if (not boleh_stack and ada == 1) else inv.tolak_item(id, ada)
+	var ok_tolak: bool = false
+	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_p.size():
+		ok_tolak = InventoriSusunRef.tolak_entri_kuantiti(senarai_p, indeks_src, ada) > 0
+		if ok_tolak and inv.has_signal("inventory_dikemaskini"):
+			inv.emit_signal("inventory_dikemaskini")
+	else:
+		ok_tolak = _buang_satu_dari_beg(id, sumber) if (not boleh_stack and ada == 1) else inv.tolak_item(id, ada)
 	if not ok_tolak:
 		_dalam_pindah = false
 		return
@@ -2753,26 +2779,36 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 	segarkan()
 
 ## Seret stack: ambil kepingan jenis ini dari kapal ke beg ikut had berat
-## pemain. `sebagai_seret` = drag pemain (item non-stack ambil satu slot).
+## pemain. `sebagai_seret` = drag pemain (item non-stack ambil satu slot;
+## stack hasil Split Half ambil kuantiti stack itu sahaja).
 ## Butang Down guna false supaya semua unit dihantar.
 func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if inv == null or id.is_empty() or kapal == null or not is_instance_valid(kapal):
 		return
+	var senarai_k_var = kapal.get("simpanan")
+	var senarai_k: Array = senarai_k_var if typeof(senarai_k_var) == TYPE_ARRAY else []
 	var jumlah_ada: int = int(data.get("kuantiti", 0))
 	if kapal.has_method("bilangan_simpanan"):
 		jumlah_ada = int(kapal.call("bilangan_simpanan", id))
 	if jumlah_ada <= 0:
 		return
 	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
-	# Item non-stack: drag hanya ambil unit dari slot itu. Down (bukan seret)
-	# masih memindah semua unit jenis yang sama.
+	var stack_berbilang: bool = boleh_stack and sebagai_seret \
+		and InventoriSusunRef.ada_banyak_stack(senarai_k, id) \
+		and int(data.get("kuantiti", 0)) > 0
+	# Item non-stack: drag hanya ambil unit dari slot itu. Stack berbilang
+	# (Split Half): drag hanya ambil kuantiti stack yang dipilih. Down (bukan
+	# seret) masih memindah semua unit jenis yang sama.
 	var diminta: int = jumlah_ada
-	if not boleh_stack and sebagai_seret:
+	if stack_berbilang:
 		diminta = clampi(int(data.get("kuantiti", 1)), 1, jumlah_ada)
+	elif not boleh_stack and sebagai_seret:
+		diminta = clampi(int(data.get("kuantiti", 1)), 1, jumlah_ada)
+	var indeks_src: int = InventoriSusunRef.cari_indeks_entri(senarai_k, data) if stack_berbilang else -1
 	if _kapal_mp():
-		_hantar_pindah_mp(id, diminta, "ke_beg", sebagai_seret)
+		_hantar_pindah_mp(id, diminta, "ke_beg", sebagai_seret, indeks_src if stack_berbilang else -1)
 		return
 	var banyak: int = _kuantiti_ikut_berat("pemain", id, diminta)
 	if banyak <= 0:
@@ -2785,6 +2821,13 @@ func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 			if ambil_satu <= 0:
 				break
 			diambil += ambil_satu
+	elif stack_berbilang and indeks_src >= 0 and indeks_src < senarai_k.size():
+		diambil = InventoriSusunRef.tolak_entri_kuantiti(senarai_k, indeks_src, banyak)
+		if diambil > 0:
+			if kapal.has_signal("simpanan_dikemaskini"):
+				kapal.emit_signal("simpanan_dikemaskini")
+			if kapal.has_method("_segarkan_panel_jika_buka"):
+				kapal.call("_segarkan_panel_jika_buka")
 	else:
 		diambil = int(kapal.call("tolak_simpanan", id, banyak))
 	if diambil <= 0:

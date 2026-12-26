@@ -553,6 +553,7 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 	var id_item := str(data.get("id", ""))
 	var jumlah := int(data.get("jumlah", 1))
 	var arah := str(data.get("arah", ""))
+	var indeks_pindah := int(data.get("indeks", -1))
 	if int(k.get("penunggang", 0)) != id:
 		# Part 14: kapal rosak tiada penunggang; pemain dekat boleh ambil
 		# barang dari kapal rosak melalui panel inventori (arah ke_beg).
@@ -590,15 +591,23 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		var senarai: Array = _konteks_inventori_email(email)
+		var idx_src: int = _cari_indeks_entri_ikut_id(senarai, id_item, indeks_pindah)
 		var jumpa = null
-		for e in senarai:
-			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
-				jumpa = e
-				break
-		if jumpa == null or _inventori_bilangan(email, id_item) < jumlah:
-			_hantar_inventori(id)
-			_hantar_kapal_kepada(id)
-			return
+		if idx_src >= 0:
+			jumpa = senarai[idx_src]
+			if int(jumpa.get("kuantiti", 0)) < jumlah:
+				_hantar_inventori(id)
+				_hantar_kapal_kepada(id)
+				return
+		else:
+			for e in senarai:
+				if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+					jumpa = e
+					break
+			if jumpa == null or _inventori_bilangan(email, id_item) < jumlah:
+				_hantar_inventori(id)
+				_hantar_kapal_kepada(id)
+				return
 		if not boleh_stack_item(id_item):
 			if (k["simpanan"] as Array).size() + jumlah > KAPASITI_KAPAL:
 				_hantar_inventori(id)
@@ -612,11 +621,20 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 		var dura_kirim: int = int(data.get("durability", -1))
 		if dura_kirim < 0 and DurabilityRef.ada(id_item):
 			dura_kirim = DurabilityRef.nilai(jumpa)
-		if not _inventori_tolak_id(email, id_item, jumlah, dura_kirim):
+		var item_kapal: Dictionary = jumpa.duplicate(true)
+		var ok_tolak: bool = false
+		if idx_src >= 0:
+			ok_tolak = InventoriSusunRef.tolak_entri_kuantiti(senarai, idx_src, jumlah) == jumlah
+			if ok_tolak:
+				_inventori_klien[email] = senarai
+				_inventori_kotor = true
+				_simpan_inventori()
+		else:
+			ok_tolak = _inventori_tolak_id(email, id_item, jumlah, dura_kirim)
+		if not ok_tolak:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
-		var item_kapal: Dictionary = jumpa.duplicate(true)
 		item_kapal["masa_tamat"] = masa_ke_kapal
 		_kapal_simpan_tambah(k, item_kapal, jumlah)
 	else:
@@ -629,11 +647,18 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return
-		var entri: Variant = _kapal_entri_simpanan(k, id_item)
+		var senarai_k: Array = k["simpanan"]
+		var idx_k: int = _cari_indeks_entri_ikut_id(senarai_k, id_item, indeks_pindah)
+		var entri: Variant = null
 		var ada_kapal := 0
-		for e_k in (k["simpanan"] as Array):
-			if typeof(e_k) == TYPE_DICTIONARY and str(e_k.get("id", "")) == id_item:
-				ada_kapal += int(e_k.get("kuantiti", 0))
+		if idx_k >= 0:
+			entri = senarai_k[idx_k]
+			ada_kapal = int(entri.get("kuantiti", 0))
+		else:
+			entri = _kapal_entri_simpanan(k, id_item)
+			for e_k in senarai_k:
+				if typeof(e_k) == TYPE_DICTIONARY and str(e_k.get("id", "")) == id_item:
+					ada_kapal += int(e_k.get("kuantiti", 0))
 		if entri == null or ada_kapal < jumlah:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
@@ -646,7 +671,14 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			"masa_tamat": StatusPemainRef.salin_tamat(entri, jumlah),
 		})
 		var dura_ambil: int = int(data.get("durability", -1))
-		if _kapal_simpan_tolak(k, id_item, jumlah, dura_ambil) < jumlah:
+		if idx_k >= 0:
+			if InventoriSusunRef.tolak_entri_kuantiti(senarai_k, idx_k, jumlah) < jumlah:
+				_hantar_inventori(id)
+				_hantar_kapal_kepada(id)
+				return
+			k["simpanan"] = senarai_k
+			_kapal_kotor = true
+		elif _kapal_simpan_tolak(k, id_item, jumlah, dura_ambil) < jumlah:
 			_hantar_inventori(id)
 			_hantar_kapal_kepada(id)
 			return

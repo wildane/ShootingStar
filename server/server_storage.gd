@@ -594,17 +594,19 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		return
 	if aksi == "simpan":
 		var senarai: Array = _konteks_inventori_email(email)
-		var indeks := -1
-		for i in senarai.size():
-			if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item:
-				indeks = i
-				break
+		var idx_exact: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
+		var indeks := idx_exact
+		if indeks < 0:
+			for i in senarai.size():
+				if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item:
+					indeks = i
+					break
 		if indeks < 0:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
 		var sumber: Dictionary = senarai[indeks]
-		if DurabilityRef.ada(id_item) and data.has("durability"):
+		if idx_exact < 0 and DurabilityRef.ada(id_item) and data.has("durability"):
 			var dura_cari: int = int(data.get("durability", 100))
 			for i in senarai.size():
 				if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item and DurabilityRef.nilai(senarai[i]) == dura_cari:
@@ -614,12 +616,25 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		var ada := int(sumber.get("kuantiti", 0))
 		var ada_total := _inventori_bilangan(email, id_item)
 		var pindah := ada_total if ambil_semua else jumlah_raw
-		if pindah <= 0 or pindah > ada_total or ada <= 0:
+		if idx_exact >= 0:
+			if pindah <= 0 or pindah > ada:
+				_hantar(id, _storage_data(state))
+				_hantar_inventori(id)
+				return
+		elif pindah <= 0 or pindah > ada_total or ada <= 0:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
 		var masa_simpan_st: Array = StatusPemainRef.salin_tamat(sumber, pindah)
-		if not _tolak_bahan_inventori(email, id_item, pindah):
+		if idx_exact >= 0:
+			if InventoriSusunRef.tolak_entri_kuantiti(senarai, indeks, pindah) != pindah:
+				_hantar(id, _storage_data(state))
+				_hantar_inventori(id)
+				return
+			_inventori_klien[email] = senarai
+			_inventori_kotor = true
+			_simpan_inventori()
+		elif not _tolak_bahan_inventori(email, id_item, pindah):
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
@@ -661,16 +676,18 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		return
 	if aksi == "ambil":
 		var simpanan2: Array = _storage_bersih_simpanan(state.get("simpanan", []))
-		var indeks2 := -1
-		for i in simpanan2.size():
-			if str(simpanan2[i].get("id", "")) == id_item:
-				indeks2 = i
-				break
+		var idx_exact2: int = _cari_indeks_entri_ikut_id(simpanan2, id_item, int(data.get("indeks", -1)))
+		var indeks2 := idx_exact2
+		if indeks2 < 0:
+			for i in simpanan2.size():
+				if str(simpanan2[i].get("id", "")) == id_item:
+					indeks2 = i
+					break
 		if indeks2 < 0:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
-		if DurabilityRef.ada(id_item) and data.has("durability"):
+		if idx_exact2 < 0 and DurabilityRef.ada(id_item) and data.has("durability"):
 			var dura_a: int = int(data.get("durability", 100))
 			for i in simpanan2.size():
 				if typeof(simpanan2[i]) == TYPE_DICTIONARY and str(simpanan2[i].get("id", "")) == id_item and DurabilityRef.nilai(simpanan2[i]) == dura_a:
@@ -682,7 +699,12 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			if str(e2.get("id", "")) == id_item:
 				ada_total2 += int(e2.get("kuantiti", 0))
 		var pindah2 := ada_total2 if ambil_semua else jumlah_raw
-		if pindah2 <= 0 or pindah2 > ada_total2:
+		if idx_exact2 >= 0:
+			if pindah2 <= 0 or pindah2 > int(entri.get("kuantiti", 0)):
+				_hantar(id, _storage_data(state))
+				_hantar_inventori(id)
+				return
+		elif pindah2 <= 0 or pindah2 > ada_total2:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
 			return
@@ -697,19 +719,22 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 			return
 		var masa_ambil_st: Array = StatusPemainRef.salin_tamat(entri, pindah2)
 		var baki2 := pindah2
-		for i in range(simpanan2.size() - 1, -1, -1):
-			if baki2 <= 0:
-				break
-			var e2: Dictionary = simpanan2[i]
-			if str(e2.get("id", "")) != id_item:
-				continue
-			var ada2 := int(e2.get("kuantiti", 0))
-			var ambil2 := mini(ada2, baki2)
-			e2["kuantiti"] = ada2 - ambil2
-			StatusPemainRef.potong_tamat(e2, ambil2)
-			baki2 -= ambil2
-			if int(e2.get("kuantiti", 0)) <= 0:
-				simpanan2.remove_at(i)
+		if idx_exact2 >= 0:
+			baki2 -= InventoriSusunRef.tolak_entri_kuantiti(simpanan2, indeks2, pindah2)
+		else:
+			for i in range(simpanan2.size() - 1, -1, -1):
+				if baki2 <= 0:
+					break
+				var e2: Dictionary = simpanan2[i]
+				if str(e2.get("id", "")) != id_item:
+					continue
+				var ada2 := int(e2.get("kuantiti", 0))
+				var ambil2 := mini(ada2, baki2)
+				e2["kuantiti"] = ada2 - ambil2
+				StatusPemainRef.potong_tamat(e2, ambil2)
+				baki2 -= ambil2
+				if int(e2.get("kuantiti", 0)) <= 0:
+					simpanan2.remove_at(i)
 		state["simpanan"] = simpanan2
 		_inventori_tambah(email, {
 			"id": id_item,

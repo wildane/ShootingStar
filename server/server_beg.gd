@@ -313,6 +313,31 @@ func _beg_ambil(id: int, data: Dictionary) -> void:
 		_hantar_beg_kepada(id)
 		return
 	var senarai: Array = beg.get("simpanan", [])
+	var idx_ambil: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
+	if idx_ambil >= 0:
+		var e_idx: Dictionary = senarai[idx_ambil]
+		var ada_idx := int(e_idx.get("kuantiti", 0))
+		if ada_idx < jumlah:
+			_hantar_beg_kepada(id)
+			return
+		var salinan_idx := {
+			"id": id_item,
+			"nama": str(e_idx.get("nama", "Item")),
+			"ikon_path": _laluan_ikon_item(e_idx),
+			"scene_path": str(e_idx.get("scene_path", "")),
+			"masa_tamat": StatusPemainRef.salin_tamat(e_idx, jumlah),
+		}
+		if InventoriSusunRef.tolak_entri_kuantiti(senarai, idx_ambil, jumlah) < jumlah:
+			_hantar_beg_kepada(id)
+			return
+		beg["simpanan"] = senarai
+		_beg[str(id_beg)] = beg
+		_beg_kotor = true
+		_inventori_tambah(email, salinan_idx, jumlah)
+		_simpan_beg()
+		_hantar_beg()
+		_hantar_inventori(id)
+		return
 	for i in senarai.size():
 		var e = senarai[i]
 		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
@@ -366,35 +391,57 @@ func _beg_simpan(id: int, data: Dictionary) -> void:
 	if id_item == "" or id_item == "<null>" or jumlah <= 0:
 		_hantar_beg_kepada(id)
 		return
-	if _inventori_bilangan(email, id_item) < jumlah:
+	var senarai: Array = _konteks_inventori_email(email)
+	var idx_simpan: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
+	if idx_simpan >= 0:
+		if int(senarai[idx_simpan].get("kuantiti", 0)) < jumlah:
+			_hantar_beg_kepada(id)
+			return
+	elif _inventori_bilangan(email, id_item) < jumlah:
 		_hantar_beg_kepada(id)
 		return
-	var senarai: Array = _konteks_inventori_email(email)
 	var diambil: Array = []
 	var baki: int = jumlah
-	for i in range(senarai.size() - 1, -1, -1):
-		if baki <= 0:
-			break
-		var e = senarai[i]
-		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
-			continue
-		var ada := int(e.get("kuantiti", 0))
-		if ada <= 0:
-			continue
-		var ambil: int = mini(ada, baki)
+	if idx_simpan >= 0:
+		var e_idx: Dictionary = senarai[idx_simpan]
+		var ada_idx := int(e_idx.get("kuantiti", 0))
 		diambil.append({
 			"id": id_item,
-			"nama": str(e.get("nama", "Item")),
-			"ikon_path": _laluan_ikon_item(e),
-			"scene_path": str(e.get("scene_path", "")),
-			"masa_tamat": StatusPemainRef.salin_tamat(e, ambil),
-		}, )
-		diambil[diambil.size() - 1]["jumlah"] = ambil
-		e["kuantiti"] = ada - ambil
-		StatusPemainRef.potong_tamat(e, ambil)
-		if int(e["kuantiti"]) <= 0:
-			senarai.remove_at(i)
-		baki -= ambil
+			"nama": str(e_idx.get("nama", "Item")),
+			"ikon_path": _laluan_ikon_item(e_idx),
+			"scene_path": str(e_idx.get("scene_path", "")),
+			"masa_tamat": StatusPemainRef.salin_tamat(e_idx, jumlah),
+			"jumlah": jumlah,
+		})
+		e_idx["kuantiti"] = ada_idx - jumlah
+		StatusPemainRef.potong_tamat(e_idx, jumlah)
+		if int(e_idx["kuantiti"]) <= 0:
+			senarai.remove_at(idx_simpan)
+		baki = 0
+	else:
+		for i in range(senarai.size() - 1, -1, -1):
+			if baki <= 0:
+				break
+			var e = senarai[i]
+			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
+				continue
+			var ada := int(e.get("kuantiti", 0))
+			if ada <= 0:
+				continue
+			var ambil: int = mini(ada, baki)
+			diambil.append({
+				"id": id_item,
+				"nama": str(e.get("nama", "Item")),
+				"ikon_path": _laluan_ikon_item(e),
+				"scene_path": str(e.get("scene_path", "")),
+				"masa_tamat": StatusPemainRef.salin_tamat(e, ambil),
+			}, )
+			diambil[diambil.size() - 1]["jumlah"] = ambil
+			e["kuantiti"] = ada - ambil
+			StatusPemainRef.potong_tamat(e, ambil)
+			if int(e["kuantiti"]) <= 0:
+				senarai.remove_at(i)
+			baki -= ambil
 	if baki > 0:
 		_hantar_beg_kepada(id)
 		return

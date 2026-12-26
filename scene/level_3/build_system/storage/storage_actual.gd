@@ -1289,10 +1289,11 @@ func _kuantiti_ikut_berat_pemain(id: String, diminta: int) -> int:
 	return StatusPemainRef.kuantiti_ikut_baki_berat(
 		berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id, diminta)
 
-func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: bool = false) -> void:
+func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: bool = false,
+		indeks: int = -1) -> void:
 	if id_barang.is_empty():
 		return
-	NetworkManager.send({
+	var mesej := {
 		"type": "storage_aksi",
 		"x": global_position.x,
 		"y": global_position.y,
@@ -1300,7 +1301,10 @@ func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: boo
 		"id": id_barang,
 		"jumlah": jumlah,
 		"drag": drag,
-	})
+	}
+	if indeks >= 0:
+		mesej["indeks"] = indeks
+	NetworkManager.send(mesej)
 	# Bunyi sama seperti laluan SP selepas pindahan berjaya.
 	Sfx.mainkan("klik", -8.0)
 
@@ -1449,6 +1453,7 @@ func _cari_entri_untuk(data, id: String):
 
 # Masukkan kepingan satu jenis barang dari beg ke dalam peti (seret stack).
 # Item non-stack: drag hanya bawa unit dari slot itu; Up/Down pindah semua.
+# Stack berbilang (hasil Split Half): drag hanya bawa kuantiti stack dipilih.
 # Barang dalam peti dianggap dipindahkan sepenuhnya: beg tidak menyimpan salinan.
 func _simpan(data, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -1458,34 +1463,56 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 	if id.is_empty():
 		return
 	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
-	# Multiplayer: stack penuh dihantar -1; drag non-stack hanya 1 slot.
+	var data_dict: Dictionary = data if typeof(data) == TYPE_DICTIONARY else {}
+	var senarai_p_var = inv.get("senarai_barang") if inv != null else []
+	var senarai_p: Array = senarai_p_var if typeof(senarai_p_var) == TYPE_ARRAY else []
+	var ada_total: int = int(inv.bilangan_item(id)) if inv != null else 0
+	var stack_berbilang: bool = boleh_stack and sebagai_seret and inv != null \
+		and InventoriSusunRef.ada_banyak_stack(senarai_p, id) and kuantiti_slot > 0
+	# Multiplayer: stack biasa dihantar -1; drag non-stack atau Split Half hantar
+	# kuantiti tepat bersama indeks entri supaya server tolak stack yang dipilih.
 	if _pelanggan_multiplayer():
 		var jumlah_mp: int = -1
 		if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
 			jumlah_mp = kuantiti_slot
-		_hantar_aksi_storan("simpan", id, jumlah_mp, sebagai_seret)
+		elif stack_berbilang:
+			jumlah_mp = clampi(kuantiti_slot, 1, maxi(ada_total, 1))
+		var indeks_mp: int = InventoriSusunRef.cari_indeks_entri(senarai_p, data_dict) if stack_berbilang else -1
+		_hantar_aksi_storan("simpan", id, jumlah_mp, sebagai_seret, indeks_mp)
 		return
 	if inv == null:
 		return
-	var ada_total: int = int(inv.bilangan_item(id))
 	if ada_total <= 0:
 		return
 	var pindah: int = ada_total
-	if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
+	if stack_berbilang:
+		pindah = mini(kuantiti_slot, ada_total)
+	elif not boleh_stack and sebagai_seret and kuantiti_slot > 0:
 		pindah = mini(kuantiti_slot, ada_total)
 
+	var indeks_src: int = InventoriSusunRef.cari_indeks_entri(senarai_p, data_dict) if stack_berbilang else -1
 	# Data barang diambil dari beg supaya ikon dan scene_path boleh disimpan.
 	var sumber: Dictionary = {}
-	for barang in inv.senarai_barang:
-		if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
-			sumber = barang
-			break
+	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_p.size():
+		sumber = senarai_p[indeks_src]
+	if sumber.is_empty():
+		for barang in inv.senarai_barang:
+			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
+				sumber = barang
+				break
 	if sumber.is_empty():
 		return
 
-	var masa_masuk2: Array = inv.masa_tamat_untuk(id, pindah) if inv.has_method("masa_tamat_untuk") else []
+	var masa_masuk2: Array = StatusPemainRef.salin_tamat(sumber, pindah) \
+		if stack_berbilang else (inv.masa_tamat_untuk(id, pindah) if inv.has_method("masa_tamat_untuk") else [])
 	_dalam_pindah = true
-	if not inv.tolak_item(id, pindah):
+	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_p.size():
+		if InventoriSusunRef.tolak_entri_kuantiti(senarai_p, indeks_src, pindah) <= 0:
+			_dalam_pindah = false
+			return
+		if inv.has_signal("inventory_dikemaskini"):
+			inv.emit_signal("inventory_dikemaskini")
+	elif not inv.tolak_item(id, pindah):
 		_dalam_pindah = false
 		return
 	if not boleh_stack:
@@ -1518,6 +1545,7 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 
 # Ambil semula kepingan satu jenis barang dari peti ke beg (seret stack).
 # Item non-stack: drag hanya ambil unit dari slot itu; Down pindah semua.
+# Stack berbilang (hasil Split Half): drag hanya ambil kuantiti stack dipilih.
 func _ambil(data, sebagai_seret: bool = true) -> void:
 	var inv = get_node_or_null("/root/InventoryManager")
 	var pasangan: Array = _id_dan_kuantiti_slot(data)
@@ -1526,16 +1554,26 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 	if id.is_empty():
 		return
 	var boleh_stack: bool = InventoriSusunRef.boleh_stack(id)
-	# Multiplayer: stack penuh dihantar -1; drag non-stack hanya 1 slot.
+	var data_dict: Dictionary = data if typeof(data) == TYPE_DICTIONARY else {}
+	var senarai_s: Array = simpanan
+	var stack_berbilang: bool = boleh_stack and sebagai_seret \
+		and InventoriSusunRef.ada_banyak_stack(senarai_s, id) and kuantiti_slot > 0
+	# Multiplayer: stack biasa dihantar -1; drag non-stack atau Split Half hantar
+	# kuantiti tepat bersama indeks entri supaya server ambil stack yang dipilih.
 	if _pelanggan_multiplayer():
 		var jumlah_mp: int = -1
 		if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
 			jumlah_mp = kuantiti_slot
-		_hantar_aksi_storan("ambil", id, jumlah_mp, sebagai_seret)
+		elif stack_berbilang:
+			jumlah_mp = maxi(kuantiti_slot, 1)
+		var indeks_mp: int = InventoriSusunRef.cari_indeks_entri(senarai_s, data_dict) if stack_berbilang else -1
+		_hantar_aksi_storan("ambil", id, jumlah_mp, sebagai_seret, indeks_mp)
 		return
 	if inv == null:
 		return
-	var entri = _cari_entri_untuk(data, id)
+	var indeks_src: int = InventoriSusunRef.cari_indeks_entri(senarai_s, data_dict) if stack_berbilang else -1
+	var entri = senarai_s[indeks_src] if (indeks_src >= 0 and indeks_src < senarai_s.size()) \
+		else _cari_entri_untuk(data, id)
 	if entri == null:
 		return
 	var jumlah_ada: int = int(entri.get("kuantiti", 0))
@@ -1544,7 +1582,9 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 	if jumlah_ada <= 0:
 		return
 	var diminta: int = jumlah_ada
-	if not boleh_stack and sebagai_seret and kuantiti_slot > 0:
+	if stack_berbilang:
+		diminta = mini(kuantiti_slot, int(entri.get("kuantiti", 0)))
+	elif not boleh_stack and sebagai_seret and kuantiti_slot > 0:
 		diminta = mini(kuantiti_slot, jumlah_ada)
 	if diminta <= 0:
 		return
@@ -1568,7 +1608,10 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 	if banyak > 0:
 		inv.kemas_kini_selepas_batch()
 	var baki_ambil: int = banyak
-	if not boleh_stack and typeof(data) == TYPE_DICTIONARY and is_same(entri, data) \
+	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_s.size() \
+			and is_same(senarai_s[indeks_src], entri):
+		baki_ambil -= InventoriSusunRef.tolak_entri_kuantiti(senarai_s, indeks_src, baki_ambil)
+	if not boleh_stack and baki_ambil > 0 and typeof(data) == TYPE_DICTIONARY and is_same(entri, data) \
 			and baki_ambil <= int(entri.get("kuantiti", 0)):
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - baki_ambil)
 		StatusPemainRef.potong_tamat(entri, baki_ambil)

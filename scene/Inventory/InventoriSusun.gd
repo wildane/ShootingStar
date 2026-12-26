@@ -163,6 +163,54 @@ static func belah_entri(senarai: Array, indeks: int) -> Dictionary:
 		"indeks_baharu": senarai.size() - 1, "besar": besar, "kecil": kecil,
 	}
 
+## Cari indeks entri sebenar dalam `senarai`: padanan rujukan dahulu, kemudian
+## id + kuantiti (untuk data salinan). Pulang -1 jika tiada.
+static func cari_indeks_entri(senarai: Array, data: Dictionary) -> int:
+	if data.is_empty():
+		return -1
+	for i in senarai.size():
+		if typeof(senarai[i]) == TYPE_DICTIONARY and is_same(senarai[i], data):
+			return i
+	for i in senarai.size():
+		if typeof(senarai[i]) != TYPE_DICTIONARY:
+			continue
+		var e: Dictionary = senarai[i]
+		if str(e.get("id", "")) == str(data.get("id", "")) \
+				and int(e.get("kuantiti", 0)) == int(data.get("kuantiti", 0)):
+			return i
+	return -1
+
+## Benar bila ada lebih daripada satu stack untuk id yang sama (cth hasil Split Half).
+static func ada_banyak_stack(senarai: Array, id_item: String) -> bool:
+	if id_item.is_empty():
+		return false
+	var bil := 0
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item \
+				and int(e.get("kuantiti", 0)) > 0:
+			bil += 1
+			if bil > 1:
+				return true
+	return false
+
+## Tolak `jumlah` unit daripada entri tepat pada `indeks`. Mutasi senarai dan
+## pulangkan bilangan yang ditolak.
+static func tolak_entri_kuantiti(senarai: Array, indeks: int, jumlah: int) -> int:
+	if jumlah <= 0 or indeks < 0 or indeks >= senarai.size():
+		return 0
+	if typeof(senarai[indeks]) != TYPE_DICTIONARY:
+		return 0
+	var e: Dictionary = senarai[indeks]
+	var ada := int(e.get("kuantiti", 0))
+	var ambil := mini(ada, jumlah)
+	if ambil <= 0:
+		return 0
+	e["kuantiti"] = ada - ambil
+	StatusPemainRef.potong_tamat(e, ambil)
+	if int(e.get("kuantiti", 0)) <= 0:
+		senarai.remove_at(indeks)
+	return ambil
+
 static func _kunci_urut(data: Dictionary) -> Array:
 	var id_item := str(data.get("id", ""))
 	return [

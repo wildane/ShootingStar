@@ -270,6 +270,15 @@ func _cari_indeks_entri_belah(senarai: Array, id_item: String, indeks: int, juml
 			return i
 	return -1
 
+## Cari indeks entri sumber ikut indeks klien (jika sah) dan id item.
+## Dipakai pindah stack berbilang (hasil Split Half) supaya stack tepat ditolak.
+func _cari_indeks_entri_ikut_id(senarai: Array, id_item: String, indeks: int) -> int:
+	if indeks >= 0 and indeks < senarai.size():
+		var e = senarai[indeks]
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+			return indeks
+	return -1
+
 ## Split separuh item dalam inventori pemain (server-authoritative).
 func _inventori_belah(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
