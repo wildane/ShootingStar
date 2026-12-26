@@ -28,20 +28,40 @@ var _statik_solid: Dictionary = {}   # Vector2i -> true (luar pulau / hiasan / s
 var _dinamik_solid: Dictionary = {}  # Vector2i -> true (badan fizik pejal semasa)
 var _halangan_statik: Array = []     # {pos: Vector2 dunia, jejari: float}
 var _sedia: bool = false
+var _kotor: bool = false
 var _masa_kemas_terakhir: int = -100000
+var _frame_dinamik: int = -1
 var _versi_dinamik: int = 0
+var bil_bina_statik: int = 0
+var bil_kemas_dinamik: int = 0
+
+signal grid_berubah(versi: int)
 
 
 func _ready() -> void:
 	add_to_group("GridNavigasi")
 	_ibu = get_parent() as Node2D
+	set_process(false)
 	set_physics_process(false)
+	if is_inside_tree():
+		var tree := get_tree()
+		if not tree.node_added.is_connected(_on_nod_masuk):
+			tree.node_added.connect(_on_nod_masuk)
+		if not tree.node_removed.is_connected(_on_nod_keluar):
+			tree.node_removed.connect(_on_nod_keluar)
 	_sedia_grid()
 
 
-## Versi set halangan dinamik. Bot memakainya untuk tahu bila cache gridnya
+## Tanda grid kotor: hiasan/telur yang berubah akan dikemas sebelum path seterusnya.
+func tanda_kotor() -> void:
+	_kotor = true
+
+
+## Versi set halangan. Bot memakainya untuk tahu bila cache gridnya
 ## perlu dikosongkan.
 func versi_dinamik() -> int:
+	_sedia_grid()
+	_kemas_dinamik()
 	return _versi_dinamik
 
 
@@ -103,29 +123,67 @@ func cari_laluan(mula_dunia: Vector2, sasaran_dunia: Vector2) -> PackedVector2Ar
 
 # ---- BINA JADUAL STATIK ----
 
+func _on_nod_masuk(nod: Node) -> void:
+	if nod is Node2D:
+		call_deferred("_semak_nod_masuk", nod)
+
+
+func _semak_nod_masuk(nod: Node) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if _di_bekas_hiasan(nod):
+		tanda_kotor()
+
+
+func _on_nod_keluar(nod: Node) -> void:
+	if _di_bekas_hiasan(nod):
+		tanda_kotor()
+
+
+func _di_bekas_hiasan(nod: Node) -> bool:
+	var n: Node = nod
+	while n != null:
+		if n.name == "HiasanKoloniAnt" or n.name == "TelurSemut":
+			return true
+		n = n.get_parent()
+	return false
+
+
 func _sedia_grid() -> void:
-	if _sedia or _ibu == null or not is_instance_valid(_ibu):
-		return
-	var pol = _ibu.get("_poligon_dalam")
-	if not (pol is PackedVector2Array) or (pol as PackedVector2Array).size() < 3:
-		return
-	_poligon = pol as PackedVector2Array
-	var min_g := Vector2(INF, INF)
-	var max_g := Vector2(-INF, -INF)
-	for p in _poligon:
-		var g: Vector2 = _ibu.to_global(p)
-		min_g.x = minf(min_g.x, g.x)
-		min_g.y = minf(min_g.y, g.y)
-		max_g.x = maxf(max_g.x, g.x)
-		max_g.y = maxf(max_g.y, g.y)
-	var k0 := Vector2i(int(floor(min_g.x / SEL)), int(floor(min_g.y / SEL)))
-	var k1 := Vector2i(int(floor(max_g.x / SEL)), int(floor(max_g.y / SEL)))
-	_astar.region = Rect2i(k0, k1 - k0 + Vector2i.ONE)
-	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	_astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	_astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
-	_astar.update()
+	if not _sedia:
+		if _ibu == null or not is_instance_valid(_ibu):
+			return
+		var pol = _ibu.get("_poligon_dalam")
+		if not (pol is PackedVector2Array) or (pol as PackedVector2Array).size() < 3:
+			return
+		_poligon = pol as PackedVector2Array
+		var min_g := Vector2(INF, INF)
+		var max_g := Vector2(-INF, -INF)
+		for p in _poligon:
+			var g: Vector2 = _ibu.to_global(p)
+			min_g.x = minf(min_g.x, g.x)
+			min_g.y = minf(min_g.y, g.y)
+			max_g.x = maxf(max_g.x, g.x)
+			max_g.y = maxf(max_g.y, g.y)
+		var k0 := Vector2i(int(floor(min_g.x / SEL)), int(floor(min_g.y / SEL)))
+		var k1 := Vector2i(int(floor(max_g.x / SEL)), int(floor(max_g.y / SEL)))
+		_astar.region = Rect2i(k0, k1 - k0 + Vector2i.ONE)
+		_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		_astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		_astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+		_astar.update()
+		_sedia = true
+		_kotor = true
+	if _kotor:
+		_bina_statik_penuh()
+
+
+func _bina_statik_penuh() -> void:
+	bil_bina_statik += 1
+	var peta_lama: Dictionary = _statik_solid
 	_kumpul_halangan_statik()
+	_statik_solid = {}
+	# Semua sel di luar poligon pulau ialah halangan kekal.
 	var reg: Rect2i = _astar.region
 	for gy in range(reg.position.y, reg.end.y):
 		for gx in range(reg.position.x, reg.end.x):
@@ -133,7 +191,6 @@ func _sedia_grid() -> void:
 			if _dalam_pulau_dunia(_tengah_sel(t)):
 				continue
 			_statik_solid[t] = true
-			_astar.set_point_solid(t, true)
 	# Halangan bulat statik: hanya sel dalam kotak sempadannya disemak.
 	for h in _halangan_statik:
 		var pusat: Vector2 = h["pos"]
@@ -149,8 +206,24 @@ func _sedia_grid() -> void:
 					continue
 				if _tengah_sel(t).distance_to(pusat) <= rr:
 					_statik_solid[t] = true
-					_astar.set_point_solid(t, true)
-	_sedia = true
+	# Sel A* diselaraskan sekali; halangan dinamik sedia ada dikekalkan di atas.
+	for gy in range(reg.position.y, reg.end.y):
+		for gx in range(reg.position.x, reg.end.x):
+			var t2 := Vector2i(gx, gy)
+			_astar.set_point_solid(t2, _statik_solid.has(t2) or _dinamik_solid.has(t2))
+	_kotor = false
+	if not _peta_sama(peta_lama, _statik_solid):
+		_versi_dinamik += 1
+		grid_berubah.emit(_versi_dinamik)
+
+
+func _peta_sama(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for t in a:
+		if not b.has(t):
+			return false
+	return true
 
 
 func _kumpul_halangan_statik() -> void:
@@ -177,10 +250,16 @@ func _kumpul_halangan_statik() -> void:
 func _kemas_dinamik(paksa: bool = false) -> void:
 	if not _sedia:
 		return
+	var frame: int = Engine.get_physics_frames()
+	# Hadkan satu kemas setiap bingkai walaupun ramai semut/peminta serentak.
+	if frame == _frame_dinamik:
+		return
 	var kini: int = Time.get_ticks_msec()
 	if not paksa and kini - _masa_kemas_terakhir < SELA_DINAMIK_MS:
 		return
+	_frame_dinamik = frame
 	_masa_kemas_terakhir = kini
+	bil_kemas_dinamik += 1
 	var baru: Dictionary = {}
 	var ruang: PhysicsDirectSpaceState2D = null
 	if _ibu != null and is_instance_valid(_ibu) and _ibu.is_inside_tree():

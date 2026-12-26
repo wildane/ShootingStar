@@ -139,6 +139,7 @@ var _guard_jarak_laluan := 0.0
 var _guard_masa_tetingkap := 0
 
 func _ready() -> void:
+	add_to_group("BotPemain")
 	bot_input_lombong = BotInputLombongScript.new(self)
 	bot_nav_lombong = BotNavLombongScript.new(self)
 	bot_mine = BotMineScript.new(self)

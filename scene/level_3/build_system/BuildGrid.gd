@@ -1,6 +1,8 @@
 class_name BuildGrid
 extends Node2D
 
+signal tile_berubah
+
 ## Sistem bina grid pangkalan: lantai, dinding dan pintu.
 ##
 ## Peraturan penempatan (mengikut keputusan reka bentuk projek):
@@ -871,6 +873,7 @@ func kosongkan() -> void:
 	_baiki_kemajuan_terima.clear()
 	_baiki_kemajuan_masa_terima.clear()
 	_baiki_kemajuan_aktif.clear()
+	tile_berubah.emit()
 	PowerGrid.tanda_kotor_semua("grid_kosongkan")
 	queue_redraw()
 
@@ -906,6 +909,7 @@ func _buang_tile(g: Vector2i, pulih_lantai: bool = true) -> void:
 		_tile[g] = JENIS_LANTAI
 		_hp_tile[g] = HP_LANTAI
 		_bina_zon_lantai(g)
+	tile_berubah.emit()
 
 # ==========================================
 # SIMPAN / MUAT TILE
@@ -1117,6 +1121,7 @@ func muat_data_save(data: Dictionary, snap: bool = false) -> void:
 			_bina_kemajuan_masa_terima.erase(g)
 			_bina_kemajuan_aktif.erase(g)
 
+	tile_berubah.emit()
 	PowerGrid.tanda_kotor_semua("grid_muat")
 	queue_redraw()
 	_papar_bar_hp_rosak()
@@ -1823,6 +1828,7 @@ func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 	_status(NAMA_JENIS[jenis] + " built")
 	_bunyi("bina_siap", to_global(_tengah_sel(sasaran)), ISIPADU_BUNYI_SIAP)
 	_apung_keluli(-kos_bina)
+	tile_berubah.emit()
 	PowerGrid.tanda_kotor_semua("grid_bina")
 	queue_redraw()
 

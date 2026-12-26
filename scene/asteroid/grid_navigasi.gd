@@ -11,8 +11,10 @@ extends Node
 ## dilalui. Sel tanpa lantai, batu asteroid, dinding, pintu dan perabot
 ## (termasuk Pintu/PerabotNeutral) ialah halangan statik. Pemain dan mob
 ## (badan fizik) ialah halangan dinamik yang dikemas kini ikut kedudukan.
-## Perubahan BuildGrid dan objek perabot (bina/musnah, termasuk sync server MP)
-## dikesan automatik; `versi_dinamik()` naik bila peta boleh lalu berubah.
+## Grid statik dikemas hanya bila ditanda kotor (isyarat BuildGrid, perubahan
+## perabot, atau `tanda_kotor()`). Tiada kemas berkala; asteroid hanya aktif
+## bila bot wujud. Halangan dinamik dikemas ikut permintaan path secara
+## di-throttle (satu kemas setiap selang/bingkai).
 
 const SEL: float = 16.0
 const JENIS_LANTAI: int = 0
@@ -25,8 +27,7 @@ const JEJARI_AGEN: float = 10.0
 const BODY_MASK: int = 1 | 2 | 4 | 8 | 16 | 128
 ## Jejari carian sel bebas terdekat (dalam sel) bila mula/tuju di halangan.
 const CARI_SEL_MAKS: int = 24
-## Selang semakan statik/dinamik (ms). Tujuan: elak bina semula setiap bingkai.
-const SELANG_STATIK_MS: int = 50
+## Selang minimum kemas halangan dinamik (ms) untuk permintaan path.
 const SELANG_DINAMIK_MS: int = 40
 ## Kumpulan objek pejal sebenar di atas asteroid. BuildGrid tile dikesan
 ## melalui data `_tile` (jenis Floor/Wall/Door); perabot melalui kumpulan ini.
@@ -44,12 +45,14 @@ var _poligon_dalam_dunia: PackedVector2Array = PackedVector2Array()
 var _poligon_luar_dunia: PackedVector2Array = PackedVector2Array()
 var _sedia: bool = false
 var _versi_dinamik: int = 0
-var _tanda_keadaan: String = ""
+var _kotor: bool = true
+var _id_perabot: Dictionary = {}
+var bil_bina_ulang: int = 0
+var bil_kemas_dinamik: int = 0
 var _peta_boleh: Dictionary = {}    # Vector2i -> true (sel boleh dilalui, termasuk dinamik)
 var _statik_boleh: Dictionary = {}  # Vector2i -> true (sel boleh dilalui tanpa dinamik)
 var _dinamik_solid: Dictionary = {} # Vector2i -> true (disekat badan dinamik)
 var _frame_dinamik: int = -1
-var _ms_statik_akhir: int = 0
 var _ms_dinamik_akhir: int = 0
 var _floor: Dictionary = {}         # Vector2i -> true (tile Floor)
 var _dinding: Dictionary = {}       # Vector2i -> true (tile Wall)
@@ -60,15 +63,20 @@ var _perabot: Dictionary = {}       # Vector2i -> true (perabot/pintu fizikal)
 func _ready() -> void:
 	add_to_group("GridNavigasi")
 	_ibu = get_parent() as Node2D
-	set_process(true)
+	set_process(false)
+	set_physics_process(false)
+	if is_inside_tree():
+		var tree := get_tree()
+		if not tree.node_added.is_connected(_on_nod_masuk):
+			tree.node_added.connect(_on_nod_masuk)
+		if not tree.node_removed.is_connected(_on_nod_keluar):
+			tree.node_removed.connect(_on_nod_keluar)
+	_sambung_build_grid()
 	_sedia_grid()
-	_kemas_kini(true)
-
-
-func _process(_delta: float) -> void:
-	_sedia_grid()
-	_kemas_kini()
-	_kemas_dinamik()
+	_kotor = true
+	# Asteroid aktif hanya bila bot wujud; tanpa bot tiada kemas awal.
+	if _ada_pengguna():
+		_kemas_kini()
 
 
 ## Versi peta boleh lalu. Bot boleh guna nilai ini untuk tahu bila cache
@@ -236,58 +244,29 @@ func _sedia_grid() -> void:
 	_astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	_astar.update()
 	_sedia = true
-	_tanda_keadaan = ""
+
+
+## Tanda grid kotor: kemas statik akan dibuat sebelum permintaan path seterusnya.
+func tanda_kotor() -> void:
+	_kotor = true
+
+
+func _ada_pengguna() -> bool:
+	if not is_inside_tree():
+		return false
+	return not get_tree().get_nodes_in_group("BotPemain").is_empty()
 
 
 func _kemas_kini(paksa: bool = false) -> void:
 	_sedia_grid()
-	if not _sedia:
+	if not _sedia or not _ada_pengguna():
 		return
-	var kini := Time.get_ticks_msec()
-	if not paksa and _ms_statik_akhir > 0 and kini - _ms_statik_akhir < SELANG_STATIK_MS:
+	_sambung_build_grid()
+	if not _kotor and not paksa:
 		return
-	_ms_statik_akhir = kini
-	# Pastikan BuildGrid wujud dahulu; jika belum, grid kekal semua halangan
-	# sehingga tanda keadaan berubah (contoh tile server tiba di klien MP).
-	var tanda: String = _tanda_semasa()
-	if not paksa and tanda == _tanda_keadaan:
-		return
-	if tanda == _tanda_keadaan:
-		return
-	_tanda_keadaan = tanda
+	_kotor = false
 	_bina_ulang()
 
-
-func _tanda_semasa() -> String:
-	if _ibu == null or not is_instance_valid(_ibu):
-		return ""
-	# Cincangan murah: hash semua tile dan transform perabot (2 tempat perpuluhan,
-	# sama seperti tanda teks lama) tanpa susun kunci atau bina string besar.
-	var h: int = 2166136261
-	var bg: Node = _cari_build_grid()
-	if bg != null:
-		var tiles = bg.get("_tile")
-		if tiles is Dictionary:
-			for g in (tiles as Dictionary):
-				if not (g is Vector2i):
-					continue
-				h = int((h ^ hash(g)) * 16777619) & 0x7fffffff
-				h = int((h ^ int((tiles as Dictionary)[g])) * 16777619) & 0x7fffffff
-	if is_inside_tree():
-		var sudah: Dictionary = {}
-		for nama in KELOMPOK_PERABOT:
-			for nod in get_tree().get_nodes_in_group(nama):
-				if not is_instance_valid(nod) or not (nod is Node2D) or nod.is_queued_for_deletion():
-					continue
-				var id: int = nod.get_instance_id()
-				if sudah.has(id):
-					continue
-				sudah[id] = true
-				var t: Transform2D = (nod as Node2D).global_transform
-				h = int((h ^ id) * 16777619) & 0x7fffffff
-				for v in [t.origin.x, t.origin.y, t.x.x, t.x.y, t.y.x, t.y.y]:
-					h = int((h ^ int(round(float(v) * 100.0))) * 16777619) & 0x7fffffff
-	return "h%d" % h
 
 func _cari_build_grid() -> Node:
 	if not is_inside_tree():
@@ -300,7 +279,45 @@ func _cari_build_grid() -> Node:
 	return null
 
 
+func _sambung_build_grid() -> void:
+	var bg: Node = _cari_build_grid()
+	if bg != null and bg.has_signal("tile_berubah") and not bg.is_connected("tile_berubah", Callable(self, "tanda_kotor")):
+		bg.connect("tile_berubah", Callable(self, "tanda_kotor"))
+
+
+func _ialah_perabot(nod: Node) -> bool:
+	for nama in KELOMPOK_PERABOT:
+		if nod.is_in_group(nama):
+			return true
+	return false
+
+
+func _on_nod_masuk(nod: Node) -> void:
+	if not (nod is Node2D):
+		return
+	# Group perabot selalunya ditambah dalam _ready; semak pada bingkai yang sama.
+	call_deferred("_semak_nod_masuk", nod)
+
+
+func _semak_nod_masuk(nod: Node) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if nod.is_in_group("BuildGrid"):
+		_sambung_build_grid()
+	if _ialah_perabot(nod):
+		_id_perabot[nod.get_instance_id()] = true
+		tanda_kotor()
+
+
+func _on_nod_keluar(nod: Node) -> void:
+	var id: int = nod.get_instance_id()
+	if _id_perabot.has(id) or _ialah_perabot(nod):
+		_id_perabot.erase(id)
+		tanda_kotor()
+
+
 func _bina_ulang() -> void:
+	bil_bina_ulang += 1
 	_floor.clear()
 	_dinding.clear()
 	_pintu.clear()
@@ -358,19 +375,18 @@ func _peta_berbeza(a: Dictionary, b: Dictionary) -> bool:
 ## kini untuk sel yang berubah.
 func _kemas_dinamik(paksa: bool = false, senyap: bool = false) -> void:
 	_sedia_grid()
-	if not _sedia:
+	if not _sedia or not _ada_pengguna():
 		return
 	var frame: int = Engine.get_physics_frames()
-	if not paksa:
-		if frame == _frame_dinamik:
-			return
-		var kini := Time.get_ticks_msec()
-		if _ms_dinamik_akhir > 0 and kini - _ms_dinamik_akhir < SELANG_DINAMIK_MS:
-			return
-		_ms_dinamik_akhir = kini
-	else:
-		_ms_dinamik_akhir = Time.get_ticks_msec()
+	# Hadkan satu kemas setiap bingkai walaupun ramai peminta serentak.
+	if frame == _frame_dinamik:
+		return
+	var kini := Time.get_ticks_msec()
+	if not paksa and _ms_dinamik_akhir > 0 and kini - _ms_dinamik_akhir < SELANG_DINAMIK_MS:
+		return
 	_frame_dinamik = frame
+	_ms_dinamik_akhir = kini
+	bil_kemas_dinamik += 1
 	var baru_dinamik: Dictionary = {}
 	var ruang: PhysicsDirectSpaceState2D = null
 	if _ibu != null and is_instance_valid(_ibu) and _ibu.is_inside_tree():
@@ -455,6 +471,7 @@ func _kumpul_perabot() -> void:
 			if sudah.has(id):
 				continue
 			sudah[id] = true
+			_id_perabot[id] = true
 			var aabb: Rect2 = _aabb_keseluruhan(nod)
 			if aabb.size.x <= 0.0 or aabb.size.y <= 0.0:
 				continue

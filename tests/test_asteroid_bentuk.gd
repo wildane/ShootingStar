@@ -115,6 +115,9 @@ func _jalan() -> void:
 	for t in lantai:
 		bg._tile[t] = 0
 	add_child(bg)
+	var bot_grid := Node2D.new()
+	bot_grid.add_to_group("BotPemain")
+	add_child(bot_grid)
 	var ast := ASTEROID_SCENE.instantiate()
 	add_child(ast)
 	await _tunggu(100)
@@ -192,6 +195,7 @@ func _jalan() -> void:
 
 	ast.queue_free()
 	bg.queue_free()
+	bot_grid.queue_free()
 	await _tunggu(80)
 
 	# --- 4) _ready() ikut poligon yang diedit dalam scene, bukan jana semula ---

@@ -1,7 +1,7 @@
 extends Node2D
 
 ## Ujian optimasi grid navigasi asteroid (SP & MP):
-## - Semakan statik di-throttle tetapi perubahan tetap dikesan selepas selang.
+## - Grid statik hanya dikemas bila kotor; tiada kemas semula tanpa perubahan.
 ## - Kemas dinamik hanya mengemas sel berubah; A* konsisten dengan peta.
 ## - Laluan bot mengelak sel dinamik dan pulih bila badan bergerak.
 ## SP: default, MP: --mod=mp
@@ -58,6 +58,9 @@ func _astar_sama(grid: Node) -> bool:
 func _jalan() -> void:
 	if MODE == "mp":
 		NetworkManager.aktif = true
+	var bot := Node2D.new()
+	bot.add_to_group("BotPemain")
+	add_child(bot)
 	var bg := BuildGridPalsu.new()
 	bg.name = "BuildGrid"
 	bg.add_to_group("BuildGrid")
@@ -77,21 +80,24 @@ func _jalan() -> void:
 	_semak(grid != null and _astar_sama(grid), "%s1: A* konsisten dengan peta selepas bina" % tag)
 	_semak(grid.boleh_dilalui_sel(Vector2i(1, 1)), "%s2: sel tengah boleh dilalui sebelum halangan" % tag)
 
-	# Throttle statik: perubahan serta-merta belum diproses, selepas selang ya.
+	# Statik: tiada kemas semula tanpa perubahan; perubahan ditanda kotor terus.
 	grid.versi_dinamik()
+	var b0: int = int(grid.get("bil_bina_ulang"))
 	var v0: int = grid.versi_dinamik()
+	_semak(int(grid.get("bil_bina_ulang")) == b0 and grid.versi_dinamik() == v0,
+		"%s3: tiada perubahan -> grid statik tidak dikemas semula" % tag)
 	bg._tile[Vector2i(1, 0)] = 1
-	grid.versi_dinamik()
-	_semak(grid.versi_dinamik() == v0 and grid.boleh_dilalui(Vector2(24.0, 8.0)),
-		"%s3: semakan statik di-throttle (belum bina semula serta-merta)" % tag)
-	await _tunggu(90)
+	grid.tanda_kotor()
 	var v1: int = grid.versi_dinamik()
-	_semak(v1 > v0 and grid.semak_sel(Vector2i(1, 0)).get("sebab", "") == "dinding",
-		"%s4: selepas selang, dinding dikesan dan versi naik" % tag)
+	_semak(v1 > v0 and int(grid.get("bil_bina_ulang")) == b0 + 1
+		and grid.semak_sel(Vector2i(1, 0)).get("sebab", "") == "dinding",
+		"%s4: dinding ditanda kotor -> dikemas sekali dan versi naik" % tag)
 	bg._tile[Vector2i(1, 0)] = 0
-	await _tunggu(90)
-	_semak(grid.boleh_dilalui_sel(Vector2i(1, 0)) and grid.versi_dinamik() > v1,
-		"%s5: dinding dibuang, sel pulih dan versi naik" % tag)
+	grid.tanda_kotor()
+	await _tunggu(20)
+	_semak(grid.boleh_dilalui_sel(Vector2i(1, 0)) and grid.versi_dinamik() > v1
+		and int(grid.get("bil_bina_ulang")) == b0 + 2,
+		"%s5: dinding dibuang -> sel pulih, versi naik, satu kemas" % tag)
 
 	# Halangan dinamik: sel berubah sahaja, laluan bot mengelak.
 	var v2: int = grid.versi_dinamik()
@@ -128,6 +134,7 @@ func _jalan() -> void:
 		"%s12: badan dibuang, sel pulih sepenuhnya" % tag)
 	ast.queue_free()
 	bg.queue_free()
+	bot.queue_free()
 	await _tunggu(60)
 	if MODE == "mp":
 		NetworkManager.aktif = false

@@ -80,6 +80,9 @@ func _cari_sel_batu(grid: Node) -> Variant:
 	return null
 
 func _uji_asteroid(tag: String) -> void:
+	var bot := Node2D.new()
+	bot.add_to_group("BotPemain")
+	add_child(bot)
 	var bg := BuildGridPalsu.new()
 	bg.name = "BuildGrid"
 	bg.add_to_group("BuildGrid")
@@ -128,6 +131,7 @@ func _uji_asteroid(tag: String) -> void:
 	# Dinding -> halangan; buang dinding -> tiada floor; bina floor -> boleh lalu.
 	var versi0: int = grid.versi_dinamik()
 	bg._tile[Vector2i(1, 0)] = 1
+	grid.tanda_kotor()
 	await _tunggu(60)
 	var sem_wall: Dictionary = grid.semak_sel(Vector2i(1, 0))
 	_semak(not sem_wall.get("boleh_dilalui", true) and sem_wall.get("sebab", "") == "dinding"
@@ -135,6 +139,7 @@ func _uji_asteroid(tag: String) -> void:
 		and grid.versi_dinamik() > versi0,
 		"%s9: dinding yang dibina jadi halangan dan naikkan versi" % tag)
 	bg._tile.erase(Vector2i(1, 0))
+	grid.tanda_kotor()
 	await _tunggu(60)
 	var sem_erase: Dictionary = grid.semak_sel(Vector2i(1, 0))
 	_semak(not sem_erase.get("boleh_dilalui", true)
@@ -142,6 +147,7 @@ func _uji_asteroid(tag: String) -> void:
 		"%s10: struktur dibuang kemas kini sel kepada tiada_floor" % tag)
 	var versi2: int = grid.versi_dinamik()
 	bg._tile[Vector2i(1, 0)] = 0
+	grid.tanda_kotor()
 	await _tunggu(60)
 	_semak(grid.boleh_dilalui_sel(Vector2i(1, 0)) and grid.versi_dinamik() > versi2,
 		"%s11: lantai dibina semula boleh dilalui dan naikkan versi" % tag)
@@ -191,6 +197,7 @@ func _uji_asteroid(tag: String) -> void:
 
 	ast.queue_free()
 	bg.queue_free()
+	bot.queue_free()
 	await _tunggu(80)
 
 func _uji_ant(tag: String) -> void:
