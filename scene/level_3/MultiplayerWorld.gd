@@ -5813,6 +5813,18 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 			if typeof(_kp) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_kitchen_bina({"x": float(_kp.get("x", 0.0)), "y": float(_kp.get("y", 0.0)), "hp": int(_kp.get("hp", 2)), "craft": _kp.get("craft", {})})
+	var fabricator_neutral_arr = data.get("fabricator_neutral", [])
+	if fabricator_neutral_arr is Array:
+		for _fn in fabricator_neutral_arr:
+			if typeof(_fn) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_fabricator_state({"x": float(_fn.get("x", 0.0)), "y": float(_fn.get("y", 0.0)), "keadaan": _fn.get("keadaan", {})})
+	var kitchen_neutral_arr = data.get("kitchen_neutral", [])
+	if kitchen_neutral_arr is Array:
+		for _kn in kitchen_neutral_arr:
+			if typeof(_kn) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_kitchen_state({"x": float(_kn.get("x", 0.0)), "y": float(_kn.get("y", 0.0)), "keadaan": _kn.get("keadaan", {})})
 	var smelter_pemain_arr = data.get("smelter_pemain", [])
 	if smelter_pemain_arr is Array:
 		for _sm in smelter_pemain_arr:
@@ -6022,7 +6034,8 @@ func _main_kesan_fabricator_state(data: Dictionary) -> void:
 	for s in get_tree().get_nodes_in_group("Smelter"):
 		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
 			continue
-		if not bool(s.get_meta("server_spawned", false)):
+		var neutral := s.is_in_group("PerabotNeutral")
+		if not bool(s.get_meta("server_spawned", false)) and not neutral:
 			continue
 		if str(s.get("nama_stesen")) != "Fabricator":
 			continue
@@ -6166,7 +6179,8 @@ func _main_kesan_kitchen_state(data: Dictionary) -> void:
 	for s in get_tree().get_nodes_in_group("Smelter"):
 		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
 			continue
-		if not bool(s.get_meta("server_spawned", false)):
+		var neutral := s.is_in_group("PerabotNeutral")
+		if not bool(s.get_meta("server_spawned", false)) and not neutral:
 			continue
 		if str(s.get("nama_stesen")) != "Kitchen":
 			continue

@@ -236,9 +236,10 @@ func _ready() -> void:
 	if inv and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_kemas_kini_ui):
 			inv.inventory_dikemaskini.connect(_kemas_kini_ui)
-	var _mp_smelter := bool(get_meta("server_spawned", false))
+	var _mp_smelter := bool(get_meta("server_spawned", false)) or nama_stesen != "Smelter"
 	if _mp_smelter:
-		# Player-built smelter: state datang melalui MultiplayerWorld (smelter_state).
+		# Player-built smelter atau stesen bukan Smelter (Fabricator/Kitchen):
+		# state datang melalui laluan MultiplayerWorld masing-masing.
 		pass
 	else:
 		if NetworkManager.has_signal("smelter_update"):
@@ -753,11 +754,16 @@ func _senarai_simpanan_berdekatan() -> Array:
 				hasil.append(nod)
 	return hasil
 
+## Senarai resipi untuk Repair/Scrap. Fabricator neutral boleh guna senarai
+## penuh Fabricator walaupun menu Craft-nya dihadkan.
+func _resipi_dur() -> Array:
+	return senarai_resipi
+
 func _entri_repair(data: Dictionary, sumber: String, slot: String = "", jenis: String = "") -> Dictionary:
 	var id := str(data.get("id", ""))
 	if id.is_empty() or not DurabilityRef.ada(id):
 		return {}
-	var resipi: Dictionary = DurabilityRef.cari_resipi(senarai_resipi, id)
+	var resipi: Dictionary = DurabilityRef.cari_resipi(_resipi_dur(), id)
 	if resipi.is_empty():
 		return {}
 	var dur: int = DurabilityRef.nilai(data)
@@ -811,7 +817,7 @@ func _senarai_scrap() -> Array[Dictionary]:
 			continue
 		var data: Dictionary = e
 		var id := str(data.get("id", ""))
-		var resipi: Dictionary = DurabilityRef.cari_resipi(senarai_resipi, id)
+		var resipi: Dictionary = DurabilityRef.cari_resipi(_resipi_dur(), id)
 		if resipi.is_empty():
 			i += 1
 			continue

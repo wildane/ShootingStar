@@ -6,7 +6,11 @@ const FabricatorActualRef := preload("res://scene/level_3/build_system/fabricato
 const FAIL_FABRICATOR_PEMAIN := "user://fabricator_pemain_state.json"
 const FAIL_FABRICATOR := "user://fabricator_pemain_state.json"
 const FAIL_FABRICATOR_PLAN := "user://fabricator_plan_state.json"
+const FAIL_FABRICATOR_NEUTRAL := "user://fabricator_neutral.json"
+# Indeks FABRICATOR_RESIPI yang dibenarkan untuk Fabricator neutral: Gun, Pickaxe, Drill.
+const FABRICATOR_NEUTRAL_RESIPI: Array = [9, 10, 11]
 var _fabricator_pemain: Array = [] # Array of {x, y, hp, craft}
+var _fabricator_neutral: Array = [] # Stesen neutral peta: {x, y, hp, neutral, id, craft}
 var _plan_fabricator: Array = [] # Array of {x, y}
 
 func _muat_fabricator_pemain() -> void:
@@ -49,7 +53,59 @@ func _muat_fabricator_pemain() -> void:
 		fab.set_meta(RepairStrukturRef.KUNCI_MAKS, hpmax)
 	print("[Server] %d fabrikator pemain dimuatkan" % _fabricator_pemain.size())
 
+func _muat_fabricator_neutral() -> void:
+	_fabricator_neutral.clear()
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var simpan: Dictionary = {}
+	if FileAccess.file_exists(FAIL_FABRICATOR_NEUTRAL):
+		var f := FileAccess.open(FAIL_FABRICATOR_NEUTRAL, FileAccess.READ)
+		if f != null:
+			var data = JSON.parse_string(f.get_as_text())
+			f.close()
+			if typeof(data) == TYPE_ARRAY:
+				for e in data:
+					if typeof(e) == TYPE_DICTIONARY:
+						simpan[str(e.get("id", ""))] = e
+	for n in _dunia.get_tree().get_nodes_in_group("PerabotNeutral"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if str(n.get("nama_stesen")) != "Fabricator":
+			continue
+		var pos: Vector2 = (n as Node2D).global_position
+		var craft: Dictionary = _fabricator_pemain_default()
+		craft["resipi"] = FABRICATOR_NEUTRAL_RESIPI[0]
+		var tersimpan = simpan.get(str(n.name), {})
+		if typeof(tersimpan) == TYPE_DICTIONARY and typeof(tersimpan.get("craft", null)) == TYPE_DICTIONARY:
+			craft = (tersimpan.get("craft", {}) as Dictionary).duplicate(true)
+		var entry := {"x": pos.x, "y": pos.y, "hp": RepairStrukturRef.HP_LALAI, "neutral": true, "id": str(n.name), "craft": craft}
+		_fabricator_pemain_bersihkan(entry)
+		_fabricator_neutral.append(entry)
+	print("[Server] %d fabricator neutral dimuatkan" % _fabricator_neutral.size())
+
+func _simpan_fabricator_neutral() -> void:
+	var senarai: Array = []
+	for s in _fabricator_neutral:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		_fabricator_pemain_bersihkan(s)
+		senarai.append({"id": str(s.get("id", "")), "craft": (s.get("craft", _fabricator_pemain_default()) as Dictionary).duplicate(true)})
+	var f := FileAccess.open(FAIL_FABRICATOR_NEUTRAL, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(senarai))
+	f.close()
+
+func _fabricator_neutral_cari(pos: Vector2) -> Dictionary:
+	for s in _fabricator_neutral:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		if Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))).distance_to(pos) <= 8.0:
+			return s
+	return {}
+
 func _simpan_fabricator_pemain() -> void:
+	_simpan_fabricator_neutral()
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var senarai: Array = []
@@ -149,6 +205,8 @@ func _fabricator_pemain_bersihkan(s: Dictionary) -> void:
 	if not s.has("has_power"):
 		s["has_power"] = true
 	var r: int = _fabricator_resipi_sah(int(s.get("resipi", 0)))
+	if bool(s.get("neutral", false)) and not FABRICATOR_NEUTRAL_RESIPI.has(r):
+		r = int(FABRICATOR_NEUTRAL_RESIPI[0])
 	s["resipi"] = r if r >= 0 else 0
 	s["kuantiti"] = clampi(int(s.get("kuantiti", 1)), 1, 99)
 	s["sedang"] = bool(s.get("sedang", false))
@@ -249,7 +307,12 @@ func _tick_fabricator_pemain(delta: float) -> void:
 	var ada_perubahan := false
 	var ada_sedang := false
 	var pos_siap: Array[Vector2] = []
+	var semua_state: Array = []
 	for s in _fabricator_pemain:
+		semua_state.append(s)
+	for s in _fabricator_neutral:
+		semua_state.append(s)
+	for s in semua_state:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
 		_fabricator_pemain_bersihkan(s)
@@ -315,7 +378,7 @@ func _tick_fabricator_pemain(delta: float) -> void:
 			# jangan siar setiap frame; snapshot/kesan berkala cukup
 		else:
 			s["masa"] = 0.0
-	for s in _fabricator_pemain:
+	for s in semua_state:
 		if typeof(s) == TYPE_DICTIONARY:
 			s["has_power"] = _fabricator_pemain_ada_kuasa(s)
 			_fabricator_pemain_bersihkan(s)
@@ -330,7 +393,7 @@ func _tick_fabricator_pemain(delta: float) -> void:
 	if perlu_simpan:
 		_simpan_fabricator_pemain()
 	if ada_perubahan:
-		for s in _fabricator_pemain:
+		for s in semua_state:
 			if typeof(s) == TYPE_DICTIONARY:
 				_hantar_fabricator_pemain_state(s)
 	for pos in pos_siap:
@@ -344,7 +407,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 		return
 	var resipi: int = _fabricator_resipi_sah(int(data.get("resipi", s.get("resipi", 0))))
 	if aksi == "pilih_resipi" or aksi == "kuantiti":
-		if resipi < 0:
+		if resipi < 0 or (bool(s.get("neutral", false)) and not FABRICATOR_NEUTRAL_RESIPI.has(resipi)):
 			_hantar_fabricator_pemain_state_kepada(id, s)
 			return
 		if not bool(s.get("sedang", false)):
@@ -383,7 +446,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 		_hantar_fabricator_pemain_state_kepada(id, s)
 		return
 	if aksi == "craft":
-		if resipi < 0:
+		if resipi < 0 or (bool(s.get("neutral", false)) and not FABRICATOR_NEUTRAL_RESIPI.has(resipi)):
 			_hantar_fabricator_pemain_state_kepada(id, s)
 			return
 		if bool(s.get("sedang", false)):
@@ -491,6 +554,10 @@ func _fabricator_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "plan tiada"})
 		return
 	for s in _fabricator_pemain:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
+			return
+	for s in _fabricator_neutral:
 		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
 			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
@@ -654,6 +721,9 @@ func _fabricator_demolish(id: int, data: Dictionary) -> void:
 ## Hook Repair/Scrap item: guna state Fabricator di posisi pemain dan
 ## simpan hasil scrap ke slot output kongsi (hasil craft) Fabricator itu.
 func _dur_fabricator_di(pos: Vector2) -> Dictionary:
+	var sn := _fabricator_neutral_cari(pos)
+	if not sn.is_empty():
+		return sn
 	return _fabricator_pemain_cari(pos)
 
 func _dur_fabricator_tambah_output(keadaan: Dictionary, produk: Dictionary) -> bool:
@@ -674,6 +744,10 @@ func _fabricator_aksi(id: int, data: Dictionary) -> void:
 		return
 	if data.has("x") and data.has("y"):
 		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+		var sn := _fabricator_neutral_cari(pos)
+		if not sn.is_empty():
+			_fabricator_pemain_aksi(id, data, pos, sn, email)
+			return
 		var s := _fabricator_pemain_cari(pos)
 		if not s.is_empty():
 			_fabricator_pemain_aksi(id, data, pos, s, email)

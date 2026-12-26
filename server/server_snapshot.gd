@@ -73,6 +73,18 @@ func _hantar_snapshot_binaan(id: int) -> void:
 		if typeof(p) != TYPE_DICTIONARY:
 			continue
 		plan_kitchen.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
+	var fabricator_neutral := []
+	for s in _fabricator_neutral:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		var data_fn := _fabricator_pemain_data(s)
+		fabricator_neutral.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0)), "keadaan": data_fn.get("keadaan", {})})
+	var kitchen_neutral := []
+	for s in _kitchen_neutral:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		var data_kn := _kitchen_pemain_data(s)
+		kitchen_neutral.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0)), "keadaan": data_kn.get("keadaan", {})})
 	var storage := []
 	for s in _storage:
 		if typeof(s) != TYPE_DICTIONARY:
@@ -105,5 +117,5 @@ func _hantar_snapshot_binaan(id: int) -> void:
 	penyelidikan.erase("kesan")
 	var factory := _factory_snapshot()
 	var plan_factory := _factory_snapshot_plan()
-	_hantar(id, _snap_berikut({"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret, "research": research, "plan_research": plan_research, "penyelidikan": penyelidikan, "factory": factory, "plan_factory": plan_factory}))
+	_hantar(id, _snap_berikut({"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "fabricator_neutral": fabricator_neutral, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "kitchen_neutral": kitchen_neutral, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret, "research": research, "plan_research": plan_research, "penyelidikan": penyelidikan, "factory": factory, "plan_factory": plan_factory}))
 

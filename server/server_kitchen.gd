@@ -5,7 +5,11 @@ extends "res://server/server_fabricator.gd"
 const KitchenActualRef := preload("res://scene/level_3/build_system/kitchen_table/kitchen_table_actual.gd")
 const FAIL_KITCHEN_PEMAIN := "user://kitchen_pemain_state.json"
 const FAIL_KITCHEN_PLAN := "user://kitchen_plan_state.json"
+const FAIL_KITCHEN_NEUTRAL := "user://kitchen_neutral.json"
+# Indeks KITCHEN_RESIPI yang dibenarkan untuk Kitchen neutral: Cooked Fish sahaja.
+const KITCHEN_NEUTRAL_RESIPI: Array = [4]
 var _kitchen_pemain: Array = [] # Array of {x, y, hp, craft}
+var _kitchen_neutral: Array = [] # Stesen neutral peta: {x, y, hp, neutral, id, craft}
 var _plan_kitchen: Array = [] # Array of {x, y}
 
 func _muat_kitchen_pemain() -> void:
@@ -48,7 +52,59 @@ func _muat_kitchen_pemain() -> void:
 		kc.set_meta(RepairStrukturRef.KUNCI_MAKS, hpmax)
 	print("[Server] %d kitchen pemain dimuatkan" % _kitchen_pemain.size())
 
+func _muat_kitchen_neutral() -> void:
+	_kitchen_neutral.clear()
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var simpan: Dictionary = {}
+	if FileAccess.file_exists(FAIL_KITCHEN_NEUTRAL):
+		var f := FileAccess.open(FAIL_KITCHEN_NEUTRAL, FileAccess.READ)
+		if f != null:
+			var data = JSON.parse_string(f.get_as_text())
+			f.close()
+			if typeof(data) == TYPE_ARRAY:
+				for e in data:
+					if typeof(e) == TYPE_DICTIONARY:
+						simpan[str(e.get("id", ""))] = e
+	for n in _dunia.get_tree().get_nodes_in_group("PerabotNeutral"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if str(n.get("nama_stesen")) != "Kitchen":
+			continue
+		var pos: Vector2 = (n as Node2D).global_position
+		var craft: Dictionary = _kitchen_pemain_default()
+		craft["resipi"] = KITCHEN_NEUTRAL_RESIPI[0]
+		var tersimpan = simpan.get(str(n.name), {})
+		if typeof(tersimpan) == TYPE_DICTIONARY and typeof(tersimpan.get("craft", null)) == TYPE_DICTIONARY:
+			craft = (tersimpan.get("craft", {}) as Dictionary).duplicate(true)
+		var entry := {"x": pos.x, "y": pos.y, "hp": RepairStrukturRef.HP_LALAI, "neutral": true, "id": str(n.name), "craft": craft}
+		_kitchen_pemain_bersihkan(entry)
+		_kitchen_neutral.append(entry)
+	print("[Server] %d kitchen neutral dimuatkan" % _kitchen_neutral.size())
+
+func _simpan_kitchen_neutral() -> void:
+	var senarai: Array = []
+	for s in _kitchen_neutral:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		_kitchen_pemain_bersihkan(s)
+		senarai.append({"id": str(s.get("id", "")), "craft": (s.get("craft", _kitchen_pemain_default()) as Dictionary).duplicate(true)})
+	var f := FileAccess.open(FAIL_KITCHEN_NEUTRAL, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(senarai))
+	f.close()
+
+func _kitchen_neutral_cari(pos: Vector2) -> Dictionary:
+	for s in _kitchen_neutral:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		if Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))).distance_to(pos) <= 8.0:
+			return s
+	return {}
+
 func _simpan_kitchen_pemain() -> void:
+	_simpan_kitchen_neutral()
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var senarai: Array = []
@@ -147,6 +203,8 @@ func _kitchen_pemain_bersihkan(s: Dictionary) -> void:
 	if not s.has("has_power"):
 		s["has_power"] = true
 	var r: int = _kitchen_resipi_sah(int(s.get("resipi", 0)))
+	if bool(s.get("neutral", false)) and not KITCHEN_NEUTRAL_RESIPI.has(r):
+		r = int(KITCHEN_NEUTRAL_RESIPI[0])
 	s["resipi"] = r
 	s["kuantiti"] = clampi(int(s.get("kuantiti", 1)), 1, 99)
 	s["sedang"] = bool(s.get("sedang", false))
@@ -246,7 +304,12 @@ func _tick_kitchen_pemain(delta: float) -> void:
 		PowerGrid.proses(_dunia.get_tree())
 	var ada_perubahan := false
 	var ada_sedang := false
+	var semua_state: Array = []
 	for s in _kitchen_pemain:
+		semua_state.append(s)
+	for s in _kitchen_neutral:
+		semua_state.append(s)
+	for s in semua_state:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
 		_kitchen_pemain_bersihkan(s)
@@ -302,7 +365,7 @@ func _tick_kitchen_pemain(delta: float) -> void:
 			ada_sedang = true
 		else:
 			s["masa"] = 0.0
-	for s in _kitchen_pemain:
+	for s in semua_state:
 		if typeof(s) == TYPE_DICTIONARY:
 			s["has_power"] = _kitchen_pemain_ada_kuasa(s)
 			_kitchen_pemain_bersihkan(s)
@@ -317,7 +380,7 @@ func _tick_kitchen_pemain(delta: float) -> void:
 	if perlu_simpan:
 		_simpan_kitchen_pemain()
 	if ada_perubahan:
-		for s in _kitchen_pemain:
+		for s in semua_state:
 			if typeof(s) == TYPE_DICTIONARY:
 				_hantar_kitchen_pemain_state(s)
 
@@ -327,7 +390,12 @@ func _kitchen_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 	if aksi == "sync":
 		_hantar_kitchen_pemain_state_kepada(id, s)
 		return
-	var resipi: int = _kitchen_resipi_sah(int(data.get("resipi", s.get("resipi", 0))))
+	var resipi_mentah: int = int(data.get("resipi", s.get("resipi", 0)))
+	var resipi: int = _kitchen_resipi_sah(resipi_mentah)
+	if (aksi == "pilih_resipi" or aksi == "kuantiti" or aksi == "craft") \
+			and bool(s.get("neutral", false)) and not KITCHEN_NEUTRAL_RESIPI.has(resipi_mentah):
+		_hantar_kitchen_pemain_state_kepada(id, s)
+		return
 	if aksi == "pilih_resipi" or aksi == "kuantiti":
 		if not bool(s.get("sedang", false)):
 			if resipi != int(s.get("resipi", 0)):
@@ -465,6 +533,10 @@ func _kitchen_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "plan tiada"})
 		return
 	for s in _kitchen_pemain:
+		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
+			return
+	for s in _kitchen_neutral:
 		if Vector2(float(s["x"]), float(s["y"])).distance_to(pos) <= 8.0:
 			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
@@ -631,6 +703,10 @@ func _kitchen_aksi(id: int, data: Dictionary) -> void:
 		return
 	if data.has("x") and data.has("y"):
 		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+		var sn := _kitchen_neutral_cari(pos)
+		if not sn.is_empty():
+			_kitchen_pemain_aksi(id, data, pos, sn, email)
+			return
 		var s := _kitchen_pemain_cari(pos)
 		if not s.is_empty():
 			_kitchen_pemain_aksi(id, data, pos, s, email)

@@ -1,0 +1,570 @@
+extends Node2D
+
+## Ujian headless Fabricator neutral dan Kitchen neutral dalam The Gate:
+## - Bukan perabot pemain (tiada Furniture/SaveComponent/PowerGrid), sentiasa
+##   bertenaga, tiada demolish, penempatan tidak bertindih.
+## - Fabricator: Repair/Scrap seperti biasa; Craft hanya Gun/Pickaxe/Drill.
+## - Kitchen: Craft hanya Cooked Fish.
+## - SP guna logik stesen; MP (`-- --mod=mp`) state dikongsi di server sebenar.
+## - Fabricator/Kitchen pemain masih ada resipi penuh dan kumpulan Furniture.
+
+const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
+const FABRICATOR_SCENE := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
+const KITCHEN_SCENE := preload("res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn")
+const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
+const DATA_DIR := "/tmp/ss_stesen_neutral_mp_test"
+const PORT := 8885
+const PORT_ENET := 8884
+const URL := "ws://127.0.0.1:8885"
+const STEEL := "item_0009"
+const FILLET := "item_0005"
+const WATER := "item_0010"
+const GUN := "item_0043"
+const PICKAXE := "item_0044"
+const DRILL := "item_0045"
+const COOKED_FISH := "item_0034"
+const IRON := "item_0001"
+
+var lulus: bool = true
+var mp_mode: bool = false
+var _simpan_inv: Array = []
+var _sd_inv: Variant = null
+var _pid: int = -1
+var _init: bool = false
+var _email: String = ""
+var _level: Node = null
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mod=mp":
+			mp_mode = true
+	if not mp_mode:
+		var inv = get_node_or_null("/root/InventoryManager")
+		if inv != null:
+			_simpan_inv = inv.senarai_barang.duplicate(true)
+		if FileAccess.file_exists("user://pemain_inventori.json"):
+			_sd_inv = FileAccess.get_file_as_bytes("user://pemain_inventori.json")
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+
+func _tunggu_syarat(ms: int, syarat: Callable) -> bool:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		if bool(syarat.call()):
+			return true
+		await get_tree().process_frame
+	return bool(syarat.call())
+
+
+func _item(id: String, nama: String, q: int = 1, dura: int = -1, ikon: String = "") -> Dictionary:
+	var d: Dictionary = {
+		"id": id, "nama": nama, "ikon": null, "ikon_path": ikon,
+		"scene_path": "", "kuantiti": q,
+	}
+	if dura >= 0:
+		d["durability"] = dura
+	return d
+
+
+func _item_server(id: String, nama: String, q: int = 1, dura: int = -1) -> Dictionary:
+	var d: Dictionary = {
+		"id": id, "nama": nama, "ikon_path": "", "scene_path": "", "kuantiti": q,
+	}
+	if dura >= 0:
+		d["durability"] = dura
+	return d
+
+
+func _set_inv(senarai: Array) -> void:
+	var inv = get_node("/root/InventoryManager")
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+	inv.inventory_dikemaskini.emit()
+
+
+func _jumlah(senarai: Array, id: String) -> int:
+	var n: int = 0
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			n += int(e.get("kuantiti", 0))
+	return n
+
+
+func _jumlah_inv(id: String) -> int:
+	return _jumlah(get_node("/root/InventoryManager").senarai_barang, id)
+
+
+func _jumlah_out(nod: Node, id: String) -> int:
+	return _jumlah(nod.get("inventori_perabot"), id)
+
+
+func _dura_inv(id: String) -> Array:
+	var hasil: Array = []
+	for e in get_node("/root/InventoryManager").senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			hasil.append(int(e.get("durability", 100)))
+	return hasil
+
+
+func _kad_visible_count(nod: Node) -> int:
+	var bekas := nod.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi")
+	if bekas == null:
+		return 0
+	var n: int = 0
+	for anak in bekas.get_children():
+		if anak is Control and str(anak.name).begins_with("Kad") and (anak as Control).visible:
+			n += 1
+	return n
+
+
+func _nama_resipi(nod: Node) -> Array:
+	var nama: Array = []
+	for r in nod.get("senarai_resipi"):
+		nama.append(str(r.get("nama", "")))
+	return nama
+
+
+func _posisi_bertindih(lvl: Node, nod: Node2D) -> int:
+	var space: PhysicsDirectSpaceState2D = lvl.get_world_2d().direct_space_state
+	var q := PhysicsShapeQueryParameters2D.new()
+	var bentuk := RectangleShape2D.new()
+	bentuk.size = Vector2(22.0, 18.0)
+	q.shape = bentuk
+	q.transform = Transform2D(0.0, nod.global_position + Vector2(0.0, -8.0))
+	q.exclude = [nod.get_rid()]
+	var kena := 0
+	for h in space.intersect_shape(q, 32):
+		var c = h.get("collider")
+		if c != null and c != nod:
+			kena += 1
+	return kena
+
+
+func _dalam_dinding(nod: Node2D, ysc: Node) -> bool:
+	var gate := ysc.get_node_or_null("GateWalls")
+	if gate == null:
+		return false
+	for anak in gate.get_children():
+		if anak is CollisionPolygon2D:
+			var poly := PackedVector2Array()
+			for p in (anak as CollisionPolygon2D).polygon:
+				poly.append(gate.global_position + p)
+			for corner in [Vector2(-11, -17), Vector2(11, -17), Vector2(-11, 1), Vector2(11, 1)]:
+				if Geometry2D.is_point_in_polygon(nod.global_position + corner, poly):
+					return false
+	return true
+
+
+func _uji_sp() -> void:
+	PowerGridRef.reset()
+	_level = LEVEL_SCENE.instantiate()
+	add_child(_level)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var ysc: Node = _level.get_node_or_null("Y_Sort_Container")
+	var fab: Node = ysc.get_node_or_null("FabricatorNeutral") if ysc != null else null
+	var kitchen: Node = ysc.get_node_or_null("KitchenNeutral") if ysc != null else null
+	_semak(fab != null and kitchen != null, "SP1: FabricatorNeutral dan KitchenNeutral ada bawah Y_Sort_Container")
+
+	# Penempatan: dalam The Gate, tiada pertindihan dinding/pintu/perabot lain.
+	if fab != null and kitchen != null:
+		_semak(fab is Node2D and kitchen is Node2D
+				and _posisi_bertindih(_level, fab) == 0 and _posisi_bertindih(_level, kitchen) == 0,
+			"SP2: penempatan FabricatorNeutral dan KitchenNeutral lapang, tiada pertindihan collision")
+		_semak(_dalam_dinding(fab, ysc) and _dalam_dinding(kitchen, ysc),
+			"SP3: kedua-dua stesen berada dalam ruang dalam The Gate, bukan dalam dinding")
+		var jarak: float = (fab as Node2D).global_position.distance_to((kitchen as Node2D).global_position)
+		_semak(jarak > 30.0, "SP4: jarak antara kedua stesen %.1f px (>30)" % jarak)
+		var state_level: SceneState = LEVEL_SCENE.get_state()
+		var ada_nod: bool = false
+		for i in state_level.get_node_count():
+			var nm := str(state_level.get_node_name(i))
+			if nm == "FabricatorNeutral" or nm == "KitchenNeutral":
+				for p in state_level.get_node_property_count(i):
+					if str(state_level.get_node_property_name(i, p)) == "position":
+						ada_nod = true
+		_semak(ada_nod, "SP5: kedua nod wujud dalam level_3.tscn untuk editor (kedudukan boleh diadjust)")
+
+	# Ciri neutral.
+	for pasangan in [["FabricatorNeutral", fab], ["KitchenNeutral", kitchen]]:
+		var nama: String = str(pasangan[0])
+		var n = pasangan[1]
+		if n == null:
+			continue
+		_semak(n.is_in_group("PerabotNeutral") and not n.is_in_group("Furniture")
+				and n.get_node_or_null("SaveComponent") == null,
+			"%s: kumpulan PerabotNeutral, tiada Furniture/SaveComponent" % nama)
+		_semak(bool(n.get("has_power")), "%s: has_power true tanpa power" % nama)
+		n.call("set_power_status", false, null)
+		_semak(bool(n.get("has_power")), "%s: set_power_status(false) kekal bertenaga" % nama)
+		var db: Button = n.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
+		_semak(db != null and not db.visible, "%s: butang Demolish tersembunyi" % nama)
+		n.call("_roboh_sekarang")
+		_semak(is_instance_valid(n) and not n.is_queued_for_deletion(), "%s: tidak boleh dirobohkan" % nama)
+	_semak(int(PowerGridRef.get_stats().get("perabot_berdaftar", -1)) == 0,
+		"SP6: tiada stesen neutral didaftarkan dalam PowerGrid")
+
+	# Fabricator neutral: resipi Craft terhad, kad, Repair/Scrap penuh.
+	if fab != null:
+		var nama_fab := _nama_resipi(fab)
+		_semak(nama_fab == ["Gun", "Pickaxe", "Drill"], "SP7: resipi Craft Fabricator neutral hanya Gun/Pickaxe/Drill (%s)" % str(nama_fab))
+		var kos_ok: bool = true
+		var output_ok: bool = true
+		var output_id := [GUN, PICKAXE, DRILL]
+		for i in (fab.get("senarai_resipi") as Array).size():
+			var r: Dictionary = fab.get("senarai_resipi")[i]
+			var b: Array = r.get("bahan", [])
+			if b.size() != 1 or str(b[0].get("id", "")) != STEEL or int(b[0].get("kuantiti", 0)) != 1:
+				kos_ok = false
+			var k: Array = r.get("keluaran", [])
+			if k.size() != 1 or str(k[0].get("id", "")) != str(output_id[i]):
+				output_ok = false
+		_semak(kos_ok and output_ok, "SP8: kos 1 Steel dan output Gun/Pickaxe/Drill sepadan resipi sedia ada")
+		_semak((fab.get("kad_ui") as Array).size() == 3 and _kad_visible_count(fab) == 3,
+			"SP9: Fabricator neutral papar 3 kad Craft sahaja (%d/%d)" % [(fab.get("kad_ui") as Array).size(), _kad_visible_count(fab)])
+		_semak(fab.call("_boleh_repair_scrap") and fab.get("_panel_durasi") != null
+				and fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi/ButangRepair") != null
+				and fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi/ButangScrap") != null,
+			"SP10: Fabricator neutral ada butang dan panel Repair/Scrap")
+
+		# Craft setiap tiga resipi.
+		for i in 3:
+			_set_inv([_item(STEEL, "Steel", 1)])
+			var out_arr: Array = fab.get("inventori_perabot")
+			out_arr.clear()
+			fab.call("_kemas_kini_hasil")
+			fab.set("resipi_semasa", i)
+			fab.set("kuantiti_pilihan", 1)
+			fab.call("_mula_craft")
+			if bool(fab.get("sedang_lebur")):
+				fab.call("_selesai_unit")
+			_semak(_jumlah_out(fab, str(output_id[i])) == 1 and _jumlah_inv(STEEL) == 0,
+				"SP11.%d: Fabricator neutral craft %s guna 1 Steel" % [i, str(output_id[i])])
+			(fab.get("inventori_perabot") as Array).clear()
+			fab.call("_kemas_kini_hasil")
+			fab.set("sedang_lebur", false)
+			fab.set("masa_berlalu", 0.0)
+
+		# Resipi lain ditolak walaupun dipanggil terus.
+		_set_inv([_item(STEEL, "Steel", 2), _item("item_0001", "Basic Iron Ore", 9)])
+		fab.set("resipi_semasa", 0)
+		fab.call("_on_craft_baris", 3)
+		fab.call("_on_craft_baris", 9)
+		_semak(not bool(fab.get("sedang_lebur")) and _jumlah_out(fab, GUN) == 0
+				and _jumlah_inv(STEEL) == 2,
+			"SP12: indeks resipi lain tidak boleh dicraft pada Fabricator neutral")
+
+		# Repair & Scrap penuh seperti Fabricator biasa.
+		_set_inv([_item(PICKAXE, "Pickaxe", 1, 50), _item(STEEL, "Steel", 10)])
+		(fab.get("inventori_perabot") as Array).clear()
+		fab.call("_kemas_kini_ui")
+		fab.call("_tukar_mod_perabot", "repair")
+		var idx_r: int = -1
+		for i in (fab.get("_senarai_dur") as Array).size():
+			var e: Dictionary = fab.get("_senarai_dur")[i]
+			if str(e.get("id", "")) == PICKAXE and str(e.get("mod", "")) == "repair":
+				idx_r = i
+				break
+		_semak(idx_r >= 0, "SP13: Fabricator neutral senaraikan Pickaxe untuk Repair")
+		if idx_r >= 0:
+			fab.call("_mula_dur", idx_r)
+			fab.set("_dur_proses", {"mod": "repair",
+				"kunci": str((fab.get("_dur_proses") as Dictionary).get("kunci", "")),
+				"masa": 99.0, "entri": (fab.get("_dur_proses") as Dictionary).get("entri", {})})
+			fab.call("_proses_dur", 0.0)
+			var dura: Array = _dura_inv(PICKAXE)
+			_semak(dura == [100] and _jumlah_inv(STEEL) == 9,
+				"SP14: Repair Fabricator neutral pulihkan Pickaxe 50->100 dan guna 1 Steel (%s, steel=%d)" % [str(dura), _jumlah_inv(STEEL)])
+
+		_set_inv([_item("drone_ringan", "Light Drone", 1, 100)])
+		(fab.get("inventori_perabot") as Array).clear()
+		fab.call("_kemas_kini_ui")
+		fab.call("_tukar_mod_perabot", "scrap")
+		var idx_s: int = -1
+		for i in (fab.get("_senarai_dur") as Array).size():
+			var e2: Dictionary = fab.get("_senarai_dur")[i]
+			if str(e2.get("id", "")) == "drone_ringan" and str(e2.get("mod", "")) == "scrap":
+				idx_s = i
+				break
+		_semak(idx_s >= 0, "SP15: Fabricator neutral senaraikan Light Drone untuk Scrap")
+		if idx_s >= 0:
+			fab.call("_mula_dur", idx_s)
+			fab.set("_dur_proses", {"mod": "scrap",
+				"kunci": str((fab.get("_dur_proses") as Dictionary).get("kunci", "")),
+				"masa": 99.0, "entri": (fab.get("_dur_proses") as Dictionary).get("entri", {})})
+			fab.call("_proses_dur", 0.0)
+			_semak(_jumlah_out(fab, IRON) == 5 and _jumlah_inv("drone_ringan") == 0,
+				"SP16: Scrap Fabricator neutral buang drone dan masuk 5 Basic Iron Ore ke output (iron=%d)" % _jumlah_out(fab, IRON))
+
+	# Kitchen neutral.
+	if kitchen != null:
+		var nama_kit := _nama_resipi(kitchen)
+		_semak(nama_kit == ["Cooked Fish"], "SP17: resipi Kitchen neutral hanya Cooked Fish (%s)" % str(nama_kit))
+		var r_k: Dictionary = kitchen.get("senarai_resipi")[0]
+		var b_k: Array = r_k.get("bahan", [])
+		var k_k: Array = r_k.get("keluaran", [])
+		_semak(b_k.size() == 1 and str(b_k[0].get("id", "")) == FILLET and int(b_k[0].get("kuantiti", 0)) == 1
+				and k_k.size() == 1 and str(k_k[0].get("id", "")) == COOKED_FISH,
+			"SP18: resipi Cooked Fish guna 1 Space Fish Fillet")
+		_semak((kitchen.get("kad_ui") as Array).size() == 1 and _kad_visible_count(kitchen) == 1,
+			"SP19: Kitchen neutral papar 1 kad Craft sahaja (%d/%d)" % [(kitchen.get("kad_ui") as Array).size(), _kad_visible_count(kitchen)])
+		_set_inv([_item(FILLET, "Space Fish Fillet", 1)])
+		(kitchen.get("inventori_perabot") as Array).clear()
+		kitchen.call("_kemas_kini_hasil")
+		kitchen.set("resipi_semasa", 0)
+		kitchen.set("kuantiti_pilihan", 1)
+		kitchen.call("_mula_craft")
+		if bool(kitchen.get("sedang_lebur")):
+			kitchen.call("_selesai_unit")
+		_semak(_jumlah_out(kitchen, COOKED_FISH) == 1 and _jumlah_inv(FILLET) == 0,
+			"SP20: Kitchen neutral craft Cooked Fish daripada 1 Fillet guna logik Smelter")
+		(kitchen.get("inventori_perabot") as Array).clear()
+		kitchen.call("_kemas_kini_hasil")
+		kitchen.set("sedang_lebur", false)
+		kitchen.call("_on_craft_baris", 1)
+		_semak(not bool(kitchen.get("sedang_lebur")), "SP21: Kitchen neutral tiada resipi lain untuk dicraft")
+
+	# Fabricator/Kitchen pemain tidak terjejas.
+	var fab_p := FABRICATOR_SCENE.instantiate() as Node2D
+	fab_p.name = "FabPemainUji"
+	add_child(fab_p)
+	var kit_p := KITCHEN_SCENE.instantiate() as Node2D
+	kit_p.name = "KitPemainUji"
+	add_child(kit_p)
+	await get_tree().process_frame
+	_semak((fab_p.get("senarai_resipi") as Array).size() == 12 and fab_p.is_in_group("Furniture")
+			and (kit_p.get("senarai_resipi") as Array).size() == 6 and kit_p.is_in_group("Furniture"),
+		"SP22: Fabricator(pemain) 12 resipi dan Kitchen(pemain) 6 resipi kekal, dalam Furniture")
+	var db_p: Button = fab_p.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
+	_semak(db_p != null and db_p.visible, "SP23: butang Demolish Fabricator pemain kekal kelihatan")
+	fab_p.queue_free()
+	kit_p.queue_free()
+	_level.queue_free()
+	await _tunggu(80)
+
+
+func _pulih_sp() -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		inv.set("_memulihkan", true)
+		inv.set("senarai_barang", _simpan_inv)
+		inv.set("_memulihkan", false)
+	if _sd_inv == null:
+		if FileAccess.file_exists("user://pemain_inventori.json"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://pemain_inventori.json"))
+	else:
+		var f := FileAccess.open("user://pemain_inventori.json", FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(_sd_inv)
+			f.close()
+
+
+# ==========================================================
+# MP: server sebenar + klien sebenar.
+# ==========================================================
+func _dir_data() -> String:
+	return DATA_DIR + "/godot/app_userdata/ShootingStar"
+
+
+func _tulis_fixture_mp() -> void:
+	var dir := _dir_data()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var senarai: Array = [
+		_item_server(STEEL, "Steel", 10),
+		_item_server(FILLET, "Space Fish Fillet", 2),
+		_item_server(WATER, "Bottle of Water", 1),
+		_item_server(PICKAXE, "Pickaxe", 1, 50),
+		_item_server("drone_ringan", "Light Drone", 1, 100),
+	]
+	var data := {_email: senarai}
+	var f := FileAccess.open(dir + "/pemain_inventori.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+
+func _mula_server() -> void:
+	var exe := OS.get_executable_path()
+	var proj := ProjectSettings.globalize_path("res://")
+	_pid = OS.create_process("env", PackedStringArray([
+		"XDG_DATA_HOME=" + DATA_DIR, exe, "--headless", "--path", proj,
+		"res://server/server.tscn", "--", "--port=%d" % PORT,
+		"--enet-port=%d" % PORT_ENET, "--seed=12345", "--grace-putus=1.0",
+	]), false)
+
+
+func _henti_server() -> void:
+	if _pid > 0:
+		OS.kill(_pid)
+		_pid = -1
+
+
+func _on_init(_d = null) -> void:
+	_init = true
+
+
+func _pemain_mp() -> Node2D:
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node2D and is_instance_valid(p) and bool(p.get_meta("local", false)):
+			return p as Node2D
+	return null
+
+
+func _sambung_dan_muat_level() -> bool:
+	if not NetworkManager.init_received.is_connected(_on_init):
+		NetworkManager.init_received.connect(_on_init)
+	for cubaan in 3:
+		_init = false
+		NetworkManager.aktif = false
+		var ralat := NetworkManager.connect_server(URL, _email, "Neutral")
+		if ralat == OK:
+			var akhir := Time.get_ticks_msec() + 15000
+			while Time.get_ticks_msec() < akhir and not _init:
+				await get_tree().process_frame
+		if _init:
+			break
+		NetworkManager.putuskan()
+		await _tunggu(800)
+	if not _init:
+		return false
+	NetworkManager.aktif = true
+	seed(NetworkManager.seed_dunia)
+	_level = LEVEL_SCENE.instantiate()
+	add_child(_level)
+	var siap: bool = await _tunggu_syarat(9000, func():
+		return _level != null and _pemain_mp() != null and _level.get_node_or_null("MultiplayerWorld") != null)
+	return siap
+
+
+func _ada_pickaxe_dura(dura: int) -> bool:
+	return _dura_inv(PICKAXE).has(dura)
+
+
+func _cari_duplikat_server_spawned(ysc: Node, pos_fab: Vector2, pos_kit: Vector2) -> bool:
+	for n in get_tree().get_nodes_in_group("Smelter"):
+		if not is_instance_valid(n) or not (n is Node2D):
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		var ns: String = str(n.get("nama_stesen"))
+		var p: Vector2 = (n as Node2D).global_position
+		if (ns == "Fabricator" and p.distance_to(pos_fab) <= 8.0) \
+				or (ns == "Kitchen" and p.distance_to(pos_kit) <= 8.0):
+			return true
+	return false
+
+
+func _uji_mp() -> void:
+	_email = "stesen.neutral.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_fixture_mp()
+	_mula_server()
+	await _tunggu(8000)
+	_semak(await _sambung_dan_muat_level(), "MP1: sambung dan muat level berjaya")
+	if _level == null:
+		return
+	var ysc: Node = _level.get_node_or_null("Y_Sort_Container")
+	var fab: Node = ysc.get_node_or_null("FabricatorNeutral") if ysc != null else null
+	var kitchen: Node = ysc.get_node_or_null("KitchenNeutral") if ysc != null else null
+	if fab == null or kitchen == null:
+		_semak(false, "MP2: nod neutral ada dalam level klien")
+		return
+	var fpos: Vector2 = (fab as Node2D).global_position
+	var kpos: Vector2 = (kitchen as Node2D).global_position
+	var inv = get_node("/root/InventoryManager")
+	var sync_ok: bool = await _tunggu_syarat(6000, func(): return bool(fab.get("_rangkaian_tersedia")) and bool(kitchen.get("_rangkaian_tersedia")) and _jumlah_inv(STEEL) == 10)
+	_semak(sync_ok, "MP2: state awal stesen neutral dan inventori disegerakkan dari server")
+	_semak(not bool(fab.get_meta("server_spawned", false)) and not bool(kitchen.get_meta("server_spawned", false))
+			and fab.is_in_group("PerabotNeutral") and kitchen.is_in_group("PerabotNeutral")
+			and not _cari_duplikat_server_spawned(ysc, fpos, kpos),
+		"MP3: klien tiada salinan tempatan server_spawned bagi stesen neutral")
+	_semak(bool(fab.get("has_power")) and bool(kitchen.get("has_power")),
+		"MP4: kedua stesen neutral bertenaga tanpa power")
+
+	# Resipi lain ditolak oleh server untuk Fabricator neutral.
+	NetworkManager.send({"type": "fabricator_aksi", "aksi": "craft", "resipi": 0, "kuantiti": 1, "x": fpos.x, "y": fpos.y})
+	NetworkManager.send({"type": "fabricator_aksi", "aksi": "craft", "resipi": 4, "kuantiti": 1, "x": fpos.x, "y": fpos.y})
+	await _tunggu(700)
+	_semak(_jumlah_inv(STEEL) == 10 and _jumlah_out(fab, GUN) == 0
+			and (fab.get("inventori_perabot") as Array).is_empty()
+			and not bool(fab.get("sedang_lebur")),
+		"MP5: server tolak craft resipi bukan Gun/Pickaxe/Drill pada Fabricator neutral")
+
+	# Repair dan Scrap melalui server kongsi.
+	NetworkManager.send({"type": "repair_item", "id": PICKAXE, "durability": 50,
+		"sumber": "pemain", "slot": "", "jenis": "", "x": fpos.x, "y": fpos.y})
+	var repair_ok: bool = await _tunggu_syarat(4000, func(): return _ada_pickaxe_dura(100) and _jumlah_inv(STEEL) == 9)
+	_semak(repair_ok, "MP6: Repair di Fabricator neutral kongsi diproses server (Pickaxe 50->100, Steel 10->9)")
+	NetworkManager.send({"type": "scrap_item", "id": "drone_ringan", "durability": 100,
+		"sumber": "pemain", "slot": "", "jenis": "", "x": fpos.x, "y": fpos.y})
+	var scrap_ok: bool = await _tunggu_syarat(4000, func(): return _jumlah_out(fab, IRON) == 5 and _jumlah_inv("drone_ringan") == 0)
+	_semak(scrap_ok, "MP7: Scrap di Fabricator neutral masuk output kongsi dan disiar ke klien")
+
+	# Craft tiga resipi sah melalui server; state dikongsi ke nod klien.
+	var pasangan_resipi := [[9, GUN, 8], [10, PICKAXE, 7], [11, DRILL, 6]]
+	for p in pasangan_resipi:
+		var resipi_server: int = int(p[0])
+		var keluaran: String = str(p[1])
+		var steel_jangka: int = int(p[2])
+		NetworkManager.send({"type": "fabricator_aksi", "aksi": "craft", "resipi": resipi_server,
+			"kuantiti": 1, "x": fpos.x, "y": fpos.y})
+		var siap: bool = await _tunggu_syarat(5000, func(): return _jumlah_out(fab, keluaran) == 1 and not bool(fab.get("sedang_lebur")) and _jumlah_inv(STEEL) == steel_jangka)
+		_semak(siap, "MP8: Fabricator neutral craft %s (resipi server %d) dan state/output dikongsi" % [keluaran, resipi_server])
+		await _tunggu(120)
+
+	# Kitchen neutral: resipi lain ditolak, Cooked Fish sahaja diterima.
+	NetworkManager.send({"type": "kitchen_aksi", "aksi": "craft", "resipi": 0,
+		"kuantiti": 1, "x": kpos.x, "y": kpos.y})
+	NetworkManager.send({"type": "kitchen_aksi", "aksi": "craft", "resipi": 1,
+		"kuantiti": 1, "x": kpos.x, "y": kpos.y})
+	await _tunggu(700)
+	_semak(_jumlah_inv(FILLET) == 2 and _jumlah_inv(WATER) == 1
+			and (kitchen.get("inventori_perabot") as Array).is_empty()
+			and not bool(kitchen.get("sedang_lebur")),
+		"MP9: server tolak craft lain pada Kitchen neutral (Fillet/Water kekal)")
+	NetworkManager.send({"type": "kitchen_aksi", "aksi": "craft", "resipi": 4,
+		"kuantiti": 1, "x": kpos.x, "y": kpos.y})
+	var kitchen_ok: bool = await _tunggu_syarat(5000, func(): return _jumlah_out(kitchen, COOKED_FISH) == 1 and not bool(kitchen.get("sedang_lebur")) and _jumlah_inv(FILLET) == 1 and _jumlah_inv(WATER) == 1)
+	_semak(kitchen_ok, "MP10: Kitchen neutral craft Cooked Fish (resipi server 4) dan output dikongsi")
+
+	# Demolish ditolak: stesen neutral kekal.
+	NetworkManager.send({"type": "fabricator_demolish", "x": fpos.x, "y": fpos.y})
+	NetworkManager.send({"type": "kitchen_demolish", "x": kpos.x, "y": kpos.y})
+	await _tunggu(700)
+	_semak(is_instance_valid(fab) and not fab.is_queued_for_deletion()
+			and is_instance_valid(kitchen) and not kitchen.is_queued_for_deletion(),
+		"MP11: server tidak membenarkan demolish stesen neutral")
+	NetworkManager.putuskan()
+	NetworkManager.aktif = false
+	await _tunggu(200)
+
+
+func _jalan() -> void:
+	if mp_mode:
+		await _uji_mp()
+		_henti_server()
+		if NetworkManager.init_received.is_connected(_on_init):
+			NetworkManager.init_received.disconnect(_on_init)
+		OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	else:
+		await _uji_sp()
+		_pulih_sp()
+	_semak(lulus, "semua ujian stesen neutral lulus")
+	await get_tree().process_frame
+	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
+	get_tree().quit(0 if lulus else 1)

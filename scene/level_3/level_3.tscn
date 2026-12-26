@@ -47,6 +47,10 @@
 [ext_resource type="Script" path="res://scene/level_3/build_system/neutral/smelter_neutral.gd" id="73_neut_smel_script"]
 [ext_resource type="PackedScene" path="res://scene/level_3/build_system/ChargingStation/ChargingStationActual.tscn" id="74_neut_cas"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/neutral/charging_station_neutral.gd" id="75_neut_cas_script"]
+[ext_resource type="PackedScene" path="res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn" id="76_neut_fab"]
+[ext_resource type="Script" path="res://scene/level_3/build_system/neutral/fabricator_neutral.gd" id="77_neut_fab_script"]
+[ext_resource type="PackedScene" path="res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn" id="78_neut_kit"]
+[ext_resource type="Script" path="res://scene/level_3/build_system/neutral/kitchen_neutral.gd" id="79_neut_kit_script"]
 
 [ext_resource type="Texture2D" path="res://scene/level_3/build_system/SpaceFactory/spac_factory_icon.png" id="48_kilang"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/space_factory.gd" id="49_kilang"]
@@ -502,6 +506,14 @@ script = ExtResource("75_neut_cas_script")
 [node name="SmelterNeutral" parent="Y_Sort_Container" instance=ExtResource("72_neut_smel")]
 position = Vector2(178, 205)
 script = ExtResource("73_neut_smel_script")
+
+[node name="FabricatorNeutral" parent="Y_Sort_Container" instance=ExtResource("76_neut_fab")]
+position = Vector2(114, 253)
+script = ExtResource("77_neut_fab_script")
+
+[node name="KitchenNeutral" parent="Y_Sort_Container" instance=ExtResource("78_neut_kit")]
+position = Vector2(142, 229)
+script = ExtResource("79_neut_kit_script")
 
 [node name="PowerInverterNeutral" parent="Y_Sort_Container" instance=ExtResource("70_neut_inv")]
 position = Vector2(178, 242)
