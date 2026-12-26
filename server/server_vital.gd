@@ -213,6 +213,25 @@ func _oxygen_menyusut_klien(klien: Dictionary) -> bool:
 		return false
 	return true
 
+## MP: Oxygen diisi semula hanya di The Gate/Ant Island dengan Basic EVA
+## Helmet + Basic EVA Suit yang kedua-duanya dipakai dan durability > 0.
+func _oxygen_mengisi_klien(klien: Dictionary) -> bool:
+	if not bool(klien.get("pos_dihantar", false)):
+		return false
+	var peralatan = klien.get("peralatan", {})
+	var peta: Dictionary = (peralatan as Dictionary).duplicate() \
+		if typeof(peralatan) == TYPE_DICTIONARY else {}
+	# Klien lama mungkin hanya menghantar topeng aurora; anggap durability 100.
+	var topeng: int = int(klien.get("aurora", 0))
+	if not peta.has("head") and (topeng & EquipAuroraRef.bit_slot("head")) != 0:
+		peta["head"] = StatusPemainRef.ID_HELMET_AURORA
+	if not peta.has("body") and (topeng & EquipAuroraRef.bit_slot("body")) != 0:
+		peta["body"] = StatusPemainRef.ID_BADAN_AURORA
+	if not StatusPemainRef.perlindungan_oxygen_peta(peta, klien.get("peralatan_dura", {})):
+		return false
+	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+	return StatusPemainRef.kawasan_selamat_oxygen(pos, _dunia)
+
 func _tick_vital(delta: float) -> void:
 	_masa_vital += delta
 	if _masa_vital < 0.05:
@@ -265,10 +284,12 @@ func _tick_vital(delta: float) -> void:
 			v["baki_dahaga"] = float(status["baki_dahaga"])
 			v["pulih_hunger"] = float(status.get("pulih_hunger", 0.0))
 			v["pulih_thirsty"] = float(status.get("pulih_thirsty", 0.0))
-			var menyusut_oxygen: bool = _oxygen_menyusut_klien(_klien[id])
+			var mengisi_oxygen: bool = _oxygen_mengisi_klien(_klien[id])
+			var menyusut_oxygen: bool = _oxygen_menyusut_klien(_klien[id]) \
+				and not mengisi_oxygen
 			var ox: Dictionary = StatusPemainRef.langkah_oxygen(
 				float(v.get("oxygen", 100.0)), float(v.get("baki_oxygen", 0.0)), dt,
-				menyusut_oxygen)
+				menyusut_oxygen, mengisi_oxygen)
 			v["oxygen"] = float(ox["oxygen"])
 			v["baki_oxygen"] = float(ox["baki_oxygen"])
 			var amaran_nafas: Dictionary = StatusPemainRef.langkah_amaran_nafas(

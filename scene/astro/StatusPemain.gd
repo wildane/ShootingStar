@@ -17,8 +17,11 @@ const SELANG_KEROSAKAN_DAHAGA: float = 12.0
 const DAMAGE_BILA_KOSONG: bool = true
 ## Oxygen: penuh 100, habis dalam 2 minit di angkasa tanpa helmet.
 ## Bila 0: 1 HP lesap setiap 5 s. Zon beroksigen (The Gate, Ant Island, Bee Biome) dan
-## helmet Aurora menghalang penyusutan.
+## helmet Aurora menghalang penyusutan. Di The Gate/Ant Island dengan Basic
+## EVA Suit + Basic EVA Helmet berdura, Oxygen diisi semula 0 -> 100 dalam 5 s.
 const KADAR_OXYGEN: float = 100.0 / (2.0 * 60.0)
+const MASA_ISIAN_OXYGEN: float = 5.0
+const KADAR_ISIAN_OXYGEN: float = 100.0 / MASA_ISIAN_OXYGEN
 const SELANG_KEROSAKAN_OXYGEN: float = 5.0
 const SELANG_AMARAN_NAFAS: float = 5.0
 const OXYGEN_DAMAGE_BILA_KOSONG: bool = true
@@ -701,15 +704,21 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 	}
 
 ## Satu langkah Oxygen (kongsi SP dan server MP). `menyusut` true hanya di
-## angkasa, tanpa helmet dan di luar zon beroksigen. Bila Oxygen 0, timer
-## mengira 1 tick setiap SELANG_KEROSAKAN_OXYGEN untuk tolak HP + popup.
+## angkasa, tanpa helmet dan di luar zon beroksigen. `mengisi` true di zon
+## selamat (The Gate/Ant Island) dengan suit + helmet berdura; kadar isian
+## sama rata 20/s (0 -> 100 dalam 5 s). Bila Oxygen 0, timer mengira 1 tick
+## setiap SELANG_KEROSAKAN_OXYGEN untuk tolak HP + popup.
 static func langkah_oxygen(oxygen_semasa: float, baki_oxygen: float, delta: float,
-		menyusut: bool) -> Dictionary:
+		menyusut: bool, mengisi: bool = false) -> Dictionary:
 	var ox: float = clampf(oxygen_semasa, 0.0, MAKS)
 	var baki: float = maxf(baki_oxygen, 0.0)
 	var dt: float = maxf(delta, 0.0)
 	var tik: int = 0
-	if not menyusut:
+	if mengisi:
+		baki = 0.0
+		if dt > 0.0:
+			ox = minf(MAKS, ox + KADAR_ISIAN_OXYGEN * dt)
+	elif not menyusut:
 		baki = 0.0
 	elif dt > 0.0:
 		if ox > 0.0:
@@ -740,9 +749,9 @@ static func langkah_amaran_nafas(masa: float, menyusut: bool, delta: float) -> D
 		jumlah += 1
 	return {"masa": m, "popup": jumlah}
 
-## True bila posisi berada dalam kawasan beroksigen: sekitar The Gate,
-## Ant Island atau Bee Biome. Zon dikenal pasti dari pokok dunia (SP dan server MP).
-static func kawasan_beroksigen(pos: Vector2, dunia: Node) -> bool:
+## True bila posisi berada di kawasan selamat untuk isian semula Oxygen:
+## The Gate atau Ant Island sahaja (Bee Biome tidak mengisi semula).
+static func kawasan_selamat_oxygen(pos: Vector2, dunia: Node) -> bool:
 	if dunia == null or not is_instance_valid(dunia):
 		return false
 	var gate: Node2D = null
@@ -762,6 +771,35 @@ static func kawasan_beroksigen(pos: Vector2, dunia: Node) -> bool:
 				return true
 			if pos.distance_to((n as Node2D).global_position) <= RADIUS_OXYGEN_ANT:
 				return true
+	return false
+
+## True bila Basic EVA Helmet + Basic EVA Suit dipakai serentak dan kedua-dua
+## durability masih > 0 (syarat isian semula Oxygen).
+static func perlindungan_oxygen_berdura(item_head: String, item_body: String,
+		dura_head: int, dura_body: int) -> bool:
+	return item_head == ID_HELMET_AURORA and item_body == ID_BADAN_AURORA \
+		and dura_head > 0 and dura_body > 0
+
+## Versi peta equipment/durability untuk server MP.
+static func perlindungan_oxygen_peta(peralatan, dura) -> bool:
+	if typeof(peralatan) != TYPE_DICTIONARY:
+		return false
+	var p: Dictionary = peralatan
+	var d: Dictionary = dura if typeof(dura) == TYPE_DICTIONARY else {}
+	var dura_head: int = int(d.get("head", 100)) if d.has("head") else 100
+	var dura_body: int = int(d.get("body", 100)) if d.has("body") else 100
+	return perlindungan_oxygen_berdura(str(p.get("head", "")),
+		str(p.get("body", "")), dura_head, dura_body)
+
+## True bila posisi berada dalam kawasan beroksigen: sekitar The Gate,
+## Ant Island atau Bee Biome. Zon dikenal pasti dari pokok dunia (SP dan server MP).
+static func kawasan_beroksigen(pos: Vector2, dunia: Node) -> bool:
+	if kawasan_selamat_oxygen(pos, dunia):
+		return true
+	if dunia == null or not is_instance_valid(dunia):
+		return false
+	var pokok := dunia.get_tree()
+	if pokok != null:
 		for n in pokok.get_nodes_in_group("BiomeLebah"):
 			if not is_instance_valid(n) or not (n is Node2D):
 				continue
@@ -797,6 +835,21 @@ func _menyusut_oxygen() -> bool:
 		return false
 	return true
 
+## SP: Oxygen diisi semula hanya di The Gate/Ant Island dengan Basic EVA
+## Helmet + Basic EVA Suit yang kedua-duanya berdura > 0.
+func _mengisi_oxygen() -> bool:
+	var pemain: Node = get_parent()
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return false
+	if not perlindungan_oxygen_berdura(
+			EquipAuroraRef.item_slot(pemain, "head"),
+			EquipAuroraRef.item_slot(pemain, "body"),
+			EquipAuroraRef.dura_slot(pemain, "head"),
+			EquipAuroraRef.dura_slot(pemain, "body")):
+		return false
+	return kawasan_selamat_oxygen((pemain as Node2D).global_position,
+		_dunia_untuk_pemain(pemain))
+
 func _process(delta: float) -> void:
 	if rangkaian:
 		return
@@ -829,8 +882,10 @@ func _langkah_tempatan(delta: float) -> int:
 		if int(regen["hp"]) != int(hc.get("hp")):
 			hc.set("hp", int(regen["hp"]))
 	_auto_makan_minum()
-	var menyusut_oxygen: bool = _menyusut_oxygen()
-	var hasil_o: Dictionary = langkah_oxygen(oxygen, _baki_oxygen, delta, menyusut_oxygen)
+	var mengisi_oxygen: bool = _mengisi_oxygen()
+	var menyusut_oxygen: bool = _menyusut_oxygen() and not mengisi_oxygen
+	var hasil_o: Dictionary = langkah_oxygen(oxygen, _baki_oxygen, delta,
+		menyusut_oxygen, mengisi_oxygen)
 	oxygen = clampf(float(hasil_o["oxygen"]), 0.0, max_oxygen)
 	_baki_oxygen = float(hasil_o["baki_oxygen"])
 	var amaran_nafas: Dictionary = langkah_amaran_nafas(_masa_amaran_nafas, menyusut_oxygen, delta)

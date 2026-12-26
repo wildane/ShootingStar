@@ -6,6 +6,8 @@ extends Node2D
 ##   tidak susut di The Gate, Ant Island dan Bee Biome.
 ## - Tidak susut bila pakai Space Helmet + Space Suit (Aurora Helmet + Body);
 ##   pakai salah satu sahaja masih susut.
+## - The Gate/Ant Island dengan suit + helmet berdura mengisi Oxygen 0 -> 100
+##   dalam 5 s; tiada isian jika salah satu tiada/rosak atau di zon lain.
 ## - Tanpa perlindungan habis ~2 minit; bila 0 tolak 1 HP setiap 5 s + popup
 ##   merah "HP -1 due to oxygen".
 ## - Simpan/muat SP dan state server MP kekal selepas reconnect.
@@ -137,6 +139,29 @@ func _semak_static() -> void:
 	a = StatusRef.langkah_amaran_nafas(float(a["masa"]), false, 5.0)
 	_semak(int(a["popup"]) == 0 and float(a["masa"]) == -1.0,
 		"0k: amaran nafas ditetapkan semula bila berhenti susut")
+	_semak(is_equal_approx(StatusRef.MASA_ISIAN_OXYGEN, 5.0)
+			and is_equal_approx(StatusRef.KADAR_ISIAN_OXYGEN, 20.0),
+		"0l: isian semula 0 -> 100 dalam 5 s (20/s)")
+	h = StatusRef.langkah_oxygen(0.0, 2.5, 2.5, false, true)
+	_semak(is_equal_approx(float(h["oxygen"]), 50.0)
+			and is_equal_approx(float(h["baki_oxygen"]), 0.0)
+			and int(h["kerosakan"]) == 0,
+		"0m: isian linear 2.5 s = 50, baki timer dikosongkan")
+	h = StatusRef.langkah_oxygen(float(h["oxygen"]), 0.0, 2.5, false, true)
+	_semak(is_equal_approx(float(h["oxygen"]), 100.0),
+		"0n: isian 5 s penuh 100")
+	h = StatusRef.langkah_oxygen(100.0, 0.0, 3.0, false, true)
+	_semak(is_equal_approx(float(h["oxygen"]), 100.0),
+		"0o: kekal 100 selepas penuh")
+	_semak(StatusRef.perlindungan_oxygen_berdura("item_0039", "item_0038", 100, 100)
+			and not StatusRef.perlindungan_oxygen_berdura("item_0039", "item_0038", 0, 100)
+			and not StatusRef.perlindungan_oxygen_berdura("item_0039", "item_0038", 100, 0)
+			and not StatusRef.perlindungan_oxygen_berdura("item_0039", "", 100, 100)
+			and StatusRef.perlindungan_oxygen_peta(
+				{"head": "item_0039", "body": "item_0038"}, {"head": 100, "body": 100})
+			and not StatusRef.perlindungan_oxygen_peta(
+				{"head": "item_0039", "body": "item_0038"}, {"head": 0, "body": 100}),
+		"0p: syarat isian perlukan suit + helmet berdura > 0")
 
 # ==========================================================
 # SP
@@ -252,6 +277,12 @@ func _uji_sp() -> void:
 	_semak(ast != null and bool(ast.call("dalam_asteroid", POS_ASTEROID))
 			and not StatusRef.kawasan_beroksigen(POS_ASTEROID, _dunia),
 		"SP0e: titik Asteroid bukan zon beroksigen")
+	_semak(StatusRef.kawasan_selamat_oxygen(POS_GATE, self)
+			and StatusRef.kawasan_selamat_oxygen(POS_ANT, self)
+			and not StatusRef.kawasan_selamat_oxygen(POS_BEE, self)
+			and not StatusRef.kawasan_selamat_oxygen(POS_ANGKASA, self)
+			and not StatusRef.kawasan_selamat_oxygen(POS_ASTEROID, _dunia),
+		"SP0f: zon isian semula hanya The Gate dan Ant Island")
 
 	var cl := CanvasLayer.new()
 	cl.name = "CanvasLayer"
@@ -387,6 +418,104 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	_semak(_popup_dengan_teks("Can't breathe") == null,
 		"SP5h: popup berhenti di zon selamat (The Gate)")
+	_set_equip(pemain, "", "")
+	await _bersih_popup("Can't breathe")
+
+	# 5c) Isian semula Oxygen di The Gate/Ant Island: suit + helmet berdura.
+	status.set_process(false)
+	_set_equip(pemain, "item_0039", "item_0038")
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	pemain.global_position = POS_GATE
+	status.set("oxygen", 0.0)
+	status.set("_baki_oxygen", 2.5)
+	status.set("_masa_amaran_nafas", -1.0)
+	status.call("_langkah_tempatan", 2.5)
+	var ox_gate_mid: float = float(status.get("oxygen"))
+	_semak(is_equal_approx(ox_gate_mid, 50.0)
+			and is_equal_approx(float(status.get("_baki_oxygen")), 0.0),
+		"SP5i: Gate suit+helmet isi 0 -> 50 dalam 2.5 s (%.2f)" % ox_gate_mid)
+	status.call("_langkah_tempatan", 2.5)
+	_semak(is_equal_approx(float(status.get("oxygen")), 100.0),
+		"SP5j: Gate suit+helmet isi penuh 100 dalam 5 s")
+	status.call("_langkah_tempatan", 1.5)
+	_semak(is_equal_approx(float(status.get("oxygen")), 100.0),
+		"SP5k: kekal 100 selagi syarat dipenuhi")
+
+	pemain.global_position = POS_ANT
+	status.set("oxygen", 20.0)
+	status.set("_baki_oxygen", 0.0)
+	status.call("_langkah_tempatan", 2.5)
+	_semak(is_equal_approx(float(status.get("oxygen")), 70.0),
+		"SP5l: Ant Island 20 -> 70 dalam 2.5 s (%.2f)" % float(status.get("oxygen")))
+	status.call("_langkah_tempatan", 2.5)
+	_semak(is_equal_approx(float(status.get("oxygen")), 100.0),
+		"SP5m: Ant Island 5 s ke 100")
+
+	# Syarat tidak lengkap atau durability 0: tiada isian.
+	pemain.global_position = POS_GATE
+	_set_equip(pemain, "", "")
+	status.set("oxygen", 20.0)
+	status.call("_langkah_tempatan", 3.0)
+	_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
+		"SP5n: tiada gear tiada isian")
+	_set_equip(pemain, "item_0039", "")
+	status.set("oxygen", 20.0)
+	status.call("_langkah_tempatan", 3.0)
+	_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
+		"SP5o: helmet sahaja tiada isian")
+	_set_equip(pemain, "", "item_0038")
+	status.set("oxygen", 20.0)
+	status.call("_langkah_tempatan", 3.0)
+	_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
+		"SP5p: suit sahaja tiada isian")
+	_set_equip(pemain, "item_0039", "item_0038")
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	EquipAuroraRef.set_dura(pemain, "head", 0)
+	status.set("oxygen", 20.0)
+	status.call("_langkah_tempatan", 3.0)
+	_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
+		"SP5q: helmet durability 0 tiada isian")
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	EquipAuroraRef.set_dura(pemain, "body", 0)
+	status.set("oxygen", 20.0)
+	status.call("_langkah_tempatan", 3.0)
+	_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
+		"SP5r: suit durability 0 tiada isian")
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	for zon in [["Bee", POS_BEE], ["Angkasa", POS_ANGKASA], ["Asteroid", POS_ASTEROID]]:
+		pemain.global_position = zon[1]
+		status.set("oxygen", 20.0)
+		status.call("_langkah_tempatan", 3.0)
+		_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
+			"SP5s: tiada isian di %s (%.2f)" % [zon[0], float(status.get("oxygen"))])
+
+	# Popup berhenti bila isian semula bermula di zon selamat.
+	pemain.global_position = POS_ANGKASA
+	_set_equip(pemain, "item_0039", "")
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	status.set("oxygen", 60.0)
+	status.set("_baki_oxygen", 0.0)
+	status.set("_masa_amaran_nafas", -1.0)
+	await _bersih_popup("Can't breathe")
+	status.call("_langkah_tempatan", 0.1)
+	await get_tree().process_frame
+	_semak(_popup_dengan_teks("Can't breathe") != null,
+		"SP5t: popup 'Can't breathe' muncul sebelum isian")
+	await _bersih_popup("Can't breathe")
+	pemain.global_position = POS_GATE
+	_set_equip(pemain, "item_0039", "item_0038")
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	status.call("_langkah_tempatan", 5.5)
+	await get_tree().process_frame
+	_semak(is_equal_approx(float(status.get("oxygen")), 100.0)
+			and _popup_dengan_teks("Can't breathe") == null,
+		"SP5u: popup berhenti dan Oxygen 100 semasa isian di The Gate")
+	status.call("_langkah_tempatan", 5.2)
+	await get_tree().process_frame
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"SP5v: tiada popup semasa Oxygen kekal 100")
 	_set_equip(pemain, "", "")
 	await _bersih_popup("Can't breathe")
 
@@ -818,6 +947,77 @@ func _uji_mp() -> void:
 			NetworkManager.vital_tersimpan.get("hp")))
 	if pop2 != null and is_instance_valid(pop2):
 		pop2.queue_free()
+	await _putus_dan_tutup_level()
+	_henti_server()
+	await _tunggu(300)
+
+	# 8) Isian semula Oxygen di The Gate (MP): server & klien sama, 5 s linear.
+	_email = "oxygen.refill.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_vital_mp(20.0, 5, {"x": POS_ANGKASA.x, "y": POS_ANGKASA.y, "state": "angkasa"})
+	_mula_server()
+	await _tunggu(5000)
+	_init = false
+	var siap4 := await _sambung_dan_muat_level()
+	_semak(siap4, "MP18: klien sambung untuk ujian isian Oxygen")
+	if not siap4:
+		_henti_server()
+		return
+	var ok4 := await _tunggu_muat_mp()
+	var pemain4 := _pemain_mp()
+	var status4 = _status_mp()
+	_semak(ok4 and pemain4 != null and status4 != null,
+		"MP18b: pemain dan status MP tersedia")
+	if pemain4 == null or status4 == null:
+		await _putus_dan_tutup_level()
+		_henti_server()
+		return
+	# Mulakan susutan/popup di angkasa, kemudian pindah ke The Gate.
+	var nafas_awal := await _tunggu_popup("Can't breathe", 6500)
+	_semak(nafas_awal != null, "MP19: popup 'Can't breathe' muncul sebelum isian")
+	await _bersih_popup("Can't breathe")
+	await _ke_angkasa_mp(POS_GATE, true)
+	await _tunggu(500)
+	await _bersih_popup("Can't breathe")
+	# Tiada gear / helmet sahaja: tiada isian di The Gate.
+	var ox_tanpa := _mp_oxygen()
+	await _tunggu(1200)
+	_semak(absf(_mp_oxygen() - ox_tanpa) < 0.05,
+		"MP20: tiada gear di The Gate tiada isian (%.2f -> %.2f)" % [ox_tanpa, _mp_oxygen()])
+	EquipAuroraRef.set_item(pemain4, "head", "item_0039")
+	EquipAuroraRef.set_item(pemain4, "body", "")
+	await _tunggu(500)
+	var ox_helm := _mp_oxygen()
+	await _tunggu(1000)
+	_semak(absf(_mp_oxygen() - ox_helm) < 0.05,
+		"MP21: helmet sahaja di The Gate tiada isian (%.2f -> %.2f)" % [ox_helm, _mp_oxygen()])
+	# Pakai suit + helmet: Oxygen naik linear ke 100 dalam 5 s.
+	EquipAuroraRef.set_item(pemain4, "body", "item_0038")
+	var tunggu_mula := Time.get_ticks_msec() + 2000
+	var ox_awal := _mp_oxygen()
+	while Time.get_ticks_msec() < tunggu_mula and _mp_oxygen() <= ox_awal + 0.5:
+		await get_tree().process_frame
+	var ox_naik := _mp_oxygen()
+	_semak(ox_naik > ox_awal + 0.5,
+		"MP22: isian bermula dengan suit + helmet di The Gate (%.2f -> %.2f)" % [ox_awal, ox_naik])
+	var t_a := Time.get_ticks_msec()
+	var ox_a := _mp_oxygen()
+	await _tunggu(2500)
+	var ox_b := _mp_oxygen()
+	var kl_b: float = float(status4.get("oxygen"))
+	_semak(absf((ox_b - ox_a) - 50.0) <= 5.0 and absf(kl_b - ox_b) <= 1.0,
+		"MP23: kadar isian ~20/s dan klien ikut server (%.2f -> %.2f, klien %.2f)" % [ox_a, ox_b, kl_b])
+	var sisa_masa := maxf((100.0 - ox_a) / 20.0, 0.0)
+	var akhir_penuh := await _tunggu_syarat(4500, func(): return _mp_oxygen() >= 99.9)
+	var masa_penuh := float(Time.get_ticks_msec() - t_a) / 1000.0
+	_semak(akhir_penuh and absf(masa_penuh - sisa_masa) <= 1.2,
+		"MP24: capai 100 ikut kadar linear 5 s (jangka %.2f s, dapat %.2f s)" % [sisa_masa, masa_penuh])
+	await _tunggu(1000)
+	var kl_penuh: float = float(status4.get("oxygen"))
+	_semak(is_equal_approx(_mp_oxygen(), 100.0) and absf(kl_penuh - 100.0) <= 0.6,
+		"MP25: kekal 100 di server dan klien (server %.2f, klien %.2f)" % [_mp_oxygen(), kl_penuh])
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"MP26: popup 'Can't breathe' berhenti semasa isian di zon selamat")
 	await _putus_dan_tutup_level()
 	_henti_server()
 	await _tunggu(300)
