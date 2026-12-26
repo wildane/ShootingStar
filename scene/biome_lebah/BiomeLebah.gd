@@ -15,14 +15,6 @@ extends Node2D
 ## - bila SEMUA lebah satu koloni mati, sarang koloni itu sunyi selama
 ##   `masa_respawn_semua` (5 minit) sebelum koloninya lahir semula.
 
-const BUNGA_TEX: Texture2D = preload("res://scene/biome_lebah/bunga_nektar.png")
-const KRISTAL_TEX: Texture2D = preload("res://scene/biome_lebah/kristal_madu.png")
-const NEBULA_TEX: Texture2D = preload("res://scene/biome_lebah/nebula_lebah.png")
-
-const SARANG_AMBER: PackedScene = preload("res://scene/biome_lebah/SarangLebah.tscn")
-const SARANG_NILA: PackedScene = preload("res://scene/biome_lebah/SarangLebahNila.tscn")
-const SARANG_MAGMA: PackedScene = preload("res://scene/biome_lebah/SarangLebahMagma.tscn")
-
 const PEKERJA_AMBER: PackedScene = preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const PENGAWAL_AMBER: PackedScene = preload("res://scene/Mob/Lebah/LebahPengawal.tscn")
 const RATU_AMBER: PackedScene = preload("res://scene/Mob/Lebah/LebahRatu.tscn")
@@ -39,12 +31,6 @@ const KUMBANG_TEX: Texture2D = preload("res://scene/biome_lebah/kumbang_robot.pn
 const CAPUNG_TEX: Texture2D = preload("res://scene/biome_lebah/capung_robot.png")
 const NGENGAT_TEX: Texture2D = preload("res://scene/biome_lebah/ngengat_robot.png")
 
-const BIJIH_TEX: Texture2D = preload("res://scene/biome_lebah/bijih_asteroid.png")
-const KRISTAL_TENAGA_TEX: Texture2D = preload("res://scene/biome_lebah/kristal_tenaga.png")
-const SERPIHAN_TEX: Texture2D = preload("res://scene/biome_lebah/serpihan_kapal.png")
-
-const BATU_LOMBONG: PackedScene = preload("res://scene/biome_lebah/BatuLombongBiome.tscn")
-
 const SKRIP_KRITTER: Script = preload("res://scene/biome_lebah/CritterBiome.gd")
 
 ## Semua meteorit dalam jarak ini dari sarang dibuang dan diganti batu lombong.
@@ -54,19 +40,12 @@ const JEJARI_BATU_PEJI: float = 34.0
 
 @export_group("Saiz Biome")
 @export var jejari_biome: float = 700.0
-@export var jarak_bunga_min: float = 140.0
-@export var jarak_bunga_maks: float = 520.0
 
-@export_group("Isi Biome")
-@export var jumlah_bunga: int = 16
-@export var jumlah_kristal: int = 12
+@export_group("Isi Dinamik (kod)")
 @export var jumlah_debu: int = 60
 @export var jumlah_kumbang: int = 7
 @export var jumlah_capung: int = 6
 @export var jumlah_ngengat: int = 4
-@export var jumlah_bijih: int = 3
-@export var jumlah_kristal_tenaga: int = 3
-@export var jumlah_serpihan: int = 2
 
 @export_group("Respawn")
 ## Lebah kecil (pekerja) kembali selepas masa ini.
@@ -106,21 +85,19 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	if not is_inside_tree():
 		return
-	_bina_nebula()
-	_bina_koloni()
+	# Isi statik (nebula, sarang, batu lombong, bunga, kristal, sumber) sudah
+	# dibakar dalam BiomeLebah.tscn. Di sini cuma ikat koloni dan bina benda
+	# dinamik (debu, kritter, lebah) tanpa menjana semula isi statik.
+	_sedia_koloni()
 	_bersih_meteorit_dekat_sarang()
-	_bina_batu_lombong()
-	_bina_bunga()
-	_bina_kristal()
+	_siap_isi_statik()
 	_bina_debu()
 	_bina_kritter()
-	_bina_sumber()
-	_bina_kristal_lombong()
 	var jumlah_lebah: int = 0
 	for k in _koloni:
 		jumlah_lebah += (k["slot"] as Array).size()
-	print("[BiomeLebah] siap: ", jumlah_bunga, " bunga, ", _koloni.size(), " koloni, ",
-			jumlah_lebah, " lebah")
+	print("[BiomeLebah] siap: ", _anak_berawalan("BungaNektar").size(), " bunga, ",
+			_koloni.size(), " koloni, ", jumlah_lebah, " lebah")
 
 
 func _process(delta: float) -> void:
@@ -161,44 +138,38 @@ func _proses_koloni(ki: int, delta: float) -> void:
 
 # ---- pembinaan biome --------------------------------------------------
 
-func _bina_nebula() -> void:
-	var latar := Sprite2D.new()
-	latar.name = "NebulaLebah"
-	latar.texture = NEBULA_TEX
-	latar.z_index = -20
-	latar.modulate = Color(1.0, 0.95, 0.88, 0.72)
-	latar.scale = Vector2(1.7, 1.7)
-	# Tepi bergumpal seperti awan sudah dibakar dalam alfa PNG, jadi tiada
-	# shader yang perlu kira bunyi setiap piksel setiap frame.
-	add_child(latar)
+func _anak_berawalan(awalan: String) -> Array:
+	var hasil: Array = []
+	for anak in get_children():
+		if anak is Node2D and str(anak.name).begins_with(awalan):
+			hasil.append(anak)
+	return hasil
 
 
-## Tiga koloni, setiap satu di tempat sendiri dalam biome.
-func _bina_koloni() -> void:
+## Tiga koloni, setiap satu guna node sarang yang sudah ada dalam scene.
+## Posisi sarang boleh digerak atau dibuang terus dalam editor.
+func _sedia_koloni() -> void:
 	var takrif: Array = [
 		{
-			"nama": "Amber",
-			"sarang": SARANG_AMBER, "pekerja": PEKERJA_AMBER,
-			"pengawal": PENGAWAL_AMBER, "ratu": RATU_AMBER,
-			"pos": Vector2(0.0, -320.0), "pekerja_bil": 6, "pengawal_bil": 2,
+			"nama": "Amber", "sarang": "SarangLebah",
+			"pekerja": PEKERJA_AMBER, "pengawal": PENGAWAL_AMBER, "ratu": RATU_AMBER,
+			"pekerja_bil": 6, "pengawal_bil": 2,
 		},
 		{
-			"nama": "Nila",
-			"sarang": SARANG_NILA, "pekerja": PEKERJA_NILA,
-			"pengawal": PENGAWAL_NILA, "ratu": RATU_NILA,
-			"pos": Vector2(-440.0, 240.0), "pekerja_bil": 8, "pengawal_bil": 3,
+			"nama": "Nila", "sarang": "SarangLebahNila",
+			"pekerja": PEKERJA_NILA, "pengawal": PENGAWAL_NILA, "ratu": RATU_NILA,
+			"pekerja_bil": 8, "pengawal_bil": 3,
 		},
 		{
-			"nama": "Magma",
-			"sarang": SARANG_MAGMA, "pekerja": PEKERJA_MAGMA,
-			"pengawal": PENGAWAL_MAGMA, "ratu": RATU_MAGMA,
-			"pos": Vector2(440.0, 240.0), "pekerja_bil": 5, "pengawal_bil": 2,
+			"nama": "Magma", "sarang": "SarangLebahMagma",
+			"pekerja": PEKERJA_MAGMA, "pengawal": PENGAWAL_MAGMA, "ratu": RATU_MAGMA,
+			"pekerja_bil": 5, "pengawal_bil": 2,
 		},
 	]
 	for t in takrif:
-		var sarang: Node2D = (t["sarang"] as PackedScene).instantiate()
-		add_child(sarang)
-		sarang.global_position = global_position + (t["pos"] as Vector2)
+		var sarang: Node2D = get_node_or_null(NodePath(str(t["sarang"]))) as Node2D
+		if sarang == null:
+			continue
 		_terpakai.append(sarang.global_position)
 		_koloni.append({
 			"sarang": sarang,
@@ -214,6 +185,51 @@ func _bina_koloni() -> void:
 		if not _klien_mp():
 			_bina_lebah(ki, t["pekerja"], int(t["pekerja_bil"]), false)
 			_bina_lebah(ki, t["pengawal"], int(t["pengawal_bil"]), true)
+
+
+## Sambungkan isi statik yang dibakar dalam scene: kumpul titik untuk elak
+## kritter bertindih dan pasang animasi bunga (goyang/cahaya) masa runtime.
+func _siap_isi_statik() -> void:
+	for anak in get_children():
+		if anak is Node2D and _ialah_isi_statik(anak as Node2D):
+			_terpakai.append((anak as Node2D).global_position)
+	for bunga in _anak_berawalan("BungaNektar"):
+		if not bunga.is_in_group("BungaNektar"):
+			bunga.add_to_group("BungaNektar")
+		_pasang_animasi_bunga(bunga as Node2D)
+	for kristal in _anak_berawalan("KristalMadu"):
+		if not kristal.is_in_group("KristalMadu"):
+			kristal.add_to_group("KristalMadu")
+
+
+func _ialah_isi_statik(nod: Node2D) -> bool:
+	if nod.is_in_group("BungaNektar") or nod.is_in_group("KristalMadu") \
+			or nod.is_in_group("BatuLombong") or nod.is_in_group("SarangLebah"):
+		return true
+	var nama := str(nod.name)
+	for awalan in ["SarangLebah", "BatuLombong", "BungaNektar", "KristalMadu",
+			"BijihAsteroid", "SerpihanKapal", "KristalTenaga"]:
+		if nama.begins_with(awalan):
+			return true
+	return false
+
+
+## Bunga bergoyang perlahan dan berdenyut cahaya.
+func _pasang_animasi_bunga(bunga: Node2D) -> void:
+	var asas: float = bunga.rotation
+	var goyang := create_tween().set_loops()
+	goyang.tween_property(bunga, "rotation", asas + 0.08, rng.randf_range(1.6, 2.6)) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	goyang.tween_property(bunga, "rotation", asas - 0.08, rng.randf_range(1.6, 2.6)) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	goyang.tween_property(bunga, "rotation", asas, rng.randf_range(1.6, 2.6)) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+	var cahaya := create_tween().set_loops()
+	cahaya.tween_property(bunga, "modulate", Color(1.14, 1.1, 1.0, 1.0), rng.randf_range(1.0, 1.7)) \
+		.set_trans(Tween.TRANS_SINE)
+	cahaya.tween_property(bunga, "modulate", Color.WHITE, rng.randf_range(1.0, 1.7)) \
+		.set_trans(Tween.TRANS_SINE)
 
 
 func _bina_lebah(ki: int, scene: PackedScene, bilangan: int, besar: bool) -> void:
@@ -270,92 +286,6 @@ func _dekat_sarang(posisi: Vector2) -> bool:
 	return false
 
 
-## Satu batu lombong dekat setiap sarang (ganti meteorit yang dibuang).
-## Batu ini tiada item jatuh, tetapi cara melombongnya sama.
-func _bina_batu_lombong() -> void:
-	for k in _koloni:
-		var sarang = k["sarang"]
-		if not _sah(sarang):
-			continue
-		var pusat: Vector2 = (sarang as Node2D).global_position
-		var titik: Vector2 = Vector2.INF
-		# Pastikan batu tidak bertindih dengan sarang, isi lain atau benda pejal.
-		for cubaan in 60:
-			var calon: Vector2 = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
-			if _dekat_titik(calon, 120.0) or _titik_pejal(calon, JEJARI_BATU_PEJI):
-				continue
-			titik = calon
-			break
-		if not titik.is_finite():
-			for cubaan in 120:
-				var calon2: Vector2 = pusat + _arah_rawak() * rng.randf_range(150.0, 210.0)
-				if not _titik_pejal(calon2, JEJARI_BATU_PEJI):
-					titik = calon2
-					break
-		if not titik.is_finite():
-			continue
-		var batu: Area2D = BATU_LOMBONG.instantiate()
-		batu.name = "BatuLombong" + String(k["nama"])
-		add_child(batu)
-		batu.global_position = titik
-		_terpakai.append(titik)
-
-
-func _arah_rawak() -> Vector2:
-	var sudut := rng.randf() * TAU
-	return Vector2(cos(sudut), sin(sudut))
-
-
-func _dekat_titik(titik: Vector2, jarak: float) -> bool:
-	for lain in _terpakai:
-		if titik.distance_to(lain) < jarak:
-			return true
-	return false
-
-
-func _bina_bunga() -> void:
-	for i in jumlah_bunga:
-		var bunga := Sprite2D.new()
-		bunga.name = "BungaNektar%d" % (i + 1)
-		bunga.texture = BUNGA_TEX
-		bunga.scale = Vector2.ONE * rng.randf_range(0.15, 0.22)
-		bunga.z_index = -2
-		bunga.rotation = rng.randf() * TAU
-		add_child(bunga)
-		bunga.global_position = _posisi_bebas(jarak_bunga_min, jarak_bunga_maks, 95.0)
-		bunga.add_to_group("BungaNektar")
-
-		# Bunga bergoyang perlahan dan berdenyut cahaya.
-		var asas: float = bunga.rotation
-		var goyang := create_tween().set_loops()
-		goyang.tween_property(bunga, "rotation", asas + 0.08, rng.randf_range(1.6, 2.6)) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		goyang.tween_property(bunga, "rotation", asas - 0.08, rng.randf_range(1.6, 2.6)) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		goyang.tween_property(bunga, "rotation", asas, rng.randf_range(1.6, 2.6)) \
-			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-		var cahaya := create_tween().set_loops()
-		cahaya.tween_property(bunga, "modulate", Color(1.14, 1.1, 1.0, 1.0), rng.randf_range(1.0, 1.7)) \
-			.set_trans(Tween.TRANS_SINE)
-		cahaya.tween_property(bunga, "modulate", Color.WHITE, rng.randf_range(1.0, 1.7)) \
-			.set_trans(Tween.TRANS_SINE)
-
-
-func _bina_kristal() -> void:
-	for i in jumlah_kristal:
-		var kristal := Sprite2D.new()
-		kristal.name = "KristalMadu%d" % (i + 1)
-		kristal.texture = KRISTAL_TEX
-		kristal.scale = Vector2.ONE * rng.randf_range(0.12, 0.20)
-		kristal.z_index = -3
-		kristal.rotation = rng.randf() * TAU
-		kristal.modulate = Color(1.0, 0.95, 0.82, 0.95)
-		add_child(kristal)
-		kristal.global_position = _posisi_bebas(90.0, jejari_biome * 0.95, 85.0)
-		kristal.add_to_group("KristalMadu")
-
-
 func _bina_debu() -> void:
 	var debu := CPUParticles2D.new()
 	debu.name = "DebuMadu"
@@ -404,28 +334,6 @@ func _bina_kritter() -> void:
 			kritter.set("jarak_roam", rng.randf_range(150.0, 260.0))
 			add_child(kritter)
 			kritter.global_position = _posisi_bebas(240.0, jejari_biome * 0.95, 190.0)
-
-
-## Sumber biome dilombong macam batu lombong: ketukan berulang, tiada item.
-func _bina_sumber() -> void:
-	var jenis: Array = [
-		{"tex": BIJIH_TEX, "nama": "BijihAsteroid", "bil": jumlah_bijih,
-			"skala": Vector2(0.11, 0.16)},
-		{"tex": SERPIHAN_TEX, "nama": "SerpihanKapal", "bil": jumlah_serpihan,
-			"skala": Vector2(0.10, 0.15)},
-	]
-	for j in jenis:
-		for i in int(j["bil"]):
-			var titik: Vector2 = _posisi_bebas(180.0, jejari_biome * 0.92, 150.0, JEJARI_BATU_PEJI)
-			if not titik.is_finite():
-				continue
-			var sumber: Area2D = BATU_LOMBONG.instantiate()
-			sumber.name = "%s%d" % [j["nama"], i + 1]
-			sumber.set("tekstur", j["tex"])
-			sumber.set("skala", rng.randf_range((j["skala"] as Vector2).x, (j["skala"] as Vector2).y))
-			sumber.rotation = rng.randf() * TAU
-			add_child(sumber)
-			sumber.global_position = titik
 
 
 ## Titik pejal/zon larangan atau terlalu dekat mob lain.
@@ -482,24 +390,6 @@ func _posisi_bebas(jarak_min: float, jarak_maks: float, jarak_gap: float,
 	var guna: Vector2 = global_position + Vector2(cos(rng.randf() * TAU), sin(rng.randf() * TAU)) * jarak_maks
 	_terpakai.append(guna)
 	return guna
-
-
-## Kristal tenaga dilombong macam batu lombong: ketukan berulang, tiada item.
-## Kristal ini tiada tapak, jadi ia boleh berpusing penuh tanpa nampak terbalik.
-func _bina_kristal_lombong() -> void:
-	for i in jumlah_kristal_tenaga:
-		var titik: Vector2 = _posisi_bebas(160.0, jejari_biome * 0.92, 150.0, JEJARI_BATU_PEJI)
-		if not titik.is_finite():
-			continue
-		var kristal: Area2D = BATU_LOMBONG.instantiate()
-		kristal.name = "KristalTenaga%d" % (i + 1)
-		kristal.set("tekstur", KRISTAL_TENAGA_TEX)
-		kristal.set("skala", rng.randf_range(0.12, 0.15))
-		kristal.set("hp_maks", 5)
-		# Kristal tiada tapak, jadi putaran penuh 360 darjah nampak betul.
-		kristal.rotation = rng.randf() * TAU
-		add_child(kristal)
-		kristal.global_position = titik
 
 
 # ---- respawn per koloni ----------------------------------------------

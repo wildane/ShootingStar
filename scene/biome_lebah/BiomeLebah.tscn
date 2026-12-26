@@ -1,6 +1,299 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scene/biome_lebah/BiomeLebah.gd" id="1_biome"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/nebula_lebah.png" id="2_nebula"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/bunga_nektar.png" id="3_bunga"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/kristal_madu.png" id="4_kristal"]
+[ext_resource type="PackedScene" path="res://scene/biome_lebah/SarangLebah.tscn" id="5_sarang_amber"]
+[ext_resource type="PackedScene" path="res://scene/biome_lebah/SarangLebahNila.tscn" id="6_sarang_nila"]
+[ext_resource type="PackedScene" path="res://scene/biome_lebah/SarangLebahMagma.tscn" id="7_sarang_magma"]
+[ext_resource type="PackedScene" path="res://scene/biome_lebah/BatuLombongBiome.tscn" id="8_batu"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/bijih_asteroid.png" id="9_bijih"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/serpihan_kapal.png" id="10_serpihan"]
+[ext_resource type="Texture2D" path="res://scene/biome_lebah/kristal_tenaga.png" id="11_kristal_tenaga"]
 
 [node name="BiomeLebah" type="Node2D"]
 script = ExtResource("1_biome")
+
+[node name="NebulaLebah" type="Sprite2D" parent="."]
+z_index = -20
+modulate = Color(1, 0.95, 0.88, 0.72)
+scale = Vector2(1.7, 1.7)
+texture = ExtResource("2_nebula")
+
+[node name="SarangLebah" parent="." instance=ExtResource("5_sarang_amber")]
+position = Vector2(0, -320)
+
+[node name="SarangLebahMagma" parent="." instance=ExtResource("7_sarang_magma")]
+position = Vector2(440, 240)
+
+[node name="SarangLebahNila" parent="." instance=ExtResource("6_sarang_nila")]
+position = Vector2(-440, 240)
+
+[node name="BatuLombongAmber" parent="." instance=ExtResource("8_batu")]
+position = Vector2(42.813721, -522.907471)
+
+[node name="BatuLombongMagma" parent="." instance=ExtResource("8_batu")]
+position = Vector2(600.523438, 285.553284)
+
+[node name="BatuLombongNila" parent="." instance=ExtResource("8_batu")]
+position = Vector2(-299.029724, 333.682983)
+
+[node name="BungaNektar1" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-36.069458, -431.29895)
+rotation = 2.66802
+scale = Vector2(0.215432, 0.215432)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar10" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(105.95874, -304.663574)
+rotation = 6.083344
+scale = Vector2(0.155198, 0.155198)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar11" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-495.801941, 18.144531)
+rotation = 2.795243
+scale = Vector2(0.202822, 0.202822)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar12" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(277.011719, -293.644531)
+rotation = 2.030199
+scale = Vector2(0.156651, 0.156651)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar13" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(469.904785, 125.096802)
+rotation = 0.393811
+scale = Vector2(0.213309, 0.213309)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar14" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(185.67334, -178.455811)
+rotation = 1.047939
+scale = Vector2(0.205636, 0.205636)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar15" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-222.762207, -331.301025)
+rotation = 1.245331
+scale = Vector2(0.165646, 0.165646)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar16" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-285.810791, -39.984985)
+rotation = 4.506083
+scale = Vector2(0.180324, 0.180324)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar2" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-406.833069, 79.984131)
+rotation = 4.759439
+scale = Vector2(0.153963, 0.153963)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar3" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-121.116943, -302.212646)
+rotation = 2.589132
+scale = Vector2(0.163553, 0.163553)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar4" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-174.971741, -190.281616)
+rotation = 4.980697
+scale = Vector2(0.152725, 0.152725)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar5" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-105.185913, 190.167603)
+rotation = 4.075469
+scale = Vector2(0.163804, 0.163804)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar6" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(223.129272, 88.410278)
+rotation = 1.52618
+scale = Vector2(0.165612, 0.165612)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar7" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-94.954224, 496.560547)
+rotation = 0.192874
+scale = Vector2(0.201449, 0.201449)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar8" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(348.086182, 33.612671)
+rotation = 3.275586
+scale = Vector2(0.181301, 0.181301)
+texture = ExtResource("3_bunga")
+
+[node name="BungaNektar9" type="Sprite2D" parent="." groups=["BungaNektar"]]
+z_index = -2
+position = Vector2(-260.174316, 196.421509)
+rotation = 1.470876
+scale = Vector2(0.151502, 0.151502)
+texture = ExtResource("3_bunga")
+
+[node name="KristalMadu1" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(139.429443, -645.325439)
+rotation = 1.340227
+scale = Vector2(0.194669, 0.194669)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu10" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(-410.17334, -27.987427)
+rotation = 4.372099
+scale = Vector2(0.146747, 0.146747)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu11" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(153.564331, 384.755432)
+rotation = 5.48039
+scale = Vector2(0.191957, 0.191957)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu12" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(387.81958, -55.832886)
+rotation = 3.544526
+scale = Vector2(0.137666, 0.137666)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu2" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(175.888184, -528.63501)
+rotation = 3.470489
+scale = Vector2(0.171334, 0.171334)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu3" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(562.057861, 170.070801)
+rotation = 2.283592
+scale = Vector2(0.17476, 0.17476)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu4" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(-439.540527, -435.293701)
+rotation = 5.478996
+scale = Vector2(0.183474, 0.183474)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu5" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(-562.665405, 202.759766)
+rotation = 5.241632
+scale = Vector2(0.165306, 0.165306)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu6" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(-319.353882, 71.671875)
+rotation = 4.462354
+scale = Vector2(0.132027, 0.132027)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu7" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(-398.973328, 428.369873)
+rotation = 3.076056
+scale = Vector2(0.161746, 0.161746)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu8" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(-56.881592, -104.825073)
+rotation = 4.419137
+scale = Vector2(0.137059, 0.137059)
+texture = ExtResource("4_kristal")
+
+[node name="KristalMadu9" type="Sprite2D" parent="." groups=["KristalMadu"]]
+z_index = -3
+modulate = Color(1, 0.95, 0.82, 0.95)
+position = Vector2(569.973389, -30.856201)
+rotation = 4.61372
+scale = Vector2(0.190939, 0.190939)
+texture = ExtResource("4_kristal")
+
+[node name="BijihAsteroid1" parent="." instance=ExtResource("8_batu")]
+position = Vector2(-7.152649, 316.355408)
+rotation = 5.189117
+tekstur = ExtResource("9_bijih")
+skala = 0.128068
+
+[node name="BijihAsteroid2" parent="." instance=ExtResource("8_batu")]
+position = Vector2(109.556641, -427.980835)
+rotation = 1.352957
+tekstur = ExtResource("9_bijih")
+skala = 0.124748
+
+[node name="BijihAsteroid3" parent="." instance=ExtResource("8_batu")]
+position = Vector2(-324.55957, -207.676758)
+rotation = 3.129474
+tekstur = ExtResource("9_bijih")
+skala = 0.146761
+
+[node name="SerpihanKapal1" parent="." instance=ExtResource("8_batu")]
+position = Vector2(134.44873, -444.087769)
+rotation = 1.704347
+tekstur = ExtResource("10_serpihan")
+skala = 0.124453
+
+[node name="SerpihanKapal2" parent="." instance=ExtResource("8_batu")]
+position = Vector2(128.586426, 227.143066)
+rotation = 5.082279
+tekstur = ExtResource("10_serpihan")
+skala = 0.128163
+
+[node name="KristalTenaga1" parent="." instance=ExtResource("8_batu")]
+position = Vector2(132.858032, -149.468018)
+rotation = 1.72499
+tekstur = ExtResource("11_kristal_tenaga")
+skala = 0.148955
+hp_maks = 5
+
+[node name="KristalTenaga2" parent="." instance=ExtResource("8_batu")]
+position = Vector2(-400.002686, -148.236938)
+rotation = 2.624607
+tekstur = ExtResource("11_kristal_tenaga")
+skala = 0.125882
+hp_maks = 5
+
+[node name="KristalTenaga3" parent="." instance=ExtResource("8_batu")]
+position = Vector2(225.761719, 458.19397)
+rotation = 3.60686
+tekstur = ExtResource("11_kristal_tenaga")
+skala = 0.133804
+hp_maks = 5
