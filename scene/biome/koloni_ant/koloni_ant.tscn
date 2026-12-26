@@ -3,6 +3,10 @@
 [ext_resource type="Script" path="res://scene/biome/koloni_ant/koloni_ant.gd" id="1_root"]
 [ext_resource type="Texture2D" path="res://assets/koloni_ant/sarang_semut.svg" id="5_sarang"]
 [ext_resource type="Texture2D" path="res://assets/koloni_ant/pintu_terowong.svg" id="6_pintu"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/hiasan_akar.png" id="7_akar"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/hiasan_batu.png" id="8_batu"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/hiasan_kulat.png" id="9_kulat"]
+[ext_resource type="Texture2D" path="res://assets/koloni_ant/telur_semut.png" id="10_telur"]
 
 [node name="KoloniAnt" type="Node2D"]
 script = ExtResource("1_root")
@@ -18,7 +22,7 @@ jejari_jalan = 150.0
 [node name="Tanah" type="Polygon2D" parent="."]
 z_index = -20
 color = Color(0.290196, 0.2, 0.141176, 1)
-polygon = PackedVector2Array(-1500.0, -1500.0, 1500.0, -1500.0, 1500.0, 1500.0, -1500.0, 1500.0)
+polygon = PackedVector2Array(1636.8993, 0, 1584.273, 138.60593, 1614.5796, 284.69397, 1424.6816, 381.74228, 1461.713, 532.02, 1383.826, 645.2887, 1426.8937, 823.81744, 1218.8964, 853.4804, 1121.4473, 941.00604, 930.2092, 930.2092, 908.6901, 1082.9347, 762.40216, 1088.8231, 700.31696, 1212.9845, 566.26904, 1214.3678, 533.64954, 1466.19, 422.45807, 1576.635, 310.78857, 1762.5696, 143.10014, 1635.6421, 1.00307796e-13, 1638.1505, -130.49992, 1491.6208, -269.66135, 1529.3254, -358.76025, 1338.9115, -473.6952, 1301.4668, -541.66473, 1161.6039, -728.49347, 1261.7877, -834.9022, 1192.3639, -994.9125, 1185.6904, -994.9317, 994.9317, -1145.7867, 961.42926, -1211.7455, 848.4733, -1419.1229, 819.331, -1407.7798, 656.4585, -1527.768, 556.0621, -1509.2703, 404.40775, -1668.2284, 294.1537, -1556.926, 136.21338, -1507.4543, 1.8460992e-13, -1266.609, -110.813934, -1302.1812, -229.60968, -1242.9619, -333.05063, -1349.009, -490.99915, -1250.5758, -583.1531, -1330.4435, -768.1319, -1285.3501, -900.01184, -1346.3671, -1129.7362, -1165.9053, -1165.9053, -1046.5232, -1247.1978, -833.14795, -1189.8585, -770.55695, -1334.6438, -621.7565, -1333.3611, -522.078, -1434.3975, -355.0081, -1324.9082, -251.33145, -1425.3715, -121.98431, -1394.287, -2.76685e-13, -1506.2031, 118.91994, -1359.2611, 244.64229, -1387.4353, 356.03268, -1328.732, 549.324, -1509.2552, 686.7769, -1472.7979, 863.4559, -1495.5494, 918.59, -1311.8826, 1075.8297, -1282.1239, 1101.1829, -1101.1829, 1184.3457, -993.78406, 1066.936, -747.07666, 1128.5054, -651.5429, 1139.9491, -531.567, 1372.8195, -499.66544, 1392.273, -373.05844, 1519.7128, -267.96637, 1473.003, -128.87106)
 
 [node name="TepiGlow" type="Line2D" parent="."]
 z_index = -18
@@ -26,6 +30,7 @@ width = 18.0
 default_color = Color(0.752941, 0.552941, 0.34902, 0.16)
 joint_mode = 2
 closed = true
+points = PackedVector2Array(1636.8993, 0, 1584.273, 138.60593, 1614.5796, 284.69397, 1424.6816, 381.74228, 1461.713, 532.02, 1383.826, 645.2887, 1426.8937, 823.81744, 1218.8964, 853.4804, 1121.4473, 941.00604, 930.2092, 930.2092, 908.6901, 1082.9347, 762.40216, 1088.8231, 700.31696, 1212.9845, 566.26904, 1214.3678, 533.64954, 1466.19, 422.45807, 1576.635, 310.78857, 1762.5696, 143.10014, 1635.6421, 1.00307796e-13, 1638.1505, -130.49992, 1491.6208, -269.66135, 1529.3254, -358.76025, 1338.9115, -473.6952, 1301.4668, -541.66473, 1161.6039, -728.49347, 1261.7877, -834.9022, 1192.3639, -994.9125, 1185.6904, -994.9317, 994.9317, -1145.7867, 961.42926, -1211.7455, 848.4733, -1419.1229, 819.331, -1407.7798, 656.4585, -1527.768, 556.0621, -1509.2703, 404.40775, -1668.2284, 294.1537, -1556.926, 136.21338, -1507.4543, 1.8460992e-13, -1266.609, -110.813934, -1302.1812, -229.60968, -1242.9619, -333.05063, -1349.009, -490.99915, -1250.5758, -583.1531, -1330.4435, -768.1319, -1285.3501, -900.01184, -1346.3671, -1129.7362, -1165.9053, -1165.9053, -1046.5232, -1247.1978, -833.14795, -1189.8585, -770.55695, -1334.6438, -621.7565, -1333.3611, -522.078, -1434.3975, -355.0081, -1324.9082, -251.33145, -1425.3715, -121.98431, -1394.287, -2.76685e-13, -1506.2031, 118.91994, -1359.2611, 244.64229, -1387.4353, 356.03268, -1328.732, 549.324, -1509.2552, 686.7769, -1472.7979, 863.4559, -1495.5494, 918.59, -1311.8826, 1075.8297, -1282.1239, 1101.1829, -1101.1829, 1184.3457, -993.78406, 1066.936, -747.07666, 1128.5054, -651.5429, 1139.9491, -531.567, 1372.8195, -499.66544, 1392.273, -373.05844, 1519.7128, -267.96637, 1473.003, -128.87106)
 
 [node name="Tepi" type="Line2D" parent="."]
 z_index = -17
@@ -33,6 +38,7 @@ width = 4.0
 default_color = Color(0.752941, 0.552941, 0.34902, 0.9)
 joint_mode = 2
 closed = true
+points = PackedVector2Array(1636.8993, 0, 1584.273, 138.60593, 1614.5796, 284.69397, 1424.6816, 381.74228, 1461.713, 532.02, 1383.826, 645.2887, 1426.8937, 823.81744, 1218.8964, 853.4804, 1121.4473, 941.00604, 930.2092, 930.2092, 908.6901, 1082.9347, 762.40216, 1088.8231, 700.31696, 1212.9845, 566.26904, 1214.3678, 533.64954, 1466.19, 422.45807, 1576.635, 310.78857, 1762.5696, 143.10014, 1635.6421, 1.00307796e-13, 1638.1505, -130.49992, 1491.6208, -269.66135, 1529.3254, -358.76025, 1338.9115, -473.6952, 1301.4668, -541.66473, 1161.6039, -728.49347, 1261.7877, -834.9022, 1192.3639, -994.9125, 1185.6904, -994.9317, 994.9317, -1145.7867, 961.42926, -1211.7455, 848.4733, -1419.1229, 819.331, -1407.7798, 656.4585, -1527.768, 556.0621, -1509.2703, 404.40775, -1668.2284, 294.1537, -1556.926, 136.21338, -1507.4543, 1.8460992e-13, -1266.609, -110.813934, -1302.1812, -229.60968, -1242.9619, -333.05063, -1349.009, -490.99915, -1250.5758, -583.1531, -1330.4435, -768.1319, -1285.3501, -900.01184, -1346.3671, -1129.7362, -1165.9053, -1165.9053, -1046.5232, -1247.1978, -833.14795, -1189.8585, -770.55695, -1334.6438, -621.7565, -1333.3611, -522.078, -1434.3975, -355.0081, -1324.9082, -251.33145, -1425.3715, -121.98431, -1394.287, -2.76685e-13, -1506.2031, 118.91994, -1359.2611, 244.64229, -1387.4353, 356.03268, -1328.732, 549.324, -1509.2552, 686.7769, -1472.7979, 863.4559, -1495.5494, 918.59, -1311.8826, 1075.8297, -1282.1239, 1101.1829, -1101.1829, 1184.3457, -993.78406, 1066.936, -747.07666, 1128.5054, -651.5429, 1139.9491, -531.567, 1372.8195, -499.66544, 1392.273, -373.05844, 1519.7128, -267.96637, 1473.003, -128.87106)
 
 [node name="Patch01" type="Polygon2D" parent="."]
 z_index = -19
@@ -96,7 +102,6 @@ polygon = PackedVector2Array(319.6, 608.7, 277.0, 703.5, 187.5, 757.6, 78.7, 808
 
 [node name="Sarang" type="Sprite2D" parent="."]
 z_index = -5
-position = Vector2(0, 0)
 scale = Vector2(0.55, 0.55)
 texture = ExtResource("5_sarang")
 
@@ -112,3 +117,356 @@ position = Vector2(220, 140)
 scale = Vector2(0.4, 0.4)
 texture = ExtResource("6_pintu")
 
+[node name="HiasanKoloniAnt" type="Node2D" parent="."]
+z_index = -7
+
+[node name="Akar01" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(288, 1152)
+rotation = 0.48714018
+scale = Vector2(0.2544928, 0.2544928)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(3, 12)
+
+[node name="Akar02" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(672, -384)
+rotation = -0.14579484
+scale = Vector2(0.28106856, 0.28106856)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(7, -4)
+
+[node name="Akar03" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-1248, 96)
+rotation = 0.13158226
+scale = Vector2(0.29141328, 0.29141328)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-13, 1)
+
+[node name="Akar04" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(384, -1152)
+rotation = 0.5357269
+scale = Vector2(0.28082594, 0.28082594)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(4, -12)
+
+[node name="Akar05" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-768, -192)
+rotation = 0.5726106
+scale = Vector2(0.24740563, 0.24740563)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-8, -2)
+
+[node name="Akar06" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-1152, -192)
+rotation = -0.26460776
+scale = Vector2(0.28663918, 0.28663918)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-12, -2)
+
+[node name="Akar07" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(480, -576)
+rotation = -0.48964214
+scale = Vector2(0.29658449, 0.29658449)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(5, -6)
+
+[node name="Akar08" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-768, 672)
+rotation = 0.46586359
+scale = Vector2(0.27865845, 0.27865845)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-8, 7)
+
+[node name="Akar09" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-864, 768)
+rotation = 0.4989339
+scale = Vector2(0.27014005, 0.27014005)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-9, 8)
+
+[node name="Akar10" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-480, -288)
+rotation = -0.39853001
+scale = Vector2(0.2706094, 0.2706094)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-5, -3)
+
+[node name="Akar11" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-384, 576)
+rotation = -0.076419294
+scale = Vector2(0.26985067, 0.26985067)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-4, 6)
+
+[node name="Akar12" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-1152, 96)
+rotation = -0.5980934
+scale = Vector2(0.27451053, 0.27451053)
+texture = ExtResource("7_akar")
+metadata/jejari_halangan = 119.0
+metadata/grid_sel_hiasan = Vector2i(-12, 1)
+
+[node name="Batu01" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-672, 768)
+rotation = 0.16694492
+scale = Vector2(0.24323489, 0.24323489)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(-7, 8)
+
+[node name="Batu02" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(672, -864)
+rotation = -0.09584904
+scale = Vector2(0.24633975, 0.24633975)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(7, -9)
+
+[node name="Batu03" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(96, -1152)
+rotation = -0.26513931
+scale = Vector2(0.33849219, 0.33849219)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(1, -12)
+
+[node name="Batu04" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-480, 960)
+rotation = 0.35622418
+scale = Vector2(0.26510364, 0.26510364)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(-5, 10)
+
+[node name="Batu05" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(768, 96)
+rotation = -0.52016914
+scale = Vector2(0.24392101, 0.24392101)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(8, 1)
+
+[node name="Batu06" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(1056, 288)
+rotation = -0.43906936
+scale = Vector2(0.3122806, 0.3122806)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(11, 3)
+
+[node name="Batu07" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-288, 864)
+rotation = -0.46289721
+scale = Vector2(0.2429999, 0.2429999)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(-3, 9)
+
+[node name="Batu08" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-288, -864)
+rotation = -0.034722924
+scale = Vector2(0.24791125, 0.24791125)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(-3, -9)
+
+[node name="Batu09" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-576, -960)
+rotation = 0.49741125
+scale = Vector2(0.31153524, 0.31153524)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(-6, -10)
+
+[node name="Batu10" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(864, 96)
+rotation = -0.52816725
+scale = Vector2(0.34456074, 0.34456074)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(9, 1)
+
+[node name="Batu11" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-480, 288)
+rotation = -0.21748781
+scale = Vector2(0.25555193, 0.25555193)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(-5, 3)
+
+[node name="Batu12" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-960, 576)
+rotation = 0.1732291
+scale = Vector2(0.33506522, 0.33506522)
+texture = ExtResource("8_batu")
+metadata/jejari_halangan = 92.0
+metadata/grid_sel_hiasan = Vector2i(-10, 6)
+
+[node name="Kulat01" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-288, -672)
+rotation = -0.46854091
+scale = Vector2(0.28683108, 0.28683108)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-3, -7)
+
+[node name="Kulat02" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(288, 768)
+rotation = -0.06790054
+scale = Vector2(0.34586, 0.34586)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(3, 8)
+
+[node name="Kulat03" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-960, -576)
+rotation = 0.21115595
+scale = Vector2(0.32616937, 0.32616937)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-10, -6)
+
+[node name="Kulat04" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-192, 864)
+rotation = 0.35159862
+scale = Vector2(0.24727285, 0.24727285)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-2, 9)
+
+[node name="Kulat05" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(672, 384)
+rotation = -0.32577455
+scale = Vector2(0.3794902, 0.3794902)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(7, 4)
+
+[node name="Kulat06" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(576, 192)
+rotation = 0.14454484
+scale = Vector2(0.2448056, 0.2448056)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(6, 2)
+
+[node name="Kulat07" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-480, -192)
+rotation = -0.44878268
+scale = Vector2(0.28804842, 0.28804842)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-5, -2)
+
+[node name="Kulat08" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-576, -1056)
+rotation = 0.31227177
+scale = Vector2(0.2531575, 0.2531575)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-6, -11)
+
+[node name="Kulat09" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-672, -768)
+rotation = -0.05776769
+scale = Vector2(0.35183334, 0.35183334)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-7, -8)
+
+[node name="Kulat10" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-96, 480)
+rotation = -0.013083398
+scale = Vector2(0.31567079, 0.31567079)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-1, 5)
+
+[node name="Kulat11" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(960, -192)
+rotation = -0.14307776
+scale = Vector2(0.27748713, 0.27748713)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(10, -2)
+
+[node name="Kulat12" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(384, 288)
+rotation = -0.58345497
+scale = Vector2(0.30329871, 0.30329871)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(4, 3)
+
+[node name="Kulat13" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-192, -864)
+rotation = -0.46489233
+scale = Vector2(0.31914413, 0.31914413)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-2, -9)
+
+[node name="Kulat14" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(-1152, 0)
+rotation = 0.06541091
+scale = Vector2(0.25364816, 0.25364816)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(-12, 0)
+
+[node name="Kulat15" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(672, 672)
+rotation = 0.18041545
+scale = Vector2(0.27653852, 0.27653852)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(7, 7)
+
+[node name="Kulat16" type="Sprite2D" parent="HiasanKoloniAnt"]
+position = Vector2(96, 672)
+rotation = -0.119723976
+scale = Vector2(0.25669676, 0.25669676)
+texture = ExtResource("9_kulat")
+metadata/jejari_halangan = 96.0
+metadata/grid_sel_hiasan = Vector2i(1, 7)
+
+[node name="TelurSemut" type="Node2D" parent="."]
+z_index = -3
+
+[node name="Telur01" type="Sprite2D" parent="TelurSemut"]
+position = Vector2(-192, -192)
+rotation = -0.12
+scale = Vector2(0.26, 0.26)
+texture = ExtResource("10_telur")
+metadata/jejari_halangan = 86.0
+
+[node name="Telur02" type="Sprite2D" parent="TelurSemut"]
+position = Vector2(-96, -192)
+rotation = 0.1
+scale = Vector2(0.22, 0.22)
+texture = ExtResource("10_telur")
+metadata/jejari_halangan = 86.0
+
+[node name="Telur03" type="Sprite2D" parent="TelurSemut"]
+position = Vector2(-192, -96)
+rotation = 0.04
+scale = Vector2(0.24, 0.24)
+texture = ExtResource("10_telur")
+metadata/jejari_halangan = 86.0
+
+[node name="Telur04" type="Sprite2D" parent="TelurSemut"]
+position = Vector2(-96, -96)
+rotation = -0.2
+scale = Vector2(0.2, 0.2)
+texture = ExtResource("10_telur")
+metadata/jejari_halangan = 86.0

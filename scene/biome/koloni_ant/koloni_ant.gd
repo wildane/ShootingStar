@@ -17,26 +17,9 @@ extends Asteroid
 
 const SEMUT_WORKER := preload("res://scene/biome/koloni_ant/semut_worker.tscn")
 const SEMUT_SOLDIER := preload("res://scene/biome/koloni_ant/semut_soldier.tscn")
-const HIASAN_AKAR := preload("res://assets/koloni_ant/hiasan_akar.png")
-const HIASAN_BATU := preload("res://assets/koloni_ant/hiasan_batu.png")
-const HIASAN_KULAT := preload("res://assets/koloni_ant/hiasan_kulat.png")
-const TELUR_SEMUT := preload("res://assets/koloni_ant/telur_semut.png")
 const GRID_NAVIGASI := preload("res://scene/biome/koloni_ant/grid_navigasi.gd")
-const BENIH_HIASAN: int = 20261222
-## Grid tetap hiasan: 96px (saiz sprite maksimum ~86px, jadi hiasan bersebelahan
-## tak bertindih). Telur pula snap pada grid yang sama dekat sarang.
-const JARAK_GRID_HIASAN: float = 96.0
-const JARAK_HIASAN_DARI_PUSAT: float = 420.0
-const JARAK_TEPI_HIASAN: float = 96.0
-const JEJARI_ART_AKAR: float = 119.0
-const JEJARI_ART_BATU: float = 92.0
-const JEJARI_ART_KULAT: float = 96.0
-const JEJARI_ART_TELUR: float = 86.0
 const JEJARI_HALANGAN_SARANG: float = 58.0
 const JEJARI_HALANGAN_PINTU: float = 34.0
-const SEL_TELUR: Array[Vector2i] = [
-	Vector2i(-2, -2), Vector2i(-1, -2), Vector2i(-2, -1), Vector2i(-1, -1),
-]
 
 ## Ambient pulau: gelung WAV 6 saat, volume rendah bawah bunyi semut (-22 dB)
 ## dan SFX lain. Main penuh dalam pulau, pudar hingga senyap bila jauh.
@@ -47,7 +30,6 @@ const JARAK_AMBIENT_PENUH: float = 1600.0
 const JARAK_AMBIENT_HILANG: float = 2400.0
 const MASA_PUDAR_AMBIENT: float = 1.2
 
-var _posisi_hiasan: Array = []
 var _ambient_pemain: AudioStreamPlayer = null
 var _isipadu_ambient: float = 0.0
 
@@ -64,10 +46,8 @@ func _ready() -> void:
 	_permukaan = get_node_or_null("Tanah") as Polygon2D
 	_tepi = get_node_or_null("Tepi") as Line2D
 	_tepi_glow = get_node_or_null("TepiGlow") as Line2D
-	_bina_bentuk()
+	_sedia_bentuk()
 	_kemas_hiasan()
-	_bina_hiasan()
-	_bina_telur()
 	_bina_grid_navigasi()
 	_bina_ambient()
 	_mula_koloni_semut()
@@ -167,10 +147,10 @@ func _process(delta: float) -> void:
 
 
 ## Bentuk pulau: poligon radial tak seragam dengan tepi bergerigi/organik.
-## Saiz purata ~3000px (jejari ~1500px).
+## Saiz purata ~3000px (jejari ~1500px). Bentuk utama dibaca daripada
+## Tanah.polygon dalam scene; formula ini sandaran jika poligon tiada.
 func _bina_bentuk() -> void:
 	_poligon = PackedVector2Array()
-	_poligon_dalam = PackedVector2Array()
 	var n: int = maxi(24, bilangan_sisi)
 	var r_dasar: float = maxf(jejari, 1.0)
 	for i in range(n):
@@ -182,10 +162,9 @@ func _bina_bentuk() -> void:
 			+ 0.035 * sin(sudut * 15.0) \
 			+ gerigi)
 		r = maxf(r, r_dasar * 0.82)
-		var r_dalam: float = maxf(r - ketebalan, r_dasar * 0.15)
 		var arah := Vector2(cos(sudut), sin(sudut))
 		_poligon.append(arah * r)
-		_poligon_dalam.append(arah * r_dalam)
+	_kira_poligon_dalam()
 	_kemas_kini_rupa()
 	queue_redraw()
 
@@ -217,127 +196,6 @@ func _kemas_hiasan() -> void:
 				luas_terbaik = luas
 				terbaik = b
 		p.polygon = terbaik
-
-
-## Hiasan akar, batu dan kulat atas tanah pulau (Part 4). Deterministik supaya
-## semua klien MP nampak susun atur sama. Hiasan Patch* sedia ada tidak diusik.
-## Semua hiasan snap pada grid tetap 96px, satu hiasan satu sel grid.
-func _bina_hiasan() -> void:
-	if get_node_or_null("HiasanKoloniAnt") != null:
-		return
-	if _poligon_dalam.size() < 3:
-		return
-	var ibu := Node2D.new()
-	ibu.name = "HiasanKoloniAnt"
-	ibu.z_index = -7
-	add_child(ibu)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = BENIH_HIASAN
-	_posisi_hiasan.clear()
-	var calon: Array[Vector2] = _calon_sel_hiasan(rng)
-	var guna: int = 0
-	guna = _tabur_hiasan(ibu, "Akar", HIASAN_AKAR, 12, rng, 0.22, 0.32, calon, guna, JEJARI_ART_AKAR)
-	guna = _tabur_hiasan(ibu, "Batu", HIASAN_BATU, 12, rng, 0.24, 0.36, calon, guna, JEJARI_ART_BATU)
-	guna = _tabur_hiasan(ibu, "Kulat", HIASAN_KULAT, 16, rng, 0.22, 0.40, calon, guna, JEJARI_ART_KULAT)
-
-
-## Senarai sel grid tetap yang sah untuk hiasan, dikocok deterministik.
-func _calon_sel_hiasan(rng: RandomNumberGenerator) -> Array[Vector2]:
-	var senarai: Array[Vector2] = []
-	var kira: int = int(ceil(1300.0 / JARAK_GRID_HIASAN)) + 1
-	for gy in range(-kira, kira + 1):
-		for gx in range(-kira, kira + 1):
-			var titik := Vector2(float(gx), float(gy)) * JARAK_GRID_HIASAN
-			if titik.length() < JARAK_HIASAN_DARI_PUSAT:
-				continue
-			if titik.length() > 1300.0:
-				continue
-			if not _sah_tapak_hiasan(titik):
-				continue
-			senarai.append(titik)
-	for i in range(senarai.size() - 1, 0, -1):
-		var j: int = rng.randi_range(0, i)
-		var tmp: Vector2 = senarai[i]
-		senarai[i] = senarai[j]
-		senarai[j] = tmp
-	return senarai
-
-
-func _tabur_hiasan(ibu: Node2D, label: String, teks: Texture2D, bilangan: int,
-		rng: RandomNumberGenerator, skala_min: float, skala_maks: float,
-		calon: Array[Vector2], mula: int, jejari_art: float) -> int:
-	var berjaya: int = 0
-	var guna: int = mula
-	while berjaya < bilangan and guna < calon.size():
-		var tapak: Vector2 = calon[guna]
-		guna += 1
-		var sp := Sprite2D.new()
-		sp.name = "%s%02d" % [label, berjaya + 1]
-		sp.texture = teks
-		sp.position = tapak
-		sp.rotation = rng.randf_range(-0.6, 0.6)
-		var sk: float = rng.randf_range(skala_min, skala_maks)
-		sp.scale = Vector2(sk, sk)
-		sp.set_meta("jejari_halangan", jejari_art)
-		sp.set_meta("grid_sel_hiasan", Vector2i(roundi(tapak.x / JARAK_GRID_HIASAN), roundi(tapak.y / JARAK_GRID_HIASAN)))
-		ibu.add_child(sp)
-		_posisi_hiasan.append(tapak)
-		berjaya += 1
-	return guna
-
-
-func _sah_tapak_hiasan(pos: Vector2) -> bool:
-	# Elak sarang, pintu terowong dan laluan utama (jejari 420 dari pusat)
-	# serta tepi pulau.
-	if pos.length() < JARAK_HIASAN_DARI_PUSAT:
-		return false
-	if not Geometry2D.is_point_in_polygon(pos, _poligon_dalam):
-		return false
-	if _jarak_ke_tepi(pos) < JARAK_TEPI_HIASAN:
-		return false
-	return true
-
-
-func _jarak_ke_tepi(pos: Vector2) -> float:
-	var min_j: float = INF
-	var n: int = _poligon_dalam.size()
-	for i in range(n):
-		var a: Vector2 = _poligon_dalam[i]
-		var b: Vector2 = _poligon_dalam[(i + 1) % n]
-		var ab: Vector2 = b - a
-		var t: float = clampf((pos - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
-		var d: float = pos.distance_to(a + ab * t)
-		if d < min_j:
-			min_j = d
-	return min_j
-
-
-## Sekumpulan telur dekat sarang sebagai hiasan sahaja (tiada collision/logik).
-## Telur snap pada grid hiasan yang sama (sel -2/-1, -2/-1), dekat sarang
-## tetapi tidak menindih sarang atau pintu.
-func _bina_telur() -> void:
-	if get_node_or_null("TelurSemut") != null:
-		return
-	var kumpulan := Node2D.new()
-	kumpulan.name = "TelurSemut"
-	kumpulan.z_index = -3
-	add_child(kumpulan)
-	var telur := [
-		{"skala": 0.26, "rot": -0.12},
-		{"skala": 0.22, "rot": 0.10},
-		{"skala": 0.24, "rot": 0.04},
-		{"skala": 0.20, "rot": -0.20},
-	]
-	for i in range(telur.size()):
-		var data: Dictionary = telur[i]
-		var sp := Sprite2D.new()
-		sp.name = "Telur%02d" % (i + 1)
-		sp.texture = TELUR_SEMUT
-		sp.position = Vector2(SEL_TELUR[i]) * JARAK_GRID_HIASAN
-		sp.rotation = float(data["rot"])
-		sp.scale = Vector2.ONE * float(data["skala"])
-		sp.set_meta("jejari_halangan", JEJARI_ART_TELUR)
-		kumpulan.add_child(sp)
 
 
 ## Grid navigasi kongsi (A* semut + semakan sel bot). Dicipta selepas hiasan
