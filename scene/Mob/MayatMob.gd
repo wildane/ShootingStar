@@ -15,6 +15,10 @@ const DurabilityRef := preload("res://scene/Item/Durability.gd")
 ## selepas harvest terakhir.
 
 @export var jumlah_harvest: int = 5
+## Had atas jumlah harvest (0 = tiada had). MayatHusk set 3 supaya mob yang
+## menulis semula jumlah_harvest ikut max_hp (HuskLurker, Raider, boss) kekal
+## 3 ketukan.
+@export var had_harvest: int = 0
 @export var sela_harvest: float = 1.0
 ## Masa mayat muncul secara pudar selepas ikan mati.
 @export var masa_muncul: float = 0.3
@@ -42,10 +46,18 @@ var _masa_ketuk_server: float = -100.0
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
 
 
+func _hadkan_baki(nilai: int) -> int:
+	var hasil := maxi(nilai, 0)
+	if had_harvest > 0:
+		hasil = mini(hasil, had_harvest)
+	return hasil
+
+
 func _ready() -> void:
 	# Kumpulan ini berguna untuk ujian/sistem lain mencari mayat di dunia.
 	add_to_group("Mayat")
-	_baki = maxi(jumlah_harvest, 0)
+	jumlah_harvest = _hadkan_baki(jumlah_harvest)
+	_baki = jumlah_harvest
 	if _sprite:
 		_skala_asal = _sprite.scale
 		if animasi_mati != null:
@@ -303,7 +315,7 @@ func pakai_rupa_server(data: Dictionary) -> void:
 
 ## Tetapkan baki harvest cermin klien ikut nilai server.
 func set_baki_server(baki: int) -> void:
-	_baki = maxi(baki, 0)
+	_baki = _hadkan_baki(baki)
 
 
 ## Ketukan harvest oleh Mining Ship pada cermin klien MP: kesan ketuk dan
