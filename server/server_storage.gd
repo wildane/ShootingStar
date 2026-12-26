@@ -168,6 +168,170 @@ func _hantar_storage_state(pos: Vector2) -> void:
 		if _klien[cid].get("siap", false):
 			_hantar(int(cid), data)
 
+## Gabung stack ke slot sasaran yang id sama (server-authoritative).
+## data: {id, sumber, sumber_indeks, sasaran, sasaran_indeks, kapal?, x, y?}
+## Token: "pemain", "kapal", "beg", "storan". Had berat destinasi sama
+## seperti SP; lebihan kekal di slot sumber. Timer ikut logik gabung SP.
+func _inventori_gabung(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "" or not _klien.has(id):
+		return
+	var id_item := str(data.get("id", ""))
+	var sumber := str(data.get("sumber", ""))
+	var sasaran := str(data.get("sasaran", ""))
+	var kid := int(data.get("kapal", data.get("kapal_id", data.get("beg", 0))))
+	var id_beg := str(kid)
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var sah_s: bool = sumber in ["pemain", "kapal", "beg", "storan"]
+	var sah_t: bool = sasaran in ["pemain", "kapal", "beg", "storan"]
+	var tolak := func():
+		_hantar_inventori(id)
+		if sumber == "kapal" or sasaran == "kapal":
+			if _kapal.has(kid):
+				_hantar_kapal_kepada(id)
+		if sumber == "beg" or sasaran == "beg":
+			if _beg.has(id_beg):
+				_hantar_beg_kepada(id)
+		if sumber == "storan" or sasaran == "storan":
+			var st_tolak = _storage_cari(pos)
+			if not st_tolak.is_empty():
+				_hantar(id, _storage_data(st_tolak))
+	if id_item == "" or id_item == "<null>" or not sah_s or not sah_t \
+			or not InventoriSusunRef.boleh_stack(id_item):
+		tolak.call()
+		return
+	# Semak akses mengikut peraturan sedia ada untuk setiap kontena.
+	if sumber == "kapal" or sasaran == "kapal":
+		if not _kapal.has(kid):
+			tolak.call()
+			return
+		var k_akses: Dictionary = _kapal[kid]
+		var rosak_k := bool(k_akses.get("rosak", false))
+		if rosak_k and (sasaran == "kapal" or sumber == "kapal" and sasaran == "kapal"):
+			tolak.call()
+			return
+		if int(k_akses.get("penunggang", 0)) != id:
+			var dalam_kapal := bool(_klien[id].get("dalam_kapal", false))
+			var boleh_akses := false
+			if not dalam_kapal:
+				var boleh_rosak := rosak_k and sumber == "kapal" and sasaran == "pemain"
+				var boleh_dekat := not rosak_k
+				if boleh_rosak or boleh_dekat:
+					var pos_k := Vector2(float(k_akses["x"]), float(k_akses["y"]))
+					var pos_p: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+					var had: float = JARAK_BEG if rosak_k else JARAK_DEKAT_KAPAL
+					boleh_akses = pos_p.distance_to(pos_k) <= had
+			if not boleh_akses:
+				tolak.call()
+				return
+	if sumber == "beg" or sasaran == "beg":
+		if not _beg.has(id_beg) or bool(_klien[id].get("dalam_kapal", false)):
+			tolak.call()
+			return
+		var b_akses: Dictionary = _beg[id_beg]
+		var pos_b := Vector2(float(b_akses.get("x", 0.0)), float(b_akses.get("y", 0.0)))
+		var pos_pb: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if pos_pb.distance_to(pos_b) > JARAK_BEG:
+			tolak.call()
+			return
+	if sumber == "storan" or sasaran == "storan":
+		var st_akses = _storage_cari(pos)
+		if st_akses.is_empty():
+			tolak.call()
+			return
+		var pos_ps: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if pos_ps.distance_to(Vector2(float(st_akses["x"]), float(st_akses["y"]))) > 200.0:
+			tolak.call()
+			return
+	var arr_pemain: Array = _konteks_inventori_email(email)
+	var arr_kapal: Array = []
+	var arr_beg: Array = []
+	var arr_storan: Array = []
+	if sumber == "kapal" or sasaran == "kapal":
+		var k_ref: Dictionary = _kapal[kid]
+		var simpan_k = k_ref.get("simpanan", [])
+		arr_kapal = simpan_k if typeof(simpan_k) == TYPE_ARRAY else []
+	if sumber == "beg" or sasaran == "beg":
+		var b_ref: Dictionary = _beg[id_beg]
+		var simpan_b = b_ref.get("simpanan", [])
+		arr_beg = simpan_b if typeof(simpan_b) == TYPE_ARRAY else []
+	if sumber == "storan" or sasaran == "storan":
+		var st_ref = _storage_cari(pos)
+		arr_storan = _storage_bersih_simpanan(st_ref.get("simpanan", []))
+	var arr_s: Array = arr_pemain if sumber == "pemain" else (arr_kapal if sumber == "kapal" else (arr_beg if sumber == "beg" else arr_storan))
+	var arr_t: Array = arr_pemain if sasaran == "pemain" else (arr_kapal if sasaran == "kapal" else (arr_beg if sasaran == "beg" else arr_storan))
+	var idx_s := int(data.get("sumber_indeks", -1))
+	var idx_t := int(data.get("sasaran_indeks", -1))
+	if (sumber == sasaran and idx_s == idx_t) or idx_s < 0 or idx_t < 0 \
+			or idx_s >= arr_s.size() or idx_t >= arr_t.size():
+		tolak.call()
+		return
+	if typeof(arr_s[idx_s]) != TYPE_DICTIONARY or typeof(arr_t[idx_t]) != TYPE_DICTIONARY:
+		tolak.call()
+		return
+	var entri_s: Dictionary = arr_s[idx_s]
+	var entri_t: Dictionary = arr_t[idx_t]
+	if str(entri_s.get("id", "")) != id_item or str(entri_t.get("id", "")) != id_item \
+			or not InventoriSusunRef.boleh_gabung_entri(entri_s, entri_t):
+		tolak.call()
+		return
+	var diminta := int(entri_s.get("kuantiti", 0))
+	var jumlah := diminta
+	if sumber != sasaran:
+		if sasaran == "pemain":
+			var berat_p: float = StatusPemainRef.berat_senarai(arr_pemain)
+			jumlah = StatusPemainRef.kuantiti_ikut_baki_berat(
+				berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id_item, diminta)
+		elif sasaran == "kapal":
+			var k_berat: Dictionary = _kapal[kid]
+			jumlah = StatusPemainRef.kuantiti_ikut_baki_berat(
+				_kapal_berat(k_berat), StatusPemainRef.HAD_BERAT_KAPAL, id_item, diminta)
+	if jumlah < 0:
+		jumlah = 0
+	var pindah := 0
+	if jumlah > 0:
+		var berhenti: bool = sasaran == "kapal" or sasaran == "storan"
+		pindah = InventoriSusunRef.gabung_ke_entri(entri_s, entri_t, jumlah, berhenti)
+	if pindah > 0 and int(entri_s.get("kuantiti", 0)) <= 0:
+		for i in arr_s.size():
+			if typeof(arr_s[i]) == TYPE_DICTIONARY and is_same(arr_s[i], entri_s):
+				arr_s.remove_at(i)
+				break
+	var ubah_pemain: bool = sumber == "pemain" or sasaran == "pemain"
+	var ubah_kapal: bool = sumber == "kapal" or sasaran == "kapal"
+	var ubah_beg: bool = sumber == "beg" or sasaran == "beg"
+	var ubah_storan: bool = sumber == "storan" or sasaran == "storan"
+	if pindah > 0:
+		if ubah_pemain:
+			_inventori_klien[email] = arr_pemain
+			_inventori_kotor = true
+			_simpan_inventori()
+		if ubah_kapal:
+			var k_set: Dictionary = _kapal[kid]
+			k_set["simpanan"] = arr_kapal
+			_kapal[kid] = k_set
+			_kapal_kotor = true
+			_simpan_kapal()
+		if ubah_beg:
+			var b_set: Dictionary = _beg[id_beg]
+			b_set["simpanan"] = arr_beg
+			_beg[id_beg] = b_set
+			_beg_kotor = true
+			_simpan_beg()
+		if ubah_storan:
+			var st_set = _storage_cari(pos)
+			if not st_set.is_empty():
+				st_set["simpanan"] = arr_storan
+				_simpan_storage()
+	if ubah_pemain:
+		_hantar_inventori(id)
+	if ubah_kapal and _kapal.has(kid):
+		_hantar_kapal()
+	if ubah_beg and _beg.has(id_beg):
+		_hantar_beg()
+	if ubah_storan:
+		_hantar_storage_state(pos)
+
 func _storage_plan(id: int, data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	for p in _plan_storage:

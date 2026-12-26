@@ -78,6 +78,46 @@ static func boleh_belah(data: Dictionary) -> bool:
 	var banyak := int(data.get("kuantiti", 0))
 	return not id_item.is_empty() and id_item != "<null>" and banyak >= 2 and boleh_stack(id_item)
 
+## Benar bila dua entri boleh digabung: id sama, item boleh stack dan kuantiti sah.
+static func boleh_gabung_entri(sumber: Dictionary, sasaran: Dictionary) -> bool:
+	if sumber.is_empty() or sasaran.is_empty() or is_same(sumber, sasaran):
+		return false
+	var id_item := str(sumber.get("id", ""))
+	if id_item.is_empty() or id_item == "<null>" or str(sasaran.get("id", "")) != id_item:
+		return false
+	if not boleh_stack(id_item):
+		return false
+	return int(sumber.get("kuantiti", 0)) > 0 and int(sasaran.get("kuantiti", 0)) >= 0
+
+## Gabung sehingga `diminta` unit daripada `sumber` ke `sasaran` yang id sama.
+## Timer makanan aktif/beku dikekalkan ikut logik gabung sedia ada. Mutasi
+## kedua-dua entri; pulangkan bilangan unit yang dipindah (0 jika tiada).
+static func gabung_ke_entri(sumber: Dictionary, sasaran: Dictionary, diminta: int,
+		sasaran_berhenti: bool = false) -> int:
+	if diminta <= 0 or not boleh_gabung_entri(sumber, sasaran):
+		return 0
+	var pindah := mini(int(sumber.get("kuantiti", 0)), diminta)
+	if pindah <= 0:
+		return 0
+	var id_item := str(sumber.get("id", ""))
+	var masa_aktif: Array = []
+	if StatusPemainRef.adalah_makanan_bertimer(id_item):
+		masa_aktif = StatusPemainRef.salin_tamat(sumber, pindah)
+	sumber["kuantiti"] = int(sumber.get("kuantiti", 0)) - pindah
+	StatusPemainRef.potong_tamat(sumber, pindah)
+	sasaran["kuantiti"] = int(sasaran.get("kuantiti", 0)) + pindah
+	if str(sasaran.get("nama", "")).is_empty() and not str(sumber.get("nama", "")).is_empty():
+		sasaran["nama"] = str(sumber.get("nama", "Item"))
+	if str(sasaran.get("ikon_path", "")).is_empty() and not str(sumber.get("ikon_path", "")).is_empty():
+		sasaran["ikon_path"] = str(sumber.get("ikon_path", ""))
+	if str(sasaran.get("scene_path", "")).is_empty() and not str(sumber.get("scene_path", "")).is_empty():
+		sasaran["scene_path"] = str(sumber.get("scene_path", ""))
+	if not sasaran.has("ikon") and sumber.has("ikon"):
+		sasaran["ikon"] = sumber.get("ikon")
+	if StatusPemainRef.adalah_makanan_bertimer(id_item):
+		StatusPemainRef.tambah_tamat(sasaran, pindah, masa_aktif, -1.0, sasaran_berhenti)
+	return pindah
+
 ## Split separuh entri pada `indeks`. Separuh besar kekal di entri asal,
 ## separuh kecil ditambah sebagai entri baharu di hujung senarai (slot kosong).
 ## Timer makanan aktif/beku dipecah tanpa reset masa. Pulang {} bila tidak sah.

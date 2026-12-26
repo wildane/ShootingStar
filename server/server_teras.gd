@@ -1,10 +1,10 @@
 extends Node
 
-## Equipment/Aurora/dron/weapon tidak boleh stack: satu item satu slot.
+## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.
 func boleh_stack_item(id_item: String) -> bool:
 	if id_item.begins_with("drone_"):
 		return false
-	if id_item in ["item_0037", "item_0038", "item_0039", "item_0040", "item_0041", "item_0042", "item_0043"]:
+	if id_item in ["item_0037", "item_0038", "item_0039", "item_0040", "item_0041", "item_0042", "item_0043", "item_0044", "item_0045"]:
 		return false
 	return true
 

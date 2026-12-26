@@ -855,6 +855,8 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 	if not is_instance_valid(slot):
 		return
 	if seret:
+		if _cuba_gabung_slot(slot, pos):
+			return
 		# Tindakan ikut grid sasaran yang sama dengan sorotan yang dipaparkan.
 		var sasaran = _grid_sasaran_untuk(slot, pos)
 		if sasaran == grid_simpanan:
@@ -902,6 +904,114 @@ func _kawasan_sasaran_seret(slot, pos: Vector2) -> Rect2:
 	if sasaran == null:
 		return Rect2()
 	return _kawasan_nampak(sasaran)
+
+## Cari slot grid (simpanan atau Player) di bawah pos lepas seret.
+func _slot_sasaran_di_pos(pos: Vector2):
+	for grid in [grid_simpanan, grid_beg]:
+		if not is_instance_valid(grid) or not grid.is_visible_in_tree():
+			continue
+		var kawasan: Rect2 = _kawasan_nampak(grid)
+		if kawasan.size.x <= 0.0 or kawasan.size.y <= 0.0 or not kawasan.has_point(pos):
+			continue
+		for anak in grid.get_children():
+			if not (anak is SlotGrid) or not is_instance_valid(anak) or not anak.visible:
+				continue
+			if (anak as Control).get_global_rect().has_point(pos):
+				var d = anak.data
+				if typeof(d) == TYPE_DICTIONARY and not (d as Dictionary).is_empty():
+					return anak
+	return null
+
+func _cuba_gabung_slot(slot, pos: Vector2) -> bool:
+	if not is_instance_valid(slot):
+		return false
+	var sasaran_slot = _slot_sasaran_di_pos(pos)
+	if sasaran_slot == null or sasaran_slot == slot:
+		return false
+	var sumber: Dictionary = slot.data if typeof(slot.data) == TYPE_DICTIONARY else {}
+	var sasaran: Dictionary = sasaran_slot.data if typeof(sasaran_slot.data) == TYPE_DICTIONARY else {}
+	if not InventoriSusunRef.boleh_gabung_entri(sumber, sasaran):
+		return false
+	return _gabung_slot(slot, sasaran_slot)
+
+func _cari_entri_gabung(senarai: Array, data: Dictionary):
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and is_same(e, data):
+			return e
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == str(data.get("id", "")) \
+				and int(e.get("kuantiti", 0)) == int(data.get("kuantiti", 0)):
+			return e
+	return null
+
+func _cari_indeks_entri_gabung(senarai: Array, data: Dictionary) -> int:
+	for i in senarai.size():
+		if typeof(senarai[i]) == TYPE_DICTIONARY and is_same(senarai[i], data):
+			return i
+	for i in senarai.size():
+		if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == str(data.get("id", "")) \
+				and int(senarai[i].get("kuantiti", 0)) == int(data.get("kuantiti", 0)):
+			return i
+	return -1
+
+func _buang_entri_gabung(senarai: Array, entri: Dictionary) -> void:
+	for i in senarai.size():
+		if typeof(senarai[i]) == TYPE_DICTIONARY and is_same(senarai[i], entri):
+			senarai.remove_at(i)
+			return
+
+## Gabung stack dari slot ke slot sasaran yang id sama (SP tempatan atau MP
+## melalui server). Lebihan akibat had berat kekal di slot sumber.
+func _gabung_slot(slot, sasaran_slot) -> bool:
+	var id_item: String = str(slot.data.get("id", ""))
+	var inv = get_node_or_null("/root/InventoryManager")
+	var sumber_dari_storan: bool = bool(slot.dari_simpanan)
+	var sasaran_dari_storan: bool = bool(sasaran_slot.dari_simpanan)
+	var sumber_tok: String = "storan" if sumber_dari_storan else "pemain"
+	var sasaran_tok: String = "storan" if sasaran_dari_storan else "pemain"
+	var senarai_s: Array = simpanan if sumber_dari_storan else (inv.senarai_barang if inv != null else [])
+	var senarai_t: Array = simpanan if sasaran_dari_storan else (inv.senarai_barang if inv != null else [])
+	var mentah_s = _cari_entri_gabung(senarai_s, slot.data)
+	var mentah_t = _cari_entri_gabung(senarai_t, sasaran_slot.data)
+	if mentah_s == null or mentah_t == null or is_same(mentah_s, mentah_t):
+		return false
+	if _pelanggan_multiplayer():
+		var idx_s: int = _cari_indeks_entri_gabung(senarai_s, slot.data)
+		var idx_t: int = _cari_indeks_entri_gabung(senarai_t, sasaran_slot.data)
+		if idx_s < 0 or idx_t < 0:
+			return false
+		NetworkManager.send({
+			"type": "inventori_gabung",
+			"id": id_item,
+			"sumber": sumber_tok, "sumber_indeks": idx_s,
+			"sasaran": sasaran_tok, "sasaran_indeks": idx_t,
+			"x": global_position.x, "y": global_position.y,
+		})
+		Sfx.mainkan("klik", -8.0)
+		return true
+	var sumber: Dictionary = mentah_s
+	var sasaran: Dictionary = mentah_t
+	var diminta: int = int(sumber.get("kuantiti", 0))
+	var jumlah: int = diminta
+	if sumber_tok != sasaran_tok and sasaran_tok == "pemain":
+		jumlah = _kuantiti_ikut_berat_pemain(id_item, diminta)
+	if jumlah < 0:
+		jumlah = 0
+	if jumlah <= 0:
+		return true
+	var berhenti: bool = sasaran_tok == "storan"
+	var dalam_sebelum: bool = _dalam_pindah
+	_dalam_pindah = true
+	var pindah: int = InventoriSusunRef.gabung_ke_entri(sumber, sasaran, jumlah, berhenti)
+	if pindah > 0 and int(sumber.get("kuantiti", 0)) <= 0:
+		_buang_entri_gabung(senarai_s, sumber)
+	if pindah > 0 and (sumber_tok == "pemain" or sasaran_tok == "pemain") and inv != null \
+			and inv.has_method("kemas_kini_selepas_batch"):
+		inv.call("kemas_kini_selepas_batch")
+	_dalam_pindah = dalam_sebelum
+	Sfx.mainkan("klik", -8.0)
+	_kemas_kini_senarai()
+	return true
 
 func _mula_seret() -> void:
 	_seret.mula()
