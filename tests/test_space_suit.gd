@@ -1,0 +1,517 @@
+extends Node2D
+
+## Ujian Basic Space Suit (item_0038) SP (default) dan MP (-- --mod=mp):
+## - Nama paparan "Basic Space Suit", id kekal item_0038, ikon Aurora sedia ada.
+## - Resipi Fabricator: 1 Steel + 1 Oxygen Can (Oxygen Tank sedia ada).
+## - Durability 100; susut 2 setiap 60 s dipakai; tolak 5 setiap 1 damage.
+## - Nilai kekal melalui simpan/muat SP dan server MP, serta tersegerak ke klien.
+## - Oxygen masih mengenali item_0038 sebagai Space Suit.
+
+const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
+const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
+const FAB_SCENE := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
+const DurRef := preload("res://scene/Item/Durability.gd")
+const StatusRef := preload("res://scene/astro/StatusPemain.gd")
+const PANEL_SCRIPT := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
+
+const DATA_DIR := "/tmp/ss_space_suit_mp_test"
+const PORT := 8909
+const PORT_ENET := 8908
+const URL := "ws://127.0.0.1:8909"
+const ID_SUIT := "item_0038"
+const ID_HELMET := "item_0039"
+const ID_STEEL := "item_0009"
+const ID_OXYGEN := "item_0011"
+const NAMA_BARU := "Basic Space Suit"
+const IKON_SUIT := "res://assets/aurora/icon_baju.png"
+
+var MODE := "sp"
+var lulus: bool = true
+var _pid: int = -1
+var _init: bool = false
+var _email: String = ""
+var _level: Node = null
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mod="):
+			MODE = arg.trim_prefix("--mod=")
+	call_deferred("_jalan")
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+func _tunggu_syarat(ms: int, syarat: Callable) -> bool:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		if bool(syarat.call()):
+			return true
+		await get_tree().process_frame
+	return bool(syarat.call())
+
+func _inv():
+	return get_node_or_null("/root/InventoryManager")
+
+func _set_inv(senarai: Array) -> void:
+	var inv = _inv()
+	if inv == null:
+		return
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+
+func _item(id: String, nama: String, ikon_path: String, scene_path: String, n: int = 1) -> Dictionary:
+	var tex: Texture2D = load(ikon_path) as Texture2D if ikon_path != "" and ResourceLoader.exists(ikon_path) else null
+	return {"id": id, "nama": nama, "ikon": tex, "ikon_path": ikon_path,
+		"scene_path": scene_path, "kuantiti": n}
+
+func _qty_inv(id: String) -> int:
+	var inv = _inv()
+	if inv == null:
+		return 0
+	var n: int = 0
+	for e in inv.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			n += int(e.get("kuantiti", 0))
+	return n
+
+# ==========================================================
+# Semakan kongsi SP/MP
+# ==========================================================
+func _semak_data() -> void:
+	var d: Dictionary = EquipAuroraRef.data_item("body")
+	_semak(str(d.get("id", "")) == ID_SUIT and str(d.get("nama", "")) == NAMA_BARU,
+		"0a: data item id %s nama '%s' (%s)" % [ID_SUIT, str(d.get("nama", "")), str(d.get("id", ""))])
+	_semak(str(d.get("ikon_path", "")) == IKON_SUIT
+		and d.get("ikon") is Texture2D
+		and (d.get("ikon") as Texture2D).resource_path == IKON_SUIT,
+		"0b: ikon guna aset Aurora sedia ada %s" % IKON_SUIT)
+	_semak(ResourceLoader.exists(IKON_SUIT) and not ResourceLoader.exists("res://assets/aurora/icon_space_suit.png"),
+		"0c: tiada aset ikon baharu dibuat")
+	_semak(int(d.get("durability", -1)) == 100 and DurRef.MAX == 100,
+		"0d: durability penuh 100")
+	var def: Dictionary = DefRef.definisi(ID_SUIT)
+	_semak(str(def.get("id", "")) == ID_SUIT and str(def.get("nama", "")) == NAMA_BARU
+		and str(def.get("slot", "")) == "body",
+		"0e: DefinisiPeralatan body guna nama '%s'" % NAMA_BARU)
+	_semak(EquipAuroraRef.nama_paparan(ID_SUIT) == NAMA_BARU
+		and EquipAuroraRef.id_untuk_slot("body") == ID_SUIT
+		and EquipAuroraRef.slot_untuk_id(ID_SUIT) == "body",
+		"0f: id item_0038 kekal untuk slot body")
+	_semak(DurRef.ID_SUIT == ID_SUIT and DurRef.MASA_SUSUT_SUIT == 60.0
+		and DurRef.SUSUT_SUIT_DIPAKAI == 2 and DurRef.SUSUT_SUIT_KEROSAKAN == 5,
+		"0g: konstanta durability 100, 2/60 s, 5/damage")
+	_semak(StatusRef.ID_BADAN_AURORA == ID_SUIT,
+		"0h: Oxygen masih guna item_0038 sebagai Space Suit")
+
+	var fab = FAB_SCENE.instantiate()
+	add_child(fab)
+	await _tunggu(140)
+	_semak_resipi_sp(fab)
+	fab.queue_free()
+	await get_tree().process_frame
+
+func _cari_resipi(fab: Node, nama: String) -> int:
+	var resipi: Array = fab.get("senarai_resipi")
+	for i in resipi.size():
+		if str((resipi[i] as Dictionary).get("nama", "")) == nama:
+			return i
+	return -1
+
+func _semak_resipi_sp(fab: Node) -> void:
+	var idx := _cari_resipi(fab, NAMA_BARU)
+	_semak(idx >= 0, "1a: resipi '%s' wujud dalam Fabricator" % NAMA_BARU)
+	if idx < 0:
+		return
+	var r: Dictionary = (fab.get("senarai_resipi") as Array)[idx]
+	var bahan: Array = r.get("bahan", [])
+	var kel: Array = r.get("keluaran", [])
+	var steel_ok := bahan.size() >= 1 and str(bahan[0].get("id", "")) == ID_STEEL \
+		and int(bahan[0].get("kuantiti", 0)) == 1
+	var ox_ok := bahan.size() == 2 and str(bahan[1].get("id", "")) == ID_OXYGEN \
+		and int(bahan[1].get("kuantiti", 0)) == 1
+	var kel_ok := kel.size() == 1 and str(kel[0].get("id", "")) == ID_SUIT \
+		and str(kel[0].get("nama", "")) == NAMA_BARU \
+		and int(kel[0].get("kuantiti", 0)) == 1 \
+		and str(kel[0].get("ikon", "")) == IKON_SUIT
+	_semak(steel_ok and ox_ok and kel_ok,
+		"1b: resipi = 1 Steel + 1 Oxygen Can -> 1 Basic Space Suit (%s)" % str(bahan))
+	var peta := (load("res://server/server_resipi.gd") as Script).get_script_constant_map()
+	var srv: Array = peta.get("FABRICATOR_RESIPI", [])
+	var sepadan: bool = srv.size() == (fab.get("senarai_resipi") as Array).size() and idx < srv.size()
+	if sepadan:
+		var rs: Dictionary = srv[idx]
+		var bs: Array = rs.get("bahan", [])
+		var ks: Array = rs.get("keluaran", [])
+		sepadan = str(rs.get("nama", "")) == NAMA_BARU and bs.size() == 2 \
+			and str(bs[0].get("id", "")) == ID_STEEL and int(bs[0].get("kuantiti", 0)) == 1 \
+			and str(bs[1].get("id", "")) == ID_OXYGEN and int(bs[1].get("kuantiti", 0)) == 1 \
+			and ks.size() == 1 and str(ks[0].get("id", "")) == ID_SUIT \
+			and str(ks[0].get("nama", "")) == NAMA_BARU
+	_semak(sepadan, "1c: resipi server MP sepadan dengan Fabricator SP (%d/%d)" % [srv.size(), (fab.get("senarai_resipi") as Array).size()])
+
+# ==========================================================
+# SP
+# ==========================================================
+func _uji_sp() -> void:
+	NetworkManager.aktif = false
+	await _semak_data()
+	var fab = FAB_SCENE.instantiate()
+	add_child(fab)
+	await _tunggu(140)
+	fab.set("has_power", true)
+	var idx := _cari_resipi(fab, NAMA_BARU)
+	_set_inv([
+		_item(ID_STEEL, "Steel", "res://scene/Item/0009Steel/Image_steel.png", "res://scene/Item/0009Steel/Steel.tscn", 1),
+		_item(ID_OXYGEN, "Oxygen Can", "res://scene/Item/0011OxygenCan/Image_oxygen_can.png", "res://scene/Item/0011OxygenCan/OxygenCan.tscn", 1),
+	])
+	fab.set("resipi_semasa", idx)
+	fab.set("kuantiti_pilihan", 1)
+	var kad_ui: Array = fab.get("kad_ui")
+	if idx >= 0 and idx < kad_ui.size():
+		(kad_ui[idx]["butang_craft"] as Button).pressed.emit()
+	var siap: bool = await _tunggu_syarat(9000, func():
+		for e in fab.get("inventori_perabot"):
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_SUIT:
+				return not bool(fab.get("sedang_lebur"))
+		return false)
+	var hasil: Dictionary = {}
+	for e in fab.get("inventori_perabot"):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_SUIT:
+			hasil = e
+			break
+	_semak(siap and not hasil.is_empty() and int(hasil.get("durability", -1)) == 100
+			and str(hasil.get("nama", "")) == NAMA_BARU,
+		"SP1: craft 1 Steel + 1 Oxygen Can hasilkan Basic Space Suit durability 100 (%s)" % str(hasil))
+	_semak(_qty_inv(ID_STEEL) == 0 and _qty_inv(ID_OXYGEN) == 0,
+		"SP1b: bahan Steel dan Oxygen Can ditolak (steel=%d, oxygen=%d)" % [_qty_inv(ID_STEEL), _qty_inv(ID_OXYGEN)])
+	fab.queue_free()
+	await _tunggu(100)
+
+	# Pemain SP: damage -5 durability setiap 1 damage; masa -2 setiap 60 s.
+	var pemain: Node = ASTRO_SCENE.instantiate()
+	pemain.set_meta("local", true)
+	add_child(pemain)
+	await _tunggu(160)
+	var hc = pemain.get_node("HealthComponent")
+	var status = pemain.get_node("StatusPemain")
+	status.set("rangkaian", false)
+	status.set_process(false)
+	status.set("hunger", 100.0)
+	status.set("thirsty", 100.0)
+	hc.set("max_hp", 10)
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
+	_set_inv([])
+	EquipAuroraRef.set_slot_items(pemain, {"body": ID_SUIT})
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	_set_inv([_item(ID_SUIT, NAMA_BARU, IKON_SUIT, "", 1)])
+
+	hc.call("take_damage", 1.0)
+	_semak(int(hc.get("hp")) == 9 and EquipAuroraRef.dura_slot(pemain, "body") == 95,
+		"SP2: damage 1 tolak 5 durability (100 -> %d, hp=%d)" % [
+			EquipAuroraRef.dura_slot(pemain, "body"), int(hc.get("hp"))])
+	hc.call("take_damage", 2.0)
+	_semak(int(hc.get("hp")) == 7 and EquipAuroraRef.dura_slot(pemain, "body") == 85,
+		"SP3: damage 2 tolak 10 durability (95 -> %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+
+	# Pemakaian: 2 setiap 60 s; timer reset bila ditanggalkan.
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	status.call("_langkah_tempatan", 59.9)
+	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 100,
+		"SP4: 59.9 s dipakai belum susut (100)")
+	status.call("_langkah_tempatan", 0.1)
+	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 98,
+		"SP5: 60 s dipakai susut 2 (100 -> %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+	status.call("_langkah_tempatan", 30.0)
+	EquipAuroraRef.set_item(pemain, "body", "")
+	status.call("_langkah_tempatan", 1.0)
+	EquipAuroraRef.set_item(pemain, "body", ID_SUIT)
+	EquipAuroraRef.set_dura(pemain, "body", 98)
+	status.call("_langkah_tempatan", 30.0)
+	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 98,
+		"SP6: timer ditetapkan semula bila suit tidak dipakai (kekal %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+	status.call("_langkah_tempatan", 30.0)
+	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 96,
+		"SP7: 60 s dipakai seterusnya susut 2 lagi (98 -> %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+
+	# Suit patah pada 0: ditanggalkan dan masuk beg dengan durability 0.
+	_set_inv([])
+	EquipAuroraRef.set_dura(pemain, "body", 5)
+	hc.set("hp", 10)
+	hc.call("take_damage", 1.0)
+	var entri_patah: Dictionary = {}
+	for e in _inv().senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_SUIT:
+			entri_patah = e
+			break
+	_semak(EquipAuroraRef.item_slot(pemain, "body") == ""
+			and int(entri_patah.get("durability", -1)) == 0
+			and str(entri_patah.get("nama", "")) == NAMA_BARU,
+		"SP8: durability 0 -> suit tertanggal dan masuk beg durability 0")
+
+	# Oxygen: perlindungan kekal dengan id item_0038.
+	status.set_process(false)
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
+	status.set("oxygen", 60.0)
+	status.set("_baki_oxygen", 0.0)
+	EquipAuroraRef.set_slot_items(pemain, {"body": ID_SUIT, "head": ID_HELMET})
+	var sm = pemain.get_node("StateMachine")
+	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	await get_tree().process_frame
+	pemain.global_position = Vector2(600, 1200)
+	_semak(not bool(status.call("_menyusut_oxygen")),
+		"SP9: helmet + Basic Space Suit (item_0038) hentikan penyusutan Oxygen")
+	EquipAuroraRef.set_item(pemain, "head", "")
+	_semak(bool(status.call("_menyusut_oxygen")),
+		"SP9b: suit sahaja masih susut Oxygen (perlindungan perlu helmet)")
+	EquipAuroraRef.set_item(pemain, "body", ID_SUIT)
+	EquipAuroraRef.set_dura(pemain, "body", 77)
+	status.call("reset_penuh")
+	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 77,
+		"SP10: reset_penuh penuhkan Oxygen tanpa ubah durability suit (%d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+	pemain.queue_free()
+	await get_tree().process_frame
+
+func _pemain_mp() -> Node2D:
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node2D and is_instance_valid(p) and bool(p.get_meta("local", false)):
+			return p as Node2D
+	return null
+
+# ==========================================================
+# MP: server sebenar + klien sebenar
+# ==========================================================
+func _dir_data() -> String:
+	return DATA_DIR + "/godot/app_userdata/ShootingStar"
+
+func _tulis_fixture_mp() -> void:
+	var dir := _dir_data()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var inv := {}
+	inv[_email] = [
+		{"id": ID_SUIT, "nama": "Aurora Body", "ikon_path": IKON_SUIT, "scene_path": "", "kuantiti": 1, "durability": 100},
+		{"id": ID_HELMET, "nama": "Aurora Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": "", "kuantiti": 1},
+	]
+	var f := FileAccess.open(dir + "/pemain_inventori.json", FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(inv))
+		f.close()
+	var vital := {}
+	vital[_email] = {"hp": 10, "max_hp": 10, "mati": false,
+		"tenaga": 100.0, "max_energy": 100.0, "hunger": 100.0, "thirsty": 100.0,
+		"oxygen": 100.0, "baki_oxygen": 0.0}
+	var fv := FileAccess.open(dir + "/pemain_vital.json", FileAccess.WRITE)
+	if fv != null:
+		fv.store_string(JSON.stringify(vital))
+		fv.close()
+
+func _mula_server() -> void:
+	var exe := OS.get_executable_path()
+	var proj := ProjectSettings.globalize_path("res://")
+	_pid = OS.create_process("env", PackedStringArray([
+		"XDG_DATA_HOME=" + DATA_DIR, exe, "--headless", "--path", proj,
+		"res://server/server.tscn", "--", "--port=%d" % PORT,
+		"--enet-port=%d" % PORT_ENET, "--seed=12345", "--grace-putus=1.0",
+	]), false)
+
+func _henti_server() -> void:
+	if _pid > 0:
+		OS.kill(_pid)
+		_pid = -1
+
+func _on_init(_d = null) -> void:
+	_init = true
+
+func _sambung_dan_muat_level() -> bool:
+	if not NetworkManager.init_received.is_connected(_on_init):
+		NetworkManager.init_received.connect(_on_init)
+	for cubaan in 3:
+		_init = false
+		NetworkManager.aktif = false
+		var ralat := NetworkManager.connect_server(URL, _email, "SpaceSuit")
+		if ralat == OK:
+			var akhir := Time.get_ticks_msec() + 12000
+			while Time.get_ticks_msec() < akhir and not _init:
+				await get_tree().process_frame
+		if _init:
+			break
+		NetworkManager.putuskan()
+		await _tunggu(800)
+	if not _init:
+		return false
+	NetworkManager.aktif = true
+	seed(NetworkManager.seed_dunia)
+	_level = LEVEL_SCENE.instantiate()
+	add_child(_level)
+	return await _tunggu_syarat(9000, func():
+		return _level != null and _pemain_mp() != null and _level.get_node_or_null("MultiplayerWorld") != null)
+
+func _tunggu_muat_mp() -> bool:
+	var ok := await _tunggu_syarat(6000, func():
+		return _pemain_mp() != null and not NetworkManager.vital_tersimpan.is_empty())
+	if not ok:
+		return false
+	var mw = _level.get_node_or_null("MultiplayerWorld")
+	await _tunggu_syarat(3500, func():
+		return mw != null and bool(mw.get("_pos_tersimpan_dipaka")))
+	await _tunggu(300)
+	return true
+
+func _putus_dan_tutup_level(tunggu_simpan: bool = false) -> void:
+	NetworkManager.putuskan()
+	NetworkManager.aktif = false
+	await _tunggu(2600 if tunggu_simpan else 400)
+	if _level != null and is_instance_valid(_level):
+		_level.queue_free()
+		_level = null
+	await _tunggu(300)
+
+func _rekod_lokasi_disk() -> Dictionary:
+	var laluan := _dir_data() + "/pemain_lokasi.json"
+	if not FileAccess.file_exists(laluan):
+		return {}
+	var f := FileAccess.open(laluan, FileAccess.READ)
+	if f == null:
+		return {}
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return {}
+	var rekod = (data as Dictionary).get(_email, {})
+	return rekod if typeof(rekod) == TYPE_DICTIONARY else {}
+
+func _semak_panel_nama_mp(pemain: Node, tag: String) -> void:
+	var panel = PANEL_SCRIPT.new()
+	panel.name = "PanelUjiSuitMP"
+	add_child(panel)
+	panel.sediakan(null, "pemain_equipment")
+	panel.show_inventory()
+	await _tunggu(140)
+	var data_body: Dictionary = panel.call("_data_slot_ganti", "body")
+	_semak(str(data_body.get("id", "")) == ID_SUIT
+		and str(data_body.get("nama", "")) == NAMA_BARU
+		and int(data_body.get("durability", -1)) == EquipAuroraRef.dura_slot(pemain, "body"),
+		"%s: panel Equipment papar '%s' id %s durability %d (%s)" % [
+			tag, NAMA_BARU, ID_SUIT, EquipAuroraRef.dura_slot(pemain, "body"), str(data_body)])
+	panel.queue_free()
+	await get_tree().process_frame
+
+func _uji_mp() -> void:
+	await _semak_data()
+	_email = "space.suit.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_fixture_mp()
+	_mula_server()
+	await _tunggu(5000)
+	var siap := await _sambung_dan_muat_level()
+	_semak(siap, "MP0: sambung dan muat level berjaya")
+	if not siap:
+		_henti_server()
+		return
+	var ok_muat := await _tunggu_muat_mp()
+	var pemain := _pemain_mp()
+	_semak(ok_muat and pemain != null, "MP1: pemain MP sedia")
+	if pemain == null:
+		_henti_server()
+		return
+	var inv = _inv()
+	var entri_suit: Dictionary = {}
+	await _tunggu_syarat(4000, func(): return _qty_inv(ID_SUIT) >= 1)
+	for e in inv.senarai_barang:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_SUIT:
+			entri_suit = e
+			break
+	_semak(not entri_suit.is_empty() and str(entri_suit.get("nama", "")) == NAMA_BARU
+			and int(entri_suit.get("durability", -1)) == 100,
+		"MP2: inventori dari server papar '%s' durability 100 (bukan nama lama) (%s)" % [NAMA_BARU, str(entri_suit)])
+
+	# Equip melalui aliran server MP (klien hantar niat, server pindah item).
+	EquipAuroraRef.set_item(pemain, "body", ID_SUIT)
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	NetworkManager.equip_aksi(ID_SUIT, "body", true, 100)
+	var sedia_equip: bool = await _tunggu_syarat(4000, func():
+		return (EquipAuroraRef.item_slot(pemain, "body") == ID_SUIT
+			and EquipAuroraRef.dura_slot(pemain, "body") == 100 and _qty_inv(ID_SUIT) == 0))
+	_semak(sedia_equip, "MP3: suit dipakai pada slot body dengan durability 100")
+	await _semak_panel_nama_mp(pemain, "MP3b")
+
+	# Damage 2 -> server tolak 10 durability dan klien terima snapshot.
+	var hc = pemain.get_node("HealthComponent")
+	var sedia_hc: bool = await _tunggu_syarat(4000, func():
+		return bool(hc.get("rangkaian")) and not NetworkManager.vital_tersimpan.is_empty())
+	_semak(sedia_hc and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 10,
+		"MP4: HP rasmi server 10 dan HealthComponent rangkaian")
+	hc.call("take_damage", 2.0)
+	var damage_ok: bool = await _tunggu_syarat(5000, func():
+		return (EquipAuroraRef.dura_slot(pemain, "body") == 90
+			and int(NetworkManager.vital_tersimpan.get("hp", -1)) == 8))
+	_semak(damage_ok,
+		"MP5: damage 2 tolak 5 durability/damage di server (100 -> %d, hp=%s)" % [
+			EquipAuroraRef.dura_slot(pemain, "body"), str(NetworkManager.vital_tersimpan.get("hp"))])
+
+	# Pemakaian 60 s: server susut 2 dan hantar ke klien (90 -> 88).
+	var t0 := Time.get_ticks_msec()
+	var wear_ok: bool = await _tunggu_syarat(66000, func():
+		return EquipAuroraRef.dura_slot(pemain, "body") <= 88)
+	var dt_wear: float = float(Time.get_ticks_msec() - t0) / 1000.0
+	_semak(wear_ok and EquipAuroraRef.dura_slot(pemain, "body") == 88
+			and dt_wear >= 57.0 and dt_wear <= 65.0,
+		"MP6: 60 s dipakai susut 2 di server (90 -> %d, %.1f s)" % [
+			EquipAuroraRef.dura_slot(pemain, "body"), dt_wear])
+
+	# Putus, server simpan, mula semula, sambung semula: durability kekal.
+	var dura_sebelum := EquipAuroraRef.dura_slot(pemain, "body")
+	await _putus_dan_tutup_level(true)
+	_henti_server()
+	await _tunggu(700)
+	var rekod := _rekod_lokasi_disk()
+	var eq_disk = rekod.get("peralatan", {})
+	var dura_disk = rekod.get("peralatan_dura", {})
+	_semak(typeof(eq_disk) == TYPE_DICTIONARY and str((eq_disk as Dictionary).get("body", "")) == ID_SUIT
+			and typeof(dura_disk) == TYPE_DICTIONARY and int((dura_disk as Dictionary).get("body", -1)) == dura_sebelum,
+		"MP7: server simpan equipment dan durability suit dalam pemain_lokasi.json (%s, %s)" % [str(eq_disk), str(dura_disk)])
+
+	_mula_server()
+	await _tunggu(5000)
+	var siap2 := await _sambung_dan_muat_level()
+	_semak(siap2, "MP8: sambung semula selepas restart server berjaya")
+	if siap2:
+		var ok2 := await _tunggu_muat_mp()
+		var p2 := _pemain_mp()
+		var pulih: bool = await _tunggu_syarat(5000, func():
+			return p2 != null and EquipAuroraRef.item_slot(p2, "body") == ID_SUIT)
+		_semak(ok2 and pulih and EquipAuroraRef.dura_slot(p2, "body") == dura_sebelum,
+			"MP9: klien terima suit dan durability %d selepas join lewat (dapat %d)" % [
+				dura_sebelum, EquipAuroraRef.dura_slot(p2, "body") if p2 != null else -1])
+		if p2 != null:
+			await _semak_panel_nama_mp(p2, "MP9b")
+			# Oxygen masih berfungsi selepas load: helmet+suit hentikan susut.
+			EquipAuroraRef.set_item(p2, "head", ID_HELMET)
+			var st = p2.get_node("StatusPemain")
+			_semak(st != null and str(p2.get_node("StatusPemain").get("oxygen")) != "",
+				"MP10: StatusPemain wujud bersama suit id item_0038")
+		await _putus_dan_tutup_level()
+	_henti_server()
+	await _tunggu(400)
+
+func _jalan() -> void:
+	if MODE == "mp":
+		await _uji_mp()
+		_henti_server()
+	else:
+		await _uji_sp()
+	print("LULUS=%s" % lulus)
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

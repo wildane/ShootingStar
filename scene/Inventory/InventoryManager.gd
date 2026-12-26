@@ -6,6 +6,7 @@ extends Node
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 signal inventory_dikemaskini
 
@@ -73,6 +74,9 @@ func bilangan_item(id_barang: String) -> int:
 
 func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 	var id_masuk := str(data_barang.get("id", ""))
+	var nama_rasmi: String = EquipAuroraRef.nama_paparan(id_masuk)
+	if nama_rasmi != "":
+		data_barang["nama"] = nama_rasmi
 	# Equipment/Aurora/dron/weapon: satu item satu slot, tidak stack.
 	if not SusunRef.boleh_stack(id_masuk):
 		var jumlah_masuk: int = maxi(1, int(data_barang.get("kuantiti", 1)))

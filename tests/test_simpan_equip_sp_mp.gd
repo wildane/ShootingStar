@@ -23,7 +23,7 @@ const EQ := {
 ## Item yang dimiliki pemain semasa simpan: 5 bahagian Aurora dan pistol.
 ## Item Aurora/pistol tiada scene_path atau guna scene item; ikon mesti kekal.
 const ITEM_SIMPAN := [
-	{"id": "item_0038", "nama": "Aurora Body", "ikon_path": "res://assets/aurora/icon_baju.png", "scene_path": ""},
+	{"id": "item_0038", "nama": "Basic Space Suit", "ikon_path": "res://assets/aurora/icon_baju.png", "scene_path": ""},
 	{"id": "item_0039", "nama": "Aurora Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
 	{"id": "item_0040", "nama": "Aurora Shoe", "ikon_path": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
 	{"id": "item_0041", "nama": "Aurora Glove", "ikon_path": "res://assets/aurora/icon_glove.png", "scene_path": ""},
@@ -242,6 +242,7 @@ func _uji_sp() -> void:
 	EquipAuroraRef.set_slot_items(p, EQ)
 	EquipAuroraRef.set_dura(p, "backpack", 79)
 	EquipAuroraRef.set_dura(p, "head", 55)
+	EquipAuroraRef.set_dura(p, "body", 42)
 	EquipAuroraRef.set_kepala(p, 88)
 	EquipSenjataRef.set_slot(p, "right_hand", "item_0043",
 		{"id": "item_0043", "nama": "Gun", "durability": 67})
@@ -259,6 +260,7 @@ func _uji_sp() -> void:
 	var tw_rh: Dictionary = tw_simpan.get("right_hand", {}) if typeof(tw_simpan.get("right_hand", {})) == TYPE_DICTIONARY else {}
 	_semak(typeof(eq_simpan) == TYPE_DICTIONARY and (eq_simpan as Dictionary) == EQ
 			and int(dura_simpan.get("backpack", -1)) == 79 and int(dura_simpan.get("head", -1)) == 55
+			and int(dura_simpan.get("body", -1)) == 42
 			and int(tw_rh.get("durability", -1)) == 67
 			and not pd.has("suit_dipasang") and not pd.has("suit_dura"),
 		"SP4: fail save SP simpan semua equipment dipakai dan durability (%s)" % str(eq_simpan))
@@ -292,6 +294,7 @@ func _uji_sp() -> void:
 			and EquipAuroraRef.kepala(p2) == 88
 			and EquipAuroraRef.dura_slot(p2, "backpack") == 79
 			and EquipAuroraRef.dura_slot(p2, "head") == 55
+			and EquipAuroraRef.dura_slot(p2, "body") == 42
 			and int(gun_pulih.get("durability", -1)) == 67,
 		"SP5: equipment dipakai dan durability dipulihkan dari save SP (%s)" % str(eq_pulih))
 	_semak(EquipAuroraRef.slot_aktif(p2, "body") and EquipAuroraRef.slot_aktif(p2, "head")

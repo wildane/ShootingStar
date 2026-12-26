@@ -459,6 +459,12 @@ func take_damage(amount: float) -> void:
 		return
 	
 	hp = maxi(hp - int(amount), 0)
+	# Space Suit: tolak 5 durability setiap 1 damage yang diterima.
+	if amount > 0.0 and is_instance_valid(player) \
+			and EquipAuroraRef.item_slot(player, "body") == DurabilityRef.ID_SUIT:
+		var susut_suit: int = DurabilityRef.susut_kerosakan_suit(amount)
+		if susut_suit > 0:
+			DurabilityRef.kurangkan_aurora(player, "body", susut_suit)
 	print("PLAYER HP -> Hits left: ", hp, " / ", max_hp)
 
 	# Nombor damage terapung di atas player (HP kekal dipaparkan di HUD skrin)

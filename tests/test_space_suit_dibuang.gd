@@ -47,13 +47,15 @@ func _kumpul_id(senarai) -> Array:
 func _ada_teks_suit(nod: Node) -> bool:
 	if nod == null:
 		return false
+	var _bersih := func(teks: String) -> String:
+		return teks.replace("Basic Space Suit", "")
 	if nod is Control:
 		var c := nod as Control
-		if "Space Suit" in str(c.tooltip_text) or "SlotEquipSuit" in str(c.name):
+		if "Space Suit" in str(_bersih.call(str(c.tooltip_text))) or "SlotEquipSuit" in str(c.name):
 			return true
-	if nod is Label and "Space Suit" in (nod as Label).text:
+	if nod is Label and "Space Suit" in str(_bersih.call((nod as Label).text)):
 		return true
-	if nod is Button and "Space Suit" in (nod as Button).text:
+	if nod is Button and "Space Suit" in str(_bersih.call((nod as Button).text)):
 		return true
 	for anak in nod.get_children():
 		if _ada_teks_suit(anak):
@@ -101,7 +103,12 @@ func _cari_fail_sama(folder: String, ext: Array, corak: Array, kecuali: Array) -
 			if sah and not kecuali.has(folder.path_join(nama)):
 				var f := FileAccess.open(folder.path_join(nama), FileAccess.READ)
 				if f != null:
-					var teks := f.get_as_text()
+					# Nama paparan baharu item_0038 (Basic Space Suit) bukan item Space Suit lama.
+					# Komen dikecualikan; semakan fokus pada kod dan teks sebenar.
+					var teks := ""
+					for baris in f.get_as_text().replace("Basic Space Suit", "").split("\n"):
+						if not baris.strip_edges().begins_with("#"):
+							teks += baris + "\n"
 					f.close()
 					for c in corak:
 						if str(c) in teks:

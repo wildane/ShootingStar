@@ -17,7 +17,7 @@ const SLOTS: Array = ["body", "head", "leg", "hand", "backpack"]
 const ITEM: Dictionary = {
 	"body": {
 		"id": "item_0038",
-		"nama": "Aurora Body",
+		"nama": "Basic Space Suit",
 		"ikon_path": "res://assets/aurora/icon_baju.png",
 	},
 	"head": {
@@ -88,6 +88,13 @@ static func slot_untuk_id(id_item: String) -> String:
 		if str(ITEM[slot].get("id", "")) == id_item:
 			return str(slot)
 	return ""
+
+## Nama paparan rasmi untuk id item Aurora (kosong jika bukan item Aurora).
+static func nama_paparan(id_item: String) -> String:
+	var slot: String = slot_untuk_id(id_item)
+	if slot == "" or not ITEM.has(slot):
+		return ""
+	return str((ITEM[slot] as Dictionary).get("nama", ""))
 
 static func ikon_path(slot: String) -> String:
 	if ITEM.has(slot):

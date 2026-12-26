@@ -49,12 +49,13 @@ const FABRICATOR_RESIPI: Array = [
 		],
 	},
 	{
-		"nama": "Aurora Body",
+		"nama": "Basic Space Suit",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 1, "ikon": "res://scene/Item/0011OxygenCan/Image_oxygen_can.png", "scene_path": "res://scene/Item/0011OxygenCan/OxygenCan.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0038", "nama": "Aurora Body", "kuantiti": 1, "ikon": "res://assets/aurora/icon_baju.png", "scene_path": ""},
+			{"id": "item_0038", "nama": "Basic Space Suit", "kuantiti": 1, "ikon": "res://assets/aurora/icon_baju.png", "scene_path": ""},
 		],
 	},
 	{

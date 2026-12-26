@@ -599,6 +599,9 @@ func load_game(scene_aktif: Node = null):
 				id_d = path.get_file().get_basename()
 			if id_d == "":
 				continue
+			var nama_aurora: String = EquipAuroraRef.nama_paparan(id_d)
+			if nama_aurora != "":
+				nama_d = nama_aurora
 			if nama_d == "":
 				nama_d = "Item Tanpa Nama"
 			if ikon_path != "" and ResourceLoader.exists(ikon_path):

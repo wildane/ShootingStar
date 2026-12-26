@@ -1,7 +1,6 @@
 extends "res://server/server_beg.gd"
 
 const PlatformSpawnRef := preload("res://scene/level_3/PlatformSpawn.gd")
-const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
 ## Titik respawn sama dengan RespawnComponent dan platform spawn (SP/MP).
@@ -207,6 +206,7 @@ func _tick_vital(delta: float) -> void:
 		if email == "" or not _klien[id].get("siap", false):
 			continue
 		var v: Dictionary = _vital_email(email)
+		_tick_suit_dura_klien(id, dt)
 		# Kumpul permintaan gerak tertunda (0.1 s di klien).
 		var tertunda: float = float(v.get("gerak_tertunda", 0.0))
 		if tertunda > 0.0:
@@ -429,6 +429,14 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 			if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD and DurabilityRef.nilai(el) > 0:
 				baki += int(el.get("kuantiti", 0))
 		return {"perisai": true, "baki_perisai": baki}
+	# Space Suit: tolak 5 durability setiap 1 damage yang diterima (server autoritatif).
+	if _klien.has(id):
+		var per_suit = _klien[id].get("peralatan", {})
+		if typeof(per_suit) == TYPE_DICTIONARY \
+				and str((per_suit as Dictionary).get("body", "")) == DurabilityRef.ID_SUIT:
+			var susut_suit: int = DurabilityRef.susut_kerosakan_suit(jumlah)
+			if susut_suit > 0:
+				_dur_turun_aurora_klien(id, "body", susut_suit)
 	var mati_sebelum := bool(v.get("mati", false))
 	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
 	v["mati"] = int(v["hp"]) <= 0
@@ -864,6 +872,30 @@ func _hantar_equip_dura(id: int) -> void:
 		"aurora": int(klien.get("aurora", 0)),
 		"senjata_aktif": str(klien.get("senjata_aktif", "")),
 	})
+
+## Space Suit dipakai: susut 2 durability setiap 60 s di server (MP).
+func _tick_suit_dura_klien(id: int, delta: float) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	var peralatan = klien.get("peralatan", {})
+	var dipakai: bool = typeof(peralatan) == TYPE_DICTIONARY \
+		and str((peralatan as Dictionary).get("body", "")) == DurabilityRef.ID_SUIT
+	var hasil: Dictionary = DurabilityRef.langkah_masa_suit(
+		float(klien.get("masa_suit_dura", 0.0)), delta, dipakai)
+	klien["masa_suit_dura"] = float(hasil["masa"])
+	_klien[id] = klien
+	var n: int = int(hasil["susut"])
+	while n > 0:
+		if not _klien.has(id):
+			break
+		var per_terkini = _klien[id].get("peralatan", {})
+		if typeof(per_terkini) != TYPE_DICTIONARY \
+				or str((per_terkini as Dictionary).get("body", "")) != DurabilityRef.ID_SUIT:
+			break
+		var ambil: int = mini(n, DurabilityRef.SUSUT_SUIT_DIPAKAI)
+		_dur_turun_aurora_klien(id, "body", ambil)
+		n -= ambil
 
 ## Turunkan durability Aurora (backpack/helmet) di server; item rosak dikembalikan
 ## ke inventori dengan durability 0. Pulangkan nilai baharu (-1 jika tiada).

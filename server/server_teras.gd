@@ -1,6 +1,7 @@
 extends Node
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 
 ## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.

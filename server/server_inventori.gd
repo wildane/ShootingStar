@@ -96,11 +96,13 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	if id_item == "" or id_item == "<null>":
 		return
 	var ikon_item := _laluan_ikon_item(item)
+	var nama_rasmi: String = EquipAuroraRef.nama_paparan(id_item)
+	var nama_item: String = nama_rasmi if nama_rasmi != "" else str(item.get("nama", "Item"))
 	if not boleh_stack_item(id_item):
 		for i in jumlah:
 			var satu_inv := {
 				"id": id_item,
-				"nama": str(item.get("nama", "Item")),
+				"nama": nama_item,
 				"ikon_path": ikon_item,
 				"scene_path": str(item.get("scene_path", "")),
 				"kuantiti": 1,
@@ -129,7 +131,7 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 			return
 	var entri_baru := {
 		"id": id_item,
-		"nama": str(item.get("nama", "Item")),
+		"nama": nama_item,
 		"ikon_path": ikon_item,
 		"scene_path": str(item.get("scene_path", "")),
 		"kuantiti": jumlah,
@@ -372,9 +374,10 @@ func _muat_inventori() -> void:
 			var ikon_path := _laluan_ikon_item(e)
 			if str(e.get("ikon_path", "")) == "" and ikon_path != "":
 				ada_ikon_dibaiki = true
+			var nama_rasmi: String = EquipAuroraRef.nama_paparan(id_item)
 			var entri_muat := {
 				"id": id_item,
-				"nama": str(e.get("nama", "Item")),
+				"nama": nama_rasmi if nama_rasmi != "" else str(e.get("nama", "Item")),
 				"ikon_path": ikon_path,
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": kuantiti,

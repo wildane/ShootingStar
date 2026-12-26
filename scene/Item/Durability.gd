@@ -17,6 +17,11 @@ const ID_PICKAXE: String = "item_0044"
 const ID_DRILL: String = "item_0045"
 const ID_BACKPACK: String = "item_0042"
 const ID_HELMET: String = "item_0039"
+const ID_SUIT: String = "item_0038"
+## Space Suit: susut 2 durability setiap 60 s dipakai; tolak 5 setiap 1 damage.
+const MASA_SUSUT_SUIT: float = 60.0
+const SUSUT_SUIT_DIPAKAI: int = 2
+const SUSUT_SUIT_KEROSAKAN: int = 5
 
 const DURABLE: Array = [
 	"item_0014", "item_0038", "item_0039", "item_0040",
@@ -95,6 +100,24 @@ static func pecah_senarai(senarai) -> bool:
 			berubah = true
 		i += banyak
 	return berubah
+
+## Durability Space Suit yang ditolak untuk jumlah damage diterima.
+static func susut_kerosakan_suit(jumlah: float) -> int:
+	if jumlah <= 0.0:
+		return 0
+	return maxi(1, int(round(jumlah * float(SUSUT_SUIT_KEROSAKAN))))
+
+## Kira timer pemakaian Space Suit (2 durability setiap 60 s).
+## Pulangkan {masa, susut}; timer ditetapkan semula bila item tidak dipakai.
+static func langkah_masa_suit(masa: float, delta: float, dipakai: bool) -> Dictionary:
+	if not dipakai:
+		return {"masa": 0.0, "susut": 0}
+	var m: float = maxf(masa, 0.0) + maxf(delta, 0.0)
+	var susut: int = 0
+	while m >= MASA_SUSUT_SUIT:
+		m -= MASA_SUSUT_SUIT
+		susut += SUSUT_SUIT_DIPAKAI
+	return {"masa": m, "susut": susut}
 
 static func kurangkan(data: Dictionary, n: int = 1) -> int:
 	if data.is_empty() or not ada(str(data.get("id", ""))) or n <= 0:

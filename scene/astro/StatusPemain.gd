@@ -27,6 +27,7 @@ const RADIUS_OXYGEN_BEE: float = 700.0
 const ID_HELMET_AURORA: String = "item_0039"
 const ID_BADAN_AURORA: String = "item_0038"
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 ## Pemulihan makanan/minuman beransur: 3 mata bar sesaat. Satu ikan masak
 ## (+50 hunger) pulih ~17 saat; satu botol air (+45 thirsty) pulih ~15 saat.
 const KADAR_PULIH_HUNGER: float = 3.0
@@ -140,6 +141,8 @@ var _pulih_hunger: float = 0.0
 var _pulih_thirsty: float = 0.0
 ## Hunger yang sudah ditukar kepada HP (0..HUNGER_PER_HP) untuk 1 HP seterusnya.
 var _progres_hp: float = 0.0
+## Timer pemakaian Space Suit (2 durability setiap 60 s, SP).
+var _masa_suit_dura: float = 0.0
 
 ## Kesan item makanan/minuman ikut id item. Kosong = bukan makanan/minuman.
 static func kesan_makanan(id_item: String) -> Dictionary:
@@ -773,6 +776,7 @@ func _langkah_tempatan(delta: float) -> int:
 	var hc: Node = get_parent().get_node_or_null("HealthComponent") if get_parent() != null else null
 	if hc != null and (bool(hc.get("is_dead")) or int(hc.get("hp")) <= 0):
 		return 0
+	_kemas_kini_suit_dura(delta)
 	var regen_aktif: bool = hc != null and regen_hp_aktif(
 		int(hc.get("hp")), int(hc.get("max_hp")), hunger, _progres_hp)
 	var hasil: Dictionary = langkah(hunger, thirsty, _baki_lapar, _baki_dahaga, delta,
@@ -823,8 +827,26 @@ func _papar_popup_status(teks: String) -> void:
 	DropComponent.tunjuk_popup_terapung(null, teks, (ibu as Node2D).global_position, self,
 		DropComponent.WARNA_POPUP_TOLAK)
 
+## SP: Space Suit yang dipakai susut 2 durability setiap 60 s.
+func _kemas_kini_suit_dura(delta: float) -> void:
+	var pemain: Node = get_parent()
+	if pemain == null or not is_instance_valid(pemain):
+		_masa_suit_dura = 0.0
+		return
+	var dipakai: bool = EquipAuroraRef.item_slot(pemain, "body") == ID_BADAN_AURORA
+	var hasil: Dictionary = DurabilityRef.langkah_masa_suit(_masa_suit_dura, delta, dipakai)
+	_masa_suit_dura = float(hasil["masa"])
+	var n: int = int(hasil["susut"])
+	while n > 0:
+		if EquipAuroraRef.item_slot(pemain, "body") != ID_BADAN_AURORA:
+			break
+		var ambil: int = mini(n, DurabilityRef.SUSUT_SUIT_DIPAKAI)
+		DurabilityRef.kurangkan_aurora(pemain, "body", ambil)
+		n -= ambil
+
 ## Respawn: penuhkan semula Hunger dan Thirsty (100/100) serta kosongkan timer.
 func reset_penuh() -> void:
+	_masa_suit_dura = 0.0
 	hunger = max_hunger
 	thirsty = max_thirsty
 	oxygen = max_oxygen

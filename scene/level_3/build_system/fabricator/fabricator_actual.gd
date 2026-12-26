@@ -22,6 +22,8 @@ const LALUAN_PICKAXE := "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn"
 const ID_DRILL := "item_0045"
 const IKON_DRILL := "res://scene/Item/0045Drill/Image_drill.png"
 const LALUAN_DRILL := "res://scene/Item/0045Drill/0045Drill.tscn"
+const ID_OXYGEN := "item_0011"
+const IKON_OXYGEN := "res://scene/Item/0011OxygenCan/Image_oxygen_can.png"
 
 
 func _ready() -> void:
@@ -69,7 +71,7 @@ func _ready() -> void:
 			],
 		},
 	]
-	# Resipi ujian untuk semua item Aurora (1 Steel setiap satu).
+	# Resipi item Aurora: 1 Steel setiap satu; Basic Space Suit tambah 1 Oxygen Can.
 	for resipi_aurora in _resipi_aurora():
 		senarai_resipi.append(resipi_aurora)
 	# Pistol: 1 Steel sahaja. Diletak selepas Aurora supaya indeks resipi
@@ -123,11 +125,14 @@ func _resipi_aurora() -> Array[Dictionary]:
 		var nama: String = str(data.get("nama", ""))
 		if id_item == "" or nama == "":
 			continue
+		var bahan: Array = [
+			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
+		]
+		if str(slot) == "body":
+			bahan.append({"id": ID_OXYGEN, "nama": "Oxygen Can", "kuantiti": 1, "ikon": IKON_OXYGEN})
 		hasil.append({
 			"nama": nama,
-			"bahan": [
-				{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
-			],
+			"bahan": bahan,
 			"keluaran": [
 				{"id": id_item, "nama": nama, "kuantiti": 1, "ikon": EquipAuroraRef.ikon_path(str(slot)), "scene_path": ""},
 			],

@@ -203,7 +203,7 @@ static func _bina() -> void:
 	}
 	var spesifikasi: Array = [
 		{
-			"id": "item_0038", "slot": "body", "nama": "Aurora Body",
+			"id": "item_0038", "slot": "body", "nama": "Basic Space Suit",
 			"pemetaan": PEMETAAN_AURORA,
 			"keadaan": keadaan_sama([
 				lapisan_badan(T_BAHU_KIRI, true, Vector2.ZERO, {}),
