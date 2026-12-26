@@ -748,17 +748,12 @@ func _dunia_untuk_pemain(pemain: Node) -> Node:
 		return pemain.owner
 	return pemain.get_parent()
 
-## SP: Oxygen menyusut hanya bila state angkasa, tiada perlindungan lengkap
-## (Space Helmet + Space Suit Aurora) dan berada di luar zon beroksigen.
+## SP: Oxygen menyusut di angkasa/asteroid (BaseState atau AngkasaState) bila
+## tiada perlindungan lengkap (Basic Space Helmet + Basic Space Suit) dan berada
+## di luar tiga zon beroksigen: The Gate, Ant Island, Bee Biome.
 func _menyusut_oxygen() -> bool:
 	var pemain: Node = get_parent()
 	if pemain == null or not is_instance_valid(pemain):
-		return false
-	var sm: Node = pemain.get_node_or_null("StateMachine")
-	if sm == null:
-		return false
-	var semasa = sm.get("state_sekarang")
-	if semasa == null or not str(semasa.name).to_lower().contains("angkasa"):
 		return false
 	var ada_helm: bool = EquipAuroraRef.item_slot(pemain, "head") == ID_HELMET_AURORA
 	var ada_badan: bool = EquipAuroraRef.item_slot(pemain, "body") == ID_BADAN_AURORA

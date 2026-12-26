@@ -165,11 +165,12 @@ func _sedang_dicas(id: int) -> bool:
 				return true
 	return false
 
-## MP: Oxygen hanya menyusut di angkasa, tanpa perlindungan lengkap
-## (Space Helmet + Space Suit Aurora) dan di luar kawasan beroksigen
-## (The Gate / Ant Island / Bee Biome).
+## MP: Oxygen menyusut di angkasa/asteroid (state base atau angkasa), tanpa
+## perlindungan lengkap (Basic Space Helmet + Basic Space Suit) dan di luar
+## tiga kawasan beroksigen: The Gate / Ant Island / Bee Biome.
 func _oxygen_menyusut_klien(klien: Dictionary) -> bool:
-	if str(klien.get("state", "base")) != "angkasa":
+	# Sebelum posisi pertama klien tiba, zon tidak dapat ditentukan (pos masih 0,0).
+	if not bool(klien.get("pos_dihantar", false)):
 		return false
 	var peralatan = klien.get("peralatan", {})
 	var ada_helm: bool = false

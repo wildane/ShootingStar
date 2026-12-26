@@ -303,20 +303,26 @@ func _uji_sp() -> void:
 
 	# Pemakaian: 2 setiap 60 s; timer reset bila ditanggalkan.
 	EquipAuroraRef.set_dura(pemain, "body", 100)
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 59.9)
 	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 100,
 		"SP4: 59.9 s dipakai belum susut (100)")
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 0.1)
 	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 98,
 		"SP5: 60 s dipakai susut 2 (100 -> %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 30.0)
 	EquipAuroraRef.set_item(pemain, "body", "")
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 1.0)
 	EquipAuroraRef.set_item(pemain, "body", ID_SUIT)
 	EquipAuroraRef.set_dura(pemain, "body", 98)
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 30.0)
 	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 98,
 		"SP6: timer ditetapkan semula bila suit tidak dipakai (kekal %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 30.0)
 	_semak(EquipAuroraRef.dura_slot(pemain, "body") == 96,
 		"SP7: 60 s dipakai seterusnya susut 2 lagi (98 -> %d)" % EquipAuroraRef.dura_slot(pemain, "body"))
@@ -359,20 +365,26 @@ func _uji_sp() -> void:
 	hc.set("hp", 10)
 	hc.set("is_dead", false)
 	EquipAuroraRef.set_dura(pemain, "head", 100)
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 59.9)
 	_semak(EquipAuroraRef.dura_slot(pemain, "head") == 100,
 		"SP4b: helmet 59.9 s dipakai belum susut (100)")
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 0.1)
 	_semak(EquipAuroraRef.dura_slot(pemain, "head") == 98,
 		"SP5b: helmet 60 s dipakai susut 2 (100 -> %d)" % EquipAuroraRef.dura_slot(pemain, "head"))
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 30.0)
 	EquipAuroraRef.set_item(pemain, "head", "")
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 1.0)
 	EquipAuroraRef.set_item(pemain, "head", ID_HELMET)
 	EquipAuroraRef.set_dura(pemain, "head", 98)
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 30.0)
 	_semak(EquipAuroraRef.dura_slot(pemain, "head") == 98,
 		"SP6b: timer helmet ditetapkan semula bila tidak dipakai (kekal %d)" % EquipAuroraRef.dura_slot(pemain, "head"))
+	status.set("oxygen", 100.0)
 	status.call("_langkah_tempatan", 30.0)
 	_semak(EquipAuroraRef.dura_slot(pemain, "head") == 96,
 		"SP7b: helmet 60 s seterusnya susut 2 lagi (98 -> %d)" % EquipAuroraRef.dura_slot(pemain, "head"))

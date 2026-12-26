@@ -2,8 +2,8 @@ extends Node2D
 
 ## Ujian Oxygen (SP dan MP):
 ## - Bar Oxygen putih, nilai penuh 100, label English, saiz UI kekal.
-## - Susut di angkasa luar zon beroksigen; tidak susut di The Gate, Ant Island
-##   dan Bee Biome.
+## - Susut di angkasa dan asteroid (BaseState/AngkasaState) luar zon beroksigen;
+##   tidak susut di The Gate, Ant Island dan Bee Biome.
 ## - Tidak susut bila pakai Space Helmet + Space Suit (Aurora Helmet + Body);
 ##   pakai salah satu sahaja masih susut.
 ## - Tanpa perlindungan habis ~2 minit; bila 0 tolak 1 HP setiap 5 s + popup
@@ -24,6 +24,7 @@ const POS_GATE := Vector2(141, 250)
 const POS_ANT := Vector2(2262, 2307)
 const POS_BEE := Vector2(980, -1240)
 const POS_ANGKASA := Vector2(600, 1200)
+const POS_ASTEROID := Vector2(-260, 380)
 
 var MODE := "sp"
 var lulus: bool = true
@@ -188,6 +189,17 @@ func _ke_angkasa(pemain: Node, pos: Vector2) -> void:
 	pemain.set_physics_process(false)
 	await get_tree().process_frame
 
+func _ke_base(pemain: Node, pos: Vector2) -> void:
+	var sm = pemain.get_node("StateMachine")
+	sm.call("tukar_state", sm.get_node("BaseState"))
+	await get_tree().process_frame
+	pemain.global_position = pos
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	sm.set_physics_process(false)
+	pemain.set_physics_process(false)
+	await get_tree().process_frame
+
 func _set_equip(pemain: Node, head: String, body: String) -> void:
 	EquipAuroraRef.set_item(pemain, "head", head)
 	EquipAuroraRef.set_item(pemain, "body", body)
@@ -201,6 +213,10 @@ func _uji_sp() -> void:
 	_semak(StatusRef.kawasan_beroksigen(POS_ANT, self), "SP0b: Ant Island zon beroksigen")
 	_semak(StatusRef.kawasan_beroksigen(POS_BEE, self), "SP0c: Bee Biome zon beroksigen")
 	_semak(not StatusRef.kawasan_beroksigen(POS_ANGKASA, self), "SP0d: angkasa luar zon menyusut")
+	var ast = get_tree().get_first_node_in_group("Asteroid")
+	_semak(ast != null and bool(ast.call("dalam_asteroid", POS_ASTEROID))
+			and not StatusRef.kawasan_beroksigen(POS_ASTEROID, _dunia),
+		"SP0e: titik Asteroid bukan zon beroksigen")
 
 	var cl := CanvasLayer.new()
 	cl.name = "CanvasLayer"
@@ -250,6 +266,41 @@ func _uji_sp() -> void:
 	var ox4: float = float(status.get("oxygen"))
 	_semak(is_equal_approx(ox4, 60.0),
 		"SP4: Space Helmet + Space Suit hentikan penyusutan (%.3f)" % ox4)
+
+	# 4b) Asteroid (BaseState): tanpa perlindungan masih susut.
+	_set_equip(pemain, "", "")
+	await _ke_base(pemain, POS_ASTEROID)
+	_semak(str((pemain.get_node("StateMachine").get("state_sekarang") as Node).name) == "BaseState",
+		"SP4b: pemain di asteroid dalam BaseState")
+	status.set("oxygen", 60.0)
+	await _tunggu(1500)
+	var oxa: float = float(status.get("oxygen"))
+	_semak(oxa < 60.0 and oxa > 58.0,
+		"SP4c: Oxygen susut di asteroid tanpa perlindungan (60 -> %.2f)" % oxa)
+
+	# 4d) Asteroid: helmet sahaja masih susut.
+	_set_equip(pemain, "item_0039", "")
+	status.set("oxygen", 60.0)
+	await _tunggu(1500)
+	var oxa_h: float = float(status.get("oxygen"))
+	_semak(oxa_h < 60.0 and oxa_h > 58.0,
+		"SP4d: asteroid helmet sahaja masih susut (60 -> %.2f)" % oxa_h)
+
+	# 4e) Asteroid: suit sahaja masih susut.
+	_set_equip(pemain, "", "item_0038")
+	status.set("oxygen", 60.0)
+	await _tunggu(1500)
+	var oxa_s: float = float(status.get("oxygen"))
+	_semak(oxa_s < 60.0 and oxa_s > 58.0,
+		"SP4e: asteroid suit sahaja masih susut (60 -> %.2f)" % oxa_s)
+
+	# 4f) Asteroid: suit + helmet sahaja Oxygen kekal.
+	_set_equip(pemain, "item_0039", "item_0038")
+	status.set("oxygen", 60.0)
+	await _tunggu(1500)
+	var oxa_k: float = float(status.get("oxygen"))
+	_semak(is_equal_approx(oxa_k, 60.0),
+		"SP4f: asteroid dengan suit + helmet Oxygen kekal (%.3f)" % oxa_k)
 
 	# 5) Zon beroksigen: tidak susut (tanpa perlindungan).
 	_set_equip(pemain, "", "")
@@ -436,12 +487,12 @@ func _putus_dan_tutup_level() -> void:
 		_level = null
 	await _tunggu(300)
 
-func _ke_angkasa_mp(pos: Vector2) -> void:
+func _ke_angkasa_mp(pos: Vector2, base: bool = false) -> void:
 	var pemain := _pemain_mp()
 	if pemain == null:
 		return
 	var sm = pemain.get_node("StateMachine")
-	sm.call("tukar_state", sm.get_node("AngkasaState"))
+	sm.call("tukar_state", sm.get_node("BaseState" if base else "AngkasaState"))
 	await get_tree().process_frame
 	pemain.global_position = pos
 	if pemain is CharacterBody2D:
@@ -489,12 +540,12 @@ func _tunggu_muat_mp() -> bool:
 	await _tunggu(250)
 	return true
 
-func _semak_tak_susut_mp(pos: Vector2, label: String, awalan: String) -> void:
+func _semak_tak_susut_mp(pos: Vector2, label: String, awalan: String, base: bool = false) -> void:
 	var pemain := _pemain_mp()
 	if pemain == null:
 		_semak(false, "%s: pemain wujud" % awalan)
 		return
-	await _ke_angkasa_mp(pos)
+	await _ke_angkasa_mp(pos, base)
 	await _tunggu(350)
 	var ox0 := _mp_oxygen()
 	var kl0: float = float(_status_mp().get("oxygen"))
@@ -505,12 +556,12 @@ func _semak_tak_susut_mp(pos: Vector2, label: String, awalan: String) -> void:
 		"%s: tidak susut di %s (server %.2f -> %.2f, klien %.2f -> %.2f)" % [
 			awalan, label, ox0, ox1, kl0, kl1])
 
-func _semak_susut_mp(pos: Vector2, label: String, awalan: String) -> void:
+func _semak_susut_mp(pos: Vector2, label: String, awalan: String, base: bool = false) -> void:
 	var pemain := _pemain_mp()
 	if pemain == null:
 		_semak(false, "%s: pemain wujud" % awalan)
 		return
-	await _ke_angkasa_mp(pos)
+	await _ke_angkasa_mp(pos, base)
 	await _tunggu(350)
 	var ox0 := _mp_oxygen()
 	await _tunggu(1500)
@@ -570,7 +621,22 @@ func _uji_mp() -> void:
 	EquipAuroraRef.set_item(pemain, "body", "item_0038")
 	await _semak_tak_susut_mp(POS_ANGKASA, "angkasa (helmet + suit)", "MP5")
 
-	# 5) Zon beroksigen: tidak susut.
+	# 5) Asteroid (BaseState): tanpa perlindungan susut; satu bahagian masih
+	# susut; suit + helmet sahaja Oxygen kekal.
+	EquipAuroraRef.set_item(pemain, "head", "")
+	EquipAuroraRef.set_item(pemain, "body", "")
+	await _semak_susut_mp(POS_ASTEROID, "asteroid (tiada perlindungan)", "MP5a", true)
+	EquipAuroraRef.set_item(pemain, "head", "item_0039")
+	EquipAuroraRef.set_item(pemain, "body", "")
+	await _semak_susut_mp(POS_ASTEROID, "asteroid (helmet sahaja)", "MP5b", true)
+	EquipAuroraRef.set_item(pemain, "head", "")
+	EquipAuroraRef.set_item(pemain, "body", "item_0038")
+	await _semak_susut_mp(POS_ASTEROID, "asteroid (suit sahaja)", "MP5c", true)
+	EquipAuroraRef.set_item(pemain, "head", "item_0039")
+	EquipAuroraRef.set_item(pemain, "body", "item_0038")
+	await _semak_tak_susut_mp(POS_ASTEROID, "asteroid (helmet + suit)", "MP5d", true)
+
+	# 5b) Zon beroksigen: tidak susut.
 	EquipAuroraRef.set_item(pemain, "head", "")
 	EquipAuroraRef.set_item(pemain, "body", "")
 	await _semak_tak_susut_mp(POS_GATE, "The Gate", "MP6")
@@ -602,6 +668,13 @@ func _uji_mp() -> void:
 		_semak(status2 != null and absf(float(status2.get("oxygen")) - ox3) < 0.9,
 			"MP11: klien terima snapshot Oxygen selepas join lewat (server %.2f, klien %.2f)" % [
 				ox3, float(status2.get("oxygen")) if status2 != null else -1.0])
+		var p2 = _pemain_mp()
+		var sm2 = p2.get_node_or_null("StateMachine") if p2 != null else null
+		var state2 := ""
+		if sm2 != null and sm2.get("state_sekarang") != null:
+			state2 = str((sm2.get("state_sekarang") as Node).name)
+		_semak(state2 == "AngkasaState",
+			"MP11b: state angkasa masih kekal melalui simpan/join lewat (%s)" % state2)
 		await _putus_dan_tutup_level()
 	_henti_server()
 	await _tunggu(800)
