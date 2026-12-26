@@ -345,6 +345,7 @@ func _bina_ambient() -> void:
 	var pemain := AudioStreamPlayer.new()
 	pemain.name = "AmbientKoloniAnt"
 	pemain.stream = stream
+	pemain.bus = Sfx.bus_sfx()
 	pemain.volume_db = ISIPADU_AMBIENT_SENYAP_DB
 	add_child(pemain)
 	_ambient_pemain = pemain

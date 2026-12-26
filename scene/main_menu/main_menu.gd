@@ -11,6 +11,7 @@ extends CanvasLayer
 const SkripNetwork := preload("res://NetworkManager.gd")
 const SkripVersi := preload("res://scene/ui/VersiGame.gd")
 const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
+const SettingsPanelRef := preload("res://scene/ui/SettingsPanel.gd")
 ## Nama dan email pemain multiplayer disimpan setempat (bukan save singleplayer)
 ## supaya borang sudah terisi bila halaman Multiplayer dibuka semula.
 const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
@@ -52,6 +53,8 @@ var _butang_seterusnya: Button
 var _label_halaman: Label
 var _slot_semua: Array = []
 var _halaman: int = 0
+var _halaman_tetapan: Control
+var _panel_tetapan: VBoxContainer
 
 func _ready() -> void:
 	layer = 100
@@ -60,6 +63,7 @@ func _ready() -> void:
 	# buang perisai supaya menu utama kelihatan semula, bukan skrin gelap.
 	SceneTransition.buang_perisai()
 	_bina_dialog()
+	_bina_halaman_tetapan()
 	_bina_pager()
 	Sfx.pasang_klik(self)
 	label_protokol.text = SkripNetwork.label_os_protokol()
@@ -70,6 +74,7 @@ func _ready() -> void:
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/Muat.pressed.connect(_tunjuk_halaman_muat)
 	$UIRoot/HalamanMuat/Panel/Isi/Kembali.pressed.connect(_tunjuk_halaman_menu)
 	$UIRoot/HalamanMenu/PanelLatar/Kotak/Multiplayer.pressed.connect(_tunjuk_halaman_multiplayer)
+	$UIRoot/HalamanMenu/PanelLatar/Kotak/Settings.pressed.connect(_tunjuk_halaman_tetapan)
 	butang_sambung.pressed.connect(_on_sambung)
 	$UIRoot/HalamanMultiplayer/Panel/Isi/Kembali.pressed.connect(_on_kembali_multiplayer)
 	_tambah_butang_exit()
@@ -95,12 +100,46 @@ func _tambah_butang_exit() -> void:
 	butang.pressed.connect(_on_exit)
 	kotak.add_child(butang)
 	var panel: NinePatchRect = $UIRoot/HalamanMenu/PanelLatar
-	panel.offset_top = -172.0
-	panel.offset_bottom = 152.0
+	panel.offset_top = -195.0
+	panel.offset_bottom = 175.0
 
 func _on_exit() -> void:
 	Sfx.mainkan("menu_tutup", -7.0)
 	SkripKeluar.keluar_bersih(get_tree())
+
+func _bina_halaman_tetapan() -> void:
+	_halaman_tetapan = Control.new()
+	_halaman_tetapan.name = "HalamanTetapan"
+	_halaman_tetapan.visible = false
+	_halaman_tetapan.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	$UIRoot.add_child(_halaman_tetapan)
+
+	var panel := NinePatchRect.new()
+	panel.name = "Panel"
+	panel.texture = load("res://scene/main_menu/panel_menu.png")
+	panel.patch_margin_left = 40
+	panel.patch_margin_top = 40
+	panel.patch_margin_right = 40
+	panel.patch_margin_bottom = 40
+	panel.anchor_left = 0.5
+	panel.anchor_top = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_bottom = 0.5
+	panel.offset_left = -125.0
+	panel.offset_top = -160.0
+	panel.offset_right = 125.0
+	panel.offset_bottom = 160.0
+	_halaman_tetapan.add_child(panel)
+
+	_panel_tetapan = SettingsPanelRef.new()
+	_panel_tetapan.name = "SettingsPanel"
+	_panel_tetapan.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_panel_tetapan.offset_left = 48.0
+	_panel_tetapan.offset_top = 48.0
+	_panel_tetapan.offset_right = -48.0
+	_panel_tetapan.offset_bottom = -48.0
+	panel.add_child(_panel_tetapan)
+	_panel_tetapan.kembali.connect(_tunjuk_halaman_menu)
 
 # Dialog dibina sendiri (bukan AcceptDialog) supaya rupanya sama dengan panel
 # neon dalam game: bingkai biru, butang biru dan tiada bar tetingkap kelabu.
@@ -328,15 +367,29 @@ func _ke_level() -> void:
 func _tunjuk_halaman_muat() -> void:
 	Sfx.mainkan("menu_buka", -7.0)
 	halaman_menu.visible = false
+	halaman_tetapan_hide()
 	halaman_muat.visible = true
 	_segarkan_senarai()
 
+func _tunjuk_halaman_tetapan() -> void:
+	Sfx.mainkan("menu_buka", -7.0)
+	halaman_menu.visible = false
+	halaman_muat.visible = false
+	halaman_multiplayer.visible = false
+	_halaman_tetapan.visible = true
+	_panel_tetapan.sync_dari_sfx()
+
+func halaman_tetapan_hide() -> void:
+	if _halaman_tetapan != null:
+		_halaman_tetapan.visible = false
+
 func _tunjuk_halaman_menu() -> void:
-	# Bunyi hanya bila kembali dari halaman Muat, bukan semasa scene dibuka.
-	if halaman_muat.visible or halaman_multiplayer.visible:
+	# Bunyi hanya bila kembali dari halaman lain, bukan semasa scene dibuka.
+	if halaman_muat.visible or halaman_multiplayer.visible or (_halaman_tetapan != null and _halaman_tetapan.visible):
 		Sfx.mainkan("menu_buka", -7.0)
 	halaman_muat.visible = false
 	halaman_multiplayer.visible = false
+	halaman_tetapan_hide()
 	halaman_menu.visible = true
 	butang_teruskan.disabled = not SaveManager.ada_simpanan()
 
@@ -353,6 +406,7 @@ func _tunjuk_halaman_multiplayer() -> void:
 	_set_status("")
 	halaman_menu.visible = false
 	halaman_muat.visible = false
+	halaman_tetapan_hide()
 	halaman_multiplayer.visible = true
 	# Label atas tunjuk OS dan protokol yang dikesan automatik (cth. PC - ENet).
 	label_protokol.text = SkripNetwork.label_os_protokol()

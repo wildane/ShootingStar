@@ -163,6 +163,8 @@ func _esc() -> bool:
 		return false
 	var menu := _menu_save_terbuka()
 	if menu != null:
+		if menu.has_method("kembali_dari_tetapan") and bool(menu.call("kembali_dari_tetapan")):
+			return true
 		if _ialah_hub_menu(menu):
 			return _tutup_menu_hub(menu)
 		return false

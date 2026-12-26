@@ -86,6 +86,14 @@ const RMS_SEMUT_ASAL: Dictionary = {
 	"semut_luka": -19.24,
 	"semut_mati": -19.42,
 }
+## Tetapan bunyi klien: dua bas berasingan supaya slider/On-Off tidak
+## mengubah volume_db asal setiap pemain atau jarak bunyi.
+const BUS_MUZIK: StringName = &"Music"
+const BUS_SFX: StringName = &"SFX"
+const FAIL_TETAPAN_AUDIO: String = "user://audio_settings.cfg"
+const PERATUS_TENGAH: float = 100.0
+const PERATUS_MIN: float = 0.0
+const PERATUS_MAX: float = 200.0
 
 var _pemain: Dictionary = {}
 var _giliran: Dictionary = {}
@@ -118,6 +126,11 @@ var _rms_sumber: Dictionary = {}
 # Jam tempatan dan masa serangan mob terakhir (untuk muzik lawan).
 var _jam: float = 0.0
 var _masa_serangan: float = -1000.0
+## Tetapan audio setempat klien (tidak disiarkan ke server).
+var _muzik_nyala: bool = true
+var _sfx_nyala: bool = true
+var _muzik_peratus: float = PERATUS_TENGAH
+var _sfx_peratus: float = PERATUS_TENGAH
 ## Nama bunyi yang diminta kod server tetapi sudah dimainkan klien secara
 ## eksplisit (kesan "lombong", "mayat_harvest", "ikan_mati_mula", dll.).
 ## Server set sementara di sekeliling panggilan singleplayer yang sepadan.
@@ -133,6 +146,8 @@ const BUNYI_BIOME_LOKAL: Dictionary = {
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_sediakan_bus_audio()
+	muat_tetapan_audio()
 	_sedia("tembakan")
 	_sedia("lombong")
 	_sedia("lendir")
@@ -222,6 +237,94 @@ func _ready() -> void:
 	_mula_ambien()
 	_mula_muzik_lawan()
 
+func _sediakan_bus_audio() -> void:
+	for nama in [BUS_MUZIK, BUS_SFX]:
+		if AudioServer.get_bus_index(nama) >= 0:
+			continue
+		AudioServer.add_bus()
+		var idx: int = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(idx, nama)
+		AudioServer.set_bus_send(idx, &"Master")
+
+func _peratus_ke_db(peratus: float) -> float:
+	if peratus <= 0.0:
+		return -80.0
+	return linear_to_db(clampf(peratus, PERATUS_MIN, PERATUS_MAX) / 100.0)
+
+func _terapkan_bus(nama: StringName, nyala: bool, peratus: float) -> void:
+	var idx: int = AudioServer.get_bus_index(nama)
+	if idx < 0:
+		return
+	AudioServer.set_bus_volume_db(idx, _peratus_ke_db(peratus))
+	AudioServer.set_bus_mute(idx, not nyala)
+
+func _terapkan_tetapan_audio() -> void:
+	_sediakan_bus_audio()
+	_terapkan_bus(BUS_MUZIK, _muzik_nyala, _muzik_peratus)
+	_terapkan_bus(BUS_SFX, _sfx_nyala, _sfx_peratus)
+
+## Muat tetapan bunyi klien dari cakera dan terus pakai ke bas audio.
+func muat_tetapan_audio() -> void:
+	_muzik_nyala = true
+	_sfx_nyala = true
+	_muzik_peratus = PERATUS_TENGAH
+	_sfx_peratus = PERATUS_TENGAH
+	var cfg := ConfigFile.new()
+	if cfg.load(FAIL_TETAPAN_AUDIO) == OK:
+		_muzik_nyala = bool(cfg.get_value("sound", "ambient_music_on", true))
+		_sfx_nyala = bool(cfg.get_value("sound", "sound_effects_on", true))
+		_muzik_peratus = clampf(float(cfg.get_value("sound", "ambient_music_volume", PERATUS_TENGAH)), PERATUS_MIN, PERATUS_MAX)
+		_sfx_peratus = clampf(float(cfg.get_value("sound", "sound_effects_volume", PERATUS_TENGAH)), PERATUS_MIN, PERATUS_MAX)
+	_terapkan_tetapan_audio()
+
+## Simpan tetapan bunyi klien setempat (bukan data server).
+func simpan_tetapan_audio() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(FAIL_TETAPAN_AUDIO)
+	cfg.set_value("sound", "ambient_music_on", _muzik_nyala)
+	cfg.set_value("sound", "sound_effects_on", _sfx_nyala)
+	cfg.set_value("sound", "ambient_music_volume", _muzik_peratus)
+	cfg.set_value("sound", "sound_effects_volume", _sfx_peratus)
+	cfg.save(FAIL_TETAPAN_AUDIO)
+
+func bus_muzik() -> StringName:
+	return BUS_MUZIK
+
+func bus_sfx() -> StringName:
+	return BUS_SFX
+
+func muzik_nyala() -> bool:
+	return _muzik_nyala
+
+func sfx_nyala() -> bool:
+	return _sfx_nyala
+
+func peratus_muzik() -> float:
+	return _muzik_peratus
+
+func peratus_sfx() -> float:
+	return _sfx_peratus
+
+func tetapkan_muzik_nyala(nyala: bool) -> void:
+	_muzik_nyala = nyala
+	_terapkan_tetapan_audio()
+	simpan_tetapan_audio()
+
+func tetapkan_sfx_nyala(nyala: bool) -> void:
+	_sfx_nyala = nyala
+	_terapkan_tetapan_audio()
+	simpan_tetapan_audio()
+
+func tetapkan_volum_muzik(peratus: float) -> void:
+	_muzik_peratus = clampf(peratus, PERATUS_MIN, PERATUS_MAX)
+	_terapkan_tetapan_audio()
+	simpan_tetapan_audio()
+
+func tetapkan_volum_sfx(peratus: float) -> void:
+	_sfx_peratus = clampf(peratus, PERATUS_MIN, PERATUS_MAX)
+	_terapkan_tetapan_audio()
+	simpan_tetapan_audio()
+
 # Pasang bunyi klik pada semua butang di bawah `akar`, termasuk butang yang
 # dibina dalam kod. Panggil semula setiap kali senarai butang dibina semula.
 func pasang_klik(akar: Node) -> void:
@@ -270,6 +373,7 @@ func _pastikan_pool_bunyi_ui(nama: String, fail: String) -> void:
 		var pemain := AudioStreamPlayer.new()
 		pemain.stream = stream
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		pemain.bus = BUS_SFX
 		add_child(pemain)
 		senarai.append(pemain)
 	_pemain[nama] = senarai
@@ -323,6 +427,7 @@ func _pemain_perabot_proses_audio() -> AudioStreamPlayer:
 		_pemain_perabot_proses = AudioStreamPlayer.new()
 		_pemain_perabot_proses.name = "PemainPerabotProses"
 		_pemain_perabot_proses.process_mode = Node.PROCESS_MODE_ALWAYS
+		_pemain_perabot_proses.bus = BUS_SFX
 		add_child(_pemain_perabot_proses)
 	return _pemain_perabot_proses
 
@@ -401,6 +506,7 @@ func _pemain_progres_audio() -> AudioStreamPlayer:
 		_pemain_craft_progres = AudioStreamPlayer.new()
 		_pemain_craft_progres.name = "PemainCraftProgres"
 		_pemain_craft_progres.process_mode = Node.PROCESS_MODE_ALWAYS
+		_pemain_craft_progres.bus = BUS_SFX
 		add_child(_pemain_craft_progres)
 	return _pemain_craft_progres
 
@@ -500,6 +606,7 @@ func _dapat_pemain_2d() -> AudioStreamPlayer2D:
 		baharu.max_distance = 480.0
 		baharu.attenuation = 1.2
 		baharu.process_mode = Node.PROCESS_MODE_ALWAYS
+		baharu.bus = BUS_SFX
 		add_child(baharu)
 		_pemain_2d.append(baharu)
 		return baharu
@@ -571,6 +678,7 @@ func mula_gelung(kunci: String, nama: String, posisi: Vector2,
 		pemain.max_distance = 480.0
 		pemain.attenuation = 1.2
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		pemain.bus = BUS_SFX
 		add_child(pemain)
 		_gelung[kunci] = {"pemain": pemain, "nama": nama}
 	else:
@@ -654,6 +762,7 @@ func mula_langkah(jenis: String, pic: float = 1.0) -> void:
 		pemain = AudioStreamPlayer.new()
 		pemain.name = "PemainLangkah"
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		pemain.bus = BUS_SFX
 		add_child(pemain)
 		_gelung[KUNCI_LANGKAH_PEMAIN] = {"pemain": pemain, "nama": nama}
 		pemain.stream = _aliran_gelung[nama]
@@ -825,6 +934,7 @@ func _mula_muzik_lawan() -> void:
 	_muzik_lawan.stream = stream
 	_muzik_lawan.volume_db = ISIPADU_LAWAN
 	_muzik_lawan.process_mode = Node.PROCESS_MODE_ALWAYS
+	_muzik_lawan.bus = BUS_MUZIK
 	add_child(_muzik_lawan)
 
 func ambien_aktif(nyala: bool) -> void:
@@ -849,6 +959,7 @@ func _mula_ambien() -> void:
 	_ambien.stream = stream
 	_ambien.volume_db = ISIPADU_AMBIEN
 	_ambien.process_mode = Node.PROCESS_MODE_ALWAYS
+	_ambien.bus = BUS_MUZIK
 	add_child(_ambien)
 	_ambien.play()
 
@@ -887,6 +998,7 @@ func _sedia(nama: String) -> void:
 		var pemain := AudioStreamPlayer.new()
 		pemain.stream = stream
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		pemain.bus = BUS_SFX
 		add_child(pemain)
 		senarai.append(pemain)
 	_pemain[nama] = senarai
@@ -909,6 +1021,7 @@ func _sedia_fail_audio(nama: String, fail: String) -> void:
 		var pemain := AudioStreamPlayer.new()
 		pemain.stream = stream
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		pemain.bus = BUS_SFX
 		add_child(pemain)
 		senarai.append(pemain)
 	_pemain[nama] = senarai
@@ -938,6 +1051,7 @@ func _sedia_wav_audio(nama: String, fail: String) -> void:
 		var pemain := AudioStreamPlayer.new()
 		pemain.stream = stream
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		pemain.bus = BUS_SFX
 		add_child(pemain)
 		senarai.append(pemain)
 	_pemain[nama] = senarai
@@ -1040,6 +1154,7 @@ func _sedia_fail(nama: String) -> void:
 		var pemain := AudioStreamPlayer.new()
 		pemain.stream = stream
 		pemain.process_mode = Node.PROCESS_MODE_ALWAYS
+		pemain.bus = BUS_SFX
 		add_child(pemain)
 		senarai.append(pemain)
 	_pemain[nama] = senarai

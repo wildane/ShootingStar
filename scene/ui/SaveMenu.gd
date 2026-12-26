@@ -7,6 +7,7 @@ extends CanvasLayer
 signal ditutup
 
 const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
+const SettingsPanelRef := preload("res://scene/ui/SettingsPanel.gd")
 
 const MOD_SIMPAN := 0
 const MOD_MUAT := 1
@@ -32,6 +33,8 @@ var _halaman: int = 0
 var _butang_baru: Button
 var _butang_tutup: Button
 var _status: Label
+var _panel: NinePatchRect
+var _tetapan: VBoxContainer
 
 # Dialog dalam panel: nama simpanan baharu / pengesahan timpa.
 var _lapis_dialog: Control
@@ -87,6 +90,7 @@ func _bina_ui() -> void:
 	panel.offset_right = 125.0
 	panel.offset_bottom = 175.0
 	add_child(panel)
+	_panel = panel
 
 	var isi := VBoxContainer.new()
 	isi.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -170,6 +174,7 @@ func _bina_ui() -> void:
 	_bina_dialog()
 	_bina_hub(panel)
 	_bina_info(panel)
+	_bina_tetapan(panel)
 
 # Menu kecil dalam game: SAVE, LOAD, NEW GAME, Resume dan Main Menu.
 func _bina_hub(panel: Control) -> void:
@@ -195,15 +200,19 @@ func _bina_hub(panel: Control) -> void:
 	tajuk.add_theme_font_size_override("font_size", 13)
 	_hub.add_child(tajuk)
 
+	var butang_tetapan := _butang_hub("Settings", _tunjuk_tetapan)
+	butang_tetapan.name = "ButangTetapan"
 	if _multiplayer:
 		# Dalam multiplayer, pemain boleh sambung main, lihat info server atau
 		# keluar ke menu utama selepas pengesahan. Tiada simpan/muat dalam talian.
+		_hub.add_child(butang_tetapan)
 		_hub.add_child(_butang_hub("Resume", _tutup))
 		_hub.add_child(_butang_hub("Main Menu", _tanya_menu_utama))
 		_hub.add_child(_butang_hub("Server Info", _tunjuk_info))
 	else:
 		_hub.add_child(_butang_hub("Save Game", _on_hub_simpan))
 		_hub.add_child(_butang_hub("Load Game", _on_hub_muat))
+		_hub.add_child(butang_tetapan)
 		_hub.add_child(_butang_hub("Reset Tutorial", _tanya_reset))
 		_hub.add_child(_butang_hub("New Game", _tanya_baru))
 		_hub.add_child(_butang_hub("Resume", _tutup))
@@ -244,6 +253,27 @@ func _bina_info(panel: Control) -> void:
 
 	_info.add_child(_butang_hub("Back", _tunjuk_hub))
 
+func _bina_tetapan(panel: Control) -> void:
+	_tetapan = SettingsPanelRef.new()
+	_tetapan.name = "PanelTetapan"
+	_tetapan.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tetapan.offset_left = 48.0
+	_tetapan.offset_top = 48.0
+	_tetapan.offset_right = -48.0
+	_tetapan.offset_bottom = -48.0
+	_tetapan.visible = false
+	panel.add_child(_tetapan)
+	_tetapan.kembali.connect(_tunjuk_hub)
+
+func _saiz_panel_bawaan() -> float:
+	return 195.0 if SkripKeluar.ialah_desktop() else 175.0
+
+func _tetapkan_saiz_panel(tengah: float) -> void:
+	if _panel == null:
+		return
+	_panel.offset_top = -tengah
+	_panel.offset_bottom = tengah
+
 func _teks_info_server() -> String:
 	var baris: Array = []
 	var bersambung: bool = NetworkManager.is_ready and NetworkManager.socket != null
@@ -272,6 +302,9 @@ func _tunjuk_info() -> void:
 	_lapis_dialog.visible = false
 	_isi.visible = false
 	_hub.visible = false
+	if _tetapan != null:
+		_tetapan.visible = false
+	_tetapkan_saiz_panel(_saiz_panel_bawaan())
 	_info_label.text = _teks_info_server()
 	_info.visible = true
 
@@ -291,7 +324,30 @@ func _tunjuk_hub() -> void:
 	_isi.visible = false
 	if _info != null:
 		_info.visible = false
+	if _tetapan != null:
+		_tetapan.visible = false
+	_tetapkan_saiz_panel(215.0)
 	_hub.visible = true
+
+func _tunjuk_tetapan() -> void:
+	Sfx.mainkan("menu_buka", -7.0)
+	mod_semasa = MOD_MENU
+	_dari_hub = false
+	_lapis_dialog.visible = false
+	_isi.visible = false
+	if _info != null:
+		_info.visible = false
+	_hub.visible = false
+	_tetapkan_saiz_panel(_saiz_panel_bawaan())
+	if _tetapan != null:
+		_tetapan.visible = true
+		_tetapan.sync_dari_sfx()
+
+func kembali_dari_tetapan() -> bool:
+	if _tetapan != null and _tetapan.visible:
+		_tunjuk_hub()
+		return true
+	return false
 
 func _buka_senarai(mod: int) -> void:
 	Sfx.mainkan("menu_buka", -7.0)
@@ -300,6 +356,9 @@ func _buka_senarai(mod: int) -> void:
 	_hub.visible = false
 	if _info != null:
 		_info.visible = false
+	if _tetapan != null:
+		_tetapan.visible = false
+	_tetapkan_saiz_panel(_saiz_panel_bawaan())
 	_isi.visible = true
 	segarkan_senarai()
 
