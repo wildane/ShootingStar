@@ -16,16 +16,9 @@ const BILANGAN_PEMAIN_2D: int = 24
 ## Bunyi melebihi jarak ini sudah hampir tidak kedengaran (max_distance 480).
 ## Bunyi dekat (<= 520 px) kekal dimainkan tanpa perubahan.
 const JARAK_BUNYI_JAUH: float = 520.0
-const TEMPOH_AMBIEN: float = 20.0
-const KADAR_AMBIEN: int = 11025  # kadar aliran ambient lama (tidak lagi dijana)
-# Fail ambient baharu (klip 20 saat, dimainkan sebagai gelung tanpa jeda).
-const FAIL_AMBIEN: String = "angkasa_chord_irama.mp3"
-# Muzik gitar santai (fail 60 saat, main sekali) untuk pemain tenang.
-const FAIL_GITAR: String = "muzik_gitar_pantai.mp3"
-const ISIPADU_GITAR: float = ISIPADU_AMBIEN
-const JEDA_GITAR_MIN: float = 300.0
-const JEDA_GITAR_MAKS: float = 600.0
-const MASA_FADE_GITAR: float = 2.0
+const KADAR_AMBIEN: int = 11025  # kadar aliran bunyi lama (tidak lagi dijana)
+# Satu fail ambient tetap (4 minit) yang dimainkan sebagai gelung berterusan.
+const FAIL_AMBIEN: String = "mix_loceng_gitar_loceng_piano_4min.mp3"
 # Muzik lawan diselaraskan dengan ambien: ~-33 dB RMS dan puncak ~-25 dB
 # apabila dimainkan pada ISIPADU_LAWAN (rujukan compare_ambient_lawan_sama).
 const ISIPADU_LAWAN: float = -19.7
@@ -114,15 +107,8 @@ var _audio_diputar: int = 0
 var _audio_dilangkau_jauh: int = 0
 var _ambien: AudioStreamPlayer = null
 var _muzik_lawan: AudioStreamPlayer = null
-var _muzik_gitar: AudioStreamPlayer = null
 var _tween_ambien: Tween = null
 var _tween_lawan: Tween = null
-var _tween_gitar: Tween = null
-var _gitar_aktif: bool = false
-var _gitar_sedang_pudar: bool = false
-var _gitar_masa_main: float = 0.0
-var _masa_gitar_berikut: float = 0.0
-var _tenang_sebelum: bool = false
 ## Keadaan logik muzik lawan (true = mob mengejar aktif); berbeza daripada
 ## _muzik_lawan.playing semasa fade keluar 1.5 saat.
 var _lawan_aktif: bool = false
@@ -234,8 +220,6 @@ func _ready() -> void:
 	_rekod_rms("teleport", _aliran["teleport"])
 	_mula_ambien()
 	_mula_muzik_lawan()
-	_mula_muzik_gitar()
-	_masa_gitar_berikut = _jeda_gitar_rawak()
 
 # Pasang bunyi klik pada semua butang di bawah `akar`, termasuk butang yang
 # dibina dalam kod. Panggil semula setiap kali senarai butang dibina semula.
@@ -775,10 +759,8 @@ func muzik_lawan(nyala: bool) -> void:
 	if _muzik_lawan == null:
 		return
 	if nyala:
-		# Ambient -> lawan: serta-merta, tiada fade. Muzik gitar tenang
-		# dihentikan serta-merta dan pemasanya dikira semula.
+		# Ambient -> lawan: serta-merta, tiada fade.
 		_lawan_aktif = true
-		_hentikan_gitar_segera()
 		if _tween_lawan != null and _tween_lawan.is_valid():
 			_tween_lawan.kill()
 		_tween_lawan = null
@@ -809,184 +791,10 @@ func _selesai_fade_lawan() -> void:
 		_muzik_lawan.stop()
 	_muzik_lawan.volume_db = ISIPADU_LAWAN
 
-func _jeda_gitar_rawak() -> float:
-	return randf_range(JEDA_GITAR_MIN, JEDA_GITAR_MAKS)
-
-func _pemain_tempatan() -> Node2D:
-	if not is_inside_tree():
-		return null
-	var fallback: Node2D = null
-	for p in get_tree().get_nodes_in_group("Player"):
-		if p == null or not is_instance_valid(p) or not (p is Node2D):
-			continue
-		if bool(p.get_meta("local", false)):
-			return p as Node2D
-		if not p.has_meta("local") and fallback == null:
-			fallback = p as Node2D
-	return fallback
-
-func _ada_menu_save_terbuka() -> bool:
-	if not is_inside_tree():
-		return false
-	for nod in get_tree().root.find_children("*", "CanvasLayer", true, false):
-		if nod is SaveMenu and is_instance_valid(nod) and not nod.is_queued_for_deletion() and nod.visible:
-			return true
-	return false
-
-## MenuUI milik stesen craft (Smelter/Fabricator/Kitchen/SpaceFactory) ialah
-## aktiviti craft yang dikira tenang, bukan menu modal yang menghalang muzik.
-func _menunya_stesen_craft(menu_ui: Node) -> bool:
-	var nod: Node = menu_ui
-	while nod != null:
-		if nod.is_in_group("Smelter") or nod.is_in_group("Kitchen") \
-				or nod.is_in_group("SpaceFactory"):
-			return true
-		nod = nod.get_parent()
-	return false
-
-func _ada_menu_atau_ui_terbuka(pemain: Node2D) -> bool:
-	if pemain == null or not is_inside_tree():
-		return false
-	var pokok := get_tree()
-	if pokok.paused:
-		return true
-	for nod in pokok.get_nodes_in_group("UI_Dunia"):
-		if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
-			return true
-	for nod in pokok.root.find_children("MenuUI", "Control", true, false):
-		if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
-			if not _menunya_stesen_craft(nod):
-				return true
-	if _ada_menu_save_terbuka():
-		return true
-	return false
-
-## Pemain tenang: pemain tempatan hidup, tiada lawan/muzik lawan, dan
-## tiada menu/UI terbuka (kecuali menu stesen craft). Bergerak, menembak,
-## melombong, harvest dan craft tidak menghalang lagu gitar.
-func _syarat_tenang_segera(pemain: Node2D) -> bool:
-	if pemain == null:
-		return false
-	if not SasaranPemain.hidup(pemain):
-		return false
-	if _lawan_aktif:
-		return false
-	if not get_tree().get_nodes_in_group(JenisMob.KUMPULAN_MENGEJAR).is_empty():
-		return false
-	if _muzik_lawan != null and _muzik_lawan.playing:
-		return false
-	if _ada_menu_atau_ui_terbuka(pemain):
-		return false
-	return true
-
-## Untuk ujian: benar bila pemain tempatan memenuhi syarat tenang.
-func pemain_tenang() -> bool:
-	if not is_inside_tree():
-		return false
-	return _syarat_tenang_segera(_pemain_tempatan())
-
-func _reset_pemasa_gitar() -> void:
-	_tenang_sebelum = false
-	_masa_gitar_berikut = _jeda_gitar_rawak()
-
-func _tempoh_gitar() -> float:
-	if _muzik_gitar != null and _muzik_gitar.stream != null:
-		var tempoh: float = _muzik_gitar.stream.get_length()
-		if tempoh > 0.0:
-			return tempoh
-	return 60.0
-
-func _fade_ambien_gitar(db: float, masa: float) -> void:
-	if _tween_ambien != null and _tween_ambien.is_valid():
-		_tween_ambien.kill()
-	if _ambien == null:
-		return
-	if not _ambien.playing:
-		_ambien.play()
-	_tween_ambien = create_tween()
-	_tween_ambien.tween_property(_ambien, "volume_db", db, masa)
-
-func _mula_gitar() -> void:
-	if _muzik_gitar == null or _gitar_aktif:
-		return
-	_gitar_aktif = true
-	_gitar_sedang_pudar = false
-	_gitar_masa_main = 0.0
-	if _tween_gitar != null and _tween_gitar.is_valid():
-		_tween_gitar.kill()
-	_muzik_gitar.volume_db = ISIPADU_SENYAP
-	_muzik_gitar.play(0.0)
-	_fade_ambien_gitar(ISIPADU_SENYAP, MASA_FADE_GITAR)
-	_tween_gitar = create_tween()
-	_tween_gitar.tween_property(_muzik_gitar, "volume_db", ISIPADU_GITAR, MASA_FADE_GITAR)
-
-func _pudarkan_gitar() -> void:
-	if not _gitar_aktif or _gitar_sedang_pudar:
-		return
-	_gitar_sedang_pudar = true
-	if _tween_gitar != null and _tween_gitar.is_valid():
-		_tween_gitar.kill()
-	_fade_ambien_gitar(ISIPADU_AMBIEN, MASA_FADE_GITAR)
-	_tween_gitar = create_tween()
-	if _muzik_gitar != null:
-		_tween_gitar.tween_property(_muzik_gitar, "volume_db", ISIPADU_SENYAP, MASA_FADE_GITAR)
-	_tween_gitar.tween_callback(_selesai_gitar)
-
-func _selesai_gitar() -> void:
-	_tween_gitar = null
-	if _muzik_gitar != null:
-		if _muzik_gitar.playing:
-			_muzik_gitar.stop()
-		_muzik_gitar.volume_db = ISIPADU_SENYAP
-	_gitar_aktif = false
-	_gitar_sedang_pudar = false
-	_gitar_masa_main = 0.0
-	_masa_gitar_berikut = _jeda_gitar_rawak()
-
-func _hentikan_gitar_segera() -> void:
-	if _tween_gitar != null and _tween_gitar.is_valid():
-		_tween_gitar.kill()
-	_tween_gitar = null
-	if _muzik_gitar != null:
-		if _muzik_gitar.playing:
-			_muzik_gitar.stop()
-		_muzik_gitar.volume_db = ISIPADU_SENYAP
-	_gitar_aktif = false
-	_gitar_sedang_pudar = false
-	_gitar_masa_main = 0.0
-	_reset_pemasa_gitar()
-
-func _proses_gitar(delta: float) -> void:
-	if _muzik_gitar == null or not is_inside_tree():
-		return
-	var tenang: bool = _syarat_tenang_segera(_pemain_tempatan())
-	if not tenang:
-		if _gitar_aktif and not _gitar_sedang_pudar:
-			_pudarkan_gitar()
-		if _tenang_sebelum:
-			_masa_gitar_berikut = _jeda_gitar_rawak()
-		_tenang_sebelum = false
-		return
-	_tenang_sebelum = true
-	if _gitar_aktif:
-		if not _gitar_sedang_pudar:
-			_gitar_masa_main += delta
-			if _gitar_masa_main >= _tempoh_gitar() - MASA_FADE_GITAR:
-				_pudarkan_gitar()
-		return
-	_masa_gitar_berikut = maxf(0.0, _masa_gitar_berikut - delta)
-	if _masa_gitar_berikut <= 0.0:
-		_mula_gitar()
-
 ## Hentikan muzik lawan dan reset pemasa. Dipanggil bila keluar MP, putus
 ## sambungan atau sesi MP dibersihkan. Peralihan ke ambient kekal fade 1.5 s.
 func hentikan_muzik_lawan() -> void:
 	_masa_serangan = -1000.0
-	var gitar_bermain: bool = _gitar_aktif
-	if gitar_bermain:
-		_hentikan_gitar_segera()
-		if not _lawan_aktif and (_muzik_lawan == null or not _muzik_lawan.playing):
-			_tukar_ambien(_ambien, MASA_FADE_AMBIEN)
 	muzik_lawan(false)
 
 # Muzik lawan dikawal senarai pusat JenisMob.KUMPULAN_MENGEJAR: mob
@@ -1006,36 +814,6 @@ func _process(delta: float) -> void:
 	elif _lawan_aktif:
 		# Tiada lagi mob mengejar: muzik lawan fade keluar, ambien fade masuk.
 		muzik_lawan(false)
-	_proses_gitar(delta)
-
-func _muat_audio_gitar() -> AudioStream:
-	var laluan: String = "res://audio/" + FAIL_GITAR
-	if not ResourceLoader.exists(laluan):
-		push_warning("Sfx: fail muzik gitar tiada - " + laluan)
-		return null
-	var asal := load(laluan) as AudioStream
-	if asal == null:
-		return null
-	var stream := asal.duplicate() as AudioStream
-	if stream is AudioStreamMP3:
-		var m := stream as AudioStreamMP3
-		m.loop = false
-		m.loop_offset = 0.0
-	elif stream is AudioStreamWAV:
-		var w := stream as AudioStreamWAV
-		w.loop_mode = AudioStreamWAV.LOOP_DISABLED
-	return stream
-
-func _mula_muzik_gitar() -> void:
-	var stream := _muat_audio_gitar()
-	if stream == null:
-		return
-	_muzik_gitar = AudioStreamPlayer.new()
-	_muzik_gitar.name = "MuzikGitar"
-	_muzik_gitar.stream = stream
-	_muzik_gitar.volume_db = ISIPADU_SENYAP
-	_muzik_gitar.process_mode = Node.PROCESS_MODE_ALWAYS
-	add_child(_muzik_gitar)
 
 func _mula_muzik_lawan() -> void:
 	# Versi perlahan muzik kawasan AquaHusk kini dipakai sebagai muzik lawan.
@@ -1471,7 +1249,7 @@ func _jana_lombong() -> AudioStreamWAV:
 	_normal(s, 0.9)
 	return _ke_stream(s, false)
 
-# ---- Ambien angkasa: fail MP3 gelung (angkasa_chord_irama.mp3) --------
+# ---- Ambient: satu fail MP3 gelung tetap (4 minit) ---------------------
 
 # ---- Bunyi teleport: whoosh tenaga + nada sci-fi ---------------------
 

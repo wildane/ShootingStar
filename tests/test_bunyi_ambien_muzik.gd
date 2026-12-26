@@ -1,8 +1,9 @@
 extends Node2D
 
 ## Ujian headless bunyi ambient & muzik lawan (SP: default, MP: -- --mod=mp).
-## - A1-A5: ambient guna angkasa_chord_irama.mp3 sebagai gelung 20 saat,
-##   aras kekal -13 dB; muzik lawan efektif ~-33 dB RMS, puncak ~-25 dB.
+## - A1-A5: ambient guna satu fail tetap mix_loceng_gitar_loceng_piano_4min.mp3
+##   sebagai gelung 234 saat, aras kekal -13 dB; muzik lawan efektif ~-33 dB
+##   RMS, puncak ~-25 dB. Tiada pemain atau jadual gitar rawak.
 ## - B1-B5: kumpulan MobMengejar mencetuskan muzik lawan serta-merta pada
 ##   aras penuh; ambien terus senyap. Bila lawan hilang, muzik lawan fade
 ##   keluar dan ambien fade masuk bersama sepanjang 1.5 saat.
@@ -110,13 +111,19 @@ func _jalan() -> void:
 	if amb == null or muzik == null:
 		_selesai()
 		return
+	var amb_stream_awal: AudioStream = amb.stream
 	_semak(amb.stream is AudioStreamMP3
-			and str(konstan.get("FAIL_AMBIEN", "")) == "angkasa_chord_irama.mp3"
-			and ResourceLoader.exists("res://audio/angkasa_chord_irama.mp3"),
-		"A1: ambient guna fail angkasa_chord_irama.mp3")
+			and str(konstan.get("FAIL_AMBIEN", "")) == "mix_loceng_gitar_loceng_piano_4min.mp3"
+			and ResourceLoader.exists("res://audio/mix_loceng_gitar_loceng_piano_4min.mp3"),
+		"A1: ambient guna fail mix_loceng_gitar_loceng_piano_4min.mp3")
 	var mp3 := amb.stream as AudioStreamMP3
-	_semak(mp3 != null and mp3.loop and absf(mp3.get_length() - 20.0) < 0.5,
-		"A2: ambient MP3 bertanda loop, panjang ~20 s (%.3f s)" % (mp3.get_length() if mp3 != null else 0.0))
+	_semak(mp3 != null and mp3.loop and absf(mp3.loop_offset) < 0.001
+			and absf(mp3.get_length() - 234.0) < 0.5,
+		"A2: ambient MP3 bertanda loop penuh, panjang ~234 s (%.3f s)" % (mp3.get_length() if mp3 != null else 0.0))
+	_semak(not konstan.has("FAIL_GITAR") and not konstan.has("JEDA_GITAR_MIN")
+			and not konstan.has("JEDA_GITAR_MAKS") and not konstan.has("ISIPADU_GITAR")
+			and not konstan.has("MASA_FADE_GITAR") and Sfx.get_node_or_null("MuzikGitar") == null,
+		"A2b: sistem lagu gitar dan jeda rawak telah dibuang")
 	_semak(amb.playing and absf(amb.volume_db - isipadu_ambien) < 0.01 and isipadu_ambien == -13.0,
 		"A3: ambient kekal di aras -13 dB (%.2f dB)" % amb.volume_db)
 	var st: Dictionary = _stats_muzik(muzik.stream as AudioStreamWAV)
@@ -165,6 +172,8 @@ func _jalan() -> void:
 			"B5: selepas 1.5 saat muzik lawan berhenti dan ambien pulih ke -13 dB (%.2f dB)" % amb.volume_db)
 		_semak(absf(muzik.volume_db - isipadu_lawan) < 0.1,
 			"B5b: aras muzik lawan kekal pada nilai imbangan (%.2f dB)" % muzik.volume_db)
+		_semak(amb.stream == amb_stream_awal,
+			"B6: ambient kekal guna aliran loop yang sama selepas kitaran lawan")
 	else:
 		await _jalan_mp(muzik, isipadu_lawan, isipadu_ambien)
 
