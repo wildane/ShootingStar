@@ -6,7 +6,7 @@ extends Area2D
 # ==========================================================
 
 @export var kelajuan: float = 125.0
-@export var jarak_maksimum: float = 115.0
+@export var jarak_maksimum: float = 170.0
 @export var hayat: float = 2.0
 @export var kerosakan: int = 1
 
@@ -58,7 +58,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var langkah: float = kelajuan * delta
-	global_position += arah * langkah
+	if _bergerak_dengan_collision(arah * langkah):
+		return
 	jarak_dilalui += langkah
 	masa_hidup += delta
 
@@ -70,6 +71,50 @@ func _physics_process(delta: float) -> void:
 	if jarak_dilalui >= jarak_maksimum or masa_hidup >= hayat:
 		_pecah()
 
+## Gerak dengan sapuan ray berbilang supaya lendir tidak tembus player atau
+## struktur walaupun bergerak laju. Pulang true jika lendir pecah/berhenti.
+func _bergerak_dengan_collision(gerak: Vector2) -> bool:
+	if gerak.length_squared() <= 0.000001:
+		return false
+	var dunia := get_world_2d()
+	var ruang := dunia.direct_space_state if dunia != null else null
+	if ruang == null or collision_mask == 0:
+		global_position += gerak
+		return false
+	var asal: Vector2 = global_position
+	var akhir: Vector2 = asal + gerak
+	var serenjang: Vector2 = arah.orthogonal()
+	var radius: float = 5.5
+	var hit_terbaik: Dictionary = {}
+	var jarak_terbaik: float = INF
+	for offset in [0.0, -radius, radius]:
+		var mula: Vector2 = asal + serenjang * offset
+		var tamat: Vector2 = akhir + serenjang * offset
+		var query := PhysicsRayQueryParameters2D.create(mula, tamat, collision_mask)
+		query.collide_with_bodies = true
+		query.collide_with_areas = false
+		query.exclude = [get_rid()]
+		var hit: Dictionary = ruang.intersect_ray(query)
+		if hit.is_empty():
+			continue
+		var titik: Vector2 = hit.get("position", tamat)
+		var jarak: float = mula.distance_to(titik)
+		if jarak < jarak_terbaik:
+			jarak_terbaik = jarak
+			hit_terbaik = hit
+	if hit_terbaik.is_empty():
+		global_position = akhir
+		return false
+	var collider = hit_terbaik.get("collider", null)
+	if collider is Node:
+		global_position = hit_terbaik.get("position", akhir)
+		_cuba_kena_badan(collider as Node)
+		if sudah_pecah:
+			return true
+	# Badan diabaikan (cth: sesama musuh atau pemain mati): teruskan gerak.
+	global_position = akhir
+	return false
+
 # Lendir yang terlanggar tile grid binaan (dinding/pintu) merosakkannya.
 func _serang_struktur(body: Node) -> void:
 	if not body.has_meta("grid_sel"):
@@ -79,23 +124,27 @@ func _serang_struktur(body: Node) -> void:
 		grid.call("kena_serangan", body.get_meta("grid_sel"))
 
 func _on_body_entered(body: Node) -> void:
+	_cuba_kena_badan(body)
+
+## Proses badan yang terkena lendir. Pulang true jika lendir pecah/berhenti.
+func _cuba_kena_badan(body: Node) -> bool:
 	if sudah_pecah or not is_instance_valid(body):
-		return
+		return false
 
 	# Jangan cedera sesama sendiri
 	if body.is_in_group("enemy") or body.is_in_group("enemies"):
-		return
+		return false
 
 	# Pemain mati masih dalam scene: lendir terbang lepas, tidak kena sesiapa.
 	if not SasaranPemain.hidup(body):
-		return
+		return false
 
 	# Kapal angkasa: badan fiziknya menerima kerosakan untuk pemain di dalam.
 	if body.has_method("take_damage"):
 		body.take_damage(kerosakan)
 		print("Lendir: kena kapal! (-", kerosakan, " hp)")
 		_pecah()
-		return
+		return true
 
 	# Dinding / objek pejal -> lendir pecah (dan struktur yang kena hancur)
 	if body is StaticBody2D:
@@ -105,7 +154,7 @@ func _on_body_entered(body: Node) -> void:
 		if not sasaran_hancur.is_valid():
 			_serang_struktur(body)
 		_pecah()
-		return
+		return true
 
 	if body.has_node("HealthComponent"):
 		var hc = body.get_node("HealthComponent")
@@ -113,18 +162,20 @@ func _on_body_entered(body: Node) -> void:
 			hc.take_damage(kerosakan)
 			print("Lendir: kena player! (-", kerosakan, " hp)")
 			_pecah()
-			return
+			return true
 
 	if body.has_method("take_damage"):
 		body.take_damage(kerosakan)
 		print("Lendir: kena player! (-", kerosakan, " hp)")
 		_pecah()
-		return
+		return true
 
 	if "health" in body:
 		body.health -= kerosakan
 		print("Lendir: kena player! (-", kerosakan, " hp)")
 		_pecah()
+		return true
+	return false
 
 # --- SPLAT: blob kembang, pudar, + cebisan terbang ---
 func _pecah() -> void:

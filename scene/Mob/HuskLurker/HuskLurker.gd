@@ -30,6 +30,7 @@ const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
 @export var detection_radius: float = 220.0
 @export var jarak_berhenti: float = 80.0       # Berhenti dekat-dekat player, tak sentuh
 @export var jarak_tembak: float = 150.0        # Lendir jarak dekat, jadi kena dekat dulu
+@export var jarak_min_tembak: float = 50.0     # Jangan tembak terlalu dekat muka player
 @export var cooldown_tembak: float = 1.6
 @export var kerosakan_lendir: int = 1
 @export var peluru_lendir: PackedScene
@@ -708,20 +709,27 @@ func _tembak_lendir(player: Node2D) -> void:
 	if cooldown_lendir > 0.0 or not is_instance_valid(player) or peluru_lendir == null:
 		return
 
-	cooldown_lendir = cooldown_tembak
-	lendir_fasa = 1.0
+	var hala: Vector2 = (player.global_position - global_position).normalized()
+	if hala == Vector2.ZERO:
+		return
+	# Sedikit serakan supaya tak 100% tepat setiap kali
+	hala = hala.rotated(randf_range(-0.12, 0.12))
+	var jarak_min: float = maxf(jarak_min_tembak, 0.0)
+	var posisi_muncul: Vector2 = global_position + hala * 12.0
+	# Lendir dan husk tidak boleh muncul terlalu dekat muka player.
+	if global_position.distance_to(player.global_position) <= jarak_min \
+			or posisi_muncul.distance_to(player.global_position) <= jarak_min:
+		return
 
 	var lendir := peluru_lendir.instantiate()
 	if lendir == null:
 		return
-
-	var hala: Vector2 = (player.global_position - global_position).normalized()
-	# Sedikit serakan supaya tak 100% tepat setiap kali
-	hala = hala.rotated(randf_range(-0.12, 0.12))
+	cooldown_lendir = cooldown_tembak
+	lendir_fasa = 1.0
 
 	get_tree().current_scene.add_child(lendir)
 	if lendir is Node2D:
-		lendir.global_position = global_position + hala * 12.0
+		lendir.global_position = posisi_muncul
 	if lendir.has_method("tembak"):
 		lendir.tembak(hala, kerosakan_lendir)
 

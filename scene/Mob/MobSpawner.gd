@@ -29,6 +29,11 @@ extends Area2D
 
 @export var spawner_id: String = "spawner_1" 
 
+@export_group("Had Kawasan Spawn")
+## Jika tidak kosong, titik spawn mesti berada dalam salah satu Rect2 (koordinat
+## dunia). Untuk HuskLurker kosong, kawasan lalai husk digunakan.
+@export var kawasan_spawn: Array[Rect2] = []
+
 @export_group("Penapis Spawn")
 # Jarak minimum daripada pemain dan musuh lain supaya mob tidak
 # muncul bertindih atau terus di atas pemain.
@@ -40,6 +45,15 @@ extends Area2D
 
 # Dinding/lantai statik berada pada lapisan 1 dan 2.
 const MASK_DINDING_JERAMI := 1 | 2
+const LALUAN_SCENE_HUSK: String = "res://scene/Mob/HuskLurker/HuskLurker.tscn"
+## Kawasan dalam base yang dibenarkan untuk husk (dalam line merah): bilik
+## atas, lorong tengah dan bilik bawah. Pintu masuk dan luar line merah tidak.
+const KAWASAN_HUSK_LALAI: Array[Rect2] = [
+	Rect2(-285.0, -1370.0, 570.0, 125.0),
+	Rect2(-95.0, -1235.0, 120.0, 680.0),
+	Rect2(-290.0, -440.0, 560.0, 120.0),
+]
+const JARAK_MIN_HUSK_PEMAIN: float = 50.0
 
 var target_count: int = 0
 var is_loaded_from_save: bool = false 
@@ -90,20 +104,80 @@ func _draw() -> void:
 		var warna_garisan = Color(0.2, 0.6, 1.0, 0.4)
 		draw_arc(Vector2.ZERO, spawn_radius, 0, TAU, 64, warna_garisan, 2.0)
 
-# Cari titik spawn yang sah: dalam bulatan spawner, tidak bertindih dinding,
-# tidak terlalu dekat pemain/robot/musuh lain. Pulangkan Vector2.INF kalau gagal.
+# Cari titik spawn yang sah: dalam kawasan/bulatan spawner, tidak bertindih
+# dinding, tidak terlalu dekat pemain/robot/musuh lain. Pulangkan Vector2.INF
+# kalau tiada ruang kosong (jangan spawn).
 func cari_posisi_spawn() -> Vector2:
+	var kawasan: Array[Rect2] = kawasan_spawn_berkesan()
 	for i in range(maxi(1, cubaan_spawn)):
-		var random_angle = randf() * TAU
-		# sqrt supaya taburan sekata dalam bulatan, bukan bertompok di tengah.
-		var random_distance = sqrt(randf()) * spawn_radius
-		var calon: Vector2 = global_position + Vector2(cos(random_angle), sin(random_angle)) * random_distance
+		var calon: Vector2
+		if kawasan.is_empty():
+			var random_angle = randf() * TAU
+			# sqrt supaya taburan sekata dalam bulatan, bukan bertompok di tengah.
+			var random_distance = sqrt(randf()) * spawn_radius
+			calon = global_position + Vector2(cos(random_angle), sin(random_angle)) * random_distance
+		else:
+			calon = _pilih_titik_rawak_kawasan(kawasan)
+			if not calon.is_finite():
+				break
 		if posisi_sah_untuk_mob(calon):
 			return calon
 	return Vector2.INF
 
+## Kawasan had spawn berkesan: tetapan export jika ada, atau kawasan husk
+## lalai apabila mob_scene ialah HuskLurker.
+func kawasan_spawn_berkesan() -> Array[Rect2]:
+	if not kawasan_spawn.is_empty():
+		return kawasan_spawn
+	if _adalah_husk():
+		return KAWASAN_HUSK_LALAI
+	return []
+
+func _adalah_husk() -> bool:
+	return mob_scene != null and mob_scene.resource_path == LALUAN_SCENE_HUSK
+
+func _pilih_titik_rawak_kawasan(kawasan: Array[Rect2]) -> Vector2:
+	var jumlah_luas: float = 0.0
+	for r in kawasan:
+		jumlah_luas += maxf(r.size.x * r.size.y, 0.0)
+	if jumlah_luas <= 0.0:
+		return Vector2.INF
+	var pilih: float = randf() * jumlah_luas
+	var dipilih: Rect2 = kawasan[0]
+	for r in kawasan:
+		var luas: float = maxf(r.size.x * r.size.y, 0.0)
+		if pilih <= luas:
+			dipilih = r
+			break
+		pilih -= luas
+	return Vector2(
+		randf_range(dipilih.position.x, dipilih.end.x),
+		randf_range(dipilih.position.y, dipilih.end.y))
+
+func _dalam_kawasan_spawn(titik: Vector2) -> bool:
+	var kawasan: Array[Rect2] = kawasan_spawn_berkesan()
+	if kawasan.is_empty():
+		return true
+	for r in kawasan:
+		if r.has_point(titik):
+			return true
+	return false
+
+func _ada_pemain_terlalu_dekat(titik: Vector2, jarak_min: float) -> bool:
+	if jarak_min <= 0.0:
+		return false
+	for nod in get_tree().get_nodes_in_group("Player"):
+		if nod is Node2D and not nod.is_queued_for_deletion():
+			if (nod as Node2D).global_position.distance_to(titik) <= jarak_min:
+				return true
+	return false
+
 func posisi_sah_untuk_mob(titik: Vector2) -> bool:
+	if not _dalam_kawasan_spawn(titik):
+		return false
 	if terlalu_dekat_kumpulan(titik, "Player", jarak_selamat_pemain):
+		return false
+	if _adalah_husk() and _ada_pemain_terlalu_dekat(titik, JARAK_MIN_HUSK_PEMAIN):
 		return false
 	if terlalu_dekat_kumpulan(titik, "enemy", jarak_selamat_mob):
 		return false

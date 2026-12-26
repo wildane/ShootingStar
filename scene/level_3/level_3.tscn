@@ -595,6 +595,7 @@ position = Vector2(-40, -300)
 mob_scene = ExtResource("33_husk")
 spawn_radius = 60.0
 respawn_time = 25.0
+kawasan_spawn = Array[Rect2]([Rect2(-285, -1370, 570, 125), Rect2(-95, -1235, 120, 680), Rect2(-290, -440, 560, 120)])
 metadata/_edit_lock_ = true
 
 [node name="HuskLurkerSpawner2" parent="MobSpawnerContainer" unique_id=1577170642 instance=ExtResource("24_hbouw")]
@@ -602,6 +603,7 @@ position = Vector2(-40, -700)
 mob_scene = ExtResource("33_husk")
 spawn_radius = 70.0
 respawn_time = 25.0
+kawasan_spawn = Array[Rect2]([Rect2(-285, -1370, 570, 125), Rect2(-95, -1235, 120, 680), Rect2(-290, -440, 560, 120)])
 metadata/_edit_lock_ = true
 
 [node name="AquaHuskMiniBoss" parent="MobSpawnerContainer" unique_id=2013353578 instance=ExtResource("34_boss")]
@@ -619,6 +621,7 @@ position = Vector2(-40, -1100)
 mob_scene = ExtResource("33_husk")
 spawn_radius = 60.0
 respawn_time = 25.0
+kawasan_spawn = Array[Rect2]([Rect2(-285, -1370, 570, 125), Rect2(-95, -1235, 120, 680), Rect2(-290, -440, 560, 120)])
 metadata/_edit_lock_ = true
 
 [node name="BiomeLebah" parent="." instance=ExtResource("80_biome_lebah")]
