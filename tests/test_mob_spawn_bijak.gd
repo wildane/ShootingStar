@@ -317,8 +317,8 @@ func _jalan() -> void:
 
 	# --- 9) Scene: semua spawner lain kekal jumlah asal 1..3; Aqua spawner3 = 5..7 ---
 	_semak_jumlah_scene(AQUA_SCENE.get_state(), {
-		"HuskLurkerSpawner1": [1, 3],
-		"HuskLurkerSpawner2": [1, 3],
+		"HuskLurkerSpawner1": [10, 10],
+		"HuskLurkerSpawner2": [10, 12],
 		"HuskLurkerSpawner3": [5, 7],
 	}, "TheAquaHusk")
 	_semak_jumlah_scene(LEVEL_SCENE.get_state(), {
@@ -328,6 +328,32 @@ func _jalan() -> void:
 		"MobSpawner4": [1, 3],
 		"MobSpawner5": [1, 3],
 	}, "level_3")
+
+	# target_count ikut julat baharu TheAquaHusk: 10..10 sentiasa 10; 10..12 dalam julat.
+	seed(515151)
+	var undian_aqua: Array = []
+	var aqua_julat_ok: bool = true
+	for i in 30:
+		var sp_a: Area2D = MOB_SPAWNER.instantiate()
+		sp_a.set("spawner_id", "UjiAquaA%d" % i)
+		sp_a.set("min_mobs", 10)
+		sp_a.set("max_mobs", 10 if i < 15 else 12)
+		sp_a.set("spawn_radius", 60.0 + float(i))
+		add_child(sp_a)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var tca: int = int(sp_a.get("target_count"))
+		if i < 15:
+			if tca != 10:
+				aqua_julat_ok = false
+		else:
+			undian_aqua.append(tca)
+			if tca < 10 or tca > 12:
+				aqua_julat_ok = false
+		sp_a.queue_free()
+	await _tunggu(60)
+	_semak(aqua_julat_ok and undian_aqua.has(10) and undian_aqua.has(12),
+		"target_count TheAquaHusk: 10..10 sentiasa 10; 10..12 dalam julat (%s)" % str(undian_aqua))
 
 	# --- 10) Respawn masih ikut respawn_time ---
 	var pusat_respawn := Vector2(-22000.0, -22000.0)
