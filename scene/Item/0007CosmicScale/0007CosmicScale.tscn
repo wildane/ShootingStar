@@ -12,7 +12,7 @@ script = ExtResource("1_0aeqa")
 id_barang = "item_0007"
 nama_barang = "Cosmic Scale"
 category = "Uncommon"
-description = "Hard reflective scale. Used to craft early-game Space Suit shield upgrades."
+description = "Hard reflective scale. Used in crafting."
 ikon_barang = ExtResource("2_0aeqa")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=101817010]

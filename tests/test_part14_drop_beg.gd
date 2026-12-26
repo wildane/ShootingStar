@@ -9,7 +9,6 @@ const BEG_PNG := preload("res://ikon/bag_kapsul/bag_kapsul_atas_v2_256.png")
 const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
 const SHIP_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const HEALTH_SCRIPT := preload("res://scene/astro/HealthComponent.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 var URL := "ws://127.0.0.1:8899"
@@ -242,9 +241,8 @@ func _uji_sp() -> void:
 	# 2. Pemain mati -> inventori + equipment dipakai jatuh sebagai beg;
 	# equipment dikosongkan untuk respawn.
 	pemain.global_position = Vector2(300.0, 300.0)
-	_set_inv([_steel(2), _silica(1), EquipSuitRef.data_suit(),
+	_set_inv([_steel(2), _silica(1),
 		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack")])
-	pemain.set_meta(EquipSuitRef.META_AKTIF, true)
 	pemain.set_meta(EquipAuroraRef.META_SLOT, {"head": "item_0039", "backpack": "item_0042"})
 	pemain.set_meta(EquipAuroraRef.META_MASK, 2 | 16)
 	await get_tree().process_frame
@@ -261,27 +259,25 @@ func _uji_sp() -> void:
 	_semak(beg_mati != null and beg_mati.call("bilangan_simpanan", "item_0009") == 2 \
 		and beg_mati.call("bilangan_simpanan", "item_0003") == 1,
 		"SP16: semua barang inventori masuk beg (Steel 2, Silica 1)")
-	_semak(beg_mati != null and beg_mati.call("bilangan_simpanan", EquipSuitRef.ID_SUIT) == 1 \
+	_semak(beg_mati != null \
 		and beg_mati.call("bilangan_simpanan", "item_0039") == 1 \
 		and beg_mati.call("bilangan_simpanan", "item_0042") == 1,
-		"SP16b: equipment dipakai (suit, helmet, backpack) turut masuk beg")
-	_semak(not EquipSuitRef.suit_aktif(pemain) and EquipAuroraRef.slot_items(pemain).is_empty() \
+		"SP16b: equipment dipakai (helmet, backpack) turut masuk beg")
+	_semak(EquipAuroraRef.slot_items(pemain).is_empty() \
 		and EquipAuroraRef.mask_aktif(pemain) == 0,
 		"SP16c: tiada equipment equipped lagi selepas mati")
 	# Klien MP: mati dan respawn turut mengosongkan equipment.
 	hp.set("is_dead", false)
 	hp.set("rangkaian", true)
-	pemain.set_meta(EquipSuitRef.META_AKTIF, true)
 	pemain.set_meta(EquipAuroraRef.META_SLOT, {"head": "item_0039", "backpack": "item_0042"})
 	pemain.set_meta(EquipAuroraRef.META_MASK, 2 | 16)
 	hp.call("pakai_hp_server", 0, true)
-	_semak(not EquipSuitRef.suit_aktif(pemain) and EquipAuroraRef.mask_aktif(pemain) == 0,
+	_semak(EquipAuroraRef.mask_aktif(pemain) == 0,
 		"SP16d: klien MP mati mengosongkan equipment")
-	pemain.set_meta(EquipSuitRef.META_AKTIF, true)
 	pemain.set_meta(EquipAuroraRef.META_SLOT, {"head": "item_0039"})
 	pemain.set_meta(EquipAuroraRef.META_MASK, 2)
 	hp.call("pakai_hp_server", hp.max_hp, false)
-	_semak(not EquipSuitRef.suit_aktif(pemain) and EquipAuroraRef.slot_items(pemain).is_empty(),
+	_semak(EquipAuroraRef.slot_items(pemain).is_empty(),
 		"SP16e: respawn MP tiada equipment equipped lagi")
 	if beg_mati != null:
 		beg_mati.queue_free()
@@ -419,7 +415,7 @@ func _uji_sp() -> void:
 	add_child(srv_m)
 	srv_m.set("_klien", {1: {"email": emel_mati, "siap": false,
 		"pos": Vector2(50.0, 50.0), "dalam_kapal": false,
-		"suit": true, "aurora": 18, "peralatan": {"head": "item_0039", "backpack": "item_0042"}}})
+		"aurora": 18, "peralatan": {"head": "item_0039", "backpack": "item_0042"}}})
 	srv_m.set("_vital_klien", {})
 	srv_m.set("_inventori_klien", {emel_mati: [
 		{"id": "item_0009", "nama": "Steel", "kuantiti": 1}]})
@@ -431,11 +427,11 @@ func _uji_sp() -> void:
 	var beg_srv_m: Dictionary = (srv_m.get("_beg") as Dictionary).get("1", {})
 	var klien_m: Dictionary = (srv_m.get("_klien") as Dictionary).get(1, {})
 	_semak(_jumlah(beg_srv_m.get("simpanan", []), "item_0009") == 1 \
-		and _jumlah(beg_srv_m.get("simpanan", []), EquipSuitRef.ID_SUIT) == 1 \
+		and _jumlah(beg_srv_m.get("simpanan", []), "item_0037") == 0 \
 		and _jumlah(beg_srv_m.get("simpanan", []), "item_0039") == 1 \
 		and _jumlah(beg_srv_m.get("simpanan", []), "item_0042") == 1,
-		"SP31: server mati -> beg ada inventori + suit, helmet, backpack")
-	_semak(not bool(klien_m.get("suit", true)) and int(klien_m.get("aurora", -1)) == 0 \
+		"SP31: server mati -> beg ada inventori + helmet, backpack")
+	_semak(int(klien_m.get("aurora", -1)) == 0 \
 		and (klien_m.get("peralatan", {}) as Dictionary).is_empty() \
 		and (srv_m.get("_inventori_klien").get(emel_mati, ["x"]) as Array).is_empty(),
 		"SP32: server mati -> equipment dan inventori dikosongkan")

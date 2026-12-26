@@ -460,9 +460,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		if sumber == "dipakai":
 			var jenis := str(data.get("jenis", ""))
 			var slot := str(data.get("slot", ""))
-			if jenis == "suit" and bool(klien.get("suit", false)):
-				dur = int(klien.get("suit_dura", DurabilityRef.MAX))
-			elif jenis == "aurora":
+			if jenis == "aurora":
 				var peta_a = klien.get("peralatan_dura", {})
 				if typeof(peta_a) == TYPE_DICTIONARY:
 					dur = int((peta_a as Dictionary).get(slot, DurabilityRef.MAX))
@@ -480,9 +478,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 					return
 			for b in kos:
 				_tolak_bahan_inventori(email, str(b.get("id", "")), int(b.get("kuantiti", 1)))
-			if jenis == "suit":
-				klien["suit_dura"] = DurabilityRef.MAX
-			elif jenis == "aurora":
+			if jenis == "aurora":
 				var peta_a2: Dictionary = klien.get("peralatan_dura", {})
 				if typeof(peta_a2) == TYPE_DICTIONARY:
 					peta_a2[slot] = DurabilityRef.MAX

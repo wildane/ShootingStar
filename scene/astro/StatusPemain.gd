@@ -95,7 +95,6 @@ const BERAT_ITEM: Dictionary = {
 	"item_0034": 1.0, # Cooked Fish - makanan
 	"item_0035": 1.0, # Fish Soup - makanan
 	"item_0036": 1.0, # Spoiled Food - makanan
-	"item_0037": 5.0, # Space Suit - peralatan
 	"item_0038": 5.0, # Aurora Body - peralatan
 	"item_0039": 5.0, # Aurora Helmet - peralatan
 	"item_0040": 5.0, # Aurora Shoe - peralatan

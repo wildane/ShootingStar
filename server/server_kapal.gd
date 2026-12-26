@@ -144,6 +144,10 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 		for e in mentah:
 			if typeof(e) != TYPE_DICTIONARY:
 				continue
+			var id_simpan := str(e.get("id", ""))
+			if ItemDibuangRef.dibuang(id_simpan):
+				_kapal_kotor = true
+				continue
 			var banyak := int(e.get("kuantiti", 0))
 			if banyak <= 0:
 				continue

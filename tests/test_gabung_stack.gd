@@ -144,7 +144,6 @@ func _nama(id: String) -> String:
 		"item_0045": return "Drill"
 		"item_0043": return "Gun"
 		"item_0044": return "Pickaxe"
-		"item_0037": return "Space Suit"
 		"drone_ringan": return "Light Drone"
 	return "Item"
 
@@ -248,7 +247,7 @@ func _lepas_seret_kosong(panel, grid_src: GridContainer, id_src: String, qty_src
 # HELPER KONGSI + TIMER
 # ==========================================================
 func _uji_helper() -> void:
-	_semak(not SUSUN.boleh_stack("item_0037") and not SUSUN.boleh_stack("item_0043")
+	_semak(not SUSUN.boleh_stack("item_0043")
 			and not SUSUN.boleh_stack("item_0044") and not SUSUN.boleh_stack("item_0045")
 			and not SUSUN.boleh_stack("drone_ringan") and SUSUN.boleh_stack("item_0009")
 			and SUSUN.boleh_stack("item_0034"),
@@ -619,7 +618,7 @@ func _uji_server_unit() -> void:
 		"MS9: server merge Pemain same-grid 2+3 = 5")
 
 	# Non-stack: Tool/Weapon/Drone/Equipment ditolak.
-	for id_ns in ["item_0043", "item_0044", "item_0045", "drone_ringan", "item_0037", "item_0039", "item_0042"]:
+	for id_ns in ["item_0043", "item_0044", "item_0045", "drone_ringan", "item_0039", "item_0042"]:
 		_srv_pasang(srv, email, [_srv_item(id_ns, "Item", 1)])
 		_srv_set_kapal(srv, email, [_srv_item(id_ns, "Item", 1)])
 		srv.call("_inventori_gabung", 7, {"id": id_ns, "sumber": "pemain", "sumber_indeks": 0,

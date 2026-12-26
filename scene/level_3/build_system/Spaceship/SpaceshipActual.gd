@@ -359,6 +359,7 @@ const PanelInventoriKapal := preload("res://scene/level_3/build_system/Spaceship
 ## Upgrade Small Spaceship: peraturan kongsi (kesan stat dan simpanan SP).
 const UpgradeKapalKecil := preload("res://scene/level_3/build_system/Spaceship/UpgradeKapalKecil.gd")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const WARNA_BOARD := Color(0.37, 0.83, 1.0)
 const WARNA_UNBOARD := Color(1.0, 0.69, 0.35)
 const WARNA_RAILGUN := Color(0.37, 0.83, 1.0)
@@ -1094,6 +1095,8 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 	simpanan.clear()
 	for entri in data.get("simpanan_kapal", []):
 		if typeof(entri) != TYPE_DICTIONARY:
+			continue
+		if ItemDibuangRef.dibuang(str(entri.get("id", ""))):
 			continue
 		var banyak: int = int(entri.get("kuantiti", 0))
 		if banyak <= 0:

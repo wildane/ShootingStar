@@ -11,7 +11,6 @@ const FAB_SCENE := preload("res://scene/level_3/build_system/fabricator/Fabricat
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 
 const ID_GUN := "item_0043"
 const ID_HEAD := "item_0039"

@@ -44,7 +44,6 @@ const WARNA_PERISAI := Color(0.6, 1.0, 1.0, 1.0)
 
 # Gelembung bulat bercahaya di sekeliling pemain (bukan ikon petak).
 const SKRIP_KESAN_PERISAI: GDScript = preload("res://scene/astro/ShieldVisual.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const IKON_MATI_TEX: Texture2D = preload("res://assets/ui/ikon_mati.png")
@@ -78,11 +77,10 @@ func _process(delta: float) -> void:
 		_masa_ikon_mati += delta
 		_ikon_mati.position.y = IKON_MATI_JARAK - 2.0 + sin(_masa_ikon_mati * 3.0) * 2.0
 
-## Kosongkan semua equipment (Space Suit + semua slot peralatan) pada pemain.
+## Kosongkan semua equipment (slot peralatan) pada pemain.
 func _kosongkan_equipment_pemain() -> void:
 	if not is_instance_valid(player):
 		return
-	EquipSuitRef.set_aktif(player, false)
 	EquipAuroraRef.set_slot_items(player, {})
 	EquipSenjataRef.set_slot_items(player, {})
 	EquipSenjataRef.set_senjata_aktif(player, "")
@@ -110,8 +108,6 @@ func _tambah_equipment_ke_senarai_jatuh(barang: Array) -> void:
 			var id_e := str(e.get("id", ""))
 			if id_e != "":
 				baki_inv[id_e] = int(baki_inv.get(id_e, 0)) + maxi(1, int(e.get("kuantiti", 1)))
-	if EquipSuitRef.suit_aktif(player):
-		_tambah_equip_jatuh(barang, baki_inv, EquipSuitRef.ID_SUIT, EquipSuitRef.data_suit())
 	var items: Dictionary = EquipAuroraRef.slot_items(player)
 	for slot in items.keys():
 		var id_eq := str(items.get(slot, ""))

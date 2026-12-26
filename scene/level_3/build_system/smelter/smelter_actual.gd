@@ -18,7 +18,6 @@ const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 
 @onready var menu_ui = get_node_or_null("CanvasLayer/Pusat/MenuUI")
 @onready var butang_tutup = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
@@ -930,9 +929,7 @@ func _selesai_dur() -> void:
 			var pemain: Node = _pemain_dur()
 			var jenis: String = str(e.get("jenis", ""))
 			var slot: String = str(e.get("slot", ""))
-			if jenis == "suit":
-				EquipSuitRef.set_dura_aktif(pemain, DurabilityRef.MAX)
-			elif jenis == "aurora":
+			if jenis == "aurora":
 				EquipAuroraRef.set_dura(pemain, slot, DurabilityRef.MAX)
 			elif jenis == "senjata":
 				var d: Dictionary = DurabilityRef.data_alat(pemain, slot)

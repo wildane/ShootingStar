@@ -1,12 +1,13 @@
 extends Node
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 
 ## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.
 func boleh_stack_item(id_item: String) -> bool:
 	if id_item.begins_with("drone_"):
 		return false
-	if id_item in ["item_0037", "item_0038", "item_0039", "item_0040", "item_0041", "item_0042", "item_0043", "item_0044", "item_0045"]:
+	if id_item in ["item_0038", "item_0039", "item_0040", "item_0041", "item_0042", "item_0043", "item_0044", "item_0045"]:
 		return false
 	return true
 
@@ -612,11 +613,9 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 	return {
 		"x": p.x, "y": p.y,
 		"state": "angkasa" if str(klien.get("state", "base")) == "angkasa" else "base",
-		"suit": bool(klien.get("suit", false)),
 		"aurora": int(klien.get("aurora", 0)),
 		"peralatan": _normalis_peralatan_mp(klien.get("peralatan", {})),
 		"tool_weapon": _normalis_tool_weapon_mp(klien.get("tool_weapon", {})),
-		"suit_dura": clampi(int(klien.get("suit_dura", 100)), 0, 100),
 		"peralatan_dura": klien.get("peralatan_dura", {}) if typeof(klien.get("peralatan_dura", {})) == TYPE_DICTIONARY else {},
 		"tool_weapon_dura": klien.get("tool_weapon_dura", {}) if typeof(klien.get("tool_weapon_dura", {})) == TYPE_DICTIONARY else {},
 		"equip_dipindah": equip_dipindah,
@@ -642,11 +641,9 @@ func _muat_lokasi() -> void:
 			_lokasi_klien[str(kunci)] = _rekod_lokasi_dari_klien({
 				"lokasi": Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0))),
 				"state": str(v.get("state", "base")),
-				"suit": v.get("suit", false),
 				"aurora": v.get("aurora", 0),
 				"peralatan": v.get("peralatan", {}),
 				"tool_weapon": v.get("tool_weapon", {}),
-				"suit_dura": v.get("suit_dura", 100),
 				"peralatan_dura": v.get("peralatan_dura", {}),
 				"tool_weapon_dura": v.get("tool_weapon_dura", {}),
 				"jantina": v.get("jantina", "lelaki"),

@@ -9,7 +9,6 @@ const OVERLAY_PATH: String = "res://assets/ui/durability_broken_overlay_v3.png"
 const OVERLAY_TEX: Texture2D = preload("res://assets/ui/durability_broken_overlay_v3.png")
 
 const ID_SHIELD: String = "item_0014"
-const ID_SUIT: String = "item_0037"
 const ID_DRONE_RINGAN: String = "drone_ringan"
 const ID_DRONE_SEDERHANA: String = "drone_sederhana"
 const ID_DRONE_BERAT: String = "drone_berat"
@@ -20,14 +19,14 @@ const ID_BACKPACK: String = "item_0042"
 const ID_HELMET: String = "item_0039"
 
 const DURABLE: Array = [
-	"item_0014", "item_0037", "item_0038", "item_0039", "item_0040",
+	"item_0014", "item_0038", "item_0039", "item_0040",
 	"item_0041", "item_0042", "item_0043", "item_0044", "item_0045",
 	"drone_ringan", "drone_sederhana", "drone_berat",
 ]
 
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const PenandaRef := preload("res://scene/Item/PenandaDurability.gd")
 
 static func ada(id_item: String) -> bool:
@@ -215,22 +214,11 @@ static func data_aurora(pemain: Node, slot: String) -> Dictionary:
 	d["durability"] = EquipAuroraRef.dura_slot(pemain, slot)
 	return d
 
-static func data_suit(pemain: Node) -> Dictionary:
-	if pemain == null or not is_instance_valid(pemain) or not EquipSuitRef.suit_aktif(pemain):
-		return {}
-	var d: Dictionary = EquipSuitRef.data_suit()
-	d["durability"] = EquipSuitRef.dura_aktif(pemain)
-	return d
-
 ## Semua item peralatan/senjata yang sedang dipakai: [{slot, jenis, data}].
 static func senarai_dipakai(pemain: Node) -> Array:
 	var hasil: Array = []
 	if pemain == null or not is_instance_valid(pemain):
 		return hasil
-	if EquipSuitRef.suit_aktif(pemain):
-		var ds: Dictionary = data_suit(pemain)
-		if not ds.is_empty():
-			hasil.append({"slot": "suit", "jenis": "suit", "data": ds})
 	for slot in EquipAuroraRef.SLOTS:
 		var da: Dictionary = data_aurora(pemain, str(slot))
 		if not da.is_empty():
@@ -292,26 +280,6 @@ static func patah_aurora(pemain: Node, slot: String) -> void:
 	EquipAuroraRef.set_dura(pemain, slot, MAX)
 	_token_ke_beg(pemain, d, slot, "aurora")
 
-static func kurangkan_suit(pemain: Node, n: int = 1) -> int:
-	if pemain == null or not is_instance_valid(pemain) or not EquipSuitRef.suit_aktif(pemain):
-		return -1
-	var baru: int = maxi(0, EquipSuitRef.dura_aktif(pemain) - n)
-	EquipSuitRef.set_dura_aktif(pemain, baru)
-	if baru <= 0:
-		patah_suit(pemain)
-	return baru
-
-static func patah_suit(pemain: Node) -> void:
-	if pemain == null or not is_instance_valid(pemain):
-		return
-	var d: Dictionary = data_suit(pemain)
-	if d.is_empty():
-		return
-	d["durability"] = 0
-	EquipSuitRef.set_aktif(pemain, false)
-	EquipSuitRef.set_dura_aktif(pemain, MAX)
-	_token_ke_beg(pemain, d, "suit", "suit")
-
 ## Pulangkan item patah ke Player inventory (SP) atau minta server (MP).
 static func _token_ke_beg(pemain: Node, data: Dictionary, slot: String, jenis: String) -> void:
 	var mp: bool = _mp_klien()
@@ -342,11 +310,9 @@ static func _mp_klien() -> bool:
 
 ## Hantar snapshot durability peralatan yang dipakai ke server MP.
 static func equip_dura(pemain: Node) -> Dictionary:
-	var hasil: Dictionary = {"suit": MAX, "tool_weapon": {}, "peralatan": {}}
+	var hasil: Dictionary = {"tool_weapon": {}, "peralatan": {}}
 	if pemain == null or not is_instance_valid(pemain):
 		return hasil
-	if EquipSuitRef.suit_aktif(pemain):
-		hasil["suit"] = EquipSuitRef.dura_aktif(pemain)
 	for slot in EquipAuroraRef.SLOTS:
 		if EquipAuroraRef.item_slot(pemain, str(slot)) != "":
 			(hasil["peralatan"] as Dictionary)[str(slot)] = EquipAuroraRef.dura_slot(pemain, str(slot))
@@ -367,7 +333,7 @@ static func _sync_ke_server() -> void:
 		var pokok := root.get_tree() if root is Node else null
 		if pokok == null:
 			return
-		var pemain: Node = EquipSuitRef.cari_pemain_tempatan(pokok)
+		var pemain: Node = PemainTempatanRef.cari(pokok)
 		if pemain != null:
 			nm.call("dur_sync", equip_dura(pemain))
 
@@ -376,8 +342,6 @@ static func pakai_equip_dura(pemain: Node, data) -> void:
 	if pemain == null or not is_instance_valid(pemain) or typeof(data) != TYPE_DICTIONARY:
 		return
 	var d: Dictionary = data
-	if EquipSuitRef.suit_aktif(pemain) and d.has("suit"):
-		EquipSuitRef.set_dura_aktif(pemain, clampi(int(d.get("suit", MAX)), 0, MAX))
 	var peta_aurora = d.get("peralatan", {})
 	if typeof(peta_aurora) == TYPE_DICTIONARY:
 		for slot in (peta_aurora as Dictionary).keys():

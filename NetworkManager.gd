@@ -672,7 +672,6 @@ func label_protokol_semasa() -> String:
 
 ## Ikon fallback ikut id item (sama seperti scene/Item dan server).
 const IKON_ITEM_IKUT_ID := {
-	"item_0037": "res://scene/Item/0037SpaceSuit/Image_space_suit.svg",
 	"item_0038": "res://assets/aurora/icon_baju.png",
 	"item_0039": "res://assets/aurora/icon_helmet.png",
 	"item_0040": "res://assets/aurora/icon_shoe.png",

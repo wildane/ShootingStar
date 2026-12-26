@@ -41,7 +41,6 @@ const KAPAL_KECIL_SCENE := preload("res://scene/level_3/build_system/Spaceship/S
 const BEG_BARANG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipBullet.tscn")
 const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
@@ -89,7 +88,6 @@ var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
 var _perisai_jauh: Dictionary = {} # id -> int (bilangan Magnetic Shield rasmi)
 var _status_jauh: Dictionary = {} # id -> {hunger, thirsty} rasmi server
 var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
-var _suit_jauh: Dictionary = {} # id -> bool (Space Suit dipakai pemain jauh)
 var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh)
 var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
 var _tool_weapon_jauh: Dictionary = {} # id -> {left_hand/right_hand/drone: id_item} pemain jauh
@@ -622,8 +620,6 @@ func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
 		EquipAuroraRef.set_jantina(pemain, str(data.get("jantina", "lelaki")))
 	if data.has("kepala"):
 		EquipAuroraRef.set_kepala(pemain, int(data.get("kepala", 0)))
-	if data.has("suit"):
-		EquipSuitRef.set_aktif(pemain, bool(data.get("suit", false)))
 	var eq = data.get("peralatan", null)
 	if typeof(eq) == TYPE_DICTIONARY and not (eq as Dictionary).is_empty():
 		EquipAuroraRef.set_slot_items(pemain, eq)
@@ -635,9 +631,8 @@ func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
 		EquipSenjataRef.set_slot_items(pemain, data.get("tool_weapon", {}))
 	if data.has("equip_dura"):
 		DurabilityRef.pakai_equip_dura(pemain, data.get("equip_dura", {}))
-	elif data.has("suit_dura") or data.has("peralatan_dura") or data.has("tool_weapon_dura"):
+	elif data.has("peralatan_dura") or data.has("tool_weapon_dura"):
 		DurabilityRef.pakai_equip_dura(pemain, {
-			"suit": int(data.get("suit_dura", 100)),
 			"tool_weapon": data.get("tool_weapon_dura", {}),
 			"peralatan": data.get("peralatan_dura", {}),
 		})
@@ -767,7 +762,6 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"bergerak": bool(pemain.velocity.length() > 4.0) if pemain is CharacterBody2D else false,
 		"lombong": _keadaan_lombong_sendiri(pemain),
 		"dalam_kapal": _dalam_kapal(pemain),
-		"suit": EquipSuitRef.suit_aktif(pemain),
 		"aurora": EquipAuroraRef.mask_aktif(pemain),
 		"peralatan": EquipAuroraRef.slot_items(pemain),
 		"tool_weapon": EquipSenjataRef.slot_items(pemain),
@@ -1087,10 +1081,6 @@ func _on_world_update(players: Dictionary) -> void:
 		var cas_berubah: bool = not _cas_jauh.has(id) or bool(_cas_jauh.get(id, false)) != cas_baru
 		if cas_berubah:
 			_cas_jauh[id] = cas_baru
-		var suit_baru := bool(data.get("suit", false))
-		var suit_berubah: bool = not _suit_jauh.has(id) or bool(_suit_jauh.get(id, false)) != suit_baru
-		if suit_berubah:
-			_suit_jauh[id] = suit_baru
 		var aurora_baru := int(data.get("aurora", 0))
 		var aurora_berubah: bool = not _aurora_jauh.has(id) or int(_aurora_jauh.get(id, 0)) != aurora_baru
 		if aurora_berubah:
@@ -1203,7 +1193,7 @@ func _on_world_update(players: Dictionary) -> void:
 			var hc_jauh = nod_jauh.get_node_or_null("HealthComponent")
 			if hc_jauh != null and hc_jauh.has_method("set_ikon_mati_aktif"):
 				hc_jauh.call("set_ikon_mati_aktif", mati_baru)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah or mati_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah or mati_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -1222,7 +1212,7 @@ func _on_world_update(players: Dictionary) -> void:
 				(nod_jauh as CanvasItem).visible = not dalam_baru
 			if not dalam_baru:
 				_pastikan_alpha_penuh_jauh(nod_jauh)
-		if perisai_berubah or cas_berubah or suit_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah:
+		if perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah:
 			_kemas_kini_kesan_pemain_jauh(id, nod_jauh)
 		if nama_berubah:
 			_kemas_kini_label_jauh(id)
@@ -1300,7 +1290,6 @@ func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 			nod.add_child(cas)
 	if cas != null and "aktif" in cas:
 		cas.set("aktif", bool(_cas_jauh.get(id, false)))
-	EquipSuitRef.set_aktif(nod, bool(_suit_jauh.get(id, false)))
 	if _peralatan_jauh.has(id):
 		EquipAuroraRef.set_slot_items(nod, _peralatan_jauh.get(id, {}))
 	else:
@@ -5025,7 +5014,6 @@ func _buang_pemain_jauh(id: String) -> void:
 	_nama_pemain.erase(id)
 	_perisai_jauh.erase(id)
 	_cas_jauh.erase(id)
-	_suit_jauh.erase(id)
 	_aurora_jauh.erase(id)
 	_peralatan_jauh.erase(id)
 	_tool_weapon_jauh.erase(id)
@@ -5533,7 +5521,6 @@ func _bersihkan_entiti_server_klien() -> void:
 	_nama_pemain.clear()
 	_status_jauh.clear()
 	_mati_jauh.clear()
-	_suit_jauh.clear()
 	_aurora_jauh.clear()
 	_peralatan_jauh.clear()
 	_tool_weapon_jauh.clear()

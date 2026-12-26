@@ -3,6 +3,7 @@ extends Node2D
 
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 
 ## Beg barang yang jatuh bila pemain, perabot atau kapal musnah.
 ## Satu struktur simpanan yang sama dengan kapal/storage: setiap entri
@@ -388,6 +389,8 @@ static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
 		var id := str(e.get("id", ""))
+		if ItemDibuangRef.dibuang(id):
+			continue
 		var banyak := int(e.get("kuantiti", 0))
 		if id.is_empty() or id == "<null>" or banyak <= 0:
 			continue

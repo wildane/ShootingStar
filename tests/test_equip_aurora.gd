@@ -758,7 +758,7 @@ func _jalan() -> void:
 		"7": {
 			"x": 130.0, "y": 120.0, "state": "base", "rot": 0.0, "rot_visual": 0.0,
 			"nama": "Rakan", "dalam_kapal": false, "bergerak": false,
-			"lombong": {"hidup": false}, "suit": false, "aurora": 0,
+			"lombong": {"hidup": false}, "aurora": 0,
 			"peralatan": {"body": "item_0038", "head": "item_9001"},
 		},
 	}

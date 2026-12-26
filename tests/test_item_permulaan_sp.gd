@@ -6,13 +6,11 @@ extends Node2D
 
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const ID_GERUDI := "item_0045"
 const ID_KAPAK := "item_0044"
 const ID_GUN := "item_0043"
-const ID_SUIT := "item_0037"
 
 var lulus: bool = true
 var _level: Node = null
@@ -109,8 +107,8 @@ func _jalan() -> void:
 	# 1) Permainan baharu: item berada dalam inventori dahulu.
 	SaveManager.mula_permainan_baru()
 	_semak(_qty(inv, ID_GERUDI) == 1 and _qty(inv, ID_KAPAK) == 1
-			and _qty(inv, ID_SUIT) == 1 and _qty(inv, "item_0038") == 1
-			and _qty(inv, "item_0042") == 1 and inv.senarai_barang.size() == 8,
+			and _qty(inv, "item_0037") == 0 and _qty(inv, "item_0038") == 1
+			and _qty(inv, "item_0042") == 1 and inv.senarai_barang.size() == 7,
 		"SP1: new game inventory ada Drill + Pickaxe (1 setiap satu) bersama item permulaan sedia ada")
 
 	# Spawn pemain: Drill -> Right Hand, Pickaxe -> Left Hand melalui auto slot.
@@ -138,7 +136,7 @@ func _jalan() -> void:
 		"SP4: data slot tangan ada nama, ikon dan ikon_path Drill/Pickaxe")
 	_semak(_qty(inv, ID_GERUDI) == 0 and _qty(inv, ID_KAPAK) == 0
 			and _bil_entri(inv, ID_GERUDI) == 0 and _bil_entri(inv, ID_KAPAK) == 0
-			and inv.senarai_barang.size() == 6,
+			and inv.senarai_barang.size() == 5,
 		"SP5: Drill/Pickaxe keluar dari inventori selepas equip; tiada pendua, item lain kekal")
 	_semak(bool(p.get_meta("equip_dipindah", false)),
 		"SP6: meta equip_dipindah ditanda untuk pemain baharu")
@@ -160,8 +158,8 @@ func _jalan() -> void:
 	for e in inv_disk:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) in [ID_GERUDI, ID_KAPAK]:
 			ada_tool_disk = true
-	_semak(not ada_tool_disk and inv_disk.size() == 6,
-		"SP9: fail save tiada Drill/Pickaxe dalam inventory_items (6 item lain sahaja)")
+	_semak(not ada_tool_disk and inv_disk.size() == 5,
+		"SP9: fail save tiada Drill/Pickaxe dalam inventory_items (5 item lain sahaja)")
 
 	# Load semula save baharu: tangan kekal dipakai, tiada item ditambah.
 	_level.queue_free()
@@ -187,7 +185,7 @@ func _jalan() -> void:
 	var slot_lama := "uji_lama_%d" % Time.get_ticks_msec()
 	SaveManager.hapus_slot(slot_lama)
 	var items_lama: Array = []
-	for d in [EquipSuitRef.data_suit()] + EquipAuroraRef.data_semua_item():
+	for d in EquipAuroraRef.data_semua_item():
 		items_lama.append(_item_simpan(str(d.get("id", "")), str(d.get("nama", "")),
 			str(d.get("ikon_path", "")), str(d.get("scene_path", ""))))
 	var data_lama := {
@@ -196,7 +194,7 @@ func _jalan() -> void:
 		"placed_objects": [], "plans": [], "bags": [], "spawner_data": {},
 		"player_data": {
 			"pos_x": 0.0, "pos_y": 0.0, "hp": 10, "tenaga": 100.0,
-			"hunger": 100.0, "thirsty": 100.0, "suit_dipasang": false,
+			"hunger": 100.0, "thirsty": 100.0,
 			"aurora_dipasang": 0, "peralatan": {}, "kepala": 0,
 			"tool_weapon": {"left_hand": "", "right_hand": "", "drone": ""},
 			"tool_weapon_data": {}, "equip_dipindah": true,
@@ -212,8 +210,8 @@ func _jalan() -> void:
 	await _tunggu(150)
 	SaveManager.pakai_data_player(p_lama)
 	_semak(_semua_tangan_kosong(p_lama) and _qty(inv, ID_GERUDI) == 0
-			and _qty(inv, ID_KAPAK) == 0 and inv.senarai_barang.size() == 6,
-		"SP11: save lama tiada Drill/Pickaxe dalam tangan atau bag; inventori kekal 6 item")
+			and _qty(inv, ID_KAPAK) == 0 and inv.senarai_barang.size() == 5,
+		"SP11: save lama tiada Drill/Pickaxe dalam tangan atau bag; inventori kekal 5 item")
 	p_lama.queue_free()
 	await _tunggu(100)
 	SaveManager.hapus_slot(slot_lama)

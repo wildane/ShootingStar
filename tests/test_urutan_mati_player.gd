@@ -11,7 +11,6 @@ extends Node2D
 ## - Respawn pulihkan state normal; server MP pegang masa mati 1.5 saat.
 
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const IKON_MATI_PATH := "res://assets/ui/ikon_mati.png"
@@ -79,7 +78,6 @@ func _uji_sp() -> void:
 	hc.set("is_dead", false)
 	rc.set("fade_out_duration", 0.05)
 	rc.set("fade_in_duration", 0.05)
-	EquipSuitRef.set_aktif(p, true)
 	EquipAuroraRef.set_slot_items(p, {"head": "item_0039", "backpack": "item_0042"})
 	EquipSenjataRef.set_slot_items(p, {
 		"left_hand": "item_0045", "right_hand": "item_0043", "drone": "drone_ringan",
@@ -116,7 +114,7 @@ func _uji_sp() -> void:
 	_semak(not p.is_physics_processing() and not p.get_node("StateMachine").is_physics_processing()
 		and not p.get_node("StateMachine").is_processing_unhandled_input(),
 		"SP5: player tidak boleh gerak/tembak selepas mati")
-	_semak(not EquipSuitRef.suit_aktif(p) and EquipAuroraRef.slot_items(p).is_empty()
+	_semak(EquipAuroraRef.slot_items(p).is_empty()
 		and EquipSenjataRef.slot_items(p).values().all(func(v): return str(v) == ""),
 		"SP6: semua Equipment dan Weapon/Tool dikosongkan")
 	_semak(EquipSenjataRef.tangan_untuk_aksi(p, "lombong") == ""
@@ -127,7 +125,6 @@ func _uji_sp() -> void:
 	if beg_list.size() == 1:
 		var bg: Node = beg_list[0]
 		_semak(bg.call("bilangan_simpanan", "item_0009") == 2
-			and bg.call("bilangan_simpanan", EquipSuitRef.ID_SUIT) == 1
 			and bg.call("bilangan_simpanan", "item_0039") == 1
 			and bg.call("bilangan_simpanan", "item_0042") == 1
 			and bg.call("bilangan_simpanan", "item_0045") == 1
@@ -338,7 +335,7 @@ func _uji_server_mp() -> void:
 	add_child(srv)
 	var pos := Vector2(400.0, 420.0)
 	srv.set("_klien", {1: {"email": emel, "siap": false, "pos": pos,
-		"pos_dihantar": false, "suit": true, "aurora": 0,
+		"pos_dihantar": false, "aurora": 0,
 		"peralatan": {"head": "item_0039", "backpack": "item_0042"},
 		"tool_weapon": {"left_hand": "item_0045", "right_hand": "item_0043", "drone": "drone_ringan"},
 		"dalam_kapal": false, "kapal_id": 0, "state": "base", "lombong": {}}})
@@ -355,7 +352,7 @@ func _uji_server_mp() -> void:
 	var baki: float = float((srv.call("_vital_untuk", emel) as Dictionary).get("baki_mati", 0.0))
 	_semak(baki > 0.0 and baki <= MASA_MATI, "SV2: server hantar baki_mati 1.5 saat (%.2f)" % baki)
 	var klien: Dictionary = (srv.get("_klien") as Dictionary)[1]
-	_semak(not bool(klien.get("suit", true)) and (klien.get("peralatan", {}) as Dictionary).is_empty()
+	_semak((klien.get("peralatan", {}) as Dictionary).is_empty()
 		and (klien.get("tool_weapon", {}) as Dictionary).is_empty(),
 		"SV3: server kosongkan semua equipment dan weapon/tool sebaik mati")
 	var semua_beg: Array = []
@@ -364,7 +361,7 @@ func _uji_server_mp() -> void:
 		if typeof(b) == TYPE_DICTIONARY:
 			semua_beg.append_array(b.get("simpanan", []))
 	_semak(_jumlah(semua_beg, "item_0009") == 2
-		and _jumlah(semua_beg, EquipSuitRef.ID_SUIT) == 1
+		and _jumlah(semua_beg, "item_0037") == 0
 		and _jumlah(semua_beg, "item_0039") == 1
 		and _jumlah(semua_beg, "item_0042") == 1
 		and _jumlah(semua_beg, "item_0045") == 1

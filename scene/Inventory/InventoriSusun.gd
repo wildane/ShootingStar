@@ -44,7 +44,6 @@ const KATEGORI_ITEM: Dictionary = {
 	"item_0034": "Common",
 	"item_0035": "Common",
 	"item_0036": "Common",
-	"item_0037": "Equipment",
 	"item_0038": "Equipment",
 	"item_0039": "Equipment",
 	"item_0040": "Equipment",

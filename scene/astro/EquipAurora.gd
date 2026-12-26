@@ -7,8 +7,8 @@ extends RefCounted
 ## sahaja; bahagian lain kekal rupa asal.
 ## Logik kongsi SP & MP. Tiada logik inventory, harvest atau mining diubah.
 ##
-## Item kekal dalam inventori sebagai sumber pemilikan (sama seperti Space
-## Suit): UI Player Inventory menyembunyikannya daripada grid semasa dipakai
+## Item kekal dalam inventori sebagai sumber pemilikan: UI Player Inventory
+## menyembunyikannya daripada grid semasa dipakai
 ## dan memaparkannya di slot Equipment yang sepadan.
 
 ## Urutan slot sama seperti UI Equipment.

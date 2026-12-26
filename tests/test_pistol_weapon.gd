@@ -13,7 +13,6 @@ const FABRICATOR_SCENE := preload("res://scene/level_3/build_system/fabricator/F
 const PISTOL_VISUAL := preload("res://scene/astro/PistolVisual.gd")
 const ITEM_SCENE := preload("res://scene/Item/0043Pistol/0043Pistol.tscn")
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const SHEET_IDLE := preload("res://assets/astronout/walk/astro_idle_base.png")
 const SHEET_WALK := preload("res://assets/astronout/walk/astro_walk_base.png")
@@ -259,21 +258,6 @@ func _jalan() -> void:
 		sprite_angkasa.frame = 0
 		sm.call("tukar_state", sm.get_node("BaseState"))
 		await _tunggu(120)
-
-	# Space Suit: SuitVisual mesti menyalin sprite badan, bukan pistol.
-	if is_instance_valid(_pemain) and pistol != null:
-		if sprite_base != null:
-			sprite_base.visible = true
-		EquipSuitRef.set_aktif(_pemain, true)
-		await _tunggu(120)
-		var suit := _pemain.get_node_or_null("SuitVisual") as Sprite2D
-		var suit_ok: bool = suit != null and suit.visible and suit.texture != pistol.texture \
-			and sprite_base != null and suit.texture == (sprite_base as Sprite2D).texture
-		_semak(suit_ok, "P14: SuitVisual menyalin sprite badan, bukan tekstur pistol")
-		EquipSuitRef.set_aktif(_pemain, false)
-		if suit != null:
-			suit.queue_free()
-		await _tunggu(60)
 
 	# Panel dibuka semula: pilihan Weapon kekal.
 	await _tutup_panel()

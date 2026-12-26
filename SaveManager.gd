@@ -6,10 +6,10 @@ const BAR_HP_STRUKTUR := preload("res://scene/level_3/build_system/BarHpStruktur
 const KESAN_RETAK_STRUKTUR := preload("res://scene/level_3/build_system/KesanRetak.gd")
 # Untuk kumpulan plan yang masih berdiri (plan perabot belum dibina).
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 
 # Simpanan berbilang slot: setiap slot satu fail JSON dalam user://saves/.
 # Nama dan masa setiap slot disimpan dalam katalog supaya boleh ditukar nama
@@ -197,8 +197,6 @@ func mula_permainan_baru() -> void:
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
-		# Permainan baharu: beri satu Space Suit untuk ujian sistem equip.
-		inv_manager.senarai_barang.append(EquipSuitRef.data_suit())
 		# Permainan baharu: beri set Aurora (5 bahagian) untuk ujian Equipment.
 		for item_aurora in EquipAuroraRef.data_semua_item():
 			inv_manager.senarai_barang.append(item_aurora)
@@ -295,6 +293,8 @@ func _kumpul_data_state() -> Dictionary:
 				ikon_path = (ikon as Texture2D).resource_path
 			elif ikon_path == "" and typeof(ikon) == TYPE_STRING:
 				ikon_path = str(ikon)
+			if ItemDibuangRef.dibuang(str(barang.get("id", ""))):
+				continue
 			var entri_inv := {
 				"id": str(barang.get("id", "")),
 				"nama": str(barang.get("nama", "")),
@@ -327,13 +327,11 @@ func _kumpul_data_state() -> Dictionary:
 		if status_pemain != null:
 			data_pemain["hunger"] = float(status_pemain.get("hunger"))
 			data_pemain["thirsty"] = float(status_pemain.get("thirsty"))
-		data_pemain["suit_dipasang"] = EquipSuitRef.suit_aktif(pemain)
 		data_pemain["aurora_dipasang"] = EquipAuroraRef.mask_aktif(pemain)
 		# Simpan semua item equipment yang sedang dipakai {slot: id_item}
 		# supaya kekal dipakai selepas relog (bukan kembali ke dalam bag).
 		data_pemain["peralatan"] = EquipAuroraRef.slot_items(pemain)
 		data_pemain["peralatan_dura"] = EquipAuroraRef.dura_map(pemain)
-		data_pemain["suit_dura"] = EquipSuitRef.dura_aktif(pemain)
 		data_pemain["tool_weapon"] = EquipSenjataRef.slot_items(pemain)
 		data_pemain["tool_weapon_data"] = EquipSenjataRef.data_untuk_simpan(pemain)
 		data_pemain["equip_dipindah"] = true
@@ -554,13 +552,22 @@ func load_game(scene_aktif: Node = null):
 
 	# Data pemain dipakai semasa spawn (lihat posisi_awal_player / pakai_data_player).
 	data_player = saved_data.get("player_data", {})
-
+	# Save lama: Space Suit sudah dibuang; buang medan equipped lama dengan selamat.
 	# Migrasi format lama (versi_simpanan): data yang scene-nya sudah tiada
 	# dibuang secara eksplisit, dan fail slot ditulis semula sekali sahaja.
-	if _migrasi_data_simpanan(saved_data):
-		_tulis_fail_slot(slot_aktif, saved_data)
+	var _ubah_save: bool = _migrasi_data_simpanan(saved_data)
+	if ItemDibuangRef.bersih_kunci(data_player, ["suit_dipasang", "suit_dura"]):
+		_ubah_save = true
 	var inventori_bersih: Array = saved_data.get("inventory_items", [])
 	var objek_bersih: Array = saved_data.get("placed_objects", [])
+	if ItemDibuangRef.bersih_senarai(inventori_bersih):
+		_ubah_save = true
+	for _data_beg_bersih in saved_data.get("bags", []):
+		if typeof(_data_beg_bersih) == TYPE_DICTIONARY:
+			if ItemDibuangRef.bersih_senarai(_data_beg_bersih.get("simpanan", [])):
+				_ubah_save = true
+	if _ubah_save:
+		_tulis_fail_slot(slot_aktif, saved_data)
 
 	var scene_utama = scene_aktif if scene_aktif != null else Engine.get_main_loop().current_scene
 	
@@ -573,6 +580,8 @@ func load_game(scene_aktif: Node = null):
 				continue
 			var path := str(item.get("scene_path", ""))
 			var id_d := str(item.get("id", ""))
+			if ItemDibuangRef.dibuang(id_d):
+				continue
 			var nama_d := str(item.get("nama", ""))
 			var ikon_path := str(item.get("ikon_path", ""))
 			var ikon_d: Texture2D = null
@@ -720,9 +729,6 @@ func pakai_data_player(pemain: Node2D) -> void:
 					sm.set("state_awal", state_baru)
 				elif sm.get("state_sekarang") != state_baru and sm.has_method("tukar_state"):
 					sm.call("tukar_state", state_baru)
-	EquipSuitRef.set_aktif(pemain, bool(data_player.get("suit_dipasang", false)))
-	if data_player.has("suit_dura"):
-		EquipSuitRef.set_dura_aktif(pemain, int(data_player.get("suit_dura", 100)))
 	if data_player.has("peralatan") and typeof(data_player.get("peralatan")) == TYPE_DICTIONARY:
 		EquipAuroraRef.set_slot_items(pemain, data_player.get("peralatan", {}))
 	else:
@@ -785,8 +791,6 @@ func _migrasi_equip_lama(pemain: Node2D) -> void:
 	if inv == null:
 		return
 	var perlu: Array = []
-	if EquipSuitRef.suit_aktif(pemain):
-		perlu.append(EquipSuitRef.ID_SUIT)
 	for slot in EquipAuroraRef.SLOTS:
 		if EquipAuroraRef.slot_aktif(pemain, str(slot)):
 			perlu.append(EquipAuroraRef.id_untuk_slot(str(slot)))

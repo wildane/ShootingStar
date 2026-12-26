@@ -24,7 +24,7 @@ const IKON_TURUN := preload("res://scene/ui/arrow_down.svg")
 const SeretInventoriRef := preload("res://scene/ui/SeretInventori.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const IKON_BELAH := preload("res://scene/Inventory/ikon_split_half.png")
@@ -498,7 +498,6 @@ func _tanda_semasa() -> Array:
 				tanda.append("b:%s:%d" % [str(barang.get("id", "")), int(barang.get("kuantiti", 0))])
 	var pemain := _pemain_equipment()
 	if pemain != null:
-		tanda.append("suit:%s" % str(EquipSuitRef.suit_aktif(pemain)))
 		for slot in EquipAuroraRef.SLOTS:
 			tanda.append("eq:%s:%s" % [str(slot), EquipAuroraRef.item_slot(pemain, str(slot))])
 	return tanda
@@ -608,8 +607,6 @@ func _id_sedang_dipakai(id_item: String) -> bool:
 	var pemain := _pemain_equipment()
 	if pemain == null:
 		return false
-	if id_item == EquipSuitRef.ID_SUIT:
-		return EquipSuitRef.suit_aktif(pemain)
 	var slot: String = EquipAuroraRef.slot_untuk_id(id_item)
 	if slot == "":
 		return false
@@ -1109,19 +1106,15 @@ func _kemas_kini_butang_drop() -> void:
 	# makanan/minuman atau pasang/tanggal equipment (sama seperti Player/Ship
 	# Inventory). Butang kekal disabled bila item tidak boleh digunakan.
 	var pemain := _pemain_equipment()
-	var suit_terpilih: bool = not _dari_simpanan_keterangan \
-		and _id_keterangan == EquipSuitRef.ID_SUIT
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(_id_keterangan)
 	var aurora_terpilih: bool = not _dari_simpanan_keterangan and slot_aurora != ""
 	var boleh_use: bool = tunjuk and not _dari_simpanan_keterangan \
-		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or suit_terpilih or aurora_terpilih)
+		and (StatusPemainRef.boleh_dimakan(_id_keterangan) or aurora_terpilih)
 	# Butang sentiasa kelihatan seperti panel Player/Ship: hanya disabled
 	# berubah ikut pilihan semasa, bukan keterlihatan.
 	if is_instance_valid(butang_use):
 		butang_use.visible = true
-		if suit_terpilih:
-			butang_use.text = "Unequip" if EquipSuitRef.suit_aktif(pemain) else "Equip"
-		elif aurora_terpilih:
+		if aurora_terpilih:
 			butang_use.text = "Unequip" if EquipAuroraRef.slot_aktif(pemain, slot_aurora) else "Equip"
 		else:
 			butang_use.text = "Use"
@@ -1677,38 +1670,6 @@ func _on_use_pressed() -> void:
 	var pemain := _pemain_equipment()
 	var inv_eq = get_node_or_null("/root/InventoryManager")
 	var mp_eq: bool = NetworkManager.aktif and not NetworkManager.mod_server and NetworkManager.is_ready
-	if _id_keterangan == EquipSuitRef.ID_SUIT:
-		if pemain != null:
-			if EquipSuitRef.suit_aktif(pemain):
-				var data_pulang_s: Dictionary = EquipSuitRef.data_suit_aktif(pemain)
-				EquipSuitRef.set_aktif(pemain, false)
-				if mp_eq:
-					NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", false)
-				elif inv_eq != null:
-					inv_eq.tambah_item(data_pulang_s, true)
-			else:
-				var data_pilih_s = _cari_data_keterangan(false)
-				var data_s: Dictionary = data_pilih_s if typeof(data_pilih_s) == TYPE_DICTIONARY else {}
-				if DurabilityRef.nilai(data_s) <= 0:
-					return
-				if not mp_eq and (inv_eq == null or not _buang_data_inv(data_s, EquipSuitRef.ID_SUIT)):
-					return
-				if EquipAuroraRef.slot_aktif(pemain, "body"):
-					var data_pulang_a: Dictionary = DurabilityRef.data_aurora(pemain, "body")
-					EquipAuroraRef.set_slot(pemain, "body", false)
-					if not mp_eq and inv_eq != null:
-						inv_eq.tambah_item(data_pulang_a, true)
-				EquipSuitRef.set_aktif(pemain, true)
-				EquipSuitRef.set_dura_aktif(pemain, DurabilityRef.nilai(data_s))
-				if mp_eq:
-					NetworkManager.equip_aksi(EquipSuitRef.ID_SUIT, "suit", true)
-			if not mp_eq and inv_eq != null:
-				inv_eq.kemas_kini_selepas_batch()
-			if pemain != null:
-				pemain.set_meta("equip_dipindah", true)
-			Sfx.mainkan("klik", -8.0)
-			_kemas_kini_senarai()
-		return
 	var slot_aurora: String = EquipAuroraRef.slot_untuk_id(_id_keterangan)
 	if slot_aurora != "":
 		if pemain != null:
@@ -1724,14 +1685,9 @@ func _on_use_pressed() -> void:
 				var data_a: Dictionary = data_pilih_a if typeof(data_pilih_a) == TYPE_DICTIONARY else {}
 				if DurabilityRef.nilai(data_a) <= 0:
 					return
-				if not mp_eq and (inv_eq == null or not _buang_data_inv(data_a, _id_keterangan)):
-					return
-				if slot_aurora == "body" and EquipSuitRef.suit_aktif(pemain):
-					var data_pulang_sb: Dictionary = EquipSuitRef.data_suit_aktif(pemain)
-					EquipSuitRef.set_aktif(pemain, false)
-					if not mp_eq and inv_eq != null:
-						inv_eq.tambah_item(data_pulang_sb, true)
-				EquipAuroraRef.set_slot(pemain, slot_aurora, true)
+					if not mp_eq and (inv_eq == null or not _buang_data_inv(data_a, _id_keterangan)):
+						return
+					EquipAuroraRef.set_slot(pemain, slot_aurora, true)
 				EquipAuroraRef.set_dura(pemain, slot_aurora, DurabilityRef.nilai(data_a))
 				if mp_eq:
 					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, true)
@@ -1874,6 +1830,8 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 	simpanan.clear()
 	for entri in data.get("simpanan_storan", []):
 		if typeof(entri) != TYPE_DICTIONARY:
+			continue
+		if ItemDibuangRef.dibuang(str(entri.get("id", ""))):
 			continue
 		var banyak: int = int(entri.get("kuantiti", 0))
 		if banyak <= 0:

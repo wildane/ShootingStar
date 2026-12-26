@@ -10,7 +10,6 @@ extends Node2D
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 
 const SLOT := "slot_uji_equip_sp"
 const EQ := {
@@ -20,10 +19,9 @@ const EQ := {
 	"hand": "item_0041",
 	"backpack": "item_0042",
 }
-## Item yang dimiliki pemain semasa simpan: suit, 5 bahagian Aurora dan pistol.
+## Item yang dimiliki pemain semasa simpan: 5 bahagian Aurora dan pistol.
 ## Item Aurora/pistol tiada scene_path atau guna scene item; ikon mesti kekal.
 const ITEM_SIMPAN := [
-	{"id": "item_0037", "nama": "Space Suit", "ikon_path": "res://scene/Item/0037SpaceSuit/Image_space_suit.svg", "scene_path": "res://scene/Item/0037SpaceSuit/SpaceSuit.tscn"},
 	{"id": "item_0038", "nama": "Aurora Body", "ikon_path": "res://assets/aurora/icon_baju.png", "scene_path": ""},
 	{"id": "item_0039", "nama": "Aurora Helmet", "ikon_path": "res://assets/aurora/icon_helmet.png", "scene_path": ""},
 	{"id": "item_0040", "nama": "Aurora Shoe", "ikon_path": "res://assets/aurora/icon_shoe.png", "scene_path": ""},
@@ -235,7 +233,6 @@ func _uji_sp() -> void:
 	p.set_meta("local", true)
 	add_child(p)
 	await _tunggu(120)
-	EquipSuitRef.set_aktif(p, true)
 	EquipAuroraRef.set_slot_items(p, EQ)
 	EquipAuroraRef.set_kepala(p, 88)
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -248,7 +245,7 @@ func _uji_sp() -> void:
 	var pd = fail.get("player_data", {})
 	var eq_simpan = pd.get("peralatan", {}) if typeof(pd) == TYPE_DICTIONARY else {}
 	_semak(typeof(eq_simpan) == TYPE_DICTIONARY and (eq_simpan as Dictionary) == EQ
-			and bool(pd.get("suit_dipasang", false)),
+			and not pd.has("suit_dipasang") and not pd.has("suit_dura"),
 		"SP4: fail save SP simpan semua equipment dipakai (%s)" % str(eq_simpan))
 	var inv_disk: Array = fail.get("inventory_items", [])
 	var id_disk := {}
@@ -274,7 +271,7 @@ func _uji_sp() -> void:
 	await _tunggu(120)
 	SaveManager.pakai_data_player(p2)
 	var eq_pulih: Dictionary = EquipAuroraRef.slot_items(p2)
-	_semak(EquipSuitRef.suit_aktif(p2) and eq_pulih == EQ
+	_semak(eq_pulih == EQ
 			and EquipAuroraRef.mask_aktif(p2) == 31
 			and EquipAuroraRef.kepala(p2) == 88,
 		"SP5: equipment dipakai dipulihkan dari save SP (%s)" % str(eq_pulih))
@@ -283,7 +280,7 @@ func _uji_sp() -> void:
 			and EquipAuroraRef.slot_aktif(p2, "backpack"),
 		"SP6: semua 5 slot equipment aktif selepas load")
 	var inv2 = get_node_or_null("/root/InventoryManager")
-	_semak(_qty(inv2, "item_0037") == 1 and _qty(inv2, "item_0038") == 1
+	_semak(_qty(inv2, "item_0037") == 0 and _qty(inv2, "item_0038") == 1
 			and _qty(inv2, "item_0039") == 1 and _qty(inv2, "item_0042") == 1
 			and _qty(inv2, "item_0043") == 1
 			and _ada_ikon(inv2, "item_0039") and _ada_ikon(inv2, "item_0042")
@@ -327,7 +324,6 @@ func _uji_mp() -> void:
 			and _qty(inv_mp, "item_0043") == 1 and _ada_ikon(inv_mp, "item_0039")
 			and _ada_ikon(inv_mp, "item_0043"),
 		"MP1b: inventori MP awal (Aurora/pistol) diterima dengan ikon")
-	EquipSuitRef.set_aktif(p, true)
 	EquipAuroraRef.set_slot_items(p, EQ)
 	EquipAuroraRef.set_kepala(p, 88)
 	EquipAuroraRef.set_jantina(p, "perempuan")
@@ -343,7 +339,8 @@ func _uji_mp() -> void:
 	var rekod := _rekod_lokasi_disk()
 	var eq_disk = rekod.get("peralatan", {})
 	_semak(typeof(eq_disk) == TYPE_DICTIONARY and (eq_disk as Dictionary) == EQ
-			and bool(rekod.get("suit", false)) and int(rekod.get("aurora", 0)) == 31
+			and not rekod.has("suit") and not rekod.has("suit_dura")
+				and int(rekod.get("aurora", 0)) == 31
 			and int(rekod.get("kepala", 0)) == 88 and str(rekod.get("jantina", "")) == "perempuan",
 		"MP2: server simpan equipment dipakai dalam pemain_lokasi.json (%s)" % str(eq_disk))
 
@@ -352,17 +349,17 @@ func _uji_mp() -> void:
 		return
 	var ok: bool = await _tunggu_syarat(5000, func():
 		var pl := _pemain()
-		return pl != null and EquipAuroraRef.slot_items(pl) == EQ and EquipSuitRef.suit_aktif(pl))
+		return pl != null and EquipAuroraRef.slot_items(pl) == EQ)
 	var p2 := _pemain()
 	var eq_pulih: Dictionary = EquipAuroraRef.slot_items(p2)
-	_semak(ok and EquipSuitRef.suit_aktif(p2) and eq_pulih == EQ
+	_semak(ok and eq_pulih == EQ
 			and EquipAuroraRef.mask_aktif(p2) == 31 and EquipAuroraRef.kepala(p2) == 88,
 		"MP4: equipment dipakai dipulihkan selepas relog MP (%s)" % str(eq_pulih))
 	_semak(EquipAuroraRef.jantina(p2) == "perempuan",
 		"MP5: pilihan jantina kekal selepas relog")
 	var inv2 = get_node_or_null("/root/InventoryManager")
 	await _tunggu_syarat(4000, func(): return _qty(inv2, "item_0039") == 1)
-	_semak(_qty(inv2, "item_0037") == 1 and _qty(inv2, "item_0039") == 1
+	_semak(_qty(inv2, "item_0037") == 0 and _qty(inv2, "item_0039") == 1
 			and _qty(inv2, "item_0042") == 1 and _qty(inv2, "item_0043") == 1
 			and _ada_ikon(inv2, "item_0039") and _ada_ikon(inv2, "item_0042")
 			and _ada_ikon(inv2, "item_0043"),

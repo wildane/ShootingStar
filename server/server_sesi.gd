@@ -167,8 +167,8 @@ func _spawn_mob_uji_gun(tambah_los: bool = false) -> void:
 ## bukan base neutral singleplayer yang jauh daripada objek dikongsi.
 func _pos_awal_pemain_baru() -> Dictionary:
 	return {"x": PlatformSpawnRef.POSISI_SPAWN.x, "y": PlatformSpawnRef.POSISI_SPAWN.y, "state": "base",
-		"suit": false, "aurora": 0, "peralatan": {}, "tool_weapon": {},
-		"suit_dura": 100, "peralatan_dura": {}, "tool_weapon_dura": {},
+		"aurora": 0, "peralatan": {}, "tool_weapon": {},
+		"peralatan_dura": {}, "tool_weapon_dura": {},
 		"jantina": "lelaki", "kepala": 87}
 
 ## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
@@ -188,13 +188,11 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"drone": -1,
 		"drone_cooldown": 0.0,
 		"dalam_kapal": false,
-		"suit": false,
 		"jantina": "lelaki",
 		"kepala": 87,
 		"aurora": 0,
 		"peralatan": {},
 		"tool_weapon": {},
-		"suit_dura": 100,
 		"peralatan_dura": {},
 		"tool_weapon_dura": {},
 		"mayat_id": 0,
@@ -677,11 +675,9 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						# Pulihkan equipment yang dipakai semasa relog supaya tidak
 						# masuk balik ke bag dan visual kekal sama.
 						_migrasi_equip_lama_mp(email, rekod)
-						_klien[id]["suit"] = bool(rekod.get("suit", false))
 						_klien[id]["aurora"] = int(rekod.get("aurora", 0))
 						_klien[id]["peralatan"] = _normalis_peralatan_mp(rekod.get("peralatan", {}))
 						_klien[id]["tool_weapon"] = _normalis_tool_weapon_mp(rekod.get("tool_weapon", {}))
-						_klien[id]["suit_dura"] = clampi(int(rekod.get("suit_dura", 100)), 0, 100)
 						_klien[id]["peralatan_dura"] = rekod.get("peralatan_dura", {}) if typeof(rekod.get("peralatan_dura", {})) == TYPE_DICTIONARY else {}
 						_klien[id]["tool_weapon_dura"] = rekod.get("tool_weapon_dura", {}) if typeof(rekod.get("tool_weapon_dura", {})) == TYPE_DICTIONARY else {}
 						_klien[id]["jantina"] = "perempuan" if str(rekod.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
@@ -749,11 +745,6 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_klien[id]["rot_visual"] = float(data.get("rot_visual", 0.0))
 				if data.has("bergerak"):
 					_klien[id]["bergerak"] = bool(data.get("bergerak", false))
-				if data.has("suit"):
-					var suit_baru := bool(data.get("suit", false))
-					if suit_baru != bool(_klien[id].get("suit", false)):
-						_kotor = true
-					_klien[id]["suit"] = suit_baru
 				if data.has("jantina"):
 					var jn: String = "perempuan" if str(data.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
 					if jn != str(_klien[id].get("jantina", "lelaki")):
@@ -782,8 +773,6 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					_klien[id]["tool_weapon"] = p_tw
 				if data.has("equip_dura") and typeof(data.get("equip_dura")) == TYPE_DICTIONARY:
 					var ed: Dictionary = data.get("equip_dura", {})
-					if ed.has("suit"):
-						_klien[id]["suit_dura"] = clampi(int(ed.get("suit", 100)), 0, 100)
 					if typeof(ed.get("tool_weapon", {})) == TYPE_DICTIONARY:
 						var twd: Dictionary = ed.get("tool_weapon", {})
 						var map_tw: Dictionary = _klien[id].get("tool_weapon_dura", {})

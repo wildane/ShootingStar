@@ -158,7 +158,7 @@ func data_klien() -> Dictionary:
 	return {
 		"pos": pos, "state": _state, "rot": 0.0, "rot_visual": _rot_sprite,
 		"bergerak": _bergerak, "lombong": _keadaan_lombong(),
-		"suit": false, "aurora": 0, "dalam_kapal": false,
+		"aurora": 0, "dalam_kapal": false,
 	}
 
 func _keadaan_lombong() -> Dictionary:

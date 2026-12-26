@@ -6,7 +6,6 @@ extends Node
 const DurRef := preload("res://scene/Item/Durability.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 
 var lulus: bool = true
 
@@ -96,15 +95,12 @@ func _jalan() -> void:
 	_semak(not hc.perisai_sedia(), "Shield 0 tiada effect")
 	hc.queue_free()
 
-	# Equip Aurora & Suit simpan durability.
+	# Equip Aurora simpan durability.
 	_tolak_semua_inv()
 	EquipAuroraRef.set_slot_items(pemain, {})
 	EquipAuroraRef.set_slot(pemain, "backpack", true)
 	EquipAuroraRef.set_dura(pemain, "backpack", 42)
 	_semak(int(DurRef.data_aurora(pemain, "backpack").get("durability", -1)) == 42, "Durability jetpack disimpan")
-	EquipSuitRef.set_aktif(pemain, true)
-	EquipSuitRef.set_dura_aktif(pemain, 77)
-	_semak(int(EquipSuitRef.data_suit_aktif(pemain).get("durability", -1)) == 77, "Durability suit disimpan")
 
 	# Penanda overlay/bar dipasang tanpa ubah saiz slot.
 	var slot := Control.new()

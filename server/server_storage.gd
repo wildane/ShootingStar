@@ -21,6 +21,8 @@ func _storage_bersih_simpanan(mentah) -> Array:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
 		var id := str(e.get("id", ""))
+		if ItemDibuangRef.dibuang(id):
+			continue
 		var k := int(e.get("kuantiti", 0))
 		if id == "" or id == "<null>" or k <= 0:
 			continue

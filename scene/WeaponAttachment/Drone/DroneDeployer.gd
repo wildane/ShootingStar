@@ -9,7 +9,7 @@ extends Button
 @export var spawn_icon: Texture2D
 
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
+const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 const IKON_LALAI: Texture2D = preload("res://scene/WeaponAttachment/weapon_attachment_default.png")
 const IKON_DRON: Texture2D = preload("res://scene/WeaponAttachment/Drone/Image_836.png")
@@ -93,12 +93,12 @@ func _panel_tools_weapon() -> Node:
 func _pemain_tempatan() -> Node:
 	if not is_inside_tree():
 		return null
-	return EquipSuitRef.cari_pemain_tempatan(get_tree())
+	return PemainTempatanRef.cari(get_tree())
 
 ## Item yang sedang di-equip dalam slot pemain (cth. "drone", "left_hand", "right_hand").
 func _id_tool_weapon(slot: String) -> String:
 	if is_inside_tree():
-		var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree())
+		var pemain: Node = PemainTempatanRef.cari(get_tree())
 		if pemain != null:
 			var id: String = EquipSenjataRef.item_slot(pemain, slot)
 			if id != "":
@@ -200,7 +200,7 @@ func _data_item_slot(slot: String, id_item: String) -> Dictionary:
 		for barang in inv.senarai_barang:
 			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_item:
 				return barang
-	var pemain: Node = EquipSuitRef.cari_pemain_tempatan(get_tree()) if is_inside_tree() else null
+	var pemain: Node = PemainTempatanRef.cari(get_tree()) if is_inside_tree() else null
 	if pemain != null:
 		var data: Dictionary = EquipSenjataRef.data_slot(pemain, slot)
 		if str(data.get("id", "")) == id_item:

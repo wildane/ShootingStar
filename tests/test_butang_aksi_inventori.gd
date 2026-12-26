@@ -1,21 +1,16 @@
 extends Node2D
-
 ## Ujian headless: butang Use/Drop/Drop All pada panel inventori Ship, BAG
 ## dan Player. Butang sentiasa kelihatan; Use hanya aktif untuk makanan/minuman
 ## dari grid Player (bawah). Drop/Drop All aktif bila ada item dipilih.
 ## SP: --mod=sp (default)
 ## MP: --mod=mp --url=ws://127.0.0.1:8899 (fixture kapal 1 + beg 7)
-
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 const STATUS_SCRIPT := preload("res://scene/astro/StatusPemain.gd")
 const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
-const EquipSuitRef := preload("res://scene/astro/EquipSuit.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
-
 const STEEL := {"id": "item_0009", "nama": "Steel", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 2}
 const WATER := {"id": "item_0010", "nama": "Bottle of Water", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 2}
-
 class KapalPalsu extends Node2D:
 	var simpanan: Array[Dictionary] = []
 	func boleh_simpan(_id: String) -> bool: return true
@@ -42,12 +37,10 @@ class KapalPalsu extends Node2D:
 					simpanan.erase(e)
 				return ambil
 		return 0
-
 var MODE := "sp"
 var URL := "ws://127.0.0.1:8899"
 var lulus: bool = true
 var _init := false
-
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--mod="):
@@ -55,32 +48,26 @@ func _ready() -> void:
 		elif arg.begins_with("--url="):
 			URL = arg.trim_prefix("--url=")
 	call_deferred("_jalan")
-
 func _semak(syarat: bool, mesej: String) -> void:
 	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
 	if not syarat:
 		lulus = false
-
 func _tunggu(ms: int) -> void:
 	var akhir := Time.get_ticks_msec() + ms
 	while Time.get_ticks_msec() < akhir:
 		await get_tree().process_frame
-
 func _typed(senarai: Array) -> Array[Dictionary]:
 	var hasil: Array[Dictionary] = []
 	for e in senarai:
 		hasil.append(e.duplicate(true))
 	return hasil
-
 func _set_inv(senarai: Array) -> void:
 	var inv := get_node("/root/InventoryManager")
 	inv.set("_memulihkan", true)
 	inv.set("senarai_barang", senarai.duplicate(true))
-
 func _pilihan(panel, data: Variant, dari_kapal: bool) -> void:
 	panel.call("_papar_keterangan", data, dari_kapal)
 	await get_tree().process_frame
-
 func _semak_butang(panel, label: String) -> void:
 	var u: Button = panel.get("butang_use")
 	var d: Button = panel.get("butang_drop")
@@ -91,30 +78,25 @@ func _semak_butang(panel, label: String) -> void:
 	_semak(u.visible and d.visible and da.visible
 		and u.text == "Use" and d.text == "Drop" and da.text == "Drop All",
 		label + ": Use/Drop/Drop All sentiasa kelihatan")
-
 func _item_inv(id: String) -> Variant:
 	for e in get_node("/root/InventoryManager").senarai_barang:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
 			return e
 	return null
-
 func _qty_inv(id: String) -> int:
 	var e = _item_inv(id)
 	return int(e.get("kuantiti", 0)) if typeof(e) == TYPE_DICTIONARY else 0
-
 func _jumlah(senarai: Array, id: String) -> int:
 	var n := 0
 	for e in senarai:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
 			n += int(e.get("kuantiti", 0))
 	return n
-
 func _shutdown_sp(pemain: Node, status: Node) -> void:
 	if is_instance_valid(status):
 		status.queue_free()
 	if is_instance_valid(pemain):
 		pemain.queue_free()
-
 func _uji_sp() -> void:
 	var pemain := CharacterBody2D.new()
 	pemain.name = "PemainUji"
@@ -128,7 +110,6 @@ func _uji_sp() -> void:
 	status.set_process(false)
 	_set_inv([])
 	await get_tree().process_frame
-
 	# --- SHIP: butang sentiasa ada; Use disabled untuk grid Ship ---
 	var kapal := KapalPalsu.new()
 	add_child(kapal)
@@ -164,7 +145,6 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	_semak(kapal.bilangan_simpanan("item_0010") == 0,
 		"SP Ship: Drop All buang baki stack air dari grid Ship")
-
 	# --- SHIP panel, grid Player (bawah): Use aktif untuk makanan/minuman ---
 	_set_inv([WATER, STEEL])
 	ship.call("segarkan")
@@ -179,7 +159,6 @@ func _uji_sp() -> void:
 	_semak(_qty_inv("item_0010") == 1 \
 		and absf(float(status.get("_pulih_thirsty")) - 45.0) <= 0.01,
 		"SP Ship->Player: Use dari grid Player guna inventori Player (Thirsty +45)")
-
 	# --- PLAYER: butang sentiasa ada; makan/minum dari grid Player ---
 	var player_panel = SHIP_PANEL.new()
 	add_child(player_panel)
@@ -204,7 +183,6 @@ func _uji_sp() -> void:
 	_semak(_qty_inv("item_0010") == 1 \
 		and absf(float(status.get("_pulih_thirsty")) - 45.0) <= 0.01,
 		"SP Player: Use Bottle of Water -> stok Player -1, Thirsty +45")
-
 	# --- BAG: butang sentiasa ada; Use disabled untuk grid BAG ---
 	var beg = BEG_SCRIPT.spawn(self, Vector2(1200.0, 1000.0), [WATER.duplicate(true), STEEL.duplicate(true)])
 	await get_tree().process_frame
@@ -239,7 +217,6 @@ func _uji_sp() -> void:
 	player_panel.queue_free()
 	kapal.queue_free()
 	await get_tree().process_frame
-
 	# --- STORAGE: butang Use + item equipped tidak disenaraikan ---
 	var storage = STORAGE_SCENE.instantiate()
 	add_child(storage)
@@ -274,9 +251,8 @@ func _uji_sp() -> void:
 		"SP Storage: Bottle of Water grid Storage -> Use disabled, Drop aktif")
 	# Equipment yang sedang dipakai kekal dalam inventori tetapi tidak
 	# disenaraikan dalam grid Player Storage dan tidak dipindah oleh Up.
-	_set_inv([STEEL.duplicate(true), EquipSuitRef.data_suit(),
+	_set_inv([STEEL.duplicate(true),
 		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack")])
-	pemain.set_meta(EquipSuitRef.META_AKTIF, true)
 	pemain.set_meta(EquipAuroraRef.META_SLOT, {"head": "item_0039", "backpack": "item_0042"})
 	pemain.set_meta(EquipAuroraRef.META_MASK, 2 | 16)
 	storage.set("simpanan", [])
@@ -287,42 +263,20 @@ func _uji_sp() -> void:
 		if anak.get("data") != null and typeof(anak.get("data")) == TYPE_DICTIONARY \
 				and not (anak.get("data") as Dictionary).is_empty():
 			id_grid.append(str(anak.get("data").get("id", "")))
-	_semak(id_grid.has("item_0009") and not id_grid.has("item_0037") \
-		and not id_grid.has("item_0039") and not id_grid.has("item_0042"),
-		"SP Storage: suit/helmet/backpack equipped tidak disenaraikan; Steel kekal")
+	_semak(id_grid.has("item_0009") and not id_grid.has("item_0039")
+		and not id_grid.has("item_0042"),
+		"SP Storage: helmet/backpack equipped tidak disenaraikan; Steel kekal")
 	storage.call("_naik_semua")
 	await get_tree().process_frame
 	_semak(_jumlah(storage.get("simpanan"), "item_0009") == 2 \
-		and _jumlah(storage.get("simpanan"), "item_0037") == 0 \
 		and _jumlah(storage.get("simpanan"), "item_0039") == 0 \
 		and _jumlah(storage.get("simpanan"), "item_0042") == 0 \
-		and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1 \
-		and _qty_inv("item_0042") == 1,
-		"SP Storage: Up pindah item belum dipakai sahaja; equipment kekal (storan steel=%d suit=%d head=%d bag=%d; inv suit=%d head=%d bag=%d)"
-		% [_jumlah(storage.get("simpanan"), "item_0009"),
-			_jumlah(storage.get("simpanan"), "item_0037"), _jumlah(storage.get("simpanan"), "item_0039"),
-			_jumlah(storage.get("simpanan"), "item_0042"), _qty_inv("item_0037"),
-			_qty_inv("item_0039"), _qty_inv("item_0042")])
-	pemain.remove_meta(EquipSuitRef.META_AKTIF)
+		and _qty_inv("item_0039") == 1 and _qty_inv("item_0042") == 1,
+		"SP Storage: Up pindah item belum dipakai sahaja; equipment kekal")
 	pemain.remove_meta(EquipAuroraRef.META_SLOT)
 	pemain.remove_meta(EquipAuroraRef.META_MASK)
-	# Suit yang belum dipakai boleh di-Equip dengan butang Use dari Storage.
-	_set_inv([STEEL.duplicate(true), EquipSuitRef.data_suit()])
-	storage.set("simpanan", [])
-	storage.call("_kemas_kini_senarai")
-	await get_tree().process_frame
-	await _pilihan(storage, _item_inv("item_0037"), false)
-	_semak(storage.butang_use.visible and not storage.butang_use.disabled \
-		and storage.butang_use.text == "Equip",
-		"SP Storage: Space Suit belum dipakai -> Use jadi Equip dan aktif")
-	storage.butang_use.pressed.emit()
-	await get_tree().process_frame
-	_semak(EquipSuitRef.suit_aktif(pemain) and _qty_inv("item_0037") == 0,
-		"SP Storage: tekan Equip memakai suit; unit equipped keluar dari inventori")
-	EquipSuitRef.set_aktif(pemain, false)
 	storage.queue_free()
 	await get_tree().process_frame
-
 func _uji_updown_slot_dilindungi_sp() -> void:
 	var pemain := _pemain_tempatan()
 	if pemain == null:
@@ -338,7 +292,6 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 		status.set_process(false)
 	_set_inv([])
 	await get_tree().process_frame
-
 	var alat := {"id": "item_0045", "nama": "Drill", "ikon": null,
 		"ikon_path": "", "scene_path": "", "kuantiti": 1}
 	var senjata := {"id": "drone_ringan", "nama": "Light Drone", "ikon": null,
@@ -365,14 +318,11 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 		"SP Tools/Weapon: pilihan Right Hand/Drone kekal selepas panel dibuka semula")
 	tw2.queue_free()
 	await get_tree().process_frame
-
-	pemain.set_meta(EquipSuitRef.META_AKTIF, true)
 	pemain.set_meta(EquipAuroraRef.META_SLOT, {"head": "item_0039", "backpack": "item_0042"})
 	pemain.set_meta(EquipAuroraRef.META_MASK, 2 | 16)
 	var isi_penuh: Array = [STEEL.duplicate(true), silica.duplicate(true),
-		EquipSuitRef.data_suit(), EquipAuroraRef.data_item("head"),
-		EquipAuroraRef.data_item("backpack"), alat.duplicate(true), senjata.duplicate(true)]
-
+		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack"),
+		alat.duplicate(true), senjata.duplicate(true)]
 	# Ship Up/Down: skip Equipment + Tool/Weapon, item lain berpindah.
 	_set_inv(isi_penuh)
 	var kapal := KapalPalsu.new()
@@ -386,26 +336,23 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	await get_tree().process_frame
 	_semak(_jumlah(kapal.simpanan, "item_0009") == 2
 			and _jumlah(kapal.simpanan, "item_0003") == 1
-			and _jumlah(kapal.simpanan, "item_0037") == 0
 			and _jumlah(kapal.simpanan, "item_0039") == 0
 			and _jumlah(kapal.simpanan, "item_0042") == 0
 			and _jumlah(kapal.simpanan, "item_0045") == 0
 			and _jumlah(kapal.simpanan, "drone_ringan") == 0
-			and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1
+			and _qty_inv("item_0039") == 1
 			and _qty_inv("item_0042") == 1 and _qty_inv("item_0045") == 1
 			and _qty_inv("drone_ringan") == 1,
 		"SP Ship: Up skip Equipment + Tool/Weapon; Steel/Silica berpindah")
-	kapal.simpanan = _typed([STEEL.duplicate(true), EquipSuitRef.data_suit(),
+	kapal.simpanan = _typed([STEEL.duplicate(true),
 		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack"),
 		alat.duplicate(true), senjata.duplicate(true)])
 	_set_inv([])
 	ship.call("_turun_semua")
 	await get_tree().process_frame
 	_semak(_jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 2
-			and _qty_inv("item_0037") == 0 and _qty_inv("item_0039") == 0
 			and _qty_inv("item_0042") == 0 and _qty_inv("item_0045") == 0
 			and _qty_inv("drone_ringan") == 0
-			and _jumlah(kapal.simpanan, "item_0037") == 1
 			and _jumlah(kapal.simpanan, "item_0039") == 1
 			and _jumlah(kapal.simpanan, "item_0042") == 1
 			and _jumlah(kapal.simpanan, "item_0045") == 1
@@ -414,7 +361,6 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	ship.queue_free()
 	kapal.queue_free()
 	await get_tree().process_frame
-
 	# Storage Up/Down: skip Equipment + Tool/Weapon, item lain berpindah.
 	var storage = STORAGE_SCENE.instantiate()
 	add_child(storage)
@@ -426,26 +372,23 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 	await get_tree().process_frame
 	_semak(_jumlah(storage.get("simpanan"), "item_0009") == 2
 			and _jumlah(storage.get("simpanan"), "item_0003") == 1
-			and _jumlah(storage.get("simpanan"), "item_0037") == 0
 			and _jumlah(storage.get("simpanan"), "item_0039") == 0
 			and _jumlah(storage.get("simpanan"), "item_0042") == 0
 			and _jumlah(storage.get("simpanan"), "item_0045") == 0
 			and _jumlah(storage.get("simpanan"), "drone_ringan") == 0
-			and _qty_inv("item_0037") == 1 and _qty_inv("item_0039") == 1
+			and _qty_inv("item_0039") == 1
 			and _qty_inv("item_0042") == 1 and _qty_inv("item_0045") == 1
 			and _qty_inv("drone_ringan") == 1,
 		"SP Storage: Up skip Equipment + Tool/Weapon; Steel/Silica berpindah")
-	storage.set("simpanan", _typed([STEEL.duplicate(true), EquipSuitRef.data_suit(),
+	storage.set("simpanan", _typed([STEEL.duplicate(true),
 		EquipAuroraRef.data_item("head"), EquipAuroraRef.data_item("backpack"),
 		alat.duplicate(true), senjata.duplicate(true)]))
 	_set_inv([])
 	storage.call("_turun_semua")
 	await get_tree().process_frame
 	_semak(_jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 2
-			and _qty_inv("item_0037") == 0 and _qty_inv("item_0039") == 0
 			and _qty_inv("item_0042") == 0 and _qty_inv("item_0045") == 0
 			and _qty_inv("drone_ringan") == 0
-			and _jumlah(storage.get("simpanan"), "item_0037") == 1
 			and _jumlah(storage.get("simpanan"), "item_0039") == 1
 			and _jumlah(storage.get("simpanan"), "item_0042") == 1
 			and _jumlah(storage.get("simpanan"), "item_0045") == 1
@@ -453,29 +396,24 @@ func _uji_updown_slot_dilindungi_sp() -> void:
 		"SP Storage: Down skip Equipment + Tool/Weapon; Steel berpindah ke Player")
 	storage.queue_free()
 	await get_tree().process_frame
-	pemain.remove_meta(EquipSuitRef.META_AKTIF)
 	pemain.remove_meta(EquipAuroraRef.META_SLOT)
 	pemain.remove_meta(EquipAuroraRef.META_MASK)
 	pemain.remove_meta(SHIP_PANEL.META_TOOL_WEAPON)
-
 func _pemain_tempatan() -> Node2D:
 	for p in get_tree().get_nodes_in_group("Player"):
 		if p is Node2D and bool(p.get_meta("local", false)):
 			return p as Node2D
 	return null
-
 func _kapal_server_id(id: int) -> Node2D:
 	for k in get_tree().get_nodes_in_group("Spaceship"):
 		if k is Node2D and is_instance_valid(k) and int(k.get_meta("id_server", 0)) == id:
 			return k as Node2D
 	return null
-
 func _beg_server_id(id: int) -> Node2D:
 	for b in get_tree().get_nodes_in_group("BegBarang"):
 		if b is Node2D and is_instance_valid(b) and int(b.get_meta("id_server", 0)) == id:
 			return b as Node2D
 	return null
-
 func _bilangan_simpanan_node(nod: Node2D, id: String) -> int:
 	var n := 0
 	var simpanan = nod.get("simpanan")
@@ -485,7 +423,6 @@ func _bilangan_simpanan_node(nod: Node2D, id: String) -> int:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
 			n += int(e.get("kuantiti", 0))
 	return n
-
 func _cari_entri_node(nod: Node2D, id: String) -> Variant:
 	var simpanan = nod.get("simpanan")
 	if typeof(simpanan) != TYPE_ARRAY:
@@ -494,10 +431,8 @@ func _cari_entri_node(nod: Node2D, id: String) -> Variant:
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
 			return e
 	return null
-
 func _on_init(_d: Dictionary) -> void:
 	_init = true
-
 func _uji_mp() -> void:
 	_init = false
 	if not NetworkManager.init_received.is_connected(_on_init):
@@ -528,7 +463,6 @@ func _uji_mp() -> void:
 	if kapal == null or beg == null:
 		return
 	await _tunggu(600)
-
 	# --- SHIP panel MP ---
 	kapal.call("buka_panel_inventori")
 	await get_tree().process_frame
@@ -567,7 +501,6 @@ func _uji_mp() -> void:
 		"MP Ship->Player: Use dari grid Player guna laluan item_guna; stok kapal kekal")
 	kapal.call("_tutup_panel_inventori")
 	await get_tree().process_frame
-
 	# --- BAG panel MP ---
 	beg.call("_togol_panel")
 	await get_tree().process_frame
@@ -594,7 +527,6 @@ func _uji_mp() -> void:
 		"MP BAG: Drop mengurangkan stok BAG melalui server")
 	beg.call("_tutup_panel")
 	await _tunggu(200)
-
 func _jalan() -> void:
 	if MODE == "mp":
 		await _uji_mp()

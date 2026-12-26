@@ -543,7 +543,7 @@ func _jalan() -> void:
 		"7": {
 			"x": 130.0, "y": 120.0, "state": "base", "rot": 0.0, "rot_visual": 0.0,
 			"nama": "Rakan", "dalam_kapal": false, "bergerak": false,
-			"lombong": {"hidup": false}, "suit": false, "aurora": 0, "peralatan": {},
+			"lombong": {"hidup": false}, "aurora": 0, "peralatan": {},
 		},
 	}
 	mw.call("_on_world_update", data_jauh)

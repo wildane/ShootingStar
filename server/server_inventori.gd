@@ -44,7 +44,6 @@ const IKON_ITEM_MENGIKUT_ID := {
 	"item_0034": "res://scene/Item/0034IkanMasak/Image_ikan_masak.png",
 	"item_0035": "res://scene/Item/0035FishSoup/Image_fish_soup.png",
 	"item_0036": "res://scene/Item/0036SpoiledFood/Image_spoiled_food.png",
-	"item_0037": "res://scene/Item/0037SpaceSuit/Image_space_suit.svg",
 	"item_0038": "res://assets/aurora/icon_baju.png",
 	"item_0039": "res://assets/aurora/icon_helmet.png",
 	"item_0040": "res://assets/aurora/icon_shoe.png",
@@ -344,6 +343,7 @@ func _muat_inventori() -> void:
 	if typeof(data) != TYPE_DICTIONARY:
 		return
 	var ada_ikon_dibaiki := false
+	var ada_dibuang := false
 	for kunci in data.keys():
 		var email := str(kunci)
 		var v = data[kunci]
@@ -354,6 +354,9 @@ func _muat_inventori() -> void:
 			if typeof(e) != TYPE_DICTIONARY:
 				continue
 			var id_item := str(e.get("id", ""))
+			if ItemDibuangRef.dibuang(id_item):
+				ada_dibuang = true
+				continue
 			var kuantiti := int(e.get("kuantiti", 0))
 			if id_item == "" or id_item == "<null>" or kuantiti <= 0:
 				continue
@@ -380,7 +383,7 @@ func _muat_inventori() -> void:
 			else:
 				senarai.append(entri_muat)
 		_inventori_klien[email] = senarai
-	if ada_ikon_dibaiki:
+	if ada_ikon_dibaiki or ada_dibuang:
 		_inventori_kotor = true
 		_simpan_inventori()
 	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())
