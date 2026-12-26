@@ -16,6 +16,7 @@ extends Node2D
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const ReloadVisualRef := preload("res://scene/astro/reload/ReloadVisual.gd")
@@ -411,6 +412,9 @@ func _uji_sp() -> void:
 		await get_tree().process_frame
 		var state_ang = sm.get("state_sekarang")
 		if state_ang != null:
+			# Auto-aim tidak memotong kelajuan; ujian kelajuan penuh ini guna jetpack.
+			EquipAuroraRef.set_slot_items(_pemain, {"backpack": "item_0042"})
+			EquipAuroraRef.set_dura(_pemain, "backpack", 100)
 			state_ang.set("joystick_dir", Vector2.UP)
 			_pemain.set_meta("senjata_arah", Vector2(100.0, 40.0))
 			_pemain.velocity = Vector2.ZERO

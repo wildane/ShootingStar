@@ -36,6 +36,8 @@ func _kemas_kini_proksi_pemain() -> void:
 			_dunia.add_child(nod)
 			_proksi_pemain[id_s] = nod
 		nod.global_position = klien.get("pos", Vector2.ZERO)
+		if nod.has_method("pakai_kelajuan"):
+			nod.call("pakai_kelajuan", _faktor_kelajuan_jetpack_klien(int(id)))
 		if nod.has_method("pakai_hp"):
 			nod.call("pakai_hp", int(v.get("hp", 1)), int(v.get("max_hp", HP_MAKS_LALAI)), bool(v.get("mati", false)))
 		var dalam_kapal := bool(klien.get("dalam_kapal", false))

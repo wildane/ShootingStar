@@ -49,10 +49,34 @@ func _vital_email(email: String) -> Dictionary:
 	v["mati"] = int(v["hp"]) <= 0
 	return v
 
+## Faktor kelajuan jetpack untuk klien MP (logik sama SP). Hanya state
+## angkasa di luar kapal yang terjejas; base/kapal kekal 1.0.
+func _faktor_kelajuan_jetpack_klien(id: int, state_pemain: String = "") -> float:
+	if not _klien.has(id):
+		return 1.0
+	var klien: Dictionary = _klien[id]
+	if bool(klien.get("dalam_kapal", false)):
+		return 1.0
+	var state_gerak: String = state_pemain if state_pemain != "" else str(klien.get("state", "base"))
+	if state_gerak != "angkasa":
+		return 1.0
+	return DurabilityRef.faktor_kelajuan_jetpack_peta(
+		klien.get("peralatan", {}), klien.get("peralatan_dura", {}))
+
+func _faktor_kelajuan_jetpack_email(email: String) -> float:
+	if email == "":
+		return 1.0
+	for id_k in _klien.keys():
+		if _email_klien(int(id_k)) == email:
+			return _faktor_kelajuan_jetpack_klien(int(id_k))
+	return 1.0
+
 func _vital_untuk(email: String) -> Dictionary:
 	var v: Dictionary = _vital_email(email)
 	var berat: float = StatusPemainRef.berat_senarai(_konteks_inventori_email(email))
 	var had_berat: float = StatusPemainRef.HAD_BERAT_PEMAIN
+	var faktor_berat: float = StatusPemainRef.faktor_kelajuan(berat, had_berat)
+	var faktor_jetpack: float = _faktor_kelajuan_jetpack_email(email)
 	return {
 		"hp": int(v["hp"]), "max_hp": int(v["max_hp"]), "mati": bool(v["mati"]),
 		"tenaga": float(v["tenaga"]), "max_energy": float(v["max_energy"]),
@@ -62,7 +86,7 @@ func _vital_untuk(email: String) -> Dictionary:
 		"pulih_hunger": float(v.get("pulih_hunger", 0.0)),
 		"pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
 		"berat": berat, "berat_had": had_berat,
-		"speed_peratus": StatusPemainRef.peratus_kelajuan(berat, had_berat),
+		"speed_peratus": int(round(faktor_berat * faktor_jetpack * 100.0)),
 		"masa": int(v.get("masa", 0)),
 		"baki_mati": _baki_mati_vital(v),
 	}

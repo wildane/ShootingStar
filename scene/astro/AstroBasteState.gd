@@ -194,6 +194,7 @@ func kemas_kini_fizik(delta: float) -> void:
 			arah = ke_target.normalized()
 
 	# Penalti berat: 90%..100% had = separuh kelajuan; >100% = tak bergerak.
+	# BaseState (kapal/stesen) tidak terjejas oleh jetpack.
 	var faktor: float = faktor_kelajuan_pemain()
 	var cuba_gerak_berat: bool = arah.length() > 0.01
 	if faktor <= 0.0:

@@ -185,6 +185,16 @@ func _kemas_kini_dura(delta: float) -> void:
 			set_jet_aktif(false)
 			break
 
+## Faktor kelajuan jetpack di angkasa: 1.0 jika Basic EVA Jetpack dipakai
+## dengan durability > 0, 0.5 jika tiada atau durability 0. BaseState tidak
+## memanggil fungsi ini supaya kelajuan base kekal normal.
+func faktor_kelajuan_jetpack_pemain() -> float:
+	if astro == null or not is_instance_valid(astro):
+		return 1.0
+	return DurabilityRef.faktor_kelajuan_jetpack(
+		EquipAuroraRef.item_slot(astro, "backpack"),
+		EquipAuroraRef.dura_slot(astro, "backpack"))
+
 func kemas_kini_fizik(delta: float) -> void:
 	_kemas_kini_dura(delta)
 	if not astro or not astro.get_meta("local", false):
@@ -211,8 +221,11 @@ func kemas_kini_fizik(delta: float) -> void:
 
 	var sprite_angkasa = astro.get_node_or_null("SpriteAngkasa")
 	# Penalti berat: 90%..100% had = separuh kelajuan; >100% = tak bergerak.
+	# Jetpack: tanpa Basic EVA Jetpack aktif di angkasa = separuh kelajuan.
 	var faktor: float = faktor_kelajuan_pemain()
-	var current_max_speed = max_speed * faktor
+	var faktor_jetpack: float = faktor_kelajuan_jetpack_pemain()
+	var kelajuan_asas_berkesan: float = max_speed * faktor * faktor_jetpack
+	var current_max_speed = kelajuan_asas_berkesan
 
 	# WASD papan kekunci + joystick sentuh (sentuhan diutamakan)
 	var arah: Vector2 = arah_gabungan(joystick_dir)
@@ -259,14 +272,14 @@ func kemas_kini_fizik(delta: float) -> void:
 			
 			# Dot product < -0.2 bermaksud joystick ditarik berlawanan arah dengan musuh (undur)
 			if input_terhad.dot(arah_ke_musuh) < -0.2:
-				current_max_speed = max_speed * faktor * reverse_speed_multiplier
+				current_max_speed = kelajuan_asas_berkesan * reverse_speed_multiplier
 		else:
 			# JIKA TIADA LOCK-ON: Undur dikira berdasarkan arah muncung sprite semasa
 			if sprite_angkasa:
 				var rad_offset = deg_to_rad(sprite_direction_offset)
 				var arah_depan = Vector2.UP.rotated(sprite_angkasa.rotation - rad_offset)
 				if input_terhad.dot(arah_depan) < -0.2:
-					current_max_speed = max_speed * faktor * reverse_speed_multiplier
+					current_max_speed = kelajuan_asas_berkesan * reverse_speed_multiplier
 
 	# 3. KIRA DAN JALANKAN PERGERAKAN FIZIK
 	velocity_target = input_terhad * current_max_speed

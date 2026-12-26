@@ -30,6 +30,8 @@ const SUSUT_HELMET_KEROSAKAN: int = 5
 const MASA_SUSUT_JETPACK: float = 3.0
 const SUSUT_JETPACK_DIPAKAI: int = 1
 const SUSUT_JETPACK_KEROSAKAN: int = 5
+## Kelajuan di angkasa tanpa jetpack aktif = separuh kelajuan asal.
+const FAKTOR_KELAJUAN_TANPA_JETPACK: float = 0.5
 
 const DURABLE: Array = [
 	"item_0014", "item_0038", "item_0039", "item_0040",
@@ -162,6 +164,23 @@ static func langkah_masa_jetpack(masa: float, delta: float, terbang: bool) -> Di
 		m -= MASA_SUSUT_JETPACK
 		susut += SUSUT_JETPACK_DIPAKAI
 	return {"masa": m, "susut": susut}
+
+## Faktor kelajuan di angkasa ikut jetpack: 1.0 jika Basic EVA Jetpack
+## dipakai dan durability > 0; 0.5 jika tiada atau durability 0.
+static func faktor_kelajuan_jetpack(item_backpack: String, durability: int) -> float:
+	if item_backpack == ID_BACKPACK and durability > 0:
+		return 1.0
+	return FAKTOR_KELAJUAN_TANPA_JETPACK
+
+## Faktor kelajuan jetpack daripada peta equipment/durability (SP & server MP).
+static func faktor_kelajuan_jetpack_peta(items, durability) -> float:
+	var id_jet: String = ""
+	if typeof(items) == TYPE_DICTIONARY:
+		id_jet = str((items as Dictionary).get("backpack", ""))
+	var dura: int = MAX
+	if typeof(durability) == TYPE_DICTIONARY and (durability as Dictionary).has("backpack"):
+		dura = int((durability as Dictionary).get("backpack", MAX))
+	return faktor_kelajuan_jetpack(id_jet, dura)
 
 static func kurangkan(data: Dictionary, n: int = 1) -> int:
 	if data.is_empty() or not ada(str(data.get("id", ""))) or n <= 0:
