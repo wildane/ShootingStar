@@ -921,6 +921,7 @@ func _mula_dur(indeks_baris: int) -> void:
 		return
 	_dur_proses = {"mod": str(e.get("mod", "")), "kunci": str(e.get("kunci", "")), "masa": 0.0, "entri": e.duplicate(false)}
 	_kemas_kini_durasi()
+	_kemas_bunyi_craft()
 
 func _proses_dur(delta: float) -> void:
 	if _dur_proses.is_empty():
@@ -945,6 +946,7 @@ func _cari_entri_kunci(kunci: String, mod: String) -> Dictionary:
 func _selesai_dur() -> void:
 	var proses: Dictionary = _dur_proses
 	_dur_proses = {}
+	_kemas_bunyi_craft()
 	var mod: String = str(proses.get("mod", ""))
 	var kunci: String = str(proses.get("kunci", ""))
 	var e: Dictionary = _cari_entri_kunci(kunci, mod)
@@ -1594,10 +1596,11 @@ func _batalkan_kitaran(pesan: String) -> void:
 	_kemas_bunyi_craft()
 
 ## Bunyi loop progres craft hanya semasa menu terbuka dan satu unit sedang
-## diproses (bukan semasa menunggu unit siap selepas Cancel/Stop).
+## diproses (bukan semasa menunggu unit siap selepas Cancel/Stop). Progres
+## repair/scrap item Fabricator guna gelung bunyi craft yang sama.
 func _kemas_bunyi_craft() -> void:
-	var patut: bool = menu_ui != null and menu_ui.visible and sedang_lebur \
-		and not _berhenti_selepas_unit
+	var patut: bool = menu_ui != null and menu_ui.visible \
+		and ((sedang_lebur and not _berhenti_selepas_unit) or not _dur_proses.is_empty())
 	if patut:
 		Sfx.mula_craft_progres(self)
 	else:

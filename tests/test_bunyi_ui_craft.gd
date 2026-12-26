@@ -13,6 +13,7 @@ extends Node2D
 ##   tiada, dan pemain satu-shot benar-benar playing semasa bunyi dicetuskan.
 
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
+const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
 
 var lulus: bool = true
@@ -446,6 +447,81 @@ func _uji_factory() -> void:
 	await _tunggu(40)
 
 
+func _uji_fabricator_dur() -> void:
+	var inv := get_node_or_null("/root/InventoryManager")
+	var simpanan: Array = []
+	if inv != null:
+		simpanan = inv.senarai_barang.duplicate(true)
+		inv.set("_memulihkan", true)
+		inv.senarai_barang = [
+			{"id": "item_0044", "nama": "Pickaxe", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 50},
+			{"id": "item_0009", "nama": "Steel", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 10},
+		]
+		inv.set("_memulihkan", false)
+		if inv.has_signal("inventory_dikemaskini"):
+			inv.inventory_dikemaskini.emit()
+	var fab: Node2D = FABRICATOR.instantiate()
+	add_child(fab)
+	await _tunggu(40)
+	if mp_mode:
+		fab.set("_rangkaian_tersedia", true)
+	var menu: Control = fab.get("menu_ui")
+	menu.visible = true
+	fab.call("_tukar_mod_perabot", "repair")
+	await _tunggu(20)
+	_semak(not (fab.get("_senarai_dur") as Array).is_empty(),
+		"D1: senarai repair Fabricator ada item")
+	fab.call("_mula_dur", 0)
+	_semak(not (fab.get("_dur_proses") as Dictionary).is_empty(),
+		"D2: progress repair Fabricator bermula")
+	await _tunggu(40)
+	_semak(Sfx.craft_progres_aktif(),
+		"D3: bunyi progres craft dimainkan semasa repair Fabricator")
+	_semak_aras("Fabricator repair")
+	menu.visible = false
+	fab.call("_kemas_bunyi_craft")
+	await _tunggu(20)
+	_semak(not Sfx.craft_progres_aktif(),
+		"D4: loop berhenti bila menu Fabricator ditutup semasa repair")
+	menu.visible = true
+	await _tunggu(40)
+	_semak(Sfx.craft_progres_aktif(),
+		"D5: loop mula semula bila menu Fabricator dibuka semasa repair")
+	fab.call("_proses_dur", float(fab.get("MASA_LEBUR")) + 0.01)
+	_semak(not Sfx.craft_progres_aktif() and (fab.get("_dur_proses") as Dictionary).is_empty(),
+		"D6: loop berhenti bila repair Fabricator siap")
+	fab.call("_tukar_mod_perabot", "scrap")
+	await _tunggu(20)
+	_semak(not (fab.get("_senarai_dur") as Array).is_empty(),
+		"D7: senarai scrap Fabricator ada item")
+	fab.call("_mula_dur", 0)
+	_semak(not (fab.get("_dur_proses") as Dictionary).is_empty(),
+		"D8: progress scrap Fabricator bermula")
+	await _tunggu(40)
+	_semak(Sfx.craft_progres_aktif(),
+		"D9: bunyi progres craft dimainkan semasa scrap Fabricator")
+	menu.visible = false
+	fab.call("_kemas_bunyi_craft")
+	await _tunggu(20)
+	_semak(not Sfx.craft_progres_aktif(),
+		"D10: loop berhenti bila menu Fabricator ditutup semasa scrap")
+	menu.visible = true
+	await _tunggu(40)
+	_semak(Sfx.craft_progres_aktif(),
+		"D11: loop mula semula bila menu Fabricator dibuka semasa scrap")
+	fab.call("_proses_dur", float(fab.get("MASA_LEBUR")) + 0.01)
+	_semak(not Sfx.craft_progres_aktif(),
+		"D12: loop berhenti bila scrap Fabricator siap")
+	fab.queue_free()
+	await _tunggu(40)
+	if inv != null:
+		inv.set("_memulihkan", true)
+		inv.senarai_barang = simpanan
+		inv.set("_memulihkan", false)
+		if inv.has_signal("inventory_dikemaskini"):
+			inv.inventory_dikemaskini.emit()
+
+
 func _jalan() -> void:
 	await _tunggu(80)
 	_giliran_cb = Callable(Sfx, "_bunyi_klik_craft")
@@ -457,6 +533,7 @@ func _jalan() -> void:
 		await _uji_smelter_mp()
 	else:
 		await _uji_smelter_sp()
+	await _uji_fabricator_dur()
 	await _uji_factory()
 	_uji_fallback_pool_ui()
 	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
