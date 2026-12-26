@@ -15,6 +15,29 @@ const MOB_SPAWNER := preload("res://scene/Mob/MobSpawner.tscn")
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const LENDIR := preload("res://scene/Mob/HuskLurker/Lendir.tscn")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
+const AQUA_SCENE := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
+const NAMA_PINDAH := ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3", "AquaHuskMiniBoss"]
+const POSISI_DUNIA_DIJANGKA := {
+	"HuskLurkerSpawner1": Vector2(0.0, -1307.5),
+	"HuskLurkerSpawner2": Vector2(-35.0, -895.0),
+	"HuskLurkerSpawner3": Vector2(-10.0, -380.0),
+	"AquaHuskMiniBoss": Vector2(-40.0, -1200.0),
+}
+func _poly_dunia_dijangka(nama: String) -> PackedVector2Array:
+	match nama:
+		"HuskLurkerSpawner1":
+			return PackedVector2Array([
+				Vector2(-285.0, -1370.0), Vector2(285.0, -1370.0),
+				Vector2(285.0, -1245.0), Vector2(-285.0, -1245.0)])
+		"HuskLurkerSpawner2":
+			return PackedVector2Array([
+				Vector2(-95.0, -1235.0), Vector2(25.0, -1235.0),
+				Vector2(25.0, -555.0), Vector2(-95.0, -555.0)])
+		"HuskLurkerSpawner3":
+			return PackedVector2Array([
+				Vector2(-290.0, -440.0), Vector2(270.0, -440.0),
+				Vector2(270.0, -320.0), Vector2(-290.0, -320.0)])
+	return PackedVector2Array()
 
 const DATA_DIR := "/tmp/ss_husk_spawn_mp_test"
 const PORT := 8875
@@ -120,38 +143,169 @@ func _buat_dinding(pos: Vector2, saiz: Vector2, lapisan: int = 2) -> StaticBody2
 	return dinding
 
 
+func _cari_nod_state(state: SceneState, nama: String) -> int:
+	for i in state.get_node_count():
+		if str(state.get_node_name(i)) == nama:
+			return i
+	return -1
+
+
 func _semak_konfigurasi_level() -> void:
-	var state: SceneState = LEVEL_SCENE.get_state()
+	var state_level: SceneState = LEVEL_SCENE.get_state()
+	var state_aqua: SceneState = AQUA_SCENE.get_state()
+
+	# 1) Keempat-empat node tiada lagi dalam level_3.tscn.
+	var semua_dibuang: bool = true
+	for nama in NAMA_PINDAH:
+		if _cari_nod_state(state_level, nama) >= 0:
+			semua_dibuang = false
+	_semak(semua_dibuang, "HuskLurkerSpawner1/2/3 dan AquaHuskMiniBoss tiada lagi dalam level_3.tscn")
+
+	# 2) Instance TheAquaHusk masih ada dalam level_3; posisinya jadi asas koordinat dunia.
+	var idx_aqua := _cari_nod_state(state_level, "TheAquaHuskp")
+	var pos_akar := Vector2.ZERO
+	if idx_aqua >= 0:
+		for p in state_level.get_node_property_count(idx_aqua):
+			if str(state_level.get_node_property_name(idx_aqua, p)) == "position":
+				pos_akar = state_level.get_node_property_value(idx_aqua, p) as Vector2
+	_semak(idx_aqua >= 0 and pos_akar == Vector2(-312.0, -992.0),
+		"level_3 masih instance TheAquaHusk di (-312, -992) (%.1f, %.1f)" % [pos_akar.x, pos_akar.y])
+
+	# 3) Keempat-empat node ada dalam TheAquaHusk.tscn; posisi local + asas = posisi dunia lama.
+	for nama in NAMA_PINDAH:
+		var idx := _cari_nod_state(state_aqua, nama)
+		var pos_lokal := Vector2.ZERO
+		var ada_pos: bool = false
+		if idx >= 0:
+			for p in state_aqua.get_node_property_count(idx):
+				if str(state_aqua.get_node_property_name(idx, p)) == "position":
+					pos_lokal = state_aqua.get_node_property_value(idx, p) as Vector2
+					ada_pos = true
+		var pos_dunia := pos_akar + pos_lokal
+		_semak(idx >= 0 and ada_pos and pos_dunia.distance_to(POSISI_DUNIA_DIJANGKA[nama]) < 0.01,
+			"%s dalam TheAquaHusk posisi dunia kekal (%.1f, %.1f)" % [nama, pos_dunia.x, pos_dunia.y])
+
+	# 4) Polygon spawner: local kepada spawner, polygon dunia sama seperti sebelum pindah,
+	#    tanpa Rect2 lama dan tanpa kawasan pintu masuk.
 	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
+		var idx := _cari_nod_state(state_aqua, nama)
 		var jumpa: bool = false
 		var pintu_bersih: bool = true
-		var pos_nod := Vector2.ZERO
+		var poly_sama: bool = false
 		var ada_rect_lama: bool = false
-		for i in state.get_node_count():
-			if str(state.get_node_name(i)) != nama:
-				continue
-			var nilai_poly = null
-			for p in state.get_node_property_count(i):
-				var nama_prop := str(state.get_node_property_name(i, p))
+		var pos_lokal := Vector2.ZERO
+		var nilai_poly = null
+		if idx >= 0:
+			for p in state_aqua.get_node_property_count(idx):
+				var nama_prop := str(state_aqua.get_node_property_name(idx, p))
 				if nama_prop == "position":
-					pos_nod = state.get_node_property_value(i, p) as Vector2
+					pos_lokal = state_aqua.get_node_property_value(idx, p) as Vector2
 				elif nama_prop == "kawasan_spawn":
 					ada_rect_lama = true
 				elif nama_prop == "kawasan_polygon":
-					nilai_poly = state.get_node_property_value(i, p)
-			if nilai_poly is Array and (nilai_poly as Array).size() == 1:
-				var poly = (nilai_poly as Array)[0]
-				if poly is PackedVector2Array and (poly as PackedVector2Array).size() >= 4:
-					var poly_dunia := PackedVector2Array()
-					for titik in (poly as PackedVector2Array):
-						poly_dunia.append(pos_nod + titik)
-					jumpa = true
-					for t in [Vector2(141.0, 186.0), Vector2(141.0, 205.0), Vector2(141.0, 223.0)]:
-						if Geometry2D.is_point_in_polygon(t, poly_dunia):
-							pintu_bersih = false
-			break
-		_semak(jumpa and pintu_bersih and not ada_rect_lama,
-			"%s dalam level_3 guna polygon local kawasan spawn tanpa Rect2 lama dan tanpa pintu masuk" % nama)
+					nilai_poly = state_aqua.get_node_property_value(idx, p)
+		if nilai_poly is Array and (nilai_poly as Array).size() == 1:
+			var poly = (nilai_poly as Array)[0]
+			if poly is PackedVector2Array and (poly as PackedVector2Array).size() >= 4:
+				var poly_dunia := PackedVector2Array()
+				var pos_dunia := pos_akar + pos_lokal
+				for titik in (poly as PackedVector2Array):
+					poly_dunia.append(pos_dunia + titik)
+				jumpa = true
+				var dijangka: PackedVector2Array = _poly_dunia_dijangka(nama)
+				poly_sama = poly_dunia.size() == dijangka.size()
+				if poly_sama:
+					for k in poly_dunia.size():
+						if poly_dunia[k].distance_to(dijangka[k]) > 0.01:
+							poly_sama = false
+				for t in [Vector2(141.0, 186.0), Vector2(141.0, 205.0), Vector2(141.0, 223.0)]:
+					if Geometry2D.is_point_in_polygon(t, poly_dunia):
+						pintu_bersih = false
+		_semak(jumpa and poly_sama and pintu_bersih and not ada_rect_lama,
+			"%s dalam TheAquaHusk: polygon dunia kekal, local kepada spawner, tanpa Rect2 lama dan tanpa pintu masuk" % nama)
+
+
+func _semak_spawn_dan_simpan_muat_aqua() -> void:
+	var aqua: Node2D = AQUA_SCENE.instantiate()
+	var spawners: Array = []
+	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
+		var sp: Node = aqua.get_node_or_null(nama)
+		if sp != null:
+			sp.set("is_loaded_from_save", true)
+			spawners.append(sp)
+	aqua.position = Vector2(-312.0, -992.0)
+	add_child(aqua)
+	await get_tree().physics_frame
+
+	# spawner_id ikut nama node (kunci BMP/save sedia ada tidak berubah).
+	for sp in spawners:
+		var nama := str(sp.name)
+		_semak(str(sp.get("spawner_id")) == nama,
+			"%s spawner_id kekal ikut nama (%s)" % [nama, str(sp.get("spawner_id"))])
+
+	# Setiap spawner masih spawn dalam polygon dunia yang sama.
+	var spawn_ok: bool = true
+	var posisi_sah := {}
+	for sp in spawners:
+		var nama := str(sp.name)
+		var sebelum: int = int(sp.get_node("Container").get_child_count())
+		sp.call("spawn_mob")
+		var anak: Array = sp.get_node("Container").get_children()
+		var pos_spawn := Vector2.INF
+		for a in anak:
+			if a is Node2D:
+				pos_spawn = (a as Node2D).global_position
+				break
+		posisi_sah[nama] = pos_spawn
+		var dalam: bool = anak.size() > sebelum and pos_spawn.is_finite() \
+			and Geometry2D.is_point_in_polygon(pos_spawn - (sp as Node2D).global_position,
+				(sp.get("kawasan_polygon") as Array)[0])
+		if not dalam:
+			spawn_ok = false
+		_semak(dalam, "%s spawn husk dalam polygon dunia di TheAquaHusk" % nama)
+
+	# Simpanan: SaveManager._kumpul_data_state mesti jumpa ketiga-tiga spawner ikut nama lama.
+	var sm: Node = load("res://SaveManager.gd").new()
+	add_child(sm)
+	await get_tree().process_frame
+	var data_simpan: Dictionary = sm.call("_kumpul_data_state")
+	var data_spawners: Dictionary = data_simpan.get("spawner_data", {})
+	var kunci_lengkap: bool = true
+	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
+		if not data_spawners.has(nama) or typeof(data_spawners[nama]) != TYPE_DICTIONARY:
+			kunci_lengkap = false
+	_semak(kunci_lengkap, "save data ada spawner_data untuk HuskLurkerSpawner1/2/3")
+
+	# Muat semula BMP/save sedia ada (kunci sama, posisi mob dalam polygon).
+	var muat_ok: bool = true
+	for sp in spawners:
+		var nama := str(sp.name)
+		var posisi: Vector2 = posisi_sah[nama]
+		var data_lama := {
+			"target_count": 1,
+			"mob_positions": [{"x": posisi.x, "y": posisi.y}],
+			"waktu_simpanan": Time.get_unix_time_from_system(),
+		}
+		for c in (sp.get_node("Container") as Node).get_children():
+			c.queue_free()
+		await _tunggu(60)
+		sp.call("muat_data_save", data_lama)
+		await get_tree().physics_frame
+		var anak_muat: Array = sp.get_node("Container").get_children()
+		var pos_muat := Vector2.INF
+		for a in anak_muat:
+			if a is Node2D:
+				pos_muat = (a as Node2D).global_position
+				break
+		if anak_muat.size() != 1 or not pos_muat.is_finite() or pos_muat.distance_to(posisi) > 0.5:
+			muat_ok = false
+		_semak(anak_muat.size() == 1 and pos_muat.distance_to(posisi) <= 0.5,
+			"%s muat data save lama pada posisi sama (%.1f, %.1f)" % [nama, pos_muat.x, pos_muat.y])
+	_semak(muat_ok, "spawner husk dalam TheAquaHusk muat data save lama tanpa ralat")
+
+	sm.queue_free()
+	aqua.queue_free()
+	await _tunggu(120)
 
 
 func _uji_sp() -> void:
@@ -159,6 +313,7 @@ func _uji_sp() -> void:
 		get_tree().current_scene = self
 	seed(20261226)
 	_semak_konfigurasi_level()
+	await _semak_spawn_dan_simpan_muat_aqua()
 
 	# --- 1) Kawasan spawn husk (had line merah) ---
 	var spawner: Area2D = MOB_SPAWNER.instantiate()

@@ -37,8 +37,6 @@
 [ext_resource type="PackedScene" uid="uid://c5nqu845wesbc" path="res://scene/Mob/Piranha/Piranha.tscn" id="30_ad8n0"]
 [ext_resource type="PackedScene" uid="uid://b454fkcpnpvuy" path="res://scene/Mob/PutterFish/PutterFish.tscn" id="31_2w3p3"]
 [ext_resource type="PackedScene" uid="uid://drnj2n6g6njc1" path="res://scene/Area/TheAquaHusk/TheAquaHusk.tscn" id="32_2381u"]
-[ext_resource type="PackedScene" path="res://scene/Mob/HuskLurker/HuskLurker.tscn" id="33_husk"]
-[ext_resource type="PackedScene" path="res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn" id="34_boss"]
 [ext_resource type="Script" path="res://scene/ui/CheatMode.gd" id="42_cheat"]
 [ext_resource type="PackedScene" path="res://scene/asteroid/Asteroid.tscn" id="60_ast"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/BuildGrid.gd" id="61_bgrid"]
@@ -588,40 +586,6 @@ metadata/_edit_lock_ = true
 position = Vector2(728, -776)
 mob_scene = ExtResource("30_ad8n0")
 respawn_time = 1.0
-metadata/_edit_lock_ = true
-
-[node name="HuskLurkerSpawner1" parent="MobSpawnerContainer" unique_id=1281094012 instance=ExtResource("24_hbouw")]
-position = Vector2(0, -1307.5)
-mob_scene = ExtResource("33_husk")
-spawn_radius = 60.0
-respawn_time = 25.0
-kawasan_polygon = Array[PackedVector2Array]([PackedVector2Array(-285, -62.5, 285, -62.5, 285, 62.5, -285, 62.5)])
-metadata/_edit_lock_ = true
-
-[node name="HuskLurkerSpawner2" parent="MobSpawnerContainer" unique_id=1577170642 instance=ExtResource("24_hbouw")]
-position = Vector2(-35, -895)
-mob_scene = ExtResource("33_husk")
-spawn_radius = 70.0
-respawn_time = 25.0
-kawasan_polygon = Array[PackedVector2Array]([PackedVector2Array(-60, -340, 60, -340, 60, 340, -60, 340)])
-metadata/_edit_lock_ = true
-
-[node name="AquaHuskMiniBoss" parent="MobSpawnerContainer" unique_id=2013353578 instance=ExtResource("34_boss")]
-position = Vector2(-40, -1200)
-jarak_jaga = 250.0
-jarak_lepas = 1100.0
-kelajuan_kejar = 30.0
-jarak_serang = 250.0
-max_hp = 50
-respawn_time = 30.0
-metadata/_edit_lock_ = true
-
-[node name="HuskLurkerSpawner3" parent="MobSpawnerContainer" unique_id=2013353577 instance=ExtResource("24_hbouw")]
-position = Vector2(-10, -380)
-mob_scene = ExtResource("33_husk")
-spawn_radius = 60.0
-respawn_time = 25.0
-kawasan_polygon = Array[PackedVector2Array]([PackedVector2Array(-280, -60, 280, -60, 280, 60, -280, 60)])
 metadata/_edit_lock_ = true
 
 [node name="BiomeLebah" parent="." instance=ExtResource("80_biome_lebah")]
