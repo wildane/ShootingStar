@@ -3,8 +3,8 @@ extends "res://server/server_storage.gd"
 ## Modul smelter base server: state, simpan/muat, tick dan aksi smelter base.
 
 const FAIL_SMELTER := "user://smelter_base.json"
-# Smelter neutral hanya ada resipi Steel (0) dan Water + Oxygen (1).
-const SMELTER_NEUTRAL_RESIPI: Array = [0, 1]
+# Smelter neutral hanya ada resipi Steel (0), Water + Oxygen (1) dan Oxyfuel (2).
+const SMELTER_NEUTRAL_RESIPI: Array = [0, 1, 2]
 # Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
 # sedang, berhenti, baki, jumlah, unit_selesai, masa, hasil: Array}
 var _smelter: Dictionary = {}
@@ -146,7 +146,7 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 	_smelter_bersihkan()
 	var aksi := str(data.get("aksi", ""))
 	var resipi: int = _smelter_resipi_sah(int(data.get("resipi", _smelter.get("resipi", 0))))
-	# Smelter neutral hanya ada resipi Steel dan Water + Oxygen.
+	# Smelter neutral hanya ada resipi Steel, Water + Oxygen dan Oxyfuel.
 	if not SMELTER_NEUTRAL_RESIPI.has(resipi):
 		_hantar_smelter()
 		return

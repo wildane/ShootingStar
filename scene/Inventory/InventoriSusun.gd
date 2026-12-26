@@ -53,6 +53,7 @@ const KATEGORI_ITEM: Dictionary = {
 	"item_0043": "Weapon",
 	"item_0044": "Tool",
 	"item_0045": "Tool",
+	"item_0046": "Refined",
 	"drone_ringan": "Drone",
 	"drone_sederhana": "Drone",
 	"drone_berat": "Drone",

@@ -29,6 +29,9 @@ const FILLET := "item_0005"
 const WATER := "item_0010"
 const STEEL := "item_0009"
 const PROTEIN := "item_0012"
+const BIO_OIL := "item_0006"
+const OXYGEN_CAN := "item_0011"
+const OXYFUEL := "item_0046"
 
 var lulus: bool = true
 var _sandaran: Dictionary = {}
@@ -220,6 +223,23 @@ func _uji_sp_smelter() -> void:
 	_semak(not bool(smelter.get("sedang_lebur")) and _jumlah_inv(ORE) == 30
 			and _jumlah_inv(ICE) == 10,
 		"S14: SP Smelter tiada craft/tiada bahan ditolak bila output penuh")
+	# Resipi Oxyfuel (indeks 2): 1 Bio Oil + 1 Meteorite Ice + 1 Oxygen Can.
+	_set_output(smelter, [])
+	_set_inv([_item(BIO_OIL, "Bioluminescent Oil", 1), _item(ICE, "Meteorite Ice", 1), _item(OXYGEN_CAN, "Oxygen Can", 1)])
+	smelter.call("_kemas_kini_ui")
+	var kad_oxy: Control = smelter.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadOxyfuel") as Control
+	_semak((smelter.get("senarai_resipi") as Array).size() == 5
+			and (smelter.get("kad_ui") as Array).size() == 5
+			and str((smelter.get("senarai_resipi") as Array)[2].get("nama", "")) == "Oxyfuel"
+			and kad_oxy != null and kad_oxy.visible,
+		"S15: SP Smelter ada 5 resipi/kad termasuk Oxyfuel di indeks 2")
+	smelter.set("resipi_semasa", 2)
+	smelter.set("kuantiti_pilihan", 1)
+	smelter.call("_on_craft_baris", 2)
+	_habiskan_sp(smelter)
+	_semak(_jumlah_keluar(smelter, OXYFUEL) == 1 and _jumlah_inv(BIO_OIL) == 0
+			and _jumlah_inv(ICE) == 0 and _jumlah_inv(OXYGEN_CAN) == 0,
+		"S16: SP Smelter craft Oxyfuel guna 1 Bio Oil + 1 Meteorite Ice + 1 Oxygen Can")
 	smelter.queue_free()
 	await get_tree().process_frame
 
@@ -398,6 +418,23 @@ func _uji_mp_server() -> void:
 	_semak(_srv_hasil_jumlah(sm, STEEL) == 10 and _srv_jumlah(srv, email, ORE) == 0
 			and _srv_jumlah(srv, email, ICE) == 2,
 		"M9: MP Smelter habis 10 unit; lebihan 2 ice kekal")
+
+	# --- Smelter pemain MP: Oxyfuel resipi 2, server sahkan bahan/output ---
+	var sp: Dictionary = srv.call("_smelter_pemain_default")
+	sp["x"] = 0.0
+	sp["y"] = 0.0
+	_srv_pasang(srv, email, [_srv_item(BIO_OIL, "Bioluminescent Oil", 1), _srv_item(ICE, "Meteorite Ice", 1), _srv_item(OXYGEN_CAN, "Oxygen Can", 1)])
+	srv.set("_smelter_pemain", [sp])
+	var sp_s: Dictionary = (srv.get("_smelter_pemain") as Array)[0]
+	srv.call("_smelter_pemain_aksi", 7, {"x": 0.0, "y": 0.0, "aksi": "craft", "resipi": 2, "kuantiti": 1}, Vector2.ZERO, sp_s, email)
+	var langkah_oxy := 0
+	while bool(sp_s.get("sedang", false)) and langkah_oxy < 5:
+		srv.call("_tick_smelter_pemain", 1.6)
+		langkah_oxy += 1
+	_semak(_srv_hasil_jumlah(sp_s, OXYFUEL) == 1 and _srv_jumlah(srv, email, BIO_OIL) == 0
+			and _srv_jumlah(srv, email, ICE) == 0 and _srv_jumlah(srv, email, OXYGEN_CAN) == 0
+			and int(sp_s.get("resipi", -1)) == 2,
+		"M9b: MP Smelter pemain craft Oxyfuel (resipi 2) dan server tolak bahan tepat")
 
 	# --- Kitchen MP: quantity 3 dan Max ikut bahan ---
 	var kc: Dictionary = srv.call("_kitchen_pemain_default")

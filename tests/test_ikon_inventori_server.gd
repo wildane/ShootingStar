@@ -7,6 +7,8 @@ extends Node2D
 const STEEL_IKON := "res://scene/Item/0009Steel/Image_steel.png"
 const ORE_IKON := "res://scene/Item/0001BasicIronOre/Image_959.png"
 const ICE_IKON := "res://scene/Item/0002MeteoriteIce/Image_393.png"
+const OXY_IKON := "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png"
+const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 
 var lulus: bool = true
 
@@ -118,6 +120,19 @@ func _jalan() -> void:
 		"I13: NetworkManager.laluan_ikon_item fallback medan ikon rentetan")
 	_semak(NetworkManager.laluan_ikon_item({"ikon_path": STEEL_IKON}) == STEEL_IKON,
 		"I14: NetworkManager.laluan_ikon_item guna ikon_path")
+	_semak(str(srv.call("_laluan_ikon_item", {"id": "item_0046"})) == OXY_IKON
+			and NetworkManager.laluan_ikon_item({"id": "item_0046"}) == OXY_IKON,
+		"I15: ikon Oxyfuel fallback ikut id di server dan NetworkManager")
+	var scene_oxy := load("res://scene/Item/0046Oxyfuel/Oxyfuel.tscn") as PackedScene
+	var item_oxy = scene_oxy.instantiate() if scene_oxy != null else null
+	_semak(item_oxy != null and str(item_oxy.id_barang) == "item_0046"
+			and str(item_oxy.nama_barang) == "Oxyfuel" and str(item_oxy.category) == "Refined"
+			and item_oxy.ikon_barang is Texture2D
+			and InventoriSusunRef.kategori_item("item_0046") == "Refined"
+			and InventoriSusunRef.boleh_stack("item_0046"),
+		"I16: item Oxyfuel ada metadata, ikon dan boleh stack")
+	if item_oxy != null:
+		item_oxy.free()
 
 	srv.free()
 	print("LULUS=%s" % lulus)

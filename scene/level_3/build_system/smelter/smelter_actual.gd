@@ -40,6 +40,12 @@ const LALUAN_OKSIGEN := "res://scene/Item/0011OxygenCan/OxygenCan.tscn"
 const IKON_OKSIGEN := "res://scene/Item/0011OxygenCan/Image_oxygen_can.png"
 const LALUAN_BESI := "res://scene/Item/0001BasicIronOre/Image_959.png"
 const LALUAN_AIS := "res://scene/Item/0002MeteoriteIce/Image_393.png"
+const ID_BIO_OIL := "item_0006"
+const IKON_BIO_OIL := "res://scene/Item/0006BioluminescentOil/Image_32.png"
+const LALUAN_BIO_OIL := "res://scene/Item/0006BioluminescentOil/0006BioluminescentOil.tscn"
+const ID_OXYFUEL := "item_0046"
+const IKON_OXYFUEL := "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png"
+const LALUAN_OXYFUEL := "res://scene/Item/0046Oxyfuel/Oxyfuel.tscn"
 const ID_SHIELD := "item_0014"
 const IKON_SHIELD := "res://scene/Item/0014MagneticShield/Image_shield.png"
 const LALUAN_SHIELD := "res://scene/Item/0014MagneticShield/MagneticShield.tscn"
@@ -87,6 +93,17 @@ var senarai_resipi: Array[Dictionary] = [
 		"keluaran": [
 			{"id": ID_AIR, "nama": "Bottle of Water", "kuantiti": 1, "ikon": IKON_AIR, "scene_path": LALUAN_AIR},
 			{"id": ID_OKSIGEN, "nama": "Oxygen Can", "kuantiti": 1, "ikon": IKON_OKSIGEN, "scene_path": LALUAN_OKSIGEN},
+		],
+	},
+	{
+		"nama": "Oxyfuel",
+		"bahan": [
+			{"id": ID_BIO_OIL, "nama": "Bioluminescent Oil", "kuantiti": 1, "ikon": IKON_BIO_OIL},
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 1, "ikon": LALUAN_AIS},
+			{"id": ID_OKSIGEN, "nama": "Oxygen Can", "kuantiti": 1, "ikon": IKON_OKSIGEN},
+		],
+		"keluaran": [
+			{"id": ID_OXYFUEL, "nama": "Oxyfuel", "kuantiti": 1, "ikon": IKON_OXYFUEL, "scene_path": LALUAN_OXYFUEL},
 		],
 	},
 	{
@@ -219,6 +236,8 @@ func _ready() -> void:
 	if sprite:
 		_skala_asal = sprite.scale
 
+	if nama_stesen == "Smelter":
+		_sediakan_kad_oxyfuel()
 	_sedia_kad()
 	_pasang_ikon()
 	_pasang_gaya_kad()
@@ -481,9 +500,41 @@ func _pilih_resipi(indeks: int) -> void:
 	_reset_paparan_batch()
 	_kemas_kini_ui()
 
-# Nama nod kad resipi dalam scene. Kitchen menambah kad ke-5 (KadIkan).
+# Nama nod kad resipi dalam scene. KadOxyfuel dicipta sebelum menu dibina;
+# Kitchen/Fabricator menindih senarai ini ikut kad masing-masing.
 func _senarai_nama_kad() -> Array:
-	return ["KadSteel", "KadAir", "KadShield", "KadPil"]
+	return ["KadSteel", "KadAir", "KadOxyfuel", "KadShield", "KadPil"]
+
+# Kad Oxyfuel ada 3 bahan; klon kad sedia ada dan tambah baris Bahan3.
+func _sediakan_kad_oxyfuel() -> void:
+	var bekas := get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi") as Control
+	if bekas == null or bekas.get_node_or_null("KadOxyfuel") != null:
+		return
+	var contoh := bekas.get_node_or_null("KadPil") as Control
+	if contoh == null:
+		return
+	var kad := contoh.duplicate() as Control
+	if kad == null:
+		return
+	kad.name = "KadOxyfuel"
+	kad.owner = null
+	kad.visible = true
+	var lajur_bahan := kad.get_node_or_null("Baris/Kiri/Bawah/Bahan")
+	var contoh_bahan := kad.get_node_or_null("Baris/Kiri/Bawah/Bahan/Bahan2") as Control
+	if lajur_bahan != null and contoh_bahan != null:
+		var b3 := contoh_bahan.duplicate() as Control
+		if b3 != null:
+			b3.name = "Bahan3"
+			b3.visible = true
+			var ikon := b3.get_node_or_null("IkonBahan2")
+			if ikon != null:
+				ikon.name = "IkonBahan3"
+			var label := b3.get_node_or_null("BilBahan2")
+			if label != null:
+				label.name = "BilBahan3"
+			lajur_bahan.add_child(b3)
+	bekas.add_child(kad)
+	bekas.move_child(kad, mini(2, bekas.get_child_count() - 1))
 
 # Cari nod dalam setiap kad resipi sekali sahaja (kad Steel dan kad Water +
 # Oxygen dibina dalam scene, bukan dicipta semula setiap kemas kini).
@@ -1105,14 +1156,17 @@ func _rujuk_kad(nama_kad: String) -> Dictionary:
 		"slot_bahan": [
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan1"),
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan2"),
+			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan3"),
 		],
 		"ikon_bahan": [
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan1/IkonBahan1"),
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan2/IkonBahan2"),
+			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan3/IkonBahan3"),
 		],
 		"label_bahan": [
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan1/BilBahan1"),
 			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan2/BilBahan2"),
+			get_node_or_null(isi + "/Kiri/Bawah/Bahan/Bahan3/BilBahan3"),
 		],
 		"wadah_bahan": get_node_or_null(isi + "/Kiri/Bawah/Bahan"),
 		"butang_kurang": get_node_or_null(isi + "/Kuantiti/Stepper/ButangKurang"),

@@ -117,6 +117,7 @@ const BERAT_ITEM: Dictionary = {
 	"item_0043": 2.0, # Pistol - senjata
 	"item_0044": 2.0, # Pickaxe - alatan
 	"item_0045": 2.0, # Drill - alatan
+	"item_0046": 2.0, # Oxyfuel - bahan api refined
 	"drone_ringan": 5.0, # Mk I Combat Drone - mesin siap
 	"drone_sederhana": 5.0, # Mk II Combat Drone - mesin siap
 	"drone_berat": 5.0, # Mk III Combat Drone - mesin siap

@@ -146,6 +146,17 @@ const SMELTER_RESIPI: Array = [
 		],
 	},
 	{
+		"nama": "Oxyfuel",
+		"bahan": [
+			{"id": "item_0006", "nama": "Bioluminescent Oil", "kuantiti": 1, "ikon": "res://scene/Item/0006BioluminescentOil/Image_32.png", "scene_path": "res://scene/Item/0006BioluminescentOil/0006BioluminescentOil.tscn"},
+			{"id": "item_0002", "nama": "Meteorite Ice", "kuantiti": 1, "ikon": "res://scene/Item/0002MeteoriteIce/Image_393.png", "scene_path": "res://scene/Item/0002MeteoriteIce/MeteoriteIce.tscn"},
+			{"id": "item_0011", "nama": "Oxygen Can", "kuantiti": 1, "ikon": "res://scene/Item/0011OxygenCan/Image_oxygen_can.png", "scene_path": "res://scene/Item/0011OxygenCan/OxygenCan.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0046", "nama": "Oxyfuel", "kuantiti": 1, "ikon": "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png", "scene_path": "res://scene/Item/0046Oxyfuel/Oxyfuel.tscn"},
+		],
+	},
+	{
 		"nama": "Magnetic Shield",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 3, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},

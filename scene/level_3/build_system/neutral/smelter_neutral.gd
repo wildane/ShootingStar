@@ -7,13 +7,13 @@ extends "res://scene/level_3/build_system/smelter/smelter_actual.gd"
 ## kuasa pemain tidak mengawal bekalan elektriknya.
 ##
 ## Relau ini sentiasa bertenaga (tiada inverter diperlukan), boleh melebur
-## Steel dan Water + Oxygen, dan tiada butang demolish kerana ia bukan perabot pemain.
+## Steel, Water + Oxygen dan Oxyfuel, dan tiada butang demolish kerana ia bukan perabot pemain.
 
 const KUMPULAN_NEUTRAL: String = "PerabotNeutral"
 
 func _ready() -> void:
-	# Kekalkan resipi Steel dan "Water + Oxygen" sahaja SEBELUM menu dibina.
-	var dibenarkan: Array[String] = ["Steel", "Water + Oxygen"]
+	# Kekalkan resipi Steel, "Water + Oxygen" dan "Oxyfuel" sahaja SEBELUM menu dibina.
+	var dibenarkan: Array[String] = ["Steel", "Water + Oxygen", "Oxyfuel"]
 	var senarai_neutral: Array[Dictionary] = []
 	for r in senarai_resipi:
 		if dibenarkan.has(str(r.get("nama", ""))):
