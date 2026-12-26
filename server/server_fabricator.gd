@@ -248,10 +248,12 @@ func _tick_fabricator_pemain(delta: float) -> void:
 		PowerGrid.proses(_dunia.get_tree())
 	var ada_perubahan := false
 	var ada_sedang := false
+	var pos_siap: Array[Vector2] = []
 	for s in _fabricator_pemain:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
 		_fabricator_pemain_bersihkan(s)
+		var siap_unit := false
 		if bool(s.get("sedang", false)) and not _fabricator_pemain_ada_kuasa(s):
 			s["sedang"] = false
 			s["berhenti"] = false
@@ -288,6 +290,7 @@ func _tick_fabricator_pemain(delta: float) -> void:
 				break
 			s["baki"] = maxi(0, int(s.get("baki", 0)) - 1)
 			s["unit_selesai"] = int(s.get("unit_selesai", 0)) + 1
+			siap_unit = true
 			if int(s["baki"]) > 0:
 				if bool(s.get("berhenti", false)):
 					s["baki"] = 0
@@ -304,6 +307,8 @@ func _tick_fabricator_pemain(delta: float) -> void:
 			masa_lalu = 0.0
 			ada_perubahan = true
 			break
+		if siap_unit and not bool(s.get("sedang", false)):
+			pos_siap.append(Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))))
 		if bool(s.get("sedang", false)):
 			s["masa"] = clampf(masa_lalu, 0.0, MASA_LEBUR_FABRICATOR)
 			ada_sedang = true
@@ -328,6 +333,8 @@ func _tick_fabricator_pemain(delta: float) -> void:
 		for s in _fabricator_pemain:
 			if typeof(s) == TYPE_DICTIONARY:
 				_hantar_fabricator_pemain_state(s)
+	for pos in pos_siap:
+		siar_bunyi("dapat_item", pos, -4.0, 1.0, true)
 
 func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary, email: String) -> void:
 	_fabricator_pemain_bersihkan(s)
@@ -657,6 +664,9 @@ func _dur_fabricator_simpan() -> void:
 
 func _dur_fabricator_hantar_state(keadaan: Dictionary) -> void:
 	_hantar_fabricator_pemain_state(keadaan)
+
+func _bunyi_siap_fabricator(pos: Vector2) -> void:
+	siar_bunyi("dapat_item", pos, -4.0, 1.0, true)
 
 func _fabricator_aksi(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)

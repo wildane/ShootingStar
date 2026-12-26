@@ -1023,6 +1023,7 @@ func _selesai_dur() -> void:
 	if inv2 != null and inv2.has_method("kemas_kini_selepas_batch"):
 		inv2.kemas_kini_selepas_batch()
 	_kemas_kini_ui()
+	_bunyi_siap_kerja()
 
 func _on_halaman_sebelum() -> void:
 	if _mod_perabot != "craft":
@@ -1066,6 +1067,10 @@ func _tukar_halaman(langkah: int) -> void:
 
 ## Hook bunyi tukar halaman kad resipi. Lalai tiada bunyi; Kitchen meng-override.
 func _bunyi_halaman_ditukar() -> void:
+	pass
+
+## Hook bunyi siap Craft/Repair/Scrap. Lalai tiada bunyi; Fabricator meng-override.
+func _bunyi_siap_kerja() -> void:
 	pass
 
 # Hanya kad pada halaman semasa dipaparkan; anak panah dimatikan di hujung.
@@ -1688,6 +1693,7 @@ func _selesai_unit() -> void:
 	_kosongkan_bar_kad()
 	_kemas_kini_ui()
 	_kemas_bunyi_craft()
+	_bunyi_siap_kerja()
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv:
 		inv.kemas_kini_selepas_batch()

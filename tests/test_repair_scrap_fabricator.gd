@@ -6,12 +6,24 @@ extends Node2D
 ## - Panel Repair tiada grid output dan tunjuk lebih banyak item (4 baris).
 ## - Panel Scrap kekal grid output kongsi craft; hasil scrap masuk slot sama.
 ## - Page count ikut item repair/scrap sebenar, bukan halaman resepi craft.
+## - Server MP siar dapat_item sekali untuk Craft/Repair/Scrap yang siap,
+##   tiada bunyi untuk aksi gagal atau ditolak.
 
 const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
 const KITCHEN := preload("res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn")
 const IKON_BESI := "res://scene/Item/0001BasicIronOre/Image_959.png"
 const FAIL_INVENTORI := "user://pemain_inventori.json"
+
+class WsPalsu extends RefCounted:
+	var mesej: Array = []
+	func get_ready_state() -> int:
+		return WebSocketPeer.STATE_OPEN
+	func send_text(teks: String) -> int:
+		var data = JSON.parse_string(teks)
+		if typeof(data) == TYPE_DICTIONARY:
+			mesej.append(data)
+		return OK
 
 var lulus: bool = true
 var _simpan_inv: Array = []
@@ -253,9 +265,19 @@ func _uji_scrap_kongsi_dan_page(fab: Node) -> void:
 		"S9: halaman scrap 2/2 papar 1 item, anak panah > mati")
 
 
+func _bil_bunyi_siap(ws) -> Array:
+	var hasil: Array = []
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("type", "")) == "kesan" \
+				and str(m.get("kesan", "")) == "bunyi" and str(m.get("nama", "")) == "dapat_item":
+			hasil.append(m)
+	return hasil
+
+
 func _uji_server_mp_scrap_shared() -> void:
 	var srv = load("res://server/server.gd").new()
-	srv._klien = {1: {"siap": true, "email": "mp.scrap@shootingstar.test", "jenis_sambungan": "ws", "ws": null}}
+	var ws := WsPalsu.new()
+	srv._klien = {1: {"siap": true, "email": "mp.scrap@shootingstar.test", "jenis_sambungan": "ws", "ws": ws}}
 	var email := "mp.scrap@shootingstar.test"
 	var state: Dictionary = {
 		"x": 10.0, "y": 20.0, "hp": 2,
@@ -271,14 +293,92 @@ func _uji_server_mp_scrap_shared() -> void:
 	_semak(out_n == 25 and _jumlah(srv._konteks_inventori_email(email), "drone_ringan") == 0
 			and _jumlah(srv._konteks_inventori_email(email), "item_0001") == 0,
 		"MP1: server MP masukkan hasil scrap ke slot output kongsi Fabricator (20 -> 25), bukan beg")
+	var bunyi_s: Array = _bil_bunyi_siap(ws)
+	_semak(bunyi_s.size() == 1 and absf(float(bunyi_s[0].get("vol", 0.0)) + 4.0) < 0.01
+			and bool(bunyi_s[0].get("pos", false)) and absf(float(bunyi_s[0].get("x", 0.0)) - 10.0) < 0.01
+			and absf(float(bunyi_s[0].get("y", 0.0)) - 20.0) < 0.01,
+		"MP1b: server siar dapat_item sekali di posisi Fabricator bila scrap siap")
 
-	# Posisi bukan Fabricator ditolak: item dan output tidak berubah.
+	# Posisi bukan Fabricator ditolak: item dan output tidak berubah, tiada bunyi.
 	srv._inventori_klien = {email: [{"id": "drone_ringan", "nama": "Light Drone", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 100}]}
 	fab["hasil"] = [{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": IKON_BESI, "scene_path": "", "kuantiti": 20}]
+	ws.mesej.clear()
 	srv._dur_repair_scrap(1, {"id": "drone_ringan", "durability": 100, "sumber": "pemain", "x": 99.0, "y": 99.0}, "scrap")
 	_semak(_jumlah(fab.get("hasil", []), "item_0001") == 20
-			and _jumlah(srv._konteks_inventori_email(email), "drone_ringan") == 1,
-		"MP2: scrap dari posisi bukan Fabricator ditolak")
+			and _jumlah(srv._konteks_inventori_email(email), "drone_ringan") == 1
+			and _bil_bunyi_siap(ws).is_empty(),
+		"MP2: scrap dari posisi bukan Fabricator ditolak tanpa bunyi")
+	srv.free()
+
+
+func _uji_server_mp_bunyi_siap() -> void:
+	var srv = load("res://server/server.gd").new()
+	var ws := WsPalsu.new()
+	var email := "mp.bunyi.siap@shootingstar.test"
+	var state: Dictionary = {
+		"x": 10.0, "y": 20.0, "hp": 2,
+		"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0,
+		"jumlah": 0, "unit_selesai": 0, "masa": 0.0, "has_power": true,
+		"hasil": [],
+	}
+	srv._klien = {1: {"siap": true, "email": email, "jenis_sambungan": "ws", "ws": ws,
+		"peralatan_dura": {"backpack": 50}, "equip_rev": 0}}
+	srv._fabricator_pemain = [state]
+	srv._inventori_klien = {email: [
+		{"id": "item_0044", "nama": "Pickaxe", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 50},
+		{"id": "item_0009", "nama": "Steel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
+	]}
+	ws.mesej.clear()
+	srv._dur_repair_scrap(1, {"id": "item_0044", "durability": 50, "sumber": "pemain", "x": 10.0, "y": 20.0}, "repair")
+	var inv_r: Array = srv._konteks_inventori_email(email)
+	var dura_r: int = -1
+	for e in inv_r:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == "item_0044":
+			dura_r = int(e.get("durability", -1))
+	var bunyi_r: Array = _bil_bunyi_siap(ws)
+	_semak(dura_r == 100 and bunyi_r.size() == 1 and str(bunyi_r[0].get("nama", "")) == "dapat_item",
+		"MP3: repair inventori siap pulih 100 dan server siar dapat_item sekali")
+
+	# Repair gagal kerana bahan tiada: tiada bunyi.
+	srv._inventori_klien = {email: [
+		{"id": "item_0044", "nama": "Pickaxe", "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": 50},
+	]}
+	ws.mesej.clear()
+	srv._dur_repair_scrap(1, {"id": "item_0044", "durability": 50, "sumber": "pemain", "x": 10.0, "y": 20.0}, "repair")
+	_semak(_bil_bunyi_siap(ws).is_empty(), "MP4: repair gagal tiada bunyi dapat_item")
+
+	# Repair peralatan dipakai (Aurora) yang siap: bunyi sekali.
+	srv._klien[1]["peralatan_dura"] = {"backpack": 50}
+	srv._inventori_klien = {email: [
+		{"id": "item_0009", "nama": "Steel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
+	]}
+	ws.mesej.clear()
+	srv._dur_repair_scrap(1, {"id": "item_0042", "durability": 50, "sumber": "dipakai", "jenis": "aurora", "slot": "backpack", "x": 10.0, "y": 20.0}, "repair")
+	_semak(int((srv._klien[1].get("peralatan_dura", {}) as Dictionary).get("backpack", -1)) == 100
+			and _bil_bunyi_siap(ws).size() == 1,
+		"MP5: repair equip dipakai siap 100 dan server siar dapat_item sekali")
+
+	# Craft MP: batch 2 unit tiada bunyi pada unit pertama, sekali bila batch tamat.
+	srv._inventori_klien = {email: [
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "", "scene_path": "", "kuantiti": 10},
+	]}
+	srv._fabricator_pemain_aksi(1, {"aksi": "craft", "resipi": 0, "kuantiti": 2, "x": 10.0, "y": 20.0},
+		Vector2(10.0, 20.0), state, email)
+	_semak(bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 2,
+		"MP6: server MP mula batch Fabricator 2 unit")
+	ws.mesej.clear()
+	srv._tick_fabricator_pemain(1.6)
+	_semak(bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 1
+			and _bil_bunyi_siap(ws).is_empty(),
+		"MP7: unit pertama siap tiada bunyi dapat_item")
+	srv._tick_fabricator_pemain(1.5)
+	var bunyi_c: Array = _bil_bunyi_siap(ws)
+	_semak(not bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 0
+			and bunyi_c.size() == 1 and absf(float(bunyi_c[0].get("vol", 0.0)) + 4.0) < 0.01,
+		"MP8: batch Craft tamat, server siar dapat_item sekali")
+	srv._tick_fabricator_pemain(1.0)
+	_semak(_bil_bunyi_siap(ws).size() == 1,
+		"MP9: tiada bunyi tambahan selepas batch tamat")
 	srv.free()
 
 
@@ -311,6 +411,7 @@ func _jalan() -> void:
 	await get_tree().process_frame
 
 	_uji_server_mp_scrap_shared()
+	_uji_server_mp_bunyi_siap()
 	_pulih_fail()
 	print("LULUS=%s" % lulus)
 	await get_tree().process_frame

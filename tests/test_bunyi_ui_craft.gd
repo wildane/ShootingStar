@@ -8,6 +8,9 @@ extends Node2D
 ## - Loop progres mula semasa bar bergerak dan berhenti bila siap, dibatalkan,
 ##   atau menu ditutup (Smelter dan SpaceFactory).
 ## - Ambil output guna dapat_item.mp3.
+## - Craft/Repair/Scrap Fabricator siap main dapat_item.mp3 sekali di hujung
+##   aksi; Smelter tidak main bunyi siap ini; bunyi server MP dimainkan klien
+##   pada aras yang sama.
 ## - Mod server tidak memainkan bunyi; klien MP guna pemain tempatan sahaja.
 ## - Pool tekan/dapat_item dipulihkan daripada fail MP3 mentah jika cache import
 ##   tiada, dan pemain satu-shot benar-benar playing semasa bunyi dicetuskan.
@@ -15,6 +18,7 @@ extends Node2D
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
 const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
 const KILANG := preload("res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn")
+const MW_SCRIPT := preload("res://scene/level_3/MultiplayerWorld.gd")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -53,6 +57,16 @@ func _giliran(nama: String) -> int:
 
 func _bil_press(nama: String, sebelum: int) -> int:
 	return posmod(_giliran(nama) - sebelum, 4)
+
+
+func _semak_dapat_item_siap(label: String, sebelum: int) -> void:
+	var arr: Array = (Sfx.get("_pemain") as Dictionary).get("dapat_item", []) as Array
+	var p: AudioStreamPlayer = arr[posmod(_giliran("dapat_item") - 1, arr.size())] as AudioStreamPlayer if not arr.is_empty() else null
+	var eff: float = float(Sfx.call("rms_sumber_db", "dapat_item")) + (p.volume_db if p != null else 0.0)
+	_semak(_bil_press("dapat_item", sebelum) == 1 and p != null and p.playing
+			and p.stream is AudioStreamMP3
+			and absf(eff + 27.0) < 0.05 and eff <= -26.99,
+		"%s: dapat_item.mp3 main sekali, efektif %.2f dB (tidak lebih kuat, dalam julat)" % [label, eff])
 
 
 func _semua_butang(nod: Node, hasil: Array[Button]) -> void:
@@ -305,9 +319,12 @@ func _uji_smelter_sp() -> void:
 	_semak(_bil_press("craft_tekan", gc) == 1, "M19: butang Cancel main bunyi tekan sekali")
 	await _tunggu(40)
 	_semak(not Sfx.craft_progres_aktif(), "M20: loop berhenti bila craft dibatalkan")
+	var gi_siap := _giliran("dapat_item")
 	smelter.call("_selesai_unit")
 	_semak(not bool(smelter.get("sedang_lebur")), "M21: unit terakhir siap dan craft tamat")
 	_semak(not Sfx.craft_progres_aktif(), "M22: loop kekal berhenti selepas siap")
+	_semak(_giliran("dapat_item") == gi_siap,
+		"M22b: Smelter siap tidak main bunyi siap Fabricator")
 	var inventori: Array = smelter.get("inventori_perabot")
 	_semak(not inventori.is_empty(), "M23: hasil craft masuk slot output")
 	var gi := _giliran("dapat_item")
@@ -471,6 +488,7 @@ func _uji_fabricator_dur() -> void:
 	await _tunggu(20)
 	_semak(not (fab.get("_senarai_dur") as Array).is_empty(),
 		"D1: senarai repair Fabricator ada item")
+	var g_repair := _giliran("dapat_item")
 	fab.call("_mula_dur", 0)
 	_semak(not (fab.get("_dur_proses") as Dictionary).is_empty(),
 		"D2: progress repair Fabricator bermula")
@@ -490,10 +508,16 @@ func _uji_fabricator_dur() -> void:
 	fab.call("_proses_dur", float(fab.get("MASA_LEBUR")) + 0.01)
 	_semak(not Sfx.craft_progres_aktif() and (fab.get("_dur_proses") as Dictionary).is_empty(),
 		"D6: loop berhenti bila repair Fabricator siap")
+	if mp_mode:
+		_semak(_giliran("dapat_item") == g_repair,
+			"D6b: klien MP tidak main dapat_item tempatan semasa repair (server siar)")
+	else:
+		_semak_dapat_item_siap("D6b repair Fabricator", g_repair)
 	fab.call("_tukar_mod_perabot", "scrap")
 	await _tunggu(20)
 	_semak(not (fab.get("_senarai_dur") as Array).is_empty(),
 		"D7: senarai scrap Fabricator ada item")
+	var g_scrap := _giliran("dapat_item")
 	fab.call("_mula_dur", 0)
 	_semak(not (fab.get("_dur_proses") as Dictionary).is_empty(),
 		"D8: progress scrap Fabricator bermula")
@@ -512,6 +536,11 @@ func _uji_fabricator_dur() -> void:
 	fab.call("_proses_dur", float(fab.get("MASA_LEBUR")) + 0.01)
 	_semak(not Sfx.craft_progres_aktif(),
 		"D12: loop berhenti bila scrap Fabricator siap")
+	if mp_mode:
+		_semak(_giliran("dapat_item") == g_scrap,
+			"D12b: klien MP tidak main dapat_item tempatan semasa scrap (server siar)")
+	else:
+		_semak_dapat_item_siap("D12b scrap Fabricator", g_scrap)
 	fab.queue_free()
 	await _tunggu(40)
 	if inv != null:
@@ -520,6 +549,69 @@ func _uji_fabricator_dur() -> void:
 		inv.set("_memulihkan", false)
 		if inv.has_signal("inventory_dikemaskini"):
 			inv.inventory_dikemaskini.emit()
+
+
+func _uji_fabricator_craft_sp() -> void:
+	var inv := get_node_or_null("/root/InventoryManager")
+	var simpanan: Array = []
+	if inv != null:
+		simpanan = inv.senarai_barang.duplicate(true)
+		inv.set("_memulihkan", true)
+		inv.senarai_barang = [
+			{"id": "item_0001", "nama": "Basic Iron Ore", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 10},
+		]
+		inv.set("_memulihkan", false)
+		if inv.has_signal("inventory_dikemaskini"):
+			inv.inventory_dikemaskini.emit()
+	var fab: Node2D = FABRICATOR.instantiate()
+	add_child(fab)
+	await _tunggu(40)
+	fab.call("set_power_status", true)
+	fab.set("resipi_semasa", 0)
+	fab.set("kuantiti_pilihan", 2)
+	fab.call("_kemas_kini_ui")
+	var g := _giliran("dapat_item")
+	fab.call("_mula_craft")
+	_semak(bool(fab.get("sedang_lebur")) and int(fab.get("_baki_batch")) == 2,
+		"C1: Fabricator mula batch 2 unit")
+	fab.call("_selesai_unit")
+	_semak(bool(fab.get("sedang_lebur")) and _giliran("dapat_item") == g,
+		"C2: unit pertama siap dalam batch tiada bunyi dapat_item")
+	fab.call("_selesai_unit")
+	_semak(not bool(fab.get("sedang_lebur")), "C3: batch Fabricator tamat")
+	_semak_dapat_item_siap("C3b Craft Fabricator", g)
+	fab.queue_free()
+	await _tunggu(40)
+	if inv != null:
+		inv.set("_memulihkan", true)
+		inv.senarai_barang = simpanan
+		inv.set("_memulihkan", false)
+		if inv.has_signal("inventory_dikemaskini"):
+			inv.inventory_dikemaskini.emit()
+
+
+func _uji_bunyi_server_mp() -> void:
+	var dunia = MW_SCRIPT.new()
+	dunia.name = "DuniaBunyiSiapUji"
+	add_child(dunia)
+	dunia.set_physics_process(false)
+	dunia.set_process(false)
+	var metrik_awal: Dictionary = Sfx.call("metrik_audio") as Dictionary
+	var diputar_awal: int = int(metrik_awal.get("diputar", 0))
+	dunia.call("_main_kesan_bunyi", {
+		"nama": "dapat_item", "vol": -4.0, "pic": 1.0,
+		"x": 10.0, "y": 20.0, "pos": true,
+	})
+	var p2d: Array = Sfx.get("_pemain_2d") as Array
+	var p: AudioStreamPlayer2D = p2d[p2d.size() - 1] as AudioStreamPlayer2D if not p2d.is_empty() else null
+	var eff: float = float(Sfx.call("rms_sumber_db", "dapat_item")) + (p.volume_db if p != null else 0.0)
+	var metrik: Dictionary = Sfx.call("metrik_audio") as Dictionary
+	_semak(p != null and p.playing and p.stream is AudioStreamMP3
+			and int(metrik.get("diputar", 0)) == diputar_awal + 1
+			and absf(eff + 27.0) < 0.05 and eff <= -26.99,
+		"MP-S1: kesan bunyi dapat_item server dimainkan klien sekali, efektif %.2f dB" % eff)
+	dunia.queue_free()
+	await _tunggu(40)
 
 
 func _jalan() -> void:
@@ -531,8 +623,10 @@ func _jalan() -> void:
 	await _semak_mod_server()
 	if mp_mode:
 		await _uji_smelter_mp()
+		await _uji_bunyi_server_mp()
 	else:
 		await _uji_smelter_sp()
+		await _uji_fabricator_craft_sp()
 	await _uji_fabricator_dur()
 	await _uji_factory()
 	_uji_fallback_pool_ui()

@@ -453,6 +453,10 @@ func _dur_fabricator_simpan() -> void:
 func _dur_fabricator_hantar_state(_keadaan: Dictionary) -> void:
 	pass
 
+## Hook bunyi siap Repair/Scrap Fabricator (ditindih dalam server_fabricator.gd).
+func _bunyi_siap_fabricator(_pos: Vector2) -> void:
+	pass
+
 ## Repair / scrap item di server guna formula kongsi Durability.gd.
 ## Hanya sah dari Fabricator; hasil scrap masuk slot output kongsi Fabricator.
 func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
@@ -515,6 +519,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 			_kotor = true
 			_hantar_inventori(id)
 			_hantar_equip_dura(id)
+			_bunyi_siap_fabricator(pos_fab)
 			return
 		var senarai: Array = _konteks_inventori_email(email)
 		var indeks := -1
@@ -548,6 +553,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		_inventori_kotor = true
 		_simpan_inventori()
 		_hantar_inventori(id)
+		_bunyi_siap_fabricator(pos_fab)
 		return
 	# Scrap: hanya inventori pemain; item dipilih ikut durability.
 	# Hasil masuk slot output kongsi Fabricator, bukan inventori pemain.
@@ -594,4 +600,5 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 	_dur_fabricator_simpan()
 	_dur_fabricator_hantar_state(fab_state)
 	_hantar_inventori(id)
+	_bunyi_siap_fabricator(pos_fab)
 
