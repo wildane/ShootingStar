@@ -30,6 +30,8 @@ func _sambung_butang_tutup_inventory() -> void:
 
 # AKSI APABILA BUTANG UTAMA DITEKAN (SUIS ON/OFF)
 func _on_self_pressed() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if inventory_ui == null:
 		print("Ralat: 'inventory_ui' belum dipautkan di Inspector!")
 		return

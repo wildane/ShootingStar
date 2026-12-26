@@ -137,6 +137,8 @@ func _process(_delta: float) -> void:
 # 🎮 SCREEN INPUT DRAG & TOUCH (Kekal Ikut Logik Asal)
 # ==========================================================
 func _input(event: InputEvent):
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	# Pada telefon, sentuhan turut menjana event mouse maya. Abaikan mouse maya
 	# itu supaya kawalan sentuhan (heret preview + tap sahkan) yang digunakan.
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
@@ -188,6 +190,8 @@ func _input(event: InputEvent):
 # --- VERSI SENTUHAN: heret = gerakkan preview, tap = sahkan bina ---
 # Guna _unhandled_input supaya tap pada butang/panel UI tidak membina bangunan.
 func _unhandled_input(event: InputEvent) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if _dalam_kapal_bina() or not mod_pembinaan or not is_instance_valid(hologram_aktif) or not boleh_terima_sentuhan:
 		return
 

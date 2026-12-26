@@ -130,6 +130,14 @@ func _tambah_equipment_ke_senarai_jatuh(barang: Array) -> void:
 
 ## Tetapkan HP rasmi dari server (multiplayer). baki_mati = baki saat
 ## sebelum skrin respawn keluar (dikira oleh server).
+func _pemain_ui_tempatan() -> bool:
+	if not is_instance_valid(player):
+		return false
+	if player.has_meta("local"):
+		return bool(player.get_meta("local"))
+	return not rangkaian
+
+
 func pakai_hp_server(nilai: int, mati: bool = false, baki_mati: float = 1.5) -> void:
 	hp = clampi(nilai, 0, max_hp)
 	if mati:
@@ -160,6 +168,8 @@ func pakai_hp_server(nilai: int, mati: bool = false, baki_mati: float = 1.5) -> 
 			var rc := player.get_node("RespawnComponent")
 			if rc.has_method("tutup_popup_mati") and not bool(rc.get("_sedang_respawn")):
 				rc.call("tutup_popup_mati")
+		if _pemain_ui_tempatan():
+			LapisanPanelUI.buka_kunci_ui_mati(self)
 
 ## Multiplayer: kesan luka/perisai daripada server tanpa ubah HP (HP rasmi
 ## sudah datang melalui mesej vital). Guna semula kesan single player.
@@ -246,6 +256,13 @@ func _masuk_state_mati(plays_sound: bool) -> void:
 		active_hit_tween.kill()
 	_kosongkan_equipment_pemain()
 	_keluarkan_dari_kapal_dan_kunci_kawalan()
+	if _pemain_ui_tempatan():
+		# Tutup semua UI/panel serta-merta dan sekat input GUI sampai respawn.
+		LapisanPanelUI.kunci_ui_mati(self)
+		if is_instance_valid(player) and player.has_node("RespawnComponent"):
+			var rc_mati = player.get_node("RespawnComponent")
+			if rc_mati.has_method("_tutup_mod_bina"):
+				rc_mati.call("_tutup_mod_bina")
 	if is_instance_valid(player):
 		player.set_physics_process(false)
 		player.set_process(false)
@@ -278,6 +295,8 @@ func selesaikan_state_mati() -> void:
 	_dalam_state_mati = false
 	is_dead = false
 	set_ikon_mati_aktif(false)
+	if _pemain_ui_tempatan():
+		LapisanPanelUI.buka_kunci_ui_mati(self)
 
 func _cuba_pulih_hp() -> void:
 	# Multiplayer: server yang tentukan makan HP Pill / Protein Drink.

@@ -293,6 +293,10 @@ func _bina_peta() -> void:
 
 # Buka/tutup panel radar HUD. Permainan tidak dipause.
 func _togol_peta() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		if is_instance_valid(peta) and peta.terbuka():
+			peta.tutup()
+		return
 	if not is_instance_valid(peta) or not is_instance_valid(kamera_peta):
 		return
 	if peta.terbuka():
@@ -347,6 +351,8 @@ func _buka_menu_game() -> void:
 	_buka_menu(SaveMenu.MOD_MENU)
 
 func _buka_menu(mod: int) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if is_instance_valid(_menu_simpan):
 		return
 	# Dalam multiplayer, dunia terus berjalan; jangan bekukan SceneTree.

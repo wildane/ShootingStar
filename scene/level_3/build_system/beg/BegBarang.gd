@@ -294,6 +294,8 @@ func _segarkan_butang() -> void:
 		_tutup_panel()
 
 func _input(event: InputEvent) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	# Klik pada badan beg boleh buka panel jika pemain dekat (pilihan mudah alih).
 	if _butang == null or not _butang.visible or _panel == null or _panel.visible:
 		return
@@ -312,6 +314,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _togol_panel() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if _panel == null or not is_instance_valid(_panel):
 		return
 	# Bug 002-7: jangan buka beg di belakang UI lain yang sedang terbuka.

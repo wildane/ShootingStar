@@ -39,6 +39,8 @@ func _ready() -> void:
 		pressed.connect(_tekan)
 
 func _tekan() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	_pastikan_menu()
 	if _menu != null and is_instance_valid(_menu):
 		_menu.tukar()

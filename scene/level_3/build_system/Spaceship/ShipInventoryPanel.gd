@@ -703,6 +703,8 @@ func _ikon_tab_pemain() -> Texture2D:
 	return IkonWarna.ikon(IKON_PEMAIN, IkonWarna.BIRU, "pemain_biru")
 
 func _buka_panel_pemain() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if mod_sumber != "kapal" or not is_inside_tree():
 		return
 	var ui: Node = null
@@ -1112,6 +1114,9 @@ func _on_tutup() -> void:
 	ditutup.emit()
 
 func show_inventory() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		visible = false
+		return
 	visible = true
 	if mod_sumber == MOD_TOOLS_WEAPON or adalah_mod_pemain(mod_sumber):
 		_muat_pilihan_weapon()
@@ -3385,6 +3390,8 @@ func _on_butang_tools_weapon_pressed() -> void:
 ## baharu dibina di atas nod HUD Player Inventory yang sama supaya grid, pager,
 ## butang aksi, seret dan sorting kekal sama.
 func _buka_paparan_pemain(mod: String) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	# Abaikan isyarat butang lama/dwi (cth iPhone menghantar `pressed` semula
 	# bila butang yang ditekan disembunyikan semasa pertukaran paparan).
 	if _sedang_tukar_paparan or not visible or not is_inside_tree():

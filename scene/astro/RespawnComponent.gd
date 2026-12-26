@@ -95,7 +95,9 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 	
 	# 1. CIPTA POP-UP MATI TERUS TANPA SKRIN GELAP ATAU FADE.
 	_canvas_layer = CanvasLayer.new()
-	_canvas_layer.layer = 100
+	# Di atas penghadang input UI mati (LapisanPanelUI) supaya butang Respawn
+	# kekal boleh ditekan walaupun semua input GUI lain dikunci.
+	_canvas_layer.layer = LapisanPanelUI.LAPIS_DIALOG
 
 	# Penghadang input lutsinar (bukan skrin gelap): klik luar pop-up tidak
 	# sampai ke dunia ketika pop-up terbuka.

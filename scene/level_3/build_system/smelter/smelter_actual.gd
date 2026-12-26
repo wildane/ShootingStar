@@ -966,6 +966,8 @@ func _kemas_kini_durasi() -> void:
 		_kemas_kini_hasil()
 
 func _mula_dur(indeks_baris: int) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if not _dur_proses.is_empty() or sedang_lebur:
 		return
 	var indeks: int = _halaman_dur * _baris_dur_sehalaman() + indeks_baris
@@ -1462,6 +1464,8 @@ func _reset_paparan_batch() -> void:
 # craft bermula dengan kuantiti pada baris kuantiti. Semasa craft, butang pada
 # baris yang memproses bertukar jadi Stop.
 func _on_craft_baris(indeks: int) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if _rangkaian_klien():
 		_klien_craft(indeks)
 		return
@@ -1482,6 +1486,8 @@ func _on_craft_baris(indeks: int) -> void:
 	_mula_craft()
 
 func _mula_craft() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if REPAIR.rosak(self):
 		return
 	if not has_power:
@@ -1858,6 +1864,8 @@ func _klien_maks(indeks: int) -> void:
 	_hantar_tindakan({"aksi": "kuantiti"})
 
 func _klien_craft(indeks: int) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if indeks < 0 or indeks >= senarai_resipi.size():
 		return
 	if bool(_keadaan_server.get("sedang", false)):

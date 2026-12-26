@@ -1203,6 +1203,8 @@ func _kosongkan_keterangan() -> void:
 # SPLIT HALF
 # ==========================================================
 func _on_belah_half_pressed() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	_belah_separuh()
 
 func _cari_indeks_raw_belah(senarai: Array, data: Dictionary) -> int:
@@ -1378,6 +1380,8 @@ func _buang_data_inv(data: Dictionary, id: String) -> bool:
 	return bool(inv.tolak_item(id, 1))
 
 func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	var id := str(data.get("id", ""))
 	if id.is_empty():
@@ -1462,6 +1466,8 @@ func _cari_entri_untuk(data, id: String):
 # Stack berbilang (hasil Split Half): drag hanya bawa kuantiti stack dipilih.
 # Barang dalam peti dianggap dipindahkan sepenuhnya: beg tidak menyimpan salinan.
 func _simpan(data, sebagai_seret: bool = true) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	var pasangan: Array = _id_dan_kuantiti_slot(data)
 	var id: String = str(pasangan[0])
@@ -1563,6 +1569,8 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 # Item non-stack: drag hanya ambil unit dari slot itu; Down pindah semua.
 # Stack berbilang (hasil Split Half): drag hanya ambil kuantiti stack dipilih.
 func _ambil(data, sebagai_seret: bool = true) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	var pasangan: Array = _id_dan_kuantiti_slot(data)
 	var id: String = str(pasangan[0])
@@ -1752,6 +1760,8 @@ func _ibu_beg_untuk_drop() -> Node:
 ## Butang Use: makan/minum item makanan atau air yang dipilih dari grid
 ## Player (SP & MP). Item dari grid Storage tidak boleh di-Use.
 func _on_use_pressed() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if _id_keterangan.is_empty() or _dari_simpanan_keterangan:
 		return
 	if _cari_data_keterangan(false) == null:
@@ -1811,6 +1821,8 @@ func _on_drop_all_pressed() -> void:
 
 ## Drop 1 unit atau Drop All stack terpilih sahaja (Part 13).
 func _drop_item(semua: bool) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null or _id_keterangan.is_empty():
 		return

@@ -870,6 +870,8 @@ func _bina_panel_inventori() -> void:
 ## Buka panel inventori kapal dari luar (contoh butang Ship Inventory dalam
 ## paparan Player Inventory). Hanya buka; tidak menutup jika sudah terbuka.
 func buka_panel_inventori() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if _panel_inventori == null or not is_instance_valid(_panel_inventori):
 		return
 	if _panel_inventori.visible:
@@ -877,6 +879,8 @@ func buka_panel_inventori() -> void:
 	_togol_panel_inventori()
 
 func _togol_panel_inventori() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if _panel_inventori == null:
 		return
 	# Bug 002-7: jangan buka panel kapal di belakang UI lain.

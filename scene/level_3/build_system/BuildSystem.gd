@@ -89,6 +89,9 @@ func _process(_delta: float) -> void:
 		tutup_menu_cepat()
 
 func _on_build_button_pressed():
+	if LapisanPanelUI.ui_dikunci(self):
+		tutup_menu_cepat()
+		return
 	if _dalam_kapal_bina():
 		if BuildManager.mod_pembinaan:
 			BuildManager.batal_pembinaan()

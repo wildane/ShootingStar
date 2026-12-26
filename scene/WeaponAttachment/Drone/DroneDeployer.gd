@@ -274,6 +274,8 @@ func sedang_dalam_kapal() -> bool:
 	return _dalam_kapal
 
 func _on_self_pressed() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	var id := _id_tool_weapon("drone")
 	if not _ialah_drone(id):
 		_tunjuk_hint("Equip a drone in the Drone slot first")

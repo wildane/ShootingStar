@@ -28,7 +28,14 @@ extends RefCounted
 
 ## Posisi ketukan (koordinat skrin) untuk event ini. Vector2.INF bila event ini
 ## bukan ketukan tekan yang patut dikendalikan oleh objek dunia.
+static func _ui_mati_mengunci() -> bool:
+	var pokok := Engine.get_main_loop() as SceneTree
+	return pokok != null and LapisanPanelUI.ui_dikunci(pokok)
+
+
 static func posisi_ketukan(event: InputEvent) -> Vector2:
+	if _ui_mati_mengunci():
+		return Vector2.INF
 	if event is InputEventScreenTouch:
 		var sentuhan := event as InputEventScreenTouch
 		return sentuhan.position if sentuhan.pressed else Vector2.INF
@@ -117,6 +124,8 @@ static var _bingkai_terakhir: int = -1
 ## Tempah tindakan untuk bingkai ini. Hanya satu tindakan ketukan dibenarkan
 ## dalam satu bingkai, jadi event kedua bagi ketukan yang sama ditelan.
 static func mula_tindakan() -> bool:
+	if _ui_mati_mengunci():
+		return false
 	var bingkai := Engine.get_process_frames()
 	if bingkai == _bingkai_terakhir:
 		return false

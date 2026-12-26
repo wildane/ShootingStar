@@ -2145,6 +2145,8 @@ func _ke_tempatan(pos_skrin: Vector2) -> Vector2:
 	return to_local(get_viewport().get_canvas_transform().affine_inverse() * pos_skrin)
 
 func _buka_menu() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if _popup_upgrade != null:
 		_popup_upgrade.visible = false
 	_lepas_kunci_popup_penerangan()

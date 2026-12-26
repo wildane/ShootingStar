@@ -69,6 +69,8 @@ func _ready() -> void:
 	call_deferred("_imbas_jadual_drop")
 
 func _togol() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if NetworkManager.aktif or NetworkManager.mod_server:
 		return
 	modo = (modo + 1) % 3

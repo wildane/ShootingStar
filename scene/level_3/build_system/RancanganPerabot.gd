@@ -243,6 +243,8 @@ func _jarak_dekat() -> float:
 # Guna _input (bukan _unhandled_input) kerana AstroStateMachine menandakan tap
 # dunia sebagai handled lebih awal. Tap yang mula di atas UI dikecualikan.
 func _input(event: InputEvent) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if not aktif or _terbuka or _membina or _dalam_kapal_bina():
 		return
 	if BuildManager.mod_pembinaan or BuildGrid.mod_aktif:
@@ -355,6 +357,8 @@ static func bertindih_rancangan_lain(nod: Node) -> bool:
 # 🪪 KAD MAKLUMAT
 # ==========================================================
 func buka_kad() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if not aktif or _dalam_kapal_bina():
 		return
 	_bina_kad_jika_perlu()
@@ -535,6 +539,8 @@ func _segarkan_bahan() -> void:
 # Build ditekan: kad terus ditutup, bahan ditolak, kemudian kerja bina berjalan
 # di dunia dengan bar kemajuan dan bunyi kerja (sama macam dinding/lantai).
 func _bina_sekarang() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	var p := get_parent()
 	if p == null or not (p is Node2D) or _membina or _mp_pending or _dalam_kapal_bina():
 		return

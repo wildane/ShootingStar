@@ -551,6 +551,8 @@ func _kemas_butang_batal_baiki() -> void:
 # ==========================================
 # Tap pada butang atas lain dalam VBox (di atas rumah) menutup mod home.
 func _input(event: InputEvent) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
 	if not _buka or _dalam_kapal_bina():
 		return
 	var pos := Vector2.ZERO

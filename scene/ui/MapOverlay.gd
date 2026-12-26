@@ -136,6 +136,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	if not is_in_group("PetaOverlay"):
+		add_to_group("PetaOverlay")
 	_bina_ui()
 	_siapkan_lapisan_statik()
 	set_process(true)
@@ -389,6 +391,9 @@ func terbuka() -> bool:
 ## panggilan lama; peta tidak menukar kamera dan tidak pause game.
 func buka(kamera_peta = null, kamera_pemain = null, hud = null,
 		pusat: Vector2 = Vector2.ZERO, pemain: Node2D = null) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		tutup()
+		return
 	if _terbuka:
 		return
 	var calon: Node2D = null
@@ -456,6 +461,10 @@ func _exit_tree() -> void:
 # INPUT (pan + tekan marker)
 # ==========================================================
 func _input(event: InputEvent) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		if _terbuka:
+			tutup()
+		return
 	if not _terbuka:
 		return
 	if event.is_action_pressed("ui_cancel"):

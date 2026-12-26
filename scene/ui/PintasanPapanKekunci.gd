@@ -43,6 +43,12 @@ func _input(event: InputEvent) -> void:
 	if _teks_sedang_menaip():
 		return
 	var kod: int = kunci.keycode if kunci.keycode != 0 else kunci.physical_keycode
+	if LapisanPanelUI.ui_dikunci(self):
+		# Semasa mati: tiada pintasan UI (I/F/M/E/1/Tab/anak panah), Esc ditelan
+		# supaya tiada panel/Main Menu boleh dibuka. Butang Respawn guna GUI.
+		if kod == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+		return
 	if kod == KEY_ESCAPE:
 		# Esc ada laluan sendiri: panel -> tutup, tiada panel -> Main Menu.
 		if _esc():
@@ -174,6 +180,8 @@ func _hos_menu() -> Node:
 	return null
 
 func _buka_menu_utama() -> bool:
+	if LapisanPanelUI.ui_dikunci(self):
+		return false
 	var hos := _hos_menu()
 	if hos == null:
 		return false
@@ -247,6 +255,8 @@ func _ui_inventori_pemain() -> Control:
 
 ## I: Player Inventory semasa jalan kaki, Ship Inventory semasa dalam kapal.
 func _togol_inventori() -> bool:
+	if LapisanPanelUI.ui_dikunci(self):
+		return false
 	var pemain := _pemain_tempatan()
 	if _dalam_kapal(pemain):
 		var kapal := _kapal_dipandu()
@@ -332,6 +342,8 @@ func _calon_interaksi(nod: Node, pemain: Node2D) -> Dictionary:
 ## F: buka UI interaksi terdekat dalam jarak interact sedia ada; tekan F
 ## semula menutup UI yang sama.
 func _buka_interaksi_terdekat() -> bool:
+	if LapisanPanelUI.ui_dikunci(self):
+		return false
 	if _f_sasaran != null and is_instance_valid(_f_sasaran) \
 			and _ui_sasaran_terbuka(_f_sasaran, _f_jenis):
 		if _tutup_sasaran_interaksi(_f_sasaran, _f_jenis):
@@ -429,6 +441,8 @@ func _butang_board_boleh(kapal: Node) -> bool:
 ## butang itu kelihatan dan aktif (dekat kapal, bukan dalam kapal lain, dll.).
 ## Tiada jarak baharu ditambah; jarak ikut JARAK_DEKAT sedia ada.
 func _togol_kapal() -> bool:
+	if LapisanPanelUI.ui_dikunci(self):
+		return false
 	if not is_inside_tree():
 		return false
 	var pemain := _pemain_tempatan()
@@ -463,6 +477,8 @@ func _togol_kapal() -> bool:
 
 ## 1: aktifkan drill/turret/senjata kapal melalui fungsi butang sedia ada.
 func _aktifkan_senjata_kapal() -> bool:
+	if LapisanPanelUI.ui_dikunci(self):
+		return false
 	var pemain := _pemain_tempatan()
 	if pemain == null or not _dalam_kapal(pemain):
 		return false
