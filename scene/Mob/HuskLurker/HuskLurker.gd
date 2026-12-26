@@ -308,7 +308,10 @@ func _physics_process(delta: float) -> void:
 		)
 
 	# --- FIZIK ---
-	velocity = arah * kelajuan_semasa
+	var boleh_pisah: bool = not berhenti_menembak and cooldown_lendir <= 0.0
+	if "_cooldown_serang" in self and float(get("_cooldown_serang")) > 0.0:
+		boleh_pisah = false
+	velocity = JenisMob.pisahkan_mob(self, arah * kelajuan_semasa, boleh_pisah)
 	move_and_slide()
 
 	if arah != Vector2.ZERO and kelajuan_semasa > 0.5:

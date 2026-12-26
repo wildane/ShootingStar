@@ -90,7 +90,7 @@ func _physics_process(delta: float) -> void:
 	_semak_jarak_aktif_mutlak(check_det_radius)
 
 	# INTEGRASI FIZIK GERAKAN
-	velocity = move_direction * current_speed
+	velocity = JenisMob.pisahkan_mob(self, move_direction * current_speed, not is_inflated)
 	if move_and_slide() or is_on_wall():
 		_handle_physics_bounce()
 

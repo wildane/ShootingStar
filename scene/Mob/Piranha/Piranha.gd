@@ -163,6 +163,8 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO 
 	else:
 		velocity = move_direction * current_speed
+		var boleh_pisah: bool = keadaan != JenisMob.Keadaan.SERANG and not is_attacking_dash
+		velocity = JenisMob.pisahkan_mob(self, velocity, boleh_pisah)
 		if move_and_slide() or is_on_wall():
 			_handle_physics_bounce()
 

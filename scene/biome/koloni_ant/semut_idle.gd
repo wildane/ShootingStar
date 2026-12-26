@@ -296,6 +296,7 @@ func _gerak_arah(arah: Vector2, laju: float, delta: float) -> void:
 		return
 	var arah_n: Vector2 = arah.normalized()
 	velocity = arah_n * laju
+	velocity = JenisMob.pisahkan_mob(self, velocity, keadaan != JenisMob.Keadaan.SERANG)
 	var pos_sebelum: Vector2 = global_position
 	move_and_slide()
 	# Jangan sekali-kali keluar dari tanah pulau.

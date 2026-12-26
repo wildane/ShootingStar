@@ -331,7 +331,8 @@ func _gerak(delta: float) -> void:
 	var sebelum: Vector2 = global_position
 	var laju: float = current_speed
 	# Badan pemain tidak menolak lebah dan badan lebah tidak menolak pemain.
-	velocity = move_direction * laju
+	var boleh_pisah: bool = _fasa_serang == "" and _hentam <= 0.0 and not _pulang_deras
+	velocity = JenisMob.pisahkan_mob(self, move_direction * laju, boleh_pisah)
 	if velocity != Vector2.ZERO:
 		move_and_slide()
 		# Sengatan diuji pada seluruh laluan frame ini, bukan hanya posisi

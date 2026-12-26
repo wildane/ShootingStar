@@ -227,7 +227,8 @@ func _jalankan_gerak(delta: float, player: Node2D, jarak: float) -> void:
 		if is_instance_valid(player) and nampak_player:
 			arah_hadap = (player.global_position - global_position).normalized()
 
-	velocity = arah_gerak * laju
+	var boleh_pisah: bool = keadaan != Keadaan.KEJAR or laju > 0.0
+	velocity = JenisMob.pisahkan_mob(self, arah_gerak * laju, boleh_pisah)
 	move_and_slide()
 
 	if arah_hadap != Vector2.ZERO:

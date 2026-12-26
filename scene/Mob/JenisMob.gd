@@ -37,6 +37,14 @@ const SAIZ_IKON: float = 36.0
 ## yang belum marah tidak masuk kumpulan ini.
 const KUMPULAN_MENGEJAR: StringName = &"MobMengejar"
 
+## Separation lembut mob: mob hanya ditolak oleh mob lain melalui halaju
+## tambahan yang kecil (bukan collision fizik mob-mob). Layer badan mob = 128.
+const LAYER_MOB: int = 1 << 7
+const PISAH_HALAJU_MAKS: float = 32.0
+## Jejari penderia minimum untuk mengesan jiran yang lebih besar (cth. boss).
+const PISAH_JARAK_MINIMUM_SENSOR: float = 36.0
+const PISAH_JARAK_TAMBAHAN: float = 2.0
+
 ## Jarak sentuh antara dua badan fizik: jejari badan A + jejari badan B + 2 px.
 ## Mob berhenti pada jarak ini supaya ia tidak berjalan masuk ke badan player
 ## atau kapal. Pemain kini boleh menembusi mob melalui exception; mob masih
@@ -65,6 +73,117 @@ static func _cari_bentuk(nod: Node) -> Shape2D:
 		if dalam != null:
 			return dalam
 	return null
+
+## Jejari badan dunia untuk separation (termasuk skala nod). Capsule dikira
+## ikut hujung terpanjang supaya piranha/ikan yang diputar tidak terlalu besar.
+static func _jejari_pisah(nod: Node) -> float:
+	if nod == null or not is_instance_valid(nod):
+		return 8.0
+	var bentuk := _cari_bentuk(nod)
+	var r: float = 8.0
+	if bentuk is CircleShape2D:
+		r = (bentuk as CircleShape2D).radius
+	elif bentuk is CapsuleShape2D:
+		var kapsul := bentuk as CapsuleShape2D
+		r = maxf(kapsul.radius, kapsul.height * 0.5)
+	elif bentuk is RectangleShape2D:
+		var saiz := (bentuk as RectangleShape2D).size
+		r = maxf(saiz.x, saiz.y) * 0.5
+	if nod is Node2D:
+		var skala: Vector2 = (nod as Node2D).global_scale
+		r *= maxf(absf(skala.x), absf(skala.y))
+	return maxf(r, 1.0)
+
+## Berat tolakan ikut saiz/jenis: ikan kecil & lebah sedikit, Raider sederhana,
+## boss AquaHusk dan Ratu tidak ditolak langsung.
+static func berat_pisah(mob: Node) -> float:
+	if mob == null or not is_instance_valid(mob):
+		return 0.0
+	if mob.is_in_group("miniboss"):
+		return 0.0
+	if "spesies" in mob and str(mob.get("spesies")) == "ratu":
+		return 0.0
+	if mob.is_in_group("Raider") or "_dalam_teleport" in mob:
+		return 0.55
+	var jejari: float = _jejari_pisah(mob)
+	if jejari <= 10.5:
+		return 0.25
+	if jejari <= 13.0:
+		return 0.35
+	return 0.5
+
+static func _mob_sedang_mati(nod: Node) -> bool:
+	for k in ["sedang_mati", "is_dying"]:
+		if k in nod and bool(nod.get(k)):
+			return true
+	return false
+
+## Kira halaju separation lembut sebelum move_and_slide. Pulangkan halaju asal
+## + tolakan kecil menjauhi jiran dalam jejari ~2x jejari sendiri. Klien MP
+## tidak mengira separation (ikuti snapshot server). `boleh_pisah=false` untuk
+## mob yang sedang menyerang, dash, teleport atau rayap dinding.
+static func pisahkan_mob(mob: CharacterBody2D, halaju: Vector2, boleh_pisah: bool = true) -> Vector2:
+	if not boleh_pisah or mob == null or not is_instance_valid(mob) or not mob.is_inside_tree():
+		return halaju
+	if NetworkManager.aktif and not NetworkManager.mod_server:
+		return halaju
+	var berat: float = berat_pisah(mob)
+	if berat <= 0.0:
+		return halaju
+	var dunia := mob.get_world_2d()
+	if dunia == null:
+		return halaju
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return halaju
+	var jejari: float = _jejari_pisah(mob)
+	var deria: float = maxf(jejari * 2.0, PISAH_JARAK_MINIMUM_SENSOR)
+	var bulatan := CircleShape2D.new()
+	bulatan.radius = deria
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = bulatan
+	q.transform = Transform2D(0.0, mob.global_position)
+	q.collision_mask = LAYER_MOB
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	q.exclude = [mob.get_rid()]
+	var hasil: Array = ruang.intersect_shape(q, 16)
+	if hasil.is_empty():
+		return halaju
+	var kedudukan: Vector2 = mob.global_position
+	var id_saya: int = mob.get_instance_id()
+	var jumlah: Vector2 = Vector2.ZERO
+	for h in hasil:
+		var lain = h.get("collider", null)
+		if lain == null or not is_instance_valid(lain) or lain == mob:
+			continue
+		if not (lain is CharacterBody2D) or not (lain as Node).is_in_group("mob"):
+			continue
+		if bool((lain as Node).get_meta("dari_server", false)):
+			continue
+		if _mob_sedang_mati(lain):
+			continue
+		var pos_lain: Vector2 = (lain as Node2D).global_position
+		var jarak: float = kedudukan.distance_to(pos_lain)
+		var jarak_sentuh: float = jejari + _jejari_pisah(lain) + PISAH_JARAK_TAMBAHAN
+		if jarak >= jarak_sentuh:
+			continue
+		var arah: Vector2
+		if jarak > 0.5:
+			arah = (kedudukan - pos_lain) / jarak
+		else:
+			# Titik sama: arah bertentangan ikut id supaya kedua-dua mob terpisah.
+			var beza_id: int = id_saya - int((lain as Node).get_instance_id())
+			if beza_id == 0:
+				beza_id = 1
+			var sudut: float = float(absi(beza_id) % 628) * 0.01
+			arah = Vector2(cos(sudut), sin(sudut)) * (1.0 if beza_id > 0 else -1.0)
+		var kekuatan: float = clampf(1.0 - jarak / jarak_sentuh, 0.0, 1.0)
+		jumlah += arah * kekuatan
+	if jumlah.length_squared() <= 0.000001:
+		return halaju
+	jumlah = jumlah.limit_length(1.0)
+	return halaju + jumlah * (PISAH_HALAJU_MAKS * berat)
 
 ## Cache senarai pemain untuk pengecualian perlanggaran, sama corak dengan
 ## SasaranPemain/Lebah: satu carian group dikongsi setiap physics frame.

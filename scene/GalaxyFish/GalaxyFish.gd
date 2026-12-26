@@ -140,7 +140,7 @@ func _physics_process(delta: float) -> void:
 		if wander_timer >= wander_change_time: _pick_random_direction()
 
 	# INTEGRASI FIZIK
-	velocity = move_direction * current_speed
+	velocity = JenisMob.pisahkan_mob(self, move_direction * current_speed)
 	if move_and_slide() or is_on_wall():
 		_handle_physics_bounce()
 
