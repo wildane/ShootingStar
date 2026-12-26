@@ -154,10 +154,70 @@ func _jalan() -> void:
 	spawner_sesak.call("spawn_mob")
 	_semak(int(spawner_sesak.get_node("Container").get_child_count()) == 0,
 		"kawasan sesak: tiada spawn paksa")
+
+	# --- 6b) Kawasan polygon: dalam/luar, depan pintu dikecualikan, tiada paksa ---
+	var pusat_poly := Vector2(-15000.0, -15000.0)
+	# Polygon berbentuk U: takuk di tengah bawah ialah kawasan depan pintu.
+	var poly := PackedVector2Array([
+		Vector2(-15060.0, -15060.0), Vector2(-14940.0, -15060.0),
+		Vector2(-14940.0, -14940.0), Vector2(-14980.0, -14940.0),
+		Vector2(-14980.0, -15000.0), Vector2(-15020.0, -15000.0),
+		Vector2(-15020.0, -14940.0), Vector2(-15060.0, -14940.0),
+	])
+	var spawner_poly: Area2D = MOB_SPAWNER.instantiate()
+	spawner_poly.set("is_loaded_from_save", true)
+	spawner_poly.set("mob_scene", HUSK)
+	spawner_poly.set("spawner_id", "UjiPolygon")
+	spawner_poly.set("kawasan_polygon", [poly] as Array[PackedVector2Array])
+	# Rect2 lain sengaja diberi: polygon mesti diutamakan.
+	spawner_poly.set("kawasan_spawn", [Rect2(-15280.0, -14900.0, 100.0, 100.0)] as Array[Rect2])
+	add_child(spawner_poly)
+	spawner_poly.global_position = pusat_poly
+	await get_tree().physics_frame
+	_semak(bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15040.0, -15000.0))),
+		"polygon: titik dalam kawasan diterima")
+	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15080.0, -15000.0))),
+		"polygon: titik luar kawasan ditolak")
+	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15000.0, -14970.0))),
+		"polygon: kawasan depan pintu dikecualikan")
+	_semak(not bool(spawner_poly.call("posisi_sah_untuk_mob", Vector2(-15250.0, -14850.0))),
+		"polygon diutamakan daripada kawasan_spawn Rect2")
+	spawner_poly.set("target_count", 1)
+	spawner_poly.call("spawn_mob")
+	var anak_poly: Array = spawner_poly.get_node("Container").get_children()
+	var pos_poly: Vector2 = (anak_poly[0] as Node2D).global_position if not anak_poly.is_empty() else Vector2.INF
+	_semak(anak_poly.size() == 1 and pos_poly.is_finite()
+			and Geometry2D.is_point_in_polygon(pos_poly, poly),
+		"spawn polygon berada dalam bentuk polygon")
+
+	var pusat_poly_sesak := Vector2(-17000.0, -17000.0)
+	var poly_sesak := PackedVector2Array([
+		Vector2(-17010.0, -17010.0), Vector2(-16990.0, -17010.0),
+		Vector2(-16990.0, -16990.0), Vector2(-17010.0, -16990.0),
+	])
+	var spawner_poly_sesak: Area2D = MOB_SPAWNER.instantiate()
+	spawner_poly_sesak.set("is_loaded_from_save", true)
+	spawner_poly_sesak.set("mob_scene", HUSK)
+	spawner_poly_sesak.set("spawner_id", "UjiPolygonSesak")
+	spawner_poly_sesak.set("kawasan_polygon", [poly_sesak] as Array[PackedVector2Array])
+	add_child(spawner_poly_sesak)
+	spawner_poly_sesak.global_position = pusat_poly_sesak
+	_buat_pejal(pusat_poly_sesak, 60.0, 8)
+	await get_tree().physics_frame
+	var titik_poly_sesak: Vector2 = spawner_poly_sesak.call("cari_posisi_spawn")
+	_semak(not titik_poly_sesak.is_finite(),
+		"polygon sesak: cari_posisi_spawn pulangkan Vector2.INF")
+	spawner_poly_sesak.set("target_count", 1)
+	spawner_poly_sesak.call("spawn_mob")
+	_semak(int(spawner_poly_sesak.get_node("Container").get_child_count()) == 0,
+		"polygon sesak: tiada spawn paksa")
+
 	await _tunggu(2200)
 	_semak(int(spawner_sesak.get_node("Container").get_child_count()) == 0,
 		"kawasan sesak: cubaan semula 2 saat masih tidak spawn")
 	spawner_sesak.queue_free()
+	spawner_poly.queue_free()
+	spawner_poly_sesak.queue_free()
 
 	# --- 7) Klien MP tidak aktifkan spawner tempatan ---
 	NetworkManager.aktif = true

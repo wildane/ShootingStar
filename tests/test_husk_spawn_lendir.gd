@@ -124,17 +124,23 @@ func _semak_konfigurasi_level() -> void:
 	var state: SceneState = LEVEL_SCENE.get_state()
 	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
 		var jumpa: bool = false
+		var pintu_bersih: bool = true
 		for i in state.get_node_count():
 			if str(state.get_node_name(i)) != nama:
 				continue
 			for p in state.get_node_property_count(i):
-				if str(state.get_node_property_name(i, p)) != "kawasan_spawn":
+				if str(state.get_node_property_name(i, p)) != "kawasan_polygon":
 					continue
 				var nilai = state.get_node_property_value(i, p)
-				if nilai is Array and (nilai as Array).size() == 3:
-					jumpa = true
+				if nilai is Array and (nilai as Array).size() == 1:
+					var poly = (nilai as Array)[0]
+					if poly is PackedVector2Array and (poly as PackedVector2Array).size() >= 4:
+						jumpa = true
+						for t in [Vector2(141.0, 186.0), Vector2(141.0, 205.0), Vector2(141.0, 223.0)]:
+							if Geometry2D.is_point_in_polygon(t, poly as PackedVector2Array):
+								pintu_bersih = false
 			break
-		_semak(jumpa, "%s dalam level_3 guna 3 kawasan line merah" % nama)
+		_semak(jumpa and pintu_bersih, "%s dalam level_3 guna polygon kawasan spawn tanpa pintu masuk" % nama)
 
 
 func _uji_sp() -> void:

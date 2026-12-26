@@ -1,3 +1,4 @@
+@tool
 extends Area2D
 
 @export_group("Spawner Settings")
@@ -30,9 +31,18 @@ extends Area2D
 @export var spawner_id: String = "spawner_1" 
 
 @export_group("Had Kawasan Spawn")
+## Polygon kawasan spawn (koordinat dunia). Jika ada polygon sah, ia diutamakan
+## daripada kawasan_spawn Rect2 dan bulatan spawn_radius.
+@export var kawasan_polygon: Array[PackedVector2Array] = []:
+	set(value):
+		kawasan_polygon = value
+		queue_redraw()
 ## Jika tidak kosong, titik spawn mesti berada dalam salah satu Rect2 (koordinat
 ## dunia). Untuk HuskLurker kosong, kawasan lalai husk digunakan.
-@export var kawasan_spawn: Array[Rect2] = []
+@export var kawasan_spawn: Array[Rect2] = []:
+	set(value):
+		kawasan_spawn = value
+		queue_redraw()
 
 @export_group("Penapis Spawn")
 # Jarak minimum daripada pemain supaya mob tidak muncul terus di atas pemain.
@@ -83,6 +93,12 @@ func _ready() -> void:
 		for i in range(target_count):
 			spawn_mob()
 
+func _process(_delta: float) -> void:
+	# Editor sahaja: pastikan lukisan polygon/Rect2 dikemas kini serta-merta
+	# walaupun titik polygon diubah terus dalam Inspector. Tiada logik spawn.
+	if Engine.is_editor_hint():
+		queue_redraw()
+
 func recalculate_min_max() -> void:
 	var safe_min_div = max(1.0, min_divider)
 	var safe_max_div = max(1.0, max_divider)
@@ -99,12 +115,40 @@ func update_editor_collision() -> void:
 			child.shape.radius = spawn_radius
 
 func _draw() -> void:
-	if Engine.is_editor_hint():
-		var warna_isi = Color(0.2, 0.6, 1.0, 0.15)
-		draw_circle(Vector2.ZERO, spawn_radius, warna_isi)
-		
-		var warna_garisan = Color(0.2, 0.6, 1.0, 0.4)
-		draw_arc(Vector2.ZERO, spawn_radius, 0, TAU, 64, warna_garisan, 2.0)
+	if not Engine.is_editor_hint():
+		return
+	# Polygon kawasan spawn: garis oren tebal dan isi lut sinar.
+	var warna_poly_isi = Color(1.0, 0.45, 0.1, 0.16)
+	var warna_poly_garis = Color(1.0, 0.5, 0.1, 0.95)
+	for poly in kawasan_polygon_berkesan():
+		var lokal := PackedVector2Array()
+		for titik in poly:
+			lokal.append(to_local(titik))
+		var tutup := PackedVector2Array(lokal)
+		tutup.append(lokal[0])
+		draw_polyline(tutup, warna_poly_garis, 3.0)
+		var segi: PackedInt32Array = Geometry2D.triangulate_polygon(lokal)
+		for i in range(0, segi.size() - 2, 3):
+			draw_colored_polygon(PackedVector2Array([
+				lokal[segi[i]], lokal[segi[i + 1]], lokal[segi[i + 2]]]), warna_poly_isi)
+	# Rect2 kawasan spawn: garis hijau dan isi lut sinar.
+	var warna_rect_isi = Color(0.2, 0.85, 0.45, 0.14)
+	var warna_rect_garis = Color(0.2, 0.9, 0.5, 0.9)
+	for r in kawasan_spawn:
+		var rect_lokal := PackedVector2Array([
+			to_local(r.position),
+			to_local(Vector2(r.end.x, r.position.y)),
+			to_local(r.end),
+			to_local(Vector2(r.position.x, r.end.y)),
+		])
+		var tutup_rect := PackedVector2Array(rect_lokal)
+		tutup_rect.append(rect_lokal[0])
+		draw_colored_polygon(rect_lokal, warna_rect_isi)
+		draw_polyline(tutup_rect, warna_rect_garis, 2.5)
+	# Bulatan asal hanya dipaparkan jika tiada kawasan polygon/Rect2.
+	if kawasan_polygon_berkesan().is_empty() and kawasan_spawn.is_empty():
+		draw_circle(Vector2.ZERO, spawn_radius, Color(0.2, 0.6, 1.0, 0.15))
+		draw_arc(Vector2.ZERO, spawn_radius, 0, TAU, 64, Color(0.2, 0.6, 1.0, 0.4), 2.0)
 
 # Cari titik spawn yang sah: dalam kawasan/bulatan spawner, tidak bertindih
 # dinding, tidak terlalu dekat pemain/robot/musuh lain. Pulangkan Vector2.INF
@@ -117,23 +161,36 @@ func _kemas_jejari_kolider() -> void:
 
 func cari_posisi_spawn() -> Vector2:
 	_kemas_jejari_kolider()
+	var polygons: Array[PackedVector2Array] = kawasan_polygon_berkesan()
 	var kawasan: Array[Rect2] = kawasan_spawn_berkesan()
 	for i in range(maxi(1, cubaan_spawn)):
 		var calon: Vector2
-		if kawasan.is_empty():
+		if not polygons.is_empty():
+			calon = _pilih_titik_rawak_poligon(polygons)
+			if not calon.is_finite():
+				continue
+		elif not kawasan.is_empty():
+			calon = _pilih_titik_rawak_kawasan(kawasan)
+			if not calon.is_finite():
+				break
+		else:
 			var random_angle = randf() * TAU
 			# sqrt supaya taburan sekata dalam bulatan, bukan bertompok di tengah.
 			var random_distance = sqrt(randf()) * spawn_radius
 			calon = global_position + Vector2(cos(random_angle), sin(random_angle)) * random_distance
-		else:
-			calon = _pilih_titik_rawak_kawasan(kawasan)
-			if not calon.is_finite():
-				break
 		if posisi_sah_untuk_mob(calon):
 			return calon
 	return Vector2.INF
 
-## Kawasan had spawn berkesan: tetapan export jika ada, atau kawasan husk
+## Polygon kawasan spawn yang sah (sekurang-kurangnya 3 titik).
+func kawasan_polygon_berkesan() -> Array[PackedVector2Array]:
+	var hasil: Array[PackedVector2Array] = []
+	for poly in kawasan_polygon:
+		if poly.size() >= 3:
+			hasil.append(poly)
+	return hasil
+
+## Kawasan had Rect2 berkesan: tetapan export jika ada, atau kawasan husk
 ## lalai apabila mob_scene ialah HuskLurker.
 func kawasan_spawn_berkesan() -> Array[Rect2]:
 	if not kawasan_spawn.is_empty():
@@ -163,7 +220,52 @@ func _pilih_titik_rawak_kawasan(kawasan: Array[Rect2]) -> Vector2:
 		randf_range(dipilih.position.x, dipilih.end.x),
 		randf_range(dipilih.position.y, dipilih.end.y))
 
+func _luas_poligon(poly: PackedVector2Array) -> float:
+	var luas: float = 0.0
+	for i in poly.size():
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % poly.size()]
+		luas += a.x * b.y - b.x * a.y
+	return absf(luas) * 0.5
+
+func _pilih_titik_rawak_poligon(polygons: Array[PackedVector2Array]) -> Vector2:
+	var jumlah_luas: float = 0.0
+	for poly in polygons:
+		jumlah_luas += _luas_poligon(poly)
+	if jumlah_luas <= 0.0:
+		return Vector2.INF
+	var pilih: float = randf() * jumlah_luas
+	var dipilih: PackedVector2Array = polygons[0]
+	for poly in polygons:
+		var luas: float = _luas_poligon(poly)
+		if pilih <= luas:
+			dipilih = poly
+			break
+		pilih -= luas
+	if _luas_poligon(dipilih) <= 0.0:
+		return Vector2.INF
+	var min_x: float = INF
+	var min_y: float = INF
+	var max_x: float = -INF
+	var max_y: float = -INF
+	for p in dipilih:
+		min_x = minf(min_x, p.x)
+		min_y = minf(min_y, p.y)
+		max_x = maxf(max_x, p.x)
+		max_y = maxf(max_y, p.y)
+	for _cubaan in range(64):
+		var calon := Vector2(randf_range(min_x, max_x), randf_range(min_y, max_y))
+		if Geometry2D.is_point_in_polygon(calon, dipilih):
+			return calon
+	return Vector2.INF
+
 func _dalam_kawasan_spawn(titik: Vector2) -> bool:
+	var polygons: Array[PackedVector2Array] = kawasan_polygon_berkesan()
+	if not polygons.is_empty():
+		for poly in polygons:
+			if Geometry2D.is_point_in_polygon(titik, poly):
+				return true
+		return false
 	var kawasan: Array[Rect2] = kawasan_spawn_berkesan()
 	if kawasan.is_empty():
 		return true
