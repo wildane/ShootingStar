@@ -753,6 +753,12 @@ func equip_aksi(id_barang: String, slot: String, pakai: bool, durability: int = 
 func dur_sync(data: Dictionary) -> void:
 	send({"type": "dur_sync", "data": data})
 
+## Minta server kurangkan durability alat/Aurora untuk aksi kongsi (SP & MP).
+func dur_guna(slot: String, jenis: String, n: int = 1) -> void:
+	if slot == "" or jenis == "" or n <= 0:
+		return
+	send({"type": "dur_guna", "slot": slot, "jenis": jenis, "n": n})
+
 ## Beritahu server item dipakai sudah patah (durability 0) dan perlu
 ## dipulangkan ke inventori dengan durability yang sama.
 func dur_patah(id_barang: String, slot: String, jenis: String, data: Dictionary) -> void:

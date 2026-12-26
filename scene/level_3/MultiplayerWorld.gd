@@ -127,7 +127,8 @@ var _bekas_meteorit: Node2D = null
 var _masa_hantar := 0.0
 var _senjata_aktif_dihantar: String = ""
 var _tool_weapon_dihantar: Dictionary = {}
-var _equip_dura_dihantar: Dictionary = {}
+## Rev equipment/durability rasmi server yang terakhir diterima klien.
+var _equip_rev: int = 0
 ## Lokasi tersimpan (daripada init) belum dipakai pada pemain tempatan.
 var _pos_tersimpan_dipaka := false
 ## Permintaan grid awal sudah dihantar untuk dunia ini.
@@ -629,6 +630,8 @@ func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
 		EquipAuroraRef.set_slot_items(pemain, {})
 	if data.has("tool_weapon") and typeof(data.get("tool_weapon")) == TYPE_DICTIONARY:
 		EquipSenjataRef.set_slot_items(pemain, data.get("tool_weapon", {}))
+	if data.has("equip_rev"):
+		_equip_rev = int(data.get("equip_rev", 0))
 	if data.has("equip_dura"):
 		DurabilityRef.pakai_equip_dura(pemain, data.get("equip_dura", {}))
 	elif data.has("peralatan_dura") or data.has("tool_weapon_dura"):
@@ -737,8 +740,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 	# mendahului state senjata_aktif di server.
 	var senjata_kini: String = EquipSenjataRef.senjata_aktif(pemain) if pemain != null else ""
 	var tool_kini: Dictionary = EquipSenjataRef.slot_items(pemain) if pemain != null else {}
-	var dura_kini: Dictionary = DurabilityRef.equip_dura(pemain) if pemain != null else {}
-	if senjata_kini != _senjata_aktif_dihantar or tool_kini != _tool_weapon_dihantar or dura_kini != _equip_dura_dihantar:
+	if senjata_kini != _senjata_aktif_dihantar or tool_kini != _tool_weapon_dihantar:
 		_masa_hantar = JARAK_HANTAR
 	if _masa_hantar < JARAK_HANTAR:
 		return
@@ -751,7 +753,6 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		return
 	_senjata_aktif_dihantar = senjata_kini
 	_tool_weapon_dihantar = tool_kini.duplicate()
-	_equip_dura_dihantar = dura_kini.duplicate(true)
 	NetworkManager.send({
 		"type": "pos",
 		"x": pemain.global_position.x,
@@ -765,7 +766,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"aurora": EquipAuroraRef.mask_aktif(pemain),
 		"peralatan": EquipAuroraRef.slot_items(pemain),
 		"tool_weapon": EquipSenjataRef.slot_items(pemain),
-		"equip_dura": dura_kini,
+		"equip_rev": _equip_rev,
 		"senjata_aktif": EquipSenjataRef.senjata_aktif(pemain),
 		"jantina": EquipAuroraRef.jantina(pemain),
 		"kepala": EquipAuroraRef.kepala(pemain),
@@ -2415,6 +2416,12 @@ func _katup_kapal_dipadam(id: String) -> void:
 	_kapal_tertunda.erase(id)
 	_masa_papar_jauh.erase("kapal|%s" % id)
 
+func _slot_equip_sama(a: Dictionary, b: Dictionary, slots: Array) -> bool:
+	for s in slots:
+		if str(a.get(s, "")) != str(b.get(s, "")):
+			return false
+	return true
+
 func _on_kesan_update(data: Dictionary) -> void:
 	var jenis := str(data.get("kesan", ""))
 	if _kesan_state_boleh_skip(data):
@@ -2422,6 +2429,20 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "equip_dura":
 		var pemain_ed := _pemain_tempatan()
 		if pemain_ed != null:
+			if data.has("equip_rev"):
+				_equip_rev = int(data.get("equip_rev", _equip_rev))
+			# Kemas kini slot hanya bila berubah (item patah/tukar). Drain
+			# durability biasa tidak boleh reset pistol atau auto-fire.
+			var tw_baru = data.get("tool_weapon", null)
+			if typeof(tw_baru) == TYPE_DICTIONARY \
+					and not _slot_equip_sama(EquipSenjataRef.slot_items(pemain_ed), tw_baru, EquipSenjataRef.SLOTS):
+				EquipSenjataRef.set_slot_items(pemain_ed, tw_baru)
+			var per_baru = data.get("peralatan", null)
+			if typeof(per_baru) == TYPE_DICTIONARY \
+					and not _slot_equip_sama(EquipAuroraRef.slot_items(pemain_ed), per_baru, EquipAuroraRef.SLOTS):
+				EquipAuroraRef.set_slot_items(pemain_ed, per_baru)
+			if data.has("aurora") and int(data.get("aurora", 0)) != EquipAuroraRef.mask_aktif(pemain_ed):
+				EquipAuroraRef.set_mask(pemain_ed, int(data.get("aurora", 0)))
 			DurabilityRef.pakai_equip_dura(pemain_ed, data.get("equip_dura", {}))
 			var inv_ed = get_node_or_null("/root/InventoryManager")
 			if inv_ed != null and inv_ed.has_signal("inventory_dikemaskini"):

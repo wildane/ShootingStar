@@ -454,7 +454,8 @@ func _tembak_pistol(pemain: Node2D, nod: Node2D, sasaran: Node2D) -> bool:
 	else:
 		if GunAutoFireRef.tembak_sp(pemain, sasaran, nod) == null:
 			return false
-	DurabilityRef.kurangkan_alat(pemain, tangan, 1)
+		# SP sahaja: MP dikurangkan sekali oleh server melalui gun_shot.
+		DurabilityRef.kurangkan_alat(pemain, tangan, 1)
 	Sfx.mainkan_di("tembakan", asal, -7.0)
 	return true
 

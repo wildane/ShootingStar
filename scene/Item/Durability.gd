@@ -238,6 +238,10 @@ static func kurangkan_alat(pemain: Node, slot: String, n: int = 1) -> int:
 	var id_item: String = str(d.get("id", ""))
 	if not ada(id_item):
 		return -1
+	if _mp_klien():
+		# MP: server kurangkan dan simpan durability; klien tunggu snapshot.
+		_minta_kurang_server(slot, "senjata", n)
+		return nilai(d)
 	var baru: int = kurangkan(d, n)
 	if baru > 0:
 		EquipSenjataRef.set_dura_slot(pemain, slot, baru)
@@ -262,6 +266,10 @@ static func kurangkan_aurora(pemain: Node, slot: String, n: int = 1) -> int:
 	var d: Dictionary = data_aurora(pemain, slot)
 	if d.is_empty() or not ada(str(d.get("id", ""))):
 		return -1
+	if _mp_klien():
+		# MP: server kurangkan dan simpan durability; klien tunggu snapshot.
+		_minta_kurang_server(slot, "aurora", n)
+		return nilai(d)
 	var baru: int = maxi(0, nilai(d) - n)
 	EquipAuroraRef.set_dura(pemain, slot, baru)
 	if baru <= 0:
@@ -307,6 +315,14 @@ static func _mp_klien() -> bool:
 	if nm == null:
 		return false
 	return bool(nm.get("aktif")) and not bool(nm.get("mod_server")) and bool(nm.get("is_ready"))
+
+static func _minta_kurang_server(slot: String, jenis: String, n: int) -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root if Engine.get_main_loop() is SceneTree else null
+	if root == null:
+		return
+	var nm = root.get_node_or_null("NetworkManager")
+	if nm != null and nm.has_method("dur_guna"):
+		nm.call("dur_guna", slot, jenis, n)
 
 ## Hantar snapshot durability peralatan yang dipakai ke server MP.
 static func equip_dura(pemain: Node) -> Dictionary:

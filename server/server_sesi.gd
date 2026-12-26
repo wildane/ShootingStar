@@ -195,6 +195,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"tool_weapon": {},
 		"peralatan_dura": {},
 		"tool_weapon_dura": {},
+		"equip_rev": 0,
 		"mayat_id": 0,
 		"mayat_masa": 0.0,
 		"sarang_id": 0,
@@ -756,39 +757,37 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					if kp_baru != int(_klien[id].get("kepala", 87)):
 						_kotor = true
 					_klien[id]["kepala"] = kp_baru
-				if data.has("aurora"):
+				# Equipment/durability ialah autoriti server. Terima kemas kini pos
+				# hanya jika rev klien sama dengan rev server; mesej pos lama tidak
+				# boleh menimpa durability yang sudah diturunkan atau item rosak.
+				var rev_klien: int = int(data.get("equip_rev", 0))
+				var rev_srv: int = int(_klien[id].get("equip_rev", 0))
+				var boleh_equip: bool = rev_klien == rev_srv
+				var equip_ubah: bool = false
+				if data.has("aurora") and boleh_equip:
 					var aurora_baru := int(data.get("aurora", 0))
 					if aurora_baru != int(_klien[id].get("aurora", 0)):
 						_kotor = true
-					_klien[id]["aurora"] = aurora_baru
-				if data.has("peralatan") and typeof(data.get("peralatan")) == TYPE_DICTIONARY:
+						_klien[id]["aurora"] = aurora_baru
+						equip_ubah = true
+				if data.has("peralatan") and typeof(data.get("peralatan")) == TYPE_DICTIONARY and boleh_equip:
 					var p_eq: Dictionary = _normalis_peralatan_mp(data.get("peralatan", {}))
 					if p_eq != _normalis_peralatan_mp(_klien[id].get("peralatan", {})):
 						_kotor = true
-					_klien[id]["peralatan"] = p_eq
-				if data.has("tool_weapon") and typeof(data.get("tool_weapon")) == TYPE_DICTIONARY:
+						_klien[id]["peralatan"] = p_eq
+						equip_ubah = true
+				if data.has("tool_weapon") and typeof(data.get("tool_weapon")) == TYPE_DICTIONARY and boleh_equip:
 					var p_tw: Dictionary = _normalis_tool_weapon_mp(data.get("tool_weapon", {}))
 					if p_tw != _normalis_tool_weapon_mp(_klien[id].get("tool_weapon", {})):
 						_kotor = true
-					_klien[id]["tool_weapon"] = p_tw
-				if data.has("equip_dura") and typeof(data.get("equip_dura")) == TYPE_DICTIONARY:
-					var ed: Dictionary = data.get("equip_dura", {})
-					if typeof(ed.get("tool_weapon", {})) == TYPE_DICTIONARY:
-						var twd: Dictionary = ed.get("tool_weapon", {})
-						var map_tw: Dictionary = _klien[id].get("tool_weapon_dura", {})
-						if typeof(map_tw) != TYPE_DICTIONARY:
-							map_tw = {}
-						for sl in twd.keys():
-							map_tw[str(sl)] = clampi(int(twd[sl]), 0, 100)
-						_klien[id]["tool_weapon_dura"] = map_tw
-					if typeof(ed.get("peralatan", {})) == TYPE_DICTIONARY:
-						var pad: Dictionary = ed.get("peralatan", {})
-						var map_a: Dictionary = _klien[id].get("peralatan_dura", {})
-						if typeof(map_a) != TYPE_DICTIONARY:
-							map_a = {}
-						for sl2 in pad.keys():
-							map_a[str(sl2)] = clampi(int(pad[sl2]), 0, 100)
-						_klien[id]["peralatan_dura"] = map_a
+						_klien[id]["tool_weapon"] = p_tw
+						equip_ubah = true
+				if equip_ubah:
+					_klien[id]["equip_rev"] = rev_srv + 1
+					_hantar_equip_dura(id)
+				elif not boleh_equip and (data.has("tool_weapon") or data.has("peralatan") or data.has("aurora")):
+					# Klien masih guna state lama: hantar snapshot server untuk pulihkan UI.
+					_hantar_equip_dura(id)
 				if data.has("tool_weapon") or data.has("senjata_aktif"):
 					# Pistol automatik aktif bila Gun berada dalam Left Hand atau
 					# Right Hand; tiada toggle on/off. Server terbitkan state sendiri.
@@ -839,6 +838,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_inventori_buang(id, data)
 		"equip_aksi":
 			_equip_aksi(id, data)
+		"dur_guna":
+			_dur_guna(id, data)
 		"dur_sync":
 			_dur_sync(id, data)
 		"dur_patah":

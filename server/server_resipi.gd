@@ -510,17 +510,11 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 				if typeof(peta_tw2) == TYPE_DICTIONARY:
 					peta_tw2[slot] = DurabilityRef.MAX
 					klien["tool_weapon_dura"] = peta_tw2
+			klien["equip_rev"] = int(klien.get("equip_rev", 0)) + 1
 			_klien[id] = klien
 			_kotor = true
-			_hantar(id, {
-				"type": "kesan",
-				"kesan": "equip_dura",
-				"equip_dura": {
-					"tool_weapon": klien.get("tool_weapon_dura", {}),
-					"peralatan": klien.get("peralatan_dura", {}),
-				},
-			})
 			_hantar_inventori(id)
+			_hantar_equip_dura(id)
 			return
 		var senarai: Array = _konteks_inventori_email(email)
 		var indeks := -1

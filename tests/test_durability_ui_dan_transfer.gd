@@ -76,6 +76,13 @@ func _cari_dura(senarai: Array, id: String, dura: int) -> Dictionary:
 func _ada_dura(senarai: Array, id: String, dura: int) -> bool:
 	return not _cari_dura(senarai, id, dura).is_empty()
 
+func _mesej_equip_dura(ws) -> Dictionary:
+	for i in range(ws.mesej.size() - 1, -1, -1):
+		var m = ws.mesej[i]
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "equip_dura":
+			return m
+	return {}
+
 func _buat_pemain() -> Node2D:
 	var pemain := Node2D.new()
 	pemain.name = "PemainDuraUI"
@@ -593,6 +600,153 @@ func _uji_server() -> void:
 	var inv_disk: Array = srv.call("_konteks_inventori_email", email)
 	_semak(_ada_dura(inv_disk, ID_DRILL, 100),
 		"M17: simpan/muat inventori server kekal durability 100")
+
+	# MP: server kurangkan durability setiap aksi dan hantar snapshot ke klien.
+	_klien_srv(srv, email, ws)
+	var kd: Dictionary = srv._klien[1]
+	kd["siap"] = true
+	kd["pos_dihantar"] = true
+	kd["lokasi"] = Vector2.ZERO
+	kd["state"] = "base"
+	kd["dalam_kapal"] = false
+	kd["rot"] = 0.0
+	kd["rot_visual"] = 0.0
+	kd["bergerak"] = false
+	kd["jantina"] = "lelaki"
+	kd["kepala"] = 87
+	kd["aurora"] = 16
+	kd["peralatan"] = {"backpack": ID_BACKPACK, "head": ID_HELMET}
+	kd["peralatan_dura"] = {"backpack": 100, "head": 45}
+	kd["tool_weapon"] = {"left_hand": "item_0044", "right_hand": ID_DRILL, "drone": "drone_ringan"}
+	kd["tool_weapon_dura"] = {"left_hand": 70, "right_hand": 100, "drone": 100}
+	kd["equip_rev"] = 3
+	srv._klien[1] = kd
+	srv._inventori_klien = {email: []}
+	ws.mesej.clear()
+	var drill_baru = srv.call("_dur_turun_alat_tangan", 1, ID_DRILL, 1)
+	var msg_drill: Dictionary = _mesej_equip_dura(ws)
+	_semak(drill_baru == 99
+			and int((srv._klien[1].get("tool_weapon_dura", {}) as Dictionary).get("right_hand", -1)) == 99
+			and int(((msg_drill.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) as Dictionary).get("right_hand", -1)) == 99,
+		"M18: server kurangkan Drill 100->99 dan hantar equip_dura ke klien")
+	ws.mesej.clear()
+	var drone_baru = srv.call("_dur_turun_alat_klien", 1, "drone", 1)
+	var msg_drone: Dictionary = _mesej_equip_dura(ws)
+	_semak(drone_baru == 99
+			and int((srv._klien[1].get("tool_weapon_dura", {}) as Dictionary).get("drone", -1)) == 99
+			and int(((msg_drone.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) as Dictionary).get("drone", -1)) == 99,
+		"M19: server kurangkan drone 100->99 dan hantar equip_dura ke klien")
+	ws.mesej.clear()
+	var kapak_baru = srv.call("_dur_turun_alat_tangan", 1, "item_0044", 1)
+	var msg_kapak: Dictionary = _mesej_equip_dura(ws)
+	_semak(kapak_baru == 69
+			and int((srv._klien[1].get("tool_weapon_dura", {}) as Dictionary).get("left_hand", -1)) == 69
+			and int(((msg_kapak.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) as Dictionary).get("left_hand", -1)) == 69,
+		"M20: server kurangkan Pickaxe 70->69 dan hantar equip_dura ke klien")
+	ws.mesej.clear()
+	srv.call("_dur_guna", 1, {"jenis": "aurora", "slot": "backpack", "n": 1})
+	var msg_aurora: Dictionary = _mesej_equip_dura(ws)
+	_semak(int((srv._klien[1].get("peralatan_dura", {}) as Dictionary).get("backpack", -1)) == 99
+			and int(((msg_aurora.get("equip_dura", {}) as Dictionary).get("peralatan", {}) as Dictionary).get("backpack", -1)) == 99,
+		"M21: server kurangkan Aurora Backpack 100->99 melalui dur_guna")
+	# dur_sync lama dengan nilai 100 tidak boleh menimpa nilai server 99.
+	ws.mesej.clear()
+	srv.call("_dur_sync", 1, {"data": {
+		"tool_weapon": {"right_hand": 100, "left_hand": 100, "drone": 100},
+		"peralatan": {"backpack": 100, "head": 100},
+	}})
+	var msg_sync: Dictionary = _mesej_equip_dura(ws)
+	_semak(int((srv._klien[1].get("tool_weapon_dura", {}) as Dictionary).get("right_hand", -1)) == 99
+			and int((srv._klien[1].get("peralatan_dura", {}) as Dictionary).get("backpack", -1)) == 99
+			and int(((msg_sync.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) as Dictionary).get("right_hand", -1)) == 99,
+		"M22: dur_sync klien lama tidak timpa durability server; server pulangkan snapshot 99")
+	# Pesan pos lama (rev salah) tidak boleh timpa durability/item rosak.
+	ws.mesej.clear()
+	srv.call("_mesej_masuk", 1, JSON.stringify({
+		"type": "pos", "x": 0.0, "y": 0.0, "state": "base",
+		"equip_rev": 3,
+		"tool_weapon": {"left_hand": "item_0044", "right_hand": ID_DRILL, "drone": "drone_ringan"},
+		"peralatan": {"backpack": ID_BACKPACK, "head": ID_HELMET},
+		"equip_dura": {"tool_weapon": {"right_hand": 100}, "peralatan": {"backpack": 100}},
+	}))
+	var msg_pos: Dictionary = _mesej_equip_dura(ws)
+	_semak(int((srv._klien[1].get("tool_weapon_dura", {}) as Dictionary).get("right_hand", -1)) == 99
+			and int((srv._klien[1].get("peralatan_dura", {}) as Dictionary).get("backpack", -1)) == 99
+			and int(((msg_pos.get("equip_dura", {}) as Dictionary).get("peralatan", {}) as Dictionary).get("backpack", -1)) == 99,
+		"M23: pos lama rev lama tidak timpa durability server; server hantar snapshot")
+	# Aurora rosak (0) masuk inventori dan disenaraikan untuk repair.
+	srv._inventori_klien = {email: [
+		{"id": "item_0009", "nama": "Steel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
+	]}
+	kd = srv._klien[1]
+	kd["peralatan_dura"]["backpack"] = 1
+	srv._klien[1] = kd
+	ws.mesej.clear()
+	srv.call("_dur_guna", 1, {"jenis": "aurora", "slot": "backpack", "n": 1})
+	var kd_rosak: Dictionary = srv._klien[1]
+	var inv_bp_rosak: Array = srv.call("_konteks_inventori_email", email)
+	var msg_bp_rosak: Dictionary = _mesej_equip_dura(ws)
+	_semak(not (kd_rosak.get("peralatan", {}) as Dictionary).has("backpack")
+			and not ((kd_rosak.get("peralatan_dura", {}) as Dictionary).has("backpack"))
+			and _ada_dura(inv_bp_rosak, ID_BACKPACK, 0)
+			and not ((msg_bp_rosak.get("peralatan", {}) as Dictionary).has("backpack"))
+			and not (((msg_bp_rosak.get("equip_dura", {}) as Dictionary).get("peralatan", {}) as Dictionary).has("backpack")),
+		"M24: Aurora Backpack rosak 0 dibuang dari equipped, masuk inventory 0, dan dihantar ke klien")
+	srv.call("_dur_repair_scrap", 1, {"id": ID_BACKPACK, "durability": 0,
+		"sumber": "pemain", "x": 10.0, "y": 20.0}, "repair")
+	var inv_bp_baik: Array = srv.call("_konteks_inventori_email", email)
+	_semak(_ada_dura(inv_bp_baik, ID_BACKPACK, 100) and not _ada_dura(inv_bp_baik, ID_BACKPACK, 0),
+		"M25: repair server item rosak 0 dalam inventory pulangkan ke 100")
+	# Drill rosak (0) dibuang dari tangan dan masuk inventory 0.
+	kd = srv._klien[1]
+	kd["tool_weapon"] = {"right_hand": ID_DRILL}
+	kd["tool_weapon_dura"] = {"right_hand": 1}
+	srv._klien[1] = kd
+	srv._inventori_klien[email] = [{"id": "item_0009", "nama": "Steel", "ikon_path": "", "scene_path": "", "kuantiti": 20}]
+	ws.mesej.clear()
+	var drill_patah = srv.call("_dur_turun_alat_tangan", 1, ID_DRILL, 1)
+	var kd_patah: Dictionary = srv._klien[1]
+	var inv_drill_patah: Array = srv.call("_konteks_inventori_email", email)
+	var msg_drill_patah: Dictionary = _mesej_equip_dura(ws)
+	_semak(drill_patah == 0
+			and not (kd_patah.get("tool_weapon", {}) as Dictionary).has("right_hand")
+			and not ((kd_patah.get("tool_weapon_dura", {}) as Dictionary).has("right_hand"))
+			and _ada_dura(inv_drill_patah, ID_DRILL, 0)
+			and not (((msg_drill_patah.get("tool_weapon", {}) as Dictionary).has("right_hand"))),
+		"M26: Drill rosak 0 auto-unequip, masuk inventory 0, dan dihantar ke klien")
+	# Pemain klien: handler equip_dura kemas kini slot + durability + UI.
+	var mw = load("res://scene/level_3/MultiplayerWorld.gd").new()
+	add_child(mw)
+	var pemain_c := _pemain_uji
+	pemain_c.set_meta("equip_dipindah", true)
+	EquipAuroraRef.set_slot_items(pemain_c, {"backpack": ID_BACKPACK})
+	EquipAuroraRef.set_dura(pemain_c, "backpack", 50)
+	EquipSenjataRef.set_slot(pemain_c, "right_hand", ID_DRILL,
+		{"id": ID_DRILL, "nama": "Drill", "durability": 90})
+	mw.call("_on_kesan_update", {
+		"kesan": "equip_dura", "equip_rev": 7,
+		"equip_dura": {"tool_weapon": {"right_hand": 89}, "peralatan": {"backpack": 49}},
+		"tool_weapon": {"right_hand": ID_DRILL}, "peralatan": {"backpack": ID_BACKPACK},
+		"aurora": 16,
+	})
+	_semak(int(mw.get("_equip_rev")) == 7
+			and EquipAuroraRef.dura_slot(pemain_c, "backpack") == 49
+			and int(DurRef.data_alat(pemain_c, "right_hand").get("durability", -1)) == 89,
+		"M27: klien terima equip_dura kemas kini durability Backpack 49 dan Drill 89")
+	mw.call("_on_kesan_update", {
+		"kesan": "equip_dura", "equip_rev": 8,
+		"equip_dura": {"tool_weapon": {}, "peralatan": {"backpack": 48}},
+		"tool_weapon": {}, "peralatan": {"backpack": ID_BACKPACK},
+		"aurora": 16,
+	})
+	_semak(int(mw.get("_equip_rev")) == 8
+			and EquipSenjataRef.item_slot(pemain_c, "right_hand") == ""
+			and EquipAuroraRef.dura_slot(pemain_c, "backpack") == 48,
+		"M28: klien equip_dura buang Drill rosak dan kemas kini Backpack 48")
+	mw.queue_free()
+	await get_tree().process_frame
+	EquipAuroraRef.set_slot_items(pemain_c, {})
+	EquipSenjataRef.set_slot_items(pemain_c, {})
 	srv.free()
 
 func _jalan() -> void:

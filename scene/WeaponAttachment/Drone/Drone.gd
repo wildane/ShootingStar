@@ -230,7 +230,8 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 			bullet.max_range = detection_range
 	Sfx.mainkan_di("tembakan", global_position, -7.0)
 	_shake_drone_sprite()
-	if is_instance_valid(target_player):
+	# MP: server kurangkan sekali melalui drone_shot; klien tunggu snapshot.
+	if not ke_server and is_instance_valid(target_player):
 		var baru: int = DurabilityRef.kurangkan_alat(target_player, "drone", 1)
 		if baru <= 0:
 			for dep in get_tree().get_nodes_in_group("DroneDeployer"):
