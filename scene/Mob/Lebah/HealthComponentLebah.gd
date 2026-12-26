@@ -1,5 +1,7 @@
 extends Node
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 ## Nyawa lebah biome. Bila habis, lebah terbalik sekejap, tinggalkan mayat
 ## yang boleh di-harvest (macam mayat Galactic Fish), kemudian hilang.
 
@@ -135,3 +137,4 @@ func tinggal_mayat() -> void:
 	var sprite: Sprite2D = lebah.sprite
 	if sprite and mayat.has_method("guna_rupa"):
 		mayat.guna_rupa(sprite, lebah._skala_asal)
+	AnimasiMasukRef.mainkan(mayat, AnimasiMasukRef.JENIS_MAYAT)

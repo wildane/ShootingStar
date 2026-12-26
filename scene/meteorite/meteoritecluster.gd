@@ -4,6 +4,7 @@
 extends Area2D
 
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
@@ -196,6 +197,8 @@ func _kilat() -> void:
 ## jatuhkan_item = false dipakai server bila klien yang melombong; klien
 ## itu sendiri yang menjatuhkan item secara tempatan.
 func take_damage(jatuhkan_item: bool = true) -> void:
+	if AnimasiMasukRef.sedang_masuk(self):
+		return
 	set_physics_process(true)
 	hp = maxi(hp - HP_SETIAP_KETUKAN_PEMAIN, 0)
 	jumlah_dilombong += 1
@@ -225,6 +228,8 @@ func _jatuhkan_item() -> void:
 ## Semakan arah hadap + sentuh yang sedang aktif. Dipanggil bila pemain
 ## masuk area detection dan setiap bingkai fizik semasa masih bersentuh.
 func _kemas_kini_lombong_pemain() -> void:
+	if AnimasiMasukRef.sedang_masuk(self):
+		return
 	var pemain := _pemain_sentuh
 	if pemain == null or not is_instance_valid(pemain):
 		_pemain_sentuh = null

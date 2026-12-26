@@ -1,5 +1,7 @@
 extends Node
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 # ==========================================================
 # SERANGAN BALAS HUSK
 #
@@ -169,6 +171,8 @@ func _lancar_serangan() -> bool:
 		penyerang.set("posisi_pangkalan", pusat_bina)
 		bekas.add_child(penyerang)
 		penyerang.global_position = posisi_spawn
+		if not penyerang.is_in_group("Raider"):
+			AnimasiMasukRef.mainkan(penyerang, AnimasiMasukRef.jenis_mob(penyerang))
 		berjaya_spawn += 1
 		print("SeranganBalas: penyerang muncul di ", penyerang.global_position, " (pangkal ", pusat_bina, ")")
 

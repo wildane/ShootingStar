@@ -1,6 +1,8 @@
 @tool
 extends Asteroid
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 ## Biome Koloni Ant (Part 2): planet/pulau terapung.
 ## Guna semula logik Asteroid sedia ada (bentuk poligon, dalam_asteroid dan
 ## tukar state BaseState/AngkasaState). Bentuk tanah ialah poligon tak seragam
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_tepi_glow = get_node_or_null("TepiGlow") as Line2D
 	_sedia_bentuk()
 	_kemas_hiasan()
+	_mainkan_hiasan_masuk()
 	_bina_grid_navigasi()
 	_bina_ambient()
 	_mula_koloni_semut()
@@ -59,6 +62,16 @@ func _ready() -> void:
 
 func _klien_mp() -> bool:
 	return NetworkManager.aktif and not NetworkManager.mod_server
+
+func _mainkan_hiasan_masuk() -> void:
+	var senarai: Array = []
+	for nama_bekas in ["HiasanKoloniAnt", "TelurSemut"]:
+		var bekas := get_node_or_null(nama_bekas)
+		if bekas == null:
+			continue
+		for anak in bekas.get_children():
+			senarai.append(anak)
+	AnimasiMasukRef.mainkan_hiasan(senarai, global_position)
 
 
 func _mula_koloni_semut() -> void:
@@ -114,6 +127,7 @@ func _lahir_semut(jenis: String) -> Node2D:
 	semut.set("benih", _kira_lahir_semut * 17 + (11 if jenis == "worker" else 101))
 	semut.position = posisi
 	add_child(semut)
+	AnimasiMasukRef.mainkan(semut, AnimasiMasukRef.JENIS_SEMUT)
 	if semut.has_signal("semut_mati"):
 		semut.connect("semut_mati", Callable(self, "_on_semut_mati"))
 	if jenis == "worker":

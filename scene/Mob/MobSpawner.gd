@@ -1,6 +1,8 @@
 @tool
 extends Area2D
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 @export_group("Spawner Settings")
 @export var mob_scene: PackedScene 
 @export var spawn_radius: float = 300.0:
@@ -400,6 +402,7 @@ func spawn_mob() -> void:
 	
 	container.add_child(mob)
 	mob.global_position = spawn_pos
+	AnimasiMasukRef.mainkan(mob, AnimasiMasukRef.jenis_mob(mob))
 	
 	# 🔥 KUNCI PEMBAIKAN 1: Menggunakan tree_exiting untuk mengesan detik awal kematian mob
 	if not mob.tree_exiting.is_connected(_on_mob_destroyed):

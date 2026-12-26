@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 
 # ==========================================================
 # AQUA HUSK MINI BOSS - penjaga TheAquaHusk (starting zone)
@@ -418,6 +419,7 @@ func _tinggalkan_mayat() -> void:
 		(mayat as Node2D).global_rotation = global_rotation
 	if sprite and mayat.has_method("guna_rupa"):
 		mayat.guna_rupa(sprite, skala_asas)
+	AnimasiMasukRef.mainkan(mayat, AnimasiMasukRef.JENIS_MAYAT)
 
 
 func _sedia_hidup(pertama_kali: bool) -> void:

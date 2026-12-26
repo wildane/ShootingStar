@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 ## Semut hidup Koloni Ant (Part 3).
 ## Guna corak mob sedia ada: hp/max_hp, take_damage, SasaranPemain, JenisMob
 ## dan DropComponent. Tingkah laku: patrol sekitar sarang atas pulau, kejar
@@ -416,6 +418,7 @@ func _tinggal_mayat() -> void:
 		mayat.set_meta("rotasi_asas", (mayat as Node2D).global_rotation)
 	if _sprite != null and mayat.has_method("guna_rupa"):
 		mayat.call("guna_rupa", _sprite, _skala_asal)
+	AnimasiMasukRef.mainkan(mayat, AnimasiMasukRef.JENIS_MAYAT)
 
 
 ## Animasi mati cermin klien (tanpa drop/bunyi tempatan).

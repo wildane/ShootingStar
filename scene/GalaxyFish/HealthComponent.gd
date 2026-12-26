@@ -1,5 +1,7 @@
 extends Node
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 @export_group("Health Settings")
 @export var max_hp: int = 5
 @export var panic_duration: float = 1.5
@@ -166,6 +168,7 @@ func tinggal_mayat() -> void:
 		# Simpan posisi/rotasi asas untuk apungan yang sama di semua klien.
 		mayat.set_meta("posisi_asas", (mayat as Node2D).global_position)
 		mayat.set_meta("rotasi_asas", (mayat as Node2D).global_rotation)
+	AnimasiMasukRef.mainkan(mayat, AnimasiMasukRef.JENIS_MAYAT)
 
 
 # Serpihan tenaga kecil yang keluar bila ikan mati.

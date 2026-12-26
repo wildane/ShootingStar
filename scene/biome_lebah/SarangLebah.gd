@@ -1,6 +1,8 @@
 class_name SarangLebah
 extends Area2D
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
@@ -237,6 +239,7 @@ func _semak_ratu() -> void:
 		if jauh.length() > 1.0:
 			hala = jauh.normalized()
 	ratu.global_position = global_position + hala.rotated(randf_range(-0.6, 0.6)) * randf_range(24.0, 44.0)
+	AnimasiMasukRef.mainkan(ratu, AnimasiMasukRef.JENIS_MOB_TERBANG)
 	if ibu.has_method("daftar_ratu"):
 		ibu.daftar_ratu(ratu)
 	Sfx.mainkan_di(bunyi_ratu, global_position, -5.0)

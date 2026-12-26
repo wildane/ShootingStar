@@ -1,5 +1,7 @@
 extends Node2D
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 ## Biome lebah: dibina sepenuhnya dalam kod supaya mudah dialih dan dilaras.
 ## Biome ini ada TIGA koloni robot yang masing-masing ada sarang, PNG, warna,
 ## bunyi, bilangan lebah dan ratu sendiri:
@@ -200,6 +202,11 @@ func _siap_isi_statik() -> void:
 	for kristal in _anak_berawalan("KristalMadu"):
 		if not kristal.is_in_group("KristalMadu"):
 			kristal.add_to_group("KristalMadu")
+	var senarai_hias: Array = []
+	for anak in get_children():
+		if anak is Node2D and _ialah_isi_statik(anak as Node2D):
+			senarai_hias.append(anak)
+	AnimasiMasukRef.mainkan_hiasan(senarai_hias, global_position)
 
 
 func _ialah_isi_statik(nod: Node2D) -> bool:
@@ -334,6 +341,7 @@ func _bina_kritter() -> void:
 			kritter.set("jarak_roam", rng.randf_range(150.0, 260.0))
 			add_child(kritter)
 			kritter.global_position = _posisi_bebas(240.0, jejari_biome * 0.95, 190.0)
+			AnimasiMasukRef.mainkan(kritter, AnimasiMasukRef.JENIS_MOB_TERBANG, {"isipadu": -23.0})
 
 
 ## Titik pejal/zon larangan atau terlalu dekat mob lain.
@@ -404,6 +412,7 @@ func _lahir(ki: int, indeks: int) -> void:
 	var lebah = adegan.instantiate()
 	add_child(lebah)
 	lebah.global_position = data["posisi"]
+	AnimasiMasukRef.mainkan(lebah, AnimasiMasukRef.JENIS_MOB_TERBANG)
 	data["hidup"] = true
 	data["baki"] = 0.0
 	if lebah.has_signal("mati"):

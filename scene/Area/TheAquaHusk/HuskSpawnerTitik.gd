@@ -1,6 +1,8 @@
 @tool
 extends Area2D
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 ## Spawner husk berasaskan titik tetap Marker2D.
 ## Hanya mengurus titik Marker2D, min_mobs/max_mobs, respawn_time, mob_scene
 ## dan spawner_id untuk save/load. Tiada spawn dalam editor.
@@ -160,6 +162,7 @@ func spawn_mob() -> void:
 	var mob = mob_scene.instantiate()
 	container.add_child(mob)
 	mob.global_position = spawn_pos
+	AnimasiMasukRef.mainkan(mob, AnimasiMasukRef.jenis_mob(mob))
 	var indeks: int = _pilih_indeks_titik(spawn_pos)
 	if indeks >= 0:
 		mob.set_meta("titik_spawn", indeks)

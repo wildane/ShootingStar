@@ -202,6 +202,14 @@ func _ready() -> void:
 	_sedia("railgun_on")
 	_sedia("railgun_off")
 	_sedia("respawn")
+	# Bunyi lembut animasi masuk objek (mob, meteorit, hiasan, harvest).
+	_sedia("masuk_tanah")
+	_sedia("masuk_terbang")
+	_sedia("masuk_ikan")
+	_sedia("masuk_semut")
+	_sedia("masuk_meteor")
+	_sedia("masuk_hias")
+	_sedia("masuk_tuai")
 	# Bunyi semut Koloni Ant (fail WAV sebenar dalam aset biome).
 	_sedia_fail("semut_idle")
 	_sedia_fail("semut_serang")
@@ -1298,6 +1306,8 @@ func _jana(nama: String) -> AudioStreamWAV:
 		return _jana_respawn()
 	if nama == "klik" or nama == "menu_buka" or nama == "menu_tutup":
 		return _jana_menu("menu_dapur")
+	if nama.begins_with("masuk_"):
+		return _jana_masuk(nama)
 	# Menu perabot: satu bunyi per jenis (lihat _jana_menu).
 	if nama.begins_with("menu_"):
 		return _jana_menu(nama)
@@ -1894,6 +1904,76 @@ func _jana_respawn() -> AudioStreamWAV:
 	_lulus_rendah(s, 5200.0)
 	_gema(s, 0.06, 0.18)
 	_normal(s, 0.72)
+	return _ke_stream(s, false)
+
+# ---- Bunyi lembut animasi masuk objek (tiada fail media) ------------
+func _jana_masuk(nama: String) -> AudioStreamWAV:
+	var tempoh: float = 0.42
+	if nama == "masuk_semut":
+		tempoh = 0.26
+	elif nama == "masuk_meteor":
+		tempoh = 0.52
+	elif nama == "masuk_hias":
+		tempoh = 0.46
+	elif nama == "masuk_tanah":
+		tempoh = 0.38
+	var n: int = int(KADAR * tempoh)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var desir := PackedFloat32Array()
+	desir.resize(n)
+	for i in n:
+		desir[i] = randf_range(-1.0, 1.0)
+	if nama == "masuk_hias":
+		_tambah_nada(s, KADAR, 0.0, 784.0, 0.24, 0.32, 16.0)
+		_tambah_nada(s, KADAR, 0.08, 1046.5, 0.28, 0.26, 14.0)
+		_gema(s, 0.08, 0.2)
+		_lulus_rendah(s, 5200.0)
+	elif nama == "masuk_tuai":
+		_tambah_nada(s, KADAR, 0.0, 392.0, 0.2, 0.38, 22.0)
+		_tambah_nada(s, KADAR, 0.04, 587.33, 0.2, 0.22, 20.0)
+		_lulus_rendah(s, 4600.0)
+	elif nama == "masuk_meteor":
+		var turun: PackedFloat32Array = desir.duplicate()
+		_lulus_jalur(turun, 900.0, 1.6)
+		for i in n:
+			var t: float = float(i) / float(KADAR)
+			var maju: float = clampf(t / tempoh, 0.0, 1.0)
+			var sampul: float = sin(PI * clampf(maju / 0.75, 0.0, 1.0))
+			s[i] += turun[i] * sampul * 1.6
+		var dentum: PackedFloat32Array = desir.duplicate()
+		_lulus_rendah(dentum, 170.0)
+		var i0: int = int(tempoh * 0.62 * float(KADAR))
+		for i in range(i0, n):
+			var t2: float = float(i - i0) / float(KADAR)
+			var sampul2: float = exp(-t2 * 26.0) * (1.0 - exp(-t2 * 180.0))
+			s[i] += dentum[i] * sampul2 * 2.2
+		_lulus_rendah(s, 4200.0)
+	else:
+		var rendah: PackedFloat32Array = desir.duplicate()
+		var kf: float = 420.0
+		if nama == "masuk_ikan":
+			kf = 680.0
+		elif nama == "masuk_terbang":
+			kf = 1500.0
+		elif nama == "masuk_semut":
+			kf = 950.0
+		_lulus_jalur(rendah, kf, 1.4)
+		var f_dasar: float = 180.0
+		if nama == "masuk_terbang":
+			f_dasar = 260.0
+		elif nama == "masuk_ikan":
+			f_dasar = 320.0
+		elif nama == "masuk_semut":
+			f_dasar = 520.0
+		for i in n:
+			var t3: float = float(i) / float(KADAR)
+			var maju3: float = clampf(t3 / tempoh, 0.0, 1.0)
+			var sampul3: float = sin(PI * maju3)
+			s[i] += rendah[i] * sampul3 * 0.8
+			s[i] += sin(TAU * lerpf(f_dasar, f_dasar * 0.72, maju3) * t3) * exp(-t3 * 12.0) * 0.22
+		_lulus_rendah(s, 4800.0)
+	_normal(s, 0.62)
 	return _ke_stream(s, false)
 
 func _jana_rancang_ok() -> AudioStreamWAV:

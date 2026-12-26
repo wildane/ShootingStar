@@ -1,6 +1,8 @@
 @tool
 extends Area2D
 
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+
 @export_group("Spawner Settings")
 @export var meteorite_scene: PackedScene
 @export var spawn_radius: float = 300.0:
@@ -116,6 +118,7 @@ func spawn_meteorite_at_position(global_pos: Vector2) -> void:
 	meteorite.global_position = global_pos
 	meteorite.global_center_position = global_position
 	meteorite.max_radius = spawn_radius
+	AnimasiMasukRef.mainkan(meteorite, AnimasiMasukRef.JENIS_METEORIT)
 	
 	# Menggunakan tree_exiting supaya spawner mengesan kematian meteor dengan merta
 	if not meteorite.tree_exiting.is_connected(_on_meteorite_destroyed):

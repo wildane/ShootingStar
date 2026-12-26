@@ -8,6 +8,7 @@ extends Node
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
 const METEOR_SCENE := preload("res://scene/meteorite/meteoritecluster.tscn")
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
 const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
@@ -1808,6 +1809,14 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 	var pemain_tempatan := _pemain_tempatan()
 	if pemain_tempatan != null and is_instance_valid(pemain_tempatan):
 		_kecualikan_mob_pemain(pemain_tempatan)
+	var jenis_masuk: String = AnimasiMasukRef.JENIS_MOB_TANAH
+	if jenis.begins_with("lebah"):
+		jenis_masuk = AnimasiMasukRef.JENIS_MOB_TERBANG
+	elif jenis == "fish" or jenis == "piranha" or jenis == "putter":
+		jenis_masuk = AnimasiMasukRef.JENIS_IKAN
+	elif jenis.begins_with("semut"):
+		jenis_masuk = AnimasiMasukRef.JENIS_SEMUT
+	AnimasiMasukRef.mainkan(musuh, jenis_masuk)
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_MUSUH, id))
 
 func _kemas_kini_musuh(nod, hp: int) -> void:
@@ -2147,6 +2156,7 @@ func _spawn_mayat_server(id: String, pos: Vector2, rot: float, jumlah_harvest: i
 	# dimatikan oleh meta dari_server.
 	mayat.set_process(true)
 	mayat.set_physics_process(false)
+	AnimasiMasukRef.mainkan(mayat, AnimasiMasukRef.JENIS_MAYAT)
 	_mayat_server[id] = mayat
 
 func _buang_mayat_server(id: String) -> void:
@@ -5160,6 +5170,7 @@ func _spawn_meteorit(id: String, pos: Vector2, rot: float, hp: int) -> void:
 	# dengan meteorit/batu server kekal sama seperti singleplayer).
 	met.add_to_group("MeteoritLombongMP")
 	_kemas_kini_meteorit(met, hp)
+	AnimasiMasukRef.mainkan(met, AnimasiMasukRef.JENIS_METEORIT)
 	_meteorit[id] = met
 
 func _kemas_kini_meteorit(nod, hp: int) -> void:
