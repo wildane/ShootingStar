@@ -11,8 +11,9 @@ const WARNA_AMARAN: Color = Color(1.0, 0.78, 0.35, 1.0)
 ## padding lutsinar besar; region dipotong supaya saiz nampak setanding hati.
 const SAIZ_IKON_BERAT: float = 22.0
 const BERAT_REGION: Rect2 = Rect2(72.0, 72.0, 112.0, 112.0)
-## Di bawah baris FPS/CPU/Mem (4..30 px) supaya tidak bertindih.
-const JIDAR_ATAS: float = 32.0
+## Kedudukan tinggi asal dekat atas skrin; pertindihan dengan teks debug
+## FPS/CPU/Mem dibenarkan.
+const JIDAR_ATAS: float = 6.0
 
 var _bar_hp: HpBar
 var _bar_tenaga: HpBar
@@ -37,7 +38,7 @@ func _ready() -> void:
 	susunan.anchor_bottom = 0.0
 	susunan.offset_left = -lebar * 0.5
 	susunan.offset_right = lebar * 0.5
-	# Turun ke bawah status bar/notch; inset 0 = 32 px (bawah FPS/CPU/Mem).
+	# Turun ke bawah status bar/notch; inset 0 = 6 px (tinggi dekat atas).
 	SafeArea.alih_atas(susunan, JIDAR_ATAS, JIDAR_ATAS + HpBar.SAIZ_MENEGAK.y)
 	add_child(susunan)
 

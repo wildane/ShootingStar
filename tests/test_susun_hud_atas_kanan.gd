@@ -7,10 +7,11 @@ extends Node2D
 ## Semakan:
 ## - Butang atas HUD kanan (slot interaksi/Board/Inventori) sejajar mendatar
 ##   dengan BuildButton: pusat y sama, tetapi tidak bertindih dengannya.
-## - Kumpulan Weight, HP, tenaga berpusat pada skrin dan sebaris mendatar.
-## - HUD atas berada di bawah baris FPS/CPU/Mem dan tidak bertindih dengan
-##   HUD kanan atau zon pause kanan atas (iPhone).
-## - Offset asas (17 px HUD kanan, 32 px HUD atas, -55..55 tengah) kekal.
+## - Kumpulan Weight, HP, tenaga berpusat pada skrin, sebaris mendatar dan
+##   berada tinggi dekat atas; pertindihan dengan teks debug FPS/CPU/Mem
+##   dibenarkan tetapi baris debug tidak dialih atau dikecilkan.
+## - HUD atas tidak bertindih dengan HUD kanan atau zon pause kanan atas.
+## - Offset asas (17 px HUD kanan, 6 px HUD atas, -55..55 tengah) kekal.
 ## Jalankan dengan `-- --mod=mp` untuk semak dalam MP.
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
@@ -18,7 +19,7 @@ const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const SHIP := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const INSET_IPHONE: float = 33.75
 const JIDAR_KANAN: float = 17.0
-const JIDAR_ATAS_HUD: float = 32.0
+const JIDAR_ATAS_HUD: float = 6.0
 const LEBAR_HUD: float = 34.0 * 3.0 + 4.0 * 2.0
 
 var lulus: bool = true
@@ -115,9 +116,8 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 	kapal.queue_free()
 	await _tunggu(40)
 
-	# 3) Kumpulan Weight/HP/tenaga berpusat dan tidak bertindih FPS/HUD kanan.
+	# 3) Kumpulan Weight/HP/tenaga berpusat, tinggi dan tidak bertindih HUD kanan.
 	var rs: Rect2 = susunan.get_global_rect()
-	var rf: Rect2 = fps.get_global_rect()
 	_semak(_dekat(rs.get_center().x, skrin.x * 0.5),
 		"%s: kumpulan Weight/HP/tenaga berpusat pada skrin (%.2f vs %.2f)"
 		% [tag, rs.get_center().x, skrin.x * 0.5])
@@ -130,9 +130,10 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 			and _dekat(susunan.offset_bottom, JIDAR_ATAS_HUD + 68.0 + inset),
 		"%s: offset menegak HUD atas kekal (%.2f..%.2f)"
 		% [tag, susunan.offset_top, susunan.offset_bottom])
-	_semak(rs.position.y >= rf.end.y - 0.01,
-		"%s: HUD atas di bawah baris FPS/CPU/Mem (HUD %.2f, FPS bawah %.2f)"
-		% [tag, rs.position.y, rf.end.y])
+	_semak(_dekat(fps.offset_top, 4.0 + inset) and _dekat(fps.offset_left, 56.0)
+			and _dekat(fps.offset_right, 276.0),
+		"%s: baris debug FPS/CPU/Mem tidak dialih atau dikecilkan (atas %.2f)"
+		% [tag, fps.offset_top])
 	_semak(not rs.intersects(rk),
 		"%s: HUD atas tidak bertindih dengan lajur HUD kanan" % tag)
 	if inset > 0.0:

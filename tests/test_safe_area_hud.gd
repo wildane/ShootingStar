@@ -107,9 +107,9 @@ func _jalan() -> void:
 	lapis_hud.add_child(hud_no_notch)
 	await get_tree().process_frame
 	var susunan0 := _cari_hbox(hud_no_notch)
-	_semak(susunan0 != null and _dekat(susunan0.offset_top, 32.0)
-		and _dekat(susunan0.offset_bottom, 100.0),
-		"SA10: inset 0 bar HP/tenaga/berat di bawah FPS/CPU/Mem (32..100)")
+	_semak(susunan0 != null and _dekat(susunan0.offset_top, 6.0)
+		and _dekat(susunan0.offset_bottom, 74.0),
+		"SA10: inset 0 bar HP/tenaga/berat kekal tinggi dekat atas (6..74)")
 	hud_no_notch.free()
 
 	var hud_notch := Control.new()
@@ -119,8 +119,8 @@ func _jalan() -> void:
 	lapis_hud.add_child(hud_notch)
 	await get_tree().process_frame
 	var susunan1 := _cari_hbox(hud_notch)
-	_semak(susunan1 != null and _dekat(susunan1.offset_top, 32.0 + INSET_JANGKAAN)
-		and _dekat(susunan1.offset_bottom, 100.0 + INSET_JANGKAAN),
+	_semak(susunan1 != null and _dekat(susunan1.offset_top, 6.0 + INSET_JANGKAAN)
+		and _dekat(susunan1.offset_bottom, 74.0 + INSET_JANGKAAN),
 		"SA11: bar HP/tenaga/berat turun ikut inset (%.2f..%.2f)" % [
 			susunan1.offset_top if susunan1 != null else 0.0,
 			susunan1.offset_bottom if susunan1 != null else 0.0])
