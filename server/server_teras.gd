@@ -634,6 +634,8 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 		"tool_weapon": _normalis_tool_weapon_mp(klien.get("tool_weapon", {})),
 		"peralatan_dura": klien.get("peralatan_dura", {}) if typeof(klien.get("peralatan_dura", {})) == TYPE_DICTIONARY else {},
 		"tool_weapon_dura": klien.get("tool_weapon_dura", {}) if typeof(klien.get("tool_weapon_dura", {})) == TYPE_DICTIONARY else {},
+		"peralatan_uid": klien.get("peralatan_uid", {}) if typeof(klien.get("peralatan_uid", {})) == TYPE_DICTIONARY else {},
+		"tool_weapon_uid": klien.get("tool_weapon_uid", {}) if typeof(klien.get("tool_weapon_uid", {})) == TYPE_DICTIONARY else {},
 		"equip_dipindah": equip_dipindah,
 		"jantina": "perempuan" if str(klien.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki",
 		"kepala": kepala,
@@ -789,6 +791,8 @@ func _muat_lokasi() -> void:
 				"tool_weapon": v.get("tool_weapon", {}),
 				"peralatan_dura": v.get("peralatan_dura", {}),
 				"tool_weapon_dura": v.get("tool_weapon_dura", {}),
+				"peralatan_uid": v.get("peralatan_uid", {}),
+				"tool_weapon_uid": v.get("tool_weapon_uid", {}),
 				"jantina": v.get("jantina", "lelaki"),
 				"kepala": v.get("kepala", 87),
 			}

@@ -85,6 +85,11 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 			satu["kuantiti"] = 1
 			satu.erase("masa_tamat")
 			DurabilityRef.siapkan(satu)
+			if DurabilityRef.ada(id_masuk):
+				if i == 0:
+					DurabilityRef.pastikan_uid(satu)
+				else:
+					satu["uid"] = DurabilityRef.uid_baru()
 			senarai_barang.append(satu)
 		if not senyap:
 			inventory_dikemaskini.emit()
@@ -135,7 +140,43 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 # (punca fps drop). Simpanan dibuat oleh autosave/manual save sahaja.
 func kemas_kini_selepas_batch() -> void:
 	DurabilityRef.pecah_senarai(senarai_barang)
+	DurabilityRef.pastikan_uid_senarai(senarai_barang)
 	inventory_dikemaskini.emit()
+
+## Cari entri tepat ikut uid ("" jika tiada).
+func cari_entri_uid(uid_item: String) -> Dictionary:
+	var idx: int = DurabilityRef.cari_indeks_uid(senarai_barang, uid_item)
+	if idx >= 0 and typeof(senarai_barang[idx]) == TYPE_DICTIONARY:
+		return senarai_barang[idx]
+	return {}
+
+## Tolak tepat satu unit mengikut uid salinan (guna laluan MP dengan uid).
+func tolak_item_uid(uid_item: String, id_barang: String = "", kuantiti: int = 1) -> bool:
+	if uid_item == "":
+		return tolak_item(id_barang, kuantiti)
+	if not _memulihkan and has_node("/root/NetworkManager") and NetworkManager.aktif and NetworkManager.is_ready and not NetworkManager.mod_server:
+		NetworkManager.inventori_buang(id_barang, kuantiti, uid_item)
+		return true
+	if kuantiti <= 0:
+		return true
+	var idx: int = DurabilityRef.cari_indeks_uid(senarai_barang, uid_item)
+	if idx < 0:
+		return false
+	var barang = senarai_barang[idx]
+	if typeof(barang) != TYPE_DICTIONARY:
+		return false
+	if id_barang != "" and str(barang.get("id", "")) != id_barang:
+		return false
+	var ada: int = int(barang.get("kuantiti", 0))
+	var ambil: int = mini(ada, kuantiti)
+	if ambil <= 0:
+		return false
+	barang["kuantiti"] = ada - ambil
+	StatusPemainRef.potong_tamat(barang, ambil)
+	if int(barang.get("kuantiti", 0)) <= 0:
+		senarai_barang.remove_at(idx)
+	inventory_dikemaskini.emit()
+	return true
 
 func tolak_item(id_barang: String, kuantiti_ditolak: int) -> bool:
 	# Mod multiplayer: beg dimiliki server. Jangan tolak tempatan; hantar

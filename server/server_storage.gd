@@ -28,7 +28,8 @@ func _storage_bersih_simpanan(mentah) -> Array:
 			continue
 		var nama_item := EquipAurora.nama_kanonik(id, str(e.get("nama", "Item")))
 		if not boleh_stack_item(id) or DurabilityRef.ada(id):
-			for i in k:
+			var ulang_st: int = k if not boleh_stack_item(id) else k
+			for i in ulang_st:
 				var satu_st := {
 					"id": id,
 					"nama": nama_item,
@@ -37,6 +38,13 @@ func _storage_bersih_simpanan(mentah) -> Array:
 					"kuantiti": 1,
 				}
 				DurabilityRef.siapkan(satu_st, e)
+				if DurabilityRef.ada(id):
+					if i == 0 and DurabilityRef.uid(satu_st) != "":
+						pass
+					elif i == 0:
+						DurabilityRef.pastikan_uid(satu_st)
+					else:
+						satu_st["uid"] = DurabilityRef.uid_baru()
 				hasil.append(satu_st)
 			continue
 		# Kekalkan setiap entri stack berasingan supaya hasil Split Half tidak
@@ -595,21 +603,31 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		return
 	if aksi == "simpan":
 		var senarai: Array = _konteks_inventori_email(email)
-		var idx_exact: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
-		var indeks := idx_exact
+		DurabilityRef.pastikan_uid_senarai(senarai)
+		var uid_req := str(data.get("uid", ""))
+		var idx_exact: int = -1
+		var indeks := -1
 		var idx_dura := -1
-		if idx_exact < 0 and DurabilityRef.ada(id_item) and data.has("durability"):
-			var dura_cari: int = int(data.get("durability", 100))
-			for i in senarai.size():
-				if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item and DurabilityRef.nilai(senarai[i]) == dura_cari:
-					idx_dura = i
-					indeks = i
-					break
-		if indeks < 0:
-			for i in senarai.size():
-				if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item:
-					indeks = i
-					break
+		if uid_req != "":
+			idx_exact = DurabilityRef.cari_indeks_uid(senarai, uid_req)
+			if idx_exact >= 0 and str((senarai as Array)[idx_exact].get("id", "")) != id_item:
+				idx_exact = -1
+			indeks = idx_exact
+		else:
+			idx_exact = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
+			indeks = idx_exact
+			if idx_exact < 0 and DurabilityRef.ada(id_item) and data.has("durability"):
+				var dura_cari: int = int(data.get("durability", 100))
+				for i in senarai.size():
+					if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item and DurabilityRef.nilai(senarai[i]) == dura_cari:
+						idx_dura = i
+						indeks = i
+						break
+			if indeks < 0:
+				for i in senarai.size():
+					if typeof(senarai[i]) == TYPE_DICTIONARY and str(senarai[i].get("id", "")) == id_item:
+						indeks = i
+						break
 		if indeks < 0:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)
@@ -653,6 +671,13 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 					"kuantiti": 1,
 				}
 				DurabilityRef.siapkan(st_baru, sumber)
+				if DurabilityRef.ada(id_item):
+					if i == 0 and DurabilityRef.uid(st_baru) != "":
+						pass
+					elif i == 0:
+						DurabilityRef.pastikan_uid(st_baru)
+					else:
+						st_baru["uid"] = DurabilityRef.uid_baru()
 				simpanan.append(st_baru)
 		else:
 			var ketemu := false
@@ -680,21 +705,30 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		return
 	if aksi == "ambil":
 		var simpanan2: Array = _storage_bersih_simpanan(state.get("simpanan", []))
-		var idx_exact2: int = _cari_indeks_entri_ikut_id(simpanan2, id_item, int(data.get("indeks", -1)))
-		var indeks2 := idx_exact2
+		var uid_req2 := str(data.get("uid", ""))
+		var idx_exact2: int = -1
+		var indeks2 := -1
 		var idx_dura2 := -1
-		if idx_exact2 < 0 and DurabilityRef.ada(id_item) and data.has("durability"):
-			var dura_a: int = int(data.get("durability", 100))
-			for i in simpanan2.size():
-				if typeof(simpanan2[i]) == TYPE_DICTIONARY and str(simpanan2[i].get("id", "")) == id_item and DurabilityRef.nilai(simpanan2[i]) == dura_a:
-					idx_dura2 = i
-					indeks2 = i
-					break
-		if indeks2 < 0:
-			for i in simpanan2.size():
-				if str(simpanan2[i].get("id", "")) == id_item:
-					indeks2 = i
-					break
+		if uid_req2 != "":
+			idx_exact2 = DurabilityRef.cari_indeks_uid(simpanan2, uid_req2)
+			if idx_exact2 >= 0 and str((simpanan2 as Array)[idx_exact2].get("id", "")) != id_item:
+				idx_exact2 = -1
+			indeks2 = idx_exact2
+		else:
+			idx_exact2 = _cari_indeks_entri_ikut_id(simpanan2, id_item, int(data.get("indeks", -1)))
+			indeks2 = idx_exact2
+			if idx_exact2 < 0 and DurabilityRef.ada(id_item) and data.has("durability"):
+				var dura_a: int = int(data.get("durability", 100))
+				for i in simpanan2.size():
+					if typeof(simpanan2[i]) == TYPE_DICTIONARY and str(simpanan2[i].get("id", "")) == id_item and DurabilityRef.nilai(simpanan2[i]) == dura_a:
+						idx_dura2 = i
+						indeks2 = i
+						break
+			if indeks2 < 0:
+				for i in simpanan2.size():
+					if str(simpanan2[i].get("id", "")) == id_item:
+						indeks2 = i
+						break
 		if indeks2 < 0:
 			_hantar(id, _storage_data(state))
 			_hantar_inventori(id)

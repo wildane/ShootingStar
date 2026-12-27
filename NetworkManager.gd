@@ -746,28 +746,36 @@ static func ikon_item(data_barang: Dictionary) -> Texture2D:
 	return ikon_dari_scene(str(data_barang.get("scene_path", "")))
 
 ## Hantar tindakan buang item ke server: server yang sahkan stok.
-func inventori_buang(id_barang: String, jumlah: int = 1) -> void:
+func inventori_buang(id_barang: String, jumlah: int = 1, uid_item: String = "") -> void:
 	if id_barang == "" or jumlah <= 0:
 		return
-	send({"type": "inventori_buang", "id": id_barang, "jumlah": jumlah})
+	var mesej := {"type": "inventori_buang", "id": id_barang, "jumlah": jumlah}
+	if uid_item != "":
+		mesej["uid"] = uid_item
+	send(mesej)
 
 ## Hantar tindakan pindah item: arah "ke_kapal" atau "ke_beg".
-func inventori_pindah(id_barang: String, jumlah: int, arah: String) -> void:
+func inventori_pindah(id_barang: String, jumlah: int, arah: String, uid_item: String = "") -> void:
 	if id_barang == "" or jumlah <= 0:
 		return
-	send({"type": "inventori_pindah", "id": id_barang, "jumlah": jumlah, "arah": arah})
+	var mesej := {"type": "inventori_pindah", "id": id_barang, "jumlah": jumlah, "arah": arah}
+	if uid_item != "":
+		mesej["uid"] = uid_item
+	send(mesej)
 
 ## Minta server hantar semula inventori (selepas beg tempatan ubah).
 func inventori_minta() -> void:
 	send({"type": "inventori_minta"})
 
 ## Pindah 1 unit equipment antara inventori pemain dan slot equipment (MP).
-func equip_aksi(id_barang: String, slot: String, pakai: bool, durability: int = -1) -> void:
+func equip_aksi(id_barang: String, slot: String, pakai: bool, durability: int = -1, uid_item: String = "") -> void:
 	if id_barang == "" or slot == "":
 		return
 	var mesej := {"type": "equip_aksi", "id": id_barang, "slot": slot, "pakai": pakai}
 	if durability >= 0:
 		mesej["durability"] = durability
+	if uid_item != "":
+		mesej["uid"] = uid_item
 	send(mesej)
 
 ## Hantar durability peralatan yang dipakai ke server MP.

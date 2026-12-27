@@ -831,13 +831,17 @@ func _senarai_repair() -> Array[Dictionary]:
 	var hasil: Array[Dictionary] = []
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null and typeof(inv.get("senarai_barang")) == TYPE_ARRAY:
+		DurabilityRef.pastikan_uid_senarai(inv.get("senarai_barang"))
 		for e in inv.get("senarai_barang"):
 			if typeof(e) == TYPE_DICTIONARY:
 				var en: Dictionary = _entri_repair(e, "pemain")
 				if not en.is_empty():
 					hasil.append(en)
 	for peti in _senarai_simpanan_berdekatan():
-		for e in peti.get("simpanan"):
+		var simpanan_peti = peti.get("simpanan")
+		if typeof(simpanan_peti) == TYPE_ARRAY:
+			DurabilityRef.pastikan_uid_senarai(simpanan_peti)
+		for e in simpanan_peti:
 			if typeof(e) == TYPE_DICTIONARY:
 				var en2: Dictionary = _entri_repair(e, "storan")
 				if not en2.is_empty():
@@ -862,6 +866,7 @@ func _senarai_scrap() -> Array[Dictionary]:
 	if inv == null or typeof(inv.get("senarai_barang")) != TYPE_ARRAY:
 		return hasil
 	var i: int = 0
+	DurabilityRef.pastikan_uid_senarai(inv.get("senarai_barang"))
 	for e in inv.get("senarai_barang"):
 		if typeof(e) != TYPE_DICTIONARY:
 			i += 1
@@ -1014,13 +1019,18 @@ func _selesai_dur() -> void:
 		return
 	if _rangkaian_klien():
 		var aksi: String = "repair_item" if mod == "repair" else "scrap_item"
-		NetworkManager.send({
+		var data_mesej: Dictionary = e.get("data", {})
+		var mesej_dur: Dictionary = {
 			"type": aksi, "id": str(e.get("id", "")),
 			"durability": int(e.get("durability", 0)),
 			"sumber": str(e.get("sumber", "pemain")),
 			"slot": str(e.get("slot", "")), "jenis": str(e.get("jenis", "")),
 			"x": global_position.x, "y": global_position.y,
-		})
+		}
+		var uid_m: String = DurabilityRef.uid(data_mesej)
+		if uid_m != "":
+			mesej_dur["uid"] = uid_m
+		NetworkManager.send(mesej_dur)
 		_kemas_kini_ui()
 		return
 	if mod == "repair":
@@ -1056,6 +1066,12 @@ func _selesai_dur() -> void:
 		var arr: Array = inv.get("senarai_barang")
 		var dibuang: bool = false
 		if not SusunRef.boleh_stack(id_s):
+			DurabilityRef.pastikan_uid_senarai(arr)
+			var idx_scrap: int = DurabilityRef.cari_indeks_identiti(arr, data_s)
+			if idx_scrap >= 0 and str(arr[idx_scrap].get("id", "")) == id_s:
+				arr.remove_at(idx_scrap)
+				dibuang = true
+		if not dibuang:
 			for i in range(arr.size() - 1, -1, -1):
 				if typeof(arr[i]) == TYPE_DICTIONARY and is_same(arr[i], data_s):
 					arr.remove_at(i)

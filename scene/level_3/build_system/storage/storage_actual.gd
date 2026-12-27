@@ -26,6 +26,7 @@ const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const IKON_BELAH := preload("res://scene/Inventory/ikon_split_half.png")
 
@@ -130,6 +131,7 @@ var _panel_repair = null
 var _ukuran_slot: float = SAIZ_SLOT_LALAI
 ## Barang yang sedang dipaparkan dalam ruang Description.
 var _id_keterangan: String = ""
+var _uid_keterangan: String = ""
 var _dari_simpanan_keterangan: bool = false
 var _data_keterangan: Dictionary = {}
 ## Halaman grid semasa dan teks carian (menapis kedua-dua grid).
@@ -615,6 +617,20 @@ func _id_sedang_dipakai(id_item: String) -> bool:
 		return false
 	return EquipAuroraRef.slot_aktif(pemain, slot)
 
+func _aurora_eq_lebih_tinggi_atau_sama(pemain: Node2D, slot: String, data_pilih) -> bool:
+	if pemain == null or slot == "" or not EquipAuroraRef.slot_aktif(pemain, slot):
+		return false
+	if typeof(data_pilih) != TYPE_DICTIONARY:
+		return false
+	var data_eq: Dictionary = DurabilityRef.data_aurora(pemain, slot)
+	if data_eq.is_empty():
+		return false
+	var u_eq: String = DurabilityRef.uid(data_eq)
+	var u_p: String = DurabilityRef.uid(data_pilih)
+	if u_eq != "" and u_eq == u_p:
+		return true
+	return DurabilityRef.nilai(data_eq) >= DurabilityRef.nilai(data_pilih)
+
 func _pemain_equipment() -> Node2D:
 	return _pemain_untuk_drop()
 
@@ -627,10 +643,21 @@ func _senarai_beg_ditapis() -> Array:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return hasil
+	DurabilityRef.pastikan_uid_senarai(inv.senarai_barang)
 	# Sembunyi SATU unit bagi setiap equipment yang dipakai; baki non-stack kekal.
 	# Model baharu sudah pindah unit equipped keluar dari inventori.
 	var pemain_eq := _pemain_equipment()
 	var sudah_dipindah: bool = pemain_eq != null and bool(pemain_eq.get_meta("equip_dipindah", false))
+	var sembunyi_uid: Dictionary = {}
+	if pemain_eq != null and not sudah_dipindah:
+		for slot_u in EquipAuroraRef.SLOTS:
+			var u_au: String = EquipAuroraRef.uid_slot(pemain_eq, str(slot_u))
+			if u_au != "":
+				sembunyi_uid[u_au] = true
+		for slot_tw_u in EquipSenjataRef.SLOTS:
+			var u_tw: String = EquipSenjataRef.uid_slot(pemain_eq, str(slot_tw_u))
+			if u_tw != "":
+				sembunyi_uid[u_tw] = true
 	var sudah_sembunyi: Dictionary = {}
 	for barang in inv.senarai_barang:
 		if typeof(barang) != TYPE_DICTIONARY:
@@ -639,6 +666,9 @@ func _senarai_beg_ditapis() -> Array:
 		if banyak <= 0:
 			continue
 		var id_barang: String = str(barang.get("id", ""))
+		var uid_b: String = DurabilityRef.uid(barang)
+		if uid_b != "" and bool(sembunyi_uid.get(uid_b, false)):
+			continue
 		if not sudah_dipindah and _id_sedang_dipakai(id_barang) and not bool(sudah_sembunyi.get(id_barang, false)):
 			sudah_sembunyi[id_barang] = true
 			banyak -= 1
@@ -750,6 +780,10 @@ func _slot_sama(data_slot: Dictionary, data_pilihan: Dictionary) -> bool:
 		return false
 	if InventoriSusunRef.boleh_stack(id):
 		return true
+	var u1: String = DurabilityRef.uid(data_slot)
+	var u2: String = DurabilityRef.uid(data_pilihan)
+	if u1 != "" or u2 != "":
+		return u1 != "" and u1 == u2
 	return is_same(data_slot, data_pilihan)
 
 # Satu slot grid: ikon kecil di tengah dan jumlah di penjuru bawah kanan.
@@ -1051,6 +1085,7 @@ func _kemas_kini_timer_keterangan() -> void:
 
 func _papar_keterangan(data: Dictionary, dari_simpanan: bool, slot_asal = null) -> void:
 	_id_keterangan = str(data.get("id", ""))
+	_uid_keterangan = DurabilityRef.uid(data)
 	_dari_simpanan_keterangan = dari_simpanan
 	_data_keterangan = data
 	var ikon = data.get("ikon")
@@ -1149,17 +1184,21 @@ func _segarkan_keterangan() -> void:
 func _data_masih_ada(data: Dictionary, dari_simpanan: bool) -> bool:
 	if data.is_empty():
 		return false
+	var u_data: String = DurabilityRef.uid(data)
 	if dari_simpanan:
 		for entri in simpanan:
-			if is_same(entri, data) and int(entri.get("kuantiti", 0)) > 0:
+			if typeof(entri) != TYPE_DICTIONARY or int(entri.get("kuantiti", 0)) <= 0:
+				continue
+			if is_same(entri, data) or (u_data != "" and DurabilityRef.uid(entri) == u_data):
 				return true
 		return false
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return false
 	for barang in inv.senarai_barang:
-		if typeof(barang) == TYPE_DICTIONARY and is_same(barang, data) \
-				and int(barang.get("kuantiti", 0)) > 0:
+		if typeof(barang) != TYPE_DICTIONARY or int(barang.get("kuantiti", 0)) <= 0:
+			continue
+		if is_same(barang, data) or (u_data != "" and DurabilityRef.uid(barang) == u_data):
 			return true
 	return false
 
@@ -1168,6 +1207,11 @@ func _cari_data_keterangan(dari_simpanan: bool):
 	if dari_simpanan:
 		if _dari_simpanan_keterangan and _data_masih_ada(_data_keterangan, true):
 			return _data_keterangan
+		if _uid_keterangan != "":
+			for entri_u in simpanan:
+				if typeof(entri_u) == TYPE_DICTIONARY and DurabilityRef.uid(entri_u) == _uid_keterangan \
+						and str(entri_u.get("id", "")) == _id_keterangan and int(entri_u.get("kuantiti", 0)) > 0:
+					return entri_u
 		var entri = _cari_entri(_id_keterangan)
 		if entri != null and int(entri.get("kuantiti", 0)) > 0:
 			return entri
@@ -1177,6 +1221,11 @@ func _cari_data_keterangan(dari_simpanan: bool):
 		return null
 	if not _dari_simpanan_keterangan and _data_masih_ada(_data_keterangan, false):
 		return _data_keterangan
+	if _uid_keterangan != "":
+		for barang_u in inv.senarai_barang:
+			if typeof(barang_u) == TYPE_DICTIONARY and DurabilityRef.uid(barang_u) == _uid_keterangan \
+					and str(barang_u.get("id", "")) == _id_keterangan and int(barang_u.get("kuantiti", 0)) > 0:
+				return barang_u
 	for barang in inv.senarai_barang:
 		if typeof(barang) == TYPE_DICTIONARY \
 				and str(barang.get("id", "")) == _id_keterangan \
@@ -1186,6 +1235,7 @@ func _cari_data_keterangan(dari_simpanan: bool):
 
 func _kosongkan_keterangan() -> void:
 	_id_keterangan = ""
+	_uid_keterangan = ""
 	_data_keterangan = {}
 	if is_instance_valid(ikon_keterangan):
 		ikon_keterangan.texture = null
@@ -1295,7 +1345,7 @@ func _kuantiti_ikut_berat_pemain(id: String, diminta: int) -> int:
 		berat_p, StatusPemainRef.HAD_BERAT_PEMAIN, id, diminta)
 
 func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: bool = false,
-		indeks: int = -1, durability: int = -1) -> void:
+		indeks: int = -1, durability: int = -1, uid_item: String = "") -> void:
 	if id_barang.is_empty():
 		return
 	var mesej := {
@@ -1311,6 +1361,8 @@ func _hantar_aksi_storan(aksi: String, id_barang: String, jumlah: int, drag: boo
 		mesej["indeks"] = indeks
 	if durability >= 0 and DurabilityRef.ada(id_barang):
 		mesej["durability"] = durability
+	if uid_item != "" and DurabilityRef.ada(id_barang):
+		mesej["uid"] = uid_item
 	NetworkManager.send(mesej)
 	# Bunyi sama seperti laluan SP selepas pindahan berjaya.
 	Sfx.mainkan("klik", -8.0)
@@ -1371,9 +1423,16 @@ func _buang_data_inv(data: Dictionary, id: String) -> bool:
 	if not InventoriSusunRef.boleh_stack(id):
 		var arr = inv.get("senarai_barang")
 		if typeof(arr) == TYPE_ARRAY:
-			for i in range((arr as Array).size() - 1, -1, -1):
-				if typeof(arr[i]) == TYPE_DICTIONARY and is_same(arr[i], data):
-					(arr as Array).remove_at(i)
+			DurabilityRef.pastikan_uid_senarai(arr)
+			var idx: int = DurabilityRef.cari_indeks_identiti(arr, data)
+			if idx >= 0 and str((arr as Array)[idx].get("id", "")) == id:
+				var uid_e: String = DurabilityRef.uid((arr as Array)[idx])
+				if _pelanggan_multiplayer():
+					if uid_e != "":
+						NetworkManager.inventori_buang(id, 1, uid_e)
+						return true
+				else:
+					(arr as Array).remove_at(idx)
 					inv.inventory_dikemaskini.emit()
 					return true
 		return false
@@ -1389,7 +1448,8 @@ func _pindah_satu(data: Dictionary, dari_simpanan: bool) -> void:
 	# Multiplayer: peti milik server. Hantar permintaan dan tunggu state rasmi.
 	if _pelanggan_multiplayer():
 		var dura_p: int = DurabilityRef.nilai(data) if (DurabilityRef.ada(id) and typeof(data) == TYPE_DICTIONARY) else -1
-		_hantar_aksi_storan("ambil" if dari_simpanan else "simpan", id, 1, false, -1, dura_p)
+		var uid_p: String = DurabilityRef.uid(data) if (DurabilityRef.ada(id) and typeof(data) == TYPE_DICTIONARY) else ""
+		_hantar_aksi_storan("ambil" if dari_simpanan else "simpan", id, 1, false, -1, dura_p, uid_p)
 		return
 	if inv == null:
 		return
@@ -1456,9 +1516,12 @@ func _id_dan_kuantiti_slot(data) -> Array:
 
 func _cari_entri_untuk(data, id: String):
 	if typeof(data) == TYPE_DICTIONARY and not InventoriSusunRef.boleh_stack(id):
-		for entri in simpanan:
-			if is_same(entri, data) and int(entri.get("kuantiti", 0)) > 0:
-				return entri
+		DurabilityRef.pastikan_uid_senarai(simpanan)
+		var idx: int = DurabilityRef.cari_indeks_identiti(simpanan, data)
+		if idx >= 0 and int((simpanan as Array)[idx].get("kuantiti", 0)) > 0 \
+				and str((simpanan as Array)[idx].get("id", "")) == id:
+			return simpanan[idx]
+		return null
 	return _cari_entri(id)
 
 # Masukkan kepingan satu jenis barang dari beg ke dalam peti (seret stack).
@@ -1491,7 +1554,8 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 			jumlah_mp = clampi(kuantiti_slot, 1, maxi(ada_total, 1))
 		var indeks_mp: int = InventoriSusunRef.cari_indeks_entri(senarai_p, data_dict) if stack_berbilang else -1
 		var dura_mp: int = DurabilityRef.nilai(data_dict) if (DurabilityRef.ada(id) and not data_dict.is_empty()) else -1
-		_hantar_aksi_storan("simpan", id, jumlah_mp, sebagai_seret, indeks_mp, dura_mp)
+		var uid_mp: String = DurabilityRef.uid(data_dict) if (DurabilityRef.ada(id) and not data_dict.is_empty()) else ""
+		_hantar_aksi_storan("simpan", id, jumlah_mp, sebagai_seret, indeks_mp, dura_mp, uid_mp)
 		return
 	if inv == null:
 		return
@@ -1508,11 +1572,16 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 	var sumber: Dictionary = {}
 	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_p.size():
 		sumber = senarai_p[indeks_src]
+	DurabilityRef.pastikan_uid_senarai(senarai_p)
 	if sumber.is_empty() and not boleh_stack and not data_dict.is_empty():
 		for barang in inv.senarai_barang:
 			if typeof(barang) == TYPE_DICTIONARY and is_same(barang, data_dict):
 				sumber = barang
 				break
+		if sumber.is_empty():
+			var idx_src_u: int = DurabilityRef.cari_indeks_identiti(senarai_p, data_dict)
+			if idx_src_u >= 0:
+				sumber = senarai_p[idx_src_u]
 	if sumber.is_empty():
 		for barang in inv.senarai_barang:
 			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id:
@@ -1592,7 +1661,8 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 			jumlah_mp = maxi(kuantiti_slot, 1)
 		var indeks_mp: int = InventoriSusunRef.cari_indeks_entri(senarai_s, data_dict) if stack_berbilang else -1
 		var dura_mp: int = DurabilityRef.nilai(data_dict) if (DurabilityRef.ada(id) and not data_dict.is_empty()) else -1
-		_hantar_aksi_storan("ambil", id, jumlah_mp, sebagai_seret, indeks_mp, dura_mp)
+		var uid_mp: String = DurabilityRef.uid(data_dict) if (DurabilityRef.ada(id) and not data_dict.is_empty()) else ""
+		_hantar_aksi_storan("ambil", id, jumlah_mp, sebagai_seret, indeks_mp, dura_mp, uid_mp)
 		return
 	if inv == null:
 		return
@@ -1636,13 +1706,18 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_s.size() \
 			and is_same(senarai_s[indeks_src], entri):
 		baki_ambil -= InventoriSusunRef.tolak_entri_kuantiti(senarai_s, indeks_src, baki_ambil)
-	if not boleh_stack and baki_ambil > 0 and typeof(data) == TYPE_DICTIONARY and is_same(entri, data) \
-			and baki_ambil <= int(entri.get("kuantiti", 0)):
-		entri.set("kuantiti", int(entri.get("kuantiti", 0)) - baki_ambil)
-		StatusPemainRef.potong_tamat(entri, baki_ambil)
-		if int(entri.get("kuantiti", 0)) <= 0:
-			simpanan.erase(entri)
-		baki_ambil = 0
+	if not boleh_stack and baki_ambil > 0:
+		for i_s in range(simpanan.size() - 1, -1, -1):
+			if not is_same(simpanan[i_s], entri):
+				continue
+			var ada_e: int = int(entri.get("kuantiti", 0))
+			var ambil_e: int = mini(ada_e, baki_ambil)
+			entri.set("kuantiti", ada_e - ambil_e)
+			StatusPemainRef.potong_tamat(entri, ambil_e)
+			if int(entri.get("kuantiti", 0)) <= 0:
+				simpanan.remove_at(i_s)
+			baki_ambil -= ambil_e
+			break
 	for i in range(simpanan.size() - 1, -1, -1):
 		if baki_ambil <= 0:
 			break
@@ -1685,7 +1760,7 @@ func _naik_semua() -> void:
 	if _pelanggan_multiplayer():
 		for e in entri_nonstack:
 			var id_n := str(e.get("id", ""))
-			_hantar_aksi_storan("simpan", id_n, 1, false, -1, DurabilityRef.nilai(e))
+			_hantar_aksi_storan("simpan", id_n, 1, false, -1, DurabilityRef.nilai(e), DurabilityRef.uid(e))
 		for id in id_senarai:
 			_hantar_aksi_storan("simpan", id, -1, false)
 		return
@@ -1711,7 +1786,7 @@ func _turun_semua() -> void:
 					entri_mp.append(e)
 		for e in entri_mp:
 			var id_n := str(e.get("id", ""))
-			_hantar_aksi_storan("ambil", id_n, 1, false, -1, DurabilityRef.nilai(e))
+			_hantar_aksi_storan("ambil", id_n, 1, false, -1, DurabilityRef.nilai(e), DurabilityRef.uid(e))
 		for id in id_mp:
 			_hantar_aksi_storan("ambil", id, -1, false)
 		return
@@ -1776,20 +1851,26 @@ func _on_use_pressed() -> void:
 				var data_pulang_au: Dictionary = DurabilityRef.data_aurora(pemain, slot_aurora)
 				EquipAuroraRef.set_slot(pemain, slot_aurora, false)
 				if mp_eq:
-					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, false)
+					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, false, DurabilityRef.nilai(data_pulang_au), DurabilityRef.uid(data_pulang_au))
 				elif inv_eq != null:
 					inv_eq.tambah_item(data_pulang_au, true)
 			else:
+				if _aurora_eq_lebih_tinggi_atau_sama(pemain, slot_aurora, _cari_data_keterangan(false)):
+					return
 				var data_pilih_a = _cari_data_keterangan(false)
 				var data_a: Dictionary = data_pilih_a if typeof(data_pilih_a) == TYPE_DICTIONARY else {}
 				if DurabilityRef.nilai(data_a) <= 0:
 					return
+				var lama_a: Dictionary = DurabilityRef.data_aurora(pemain, slot_aurora) if EquipAuroraRef.slot_aktif(pemain, slot_aurora) else {}
 				if not mp_eq and (inv_eq == null or not _buang_data_inv(data_a, _id_keterangan)):
 					return
+				if not lama_a.is_empty() and inv_eq != null:
+					inv_eq.tambah_item(lama_a, true)
 				EquipAuroraRef.set_slot(pemain, slot_aurora, true)
 				EquipAuroraRef.set_dura(pemain, slot_aurora, DurabilityRef.nilai(data_a))
+				EquipAuroraRef.set_uid(pemain, slot_aurora, DurabilityRef.uid(data_a))
 				if mp_eq:
-					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, true, DurabilityRef.nilai(data_a))
+					NetworkManager.equip_aksi(_id_keterangan, slot_aurora, true, DurabilityRef.nilai(data_a), DurabilityRef.uid(data_a))
 			if not mp_eq and inv_eq != null:
 				inv_eq.kemas_kini_selepas_batch()
 			if pemain != null:
@@ -1843,6 +1924,9 @@ func _drop_item(semua: bool) -> void:
 		}
 		if DurabilityRef.ada(id):
 			mesej_mp["durability"] = DurabilityRef.nilai(data)
+			var uid_d: String = DurabilityRef.uid(data)
+			if uid_d != "":
+				mesej_mp["uid"] = uid_d
 		NetworkManager.send(mesej_mp)
 		Sfx.mainkan("klik", -8.0)
 		return
@@ -1857,7 +1941,7 @@ func _drop_item(semua: bool) -> void:
 	var masa_drop: Array = []
 	_dalam_pindah = true
 	if _dari_simpanan_keterangan:
-		var entri = _cari_entri(id)
+		var entri = _cari_entri_untuk(data, id) if not InventoriSusunRef.boleh_stack(id) else _cari_entri(id)
 		if entri == null or int(entri.get("kuantiti", 0)) <= 0:
 			_dalam_pindah = false
 			return
@@ -1870,7 +1954,8 @@ func _drop_item(semua: bool) -> void:
 		salinan["kuantiti"] = diambil
 	else:
 		masa_drop = inv.masa_tamat_untuk(id, jumlah) if inv.has_method("masa_tamat_untuk") else []
-		if not inv.tolak_item(id, jumlah):
+		var ok_drop_b: bool = _buang_data_inv(data, id) if (not InventoriSusunRef.boleh_stack(id) and jumlah == 1) else inv.tolak_item(id, jumlah)
+		if not ok_drop_b:
 			_dalam_pindah = false
 			return
 		salinan["kuantiti"] = jumlah
@@ -1927,6 +2012,9 @@ func get_data_simpanan_tambahan() -> Dictionary:
 			e_simpan["timer_pause_mula"] = entri.get("timer_pause_mula")
 		if entri.has("durability"):
 			e_simpan["durability"] = DurabilityRef.nilai(entri)
+		var uid_s: String = DurabilityRef.uid(entri)
+		if uid_s != "":
+			e_simpan["uid"] = uid_s
 		senarai.append(e_simpan)
 	return {"simpanan_storan": senarai}
 
@@ -1958,6 +2046,8 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 				"kuantiti": jumlah_b,
 			}
 			DurabilityRef.siapkan(e_baru, entri)
+			if DurabilityRef.ada(str(entri.get("id", ""))):
+				DurabilityRef.pastikan_uid(e_baru)
 			if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
 				StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
 			simpanan.append(e_baru)

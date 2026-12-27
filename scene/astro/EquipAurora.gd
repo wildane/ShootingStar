@@ -62,6 +62,7 @@ const IKON: Dictionary = {
 const META_MASK: String = "aurora_dipasang"
 const META_SLOT: String = "peralatan_slot"
 const META_DURA: String = "peralatan_dura"
+const META_UID: String = "peralatan_uid"
 const META_CUTOUT: String = "gaya_cutout"
 const META_JANTINA: String = "jantina"
 const META_KEPALA: String = "kepala"
@@ -228,6 +229,49 @@ static func pakai_dura_map(pemain: Node, peta) -> void:
 		if item_slot(pemain, str(slot)) != "" and (peta as Dictionary).has(slot):
 			set_dura(pemain, str(slot), int((peta as Dictionary).get(slot, 100)))
 
+## Uid salinan tepat yang dipakai dalam satu slot Aurora ("" jika tiada).
+static func uid_slot(pemain: Node, slot: String) -> String:
+	if pemain == null or not is_instance_valid(pemain) or item_slot(pemain, str(slot)) == "":
+		return ""
+	var mentah = pemain.get_meta(META_UID, {})
+	if typeof(mentah) == TYPE_DICTIONARY:
+		return str((mentah as Dictionary).get(str(slot), ""))
+	return ""
+
+static func uid_map(pemain: Node) -> Dictionary:
+	var hasil: Dictionary = {}
+	if pemain == null or not is_instance_valid(pemain):
+		return hasil
+	for slot in SLOTS:
+		var u: String = uid_slot(pemain, str(slot))
+		if u != "":
+			hasil[str(slot)] = u
+	return hasil
+
+static func set_uid(pemain: Node, slot: String, uid_item: String) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var s: String = str(slot)
+	if not SLOTS.has(s):
+		return
+	var mentah = pemain.get_meta(META_UID, {})
+	var peta: Dictionary = (mentah as Dictionary).duplicate() if typeof(mentah) == TYPE_DICTIONARY else {}
+	if uid_item == "" or item_slot(pemain, s) == "":
+		peta.erase(s)
+	else:
+		peta[s] = uid_item
+	pemain.set_meta(META_UID, peta)
+
+static func pakai_uid_map(pemain: Node, peta) -> void:
+	if pemain == null or not is_instance_valid(pemain) or typeof(peta) != TYPE_DICTIONARY:
+		return
+	for slot in SLOTS:
+		var s: String = str(slot)
+		if item_slot(pemain, s) == "":
+			continue
+		var u: String = str((peta as Dictionary).get(s, "")) if (peta as Dictionary).has(s) else ""
+		set_uid(pemain, s, u)
+
 ## Tetapkan item equipment untuk satu slot (generik, mana-mana set).
 static func set_item(pemain: Node, slot: String, id_item: String) -> void:
 	if pemain == null or not is_instance_valid(pemain):
@@ -237,6 +281,8 @@ static func set_item(pemain: Node, slot: String, id_item: String) -> void:
 	var visual: Node = _pastikan_visual(pemain)
 	if visual.has_method("set_item"):
 		visual.call("set_item", str(slot), str(id_item))
+	if str(id_item) == "":
+		set_uid(pemain, str(slot), "")
 
 ## Tetapkan peta {slot: id_item} sekali gus (untuk sync pemain jauh MP).
 static func set_slot_items(pemain: Node, items: Dictionary) -> void:
@@ -245,6 +291,10 @@ static func set_slot_items(pemain: Node, items: Dictionary) -> void:
 	var visual: Node = _pastikan_visual(pemain)
 	if visual.has_method("set_slot_items"):
 		visual.call("set_slot_items", items)
+	if typeof(items) == TYPE_DICTIONARY:
+		for slot in SLOTS:
+			if str((items as Dictionary).get(str(slot), "")) == "":
+				set_uid(pemain, str(slot), "")
 
 ## Kira bitmask Aurora daripada peta {slot: id_item}.
 static func mask_dari_items(items: Dictionary) -> int:

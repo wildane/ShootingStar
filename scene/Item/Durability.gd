@@ -44,8 +44,79 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const PenandaRef := preload("res://scene/Item/PenandaDurability.gd")
 
+static var _uid_kaunter: int = 0
+
 static func ada(id_item: String) -> bool:
 	return DURABLE.has(id_item)
+
+## Id unik per salinan item durable (satu unit satu uid).
+static func uid_baru() -> String:
+	_uid_kaunter += 1
+	return "%d_%d_%d" % [int(Time.get_unix_time_from_system() * 1000.0), Time.get_ticks_usec(), _uid_kaunter]
+
+static func uid(data) -> String:
+	if typeof(data) != TYPE_DICTIONARY:
+		return ""
+	var u: String = str((data as Dictionary).get("uid", ""))
+	return "" if u == "<null>" else u
+
+static func pastikan_uid(data: Dictionary) -> String:
+	if data.is_empty():
+		return ""
+	var u: String = uid(data)
+	if u == "":
+		u = uid_baru()
+		data["uid"] = u
+	return u
+
+## Pastikan semua item durable dalam senarai ada uid. Pulangkan true jika ubah.
+static func pastikan_uid_senarai(senarai) -> bool:
+	if typeof(senarai) != TYPE_ARRAY:
+		return false
+	var berubah: bool = false
+	for e in (senarai as Array):
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = e
+		if not ada(str(d.get("id", ""))):
+			continue
+		if uid(d) == "":
+			pastikan_uid(d)
+			berubah = true
+	return berubah
+
+static func cari_indeks_uid(senarai, uid_item: String) -> int:
+	if uid_item == "" or typeof(senarai) != TYPE_ARRAY:
+		return -1
+	for i in (senarai as Array).size():
+		var e = senarai[i]
+		if typeof(e) == TYPE_DICTIONARY and uid(e) == uid_item:
+			return i
+	return -1
+
+## Cari indeks entri salinan tepat: utamakan uid, kemudian rujukan yang sama,
+## kemudian padanan id+durability+kuantiti untuk data lama tanpa uid.
+static func cari_indeks_identiti(senarai, data) -> int:
+	if typeof(senarai) != TYPE_ARRAY or typeof(data) != TYPE_DICTIONARY:
+		return -1
+	var rujukan: Dictionary = data
+	var ur: String = uid(rujukan)
+	if ur != "":
+		return cari_indeks_uid(senarai, ur)
+	for i in (senarai as Array).size():
+		if typeof(senarai[i]) == TYPE_DICTIONARY and is_same(senarai[i], rujukan):
+			return i
+	var id_r: String = str(rujukan.get("id", ""))
+	var dur_r: int = nilai(rujukan)
+	var kq_r: int = int(rujukan.get("kuantiti", 1))
+	for i in (senarai as Array).size():
+		var e = senarai[i]
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = e
+		if str(d.get("id", "")) == id_r and nilai(d) == dur_r and int(d.get("kuantiti", 1)) == kq_r:
+			return i
+	return -1
 
 static func nilai(data) -> int:
 	if typeof(data) != TYPE_DICTIONARY:
@@ -69,11 +140,19 @@ static func siapkan(data: Dictionary, sumber: Dictionary = {}) -> Dictionary:
 			else:
 				data["durability"] = MAX
 		data["durability"] = clampi(int(data.get("durability", MAX)), 0, MAX)
+		if uid(data) == "" and not sumber.is_empty():
+			var u_src: String = uid(sumber)
+			if u_src != "":
+				data["uid"] = u_src
 	return data
 
 static func salin_dura(sumber: Dictionary, sasaran: Dictionary) -> Dictionary:
-	if ada(str(sumber.get("id", ""))):
+	var id_item: String = str(sumber.get("id", ""))
+	if ada(id_item):
 		sasaran["durability"] = nilai(sumber)
+		var u: String = uid(sumber)
+		if u != "" and uid(sasaran) == "":
+			sasaran["uid"] = u
 	return sasaran
 
 ## Pecahkan stack lama: item durable dengan kuantiti > 1 jadi satu entri setiap
@@ -98,6 +177,7 @@ static func pecah_senarai(senarai) -> bool:
 			d["durability"] = MAX
 			berubah = true
 		var dur: int = nilai(d)
+		pastikan_uid(d)
 		var banyak: int = maxi(1, int(d.get("kuantiti", 1)))
 		if banyak > 1:
 			d["kuantiti"] = 1
@@ -106,6 +186,7 @@ static func pecah_senarai(senarai) -> bool:
 				var satu: Dictionary = d.duplicate(true)
 				satu["kuantiti"] = 1
 				satu["durability"] = dur
+				satu["uid"] = uid_baru()
 				arr.insert(i + n, satu)
 			berubah = true
 		i += banyak
@@ -298,6 +379,9 @@ static func data_aurora(pemain: Node, slot: String) -> Dictionary:
 	if d.is_empty():
 		return {}
 	d["durability"] = EquipAuroraRef.dura_slot(pemain, slot)
+	var u_a: String = EquipAuroraRef.uid_slot(pemain, slot)
+	if u_a != "":
+		d["uid"] = u_a
 	return d
 
 ## Semua item peralatan/senjata yang sedang dipakai: [{slot, jenis, data}].

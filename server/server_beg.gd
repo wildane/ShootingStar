@@ -315,21 +315,29 @@ func _beg_ambil(id: int, data: Dictionary) -> void:
 		_hantar_beg_kepada(id)
 		return
 	var dura_req := int(data.get("durability", -1))
+	var uid_req := str(data.get("uid", ""))
 	var senarai: Array = beg.get("simpanan", [])
-	var idx_ambil: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
-	if idx_ambil >= 0 and DurabilityRef.ada(id_item) and dura_req >= 0 \
-			and DurabilityRef.nilai(senarai[idx_ambil]) != dura_req:
-		idx_ambil = -1
-	if idx_ambil < 0:
-		for i in senarai.size():
-			var e_cari = senarai[i]
-			if typeof(e_cari) != TYPE_DICTIONARY or str(e_cari.get("id", "")) != id_item:
-				continue
-			if DurabilityRef.ada(id_item) and dura_req >= 0 \
-					and DurabilityRef.nilai(e_cari) != dura_req:
-				continue
-			idx_ambil = i
-			break
+	DurabilityRef.pastikan_uid_senarai(senarai)
+	var idx_ambil: int = -1
+	if uid_req != "":
+		idx_ambil = DurabilityRef.cari_indeks_uid(senarai, uid_req)
+		if idx_ambil >= 0 and str((senarai as Array)[idx_ambil].get("id", "")) != id_item:
+			idx_ambil = -1
+	else:
+		idx_ambil = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
+		if idx_ambil >= 0 and DurabilityRef.ada(id_item) and dura_req >= 0 \
+				and DurabilityRef.nilai(senarai[idx_ambil]) != dura_req:
+			idx_ambil = -1
+		if idx_ambil < 0:
+			for i in senarai.size():
+				var e_cari = senarai[i]
+				if typeof(e_cari) != TYPE_DICTIONARY or str(e_cari.get("id", "")) != id_item:
+					continue
+				if DurabilityRef.ada(id_item) and dura_req >= 0 \
+						and DurabilityRef.nilai(e_cari) != dura_req:
+					continue
+				idx_ambil = i
+				break
 	if idx_ambil < 0:
 		_hantar_beg_kepada(id)
 		return
@@ -381,18 +389,29 @@ func _beg_simpan(id: int, data: Dictionary) -> void:
 		_hantar_beg_kepada(id)
 		return
 	var dura_req := int(data.get("durability", -1))
+	var uid_req := str(data.get("uid", ""))
 	var senarai: Array = _konteks_inventori_email(email)
-	var idx_simpan: int = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
-	if idx_simpan >= 0 and DurabilityRef.ada(id_item) and dura_req >= 0 \
-			and DurabilityRef.nilai(senarai[idx_simpan]) != dura_req:
-		idx_simpan = -1
-	if idx_simpan < 0 and DurabilityRef.ada(id_item) and dura_req >= 0:
-		for i in senarai.size():
-			var e_cari = senarai[i]
-			if typeof(e_cari) == TYPE_DICTIONARY and str(e_cari.get("id", "")) == id_item \
-					and DurabilityRef.nilai(e_cari) == dura_req:
-				idx_simpan = i
-				break
+	DurabilityRef.pastikan_uid_senarai(senarai)
+	var idx_simpan: int = -1
+	if uid_req != "":
+		idx_simpan = DurabilityRef.cari_indeks_uid(senarai, uid_req)
+		if idx_simpan >= 0 and str((senarai as Array)[idx_simpan].get("id", "")) != id_item:
+			idx_simpan = -1
+		if idx_simpan < 0:
+			_hantar_beg_kepada(id)
+			return
+	else:
+		idx_simpan = _cari_indeks_entri_ikut_id(senarai, id_item, int(data.get("indeks", -1)))
+		if idx_simpan >= 0 and DurabilityRef.ada(id_item) and dura_req >= 0 \
+				and DurabilityRef.nilai(senarai[idx_simpan]) != dura_req:
+			idx_simpan = -1
+		if idx_simpan < 0 and DurabilityRef.ada(id_item) and dura_req >= 0:
+			for i in senarai.size():
+				var e_cari = senarai[i]
+				if typeof(e_cari) == TYPE_DICTIONARY and str(e_cari.get("id", "")) == id_item \
+						and DurabilityRef.nilai(e_cari) == dura_req:
+					idx_simpan = i
+					break
 	if idx_simpan >= 0:
 		if int(senarai[idx_simpan].get("kuantiti", 0)) < jumlah:
 			_hantar_beg_kepada(id)

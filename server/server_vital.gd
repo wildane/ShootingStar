@@ -646,6 +646,11 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 					"ikon_path": _laluan_ikon_item({"id": id_eq}), "scene_path": ""}
 			var dura_a: int = int((peta_dura_a as Dictionary).get(str(slot), DurabilityRef.MAX)) if typeof(peta_dura_a) == TYPE_DICTIONARY else DurabilityRef.MAX
 			DurabilityRef.set_nilai(data_eq, dura_a)
+			var peta_uid_ad = klien.get("peralatan_uid", {})
+			if typeof(peta_uid_ad) == TYPE_DICTIONARY:
+				var u_ad: String = str((peta_uid_ad as Dictionary).get(str(slot), ""))
+				if u_ad != "":
+					data_eq["uid"] = u_ad
 			tambah.call(id_eq, data_eq)
 	else:
 		var mask := int(klien.get("aurora", 0))
@@ -664,6 +669,11 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 			var data_tw_drop: Dictionary = _data_tool_weapon_server(id_tw)
 			var dura_tw: int = int((peta_dura_tw as Dictionary).get(str(slot_tw), DurabilityRef.MAX)) if typeof(peta_dura_tw) == TYPE_DICTIONARY else DurabilityRef.MAX
 			DurabilityRef.set_nilai(data_tw_drop, dura_tw)
+			var peta_uid_twd = klien.get("tool_weapon_uid", {})
+			if typeof(peta_uid_twd) == TYPE_DICTIONARY:
+				var u_twd: String = str((peta_uid_twd as Dictionary).get(str(slot_tw), ""))
+				if u_twd != "":
+					data_tw_drop["uid"] = u_twd
 			tambah.call(id_tw, data_tw_drop)
 
 ## Slot sah: left_hand / right_hand untuk Gun, Pickaxe, Drill; drone untuk dron.
@@ -732,7 +742,8 @@ func _data_tool_weapon_asas(id_item: String) -> Dictionary:
 
 ## Pindah 1 unit tool/Gun/dron antara inventori server dan satu slot tangan/dron.
 func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
-		id_item: String, slot: String, pakai: bool, dura_pilih: int = -1) -> void:
+		id_item: String, slot: String, pakai: bool, dura_pilih: int = -1,
+		uid_pilih: String = "") -> void:
 	if slot != "left_hand" and slot != "right_hand" and slot != "drone":
 		return
 	var tw = klien.get("tool_weapon", {})
@@ -741,6 +752,9 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 	var peta: Dictionary = klien.get("tool_weapon_dura", {})
 	if typeof(peta) != TYPE_DICTIONARY:
 		peta = {}
+	var peta_uid: Dictionary = klien.get("tool_weapon_uid", {})
+	if typeof(peta_uid) != TYPE_DICTIONARY:
+		peta_uid = {}
 	if pakai:
 		if id_item == "" or _inventori_bilangan(email, id_item) <= 0:
 			_hantar_inventori(id)
@@ -748,23 +762,29 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 		if not _slot_sah_tw(id_item, slot):
 			_hantar_inventori(id)
 			return
-		var diambil: Dictionary = _inventori_ambil_satu(email, id_item, dura_pilih)
+		var diambil: Dictionary = _inventori_ambil_satu(email, id_item, dura_pilih, uid_pilih)
 		if diambil.is_empty():
 			_hantar_inventori(id)
 			return
-		# Kembalikan unit yang diambil kerana helper di atas sudah menolaknya.
 		var lama: String = str(tw.get(slot, ""))
-		if lama == id_item:
+		var dura_lama: int = int(peta.get(slot, DurabilityRef.MAX))
+		if lama == id_item and lama != "" and dura_lama >= DurabilityRef.nilai(diambil):
 			_inventori_tambah(email, diambil, 1)
 			_hantar_inventori(id)
 			return
 		if lama != "":
 			var data_l: Dictionary = _data_tool_weapon_server(lama)
-			DurabilityRef.set_nilai(data_l, int(peta.get(slot, DurabilityRef.MAX)))
+			DurabilityRef.set_nilai(data_l, dura_lama)
+			var u_lama: String = str(peta_uid.get(slot, ""))
+			if u_lama != "":
+				data_l["uid"] = u_lama
+			else:
+				DurabilityRef.pastikan_uid(data_l)
 			_inventori_tambah(email, data_l, 1)
 			(tw as Dictionary).erase(slot)
 		(tw as Dictionary)[slot] = id_item
 		peta[slot] = DurabilityRef.nilai(diambil)
+		peta_uid[slot] = DurabilityRef.pastikan_uid(diambil)
 	else:
 		var lama_off: String = str(tw.get(slot, ""))
 		if lama_off == "":
@@ -773,9 +793,16 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 		(tw as Dictionary).erase(slot)
 		var data_off: Dictionary = _data_tool_weapon_server(lama_off)
 		DurabilityRef.set_nilai(data_off, int(peta.get(slot, DurabilityRef.MAX)))
+		var u_off: String = str(peta_uid.get(slot, ""))
+		if u_off != "":
+			data_off["uid"] = u_off
+		else:
+			DurabilityRef.pastikan_uid(data_off)
 		_inventori_tambah(email, data_off, 1)
 		peta.erase(slot)
+		peta_uid.erase(slot)
 	klien["tool_weapon_dura"] = peta
+	klien["tool_weapon_uid"] = peta_uid
 	if slot == "left_hand" or slot == "right_hand":
 		# Pistol/Gun yang tiada lagi dalam mana-mana tangan disimpan.
 		var masih_tangan: bool = str((tw as Dictionary).get("left_hand", "")) == "item_0043" \
@@ -823,8 +850,9 @@ func _equip_aksi(id: int, data: Dictionary) -> void:
 	var pakai := bool(data.get("pakai", false))
 	var klien: Dictionary = _klien[id]
 	var dura_pilih: int = int(data.get("durability", -1))
+	var uid_pilih: String = str(data.get("uid", ""))
 	if slot == "left_hand" or slot == "right_hand" or slot == "drone":
-		_equip_aksi_tw(id, email, klien, id_item, slot, pakai, dura_pilih)
+		_equip_aksi_tw(id, email, klien, id_item, slot, pakai, dura_pilih, uid_pilih)
 		return
 	if slot == "suit":
 		_hantar_inventori(id)
@@ -835,6 +863,9 @@ func _equip_aksi(id: int, data: Dictionary) -> void:
 	var peta_a: Dictionary = klien.get("peralatan_dura", {})
 	if typeof(peta_a) != TYPE_DICTIONARY:
 		peta_a = {}
+	var peta_uid_a: Dictionary = klien.get("peralatan_uid", {})
+	if typeof(peta_uid_a) != TYPE_DICTIONARY:
+		peta_uid_a = {}
 	if pakai:
 		if id_item == "" or _inventori_bilangan(email, id_item) <= 0:
 			_hantar_inventori(id)
@@ -843,18 +874,30 @@ func _equip_aksi(id: int, data: Dictionary) -> void:
 		if slot_aurora == "" or slot_aurora != slot:
 			_hantar_inventori(id)
 			return
-		var lama: String = str(peralatan.get(slot_aurora, ""))
-		if lama != "" and lama != id_item:
-			var da_lama: Dictionary = EquipAuroraRef.data_item(slot_aurora)
-			DurabilityRef.set_nilai(da_lama, int(peta_a.get(slot_aurora, DurabilityRef.MAX)))
-			_inventori_tambah(email, da_lama, 1)
-			peta_a.erase(slot_aurora)
-		var diambil_a: Dictionary = _inventori_ambil_satu(email, id_item, dura_pilih)
+		var diambil_a: Dictionary = _inventori_ambil_satu(email, id_item, dura_pilih, uid_pilih)
 		if diambil_a.is_empty():
 			_hantar_inventori(id)
 			return
+		var lama: String = str(peralatan.get(slot_aurora, ""))
+		if lama == id_item and lama != "" \
+				and int(peta_a.get(slot_aurora, DurabilityRef.MAX)) >= DurabilityRef.nilai(diambil_a):
+			_inventori_tambah(email, diambil_a, 1)
+			_hantar_inventori(id)
+			return
+		if lama != "":
+			var da_lama: Dictionary = EquipAuroraRef.data_item(slot_aurora)
+			DurabilityRef.set_nilai(da_lama, int(peta_a.get(slot_aurora, DurabilityRef.MAX)))
+			var u_la: String = str(peta_uid_a.get(slot_aurora, ""))
+			if u_la != "":
+				da_lama["uid"] = u_la
+			else:
+				DurabilityRef.pastikan_uid(da_lama)
+			_inventori_tambah(email, da_lama, 1)
+			peta_a.erase(slot_aurora)
+			peta_uid_a.erase(slot_aurora)
 		peralatan[slot_aurora] = id_item
 		peta_a[slot_aurora] = DurabilityRef.nilai(diambil_a)
+		peta_uid_a[slot_aurora] = DurabilityRef.pastikan_uid(diambil_a)
 	else:
 		var slot_aurora: String = EquipAuroraRef.slot_untuk_id(id_item)
 		if slot_aurora == "" and slot in EquipAuroraRef.SLOTS:
@@ -866,11 +909,18 @@ func _equip_aksi(id: int, data: Dictionary) -> void:
 			peralatan.erase(slot_aurora)
 			var da_off: Dictionary = EquipAuroraRef.data_item(slot_aurora)
 			DurabilityRef.set_nilai(da_off, int(peta_a.get(slot_aurora, DurabilityRef.MAX)))
+			var u_off_a: String = str(peta_uid_a.get(slot_aurora, ""))
+			if u_off_a != "":
+				da_off["uid"] = u_off_a
+			else:
+				DurabilityRef.pastikan_uid(da_off)
 			_inventori_tambah(email, da_off, 1)
 			peta_a.erase(slot_aurora)
+			peta_uid_a.erase(slot_aurora)
 	klien["aurora"] = EquipAuroraRef.mask_dari_items(peralatan)
 	klien["peralatan"] = peralatan
 	klien["peralatan_dura"] = peta_a
+	klien["peralatan_uid"] = peta_uid_a
 	_klien[id] = klien
 	_kotor = true
 	if bool(klien.get("pos_dihantar", false)):
@@ -892,6 +942,9 @@ func _dur_turun_alat_klien(id: int, slot: String, n: int = 1) -> int:
 	var peta: Dictionary = klien.get("tool_weapon_dura", {})
 	if typeof(peta) != TYPE_DICTIONARY:
 		peta = {}
+	var peta_uid: Dictionary = klien.get("tool_weapon_uid", {})
+	if typeof(peta_uid) != TYPE_DICTIONARY:
+		peta_uid = {}
 	var dur: int = clampi(int(peta.get(slot, DurabilityRef.MAX)) - n, 0, DurabilityRef.MAX)
 	peta[slot] = dur
 	klien["tool_weapon_dura"] = peta
@@ -901,6 +954,13 @@ func _dur_turun_alat_klien(id: int, slot: String, n: int = 1) -> int:
 		klien["tool_weapon"] = tw
 		var data_pulang: Dictionary = _data_tool_weapon_server(id_item)
 		DurabilityRef.set_nilai(data_pulang, 0)
+		var u_pulang: String = str(peta_uid.get(slot, ""))
+		if u_pulang != "":
+			data_pulang["uid"] = u_pulang
+		else:
+			DurabilityRef.pastikan_uid(data_pulang)
+		peta_uid.erase(slot)
+		klien["tool_weapon_uid"] = peta_uid
 		var email := _email_klien(id)
 		if email != "":
 			_inventori_tambah(email, data_pulang, 1)
@@ -931,6 +991,8 @@ func _hantar_equip_dura(id: int) -> void:
 	var klien: Dictionary = _klien[id]
 	var peta_tw = klien.get("tool_weapon_dura", {})
 	var peta_a = klien.get("peralatan_dura", {})
+	var peta_uid_tw = klien.get("tool_weapon_uid", {})
+	var peta_uid_a = klien.get("peralatan_uid", {})
 	var tw = klien.get("tool_weapon", {})
 	var peralatan = klien.get("peralatan", {})
 	_hantar(id, {
@@ -943,6 +1005,8 @@ func _hantar_equip_dura(id: int) -> void:
 		},
 		"tool_weapon": (tw as Dictionary).duplicate(true) if typeof(tw) == TYPE_DICTIONARY else {},
 		"peralatan": (peralatan as Dictionary).duplicate(true) if typeof(peralatan) == TYPE_DICTIONARY else {},
+		"tool_weapon_uid": (peta_uid_tw as Dictionary).duplicate(true) if typeof(peta_uid_tw) == TYPE_DICTIONARY else {},
+		"peralatan_uid": (peta_uid_a as Dictionary).duplicate(true) if typeof(peta_uid_a) == TYPE_DICTIONARY else {},
 		"aurora": int(klien.get("aurora", 0)),
 		"senjata_aktif": str(klien.get("senjata_aktif", "")),
 	})
@@ -1010,6 +1074,9 @@ func _dur_turun_aurora_klien(id: int, slot: String, n: int = 1) -> int:
 	var peta: Dictionary = klien.get("peralatan_dura", {})
 	if typeof(peta) != TYPE_DICTIONARY:
 		peta = {}
+	var peta_uid_a: Dictionary = klien.get("peralatan_uid", {})
+	if typeof(peta_uid_a) != TYPE_DICTIONARY:
+		peta_uid_a = {}
 	var semasa: int = int(peta.get(slot, DurabilityRef.MAX))
 	var salinan: Dictionary = {"id": id_item, "durability": semasa}
 	var baru: int = DurabilityRef.kurangkan(salinan, n)
@@ -1025,6 +1092,13 @@ func _dur_turun_aurora_klien(id: int, slot: String, n: int = 1) -> int:
 			data_pulang = {"id": id_item, "nama": id_item,
 				"ikon_path": _laluan_ikon_item({"id": id_item}), "scene_path": ""}
 		DurabilityRef.set_nilai(data_pulang, 0)
+		var u_pulang_a: String = str(peta_uid_a.get(slot, ""))
+		if u_pulang_a != "":
+			data_pulang["uid"] = u_pulang_a
+		else:
+			DurabilityRef.pastikan_uid(data_pulang)
+		peta_uid_a.erase(slot)
+		klien["peralatan_uid"] = peta_uid_a
 		var email := _email_klien(id)
 		if email != "":
 			_inventori_tambah(email, data_pulang, 1)
@@ -1091,21 +1165,37 @@ func _dur_patah(id: int, data: Dictionary) -> void:
 		return
 	var peralatan: Dictionary = klien.get("peralatan", {})
 	var peta_a: Dictionary = klien.get("peralatan_dura", {})
+	var peta_uid_a: Dictionary = klien.get("peralatan_uid", {})
 	var tw: Dictionary = klien.get("tool_weapon", {})
 	var peta_tw: Dictionary = klien.get("tool_weapon_dura", {})
+	var peta_uid_tw: Dictionary = klien.get("tool_weapon_uid", {})
+	if typeof(peta_uid_a) != TYPE_DICTIONARY:
+		peta_uid_a = {}
+	if typeof(peta_uid_tw) != TYPE_DICTIONARY:
+		peta_uid_tw = {}
 	if typeof(peralatan) == TYPE_DICTIONARY and peralatan.has(slot):
 		peralatan.erase(slot)
 		if typeof(peta_a) == TYPE_DICTIONARY:
 			peta_a.erase(slot)
+		var u_pa: String = str(peta_uid_a.get(slot, ""))
+		if DurabilityRef.uid(data_item) == "" and u_pa != "":
+			data_item["uid"] = u_pa
+		peta_uid_a.erase(slot)
 		klien["peralatan"] = peralatan
 		klien["peralatan_dura"] = peta_a
+		klien["peralatan_uid"] = peta_uid_a
 		klien["aurora"] = EquipAuroraRef.mask_dari_items(peralatan)
 	elif typeof(tw) == TYPE_DICTIONARY and tw.has(slot):
 		tw.erase(slot)
 		if typeof(peta_tw) == TYPE_DICTIONARY:
 			peta_tw.erase(slot)
+			var u_pt: String = str(peta_uid_tw.get(slot, ""))
+			if DurabilityRef.uid(data_item) == "" and u_pt != "":
+				data_item["uid"] = u_pt
+			peta_uid_tw.erase(slot)
 			klien["tool_weapon"] = tw
 			klien["tool_weapon_dura"] = peta_tw
+			klien["tool_weapon_uid"] = peta_uid_tw
 			if slot == "drone" and int(klien.get("drone", -1)) >= 0:
 				klien["drone"] = -1
 				if has_method("_hantar_drone_state"):
@@ -1119,6 +1209,8 @@ func _dur_patah(id: int, data: Dictionary) -> void:
 						call("_reset_stat_gun", id)
 		else:
 			return
+	if DurabilityRef.ada(id_item):
+		DurabilityRef.pastikan_uid(data_item)
 	klien["equip_rev"] = int(klien.get("equip_rev", 0)) + 1
 	_klien[id] = klien
 	_inventori_tambah(email, data_item, 1)
@@ -1157,6 +1249,8 @@ func _kosongkan_equipment_pemain_server(id: int) -> void:
 	_klien[id]["tool_weapon"] = {}
 	_klien[id]["peralatan_dura"] = {}
 	_klien[id]["tool_weapon_dura"] = {}
+	_klien[id]["peralatan_uid"] = {}
+	_klien[id]["tool_weapon_uid"] = {}
 	_klien[id]["equip_rev"] = int(_klien[id].get("equip_rev", 0)) + 1
 	if bool(_klien[id].get("pos_dihantar", false)):
 		_simpan_lokasi_klien(id)

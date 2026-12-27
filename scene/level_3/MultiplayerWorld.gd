@@ -2558,6 +2558,10 @@ func _on_kesan_update(data: Dictionary) -> void:
 				EquipAuroraRef.set_slot_items(pemain_ed, per_baru)
 			if data.has("aurora") and int(data.get("aurora", 0)) != EquipAuroraRef.mask_aktif(pemain_ed):
 				EquipAuroraRef.set_mask(pemain_ed, int(data.get("aurora", 0)))
+			if typeof(data.get("tool_weapon_uid", null)) == TYPE_DICTIONARY:
+				EquipSenjataRef.pakai_uid_map(pemain_ed, data.get("tool_weapon_uid", {}))
+			if typeof(data.get("peralatan_uid", null)) == TYPE_DICTIONARY:
+				EquipAuroraRef.pakai_uid_map(pemain_ed, data.get("peralatan_uid", {}))
 			DurabilityRef.pakai_equip_dura(pemain_ed, data.get("equip_dura", {}))
 			var inv_ed = get_node_or_null("/root/InventoryManager")
 			if inv_ed != null and inv_ed.has_signal("inventory_dikemaskini"):
@@ -5331,6 +5335,9 @@ func _entri_inventori_server(item: Dictionary) -> Dictionary:
 		hasil["masa_tamat"] = (item.get("masa_tamat") as Array).duplicate()
 	if item.has("durability"):
 		hasil["durability"] = clampi(int(item.get("durability", 100)), 0, 100)
+	var uid_item := str(item.get("uid", ""))
+	if uid_item != "" and uid_item != "<null>":
+		hasil["uid"] = uid_item
 	if item.has("shield_damage"):
 		hasil["shield_damage"] = float(item.get("shield_damage", 0.0))
 	return hasil

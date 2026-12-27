@@ -12,6 +12,7 @@ const SLOTS: Array = ["left_hand", "right_hand", "drone"]
 const SLOTS_TANGAN: Array = ["left_hand", "right_hand"]
 const META_SLOT: String = "pilihan_tool_weapon"
 const META_DATA: String = "tool_weapon_data"
+const META_UID: String = "tool_weapon_uid"
 const ID_PISTOL: String = "item_0043"
 const ID_KAPAK: String = "item_0044"
 const ID_GERUDI: String = "item_0045"
@@ -276,6 +277,59 @@ static func data_slot(pemain: Node, slot: String) -> Dictionary:
 static func data_items(pemain: Node) -> Dictionary:
 	return _data_meta(pemain)
 
+## Uid salinan tepat yang dipakai dalam slot ("" jika tiada).
+static func uid_slot(pemain: Node, slot: String) -> String:
+	var s: String = _normalis_slot(slot)
+	if pemain == null or not is_instance_valid(pemain) or not SLOTS.has(s):
+		return ""
+	if str(slot_items(pemain).get(s, "")) == "":
+		return ""
+	var mentah = pemain.get_meta(META_UID, {})
+	if typeof(mentah) == TYPE_DICTIONARY:
+		return str((mentah as Dictionary).get(s, ""))
+	return ""
+
+static func uid_map(pemain: Node) -> Dictionary:
+	var hasil: Dictionary = {}
+	for slot in SLOTS:
+		var u: String = uid_slot(pemain, str(slot))
+		if u != "":
+			hasil[str(slot)] = u
+	return hasil
+
+static func set_uid_slot(pemain: Node, slot: String, uid_item: String) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var s: String = _normalis_slot(slot)
+	if not SLOTS.has(s):
+		return
+	var mentah = pemain.get_meta(META_UID, {})
+	var peta_uid: Dictionary = (mentah as Dictionary).duplicate() if typeof(mentah) == TYPE_DICTIONARY else {}
+	if uid_item == "" or str(slot_items(pemain).get(s, "")) == "":
+		peta_uid.erase(s)
+	else:
+		peta_uid[s] = uid_item
+	pemain.set_meta(META_UID, peta_uid)
+	var peta: Dictionary = _data_meta(pemain)
+	if typeof(peta.get(s, null)) == TYPE_DICTIONARY and str(slot_items(pemain).get(s, "")) != "":
+		var d: Dictionary = peta[s]
+		if uid_item == "":
+			d.erase("uid")
+		else:
+			d["uid"] = uid_item
+		peta[s] = d
+		pemain.set_meta(META_DATA, peta)
+
+static func pakai_uid_map(pemain: Node, peta) -> void:
+	if pemain == null or not is_instance_valid(pemain) or typeof(peta) != TYPE_DICTIONARY:
+		return
+	for slot in SLOTS:
+		var s: String = str(slot)
+		if str(slot_items(pemain).get(s, "")) == "":
+			continue
+		var u: String = str((peta as Dictionary).get(s, "")) if (peta as Dictionary).has(s) else ""
+		set_uid_slot(pemain, s, u)
+
 ## Data item lalai jika snapshot penuh tiada (cth. selepas relog MP).
 static func data_lalai(id_item: String) -> Dictionary:
 	if id_item.is_empty():
@@ -336,6 +390,9 @@ static func _data_bersih(data: Dictionary, id_item: String) -> Dictionary:
 		"kuantiti": 1,
 		"durability": clampi(int(data.get("durability", lalai.get("durability", 100))), 0, 100),
 	}
+	var u_data: String = str(data.get("uid", ""))
+	if u_data != "" and u_data != "<null>":
+		hasil["uid"] = u_data
 	if not (hasil["ikon"] is Texture2D) and str(hasil.get("ikon_path", "")) != "":
 		var laluan := str(hasil["ikon_path"])
 		if ResourceLoader.exists(laluan):
@@ -364,13 +421,24 @@ static func set_slot(pemain: Node, slot: String, id_item: String, data: Dictiona
 			bersih[k] = v
 	pemain.set_meta(META_SLOT, bersih)
 	var peta: Dictionary = _data_meta(pemain)
+	var peta_uid_mentah = pemain.get_meta(META_UID, {})
+	var peta_uid: Dictionary = (peta_uid_mentah as Dictionary).duplicate() if typeof(peta_uid_mentah) == TYPE_DICTIONARY else {}
+	var id_lama_slot: String = str((peta.get(s, {}) as Dictionary).get("id", "")) if typeof(peta.get(s, null)) == TYPE_DICTIONARY else ""
 	if id_item == "":
 		peta.erase(s)
-	elif not data.is_empty():
-		peta[s] = _data_bersih(data, id_item)
-	elif not peta.has(s) or str((peta.get(s, {}) as Dictionary).get("id", "")) != id_item:
-		peta[s] = data_lalai(id_item)
+		peta_uid.erase(s)
+	else:
+		if id_lama_slot != id_item:
+			peta_uid.erase(s)
+		if not data.is_empty():
+			peta[s] = _data_bersih(data, id_item)
+			var u_d: String = str(data.get("uid", ""))
+			if u_d != "" and u_d != "<null>":
+				peta_uid[s] = u_d
+		elif not peta.has(s) or str((peta.get(s, {}) as Dictionary).get("id", "")) != id_item:
+			peta[s] = data_lalai(id_item)
 	pemain.set_meta(META_DATA, peta)
+	pemain.set_meta(META_UID, peta_uid)
 	# Pistol ikut slot tangan secara automatik: keluar bila Gun di tangan,
 	# tersimpan bila Gun dikeluarkan.
 	_selaraskan_pistol(pemain)
@@ -454,6 +522,26 @@ static func set_slot_items(pemain: Node, items: Dictionary, data_map: Dictionary
 			peta[slot] = data_lalai(id_item)
 	pemain.set_meta(META_SLOT, bersih)
 	pemain.set_meta(META_DATA, peta)
+	# Uid ikut snapshot data bila ada; slot tanpa uid dibersihkan.
+	var peta_uid_mentah = pemain.get_meta(META_UID, {})
+	var peta_uid: Dictionary = (peta_uid_mentah as Dictionary).duplicate() if typeof(peta_uid_mentah) == TYPE_DICTIONARY else {}
+	for slot in SLOTS:
+		if not bersih.has(slot):
+			peta_uid.erase(str(slot))
+			continue
+		var d_slot: Dictionary = peta.get(slot, {}) if typeof(peta.get(slot, null)) == TYPE_DICTIONARY else {}
+		var u_slot: String = str(d_slot.get("uid", ""))
+		if u_slot != "" and u_slot != "<null>":
+			peta_uid[str(slot)] = u_slot
+		elif typeof(lama.get(slot, null)) == TYPE_DICTIONARY \
+				and str((lama.get(slot, {}) as Dictionary).get("id", "")) == str(bersih.get(slot, "")):
+			var u_lama: String = str(peta_uid.get(str(slot), ""))
+			if u_lama != "":
+				peta_uid[str(slot)] = u_lama
+		if typeof(lama.get(slot, null)) == TYPE_DICTIONARY \
+				and str((lama.get(slot, {}) as Dictionary).get("id", "")) != str(bersih.get(slot, "")):
+			peta_uid.erase(str(slot))
+	pemain.set_meta(META_UID, peta_uid)
 	# Sinkron penuh (relog/MP): pistol kekal aktif automatik bila Gun di tangan.
 	_selaraskan_pistol(pemain)
 
@@ -467,11 +555,17 @@ static func data_untuk_simpan(pemain: Node) -> Dictionary:
 			continue
 		var d: Dictionary = mentah
 		var id_slot: String = str(d.get("id", ""))
-		hasil[slot] = {
+		var entri_simpan: Dictionary = {
 			"id": id_slot,
 			"nama": nama_kanonik(id_slot, str(d.get("nama", ""))),
 			"ikon_path": str(d.get("ikon_path", "")),
 			"scene_path": str(d.get("scene_path", "")),
 			"durability": clampi(int(d.get("durability", 100)), 0, 100),
 		}
+		var u_slot: String = str(d.get("uid", ""))
+		if u_slot == "":
+			u_slot = uid_slot(pemain, str(slot))
+		if u_slot != "":
+			entri_simpan["uid"] = u_slot
+		hasil[slot] = entri_simpan
 	return hasil

@@ -436,7 +436,7 @@ static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary
 					break
 		if not jumpa:
 			var ulang: int = 1 if boleh_stack else banyak
-			for _j in ulang:
+			for j in ulang:
 				var jumlah: int = banyak if boleh_stack else 1
 				var baru := {
 					"id": id,
@@ -447,6 +447,13 @@ static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary
 					"kuantiti": jumlah,
 				}
 				DurabilityRef.siapkan(baru, e)
+				if DurabilityRef.ada(id):
+					if j == 0 and DurabilityRef.uid(baru) != "":
+						pass
+					elif j == 0:
+						DurabilityRef.pastikan_uid(baru)
+					else:
+						baru["uid"] = DurabilityRef.uid_baru()
 				if SPR.adalah_makanan_bertimer(id):
 					SPR.tambah_tamat(baru, jumlah, e.get("masa_tamat", []))
 				hasil.append(baru)
@@ -467,6 +474,9 @@ static func senarai_untuk_data(senarai: Array) -> Array:
 			entri["masa_tamat"] = e.get("masa_tamat")
 		if e.has("durability"):
 			entri["durability"] = DurabilityRef.nilai(e)
+		var uid_e: String = DurabilityRef.uid(e)
+		if uid_e != "":
+			entri["uid"] = uid_e
 		hasil.append(entri)
 	return hasil
 
@@ -510,6 +520,11 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 				"kuantiti": 1,
 			}
 			DurabilityRef.siapkan(satu, data)
+			if DurabilityRef.ada(id):
+				if i == 0:
+					DurabilityRef.pastikan_uid(satu)
+				else:
+					satu["uid"] = DurabilityRef.uid_baru()
 			var SPR_unit = load("res://scene/astro/StatusPemain.gd")
 			SPR_unit.tambah_tamat(satu, 1, data.get("masa_tamat", []))
 			simpanan.append(satu)

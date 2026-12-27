@@ -85,7 +85,11 @@ func _inventori_bilangan(email: String, id_item: String) -> int:
 
 func _konteks_inventori_email(email: String) -> Array:
 	if _inventori_klien.has(email) and typeof(_inventori_klien[email]) == TYPE_ARRAY:
-		return (_inventori_klien[email] as Array).duplicate(true)
+		var asal: Array = _inventori_klien[email]
+		if DurabilityRef.pastikan_uid_senarai(asal):
+			_inventori_klien[email] = asal
+			_inventori_kotor = true
+		return asal.duplicate(true)
 	return []
 
 ## Server tambah item ke inventori pemilik email (hanya dari drop yang lulus).
@@ -109,6 +113,13 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 				"kuantiti": 1,
 			}
 			DurabilityRef.siapkan(satu_inv, item)
+			if DurabilityRef.ada(id_item):
+				if i == 0 and DurabilityRef.uid(satu_inv) != "":
+					pass
+				elif i == 0:
+					DurabilityRef.pastikan_uid(satu_inv)
+				else:
+					satu_inv["uid"] = DurabilityRef.uid_baru()
 			if item.has("shield_damage"):
 				satu_inv["shield_damage"] = float(item.get("shield_damage", 0.0))
 			senarai.append(satu_inv)
@@ -148,13 +159,17 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 	_simpan_inventori()
 
 ## Ambil tepat satu unit (pilihan ikut durability) dari inventori server.
-func _inventori_ambil_satu(email: String, id_item: String, dura: int = -1) -> Dictionary:
+func _inventori_ambil_satu(email: String, id_item: String, dura: int = -1, uid_req: String = "") -> Dictionary:
 	var senarai: Array = _konteks_inventori_email(email)
+	DurabilityRef.pastikan_uid_senarai(senarai)
 	for i in range(senarai.size() - 1, -1, -1):
 		var e = senarai[i]
 		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
 			continue
-		if dura >= 0 and DurabilityRef.ada(id_item) and DurabilityRef.nilai(e) != dura:
+		if uid_req != "":
+			if DurabilityRef.uid(e) != uid_req:
+				continue
+		elif dura >= 0 and DurabilityRef.ada(id_item) and DurabilityRef.nilai(e) != dura:
 			continue
 		var ada := int(e.get("kuantiti", 0))
 		if ada <= 0:
@@ -187,6 +202,29 @@ func _inventori_buang(id: int, data: Dictionary) -> void:
 	var id_item := str(data.get("id", ""))
 	var jumlah := int(data.get("jumlah", 1))
 	if id_item == "" or jumlah <= 0:
+		_hantar_inventori(id)
+		return
+	var uid_req := str(data.get("uid", ""))
+	if uid_req != "":
+		var senarai_u: Array = _konteks_inventori_email(email)
+		DurabilityRef.pastikan_uid_senarai(senarai_u)
+		var idx_u: int = DurabilityRef.cari_indeks_uid(senarai_u, uid_req)
+		if idx_u < 0 or str((senarai_u as Array)[idx_u].get("id", "")) != id_item:
+			_hantar_inventori(id)
+			return
+		var e_u: Dictionary = senarai_u[idx_u]
+		var ada_u := int(e_u.get("kuantiti", 0))
+		var ambil_u := mini(ada_u, jumlah)
+		if ambil_u <= 0:
+			_hantar_inventori(id)
+			return
+		e_u["kuantiti"] = ada_u - ambil_u
+		StatusPemainRef.potong_tamat(e_u, ambil_u)
+		if int(e_u["kuantiti"]) <= 0:
+			senarai_u.remove_at(idx_u)
+		_inventori_klien[email] = senarai_u
+		_inventori_kotor = true
+		_simpan_inventori()
 		_hantar_inventori(id)
 		return
 	var senarai: Array = _konteks_inventori_email(email)
@@ -312,22 +350,36 @@ func _inventori_pindah(id: int, data: Dictionary) -> void:
 		return
 	var senarai: Array = _konteks_inventori_email(email)
 	if arah == "ke_kapal":
-		for i in senarai.size():
-			var e = senarai[i]
-			if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != id_item:
-				continue
-			var ada := int(e.get("kuantiti", 0))
-			if ada < jumlah:
+		DurabilityRef.pastikan_uid_senarai(senarai)
+		var uid_req := str(data.get("uid", ""))
+		var idx_p := -1
+		if uid_req != "":
+			idx_p = DurabilityRef.cari_indeks_uid(senarai, uid_req)
+			if idx_p < 0 or str((senarai as Array)[idx_p].get("id", "")) != id_item:
 				_hantar_inventori(id)
 				return
-			e["kuantiti"] = ada - jumlah
-			if int(e["kuantiti"]) <= 0:
-				senarai.remove_at(i)
-			_inventori_klien[email] = senarai
-			_inventori_kotor = true
-			_simpan_inventori()
+		else:
+			for i in senarai.size():
+				var e = senarai[i]
+				if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item:
+					idx_p = i
+					break
+		if idx_p < 0:
 			_hantar_inventori(id)
 			return
+		var e_p: Dictionary = senarai[idx_p]
+		var ada := int(e_p.get("kuantiti", 0))
+		if ada < jumlah:
+			_hantar_inventori(id)
+			return
+		e_p["kuantiti"] = ada - jumlah
+		if int(e_p["kuantiti"]) <= 0:
+			senarai.remove_at(idx_p)
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
+		_hantar_inventori(id)
+		return
 	# ke_beg (atau tiada stok): tolak dan pulangkan inventori baharu.
 	_hantar_inventori(id)
 
@@ -356,6 +408,7 @@ func _muat_inventori() -> void:
 		return
 	var ada_ikon_dibaiki := false
 	var ada_dibuang := false
+	var ada_uid_baru := false
 	for kunci in data.keys():
 		var email := str(kunci)
 		var v = data[kunci]
@@ -383,6 +436,11 @@ func _muat_inventori() -> void:
 				"scene_path": str(e.get("scene_path", "")),
 				"kuantiti": kuantiti,
 			}
+			var uid_e := str(e.get("uid", "")).strip_edges()
+			if uid_e == "<null>":
+				uid_e = ""
+			if uid_e != "":
+				entri_muat["uid"] = uid_e
 			DurabilityRef.siapkan(entri_muat, e)
 			if e.has("shield_damage"):
 				entri_muat["shield_damage"] = float(e.get("shield_damage", 0.0))
@@ -392,11 +450,23 @@ func _muat_inventori() -> void:
 				for i in kuantiti:
 					var satu: Dictionary = entri_muat.duplicate(true)
 					satu["kuantiti"] = 1
+					if DurabilityRef.ada(id_item):
+						if i == 0 and DurabilityRef.uid(satu) != "":
+							pass
+						elif i == 0:
+							DurabilityRef.pastikan_uid(satu)
+							ada_uid_baru = true
+						else:
+							satu["uid"] = DurabilityRef.uid_baru()
+							ada_uid_baru = true
 					senarai.append(satu)
 			else:
+				if DurabilityRef.ada(id_item) and DurabilityRef.uid(entri_muat) == "":
+					DurabilityRef.pastikan_uid(entri_muat)
+					ada_uid_baru = true
 				senarai.append(entri_muat)
 		_inventori_klien[email] = senarai
-	if ada_ikon_dibaiki or ada_dibuang:
+	if ada_ikon_dibaiki or ada_dibuang or ada_uid_baru:
 		_inventori_kotor = true
 		_simpan_inventori()
 	print("[Server] %d inventori pemain dimuatkan" % _inventori_klien.size())

@@ -495,6 +495,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		return
 	var sumber := str(data.get("sumber", "pemain"))
 	var dura_req: int = int(data.get("durability", -1))
+	var uid_req := str(data.get("uid", ""))
 	if mod == "repair":
 		var dur: int = -1
 		if sumber == "dipakai":
@@ -536,11 +537,15 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 			_bunyi_siap_fabricator(pos_fab)
 			return
 		var senarai: Array = _konteks_inventori_email(email)
+		DurabilityRef.pastikan_uid_senarai(senarai)
 		var indeks := -1
 		for i in senarai.size():
 			if typeof(senarai[i]) != TYPE_DICTIONARY or str(senarai[i].get("id", "")) != id_item:
 				continue
-			if dura_req >= 0 and DurabilityRef.nilai(senarai[i]) != dura_req:
+			if uid_req != "":
+				if DurabilityRef.uid(senarai[i]) != uid_req:
+					continue
+			elif dura_req >= 0 and DurabilityRef.nilai(senarai[i]) != dura_req:
 				continue
 			if DurabilityRef.nilai(senarai[i]) < DurabilityRef.MAX:
 				indeks = i
@@ -548,6 +553,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		if indeks < 0:
 			_hantar_inventori(id)
 			return
+		var uid_target: String = DurabilityRef.uid(senarai[indeks])
 		dur = DurabilityRef.nilai(senarai[indeks])
 		var kos2: Array = DurabilityRef.kos_repair(resipi, dur)
 		for b2 in kos2:
@@ -557,9 +563,13 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		for b2 in kos2:
 			_tolak_bahan_inventori(email, str(b2.get("id", "")), int(b2.get("kuantiti", 1)))
 		var senarai2: Array = _konteks_inventori_email(email)
+		DurabilityRef.pastikan_uid_senarai(senarai2)
 		for e in senarai2:
 			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and DurabilityRef.nilai(e) < DurabilityRef.MAX:
-				if dura_req >= 0 and DurabilityRef.nilai(e) != dura_req:
+				if uid_target != "":
+					if DurabilityRef.uid(e) != uid_target:
+						continue
+				elif dura_req >= 0 and DurabilityRef.nilai(e) != dura_req:
 					continue
 				DurabilityRef.set_nilai(e, DurabilityRef.MAX)
 				break
@@ -572,11 +582,15 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 	# Scrap: hanya inventori pemain; item dipilih ikut durability.
 	# Hasil masuk slot output kongsi Fabricator, bukan inventori pemain.
 	var senarai_s: Array = _konteks_inventori_email(email)
+	DurabilityRef.pastikan_uid_senarai(senarai_s)
 	var idx_s := -1
 	for i in senarai_s.size():
 		if typeof(senarai_s[i]) != TYPE_DICTIONARY or str(senarai_s[i].get("id", "")) != id_item:
 			continue
-		if dura_req >= 0 and DurabilityRef.nilai(senarai_s[i]) != dura_req:
+		if uid_req != "":
+			if DurabilityRef.uid(senarai_s[i]) != uid_req:
+				continue
+		elif dura_req >= 0 and DurabilityRef.nilai(senarai_s[i]) != dura_req:
 			continue
 		if str(senarai_s[i].get("sumber", "pemain")) == "dipakai":
 			continue

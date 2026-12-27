@@ -128,6 +128,10 @@ var _butang_attachment: Button = null
 var _id_kanan: String = "__"
 var _id_kiri: String = "__"
 var _id_backpack: String = "__"
+var _tanda_kanan: String = "__"
+var _tanda_kiri: String = "__"
+var _tanda_backpack: String = "__"
+var _tanda_drone: String = "__"
 var _sasaran: Node = null
 var _jenis: String = ""
 var _cache_ikon: Dictionary = {}
@@ -650,16 +654,52 @@ func _tekstur_laluan(laluan: String) -> Texture2D:
 
 ## Kemas kini ikon 5 butang slot ikut keadaan equip pemain semasa. Hanya
 ## mengubah tekstur bila id slot berubah (murah setiap bingkai).
+func _data_equip_slot(pemain: Node, slot: String) -> Dictionary:
+	if pemain == null or not is_instance_valid(pemain):
+		return {}
+	if slot == "backpack":
+		return DurabilityRef.data_aurora(pemain, "backpack")
+	if EquipSenjataRef.SLOTS.has(slot):
+		return DurabilityRef.data_alat(pemain, slot)
+	return {}
+
+static func _tanda_data_slot(data: Dictionary) -> String:
+	if data.is_empty():
+		return ""
+	return "%s|%s|%d" % [str(data.get("id", "")), DurabilityRef.uid(data), DurabilityRef.nilai(data)]
+
+## Pasang bar durability dalam kawasan ikon 22 px di dalam butang HUD.
+func _pasang_bar_hud(butang: Button, data: Dictionary) -> void:
+	if butang == null or not is_instance_valid(butang):
+		return
+	var lama = butang.get_node_or_null("LapisanDurability")
+	if lama != null:
+		butang.remove_child(lama)
+		lama.queue_free()
+	if data.is_empty() or not DurabilityRef.ada(str(data.get("id", ""))):
+		return
+	var lapisan := Control.new()
+	lapisan.name = "LapisanDurability"
+	lapisan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lapisan.anchor_left = 0.5
+	lapisan.anchor_top = 0.5
+	lapisan.anchor_right = 0.5
+	lapisan.anchor_bottom = 0.5
+	lapisan.offset_left = -11.0
+	lapisan.offset_top = -11.0
+	lapisan.offset_right = 11.0
+	lapisan.offset_bottom = 11.0
+	lapisan.z_index = 2
+	butang.add_child(lapisan)
+	DurabilityRef.pasang_penanda(lapisan, data)
+
 func _kemas_kini_slot(pemain: Node) -> void:
 	if _butang_tangan_kanan == null or not is_instance_valid(_butang_tangan_kanan):
 		return
-	var id_kanan: String = ""
-	var id_kiri: String = ""
-	var id_backpack: String = ""
-	if pemain != null and is_instance_valid(pemain):
-		id_kanan = EquipSenjataRef.item_slot(pemain, "right_hand")
-		id_kiri = EquipSenjataRef.item_slot(pemain, "left_hand")
-		id_backpack = EquipAuroraRef.item_slot(pemain, "backpack")
+	var id_kanan: String = EquipSenjataRef.item_slot(pemain, "right_hand") if pemain != null and is_instance_valid(pemain) else ""
+	var id_kiri: String = EquipSenjataRef.item_slot(pemain, "left_hand") if pemain != null and is_instance_valid(pemain) else ""
+	var id_backpack: String = EquipAuroraRef.item_slot(pemain, "backpack") if pemain != null and is_instance_valid(pemain) else ""
+	var id_drone: String = EquipSenjataRef.item_slot(pemain, "drone") if pemain != null and is_instance_valid(pemain) else ""
 	if id_kanan != _id_kanan:
 		_id_kanan = id_kanan
 		_butang_tangan_kanan.icon = _ikon_slot_tangan(pemain, "right_hand", id_kanan, IKON_TANGAN_KANAN)
@@ -669,6 +709,27 @@ func _kemas_kini_slot(pemain: Node) -> void:
 	if id_backpack != _id_backpack:
 		_id_backpack = id_backpack
 		_butang_backpack.icon = _ikon_slot_backpack(pemain, id_backpack, IKON_BACKPACK_LALAI)
+	var data_kanan: Dictionary = _data_equip_slot(pemain, "right_hand")
+	var tanda_kanan: String = _tanda_data_slot(data_kanan)
+	if tanda_kanan != _tanda_kanan:
+		_tanda_kanan = tanda_kanan
+		_pasang_bar_hud(_butang_tangan_kanan, data_kanan)
+	var data_kiri: Dictionary = _data_equip_slot(pemain, "left_hand")
+	var tanda_kiri: String = _tanda_data_slot(data_kiri)
+	if tanda_kiri != _tanda_kiri:
+		_tanda_kiri = tanda_kiri
+		_pasang_bar_hud(_butang_tangan_kiri, data_kiri)
+	var data_backpack: Dictionary = _data_equip_slot(pemain, "backpack")
+	var tanda_backpack: String = _tanda_data_slot(data_backpack)
+	if tanda_backpack != _tanda_backpack:
+		_tanda_backpack = tanda_backpack
+		_pasang_bar_hud(_butang_backpack, data_backpack)
+	if _butang_drone != null and is_instance_valid(_butang_drone):
+		var data_drone: Dictionary = _data_equip_slot(pemain, "drone")
+		var tanda_drone: String = _tanda_data_slot(data_drone) if id_drone != "" else ""
+		if tanda_drone != _tanda_drone:
+			_tanda_drone = tanda_drone
+			_pasang_bar_hud(_butang_drone, data_drone)
 
 ## Butang inventori pemain dalam UI Player Inventory (jika ada).
 func _ui_inventori_pemain() -> Node:
@@ -950,19 +1011,28 @@ func _senarai_item_untuk_slot(slot: String) -> Array:
 	var mentah = inv.get("senarai_barang")
 	if typeof(mentah) != TYPE_ARRAY:
 		return hasil
-	var dilihat: Dictionary = {}
+	DurabilityRef.pastikan_uid_senarai(mentah)
+	# Satu ikon per jenis: salinan boleh pakai (durability > 0) paling tinggi.
+	var terbaik: Dictionary = {}
+	var urutan: Array = []
 	for barang in (mentah as Array):
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
-		var id_item: String = str((barang as Dictionary).get("id", ""))
-		if int((barang as Dictionary).get("kuantiti", 0)) <= 0:
+		var d: Dictionary = barang
+		var id_item: String = str(d.get("id", ""))
+		if int(d.get("kuantiti", 0)) <= 0:
 			continue
 		if not _id_untuk_slot(slot, id_item):
 			continue
-		if dilihat.has(id_item):
+		if DurabilityRef.ada(id_item) and DurabilityRef.nilai(d) <= 0:
 			continue
-		dilihat[id_item] = true
-		hasil.append((barang as Dictionary).duplicate(true))
+		if not terbaik.has(id_item):
+			terbaik[id_item] = d
+			urutan.append(id_item)
+		elif DurabilityRef.nilai(d) > DurabilityRef.nilai(terbaik[id_item]):
+			terbaik[id_item] = d
+	for id_item in urutan:
+		hasil.append((terbaik[id_item] as Dictionary).duplicate(true))
 	return hasil
 
 func _segarkan_expand() -> void:
@@ -1006,9 +1076,30 @@ func _butang_item_expand(data: Dictionary, saiz: float) -> Button:
 	butang.tooltip_text = nama
 	_pasang_gaya_petak_expand(butang)
 	butang.pressed.connect(_pilih_item_expand.bind(_slot_expand, data))
-	if DurabilityRef.ada(id_item) and DurabilityRef.nilai(data) <= 0:
-		_pasang_overlay_rosak(butang, saiz)
+	if DurabilityRef.ada(id_item):
+		if DurabilityRef.nilai(data) <= 0:
+			_pasang_overlay_rosak(butang, saiz)
+		_pasang_bar_expand(butang, data, saiz)
 	return _petak_expand(butang, nama, saiz, "PetakItem_%s" % id_item)
+
+## Bar durability dalam kawasan ikon 22 px butang panel expand.
+func _pasang_bar_expand(butang: Button, data: Dictionary, saiz: float) -> void:
+	var lapisan := Control.new()
+	lapisan.name = "LapisanDurability"
+	lapisan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var saiz_ikon: float = maxf(1.0, saiz - 2.0 * JIDAR_IKON)
+	var separuh: float = saiz_ikon * 0.5
+	lapisan.anchor_left = 0.5
+	lapisan.anchor_top = 0.5
+	lapisan.anchor_right = 0.5
+	lapisan.anchor_bottom = 0.5
+	lapisan.offset_left = -separuh
+	lapisan.offset_top = -separuh
+	lapisan.offset_right = separuh
+	lapisan.offset_bottom = separuh
+	lapisan.z_index = 2
+	butang.add_child(lapisan)
+	DurabilityRef.pasang_penanda(lapisan, data)
 
 ## Overlay retak merah di atas ikon 22 px untuk item durability 0. Saiz petak
 ## 38 px kekal; overlay tidak menerima input supaya butang petak tetap boleh ditekan.
@@ -1077,6 +1168,20 @@ func _pilih_item_expand(slot: String, data: Dictionary) -> void:
 		return
 	if slot == "attachment" or slot == "" or data.is_empty():
 		return
+	# Jangan tukar jika salinan dalam slot ialah salinan yang sama atau lebih
+	# tinggi durability daripada salinan yang ditekan.
+	var pemain: Node = pemain_tempatan(self)
+	if pemain != null and is_instance_valid(pemain):
+		var eq: Dictionary = _data_equip_slot(pemain, slot)
+		if not eq.is_empty() and str(eq.get("id", "")) == str(data.get("id", "")):
+			var u_eq: String = DurabilityRef.uid(eq)
+			var u_sel: String = DurabilityRef.uid(data)
+			if u_eq != "" and u_eq == u_sel:
+				_tutup_expand(true)
+				return
+			if DurabilityRef.nilai(eq) >= DurabilityRef.nilai(data):
+				_tutup_expand(true)
+				return
 	_dalam_tindakan_expand = true
 	if slot == "backpack":
 		var eq: Control = _panel_bantuan("pemain_equipment")
