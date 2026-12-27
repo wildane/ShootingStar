@@ -317,6 +317,17 @@ func _jalan() -> void:
 	_semak(btn_kapak_cek != null and btn_kapak_cek.get_parent() == grid_expand
 			and btn_kapak_cek.get_node_or_null("LabelPetak") == null,
 		"E5b3: petak Pickaxe ialah butang grid tanpa label nama")
+	var gaya_kapak: StyleBoxFlat = btn_kapak_cek.get_theme_stylebox("normal") as StyleBoxFlat if btn_kapak_cek != null else null
+	var gaya_une: StyleBoxFlat = btn_unequip.get_theme_stylebox("normal") as StyleBoxFlat
+	_semak(gaya_kapak != null and gaya_une != null
+			and is_equal_approx(gaya_kapak.get_content_margin(SIDE_LEFT), 8.0)
+			and is_equal_approx(gaya_kapak.get_content_margin(SIDE_RIGHT), 8.0)
+			and is_equal_approx(gaya_kapak.get_content_margin(SIDE_TOP), 8.0)
+			and is_equal_approx(gaya_kapak.get_content_margin(SIDE_BOTTOM), 8.0)
+			and is_equal_approx(gaya_une.get_content_margin(SIDE_LEFT), 8.0)
+			and is_equal_approx(gaya_une.get_content_margin(SIDE_TOP), 8.0)
+			and btn_kapak_cek.expand_icon and btn_unequip.expand_icon,
+		"E5b3b: petak item dan Unequip 38x38 dengan margin 8 px (ikon visual 22 px), tiada border")
 	# Grid 5 lajur: petak ke-6 (indeks 5) mesti turun ke baris kedua.
 	var dummy: Array = []
 	for i in 2:
@@ -328,9 +339,17 @@ func _jalan() -> void:
 	var p0: Rect2 = (grid_expand.get_child(0) as Control).get_global_rect()
 	var p4: Rect2 = (grid_expand.get_child(4) as Control).get_global_rect()
 	var p5: Rect2 = (grid_expand.get_child(5) as Control).get_global_rect()
-	_semak(absf(p0.position.y - p4.position.y) <= 0.5 and p5.position.y >= p4.end.y - 0.5
-			and absf(p5.position.x - p0.position.x) <= 0.5,
-		"E5b4: grid 5 lajur, petak ke-6 turun ke row 2")
+	var grid_rapat_ok: bool = absf(p0.size.x - 38.0) <= 0.5 and absf(p0.size.y - 38.0) <= 0.5
+	for i in 5:
+		var pi: Rect2 = (grid_expand.get_child(i) as Control).get_global_rect()
+		grid_rapat_ok = grid_rapat_ok and absf(pi.size.x - 38.0) <= 0.5 \
+			and absf(pi.size.y - 38.0) <= 0.5 \
+			and absf(pi.position.x - (p0.position.x + float(i) * 42.0)) <= 0.5 \
+			and absf(pi.position.y - p0.position.y) <= 0.5
+	_semak(grid_rapat_ok and absf(p0.position.y - p4.position.y) <= 0.5
+			and absf(p5.position.x - p0.position.x) <= 0.5
+			and absf(p5.position.y - p0.end.y - 4.0) <= 0.5,
+		"E5b4: grid 5 lajur, petak 38 px, jarak rapat konsisten 4 px, petak ke-6 turun ke row 2")
 	for d in dummy:
 		grid_expand.remove_child(d)
 		d.queue_free()
@@ -352,8 +371,8 @@ func _jalan() -> void:
 			and r_portrait.position.x >= -0.5 and r_portrait.end.x <= 280.5
 			and r_portrait.position.y >= -0.5 and r_portrait.end.y <= 606.5
 			and r_portrait.end.x <= r_btn_portrait.position.x + 0.5
-			and saiz_portrait > 0.0 and saiz_portrait < 40.0,
-		"E5d: panel muat skrin iPhone 11 portrait 280x606, 5 lajur, petak %.0f px" % saiz_portrait)
+			and absf(saiz_portrait - 38.0) <= 0.5,
+		"E5d: panel muat skrin iPhone 11 portrait 280x606, 5 lajur, petak tetap 38 px (%.1f)" % saiz_portrait)
 	await _tutup_panel()
 	get_window().size = Vector2i(853, 480)
 	await _tunggu(120)
@@ -364,8 +383,8 @@ func _jalan() -> void:
 	_semak(panel.visible and grid_expand.columns == 5
 			and r_pc.position.x >= -0.5 and r_pc.end.x <= 853.5
 			and r_pc.position.y >= -0.5 and r_pc.end.y <= 480.5
-			and saiz_pc >= saiz_portrait,
-		"E5e: panel muat skrin PC 853x480, 5 lajur, petak %.0f px" % saiz_pc)
+			and absf(saiz_pc - 38.0) <= 0.5 and absf(saiz_pc - saiz_portrait) <= 0.5,
+		"E5e: panel muat skrin PC 853x480, 5 lajur, petak tetap 38 px sama seperti portrait (%.1f)" % saiz_pc)
 	await _tutup_panel()
 	get_window().size = saiz_asal
 	await _tunggu(120)
@@ -388,10 +407,12 @@ func _jalan() -> void:
 			and btn_unequip.visible and btn_unequip.disabled
 			and btn_unequip.modulate.a < 0.8 and btn_unequip.modulate.r < 0.9
 			and panel.find_children("*", "Label", true, false).is_empty()
+			and absf(saiz_kosong - 38.0) <= 0.5
 			and absf(r_panel_kosong.size.x - saiz_kosong) <= 1.0
+			and absf(r_panel_kosong.size.y - saiz_kosong) <= 1.0
 			and r_panel_kosong.end.x <= r_btn_att.position.x - 3.0
 			and r_panel_kosong.end.x >= r_btn_att.position.x - 8.5,
-		"E8: beg kosong -> satu petak Unequip kelabu pudar/disabled, tiada label/border, rapat di ikon")
+		"E8: beg kosong -> satu petak Unequip 38x38 kelabu pudar/disabled, tiada label/border, rapat di ikon")
 	await _tutup_panel()
 	_set_inv(inv_simpan)
 	await _tunggu(60)

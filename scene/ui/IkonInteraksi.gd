@@ -38,8 +38,9 @@ const IKON_ATTACHMENT_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_att
 const IKON_UTILITY: Texture2D = preload("res://scene/ui/ikon/butang_utility.png")
 const IKON_UNEQUIP_MERAH: Texture2D = preload("res://scene/ui/ikon/butang_unequip_merah.png")
 const KOLUM_PANEL_EXPAND: int = 5
-const SAIZ_PETAK_EXPAND_MAKS: float = 40.0
-const SAIZ_PETAK_EXPAND_MIN: float = 18.0
+## Petak panel expand sama saiz dengan butang HUD kanan (38 x 38). Dengan
+## content margin JIDAR_IKON 8, kawasan ikon visual = 38 - 2 x 8 = 22 px.
+const SAIZ_PETAK_EXPAND: float = SAIZ_BUTANG_SLOT
 const SELA_PETAK_EXPAND: int = 4
 const JIDAR_PANEL_EXPAND: float = 0.0
 const BINGKAI_PANEL_EXPAND: float = 0.0
@@ -140,7 +141,7 @@ var _butang_unequip: Button = null
 var _skrol_expand: ScrollContainer = null
 var _slot_expand: String = ""
 var _butang_expand: Button = null
-var _saiz_petak_expand: float = SAIZ_PETAK_EXPAND_MAKS
+var _saiz_petak_expand: float = SAIZ_PETAK_EXPAND
 var _bantuan_alat: Control = null
 var _bantuan_equip: Control = null
 var _dalam_tindakan_expand: bool = false
@@ -675,8 +676,8 @@ func _tekan_inventori_pemain() -> void:
 	elif ui.has_method("show_inventory"):
 		ui.call("show_inventory")
 
-## Panel expand HUD kanan: grid 5 lajur bergaya menu bina, menempel di kiri
-## ikon HUD yang ditekan. Saiz petak mengecil ikut ruang kiri skrin.
+## Panel expand HUD kanan: grid 5 lajur tetap, menempel di kiri ikon HUD
+## yang ditekan. Saiz petak tetap 38 px (sama dengan butang HUD kanan).
 func _bina_panel_expand() -> void:
 	# Tiada PanelContainer/StyleBox: tiada border, tiada background panel gelap,
 	# tiada tajuk dan tiada label. Hanya butang petak dalam grid 5 lajur.
@@ -689,7 +690,7 @@ func _bina_panel_expand() -> void:
 	_panel_expand.anchor_top = 0.0
 	_panel_expand.anchor_bottom = 0.0
 	_panel_expand.offset_right = OFFSET_KIRI - JARAK_PANEL_EXPAND
-	_panel_expand.offset_left = _panel_expand.offset_right - _lebar_panel_expand(SAIZ_PETAK_EXPAND_MAKS)
+	_panel_expand.offset_left = _panel_expand.offset_right - _lebar_panel_expand(SAIZ_PETAK_EXPAND)
 	_panel_expand.offset_top = JIDAR_ATAS
 	_panel_expand.offset_bottom = JIDAR_ATAS
 	add_child(_panel_expand)
@@ -833,13 +834,8 @@ func _on_viewport_resize_expand() -> void:
 		_segarkan_expand()
 
 func _kira_saiz_petak_expand() -> float:
-	var lebar_skrin: float = 480.0
-	if is_inside_tree():
-		lebar_skrin = get_viewport().get_visible_rect().size.x
-	var lebar_tersedia: float = lebar_skrin + OFFSET_KIRI - JARAK_PANEL_EXPAND - JIDAR_SKRIN_PANEL
-	var ruang_grid: float = lebar_tersedia - float((KOLUM_PANEL_EXPAND - 1) * SELA_PETAK_EXPAND)
-	var saiz: float = floorf(ruang_grid / float(KOLUM_PANEL_EXPAND))
-	return clampf(saiz, SAIZ_PETAK_EXPAND_MIN, SAIZ_PETAK_EXPAND_MAKS)
+	# Saiz tetap tidak ikut saiz viewport (SP dan MP sama).
+	return SAIZ_PETAK_EXPAND
 
 func _kolum_berkesan_expand() -> int:
 	var n: int = 0
@@ -869,7 +865,7 @@ func _gaya_petak_expand(keadaan: String = "normal") -> StyleBoxFlat:
 	gaya.bg_color = Color(0.09, 0.22, 0.32, 0.9)
 	gaya.set_border_width_all(0)
 	gaya.set_corner_radius_all(6)
-	gaya.set_content_margin_all(4.0)
+	gaya.set_content_margin_all(JIDAR_IKON)
 	match keadaan:
 		"hover":
 			gaya.bg_color = Color(0.14, 0.32, 0.44, 0.95)
