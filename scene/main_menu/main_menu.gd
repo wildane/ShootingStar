@@ -12,6 +12,7 @@ const SkripNetwork := preload("res://NetworkManager.gd")
 const SkripVersi := preload("res://scene/ui/VersiGame.gd")
 const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
 const SettingsPanelRef := preload("res://scene/ui/SettingsPanel.gd")
+const PlayerCreationRef := preload("res://scene/ui/PlayerCreation.gd")
 ## Nama dan email pemain multiplayer disimpan setempat (bukan save singleplayer)
 ## supaya borang sudah terisi bila halaman Multiplayer dibuka semula.
 const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
@@ -44,6 +45,7 @@ var _id_dialog: String = ""
 var _sibuk: bool = false
 var _tween_mesej: Tween
 var _menyambung_multiplayer: bool = false
+var _penciptaan: Control = null
 
 # Navigasi halaman untuk senarai simpanan (bar scroll tidak boleh diskrol
 # dengan jari pada skrin sentuh).
@@ -345,9 +347,24 @@ func _on_permainan_baru() -> void:
 	NetworkManager.putuskan()
 	if SaveManager.sesi_mp:
 		SaveManager.bersihkan_sesi_mp()
-	SaveManager.mula_permainan_baru()
+	if is_instance_valid(_penciptaan):
+		return
+	# New Game SP: papar skrin player creation dahulu sebelum masuk dunia.
+	_penciptaan = PlayerCreationRef.new()
+	_penciptaan.name = "PlayerCreation"
+	add_child(_penciptaan)
+	_penciptaan.disahkan.connect(_on_penciptaan_disahkan)
+	_penciptaan.dibatalkan.connect(_on_penciptaan_dibatalkan)
+
+func _on_penciptaan_disahkan(profil: Dictionary) -> void:
+	SaveManager.mula_permainan_baru(profil)
 	print("[Menu] Permainan baru dimulakan")
 	_ke_level()
+
+func _on_penciptaan_dibatalkan() -> void:
+	if is_instance_valid(_penciptaan):
+		_penciptaan.queue_free()
+	_penciptaan = null
 
 func _ke_level() -> void:
 	if _sibuk:

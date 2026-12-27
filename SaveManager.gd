@@ -10,6 +10,7 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
+const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
 
 # Simpanan berbilang slot: setiap slot satu fail JSON dalam user://saves/.
 # Nama dan masa setiap slot disimpan dalam katalog supaya boleh ditukar nama
@@ -34,6 +35,8 @@ var sesi_mp: bool = false
 
 # Data pemain terakhir yang dibaca dari fail (posisi, HP, tenaga).
 var data_player: Dictionary = {}
+# Pilihan player creation SP untuk New Game yang menunggu pemain di-spawn.
+var profil_penciptaan: Dictionary = {}
 
 # Permainan baharu SP: Drill/Pickaxe sudah diletak dalam inventori dan perlu
 # di-equip ke tangan pada spawn pertama sahaja (bukan load/respawn/MP).
@@ -189,10 +192,12 @@ func hapus_slot(id: String) -> void:
 		slot_aktif = ""
 
 # Permainan baharu: lupakan slot lama dan kosongkan inventori.
-func mula_permainan_baru() -> void:
+# `profil` = pilihan player creation SP; kosong mengekalkan tingkah laku lama.
+func mula_permainan_baru(profil: Dictionary = {}) -> void:
 	sesi_mp = false
 	slot_aktif = ""
 	data_player = {}
+	profil_penciptaan = ProfilPemainRef.normalisasi(profil) if not profil.is_empty() else {}
 	_alat_permulaan_menunggu = true
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
@@ -225,6 +230,7 @@ func bersihkan_sesi_mp() -> void:
 func _kosongkan_state_sesi() -> void:
 	slot_aktif = ""
 	data_player = {}
+	profil_penciptaan = {}
 	_alat_permulaan_menunggu = false
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
@@ -235,6 +241,7 @@ func _kosongkan_state_sesi() -> void:
 func tetapkan_slot(id: String) -> void:
 	sesi_mp = false
 	data_player = {}
+	profil_penciptaan = {}
 	_alat_permulaan_menunggu = false
 	slot_aktif = id
 	# Buang sisa inventori sesi sebelumnya; load_game akan isi semula dari slot.
@@ -338,6 +345,10 @@ func _kumpul_data_state() -> Dictionary:
 		data_pemain["tool_weapon_data"] = EquipSenjataRef.data_untuk_simpan(pemain)
 		data_pemain["equip_dipindah"] = true
 		data_pemain["kepala"] = EquipAuroraRef.kepala(pemain)
+		# Pilihan player creation (jantina, warna kulit/rambut, gaya, nama).
+		var profil_pemain: Dictionary = ProfilPemainRef.baca_meta(pemain)
+		for k_profil in profil_pemain.keys():
+			data_pemain[k_profil] = profil_pemain[k_profil]
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
 		# sama seperti sebelum keluar.
 		var state_machine = pemain.get_node_or_null("StateMachine")
@@ -708,6 +719,7 @@ func pakai_data_player(pemain: Node2D) -> void:
 	if not is_instance_valid(pemain):
 		return
 	if data_player.is_empty():
+		pakai_profil_penciptaan(pemain)
 		_pakai_alat_permulaan(pemain)
 		return
 	if data_player.has("pos_x") and data_player.has("pos_y"):
@@ -742,6 +754,10 @@ func pakai_data_player(pemain: Node2D) -> void:
 	if data_player.has("peralatan_dura"):
 		EquipAuroraRef.pakai_dura_map(pemain, data_player.get("peralatan_dura", {}))
 	EquipAuroraRef.set_kepala(pemain, int(data_player.get("kepala", 0)))
+	if data_player.has("jantina") or data_player.has("gaya_rambut") \
+			or data_player.has("warna_kulit") or data_player.has("warna_rambut") \
+			or data_player.has("nama_pemain"):
+		ProfilPemainRef.pakai_ke_pemain(pemain, data_player)
 	if data_player.has("tool_weapon") and typeof(data_player.get("tool_weapon")) == TYPE_DICTIONARY:
 		EquipSenjataRef.set_slot_items(pemain, data_player.get("tool_weapon", {}),
 			data_player.get("tool_weapon_data", {}))
@@ -751,6 +767,16 @@ func pakai_data_player(pemain: Node2D) -> void:
 		_migrasi_equip_lama(pemain)
 		data_player["equip_dipindah"] = true
 	pemain.set_meta("equip_dipindah", true)
+
+## Pasang pilihan player creation SP pada pemain yang baru di-spawn.
+## Tidak berkuat kuasa dalam MP atau bila tiada pilihan menunggu.
+func pakai_profil_penciptaan(pemain: Node2D) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or profil_penciptaan.is_empty():
+		return false
+	if NetworkManager.aktif or sesi_mp:
+		return false
+	ProfilPemainRef.pakai_ke_pemain(pemain, profil_penciptaan)
+	return true
 
 ## Equip Drill/Pickaxe permulaan SP sekali sahaja semasa spawn permainan
 ## baharu. Guna peraturan sedia ada: Right Hand dahulu, Left Hand jika Right

@@ -11,6 +11,8 @@ extends Node2D
 
 const DefRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const SKRIP_JETPACK := preload("res://scene/astro/JetpackAurora.gd")
+const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
+const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 
 const T_KEPALA_LELAKI: Texture2D = preload("res://assets/aurora/cutout/kepala_lelaki.png")
 const T_KEPALA_PEREMPUAN: Texture2D = preload("res://assets/aurora/cutout/kepala_perempuan.png")
@@ -179,13 +181,39 @@ func kemas_kini() -> void:
 	var tex_kepala: Texture2D = KEPALA_VARIASI[KEPALA_LALAI] as Texture2D
 	var rect_kepala: Rect2 = R_KEPALA_VARIASI
 	var kepala_var: int = _kepala_sah(pemain.get_meta("kepala", 0))
+	var gaya_meta: String = str(pemain.get_meta("gaya_rambut", "")).to_lower()
+	var ada_profil: bool = gaya_meta != ""
 	if ada_head:
 		tex_kepala = T_HELMET
 		rect_kepala = R_HELMET
+	elif ada_profil:
+		# Profil player creation SP: satu style bagi setiap jender.
+		tex_kepala = ProfilPemainRef.tekstur_untuk(str(pemain.get_meta("jantina", "lelaki")), gaya_meta)
+		rect_kepala = R_KEPALA_VARIASI
 	elif kepala_var != 0:
 		tex_kepala = KEPALA_VARIASI[kepala_var] as Texture2D
 		rect_kepala = R_KEPALA_VARIASI
 	_pasang("CutKepala", tex_kepala, rect_kepala, spr_sumber, angkasa, keluarga, "kepala", bingkai, true)
+	_kemas_material_kepala(pemain, ada_head, ada_profil)
+
+## Warna kulit/rambut profil melalui shader (geometri PNG tidak diubah).
+func _kemas_material_kepala(pemain: Node, ada_head: bool, ada_profil: bool) -> void:
+	var sp: Sprite2D = _spr.get("CutKepala") as Sprite2D
+	if sp == null:
+		return
+	if ada_head or not ada_profil:
+		if sp.material != null:
+			sp.material = null
+		return
+	var mat: ShaderMaterial = sp.material as ShaderMaterial
+	if mat == null or mat.shader != SHADER_WARNA_KEPALA:
+		mat = ShaderMaterial.new()
+		mat.shader = SHADER_WARNA_KEPALA
+		sp.material = mat
+	var jantina: String = str(pemain.get_meta("jantina", "lelaki"))
+	var rambut_lalai: int = ProfilPemainRef.warna_rambut_lalai(jantina)
+	mat.set_shader_parameter("warna_kulit", ProfilPemainRef.warna_kulit_ke(int(pemain.get_meta("warna_kulit", 0))))
+	mat.set_shader_parameter("warna_rambut", ProfilPemainRef.warna_rambut_ke(int(pemain.get_meta("warna_rambut", rambut_lalai))))
 
 ## Kepala variasi sah daripada meta (81..90); 0 bermakna guna lalai 87.
 func _kepala_sah(nilai) -> int:

@@ -8,6 +8,7 @@ signal ditutup
 
 const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
 const SettingsPanelRef := preload("res://scene/ui/SettingsPanel.gd")
+const PlayerCreationRef := preload("res://scene/ui/PlayerCreation.gd")
 
 const MOD_SIMPAN := 0
 const MOD_MUAT := 1
@@ -50,6 +51,7 @@ var _dialog_tindakan: String = "simpan"
 # Senarai dibuka daripada menu dalam game, jadi butang tutup kembali ke menu.
 var _dari_hub: bool = false
 var _multiplayer: bool = false
+var _penciptaan: Control = null
 
 func _ready() -> void:
 	# Di atas semua panel UI tetapi di bawah dialog modal dan transisi scene.
@@ -681,8 +683,8 @@ func _dialog_ya() -> void:
 		return
 
 	if tindakan == "baru":
-		SaveManager.mula_permainan_baru()
-		await _pindah_ke_level()
+		# New Game SP: papar player creation dahulu sebelum pindah ke dunia.
+		_buka_penciptaan()
 		return
 
 	if tindakan == "reset":
@@ -706,6 +708,27 @@ func _dialog_ya() -> void:
 		_tunjuk_berjaya(id)
 	else:
 		_status.text = "Cannot save right now"
+
+## Buka skrin player creation di atas SaveMenu (SP New Game sahaja).
+func _buka_penciptaan() -> void:
+	if is_instance_valid(_penciptaan):
+		return
+	_penciptaan = PlayerCreationRef.new()
+	_penciptaan.name = "PlayerCreation"
+	add_child(_penciptaan)
+	_penciptaan.disahkan.connect(_on_penciptaan_disahkan)
+	_penciptaan.dibatalkan.connect(_on_penciptaan_dibatalkan)
+
+func _on_penciptaan_disahkan(profil: Dictionary) -> void:
+	SaveManager.mula_permainan_baru(profil)
+	await _pindah_ke_level()
+
+func _on_penciptaan_dibatalkan() -> void:
+	if is_instance_valid(_penciptaan):
+		_penciptaan.queue_free()
+	_penciptaan = null
+	Sfx.mainkan("menu_tutup", -7.0)
+	_tunjuk_hub()
 
 # Padam status tutorial, kemudian minta level membina semula tutorial dalam
 # sesi semasa supaya pemain boleh ulang terus tanpa muat semula level.
