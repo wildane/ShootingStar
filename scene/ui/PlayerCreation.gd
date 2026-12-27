@@ -9,14 +9,24 @@ signal dibatalkan
 
 const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
 const TemaPerabotRef := preload("res://scene/ui/TemaPerabot.gd")
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 const TEKS_PEMBUKA: String = "You have been transferred to another world. Please state your name and your look."
+## Saiz panel maksimum dan padding dalaman (ruang selepas garis cyan panel).
+const LEBAR_PANEL_MAKS: float = 460.0
+const TINGGI_PANEL_MAKS: float = 560.0
+const JIDAR_KIRI_KANAN: float = 46.0
+const JIDAR_ATAS: float = 54.0
+const JIDAR_BAWAH: float = 48.0
 
 var _jantina: String = "lelaki"
 var _gaya_rambut: String = "short"
 var _warna_kulit: int = 0
 var _warna_rambut: int = 0
 
+var _panel: NinePatchRect = null
+var _susun: VBoxContainer = null
+var _skrol: ScrollContainer = null
 var _input_nama: LineEdit
 var _pratonton: TextureRect
 var _mesej: Label
@@ -32,6 +42,10 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_bina_ui()
+	_kemas_saiz_panel()
+	if not get_viewport().size_changed.is_connected(_kemas_saiz_panel):
+		get_viewport().size_changed.connect(_kemas_saiz_panel)
+	call_deferred("_kemas_saiz_panel")
 	_kemas_pilihan()
 	Sfx.pasang_klik(self)
 
@@ -54,22 +68,34 @@ func _bina_ui() -> void:
 	panel.anchor_top = 0.5
 	panel.anchor_right = 0.5
 	panel.anchor_bottom = 0.5
-	panel.offset_left = -132.0
-	panel.offset_top = -228.0
-	panel.offset_right = 132.0
-	panel.offset_bottom = 228.0
 	add_child(panel)
+	_panel = panel
+
+	# Padding dalaman selepas garis cyan panel; kandungan boleh diskrol.
+	var jidar := MarginContainer.new()
+	jidar.name = "JidarPanel"
+	jidar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	jidar.add_theme_constant_override("margin_left", int(JIDAR_KIRI_KANAN))
+	jidar.add_theme_constant_override("margin_top", int(JIDAR_ATAS))
+	jidar.add_theme_constant_override("margin_right", int(JIDAR_KIRI_KANAN))
+	jidar.add_theme_constant_override("margin_bottom", int(JIDAR_BAWAH))
+	panel.add_child(jidar)
+
+	_skrol = ScrollContainer.new()
+	_skrol.name = "Skrol"
+	_skrol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_skrol.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_skrol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skrol.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	jidar.add_child(_skrol)
 
 	var susun := VBoxContainer.new()
 	susun.name = "Susun"
-	susun.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	susun.offset_left = 40.0
-	susun.offset_top = 38.0
-	susun.offset_right = -40.0
-	susun.offset_bottom = -38.0
-	susun.add_theme_constant_override("separation", 4)
+	susun.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	susun.add_theme_constant_override("separation", 8)
 	susun.theme = _bina_tema()
-	panel.add_child(susun)
+	_skrol.add_child(susun)
+	_susun = susun
 
 	_mesej = Label.new()
 	_mesej.name = "MesejPembuka"
@@ -93,7 +119,7 @@ func _bina_ui() -> void:
 	susun.add_child(_pratonton)
 
 	# Nama pemain.
-	susun.add_child(_label_bahagian("Name"))
+	var kumpulan_nama := _kumpulan(susun, "Name")
 	_input_nama = LineEdit.new()
 	_input_nama.name = "InputNama"
 	_input_nama.placeholder_text = "Enter your name"
@@ -102,14 +128,14 @@ func _bina_ui() -> void:
 	_input_nama.add_theme_font_size_override("font_size", 9)
 	_input_nama.text_changed.connect(_on_nama_berubah)
 	_input_nama.text_submitted.connect(_on_nama_dihantar)
-	susun.add_child(_input_nama)
+	kumpulan_nama.add_child(_input_nama)
 
 	# Jender.
-	susun.add_child(_label_bahagian("Gender"))
+	var kumpulan_jantina := _kumpulan(susun, "Gender")
 	var baris_jantina := HBoxContainer.new()
 	baris_jantina.name = "BarisJantina"
 	baris_jantina.add_theme_constant_override("separation", 4)
-	susun.add_child(baris_jantina)
+	kumpulan_jantina.add_child(baris_jantina)
 	var btn_lelaki := _butang_pilihan("ButangLelaki", "Male")
 	btn_lelaki.pressed.connect(_pilih_jantina.bind("lelaki"))
 	baris_jantina.add_child(btn_lelaki)
@@ -120,11 +146,11 @@ func _bina_ui() -> void:
 	_butang_jantina["perempuan"] = btn_perempuan
 
 	# Warna kulit.
-	susun.add_child(_label_bahagian("Skin Tone"))
+	var kumpulan_kulit := _kumpulan(susun, "Skin Tone")
 	var baris_kulit := HBoxContainer.new()
 	baris_kulit.name = "BarisKulit"
 	baris_kulit.add_theme_constant_override("separation", 3)
-	susun.add_child(baris_kulit)
+	kumpulan_kulit.add_child(baris_kulit)
 	for i in ProfilRef.WARNA_KULIT.size():
 		var sw := _butang_swatch("Kulit%d" % i, ProfilRef.WARNA_KULIT[i],
 			str(ProfilRef.NAMA_KULIT[i]))
@@ -133,11 +159,11 @@ func _bina_ui() -> void:
 		_butang_kulit.append(sw)
 
 	# Warna rambut.
-	susun.add_child(_label_bahagian("Hair Color"))
+	var kumpulan_rambut := _kumpulan(susun, "Hair Color")
 	var baris_rambut := HBoxContainer.new()
 	baris_rambut.name = "BarisRambut"
 	baris_rambut.add_theme_constant_override("separation", 4)
-	susun.add_child(baris_rambut)
+	kumpulan_rambut.add_child(baris_rambut)
 	for i in ProfilRef.WARNA_RAMBUT.size():
 		var sw := _butang_swatch("Rambut%d" % i, ProfilRef.WARNA_RAMBUT[i],
 			str(ProfilRef.NAMA_RAMBUT[i]))
@@ -146,11 +172,11 @@ func _bina_ui() -> void:
 		_butang_rambut.append(sw)
 
 	# Style rambut: satu style bagi setiap jender.
-	susun.add_child(_label_bahagian("Hair Style"))
+	var kumpulan_gaya := _kumpulan(susun, "Hair Style")
 	var baris_gaya := HBoxContainer.new()
 	baris_gaya.name = "BarisGaya"
 	baris_gaya.add_theme_constant_override("separation", 4)
-	susun.add_child(baris_gaya)
+	kumpulan_gaya.add_child(baris_gaya)
 	var btn_short := _butang_pilihan("GayaShort", "Short")
 	btn_short.pressed.connect(_pilih_gaya.bind(ProfilRef.GAYA_LELAKI))
 	baris_gaya.add_child(btn_short)
@@ -182,6 +208,38 @@ func _bina_ui() -> void:
 	_butang_sahkan.disabled = true
 	_butang_sahkan.pressed.connect(_sahkan)
 	baris_aksi.add_child(_butang_sahkan)
+
+## Satu kumpulan label + kawalan dengan jarak kemas dalam panel.
+func _kumpulan(susun: VBoxContainer, teks: String) -> VBoxContainer:
+	var kumpulan := VBoxContainer.new()
+	kumpulan.name = "Kumpulan" + teks.replace(" ", "")
+	kumpulan.add_theme_constant_override("separation", 2)
+	kumpulan.add_child(_label_bahagian(teks))
+	susun.add_child(kumpulan)
+	return kumpulan
+
+## Saiz panel ikut skrin semasa: besar pada PC, muat dalam skrin kecil tanpa
+## bertindih butang pause di kanan atas. Kandungan lebih akan diskrol.
+func _kemas_saiz_panel() -> void:
+	if _panel == null or not is_instance_valid(_panel):
+		return
+	var skrin: Vector2 = get_viewport_rect().size
+	if skrin.x <= 0.0 or skrin.y <= 0.0:
+		return
+	var inset: float = SafeArea.inset_atas()
+	var jidar_x: float = clampf(skrin.x * 0.007, 2.0, 20.0)
+	var lebar: float = clampf(skrin.x - jidar_x * 2.0, 240.0, LEBAR_PANEL_MAKS)
+	lebar = minf(lebar, maxf(120.0, skrin.x - 4.0))
+	var jidar_atas: float = maxf(54.0, inset + 46.0)
+	var jidar_bawah: float = 12.0
+	var tinggi_max: float = maxf(180.0, skrin.y - jidar_atas - jidar_bawah)
+	var tinggi: float = minf(tinggi_max, TINGGI_PANEL_MAKS)
+	var x: float = (skrin.x - lebar) * 0.5
+	var y: float = jidar_atas + (tinggi_max - tinggi) * 0.5
+	_panel.offset_left = x - skrin.x * 0.5
+	_panel.offset_right = x + lebar - skrin.x * 0.5
+	_panel.offset_top = y - skrin.y * 0.5
+	_panel.offset_bottom = y + tinggi - skrin.y * 0.5
 
 func _bina_tema() -> Theme:
 	var tema: Theme = TemaPerabotRef.bina_tema()
