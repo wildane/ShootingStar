@@ -2,7 +2,8 @@ extends Node2D
 
 ## Ujian regresi HUD kanan pemain (SP: default, MP: -- --mod=mp):
 ## - Susunan 7 butang dari atas: interaksi, inventori, tangan kanan, tangan
-##   kiri, drone, backpack, attachment; saiz 46 x 46, jarak 4 px, lajur kanan.
+##   kiri, drone, backpack, attachment; saiz 46 x 46, jarak rapat -8 px
+##   (jarak visual ikon 8 px), ikon anchor slot atas tidak berganjak, lajur kanan.
 ## - Ikon interaksi berada di kedudukan sama dengan ikon Board kapal.
 ## - Ikon lalai 5 butang guna PNG glow biru yang dilampirkan.
 ## - Ikon bertukar kepada ikon item selepas equip (Gun, Drill, drone, backpack)
@@ -34,6 +35,8 @@ const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
 const IKON_DRILL := "res://scene/Item/0045Drill/Image_drill.png"
 const IKON_BACKPACK := "res://assets/aurora/icon_backpack.png"
+const IKON_BERAT := "res://scene/ui/ikon/weight_icon.png"
+const SELA_BUTANG_PEMAIN := -8.0
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -97,6 +100,58 @@ func _letak_kapal(dekat: bool) -> void:
 	else:
 		_kapal.global_position = Vector2(6000.0, 6000.0)
 	_kapal.call("_segarkan_butang")
+
+func _warna_dominan(tex: Texture2D) -> Color:
+	if tex == null:
+		return Color(0, 0, 0, 0)
+	var img: Image = tex.get_image()
+	if img == null:
+		return Color(0, 0, 0, 0)
+	var kira: Dictionary = {}
+	for y in img.get_height():
+		for x in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			if c.a < 0.98:
+				continue
+			var kunci: int = (roundi(c.r * 255.0) << 16) | (roundi(c.g * 255.0) << 8) | roundi(c.b * 255.0)
+			kira[kunci] = int(kira.get(kunci, 0)) + 1
+	var terbaik: int = 0
+	var bilangan: int = -1
+	for k in kira.keys():
+		if int(kira[k]) > bilangan:
+			bilangan = int(kira[k])
+			terbaik = int(k)
+	return Color(float((terbaik >> 16) & 255) / 255.0, float((terbaik >> 8) & 255) / 255.0, float(terbaik & 255) / 255.0, 1.0)
+
+func _semak_ikon_cyan() -> void:
+	var berat := load(IKON_BERAT) as Texture2D
+	var sasaran: Color = _warna_dominan(berat)
+	var ok: bool = berat != null and sasaran.a > 0.9
+	var butiran: Array = []
+	for laluan in [IKON_TANGAN_KANAN, IKON_TANGAN_KIRI, IKON_DRONE_LALAI,
+			IKON_BACKPACK_LALAI, IKON_ATTACHMENT]:
+		var tex := load(laluan) as Texture2D
+		var img: Image = tex.get_image() if tex != null else null
+		if img == null:
+			ok = false
+			continue
+		var dominan: Color = _warna_dominan(tex)
+		var putih: int = 0
+		var fringe: int = 0
+		for y in img.get_height():
+			for x in img.get_width():
+				var c: Color = img.get_pixel(x, y)
+				if c.a <= 0.002:
+					continue
+				if c.r > 0.86 and c.g > 0.86 and c.b > 0.86:
+					putih += 1
+				if c.r > sasaran.r + 0.06:
+					fringe += 1
+		if absf(dominan.r - sasaran.r) > 0.025 or absf(dominan.g - sasaran.g) > 0.025 \
+				or absf(dominan.b - sasaran.b) > 0.025 or putih > 0 or fringe > 0:
+			ok = false
+		butiran.append("%s=%s" % [laluan.get_file(), dominan.to_html(false)])
+	_semak(ok, "H2c: 5 PNG slot guna cyan weight_icon.png tanpa white fringe (%s)" % str(butiran))
 
 func _jalankan_uji() -> void:
 	NetworkManager.aktif = mp_mode
@@ -167,14 +222,14 @@ func _jalankan_uji() -> void:
 	for i in senarai.size():
 		var b: Button = senarai[i]
 		var r: Rect2 = b.get_global_rect()
-		var jangka_y: float = rect0.position.y + float(i) * (46.0 + 4.0)
+		var jangka_y: float = rect0.position.y + float(i) * (46.0 + SELA_BUTANG_PEMAIN)
 		if not b.is_visible_in_tree() or b.disabled:
 			susun_ok = false
 		if absf(r.position.x - rect0.position.x) > 0.6 or absf(r.position.y - jangka_y) > 0.6:
 			susun_ok = false
 		if absf(r.size.x - 46.0) > 0.6 or absf(r.size.y - 46.0) > 0.6:
 			susun_ok = false
-	_semak(susun_ok, "H1: 7 butang tersusun menegak 46x46, jarak 4 px, lajur kanan sama")
+	_semak(susun_ok, "H1: 7 butang tersusun menegak 46x46, jarak rapat %.0f px (visual ikon 8 px), anchor kekal" % SELA_BUTANG_PEMAIN)
 	var lebar_skrin: float = get_viewport().get_visible_rect().size.x
 	_semak(rect0.position.x > lebar_skrin * 0.5 and absf(rect0.end.x - (lebar_skrin - 12.0)) <= 0.6,
 		"H1b: lajur HUD kanan berada di tepi kanan skrin (%s, lebar %.1f)" % [str(rect0), lebar_skrin])
@@ -183,7 +238,7 @@ func _jalankan_uji() -> void:
 	var slot1: Rect2 = btn_interaksi.get_global_rect()
 	_semak(inv_ada.position.distance_to(inv_tiada.position) <= 0.6
 			and kanan_ada.position.distance_to(kanan_tiada.position) <= 0.6
-			and absf(inv_ada.position.y - (slot1.position.y + 46.0 + 4.0)) <= 0.6,
+			and absf(inv_ada.position.y - (slot1.position.y + 46.0 + SELA_BUTANG_PEMAIN)) <= 0.6,
 		"H1c: ikon interaksi di slot #1 tidak menolak inventori (#2) atau butang lain")
 	var kolum_susun: VBoxContainer = _hud.get("_kolum") as VBoxContainer
 	_semak(kolum_susun != null and kolum_susun.get_child(0) == _hud.get("_slot_interaksi")
@@ -205,6 +260,7 @@ func _jalankan_uji() -> void:
 			ikon_lima_ok = false
 	_semak(ikon_lima_ok,
 		"H2b: 5 butang slot guna PNG filled 256x256 (tangan kanan/kiri, drone, backpack, attachment)")
+	_semak_ikon_cyan()
 
 	# --- Kapal sihat dekat: satu set HUD kekal, slot atas Board, kedua Ship Inventory ---
 	_letak_storan(false)
@@ -251,8 +307,9 @@ func _jalankan_uji() -> void:
 	# Saiz, jidar ikon dan jarak semua butang HUD kanan pemain sama dengan HUD kapal.
 	var kolum_ship: VBoxContainer = _kapal.find_child("ButangSisi", true, false) as VBoxContainer
 	var gaya_board: StyleBoxFlat = board.get_theme_stylebox("normal") as StyleBoxFlat
+	var sela_pemain: int = kolum.get_theme_constant("separation") if kolum != null else 0
 	var gaya_sama: bool = kolum != null and kolum_ship != null and gaya_board != null \
-		and kolum.get_theme_constant("separation") == kolum_ship.get_theme_constant("separation")
+		and is_equal_approx(float(sela_pemain), SELA_BUTANG_PEMAIN)
 	if gaya_sama:
 		for b in senarai:
 			var g: StyleBoxFlat = (b as Button).get_theme_stylebox("normal") as StyleBoxFlat
@@ -268,7 +325,7 @@ func _jalankan_uji() -> void:
 					or g.corner_radius_top_left != gaya_board.corner_radius_top_left:
 				gaya_sama = false
 	_semak(gaya_sama,
-		"H10b: saiz 46x46, jidar ikon 8 dan jarak 4 semua butang HUD kanan pemain sama dengan HUD kapal")
+		"H10b: saiz 46x46 dan jidar ikon 8 sama dengan HUD kapal; jarak HUD pemain rapat %.0f px (visual ikon 8 px)" % SELA_BUTANG_PEMAIN)
 
 	# --- Kapal rosak dekat: slot atas Scrap, kedua Ship Inventory, satu set kekal ---
 	_letak_storan(false)

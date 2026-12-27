@@ -72,7 +72,10 @@ const JIDAR_ATAS: float = 17.0
 const JIDAR_IKON: float = 8.0
 const OFFSET_KIRI: float = -58.0
 const OFFSET_KANAN: float = -12.0
-const SELA_BUTANG: int = 4
+## Slot bawah dirapatkan ke arah ikon anchor (slot atas): kotak butang 46 px
+## bertindih 8 px pada padding lutsinar, jadi jarak visual ikon 30 px = 8 px
+## sama rata. Slot atas kekal di JIDAR_ATAS dan saiz butang/ikon tidak berubah.
+const SELA_BUTANG: int = -8
 ## Tempoh pudar masuk/keluar bila set HUD pemain bertukar dengan set kapal.
 const TEMPOH_TUKAR_SET: float = 0.2
 const WARNA_BIRU := Color(0.37, 0.83, 1.0, 1.0)

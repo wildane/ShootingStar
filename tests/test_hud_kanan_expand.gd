@@ -569,6 +569,7 @@ func _jalan() -> void:
 	var senarai_btn: Array = [btn_inv, btn_kanan, btn_kiri, btn_drone, btn_backpack, btn_attachment]
 	var susun_ok: bool = kolum != null and kolum.visible
 	var r0: Rect2 = btn_kanan.get_global_rect()
+	var sela: float = float(kolum.get_theme_constant("separation")) if kolum != null else 0.0
 	for i in senarai_btn.size():
 		var b: Button = senarai_btn[i]
 		if b == null or not is_instance_valid(b) or not b.is_visible_in_tree():
@@ -577,9 +578,10 @@ func _jalan() -> void:
 		var r: Rect2 = b.get_global_rect()
 		if absf(r.position.x - r0.position.x) > 0.6 or absf(r.size.x - 46.0) > 0.6 or absf(r.size.y - 46.0) > 0.6:
 			susun_ok = false
-		if i > 0 and absf(r.position.y - (senarai_btn[i - 1] as Button).get_global_rect().end.y - 4.0) > 0.6:
+		if i > 0 and absf(r.position.y - ((senarai_btn[i - 1] as Button).get_global_rect().end.y + sela)) > 0.6:
 			susun_ok = false
-	_semak(susun_ok, "E21: HUD kanan kekal 6 butang 46x46 menegak, jarak 4 px")
+	_semak(susun_ok and is_equal_approx(sela, -8.0),
+		"E21: HUD kanan kekal 6 butang 46x46 menegak, jarak rapat %.0f px (visual ikon 8 px)" % sela)
 
 	# Tiada sasaran: slot atas ikon character, slot kedua butang Equipment.
 	var btn_atas: Button = _hud.get("_butang") as Button
