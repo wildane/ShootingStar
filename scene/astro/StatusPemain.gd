@@ -341,10 +341,11 @@ static func faktor_kelajuan_kapal(senarai_kapal: Array, senarai_pemain: Array) -
 
 ## --- Timer makanan (kongsi SP & server MP) ---
 ## Setiap unit makanan bertimer simpan cap masa tamat (Unix saat) dalam
-## `masa_tamat` (Array, disusun menaik). Unit baharu diberi cap t+D (tempoh
-## seunit); cantum stack kekalkan cap lama. Bila kuantiti berkurang, cap
-## paling awal dikekalkan supaya timer baki stack tidak berubah. Pindah item
-## bawa cap sedia ada dan tidak reset masa.
+## `masa_tamat` (Array, disusun menaik). Unit baharu diberi cap bergilir
+## t+D, t+2D, ... (D = tempoh seunit, `masa`); cantum stack kekalkan cap lama
+## dan unit baharu sambung selepas cap paling lewat (max + D). Bila kuantiti
+## berkurang, cap paling awal dikekalkan supaya timer baki stack tidak berubah.
+## Pindah item bawa cap sedia ada dan tidak reset masa.
 ## Dalam bekas berhenti (Storage/kapal/output Kitchen), `timer_pause_mula`
 ## merekod saat beku. Bila dikeluarkan, cap dicairkan ikut baki masa.
 static func _array_tamat(mentah) -> Array:
@@ -361,21 +362,22 @@ static func _array_tamat(mentah) -> Array:
 static func _sekarang(sekarang: float = -1.0) -> float:
 	return sekarang if sekarang >= 0.0 else Time.get_unix_time_from_system()
 
-## Lengkapkan array cap masa kepada `qty` unit; setiap unit yang tiada cap
-## diberi cap penuh t+D (masa mula yang sama), bukan bergilir. Cap sedia ada
-## yang melebihi t+D dipotong supaya baki tidak melebihi tempoh seunit.
+## Lengkapkan array cap masa kepada `qty` unit dengan cap bergilir.
+## Cap sedia ada dikekalkan (tanpa potong) supaya pindah/belah stack tidak
+## ubah timer. Unit yang tiada cap disambung selepas cap paling lewat
+## (max + D, max + 2D, ...); jika tiada cap, mula pada t + D.
 static func _lengkap_tamat(id_item: String, arr: Array, qty: int, t: float) -> void:
 	var tempoh: float = masa_tamat_makanan(id_item)
-	var had: float = t + tempoh
-	arr.sort()
-	for i in arr.size():
-		if float(arr[i]) > had:
-			arr[i] = had
-	while arr.size() < qty:
-		arr.append(had)
 	arr.sort()
 	while arr.size() > qty:
 		arr.pop_back()
+	var terakhir: float = t
+	if not arr.is_empty():
+		terakhir = maxf(t, float(arr[arr.size() - 1]))
+	while arr.size() < qty:
+		terakhir += tempoh
+		arr.append(terakhir)
+	arr.sort()
 
 static func _masa_rujukan_tamat(data: Dictionary, sekarang: float = -1.0) -> float:
 	if data.has(KUNCI_JEDA_TAMAT):
@@ -463,12 +465,12 @@ static func siapkan_tamat(data: Dictionary, sekarang: float = -1.0) -> Array:
 	return arr
 
 ## Tambah cap masa untuk `jumlah` unit baharu. `data["kuantiti"]` mesti sudah
-## mengandungi jumlah baharu. `sumber_masa` = cap aktif unit yang dipindah
-## (jika ada); jika tiada, unit baharu diberi cap t+D. Semua cap dihadkan
-## kepada tempoh seunit (D) dari masa rujukan. `berhenti=true` menandakan
-## destinasi ialah bekas berhenti (Storage/kapal/output Kitchen). Bila entri
-## destinasi sudah berhenti, cap sumber ditukar ke bingkai beku sedia ada
-## supaya baki masanya kekal.
+## mengandungi jumlah baharu. `sumber_masa` = cap unit yang dipindah (jika
+## ada); cap itu dikekalkan tanpa reset. Unit baharu tanpa cap sambung selepas
+## cap paling lewat (max + D, max + 2D, ...) supaya spoil bergilir satu unit
+## setiap D. `berhenti=true` menandakan destinasi ialah bekas berhenti
+## (Storage/kapal/output Kitchen). Bila entri destinasi sudah berhenti, cap
+## sumber ditukar ke bingkai beku sedia ada supaya baki masanya kekal.
 static func tambah_tamat(data: Dictionary, jumlah: int,
 		sumber_masa = [], sekarang: float = -1.0, berhenti: bool = false) -> void:
 	var id_item := str(data.get("id", ""))
@@ -481,16 +483,8 @@ static func tambah_tamat(data: Dictionary, jumlah: int,
 	var rujuk: float = float(data.get(KUNCI_JEDA_TAMAT, t)) if sudah_berhenti else t
 	var arr: Array = _array_tamat(data.get("masa_tamat", []))
 	var tempoh: float = masa_tamat_makanan(id_item)
-	var had: float = rujuk + tempoh
-	arr.sort()
-	for i in arr.size():
-		if float(arr[i]) > had:
-			arr[i] = had
-	while arr.size() < lama:
-		arr.append(had)
-	arr.sort()
-	while arr.size() > lama:
-		arr.pop_back()
+	_lengkap_tamat(id_item, arr, lama, rujuk)
+	var terakhir: float = float(arr[arr.size() - 1]) if not arr.is_empty() else rujuk
 	var sumber: Array = _array_tamat(sumber_masa)
 	var anjak: float = maxf(t - rujuk, 0.0)
 	for i in jumlah:
@@ -500,10 +494,10 @@ static func tambah_tamat(data: Dictionary, jumlah: int,
 			if sudah_berhenti:
 				cap -= anjak
 		else:
-			cap = had if sudah_berhenti else t + tempoh
-		if cap > had:
-			cap = had
+			terakhir += tempoh
+			cap = terakhir
 		arr.append(cap)
+		terakhir = maxf(terakhir, cap)
 	arr.sort()
 	data["masa_tamat"] = arr
 	if berhenti and not sudah_berhenti:
