@@ -65,16 +65,21 @@ const JARAK_KAPAL_DEKAT: float = 56.0
 const JARAK_KAPAL_SCRAP: float = 28.0
 const JARAK_BEG: float = 32.0
 
-## Saiz dan kedudukan butang: sama dengan ikon Board kapal.
+## Saiz dan kedudukan butang anchor atas: sama dengan ikon Board kapal.
 const SAIZ_BUTANG: float = 46.0
+## Saiz tetap 6 butang HUD bawah (Equipment + 5 slot). Dengan JIDAR_IKON 8,
+## kotak ikon visual = 38 - 2 x 8 = 22 px, sama saiz visual dengan ikon HUD
+## kapal (Weight 22 px; grid/kapal lebih kurang 20-24 px).
+const SAIZ_BUTANG_SLOT: float = 38.0
 ## Pusat 46 px butang (17 + 23 = 40) sama aras pusat BuildButton (20..60).
 const JIDAR_ATAS: float = 17.0
 const JIDAR_IKON: float = 8.0
 const OFFSET_KIRI: float = -58.0
 const OFFSET_KANAN: float = -12.0
-## Slot bawah dirapatkan ke arah ikon anchor (slot atas): kotak butang 46 px
-## bertindih 8 px pada padding lutsinar, jadi jarak visual ikon 30 px = 8 px
-## sama rata. Slot atas kekal di JIDAR_ATAS dan saiz butang/ikon tidak berubah.
+## Slot bawah dirapatkan ke arah ikon anchor (slot atas): kotak butang slot
+## bawah 38 px bertindih 8 px pada padding lutsinar, jadi jarak visual ikon
+## 22 px = 8 px sama rata. Slot atas kekal 46 px di JIDAR_ATAS dan tidak
+## berubah kedudukan atau saiz.
 const SELA_BUTANG: int = -8
 ## Tempoh pudar masuk/keluar bila set HUD pemain bertukar dengan set kapal.
 const TEMPOH_TUKAR_SET: float = 0.2
@@ -213,7 +218,8 @@ func _bina_butang_slot_pemain() -> void:
 
 	_butang_drone = SkripDrone.new()
 	_butang_drone.name = "WeaponAttachment"
-	_butang_drone.custom_minimum_size = Vector2(SAIZ_BUTANG, SAIZ_BUTANG)
+	_butang_drone.custom_minimum_size = Vector2(SAIZ_BUTANG_SLOT, SAIZ_BUTANG_SLOT)
+	_butang_drone.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_butang_drone.flat = true
 	_butang_drone.expand_icon = true
 	_butang_drone.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -241,7 +247,8 @@ func _bina_butang_slot_pemain() -> void:
 func _buat_butang_ikon(nama: String, ikon: Texture2D, tooltip: String) -> Button:
 	var butang := Button.new()
 	butang.name = nama
-	butang.custom_minimum_size = Vector2(SAIZ_BUTANG, SAIZ_BUTANG)
+	butang.custom_minimum_size = Vector2(SAIZ_BUTANG_SLOT, SAIZ_BUTANG_SLOT)
+	butang.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	butang.icon = ikon
 	butang.expand_icon = true
 	butang.flat = true
@@ -447,11 +454,16 @@ func _sembunyi() -> void:
 	_jenis = ""
 	_set_butang_kedua_ekuip()
 
-## Tekan ikon: buka UI sasaran (perabot, beg, Board/Scrap kapal).
+## Tekan ikon: buka UI sasaran (perabot, beg, Board/Scrap kapal). Bila tiada
+## sasaran (slot atas ikon Player/Character), buka UI Player Inventory mod
+## Inventory seperti butang inventori asal.
 func _tekan() -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
-	if _jenis == "pemain" or _sasaran == null or not is_instance_valid(_sasaran) or not is_inside_tree():
+	if _jenis == "pemain":
+		_tekan_inventori_pemain()
+		return
+	if _sasaran == null or not is_instance_valid(_sasaran) or not is_inside_tree():
 		return
 	if KetukanDunia.ada_ui_terbuka(self, true):
 		return
@@ -649,6 +661,19 @@ func _ui_inventori_pemain() -> Node:
 		if is_instance_valid(hud):
 			return hud
 	return null
+
+## Buka UI Player Inventory daripada slot atas (SP dan MP guna laluan sama).
+func _tekan_inventori_pemain() -> void:
+	if KetukanDunia.ada_ui_terbuka(self, true):
+		return
+	var ui := _ui_inventori_pemain()
+	if ui == null:
+		return
+	_tutup_expand()
+	if ui.has_method("buka_paparan"):
+		ui.call("buka_paparan", "pemain")
+	elif ui.has_method("show_inventory"):
+		ui.call("show_inventory")
 
 ## Panel expand HUD kanan: grid 5 lajur bergaya menu bina, menempel di kiri
 ## ikon HUD yang ditekan. Saiz petak mengecil ikut ruang kiri skrin.

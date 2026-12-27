@@ -2,8 +2,9 @@ extends Node2D
 
 ## Ujian regresi HUD kanan pemain (SP: default, MP: -- --mod=mp):
 ## - Susunan 7 butang dari atas: interaksi, inventori, tangan kanan, tangan
-##   kiri, drone, backpack, attachment; saiz 46 x 46, jarak rapat -8 px
-##   (jarak visual ikon 8 px), ikon anchor slot atas tidak berganjak, lajur kanan.
+##   kiri, drone, backpack, attachment; anchor slot atas 46 x 46, 6 butang
+##   bawah 38 x 38 (ikon visual 22 px sama HUD kapal), jarak rapat -8 px,
+##   ikon anchor slot atas tidak berganjak, lajur kanan.
 ## - Ikon interaksi berada di kedudukan sama dengan ikon Board kapal.
 ## - Ikon lalai 5 butang guna PNG glow biru yang dilampirkan.
 ## - Ikon bertukar kepada ikon item selepas equip (Gun, Drill, drone, backpack)
@@ -37,6 +38,8 @@ const IKON_DRILL := "res://scene/Item/0045Drill/Image_drill.png"
 const IKON_BACKPACK := "res://assets/aurora/icon_backpack.png"
 const IKON_BERAT := "res://scene/ui/ikon/weight_icon.png"
 const SELA_BUTANG_PEMAIN := -8.0
+const SAIZ_BUTANG_ATAS := 46.0
+const SAIZ_BUTANG_BAWAH := 38.0
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -218,18 +221,21 @@ func _jalankan_uji() -> void:
 	var senarai: Array = [btn_interaksi, btn_inv, btn_kanan, btn_kiri, btn_drone, btn_backpack, btn_attachment]
 	var nama_senarai: Array = ["interaksi", "inventori", "tangan kanan", "tangan kiri", "drone", "backpack", "attachment"]
 	var rect0: Rect2 = btn_interaksi.get_global_rect()
-	var susun_ok: bool = btn_interaksi.is_visible_in_tree()
+	var susun_ok: bool = btn_interaksi.is_visible_in_tree() \
+			and absf(rect0.size.x - SAIZ_BUTANG_ATAS) <= 0.6 \
+			and absf(rect0.size.y - SAIZ_BUTANG_ATAS) <= 0.6
 	for i in senarai.size():
 		var b: Button = senarai[i]
 		var r: Rect2 = b.get_global_rect()
-		var jangka_y: float = rect0.position.y + float(i) * (46.0 + SELA_BUTANG_PEMAIN)
+		var jangka_y: float = rect0.position.y if i == 0 else rect0.position.y + SAIZ_BUTANG_ATAS + SELA_BUTANG_PEMAIN + float(i - 1) * (SAIZ_BUTANG_BAWAH + SELA_BUTANG_PEMAIN)
+		var saiz_jangka: float = SAIZ_BUTANG_ATAS if i == 0 else SAIZ_BUTANG_BAWAH
 		if not b.is_visible_in_tree() or b.disabled:
 			susun_ok = false
-		if absf(r.position.x - rect0.position.x) > 0.6 or absf(r.position.y - jangka_y) > 0.6:
+		if absf(r.get_center().x - rect0.get_center().x) > 0.6 or absf(r.position.y - jangka_y) > 0.6:
 			susun_ok = false
-		if absf(r.size.x - 46.0) > 0.6 or absf(r.size.y - 46.0) > 0.6:
+		if absf(r.size.x - saiz_jangka) > 0.6 or absf(r.size.y - saiz_jangka) > 0.6:
 			susun_ok = false
-	_semak(susun_ok, "H1: 7 butang tersusun menegak 46x46, jarak rapat %.0f px (visual ikon 8 px), anchor kekal" % SELA_BUTANG_PEMAIN)
+	_semak(susun_ok, "H1: anchor atas 46x46 kekal, 6 butang bawah 38x38 (ikon visual 22 px), jarak rapat %.0f px, pusat sejajar" % SELA_BUTANG_PEMAIN)
 	var lebar_skrin: float = get_viewport().get_visible_rect().size.x
 	_semak(rect0.position.x > lebar_skrin * 0.5 and absf(rect0.end.x - (lebar_skrin - 12.0)) <= 0.6,
 		"H1b: lajur HUD kanan berada di tepi kanan skrin (%s, lebar %.1f)" % [str(rect0), lebar_skrin])
@@ -238,7 +244,7 @@ func _jalankan_uji() -> void:
 	var slot1: Rect2 = btn_interaksi.get_global_rect()
 	_semak(inv_ada.position.distance_to(inv_tiada.position) <= 0.6
 			and kanan_ada.position.distance_to(kanan_tiada.position) <= 0.6
-			and absf(inv_ada.position.y - (slot1.position.y + 46.0 + SELA_BUTANG_PEMAIN)) <= 0.6,
+			and absf(inv_ada.position.y - (slot1.position.y + SAIZ_BUTANG_ATAS + SELA_BUTANG_PEMAIN)) <= 0.6,
 		"H1c: ikon interaksi di slot #1 tidak menolak inventori (#2) atau butang lain")
 	var kolum_susun: VBoxContainer = _hud.get("_kolum") as VBoxContainer
 	_semak(kolum_susun != null and kolum_susun.get_child(0) == _hud.get("_slot_interaksi")
@@ -304,18 +310,24 @@ func _jalankan_uji() -> void:
 			and rect_ikon.size.distance_to(rect_board.size) <= 0.6,
 		"H10: ikon interaksi atas sama kedudukan/saiz dengan ikon Board kapal (%s vs %s)"
 		% [str(rect_ikon), str(rect_board)])
-	# Saiz, jidar ikon dan jarak semua butang HUD kanan pemain sama dengan HUD kapal.
+	# Anchor atas sama dengan HUD kapal; 6 butang bawah lebih kecil (38 px,
+	# ikon visual 22 px) tetapi jidar 8, border 2 dan radius 10 kekal sama.
 	var kolum_ship: VBoxContainer = _kapal.find_child("ButangSisi", true, false) as VBoxContainer
 	var gaya_board: StyleBoxFlat = board.get_theme_stylebox("normal") as StyleBoxFlat
 	var sela_pemain: int = kolum.get_theme_constant("separation") if kolum != null else 0
 	var gaya_sama: bool = kolum != null and kolum_ship != null and gaya_board != null \
-		and is_equal_approx(float(sela_pemain), SELA_BUTANG_PEMAIN)
+		and is_equal_approx(float(sela_pemain), SELA_BUTANG_PEMAIN) \
+		and absf(rect0.size.x - rect_board.size.x) <= 0.6 \
+		and absf(rect0.size.y - rect_board.size.y) <= 0.6
 	if gaya_sama:
-		for b in senarai:
-			var g: StyleBoxFlat = (b as Button).get_theme_stylebox("normal") as StyleBoxFlat
-			var r: Rect2 = (b as Button).get_global_rect()
-			if g == null or absf(r.size.x - rect_board.size.x) > 0.6 \
-					or absf(r.size.y - rect_board.size.y) > 0.6:
+		for i in senarai.size():
+			if i == 0:
+				continue
+			var b: Button = senarai[i]
+			var g: StyleBoxFlat = b.get_theme_stylebox("normal") as StyleBoxFlat
+			var r: Rect2 = b.get_global_rect()
+			if g == null or absf(r.size.x - SAIZ_BUTANG_BAWAH) > 0.6 \
+					or absf(r.size.y - SAIZ_BUTANG_BAWAH) > 0.6:
 				gaya_sama = false
 				continue
 			for sisi in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
@@ -325,7 +337,7 @@ func _jalankan_uji() -> void:
 					or g.corner_radius_top_left != gaya_board.corner_radius_top_left:
 				gaya_sama = false
 	_semak(gaya_sama,
-		"H10b: saiz 46x46 dan jidar ikon 8 sama dengan HUD kapal; jarak HUD pemain rapat %.0f px (visual ikon 8 px)" % SELA_BUTANG_PEMAIN)
+		"H10b: anchor atas 46x46 sama HUD kapal; 6 butang bawah 38x38 (visual ikon 22 px, jidar 8) tetap; jarak %.0f px" % SELA_BUTANG_PEMAIN)
 
 	# --- Kapal rosak dekat: slot atas Scrap, kedua Ship Inventory, satu set kekal ---
 	_letak_storan(false)
@@ -430,6 +442,19 @@ func _jalankan_uji() -> void:
 	await _tunggu(140)
 	_semak(not _inv_ui.visible and btn_inv.is_visible_in_tree(),
 		"H25: klik butang Equipment lagi menutup panel; HUD kanan kembali")
+
+	# Slot atas ikon Player/Character (tiada sasaran) mesti buka UI Player
+	# Inventory mod Inventory (regresi HUD gabungan).
+	btn_interaksi.pressed.emit()
+	await _tunggu(140)
+	_semak(_inv_ui.visible and str(_inv_ui.get("_mod")) == "pemain",
+		"H25b: klik ikon Player di slot atas membuka UI Player Inventory (mod Inventory)")
+	var panel_inv_ui = _inv_ui.get("_panel")
+	if panel_inv_ui != null and panel_inv_ui.has_method("_on_tutup"):
+		panel_inv_ui.call("_on_tutup")
+	await _tunggu(140)
+	_semak(not _inv_ui.visible and btn_interaksi.is_visible_in_tree(),
+		"H25c: tutup panel Inventory pulihkan HUD kanan")
 
 	var panel_expand: Control = _hud.get("_panel_expand") as Control
 	btn_kanan.pressed.emit()

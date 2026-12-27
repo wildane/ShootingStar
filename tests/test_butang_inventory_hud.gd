@@ -154,6 +154,26 @@ func _tutup_inventori_player(awalan: String) -> void:
 	await _tunggu(80)
 	_semak(not _inv_ui.visible, "%s: panel inventory player tertutup" % awalan)
 
+## Slot atas ikon Player (tiada sasaran) mesti buka UI Player Inventory mod
+## Inventory seperti butang inventori asal, SP dan MP.
+func _uji_butang_atas_inventori(level: Node, awalan: String) -> void:
+	var hud := level.get_node_or_null("IkonInteraksi")
+	if hud != null and hud.has_method("_kemas_kini"):
+		hud.call("_kemas_kini")
+	await get_tree().process_frame
+	var btn_atas: Button = level.find_child("ButangInteraksiPerabot", true, false) as Button
+	_semak(btn_atas != null and btn_atas.is_visible_in_tree() and btn_atas.tooltip_text == "Character",
+		awalan + ": ikon Player di slot atas kelihatan (Character)")
+	if btn_atas == null:
+		return
+	var klik := await _klik_ctl(btn_atas, awalan + " butang atas")
+	await _tunggu(140)
+	_semak(klik and _inv_ui.visible and str(_inv_ui.get("_mod")) == "pemain",
+		awalan + ": tekan ikon Player slot atas membuka UI Player Inventory (mod Inventory)")
+	if _inv_ui.visible:
+		await _tutup_inventori_player(awalan + " atas")
+	await _tunggu(40)
+
 func _uji_inventori_berulang(awalan: String) -> void:
 	for i in 3:
 		var tag := "%s%d" % [awalan, i + 1]
@@ -394,6 +414,7 @@ func _uji_sp() -> void:
 	if not await _sedia_level():
 		return
 	var pemain := _pemain_lokal()
+	await _uji_butang_atas_inventori(_level, "SP")
 	await _uji_inventori_berulang("SP")
 	await _butang_hud_lain(_level, "SP")
 	await _uji_panel_ship_storage_beg(_level, pemain, "SP")
@@ -420,6 +441,7 @@ func _uji_mp() -> void:
 	_semak(pemain != null, "MP: pemain lokal wujud")
 	if pemain == null:
 		return
+	await _uji_butang_atas_inventori(_level, "MP")
 	await _uji_inventori_berulang("MP")
 	await _butang_hud_lain(_level, "MP")
 	await _uji_panel_ship_storage_beg(_level, pemain, "MP")

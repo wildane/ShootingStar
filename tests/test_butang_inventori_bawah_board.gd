@@ -184,9 +184,10 @@ func _uji_mp() -> void:
 		return
 	var br_hud := board_hud.get_global_rect()
 	var ir_hud := inv_hud.get_global_rect()
-	_semak(absf(ir_hud.position.x - br_hud.position.x) <= 0.5 and ir_hud.position.y > br_hud.position.y
-			and absf(ir_hud.position.y - br_hud.end.y) <= 4.5,
-		"MP3b: Ship Inventory terus di bawah Board pada HUD (%s, %s)" % [str(br_hud), str(ir_hud)])
+	_semak(absf(ir_hud.get_center().x - br_hud.get_center().x) <= 0.5
+			and absf(ir_hud.size.x - 38.0) <= 0.5 and absf(ir_hud.size.y - 38.0) <= 0.5
+			and absf(ir_hud.position.y - (br_hud.position.y + 46.0 - 8.0)) <= 0.5,
+		"MP3b: Ship Inventory (38x38) terus di bawah Board, pusat sejajar (%s, %s)" % [str(br_hud), str(ir_hud)])
 	var board_ship: Button = kapal.get("_butang_board")
 	var kolum_ship: CanvasItem = kapal.get("_kolum_sisi") as CanvasItem
 	_semak(board_ship != null and not board_ship.visible

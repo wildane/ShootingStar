@@ -568,7 +568,8 @@ func _jalan() -> void:
 	var kolum: VBoxContainer = _hud.get("_kolum") as VBoxContainer
 	var senarai_btn: Array = [btn_inv, btn_kanan, btn_kiri, btn_drone, btn_backpack, btn_attachment]
 	var susun_ok: bool = kolum != null and kolum.visible
-	var r0: Rect2 = btn_kanan.get_global_rect()
+	var btn_atas: Button = _hud.get("_butang") as Button
+	var r_atas: Rect2 = btn_atas.get_global_rect() if btn_atas != null else Rect2()
 	var sela: float = float(kolum.get_theme_constant("separation")) if kolum != null else 0.0
 	for i in senarai_btn.size():
 		var b: Button = senarai_btn[i]
@@ -576,15 +577,18 @@ func _jalan() -> void:
 			susun_ok = false
 			continue
 		var r: Rect2 = b.get_global_rect()
-		if absf(r.position.x - r0.position.x) > 0.6 or absf(r.size.x - 46.0) > 0.6 or absf(r.size.y - 46.0) > 0.6:
+		if absf(r.get_center().x - r_atas.get_center().x) > 0.6 or absf(r.size.x - 38.0) > 0.6 or absf(r.size.y - 38.0) > 0.6:
 			susun_ok = false
 		if i > 0 and absf(r.position.y - ((senarai_btn[i - 1] as Button).get_global_rect().end.y + sela)) > 0.6:
 			susun_ok = false
+	if absf(r_atas.size.x - 46.0) > 0.6 or absf(r_atas.size.y - 46.0) > 0.6:
+		susun_ok = false
+	if absf(btn_inv.get_global_rect().position.y - (r_atas.end.y + sela)) > 0.6:
+		susun_ok = false
 	_semak(susun_ok and is_equal_approx(sela, -8.0),
-		"E21: HUD kanan kekal 6 butang 46x46 menegak, jarak rapat %.0f px (visual ikon 8 px)" % sela)
+		"E21: anchor atas 46x46 kekal, 6 butang bawah 38x38 (visual ikon 22 px) menegak, jarak rapat %.0f px" % sela)
 
 	# Tiada sasaran: slot atas ikon character, slot kedua butang Equipment.
-	var btn_atas: Button = _hud.get("_butang") as Button
 	_semak(btn_atas.visible and _ikon_btn(btn_atas).ends_with("ikon_pemain_biru.png")
 			and btn_inv.tooltip_text == "Equipment"
 			and _ikon_btn(btn_inv).ends_with("btn_equipment.png"),
@@ -641,8 +645,8 @@ func _jalan() -> void:
 			and btn_inv.tooltip_text == "Equipment"
 			and ikon_beg is Button and not (ikon_beg as Button).is_visible_in_tree(),
 		"E23: beg dekat -> ikon beg di slot atas HUD, butang beg berasingan tersembunyi")
-	_semak(btn_atas.get_global_rect().position.distance_to(btn_kanan.get_global_rect().position - Vector2(0.0, 50.0)) <= 0.6
-			or btn_atas.get_global_rect().end.y <= btn_kanan.get_global_rect().position.y + 0.6,
+	_semak(absf(btn_atas.get_global_rect().get_center().x - btn_inv.get_global_rect().get_center().x) <= 0.6
+			and btn_atas.get_global_rect().position.y <= btn_inv.get_global_rect().position.y + 0.6,
 		"E23b: slot atas dan slot kedua kekal dalam satu lajur HUD")
 	if beg != null and is_instance_valid(beg):
 		if ikon_beg is Button:
