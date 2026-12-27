@@ -30,12 +30,11 @@ func _ready() -> void:
 		set_process_unhandled_input(false)
 		queue_free()
 		return
-	set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	# Diletakkan di atas butang MENU/PETA yang berada di hujung bawah kanan.
-	offset_left = -88.0
-	offset_top = -154.0
-	offset_right = -8.0
-	offset_bottom = -96.0
+	# Nod ini diletakkan oleh level_3 dalam HBoxContainer baris bawah kanan
+	# bersama butang PETA dan MENU. Saiz tetap supaya butang sebaris.
+	custom_minimum_size = Vector2(52.0, 52.0)
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mouse_filter = Control.MOUSE_FILTER_PASS
 
 	var susunan := VBoxContainer.new()
@@ -48,6 +47,7 @@ func _ready() -> void:
 	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tajuk.add_theme_font_size_override("font_size", 7)
 	tajuk.add_theme_color_override("font_color", Color(0.85, 0.95, 1.0))
+	tajuk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	susunan.add_child(tajuk)
 
 	var butang := Button.new()
@@ -63,6 +63,7 @@ func _ready() -> void:
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.add_theme_font_size_override("font_size", 7)
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	susunan.add_child(_status)
 	_kemas_status()
 	get_tree().node_added.connect(_on_node_added)

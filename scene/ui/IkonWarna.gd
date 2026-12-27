@@ -29,6 +29,7 @@ const SIAP: Dictionary = {
 	"hp_biru": "res://assets/ui/ikon_hp_biru.png",
 	"tenaga_biru": "res://assets/ui/ikon_energy_biru.png",
 	"pemain_biru": "res://scene/ui/ikon_pemain_biru.png",
+	"inventori_biru": "res://scene/ui/ikon/butang_inventori_biru.png",
 }
 
 const SUMBER_LALAI: Dictionary = {
@@ -37,6 +38,7 @@ const SUMBER_LALAI: Dictionary = {
 	"hp_biru": "res://assets/ui/ikon_hp.png",
 	"tenaga_biru": "res://assets/ui/ikon_energy.png",
 	"pemain_biru": "res://scene/astro/base_state_player.png",
+	"inventori_biru": "res://scene/Inventory/Image_442.png",
 }
 
 static var _cache: Dictionary = {}

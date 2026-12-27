@@ -10,6 +10,7 @@ extends SceneTree
 ##   assets/ui/ikon_hp_biru.png        (ikon HP)
 ##   assets/ui/ikon_energy_biru.png    (ikon tenaga)
 ##   scene/ui/ikon_pemain_biru.png     (tab Player Inventory)
+##   scene/ui/ikon/butang_inventori_biru.png (butang Inventory HUD kanan)
 
 const IkonWarna := preload("res://scene/ui/IkonWarna.gd")
 
@@ -23,12 +24,14 @@ func _jalan() -> void:
 	var hp: Texture2D = load("res://assets/ui/ikon_hp.png")
 	var tenaga: Texture2D = load("res://assets/ui/ikon_energy.png")
 	var pemain: Texture2D = load("res://scene/astro/base_state_player.png")
+	var inventori: Texture2D = load("res://scene/Inventory/Image_442.png")
 
 	_simpan(kapal, IkonWarna.BIRU, "res://scene/ui/ikon_kapal_biru.png")
 	_simpan(kapal, IkonWarna.OREN, "res://scene/ui/ikon_kapal_oren.png")
 	_simpan(hp, IkonWarna.BIRU, "res://assets/ui/ikon_hp_biru.png")
 	_simpan(tenaga, IkonWarna.BIRU, "res://assets/ui/ikon_energy_biru.png")
 	_simpan(pemain, IkonWarna.BIRU, "res://scene/ui/ikon_pemain_biru.png")
+	_simpan(inventori, IkonWarna.BIRU, "res://scene/ui/ikon/butang_inventori_biru.png")
 	quit(0)
 
 

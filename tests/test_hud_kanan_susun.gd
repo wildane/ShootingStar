@@ -24,7 +24,7 @@ const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
-const IKON_INVENTORI := "res://scene/Inventory/Image_442.png"
+const IKON_INVENTORI := "res://scene/ui/ikon/butang_inventori_biru.png"
 const IKON_TANGAN_KANAN := "res://scene/ui/ikon/butang_tangan_kanan.png"
 const IKON_TANGAN_KIRI := "res://scene/ui/ikon/butang_tangan_kiri.png"
 const IKON_DRONE_LALAI := "res://scene/ui/ikon/butang_drone.png"
@@ -148,6 +148,12 @@ func _jalankan_uji() -> void:
 		area_st.monitoring = false
 	_storan.set("player_dekat", false)
 	_storan.global_position = Vector2(5000.0, 5000.0)
+	_letak_storan(false)
+	await _tunggu(80)
+	var inv_tiada: Rect2 = btn_inv.get_global_rect()
+	var kanan_tiada: Rect2 = btn_kanan.get_global_rect()
+	_semak(not btn_interaksi.is_visible_in_tree(),
+		"H0b: tiada perabot dekat -> ikon interaksi tersembunyi")
 	_letak_storan(true)
 	await _tunggu(80)
 
@@ -169,9 +175,34 @@ func _jalankan_uji() -> void:
 	var lebar_skrin: float = get_viewport().get_visible_rect().size.x
 	_semak(rect0.position.x > lebar_skrin * 0.5 and absf(rect0.end.x - (lebar_skrin - 12.0)) <= 0.6,
 		"H1b: lajur HUD kanan berada di tepi kanan skrin (%s, lebar %.1f)" % [str(rect0), lebar_skrin])
+	var inv_ada: Rect2 = btn_inv.get_global_rect()
+	var kanan_ada: Rect2 = btn_kanan.get_global_rect()
+	var slot1: Rect2 = btn_interaksi.get_global_rect()
+	_semak(inv_ada.position.distance_to(inv_tiada.position) <= 0.6
+			and kanan_ada.position.distance_to(kanan_tiada.position) <= 0.6
+			and absf(inv_ada.position.y - (slot1.position.y + 46.0 + 4.0)) <= 0.6,
+		"H1c: ikon interaksi di slot #1 tidak menolak inventori (#2) atau butang lain")
+	var kolum_susun: VBoxContainer = _hud.get("_kolum") as VBoxContainer
+	_semak(kolum_susun != null and kolum_susun.get_child(0) == _hud.get("_slot_interaksi")
+			and kolum_susun.get_child(1) == btn_inv,
+		"H1d: slot #1 interaksi dan slot #2 inventori kekal dalam lajur")
 
-	# --- PNG lalai 5 butang + ikon inventori ---
-	_semak(_ikon_btn(btn_inv) == IKON_INVENTORI, "H2: ikon inventori guna Image_442.png")
+	# --- PNG lalai 5 butang + ikon inventori biru ---
+	_semak(_ikon_btn(btn_inv) == IKON_INVENTORI,
+		"H2: ikon inventori guna butang_inventori_biru.png (%s)" % _ikon_btn(btn_inv))
+	var img_inv: Image = btn_inv.icon.get_image() if btn_inv.icon is Texture2D else null
+	var biru_ok: bool = img_inv != null
+	var sampel_biru: int = 0
+	if img_inv != null:
+		for y in range(0, img_inv.get_height(), 8):
+			for x in range(0, img_inv.get_width(), 8):
+				var c: Color = img_inv.get_pixel(x, y)
+				if c.a > 0.8:
+					sampel_biru += 1
+					if c.b <= c.r + 0.15 or c.g <= c.r + 0.1:
+						biru_ok = false
+	_semak(biru_ok and sampel_biru > 100,
+		"H2b: ikon inventori biru glow, bukan hijau (%d sampel)" % sampel_biru)
 	_semak(_ikon_btn(btn_kanan) == IKON_TANGAN_KANAN,
 		"H3: butang tangan kanan lalai guna butang_tangan_kanan.png (%s)" % _ikon_btn(btn_kanan))
 	_semak(_ikon_btn(btn_kiri) == IKON_TANGAN_KIRI,
@@ -215,6 +246,27 @@ func _jalankan_uji() -> void:
 			and rect_ikon.size.distance_to(rect_board.size) <= 0.6,
 		"H10: ikon interaksi atas sama kedudukan/saiz dengan ikon Board kapal (%s vs %s)"
 		% [str(rect_ikon), str(rect_board)])
+	# Saiz, jidar ikon dan jarak semua butang HUD kanan pemain sama dengan HUD kapal.
+	var kolum_ship: VBoxContainer = _kapal.find_child("ButangSisi", true, false) as VBoxContainer
+	var gaya_board: StyleBoxFlat = board.get_theme_stylebox("normal") as StyleBoxFlat
+	var gaya_sama: bool = kolum != null and kolum_ship != null and gaya_board != null \
+		and kolum.get_theme_constant("separation") == kolum_ship.get_theme_constant("separation")
+	if gaya_sama:
+		for b in senarai:
+			var g: StyleBoxFlat = (b as Button).get_theme_stylebox("normal") as StyleBoxFlat
+			var r: Rect2 = (b as Button).get_global_rect()
+			if g == null or absf(r.size.x - rect_board.size.x) > 0.6 \
+					or absf(r.size.y - rect_board.size.y) > 0.6:
+				gaya_sama = false
+				continue
+			for sisi in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				if absf(g.get_content_margin(sisi) - gaya_board.get_content_margin(sisi)) > 0.1:
+					gaya_sama = false
+			if g.border_width_left != gaya_board.border_width_left \
+					or g.corner_radius_top_left != gaya_board.corner_radius_top_left:
+				gaya_sama = false
+	_semak(gaya_sama,
+		"H10b: saiz 46x46, jidar ikon 8 dan jarak 4 semua butang HUD kanan pemain sama dengan HUD kapal")
 
 	# --- Kapal rosak dekat: set kapal juga ganti (Scrap) ---
 	_letak_storan(false)

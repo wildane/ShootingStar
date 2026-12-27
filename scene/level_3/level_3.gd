@@ -40,8 +40,7 @@ func _ready() -> void:
 	_bina_hud_hp_pemain()
 	_terapkan_safe_area_atas()
 	_bina_peta()
-	_bina_butang_menu()
-	_bina_butang_peta()
+	_bina_baris_bawah()
 	_bina_pintasan_papan_kekunci()
 	if not NetworkManager.aktif:
 		_bina_tutorial()
@@ -243,11 +242,39 @@ func save_world() -> void:
 	SaveManager.save_game()
 	print("[World] Dunia hibrid berjaya disimpan ke storan!")
 
-# Butang MENU dan PETA di bawah kanan HUD, di bawah butang cheat.
-# Panel menu mengandungi SAVE, LOAD dan NEW GAME.
-func _bina_butang_menu() -> void:
+# Satu baris bawah kanan: [CHEAT] [PETA] [MENU] dalam HBoxContainer yang
+# dikunci dekat bottom. Menu paling kanan, peta di kirinya, cheat di kiri lagi.
+# Dalam MP, CheatMode membuang sendiri dan HBox tinggal [PETA] [MENU].
+func _bina_baris_bawah() -> void:
 	var canvas = get_node_or_null("CanvasLayer")
-	if canvas == null or canvas.has_node("ButangMenu"):
+	if canvas == null or canvas.has_node("BarisBawahKanan"):
+		return
+	var baris := HBoxContainer.new()
+	baris.name = "BarisBawahKanan"
+	baris.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	baris.offset_left = -150
+	baris.offset_top = -62
+	baris.offset_right = -10
+	baris.offset_bottom = -10
+	baris.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	baris.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	baris.alignment = BoxContainer.ALIGNMENT_END
+	baris.add_theme_constant_override("separation", 4)
+	baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(baris)
+	var cheat = canvas.get_node_or_null("CheatMode")
+	if cheat != null and is_instance_valid(cheat) and not cheat.is_queued_for_deletion():
+		canvas.remove_child(cheat)
+		baris.add_child(cheat)
+	_bina_butang_peta()
+	_bina_butang_menu()
+
+
+# Butang MENU di hujung kanan baris bawah. Panel menu mengandungi SAVE, LOAD
+# dan NEW GAME.
+func _bina_butang_menu() -> void:
+	var baris := get_node_or_null("CanvasLayer/BarisBawahKanan") as HBoxContainer
+	if baris == null or baris.has_node("ButangMenu"):
 		return
 
 	var butang := Button.new()
@@ -257,19 +284,16 @@ func _bina_butang_menu() -> void:
 	butang.flat = true
 	butang.focus_mode = Control.FOCUS_NONE
 	butang.custom_minimum_size = Vector2(40, 40)
-	butang.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	butang.offset_left = -50
-	butang.offset_top = -90
-	butang.offset_right = -10
-	butang.offset_bottom = -50
+	butang.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	butang.pressed.connect(_buka_menu_game)
-	canvas.add_child(butang)
+	baris.add_child(butang)
 
 
-# Butang kecil peta: buka/tutup panel radar dalam HUD.
+# Butang kecil peta: buka/tutup panel radar dalam HUD. Duduk di kiri MENU
+# dalam HBox baris bawah yang sama.
 func _bina_butang_peta() -> void:
-	var canvas = get_node_or_null("CanvasLayer")
-	if canvas == null or canvas.has_node("ButangPeta"):
+	var baris := get_node_or_null("CanvasLayer/BarisBawahKanan") as HBoxContainer
+	if baris == null or baris.has_node("ButangPeta"):
 		return
 
 	var butang := Button.new()
@@ -279,13 +303,9 @@ func _bina_butang_peta() -> void:
 	butang.flat = true
 	butang.focus_mode = Control.FOCUS_NONE
 	butang.custom_minimum_size = Vector2(40, 40)
-	butang.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	butang.offset_left = -50
-	butang.offset_top = -50
-	butang.offset_right = -10
-	butang.offset_bottom = -10
+	butang.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	butang.pressed.connect(_togol_peta)
-	canvas.add_child(butang)
+	baris.add_child(butang)
 
 
 # Sediakan kamera peta (keserasian) dan overlay radar sekali sahaja.

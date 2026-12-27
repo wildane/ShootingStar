@@ -189,7 +189,7 @@ func _butang_hud_lain(level: Node, awalan: String) -> void:
 			await _klik_ctl(rumah as Button, awalan + " BuildGrid tutup")
 			await _tunggu(80)
 	# Butang peta.
-	var peta_btn := level.get_node_or_null("CanvasLayer/ButangPeta") as Button
+	var peta_btn := level.find_child("ButangPeta", true, false) as Button
 	_semak(peta_btn != null, awalan + ": butang peta wujud")
 	if peta_btn != null:
 		await _klik_ctl(peta_btn, awalan + " peta buka")

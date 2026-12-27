@@ -28,7 +28,7 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
 ## PNG butang HUD kanan pemain (semua 256 x 256, glow biru, latar telus).
-const IKON_INVENTORI: Texture2D = preload("res://scene/Inventory/Image_442.png")
+const IKON_INVENTORI: Texture2D = preload("res://scene/ui/ikon/butang_inventori_biru.png")
 const IKON_TANGAN_KANAN: Texture2D = preload("res://scene/ui/ikon/butang_tangan_kanan.png")
 const IKON_TANGAN_KIRI: Texture2D = preload("res://scene/ui/ikon/butang_tangan_kiri.png")
 const IKON_DRONE_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_drone.png")
@@ -94,6 +94,7 @@ const NAMA_IKON: Dictionary = {
 }
 
 var _butang: Button = null
+var _slot_interaksi: Control = null
 var _kolum: VBoxContainer = null
 var _butang_inventori: Button = null
 var _butang_tangan_kanan: Button = null
@@ -149,7 +150,15 @@ func _ready() -> void:
 	_butang.disabled = true
 	_butang.pressed.connect(_tekan)
 	_letak_gaya(_butang)
-	_kolum.add_child(_butang)
+	# Slot #1 sentiasa ditempah walaupun ikon interaksi tersembunyi supaya
+	# butang lain (inventori kekal #2) tidak naik/turun.
+	_slot_interaksi = Control.new()
+	_slot_interaksi.name = "SlotInteraksi"
+	_slot_interaksi.custom_minimum_size = Vector2(SAIZ_BUTANG, SAIZ_BUTANG)
+	_slot_interaksi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_kolum.add_child(_slot_interaksi)
+	_slot_interaksi.add_child(_butang)
+	_butang.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bina_butang_slot_pemain()
 	_bina_panel_expand()
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -184,6 +193,7 @@ func _bina_butang_slot_pemain() -> void:
 	_butang_drone.drone_names = DRONE_NAMES
 	_butang_drone.drone_item_ids = DRONE_ITEM_IDS
 	_butang_drone.spawn_icon = IKON_DRONE_LALAI
+	_letak_gaya(_butang_drone)
 	_kolum.add_child(_butang_drone)
 	# DroneDeployer kekalkan fungsi asal (hidup/mati dron); butang yang sama
 	# turut membuka panel expand senarai dron.
@@ -207,6 +217,7 @@ func _buat_butang_ikon(nama: String, ikon: Texture2D, tooltip: String) -> Button
 	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	butang.focus_mode = Control.FOCUS_NONE
 	butang.tooltip_text = tooltip
+	_letak_gaya(butang)
 	return butang
 
 func _letak_gaya(butang: Button) -> void:
