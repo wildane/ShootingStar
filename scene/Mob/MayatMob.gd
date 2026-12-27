@@ -4,6 +4,7 @@ extends Area2D
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 
 ## Mayat mob yang boleh di-harvest pemain.
 ##
@@ -134,7 +135,8 @@ func _process(delta: float) -> void:
 		_masa = 0.0
 		return
 	_masa += delta
-	if _masa >= sela_harvest:
+	var faktor_speed: float = clampf(SkillRef.darab_tempatan("harvest_speed"), 0.2, 2.0)
+	if _masa >= sela_harvest / faktor_speed:
 		_masa = 0.0
 		harvest()
 
@@ -246,7 +248,10 @@ func harvest() -> void:
 	_sesi_baru = false
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):
-		drop.trigger_drop()
+		var banyak_drop: int = 1
+		banyak_drop += SkillRef.bilangan_drop_bonus(SkillRef.nilai_tempatan("hunting_drop"), randf()) - 1
+		banyak_drop += SkillRef.bilangan_drop_bonus(SkillRef.nilai_tempatan("harvest_yield"), randf()) - 1
+		drop.trigger_drop(banyak_drop)
 	var sm_skill = get_node_or_null("/root/SkillManager")
 	if sm_skill != null:
 		sm_skill.call("tambah_aksi", "harvest", 1)

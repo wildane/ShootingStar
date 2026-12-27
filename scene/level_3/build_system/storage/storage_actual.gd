@@ -16,6 +16,7 @@ extends StaticBody2D
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
@@ -1631,6 +1632,7 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + pindah)
 		StatusPemainRef.tambah_tamat(entri, pindah, masa_masuk2, -1.0, true)
 	_dalam_pindah = false
+	SkillRef.catat_tempatan("carry", maxi(pindah, 1))
 	Sfx.mainkan("klik", -8.0)
 	_kemas_kini_senarai()
 
@@ -1702,6 +1704,7 @@ func _ambil(data, sebagai_seret: bool = true) -> void:
 		}), true)
 	if banyak > 0:
 		inv.kemas_kini_selepas_batch()
+		SkillRef.catat_tempatan("carry", banyak)
 	var baki_ambil: int = banyak
 	if stack_berbilang and indeks_src >= 0 and indeks_src < senarai_s.size() \
 			and is_same(senarai_s[indeks_src], entri):

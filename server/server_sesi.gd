@@ -584,6 +584,9 @@ func _process(delta: float) -> void:
 					inv.set("senarai_barang", _konteks_inventori_email(pilih_email).duplicate(true))
 					inv.set("_memulihkan", true)
 					inv_sebelum = JSON.stringify(inv.get("senarai_barang"))
+				grid_pacu.set("faktor_ketahanan_skill", _skill_darab_email(pilih_email, "construction_durability"))
+				grid_pacu.set("faktor_baiki_skill", clampf(
+					_skill_darab_email(pilih_email, "construction_repair_cost") / maxf(1.0, _skill_darab_email(pilih_email, "mechanic_repair")), 0.1, 1.0))
 				grid_pacu.call("_kemas_kini_pembinaan", delta, pilih_pos)
 				grid_pacu.call("_kemas_kini_nyahbina", delta, pilih_pos)
 				grid_pacu.call("_kemas_kini_baiki", delta, pilih_pos)

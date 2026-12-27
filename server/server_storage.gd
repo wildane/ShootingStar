@@ -455,7 +455,7 @@ func _storage_repair(id: int, data: Dictionary) -> void:
 			return
 	if not RepairStrukturRef.rosak(peti):
 		return
-	var kos: Array = RepairStrukturRef.kos_repair(peti)
+	var kos: Array = RepairStrukturRef.kos_repair(peti, _faktor_repair_struktur_email(email))
 	for d in kos:
 		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
 			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
@@ -699,6 +699,7 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 					StatusPemainRef.tambah_tamat(entri_st_simpan, pindah, masa_simpan_st, -1.0, true)
 				simpanan.append(entri_st_simpan)
 		state["simpanan"] = simpanan
+		_skill_catat_klien(id, "carry", maxi(pindah, 1))
 		_simpan_storage()
 		_hantar_storage_state(pos)
 		_hantar_inventori(id)

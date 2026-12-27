@@ -198,6 +198,13 @@ func _kemas_kini_dura(delta: float) -> void:
 ## Faktor kelajuan jetpack di angkasa: 1.0 jika Basic EVA Jetpack dipakai
 ## dengan durability > 0, 0.5 jika tiada atau durability 0. BaseState tidak
 ## memanggil fungsi ini supaya kelajuan base kekal normal.
+## Faktor penggunaan bahan api jetpack (tenaga gerak) ikut skill Jetpack.
+func _faktor_jetpack_fuel() -> float:
+	var sm := get_node_or_null("/root/SkillManager")
+	if sm == null:
+		return 1.0
+	return float(sm.call("darab", "jetpack_fuel"))
+
 func faktor_kelajuan_jetpack_pemain() -> float:
 	if astro == null or not is_instance_valid(astro):
 		return 1.0
@@ -266,7 +273,7 @@ func kemas_kini_fizik(delta: float) -> void:
 	if komponen_tenaga:
 		if input_terhad.length() > 0.0:
 			if komponen_tenaga.ada_tenaga():
-				komponen_tenaga.guna_gerak(delta)
+				komponen_tenaga.guna_gerak(delta, _faktor_jetpack_fuel())
 			else:
 				input_terhad = Vector2.ZERO
 

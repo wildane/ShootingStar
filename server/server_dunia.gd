@@ -239,7 +239,8 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			# perlukan x/y ini untuk meletakkan popup "+N" pada objek sebenar.
 			var pos_met: Vector2 = (m as Node2D).global_position
 			# Drop dipilih sebelum HP 0 (destroy() buang nod dari pokok).
-			var drop := _pilih_drop_server(m)
+			var em_met := _email_klien(id_klien)
+			var drop := _pilih_drop_server(m, _skill_nilai_email(em_met, "prospecting_rare"), randf())
 			# Bunyi "lombong" sudah dimainkan penghantar (tempatan) dan klien lain
 			# (kesan lombong di bawah); "pecah" disiarkan oleh Sfx.
 			_dengan_bunyi_senyap(["lombong"], func(): m.call("take_damage", false))
@@ -276,7 +277,7 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 
 ## Pilih satu item drop daripada DropComponent objek (jadual peratus sama
 ## seperti klien). Pulangkan {} bila objek tiada drop atau senarai kosong.
-func _pilih_drop_server(objek: Node) -> Dictionary:
+func _pilih_drop_server(objek: Node, peluang_rare: float = -1.0, roll_rare: float = -1.0) -> Dictionary:
 	var komponen := objek.find_child("DropComponent", true, false)
 	if komponen == null:
 		return {}
@@ -302,6 +303,21 @@ func _pilih_drop_server(objek: Node) -> Dictionary:
 		pilih = senarai[0]
 	if pilih == null:
 		return {}
+	if peluang_rare > 0.0 and clampf(roll_rare if roll_rare >= 0.0 else randf(), 0.0, 1.0) < clampf(peluang_rare, 0.0, 1.0):
+		var pilih_rare: PackedScene = null
+		for sc in senarai:
+			if sc == null:
+				continue
+			var uji = sc.instantiate()
+			if uji == null:
+				continue
+			var id_uji := str(uji.get("id_barang"))
+			uji.free()
+			if id_uji == "item_0004":
+				pilih_rare = sc
+				break
+		if pilih_rare != null:
+			pilih = pilih_rare
 	var barang = pilih.instantiate()
 	if barang == null:
 		return {}

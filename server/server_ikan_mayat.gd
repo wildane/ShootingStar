@@ -82,7 +82,8 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	var sekarang := Time.get_ticks_msec() / 1000.0
 	var sela := 1.0
 	if mayat.get("sela_harvest") != null:
-		sela = float(mayat.get("sela_harvest"))
+		sela = maxf(float(mayat.get("sela_harvest")), 0.1)
+	sela = sela / clampf(_skill_darab_email(email, "harvest_speed"), 0.2, 2.0)
 	if int(klien.get("mayat_id", 0)) == id_mayat:
 		var masa_lepas := sekarang - float(klien.get("mayat_masa", 0.0))
 		if masa_lepas < sela:
@@ -117,10 +118,13 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 		"oleh": id_klien, "sela_harvest": sela,
 	})
 	if not drop.is_empty():
-		_inventori_tambah(email, drop, 1)
+		var jumlah_h: int = 1
+		jumlah_h += SkillRef.bilangan_drop_bonus(_skill_nilai_email(email, "hunting_drop"), randf()) - 1
+		jumlah_h += SkillRef.bilangan_drop_bonus(_skill_nilai_email(email, "harvest_yield"), randf()) - 1
+		_inventori_tambah(email, drop, jumlah_h)
 		_hantar_inventori(id_klien)
 		_hantar(id_klien, {
-			"type": "drop", "item": drop, "jumlah": 1, "id": id_mayat,
+			"type": "drop", "item": drop, "jumlah": jumlah_h, "id": id_mayat,
 			"x": pos_mayat.x, "y": pos_mayat.y, "dari_mayat": true,
 		})
 	# Mayat beracun: setiap ketukan sah cedera pemain melalui logik vital

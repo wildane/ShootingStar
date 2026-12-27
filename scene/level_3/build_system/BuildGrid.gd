@@ -3,6 +3,8 @@ extends Node2D
 
 signal tile_berubah
 
+const SkillRef := preload("res://scene/Skill/Skill.gd")
+
 ## Sistem bina grid pangkalan: lantai, dinding dan pintu.
 ##
 ## Peraturan penempatan (mengikut keputusan reka bentuk projek):
@@ -115,6 +117,9 @@ var _bina_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang dibina)
 var _data_sebelum_sync: Dictionary = {}
 var _padam_tanda: Dictionary = {} # Vector2i -> true (ditanda untuk nyahbina)
 var _padam_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang nyahbina)
+## Faktor skill untuk server MP (pemain yang memacu binaan/baiki).
+var faktor_ketahanan_skill: float = -1.0
+var faktor_baiki_skill: float = -1.0
 # Sel rangkaian kuasa yang disorot (biru) dari menu inverter.
 var _sel_sorotan_kuasa: Dictionary = {} # Vector2i -> true
 # Tile rosak yang dirancang untuk dibaiki (highlight biru) dan kemajuannya.
@@ -708,7 +713,10 @@ func padam(g: Vector2i) -> bool:
 func kos_repair_tile(g: Vector2i) -> int:
 	if not _tile.has(g):
 		return 0
-	return (hp_maks_tile(int(_tile[g])) - hp_tile(g)) * KOS_BAIKI
+	var asas: int = (hp_maks_tile(int(_tile[g])) - hp_tile(g)) * KOS_BAIKI
+	if asas <= 0:
+		return 0
+	return maxi(1, int(round(float(asas) * _faktor_baiki_aktif())))
 
 func boleh_baiki(g: Vector2i) -> bool:
 	return _tile.has(g) and hp_tile(g) < hp_maks_tile(int(_tile[g]))
@@ -1296,14 +1304,33 @@ func sasaran_terdekat(pos_dunia: Vector2, jarak_maks: float, kecuali_lantai: boo
 			hasil = {"jenis": "grid", "grid": g, "posisi": pusat, "tile": int(_tile[g]), "hp": hp_tile(g)}
 	return hasil
 
+func _faktor_ketahanan_aktif() -> float:
+	if faktor_ketahanan_skill >= 0.0:
+		return clampf(faktor_ketahanan_skill, 0.1, 3.0)
+	var nm = get_node_or_null("/root/NetworkManager")
+	if nm != null and bool(nm.get("mod_server")):
+		return 1.0
+	return clampf(SkillRef.darab_tempatan("construction_durability"), 1.0, 3.0)
+
+func _faktor_baiki_aktif() -> float:
+	if faktor_baiki_skill >= 0.0:
+		return clampf(faktor_baiki_skill, 0.1, 1.0)
+	var nm = get_node_or_null("/root/NetworkManager")
+	if nm != null and bool(nm.get("mod_server")):
+		return 1.0
+	return clampf(SkillRef.darab_tempatan("construction_repair_cost") / maxf(1.0, SkillRef.darab_tempatan("mechanic_repair")), 0.1, 1.0)
+
 # HP penuh sesuatu jenis tile (lantai 1, dinding & pintu 3).
 func hp_maks_tile(jenis: int) -> int:
+	var asas := HP_LANTAI
 	match jenis:
 		JENIS_DINDING:
-			return HP_DINDING
+			asas = HP_DINDING
 		JENIS_PINTU:
-			return HP_PINTU
-	return HP_LANTAI
+			asas = HP_PINTU
+	if asas <= 1:
+		return asas
+	return maxi(asas, int(round(float(asas) * _faktor_ketahanan_aktif())))
 
 # Kos bina sesuatu jenis tile dalam keping Steel (lantai 1, dinding & pintu 3).
 func kos_tile(jenis: int) -> int:
@@ -1828,6 +1855,7 @@ func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 			_lantai_bawah[sasaran] = true
 	_bina_kolider(sasaran, jenis)
 	_status(NAMA_JENIS[jenis] + " built")
+	SkillRef.catat_tempatan("build", 1)
 	_bunyi("bina_siap", to_global(_tengah_sel(sasaran)), ISIPADU_BUNYI_SIAP)
 	_apung_keluli(-kos_bina)
 	tile_berubah.emit()

@@ -124,7 +124,9 @@ func _physics_process(delta: float) -> void:
 	if is_being_mined and not cermin:
 		_gegar_kuat = maxf(_gegar_kuat, GEGAR_LOMBONG)
 		mine_timer += delta
-		if mine_timer >= 1.0:
+		var sm_min := get_node_or_null("/root/SkillManager")
+		var faktor_min: float = clampf(float(sm_min.call("darab", "mining_speed")), 0.2, 2.0) if sm_min != null else 1.0
+		if mine_timer >= 1.0 / faktor_min:
 			mine_timer = 0.0
 			if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
 				var tangan_g: String = EquipSenjataRef.tangan_untuk_aksi(_pemain_sentuh, "lombong")

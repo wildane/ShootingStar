@@ -1,5 +1,7 @@
 extends RefCounted
 
+const SkillRef := preload("res://scene/Skill/Skill.gd")
+
 ## Logik bersama tembakan auto Gun (SP & MP).
 ## Stat, carian sasaran dan penciptaan peluru dikongsi oleh pemain tempatan
 ## dalam kedua-dua mod; server hanya mengesahkan dan menyiarkan kesan MP.
@@ -14,6 +16,8 @@ const PELURU_SEBELUM_RELOAD: int = 2
 const MASA_RELOAD: float = 3.0
 const KELAJUAN_PELURU: float = 600.0
 const JARAK_PELURU: float = 150.0
+## Serakan asas pistol (darjah); skill Marksman mengecilkan mengikut marksman_spread.
+const SERAKAN_ASAS_DEG: float = 5.0
 ## Dinding/bangunan/The Gate (2), meteorit/batu (8), perabot/penghalang (16),
 ## dan badan musuh (128). Untuk semakan line of sight sasaran sahaja; peluru
 ## kekal guna collision lama.
@@ -167,6 +171,12 @@ static func posisi_tembak(pemain: Node2D) -> Vector2:
 	return pemain.global_position
 
 
+static func sudut_serakan_skill(efek: float, roll: float) -> float:
+	return SkillRef.sudut_serakan_deg(efek, SERAKAN_ASAS_DEG, roll)
+
+static func arah_serakan_skill(arah: Vector2, efek: float, roll: float) -> Vector2:
+	return SkillRef.arah_serakan(arah, efek, SERAKAN_ASAS_DEG, roll)
+
 ## Cipta peluru DroneBullet dengan stat Gun untuk SP.
 static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) -> Node2D:
 	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
@@ -195,6 +205,7 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) ->
 	var arah: Vector2 = sasaran.global_position - asal
 	if arah.length() <= 0.001:
 		arah = Vector2.RIGHT
+	arah = arah_serakan_skill(arah, SkillRef.nilai_tempatan("marksman_spread"), randf())
 	var bekas: Node = pemain.get_tree().current_scene
 	if bekas == null:
 		bekas = pemain.get_parent()

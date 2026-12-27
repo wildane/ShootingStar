@@ -2,6 +2,7 @@ extends "res://scene/level_3/build_system/Spaceship/SpaceshipActual.gd"
 
 const UpgradeLombong := preload("res://scene/level_3/build_system/Spaceship/UpgradeLombong.gd")
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 
 ## Kapal lombong (2x2 tile).
 ##
@@ -666,8 +667,9 @@ func _kemas_kini_senjata(delta: float) -> void:
 	_set_gerudi_menyentuh(true)
 	_gegar_badan(GEGAR_LOMBONG)
 	_masa_lombong += delta
-	while _masa_lombong >= sela_lombong and is_instance_valid(_sasaran_lombong):
-		_masa_lombong -= sela_lombong
+	var sela_eff: float = maxf(0.05, sela_lombong / maxf(SkillRef.darab_tempatan("ship_mining_speed"), 0.2))
+	while _masa_lombong >= sela_eff and is_instance_valid(_sasaran_lombong):
+		_masa_lombong -= sela_eff
 		_ketuk_sasaran()
 
 
@@ -1220,6 +1222,19 @@ func _pilih_drop(sasaran: Node) -> Dictionary:
 		pilih = senarai[0]
 	if pilih == null:
 		return {}
+	var efek_rare: float = SkillRef.nilai_tempatan("prospecting_rare")
+	if efek_rare > 0.0 and randf() < clampf(efek_rare, 0.0, 1.0):
+		for sc in senarai:
+			if sc == null:
+				continue
+			var uji = sc.instantiate()
+			if uji == null:
+				continue
+			var id_uji := str(uji.get("id_barang"))
+			uji.free()
+			if id_uji == "item_0004":
+				pilih = sc
+				break
 	var barang = pilih.instantiate()
 	if barang == null:
 		return {}

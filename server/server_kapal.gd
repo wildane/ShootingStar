@@ -2135,8 +2135,10 @@ func _tick_lombong_kapal(k: Dictionary, delta: float, peng: int) -> void:
 	if not dulu_menyentuh:
 		_hantar_kapal()
 	k["masa_lombong"] = float(k.get("masa_lombong", 0.0)) + delta
-	while float(k["masa_lombong"]) >= SELA_LOMBONG and is_instance_valid(sasaran):
-		k["masa_lombong"] = float(k["masa_lombong"]) - SELA_LOMBONG
+	var email_peng := _email_klien(peng)
+	var sela_lombong_eff: float = maxf(0.05, SELA_LOMBONG / maxf(_skill_darab_email(email_peng, "ship_mining_speed"), 0.2))
+	while float(k["masa_lombong"]) >= sela_lombong_eff and is_instance_valid(sasaran):
+		k["masa_lombong"] = float(k["masa_lombong"]) - sela_lombong_eff
 		_kapal_ketuk_lombong(k, sasaran, peng)
 		if not is_instance_valid(sasaran):
 			break
@@ -2179,7 +2181,8 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 		if sasaran.get("sela_harvest") != null:
 			sela = maxf(float(sasaran.get("sela_harvest")), 0.1)
 		var pos_mayat := sasaran.global_position
-		var drop_mayat = call("_pilih_drop_server", sasaran)
+		var email_k0 := _email_klien(peng)
+		var drop_mayat = call("_pilih_drop_server", sasaran, _skill_nilai_email(email_k0, "prospecting_rare"), randf())
 		# Bunyi "lombong"/"pecah" dimainkan klien melalui kesan mayat_harvest.
 		_dengan_bunyi_senyap(["lombong", "pecah"], func(): sasaran.call("harvest_server"))
 		var baki_baru := baki_sebelum - 1
@@ -2238,7 +2241,8 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 	if hp_sebelum <= 0:
 		return
 	_skill_catat_klien(peng, "ship_mine", 1)
-	var drop = call("_pilih_drop_server", sasaran)
+	var email_k1 := _email_klien(peng)
+	var drop = call("_pilih_drop_server", sasaran, _skill_nilai_email(email_k1, "prospecting_rare"), randf())
 	var baki := hp_sebelum - KEROSAKAN_LOMBONG
 	sasaran.set("hp", maxi(baki, 0))
 	if sasaran.has_method("_kemas_kini_keretakan"):

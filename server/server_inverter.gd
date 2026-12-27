@@ -117,7 +117,7 @@ func _inverter_repair(id: int, data: Dictionary) -> void:
 			return
 	if not RepairStrukturRef.rosak(inv):
 		return
-	var kos := RepairStrukturRef.kos_repair(inv)
+	var kos := RepairStrukturRef.kos_repair(inv, _faktor_repair_struktur_email(email))
 	for d in kos:
 		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
 			return

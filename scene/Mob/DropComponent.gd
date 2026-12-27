@@ -4,14 +4,40 @@
 class_name DropComponent
 extends Node2D
 
+const SkillRef := preload("res://scene/Skill/Skill.gd")
+
 @export var drop_scenes: Array[PackedScene] = []
 @export var drop_percentages: Array[float] = [50.0, 35.0, 10.0, 5.0]
 
-func trigger_drop(banyak: int = 1) -> void:
+func _adalah_meteorit() -> bool:
+	var p: Node = get_parent()
+	while p != null:
+		if p.is_in_group("Meteorit") or p.is_in_group("BatuLombong") or p.name.to_lower().contains("meteor") or p.name.to_lower().contains("batu_lombong"):
+			return true
+		p = p.get_parent()
+	return false
+
+func _cari_scene_rare() -> PackedScene:
+	for sc in drop_scenes:
+		if sc == null:
+			continue
+		var uji = sc.instantiate()
+		if uji == null:
+			continue
+		var id_uji := str(uji.get("id_barang"))
+		uji.free()
+		if id_uji == "item_0004":
+			return sc
+	return null
+
+func trigger_drop(banyak: int = 1, peluang_rare: float = -1.0, roll_rare: float = -1.0) -> void:
 	banyak = maxi(banyak, 1)
 	if drop_scenes.is_empty():
 		print("DropComponent: GAGAL! Array 'drop_scenes' kosong!")
 		return
+	var meteorit: bool = _adalah_meteorit()
+	if peluang_rare < 0.0 and meteorit:
+		peluang_rare = SkillRef.nilai_tempatan("prospecting_rare")
 		
 	if drop_percentages.size() < drop_scenes.size():
 		for i in range(drop_percentages.size(), drop_scenes.size()):
@@ -33,6 +59,12 @@ func trigger_drop(banyak: int = 1) -> void:
 			
 	if selected_scene == null: 
 		selected_scene = drop_scenes[0]
+	if meteorit and peluang_rare > 0.0:
+		var rr: float = randf() if roll_rare < 0.0 else clampf(roll_rare, 0.0, 1.0)
+		if rr < clampf(peluang_rare, 0.0, 1.0):
+			var rare_scene := _cari_scene_rare()
+			if rare_scene != null:
+				selected_scene = rare_scene
 		
 	var barang_baru = selected_scene.instantiate() as Node2D
 	if not barang_baru: return
@@ -63,24 +95,16 @@ func trigger_drop(banyak: int = 1) -> void:
 			inv_manager.tambah_item(data_barang)
 		print("DropComponent: Data berjaya dihantar ke InventoryManager!")
 	var sm_skill = get_node_or_null("/root/SkillManager")
-	if sm_skill != null:
-		var meteorit: bool = false
-		var p: Node = get_parent()
-		while p != null:
-			if p.is_in_group("Meteorit") or p.is_in_group("BatuLombong") or p.name.to_lower().contains("meteor") or p.name.to_lower().contains("batu_lombong"):
-				meteorit = true
-				break
-			p = p.get_parent()
-		if meteorit:
-			var id_skill: String = str(id_b)
-			if id_skill == "item_0004":
-				sm_skill.call("tambah_aksi", "prospect_rare", banyak)
-			var kunci_tambahan: String = ""
-			if id_skill == "item_0001":
-				kunci_tambahan = "iron_ore"
-			elif id_skill == "item_0002":
-				kunci_tambahan = "meteorite_ice"
-			sm_skill.call("tambah_aksi", "mine_ore", banyak, kunci_tambahan)
+	if sm_skill != null and meteorit:
+		var id_skill: String = str(id_b)
+		if id_skill == "item_0004":
+			sm_skill.call("tambah_aksi", "prospect_rare", banyak)
+		var kunci_tambahan: String = ""
+		if id_skill == "item_0001":
+			kunci_tambahan = "iron_ore"
+		elif id_skill == "item_0002":
+			kunci_tambahan = "meteorite_ice"
+		sm_skill.call("tambah_aksi", "mine_ore", banyak, kunci_tambahan)
 	
 	# --- ANIMASI +1 TERAPUNG, MELEKAT PADA POSISI DUNIA ---
 	var pos_dunia: Vector2 = barang_baru.global_position

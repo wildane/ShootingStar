@@ -1077,6 +1077,30 @@ func _skill_untuk_email(email: String) -> Dictionary:
 	d["skill"] = SkillRef.normalis_data(d.get("skill", {}))
 	return d["skill"]
 
+func _skill_nilai_email(email: String, kunci: String) -> float:
+	return SkillRef.nilai(_skill_untuk_email(email), kunci)
+
+func _skill_darab_email(email: String, kunci: String) -> float:
+	return SkillRef.darab(_skill_untuk_email(email), kunci)
+
+func _skill_kadar_masa_email(email: String, kunci: String) -> float:
+	return SkillRef.kadar_masa(_skill_untuk_email(email), kunci)
+
+## Faktor kecekapan Power Systems pemain pertama yang siap (dipakai PowerGrid).
+func _faktor_power_server() -> float:
+	for id_k in _klien.keys():
+		if _klien.has(id_k) and bool(_klien[id_k].get("siap", false)):
+			var e := _email_klien(int(id_k))
+			if e != "":
+				return _skill_darab_email(e, "power_usage")
+	return 1.0
+
+func _faktor_repair_struktur_email(email: String) -> float:
+	if email == "":
+		return 1.0
+	return clampf(_skill_darab_email(email, "construction_repair_cost") / maxf(1.0,
+		_skill_darab_email(email, "mechanic_repair")), 0.1, 1.0)
+
 func _hantar_skill(id: int) -> void:
 	if not _klien.has(id):
 		return

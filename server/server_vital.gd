@@ -33,6 +33,14 @@ func _vital_email(email: String) -> Dictionary:
 		baru["masa"] = Time.get_ticks_msec()
 		_vital_klien[email] = baru
 	var v: Dictionary = _vital_klien[email]
+	var hp_maks_skill: int = maxi(1, HP_MAKS_LALAI + int(round(_skill_nilai_email(email, "toughness_hp"))))
+	if not v.has("max_hp"):
+		v["max_hp"] = hp_maks_skill
+	elif int(v["max_hp"]) != hp_maks_skill:
+		var beza_hp: int = hp_maks_skill - int(v["max_hp"])
+		v["max_hp"] = hp_maks_skill
+		if not bool(v.get("mati", false)):
+			v["hp"] = clampi(int(v.get("hp", HP_MAKS_LALAI)) + maxi(beza_hp, 0), 0, hp_maks_skill)
 	v["hp"] = clampi(int(v.get("hp", HP_MAKS_LALAI)), 0, maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1))
 	v["max_hp"] = maxi(int(v.get("max_hp", HP_MAKS_LALAI)), 1)
 	v["tenaga"] = clampf(float(v.get("tenaga", TENAGA_MAKS_LALAI)), 0.0, maxf(float(v.get("max_energy", TENAGA_MAKS_LALAI)), 1.0))
@@ -71,7 +79,8 @@ func _faktor_kelajuan_jetpack_email(email: String) -> float:
 
 func _vital_untuk(email: String) -> Dictionary:
 	var v: Dictionary = _vital_email(email)
-	var berat: float = StatusPemainRef.berat_senarai(_konteks_inventori_email(email))
+	var berat: float = StatusPemainRef.berat_senarai(_konteks_inventori_email(email),
+		_skill_darab_email(email, "item_weight"))
 	var had_berat: float = StatusPemainRef.HAD_BERAT_PEMAIN
 	var faktor_jetpack: float = _faktor_kelajuan_jetpack_email(email)
 	var speed_peratus: int = StatusPemainRef.kelajuan_berkesan(
@@ -253,7 +262,11 @@ func _tick_vital(delta: float) -> void:
 		# Kumpul permintaan gerak tertunda (0.1 s di klien).
 		var tertunda: float = float(v.get("gerak_tertunda", 0.0))
 		if tertunda > 0.0:
-			_vital_gerak(v, tertunda)
+			var k_gerak: Dictionary = _klien[id]
+			var dalam_kapal_g: bool = bool(k_gerak.get("dalam_kapal", false))
+			var di_angkasa_g: bool = str(k_gerak.get("state", "base")) == "angkasa" and not dalam_kapal_g
+			var faktor_jet_g: float = _skill_darab_email(email, "jetpack_fuel") if di_angkasa_g else 1.0
+			_vital_gerak(v, tertunda, faktor_jet_g)
 			v["gerak_tertunda"] = 0.0
 		# Regen tenaga: formula EnergyComponent single player.
 		if not bool(v.get("mati", false)) and float(v["tenaga"]) < float(v["max_energy"]):
@@ -276,7 +289,8 @@ func _tick_vital(delta: float) -> void:
 				float(v.get("hunger", 100.0)), float(v.get("thirsty", 100.0)),
 				float(v.get("baki_lapar", 0.0)), float(v.get("baki_dahaga", 0.0)), dt,
 				float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)),
-				regen_aktif)
+				regen_aktif, _skill_darab_email(email, "hunger_rate"),
+				_skill_darab_email(email, "thirst_rate"))
 			v["hunger"] = float(status["hunger"])
 			v["thirsty"] = float(status["thirsty"])
 			v["baki_lapar"] = float(status["baki_lapar"])
@@ -288,7 +302,7 @@ func _tick_vital(delta: float) -> void:
 				and not mengisi_oxygen
 			var ox: Dictionary = StatusPemainRef.langkah_oxygen(
 				float(v.get("oxygen", 100.0)), float(v.get("baki_oxygen", 0.0)), dt,
-				menyusut_oxygen, mengisi_oxygen)
+				menyusut_oxygen, mengisi_oxygen, _skill_darab_email(email, "oxygen_usage"))
 			v["oxygen"] = float(ox["oxygen"])
 			v["baki_oxygen"] = float(ox["baki_oxygen"])
 			var amaran_nafas: Dictionary = StatusPemainRef.langkah_amaran_nafas(
@@ -303,6 +317,13 @@ func _tick_vital(delta: float) -> void:
 			v["progres_hp"] = float(regen["progres_hp"])
 			if int(regen["hp"]) != int(v["hp"]):
 				v["hp"] = int(regen["hp"])
+				_vital_kotor = true
+			var regen_skill: Dictionary = StatusPemainRef.langkah_regen_skill(
+				int(v["hp"]), int(v["max_hp"]), float(v.get("progres_regen_skill", 0.0)),
+				_skill_darab_email(email, "toughness_regen"), dt)
+			v["progres_regen_skill"] = float(regen_skill["progres"])
+			if int(regen_skill["hp"]) != int(v["hp"]):
+				v["hp"] = int(regen_skill["hp"])
 				_vital_kotor = true
 			_vital_auto_makan_minum(id, email, v)
 			# Popup visual untuk pemain sendiri setiap tick timer (server yang
@@ -330,13 +351,13 @@ func _tick_vital(delta: float) -> void:
 			_vital_kirim_bila_berubah(id, v)
 
 ## Tolak tenaga gerak mengikut formula EnergyComponent.guna_gerak.
-func _vital_gerak(v: Dictionary, delta: float) -> void:
+func _vital_gerak(v: Dictionary, delta: float, faktor: float = 1.0) -> void:
 	if bool(v.get("mati", false)):
 		return
 	var d: float = clampf(delta, 0.0, 1.0)
 	if float(v["tenaga"]) <= 0.0:
 		return
-	v["tenaga"] = maxf(0.0, float(v["tenaga"]) - KOS_GERAK_SESAAT * d)
+	v["tenaga"] = maxf(0.0, float(v["tenaga"]) - KOS_GERAK_SESAAT * clampf(faktor, 0.0, 1.0) * d)
 	v["baki_rehat"] = MASA_REHAT
 
 func _vital_aksi(id: int, data: Dictionary, dari_mob: bool = false) -> Dictionary:
@@ -513,6 +534,9 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 					_dur_turun_aurora_klien(id, "backpack", susut_jet)
 	var mati_sebelum := bool(v.get("mati", false))
 	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
+	if jumlah > 0.0:
+		_skill_catat_klien(id, "damage_taken", 1)
+		_hantar_vital(id)
 	v["mati"] = int(v["hp"]) <= 0
 	var pulih := ""
 	# Part 14: pemain mati menjatuhkan semua barang inventori ke beg di posisinya,
@@ -1003,6 +1027,11 @@ func _dur_auto_slot_aurora(email: String, klien: Dictionary, peralatan, peta,
 func _dur_turun_alat_klien(id: int, slot: String, n: int = 1) -> int:
 	if not _klien.has(id) or n <= 0:
 		return -1
+	var email_w := _email_klien(id)
+	if email_w != "" and n < DurabilityRef.MAX:
+		n = SkillRef.susut_berkesan(n, _skill_darab_email(email_w, "mechanic_wear"), randf())
+		if n <= 0:
+			return int((_klien[id].get("tool_weapon_dura", {}) as Dictionary).get(slot, DurabilityRef.MAX)) if typeof(_klien[id].get("tool_weapon_dura", {})) == TYPE_DICTIONARY else -1
 	var klien: Dictionary = _klien[id]
 	var tw = klien.get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
@@ -1136,6 +1165,12 @@ func _tick_helmet_dura_klien(id: int, delta: float) -> void:
 func _dur_turun_aurora_klien(id: int, slot: String, n: int = 1) -> int:
 	if not _klien.has(id) or n <= 0:
 		return -1
+	var email_w := _email_klien(id)
+	if email_w != "" and n < DurabilityRef.MAX:
+		n = SkillRef.susut_berkesan(n, _skill_darab_email(email_w, "mechanic_wear"), randf())
+		if n <= 0:
+			var peta_w = _klien[id].get("peralatan_dura", {})
+			return int((peta_w as Dictionary).get(slot, DurabilityRef.MAX)) if typeof(peta_w) == TYPE_DICTIONARY else -1
 	var klien: Dictionary = _klien[id]
 	var peralatan = klien.get("peralatan", {})
 	if typeof(peralatan) != TYPE_DICTIONARY:

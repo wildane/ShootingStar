@@ -201,7 +201,9 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		return
 	# Lulus: set cooldown dan mula peluru yang disimulasikan server.
 	# HP TIDAK diturunkan sekarang; ia diturunkan bila peluru sampai ke ikan.
-	klien["drone_cooldown"] = kini + float(d["cooldown"])
+	var f_drone_dmg: float = _skill_darab_email(email, "drone_damage")
+	var f_drone_rate: float = clampf(_skill_darab_email(email, "drone_fire_rate"), 1.0, 2.0)
+	klien["drone_cooldown"] = kini + float(d["cooldown"]) / f_drone_rate
 	_dur_turun_alat_klien(id, "drone", 1)
 	var pos_dron := Vector2(float(data.get("dx", pos_pemain.x)), float(data.get("dy", pos_pemain.y)))
 	var arah := musuh2d.global_position - pos_dron
@@ -214,7 +216,7 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		"pid": pid, "owner": str(id), "musuh": id_musuh, "index": index,
 		"pos": pos_dron, "mula": pos_dron, "speed": float(d.get("speed", 600.0)),
 		"max_range": float(d["jarak"]), "jarak": 0.0,
-		"damage": float(d["damage"]), "arah": arah,
+		"damage": float(d["damage"]) * f_drone_dmg, "arah": arah,
 	})
 	# Siar peluru visual permulaan ke semua klien pada masa yang sama.
 	var tembak := {
@@ -326,7 +328,9 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 		return
 	var musuh2d := musuh as Node2D
 	var pos_pemain: Vector2 = klien.get("pos", Vector2.ZERO)
-	if pos_pemain.distance_to(musuh2d.global_position) > GUN_JARAK:
+	var faktor_jarak: float = clampf(_skill_darab_email(email, "marksman_range"), 1.0, 2.0)
+	var jarak_gun: float = GUN_JARAK * faktor_jarak
+	if pos_pemain.distance_to(musuh2d.global_position) > jarak_gun:
 		return
 	var pos_tembak := Vector2(float(data.get("dx", pos_pemain.x)), float(data.get("dy", pos_pemain.y)))
 	if pos_tembak.distance_to(pos_pemain) > GUN_JEJARI_POSISI:
@@ -336,11 +340,12 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	var arah := musuh2d.global_position - pos_tembak
 	if arah.length() <= 0.001:
 		arah = Vector2.RIGHT
-	arah = arah.normalized()
+	arah = arah_serakan_skill_pistol(arah, _skill_nilai_email(email, "marksman_spread"))
 	# Stat cooldown + peluru setiap tangan. Reload bermula selepas 2 peluru;
 	# ditangguhkan ke akhir tick supaya dua tembakan serentak dua tangan
 	# dalam tick yang sama diterima sebelum blok reload bermula.
-	state_t["cooldown"] = kini + GUN_COOLDOWN
+	var faktor_reload_g: float = clampf(_skill_darab_email(email, "firearm_reload"), 0.5, 1.0)
+	state_t["cooldown"] = kini + GUN_COOLDOWN * faktor_reload_g
 	_dur_turun_alat_klien(id, tangan, 1)
 	var kitar := int((state_t as Dictionary).get("kitar", 0)) + 1
 	var reload := false
@@ -355,31 +360,37 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 				tangan_reload.append("left_hand")
 			if tangan_reload.is_empty():
 				tangan_reload.append(tangan)
-			var masa_reload: float = GUN_MASA_RELOAD_DUA if tangan_reload.size() >= 2 else GUN_MASA_RELOAD
+			var masa_reload: float = (GUN_MASA_RELOAD_DUA if tangan_reload.size() >= 2 else GUN_MASA_RELOAD) * faktor_reload_g
 			klien["gun_reload_tertunda"] = {"sampai": kini + masa_reload, "tangan": tangan_reload}
 	state_t["kitar"] = kitar
 	gun_tangan[tangan] = state_t
 	klien["gun_tangan"] = gun_tangan
 	var pid := _id_peluru_dron
 	_id_peluru_dron += 1
+	var damage_gun: float = GUN_DAMAGE * _skill_darab_email(email, "firearm_damage")
 	_drone_peluru.append({
 		"pid": pid, "owner": str(id), "musuh": id_musuh, "index": 0,
 		"jenis": "gun", "pos": pos_tembak, "mula": pos_tembak,
-		"speed": GUN_SPEED, "max_range": GUN_JARAK, "jarak": 0.0,
-		"damage": GUN_DAMAGE, "arah": arah,
+		"speed": GUN_SPEED, "max_range": jarak_gun, "jarak": 0.0,
+		"damage": damage_gun, "arah": arah, "arah_lurus": arah,
 	})
 	var tembak := {
 		"type": "kesan", "kesan": "gun_shot",
 		"pid": pid, "owner": str(id), "musuh": id_musuh,
 		"dx": pos_tembak.x, "dy": pos_tembak.y,
 		"mx": musuh2d.global_position.x, "my": musuh2d.global_position.y,
-		"index": 0, "speed": GUN_SPEED, "range": GUN_JARAK,
-		"damage": GUN_DAMAGE, "reload": reload, "reload_tangan": tangan_reload,
+		"index": 0, "speed": GUN_SPEED, "range": jarak_gun,
+		"damage": damage_gun, "reload": reload, "reload_tangan": tangan_reload,
+		"ax": arah.x, "ay": arah.y,
 		"tangan": tangan,
 	}
 	for id_lain in _klien.keys():
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, tembak)
+
+## Arah pistol dengan serakan Marksman (SP: GunAutoFire.SERAKAN_ASAS_DEG = 5).
+func arah_serakan_skill_pistol(arah: Vector2, efek_spread: float) -> Vector2:
+	return SkillRef.arah_serakan(arah, efek_spread, 5.0, randf())
 
 func _gun_finalize_reload_semua() -> void:
 	for id in _klien.keys():
@@ -431,8 +442,28 @@ func _tick_drone_peluru(delta: float) -> void:
 			continue
 		var musuh2d := musuh as Node2D
 		var pos: Vector2 = p["pos"]
-		var ke: Vector2 = musuh2d.global_position - pos
 		var langkah := float(p["speed"]) * delta
+		if p.has("arah_lurus"):
+			var arah_l: Vector2 = p["arah_lurus"]
+			var pos_baru: Vector2 = pos + arah_l * langkah
+			p["jarak"] = float(p["jarak"]) + langkah
+			if pos_baru.distance_to(musuh2d.global_position) <= JARAK_HIT_DRON + langkah * 0.5:
+				p["pos"] = musuh2d.global_position
+				_hantar_drone_peluru_pos(p)
+				_drone_peluru_hit(p, musuh2d)
+				_drone_peluru.remove_at(i)
+				continue
+			if float(p["jarak"]) >= float(p["max_range"]):
+				p["pos"] = pos_baru
+				_hantar_drone_peluru_pos(p)
+				_hantar_drone_luput(p)
+				_drone_peluru.remove_at(i)
+				continue
+			p["pos"] = pos_baru
+			_hantar_drone_peluru_pos(p)
+			i += 1
+			continue
+		var ke: Vector2 = musuh2d.global_position - pos
 		var jarak_ke := ke.length()
 		if jarak_ke <= langkah + JARAK_HIT_DRON:
 			p["pos"] = musuh2d.global_position

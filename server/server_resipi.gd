@@ -518,7 +518,8 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 			if dur < 0 or dur >= DurabilityRef.MAX:
 				_hantar_inventori(id)
 				return
-			var kos: Array = DurabilityRef.kos_repair(resipi, dur)
+			var f_rep_srv: float = clampf(_skill_darab_email(email, "salvage_efficiency") / maxf(1.0, _skill_darab_email(email, "mechanic_repair")), 0.1, 1.0)
+			var kos: Array = DurabilityRef.kos_repair(resipi, dur, f_rep_srv)
 			for b in kos:
 				if _inventori_bilangan(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)):
 					_hantar_inventori(id)
@@ -610,7 +611,9 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		_hantar_inventori(id)
 		return
 	var dur_s: int = DurabilityRef.nilai(senarai_s[idx_s])
-	var hasil: Array = DurabilityRef.hasil_scrap(resipi, dur_s)
+	var hasil: Array = DurabilityRef.hasil_scrap(resipi, dur_s,
+		_skill_darab_email(email, "salvage_efficiency"),
+		_skill_nilai_email(email, "salvage_recovery"), randf())
 	if not _ada_ruang_untuk(fab_state, hasil):
 		_hantar_inventori(id)
 		return

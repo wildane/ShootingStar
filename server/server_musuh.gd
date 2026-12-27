@@ -305,6 +305,10 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0,
 	damage = clampf(damage, 0.0, 23.0 if dari_kapal else 20.0)
 	if damage <= 0.0:
 		damage = 1.0
+	if not dari_kapal and _klien.has(id_klien):
+		var tw_ax = _klien[id_klien].get("tool_weapon", {})
+		if typeof(tw_ax) == TYPE_DICTIONARY and (str((tw_ax as Dictionary).get("right_hand", "")) == "item_0045" or str((tw_ax as Dictionary).get("left_hand", "")) == "item_0045"):
+			damage = clampf(damage * _skill_darab_email(_email_klien(id_klien), "axe_damage"), 0.0, 20.0)
 	for nod in _nod_musuh_semua():
 		if not _nod_musuh_hidup(nod):
 			continue

@@ -131,11 +131,12 @@ func ada_tenaga() -> bool:
 	return tenaga > 0.0
 
 ## Panggil setiap frame semasa pemain bergerak.
-func guna_gerak(delta: float) -> void:
+func guna_gerak(delta: float, faktor: float = 1.0) -> void:
 	if tenaga_beku:
 		return
 	if tenaga <= 0.0:
 		return
+	var f: float = clampf(faktor, 0.0, 1.0)
 	if rangkaian:
 		# Multiplayer: hantar permintaan gerak ke server (batch 0.1 s) dan
 		# papar tolakan serta-merta. Server sahkan dengan formula yang sama.
@@ -147,11 +148,11 @@ func guna_gerak(delta: float) -> void:
 				penghantar.call("hantar_vital", {"aksi": "gerak", "delta": snappedf(_permintaan_gerak, 0.001)})
 			_permintaan_gerak = 0.0
 			_masa_permintaan = 0.0
-		tenaga = maxf(0.0, tenaga - kos_gerak_sesaat * delta)
-		_tambah_hantu("gerak", kos_gerak_sesaat * delta)
+		tenaga = maxf(0.0, tenaga - kos_gerak_sesaat * f * delta)
+		_tambah_hantu("gerak", kos_gerak_sesaat * f * delta)
 		_baki_rehat = masa_rehat
 		return
-	tenaga = maxf(0.0, tenaga - kos_gerak_sesaat * delta)
+	tenaga = maxf(0.0, tenaga - kos_gerak_sesaat * f * delta)
 	_baki_rehat = masa_rehat
 
 ## Cuba bayar kos tembakan. Pulangkan true jika tembakan dibenarkan.

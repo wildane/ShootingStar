@@ -1,5 +1,7 @@
 extends RefCounted
 
+const SkillRef := preload("res://scene/Skill/Skill.gd")
+
 ## Logik kongsi SP & MP untuk durability, kos repair dan hasil scrap.
 ## Semua item di DURABLE tidak stack (satu unit satu slot) dan ada durability
 ## 0..100. Item lama tanpa medan durability dianggap 100.
@@ -272,14 +274,15 @@ static func kurangkan(data: Dictionary, n: int = 1) -> int:
 
 ## Kos repair ikut durability hilang. Setiap bahan resipi:
 ## ceil(qty * (100 - durability) / 400), minimum 1.
-static func kos_repair(resipi: Dictionary, durability: int) -> Array:
+static func kos_repair(resipi: Dictionary, durability: int, faktor: float = 1.0) -> Array:
 	var hasil: Array = []
 	var hilang: int = clampi(MAX - clampi(durability, 0, MAX), 0, MAX)
+	var f: float = clampf(faktor, 0.1, 1.0)
 	for b in resipi.get("bahan", []):
 		if typeof(b) != TYPE_DICTIONARY:
 			continue
 		var qty: int = maxi(1, int(b.get("kuantiti", 1)))
-		var perlu: int = maxi(1, int(ceil(float(qty * hilang) / 400.0)))
+		var perlu: int = maxi(1, int(ceil(float(qty * hilang) / 400.0 * f - 0.0000001)))
 		hasil.append({
 			"id": str(b.get("id", "")),
 			"nama": str(b.get("nama", "Item")),
@@ -291,9 +294,11 @@ static func kos_repair(resipi: Dictionary, durability: int) -> Array:
 ## Hasil scrap ikut durability. durability > 0:
 ## max(1, floor(qty * durability / 100)) setiap bahan. durability == 0:
 ## 1 unit bahan asas pertama sahaja.
-static func hasil_scrap(resipi: Dictionary, durability: int) -> Array:
+static func hasil_scrap(resipi: Dictionary, durability: int, faktor: float = 1.0,
+		peluang_recovery: float = 0.0, roll: float = -1.0) -> Array:
 	var hasil: Array = []
 	var bahan: Array = resipi.get("bahan", [])
+	var f: float = clampf(faktor, 1.0, 2.0)
 	if clampi(durability, 0, MAX) <= 0:
 		for b in bahan:
 			if typeof(b) == TYPE_DICTIONARY:
@@ -309,13 +314,17 @@ static func hasil_scrap(resipi: Dictionary, durability: int) -> Array:
 		if typeof(b) != TYPE_DICTIONARY:
 			continue
 		var qty: int = maxi(1, int(b.get("kuantiti", 1)))
-		var dapat: int = maxi(1, int(floor(float(qty * clampi(durability, 0, MAX)) / 100.0)))
+		var dapat: int = maxi(1, int(floor(float(qty * clampi(durability, 0, MAX)) / 100.0 * f + 0.0000001)))
 		hasil.append({
 			"id": str(b.get("id", "")),
 			"nama": str(b.get("nama", "Item")),
 			"ikon": b.get("ikon", ""),
 			"kuantiti": dapat,
 		})
+	if not hasil.is_empty() and clampi(durability, 0, MAX) > 0:
+		var r: float = randf() if roll < 0.0 else clampf(roll, 0.0, 1.0)
+		if r < clampf(peluang_recovery, 0.0, 1.0):
+			hasil[0]["kuantiti"] = int(hasil[0].get("kuantiti", 1)) + 1
 	return hasil
 
 ## Resipi pertama yang menghasilkan id_item dalam senarai perabot.
@@ -482,7 +491,10 @@ static func kurangkan_alat(pemain: Node, slot: String, n: int = 1) -> int:
 		# MP: server kurangkan dan simpan durability; klien tunggu snapshot.
 		_minta_kurang_server(slot, "senjata", n)
 		return nilai(d)
-	var baru: int = kurangkan(d, n)
+	var n_berkesan: int = SkillRef.susut_berkesan(n, SkillRef.darab_tempatan("mechanic_wear"), randf())
+	if n_berkesan <= 0:
+		return nilai(d)
+	var baru: int = kurangkan(d, n_berkesan)
 	if baru > 0:
 		EquipSenjataRef.set_dura_slot(pemain, slot, baru)
 	else:
@@ -511,7 +523,10 @@ static func kurangkan_aurora(pemain: Node, slot: String, n: int = 1) -> int:
 		# MP: server kurangkan dan simpan durability; klien tunggu snapshot.
 		_minta_kurang_server(slot, "aurora", n)
 		return nilai(d)
-	var baru: int = maxi(0, nilai(d) - n)
+	var n_berkesan: int = SkillRef.susut_berkesan(n, SkillRef.darab_tempatan("mechanic_wear"), randf())
+	if n_berkesan <= 0:
+		return nilai(d)
+	var baru: int = maxi(0, nilai(d) - n_berkesan)
 	EquipAuroraRef.set_dura(pemain, slot, baru)
 	if baru <= 0:
 		patah_aurora(pemain, slot)

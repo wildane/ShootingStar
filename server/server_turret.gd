@@ -171,7 +171,7 @@ func _turret_repair(id: int, data: Dictionary) -> void:
 			return
 	if not RepairStrukturRef.rosak(turret):
 		return
-	var kos := RepairStrukturRef.kos_repair(turret)
+	var kos := RepairStrukturRef.kos_repair(turret, _faktor_repair_struktur_email(email))
 	for d in kos:
 		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
 			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})

@@ -365,3 +365,64 @@ static func kategori_skill(kategori: String) -> Array[Dictionary]:
 		if str(s.get("kategori", "")) == kategori:
 			hasil.append(s)
 	return hasil
+
+
+## --- Helper skill untuk sistem gameplay (SP & MP) ---
+static func _manager_tempatan() -> Node:
+	var pokok := Engine.get_main_loop() as SceneTree
+	if pokok == null:
+		return null
+	return pokok.root.get_node_or_null("SkillManager")
+
+static func nilai_tempatan(kunci: String) -> float:
+	var sm := _manager_tempatan()
+	if sm == null:
+		return 0.0
+	return float(sm.call("efek", kunci))
+
+static func darab_tempatan(kunci: String) -> float:
+	var sm := _manager_tempatan()
+	if sm == null:
+		return 1.0
+	return float(sm.call("darab", kunci))
+
+static func kadar_masa_tempatan(kunci: String) -> float:
+	var sm := _manager_tempatan()
+	if sm == null:
+		return 1.0
+	return float(sm.call("kadar_masa", kunci))
+
+static func catat_tempatan(aksi: String, jumlah: int = 1, kunci_tambahan: String = "") -> bool:
+	var sm := _manager_tempatan()
+	if sm == null:
+		return false
+	return bool(sm.call("tambah_aksi", aksi, jumlah, kunci_tambahan))
+
+static func faktor_serakan(efek: float) -> float:
+	return clampf(1.0 + efek, 0.0, 1.0)
+
+static func sudut_serakan_deg(efek: float, asas_deg: float, roll: float) -> float:
+	var r := clampf(roll, 0.0, 1.0)
+	return (r * 2.0 - 1.0) * asas_deg * faktor_serakan(efek)
+
+static func arah_serakan(arah: Vector2, efek: float, asas_deg: float, roll: float) -> Vector2:
+	if arah.length() <= 0.001:
+		arah = Vector2.RIGHT
+	return arah.normalized().rotated(deg_to_rad(sudut_serakan_deg(efek, asas_deg, roll))).normalized()
+
+static func bilangan_drop_bonus(efek: float, roll: float) -> int:
+	return 2 if clampf(roll, 0.0, 1.0) < clampf(efek, 0.0, 1.0) else 1
+
+static func susut_berkesan(n: int, faktor_wear: float, roll: float) -> int:
+	if n <= 0:
+		return 0
+	var f := clampf(faktor_wear, 0.0, 1.0)
+	if f >= 0.999999:
+		return n
+	var disimpan := 1 if clampf(roll, 0.0, 1.0) < (1.0 - f) else 0
+	return maxi(0, n - disimpan)
+
+static func kos_dengan_faktor(kos: int, faktor: float) -> int:
+	if kos <= 0:
+		return 0
+	return maxi(1, int(round(float(kos) * clampf(faktor, 0.1, 2.0))))

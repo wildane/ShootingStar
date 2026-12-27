@@ -1,11 +1,13 @@
 extends Node
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 
 @export_group("Player Health Settings")
 @export var max_hp: int = 10
 
 var hp: int = 10
+var _max_hp_asas: int = 10
 var is_dead: bool = false
 ## Cheat mode: serangan tidak mengurangkan HP langsung.
 var kebal: bool = false
@@ -65,7 +67,33 @@ var guna_perisai_mp := false
 var perisai_mp_aktif := false
 
 func _ready() -> void:
+	_max_hp_asas = max_hp
+	_kemas_kini_skill_hp(true)
 	hp = max_hp
+	var sm := get_node_or_null("/root/SkillManager")
+	if sm != null and sm.has_signal("skill_berubah") and not sm.skill_berubah.is_connected(_on_skill_berubah):
+		sm.skill_berubah.connect(_on_skill_berubah)
+
+func _on_skill_berubah() -> void:
+	_kemas_kini_skill_hp(false)
+
+## HP maksimum ikut skill Toughness (SP). MP guna max_hp daripada server.
+func _kemas_kini_skill_hp(awal: bool = false) -> void:
+	if rangkaian:
+		return
+	var tambah: int = int(round(SkillRef.nilai_tempatan("toughness_hp")))
+	var baru: int = maxi(1, _max_hp_asas + tambah)
+	if awal:
+		max_hp = baru
+		return
+	if baru == max_hp:
+		return
+	var beza: int = baru - max_hp
+	max_hp = baru
+	if is_dead or _dalam_state_mati:
+		hp = clampi(hp, 0, max_hp)
+	else:
+		hp = clampi(hp + maxi(beza, 0), 0, max_hp)
 
 func _process(delta: float) -> void:
 	if _baki_cooldown_pulih > 0.0:
@@ -494,6 +522,8 @@ func take_damage(amount: float, dari_mob: bool = false) -> void:
 		return
 	
 	hp = maxi(hp - int(amount), 0)
+	if amount > 0.0:
+		SkillRef.catat_tempatan("damage_taken", 1)
 	# Space Suit: tolak 5 durability setiap 1 damage serangan mob.
 	if dari_mob and amount > 0.0 and is_instance_valid(player) \
 			and EquipAuroraRef.item_slot(player, "body") == DurabilityRef.ID_SUIT:

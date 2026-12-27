@@ -16,6 +16,7 @@ const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
@@ -820,7 +821,8 @@ func _entri_repair(data: Dictionary, sumber: String, slot: String = "", jenis: S
 	var dur: int = DurabilityRef.nilai(data)
 	if dur >= DurabilityRef.MAX:
 		return {}
-	var kos: Array = DurabilityRef.kos_repair(resipi, dur)
+	var f_repair: float = clampf(SkillRef.darab_tempatan("salvage_efficiency") / maxf(1.0, SkillRef.darab_tempatan("mechanic_repair")), 0.1, 1.0)
+	var kos: Array = DurabilityRef.kos_repair(resipi, dur, f_repair)
 	var nama_repair: String = str(data.get("nama", "Item"))
 	if sumber == "dipakai":
 		nama_repair += " (equipped)"
@@ -902,10 +904,13 @@ func _senarai_scrap() -> Array[Dictionary]:
 			i += 1
 			continue
 		var dur: int = DurabilityRef.nilai(data)
+		var scrap: Array = DurabilityRef.hasil_scrap(resipi, dur,
+			SkillRef.darab_tempatan("salvage_efficiency"),
+			SkillRef.nilai_tempatan("salvage_recovery"), randf())
 		hasil.append({
 			"mod": "scrap", "data": data, "id": id, "nama": str(data.get("nama", "Item")),
 			"resipi": resipi, "durability": dur,
-			"kos": DurabilityRef.hasil_scrap(resipi, dur), "hasil": DurabilityRef.hasil_scrap(resipi, dur),
+			"kos": scrap, "hasil": scrap.duplicate(true),
 			"sumber": "pemain", "slot": "", "jenis": "",
 			"kunci": "scrap|%d|%s|%d" % [i, id, dur],
 		})
@@ -2719,6 +2724,7 @@ func _skill_beri_unit_selesai() -> void:
 	var keluaran: Array = _keluaran_resipi()
 	if not keluaran.is_empty() and typeof(keluaran[0]) == TYPE_DICTIONARY:
 		id_hasil = str(keluaran[0].get("id", ""))
+	sm.call("tambah_aksi", "machine", 1)
 	if nama_stesen == "Fabricator":
 		sm.call("tambah_aksi", "craft", 1)
 	elif nama_stesen == "Kitchen":

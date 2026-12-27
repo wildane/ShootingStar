@@ -355,7 +355,24 @@ static func _kumpulan_solar(semua_solar: Array) -> Array:
 static func perlu_kira() -> bool:
 	return _kotor
 
-static func proses(tree: SceneTree, paksa: bool = false) -> void:
+static func _faktor_gunaan_skill(tree: SceneTree, faktor_diberi: float) -> float:
+	if faktor_diberi >= 0.0:
+		return clampf(faktor_diberi, 0.1, 1.0)
+	if tree == null:
+		return 1.0
+	var root := tree.root
+	var nm = root.get_node_or_null("NetworkManager")
+	if nm != null and bool(nm.get("mod_server")):
+		var srv = root.get_node_or_null("Server")
+		if srv != null and srv.has_method("_faktor_power_server"):
+			return clampf(float(srv.call("_faktor_power_server")), 0.1, 1.0)
+		return 1.0
+	var sm = root.get_node_or_null("SkillManager")
+	if sm != null and sm.has_method("darab"):
+		return clampf(float(sm.call("darab", "power_usage")), 0.1, 1.0)
+	return 1.0
+
+static func proses(tree: SceneTree, paksa: bool = false, faktor_gunaan: float = -1.0) -> void:
 	if _sedang_kira or tree == null:
 		return
 	if not paksa and not _kotor:
@@ -373,6 +390,7 @@ static func proses(tree: SceneTree, paksa: bool = false) -> void:
 	_bersihkan_registry()
 	_seed_dari_group_jika_perlu(tree)
 
+	var faktor_gunaan_skill: float = _faktor_gunaan_skill(tree, faktor_gunaan)
 	var inverters := _inverters_sah()
 	var semua_solar := _solar_sah()
 	var semua_perabot := _perabot_sah()
@@ -471,7 +489,7 @@ static func proses(tree: SceneTree, paksa: bool = false) -> void:
 		if not invs.is_empty():
 			pembekal = invs[0]
 
-		var perlu := float(perabot.power_required) if "power_required" in perabot else 0.0
+		var perlu := (float(perabot.power_required) if "power_required" in perabot else 0.0) * faktor_gunaan_skill
 		var baki := float(baki_rangkaian.get(komp_p, 0.0))
 		if baki >= perlu and float(bekalan_rangkaian.get(komp_p, 0.0)) > 0.0:
 			perabot.set_power_status(true, pembekal)

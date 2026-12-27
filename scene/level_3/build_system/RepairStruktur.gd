@@ -13,6 +13,7 @@ extends RefCounted
 ## betul selepas load. Perabot yang masih penuh tidak perlu dibaiki.
 
 const BAHAN := preload("res://scene/level_3/build_system/BahanBinaan.gd")
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 const BAR_HP := preload("res://scene/level_3/build_system/BarHpStruktur.gd")
 const KESAN_RETAK := preload("res://scene/level_3/build_system/KesanRetak.gd")
 
@@ -60,17 +61,21 @@ static func nisbah_hilang(perabot: Node) -> float:
 
 
 # Senarai bahan baiki. Hanya bahan yang perlu dibayar (> 0) dikembalikan.
-static func kos_repair(perabot: Node) -> Array:
+static func kos_repair(perabot: Node, faktor: float = -1.0) -> Array:
 	var hasil: Array = []
 	if not rosak(perabot):
 		return hasil
+	var f: float = faktor
+	if f < 0.0:
+		f = SkillRef.darab_tempatan("construction_repair_cost") / maxf(1.0, SkillRef.darab_tempatan("mechanic_repair"))
+	f = clampf(f, 0.1, 1.0)
 	var nisbah: float = nisbah_hilang(perabot)
 	for data in BAHAN.bahan_binaan(perabot):
 		var asas: int = int(data.get("diperlukan", 0))
 		if asas <= 0:
 			continue
 		# roundi: 1.5 -> 2, 1.3 -> 1, 0.5 -> 1, 0.4 -> 0.
-		var perlu: int = roundi(float(asas) * nisbah)
+		var perlu: int = roundi(float(asas) * nisbah * f)
 		if perlu <= 0:
 			continue
 		var salinan: Dictionary = data.duplicate()
