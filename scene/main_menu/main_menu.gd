@@ -13,7 +13,6 @@ const SkripVersi := preload("res://scene/ui/VersiGame.gd")
 const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
 const SettingsPanelRef := preload("res://scene/ui/SettingsPanel.gd")
 const PlayerCreationRef := preload("res://scene/ui/PlayerCreation.gd")
-const SelectCharacterRef := preload("res://scene/ui/SelectCharacter.gd")
 ## Email pemain multiplayer disimpan setempat (bukan save singleplayer)
 ## supaya borang sudah terisi bila halaman Multiplayer dibuka semula.
 const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
@@ -46,10 +45,8 @@ var _sibuk: bool = false
 var _tween_mesej: Tween
 var _menyambung_multiplayer: bool = false
 var _penciptaan: Control = null
-var _halaman_select: Control = null
-var _slot_cipta: int = -1
+var _penciptaan_mp: Control = null
 var _menunggu_cipta: bool = false
-var _menunggu_pilih: bool = false
 
 # Navigasi halaman untuk senarai simpanan (bar scroll tidak boleh diskrol
 # dengan jari pada skrin sentuh).
@@ -88,7 +85,7 @@ func _ready() -> void:
 	NetworkManager.sambungan_gagal.connect(_on_network_gagal)
 	NetworkManager.init_received.connect(_on_network_init)
 	NetworkManager.terputus.connect(_on_network_terputus)
-	NetworkManager.karakter_senarai.connect(_on_karakter_senarai)
+	NetworkManager.karakter_kosong.connect(_on_karakter_kosong)
 	NetworkManager.karakter_dicipta.connect(_on_karakter_dicipta)
 	NetworkManager.karakter_dipilih.connect(_on_karakter_dipilih)
 	NetworkManager.karakter_ralat.connect(_on_karakter_ralat)
@@ -401,8 +398,6 @@ func _tunjuk_halaman_tetapan() -> void:
 	halaman_menu.visible = false
 	halaman_muat.visible = false
 	halaman_multiplayer.visible = false
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.visible = false
 	_halaman_tetapan.visible = true
 	_panel_tetapan.sync_dari_sfx()
 
@@ -411,8 +406,6 @@ func halaman_tetapan_hide() -> void:
 		_halaman_tetapan.visible = false
 
 func _tunjuk_halaman_menu() -> void:
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.visible = false
 	# Bunyi hanya bila kembali dari halaman lain, bukan semasa scene dibuka.
 	if halaman_muat.visible or halaman_multiplayer.visible or (_halaman_tetapan != null and _halaman_tetapan.visible):
 		Sfx.mainkan("menu_buka", -7.0)
@@ -430,13 +423,9 @@ func _tunjuk_halaman_multiplayer() -> void:
 	Sfx.mainkan("menu_buka", -7.0)
 	if not NetworkManager.aktif:
 		NetworkManager.putuskan()
-	_tutup_penciptaan_select()
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.visible = false
+	_tutup_penciptaan_mp()
 	_menyambung_multiplayer = false
-	_slot_cipta = -1
 	_menunggu_cipta = false
-	_menunggu_pilih = false
 	butang_sambung.disabled = false
 	_set_status("")
 	halaman_menu.visible = false
@@ -470,12 +459,8 @@ func _set_status(teks: String) -> void:
 	label_status.visible = teks.strip_edges() != ""
 
 func _on_kembali_multiplayer() -> void:
-	_tutup_penciptaan_select()
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.visible = false
-	_slot_cipta = -1
+	_tutup_penciptaan_mp()
 	_menunggu_cipta = false
-	_menunggu_pilih = false
 	NetworkManager.putuskan()
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
@@ -486,9 +471,8 @@ func _on_kembali_multiplayer() -> void:
 func _on_sambung() -> void:
 	if _menyambung_multiplayer or _sibuk:
 		return
-	_slot_cipta = -1
+	_tutup_penciptaan_mp()
 	_menunggu_cipta = false
-	_menunggu_pilih = false
 	var url := NetworkManager.url_lalai()
 	var email := input_email.text.strip_edges()
 	if not SkripNetwork.email_sah(email):
@@ -498,8 +482,7 @@ func _on_sambung() -> void:
 	_menyambung_multiplayer = true
 	butang_sambung.disabled = true
 	_set_status("Connecting...")
-	# Nama untuk sesi MP diambil daripada karakter yang dipilih di Select
-	# Character; nama kosong akan jadi "Player" di server sehingga itu.
+	# Nama untuk sesi MP diambil daripada karakter akaun email ini di server.
 	var ralat := NetworkManager.connect_server(url, email, "")
 	if ralat != OK:
 		_menyambung_multiplayer = false
@@ -521,133 +504,78 @@ func _on_network_bersambung() -> void:
 func _on_network_init(_data) -> void:
 	if not _menyambung_multiplayer:
 		return
-	# Selepas Connect berjaya: pindah ke skrin Select Character dahulu. Dunia
-	# multiplayer hanya dimuatkan selepas pemain pilih karakter.
+	# Selepas Connect: server semak sama ada email ini sudah ada karakter.
+	# Ada karakter -> terus masuk MP; tiada -> buka skrin Player Creation.
 	NetworkManager.aktif = false
-	_slot_cipta = -1
 	_menunggu_cipta = false
-	_menunggu_pilih = false
-	_set_status("")
-	_tunjuk_select_character()
+	_set_status("Checking character...")
 	NetworkManager.minta_karakter()
 
-## Bina/papar skrin Select Character dan muat semula senarai 3 slot dari server
-## setiap kali skrin ini dibuka.
-func _tunjuk_select_character() -> void:
-	if _halaman_select == null or not is_instance_valid(_halaman_select):
-		_halaman_select = SelectCharacterRef.new()
-		_halaman_select.name = "HalamanSelectCharacter"
-		$UIRoot.add_child(_halaman_select)
-		_halaman_select.cipta_diminta.connect(_on_select_cipta)
-		_halaman_select.pilih_diminta.connect(_on_select_pilih)
-		_halaman_select.kembali_diminta.connect(_on_select_kembali)
-	halaman_menu.visible = false
-	halaman_muat.visible = false
-	halaman_tetapan_hide()
-	halaman_multiplayer.visible = false
-	_halaman_select.visible = true
-	_halaman_select.papar_senarai([null, null, null])
-	_halaman_select.papar_ralat("")
+func _tutup_penciptaan_mp() -> void:
+	if is_instance_valid(_penciptaan_mp):
+		_penciptaan_mp.queue_free()
+	_penciptaan_mp = null
 
-func _tutup_penciptaan_select() -> void:
-	if is_instance_valid(_penciptaan) and _penciptaan.name == "PlayerCreationSelect":
-		_penciptaan.queue_free()
-		_penciptaan = null
-
-func _on_karakter_senarai(senarai) -> void:
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.papar_senarai(senarai)
-
-func _on_karakter_dicipta(_data) -> void:
-	_menunggu_cipta = false
-	_slot_cipta = -1
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.papar_ralat("")
-		_halaman_select.papar_senarai(NetworkManager.karakter_tersimpan)
-
-func _on_karakter_ralat(mesej) -> void:
-	_menunggu_cipta = false
-	_menunggu_pilih = false
-	_slot_cipta = -1
-	if _halaman_select != null and is_instance_valid(_halaman_select) and _halaman_select.visible:
-		_halaman_select.papar_ralat(str(mesej))
-	else:
-		_set_status(str(mesej))
-
-func _on_select_cipta(slot: int) -> void:
-	if _menunggu_cipta or _menunggu_pilih or is_instance_valid(_penciptaan):
+func _on_karakter_kosong() -> void:
+	if not _menyambung_multiplayer:
 		return
-	if not NetworkManager.is_ready:
-		if _halaman_select != null and is_instance_valid(_halaman_select):
-			_halaman_select.papar_ralat("Not connected to server")
-		return
-	_slot_cipta = slot
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.papar_ralat("")
+	_set_status("")
+	_tutup_penciptaan_mp()
 	# Guna skrin Player Creation sedia ada (logik SP yang sama).
-	_penciptaan = PlayerCreationRef.new()
-	_penciptaan.name = "PlayerCreationSelect"
-	add_child(_penciptaan)
-	_penciptaan.disahkan.connect(_on_select_penciptaan_disahkan)
-	_penciptaan.dibatalkan.connect(_on_select_penciptaan_dibatalkan)
+	_penciptaan_mp = PlayerCreationRef.new()
+	_penciptaan_mp.name = "PlayerCreationMP"
+	add_child(_penciptaan_mp)
+	_penciptaan_mp.disahkan.connect(_on_mp_penciptaan_disahkan)
+	_penciptaan_mp.dibatalkan.connect(_on_mp_penciptaan_dibatalkan)
+	halaman_multiplayer.visible = false
 
-func _on_select_penciptaan_disahkan(profil: Dictionary) -> void:
-	if is_instance_valid(_penciptaan):
-		_penciptaan.queue_free()
-	_penciptaan = null
-	if _slot_cipta < 0 or not NetworkManager.is_ready:
-		_slot_cipta = -1
-		if _halaman_select != null and is_instance_valid(_halaman_select):
-			_halaman_select.papar_ralat("Not connected to server")
+func _on_mp_penciptaan_disahkan(profil: Dictionary) -> void:
+	if _menunggu_cipta or not NetworkManager.is_ready:
 		return
 	_menunggu_cipta = true
-	NetworkManager.cipta_karakter(_slot_cipta, profil)
+	NetworkManager.cipta_karakter(profil)
 
-func _on_select_penciptaan_dibatalkan() -> void:
-	if is_instance_valid(_penciptaan):
-		_penciptaan.queue_free()
-	_penciptaan = null
-	_slot_cipta = -1
-
-func _on_select_pilih(slot: int) -> void:
-	if _menunggu_cipta or _menunggu_pilih or is_instance_valid(_penciptaan):
-		return
-	if not NetworkManager.is_ready:
-		if _halaman_select != null and is_instance_valid(_halaman_select):
-			_halaman_select.papar_ralat("Not connected to server")
-		return
-	_menunggu_pilih = true
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.papar_ralat("")
-	NetworkManager.pilih_karakter(slot)
-
-func _on_select_kembali() -> void:
-	_tutup_penciptaan_select()
-	_slot_cipta = -1
+func _on_mp_penciptaan_dibatalkan() -> void:
+	_tutup_penciptaan_mp()
 	_menunggu_cipta = false
-	_menunggu_pilih = false
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
 	_set_status("")
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.visible = false
-		_halaman_select.papar_ralat("")
 	halaman_multiplayer.visible = true
 	label_protokol.text = SkripNetwork.label_os_protokol()
 
+func _on_karakter_dicipta(_data) -> void:
+	_menunggu_cipta = false
+	_tutup_penciptaan_mp()
+	_masuk_multiplayer()
+
 func _on_karakter_dipilih(_data) -> void:
-	_menunggu_pilih = false
-	if _halaman_select != null and is_instance_valid(_halaman_select):
-		_halaman_select.visible = false
-		_halaman_select.papar_ralat("")
+	_menunggu_cipta = false
+	_tutup_penciptaan_mp()
+	_masuk_multiplayer()
+
+func _masuk_multiplayer() -> void:
 	NetworkManager.aktif = true
 	SaveManager.mula_sesi_mp()
 	seed(NetworkManager.seed_dunia)
 	print("[Menu] Masuk multiplayer: ", NetworkManager.alamat, " (", NetworkManager.pengangkutan, ") benih=", NetworkManager.seed_dunia, " karakter=", NetworkManager.nama)
 	_set_status("Connected")
 	_ke_level()
+
+func _on_karakter_ralat(mesej) -> void:
+	_menunggu_cipta = false
+	var teks := str(mesej)
+	if is_instance_valid(_penciptaan_mp):
+		if teks.to_lower().contains("already has a character"):
+			# Akaun ini sudah ada karakter di server: minta semula untuk terus masuk.
+			_tutup_penciptaan_mp()
+			NetworkManager.minta_karakter()
+		else:
+			_mesej(teks)
+	else:
+		_set_status(teks)
 
 func _on_network_gagal() -> void:
 	_menyambung_multiplayer = false
@@ -659,12 +587,10 @@ func _on_network_terputus() -> void:
 	NetworkManager.aktif = false
 	_menyambung_multiplayer = false
 	butang_sambung.disabled = false
-	_tutup_penciptaan_select()
-	_slot_cipta = -1
+	var ada_cipta := is_instance_valid(_penciptaan_mp)
+	_tutup_penciptaan_mp()
 	_menunggu_cipta = false
-	_menunggu_pilih = false
-	if _halaman_select != null and is_instance_valid(_halaman_select) and _halaman_select.visible:
-		_halaman_select.visible = false
+	if ada_cipta:
 		halaman_multiplayer.visible = true
 	if halaman_multiplayer.visible:
 		_set_status("Disconnected")

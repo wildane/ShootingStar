@@ -23,7 +23,7 @@ signal vital_update(vital)
 signal grid_update(data)
 signal power_update(data)
 signal ralat_server(mesej)
-signal karakter_senarai(slot_senarai)
+signal karakter_kosong
 signal karakter_dicipta(data)
 signal karakter_dipilih(data)
 signal karakter_ralat(mesej)
@@ -200,11 +200,11 @@ var snapshot_binaan_tersimpan: Dictionary = {}
 var beg_tersimpan: Dictionary = {}
 ## Nama server daripada mesej init (MP); "" bila tiada.
 var nama_server := ""
-## Tiga slot karakter akaun ini daripada server (null = slot kosong).
-var karakter_tersimpan: Array = [null, null, null]
-## true setelah mesej "karakter_senarai" diproses untuk sambungan ini.
-var karakter_senarai_diterima := false
-## Profil karakter yang dipilih pada skrin Select Character.
+## Profil karakter tunggal akaun ini daripada server ({} = belum ada karakter).
+var karakter_tersimpan: Dictionary = {}
+## true setelah server semak karakter akaun ini (ada / tiada).
+var karakter_semakan_siap := false
+## Profil karakter aktif untuk sesi MP.
 var karakter_aktif: Dictionary = {}
 ## Profil terpilih untuk dipakai ke pemain MP (logik visual sama SP).
 var profil_terpilih: Dictionary = {}
@@ -317,8 +317,8 @@ func connect_server(url: String, email_pemain: String = "", nama_pemain: String 
 
 func _reset_penanda_sesi() -> void:
 	init_diterima = false
-	karakter_tersimpan = [null, null, null]
-	karakter_senarai_diterima = false
+	karakter_tersimpan = {}
+	karakter_semakan_siap = false
 	karakter_aktif = {}
 	profil_terpilih = {}
 	pos_tersimpan_diterima = false
@@ -359,8 +359,8 @@ func _rtt_enet_ms() -> int:
 func _kosongkan_state_sesi() -> void:
 	seed_dunia = 0
 	nama_server = ""
-	karakter_tersimpan = [null, null, null]
-	karakter_senarai_diterima = false
+	karakter_tersimpan = {}
+	karakter_semakan_siap = false
 	karakter_aktif = {}
 	profil_terpilih = {}
 	pos_tersimpan = {}
@@ -1021,31 +1021,23 @@ func _process(_delta):
 						nama = nama_sah(n_ident)
 					_simpan_identiti_local(nama, email)
 					identiti_diterima.emit({"nama": nama, "email": email})
-			elif str(data.get("type", "")) == "karakter_senarai":
-				karakter_tersimpan = _normalis_senarai_karakter(data.get("slot", []))
-				karakter_senarai_diterima = true
-				karakter_senarai.emit(karakter_tersimpan)
-			elif str(data.get("type", "")) == "karakter_dicipta":
-				if data.has("senarai"):
-					karakter_tersimpan = _normalis_senarai_karakter(data.get("senarai", []))
-				elif data.has("slot") and data.has("profil"):
-					var slot_d := int(data.get("slot", -1))
-					if slot_d >= 0 and slot_d < 3:
-						var slot_semasa := _normalis_senarai_karakter(karakter_tersimpan)
-						slot_semasa[slot_d] = data.get("profil", null)
-						karakter_tersimpan = _normalis_senarai_karakter(slot_semasa)
-				karakter_senarai_diterima = true
-				karakter_senarai.emit(karakter_tersimpan)
-				karakter_dicipta.emit(data)
-			elif str(data.get("type", "")) == "karakter_dipilih":
-				var profil_k = data.get("profil", {})
-				if typeof(profil_k) == TYPE_DICTIONARY:
-					karakter_aktif = (profil_k as Dictionary).duplicate(true)
-					profil_terpilih = karakter_aktif.duplicate(true)
-					var nama_k := str(karakter_aktif.get("nama_pemain", karakter_aktif.get("nama", ""))).strip_edges()
-					if nama_k != "":
-						nama = nama_sah(nama_k)
-				karakter_dipilih.emit(data)
+			elif str(data.get("type", "")) == "karakter_kosong":
+				karakter_tersimpan = {}
+				karakter_semakan_siap = true
+				karakter_kosong.emit()
+			elif str(data.get("type", "")) == "karakter_dicipta" or str(data.get("type", "")) == "karakter_dipilih":
+				var profil_k := _normalis_profil_karakter(data.get("profil", {}))
+				karakter_tersimpan = profil_k.duplicate(true)
+				karakter_aktif = profil_k.duplicate(true)
+				profil_terpilih = karakter_aktif.duplicate(true)
+				karakter_semakan_siap = true
+				var nama_k := str(karakter_aktif.get("nama_pemain", "")).strip_edges()
+				if nama_k != "":
+					nama = nama_sah(nama_k)
+				if str(data.get("type", "")) == "karakter_dicipta":
+					karakter_dicipta.emit(data)
+				else:
+					karakter_dipilih.emit(data)
 			elif str(data.get("type", "")) == "karakter_ralat":
 				var mesej_k := str(data.get("mesej", ""))
 				print("[Network] Ralat karakter: ", mesej_k)
@@ -1096,30 +1088,22 @@ func _process(_delta):
 			_masa_interval_kbs = kini_ms
 
 ## Simpan nama dan email multiplayer yang diberi server ke storan setempat.
-## Minta senarai 3 slot karakter akaun ini daripada server.
+## Minta server semak karakter akaun ini (ada -> karakter_dipilih, tiada -> karakter_kosong).
 func minta_karakter() -> void:
 	send({"type": "minta_karakter"})
 
-## Hantar karakter baharu untuk disemak dan disimpan oleh server.
-func cipta_karakter(slot: int, profil: Dictionary) -> void:
-	send({"type": "cipta_karakter", "slot": slot, "profil": profil})
+## Hantar karakter baharu untuk disemak dan disimpan oleh server (satu karakter satu email).
+func cipta_karakter(profil: Dictionary) -> void:
+	send({"type": "cipta_karakter", "profil": profil})
 
-## Pilih karakter pada satu slot untuk masuk multiplayer.
-func pilih_karakter(slot: int) -> void:
-	send({"type": "pilih_karakter", "slot": slot})
-
-func _normalis_senarai_karakter(arr) -> Array:
-	var senarai: Array = [null, null, null]
-	if typeof(arr) != TYPE_ARRAY:
-		return senarai
-	for i in range(mini(3, (arr as Array).size())):
-		var v = (arr as Array)[i]
-		if typeof(v) == TYPE_DICTIONARY and not (v as Dictionary).is_empty():
-			var d: Dictionary = v
-			var nama_kar := str(d.get("nama_pemain", d.get("nama", ""))).strip_edges()
-			if nama_kar != "":
-				senarai[i] = d.duplicate(true)
-	return senarai
+func _normalis_profil_karakter(nilai) -> Dictionary:
+	if typeof(nilai) != TYPE_DICTIONARY:
+		return {}
+	var d: Dictionary = nilai
+	var nama_kar := str(d.get("nama_pemain", d.get("nama", ""))).strip_edges()
+	if nama_kar == "":
+		return {}
+	return d.duplicate(true)
 
 func _simpan_identiti_local(nama_pemain: String, email_pemain: String) -> void:
 	var cfg := ConfigFile.new()

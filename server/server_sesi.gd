@@ -587,6 +587,16 @@ func _process(delta: float) -> void:
 	_sedut_grid_chunk()
 	_sedut_radar()
 
+## Pakai profil karakter akaun pada rekod klien (nama, jantina, gaya, warna).
+func _kenakan_karakter_klien(id: int, profil: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	_klien[id]["nama"] = SkripNetwork.nama_sah(str(profil.get("nama_pemain", "")))
+	_klien[id]["jantina"] = "perempuan" if str(profil.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
+	_klien[id]["gaya_rambut"] = int(profil.get("gaya_rambut", 0))
+	_klien[id]["warna_kulit"] = clampi(int(profil.get("warna_kulit", 0)), 0, 5)
+	_klien[id]["warna_rambut"] = clampi(int(profil.get("warna_rambut", 0)), 0, 23)
+
 func _mesej_masuk(id: int, teks: String) -> void:
 	var data = JSON.parse_string(teks)
 	if typeof(data) != TYPE_DICTIONARY:
@@ -667,9 +677,16 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						print("[Server] Sambung semula dalam grace id=%d" % id)
 					_klien[id]["email"] = email
 					_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
-					# Nama dibersihkan; kosong atau terlalu panjang jadi "Player".
-					var nama := SkripNetwork.nama_sah(nama_masuk)
-					_klien[id]["nama"] = nama
+					# Nama dan profil MP ikut karakter akaun ini (satu email satu karakter).
+					var profil_join = _karakter_untuk_email(email)
+					var nama := ""
+					if typeof(profil_join) == TYPE_DICTIONARY:
+						_kenakan_karakter_klien(id, profil_join)
+						nama = str(_klien[id]["nama"])
+					else:
+						# Nama dibersihkan; kosong atau terlalu panjang jadi "Player".
+						nama = SkripNetwork.nama_sah(nama_masuk)
+						_klien[id]["nama"] = nama
 					print("[Server] Klien id=%d email=%s nama=%s" % [id, email, nama])
 					# Lokasi terakhir ikut email: pemain masuk semula di tempat sama.
 					if _lokasi_klien.has(email):
@@ -704,69 +721,54 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				if not SkripNetwork.email_sah(email_k):
 					_hantar(id, {"type": "karakter_ralat", "mesej": "Valid email is required"})
 					return
-				var senarai_k: Array = _karakter_untuk_email(email_k)
-				_hantar(id, {"type": "karakter_senarai", "slot": senarai_k.duplicate(true)})
+				var profil_k = _karakter_untuk_email(email_k)
+				if typeof(profil_k) != TYPE_DICTIONARY:
+					_hantar(id, {"type": "karakter_kosong"})
+					return
+				_kenakan_karakter_klien(id, profil_k)
+				_hantar(id, {"type": "karakter_dipilih", "profil": (profil_k as Dictionary).duplicate(true)})
 		"cipta_karakter":
 			if _klien.has(id):
 				var email_c := str(_klien[id].get("email", "")).strip_edges()
 				if not SkripNetwork.email_sah(email_c):
 					_hantar(id, {"type": "karakter_ralat", "mesej": "Valid email is required"})
 					return
-				var slot_c := int(data.get("slot", -1))
-				if slot_c < 0 or slot_c >= 3:
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character slot", "slot": slot_c})
-					return
-				var senarai_c: Array = _karakter_untuk_email(email_c)
-				if senarai_c[slot_c] != null:
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Character slot already has a character", "slot": slot_c})
+				if typeof(_karakter_untuk_email(email_c)) == TYPE_DICTIONARY:
+					_hantar(id, {"type": "karakter_ralat",
+						"mesej": "This email already has a character",
+						"kod": "email_ada_karakter"})
 					return
 				var mentah_c = data.get("profil", {})
 				if typeof(mentah_c) != TYPE_DICTIONARY:
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character data", "slot": slot_c})
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character data"})
 					return
 				var nama_mentah := str((mentah_c as Dictionary).get("nama_pemain", (mentah_c as Dictionary).get("nama", ""))).strip_edges()
 				if nama_mentah == "":
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Character name cannot be empty", "slot": slot_c})
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Character name cannot be empty"})
 					return
 				var profil_c = _normalis_karakter(mentah_c)
 				if typeof(profil_c) != TYPE_DICTIONARY:
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character data", "slot": slot_c})
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character data"})
 					return
 				var nama_kunci := str((profil_c as Dictionary).get("nama_pemain", "")).strip_edges().to_lower()
 				if _nama_karakter_wujud(nama_kunci):
 					_hantar(id, {"type": "karakter_ralat",
 						"mesej": "Character name already exists. Please enter another name.",
-						"kod": "nama_wujud", "slot": slot_c})
+						"kod": "nama_wujud"})
 					return
-				senarai_c[slot_c] = (profil_c as Dictionary).duplicate(true)
-				_karakter_klien[_kunci_email_karakter(email_c)] = senarai_c
-				_simpan_karakter()
-				print("[Server] Karakter dicipta id=%d slot=%d nama=%s" % [id, slot_c, str((profil_c as Dictionary).get("nama_pemain", ""))])
-				_hantar(id, {"type": "karakter_dicipta", "slot": slot_c,
-					"profil": (profil_c as Dictionary).duplicate(true), "senarai": senarai_c.duplicate(true)})
-		"pilih_karakter":
-			if _klien.has(id):
-				var email_p := str(_klien[id].get("email", "")).strip_edges()
-				if not SkripNetwork.email_sah(email_p):
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Valid email is required"})
+				var kunci_c := _kunci_email_karakter(email_c)
+				_karakter_klien[kunci_c] = (profil_c as Dictionary).duplicate(true)
+				if not _simpan_karakter():
+					# Jangan biar karakter yang gagal disimpan hilang bila restart.
+					_karakter_klien.erase(kunci_c)
+					_hantar(id, {"type": "karakter_ralat",
+						"mesej": "Cannot save character on server",
+						"kod": "simpan_gagal"})
 					return
-				var slot_p := int(data.get("slot", -1))
-				if slot_p < 0 or slot_p >= 3:
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character slot", "slot": slot_p})
-					return
-				var senarai_p: Array = _karakter_untuk_email(email_p)
-				var profil_p = senarai_p[slot_p]
-				if typeof(profil_p) != TYPE_DICTIONARY:
-					_hantar(id, {"type": "karakter_ralat", "mesej": "Character slot is empty", "slot": slot_p})
-					return
-				var pd: Dictionary = profil_p
-				_klien[id]["nama"] = SkripNetwork.nama_sah(str(pd.get("nama_pemain", "")))
-				_klien[id]["jantina"] = "perempuan" if str(pd.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
-				_klien[id]["gaya_rambut"] = int(pd.get("gaya_rambut", 0))
-				_klien[id]["warna_kulit"] = clampi(int(pd.get("warna_kulit", 0)), 0, 5)
-				_klien[id]["warna_rambut"] = clampi(int(pd.get("warna_rambut", 0)), 0, 23)
-				print("[Server] Karakter dipilih id=%d slot=%d nama=%s" % [id, slot_p, str(_klien[id]["nama"])])
-				_hantar(id, {"type": "karakter_dipilih", "slot": slot_p, "profil": pd.duplicate(true)})
+				_kenakan_karakter_klien(id, profil_c)
+				print("[Server] Karakter dicipta id=%d email=%s nama=%s" % [id, email_c, str((profil_c as Dictionary).get("nama_pemain", ""))])
+				_hantar(id, {"type": "karakter_dicipta",
+					"profil": (profil_c as Dictionary).duplicate(true)})
 		"ping":
 			if _klien.has(id):
 				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
