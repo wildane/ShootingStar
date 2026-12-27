@@ -1,8 +1,10 @@
 shader_type canvas_item;
 
 // Warna semula kulit dan rambut kepala cut-out tanpa mengubah geometri.
-// Warna asal PNG menentukan kawasan: kulit (kuning kemerahan), rambut biru
-// (lelaki) atau rambut pink (perempuan). Garis luar gelap dikekalkan.
+// Mod 0 (auto): warna asal PNG menentukan kawasan kulit/rambut (kepala satu
+// gambar lama). Mod 1 (kulit) dan 2 (rambut): lapisan grayscale berlapis
+// ditint terus dengan warna pilihan pemain.
+uniform int mod_lapisan : hint_range(0, 2) = 0;
 uniform vec4 warna_kulit : source_color = vec4(0.97, 0.84, 0.72, 1.0);
 uniform vec4 warna_rambut : source_color = vec4(0.24, 0.52, 1.0, 1.0);
 
@@ -11,10 +13,19 @@ void fragment() {
 	float r = c.r;
 	float g = c.g;
 	float b = c.b;
-	bool kulit = (r > g + 0.035) && (g > b + 0.015) && ((r - b) > 0.10);
-	bool rambut_biru = (b - r) > 0.13;
-	bool rambut_pink = ((r - g) > 0.13) && ((b - g) > 0.015);
-	if (kulit || rambut_biru || rambut_pink) {
+	bool kulit = false;
+	bool rambut = false;
+	if (mod_lapisan == 1) {
+		kulit = true;
+	} else if (mod_lapisan == 2) {
+		rambut = true;
+	} else {
+		kulit = (r > g + 0.035) && (g > b + 0.015) && ((r - b) > 0.10);
+		bool rambut_biru = (b - r) > 0.13;
+		bool rambut_pink = ((r - g) > 0.13) && ((b - g) > 0.015);
+		rambut = rambut_biru || rambut_pink;
+	}
+	if (kulit || rambut) {
 		float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 		vec3 sasaran = kulit ? warna_kulit.rgb : warna_rambut.rgb;
 		float asas = kulit ? 0.82 : 0.50;

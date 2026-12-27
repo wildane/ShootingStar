@@ -2,8 +2,10 @@ extends Node2D
 
 ## Ujian regresi SP player creation (New Game):
 ## - Tekan New Game membuka skrin creation dahulu (menu utama + SaveMenu).
-## - Teks pembuka, input nama berhad, jender, swatch kulit/rambut, style.
-## - Preview bertukar ikut jender, warna kulit dan warna rambut (shader/tekstur).
+## - Teks pembuka, input nama berhad, jender, swatch kulit/rambut, grid style.
+## - Semua style jender dipilih boleh dipilih dalam grid; hanya grid boleh skrol.
+## - Preview dua lapisan (kulit bawah, rambut atas) ditint shader; swatch override.
+## - Style baharu reset warna asal jender (biru/pink + kulit default).
 ## - Back membatalkan; Confirm menyimpan pilihan ke SaveManager dan masuk game.
 ## - Pilihan dipakai pada pemain dan kekal selepas simpan/muat.
 ## - Save lama tanpa medan profil kekal guna tingkah laku lama.
@@ -17,6 +19,8 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 const TEKS_BUKA := "You have been transferred to another world. Please state your name and your look."
 const SLOT_UJI := "uji_cipta_pemain"
+const GAYA_UJI_PEREMPUAN: int = 97
+const GAYA_UJI_LELAKI: int = 1
 
 class SaveMenuUji extends SaveMenu:
 	var pindah: bool = false
@@ -55,24 +59,38 @@ func _tekan_tombol(akar: Node, nama: String) -> void:
 	if b != null:
 		b.pressed.emit()
 
-func _isi_skrin(skrin: Control, nama: String, jantina: String, kulit: int, rambut: int, gaya: String) -> void:
+func _isi_skrin(skrin: Control, nama: String, jantina: String, kulit: int, rambut: int, gaya: int) -> void:
 	var input := skrin.find_child("InputNama", true, false) as LineEdit
 	input.text = nama
 	input.text_changed.emit(nama)
 	_tekan_tombol(skrin, "ButangPerempuan" if jantina == "perempuan" else "ButangLelaki")
+	# Style dipilih dahulu (reset warna asal), kemudian swatch override.
+	_tekan_tombol(skrin, "Gaya%d" % gaya)
 	_tekan_tombol(skrin, "Kulit%d" % kulit)
 	_tekan_tombol(skrin, "Rambut%d" % rambut)
-	_tekan_tombol(skrin, "GayaPonytail" if gaya == ProfilRef.GAYA_PEREMPUAN else "GayaShort")
+
+func _semak_grid_lengkap(skrin: Control, jantina: String, label: String) -> void:
+	var senarai: Array[int] = ProfilRef.senarai_gaya(jantina)
+	var hilang: Array = []
+	for gaya in senarai:
+		if not (skrin.find_child("Gaya%d" % gaya, true, false) is Button):
+			hilang.append(gaya)
+	_semak(hilang.is_empty(),
+		label + ": semua %d style %s dalam grid (%s)" % [senarai.size(), jantina, str(hilang)])
 
 func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -> void:
 	var panel := skrin.find_child("Panel", true, false) as Control
 	var susun := skrin.find_child("Susun", true, false) as VBoxContainer
 	var mesej := skrin.find_child("MesejPembuka", true, false) as Label
-	var ada_skrol: bool = skrin.find_child("Skrol", true, false) != null \
-		or not skrin.find_children("*", "ScrollContainer", true, false).is_empty()
+	var skrol := skrin.find_child("SkrolGaya", true, false) as ScrollContainer
+	var daftar_skrol := skrin.find_children("*", "ScrollContainer", true, false)
+	var kumpulan_gaya := skrin.find_child("KumpulanHairStyle", true, false) as Control
+	var skrol_ok: bool = skrol != null and daftar_skrol.size() == 1 \
+		and skrol.get_parent() == kumpulan_gaya \
+		and skrol.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
 	var ada: bool = panel != null and susun != null and mesej != null
-	_semak(ada and not ada_skrol,
-		label + "a: panel, susun dan mesej wujud tanpa ScrollContainer/scroll bar")
+	_semak(ada and skrol_ok and skrin.find_child("Skrol", true, false) == null,
+		label + "a: panel, susun dan mesej wujud; hanya grid style ada ScrollContainer")
 	if not ada:
 		return
 	var pr: Rect2 = panel.get_global_rect()
@@ -112,6 +130,12 @@ func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -
 		ada_sebelum = true
 	_semak(susun_ok,
 		label + "h: semua kumpulan tidak bertindih dan kekal dalam padding panel")
+	if skrol != null:
+		var sr: Rect2 = skrol.get_global_rect()
+		_semak(sr.position.x >= pr.position.x + 44.0 - 0.5 \
+				and sr.end.x <= pr.end.x - 44.0 + 0.5 \
+				and sr.end.y <= pr.end.y - 30.0 + 0.5,
+			label + "h2: kawasan skrol style kekal dalam padding panel")
 	var aksi := skrin.find_child("BarisAksi", true, false) as Control
 	var aksi_ok: bool = aksi != null and pr.end.y - aksi.get_global_rect().end.y >= 30.0
 	_semak(aksi_ok, label + "i: Back dan Confirm berada di atas padding bawah panel (bawah %.1f)"
@@ -122,12 +146,46 @@ func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -
 		if b == null or not b.is_visible_in_tree():
 			continue
 		var br: Rect2 = b.get_global_rect()
+		if skrol != null and skrol.is_ancestor_of(b):
+			# Tile dalam grid boleh keluar menegak (dipotong skrol); mendatar
+			# mesti kekal dalam kawasan skrol.
+			var sr: Rect2 = skrol.get_global_rect()
+			if br.position.x < sr.position.x - 0.5 or br.end.x > sr.end.x + 0.5:
+				butang_ok = false
+			continue
 		if br.position.x < pr.position.x + 44.0 - 0.5 \
 				or br.end.x > pr.end.x - 44.0 + 0.5 \
 				or br.position.y < pr.position.y + 46.0 - 0.5 \
 				or br.end.y > pr.end.y - 30.0 + 0.5:
 			butang_ok = false
 	_semak(butang_ok, label + "j: semua butang berada dalam padding panel")
+
+func _semak_preview(skrin: Control, folder: String, gaya: int, kulit: int, rambut: int,
+		label: String) -> void:
+	var pratonton := skrin.find_child("Pratonton", true, false) as Control
+	var lap_k := pratonton.get_node_or_null("LapisanKulit") as TextureRect if pratonton != null else null
+	var lap_r := pratonton.get_node_or_null("LapisanRambut") as TextureRect if pratonton != null else null
+	var akhiran_k: String = "lapisan/%s/kepala_%d_kulit.png" % [folder, gaya]
+	var akhiran_r: String = "lapisan/%s/kepala_%d_rambut.png" % [folder, gaya]
+	var path_k: String = lap_k.texture.resource_path if lap_k != null and lap_k.texture != null else ""
+	var path_r: String = lap_r.texture.resource_path if lap_r != null and lap_r.texture != null else ""
+	var saiz_ok: bool = pratonton != null and pratonton.size.x > 0.0 and pratonton.size.y > 0.0 \
+		and lap_k != null and lap_r != null \
+		and lap_k.size.is_equal_approx(pratonton.size) \
+		and lap_r.size.is_equal_approx(pratonton.size)
+	var susunan_ok: bool = saiz_ok and pratonton.get_child_count() == 2 \
+		and pratonton.get_child(0) == lap_k and pratonton.get_child(1) == lap_r
+	var mat_k := lap_k.material as ShaderMaterial if lap_k != null else null
+	var mat_r := lap_r.material as ShaderMaterial if lap_r != null else null
+	var shader_ok: bool = mat_k != null and mat_r != null \
+		and int(mat_k.get_shader_parameter("mod_lapisan")) == 1 \
+		and int(mat_r.get_shader_parameter("mod_lapisan")) == 2 \
+		and _sama_warna(mat_k.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(kulit)) \
+		and _sama_warna(mat_k.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(rambut)) \
+		and _sama_warna(mat_r.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(kulit)) \
+		and _sama_warna(mat_r.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(rambut))
+	_semak(susunan_ok and path_k.ends_with(akhiran_k) and path_r.ends_with(akhiran_r) and shader_ok,
+		label + " (%s | %s)" % [path_k, path_r])
 
 func _uji_skrin_portrait() -> void:
 	# Tiru skrin portrait iPhone 11 (logik kanvas 280 x 606).
@@ -188,52 +246,83 @@ func _uji_skrin_cipta() -> void:
 	for i in ProfilRef.WARNA_RAMBUT.size():
 		if skrin.find_child("Rambut%d" % i, true, false) is Button:
 			jumlah_rambut += 1
-	_semak(jumlah_kulit >= 3 and jumlah_rambut >= 3,
-		"C4: swatch warna kulit (%d) dan warna rambut (%d) wujud" % [jumlah_kulit, jumlah_rambut])
-	_semak(skrin.find_child("GayaShort", true, false) is Button
-			and skrin.find_child("GayaPonytail", true, false) is Button,
-		"C5: pilihan style rambut wujud (Short/Ponytail)")
+	_semak(jumlah_kulit == 5 and jumlah_rambut == 6,
+		"C4: 5 swatch warna kulit (%d) dan 6 swatch warna rambut (%d) wujud" % [jumlah_kulit, jumlah_rambut])
+	_semak(skrin.find_child("GayaShort", true, false) == null
+			and skrin.find_child("GayaPonytail", true, false) == null,
+		"C5: pilihan lama Short/Ponytail sudah diganti grid style")
+	_semak_grid_lengkap(skrin, "lelaki", "C5a")
 	_semak_geometri_cipta(skrin, "C16", skrin.size)
 
-	var pratonton := skrin.find_child("Pratonton", true, false) as TextureRect
-	_semak(pratonton != null and pratonton.texture != null
-			and pratonton.texture.resource_path.ends_with("kepala_87.png"),
-		"C6: preview awal lelaki guna kepala rambut biru bersih (%s)"
-		% (pratonton.texture.resource_path if pratonton != null and pratonton.texture != null else "tiada"))
-	var mat := pratonton.material as ShaderMaterial if pratonton != null else null
-	_semak(mat != null and _sama_warna(mat.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(0))
-			and _sama_warna(mat.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(0)),
+	# Preview awal lelaki: style 87, lapisan kulit bawah + rambut biru atas.
+	_semak_preview(skrin, "lelaki", 87, 0, 0,
+		"C6: preview awal lelaki guna dua lapisan style 87, rambut biru")
+	var pratonton := skrin.find_child("Pratonton", true, false) as Control
+	var lap_r := pratonton.get_node_or_null("LapisanRambut") as TextureRect if pratonton != null else null
+	var mat_r := lap_r.material as ShaderMaterial if lap_r != null else null
+	_semak(mat_r != null
+			and _sama_warna(mat_r.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(0))
+			and _sama_warna(mat_r.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(0)),
 		"C7: preview awal guna shader warna kulit/rambut lalai")
-	if mat == null:
-		lapis.queue_free()
-		return
 
-	# Swatch kulit dan rambut menukar parameter preview.
+	# Swatch kulit dan rambut override warna asal serta-merta.
 	_tekan_tombol(skrin, "Kulit3")
 	await get_tree().process_frame
-	_semak(_sama_warna(mat.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(3)),
-		"C8: pilih warna kulit menukar warna kulit preview")
+	_semak_preview(skrin, "lelaki", 87, 3, 0,
+		"C8: pilih warna kulit menukar lapisan kulit/rambut serta-merta")
 	_tekan_tombol(skrin, "Rambut2")
 	await get_tree().process_frame
-	_semak(_sama_warna(mat.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(2)),
-		"C9: pilih warna rambut menukar warna rambut preview")
+	_semak_preview(skrin, "lelaki", 87, 3, 2,
+		"C9: pilih warna rambut override warna biru serta-merta")
 
-	# Jender perempuan: style pink dan warna rambut pink lalai.
+	# Jender perempuan: semua 43 style dan warna pink lalai.
 	_tekan_tombol(skrin, "ButangPerempuan")
+	await _tunggu(60)
+	_semak_grid_lengkap(skrin, "perempuan", "C10a")
+	var skrol := skrin.find_child("SkrolGaya", true, false) as ScrollContainer
+	var bar := skrol.get_v_scroll_bar() if skrol != null else null
+	_semak(bar != null and bar.max_value > bar.page,
+		"C10b: grid style perempuan boleh diskrol untuk semua 43 style (%.1f > %.1f)"
+		% [bar.max_value if bar != null else -1.0, bar.page if bar != null else -1.0])
+	_semak_preview(skrin, "perempuan", 86, 0, 1,
+		"C10: pilih perempuan -> style 86, rambut pink lalai, kulit default")
+	_tekan_tombol(skrin, "Kulit4")
+	_tekan_tombol(skrin, "Rambut3")
 	await get_tree().process_frame
-	_semak(pratonton.texture.resource_path.ends_with("kepala_86.png")
-			and _sama_warna(mat.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(1)),
-		"C10: pilih perempuan -> preview kepala rambut pink bersih (%s)" % pratonton.texture.resource_path)
-	_tekan_tombol(skrin, "GayaShort")
+	_semak_preview(skrin, "perempuan", 86, 4, 3,
+		"C10c: swatch override warna style perempuan")
+
+	# Ganti style dalam jender sama: warna reset ke asal jender.
+	_tekan_tombol(skrin, "Gaya7")
 	await get_tree().process_frame
-	_semak(pratonton.texture.resource_path.ends_with("kepala_87.png")
-			and _sama_warna(mat.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(0)),
-		"C11: pilih style Short -> kembali lelaki, rambut biru")
-	_tekan_tombol(skrin, "GayaPonytail")
+	_semak_preview(skrin, "perempuan", 7, 0, 1,
+		"C10d: style baharu perempuan reset rambut pink + kulit default")
+
+	# Tukar ke jender lelaki, kemudian pilih style lelaki (bukan Short).
+	_tekan_tombol(skrin, "ButangLelaki")
+	await _tunggu(60)
+	_tekan_tombol(skrin, "Gaya%d" % GAYA_UJI_LELAKI)
+	await _tunggu(60)
+	_semak_grid_lengkap(skrin, "lelaki", "C11a")
+	_semak_preview(skrin, "lelaki", GAYA_UJI_LELAKI, 0, 0,
+		"C11: pilih style lelaki -> layer style 1, rambut biru, kulit default")
+	_tekan_tombol(skrin, "Kulit3")
+	_tekan_tombol(skrin, "Rambut5")
 	await get_tree().process_frame
-	_semak(pratonton.texture.resource_path.ends_with("kepala_86.png")
-			and _sama_warna(mat.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(1)),
-		"C12: pilih style Ponytail -> perempuan, rambut pink")
+	_semak_preview(skrin, "lelaki", GAYA_UJI_LELAKI, 3, 5,
+		"C11b: swatch override selepas pilih style")
+	_tekan_tombol(skrin, "Gaya2")
+	await get_tree().process_frame
+	_semak_preview(skrin, "lelaki", 2, 0, 0,
+		"C11c: ganti style lelaki reset rambut biru + kulit default")
+
+	# Style perempuan terakhir dalam senarai juga boleh dipilih.
+	_tekan_tombol(skrin, "ButangPerempuan")
+	await _tunggu(60)
+	_tekan_tombol(skrin, "Gaya%d" % GAYA_UJI_PEREMPUAN)
+	await get_tree().process_frame
+	_semak_preview(skrin, "perempuan", GAYA_UJI_PEREMPUAN, 0, 1,
+		"C12: style %d boleh dipilih dan guna lapisan perempuan" % GAYA_UJI_PEREMPUAN)
 
 	# Back membatalkan.
 	var batal: Array = [0]
@@ -243,12 +332,14 @@ func _uji_skrin_cipta() -> void:
 	await get_tree().process_frame
 	_semak(batal[0] == 1, "C13: butang Back menghantar isyarat batal")
 
-	# Isi pilihan akhir dan sahkan.
+	# Isi pilihan akhir dan sahkan (gaya_rambut disimpan sebagai int).
 	var terima: Array = []
 	var cb_sah := func(p: Dictionary): terima.append(p)
 	skrin.disahkan.connect(cb_sah)
-	_isi_skrin(skrin, "  Nadia  ", "perempuan", 3, 2, ProfilRef.GAYA_PEREMPUAN)
+	_isi_skrin(skrin, "  Nadia  ", "perempuan", 3, 2, GAYA_UJI_PEREMPUAN)
 	await get_tree().process_frame
+	_semak_preview(skrin, "perempuan", GAYA_UJI_PEREMPUAN, 3, 2,
+		"C13b: pilihan akhir dipaparkan sebelum Confirm")
 	_tekan_tombol(skrin, "ButangSahkan")
 	await get_tree().process_frame
 	var profil: Dictionary = terima[0] if not terima.is_empty() else {}
@@ -256,8 +347,9 @@ func _uji_skrin_cipta() -> void:
 			and str(profil.get("jantina", "")) == "perempuan"
 			and int(profil.get("warna_kulit", -1)) == 3
 			and int(profil.get("warna_rambut", -1)) == 2
-			and str(profil.get("gaya_rambut", "")) == ProfilRef.GAYA_PEREMPUAN,
-		"C14: Confirm menghantar pilihan lengkap (%s)" % str(profil))
+			and typeof(profil.get("gaya_rambut")) == TYPE_INT
+			and int(profil.get("gaya_rambut", -1)) == GAYA_UJI_PEREMPUAN,
+		"C14: Confirm menghantar pilihan lengkap dengan gaya_rambut nombor (%s)" % str(profil))
 
 	# Nama kosong tidak sahkan.
 	terima.clear()
@@ -320,7 +412,7 @@ func _uji_savemenu() -> void:
 		_semak(false, "S2: skrin creation dibuka semula")
 		sm.queue_free()
 		return
-	_isi_skrin(skrin, "Nadia", "perempuan", 3, 2, ProfilRef.GAYA_PEREMPUAN)
+	_isi_skrin(skrin, "Nadia", "perempuan", 3, 2, GAYA_UJI_PEREMPUAN)
 	await get_tree().process_frame
 	_tekan_tombol(skrin, "ButangSahkan")
 	await _tunggu(120)
@@ -329,7 +421,8 @@ func _uji_savemenu() -> void:
 			and str(SaveManager.profil_penciptaan.get("jantina", "")) == "perempuan"
 			and int(SaveManager.profil_penciptaan.get("warna_kulit", -1)) == 3
 			and int(SaveManager.profil_penciptaan.get("warna_rambut", -1)) == 2
-			and str(SaveManager.profil_penciptaan.get("gaya_rambut", "")) == ProfilRef.GAYA_PEREMPUAN
+			and typeof(SaveManager.profil_penciptaan.get("gaya_rambut")) == TYPE_INT
+			and int(SaveManager.profil_penciptaan.get("gaya_rambut", -1)) == GAYA_UJI_PEREMPUAN
 			and SaveManager.slot_aktif == "",
 		"S2: Confirm menyimpan pilihan ke SaveManager dan meneruskan ke level (%s)"
 		% str(SaveManager.profil_penciptaan))
@@ -346,11 +439,12 @@ func _uji_pakai_dan_simpan() -> void:
 			and EquipAuroraRef.jantina(p) == "perempuan"
 			and int(p.get_meta("warna_kulit", -1)) == 3
 			and int(p.get_meta("warna_rambut", -1)) == 2
-			and str(p.get_meta("gaya_rambut", "")) == ProfilRef.GAYA_PEREMPUAN,
+			and typeof(p.get_meta("gaya_rambut", null)) == TYPE_INT
+			and int(p.get_meta("gaya_rambut", -1)) == GAYA_UJI_PEREMPUAN,
 		"P0: pilihan player creation dipasang pada pemain baharu")
 	p.queue_free()
 
-	# Visual cut-out guna PNG bersih + shader warna profile.
+	# Visual cut-out guna dua lapisan berwarna profile.
 	var pv := PLAYER_SCENE.instantiate() as Node2D
 	pv.set_meta("local", true)
 	add_child(pv)
@@ -365,20 +459,32 @@ func _uji_pakai_dan_simpan() -> void:
 	var vis := pv.get_node_or_null("AuroraVisual")
 	var cut := vis.get_node_or_null("CutoutVisual") as Node2D if vis != null else null
 	var kepala := cut.get_node_or_null("CutKepala") as Sprite2D if cut != null else null
-	var tex_path: String = kepala.texture.resource_path if kepala != null and kepala.texture != null else ""
-	var mat := kepala.material as ShaderMaterial if kepala != null else null
-	_semak(kepala != null and kepala.visible and tex_path.ends_with("kepala_86.png")
-			and mat != null
-			and _sama_warna(mat.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(3))
-			and _sama_warna(mat.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(2)),
-		"P1: CutKepala guna PNG pink bersih dan shader warna pilihan (%s)" % tex_path)
-	if mat != null:
+	var rambut := kepala.get_node_or_null("CutRambut") as Sprite2D if kepala != null else null
+	var path_k: String = kepala.texture.resource_path if kepala != null and kepala.texture != null else ""
+	var path_r: String = rambut.texture.resource_path if rambut != null and rambut.texture != null else ""
+	var mat_k := kepala.material as ShaderMaterial if kepala != null else null
+	var mat_r := rambut.material as ShaderMaterial if rambut != null else null
+	var akhiran_k: String = "lapisan/perempuan/kepala_%d_kulit.png" % GAYA_UJI_PEREMPUAN
+	var akhiran_r: String = "lapisan/perempuan/kepala_%d_rambut.png" % GAYA_UJI_PEREMPUAN
+	_semak(kepala != null and kepala.visible and rambut != null and rambut.visible
+			and path_k.ends_with(akhiran_k) and path_r.ends_with(akhiran_r)
+			and mat_k != null and int(mat_k.get_shader_parameter("mod_lapisan")) == 1
+			and mat_r != null and int(mat_r.get_shader_parameter("mod_lapisan")) == 2
+			and _sama_warna(mat_k.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(3))
+			and _sama_warna(mat_k.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(2))
+			and _sama_warna(mat_r.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(3))
+			and _sama_warna(mat_r.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(2)),
+		"P1: CutKepala/CutRambut guna lapisan style %d dan shader warna pilihan (%s | %s)"
+		% [GAYA_UJI_PEREMPUAN, path_k, path_r])
+	if mat_k != null and mat_r != null:
 		pv.set_meta("warna_kulit", 0)
 		pv.set_meta("warna_rambut", 0)
 		await _tunggu(80)
-		_semak(_sama_warna(mat.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(0))
-				and _sama_warna(mat.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(0)),
-			"P2: perubahan warna kulit/rambut nampak pada visual pemain")
+		_semak(_sama_warna(mat_k.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(0))
+				and _sama_warna(mat_k.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(0))
+				and _sama_warna(mat_r.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(0))
+				and _sama_warna(mat_r.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(0)),
+			"P2: perubahan warna kulit/rambut nampak pada kedua-dua lapisan visual pemain")
 		# Kembalikan pilihan asal untuk ujian simpan.
 		SaveManager.pakai_profil_penciptaan(pv)
 		await _tunggu(60)
@@ -392,9 +498,9 @@ func _uji_pakai_dan_simpan() -> void:
 			and str(pd.get("jantina", "")) == "perempuan"
 			and int(pd.get("warna_kulit", -1)) == 3
 			and int(pd.get("warna_rambut", -1)) == 2
-			and str(pd.get("gaya_rambut", "")) == ProfilRef.GAYA_PEREMPUAN
-			and int(pd.get("kepala", -1)) == 86,
-		"P3: simpan SP menyimpan pilihan player creation (%s)" % str(pd))
+			and typeof(pd.get("gaya_rambut")) != TYPE_STRING
+			and int(pd.get("gaya_rambut", -1)) == GAYA_UJI_PEREMPUAN,
+		"P3: simpan SP menyimpan pilihan player creation dengan gaya_rambut nombor (%s)" % str(pd))
 	pv.queue_free()
 	await _tunggu(80)
 
@@ -408,8 +514,8 @@ func _uji_pakai_dan_simpan() -> void:
 			and EquipAuroraRef.jantina(p2) == "perempuan"
 			and int(p2.get_meta("warna_kulit", -1)) == 3
 			and int(p2.get_meta("warna_rambut", -1)) == 2
-			and str(p2.get_meta("gaya_rambut", "")) == ProfilRef.GAYA_PEREMPUAN
-			and EquipAuroraRef.kepala(p2) == 86,
+			and typeof(p2.get_meta("gaya_rambut", null)) == TYPE_INT
+			and int(p2.get_meta("gaya_rambut", -1)) == GAYA_UJI_PEREMPUAN,
 		"P4: load SP memulihkan pilihan player creation pada pemain")
 	p2.queue_free()
 
@@ -424,6 +530,19 @@ func _uji_pakai_dan_simpan() -> void:
 	_semak(absf(p_lama.global_position.x - 12.0) <= 0.1 and absf(p_lama.global_position.y - 34.0) <= 0.1,
 		"P6: posisi pemain save lama kekal")
 	p_lama.queue_free()
+
+	# Save lama dengan gaya string "ponytail" masih guna kepala satu gambar lama.
+	SaveManager.data_player = {
+		"pos_x": 0.0, "pos_y": 0.0, "kepala": 86, "jantina": "perempuan",
+		"gaya_rambut": "ponytail", "warna_kulit": 2, "warna_rambut": 4,
+	}
+	var p_legacy := Node2D.new()
+	add_child(p_legacy)
+	SaveManager.pakai_data_player(p_legacy)
+	_semak(str(p_legacy.get_meta("gaya_rambut", "")) == "ponytail"
+			and EquipAuroraRef.kepala(p_legacy) == 86,
+		"P7: save lama string gaya kekal guna laluan kepala satu gambar")
+	p_legacy.queue_free()
 
 	# Bersihkan fail ujian.
 	SaveManager.hapus_slot(SLOT_UJI)

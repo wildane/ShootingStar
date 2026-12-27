@@ -132,7 +132,7 @@ func _hantar_world() -> void:
 		var p: Vector2 = klien["pos"]
 		var email := _email_klien(id)
 		var vp: Dictionary = _vital_email(email) if email != "" else {}
-		players[str(id)] = {
+		var data_pemain: Dictionary = {
 			"x": p.x, "y": p.y, "nama": str(klien["nama"]), "state": str(klien["state"]),
 			"rot": float(klien.get("rot", 0.0)), "rot_visual": float(klien.get("rot_visual", 0.0)),
 			"bergerak": bool(klien.get("bergerak", false)),
@@ -140,18 +140,25 @@ func _hantar_world() -> void:
 			"dalam_kapal": bool(klien.get("dalam_kapal", false)),
 			"perisai": _bilang_perisai(email),
 			"cas": _sedang_dicas(int(id)),
-							"jantina": str(klien.get("jantina", "lelaki")),
+			"jantina": str(klien.get("jantina", "lelaki")),
 			"kepala": int(klien.get("kepala", 87)),
 			"aurora": int(klien.get("aurora", 0)),
 			"peralatan": klien.get("peralatan", {}),
 			"tool_weapon": klien.get("tool_weapon", {}),
-							"equip_dura": {"tool_weapon": klien.get("tool_weapon_dura", {}), "peralatan": klien.get("peralatan_dura", {})},
+			"equip_dura": {"tool_weapon": klien.get("tool_weapon_dura", {}), "peralatan": klien.get("peralatan_dura", {})},
 			"senjata_aktif": str(klien.get("senjata_aktif", "")),
 			"hunger": float(vp.get("hunger", 100.0)),
 			"thirsty": float(vp.get("thirsty", 100.0)),
 			"oxygen": float(vp.get("oxygen", 100.0)),
 			"mati": bool(vp.get("mati", false)),
 		}
+		if klien.has("gaya_rambut"):
+			data_pemain["gaya_rambut"] = int(klien.get("gaya_rambut", 0))
+		if klien.has("warna_kulit"):
+			data_pemain["warna_kulit"] = int(klien.get("warna_kulit", 0))
+		if klien.has("warna_rambut"):
+			data_pemain["warna_rambut"] = int(klien.get("warna_rambut", 0))
+		players[str(id)] = data_pemain
 	var data := {"type": "world", "players": players}
 	_hantar_snapshot_semua(data)
 

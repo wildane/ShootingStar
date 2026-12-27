@@ -116,6 +116,15 @@ func _bina_spr() -> void:
 	var kepala := _spr.get("CutKepala") as Sprite2D
 	if kepala != null:
 		kepala.add_child(jet)
+		# Lapisan rambut (anak CutKepala) untuk style berlapis; ikut transform
+		# kepala dan dilukis selepas jetpack. Tersembunyi bagi kepala lama.
+		var rambut := Sprite2D.new()
+		rambut.name = "CutRambut"
+		rambut.centered = true
+		rambut.visible = false
+		rambut.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		kepala.add_child(rambut)
+		_spr["CutRambut"] = rambut
 	_spr_baru("CutApi", T_API_KECIL)
 
 func _spr_baru(nama: String, tex: Texture2D) -> void:
@@ -176,44 +185,99 @@ func kemas_kini() -> void:
 		if sp_lain != null:
 			sp_lain.visible = false
 
-	# Kepala: Helmet Aurora bila item kepala dipakai; jika tidak, kepala
-	# variasi pilihan pemain (lalai 87) untuk kedua-dua jantina.
+	# Kepala: Helmet Aurora bila item kepala dipakai; jika tidak, style berlapis
+	# (kulit + rambut) untuk profil baharu, atau kepala satu gambar lama untuk
+	# save lama. Kepala variasi 81..90 kekal untuk pemain tanpa profil.
 	var tex_kepala: Texture2D = KEPALA_VARIASI[KEPALA_LALAI] as Texture2D
 	var rect_kepala: Rect2 = R_KEPALA_VARIASI
 	var kepala_var: int = _kepala_sah(pemain.get_meta("kepala", 0))
-	var gaya_meta: String = str(pemain.get_meta("gaya_rambut", "")).to_lower()
-	var ada_profil: bool = gaya_meta != ""
+	var gaya_mentah = pemain.get_meta("gaya_rambut", "")
+	var gaya_lapisan: int = ProfilPemainRef.gaya_lapisan(gaya_mentah)
+	var ada_lapisan: bool = gaya_lapisan != 0
+	var gaya_teks: String = str(gaya_mentah).strip_edges().to_lower()
+	var ada_profil_lama: bool = not ada_lapisan and gaya_teks != ""
+	var ada_profil_rambut: bool = ada_lapisan and not ada_head
 	if ada_head:
 		tex_kepala = T_HELMET
 		rect_kepala = R_HELMET
-	elif ada_profil:
-		# Profil player creation SP: satu style bagi setiap jender.
-		tex_kepala = ProfilPemainRef.tekstur_untuk(str(pemain.get_meta("jantina", "lelaki")), gaya_meta)
+	elif ada_lapisan:
+		var lapisan: Dictionary = ProfilPemainRef.lapisan_gaya(gaya_lapisan)
+		tex_kepala = lapisan.get("kulit") as Texture2D
+		rect_kepala = R_KEPALA_VARIASI
+	elif ada_profil_lama:
+		# Profil lama string "short"/"ponytail": kekal kepala satu gambar.
+		tex_kepala = ProfilPemainRef.tekstur_untuk(str(pemain.get_meta("jantina", "lelaki")), gaya_teks)
 		rect_kepala = R_KEPALA_VARIASI
 	elif kepala_var != 0:
 		tex_kepala = KEPALA_VARIASI[kepala_var] as Texture2D
 		rect_kepala = R_KEPALA_VARIASI
 	_pasang("CutKepala", tex_kepala, rect_kepala, spr_sumber, angkasa, keluarga, "kepala", bingkai, true)
-	_kemas_material_kepala(pemain, ada_head, ada_profil)
+	var rambut := _spr.get("CutRambut") as Sprite2D
+	if rambut != null:
+		if ada_profil_rambut:
+			var lapisan_r: Dictionary = ProfilPemainRef.lapisan_gaya(gaya_lapisan)
+			rambut.visible = true
+			rambut.texture = lapisan_r.get("rambut") as Texture2D
+			rambut.centered = true
+			rambut.position = Vector2.ZERO
+			rambut.rotation = 0.0
+			rambut.scale = Vector2.ONE
+			rambut.offset = Vector2.ZERO
+			rambut.flip_h = false
+			rambut.flip_v = false
+		else:
+			rambut.visible = false
+			if rambut.material != null:
+				rambut.material = null
+	_kemas_material_kepala(pemain, ada_head, ada_profil_lama, ada_lapisan)
 
 ## Warna kulit/rambut profil melalui shader (geometri PNG tidak diubah).
-func _kemas_material_kepala(pemain: Node, ada_head: bool, ada_profil: bool) -> void:
+func _kemas_material_kepala(pemain: Node, ada_head: bool, ada_profil_lama: bool,
+		ada_lapisan: bool) -> void:
 	var sp: Sprite2D = _spr.get("CutKepala") as Sprite2D
 	if sp == null:
 		return
-	if ada_head or not ada_profil:
+	var rambut: Sprite2D = _spr.get("CutRambut") as Sprite2D
+	if ada_head or (not ada_profil_lama and not ada_lapisan):
 		if sp.material != null:
 			sp.material = null
+		if rambut != null and rambut.material != null:
+			rambut.material = null
 		return
+	var jantina: String = str(pemain.get_meta("jantina", "lelaki"))
+	var rambut_lalai: int = ProfilPemainRef.warna_rambut_lalai(jantina)
+	var warna_kulit: Color = ProfilPemainRef.warna_kulit_ke(int(pemain.get_meta("warna_kulit", 0)))
+	var warna_rambut: Color = ProfilPemainRef.warna_rambut_ke(int(pemain.get_meta("warna_rambut", rambut_lalai)))
+	if ada_lapisan:
+		var mat_kulit: ShaderMaterial = sp.material as ShaderMaterial
+		if mat_kulit == null or mat_kulit.shader != SHADER_WARNA_KEPALA:
+			mat_kulit = ShaderMaterial.new()
+			mat_kulit.shader = SHADER_WARNA_KEPALA
+			sp.material = mat_kulit
+		mat_kulit.set_shader_parameter("mod_lapisan", 1)
+		mat_kulit.set_shader_parameter("warna_kulit", warna_kulit)
+		mat_kulit.set_shader_parameter("warna_rambut", warna_rambut)
+		if rambut != null:
+			var mat_rambut: ShaderMaterial = rambut.material as ShaderMaterial
+			if mat_rambut == null or mat_rambut.shader != SHADER_WARNA_KEPALA:
+				mat_rambut = ShaderMaterial.new()
+				mat_rambut.shader = SHADER_WARNA_KEPALA
+				rambut.material = mat_rambut
+			mat_rambut.set_shader_parameter("mod_lapisan", 2)
+			mat_rambut.set_shader_parameter("warna_kulit", warna_kulit)
+			mat_rambut.set_shader_parameter("warna_rambut", warna_rambut)
+		return
+	# Profil lama satu gambar: shader auto-kesan kawasan warna asal.
 	var mat: ShaderMaterial = sp.material as ShaderMaterial
 	if mat == null or mat.shader != SHADER_WARNA_KEPALA:
 		mat = ShaderMaterial.new()
 		mat.shader = SHADER_WARNA_KEPALA
 		sp.material = mat
-	var jantina: String = str(pemain.get_meta("jantina", "lelaki"))
-	var rambut_lalai: int = ProfilPemainRef.warna_rambut_lalai(jantina)
-	mat.set_shader_parameter("warna_kulit", ProfilPemainRef.warna_kulit_ke(int(pemain.get_meta("warna_kulit", 0))))
-	mat.set_shader_parameter("warna_rambut", ProfilPemainRef.warna_rambut_ke(int(pemain.get_meta("warna_rambut", rambut_lalai))))
+	mat.set_shader_parameter("mod_lapisan", 0)
+	mat.set_shader_parameter("warna_kulit", warna_kulit)
+	mat.set_shader_parameter("warna_rambut", warna_rambut)
+	if rambut != null and rambut.material != null:
+		rambut.material = null
 
 ## Kepala variasi sah daripada meta (81..90); 0 bermakna guna lalai 87.
 func _kepala_sah(nilai) -> int:

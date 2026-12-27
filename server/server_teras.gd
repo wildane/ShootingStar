@@ -621,7 +621,7 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 	var kepala := int(klien.get("kepala", 87))
 	if kepala < 81 or kepala > 90:
 		kepala = 87
-	return {
+	var hasil: Dictionary = {
 		"x": p.x, "y": p.y,
 		"state": "angkasa" if str(klien.get("state", "base")) == "angkasa" else "base",
 		"aurora": int(klien.get("aurora", 0)),
@@ -633,6 +633,15 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 		"jantina": "perempuan" if str(klien.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki",
 		"kepala": kepala,
 	}
+	if klien.has("gaya_rambut"):
+		var gaya := int(klien.get("gaya_rambut", 0))
+		if gaya >= 1 and gaya <= 100:
+			hasil["gaya_rambut"] = gaya
+	if klien.has("warna_kulit"):
+		hasil["warna_kulit"] = clampi(int(klien.get("warna_kulit", 0)), 0, 4)
+	if klien.has("warna_rambut"):
+		hasil["warna_rambut"] = clampi(int(klien.get("warna_rambut", 0)), 0, 5)
+	return hasil
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:
@@ -649,7 +658,7 @@ func _muat_lokasi() -> void:
 	for kunci in data.keys():
 		var v = data[kunci]
 		if typeof(v) == TYPE_DICTIONARY:
-			_lokasi_klien[str(kunci)] = _rekod_lokasi_dari_klien({
+			var rekod_masuk: Dictionary = {
 				"lokasi": Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0))),
 				"state": str(v.get("state", "base")),
 				"aurora": v.get("aurora", 0),
@@ -659,7 +668,11 @@ func _muat_lokasi() -> void:
 				"tool_weapon_dura": v.get("tool_weapon_dura", {}),
 				"jantina": v.get("jantina", "lelaki"),
 				"kepala": v.get("kepala", 87),
-			}, bool(v.get("equip_dipindah", false)))
+			}
+			for k_profil in ["gaya_rambut", "warna_kulit", "warna_rambut"]:
+				if v.has(k_profil):
+					rekod_masuk[k_profil] = v[k_profil]
+			_lokasi_klien[str(kunci)] = _rekod_lokasi_dari_klien(rekod_masuk, bool(v.get("equip_dipindah", false)))
 	print("[Server] %d lokasi pemain dimuatkan" % _lokasi_klien.size())
 
 ## Salin lokasi semasa satu klien ke rekod ikut email (sebelum klien dibuang).

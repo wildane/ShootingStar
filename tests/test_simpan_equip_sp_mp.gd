@@ -11,6 +11,7 @@ const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
 
 const SLOT := "slot_uji_equip_sp"
 const EQ := {
@@ -244,6 +245,9 @@ func _uji_sp() -> void:
 	EquipAuroraRef.set_dura(p, "head", 55)
 	EquipAuroraRef.set_dura(p, "body", 42)
 	EquipAuroraRef.set_kepala(p, 88)
+	ProfilRef.pakai_ke_pemain(p, {
+		"jantina": "perempuan", "gaya_rambut": 88, "warna_kulit": 3, "warna_rambut": 2,
+	})
 	EquipSenjataRef.set_slot(p, "right_hand", "item_0043",
 		{"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 67})
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -262,8 +266,10 @@ func _uji_sp() -> void:
 			and int(dura_simpan.get("backpack", -1)) == 79 and int(dura_simpan.get("head", -1)) == 55
 			and int(dura_simpan.get("body", -1)) == 42
 			and int(tw_rh.get("durability", -1)) == 67
+			and typeof(pd.get("gaya_rambut")) != TYPE_STRING and int(pd.get("gaya_rambut", -1)) == 88
+			and int(pd.get("warna_kulit", -1)) == 3 and int(pd.get("warna_rambut", -1)) == 2
 			and not pd.has("suit_dipasang") and not pd.has("suit_dura"),
-		"SP4: fail save SP simpan semua equipment dipakai dan durability (%s)" % str(eq_simpan))
+		"SP4: fail save SP simpan semua equipment dipakai, durability dan profil (%s)" % str(eq_simpan))
 	var inv_disk: Array = fail.get("inventory_items", [])
 	var id_disk := {}
 	var ikon_disk_ok := true
@@ -295,8 +301,12 @@ func _uji_sp() -> void:
 			and EquipAuroraRef.dura_slot(p2, "backpack") == 79
 			and EquipAuroraRef.dura_slot(p2, "head") == 55
 			and EquipAuroraRef.dura_slot(p2, "body") == 42
-			and int(gun_pulih.get("durability", -1)) == 67,
-		"SP5: equipment dipakai dan durability dipulihkan dari save SP (%s)" % str(eq_pulih))
+			and int(gun_pulih.get("durability", -1)) == 67
+			and typeof(p2.get_meta("gaya_rambut", null)) == TYPE_INT
+			and int(p2.get_meta("gaya_rambut", -1)) == 88
+			and int(p2.get_meta("warna_kulit", -1)) == 3
+			and int(p2.get_meta("warna_rambut", -1)) == 2,
+		"SP5: equipment dipakai, durability dan profil dipulihkan dari save SP (%s)" % str(eq_pulih))
 	_semak(EquipAuroraRef.slot_aktif(p2, "body") and EquipAuroraRef.slot_aktif(p2, "head")
 			and EquipAuroraRef.slot_aktif(p2, "leg") and EquipAuroraRef.slot_aktif(p2, "hand")
 			and EquipAuroraRef.slot_aktif(p2, "backpack"),
@@ -359,6 +369,9 @@ func _uji_mp() -> void:
 	EquipAuroraRef.set_slot_items(p, EQ)
 	EquipAuroraRef.set_kepala(p, 88)
 	EquipAuroraRef.set_jantina(p, "perempuan")
+	ProfilRef.pakai_ke_pemain(p, {
+		"jantina": "perempuan", "gaya_rambut": 88, "warna_kulit": 2, "warna_rambut": 4,
+	})
 	await _tunggu(600)
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
@@ -373,8 +386,11 @@ func _uji_mp() -> void:
 	_semak(typeof(eq_disk) == TYPE_DICTIONARY and (eq_disk as Dictionary) == EQ
 			and not rekod.has("suit") and not rekod.has("suit_dura")
 				and int(rekod.get("aurora", 0)) == 31
-			and int(rekod.get("kepala", 0)) == 88 and str(rekod.get("jantina", "")) == "perempuan",
-		"MP2: server simpan equipment dipakai dalam pemain_lokasi.json (%s)" % str(eq_disk))
+				and int(rekod.get("kepala", 0)) == 88 and str(rekod.get("jantina", "")) == "perempuan"
+				and int(rekod.get("gaya_rambut", -1)) == 88
+				and int(rekod.get("warna_kulit", -1)) == 2
+				and int(rekod.get("warna_rambut", -1)) == 4,
+		"MP2: server simpan equipment, jantina dan profil dalam pemain_lokasi.json (%s)" % str(eq_disk))
 
 	_semak(await _sambung_dan_muat_level(), "MP3: relog berjaya")
 	if _pemain() == null:
@@ -385,10 +401,15 @@ func _uji_mp() -> void:
 	var p2 := _pemain()
 	var eq_pulih: Dictionary = EquipAuroraRef.slot_items(p2)
 	_semak(ok and eq_pulih == EQ
-			and EquipAuroraRef.mask_aktif(p2) == 31 and EquipAuroraRef.kepala(p2) == 88,
-		"MP4: equipment dipakai dipulihkan selepas relog MP (%s)" % str(eq_pulih))
-	_semak(EquipAuroraRef.jantina(p2) == "perempuan",
-		"MP5: pilihan jantina kekal selepas relog")
+			and EquipAuroraRef.mask_aktif(p2) == 31 and EquipAuroraRef.kepala(p2) == 88
+			and typeof(p2.get_meta("gaya_rambut", null)) == TYPE_INT
+			and int(p2.get_meta("gaya_rambut", -1)) == 88
+			and int(p2.get_meta("warna_kulit", -1)) == 2
+			and int(p2.get_meta("warna_rambut", -1)) == 4,
+		"MP4: equipment dan profil kepala dipulihkan selepas relog MP (%s)" % str(eq_pulih))
+	_semak(EquipAuroraRef.jantina(p2) == "perempuan"
+			and int(p2.get_meta("gaya_rambut", -1)) == 88,
+		"MP5: pilihan jantina dan gaya_rambut kekal selepas relog")
 	var inv2 = get_node_or_null("/root/InventoryManager")
 	await _tunggu_syarat(4000, func(): return _qty(inv2, "item_0039") == 1)
 	_semak(_qty(inv2, "item_0037") == 0 and _qty(inv2, "item_0039") == 1

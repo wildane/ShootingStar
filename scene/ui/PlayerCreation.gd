@@ -3,6 +3,8 @@ extends Control
 
 ## Skrin player creation SP selepas tekan New Game. Gaya panel sama dengan
 ## SaveMenu/main menu. Pilihan dihantar melalui isyarat `disahkan`.
+## Style kepala berlapis (kulit + rambut) dipaparkan dalam grid yang boleh
+## diskrol; panel luar kekal saiz tetap tanpa scroll.
 
 signal disahkan(profil: Dictionary)
 signal dibatalkan
@@ -19,18 +21,25 @@ const JIDAR_ATAS_PANEL: float = 50.0
 const JIDAR_KIRI_KANAN: float = 46.0
 const JIDAR_ATAS: float = 48.0
 const JIDAR_BAWAH: float = 32.0
+const TINGGI_GRID_GAYA: float = 58.0
 
 var _jantina: String = "lelaki"
-var _gaya_rambut: String = "short"
+var _gaya_rambut: int = ProfilRef.GAYA_LELAKI
 var _warna_kulit: int = 0
 var _warna_rambut: int = 0
 
 var _panel: NinePatchRect = null
 var _input_nama: LineEdit
-var _pratonton: TextureRect
+var _pratonton: Control
+var _lapisan_kulit: TextureRect
+var _lapisan_rambut: TextureRect
+var _mat_kulit: ShaderMaterial
+var _mat_rambut: ShaderMaterial
 var _mesej: Label
 var _butang_sahkan: Button
 var _butang_kembali: Button
+var _skrol_gaya: ScrollContainer
+var _grid_gaya: GridContainer
 var _butang_jantina: Dictionary = {}
 var _butang_gaya: Dictionary = {}
 var _butang_kulit: Array = []
@@ -40,7 +49,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_warna_rambut = ProfilRef.warna_rambut_lalai(_jantina)
 	_bina_ui()
+	_bina_grid_gaya()
 	_kemas_pilihan()
 	Sfx.pasang_klik(self)
 
@@ -71,7 +82,7 @@ func _bina_ui() -> void:
 	add_child(panel)
 	_panel = panel
 
-	# Padding dalaman selepas garis cyan panel; tiada ScrollContainer.
+	# Padding dalaman selepas garis cyan panel; tiada scroll pada panel luar.
 	var jidar := MarginContainer.new()
 	jidar.name = "JidarPanel"
 	jidar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -96,18 +107,27 @@ func _bina_ui() -> void:
 	_mesej.add_theme_font_size_override("font_size", 8)
 	susun.add_child(_mesej)
 
-	_pratonton = TextureRect.new()
+	# Preview dua lapisan: kulit di bawah, rambut di atas (ditint shader).
+	_pratonton = Control.new()
 	_pratonton.name = "Pratonton"
-	_pratonton.custom_minimum_size = Vector2(80, 80)
+	_pratonton.custom_minimum_size = Vector2(54, 54)
 	_pratonton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_pratonton.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_pratonton.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_pratonton.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_pratonton.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = SHADER_WARNA_KEPALA
-	_pratonton.material = mat
+	_pratonton.clip_contents = false
 	susun.add_child(_pratonton)
+
+	_mat_kulit = ShaderMaterial.new()
+	_mat_kulit.shader = SHADER_WARNA_KEPALA
+	_mat_kulit.set_shader_parameter("mod_lapisan", 1)
+	_lapisan_kulit = _butang_lapisan_preview("LapisanKulit", _mat_kulit)
+	_pratonton.add_child(_lapisan_kulit)
+	_lapisan_kulit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mat_rambut = ShaderMaterial.new()
+	_mat_rambut.shader = SHADER_WARNA_KEPALA
+	_mat_rambut.set_shader_parameter("mod_lapisan", 2)
+	_lapisan_rambut = _butang_lapisan_preview("LapisanRambut", _mat_rambut)
+	_pratonton.add_child(_lapisan_rambut)
+	_lapisan_rambut.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	# Nama pemain.
 	var kumpulan_nama := _kumpulan(susun, "Name")
@@ -162,20 +182,24 @@ func _bina_ui() -> void:
 		baris_rambut.add_child(sw)
 		_butang_rambut.append(sw)
 
-	# Style rambut: satu style bagi setiap jender.
+	# Style rambut: grid semua style jender dipilih; hanya grid ini boleh skrol.
 	var kumpulan_gaya := _kumpulan(susun, "Hair Style")
-	var baris_gaya := HBoxContainer.new()
-	baris_gaya.name = "BarisGaya"
-	baris_gaya.add_theme_constant_override("separation", 4)
-	kumpulan_gaya.add_child(baris_gaya)
-	var btn_short := _butang_pilihan("GayaShort", "Short")
-	btn_short.pressed.connect(_pilih_gaya.bind(ProfilRef.GAYA_LELAKI))
-	baris_gaya.add_child(btn_short)
-	_butang_gaya[ProfilRef.GAYA_LELAKI] = btn_short
-	var btn_ponytail := _butang_pilihan("GayaPonytail", "Ponytail")
-	btn_ponytail.pressed.connect(_pilih_gaya.bind(ProfilRef.GAYA_PEREMPUAN))
-	baris_gaya.add_child(btn_ponytail)
-	_butang_gaya[ProfilRef.GAYA_PEREMPUAN] = btn_ponytail
+	_skrol_gaya = ScrollContainer.new()
+	_skrol_gaya.name = "SkrolGaya"
+	_skrol_gaya.custom_minimum_size = Vector2(0, TINGGI_GRID_GAYA)
+	_skrol_gaya.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skrol_gaya.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_skrol_gaya.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_skrol_gaya.follow_focus = false
+	_skrol_gaya.clip_contents = true
+	kumpulan_gaya.add_child(_skrol_gaya)
+	_grid_gaya = GridContainer.new()
+	_grid_gaya.name = "GridGaya"
+	_grid_gaya.columns = 6
+	_grid_gaya.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid_gaya.add_theme_constant_override("h_separation", 2)
+	_grid_gaya.add_theme_constant_override("v_separation", 2)
+	_skrol_gaya.add_child(_grid_gaya)
 
 	# Butang hujung.
 	var baris_aksi := HBoxContainer.new()
@@ -199,6 +223,16 @@ func _bina_ui() -> void:
 	_butang_sahkan.disabled = true
 	_butang_sahkan.pressed.connect(_sahkan)
 	baris_aksi.add_child(_butang_sahkan)
+
+func _butang_lapisan_preview(nama: String, mat: ShaderMaterial) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.name = nama
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.material = mat
+	return tr
 
 ## Satu kumpulan label + kawalan dengan jarak kemas dalam panel.
 func _kumpulan(susun: VBoxContainer, teks: String) -> VBoxContainer:
@@ -267,17 +301,102 @@ func _letak_gaya_swatch(butang: Button, warna: Color, dipilih: bool) -> void:
 	butang.add_theme_stylebox_override("hover", sb)
 	butang.add_theme_stylebox_override("pressed", sb)
 
+## Bina semula grid style untuk jender semasa (semua style boleh dipilih).
+func _bina_grid_gaya() -> void:
+	if _grid_gaya == null:
+		return
+	for anak in _grid_gaya.get_children():
+		_grid_gaya.remove_child(anak)
+		anak.queue_free()
+	_butang_gaya.clear()
+	for gaya in ProfilRef.senarai_gaya(_jantina):
+		var butang := _butang_gaya_tile(int(gaya))
+		_grid_gaya.add_child(butang)
+		_butang_gaya[int(gaya)] = butang
+	if _skrol_gaya != null:
+		_skrol_gaya.scroll_vertical = 0
+
+func _butang_gaya_tile(gaya: int) -> Button:
+	var butang := Button.new()
+	butang.name = "Gaya%d" % gaya
+	butang.tooltip_text = "Style %d" % gaya
+	butang.toggle_mode = true
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.custom_minimum_size = Vector2(28, 32)
+	butang.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	butang.clip_contents = true
+	butang.mouse_filter = Control.MOUSE_FILTER_STOP
+	butang.pressed.connect(_pilih_gaya.bind(gaya))
+	var lap: Dictionary = ProfilRef.lapisan_gaya(gaya)
+	var mat_k := _lapisan_tile(butang, "LapisanKulit", lap.get("kulit") as Texture2D, 1)
+	var mat_r := _lapisan_tile(butang, "LapisanRambut", lap.get("rambut") as Texture2D, 2)
+	butang.set_meta("mat_kulit", mat_k)
+	butang.set_meta("mat_rambut", mat_r)
+	_letak_gaya_tile(butang, false)
+	return butang
+
+func _lapisan_tile(butang: Button, nama: String, tex: Texture2D, mod: int) -> ShaderMaterial:
+	var tr := TextureRect.new()
+	tr.name = nama
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER_WARNA_KEPALA
+	mat.set_shader_parameter("mod_lapisan", mod)
+	tr.material = mat
+	butang.add_child(tr)
+	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tr.offset_left = 1
+	tr.offset_top = 1
+	tr.offset_right = -1
+	tr.offset_bottom = -1
+	return mat
+
+func _letak_gaya_tile(butang: Button, dipilih: bool) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.09, 0.14, 0.92)
+	sb.set_corner_radius_all(3)
+	sb.set_border_width_all(2 if dipilih else 1)
+	sb.border_color = Color(1, 1, 1, 1) if dipilih else Color(0.36, 0.9, 1.0, 0.45)
+	sb.set_content_margin_all(0)
+	var hover := sb.duplicate() as StyleBoxFlat
+	if not dipilih:
+		hover.border_color = Color(0.5, 0.97, 1.0, 0.9)
+	butang.add_theme_stylebox_override("normal", sb)
+	butang.add_theme_stylebox_override("hover", hover)
+	butang.add_theme_stylebox_override("pressed", sb)
+	butang.add_theme_stylebox_override("hover_pressed", hover)
+	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
 func _pilih_jantina(jantina: String) -> void:
 	var baru: String = "perempuan" if str(jantina).to_lower() == "perempuan" else "lelaki"
 	var tukar: bool = baru != _jantina
 	_jantina = baru
 	_gaya_rambut = ProfilRef.gaya_untuk(_jantina)
+	_warna_kulit = 0
+	_warna_rambut = ProfilRef.warna_rambut_lalai(_jantina)
 	if tukar:
-		_warna_rambut = ProfilRef.warna_rambut_lalai(_jantina)
+		_bina_grid_gaya()
 	_kemas_pilihan()
 
-func _pilih_gaya(gaya: String) -> void:
-	_pilih_jantina(ProfilRef.jantina_untuk_gaya(gaya))
+func _pilih_gaya(gaya: int) -> void:
+	var n: int = ProfilRef.gaya_sah(gaya)
+	if n == 0:
+		return
+	var jantina_baru: String = ProfilRef.jantina_untuk_gaya(n)
+	var tukar: bool = jantina_baru != _jantina
+	_jantina = jantina_baru
+	_gaya_rambut = n
+	# Style baharu bermula dengan warna asal jender: biru (lelaki) / pink
+	# (perempuan) dan kulit default. Swatch selepas ini override serta-merta.
+	_warna_kulit = 0
+	_warna_rambut = ProfilRef.warna_rambut_lalai(_jantina)
+	if tukar:
+		_bina_grid_gaya()
+	_kemas_pilihan()
 
 func _pilih_kulit(indeks: int) -> void:
 	_warna_kulit = clampi(indeks, 0, ProfilRef.WARNA_KULIT.size() - 1)
@@ -301,8 +420,12 @@ func _kemas_pilihan() -> void:
 			b.button_pressed = (k == _jantina)
 	for k in _butang_gaya.keys():
 		var b: Button = _butang_gaya[k] as Button
-		if b != null:
-			b.button_pressed = (k == _gaya_rambut)
+		if b == null:
+			continue
+		var dipilih: bool = int(k) == _gaya_rambut
+		b.button_pressed = dipilih
+		_letak_gaya_tile(b, dipilih)
+		_kemas_warna_tile(b)
 	for i in _butang_kulit.size():
 		var b: Button = _butang_kulit[i] as Button
 		if b != null:
@@ -313,17 +436,38 @@ func _kemas_pilihan() -> void:
 			_letak_gaya_swatch(b, ProfilRef.WARNA_RAMBUT[i], i == _warna_rambut)
 	_kemas_pratonton()
 
+func _kemas_warna_tile(butang: Button) -> void:
+	var warna_kulit: Color = ProfilRef.warna_kulit_ke(_warna_kulit)
+	var warna_rambut: Color = ProfilRef.warna_rambut_ke(_warna_rambut)
+	var mk := butang.get_meta("mat_kulit", null) as ShaderMaterial
+	var mr := butang.get_meta("mat_rambut", null) as ShaderMaterial
+	if mk != null:
+		mk.set_shader_parameter("warna_kulit", warna_kulit)
+		mk.set_shader_parameter("warna_rambut", warna_rambut)
+	if mr != null:
+		mr.set_shader_parameter("warna_kulit", warna_kulit)
+		mr.set_shader_parameter("warna_rambut", warna_rambut)
+
 func _kemas_pratonton() -> void:
-	if _pratonton == null:
+	if _pratonton == null or _lapisan_kulit == null or _lapisan_rambut == null:
 		return
-	_pratonton.texture = ProfilRef.tekstur_untuk(_jantina, _gaya_rambut)
-	var mat := _pratonton.material as ShaderMaterial
-	if mat == null:
-		mat = ShaderMaterial.new()
-		mat.shader = SHADER_WARNA_KEPALA
-		_pratonton.material = mat
-	mat.set_shader_parameter("warna_kulit", ProfilRef.warna_kulit_ke(_warna_kulit))
-	mat.set_shader_parameter("warna_rambut", ProfilRef.warna_rambut_ke(_warna_rambut))
+	var lap: Dictionary = ProfilRef.lapisan_gaya(_gaya_rambut)
+	if lap.is_empty():
+		var jantina: String = _jantina
+		var gaya_lalai: int = ProfilRef.gaya_untuk(jantina)
+		lap = ProfilRef.lapisan_gaya(gaya_lalai)
+	_lapisan_kulit.texture = lap.get("kulit") as Texture2D
+	_lapisan_rambut.texture = lap.get("rambut") as Texture2D
+	var warna_kulit: Color = ProfilRef.warna_kulit_ke(_warna_kulit)
+	var warna_rambut: Color = ProfilRef.warna_rambut_ke(_warna_rambut)
+	if _mat_kulit != null:
+		_mat_kulit.set_shader_parameter("mod_lapisan", 1)
+		_mat_kulit.set_shader_parameter("warna_kulit", warna_kulit)
+		_mat_kulit.set_shader_parameter("warna_rambut", warna_rambut)
+	if _mat_rambut != null:
+		_mat_rambut.set_shader_parameter("mod_lapisan", 2)
+		_mat_rambut.set_shader_parameter("warna_kulit", warna_kulit)
+		_mat_rambut.set_shader_parameter("warna_rambut", warna_rambut)
 
 func _sahkan() -> void:
 	var nama: String = _input_nama.text.strip_edges() if _input_nama != null else ""

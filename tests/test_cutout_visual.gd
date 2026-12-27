@@ -12,6 +12,7 @@ extends Node2D
 
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
 const PROKSI_PEMAIN := preload("res://server/proksi_pemain.gd")
 const DIR_CUT := "res://assets/aurora/cutout/"
 const NOD_LARANG := ["CutBadan", "CutBahuKiri", "CutBahuKanan", "CutKasutKiri",
@@ -91,6 +92,12 @@ func _nama_tex(sp: Sprite2D) -> String:
 		return ""
 	return sp.texture.resource_path.get_file()
 
+func _rambut_cut(cut: Node2D) -> Sprite2D:
+	if cut == null:
+		return null
+	var kp := cut.get_node_or_null("CutKepala") as Sprite2D
+	return kp.get_node_or_null("CutRambut") as Sprite2D if kp != null else null
+
 func _hanya_kepala_cut(cut: Node2D, tex: String) -> bool:
 	if cut == null:
 		return false
@@ -99,6 +106,9 @@ func _hanya_kepala_cut(cut: Node2D, tex: String) -> bool:
 		if sp != null and sp.visible:
 			return false
 	var kp := cut.get_node_or_null("CutKepala") as Sprite2D
+	var rm := _rambut_cut(cut)
+	if rm != null and rm.visible:
+		return false
 	return kp != null and kp.visible and _nama_tex(kp) == tex
 
 func _hanya_kepala(tex: String) -> bool:
@@ -283,6 +293,58 @@ func _jalan() -> void:
 		"K5h: kepala variasi beranimasi ikut frame asal (%s)" % str(sudut_var.keys()))
 	EquipAuroraRef.set_kepala(_player, 0)
 	await _tunggu(60)
+
+	# 2c) Profil baharu: dua lapisan (kulit bawah + rambut atas) dengan tint,
+	#     helmet tetap mengatasi, warna meta dikemas kini serta-merta, dan
+	#     tiada gaya_rambut kembali ke kepala satu gambar lama.
+	ProfilRef.pakai_ke_pemain(_player, {
+		"jantina": "perempuan", "gaya_rambut": 97, "warna_kulit": 2, "warna_rambut": 4,
+	})
+	await _tunggu(120)
+	var kp_l := _cut_spr("CutKepala")
+	var rm_l := _rambut_cut(_cut)
+	var mat_lk := kp_l.material as ShaderMaterial if kp_l != null else null
+	var mat_lr := rm_l.material as ShaderMaterial if rm_l != null else null
+	_semak(kp_l != null and kp_l.visible and _nama_tex(kp_l) == "kepala_97_kulit.png"
+			and rm_l != null and rm_l.visible and rm_l.get_parent() == kp_l
+			and _nama_tex(rm_l) == "kepala_97_rambut.png"
+			and rm_l.position.is_equal_approx(Vector2.ZERO)
+			and rm_l.scale.is_equal_approx(Vector2.ONE)
+			and mat_lk != null and int(mat_lk.get_shader_parameter("mod_lapisan")) == 1
+			and mat_lr != null and int(mat_lr.get_shader_parameter("mod_lapisan")) == 2
+			and mat_lk.get_shader_parameter("warna_kulit") == ProfilRef.warna_kulit_ke(2)
+			and mat_lk.get_shader_parameter("warna_rambut") == ProfilRef.warna_rambut_ke(4)
+			and mat_lr.get_shader_parameter("warna_kulit") == ProfilRef.warna_kulit_ke(2)
+			and mat_lr.get_shader_parameter("warna_rambut") == ProfilRef.warna_rambut_ke(4),
+		"K5i: profil berlapis style 97 -> CutKepala kulit + CutRambut rambut ditint betul")
+	EquipAuroraRef.set_item(_player, "head", "item_0039")
+	await _tunggu(80)
+	_semak(_hanya_kepala("helmet.png") and not rm_l.visible,
+		"K5j: helmet mengatasi lapisan rambut")
+	EquipAuroraRef.set_item(_player, "head", "")
+	await _tunggu(80)
+	_semak(kp_l.visible and _nama_tex(kp_l) == "kepala_97_kulit.png"
+			and rm_l.visible and _nama_tex(rm_l) == "kepala_97_rambut.png",
+		"K5k: tanggal helmet -> dua lapisan style 97 kembali")
+	_player.set_meta("warna_kulit", 4)
+	_player.set_meta("warna_rambut", 0)
+	await _tunggu(100)
+	mat_lk = kp_l.material as ShaderMaterial
+	mat_lr = rm_l.material as ShaderMaterial
+	_semak(mat_lk != null and mat_lr != null
+			and mat_lk.get_shader_parameter("warna_kulit") == ProfilRef.warna_kulit_ke(4)
+			and mat_lk.get_shader_parameter("warna_rambut") == ProfilRef.warna_rambut_ke(0)
+			and mat_lr.get_shader_parameter("warna_kulit") == ProfilRef.warna_kulit_ke(4)
+			and mat_lr.get_shader_parameter("warna_rambut") == ProfilRef.warna_rambut_ke(0),
+		"K5l: tukar meta warna kulit/rambut kemas kini kedua-dua lapisan")
+	_player.remove_meta("gaya_rambut")
+	_player.remove_meta("warna_kulit")
+	_player.remove_meta("warna_rambut")
+	EquipAuroraRef.set_kepala(_player, 0)
+	await _set_jantina("lelaki")
+	await _tunggu(60)
+	_semak(_hanya_kepala("kepala_87.png") and not rm_l.visible,
+		"K5m: tanpa gaya_rambut kembali ke kepala satu gambar lama 87")
 
 	# 3) Item Aurora lain tiada kesan visual: hanya kepala kekal.
 	EquipAuroraRef.set_slot_items(_player, {"body": "item_0038"})
@@ -577,6 +639,30 @@ func _jalan() -> void:
 	_semak(jauh != null and EquipAuroraRef.kepala(jauh) == 87
 		and _hanya_kepala_cut(cut_j, "kepala_87.png") and not _jet(jauh).visible,
 		"K26d: kepala tidak sah jatuh balik ke lalai 87; item lain tiada kesan")
+	# Profil kepala berlapis dalam snapshot MP (gaya_rambut + warna).
+	var data_jauh_profil := data_jauh.duplicate(true)
+	data_jauh_profil["7"]["jantina"] = "perempuan"
+	data_jauh_profil["7"]["gaya_rambut"] = 97
+	data_jauh_profil["7"]["warna_kulit"] = 2
+	data_jauh_profil["7"]["warna_rambut"] = 4
+	data_jauh_profil["7"]["peralatan"] = {}
+	mw.call("_on_world_update", data_jauh_profil)
+	await _tunggu(140)
+	var kp_jmp := cut_j.get_node_or_null("CutKepala") as Sprite2D if cut_j != null else null
+	var rm_jmp := _rambut_cut(cut_j)
+	var mat_jk := kp_jmp.material as ShaderMaterial if kp_jmp != null else null
+	var mat_jr := rm_jmp.material as ShaderMaterial if rm_jmp != null else null
+	_semak(jauh != null and EquipAuroraRef.jantina(jauh) == "perempuan"
+			and int(jauh.get_meta("gaya_rambut", 0)) == 97
+			and int(jauh.get_meta("warna_kulit", -1)) == 2
+			and int(jauh.get_meta("warna_rambut", -1)) == 4
+			and kp_jmp != null and kp_jmp.visible and _nama_tex(kp_jmp) == "kepala_97_kulit.png"
+			and rm_jmp != null and rm_jmp.visible and _nama_tex(rm_jmp) == "kepala_97_rambut.png"
+			and mat_jk != null and int(mat_jk.get_shader_parameter("mod_lapisan")) == 1
+			and mat_jr != null and int(mat_jr.get_shader_parameter("mod_lapisan")) == 2
+			and mat_jk.get_shader_parameter("warna_kulit") == ProfilRef.warna_kulit_ke(2)
+			and mat_jr.get_shader_parameter("warna_rambut") == ProfilRef.warna_rambut_ke(4),
+		"K26e: pemain jauh MP ikut snapshot gaya_rambut 97 + warna lapisan")
 	var data_jauh5 := data_jauh.duplicate(true)
 	data_jauh5["7"]["peralatan"] = {"backpack": "item_0042"}
 	mw.call("_on_world_update", data_jauh5)

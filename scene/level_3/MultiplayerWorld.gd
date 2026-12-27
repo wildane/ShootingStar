@@ -44,6 +44,7 @@ const SHIP_BULLET_SCENE := preload("res://scene/level_3/build_system/Spaceship/S
 const SKRIP_KESAN_CAS := preload("res://scene/astro/ChargeEffect.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 ## Panggil fungsi static NetworkManager melalui skrip (elak panggil static pada
 ## instance autoload).
@@ -96,6 +97,9 @@ var _senjata_aktif_jauh: Dictionary = {} # id -> id senjata aktif di tangan ("" 
 var _mati_jauh: Dictionary = {} # id -> bool (pemain jauh dalam state mati)
 var _jantina_jauh: Dictionary = {} # id -> "lelaki"/"perempuan" (lalai lelaki)
 var _kepala_jauh: Dictionary = {} # id -> 81..90 (lalai 87)
+var _gaya_rambut_jauh: Dictionary = {} # id -> style berlapis (jika ada)
+var _warna_kulit_jauh: Dictionary = {} # id -> indeks warna kulit
+var _warna_rambut_jauh: Dictionary = {} # id -> indeks warna rambut
 var _kesan_kerosakan_tertunda: Dictionary = {} # id -> Array data kesan
 var _kapal_server: Dictionary = {} # id_server -> Node2D (kapal authoritatif server)
 var _kapal_hapus_id: Dictionary = {} # id_server -> true (sudah discrap; abaikan snapshot lewat)
@@ -624,8 +628,12 @@ func _kemas_kini_mask_pemain_tempatan() -> void:
 
 ## Pulihkan equipment yang dipakai daripada rekod server (relog MP).
 func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
-	if data.has("jantina"):
-		EquipAuroraRef.set_jantina(pemain, str(data.get("jantina", "lelaki")))
+	var data_profil: Dictionary = {}
+	for k_profil in ["jantina", "nama_pemain", "gaya_rambut", "warna_kulit", "warna_rambut"]:
+		if data.has(k_profil):
+			data_profil[k_profil] = data[k_profil]
+	if not data_profil.is_empty():
+		ProfilPemainRef.pakai_ke_pemain(pemain, data_profil)
 	if data.has("kepala"):
 		EquipAuroraRef.set_kepala(pemain, int(data.get("kepala", 0)))
 	var eq = data.get("peralatan", null)
@@ -760,7 +768,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		return
 	_senjata_aktif_dihantar = senjata_kini
 	_tool_weapon_dihantar = tool_kini.duplicate()
-	NetworkManager.send({
+	var data_pos: Dictionary = {
 		"type": "pos",
 		"x": pemain.global_position.x,
 		"y": pemain.global_position.y,
@@ -777,7 +785,17 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"senjata_aktif": EquipSenjataRef.senjata_aktif(pemain),
 		"jantina": EquipAuroraRef.jantina(pemain),
 		"kepala": EquipAuroraRef.kepala(pemain),
-	})
+	}
+	var profil_meta: Dictionary = ProfilPemainRef.baca_meta(pemain)
+	if profil_meta.has("gaya_rambut"):
+		var gaya_kirim: int = ProfilPemainRef.gaya_lapisan(profil_meta.get("gaya_rambut", 0))
+		if gaya_kirim != 0:
+			data_pos["gaya_rambut"] = gaya_kirim
+	if profil_meta.has("warna_kulit"):
+		data_pos["warna_kulit"] = int(profil_meta.get("warna_kulit", 0))
+	if profil_meta.has("warna_rambut"):
+		data_pos["warna_rambut"] = int(profil_meta.get("warna_rambut", 0))
+	NetworkManager.send(data_pos)
 
 ## Hantar permintaan harvest mayat bila pemain tempatan menyentuh mayat
 ## server. Ketukan pertama serta-merta, kemudian setiap sela_harvest.
@@ -1181,6 +1199,32 @@ func _on_world_update(players: Dictionary) -> void:
 			kepala_baru = EquipAuroraRef.KEPALA_LALAI
 		if not _kepala_jauh.has(id) or int(_kepala_jauh.get(id, EquipAuroraRef.KEPALA_LALAI)) != kepala_baru:
 			_kepala_jauh[id] = kepala_baru
+		# Profil kepala berlapis pemain jauh (jika dihantar snapshot).
+		var gaya_baru: int = 0
+		if data.has("gaya_rambut"):
+			gaya_baru = ProfilPemainRef.gaya_lapisan(data.get("gaya_rambut", 0))
+		var gaya_berubah: bool = int(_gaya_rambut_jauh.get(id, 0)) != gaya_baru
+		if gaya_baru != 0:
+			_gaya_rambut_jauh[id] = gaya_baru
+		else:
+			_gaya_rambut_jauh.erase(id)
+		var kulit_baru: int = -1
+		if data.has("warna_kulit"):
+			kulit_baru = clampi(int(data.get("warna_kulit", 0)), 0, ProfilPemainRef.WARNA_KULIT.size() - 1)
+		var kulit_berubah: bool = int(_warna_kulit_jauh.get(id, -1)) != kulit_baru
+		if kulit_baru >= 0:
+			_warna_kulit_jauh[id] = kulit_baru
+		else:
+			_warna_kulit_jauh.erase(id)
+		var rambut_baru: int = -1
+		if data.has("warna_rambut"):
+			rambut_baru = clampi(int(data.get("warna_rambut", 0)), 0, ProfilPemainRef.WARNA_RAMBUT.size() - 1)
+		var rambut_berubah: bool = int(_warna_rambut_jauh.get(id, -1)) != rambut_baru
+		if rambut_baru >= 0:
+			_warna_rambut_jauh[id] = rambut_baru
+		else:
+			_warna_rambut_jauh.erase(id)
+		var profil_berubah: bool = gaya_berubah or kulit_berubah or rambut_berubah
 		# Pemain yang baru masuk: terus letak di posisi server (tiada lerp dari bucu).
 		var baru: bool = not _pemain_jauh.has(id) or not is_instance_valid(_pemain_jauh[id])
 		if baru:
@@ -1196,13 +1240,31 @@ func _on_world_update(players: Dictionary) -> void:
 			var kepala_nod: int = int(_kepala_jauh.get(id, EquipAuroraRef.KEPALA_LALAI))
 			if int(nod_jauh.get_meta("kepala", 0)) != kepala_nod:
 				nod_jauh.set_meta("kepala", kepala_nod)
+			if _gaya_rambut_jauh.has(id):
+				var gaya_nod: int = int(_gaya_rambut_jauh.get(id, 0))
+				if int(nod_jauh.get_meta("gaya_rambut", 0)) != gaya_nod or typeof(nod_jauh.get_meta("gaya_rambut", null)) != TYPE_INT:
+					nod_jauh.set_meta("gaya_rambut", gaya_nod)
+			elif nod_jauh.has_meta("gaya_rambut"):
+				nod_jauh.remove_meta("gaya_rambut")
+			if _warna_kulit_jauh.has(id):
+				var kulit_nod: int = int(_warna_kulit_jauh.get(id, 0))
+				if int(nod_jauh.get_meta("warna_kulit", -1)) != kulit_nod:
+					nod_jauh.set_meta("warna_kulit", kulit_nod)
+			elif nod_jauh.has_meta("warna_kulit"):
+				nod_jauh.remove_meta("warna_kulit")
+			if _warna_rambut_jauh.has(id):
+				var rambut_nod: int = int(_warna_rambut_jauh.get(id, 0))
+				if int(nod_jauh.get_meta("warna_rambut", -1)) != rambut_nod:
+					nod_jauh.set_meta("warna_rambut", rambut_nod)
+			elif nod_jauh.has_meta("warna_rambut"):
+				nod_jauh.remove_meta("warna_rambut")
 		_pakai_status_jauh(nod_jauh, id)
 		var dekat := _objek_dekat(pos)
 		if mati_berubah and nod_jauh != null and is_instance_valid(nod_jauh):
 			var hc_jauh = nod_jauh.get_node_or_null("HealthComponent")
 			if hc_jauh != null and hc_jauh.has_method("set_ikon_mati_aktif"):
 				hc_jauh.call("set_ikon_mati_aktif", mati_baru)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah or mati_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah or mati_berubah or profil_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -1238,6 +1300,12 @@ func _spawn_pemain_jauh(id: String, pos: Vector2) -> void:
 	# Cut-out lalai; jantina snapshot atau fallback lelaki; kepala lalai 87.
 	pemain.set_meta("jantina", str(_jantina_jauh.get(id, "lelaki")))
 	pemain.set_meta("kepala", int(_kepala_jauh.get(id, EquipAuroraRef.KEPALA_LALAI)))
+	if _gaya_rambut_jauh.has(id):
+		pemain.set_meta("gaya_rambut", int(_gaya_rambut_jauh.get(id, 0)))
+	if _warna_kulit_jauh.has(id):
+		pemain.set_meta("warna_kulit", int(_warna_kulit_jauh.get(id, 0)))
+	if _warna_rambut_jauh.has(id):
+		pemain.set_meta("warna_rambut", int(_warna_rambut_jauh.get(id, 0)))
 	var ysort := get_parent().get_node_or_null("Y_Sort_Container")
 	if ysort == null:
 		ysort = get_parent()
@@ -5068,6 +5136,9 @@ func _buang_pemain_jauh(id: String) -> void:
 	_dalam_kapal_jauh.erase(id)
 	_jantina_jauh.erase(id)
 	_kepala_jauh.erase(id)
+	_gaya_rambut_jauh.erase(id)
+	_warna_kulit_jauh.erase(id)
+	_warna_rambut_jauh.erase(id)
 	var dron = _dron_pemain.get(id, null)
 	if dron != null and is_instance_valid(dron):
 		dron.queue_free()
@@ -5600,6 +5671,9 @@ func _bersihkan_entiti_server_klien() -> void:
 	_senjata_aktif_jauh.clear()
 	_jantina_jauh.clear()
 	_kepala_jauh.clear()
+	_gaya_rambut_jauh.clear()
+	_warna_kulit_jauh.clear()
+	_warna_rambut_jauh.clear()
 	for id in _meteorit.keys():
 		_buang_meteorit(str(id))
 	_meteorit.clear()
