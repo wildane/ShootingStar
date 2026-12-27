@@ -37,10 +37,14 @@ const IKON_BACKPACK_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_backp
 const IKON_ATTACHMENT_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_attachment.png")
 const IKON_UTILITY: Texture2D = preload("res://scene/ui/ikon/butang_utility.png")
 const IKON_UNEQUIP_MERAH: Texture2D = preload("res://scene/ui/ikon/butang_unequip_merah.png")
-const LEBAR_PANEL_EXPAND: float = 176.0
+const KOLUM_PANEL_EXPAND: int = 5
+const SAIZ_PETAK_EXPAND_MAKS: float = 40.0
+const SAIZ_PETAK_EXPAND_MIN: float = 18.0
+const SELA_PETAK_EXPAND: int = 4
+const JIDAR_PANEL_EXPAND: float = 8.0
+const BINGKAI_PANEL_EXPAND: float = 2.0
+const JIDAR_SKRIN_PANEL: float = 8.0
 const JARAK_PANEL_EXPAND: float = 8.0
-const SAIZ_BUTANG_ITEM: float = 40.0
-const SAIZ_BUTANG_UNEQUIP: float = 34.0
 const DRONE_RINGAN: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneRingan.tscn")
 const DRONE_SEDERHANA: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneSederhana.tscn")
 const DRONE_BERAT: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneBerat.tscn")
@@ -115,10 +119,13 @@ var _cache_ikon: Dictionary = {}
 var _panel_expand: PanelContainer = null
 var _tajuk_expand: Label = null
 var _senarai_expand: VBoxContainer = null
+var _grid_expand: GridContainer = null
+var _mesej_expand: Label = null
 var _butang_unequip: Button = null
 var _skrol_expand: ScrollContainer = null
 var _slot_expand: String = ""
 var _butang_expand: Button = null
+var _saiz_petak_expand: float = SAIZ_PETAK_EXPAND_MAKS
 var _bantuan_alat: Control = null
 var _bantuan_equip: Control = null
 var _dalam_tindakan_expand: bool = false
@@ -168,6 +175,8 @@ func _ready() -> void:
 	_butang.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bina_butang_slot_pemain()
 	_bina_panel_expand()
+	if is_inside_tree() and not get_viewport().size_changed.is_connected(_on_viewport_resize_expand):
+		get_viewport().size_changed.connect(_on_viewport_resize_expand)
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null and inv.has_signal("inventory_dikemaskini"):
 		if not inv.inventory_dikemaskini.is_connected(_on_inventori_hud_berubah):
@@ -477,16 +486,17 @@ func _ui_inventori_pemain() -> Node:
 			return hud
 	return null
 
-## Panel expand HUD kanan: senarai item ikut slot di sebelah kiri lajur butang.
+## Panel expand HUD kanan: grid 5 lajur bergaya menu bina, menempel di kiri
+## ikon HUD yang ditekan. Saiz petak mengecil ikut ruang kiri skrin.
 func _bina_panel_expand() -> void:
 	_panel_expand = PanelContainer.new()
 	_panel_expand.name = "PanelExpandHud"
 	_panel_expand.visible = false
 	_panel_expand.mouse_filter = Control.MOUSE_FILTER_STOP
 	var gaya := StyleBoxFlat.new()
-	gaya.set_border_width_all(2)
+	gaya.set_border_width_all(int(BINGKAI_PANEL_EXPAND))
 	gaya.set_corner_radius_all(10)
-	gaya.set_content_margin_all(8.0)
+	gaya.set_content_margin_all(JIDAR_PANEL_EXPAND)
 	gaya.bg_color = Color(0.04, 0.11, 0.17, 0.96)
 	gaya.border_color = WARNA_BIRU
 	gaya.shadow_color = Color(WARNA_BIRU.r, WARNA_BIRU.g, WARNA_BIRU.b, 0.35)
@@ -497,13 +507,13 @@ func _bina_panel_expand() -> void:
 	_panel_expand.anchor_top = 0.0
 	_panel_expand.anchor_bottom = 0.0
 	_panel_expand.offset_right = OFFSET_KIRI - JARAK_PANEL_EXPAND
-	_panel_expand.offset_left = _panel_expand.offset_right - LEBAR_PANEL_EXPAND
+	_panel_expand.offset_left = _panel_expand.offset_right - _lebar_panel_expand(SAIZ_PETAK_EXPAND_MAKS)
 	_panel_expand.offset_top = JIDAR_ATAS
 	_panel_expand.offset_bottom = JIDAR_ATAS
 	add_child(_panel_expand)
 	var susun := VBoxContainer.new()
 	susun.name = "SusunExpand"
-	susun.add_theme_constant_override("separation", 6)
+	susun.add_theme_constant_override("separation", 5)
 	_panel_expand.add_child(susun)
 	var baris := HBoxContainer.new()
 	baris.name = "BarisTajukExpand"
@@ -513,19 +523,9 @@ func _bina_panel_expand() -> void:
 	_tajuk_expand.name = "TajukExpand"
 	_tajuk_expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tajuk_expand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tajuk_expand.add_theme_font_size_override("font_size", 11)
+	_tajuk_expand.add_theme_font_size_override("font_size", 10)
 	_tajuk_expand.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0, 1.0))
 	baris.add_child(_tajuk_expand)
-	_butang_unequip = Button.new()
-	_butang_unequip.name = "ButangUnequip"
-	_butang_unequip.icon = IKON_UNEQUIP_MERAH
-	_butang_unequip.expand_icon = true
-	_butang_unequip.flat = true
-	_butang_unequip.focus_mode = Control.FOCUS_NONE
-	_butang_unequip.custom_minimum_size = Vector2(SAIZ_BUTANG_UNEQUIP, SAIZ_BUTANG_UNEQUIP)
-	_butang_unequip.tooltip_text = "Unequip"
-	_butang_unequip.pressed.connect(_tekan_unequip)
-	baris.add_child(_butang_unequip)
 	_skrol_expand = ScrollContainer.new()
 	_skrol_expand.name = "SkrolExpand"
 	_skrol_expand.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -536,6 +536,30 @@ func _bina_panel_expand() -> void:
 	_senarai_expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_senarai_expand.add_theme_constant_override("separation", 4)
 	_skrol_expand.add_child(_senarai_expand)
+	_grid_expand = GridContainer.new()
+	_grid_expand.name = "GridExpand"
+	_grid_expand.columns = KOLUM_PANEL_EXPAND
+	_grid_expand.add_theme_constant_override("h_separation", SELA_PETAK_EXPAND)
+	_grid_expand.add_theme_constant_override("v_separation", SELA_PETAK_EXPAND)
+	_grid_expand.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_senarai_expand.add_child(_grid_expand)
+	_mesej_expand = Label.new()
+	_mesej_expand.name = "MesejKosong"
+	_mesej_expand.visible = false
+	_mesej_expand.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mesej_expand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mesej_expand.add_theme_font_size_override("font_size", 9)
+	_mesej_expand.add_theme_color_override("font_color", Color(0.7, 0.85, 0.95, 0.85))
+	_senarai_expand.add_child(_mesej_expand)
+	_butang_unequip = Button.new()
+	_butang_unequip.name = "ButangUnequip"
+	_butang_unequip.icon = IKON_UNEQUIP_MERAH
+	_butang_unequip.expand_icon = true
+	_butang_unequip.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_butang_unequip.focus_mode = Control.FOCUS_NONE
+	_butang_unequip.tooltip_text = "Unequip"
+	_butang_unequip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_butang_unequip.pressed.connect(_tekan_unequip)
 
 func _tekan_tangan(slot: String) -> void:
 	_togol_expand(slot, _butang_tangan_kanan if slot == "right_hand" else _butang_tangan_kiri)
@@ -581,15 +605,101 @@ func _letak_panel_expand() -> void:
 	var skrin: Vector2 = Vector2(480.0, 270.0)
 	if is_inside_tree():
 		skrin = get_viewport().get_visible_rect().size
-	var tinggi: float = maxf(74.0, _panel_expand.get_combined_minimum_size().y)
-	var atas: float = JIDAR_ATAS + SafeArea.inset_atas()
+	var lebar: float = _lebar_panel_expand(_saiz_petak_expand)
+	var tinggi: float = maxf(44.0, _panel_expand.get_combined_minimum_size().y)
+	var inset_atas: float = SafeArea.inset_atas()
+	var atas_min: float = JIDAR_SKRIN_PANEL + inset_atas
+	var atas: float = JIDAR_ATAS + inset_atas
 	if _butang_expand != null and is_instance_valid(_butang_expand):
-		atas = _butang_expand.get_global_rect().position.y
-	atas = clampf(atas, 8.0, maxf(8.0, skrin.y - 8.0 - tinggi))
+		var r_butang: Rect2 = _butang_expand.get_global_rect()
+		atas = r_butang.position.y
+		if atas + tinggi > skrin.y - JIDAR_SKRIN_PANEL:
+			atas = r_butang.end.y - tinggi
+	var atas_maks: float = maxf(atas_min, skrin.y - JIDAR_SKRIN_PANEL - tinggi)
+	atas = clampf(atas, atas_min, atas_maks)
 	_panel_expand.offset_top = atas
 	_panel_expand.offset_bottom = atas + tinggi
 	_panel_expand.offset_right = OFFSET_KIRI - JARAK_PANEL_EXPAND
-	_panel_expand.offset_left = _panel_expand.offset_right - LEBAR_PANEL_EXPAND
+	_panel_expand.offset_left = _panel_expand.offset_right - lebar
+
+func _on_viewport_resize_expand() -> void:
+	if _panel_expand != null and is_instance_valid(_panel_expand) and _panel_expand.visible:
+		_segarkan_expand()
+
+func _kira_saiz_petak_expand() -> float:
+	var lebar_skrin: float = 480.0
+	if is_inside_tree():
+		lebar_skrin = get_viewport().get_visible_rect().size.x
+	var lebar_tersedia: float = lebar_skrin + OFFSET_KIRI - JARAK_PANEL_EXPAND - JIDAR_SKRIN_PANEL
+	var ruang_grid: float = lebar_tersedia - 2.0 * (JIDAR_PANEL_EXPAND + BINGKAI_PANEL_EXPAND) \
+			- float((KOLUM_PANEL_EXPAND - 1) * SELA_PETAK_EXPAND)
+	var saiz: float = floorf(ruang_grid / float(KOLUM_PANEL_EXPAND))
+	return clampf(saiz, SAIZ_PETAK_EXPAND_MIN, SAIZ_PETAK_EXPAND_MAKS)
+
+func _lebar_grid_expand(saiz: float) -> float:
+	return float(KOLUM_PANEL_EXPAND) * saiz + float((KOLUM_PANEL_EXPAND - 1) * SELA_PETAK_EXPAND)
+
+func _lebar_panel_expand(saiz: float) -> float:
+	return _lebar_grid_expand(saiz) + 2.0 * (JIDAR_PANEL_EXPAND + BINGKAI_PANEL_EXPAND)
+
+func _gaya_petak_expand(keadaan: String = "normal") -> StyleBoxFlat:
+	var gaya := StyleBoxFlat.new()
+	gaya.bg_color = Color(0.09, 0.22, 0.32, 0.9)
+	gaya.border_color = Color(WARNA_BIRU.r, WARNA_BIRU.g, WARNA_BIRU.b, 0.45)
+	gaya.set_border_width_all(1)
+	gaya.set_corner_radius_all(6)
+	gaya.set_content_margin_all(4.0)
+	match keadaan:
+		"hover":
+			gaya.bg_color = Color(0.14, 0.32, 0.44, 0.95)
+			gaya.border_color = WARNA_BIRU
+		"pressed":
+			gaya.bg_color = Color(0.16, 0.34, 0.44, 0.96)
+			gaya.border_color = WARNA_BIRU
+		"disabled":
+			gaya.bg_color = Color(0.06, 0.15, 0.22, 0.55)
+			gaya.border_color = Color(WARNA_BIRU.r, WARNA_BIRU.g, WARNA_BIRU.b, 0.2)
+	return gaya
+
+func _pasang_gaya_petak_expand(butang: Button) -> void:
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.expand_icon = true
+	butang.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for keadaan in ["normal", "hover", "pressed", "disabled", "focus"]:
+		if keadaan == "focus":
+			butang.add_theme_stylebox_override(keadaan, StyleBoxEmpty.new())
+		else:
+			butang.add_theme_stylebox_override(keadaan, _gaya_petak_expand(keadaan))
+
+func _petak_expand(butang: Button, teks: String, saiz: float, nama_petak: String = "") -> VBoxContainer:
+	var petak := VBoxContainer.new()
+	petak.name = nama_petak if nama_petak != "" else "Petak_" + str(butang.name)
+	petak.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	petak.add_theme_constant_override("separation", 2)
+	petak.custom_minimum_size = Vector2(saiz, 0.0)
+	petak.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	butang.custom_minimum_size = Vector2(saiz, saiz)
+	butang.size = Vector2(saiz, saiz)
+	butang.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	petak.add_child(butang)
+	var label := Label.new()
+	label.name = "LabelPetak"
+	label.text = teks
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.max_lines_visible = 2
+	label.clip_text = true
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.custom_minimum_size = Vector2(saiz, 20.0)
+	label.add_theme_font_size_override("font_size", clampi(int(round(saiz * 0.22)), 6, 8))
+	label.add_theme_color_override("font_color", Color(0.86, 0.95, 1.0, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06, 1.0))
+	label.add_theme_constant_override("outline_size", 2)
+	petak.add_child(label)
+	return petak
 
 func _tajuk_slot(slot: String) -> String:
 	match slot:
@@ -647,66 +757,56 @@ func _senarai_item_untuk_slot(slot: String) -> Array:
 	return hasil
 
 func _segarkan_expand() -> void:
-	if _panel_expand == null or not is_instance_valid(_panel_expand) or _slot_expand == "":
+	if _panel_expand == null or not is_instance_valid(_panel_expand) or _slot_expand == "" \
+			or _grid_expand == null or not is_instance_valid(_grid_expand):
 		return
+	_saiz_petak_expand = _kira_saiz_petak_expand()
 	_tajuk_expand.text = _tajuk_slot(_slot_expand)
 	var ada_equip: bool = _id_equipped(_slot_expand) != ""
+	var senarai: Array = _senarai_item_untuk_slot(_slot_expand)
+	if _butang_unequip.get_parent() != null:
+		_butang_unequip.get_parent().remove_child(_butang_unequip)
+	for anak in _grid_expand.get_children():
+		_grid_expand.remove_child(anak)
+		anak.queue_free()
+	var saiz: float = _saiz_petak_expand
+	var lebar_grid: float = _lebar_grid_expand(saiz)
 	_butang_unequip.visible = true
 	_butang_unequip.disabled = not ada_equip or _slot_expand == "attachment"
 	_butang_unequip.modulate = Color.WHITE if ada_equip else Color(1.0, 1.0, 1.0, 0.35)
-	for anak in _senarai_expand.get_children():
-		_senarai_expand.remove_child(anak)
-		anak.queue_free()
-	var senarai: Array = _senarai_item_untuk_slot(_slot_expand)
-	if senarai.is_empty():
-		var mesej := Label.new()
-		mesej.name = "MesejKosong"
-		mesej.text = "No attachments yet." if _slot_expand == "attachment" else "No items in bag."
-		mesej.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		mesej.add_theme_font_size_override("font_size", 10)
-		mesej.add_theme_color_override("font_color", Color(0.7, 0.85, 0.95, 0.85))
-		_senarai_expand.add_child(mesej)
-	else:
-		for data in senarai:
-			_senarai_expand.add_child(_butang_item_expand(data))
-	var tinggi_senarai: float = 34.0
-	if senarai.is_empty():
-		tinggi_senarai = 32.0
-	else:
-		var n: int = senarai.size()
-		tinggi_senarai = float(n) * SAIZ_BUTANG_ITEM + float(maxi(0, n - 1)) * 4.0
-	_skrol_expand.custom_minimum_size = Vector2(0.0, clampf(tinggi_senarai, 34.0, 224.0))
-	_panel_expand.custom_minimum_size = Vector2(LEBAR_PANEL_EXPAND, 0.0)
+	_pasang_gaya_petak_expand(_butang_unequip)
+	_grid_expand.add_child(_petak_expand(_butang_unequip, "Unequip", saiz, "PetakUnequip"))
+	for data in senarai:
+		_grid_expand.add_child(_butang_item_expand(data, saiz))
+	var kosong: bool = senarai.is_empty()
+	_mesej_expand.visible = kosong
+	_mesej_expand.text = "No attachments yet." if _slot_expand == "attachment" else "No items in bag."
+	_mesej_expand.custom_minimum_size = Vector2(lebar_grid, 0.0)
+	_grid_expand.custom_minimum_size = Vector2(lebar_grid, 0.0)
+	var bilangan_petak: int = _grid_expand.get_child_count()
+	var baris: int = maxi(1, ceili(float(bilangan_petak) / float(KOLUM_PANEL_EXPAND)))
+	var tinggi_petak: float = saiz + 2.0 + 20.0
+	var tinggi_grid: float = float(baris) * tinggi_petak + float(maxi(0, baris - 1)) * float(SELA_PETAK_EXPAND)
+	var tinggi_mesej: float = 18.0 if kosong else 0.0
+	var tinggi_skrol: float = tinggi_grid + tinggi_mesej + (4.0 if kosong else 0.0)
+	var tinggi_skrin: float = 270.0
+	if is_inside_tree():
+		tinggi_skrin = get_viewport().get_visible_rect().size.y
+	var tinggi_maks: float = maxf(40.0, tinggi_skrin - 2.0 * JIDAR_SKRIN_PANEL - 48.0)
+	_skrol_expand.custom_minimum_size = Vector2(lebar_grid, clampf(tinggi_skrol, 20.0, tinggi_maks))
+	_panel_expand.custom_minimum_size = Vector2(_lebar_panel_expand(saiz), 0.0)
 	_letak_panel_expand.call_deferred()
 
-func _butang_item_expand(data: Dictionary) -> Button:
+func _butang_item_expand(data: Dictionary, saiz: float) -> VBoxContainer:
 	var id_item: String = str(data.get("id", ""))
+	var nama: String = EquipSenjataRef.nama_kanonik(id_item, str(data.get("nama", id_item)))
 	var butang := Button.new()
 	butang.name = "Item_%s" % id_item
-	butang.custom_minimum_size = Vector2(0.0, SAIZ_BUTANG_ITEM)
-	butang.focus_mode = Control.FOCUS_NONE
-	butang.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	butang.clip_text = true
-	butang.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	butang.add_theme_constant_override("icon_max_width", 28)
-	butang.text = EquipSenjataRef.nama_kanonik(id_item, str(data.get("nama", id_item)))
 	butang.icon = _ikon_item_data(id_item, data)
-	butang.add_theme_font_size_override("font_size", 10)
-	var biasa := StyleBoxFlat.new()
-	biasa.bg_color = Color(0.09, 0.22, 0.32, 0.9)
-	biasa.border_color = Color(WARNA_BIRU.r, WARNA_BIRU.g, WARNA_BIRU.b, 0.45)
-	biasa.set_border_width_all(1)
-	biasa.set_corner_radius_all(6)
-	biasa.set_content_margin_all(6.0)
-	var hover := biasa.duplicate()
-	hover.bg_color = Color(0.14, 0.32, 0.44, 0.95)
-	hover.border_color = WARNA_BIRU
-	butang.add_theme_stylebox_override("normal", biasa)
-	butang.add_theme_stylebox_override("hover", hover)
-	butang.add_theme_stylebox_override("pressed", hover)
-	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	butang.tooltip_text = nama
+	_pasang_gaya_petak_expand(butang)
 	butang.pressed.connect(_pilih_item_expand.bind(_slot_expand, data))
-	return butang
+	return _petak_expand(butang, nama, saiz, "PetakItem_%s" % id_item)
 
 func _ikon_item_data(id_item: String, data: Dictionary) -> Texture2D:
 	var ikon = data.get("ikon", null)
@@ -759,7 +859,8 @@ func _pilih_item_expand(slot: String, data: Dictionary) -> void:
 		tw.call("_muat_pilihan_weapon")
 		tw.call("_pasang_tool_weapon", data, slot)
 	_dalam_tindakan_expand = false
-	_segarkan_expand()
+	_tutup_expand()
+	_kemas_kini_ikon_selepas_aksi()
 
 func _tekan_unequip() -> void:
 	if LapisanPanelUI.ui_dikunci(self):
@@ -782,7 +883,14 @@ func _tekan_unequip() -> void:
 		var data_alat = tw.call("_data_slot_ganti", slot)
 		tw.call("_tanggal_tool_weapon", data_alat, slot)
 	_dalam_tindakan_expand = false
-	_segarkan_expand()
+	_tutup_expand()
+	_kemas_kini_ikon_selepas_aksi()
+
+func _kemas_kini_ikon_selepas_aksi() -> void:
+	_kemas_kini_slot(pemain_tempatan(self))
+	if _butang_drone != null and is_instance_valid(_butang_drone) \
+			and _butang_drone.has_method("_kemas_kini_alat"):
+		_butang_drone.call("_kemas_kini_alat")
 
 # ==========================================================
 # LOGIK KONGSI: pemain tempatan, calon perabot, jarak

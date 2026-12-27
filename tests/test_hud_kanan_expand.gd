@@ -112,23 +112,38 @@ func _qty(id_item: String) -> int:
 	var inv := get_node("/root/InventoryManager")
 	return int(inv.bilangan_item(id_item))
 
+func _grid() -> GridContainer:
+	return _hud.get("_grid_expand") as GridContainer
+
+func _saiz_petak() -> float:
+	var grid: GridContainer = _grid()
+	if grid == null or grid.get_child_count() == 0:
+		return 0.0
+	var petak = grid.get_child(0) as Control
+	return petak.custom_minimum_size.x if petak != null else 0.0
+
 func _butang_item(_panel: PanelContainer, id_item: String) -> Button:
-	var senarai: VBoxContainer = _hud.get("_senarai_expand") as VBoxContainer
-	if senarai == null:
+	var grid: GridContainer = _grid()
+	if grid == null:
 		return null
-	for anak in senarai.get_children():
-		if anak is Button and str(anak.name) == "Item_%s" % id_item:
-			return anak as Button
-	return null
+	return grid.find_child("Item_%s" % id_item, true, false) as Button
 
 func _nama_item(_panel: PanelContainer) -> Array:
 	var hasil: Array = []
-	var senarai: VBoxContainer = _hud.get("_senarai_expand") as VBoxContainer
-	if senarai == null:
+	var grid: GridContainer = _grid()
+	if grid == null:
 		return hasil
-	for anak in senarai.get_children():
+	for anak in grid.get_children():
+		var butang: Button = null
 		if anak is Button:
-			hasil.append(str(anak.name).trim_prefix("Item_"))
+			butang = anak as Button
+		elif anak is Node:
+			for c in anak.get_children():
+				if c is Button and str(c.name).begins_with("Item_"):
+					butang = c as Button
+					break
+		if butang != null and str(butang.name).begins_with("Item_"):
+			hasil.append(str(butang.name).trim_prefix("Item_"))
 	return hasil
 
 func _klik(butang: Button) -> void:
@@ -210,10 +225,12 @@ func _jalan() -> void:
 	var btn_attachment: Button = _hud.get("_butang_attachment") as Button
 	var panel: PanelContainer = _hud.get("_panel_expand") as PanelContainer
 	var btn_unequip: Button = _hud.get("_butang_unequip") as Button
+	var grid_expand: GridContainer = _grid()
 	_semak(panel != null and btn_unequip != null and btn_kanan != null and btn_kiri != null
-			and btn_drone != null and btn_backpack != null and btn_attachment != null,
-		"E0: panel expand, butang unequip dan 5 butang slot wujud")
-	if panel == null or btn_unequip == null:
+			and btn_drone != null and btn_backpack != null and btn_attachment != null
+			and grid_expand != null and grid_expand.columns == 5,
+		"E0: panel expand grid 5 lajur, butang unequip dan 5 butang slot wujud")
+	if panel == null or btn_unequip == null or grid_expand == null:
 		_selesai()
 		return
 
@@ -266,18 +283,86 @@ func _jalan() -> void:
 
 	# --- Buka/tutup panel expand setiap slot ---
 	_klik(btn_kanan)
-	await _tunggu(60)
+	await _tunggu(80)
 	var r_panel: Rect2 = panel.get_global_rect()
 	var r_kanan: Rect2 = btn_kanan.get_global_rect()
 	_semak(_panel_terbuka() and _slot_terbuka() == "right_hand"
-			and r_panel.end.x <= r_kanan.position.x + 0.5,
-		"E5: panel tangan kanan expand ke kiri lajur butang")
+			and r_panel.end.x <= r_kanan.position.x + 0.5
+			and r_panel.end.x >= r_kanan.position.x - 12.5
+			and r_panel.position.y < r_kanan.end.y and r_panel.end.y > r_kanan.position.y,
+		"E5: panel tangan kanan menempel di kiri ikon HUD yang ditekan")
 	var tajuk: Label = _hud.get("_tajuk_expand") as Label
 	_semak(tajuk != null and tajuk.text == "Right Hand",
 		"E5b: tajuk panel expand ikut slot")
+	var petak_une: Control = grid_expand.get_child(0) as Control
+	var btn_une_petak: Button = petak_une.get_child(0) as Button if petak_une != null else null
+	var label_une: Label = petak_une.get_child(1) as Label if petak_une != null and petak_une.get_child_count() > 1 else null
+	_semak(petak_une != null and btn_une_petak == btn_unequip and label_une != null
+			and label_une.text == "Unequip"
+			and label_une.get_global_rect().position.y >= btn_une_petak.get_global_rect().end.y - 0.5,
+		"E5b2: Unequip ialah satu petak grid dengan label di bawah ikon")
+	var btn_kapak_cek: Button = _butang_item(panel, "item_0044")
+	if btn_kapak_cek != null:
+		var petak_item: Control = btn_kapak_cek.get_parent() as Control
+		var label_item: Label = petak_item.get_node_or_null("LabelPetak") as Label
+		var ikon_di_atas: bool = label_item != null and petak_item.get_node("LabelPetak").get_index() > btn_kapak_cek.get_index()
+		_semak(label_item != null and label_item.text == "Pickaxe" and ikon_di_atas
+				and label_item.get_global_rect().position.y >= btn_kapak_cek.get_global_rect().end.y - 0.5,
+			"E5b3: petak item ada ikon dan nama di bawah ikon")
+	else:
+		_semak(false, "E5b3: petak Pickaxe wujud untuk semakan label")
+	# Grid 5 lajur: petak ke-6 (indeks 5) mesti turun ke baris kedua.
+	var dummy: Array = []
+	for i in 2:
+		var d := Control.new()
+		d.custom_minimum_size = Vector2(_saiz_petak(), _saiz_petak())
+		grid_expand.add_child(d)
+		dummy.append(d)
+	await _tunggu(60)
+	var p0: Rect2 = (grid_expand.get_child(0) as Control).get_global_rect()
+	var p4: Rect2 = (grid_expand.get_child(4) as Control).get_global_rect()
+	var p5: Rect2 = (grid_expand.get_child(5) as Control).get_global_rect()
+	_semak(absf(p0.position.y - p4.position.y) <= 0.5 and p5.position.y >= p4.end.y - 0.5
+			and absf(p5.position.x - p0.position.x) <= 0.5,
+		"E5b4: grid 5 lajur, petak ke-6 turun ke row 2")
+	for d in dummy:
+		grid_expand.remove_child(d)
+		d.queue_free()
+	await _tunggu(40)
 	_klik(btn_kanan)
 	await _tunggu(60)
 	_semak(not _panel_terbuka(), "E5c: tekan butang tangan kanan lagi tutup panel expand")
+
+	# --- Saiz portrait iPhone 11 (280x606) dan PC (853x480) ---
+	var saiz_asal: Vector2i = get_window().size
+	get_window().size = Vector2i(280, 606)
+	await _tunggu(120)
+	_klik(btn_kanan)
+	await _tunggu(100)
+	var r_portrait: Rect2 = panel.get_global_rect()
+	var r_btn_portrait: Rect2 = btn_kanan.get_global_rect()
+	var saiz_portrait: float = _saiz_petak()
+	_semak(panel.visible and grid_expand.columns == 5
+			and r_portrait.position.x >= -0.5 and r_portrait.end.x <= 280.5
+			and r_portrait.position.y >= -0.5 and r_portrait.end.y <= 606.5
+			and r_portrait.end.x <= r_btn_portrait.position.x + 0.5
+			and saiz_portrait > 0.0 and saiz_portrait < 40.0,
+		"E5d: panel muat skrin iPhone 11 portrait 280x606, 5 lajur, petak %.0f px" % saiz_portrait)
+	await _tutup_panel()
+	get_window().size = Vector2i(853, 480)
+	await _tunggu(120)
+	_klik(btn_kanan)
+	await _tunggu(100)
+	var r_pc: Rect2 = panel.get_global_rect()
+	var saiz_pc: float = _saiz_petak()
+	_semak(panel.visible and grid_expand.columns == 5
+			and r_pc.position.x >= -0.5 and r_pc.end.x <= 853.5
+			and r_pc.position.y >= -0.5 and r_pc.end.y <= 480.5
+			and saiz_pc >= saiz_portrait,
+		"E5e: panel muat skrin PC 853x480, 5 lajur, petak %.0f px" % saiz_pc)
+	await _tutup_panel()
+	get_window().size = saiz_asal
+	await _tunggu(120)
 
 	await _uji_btn_slot(btn_kiri, "left_hand", IKON_TANGAN_KIRI, "E6")
 	await _uji_btn_slot(btn_backpack, "backpack", IKON_BACKPACK_LALAI, "E7")
@@ -288,9 +373,12 @@ func _jalan() -> void:
 	var senarai_exp: VBoxContainer = _hud.get("_senarai_expand") as VBoxContainer
 	var mesej = senarai_exp.get_node_or_null("MesejKosong") as Label if senarai_exp != null else null
 	_semak(_panel_terbuka() and _slot_terbuka() == "attachment"
-			and mesej != null and mesej.text.contains("No attachments")
-			and btn_unequip.visible and btn_unequip.disabled,
-		"E8: panel attachment kosong dengan mesej ringkas; butang unequip ada tetapi tidak aktif")
+			and grid_expand.columns == 5
+			and mesej != null and mesej.visible and mesej.text.contains("No attachments")
+			and btn_unequip.visible and btn_unequip.disabled
+			and btn_unequip.get_parent() != null
+			and btn_unequip.get_parent().get_parent() == grid_expand,
+		"E8: panel attachment kosong dalam grid 5 lajur; Unequip petak grid tidak aktif")
 	await _tutup_panel()
 	await _tunggu(40)
 
@@ -321,33 +409,45 @@ func _jalan() -> void:
 			and not senarai_kanan.has("item_0009"),
 		"E9: senarai tangan kanan hanya pistol/kapak/drill (%s)" % str(senarai_kanan))
 
-	# Equip Drill ke tangan kanan.
+	# Equip Drill ke tangan kanan: satu tekan item = equip dan panel terus tutup.
 	var btn_drill: Button = _butang_item(panel, "item_0045")
-	_semak(btn_drill != null, "E10a: butang Drill wujud dalam senarai tangan kanan")
+	_semak(btn_drill != null, "E10a: butang Drill wujud dalam grid tangan kanan")
 	_klik(btn_drill)
 	await _tunggu(100)
 	_semak(str(EquipSenjataRef.item_slot(_pemain, "right_hand")) == "item_0045"
-			and _ikon_btn(btn_kanan) == IKON_DRILL
-			and btn_unequip.visible and not btn_unequip.disabled,
+			and _ikon_btn(btn_kanan) == IKON_DRILL,
 		"E10: tekan Drill -> equip ke tangan kanan, ikon butang tukar")
+	_semak(not _panel_terbuka(), "E10a2: tekan item terus tutup panel expand")
 	if not mp_mode:
-		_semak(_qty("item_0045") == 0 and _butang_item(panel, "item_0045") == null,
-			"E10b: SP buang Drill dari inventori dan senarai dikemas kini")
+		_semak(_qty("item_0045") == 0,
+			"E10b: SP buang Drill dari inventori")
 	else:
 		_semak(str(EquipSenjataRef.item_slot(_pemain_jauh, "right_hand")) == "",
 			"E10b: MP tidak mengubah equip pemain jauh")
+	# Buka semula: senarai ikut inventori semasa, tile Unequip aktif.
+	_klik(btn_kanan)
+	await _tunggu(80)
+	_semak(_panel_terbuka() and btn_unequip.visible and not btn_unequip.disabled,
+		"E10c: buka semula panel -> tile Unequip aktif selepas equip")
+	if not mp_mode:
+		_semak(_butang_item(panel, "item_0045") == null,
+			"E10d: SP senarai dikemas kini tanpa Drill selepas equip")
 
-	# Unequip kembali kepada PNG lalai.
+	# Unequip kembali kepada PNG lalai; panel juga terus tutup.
 	_klik(btn_unequip)
 	await _tunggu(100)
 	_semak(str(EquipSenjataRef.item_slot(_pemain, "right_hand")) == ""
-			and _ikon_btn(btn_kanan) == IKON_TANGAN_KANAN
-			and btn_unequip.disabled
-			and _butang_item(panel, "item_0045") != null,
-		"E11: unequip -> slot kosong, ikon kembali lalai, Drill dalam senarai")
+			and _ikon_btn(btn_kanan) == IKON_TANGAN_KANAN,
+		"E11: unequip -> slot kosong, ikon kembali lalai")
+	_semak(not _panel_terbuka(), "E11a: tekan Unequip terus tutup panel")
 	if not mp_mode:
 		_semak(_qty("item_0045") == 1,
 			"E11b: SP unequip pulangkan Drill ke inventori")
+	_klik(btn_kanan)
+	await _tunggu(80)
+	_semak(_panel_terbuka() and _butang_item(panel, "item_0045") != null
+			and btn_unequip.disabled,
+		"E11c: buka semula -> Drill kembali dalam grid, tile Unequip tidak aktif")
 
 	# Tukar slot tanpa tutup: tekan tangan kiri terus pindah panel.
 	_klik(btn_kiri)
@@ -367,11 +467,15 @@ func _jalan() -> void:
 			and _ikon_btn(btn_kiri) == IKON_GUN
 			and str(EquipSenjataRef.item_slot(_pemain, "right_hand")) == "",
 		"E13: equip pistol ke tangan kiri; tangan kanan kekal kosong")
+	_semak(not _panel_terbuka(), "E13a: equip pistol tutup panel expand")
+	_klik(btn_kiri)
+	await _tunggu(80)
 	_klik(btn_unequip)
 	await _tunggu(100)
 	_semak(str(EquipSenjataRef.item_slot(_pemain, "left_hand")) == ""
 			and _ikon_btn(btn_kiri) == IKON_TANGAN_KIRI,
 		"E13b: unequip tangan kiri pulihkan ikon lalai")
+	_semak(not _panel_terbuka(), "E13c: unequip tangan kiri tutup panel expand")
 
 	# --- Drone: senarai drone sahaja, equip/unequip ---
 	# Tutup panel dahulu supaya keadaan bermula bersih.
@@ -395,18 +499,24 @@ func _jalan() -> void:
 	_klik(btn_drone_item)
 	await _tunggu(120)
 	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == "drone_ringan"
-			and _ikon_btn(btn_drone) == IKON_DRONE
-			and not btn_unequip.disabled,
+			and _ikon_btn(btn_drone) == IKON_DRONE,
 		"E16: tekan drone -> equip ke slot Drone, ikon butang tukar")
+	_semak(not _panel_terbuka(), "E16a: equip drone tutup panel expand")
 	if not mp_mode:
 		_semak(_qty("drone_ringan") == 0 and _qty("drone_sederhana") == 1,
 			"E16b: SP buang drone dipilih sahaja dari inventori")
-	_klik(btn_unequip)
-	await _tunggu(120)
+	_klik(btn_drone)
+	await _tunggu(80)
+	if _panel_terbuka() and _slot_terbuka() == "drone":
+		_semak(not btn_unequip.disabled, "E16c: buka semula drone -> tile Unequip aktif")
+		_klik(btn_unequip)
+		await _tunggu(120)
+	else:
+		_semak(false, "E16c: panel drone boleh dibuka semula selepas equip")
 	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == ""
-			and _ikon_btn(btn_drone) == IKON_DRONE_LALAI
-			and btn_unequip.disabled,
+			and _ikon_btn(btn_drone) == IKON_DRONE_LALAI,
 		"E17: unequip drone pulihkan ikon lalai butang_drone.png")
+	_semak(not _panel_terbuka(), "E17a: unequip drone tutup panel expand")
 
 	# --- Backpack: senarai item Aurora backpack, equip/unequip ---
 	await _tutup_panel()
@@ -422,15 +532,21 @@ func _jalan() -> void:
 	_klik(btn_bp)
 	await _tunggu(120)
 	_semak(str(EquipAuroraRef.item_slot(_pemain, "backpack")) == "item_0042"
-			and _ikon_btn(btn_backpack) == IKON_BACKPACK
-			and not btn_unequip.disabled,
+			and _ikon_btn(btn_backpack) == IKON_BACKPACK,
 		"E19: tekan backpack -> equip, ikon butang tukar ke jetpack")
-	_klik(btn_unequip)
-	await _tunggu(120)
+	_semak(not _panel_terbuka(), "E19a: equip backpack tutup panel expand")
+	_klik(btn_backpack)
+	await _tunggu(80)
+	if _panel_terbuka() and _slot_terbuka() == "backpack":
+		_semak(not btn_unequip.disabled, "E19b: buka semula backpack -> tile Unequip aktif")
+		_klik(btn_unequip)
+		await _tunggu(120)
+	else:
+		_semak(false, "E19b: panel backpack boleh dibuka semula selepas equip")
 	_semak(str(EquipAuroraRef.item_slot(_pemain, "backpack")) == ""
-			and _ikon_btn(btn_backpack) == IKON_BACKPACK_LALAI
-			and btn_unequip.disabled,
+			and _ikon_btn(btn_backpack) == IKON_BACKPACK_LALAI,
 		"E20: unequip backpack pulihkan ikon lalai butang_backpack.png")
+	_semak(not _panel_terbuka(), "E20a: unequip backpack tutup panel expand")
 
 	# --- Tiada regresi HUD kanan/kapal/beg/perabot ---
 	await _tutup_panel()
