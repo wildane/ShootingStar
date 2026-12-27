@@ -351,6 +351,7 @@ const NAMA_KAPAL_MAKS: int = 16
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 ## Bug 002-5: jarak ikon beg untuk penentuan ikon terdekat (kapal vs beg).
 const SkripBeg := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
+const IkonInteraksiRef := preload("res://scene/ui/IkonInteraksi.gd")
 ## Panel inventori kapal guna saiz panel Storage (264 x 472 px).
 const SAIZ_PANEL_INVENTORI := Vector2(264.0, 472.0)
 ## Kapasiti inventori kapal: bilangan JENIS barang. 40 jenis = 2 halaman grid
@@ -1751,7 +1752,10 @@ func _kapal_terdekat() -> bool:
 			return false
 	if jarak_ini > had_sendiri + 0.001:
 		return false
-	return not _beg_lebih_dekat(pemain, jarak_ini)
+	if _beg_lebih_dekat(pemain, jarak_ini):
+		return false
+	# Perabot yang lebih dekat memenangi satu slot ikon interaksi yang sama.
+	return not IkonInteraksiRef.perabot_lebih_dekat(pemain, jarak_ini)
 
 ## True bila ada beg dalam julat ikonnya dan lebih dekat daripada kapal ini.
 func _beg_lebih_dekat(pemain: Node2D, jarak_kapal: float) -> bool:

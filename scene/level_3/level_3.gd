@@ -4,6 +4,7 @@ const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const NPC_PESA := preload("res://npc/NpcPesa.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PintasanPapanKekunciRef := preload("res://scene/ui/PintasanPapanKekunci.gd")
+const IkonInteraksiRef := preload("res://scene/ui/IkonInteraksi.gd")
 
 var player_scene = preload("res://scene/astro/astro2.tscn")
 var local_player: CharacterBody2D
@@ -45,6 +46,7 @@ func _ready() -> void:
 	if not NetworkManager.aktif:
 		_bina_tutorial()
 	_bina_ikon_tembak()
+	_bina_ikon_interaksi()
 	
 	# Semua butang HUD kiri (Build, Inventory, Home, Drone, Threat, dll.)
 	# berbunyi klik. Butang dinamik memasang semula selepas ia dibina.
@@ -80,6 +82,14 @@ func _bina_ikon_tembak() -> void:
 	ikon_tembak.name = "IkonTembak"
 	ikon_tembak.add_to_group("HudKanan")
 	add_child(ikon_tembak)
+
+## Ikon interaksi perabot di sebelah kanan skrin (SP dan MP).
+func _bina_ikon_interaksi() -> void:
+	if has_node("IkonInteraksi"):
+		return
+	var nod = IkonInteraksiRef.new()
+	nod.name = "IkonInteraksi"
+	add_child(nod)
 
 
 func _bina_hud_hp_pemain() -> void:

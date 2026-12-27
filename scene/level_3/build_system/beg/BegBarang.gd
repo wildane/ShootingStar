@@ -5,6 +5,7 @@ const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const IkonInteraksiRef := preload("res://scene/ui/IkonInteraksi.gd")
 
 ## Beg barang yang jatuh bila pemain, perabot atau kapal musnah.
 ## Satu struktur simpanan yang sama dengan kapal/storage: setiap entri
@@ -273,7 +274,8 @@ func _beg_terdekat(pemain: Node2D) -> bool:
 			continue
 		if (nod as Node2D).global_position.distance_to(pemain.global_position) < jarak_ini - 0.001:
 			return false
-	return true
+	# Perabot yang lebih dekat memenangi satu slot ikon interaksi yang sama.
+	return not IkonInteraksiRef.perabot_lebih_dekat(pemain, jarak_ini)
 
 func _set_butang(dekat: bool, terdekat: bool, dalam_kapal: bool) -> void:
 	if dekat == _ui_dekat and terdekat == _ui_terdekat and dalam_kapal == _ui_dalam_kapal:
