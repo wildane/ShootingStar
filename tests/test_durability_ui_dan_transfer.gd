@@ -30,6 +30,16 @@ class WsPalsu extends RefCounted:
 			mesej.append(data)
 		return OK
 
+class PanelUjiKapal extends "res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd":
+	var hantar: Array = []
+	func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false,
+			indeks: int = -1, durability: int = -1, uid_item: String = "") -> void:
+		hantar.append({
+			"type": "kapal_pindah", "kapal": int(kapal.get_meta("id_server", 0)),
+			"id": id, "jumlah": jumlah, "arah": arah, "drag": drag,
+			"indeks": indeks, "durability": durability, "uid": uid_item,
+		})
+
 var lulus: bool = true
 var _pemain_uji: Node2D = null
 
@@ -43,14 +53,22 @@ func _semak(syarat: bool, mesej: String) -> void:
 	if not syarat:
 		lulus = false
 
-func _item(id: String, nama: String, dura: int = 100) -> Dictionary:
+func _item(id: String, nama: String, dura: int = 100, uid: String = "") -> Dictionary:
 	var d: Dictionary = {
 		"id": id, "nama": nama, "ikon": null, "ikon_path": "",
 		"scene_path": "", "kuantiti": 1,
 	}
 	if DurRef.ada(id):
 		d["durability"] = dura
+	if uid != "":
+		d["uid"] = uid
 	return d
+
+func _ada_uid_dura(senarai: Array, uid_item: String, dura: int) -> bool:
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and DurRef.uid(e) == uid_item and DurRef.nilai(e) == dura:
+			return true
+	return false
 
 func _set_inv(senarai: Array) -> void:
 	var inv := get_node_or_null("/root/InventoryManager")
@@ -296,6 +314,39 @@ func _uji_sp() -> void:
 			and _ada_dura(inv.senarai_barang, ID_BACKPACK, 100)
 			and kapal.get("simpanan").is_empty(),
 		"SP4: ambil satu Backpack pulangkan unit 79 tanpa sentuh unit 100")
+	# SP uid+durability: kapal save/load dan snapshot server tidak reset.
+	kapal.get("simpanan").clear()
+	_set_inv([
+		_item(ID_DRILL, "Drill", 37, "sp_d"),
+		_item(ID_BACKPACK, "Basic EVA Jetpack", 44, "sp_b"),
+	])
+	panel.call("_naik_semua")
+	await get_tree().process_frame
+	var simpanan_sp: Array = kapal.get("simpanan")
+	_semak(_ada_uid_dura(simpanan_sp, "sp_d", 37) and _ada_uid_dura(simpanan_sp, "sp_b", 44),
+		"SP9: kapal SP simpan uid + durability sebenar salinan")
+	var data_sp: Dictionary = kapal.call("get_data_simpanan_tambahan")
+	kapal.get("simpanan").clear()
+	kapal.call("pakai_data_simpanan_tambahan", data_sp)
+	var simpanan_sp2: Array = kapal.get("simpanan")
+	_semak(_ada_uid_dura(simpanan_sp2, "sp_d", 37) and _ada_uid_dura(simpanan_sp2, "sp_b", 44),
+		"SP10: save/load kapal SP kekal uid + durability")
+	kapal.call("pakai_data_simpanan_tambahan", {"simpanan_kapal": [
+		{"id": ID_DRILL, "nama": "Drill", "ikon_path": "", "scene_path": "",
+			"kuantiti": 1, "durability": 33},
+	]})
+	var simpanan_lama: Array = kapal.get("simpanan")
+	_semak(simpanan_lama.size() == 1 and DurRef.uid(simpanan_lama[0]) != ""
+			and DurRef.nilai(simpanan_lama[0]) == 33,
+		"SP11: data kapal lama tanpa uid dapat uid automatik dan durability 33 kekal")
+	kapal.set("_tanda_simpanan_server", "")
+	kapal.call("_pakai_simpanan_server", [{
+		"id": ID_DRILL, "nama": "Drill", "ikon_path": "", "scene_path": "",
+		"kuantiti": 1, "durability": 42, "uid": "srv_u",
+	}])
+	var simpanan_srv: Array = kapal.get("simpanan")
+	_semak(_ada_uid_dura(simpanan_srv, "srv_u", 42),
+		"SP12: snapshot server kapal kekal uid srv_u dan durability 42")
 	panel.queue_free()
 	kapal.queue_free()
 	await get_tree().process_frame
@@ -477,6 +528,38 @@ func _uji_server() -> void:
 	_semak(kapal.get("simpanan", []).is_empty() and _ada_dura(inv_kapal2, ID_BACKPACK, 79)
 			and _ada_dura(inv_kapal2, ID_BACKPACK, 100),
 		"M8: server kapal ke_beg pulangkan durability 79")
+
+	# Kapal MP: uid + durability server autoriti dua arah.
+	var kapal_uid: Dictionary = srv.call("_kapal_norm", {
+		"jenis": "kapal_kecil", "pemilik": email, "x": 0.0, "y": 0.0,
+		"penunggang": 1, "simpanan": [],
+	}, 1)
+	srv._kapal = {1: kapal_uid}
+	srv._inventori_klien = {email: [_item(ID_DRILL, "Drill", 55, "u_drill")]}
+	srv.call("_kapal_pindah", 1, {"kapal": 1, "id": ID_DRILL, "jumlah": 1,
+		"arah": "ke_kapal", "durability": 100, "uid": "u_drill"})
+	var kp_uid: Array = kapal_uid.get("simpanan", [])
+	_semak(kp_uid.size() == 1 and DurRef.uid(kp_uid[0]) == "u_drill"
+			and DurRef.nilai(kp_uid[0]) == 55,
+		"M8b: server kapal ke_kapal ikut uid dan durability server 55 (bukan 100 klien)")
+	srv.call("_kapal_pindah", 1, {"kapal": 1, "id": ID_DRILL, "jumlah": 1,
+		"arah": "ke_beg", "durability": 100, "uid": "u_drill"})
+	var inv_u: Array = srv.call("_konteks_inventori_email", email)
+	_semak(kapal_uid.get("simpanan", []).is_empty()
+			and _ada_uid_dura(inv_u, "u_drill", 55),
+		"M8c: server kapal ke_beg pulangkan salinan uid u_drill durability 55")
+	var norm_u: Dictionary = srv.call("_kapal_norm", {
+		"jenis": "kapal_kecil", "pemilik": email, "x": 0.0, "y": 0.0,
+		"penunggang": 1, "simpanan": [
+			{"id": ID_DRILL, "nama": "Drill", "ikon_path": "", "scene_path": "",
+				"kuantiti": 2, "durability": 40},
+		],
+	}, 1)
+	var norm_l: Array = norm_u.get("simpanan", [])
+	var uid_norm_unik: bool = norm_l.size() == 2 and DurRef.uid(norm_l[0]) != "" \
+		and DurRef.uid(norm_l[1]) != "" and DurRef.uid(norm_l[0]) != DurRef.uid(norm_l[1])
+	_semak(uid_norm_unik and DurRef.nilai(norm_l[0]) == 40 and DurRef.nilai(norm_l[1]) == 40,
+		"M8d: _kapal_norm bagi salinan lama berbilang uid unik dan durability sama")
 
 	# Drop dari pemain/kapal/beg/storan kekal durability dan pilih unit tepat.
 	srv._beg = {}
@@ -746,11 +829,68 @@ func _uji_server() -> void:
 			and EquipSenjataRef.item_slot(pemain_c, "right_hand") == ""
 			and EquipAuroraRef.dura_slot(pemain_c, "backpack") == 48,
 		"M28: klien equip_dura buang Drill rosak dan kemas kini Backpack 48")
+	_uji_mp_klien_kapal(srv, email)
 	mw.queue_free()
 	await get_tree().process_frame
 	EquipAuroraRef.set_slot_items(pemain_c, {})
 	EquipSenjataRef.set_slot_items(pemain_c, {})
 	srv.free()
+
+## MP klien: snapshot kapal bawa uid/durability; double-tap(_ambil), drag
+## (_pindah_satu) dan Down(_turun_semua) hantar uid sebenar dan server terima.
+func _uji_mp_klien_kapal(srv, email: String) -> void:
+	NetworkManager.aktif = true
+	NetworkManager.is_ready = true
+	NetworkManager.mod_server = false
+	SaveManager.sesi_mp = true
+	var kapal_node: Node2D = SHIP_SCENE.instantiate()
+	add_child(kapal_node)
+	kapal_node.set_meta("id_server", 99)
+	kapal_node.add_to_group("Spaceship")
+	var panel = PanelUjiKapal.new()
+	add_child(panel)
+	panel.sediakan(kapal_node, "kapal")
+	var kaedah: Array = ["double", "drag", "down"]
+	for kaedah_v in kaedah:
+		var m: String = str(kaedah_v)
+		var kapal_mp: Dictionary = srv.call("_kapal_norm", {
+			"jenis": "kapal_kecil", "pemilik": email, "x": 0.0, "y": 0.0,
+			"penunggang": 1, "simpanan": [],
+		}, 1)
+		srv._kapal = {99: kapal_mp}
+		srv._inventori_klien = {email: [_item(ID_DRILL, "Drill", 55, "u_mp")]}
+		srv.call("_kapal_pindah", 1, {"kapal": 99, "id": ID_DRILL, "jumlah": 1,
+			"arah": "ke_kapal", "durability": 55, "uid": "u_mp"})
+		kapal_node.set("_tanda_simpanan_server", "")
+		kapal_node.call("_pakai_simpanan_server",
+			(kapal_mp.get("simpanan", []) as Array).duplicate(true))
+		var snap: Array = kapal_node.get("simpanan")
+		if snap.size() != 1 or DurRef.uid(snap[0]) != "u_mp" or DurRef.nilai(snap[0]) != 55:
+			_semak(false, "M29-%s: snapshot kapal klien kekal uid/dura 55" % m)
+		panel.hantar.clear()
+		var entri: Dictionary = (kapal_node.get("simpanan") as Array)[0]
+		if m == "double":
+			panel.call("_ambil", entri, false)
+		elif m == "drag":
+			panel.call("_pindah_satu", entri, true)
+		else:
+			panel.call("_turun_semua")
+		var msg: Dictionary = panel.hantar[0] if not panel.hantar.is_empty() else {}
+		if not msg.is_empty():
+			srv.call("_kapal_pindah", 1, msg)
+		var inv_mp: Array = srv.call("_konteks_inventori_email", email)
+		_semak(not msg.is_empty() and str(msg.get("arah", "")) == "ke_beg"
+				and int(msg.get("durability", -1)) == 55 and str(msg.get("uid", "")) == "u_mp"
+				and kapal_mp.get("simpanan", []).is_empty()
+				and _ada_uid_dura(inv_mp, "u_mp", 55),
+			"M29-%s: MP ambil balik kapal berjaya dengan uid + durability 55" % m)
+	panel.queue_free()
+	kapal_node.queue_free()
+	NetworkManager.aktif = false
+	NetworkManager.is_ready = false
+	NetworkManager.socket = null
+	NetworkManager.pengangkutan = "ws"
+	SaveManager.sesi_mp = false
 
 func _jalan() -> void:
 	_pemain_uji = _buat_pemain()

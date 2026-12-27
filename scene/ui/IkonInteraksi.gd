@@ -881,7 +881,29 @@ func _sambung_isyarat_inventori() -> void:
 	if not inv.inventory_dikemaskini.is_connected(_on_inventori_hud_berubah):
 		inv.inventory_dikemaskini.connect(_on_inventori_hud_berubah)
 
+func _bersih_slot_hantu_hud() -> void:
+	var pemain: Node = pemain_tempatan(self)
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return
+	var mentah = inv.get("senarai_barang")
+	if typeof(mentah) != TYPE_ARRAY:
+		return
+	DurabilityRef.pastikan_uid_senarai(mentah)
+	var lain: Array = []
+	if is_inside_tree():
+		for nod in get_tree().get_nodes_in_group("Spaceship"):
+			if nod == null or not is_instance_valid(nod):
+				continue
+			var s = nod.get("simpanan")
+			if typeof(s) == TYPE_ARRAY:
+				lain.append_array(s)
+	DurabilityRef.bersih_uid_hantu(pemain, mentah, lain)
+
 func _on_inventori_hud_berubah() -> void:
+	_bersih_slot_hantu_hud()
 	if _panel_expand != null and is_instance_valid(_panel_expand) and _panel_expand.visible:
 		if _dalam_tindakan_expand:
 			_perlu_segar_expand = true
@@ -1086,6 +1108,7 @@ func _senarai_item_untuk_slot(slot: String) -> Array:
 	var mentah = inv.get("senarai_barang")
 	if typeof(mentah) != TYPE_ARRAY:
 		return hasil
+	_bersih_slot_hantu_hud()
 	DurabilityRef.pastikan_uid_senarai(mentah)
 	# Salinan dalam slot diutamakan: tunjuk salinan tepat (uid) yang dipakai
 	# untuk jenis itu sahaja; salinan lain jenis sama tidak disenaraikan.
@@ -1136,6 +1159,7 @@ func _segarkan_expand() -> void:
 			or _grid_expand == null or not is_instance_valid(_grid_expand):
 		return
 	_saiz_petak_expand = _kira_saiz_petak_expand()
+	_bersih_slot_hantu_hud()
 	var ada_equip: bool = _id_equipped(_slot_expand) != ""
 	var senarai: Array = _senarai_item_untuk_slot(_slot_expand)
 	if _butang_unequip.get_parent() != null:

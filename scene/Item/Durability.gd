@@ -389,6 +389,71 @@ static func data_aurora(pemain: Node, slot: String) -> Dictionary:
 		d["uid"] = u_a
 	return d
 
+## Bersihkan slot equipment/senjata yang masih mengingati uid atau id salinan
+## yang sudah tiada dalam inventori pemain. `senarai_lain` (contoh inventori
+## kapal) dipakai untuk mengesan uid yang jelas bukan lagi milik slot equipped.
+## Logik sama untuk SP dan MP; pulangkan true jika ada slot dibersihkan.
+static func bersih_uid_hantu(pemain: Node, senarai: Array, senarai_lain: Array = []) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	var uid_ada: Dictionary = {}
+	var id_ada: Dictionary = {}
+	for e in senarai:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = e
+		var id_e: String = str(d.get("id", ""))
+		if id_e == "" or int(d.get("kuantiti", 0)) <= 0:
+			continue
+		id_ada[id_e] = int(id_ada.get(id_e, 0)) + int(d.get("kuantiti", 1))
+		var u_e: String = uid(d)
+		if u_e != "":
+			uid_ada[u_e] = true
+	var uid_lain: Dictionary = {}
+	for e2 in senarai_lain:
+		if typeof(e2) != TYPE_DICTIONARY:
+			continue
+		var u_l: String = uid(e2)
+		if u_l != "":
+			uid_lain[u_l] = true
+	var legacy: bool = not bool(pemain.get_meta("equip_dipindah", false))
+	var berubah: bool = false
+	for slot_v in EquipSenjataRef.SLOTS:
+		var s_tw: String = str(slot_v)
+		var id_tw: String = EquipSenjataRef.item_slot(pemain, s_tw)
+		if id_tw == "":
+			continue
+		var u_tw: String = EquipSenjataRef.uid_slot(pemain, s_tw)
+		if u_tw == "":
+			u_tw = uid(EquipSenjataRef.data_slot(pemain, s_tw))
+		var hantu: bool = u_tw != "" and uid_lain.has(u_tw)
+		if not hantu and legacy:
+			if u_tw != "":
+				hantu = not uid_ada.has(u_tw)
+			else:
+				hantu = int(id_ada.get(id_tw, 0)) <= 0
+		if hantu:
+			EquipSenjataRef.set_slot(pemain, s_tw, "", {})
+			berubah = true
+	for slot_a in EquipAuroraRef.SLOTS:
+		var s_au: String = str(slot_a)
+		var id_au: String = EquipAuroraRef.item_slot(pemain, s_au)
+		if id_au == "":
+			continue
+		var u_au: String = EquipAuroraRef.uid_slot(pemain, s_au)
+		var hantu_a: bool = u_au != "" and uid_lain.has(u_au)
+		if not hantu_a and legacy:
+			if u_au != "":
+				hantu_a = not uid_ada.has(u_au)
+			else:
+				hantu_a = int(id_ada.get(id_au, 0)) <= 0
+		if hantu_a:
+			EquipAuroraRef.set_slot(pemain, s_au, false)
+			EquipAuroraRef.set_uid(pemain, s_au, "")
+			EquipAuroraRef.set_dura(pemain, s_au, MAX)
+			berubah = true
+	return berubah
+
 ## Semua item peralatan/senjata yang sedang dipakai: [{slot, jenis, data}].
 static func senarai_dipakai(pemain: Node) -> Array:
 	var hasil: Array = []

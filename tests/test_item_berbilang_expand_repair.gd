@@ -14,6 +14,7 @@ extends Node2D
 const IKON := preload("res://scene/ui/IkonInteraksi.gd")
 const SHIP_PANEL := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
+const SHIP_SCENE := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const DurRef := preload("res://scene/Item/Durability.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
@@ -784,6 +785,65 @@ func _uji_mp() -> void:
 	_semak(not eq_mp.is_empty() and str(eq_mp.get("nama", "")).ends_with("(equipped)")
 			and DurRef.uid(eq_mp.get("data", {})) == "mp_new",
 		"M14: panel Repair MP senaraikan drill equipped mp_new dengan label (equipped)")
+
+	# M15: slot equipped/expand clear bila uid yang diingat sudah pindah ke kapal.
+	var kapal_uji: Node2D = SHIP_SCENE.instantiate()
+	add_child(kapal_uji)
+	kapal_uji.add_to_group("Spaceship")
+	(kapal_uji.get("simpanan") as Array).clear()
+	(kapal_uji.get("simpanan") as Array).append(_item(ID_DRILL, "Drill", 33, "ghost_u"))
+	_set_inv([])
+	EquipSenjataRef.set_slot(_pemain, "right_hand", ID_DRILL,
+		{"id": ID_DRILL, "nama": "Drill", "durability": 33, "uid": "ghost_u"})
+	_hud.call("_bersih_slot_hantu_hud")
+	_hud.call("_kemas_kini_slot", _pemain)
+	_semak(EquipSenjataRef.item_slot(_pemain, "right_hand") == ""
+			and EquipSenjataRef.uid_slot(_pemain, "right_hand") == "",
+		"M15: slot HUD clear bila uid hantu sudah tiada dalam beg (ada dalam kapal)")
+	await _buka_slot("right_hand")
+	var senarai_ghost: Array = _hud.call("_senarai_item_untuk_slot", "right_hand") as Array
+	_semak(senarai_ghost.is_empty() and _bil_butang_expand(ID_DRILL) == 0,
+		"M16: expand kosong dan tunjuk keadaan sebenar selepas uid hantu dibersihkan")
+	_tutup_hud()
+	# Panel kapal: slot Aurora uid hantu + pilihan tool stale dibersihkan.
+	EquipAuroraRef.set_slot_items(_pemain, {"backpack": ID_BACKPACK})
+	EquipAuroraRef.set_uid(_pemain, "backpack", "ghost_b")
+	EquipAuroraRef.set_dura(_pemain, "backpack", 44)
+	_set_inv([])
+	(kapal_uji.get("simpanan") as Array).append(_item(ID_BACKPACK, "Basic EVA Jetpack", 44, "ghost_b"))
+	var panel_kapal = SHIP_PANEL.new()
+	add_child(panel_kapal)
+	panel_kapal.sediakan(kapal_uji, "kapal")
+	var pil: Dictionary = panel_kapal.get("_pilihan_tool_weapon")
+	pil["right_hand"] = ID_DRILL
+	panel_kapal.call("segarkan")
+	_semak(EquipAuroraRef.item_slot(_pemain, "backpack") == ""
+			and EquipAuroraRef.uid_slot(_pemain, "backpack") == ""
+			and str(pil.get("right_hand", "")) == "",
+		"M17: panel kapal clear slot Aurora uid hantu dan pilihan tool stale")
+	panel_kapal.queue_free()
+	kapal_uji.queue_free()
+	await _tunggu(40)
+
+	# M18: join/relog pulihkan peta uid slot, bukan hanya durability.
+	var pw := _buat_pemain("PemainRelogUid")
+	mw.call("_pakai_equipment_tersimpan", pw, {
+		"tool_weapon": {"right_hand": ID_DRILL},
+		"tool_weapon_dura": {"right_hand": 61},
+		"tool_weapon_uid": {"right_hand": "relog_u"},
+		"peralatan": {"backpack": ID_BACKPACK},
+		"peralatan_dura": {"backpack": 62},
+		"peralatan_uid": {"backpack": "relog_b"},
+	})
+	_semak(EquipSenjataRef.item_slot(pw, "right_hand") == ID_DRILL
+			and EquipSenjataRef.uid_slot(pw, "right_hand") == "relog_u"
+			and DurRef.nilai(EquipSenjataRef.data_slot(pw, "right_hand")) == 61
+			and EquipAuroraRef.item_slot(pw, "backpack") == ID_BACKPACK
+			and EquipAuroraRef.uid_slot(pw, "backpack") == "relog_b"
+			and EquipAuroraRef.dura_slot(pw, "backpack") == 62,
+		"M18: _pakai_equipment_tersimpan pulih uid + durability slot tool dan Aurora")
+	pw.queue_free()
+	await _tunggu(40)
 	mw.queue_free()
 	NetworkManager.aktif = false
 	NetworkManager.is_ready = false

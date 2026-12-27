@@ -654,6 +654,12 @@ func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
 			"tool_weapon": data.get("tool_weapon_dura", {}),
 			"peralatan": data.get("peralatan_dura", {}),
 		})
+	# Pulihkan peta uid slot yang sama seperti mesej equip_dura supaya slot
+	# expand/equipped kekal menunjuk salinan sebenar selepas join/relog.
+	if typeof(data.get("tool_weapon_uid", null)) == TYPE_DICTIONARY:
+		EquipSenjataRef.pakai_uid_map(pemain, data.get("tool_weapon_uid", {}))
+	if typeof(data.get("peralatan_uid", null)) == TYPE_DICTIONARY:
+		EquipAuroraRef.pakai_uid_map(pemain, data.get("peralatan_uid", {}))
 	# Equipment MP dipulihkan daripada rekod server; unit equipped tidak lagi
 	# berada dalam inventori, jadi baki non-stack dalam beg kekal kelihatan.
 	pemain.set_meta("equip_dipindah", true)

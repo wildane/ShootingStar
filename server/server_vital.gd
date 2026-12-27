@@ -741,7 +741,16 @@ func _data_tool_weapon_asas(id_item: String) -> Dictionary:
 	}
 
 ## Pindah 1 unit tool/Gun/dron antara inventori server dan satu slot tangan/dron.
+## Semua laluan (termasuk tolak) dibalas equip_dura supaya slot optimistik klien
+## kembali sepadan dengan keadaan server.
 func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
+		id_item: String, slot: String, pakai: bool, dura_pilih: int = -1,
+		uid_pilih: String = "") -> void:
+	_equip_aksi_tw_teras(id, email, klien, id_item, slot, pakai, dura_pilih, uid_pilih)
+	if _klien.has(id):
+		_hantar_equip_dura(id)
+
+func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 		id_item: String, slot: String, pakai: bool, dura_pilih: int = -1,
 		uid_pilih: String = "") -> void:
 	if slot != "left_hand" and slot != "right_hand" and slot != "drone":
@@ -840,6 +849,11 @@ func _migrasi_equip_lama_mp(email: String, rekod: Dictionary) -> void:
 ## Pindah 1 unit equipment antara inventori server dan slot equipment pemain.
 ## Klien menghantar niat; server yang tolak/tambah inventori dan simpan state.
 func _equip_aksi(id: int, data: Dictionary) -> void:
+	_equip_aksi_teras(id, data)
+	if _klien.has(id):
+		_hantar_equip_dura(id)
+
+func _equip_aksi_teras(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
 	var email := _email_klien(id)
@@ -852,7 +866,7 @@ func _equip_aksi(id: int, data: Dictionary) -> void:
 	var dura_pilih: int = int(data.get("durability", -1))
 	var uid_pilih: String = str(data.get("uid", ""))
 	if slot == "left_hand" or slot == "right_hand" or slot == "drone":
-		_equip_aksi_tw(id, email, klien, id_item, slot, pakai, dura_pilih, uid_pilih)
+		_equip_aksi_tw_teras(id, email, klien, id_item, slot, pakai, dura_pilih, uid_pilih)
 		return
 	if slot == "suit":
 		_hantar_inventori(id)

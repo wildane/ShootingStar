@@ -1121,6 +1121,8 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 				"kuantiti": 1,
 			}
 			DurabilityRef.salin_dura(data, entri_baru)
+			if DurabilityRef.ada(id) and DurabilityRef.uid(entri_baru) == "":
+				DurabilityRef.pastikan_uid(entri_baru)
 			simpanan.append(entri_baru)
 			masuk += 1
 		if masuk > 0:
@@ -1139,6 +1141,8 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 			"kuantiti": 0,
 		}
 		DurabilityRef.salin_dura(data, entri)
+		if DurabilityRef.ada(id) and DurabilityRef.uid(entri) == "":
+			DurabilityRef.pastikan_uid(entri)
 		simpanan.append(entri)
 	entri.set("kuantiti", int(entri.get("kuantiti", 0)) + banyak)
 	SPR.tambah_tamat(entri, banyak, data.get("masa_tamat", []), -1.0, true)
@@ -1215,6 +1219,9 @@ func get_data_simpanan_tambahan() -> Dictionary:
 				"scene_path": str(entri.get("scene_path", "")),
 				"kuantiti": int(entri.get("kuantiti", 0)),
 			}
+			DurabilityRef.siapkan(e_simpan, entri)
+			if DurabilityRef.ada(str(entri.get("id", ""))) and DurabilityRef.uid(e_simpan) == "":
+				DurabilityRef.pastikan_uid(e_simpan)
 			if entri.has("masa_tamat"):
 				e_simpan["masa_tamat"] = entri.get("masa_tamat")
 			if entri.has("timer_pause_mula"):
@@ -1248,6 +1255,9 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 			"scene_path": scene_path,
 			"kuantiti": banyak,
 		}
+		DurabilityRef.siapkan(e_baru, entri)
+		if DurabilityRef.ada(str(entri.get("id", ""))) and DurabilityRef.uid(e_baru) == "":
+			DurabilityRef.pastikan_uid(e_baru)
 		if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
 			StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
 		simpanan.append(e_baru)
@@ -2329,6 +2339,8 @@ func _pakai_simpanan_server(senarai: Array) -> void:
 			"scene_path": scene_path,
 			"kuantiti": banyak,
 		}
+		# Snapshot server mesti kekalkan durability dan uid sebenar salinan.
+		DurabilityRef.siapkan(e_baru, entri)
 		if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
 			StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
 		simpanan.append(e_baru)

@@ -1223,6 +1223,7 @@ func segarkan() -> void:
 			anak.queue_free()
 
 	var senarai_kapal: Array = _senarai_kapal()
+	_bersih_slot_hantu()
 	var senarai_beg: Array = _senarai_beg()
 	_halaman_kapal = clampi(_halaman_kapal, 0, _bilangan_halaman(senarai_kapal.size()) - 1)
 	_halaman_beg = clampi(_halaman_beg, 0, _bilangan_halaman(senarai_beg.size()) - 1)
@@ -1250,7 +1251,8 @@ func _senarai_kapal() -> Array:
 	var simpanan = kapal.get("simpanan")
 	if simpanan == null:
 		return hasil
-	DurabilityRef.pastikan_uid_senarai(simpanan)
+	if not _kapal_mp():
+		DurabilityRef.pastikan_uid_senarai(simpanan)
 	for entri in simpanan:
 		if typeof(entri) != TYPE_DICTIONARY:
 			continue
@@ -1303,7 +1305,8 @@ func _senarai_beg() -> Array:
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return hasil
-	DurabilityRef.pastikan_uid_senarai(inv.senarai_barang)
+	if not _kapal_mp():
+		DurabilityRef.pastikan_uid_senarai(inv.senarai_barang)
 	var sembunyi: Dictionary = _unit_equip_tersembunyi()
 	var sembunyi_uid: Dictionary = _unit_equip_uid_tersembunyi()
 	for barang in inv.senarai_barang:
@@ -2590,8 +2593,56 @@ func _senarai_inventori_pemain() -> Array:
 	var senarai = inv.get("senarai_barang")
 	if typeof(senarai) != TYPE_ARRAY:
 		return []
-	DurabilityRef.pastikan_uid_senarai(senarai)
+	if not (NetworkManager.aktif and not NetworkManager.mod_server):
+		DurabilityRef.pastikan_uid_senarai(senarai)
 	return senarai
+
+## Bersihkan slot/pilihan yang masih mengingati uid atau id salinan yang sudah
+## tiada dalam inventori pemain (contoh dipindah ke kapal atau dibuang).
+func _bersih_slot_hantu(pemain: Node = null) -> void:
+	if pemain == null:
+		pemain = _pemain_tempatan()
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var senarai_p: Array = _senarai_inventori_pemain()
+	var senarai_k: Array = []
+	if kapal != null and is_instance_valid(kapal):
+		var s = kapal.get("simpanan")
+		if typeof(s) == TYPE_ARRAY:
+			senarai_k = s
+	DurabilityRef.bersih_uid_hantu(pemain, senarai_p, senarai_k)
+	for slot_v in EquipSenjataRef.SLOTS:
+		var s_tw: String = str(slot_v)
+		var aktif: String = EquipSenjataRef.item_slot(pemain, s_tw)
+		var ingat: String = str(_pilihan_tool_weapon.get(s_tw, ""))
+		if aktif == "" and ingat != "":
+			if _bilangan_di_beg(ingat) <= 0:
+				_pilihan_tool_weapon[s_tw] = ""
+		elif aktif != "" and ingat != "" and aktif != ingat:
+			_pilihan_tool_weapon[s_tw] = aktif
+
+## Data sumber MP yang sah untuk dihantar ke server (uid + durability sebenar).
+func _data_mp_tersah(data: Dictionary, dari_kapal: bool) -> Dictionary:
+	var id := str(data.get("id", ""))
+	if id == "" or not DurabilityRef.ada(id):
+		return data
+	var senarai: Array = []
+	if dari_kapal:
+		if kapal != null and is_instance_valid(kapal):
+			var s = kapal.get("simpanan")
+			if typeof(s) == TYPE_ARRAY:
+				senarai = s
+	else:
+		senarai = _senarai_inventori_pemain()
+	var u: String = DurabilityRef.uid(data)
+	if u != "":
+		var idx_u: int = DurabilityRef.cari_indeks_uid(senarai, u)
+		if idx_u >= 0 and str((senarai as Array)[idx_u].get("id", "")) == id:
+			return senarai[idx_u]
+	var idx_i: int = DurabilityRef.cari_indeks_identiti(senarai, data)
+	if idx_i >= 0 and str((senarai as Array)[idx_i].get("id", "")) == id:
+		return senarai[idx_i]
+	return data
 
 ## Berat semasa destinasi bagi had berat: pemain 1000, kapal 10000 termasuk
 ## inventori pemain. Jenis lain tiada had.
@@ -2840,8 +2891,9 @@ func _pindah_satu(data: Dictionary, dari_kapal: bool) -> void:
 		return
 	# Part 14: beg hanya untuk mengambil barang; simpan ke beg menyusul Part 13.
 	if _kapal_mp():
-		var dura_p: int = DurabilityRef.nilai(data) if DurabilityRef.ada(id) else -1
-		var uid_p: String = DurabilityRef.uid(data) if DurabilityRef.ada(id) else ""
+		var data_mp: Dictionary = _data_mp_tersah(data, dari_kapal)
+		var dura_p: int = DurabilityRef.nilai(data_mp) if DurabilityRef.ada(id) else -1
+		var uid_p: String = DurabilityRef.uid(data_mp) if DurabilityRef.ada(id) else ""
 		_hantar_pindah_mp(id, 1, "ke_beg" if dari_kapal else "ke_kapal", false, -1, dura_p, uid_p)
 		return
 	var kapal_ok: bool = kapal != null and is_instance_valid(kapal)
@@ -2912,8 +2964,9 @@ func _simpan(data: Dictionary, sebagai_seret: bool = true) -> void:
 		diminta = 1
 	var indeks_src: int = InventoriSusunRef.cari_indeks_entri(senarai_p, data) if stack_berbilang else -1
 	if _kapal_mp():
-		var dura_mp: int = DurabilityRef.nilai(data) if (not boleh_stack and DurabilityRef.ada(id)) else -1
-		var uid_mp: String = DurabilityRef.uid(data) if (not boleh_stack and DurabilityRef.ada(id)) else ""
+		var data_mp: Dictionary = _data_mp_tersah(data, false) if not boleh_stack else data
+		var dura_mp: int = DurabilityRef.nilai(data_mp) if (not boleh_stack and DurabilityRef.ada(id)) else -1
+		var uid_mp: String = DurabilityRef.uid(data_mp) if (not boleh_stack and DurabilityRef.ada(id)) else ""
 		_hantar_pindah_mp(id, diminta, "ke_kapal", sebagai_seret, indeks_src if stack_berbilang else -1, dura_mp, uid_mp)
 		return
 	if not bool(kapal.call("boleh_simpan", id)):
@@ -3001,8 +3054,9 @@ func _ambil(data: Dictionary, sebagai_seret: bool = true) -> void:
 		diminta = 1
 	var indeks_src: int = InventoriSusunRef.cari_indeks_entri(senarai_k, data) if stack_berbilang else -1
 	if _kapal_mp():
-		var dura_mp: int = DurabilityRef.nilai(data) if (not boleh_stack and DurabilityRef.ada(id)) else -1
-		var uid_mp: String = DurabilityRef.uid(data) if (not boleh_stack and DurabilityRef.ada(id)) else ""
+		var data_mp: Dictionary = _data_mp_tersah(data, true) if not boleh_stack else data
+		var dura_mp: int = DurabilityRef.nilai(data_mp) if (not boleh_stack and DurabilityRef.ada(id)) else -1
+		var uid_mp: String = DurabilityRef.uid(data_mp) if (not boleh_stack and DurabilityRef.ada(id)) else ""
 		_hantar_pindah_mp(id, diminta, "ke_beg", sebagai_seret, indeks_src if stack_berbilang else -1, dura_mp, uid_mp)
 		return
 	var banyak: int = _kuantiti_ikut_berat("pemain", id, diminta)

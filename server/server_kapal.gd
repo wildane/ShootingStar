@@ -162,13 +162,22 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 				"kuantiti": banyak,
 			}
 			DurabilityRef.siapkan(entri_simpan, e)
+			if DurabilityRef.ada(id_simpan) and DurabilityRef.uid(entri_simpan) == "":
+				DurabilityRef.pastikan_uid(entri_simpan)
+				_kapal_kotor = true
 			if StatusPemainRef.adalah_makanan_bertimer(str(e.get("id", ""))):
 				StatusPemainRef.muat_tamat_berhenti(entri_simpan, e)
 			if (not boleh_stack_item(str(e.get("id", ""))) or DurabilityRef.ada(str(e.get("id", "")))) and banyak > 1:
-				for _i in banyak:
+				for i_banyak in banyak:
 					var satu_k: Dictionary = entri_simpan.duplicate(true)
 					satu_k["kuantiti"] = 1
-					simpanan.append(satu_k)
+					if DurabilityRef.ada(id_simpan):
+						if i_banyak == 0:
+							DurabilityRef.pastikan_uid(satu_k)
+						else:
+							satu_k["uid"] = DurabilityRef.uid_baru()
+						satu_k["durability"] = DurabilityRef.nilai(entri_simpan)
+						simpanan.append(satu_k)
 			else:
 				simpanan.append(entri_simpan)
 	var upgrade: Dictionary = {}
@@ -431,6 +440,8 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 				"kuantiti": 1,
 			}
 			DurabilityRef.siapkan(satu_s, item)
+			if DurabilityRef.ada(id_item) and DurabilityRef.uid(satu_s) == "":
+				DurabilityRef.pastikan_uid(satu_s)
 			(k["simpanan"] as Array).append(satu_s)
 			masuk += 1
 		if masuk > 0:
@@ -448,6 +459,8 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 			"kuantiti": 0,
 		}
 		DurabilityRef.siapkan(entri, item)
+		if DurabilityRef.ada(id_item) and DurabilityRef.uid(entri) == "":
+			DurabilityRef.pastikan_uid(entri)
 		(k["simpanan"] as Array).append(entri)
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + jumlah
 	StatusPemainRef.tambah_tamat(entri, jumlah, item.get("masa_tamat", []), -1.0, true)
@@ -639,11 +652,16 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			_hantar_kapal_kepada(id)
 			return
 		var masa_ke_kapal: Array = StatusPemainRef.salin_tamat(jumpa, jumlah)
-		if dura_kirim < 0 and DurabilityRef.ada(id_item):
-			dura_kirim = DurabilityRef.nilai(jumpa)
+		# Durability dan uid salinan yang dipindah ikut sumber server, bukan
+		# nilai klien yang mungkin basi (contoh 100 selepas snapshot lama).
+		var dura_ke_kapal: int = DurabilityRef.nilai(jumpa)
+		if DurabilityRef.ada(id_item):
+			dura_kirim = dura_ke_kapal
 		var item_kapal: Dictionary = jumpa.duplicate(true)
 		if DurabilityRef.ada(id_item):
-			DurabilityRef.set_nilai(item_kapal, dura_kirim)
+			DurabilityRef.set_nilai(item_kapal, dura_ke_kapal)
+			DurabilityRef.siapkan(item_kapal, jumpa)
+			DurabilityRef.pastikan_uid(item_kapal)
 		var ok_tolak: bool = false
 		if idx_src >= 0:
 			ok_tolak = InventoriSusunRef.tolak_entri_kuantiti(senarai, idx_src, jumlah) == jumlah
@@ -711,6 +729,9 @@ func _kapal_pindah(id: int, data: Dictionary) -> void:
 			"scene_path": str(entri.get("scene_path", "")),
 			"masa_tamat": StatusPemainRef.salin_tamat(entri, jumlah),
 		})
+		DurabilityRef.siapkan(salinan, entri)
+		if DurabilityRef.ada(id_item) and DurabilityRef.uid(salinan) == "":
+			DurabilityRef.pastikan_uid(salinan)
 		if idx_k >= 0:
 			if InventoriSusunRef.tolak_entri_kuantiti(senarai_k, idx_k, jumlah) < jumlah:
 				_hantar_inventori(id)
