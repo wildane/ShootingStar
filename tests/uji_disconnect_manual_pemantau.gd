@@ -98,11 +98,43 @@ func _jalan() -> void:
 		"MPM7: server masih hantar grace 30 saat (%.1f)" % float(NetworkManager.masa_grace_putus))
 	var sesi_awal := int(NetworkManager.get("_sesi_sambungan"))
 
-	# Tunggu level MP dimuatkan.
-	var ada_level := await _tunggu_sehingga(6000, func():
+	# Selepas Connect berjaya, skrin Select Character 3 slot dipaparkan dahulu.
+	var ada_select := await _tunggu_sehingga(6000, func():
+		var m := _menu_semasa()
+		if m == null:
+			return false
+		var sel := m.get_node_or_null("UIRoot/HalamanSelectCharacter") as Control
+		return sel != null and sel.visible and NetworkManager.karakter_senarai_diterima)
+	_semak(ada_select, "MPM7b: skrin Select Character terbuka selepas Connect")
+	if not ada_select:
+		await _selesai()
+		return
+	var menu_semasa := _menu_semasa()
+	var select := menu_semasa.get_node("UIRoot/HalamanSelectCharacter") as Control
+	var slot_pilih := -1
+	for i in range(3):
+		if typeof(NetworkManager.karakter_tersimpan[i]) == TYPE_DICTIONARY:
+			slot_pilih = i
+			break
+	if slot_pilih < 0:
+		NetworkManager.cipta_karakter(0, {
+			"nama_pemain": "PutusSatu", "jantina": "lelaki",
+			"warna_kulit": 1, "warna_rambut": 2, "gaya_rambut": 30,
+		})
+		await _tunggu_sehingga(3000, func(): return typeof(NetworkManager.karakter_tersimpan[0]) == TYPE_DICTIONARY)
+		slot_pilih = 0
+	_semak(slot_pilih >= 0 and typeof(NetworkManager.karakter_tersimpan[slot_pilih]) == TYPE_DICTIONARY,
+		"MPM7c: akaun ada karakter untuk dipilih (slot %d)" % slot_pilih)
+	if slot_pilih < 0:
+		await _selesai()
+		return
+	select.emit_signal("pilih_diminta", slot_pilih)
+
+	# Tunggu level MP dimuatkan selepas karakter dipilih.
+	var ada_level := await _tunggu_sehingga(8000, func():
 		var cs := get_tree().current_scene
 		return cs != null and cs.scene_file_path == "res://scene/level_3/level_3.tscn")
-	_semak(ada_level, "MPM8: level MP terbuka selepas sambung manual")
+	_semak(ada_level, "MPM8: level MP terbuka selepas pilih karakter")
 	if not ada_level:
 		await _selesai()
 		return

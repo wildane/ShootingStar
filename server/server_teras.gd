@@ -3,6 +3,7 @@ extends Node
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
+const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
 
 ## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.
 func boleh_stack_item(id_item: String) -> bool:
@@ -36,6 +37,9 @@ const StorageActualRef := preload("res://scene/level_3/build_system/storage/stor
 ## Lokasi pemain terakhir disimpan supaya bila pemain masuk semula, dia
 ## terus muncul di lokasi terakhir (bukan posisi (0,0)).
 const FAIL_LOKASI := "user://pemain_lokasi.json"
+## Karakter MP ikut akaun (email): {email: [profil|null, profil|null, profil|null]}
+## sehingga 3 slot setiap akaun. Disemak dan disimpan oleh server sahaja.
+const FAIL_KARAKTER := "user://pemain_karakter.json"
 ## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
 ## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
 ## hanya hantar tindakan buang/pindah item.
@@ -126,6 +130,7 @@ var _seed_dunia := 0
 var _dunia: Node = null
 var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
+var _karakter_klien: Dictionary = {} # email -> Array 3 slot (profil atau null)
 var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...] (nama server semasa)
 var _radar_kotor := false
 ## Kepingan radar yang menunggu dihantar: id -> {seq, bahagian, indeks, jumlah}.
@@ -642,6 +647,97 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 	if klien.has("warna_rambut"):
 		hasil["warna_rambut"] = clampi(int(klien.get("warna_rambut", 0)), 0, 23)
 	return hasil
+
+## Kunci email untuk storan karakter (huruf kecil supaya akaun sama konsisten).
+func _kunci_email_karakter(email: String) -> String:
+	return email.strip_edges().to_lower()
+
+## Normalisasi satu profil karakter menggunakan logik player creation SP.
+## Pulangkan null jika data rosak atau nama kosong.
+func _normalis_karakter(nilai) -> Variant:
+	if typeof(nilai) != TYPE_DICTIONARY:
+		return null
+	var d: Dictionary = nilai
+	var mentah_nama := str(d.get("nama_pemain", d.get("nama", ""))).strip_edges()
+	if mentah_nama == "":
+		return null
+	var profil: Dictionary = ProfilPemainRef.normalisasi(d)
+	if str(profil.get("nama_pemain", "")).strip_edges() == "":
+		return null
+	return profil
+
+## Senarai 3 slot karakter untuk satu akaun. Slot kosong = null.
+func _karakter_untuk_email(email: String) -> Array:
+	var kunci := _kunci_email_karakter(email)
+	if not _karakter_klien.has(kunci):
+		_karakter_klien[kunci] = [null, null, null]
+	var senarai = _karakter_klien[kunci]
+	if typeof(senarai) != TYPE_ARRAY:
+		senarai = [null, null, null]
+		_karakter_klien[kunci] = senarai
+	while senarai.size() < 3:
+		senarai.append(null)
+	if senarai.size() > 3:
+		senarai.resize(3)
+	return senarai
+
+## Semakan nama unik di server: banding tanpa mengira huruf besar/kecil
+## merentas semua akaun dan semua slot. Dipanggil dalam _mesej_masuk yang
+## berurutan supaya dua klien serentak tidak boleh cipta nama sama.
+func _nama_karakter_wujud(nama_kunci: String) -> bool:
+	var kunci := nama_kunci.strip_edges().to_lower()
+	if kunci == "":
+		return true
+	for email in _karakter_klien.keys():
+		var senarai = _karakter_klien[email]
+		if typeof(senarai) != TYPE_ARRAY:
+			continue
+		for profil in senarai:
+			if typeof(profil) != TYPE_DICTIONARY:
+				continue
+			var nama := str((profil as Dictionary).get("nama_pemain", "")).strip_edges().to_lower()
+			if nama != "" and nama == kunci:
+				return true
+	return false
+
+## Muat senarai karakter semua akaun daripada fail server.
+func _muat_karakter() -> void:
+	_karakter_klien.clear()
+	if not FileAccess.file_exists(FAIL_KARAKTER):
+		return
+	var f := FileAccess.open(FAIL_KARAKTER, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for kunci in data.keys():
+		var email := str(kunci).strip_edges()
+		if not SkripNetwork.email_sah(email):
+			continue
+		var mentah = data[kunci]
+		if typeof(mentah) != TYPE_ARRAY:
+			continue
+		var senarai: Array = [null, null, null]
+		for i in range(mini(3, (mentah as Array).size())):
+			senarai[i] = _normalis_karakter((mentah as Array)[i])
+		_karakter_klien[_kunci_email_karakter(email)] = senarai
+	print("[Server] %d akaun karakter dimuatkan" % _karakter_klien.size())
+
+## Simpan senarai karakter semua akaun ke fail server (atomik melalui .tmp).
+func _simpan_karakter() -> void:
+	var data := {}
+	for kunci in _karakter_klien.keys():
+		var senarai: Array = _karakter_untuk_email(str(kunci))
+		data[str(kunci)] = senarai.duplicate(true)
+	var tmp := FAIL_KARAKTER + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(FAIL_KARAKTER))
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).
 func _muat_lokasi() -> void:

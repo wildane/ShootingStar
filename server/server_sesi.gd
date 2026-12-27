@@ -57,6 +57,7 @@ func _ready() -> void:
 	print("[Server] Mendengar ENet di udp://0.0.0.0:%d" % port_enet)
 	_muat_nama_server()
 	_muat_lokasi()
+	_muat_karakter()
 	_muat_inventori()
 	_muat_vital()
 	_muat_radar()
@@ -697,6 +698,75 @@ func _mesej_masuk(id: int, teks: String) -> void:
 				else:
 					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
 					_tutup_soket_klien(id, 1008, "Valid email is required")
+		"minta_karakter":
+			if _klien.has(id):
+				var email_k := str(_klien[id].get("email", "")).strip_edges()
+				if not SkripNetwork.email_sah(email_k):
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Valid email is required"})
+					return
+				var senarai_k: Array = _karakter_untuk_email(email_k)
+				_hantar(id, {"type": "karakter_senarai", "slot": senarai_k.duplicate(true)})
+		"cipta_karakter":
+			if _klien.has(id):
+				var email_c := str(_klien[id].get("email", "")).strip_edges()
+				if not SkripNetwork.email_sah(email_c):
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Valid email is required"})
+					return
+				var slot_c := int(data.get("slot", -1))
+				if slot_c < 0 or slot_c >= 3:
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character slot", "slot": slot_c})
+					return
+				var senarai_c: Array = _karakter_untuk_email(email_c)
+				if senarai_c[slot_c] != null:
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Character slot already has a character", "slot": slot_c})
+					return
+				var mentah_c = data.get("profil", {})
+				if typeof(mentah_c) != TYPE_DICTIONARY:
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character data", "slot": slot_c})
+					return
+				var nama_mentah := str((mentah_c as Dictionary).get("nama_pemain", (mentah_c as Dictionary).get("nama", ""))).strip_edges()
+				if nama_mentah == "":
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Character name cannot be empty", "slot": slot_c})
+					return
+				var profil_c = _normalis_karakter(mentah_c)
+				if typeof(profil_c) != TYPE_DICTIONARY:
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character data", "slot": slot_c})
+					return
+				var nama_kunci := str((profil_c as Dictionary).get("nama_pemain", "")).strip_edges().to_lower()
+				if _nama_karakter_wujud(nama_kunci):
+					_hantar(id, {"type": "karakter_ralat",
+						"mesej": "Character name already exists. Please enter another name.",
+						"kod": "nama_wujud", "slot": slot_c})
+					return
+				senarai_c[slot_c] = (profil_c as Dictionary).duplicate(true)
+				_karakter_klien[_kunci_email_karakter(email_c)] = senarai_c
+				_simpan_karakter()
+				print("[Server] Karakter dicipta id=%d slot=%d nama=%s" % [id, slot_c, str((profil_c as Dictionary).get("nama_pemain", ""))])
+				_hantar(id, {"type": "karakter_dicipta", "slot": slot_c,
+					"profil": (profil_c as Dictionary).duplicate(true), "senarai": senarai_c.duplicate(true)})
+		"pilih_karakter":
+			if _klien.has(id):
+				var email_p := str(_klien[id].get("email", "")).strip_edges()
+				if not SkripNetwork.email_sah(email_p):
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Valid email is required"})
+					return
+				var slot_p := int(data.get("slot", -1))
+				if slot_p < 0 or slot_p >= 3:
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Invalid character slot", "slot": slot_p})
+					return
+				var senarai_p: Array = _karakter_untuk_email(email_p)
+				var profil_p = senarai_p[slot_p]
+				if typeof(profil_p) != TYPE_DICTIONARY:
+					_hantar(id, {"type": "karakter_ralat", "mesej": "Character slot is empty", "slot": slot_p})
+					return
+				var pd: Dictionary = profil_p
+				_klien[id]["nama"] = SkripNetwork.nama_sah(str(pd.get("nama_pemain", "")))
+				_klien[id]["jantina"] = "perempuan" if str(pd.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
+				_klien[id]["gaya_rambut"] = int(pd.get("gaya_rambut", 0))
+				_klien[id]["warna_kulit"] = clampi(int(pd.get("warna_kulit", 0)), 0, 5)
+				_klien[id]["warna_rambut"] = clampi(int(pd.get("warna_rambut", 0)), 0, 23)
+				print("[Server] Karakter dipilih id=%d slot=%d nama=%s" % [id, slot_p, str(_klien[id]["nama"])])
+				_hantar(id, {"type": "karakter_dipilih", "slot": slot_p, "profil": pd.duplicate(true)})
 		"ping":
 			if _klien.has(id):
 				_klien[id]["masa_aktiviti"] = Time.get_ticks_msec()
@@ -1326,6 +1396,7 @@ func _exit_tree() -> void:
 		_simpan_lokasi_klien(id)
 		_simpan_vital_klien(id)
 	_simpan_lokasi()
+	_simpan_karakter()
 	_simpan_vital()
 	_simpan_inventori()
 	_simpan_smelter()

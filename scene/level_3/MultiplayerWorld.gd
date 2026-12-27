@@ -680,9 +680,14 @@ func _pakai_pos_tersimpan() -> void:
 		# ke server sebelum posisi tersimpan sampai (elak lokasi server ditimpa).
 		return
 	var data: Dictionary = NetworkManager.pos_tersimpan
+	var profil: Dictionary = NetworkManager.profil_terpilih
 	if data.is_empty():
-		# Server tiada rekod lokasi untuk email ini: kekal di spawn.
+		# Server tiada rekod lokasi untuk email ini: kekal di spawn, tetapi
+		# profil karakter pilihan tetap dipakai (logik visual sama SP).
 		_pos_tersimpan_dipaka = true
+		var pemain_spawn := _pemain_tempatan()
+		if pemain_spawn != null and not profil.is_empty():
+			_pakai_equipment_tersimpan(pemain_spawn, profil)
 		return
 	var pemain := _pemain_tempatan()
 	if pemain == null:
@@ -703,7 +708,10 @@ func _pakai_pos_tersimpan() -> void:
 				return
 	# State sudah aktif: baru tandakan dipakai dan letak posisi tersimpan.
 	_pos_tersimpan_dipaka = true
-	_pakai_equipment_tersimpan(pemain, data)
+	var data_pakai: Dictionary = data.duplicate(true)
+	for k_profil in profil.keys():
+		data_pakai[k_profil] = profil[k_profil]
+	_pakai_equipment_tersimpan(pemain, data_pakai)
 	pemain.global_position = pos
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
