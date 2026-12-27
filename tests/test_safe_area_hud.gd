@@ -8,6 +8,9 @@ extends Node2D
 ## Jalankan dengan `-- --mod=mp` untuk semak HUD kongsi dalam MP.
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
+const SelectCharacterRef := preload("res://scene/ui/SelectCharacter.gd")
+const INSET_ATAS_UJI: float = 33.75
+const INSET_BAWAH_UJI: float = 24.41
 const NOTCH_PIKSEL: float = 47.0
 const NOTCH_BAWAH_PIKSEL: float = 34.0
 const WIN_SAIZ: Vector2 = Vector2(390.0, 844.0)
@@ -170,6 +173,71 @@ func _jalan() -> void:
 			hud_notch.set_process(true)
 	hud_notch.free()
 	lapis_hud.free()
+
+	# 4b) Skrin Select Character: tajuk di bawah inset atas, Back di atas inset
+	# bawah; saiz dan susun atur 3 kad kekal.
+	var sv := SubViewport.new()
+	sv.name = "SubSelect"
+	sv.size = Vector2i(280, 606)
+	sv.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(sv)
+	SafeArea.inset_paksa = 0.0
+	SafeArea.inset_bawah_paksa = 0.0
+	var sel0 := SelectCharacterRef.new()
+	sv.add_child(sel0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var jidar0 := sel0.find_child("Jidar", true, false) as MarginContainer
+	var tajuk0 := sel0.find_child("Tajuk", true, false) as Label
+	var back0 := sel0.find_child("Kembali", true, false) as Button
+	var slot0 := sel0.find_child("Slot0", true, false) as Control
+	_semak(jidar0 != null and jidar0.get_theme_constant("margin_top") == 4
+		and jidar0.get_theme_constant("margin_bottom") == 6
+		and tajuk0 != null and back0 != null and slot0 != null
+		and absf(back0.size.y - 30.0) <= 0.6,
+		"SA14: inset 0 Select Character kekal jidar asal (atas 4, bawah 6)")
+	var tinggi_tajuk0: float = tajuk0.size.y if tajuk0 != null else -1.0
+	var tinggi_back0: float = back0.size.y if back0 != null else -1.0
+	sel0.queue_free()
+	await get_tree().process_frame
+	SafeArea.inset_paksa = INSET_ATAS_UJI
+	SafeArea.inset_bawah_paksa = INSET_BAWAH_UJI
+	var sel1 := SelectCharacterRef.new()
+	sv.add_child(sel1)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var jidar1 := sel1.find_child("Jidar", true, false) as MarginContainer
+	var tajuk1 := sel1.find_child("Tajuk", true, false) as Label
+	var back1 := sel1.find_child("Kembali", true, false) as Button
+	var r0 := (sel1.find_child("Slot0", true, false) as Control).get_global_rect()
+	var r1 := (sel1.find_child("Slot1", true, false) as Control).get_global_rect()
+	var r2 := (sel1.find_child("Slot2", true, false) as Control).get_global_rect()
+	_semak(jidar1 != null and jidar1.get_theme_constant("margin_top") == 38
+		and jidar1.get_theme_constant("margin_bottom") == 31,
+		"SA15: inset SafeArea ditambah pada jidar Select Character (atas 38, bawah 31)")
+	_semak(tajuk1 != null and tajuk1.get_global_rect().position.y >= INSET_ATAS_UJI - 0.5,
+		"SA16: tajuk Select Character di bawah notch (atas %.2f)"
+		% (tajuk1.get_global_rect().position.y if tajuk1 != null else -1.0))
+	_semak(back1 != null and back1.get_global_rect().end.y <= 606.0 - INSET_BAWAH_UJI + 0.5,
+		"SA17: butang Back di atas home indicator (bawah %.2f)"
+		% (back1.get_global_rect().end.y if back1 != null else -1.0))
+	_semak(r0.end.y <= r1.position.y + 0.5 and r1.end.y <= r2.position.y + 0.5
+		and r2.end.y <= back1.get_global_rect().position.y + 0.5,
+		"SA18: 3 kad slot kekal tersusun di antara tajuk dan Back")
+	_semak(tajuk1 != null and back1 != null
+		and absf(tajuk1.size.y - tinggi_tajuk0) <= 0.6
+		and absf(back1.size.y - tinggi_back0) <= 0.6,
+		"SA19: saiz tajuk dan butang Back kekal selepas inset")
+	# Perubahan inset semasa berjalan kembali ke kedudukan asal.
+	SafeArea.inset_paksa = 0.0
+	SafeArea.inset_bawah_paksa = 0.0
+	sel1.call("_terapkan_safe_area")
+	await get_tree().process_frame
+	_semak(jidar1 != null and jidar1.get_theme_constant("margin_top") == 4
+		and jidar1.get_theme_constant("margin_bottom") == 6,
+		"SA20: inset sifar pulihkan jidar Select Character")
+	sv.queue_free()
+	await get_tree().process_frame
 
 	# 5) Helper alih_atas: control null dan inset 0 tidak beri ralat.
 	SafeArea.alih_atas(null, 0.0, 0.0)

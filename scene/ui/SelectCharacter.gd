@@ -10,23 +10,42 @@ signal pilih_diminta(slot: int)
 signal kembali_diminta
 
 const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 const BIL_SLOT := 3
 const SAIZ_KEPALA := Vector2(58.0, 66.0)
+const JIDAR_ATAS: float = 4.0
+const JIDAR_BAWAH: float = 6.0
 
 var _senarai: Array = [null, null, null]
 var _senarai_slot: VBoxContainer = null
 var _label_ralat: Label = null
 var _butang_kembali: Button = null
 var _kad_slot: Array = []
+var _jidar: MarginContainer = null
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_bina_ui()
 	papar_senarai(_senarai)
+	if is_inside_tree():
+		var vp := get_viewport()
+		if vp != null and not vp.size_changed.is_connected(_terapkan_safe_area):
+			vp.size_changed.connect(_terapkan_safe_area)
+	call_deferred("_terapkan_safe_area")
 	if has_node("/root/Sfx") or get_node_or_null("/root/Sfx") != null:
 		Sfx.pasang_klik(self)
+
+## Tambah inset atas/bawah SafeArea pada jidar kandungan (notch/Dynamic Island
+## dan home indicator), tanpa ubah saiz atau susun atur elemen.
+func _terapkan_safe_area() -> void:
+	if _jidar == null or not is_instance_valid(_jidar):
+		return
+	var margin_atas: int = int(ceil(JIDAR_ATAS + SafeArea.inset_atas()))
+	var margin_bawah: int = int(ceil(JIDAR_BAWAH + SafeArea.inset_bawah()))
+	_jidar.add_theme_constant_override("margin_top", margin_atas)
+	_jidar.add_theme_constant_override("margin_bottom", margin_bawah)
 
 func _bina_ui() -> void:
 	var latar := ColorRect.new()
@@ -51,10 +70,10 @@ func _bina_ui() -> void:
 	var jidar := MarginContainer.new()
 	jidar.name = "Jidar"
 	jidar.add_theme_constant_override("margin_left", 6)
-	jidar.add_theme_constant_override("margin_top", 4)
 	jidar.add_theme_constant_override("margin_right", 6)
-	jidar.add_theme_constant_override("margin_bottom", 6)
 	panel.add_child(jidar)
+	_jidar = jidar
+	_terapkan_safe_area()
 
 	var susun := VBoxContainer.new()
 	susun.name = "Susun"
