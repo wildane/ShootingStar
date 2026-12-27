@@ -501,21 +501,43 @@ func _jalankan_uji() -> void:
 	btn_attachment.pressed.emit()
 	await _tunggu(60)
 
-	# Drone: tekan hidup, ikon glow dan panel expand dron dibuka; tekan lagi
-	# mati, ikon dron kembali dan panel expand ditutup.
+	# Drone: butang HUD hanya buka/tutup panel expand; tekan ikon drone dalam
+	# panel yang equip + aktifkan drone (tiada aktivasi berasingan).
 	btn_drone.pressed.emit()
 	await _tunggu(150)
 	var dron_aktif: int = int(btn_drone.get("active_index"))
-	var ikon_hidup = btn_drone.icon
-	_semak(dron_aktif == 0 and ikon_hidup != null and ikon_hidup.resource_path != IKON_DRONE
+	_semak(dron_aktif == -1 and _ikon_btn(btn_drone) == IKON_DRONE
 			and panel_expand != null and panel_expand.visible
 			and str(_hud.get("_slot_expand")) == "drone",
-		"H30: klik butang drone menghidupkan drone, ikon menyala dan panel expand dron dibuka (index=%d)" % dron_aktif)
+		"H30: klik butang drone buka panel expand tanpa aktifkan drone (index=%d)" % dron_aktif)
+	var grid_drone: GridContainer = _hud.get("_grid_expand") as GridContainer
+	var btn_ikon_drone: Button = grid_drone.find_child("Item_drone_ringan", true, false) as Button if grid_drone != null else null
+	_semak(btn_ikon_drone != null, "H30b: ikon drone equipped ada dalam panel expand")
+	if btn_ikon_drone != null:
+		btn_ikon_drone.pressed.emit()
+		await _tunggu(150)
+	var ikon_hidup = btn_drone.icon
+	_semak(int(btn_drone.get("active_index")) == 0 and ikon_hidup != null
+			and ikon_hidup.resource_path != IKON_DRONE
+			and _ikon_btn(btn_drone) != IKON_DRONE_LALAI
+			and panel_expand != null and not panel_expand.visible,
+		"H31: tekan ikon drone dalam expand -> drone terus aktif, ikon glow, panel ditutup")
 	btn_drone.pressed.emit()
 	await _tunggu(150)
-	_semak(int(btn_drone.get("active_index")) == -1 and _ikon_btn(btn_drone) == IKON_DRONE
+	_semak(int(btn_drone.get("active_index")) == 0 and panel_expand != null and panel_expand.visible
+			and str(_hud.get("_slot_expand")) == "drone",
+		"H31b: klik butang drone lagi buka expand tanpa matikan drone aktif")
+	btn_ikon_drone = grid_drone.find_child("Item_drone_ringan", true, false) as Button if grid_drone != null else null
+	if btn_ikon_drone != null:
+		btn_ikon_drone.pressed.emit()
+		await _tunggu(120)
+	_semak(int(btn_drone.get("active_index")) == 0 and _ikon_btn(btn_drone) != IKON_DRONE_LALAI
 			and panel_expand != null and not panel_expand.visible,
-		"H31: klik butang drone lagi mematikan drone, ikon dron kembali dan panel expand ditutup")
+		"H31c: tekan ikon drone equipped semasa aktif -> kekal aktif, panel ditutup")
+	btn_drone.call("_matikan_drone")
+	await _tunggu(80)
+	_semak(int(btn_drone.get("active_index")) == -1 and _ikon_btn(btn_drone) == IKON_DRONE,
+		"H31d: matikan drone -> ikon drone biasa kembali")
 	EquipSenjataRef.set_slot(_pemain, "drone", "")
 	EquipAuroraRef.set_slot_items(_pemain, {"backpack": ""})
 	await _tunggu(80)

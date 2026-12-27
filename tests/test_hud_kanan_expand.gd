@@ -16,6 +16,7 @@ const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const DurRef := preload("res://scene/Item/Durability.gd")
+const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 
 const IKON_TANGAN_KANAN := "res://scene/ui/ikon/butang_tangan_kanan.png"
 const IKON_TANGAN_KIRI := "res://scene/ui/ikon/butang_tangan_kiri.png"
@@ -523,19 +524,20 @@ func _jalan() -> void:
 		"E13b: unequip tangan kiri pulihkan ikon lalai")
 	_semak(not _panel_terbuka(), "E13c: unequip tangan kiri tutup panel expand")
 
-	# --- Drone: senarai drone sahaja, equip/unequip ---
+	# --- Drone: senarai drone sahaja, tekan ikon = equip + aktif ---
 	# Tutup panel dahulu supaya keadaan bermula bersih.
 	await _tutup_panel()
 	await _tunggu(40)
-	_klik(btn_drone)
-	await _tunggu(80)
-	# Panel expand mesti dibuka oleh butang drone (DroneDeployer tidak menghalang).
-	_semak(_panel_terbuka() and _slot_terbuka() == "drone",
-		"E14: butang drone buka panel expand slot Drone")
-	# Pastikan tiada dron aktif yang mengganggu ikon.
 	if int(btn_drone.get("active_index")) >= 0:
 		btn_drone.call("_matikan_drone")
 		await _tunggu(40)
+	_klik(btn_drone)
+	await _tunggu(80)
+	# Butang slot Drone HUD hanya buka panel expand; tiada aktivasi berasingan.
+	_semak(_panel_terbuka() and _slot_terbuka() == "drone"
+			and int(btn_drone.get("active_index")) == -1
+			and _ikon_btn(btn_drone) == IKON_DRONE_LALAI,
+		"E14: butang drone HUD buka panel expand slot Drone sahaja, tidak aktifkan drone")
 	var senarai_drone: Array = _nama_item(panel)
 	_semak(senarai_drone.has("drone_ringan") and senarai_drone.has("drone_sederhana")
 			and not senarai_drone.has("item_0043") and not senarai_drone.has("item_0045")
@@ -544,24 +546,57 @@ func _jalan() -> void:
 	var btn_drone_item: Button = _butang_item(panel, "drone_ringan")
 	_klik(btn_drone_item)
 	await _tunggu(120)
+	var ikon_glow: Texture2D = IkonWarnaRef.ikon(load(IKON_DRONE) as Texture2D,
+		Color(0.45, 0.95, 1.0, 1.0))
 	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == "drone_ringan"
-			and _ikon_btn(btn_drone) == IKON_DRONE,
-		"E16: tekan drone -> equip ke slot Drone, ikon butang tukar")
-	_semak(not _panel_terbuka(), "E16a: equip drone tutup panel expand")
+			and int(btn_drone.get("active_index")) == 0
+			and btn_drone.icon == ikon_glow
+			and _ikon_btn(btn_drone) != IKON_DRONE_LALAI,
+		"E16: tekan ikon drone -> equip DAN terus aktif, ikon butang glow drone dipakai")
+	_semak(not _panel_terbuka(), "E16a: equip + aktif drone tutup panel expand")
 	if not mp_mode:
 		_semak(_qty("drone_ringan") == 0 and _qty("drone_sederhana") == 1,
 			"E16b: SP buang drone dipilih sahaja dari inventori")
+	# Drone sudah equipped tetapi OFF: tekan ikon dalam expand hidupkan semula.
+	btn_drone.call("_matikan_drone")
+	await _tunggu(80)
+	_semak(int(btn_drone.get("active_index")) == -1
+			and str(EquipSenjataRef.item_slot(_pemain, "drone")) == "drone_ringan"
+			and _ikon_btn(btn_drone) == IKON_DRONE,
+		"E16c: drone OFF masih equipped; ikon kembali drone biasa")
+	_klik(btn_drone)
+	await _tunggu(80)
+	_semak(_panel_terbuka() and _slot_terbuka() == "drone"
+			and int(btn_drone.get("active_index")) == -1,
+		"E16d: buka panel drone bila drone equipped OFF tidak aktifkan sendiri")
+	btn_drone_item = _butang_item(panel, "drone_ringan")
+	_klik(btn_drone_item)
+	await _tunggu(120)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == "drone_ringan"
+			and int(btn_drone.get("active_index")) == 0
+			and btn_drone.icon == ikon_glow and not _panel_terbuka(),
+		"E16e: tekan ikon drone yang sudah equipped -> terus aktif, panel tutup")
+	# Tekan ikon drone equipped semasa sudah aktif: kekal aktif (bukan togol mati).
+	_klik(btn_drone)
+	await _tunggu(80)
+	btn_drone_item = _butang_item(panel, "drone_ringan")
+	_klik(btn_drone_item)
+	await _tunggu(100)
+	_semak(int(btn_drone.get("active_index")) == 0 and btn_drone.icon == ikon_glow
+			and not _panel_terbuka(),
+		"E16f: tekan ikon drone equipped semasa aktif -> kekal aktif, panel tutup")
 	_klik(btn_drone)
 	await _tunggu(80)
 	if _panel_terbuka() and _slot_terbuka() == "drone":
-		_semak(not btn_unequip.disabled, "E16c: buka semula drone -> tile Unequip aktif")
+		_semak(not btn_unequip.disabled, "E16g: buka semula drone -> tile Unequip aktif")
 		_klik(btn_unequip)
 		await _tunggu(120)
 	else:
-		_semak(false, "E16c: panel drone boleh dibuka semula selepas equip")
+		_semak(false, "E16g: panel drone boleh dibuka semula selepas equip")
 	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == ""
+			and int(btn_drone.get("active_index")) == -1
 			and _ikon_btn(btn_drone) == IKON_DRONE_LALAI,
-		"E17: unequip drone pulihkan ikon lalai butang_drone.png")
+		"E17: unequip drone matikan drone dan pulihkan ikon lalai butang_drone.png")
 	_semak(not _panel_terbuka(), "E17a: unequip drone tutup panel expand")
 
 	# --- Backpack: senarai item Aurora backpack, equip/unequip ---

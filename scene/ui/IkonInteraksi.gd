@@ -239,8 +239,13 @@ func _bina_butang_slot_pemain() -> void:
 	_butang_drone.spawn_icon = IKON_DRONE_LALAI
 	_letak_gaya(_butang_drone)
 	_kolum.add_child(_butang_drone)
-	# DroneDeployer kekalkan fungsi asal (hidup/mati dron); butang yang sama
-	# turut membuka panel expand senarai dron.
+	# Butang slot Drone HUD hanya membuka panel expand senarai dron. Aksi
+	# aktifkan dron berlaku bila pemain tekan ikon dron dalam panel expand
+	# (guna logik DroneDeployer._aktifkan yang sedia ada). Putuskan sambungan
+	# toggle berasingan daripada DroneDeployer untuk butang HUD ini sahaja.
+	var cb_diri := Callable(_butang_drone, "_on_self_pressed")
+	if _butang_drone.pressed.is_connected(cb_diri):
+		_butang_drone.pressed.disconnect(cb_diri)
 	_butang_drone.pressed.connect(_tekan_drone)
 
 	_butang_backpack = _buat_butang_ikon("ButangBackpack", IKON_BACKPACK_LALAI, "Backpack")
@@ -1215,18 +1220,23 @@ func _pilih_item_expand(slot: String, data: Dictionary) -> void:
 	if slot == "attachment" or slot == "" or data.is_empty():
 		return
 	# Jangan tukar jika salinan dalam slot ialah salinan yang sama atau lebih
-	# tinggi durability daripada salinan yang ditekan.
+	# tinggi durability daripada salinan yang ditekan. Untuk slot Drone, tekan
+	# ikon dron yang sudah equipped tetap menghidupkan dron dalam satu tekan.
 	var pemain: Node = pemain_tempatan(self)
 	if pemain != null and is_instance_valid(pemain):
 		var eq: Dictionary = _data_equip_slot(pemain, slot)
 		if not eq.is_empty() and str(eq.get("id", "")) == str(data.get("id", "")):
 			var u_eq: String = DurabilityRef.uid(eq)
 			var u_sel: String = DurabilityRef.uid(data)
-			if u_eq != "" and u_eq == u_sel:
+			if (u_eq != "" and u_eq == u_sel) \
+					or DurabilityRef.nilai(eq) >= DurabilityRef.nilai(data):
+				if slot == "drone":
+					_dalam_tindakan_expand = true
+					_aktifkan_drone_expand(str(data.get("id", "")))
+					_dalam_tindakan_expand = false
 				_tutup_expand(true)
-				return
-			if DurabilityRef.nilai(eq) >= DurabilityRef.nilai(data):
-				_tutup_expand(true)
+				if slot == "drone":
+					_kemas_kini_ikon_selepas_aksi()
 				return
 	_dalam_tindakan_expand = true
 	if slot == "backpack":
@@ -1236,9 +1246,31 @@ func _pilih_item_expand(slot: String, data: Dictionary) -> void:
 		var tw: Control = _panel_bantuan("pemain_tools_weapon")
 		tw.call("_muat_pilihan_weapon")
 		tw.call("_pasang_tool_weapon", data, slot)
+		if slot == "drone":
+			_aktifkan_drone_expand(str(data.get("id", "")))
 	_dalam_tindakan_expand = false
 	_tutup_expand(true)
 	_kemas_kini_ikon_selepas_aksi()
+
+## Hidupkan dron yang baru dipilih/dipasang dalam slot Drone melalui logik
+## DroneDeployer sedia ada (SP dan MP guna laluan yang sama). Jika dron jenis
+## sama sudah aktif, biarkan hidup (tidak togol mati).
+func _aktifkan_drone_expand(id_item: String) -> void:
+	if id_item == "" or _butang_drone == null or not is_instance_valid(_butang_drone):
+		return
+	if not _butang_drone.has_method("_aktifkan") or not _butang_drone.has_method("_indeks_drone_id"):
+		return
+	var pemain: Node = pemain_tempatan(self)
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	if EquipSenjataRef.item_slot(pemain, "drone") != id_item:
+		return
+	var i: int = int(_butang_drone.call("_indeks_drone_id", id_item))
+	if i < 0:
+		return
+	if int(_butang_drone.get("active_index")) == i:
+		return
+	_butang_drone.call("_aktifkan", i)
 
 func _tekan_unequip() -> void:
 	if LapisanPanelUI.ui_dikunci(self):
