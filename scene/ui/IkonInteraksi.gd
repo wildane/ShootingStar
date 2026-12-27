@@ -401,8 +401,9 @@ func _tetapkan_ikon_kapal(kapal: Node, rosak: bool) -> void:
 	if kapal == null or not is_instance_valid(kapal):
 		_tetapkan_ikon_pemain()
 		return
-	if _panel_expand != null and is_instance_valid(_panel_expand) and _panel_expand.visible:
-		_tutup_expand()
+	# Jangan tutup panel expand hanya kerana kapal dekat: panel dimiliki butang
+	# HUD kanan dan mesti kekal boleh ditekan pada setiap jarak dari kapal.
+	# Panel masih ditutup bila pemain memandu kapal atau UI modal dibuka.
 	_sasaran = kapal
 	_jenis = "kapal_rosak" if rosak else "kapal"
 	if rosak:

@@ -171,6 +171,39 @@ func _tutup_panel() -> void:
 			# Tutup melalui API dalaman jika butang aktif tidak dapat diklik.
 			_hud.call("_tutup_expand")
 
+## Simulasi input sebenar (mouse motion + press/release) pada pusat butang.
+func _gerak_tetikus(pos: Vector2) -> Control:
+	var m := InputEventMouseMotion.new()
+	m.position = pos
+	m.global_position = pos
+	Input.parse_input_event(m)
+	await get_tree().process_frame
+	return get_viewport().gui_get_hovered_control()
+
+func _klik_fizikal(butang: Button) -> void:
+	if butang == null or not is_instance_valid(butang):
+		return
+	var pos: Vector2 = butang.get_global_rect().get_center()
+	var m := InputEventMouseMotion.new()
+	m.position = pos
+	m.global_position = pos
+	Input.parse_input_event(m)
+	await get_tree().process_frame
+	var tekan := InputEventMouseButton.new()
+	tekan.position = pos
+	tekan.global_position = pos
+	tekan.button_index = MOUSE_BUTTON_LEFT
+	tekan.pressed = true
+	Input.parse_input_event(tekan)
+	await get_tree().process_frame
+	var lepas := InputEventMouseButton.new()
+	lepas.position = pos
+	lepas.global_position = pos
+	lepas.button_index = MOUSE_BUTTON_LEFT
+	lepas.pressed = false
+	Input.parse_input_event(lepas)
+	await get_tree().process_frame
+
 func _uji_btn_slot(btn: Button, slot: String, jangka_ikon: String, tag: String) -> void:
 	_klik(btn)
 	await _tunggu(60)
@@ -719,7 +752,7 @@ func _jalan() -> void:
 		"E21b: tiada sasaran -> slot atas astronaut, slot kedua butang Equipment")
 
 	# Kapal dekat: satu set HUD kekal, slot atas Board, slot kedua Ship Inventory,
-	# tiada fade dan panel expand ditutup.
+	# tiada fade dan panel expand tidak ditutup paksa (butang HUD masih boleh ditekan).
 	var SHIP := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 	_storan = preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn").instantiate()
 	_storan.global_position = Vector2(5000.0, 5000.0)
@@ -737,16 +770,18 @@ func _jalan() -> void:
 	_kapal.call("_segarkan_butang")
 	_hud.call("_kemas_kini")
 	await get_tree().process_frame
-	_semak(not _panel_terbuka() and kolum != null and kolum.visible
+	_semak(_panel_terbuka() and kolum != null and kolum.visible
 			and is_equal_approx(kolum.modulate.a, 1.0)
 			and btn_atas.visible and btn_atas.tooltip_text == "Board"
 			and _ikon_btn(btn_atas).ends_with("ikon_kapal_biru.png")
 			and btn_inv.visible and btn_inv.tooltip_text == "Ship Inventory"
 			and _ikon_btn(btn_inv).ends_with("ship_inventory_icon.svg")
 			and btn_kanan.is_visible_in_tree() and btn_attachment.is_visible_in_tree(),
-		"E22: kapal dekat -> HUD kekal satu set (Board + Ship Inventory + 5 slot), tiada fade, panel ditutup")
+		"E22: kapal dekat -> HUD kekal satu set (Board + Ship Inventory + 5 slot), tiada fade, panel expand tidak ditutup paksa")
 	_semak(not (_kapal.get("_kolum_sisi") as CanvasItem).is_visible_in_tree(),
 		"E22a: set kapal banyak kekal tersembunyi semasa dekat kapal tanpa memandu")
+	await _tutup_panel()
+	await _tunggu(40)
 	_kapal.global_position = Vector2(6000.0, 6000.0)
 	_kapal.call("_segarkan_butang")
 	_hud.call("_kemas_kini")
@@ -778,6 +813,63 @@ func _jalan() -> void:
 		beg.queue_free()
 	if beg != null and is_instance_valid(beg):
 		beg.queue_free()
+
+	# Kapal lombong dekat (SP & MP): input sebenar HUD kanan mesti sampai ke
+	# butang expand dan panel kekal terbuka; butang kapal (Ship Inventory/Board)
+	# juga masih boleh ditekan.
+	await _tutup_panel()
+	var saiz_input: Vector2i = get_window().size
+	get_window().size = Vector2i(853, 480)
+	await _tunggu(120)
+	var kapal_lombong: Node2D = preload(
+		"res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn").instantiate()
+	add_child(kapal_lombong)
+	await get_tree().process_frame
+	kapal_lombong.set_physics_process(false)
+	kapal_lombong.set_process(false)
+	kapal_lombong.global_position = _pemain.global_position + Vector2(20.0, 0.0)
+	kapal_lombong.call("_segarkan_butang")
+	_hud.call("_kemas_kini")
+	await _tunggu(80)
+	var pusat_kanan: Vector2 = btn_kanan.get_global_rect().get_center()
+	var hover_kanan: Control = await _gerak_tetikus(pusat_kanan)
+	_semak(hover_kanan == btn_kanan and hover_kanan.mouse_filter == Control.MOUSE_FILTER_STOP,
+		"E29: dekat kapal lombong, titik HUD kanan (tangan kanan) boleh dihover dan terima input")
+	await _klik_fizikal(btn_kanan)
+	await _tunggu(180)
+	_semak(_panel_terbuka() and _slot_terbuka() == "right_hand",
+		"E30: dekat kapal lombong, klik sebenar butang HUD kanan buka panel expand dan kekal terbuka")
+	await _klik_fizikal(btn_kiri)
+	await _tunggu(100)
+	_semak(_panel_terbuka() and _slot_terbuka() == "left_hand",
+		"E30b: dekat kapal lombong, klik sebenar butang tangan kiri tukar panel tanpa tutup")
+	await _klik_fizikal(btn_kanan)
+	await _tunggu(80)
+	await _klik_fizikal(btn_kanan)
+	await _tunggu(100)
+	_semak(not _panel_terbuka(),
+		"E30c: dekat kapal lombong, klik sebenar butang yang sama menutup panel expand")
+	# Butang Ship Inventory (slot kedua HUD kapal) masih boleh ditekan.
+	var hover_inv: Control = await _gerak_tetikus(btn_inv.get_global_rect().get_center())
+	await _klik_fizikal(btn_inv)
+	await _tunggu(120)
+	var panel_kapal = kapal_lombong.get("_panel_inventori") as Control
+	_semak(hover_inv == btn_inv and panel_kapal != null and panel_kapal.visible,
+		"E31: dekat kapal lombong, butang Ship Inventory masih boleh ditekan dan buka panel kapal")
+	kapal_lombong.call("_tutup_panel_inventori")
+	await _tunggu(80)
+	# Butang Board (slot atas HUD kapal) masih boleh ditekan dan menaikkan kapal.
+	var hover_board: Control = await _gerak_tetikus(btn_atas.get_global_rect().get_center())
+	await _klik_fizikal(btn_atas)
+	await _tunggu(80)
+	_semak(hover_board == btn_atas and bool(kapal_lombong.get("_dipandu")),
+		"E32: dekat kapal lombong, butang Board masih boleh ditekan dan menaikkan kapal")
+	await _tunggu(360)
+	if kapal_lombong != null and is_instance_valid(kapal_lombong):
+		kapal_lombong.queue_free()
+	await _tunggu(40)
+	get_window().size = saiz_input
+	await _tunggu(80)
 
 	if _kapal != null and is_instance_valid(_kapal):
 		_kapal.queue_free()
