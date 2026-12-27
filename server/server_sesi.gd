@@ -404,6 +404,7 @@ func _process(delta: float) -> void:
 				_klien[id]["vital_tenaga"] = float(vv["tenaga"])
 				_klien[id]["vital_hp"] = int(vv["hp"])
 				_hantar(id, {"type": "vital", "vital": _vital_untuk(email)})
+				_hantar_skill(id)
 				# Grid dihantar selepas klien sedia (mesej minta_grid_awal dari dunia).
 				# Radar dihantar berasingan dan berkeping selepas init.
 				_mula_hantar_radar(id, email)
@@ -429,6 +430,7 @@ func _process(delta: float) -> void:
 	_kemas_kini_musuh_mati()
 	_kemas_kini_lendir()
 	_kemas_kini_sengat()
+	_simpan_karakter_kotor(delta)
 
 	_masa_hantar += delta
 	if _masa_hantar >= JARAK_HANTAR:
@@ -923,6 +925,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_lombong_musuh(id, int(data.get("id", 0)), float(data.get("damage", 1.0)))
 		"mayat_harvest":
 			_lombong_mayat(id, int(data.get("id", 0)))
+		"skill_minta":
+			_hantar_skill(id)
 		"sarang_harvest":
 			_lombong_sarang(id, int(data.get("id", 0)))
 		"ship_shot":
@@ -1160,6 +1164,8 @@ func _buang_klien(id: int, sebab: String = "", tutup_soket: bool = true) -> void
 		print("[Server] Buang klien id=%d (%s)" % [id, sebab])
 	_simpan_lokasi_klien(id)
 	_simpan_vital_klien(id)
+	if _karakter_kotor:
+		_simpan_karakter()
 	_kapal_klien_keluar(id)
 	var klien: Dictionary = _klien[id]
 	var sedang_putus := bool(klien.get("putus", false))

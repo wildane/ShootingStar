@@ -467,6 +467,9 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 			s["baki"] = 0
 			s["jumlah"] = 0
 			s["sedang"] = false
+		var keluaran_skill: Array = r.get("keluaran", [])
+		var id_keluar_skill := str(keluaran_skill[0].get("id", "")) if not keluaran_skill.is_empty() and typeof(keluaran_skill[0]) == TYPE_DICTIONARY else ""
+		_skill_catat_klien(id, "smelt", dapat, "iron_ingot" if id_keluar_skill == "item_0009" else "")
 		_hantar_inventori(id)
 		_simpan_smelter_pemain()
 		_hantar_smelter_pemain_state(s)

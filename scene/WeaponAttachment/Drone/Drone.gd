@@ -89,7 +89,7 @@ func _physics_process(delta):
 		if not (has_meta("mp_remote") and get_meta("mp_remote")):
 			if cooldown_timer <= 0:
 				shoot_bullet()
-				cooldown_timer = shoot_cooldown # Reset semula masa menunggu mengikut nilai Inspector
+				cooldown_timer = _cooldown_berkesan()
 	else:
 		# Tiada sasaran: muncung ikut arah larian orbit
 		_putar_ke(arah_larian, delta)
@@ -178,7 +178,7 @@ func tembak_ke(mob: Node2D) -> bool:
 		return false
 	if not _lepas_peluru(mob):
 		return false
-	cooldown_timer = shoot_cooldown
+	cooldown_timer = _cooldown_berkesan()
 	return true
 
 func shoot_bullet() -> void:
@@ -218,6 +218,10 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 	else:
 		var bullet = bullet_scene.instantiate()
 		get_tree().current_scene.add_child(bullet)
+		var sm_skill = get_node_or_null("/root/SkillManager")
+		if sm_skill != null and "damage" in bullet:
+			bullet.damage = float(bullet.damage) * float(sm_skill.call("darab", "drone_damage"))
+		bullet.set_meta("dari_drone", true)
 		bullet.global_position = global_position
 		# Hala peluru terus ke musuh supaya tembakan tepat walaupun dron
 		# masih berpusing/bergerak ke posisi orbit terdekat.
@@ -250,3 +254,10 @@ func _shake_drone_sprite():
 		shake_tween.tween_property(sprite, "position", rand_pos1, 0.03)
 		shake_tween.tween_property(sprite, "position", rand_pos2, 0.03)
 		shake_tween.tween_property(sprite, "position", Vector2.ZERO, 0.03)
+
+
+func _cooldown_berkesan() -> float:
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	if sm_skill != null:
+		return shoot_cooldown / maxf(float(sm_skill.call("darab", "drone_fire_rate")), 0.2)
+	return shoot_cooldown

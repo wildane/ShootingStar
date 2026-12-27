@@ -180,13 +180,18 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) ->
 		return null
 	if "speed" in peluru:
 		peluru.set("speed", KELAJUAN_PELURU)
+	var sm_skill = pemain.get_node_or_null("/root/SkillManager")
+	var darab_dmg: float = float(sm_skill.call("darab", "firearm_damage")) if sm_skill != null else 1.0
+	var darab_julat: float = float(sm_skill.call("darab", "marksman_range")) if sm_skill != null else 1.0
 	if "damage" in peluru:
-		peluru.set("damage", KEROSAKAN)
+		peluru.set("damage", KEROSAKAN * darab_dmg)
 	if "max_range" in peluru:
-		peluru.set("max_range", JARAK_PELURU)
+		peluru.set("max_range", JARAK_PELURU * darab_julat)
+	peluru.set_meta("dari_pemain", true)
 	var asal: Vector2 = posisi_tembak(pemain)
 	if pistol != null and is_instance_valid(pistol):
 		asal = pistol.global_position
+	peluru.set_meta("pos_pemain", asal)
 	var arah: Vector2 = sasaran.global_position - asal
 	if arah.length() <= 0.001:
 		arah = Vector2.RIGHT
@@ -244,6 +249,10 @@ static func pastikan_ikon_reload(pemain: Node2D, tangan: String = "right_hand") 
 ## Mula animasi reload 360° selama `durasi` saat di atas pistol tangan itu.
 static func mula_reload_visual(pemain: Node2D, durasi: float = MASA_RELOAD,
 		tangan: String = "right_hand") -> Node2D:
+	if pemain != null and is_instance_valid(pemain) and is_equal_approx(durasi, MASA_RELOAD):
+		var sm_skill = pemain.get_node_or_null("/root/SkillManager")
+		if sm_skill != null:
+			durasi *= float(sm_skill.call("darab", "firearm_reload"))
 	var ikon := pastikan_ikon_reload(pemain, tangan)
 	if ikon != null and ikon.has_method("mula"):
 		ikon.call("mula", durasi, tangan)

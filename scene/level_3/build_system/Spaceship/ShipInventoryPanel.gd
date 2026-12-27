@@ -99,6 +99,8 @@ const TEKS_KETERANGAN_KOSONG: String = "Tap a slot for details."
 const MOD_PEMAIN: String = "pemain"
 const MOD_EQUIPMENT: String = "pemain_equipment"
 const MOD_TOOLS_WEAPON: String = "pemain_tools_weapon"
+const MOD_STATUS: String = "pemain_status"
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 ## Meta pemain: pilihan tiga slot ({"left_hand": id, "right_hand": id, "drone": id}).
 const META_TOOL_WEAPON: String = "pilihan_tool_weapon"
 const SLOT_EQUIPMENT: Array = [["body", "Body"], ["head", "Head"], ["leg", "Leg"], ["hand", "Hand"], ["backpack", "Backpack"]]
@@ -125,7 +127,11 @@ signal ditutup
 
 ## Benar bila mod ialah panel Player (termasuk Equipment dan Tools / Weapon).
 static func adalah_mod_pemain(mod: String) -> bool:
-	return mod == "pemain" or mod == "pemain_equipment" or mod == "pemain_tools_weapon"
+	return mod == "pemain" or mod == "pemain_equipment" or mod == "pemain_tools_weapon" or mod == "pemain_status"
+
+var scroll_status: ScrollContainer = null
+var senarai_status: VBoxContainer = null
+var butang_status: Button = null
 
 ## Sumber pemilik panel ini (kapal atau beg). Sumber menyimpan array `simpanan`.
 var kapal: Node = null
@@ -1174,6 +1180,9 @@ func _tanda_semasa() -> Array:
 			var d_pakai: Dictionary = pakai.get("data", {})
 			tanda.append("e:%s:%s:%d" % [
 				str(pakai.get("slot", "")), str(d_pakai.get("id", "")), DurabilityRef.nilai(d_pakai)])
+	var sm = get_node_or_null("/root/SkillManager")
+	if sm != null:
+		tanda.append("s:%s" % str(sm.call("tanda")))
 	return tanda
 
 
@@ -1195,6 +1204,14 @@ func _process(_delta: float) -> void:
 ## Bina semula kedua-dua grid dan pager. Dipanggil bila panel dibuka, bila
 ## barang berpindah, dan bila beg berubah.
 func segarkan() -> void:
+	if mod_sumber == MOD_STATUS:
+		_selesai_seret()
+		_slot_tap_terakhir = null
+		_segarkan_status()
+		_kemas_kini_avatar_pemain()
+		_kemas_kini_butang_kapal_pemain()
+		_tanda_data = _tanda_semasa()
+		return
 	_selesai_seret()
 	_slot_tap_terakhir = null
 	_kemas_kini_ukuran_slot()
@@ -3513,6 +3530,9 @@ func _on_butang_equipment_pressed() -> void:
 func _on_butang_tools_weapon_pressed() -> void:
 	_buka_paparan_pemain(MOD_TOOLS_WEAPON)
 
+func _on_butang_status_pressed() -> void:
+	_buka_paparan_pemain(MOD_STATUS)
+
 ## Tutup paparan Player semasa dan buka paparan Player yang diminta. Panel
 ## baharu dibina di atas nod HUD Player Inventory yang sama supaya grid, pager,
 ## butang aksi, seret dan sorting kekal sama.
@@ -4073,6 +4093,9 @@ func _bina_ui_pemain() -> void:
 	jarak_header.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	jarak_header.custom_minimum_size = Vector2(0.0, SAIZ_TILE_BUTANG)
 	jarak_header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if mod_sumber == MOD_STATUS:
+		# Tab Status: baris tab kekal rapat di bawah header, tidak terapung.
+		jarak_header.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	susun.add_child(jarak_header)
 	var baris_butang_pemain := HBoxContainer.new()
 	baris_butang_pemain.name = "BarisButangPemain"
@@ -4093,6 +4116,14 @@ func _bina_ui_pemain() -> void:
 	butang_tools_weapon.pressed.connect(_on_butang_tools_weapon_pressed)
 	butang_tools_weapon.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_TOOLS_WEAPON))
 	baris_butang_pemain.add_child(butang_tools_weapon)
+	butang_status = _cipta_butang_pemain("ButangStatus", "btn_status.png", "Status", MOD_STATUS)
+	butang_status.pressed.connect(_on_butang_status_pressed)
+	butang_status.gui_input.connect(_on_butang_pemain_gui_input.bind(MOD_STATUS))
+	baris_butang_pemain.add_child(butang_status)
+
+	if mod_sumber == MOD_STATUS:
+		_bina_ui_status(susun)
+		return
 
 	var tajuk := Label.new()
 	tajuk.name = "TajukInventory"
@@ -4329,3 +4360,141 @@ func _tekstr_base_state() -> Texture2D:
 	var lebar := int(sumber.get_width() * 0.5)
 	atlas.region = Rect2(0, 0, lebar, sumber.get_height())
 	return atlas
+
+# ==========================================================
+# TAB STATUS: senarai 24 skill ikut kategori (saiz tetap)
+# ==========================================================
+func _skill_data_tempatan() -> Dictionary:
+	var sm = get_node_or_null("/root/SkillManager")
+	if sm != null and typeof(sm.get("data")) == TYPE_DICTIONARY:
+		return sm.data
+	return SkillRef.lalai()
+
+func _bina_ui_status(susun: VBoxContainer) -> void:
+	var tajuk_s := Label.new()
+	tajuk_s.name = "TajukStatus"
+	tajuk_s.text = "STATUS"
+	tajuk_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	susun.add_child(tajuk_s)
+	scroll_status = ScrollContainer.new()
+	scroll_status.name = "ScrollStatus"
+	scroll_status.custom_minimum_size = Vector2(0.0, 60.0)
+	scroll_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_status.clip_contents = true
+	scroll_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_status.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	susun.add_child(scroll_status)
+	senarai_status = VBoxContainer.new()
+	senarai_status.name = "SenaraiSkill"
+	senarai_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	senarai_status.add_theme_constant_override("separation", 4)
+	scroll_status.add_child(senarai_status)
+	var baris_tutup_s := HBoxContainer.new()
+	baris_tutup_s.name = "BarisTutupStatus"
+	baris_tutup_s.alignment = BoxContainer.ALIGNMENT_CENTER
+	susun.add_child(baris_tutup_s)
+	var butang_tutup_s := Button.new()
+	butang_tutup_s.name = "CloseButton"
+	butang_tutup_s.text = "Close"
+	butang_tutup_s.custom_minimum_size = Vector2(80.0, 20.0)
+	butang_tutup_s.add_theme_font_size_override("font_size", 8)
+	butang_tutup_s.pressed.connect(_on_tutup)
+	baris_tutup_s.add_child(butang_tutup_s)
+	_segarkan_status()
+
+func _segarkan_status() -> void:
+	if not is_instance_valid(senarai_status):
+		return
+	for anak in senarai_status.get_children():
+		senarai_status.remove_child(anak)
+		anak.queue_free()
+	var state: Dictionary = _skill_data_tempatan()
+	for kategori in SkillRef.KATEGORI:
+		var tajuk_kat := Label.new()
+		tajuk_kat.name = "Kategori_" + str(kategori)
+		tajuk_kat.text = str(kategori).to_upper()
+		tajuk_kat.add_theme_font_size_override("font_size", 8)
+		tajuk_kat.add_theme_color_override("font_color", Color(0.45, 0.9, 1.0))
+		senarai_status.add_child(tajuk_kat)
+		for s in SkillRef.kategori_skill(str(kategori)):
+			senarai_status.add_child(_cipta_baris_skill(state, s))
+
+func _cipta_baris_skill(state: Dictionary, s: Dictionary) -> HBoxContainer:
+	var id: String = str(s.get("id", ""))
+	var baris := HBoxContainer.new()
+	baris.name = "Skill_" + id
+	baris.add_theme_constant_override("separation", 4)
+	var ikon := TextureRect.new()
+	ikon.name = "IkonSkill"
+	ikon.custom_minimum_size = Vector2(22.0, 22.0)
+	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var laluan: String = str(s.get("ikon", ""))
+	if laluan != "" and ResourceLoader.exists(laluan):
+		ikon.texture = load(laluan) as Texture2D
+	baris.add_child(ikon)
+	var kolum := VBoxContainer.new()
+	kolum.name = "MaklumatSkill"
+	kolum.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kolum.add_theme_constant_override("separation", 1)
+	baris.add_child(kolum)
+	var atas := HBoxContainer.new()
+	atas.name = "BarisNamaSkill"
+	atas.add_theme_constant_override("separation", 4)
+	kolum.add_child(atas)
+	var label_nama := Label.new()
+	label_nama.name = "NamaSkill"
+	label_nama.text = str(s.get("nama", id))
+	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_nama.add_theme_font_size_override("font_size", 8)
+	atas.add_child(label_nama)
+	var lv: int = int(SkillRef.level(state, id))
+	var label_level := Label.new()
+	label_level.name = "LevelSkill"
+	label_level.text = "Level %d" % lv
+	label_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label_level.add_theme_font_size_override("font_size", 8)
+	label_level.add_theme_color_override("font_color", Color(1.0, 0.86, 0.45))
+	atas.add_child(label_level)
+	var bar_xp := ProgressBar.new()
+	bar_xp.name = "XpBar"
+	bar_xp.custom_minimum_size = Vector2(0.0, 6.0)
+	bar_xp.show_percentage = false
+	bar_xp.min_value = 0.0
+	if lv >= SkillRef.MAX_LEVEL:
+		bar_xp.max_value = 100.0
+		bar_xp.value = 100.0
+	else:
+		var perlu: int = SkillRef.xp_untuk_level(lv)
+		bar_xp.max_value = float(perlu)
+		bar_xp.value = float(clampi(SkillRef.xp(state, id), 0, perlu))
+	var gaya_latar := StyleBoxFlat.new()
+	gaya_latar.bg_color = Color(0.04, 0.11, 0.17, 0.95)
+	gaya_latar.set_corner_radius_all(3)
+	var gaya_isi := StyleBoxFlat.new()
+	gaya_isi.bg_color = Color(0.25, 0.82, 1.0, 0.95)
+	gaya_isi.set_corner_radius_all(3)
+	bar_xp.add_theme_stylebox_override("background", gaya_latar)
+	bar_xp.add_theme_stylebox_override("fill", gaya_isi)
+	kolum.add_child(bar_xp)
+	var label_efek := Label.new()
+	label_efek.name = "EfekSkill"
+	label_efek.text = SkillRef.teks_efek(state, id)
+	label_efek.add_theme_font_size_override("font_size", 7)
+	label_efek.add_theme_color_override("font_color", Color(0.78, 0.94, 1.0))
+	label_efek.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_efek.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kolum.add_child(label_efek)
+	var teks_ms: String = SkillRef.teks_milestone(state, id)
+	var label_ms := Label.new()
+	label_ms.name = "MilestoneSkill"
+	label_ms.text = teks_ms
+	label_ms.visible = teks_ms != ""
+	label_ms.add_theme_font_size_override("font_size", 7)
+	label_ms.add_theme_color_override("font_color", Color(1.0, 0.65, 0.3))
+	label_ms.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label_ms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kolum.add_child(label_ms)
+	return baris

@@ -108,6 +108,7 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	var baki_baru := maxi(baki_sebelum - 1, 0)
 	if mayat.has_method("baki_harvest"):
 		baki_baru = int(mayat.call("baki_harvest"))
+	_skill_catat_klien(id_klien, "harvest", 1)
 	var pos_mayat: Vector2 = mayat.global_position
 	_siar_kesan({
 		"type": "kesan", "kesan": "mayat_harvest",

@@ -525,6 +525,7 @@ func _fabricator_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Diction
 			s["baki"] = 0
 			s["jumlah"] = 0
 			s["sedang"] = false
+		_skill_catat_klien(id, "craft", dapat)
 		_hantar_inventori(id)
 		_simpan_fabricator_pemain()
 		_hantar_fabricator_pemain_state(s)

@@ -167,11 +167,21 @@ func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 ## Durability: jetpack -1 setiap 3 saat terbang. Hanya pemain tempatan;
 ## SP dan MP guna logik yang sama. Space Helmet pula susut 2 setiap 60 s
 ## dipakai melalui StatusPemain (SP) / server_vital (MP).
+var _masa_skill_jetpack: float = 0.0
+var _jarak_skill: float = 0.0
+
 func _kemas_kini_dura(delta: float) -> void:
 	if astro == null or not is_instance_valid(astro) or not bool(astro.get_meta("local", false)):
 		return
 	var jet := astro.get_node_or_null("SpriteAngkasa/JetThruster") as CPUParticles2D
 	var terbang: bool = jet != null and jet.emitting
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	if sm_skill != null and terbang:
+		_masa_skill_jetpack += delta
+		if _masa_skill_jetpack >= 1.0:
+			var detik_j: int = int(_masa_skill_jetpack)
+			_masa_skill_jetpack -= float(detik_j)
+			sm_skill.call("tambah_aksi", "jetpack", detik_j)
 	var hasil: Dictionary = DurabilityRef.langkah_masa_jetpack(_masa_jet_dura, delta, terbang)
 	_masa_jet_dura = float(hasil.get("masa", 0.0))
 	var baki_susut: int = int(hasil.get("susut", 0))
@@ -224,7 +234,9 @@ func kemas_kini_fizik(delta: float) -> void:
 	# Jetpack: tanpa Basic EVA Jetpack aktif di angkasa = separuh kelajuan.
 	var faktor: float = faktor_kelajuan_pemain()
 	var faktor_jetpack: float = faktor_kelajuan_jetpack_pemain()
-	var kelajuan_asas_berkesan: float = max_speed * faktor * faktor_jetpack
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	var faktor_skill: float = float(sm_skill.call("darab", "move_speed")) if sm_skill != null else 1.0
+	var kelajuan_asas_berkesan: float = max_speed * faktor * faktor_jetpack * faktor_skill
 	var current_max_speed = kelajuan_asas_berkesan
 
 	# WASD papan kekunci + joystick sentuh (sentuhan diutamakan)
@@ -311,3 +323,10 @@ func kemas_kini_fizik(delta: float) -> void:
 			sprite_angkasa.rotation = lerp_angle(sprite_angkasa.rotation, final_target_angle, rotation_speed * delta)
 			if collision:
 				collision.rotation = sprite_angkasa.rotation
+
+
+func _tambah_jarak_skill(jarak_px: float, sm) -> void:
+	_jarak_skill += maxf(jarak_px, 0.0)
+	while _jarak_skill >= 10000.0:
+		_jarak_skill -= 10000.0
+		sm.call("tambah_aksi", "travel", 1)

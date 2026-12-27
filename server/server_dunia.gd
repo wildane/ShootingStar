@@ -252,6 +252,15 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 					_hantar(id_lain, kesan_met)
 			if drop.is_empty():
 				return
+			var id_drop_skill := str(drop.get("id", ""))
+			if id_drop_skill == "item_0004":
+				_skill_catat_klien(id_klien, "prospect_rare", 1)
+			var kunci_mine := ""
+			if id_drop_skill == "item_0001":
+				kunci_mine = "iron_ore"
+			elif id_drop_skill == "item_0002":
+				kunci_mine = "meteorite_ice"
+			_skill_catat_klien(id_klien, "mine_ore", 1, kunci_mine)
 			var jumlah_drop := 1
 			# Server pemilik inventori: sebagai tambahan kpd drop, item juga
 			# disimpan dalam inventori pemilik email (ikut join), kemudian

@@ -196,11 +196,15 @@ func kemas_kini_fizik(delta: float) -> void:
 	# Penalti berat: 90%..100% had = separuh kelajuan; >100% = tak bergerak.
 	# BaseState (kapal/stesen) tidak terjejas oleh jetpack.
 	var faktor: float = faktor_kelajuan_pemain()
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	var faktor_skill: float = float(sm_skill.call("darab", "move_speed")) if sm_skill != null else 1.0
 	var cuba_gerak_berat: bool = arah.length() > 0.01
 	if faktor <= 0.0:
 		arah = Vector2.ZERO
-	astro.velocity = arah * max_speed * faktor
+	astro.velocity = arah * max_speed * faktor * faktor_skill
 	astro.move_and_slide()
+	if sm_skill != null and cuba_gerak_berat and faktor > 0.0:
+		_tambah_jarak_skill(astro.velocity.length() * delta, sm_skill)
 	_lapor_cubaan_gerak_berat(cuba_gerak_berat)
 
 	var sprite_base = astro.get_node_or_null("SpriteBase")
@@ -222,3 +226,12 @@ func kemas_kini_fizik(delta: float) -> void:
 			sprite_base.rotation = lerp_angle(sprite_base.rotation, final_target_angle, rotation_speed * delta)
 			if collision:
 				collision.rotation = sprite_base.rotation
+
+
+# Skill Athletics: kumpul jarak sebenar (100 px = 1 m); setiap 100 m = 1 aksi.
+var _jarak_skill: float = 0.0
+func _tambah_jarak_skill(jarak_px: float, sm) -> void:
+	_jarak_skill += maxf(jarak_px, 0.0)
+	while _jarak_skill >= 10000.0:
+		_jarak_skill -= 10000.0
+		sm.call("tambah_aksi", "travel", 1)

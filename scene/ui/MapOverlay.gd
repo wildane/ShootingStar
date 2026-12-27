@@ -35,6 +35,7 @@ const SAIZ_SEL_DIJELAJAH: float = 24.0
 const RADIUS_DIJELAJAH_KAKI: int = 5
 const RADIUS_DIJELAJAH_KAPAL: int = 8
 const SEL_DIJELAJAH_MAKS: int = 20000
+var _skill_sel_baharu: int = 0
 const JARAK_KEMAS_DIJELAJAH: float = 10.0
 const TEBAL_BINGKAI_PETA: float = 4.0
 const WARNA_PENANDA: Color = Color("ff5c7a")
@@ -1015,7 +1016,11 @@ func _tanda_dijelajah_di(pos: Vector2) -> void:
 	var sel_pusat := Vector2i(floori(pos.x / SAIZ_SEL_DIJELAJAH),
 		floori(pos.y / SAIZ_SEL_DIJELAJAH))
 	var radius: int = RADIUS_DIJELAJAH_KAPAL if _dalam_kapal() else RADIUS_DIJELAJAH_KAKI
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	if sm_skill != null:
+		radius = maxi(1, int(round(float(radius) * float(sm_skill.call("darab", "map_radius")))))
 	var baru: bool = false
+	var baru_kira: int = 0
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
 			if dx * dx + dy * dy > radius * radius:
@@ -1027,7 +1032,13 @@ func _tanda_dijelajah_di(pos: Vector2) -> void:
 				break
 			_kawasan_dijelajah[sel] = true
 			baru = true
+			baru_kira += 1
 	if baru:
+		if sm_skill != null:
+			_skill_sel_baharu += baru_kira
+			while _skill_sel_baharu >= 100:
+				_skill_sel_baharu -= 100
+				sm_skill.call("tambah_aksi", "explore", 1)
 		_versi_dijelajah += 1
 		if _terbuka and _lapisan_latar != null and is_instance_valid(_lapisan_latar):
 			_lapisan_latar.queue_redraw()

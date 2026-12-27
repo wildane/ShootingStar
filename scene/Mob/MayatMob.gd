@@ -247,6 +247,9 @@ func harvest() -> void:
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):
 		drop.trigger_drop()
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	if sm_skill != null:
+		sm_skill.call("tambah_aksi", "harvest", 1)
 	_racun_pemain(_pemain_harvest)
 	if _baki <= 0:
 		_hancur()
@@ -276,6 +279,9 @@ func harvest_untuk_kapal() -> void:
 		return
 	_baki -= 1
 	_ketuk()
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	if sm_skill != null:
+		sm_skill.call("tambah_aksi", "harvest", 1)
 	# Bunyi kapak/chime diurus pemain pemandu kapal (bukan bunyi ketuk lombong).
 	if _baki <= 0:
 		_hancur()

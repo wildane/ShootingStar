@@ -10,10 +10,12 @@ extends Control
 const MOD_PEMAIN: String = "pemain"
 const MOD_EQUIPMENT: String = "pemain_equipment"
 const MOD_TOOLS_WEAPON: String = "pemain_tools_weapon"
+const MOD_STATUS: String = "pemain_status"
 const NAMA_PAPARAN: Dictionary = {
 	MOD_PEMAIN: "Inventory",
 	MOD_EQUIPMENT: "Equipment",
 	MOD_TOOLS_WEAPON: "Tools / Weapon",
+	MOD_STATUS: "Status",
 }
 
 ## Isyarat: panel semasa bertukar (panel, mod). DroneDeployer mendengar isyarat
@@ -135,7 +137,7 @@ func tukar_tab_pintasan() -> bool:
 func buka_paparan(mod: String) -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
-	if mod != MOD_PEMAIN and mod != MOD_EQUIPMENT and mod != MOD_TOOLS_WEAPON:
+	if mod != MOD_PEMAIN and mod != MOD_EQUIPMENT and mod != MOD_TOOLS_WEAPON and mod != MOD_STATUS:
 		mod = MOD_PEMAIN
 	_sembunyi_hud(true)
 	self.visible = true

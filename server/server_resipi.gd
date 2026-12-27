@@ -534,6 +534,8 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 			_kotor = true
 			_hantar_inventori(id)
 			_hantar_equip_dura(id)
+			_skill_catat_klien(id, "salvage", 1)
+			_skill_catat_klien(id, "machine", 1)
 			_bunyi_siap_fabricator(pos_fab)
 			return
 		var senarai: Array = _konteks_inventori_email(email)
@@ -577,6 +579,8 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		_inventori_kotor = true
 		_simpan_inventori()
 		_hantar_inventori(id)
+		_skill_catat_klien(id, "salvage", 1)
+		_skill_catat_klien(id, "machine", 1)
 		_bunyi_siap_fabricator(pos_fab)
 		return
 	# Scrap: hanya inventori pemain; item dipilih ikut durability.
@@ -628,5 +632,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 	_dur_fabricator_simpan()
 	_dur_fabricator_hantar_state(fab_state)
 	_hantar_inventori(id)
+	_skill_catat_klien(id, "salvage", 1)
+	_skill_catat_klien(id, "machine", 1)
 	_bunyi_siap_fabricator(pos_fab)
 

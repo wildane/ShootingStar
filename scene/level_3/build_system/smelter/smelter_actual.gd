@@ -990,7 +990,7 @@ func _mula_dur(indeks_baris: int) -> void:
 func _proses_dur(delta: float) -> void:
 	if _dur_proses.is_empty():
 		return
-	_dur_proses["masa"] = float(_dur_proses.get("masa", 0.0)) + delta
+	_dur_proses["masa"] = float(_dur_proses.get("masa", 0.0)) + delta * _skill_kadar_masa()
 	var kunci: String = str(_dur_proses.get("kunci", ""))
 	var nisbah: float = clampf(float(_dur_proses.get("masa", 0.0)) / MASA_LEBUR, 0.0, 1.0)
 	for r in _baris_durasi:
@@ -1097,6 +1097,10 @@ func _selesai_dur() -> void:
 	var inv2 = get_node_or_null("/root/InventoryManager")
 	if inv2 != null and inv2.has_method("kemas_kini_selepas_batch"):
 		inv2.kemas_kini_selepas_batch()
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	if sm_skill != null and not _rangkaian_klien():
+		sm_skill.call("tambah_aksi", "salvage", 1)
+		sm_skill.call("tambah_aksi", "machine", 1)
 	_kemas_kini_ui()
 	_bunyi_siap_kerja()
 
@@ -1715,7 +1719,7 @@ func _process(delta: float) -> void:
 		if player_dekat:
 			_kemas_kini_warna_visual()
 		return
-	masa_berlalu += delta
+	masa_berlalu += delta * _skill_kadar_masa()
 	masa_hiasan += delta
 	var nisbah: float = clamp(masa_berlalu / MASA_LEBUR, 0.0, 1.0)
 	_ui_tick += delta
@@ -1745,6 +1749,7 @@ func _selesai_unit() -> void:
 		_masukkan_hasil(produk)
 	_baki_batch -= 1
 	_unit_selesai += 1
+	_skill_beri_unit_selesai()
 	_kosongkan_bar_kad()
 
 	if _baki_batch > 0:
@@ -2664,3 +2669,32 @@ func _roboh_sekarang() -> void:
 func _exit_tree() -> void:
 	Sfx.henti_craft_progres(self)
 	PowerGridRef.nyahdaftar_perabot(self)
+
+
+# Skill: kesan masa dan XP untuk stesen (Smelter / Fabricator / Kitchen).
+func _skill_kadar_masa() -> float:
+	var sm = get_node_or_null("/root/SkillManager")
+	if sm == null:
+		return 1.0
+	if nama_stesen == "Smelter":
+		return float(sm.call("kadar_masa", "smelting_time"))
+	if nama_stesen == "Fabricator":
+		return float(sm.call("kadar_masa", "fabrication_time"))
+	return 1.0
+
+func _skill_beri_unit_selesai() -> void:
+	if _rangkaian_klien():
+		return
+	var sm = get_node_or_null("/root/SkillManager")
+	if sm == null:
+		return
+	var id_hasil: String = ""
+	var keluaran: Array = _keluaran_resipi()
+	if not keluaran.is_empty() and typeof(keluaran[0]) == TYPE_DICTIONARY:
+		id_hasil = str(keluaran[0].get("id", ""))
+	if nama_stesen == "Fabricator":
+		sm.call("tambah_aksi", "craft", 1)
+	elif nama_stesen == "Kitchen":
+		sm.call("tambah_aksi", "cook", 1, "protein_drink" if id_hasil == "item_0012" else "")
+	else:
+		sm.call("tambah_aksi", "smelt", 1, "iron_ingot" if id_hasil == "item_0009" else "")

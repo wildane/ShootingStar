@@ -467,8 +467,23 @@ func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
 			if hc.has_method("take_damage"):
 				hc.call("take_damage", damage)
 	)
+	var id_pemilik_drone := int(str(p.get("owner", "0")))
+	var jenis_tembak := str(p.get("jenis", "drone"))
 	if is_instance_valid(musuh):
-		_catat_drop_musuh(int(str(p.get("owner", "0"))), musuh)
+		var mati_drone: bool = _benar(musuh.get("sedang_mati")) or _benar(musuh.get("is_dying")) or not _nod_musuh_hidup(musuh)
+		if jenis_tembak == "gun":
+			_skill_catat_klien(id_pemilik_drone, "firearm_hit", 1)
+			var pos_tembak_gun: Vector2 = p.get("mula", Vector2.ZERO)
+			if pos_tembak_gun.distance_to(musuh.global_position) >= 100.0:
+				_skill_catat_klien(id_pemilik_drone, "marksman_hit", 1)
+		else:
+			_skill_catat_klien(id_pemilik_drone, "drone_hit", 1)
+			if mati_drone:
+				_skill_catat_klien(id_pemilik_drone, "drone_kill", 1)
+		if mati_drone and not musuh.has_meta("skill_bunuh"):
+			musuh.set_meta("skill_bunuh", true)
+			_skill_catat_klien(id_pemilik_drone, "mob_kill", 1)
+		_catat_drop_musuh(id_pemilik_drone, musuh)
 	var sumber_hp: Node = musuh
 	if not ("hp" in musuh) and musuh.get_node_or_null("HealthComponent") != null:
 		sumber_hp = musuh.get_node("HealthComponent")

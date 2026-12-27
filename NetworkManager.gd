@@ -1007,6 +1007,10 @@ func _process(_delta):
 				if data.has("data") and typeof(data["data"]) == TYPE_DICTIONARY:
 					power_tersimpan = data["data"]
 				power_update.emit(data)
+			elif str(data.get("type", "")) == "skill_sync":
+				# Data skill rasmi daripada server MP (sama bentuk dengan save SP).
+				if has_node("/root/SkillManager"):
+					SkillManager.pakai(data.get("skill", {}))
 			elif str(data.get("type", "")) == "vital":
 				# Nilai rasmi HP/tenaga daripada server (hanya ke klien pemilik).
 				var v = data.get("vital", data)
@@ -1034,6 +1038,8 @@ func _process(_delta):
 				karakter_semakan_siap = true
 				karakter_kosong.emit()
 			elif str(data.get("type", "")) == "karakter_dicipta" or str(data.get("type", "")) == "karakter_dipilih":
+				if typeof(data.get("skill", null)) == TYPE_DICTIONARY and has_node("/root/SkillManager"):
+					SkillManager.pakai(data.get("skill", {}))
 				var profil_k := _normalis_profil_karakter(data.get("profil", {}))
 				karakter_tersimpan = profil_k.duplicate(true)
 				karakter_aktif = profil_k.duplicate(true)

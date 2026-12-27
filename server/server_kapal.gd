@@ -2057,6 +2057,7 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 		if is_instance_valid(sasaran) and sasaran.has_method("baki_harvest"):
 			baki_baru = int(sasaran.call("baki_harvest"))
 		_kapal_beri_drop(k, drop_mayat, pos_mayat, id_mayat, true)
+		_skill_catat_klien(peng, "harvest", 1)
 		_kapal_kotor = true
 		_siar_kesan({
 			"type": "kesan", "kesan": "mayat_harvest",
@@ -2107,6 +2108,7 @@ func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
 	var hp_sebelum := int(sasaran.get("hp"))
 	if hp_sebelum <= 0:
 		return
+	_skill_catat_klien(peng, "ship_mine", 1)
 	var drop = call("_pilih_drop_server", sasaran)
 	var baki := hp_sebelum - KEROSAKAN_LOMBONG
 	sasaran.set("hp", maxi(baki, 0))

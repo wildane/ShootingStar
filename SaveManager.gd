@@ -200,6 +200,8 @@ func mula_permainan_baru(profil: Dictionary = {}) -> void:
 	profil_penciptaan = ProfilPemainRef.normalisasi(profil) if not profil.is_empty() else {}
 	_alat_permulaan_menunggu = true
 	var inv_manager = get_node_or_null("/root/InventoryManager")
+	if has_node("/root/SkillManager"):
+		SkillManager.reset()
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
 		# Permainan baharu: beri set Aurora (5 bahagian) untuk ujian Equipment.
@@ -232,6 +234,8 @@ func _kosongkan_state_sesi() -> void:
 	data_player = {}
 	profil_penciptaan = {}
 	_alat_permulaan_menunggu = false
+	if has_node("/root/SkillManager"):
+		SkillManager.reset()
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
 		inv_manager.senarai_barang.clear()
@@ -244,6 +248,8 @@ func tetapkan_slot(id: String) -> void:
 	profil_penciptaan = {}
 	_alat_permulaan_menunggu = false
 	slot_aktif = id
+	if has_node("/root/SkillManager"):
+		SkillManager.reset()
 	# Buang sisa inventori sesi sebelumnya; load_game akan isi semula dari slot.
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
@@ -352,6 +358,9 @@ func _kumpul_data_state() -> Dictionary:
 		var profil_pemain: Dictionary = ProfilPemainRef.baca_meta(pemain)
 		for k_profil in profil_pemain.keys():
 			data_pemain[k_profil] = profil_pemain[k_profil]
+		# Skill SP disimpan ikut slot save (save lama tanpa skill -> default).
+		if has_node("/root/SkillManager"):
+			data_pemain["skill"] = SkillManager.data_simpan()
 		# State pemain (BaseState / AngkasaState) supaya kawalan dan visual
 		# sama seperti sebelum keluar.
 		var state_machine = pemain.get_node_or_null("StateMachine")
@@ -783,6 +792,8 @@ func pakai_data_player(pemain: Node2D) -> void:
 			data_player.get("tool_weapon_data", {}))
 	if data_player.has("tool_weapon_uid") and typeof(data_player.get("tool_weapon_uid")) == TYPE_DICTIONARY:
 		EquipSenjataRef.pakai_uid_map(pemain, data_player.get("tool_weapon_uid", {}))
+	if has_node("/root/SkillManager"):
+		SkillManager.pakai(data_player.get("skill", {}))
 	for slot_uid_tw in EquipSenjataRef.SLOTS:
 		var s_utw: String = str(slot_uid_tw)
 		if EquipSenjataRef.item_slot(pemain, s_utw) != "" and EquipSenjataRef.uid_slot(pemain, s_utw) == "":

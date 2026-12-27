@@ -252,6 +252,9 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 		_smelter["baki"] = dapat
 		_smelter["unit_selesai"] = 0
 		_smelter_kotor = true
+		var keluaran_skill: Array = r.get("keluaran", [])
+		var id_keluar_skill := str(keluaran_skill[0].get("id", "")) if not keluaran_skill.is_empty() and typeof(keluaran_skill[0]) == TYPE_DICTIONARY else ""
+		_skill_catat_klien(id, "smelt", dapat, "iron_ingot" if id_keluar_skill == "item_0009" else "")
 		_masa_smelter_lalu = 0.0
 		if not _mula_unit_smelter(_smelter):
 			_smelter["baki"] = 0

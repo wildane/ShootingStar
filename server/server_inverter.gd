@@ -88,6 +88,7 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 	induk.add_child(inv)
 	inv.global_position = pos
 	inv.set_meta("server_spawned", true)
+	_skill_catat_klien(id, "power_use", 1)
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
 			_hantar(cid, {"type": "kesan", "kesan": "inverter_bina", "x": pos.x, "y": pos.y})

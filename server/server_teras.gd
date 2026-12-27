@@ -4,6 +4,7 @@ const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
+const SkillRef := preload("res://scene/Skill/Skill.gd")
 
 ## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.
 func boleh_stack_item(id_item: String) -> bool:
@@ -131,6 +132,8 @@ var _dunia: Node = null
 var _id_objek := 1
 var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
 var _karakter_klien: Dictionary = {} # email -> Dictionary profil (tiada kunci = belum ada karakter)
+var _karakter_kotor: bool = false
+var _masa_simpan_karakter: float = 0.0
 var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...] (nama server semasa)
 var _radar_kotor := false
 ## Kepingan radar yang menunggu dihantar: id -> {seq, bahagian, indeks, jumlah}.
@@ -666,6 +669,8 @@ func _normalis_karakter(nilai) -> Variant:
 	var profil: Dictionary = ProfilPemainRef.normalisasi(d)
 	if str(profil.get("nama_pemain", "")).strip_edges() == "":
 		return null
+	# Skill disimpan dalam profil karakter; profil lama tanpa skill -> default.
+	profil["skill"] = SkillRef.normalis_data(d.get("skill", {}))
 	return profil
 
 ## Profil karakter untuk satu akaun, atau null jika belum ada karakter.
@@ -713,6 +718,7 @@ func _muat_karakter() -> void:
 		return
 	var data: Dictionary = j.data
 	var format_lama := false
+	var perlu_tulis := false
 	for kunci in data.keys():
 		var email := str(kunci).strip_edges()
 		if not SkripNetwork.email_sah(email):
@@ -721,12 +727,15 @@ func _muat_karakter() -> void:
 		var mentah_profil = null
 		if typeof(mentah) == TYPE_ARRAY:
 			format_lama = true
+			perlu_tulis = true
 			for v in mentah:
 				if _normalis_karakter(v) != null:
 					mentah_profil = v
 					break
 		elif typeof(mentah) == TYPE_DICTIONARY:
 			mentah_profil = mentah
+			if not (mentah_profil as Dictionary).has("skill"):
+				perlu_tulis = true
 		if mentah_profil == null:
 			continue
 		var profil = _normalis_karakter(mentah_profil)
@@ -736,6 +745,9 @@ func _muat_karakter() -> void:
 	print("[Server] %d akaun karakter dimuatkan dari %s" % [_karakter_klien.size(), ProjectSettings.globalize_path(FAIL_KARAKTER)])
 	if format_lama:
 		# Tulis semula format baharu satu profil per email.
+		perlu_tulis = true
+	if perlu_tulis:
+		# Migrasi selamat: karakter lama tanpa skill disimpan dengan default.
 		_simpan_karakter()
 
 ## Simpan karakter semua akaun ke fail server (atomik melalui .tmp).
@@ -765,6 +777,8 @@ func _simpan_karakter() -> bool:
 		DirAccess.remove_absolute(laluan_tmp)
 		push_error("[Server] Gagal simpan karakter: rename %s -> %s gagal (kod %d)" % [laluan_tmp, laluan, ralat_rename])
 		return false
+	_karakter_kotor = false
+	_masa_simpan_karakter = 0.0
 	print("[Server] %d karakter akaun disimpan ke %s" % [data.size(), laluan])
 	return true
 
@@ -1046,3 +1060,48 @@ func _jana_pasangan_identiti() -> Dictionary:
 	# Sandaran: nama unik berdasarkan masa.
 	var sandaran := "Pemain%d" % Time.get_ticks_msec()
 	return {"nama": sandaran, "email": "%s@shootingstar.test" % sandaran.to_lower()}
+
+
+## Skill MP: nilai rasmi disimpan dalam profil karakter (email -> profil["skill"]).
+func _skill_untuk_email(email: String) -> Dictionary:
+	var profil = _karakter_untuk_email(email)
+	if typeof(profil) != TYPE_DICTIONARY:
+		return SkillRef.lalai()
+	var d: Dictionary = profil
+	d["skill"] = SkillRef.normalis_data(d.get("skill", {}))
+	return d["skill"]
+
+func _hantar_skill(id: int) -> void:
+	if not _klien.has(id):
+		return
+	var email := _email_klien(id)
+	if email == "":
+		return
+	_hantar(id, {"type": "skill_sync", "skill": _skill_untuk_email(email)})
+
+## Catat satu aksi skill di server melalui fungsi kongsi SkillRef.catat.
+func _skill_catat_klien(id: int, aksi: String, jumlah: int = 1, kunci_tambahan: String = "") -> bool:
+	if not _klien.has(id) or jumlah <= 0:
+		return false
+	var email := _email_klien(id)
+	if email == "":
+		return false
+	var profil = _karakter_untuk_email(email)
+	if typeof(profil) != TYPE_DICTIONARY:
+		return false
+	var d: Dictionary = profil
+	var data_skill: Dictionary = SkillRef.normalis_data(d.get("skill", {}))
+	if not SkillRef.catat(data_skill, aksi, jumlah, kunci_tambahan):
+		return false
+	d["skill"] = data_skill
+	_karakter_klien[_kunci_email_karakter(email)] = d
+	_karakter_kotor = true
+	_hantar_skill(id)
+	return true
+
+func _simpan_karakter_kotor(delta: float) -> void:
+	if not _karakter_kotor:
+		return
+	_masa_simpan_karakter += delta
+	if _masa_simpan_karakter >= 2.0:
+		_simpan_karakter()

@@ -71,7 +71,23 @@ func _on_body_entered(object):
 			hp_maks = int(actual_enemy.max_hp)
 		if hp_maks > 0:
 			DamageNumber.tunjuk_hp(actual_enemy, hp_sekarang, hp_maks)
-			
+		var sm_skill = get_node_or_null("/root/SkillManager")
+		if sm_skill != null:
+			var dari_dron: bool = bool(get_meta("dari_drone", false))
+			var dari_pemain: bool = bool(get_meta("dari_pemain", false))
+			var mati: bool = hp_sekarang >= 0 and hp_sekarang <= 0
+			if dari_dron:
+				sm_skill.call("tambah_aksi", "drone_hit", 1)
+				if mati:
+					sm_skill.call("tambah_aksi", "drone_kill", 1)
+			elif dari_pemain:
+				sm_skill.call("tambah_aksi", "firearm_hit", 1)
+				var pos_p: Variant = get_meta("pos_pemain", null)
+				if typeof(pos_p) == TYPE_VECTOR2 and (pos_p as Vector2).distance_to(actual_enemy.global_position) >= 100.0:
+					sm_skill.call("tambah_aksi", "marksman_hit", 1)
+			if (dari_dron or dari_pemain) and mati and not actual_enemy.has_meta("skill_bunuh"):
+				actual_enemy.set_meta("skill_bunuh", true)
+				sm_skill.call("tambah_aksi", "mob_kill", 1)
 		print("Peluru tepat mengenai musuh: ", actual_enemy.name)
 		queue_free()
 		return

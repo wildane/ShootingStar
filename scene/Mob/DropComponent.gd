@@ -62,6 +62,25 @@ func trigger_drop(banyak: int = 1) -> void:
 		for _i in range(banyak):
 			inv_manager.tambah_item(data_barang)
 		print("DropComponent: Data berjaya dihantar ke InventoryManager!")
+	var sm_skill = get_node_or_null("/root/SkillManager")
+	if sm_skill != null:
+		var meteorit: bool = false
+		var p: Node = get_parent()
+		while p != null:
+			if p.is_in_group("Meteorit") or p.is_in_group("BatuLombong") or p.name.to_lower().contains("meteor") or p.name.to_lower().contains("batu_lombong"):
+				meteorit = true
+				break
+			p = p.get_parent()
+		if meteorit:
+			var id_skill: String = str(id_b)
+			if id_skill == "item_0004":
+				sm_skill.call("tambah_aksi", "prospect_rare", banyak)
+			var kunci_tambahan: String = ""
+			if id_skill == "item_0001":
+				kunci_tambahan = "iron_ore"
+			elif id_skill == "item_0002":
+				kunci_tambahan = "meteorite_ice"
+			sm_skill.call("tambah_aksi", "mine_ore", banyak, kunci_tambahan)
 	
 	# --- ANIMASI +1 TERAPUNG, MELEKAT PADA POSISI DUNIA ---
 	var pos_dunia: Vector2 = barang_baru.global_position

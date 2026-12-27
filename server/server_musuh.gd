@@ -268,6 +268,8 @@ func _bina_mula(id: int, data: Dictionary) -> void:
 	if not _klien.has(id) or not bool(_klien[id].get("siap", false)):
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if data.has("id") or data.has("jenis") or data.has("scene_path"):
+		_skill_catat_klien(id, "build", 1)
 	for i in 4:
 		_bunyi_tertunda.append({
 			"masa": 0.26 * float(i), "nama": "bina", "pos": pos,
@@ -317,7 +319,13 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0,
 			elif nod.get_node_or_null("HealthComponent") != null:
 				nod.get_node("HealthComponent").call("take_damage", damage)
 		)
+		if not dari_kapal:
+			_skill_catat_klien(id_klien, "axe_hit", 1)
 		if is_instance_valid(nod):
+			var mati_skill: bool = _benar(nod.get("sedang_mati")) or _benar(nod.get("is_dying")) or not _nod_musuh_hidup(nod)
+			if mati_skill and not nod.has_meta("skill_bunuh"):
+				nod.set_meta("skill_bunuh", true)
+				_skill_catat_klien(id_klien, "mob_kill", 1)
 			_catat_drop_musuh(id_klien, nod)
 		# Siar kesan lombong kepada klien lain supaya bunyi ketukan didengar.
 		var kesan := {"type": "kesan", "kesan": "lombong", "musuh": id_musuh}

@@ -154,10 +154,31 @@ var _progres_hp: float = 0.0
 var _masa_suit_dura: float = 0.0
 ## Timer pemakaian Space Helmet (2 durability setiap 60 s, SP).
 var _masa_helmet_dura: float = 0.0
+var _masa_skill_vakum: float = 0.0
+var _masa_skill_hidup: float = 0.0
 
 ## Kesan item makanan/minuman ikut id item. Kosong = bukan makanan/minuman.
+static func _skill_darab(kunci: String) -> float:
+	var pokok := Engine.get_main_loop() as SceneTree
+	if pokok == null:
+		return 1.0
+	var sm = pokok.root.get_node_or_null("SkillManager")
+	if sm == null:
+		return 1.0
+	return float(sm.call("darab", kunci))
+
 static func kesan_makanan(id_item: String) -> Dictionary:
-	return ITEM_MAKANAN.get(id_item, {})
+	var mentah = ITEM_MAKANAN.get(id_item, {})
+	if typeof(mentah) != TYPE_DICTIONARY or (mentah as Dictionary).is_empty():
+		return {}
+	var hasil: Dictionary = (mentah as Dictionary).duplicate(true)
+	var faktor: float = _skill_darab("cooking_value")
+	if absf(faktor - 1.0) > 0.0001:
+		if hasil.has("hunger"):
+			hasil["hunger"] = float(hasil["hunger"]) * faktor
+		if hasil.has("thirsty"):
+			hasil["thirsty"] = float(hasil["thirsty"]) * faktor
+	return hasil
 
 static func boleh_dimakan(id_item: String) -> bool:
 	var kesan: Dictionary = kesan_makanan(id_item)
@@ -216,7 +237,7 @@ static func pilihan_auto(hunger_semasa: float, thirsty_semasa: float,
 
 ## Berat satu unit item. Item tidak dikenali dianggap bahan asas (1).
 static func berat_item(id_item: String) -> float:
-	return float(BERAT_ITEM.get(id_item, BERAT_LALAI))
+	return float(BERAT_ITEM.get(id_item, BERAT_LALAI)) * _skill_darab("item_weight")
 
 ## Jumlah berat bagi senarai inventori/simpanan format {id, kuantiti}.
 static func berat_senarai(senarai: Array) -> float:
@@ -657,8 +678,8 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 		# Semasa Hunger -> HP aktif, Hunger hanya ditukar pada kadar 6/s (tiada
 		# susutan lapar berasingan) supaya 30 Hunger tepat = 1 HP dalam 5 saat.
 		if not regen_hp_aktif:
-			h = maxf(0.0, h - KADAR_HUNGER * dt)
-		t = maxf(0.0, t - KADAR_THIRSTY * dt)
+			h = maxf(0.0, h - KADAR_HUNGER * dt * _skill_darab("hunger_rate"))
+			t = maxf(0.0, t - KADAR_THIRSTY * dt * _skill_darab("thirst_rate"))
 		# Pemulihan beransur dari makanan/minuman yang dimakan.
 		if ph > 0.0:
 			if h >= MAKS:
@@ -724,7 +745,7 @@ static func langkah_oxygen(oxygen_semasa: float, baki_oxygen: float, delta: floa
 		baki = 0.0
 	elif dt > 0.0:
 		if ox > 0.0:
-			ox = maxf(0.0, ox - KADAR_OXYGEN * dt)
+			ox = maxf(0.0, ox - KADAR_OXYGEN * dt * _skill_darab("oxygen_usage"))
 			baki = 0.0
 		else:
 			baki += dt
@@ -884,6 +905,18 @@ func _langkah_tempatan(delta: float) -> int:
 	_auto_makan_minum()
 	var mengisi_oxygen: bool = _mengisi_oxygen()
 	var menyusut_oxygen: bool = _menyusut_oxygen() and not mengisi_oxygen
+	var sm_vakum = get_node_or_null("/root/SkillManager")
+	if sm_vakum != null:
+		_masa_skill_vakum += delta
+		_masa_skill_hidup += delta
+		if _masa_skill_vakum >= 1.0:
+			var detik_v: int = int(_masa_skill_vakum)
+			_masa_skill_vakum -= float(detik_v)
+			if menyusut_oxygen:
+				sm_vakum.call("tambah_aksi", "vacuum", detik_v)
+		if _masa_skill_hidup >= 30.0:
+			_masa_skill_hidup -= 30.0
+			sm_vakum.call("tambah_aksi", "survive", 1)
 	var hasil_o: Dictionary = langkah_oxygen(oxygen, _baki_oxygen, delta,
 		menyusut_oxygen, mengisi_oxygen)
 	oxygen = clampf(float(hasil_o["oxygen"]), 0.0, max_oxygen)
@@ -1010,6 +1043,8 @@ func guna_item(id_item: String) -> bool:
 	if not bool(inv.call("tolak_item", id_item, 1)):
 		return false
 	_kenakan_pemulihan_item(id_item)
+	if has_node("/root/SkillManager"):
+		SkillManager.tambah_aksi("survive", 1)
 	return true
 
 ## SP: guna satu item makanan/minuman terus dari bekas storan (beg/kapal).
