@@ -356,6 +356,13 @@ func _kumpul_data_state() -> Dictionary:
 			var state_semasa = state_machine.get("state_sekarang")
 			if state_semasa is Node:
 				data_pemain["state"] = str((state_semasa as Node).name)
+		# Status dalam kapal: simpan kapal mana yang sedang dipandu supaya load
+		# boleh pulangkan pemain ke dalam kapal yang sama.
+		var kapal_dipandu := _kapal_dipandu_pemain(pemain)
+		if kapal_dipandu != null:
+			data_pemain["dalam_kapal"] = true
+			data_pemain["kapal_nama"] = str(kapal_dipandu.name)
+			data_pemain["kapal_scene"] = str(kapal_dipandu.scene_file_path)
 		data_keseluruhan["player_data"] = data_pemain
 
 	# 1c. Rancangan perabot (plan hijau) yang masih berdiri dan belum dibina.
@@ -767,6 +774,79 @@ func pakai_data_player(pemain: Node2D) -> void:
 		_migrasi_equip_lama(pemain)
 		data_player["equip_dipindah"] = true
 	pemain.set_meta("equip_dipindah", true)
+	_pulihkan_dalam_kapal(pemain)
+
+## Kapal yang sedang dipandu oleh pemain ini (SP). Null kalau pemain berjalan kaki.
+func _kapal_dipandu_pemain(pemain: Node2D) -> Node2D:
+	if pemain == null or not is_instance_valid(pemain):
+		return null
+	if not pemain.is_in_group("DalamKapal") and not bool(pemain.get_meta("dalam_kapal", false)):
+		return null
+	if not is_inside_tree():
+		return null
+	for nod in get_tree().get_nodes_in_group("Spaceship"):
+		if nod == null or not is_instance_valid(nod) or not (nod is Node2D):
+			continue
+		if bool(nod.get_meta("dari_server", false)):
+			continue
+		if not nod.has_method("dipandu") or not bool(nod.call("dipandu")):
+			continue
+		var pemilik = nod.get("_pemain")
+		if pemilik == null or pemilik == pemain:
+			return nod as Node2D
+	return null
+
+## Cari semula kapal yang disimpan ikut nama dan scene (SP sahaja).
+func _kapal_tersimpan_tersedia(nama: String, scene: String) -> Node2D:
+	if nama == "" or not is_inside_tree():
+		return null
+	for nod in get_tree().get_nodes_in_group("Spaceship"):
+		if nod == null or not is_instance_valid(nod) or not (nod is Node2D):
+			continue
+		if bool(nod.get_meta("dari_server", false)):
+			continue
+		if str(nod.name) != nama:
+			continue
+		if not nod.has_method("_naik") or not nod.has_method("dipandu"):
+			continue
+		if scene != "" and str(nod.scene_file_path) != "" and str(nod.scene_file_path) != scene:
+			continue
+		return nod as Node2D
+	return null
+
+## Pulihkan status "pemain dalam kapal" selepas load SP. Guna laluan naik
+## kapal sedia ada (_naik / _ikut_pemain) supaya pemain tersembunyi, ikut
+## posisi kapal, HUD kapal aktif dan butang Exit berfungsi. Kalau kapal tiada
+## atau kapal rosak, pemain muncul berjalan kaki di posisi selamat.
+func _pulihkan_dalam_kapal(pemain: Node2D) -> void:
+	if NetworkManager.aktif or sesi_mp:
+		return
+	if not bool(data_player.get("dalam_kapal", false)):
+		return
+	if not is_instance_valid(pemain) or not is_inside_tree():
+		return
+	var nama_kapal := str(data_player.get("kapal_nama", ""))
+	var scene_kapal := str(data_player.get("kapal_scene", ""))
+	var kapal := _kapal_tersimpan_tersedia(nama_kapal, scene_kapal)
+	if kapal != null:
+		kapal.call("_naik")
+		if bool(kapal.call("dipandu")) and pemain.is_in_group("DalamKapal"):
+			return
+	# Kapal hilang atau tidak boleh dinaiki: letak pemain di platform selamat.
+	var platform := get_tree().get_first_node_in_group("PlatformSpawn") as Node2D
+	var pos_selamat := platform.global_position if is_instance_valid(platform) else PlatformSpawn.POSISI_SPAWN
+	pemain.global_position = pos_selamat
+	pemain.visible = true
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	# Visual cut-out (top_level) dan collider mesti diselaraskan dengan posisi
+	# baharu sebelum bingkai fizik pertama; jika tidak, collider masih di posisi
+	# lama dan physics boleh menolak pemain jauh dari posisi selamat.
+	var visual := pemain.get_node_or_null("AuroraVisual")
+	if visual != null and visual.has_method("_kemas_kini_lapisan"):
+		visual.call("_kemas_kini_lapisan")
+	if pemain.has_method("_kemas_kini_kolider"):
+		pemain.call("_kemas_kini_kolider")
 
 ## Pasang pilihan player creation SP pada pemain yang baru di-spawn.
 ## Tidak berkuat kuasa dalam MP atau bila tiada pilihan menunggu.
