@@ -152,8 +152,11 @@ func _jalankan_uji() -> void:
 	await _tunggu(80)
 	var inv_tiada: Rect2 = btn_inv.get_global_rect()
 	var kanan_tiada: Rect2 = btn_kanan.get_global_rect()
-	_semak(not btn_interaksi.is_visible_in_tree(),
-		"H0b: tiada perabot dekat -> ikon interaksi tersembunyi")
+	_semak(btn_interaksi.is_visible_in_tree() and btn_interaksi.tooltip_text == "Character"
+			and _ikon_btn(btn_interaksi).ends_with("ikon_pemain_biru.png")
+			and btn_inv.is_visible_in_tree() and btn_inv.tooltip_text == "Equipment"
+			and _ikon_btn(btn_inv).ends_with("btn_equipment.png"),
+		"H0b: tiada perabot/kapal dekat -> slot atas ikon astronaut, slot kedua butang Equipment")
 	_letak_storan(true)
 	await _tunggu(80)
 
@@ -187,34 +190,23 @@ func _jalankan_uji() -> void:
 			and kolum_susun.get_child(1) == btn_inv,
 		"H1d: slot #1 interaksi dan slot #2 inventori kekal dalam lajur")
 
-	# --- PNG lalai 5 butang + ikon inventori biru ---
-	_semak(_ikon_btn(btn_inv) == IKON_INVENTORI,
-		"H2: ikon inventori guna butang_inventori_biru.png (%s)" % _ikon_btn(btn_inv))
-	var img_inv: Image = btn_inv.icon.get_image() if btn_inv.icon is Texture2D else null
-	var biru_ok: bool = img_inv != null
-	var sampel_biru: int = 0
-	if img_inv != null:
-		for y in range(0, img_inv.get_height(), 8):
-			for x in range(0, img_inv.get_width(), 8):
-				var c: Color = img_inv.get_pixel(x, y)
-				if c.a > 0.8:
-					sampel_biru += 1
-					if c.b <= c.r + 0.15 or c.g <= c.r + 0.1:
-						biru_ok = false
-	_semak(biru_ok and sampel_biru > 100,
-		"H2b: ikon inventori biru glow, bukan hijau (%d sampel)" % sampel_biru)
-	_semak(_ikon_btn(btn_kanan) == IKON_TANGAN_KANAN,
-		"H3: butang tangan kanan lalai guna butang_tangan_kanan.png (%s)" % _ikon_btn(btn_kanan))
-	_semak(_ikon_btn(btn_kiri) == IKON_TANGAN_KIRI,
-		"H4: butang tangan kiri lalai guna butang_tangan_kiri.png (%s)" % _ikon_btn(btn_kiri))
-	_semak(_ikon_btn(btn_drone) == IKON_DRONE_LALAI,
-		"H5: butang drone lalai guna butang_drone.png (%s)" % _ikon_btn(btn_drone))
-	_semak(_ikon_btn(btn_backpack) == IKON_BACKPACK_LALAI,
-		"H6: butang backpack lalai guna butang_backpack.png (%s)" % _ikon_btn(btn_backpack))
-	_semak(_ikon_btn(btn_attachment) == IKON_ATTACHMENT,
-		"H7: butang attachment lalai guna butang_attachment.png (%s)" % _ikon_btn(btn_attachment))
+	# --- Slot kedua Equipment + PNG lalai 5 butang filled 256x256 ---
+	_semak(btn_inv.tooltip_text == "Equipment"
+			and _ikon_btn(btn_inv).ends_with("btn_equipment.png"),
+		"H2: slot kedua guna ikon butang Equipment (%s)" % _ikon_btn(btn_inv))
+	var ikon_lima_ok: bool = true
+	for pasangan in [[btn_kanan, IKON_TANGAN_KANAN], [btn_kiri, IKON_TANGAN_KIRI],
+			[btn_drone, IKON_DRONE_LALAI], [btn_backpack, IKON_BACKPACK_LALAI],
+			[btn_attachment, IKON_ATTACHMENT]]:
+		var b: Button = pasangan[0]
+		var tex: Texture2D = b.icon
+		if _ikon_btn(b) != str(pasangan[1]) or tex == null \
+				or tex.get_size() != Vector2(256.0, 256.0):
+			ikon_lima_ok = false
+	_semak(ikon_lima_ok,
+		"H2b: 5 butang slot guna PNG filled 256x256 (tangan kanan/kiri, drone, backpack, attachment)")
 
-	# --- Kapal sihat dekat: set kapal ganti seluruh HUD kanan ---
+	# --- Kapal sihat dekat: satu set HUD kekal, slot atas Board, kedua Ship Inventory ---
 	_letak_storan(false)
 	_kapal = SHIP.instantiate()
 	_dunia.add_child(_kapal)
@@ -225,22 +217,32 @@ func _jalankan_uji() -> void:
 	_kapal.call("_segarkan_butang")
 	await _tunggu(40)
 	_letak_kapal(true)
-	await _tunggu(320)
+	await _tunggu(120)
 	var board: Button = _kapal.get("_butang_board")
+	var penuh_kapal: VBoxContainer = _kapal.get("_kolum_sisi") as VBoxContainer
 	var rect_board: Rect2 = board.get_global_rect() if board != null else Rect2()
 	var kolum: VBoxContainer = _hud.get("_kolum")
-	var set_kapal_ok: bool = board != null and board.visible and kolum != null and not kolum.visible
-	for b in [btn_inv, btn_kanan, btn_kiri, btn_drone, btn_backpack, btn_attachment]:
-		if (b as Button).is_visible_in_tree():
+	var set_kapal_ok: bool = board != null and kolum != null and kolum.visible \
+		and is_equal_approx(kolum.modulate.a, 1.0) \
+		and btn_interaksi.is_visible_in_tree() and btn_interaksi.tooltip_text == "Board" \
+		and _ikon_btn(btn_interaksi).ends_with("ikon_kapal_biru.png") \
+		and btn_inv.is_visible_in_tree() and btn_inv.tooltip_text == "Ship Inventory" \
+		and _ikon_btn(btn_inv).ends_with("ship_inventory_icon.svg") \
+		and penuh_kapal != null and not penuh_kapal.is_visible_in_tree()
+	for b in [btn_kanan, btn_kiri, btn_drone, btn_backpack, btn_attachment]:
+		if not (b as Button).is_visible_in_tree():
 			set_kapal_ok = false
-	_semak(set_kapal_ok, "H8: kapal sihat dekat -> set kapal aktif, HUD kanan pemain tersembunyi")
+	_semak(set_kapal_ok,
+		"H8: kapal sihat dekat -> satu set HUD (Board + Ship Inventory + 5 slot), tiada fade, set kapal banyak tersembunyi")
 
-	# --- Kapal jauh: set normal kembali; ikon interaksi sama kedudukan Board ---
+	# --- Kapal jauh: slot atas ikut sasaran, tiada fade ---
 	_letak_kapal(false)
 	_letak_storan(true)
-	await _tunggu(320)
-	_semak(kolum != null and kolum.visible and btn_inv.is_visible_in_tree() and btn_interaksi.is_visible_in_tree(),
-		"H9: kapal jauh -> set HUD kanan pemain kembali")
+	await _tunggu(120)
+	_semak(kolum != null and kolum.visible and is_equal_approx(kolum.modulate.a, 1.0)
+			and btn_inv.is_visible_in_tree() and btn_interaksi.tooltip_text == "Storage"
+			and btn_inv.tooltip_text == "Equipment",
+		"H9: kapal jauh -> slot atas kembali ikon perabot, Equipment kekal, tiada fade")
 	var rect_ikon: Rect2 = btn_interaksi.get_global_rect()
 	_semak(rect_ikon.position.distance_to(rect_board.position) <= 0.6
 			and rect_ikon.size.distance_to(rect_board.size) <= 0.6,
@@ -268,32 +270,39 @@ func _jalankan_uji() -> void:
 	_semak(gaya_sama,
 		"H10b: saiz 46x46, jidar ikon 8 dan jarak 4 semua butang HUD kanan pemain sama dengan HUD kapal")
 
-	# --- Kapal rosak dekat: set kapal juga ganti (Scrap) ---
+	# --- Kapal rosak dekat: slot atas Scrap, kedua Ship Inventory, satu set kekal ---
 	_letak_storan(false)
 	_kapal.set("_rosak", true)
 	_letak_kapal(true)
-	await _tunggu(320)
+	await _tunggu(120)
 	var btn_scrap: Button = _kapal.get("_butang_scrap")
-	_semak(kolum != null and not kolum.visible and btn_scrap != null and btn_scrap.visible
-			and not btn_inv.is_visible_in_tree() and not btn_attachment.is_visible_in_tree(),
-		"H11: kapal rosak dekat -> set kapal (Scrap) menggantikan HUD kanan pemain")
+	_semak(kolum != null and kolum.visible and is_equal_approx(kolum.modulate.a, 1.0)
+			and btn_interaksi.visible and btn_interaksi.tooltip_text == "Scrap"
+			and _ikon_btn(btn_interaksi).ends_with("ikon_kapal_scrap_merah.png")
+			and btn_inv.visible and btn_inv.tooltip_text == "Ship Inventory"
+			and btn_attachment.is_visible_in_tree()
+			and btn_scrap != null and not btn_scrap.is_visible_in_tree(),
+		"H11: kapal rosak dekat -> slot atas Scrap, kedua Ship Inventory, 5 slot kekal, set kapal banyak tersembunyi")
 	_letak_kapal(false)
-	await _tunggu(320)
-	_semak(kolum != null and kolum.visible and btn_inv.is_visible_in_tree(),
-		"H12: kapal rosak jauh -> set HUD kanan pemain kembali")
+	await _tunggu(120)
+	_semak(kolum != null and kolum.visible and btn_interaksi.tooltip_text == "Character"
+			and btn_inv.tooltip_text == "Equipment",
+		"H12: kapal rosak jauh -> slot atas astronaut, Equipment kekal")
 
-	# --- Memandu kapal (walaupun jauh): set kapal aktif ---
+	# --- Memandu kapal: fade tukar kepada set kapal yang banyak ---
 	_kapal.set("_rosak", false)
 	_kapal.set("_dipandu", true)
 	_kapal.call("_segarkan_butang")
 	await _tunggu(320)
-	_semak(kolum != null and not kolum.visible,
-		"H13: memandu kapal -> HUD kanan pemain tersembunyi (set kapal aktif)")
+	_semak(kolum != null and not kolum.visible and penuh_kapal != null
+			and penuh_kapal.is_visible_in_tree(),
+		"H13: memandu kapal -> set kapal banyak mengambil alih HUD")
 	_kapal.set("_dipandu", false)
 	_kapal.call("_segarkan_butang")
 	await _tunggu(320)
-	_semak(kolum != null and kolum.visible,
-		"H14: berhenti memandu kapal -> HUD kanan pemain kembali")
+	_semak(kolum != null and kolum.visible and is_equal_approx(kolum.modulate.a, 1.0)
+			and btn_interaksi.tooltip_text == "Character",
+		"H14: berhenti memandu kapal -> HUD satu set kembali")
 
 	# --- Perabot vs beg: satu slot ikon interaksi, paling dekat menang ---
 	_beg = BEG.spawn(_dunia, _pemain.global_position + Vector2(8.0, 0.0), [
@@ -304,14 +313,17 @@ func _jalankan_uji() -> void:
 	_storan.set("player_dekat", true)
 	await _tunggu(140)
 	var btn_beg: Button = _beg.get("_butang") if _beg != null else null
-	_semak(btn_beg != null and btn_beg.visible and not btn_interaksi.visible,
-		"H15: beg lebih dekat daripada perabot -> ikon beg sahaja (tiada tindih)")
+	_semak(btn_beg != null and not btn_beg.is_visible_in_tree()
+			and btn_interaksi.visible and btn_interaksi.tooltip_text == "Open Bag"
+			and btn_inv.tooltip_text == "Equipment",
+		"H15: beg lebih dekat daripada perabot -> ikon beg di slot atas HUD (butang beg berasingan tersembunyi)")
 	_beg.global_position = _pemain.global_position + Vector2(22.0, 0.0)
 	await _tunggu(140)
-	_semak(btn_interaksi.visible and btn_beg != null and not btn_beg.visible,
-		"H16: perabot lebih dekat daripada beg -> ikon perabot sahaja (tiada tindih)")
-	_semak(not (btn_interaksi.visible and btn_beg != null and btn_beg.visible),
-		"H17: ikon perabot dan ikon beg tidak pernah kelihatan serentak")
+	_semak(btn_interaksi.visible and btn_interaksi.tooltip_text == "Storage"
+			and btn_beg != null and not btn_beg.is_visible_in_tree(),
+		"H16: perabot lebih dekat daripada beg -> ikon perabot di slot atas, butang beg tersembunyi")
+	_semak(not (btn_interaksi.visible and btn_beg != null and btn_beg.is_visible_in_tree()),
+		"H17: tiada dua ikon beg/perabot kelihatan serentak")
 	_beg.queue_free()
 	_beg = null
 	_letak_storan(false)
@@ -352,17 +364,17 @@ func _jalankan_uji() -> void:
 
 	# --- Klik setiap butang ---
 	btn_inv.pressed.emit()
-	await _tunggu(100)
-	_semak(_inv_ui.visible and str(_inv_ui.get("_mod")) == "pemain",
-		"H24: klik butang inventori membuka panel Inventory")
+	await _tunggu(140)
+	_semak(_inv_ui.visible and str(_inv_ui.get("_mod")) == "pemain_equipment",
+		"H24: klik butang Equipment membuka tab Character/equipment dalam panel inventory")
 	_semak(not btn_inv.is_visible_in_tree(),
 		"H24b: panel inventori penuh menyembunyikan HUD kanan pemain")
 	btn_inv.pressed.emit()
-	await _tunggu(100)
+	await _tunggu(140)
 	_semak(not _inv_ui.visible and btn_inv.is_visible_in_tree(),
-		"H25: klik butang inventori lagi menutup panel; HUD kanan kembali")
+		"H25: klik butang Equipment lagi menutup panel; HUD kanan kembali")
 
-	var panel_expand: PanelContainer = _hud.get("_panel_expand") as PanelContainer
+	var panel_expand: Control = _hud.get("_panel_expand") as Control
 	btn_kanan.pressed.emit()
 	await _tunggu(80)
 	_semak(panel_expand != null and panel_expand.visible and str(_hud.get("_slot_expand")) == "right_hand"
@@ -393,17 +405,17 @@ func _jalankan_uji() -> void:
 		"H28b: klik butang backpack lagi menutup panel expand")
 
 	btn_attachment.pressed.emit()
-	await _tunggu(80)
-	var mesej_att: Label = null
-	if panel_expand != null:
-		var senarai_att = _hud.get("_senarai_expand")
-		if senarai_att != null:
-			mesej_att = senarai_att.get_node_or_null("MesejKosong") as Label
+	await _tunggu(140)
+	var grid_att = _hud.get("_grid_expand") as GridContainer
+	var btn_une_att = _hud.get("_butang_unequip") as Button
 	_semak(panel_expand != null and panel_expand.visible
 			and str(_hud.get("_slot_expand")) == "attachment"
-			and mesej_att != null and mesej_att.text.contains("No attachments")
+			and grid_att != null and grid_att.get_child_count() == 1
+			and grid_att.get_child(0) == btn_une_att
+			and btn_une_att != null and btn_une_att.disabled and btn_une_att.modulate.a < 0.8
+			and panel_expand.find_children("*", "Label", true, false).is_empty()
 			and not _inv_ui.visible,
-		"H29: klik butang attachment buka panel expand kosong dengan mesej ringkas")
+		"H29: klik butang attachment buka satu petak Unequip blur/disabled tanpa label")
 	btn_attachment.pressed.emit()
 	await _tunggu(60)
 

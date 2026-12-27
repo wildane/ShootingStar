@@ -313,6 +313,12 @@ func _calon_interaksi(nod: Node, pemain: Node2D) -> Dictionary:
 		var butang = nod.get("_butang")
 		if butang is Button and (butang as Button).visible:
 			return {"jenis": "beg", "jarak": _jarak_ke(nod, pemain)}
+		# Dengan HUD kanan bersatu, butang beg sendiri disembunyikan; guna
+		# flag jarak/UI yang sama supaya pintasan F kekal berfungsi.
+		if bool(nod.get("_ui_dekat")) and bool(nod.get("_ui_terdekat")) \
+				and not bool(nod.get("_ui_dalam_kapal")) \
+				and not bool(nod.get("_ui_terbuka")):
+			return {"jenis": "beg", "jarak": _jarak_ke(nod, pemain)}
 		return {}
 	if nod.is_in_group("Spaceship"):
 		if bool(nod.get_meta("dari_server", false)):
@@ -321,6 +327,13 @@ func _calon_interaksi(nod: Node, pemain: Node2D) -> Dictionary:
 			return {}
 		var butang_inv = nod.get("_butang_inventori")
 		if butang_inv is Button and (butang_inv as Button).visible:
+			return {"jenis": "kapal", "jarak": _jarak_ke(nod, pemain)}
+		# Dengan HUD kanan bersatu, set kapal banyak tersembunyi semasa
+		# berjalan dekat kapal; guna flag jarak/UI yang sama.
+		var rosak: bool = bool(nod.get("_rosak"))
+		if bool(nod.get("_ui_terdekat")) and not bool(nod.get("_ui_terbuka")) \
+				and not bool(nod.get("_ui_dalam_kilang")) \
+				and (bool(nod.get("_ui_dekat_scrap")) if rosak else bool(nod.get("_ui_dekat"))):
 			return {"jenis": "kapal", "jarak": _jarak_ke(nod, pemain)}
 		return {}
 	if nod.is_in_group("SpaceFactory"):

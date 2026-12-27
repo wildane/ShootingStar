@@ -122,13 +122,13 @@ func _saiz_petak() -> float:
 	var petak = grid.get_child(0) as Control
 	return petak.custom_minimum_size.x if petak != null else 0.0
 
-func _butang_item(_panel: PanelContainer, id_item: String) -> Button:
+func _butang_item(_panel: Control, id_item: String) -> Button:
 	var grid: GridContainer = _grid()
 	if grid == null:
 		return null
 	return grid.find_child("Item_%s" % id_item, true, false) as Button
 
-func _nama_item(_panel: PanelContainer) -> Array:
+func _nama_item(_panel: Control) -> Array:
 	var hasil: Array = []
 	var grid: GridContainer = _grid()
 	if grid == null:
@@ -151,7 +151,7 @@ func _klik(butang: Button) -> void:
 		butang.pressed.emit()
 
 func _panel_terbuka() -> bool:
-	var p: PanelContainer = _hud.get("_panel_expand") as PanelContainer
+	var p: Control = _hud.get("_panel_expand") as Control
 	return p != null and p.visible
 
 func _slot_terbuka() -> String:
@@ -223,24 +223,30 @@ func _jalan() -> void:
 	var btn_drone: Button = _hud.get("_butang_drone") as Button
 	var btn_backpack: Button = _hud.get("_butang_backpack") as Button
 	var btn_attachment: Button = _hud.get("_butang_attachment") as Button
-	var panel: PanelContainer = _hud.get("_panel_expand") as PanelContainer
+	var panel: Control = _hud.get("_panel_expand") as Control
 	var btn_unequip: Button = _hud.get("_butang_unequip") as Button
 	var grid_expand: GridContainer = _grid()
-	_semak(panel != null and btn_unequip != null and btn_kanan != null and btn_kiri != null
+	_semak(panel != null and not (panel is PanelContainer) and btn_unequip != null
+			and btn_kanan != null and btn_kiri != null
 			and btn_drone != null and btn_backpack != null and btn_attachment != null
 			and grid_expand != null and grid_expand.columns == 5,
-		"E0: panel expand grid 5 lajur, butang unequip dan 5 butang slot wujud")
+		"E0: panel expand tiada PanelContainer/border, grid 5 lajur, butang unequip dan 5 butang slot wujud")
 	if panel == null or btn_unequip == null or grid_expand == null:
 		_selesai()
 		return
 
-	# --- PNG baharu (4 butang cyan line + utility + unequip merah) ---
-	_semak(_ikon_btn(btn_kanan) == IKON_TANGAN_KANAN
-			and _ikon_btn(btn_kiri) == IKON_TANGAN_KIRI
-			and _ikon_btn(btn_drone) == IKON_DRONE_LALAI
-			and _ikon_btn(btn_backpack) == IKON_BACKPACK_LALAI
-			and _ikon_btn(btn_attachment) == IKON_ATTACHMENT,
-		"E1: 5 butang slot guna PNG HUD kanan (termasuk 4 versi cyan line)")
+	# --- PNG baharu 5 butang slot filled 256x256 ---
+	var ikon_slot_ok: bool = true
+	for pasangan in [[btn_kanan, IKON_TANGAN_KANAN], [btn_kiri, IKON_TANGAN_KIRI],
+			[btn_drone, IKON_DRONE_LALAI], [btn_backpack, IKON_BACKPACK_LALAI],
+			[btn_attachment, IKON_ATTACHMENT]]:
+		var b: Button = pasangan[0]
+		var laluan: String = pasangan[1]
+		var tex: Texture2D = b.icon
+		if _ikon_btn(b) != laluan or tex == null or tex.get_size() != Vector2(256.0, 256.0):
+			ikon_slot_ok = false
+	_semak(ikon_slot_ok,
+		"E1: 5 butang slot guna PNG filled 256x256 (tangan kanan/kiri, drone, backpack, attachment)")
 	var ikon_unequip: Texture2D = btn_unequip.icon
 	_semak(ikon_unequip != null and ikon_unequip.resource_path == IKON_UNEQUIP
 			and btn_unequip.expand_icon,
@@ -283,34 +289,34 @@ func _jalan() -> void:
 
 	# --- Buka/tutup panel expand setiap slot ---
 	_klik(btn_kanan)
-	await _tunggu(80)
+	await get_tree().process_frame
+	var tween_buka: Tween = _hud.get("_tween_expand") as Tween
+	_semak(tween_buka != null and tween_buka.is_valid() and tween_buka.is_running(),
+		"E5a: panel slide keluar ke kiri dengan animasi semasa dibuka")
+	await _tunggu(160)
 	var r_panel: Rect2 = panel.get_global_rect()
 	var r_kanan: Rect2 = btn_kanan.get_global_rect()
 	_semak(_panel_terbuka() and _slot_terbuka() == "right_hand"
-			and r_panel.end.x <= r_kanan.position.x + 0.5
-			and r_panel.end.x >= r_kanan.position.x - 12.5
+			and r_panel.end.x <= r_kanan.position.x - 3.0
+			and r_panel.end.x >= r_kanan.position.x - 8.5
 			and r_panel.position.y < r_kanan.end.y and r_panel.end.y > r_kanan.position.y,
-		"E5: panel tangan kanan menempel di kiri ikon HUD yang ditekan")
-	var tajuk: Label = _hud.get("_tajuk_expand") as Label
-	_semak(tajuk != null and tajuk.text == "Right Hand",
-		"E5b: tajuk panel expand ikut slot")
+		"E5: panel tangan kanan rapat di kiri ikon HUD yang ditekan (gap %.1f px)"
+		% (r_kanan.position.x - r_panel.end.x))
+	_semak(_hud.get("_tajuk_expand") == null and _hud.get("_mesej_expand") == null
+			and panel.find_children("*", "Label", true, false).is_empty(),
+		"E5b: tiada tajuk, mesej atau label dalam panel expand")
 	var petak_une: Control = grid_expand.get_child(0) as Control
-	var btn_une_petak: Button = petak_une.get_child(0) as Button if petak_une != null else null
-	var label_une: Label = petak_une.get_child(1) as Label if petak_une != null and petak_une.get_child_count() > 1 else null
-	_semak(petak_une != null and btn_une_petak == btn_unequip and label_une != null
-			and label_une.text == "Unequip"
-			and label_une.get_global_rect().position.y >= btn_une_petak.get_global_rect().end.y - 0.5,
-		"E5b2: Unequip ialah satu petak grid dengan label di bawah ikon")
+	_semak(petak_une == btn_unequip and petak_une.get_parent() == grid_expand,
+		"E5b2: Unequip ialah butang petak terus dalam grid tanpa label")
+	var gaya_petak: StyleBoxFlat = btn_unequip.get_theme_stylebox("normal") as StyleBoxFlat
+	_semak(gaya_petak != null and gaya_petak.border_width_left == 0
+			and gaya_petak.border_width_top == 0 and gaya_petak.border_width_right == 0
+			and gaya_petak.border_width_bottom == 0 and gaya_petak.bg_color.a > 0.7,
+		"E5b2b: petak ada background gelap tetapi tiada border")
 	var btn_kapak_cek: Button = _butang_item(panel, "item_0044")
-	if btn_kapak_cek != null:
-		var petak_item: Control = btn_kapak_cek.get_parent() as Control
-		var label_item: Label = petak_item.get_node_or_null("LabelPetak") as Label
-		var ikon_di_atas: bool = label_item != null and petak_item.get_node("LabelPetak").get_index() > btn_kapak_cek.get_index()
-		_semak(label_item != null and label_item.text == "Pickaxe" and ikon_di_atas
-				and label_item.get_global_rect().position.y >= btn_kapak_cek.get_global_rect().end.y - 0.5,
-			"E5b3: petak item ada ikon dan nama di bawah ikon")
-	else:
-		_semak(false, "E5b3: petak Pickaxe wujud untuk semakan label")
+	_semak(btn_kapak_cek != null and btn_kapak_cek.get_parent() == grid_expand
+			and btn_kapak_cek.get_node_or_null("LabelPetak") == null,
+		"E5b3: petak Pickaxe ialah butang grid tanpa label nama")
 	# Grid 5 lajur: petak ke-6 (indeks 5) mesti turun ke baris kedua.
 	var dummy: Array = []
 	for i in 2:
@@ -367,20 +373,28 @@ func _jalan() -> void:
 	await _uji_btn_slot(btn_kiri, "left_hand", IKON_TANGAN_KIRI, "E6")
 	await _uji_btn_slot(btn_backpack, "backpack", IKON_BACKPACK_LALAI, "E7")
 
-	# Attachment: panel kosong + mesej ringkas + tiada butang unequip.
-	_klik(btn_attachment)
-	await _tunggu(60)
-	var senarai_exp: VBoxContainer = _hud.get("_senarai_expand") as VBoxContainer
-	var mesej = senarai_exp.get_node_or_null("MesejKosong") as Label if senarai_exp != null else null
-	_semak(_panel_terbuka() and _slot_terbuka() == "attachment"
-			and grid_expand.columns == 5
-			and mesej != null and mesej.visible and mesej.text.contains("No attachments")
-			and btn_unequip.visible and btn_unequip.disabled
-			and btn_unequip.get_parent() != null
-			and btn_unequip.get_parent().get_parent() == grid_expand,
-		"E8: panel attachment kosong dalam grid 5 lajur; Unequip petak grid tidak aktif")
-	await _tutup_panel()
+	# Empty bag: satu petak Unequip blur/disabled, tiada label, rapat di ikon.
+	var inv_simpan: Array = get_node("/root/InventoryManager").get("senarai_barang").duplicate(true)
+	_set_inv([])
 	await _tunggu(40)
+	_klik(btn_attachment)
+	await _tunggu(140)
+	var r_panel_kosong: Rect2 = panel.get_global_rect()
+	var r_btn_att: Rect2 = btn_attachment.get_global_rect()
+	var saiz_kosong: float = _saiz_petak()
+	_semak(_panel_terbuka() and _slot_terbuka() == "attachment"
+			and grid_expand.columns == 5 and grid_expand.get_child_count() == 1
+			and grid_expand.get_child(0) == btn_unequip
+			and btn_unequip.visible and btn_unequip.disabled
+			and btn_unequip.modulate.a < 0.8 and btn_unequip.modulate.r < 0.9
+			and panel.find_children("*", "Label", true, false).is_empty()
+			and absf(r_panel_kosong.size.x - saiz_kosong) <= 1.0
+			and r_panel_kosong.end.x <= r_btn_att.position.x - 3.0
+			and r_panel_kosong.end.x >= r_btn_att.position.x - 8.5,
+		"E8: beg kosong -> satu petak Unequip kelabu pudar/disabled, tiada label/border, rapat di ikon")
+	await _tutup_panel()
+	_set_inv(inv_simpan)
+	await _tunggu(60)
 
 	# --- Tangan kanan: senarai hanya alat tangan; equip/unequip ---
 	# Kosongkan slot dahulu (MP mungkin ada sisa dari langkah awal).
@@ -567,7 +581,15 @@ func _jalan() -> void:
 			susun_ok = false
 	_semak(susun_ok, "E21: HUD kanan kekal 6 butang 46x46 menegak, jarak 4 px")
 
-	# Kapal dekat menyembunyikan HUD dan menutup panel expand.
+	# Tiada sasaran: slot atas ikon character, slot kedua butang Equipment.
+	var btn_atas: Button = _hud.get("_butang") as Button
+	_semak(btn_atas.visible and _ikon_btn(btn_atas).ends_with("ikon_pemain_biru.png")
+			and btn_inv.tooltip_text == "Equipment"
+			and _ikon_btn(btn_inv).ends_with("btn_equipment.png"),
+		"E21b: tiada sasaran -> slot atas astronaut, slot kedua butang Equipment")
+
+	# Kapal dekat: satu set HUD kekal, slot atas Board, slot kedua Ship Inventory,
+	# tiada fade dan panel expand ditutup.
 	var SHIP := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 	_storan = preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn").instantiate()
 	_storan.global_position = Vector2(5000.0, 5000.0)
@@ -584,30 +606,46 @@ func _jalan() -> void:
 	_kapal.global_position = _pemain.global_position + Vector2(20.0, 0.0)
 	_kapal.call("_segarkan_butang")
 	_hud.call("_kemas_kini")
-	await _tunggu(320)
-	_semak(not _panel_terbuka() and kolum != null and not kolum.visible,
-		"E22: kapal dekat tutup panel expand dan sembunyikan HUD kanan")
+	await get_tree().process_frame
+	_semak(not _panel_terbuka() and kolum != null and kolum.visible
+			and is_equal_approx(kolum.modulate.a, 1.0)
+			and btn_atas.visible and btn_atas.tooltip_text == "Board"
+			and _ikon_btn(btn_atas).ends_with("ikon_kapal_biru.png")
+			and btn_inv.visible and btn_inv.tooltip_text == "Ship Inventory"
+			and _ikon_btn(btn_inv).ends_with("ship_inventory_icon.svg")
+			and btn_kanan.is_visible_in_tree() and btn_attachment.is_visible_in_tree(),
+		"E22: kapal dekat -> HUD kekal satu set (Board + Ship Inventory + 5 slot), tiada fade, panel ditutup")
+	_semak(not (_kapal.get("_kolum_sisi") as CanvasItem).is_visible_in_tree(),
+		"E22a: set kapal banyak kekal tersembunyi semasa dekat kapal tanpa memandu")
 	_kapal.global_position = Vector2(6000.0, 6000.0)
 	_kapal.call("_segarkan_butang")
 	_hud.call("_kemas_kini")
-	await _tunggu(320)
-	_semak(kolum != null and kolum.visible and btn_kanan.is_visible_in_tree(),
-		"E22b: kapal jauh -> HUD kanan kembali")
+	await get_tree().process_frame
+	_semak(kolum != null and kolum.visible and is_equal_approx(kolum.modulate.a, 1.0)
+			and btn_atas.visible and btn_atas.tooltip_text == "Character"
+			and btn_inv.tooltip_text == "Equipment"
+			and btn_kanan.is_visible_in_tree(),
+		"E22b: kapal jauh -> slot atas kembali astronaut, equipment kekal, tiada fade")
 
-	# Beg dekat: butang HUD kanan tidak bertindih dengan ikon beg.
+	# Beg dekat: ikon beg di slot atas HUD, butang beg berasingan tidak bertindih.
 	var beg = preload("res://scene/level_3/build_system/beg/BegBarang.gd").spawn(
 		self, _pemain.global_position + Vector2(8.0, 0.0),
 		[_item("item_0009", "Steel", IKON_STEEL, 1)])
-	await _tunggu(40)
+	await _tunggu(80)
 	_hud.call("_kemas_kini")
 	await _tunggu(40)
-	var ikon_beg = beg.get("butang") if beg != null else null
-	var r_kanan2: Rect2 = btn_kanan.get_global_rect()
-	if ikon_beg is Control:
-		_semak(not (ikon_beg as Control).get_global_rect().intersects(r_kanan2),
-			"E23: ikon beg tidak bertindih butang HUD kanan")
-	else:
-		_semak(true, "E23: beg spawn tanpa ralat")
+	var ikon_beg = beg.get("_butang") if beg != null else null
+	_semak(beg != null and btn_atas.visible and btn_atas.tooltip_text == "Open Bag"
+			and btn_inv.tooltip_text == "Equipment"
+			and ikon_beg is Button and not (ikon_beg as Button).is_visible_in_tree(),
+		"E23: beg dekat -> ikon beg di slot atas HUD, butang beg berasingan tersembunyi")
+	_semak(btn_atas.get_global_rect().position.distance_to(btn_kanan.get_global_rect().position - Vector2(0.0, 50.0)) <= 0.6
+			or btn_atas.get_global_rect().end.y <= btn_kanan.get_global_rect().position.y + 0.6,
+		"E23b: slot atas dan slot kedua kekal dalam satu lajur HUD")
+	if beg != null and is_instance_valid(beg):
+		if ikon_beg is Button:
+			(ikon_beg as Button).visible = true
+		beg.queue_free()
 	if beg != null and is_instance_valid(beg):
 		beg.queue_free()
 

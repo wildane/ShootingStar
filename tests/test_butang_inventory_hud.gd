@@ -318,11 +318,14 @@ func _uji_hud_ship_sp(level: Node, pemain: Node2D) -> void:
 	kapal.global_position = pemain.global_position + Vector2(16.0, 0.0)
 	await _tunggu(250)
 	var board: Button = kapal.get("_butang_board")
-	_semak(board != null and board.visible, "SP kapal: butang Board muncul dekat pemain")
-	if board == null or not board.visible:
+	var ikon_hud := level.get_node_or_null("IkonInteraksi")
+	var board_hud: Button = ikon_hud.get("_butang") as Button if ikon_hud != null else null
+	_semak(board_hud != null and board_hud.is_visible_in_tree() and board_hud.tooltip_text == "Board",
+		"SP kapal: slot atas HUD jadi butang Board dekat pemain")
+	if board == null or board_hud == null or board_hud.tooltip_text != "Board":
 		kapal.queue_free()
 		return
-	var klik_board := await _klik_ctl(board, "SP kapal Board")
+	var klik_board := await _klik_ctl(board_hud, "SP kapal Board")
 	await _tunggu(250)
 	_semak(klik_board and bool(kapal.get("_dipandu")), "SP kapal: butang Board menaiki kapal")
 	var railgun: Button = kapal.get("_butang_railgun")

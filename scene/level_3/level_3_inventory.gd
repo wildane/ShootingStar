@@ -2,6 +2,12 @@ extends Button
 
 # Pautkan nod UI Inventory anda dari Inspector
 @export var inventory_ui : Control
+## Paparan yang dibuka: "pemain" (Inventory), "pemain_equipment" (Equipment)
+## atau "pemain_tools_weapon" (Tools / Weapon).
+@export var mod_buka : String = "pemain"
+## Kapal dekat yang sedang dikendalikan butang ini (slot kedua HUD kanan).
+## Bila kosong, butang membuka tab Player Inventory mengikut mod_buka.
+var sasaran_kapal : Node = null
 
 func _ready() -> void:
 	# Sandaran jika NodePath Inspector tidak dapat diselesaikan (contoh selepas
@@ -32,25 +38,41 @@ func _sambung_butang_tutup_inventory() -> void:
 func _on_self_pressed() -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
+	# Bila dekat kapal, slot kedua jadi butang Ship Inventory.
+	if sasaran_kapal != null and is_instance_valid(sasaran_kapal) \
+			and bool(sasaran_kapal.get("_ui_terdekat")) \
+			and not bool(sasaran_kapal.get("_dipandu")):
+		if sasaran_kapal.has_method("_togol_panel_inventori"):
+			sasaran_kapal.call("_togol_panel_inventori")
+		return
 	if inventory_ui == null:
 		print("Ralat: 'inventory_ui' belum dipautkan di Inspector!")
 		return
 
-	# Jika inventory sedang terbuka, tutup ia guna fungsi perkongsian
+	var mod_sasaran: String = mod_buka if mod_buka != "" else "pemain"
+	# Panel sedang terbuka: tekan tab yang sama tutup; tab lain bertukar.
 	if inventory_ui.visible:
-		_on_close_button_pressed()
-	# Jika inventory sedang tertutup, tamatkan mod bina dan buka ia
+		var mod_semasa: String = str(inventory_ui.get("_mod"))
+		var panel_semasa = inventory_ui.get("_panel")
+		if panel_semasa != null and is_instance_valid(panel_semasa):
+			var mod_panel = panel_semasa.get("mod_sumber")
+			if mod_panel != null:
+				mod_semasa = str(mod_panel)
+		if mod_semasa == mod_sasaran:
+			_on_close_button_pressed()
+			return
+	# Tutup panel bina / pilihan dron dulu supaya tak bertindih.
+	_tutup_menu_lain()
+	var pengurus_bina = get_tree().current_scene
+	if pengurus_bina and pengurus_bina.has_method("tamatkan_mod_pembinaan"):
+		pengurus_bina.tamatkan_mod_pembinaan()
+
+	if inventory_ui.has_method("buka_paparan"):
+		inventory_ui.buka_paparan(mod_sasaran)
+	elif mod_sasaran == "pemain" and inventory_ui.has_method("show_inventory"):
+		inventory_ui.show_inventory()
 	else:
-		# Tutup panel bina / pilihan dron dulu supaya tak bertindih
-		_tutup_menu_lain()
-		var pengurus_bina = get_tree().current_scene
-		if pengurus_bina and pengurus_bina.has_method("tamatkan_mod_pembinaan"):
-			pengurus_bina.tamatkan_mod_pembinaan()
-		
-		if inventory_ui.has_method("show_inventory"):
-			inventory_ui.show_inventory()
-		else:
-			inventory_ui.visible = true
+		inventory_ui.visible = true
 
 # Dipanggil oleh menu cepat lain (bina / dron) bila ia dibuka
 func tutup_menu_cepat() -> void:

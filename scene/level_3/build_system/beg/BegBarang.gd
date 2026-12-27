@@ -286,13 +286,21 @@ func _set_butang(dekat: bool, terdekat: bool, dalam_kapal: bool) -> void:
 	_ui_dalam_kapal = dalam_kapal
 	_segarkan_butang()
 
+## Ada HUD kanan pemain bersatu? Bila ada, slot atas HUD itu yang memaparkan
+## ikon beg supaya tiada dua ikon bertindih.
+func _ada_hud_pemain() -> bool:
+	if not is_inside_tree():
+		return false
+	return get_tree().get_first_node_in_group("IkonInteraksi") != null
+
 func _segarkan_butang() -> void:
 	if _butang == null or not is_instance_valid(_butang):
 		return
 	var boleh: bool = _ui_dekat and _ui_terdekat and not _ui_dalam_kapal
+	var dikendali_hud: bool = _ada_hud_pemain()
 	# Bug 002-7: UI lain terbuka -> butang beg disembunyikan, panel tidak ditutup.
-	_butang.visible = boleh and not _ui_terbuka
-	_butang.disabled = _ui_terbuka
+	_butang.visible = boleh and not _ui_terbuka and not dikendali_hud
+	_butang.disabled = _ui_terbuka or dikendali_hud
 	if not boleh:
 		_tutup_panel()
 
@@ -300,7 +308,8 @@ func _input(event: InputEvent) -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
 	# Klik pada badan beg boleh buka panel jika pemain dekat (pilihan mudah alih).
-	if _butang == null or not _butang.visible or _panel == null or _panel.visible:
+	var boleh: bool = _ui_dekat and _ui_terdekat and not _ui_dalam_kapal and not _ui_terbuka
+	if not boleh or _panel == null or _panel.visible:
 		return
 	var tekan: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) \
 		or (event is InputEventScreenTouch and event.pressed)

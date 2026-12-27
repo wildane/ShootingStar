@@ -153,8 +153,8 @@ func _uji_sp() -> void:
 	_kapal.global_position = Vector2(0.0, -20.0)
 	_kapal.call("_segarkan_butang")
 	await _tunggu(60)
-	_semak(_kapal_btn.visible and not _butang.visible,
-		"SP1: dekat kapal sahaja -> ikon Board muncul, ikon perabot tersembunyi")
+	_semak(_butang.visible and _butang.tooltip_text == "Board" and not _kapal_btn.visible,
+		"SP1: dekat kapal sahaja -> slot atas HUD jadi Board, ikon perabot tersembunyi")
 	_rect_kapal = _kapal_btn.get_global_rect()
 	_kapal.global_position = Vector2(1000.0, 0.0)
 	_kapal.call("_segarkan_butang")
@@ -176,7 +176,8 @@ func _uji_sp() -> void:
 	# Jauh: ikon hilang.
 	_storan.set("player_dekat", false)
 	await _tunggu(80)
-	_semak(not _butang.visible, "SP5: perabot jauh (player_dekat false) -> ikon hilang")
+	_semak(_butang.visible and _butang.tooltip_text == "Character",
+		"SP5: perabot jauh (player_dekat false) -> slot atas kembali Character")
 
 	# Dua perabot dekat: yang paling dekat dipilih; tekan buka UI yang betul.
 	_smelter.global_position = Vector2(0.0, 10.0)
@@ -211,14 +212,16 @@ func _uji_sp() -> void:
 	await _tunggu(60)
 	_matikan_dekat()
 	await _tunggu(60)
-	_semak(not _butang.visible, "SP13: semua perabot jauh -> ikon hilang")
+	_semak(_butang.visible and _butang.tooltip_text == "Character",
+		"SP13: semua perabot jauh -> slot atas kembali Character")
 
 	# Dalam kapal: ikon perabot tidak muncul.
 	_storan.global_position = Vector2(0.0, 10.0)
 	_storan.set("player_dekat", true)
 	_pemain.add_to_group("DalamKapal")
 	await _tunggu(80)
-	_semak(not _butang.visible, "SP14: pemain dalam kapal -> ikon perabot tersembunyi")
+	_semak(_butang.tooltip_text != "Storage",
+		"SP14: pemain dalam kapal -> ikon perabot tidak dipaparkan")
 	_pemain.remove_from_group("DalamKapal")
 	await _tunggu(80)
 	_semak(_butang.visible, "SP15: keluar kapal dalam jarak perabot -> ikon muncul")
@@ -270,8 +273,8 @@ func _uji_sp() -> void:
 	_storan.set("player_dekat", true)
 	_kapal.call("_segarkan_butang")
 	await _tunggu(80)
-	_semak(_kapal_btn.visible and not _butang.visible,
-		"SP24: kapal lebih dekat -> ikon Board menang, ikon perabot tersembunyi")
+	_semak(_butang.tooltip_text == "Board" and not _kapal_btn.visible,
+		"SP24: kapal lebih dekat -> slot atas HUD jadi Board, ikon perabot tersembunyi")
 	_kapal.global_position = Vector2(0.0, 40.0)
 	_storan.global_position = Vector2(0.0, 10.0)
 	_kapal.call("_segarkan_butang")
@@ -282,8 +285,8 @@ func _uji_sp() -> void:
 	_storan.set("player_dekat", false)
 	_kapal.call("_segarkan_butang")
 	await _tunggu(80)
-	_semak(not _kapal_btn.visible and not _butang.visible,
-		"SP26: kapal dan perabot jauh -> tiada ikon")
+	_semak(not _kapal_btn.visible and _butang.visible and _butang.tooltip_text == "Character",
+		"SP26: kapal dan perabot jauh -> slot atas Character, tiada ikon sasaran")
 
 	# Regresi ikon beg: beg dekat masih muncul; perabot lebih dekat menang.
 	var beg: Node2D = BEG.spawn(_dunia, Vector2(0.0, 10.0), [_item()])
@@ -294,15 +297,15 @@ func _uji_sp() -> void:
 	beg.call("_kemas_kini_butang")
 	await _tunggu(40)
 	var btn_beg: Button = beg.get("_butang")
-	_semak(btn_beg.visible and not _butang.visible,
-		"SP27: beg lebih dekat -> ikon beg menang, ikon perabot tersembunyi")
+	_semak(_butang.tooltip_text == "Open Bag" and not btn_beg.visible,
+		"SP27: beg lebih dekat -> slot atas HUD jadi ikon beg, ikon perabot tersembunyi")
 	beg.global_position = Vector2(0.0, 25.0)
 	_storan.global_position = Vector2(0.0, 10.0)
 	await _tunggu(80)
 	beg.call("_kemas_kini_butang")
 	await _tunggu(40)
-	_semak(not btn_beg.visible and _butang.visible,
-		"SP28: perabot lebih dekat -> ikon perabot menang, ikon beg tersembunyi")
+	_semak(not btn_beg.visible and _butang.visible and _butang.tooltip_text == "Storage",
+		"SP28: perabot lebih dekat -> slot atas HUD jadi ikon perabot, ikon beg tersembunyi")
 	beg.queue_free()
 	_matikan_dekat()
 	await _tunggu(80)
@@ -330,8 +333,8 @@ func _uji_mp() -> void:
 	_storan.set("player_dekat", false)
 	jauh.global_position = Vector2(0.0, 20.0)
 	await _tunggu(80)
-	_semak(not _butang.visible,
-		"MP3: hanya pemain jauh dekat perabot -> ikon tidak muncul untuk pemain tempatan")
+	_semak(_butang.visible and _butang.tooltip_text == "Character",
+		"MP3: hanya pemain jauh dekat perabot -> slot atas Character untuk pemain tempatan")
 
 	# Kapal vs perabot dalam MP guna perbandingan jarak yang sama.
 	_pemain.global_position = Vector2(0.0, 0.0)
@@ -346,14 +349,14 @@ func _uji_mp() -> void:
 	_storan.global_position = Vector2(0.0, 40.0)
 	_kapal.call("_segarkan_butang")
 	await _tunggu(80)
-	_semak(_kapal_btn.visible and not _butang.visible,
-		"MP5: kapal lebih dekat -> ikon Board menang dalam MP")
+	_semak(_butang.tooltip_text == "Board" and not _kapal_btn.visible,
+		"MP5: kapal lebih dekat -> slot atas HUD jadi Board dalam MP")
 	_kapal.global_position = Vector2(1000.0, 0.0)
 	_matikan_dekat()
 	_kapal.call("_segarkan_butang")
 	await _tunggu(80)
-	_semak(not _kapal_btn.visible and not _butang.visible,
-		"MP6: kapal dan perabot jauh -> tiada ikon")
+	_semak(not _kapal_btn.visible and _butang.visible and _butang.tooltip_text == "Character",
+		"MP6: kapal dan perabot jauh -> slot atas Character, tiada ikon sasaran")
 	jauh.queue_free()
 	await _tunggu(60)
 

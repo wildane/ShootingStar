@@ -623,8 +623,9 @@ func _bina_butang_sisi() -> void:
 	var kolum := VBoxContainer.new()
 	kolum.name = "ButangSisi"
 	_kolum_sisi = kolum
-	# Set kapal bermula lutsinar; _segarkan_butang akan pudarkan masuk bila aktif.
+	# Set kapal bermula tersembunyi; _segarkan_butang akan pudarkan masuk bila aktif.
 	kolum.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	kolum.visible = false
 	kolum.anchor_left = 1.0
 	kolum.anchor_right = 1.0
 	# Butang Board/Inventori sejajar mendatar dengan butang build: pusat
@@ -783,6 +784,14 @@ func _letak_gaya(butang: Button, warna: Color, menyala: bool, jidar: float = JID
 	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	butang.modulate = Color.WHITE if menyala else Color(1.0, 1.0, 1.0, 0.62)
 
+## Ada HUD kanan pemain bersatu dalam scene? Bila ada, slot atas/kedua HUD
+## itu yang memaparkan Board/Scrap/Ship Inventory semasa pemain berjalan.
+## Set kapal yang banyak hanya aktif semasa memandu.
+func _ada_hud_pemain() -> bool:
+	if not is_inside_tree():
+		return false
+	return get_tree().get_first_node_in_group("IkonInteraksi") != null
+
 # Kemas kini rupa butang ikut keadaan semasa.
 func _segarkan_butang() -> void:
 	_ui_dekat = _dekat_pemain()
@@ -821,6 +830,15 @@ func _segarkan_butang() -> void:
 	var tunjuk_senjata: bool = _hud_senjata_aktif()
 	# Baris HP dan tenaga hanya nampak semasa memandu.
 	var tunjuk_status: bool = _dipandu
+	var guna_hud_pemain: bool = _ada_hud_pemain()
+	if guna_hud_pemain:
+		# Satu set HUD kanan: dekat kapal tanpa memandu guna HUD pemain
+		# bersatu. Fade/set kapal banyak hanya bila pemain naik kapal.
+		tunjuk_board = _dipandu and not _rosak and not _ui_terbuka
+		tunjuk_scrap = false
+		tunjuk_inv = _dipandu and not _rosak and not _ui_terbuka
+		tunjuk_senjata = _hud_senjata_aktif()
+		tunjuk_status = _dipandu
 	var ada_hud: bool = tunjuk_board or tunjuk_scrap or tunjuk_inv \
 		or tunjuk_senjata or tunjuk_status
 
@@ -848,18 +866,40 @@ func _segarkan_butang() -> void:
 			_tetapkan_visibiliti_kapal(false, false, false, false, false)
 			if _kolum_sisi != null and is_instance_valid(_kolum_sisi):
 				_kolum_sisi.modulate.a = 0.0
+				_kolum_sisi.visible = false
 			_kemas_kini_status()
-			return
+			# Dengan HUD pemain bersatu, teruskan kemas kini ikon/butang
+			# (Board biru, Ship Inventory) walaupun kolum kapal tersembunyi.
+			if not guna_hud_pemain:
+				return
 		else:
-			# Pudar keluar set lama dahulu; butang dikekalkan sehingga alpha 0.
-			_hud_kapal_menunggu_hide = true
-			if not boleh_inv:
-				_tutup_panel_inventori()
-			_tween_hud_kapal = create_tween()
-			_tween_hud_kapal.tween_property(_kolum_sisi, "modulate:a", 0.0,
-				TEMPOH_TUKAR_HUD)
-			_tween_hud_kapal.tween_callback(_selesaikan_pudar_hud_kapal)
-			return
+			# UI modal terbuka: sembunyi serta-merta supaya butang tidak boleh
+			# ditekan di belakang UI (dan ujian UI sekat kekal lulus).
+			if _ui_terbuka:
+				_hud_kapal_menunggu_hide = false
+				if not boleh_inv:
+					_tutup_panel_inventori()
+				_tetapkan_visibiliti_kapal(false, false, false, false, false)
+				if _kolum_sisi != null and is_instance_valid(_kolum_sisi):
+					_kolum_sisi.modulate.a = 0.0
+					_kolum_sisi.visible = false
+				if _butang_board != null and is_instance_valid(_butang_board):
+					_butang_board.disabled = true
+				if _butang_inventori != null and is_instance_valid(_butang_inventori):
+					_butang_inventori.disabled = true
+				_kemas_kini_status()
+				if not guna_hud_pemain:
+					return
+			else:
+				# Pudar keluar set lama dahulu; butang dikekalkan sehingga alpha 0.
+				_hud_kapal_menunggu_hide = true
+				if not boleh_inv:
+					_tutup_panel_inventori()
+				_tween_hud_kapal = create_tween()
+				_tween_hud_kapal.tween_property(_kolum_sisi, "modulate:a", 0.0,
+					TEMPOH_TUKAR_HUD)
+				_tween_hud_kapal.tween_callback(_selesaikan_pudar_hud_kapal)
+				return
 	elif not ada_hud and _hud_kapal_menunggu_hide:
 		# Masih dalam pudar keluar: jangan sembunyi butang awal.
 		_kemas_kini_status()
@@ -922,6 +962,7 @@ func _selesaikan_pudar_hud_kapal() -> void:
 	_tetapkan_visibiliti_kapal(false, false, false, false, false)
 	if _kolum_sisi != null and is_instance_valid(_kolum_sisi):
 		_kolum_sisi.modulate.a = 0.0
+		_kolum_sisi.visible = false
 
 # ----------------------------------------------------------
 # INVENTORI KAPAL: IKON DI BAWAH EXIT + PANEL GAYA STORAGE

@@ -167,21 +167,45 @@ func _uji_mp() -> void:
 	_semak(kapal != null, "MP2: kapal 1 dari server wujud dalam klien")
 	if kapal == null:
 		return
-	# Fixture: kapal 1 di (141,200). Letak pemain 30 px di bawah kapal.
-	pemain.global_position = Vector2(141.0, 230.0)
+	# Fixture: kapal 1 di (141,200). Letak pemain 30 px di atas kapal
+	# (jauh daripada KitchenNeutral di 142,229) supaya kapal sasaran terdekat.
+	pemain.global_position = Vector2(141.0, 170.0)
 	await _tunggu(400)
 	kapal.call("_segarkan_butang")
+	var ikon_hud: Node = level.get_node_or_null("IkonInteraksi")
+	var board_hud: Button = ikon_hud.get("_butang") as Button if ikon_hud != null else null
+	var inv_hud: Button = ikon_hud.get("_butang_inventori") as Button if ikon_hud != null else null
 	await get_tree().process_frame
-	_butang_sah(kapal, "MP3")
-	await _semak_buka_tanpa_naik(kapal, pemain, "MP4")
+	_semak(board_hud != null and inv_hud != null and board_hud.is_visible_in_tree()
+			and board_hud.tooltip_text == "Board"
+			and inv_hud.is_visible_in_tree() and inv_hud.tooltip_text == "Ship Inventory",
+		"MP3: dekat kapal -> slot atas HUD Board, slot kedua Ship Inventory")
+	if board_hud == null or inv_hud == null:
+		return
+	var br_hud := board_hud.get_global_rect()
+	var ir_hud := inv_hud.get_global_rect()
+	_semak(absf(ir_hud.position.x - br_hud.position.x) <= 0.5 and ir_hud.position.y > br_hud.position.y
+			and absf(ir_hud.position.y - br_hud.end.y) <= 4.5,
+		"MP3b: Ship Inventory terus di bawah Board pada HUD (%s, %s)" % [str(br_hud), str(ir_hud)])
+	var board_ship: Button = kapal.get("_butang_board")
+	var kolum_ship: CanvasItem = kapal.get("_kolum_sisi") as CanvasItem
+	_semak(board_ship != null and not board_ship.visible
+			and kolum_ship != null and not kolum_ship.is_visible_in_tree(),
+		"MP3c: set kapal banyak tersembunyi semasa berjalan dekat kapal")
 
-	# Panel kapal berdekatan boleh ambil barang di MP (server benarkan jarak sama).
-	kapal.call("_segarkan_butang")
-	await get_tree().process_frame
-	var inv: Button = kapal.get("_butang_inventori")
-	inv.pressed.emit()
+	# Tekan Ship Inventory pada HUD: panel terbuka, pemain tidak menaiki kapal.
+	inv_hud.pressed.emit()
 	await get_tree().process_frame
 	var panel = kapal.get("_panel_inventori")
+	_semak(panel != null and panel.visible, "MP4: tekan Ship Inventory membuka panel")
+	_semak(not bool(kapal.get("_dipandu")) and not bool(kapal.call("dipandu")) \
+		and not pemain.is_in_group("DalamKapal"),
+		"MP4: pemain tidak menaiki kapal dan kapal tidak dipandu")
+	kapal.call("_segarkan_butang")
+	await get_tree().process_frame
+	_semak(panel != null and panel.visible, "MP4: panel kekal terbuka selepas segarkan butang")
+
+	# Panel kapal berdekatan boleh ambil barang di MP (server benarkan jarak sama).
 	var entri: Dictionary = {}
 	var simpanan = kapal.get("simpanan")
 	for e in (simpanan if typeof(simpanan) == TYPE_ARRAY else []):
@@ -199,18 +223,24 @@ func _uji_mp() -> void:
 		panel.call("_on_tutup")
 	await get_tree().process_frame
 
-	# Jarak sama macam Board di MP.
-	var board: Button = kapal.get("_butang_board")
-	pemain.global_position = Vector2(141.0, 255.0) # 55 px
-	await _tunggu(250)
-	kapal.call("_segarkan_butang")
+	# Jarak sama macam Board di MP: 55 px masih Board, 57 px kembali Character.
+	pemain.global_position = Vector2(141.0, 145.0) # 55 px di atas kapal
 	await get_tree().process_frame
-	_semak(board.visible and inv.visible, "MP6: jarak 55 px -> Board dan Ship Inventory muncul")
-	pemain.global_position = Vector2(141.0, 257.0) # 57 px
-	await _tunggu(250)
 	kapal.call("_segarkan_butang")
-	await _tunggu(250)
-	_semak(not board.visible and not inv.visible, "MP7: jarak 57 px -> Board dan Ship Inventory hilang")
+	if ikon_hud.has_method("_kemas_kini"):
+		ikon_hud.call("_kemas_kini")
+	await get_tree().process_frame
+	_semak(board_hud.visible and board_hud.tooltip_text == "Board"
+			and inv_hud.visible and inv_hud.tooltip_text == "Ship Inventory",
+		"MP6: jarak 55 px -> slot atas Board, slot kedua Ship Inventory")
+	pemain.global_position = Vector2(141.0, 143.0) # 57 px di atas kapal
+	await get_tree().process_frame
+	kapal.call("_segarkan_butang")
+	if ikon_hud.has_method("_kemas_kini"):
+		ikon_hud.call("_kemas_kini")
+	await get_tree().process_frame
+	_semak(board_hud.tooltip_text == "Character" and inv_hud.tooltip_text == "Equipment",
+		"MP7: jarak 57 px -> slot atas Character, slot kedua Equipment")
 
 func _jalan() -> void:
 	if MODE == "mp":
