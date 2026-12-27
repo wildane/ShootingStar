@@ -222,17 +222,23 @@ func _jalan() -> void:
 			var ls := _slot_ganti(panel, "left_hand")
 			var rs := _slot_ganti(panel, "right_hand")
 			var ds := _slot_ganti(panel, "drone")
+			var us := _slot_ganti(panel, "utility")
 			var lbl_l := _label_slot(ls)
 			var lbl_r := _label_slot(rs)
 			var lbl_d := _label_slot(ds)
-			_semak(ls != null and rs != null and ds != null
+			var lbl_u := _label_slot(us)
+			var ikon_u := us.find_child("IkonUtility", true, false) as TextureRect if us != null else null
+			_semak(ls != null and rs != null and ds != null and us != null
 					and lbl_l != null and lbl_l.text == "Left Hand" and lbl_l.visible
 					and lbl_r != null and lbl_r.text == "Right Hand" and lbl_r.visible
 					and lbl_d != null and lbl_d.text == "Drone" and lbl_d.visible
+					and lbl_u != null and lbl_u.text == "Utility" and lbl_u.visible
+					and ikon_u != null and ikon_u.texture != null
+					and ikon_u.texture.resource_path == "res://scene/ui/ikon/butang_utility.png"
 					and panel.find_child("RuangStatPemain", true, false) == null,
-				"T14: slot Left Hand, Right Hand dan Drone menggantikan stat")
+				"T14: slot Left Hand, Right Hand, Drone dan Utility (ikon tambah) menggantikan stat")
 			var label_luar_tw := true
-			for s in [ls, rs, ds]:
+			for s in [ls, rs, ds, us]:
 				if s == null:
 					label_luar_tw = false
 					continue

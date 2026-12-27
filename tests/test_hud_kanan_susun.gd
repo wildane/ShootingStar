@@ -310,45 +310,66 @@ func _jalankan_uji() -> void:
 	_semak(not _inv_ui.visible and btn_inv.is_visible_in_tree(),
 		"H25: klik butang inventori lagi menutup panel; HUD kanan kembali")
 
-	btn_kanan.pressed.emit()
-	await _tunggu(100)
-	_semak(_inv_ui.visible and str(_inv_ui.get("_mod")) == "pemain_tools_weapon",
-		"H26: klik butang tangan kanan membuka paparan Tools / Weapon")
+	var panel_expand: PanelContainer = _hud.get("_panel_expand") as PanelContainer
 	btn_kanan.pressed.emit()
 	await _tunggu(80)
-	_semak(not _inv_ui.visible, "H26b: klik butang tangan kanan lagi menutup panel")
+	_semak(panel_expand != null and panel_expand.visible and str(_hud.get("_slot_expand")) == "right_hand"
+			and not _inv_ui.visible,
+		"H26: klik butang tangan kanan membuka panel expand tangan kanan (bukan panel penuh)")
+	btn_kanan.pressed.emit()
+	await _tunggu(60)
+	_semak(panel_expand != null and not panel_expand.visible,
+		"H26b: klik butang tangan kanan lagi menutup panel expand")
 
 	btn_kiri.pressed.emit()
-	await _tunggu(100)
-	_semak(_inv_ui.visible and str(_inv_ui.get("_mod")) == "pemain_tools_weapon",
-		"H27: klik butang tangan kiri membuka paparan Tools / Weapon")
-	btn_kiri.pressed.emit()
 	await _tunggu(80)
-	_semak(not _inv_ui.visible, "H27b: klik butang tangan kiri lagi menutup panel")
+	_semak(panel_expand != null and panel_expand.visible and str(_hud.get("_slot_expand")) == "left_hand",
+		"H27: klik butang tangan kiri membuka panel expand tangan kiri")
+	btn_kiri.pressed.emit()
+	await _tunggu(60)
+	_semak(panel_expand != null and not panel_expand.visible,
+		"H27b: klik butang tangan kiri lagi menutup panel expand")
 
 	btn_backpack.pressed.emit()
-	await _tunggu(100)
-	_semak(_inv_ui.visible and str(_inv_ui.get("_mod")) == "pemain_equipment",
-		"H28: klik butang backpack membuka paparan Equipment")
-	btn_backpack.pressed.emit()
 	await _tunggu(80)
-	_semak(not _inv_ui.visible, "H28b: klik butang backpack lagi menutup panel")
+	_semak(panel_expand != null and panel_expand.visible and str(_hud.get("_slot_expand")) == "backpack"
+			and not _inv_ui.visible,
+		"H28: klik butang backpack membuka panel expand backpack")
+	btn_backpack.pressed.emit()
+	await _tunggu(60)
+	_semak(panel_expand != null and not panel_expand.visible,
+		"H28b: klik butang backpack lagi menutup panel expand")
 
 	btn_attachment.pressed.emit()
 	await _tunggu(80)
-	_semak(not _inv_ui.visible, "H29: klik butang attachment tidak membuka panel / tiada ralat")
+	var mesej_att: Label = null
+	if panel_expand != null:
+		var senarai_att = _hud.get("_senarai_expand")
+		if senarai_att != null:
+			mesej_att = senarai_att.get_node_or_null("MesejKosong") as Label
+	_semak(panel_expand != null and panel_expand.visible
+			and str(_hud.get("_slot_expand")) == "attachment"
+			and mesej_att != null and mesej_att.text.contains("No attachments")
+			and not _inv_ui.visible,
+		"H29: klik butang attachment buka panel expand kosong dengan mesej ringkas")
+	btn_attachment.pressed.emit()
+	await _tunggu(60)
 
-	# Drone: tekan hidup, ikon glow; tekan lagi mati, ikon dron kembali.
+	# Drone: tekan hidup, ikon glow dan panel expand dron dibuka; tekan lagi
+	# mati, ikon dron kembali dan panel expand ditutup.
 	btn_drone.pressed.emit()
 	await _tunggu(150)
 	var dron_aktif: int = int(btn_drone.get("active_index"))
 	var ikon_hidup = btn_drone.icon
-	_semak(dron_aktif == 0 and ikon_hidup != null and ikon_hidup.resource_path != IKON_DRONE,
-		"H30: klik butang drone menghidupkan drone dan ikon menyala (index=%d)" % dron_aktif)
+	_semak(dron_aktif == 0 and ikon_hidup != null and ikon_hidup.resource_path != IKON_DRONE
+			and panel_expand != null and panel_expand.visible
+			and str(_hud.get("_slot_expand")) == "drone",
+		"H30: klik butang drone menghidupkan drone, ikon menyala dan panel expand dron dibuka (index=%d)" % dron_aktif)
 	btn_drone.pressed.emit()
 	await _tunggu(150)
-	_semak(int(btn_drone.get("active_index")) == -1 and _ikon_btn(btn_drone) == IKON_DRONE,
-		"H31: klik butang drone lagi mematikan drone; ikon dron kembali")
+	_semak(int(btn_drone.get("active_index")) == -1 and _ikon_btn(btn_drone) == IKON_DRONE
+			and panel_expand != null and not panel_expand.visible,
+		"H31: klik butang drone lagi mematikan drone, ikon dron kembali dan panel expand ditutup")
 	EquipSenjataRef.set_slot(_pemain, "drone", "")
 	EquipAuroraRef.set_slot_items(_pemain, {"backpack": ""})
 	await _tunggu(80)

@@ -1,0 +1,509 @@
+extends Node2D
+
+## Ujian regresi panel expand HUD kanan (SP: default, MP: -- --mod=mp):
+## - Butang tangan kanan/kiri, drone, backpack dan attachment buka/tutup panel
+##   expand ke kiri; panel sentiasa di kiri lajur butang HUD.
+## - Senarai item ikut slot (tangan: tool/Gun, drone: drone, backpack: Aurora
+##   backpack, attachment: kosong dengan mesej ringkas).
+## - Tekan item equip ke slot itu dan ikon butang bertukar; butang unequip merah
+##   unequip item dan ikon kembali PNG lalai.
+## - Guna laluan ShipInventoryPanel sedia ada; SP ubah inventori, MP guna
+##   laluan rangkaian (NetworkManager.equip_aksi) tanpa menyentuh pemain jauh.
+## - Susun atur HUD kanan, kapal, beg dan perabot tidak berubah.
+
+const IKON := preload("res://scene/ui/IkonInteraksi.gd")
+const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+
+const IKON_TANGAN_KANAN := "res://scene/ui/ikon/butang_tangan_kanan.png"
+const IKON_TANGAN_KIRI := "res://scene/ui/ikon/butang_tangan_kiri.png"
+const IKON_DRONE_LALAI := "res://scene/ui/ikon/butang_drone.png"
+const IKON_BACKPACK_LALAI := "res://scene/ui/ikon/butang_backpack.png"
+const IKON_ATTACHMENT := "res://scene/ui/ikon/butang_attachment.png"
+const IKON_UNEQUIP := "res://scene/ui/ikon/butang_unequip_merah.png"
+const IKON_UTILITY := "res://scene/ui/ikon/butang_utility.png"
+const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
+const IKON_KAPAK := "res://scene/Item/0044Pickaxe/Image_pickaxe.png"
+const IKON_DRILL := "res://scene/Item/0045Drill/Image_drill.png"
+const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
+const IKON_BACKPACK := "res://assets/aurora/icon_backpack.png"
+const IKON_STEEL := "res://scene/Item/0009Steel/Image_steel.png"
+
+class VitalPalsu extends Node:
+	var hp: float = 10.0
+	var max_hp: float = 10.0
+	var is_dead: bool = false
+
+class StatusPalsu extends Node:
+	var hunger: float = 100.0
+	var thirsty: float = 100.0
+	var max_hunger: float = 100.0
+
+var lulus: bool = true
+var mp_mode: bool = false
+var _pemain: CharacterBody2D = null
+var _pemain_jauh: CharacterBody2D = null
+var _hud: CanvasLayer = null
+var _inv_ui: Control = null
+var _storan: Node2D = null
+var _kapal: Node2D = null
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--mod=mp":
+			mp_mode = true
+	NetworkManager.aktif = false
+	NetworkManager.is_ready = false
+	NetworkManager.mod_server = false
+	call_deferred("_jalan")
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+func _ikon_btn(butang) -> String:
+	if butang == null or not is_instance_valid(butang):
+		return ""
+	var ikon = butang.icon
+	return ikon.resource_path if ikon is Texture2D else ""
+
+func _buat_pemain(nama: String, pos: Vector2, tempatan: bool) -> CharacterBody2D:
+	var p := CharacterBody2D.new()
+	p.name = nama
+	p.add_to_group("Player")
+	p.set_meta("local", tempatan)
+	if not tempatan:
+		p.set_meta("id_jauh", 1)
+	add_child(p)
+	p.global_position = pos
+	p.set_physics_process(false)
+	p.set_process(false)
+	if tempatan:
+		var vital := VitalPalsu.new()
+		vital.name = "HealthComponent"
+		p.add_child(vital)
+		var status := StatusPalsu.new()
+		status.name = "StatusPemain"
+		p.add_child(status)
+	return p
+
+func _item(id: String, nama: String, ikon_path: String, kuantiti: int = 1) -> Dictionary:
+	var tex = load(ikon_path) if ikon_path != "" and ResourceLoader.exists(ikon_path) else null
+	return {
+		"id": id, "nama": nama, "ikon": tex, "ikon_path": ikon_path,
+		"scene_path": "", "kuantiti": kuantiti,
+	}
+
+func _set_inv(senarai: Array) -> void:
+	var inv := get_node("/root/InventoryManager")
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+	inv.inventory_dikemaskini.emit()
+
+func _qty(id_item: String) -> int:
+	var inv := get_node("/root/InventoryManager")
+	return int(inv.bilangan_item(id_item))
+
+func _butang_item(_panel: PanelContainer, id_item: String) -> Button:
+	var senarai: VBoxContainer = _hud.get("_senarai_expand") as VBoxContainer
+	if senarai == null:
+		return null
+	for anak in senarai.get_children():
+		if anak is Button and str(anak.name) == "Item_%s" % id_item:
+			return anak as Button
+	return null
+
+func _nama_item(_panel: PanelContainer) -> Array:
+	var hasil: Array = []
+	var senarai: VBoxContainer = _hud.get("_senarai_expand") as VBoxContainer
+	if senarai == null:
+		return hasil
+	for anak in senarai.get_children():
+		if anak is Button:
+			hasil.append(str(anak.name).trim_prefix("Item_"))
+	return hasil
+
+func _klik(butang: Button) -> void:
+	if butang != null and is_instance_valid(butang):
+		butang.pressed.emit()
+
+func _panel_terbuka() -> bool:
+	var p: PanelContainer = _hud.get("_panel_expand") as PanelContainer
+	return p != null and p.visible
+
+func _slot_terbuka() -> String:
+	return str(_hud.get("_slot_expand"))
+
+func _tutup_panel() -> void:
+	if _panel_terbuka():
+		var btn_slot: Button = _hud.get("_butang_expand") as Button
+		_klik(btn_slot)
+		await get_tree().process_frame
+		if _panel_terbuka():
+			# Tutup melalui API dalaman jika butang aktif tidak dapat diklik.
+			_hud.call("_tutup_expand")
+
+func _uji_btn_slot(btn: Button, slot: String, jangka_ikon: String, tag: String) -> void:
+	_klik(btn)
+	await _tunggu(60)
+	_semak(_panel_terbuka() and _slot_terbuka() == slot,
+		"%s: butang %s buka panel expand slot %s" % [tag, slot, slot])
+	_klik(btn)
+	await _tunggu(60)
+	_semak(not _panel_terbuka(), "%sb: butang %s lagi tutup panel expand" % [tag, slot])
+	if jangka_ikon != "":
+		_semak(_ikon_btn(btn) == jangka_ikon,
+			"%sc: ikon lalai butang %s kekal %s" % [tag, slot, jangka_ikon.get_file()])
+
+func _jalan() -> void:
+	await get_tree().process_frame
+	if mp_mode:
+		NetworkManager.aktif = true
+		NetworkManager.is_ready = true
+	await get_tree().process_frame
+
+	# Panel Player Inventory penuh (untuk semakan slot Utility & mod).
+	var lapis_inv := CanvasLayer.new()
+	lapis_inv.name = "CanvasLayerInventory"
+	lapis_inv.layer = LapisanPanelUI.LAPIS_PANEL
+	add_child(lapis_inv)
+	_inv_ui = INVENTORI_UI.instantiate()
+	_inv_ui.name = "Inventory"
+	lapis_inv.add_child(_inv_ui)
+	await get_tree().process_frame
+
+	_pemain = _buat_pemain("PemainTempatan", Vector2(1000.0, 1000.0), true)
+	if mp_mode:
+		_pemain_jauh = _buat_pemain("PemainJauh", Vector2(1000.0, 1000.0), false)
+	await get_tree().process_frame
+
+	_set_inv([
+		_item("item_0043", "Basic EVA Blaster", IKON_GUN),
+		_item("item_0044", "Pickaxe", IKON_KAPAK),
+		_item("item_0045", "Drill", IKON_DRILL),
+		_item("drone_ringan", "Mk I Combat Drone", IKON_DRONE),
+		_item("drone_sederhana", "Mk II Combat Drone", IKON_DRONE),
+		_item("item_0042", "EVA Jetpack", IKON_BACKPACK),
+		_item("item_0009", "Steel", IKON_STEEL, 2),
+	])
+
+	_hud = IKON.new()
+	_hud.name = "IkonInteraksi"
+	add_child(_hud)
+	await get_tree().process_frame
+	_inv_ui = get_node_or_null("CanvasLayerInventory/Inventory")
+	var btn_inv: Button = _hud.get("_butang_inventori") as Button
+	if btn_inv != null and _inv_ui != null:
+		btn_inv.set("inventory_ui", _inv_ui)
+	var btn_kanan: Button = _hud.get("_butang_tangan_kanan") as Button
+	var btn_kiri: Button = _hud.get("_butang_tangan_kiri") as Button
+	var btn_drone: Button = _hud.get("_butang_drone") as Button
+	var btn_backpack: Button = _hud.get("_butang_backpack") as Button
+	var btn_attachment: Button = _hud.get("_butang_attachment") as Button
+	var panel: PanelContainer = _hud.get("_panel_expand") as PanelContainer
+	var btn_unequip: Button = _hud.get("_butang_unequip") as Button
+	_semak(panel != null and btn_unequip != null and btn_kanan != null and btn_kiri != null
+			and btn_drone != null and btn_backpack != null and btn_attachment != null,
+		"E0: panel expand, butang unequip dan 5 butang slot wujud")
+	if panel == null or btn_unequip == null:
+		_selesai()
+		return
+
+	# --- PNG baharu (4 butang cyan line + utility + unequip merah) ---
+	_semak(_ikon_btn(btn_kanan) == IKON_TANGAN_KANAN
+			and _ikon_btn(btn_kiri) == IKON_TANGAN_KIRI
+			and _ikon_btn(btn_drone) == IKON_DRONE_LALAI
+			and _ikon_btn(btn_backpack) == IKON_BACKPACK_LALAI
+			and _ikon_btn(btn_attachment) == IKON_ATTACHMENT,
+		"E1: 5 butang slot guna PNG HUD kanan (termasuk 4 versi cyan line)")
+	var ikon_unequip: Texture2D = btn_unequip.icon
+	_semak(ikon_unequip != null and ikon_unequip.resource_path == IKON_UNEQUIP
+			and btn_unequip.expand_icon,
+		"E2: butang unequip guna v6_butang_unequip_merah bulat")
+	var ikon_utility: Texture2D = load(IKON_UTILITY) as Texture2D
+	_semak(ikon_utility != null and ikon_utility.get_size() == Vector2(256.0, 256.0),
+		"E3: PNG v4_butang_utility 256x256 tersedia")
+
+	# --- Slot Utility dalam UI Tools / Weapon ---
+	_inv_ui.call("buka_paparan", "pemain_tools_weapon")
+	await _tunggu(120)
+	var panel_inv: Control = _inv_ui.get("_panel") as Control
+	var slot_utility: Control = null
+	var label_utility: Label = null
+	var ikon_tambah: TextureRect = null
+	if panel_inv != null:
+		var d: Dictionary = panel_inv.get("_slot_ganti")
+		if d.has("utility"):
+			slot_utility = (d["utility"] as Dictionary).get("slot") as Control
+		if slot_utility != null:
+			var lbl = slot_utility.get_meta("label_slot", null)
+			if lbl is Label:
+				label_utility = lbl as Label
+			ikon_tambah = slot_utility.find_child("IkonUtility", true, false) as TextureRect
+	_semak(slot_utility != null and label_utility != null and label_utility.text == "Utility"
+			and label_utility.visible and ikon_tambah != null
+			and ikon_tambah.texture != null
+			and ikon_tambah.texture.resource_path == IKON_UTILITY,
+		"E4: UI Tools / Weapon ada slot Utility dengan ikon tambah")
+	var kotak_slot: GridContainer = null
+	if panel_inv != null:
+		kotak_slot = panel_inv.get("_kotak_slot_ganti") as GridContainer
+	_semak(kotak_slot != null and kotak_slot.columns == 2,
+		"E4b: slot Tools / Weapon disusun 2 kolum supaya slot Utility muat")
+	_semak(panel_inv != null and panel_inv.get_global_rect().size.is_equal_approx(Vector2(264.0, 472.0)),
+		"E4c: panel inventori kekal 264x472 dengan slot Utility")
+	if _inv_ui.visible:
+		_inv_ui.set("visible", false)
+	await _tunggu(80)
+
+	# --- Buka/tutup panel expand setiap slot ---
+	_klik(btn_kanan)
+	await _tunggu(60)
+	var r_panel: Rect2 = panel.get_global_rect()
+	var r_kanan: Rect2 = btn_kanan.get_global_rect()
+	_semak(_panel_terbuka() and _slot_terbuka() == "right_hand"
+			and r_panel.end.x <= r_kanan.position.x + 0.5,
+		"E5: panel tangan kanan expand ke kiri lajur butang")
+	var tajuk: Label = _hud.get("_tajuk_expand") as Label
+	_semak(tajuk != null and tajuk.text == "Right Hand",
+		"E5b: tajuk panel expand ikut slot")
+	_klik(btn_kanan)
+	await _tunggu(60)
+	_semak(not _panel_terbuka(), "E5c: tekan butang tangan kanan lagi tutup panel expand")
+
+	await _uji_btn_slot(btn_kiri, "left_hand", IKON_TANGAN_KIRI, "E6")
+	await _uji_btn_slot(btn_backpack, "backpack", IKON_BACKPACK_LALAI, "E7")
+
+	# Attachment: panel kosong + mesej ringkas + tiada butang unequip.
+	_klik(btn_attachment)
+	await _tunggu(60)
+	var senarai_exp: VBoxContainer = _hud.get("_senarai_expand") as VBoxContainer
+	var mesej = senarai_exp.get_node_or_null("MesejKosong") as Label if senarai_exp != null else null
+	_semak(_panel_terbuka() and _slot_terbuka() == "attachment"
+			and mesej != null and mesej.text.contains("No attachments")
+			and btn_unequip.visible and btn_unequip.disabled,
+		"E8: panel attachment kosong dengan mesej ringkas; butang unequip ada tetapi tidak aktif")
+	await _tutup_panel()
+	await _tunggu(40)
+
+	# --- Tangan kanan: senarai hanya alat tangan; equip/unequip ---
+	# Kosongkan slot dahulu (MP mungkin ada sisa dari langkah awal).
+	EquipSenjataRef.set_slot(_pemain, "right_hand", "")
+	EquipSenjataRef.set_slot(_pemain, "left_hand", "")
+	EquipSenjataRef.set_slot(_pemain, "drone", "")
+	EquipAuroraRef.set_slot_items(_pemain, {"backpack": ""})
+	await _tunggu(40)
+	_set_inv([
+		_item("item_0043", "Basic EVA Blaster", IKON_GUN),
+		_item("item_0044", "Pickaxe", IKON_KAPAK),
+		_item("item_0045", "Drill", IKON_DRILL),
+		_item("drone_ringan", "Mk I Combat Drone", IKON_DRONE),
+		_item("drone_sederhana", "Mk II Combat Drone", IKON_DRONE),
+		_item("item_0042", "EVA Jetpack", IKON_BACKPACK),
+		_item("item_0009", "Steel", IKON_STEEL, 2),
+	])
+	await _tunggu(40)
+	_klik(btn_kanan)
+	await _tunggu(60)
+	var senarai_kanan: Array = _nama_item(panel)
+	_semak(senarai_kanan.has("item_0043") and senarai_kanan.has("item_0044")
+			and senarai_kanan.has("item_0045")
+			and not senarai_kanan.has("drone_ringan")
+			and not senarai_kanan.has("item_0042")
+			and not senarai_kanan.has("item_0009"),
+		"E9: senarai tangan kanan hanya pistol/kapak/drill (%s)" % str(senarai_kanan))
+
+	# Equip Drill ke tangan kanan.
+	var btn_drill: Button = _butang_item(panel, "item_0045")
+	_semak(btn_drill != null, "E10a: butang Drill wujud dalam senarai tangan kanan")
+	_klik(btn_drill)
+	await _tunggu(100)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "right_hand")) == "item_0045"
+			and _ikon_btn(btn_kanan) == IKON_DRILL
+			and btn_unequip.visible and not btn_unequip.disabled,
+		"E10: tekan Drill -> equip ke tangan kanan, ikon butang tukar")
+	if not mp_mode:
+		_semak(_qty("item_0045") == 0 and _butang_item(panel, "item_0045") == null,
+			"E10b: SP buang Drill dari inventori dan senarai dikemas kini")
+	else:
+		_semak(str(EquipSenjataRef.item_slot(_pemain_jauh, "right_hand")) == "",
+			"E10b: MP tidak mengubah equip pemain jauh")
+
+	# Unequip kembali kepada PNG lalai.
+	_klik(btn_unequip)
+	await _tunggu(100)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "right_hand")) == ""
+			and _ikon_btn(btn_kanan) == IKON_TANGAN_KANAN
+			and btn_unequip.disabled
+			and _butang_item(panel, "item_0045") != null,
+		"E11: unequip -> slot kosong, ikon kembali lalai, Drill dalam senarai")
+	if not mp_mode:
+		_semak(_qty("item_0045") == 1,
+			"E11b: SP unequip pulangkan Drill ke inventori")
+
+	# Tukar slot tanpa tutup: tekan tangan kiri terus pindah panel.
+	_klik(btn_kiri)
+	await _tunggu(60)
+	_semak(_panel_terbuka() and _slot_terbuka() == "left_hand",
+		"E12: tekan butang tangan kiri semasa panel terbuka pindah slot")
+	# Left Hand hanya terima alat tangan, bukan drone/backpack.
+	var senarai_kiri: Array = _nama_item(panel)
+	_semak(senarai_kiri.has("item_0043") and senarai_kiri.has("item_0044")
+			and not senarai_kiri.has("drone_ringan")
+			and not senarai_kiri.has("item_0042"),
+		"E12b: senarai tangan kiri ikut slot tangan")
+	var btn_pistol: Button = _butang_item(panel, "item_0043")
+	_klik(btn_pistol)
+	await _tunggu(100)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "left_hand")) == "item_0043"
+			and _ikon_btn(btn_kiri) == IKON_GUN
+			and str(EquipSenjataRef.item_slot(_pemain, "right_hand")) == "",
+		"E13: equip pistol ke tangan kiri; tangan kanan kekal kosong")
+	_klik(btn_unequip)
+	await _tunggu(100)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "left_hand")) == ""
+			and _ikon_btn(btn_kiri) == IKON_TANGAN_KIRI,
+		"E13b: unequip tangan kiri pulihkan ikon lalai")
+
+	# --- Drone: senarai drone sahaja, equip/unequip ---
+	# Tutup panel dahulu supaya keadaan bermula bersih.
+	await _tutup_panel()
+	await _tunggu(40)
+	_klik(btn_drone)
+	await _tunggu(80)
+	# Panel expand mesti dibuka oleh butang drone (DroneDeployer tidak menghalang).
+	_semak(_panel_terbuka() and _slot_terbuka() == "drone",
+		"E14: butang drone buka panel expand slot Drone")
+	# Pastikan tiada dron aktif yang mengganggu ikon.
+	if int(btn_drone.get("active_index")) >= 0:
+		btn_drone.call("_matikan_drone")
+		await _tunggu(40)
+	var senarai_drone: Array = _nama_item(panel)
+	_semak(senarai_drone.has("drone_ringan") and senarai_drone.has("drone_sederhana")
+			and not senarai_drone.has("item_0043") and not senarai_drone.has("item_0045")
+			and not senarai_drone.has("item_0042"),
+		"E15: senarai drone hanya drone dalam inventori (%s)" % str(senarai_drone))
+	var btn_drone_item: Button = _butang_item(panel, "drone_ringan")
+	_klik(btn_drone_item)
+	await _tunggu(120)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == "drone_ringan"
+			and _ikon_btn(btn_drone) == IKON_DRONE
+			and not btn_unequip.disabled,
+		"E16: tekan drone -> equip ke slot Drone, ikon butang tukar")
+	if not mp_mode:
+		_semak(_qty("drone_ringan") == 0 and _qty("drone_sederhana") == 1,
+			"E16b: SP buang drone dipilih sahaja dari inventori")
+	_klik(btn_unequip)
+	await _tunggu(120)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == ""
+			and _ikon_btn(btn_drone) == IKON_DRONE_LALAI
+			and btn_unequip.disabled,
+		"E17: unequip drone pulihkan ikon lalai butang_drone.png")
+
+	# --- Backpack: senarai item Aurora backpack, equip/unequip ---
+	await _tutup_panel()
+	await _tunggu(40)
+	_klik(btn_backpack)
+	await _tunggu(60)
+	var senarai_bp: Array = _nama_item(panel)
+	_semak(_panel_terbuka() and _slot_terbuka() == "backpack"
+			and senarai_bp.has("item_0042") and not senarai_bp.has("item_0043")
+			and not senarai_bp.has("drone_ringan") and not senarai_bp.has("item_0009"),
+		"E18: senarai backpack hanya item backpack (%s)" % str(senarai_bp))
+	var btn_bp: Button = _butang_item(panel, "item_0042")
+	_klik(btn_bp)
+	await _tunggu(120)
+	_semak(str(EquipAuroraRef.item_slot(_pemain, "backpack")) == "item_0042"
+			and _ikon_btn(btn_backpack) == IKON_BACKPACK
+			and not btn_unequip.disabled,
+		"E19: tekan backpack -> equip, ikon butang tukar ke jetpack")
+	_klik(btn_unequip)
+	await _tunggu(120)
+	_semak(str(EquipAuroraRef.item_slot(_pemain, "backpack")) == ""
+			and _ikon_btn(btn_backpack) == IKON_BACKPACK_LALAI
+			and btn_unequip.disabled,
+		"E20: unequip backpack pulihkan ikon lalai butang_backpack.png")
+
+	# --- Tiada regresi HUD kanan/kapal/beg/perabot ---
+	await _tutup_panel()
+	await _tunggu(40)
+	var kolum: VBoxContainer = _hud.get("_kolum") as VBoxContainer
+	var senarai_btn: Array = [btn_inv, btn_kanan, btn_kiri, btn_drone, btn_backpack, btn_attachment]
+	var susun_ok: bool = kolum != null and kolum.visible
+	var r0: Rect2 = btn_kanan.get_global_rect()
+	for i in senarai_btn.size():
+		var b: Button = senarai_btn[i]
+		if b == null or not is_instance_valid(b) or not b.is_visible_in_tree():
+			susun_ok = false
+			continue
+		var r: Rect2 = b.get_global_rect()
+		if absf(r.position.x - r0.position.x) > 0.6 or absf(r.size.x - 46.0) > 0.6 or absf(r.size.y - 46.0) > 0.6:
+			susun_ok = false
+		if i > 0 and absf(r.position.y - (senarai_btn[i - 1] as Button).get_global_rect().end.y - 4.0) > 0.6:
+			susun_ok = false
+	_semak(susun_ok, "E21: HUD kanan kekal 6 butang 46x46 menegak, jarak 4 px")
+
+	# Kapal dekat menyembunyikan HUD dan menutup panel expand.
+	var SHIP := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
+	_storan = preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn").instantiate()
+	_storan.global_position = Vector2(5000.0, 5000.0)
+	add_child(_storan)
+	_kapal = SHIP.instantiate()
+	add_child(_kapal)
+	await get_tree().process_frame
+	_kapal.set_physics_process(false)
+	_kapal.set_process(false)
+	_kapal.global_position = Vector2(6000.0, 6000.0)
+	_kapal.call("_segarkan_butang")
+	_klik(btn_kanan)
+	await _tunggu(40)
+	_kapal.global_position = _pemain.global_position + Vector2(20.0, 0.0)
+	_kapal.call("_segarkan_butang")
+	_hud.call("_kemas_kini")
+	await _tunggu(40)
+	_semak(not _panel_terbuka() and kolum != null and not kolum.visible,
+		"E22: kapal dekat tutup panel expand dan sembunyikan HUD kanan")
+	_kapal.global_position = Vector2(6000.0, 6000.0)
+	_kapal.call("_segarkan_butang")
+	_hud.call("_kemas_kini")
+	await _tunggu(40)
+	_semak(kolum != null and kolum.visible and btn_kanan.is_visible_in_tree(),
+		"E22b: kapal jauh -> HUD kanan kembali")
+
+	# Beg dekat: butang HUD kanan tidak bertindih dengan ikon beg.
+	var beg = preload("res://scene/level_3/build_system/beg/BegBarang.gd").spawn(
+		self, _pemain.global_position + Vector2(8.0, 0.0),
+		[_item("item_0009", "Steel", IKON_STEEL, 1)])
+	await _tunggu(40)
+	_hud.call("_kemas_kini")
+	await _tunggu(40)
+	var ikon_beg = beg.get("butang") if beg != null else null
+	var r_kanan2: Rect2 = btn_kanan.get_global_rect()
+	if ikon_beg is Control:
+		_semak(not (ikon_beg as Control).get_global_rect().intersects(r_kanan2),
+			"E23: ikon beg tidak bertindih butang HUD kanan")
+	else:
+		_semak(true, "E23: beg spawn tanpa ralat")
+	if beg != null and is_instance_valid(beg):
+		beg.queue_free()
+
+	if _kapal != null and is_instance_valid(_kapal):
+		_kapal.queue_free()
+	if _storan != null and is_instance_valid(_storan):
+		_storan.queue_free()
+	_selesai()
+
+func _selesai() -> void:
+	NetworkManager.aktif = false
+	NetworkManager.is_ready = false
+	await get_tree().process_frame
+	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
+	get_tree().quit(0 if lulus else 1)

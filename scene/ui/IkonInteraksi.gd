@@ -25,6 +25,7 @@ const SkripInventoriHud := preload("res://scene/level_3/level_3_inventory.gd")
 const SkripDrone := preload("res://scene/WeaponAttachment/Drone/DroneDeployer.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
 ## PNG butang HUD kanan pemain (semua 256 x 256, glow biru, latar telus).
 const IKON_INVENTORI: Texture2D = preload("res://scene/Inventory/Image_442.png")
@@ -33,6 +34,12 @@ const IKON_TANGAN_KIRI: Texture2D = preload("res://scene/ui/ikon/butang_tangan_k
 const IKON_DRONE_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_drone.png")
 const IKON_BACKPACK_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_backpack.png")
 const IKON_ATTACHMENT_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_attachment.png")
+const IKON_UTILITY: Texture2D = preload("res://scene/ui/ikon/butang_utility.png")
+const IKON_UNEQUIP_MERAH: Texture2D = preload("res://scene/ui/ikon/butang_unequip_merah.png")
+const LEBAR_PANEL_EXPAND: float = 176.0
+const JARAK_PANEL_EXPAND: float = 8.0
+const SAIZ_BUTANG_ITEM: float = 40.0
+const SAIZ_BUTANG_UNEQUIP: float = 34.0
 const DRONE_RINGAN: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneRingan.tscn")
 const DRONE_SEDERHANA: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneSederhana.tscn")
 const DRONE_BERAT: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneBerat.tscn")
@@ -100,6 +107,16 @@ var _id_backpack: String = "__"
 var _sasaran: Node = null
 var _jenis: String = ""
 var _cache_ikon: Dictionary = {}
+var _panel_expand: PanelContainer = null
+var _tajuk_expand: Label = null
+var _senarai_expand: VBoxContainer = null
+var _butang_unequip: Button = null
+var _skrol_expand: ScrollContainer = null
+var _slot_expand: String = ""
+var _butang_expand: Button = null
+var _bantuan_alat: Control = null
+var _bantuan_equip: Control = null
+var _dalam_tindakan_expand: bool = false
 
 func _ready() -> void:
 	layer = 10
@@ -134,6 +151,11 @@ func _ready() -> void:
 	_letak_gaya(_butang)
 	_kolum.add_child(_butang)
 	_bina_butang_slot_pemain()
+	_bina_panel_expand()
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null and inv.has_signal("inventory_dikemaskini"):
+		if not inv.inventory_dikemaskini.is_connected(_on_inventori_hud_berubah):
+			inv.inventory_dikemaskini.connect(_on_inventori_hud_berubah)
 
 ## Bina butang inventori + 5 slot peralatan di bawah ikon interaksi.
 func _bina_butang_slot_pemain() -> void:
@@ -163,13 +185,16 @@ func _bina_butang_slot_pemain() -> void:
 	_butang_drone.drone_item_ids = DRONE_ITEM_IDS
 	_butang_drone.spawn_icon = IKON_DRONE_LALAI
 	_kolum.add_child(_butang_drone)
+	# DroneDeployer kekalkan fungsi asal (hidup/mati dron); butang yang sama
+	# turut membuka panel expand senarai dron.
+	_butang_drone.pressed.connect(_tekan_drone)
 
 	_butang_backpack = _buat_butang_ikon("ButangBackpack", IKON_BACKPACK_LALAI, "Backpack")
 	_butang_backpack.pressed.connect(_tekan_backpack)
 	_kolum.add_child(_butang_backpack)
 
-	# Attachment: disediakan untuk kegunaan akan datang (belum ada logik).
 	_butang_attachment = _buat_butang_ikon("ButangAttachment", IKON_ATTACHMENT_LALAI, "Attachment")
+	_butang_attachment.pressed.connect(_tekan_attachment)
 	_kolum.add_child(_butang_attachment)
 
 func _buat_butang_ikon(nama: String, ikon: Texture2D, tooltip: String) -> Button:
@@ -216,12 +241,15 @@ func _kemas_kini() -> void:
 		_kolum.visible = not kapal_aktif
 	if kapal_aktif:
 		_sembunyi()
+		_tutup_expand()
 		return
 	if LapisanPanelUI.ui_dikunci(self) or KetukanDunia.ada_ui_terbuka(self):
 		_sembunyi()
+		_tutup_expand()
 		return
 	if pemain == null:
 		_sembunyi()
+		_tutup_expand()
 		return
 	var calon: Dictionary = calon_terdekat(pemain)
 	if calon.is_empty():
@@ -388,28 +416,312 @@ func _ui_inventori_pemain() -> Node:
 			return hud
 	return null
 
-## Tekan butang tangan kanan/kiri: buka paparan Tools / Weapon. Tekan lagi
-## pada paparan yang sama -> tutup.
-func _tekan_tangan(_slot: String) -> void:
-	_togol_paparan_pemain("pemain_tools_weapon")
+## Panel expand HUD kanan: senarai item ikut slot di sebelah kiri lajur butang.
+func _bina_panel_expand() -> void:
+	_panel_expand = PanelContainer.new()
+	_panel_expand.name = "PanelExpandHud"
+	_panel_expand.visible = false
+	_panel_expand.mouse_filter = Control.MOUSE_FILTER_STOP
+	var gaya := StyleBoxFlat.new()
+	gaya.set_border_width_all(2)
+	gaya.set_corner_radius_all(10)
+	gaya.set_content_margin_all(8.0)
+	gaya.bg_color = Color(0.04, 0.11, 0.17, 0.96)
+	gaya.border_color = WARNA_BIRU
+	gaya.shadow_color = Color(WARNA_BIRU.r, WARNA_BIRU.g, WARNA_BIRU.b, 0.35)
+	gaya.shadow_size = 6
+	_panel_expand.add_theme_stylebox_override("panel", gaya)
+	_panel_expand.anchor_left = 1.0
+	_panel_expand.anchor_right = 1.0
+	_panel_expand.anchor_top = 0.0
+	_panel_expand.anchor_bottom = 0.0
+	_panel_expand.offset_right = OFFSET_KIRI - JARAK_PANEL_EXPAND
+	_panel_expand.offset_left = _panel_expand.offset_right - LEBAR_PANEL_EXPAND
+	_panel_expand.offset_top = JIDAR_ATAS
+	_panel_expand.offset_bottom = JIDAR_ATAS
+	add_child(_panel_expand)
+	var susun := VBoxContainer.new()
+	susun.name = "SusunExpand"
+	susun.add_theme_constant_override("separation", 6)
+	_panel_expand.add_child(susun)
+	var baris := HBoxContainer.new()
+	baris.name = "BarisTajukExpand"
+	baris.add_theme_constant_override("separation", 6)
+	susun.add_child(baris)
+	_tajuk_expand = Label.new()
+	_tajuk_expand.name = "TajukExpand"
+	_tajuk_expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tajuk_expand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tajuk_expand.add_theme_font_size_override("font_size", 11)
+	_tajuk_expand.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0, 1.0))
+	baris.add_child(_tajuk_expand)
+	_butang_unequip = Button.new()
+	_butang_unequip.name = "ButangUnequip"
+	_butang_unequip.icon = IKON_UNEQUIP_MERAH
+	_butang_unequip.expand_icon = true
+	_butang_unequip.flat = true
+	_butang_unequip.focus_mode = Control.FOCUS_NONE
+	_butang_unequip.custom_minimum_size = Vector2(SAIZ_BUTANG_UNEQUIP, SAIZ_BUTANG_UNEQUIP)
+	_butang_unequip.tooltip_text = "Unequip"
+	_butang_unequip.pressed.connect(_tekan_unequip)
+	baris.add_child(_butang_unequip)
+	_skrol_expand = ScrollContainer.new()
+	_skrol_expand.name = "SkrolExpand"
+	_skrol_expand.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_skrol_expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	susun.add_child(_skrol_expand)
+	_senarai_expand = VBoxContainer.new()
+	_senarai_expand.name = "SenaraiExpand"
+	_senarai_expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_senarai_expand.add_theme_constant_override("separation", 4)
+	_skrol_expand.add_child(_senarai_expand)
 
-## Tekan butang backpack: buka paparan Equipment. Tekan lagi -> tutup.
+func _tekan_tangan(slot: String) -> void:
+	_togol_expand(slot, _butang_tangan_kanan if slot == "right_hand" else _butang_tangan_kiri)
+
+func _tekan_drone() -> void:
+	_togol_expand("drone", _butang_drone)
+
 func _tekan_backpack() -> void:
-	_togol_paparan_pemain("pemain_equipment")
+	_togol_expand("backpack", _butang_backpack)
 
-func _togol_paparan_pemain(mod: String) -> void:
+func _tekan_attachment() -> void:
+	_togol_expand("attachment", _butang_attachment)
+
+func _on_inventori_hud_berubah() -> void:
+	if _dalam_tindakan_expand:
+		return
+	if _panel_expand != null and _panel_expand.visible:
+		_segarkan_expand()
+
+func _togol_expand(slot: String, butang: Button) -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
-	var ui := _ui_inventori_pemain()
-	if ui == null:
+	if _panel_expand == null or not is_instance_valid(_panel_expand):
 		return
-	if bool(ui.get("visible")) and str(ui.get("_mod")) == mod:
-		ui.set("visible", false)
-		if ui.has_method("_kosongkan_info"):
-			ui.call("_kosongkan_info")
+	if _panel_expand.visible and _slot_expand == slot:
+		_tutup_expand()
 		return
-	if ui.has_method("buka_paparan"):
-		ui.call("buka_paparan", mod)
+	_slot_expand = slot
+	_butang_expand = butang
+	_segarkan_expand()
+	_panel_expand.visible = true
+	_letak_panel_expand()
+
+func _tutup_expand() -> void:
+	if _panel_expand != null and is_instance_valid(_panel_expand):
+		_panel_expand.visible = false
+	_slot_expand = ""
+	_butang_expand = null
+
+func _letak_panel_expand() -> void:
+	if _panel_expand == null or not is_instance_valid(_panel_expand):
+		return
+	var skrin: Vector2 = Vector2(480.0, 270.0)
+	if is_inside_tree():
+		skrin = get_viewport().get_visible_rect().size
+	var tinggi: float = maxf(74.0, _panel_expand.get_combined_minimum_size().y)
+	var atas: float = JIDAR_ATAS + SafeArea.inset_atas()
+	if _butang_expand != null and is_instance_valid(_butang_expand):
+		atas = _butang_expand.get_global_rect().position.y
+	atas = clampf(atas, 8.0, maxf(8.0, skrin.y - 8.0 - tinggi))
+	_panel_expand.offset_top = atas
+	_panel_expand.offset_bottom = atas + tinggi
+	_panel_expand.offset_right = OFFSET_KIRI - JARAK_PANEL_EXPAND
+	_panel_expand.offset_left = _panel_expand.offset_right - LEBAR_PANEL_EXPAND
+
+func _tajuk_slot(slot: String) -> String:
+	match slot:
+		"right_hand": return "Right Hand"
+		"left_hand": return "Left Hand"
+		"drone": return "Drone"
+		"backpack": return "Backpack"
+		"attachment": return "Attachment"
+	return slot.capitalize()
+
+func _id_equipped(slot: String) -> String:
+	var pemain := pemain_tempatan(self)
+	if pemain == null:
+		return ""
+	if slot == "backpack":
+		return EquipAuroraRef.item_slot(pemain, "backpack")
+	if EquipSenjataRef.SLOTS.has(slot):
+		return EquipSenjataRef.item_slot(pemain, slot)
+	return ""
+
+static func _id_untuk_slot(slot: String, id_item: String) -> bool:
+	if id_item == "":
+		return false
+	if slot == "left_hand" or slot == "right_hand":
+		return EquipSenjataRef.adalah_alat_tangan(id_item)
+	if slot == "drone":
+		return EquipSenjataRef.adalah_drone(id_item)
+	if slot == "backpack":
+		return EquipAuroraRef.slot_untuk_id(id_item) == "backpack"
+	return false
+
+func _senarai_item_untuk_slot(slot: String) -> Array:
+	var hasil: Array = []
+	if slot == "attachment":
+		return hasil
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		return hasil
+	var mentah = inv.get("senarai_barang")
+	if typeof(mentah) != TYPE_ARRAY:
+		return hasil
+	var dilihat: Dictionary = {}
+	for barang in (mentah as Array):
+		if typeof(barang) != TYPE_DICTIONARY:
+			continue
+		var id_item: String = str((barang as Dictionary).get("id", ""))
+		if int((barang as Dictionary).get("kuantiti", 0)) <= 0:
+			continue
+		if not _id_untuk_slot(slot, id_item):
+			continue
+		if dilihat.has(id_item):
+			continue
+		dilihat[id_item] = true
+		hasil.append((barang as Dictionary).duplicate(true))
+	return hasil
+
+func _segarkan_expand() -> void:
+	if _panel_expand == null or not is_instance_valid(_panel_expand) or _slot_expand == "":
+		return
+	_tajuk_expand.text = _tajuk_slot(_slot_expand)
+	var ada_equip: bool = _id_equipped(_slot_expand) != ""
+	_butang_unequip.visible = true
+	_butang_unequip.disabled = not ada_equip or _slot_expand == "attachment"
+	_butang_unequip.modulate = Color.WHITE if ada_equip else Color(1.0, 1.0, 1.0, 0.35)
+	for anak in _senarai_expand.get_children():
+		_senarai_expand.remove_child(anak)
+		anak.queue_free()
+	var senarai: Array = _senarai_item_untuk_slot(_slot_expand)
+	if senarai.is_empty():
+		var mesej := Label.new()
+		mesej.name = "MesejKosong"
+		mesej.text = "No attachments yet." if _slot_expand == "attachment" else "No items in bag."
+		mesej.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		mesej.add_theme_font_size_override("font_size", 10)
+		mesej.add_theme_color_override("font_color", Color(0.7, 0.85, 0.95, 0.85))
+		_senarai_expand.add_child(mesej)
+	else:
+		for data in senarai:
+			_senarai_expand.add_child(_butang_item_expand(data))
+	var tinggi_senarai: float = 34.0
+	if senarai.is_empty():
+		tinggi_senarai = 32.0
+	else:
+		var n: int = senarai.size()
+		tinggi_senarai = float(n) * SAIZ_BUTANG_ITEM + float(maxi(0, n - 1)) * 4.0
+	_skrol_expand.custom_minimum_size = Vector2(0.0, clampf(tinggi_senarai, 34.0, 224.0))
+	_panel_expand.custom_minimum_size = Vector2(LEBAR_PANEL_EXPAND, 0.0)
+	_letak_panel_expand.call_deferred()
+
+func _butang_item_expand(data: Dictionary) -> Button:
+	var id_item: String = str(data.get("id", ""))
+	var butang := Button.new()
+	butang.name = "Item_%s" % id_item
+	butang.custom_minimum_size = Vector2(0.0, SAIZ_BUTANG_ITEM)
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	butang.clip_text = true
+	butang.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	butang.add_theme_constant_override("icon_max_width", 28)
+	butang.text = EquipSenjataRef.nama_kanonik(id_item, str(data.get("nama", id_item)))
+	butang.icon = _ikon_item_data(id_item, data)
+	butang.add_theme_font_size_override("font_size", 10)
+	var biasa := StyleBoxFlat.new()
+	biasa.bg_color = Color(0.09, 0.22, 0.32, 0.9)
+	biasa.border_color = Color(WARNA_BIRU.r, WARNA_BIRU.g, WARNA_BIRU.b, 0.45)
+	biasa.set_border_width_all(1)
+	biasa.set_corner_radius_all(6)
+	biasa.set_content_margin_all(6.0)
+	var hover := biasa.duplicate()
+	hover.bg_color = Color(0.14, 0.32, 0.44, 0.95)
+	hover.border_color = WARNA_BIRU
+	butang.add_theme_stylebox_override("normal", biasa)
+	butang.add_theme_stylebox_override("hover", hover)
+	butang.add_theme_stylebox_override("pressed", hover)
+	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	butang.pressed.connect(_pilih_item_expand.bind(_slot_expand, data))
+	return butang
+
+func _ikon_item_data(id_item: String, data: Dictionary) -> Texture2D:
+	var ikon = data.get("ikon", null)
+	if ikon is Texture2D:
+		return ikon as Texture2D
+	var tex: Texture2D = _tekstur_laluan(str(data.get("ikon_path", "")))
+	if tex != null:
+		return tex
+	var lalai: Dictionary = EquipSenjataRef.data_lalai(id_item)
+	if lalai.get("ikon") is Texture2D:
+		return lalai["ikon"] as Texture2D
+	if EquipAuroraRef.slot_untuk_id(id_item) == "backpack":
+		var data_beg: Dictionary = EquipAuroraRef.data_item("backpack")
+		if data_beg.get("ikon") is Texture2D:
+			return data_beg["ikon"] as Texture2D
+	return null
+
+## Panel ShipInventoryPanel tersembunyi khusus untuk guna laluan equip/unequip
+## sedia ada (SP dan MP) tanpa membuka panel inventori penuh.
+func _panel_bantuan(mod: String) -> Control:
+	if mod == "pemain_tools_weapon":
+		if _bantuan_alat == null or not is_instance_valid(_bantuan_alat):
+			_bantuan_alat = ShipInventoryPanelRef.new()
+			_bantuan_alat.name = "PanelBantuanAlatHud"
+			_bantuan_alat.visible = false
+			add_child(_bantuan_alat)
+			_bantuan_alat.call("sediakan", null, mod)
+			_bantuan_alat.visible = false
+		return _bantuan_alat
+	if _bantuan_equip == null or not is_instance_valid(_bantuan_equip):
+		_bantuan_equip = ShipInventoryPanelRef.new()
+		_bantuan_equip.name = "PanelBantuanEquipHud"
+		_bantuan_equip.visible = false
+		add_child(_bantuan_equip)
+		_bantuan_equip.call("sediakan", null, mod)
+		_bantuan_equip.visible = false
+	return _bantuan_equip
+
+func _pilih_item_expand(slot: String, data: Dictionary) -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
+	if slot == "attachment" or slot == "" or data.is_empty():
+		return
+	_dalam_tindakan_expand = true
+	if slot == "backpack":
+		var eq: Control = _panel_bantuan("pemain_equipment")
+		eq.call("_pasang_aurora", data)
+	else:
+		var tw: Control = _panel_bantuan("pemain_tools_weapon")
+		tw.call("_muat_pilihan_weapon")
+		tw.call("_pasang_tool_weapon", data, slot)
+	_dalam_tindakan_expand = false
+	_segarkan_expand()
+
+func _tekan_unequip() -> void:
+	if LapisanPanelUI.ui_dikunci(self):
+		return
+	var slot: String = _slot_expand
+	if slot == "" or slot == "attachment":
+		return
+	if _id_equipped(slot) == "":
+		return
+	_dalam_tindakan_expand = true
+	if slot == "backpack":
+		var eq: Control = _panel_bantuan("pemain_equipment")
+		var data_aurora = eq.call("_data_slot_ganti", "backpack")
+		if typeof(data_aurora) != TYPE_DICTIONARY or (data_aurora as Dictionary).is_empty():
+			data_aurora = {"id": _id_equipped(slot)}
+		eq.call("_tanggal_aurora", data_aurora)
+	else:
+		var tw: Control = _panel_bantuan("pemain_tools_weapon")
+		tw.call("_muat_pilihan_weapon")
+		var data_alat = tw.call("_data_slot_ganti", slot)
+		tw.call("_tanggal_tool_weapon", data_alat, slot)
+	_dalam_tindakan_expand = false
+	_segarkan_expand()
 
 # ==========================================================
 # LOGIK KONGSI: pemain tempatan, calon perabot, jarak

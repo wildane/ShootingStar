@@ -21,6 +21,7 @@ const IKON_TAB_INVENTORI := preload("res://scene/ui/ship_inventory_icon.svg")
 const IKON_BELAH := preload("res://scene/Inventory/ikon_split_half.png")
 const IKON_PEMAIN := preload("res://scene/astro/base_state_player.png")
 const IKON_RENAME := preload("res://scene/ui/ikon_rename.svg")
+const IKON_UTILITY := preload("res://scene/ui/ikon/butang_utility.png")
 const IKON_HP := preload("res://assets/ui/ikon_hp.png")
 const IKON_TENAGA := preload("res://assets/ui/ikon_energy.png")
 const TEKSTUR_KAPAL_KECIL := preload("res://scene/level_3/build_system/Spaceship/spaceship.png")
@@ -99,7 +100,7 @@ const MOD_TOOLS_WEAPON: String = "pemain_tools_weapon"
 ## Meta pemain: pilihan tiga slot ({"left_hand": id, "right_hand": id, "drone": id}).
 const META_TOOL_WEAPON: String = "pilihan_tool_weapon"
 const SLOT_EQUIPMENT: Array = [["body", "Body"], ["head", "Head"], ["leg", "Leg"], ["hand", "Hand"], ["backpack", "Backpack"]]
-const SLOT_TOOLS_WEAPON: Array = [["left_hand", "Left Hand"], ["right_hand", "Right Hand"], ["drone", "Drone"]]
+const SLOT_TOOLS_WEAPON: Array = [["left_hand", "Left Hand"], ["right_hand", "Right Hand"], ["drone", "Drone"], ["utility", "Utility"]]
 ## Pilihan slot Tool/Weapon disimpan pada meta pemain supaya kekal antara
 ## paparan dan Up/Down boleh melindungi item tersebut. Slot Equipment ikut
 ## nilai Aurora yang dipasang.
@@ -1806,7 +1807,22 @@ func _slot_ganti_sasaran_di_pos(data, pos: Vector2) -> String:
 	var id_tetap: String = _slot_ganti_sasaran_untuk(data)
 	if id_tetap.is_empty():
 		return ""
-	for titik in [pos, pos - Vector2(0.0, JARAK_IKON_SERET)]:
+	var titik_semak: Array = [pos, pos - Vector2(0.0, JARAK_IKON_SERET)]
+	# 1) Tepat di atas satu slot: sah -> slot itu; tidak sah (cth. Drill di
+	#    slot Drone) -> tiada sasaran supaya pemanggil guna slot auto, bukan
+	#    slot jiran yang hanya bertindih dalam toleransi grow.
+	for titik in titik_semak:
+		for id in _slot_ganti.keys():
+			var id_slot: String = str(id)
+			var kotak: Rect2 = _slot_ganti_rect(id_slot)
+			if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+				continue
+			if kotak.has_point(titik):
+				if _slot_ganti_sah_untuk(id_slot, id_item, id_tetap):
+					return id_slot
+				return ""
+	# 2) Toleransi sasaran di sekeliling slot sah (ikon terapung di atas jari).
+	for titik in titik_semak:
 		for id in _slot_ganti.keys():
 			var id_slot: String = str(id)
 			if not _slot_ganti_sah_untuk(id_slot, id_item, id_tetap):
@@ -3429,8 +3445,8 @@ func _senarai_slot_ganti() -> Array:
 		return SLOT_TOOLS_WEAPON
 	return []
 
-## Bina kotak slot di ruang stat: 4 slot Equipment (2x2) atau 2 slot
-## Tool / Weapon (1 kolum).
+## Bina kotak slot di ruang stat: 5 slot Equipment atau 4 slot Tool / Weapon
+## (kedua-duanya 2 kolum supaya muat dalam tinggi header tetap).
 func _bina_slot_ganti(kotak: GridContainer) -> void:
 	_slot_ganti.clear()
 	for pasangan in _senarai_slot_ganti():
@@ -3491,6 +3507,8 @@ func _label_slot_ganti(teks: String) -> Label:
 	return label
 
 func _data_slot_ganti(id: String) -> Dictionary:
+	if id == "utility":
+		return {}
 	if mod_sumber == MOD_EQUIPMENT:
 		# Slot Aurora (Body/Head/Leg/Hand/Backpack).
 		return _data_aurora_slot(id)
@@ -3582,6 +3600,16 @@ func _kemas_kini_slot_ganti() -> void:
 					ikon.texture = tekstur
 				ruang.add_child(ikon)
 				DurabilityRef.pasang_penanda(ruang, data)
+			elif str(id) == "utility":
+				# Slot Utility kosong: papar ikon tambah sebagai penanda.
+				var ikon_tambah := TextureRect.new()
+				ikon_tambah.name = "IkonUtility"
+				ikon_tambah.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				ikon_tambah.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ikon_tambah.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ikon_tambah.texture = IKON_UTILITY
+				node_ikon_penuh(ikon_tambah)
+				ruang.add_child(ikon_tambah)
 		var nama: String = _nama_paparan_item(data)
 		# Label slot (Head/Body/Leg/Hand/Backpack/Left Hand/Right Hand/Drone)
 		# disembunyikan bila slot berisi supaya ikon memenuhi slot penuh.
@@ -3597,14 +3625,16 @@ func _kemas_kini_slot_ganti() -> void:
 ## Saiz kotak slot ikut ukuran slot grid semasa (maks 38 px) supaya muat ruang
 ## stat tanpa mengubah saiz panel 264 x 472.
 func _kemas_kini_gaya_slot_ganti() -> void:
-	# Equipment (5 slot, 2 kolum) dan Tools & Weapon (3 slot, 1 kolum) ada 3
-	# baris. Label berada di luar atas kotak, jadi saiz kotak dihadkan supaya
-	# 3 x (label + kotak) + jarak baris muat dalam TINGGI_HEADER_PEMAIN.
+	# Equipment (5 slot) dan Tools & Weapon (4 slot) guna 2 kolum; bilangan
+	# baris dikira daripada bilangan slot. Label berada di luar atas kotak, jadi
+	# saiz kotak dihadkan supaya semua baris muat dalam TINGGI_HEADER_PEMAIN.
 	var saiz_maks: float = 34.0 if mod_sumber == MOD_EQUIPMENT else 32.0
+	var bil_slot: int = maxi(1, _senarai_slot_ganti().size())
+	var bil_baris: int = maxi(1, int(ceil(float(bil_slot) / 2.0)))
 	var tinggi_baris: float = (TINGGI_HEADER_PEMAIN
-		- float(BIL_BARIS_SLOT_GANTI) * TINGGI_LABEL_SLOT_GANTI
-		- float(BIL_BARIS_SLOT_GANTI - 1) * float(JARAK_BARIS_SLOT_GANTI)) \
-		/ float(BIL_BARIS_SLOT_GANTI)
+		- float(bil_baris) * TINGGI_LABEL_SLOT_GANTI
+		- float(bil_baris - 1) * float(JARAK_BARIS_SLOT_GANTI)) \
+		/ float(bil_baris)
 	var saiz: float = clampf(_ukuran_slot, 22.0, minf(saiz_maks, floorf(tinggi_baris)))
 	for id in _slot_ganti.keys():
 		var maklumat: Dictionary = _slot_ganti[id]
@@ -3788,7 +3818,7 @@ func _bina_ui_pemain() -> void:
 		baris_header.add_child(ruang_slot)
 		_kotak_slot_ganti = GridContainer.new()
 		_kotak_slot_ganti.name = "KotakSlotPemain"
-		_kotak_slot_ganti.columns = 2 if mod_sumber == MOD_EQUIPMENT else 1
+		_kotak_slot_ganti.columns = 2
 		_kotak_slot_ganti.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_kotak_slot_ganti.add_theme_constant_override("h_separation", 4)
 		_kotak_slot_ganti.add_theme_constant_override("v_separation", JARAK_BARIS_SLOT_GANTI)
