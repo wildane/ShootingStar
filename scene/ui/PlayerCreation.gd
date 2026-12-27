@@ -1,11 +1,11 @@
 class_name PlayerCreation
 extends Control
 
-## Skrin player creation SP/MP selepas tekan New Game. Gaya panel sama dengan
-## SaveMenu/main menu. Pilihan dihantar melalui isyarat `disahkan` selepas
-## pemain tekan Yes pada popup Confirm Character.
-## Style kepala berlapis (kulit + rambut) ditukar dengan anak panah kiri/kanan
-## melalui senarai 79 style; panel kekal saiz tetap tanpa scrollbar.
+## Skrin player creation SP/MP selepas tekan New Game. Kawalan duduk terus
+## atas latar skrin (starfield) tanpa panel/border belakang. Pilihan dihantar
+## melalui isyarat `disahkan` selepas pemain tekan Yes pada popup Confirm
+## Character. Style kepala berlapis (kulit + rambut) ditukar dengan anak panah
+## kiri/kanan ikut jantina semasa (36 lelaki / 43 perempuan); tiada scrollbar.
 
 signal disahkan(profil: Dictionary)
 signal dibatalkan
@@ -16,15 +16,18 @@ const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 const TEKS_BARIS_1: String = "You have been transferred to another world."
 const TEKS_BARIS_2: String = "Please state your name and your look."
 const TEKS_PEMBUKA: String = TEKS_BARIS_1 + "\n" + TEKS_BARIS_2
-## Saiz dan kedudukan panel tetap (tidak ikut saiz viewport).
-const LEBAR_PANEL: float = 264.0
-const TINGGI_PANEL: float = 452.0
-## Padding dalaman (ruang selepas garis cyan panel).
+## Jidar skrin tetap (kawalan terus atas latar starfield, tiada panel).
 const JIDAR_KIRI_KANAN: float = 16.0
-const JIDAR_ATAS: float = 16.0
+const JIDAR_ATAS: float = 14.0
 const JIDAR_BAWAH: float = 14.0
+## Semua PNG kepala berukuran 300 x 340; preview ikut nisbah supaya PNG penuh
+## kelihatan tanpa terpotong dan skala sama untuk semua style.
+const NISBAH_KEPALA: float = 300.0 / 340.0
 const SAIZ_PRATONTON: float = 140.0
 const SAIZ_PRATONTON_POPUP: float = 112.0
+const LAJUR_RAMBUT: int = 8
+const SELA_SWATCH_RAMBUT: int = 7
+const SELA_BARIS_SWATCH_RAMBUT: int = 4
 const SAIZ_ANAK_PANAH: float = 34.0
 const SAIZ_SWATCH: float = 24.0
 const LEBAR_KAD_SAHKAN: float = 220.0
@@ -35,7 +38,6 @@ var _gaya_rambut: int = ProfilRef.GAYA_LELAKI
 var _warna_kulit: int = 0
 var _warna_rambut: int = 0
 
-var _panel: NinePatchRect = null
 var _input_nama: LineEdit
 var _pratonton: Control
 var _lapisan_kulit: TextureRect
@@ -76,44 +78,26 @@ func _ready() -> void:
 func _bina_ui() -> void:
 	var dim := ColorRect.new()
 	dim.name = "LatarGelap"
-	dim.color = Color(0, 0, 0, 0.72)
+	dim.color = Color(0, 0, 0, 0.62)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
 
-	var panel := NinePatchRect.new()
-	panel.name = "Panel"
-	panel.texture = load("res://scene/main_menu/panel_menu.png")
-	panel.patch_margin_left = 40
-	panel.patch_margin_top = 40
-	panel.patch_margin_right = 40
-	panel.patch_margin_bottom = 40
-	# Panel bersaiz tetap: tengah mendatar dan menegak, margin sekeliling.
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -LEBAR_PANEL * 0.5
-	panel.offset_right = LEBAR_PANEL * 0.5
-	panel.offset_top = -TINGGI_PANEL * 0.5
-	panel.offset_bottom = TINGGI_PANEL * 0.5
-	add_child(panel)
-	_panel = panel
-
-	# Padding dalaman selepas garis cyan panel; tiada scroll pada panel luar.
+	# Tiada kotak/border panel: kawalan terus atas latar starfield.
 	var jidar := MarginContainer.new()
-	jidar.name = "JidarPanel"
+	jidar.name = "JidarSkrin"
 	jidar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	jidar.add_theme_constant_override("margin_left", int(JIDAR_KIRI_KANAN))
 	jidar.add_theme_constant_override("margin_top", int(JIDAR_ATAS))
 	jidar.add_theme_constant_override("margin_right", int(JIDAR_KIRI_KANAN))
 	jidar.add_theme_constant_override("margin_bottom", int(JIDAR_BAWAH))
-	panel.add_child(jidar)
+	add_child(jidar)
 
 	var susun := VBoxContainer.new()
 	susun.name = "Susun"
 	susun.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	susun.add_theme_constant_override("separation", 6)
+	susun.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	susun.add_theme_constant_override("separation", 4)
 	susun.theme = _bina_tema()
 	jidar.add_child(susun)
 
@@ -130,7 +114,7 @@ func _bina_ui() -> void:
 	# kemudian label "Style X / 79" di bawah kepala.
 	var bahagian_gaya := VBoxContainer.new()
 	bahagian_gaya.name = "BahagianGaya"
-	bahagian_gaya.add_theme_constant_override("separation", 2)
+	bahagian_gaya.add_theme_constant_override("separation", 1)
 	susun.add_child(bahagian_gaya)
 
 	var baris_pratonton := HBoxContainer.new()
@@ -145,7 +129,7 @@ func _bina_ui() -> void:
 
 	_pratonton = Control.new()
 	_pratonton.name = "Pratonton"
-	_pratonton.custom_minimum_size = Vector2(SAIZ_PRATONTON, SAIZ_PRATONTON)
+	_pratonton.custom_minimum_size = Vector2(SAIZ_PRATONTON * NISBAH_KEPALA, SAIZ_PRATONTON)
 	_pratonton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_pratonton.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_pratonton.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -216,20 +200,22 @@ func _bina_ui() -> void:
 		baris_kulit.add_child(sw)
 		_butang_kulit.append(sw)
 
-	# Warna rambut.
+	# Warna rambut: grid tetap 8 lajur (24 warna = 3 baris), tiada scrollbar.
 	var kumpulan_rambut := _kumpulan(susun, "Hair Color")
-	var baris_rambut := HBoxContainer.new()
-	baris_rambut.name = "BarisRambut"
-	baris_rambut.add_theme_constant_override("separation", 7)
-	kumpulan_rambut.add_child(baris_rambut)
+	var grid_rambut := GridContainer.new()
+	grid_rambut.name = "GridRambut"
+	grid_rambut.columns = LAJUR_RAMBUT
+	grid_rambut.add_theme_constant_override("h_separation", SELA_SWATCH_RAMBUT)
+	grid_rambut.add_theme_constant_override("v_separation", SELA_BARIS_SWATCH_RAMBUT)
+	kumpulan_rambut.add_child(grid_rambut)
 	for i in ProfilRef.WARNA_RAMBUT.size():
 		var sw := _butang_swatch("Rambut%d" % i, ProfilRef.WARNA_RAMBUT[i],
 			str(ProfilRef.NAMA_RAMBUT[i]))
 		sw.pressed.connect(_pilih_rambut.bind(i))
-		baris_rambut.add_child(sw)
+		grid_rambut.add_child(sw)
 		_butang_rambut.append(sw)
 
-	# Ruang anjal kecil supaya butang hujung kekal di bawah dalam border.
+	# Ruang anjal supaya teks di atas dan butang hujung di bawah skrin.
 	var ruang := Control.new()
 	ruang.name = "RuangBawah"
 	ruang.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -311,7 +297,7 @@ func _bina_popup() -> void:
 
 	var pop_pratonton := Control.new()
 	pop_pratonton.name = "PopPratonton"
-	pop_pratonton.custom_minimum_size = Vector2(SAIZ_PRATONTON_POPUP, SAIZ_PRATONTON_POPUP)
+	pop_pratonton.custom_minimum_size = Vector2(SAIZ_PRATONTON_POPUP * NISBAH_KEPALA, SAIZ_PRATONTON_POPUP)
 	pop_pratonton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	pop_pratonton.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	isi.add_child(pop_pratonton)
@@ -384,6 +370,7 @@ func _butang_lapisan_preview(nama: String, mat: ShaderMaterial) -> TextureRect:
 	tr.name = nama
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.clip_contents = false
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tr.material = mat
@@ -451,11 +438,11 @@ func _letak_gaya_butang(butang: Button, utama: bool, kelabu: bool = false) -> vo
 	else:
 		butang.add_theme_color_override("font_color", Color(0.8, 0.9, 0.96, 1.0))
 
-## Satu kumpulan label + kawalan dengan jarak kemas dalam panel.
+## Satu kumpulan label + kawalan dengan jarak kemas dalam susun skrin.
 func _kumpulan(susun: VBoxContainer, teks: String) -> VBoxContainer:
 	var kumpulan := VBoxContainer.new()
 	kumpulan.name = "Kumpulan" + teks.replace(" ", "")
-	kumpulan.add_theme_constant_override("separation", 2)
+	kumpulan.add_theme_constant_override("separation", 1)
 	kumpulan.add_child(_label_bahagian(teks))
 	susun.add_child(kumpulan)
 	return kumpulan
@@ -521,7 +508,8 @@ func _letak_gaya_swatch(butang: Button, warna: Color, dipilih: bool) -> void:
 	butang.add_theme_stylebox_override("pressed", sb)
 
 func _gaya_langkah(langkah: int) -> void:
-	var baru: int = ProfilRef.gaya_langkah(_gaya_rambut, langkah)
+	# Anak panah kekal dalam jantina semasa sahaja dan wrap ikut senarai jantina.
+	var baru: int = ProfilRef.gaya_langkah_jantina(_gaya_rambut, langkah, _jantina)
 	if baru != 0:
 		_pilih_gaya(baru)
 
@@ -534,11 +522,10 @@ func _pilih_jantina(jantina: String) -> void:
 	_kemas_pilihan()
 
 func _pilih_gaya(gaya: int) -> void:
-	var n: int = ProfilRef.gaya_sah(gaya)
+	# Style mesti sah untuk jantina semasa; jantina tidak ditukar ikut style.
+	var n: int = ProfilRef.gaya_sah(gaya, _jantina)
 	if n == 0:
 		return
-	var jantina_baru: String = ProfilRef.jantina_untuk_gaya(n)
-	_jantina = jantina_baru
 	_gaya_rambut = n
 	# Style baharu bermula dengan warna asal jender: biru (lelaki) / pink
 	# (perempuan) dan kulit default. Swatch selepas ini override serta-merta.

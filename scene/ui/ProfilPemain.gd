@@ -33,9 +33,13 @@ const WARNA_KULIT: Array[Color] = [
 	Color(0.78, 0.59, 0.44),
 	Color(0.62, 0.43, 0.30),
 	Color(0.44, 0.29, 0.20),
+	Color(0.16, 0.11, 0.09),
 ]
-const NAMA_KULIT: Array[String] = ["Light", "Fair", "Tan", "Brown", "Deep"]
+const NAMA_KULIT: Array[String] = ["Light", "Fair", "Tan", "Brown", "Deep", "Black"]
 
+## 24 warna rambut (3 baris x 8 bulatan). Enam indeks pertama dikekalkan
+## untuk keserasian profil/simpanan lama. Semua jenis warna asas dahulu,
+## kemudian variasi tone gelap/cerah.
 const WARNA_RAMBUT: Array[Color] = [
 	Color(0.24, 0.52, 1.0),
 	Color(1.0, 0.36, 0.62),
@@ -43,8 +47,31 @@ const WARNA_RAMBUT: Array[Color] = [
 	Color(0.91, 0.76, 0.36),
 	Color(0.12, 0.14, 0.20),
 	Color(0.86, 0.28, 0.22),
+	Color(0.25, 0.65, 0.35),
+	Color(0.60, 0.64, 0.68),
+	Color(0.94, 0.54, 0.18),
+	Color(0.56, 0.36, 0.85),
+	Color(0.18, 0.72, 0.68),
+	Color(0.95, 0.96, 0.97),
+	Color(0.95, 0.83, 0.24),
+	Color(0.12, 0.37, 0.23),
+	Color(0.14, 0.23, 0.48),
+	Color(0.48, 0.12, 0.20),
+	Color(1.0, 0.50, 0.42),
+	Color(0.72, 0.63, 0.95),
+	Color(0.48, 0.48, 0.18),
+	Color(0.56, 0.88, 0.75),
+	Color(0.66, 0.29, 0.16),
+	Color(0.29, 0.31, 0.34),
+	Color(0.96, 0.72, 0.56),
+	Color(0.76, 0.23, 0.60),
 ]
-const NAMA_RAMBUT: Array[String] = ["Blue", "Pink", "Brown", "Blonde", "Black", "Red"]
+const NAMA_RAMBUT: Array[String] = [
+	"Blue", "Pink", "Brown", "Blonde", "Black", "Red",
+	"Green", "Grey", "Orange", "Purple", "Teal", "White",
+	"Yellow", "Dark Green", "Navy", "Burgundy", "Coral", "Lavender",
+	"Olive", "Mint", "Auburn", "Charcoal", "Peach", "Magenta",
+]
 
 const META_NAMA: String = "nama_pemain"
 const META_WARNA_KULIT: String = "warna_kulit"
@@ -83,6 +110,18 @@ static func indeks_gaya(gaya) -> int:
 ## Style sebelum (-1) atau selepas (+1) dalam senarai 79 gaya, wrap around.
 static func gaya_langkah(gaya, langkah: int) -> int:
 	var senarai: Array[int] = senarai_semua_gaya()
+	if senarai.is_empty():
+		return 0
+	var i: int = senarai.find(gaya_lapisan(gaya))
+	if i < 0:
+		i = 0
+	var n: int = senarai.size()
+	return senarai[((i + langkah) % n + n) % n]
+
+## Style sebelum (-1) atau selepas (+1) dalam senarai jantina sahaja,
+## wrap around ke hujung senarai jantina yang sama.
+static func gaya_langkah_jantina(gaya, langkah: int, jantina: String) -> int:
+	var senarai: Array[int] = senarai_gaya(jantina)
 	if senarai.is_empty():
 		return 0
 	var i: int = senarai.find(gaya_lapisan(gaya))

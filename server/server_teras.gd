@@ -638,9 +638,9 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 		if gaya >= 1 and gaya <= 100:
 			hasil["gaya_rambut"] = gaya
 	if klien.has("warna_kulit"):
-		hasil["warna_kulit"] = clampi(int(klien.get("warna_kulit", 0)), 0, 4)
+		hasil["warna_kulit"] = clampi(int(klien.get("warna_kulit", 0)), 0, 5)
 	if klien.has("warna_rambut"):
-		hasil["warna_rambut"] = clampi(int(klien.get("warna_rambut", 0)), 0, 5)
+		hasil["warna_rambut"] = clampi(int(klien.get("warna_rambut", 0)), 0, 23)
 	return hasil
 
 ## Simpan lokasi terakhir semua pemain ke fail (ikut email).

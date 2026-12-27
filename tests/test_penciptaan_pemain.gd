@@ -2,10 +2,14 @@ extends Node2D
 
 ## Ujian regresi SP player creation (New Game):
 ## - Tekan New Game membuka skrin creation dahulu (menu utama + SaveMenu).
-## - Teks pembuka dua baris, input nama berhad, jender, swatch bulat kulit/rambut.
-## - Tiada grid Hair Style/scrollbar; anak panah kiri/kanan melintasi 79 style
-##   satu-satu dengan wrap around dan label "Style X / 79".
-## - Preview dua lapisan (kulit bawah, rambut atas) ditint shader; swatch override.
+## - Tiada panel/border belakang: kawalan terus atas latar starfield.
+## - Teks pembuka dua baris di atas, butang Back/Confirm di bawah skrin.
+## - Input nama berhad, jender, 6 swatch kulit (1 baris) dan 24 swatch rambut
+##   (3 baris x 8) bulat, tiada scrollbar; popup Confirm English kekal.
+## - Anak panah kiri/kanan ikut jantina semasa: 36 lelaki / 43 perempuan,
+##   wrap dalam jantina sama dan tidak tukar jantina.
+## - Preview dua lapisan (kulit bawah, rambut atas) nisbah 300:340 penuh,
+##   ditint shader; swatch override. Aset telinga baharu + muka Style 26 kulit.
 ## - Style baharu reset warna asal jender (biru/pink + kulit default).
 ## - Confirm membuka popup Confirm Character; No tutup tanpa ubah, Yes sahkan
 ##   dan teruskan aliran SaveManager/level seperti sebelum ini.
@@ -22,11 +26,11 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const TEKS_BARIS_1 := "You have been transferred to another world."
 const TEKS_BARIS_2 := "Please state your name and your look."
 const TEKS_BUKA := TEKS_BARIS_1 + "\n" + TEKS_BARIS_2
-const LEBAR_PANEL_UJI := 264.0
-const TINGGI_PANEL_UJI := 452.0
 const JIDAR_KIRI_UJI := 16.0
-const JIDAR_ATAS_UJI := 16.0
+const JIDAR_ATAS_UJI := 14.0
 const JIDAR_BAWAH_UJI := 14.0
+const SAIZ_PRATONTON_UJI := 140.0
+const NISBAH_KEPALA_UJI := 300.0 / 340.0
 const SLOT_UJI := "uji_cipta_pemain"
 const GAYA_UJI_PEREMPUAN: int = 97
 const GAYA_UJI_LELAKI: int = 1
@@ -99,77 +103,112 @@ func _isi_skrin(skrin: Control, nama: String, jantina: String, kulit: int, rambu
 	_tekan_tombol(skrin, "Kulit%d" % kulit)
 	_tekan_tombol(skrin, "Rambut%d" % rambut)
 
-func _semak_semua_gaya_anak_panah(skrin: Control, label: String) -> void:
-	var senarai: Array[int] = ProfilRef.senarai_semua_gaya()
-	var dijangka: Array[int] = []
-	dijangka.append_array(ProfilRef.SENARAI_LELAKI)
-	dijangka.append_array(ProfilRef.SENARAI_PEREMPUAN)
+func _semak_kitaran_jantina(skrin: Control, label: String) -> void:
+	# Lelaki: 36 style sahaja, wrap 100 -> 1 dan 1 -> 100, jantina kekal.
 	_tekan_tombol(skrin, "ButangLelaki")
-	var awal: int = _gaya_semasa(skrin)
-	var dilalui: Array[int] = []
+	await _tunggu(40)
+	var awal_l: int = _gaya_semasa(skrin)
+	var senarai_l: Array[int] = ProfilRef.senarai_gaya("lelaki")
+	var dilalui_l: Array[int] = []
+	var jantina_ok: bool = true
 	var label_ok: bool = true
-	for i in senarai.size():
+	for i in senarai_l.size():
 		var semasa: int = _gaya_semasa(skrin)
-		dilalui.append(semasa)
-		if _label_gaya(skrin) != "Style %d / %d" % [ProfilRef.indeks_gaya(semasa) + 1, senarai.size()]:
+		dilalui_l.append(semasa)
+		jantina_ok = jantina_ok and str(skrin.get("_jantina")) == "lelaki"
+		if _label_gaya(skrin) != "Style %d / 79" % (ProfilRef.indeks_gaya(semasa) + 1):
 			label_ok = false
 		_tekan_tombol(skrin, "ButangGayaKanan")
-	var set_dilalui: Array[int] = dilalui.duplicate()
-	set_dilalui.sort()
-	var set_dijangka: Array[int] = dijangka.duplicate()
-	set_dijangka.sort()
-	var wrap_kanan: bool = _gaya_semasa(skrin) == awal
-	var indeks_awal: int = ProfilRef.indeks_gaya(awal)
-	for i in indeks_awal:
-		_tekan_tombol(skrin, "ButangGayaKiri")
-	var di_awal_senarai: bool = _gaya_semasa(skrin) == senarai[0]
+	var set_l: Array[int] = dilalui_l.duplicate()
+	set_l.sort()
+	var harap_l: Array[int] = senarai_l.duplicate()
+	harap_l.sort()
+	var wrap_l: bool = _gaya_semasa(skrin) == awal_l
+	# Pergi ke style lelaki pertama (1) dan uji kiri wrap ke 100, kanan balik ke 1.
+	for i in senarai_l.size():
+		if _gaya_semasa(skrin) == 1:
+			break
+		_tekan_tombol(skrin, "ButangGayaKanan")
 	_tekan_tombol(skrin, "ButangGayaKiri")
-	var wrap_kiri: bool = _gaya_semasa(skrin) == senarai[senarai.size() - 1]
+	var wrap_kiri_l: bool = _gaya_semasa(skrin) == 100 and str(skrin.get("_jantina")) == "lelaki"
 	_tekan_tombol(skrin, "ButangGayaKanan")
-	var kembali: bool = _gaya_semasa(skrin) == senarai[0]
+	var balik_1: bool = _gaya_semasa(skrin) == 1 and str(skrin.get("_jantina")) == "lelaki"
+	_semak(senarai_l.size() == 36 and set_l == harap_l and dilalui_l.size() == 36
+			and dilalui_l[0] == awal_l and wrap_l and wrap_kiri_l and balik_1
+			and jantina_ok and label_ok,
+		label + "a: Male cycle 36 style lelaki sahaja, wrap 100->1 / 1->100, jantina kekal (%d)"
+		% dilalui_l.size())
+
+	# Perempuan: 43 style sahaja, wrap 97 -> 6 dan 6 -> 97, jantina kekal.
+	_tekan_tombol(skrin, "ButangPerempuan")
+	await _tunggu(40)
+	var awal_p: int = _gaya_semasa(skrin)
+	var senarai_p: Array[int] = ProfilRef.senarai_gaya("perempuan")
+	var dilalui_p: Array[int] = []
+	var jantina_p_ok: bool = true
+	var label_p_ok: bool = true
+	for i in senarai_p.size():
+		var semasa: int = _gaya_semasa(skrin)
+		dilalui_p.append(semasa)
+		jantina_p_ok = jantina_p_ok and str(skrin.get("_jantina")) == "perempuan"
+		if _label_gaya(skrin) != "Style %d / 79" % (ProfilRef.indeks_gaya(semasa) + 1):
+			label_p_ok = false
+		_tekan_tombol(skrin, "ButangGayaKanan")
+	var set_p: Array[int] = dilalui_p.duplicate()
+	set_p.sort()
+	var harap_p: Array[int] = senarai_p.duplicate()
+	harap_p.sort()
+	var wrap_p: bool = _gaya_semasa(skrin) == awal_p
+	# Pergi ke style perempuan pertama (6) dan uji kiri wrap ke 97, kanan balik ke 6.
+	for i in senarai_p.size():
+		if _gaya_semasa(skrin) == 6:
+			break
+		_tekan_tombol(skrin, "ButangGayaKanan")
+	_tekan_tombol(skrin, "ButangGayaKiri")
+	var wrap_kiri_p: bool = _gaya_semasa(skrin) == 97 and str(skrin.get("_jantina")) == "perempuan"
+	_tekan_tombol(skrin, "ButangGayaKanan")
+	var balik_6: bool = _gaya_semasa(skrin) == 6 and str(skrin.get("_jantina")) == "perempuan"
+	_semak(senarai_p.size() == 43 and set_p == harap_p and dilalui_p.size() == 43
+			and dilalui_p[0] == awal_p and wrap_p and wrap_kiri_p and balik_6
+			and jantina_p_ok and label_p_ok,
+		label + "b: Female cycle 43 style perempuan sahaja, wrap 97->6 / 6->97, jantina kekal (%d)"
+		% dilalui_p.size())
 	_tekan_tombol(skrin, "ButangLelaki")
-	_semak(senarai.size() == 79 and set_dilalui == set_dijangka and wrap_kanan and di_awal_senarai \
-			and wrap_kiri and kembali and _gaya_semasa(skrin) == awal and label_ok,
-		label + ": anak panah melintasi 79 style satu-satu, label Style X / 79, wrap kiri/kanan (%d style)"
-		% dilalui.size())
+	await _tunggu(40)
 
 func _popup_terbuka(skrin: Control) -> bool:
 	var p := skrin.find_child("PopupSahkan", true, false) as Control
 	return p != null and p.visible
 
 func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -> void:
-	var panel := skrin.find_child("Panel", true, false) as Control
+	var jidar := skrin.find_child("JidarSkrin", true, false) as Control
 	var susun := skrin.find_child("Susun", true, false) as VBoxContainer
 	var mesej := skrin.find_child("MesejPembuka", true, false) as Label
+	var dim := skrin.find_child("LatarGelap", true, false) as ColorRect
 	var daftar_skrol := skrin.find_children("*", "ScrollContainer", true, false)
-	var ada: bool = panel != null and susun != null and mesej != null
-	_semak(ada and daftar_skrol.is_empty()
+	var ada_panel := skrin.find_child("Panel", true, false) != null \
+		or not skrin.find_children("*", "NinePatchRect", true, false).is_empty()
+	var ada: bool = jidar != null and susun != null and mesej != null and dim != null
+	_semak(ada and not ada_panel and daftar_skrol.is_empty()
 			and skrin.find_child("SkrolGaya", true, false) == null
 			and skrin.find_child("GridGaya", true, false) == null
 			and not _ada_label_teks(skrin, "Hair Style"),
-		label + "a: panel, susun dan mesej wujud; tiada grid Hair Style/ScrollContainer")
+		label + "a: tiada panel/border belakang; kawalan atas latar; tiada grid Hair Style/ScrollContainer")
 	if not ada:
 		return
-	var pr: Rect2 = panel.get_global_rect()
+	var sr: Rect2 = skrin.get_global_rect()
+	var jr: Rect2 = jidar.get_global_rect()
+	_semak(dim.get_global_rect().is_equal_approx(sr) and jr.is_equal_approx(sr)
+			and dim.color.a >= 0.35 and dim.color.a <= 0.8,
+		label + "b: latar gelap dan jidar skrin memenuhi viewport %.0f x %.0f" % [sr.size.x, sr.size.y])
 	var mr: Rect2 = mesej.get_global_rect()
-	_semak(pr.size.distance_to(Vector2(LEBAR_PANEL_UJI, TINGGI_PANEL_UJI)) <= 0.6,
-		label + "b: saiz panel tetap %.0f x %.0f (%.1f x %.1f)"
-		% [LEBAR_PANEL_UJI, TINGGI_PANEL_UJI, pr.size.x, pr.size.y])
-	var margin_kiri: float = pr.position.x
-	var margin_atas: float = pr.position.y
-	var margin_kanan: float = saiz_skrin.x - pr.end.x
-	var margin_bawah: float = saiz_skrin.y - pr.end.y
-	_semak(margin_kiri >= 6.0 and margin_atas >= 6.0 and margin_kanan >= 6.0 and margin_bawah >= 6.0,
-		label + "c: panel berada dalam skrin dengan margin sekeliling (kiri %.1f atas %.1f kanan %.1f bawah %.1f)"
-		% [margin_kiri, margin_atas, margin_kanan, margin_bawah])
-	_semak(absf(pr.position.x - (saiz_skrin.x - pr.size.x) * 0.5) <= 0.6
-			and absf(pr.position.y - (saiz_skrin.y - pr.size.y) * 0.5) <= 0.6,
-		label + "e: panel tetap berpusat mendatar dan menegak (%.1f, %.1f)" % [pr.position.x, pr.position.y])
-	_semak(mr.position.y - pr.position.y >= JIDAR_ATAS_UJI - 0.5 \
-			and mr.position.x - pr.position.x >= JIDAR_KIRI_UJI - 0.5 \
-			and pr.end.x - mr.end.x >= JIDAR_KIRI_UJI - 0.5,
-		label + "f: mesej pembuka duduk dalam padding panel (kiri %.1f atas %.1f kanan %.1f)"
-		% [mr.position.x - pr.position.x, mr.position.y - pr.position.y, pr.end.x - mr.end.x])
+	var prat := skrin.find_child("Pratonton", true, false) as Control
+	_semak(mr.position.y >= JIDAR_ATAS_UJI - 0.5 and mr.position.y <= 20.0
+			and mr.position.y - sr.position.y <= 20.0
+			and mr.position.x >= JIDAR_KIRI_UJI - 0.5
+			and sr.end.x - mr.end.x >= JIDAR_KIRI_UJI - 0.5
+			and prat != null and mr.end.y <= prat.get_global_rect().position.y + 0.5,
+		label + "c: teks pembuka dua baris di bahagian atas skrin (atas %.1f)" % mr.position.y)
 	var font := mesej.get_theme_font("font")
 	var saiz_font := mesej.get_theme_font_size("font_size")
 	var lebar_ok: bool = true
@@ -178,8 +217,13 @@ func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -
 		if lw > mr.size.x + 0.5:
 			lebar_ok = false
 	_semak(mesej.text == TEKS_BUKA and mesej.get_line_count() == 2 and lebar_ok,
-		label + "g: ayat pembuka dua baris penuh dalam border (%d baris, tinggi %.1f)"
+		label + "d: ayat pembuka dua baris penuh (%d baris, tinggi %.1f)"
 		% [mesej.get_line_count(), mr.size.y])
+	# Semua kawalan dalam jidar dan tiada pertindihan.
+	var had_kiri: float = sr.position.x + JIDAR_KIRI_UJI - 0.5
+	var had_kanan: float = sr.end.x - JIDAR_KIRI_UJI + 0.5
+	var had_atas: float = sr.position.y + JIDAR_ATAS_UJI - 0.5
+	var had_bawah: float = sr.end.y - JIDAR_BAWAH_UJI + 0.5
 	var susun_ok: bool = true
 	var sebelum: Rect2 = Rect2()
 	var ada_sebelum: bool = false
@@ -187,36 +231,103 @@ func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -
 		if not (anak is Control) or not (anak as Control).visible:
 			continue
 		var cr: Rect2 = (anak as Control).get_global_rect()
-		if cr.position.x < pr.position.x + JIDAR_KIRI_UJI - 0.5 \
-				or cr.end.x > pr.end.x - JIDAR_KIRI_UJI + 0.5 \
-				or cr.position.y < pr.position.y + JIDAR_ATAS_UJI - 0.5 \
-				or cr.end.y > pr.end.y - JIDAR_BAWAH_UJI + 0.5:
+		if cr.position.x < had_kiri or cr.end.x > had_kanan \
+				or cr.position.y < had_atas or cr.end.y > had_bawah:
 			susun_ok = false
 		if ada_sebelum and cr.position.y < sebelum.end.y - 0.5:
 			susun_ok = false
-		sebelum = cr
-		ada_sebelum = true
-	_semak(susun_ok,
-		label + "h: semua kumpulan tidak bertindih dan kekal dalam padding panel")
-	var aksi := skrin.find_child("BarisAksi", true, false) as Control
-	var aksi_ok: bool = aksi != null and pr.end.y - aksi.get_global_rect().end.y >= JIDAR_BAWAH_UJI - 0.5
-	_semak(aksi_ok, label + "i: Back dan Confirm berada di atas padding bawah panel (bawah %.1f)"
-		% (pr.end.y - aksi.get_global_rect().end.y if aksi != null else -1.0))
-	var butang_ok: bool = true
-	for nod in skrin.find_children("*", "Button", true, false):
-		var b := nod as Button
-		if b == null or not b.is_visible_in_tree():
+		if cr.size.y > 0.0:
+			sebelum = cr
+			ada_sebelum = true
+	_semak(susun_ok, label + "e: semua kumpulan muat dalam jidar skrin tanpa bertindih")
+	var dalam_skrin: bool = true
+	var kawalan: Array = []
+	for nod in skrin.find_children("*", "Control", true, false):
+		var c := nod as Control
+		if c == null or not c.is_visible_in_tree():
 			continue
-		var br: Rect2 = b.get_global_rect()
-		if br.position.x < pr.position.x + JIDAR_KIRI_UJI - 0.5 \
-				or br.end.x > pr.end.x - JIDAR_KIRI_UJI + 0.5 \
-				or br.position.y < pr.position.y + JIDAR_ATAS_UJI - 0.5 \
-				or br.end.y > pr.end.y - JIDAR_BAWAH_UJI + 0.5:
-			butang_ok = false
-	_semak(butang_ok, label + "j: semua butang berada dalam padding panel")
+		if c == mesej or c == prat or c == jidar or c == susun or c == dim:
+			continue
+		if c is Label or c is Button or c is LineEdit or c is GridContainer or c is HBoxContainer \
+				or c is VBoxContainer or c is MarginContainer:
+			var r: Rect2 = c.get_global_rect()
+			if r.position.x < had_kiri or r.end.x > had_kanan \
+					or r.position.y < had_atas or r.end.y > had_bawah:
+				dalam_skrin = false
+		if c is Button or c is LineEdit or c is GridContainer:
+			kawalan.append(c)
+	_semak(dalam_skrin, label + "f: semua label, butang, input dan swatch berada dalam skrin (tiada terpotong)")
+	# Swatch kulit: 6 bulat, satu baris sahaja.
+	var kulit_y: Array = []
+	var kulit_x: Array = []
+	for i in ProfilRef.WARNA_KULIT.size():
+		var sw := skrin.find_child("Kulit%d" % i, true, false) as Button
+		if sw != null:
+			kulit_y.append(sw.get_global_rect().get_center().y)
+			kulit_x.append(sw.get_global_rect().position.x)
+	var kulit_1_baris: bool = kulit_y.size() == 6 and kulit_x.size() == 6
+	for v in kulit_y:
+		if absf(float(v) - float(kulit_y[0])) > 0.6:
+			kulit_1_baris = false
+	var kulit_kanan: bool = true
+	for i in ProfilRef.WARNA_KULIT.size():
+		var sw := skrin.find_child("Kulit%d" % i, true, false) as Button
+		if sw != null and sw.get_global_rect().end.x > had_kanan:
+			kulit_kanan = false
+	_semak(kulit_1_baris and kulit_kanan,
+		label + "g: 6 swatch Skin Tone dalam 1 baris sahaja dan muat skrin")
+	# Swatch rambut: 24 bulat, grid 8 lajur = 3 baris, tiada scrollbar.
+	var grid := skrin.find_child("GridRambut", true, false) as GridContainer
+	var baris_y: Array = []
+	var rambut_kanan: bool = true
+	for i in ProfilRef.WARNA_RAMBUT.size():
+		var sw := skrin.find_child("Rambut%d" % i, true, false) as Button
+		if sw == null:
+			continue
+		rambut_kanan = rambut_kanan and sw.get_global_rect().end.x <= had_kanan
+		var cy: float = sw.get_global_rect().get_center().y
+		var wujud: bool = false
+		for y in baris_y:
+			if absf(float(y) - cy) <= 0.6:
+				wujud = true
+		if not wujud:
+			baris_y.append(cy)
+	_semak(grid != null and grid.columns == 8 and ProfilRef.WARNA_RAMBUT.size() == 24
+			and baris_y.size() == 3 and rambut_kanan,
+		label + "h: 24 swatch Hair Color dalam 3 baris x 8 bulatan, muat skrin tanpa scrollbar (%d baris)"
+		% baris_y.size())
+	# Butang Back/Confirm di bahagian bawah skrin; tiada pertindihan antara kawalan.
+	var aksi := skrin.find_child("BarisAksi", true, false) as Control
+	var ar: Rect2 = aksi.get_global_rect() if aksi != null else Rect2()
+	var aksi_ok: bool = aksi != null and ar.position.y > mr.end.y \
+		and sr.end.y - ar.end.y <= JIDAR_BAWAH_UJI + 1.5 \
+		and sr.end.y - ar.end.y >= 0.0 and ar.end.x <= had_kanan and ar.position.x >= had_kiri
+	var medan_bawah: float = 0.0
+	for c in kawalan:
+		var r: Rect2 = (c as Control).get_global_rect()
+		if aksi != null and (c == aksi or aksi.is_ancestor_of(c)):
+			continue
+		if not (c is GridContainer):
+			medan_bawah = maxf(medan_bawah, r.end.y)
+	_semak(aksi_ok and ar.position.y >= medan_bawah - 0.5,
+		label + "i: Back dan Confirm turun di bawah skrin, masih dalam skrin (bawah %.1f px)"
+		% (sr.end.y - ar.end.y))
+	var bertindih: bool = false
+	for i in kawalan.size():
+		var a := kawalan[i] as Control
+		var ra: Rect2 = a.get_global_rect()
+		for j in range(i + 1, kawalan.size()):
+			var b := kawalan[j] as Control
+			var rb: Rect2 = b.get_global_rect()
+			if ra.intersects(rb) and ra.intersection(rb).get_area() > 1.0:
+				# GridContainer dan anak-anaknya memang bertindih secara sah.
+				if a is GridContainer or b is GridContainer:
+					continue
+				# Preview dan anak lapisan juga sah; bukan dalam kawalan interaktif.
+				bertindih = true
+	_semak(not bertindih, label + "j: tiada butang/input/swatch bertindih")
 	var kiri := skrin.find_child("ButangGayaKiri", true, false) as Button
 	var kanan := skrin.find_child("ButangGayaKanan", true, false) as Button
-	var prat := skrin.find_child("Pratonton", true, false) as Control
 	var panah_ok: bool = kiri != null and kanan != null and prat != null \
 		and kiri.get_global_rect().end.x <= prat.get_global_rect().position.x \
 		and kanan.get_global_rect().position.x >= prat.get_global_rect().end.x \
@@ -224,7 +335,10 @@ func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -
 		and absf(kanan.get_global_rect().get_center().y - prat.get_global_rect().get_center().y) <= 1.0
 	var sb_kiri := kiri.get_theme_stylebox("normal") as StyleBoxFlat if kiri != null else null
 	var bulat_ok: bool = sb_kiri != null and sb_kiri.corner_radius_top_left >= int(kiri.size.x * 0.5) - 1
-	_semak(panah_ok and bulat_ok,
+	var label_gaya := skrin.find_child("LabelGaya", true, false) as Label
+	var label_bawah: bool = label_gaya != null and prat != null \
+		and label_gaya.get_global_rect().position.y >= prat.get_global_rect().end.y - 0.5
+	_semak(panah_ok and bulat_ok and label_bawah,
 		label + "l: anak panah bulat di kiri/kanan kepala dan label style di bawah")
 
 func _semak_geometri_popup(skrin: Control, label: String, saiz_skrin: Vector2) -> void:
@@ -271,8 +385,17 @@ func _semak_preview(skrin: Control, folder: String, gaya: int, kulit: int, rambu
 		and lap_k != null and lap_r != null \
 		and lap_k.size.is_equal_approx(pratonton.size) \
 		and lap_r.size.is_equal_approx(pratonton.size)
+	var nisbah: float = pratonton.size.x / maxf(pratonton.size.y, 1.0)
 	var susunan_ok: bool = saiz_ok and pratonton.get_child_count() == 2 \
-		and pratonton.get_child(0) == lap_k and pratonton.get_child(1) == lap_r
+		and pratonton.get_child(0) == lap_k and pratonton.get_child(1) == lap_r \
+		and absf(nisbah - NISBAH_KEPALA_UJI) <= 0.01 \
+		and absf(pratonton.size.y - SAIZ_PRATONTON_UJI) <= 0.6 \
+		and lap_k.texture != null and lap_r.texture != null \
+		and lap_k.texture.get_size() == Vector2(300.0, 340.0) \
+		and lap_r.texture.get_size() == Vector2(300.0, 340.0) \
+		and lap_k.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED \
+		and lap_r.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED \
+		and not lap_k.clip_contents and not lap_r.clip_contents
 	var mat_k := lap_k.material as ShaderMaterial if lap_k != null else null
 	var mat_r := lap_r.material as ShaderMaterial if lap_r != null else null
 	var shader_ok: bool = mat_k != null and mat_r != null \
@@ -284,6 +407,58 @@ func _semak_preview(skrin: Control, folder: String, gaya: int, kulit: int, rambu
 		and _sama_warna(mat_r.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(rambut))
 	_semak(susunan_ok and path_k.ends_with(akhiran_k) and path_r.ends_with(akhiran_r) and shader_ok,
 		label + " (%s | %s)" % [path_k, path_r])
+
+func _semak_aset_kepala() -> void:
+	# Semua 79 style: PNG 300x340, telinga baharu pada lapisan kulit (bbox lebih
+	# lebar dari rambut), muka Style 26 (fail 65) lut sinar pada lapisan rambut.
+	var semua: Array[int] = ProfilRef.senarai_semua_gaya()
+	var saiz_ok: bool = true
+	var telinga_ok: bool = true
+	var kulit_ada: bool = true
+	for st in semua:
+		var g: String = ProfilRef.jantina_untuk_gaya(st)
+		var kp: String = "res://assets/aurora/cutout/kepala_variasi/lapisan/%s/kepala_%d_kulit.png" % [g, st]
+		var rp: String = "res://assets/aurora/cutout/kepala_variasi/lapisan/%s/kepala_%d_rambut.png" % [g, st]
+		var ik := Image.new()
+		var ir := Image.new()
+		if ik.load(ProjectSettings.globalize_path(kp)) != OK or ir.load(ProjectSettings.globalize_path(rp)) != OK:
+			saiz_ok = false
+			continue
+		if ik.get_size() != Vector2i(300, 340) or ir.get_size() != Vector2i(300, 340):
+			saiz_ok = false
+		# Telinga baharu: lapisan kulit melebar sampai x <= 12 dan x >= 288
+		# (aset lama hanya 22..278); ada kawasan kulit terlihat di luar rambut.
+		var min_k: int = 300
+		var max_k: int = -1
+		var terlihat: int = 0
+		for y in range(0, 340, 2):
+			for x in range(0, 300, 2):
+				var ak: bool = ik.get_pixel(x, y).a > 0.12
+				var ar: bool = ir.get_pixel(x, y).a > 0.12
+				if ak:
+					min_k = mini(min_k, x)
+					max_k = maxi(max_k, x)
+				if ak and not ar:
+					terlihat += 1
+		if min_k > 12 or max_k < 288:
+			telinga_ok = false
+		if terlihat < 150:
+			kulit_ada = false
+	_semak(semua.size() == 79 and saiz_ok,
+		"C6a: semua 79 style ada lapisan kulit+rambut PNG 300x340")
+	_semak(telinga_ok and kulit_ada,
+		"C6b: telinga baharu pada lapisan kulit semua style; kawasan kulit terlihat cukup")
+	var k65 := Image.new()
+	var r65 := Image.new()
+	k65.load(ProjectSettings.globalize_path("res://assets/aurora/cutout/kepala_variasi/lapisan/lelaki/kepala_65_kulit.png"))
+	r65.load(ProjectSettings.globalize_path("res://assets/aurora/cutout/kepala_variasi/lapisan/lelaki/kepala_65_rambut.png"))
+	var r83 := Image.new()
+	r83.load(ProjectSettings.globalize_path("res://assets/aurora/cutout/kepala_variasi/lapisan/lelaki/kepala_83_rambut.png"))
+	var muka65: bool = k65.get_size() == Vector2i(300, 340) \
+		and k65.get_pixel(150, 200).a > 0.9 and r65.get_pixel(150, 200).a < 0.05 \
+		and k65.get_pixel(100, 200).a > 0.9 and r65.get_pixel(100, 200).a < 0.05 \
+		and r65.get_pixel(35, 200).a > 0.9 and r83.get_pixel(150, 200).a < 0.05
+	_semak(muka65, "C6c: Style 26 (fail 65) bukaan muka ikut Skin Tone; rambut hanya cincin rambut")
 
 func _uji_skrin_portrait() -> void:
 	# Tiru skrin portrait iPhone 11 (logik kanvas 280 x 606).
@@ -360,8 +535,26 @@ func _uji_skrin_cipta() -> void:
 	for i in ProfilRef.WARNA_RAMBUT.size():
 		if skrin.find_child("Rambut%d" % i, true, false) is Button:
 			jumlah_rambut += 1
-	_semak(jumlah_kulit == 5 and jumlah_rambut == 6,
-		"C4: 5 swatch warna kulit (%d) dan 6 swatch warna rambut (%d) wujud" % [jumlah_kulit, jumlah_rambut])
+	_semak(jumlah_kulit == 6 and jumlah_rambut == 24
+			and ProfilRef.WARNA_KULIT.size() == 6 and ProfilRef.WARNA_RAMBUT.size() == 24
+			and ProfilRef.NAMA_KULIT.size() == 6 and ProfilRef.NAMA_RAMBUT.size() == 24,
+		"C4: 6 swatch warna kulit (%d) dan 24 swatch warna rambut (%d) wujud" % [jumlah_kulit, jumlah_rambut])
+	# Semua jenis warna asas berbeza; tiada warna pendua rapat.
+	var warna_unik: bool = true
+	for i in ProfilRef.WARNA_RAMBUT.size():
+		for j in range(i + 1, ProfilRef.WARNA_RAMBUT.size()):
+			var ca: Color = ProfilRef.WARNA_RAMBUT[i]
+			var cb: Color = ProfilRef.WARNA_RAMBUT[j]
+			if absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b) < 0.16:
+				warna_unik = false
+	var hitam: Color = ProfilRef.WARNA_KULIT[5]
+	var terang: float = hitam.r * 0.299 + hitam.g * 0.587 + hitam.b * 0.114
+	_semak(warna_unik and terang <= 0.16
+			and ProfilRef.NAMA_RAMBUT.has("Green") and ProfilRef.NAMA_RAMBUT.has("Grey")
+			and ProfilRef.NAMA_RAMBUT.has("Orange") and ProfilRef.NAMA_RAMBUT.has("Purple")
+			and ProfilRef.NAMA_RAMBUT.has("Teal") and ProfilRef.NAMA_RAMBUT.has("Yellow")
+			and ProfilRef.NAMA_RAMBUT.has("White") and ProfilRef.NAMA_RAMBUT.has("Red"),
+		"C4b: warna rambut pelbagai jenis/contrast tanpa pendua rapat; Skin Tone ada hitam (%.2f)" % terang)
 	var swatch_bulat: bool = true
 	for i in ProfilRef.WARNA_KULIT.size():
 		var sw := skrin.find_child("Kulit%d" % i, true, false) as Button
@@ -381,7 +574,7 @@ func _uji_skrin_cipta() -> void:
 			and skrin.find_child("KumpulanHairStyle", true, false) == null
 			and not _ada_label_teks(skrin, "Hair Style"),
 		"C5: grid Hair Style dan scrollbar sudah dibuang")
-	_semak_semua_gaya_anak_panah(skrin, "C5a")
+	await _semak_kitaran_jantina(skrin, "C5a")
 	_semak(skrin.find_child("ButangGayaKiri", true, false) is Button
 			and skrin.find_child("ButangGayaKanan", true, false) is Button
 			and _label_gaya(skrin) == "Style %d / 79" % (ProfilRef.indeks_gaya(87) + 1),
@@ -408,6 +601,11 @@ func _uji_skrin_cipta() -> void:
 	await get_tree().process_frame
 	_semak_preview(skrin, "lelaki", 87, 3, 2,
 		"C9: pilih warna rambut override warna biru serta-merta")
+	_tekan_tombol(skrin, "Kulit5")
+	_tekan_tombol(skrin, "Rambut23")
+	await get_tree().process_frame
+	_semak_preview(skrin, "lelaki", 87, 5, 23,
+		"C9a: swatch baharu Skin Tone hitam dan Hair Color ke-24 dipakai serta-merta")
 
 	# Jender perempuan: style 86, warna pink lalai, label style tepat.
 	_tekan_tombol(skrin, "ButangPerempuan")
@@ -748,6 +946,7 @@ func _uji_pakai_dan_simpan() -> void:
 
 func _jalan() -> void:
 	await get_tree().process_frame
+	_semak_aset_kepala()
 	await _uji_skrin_cipta()
 	await _uji_skrin_portrait()
 	await _uji_skrin_pc()

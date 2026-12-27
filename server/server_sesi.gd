@@ -691,9 +691,9 @@ func _mesej_masuk(id: int, teks: String) -> void:
 							if gaya_rekod >= 1 and gaya_rekod <= 100:
 								_klien[id]["gaya_rambut"] = gaya_rekod
 						if rekod.has("warna_kulit"):
-							_klien[id]["warna_kulit"] = clampi(int(rekod.get("warna_kulit", 0)), 0, 4)
+							_klien[id]["warna_kulit"] = clampi(int(rekod.get("warna_kulit", 0)), 0, 5)
 						if rekod.has("warna_rambut"):
-							_klien[id]["warna_rambut"] = clampi(int(rekod.get("warna_rambut", 0)), 0, 5)
+							_klien[id]["warna_rambut"] = clampi(int(rekod.get("warna_rambut", 0)), 0, 23)
 				else:
 					_hantar(id, {"type": "ralat", "mesej": "Valid email is required"})
 					_tutup_soket_klien(id, 1008, "Valid email is required")
@@ -775,12 +775,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 							_kotor = true
 						_klien[id]["gaya_rambut"] = gaya_baru
 				if data.has("warna_kulit"):
-					var kulit_baru := clampi(int(data.get("warna_kulit", 0)), 0, 4)
+					var kulit_baru := clampi(int(data.get("warna_kulit", 0)), 0, 5)
 					if kulit_baru != int(_klien[id].get("warna_kulit", -1)):
 						_kotor = true
 					_klien[id]["warna_kulit"] = kulit_baru
 				if data.has("warna_rambut"):
-					var rambut_baru := clampi(int(data.get("warna_rambut", 0)), 0, 5)
+					var rambut_baru := clampi(int(data.get("warna_rambut", 0)), 0, 23)
 					if rambut_baru != int(_klien[id].get("warna_rambut", -1)):
 						_kotor = true
 					_klien[id]["warna_rambut"] = rambut_baru
