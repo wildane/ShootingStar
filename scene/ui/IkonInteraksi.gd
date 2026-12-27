@@ -1037,9 +1037,21 @@ func _senarai_item_untuk_slot(slot: String) -> Array:
 	if typeof(mentah) != TYPE_ARRAY:
 		return hasil
 	DurabilityRef.pastikan_uid_senarai(mentah)
-	# Satu ikon per jenis: salinan boleh pakai (durability > 0) paling tinggi.
+	# Salinan dalam slot diutamakan: tunjuk salinan tepat (uid) yang dipakai
+	# untuk jenis itu sahaja; salinan lain jenis sama tidak disenaraikan.
+	var pemain := pemain_tempatan(self)
+	var data_eq: Dictionary = _data_equip_slot(pemain, slot)
+	var id_eq: String = str(data_eq.get("id", "")) if not data_eq.is_empty() else ""
+	if id_eq != "" and not _id_untuk_slot(slot, id_eq):
+		id_eq = ""
+		data_eq = {}
+	if not data_eq.is_empty() and int(data_eq.get("kuantiti", 0)) <= 0:
+		data_eq["kuantiti"] = 1
+	# Satu ikon per jenis: salinan boleh pakai (durability > 0) paling tinggi
+	# bagi jenis yang tidak sedang dipakai dalam slot ini.
 	var terbaik: Dictionary = {}
 	var urutan: Array = []
+	var id_eq_dimuat: bool = false
 	for barang in (mentah as Array):
 		if typeof(barang) != TYPE_DICTIONARY:
 			continue
@@ -1049,6 +1061,12 @@ func _senarai_item_untuk_slot(slot: String) -> Array:
 			continue
 		if not _id_untuk_slot(slot, id_item):
 			continue
+		if id_item == id_eq:
+			if not id_eq_dimuat:
+				terbaik[id_item] = data_eq.duplicate(true)
+				urutan.append(id_item)
+				id_eq_dimuat = true
+			continue
 		if DurabilityRef.ada(id_item) and DurabilityRef.nilai(d) <= 0:
 			continue
 		if not terbaik.has(id_item):
@@ -1056,6 +1074,9 @@ func _senarai_item_untuk_slot(slot: String) -> Array:
 			urutan.append(id_item)
 		elif DurabilityRef.nilai(d) > DurabilityRef.nilai(terbaik[id_item]):
 			terbaik[id_item] = d
+	if id_eq != "" and not id_eq_dimuat:
+		terbaik[id_eq] = data_eq.duplicate(true)
+		urutan.append(id_eq)
 	for id_item in urutan:
 		hasil.append((terbaik[id_item] as Dictionary).duplicate(true))
 	return hasil

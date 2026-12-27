@@ -325,18 +325,30 @@ func _uji_sp() -> void:
 		"U2: equip d1 (40) -> slot guna uid d1, beg tinggal 7 drill")
 	await _buka_slot("right_hand")
 	btn_drill = _butang_expand(ID_DRILL)
+	var list_kanan: Array = _hud.call("_senarai_item_untuk_slot", "right_hand") as Array
 	_semak(btn_drill != null and _bil_butang_expand(ID_DRILL) == 1
-			and DurRef.uid((_hud.call("_senarai_item_untuk_slot", "right_hand") as Array)[0]) == "d3",
-		"U2b: expand masih tunjuk satu drill tertinggi dalam beg (d3, 95)")
+			and list_kanan.size() == 1
+			and DurRef.uid(list_kanan[0]) == "d1" and DurRef.nilai(list_kanan[0]) == 40,
+		"U2b: expand tunjuk salinan equipped tepat d1 (40) sahaja, bukan salinan lain")
 	if btn_drill != null:
 		btn_drill.pressed.emit()
 	await _tunggu(120)
 	var d_slot: Dictionary = EquipSenjataRef.data_slot(_pemain, "right_hand")
 	_semak(EquipSenjataRef.item_slot(_pemain, "right_hand") == ID_DRILL
+			and EquipSenjataRef.uid_slot(_pemain, "right_hand") == "d1"
+			and DurRef.nilai(d_slot) == 40
+			and _bil_drills_dalam_beg() == 7,
+		"U2c: tekan ikon equipped yang sama -> tiada perubahan, beg tetap 7 drill")
+	# Tukar salinan guna panel Equipment (bukan ikon equipped): d3 (95) > d1 (40).
+	_panel_tw.call("_muat_pilihan_weapon")
+	_panel_tw.call("_pasang_tool_weapon", _entri_uid("d3"), "right_hand")
+	await _tunggu(80)
+	d_slot = EquipSenjataRef.data_slot(_pemain, "right_hand")
+	_semak(EquipSenjataRef.item_slot(_pemain, "right_hand") == ID_DRILL
 			and EquipSenjataRef.uid_slot(_pemain, "right_hand") == "d3"
 			and DurRef.nilai(d_slot) == 95
 			and _bil_drills_dalam_beg() == 7,
-		"U2c: tekan ikon expand -> d3 (95) masuk slot, beg tetap 7 drill")
+		"U2c2: tukar ke d3 (95) masuk slot, beg tetap 7 drill")
 	var peta := _peta_uid_dimiliki()
 	_semak(peta.size() == 8 and int(peta.get("d1", -1)) == 40
 			and int(peta.get("d2", -1)) == 25 and int(peta.get("d3", -1)) == 95
@@ -376,18 +388,33 @@ func _uji_sp() -> void:
 	for e in (_hud.call("_senarai_item_untuk_slot", "left_hand") as Array):
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_GUN:
 			p_gun = e
-	_semak(_bil_butang_expand(ID_GUN) == 1 and DurRef.uid(p_gun) == "p2" and DurRef.nilai(p_gun) == 80,
-		"U4b: expand tangan kiri satu ikon pistol = p2 (80)")
+	_semak(_bil_butang_expand(ID_GUN) == 1 and DurRef.uid(p_gun) == "p1" and DurRef.nilai(p_gun) == 30,
+		"U4b: expand tangan kiri satu ikon pistol = p1 equipped (30)")
 	if btn_gun != null:
 		btn_gun.pressed.emit()
 	await _tunggu(120)
+	_semak(EquipSenjataRef.uid_slot(_pemain, "left_hand") == "p1"
+			and DurRef.nilai(EquipSenjataRef.data_slot(_pemain, "left_hand")) == 30
+			and DurRef.uid(_entri_uid("p2")) == "p2"
+			and DurRef.nilai(_entri_uid("p2")) == 80
+			and EquipSenjataRef.uid_slot(_pemain, "right_hand") == "d3",
+		"U4c: tekan ikon equipped p1 -> tiada perubahan; p2 (80) kekal beg, drill d3 kekal")
+	_panel_tw.call("_muat_pilihan_weapon")
+	_panel_tw.call("_pasang_tool_weapon", _entri_uid("p2"), "left_hand")
+	await _tunggu(80)
 	_semak(EquipSenjataRef.uid_slot(_pemain, "left_hand") == "p2"
 			and DurRef.nilai(EquipSenjataRef.data_slot(_pemain, "left_hand")) == 80
 			and DurRef.uid(_entri_uid("p1")) == "p1"
 			and DurRef.nilai(_entri_uid("p1")) == 30
 			and EquipSenjataRef.uid_slot(_pemain, "right_hand") == "d3",
-		"U4c: pistol p2 (80) tukar masuk slot, p1 (30) balik beg, drill d3 kekal")
+		"U4c2: pistol p2 (80) tukar masuk slot, p1 (30) balik beg, drill d3 kekal")
 	await _buka_slot("left_hand")
+	var p_gun2: Dictionary = {}
+	for e in (_hud.call("_senarai_item_untuk_slot", "left_hand") as Array):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_GUN:
+			p_gun2 = e
+	_semak(DurRef.uid(p_gun2) == "p2" and DurRef.nilai(p_gun2) == 80 and _bil_butang_expand(ID_GUN) == 1,
+		"U4d: expand kini tunjuk pistol equipped p2 (80) sahaja")
 	btn_gun = _butang_expand(ID_GUN)
 	if btn_gun != null:
 		btn_gun.pressed.emit()
@@ -395,7 +422,7 @@ func _uji_sp() -> void:
 	_semak(EquipSenjataRef.uid_slot(_pemain, "left_hand") == "p2"
 			and DurRef.nilai(EquipSenjataRef.data_slot(_pemain, "left_hand")) == 80
 			and DurRef.nilai(_entri_uid("p1")) == 30,
-		"U4d: klik pistol p1 (30) semasa p2 (80) dipakai -> tiada perubahan")
+		"U4e: klik pistol equipped p2 -> tiada perubahan")
 
 	# U5: drone dan backpack ikut aliran uid yang sama.
 	_tambah_inv([_item(ID_DRONE, "Mk I Combat Drone", 20, "r1"),
@@ -418,39 +445,64 @@ func _uji_sp() -> void:
 	for e in (_hud.call("_senarai_item_untuk_slot", "drone") as Array):
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_DRONE:
 			p_drone = e
-	_semak(DurRef.uid(p_drone) == "r2" and DurRef.nilai(p_drone) == 60 and _bil_butang_expand(ID_DRONE) == 1,
-		"U5b: expand drone satu ikon r2 (60)")
+	_semak(DurRef.uid(p_drone) == "r1" and DurRef.nilai(p_drone) == 20 and _bil_butang_expand(ID_DRONE) == 1,
+		"U5b: expand drone satu ikon r1 equipped (20)")
 	if btn_drone != null:
 		btn_drone.pressed.emit()
 	await _tunggu(120)
+	_semak(EquipSenjataRef.uid_slot(_pemain, "drone") == "r1"
+			and DurRef.nilai(EquipSenjataRef.data_slot(_pemain, "drone")) == 20
+			and DurRef.uid(_entri_uid("r2")) == "r2" and DurRef.nilai(_entri_uid("r2")) == 60,
+		"U5c: tekan ikon equipped r1 -> tiada perubahan; r2 (60) kekal beg")
+	_panel_tw.call("_muat_pilihan_weapon")
+	_panel_tw.call("_pasang_tool_weapon", _entri_uid("r2"), "drone")
+	await _tunggu(80)
 	_semak(EquipSenjataRef.uid_slot(_pemain, "drone") == "r2"
 			and DurRef.nilai(EquipSenjataRef.data_slot(_pemain, "drone")) == 60
 			and DurRef.uid(_entri_uid("r1")) == "r1" and DurRef.nilai(_entri_uid("r1")) == 20,
-		"U5c: drone r2 (60) masuk slot, r1 (20) balik beg")
+		"U5c2: drone r2 (60) masuk slot, r1 (20) balik beg")
 	await _buka_slot("drone")
+	var p_drone2: Dictionary = {}
+	for e in (_hud.call("_senarai_item_untuk_slot", "drone") as Array):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_DRONE:
+			p_drone2 = e
+	_semak(DurRef.uid(p_drone2) == "r2" and DurRef.nilai(p_drone2) == 60 and _bil_butang_expand(ID_DRONE) == 1,
+		"U5d: expand kini tunjuk drone equipped r2 (60) sahaja")
 	btn_drone = _butang_expand(ID_DRONE)
 	if btn_drone != null:
 		btn_drone.pressed.emit()
 	await _tunggu(100)
 	_semak(EquipSenjataRef.uid_slot(_pemain, "drone") == "r2"
 			and DurRef.uid(_entri_uid("r1")) == "r1" and DurRef.nilai(_entri_uid("r1")) == 20,
-		"U5d: klik drone r1 (20) semasa r2 (60) dipakai -> tiada perubahan")
+		"U5d2: klik drone equipped r2 -> tiada perubahan")
 	await _buka_slot("backpack")
 	var btn_bp: Button = _butang_expand(ID_BACKPACK)
 	var p_bp: Dictionary = {}
 	for e in (_hud.call("_senarai_item_untuk_slot", "backpack") as Array):
 		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_BACKPACK:
 			p_bp = e
-	_semak(DurRef.uid(p_bp) == "b2" and DurRef.nilai(p_bp) == 75 and _bil_butang_expand(ID_BACKPACK) == 1,
-		"U5e: expand backpack satu ikon b2 (75)")
+	_semak(DurRef.uid(p_bp) == "b1" and DurRef.nilai(p_bp) == 15 and _bil_butang_expand(ID_BACKPACK) == 1,
+		"U5e: expand backpack satu ikon b1 equipped (15)")
 	if btn_bp != null:
 		btn_bp.pressed.emit()
 	await _tunggu(120)
+	_semak(EquipAuroraRef.uid_slot(_pemain, "backpack") == "b1"
+			and EquipAuroraRef.dura_slot(_pemain, "backpack") == 15
+			and DurRef.uid(_entri_uid("b2")) == "b2" and DurRef.nilai(_entri_uid("b2")) == 75,
+		"U5f: tekan ikon equipped b1 -> tiada perubahan; b2 (75) kekal beg")
+	_panel_eq.call("_pasang_aurora", _entri_uid("b2"))
+	await _tunggu(80)
 	_semak(EquipAuroraRef.uid_slot(_pemain, "backpack") == "b2"
 			and EquipAuroraRef.dura_slot(_pemain, "backpack") == 75
 			and DurRef.uid(_entri_uid("b1")) == "b1" and DurRef.nilai(_entri_uid("b1")) == 15,
-		"U5f: backpack b2 (75) masuk slot, b1 (15) balik beg")
+		"U5f2: backpack b2 (75) masuk slot, b1 (15) balik beg")
 	await _buka_slot("backpack")
+	var p_bp2: Dictionary = {}
+	for e in (_hud.call("_senarai_item_untuk_slot", "backpack") as Array):
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_BACKPACK:
+			p_bp2 = e
+	_semak(DurRef.uid(p_bp2) == "b2" and DurRef.nilai(p_bp2) == 75 and _bil_butang_expand(ID_BACKPACK) == 1,
+		"U5g: expand kini tunjuk backpack equipped b2 (75) sahaja")
 	btn_bp = _butang_expand(ID_BACKPACK)
 	if btn_bp != null:
 		btn_bp.pressed.emit()
@@ -458,7 +510,7 @@ func _uji_sp() -> void:
 	_semak(EquipAuroraRef.uid_slot(_pemain, "backpack") == "b2"
 			and EquipAuroraRef.dura_slot(_pemain, "backpack") == 75
 			and DurRef.uid(_entri_uid("b1")) == "b1" and DurRef.nilai(_entri_uid("b1")) == 15,
-		"U5g: klik backpack b1 (15) semasa b2 (75) dipakai -> tiada perubahan")
+		"U5g2: klik backpack equipped b2 -> tiada perubahan")
 	await _tutup_hud()
 
 	# U6: bar durability ikon slot HUD ikut salinan sebenar yang dipakai.

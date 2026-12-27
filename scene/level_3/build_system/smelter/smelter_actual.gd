@@ -821,19 +821,48 @@ func _entri_repair(data: Dictionary, sumber: String, slot: String = "", jenis: S
 	if dur >= DurabilityRef.MAX:
 		return {}
 	var kos: Array = DurabilityRef.kos_repair(resipi, dur)
+	var nama_repair: String = str(data.get("nama", "Item"))
+	if sumber == "dipakai":
+		nama_repair += " (equipped)"
 	return {
-		"mod": "repair", "data": data, "id": id, "nama": str(data.get("nama", "Item")),
+		"mod": "repair", "data": data, "id": id, "nama": nama_repair,
 		"resipi": resipi, "durability": dur, "kos": kos, "hasil": [],
 		"sumber": sumber, "slot": slot, "jenis": jenis,
+		"equipped": sumber == "dipakai",
 	}
+
+func _kunci_identiti_repair(data: Dictionary) -> String:
+	var u: String = DurabilityRef.uid(data)
+	if u != "":
+		return "uid:" + u
+	return "id:%s|%d" % [str(data.get("id", "")), DurabilityRef.nilai(data)]
 
 func _senarai_repair() -> Array[Dictionary]:
 	var hasil: Array[Dictionary] = []
+	# Kumpul item equipped dahulu untuk elak duplicate dengan entri beg/storage
+	# bagi salinan yang sama (padanan uid).
+	var kunci_dipakai: Dictionary = {}
+	var entri_dipakai: Array[Dictionary] = []
+	var pemain: Node = _pemain_dur()
+	for pakai in DurabilityRef.senarai_dipakai(pemain):
+		if typeof(pakai) != TYPE_DICTIONARY:
+			continue
+		var data_p: Dictionary = pakai.get("data", {})
+		var en3: Dictionary = _entri_repair(data_p, "dipakai", str(pakai.get("slot", "")), str(pakai.get("jenis", "")))
+		if en3.is_empty():
+			continue
+		var k_id: String = _kunci_identiti_repair(data_p)
+		if kunci_dipakai.has(k_id):
+			continue
+		kunci_dipakai[k_id] = true
+		entri_dipakai.append(en3)
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null and typeof(inv.get("senarai_barang")) == TYPE_ARRAY:
 		DurabilityRef.pastikan_uid_senarai(inv.get("senarai_barang"))
 		for e in inv.get("senarai_barang"):
 			if typeof(e) == TYPE_DICTIONARY:
+				if kunci_dipakai.has(_kunci_identiti_repair(e)):
+					continue
 				var en: Dictionary = _entri_repair(e, "pemain")
 				if not en.is_empty():
 					hasil.append(en)
@@ -843,18 +872,13 @@ func _senarai_repair() -> Array[Dictionary]:
 			DurabilityRef.pastikan_uid_senarai(simpanan_peti)
 		for e in simpanan_peti:
 			if typeof(e) == TYPE_DICTIONARY:
+				if kunci_dipakai.has(_kunci_identiti_repair(e)):
+					continue
 				var en2: Dictionary = _entri_repair(e, "storan")
 				if not en2.is_empty():
 					en2["peti"] = peti
 					hasil.append(en2)
-	var pemain: Node = _pemain_dur()
-	for pakai in DurabilityRef.senarai_dipakai(pemain):
-		if typeof(pakai) != TYPE_DICTIONARY:
-			continue
-		var data_p: Dictionary = pakai.get("data", {})
-		var en3: Dictionary = _entri_repair(data_p, "dipakai", str(pakai.get("slot", "")), str(pakai.get("jenis", "")))
-		if not en3.is_empty():
-			hasil.append(en3)
+	hasil.append_array(entri_dipakai)
 	for i in hasil.size():
 		var e_h: Dictionary = hasil[i]
 		e_h["kunci"] = "repair|%d|%s|%d|%s|%s" % [i, str(e_h.get("id", "")), int(e_h.get("durability", 0)), str(e_h.get("sumber", "")), str(e_h.get("slot", ""))]
@@ -1051,6 +1075,9 @@ func _selesai_dur() -> void:
 				if not d.is_empty():
 					DurabilityRef.set_nilai(d, DurabilityRef.MAX)
 					EquipSenjataRef.set_slot(pemain, slot, id, d)
+			var inv_h = get_node_or_null("/root/InventoryManager")
+			if inv_h != null and inv_h.has_signal("inventory_dikemaskini"):
+				inv_h.emit_signal("inventory_dikemaskini")
 		else:
 			DurabilityRef.set_nilai(data, DurabilityRef.MAX)
 	else:

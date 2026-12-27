@@ -368,7 +368,12 @@ static func data_alat(pemain: Node, slot: String) -> Dictionary:
 		if id_item == "":
 			return {}
 		d = EquipSenjataRef.data_lalai(id_item)
-	return siapkan(d)
+	d = siapkan(d)
+	if uid(d) == "":
+		var u_al: String = EquipSenjataRef.uid_slot(pemain, slot)
+		if u_al != "":
+			d["uid"] = u_al
+	return d
 
 static func data_aurora(pemain: Node, slot: String) -> Dictionary:
 	if pemain == null or not is_instance_valid(pemain):
@@ -429,6 +434,7 @@ static func patah_alat(pemain: Node, slot: String, data: Dictionary = {}) -> voi
 	if id_item == "":
 		return
 	_token_ke_beg(pemain, data, slot, "left_hand" if slot == "left_hand" or slot == "right_hand" else "drone")
+	_auto_slot_salinan(pemain, slot, id_item, "senjata")
 
 static func kurangkan_aurora(pemain: Node, slot: String, n: int = 1) -> int:
 	if pemain == null or not is_instance_valid(pemain):
@@ -457,6 +463,89 @@ static func patah_aurora(pemain: Node, slot: String) -> void:
 	EquipAuroraRef.set_item(pemain, slot, "")
 	EquipAuroraRef.set_dura(pemain, slot, MAX)
 	_token_ke_beg(pemain, d, slot, "aurora")
+	_auto_slot_salinan(pemain, slot, id_item, "aurora")
+
+## Cari salinan id sama dalam beg dengan durability > 0 paling tinggi.
+## Pulangkan {indeks, data} atau {} jika tiada salinan boleh dipakai.
+static func _cari_calon_slot(pemain: Node, id_item: String) -> Dictionary:
+	if pemain == null or not is_instance_valid(pemain) or id_item == "":
+		return {}
+	var inv = _inventori_pemain(pemain)
+	if inv == null:
+		return {}
+	var mentah = inv.get("senarai_barang")
+	if typeof(mentah) != TYPE_ARRAY:
+		return {}
+	var arr: Array = mentah
+	pastikan_uid_senarai(arr)
+	var indeks: int = -1
+	var dura_terbaik: int = 0
+	for i in arr.size():
+		if typeof(arr[i]) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = arr[i]
+		if str(d.get("id", "")) != id_item or int(d.get("kuantiti", 0)) <= 0:
+			continue
+		var dur: int = nilai(d)
+		if ada(id_item) and dur <= 0:
+			continue
+		if indeks < 0 or dur > dura_terbaik:
+			indeks = i
+			dura_terbaik = dur
+	if indeks < 0:
+		return {}
+	var salinan: Dictionary = (arr[indeks] as Dictionary).duplicate(true)
+	salinan["kuantiti"] = 1
+	return {"indeks": indeks, "data": salinan}
+
+static func _inventori_pemain(pemain: Node):
+	if pemain == null or not is_instance_valid(pemain):
+		return null
+	var inv = pemain.get_node_or_null("/root/InventoryManager") if pemain.is_inside_tree() else null
+	if inv == null and pemain.is_inside_tree():
+		inv = pemain.get_tree().root.get_node_or_null("InventoryManager")
+	return inv
+
+## Auto masukkan salinan jenis sama (durability tertinggi) ke slot selepas
+## salinan equipped rosak/musnah. Tiada popup atau aksi pemain (SP & MP).
+static func _auto_slot_salinan(pemain: Node, slot: String, id_item: String, jenis: String) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or id_item == "" or not ada(id_item):
+		return false
+	var calon: Dictionary = _cari_calon_slot(pemain, id_item)
+	if calon.is_empty():
+		return false
+	var inv = _inventori_pemain(pemain)
+	if inv == null:
+		return false
+	var mentah = inv.get("senarai_barang")
+	if typeof(mentah) != TYPE_ARRAY:
+		return false
+	var arr: Array = mentah
+	var indeks: int = int(calon.get("indeks", -1))
+	if indeks < 0 or indeks >= arr.size() or typeof(arr[indeks]) != TYPE_DICTIONARY:
+		return false
+	var data: Dictionary = calon.get("data", {})
+	if data.is_empty():
+		return false
+	var asal: Dictionary = arr[indeks]
+	var qty: int = maxi(1, int(asal.get("kuantiti", 1)))
+	if qty > 1:
+		asal["kuantiti"] = qty - 1
+	else:
+		arr.remove_at(indeks)
+	if jenis == "aurora":
+		EquipAuroraRef.set_item(pemain, slot, id_item)
+		EquipAuroraRef.set_dura(pemain, slot, nilai(data))
+		var u_a: String = uid(data)
+		if u_a != "":
+			EquipAuroraRef.set_uid(pemain, slot, u_a)
+	else:
+		EquipSenjataRef.set_slot(pemain, slot, id_item, data)
+	if inv.has_method("kemas_kini_selepas_batch"):
+		inv.kemas_kini_selepas_batch()
+	elif inv.has_signal("inventory_dikemaskini"):
+		inv.emit_signal("inventory_dikemaskini")
+	return true
 
 ## Pulangkan item patah ke Player inventory (SP) atau minta server (MP).
 static func _token_ke_beg(pemain: Node, data: Dictionary, slot: String, jenis: String) -> void:

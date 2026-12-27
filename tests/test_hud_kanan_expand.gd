@@ -468,9 +468,16 @@ func _jalan() -> void:
 	await _tunggu(80)
 	_semak(_panel_terbuka() and btn_unequip.visible and not btn_unequip.disabled,
 		"E10c: buka semula panel -> tile Unequip aktif selepas equip")
-	if not mp_mode:
-		_semak(_butang_item(panel, "item_0045") == null,
-			"E10d: SP senarai dikemas kini tanpa Drill selepas equip")
+	var btn_drill_eq: Button = _butang_item(panel, "item_0045")
+	var lap_eq: Control = btn_drill_eq.get_node_or_null("LapisanDurability") as Control if btn_drill_eq != null else null
+	var pen_eq: Control = lap_eq.get_node_or_null("PenandaDurability") as Control if lap_eq != null else null
+	var data_eq: Dictionary = pen_eq.get("data") if pen_eq != null and typeof(pen_eq.get("data")) == TYPE_DICTIONARY else {}
+	var jumlah_eq: int = _grid().find_children("Item_item_0045", "Button", true, false).size()
+	_semak(btn_drill_eq != null and jumlah_eq == 1
+			and str(data_eq.get("id", "")) == "item_0045"
+			and DurRef.uid(data_eq) != ""
+			and DurRef.uid(data_eq) == EquipSenjataRef.uid_slot(_pemain, "right_hand"),
+		"E10d: expand tunjuk satu ikon Drill equipped tepat (uid sama) selepas equip")
 
 	# Unequip kembali kepada PNG lalai; panel juga terus tutup.
 	_klik(btn_unequip)

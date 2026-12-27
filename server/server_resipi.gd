@@ -501,6 +501,12 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		if sumber == "dipakai":
 			var jenis := str(data.get("jenis", ""))
 			var slot := str(data.get("slot", ""))
+			var peta_uid_eq = klien.get("peralatan_uid" if jenis == "aurora" else "tool_weapon_uid", {})
+			if uid_req != "" and typeof(peta_uid_eq) == TYPE_DICTIONARY:
+				var u_slot_eq := str((peta_uid_eq as Dictionary).get(slot, ""))
+				if u_slot_eq != "" and u_slot_eq != uid_req:
+					_hantar_inventori(id)
+					return
 			if jenis == "aurora":
 				var peta_a = klien.get("peralatan_dura", {})
 				if typeof(peta_a) == TYPE_DICTIONARY:
