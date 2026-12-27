@@ -199,8 +199,8 @@ func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -
 	var sr: Rect2 = skrin.get_global_rect()
 	var jr: Rect2 = jidar.get_global_rect()
 	_semak(dim.get_global_rect().is_equal_approx(sr) and jr.is_equal_approx(sr)
-			and dim.color.a >= 0.35 and dim.color.a <= 0.8,
-		label + "b: latar gelap dan jidar skrin memenuhi viewport %.0f x %.0f" % [sr.size.x, sr.size.y])
+			and dim.color.a >= 0.99,
+		label + "b: latar gelap penuh opaque dan jidar skrin memenuhi viewport %.0f x %.0f" % [sr.size.x, sr.size.y])
 	var mr: Rect2 = mesej.get_global_rect()
 	var prat := skrin.find_child("Pratonton", true, false) as Control
 	_semak(mr.position.y >= JIDAR_ATAS_UJI - 0.5 and mr.position.y <= 20.0
@@ -762,13 +762,18 @@ func _uji_menu_utama() -> void:
 	btn_baru.pressed.emit()
 	await _tunggu(80)
 	var skrin := menu.find_child("PlayerCreation", true, false) as Control
-	_semak(skrin != null and skrin.is_visible_in_tree(),
-		"M1: tekan New Game membuka skrin creation dahulu")
+	var dim := skrin.find_child("LatarGelap", true, false) as ColorRect if skrin != null else null
+	_semak(skrin != null and skrin.is_visible_in_tree() and dim != null
+			and dim.color.a >= 0.99 and dim.get_global_rect().is_equal_approx(skrin.get_global_rect()),
+		"M1: tekan New Game membuka skrin creation dengan latar gelap opaque penuh skrin")
 	if skrin != null:
 		_tekan_tombol(skrin, "ButangKembali")
 		await _tunggu(80)
-	_semak(menu.find_child("PlayerCreation", true, false) == null,
-		"M2: Back menutup skrin creation dan kekal di menu utama")
+	var halaman_menu := menu.find_child("HalamanMenu", true, false) as Control
+	_semak(menu.find_child("PlayerCreation", true, false) == null
+			and btn_baru.is_visible_in_tree() and not btn_baru.disabled
+			and (halaman_menu == null or halaman_menu.visible),
+		"M2: Back menutup skrin creation dan menu utama kelihatan semula seperti biasa")
 	menu.queue_free()
 	await _tunggu(60)
 

@@ -2,7 +2,8 @@ class_name PlayerCreation
 extends Control
 
 ## Skrin player creation SP/MP selepas tekan New Game. Kawalan duduk terus
-## atas latar skrin (starfield) tanpa panel/border belakang. Pilihan dihantar
+## atas latar gelap penuh skrin (opaque) yang menutup menu di belakang, tanpa
+## panel/border. Pilihan dihantar
 ## melalui isyarat `disahkan` selepas pemain tekan Yes pada popup Confirm
 ## Character. Style kepala berlapis (kulit + rambut) ditukar dengan anak panah
 ## kiri/kanan ikut jantina semasa (36 lelaki / 43 perempuan); tiada scrollbar.
@@ -16,7 +17,7 @@ const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 const TEKS_BARIS_1: String = "You have been transferred to another world."
 const TEKS_BARIS_2: String = "Please state your name and your look."
 const TEKS_PEMBUKA: String = TEKS_BARIS_1 + "\n" + TEKS_BARIS_2
-## Jidar skrin tetap (kawalan terus atas latar starfield, tiada panel).
+## Jidar skrin tetap (kawalan terus atas latar gelap penuh, tiada panel).
 const JIDAR_KIRI_KANAN: float = 16.0
 const JIDAR_ATAS: float = 14.0
 const JIDAR_BAWAH: float = 14.0
@@ -78,12 +79,13 @@ func _ready() -> void:
 func _bina_ui() -> void:
 	var dim := ColorRect.new()
 	dim.name = "LatarGelap"
-	dim.color = Color(0, 0, 0, 0.62)
+	# Opaque penuh skrin: menutup menu utama/SaveMenu di belakang sepenuhnya.
+	dim.color = Color(0.01, 0.025, 0.05, 1.0)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
 
-	# Tiada kotak/border panel: kawalan terus atas latar starfield.
+	# Tiada kotak/border panel: kawalan terus atas latar gelap penuh.
 	var jidar := MarginContainer.new()
 	jidar.name = "JidarSkrin"
 	jidar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
