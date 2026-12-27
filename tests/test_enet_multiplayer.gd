@@ -104,7 +104,7 @@ func _jalan() -> void:
 		and NetworkManager.url_untuk_os("Web") == "wss://shootingstar.ddns.net",
 		"alamat lalai ENet UDP 7777 dan WSS port 443 tertanam dalam klien")
 
-	# 2) Skrin sambungan: label OS/protokol, hanya username + email, tiada medan alamat.
+	# 2) Skrin sambungan: label OS/protokol, hanya email, tiada medan nama/alamat.
 	var menu = load(KILANG_MENU).instantiate()
 	add_child(menu)
 	await get_tree().process_frame
@@ -114,7 +114,8 @@ func _jalan() -> void:
 		await get_tree().process_frame
 	var halaman: Control = menu.get_node_or_null("UIRoot/HalamanMultiplayer")
 	var label_protokol: Label = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/LabelProtokol")
-	var input_nama: LineEdit = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama")
+	var label_nama = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/LabelNama")
+	var input_nama = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama")
 	var input_email: LineEdit = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail")
 	var input_alamat = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputAlamat")
 	var butang_sambung: Button = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/Sambung")
@@ -122,10 +123,11 @@ func _jalan() -> void:
 	_semak(halaman != null and halaman.visible and label_protokol != null
 		and label_protokol.text == NetworkManager.label_os_protokol(),
 		"skrin Multiplayer tunjuk label OS/protokol (%s)" % (label_protokol.text if label_protokol != null else "tiada"))
-	_semak(input_nama != null and input_nama.visible and input_email != null and input_email.visible
+	_semak(label_nama == null and input_nama == null
+		and input_email != null and input_email.visible
 		and input_alamat == null and butang_sambung != null and butang_sambung.text == "Connect"
 		and butang_kembali != null and butang_kembali.text == "Back",
-		"skrin hanya ada username, email, Connect dan Back; tiada medan alamat/protokol")
+		"skrin hanya ada email, Connect dan Back; tiada medan nama/alamat/protokol")
 	var panel: Control = menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel")
 	if panel != null:
 		var saiz: Vector2 = panel.size

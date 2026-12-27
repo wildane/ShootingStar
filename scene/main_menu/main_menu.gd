@@ -14,7 +14,7 @@ const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
 const SettingsPanelRef := preload("res://scene/ui/SettingsPanel.gd")
 const PlayerCreationRef := preload("res://scene/ui/PlayerCreation.gd")
 const SelectCharacterRef := preload("res://scene/ui/SelectCharacter.gd")
-## Nama dan email pemain multiplayer disimpan setempat (bukan save singleplayer)
+## Email pemain multiplayer disimpan setempat (bukan save singleplayer)
 ## supaya borang sudah terisi bila halaman Multiplayer dibuka semula.
 const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
 
@@ -27,7 +27,6 @@ const FAIL_IDENTITI := "user://multiplayer_identiti.cfg"
 @onready var label_mesej: Label = $UIRoot/Mesej
 @onready var halaman_multiplayer: Control = $UIRoot/HalamanMultiplayer
 @onready var label_protokol: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/LabelProtokol
-@onready var input_nama: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputNama
 @onready var input_email: LineEdit = $UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail
 @onready var label_status: Label = $UIRoot/HalamanMultiplayer/Panel/Isi/Status
 @onready var butang_sambung: Button = $UIRoot/HalamanMultiplayer/Panel/Isi/Sambung
@@ -446,25 +445,22 @@ func _tunjuk_halaman_multiplayer() -> void:
 	halaman_multiplayer.visible = true
 	# Label atas tunjuk OS dan protokol yang dikesan automatik (cth. PC - ENet).
 	label_protokol.text = SkripNetwork.label_os_protokol()
-	# Isi semula nama dan email terakhir yang berjaya connect. Tiada auto connect.
+	# Isi semula email terakhir yang berjaya connect. Tiada auto connect.
 	var identiti := _muat_identiti()
-	input_nama.text = str(identiti.get("nama", ""))
 	input_email.text = str(identiti.get("email", ""))
 
-## Baca nama dan email pemain yang disimpan setempat. Kamus kosong bila tiada.
+## Baca email pemain yang disimpan setempat. Kamus kosong bila tiada.
 func _muat_identiti() -> Dictionary:
 	var cfg := ConfigFile.new()
 	if cfg.load(FAIL_IDENTITI) != OK:
 		return {}
 	return {
-		"nama": str(cfg.get_value("multiplayer", "nama", "")),
 		"email": str(cfg.get_value("multiplayer", "email", "")),
 	}
 
-## Simpan nama dan email pemain apabila sambungan multiplayer berjaya.
-func _simpan_identiti(nama: String, email: String) -> void:
+## Simpan email pemain apabila sambungan multiplayer berjaya.
+func _simpan_identiti(email: String) -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("multiplayer", "nama", nama)
 	cfg.set_value("multiplayer", "email", email)
 	cfg.save(FAIL_IDENTITI)
 
@@ -495,20 +491,16 @@ func _on_sambung() -> void:
 	_menunggu_pilih = false
 	var url := NetworkManager.url_lalai()
 	var email := input_email.text.strip_edges()
-	var nama_input := input_nama.text.strip_edges()
-	if nama_input == "":
-		_set_status("Enter your name")
-		return
 	if not SkripNetwork.email_sah(email):
 		_set_status("Enter a valid email")
 		return
-	var nama := SkripNetwork.nama_sah(nama_input)
-	input_nama.text = nama
 	input_email.text = email
 	_menyambung_multiplayer = true
 	butang_sambung.disabled = true
 	_set_status("Connecting...")
-	var ralat := NetworkManager.connect_server(url, email, nama)
+	# Nama untuk sesi MP diambil daripada karakter yang dipilih di Select
+	# Character; nama kosong akan jadi "Player" di server sehingga itu.
+	var ralat := NetworkManager.connect_server(url, email, "")
 	if ralat != OK:
 		_menyambung_multiplayer = false
 		butang_sambung.disabled = false
@@ -517,14 +509,12 @@ func _on_sambung() -> void:
 func _on_network_bersambung() -> void:
 	if not _menyambung_multiplayer:
 		return
-	# Sambungan berjaya: simpan nama dan email untuk diisi semula bila menu
-	# Multiplayer dibuka lagi. Nilai dikemas kini mengikut nama/email yang dihantar.
-	var nama := SkripNetwork.nama_sah(input_nama.text.strip_edges())
+	# Sambungan berjaya: simpan email untuk diisi semula bila menu
+	# Multiplayer dibuka lagi. Nilai dikemas kini mengikut email yang dihantar.
 	var email := input_email.text.strip_edges()
 	if SkripNetwork.email_sah(email):
-		input_nama.text = nama
 		input_email.text = email
-		_simpan_identiti(nama, email)
+		_simpan_identiti(email)
 	if halaman_multiplayer.visible:
 		_set_status("Connected. Waiting for server...")
 

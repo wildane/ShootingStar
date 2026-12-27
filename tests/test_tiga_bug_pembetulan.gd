@@ -5,8 +5,8 @@ extends Node2D
 ##    tap kedua tidak lagi membatalkan repair; butang Cancel biru yang reset mod.
 ## 2. Mod Home build dan build perabot terkunci bila pemain dalam kapal (SP),
 ##    server MP menolak permintaan build Home, dan pulih bila turun kapal.
-## 3. Nama dan email menu Multiplayer kekal selepas menu ditutup dan dibuka
-##    semula; hanya sambungan berjaya terakhir disimpan.
+## 3. Email menu Multiplayer kekal selepas menu ditutup dan dibuka semula;
+##    hanya sambungan berjaya terakhir disimpan; tiada medan nama.
 
 const GRID_SCRIPT := preload("res://scene/level_3/build_system/BuildGrid.gd")
 const PREVIEW_PERABOT := "res://scene/level_3/build_system/SolarModule/SolarModulePreview.tscn"
@@ -234,15 +234,15 @@ func _uji_identiti_mp() -> void:
 	add_child(menu)
 	await _tunggu_frame(3)
 	var mp: Control = menu.get_node("UIRoot/HalamanMultiplayer")
-	var input_nama: LineEdit = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama")
 	var input_email: LineEdit = menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail")
 	menu.call("_tunjuk_halaman_multiplayer")
 	await _tunggu_frame()
-	_semak(mp.visible and input_nama.text == "" and input_email.text == "",
-		"M1: menu MP kosong bila tiada identiti tersimpan")
+	_semak(mp.visible and input_email.text == ""
+		and menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama") == null
+		and menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/LabelNama") == null,
+		"M1: menu MP kosong bila tiada identiti tersimpan dan tiada medan nama")
 
 	# Sambungan berjaya pertama: simpan.
-	input_nama.text = "NamaSatu"
 	input_email.text = "nama.satu@shootingstar.test"
 	menu.set("_menyambung_multiplayer", true)
 	menu.call("_on_network_bersambung")
@@ -251,21 +251,19 @@ func _uji_identiti_mp() -> void:
 	menu.call("_on_kembali_multiplayer")
 	menu.call("_tunjuk_halaman_multiplayer")
 	await _tunggu_frame()
-	_semak(input_nama.text == "NamaSatu" and input_email.text == "nama.satu@shootingstar.test",
-		"M2: nama/email diisi semula selepas menu MP ditutup dan dibuka")
+	_semak(input_email.text == "nama.satu@shootingstar.test",
+		"M2: email diisi semula selepas menu MP ditutup dan dibuka")
 
-	# Cuba gagal dengan nama lain: nilai berjaya terakhir tidak ditimpa.
-	input_nama.text = "NamaGagal"
+	# Cuba gagal dengan email lain: nilai berjaya terakhir tidak ditimpa.
 	input_email.text = "gagal@shootingstar.test"
 	menu.set("_menyambung_multiplayer", true)
 	menu.call("_on_network_gagal")
 	menu.call("_tunjuk_halaman_multiplayer")
 	await _tunggu_frame()
-	_semak(input_nama.text == "NamaSatu" and input_email.text == "nama.satu@shootingstar.test",
+	_semak(input_email.text == "nama.satu@shootingstar.test",
 		"M3: cubaan gagal tidak menimpa identiti berjaya terakhir")
 
-	# Sambungan berjaya kedua: nama terakhir ini yang diisi semula.
-	input_nama.text = NAMA_MP
+	# Sambungan berjaya kedua: email terakhir ini yang diisi semula.
 	input_email.text = EMAIL_MP
 	menu.set("_menyambung_multiplayer", true)
 	menu.call("_on_network_bersambung")
@@ -273,14 +271,13 @@ func _uji_identiti_mp() -> void:
 	menu.call("_on_kembali_multiplayer")
 	menu.call("_tunjuk_halaman_multiplayer")
 	await _tunggu_frame()
-	_semak(input_nama.text == NAMA_MP and input_email.text == EMAIL_MP,
-		"M4: nama dan email sambungan berjaya terakhir diisi semula")
+	_semak(input_email.text == EMAIL_MP,
+		"M4: email sambungan berjaya terakhir diisi semula")
 
 	var cfg := ConfigFile.new()
 	var ok_cfg := cfg.load(FAIL_IDENTITI) == OK
-	_semak(ok_cfg and str(cfg.get_value("multiplayer", "nama", "")) == NAMA_MP
-		and str(cfg.get_value("multiplayer", "email", "")) == EMAIL_MP,
-		"M5: identiti disimpan dalam fail tetapan MP setempat (%s)" % FAIL_IDENTITI)
+	_semak(ok_cfg and str(cfg.get_value("multiplayer", "email", "")) == EMAIL_MP,
+		"M5: email disimpan dalam fail tetapan MP setempat (%s)" % FAIL_IDENTITI)
 	_semak(not bool(SaveManager.get("sesi_mp")),
 		"M6: data MP tidak disimpan ke dalam sesi/save singleplayer")
 

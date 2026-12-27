@@ -364,12 +364,12 @@ func _uji_menu_flow() -> void:
 	btn_mp.pressed.emit()
 	await _tunggu(60)
 	var hal_mp := menu.get_node("UIRoot/HalamanMultiplayer") as Control
-	_semak(hal_mp.visible, "M1: skrin email + Connect sedia ada masih dibuka dari menu")
-	var input_nama := menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama") as LineEdit
+	_semak(hal_mp.visible and menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/InputNama") == null
+		and menu.get_node_or_null("UIRoot/HalamanMultiplayer/Panel/Isi/LabelNama") == null,
+		"M1: skrin email + Connect tanpa medan nama dibuka dari menu")
 	var input_email := menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/InputEmail") as LineEdit
 	var btn_sambung := menu.get_node("UIRoot/HalamanMultiplayer/Panel/Isi/Sambung") as Button
 	var emel := "select.ui.%s@shootingstar.test" % _suffix
-	input_nama.text = "UIUser"
 	input_email.text = emel
 	btn_sambung.pressed.emit()
 	var ada_select := await _tunggu_sehingga(8000, func():
@@ -461,7 +461,7 @@ func _uji_menu_flow() -> void:
 	btn_back.pressed.emit()
 	await _tunggu(200)
 	_semak(not select.visible and hal_mp.visible and NetworkManager.socket == null
-		and not NetworkManager.is_ready and input_nama.text == "UIUser" and input_email.text == emel,
+		and not NetworkManager.is_ready and input_email.text == emel,
 		"M14: Back kembali ke skrin email + Connect, putus sambungan dan medan kekal")
 
 	# Sambung semula: senarai 3 karakter dimuat semula dari server.
