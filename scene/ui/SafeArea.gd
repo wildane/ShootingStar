@@ -6,6 +6,7 @@ extends RefCounted
 
 ## Paksa nilai inset untuk ujian. -1.0 = guna DisplayServer sebenar.
 static var inset_paksa: float = -1.0
+static var inset_bawah_paksa: float = -1.0
 
 ## Inset atas peranti semasa dalam unit kanvas logik.
 static func inset_atas() -> float:
@@ -20,6 +21,19 @@ static func inset_atas() -> float:
 	return inset_atas_dari(DisplayServer.get_display_safe_area(),
 		Vector2(tetingkap), pokok.root.get_visible_rect().size)
 
+## Inset bawah peranti semasa (home indicator) dalam unit kanvas logik.
+static func inset_bawah() -> float:
+	if inset_bawah_paksa >= 0.0:
+		return inset_bawah_paksa
+	var pokok := Engine.get_main_loop() as SceneTree
+	if pokok == null or pokok.root == null:
+		return 0.0
+	var tetingkap := DisplayServer.window_get_size()
+	if tetingkap.x <= 0 or tetingkap.y <= 0:
+		return 0.0
+	return inset_bawah_dari(DisplayServer.get_display_safe_area(),
+		Vector2(tetingkap), pokok.root.get_visible_rect().size)
+
 ## Kira inset atas (unit logik) daripada rect safe area (piksel skrin).
 ## safe.position.y = ketinggian status bar/notch dalam piksel.
 static func inset_atas_dari(safe: Rect2, saiz_tetingkap: Vector2, saiz_logik: Vector2) -> float:
@@ -28,6 +42,17 @@ static func inset_atas_dari(safe: Rect2, saiz_tetingkap: Vector2, saiz_logik: Ve
 	if saiz_tetingkap.x <= 0.0 or saiz_tetingkap.y <= 0.0 or saiz_logik.y <= 0.0:
 		return 0.0
 	var inset_piksel: float = maxf(0.0, safe.position.y)
+	if inset_piksel <= 0.0:
+		return 0.0
+	return inset_piksel * (saiz_logik.y / saiz_tetingkap.y)
+
+## Kira inset bawah (unit logik) daripada rect safe area (piksel skrin).
+static func inset_bawah_dari(safe: Rect2, saiz_tetingkap: Vector2, saiz_logik: Vector2) -> float:
+	if safe.size.x <= 0.0 or safe.size.y <= 0.0:
+		return 0.0
+	if saiz_tetingkap.x <= 0.0 or saiz_tetingkap.y <= 0.0 or saiz_logik.y <= 0.0:
+		return 0.0
+	var inset_piksel: float = maxf(0.0, saiz_tetingkap.y - safe.end.y)
 	if inset_piksel <= 0.0:
 		return 0.0
 	return inset_piksel * (saiz_logik.y / saiz_tetingkap.y)

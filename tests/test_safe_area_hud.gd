@@ -9,9 +9,11 @@ extends Node2D
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const NOTCH_PIKSEL: float = 47.0
+const NOTCH_BAWAH_PIKSEL: float = 34.0
 const WIN_SAIZ: Vector2 = Vector2(390.0, 844.0)
 const LOGIK_SAIZ: Vector2 = Vector2(280.0, 606.0)
 const INSET_JANGKAAN: float = 33.75  # 47 * 606 / 844
+const INSET_BAWAH_JANGKAAN: float = 24.41  # 34 * 606 / 844
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -35,6 +37,7 @@ func _dekat(a: float, b: float) -> bool:
 
 func _jalan() -> void:
 	SafeArea.inset_paksa = -1.0
+	SafeArea.inset_bawah_paksa = -1.0
 	await get_tree().process_frame
 
 	# 1) Kiraan inset: ada notch vs tiada notch.
@@ -49,10 +52,21 @@ func _jalan() -> void:
 		"SA3: rect safe area kosong = inset 0")
 	_semak(SafeArea.inset_atas_dari(safe_notch, Vector2.ZERO, LOGIK_SAIZ) == 0.0,
 		"SA4: saiz tetingkap sifar = inset 0")
+	var safe_notch_bawah := Rect2(0.0, NOTCH_PIKSEL, WIN_SAIZ.x,
+		WIN_SAIZ.y - NOTCH_PIKSEL - NOTCH_BAWAH_PIKSEL)
+	_semak(_dekat(SafeArea.inset_bawah_dari(safe_notch_bawah, WIN_SAIZ, LOGIK_SAIZ),
+			INSET_BAWAH_JANGKAAN),
+		"SA4b: inset bawah (home indicator) dikira dalam unit logik (%.3f)"
+		% SafeArea.inset_bawah_dari(safe_notch_bawah, WIN_SAIZ, LOGIK_SAIZ))
+	_semak(_dekat(SafeArea.inset_bawah_dari(Rect2(0.0, 0.0, 1280.0, 720.0),
+		Vector2(1280.0, 720.0), Vector2(1280.0, 720.0)), 0.0),
+		"SA4c: desktop/web/Android tanpa home indicator = inset bawah 0")
 
 	# 2) Peranti semasa (headless desktop) tiada notch.
 	_semak(_dekat(SafeArea.inset_atas(), 0.0),
 		"SA5: inset_atas() peranti semasa = 0 (%.3f)" % SafeArea.inset_atas())
+	_semak(_dekat(SafeArea.inset_bawah(), 0.0),
+		"SA5b: inset_bawah() peranti semasa = 0 (%.3f)" % SafeArea.inset_bawah())
 
 	# 3) HUD jalur atas level_3 (FPSLabel + MarginContainer butang bina).
 	var lvl_skrip: Script = load("res://scene/level_3/level_3.gd")
@@ -162,6 +176,7 @@ func _jalan() -> void:
 	_semak(true, "SA13: alih_atas(null) selamat")
 
 	SafeArea.inset_paksa = -1.0
+	SafeArea.inset_bawah_paksa = -1.0
 	NetworkManager.aktif = mp_mode
 	_selesai()
 

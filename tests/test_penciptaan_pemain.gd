@@ -18,6 +18,7 @@ extends Node2D
 
 const PlayerCreationRef := preload("res://scene/ui/PlayerCreation.gd")
 const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
+const SafeAreaRef := preload("res://scene/ui/SafeArea.gd")
 const SaveMenuRef := preload("res://scene/ui/SaveMenu.gd")
 const MENU_SCENE := preload("res://scene/main_menu/main_menu.tscn")
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
@@ -29,6 +30,8 @@ const TEKS_BUKA := TEKS_BARIS_1 + "\n" + TEKS_BARIS_2
 const JIDAR_KIRI_UJI := 16.0
 const JIDAR_ATAS_UJI := 14.0
 const JIDAR_BAWAH_UJI := 14.0
+const INSET_ATAS_UJI := 33.75
+const INSET_BAWAH_UJI := 23.0
 const SAIZ_PRATONTON_UJI := 140.0
 const NISBAH_KEPALA_UJI := 300.0 / 340.0
 const SLOT_UJI := "uji_cipta_pemain"
@@ -538,6 +541,101 @@ func _uji_skrin_portrait() -> void:
 	sv.queue_free()
 	await _tunggu(40)
 
+func _semak_safe_area_cipta(skrin: Control, label: String, inset_atas: float,
+		inset_bawah: float, jidar_penuh: bool) -> void:
+	var sr: Rect2 = skrin.get_global_rect()
+	var mesej := skrin.find_child("MesejPembuka", true, false) as Label
+	var prat := skrin.find_child("Pratonton", true, false) as Control
+	var aksi := skrin.find_child("BarisAksi", true, false) as Control
+	var jidar := skrin.find_child("JidarSkrin", true, false) as Control
+	var susun := skrin.find_child("Susun", true, false) as Control
+	var dim := skrin.find_child("LatarGelap", true, false) as Control
+	var had_atas: float = sr.position.y + inset_atas
+	var had_bawah: float = sr.end.y - inset_bawah
+	var dalam: bool = true
+	for nod in skrin.find_children("*", "Control", true, false):
+		var c := nod as Control
+		if c == null or not c.is_visible_in_tree():
+			continue
+		if c == mesej or c == prat or c == jidar or c == susun or c == dim:
+			continue
+		if c is Label or c is Button or c is LineEdit or c is GridContainer \
+				or c is HBoxContainer or c is VBoxContainer or c is MarginContainer \
+				or c is TextureRect:
+			var r: Rect2 = c.get_global_rect()
+			if r.position.y < had_atas - 0.5 or r.end.y > had_bawah + 0.5:
+				dalam = false
+	var bawah_ok: bool = aksi != null and aksi.get_global_rect().end.y <= had_bawah + 0.5 \
+		and aksi.get_global_rect().end.y >= sr.end.y - inset_bawah - JIDAR_BAWAH_UJI - 1.5
+	var atas_ok: bool = mesej != null and prat != null \
+		and mesej.get_global_rect().position.y >= had_atas - 0.5 \
+		and prat.get_global_rect().position.y >= had_atas - 0.5 \
+		and prat.get_global_rect().position.y >= mesej.get_global_rect().end.y - 0.5
+	if jidar_penuh:
+		atas_ok = atas_ok and mesej.get_global_rect().position.y \
+			>= sr.position.y + JIDAR_ATAS_UJI + inset_atas - 1.0
+	_semak(atas_ok,
+		label + "a: teks pembuka dan kepala turun di bawah safe area atas (atas %.1f)"
+		% (mesej.get_global_rect().position.y if mesej != null else -1.0))
+	_semak(dalam and bawah_ok,
+		label + "b: semua kandungan muat dalam safe area atas/bawah tanpa terpotong")
+	var input_nama := skrin.find_child("InputNama", true, false) as LineEdit
+	var kembali := skrin.find_child("ButangKembali", true, false) as Button
+	_semak(prat != null and absf(prat.size.y - SAIZ_PRATONTON_UJI) <= 0.6 \
+			and input_nama != null and absf(input_nama.size.y - 28.0) <= 0.6 \
+			and kembali != null and absf(kembali.size.y - 32.0) <= 0.6,
+		label + "c: saiz elemen kekal sama selepas turun ikut safe area")
+
+func _uji_skrin_safe_area() -> void:
+	# iPhone ber-notch/Dynamic Island: kandungan turun ikut inset atas/bawah.
+	var sv := SubViewport.new()
+	sv.name = "SubNotch"
+	sv.size = Vector2i(280, 606)
+	sv.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(sv)
+	SafeAreaRef.inset_paksa = INSET_ATAS_UJI
+	SafeAreaRef.inset_bawah_paksa = INSET_BAWAH_UJI
+	var skrin := PlayerCreationRef.new()
+	sv.add_child(skrin)
+	await _tunggu(120)
+	_semak(skrin.size.distance_to(Vector2(280.0, 606.0)) <= 1.0,
+		"C19: skrin creation portrait ber-notch (%.1f x %.1f)" % [skrin.size.x, skrin.size.y])
+	_semak_safe_area_cipta(skrin, "C19", INSET_ATAS_UJI, INSET_BAWAH_UJI, true)
+	var susun := skrin.find_child("Susun", true, false) as VBoxContainer
+	_semak(susun != null and susun.get_theme_constant("separation") == 4,
+		"C19d: jarak menegak asal dikekalkan pada skrin tinggi ber-notch")
+	# Perubahan inset semasa berjalan (contoh keluar notch) kembali ke kedudukan asal.
+	SafeAreaRef.inset_paksa = 0.0
+	SafeAreaRef.inset_bawah_paksa = 0.0
+	skrin.call("_terapkan_safe_area")
+	await get_tree().process_frame
+	var mesej := skrin.find_child("MesejPembuka", true, false) as Label
+	var aksi := skrin.find_child("BarisAksi", true, false) as Control
+	_semak(mesej != null and absf(mesej.get_global_rect().position.y - JIDAR_ATAS_UJI) <= 1.0 \
+			and aksi != null and absf(aksi.get_global_rect().end.y
+				- (606.0 - JIDAR_BAWAH_UJI)) <= 1.0,
+		"C19e: inset sifar pulihkan kedudukan asal (atas %.1f, bawah %.1f)"
+		% [mesej.get_global_rect().position.y if mesej != null else -1.0,
+			aksi.get_global_rect().end.y if aksi != null else -1.0])
+	sv.queue_free()
+	await _tunggu(40)
+	# Skrin pendek ber-notch: kandungan masih muat tanpa terpotong di bawah.
+	var sv_pendek := SubViewport.new()
+	sv_pendek.name = "SubNotchPendek"
+	sv_pendek.size = Vector2i(280, 480)
+	sv_pendek.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(sv_pendek)
+	SafeAreaRef.inset_paksa = INSET_ATAS_UJI
+	SafeAreaRef.inset_bawah_paksa = 0.0
+	var skrin_pendek := PlayerCreationRef.new()
+	sv_pendek.add_child(skrin_pendek)
+	await _tunggu(120)
+	_semak_safe_area_cipta(skrin_pendek, "C20", INSET_ATAS_UJI, 0.0, false)
+	sv_pendek.queue_free()
+	await _tunggu(40)
+	SafeAreaRef.inset_paksa = -1.0
+	SafeAreaRef.inset_bawah_paksa = -1.0
+
 func _uji_skrin_pc() -> void:
 	# Tiru kanvas logik PC (tetingkap 1280 x 720, expand -> 853 x 480).
 	var sv := SubViewport.new()
@@ -1018,6 +1116,7 @@ func _jalan() -> void:
 	_semak_aset_kepala()
 	await _uji_skrin_cipta()
 	await _uji_skrin_portrait()
+	await _uji_skrin_safe_area()
 	await _uji_skrin_pc()
 	await _uji_menu_utama()
 	await _uji_savemenu()

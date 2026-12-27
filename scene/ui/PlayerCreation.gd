@@ -13,6 +13,7 @@ signal dibatalkan
 
 const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
 const TemaPerabotRef := preload("res://scene/ui/TemaPerabot.gd")
+const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 const TEKS_BARIS_1: String = "You have been transferred to another world."
 const TEKS_BARIS_2: String = "Please state your name and your look."
@@ -21,6 +22,7 @@ const TEKS_PEMBUKA: String = TEKS_BARIS_1 + "\n" + TEKS_BARIS_2
 const JIDAR_KIRI_KANAN: float = 16.0
 const JIDAR_ATAS: float = 14.0
 const JIDAR_BAWAH: float = 14.0
+const SELA_SUSUN: int = 4
 ## Semua PNG kepala berukuran 300 x 340; preview ikut nisbah supaya PNG penuh
 ## kelihatan tanpa terpotong dan skala sama untuk semua style.
 const NISBAH_KEPALA: float = 300.0 / 340.0
@@ -65,6 +67,9 @@ var _label_pop_nama: Label = null
 var _label_pop_jantina: Label = null
 var _butang_pop_ya: Button = null
 var _butang_pop_tidak: Button = null
+var _jidar_skrin: MarginContainer = null
+var _susun: VBoxContainer = null
+var _ukur_sedia: bool = false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -74,7 +79,48 @@ func _ready() -> void:
 	_bina_ui()
 	_bina_popup()
 	_kemas_pilihan()
+	if is_inside_tree():
+		var vp := get_viewport()
+		if vp != null and not vp.size_changed.is_connected(_terapkan_safe_area):
+			vp.size_changed.connect(_terapkan_safe_area)
+	call_deferred("_aktifkan_ukur_safe_area")
 	Sfx.pasang_klik(self)
+
+func _aktifkan_ukur_safe_area() -> void:
+	_ukur_sedia = true
+	_terapkan_safe_area()
+
+## Turunkan semua kandungan ikut safe area peranti (notch/Dynamic Island dan
+## home indicator), tanpa ubah saiz atau susun atur elemen.
+func _terapkan_safe_area() -> void:
+	if _jidar_skrin == null or not is_instance_valid(_jidar_skrin):
+		return
+	var inset_atas: float = SafeArea.inset_atas()
+	var inset_bawah: float = SafeArea.inset_bawah()
+	var margin_atas: int = int(ceil(JIDAR_ATAS + inset_atas))
+	var margin_bawah: int = int(ceil(JIDAR_BAWAH + inset_bawah))
+	if _susun != null and is_instance_valid(_susun) and _ukur_sedia:
+		_susun.add_theme_constant_override("separation", SELA_SUSUN)
+		var tinggi_skrin: float = size.y
+		if tinggi_skrin <= 0.0 and is_inside_tree():
+			tinggi_skrin = get_viewport_rect().size.y
+		if tinggi_skrin > 0.0:
+			var tersedia: float = tinggi_skrin - float(margin_atas) - float(margin_bawah)
+			var perlu: float = _susun.get_combined_minimum_size().y
+			if perlu > tersedia + 0.5:
+				var bil_gap: int = maxi(1, _susun.get_child_count() - 1)
+				var kurang: float = perlu - tersedia
+				var sela_baru: int = maxi(0, SELA_SUSUN - int(ceil(kurang / float(bil_gap))))
+				_susun.add_theme_constant_override("separation", sela_baru)
+				perlu = _susun.get_combined_minimum_size().y
+				if perlu > tersedia + 0.5:
+					# Skrin sangat pendek: kurangkan padding asas atas, tetapi kekal
+					# di bawah inset safe area peranti.
+					var lebihan: float = perlu - tersedia
+					var atas_min: int = int(ceil(inset_atas)) + 4
+					margin_atas = maxi(atas_min, margin_atas - int(ceil(lebihan)))
+	_jidar_skrin.add_theme_constant_override("margin_top", margin_atas)
+	_jidar_skrin.add_theme_constant_override("margin_bottom", margin_bawah)
 
 func _bina_ui() -> void:
 	var dim := ColorRect.new()
@@ -90,18 +136,18 @@ func _bina_ui() -> void:
 	jidar.name = "JidarSkrin"
 	jidar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	jidar.add_theme_constant_override("margin_left", int(JIDAR_KIRI_KANAN))
-	jidar.add_theme_constant_override("margin_top", int(JIDAR_ATAS))
 	jidar.add_theme_constant_override("margin_right", int(JIDAR_KIRI_KANAN))
-	jidar.add_theme_constant_override("margin_bottom", int(JIDAR_BAWAH))
 	add_child(jidar)
+	_jidar_skrin = jidar
 
 	var susun := VBoxContainer.new()
 	susun.name = "Susun"
 	susun.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	susun.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	susun.add_theme_constant_override("separation", 4)
+	susun.add_theme_constant_override("separation", SELA_SUSUN)
 	susun.theme = _bina_tema()
 	jidar.add_child(susun)
+	_susun = susun
 
 	_mesej = Label.new()
 	_mesej.name = "MesejPembuka"
@@ -248,6 +294,7 @@ func _bina_ui() -> void:
 	_butang_sahkan.disabled = true
 	_butang_sahkan.pressed.connect(_sahkan)
 	baris_aksi.add_child(_butang_sahkan)
+	_terapkan_safe_area()
 
 func _bina_popup() -> void:
 	_popup = Control.new()
