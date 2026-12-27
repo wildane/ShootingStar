@@ -36,6 +36,8 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
+const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 const NAMA_KAPAL_LALAI: String = "Ship"
 const NAMA_KAPAL_MAKS: int = 16
 const UPGRADE_LOMBONG_MAKLUMAT: Dictionary = {
@@ -168,6 +170,12 @@ var _nama_kapal_lokal: String = NAMA_KAPAL_LALAI
 var grid_kapal: GridContainer = null
 var grid_beg: GridContainer = null
 var _ikon_base_pemain: TextureRect = null
+var _lapisan_rambut_pemain: TextureRect = null
+var _mat_kulit_pemain: ShaderMaterial = null
+var _mat_rambut_pemain: ShaderMaterial = null
+var _label_nama_pemain: Label = null
+var _label_jantina_pemain: Label = null
+var _tanda_profil_pemain: Array = []
 var scroll_kapal: ScrollContainer = null
 var scroll_beg: ScrollContainer = null
 var ikon_keterangan: TextureRect = null
@@ -1173,6 +1181,7 @@ func _tanda_semasa() -> Array:
 func _process(_delta: float) -> void:
 	if not visible or _dalam_pindah:
 		return
+	_kemas_kini_avatar_pemain()
 	_kemas_kini_berat()
 	_kemas_kini_timer_keterangan()
 	_kemas_kini_butang_kapal_pemain()
@@ -1208,6 +1217,7 @@ func segarkan() -> void:
 	_kemas_kini_slot_ganti()
 	_segarkan_keterangan()
 	_kemas_kini_tajuk_dan_stat()
+	_kemas_kini_avatar_pemain()
 	_kemas_kini_berat()
 	_susun_berat.call_deferred()
 	_susun_butang_belah.call_deferred()
@@ -3737,7 +3747,85 @@ func _on_slot_ganti_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 		pass
 	_papar_keterangan(data, false, slot)
 
+func _profil_pemain_semasa() -> Dictionary:
+	var data: Dictionary = {}
+	var pemain: Node = _pemain_tempatan()
+	if pemain != null and is_instance_valid(pemain):
+		var meta: Dictionary = ProfilPemainRef.baca_meta(pemain)
+		if pemain.has_meta(ProfilPemainRef.META_NAMA):
+			data["nama_pemain"] = str(meta.get("nama_pemain", ""))
+		if pemain.has_meta("jantina"):
+			data["jantina"] = str(meta.get("jantina", "lelaki"))
+		if pemain.has_meta(ProfilPemainRef.META_WARNA_KULIT):
+			data["warna_kulit"] = int(meta.get("warna_kulit", 0))
+		if pemain.has_meta(ProfilPemainRef.META_WARNA_RAMBUT):
+			data["warna_rambut"] = int(meta.get("warna_rambut", 0))
+		if pemain.has_meta(ProfilPemainRef.META_GAYA_RAMBUT):
+			data["gaya_rambut"] = meta.get("gaya_rambut", 0)
+	if not NetworkManager.aktif and not SaveManager.profil_penciptaan.is_empty():
+		var simpan: Dictionary = ProfilPemainRef.normalisasi(SaveManager.profil_penciptaan)
+		for k in simpan.keys():
+			if not data.has(k):
+				data[k] = simpan[k]
+	if str(data.get("nama_pemain", "")).strip_edges() == "" \
+			and NetworkManager.aktif and not NetworkManager.mod_server:
+		data["nama_pemain"] = str(NetworkManager.nama).strip_edges()
+	return ProfilPemainRef.normalisasi(data)
+
+func _lapisan_kepala_pemain(nama: String, mat: ShaderMaterial) -> TextureRect:
+	var tr := TextureRect.new()
+	tr.name = nama
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.clip_contents = false
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.material = mat
+	return tr
+
+func _kemas_kini_avatar_pemain() -> void:
+	if _ikon_base_pemain == null or not is_instance_valid(_ikon_base_pemain):
+		return
+	var profil: Dictionary = _profil_pemain_semasa()
+	var tanda: Array = [
+		str(profil.get("nama_pemain", "")),
+		str(profil.get("jantina", "lelaki")),
+		int(profil.get("warna_kulit", 0)),
+		int(profil.get("warna_rambut", 0)),
+		int(profil.get("gaya_rambut", 0)),
+	]
+	if tanda == _tanda_profil_pemain:
+		return
+	_tanda_profil_pemain = tanda
+	var gaya: int = int(profil.get("gaya_rambut", 0))
+	var lap: Dictionary = ProfilPemainRef.lapisan_gaya(gaya)
+	if lap.is_empty():
+		lap = ProfilPemainRef.lapisan_gaya(
+			ProfilPemainRef.gaya_untuk(str(profil.get("jantina", "lelaki"))))
+	_ikon_base_pemain.texture = lap.get("kulit") as Texture2D
+	if _lapisan_rambut_pemain != null and is_instance_valid(_lapisan_rambut_pemain):
+		_lapisan_rambut_pemain.texture = lap.get("rambut") as Texture2D
+	var warna_kulit: Color = ProfilPemainRef.warna_kulit_ke(int(profil.get("warna_kulit", 0)))
+	var warna_rambut: Color = ProfilPemainRef.warna_rambut_ke(int(profil.get("warna_rambut", 0)))
+	if _mat_kulit_pemain != null:
+		_mat_kulit_pemain.set_shader_parameter("mod_lapisan", 1)
+		_mat_kulit_pemain.set_shader_parameter("warna_kulit", warna_kulit)
+		_mat_kulit_pemain.set_shader_parameter("warna_rambut", warna_rambut)
+	if _mat_rambut_pemain != null:
+		_mat_rambut_pemain.set_shader_parameter("mod_lapisan", 2)
+		_mat_rambut_pemain.set_shader_parameter("warna_kulit", warna_kulit)
+		_mat_rambut_pemain.set_shader_parameter("warna_rambut", warna_rambut)
+	var nama: String = str(profil.get("nama_pemain", "")).strip_edges()
+	if nama == "":
+		nama = _nama_pemain_semasa()
+	if _label_nama_pemain != null:
+		_label_nama_pemain.text = "Name : %s" % nama
+	if _label_jantina_pemain != null:
+		var jantina_teks: String = "Female" if str(profil.get("jantina", "lelaki")) == "perempuan" else "Male"
+		_label_jantina_pemain.text = "Gender : %s" % jantina_teks
+
 func _bina_ui_pemain() -> void:
+	_tanda_profil_pemain = []
 	var susun := VBoxContainer.new()
 	susun.name = "VBoxContainer"
 	susun.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -3746,7 +3834,7 @@ func _bina_ui_pemain() -> void:
 	susun.add_theme_constant_override("separation", 2)
 	add_child(susun)
 
-	# Header: nama karakter + PNG base state mengisi separuh kiri.
+	# Header: nama karakter + kepala pemain berlapis mengisi separuh kiri.
 	var header_atas := VBoxContainer.new()
 	header_atas.name = "HeaderInventory"
 	header_atas.add_theme_constant_override("separation", 2)
@@ -3791,22 +3879,62 @@ func _bina_ui_pemain() -> void:
 
 	var baris_header := HBoxContainer.new()
 	baris_header.name = "HeaderBaseState"
-	# Rapatkan bar status dengan PNG astronaut tanpa bertindih.
+	# Rapatkan bar status dengan kepala pemain tanpa bertindih.
 	baris_header.add_theme_constant_override("separation", 2)
 	baris_header.custom_minimum_size = Vector2(0.0, TINGGI_HEADER_PEMAIN)
 	header_atas.add_child(baris_header)
 
-	var ikon_base := TextureRect.new()
-	ikon_base.name = "BaseState"
-	ikon_base.texture = load("res://scene/astro/base_state_player.png")
+	var kolom_avatar := VBoxContainer.new()
+	kolom_avatar.name = "KolomAvatarPemain"
+	kolom_avatar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kolom_avatar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	kolom_avatar.add_theme_constant_override("separation", 1)
+	kolom_avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris_header.add_child(kolom_avatar)
+
+	_mat_kulit_pemain = ShaderMaterial.new()
+	_mat_kulit_pemain.shader = SHADER_WARNA_KEPALA
+	_mat_kulit_pemain.set_shader_parameter("mod_lapisan", 1)
+	_mat_rambut_pemain = ShaderMaterial.new()
+	_mat_rambut_pemain.shader = SHADER_WARNA_KEPALA
+	_mat_rambut_pemain.set_shader_parameter("mod_lapisan", 2)
+
+	# Dua lapisan kepala yang sama seperti skrin Player Creation: kulit (dengan
+	# telinga) di bawah, rambut di atas. BaseState kekal nama nod untuk ujian UI.
+	var ikon_base := _lapisan_kepala_pemain("BaseState", _mat_kulit_pemain)
 	ikon_base.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ikon_base.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ikon_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ikon_base.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	baris_header.add_child(ikon_base)
+	kolom_avatar.add_child(ikon_base)
 	_ikon_base_pemain = ikon_base
+	_lapisan_rambut_pemain = _lapisan_kepala_pemain("LapisanRambut", _mat_rambut_pemain)
+	ikon_base.add_child(_lapisan_rambut_pemain)
+	_lapisan_rambut_pemain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# Tiga bar status (Health/Hunger/Thirsty) di sebelah kanan PNG base state.
+	# Gap kecil antara kepala dengan baris Name, kemudian dua baris teks tema.
+	var jarak_nama := Control.new()
+	jarak_nama.name = "JarakKepalaNama"
+	jarak_nama.custom_minimum_size = Vector2(0.0, 2.0)
+	jarak_nama.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kolom_avatar.add_child(jarak_nama)
+
+	_label_nama_pemain = Label.new()
+	_label_nama_pemain.name = "LabelNamaPemain"
+	_label_nama_pemain.text = "Name : "
+	_label_nama_pemain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_nama_pemain.add_theme_font_size_override("font_size", 7)
+	_label_nama_pemain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kolom_avatar.add_child(_label_nama_pemain)
+
+	_label_jantina_pemain = Label.new()
+	_label_jantina_pemain.name = "LabelJantinaPemain"
+	_label_jantina_pemain.text = "Gender : "
+	_label_jantina_pemain.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_jantina_pemain.add_theme_font_size_override("font_size", 7)
+	_label_jantina_pemain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kolom_avatar.add_child(_label_jantina_pemain)
+	_kemas_kini_avatar_pemain()
+
+	# Tiga bar status (Health/Hunger/Thirsty) di sebelah kanan kepala pemain.
 	# UI Equipment / Tools & Weapon ganti ruang stat ini dengan kotak slot.
 	if _slot_ganti_aktif():
 		var ruang_slot := VBoxContainer.new()

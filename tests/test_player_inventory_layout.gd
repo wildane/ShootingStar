@@ -5,6 +5,7 @@ extends Node2D
 ## MP: --mod=mp --url=ws://127.0.0.1:8899 (perlu fixture /tmp/inv_layout_mp)
 
 const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
+const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
 
 class VitalPalsu extends Node:
 	var hp: float = 10.0
@@ -23,6 +24,7 @@ var _init: bool = false
 var _layar: Control = null
 var _ui: Control = null
 var _panel: Control = null
+var _profil_ujian: Dictionary = {}
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
@@ -89,6 +91,11 @@ func _bil_berisi(grid: GridContainer) -> int:
 			n += 1
 	return n
 
+func _sama_warna(a, b: Color) -> bool:
+	if not (a is Color):
+		return false
+	return (a as Color).is_equal_approx(b)
+
 func _semak_susun(panel: Control, awalan: String) -> void:
 	var pr: Rect2 = panel.get_global_rect()
 	var vr: Rect2 = get_viewport().get_visible_rect()
@@ -99,11 +106,12 @@ func _semak_susun(panel: Control, awalan: String) -> void:
 		"%s2: panel muat skrin 280x480 (rect %s)" % [awalan, str(pr)])
 
 	# --- Bar status: tiada kotak/outline, ikon/label/nilai/bar kekal, rapat
-	# dengan PNG astronaut tanpa bertindih atau terpotong.
+	# dengan kepala pemain tanpa bertindih atau terpotong.
 	var base := panel.find_child("BaseState", true, false) as TextureRect
+	var rambut := panel.find_child("LapisanRambut", true, false) as TextureRect
 	var stat := panel.find_child("RuangStatPemain", true, false) as Control
-	_semak(base != null and stat != null and base.texture != null,
-		"%s3: PNG astronaut dan ruang status wujud" % awalan)
+	_semak(base != null and stat != null and base.texture != null and rambut != null,
+		"%s3: kepala berlapis dan ruang status wujud" % awalan)
 	var base_r: Rect2 = base.get_global_rect()
 	var stat_r: Rect2 = stat.get_global_rect()
 	var tex: Texture2D = base.texture
@@ -111,11 +119,53 @@ func _semak_susun(panel: Control, awalan: String) -> void:
 	var gambar_r := Rect2(base_r.position.x + (base_r.size.x - lebar_gambar) * 0.5,
 		base_r.position.y, lebar_gambar, base_r.size.y)
 	_semak(stat_r.position.x >= base_r.end.x - 0.01,
-		"%s4: ruang status tidak bertindih kotak PNG (stat %.1f >= PNG %.1f)"
+		"%s4: ruang status tidak bertindih kepala (stat %.1f >= kepala %.1f)"
 		% [awalan, stat_r.position.x, base_r.end.x])
-	_semak(not stat_r.intersects(gambar_r) and stat_r.position.x - gambar_r.end.x <= 16.0,
-		"%s5: status rapat dengan PNG tetapi tidak bertindih (jarak %.1f px)"
+	_semak(not stat_r.intersects(gambar_r) and stat_r.position.x - gambar_r.end.x <= 30.0,
+		"%s5: kepala tidak bertindih status dan masih rapat (jarak %.1f px)"
 		% [awalan, stat_r.position.x - gambar_r.end.x])
+	var gaya_uji: int = int(_profil_ujian.get("gaya_rambut", ProfilRef.gaya_untuk("lelaki")))
+	var lap_uji: Dictionary = ProfilRef.lapisan_gaya(gaya_uji)
+	var akhiran_k: String = "lapisan/%s/kepala_%d_kulit.png" % [str(lap_uji.get("jantina", "lelaki")), gaya_uji]
+	var akhiran_r: String = "lapisan/%s/kepala_%d_rambut.png" % [str(lap_uji.get("jantina", "lelaki")), gaya_uji]
+	var path_k: String = base.texture.resource_path if base.texture != null else ""
+	var path_r: String = rambut.texture.resource_path if rambut != null and rambut.texture != null else ""
+	var mat_k: ShaderMaterial = base.material as ShaderMaterial
+	var mat_r: ShaderMaterial = null
+	if rambut != null and rambut.material is ShaderMaterial:
+		mat_r = rambut.material as ShaderMaterial
+	var kulit_uji: int = int(_profil_ujian.get("warna_kulit", 0))
+	var warna_rambut_uji: int = int(_profil_ujian.get("warna_rambut", 0))
+	_semak(path_k.ends_with(akhiran_k) and path_r.ends_with(akhiran_r)
+			and mat_k != null and mat_r != null
+			and int(mat_k.get_shader_parameter("mod_lapisan")) == 1
+			and int(mat_r.get_shader_parameter("mod_lapisan")) == 2
+			and _sama_warna(mat_k.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(kulit_uji))
+			and _sama_warna(mat_k.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(warna_rambut_uji))
+			and _sama_warna(mat_r.get_shader_parameter("warna_kulit"), ProfilRef.warna_kulit_ke(kulit_uji))
+			and _sama_warna(mat_r.get_shader_parameter("warna_rambut"), ProfilRef.warna_rambut_ke(warna_rambut_uji)),
+		"%s5b: kulit + rambut guna lapisan dan warna pilihan (%s | %s)" % [awalan, path_k, path_r])
+	var nama_pemain := panel.find_child("LabelNamaPemain", true, false) as Label
+	var jantina_pemain := panel.find_child("LabelJantinaPemain", true, false) as Label
+	var nama_uji: String = str(_profil_ujian.get("nama_pemain", "Player"))
+	var gender_uji: String = "Female" if str(_profil_ujian.get("jantina", "lelaki")) == "perempuan" else "Male"
+	_semak(nama_pemain != null and jantina_pemain != null
+			and nama_pemain.text == "Name : %s" % nama_uji
+			and jantina_pemain.text == "Gender : %s" % gender_uji
+			and nama_pemain.get_theme_color("font_color").is_equal_approx(Color(0.82, 0.95, 1.0, 1.0)),
+		"%s5c: teks Name/Gender betul dan ikut tema cyan (%s | %s)" % [awalan,
+			nama_pemain.text if nama_pemain != null else "tiada",
+			jantina_pemain.text if jantina_pemain != null else "tiada"])
+	if nama_pemain != null and jantina_pemain != null and base != null:
+		var nr: Rect2 = nama_pemain.get_global_rect()
+		var jr: Rect2 = jantina_pemain.get_global_rect()
+		var gap_kepala: float = nr.position.y - base_r.end.y
+		_semak(gap_kepala >= -0.01 and gap_kepala <= 8.0
+				and jr.position.y >= nr.end.y - 0.01
+				and pr.encloses(nr) and pr.encloses(jr)
+				and nr.end.x <= stat_r.position.x + 0.5,
+			"%s5d: Name/Gender di bawah kepala dengan gap kecil dan tidak bertindih (gap %.1f px)"
+			% [awalan, gap_kepala])
 	var jangka := [["Health", "10.0 / 10.0"], ["Hunger", "100.0 / 100.0"], ["Thirsty", "100.0 / 100.0"]]
 	var status_ok := true
 	var kotak_ok := true
@@ -271,6 +321,15 @@ func _jalan_sp() -> void:
 	var status := StatusPalsu.new()
 	status.name = "StatusPemain"
 	pemain.add_child(status)
+	_profil_ujian = {
+		"nama_pemain": "Wildan", "jantina": "lelaki",
+		"warna_kulit": 2, "warna_rambut": 4, "gaya_rambut": 30,
+	}
+	pemain.set_meta("nama_pemain", "Wildan")
+	pemain.set_meta("jantina", "lelaki")
+	pemain.set_meta("warna_kulit", 2)
+	pemain.set_meta("warna_rambut", 4)
+	pemain.set_meta("gaya_rambut", 30)
 
 	_layar = Control.new()
 	_layar.name = "LayarUji"
@@ -329,6 +388,19 @@ func _jalan_mp() -> void:
 	_semak(dapat and inv.senarai_barang.size() == 25,
 		"mpA1: inventori MP disegerakkan (25 item, ada %d)" % inv.senarai_barang.size())
 	_semak(not _ui.visible, "mpA2: panel HUD bermula tersembunyi")
+	_profil_ujian = {
+		"nama_pemain": "Layout", "jantina": "perempuan",
+		"warna_kulit": 4, "warna_rambut": 6, "gaya_rambut": 88,
+	}
+	for p in get_tree().get_nodes_in_group("Player"):
+		if p is Node and bool(p.get_meta("local", false)):
+			p.set_meta("jantina", "perempuan")
+			p.set_meta("warna_kulit", 4)
+			p.set_meta("warna_rambut", 6)
+			p.set_meta("gaya_rambut", 88)
+			if p.has_meta("nama_pemain"):
+				p.remove_meta("nama_pemain")
+			break
 	_ui.call("show_inventory")
 	await _tunggu(160)
 	_panel = _ui.get("_panel") as Control
