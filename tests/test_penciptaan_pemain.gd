@@ -386,6 +386,12 @@ func _semak_preview(skrin: Control, folder: String, gaya: int, kulit: int, rambu
 		and lap_k.size.is_equal_approx(pratonton.size) \
 		and lap_r.size.is_equal_approx(pratonton.size)
 	var nisbah: float = pratonton.size.x / maxf(pratonton.size.y, 1.0)
+	var tiada_clip: bool = pratonton != null and not pratonton.clip_contents
+	var induk: Node = pratonton.get_parent() if pratonton != null else null
+	while induk != null:
+		if induk is Control and (induk as Control).clip_contents:
+			tiada_clip = false
+		induk = induk.get_parent()
 	var susunan_ok: bool = saiz_ok and pratonton.get_child_count() == 2 \
 		and pratonton.get_child(0) == lap_k and pratonton.get_child(1) == lap_r \
 		and absf(nisbah - NISBAH_KEPALA_UJI) <= 0.01 \
@@ -395,7 +401,7 @@ func _semak_preview(skrin: Control, folder: String, gaya: int, kulit: int, rambu
 		and lap_r.texture.get_size() == Vector2(300.0, 340.0) \
 		and lap_k.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED \
 		and lap_r.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED \
-		and not lap_k.clip_contents and not lap_r.clip_contents
+		and not lap_k.clip_contents and not lap_r.clip_contents and tiada_clip
 	var mat_k := lap_k.material as ShaderMaterial if lap_k != null else null
 	var mat_r := lap_r.material as ShaderMaterial if lap_r != null else null
 	var shader_ok: bool = mat_k != null and mat_r != null \
@@ -408,13 +414,34 @@ func _semak_preview(skrin: Control, folder: String, gaya: int, kulit: int, rambu
 	_semak(susunan_ok and path_k.ends_with(akhiran_k) and path_r.ends_with(akhiran_r) and shader_ok,
 		label + " (%s | %s)" % [path_k, path_r])
 
+func _warna_shader_lapisan(c: Color, kulit: bool, sasaran: Color, mod_lapisan: int) -> Color:
+	var lum: float = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+	var lapisan_rambut: bool = (not kulit) and mod_lapisan == 2
+	var asas: float = 0.82 if kulit else (0.58 if lapisan_rambut else 0.50)
+	var skala: float
+	if lapisan_rambut:
+		skala = clampf(lum / asas, 0.38, 1.12)
+	else:
+		skala = clampf(lum / asas, 0.45, 1.35)
+	var w: Color = sasaran * skala
+	var sorot: float
+	if lapisan_rambut:
+		sorot = smoothstep(0.72, 0.97, lum) * 0.10
+	else:
+		sorot = smoothstep(0.68, 0.95, lum) * (0.06 if kulit else 0.18)
+	w = w.lerp(Color.WHITE, sorot)
+	return Color(clampf(w.r, 0.0, 1.0), clampf(w.g, 0.0, 1.0), clampf(w.b, 0.0, 1.0), 1.0)
+
 func _semak_aset_kepala() -> void:
 	# Semua 79 style: PNG 300x340, telinga baharu pada lapisan kulit (bbox lebih
 	# lebar dari rambut), muka Style 26 (fail 65) lut sinar pada lapisan rambut.
+	# Hujung atas rambut mesti ada margin (tidak terpotong rata) dan asset rambut
+	# bergaris (Style 7 fail 16, Style 72 fail 85) mesti ada isi untuk ditint.
 	var semua: Array[int] = ProfilRef.senarai_semua_gaya()
 	var saiz_ok: bool = true
 	var telinga_ok: bool = true
 	var kulit_ada: bool = true
+	var atas_ok: bool = true
 	for st in semua:
 		var g: String = ProfilRef.jantina_untuk_gaya(st)
 		var kp: String = "res://assets/aurora/cutout/kepala_variasi/lapisan/%s/kepala_%d_kulit.png" % [g, st]
@@ -426,6 +453,11 @@ func _semak_aset_kepala() -> void:
 			continue
 		if ik.get_size() != Vector2i(300, 340) or ir.get_size() != Vector2i(300, 340):
 			saiz_ok = false
+		# Hujung atas PNG rambut tidak boleh menyentuh baris 0 (terpotong rata).
+		for x in range(300):
+			if ir.get_pixel(x, 0).a > 0.12:
+				atas_ok = false
+				break
 		# Telinga baharu: lapisan kulit melebar sampai x <= 12 dan x >= 288
 		# (aset lama hanya 22..278); ada kawasan kulit terlihat di luar rambut.
 		var min_k: int = 300
@@ -448,6 +480,8 @@ func _semak_aset_kepala() -> void:
 		"C6a: semua 79 style ada lapisan kulit+rambut PNG 300x340")
 	_semak(telinga_ok and kulit_ada,
 		"C6b: telinga baharu pada lapisan kulit semua style; kawasan kulit terlihat cukup")
+	_semak(atas_ok,
+		"C6d: semua 79 style rambut ada margin atas (tiada hujung terpotong rata pada baris 0)")
 	var k65 := Image.new()
 	var r65 := Image.new()
 	k65.load(ProjectSettings.globalize_path("res://assets/aurora/cutout/kepala_variasi/lapisan/lelaki/kepala_65_kulit.png"))
@@ -459,6 +493,26 @@ func _semak_aset_kepala() -> void:
 		and k65.get_pixel(100, 200).a > 0.9 and r65.get_pixel(100, 200).a < 0.05 \
 		and r65.get_pixel(35, 200).a > 0.9 and r83.get_pixel(150, 200).a < 0.05
 	_semak(muka65, "C6c: Style 26 (fail 65) bukaan muka ikut Skin Tone; rambut hanya cincin rambut")
+	var k16 := Image.new()
+	var r16 := Image.new()
+	k16.load(ProjectSettings.globalize_path("res://assets/aurora/cutout/kepala_variasi/lapisan/lelaki/kepala_16_kulit.png"))
+	r16.load(ProjectSettings.globalize_path("res://assets/aurora/cutout/kepala_variasi/lapisan/lelaki/kepala_16_rambut.png"))
+	var r85 := Image.new()
+	r85.load(ProjectSettings.globalize_path("res://assets/aurora/cutout/kepala_variasi/lapisan/perempuan/kepala_85_rambut.png"))
+	var isi_rambut: bool = r16.get_pixel(37, 150).a > 0.9 and r16.get_pixel(37, 150).r < 0.5 \
+		and r16.get_pixel(100, 200).a < 0.05 and r85.get_pixel(85, 100).a > 0.9 \
+		and r85.get_pixel(150, 190).a < 0.05
+	_semak(isi_rambut, "C6e: Style 7 (fail 16) dan Style 72 (fail 85) ada isi rambut untuk ditint, bukaan muka kekal lut sinar")
+	# Kontras tint rambut cerah (kuning, putih, kelabu) vs kulit cerah Style 7.
+	var kontras_ok: bool = true
+	var kulit_cerah: Color = _warna_shader_lapisan(k16.get_pixel(150, 200), true, ProfilRef.warna_kulit_ke(0), 1)
+	var lum_kulit: float = 0.299 * kulit_cerah.r + 0.587 * kulit_cerah.g + 0.114 * kulit_cerah.b
+	for idx: int in [12, 11, 7]:
+		var rambut_hasil: Color = _warna_shader_lapisan(r16.get_pixel(37, 150), false, ProfilRef.warna_rambut_ke(idx), 2)
+		var lum_rambut: float = 0.299 * rambut_hasil.r + 0.587 * rambut_hasil.g + 0.114 * rambut_hasil.b
+		if absf(lum_rambut - lum_kulit) < 0.30:
+			kontras_ok = false
+	_semak(kontras_ok, "C6f: tint rambut kuning/putih/kelabu Style 7 kontras jelas dengan kulit cerah")
 
 func _uji_skrin_portrait() -> void:
 	# Tiru skrin portrait iPhone 11 (logik kanvas 280 x 606).
@@ -669,6 +723,16 @@ func _uji_skrin_cipta() -> void:
 		"C12a: style terakhir senarai dilabel Style 79 / 79 (%s)" % _label_gaya(skrin))
 	_semak_preview(skrin, "perempuan", GAYA_UJI_PEREMPUAN, 0, 1,
 		"C12: style %d boleh dipilih dan guna lapisan perempuan" % GAYA_UJI_PEREMPUAN)
+	# Style 32 / 79 (fail 91): hujung atas PNG tidak terpotong dalam preview.
+	_tekan_tombol(skrin, "ButangLelaki")
+	await _tunggu(40)
+	_pilih_gaya_anak_panah(skrin, 91)
+	_tekan_tombol(skrin, "Rambut12")
+	await get_tree().process_frame
+	_semak(_label_gaya(skrin) == "Style 32 / 79",
+		"C12b: Style 32 / 79 boleh dipilih untuk semakan preview")
+	_semak_preview(skrin, "lelaki", 91, 0, 12,
+		"C12c: Style 32 / 79 (fail 91) rambut kuning papar PNG penuh tanpa clip")
 
 	# Back membatalkan.
 	var batal: Array = [0]

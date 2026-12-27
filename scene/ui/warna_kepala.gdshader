@@ -28,10 +28,15 @@ void fragment() {
 	if (kulit || rambut) {
 		float lum = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 		vec3 sasaran = kulit ? warna_kulit.rgb : warna_rambut.rgb;
-		float asas = kulit ? 0.82 : 0.50;
-		float skala = clamp(lum / asas, 0.45, 1.35);
+		bool lapisan_rambut = rambut && mod_lapisan == 2;
+		float asas = kulit ? 0.82 : (lapisan_rambut ? 0.58 : 0.50);
+		float skala = lapisan_rambut
+			? clamp(lum / asas, 0.38, 1.12)
+			: clamp(lum / asas, 0.45, 1.35);
 		vec3 w = sasaran * skala;
-		float sorot = smoothstep(0.68, 0.95, lum) * (kulit ? 0.06 : 0.18);
+		float sorot = lapisan_rambut
+			? smoothstep(0.72, 0.97, lum) * 0.10
+			: smoothstep(0.68, 0.95, lum) * (kulit ? 0.06 : 0.18);
 		w = mix(w, vec3(1.0), sorot);
 		c.rgb = clamp(w, vec3(0.0), vec3(1.0));
 	}

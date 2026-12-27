@@ -301,6 +301,7 @@ func _bina_popup() -> void:
 	pop_pratonton.name = "PopPratonton"
 	pop_pratonton.custom_minimum_size = Vector2(SAIZ_PRATONTON_POPUP * NISBAH_KEPALA, SAIZ_PRATONTON_POPUP)
 	pop_pratonton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pop_pratonton.clip_contents = false
 	pop_pratonton.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	isi.add_child(pop_pratonton)
 
