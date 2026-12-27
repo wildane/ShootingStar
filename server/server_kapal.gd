@@ -862,6 +862,95 @@ func _kapal_bina(id: int, data: Dictionary) -> void:
 func _kapal_klien_sah(id: int) -> bool:
 	return id > 0 and _klien.has(id) and _email_klien(id) != ""
 
+## Id kapal stabil yang sedang menunggang klien ini (0 jika tiada/rosak).
+func _kapal_id_penunggang_klien(id: int) -> int:
+	for kid in _kapal.keys():
+		var k: Dictionary = _kapal[kid]
+		if int(k.get("penunggang", 0)) == id and not bool(k.get("rosak", false)) \
+				and not bool(k.get("scrap", false)):
+			return int(kid)
+	return 0
+
+## Kemas kini rekod lokasi email dengan status dalam kapal (dalam_kapal +
+## kapal_id stabil) dan posisi kapal semasa. simpan_segera untuk naik/turun.
+func _kapal_kemas_kini_rekod_klien(id: int, simpan_segera: bool = false) -> void:
+	if not _klien.has(id):
+		return
+	var email := _email_klien(id)
+	if email == "" or not SkripNetwork.email_sah(email):
+		return
+	var klien: Dictionary = _klien[id]
+	if not bool(klien.get("pos_dihantar", false)):
+		return
+	var kid := _kapal_id_penunggang_klien(id)
+	klien["dalam_kapal"] = kid > 0
+	klien["kapal_id"] = kid
+	if kid > 0:
+		var k: Dictionary = _kapal[kid]
+		var pos_k := Vector2(float(k["x"]), float(k["y"]))
+		klien["pos"] = pos_k
+		klien["pos_dihantar"] = true
+		klien["lokasi"] = pos_k
+	_lokasi_klien[email] = _rekod_lokasi_dari_klien(klien)
+	_kotor = true
+	if simpan_segera:
+		_simpan_lokasi()
+
+## Pulihkan penunggang daripada rekod lokasi pada join/relog/restart.
+## Pulangkan id kapal jika berjaya; 0 jika kapal tiada/rosak/diduduki pemain lain.
+func _kapal_pulihkan_penunggang(id: int, rekod: Dictionary) -> int:
+	if not _klien.has(id):
+		return 0
+	var email := _email_klien(id)
+	if email == "":
+		return 0
+	var dalam := bool(rekod.get("dalam_kapal", false))
+	var kid := int(rekod.get("kapal_id", 0))
+	if not dalam:
+		# Klien grace mungkin masih memegang kapal dalam rekod sesi.
+		if bool(_klien[id].get("dalam_kapal", false)) and int(_klien[id].get("kapal_id", 0)) > 0:
+			dalam = true
+			kid = int(_klien[id].get("kapal_id", 0))
+		else:
+			var kid_semasa := _kapal_id_penunggang_klien(id)
+			if kid_semasa > 0:
+				dalam = true
+				kid = kid_semasa
+	if not dalam or kid <= 0 or not _kapal.has(kid):
+		return 0
+	var k: Dictionary = _kapal[kid]
+	if bool(k.get("rosak", false)) or bool(k.get("scrap", false)):
+		return 0
+	var peng_lama := int(k.get("penunggang", 0))
+	if peng_lama != 0 and peng_lama != id:
+		if _kapal_klien_sah(peng_lama):
+			return 0
+		_kapal_reset_penunggang(k)
+	# Sama seperti _kapal_naik: penunggang sah, input/gerakan lama dikosongkan.
+	k["penunggang"] = id
+	k["input"] = Vector2.ZERO
+	k["input_masa"] = 0.0
+	k["bergerak"] = false
+	k["vx"] = 0.0
+	k["vy"] = 0.0
+	k["rv"] = 0.0
+	if str(k.get("jenis", "")) == "kapal_kecil":
+		k["railgun_aktif"] = false
+		k["masa_tembak"] = 0.0
+	if has_method("_dron_off_untuk_kapal"):
+		call("_dron_off_untuk_kapal", id)
+	var pos_k := Vector2(float(k["x"]), float(k["y"]))
+	_klien[id]["dalam_kapal"] = true
+	_klien[id]["kapal_id"] = kid
+	_klien[id]["pos"] = pos_k
+	_klien[id]["pos_dihantar"] = true
+	_klien[id]["lokasi"] = pos_k
+	_kapal_kotor = true
+	_simpan_kapal()
+	_lokasi_klien[email] = _rekod_lokasi_dari_klien(_klien[id])
+	_simpan_lokasi()
+	return kid
+
 ## Kosongkan penunggang dan input/gerakan basi pada satu kapal (semua jenis).
 func _kapal_reset_penunggang(k: Dictionary) -> void:
 	k["penunggang"] = 0
@@ -928,6 +1017,7 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 		call("_dron_off_untuk_kapal", id)
 	_kapal_kotor = true
 	_simpan_kapal()
+	_kapal_kemas_kini_rekod_klien(id, true)
 	_hantar_kapal()
 	# Siar animasi teleport naik kapal kepada pemandu dan semua pemerhati.
 	_siar_kesan({
@@ -981,6 +1071,7 @@ func _kapal_keluar_untuk_respawn(id: int) -> void:
 	if _klien.has(id):
 		_klien[id]["dalam_kapal"] = false
 		_klien[id]["kapal_id"] = 0
+		_kapal_kemas_kini_rekod_klien(id, true)
 	if has_method("_dron_off_untuk_kapal"):
 		call("_dron_off_untuk_kapal", id)
 	if berubah:
@@ -1047,8 +1138,11 @@ func _kapal_keluar(id: int, _data: Dictionary) -> void:
 			berjaya = true
 	_klien[id]["dalam_kapal"] = false
 	_klien[id]["kapal_id"] = 0
+	if berjaya:
+		_klien[id]["lokasi"] = pos_keluar
 	if has_method("_dron_off_untuk_kapal"):
 		call("_dron_off_untuk_kapal", id)
+	_kapal_kemas_kini_rekod_klien(id, true)
 	_hantar_kapal()
 	if berjaya:
 		# Siar animasi teleport keluar kapal kepada pemandu dan semua pemerhati.
@@ -1122,8 +1216,10 @@ func _kapal_rosakkan_oleh_mob(k: Dictionary) -> void:
 	if peng > 0 and _klien.has(peng):
 		_klien[peng]["pos"] = pos_keluar
 		_klien[peng]["pos_dihantar"] = true
+		_klien[peng]["lokasi"] = pos_keluar
 		_klien[peng]["dalam_kapal"] = false
 		_klien[peng]["kapal_id"] = 0
+		_kapal_kemas_kini_rekod_klien(peng, true)
 		if has_method("_dron_off_untuk_kapal"):
 			call("_dron_off_untuk_kapal", peng)
 	# Bunyi kapal musnah sama seperti SpaceshipActual._rosakkan_kapal singleplayer.
@@ -1214,6 +1310,10 @@ func _kapal_pos(id: int, data: Dictionary) -> void:
 	_klien[id]["pos_dihantar"] = true
 	_klien[id]["dalam_kapal"] = true
 	_klien[id]["kapal_id"] = kid
+	# Simpan rekod lokasi secara berkala bila kapal bergerak jauh (2 px).
+	var lokasi_lama: Vector2 = _klien[id].get("lokasi", pos)
+	if pos.distance_to(lokasi_lama) >= JARAK_SIMPAN_LOKASI:
+		_kapal_kemas_kini_rekod_klien(id)
 	var nod = _kapal_nod.get(kid)
 	if nod != null and is_instance_valid(nod) and nod is Node2D:
 		(nod as Node2D).global_position = pos
@@ -1544,6 +1644,8 @@ func _kapal_selesai_scrap(kid: int, k: Dictionary) -> void:
 		if int(_klien[cid].get("kapal_id", 0)) == kid:
 			_klien[cid]["dalam_kapal"] = false
 			_klien[cid]["kapal_id"] = 0
+			_klien[cid]["lokasi"] = _klien[cid].get("pos", Vector2.ZERO)
+			_kapal_kemas_kini_rekod_klien(int(cid))
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_kapal()
@@ -1743,6 +1845,8 @@ func _kapal_despawn_rosak(kid: int, k: Dictionary) -> void:
 		if int(_klien[cid].get("kapal_id", 0)) == kid:
 			_klien[cid]["dalam_kapal"] = false
 			_klien[cid]["kapal_id"] = 0
+			_klien[cid]["lokasi"] = _klien[cid].get("pos", Vector2.ZERO)
+			_kapal_kemas_kini_rekod_klien(int(cid))
 	_kapal_kotor = true
 	_simpan_kapal()
 	_hantar_kapal()
@@ -1817,10 +1921,14 @@ func _tick_kapal(delta: float) -> void:
 			if float(k["masa_rehat"]) >= JEDA_PULIH:
 				k["tenaga"] = minf(float(k["tenaga_maks"]), float(k["tenaga"]) + TENAGA_PULIH * delta)
 		if peng > 0 and _klien.has(peng):
-			_klien[peng]["pos"] = Vector2(float(k["x"]), float(k["y"]))
+			var pos_peng := Vector2(float(k["x"]), float(k["y"]))
+			_klien[peng]["pos"] = pos_peng
 			_klien[peng]["pos_dihantar"] = true
 			_klien[peng]["dalam_kapal"] = true
 			_klien[peng]["kapal_id"] = int(id)
+			var lokasi_peng: Vector2 = _klien[peng].get("lokasi", pos_peng)
+			if pos_peng.distance_to(lokasi_peng) >= JARAK_SIMPAN_LOKASI:
+				_kapal_kemas_kini_rekod_klien(peng)
 		k["masa_tembak"] = maxf(0.0, float(k.get("masa_tembak", 0.0)) - delta)
 		if str(k["jenis"]) == "kapal_kecil":
 			_tick_railgun_kapal(k, delta, peng)

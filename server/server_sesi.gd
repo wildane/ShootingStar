@@ -390,11 +390,33 @@ func _process(delta: float) -> void:
 				var pos_awal: Dictionary
 				var pertama_kali := not _lokasi_klien.has(email)
 				if not pertama_kali:
-					pos_awal = _lokasi_klien[email]
+					pos_awal = (_lokasi_klien[email] as Dictionary).duplicate(true)
 				else:
 					# Akaun baharu: mula di kawasan binaan server supaya terus nampak
 					# semua objek dikongsi tanpa perlu berjalan jauh atau relog.
 					pos_awal = _pos_awal_pemain_baru()
+				# Relog/restart: pulangkan pemain ke kapal tersimpan jika masih sah.
+				# Ini guna laluan yang sama dengan naik kapal (penunggang kapal +
+				# snapshot kapal), bukan teleport baharu.
+				var mahu_dalam := bool(pos_awal.get("dalam_kapal", false))
+				var kid_pulih := 0
+				if has_method("_kapal_pulihkan_penunggang"):
+					kid_pulih = int(call("_kapal_pulihkan_penunggang", id, pos_awal))
+				if kid_pulih > 0 and _lokasi_klien.has(email):
+					pos_awal = (_lokasi_klien[email] as Dictionary).duplicate(true)
+				elif mahu_dalam:
+					# Kapal sudah tiada/rosak: spawn normal di lokasi selamat (platform).
+					var pos_selamat := PlatformSpawnRef.POSISI_SPAWN
+					_klien[id]["pos"] = pos_selamat
+					_klien[id]["pos_dihantar"] = true
+					_klien[id]["lokasi"] = pos_selamat
+					_klien[id]["state"] = "base"
+					_klien[id]["dalam_kapal"] = false
+					_klien[id]["kapal_id"] = 0
+					_lokasi_klien[email] = _rekod_lokasi_dari_klien(_klien[id])
+					_kotor = true
+					_simpan_lokasi()
+					pos_awal = (_lokasi_klien[email] as Dictionary).duplicate(true)
 				_hantar(id, {"type": "pos_tersimpan", "pos_tersimpan": pos_awal,
 					"spawn_pertama": pertama_kali})
 				_hantar_inventori(id)

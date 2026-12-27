@@ -629,9 +629,13 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 	var kepala := int(klien.get("kepala", 87))
 	if kepala < 81 or kepala > 90:
 		kepala = 87
+	var dalam_kapal := bool(klien.get("dalam_kapal", false))
+	var kapal_id := maxi(int(klien.get("kapal_id", 0)), 0) if dalam_kapal else 0
 	var hasil: Dictionary = {
 		"x": p.x, "y": p.y,
 		"state": "angkasa" if str(klien.get("state", "base")) == "angkasa" else "base",
+		"dalam_kapal": dalam_kapal,
+		"kapal_id": kapal_id,
 		"aurora": int(klien.get("aurora", 0)),
 		"peralatan": _normalis_peralatan_mp(klien.get("peralatan", {})),
 		"tool_weapon": _normalis_tool_weapon_mp(klien.get("tool_weapon", {})),
@@ -800,6 +804,8 @@ func _muat_lokasi() -> void:
 			var rekod_masuk: Dictionary = {
 				"lokasi": Vector2(float(v.get("x", 0.0)), float(v.get("y", 0.0))),
 				"state": str(v.get("state", "base")),
+				"dalam_kapal": bool(v.get("dalam_kapal", false)),
+				"kapal_id": maxi(int(v.get("kapal_id", 0)), 0),
 				"aurora": v.get("aurora", 0),
 				"peralatan": v.get("peralatan", {}),
 				"tool_weapon": v.get("tool_weapon", {}),
