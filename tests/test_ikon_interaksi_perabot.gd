@@ -195,9 +195,17 @@ func _uji_sp() -> void:
 		"SP8: tekan ikon membuka UI Smelter, bukan Storage")
 	await _tunggu(40)
 	_semak(not _butang.visible, "SP9: UI perabot terbuka -> ikon disembunyikan")
+	var kolum_hud: Control = _ikon.get("_kolum") as Control
+	var lapis_smelter: CanvasLayer = _smelter.get_node("CanvasLayer") as CanvasLayer
+	_semak(kolum_hud != null and not kolum_hud.visible
+			and _ikon.layer < lapis_smelter.layer,
+		"SP9b: UI perabot terbuka -> seluruh HUD kanan tersembunyi dan berada di bawah lapisan panel")
 	_tutup_menu(_smelter)
 	await _tunggu(80)
 	_semak(_butang.visible, "SP10: UI ditutup -> ikon muncul semula")
+	_semak(kolum_hud != null and kolum_hud.visible
+			and kolum_hud.modulate.a > 0.99,
+		"SP10b: UI perabot ditutup -> seluruh HUD kanan kembali kelihatan")
 
 	# Tukar jarak: Storage lebih dekat -> ikon bertukar dan buka UI Storage.
 	_storan.global_position = Vector2(0.0, 10.0)
@@ -263,7 +271,16 @@ func _uji_sp() -> void:
 		"SP22: ikon Kitchen berbeza daripada Smelter/Fabricator")
 	_butang.pressed.emit()
 	_semak(_nkitchen.get("menu_ui").visible, "SP23: tekan ikon membuka UI Kitchen neutral")
+	await _tunggu(40)
+	var lapis_kitchen: CanvasLayer = _nkitchen.get_node("CanvasLayer") as CanvasLayer
+	_semak(kolum_hud != null and not kolum_hud.visible
+			and lapis_kitchen.layer == LapisanPanelUI.LAPIS_PANEL
+			and _ikon.layer < lapis_kitchen.layer,
+		"SP23b: Kitchen terbuka -> HUD kanan di bawah panel dan semua ikon tersembunyi")
 	_tutup_menu(_nkitchen)
+	await _tunggu(80)
+	_semak(kolum_hud != null and kolum_hud.visible,
+		"SP23c: Kitchen ditutup -> seluruh HUD kanan kembali kelihatan")
 	_nkitchen.set("player_dekat", false)
 	await _tunggu(60)
 

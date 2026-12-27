@@ -40,7 +40,7 @@ shape = SubResource("RectangleShape2D_area")
 metadata/_edit_lock_ = true
 
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
-layer = 10
+layer = 200
 
 [node name="Pusat" type="CenterContainer" parent="CanvasLayer"]
 anchors_preset = 15

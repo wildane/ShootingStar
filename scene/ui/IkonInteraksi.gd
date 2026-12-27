@@ -291,11 +291,13 @@ func _kemas_kini() -> void:
 	var kapal_aktif: bool = kapal_set_aktif(self)
 	if _kolum != null and is_instance_valid(_kolum):
 		_atur_set_pemain(not kapal_aktif)
+	var ui_terbuka: bool = LapisanPanelUI.ui_dikunci(self) or KetukanDunia.ada_ui_terbuka(self)
+	_atur_kolum_ui(ui_terbuka)
 	if kapal_aktif:
 		_sembunyi()
 		_tutup_expand()
 		return
-	if LapisanPanelUI.ui_dikunci(self) or KetukanDunia.ada_ui_terbuka(self):
+	if ui_terbuka:
 		_sembunyi()
 		_tutup_expand()
 		return
@@ -417,6 +419,19 @@ func _selesaikan_pudar_pemain() -> void:
 	if _kolum != null and is_instance_valid(_kolum):
 		_kolum.modulate.a = 0.0
 		_kolum.visible = false
+
+## HUD kanan berada di bawah panel perabot/UI: sembunyi seluruh lajur semasa
+## panel terbuka dan pulihkan bila ditutup tanpa ubah saiz/kedudukan/rupa.
+func _atur_kolum_ui(ui_terbuka: bool) -> void:
+	if _kolum == null or not is_instance_valid(_kolum):
+		return
+	if ui_terbuka:
+		_kolum.visible = false
+	elif _set_pemain_aktif:
+		if not _kolum.visible:
+			_kolum.visible = true
+		if _tween_kolum == null or not _tween_kolum.is_valid():
+			_kolum.modulate.a = 1.0
 
 func _set_sasaran(nod: Node, jenis: String) -> void:
 	_sasaran = nod
