@@ -15,6 +15,7 @@ const IKON := preload("res://scene/ui/IkonInteraksi.gd")
 const INVENTORI_UI := preload("res://scene/Inventory/PlayerInventory.tscn")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const DurRef := preload("res://scene/Item/Durability.gd")
 
 const IKON_TANGAN_KANAN := "res://scene/ui/ikon/butang_tangan_kanan.png"
 const IKON_TANGAN_KIRI := "res://scene/ui/ikon/butang_tangan_kiri.png"
@@ -94,12 +95,15 @@ func _buat_pemain(nama: String, pos: Vector2, tempatan: bool) -> CharacterBody2D
 		p.add_child(status)
 	return p
 
-func _item(id: String, nama: String, ikon_path: String, kuantiti: int = 1) -> Dictionary:
+func _item(id: String, nama: String, ikon_path: String, kuantiti: int = 1, durability: int = -1) -> Dictionary:
 	var tex = load(ikon_path) if ikon_path != "" and ResourceLoader.exists(ikon_path) else null
-	return {
+	var d := {
 		"id": id, "nama": nama, "ikon": tex, "ikon_path": ikon_path,
 		"scene_path": "", "kuantiti": kuantiti,
 	}
+	if durability >= 0:
+		d["durability"] = durability
+	return d
 
 func _set_inv(senarai: Array) -> void:
 	var inv := get_node("/root/InventoryManager")
@@ -582,6 +586,69 @@ func _jalan() -> void:
 			and _ikon_btn(btn_backpack) == IKON_BACKPACK_LALAI,
 		"E20: unequip backpack pulihkan ikon lalai butang_backpack.png")
 	_semak(not _panel_terbuka(), "E20a: unequip backpack tutup panel expand")
+
+	# --- Item rosak (durability 0): overlay merah di atas ikon panel expand ---
+	await _tutup_panel()
+	await _tunggu(40)
+	_set_inv([
+		_item("item_0043", "Basic EVA Blaster", IKON_GUN, 1, 80),
+		_item("item_0045", "Drill", IKON_DRILL, 1, 0),
+		_item("drone_ringan", "Mk I Combat Drone", IKON_DRONE, 1, 0),
+		_item("item_0042", "EVA Jetpack", IKON_BACKPACK, 1, 0),
+	])
+	await _tunggu(40)
+	_klik(btn_kanan)
+	await _tunggu(80)
+	var btn_rosak: Button = _butang_item(panel, "item_0045")
+	var btn_sihat: Button = _butang_item(panel, "item_0043")
+	var ov_rosak: TextureRect = btn_rosak.get_node_or_null("OverlayRosak") as TextureRect if btn_rosak != null else null
+	var ov_sihat: TextureRect = btn_sihat.get_node_or_null("OverlayRosak") as TextureRect if btn_sihat != null else null
+	var saiz_br: Vector2 = btn_rosak.size if btn_rosak != null else Vector2.ZERO
+	var rect_ov: Rect2 = ov_rosak.get_global_rect() if ov_rosak != null else Rect2()
+	var rect_btn: Rect2 = btn_rosak.get_global_rect() if btn_rosak != null else Rect2()
+	_semak(btn_rosak != null and ov_rosak != null and ov_rosak.texture != null
+			and ov_rosak.texture.resource_path == DurRef.OVERLAY_PATH
+			and btn_sihat != null and ov_sihat == null
+			and absf(saiz_br.x - 38.0) <= 0.5 and absf(saiz_br.y - 38.0) <= 0.5
+			and absf(rect_ov.size.x - 22.0) <= 0.5 and absf(rect_ov.size.y - 22.0) <= 0.5
+			and rect_btn.encloses(rect_ov) and grid_expand.columns == 5,
+		"E24: item rosak papar overlay merah 22 px atas ikon petak 38 px; item sihat tiada overlay, grid 5 lajur kekal")
+	if ov_rosak != null:
+		_semak(ov_rosak.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"E24b: overlay tidak menghalang klik butang petak")
+	_klik(btn_rosak)
+	await _tunggu(100)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "right_hand")) == ""
+			and _qty("item_0045") == 1,
+		"E25: Drill rosak tidak boleh dipilih/equip (kekal dalam inventori)")
+	_klik(btn_kiri)
+	await _tunggu(80)
+	var btn_rosak_kiri: Button = _butang_item(panel, "item_0045")
+	_semak(_panel_terbuka() and _slot_terbuka() == "left_hand"
+			and btn_rosak_kiri != null and btn_rosak_kiri.get_node_or_null("OverlayRosak") != null
+			and str(EquipSenjataRef.item_slot(_pemain, "left_hand")) == "",
+		"E26: panel tangan kiri juga papar overlay item rosak")
+	_klik(btn_drone)
+	await _tunggu(80)
+	var btn_drone_rosak: Button = _butang_item(panel, "drone_ringan")
+	var ov_drone: Node = btn_drone_rosak.get_node_or_null("OverlayRosak") if btn_drone_rosak != null else null
+	_semak(_panel_terbuka() and _slot_terbuka() == "drone" and ov_drone != null,
+		"E27: panel drone papar overlay item rosak")
+	_klik(btn_drone_rosak)
+	await _tunggu(100)
+	_semak(str(EquipSenjataRef.item_slot(_pemain, "drone")) == "",
+		"E27b: drone rosak tidak boleh dipilih/equip")
+	_klik(btn_backpack)
+	await _tunggu(80)
+	var btn_bp_rosak: Button = _butang_item(panel, "item_0042")
+	var ov_bp: Node = btn_bp_rosak.get_node_or_null("OverlayRosak") if btn_bp_rosak != null else null
+	_semak(_panel_terbuka() and _slot_terbuka() == "backpack" and ov_bp != null,
+		"E28: panel backpack papar overlay item rosak")
+	_klik(btn_bp_rosak)
+	await _tunggu(100)
+	_semak(str(EquipAuroraRef.item_slot(_pemain, "backpack")) == "",
+		"E28b: backpack rosak tidak boleh dipilih/equip")
+	await _tutup_panel()
 
 	# --- Tiada regresi HUD kanan/kapal/beg/perabot ---
 	await _tutup_panel()

@@ -22,6 +22,7 @@ const SkripInventoriHud := preload("res://scene/level_3/level_3_inventory.gd")
 const SkripDrone := preload("res://scene/WeaponAttachment/Drone/DroneDeployer.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
 ## Ikon HUD kanan. LOLONG: butang slot bawah guna PNG 256 x 256 filled.
@@ -1005,7 +1006,34 @@ func _butang_item_expand(data: Dictionary, saiz: float) -> Button:
 	butang.tooltip_text = nama
 	_pasang_gaya_petak_expand(butang)
 	butang.pressed.connect(_pilih_item_expand.bind(_slot_expand, data))
+	if DurabilityRef.ada(id_item) and DurabilityRef.nilai(data) <= 0:
+		_pasang_overlay_rosak(butang, saiz)
 	return _petak_expand(butang, nama, saiz, "PetakItem_%s" % id_item)
+
+## Overlay retak merah di atas ikon 22 px untuk item durability 0. Saiz petak
+## 38 px kekal; overlay tidak menerima input supaya butang petak tetap boleh ditekan.
+func _pasang_overlay_rosak(butang: Button, saiz: float) -> void:
+	if DurabilityRef.OVERLAY_TEX == null:
+		return
+	var lapisan := TextureRect.new()
+	lapisan.name = "OverlayRosak"
+	lapisan.texture = DurabilityRef.OVERLAY_TEX
+	lapisan.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lapisan.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	lapisan.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	lapisan.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var saiz_ikon: float = maxf(1.0, saiz - 2.0 * JIDAR_IKON)
+	var separuh: float = saiz_ikon * 0.5
+	lapisan.anchor_left = 0.5
+	lapisan.anchor_top = 0.5
+	lapisan.anchor_right = 0.5
+	lapisan.anchor_bottom = 0.5
+	lapisan.offset_left = -separuh
+	lapisan.offset_top = -separuh
+	lapisan.offset_right = separuh
+	lapisan.offset_bottom = separuh
+	lapisan.z_index = 2
+	butang.add_child(lapisan)
 
 func _ikon_item_data(id_item: String, data: Dictionary) -> Texture2D:
 	var ikon = data.get("ikon", null)
