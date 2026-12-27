@@ -3,7 +3,8 @@ extends Node2D
 ## Ujian headless ikon interaksi perabot di sebelah kanan skrin:
 ## - Ikon muncul untuk perabot dalam jarak interaksi (player_dekat) dan hilang
 ##   bila jauh / UI terbuka / pemain dalam kapal.
-## - Kedudukan dan saiz ikon sama dengan ikon Board kapal.
+## - Saiz dan tepi kanan ikon sama dengan ikon Board kapal; blok HUD kanan
+##   berpusat menegak pada sisi kanan skrin.
 ## - Bila beberapa perabot dekat, yang paling dekat dipilih.
 ## - Tekan ikon membuka UI perabot yang betul (termasuk perabot neutral).
 ## - Ikon kapal dan beg masih berfungsi; perabot terdekat memenangi slot sama.
@@ -165,10 +166,15 @@ func _uji_sp() -> void:
 	await _tunggu(80)
 	_semak(_butang.visible and _butang.icon != null,
 		"SP2: dekat Storage -> ikon interaksi perabot muncul dengan ikon")
-	_semak(_butang.get_global_rect().position.distance_to(_rect_kapal.position) <= 0.5
+	_semak(absf(_butang.get_global_rect().position.x - _rect_kapal.position.x) <= 0.5
 		and _butang.get_global_rect().size.distance_to(_rect_kapal.size) <= 0.5,
-		"SP3: kedudukan dan saiz ikon perabot sama dengan ikon Board kapal (%s vs %s)"
+		"SP3: saiz dan tepi kanan ikon perabot sama dengan ikon Board kapal (%s vs %s)"
 		% [str(_butang.get_global_rect()), str(_rect_kapal)])
+	var kolum_kanan: Control = _ikon.get("_kolum") as Control
+	var tinggi_skrin: float = get_viewport().get_visible_rect().size.y
+	_semak(kolum_kanan != null
+			and absf(kolum_kanan.get_global_rect().get_center().y - tinggi_skrin * 0.5) <= 0.6,
+		"SP3b: blok HUD kanan berpusat menegak pada sisi kanan skrin")
 	_semak(IKON.jenis_ikon(_storan) == "storage" and _butang.tooltip_text == "Storage",
 		"SP4: ikon ikut jenis Storage (%s)" % _butang.tooltip_text)
 	_ikon_storan = _butang.icon

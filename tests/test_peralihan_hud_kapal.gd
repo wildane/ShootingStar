@@ -233,8 +233,12 @@ func _jalan() -> void:
 	_kapal.call("_segarkan_butang")
 	await _tunggu(120)
 	_semak_satu_set("A0", "Character")
-	_semak(_rect_atas_kapal.size.x <= 0.0 or _rect_atas_pemain.position.distance_to(_rect_atas_kapal.position) <= 0.6,
-		"A0b: slot atas HUD satu set sama kedudukan dengan slot atas set kapal")
+	var board_kapal: Button = _kapal.get("_butang_board") as Button
+	var rect_pemain: Rect2 = _butang_atas().get_global_rect()
+	var rect_kapal: Rect2 = board_kapal.get_global_rect() if board_kapal != null else Rect2()
+	_semak(board_kapal != null and absf(rect_pemain.position.x - rect_kapal.position.x) <= 0.6
+			and rect_pemain.size.distance_to(rect_kapal.size) <= 0.6,
+		"A0b: saiz dan tepi kanan slot atas HUD satu set sama dengan slot atas set kapal")
 
 	# 1) Kapal sihat dekat: tiada fade, slot atas Board, kedua Ship Inventory.
 	_pemain.global_position = _kapal.global_position + Vector2(20.0, 0.0)

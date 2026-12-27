@@ -2,10 +2,10 @@ extends Node2D
 
 ## Ujian regresi HUD kanan pemain (SP: default, MP: -- --mod=mp):
 ## - Susunan 7 butang dari atas: interaksi, inventori, tangan kanan, tangan
-##   kiri, drone, backpack, attachment; anchor slot atas 46 x 46, 6 butang
-##   bawah 38 x 38 (ikon visual 22 px sama HUD kapal), jarak rapat -8 px,
-##   ikon anchor slot atas tidak berganjak, lajur kanan.
-## - Ikon interaksi berada di kedudukan sama dengan ikon Board kapal.
+##   kiri, drone, backpack, attachment; slot atas 46 x 46, 6 butang bawah
+##   38 x 38 (ikon visual 22 px sama HUD kapal), jarak rapat -8 px, ikon
+##   slot atas tidak berganjak, lajur kanan berpusat menegak pada skrin.
+## - Saiz dan tepi kanan ikon interaksi sama dengan ikon Board kapal.
 ## - Ikon lalai 5 butang guna PNG glow biru yang dilampirkan.
 ## - Ikon bertukar kepada ikon item selepas equip (Gun, Drill, drone, backpack)
 ##   dan kembali kepada PNG lalai selepas unequip.
@@ -235,7 +235,7 @@ func _jalankan_uji() -> void:
 			susun_ok = false
 		if absf(r.size.x - saiz_jangka) > 0.6 or absf(r.size.y - saiz_jangka) > 0.6:
 			susun_ok = false
-	_semak(susun_ok, "H1: anchor atas 46x46 kekal, 6 butang bawah 38x38 (ikon visual 22 px), jarak rapat %.0f px, pusat sejajar" % SELA_BUTANG_PEMAIN)
+	_semak(susun_ok, "H1: slot atas 46x46 kekal, 6 butang bawah 38x38 (ikon visual 22 px), jarak rapat %.0f px, pusat sejajar" % SELA_BUTANG_PEMAIN)
 	var lebar_skrin: float = get_viewport().get_visible_rect().size.x
 	_semak(rect0.position.x > lebar_skrin * 0.5 and absf(rect0.end.x - (lebar_skrin - 12.0)) <= 0.6,
 		"H1b: lajur HUD kanan berada di tepi kanan skrin (%s, lebar %.1f)" % [str(rect0), lebar_skrin])
@@ -250,6 +250,11 @@ func _jalankan_uji() -> void:
 	_semak(kolum_susun != null and kolum_susun.get_child(0) == _hud.get("_slot_interaksi")
 			and kolum_susun.get_child(1) == btn_inv,
 		"H1d: slot #1 interaksi dan slot #2 inventori kekal dalam lajur")
+	var kolum_rect: Rect2 = kolum_susun.get_global_rect() if kolum_susun != null else Rect2()
+	var tinggi_skrin: float = get_viewport().get_visible_rect().size.y
+	_semak(kolum_susun != null and absf(kolum_rect.get_center().y - tinggi_skrin * 0.5) <= 0.6,
+		"H1e: blok HUD kanan duduk di tengah menegak skrin (%.2f vs %.2f)"
+		% [kolum_rect.get_center().y, tinggi_skrin * 0.5])
 
 	# --- Slot kedua Equipment + PNG lalai 5 butang filled 256x256 ---
 	_semak(btn_inv.tooltip_text == "Equipment"
@@ -306,12 +311,13 @@ func _jalankan_uji() -> void:
 			and btn_inv.tooltip_text == "Equipment",
 		"H9: kapal jauh -> slot atas kembali ikon perabot, Equipment kekal, tiada fade")
 	var rect_ikon: Rect2 = btn_interaksi.get_global_rect()
-	_semak(rect_ikon.position.distance_to(rect_board.position) <= 0.6
+	_semak(absf(rect_ikon.position.x - rect_board.position.x) <= 0.6
 			and rect_ikon.size.distance_to(rect_board.size) <= 0.6,
-		"H10: ikon interaksi atas sama kedudukan/saiz dengan ikon Board kapal (%s vs %s)"
+		"H10: ikon interaksi atas sebaris kanan dan sama saiz dengan ikon Board kapal (%s vs %s)"
 		% [str(rect_ikon), str(rect_board)])
-	# Anchor atas sama dengan HUD kapal; 6 butang bawah lebih kecil (38 px,
-	# ikon visual 22 px) tetapi jidar 8, border 2 dan radius 10 kekal sama.
+	# Slot atas sama saiz/tepi kanan dengan HUD kapal; 6 butang bawah lebih
+	# kecil (38 px, ikon visual 22 px) tetapi jidar 8, border 2 dan radius 10
+	# kekal sama.
 	var kolum_ship: VBoxContainer = _kapal.find_child("ButangSisi", true, false) as VBoxContainer
 	var gaya_board: StyleBoxFlat = board.get_theme_stylebox("normal") as StyleBoxFlat
 	var sela_pemain: int = kolum.get_theme_constant("separation") if kolum != null else 0
@@ -337,7 +343,7 @@ func _jalankan_uji() -> void:
 					or g.corner_radius_top_left != gaya_board.corner_radius_top_left:
 				gaya_sama = false
 	_semak(gaya_sama,
-		"H10b: anchor atas 46x46 sama HUD kapal; 6 butang bawah 38x38 (visual ikon 22 px, jidar 8) tetap; jarak %.0f px" % SELA_BUTANG_PEMAIN)
+		"H10b: slot atas 46x46 sama saiz HUD kapal; 6 butang bawah 38x38 (visual ikon 22 px, jidar 8) tetap; jarak %.0f px" % SELA_BUTANG_PEMAIN)
 
 	# --- Kapal rosak dekat: slot atas Scrap, kedua Ship Inventory, satu set kekal ---
 	_letak_storan(false)

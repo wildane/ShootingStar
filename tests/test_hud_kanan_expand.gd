@@ -710,7 +710,7 @@ func _jalan() -> void:
 	if absf(btn_inv.get_global_rect().position.y - (r_atas.end.y + sela)) > 0.6:
 		susun_ok = false
 	_semak(susun_ok and is_equal_approx(sela, -8.0),
-		"E21: anchor atas 46x46 kekal, 6 butang bawah 38x38 (visual ikon 22 px) menegak, jarak rapat %.0f px" % sela)
+		"E21: slot atas 46x46 kekal, 6 butang bawah 38x38 (visual ikon 22 px) menegak, jarak rapat %.0f px" % sela)
 
 	# Tiada sasaran: slot atas ikon character, slot kedua butang Equipment.
 	_semak(btn_atas.visible and _ikon_btn(btn_atas).ends_with("ikon_pemain_biru.png")

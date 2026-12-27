@@ -5,13 +5,16 @@ extends Node2D
 ## - PC (tetingkap 1280 x 720 -> kanvas logik 853 x 480, inset 0).
 ##
 ## Semakan:
-## - Butang atas HUD kanan (slot interaksi/Board/Inventori) sejajar mendatar
-##   dengan BuildButton: pusat y sama, tetapi tidak bertindih dengannya.
+## - Blok HUD kanan pemain berpusat menegak pada sisi kanan skrin dan tidak
+##   masuk safe area; offset kiri/kanan (-58..-12) kekal.
+## - Butang atas HUD kapal (Board/Inventori) sejajar mendatar dengan
+##   BuildButton: pusat y sama, tetapi tidak bertindih dengannya.
 ## - Kumpulan Weight, HP, tenaga berpusat pada skrin, sebaris mendatar dan
 ##   berada tinggi dekat atas; pertindihan dengan teks debug FPS/CPU/Mem
 ##   dibenarkan tetapi baris debug tidak dialih atau dikecilkan.
 ## - HUD atas tidak bertindih dengan HUD kanan atau zon pause kanan atas.
-## - Offset asas (17 px HUD kanan, 6 px HUD atas, -55..55 tengah) kekal.
+## - Offset asas (6 px HUD atas, -55..55 tengah) kekal; lajur HUD kanan
+##   berpusat ikut saiz viewport sebenar.
 ## Jalankan dengan `-- --mod=mp` untuk semak dalam MP.
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
@@ -49,6 +52,7 @@ func _jalan() -> void:
 	await _uji_skrin("IPHONE", Vector2i(280, 606), INSET_IPHONE)
 	await _uji_skrin("PC", Vector2i(1280, 720), 0.0)
 	SafeArea.inset_paksa = -1.0
+	SafeArea.inset_bawah_paksa = -1.0
 	NetworkManager.aktif = false
 	await get_tree().process_frame
 	print("MOD=%s LULUS=%s" % ["MP" if mp_mode else "SP", str(lulus)])
@@ -56,6 +60,7 @@ func _jalan() -> void:
 
 func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 	SafeArea.inset_paksa = inset
+	SafeArea.inset_bawah_paksa = inset
 	get_window().size = saiz_tetingkap
 	NetworkManager.aktif = mp_mode
 	await get_tree().process_frame
@@ -83,22 +88,25 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 		await _tunggu(40)
 		return
 
-	# 1) HUD kanan sejajar mendatar dengan BuildButton.
+	# 1) Blok HUD kanan pemain berpusat menegak pada sisi kanan skrin.
 	var rb: Rect2 = build.get_global_rect()
 	var rk: Rect2 = kol.get_global_rect()
 	var r1: Rect2 = slot_atas.get_global_rect()
-	_semak(_dekat(r1.get_center().y, rb.get_center().y),
-		"%s: pusat butang atas HUD kanan sejajar dengan BuildButton (%.2f vs %.2f)"
-		% [tag, r1.get_center().y, rb.get_center().y])
-	_semak(_dekat(kol.offset_top, JIDAR_KANAN + inset)
-			and _dekat(kol.offset_bottom, JIDAR_KANAN + inset)
+	_semak(_dekat(rk.get_center().y, skrin.y * 0.5),
+		"%s: blok HUD kanan berpusat menegak pada sisi kanan (%.2f vs %.2f)"
+		% [tag, rk.get_center().y, skrin.y * 0.5])
+	_semak(_dekat(kol.anchor_top, 0.5) and _dekat(kol.anchor_bottom, 0.5)
 			and _dekat(kol.offset_left, -58.0) and _dekat(kol.offset_right, -12.0),
-		"%s: offset HUD kanan kekal (atas %.2f, kiri %.2f, kanan %.2f)"
-		% [tag, kol.offset_top, kol.offset_left, kol.offset_right])
+		"%s: anchor tengah menegak dan offset kiri/kanan HUD kanan kekal (kiri %.2f, kanan %.2f)"
+		% [tag, kol.offset_left, kol.offset_right])
+	_semak(rk.position.y >= inset - 0.6
+			and rk.end.y <= skrin.y - SafeArea.inset_bawah() + 0.6,
+		"%s: blok HUD kanan tidak masuk notch atau safe area bawah (%.2f..%.2f, skrin %.1f)"
+		% [tag, rk.position.y, rk.end.y, skrin.y])
 	_semak(not rk.intersects(Rect2(0.0, rb.position.y, rb.size.x, rb.size.y + 4.0)),
 		"%s: lajur HUD kanan tidak bertindih dengan butang build" % tag)
 
-	# 2) Set kapal guna kedudukan atas yang sama.
+	# 2) Set kapal kekal beranchor atas (sejajar BuildButton).
 	var kapal: Node = SHIP.instantiate()
 	add_child(kapal)
 	await get_tree().process_frame

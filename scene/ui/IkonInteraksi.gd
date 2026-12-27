@@ -159,6 +159,12 @@ var _tween_kolum: Tween = null
 var _perlu_segar_expand: bool = false
 ## Instance id pemain tempatan terakhir untuk kesan segar semula.
 var _id_pemain_expand: int = 0
+## Cache kedudukan tengah menegak lajur HUD kanan supaya offset tidak ditulis
+## semula setiap bingkai bila viewport dan safe area tidak berubah.
+var _tengah_skrin_y: float = -1.0
+var _tengah_inset_atas: float = -1.0
+var _tengah_inset_bawah: float = -1.0
+var _tengah_tinggi_kolum: float = -1.0
 
 func _ready() -> void:
 	layer = 10
@@ -169,14 +175,13 @@ func _ready() -> void:
 	_kolum.name = "ButangSisiPemain"
 	_kolum.anchor_left = 1.0
 	_kolum.anchor_right = 1.0
-	_kolum.anchor_top = 0.0
-	_kolum.anchor_bottom = 0.0
-	var inset: float = SafeArea.inset_atas()
+	_kolum.anchor_top = 0.5
+	_kolum.anchor_bottom = 0.5
 	_kolum.offset_left = OFFSET_KIRI
 	_kolum.offset_right = OFFSET_KANAN
-	_kolum.offset_top = JIDAR_ATAS + inset
-	_kolum.offset_bottom = JIDAR_ATAS + inset
-	_kolum.grow_vertical = Control.GROW_DIRECTION_END
+	_kolum.offset_top = 0.0
+	_kolum.offset_bottom = 0.0
+	_kolum.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_kolum.add_theme_constant_override("separation", SELA_BUTANG)
 	_kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_kolum)
@@ -203,6 +208,7 @@ func _ready() -> void:
 	_butang.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bina_butang_slot_pemain()
 	_bina_panel_expand()
+	_letak_kolum_tengah()
 	if is_inside_tree() and not get_viewport().size_changed.is_connected(_on_viewport_resize_expand):
 		get_viewport().size_changed.connect(_on_viewport_resize_expand)
 	_sambung_isyarat_inventori()
@@ -290,11 +296,49 @@ func _letak_gaya(butang: Button) -> void:
 func _process(_delta: float) -> void:
 	_kemas_kini()
 
+## Pusatkan seluruh blok HUD kanan pemain secara menegak pada sisi kanan
+## skrin. Pusat dikira daripada saiz viewport sebenar; blok tidak dibenarkan
+## masuk inset safe area atas (notch/status bar) atau bawah (home indicator).
+func _letak_kolum_tengah() -> void:
+	if _kolum == null or not is_instance_valid(_kolum):
+		return
+	var skrin: Vector2 = Vector2(480.0, 270.0)
+	if is_inside_tree():
+		skrin = get_viewport().get_visible_rect().size
+	var tinggi: float = _kolum.get_combined_minimum_size().y
+	if tinggi <= 0.0:
+		tinggi = _kolum.size.y
+	if tinggi <= 0.0:
+		return
+	var inset_atas: float = SafeArea.inset_atas()
+	var inset_bawah: float = SafeArea.inset_bawah()
+	if absf(skrin.y - _tengah_skrin_y) <= 0.01 \
+			and absf(inset_atas - _tengah_inset_atas) <= 0.01 \
+			and absf(inset_bawah - _tengah_inset_bawah) <= 0.01 \
+			and absf(tinggi - _tengah_tinggi_kolum) <= 0.01:
+		return
+	_tengah_skrin_y = skrin.y
+	_tengah_inset_atas = inset_atas
+	_tengah_inset_bawah = inset_bawah
+	_tengah_tinggi_kolum = tinggi
+	var atas_selamat: float = clampf(inset_atas, 0.0, skrin.y)
+	var bawah_selamat: float = maxf(atas_selamat, skrin.y - maxf(0.0, inset_bawah))
+	var atas: float = skrin.y * 0.5 - tinggi * 0.5
+	var atas_maks: float = bawah_selamat - tinggi
+	if atas_maks < atas_selamat:
+		atas = atas_selamat
+	else:
+		atas = clampf(atas, atas_selamat, atas_maks)
+	var anchor_y: float = skrin.y * 0.5
+	_kolum.offset_top = atas - anchor_y
+	_kolum.offset_bottom = atas - anchor_y + tinggi
+
 ## Kemas kini ikon mengikut pemain dan perabot terdekat. Boleh dipanggil
 ## terus oleh ujian.
 func _kemas_kini() -> void:
 	if _butang == null or not is_instance_valid(_butang):
 		return
+	_letak_kolum_tengah()
 	if _panel_expand == null or not is_instance_valid(_panel_expand):
 		_bina_panel_expand()
 	var pemain := pemain_tempatan(self)
@@ -937,6 +981,7 @@ func _letak_panel_expand() -> void:
 	_panel_expand.offset_left = _panel_expand.offset_right - lebar
 
 func _on_viewport_resize_expand() -> void:
+	_letak_kolum_tengah()
 	if _panel_expand != null and is_instance_valid(_panel_expand) and _panel_expand.visible:
 		_segarkan_expand()
 
