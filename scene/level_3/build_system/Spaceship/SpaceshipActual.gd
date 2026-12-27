@@ -627,14 +627,14 @@ func _bina_butang_sisi() -> void:
 	kolum.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	kolum.anchor_left = 1.0
 	kolum.anchor_right = 1.0
-	# Bar HP/tenaga berakhir pada 74 px dari atas (6 + 68). Lajur butang
-	# bermula betul-betul di bawahnya supaya tidak bertindih.
+	# Butang Board/Inventori sejajar mendatar dengan butang build: pusat
+	# 46 px butang (17 + 23 = 40) sama aras pusat BuildButton (20..60).
 	kolum.anchor_top = 0.0
 	kolum.anchor_bottom = 0.0
-	# Turun bersama bar HP/tenaga HUD ikut inset safe area atas.
+	# Turun bersama butang build dan HUD lain ikut inset safe area atas.
 	var inset: float = SafeArea.inset_atas()
-	kolum.offset_top = 76.0 + inset
-	kolum.offset_bottom = 76.0 + inset
+	kolum.offset_top = 17.0 + inset
+	kolum.offset_bottom = 17.0 + inset
 	kolum.offset_left = -58.0
 	kolum.offset_right = -12.0
 	kolum.grow_vertical = Control.GROW_DIRECTION_END

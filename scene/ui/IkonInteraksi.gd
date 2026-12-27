@@ -6,7 +6,8 @@ extends CanvasLayer
 ## drone, backpack, attachment).
 ##
 ## Ikon interaksi muncul di kedudukan yang SAMA dengan ikon Board kapal
-## (76 px dari atas + inset safe area, 46 x 46 px, 12..58 px dari tepi kanan).
+## (17 px dari atas + inset safe area, 46 x 46 px, 12..58 px dari tepi kanan).
+## Pusat butang (17 + 23 = 40 px) sejajar mendatar dengan pusat BuildButton.
 ## Ikon mengikut perabot paling dekat yang sedang dalam jarak interaksi
 ## (`player_dekat`), dan tekan ikon membuka UI yang sama seperti tap perabot
 ## di dunia. Bila pemain jauh atau UI lain terbuka, ikon hilang.
@@ -59,7 +60,8 @@ const JARAK_BEG: float = 32.0
 
 ## Saiz dan kedudukan butang: sama dengan ikon Board kapal.
 const SAIZ_BUTANG: float = 46.0
-const JIDAR_ATAS: float = 76.0
+## Pusat 46 px butang (17 + 23 = 40) sama aras pusat BuildButton (20..60).
+const JIDAR_ATAS: float = 17.0
 const JIDAR_IKON: float = 8.0
 const OFFSET_KIRI: float = -58.0
 const OFFSET_KANAN: float = -12.0

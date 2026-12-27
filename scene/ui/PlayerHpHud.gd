@@ -1,7 +1,7 @@
 extends Control
 
-## HUD pemain kekal di bahagian atas kanan skrin: stat Weight (semasa atas
-## kaki), bar HP (hati) + bar tenaga (kilat).
+## HUD pemain di bahagian atas tengah skrin: stat Weight (semasa atas kaki),
+## bar HP (hati) + bar tenaga (kilat). Kumpulan berpusat pada skrin.
 
 const IKON_BERAT: Texture2D = preload("res://scene/ui/ikon/weight_icon.png")
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
@@ -11,6 +11,8 @@ const WARNA_AMARAN: Color = Color(1.0, 0.78, 0.35, 1.0)
 ## padding lutsinar besar; region dipotong supaya saiz nampak setanding hati.
 const SAIZ_IKON_BERAT: float = 22.0
 const BERAT_REGION: Rect2 = Rect2(72.0, 72.0, 112.0, 112.0)
+## Di bawah baris FPS/CPU/Mem (4..30 px) supaya tidak bertindih.
+const JIDAR_ATAS: float = 32.0
 
 var _bar_hp: HpBar
 var _bar_tenaga: HpBar
@@ -20,18 +22,23 @@ var _label_berat: Label
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	# Stat di atas kanan skrin, di sebelah kiri ikon arah. Weight diletak di
-	# kiri HP supaya HP dan tenaga kekal di kedudukan asal walaupun Weight
-	# disembunyikan semasa pemain berada dalam kapal.
+	# Stat di atas tengah skrin. Susunan kiri ke kanan: Weight, HP, tenaga.
+	# Anchor 0.5 dengan offset simetri supaya kumpulan kekal berpusat walau
+	# saiz skrin berubah. ALIGNMENT_CENTER mengekalkan HP+tenaga di tengah
+	# bila Weight disembunyikan semasa pemain berada dalam kapal.
+	var lebar: float = HpBar.SAIZ_MENEGAK.x * 3.0 + 4.0 * 2.0
 	var susunan := HBoxContainer.new()
 	susunan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	susunan.alignment = BoxContainer.ALIGNMENT_END
+	susunan.alignment = BoxContainer.ALIGNMENT_CENTER
 	susunan.add_theme_constant_override("separation", 4)
-	susunan.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	susunan.offset_left = -(HpBar.SAIZ_MENEGAK.x * 3.0 + 4.0 * 2.0 + 46.0)
-	susunan.offset_right = -46.0
-	# Turun ke bawah status bar/notch; inset 0 = kedudukan asal (6 px).
-	SafeArea.alih_atas(susunan, 6.0, 6.0 + HpBar.SAIZ_MENEGAK.y)
+	susunan.anchor_left = 0.5
+	susunan.anchor_right = 0.5
+	susunan.anchor_top = 0.0
+	susunan.anchor_bottom = 0.0
+	susunan.offset_left = -lebar * 0.5
+	susunan.offset_right = lebar * 0.5
+	# Turun ke bawah status bar/notch; inset 0 = 32 px (bawah FPS/CPU/Mem).
+	SafeArea.alih_atas(susunan, JIDAR_ATAS, JIDAR_ATAS + HpBar.SAIZ_MENEGAK.y)
 	add_child(susunan)
 
 	_baris_berat = _cipta_stat_berat()

@@ -104,10 +104,11 @@ func _bina_ui() -> void:
 	_butang.anchor_bottom = 0.0
 	_butang.offset_left = -58.0
 	_butang.offset_right = -12.0
-	# Di bawah bar HP/tenaga HUD; ikut inset safe area atas.
+	# Sama kedudukan dengan ikon interaksi/Board, sejajar butang build;
+	# ikut inset safe area atas.
 	var inset: float = SafeArea.inset_atas()
-	_butang.offset_top = 76.0 + inset
-	_butang.offset_bottom = 76.0 + SAIZ_BUTANG + inset
+	_butang.offset_top = 17.0 + inset
+	_butang.offset_bottom = 17.0 + SAIZ_BUTANG + inset
 	_butang.visible = false
 	_butang.pressed.connect(_togol_panel)
 	_lapis.add_child(_butang)

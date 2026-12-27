@@ -96,36 +96,66 @@ func _jalan() -> void:
 			margin.offset_top, margin.offset_bottom])
 	lvl.free()
 
-	# 4) Bar HP/tenaga/berat atas kanan (PlayerHpHud).
+	# 4) Bar HP/tenaga/berat atas tengah (PlayerHpHud).
 	var hud_skrip: Script = load("res://scene/ui/PlayerHpHud.gd")
+	var lapis_hud := CanvasLayer.new()
+	add_child(lapis_hud)
 	var hud_no_notch := Control.new()
 	hud_no_notch.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_no_notch.set_script(hud_skrip)
 	SafeArea.inset_paksa = 0.0
-	add_child(hud_no_notch)
+	lapis_hud.add_child(hud_no_notch)
 	await get_tree().process_frame
 	var susunan0 := _cari_hbox(hud_no_notch)
-	_semak(susunan0 != null and _dekat(susunan0.offset_top, 6.0)
-		and _dekat(susunan0.offset_bottom, 74.0),
-		"SA10: inset 0 bar HP/tenaga/berat kekal (6..74)")
+	_semak(susunan0 != null and _dekat(susunan0.offset_top, 32.0)
+		and _dekat(susunan0.offset_bottom, 100.0),
+		"SA10: inset 0 bar HP/tenaga/berat di bawah FPS/CPU/Mem (32..100)")
 	hud_no_notch.free()
 
 	var hud_notch := Control.new()
 	hud_notch.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_notch.set_script(hud_skrip)
 	SafeArea.inset_paksa = INSET_JANGKAAN
-	add_child(hud_notch)
+	lapis_hud.add_child(hud_notch)
 	await get_tree().process_frame
 	var susunan1 := _cari_hbox(hud_notch)
-	_semak(susunan1 != null and _dekat(susunan1.offset_top, 6.0 + INSET_JANGKAAN)
-		and _dekat(susunan1.offset_bottom, 74.0 + INSET_JANGKAAN),
+	_semak(susunan1 != null and _dekat(susunan1.offset_top, 32.0 + INSET_JANGKAAN)
+		and _dekat(susunan1.offset_bottom, 100.0 + INSET_JANGKAAN),
 		"SA11: bar HP/tenaga/berat turun ikut inset (%.2f..%.2f)" % [
 			susunan1.offset_top if susunan1 != null else 0.0,
 			susunan1.offset_bottom if susunan1 != null else 0.0])
-	_semak(susunan1 != null and _dekat(susunan1.offset_left, -(34.0 * 3.0 + 8.0 + 46.0))
-		and _dekat(susunan1.offset_right, -46.0),
-		"SA12: kedudukan kiri/kanan bar HP kekal")
+	_semak(susunan1 != null and _dekat(susunan1.offset_left, -55.0)
+		and _dekat(susunan1.offset_right, 55.0)
+		and _dekat(susunan1.anchor_left, 0.5) and _dekat(susunan1.anchor_right, 0.5)
+		and _dekat(susunan1.get_global_rect().get_center().x,
+			get_viewport().get_visible_rect().size.x * 0.5),
+		"SA12: kumpulan Weight/HP/tenaga berpusat pada skrin (offset simetri)")
+	if susunan1 != null:
+		var lebar_skrin: float = get_viewport().get_visible_rect().size.x
+		_semak(susunan1.get_child_count() == 3
+				and susunan1.get_child(0).name == "BarisBerat"
+				and susunan1.alignment == BoxContainer.ALIGNMENT_CENTER,
+			"SA12b: susunan kiri ke kanan kekal Weight, HP, tenaga dan berpusat")
+		var berat := susunan1.get_child(0) as Control
+		var hp := susunan1.get_child(1) as Control
+		var tenaga := susunan1.get_child(2) as Control
+		if berat != null and hp != null and tenaga != null:
+			_semak(berat.get_global_rect().position.x < hp.get_global_rect().position.x
+					and hp.get_global_rect().position.x < tenaga.get_global_rect().position.x
+					and absf(berat.get_global_rect().get_center().y - tenaga.get_global_rect().get_center().y) <= 0.6,
+				"SA12c: Weight, HP dan tenaga sebaris mendatar dalam susunan asal")
+			hud_notch.set_process(false)
+			berat.visible = false
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var tengah_hp_tenaga: float = (hp.get_global_rect().position.x
+				+ tenaga.get_global_rect().end.x) * 0.5
+			_semak(_dekat(tengah_hp_tenaga, lebar_skrin * 0.5),
+				"SA12d: HP+tenaga kekal berpusat bila Weight tersembunyi (%.2f)" % tengah_hp_tenaga)
+			berat.visible = true
+			hud_notch.set_process(true)
 	hud_notch.free()
+	lapis_hud.free()
 
 	# 5) Helper alih_atas: control null dan inset 0 tidak beri ralat.
 	SafeArea.alih_atas(null, 0.0, 0.0)
