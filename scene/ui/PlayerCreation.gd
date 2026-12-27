@@ -9,15 +9,16 @@ signal dibatalkan
 
 const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
 const TemaPerabotRef := preload("res://scene/ui/TemaPerabot.gd")
-const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
 const TEKS_PEMBUKA: String = "You have been transferred to another world. Please state your name and your look."
-## Saiz panel maksimum dan padding dalaman (ruang selepas garis cyan panel).
-const LEBAR_PANEL_MAKS: float = 460.0
-const TINGGI_PANEL_MAKS: float = 560.0
+## Saiz dan kedudukan panel tetap (tidak ikut saiz viewport).
+const LEBAR_PANEL: float = 276.0
+const TINGGI_PANEL: float = 428.0
+const JIDAR_ATAS_PANEL: float = 50.0
+## Padding dalaman (ruang selepas garis cyan panel).
 const JIDAR_KIRI_KANAN: float = 46.0
-const JIDAR_ATAS: float = 54.0
-const JIDAR_BAWAH: float = 48.0
+const JIDAR_ATAS: float = 48.0
+const JIDAR_BAWAH: float = 32.0
 
 var _jantina: String = "lelaki"
 var _gaya_rambut: String = "short"
@@ -25,8 +26,6 @@ var _warna_kulit: int = 0
 var _warna_rambut: int = 0
 
 var _panel: NinePatchRect = null
-var _susun: VBoxContainer = null
-var _skrol: ScrollContainer = null
 var _input_nama: LineEdit
 var _pratonton: TextureRect
 var _mesej: Label
@@ -42,10 +41,6 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_bina_ui()
-	_kemas_saiz_panel()
-	if not get_viewport().size_changed.is_connected(_kemas_saiz_panel):
-		get_viewport().size_changed.connect(_kemas_saiz_panel)
-	call_deferred("_kemas_saiz_panel")
 	_kemas_pilihan()
 	Sfx.pasang_klik(self)
 
@@ -64,14 +59,19 @@ func _bina_ui() -> void:
 	panel.patch_margin_top = 40
 	panel.patch_margin_right = 40
 	panel.patch_margin_bottom = 40
+	# Panel bersaiz tetap: tengah mendatar, 50 px dari atas skrin.
 	panel.anchor_left = 0.5
-	panel.anchor_top = 0.5
 	panel.anchor_right = 0.5
-	panel.anchor_bottom = 0.5
+	panel.anchor_top = 0.0
+	panel.anchor_bottom = 0.0
+	panel.offset_left = -LEBAR_PANEL * 0.5
+	panel.offset_right = LEBAR_PANEL * 0.5
+	panel.offset_top = JIDAR_ATAS_PANEL
+	panel.offset_bottom = JIDAR_ATAS_PANEL + TINGGI_PANEL
 	add_child(panel)
 	_panel = panel
 
-	# Padding dalaman selepas garis cyan panel; kandungan boleh diskrol.
+	# Padding dalaman selepas garis cyan panel; tiada ScrollContainer.
 	var jidar := MarginContainer.new()
 	jidar.name = "JidarPanel"
 	jidar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -81,21 +81,12 @@ func _bina_ui() -> void:
 	jidar.add_theme_constant_override("margin_bottom", int(JIDAR_BAWAH))
 	panel.add_child(jidar)
 
-	_skrol = ScrollContainer.new()
-	_skrol.name = "Skrol"
-	_skrol.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_skrol.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_skrol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_skrol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	jidar.add_child(_skrol)
-
 	var susun := VBoxContainer.new()
 	susun.name = "Susun"
 	susun.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	susun.add_theme_constant_override("separation", 8)
+	susun.add_theme_constant_override("separation", 4)
 	susun.theme = _bina_tema()
-	_skrol.add_child(susun)
-	_susun = susun
+	jidar.add_child(susun)
 
 	_mesej = Label.new()
 	_mesej.name = "MesejPembuka"
@@ -107,7 +98,7 @@ func _bina_ui() -> void:
 
 	_pratonton = TextureRect.new()
 	_pratonton.name = "Pratonton"
-	_pratonton.custom_minimum_size = Vector2(86, 96)
+	_pratonton.custom_minimum_size = Vector2(80, 80)
 	_pratonton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_pratonton.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_pratonton.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -213,33 +204,10 @@ func _bina_ui() -> void:
 func _kumpulan(susun: VBoxContainer, teks: String) -> VBoxContainer:
 	var kumpulan := VBoxContainer.new()
 	kumpulan.name = "Kumpulan" + teks.replace(" ", "")
-	kumpulan.add_theme_constant_override("separation", 2)
+	kumpulan.add_theme_constant_override("separation", 1)
 	kumpulan.add_child(_label_bahagian(teks))
 	susun.add_child(kumpulan)
 	return kumpulan
-
-## Saiz panel ikut skrin semasa: besar pada PC, muat dalam skrin kecil tanpa
-## bertindih butang pause di kanan atas. Kandungan lebih akan diskrol.
-func _kemas_saiz_panel() -> void:
-	if _panel == null or not is_instance_valid(_panel):
-		return
-	var skrin: Vector2 = get_viewport_rect().size
-	if skrin.x <= 0.0 or skrin.y <= 0.0:
-		return
-	var inset: float = SafeArea.inset_atas()
-	var jidar_x: float = clampf(skrin.x * 0.007, 2.0, 20.0)
-	var lebar: float = clampf(skrin.x - jidar_x * 2.0, 240.0, LEBAR_PANEL_MAKS)
-	lebar = minf(lebar, maxf(120.0, skrin.x - 4.0))
-	var jidar_atas: float = maxf(54.0, inset + 46.0)
-	var jidar_bawah: float = 12.0
-	var tinggi_max: float = maxf(180.0, skrin.y - jidar_atas - jidar_bawah)
-	var tinggi: float = minf(tinggi_max, TINGGI_PANEL_MAKS)
-	var x: float = (skrin.x - lebar) * 0.5
-	var y: float = jidar_atas + (tinggi_max - tinggi) * 0.5
-	_panel.offset_left = x - skrin.x * 0.5
-	_panel.offset_right = x + lebar - skrin.x * 0.5
-	_panel.offset_top = y - skrin.y * 0.5
-	_panel.offset_bottom = y + tinggi - skrin.y * 0.5
 
 func _bina_tema() -> Theme:
 	var tema: Theme = TemaPerabotRef.bina_tema()

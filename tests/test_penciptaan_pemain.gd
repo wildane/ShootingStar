@@ -64,53 +64,70 @@ func _isi_skrin(skrin: Control, nama: String, jantina: String, kulit: int, rambu
 	_tekan_tombol(skrin, "Rambut%d" % rambut)
 	_tekan_tombol(skrin, "GayaPonytail" if gaya == ProfilRef.GAYA_PEREMPUAN else "GayaShort")
 
-func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2, mesti_besar: bool) -> void:
+func _semak_geometri_cipta(skrin: Control, label: String, saiz_skrin: Vector2) -> void:
 	var panel := skrin.find_child("Panel", true, false) as Control
-	var skrol := skrin.find_child("Skrol", true, false) as ScrollContainer
 	var susun := skrin.find_child("Susun", true, false) as VBoxContainer
 	var mesej := skrin.find_child("MesejPembuka", true, false) as Label
-	var ada: bool = panel != null and skrol != null and susun != null and mesej != null
-	_semak(ada, label + "a: panel, skrol, susun dan mesej pembuka wujud")
+	var ada_skrol: bool = skrin.find_child("Skrol", true, false) != null \
+		or not skrin.find_children("*", "ScrollContainer", true, false).is_empty()
+	var ada: bool = panel != null and susun != null and mesej != null
+	_semak(ada and not ada_skrol,
+		label + "a: panel, susun dan mesej wujud tanpa ScrollContainer/scroll bar")
 	if not ada:
 		return
 	var pr: Rect2 = panel.get_global_rect()
 	var mr: Rect2 = mesej.get_global_rect()
+	_semak(pr.size.distance_to(Vector2(276.0, 428.0)) <= 0.6,
+		label + "b: saiz panel tetap 276 x 428 (%.1f x %.1f)" % [pr.size.x, pr.size.y])
 	_semak(pr.position.x >= -0.5 and pr.position.y >= -0.5 \
 			and pr.end.x <= saiz_skrin.x + 0.5 and pr.end.y <= saiz_skrin.y + 0.5,
-		label + "b: panel berada sepenuhnya dalam skrin (panel %s skrin %s)"
+		label + "c: panel berada sepenuhnya dalam skrin (panel %s skrin %s)"
 		% [str(pr), str(saiz_skrin)])
 	_semak(pr.position.y >= 50.0,
-		label + "c: panel tidak masuk zon butang pause kanan atas (atas %.1f px)" % pr.position.y)
-	_semak(skrol.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED \
-			and skrol.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO,
-		label + "d: kandungan dalam ScrollContainer menegak")
+		label + "d: panel tidak masuk zon butang pause kanan atas (atas %.1f px)" % pr.position.y)
+	_semak(absf(pr.position.x - (saiz_skrin.x - pr.size.x) * 0.5) <= 0.6,
+		label + "e: panel tetap berpusat mendatar (x %.1f)" % pr.position.x)
 	_semak(mr.position.y - pr.position.y >= 46.0 \
 			and mr.position.x - pr.position.x >= 44.0 \
-			and pr.end.x - mr.end.x >= 44.0 \
-			and pr.end.y - mr.end.y >= 44.0,
-		label + "e: mesej pembuka duduk dalam padding panel (kiri %.1f atas %.1f kanan %.1f)"
+			and pr.end.x - mr.end.x >= 44.0,
+		label + "f: mesej pembuka duduk dalam padding panel (kiri %.1f atas %.1f kanan %.1f)"
 		% [mr.position.x - pr.position.x, mr.position.y - pr.position.y, pr.end.x - mr.end.x])
 	_semak(mesej.get_line_count() <= 2,
-		label + "f: ayat pembuka tidak melebihi dua baris (%d baris, tinggi %.1f)"
+		label + "g: ayat pembuka tidak melebihi dua baris (%d baris, tinggi %.1f)"
 		% [mesej.get_line_count(), mr.size.y])
 	var susun_ok: bool = true
 	var sebelum: Rect2 = Rect2()
 	var ada_sebelum: bool = false
 	for anak in susun.get_children():
-		if not (anak is Control):
+		if not (anak is Control) or not (anak as Control).visible:
 			continue
 		var cr: Rect2 = (anak as Control).get_global_rect()
 		if cr.position.x < pr.position.x + 44.0 - 0.5 \
-				or cr.end.x > pr.end.x - 44.0 + 0.5:
+				or cr.end.x > pr.end.x - 44.0 + 0.5 \
+				or cr.end.y > pr.end.y - 30.0 + 0.5:
 			susun_ok = false
 		if ada_sebelum and cr.position.y < sebelum.end.y - 0.5:
 			susun_ok = false
 		sebelum = cr
 		ada_sebelum = true
-	_semak(susun_ok, label + "g: kumpulan kandungan tidak bertindih dan kekal dalam padding kiri/kanan")
-	if mesti_besar:
-		_semak(pr.size.x > 264.0 and pr.size.y > 456.0,
-			label + "h: panel dibesarkan pada skrin portrait (%.1f x %.1f)" % [pr.size.x, pr.size.y])
+	_semak(susun_ok,
+		label + "h: semua kumpulan tidak bertindih dan kekal dalam padding panel")
+	var aksi := skrin.find_child("BarisAksi", true, false) as Control
+	var aksi_ok: bool = aksi != null and pr.end.y - aksi.get_global_rect().end.y >= 30.0
+	_semak(aksi_ok, label + "i: Back dan Confirm berada di atas padding bawah panel (bawah %.1f)"
+		% (pr.end.y - aksi.get_global_rect().end.y if aksi != null else -1.0))
+	var butang_ok: bool = true
+	for nod in skrin.find_children("*", "Button", true, false):
+		var b := nod as Button
+		if b == null or not b.is_visible_in_tree():
+			continue
+		var br: Rect2 = b.get_global_rect()
+		if br.position.x < pr.position.x + 44.0 - 0.5 \
+				or br.end.x > pr.end.x - 44.0 + 0.5 \
+				or br.position.y < pr.position.y + 46.0 - 0.5 \
+				or br.end.y > pr.end.y - 30.0 + 0.5:
+			butang_ok = false
+	_semak(butang_ok, label + "j: semua butang berada dalam padding panel")
 
 func _uji_skrin_portrait() -> void:
 	# Tiru skrin portrait iPhone 11 (logik kanvas 280 x 606).
@@ -124,7 +141,23 @@ func _uji_skrin_portrait() -> void:
 	await _tunggu(120)
 	_semak(skrin.size.distance_to(Vector2(280.0, 606.0)) <= 1.0,
 		"C17: skrin creation dalam viewport portrait (%.1f x %.1f)" % [skrin.size.x, skrin.size.y])
-	_semak_geometri_cipta(skrin, "C17", Vector2(280.0, 606.0), true)
+	_semak_geometri_cipta(skrin, "C17", Vector2(280.0, 606.0))
+	sv.queue_free()
+	await _tunggu(40)
+
+func _uji_skrin_pc() -> void:
+	# Tiru kanvas logik PC (tetingkap 1280 x 720, expand -> 853 x 480).
+	var sv := SubViewport.new()
+	sv.name = "SubPC"
+	sv.size = Vector2i(853, 480)
+	sv.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(sv)
+	var skrin := PlayerCreationRef.new()
+	sv.add_child(skrin)
+	await _tunggu(120)
+	_semak(skrin.size.distance_to(Vector2(853.0, 480.0)) <= 1.0,
+		"C18: skrin creation dalam viewport PC (%.1f x %.1f)" % [skrin.size.x, skrin.size.y])
+	_semak_geometri_cipta(skrin, "C18", Vector2(853.0, 480.0))
 	sv.queue_free()
 	await _tunggu(40)
 
@@ -160,7 +193,7 @@ func _uji_skrin_cipta() -> void:
 	_semak(skrin.find_child("GayaShort", true, false) is Button
 			and skrin.find_child("GayaPonytail", true, false) is Button,
 		"C5: pilihan style rambut wujud (Short/Ponytail)")
-	_semak_geometri_cipta(skrin, "C16", skrin.size, false)
+	_semak_geometri_cipta(skrin, "C16", skrin.size)
 
 	var pratonton := skrin.find_child("Pratonton", true, false) as TextureRect
 	_semak(pratonton != null and pratonton.texture != null
@@ -403,6 +436,7 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	await _uji_skrin_cipta()
 	await _uji_skrin_portrait()
+	await _uji_skrin_pc()
 	await _uji_menu_utama()
 	await _uji_savemenu()
 	await _uji_pakai_dan_simpan()
