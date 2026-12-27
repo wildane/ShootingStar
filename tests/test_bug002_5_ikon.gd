@@ -54,7 +54,7 @@ func _sp_papar(kapal: Node2D, beg: Node2D, pemain: Node2D, pos: Vector2) -> void
 	await get_tree().process_frame
 	kapal.call("_segarkan_butang")
 	beg.call("_kemas_kini_butang")
-	await get_tree().process_frame
+	await _tunggu(250)
 
 func _uji_sp() -> void:
 	_semak(float(BEG_SCRIPT.JARAK_IKON) < float(BEG_SCRIPT.JARAK_DEKAT)

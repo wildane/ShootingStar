@@ -49,6 +49,7 @@ func _set_bahan(steel: int, silica: int, ice: int) -> void:
 func _kemas(kapal: Node2D) -> void:
 	kapal.call("_process", 1.0 / 60.0)
 	kapal.call("_segarkan_butang")
+	await _tunggu_saat(0.25)
 
 
 func _ikon_merah_semua(tex: Texture2D) -> bool:
@@ -113,7 +114,7 @@ func _jalan() -> void:
 	# Kapal musnah di luar factory.
 	kapal.call("take_damage", 50.0)
 	await get_tree().process_frame
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(bool(kapal.get("_rosak")) and float(kapal.get("hp")) <= 0.0,
 		"r1: kapal ujian musnah (HP 0)")
 	_semak(butang_scrap.visible and not butang_board.visible,
@@ -134,7 +135,7 @@ func _jalan() -> void:
 
 	# Pemain jauh: butang Scrap hilang dan scrap tidak boleh dilakukan.
 	pemain.global_position = Vector2(0.0, 120.0)
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(not butang_scrap.visible,
 		"r8: pemain jauh -> butang Scrap hilang")
 	kapal.call("_on_scrap")
@@ -144,7 +145,7 @@ func _jalan() -> void:
 		"r8b: pemain jauh tidak boleh scrap (tiada animasi/kesan)")
 	# Masih dalam julat boarding (56 px) tetapi jauh dari sentuhan Scrap (28 px).
 	pemain.global_position = Vector2(0.0, 40.0)
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(not butang_scrap.visible,
 		"r8c: 40 px (masih julat boarding) -> butang Scrap tetap hilang")
 	kapal.call("_on_scrap")
@@ -153,22 +154,22 @@ func _jalan() -> void:
 		"r8d: 40 px dari kapal musnah -> scrap tidak boleh")
 	# Bukan dekat sempadan Scrap: 27 px keluar, 29 px hilang.
 	pemain.global_position = Vector2(0.0, 27.0)
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(butang_scrap.visible,
 		"r8e: 27 px (hampir sentuh) -> butang Scrap muncul")
 	pemain.global_position = Vector2(0.0, 29.0)
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(not butang_scrap.visible,
 		"r8f: 29 px (di luar JARAK_SCRAP) -> butang Scrap hilang")
 	# Pemain dekat semula: butang Scrap muncul.
 	pemain.global_position = Vector2(0.0, 26.0)
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(butang_scrap.visible, "r9: pemain dekat semula -> butang Scrap muncul")
 
 	# Kapal musnah di dalam factory: tidak boleh di-scrap, masih boleh repair.
 	kapal.global_position = kilang.global_position
 	pemain.global_position = kilang.global_position + Vector2(0.0, 26.0)
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(not butang_scrap.visible and butang_scrap.disabled,
 		"f1: kapal musnah di dalam factory -> butang Scrap tidak muncul")
 	kapal.call("_on_scrap")
@@ -198,11 +199,11 @@ func _jalan() -> void:
 	pemain.global_position = Vector2(0.0, 26.0)
 	kapal.call("take_damage", 50.0)
 	await get_tree().process_frame
-	_kemas(kapal)
+	await _kemas(kapal)
 	_semak(butang_scrap.visible, "s0: kapal musnah di luar factory sedia untuk di-scrap")
 	_set_bahan(0, 0, 0)
 	butang_scrap.pressed.emit()
-	await get_tree().process_frame
+	await _tunggu_saat(0.25)
 	_semak(bool(kapal.get("_sedang_scrap")) and not butang_scrap.visible,
 		"s1: tekan Scrap -> animasi bermula, butang disembunyikan")
 	_semak(kapal.get_node_or_null("AnimasiScrap") != null \
@@ -233,7 +234,7 @@ func _jalan() -> void:
 	lombong.set_process(false)
 	lombong.call("take_damage", 50.0)
 	await get_tree().process_frame
-	_kemas(lombong)
+	await _kemas(lombong)
 	var scrap_lombong: Button = lombong.get("_butang_scrap")
 	_semak(scrap_lombong != null and scrap_lombong.visible,
 		"m1: Mining Ship musnah di luar factory -> butang Scrap muncul")

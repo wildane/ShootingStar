@@ -271,6 +271,9 @@ const MASK_GERAK: int = 154
 ## meteorit dan dinding kilang walaupun badan fizik sudah berhenti.
 const JEJARI_GERAK: float = 16.0
 
+## Tempoh pudar masuk/keluar set HUD kapal (saat).
+const TEMPOH_TUKAR_HUD: float = 0.2
+
 ## Toleransi sentuhan pada badan kapal (px). Jari tidak perlu tepat pada
 ## pusat badan: jejari badan (16 px) + toleransi kecil ini.
 const JARAK_TEKAN_BADAN: float = 4.0
@@ -284,6 +287,11 @@ var _sprite: Sprite2D = null
 var _menara: Array[MenaraRailgun] = []
 var _ekzos: ApiEkzos = null
 var _lapis: CanvasLayer = null
+## Lajur butang HUD kapal (anak _lapis) yang dianimasikan alpha semasa tukar set.
+var _kolum_sisi: VBoxContainer = null
+var _hud_kapal_aktif: bool = false
+var _hud_kapal_menunggu_hide: bool = false
+var _tween_hud_kapal: Tween = null
 ## Badan fizik kapal (blok untuk peluru, lendir dan mob).
 
 # Lapisan/mask asal pemain, dipulihkan selepas turun dari kapal.
@@ -530,9 +538,16 @@ func _buat_butang_senjata(kolum: VBoxContainer) -> void:
 ## Kemas kini rupa butang senjata (hidup/mati) ikut keadaan semasa.
 func _segarkan_butang_senjata() -> void:
 	if _butang_railgun != null and is_instance_valid(_butang_railgun):
-		_butang_railgun.visible = _dipandu and not _rosak and not _ui_terbuka
 		_butang_railgun.disabled = _ui_terbuka
 		_letak_gaya(_butang_railgun, WARNA_RAILGUN, _railgun_aktif)
+
+## Senjata HUD patut kelihatan? (visibiliti sebenar dikawal oleh peralihan kolum)
+func _hud_senjata_aktif() -> bool:
+	return _dipandu and not _rosak and not _ui_terbuka
+
+func _tetapkan_butang_senjata_visible(nilai: bool) -> void:
+	if _butang_railgun != null and is_instance_valid(_butang_railgun):
+		_butang_railgun.visible = nilai
 
 ## Keadaan senjata berubah sejak segar semula terakhir? Butang disegarkan.
 func _senjata_ui_berubah() -> bool:
@@ -607,6 +622,9 @@ func _bina_ekzos() -> void:
 func _bina_butang_sisi() -> void:
 	var kolum := VBoxContainer.new()
 	kolum.name = "ButangSisi"
+	_kolum_sisi = kolum
+	# Set kapal bermula lutsinar; _segarkan_butang akan pudarkan masuk bila aktif.
+	kolum.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	kolum.anchor_left = 1.0
 	kolum.anchor_right = 1.0
 	# Bar HP/tenaga berakhir pada 74 px dari atas (6 + 68). Lajur butang
@@ -776,51 +794,98 @@ func _segarkan_butang() -> void:
 	_ui_dalam_lain = _pemain_dalam_kapal_lain()
 	_ui_dalam_kilang = _dalam_kilang()
 	_ui_terbuka = KetukanDunia.ada_ui_terbuka(self)
+
+	# Tentukan butang mana yang patut kelihatan (logik asal, tanpa ubah syarat).
+	var tunjuk_board: bool = false
+	if _butang_board != null and is_instance_valid(_butang_board) and not _rosak:
+		# Hanya kapal TERDEKAT tunjuk butang Board, supaya dua kapal
+		# berdekatan tidak bertindih butang. Bila pemain sudah dalam kapal
+		# lain, butang Board kapal ini disembunyi.
+		tunjuk_board = not _ui_terbuka and (_dipandu or (_ui_terdekat \
+			and not _pemain_dalam_kapal_lain()))
+	var boleh_scrap: bool = _rosak and not _sedang_scrap and _ui_dekat_scrap \
+		and _ui_terdekat and not _pemain_dalam_kapal_lain() and not _ui_dalam_kilang
+	# Part 14: kapal rosak juga ada butang inventori di bawah butang Scrap,
+	# supaya pemain boleh ambil barang sebelum kapal/ beg despawn.
+	var boleh_rosak_inv: bool = _rosak and _ui_dekat_scrap and _ui_terdekat \
+		and not _pemain_dalam_kapal_lain() and not _sedang_scrap
+	# Kapal sihat berdekatan: butang Ship Inventory muncul di bawah Board
+	# dengan jarak dan syarat yang sama seperti butang Board.
+	var boleh_dekat_inv: bool = not _rosak and not _dipandu and _ui_terdekat \
+		and not _pemain_dalam_kapal_lain()
+	var boleh_inv: bool = (_dipandu and not _rosak) or boleh_dekat_inv or boleh_rosak_inv
+	var tunjuk_scrap: bool = boleh_scrap and not _ui_terbuka \
+		and _butang_scrap != null and is_instance_valid(_butang_scrap)
+	var tunjuk_inv: bool = boleh_inv and not _ui_terbuka \
+		and _butang_inventori != null and is_instance_valid(_butang_inventori)
+	var tunjuk_senjata: bool = _hud_senjata_aktif()
+	# Baris HP dan tenaga hanya nampak semasa memandu.
+	var tunjuk_status: bool = _dipandu
+	var ada_hud: bool = tunjuk_board or tunjuk_scrap or tunjuk_inv \
+		or tunjuk_senjata or tunjuk_status
+
+	# Peralihan set HUD kapal: pudar alpha 0.2 saat, tiada pop serta-merta.
+	if ada_hud != _hud_kapal_aktif:
+		_hud_kapal_aktif = ada_hud
+		if _tween_hud_kapal != null and _tween_hud_kapal.is_valid():
+			_tween_hud_kapal.kill()
+		_tween_hud_kapal = null
+		if ada_hud:
+			_hud_kapal_menunggu_hide = false
+			if _kolum_sisi != null and is_instance_valid(_kolum_sisi):
+				if not _kolum_sisi.visible or _kolum_sisi.modulate.a <= 0.001:
+					_kolum_sisi.visible = true
+					_kolum_sisi.modulate.a = 0.0
+				if _kolum_sisi.modulate.a < 0.999:
+					_tween_hud_kapal = create_tween()
+					_tween_hud_kapal.tween_property(_kolum_sisi, "modulate:a", 1.0,
+						TEMPOH_TUKAR_HUD)
+		elif _kolum_sisi == null or not is_instance_valid(_kolum_sisi) \
+				or not _kolum_sisi.visible or _kolum_sisi.modulate.a <= 0.001:
+			_hud_kapal_menunggu_hide = false
+			if not boleh_inv:
+				_tutup_panel_inventori()
+			_tetapkan_visibiliti_kapal(false, false, false, false, false)
+			if _kolum_sisi != null and is_instance_valid(_kolum_sisi):
+				_kolum_sisi.modulate.a = 0.0
+			_kemas_kini_status()
+			return
+		else:
+			# Pudar keluar set lama dahulu; butang dikekalkan sehingga alpha 0.
+			_hud_kapal_menunggu_hide = true
+			if not boleh_inv:
+				_tutup_panel_inventori()
+			_tween_hud_kapal = create_tween()
+			_tween_hud_kapal.tween_property(_kolum_sisi, "modulate:a", 0.0,
+				TEMPOH_TUKAR_HUD)
+			_tween_hud_kapal.tween_callback(_selesaikan_pudar_hud_kapal)
+			return
+	elif not ada_hud and _hud_kapal_menunggu_hide:
+		# Masih dalam pudar keluar: jangan sembunyi butang awal.
+		_kemas_kini_status()
+		return
+
 	if _butang_board != null and is_instance_valid(_butang_board):
 		if _rosak:
 			# Kapal rosak: tiada butang repair pada kapal. Kapal hanya boleh
 			# dibaiki di Space Factory melalui tab Repair.
-			_butang_board.visible = false
 			_butang_board.disabled = true
 		else:
-			# Hanya kapal TERDEKAT tunjuk butang Board, supaya dua kapal
-			# berdekatan tidak bertindih butang dan ikon ikut kapal terdekat.
-			# Bila pemain sudah dalam kapal lain, butang Board kapal ini
-			# disembunyi: pemain mesti keluar kapal dahulu.
-			_butang_board.visible = not _ui_terbuka and (_dipandu or (_ui_terdekat \
-				and not _pemain_dalam_kapal_lain()))
 			# Bentuk ikut PNG kapal ini; warna ikut fungsi butang: biru glow
-			# untuk Board dan oren glow untuk Exit. Tekstur berwarna dijana
-			# sekali sahaja daripada PNG kapal itu (lihat IkonWarna.gd).
+			# untuk Board dan oren glow untuk Exit.
 			_butang_board.icon = _ikon_warna(IkonWarna.OREN, "kapal_oren") if _dipandu \
 				else _ikon_warna(IkonWarna.BIRU, "kapal_biru")
 			_butang_board.tooltip_text = "Exit" if _dipandu else "Board"
-			# Margin bingkai SAMA dengan butang lain (8 px), supaya ikon kapal
-			# sama besar dengan ikon Ship Inventory, Railgun, HP dan tenaga.
-			# Nisbah PNG dikekal (expand_icon).
 			_letak_gaya(_butang_board, WARNA_UNBOARD if _dipandu else WARNA_BOARD, true,
 				JIDAR_IKON_BUTANG)
 			_butang_board.disabled = _ui_terbuka
 	if _butang_scrap != null and is_instance_valid(_butang_scrap):
-		var boleh_scrap: bool = _rosak and not _sedang_scrap and _ui_dekat_scrap \
-			and _ui_terdekat and not _pemain_dalam_kapal_lain() and not _ui_dalam_kilang
-		_butang_scrap.visible = boleh_scrap and not _ui_terbuka
 		_butang_scrap.disabled = (not boleh_scrap) or _ui_terbuka
 		if boleh_scrap:
 			_butang_scrap.icon = IKON_SCRAP
 			_butang_scrap.tooltip_text = "Scrap"
 			_letak_gaya(_butang_scrap, WARNA_SCRAP, true, JIDAR_IKON_BUTANG)
 	if _butang_inventori != null and is_instance_valid(_butang_inventori):
-		# Part 14: kapal rosak juga ada butang inventori di bawah butang Scrap,
-		# supaya pemain boleh ambil barang sebelum kapal/ beg despawn.
-		var boleh_rosak: bool = _rosak and _ui_dekat_scrap and _ui_terdekat \
-			and not _pemain_dalam_kapal_lain() and not _sedang_scrap
-		# Kapal sihat berdekatan: butang Ship Inventory muncul di bawah Board
-		# dengan jarak dan syarat yang sama seperti butang Board.
-		var boleh_dekat: bool = not _rosak and not _dipandu and _ui_terdekat \
-			and not _pemain_dalam_kapal_lain()
-		var boleh_inv: bool = (_dipandu and not _rosak) or boleh_dekat or boleh_rosak
-		_butang_inventori.visible = boleh_inv and not _ui_terbuka
 		_butang_inventori.disabled = _ui_terbuka
 		_butang_inventori.tooltip_text = "Ship Inventory"
 		_letak_gaya(_butang_inventori, WARNA_INVENTORI, true, JIDAR_IKON_INVENTORI)
@@ -829,13 +894,34 @@ func _segarkan_butang() -> void:
 			_tutup_panel_inventori()
 	_segarkan_butang_senjata()
 	# Baris HP dan tenaga hanya nampak semasa memandu.
-	if _baris_hp != null and is_instance_valid(_baris_hp):
-		_baris_hp.visible = _dipandu
-	if _baris_tenaga != null and is_instance_valid(_baris_tenaga):
-		_baris_tenaga.visible = _dipandu
-	if _baris_berat != null and is_instance_valid(_baris_berat):
-		_baris_berat.visible = _dipandu
+	_tetapkan_visibiliti_kapal(tunjuk_board, tunjuk_scrap, tunjuk_inv,
+		tunjuk_senjata, tunjuk_status)
 	_kemas_kini_status()
+
+func _tetapkan_visibiliti_kapal(board: bool, scrap: bool, inv: bool,
+		senjata: bool, status: bool) -> void:
+	if _butang_board != null and is_instance_valid(_butang_board):
+		_butang_board.visible = board
+	if _butang_scrap != null and is_instance_valid(_butang_scrap):
+		_butang_scrap.visible = scrap
+	if _butang_inventori != null and is_instance_valid(_butang_inventori):
+		_butang_inventori.visible = inv
+	_tetapkan_butang_senjata_visible(senjata)
+	if _baris_hp != null and is_instance_valid(_baris_hp):
+		_baris_hp.visible = status
+	if _baris_tenaga != null and is_instance_valid(_baris_tenaga):
+		_baris_tenaga.visible = status
+	if _baris_berat != null and is_instance_valid(_baris_berat):
+		_baris_berat.visible = status
+
+func _selesaikan_pudar_hud_kapal() -> void:
+	_tween_hud_kapal = null
+	if _hud_kapal_aktif:
+		return
+	_hud_kapal_menunggu_hide = false
+	_tetapkan_visibiliti_kapal(false, false, false, false, false)
+	if _kolum_sisi != null and is_instance_valid(_kolum_sisi):
+		_kolum_sisi.modulate.a = 0.0
 
 # ----------------------------------------------------------
 # INVENTORI KAPAL: IKON DI BAWAH EXIT + PANEL GAYA STORAGE

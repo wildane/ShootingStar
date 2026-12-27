@@ -568,9 +568,17 @@ func _segarkan_butang_senjata() -> void:
 	_ui_alat = _alat_aktif
 	if _butang_lombong == null or not is_instance_valid(_butang_lombong):
 		return
-	_butang_lombong.visible = _dipandu and not _rosak
 	_butang_lombong.tooltip_text = "Mining Tool: on" if _alat_aktif else "Mining Tool: off"
 	_letak_gaya(_butang_lombong, WARNA_ALAT_LOMBONG, _alat_aktif)
+
+
+func _hud_senjata_aktif() -> bool:
+	return _dipandu and not _rosak
+
+
+func _tetapkan_butang_senjata_visible(nilai: bool) -> void:
+	if _butang_lombong != null and is_instance_valid(_butang_lombong):
+		_butang_lombong.visible = nilai
 
 
 func _senjata_ui_berubah() -> bool:

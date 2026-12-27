@@ -64,6 +64,8 @@ const JIDAR_IKON: float = 8.0
 const OFFSET_KIRI: float = -58.0
 const OFFSET_KANAN: float = -12.0
 const SELA_BUTANG: int = 4
+## Tempoh pudar masuk/keluar bila set HUD pemain bertukar dengan set kapal.
+const TEMPOH_TUKAR_SET: float = 0.2
 const WARNA_BIRU := Color(0.37, 0.83, 1.0, 1.0)
 
 ## Ikon setiap jenis perabot (sama dengan ikon menu bina).
@@ -118,6 +120,9 @@ var _butang_expand: Button = null
 var _bantuan_alat: Control = null
 var _bantuan_equip: Control = null
 var _dalam_tindakan_expand: bool = false
+# Sasaran set HUD pemain (true = dipapar) dan tween alpha semasa peralihan.
+var _set_pemain_aktif: bool = true
+var _tween_kolum: Tween = null
 
 func _ready() -> void:
 	layer = 10
@@ -249,7 +254,7 @@ func _kemas_kini() -> void:
 	# Set kapal (termasuk kapal rosak) menggantikan seluruh set HUD kanan.
 	var kapal_aktif: bool = kapal_set_aktif(self)
 	if _kolum != null and is_instance_valid(_kolum):
-		_kolum.visible = not kapal_aktif
+		_atur_set_pemain(not kapal_aktif)
 	if kapal_aktif:
 		_sembunyi()
 		_tutup_expand()
@@ -275,6 +280,49 @@ func _kemas_kini() -> void:
 		_set_sasaran(nod, str(calon.get("jenis", "")))
 	_butang.visible = true
 	_butang.disabled = false
+
+## Pudar/tunjuk set HUD pemain dengan tween alpha; kedudukan tidak berubah.
+func _atur_set_pemain(tunjuk: bool) -> void:
+	if _kolum == null or not is_instance_valid(_kolum):
+		return
+	if tunjuk == _set_pemain_aktif:
+		return
+	_set_pemain_aktif = tunjuk
+	if _tween_kolum != null and _tween_kolum.is_valid():
+		_tween_kolum.kill()
+	_tween_kolum = null
+	if tunjuk:
+		if not _kolum.visible:
+			_kolum.modulate.a = 0.0
+			_kolum.visible = true
+		var a_asal: float = clampf(_kolum.modulate.a, 0.0, 1.0)
+		if a_asal >= 0.999:
+			_kolum.modulate.a = 1.0
+			return
+		_kolum.modulate.a = a_asal
+		_tween_kolum = create_tween()
+		_tween_kolum.tween_property(_kolum, "modulate:a", 1.0, TEMPOH_TUKAR_SET)
+	else:
+		if not _kolum.visible:
+			_kolum.modulate.a = 0.0
+			return
+		var a_asal: float = clampf(_kolum.modulate.a, 0.0, 1.0)
+		if a_asal <= 0.001:
+			_kolum.modulate.a = 0.0
+			_kolum.visible = false
+			return
+		_kolum.modulate.a = a_asal
+		_tween_kolum = create_tween()
+		_tween_kolum.tween_property(_kolum, "modulate:a", 0.0, TEMPOH_TUKAR_SET)
+		_tween_kolum.tween_callback(_selesaikan_pudar_pemain)
+
+func _selesaikan_pudar_pemain() -> void:
+	_tween_kolum = null
+	if _set_pemain_aktif:
+		return
+	if _kolum != null and is_instance_valid(_kolum):
+		_kolum.modulate.a = 0.0
+		_kolum.visible = false
 
 func _set_sasaran(nod: Node, jenis: String) -> void:
 	_sasaran = nod

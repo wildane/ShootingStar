@@ -85,10 +85,12 @@ func _jalan() -> void:
 	# Pemain bergerak jauh: butang Board hilang.
 	pemain.global_position = kapal.global_position + Vector2(200.0, 0.0)
 	_proses(kapal)
+	await _tunggu_saat(0.25)
 	_semak(butang.visible == false,
 		"d1: pemain bergerak jauh, butang Board hilang")
 	await get_tree().process_frame
 	_proses(kapal)
+	await _tunggu_saat(0.25)
 	_semak(butang.visible == false, "d2: butang Board kekal hilang semasa pemain jauh")
 
 	# Pemain kembali dekat: butang Board muncul semula.
@@ -102,6 +104,7 @@ func _jalan() -> void:
 	_semak(butang.visible == true, "e2: 55 px dari kapal, butang Board kelihatan")
 	pemain.global_position = kapal.global_position + Vector2(57.0, 0.0)
 	_proses(kapal)
+	await _tunggu_saat(0.25)
 	_semak(butang.visible == false, "e3: 57 px dari kapal, butang Board hilang")
 
 	# Semasa memandu kapal ini, kapal lain tidak menawarkan butang Board.

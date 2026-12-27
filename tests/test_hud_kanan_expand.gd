@@ -468,13 +468,13 @@ func _jalan() -> void:
 	_kapal.global_position = _pemain.global_position + Vector2(20.0, 0.0)
 	_kapal.call("_segarkan_butang")
 	_hud.call("_kemas_kini")
-	await _tunggu(40)
+	await _tunggu(320)
 	_semak(not _panel_terbuka() and kolum != null and not kolum.visible,
 		"E22: kapal dekat tutup panel expand dan sembunyikan HUD kanan")
 	_kapal.global_position = Vector2(6000.0, 6000.0)
 	_kapal.call("_segarkan_butang")
 	_hud.call("_kemas_kini")
-	await _tunggu(40)
+	await _tunggu(320)
 	_semak(kolum != null and kolum.visible and btn_kanan.is_visible_in_tree(),
 		"E22b: kapal jauh -> HUD kanan kembali")
 

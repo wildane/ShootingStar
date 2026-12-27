@@ -102,14 +102,14 @@ func _uji_sp() -> void:
 	_semak(board.visible and inv.visible, "SP4: jarak 55 px -> Board dan Ship Inventory muncul")
 	pemain.global_position = Vector2(500.0, 557.0)
 	kapal.call("_segarkan_butang")
-	await get_tree().process_frame
+	await _tunggu(250)
 	_semak(not board.visible and not inv.visible, "SP5: jarak 57 px -> Board dan Ship Inventory hilang")
 
 	# Dalam kapal lain: kedua-dua butang disembunyikan sama macam Board.
 	pemain.global_position = Vector2(500.0, 530.0)
 	pemain.add_to_group("DalamKapal")
 	kapal.call("_segarkan_butang")
-	await get_tree().process_frame
+	await _tunggu(250)
 	_semak(not board.visible and not inv.visible, "SP6: dalam kapal lain -> kedua-dua butang hilang")
 	pemain.remove_from_group("DalamKapal")
 	kapal.call("_segarkan_butang")
@@ -209,7 +209,7 @@ func _uji_mp() -> void:
 	pemain.global_position = Vector2(141.0, 257.0) # 57 px
 	await _tunggu(250)
 	kapal.call("_segarkan_butang")
-	await get_tree().process_frame
+	await _tunggu(250)
 	_semak(not board.visible and not inv.visible, "MP7: jarak 57 px -> Board dan Ship Inventory hilang")
 
 func _jalan() -> void:

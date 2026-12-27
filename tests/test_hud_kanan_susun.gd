@@ -225,7 +225,7 @@ func _jalankan_uji() -> void:
 	_kapal.call("_segarkan_butang")
 	await _tunggu(40)
 	_letak_kapal(true)
-	await _tunggu(100)
+	await _tunggu(320)
 	var board: Button = _kapal.get("_butang_board")
 	var rect_board: Rect2 = board.get_global_rect() if board != null else Rect2()
 	var kolum: VBoxContainer = _hud.get("_kolum")
@@ -238,7 +238,7 @@ func _jalankan_uji() -> void:
 	# --- Kapal jauh: set normal kembali; ikon interaksi sama kedudukan Board ---
 	_letak_kapal(false)
 	_letak_storan(true)
-	await _tunggu(120)
+	await _tunggu(320)
 	_semak(kolum != null and kolum.visible and btn_inv.is_visible_in_tree() and btn_interaksi.is_visible_in_tree(),
 		"H9: kapal jauh -> set HUD kanan pemain kembali")
 	var rect_ikon: Rect2 = btn_interaksi.get_global_rect()
@@ -272,13 +272,13 @@ func _jalankan_uji() -> void:
 	_letak_storan(false)
 	_kapal.set("_rosak", true)
 	_letak_kapal(true)
-	await _tunggu(100)
+	await _tunggu(320)
 	var btn_scrap: Button = _kapal.get("_butang_scrap")
 	_semak(kolum != null and not kolum.visible and btn_scrap != null and btn_scrap.visible
 			and not btn_inv.is_visible_in_tree() and not btn_attachment.is_visible_in_tree(),
 		"H11: kapal rosak dekat -> set kapal (Scrap) menggantikan HUD kanan pemain")
 	_letak_kapal(false)
-	await _tunggu(100)
+	await _tunggu(320)
 	_semak(kolum != null and kolum.visible and btn_inv.is_visible_in_tree(),
 		"H12: kapal rosak jauh -> set HUD kanan pemain kembali")
 
@@ -286,12 +286,12 @@ func _jalankan_uji() -> void:
 	_kapal.set("_rosak", false)
 	_kapal.set("_dipandu", true)
 	_kapal.call("_segarkan_butang")
-	await _tunggu(80)
+	await _tunggu(320)
 	_semak(kolum != null and not kolum.visible,
 		"H13: memandu kapal -> HUD kanan pemain tersembunyi (set kapal aktif)")
 	_kapal.set("_dipandu", false)
 	_kapal.call("_segarkan_butang")
-	await _tunggu(80)
+	await _tunggu(320)
 	_semak(kolum != null and kolum.visible,
 		"H14: berhenti memandu kapal -> HUD kanan pemain kembali")
 
