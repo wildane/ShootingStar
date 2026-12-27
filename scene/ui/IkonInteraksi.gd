@@ -155,6 +155,10 @@ var _panel_menutup: bool = false
 # Sasaran set HUD pemain (true = dipapar) dan tween alpha semasa peralihan.
 var _set_pemain_aktif: bool = true
 var _tween_kolum: Tween = null
+## Segar semula panel expand tertunda (isyarat inventori/pemain tempatan).
+var _perlu_segar_expand: bool = false
+## Instance id pemain tempatan terakhir untuk kesan segar semula.
+var _id_pemain_expand: int = 0
 
 func _ready() -> void:
 	layer = 10
@@ -201,10 +205,7 @@ func _ready() -> void:
 	_bina_panel_expand()
 	if is_inside_tree() and not get_viewport().size_changed.is_connected(_on_viewport_resize_expand):
 		get_viewport().size_changed.connect(_on_viewport_resize_expand)
-	var inv = get_node_or_null("/root/InventoryManager")
-	if inv != null and inv.has_signal("inventory_dikemaskini"):
-		if not inv.inventory_dikemaskini.is_connected(_on_inventori_hud_berubah):
-			inv.inventory_dikemaskini.connect(_on_inventori_hud_berubah)
+	_sambung_isyarat_inventori()
 
 ## Bina butang inventori + 5 slot peralatan di bawah ikon interaksi.
 func _bina_butang_slot_pemain() -> void:
@@ -289,7 +290,14 @@ func _process(_delta: float) -> void:
 func _kemas_kini() -> void:
 	if _butang == null or not is_instance_valid(_butang):
 		return
+	if _panel_expand == null or not is_instance_valid(_panel_expand):
+		_bina_panel_expand()
 	var pemain := pemain_tempatan(self)
+	var id_pemain: int = pemain.get_instance_id() if pemain != null else 0
+	if id_pemain != _id_pemain_expand:
+		_id_pemain_expand = id_pemain
+		if id_pemain != 0 and _panel_expand != null and _panel_expand.visible:
+			_perlu_segar_expand = true
 	_kemas_kini_slot(pemain)
 	# Hanya set kapal yang banyak (semasa memandu) menggantikan HUD ini.
 	# Dekat/jauh perabot, beg atau kapal tidak menukar set dan tidak fade.
@@ -306,9 +314,12 @@ func _kemas_kini() -> void:
 		_sembunyi()
 		_tutup_expand()
 		return
+	if _perlu_segar_expand and not _dalam_tindakan_expand \
+			and _panel_expand != null and is_instance_valid(_panel_expand) and _panel_expand.visible:
+		_perlu_segar_expand = false
+		_segarkan_expand()
 	if pemain == null:
 		_sembunyi()
-		_tutup_expand()
 		return
 	var calon: Dictionary = _calon_gabungan(pemain)
 	if calon.is_empty():
@@ -812,10 +823,20 @@ func _tekan_backpack() -> void:
 func _tekan_attachment() -> void:
 	_togol_expand("attachment", _butang_attachment)
 
-func _on_inventori_hud_berubah() -> void:
-	if _dalam_tindakan_expand:
+## Sambung isyarat inventori sedia ada (SP/MP guna laluan sama). Dipanggil
+## semula bila panel expand dibuka supaya sambungan tidak hilang selepas relog.
+func _sambung_isyarat_inventori() -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null or not inv.has_signal("inventory_dikemaskini"):
 		return
-	if _panel_expand != null and _panel_expand.visible:
+	if not inv.inventory_dikemaskini.is_connected(_on_inventori_hud_berubah):
+		inv.inventory_dikemaskini.connect(_on_inventori_hud_berubah)
+
+func _on_inventori_hud_berubah() -> void:
+	if _panel_expand != null and is_instance_valid(_panel_expand) and _panel_expand.visible:
+		if _dalam_tindakan_expand:
+			_perlu_segar_expand = true
+			return
 		_segarkan_expand()
 
 func _batal_tween_expand() -> void:
@@ -827,7 +848,10 @@ func _togol_expand(slot: String, butang: Button) -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
 	if _panel_expand == null or not is_instance_valid(_panel_expand):
+		_bina_panel_expand()
+	if _panel_expand == null or not is_instance_valid(_panel_expand):
 		return
+	_sambung_isyarat_inventori()
 	if _panel_expand.visible and _slot_expand == slot and not _panel_menutup:
 		_tutup_expand()
 		return
@@ -854,6 +878,7 @@ func _tutup_expand(animasi: bool = false) -> void:
 	if _panel_expand == null or not is_instance_valid(_panel_expand):
 		return
 	_batal_tween_expand()
+	_perlu_segar_expand = false
 	if animasi and _panel_expand.visible:
 		# Tekan item: panel slide balik ke kanan menuju ikon sambil menutup.
 		_panel_menutup = true

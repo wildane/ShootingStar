@@ -168,8 +168,22 @@ func pakai_hp_server(nilai: int, mati: bool = false, baki_mati: float = 1.5) -> 
 			var rc := player.get_node("RespawnComponent")
 			if rc.has_method("tutup_popup_mati") and not bool(rc.get("_sedang_respawn")):
 				rc.call("tutup_popup_mati")
-		if _pemain_ui_tempatan():
-			LapisanPanelUI.buka_kunci_ui_mati(self)
+	if not mati:
+		_bersihkan_kunci_ui_mati_bila_hidup()
+
+## Kunci UI mati yang tersangkut (contoh selepas relog MP) dibersihkan bila
+## vital server sahkan pemain masih hidup. Pemain yang benar-benar mati
+## (mati = true) kekal dikunci sehingga respawn disahkan.
+func _bersihkan_kunci_ui_mati_bila_hidup() -> void:
+	if not _pemain_ui_tempatan():
+		return
+	if LapisanPanelUI.ui_dikunci(self):
+		LapisanPanelUI.buka_kunci_ui_mati(self)
+		return
+	if not is_inside_tree():
+		return
+	if get_tree().get_first_node_in_group(LapisanPanelUI.GRUP_PENGHADANG_MATI) != null:
+		LapisanPanelUI.buka_kunci_ui_mati(self)
 
 ## Multiplayer: kesan luka/perisai daripada server tanpa ubah HP (HP rasmi
 ## sudah datang melalui mesej vital). Guna semula kesan single player.
