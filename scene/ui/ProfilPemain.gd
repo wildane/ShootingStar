@@ -65,6 +65,32 @@ static func lalai() -> Dictionary:
 static func senarai_gaya(jantina: String) -> Array[int]:
 	return SENARAI_PEREMPUAN if str(jantina).to_lower() == "perempuan" else SENARAI_LELAKI
 
+## Semua 79 style berlapis (lelaki + perempuan) dalam satu urutan untuk
+## anak panah kiri/kanan skrin penciptaan pemain.
+static func senarai_semua_gaya() -> Array[int]:
+	var hasil: Array[int] = []
+	hasil.append_array(SENARAI_LELAKI)
+	hasil.append_array(SENARAI_PEREMPUAN)
+	return hasil
+
+## Indeks (0..78) sesuatu style dalam senarai semua gaya; -1 jika tidak sah.
+static func indeks_gaya(gaya) -> int:
+	var n: int = gaya_lapisan(gaya)
+	if n == 0:
+		return -1
+	return senarai_semua_gaya().find(n)
+
+## Style sebelum (-1) atau selepas (+1) dalam senarai 79 gaya, wrap around.
+static func gaya_langkah(gaya, langkah: int) -> int:
+	var senarai: Array[int] = senarai_semua_gaya()
+	if senarai.is_empty():
+		return 0
+	var i: int = senarai.find(gaya_lapisan(gaya))
+	if i < 0:
+		i = 0
+	var n: int = senarai.size()
+	return senarai[((i + langkah) % n + n) % n]
+
 static func gaya_untuk(jantina: String) -> int:
 	return GAYA_PEREMPUAN if str(jantina).to_lower() == "perempuan" else GAYA_LELAKI
 

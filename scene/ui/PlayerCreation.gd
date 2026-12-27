@@ -1,10 +1,11 @@
 class_name PlayerCreation
 extends Control
 
-## Skrin player creation SP selepas tekan New Game. Gaya panel sama dengan
-## SaveMenu/main menu. Pilihan dihantar melalui isyarat `disahkan`.
-## Style kepala berlapis (kulit + rambut) dipaparkan dalam grid yang boleh
-## diskrol; panel luar kekal saiz tetap tanpa scroll.
+## Skrin player creation SP/MP selepas tekan New Game. Gaya panel sama dengan
+## SaveMenu/main menu. Pilihan dihantar melalui isyarat `disahkan` selepas
+## pemain tekan Yes pada popup Confirm Character.
+## Style kepala berlapis (kulit + rambut) ditukar dengan anak panah kiri/kanan
+## melalui senarai 79 style; panel kekal saiz tetap tanpa scrollbar.
 
 signal disahkan(profil: Dictionary)
 signal dibatalkan
@@ -12,16 +13,22 @@ signal dibatalkan
 const ProfilRef := preload("res://scene/ui/ProfilPemain.gd")
 const TemaPerabotRef := preload("res://scene/ui/TemaPerabot.gd")
 const SHADER_WARNA_KEPALA := preload("res://scene/ui/warna_kepala.gdshader")
-const TEKS_PEMBUKA: String = "You have been transferred to another world. Please state your name and your look."
+const TEKS_BARIS_1: String = "You have been transferred to another world."
+const TEKS_BARIS_2: String = "Please state your name and your look."
+const TEKS_PEMBUKA: String = TEKS_BARIS_1 + "\n" + TEKS_BARIS_2
 ## Saiz dan kedudukan panel tetap (tidak ikut saiz viewport).
-const LEBAR_PANEL: float = 276.0
-const TINGGI_PANEL: float = 428.0
-const JIDAR_ATAS_PANEL: float = 50.0
+const LEBAR_PANEL: float = 264.0
+const TINGGI_PANEL: float = 452.0
 ## Padding dalaman (ruang selepas garis cyan panel).
-const JIDAR_KIRI_KANAN: float = 46.0
-const JIDAR_ATAS: float = 48.0
-const JIDAR_BAWAH: float = 32.0
-const TINGGI_GRID_GAYA: float = 58.0
+const JIDAR_KIRI_KANAN: float = 16.0
+const JIDAR_ATAS: float = 16.0
+const JIDAR_BAWAH: float = 14.0
+const SAIZ_PRATONTON: float = 140.0
+const SAIZ_PRATONTON_POPUP: float = 112.0
+const SAIZ_ANAK_PANAH: float = 34.0
+const SAIZ_SWATCH: float = 24.0
+const LEBAR_KAD_SAHKAN: float = 220.0
+const TINGGI_KAD_SAHKAN: float = 280.0
 
 var _jantina: String = "lelaki"
 var _gaya_rambut: int = ProfilRef.GAYA_LELAKI
@@ -36,14 +43,25 @@ var _lapisan_rambut: TextureRect
 var _mat_kulit: ShaderMaterial
 var _mat_rambut: ShaderMaterial
 var _mesej: Label
+var _label_gaya: Label
+var _butang_gaya_kiri: Button
+var _butang_gaya_kanan: Button
 var _butang_sahkan: Button
 var _butang_kembali: Button
-var _skrol_gaya: ScrollContainer
-var _grid_gaya: GridContainer
 var _butang_jantina: Dictionary = {}
-var _butang_gaya: Dictionary = {}
 var _butang_kulit: Array = []
 var _butang_rambut: Array = []
+
+var _popup: Control = null
+var _kad_sahkan: PanelContainer = null
+var _pop_lapisan_kulit: TextureRect = null
+var _pop_lapisan_rambut: TextureRect = null
+var _mat_pop_kulit: ShaderMaterial = null
+var _mat_pop_rambut: ShaderMaterial = null
+var _label_pop_nama: Label = null
+var _label_pop_jantina: Label = null
+var _butang_pop_ya: Button = null
+var _butang_pop_tidak: Button = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -51,7 +69,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_warna_rambut = ProfilRef.warna_rambut_lalai(_jantina)
 	_bina_ui()
-	_bina_grid_gaya()
+	_bina_popup()
 	_kemas_pilihan()
 	Sfx.pasang_klik(self)
 
@@ -70,15 +88,15 @@ func _bina_ui() -> void:
 	panel.patch_margin_top = 40
 	panel.patch_margin_right = 40
 	panel.patch_margin_bottom = 40
-	# Panel bersaiz tetap: tengah mendatar, 50 px dari atas skrin.
+	# Panel bersaiz tetap: tengah mendatar dan menegak, margin sekeliling.
 	panel.anchor_left = 0.5
 	panel.anchor_right = 0.5
-	panel.anchor_top = 0.0
-	panel.anchor_bottom = 0.0
+	panel.anchor_top = 0.5
+	panel.anchor_bottom = 0.5
 	panel.offset_left = -LEBAR_PANEL * 0.5
 	panel.offset_right = LEBAR_PANEL * 0.5
-	panel.offset_top = JIDAR_ATAS_PANEL
-	panel.offset_bottom = JIDAR_ATAS_PANEL + TINGGI_PANEL
+	panel.offset_top = -TINGGI_PANEL * 0.5
+	panel.offset_bottom = TINGGI_PANEL * 0.5
 	add_child(panel)
 	_panel = panel
 
@@ -95,7 +113,7 @@ func _bina_ui() -> void:
 	var susun := VBoxContainer.new()
 	susun.name = "Susun"
 	susun.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	susun.add_theme_constant_override("separation", 4)
+	susun.add_theme_constant_override("separation", 6)
 	susun.theme = _bina_tema()
 	jidar.add_child(susun)
 
@@ -105,16 +123,34 @@ func _bina_ui() -> void:
 	_mesej.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mesej.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mesej.add_theme_font_size_override("font_size", 8)
+	_mesej.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0, 1.0))
 	susun.add_child(_mesej)
 
-	# Preview dua lapisan: kulit di bawah, rambut di atas (ditint shader).
+	# Bahagian kepala: anak panah kiri, pratonton dua lapisan, anak panah kanan,
+	# kemudian label "Style X / 79" di bawah kepala.
+	var bahagian_gaya := VBoxContainer.new()
+	bahagian_gaya.name = "BahagianGaya"
+	bahagian_gaya.add_theme_constant_override("separation", 2)
+	susun.add_child(bahagian_gaya)
+
+	var baris_pratonton := HBoxContainer.new()
+	baris_pratonton.name = "BarisPratonton"
+	baris_pratonton.alignment = BoxContainer.ALIGNMENT_CENTER
+	baris_pratonton.add_theme_constant_override("separation", 10)
+	bahagian_gaya.add_child(baris_pratonton)
+
+	_butang_gaya_kiri = _butang_anak_panah("ButangGayaKiri", "<", "Previous Style")
+	_butang_gaya_kiri.pressed.connect(_gaya_langkah.bind(-1))
+	baris_pratonton.add_child(_butang_gaya_kiri)
+
 	_pratonton = Control.new()
 	_pratonton.name = "Pratonton"
-	_pratonton.custom_minimum_size = Vector2(54, 54)
+	_pratonton.custom_minimum_size = Vector2(SAIZ_PRATONTON, SAIZ_PRATONTON)
 	_pratonton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_pratonton.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_pratonton.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pratonton.clip_contents = false
-	susun.add_child(_pratonton)
+	baris_pratonton.add_child(_pratonton)
 
 	_mat_kulit = ShaderMaterial.new()
 	_mat_kulit.shader = SHADER_WARNA_KEPALA
@@ -129,23 +165,34 @@ func _bina_ui() -> void:
 	_pratonton.add_child(_lapisan_rambut)
 	_lapisan_rambut.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	_butang_gaya_kanan = _butang_anak_panah("ButangGayaKanan", ">", "Next Style")
+	_butang_gaya_kanan.pressed.connect(_gaya_langkah.bind(1))
+	baris_pratonton.add_child(_butang_gaya_kanan)
+
+	_label_gaya = Label.new()
+	_label_gaya.name = "LabelGaya"
+	_label_gaya.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_gaya.add_theme_font_size_override("font_size", 8)
+	_label_gaya.add_theme_color_override("font_color", Color(0.75, 0.85, 0.92, 1.0))
+	bahagian_gaya.add_child(_label_gaya)
+
 	# Nama pemain.
 	var kumpulan_nama := _kumpulan(susun, "Name")
 	_input_nama = LineEdit.new()
 	_input_nama.name = "InputNama"
 	_input_nama.placeholder_text = "Enter your name"
 	_input_nama.max_length = ProfilRef.NAMA_MAKS
-	_input_nama.custom_minimum_size = Vector2(0, 24)
+	_input_nama.custom_minimum_size = Vector2(0, 28)
 	_input_nama.add_theme_font_size_override("font_size", 9)
 	_input_nama.text_changed.connect(_on_nama_berubah)
 	_input_nama.text_submitted.connect(_on_nama_dihantar)
 	kumpulan_nama.add_child(_input_nama)
 
-	# Jender.
+	# Jantina.
 	var kumpulan_jantina := _kumpulan(susun, "Gender")
 	var baris_jantina := HBoxContainer.new()
 	baris_jantina.name = "BarisJantina"
-	baris_jantina.add_theme_constant_override("separation", 4)
+	baris_jantina.add_theme_constant_override("separation", 6)
 	kumpulan_jantina.add_child(baris_jantina)
 	var btn_lelaki := _butang_pilihan("ButangLelaki", "Male")
 	btn_lelaki.pressed.connect(_pilih_jantina.bind("lelaki"))
@@ -160,7 +207,7 @@ func _bina_ui() -> void:
 	var kumpulan_kulit := _kumpulan(susun, "Skin Tone")
 	var baris_kulit := HBoxContainer.new()
 	baris_kulit.name = "BarisKulit"
-	baris_kulit.add_theme_constant_override("separation", 3)
+	baris_kulit.add_theme_constant_override("separation", 7)
 	kumpulan_kulit.add_child(baris_kulit)
 	for i in ProfilRef.WARNA_KULIT.size():
 		var sw := _butang_swatch("Kulit%d" % i, ProfilRef.WARNA_KULIT[i],
@@ -173,7 +220,7 @@ func _bina_ui() -> void:
 	var kumpulan_rambut := _kumpulan(susun, "Hair Color")
 	var baris_rambut := HBoxContainer.new()
 	baris_rambut.name = "BarisRambut"
-	baris_rambut.add_theme_constant_override("separation", 4)
+	baris_rambut.add_theme_constant_override("separation", 7)
 	kumpulan_rambut.add_child(baris_rambut)
 	for i in ProfilRef.WARNA_RAMBUT.size():
 		var sw := _butang_swatch("Rambut%d" % i, ProfilRef.WARNA_RAMBUT[i],
@@ -182,47 +229,155 @@ func _bina_ui() -> void:
 		baris_rambut.add_child(sw)
 		_butang_rambut.append(sw)
 
-	# Style rambut: grid semua style jender dipilih; hanya grid ini boleh skrol.
-	var kumpulan_gaya := _kumpulan(susun, "Hair Style")
-	_skrol_gaya = ScrollContainer.new()
-	_skrol_gaya.name = "SkrolGaya"
-	_skrol_gaya.custom_minimum_size = Vector2(0, TINGGI_GRID_GAYA)
-	_skrol_gaya.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_skrol_gaya.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_skrol_gaya.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_skrol_gaya.follow_focus = false
-	_skrol_gaya.clip_contents = true
-	kumpulan_gaya.add_child(_skrol_gaya)
-	_grid_gaya = GridContainer.new()
-	_grid_gaya.name = "GridGaya"
-	_grid_gaya.columns = 6
-	_grid_gaya.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_grid_gaya.add_theme_constant_override("h_separation", 2)
-	_grid_gaya.add_theme_constant_override("v_separation", 2)
-	_skrol_gaya.add_child(_grid_gaya)
+	# Ruang anjal kecil supaya butang hujung kekal di bawah dalam border.
+	var ruang := Control.new()
+	ruang.name = "RuangBawah"
+	ruang.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ruang.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	susun.add_child(ruang)
 
-	# Butang hujung.
+	# Butang hujung: Back dan Confirm sisi ke sisi di bawah.
 	var baris_aksi := HBoxContainer.new()
 	baris_aksi.name = "BarisAksi"
-	baris_aksi.add_theme_constant_override("separation", 6)
+	baris_aksi.add_theme_constant_override("separation", 8)
 	susun.add_child(baris_aksi)
 	_butang_kembali = Button.new()
 	_butang_kembali.name = "ButangKembali"
 	_butang_kembali.text = "Back"
 	_butang_kembali.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_butang_kembali.custom_minimum_size = Vector2(0, 26)
-	_butang_kembali.add_theme_font_size_override("font_size", 9)
+	_butang_kembali.custom_minimum_size = Vector2(0, 32)
+	_butang_kembali.add_theme_font_size_override("font_size", 10)
+	_letak_gaya_butang(_butang_kembali, false)
 	_butang_kembali.pressed.connect(_kembali)
 	baris_aksi.add_child(_butang_kembali)
 	_butang_sahkan = Button.new()
 	_butang_sahkan.name = "ButangSahkan"
 	_butang_sahkan.text = "Confirm"
 	_butang_sahkan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_butang_sahkan.custom_minimum_size = Vector2(0, 26)
-	_butang_sahkan.add_theme_font_size_override("font_size", 9)
+	_butang_sahkan.custom_minimum_size = Vector2(0, 32)
+	_butang_sahkan.add_theme_font_size_override("font_size", 10)
+	_letak_gaya_butang(_butang_sahkan, true)
 	_butang_sahkan.disabled = true
 	_butang_sahkan.pressed.connect(_sahkan)
 	baris_aksi.add_child(_butang_sahkan)
+
+func _bina_popup() -> void:
+	_popup = Control.new()
+	_popup.name = "PopupSahkan"
+	_popup.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_popup.mouse_filter = Control.MOUSE_FILTER_STOP
+	_popup.visible = false
+	add_child(_popup)
+
+	var dim := ColorRect.new()
+	dim.name = "LatarPopup"
+	dim.color = Color(0, 0, 0, 0.72)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_popup.add_child(dim)
+
+	_kad_sahkan = PanelContainer.new()
+	_kad_sahkan.name = "KadSahkan"
+	_kad_sahkan.anchor_left = 0.5
+	_kad_sahkan.anchor_right = 0.5
+	_kad_sahkan.anchor_top = 0.5
+	_kad_sahkan.anchor_bottom = 0.5
+	_kad_sahkan.offset_left = -LEBAR_KAD_SAHKAN * 0.5
+	_kad_sahkan.offset_right = LEBAR_KAD_SAHKAN * 0.5
+	_kad_sahkan.offset_top = -TINGGI_KAD_SAHKAN * 0.5
+	_kad_sahkan.offset_bottom = TINGGI_KAD_SAHKAN * 0.5
+	var sb_kad := StyleBoxFlat.new()
+	sb_kad.bg_color = Color(0.035, 0.1, 0.16, 0.98)
+	sb_kad.border_color = Color(0.36, 0.9, 1.0, 0.9)
+	sb_kad.set_border_width_all(2)
+	sb_kad.set_corner_radius_all(8)
+	sb_kad.set_content_margin_all(12)
+	_kad_sahkan.add_theme_stylebox_override("panel", sb_kad)
+	_popup.add_child(_kad_sahkan)
+
+	var isi := VBoxContainer.new()
+	isi.name = "IsiSahkan"
+	isi.add_theme_constant_override("separation", 6)
+	isi.theme = _bina_tema()
+	_kad_sahkan.add_child(isi)
+
+	var tajuk := Label.new()
+	tajuk.name = "TajukSahkan"
+	tajuk.text = "Confirm Character"
+	tajuk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tajuk.add_theme_font_size_override("font_size", 12)
+	tajuk.add_theme_color_override("font_color", Color(0.92, 0.98, 1.0, 1.0))
+	isi.add_child(tajuk)
+
+	var pop_pratonton := Control.new()
+	pop_pratonton.name = "PopPratonton"
+	pop_pratonton.custom_minimum_size = Vector2(SAIZ_PRATONTON_POPUP, SAIZ_PRATONTON_POPUP)
+	pop_pratonton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pop_pratonton.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	isi.add_child(pop_pratonton)
+
+	_mat_pop_kulit = ShaderMaterial.new()
+	_mat_pop_kulit.shader = SHADER_WARNA_KEPALA
+	_mat_pop_kulit.set_shader_parameter("mod_lapisan", 1)
+	_pop_lapisan_kulit = _butang_lapisan_preview("PopLapisanKulit", _mat_pop_kulit)
+	pop_pratonton.add_child(_pop_lapisan_kulit)
+	_pop_lapisan_kulit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_mat_pop_rambut = ShaderMaterial.new()
+	_mat_pop_rambut.shader = SHADER_WARNA_KEPALA
+	_mat_pop_rambut.set_shader_parameter("mod_lapisan", 2)
+	_pop_lapisan_rambut = _butang_lapisan_preview("PopLapisanRambut", _mat_pop_rambut)
+	pop_pratonton.add_child(_pop_lapisan_rambut)
+	_pop_lapisan_rambut.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	# Gap bawah PNG sebelum teks Name/Gender.
+	var jarak := Control.new()
+	jarak.name = "JarakBawahKepala"
+	jarak.custom_minimum_size = Vector2(0, 4)
+	jarak.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	isi.add_child(jarak)
+
+	_label_pop_nama = Label.new()
+	_label_pop_nama.name = "LabelNamaSah"
+	_label_pop_nama.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_pop_nama.add_theme_font_size_override("font_size", 10)
+	_label_pop_nama.add_theme_color_override("font_color", Color(0.92, 0.98, 1.0, 1.0))
+	isi.add_child(_label_pop_nama)
+
+	_label_pop_jantina = Label.new()
+	_label_pop_jantina.name = "LabelJantinaSah"
+	_label_pop_jantina.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label_pop_jantina.add_theme_font_size_override("font_size", 10)
+	_label_pop_jantina.add_theme_color_override("font_color", Color(0.92, 0.98, 1.0, 1.0))
+	isi.add_child(_label_pop_jantina)
+
+	var ruang := Control.new()
+	ruang.name = "RuangPopup"
+	ruang.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ruang.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	isi.add_child(ruang)
+
+	var baris := HBoxContainer.new()
+	baris.name = "BarisSahkan"
+	baris.add_theme_constant_override("separation", 8)
+	isi.add_child(baris)
+	_butang_pop_ya = Button.new()
+	_butang_pop_ya.name = "ButangYa"
+	_butang_pop_ya.text = "Yes"
+	_butang_pop_ya.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_pop_ya.custom_minimum_size = Vector2(0, 30)
+	_butang_pop_ya.add_theme_font_size_override("font_size", 10)
+	_letak_gaya_butang(_butang_pop_ya, true)
+	_butang_pop_ya.pressed.connect(_on_popup_ya)
+	baris.add_child(_butang_pop_ya)
+	_butang_pop_tidak = Button.new()
+	_butang_pop_tidak.name = "ButangTidak"
+	_butang_pop_tidak.text = "No"
+	_butang_pop_tidak.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_butang_pop_tidak.custom_minimum_size = Vector2(0, 30)
+	_butang_pop_tidak.add_theme_font_size_override("font_size", 10)
+	_letak_gaya_butang(_butang_pop_tidak, false, true)
+	_butang_pop_tidak.pressed.connect(_on_popup_tidak)
+	baris.add_child(_butang_pop_tidak)
 
 func _butang_lapisan_preview(nama: String, mat: ShaderMaterial) -> TextureRect:
 	var tr := TextureRect.new()
@@ -234,11 +389,73 @@ func _butang_lapisan_preview(nama: String, mat: ShaderMaterial) -> TextureRect:
 	tr.material = mat
 	return tr
 
+func _butang_anak_panah(nama: String, teks: String, tooltip: String) -> Button:
+	var butang := Button.new()
+	butang.name = nama
+	butang.text = teks
+	butang.tooltip_text = tooltip
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.custom_minimum_size = Vector2(SAIZ_ANAK_PANAH, SAIZ_ANAK_PANAH)
+	butang.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	butang.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	butang.add_theme_font_size_override("font_size", 16)
+	butang.add_theme_color_override("font_color", Color(0.5, 0.97, 1.0, 1.0))
+	butang.add_theme_color_override("font_hover_color", Color(0.8, 0.99, 1.0, 1.0))
+	butang.add_theme_color_override("font_pressed_color", Color(0.08, 0.2, 0.27, 1.0))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.13, 0.2, 0.95)
+	sb.set_corner_radius_all(int(SAIZ_ANAK_PANAH * 0.5))
+	sb.set_border_width_all(2)
+	sb.border_color = Color(0.36, 0.9, 1.0, 0.9)
+	sb.set_content_margin_all(0)
+	var hover := sb.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.07, 0.2, 0.28, 0.98)
+	hover.border_color = Color(0.5, 0.97, 1.0, 1.0)
+	var tekan := sb.duplicate() as StyleBoxFlat
+	tekan.bg_color = Color(0.5, 0.97, 1.0, 0.95)
+	tekan.border_color = Color(0.7, 0.99, 1.0, 1.0)
+	butang.add_theme_stylebox_override("normal", sb)
+	butang.add_theme_stylebox_override("hover", hover)
+	butang.add_theme_stylebox_override("pressed", tekan)
+	butang.add_theme_stylebox_override("hover_pressed", tekan)
+	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return butang
+
+func _letak_gaya_butang(butang: Button, utama: bool, kelabu: bool = false) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.2, 0.27, 0.96) if utama else Color(0.04, 0.1, 0.16, 0.94)
+	sb.set_corner_radius_all(4)
+	sb.set_border_width_all(2 if utama else 1)
+	if kelabu:
+		sb.bg_color = Color(0.12, 0.14, 0.17, 0.95)
+		sb.border_color = Color(0.5, 0.55, 0.6, 0.8)
+	else:
+		sb.border_color = Color(0.5, 0.97, 1.0, 0.95) if utama else Color(0.36, 0.9, 1.0, 0.55)
+	sb.set_content_margin_all(0)
+	var hover := sb.duplicate() as StyleBoxFlat
+	if kelabu:
+		hover.bg_color = Color(0.17, 0.2, 0.24, 0.98)
+	else:
+		hover.bg_color = Color(0.07, 0.27, 0.35, 0.98)
+		hover.border_color = Color(0.6, 0.98, 1.0, 1.0)
+	var tekan := hover.duplicate() as StyleBoxFlat
+	butang.add_theme_stylebox_override("normal", sb)
+	butang.add_theme_stylebox_override("hover", hover)
+	butang.add_theme_stylebox_override("pressed", tekan)
+	butang.add_theme_stylebox_override("hover_pressed", tekan)
+	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if utama:
+		butang.add_theme_color_override("font_color", Color(0.95, 0.99, 1.0, 1.0))
+		butang.add_theme_color_override("font_hover_color", Color(1, 1, 1, 1))
+		butang.add_theme_color_override("font_pressed_color", Color(0.95, 0.99, 1.0, 1.0))
+	else:
+		butang.add_theme_color_override("font_color", Color(0.8, 0.9, 0.96, 1.0))
+
 ## Satu kumpulan label + kawalan dengan jarak kemas dalam panel.
 func _kumpulan(susun: VBoxContainer, teks: String) -> VBoxContainer:
 	var kumpulan := VBoxContainer.new()
 	kumpulan.name = "Kumpulan" + teks.replace(" ", "")
-	kumpulan.add_theme_constant_override("separation", 1)
+	kumpulan.add_theme_constant_override("separation", 2)
 	kumpulan.add_child(_label_bahagian(teks))
 	susun.add_child(kumpulan)
 	return kumpulan
@@ -276,7 +493,7 @@ func _butang_pilihan(nama: String, teks: String) -> Button:
 	butang.toggle_mode = true
 	butang.focus_mode = Control.FOCUS_NONE
 	butang.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	butang.custom_minimum_size = Vector2(0, 24)
+	butang.custom_minimum_size = Vector2(0, 28)
 	butang.add_theme_font_size_override("font_size", 9)
 	return butang
 
@@ -285,7 +502,7 @@ func _butang_swatch(nama: String, warna: Color, tooltip: String) -> Button:
 	butang.name = nama
 	butang.tooltip_text = tooltip
 	butang.focus_mode = Control.FOCUS_NONE
-	butang.custom_minimum_size = Vector2(22, 20)
+	butang.custom_minimum_size = Vector2(SAIZ_SWATCH, SAIZ_SWATCH)
 	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_letak_gaya_swatch(butang, warna, false)
 	return butang
@@ -293,93 +510,27 @@ func _butang_swatch(nama: String, warna: Color, tooltip: String) -> Button:
 func _letak_gaya_swatch(butang: Button, warna: Color, dipilih: bool) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = warna
-	sb.set_corner_radius_all(4)
+	sb.set_corner_radius_all(int(SAIZ_SWATCH * 0.5))
 	sb.set_border_width_all(3 if dipilih else 1)
-	sb.border_color = Color(1, 1, 1, 1) if dipilih else Color(0.08, 0.16, 0.24, 0.9)
-	sb.set_content_margin_all(0)
-	butang.add_theme_stylebox_override("normal", sb)
-	butang.add_theme_stylebox_override("hover", sb)
-	butang.add_theme_stylebox_override("pressed", sb)
-
-## Bina semula grid style untuk jender semasa (semua style boleh dipilih).
-func _bina_grid_gaya() -> void:
-	if _grid_gaya == null:
-		return
-	for anak in _grid_gaya.get_children():
-		_grid_gaya.remove_child(anak)
-		anak.queue_free()
-	_butang_gaya.clear()
-	for gaya in ProfilRef.senarai_gaya(_jantina):
-		var butang := _butang_gaya_tile(int(gaya))
-		_grid_gaya.add_child(butang)
-		_butang_gaya[int(gaya)] = butang
-	if _skrol_gaya != null:
-		_skrol_gaya.scroll_vertical = 0
-
-func _butang_gaya_tile(gaya: int) -> Button:
-	var butang := Button.new()
-	butang.name = "Gaya%d" % gaya
-	butang.tooltip_text = "Style %d" % gaya
-	butang.toggle_mode = true
-	butang.focus_mode = Control.FOCUS_NONE
-	butang.custom_minimum_size = Vector2(28, 32)
-	butang.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	butang.clip_contents = true
-	butang.mouse_filter = Control.MOUSE_FILTER_STOP
-	butang.pressed.connect(_pilih_gaya.bind(gaya))
-	var lap: Dictionary = ProfilRef.lapisan_gaya(gaya)
-	var mat_k := _lapisan_tile(butang, "LapisanKulit", lap.get("kulit") as Texture2D, 1)
-	var mat_r := _lapisan_tile(butang, "LapisanRambut", lap.get("rambut") as Texture2D, 2)
-	butang.set_meta("mat_kulit", mat_k)
-	butang.set_meta("mat_rambut", mat_r)
-	_letak_gaya_tile(butang, false)
-	return butang
-
-func _lapisan_tile(butang: Button, nama: String, tex: Texture2D, mod: int) -> ShaderMaterial:
-	var tr := TextureRect.new()
-	tr.name = nama
-	tr.texture = tex
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := ShaderMaterial.new()
-	mat.shader = SHADER_WARNA_KEPALA
-	mat.set_shader_parameter("mod_lapisan", mod)
-	tr.material = mat
-	butang.add_child(tr)
-	tr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tr.offset_left = 1
-	tr.offset_top = 1
-	tr.offset_right = -1
-	tr.offset_bottom = -1
-	return mat
-
-func _letak_gaya_tile(butang: Button, dipilih: bool) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.09, 0.14, 0.92)
-	sb.set_corner_radius_all(3)
-	sb.set_border_width_all(2 if dipilih else 1)
-	sb.border_color = Color(1, 1, 1, 1) if dipilih else Color(0.36, 0.9, 1.0, 0.45)
+	sb.border_color = Color(0.5, 0.97, 1.0, 1.0) if dipilih else Color(0.08, 0.16, 0.24, 0.9)
 	sb.set_content_margin_all(0)
 	var hover := sb.duplicate() as StyleBoxFlat
-	if not dipilih:
-		hover.border_color = Color(0.5, 0.97, 1.0, 0.9)
+	hover.border_color = Color(0.5, 0.97, 1.0, 0.85)
 	butang.add_theme_stylebox_override("normal", sb)
 	butang.add_theme_stylebox_override("hover", hover)
 	butang.add_theme_stylebox_override("pressed", sb)
-	butang.add_theme_stylebox_override("hover_pressed", hover)
-	butang.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+func _gaya_langkah(langkah: int) -> void:
+	var baru: int = ProfilRef.gaya_langkah(_gaya_rambut, langkah)
+	if baru != 0:
+		_pilih_gaya(baru)
 
 func _pilih_jantina(jantina: String) -> void:
 	var baru: String = "perempuan" if str(jantina).to_lower() == "perempuan" else "lelaki"
-	var tukar: bool = baru != _jantina
 	_jantina = baru
 	_gaya_rambut = ProfilRef.gaya_untuk(_jantina)
 	_warna_kulit = 0
 	_warna_rambut = ProfilRef.warna_rambut_lalai(_jantina)
-	if tukar:
-		_bina_grid_gaya()
 	_kemas_pilihan()
 
 func _pilih_gaya(gaya: int) -> void:
@@ -387,15 +538,12 @@ func _pilih_gaya(gaya: int) -> void:
 	if n == 0:
 		return
 	var jantina_baru: String = ProfilRef.jantina_untuk_gaya(n)
-	var tukar: bool = jantina_baru != _jantina
 	_jantina = jantina_baru
 	_gaya_rambut = n
 	# Style baharu bermula dengan warna asal jender: biru (lelaki) / pink
 	# (perempuan) dan kulit default. Swatch selepas ini override serta-merta.
 	_warna_kulit = 0
 	_warna_rambut = ProfilRef.warna_rambut_lalai(_jantina)
-	if tukar:
-		_bina_grid_gaya()
 	_kemas_pilihan()
 
 func _pilih_kulit(indeks: int) -> void:
@@ -418,14 +566,6 @@ func _kemas_pilihan() -> void:
 		var b: Button = _butang_jantina[k] as Button
 		if b != null:
 			b.button_pressed = (k == _jantina)
-	for k in _butang_gaya.keys():
-		var b: Button = _butang_gaya[k] as Button
-		if b == null:
-			continue
-		var dipilih: bool = int(k) == _gaya_rambut
-		b.button_pressed = dipilih
-		_letak_gaya_tile(b, dipilih)
-		_kemas_warna_tile(b)
 	for i in _butang_kulit.size():
 		var b: Button = _butang_kulit[i] as Button
 		if b != null:
@@ -434,47 +574,65 @@ func _kemas_pilihan() -> void:
 		var b: Button = _butang_rambut[i] as Button
 		if b != null:
 			_letak_gaya_swatch(b, ProfilRef.WARNA_RAMBUT[i], i == _warna_rambut)
+	if _label_gaya != null:
+		var senarai: Array[int] = ProfilRef.senarai_semua_gaya()
+		var indeks: int = ProfilRef.indeks_gaya(_gaya_rambut)
+		if indeks < 0:
+			indeks = 0
+		_label_gaya.text = "Style %d / %d" % [indeks + 1, senarai.size()]
 	_kemas_pratonton()
 
-func _kemas_warna_tile(butang: Button) -> void:
-	var warna_kulit: Color = ProfilRef.warna_kulit_ke(_warna_kulit)
-	var warna_rambut: Color = ProfilRef.warna_rambut_ke(_warna_rambut)
-	var mk := butang.get_meta("mat_kulit", null) as ShaderMaterial
-	var mr := butang.get_meta("mat_rambut", null) as ShaderMaterial
-	if mk != null:
-		mk.set_shader_parameter("warna_kulit", warna_kulit)
-		mk.set_shader_parameter("warna_rambut", warna_rambut)
-	if mr != null:
-		mr.set_shader_parameter("warna_kulit", warna_kulit)
-		mr.set_shader_parameter("warna_rambut", warna_rambut)
-
-func _kemas_pratonton() -> void:
-	if _pratonton == null or _lapisan_kulit == null or _lapisan_rambut == null:
+func _pasang_lapisan(lap_kulit: TextureRect, lap_rambut: TextureRect,
+		mat_kulit: ShaderMaterial, mat_rambut: ShaderMaterial) -> void:
+	if lap_kulit == null or lap_rambut == null:
 		return
 	var lap: Dictionary = ProfilRef.lapisan_gaya(_gaya_rambut)
 	if lap.is_empty():
-		var jantina: String = _jantina
-		var gaya_lalai: int = ProfilRef.gaya_untuk(jantina)
+		var gaya_lalai: int = ProfilRef.gaya_untuk(_jantina)
 		lap = ProfilRef.lapisan_gaya(gaya_lalai)
-	_lapisan_kulit.texture = lap.get("kulit") as Texture2D
-	_lapisan_rambut.texture = lap.get("rambut") as Texture2D
+	lap_kulit.texture = lap.get("kulit") as Texture2D
+	lap_rambut.texture = lap.get("rambut") as Texture2D
 	var warna_kulit: Color = ProfilRef.warna_kulit_ke(_warna_kulit)
 	var warna_rambut: Color = ProfilRef.warna_rambut_ke(_warna_rambut)
-	if _mat_kulit != null:
-		_mat_kulit.set_shader_parameter("mod_lapisan", 1)
-		_mat_kulit.set_shader_parameter("warna_kulit", warna_kulit)
-		_mat_kulit.set_shader_parameter("warna_rambut", warna_rambut)
-	if _mat_rambut != null:
-		_mat_rambut.set_shader_parameter("mod_lapisan", 2)
-		_mat_rambut.set_shader_parameter("warna_kulit", warna_kulit)
-		_mat_rambut.set_shader_parameter("warna_rambut", warna_rambut)
+	if mat_kulit != null:
+		mat_kulit.set_shader_parameter("mod_lapisan", 1)
+		mat_kulit.set_shader_parameter("warna_kulit", warna_kulit)
+		mat_kulit.set_shader_parameter("warna_rambut", warna_rambut)
+	if mat_rambut != null:
+		mat_rambut.set_shader_parameter("mod_lapisan", 2)
+		mat_rambut.set_shader_parameter("warna_kulit", warna_kulit)
+		mat_rambut.set_shader_parameter("warna_rambut", warna_rambut)
+
+func _kemas_pratonton() -> void:
+	_pasang_lapisan(_lapisan_kulit, _lapisan_rambut, _mat_kulit, _mat_rambut)
+
+func _kemas_popup(nama: String) -> void:
+	if _label_pop_nama != null:
+		_label_pop_nama.text = "Name : %s" % nama
+	if _label_pop_jantina != null:
+		var jantina_teks: String = "Female" if _jantina == "perempuan" else "Male"
+		_label_pop_jantina.text = "Gender : %s" % jantina_teks
+	_pasang_lapisan(_pop_lapisan_kulit, _pop_lapisan_rambut, _mat_pop_kulit, _mat_pop_rambut)
 
 func _sahkan() -> void:
+	if _popup != null and _popup.visible:
+		return
 	var nama: String = _input_nama.text.strip_edges() if _input_nama != null else ""
 	if nama == "":
 		if _input_nama != null:
 			_input_nama.grab_focus()
 		return
+	_kemas_popup(nama)
+	if _popup != null:
+		_popup.visible = true
+
+func _on_popup_ya() -> void:
+	var nama: String = _input_nama.text.strip_edges() if _input_nama != null else ""
+	if nama == "":
+		_on_popup_tidak()
+		return
+	if _popup != null:
+		_popup.visible = false
 	var profil: Dictionary = ProfilRef.normalisasi({
 		"nama_pemain": nama,
 		"jantina": _jantina,
@@ -484,8 +642,15 @@ func _sahkan() -> void:
 	})
 	disahkan.emit(profil)
 
+func _on_popup_tidak() -> void:
+	if _popup != null:
+		_popup.visible = false
+
 func _kembali() -> void:
 	dibatalkan.emit()
 
 func teks_pembuka() -> String:
 	return _mesej.text if _mesej != null else TEKS_PEMBUKA
+
+func popup_terbuka() -> bool:
+	return _popup != null and _popup.visible
