@@ -6,8 +6,10 @@ extends Node2D
 ##   tidak susut di The Gate, Ant Island dan Bee Biome.
 ## - Tidak susut bila pakai Space Helmet + Space Suit (Aurora Helmet + Body);
 ##   pakai salah satu sahaja masih susut.
-## - The Gate/Ant Island dengan suit + helmet berdura mengisi Oxygen 0 -> 100
-##   dalam 5 s; tiada isian jika salah satu tiada/rosak atau di zon lain.
+## - Basic EVA Suit + Basic EVA Helmet berdura > 0 mengisi Oxygen 0 -> 100
+##   dalam 5 s di mana-mana lokasi (termasuk asteroid, angkasa dan Bee Biome).
+## - Zon selamat The Gate/Ant Island kekal seperti sebelum ini; tiada isian
+##   jika salah satu gear tiada atau durability 0.
 ## - Tanpa perlindungan habis ~2 minit; bila 0 tolak 1 HP setiap 5 s + popup
 ##   merah "HP -1 due to oxygen".
 ## - Simpan/muat SP dan state server MP kekal selepas reconnect.
@@ -325,13 +327,15 @@ func _uji_sp() -> void:
 	_semak(ox3 < 60.0 and ox3 > 58.0,
 		"SP3: suit sahaja masih susut (60 -> %.2f)" % ox3)
 
-	# 4) Helmet + suit lengkap: tidak susut.
+	# 4) Helmet + suit lengkap: tidak susut dan Oxygen diisi semula (20/s).
 	_set_equip(pemain, "item_0039", "item_0038")
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	EquipAuroraRef.set_dura(pemain, "body", 100)
 	status.set("oxygen", 60.0)
 	await _tunggu(1500)
 	var ox4: float = float(status.get("oxygen"))
-	_semak(is_equal_approx(ox4, 60.0),
-		"SP4: Space Helmet + Space Suit hentikan penyusutan (%.3f)" % ox4)
+	_semak(ox4 > 75.0 and ox4 <= 100.0,
+		"SP4: Space Helmet + Space Suit isi semula Oxygen di angkasa (60 -> %.2f)" % ox4)
 
 	# 4b) Asteroid (BaseState): tanpa perlindungan masih susut.
 	_set_equip(pemain, "", "")
@@ -360,13 +364,15 @@ func _uji_sp() -> void:
 	_semak(oxa_s < 60.0 and oxa_s > 58.0,
 		"SP4e: asteroid suit sahaja masih susut (60 -> %.2f)" % oxa_s)
 
-	# 4f) Asteroid: suit + helmet sahaja Oxygen kekal.
+	# 4f) Asteroid: suit + helmet sahaja Oxygen kekal dan diisi semula.
 	_set_equip(pemain, "item_0039", "item_0038")
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	EquipAuroraRef.set_dura(pemain, "body", 100)
 	status.set("oxygen", 60.0)
 	await _tunggu(1500)
 	var oxa_k: float = float(status.get("oxygen"))
-	_semak(is_equal_approx(oxa_k, 60.0),
-		"SP4f: asteroid dengan suit + helmet Oxygen kekal (%.3f)" % oxa_k)
+	_semak(oxa_k > 75.0 and oxa_k <= 100.0,
+		"SP4f: asteroid dengan suit + helmet isi semula Oxygen (60 -> %.2f)" % oxa_k)
 
 	# 5) Zon beroksigen: tidak susut (tanpa perlindungan).
 	_set_equip(pemain, "", "")
@@ -484,12 +490,43 @@ func _uji_sp() -> void:
 	_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
 		"SP5r: suit durability 0 tiada isian")
 	EquipAuroraRef.set_dura(pemain, "body", 100)
+	# Gear lengkap berdura: isian 20/s di Bee Biome, angkasa dan asteroid.
 	for zon in [["Bee", POS_BEE], ["Angkasa", POS_ANGKASA], ["Asteroid", POS_ASTEROID]]:
+		EquipAuroraRef.set_dura(pemain, "head", 100)
+		EquipAuroraRef.set_dura(pemain, "body", 100)
 		pemain.global_position = zon[1]
 		status.set("oxygen", 20.0)
+		status.set("_baki_oxygen", 0.0)
+		status.call("_langkah_tempatan", 2.5)
+		var ox_z_mid: float = float(status.get("oxygen"))
+		status.call("_langkah_tempatan", 2.5)
+		var ox_z_penuh: float = float(status.get("oxygen"))
+		status.call("_langkah_tempatan", 1.5)
+		var ox_z_kekal: float = float(status.get("oxygen"))
+		_semak(is_equal_approx(ox_z_mid, 70.0) and is_equal_approx(ox_z_penuh, 100.0)
+				and is_equal_approx(ox_z_kekal, 100.0),
+			"SP5s: suit + helmet isi semula di %s 20 -> 70 -> 100 (%.2f, %.2f, %.2f)" % [
+				zon[0], ox_z_mid, ox_z_penuh, ox_z_kekal])
+	# Durability 0: isian berhenti di asteroid, angkasa dan Bee Biome.
+	for zon in [["Asteroid", POS_ASTEROID], ["Angkasa", POS_ANGKASA], ["Bee", POS_BEE]]:
+		pemain.global_position = zon[1]
+		EquipAuroraRef.set_dura(pemain, "head", 100)
+		EquipAuroraRef.set_dura(pemain, "body", 100)
+		EquipAuroraRef.set_dura(pemain, "head", 0)
+		status.set("oxygen", 20.0)
+		status.set("_baki_oxygen", 0.0)
 		status.call("_langkah_tempatan", 3.0)
-		_semak(is_equal_approx(float(status.get("oxygen")), 20.0),
-			"SP5s: tiada isian di %s (%.2f)" % [zon[0], float(status.get("oxygen"))])
+		var ox_h0: float = float(status.get("oxygen"))
+		EquipAuroraRef.set_dura(pemain, "head", 100)
+		EquipAuroraRef.set_dura(pemain, "body", 0)
+		status.set("oxygen", 20.0)
+		status.call("_langkah_tempatan", 3.0)
+		var ox_b0: float = float(status.get("oxygen"))
+		_semak(is_equal_approx(ox_h0, 20.0) and is_equal_approx(ox_b0, 20.0),
+			"SP5s2: durability 0 hentikan isian di %s (helmet=%.2f, suit=%.2f)" % [
+				zon[0], ox_h0, ox_b0])
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	EquipAuroraRef.set_dura(pemain, "body", 100)
 
 	# Popup berhenti bila isian semula bermula di zon selamat.
 	pemain.global_position = POS_ANGKASA
@@ -503,6 +540,22 @@ func _uji_sp() -> void:
 	await get_tree().process_frame
 	_semak(_popup_dengan_teks("Can't breathe") != null,
 		"SP5t: popup 'Can't breathe' muncul sebelum isian")
+	# Popup berhenti bila isian bermula di asteroid/angkasa dengan gear lengkap.
+	pemain.global_position = POS_ASTEROID
+	_set_equip(pemain, "item_0039", "item_0038")
+	EquipAuroraRef.set_dura(pemain, "head", 100)
+	EquipAuroraRef.set_dura(pemain, "body", 100)
+	var ox_sebelum_isi: float = float(status.get("oxygen"))
+	status.call("_langkah_tempatan", 2.5)
+	await _tunggu(1200)
+	_semak(float(status.get("oxygen")) > ox_sebelum_isi
+			and _popup_dengan_teks("Can't breathe") == null,
+		"SP5t2: popup 'Can't breathe' berhenti dan Oxygen diisi di asteroid (%.2f -> %.2f)" % [
+			ox_sebelum_isi, float(status.get("oxygen"))])
+	status.call("_langkah_tempatan", 5.2)
+	await _tunggu(150)
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"SP5t3: tiada popup semasa isian kekal di asteroid")
 	await _bersih_popup("Can't breathe")
 	pemain.global_position = POS_GATE
 	_set_equip(pemain, "item_0039", "item_0038")
@@ -597,7 +650,8 @@ func _dir_data() -> String:
 	return DATA_DIR + "/godot/app_userdata/ShootingStar"
 
 func _tulis_vital_mp(oxygen: float, hp: int = 5, lokasi: Variant = null,
-		hunger: float = 100.0, thirsty: float = 100.0) -> void:
+		hunger: float = 100.0, thirsty: float = 100.0,
+		peralatan: Dictionary = {}, dura: Dictionary = {}) -> void:
 	var dir := _dir_data()
 	DirAccess.make_dir_recursive_absolute(dir)
 	var vital := {}
@@ -613,7 +667,12 @@ func _tulis_vital_mp(oxygen: float, hp: int = 5, lokasi: Variant = null,
 		f.close()
 	if lokasi != null:
 		var loc := {}
-		loc[_email] = lokasi
+		var rekod_lok: Dictionary = (lokasi as Dictionary).duplicate()
+		if not peralatan.is_empty():
+			rekod_lok["peralatan"] = peralatan.duplicate()
+			rekod_lok["aurora"] = 3
+			rekod_lok["peralatan_dura"] = dura.duplicate()
+		loc[_email] = rekod_lok
 		var fl := FileAccess.open(dir + "/pemain_lokasi.json", FileAccess.WRITE)
 		if fl != null:
 			fl.store_string(JSON.stringify(loc))
@@ -763,6 +822,20 @@ func _semak_tak_susut_mp(pos: Vector2, label: String, awalan: String, base: bool
 		"%s: tidak susut di %s (server %.2f -> %.2f, klien %.2f -> %.2f)" % [
 			awalan, label, ox0, ox1, kl0, kl1])
 
+func _semak_isi_mp(pos: Vector2, label: String, awalan: String, base: bool = false) -> void:
+	var pemain := _pemain_mp()
+	if pemain == null:
+		_semak(false, "%s: pemain wujud" % awalan)
+		return
+	await _ke_angkasa_mp(pos, base)
+	var ox0 := _mp_oxygen()
+	await _tunggu(1200)
+	var ox1 := _mp_oxygen()
+	var kl1: float = float(_status_mp().get("oxygen"))
+	_semak(ox1 > ox0 + 0.5 and ox1 <= 100.01 and absf(kl1 - ox1) < 0.9,
+		"%s: isi semula di %s (server %.2f -> %.2f, klien %.2f)" % [
+			awalan, label, ox0, ox1, kl1])
+
 func _semak_susut_mp(pos: Vector2, label: String, awalan: String, base: bool = false) -> void:
 	var pemain := _pemain_mp()
 	if pemain == null:
@@ -833,10 +906,11 @@ func _uji_mp() -> void:
 	EquipAuroraRef.set_item(pemain, "body", "item_0038")
 	await _semak_susut_mp(POS_ANGKASA, "angkasa (suit sahaja)", "MP4")
 
-	# 4) Helmet + suit lengkap: tidak susut.
+	# 4) Helmet + suit lengkap: tidak susut dan Oxygen diisi semula.
+	await _tunggu(2500)
 	EquipAuroraRef.set_item(pemain, "head", "item_0039")
 	EquipAuroraRef.set_item(pemain, "body", "item_0038")
-	await _semak_tak_susut_mp(POS_ANGKASA, "angkasa (helmet + suit)", "MP5")
+	await _semak_isi_mp(POS_ANGKASA, "angkasa (helmet + suit)", "MP5")
 	await _bersih_popup("Can't breathe")
 	await _tunggu(5300)
 	_semak(_popup_dengan_teks("Can't breathe") == null,
@@ -853,9 +927,10 @@ func _uji_mp() -> void:
 	EquipAuroraRef.set_item(pemain, "head", "")
 	EquipAuroraRef.set_item(pemain, "body", "item_0038")
 	await _semak_susut_mp(POS_ASTEROID, "asteroid (suit sahaja)", "MP5c", true)
+	await _tunggu(2500)
 	EquipAuroraRef.set_item(pemain, "head", "item_0039")
 	EquipAuroraRef.set_item(pemain, "body", "item_0038")
-	await _semak_tak_susut_mp(POS_ASTEROID, "asteroid (helmet + suit)", "MP5d", true)
+	await _semak_isi_mp(POS_ASTEROID, "asteroid (helmet + suit)", "MP5d", true)
 
 	# 5b) Zon beroksigen: tidak susut.
 	EquipAuroraRef.set_item(pemain, "head", "")
@@ -1019,6 +1094,93 @@ func _uji_mp() -> void:
 	_semak(_popup_dengan_teks("Can't breathe") == null,
 		"MP26: popup 'Can't breathe' berhenti semasa isian di zon selamat")
 	await _putus_dan_tutup_level()
+	_henti_server()
+	await _tunggu(300)
+
+	# 9) Isian semula di Bee Biome, asteroid dan angkasa dengan gear lengkap (MP).
+	_email = "oxygen.refill2.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_vital_mp(0.0, 5, {"x": POS_BEE.x, "y": POS_BEE.y, "state": "base"},
+		100.0, 100.0, {"head": "item_0039", "body": "item_0038"}, {"head": 100, "body": 100})
+	_mula_server()
+	await _tunggu(5000)
+	_init = false
+	var siap5 := await _sambung_dan_muat_level()
+	_semak(siap5, "MP27: klien sambung untuk ujian isian Bee/asteroid/angkasa")
+	if not siap5:
+		_henti_server()
+		return
+	var ok5 := await _tunggu_muat_mp()
+	var pemain5 := _pemain_mp()
+	var status5 = _status_mp()
+	_semak(ok5 and pemain5 != null and status5 != null
+			and EquipAuroraRef.item_slot(pemain5, "head") == "item_0039"
+			and EquipAuroraRef.item_slot(pemain5, "body") == "item_0038",
+		"MP27b: pemain MP di Bee Biome dengan suit + helmet")
+	if pemain5 == null or status5 == null:
+		await _putus_dan_tutup_level()
+		_henti_server()
+		return
+	var penuh_bee := await _tunggu_syarat(7500, func(): return _mp_oxygen() >= 99.9)
+	await _tunggu(300)
+	_semak(penuh_bee and absf(_mp_oxygen() - 100.0) <= 0.1
+			and absf(float(status5.get("oxygen")) - 100.0) <= 1.0,
+		"MP28: isian di Bee Biome 0 -> 100 dengan suit + helmet (server %.2f, klien %.2f)" % [
+			_mp_oxygen(), float(status5.get("oxygen"))])
+	# Asteroid: lepas helmet untuk turunkan Oxygen, kemudian pakai semula -> isi.
+	await _ke_angkasa_mp(POS_ASTEROID, true)
+	EquipAuroraRef.set_item(pemain5, "head", "")
+	await _tunggu(3800)
+	var ox_ast_turun := _mp_oxygen()
+	await _bersih_popup("Can't breathe")
+	EquipAuroraRef.set_item(pemain5, "head", "item_0039")
+	var isi_ast := await _tunggu_syarat(3500, func(): return _mp_oxygen() >= 99.9)
+	await _tunggu(250)
+	_semak(ox_ast_turun < 99.5 and isi_ast
+			and absf(float(status5.get("oxygen")) - 100.0) <= 1.0,
+		"MP29: asteroid isi semula selepas gear lengkap (%.2f -> %.2f, klien %.2f)" % [
+			ox_ast_turun, _mp_oxygen(), float(status5.get("oxygen"))])
+	await _tunggu(5300)
+	_semak(_popup_dengan_teks("Can't breathe") == null,
+		"MP29b: popup 'Can't breathe' berhenti semasa isian di asteroid")
+	# Angkasa: sama, turunkan Oxygen tanpa suit kemudian pakai semula.
+	await _ke_angkasa_mp(POS_ANGKASA)
+	EquipAuroraRef.set_item(pemain5, "body", "")
+	await _tunggu(3800)
+	var ox_ang_turun := _mp_oxygen()
+	EquipAuroraRef.set_item(pemain5, "body", "item_0038")
+	var isi_ang := await _tunggu_syarat(3500, func(): return _mp_oxygen() >= 99.9)
+	await _tunggu(250)
+	_semak(ox_ang_turun < 99.5 and isi_ang
+			and absf(float(status5.get("oxygen")) - 100.0) <= 1.0,
+		"MP30: angkasa isi semula selepas gear lengkap (%.2f -> %.2f, klien %.2f)" % [
+			ox_ang_turun, _mp_oxygen(), float(status5.get("oxygen"))])
+	await _putus_dan_tutup_level()
+	_henti_server()
+	await _tunggu(300)
+
+	# 10) Durability 0 di asteroid (MP): isian berhenti.
+	_email = "oxygen.dura0.%d@shootingstar.test" % Time.get_ticks_msec()
+	OS.execute("rm", PackedStringArray(["-rf", DATA_DIR]))
+	_tulis_vital_mp(20.0, 5, {"x": POS_ASTEROID.x, "y": POS_ASTEROID.y, "state": "base"},
+		100.0, 100.0, {"head": "item_0039", "body": "item_0038"}, {"head": 0, "body": 100})
+	_mula_server()
+	await _tunggu(5000)
+	_init = false
+	var siap6 := await _sambung_dan_muat_level()
+	_semak(siap6, "MP31: klien sambung untuk ujian durability 0")
+	if siap6:
+		var ok6 := await _tunggu_muat_mp()
+		var status6 = _status_mp()
+		var ox_d0 := _mp_oxygen()
+		await _tunggu(2200)
+		var ox_d1 := _mp_oxygen()
+		var kl_d1: float = float(status6.get("oxygen")) if status6 != null else -1.0
+		_semak(ok6 and absf(ox_d1 - ox_d0) < 0.05 and absf(kl_d1 - ox_d1) < 0.9
+				and ox_d1 <= 20.1,
+			"MP32: durability 0 hentikan isian di asteroid (server %.2f -> %.2f, klien %.2f)" % [
+				ox_d0, ox_d1, kl_d1])
+		await _putus_dan_tutup_level()
 	_henti_server()
 	await _tunggu(300)
 

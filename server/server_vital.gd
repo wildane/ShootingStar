@@ -213,8 +213,10 @@ func _oxygen_menyusut_klien(klien: Dictionary) -> bool:
 		return false
 	return true
 
-## MP: Oxygen diisi semula hanya di The Gate/Ant Island dengan Basic EVA
-## Helmet + Basic EVA Suit yang kedua-duanya dipakai dan durability > 0.
+## MP: Oxygen diisi semula di mana-mana lokasi (termasuk asteroid dan
+## angkasa) dengan Basic EVA Helmet + Basic EVA Suit yang kedua-duanya
+## dipakai dan durability > 0. Zon selamat The Gate/Ant Island kekal
+## seperti sebelum ini.
 func _oxygen_mengisi_klien(klien: Dictionary) -> bool:
 	if not bool(klien.get("pos_dihantar", false)):
 		return false
@@ -227,10 +229,7 @@ func _oxygen_mengisi_klien(klien: Dictionary) -> bool:
 		peta["head"] = StatusPemainRef.ID_HELMET_AURORA
 	if not peta.has("body") and (topeng & EquipAuroraRef.bit_slot("body")) != 0:
 		peta["body"] = StatusPemainRef.ID_BADAN_AURORA
-	if not StatusPemainRef.perlindungan_oxygen_peta(peta, klien.get("peralatan_dura", {})):
-		return false
-	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
-	return StatusPemainRef.kawasan_selamat_oxygen(pos, _dunia)
+	return StatusPemainRef.perlindungan_oxygen_peta(peta, klien.get("peralatan_dura", {}))
 
 func _tick_vital(delta: float) -> void:
 	_masa_vital += delta

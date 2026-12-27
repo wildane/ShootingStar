@@ -17,8 +17,10 @@ const SELANG_KEROSAKAN_DAHAGA: float = 12.0
 const DAMAGE_BILA_KOSONG: bool = true
 ## Oxygen: penuh 100, habis dalam 2 minit di angkasa tanpa helmet.
 ## Bila 0: 1 HP lesap setiap 5 s. Zon beroksigen (The Gate, Ant Island, Bee Biome) dan
-## helmet Aurora menghalang penyusutan. Di The Gate/Ant Island dengan Basic
-## EVA Suit + Basic EVA Helmet berdura, Oxygen diisi semula 0 -> 100 dalam 5 s.
+## helmet Aurora menghalang penyusutan. Dengan Basic EVA Suit + Basic EVA Helmet
+## berdura > 0, Oxygen diisi semula 0 -> 100 dalam 5 s di mana-mana lokasi
+## (termasuk asteroid dan angkasa). Zon selamat The Gate/Ant Island kekal
+## seperti sebelum ini tanpa gear lengkap.
 const KADAR_OXYGEN: float = 100.0 / (2.0 * 60.0)
 const MASA_ISIAN_OXYGEN: float = 5.0
 const KADAR_ISIAN_OXYGEN: float = 100.0 / MASA_ISIAN_OXYGEN
@@ -704,10 +706,10 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 	}
 
 ## Satu langkah Oxygen (kongsi SP dan server MP). `menyusut` true hanya di
-## angkasa, tanpa helmet dan di luar zon beroksigen. `mengisi` true di zon
-## selamat (The Gate/Ant Island) dengan suit + helmet berdura; kadar isian
-## sama rata 20/s (0 -> 100 dalam 5 s). Bila Oxygen 0, timer mengira 1 tick
-## setiap SELANG_KEROSAKAN_OXYGEN untuk tolak HP + popup.
+## angkasa, tanpa helmet dan di luar zon beroksigen. `mengisi` true bila
+## pemain pakai Basic EVA Suit + Basic EVA Helmet berdura > 0, di mana-mana
+## lokasi; kadar isian sama rata 20/s (0 -> 100 dalam 5 s). Bila Oxygen 0,
+## timer mengira 1 tick setiap SELANG_KEROSAKAN_OXYGEN untuk tolak HP + popup.
 static func langkah_oxygen(oxygen_semasa: float, baki_oxygen: float, delta: float,
 		menyusut: bool, mengisi: bool = false) -> Dictionary:
 	var ox: float = clampf(oxygen_semasa, 0.0, MAKS)
@@ -835,20 +837,18 @@ func _menyusut_oxygen() -> bool:
 		return false
 	return true
 
-## SP: Oxygen diisi semula hanya di The Gate/Ant Island dengan Basic EVA
-## Helmet + Basic EVA Suit yang kedua-duanya berdura > 0.
+## SP: Oxygen diisi semula di mana-mana lokasi (termasuk asteroid dan
+## angkasa) dengan Basic EVA Helmet + Basic EVA Suit yang kedua-duanya
+## berdura > 0. Zon selamat The Gate/Ant Island kekal seperti sebelum ini.
 func _mengisi_oxygen() -> bool:
 	var pemain: Node = get_parent()
-	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+	if pemain == null or not is_instance_valid(pemain):
 		return false
-	if not perlindungan_oxygen_berdura(
-			EquipAuroraRef.item_slot(pemain, "head"),
-			EquipAuroraRef.item_slot(pemain, "body"),
-			EquipAuroraRef.dura_slot(pemain, "head"),
-			EquipAuroraRef.dura_slot(pemain, "body")):
-		return false
-	return kawasan_selamat_oxygen((pemain as Node2D).global_position,
-		_dunia_untuk_pemain(pemain))
+	return perlindungan_oxygen_berdura(
+		EquipAuroraRef.item_slot(pemain, "head"),
+		EquipAuroraRef.item_slot(pemain, "body"),
+		EquipAuroraRef.dura_slot(pemain, "head"),
+		EquipAuroraRef.dura_slot(pemain, "body"))
 
 func _process(delta: float) -> void:
 	if rangkaian:
