@@ -246,9 +246,9 @@ func _uji_sp() -> void:
 		_semak((fab.get("kad_ui") as Array).size() == 3 and _kad_visible_count(fab) == 3,
 			"SP9: Fabricator neutral papar 3 kad Craft sahaja (%d/%d)" % [(fab.get("kad_ui") as Array).size(), _kad_visible_count(fab)])
 		_semak(fab.call("_boleh_repair_scrap") and fab.get("_panel_durasi") != null
-				and fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi/ButangRepair") != null
-				and fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi/ButangScrap") != null,
-			"SP10: Fabricator neutral ada butang dan panel Repair/Scrap")
+				and fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi/ButangRepair") != null
+				and fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi/ButangScrap") != null,
+			"SP10: Fabricator neutral ada butang dan panel Repair/Scrap di baris bawah")
 
 		# Craft setiap tiga resipi.
 		for i in 3:

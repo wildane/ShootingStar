@@ -109,6 +109,32 @@ func _ready() -> void:
 	# setiap resipi Aurora dan Pistol sebelum menu craft dibina dalam super().
 	_sediakan_kad_aurora()
 	super()
+	_susun_baris_bawah()
+
+
+## Susun baris halaman (Scrap | < 1/2 > | Repair) di baris bawah panel
+## Fabricator, antara butang Close (kiri) dan Back/Demolish (kanan). Senarai
+## item mengisi ruang menegak yang dikosongkan tanpa ubah saiz panel/butang.
+func _susun_baris_bawah() -> void:
+	if menu_ui == null:
+		return
+	var vbox := menu_ui.get_node_or_null("VBoxContainer") as VBoxContainer
+	var baris := menu_ui.get_node_or_null("VBoxContainer/HBoxContainer") as HBoxContainer
+	var halaman := menu_ui.get_node_or_null("VBoxContainer/HalamanResipi") as HBoxContainer
+	if vbox == null or baris == null or halaman == null:
+		return
+	vbox.remove_child(halaman)
+	baris.add_child(halaman)
+	baris.move_child(halaman, 1)
+	baris.add_theme_constant_override("separation", 2)
+	halaman.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if butang_tutup is Control:
+		(butang_tutup as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if butang_demolish is Control:
+		(butang_demolish as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var senarai := vbox.get_node_or_null("SenaraiResipi") as Control
+	if senarai != null:
+		senarai.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
 ## Bunyi siap Craft/Repair/Scrap: sekali di hujung aksi, SP sahaja.

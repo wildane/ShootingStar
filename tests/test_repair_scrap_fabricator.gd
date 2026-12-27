@@ -2,6 +2,7 @@ extends Node2D
 
 ## Ujian headless UI durability Fabricator (SP + logik server MP):
 ## - Butang Repair/Scrap hanya untuk Fabricator (Smelter/Kitchen tiada).
+## - Baris Scrap | < 1/2 > | Repair duduk di baris bawah antara Close dan Back.
 ## - Butang Demolish jadi Back dalam panel Repair/Scrap dan kembali ke Craft.
 ## - Panel Repair tiada grid output dan tunjuk lebih banyak item (4 baris).
 ## - Panel Scrap kekal grid output kongsi craft; hasil scrap masuk slot sama.
@@ -94,10 +95,10 @@ func _buat(scene: PackedScene, nama: String) -> Node2D:
 func _uji_butang_fabricator_sahaja() -> void:
 	var fab := _buat(FABRICATOR, "FabButang")
 	await get_tree().process_frame
-	var pager := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi")
+	var pager := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi")
 	_semak(pager != null and pager.get_node_or_null("ButangScrap") != null
 			and pager.get_node_or_null("ButangRepair") != null,
-		"F1: Fabricator ada butang Scrap dan Repair")
+		"F1: Fabricator ada butang Scrap dan Repair di baris bawah")
 	_semak(fab.get("_panel_durasi") != null, "F2: Fabricator ada panel Repair/Scrap")
 	fab.queue_free()
 	await get_tree().process_frame
@@ -162,6 +163,108 @@ func _uji_back_dan_visibiliti(fab: Node) -> void:
 	await get_tree().process_frame
 	_semak(str(fab.get("_mod_perabot")) == "craft" and out.visible and demo.text == "Demolish",
 		"B10: Back dari Scrap kembali ke Craft")
+
+
+func _uji_susun_baris_bawah(fab: Node) -> void:
+	var menu := fab.get_node("CanvasLayer/Pusat/MenuUI") as Control
+	var was_visible: bool = menu.visible
+	menu.show()
+	fab.call("_tukar_mod_perabot", "repair")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var header := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/Header") as Control
+	var baris := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer") as HBoxContainer
+	var pager := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi") as HBoxContainer
+	var tutup := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup") as Button
+	var kembali := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish") as Button
+	var scrap := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi/ButangScrap") as Button
+	var sebelum := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi/ButangSebelum") as Button
+	var label := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi/LabelHalaman") as Label
+	var seterusnya := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi/ButangSeterusnya") as Button
+	var repair := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/HalamanResipi/ButangRepair") as Button
+	var senarai := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi") as Control
+	var panel := fab.get("_panel_durasi") as Control
+	var ada: bool = header != null and baris != null and pager != null and tutup != null \
+		and kembali != null and scrap != null and sebelum != null and label != null \
+		and seterusnya != null and repair != null and senarai != null and panel != null
+	_semak(ada, "L0: nod baris bawah Fabricator wujud")
+	if not ada:
+		if not was_visible:
+			menu.hide()
+		return
+	var r_menu: Rect2 = menu.get_global_rect()
+	var r_header: Rect2 = header.get_global_rect()
+	var r_baris: Rect2 = baris.get_global_rect()
+	var r_tutup: Rect2 = tutup.get_global_rect()
+	var r_pager: Rect2 = pager.get_global_rect()
+	var r_kembali: Rect2 = kembali.get_global_rect()
+	var r_scrap: Rect2 = scrap.get_global_rect()
+	var r_sebelum: Rect2 = sebelum.get_global_rect()
+	var r_label: Rect2 = label.get_global_rect()
+	var r_seterusnya: Rect2 = seterusnya.get_global_rect()
+	var r_repair: Rect2 = repair.get_global_rect()
+	_semak(baris.get_child_count() == 3 and baris.get_child(0) == tutup
+			and baris.get_child(1) == pager and baris.get_child(2) == kembali,
+		"L1: baris Scrap/< halaman >/Repair ialah anak tengah baris bawah antara Close dan Back")
+	_semak(absf(r_menu.size.x - 264.0) <= 0.6 and absf(r_menu.size.y - 472.0) <= 0.6,
+		"L2: saiz panel Fabricator kekal 264x472 (%s)" % str(r_menu.size))
+	_semak(r_tutup.end.x <= r_pager.position.x + 0.6
+			and r_pager.end.x <= r_kembali.position.x + 0.6
+			and r_pager.get_center().y >= r_baris.position.y - 0.6
+			and r_pager.get_center().y <= r_baris.end.y + 0.6,
+		"L3: Close di kiri, baris halaman di tengah, Back di kanan dalam baris bawah")
+	_semak(absf(r_pager.get_center().x - r_menu.get_center().x) <= 1.0,
+		"L4: baris Scrap/< halaman >/Repair berpusat mendatar antara Close dan Back (%.2f vs %.2f)"
+		% [r_pager.get_center().x, r_menu.get_center().x])
+	var sebaris: bool = absf(r_tutup.get_center().y - r_kembali.get_center().y) <= 0.6
+	for r in [r_pager, r_scrap, r_sebelum, r_label, r_seterusnya, r_repair]:
+		if absf(r.get_center().y - r_tutup.get_center().y) > 0.6:
+			sebaris = false
+	_semak(sebaris, "L5: Scrap, anak panah, page count, Repair dan Close/Back sebaris menegak")
+	_semak(r_scrap.end.x <= r_sebelum.position.x + 0.6
+			and r_sebelum.end.x <= r_label.position.x + 0.6
+			and r_label.end.x <= r_seterusnya.position.x + 0.6
+			and r_seterusnya.end.x <= r_repair.position.x + 0.6,
+		"L6: susunan kiri ke kanan Scrap, <, page count, >, Repair kekal")
+	_semak(absf(r_tutup.size.y - 30.0) <= 0.6 and absf(r_kembali.size.y - 30.0) <= 0.6
+			and absf(r_scrap.size.x - 44.0) <= 0.6 and absf(r_scrap.size.y - 20.0) <= 0.6
+			and absf(r_repair.size.x - 44.0) <= 0.6 and absf(r_repair.size.y - 20.0) <= 0.6
+			and absf(r_sebelum.size.x - 20.0) <= 0.6 and absf(r_seterusnya.size.x - 20.0) <= 0.6
+			and absf(float(scrap.get_theme_font_size("font_size")) - 8.0) <= 0.1
+			and absf(float(label.get_theme_font_size("font_size")) - 7.0) <= 0.1,
+		"L7: saiz butang dan teks Scrap/Repair, anak panah, page count, Close dan Back kekal")
+	_semak(panel.is_visible_in_tree() and panel.get_global_rect().position.y <= r_header.end.y + 4.0
+			and panel.size.y > 400.0 and panel.get_global_rect().end.y <= r_baris.position.y + 0.6,
+		"L8: panel Repair naik ke bawah tajuk dan lebih tinggi (%.1f px)" % panel.size.y)
+	fab.call("_tukar_mod_perabot", "craft")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var r_senarai: Rect2 = senarai.get_global_rect()
+	_semak(senarai.is_visible_in_tree() and senarai.size.y > 262.0
+			and r_senarai.end.y <= r_baris.position.y + 0.6,
+		"L9: senarai item Craft guna ruang menegak yang dikosongkan (%.1f px)" % senarai.size.y)
+	fab.call("_tukar_mod_perabot", "scrap")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_semak(panel.is_visible_in_tree() and panel.size.y > 296.0
+			and panel.get_global_rect().position.y <= r_header.end.y + 4.0,
+		"L10: panel Scrap lebih tinggi tanpa menolak baris bawah (%.1f px)" % panel.size.y)
+	fab.call("_tukar_mod_perabot", "craft")
+	await get_tree().process_frame
+	scrap.pressed.emit()
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "scrap",
+		"L11: butang Scrap kekal tukar ke tab Scrap")
+	repair.pressed.emit()
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "repair",
+		"L12: butang Repair kekal tukar ke tab Repair")
+	kembali.pressed.emit()
+	await get_tree().process_frame
+	_semak(str(fab.get("_mod_perabot")) == "craft" and not panel.visible,
+		"L13: butang Back kekal kembali ke mod Craft")
+	if not was_visible:
+		menu.hide()
 
 
 func _uji_repair_page_dan_baris(fab: Node) -> void:
@@ -406,6 +509,7 @@ func _jalan() -> void:
 	var fab := _buat(FABRICATOR, "FabUji")
 	await get_tree().process_frame
 	await _uji_back_dan_visibiliti(fab)
+	await _uji_susun_baris_bawah(fab)
 	_uji_repair_page_dan_baris(fab)
 	await _uji_scrap_kongsi_dan_page(fab)
 	fab.queue_free()
