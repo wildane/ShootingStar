@@ -346,41 +346,6 @@ icon_alignment = 1
 expand_icon = true
 script = ExtResource("49_kilang")
 
-[node name="InventoryButton" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer" unique_id=1263275639 node_paths=PackedStringArray("inventory_ui")]
-custom_minimum_size = Vector2(32, 32)
-layout_mode = 2
-theme_override_styles/normal = SubResource("StyleBoxEmpty_6bfyd")
-theme_override_styles/normal_mirrored = SubResource("StyleBoxEmpty_2w3p3")
-theme_override_styles/pressed = SubResource("StyleBoxEmpty_hr2ua")
-theme_override_styles/pressed_mirrored = SubResource("StyleBoxEmpty_2381u")
-theme_override_styles/hover = SubResource("StyleBoxEmpty_nfwom")
-theme_override_styles/hover_mirrored = SubResource("StyleBoxEmpty_mj1m0")
-theme_override_styles/hover_pressed = SubResource("StyleBoxEmpty_wldfd")
-theme_override_styles/hover_pressed_mirrored = SubResource("StyleBoxEmpty_jgjp1")
-theme_override_styles/disabled = SubResource("StyleBoxEmpty_rnch0")
-theme_override_styles/disabled_mirrored = SubResource("StyleBoxEmpty_2ojfx")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_ad8n0")
-icon = ExtResource("9_7002f")
-flat = true
-icon_alignment = 1
-expand_icon = true
-script = ExtResource("9_hsw8h")
-inventory_ui = NodePath("../../../../CanvasLayerInventory/Inventory")
-metadata/_edit_lock_ = true
-
-[node name="WeaponAttachment" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer" unique_id=1712267002]
-custom_minimum_size = Vector2(32, 32)
-layout_mode = 2
-icon = ExtResource("16_hr2ua")
-flat = true
-icon_alignment = 1
-expand_icon = true
-script = ExtResource("18_6tocp")
-drone_scenes = Array[PackedScene]([ExtResource("19_bkd2d"), ExtResource("20_dronx"), ExtResource("21_dronx")])
-drone_names = Array[String](["Mk I Combat Drone", "Mk II Combat Drone", "Mk III Combat Drone"])
-drone_item_ids = Array[String](["drone_ringan", "drone_sederhana", "drone_berat"])
-spawn_icon = ExtResource("16_hr2ua")
-metadata/_edit_lock_ = true
 
 [node name="ButangThreat" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer"]
 custom_minimum_size = Vector2(32, 32)

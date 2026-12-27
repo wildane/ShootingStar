@@ -11,7 +11,7 @@ extends Button
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
-const IKON_LALAI: Texture2D = preload("res://scene/WeaponAttachment/weapon_attachment_default.png")
+const IKON_LALAI: Texture2D = preload("res://scene/ui/ikon/butang_drone.png")
 const IKON_DRON: Texture2D = preload("res://scene/WeaponAttachment/Drone/Image_836.png")
 ## Aset dron dipanaskan semasa load supaya tekan pertama tidak memuatkan
 ## scene/tekstur/ikon glow secara mendadak.
@@ -211,8 +211,8 @@ func _data_item_slot(slot: String, id_item: String) -> Dictionary:
 			return data
 	return {}
 
-## Ikon butang Weapon Attachment: ikut dron dalam slot Drone sahaja;
-## slot kosong (atau bukan dron) = weapon_attachment_default.png.
+## Ikon butang dron: ikut dron dalam slot Drone sahaja;
+## slot kosong (atau bukan dron) = butang_drone.png.
 func _ikon_slot_weapon() -> Texture2D:
 	var id := _id_tool_weapon("drone")
 	if id.is_empty() or not _ialah_drone(id):

@@ -8,7 +8,7 @@ const DRONE_DEPLOYER := preload("res://scene/WeaponAttachment/Drone/DroneDeploye
 const IKON_EQUIP := "res://scene/Inventory/btn_equipment.png"
 const IKON_TOOLS := "res://scene/Inventory/btn_tools_weapon.png"
 const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
-const IKON_LALAI := "res://scene/WeaponAttachment/weapon_attachment_default.png"
+const IKON_LALAI := "res://scene/ui/ikon/butang_drone.png"
 
 class VitalPalsu extends Node:
 	var hp: float = 10.0
@@ -327,7 +327,7 @@ func _jalan() -> void:
 			and deployer.get_child_count() == 0,
 		"T19: tiada ikon atau butang tambahan di sebelah Weapon Attachment")
 	_semak(deployer.icon != null and deployer.icon.resource_path == IKON_LALAI,
-		"T19b: slot Weapon kosong guna ikon lalai weapon_attachment_default.png")
+		"T19b: slot Weapon kosong guna ikon lalai butang_drone.png")
 	panel.call("_pilih_untuk_slot_tool_weapon", {
 		"id": "drone_ringan", "nama": "Mk I Combat Drone",
 		"ikon": load(IKON_DRONE) as Texture2D, "ikon_path": IKON_DRONE,

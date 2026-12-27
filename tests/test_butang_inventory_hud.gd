@@ -206,8 +206,7 @@ func _butang_hud_lain(level: Node, awalan: String) -> void:
 		_semak(canvas != null and canvas.visible, awalan + ": HUD pulih selepas peta ditutup")
 		await _boleh_ditekan(_inv_btn, awalan + " beg selepas peta")
 	# Butang Weapon Attachment (senjata/dron).
-	var senjata := level.get_node_or_null(
-		"CanvasLayer/MarginContainer/VBoxContainer/WeaponAttachment") as Button
+	var senjata := level.find_child("WeaponAttachment", true, false) as Button
 	if senjata != null:
 		var kira := [0]
 		var cb := func(): kira[0] += 1
@@ -267,8 +266,7 @@ func _uji_panel_ship_storage_beg(level: Node, pemain: Node2D, awalan: String) ->
 	if menu_storage != null:
 		menu_storage.visible = true
 		await _tunggu(80)
-		var close_st := storage.get_node_or_null(
-			"CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup") as Button
+		var close_st := storage.find_child("ButtonTutup", true, false) as Button
 		var klik_st := await _klik_ctl(close_st, awalan + " Storage tutup")
 		await _tunggu(100)
 		_semak(klik_st and not menu_storage.visible,
@@ -350,7 +348,8 @@ func _uji_hud_ship_sp(level: Node, pemain: Node2D) -> void:
 			await _tunggu(120)
 			_semak(not panel_inv.visible and not bool(kapal.get("_latar_inventori").visible),
 				"SP kapal: Ship Inventory tertutup dan latar hilang")
-		await _boleh_ditekan(_inv_btn, "SP kapal beg selepas Ship Inventory")
+		_semak(not _inv_btn.is_visible_in_tree(),
+			"SP kapal: HUD kanan pemain diganti set kapal semasa memandu")
 	else:
 		_semak(false, "SP kapal: butang Ship Inventory kelihatan semasa memandu")
 	# Keluar kapal melalui butang Board (kini Exit).
@@ -358,7 +357,10 @@ func _uji_hud_ship_sp(level: Node, pemain: Node2D) -> void:
 		await _klik_ctl(board, "SP kapal Exit")
 		await _tunggu(200)
 	kapal.queue_free()
-	await _tunggu(60)
+	await _tunggu(120)
+	_semak(_inv_btn.is_visible_in_tree(),
+		"SP kapal: HUD kanan pemain kembali selepas jauh dari kapal")
+	await _boleh_ditekan(_inv_btn, "SP kapal beg selepas Exit")
 
 func _sedia_level() -> bool:
 	get_window().size = Vector2i(280, 480)
@@ -371,8 +373,7 @@ func _sedia_level() -> bool:
 		(tut as Node).queue_free()
 		_level.set("tutorial", null)
 		await _tunggu(40)
-	_inv_btn = _level.get_node_or_null(
-		"CanvasLayer/MarginContainer/VBoxContainer/InventoryButton") as Button
+	_inv_btn = _level.find_child("InventoryButton", true, false) as Button
 	_inv_ui = _level.get_node_or_null("CanvasLayerInventory/Inventory") as Control
 	if _inv_btn == null or _inv_ui == null:
 		_semak(false, "Kawalan InventoryButton/Inventory wujud dalam level_3")

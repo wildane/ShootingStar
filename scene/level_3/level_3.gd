@@ -53,6 +53,10 @@ func _ready() -> void:
 	var hud_kiri := get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer")
 	if hud_kiri != null:
 		Sfx.pasang_klik(hud_kiri)
+	# Butang HUD kanan pemain (interaksi, inventori, 5 slot peralatan).
+	var hud_kanan_pemain := get_node_or_null("IkonInteraksi/ButangSisiPemain")
+	if hud_kanan_pemain != null:
+		Sfx.pasang_klik(hud_kanan_pemain)
 
 	# 2. Hubungkan isyarat daripada JSON
 	if not SaveManager.semua_data_siap_di_load.is_connected(proses_selesai_load_json):

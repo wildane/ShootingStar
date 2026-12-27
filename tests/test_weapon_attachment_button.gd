@@ -11,7 +11,7 @@ const DRONE_DEPLOYER := preload("res://scene/WeaponAttachment/Drone/DroneDeploye
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
-const IKON_LALAI := "res://scene/WeaponAttachment/weapon_attachment_default.png"
+const IKON_LALAI := "res://scene/ui/ikon/butang_drone.png"
 const DRONE_RINGAN_PATH := "res://scene/WeaponAttachment/Drone/DroneRingan.tscn"
 const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 
@@ -82,7 +82,7 @@ func _jalan() -> void:
 			and _deployer.get_child_count() == 0,
 		"W1: tiada ikon/butang tambahan di sebelah butang Weapon Attachment")
 	_semak(_deployer.icon != null and _deployer.icon.resource_path == IKON_LALAI,
-		"W2: slot Weapon kosong guna weapon_attachment_default.png")
+		"W2: slot Weapon kosong guna butang_drone.png")
 	_deployer.pressed.emit()
 	await _tunggu(60)
 	_semak(int(_deployer.get("active_index")) == -1 and _deployer.icon.resource_path == IKON_LALAI,

@@ -26,7 +26,7 @@ const IKON_STEEL := "res://scene/Item/0009Steel/Image_steel.png"
 const IKON_WATER := "res://scene/Item/0010BottleOfWater/Image_water_bottle.png"
 const IKON_DRONE := "res://scene/WeaponAttachment/Drone/Image_836.png"
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
-const IKON_LALAI := "res://scene/WeaponAttachment/weapon_attachment_default.png"
+const IKON_LALAI := "res://scene/ui/ikon/butang_drone.png"
 
 const DATA_DIR := "/tmp/ss_bag_tw_mp_test"
 const PORT := 8892
@@ -514,7 +514,7 @@ func _uji_mp() -> void:
 			and bool(deployer.get("_aset_dipanaskan"))
 			and ResourceLoader.has_cached("res://scene/WeaponAttachment/Drone/DroneRingan.tscn"),
 		"MP DroneDeployer: ikon butang ikut drone dan aset dipanaskan semasa load")
-	var hud_deployer = _level.get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer/WeaponAttachment")
+	var hud_deployer = _level.find_child("WeaponAttachment", true, false)
 	await _tunggu(120)
 	_semak(hud_deployer != null and hud_deployer.icon != null
 			and hud_deployer.icon.resource_path == IKON_DRONE,
@@ -623,7 +623,7 @@ func _uji_mp() -> void:
 				and EquipSenjataRef.item_slot(pemain, "drone") == ""
 				and pistol_pulih != null and pistol_pulih.visible,
 			"MP5: slot Right Hand (Gun) dipulihkan selepas relog; pistol aktif automatik")
-		var hud_pulih = _level.get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer/WeaponAttachment")
+		var hud_pulih = _level.find_child("WeaponAttachment", true, false)
 		await _tunggu(250)
 		_semak(hud_pulih != null and hud_pulih.icon != null
 				and hud_pulih.icon.resource_path == IKON_LALAI
