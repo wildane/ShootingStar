@@ -1,18 +1,21 @@
 extends Node2D
 
 ## Kawasan TheAquaHusk: bumbung menutup isi dari luar, gelap bila pemain masuk,
-## bulatan cerah kecil di keliling pemain, dan kon Flashlight dengan
-## line-of-sight. Semua visual hanya untuk pemain tempatan (SP & MP).
+## penutup pandangan menyembunyikan luar kawasan, bulatan cahaya kecil dan kon
+## Flashlight dengan line-of-sight. Semua visual hanya untuk pemain tempatan
+## (SP & MP) menggunakan skrip kawalan yang sama.
 
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
+const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
+const TOPENG_LALAI: Texture2D = preload("res://scene/Area/TheAquaHusk/theaquahusk_roof_810x1440-3.png")
 
 const ID_FLASHLIGHT: String = "item_0047"
 const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
-const JARAK_CAHAYA: float = 150.0
+const JARAK_CAHAYA: float = 300.0
 const SUDUT_SEPARUH: float = 0.4537856 # 26 darjah
 const BILANGAN_RAY: int = 21
 const MASA_SUSUT: float = 1.0
@@ -20,10 +23,13 @@ const MASK_SOLID: int = 2 | 8 | 16
 const WARNA_GELAP: Color = Color(0.13, 0.16, 0.22, 1.0)
 const WARNA_BULATAN: Color = Color(1.0, 0.95, 0.82, 1.0)
 const WARNA_KON: Color = Color(1.3, 1.12, 0.78, 0.42)
+const WARNA_PENUTUP: Color = Color(0.015, 0.02, 0.035, 1.0)
 const SKALA_BULATAN: float = 0.55
+const PENUTUP_MARGIN: float = 1600.0
 
 var bumbung: Sprite2D = null
 var kanvas_gelap: CanvasModulate = null
+var penutup_luar: ColorRect = null
 var lampu_bulat: PointLight2D = null
 var kon_cahaya: Polygon2D = null
 var dalam_kawasan_semasa: bool = false
@@ -66,6 +72,27 @@ func _sediakan_visual() -> void:
 		kon_cahaya.z_index = 71
 		kon_cahaya.visible = false
 		add_child(kon_cahaya)
+	if penutup_luar == null:
+		penutup_luar = ColorRect.new()
+		penutup_luar.name = "PenutupLuar"
+		penutup_luar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		penutup_luar.position = KAWASAN_LOKAL.position - Vector2(PENUTUP_MARGIN, PENUTUP_MARGIN)
+		penutup_luar.size = KAWASAN_LOKAL.size + Vector2(PENUTUP_MARGIN * 2.0, PENUTUP_MARGIN * 2.0)
+		penutup_luar.color = Color.WHITE
+		penutup_luar.z_index = 200
+		var bahan_penutup := ShaderMaterial.new()
+		bahan_penutup.shader = PENUTUP_SHADER
+		bahan_penutup.set_shader_parameter("topeng",
+			bumbung.texture if bumbung != null and bumbung.texture != null else TOPENG_LALAI)
+		bahan_penutup.set_shader_parameter("warna_luar", WARNA_PENUTUP)
+		bahan_penutup.set_shader_parameter("asal_tutup", penutup_luar.position)
+		bahan_penutup.set_shader_parameter("ukuran_tutup", penutup_luar.size)
+		bahan_penutup.set_shader_parameter("kawasan_lokal", Vector4(
+			KAWASAN_LOKAL.position.x, KAWASAN_LOKAL.position.y,
+			KAWASAN_LOKAL.size.x, KAWASAN_LOKAL.size.y))
+		penutup_luar.material = bahan_penutup
+		penutup_luar.visible = false
+		add_child(penutup_luar)
 
 
 func _tekstur_bulatan() -> GradientTexture2D:
@@ -105,8 +132,8 @@ func _process(delta: float) -> void:
 	_kemas_kini(delta)
 
 
-## Kemas kini bumbung, kegelapan, cahaya dan durability. Boleh dipanggil
-## terus oleh ujian headless dengan delta tertentu.
+## Kemas kini bumbung, kegelapan, penutup luar, cahaya dan durability. Boleh
+## dipanggil terus oleh ujian headless dengan delta tertentu.
 func _kemas_kini(delta: float = 0.0) -> void:
 	_sediakan_visual()
 	var pemain := _pemain_tempatan()
@@ -120,19 +147,19 @@ func _kemas_kini(delta: float = 0.0) -> void:
 		bumbung.visible = not dalam
 	if kanvas_gelap != null and is_instance_valid(kanvas_gelap):
 		kanvas_gelap.visible = dalam
+	if penutup_luar != null and is_instance_valid(penutup_luar):
+		penutup_luar.visible = dalam
 	if not dalam:
 		_mati_lampu()
-		if lampu_bulat != null and is_instance_valid(lampu_bulat):
-			lampu_bulat.visible = false
 		return
-	lampu_bulat.global_position = pos
-	lampu_bulat.visible = true
 	var tangan: String = _tangan_pegang(pemain)
 	if tangan == "" or not _durability_ok(pemain, tangan):
 		_mati_lampu()
 		return
 	tangan_flashlight = tangan
 	lampu_menyala = true
+	lampu_bulat.global_position = pos
+	lampu_bulat.visible = true
 	_kira_kon(pemain, tangan)
 	_susut_durability(pemain, tangan, delta)
 	if not _durability_ok(pemain, tangan):
@@ -204,6 +231,8 @@ func _mati_lampu() -> void:
 	_masa_susut = 0.0
 	jarak_kon = 0.0
 	muncung_kon = Vector2.ZERO
+	if lampu_bulat != null and is_instance_valid(lampu_bulat):
+		lampu_bulat.visible = false
 	if kon_cahaya != null and is_instance_valid(kon_cahaya):
 		kon_cahaya.visible = false
 		kon_cahaya.polygon = PackedVector2Array()
@@ -215,6 +244,6 @@ func _tidak_aktif() -> void:
 		bumbung.visible = true
 	if kanvas_gelap != null and is_instance_valid(kanvas_gelap):
 		kanvas_gelap.visible = false
+	if penutup_luar != null and is_instance_valid(penutup_luar):
+		penutup_luar.visible = false
 	_mati_lampu()
-	if lampu_bulat != null and is_instance_valid(lampu_bulat):
-		lampu_bulat.visible = false
