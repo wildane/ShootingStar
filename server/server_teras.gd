@@ -12,7 +12,7 @@ func boleh_stack_item(id_item: String) -> bool:
 		return false
 	if id_item.begins_with("drone_"):
 		return false
-	if id_item in ["item_0038", "item_0039", "item_0040", "item_0041", "item_0042", "item_0043", "item_0044", "item_0045"]:
+	if id_item in ["item_0038", "item_0039", "item_0040", "item_0041", "item_0042", "item_0043", "item_0044", "item_0045", "item_0047"]:
 		return false
 	return true
 
@@ -597,7 +597,7 @@ func _normalis_tool_weapon_mp(mentah) -> Dictionary:
 	if typeof(mentah) != TYPE_DICTIONARY:
 		return hasil
 	var d: Dictionary = mentah
-	var tangan_sah: Array = ["item_0043", "item_0044", "item_0045"]
+	var tangan_sah: Array = ["item_0043", "item_0044", "item_0045", "item_0047"]
 	var dron_sah: Array = ["drone_ringan", "drone_sederhana", "drone_berat"]
 	var id_drone: String = str(d.get("drone", "")).strip_edges().substr(0, 40)
 	for slot in ["left_hand", "right_hand"]:

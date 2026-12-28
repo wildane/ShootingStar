@@ -705,7 +705,7 @@ func _adalah_drone_tw(id_item: String) -> bool:
 	return id_item == "drone_ringan" or id_item == "drone_sederhana" or id_item == "drone_berat"
 
 func _adalah_alat_tangan_tw(id_item: String) -> bool:
-	return id_item == "item_0043" or id_item == "item_0044" or id_item == "item_0045"
+	return id_item == "item_0043" or id_item == "item_0044" or id_item == "item_0045" or id_item == "item_0047"
 
 func _slot_sah_tw(id_item: String, slot: String) -> bool:
 	if _adalah_drone_tw(id_item):
@@ -756,6 +756,13 @@ func _data_tool_weapon_asas(id_item: String) -> Dictionary:
 			"nama": "Steel Drill",
 			"ikon_path": "res://scene/Item/0045Drill/Image_drill.png",
 			"scene_path": "res://scene/Item/0045Drill/0045Drill.tscn",
+		}
+	if id_item == "item_0047":
+		return {
+			"id": id_item,
+			"nama": "Flashlight",
+			"ikon_path": "res://scene/Item/0047Flashlight/flashlight_256.png",
+			"scene_path": "res://scene/Item/0047Flashlight/0047Flashlight.tscn",
 		}
 	return {
 		"id": id_item,

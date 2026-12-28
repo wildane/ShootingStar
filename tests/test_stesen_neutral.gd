@@ -437,7 +437,7 @@ func _uji_sp() -> void:
 	kit_p.name = "KitPemainUji"
 	add_child(kit_p)
 	await get_tree().process_frame
-	_semak((fab_p.get("senarai_resipi") as Array).size() == 12 and fab_p.is_in_group("Furniture")
+	_semak((fab_p.get("senarai_resipi") as Array).size() == 13 and fab_p.is_in_group("Furniture")
 			and (kit_p.get("senarai_resipi") as Array).size() == 6 and kit_p.is_in_group("Furniture"),
 		"SP22: Fabricator(pemain) 12 resipi dan Kitchen(pemain) 6 resipi kekal, dalam Furniture")
 	var db_p: Button = fab_p.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")

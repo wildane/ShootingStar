@@ -4,14 +4,24 @@
 [ext_resource type="PackedScene" path="res://scene/Mob/HuskLurker/HuskLurker.tscn" id="3_husk"]
 [ext_resource type="PackedScene" path="res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn" id="4_boss"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/HuskSpawnerTitik.gd" id="5_titik"]
+[ext_resource type="Texture2D" path="res://scene/Area/TheAquaHusk/theaquahusk_roof_810x1440-3.png" id="6_bumbung"]
+[ext_resource type="Script" path="res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd" id="7_gelap"]
 
 [node name="TheAquaHusk" type="Node2D" unique_id=369141896]
+script = ExtResource("7_gelap")
 metadata/_edit_lock_ = true
 metadata/_edit_vertical_guides_ = [656.0]
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=2032853955]
 position = Vector2(-128, -512)
 texture = ExtResource("1_4s2be")
+centered = false
+metadata/_edit_lock_ = true
+
+[node name="Bumbung" type="Sprite2D" parent="." unique_id=2032853956]
+z_index = 50
+position = Vector2(-128, -512)
+texture = ExtResource("6_bumbung")
 centered = false
 metadata/_edit_lock_ = true
 

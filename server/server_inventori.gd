@@ -51,6 +51,7 @@ const IKON_ITEM_MENGIKUT_ID := {
 	"item_0042": "res://assets/aurora/icon_backpack.png",
 	"item_0043": "res://scene/Item/0043Pistol/Image_pistol.png",
 	"item_0046": "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png",
+	"item_0047": "res://scene/Item/0047Flashlight/flashlight_256.png",
 }
 
 ## Laluan ikon untuk entri inventori/kapal/storage/beg. Utamakan ikon_path,

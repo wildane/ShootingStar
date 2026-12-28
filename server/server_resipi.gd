@@ -123,6 +123,15 @@ const FABRICATOR_RESIPI: Array = [
 			{"id": "item_0045", "nama": "Steel Drill", "kuantiti": 1, "ikon": "res://scene/Item/0045Drill/Image_drill.png", "scene_path": "res://scene/Item/0045Drill/0045Drill.tscn"},
 		],
 	},
+	{
+		"nama": "Flashlight",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0047", "nama": "Flashlight", "kuantiti": 1, "ikon": "res://scene/Item/0047Flashlight/flashlight_256.png", "scene_path": "res://scene/Item/0047Flashlight/0047Flashlight.tscn"},
+		],
+	},
 ]
 
 const SMELTER_RESIPI: Array = [

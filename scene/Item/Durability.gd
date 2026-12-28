@@ -17,6 +17,7 @@ const ID_DRONE_BERAT: String = "drone_berat"
 const ID_PISTOL: String = "item_0043"
 const ID_PICKAXE: String = "item_0044"
 const ID_DRILL: String = "item_0045"
+const ID_FLASHLIGHT: String = "item_0047"
 const ID_BACKPACK: String = "item_0042"
 const ID_HELMET: String = "item_0039"
 const ID_SUIT: String = "item_0038"
@@ -37,7 +38,7 @@ const FAKTOR_KELAJUAN_TANPA_JETPACK: float = 0.5
 
 const DURABLE: Array = [
 	"item_0014", "item_0038", "item_0039", "item_0040",
-	"item_0041", "item_0042", "item_0043", "item_0044", "item_0045",
+	"item_0041", "item_0042", "item_0043", "item_0044", "item_0045", "item_0047",
 	"drone_ringan", "drone_sederhana", "drone_berat",
 ]
 

@@ -1,0 +1,215 @@
+extends Node2D
+
+## Kawasan TheAquaHusk: bumbung menutup isi dari luar, gelap bila pemain masuk,
+## bulatan cerah kecil di keliling pemain, dan kon Flashlight dengan
+## line-of-sight. Semua visual hanya untuk pemain tempatan (SP & MP).
+
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
+const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
+
+const ID_FLASHLIGHT: String = "item_0047"
+const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
+const JARAK_CAHAYA: float = 420.0
+const SUDUT_SEPARUH: float = 0.4537856 # 26 darjah
+const BILANGAN_RAY: int = 21
+const MASA_SUSUT: float = 1.0
+const MASK_SOLID: int = 2 | 8 | 16
+const WARNA_GELAP: Color = Color(0.13, 0.16, 0.22, 1.0)
+const WARNA_BULATAN: Color = Color(1.0, 0.95, 0.82, 1.0)
+const WARNA_KON: Color = Color(1.3, 1.12, 0.78, 0.42)
+const SKALA_BULATAN: float = 1.7
+
+var bumbung: Sprite2D = null
+var kanvas_gelap: CanvasModulate = null
+var lampu_bulat: PointLight2D = null
+var kon_cahaya: Polygon2D = null
+var dalam_kawasan_semasa: bool = false
+var lampu_menyala: bool = false
+var tangan_flashlight: String = ""
+var jarak_kon: float = 0.0
+var _masa_susut: float = 0.0
+
+
+func _ready() -> void:
+	bumbung = get_node_or_null("Bumbung") as Sprite2D
+	_sediakan_visual()
+
+
+func _sediakan_visual() -> void:
+	if kanvas_gelap == null:
+		kanvas_gelap = CanvasModulate.new()
+		kanvas_gelap.name = "KanvasGelap"
+		kanvas_gelap.color = WARNA_GELAP
+		kanvas_gelap.visible = false
+		add_child(kanvas_gelap)
+	if lampu_bulat == null:
+		lampu_bulat = PointLight2D.new()
+		lampu_bulat.name = "BulatanCahaya"
+		lampu_bulat.texture = _tekstur_bulatan()
+		lampu_bulat.color = WARNA_BULATAN
+		lampu_bulat.energy = 1.15
+		lampu_bulat.texture_scale = SKALA_BULATAN
+		lampu_bulat.z_index = 70
+		lampu_bulat.visible = false
+		add_child(lampu_bulat)
+	if kon_cahaya == null:
+		kon_cahaya = Polygon2D.new()
+		kon_cahaya.name = "KonFlashlight"
+		var bahan := CanvasItemMaterial.new()
+		bahan.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		kon_cahaya.material = bahan
+		kon_cahaya.color = WARNA_KON
+		kon_cahaya.z_index = 71
+		kon_cahaya.visible = false
+		add_child(kon_cahaya)
+
+
+func _tekstur_bulatan() -> GradientTexture2D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([
+		Color(1.0, 1.0, 0.95, 1.0),
+		Color(1.0, 0.95, 0.8, 0.55),
+		Color(1.0, 0.9, 0.7, 0.0),
+	])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.width = 128
+	tex.height = 128
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	return tex
+
+
+func _pemain_tempatan() -> Node2D:
+	if not is_inside_tree():
+		return null
+	if NetworkManager.aktif and bool(NetworkManager.mod_server):
+		return null
+	var p: Node = PemainTempatanRef.cari(get_tree())
+	if p != null and p is Node2D and is_instance_valid(p):
+		return p as Node2D
+	return null
+
+
+func dalam_kawasan(pos_dunia: Vector2) -> bool:
+	return KAWASAN_LOKAL.has_point(to_local(pos_dunia))
+
+
+func _process(delta: float) -> void:
+	_kemas_kini(delta)
+
+
+## Kemas kini bumbung, kegelapan, cahaya dan durability. Boleh dipanggil
+## terus oleh ujian headless dengan delta tertentu.
+func _kemas_kini(delta: float = 0.0) -> void:
+	_sediakan_visual()
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		_tidak_aktif()
+		return
+	var pos: Vector2 = pemain.global_position
+	var dalam: bool = dalam_kawasan(pos)
+	dalam_kawasan_semasa = dalam
+	if bumbung != null and is_instance_valid(bumbung):
+		bumbung.visible = not dalam
+	if kanvas_gelap != null and is_instance_valid(kanvas_gelap):
+		kanvas_gelap.visible = dalam
+	if not dalam:
+		_mati_lampu()
+		if lampu_bulat != null and is_instance_valid(lampu_bulat):
+			lampu_bulat.visible = false
+		return
+	lampu_bulat.global_position = pos
+	lampu_bulat.visible = true
+	var tangan: String = _tangan_pegang(pemain)
+	if tangan == "" or not _durability_ok(pemain, tangan):
+		_mati_lampu()
+		return
+	tangan_flashlight = tangan
+	lampu_menyala = true
+	_kira_kon(pemain, pos)
+	_susut_durability(pemain, tangan, delta)
+	if not _durability_ok(pemain, tangan):
+		_mati_lampu()
+
+
+func _tangan_pegang(pemain: Node) -> String:
+	var items: Dictionary = EquipSenjataRef.slot_items(pemain)
+	for slot in EquipSenjataRef.SLOTS_TANGAN:
+		if str(items.get(slot, "")) == ID_FLASHLIGHT:
+			return str(slot)
+	return ""
+
+
+func _durability_ok(pemain: Node, tangan: String) -> bool:
+	var d: Dictionary = DurabilityRef.data_alat(pemain, tangan)
+	if d.is_empty() or str(d.get("id", "")) != ID_FLASHLIGHT:
+		return false
+	return DurabilityRef.nilai(d) > 0
+
+
+func _susut_durability(pemain: Node, tangan: String, delta: float) -> void:
+	if delta <= 0.0:
+		return
+	_masa_susut += delta
+	while _masa_susut >= MASA_SUSUT:
+		_masa_susut -= MASA_SUSUT
+		if not _durability_ok(pemain, tangan):
+			break
+		DurabilityRef.kurangkan_alat(pemain, tangan, 1)
+		if not _durability_ok(pemain, tangan):
+			break
+
+
+func _kira_kon(pemain: Node, pos: Vector2) -> void:
+	var arah: Vector2 = GunAutoFireRef.arah_hadap(pemain)
+	var ruang: PhysicsDirectSpaceState2D = null
+	if is_inside_tree() and get_world_2d() != null:
+		ruang = get_world_2d().direct_space_state
+	var poly := PackedVector2Array()
+	poly.append(to_local(pos))
+	var maks: float = 0.0
+	for i in BILANGAN_RAY:
+		var t: float = ((float(i) / float(maxi(BILANGAN_RAY - 1, 1))) - 0.5) * 2.0
+		var a: Vector2 = arah.rotated(t * SUDUT_SEPARUH)
+		var hujung: Vector2 = pos + a * JARAK_CAHAYA
+		var jarak: float = JARAK_CAHAYA
+		if ruang != null:
+			var q := PhysicsRayQueryParameters2D.create(pos, hujung)
+			q.collision_mask = MASK_SOLID
+			q.collide_with_areas = false
+			q.collide_with_bodies = true
+			var kena: Dictionary = ruang.intersect_ray(q)
+			if not kena.is_empty():
+				var titik: Vector2 = kena.get("position", hujung)
+				jarak = clampf(pos.distance_to(titik), 0.0, JARAK_CAHAYA)
+		poly.append(to_local(pos + a * jarak))
+		maks = maxf(maks, jarak)
+	kon_cahaya.polygon = poly
+	kon_cahaya.visible = true
+	jarak_kon = maks
+
+
+func _mati_lampu() -> void:
+	lampu_menyala = false
+	tangan_flashlight = ""
+	_masa_susut = 0.0
+	jarak_kon = 0.0
+	if kon_cahaya != null and is_instance_valid(kon_cahaya):
+		kon_cahaya.visible = false
+		kon_cahaya.polygon = PackedVector2Array()
+
+
+func _tidak_aktif() -> void:
+	dalam_kawasan_semasa = false
+	if bumbung != null and is_instance_valid(bumbung):
+		bumbung.visible = true
+	if kanvas_gelap != null and is_instance_valid(kanvas_gelap):
+		kanvas_gelap.visible = false
+	_mati_lampu()
+	if lampu_bulat != null and is_instance_valid(lampu_bulat):
+		lampu_bulat.visible = false

@@ -701,6 +701,7 @@ const IKON_ITEM_IKUT_ID := {
 	"item_0044": "res://scene/Item/0044Pickaxe/Image_pickaxe.png",
 	"item_0045": "res://scene/Item/0045Drill/Image_drill.png",
 	"item_0046": "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png",
+	"item_0047": "res://scene/Item/0047Flashlight/flashlight_256.png",
 }
 
 ## Laluan ikon untuk mesej drop: server hantar ikon_path (PNG/tekstur).

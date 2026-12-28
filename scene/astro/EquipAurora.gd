@@ -48,6 +48,7 @@ const NAMA_LAIN: Dictionary = {
 	"item_0044": "Steel Pickaxe",
 	"item_0045": "Steel Drill",
 	"item_0046": "Oxyfuel",
+	"item_0047": "Flashlight",
 	"drone_ringan": "Mk I Combat Drone",
 	"drone_sederhana": "Mk II Combat Drone",
 	"drone_berat": "Mk III Combat Drone",

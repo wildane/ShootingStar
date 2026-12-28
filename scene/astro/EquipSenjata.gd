@@ -2,7 +2,7 @@ class_name EquipSenjata
 extends RefCounted
 
 ## Logik kongsi SP & MP untuk tiga slot peralatan pemain:
-## - left_hand / right_hand: Drill, Pickaxe atau Gun
+## - left_hand / right_hand: Drill, Pickaxe, Flashlight atau Gun
 ## - drone: Mk I/II/III Combat Drone
 ## Satu item satu slot. Item yang sedang dipakai tidak lagi berada dalam beg;
 ## unequip mengembalikannya ke beg. Tool/Gun auto masuk Right Hand dahulu,
@@ -16,12 +16,15 @@ const META_UID: String = "tool_weapon_uid"
 const ID_PISTOL: String = "item_0043"
 const ID_KAPAK: String = "item_0044"
 const ID_GERUDI: String = "item_0045"
+const ID_FLASHLIGHT: String = "item_0047"
 const DRONE_IDS: Array = ["drone_ringan", "drone_sederhana", "drone_berat"]
 const IKON_DRON: Texture2D = preload("res://scene/WeaponAttachment/Drone/Image_836.png")
 const IKON_PISTOL: Texture2D = preload("res://scene/Item/0043Pistol/Image_pistol.png")
 const IKON_KAPAK: Texture2D = preload("res://scene/Item/0044Pickaxe/Image_pickaxe.png")
 const IKON_GERUDI: Texture2D = preload("res://scene/Item/0045Drill/Image_drill.png")
+const IKON_FLASHLIGHT: Texture2D = preload("res://scene/Item/0047Flashlight/flashlight_256.png")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 
 const DATA_DRONE: Dictionary = {
@@ -58,6 +61,11 @@ const DATA_ALAT: Dictionary = {
 		"ikon_path": "res://scene/Item/0045Drill/Image_drill.png",
 		"scene_path": "res://scene/Item/0045Drill/0045Drill.tscn",
 	},
+	"item_0047": {
+		"nama": "Flashlight",
+		"ikon_path": "res://scene/Item/0047Flashlight/flashlight_256.png",
+		"scene_path": "res://scene/Item/0047Flashlight/0047Flashlight.tscn",
+	},
 }
 
 ## Nama paparan rasmi untuk dron atau alat (kosong jika bukan item EquipSenjata).
@@ -85,7 +93,7 @@ static func adalah_drone(id_item: String) -> bool:
 
 ## Tool/Gun yang sah untuk Left Hand / Right Hand.
 static func adalah_alat_tangan(id_item: String) -> bool:
-	return id_item == ID_PISTOL or id_item == ID_KAPAK or id_item == ID_GERUDI
+	return id_item == ID_PISTOL or id_item == ID_KAPAK or id_item == ID_GERUDI or id_item == ID_FLASHLIGHT
 
 ## Keserasian lama: dron dan Gun dikira Weapon.
 static func adalah_weapon(id_item: String) -> bool:
@@ -101,6 +109,8 @@ static func jenis_alat(id_item: String) -> String:
 		return "kapak"
 	if id_item == ID_GERUDI:
 		return "gerudi"
+	if id_item == ID_FLASHLIGHT:
+		return "flashlight"
 	return ""
 
 ## Slot lalai untuk satu id: drone -> "drone", tool/Gun -> "right_hand".
@@ -205,6 +215,9 @@ static func _selaraskan_pistol(pemain: Node) -> void:
 		return
 	var tangan: String = tangan_guna(pemain, ID_PISTOL)
 	PistolVisualRef.set_senjata(pemain, ID_PISTOL if tangan != "" else "", tangan)
+	var kanan_fl: bool = item_slot(pemain, "right_hand") == ID_FLASHLIGHT
+	var kiri_fl: bool = item_slot(pemain, "left_hand") == ID_FLASHLIGHT
+	FlashlightVisualRef.set_flashlight(pemain, kanan_fl, kiri_fl)
 
 static func ada_di_slot(pemain: Node, id_item: String) -> bool:
 	if id_item.is_empty():
@@ -354,6 +367,8 @@ static func data_lalai(id_item: String) -> Dictionary:
 			ikon_alat = IKON_KAPAK
 		elif id_item == ID_GERUDI:
 			ikon_alat = IKON_GERUDI
+		elif id_item == ID_FLASHLIGHT:
+			ikon_alat = IKON_FLASHLIGHT
 		return {
 			"id": id_item,
 			"nama": str(a.get("nama", id_item)),
