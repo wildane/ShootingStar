@@ -26,11 +26,17 @@ const BILANGAN_RAY: int = 21
 const MASK_SOLID: int = 2 | 8 | 16
 const WARNA_GELAP: Color = Color(0.13, 0.16, 0.22, 1.0)
 const WARNA_BULATAN: Color = Color(1.0, 0.95, 0.82, 1.0)
-## Warna cahaya hangat lembut, alpha rendah, blend biasa (bukan additive/HDR)
-## supaya kon sama lembut dengan bulatan cahaya keliling pemain.
-const WARNA_KON: Color = Color(1.0, 0.95, 0.82, 0.30)
+const WARNA_KON: Color = WARNA_BULATAN
 const WARNA_PENUTUP: Color = Color(0.015, 0.02, 0.035, 1.0)
+const ENERGI_CAHAYA: float = 0.7
 const SKALA_BULATAN: float = 0.55
+const TEKSTUR_CAHAYA_SAIZ: int = 128
+## Kon guna PointLight2D yang sama seperti bulatan; occluder bayang mengikut
+## light_mask lalai (1) supaya item lalai menerima bayang dan dinding/perabot
+## menghalang cahaya. Tiada cahaya berbayang lain dalam projek ini.
+const MASK_OCLUDER_KON: int = 1
+const TEBAL_OCLUDER_KON: float = 8.0
+const LANJUT_OCLUDER_KON: float = 2.0
 const PENUTUP_MARGIN: float = 1600.0
 const PENUTUP_LEBIH_SKRIN: float = 512.0
 
@@ -38,7 +44,9 @@ var bumbung: Sprite2D = null
 var kanvas_gelap: CanvasModulate = null
 var penutup_luar: ColorRect = null
 var lampu_bulat: PointLight2D = null
-var kon_cahaya: Polygon2D = null
+var kon_cahaya: PointLight2D = null
+var poly_kon: PackedVector2Array = PackedVector2Array()
+var _occluder_kon: Array[LightOccluder2D] = []
 var dalam_kawasan_semasa: bool = false
 var lampu_menyala: bool = false
 var tangan_flashlight: String = ""
@@ -64,18 +72,28 @@ func _sediakan_visual() -> void:
 		lampu_bulat.name = "BulatanCahaya"
 		lampu_bulat.texture = _tekstur_bulatan()
 		lampu_bulat.color = WARNA_BULATAN
-		lampu_bulat.energy = 0.7
+		lampu_bulat.energy = ENERGI_CAHAYA
 		lampu_bulat.texture_scale = SKALA_BULATAN
 		lampu_bulat.z_index = 70
 		lampu_bulat.visible = false
 		add_child(lampu_bulat)
 	if kon_cahaya == null:
-		kon_cahaya = Polygon2D.new()
+		kon_cahaya = PointLight2D.new()
 		kon_cahaya.name = "KonFlashlight"
+		kon_cahaya.texture = _tekstur_kon()
 		kon_cahaya.color = WARNA_KON
+		kon_cahaya.energy = ENERGI_CAHAYA
+		kon_cahaya.texture_scale = 2.0 * JARAK_CAHAYA / float(TEKSTUR_CAHAYA_SAIZ)
+		kon_cahaya.shadow_enabled = true
+		kon_cahaya.shadow_color = Color(0.0, 0.0, 0.0, 1.0)
+		kon_cahaya.shadow_filter = Light2D.SHADOW_FILTER_PCF5
+		kon_cahaya.shadow_filter_smooth = 1.0
+		kon_cahaya.shadow_item_cull_mask = MASK_OCLUDER_KON
 		kon_cahaya.z_index = 71
 		kon_cahaya.visible = false
 		add_child(kon_cahaya)
+	if _occluder_kon.is_empty():
+		_sediakan_occluder_kon()
 	if penutup_luar == null:
 		penutup_luar = ColorRect.new()
 		penutup_luar.name = "PenutupLuar"
@@ -103,7 +121,7 @@ func _sediakan_visual() -> void:
 		add_child(penutup_luar)
 
 
-func _tekstur_bulatan() -> GradientTexture2D:
+func _gradien_cahaya() -> Gradient:
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
 	g.colors = PackedColorArray([
@@ -111,14 +129,106 @@ func _tekstur_bulatan() -> GradientTexture2D:
 		Color(1.0, 0.95, 0.8, 0.55),
 		Color(1.0, 0.9, 0.7, 0.0),
 	])
+	return g
+
+
+func _tekstur_bulatan() -> GradientTexture2D:
+	var g := _gradien_cahaya()
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
-	tex.width = 128
-	tex.height = 128
+	tex.width = TEKSTUR_CAHAYA_SAIZ
+	tex.height = TEKSTUR_CAHAYA_SAIZ
 	tex.fill = GradientTexture2D.FILL_RADIAL
 	tex.fill_from = Vector2(0.5, 0.5)
 	tex.fill_to = Vector2(1.0, 0.5)
 	return tex
+
+
+## Tekstur PointLight2D untuk kon Flashlight: puncak di tengah tekstur,
+## memanjang ke kanan (diputar ikut arah hadap), gradien radial sama seperti
+## bulatan dan tepi sudut lembut dalam lingkungan 52 darjah.
+func _tekstur_kon() -> ImageTexture:
+	var saiz: int = TEKSTUR_CAHAYA_SAIZ
+	var g := _gradien_cahaya()
+	var img := Image.create(saiz, saiz, false, Image.FORMAT_RGBA8)
+	var separuh: float = float(saiz) * 0.5
+	for y in saiz:
+		for x in saiz:
+			var px: float = (float(x) + 0.5 - separuh) / separuh
+			var py: float = (float(y) + 0.5 - separuh) / separuh
+			var r: float = sqrt(px * px + py * py)
+			var c: Color = Color(1.0, 1.0, 0.95, 0.0)
+			if r <= 0.03:
+				# Teras kecil di puncak supaya api kon terang tepat di muncung.
+				var teras: Color = g.sample(clampf(r, 0.0, 1.0))
+				c = Color(teras.r, teras.g, teras.b, teras.a)
+			elif px > 0.0 and r <= 1.0:
+				var sudut: float = absf(atan2(py, px))
+				if sudut < SUDUT_SEPARUH:
+					var warna: Color = g.sample(clampf(r, 0.0, 1.0))
+					var tepi: float = 1.0 - smoothstep(SUDUT_SEPARUH * 0.72, SUDUT_SEPARUH, sudut)
+					c = Color(warna.r, warna.g, warna.b, warna.a * tepi)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+func _sediakan_occluder_kon() -> void:
+	for i in BILANGAN_RAY + 1:
+		var pol := OccluderPolygon2D.new()
+		pol.closed = true
+		pol.cull_mode = OccluderPolygon2D.CULL_DISABLED
+		var occ := LightOccluder2D.new()
+		occ.name = "OccluderKon%d" % i
+		occ.occluder = pol
+		occ.occluder_light_mask = MASK_OCLUDER_KON
+		occ.sdf_collision = false
+		occ.visible = false
+		add_child(occ)
+		_occluder_kon.append(occ)
+
+
+func _kosongkan_occluder_kon() -> void:
+	for occ in _occluder_kon:
+		if occ == null or not is_instance_valid(occ):
+			continue
+		var pol := occ.occluder as OccluderPolygon2D
+		if pol != null:
+			pol.polygon = PackedVector2Array()
+		occ.visible = false
+
+
+## Bina cincin nipis occluder bayang di sepanjang sempadan poligon LOS
+## raycast. Cahaya PointLight2D hanya kekal di dalam poligon itu dan berhenti
+## pada dinding/perabot.
+func _kemas_occluder_kon(poly: PackedVector2Array) -> void:
+	if _occluder_kon.size() < poly.size():
+		_kosongkan_occluder_kon()
+		return
+	var keliling: bool = Geometry2D.is_polygon_clockwise(poly)
+	for i in _occluder_kon.size():
+		var occ := _occluder_kon[i]
+		var pol := occ.occluder as OccluderPolygon2D
+		if i >= poly.size() or pol == null:
+			if pol != null:
+				pol.polygon = PackedVector2Array()
+			occ.visible = false
+			continue
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % poly.size()]
+		if a.distance_squared_to(b) < 0.0001:
+			pol.polygon = PackedVector2Array()
+			occ.visible = false
+			continue
+		var arah_tepi: Vector2 = (b - a).normalized()
+		var normal: Vector2 = Vector2(-arah_tepi.y, arah_tepi.x) \
+			if keliling else Vector2(arah_tepi.y, -arah_tepi.x)
+		var lanjut: Vector2 = arah_tepi * LANJUT_OCLUDER_KON
+		var a2: Vector2 = a - lanjut
+		var b2: Vector2 = b + lanjut
+		pol.polygon = PackedVector2Array([
+			a2, b2, b2 + normal * TEBAL_OCLUDER_KON, a2 + normal * TEBAL_OCLUDER_KON,
+		])
+		occ.visible = true
 
 
 func _pemain_tempatan() -> Node2D:
@@ -269,9 +379,12 @@ func _kira_kon(pemain: Node, tangan: String) -> void:
 				jarak = clampf(asal.distance_to(titik), 0.0, JARAK_CAHAYA)
 		poly.append(to_local(asal + a * jarak))
 		maks = maxf(maks, jarak)
-	kon_cahaya.polygon = poly
+	poly_kon = poly
+	kon_cahaya.global_position = asal
+	kon_cahaya.global_rotation = arah.angle()
 	kon_cahaya.visible = true
 	jarak_kon = maks
+	_kemas_occluder_kon(poly)
 
 
 func _mati_lampu() -> void:
@@ -284,7 +397,8 @@ func _mati_lampu() -> void:
 		lampu_bulat.visible = false
 	if kon_cahaya != null and is_instance_valid(kon_cahaya):
 		kon_cahaya.visible = false
-		kon_cahaya.polygon = PackedVector2Array()
+	poly_kon = PackedVector2Array()
+	_kosongkan_occluder_kon()
 
 
 func _tidak_aktif() -> void:

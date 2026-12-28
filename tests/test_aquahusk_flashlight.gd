@@ -253,7 +253,7 @@ func _penutup_ok(luas: Node, bumbung: Sprite2D, dijangka_visible: bool) -> bool:
 	if not kod.contains("discard") or not kod.contains("inset_px") \
 			or kod.contains("smoothstep"):
 		return false
-	var kon := luas.get("kon_cahaya") as Polygon2D
+	var kon := luas.get("kon_cahaya") as PointLight2D
 	if kon != null and p.z_index <= kon.z_index:
 		return false
 	if bumbung != null and p.z_index <= bumbung.z_index:
@@ -280,6 +280,97 @@ func _penutup_ok(luas: Node, bumbung: Sprite2D, dijangka_visible: bool) -> bool:
 	for sudut in [Vector2.ZERO, Vector2(saiz_vp.x, 0.0), saiz_vp, Vector2(0.0, saiz_vp.y)]:
 		var lokal: Vector2 = luas.to_local(songsang * sudut)
 		if not dalam_penutup.has_point(lokal):
+			return false
+	return true
+
+
+## Kon mesti PointLight2D yang sama mekanisme dengan bulatan: texture kon
+## bergradien lembut, energy dan warna sama, bukan Polygon2D/HDR/additive tambahan.
+func _kon_pointlight_ok(luas: Node, bulatan: PointLight2D, arah: Vector2, muncung: Vector2) -> bool:
+	var kon := luas.get("kon_cahaya") as PointLight2D
+	if kon == null or bulatan == null or not kon.visible or not bulatan.visible:
+		return false
+	if not (kon is PointLight2D) or kon.texture == null:
+		return false
+	if absf(kon.energy - bulatan.energy) > 0.001 or kon.energy > 0.85 or kon.energy < 0.5:
+		return false
+	if not kon.color.is_equal_approx(bulatan.color):
+		return false
+	if kon.color.r > 1.0 or kon.color.g > 1.0 or kon.color.b > 1.0:
+		return false
+	if kon.blend_mode != bulatan.blend_mode:
+		return false
+	if not kon.shadow_enabled or kon.shadow_item_cull_mask != 1:
+		return false
+	if luas.get_node_or_null("KonFlashlight") is Polygon2D:
+		return false
+	if kon.global_position.distance_to(muncung) > 0.1:
+		return false
+	if absf(wrapf(kon.global_rotation - arah.angle(), -PI, PI)) > 0.05:
+		return false
+	var img: Image = kon.texture.get_image()
+	if img == null:
+		return false
+	if img.is_compressed():
+		img.decompress()
+	var saiz: int = img.get_width()
+	if saiz != 128 or img.get_height() != 128:
+		return false
+	var separuh: int = saiz / 2
+	if absf(kon.texture_scale - 600.0 / float(saiz)) > 0.02:
+		return false
+	# Gradien lembut: puncak terang, hujung pudar, luar sudut 52 darjah lutsinar.
+	if img.get_pixel(separuh, separuh).a < 0.85:
+		return false
+	if img.get_pixel(saiz - 1, separuh).a > 0.12:
+		return false
+	if img.get_pixel(separuh, 0).a > 0.01:
+		return false
+	if img.get_pixel(separuh + 48, separuh - 34).a > 0.01:
+		return false
+	var tengah_alpha: float = img.get_pixel(separuh + 32, separuh).a
+	var tepi_alpha: float = img.get_pixel(separuh + 30, separuh - 12).a
+	if tengah_alpha <= 0.2 or tepi_alpha <= 0.0 or tepi_alpha >= tengah_alpha:
+		return false
+	return true
+
+
+## Occluder bayang mesti mengikut sempadan poligon raycast sedia ada.
+func _occluder_kon_ok(luas: Node, muncung_dunia: Vector2, min_maks: float, maks_maks: float) -> bool:
+	var senarai = luas.get("_occluder_kon")
+	if typeof(senarai) != TYPE_ARRAY or (senarai as Array).size() != 22:
+		return false
+	var poly_bentuk: PackedVector2Array = luas.get("poly_kon")
+	var aktif: int = 0
+	var maks: float = 0.0
+	for node in senarai:
+		if not (node is LightOccluder2D) or not (node as LightOccluder2D).visible:
+			return false
+		if (node as LightOccluder2D).occluder_light_mask != 1:
+			return false
+		var pol := (node as LightOccluder2D).occluder as OccluderPolygon2D
+		if pol == null or pol.polygon.size() < 4:
+			return false
+		aktif += 1
+		var pusat: Vector2 = Vector2.ZERO
+		for titik in pol.polygon:
+			maks = maxf(maks, luas.to_global(titik).distance_to(muncung_dunia))
+			pusat += titik
+		pusat /= float(pol.polygon.size())
+		if poly_bentuk.size() >= 3 and Geometry2D.is_point_in_polygon(pusat, poly_bentuk):
+			return false
+	return aktif == 22 and maks >= min_maks and maks <= maks_maks
+
+
+func _occluder_kosong_ok(luas: Node) -> bool:
+	var senarai = luas.get("_occluder_kon")
+	if typeof(senarai) != TYPE_ARRAY or (senarai as Array).size() != 22:
+		return false
+	for node in senarai:
+		if not (node is LightOccluder2D) or (node as LightOccluder2D).visible:
+			return false
+		var pol := (node as LightOccluder2D).occluder as OccluderPolygon2D
+		if pol == null or pol.polygon.size() != 0:
 			return false
 	return true
 
@@ -390,22 +481,15 @@ func _uji_kawasan_sp() -> void:
 	luas.call("_kemas_kini", 0.0)
 	var m_kanan := FlashVisualRef.muncung_dunia(pemain, "right_hand")
 	var asal_kanan: Vector2 = luas.get("muncung_kon")
-	var poly_kanan: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var poly_kanan: PackedVector2Array = luas.get("poly_kon")
 	var poly_awal_kanan := luas.to_global(poly_kanan[0]) if poly_kanan.size() > 0 else Vector2.ZERO
 	var arah_kanan := GunAutoRef.arah_hadap(pemain)
-	var kon_kanan := luas.get("kon_cahaya") as Polygon2D
-	var warna_kon := kon_kanan.color
 	_semak(bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
 			and str(luas.get("tangan_flashlight")) == "right_hand" \
 			and bulatan != null and bulatan.visible \
 			and bulatan.texture_scale <= 0.6 and bulatan.energy <= 0.85 \
-			and warna_kon.r >= 0.9 and warna_kon.r <= 1.0 \
-			and warna_kon.g >= 0.85 and warna_kon.g <= 1.0 \
-			and warna_kon.b >= 0.7 and warna_kon.b <= 1.0 \
-			and warna_kon.a >= 0.25 and warna_kon.a <= 0.35 \
-			and warna_kon.b < warna_kon.r \
-			and kon_kanan.self_modulate == Color.WHITE \
-			and kon_kanan.material == null \
+			and _kon_pointlight_ok(luas, bulatan, arah_kanan, m_kanan) \
+			and _occluder_kon_ok(luas, m_kanan, 295.0, 315.0) \
 			and float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
 			and asal_kanan.distance_to(m_kanan) < 0.05 \
 			and poly_awal_kanan.distance_to(m_kanan) < 0.05 \
@@ -413,7 +497,7 @@ func _uji_kawasan_sp() -> void:
 			and (m_kanan - pemain.global_position).dot(arah_kanan) > 0.0 \
 			and _penutup_ok(luas, bumbung, true) \
 			and DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
-		"SP6: Dalam gelap + pegang Flashlight: lampu hidup, kon 300 px hangat lembut (alpha 0.25-0.35, tiada additive), bulatan kecil redup")
+		"SP6: Dalam gelap + pegang Flashlight: lampu hidup, kon PointLight2D 300 px sama terang/warna dengan bulatan, occluder LOS aktif")
 
 	# Durability ikut standard Suit/Helmet: 2 setiap 60 s lampu menyala.
 	luas.call("_kemas_kini", 59.0)
@@ -473,25 +557,28 @@ func _uji_kawasan_sp() -> void:
 		var jarak: float = float(luas.get("jarak_kon"))
 		_semak(jarak > 180.0 and jarak < 230.0 and jarak < 300.0,
 			"SP11.%d: Kon Flashlight dari muncung berhenti pada lapisan %d (jarak %.1f px < 300)" % [lapis, lapis, jarak])
-		var poly: PackedVector2Array = luas.get("kon_cahaya").polygon
+		var poly: PackedVector2Array = luas.get("poly_kon")
 		var hujung_maks: float = 0.0
 		var asal_poly_ok: bool = poly.size() > 0 and luas.to_global(poly[0]).distance_to(m_aktif) < 0.05
 		for titik in poly:
 			hujung_maks = maxf(hujung_maks, (luas.to_global(titik)).distance_to(m_aktif))
-		_semak(asal_poly_ok and hujung_maks < 230.0 and hujung_maks <= 300.01,
-			"SP11b.%d: Semua bucu kon dari muncung tidak melepasi penghalang lapisan %d (maks %.1f px)" % [lapis, lapis, hujung_maks])
+		var occluder_ok: bool = _occluder_kon_ok(luas, m_aktif, 180.0, 245.0)
+		_semak(asal_poly_ok and hujung_maks < 230.0 and hujung_maks <= 300.01 \
+				and occluder_ok and luas.get("kon_cahaya").visible,
+			"SP11b.%d: Semua bucu kon dan occluder bayang tidak melepasi penghalang lapisan %d (maks %.1f px)" % [lapis, lapis, hujung_maks])
 		kekang.queue_free()
 		await get_tree().process_frame
 		await get_tree().physics_frame
 	luas.call("_kemas_kini", 0.0)
 	var m_bebas: Vector2 = luas.get("muncung_kon")
-	var poly_bebas: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var poly_bebas: PackedVector2Array = luas.get("poly_kon")
 	var jauh_maks: float = 0.0
 	for titik in poly_bebas:
 		jauh_maks = maxf(jauh_maks, (luas.to_global(titik)).distance_to(m_bebas))
 	_semak(float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
-			and jauh_maks <= 300.01 and m_bebas.distance_to(pemain.global_position) > 3.0,
-		"SP12: Tanpa penghalang kon kembali mencapai 300 px dari muncung")
+			and jauh_maks <= 300.01 and m_bebas.distance_to(pemain.global_position) > 3.0 \
+			and _occluder_kon_ok(luas, m_bebas, 295.0, 315.0),
+		"SP12: Tanpa penghalang kon dan occluder kembali mencapai 300 px dari muncung")
 
 	# Durability habis -> lampu padam, item keluar ke beg (0), visual hilang.
 	_set_inv([])
@@ -500,6 +587,7 @@ func _uji_kawasan_sp() -> void:
 	var inv: Array = get_node("/root/InventoryManager").senarai_barang
 	_semak(not bool(luas.get("lampu_menyala")) \
 			and not bulatan.visible and not luas.get("kon_cahaya").visible \
+			and _occluder_kosong_ok(luas) \
 			and EquipRef.item_slot(pemain, "left_hand") == "" \
 			and EquipRef.tangan_guna(pemain, ID) == "" \
 			and _ada_dura(inv, ID, 0) \
@@ -652,26 +740,20 @@ func _uji_kawasan_mp() -> void:
 	var bulatan_mp := luas.get("lampu_bulat") as PointLight2D
 	var m_mp := FlashVisualRef.muncung_dunia(pemain, "right_hand")
 	var asal_mp: Vector2 = luas.get("muncung_kon")
-	var poly_mp: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var poly_mp: PackedVector2Array = luas.get("poly_kon")
 	var poly_awal_mp := luas.to_global(poly_mp[0]) if poly_mp.size() > 0 else Vector2.ZERO
-	var kon_mp := luas.get("kon_cahaya") as Polygon2D
-	var warna_kon_mp := kon_mp.color
+	var arah_mp := GunAutoRef.arah_hadap(pemain)
 	_semak(not bumbung.visible and luas.get("kanvas_gelap").visible \
 			and bulatan_mp != null and bulatan_mp.visible \
 			and bulatan_mp.texture_scale <= 0.6 and bulatan_mp.energy <= 0.85 \
-			and warna_kon_mp.r >= 0.9 and warna_kon_mp.r <= 1.0 \
-			and warna_kon_mp.g >= 0.85 and warna_kon_mp.g <= 1.0 \
-			and warna_kon_mp.b >= 0.7 and warna_kon_mp.b <= 1.0 \
-			and warna_kon_mp.a >= 0.25 and warna_kon_mp.a <= 0.35 \
-			and warna_kon_mp.b < warna_kon_mp.r \
-			and kon_mp.self_modulate == Color.WHITE \
-			and kon_mp.material == null \
+			and _kon_pointlight_ok(luas, bulatan_mp, arah_mp, m_mp) \
+			and _occluder_kon_ok(luas, m_mp, 295.0, 315.0) \
 			and bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
 			and float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
 			and asal_mp.distance_to(m_mp) < 0.05 and poly_awal_mp.distance_to(m_mp) < 0.05 \
 			and m_mp.distance_to(pemain.global_position) > 3.0 \
 			and _penutup_ok(luas, bumbung, true) and _topeng_siluet_ok(luas),
-		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 300 px hangat lembut (alpha 0.25-0.35, tiada additive), bulatan kecil redup, penutup luar aktif")
+		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon PointLight2D 300 px sama terang/warna dengan bulatan, occluder LOS aktif, penutup luar aktif")
 	# Kes bocor MP: dekat bukaan bawah dengan kamera zoom jauh.
 	var kamera_mp := pemain.get_node_or_null("Camera2D") as Camera2D
 	kamera_mp.zoom = Vector2(0.1, 0.1)
@@ -727,14 +809,15 @@ func _uji_kawasan_mp() -> void:
 	luas.call("_kemas_kini", 0.0)
 	var jarak_mp: float = float(luas.get("jarak_kon"))
 	var m_mp_wall: Vector2 = luas.get("muncung_kon")
-	var poly_mp_wall: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var poly_mp_wall: PackedVector2Array = luas.get("poly_kon")
 	var hujung_mp: float = 0.0
 	for titik in poly_mp_wall:
 		hujung_mp = maxf(hujung_mp, (luas.to_global(titik)).distance_to(m_mp_wall))
 	_semak(jarak_mp > 180.0 and jarak_mp < 230.0 and jarak_mp < 300.0 \
 			and hujung_mp < 230.0 and hujung_mp <= 300.01 \
+			and _occluder_kon_ok(luas, m_mp_wall, 180.0, 245.0) \
 			and m_mp_wall.distance_to(pemain.global_position) > 3.0,
-		"MP3b: Kon klien MP dari muncung berhenti pada dinding (jarak %.1f px < 300)" % jarak_mp)
+		"MP3b: Kon dan occluder klien MP dari muncung berhenti pada dinding (jarak %.1f px < 300)" % jarak_mp)
 	kekang.queue_free()
 	await get_tree().process_frame
 	await get_tree().physics_frame
@@ -742,8 +825,9 @@ func _uji_kawasan_mp() -> void:
 	luas.call("_kemas_kini", 0.0)
 	_semak(not bool(luas.get("lampu_menyala")) and not bulatan_mp.visible \
 			and not luas.get("kon_cahaya").visible and not bumbung.visible \
+			and _occluder_kosong_ok(luas) \
 			and _penutup_ok(luas, bumbung, true),
-		"MP3c: Durability 0 di klien MP -> lampu, kon dan bulatan padam; penutup luar kekal")
+		"MP3c: Durability 0 di klien MP -> lampu, kon, occluder dan bulatan padam; penutup luar kekal")
 	EquipRef.set_dura_slot(pemain, "right_hand", 100)
 	pemain.position = POS_LUAR
 	luas.call("_kemas_kini", 0.0)
