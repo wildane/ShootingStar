@@ -14,15 +14,20 @@ const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar
 const TOPENG_LALAI: Texture2D = preload("res://scene/Area/TheAquaHusk/theaquahusk_roof_raster.png")
 
 const ID_FLASHLIGHT: String = "item_0047"
+## Topeng alpha penutup luar guna PNG penuh 810x1440.
 const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
+## Sempadan gelap: sisi kiri/kanan/atas sama, tepi bawah masuk 120 px ke dalam.
+const KEDALAMAN_GELAP_BAWAH: float = 120.0
+const KAWASAN_GELAP_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1320.0)
 const JARAK_CAHAYA: float = 300.0
 const SUDUT_SEPARUH: float = 0.4537856 # 26 darjah
 const BILANGAN_RAY: int = 21
-const MASA_SUSUT: float = 1.0
 const MASK_SOLID: int = 2 | 8 | 16
 const WARNA_GELAP: Color = Color(0.13, 0.16, 0.22, 1.0)
 const WARNA_BULATAN: Color = Color(1.0, 0.95, 0.82, 1.0)
-const WARNA_KON: Color = Color(1.3, 1.12, 0.78, 0.42)
+## Dikompensasi untuk CanvasModulate gelap (0.13, 0.16, 0.22) supaya kon
+## kekal putih-kuning terang tanpa menutup pandangan (blend tambah).
+const WARNA_KON: Color = Color(8.5, 6.3, 3.2, 0.78)
 const WARNA_PENUTUP: Color = Color(0.015, 0.02, 0.035, 1.0)
 const SKALA_BULATAN: float = 0.55
 const PENUTUP_MARGIN: float = 1600.0
@@ -69,7 +74,8 @@ func _sediakan_visual() -> void:
 		var bahan := CanvasItemMaterial.new()
 		bahan.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 		kon_cahaya.material = bahan
-		kon_cahaya.color = WARNA_KON
+		kon_cahaya.color = Color.WHITE
+		kon_cahaya.self_modulate = WARNA_KON
 		kon_cahaya.z_index = 71
 		kon_cahaya.visible = false
 		add_child(kon_cahaya)
@@ -126,7 +132,7 @@ func _pemain_tempatan() -> Node2D:
 
 
 func dalam_kawasan(pos_dunia: Vector2) -> bool:
-	return KAWASAN_LOKAL.has_point(to_local(pos_dunia))
+	return KAWASAN_GELAP_LOKAL.has_point(to_local(pos_dunia))
 
 
 func _process(delta: float) -> void:
@@ -223,12 +229,15 @@ func _durability_ok(pemain: Node, tangan: String) -> bool:
 func _susut_durability(pemain: Node, tangan: String, delta: float) -> void:
 	if delta <= 0.0:
 		return
-	_masa_susut += delta
-	while _masa_susut >= MASA_SUSUT:
-		_masa_susut -= MASA_SUSUT
+	var hasil: Dictionary = DurabilityRef.langkah_masa_flashlight(_masa_susut, delta, true)
+	_masa_susut = float(hasil.get("masa", 0.0))
+	var n: int = int(hasil.get("susut", 0))
+	while n > 0:
 		if not _durability_ok(pemain, tangan):
 			break
-		DurabilityRef.kurangkan_alat(pemain, tangan, 1)
+		var ambil: int = mini(n, DurabilityRef.SUSUT_FLASHLIGHT_DIPAKAI)
+		DurabilityRef.kurangkan_alat(pemain, tangan, ambil)
+		n -= ambil
 		if not _durability_ok(pemain, tangan):
 			break
 

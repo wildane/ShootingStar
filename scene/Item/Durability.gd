@@ -33,6 +33,9 @@ const SUSUT_HELMET_KEROSAKAN: int = 5
 const MASA_SUSUT_JETPACK: float = 3.0
 const SUSUT_JETPACK_DIPAKAI: int = 1
 const SUSUT_JETPACK_KEROSAKAN: int = 5
+## Flashlight: susut 2 durability setiap 60 s lampu menyala (maks 100 = 50 minit).
+const MASA_SUSUT_FLASHLIGHT: float = 60.0
+const SUSUT_FLASHLIGHT_DIPAKAI: int = 2
 ## Kelajuan di angkasa tanpa jetpack aktif = separuh kelajuan asal.
 const FAKTOR_KELAJUAN_TANPA_JETPACK: float = 0.5
 
@@ -247,6 +250,18 @@ static func langkah_masa_jetpack(masa: float, delta: float, terbang: bool) -> Di
 	while m >= MASA_SUSUT_JETPACK:
 		m -= MASA_SUSUT_JETPACK
 		susut += SUSUT_JETPACK_DIPAKAI
+	return {"masa": m, "susut": susut}
+
+## Kira timer Flashlight (2 durability setiap 60 s menyala).
+## Pulangkan {masa, susut}; timer ditetapkan semula bila lampu padam.
+static func langkah_masa_flashlight(masa: float, delta: float, menyala: bool) -> Dictionary:
+	if not menyala:
+		return {"masa": 0.0, "susut": 0}
+	var m: float = maxf(masa, 0.0) + maxf(delta, 0.0)
+	var susut: int = 0
+	while m >= MASA_SUSUT_FLASHLIGHT:
+		m -= MASA_SUSUT_FLASHLIGHT
+		susut += SUSUT_FLASHLIGHT_DIPAKAI
 	return {"masa": m, "susut": susut}
 
 ## Faktor kelajuan di angkasa ikut jetpack: 1.0 jika Basic EVA Jetpack

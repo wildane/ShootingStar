@@ -316,6 +316,34 @@ func _uji_kawasan_sp() -> void:
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
 
+	# Sempadan gelap bawah: 120 px masuk dari tepi bawah; sisi lain kekal.
+	pemain.position = POS_AREA + Vector2(277.0, 809.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	_semak(not bool(luas.call("dalam_kawasan", pemain.global_position)) \
+			and bumbung.visible and not luas.get("kanvas_gelap").visible \
+			and not luas.get("penutup_luar").visible \
+			and not bool(luas.get("lampu_menyala")),
+		"SP5c: 119 px dari tepi bawah masih luar -> bumbung, penutup dan kegelapan belum aktif")
+	pemain.position = POS_AREA + Vector2(277.0, 807.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	_semak(bool(luas.call("dalam_kawasan", pemain.global_position)) \
+			and not bumbung.visible and luas.get("kanvas_gelap").visible \
+			and luas.get("penutup_luar").visible,
+		"SP5d: 121 px dari tepi bawah -> bumbung, penutup dan kegelapan aktif serentak")
+	_semak(bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-127.0, 100.0))) \
+			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(681.0, 100.0))) \
+			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(100.0, -511.0))) \
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-129.0, 100.0))),
+		"SP5e: Sempadan kiri/kanan/atas kawasan gelap kekal sama")
+	pemain.position = POS_AREA + Vector2(100.0, 100.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+
 	# Pegang Flashlight dalam gelap: lampu hidup automatik, kon 300 px dari muncung.
 	EquipRef.set_slot(pemain, "right_hand", ID, EquipRef.data_lalai(ID))
 	luas.call("_kemas_kini", 0.0)
@@ -324,10 +352,16 @@ func _uji_kawasan_sp() -> void:
 	var poly_kanan: PackedVector2Array = luas.get("kon_cahaya").polygon
 	var poly_awal_kanan := luas.to_global(poly_kanan[0]) if poly_kanan.size() > 0 else Vector2.ZERO
 	var arah_kanan := GunAutoRef.arah_hadap(pemain)
+	var kon_kanan := luas.get("kon_cahaya") as Polygon2D
+	var warna_kon := kon_kanan.self_modulate
 	_semak(bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
 			and str(luas.get("tangan_flashlight")) == "right_hand" \
 			and bulatan != null and bulatan.visible \
 			and bulatan.texture_scale <= 0.6 and bulatan.energy <= 0.85 \
+			and warna_kon.r >= 8.0 and warna_kon.g >= 6.0 and warna_kon.b >= 3.0 \
+			and warna_kon.a >= 0.7 and warna_kon.a <= 0.9 \
+			and kon_kanan.color == Color.WHITE \
+			and (kon_kanan.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD \
 			and float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
 			and asal_kanan.distance_to(m_kanan) < 0.05 \
 			and poly_awal_kanan.distance_to(m_kanan) < 0.05 \
@@ -335,20 +369,26 @@ func _uji_kawasan_sp() -> void:
 			and (m_kanan - pemain.global_position).dot(arah_kanan) > 0.0 \
 			and _penutup_ok(luas, bumbung, true) \
 			and DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
-		"SP6: Dalam gelap + pegang Flashlight: lampu hidup, kon 300 px dari muncung kanan, bulatan kecil redup")
+		"SP6: Dalam gelap + pegang Flashlight: lampu hidup, kon 300 px terang dari muncung kanan, bulatan kecil redup")
 
-	# Durability turun hanya semasa lampu menyala.
-	luas.call("_kemas_kini", 1.05)
-	var dura_selepas := DurRef.nilai(DurRef.data_alat(pemain, "right_hand"))
+	# Durability ikut standard Suit/Helmet: 2 setiap 60 s lampu menyala.
+	luas.call("_kemas_kini", 59.0)
+	_semak(DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
+		"SP7a: Lampu menyala 59 s -> durability kekal 100")
 	luas.call("_kemas_kini", 0.5)
-	_semak(dura_selepas == 99
-			and DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 99,
-		"SP7: Lampu menyala 1 s -> durability 100->99; 0.5 s lagi kekal 99")
+	var dura_selepas := DurRef.nilai(DurRef.data_alat(pemain, "right_hand"))
+	luas.call("_kemas_kini", 1.0)
+	_semak(dura_selepas == 100
+			and DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 98,
+		"SP7: Lampu menyala 60 s -> durability 100->98 (2 setiap 60 s)")
+	luas.call("_kemas_kini", 30.0)
+	_semak(DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 98,
+		"SP7b: 30 s lagi (<60 s) -> durability kekal 98")
 	pemain.position = POS_LUAR
-	luas.call("_kemas_kini", 3.5)
-	_semak(DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 99 \
+	luas.call("_kemas_kini", 120.0)
+	_semak(DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 98 \
 			and bumbung.visible and not bool(luas.get("lampu_menyala")),
-		"SP8: Luar kawasan: lampu padam, durability kekal 99 walau 3.5 s")
+		"SP8: Luar kawasan: lampu padam, durability kekal 98 walau 120 s")
 
 	# Left Hand juga sah dan visual cermin.
 	pemain.position = POS_AREA + Vector2(0.0, 0.0)
@@ -412,7 +452,7 @@ func _uji_kawasan_sp() -> void:
 	# Durability habis -> lampu padam, item keluar ke beg (0), visual hilang.
 	_set_inv([])
 	EquipRef.set_dura_slot(pemain, "left_hand", 1)
-	luas.call("_kemas_kini", 1.05)
+	luas.call("_kemas_kini", 60.05)
 	var inv: Array = get_node("/root/InventoryManager").senarai_barang
 	_semak(not bool(luas.get("lampu_menyala")) \
 			and not bulatan.visible and not luas.get("kon_cahaya").visible \
@@ -509,9 +549,18 @@ func _uji_fabricator_sp() -> void:
 
 
 func _uji_resipi_dur_sp() -> void:
+	var langkah_cuba := DurRef.langkah_masa_flashlight(0.0, 59.9, true)
+	var langkah_60 := DurRef.langkah_masa_flashlight(0.0, 60.0, true)
+	var langkah_padam := DurRef.langkah_masa_flashlight(30.0, 60.0, false)
 	_semak(DurRef.ada(ID) and DurRef.ada("item_0045") \
-			and DurRef.ID_FLASHLIGHT == ID,
-		"SP22: Flashlight ialah item durable seperti Drill")
+			and DurRef.ID_FLASHLIGHT == ID \
+			and DurRef.MASA_SUSUT_FLASHLIGHT == 60.0 and DurRef.SUSUT_FLASHLIGHT_DIPAKAI == 2 \
+			and DurRef.MASA_SUSUT_FLASHLIGHT == DurRef.MASA_SUSUT_SUIT \
+			and int(langkah_cuba.get("susut", -1)) == 0 \
+			and int(langkah_60.get("susut", -1)) == 2 \
+			and int(langkah_padam.get("susut", -1)) == 0 \
+			and float(langkah_padam.get("masa", -1.0)) == 0.0,
+		"SP22: Flashlight durable standard Suit: 2 setiap 60 s, reset bila lampu padam")
 	_semak(EquipRef.nama_paparan(ID) == "Flashlight" \
 			and EquipRef.data_lalai(ID).get("ikon") != null \
 			and str(EquipRef.data_lalai(ID).get("ikon").resource_path) == IKON \
@@ -561,15 +610,21 @@ func _uji_kawasan_mp() -> void:
 	var asal_mp: Vector2 = luas.get("muncung_kon")
 	var poly_mp: PackedVector2Array = luas.get("kon_cahaya").polygon
 	var poly_awal_mp := luas.to_global(poly_mp[0]) if poly_mp.size() > 0 else Vector2.ZERO
+	var kon_mp := luas.get("kon_cahaya") as Polygon2D
+	var warna_kon_mp := kon_mp.self_modulate
 	_semak(not bumbung.visible and luas.get("kanvas_gelap").visible \
 			and bulatan_mp != null and bulatan_mp.visible \
 			and bulatan_mp.texture_scale <= 0.6 and bulatan_mp.energy <= 0.85 \
+			and warna_kon_mp.r >= 8.0 and warna_kon_mp.g >= 6.0 and warna_kon_mp.b >= 3.0 \
+			and warna_kon_mp.a >= 0.7 and warna_kon_mp.a <= 0.9 \
+			and kon_mp.color == Color.WHITE \
+			and (kon_mp.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD \
 			and bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
 			and float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
 			and asal_mp.distance_to(m_mp) < 0.05 and poly_awal_mp.distance_to(m_mp) < 0.05 \
 			and m_mp.distance_to(pemain.global_position) > 3.0 \
 			and _penutup_ok(luas, bumbung, true),
-		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 300 px dari muncung, bulatan kecil redup, penutup luar aktif")
+		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 300 px terang dari muncung, bulatan kecil redup, penutup luar aktif")
 	# Kes bocor MP: dekat bukaan bawah dengan kamera zoom jauh.
 	var kamera_mp := pemain.get_node_or_null("Camera2D") as Camera2D
 	kamera_mp.zoom = Vector2(0.1, 0.1)
@@ -584,9 +639,31 @@ func _uji_kawasan_mp() -> void:
 	pemain.position = POS_AREA + Vector2(100.0, 100.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	luas.call("_kemas_kini", 1.05)
+	luas.call("_kemas_kini", 0.0)
+	# Sempadan gelap bawah sama di klien MP.
+	pemain.position = POS_AREA + Vector2(277.0, 809.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	_semak(not bool(luas.call("dalam_kawasan", pemain.global_position)) \
+			and bumbung.visible and not luas.get("kanvas_gelap").visible \
+			and not luas.get("penutup_luar").visible \
+			and not bool(luas.get("lampu_menyala")),
+		"MP2c: Klien MP 119 px dari tepi bawah masih luar -> bumbung, penutup dan kegelapan belum aktif")
+	pemain.position = POS_AREA + Vector2(277.0, 807.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	_semak(bool(luas.call("dalam_kawasan", pemain.global_position)) \
+			and not bumbung.visible and luas.get("kanvas_gelap").visible \
+			and luas.get("penutup_luar").visible and bool(luas.get("lampu_menyala")),
+		"MP2d: Klien MP 121 px dari tepi bawah -> bumbung, penutup dan kegelapan aktif serentak")
+	pemain.position = POS_AREA + Vector2(100.0, 100.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 60.05)
 	_semak(DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
-		"MP3: Klien MP tidak ubah durability sendiri; server yang autoritatif")
+		"MP3: Klien MP tidak ubah durability sendiri selepas 60 s; server yang autoritatif")
 	# Kon tak tembus dinding di klien MP.
 	var badan_kawasan := luas.get_node_or_null("StaticBody2D2") as StaticBody2D
 	if badan_kawasan != null:
@@ -648,6 +725,13 @@ func _uji_server_mp() -> void:
 			and str(k[0].get("ikon", "")) == IKON \
 			and str(k[0].get("scene_path", "")) == SCENE_ITEM,
 		"MP6: Resipi server Flashlight = 1 Steel -> 1 item_0047 sepadan SP")
+	var langkah_mp := DurRef.langkah_masa_flashlight(0.0, 60.0, true)
+	var langkah_mp_padam := DurRef.langkah_masa_flashlight(30.0, 60.0, false)
+	_semak(DurRef.MASA_SUSUT_FLASHLIGHT == 60.0 and DurRef.SUSUT_FLASHLIGHT_DIPAKAI == 2 \
+			and int(langkah_mp.get("susut", -1)) == 2 \
+			and int(langkah_mp_padam.get("susut", -1)) == 0 \
+			and float(langkah_mp_padam.get("masa", -1.0)) == 0.0,
+		"MP6b: Timer Flashlight MP = 2 durability setiap 60 s, reset bila lampu padam")
 
 	var srv = load("res://server/server.gd").new()
 	var ws := WsPalsu.new()
@@ -711,14 +795,14 @@ func _uji_server_mp() -> void:
 
 	# Durability turun melalui dur_guna; habis 0 -> slot kosong, item ke beg (0).
 	ws.mesej.clear()
-	srv.call("_dur_guna", 1, {"jenis": "senjata", "slot": "left_hand", "n": 1})
+	srv.call("_dur_guna", 1, {"jenis": "senjata", "slot": "left_hand", "n": 2})
 	var msg1: Dictionary = _mesej_equip_dura(ws)
-	_semak(int((srv._klien[1].get("tool_weapon_dura", {}) as Dictionary).get("left_hand", -1)) == 99 \
-			and int((((msg1.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) as Dictionary)).get("left_hand", -1)) == 99,
-		"MP13: Server MP turunkan durability Flashlight 100->99 dan hantar equip_dura")
+	_semak(int((srv._klien[1].get("tool_weapon_dura", {}) as Dictionary).get("left_hand", -1)) == 98 \
+			and int((((msg1.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) as Dictionary)).get("left_hand", -1)) == 98,
+		"MP13: Server MP turunkan durability Flashlight 100->98 (2 setiap 60 s) dan hantar equip_dura")
 	srv._klien[1]["tool_weapon_dura"]["left_hand"] = 1
 	ws.mesej.clear()
-	srv.call("_dur_guna", 1, {"jenis": "senjata", "slot": "left_hand", "n": 1})
+	srv.call("_dur_guna", 1, {"jenis": "senjata", "slot": "left_hand", "n": 2})
 	inv = srv.call("_konteks_inventori_email", email)
 	_semak(not (srv._klien[1].get("tool_weapon", {}) as Dictionary).has("left_hand") \
 			and _ada_dura(inv, ID, 0) \
