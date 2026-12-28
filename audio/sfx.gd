@@ -62,14 +62,15 @@ const BUNYI_CRAFT_PROGRES: String = "craft_progres"
 const ARAS_CRAFT_TEKAN: float = -27.1
 const ARAS_CRAFT_PROGRES: float = -31.3
 ## Bunyi UI perabot Kitchen sahaja (fail WAV sebenar dalam audio/).
-## One-shot kekal -28 dB; gelung proses dinaikkan ke -24 dB supaya jelas
-## dalam julat SFX ambient..ambient+6 dB tanpa ubah perabot lain.
+## One-shot kekal -28 dB. Gelung proses guna fail asal 3.0 saat yang
+## diketatkan julat dinamiknya semasa dimuat dan diletak pada had atas julat
+## SFX (-32.45..-26.45 dB), dengan margin 0.05 dB di bawah had.
 const BUNYI_PERABOT_BUKA: String = "perabot_buka"
 const BUNYI_PERABOT_TUTUP: String = "perabot_tutup"
 const BUNYI_PERABOT_HALAMAN: String = "perabot_halaman"
 const BUNYI_PERABOT_PROSES: String = "perabot_proses"
 const ARAS_PERABOT_UI: float = -28.0
-const ARAS_PERABOT_PROSES: float = -24.0
+const ARAS_PERABOT_PROSES: float = -26.5
 ## Bunyi langkah pemain tempatan. Hanya dimainkan di klien tempatan, tidak
 ## pernah disiarkan kepada klien lain atau dimainkan di server.
 const KUNCI_LANGKAH_PEMAIN: String = "langkah_pemain"
@@ -97,6 +98,8 @@ const PERATUS_MAX: float = 200.0
 
 var _pemain: Dictionary = {}
 var _giliran: Dictionary = {}
+## Kaunter panggilan main untuk ujian (tidak dipengaruhi modulo pool 4).
+var _kira_main_ui: Dictionary = {}
 var _aliran: Dictionary = {}
 ## Aliran khas gelung (loop) untuk bunyi berterusan (gerudi, kapak).
 var _aliran_gelung: Dictionary = {}
@@ -232,6 +235,7 @@ func _ready() -> void:
 	_sedia_wav_audio(BUNYI_PERABOT_HALAMAN, "bunyi_perabot_next_page.wav")
 	_sedia_gelung_stream(BUNYI_PERABOT_PROSES, "bunyi_perabot_process_panjang.wav")
 	if _aliran_gelung.has(BUNYI_PERABOT_PROSES):
+		_ketatkan_gelung_perabot_proses()
 		_rekod_rms(BUNYI_PERABOT_PROSES, _aliran_gelung[BUNYI_PERABOT_PROSES])
 	# Satu ketukan kapak bersih (satu-shot, bukan gelung) + gelung gerudi WAV
 	# tanpa celah/padding; kapak tidak lagi menggunakan gelung.
@@ -388,6 +392,10 @@ func _pastikan_pool_bunyi_ui(nama: String, fail: String) -> void:
 	_aliran[nama] = stream
 	_giliran[nama] = 0
 
+## Bilangan panggilan main UI untuk satu nama (kaunter ujian).
+func bilangan_main_ui(nama: String) -> int:
+	return int(_kira_main_ui.get(nama, 0))
+
 ## Bunyi tekan butang UI perabot craft: sekali, pemain tempatan sahaja.
 func mainkan_craft_tekan() -> void:
 	if _sedang_server_audio():
@@ -404,6 +412,7 @@ func mainkan_craft_tekan() -> void:
 	pemain.volume_db = ARAS_CRAFT_TEKAN - rms_sumber_db(BUNYI_CRAFT_TEKAN)
 	pemain.pitch_scale = 1.0
 	pemain.play()
+	_kira_main_ui[BUNYI_CRAFT_TEKAN] = int(_kira_main_ui.get(BUNYI_CRAFT_TEKAN, 0)) + 1
 
 ## Bunyi satu-shot UI perabot Kitchen: pemain tempatan sahaja (tiada siaran MP).
 func _mainkan_perabot_ui(nama: String) -> void:
@@ -420,6 +429,7 @@ func _mainkan_perabot_ui(nama: String) -> void:
 	pemain.volume_db = ARAS_PERABOT_UI - rms_sumber_db(nama)
 	pemain.pitch_scale = 1.0
 	pemain.play()
+	_kira_main_ui[nama] = int(_kira_main_ui.get(nama, 0)) + 1
 
 func mainkan_perabot_buka() -> void:
 	_mainkan_perabot_ui(BUNYI_PERABOT_BUKA)
@@ -479,6 +489,100 @@ func henti_perabot_proses(pemilik: Node = null) -> void:
 		if _pemain_perabot_proses.playing:
 			_pemain_perabot_proses.stop()
 
+## Ketatkan julat dinamik gelung proses Kitchen (fail dalam memori sahaja;
+## fail WAV asal tidak diubah) dan kurangkan nada rendah yang hilang pada
+## speaker kecil. Julat 100 ms asal (~12.5 dB) dimampatkan supaya bahagian
+## lompang lebih kedengaran, kemudian puncak dinormalkan ke -3.1 dBFS supaya
+## tiada clipping walaupun aras sasaran dinaikkan.
+func _ketatkan_gelung_perabot_proses() -> void:
+	var w := _aliran_gelung.get(BUNYI_PERABOT_PROSES) as AudioStreamWAV
+	if w == null or w.format != AudioStreamWAV.FORMAT_16_BITS:
+		return
+	var saluran: int = 2 if w.stereo else 1
+	var bingkai: int = w.data.size() / (2 * saluran)
+	if bingkai <= 0:
+		return
+	var sumber: Array = []
+	for c in saluran:
+		var a := PackedFloat32Array()
+		a.resize(bingkai)
+		for i in bingkai:
+			a[i] = float(w.data.decode_s16((i * saluran + c) * 2)) / 32768.0
+		sumber.append(a)
+	# High-pass 220 Hz campur 0.25 low-pass: nada rendah dikurangkan, nada
+	# pertengahan/tinggi dikekalkan untuk speaker phone. State dibawa dari
+	# sampel akhir supaya gelung kekal tanpa jeda.
+	var a_lp: float = 1.0 - exp(-TAU * 220.0 / float(w.mix_rate))
+	for c in saluran:
+		var arr: PackedFloat32Array = sumber[c]
+		var lp: float = arr[bingkai - 1]
+		for i in bingkai:
+			var x: float = arr[i]
+			lp += a_lp * (x - lp)
+			arr[i] = (x - lp) + 0.25 * lp
+		sumber[c] = arr
+	# Envelope RMS setiap 50 ms (dikitar supaya hujung dan awal gelung sebati).
+	var saiz_blok: int = maxi(1, int(round(float(w.mix_rate) * 0.05)))
+	var bil_blok: int = maxi(1, int(ceil(float(bingkai) / float(saiz_blok))))
+	var env := PackedFloat32Array()
+	env.resize(bil_blok)
+	for b in bil_blok:
+		var mula: int = b * saiz_blok
+		var akhir: int = mini(bingkai, mula + saiz_blok)
+		var jum: float = 0.0
+		for i in range(mula, akhir):
+			var m: float = 0.0
+			for c in saluran:
+				m += (sumber[c] as PackedFloat32Array)[i]
+			m /= float(saluran)
+			jum += m * m
+		env[b] = maxf(sqrt(jum / float(maxi(1, akhir - mula))), 0.0005)
+	var purata: float = 0.0
+	for b in bil_blok:
+		purata += env[b]
+	purata /= float(bil_blok)
+	var gain_blok := PackedFloat32Array()
+	gain_blok.resize(bil_blok)
+	for b in bil_blok:
+		var e_s: float = 0.0
+		for d in range(-1, 2):
+			e_s += env[(b + d + bil_blok) % bil_blok]
+		e_s /= 3.0
+		var g: float = pow(purata / maxf(e_s, 0.0005), 0.72)
+		gain_blok[b] = clampf(g, 0.4, 2.8)
+	var hasil: Array = []
+	var puncak: float = 0.000001
+	for c in saluran:
+		var asal: PackedFloat32Array = sumber[c]
+		var keluar := PackedFloat32Array()
+		keluar.resize(bingkai)
+		for i in bingkai:
+			var pos_f: float = float(i) / float(saiz_blok)
+			var b0: int = int(floor(pos_f)) % bil_blok
+			var b1: int = (b0 + 1) % bil_blok
+			var t: float = pos_f - floor(pos_f)
+			var v: float = asal[i] * lerpf(gain_blok[b0], gain_blok[b1], t)
+			keluar[i] = v
+			puncak = maxf(puncak, absf(v))
+		hasil.append(keluar)
+	var skala: float = 0.7 / puncak
+	var bait := PackedByteArray()
+	bait.resize(w.data.size())
+	for c in saluran:
+		var arr: PackedFloat32Array = hasil[c]
+		for i in bingkai:
+			var v: int = clampi(int(roundf(arr[i] * skala * 32768.0)), -32768, 32767)
+			bait.encode_s16((i * saluran + c) * 2, v)
+	var baru := AudioStreamWAV.new()
+	baru.format = AudioStreamWAV.FORMAT_16_BITS
+	baru.mix_rate = w.mix_rate
+	baru.stereo = w.stereo
+	baru.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	baru.loop_begin = 0
+	baru.loop_end = bingkai
+	baru.data = bait
+	_aliran_gelung[BUNYI_PERABOT_PROSES] = baru
+
 ## Untuk ujian: benar bila gelung proses perabot Kitchen sedang bermain.
 func perabot_proses_aktif() -> bool:
 	return _pemain_perabot_proses != null and is_instance_valid(_pemain_perabot_proses) \
@@ -508,6 +612,7 @@ func mainkan_dapat_item_ui() -> void:
 	pemain.volume_db = isipadu_terlaras("dapat_item", -4.0)
 	pemain.pitch_scale = 1.0
 	pemain.play()
+	_kira_main_ui["dapat_item"] = int(_kira_main_ui.get("dapat_item", 0)) + 1
 
 func _pemain_progres_audio() -> AudioStreamPlayer:
 	if _pemain_craft_progres == null or not is_instance_valid(_pemain_craft_progres):

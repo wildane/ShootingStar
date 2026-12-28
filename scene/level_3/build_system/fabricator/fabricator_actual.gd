@@ -153,12 +153,6 @@ func _susun_baris_bawah() -> void:
 		senarai.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
-## Bunyi siap Craft/Repair/Scrap: sekali di hujung aksi, SP sahaja.
-## Klien MP mendengar bunyi yang disiarkan server.
-func _bunyi_siap_kerja() -> void:
-	Sfx.mainkan_dapat_item_ui()
-
-
 ## Resipi Aurora ikut pemetaan EquipAurora (item_0038..item_0042).
 func _resipi_aurora() -> Array[Dictionary]:
 	var hasil: Array[Dictionary] = []

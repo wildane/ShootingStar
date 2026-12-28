@@ -304,6 +304,7 @@ func _tick_kitchen_pemain(delta: float) -> void:
 		PowerGrid.proses(_dunia.get_tree())
 	var ada_perubahan := false
 	var ada_sedang := false
+	var pos_siap: Array[Vector2] = []
 	var semua_state: Array = []
 	for s in _kitchen_pemain:
 		semua_state.append(s)
@@ -344,6 +345,8 @@ func _tick_kitchen_pemain(delta: float) -> void:
 				break
 			s["baki"] = maxi(0, int(s.get("baki", 0)) - 1)
 			s["unit_selesai"] = int(s.get("unit_selesai", 0)) + 1
+			# Satu bunyi siap bagi setiap unit (termasuk Kitchen neutral).
+			pos_siap.append(Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))))
 			if int(s["baki"]) > 0:
 				if bool(s.get("berhenti", false)):
 					s["baki"] = 0
@@ -383,6 +386,8 @@ func _tick_kitchen_pemain(delta: float) -> void:
 		for s in semua_state:
 			if typeof(s) == TYPE_DICTIONARY:
 				_hantar_kitchen_pemain_state(s)
+	for pos in pos_siap:
+		siar_bunyi("dapat_item", pos, -4.0, 1.0, true)
 
 func _kitchen_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary, email: String) -> void:
 	_kitchen_pemain_bersihkan(s)

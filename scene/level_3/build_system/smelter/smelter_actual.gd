@@ -1164,9 +1164,10 @@ func _tukar_halaman(langkah: int) -> void:
 func _bunyi_halaman_ditukar() -> void:
 	pass
 
-## Hook bunyi siap Craft/Repair/Scrap. Lalai tiada bunyi; Fabricator meng-override.
+## Bunyi siap setiap unit Craft/Repair/Scrap (semua perabot, SP tempatan).
+## Klien MP tidak memanggil ini untuk unit craft; pelayan siar kesan bunyi.
 func _bunyi_siap_kerja() -> void:
-	pass
+	Sfx.mainkan_dapat_item_ui()
 
 # Hanya kad pada halaman semasa dipaparkan; anak panah dimatikan di hujung.
 func _kemas_halaman_resipi() -> void:
@@ -1767,6 +1768,8 @@ func _selesai_unit() -> void:
 	_unit_selesai += 1
 	_skill_beri_unit_selesai()
 	_kosongkan_bar_kad()
+	# Bunyi siap setiap unit, bukan sekali di hujung batch.
+	_bunyi_siap_kerja()
 
 	if _baki_batch > 0:
 		# Stop diminta pemain: unit ini tetap dikira, batch tamat di sini.
@@ -1797,7 +1800,6 @@ func _selesai_unit() -> void:
 	_kosongkan_bar_kad()
 	_kemas_kini_ui()
 	_kemas_bunyi_craft()
-	_bunyi_siap_kerja()
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv:
 		inv.kemas_kini_selepas_batch()

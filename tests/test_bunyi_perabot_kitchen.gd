@@ -2,8 +2,10 @@ extends Node2D
 
 ## Ujian headless bunyi UI perabot Kitchen (SP: default, MP: -- --mod=mp).
 ## - Empat fail WAV Kitchen ada dalam audio/, tidak diubah (saiz asal), aras
-##   one-shot -28 dB dan gelung proses -24 dB (dalam julat ambient..ambient+6,
-##   tidak lebih kuat; perabot lain kekal aras asal).
+##   one-shot -28 dB dan gelung proses -26.5 dB (had atas julat
+##   ambient..ambient+6 tanpa melebihi had; perabot lain kekal aras asal).
+## - Gelung proses Kitchen diproses dalam memori: julat dinamik diketatkan,
+##   puncak di bawah clipping, fail asal dan panjang 3.0 saat dikekalkan.
 ## - Gelung proses ialah WAV penuh 3.0 saat (LOOP_FORWARD, loop penuh), tidak
 ##   set semula stream setiap frame.
 ## - Buka/tutup menu dan tukar halaman kad resipi Kitchen main bunyi tempatan.
@@ -113,7 +115,36 @@ func _semak_fail_dan_stream() -> void:
 		_semak(absf(w.get_length() - 3.0) < 0.02,
 			"F7: gelung proses 3.0 saat (%.3f s)" % w.get_length())
 		var rms_w: float = float(Sfx.call("rms_sumber_db", "perabot_proses"))
-		_semak(absf(rms_w + 29.0) < 0.1, "F8: RMS sumber proses %.2f dB (~-29 dB)" % rms_w)
+		_semak(rms_w > -28.0 and rms_w < -8.0,
+			"F8: RMS sumber proses selepas diproses %.2f dB (lebih tinggi daripada asal -29 dB)" % rms_w)
+		# Ukur puncak dan julat RMS setiap 100 ms (mono) untuk bukti tiada
+		# clipping dan dinamik lebih ketat daripada fail asal (~12.5 dB).
+		var puncak: float = 0.0
+		var saiz_win: int = maxi(1, int(round(float(w.mix_rate) * 0.1)))
+		var jumlah_win: int = maxi(1, int(ceil(float(bingkai) / float(saiz_win))))
+		var min_db: float = 0.0
+		var max_db: float = -120.0
+		for b in jumlah_win:
+			var mula: int = b * saiz_win
+			var akhir: int = mini(bingkai, mula + saiz_win)
+			var jum: float = 0.0
+			for i in range(mula, akhir):
+				var m: float = 0.0
+				for c in saluran:
+					var v: float = float(w.data.decode_s16((i * saluran + c) * 2)) / 32768.0
+					puncak = maxf(puncak, absf(v))
+					m += v
+				m /= float(saluran)
+				jum += m * m
+			var db: float = 20.0 * log(maxf(sqrt(jum / float(maxi(1, akhir - mula))), 0.000001)) / log(10.0)
+			if b == 0:
+				min_db = db
+			min_db = minf(min_db, db)
+			max_db = maxf(max_db, db)
+		_semak(puncak <= 0.72 and puncak > 0.6,
+			"F8b: puncak gelung proses %.3f (~0.7, tiada clipping)" % puncak)
+		_semak(max_db - min_db < 8.0,
+			"F8c: julat 100 ms gelung proses %.2f dB lebih ketat daripada asal (~12.5 dB)" % (max_db - min_db))
 
 
 func _semak_one_shot(nama: String, kaedah: String, sasaran: float) -> void:
@@ -134,9 +165,9 @@ func _semak_aras_dan_loop() -> void:
 	await _tunggu(20)
 	var pp := Sfx.get("_pemain_perabot_proses") as AudioStreamPlayer
 	var eff_p: float = float(Sfx.call("rms_sumber_db", "perabot_proses")) + (pp.volume_db if pp != null else 0.0)
-	_semak(Sfx.perabot_proses_aktif() and pp != null and absf(eff_p + 24.0) < 0.02
-			and eff_p > -26.45 and eff_p <= -20.45,
-		"L2: loop proses aktif, efektif %.2f dB (dalam julat ambient..ambient+6, sasaran -24)" % eff_p)
+	_semak(Sfx.perabot_proses_aktif() and pp != null and absf(eff_p + 26.5) < 0.02
+			and eff_p > -32.45 and eff_p <= -26.45,
+		"L2: loop proses aktif, efektif %.2f dB (dalam julat ambient..ambient+6, sasaran -26.5)" % eff_p)
 	if pp != null:
 		var stream_awal: AudioStream = pp.stream
 		var pos_awal: float = pp.get_playback_position()
@@ -231,7 +262,7 @@ func _uji_kitchen_sp() -> void:
 	var eff_k: float = float(Sfx.call("rms_sumber_db", "perabot_proses")) + (pp.volume_db if pp != null else 0.0)
 	_semak(Sfx.perabot_proses_aktif() and pp != null and pp.playing
 			and Sfx.get("_pemilik_perabot_proses") == kitchen
-			and absf(eff_k + 24.0) < 0.02 and eff_k > -26.45 and eff_k <= -20.45,
+			and absf(eff_k + 26.5) < 0.02 and eff_k > -32.45 and eff_k <= -26.45,
 		"K9: loop proses Kitchen aktif semasa bar bergerak, efektif %.2f dB, pemilik Kitchen" % eff_k)
 	_semak(not Sfx.craft_progres_aktif(), "K10: bunyi craft_progres lama tidak dimainkan untuk Kitchen")
 	var stream_awal: AudioStream = null
@@ -359,7 +390,7 @@ func _uji_kitchen_mp() -> void:
 	var eff_p: float = float(Sfx.call("rms_sumber_db", "perabot_proses")) + (pp.volume_db if pp != null else 0.0)
 	_semak(Sfx.perabot_proses_aktif() and pp != null and pp.playing
 			and Sfx.get("_pemilik_perabot_proses") == kitchen
-			and absf(eff_p + 24.0) < 0.02 and eff_p > -26.45 and eff_p <= -20.45,
+			and absf(eff_p + 26.5) < 0.02 and eff_p > -32.45 and eff_p <= -26.45,
 		"P2: klien MP main loop proses Kitchen tempatan, efektif %.2f dB, pemilik Kitchen" % eff_p)
 	_semak(not Sfx.craft_progres_aktif(), "P3: klien MP tidak main craft_progres untuk Kitchen")
 	var stream_awal: AudioStream = null

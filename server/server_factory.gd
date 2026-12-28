@@ -602,7 +602,7 @@ func _factory_selesai_bina(s: Dictionary) -> void:
 	_hantar_kapal()
 	_siar_kesan({"type": "kesan", "kesan": "kapal_bina", "id": kid,
 		"jenis": jenis, "x": pos.x, "y": pos.y})
-	siar_bunyi("bina_siap", pos, -3.0, 1.0, true, -1)
+	siar_bunyi("dapat_item", pos, -4.0, 1.0, true, -1)
 	print("[Server] Kapal %s (id=%d) siap dibina di %s" % [jenis, kid, pos])
 
 func _tick_factory(delta: float) -> void:

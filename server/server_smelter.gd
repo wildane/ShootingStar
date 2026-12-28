@@ -86,10 +86,23 @@ func _hantar_smelter() -> void:
 func _hantar_smelter_kepada(id: int, penuh: bool = false) -> void:
 	_hantar_snapshot_kepada(id, _data_smelter(), penuh)
 
+## Posisi Smelter neutral/base (nod peta) untuk siaran bunyi siap MP.
+func _pos_smelter_neutral() -> Vector2:
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if bool(n.get_meta("server_spawned", false)):
+				continue
+			if str(n.get("nama_stesen")) == "Smelter":
+				return (n as Node2D).global_position
+	return Vector2.ZERO
+
 func _tick_smelter(delta: float) -> void:
 	if _klien.is_empty() or not bool(_smelter.get("sedang", false)):
 		_masa_smelter_lalu = 0.0
 		return
+	var pos_siap: Array[Vector2] = []
 	var resipi: Dictionary = SMELTER_RESIPI[_smelter_resipi_sah(int(_smelter.get("resipi", 0)))]
 	_masa_smelter_lalu = float(_smelter.get("masa", 0.0)) + delta * MASA_LEBUR_SMELTER_KADAR
 	while _masa_smelter_lalu >= MASA_LEBUR_SMELTER and bool(_smelter.get("sedang", false)):
@@ -111,6 +124,8 @@ func _tick_smelter(delta: float) -> void:
 			break
 		_smelter["baki"] = maxi(0, int(_smelter.get("baki", 0)) - 1)
 		_smelter["unit_selesai"] = int(_smelter.get("unit_selesai", 0)) + 1
+		# Satu bunyi siap bagi setiap unit (Smelter neutral/base).
+		pos_siap.append(_pos_smelter_neutral())
 		if int(_smelter["baki"]) > 0:
 			if bool(_smelter.get("berhenti", false)):
 				_smelter["baki"] = 0
@@ -132,6 +147,8 @@ func _tick_smelter(delta: float) -> void:
 		_smelter_kotor = true
 	else:
 		_smelter["masa"] = 0.0
+	for pos in pos_siap:
+		siar_bunyi("dapat_item", pos, -4.0, 1.0, true)
 
 func _smelter_aksi(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)

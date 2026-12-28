@@ -316,7 +316,6 @@ func _tick_fabricator_pemain(delta: float) -> void:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
 		_fabricator_pemain_bersihkan(s)
-		var siap_unit := false
 		if bool(s.get("sedang", false)) and not _fabricator_pemain_ada_kuasa(s):
 			s["sedang"] = false
 			s["berhenti"] = false
@@ -353,7 +352,8 @@ func _tick_fabricator_pemain(delta: float) -> void:
 				break
 			s["baki"] = maxi(0, int(s.get("baki", 0)) - 1)
 			s["unit_selesai"] = int(s.get("unit_selesai", 0)) + 1
-			siap_unit = true
+			# Satu bunyi siap bagi setiap unit, bukan hanya di hujung batch.
+			pos_siap.append(Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))))
 			if int(s["baki"]) > 0:
 				if bool(s.get("berhenti", false)):
 					s["baki"] = 0
@@ -370,8 +370,6 @@ func _tick_fabricator_pemain(delta: float) -> void:
 			masa_lalu = 0.0
 			ada_perubahan = true
 			break
-		if siap_unit and not bool(s.get("sedang", false)):
-			pos_siap.append(Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))))
 		if bool(s.get("sedang", false)):
 			s["masa"] = clampf(masa_lalu, 0.0, MASA_LEBUR_FABRICATOR)
 			ada_sedang = true

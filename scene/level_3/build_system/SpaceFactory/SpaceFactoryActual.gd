@@ -2696,7 +2696,8 @@ func _selesai_bina() -> void:
 	_hologram.visible = false
 	if _label_tap != null:
 		_label_tap.visible = false
-	Sfx.mainkan_di("bina_siap", global_position, -3.0)
+	# Bunyi siap sama untuk semua perabot (Craft/Repair/Scrap).
+	Sfx.mainkan_dapat_item_ui()
 	# MP: kapal dicipta oleh server melalui factory_hologram_bina; klien tidak
 	# spawn kapal secara tempatan.
 	if _mp_klien_factory():

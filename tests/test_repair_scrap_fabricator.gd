@@ -8,8 +8,8 @@ extends Node2D
 ## - Panel Repair tiada grid output dan tunjuk lebih banyak item (4 baris).
 ## - Panel Scrap kekal grid output kongsi craft; hasil scrap masuk slot sama.
 ## - Page count ikut item repair/scrap sebenar, bukan halaman resepi craft.
-## - Server MP siar dapat_item sekali untuk Craft/Repair/Scrap yang siap,
-##   tiada bunyi untuk aksi gagal atau ditolak.
+## - Server MP siar dapat_item sekali bagi setiap unit Craft/Repair/Scrap yang
+##   siap (5 unit = 5 siaran), tiada bunyi untuk aksi gagal atau ditolak.
 
 const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
@@ -510,26 +510,31 @@ func _uji_server_mp_bunyi_siap() -> void:
 			and _bil_bunyi_siap(ws).size() == 1,
 		"MP5: repair equip dipakai siap 100 dan server siar dapat_item sekali")
 
-	# Craft MP: batch 2 unit tiada bunyi pada unit pertama, sekali bila batch tamat.
+	# Craft MP: 5 unit main bunyi siap sekali bagi setiap unit (5 siaran).
 	srv._inventori_klien = {email: [
-		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "", "scene_path": "", "kuantiti": 10},
+		{"id": "item_0001", "nama": "Basic Iron Ore", "ikon_path": "", "scene_path": "", "kuantiti": 25},
 	]}
-	srv._fabricator_pemain_aksi(1, {"aksi": "craft", "resipi": 0, "kuantiti": 2, "x": 10.0, "y": 20.0},
+	srv._fabricator_pemain_aksi(1, {"aksi": "craft", "resipi": 0, "kuantiti": 5, "x": 10.0, "y": 20.0},
 		Vector2(10.0, 20.0), state, email)
-	_semak(bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 2,
-		"MP6: server MP mula batch Fabricator 2 unit")
+	_semak(bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 5,
+		"MP6: server MP mula batch Fabricator 5 unit")
 	ws.mesej.clear()
-	srv._tick_fabricator_pemain(1.6)
-	_semak(bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 1
-			and _bil_bunyi_siap(ws).is_empty(),
-		"MP7: unit pertama siap tiada bunyi dapat_item")
-	srv._tick_fabricator_pemain(1.5)
-	var bunyi_c: Array = _bil_bunyi_siap(ws)
-	_semak(not bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 0
-			and bunyi_c.size() == 1 and absf(float(bunyi_c[0].get("vol", 0.0)) + 4.0) < 0.01,
-		"MP8: batch Craft tamat, server siar dapat_item sekali")
+	var bunyi_c: Array = []
+	for i in 5:
+		srv._tick_fabricator_pemain(1.6)
+		bunyi_c = _bil_bunyi_siap(ws)
+		_semak(bunyi_c.size() == i + 1,
+			"MP7.%d: unit %d siap siar dapat_item (jumlah %d)" % [i + 1, i + 1, bunyi_c.size()])
+	var bunyi_sah: bool = bunyi_c.size() == 5
+	for b in bunyi_c:
+		if absf(float(b.get("vol", 0.0)) + 4.0) >= 0.01 or not bool(b.get("pos", false)) \
+				or absf(float(b.get("x", 0.0)) - 10.0) >= 0.01 \
+				or absf(float(b.get("y", 0.0)) - 20.0) >= 0.01:
+			bunyi_sah = false
+	_semak(not bool(state.get("sedang", false)) and int(state.get("baki", 0)) == 0 and bunyi_sah,
+		"MP8: batch Craft 5 unit tamat, server siar dapat_item 5 kali di posisi Fabricator")
 	srv._tick_fabricator_pemain(1.0)
-	_semak(_bil_bunyi_siap(ws).size() == 1,
+	_semak(_bil_bunyi_siap(ws).size() == 5,
 		"MP9: tiada bunyi tambahan selepas batch tamat")
 	srv.free()
 

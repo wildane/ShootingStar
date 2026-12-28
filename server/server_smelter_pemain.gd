@@ -271,6 +271,7 @@ func _tick_smelter_pemain(delta: float) -> void:
 		PowerGrid.proses(_dunia.get_tree())
 	var ada_perubahan := false
 	var ada_sedang := false
+	var pos_siap: Array[Vector2] = []
 	for s in _smelter_pemain:
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
@@ -306,6 +307,8 @@ func _tick_smelter_pemain(delta: float) -> void:
 				break
 			s["baki"] = maxi(0, int(s.get("baki", 0)) - 1)
 			s["unit_selesai"] = int(s.get("unit_selesai", 0)) + 1
+			# Satu bunyi siap bagi setiap unit, bukan hanya di hujung batch.
+			pos_siap.append(Vector2(float(s.get("x", 0.0)), float(s.get("y", 0.0))))
 			if int(s["baki"]) > 0:
 				if bool(s.get("berhenti", false)):
 					s["baki"] = 0
@@ -346,6 +349,8 @@ func _tick_smelter_pemain(delta: float) -> void:
 		for s in _smelter_pemain:
 			if typeof(s) == TYPE_DICTIONARY:
 				_hantar_smelter_pemain_state(s)
+	for pos in pos_siap:
+		siar_bunyi("dapat_item", pos, -4.0, 1.0, true)
 
 func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary, email: String) -> void:
 	_smelter_pemain_bersihkan(s)
