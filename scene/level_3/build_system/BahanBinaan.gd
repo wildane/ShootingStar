@@ -13,6 +13,10 @@ const BIL_SLOT: int = 5
 static var _peta_bahan: Dictionary = {}
 static var _peta_item: Dictionary = {} # laluan item -> data (id/nama/ikon/scene_path)
 static var _sedia: bool = false
+# Cache senarai Storage zon sama: UI perabot memanggil bilangan_tersedia
+# berpuluh kali semasa buka menu dan setiap 50 ms semasa menu terbuka, jadi
+# carian grup + BFS zon_sama tidak perlu diulang selagi grid dan Storage sama.
+static var _cache_zona: Dictionary = {}
 
 
 # Senarai bahan bina untuk satu bangunan. Utamakan kos_bina() pada skrip
@@ -58,13 +62,33 @@ static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF) -
 	var pos: Vector2 = pos_rujukan
 	if pos == Vector2.INF:
 		pos = (sumber as Node2D).global_position
+	var calon: Array = []
+	var sidik: String = ""
 	for nod in pokok.get_nodes_in_group("Furniture"):
 		if not is_instance_valid(nod) or nod == sumber or not (nod is Node2D):
 			continue
 		if not nod.has_method("bilangan_storan") or not nod.has_method("ambil_storan"):
 			continue
-		if grid.zon_sama(pos, (nod as Node2D).global_position):
-			hasil.append(nod)
+		calon.append(nod)
+		var np: Vector2 = (nod as Node2D).global_position
+		sidik += "%d:%d:%d;" % [nod.get_instance_id(), roundi(np.x * 100.0), roundi(np.y * 100.0)]
+	var versi_zon = grid.get("versi_zon")
+	var kunci: String = "%d|%d|%d|%d|%d|%s" % [sumber.get_instance_id(), grid.get_instance_id(),
+		int(versi_zon) if versi_zon != null else 0, roundi(pos.x * 100.0), roundi(pos.y * 100.0), sidik]
+	if _cache_zona.has(kunci):
+		return (_cache_zona[kunci] as Array).duplicate()
+	if grid.has_method("zon_komponen") and grid.has_method("sel_dunia"):
+		var komponen: Dictionary = grid.zon_komponen(pos)
+		for nod in calon:
+			if komponen.has(grid.sel_dunia((nod as Node2D).global_position)):
+				hasil.append(nod)
+	else:
+		for nod in calon:
+			if grid.zon_sama(pos, (nod as Node2D).global_position):
+				hasil.append(nod)
+	if _cache_zona.size() >= 256:
+		_cache_zona.clear()
+	_cache_zona[kunci] = hasil.duplicate()
 	return hasil
 
 
@@ -79,7 +103,8 @@ static func bilangan_tersedia(sumber: Node, id_barang: String, pos_rujukan: Vect
 	if inv != null:
 		jumlah += int(inv.bilangan_item(id_barang))
 	for peti in storan_zona_sama(sumber, pos_rujukan):
-		jumlah += int(peti.bilangan_storan(id_barang))
+		if is_instance_valid(peti):
+			jumlah += int(peti.bilangan_storan(id_barang))
 	return jumlah
 
 
@@ -114,7 +139,8 @@ static func tolak_bahan(sumber: Node, senarai: Array, pos_rujukan: Vector2 = Vec
 		for peti in storan_zona_sama(sumber, pos_rujukan):
 			if baki <= 0:
 				break
-			baki -= int(peti.ambil_storan(id, baki))
+			if is_instance_valid(peti):
+				baki -= int(peti.ambil_storan(id, baki))
 		if inv != null:
 			inv.kemas_kini_selepas_batch()
 	return true

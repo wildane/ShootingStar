@@ -161,6 +161,10 @@ var _dalam_pindah: bool = false
 ## bingkai semasa terbuka supaya perubahan dari luar (smelter, lombong, dll.)
 ## terus muncul tanpa perlu tutup dan buka semula.
 var _tanda_data: Array = []
+## Grid perlu dibina semula pada buka seterusnya (halaman/carian berubah semasa tutup).
+var _grid_perlu_bina: bool = false
+## Cache ikon slot supaya buka menu berulang tidak memuat semula tekstur/scene item.
+var _cache_ikon: Dictionary = {}
 
 func _ready() -> void:
 	add_to_group("Furniture")
@@ -554,6 +558,7 @@ func _kemas_kini_senarai() -> void:
 	_kemas_kini_berat()
 	_susun_butang_belah_storan.call_deferred()
 	_tanda_data = _tanda_semasa()
+	_grid_perlu_bina = false
 
 # Saiz slot dikira daripada ruang sebenar panel: 5 kolum x 4 baris mesti muat,
 # jadi panel kecil automatik dapat slot lebih kecil. Ruang bar skrol disimpan
@@ -2058,21 +2063,22 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 
 # Ikon dipulihkan dari laluan tekstur; kalau tiada, baca semula dari scene item.
 func _muat_ikon(ikon_path: String, scene_path: String) -> Texture2D:
+	var kunci: String = ikon_path + "|" + scene_path
+	if _cache_ikon.has(kunci):
+		return _cache_ikon[kunci] as Texture2D
+	var hasil: Texture2D = null
 	if not ikon_path.is_empty() and ResourceLoader.exists(ikon_path):
-		return load(ikon_path) as Texture2D
-	if scene_path.is_empty() or not ResourceLoader.exists(scene_path):
-		return null
-	var scene := load(scene_path) as PackedScene
-	if scene == null:
-		return null
-	var item := scene.instantiate()
-	if item == null:
-		return null
-	var ikon = null
-	if "ikon_barang" in item:
-		ikon = item.get("ikon_barang")
-	item.free()
-	return ikon as Texture2D
+		hasil = load(ikon_path) as Texture2D
+	elif not scene_path.is_empty() and ResourceLoader.exists(scene_path):
+		var scene := load(scene_path) as PackedScene
+		if scene != null:
+			var item := scene.instantiate()
+			if item != null:
+				if "ikon_barang" in item:
+					hasil = item.get("ikon_barang") as Texture2D
+				item.free()
+	_cache_ikon[kunci] = hasil
+	return hasil
 
 # ==========================================================
 # 🧲 PENDERIA PEMAIN & MENU
@@ -2110,6 +2116,9 @@ func _on_body_exited(body: Node2D):
 func _on_menu_keterlihatan() -> void:
 	if menu_ui == null or not menu_ui.visible:
 		_selesai_seret()
+		if _halaman_simpanan != 0 or _halaman_beg != 0 or not _teks_carian.is_empty() \
+				or (is_instance_valid(carian) and not carian.text.is_empty()):
+			_grid_perlu_bina = true
 		_halaman_simpanan = 0
 		_halaman_beg = 0
 		if is_instance_valid(carian):
@@ -2184,7 +2193,17 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 				_susun_butang_belah_storan.call_deferred()
 				Sfx.mainkan("menu_fabrikasi", -7.0)
 				_segarkan_repair()
-				_kemas_kini_senarai()
+				var grid_kosong: bool = not is_instance_valid(grid_simpanan) \
+					or grid_simpanan.get_child_count() == 0 \
+					or not is_instance_valid(grid_beg) or grid_beg.get_child_count() == 0
+				var saiz_berubah: bool = absf(_kira_ukuran_slot() - _ukuran_slot) >= 0.5
+				if _grid_perlu_bina or grid_kosong or saiz_berubah \
+						or _tanda_semasa() != _tanda_data:
+					_kemas_kini_senarai()
+				else:
+					_kemas_kini_ukuran_slot()
+					_segarkan_keterangan()
+					_kemas_kini_berat()
 		get_viewport().set_input_as_handled()
 
 func _on_butang_tutup_pressed():

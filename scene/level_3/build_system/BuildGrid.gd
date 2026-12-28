@@ -114,6 +114,9 @@ var _lantai_bawah: Dictionary = {} # Vector2i -> true
 # Tile dirancang (belum dibina) dan tanda nyahbina (belum dibuang).
 var _rancang: Dictionary = {}     # Vector2i -> jenis
 var _bina_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang dibina)
+# Dinaikkan bila lantai/rancangan berubah, supaya cache zon bina dalam
+# BahanBinaan tahu bila perlu kira semula sambungan zon.
+var versi_zon: int = 0
 var _data_sebelum_sync: Dictionary = {}
 var _padam_tanda: Dictionary = {} # Vector2i -> true (ditanda untuk nyahbina)
 var _padam_kemajuan: Dictionary = {} # Vector2i -> float 0..1 (sedang nyahbina)
@@ -659,6 +662,7 @@ func letak(g: Vector2i) -> bool:
 
 	var jenis := _mod
 	_rancang[g] = jenis
+	versi_zon += 1
 	_bina_kemajuan.erase(g)
 	_status("%s planned (%d Steel)" % [NAMA_JENIS[jenis], kos_tile(jenis)])
 	_bunyi("rancang_ok", to_global(_tengah_sel(g)))
@@ -677,6 +681,7 @@ func padam(g: Vector2i) -> bool:
 		var sedang_bina := _bina_kemajuan.has(g)
 		var kos_rancang: int = kos_tile(int(_rancang[g]))
 		_rancang.erase(g)
+		versi_zon += 1
 		_bina_kemajuan.erase(g)
 		if sedang_bina:
 			_pulangkan_keluli(kos_rancang)
@@ -817,6 +822,7 @@ func batal_semua_rancang() -> bool:
 		if _rancang.has(g):
 			pulang += kos_tile(int(_rancang[g]))
 	_rancang.clear()
+	versi_zon += 1
 	_bina_kemajuan.clear()
 	_pulangkan_keluli(pulang)
 	if pulang > 0:
@@ -869,6 +875,7 @@ func kosongkan() -> void:
 	_tile.clear()
 	_lantai_bawah.clear()
 	_rancang.clear()
+	versi_zon += 1
 	_bina_kemajuan.clear()
 	_padam_tanda.clear()
 	_padam_kemajuan.clear()
@@ -919,6 +926,7 @@ func _buang_tile(g: Vector2i, pulih_lantai: bool = true) -> void:
 		_tile[g] = JENIS_LANTAI
 		_hp_tile[g] = HP_LANTAI
 		_bina_zon_lantai(g)
+	versi_zon += 1
 	tile_berubah.emit()
 
 # ==========================================
@@ -1131,6 +1139,7 @@ func muat_data_save(data: Dictionary, snap: bool = false) -> void:
 			_bina_kemajuan_masa_terima.erase(g)
 			_bina_kemajuan_aktif.erase(g)
 
+	versi_zon += 1
 	tile_berubah.emit()
 	PowerGrid.tanda_kotor_semua("grid_muat")
 	queue_redraw()
@@ -1842,6 +1851,7 @@ func _kemas_kini_pembinaan(delta: float, pos_pemain: Vector2) -> void:
 	# Siap dibina: jadikan tile sebenar.
 	var jenis := int(_rancang[sasaran])
 	_rancang.erase(sasaran)
+	versi_zon += 1
 	_bina_kemajuan.erase(sasaran)
 	var ada_lantai_bawah: bool = int(_tile.get(sasaran, -1)) == JENIS_LANTAI
 	_tile[sasaran] = jenis
@@ -2230,6 +2240,28 @@ func _draw() -> void:
 # kumpulan lantai yang bersambung 4-jiran. Lantai yang masih berstatus
 # rancangan dikira juga, jadi plan yang akan bercantum dengan zon sedia ada
 # boleh memakai bahan dari Storage dalam zon itu.
+func sel_dunia(pos: Vector2) -> Vector2i:
+	return _sel_dari_dunia(to_local(pos))
+
+# Semua sel lantai/rancangan yang bersambung dengan posisi diberi. Satu BFS
+# boleh dipakai untuk menguji banyak sasaran (cth. semua Storage dalam zon).
+func zon_komponen(pos: Vector2) -> Dictionary:
+	var mula := _sel_dari_dunia(to_local(pos))
+	var dilawati: Dictionary = {}
+	if not _sel_zon_bina(mula):
+		return dilawati
+	dilawati[mula] = true
+	var tindanan: Array = [mula]
+	while not tindanan.is_empty():
+		var cur: Vector2i = tindanan.pop_back()
+		for arah: Vector2i in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+			var jiran: Vector2i = cur + arah
+			if dilawati.has(jiran) or not _sel_zon_bina(jiran):
+				continue
+			dilawati[jiran] = true
+			tindanan.append(jiran)
+	return dilawati
+
 func zon_sama(pos_a: Vector2, pos_b: Vector2) -> bool:
 	var mula := _sel_dari_dunia(to_local(pos_a))
 	var sasaran := _sel_dari_dunia(to_local(pos_b))
