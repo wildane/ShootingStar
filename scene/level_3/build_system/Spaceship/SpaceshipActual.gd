@@ -289,6 +289,12 @@ var _ekzos: ApiEkzos = null
 var _lapis: CanvasLayer = null
 ## Lajur butang HUD kapal (anak _lapis) yang dianimasikan alpha semasa tukar set.
 var _kolum_sisi: VBoxContainer = null
+## Cache kedudukan tengah menegak lajur HUD kanan kapal supaya offset tidak
+## ditulis semula setiap bingkai bila viewport dan safe area tidak berubah.
+var _tengah_skrin_y: float = -1.0
+var _tengah_inset_atas: float = -1.0
+var _tengah_inset_bawah: float = -1.0
+var _tengah_tinggi_kolum: float = -1.0
 var _hud_kapal_aktif: bool = false
 var _hud_kapal_menunggu_hide: bool = false
 var _tween_hud_kapal: Tween = null
@@ -633,17 +639,15 @@ func _bina_butang_sisi() -> void:
 	kolum.visible = false
 	kolum.anchor_left = 1.0
 	kolum.anchor_right = 1.0
-	# Butang Board/Inventori sejajar mendatar dengan butang build: pusat
-	# 46 px butang (17 + 23 = 40) sama aras pusat BuildButton (20..60).
-	kolum.anchor_top = 0.0
-	kolum.anchor_bottom = 0.0
-	# Turun bersama butang build dan HUD lain ikut inset safe area atas.
-	var inset: float = SafeArea.inset_atas()
-	kolum.offset_top = 17.0 + inset
-	kolum.offset_bottom = 17.0 + inset
+	# Blok HUD kanan kapal berpusat menegak pada sisi kanan skrin, sama
+	# seperti HUD kanan pemain sebelum naik kapal.
+	kolum.anchor_top = 0.5
+	kolum.anchor_bottom = 0.5
 	kolum.offset_left = -58.0
 	kolum.offset_right = -12.0
-	kolum.grow_vertical = Control.GROW_DIRECTION_END
+	kolum.offset_top = 0.0
+	kolum.offset_bottom = 0.0
+	kolum.grow_vertical = Control.GROW_DIRECTION_BOTH
 	kolum.add_theme_constant_override("separation", SELA_BUTANG_SISI)
 	kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lapis.add_child(kolum)
@@ -693,6 +697,44 @@ func _bina_butang_sisi() -> void:
 	_label_berat = _baris_berat.get_node_or_null("Nilai")
 	kolum.add_child(_baris_berat)
 	_kemas_kini_status()
+	_letak_kolum_sisi_tengah()
+
+## Pusatkan seluruh blok HUD kanan kapal secara menegak pada sisi kanan skrin.
+## Sama seperti HUD kanan pemain (IkonInteraksi): pusat dikira daripada saiz
+## viewport sebenar dan blok tidak masuk inset safe area atas atau bawah.
+func _letak_kolum_sisi_tengah() -> void:
+	if _kolum_sisi == null or not is_instance_valid(_kolum_sisi):
+		return
+	var skrin: Vector2 = Vector2(480.0, 270.0)
+	if is_inside_tree():
+		skrin = get_viewport().get_visible_rect().size
+	var tinggi: float = _kolum_sisi.get_combined_minimum_size().y
+	if tinggi <= 0.0:
+		tinggi = _kolum_sisi.size.y
+	if tinggi <= 0.0:
+		return
+	var inset_atas: float = SafeArea.inset_atas()
+	var inset_bawah: float = SafeArea.inset_bawah()
+	if absf(skrin.y - _tengah_skrin_y) <= 0.01 \
+			and absf(inset_atas - _tengah_inset_atas) <= 0.01 \
+			and absf(inset_bawah - _tengah_inset_bawah) <= 0.01 \
+			and absf(tinggi - _tengah_tinggi_kolum) <= 0.01:
+		return
+	_tengah_skrin_y = skrin.y
+	_tengah_inset_atas = inset_atas
+	_tengah_inset_bawah = inset_bawah
+	_tengah_tinggi_kolum = tinggi
+	var atas_selamat: float = clampf(inset_atas, 0.0, skrin.y)
+	var bawah_selamat: float = maxf(atas_selamat, skrin.y - maxf(0.0, inset_bawah))
+	var atas: float = skrin.y * 0.5 - tinggi * 0.5
+	var atas_maks: float = bawah_selamat - tinggi
+	if atas_maks < atas_selamat:
+		atas = atas_selamat
+	else:
+		atas = clampf(atas, atas_selamat, atas_maks)
+	var anchor_y: float = skrin.y * 0.5
+	_kolum_sisi.offset_top = atas - anchor_y
+	_kolum_sisi.offset_bottom = atas - anchor_y + tinggi
 
 ## Potong padding lutsinar weight_icon.png tanpa ubah fail asal (popup kekal).
 func _tekstur_berat() -> Texture2D:
@@ -737,6 +779,7 @@ func _buat_baris_status(nama: String, ikon: Texture2D, saiz_ikon: float = SAIZ_I
 ## Nombor HP dan tenaga sentiasa nampak semasa memandu, contoh 50/50 dan
 ## 100/100. Warna jadi merah bila rendah atau habis.
 func _kemas_kini_status() -> void:
+	_letak_kolum_sisi_tengah()
 	if _label_hp != null and is_instance_valid(_label_hp):
 		var teks_hp: String = "%d/%d" % [int(round(hp)), int(round(hp_maks))]
 		if _label_hp.text != teks_hp:

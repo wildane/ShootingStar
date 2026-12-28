@@ -7,8 +7,8 @@ extends Node2D
 ## Semakan:
 ## - Blok HUD kanan pemain berpusat menegak pada sisi kanan skrin dan tidak
 ##   masuk safe area; offset kiri/kanan (-58..-12) kekal.
-## - Butang atas HUD kapal (Board/Inventori) sejajar mendatar dengan
-##   BuildButton: pusat y sama, tetapi tidak bertindih dengannya.
+## - Blok HUD kanan kapal berpusat menegak pada sisi kanan skrin, sama
+##   seperti blok HUD kanan pemain sebelum naik kapal.
 ## - Kumpulan Weight, HP, tenaga berpusat pada skrin, sebaris mendatar dan
 ##   berada tinggi dekat atas; pertindihan dengan teks debug FPS/CPU/Mem
 ##   dibenarkan tetapi baris debug tidak dialih atau dikecilkan.
@@ -21,7 +21,6 @@ const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const LEVEL_SCENE := preload("res://scene/level_3/level_3.tscn")
 const SHIP := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const INSET_IPHONE: float = 33.75
-const JIDAR_KANAN: float = 17.0
 const JIDAR_ATAS_HUD: float = 6.0
 const LEBAR_HUD: float = 34.0 * 3.0 + 4.0 * 2.0
 
@@ -106,7 +105,7 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 	_semak(not rk.intersects(Rect2(0.0, rb.position.y, rb.size.x, rb.size.y + 4.0)),
 		"%s: lajur HUD kanan tidak bertindih dengan butang build" % tag)
 
-	# 2) Set kapal kekal beranchor atas (sejajar BuildButton).
+	# 2) Set kapal berpusat menegak pada sisi kanan, sama seperti HUD pemain.
 	var kapal: Node = SHIP.instantiate()
 	add_child(kapal)
 	await get_tree().process_frame
@@ -116,11 +115,28 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 	var ada_kapal: bool = kol_kapal != null and kol_kapal.get_child_count() > 0
 	_semak(ada_kapal, "%s: lajur HUD kanan kapal wujud" % tag)
 	if ada_kapal:
-		var rk1: Rect2 = (kol_kapal.get_child(0) as Control).get_global_rect()
-		_semak(_dekat(rk1.get_center().y, rb.get_center().y)
-				and _dekat(kol_kapal.offset_top, JIDAR_KANAN + inset),
-			"%s: butang Board/Inventori kapal sejajar dengan BuildButton (pusat %.2f, atas %.2f)"
-			% [tag, rk1.get_center().y, kol_kapal.offset_top])
+		# Tunjukkan set kapal penuh seperti semasa memandu.
+		kol_kapal.visible = true
+		for anak in kol_kapal.get_children():
+			if anak is Control:
+				(anak as Control).visible = true
+		await get_tree().process_frame
+		kapal.call("_letak_kolum_sisi_tengah")
+		await get_tree().process_frame
+		kapal.call("_letak_kolum_sisi_tengah")
+		await get_tree().process_frame
+		var rk_kapal: Rect2 = kol_kapal.get_global_rect()
+		_semak(_dekat(kol_kapal.anchor_top, 0.5) and _dekat(kol_kapal.anchor_bottom, 0.5)
+				and _dekat(kol_kapal.offset_left, -58.0) and _dekat(kol_kapal.offset_right, -12.0),
+			"%s: anchor tengah menegak dan offset kiri/kanan HUD kapal kekal (kiri %.2f, kanan %.2f)"
+			% [tag, kol_kapal.offset_left, kol_kapal.offset_right])
+		_semak(_dekat(rk_kapal.get_center().y, skrin.y * 0.5),
+			"%s: blok HUD kanan kapal berpusat menegak pada sisi kanan (%.2f vs %.2f)"
+			% [tag, rk_kapal.get_center().y, skrin.y * 0.5])
+		_semak(rk_kapal.position.y >= inset - 0.6
+				and rk_kapal.end.y <= skrin.y - SafeArea.inset_bawah() + 0.6,
+			"%s: blok HUD kanan kapal tidak masuk notch atau safe area bawah (%.2f..%.2f, skrin %.1f)"
+			% [tag, rk_kapal.position.y, rk_kapal.end.y, skrin.y])
 	kapal.queue_free()
 	await _tunggu(40)
 
