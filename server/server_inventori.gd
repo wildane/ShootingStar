@@ -52,6 +52,7 @@ const IKON_ITEM_MENGIKUT_ID := {
 	"item_0043": "res://scene/Item/0043Pistol/Image_pistol.png",
 	"item_0046": "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png",
 	"item_0047": "res://scene/Item/0047Flashlight/flashlight_256.png",
+	"item_0048": "res://scene/Item/0048ElectronicComponent/electronic_component_256.png",
 }
 
 ## Laluan ikon untuk entri inventori/kapal/storage/beg. Utamakan ikon_path,
@@ -113,6 +114,7 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 				"scene_path": str(item.get("scene_path", "")),
 				"kuantiti": 1,
 			}
+			GunUpgradeRef.tampal_upgrade(satu_inv, item)
 			DurabilityRef.siapkan(satu_inv, item)
 			if DurabilityRef.ada(id_item):
 				if i == 0 and DurabilityRef.uid(satu_inv) != "":
@@ -442,6 +444,7 @@ func _muat_inventori() -> void:
 				uid_e = ""
 			if uid_e != "":
 				entri_muat["uid"] = uid_e
+			GunUpgradeRef.tampal_upgrade(entri_muat, e)
 			DurabilityRef.siapkan(entri_muat, e)
 			if e.has("shield_damage"):
 				entri_muat["shield_damage"] = float(e.get("shield_damage", 0.0))

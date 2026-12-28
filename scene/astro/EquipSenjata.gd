@@ -26,6 +26,7 @@ const IKON_FLASHLIGHT: Texture2D = preload("res://scene/Item/0047Flashlight/flas
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 
 const DATA_DRONE: Dictionary = {
 	"drone_ringan": {
@@ -86,6 +87,7 @@ const IKON_MENGIKUT_ID: Dictionary = {
 	"item_0003": "res://scene/Item/0003RawSilica/Image_495.png",
 	"item_0004": "res://scene/Item/0004Geode/Image_129.png",
 	"item_0009": "res://scene/Item/0009Steel/Image_steel.png",
+	"item_0048": "res://scene/Item/0048ElectronicComponent/electronic_component_256.png",
 }
 
 static func adalah_drone(id_item: String) -> bool:
@@ -403,8 +405,10 @@ static func _data_bersih(data: Dictionary, id_item: String) -> Dictionary:
 		"ikon_path": str(data.get("ikon_path", lalai.get("ikon_path", ""))),
 		"scene_path": str(data.get("scene_path", lalai.get("scene_path", ""))),
 		"kuantiti": 1,
-		"durability": clampi(int(data.get("durability", lalai.get("durability", 100))), 0, 100),
+		"durability": maxi(0, int(data.get("durability", lalai.get("durability", 100)))),
 	}
+	GunUpgradeRef.tampal_upgrade(hasil, data)
+	hasil["durability"] = clampi(int(hasil.get("durability", 100)), 0, GunUpgradeRef.maks_dura(hasil))
 	var u_data: String = str(data.get("uid", ""))
 	if u_data != "" and u_data != "<null>":
 		hasil["uid"] = u_data
@@ -469,9 +473,44 @@ static func set_dura_slot(pemain: Node, slot: String, dura: int) -> void:
 	var d: Dictionary = peta.get(s, {})
 	if d.is_empty():
 		return
-	d["durability"] = clampi(dura, 0, 100)
+	var maks_d: int = 100 + GunUpgradeRef.level_dura(d) * GunUpgradeRef.BONUS_SETIAP_LEVEL if str(d.get("id", "")) == GunUpgradeRef.ID_GUN else 100
+	d["durability"] = clampi(dura, 0, maks_d)
 	peta[s] = d
 	pemain.set_meta(META_DATA, peta)
+
+## Kemas kini medan upgrade + durability satu slot equipped (dipakai Upgrade Station).
+static func set_upgrade_slot(pemain: Node, slot: String, data: Dictionary) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var s: String = _normalis_slot(slot)
+	if not SLOTS.has(s):
+		return
+	var id_sem: String = item_slot(pemain, s)
+	if id_sem == "" or not data.is_empty() and str(data.get("id", id_sem)) != id_sem:
+		return
+	var peta: Dictionary = _data_meta(pemain)
+	var d_lama = peta.get(s, null)
+	var d: Dictionary = (d_lama as Dictionary).duplicate(true) if typeof(d_lama) == TYPE_DICTIONARY else data_lalai(id_sem)
+	d["id"] = id_sem
+	GunUpgradeRef.tampal_upgrade(d, data)
+	if data.has("durability"):
+		d["durability"] = clampi(int(data.get("durability", d.get("durability", 100))), 0, GunUpgradeRef.maks_dura(d))
+	peta[s] = _data_bersih(d, id_sem)
+	pemain.set_meta(META_DATA, peta)
+	_selaraskan_pistol(pemain)
+
+## Terapkan peta upgrade equipped dari server MP ({slot: {lamp, upgrade_dura}}).
+static func pakai_upgrade_map(pemain: Node, peta_upg) -> void:
+	if pemain == null or not is_instance_valid(pemain) or typeof(peta_upg) != TYPE_DICTIONARY:
+		return
+	for slot in SLOTS:
+		var s: String = str(slot)
+		if item_slot(pemain, s) == "":
+			continue
+		var upg = (peta_upg as Dictionary).get(s, null)
+		if typeof(upg) != TYPE_DICTIONARY:
+			continue
+		set_upgrade_slot(pemain, s, upg)
 
 static func _id_tangan_sah(id_item: String) -> bool:
 	return adalah_alat_tangan(id_item)
@@ -575,8 +614,10 @@ static func data_untuk_simpan(pemain: Node) -> Dictionary:
 			"nama": nama_kanonik(id_slot, str(d.get("nama", ""))),
 			"ikon_path": str(d.get("ikon_path", "")),
 			"scene_path": str(d.get("scene_path", "")),
-			"durability": clampi(int(d.get("durability", 100)), 0, 100),
+			"durability": clampi(int(d.get("durability", 100)), 0, GunUpgradeRef.maks_dura(d)),
 		}
+		if id_slot == GunUpgradeRef.ID_GUN:
+			GunUpgradeRef.tampal_upgrade(entri_simpan, d)
 		var u_slot: String = str(d.get("uid", ""))
 		if u_slot == "":
 			u_slot = uid_slot(pemain, str(slot))

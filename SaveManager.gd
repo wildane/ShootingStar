@@ -322,6 +322,12 @@ func _kumpul_data_state() -> Dictionary:
 			if DurabilityRef.ada(str(barang.get("id", ""))):
 				entri_inv["durability"] = DurabilityRef.nilai(barang)
 				entri_inv["uid"] = DurabilityRef.pastikan_uid(barang)
+			if str(barang.get("id", "")) == "item_0043":
+				if bool(barang.get("lamp", false)):
+					entri_inv["lamp"] = true
+				var lvl_upg: int = clampi(int(barang.get("upgrade_dura", 0)), 0, 5)
+				if lvl_upg > 0:
+					entri_inv["upgrade_dura"] = lvl_upg
 			if barang.has("shield_damage"):
 				entri_inv["shield_damage"] = float(barang.get("shield_damage", 0.0))
 			data_keseluruhan["inventory_items"].append(entri_inv)
@@ -650,7 +656,15 @@ func load_game(scene_aktif: Node = null):
 				"scene_path": path, "kuantiti": item.get("kuantiti", 1),
 			}
 			if DurabilityRef.ada(str(id_d)):
-				entri_muat["durability"] = clampi(int(item.get("durability", 100)), 0, 100)
+				var maks_muat: int = 100
+				if id_d == "item_0043":
+					if bool(item.get("lamp", false)):
+						entri_muat["lamp"] = true
+					var lvl_muat: int = clampi(int(item.get("upgrade_dura", 0)), 0, 5)
+					if lvl_muat > 0:
+						entri_muat["upgrade_dura"] = lvl_muat
+					maks_muat = 100 + lvl_muat * 10
+				entri_muat["durability"] = clampi(int(item.get("durability", 100)), 0, maks_muat)
 				var uid_muat := str(item.get("uid", "")).strip_edges()
 				if uid_muat != "" and uid_muat != "<null>":
 					entri_muat["uid"] = uid_muat

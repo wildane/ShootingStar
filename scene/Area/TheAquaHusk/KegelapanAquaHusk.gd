@@ -10,11 +10,17 @@ const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
+const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
+const ID_GUN: String = "item_0043"
 const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
 const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/floor_q80.webp")
 const PENUTUP_INSET_PX: float = 3.0
 
 const ID_FLASHLIGHT: String = "item_0047"
+var _sumber_jenis: String = ""
+var _pemain_lampu_gun: Node2D = null
+var _tangan_lampu_gun: String = ""
 ## Topeng alpha penutup luar guna WebP penuh 810x1440.
 ## Nilai lalai ini sama tepat dengan kawasan asal; kawasan sebenar dibaca
 ## daripada nod Area2D KawasanPenuh/KawasanGelap dalam TheAquaHusk.tscn.
@@ -256,18 +262,32 @@ func _kemas_kini(delta: float = 0.0) -> void:
 	if not dalam:
 		_mati_lampu()
 		return
-	var tangan: String = _tangan_pegang(pemain)
-	if tangan == "" or not _durability_ok(pemain, tangan):
+	var sumber: Dictionary = _sumber_cahaya(pemain)
+	var tangan: String = str(sumber.get("tangan", ""))
+	var jenis: String = str(sumber.get("jenis", ""))
+	if tangan == "" or jenis == "":
 		_mati_lampu()
 		return
-	tangan_flashlight = tangan
+	if jenis == "flashlight" and not _durability_ok(pemain, tangan):
+		_mati_lampu()
+		return
+	_sumber_jenis = jenis
+	if jenis == "flashlight":
+		_padam_visual_gun()
+		tangan_flashlight = tangan
+	else:
+		tangan_flashlight = ""
+		_pemain_lampu_gun = pemain
+		_tangan_lampu_gun = tangan
+		PistolVisualRef.set_lampu_menyala(pemain, tangan, true)
 	lampu_menyala = true
 	lampu_bulat.global_position = pos
 	lampu_bulat.visible = true
 	_kira_kon(pemain, tangan)
-	_susut_durability(pemain, tangan, delta)
-	if not _durability_ok(pemain, tangan):
-		_mati_lampu()
+	if jenis == "flashlight":
+		_susut_durability(pemain, tangan, delta)
+		if not _durability_ok(pemain, tangan):
+			_mati_lampu()
 
 
 ## Saiz penutup ikut skrin semasa (kamera/zoom/aspek) + margin, jadi luar
@@ -317,6 +337,27 @@ func _tangan_pegang(pemain: Node) -> String:
 			return str(slot)
 	return ""
 
+## Sumber cahaya: Flashlight dahulu (logik asal), kemudian Gun berlampu.
+func _sumber_cahaya(pemain: Node) -> Dictionary:
+	var t_fl: String = _tangan_pegang(pemain)
+	if t_fl != "":
+		return {"jenis": "flashlight", "tangan": t_fl}
+	var items: Dictionary = EquipSenjataRef.slot_items(pemain)
+	for slot in EquipSenjataRef.SLOTS_TANGAN:
+		if str(items.get(slot, "")) != ID_GUN:
+			continue
+		var d: Dictionary = DurabilityRef.data_alat(pemain, str(slot))
+		if GunUpgradeRef.lamp_terpasang(d) and DurabilityRef.nilai(d) > 0:
+			return {"jenis": "gun", "tangan": str(slot)}
+	return {}
+
+func _padam_visual_gun() -> void:
+	if _pemain_lampu_gun != null and is_instance_valid(_pemain_lampu_gun) and _tangan_lampu_gun != "":
+		PistolVisualRef.set_lampu_menyala(_pemain_lampu_gun, _tangan_lampu_gun, false)
+	_pemain_lampu_gun = null
+	_tangan_lampu_gun = ""
+	_sumber_jenis = ""
+
 
 func _durability_ok(pemain: Node, tangan: String) -> bool:
 	var d: Dictionary = DurabilityRef.data_alat(pemain, tangan)
@@ -343,7 +384,7 @@ func _susut_durability(pemain: Node, tangan: String, delta: float) -> void:
 
 func _kira_kon(pemain: Node, tangan: String) -> void:
 	var arah: Vector2 = GunAutoFireRef.arah_hadap(pemain)
-	var asal: Vector2 = FlashlightVisualRef.muncung_dunia(pemain, tangan)
+	var asal: Vector2 = PistolVisualRef.muncung_dunia(pemain, tangan) if _sumber_jenis == "gun" else FlashlightVisualRef.muncung_dunia(pemain, tangan)
 	muncung_kon = asal
 	var ruang: PhysicsDirectSpaceState2D = null
 	if is_inside_tree() and get_world_2d() != null:
@@ -379,6 +420,7 @@ func _kira_kon(pemain: Node, tangan: String) -> void:
 
 
 func _mati_lampu() -> void:
+	_padam_visual_gun()
 	lampu_menyala = false
 	tangan_flashlight = ""
 	_masa_susut = 0.0

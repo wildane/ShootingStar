@@ -1,0 +1,119 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scene/level_3/build_system/upgrade_station/upgrade_station_actual.gd" id="1_upg"]
+[ext_resource type="Texture2D" path="res://scene/level_3/build_system/upgrade_station/upgrade_station_icon.svg" id="2_upg"]
+[ext_resource type="Script" path="res://scene/level_3/build_system/SaveComponent.gd" id="3_save"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(20, 12.5)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_area"]
+size = Vector2(20, 16.25)
+
+[node name="StaticBody2D" type="StaticBody2D" groups=["Furniture", "UpgradeStation"]]
+y_sort_enabled = true
+collision_layer = 3
+collision_mask = 0
+script = ExtResource("1_upg")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+position = Vector2(0, -8)
+scale = Vector2(0.05, 0.05)
+texture = ExtResource("2_upg")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -8)
+shape = SubResource("RectangleShape2D_body")
+
+[node name="Area2D" type="Area2D" parent="."]
+collision_layer = 3
+collision_mask = 3
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Area2D"]
+position = Vector2(0, -8)
+shape = SubResource("RectangleShape2D_area")
+metadata/_edit_lock_ = true
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+layer = 200
+
+[node name="Pusat" type="CenterContainer" parent="CanvasLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MenuUI" type="PanelContainer" parent="CanvasLayer/Pusat"]
+custom_minimum_size = Vector2(264, 472)
+layout_mode = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Header" type="Control" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Tajuk" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/Header"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+text = "Upgrade Station"
+horizontal_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="LabelStatus" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/Header"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -86.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 7
+theme_override_colors/font_color = Color(0.5, 0.95, 0.62, 1)
+text = "Ready"
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Isi" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 370)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="ButtonTutup" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Close"
+
+[node name="ButtonDemolish" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Demolish"
+
+[node name="SaveComponent" type="Node" parent="."]
+script = ExtResource("3_save")

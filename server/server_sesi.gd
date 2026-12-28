@@ -106,6 +106,8 @@ func _ready() -> void:
 	_muat_research_plan()
 	_muat_factory()
 	_muat_factory_plan()
+	_muat_upgrade_station_pemain()
+	_muat_upgrade_station_plan()
 	_muat_kapal()
 	_muat_beg()
 	_muat_identiti_server()
@@ -171,7 +173,7 @@ func _spawn_mob_uji_gun(tambah_los: bool = false) -> void:
 func _pos_awal_pemain_baru() -> Dictionary:
 	return {"x": PlatformSpawnRef.POSISI_SPAWN.x, "y": PlatformSpawnRef.POSISI_SPAWN.y, "state": "base",
 		"aurora": 0, "peralatan": {}, "tool_weapon": {},
-		"peralatan_dura": {}, "tool_weapon_dura": {},
+		"peralatan_dura": {}, "tool_weapon_dura": {}, "tool_weapon_upgrade": {},
 		"jantina": "lelaki", "kepala": 87}
 
 ## Cipta rekod klien baharu untuk satu pengangkutan (ws atau enet).
@@ -198,6 +200,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"tool_weapon": {},
 		"peralatan_dura": {},
 		"tool_weapon_dura": {},
+		"tool_weapon_upgrade": {},
 		"equip_rev": 0,
 		"mayat_id": 0,
 		"mayat_masa": 0.0,
@@ -730,6 +733,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_klien[id]["tool_weapon_dura"] = rekod.get("tool_weapon_dura", {}) if typeof(rekod.get("tool_weapon_dura", {})) == TYPE_DICTIONARY else {}
 						_klien[id]["peralatan_uid"] = rekod.get("peralatan_uid", {}) if typeof(rekod.get("peralatan_uid", {})) == TYPE_DICTIONARY else {}
 						_klien[id]["tool_weapon_uid"] = rekod.get("tool_weapon_uid", {}) if typeof(rekod.get("tool_weapon_uid", {})) == TYPE_DICTIONARY else {}
+						_klien[id]["tool_weapon_upgrade"] = rekod.get("tool_weapon_upgrade", {}) if typeof(rekod.get("tool_weapon_upgrade", {})) == TYPE_DICTIONARY else {}
 						_klien[id]["jantina"] = "perempuan" if str(rekod.get("jantina", "lelaki")).to_lower() == "perempuan" else "lelaki"
 						var kp_rekod := int(rekod.get("kepala", 87))
 						_klien[id]["kepala"] = kp_rekod if kp_rekod >= 81 and kp_rekod <= 90 else 87
@@ -1092,6 +1096,18 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_kitchen_demolish(id, data)
 		"kitchen_aksi":
 			_kitchen_aksi(id, data)
+		"upgrade_station_plan":
+			_upgrade_station_plan(id, data)
+		"upgrade_station_plan_hapus":
+			_upgrade_station_plan_hapus(id, data)
+		"upgrade_station_bina":
+			_upgrade_station_bina(id, data)
+		"upgrade_station_repair":
+			_upgrade_station_repair(id, data)
+		"upgrade_station_demolish":
+			_upgrade_station_demolish(id, data)
+		"upgrade_station_aksi":
+			_upgrade_station_aksi(id, data)
 		"storage_plan":
 			_storage_plan(id, data)
 		"storage_plan_hapus":
@@ -1479,6 +1495,8 @@ func _exit_tree() -> void:
 	_simpan_charging_station_plan()
 	_simpan_fabricator_pemain()
 	_simpan_fabricator_plan()
+	_simpan_upgrade_station_plan()
+	_simpan_upgrade_station_pemain()
 	_simpan_kitchen_pemain()
 	_simpan_kitchen_plan()
 	_simpan_storage()

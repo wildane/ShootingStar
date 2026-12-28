@@ -21,6 +21,7 @@
 [ext_resource type="Texture2D" uid="uid://ccrv5i42dn76h" path="res://scene/level_3/build_system/SolarModule/Image_43.png" id="15_ad8n0"]
 [ext_resource type="Texture2D" path="res://scene/level_3/build_system/turret/TurretIcon.png" id="46_turret"]
 [ext_resource type="Texture2D" path="res://scene/level_3/build_system/storage/StorageIcon.svg" id="47_storage"]
+[ext_resource type="Texture2D" path="res://scene/level_3/build_system/upgrade_station/upgrade_station_icon.svg" id="48_upgrade"]
 [ext_resource type="Texture2D" uid="uid://b63du44vwlasy" path="res://scene/level_3/build_system/PowerInverter/Image_127.png" id="16_2w3p3"]
 [ext_resource type="Texture2D" uid="uid://bvxvqs4bp7q85" path="res://scene/WeaponAttachment/weapon_attachment_default.png" id="16_hr2ua"]
 [ext_resource type="Script" uid="uid://buqleo35c8ejd" path="res://scene/WeaponAttachment/Drone/DroneDeployer.gd" id="18_6tocp"]
@@ -265,6 +266,17 @@ icon_alignment = 1
 expand_icon = true
 script = ExtResource("10_sed1p")
 metadata/_edit_lock_ = true
+
+[node name="UpgradeStationButton" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer/BuildSystem/HBoxContainer/ItemsPanel/MarginContainer/HBoxContainer" unique_id=1630271306]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+icon = ExtResource("48_upgrade")
+flat = true
+icon_alignment = 1
+expand_icon = true
+script = ExtResource("14_rnch0")
+PREVIEW = "res://scene/level_3/build_system/upgrade_station/UpgradeStation_Preview.tscn"
+ACTUAL = "res://scene/level_3/build_system/upgrade_station/UpgradeStation_Actual.tscn"
 
 [node name="SmelterButton" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer/BuildSystem/HBoxContainer/ItemsPanel/MarginContainer/HBoxContainer"]
 custom_minimum_size = Vector2(32, 32)

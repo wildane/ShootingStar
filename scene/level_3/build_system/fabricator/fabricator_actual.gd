@@ -28,6 +28,9 @@ const LALUAN_FLASHLIGHT := "res://scene/Item/0047Flashlight/0047Flashlight.tscn"
 const ID_OXYGEN := "item_0011"
 const IKON_OXYGEN := "res://scene/Item/0011OxygenCan/Image_oxygen_can.png"
 const ID_SILICA := "item_0003"
+const ID_ELECTRONIC := "item_0048"
+const IKON_ELECTRONIC := "res://scene/Item/0048ElectronicComponent/electronic_component_256.png"
+const LALUAN_ELECTRONIC := "res://scene/Item/0048ElectronicComponent/ElectronicComponent.tscn"
 
 
 func _ready() -> void:
@@ -115,6 +118,17 @@ func _ready() -> void:
 		],
 		"keluaran": [
 			{"id": ID_FLASHLIGHT, "nama": "Flashlight", "kuantiti": 1, "ikon": IKON_FLASHLIGHT, "scene_path": LALUAN_FLASHLIGHT},
+		],
+	})
+	# Electronic Component: 1 Steel + 1 Raw Silica, indeks 13 sepadan server MP.
+	senarai_resipi.append({
+		"nama": "Electronic Component",
+		"bahan": [
+			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
+			{"id": ID_SILICA, "nama": "Raw Silica", "kuantiti": 1, "ikon": IKON_SILIKA},
+		],
+		"keluaran": [
+			{"id": ID_ELECTRONIC, "nama": "Electronic Component", "kuantiti": 1, "ikon": IKON_ELECTRONIC, "scene_path": LALUAN_ELECTRONIC},
 		],
 	})
 	# Fail scene hanya ada 4 kad asas (KadSteel..KadPil). Klon kad untuk
@@ -216,6 +230,7 @@ func _senarai_nama_kad() -> Array:
 	nama.append("KadPickaxe")
 	nama.append("KadDrill")
 	nama.append("KadFlashlight")
+	nama.append("KadElectronic")
 	return nama
 
 
@@ -233,6 +248,7 @@ func _sediakan_kad_aurora() -> void:
 	senarai_kad.append("KadPickaxe")
 	senarai_kad.append("KadDrill")
 	senarai_kad.append("KadFlashlight")
+	senarai_kad.append("KadElectronic")
 	for nama in senarai_kad:
 		if bekas.get_node_or_null(str(nama)) != null:
 			continue

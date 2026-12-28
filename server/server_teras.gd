@@ -1,6 +1,7 @@
 extends Node
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
@@ -641,6 +642,7 @@ func _rekod_lokasi_dari_klien(klien: Dictionary, equip_dipindah: bool = true) ->
 		"tool_weapon": _normalis_tool_weapon_mp(klien.get("tool_weapon", {})),
 		"peralatan_dura": klien.get("peralatan_dura", {}) if typeof(klien.get("peralatan_dura", {})) == TYPE_DICTIONARY else {},
 		"tool_weapon_dura": klien.get("tool_weapon_dura", {}) if typeof(klien.get("tool_weapon_dura", {})) == TYPE_DICTIONARY else {},
+		"tool_weapon_upgrade": klien.get("tool_weapon_upgrade", {}) if typeof(klien.get("tool_weapon_upgrade", {})) == TYPE_DICTIONARY else {},
 		"peralatan_uid": klien.get("peralatan_uid", {}) if typeof(klien.get("peralatan_uid", {})) == TYPE_DICTIONARY else {},
 		"tool_weapon_uid": klien.get("tool_weapon_uid", {}) if typeof(klien.get("tool_weapon_uid", {})) == TYPE_DICTIONARY else {},
 		"equip_dipindah": equip_dipindah,
@@ -811,6 +813,7 @@ func _muat_lokasi() -> void:
 				"tool_weapon": v.get("tool_weapon", {}),
 				"peralatan_dura": v.get("peralatan_dura", {}),
 				"tool_weapon_dura": v.get("tool_weapon_dura", {}),
+				"tool_weapon_upgrade": v.get("tool_weapon_upgrade", {}),
 				"peralatan_uid": v.get("peralatan_uid", {}),
 				"tool_weapon_uid": v.get("tool_weapon_uid", {}),
 				"jantina": v.get("jantina", "lelaki"),

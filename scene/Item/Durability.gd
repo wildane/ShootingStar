@@ -50,6 +50,7 @@ const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const PenandaRef := preload("res://scene/Item/PenandaDurability.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 
 static var _uid_kaunter: int = 0
 
@@ -125,28 +126,34 @@ static func cari_indeks_identiti(senarai, data) -> int:
 			return i
 	return -1
 
+## Had durability untuk item ini: 100 asas, Gun berupgrade sehingga 150.
+static func maks(data) -> int:
+	if typeof(data) == TYPE_DICTIONARY:
+		return GunUpgradeRef.maks_dura(data)
+	return MAX
+
 static func nilai(data) -> int:
 	if typeof(data) != TYPE_DICTIONARY:
 		return MAX
 	var d: Dictionary = data
 	if not ada(str(d.get("id", ""))):
 		return MAX
-	return clampi(int(d.get("durability", MAX)), 0, MAX)
+	return clampi(int(d.get("durability", MAX)), 0, maks(d))
 
 static func set_nilai(data: Dictionary, nilai_baru: int) -> void:
 	if not ada(str(data.get("id", ""))):
 		return
-	data["durability"] = clampi(nilai_baru, 0, MAX)
+	data["durability"] = clampi(nilai_baru, 0, maks(data))
 
 ## Pastikan item durable ada medan durability (item lama = 100).
 static func siapkan(data: Dictionary, sumber: Dictionary = {}) -> Dictionary:
 	if not data.is_empty() and ada(str(data.get("id", ""))):
 		if not data.has("durability"):
 			if not sumber.is_empty() and sumber.has("durability"):
-				data["durability"] = clampi(int(sumber.get("durability", MAX)), 0, MAX)
+				data["durability"] = int(sumber.get("durability", MAX))
 			else:
-				data["durability"] = MAX
-		data["durability"] = clampi(int(data.get("durability", MAX)), 0, MAX)
+				data["durability"] = maks(data)
+		data["durability"] = clampi(int(data.get("durability", maks(data))), 0, maks(data))
 		if uid(data) == "" and not sumber.is_empty():
 			var u_src: String = uid(sumber)
 			if u_src != "":
@@ -366,7 +373,7 @@ static func boleh_scrap(resipi_list: Array, id_item: String) -> bool:
 static func teks_butiran(data: Dictionary) -> String:
 	if not ada(str(data.get("id", ""))):
 		return ""
-	return " - Durability %d/%d" % [nilai(data), MAX]
+	return " - Durability %d/%d" % [nilai(data), maks(data)]
 
 ## Lampirkan bar kecil + overlay retak pada slot (saiz slot tidak berubah).
 static func pasang_penanda(slot: Control, data: Dictionary) -> void:

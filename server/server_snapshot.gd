@@ -1,4 +1,4 @@
-extends "res://server/server_factory.gd"
+extends "res://server/server_upgrade_station.gd"
 
 ## Modul snapshot server: snapshot binaan lengkap untuk klien lewat join.
 
@@ -117,5 +117,15 @@ func _hantar_snapshot_binaan(id: int) -> void:
 	penyelidikan.erase("kesan")
 	var factory := _factory_snapshot()
 	var plan_factory := _factory_snapshot_plan()
-	_hantar(id, _snap_berikut({"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "fabricator_neutral": fabricator_neutral, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "kitchen_neutral": kitchen_neutral, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret, "research": research, "plan_research": plan_research, "penyelidikan": penyelidikan, "factory": factory, "plan_factory": plan_factory}))
+	var upgrade_station := []
+	for s in _upgrade_station:
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		upgrade_station.append({"x": float(s.get("x", 0.0)), "y": float(s.get("y", 0.0)), "hp": int(s.get("hp", RepairStrukturRef.HP_LALAI))})
+	var plan_upgrade_station := []
+	for p in _plan_upgrade_station:
+		if typeof(p) != TYPE_DICTIONARY:
+			continue
+		plan_upgrade_station.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
+	_hantar(id, _snap_berikut({"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "fabricator_neutral": fabricator_neutral, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "kitchen_neutral": kitchen_neutral, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret, "research": research, "plan_research": plan_research, "penyelidikan": penyelidikan, "factory": factory, "plan_factory": plan_factory, "upgrade_station": upgrade_station, "plan_upgrade_station": plan_upgrade_station}))
 

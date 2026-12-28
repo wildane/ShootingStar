@@ -32,6 +32,7 @@ const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const SeretInventoriRef := preload("res://scene/ui/SeretInventori.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
@@ -1478,7 +1479,7 @@ func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
 	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var tekstur = data.get("ikon")
+	var tekstur = GunUpgradeRef.ikon(data)
 	if tekstur is Texture2D:
 		ikon.texture = tekstur
 	jidar.add_child(ikon)
@@ -3780,7 +3781,7 @@ func _kemas_kini_slot_ganti() -> void:
 				ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				node_ikon_penuh(ikon)
 				# Ikon mengisi slot penuh (label disembunyikan bila berisi).
-				var tekstur = data.get("ikon")
+				var tekstur = GunUpgradeRef.ikon(data)
 				if tekstur is Texture2D:
 					ikon.texture = tekstur
 				ruang.add_child(ikon)

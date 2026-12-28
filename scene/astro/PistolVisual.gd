@@ -13,6 +13,10 @@ const SKALA_LALAI: float = 0.037
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
+const TEKSTUR_LAMPU_OFF: Texture2D = preload("res://scene/astro/gun_lamp_unlit.png")
+const TEKSTUR_LAMPU_ON: Texture2D = preload("res://scene/astro/gun_lamp_lit.png")
+const META_LAMPU_GUN: String = "lampu_gun_tangan"
 ## Titik pegangan tangan kanan dalam piksel bingkai sumber, relatif pusat
 ## bingkai (400x330 base / 400x450 angkasa). Nilai dipilih pada tepi luar
 ## sarung tangan kanan supaya pistol berada di luar siluet badan dan tidak
@@ -37,6 +41,7 @@ var _disembunyi_reload: bool = false
 var _senarai_reload: Array = []
 var _indeks_reload: int = 0
 var _durasi_reload: float = 0.0
+var _lampu: Sprite2D = null
 
 
 ## Mula animasi reload untuk pemain (tempatan atau jauh dalam MP).
@@ -131,9 +136,38 @@ static func set_senjata(pemain: Node, id_item: String, tangan: String = "") -> v
 		kiri.call("_matikan_visual")
 
 
+## Posisi muncung lampu Gun dalam koordinat dunia (untuk cahaya kawasan gelap).
+static func muncung_dunia(pemain: Node, tangan: String) -> Vector2:
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return Vector2.ZERO
+	for nama in ["Pistol", "PistolKiri"]:
+		var nod = pemain.get_node_or_null(nama)
+		if nod == null or not is_instance_valid(nod) or not (nod is Node2D):
+			continue
+		if str(nod.get("_tangan_tetap")) != tangan:
+			continue
+		if nod.has_method("_kemas_kini"):
+			nod.call("_kemas_kini")
+		if nod.has_method("posisi_muncung"):
+			var p = nod.call("posisi_muncung")
+			if p is Vector2:
+				return p
+	return (pemain as Node2D).global_position
+
+## Nyalakan/padamkan visual lampu pada pistol dalam tangan (dipanggil kawasan gelap).
+static func set_lampu_menyala(pemain: Node, tangan: String, menyala: bool) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	pemain.set_meta(META_LAMPU_GUN, tangan if menyala and (tangan == "left_hand" or tangan == "right_hand") else "")
+	for nama in ["Pistol", "PistolKiri"]:
+		var nod = pemain.get_node_or_null(nama)
+		if nod != null and is_instance_valid(nod) and nod.has_method("_kemas_kini"):
+			nod.call("_kemas_kini")
+
 func _ready() -> void:
 	texture = TEKSTUR_PISTOL
 	centered = true
+	_sediakan_lampu()
 	# Di atas lapisan Aurora/cutout (z mutlak 12) dan SpriteAlat (z 1)
 	# supaya pistol kekal kelihatan walaupun memakai suit Aurora.
 	z_index = 3
@@ -154,7 +188,41 @@ func _sediakan(tangan_baru: String, kawal_tembak: bool) -> void:
 	_kawal_tembak = kawal_tembak
 
 
+func _sediakan_lampu() -> void:
+	if _lampu != null and is_instance_valid(_lampu):
+		return
+	_lampu = Sprite2D.new()
+	_lampu.name = "LampuGun"
+	_lampu.texture = TEKSTUR_LAMPU_OFF
+	_lampu.centered = true
+	_lampu.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_lampu.position = Vector2(82.0, 26.0)
+	_lampu.scale = Vector2(0.62, 0.62)
+	_lampu.visible = false
+	add_child(_lampu)
+
+func _kemas_lampu(pemain: Node) -> void:
+	_sediakan_lampu()
+	if _lampu == null or not is_instance_valid(_lampu):
+		return
+	var data: Dictionary = DurabilityRef.data_alat(pemain, _tangan_tetap) if pemain != null else {}
+	var ada_lampu: bool = GunUpgradeRef.lamp_terpasang(data)
+	if not ada_lampu:
+		_lampu.visible = false
+		return
+	var menyala: bool = str(pemain.get_meta(META_LAMPU_GUN, "")) == _tangan_tetap
+	_lampu.texture = TEKSTUR_LAMPU_ON if menyala else TEKSTUR_LAMPU_OFF
+	_lampu.visible = not _disembunyi_reload
+
+## Posisi lens lampu dalam koordinat dunia untuk pistol ini.
+func posisi_muncung() -> Vector2:
+	if _lampu != null and is_instance_valid(_lampu) and _lampu.visible:
+		return _lampu.to_global(Vector2(28.0, 0.0))
+	return to_global(Vector2(96.0, 8.0))
+
 func _matikan_visual() -> void:
+	if _lampu != null and is_instance_valid(_lampu):
+		_lampu.visible = false
 	_aktif = false
 	_disembunyi_reload = false
 	visible = false
@@ -520,6 +588,7 @@ func _kemas_kini() -> void:
 		var ke_sasaran: Vector2 = pemain.to_local((_sasaran as Node2D).global_position) - position
 		if ke_sasaran.length() > 0.001:
 			rotation = ke_sasaran.angle()
+	_kemas_lampu(pemain)
 
 
 ## Gerak kepala untuk bingkai animasi semasa (idle/jalan/terapung).

@@ -1,0 +1,388 @@
+extends Node2D
+
+## Ujian headless Upgrade Station (SP + logik server MP):
+## - Kos lampu 1 Flashlight + 1 Electronic Component + 2 Steel.
+## - Durability +10 setiap level (1 Steel + 1 Electronic), maks 5 level (+50).
+## - Ikon Gun bertukar kepada Image_pistol_lamp.png bila lampu terpasang.
+## - Gun dalam beg dan Gun equipped boleh diupgrade guna logik GunUpgrade sama.
+## - Panel UI 264x472, English, kos bina 6 Basic Iron Ore + 2 Steel.
+## - Server MP guna GunUpgrade + simpan peta tool_weapon_upgrade.
+## - Upgrade kekal selepas simpan/muat equipment (SP) dan rekod lokasi (MP).
+
+const STESEN := preload("res://scene/level_3/build_system/upgrade_station/UpgradeStation_Actual.tscn")
+const GunRef := preload("res://scene/astro/GunUpgrade.gd")
+const DurRef := preload("res://scene/Item/Durability.gd")
+const EquipRef := preload("res://scene/astro/EquipSenjata.gd")
+const PenandaRef := preload("res://scene/Item/PenandaDurability.gd")
+const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const ServerResipiRef := preload("res://server/server_resipi.gd")
+const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
+const IKON_GUN_LAMP := "res://scene/Item/0043Pistol/Image_pistol_lamp.png"
+const IKON_EC := "res://scene/Item/0048ElectronicComponent/electronic_component_256.png"
+const FAIL_INVENTORI := "user://pemain_inventori.json"
+
+class WsPalsu extends RefCounted:
+	var mesej: Array = []
+	func get_ready_state() -> int:
+		return WebSocketPeer.STATE_OPEN
+	func send_text(teks: String) -> int:
+		var data = JSON.parse_string(teks)
+		if typeof(data) == TYPE_DICTIONARY:
+			mesej.append(data)
+		return OK
+
+var lulus: bool = true
+var _simpan_inv: Array = []
+var _sd_inv: Variant = null
+
+
+func _ready() -> void:
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		_simpan_inv = inv.senarai_barang.duplicate(true)
+	if FileAccess.file_exists(FAIL_INVENTORI):
+		_sd_inv = FileAccess.get_file_as_bytes(FAIL_INVENTORI)
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _item(id: String, nama: String, q: int = 1, dura: int = -1, uid: String = "") -> Dictionary:
+	var d: Dictionary = {
+		"id": id, "nama": nama, "ikon": null, "ikon_path": "",
+		"scene_path": "", "kuantiti": q,
+	}
+	if dura >= 0:
+		d["durability"] = dura
+	if uid != "":
+		d["uid"] = uid
+	return d
+
+
+func _srv_item(id: String, nama: String, q: int = 1, dura: int = -1, uid: String = "") -> Dictionary:
+	var d: Dictionary = {
+		"id": id, "nama": nama, "ikon": "", "ikon_path": "",
+		"scene_path": "", "kuantiti": q,
+	}
+	if dura >= 0:
+		d["durability"] = dura
+		d["uid"] = uid if uid != "" else "uid_" + id
+	elif uid != "":
+		d["uid"] = uid
+	return d
+
+
+func _set_inv(senarai: Array) -> void:
+	var inv = get_node_or_null("/root/InventoryManager")
+	inv.set("_memulihkan", true)
+	inv.set("senarai_barang", senarai.duplicate(true))
+	inv.set("_memulihkan", false)
+	inv.inventory_dikemaskini.emit()
+
+
+func _jumlah(senarai: Array, id: String) -> int:
+	var n: int = 0
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			n += int(e.get("kuantiti", 0))
+	return n
+
+
+func _ada_gun(senarai: Array, uid: String = "") -> Dictionary:
+	for e in senarai:
+		if typeof(e) != TYPE_DICTIONARY or str(e.get("id", "")) != "item_0043":
+			continue
+		if uid == "" or DurRef.uid(e) == uid:
+			return e
+	return {}
+
+
+func _mesej_equip_dura(ws: WsPalsu) -> Dictionary:
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "equip_dura":
+			return m
+	return {}
+
+
+func _jalan() -> void:
+	await get_tree().process_frame
+	await _uji_logik()
+	_uji_resipi()
+	await _uji_stesen_sp()
+	await _uji_server_mp()
+	# Pulihkan inventori.
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		inv.set("_memulihkan", true)
+		inv.set("senarai_barang", _simpan_inv.duplicate(true))
+		inv.set("_memulihkan", false)
+		inv.inventory_dikemaskini.emit()
+	if _sd_inv != null:
+		var f := FileAccess.open(FAIL_INVENTORI, FileAccess.WRITE)
+		if f != null:
+			f.store_buffer(_sd_inv)
+			f.close()
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = false
+	print("SELESAI UPGRADE STATION: %s" % ("LULUS" if lulus else "GAGAL"))
+	get_tree().quit(0 if lulus else 1)
+
+
+func _uji_logik() -> void:
+	_semak(ResourceLoader.exists(IKON_EC), "L1: Ikon Electronic Component wujud")
+	var g: Dictionary = {"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 100, "uid": "g1"}
+	_semak(GunRef.kos_lamp().size() == 3 and GunRef.kos_lamp()[0]["id"] == "item_0047" \
+			and int(GunRef.kos_lamp()[0]["kuantiti"]) == 1 \
+			and GunRef.kos_lamp()[1]["id"] == "item_0048" and int(GunRef.kos_lamp()[1]["kuantiti"]) == 1 \
+			and GunRef.kos_lamp()[2]["id"] == "item_0009" and int(GunRef.kos_lamp()[2]["kuantiti"]) == 2,
+		"L2: Kos lampu = 1 Flashlight + 1 Electronic Component + 2 Steel")
+	_semak(GunRef.kos_dura().size() == 2 and GunRef.kos_dura()[0]["id"] == "item_0009" \
+			and int(GunRef.kos_dura()[1]["kuantiti"]) == 1 and GunRef.kos_dura()[1]["id"] == "item_0048",
+		"L3: Kos durability = 1 Steel + 1 Electronic Component per level")
+	var bahan: Array = [_item("item_0047", "Flashlight", 1), _item("item_0048", "Electronic Component", 1), _item("item_0009", "Steel", 2)]
+	var kurang: Array = [_item("item_0047", "Flashlight", 1), _item("item_0009", "Steel", 2)]
+	_semak(not bool(GunRef.cuba_aksi(g, kurang, "lamp").get("ok", true)) and not bool(g.get("lamp", false)),
+		"L4: Gagal pasang lampu bila Electronic Component tiada (data tak berubah)")
+	var r: Dictionary = GunRef.cuba_aksi(g, bahan, "lamp")
+	_semak(bool(r.get("ok", false)) and GunRef.lamp_terpasang(g) and bahan.is_empty(),
+		"L5: Lampu terpasang dan semua bahan ditolak")
+	_semak(GunRef.ikon(g).resource_path == IKON_GUN_LAMP \
+			and GunRef.ikon({"id": "item_0043", "lamp": false}).resource_path == IKON_GUN,
+		"L6: Ikon Gun bertukar kepada Image_pistol_lamp.png bila lampu terpasang")
+	_semak(not bool(GunRef.cuba_aksi(g, [_item("item_0047", "Flashlight", 1)], "lamp").get("ok", true)),
+		"L7: Lampu tidak boleh dipasang dua kali")
+	var g2: Dictionary = {"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 100}
+	var stok: Array = []
+	for i in 10:
+		stok.append(_item("item_0009", "Steel", 1))
+		stok.append(_item("item_0048", "Electronic Component", 1))
+	var semua_ok: bool = true
+	for i in 5:
+		var rr: Dictionary = GunRef.cuba_aksi(g2, stok, "dura")
+		if not bool(rr.get("ok", false)):
+			semua_ok = false
+	var r6: Dictionary = GunRef.cuba_aksi(g2, stok, "dura")
+	_semak(semua_ok and GunRef.level_dura(g2) == 5 and GunRef.maks_dura(g2) == 150 \
+			and int(g2.get("durability", 0)) == 150 \
+			and not bool(r6.get("ok", true)) and str(r6.get("sebab", "")) == "Max durability upgrade",
+		"L8: 5 level durability (+10 setiap satu, had 150); level ke-6 ditolak")
+	_semak(DurRef.maks(g2) == 150 and DurRef.nilai({"id": "item_0043", "durability": 999, "upgrade_dura": 1}) == 110,
+		"L9: Durability.gd clamp ikut had per-item")
+	# Badge L: node PenandaDurability menerima data Gun berlampu tanpa ralat.
+	var penanda = PenandaRef.new()
+	penanda.size = Vector2(32, 32)
+	penanda.set("data", g)
+	add_child(penanda)
+	await get_tree().process_frame
+	_semak(penanda.has_method("_lukis_lencana_l") and GunRef.lamp_terpasang(penanda.get("data")),
+		"L10: PenandaDurability ada lukisan badge L untuk Gun berlampu")
+
+
+func _uji_resipi() -> void:
+	var resipi: Array = ServerResipiRef.FABRICATOR_RESIPI
+	_semak(resipi.size() == 14 and str(resipi[13].get("nama", "")) == "Electronic Component" \
+			and str(resipi[13].get("keluaran", [])[0].get("id", "")) == "item_0048" \
+			and ResourceLoader.exists(str(resipi[13].get("keluaran", [])[0].get("ikon", ""))),
+		"L11: Resipi Fabricator MP indeks 13 = Electronic Component (item_0048)")
+
+
+func _uji_stesen_sp() -> void:
+	var stesen := STESEN.instantiate() as Node2D
+	add_child(stesen)
+	await get_tree().process_frame
+	var menu: PanelContainer = stesen.get("menu_ui")
+	_semak(menu != null and menu.custom_minimum_size == Vector2(264, 472),
+		"SP1: Panel Upgrade Station saiz 264x472 macam Fabricator")
+	_semak(str(stesen.get_node("CanvasLayer/Pusat/MenuUI/VBoxContainer/Header/Tajuk").text) == "Upgrade Station" \
+			and str(stesen.get_node("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup").text) == "Close" \
+			and str(stesen.get_node("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish").text) == "Demolish",
+		"SP2: UI English (tajuk, Close, Demolish)")
+	var kos: Array = stesen.call("kos_bina_data")
+	_semak(kos.size() == 2 and str(kos[0]["id"]) == "item_0001" and int(kos[0]["jumlah"]) == 6 \
+			and str(kos[1]["id"]) == "item_0009" and int(kos[1]["jumlah"]) == 2,
+		"SP3: Kos bina = 6 Basic Iron Ore + 2 Steel")
+	# Gun dalam beg.
+	_set_inv([
+		_item("item_0043", "Basic EVA Blaster", 1, 100, "spg"),
+		_item("item_0047", "Flashlight", 1),
+		_item("item_0048", "Electronic Component", 4),
+		_item("item_0009", "Steel", 8),
+	])
+	stesen.call("_kemas_kini_ui")
+	_semak((stesen.get("_senarai") as Array).size() == 1, "SP4: Stesen jumpa 1 Gun dalam inventori")
+	stesen.call("_jalankan_aksi", "lamp")
+	var g: Dictionary = _ada_gun(get_node("/root/InventoryManager").senarai_barang, "spg")
+	_semak(GunRef.lamp_terpasang(g) and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0047") == 0 \
+			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0048") == 3 \
+			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 6,
+		"SP5: Lampu dipasang pada Gun dalam beg; 1 Flashlight + 1 Electronic + 2 Steel ditolak")
+	stesen.call("_kemas_kini_ui")
+	var ikon: TextureRect = stesen.get("_ikon_gun")
+	_semak(ikon.texture != null and ikon.texture.resource_path == IKON_GUN_LAMP,
+		"SP6: Ikon Gun di panel bertukar kepada versi berlampu")
+	stesen.call("_jalankan_aksi", "dura")
+	g = _ada_gun(get_node("/root/InventoryManager").senarai_barang, "spg")
+	_semak(GunRef.level_dura(g) == 1 and int(g.get("durability", 0)) == 110 \
+			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 5 \
+			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0048") == 2,
+		"SP7: Durability Gun naik ke Lv1 (110) dan tolak 1 Steel + 1 Electronic")
+	# Gun equipped.
+	var pemain := Node2D.new()
+	pemain.add_to_group("Player")
+	pemain.set_meta("local", true)
+	add_child(pemain)
+	EquipRef.set_slot(pemain, "right_hand", "item_0043",
+		{"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 110, "lamp": true, "upgrade_dura": 2, "uid": "eq1"})
+	_set_inv([_item("item_0009", "Steel", 3), _item("item_0048", "Electronic Component", 3)])
+	stesen.call("_kemaskini_pilihan_semasa")
+	stesen.call("_kemas_kini_ui")
+	var senarai: Array = stesen.get("_senarai")
+	_semak(senarai.size() == 1 and str(senarai[0].get("sumber", "")) == "equip" \
+			and str(senarai[0].get("slot", "")) == "right_hand",
+		"SP8: Stesen jumpa Gun equipped di Right Hand")
+	stesen.call("_jalankan_aksi", "dura")
+	var d_eq: Dictionary = EquipRef.data_slot(pemain, "right_hand")
+	_semak(int(d_eq.get("upgrade_dura", 0)) == 3 and int(d_eq.get("durability", 0)) == 120 \
+			and bool(d_eq.get("lamp", false)),
+		"SP9: Upgrade durability Gun equipped Lv2->Lv3 (120) dan lampu kekal")
+	# Simpan/muat equipment: upgrade mesti kekal.
+	var simpan: Dictionary = EquipRef.data_untuk_simpan(pemain)
+	var pemain2 := Node2D.new()
+	add_child(pemain2)
+	EquipRef.set_slot_items(pemain2, {"right_hand": "item_0043"}, {"right_hand": simpan.get("right_hand", {})})
+	var d_muat: Dictionary = EquipRef.data_slot(pemain2, "right_hand")
+	_semak(bool(d_muat.get("lamp", false)) and int(d_muat.get("upgrade_dura", 0)) == 3 \
+			and int(d_muat.get("durability", 0)) == 120,
+		"SP10: Simpan/muat equipment SP mengekalkan lamp, upgrade_dura dan durability 120")
+	# Visual lampu pada sprite Gun dalam tangan: padam di luar, nyala dalam gelap.
+	var pistol = pemain.get_node_or_null("Pistol")
+	var lampu = pistol.get_node_or_null("LampuGun") if pistol != null else null
+	PistolVisualRef.set_lampu_menyala(pemain, "right_hand", true)
+	await get_tree().process_frame
+	_semak(lampu != null and lampu.visible and lampu.texture != null \
+			and lampu.texture.resource_path.ends_with("gun_lamp_lit.png") \
+			and str(pemain.get_meta("lampu_gun_tangan", "")) == "right_hand",
+		"SP11: Lampu Gun dalam tangan menyala (gun_lamp_lit.png) dalam kawasan gelap")
+	PistolVisualRef.set_lampu_menyala(pemain, "right_hand", false)
+	await get_tree().process_frame
+	_semak(lampu != null and lampu.texture != null \
+			and lampu.texture.resource_path.ends_with("gun_lamp_unlit.png") \
+			and str(pemain.get_meta("lampu_gun_tangan", "")) == "",
+		"SP12: Lampu Gun dalam tangan kembali padam (gun_lamp_unlit.png) bila keluar")
+	pemain.queue_free()
+	pemain2.queue_free()
+	stesen.queue_free()
+	await get_tree().process_frame
+
+
+func _uji_server_mp() -> void:
+	var email := "upgrade.mp@shootingstar.test"
+	var srv = load("res://server/server.gd").new()
+	var ws := WsPalsu.new()
+	var bekas := Node2D.new()
+	bekas.name = "Y_Sort_Container"
+	add_child(bekas)
+	srv.set("_dunia", self)
+	srv.set("_klien", {1: {
+		"email": email, "pos": Vector2(10.0, 20.0), "lokasi": Vector2(10.0, 20.0),
+		"dalam_kapal": false, "siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+		"tool_weapon": {}, "tool_weapon_dura": {}, "tool_weapon_uid": {}, "tool_weapon_upgrade": {},
+		"equip_rev": 0, "pos_dihantar": false, "state": "base",
+	}})
+	srv.set("_inventori_klien", {email: [
+		_srv_item("item_0043", "Basic EVA Blaster", 1, 100, "mpg1"),
+		_srv_item("item_0043", "Basic EVA Blaster", 1, 100, "mpg2"),
+		_srv_item("item_0047", "Flashlight", 1),
+		_srv_item("item_0048", "Electronic Component", 8),
+		_srv_item("item_0009", "Steel", 12),
+		_srv_item("item_0001", "Basic Iron Ore", 6),
+	]})
+	srv.set("_upgrade_station", [])
+	srv.set("_plan_upgrade_station", [])
+	srv.call("_upgrade_station_plan", 1, {"x": 10.0, "y": 20.0})
+	_semak(int((srv.get("_plan_upgrade_station") as Array).size()) == 1,
+		"MP1: Server MP simpan plan Upgrade Station")
+	srv.call("_upgrade_station_bina", 1, {"x": 10.0, "y": 20.0})
+	var inv: Array = srv.call("_konteks_inventori_email", email)
+	_semak(int((srv.get("_upgrade_station") as Array).size()) == 1 \
+			and _jumlah(inv, "item_0001") == 0 and _jumlah(inv, "item_0009") == 10 \
+			and get_tree().get_nodes_in_group("UpgradeStation").size() >= 1,
+		"MP2: Server MP bina Upgrade Station (6 Basic Iron Ore + 2 Steel) dan spawn perabot")
+	# Equip Gun ke Right Hand.
+	srv.call("_equip_aksi", 1, {"id": "item_0043", "slot": "right_hand", "pakai": true, "durability": 100, "uid": "mpg1"})
+	_semak(str((srv.get("_klien")[1].get("tool_weapon", {}) as Dictionary).get("right_hand", "")) == "item_0043",
+		"MP3: Server MP equip Gun ke Right Hand")
+	ws.mesej.clear()
+	srv.call("_upgrade_station_aksi", 1, {"aksi": "lamp", "sumber": "equip", "slot": "right_hand", "x": 10.0, "y": 20.0})
+	var peta_upg: Dictionary = srv.get("_klien")[1].get("tool_weapon_upgrade", {})
+	inv = srv.call("_konteks_inventori_email", email)
+	_semak(bool((peta_upg.get("right_hand", {}) as Dictionary).get("lamp", false)) \
+			and _jumlah(inv, "item_0047") == 0 and _jumlah(inv, "item_0048") == 7 \
+			and _jumlah(inv, "item_0009") == 8,
+		"MP4: Aksi lamp (equip) guna GunUpgrade yang sama: lamp=true dan bahan ditolak")
+	var eq_msg: Dictionary = _mesej_equip_dura(ws)
+	_semak(bool(((eq_msg.get("tool_weapon_upgrade", {}) as Dictionary).get("right_hand", {}) as Dictionary).get("lamp", false)) \
+			and int(((eq_msg.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) as Dictionary).get("right_hand", -1)) == 100,
+		"MP5: Server hantar tool_weapon_upgrade bersama equip_dura")
+	for i in 5:
+		srv.call("_upgrade_station_aksi", 1, {"aksi": "dura", "sumber": "equip", "slot": "right_hand", "x": 10.0, "y": 20.0})
+	peta_upg = srv.get("_klien")[1].get("tool_weapon_upgrade", {})
+	inv = srv.call("_konteks_inventori_email", email)
+	_semak(int((peta_upg.get("right_hand", {}) as Dictionary).get("upgrade_dura", 0)) == 5 \
+			and int((srv.get("_klien")[1].get("tool_weapon_dura", {}) as Dictionary).get("right_hand", 0)) == 150 \
+			and _jumlah(inv, "item_0009") == 3 and _jumlah(inv, "item_0048") == 2,
+		"MP6: 5 level durability di server -> upgrade_dura=5, durability=150, bahan ditolak tepat")
+	ws.mesej.clear()
+	srv.call("_upgrade_station_aksi", 1, {"aksi": "dura", "sumber": "equip", "slot": "right_hand", "x": 10.0, "y": 20.0})
+	var hasil_msg: Dictionary = {}
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "upgrade_station_hasil":
+			hasil_msg = m
+	_semak(not bool(hasil_msg.get("ok", true)) and _jumlah(srv.call("_konteks_inventori_email", email), "item_0009") == 3,
+		"MP7: Level ke-6 ditolak server tanpa tolak bahan")
+	# Rekod lokasi (persist relog) mesti simpan peta upgrade.
+	var rekod: Dictionary = srv.call("_rekod_lokasi_dari_klien", srv.get("_klien")[1])
+	var rek_upg: Dictionary = rekod.get("tool_weapon_upgrade", {})
+	_semak(bool((rek_upg.get("right_hand", {}) as Dictionary).get("lamp", false)) \
+			and int((rek_upg.get("right_hand", {}) as Dictionary).get("upgrade_dura", 0)) == 5 \
+			and int((rekod.get("tool_weapon_dura", {}) as Dictionary).get("right_hand", 0)) == 150,
+		"MP8: Rekod lokasi server menyimpan tool_weapon_upgrade untuk relog")
+	# Unequip: Gun kembali ke beg dengan upgrade kekal.
+	srv.call("_equip_aksi", 1, {"id": "item_0043", "slot": "right_hand", "pakai": false})
+	inv = srv.call("_konteks_inventori_email", email)
+	var g_pulang: Dictionary = _ada_gun(inv, "mpg1")
+	_semak(GunRef.lamp_terpasang(g_pulang) and int(g_pulang.get("upgrade_dura", 0)) == 5 \
+			and int(g_pulang.get("durability", 0)) == 150 \
+			and not (srv.get("_klien")[1].get("tool_weapon_upgrade", {}) as Dictionary).has("right_hand"),
+		"MP9: Unequip pulangkan Gun ke inventori dengan lamp dan upgrade_dura kekal")
+	# Aksi pada Gun dalam beg ikut uid; pasang lamp pada Gun kedua.
+	srv.set("_inventori_klien", {email: inv})
+	srv.get("_klien")[1]["tool_weapon_upgrade"] = {}
+	srv.call("_upgrade_station_aksi", 1, {"aksi": "dura", "sumber": "inv", "uid": "mpg2", "x": 10.0, "y": 20.0})
+	inv = srv.call("_konteks_inventori_email", email)
+	var g2: Dictionary = _ada_gun(inv, "mpg2")
+	_semak(GunRef.level_dura(g2) == 1 and int(g2.get("durability", 0)) == 110 \
+			and not GunRef.lamp_terpasang(g2) and _jumlah(inv, "item_0009") == 2 \
+			and _jumlah(inv, "item_0048") == 1,
+		"MP10: Aksi durability pada Gun dalam beg (uid mpg2) guna logik SP yang sama")
+	# Ikon Gun berlampu untuk slot inventori MP (GunUpgrade.ikon).
+	_semak(GunRef.ikon(g_pulang).resource_path == IKON_GUN_LAMP and GunRef.ikon(g2).resource_path == IKON_GUN,
+		"MP11: Ikon inventory MP ikut lamp (Gun mpg1 berlampu, mpg2 biasa)")
+	# Pastikan fail state server disimpan dan boleh dimuat semula.
+	srv.call("_simpan_upgrade_station_pemain")
+	srv.call("_muat_upgrade_station_pemain")
+	_semak(int((srv.get("_upgrade_station") as Array).size()) == 1,
+		"MP12: State Upgrade Station server disimpan dan dimuat semula")
+	for st in get_tree().get_nodes_in_group("UpgradeStation"):
+		if bool(st.get_meta("server_spawned", false)):
+			st.queue_free()
+	bekas.queue_free()
+	srv.free()
+	await get_tree().process_frame

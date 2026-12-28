@@ -658,6 +658,8 @@ func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
 	# expand/equipped kekal menunjuk salinan sebenar selepas join/relog.
 	if typeof(data.get("tool_weapon_uid", null)) == TYPE_DICTIONARY:
 		EquipSenjataRef.pakai_uid_map(pemain, data.get("tool_weapon_uid", {}))
+	if typeof(data.get("tool_weapon_upgrade", null)) == TYPE_DICTIONARY:
+		EquipSenjataRef.pakai_upgrade_map(pemain, data.get("tool_weapon_upgrade", {}))
 	if typeof(data.get("peralatan_uid", null)) == TYPE_DICTIONARY:
 		EquipAuroraRef.pakai_uid_map(pemain, data.get("peralatan_uid", {}))
 	# Equipment MP dipulihkan daripada rekod server; unit equipped tidak lagi
@@ -2580,6 +2582,8 @@ func _on_kesan_update(data: Dictionary) -> void:
 				EquipAuroraRef.set_mask(pemain_ed, int(data.get("aurora", 0)))
 			if typeof(data.get("tool_weapon_uid", null)) == TYPE_DICTIONARY:
 				EquipSenjataRef.pakai_uid_map(pemain_ed, data.get("tool_weapon_uid", {}))
+			if typeof(data.get("tool_weapon_upgrade", null)) == TYPE_DICTIONARY:
+				EquipSenjataRef.pakai_upgrade_map(pemain_ed, data.get("tool_weapon_upgrade", {}))
 			if typeof(data.get("peralatan_uid", null)) == TYPE_DICTIONARY:
 				EquipAuroraRef.pakai_uid_map(pemain_ed, data.get("peralatan_uid", {}))
 			DurabilityRef.pakai_equip_dura(pemain_ed, data.get("equip_dura", {}))
@@ -2781,6 +2785,24 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "fabricator_hapus":
 		_main_kesan_fabricator_hapus(data)
+		return
+	if jenis == "upgrade_station_plan":
+		_main_kesan_upgrade_station_plan(data)
+		return
+	if jenis == "upgrade_station_plan_hapus":
+		_main_kesan_upgrade_station_plan_hapus(data)
+		return
+	if jenis == "upgrade_station_bina":
+		_main_kesan_upgrade_station_bina(data)
+		return
+	if jenis == "upgrade_station_hp":
+		_main_kesan_upgrade_station_hp(data)
+		return
+	if jenis == "upgrade_station_hapus":
+		_main_kesan_upgrade_station_hapus(data)
+		return
+	if jenis == "upgrade_station_hasil":
+		_main_kesan_upgrade_station_hasil(data)
 		return
 	if jenis == "kitchen_bina":
 		_main_kesan_kitchen_bina(data)
@@ -3450,6 +3472,159 @@ func _main_kesan_fabricator_plan_hapus(data: Dictionary) -> void:
 		var lr := _laluan_rancangan(r)
 		if lr.contains("Fabricator") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
 			r.queue_free()
+
+func _main_kesan_upgrade_station_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			if _laluan_rancangan(r).contains("UpgradeStation"):
+				return
+	var preview_scene := load("res://scene/level_3/build_system/upgrade_station/UpgradeStation_Preview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_upgrade_station_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		var lr := _laluan_rancangan(r)
+		if lr.contains("UpgradeStation") and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+
+func _main_kesan_upgrade_station_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			if _laluan_rancangan(r).contains("UpgradeStation"):
+				r.queue_free()
+	for s in get_tree().get_nodes_in_group("UpgradeStation"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/upgrade_station/UpgradeStation_Actual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var stesen := scene.instantiate() as Node2D
+	stesen.set_meta("server_spawned", true)
+	induk.add_child(stesen)
+	stesen.global_position = pos
+	var hp_val := int(data.get("hp", 2))
+	stesen.set_meta("hp_serangan", hp_val)
+	var hpmax := hp_val
+	if hpmax < 1:
+		hpmax = 2
+	stesen.set_meta("hp_sasaran_maks", hpmax)
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+	var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+	var stesen_script = load("res://scene/level_3/build_system/upgrade_station/upgrade_station_actual.gd")
+	if bahan_script != null and stesen_script != null and stesen_script.has_method("kos_bina_data"):
+		var kos := []
+		for d in stesen_script.kos_bina_data():
+			var ikon = null
+			var ipath := str(d.get("ikon_path", ""))
+			if ipath != "":
+				ikon = load(ipath)
+			kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+		if kos.size() > 0:
+			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), stesen, -1)
+
+func _main_kesan_upgrade_station_hp(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var hp := int(data.get("hp", 2))
+	for s in get_tree().get_nodes_in_group("UpgradeStation"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var hp_lama := int(s.get_meta("hp_serangan", hp))
+		s.set_meta("hp_serangan", hp)
+		if hp > hp_lama:
+			_bunyi_baiki_siap(pos)
+		var hpmax := int(s.get_meta("hp_sasaran_maks", hp))
+		if hpmax < 1:
+			hpmax = hp
+		var bhp = load("res://scene/level_3/build_system/BarHpStruktur.gd")
+		var ret = load("res://scene/level_3/build_system/KesanRetak.gd")
+		if hp >= hpmax:
+			if bhp != null:
+				bhp.buang(s)
+			if ret != null:
+				ret.buang(s)
+		else:
+			if bhp != null and bhp.has_method("papar"):
+				bhp.papar(s, hp, hpmax)
+			var spr := s.get_node_or_null("Sprite2D") as Sprite2D
+			var saiz_retak := Vector2(24.0, 24.0)
+			if spr != null and spr.texture != null:
+				saiz_retak = spr.texture.get_size() * spr.scale.abs()
+			if ret != null and ret.has_method("papar"):
+				ret.papar(s, saiz_retak, 1.0 - float(hp) / float(hpmax))
+		return
+
+func _main_kesan_upgrade_station_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("UpgradeStation"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			var stesen_script = load("res://scene/level_3/build_system/upgrade_station/upgrade_station_actual.gd")
+			if bahan_script != null and stesen_script != null and stesen_script.has_method("kos_bina_data"):
+				var kos := []
+				for d in stesen_script.kos_bina_data():
+					var ikon = null
+					var ipath := str(d.get("ikon_path", ""))
+					if ipath != "":
+						icon = load(ipath)
+					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
+
+func _main_kesan_upgrade_station_hasil(data: Dictionary) -> void:
+	var pemain := get_tree().get_first_node_in_group("Player") as Node
+	if pemain != null and bool(pemain.get_meta("local", false)):
+		pemain.set_meta("upgrade_station_mesej", str(data.get("mesej", "")))
+	for s in get_tree().get_nodes_in_group("UpgradeStation"):
+		if is_instance_valid(s) and s.has_method("_kemas_kini_ui"):
+			s.call("_kemas_kini_ui")
 
 func _main_kesan_kitchen_plan(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -5931,6 +6106,18 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 			if typeof(_fp) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_fabricator_bina({"x": float(_fp.get("x", 0.0)), "y": float(_fp.get("y", 0.0)), "hp": int(_fp.get("hp", 2)), "craft": _fp.get("craft", {})})
+	var plan_upgrade_station_arr = data.get("plan_upgrade_station", [])
+	if plan_upgrade_station_arr is Array:
+		for _pus in plan_upgrade_station_arr:
+			if typeof(_pus) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_upgrade_station_plan({"x": float(_pus.get("x", 0.0)), "y": float(_pus.get("y", 0.0))})
+	var upgrade_station_arr = data.get("upgrade_station", [])
+	if upgrade_station_arr is Array:
+		for _us in upgrade_station_arr:
+			if typeof(_us) != TYPE_DICTIONARY:
+				continue
+			_main_kesan_upgrade_station_bina({"x": float(_us.get("x", 0.0)), "y": float(_us.get("y", 0.0)), "hp": int(_us.get("hp", 2))})
 	var kitchen_pemain_arr = data.get("kitchen_pemain", [])
 	if kitchen_pemain_arr is Array:
 		for _kp in kitchen_pemain_arr:

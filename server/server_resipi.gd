@@ -132,6 +132,16 @@ const FABRICATOR_RESIPI: Array = [
 			{"id": "item_0047", "nama": "Flashlight", "kuantiti": 1, "ikon": "res://scene/Item/0047Flashlight/flashlight_256.png", "scene_path": "res://scene/Item/0047Flashlight/0047Flashlight.tscn"},
 		],
 	},
+	{
+		"nama": "Electronic Component",
+		"bahan": [
+			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
+			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 1, "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
+		],
+		"keluaran": [
+			{"id": "item_0048", "nama": "Electronic Component", "kuantiti": 1, "ikon": "res://scene/Item/0048ElectronicComponent/electronic_component_256.png", "scene_path": "res://scene/Item/0048ElectronicComponent/ElectronicComponent.tscn"},
+		],
+	},
 ]
 
 const SMELTER_RESIPI: Array = [
@@ -524,7 +534,13 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 				var peta_tw = klien.get("tool_weapon_dura", {})
 				if typeof(peta_tw) == TYPE_DICTIONARY:
 					dur = int((peta_tw as Dictionary).get(slot, DurabilityRef.MAX))
-			if dur < 0 or dur >= DurabilityRef.MAX:
+			var maks_eq: int = DurabilityRef.MAX
+			if jenis == "senjata":
+				var tw_r = klien.get("tool_weapon", {})
+				var id_r: String = str((tw_r as Dictionary).get(slot, "")) if typeof(tw_r) == TYPE_DICTIONARY else ""
+				var up_r = klien.get("tool_weapon_upgrade", {})
+				maks_eq = GunUpgradeRef.maks_dura_untuk(id_r, (up_r as Dictionary).get(slot, {}) if typeof(up_r) == TYPE_DICTIONARY else {})
+			if dur < 0 or dur >= maks_eq:
 				_hantar_inventori(id)
 				return
 			var f_rep_srv: float = clampf(_skill_darab_email(email, "salvage_efficiency") / maxf(1.0, _skill_darab_email(email, "mechanic_repair")), 0.1, 1.0)
@@ -543,7 +559,11 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 			elif jenis == "senjata":
 				var peta_tw2: Dictionary = klien.get("tool_weapon_dura", {})
 				if typeof(peta_tw2) == TYPE_DICTIONARY:
-					peta_tw2[slot] = DurabilityRef.MAX
+					var tw_eq = klien.get("tool_weapon", {})
+					var id_eq: String = str((tw_eq as Dictionary).get(slot, "")) if typeof(tw_eq) == TYPE_DICTIONARY else ""
+					var peta_upg_eq = klien.get("tool_weapon_upgrade", {})
+					var upg_eq = (peta_upg_eq as Dictionary).get(slot, {}) if typeof(peta_upg_eq) == TYPE_DICTIONARY else {}
+					peta_tw2[slot] = GunUpgradeRef.maks_dura_untuk(id_eq, upg_eq)
 					klien["tool_weapon_dura"] = peta_tw2
 			klien["equip_rev"] = int(klien.get("equip_rev", 0)) + 1
 			_klien[id] = klien
@@ -565,7 +585,7 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 					continue
 			elif dura_req >= 0 and DurabilityRef.nilai(senarai[i]) != dura_req:
 				continue
-			if DurabilityRef.nilai(senarai[i]) < DurabilityRef.MAX:
+			if DurabilityRef.nilai(senarai[i]) < DurabilityRef.maks(senarai[i]):
 				indeks = i
 				break
 		if indeks < 0:
@@ -583,13 +603,13 @@ func _dur_repair_scrap(id: int, data: Dictionary, mod: String) -> void:
 		var senarai2: Array = _konteks_inventori_email(email)
 		DurabilityRef.pastikan_uid_senarai(senarai2)
 		for e in senarai2:
-			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and DurabilityRef.nilai(e) < DurabilityRef.MAX:
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and DurabilityRef.nilai(e) < DurabilityRef.maks(e):
 				if uid_target != "":
 					if DurabilityRef.uid(e) != uid_target:
 						continue
 				elif dura_req >= 0 and DurabilityRef.nilai(e) != dura_req:
 					continue
-				DurabilityRef.set_nilai(e, DurabilityRef.MAX)
+				DurabilityRef.set_nilai(e, DurabilityRef.maks(e))
 				break
 		_inventori_klien[email] = senarai2
 		_inventori_kotor = true

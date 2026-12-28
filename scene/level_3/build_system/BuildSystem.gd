@@ -38,6 +38,7 @@ func _ready():
 const NAMA_IKON: Dictionary = {
 	"ResearchTableButton": "Research",
 	"FabricatorButton": "Fabricator",
+	"UpgradeStationButton": "Upgrade",
 	"SmelterButton": "Smelter",
 	"KitchenTableButton": "Kitchen",
 	"SolarModuleButton": "Solar",

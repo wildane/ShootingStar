@@ -821,7 +821,7 @@ func _entri_repair(data: Dictionary, sumber: String, slot: String = "", jenis: S
 	if resipi.is_empty():
 		return {}
 	var dur: int = DurabilityRef.nilai(data)
-	if dur >= DurabilityRef.MAX:
+	if dur >= DurabilityRef.maks(data):
 		return {}
 	var f_repair: float = clampf(SkillRef.darab_tempatan("salvage_efficiency") / maxf(1.0, SkillRef.darab_tempatan("mechanic_repair")), 0.1, 1.0)
 	var kos: Array = DurabilityRef.kos_repair(resipi, dur, f_repair)
@@ -994,7 +994,7 @@ func _kemas_kini_durasi() -> void:
 		var data: Dictionary = e.get("data", {})
 		ikon.texture = _tekstur_dur(data)
 		lbl_nama.text = str(e.get("nama", "Item"))
-		lbl_dur.text = "Durability %d/%d" % [int(e.get("durability", 100)), DurabilityRef.MAX]
+		lbl_dur.text = "Durability %d/%d" % [int(e.get("durability", 100)), DurabilityRef.maks(data)]
 		if _mod_perabot == "repair":
 			lbl_bahan.visible = false
 			bahan_repair.visible = true
@@ -1105,13 +1105,13 @@ func _selesai_dur() -> void:
 			elif jenis == "senjata":
 				var d: Dictionary = DurabilityRef.data_alat(pemain, slot)
 				if not d.is_empty():
-					DurabilityRef.set_nilai(d, DurabilityRef.MAX)
+					DurabilityRef.set_nilai(d, DurabilityRef.maks(d))
 					EquipSenjataRef.set_slot(pemain, slot, id, d)
 			var inv_h = get_node_or_null("/root/InventoryManager")
 			if inv_h != null and inv_h.has_signal("inventory_dikemaskini"):
 				inv_h.emit_signal("inventory_dikemaskini")
 		else:
-			DurabilityRef.set_nilai(data, DurabilityRef.MAX)
+			DurabilityRef.set_nilai(data, DurabilityRef.maks(data))
 	else:
 		var inv = get_node_or_null("/root/InventoryManager")
 		if inv == null or typeof(inv.get("senarai_barang")) != TYPE_ARRAY:

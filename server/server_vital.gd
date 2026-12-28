@@ -690,7 +690,9 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 			var id_tw := str((tw_drop as Dictionary).get(slot_tw, ""))
 			if id_tw.is_empty():
 				continue
-			var data_tw_drop: Dictionary = _data_tool_weapon_server(id_tw)
+			var peta_upg_twd = klien.get("tool_weapon_upgrade", {})
+			var upg_twd = (peta_upg_twd as Dictionary).get(str(slot_tw), {}) if typeof(peta_upg_twd) == TYPE_DICTIONARY else {}
+			var data_tw_drop: Dictionary = _data_tool_weapon_server(id_tw, upg_twd)
 			var dura_tw: int = int((peta_dura_tw as Dictionary).get(str(slot_tw), DurabilityRef.MAX)) if typeof(peta_dura_tw) == TYPE_DICTIONARY else DurabilityRef.MAX
 			DurabilityRef.set_nilai(data_tw_drop, dura_tw)
 			var peta_uid_twd = klien.get("tool_weapon_uid", {})
@@ -718,8 +720,10 @@ func _adalah_weapon_tw(id_item: String) -> bool:
 	return _adalah_drone_tw(id_item) or id_item == "item_0043"
 
 ## Data item untuk slot Left Hand / Right Hand / Drone daripada id sahaja (relog MP).
-func _data_tool_weapon_server(id_item: String) -> Dictionary:
+func _data_tool_weapon_server(id_item: String, upgrade = null) -> Dictionary:
 	var hasil_tw: Dictionary = _data_tool_weapon_asas(id_item)
+	if typeof(upgrade) == TYPE_DICTIONARY:
+		GunUpgradeRef.tampal_upgrade(hasil_tw, upgrade)
 	DurabilityRef.siapkan(hasil_tw)
 	return hasil_tw
 
@@ -795,6 +799,9 @@ func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 	var peta_uid: Dictionary = klien.get("tool_weapon_uid", {})
 	if typeof(peta_uid) != TYPE_DICTIONARY:
 		peta_uid = {}
+	var peta_upg: Dictionary = klien.get("tool_weapon_upgrade", {})
+	if typeof(peta_upg) != TYPE_DICTIONARY:
+		peta_upg = {}
 	if pakai:
 		if id_item == "" or _inventori_bilangan(email, id_item) <= 0:
 			_hantar_inventori(id)
@@ -813,7 +820,8 @@ func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 			_hantar_inventori(id)
 			return
 		if lama != "":
-			var data_l: Dictionary = _data_tool_weapon_server(lama)
+			var upg_lama = peta_upg.get(slot, {})
+			var data_l: Dictionary = _data_tool_weapon_server(lama, upg_lama)
 			DurabilityRef.set_nilai(data_l, dura_lama)
 			var u_lama: String = str(peta_uid.get(slot, ""))
 			if u_lama != "":
@@ -825,13 +833,19 @@ func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 		(tw as Dictionary)[slot] = id_item
 		peta[slot] = DurabilityRef.nilai(diambil)
 		peta_uid[slot] = DurabilityRef.pastikan_uid(diambil)
+		var upg_baru: Dictionary = GunUpgradeRef.data_upgrade(diambil)
+		if upg_baru.is_empty():
+			peta_upg.erase(slot)
+		else:
+			peta_upg[slot] = upg_baru
 	else:
 		var lama_off: String = str(tw.get(slot, ""))
 		if lama_off == "":
 			_hantar_inventori(id)
 			return
 		(tw as Dictionary).erase(slot)
-		var data_off: Dictionary = _data_tool_weapon_server(lama_off)
+		var upg_off = peta_upg.get(slot, {})
+		var data_off: Dictionary = _data_tool_weapon_server(lama_off, upg_off)
 		DurabilityRef.set_nilai(data_off, int(peta.get(slot, DurabilityRef.MAX)))
 		var u_off: String = str(peta_uid.get(slot, ""))
 		if u_off != "":
@@ -841,8 +855,10 @@ func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 		_inventori_tambah(email, data_off, 1)
 		peta.erase(slot)
 		peta_uid.erase(slot)
+		peta_upg.erase(slot)
 	klien["tool_weapon_dura"] = peta
 	klien["tool_weapon_uid"] = peta_uid
+	klien["tool_weapon_upgrade"] = peta_upg
 	if slot == "left_hand" or slot == "right_hand":
 		# Pistol/Gun yang tiada lagi dalam mana-mana tangan disimpan.
 		var masih_tangan: bool = str((tw as Dictionary).get("left_hand", "")) == "item_0043" \
@@ -1007,6 +1023,15 @@ func _dur_auto_slot_tw(email: String, klien: Dictionary, tw, peta, peta_uid,
 	(tw as Dictionary)[slot] = id_item
 	(peta as Dictionary)[slot] = DurabilityRef.nilai(diambil)
 	(peta_uid as Dictionary)[slot] = DurabilityRef.pastikan_uid(diambil)
+	var peta_upg = klien.get("tool_weapon_upgrade", {})
+	if typeof(peta_upg) != TYPE_DICTIONARY:
+		peta_upg = {}
+	var upg_auto: Dictionary = GunUpgradeRef.data_upgrade(diambil)
+	if upg_auto.is_empty():
+		(peta_upg as Dictionary).erase(slot)
+	else:
+		(peta_upg as Dictionary)[slot] = upg_auto
+	klien["tool_weapon_upgrade"] = peta_upg
 	klien["tool_weapon"] = tw
 	klien["tool_weapon_dura"] = peta
 	klien["tool_weapon_uid"] = peta_uid
@@ -1052,14 +1077,19 @@ func _dur_turun_alat_klien(id: int, slot: String, n: int = 1) -> int:
 	var peta_uid: Dictionary = klien.get("tool_weapon_uid", {})
 	if typeof(peta_uid) != TYPE_DICTIONARY:
 		peta_uid = {}
-	var dur: int = clampi(int(peta.get(slot, DurabilityRef.MAX)) - n, 0, DurabilityRef.MAX)
+	var peta_upg: Dictionary = klien.get("tool_weapon_upgrade", {})
+	if typeof(peta_upg) != TYPE_DICTIONARY:
+		peta_upg = {}
+	var upg_slot = peta_upg.get(slot, {})
+	var maks_slot: int = GunUpgradeRef.maks_dura_untuk(id_item, upg_slot)
+	var dur: int = clampi(int(peta.get(slot, DurabilityRef.MAX)) - n, 0, maks_slot)
 	peta[slot] = dur
 	klien["tool_weapon_dura"] = peta
 	if dur <= 0:
 		(tw as Dictionary).erase(slot)
 		peta.erase(slot)
 		klien["tool_weapon"] = tw
-		var data_pulang: Dictionary = _data_tool_weapon_server(id_item)
+		var data_pulang: Dictionary = _data_tool_weapon_server(id_item, upg_slot)
 		DurabilityRef.set_nilai(data_pulang, 0)
 		var u_pulang: String = str(peta_uid.get(slot, ""))
 		if u_pulang != "":
@@ -1068,6 +1098,8 @@ func _dur_turun_alat_klien(id: int, slot: String, n: int = 1) -> int:
 			DurabilityRef.pastikan_uid(data_pulang)
 		peta_uid.erase(slot)
 		klien["tool_weapon_uid"] = peta_uid
+		peta_upg.erase(slot)
+		klien["tool_weapon_upgrade"] = peta_upg
 		var email := _email_klien(id)
 		if email != "":
 			_inventori_tambah(email, data_pulang, 1)
@@ -1114,6 +1146,7 @@ func _hantar_equip_dura(id: int) -> void:
 		"tool_weapon": (tw as Dictionary).duplicate(true) if typeof(tw) == TYPE_DICTIONARY else {},
 		"peralatan": (peralatan as Dictionary).duplicate(true) if typeof(peralatan) == TYPE_DICTIONARY else {},
 		"tool_weapon_uid": (peta_uid_tw as Dictionary).duplicate(true) if typeof(peta_uid_tw) == TYPE_DICTIONARY else {},
+		"tool_weapon_upgrade": (klien.get("tool_weapon_upgrade", {}) as Dictionary).duplicate(true) if typeof(klien.get("tool_weapon_upgrade", {})) == TYPE_DICTIONARY else {},
 		"peralatan_uid": (peta_uid_a as Dictionary).duplicate(true) if typeof(peta_uid_a) == TYPE_DICTIONARY else {},
 		"aurora": int(klien.get("aurora", 0)),
 		"senjata_aktif": str(klien.get("senjata_aktif", "")),
