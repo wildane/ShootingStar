@@ -24,8 +24,8 @@ const STEEL := "item_0009"
 const IKON := "res://scene/Item/0047Flashlight/flashlight_256.png"
 const PEGANG := "res://scene/Item/0047Flashlight/flashlight_pegang_256-1.png"
 const SCENE_ITEM := "res://scene/Item/0047Flashlight/0047Flashlight.tscn"
-const BUMBUNG := "res://scene/Area/TheAquaHusk/theaquahusk_roof_raster.png"
-const TOPENG_PETA := "res://scene/Area/TheAquaHusk/Image_140.png"
+const BUMBUNG := "res://scene/Area/TheAquaHusk/roof_q80.webp"
+const TOPENG_PETA := "res://scene/Area/TheAquaHusk/floor_q80.webp"
 const POS_AREA := Vector2(-312.0, -992.0)
 const POS_LUAR := Vector2(900.0, 900.0)
 const FAIL_SERVER := [
@@ -193,7 +193,7 @@ func _no_biji_visual_ok(pemain: Node) -> bool:
 		and kiri.texture != null and kiri.texture.resource_path == PEGANG
 
 
-## Topeng penutup mesti guna siluet peta sebenar (Image_140.png), bukan alpha
+## Topeng penutup mesti guna siluet peta sebenar (floor_q80.webp), bukan alpha
 ## bumbung; jalur yang bumbung legap tetapi peta lutsinar mesti ditutup.
 func _topeng_siluet_ok(luas: Node) -> bool:
 	var p := luas.get("penutup_luar") as ColorRect
@@ -379,7 +379,7 @@ func _uji_kawasan_sp() -> void:
 			and bumbung.centered == false
 			and bumbung.position == Vector2(-128, -512)
 			and isi != null and bumbung.z_index > isi.z_index,
-		"SP1: Bumbung guna PNG roof 810x1440 di atas layer isi TheAquaHusk")
+		"SP1: Bumbung guna WebP roof 810x1440 di atas layer isi TheAquaHusk")
 
 	var pemain := _buat_pemain()
 	var sprite := pemain.get_node("SpriteBase") as Node2D

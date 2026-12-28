@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cbabvvcsh5wxy"
-path="res://.godot/imported/theaquahusk_roof_raster.png-5039f84b50747348f0cca8b9af30245b.ctex"
+uid="uid://c4kc6y3px0xb5"
+path="res://.godot/imported/roof_q80.webp-11a0d808cea4d12db590b02039449cae.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://scene/Area/TheAquaHusk/theaquahusk_roof_raster.png"
-dest_files=["res://.godot/imported/theaquahusk_roof_raster.png-5039f84b50747348f0cca8b9af30245b.ctex"]
+source_file="res://scene/Area/TheAquaHusk/roof_q80.webp"
+dest_files=["res://.godot/imported/roof_q80.webp-11a0d808cea4d12db590b02039449cae.ctex"]
 
 [params]
 

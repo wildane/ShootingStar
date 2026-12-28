@@ -1,10 +1,10 @@
 [gd_scene format=3 uid="uid://drnj2n6g6njc1"]
 
-[ext_resource type="Texture2D" uid="uid://dmbvevx5i6cdf" path="res://scene/Area/TheAquaHusk/Image_140.png" id="1_4s2be"]
+[ext_resource type="Texture2D" uid="uid://bqg3xxbuvy1ha" path="res://scene/Area/TheAquaHusk/floor_q80.webp" id="1_4s2be"]
 [ext_resource type="PackedScene" path="res://scene/Mob/HuskLurker/HuskLurker.tscn" id="3_husk"]
 [ext_resource type="PackedScene" path="res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn" id="4_boss"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/HuskSpawnerTitik.gd" id="5_titik"]
-[ext_resource type="Texture2D" path="res://scene/Area/TheAquaHusk/theaquahusk_roof_raster.png" id="6_bumbung"]
+[ext_resource type="Texture2D" uid="uid://c4kc6y3px0xb5" path="res://scene/Area/TheAquaHusk/roof_q80.webp" id="6_bumbung"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd" id="7_gelap"]
 
 [node name="TheAquaHusk" type="Node2D" unique_id=369141896]

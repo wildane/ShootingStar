@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dmbvevx5i6cdf"
-path="res://.godot/imported/Image_140.png-ac72c15ce6ceaf132dc0c21d099a798f.ctex"
+uid="uid://bqg3xxbuvy1ha"
+path="res://.godot/imported/floor_q80.webp-b3e7319595af9c5ab7aef99c6f228f9d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://scene/Area/TheAquaHusk/Image_140.png"
-dest_files=["res://.godot/imported/Image_140.png-ac72c15ce6ceaf132dc0c21d099a798f.ctex"]
+source_file="res://scene/Area/TheAquaHusk/floor_q80.webp"
+dest_files=["res://.godot/imported/floor_q80.webp-b3e7319595af9c5ab7aef99c6f228f9d.ctex"]
 
 [params]
 

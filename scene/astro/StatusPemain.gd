@@ -169,6 +169,15 @@ static func _skill_darab(kunci: String) -> float:
 		return 1.0
 	return float(sm.call("darab", kunci))
 
+static func _skill_nilai(kunci: String) -> float:
+	var pokok := Engine.get_main_loop() as SceneTree
+	if pokok == null:
+		return 0.0
+	var sm = pokok.root.get_node_or_null("SkillManager")
+	if sm == null:
+		return 0.0
+	return float(sm.call("efek", kunci))
+
 static func kesan_makanan(id_item: String, faktor_cooking: float = -1.0) -> Dictionary:
 	var mentah = ITEM_MAKANAN.get(id_item, {})
 	if typeof(mentah) != TYPE_DICTIONARY or (mentah as Dictionary).is_empty():
@@ -697,7 +706,7 @@ static func langkah(hunger_semasa: float, thirsty_semasa: float,
 		# susutan lapar berasingan) supaya 30 Hunger tepat = 1 HP dalam 5 saat.
 		if not regen_hp_aktif:
 			h = maxf(0.0, h - KADAR_HUNGER * dt * f_hunger)
-			t = maxf(0.0, t - KADAR_THIRSTY * dt * f_thirst)
+		t = maxf(0.0, t - KADAR_THIRSTY * dt * f_thirst)
 		# Pemulihan beransur dari makanan/minuman yang dimakan.
 		if ph > 0.0:
 			if h >= MAKS:
@@ -924,7 +933,7 @@ func _langkah_tempatan(delta: float) -> int:
 	if hc != null:
 		var regen_skill: Dictionary = langkah_regen_skill(
 			int(hc.get("hp")), int(hc.get("max_hp")), _progres_regen_skill,
-			_skill_darab("toughness_regen"), delta)
+			_skill_nilai("toughness_regen"), delta)
 		_progres_regen_skill = float(regen_skill["progres"])
 		if int(regen_skill["hp"]) != int(hc.get("hp")):
 			hc.set("hp", int(regen_skill["hp"]))

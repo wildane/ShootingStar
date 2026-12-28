@@ -320,7 +320,7 @@ func _tick_vital(delta: float) -> void:
 				_vital_kotor = true
 			var regen_skill: Dictionary = StatusPemainRef.langkah_regen_skill(
 				int(v["hp"]), int(v["max_hp"]), float(v.get("progres_regen_skill", 0.0)),
-				_skill_darab_email(email, "toughness_regen"), dt)
+				_skill_nilai_email(email, "toughness_regen"), dt)
 			v["progres_regen_skill"] = float(regen_skill["progres"])
 			if int(regen_skill["hp"]) != int(v["hp"]):
 				v["hp"] = int(regen_skill["hp"])

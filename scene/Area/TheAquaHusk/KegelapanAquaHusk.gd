@@ -11,11 +11,11 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
-const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/Image_140.png")
+const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/floor_q80.webp")
 const PENUTUP_INSET_PX: float = 3.0
 
 const ID_FLASHLIGHT: String = "item_0047"
-## Topeng alpha penutup luar guna PNG penuh 810x1440.
+## Topeng alpha penutup luar guna WebP penuh 810x1440.
 const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
 ## Sempadan gelap: sisi kiri/kanan/atas sama, tepi bawah masuk 120 px ke dalam.
 const KEDALAMAN_GELAP_BAWAH: float = 120.0

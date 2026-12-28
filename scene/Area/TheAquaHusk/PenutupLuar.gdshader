@@ -1,7 +1,7 @@
 shader_type canvas_item;
 
 // Penutup pandangan luar TheAquaHusk untuk pemain tempatan di dalam kawasan:
-// legap di luar siluet peta (Image_140.png), lutsinar hanya di bahagian dalam
+// legap di luar siluet peta (floor_q80.webp), lutsinar hanya di bahagian dalam
 // siluet yang sebenar. Potongan lutsinar di-inset beberapa piksel supaya cincin
 // anti-alias/tepi siluet tidak membocorkan latar laut.
 uniform sampler2D topeng : source_color, filter_linear, repeat_disable;
