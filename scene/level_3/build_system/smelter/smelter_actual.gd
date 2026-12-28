@@ -2023,8 +2023,12 @@ func _pakai_keadaan_server(hanya_progres: bool = false) -> void:
 	kuantiti_pilihan = _kuantiti_server
 	if hanya_progres and sedang:
 		sedang_lebur = true
+		_berhenti_selepas_unit = berhenti
 		masa_berlalu = progres * MASA_LEBUR
 		_kemas_progres(progres)
+		# Laluan progres sahaja tetap perlu mengemas bunyi supaya loop Kitchen
+		# bermula semula selepas menu dibuka atau unit baharu bermula.
+		_kemas_bunyi_craft()
 		return
 	var hasil: Array = k.get("hasil", [])
 	inventori_perabot.clear()

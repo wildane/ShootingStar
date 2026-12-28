@@ -2,10 +2,11 @@ extends Node2D
 
 ## Ujian headless bunyi UI perabot Kitchen (SP: default, MP: -- --mod=mp).
 ## - Empat fail WAV Kitchen ada dalam audio/, tidak diubah (saiz asal), aras
-##   one-shot -28 dB dan gelung proses -26.5 dB (had atas julat
-##   ambient..ambient+6 tanpa melebihi had; perabot lain kekal aras asal).
+##   one-shot -28 dB dan gelung proses -26.45 dB (tepat pada had atas julat
+##   ambient..ambient+6; perabot lain kekal aras asal).
 ## - Gelung proses Kitchen diproses dalam memori: julat dinamik diketatkan,
-##   puncak di bawah clipping, fail asal dan panjang 3.0 saat dikekalkan.
+##   puncak di bawah clipping, fail asal dan panjang 3.0 saat dikekalkan,
+##   dan kandungan jalur boleh dengar (300..3000 Hz) wujud untuk speaker telefon.
 ## - Gelung proses ialah WAV penuh 3.0 saat (LOOP_FORWARD, loop penuh), tidak
 ##   set semula stream setiap frame.
 ## - Buka/tutup menu dan tukar halaman kad resipi Kitchen main bunyi tempatan.
@@ -60,6 +61,43 @@ func _bil_press(nama: String, sebelum: int) -> int:
 	return posmod(_giliran(nama) - sebelum, 4)
 
 
+func _rms_wav(w: AudioStreamWAV) -> float:
+	if w == null:
+		return 0.0
+	var d: PackedByteArray = w.data
+	var n: int = d.size() / 2
+	if n <= 0:
+		return 0.0
+	var jumlah: float = 0.0
+	for i in n:
+		var v: float = float(d.decode_s16(i * 2)) / 32768.0
+		jumlah += v * v
+	return 10.0 * log(maxf(jumlah / float(n), 0.000000000001)) / log(10.0)
+
+
+## Bukti loop Kitchen benar-benar dimainkan dengan stream WAV proses yang
+## betul, bas SFX->Master, dan isipadu berkesan dalam julat ambient..ambient+6
+## (sasaran tepat -26.45 dB).
+func _semak_loop_kitchen_aktif(kitchen: Node2D, label: String) -> void:
+	var pp := Sfx.get("_pemain_perabot_proses") as AudioStreamPlayer
+	var ag: Dictionary = Sfx.get("_aliran_gelung") as Dictionary
+	var stream_w := ag.get("perabot_proses") as AudioStreamWAV
+	var rms: float = float(Sfx.call("rms_sumber_db", "perabot_proses"))
+	var eff: float = rms + (pp.volume_db if pp != null else 0.0)
+	var rms_stream: float = _rms_wav(stream_w)
+	var idx_sfx := AudioServer.get_bus_index(Sfx.bus_sfx())
+	_semak(Sfx.perabot_proses_aktif() and pp != null and pp.playing
+			and Sfx.get("_pemilik_perabot_proses") == kitchen
+			and pp.bus == Sfx.bus_sfx()
+			and pp.stream == stream_w
+			and idx_sfx >= 0
+			and AudioServer.get_bus_send(idx_sfx) == &"Master"
+			and absf(rms_stream - rms) < 0.05
+			and absf(eff + 26.45) < 0.02
+			and eff > -32.45 and eff <= -26.45 + 0.0001,
+		"%s: loop Kitchen playing, efektif %.2f dB, bus SFX->Master, stream WAV proses" % [label, eff])
+
+
 func _sedia_inventori() -> Array:
 	var inv := get_node_or_null("/root/InventoryManager")
 	var simpanan: Array = []
@@ -105,6 +143,9 @@ func _semak_fail_dan_stream() -> void:
 		var rms: float = float(Sfx.call("rms_sumber_db", nama))
 		_semak(absf(rms + 28.0) < 0.1, "F4: RMS sumber %s %.2f dB (~-28 dB)" % [nama, rms])
 	var w := ag.get("perabot_proses") as AudioStreamWAV
+	var pemalar: Dictionary = (Sfx.get_script() as GDScript).get_script_constant_map()
+	_semak(absf(float(pemalar.get("ARAS_PERABOT_PROSES", 0.0)) + 26.45) < 0.001,
+		"F2b: sasaran gelung proses Kitchen -26.45 dB (had atas SFX ambient+6)")
 	_semak(w != null, "F5: gelung proses Kitchen ialah AudioStreamWAV")
 	if w != null:
 		var saluran: int = 2 if w.stereo else 1
@@ -145,6 +186,25 @@ func _semak_fail_dan_stream() -> void:
 			"F8b: puncak gelung proses %.3f (~0.7, tiada clipping)" % puncak)
 		_semak(max_db - min_db < 8.0,
 			"F8c: julat 100 ms gelung proses %.2f dB lebih ketat daripada asal (~12.5 dB)" % (max_db - min_db))
+		var lp_rendah: float = 0.0
+		var lp_tinggi: float = 0.0
+		var a_rendah: float = 1.0 - exp(-TAU * 300.0 / float(w.mix_rate))
+		var a_tinggi: float = 1.0 - exp(-TAU * 3000.0 / float(w.mix_rate))
+		var e_jalur: float = 0.0
+		var e_semua: float = 0.0
+		for i in bingkai:
+			var x: float = 0.0
+			for c in saluran:
+				x += float(w.data.decode_s16((i * saluran + c) * 2)) / 32768.0
+			x /= float(saluran)
+			e_semua += x * x
+			lp_rendah += a_rendah * (x - lp_rendah)
+			lp_tinggi += a_tinggi * (x - lp_tinggi)
+			var jalur: float = lp_tinggi - lp_rendah
+			e_jalur += jalur * jalur
+		var nisbah_jalur: float = e_jalur / maxf(e_semua, 0.000001)
+		_semak(nisbah_jalur > 0.20,
+			"F8d: gelung proses ada tenaga jalur boleh dengar 300..3000 Hz (%.2f)" % nisbah_jalur)
 
 
 func _semak_one_shot(nama: String, kaedah: String, sasaran: float) -> void:
@@ -165,9 +225,9 @@ func _semak_aras_dan_loop() -> void:
 	await _tunggu(20)
 	var pp := Sfx.get("_pemain_perabot_proses") as AudioStreamPlayer
 	var eff_p: float = float(Sfx.call("rms_sumber_db", "perabot_proses")) + (pp.volume_db if pp != null else 0.0)
-	_semak(Sfx.perabot_proses_aktif() and pp != null and absf(eff_p + 26.5) < 0.02
-			and eff_p > -32.45 and eff_p <= -26.45,
-		"L2: loop proses aktif, efektif %.2f dB (dalam julat ambient..ambient+6, sasaran -26.5)" % eff_p)
+	_semak(Sfx.perabot_proses_aktif() and pp != null and absf(eff_p + 26.45) < 0.02
+			and eff_p > -32.45 and eff_p <= -26.45 + 0.0001,
+		"L2: loop proses aktif, efektif %.2f dB (dalam julat ambient..ambient+6, sasaran -26.45)" % eff_p)
 	if pp != null:
 		var stream_awal: AudioStream = pp.stream
 		var pos_awal: float = pp.get_playback_position()
@@ -259,11 +319,7 @@ func _uji_kitchen_sp() -> void:
 		"K8: butang Craft Kitchen mula proses")
 	await _tunggu(80)
 	var pp := Sfx.get("_pemain_perabot_proses") as AudioStreamPlayer
-	var eff_k: float = float(Sfx.call("rms_sumber_db", "perabot_proses")) + (pp.volume_db if pp != null else 0.0)
-	_semak(Sfx.perabot_proses_aktif() and pp != null and pp.playing
-			and Sfx.get("_pemilik_perabot_proses") == kitchen
-			and absf(eff_k + 26.5) < 0.02 and eff_k > -32.45 and eff_k <= -26.45,
-		"K9: loop proses Kitchen aktif semasa bar bergerak, efektif %.2f dB, pemilik Kitchen" % eff_k)
+	_semak_loop_kitchen_aktif(kitchen, "K9")
 	_semak(not Sfx.craft_progres_aktif(), "K10: bunyi craft_progres lama tidak dimainkan untuk Kitchen")
 	var stream_awal: AudioStream = null
 	if pp != null:
@@ -336,6 +392,53 @@ func _uji_kitchen_sp() -> void:
 	kitchen.queue_free()
 	await _tunggu(50)
 
+	# Batch SP: unit 2 dalam batch yang sama mesti memulakan semula gelung.
+	var inv := get_node_or_null("/root/InventoryManager")
+	if inv != null:
+		inv.tambah_item({"id": "item_0010", "nama": "Bottle of Water", "kuantiti": 2}, true)
+		inv.tambah_item({"id": "item_0005", "nama": "Space Fish Fillet", "kuantiti": 2}, true)
+	var kitchen_b: Node2D = KITCHEN.instantiate()
+	add_child(kitchen_b)
+	await _tunggu(40)
+	kitchen_b.call("set_power_status", true)
+	kitchen_b.call("_kemas_kini_ui")
+	kitchen_b.set("player_dekat", true)
+	kitchen_b.set("kuantiti_pilihan", 2)
+	var menu_b: Control = kitchen_b.get("menu_ui")
+	menu_b.visible = true
+	await _tunggu(20)
+	var kad_b: Dictionary = (kitchen_b.get("kad_ui") as Array)[0]
+	(kad_b["butang_craft"] as Button).pressed.emit()
+	await _tunggu(60)
+	var pp_b := Sfx.get("_pemain_perabot_proses") as AudioStreamPlayer
+	_semak(bool(kitchen_b.get("sedang_lebur")) and int(kitchen_b.get("_jumlah_batch")) == 2
+			and int(kitchen_b.get("_unit_selesai")) == 0,
+		"B1: SP Kitchen batch 2 unit bermula")
+	_semak_loop_kitchen_aktif(kitchen_b, "B2")
+	var pos_awal: float = pp_b.get_playback_position() if pp_b != null else 0.0
+	await _tunggu(320)
+	var pos_unit1: float = pp_b.get_playback_position() if pp_b != null else 0.0
+	_semak(pos_unit1 > pos_awal + 0.15,
+		"B3: gelung unit 1 maju sebelum unit siap (%.2f -> %.2f)" % [pos_awal, pos_unit1])
+	kitchen_b.set("masa_berlalu", float(kitchen_b.get("MASA_LEBUR")) - 0.01)
+	await _tunggu(80)
+	_semak(int(kitchen_b.get("_unit_selesai")) == 1 and bool(kitchen_b.get("sedang_lebur")),
+		"B4: unit 1 siap dan unit 2 dalam batch bermula")
+	_semak_loop_kitchen_aktif(kitchen_b, "B5")
+	var pos_unit2: float = pp_b.get_playback_position() if pp_b != null else 0.0
+	_semak(pos_unit2 < pos_unit1 - 0.1 and pos_unit2 < 0.25,
+		"B6: loop dimulakan semula dari awal untuk unit 2 (%.2f -> %.2f)" % [pos_unit1, pos_unit2])
+	var stream_b: AudioStream = pp_b.stream if pp_b != null else null
+	await _tunggu(120)
+	_semak(pp_b != null and pp_b.playing and pp_b.stream == stream_b,
+		"B7: loop unit 2 berterusan tanpa restart setiap frame")
+	kitchen_b.set("masa_berlalu", float(kitchen_b.get("MASA_LEBUR")) - 0.01)
+	await _tunggu(80)
+	_semak(not bool(kitchen_b.get("sedang_lebur")) and not Sfx.perabot_proses_aktif(),
+		"B8: loop berhenti selepas unit 2 siap dan batch tamat")
+	kitchen_b.queue_free()
+	await _tunggu(50)
+
 	# Perabot lain (Smelter) tidak memainkan bunyi Kitchen.
 	var smelter: Node2D = SMELTER.instantiate()
 	add_child(smelter)
@@ -387,11 +490,7 @@ func _uji_kitchen_mp() -> void:
 	await _tunggu(60)
 	_semak(bool(kitchen.call("_rangkaian_klien")), "P1: Kitchen dalam mod klien MP")
 	var pp := Sfx.get("_pemain_perabot_proses") as AudioStreamPlayer
-	var eff_p: float = float(Sfx.call("rms_sumber_db", "perabot_proses")) + (pp.volume_db if pp != null else 0.0)
-	_semak(Sfx.perabot_proses_aktif() and pp != null and pp.playing
-			and Sfx.get("_pemilik_perabot_proses") == kitchen
-			and absf(eff_p + 26.5) < 0.02 and eff_p > -32.45 and eff_p <= -26.45,
-		"P2: klien MP main loop proses Kitchen tempatan, efektif %.2f dB, pemilik Kitchen" % eff_p)
+	_semak_loop_kitchen_aktif(kitchen, "P2")
 	_semak(not Sfx.craft_progres_aktif(), "P3: klien MP tidak main craft_progres untuk Kitchen")
 	var stream_awal: AudioStream = null
 	if pp != null:
@@ -431,11 +530,62 @@ func _uji_kitchen_mp() -> void:
 	kitchen.call("_bunyi_menu_dibuka")
 	_semak(_bil_press("perabot_buka", g_buka) == 1,
 		"P9: klien MP main buka_ui tempatan")
+
+	# MP hanya-progres: menu ditutup tidak main loop; bila menu dibuka, snapshot
+	# progres sahaja mesti memanggil _kemas_bunyi_craft dan memulakan loop.
+	kitchen.set_process(false)
+	menu.visible = false
+	var kp := {
+		"resipi": 0, "kuantiti": 1, "sedang": true, "berhenti": false,
+		"baki": 1, "jumlah": 1, "unit_selesai": 0, "progres": 0.1, "hasil": [],
+	}
+	kitchen.call("_pakai_keadaan", kp)
+	await _tunggu(20)
+	_semak(not Sfx.perabot_proses_aktif(),
+		"P11: menu tertutup tidak memainkan loop Kitchen MP")
+	menu.visible = true
+	kp["progres"] = 0.35
+	kitchen.call("_pakai_keadaan", kp)
+	var bar_mp: ProgressBar = ((kitchen.get("kad_ui") as Array)[0] as Dictionary)["bar_kemajuan"] as ProgressBar
+	_semak(Sfx.perabot_proses_aktif() and Sfx.get("_pemilik_perabot_proses") == kitchen
+			and absf(float(kitchen.get("masa_berlalu")) - 0.35 * float(kitchen.get("MASA_LEBUR"))) < 0.01
+			and bar_mp != null and absf(bar_mp.value - 35.0) < 0.5,
+		"P12: laluan hanya-progres MP kemas bunyi dan mula loop tanpa menunggu _process")
+	_semak_loop_kitchen_aktif(kitchen, "P13")
+	kitchen.set_process(true)
+
+	# Batch MP: unit 2 (unit_selesai berubah) memulakan semula loop; snapshot
+	# progres seterusnya tidak me-restart; menu ditutup menghentikan loop.
+	await _tunggu(400)
+	var pos_u1: float = pp.get_playback_position() if pp != null else 0.0
+	var kb := {
+		"resipi": 0, "kuantiti": 2, "sedang": true, "berhenti": false,
+		"baki": 1, "jumlah": 2, "unit_selesai": 1, "progres": 0.02, "hasil": [],
+	}
+	kitchen.call("_pakai_keadaan", kb)
+	await _tunggu(60)
+	_semak(int(kitchen.get("_unit_selesai")) == 1 and bool(kitchen.get("sedang_lebur")),
+		"P14: klien MP terima unit 2 dalam batch")
+	_semak_loop_kitchen_aktif(kitchen, "P15")
+	var pos_u2: float = pp.get_playback_position() if pp != null else 0.0
+	_semak(pos_u2 < pos_u1 - 0.05 and pos_u2 < 0.35,
+		"P16: loop MP dimulakan semula untuk unit 2 (%.2f -> %.2f)" % [pos_u1, pos_u2])
+	var pos_u2_a: float = pp.get_playback_position() if pp != null else 0.0
+	var kb2 := kb.duplicate(true)
+	kb2["progres"] = 0.5
+	kitchen.call("_pakai_keadaan", kb2)
+	await _tunggu(120)
+	var pos_u2_b: float = pp.get_playback_position() if pp != null else 0.0
+	_semak(Sfx.perabot_proses_aktif() and pos_u2_b > pos_u2_a,
+		"P17: hanya-progres unit 2 kekal bermain dan maju tanpa restart")
+
 	var g_tutup := _giliran("perabot_tutup")
 	menu.visible = true
 	(kitchen.get("butang_tutup") as Button).pressed.emit()
-	_semak(not menu.visible and _bil_press("perabot_tutup", g_tutup) == 1,
-		"P10: klien MP main tutup_ui tempatan")
+	await _tunggu(40)
+	_semak(not menu.visible and _bil_press("perabot_tutup", g_tutup) == 1
+			and not Sfx.perabot_proses_aktif(),
+		"P10: klien MP main tutup_ui tempatan dan loop berhenti bila menu ditutup")
 
 	kitchen.queue_free()
 	await _tunggu(50)

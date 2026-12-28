@@ -107,13 +107,20 @@ func _bunyi_halaman_ditukar() -> void:
 	Sfx.mainkan_perabot_halaman()
 
 ## Loop proses Kitchen: WAV penuh 3.0 saat (sama dengan MASA_LEBUR).
+## Unit baharu dalam batch yang sama memulakan semula gelung dari awal.
+var _unit_bunyi_terakhir: int = -1
+
 func _kemas_bunyi_craft() -> void:
 	var patut: bool = menu_ui != null and menu_ui.visible and sedang_lebur \
 		and not _berhenti_selepas_unit
 	if patut:
-		Sfx.mula_perabot_proses(self)
+		var ulang: bool = _unit_bunyi_terakhir >= 0 \
+			and _unit_selesai != _unit_bunyi_terakhir
+		Sfx.mula_perabot_proses(self, ulang)
+		_unit_bunyi_terakhir = _unit_selesai
 	else:
 		Sfx.henti_perabot_proses(self)
+		_unit_bunyi_terakhir = -1
 
 func _exit_tree() -> void:
 	Sfx.henti_perabot_proses(self)
