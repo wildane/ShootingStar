@@ -52,7 +52,6 @@ const IKON_ITEM_MENGIKUT_ID := {
 	"item_0043": "res://scene/Item/0043Pistol/Image_pistol.png",
 	"item_0046": "res://scene/Item/0046Oxyfuel/Image_oxyfuel.png",
 	"item_0047": "res://scene/Item/0047Flashlight/flashlight_256.png",
-	"item_0048": "res://scene/Item/0048ElectronicComponent/electronic_component_256.png",
 }
 
 ## Laluan ikon untuk entri inventori/kapal/storage/beg. Utamakan ikon_path,

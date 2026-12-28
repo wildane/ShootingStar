@@ -132,16 +132,6 @@ const FABRICATOR_RESIPI: Array = [
 			{"id": "item_0047", "nama": "Flashlight", "kuantiti": 1, "ikon": "res://scene/Item/0047Flashlight/flashlight_256.png", "scene_path": "res://scene/Item/0047Flashlight/0047Flashlight.tscn"},
 		],
 	},
-	{
-		"nama": "Electronic Component",
-		"bahan": [
-			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
-			{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 1, "ikon": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn"},
-		],
-		"keluaran": [
-			{"id": "item_0048", "nama": "Electronic Component", "kuantiti": 1, "ikon": "res://scene/Item/0048ElectronicComponent/electronic_component_256.png", "scene_path": "res://scene/Item/0048ElectronicComponent/ElectronicComponent.tscn"},
-		],
-	},
 ]
 
 const SMELTER_RESIPI: Array = [

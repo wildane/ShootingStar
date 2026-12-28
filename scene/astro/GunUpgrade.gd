@@ -6,7 +6,7 @@ extends RefCounted
 
 const ID_GUN: String = "item_0043"
 const ID_FLASHLIGHT: String = "item_0047"
-const ID_ELECTRONIC: String = "item_0048"
+const ID_SILICA: String = "item_0003"
 const ID_STEEL: String = "item_0009"
 const DURA_ASAS: int = 100
 const MAX_LEVEL: int = 5
@@ -23,17 +23,17 @@ const LALUAN_IKON_GUN_LAMP: String = "res://scene/Item/0043Pistol/Image_pistol_l
 const DATA_BAHAN: Dictionary = {
 	"item_0009": {"nama": "Steel", "ikon": "res://scene/Item/0009Steel/Image_steel.png"},
 	"item_0047": {"nama": "Flashlight", "ikon": "res://scene/Item/0047Flashlight/flashlight_256.png"},
-	"item_0048": {"nama": "Electronic Component", "ikon": "res://scene/Item/0048ElectronicComponent/electronic_component_256.png"},
+	"item_0003": {"nama": "Raw Silica", "ikon": "res://scene/Item/0003RawSilica/Image_495.png"},
 }
 
 const KOS_LAMP: Array = [
 	{"id": "item_0047", "kuantiti": 1},
-	{"id": "item_0048", "kuantiti": 1},
+	{"id": "item_0003", "kuantiti": 1},
 	{"id": "item_0009", "kuantiti": 2},
 ]
 const KOS_DURA: Array = [
 	{"id": "item_0009", "kuantiti": 1},
-	{"id": "item_0048", "kuantiti": 1},
+	{"id": "item_0003", "kuantiti": 1},
 ]
 
 static func adalah_gun(data) -> bool:

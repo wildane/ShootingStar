@@ -1,8 +1,9 @@
 extends Node2D
 
 ## Ujian headless Upgrade Station (SP + logik server MP):
-## - Kos lampu 1 Flashlight + 1 Electronic Component + 2 Steel.
-## - Durability +10 setiap level (1 Steel + 1 Electronic), maks 5 level (+50).
+## - Kos lampu 1 Flashlight + 1 Raw Silica + 2 Steel.
+## - Durability +10 setiap level (1 Steel + 1 Raw Silica), maks 5 level (+50).
+## - Item Electronic Component (item_0048) tiada dalam projek.
 ## - Ikon Gun bertukar kepada Image_pistol_lamp.png bila lampu terpasang.
 ## - Gun dalam beg dan Gun equipped boleh diupgrade guna logik GunUpgrade sama.
 ## - Panel UI 264x472, English, kos bina 6 Basic Iron Ore + 2 Steel.
@@ -18,7 +19,6 @@ const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const ServerResipiRef := preload("res://server/server_resipi.gd")
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
 const IKON_GUN_LAMP := "res://scene/Item/0043Pistol/Image_pistol_lamp.png"
-const IKON_EC := "res://scene/Item/0048ElectronicComponent/electronic_component_256.png"
 const FAIL_INVENTORI := "user://pemain_inventori.json"
 
 class WsPalsu extends RefCounted:
@@ -136,20 +136,23 @@ func _jalan() -> void:
 
 
 func _uji_logik() -> void:
-	_semak(ResourceLoader.exists(IKON_EC), "L1: Ikon Electronic Component wujud")
+	_semak(not ResourceLoader.exists("res://scene/Item/0048ElectronicComponent/electronic_component_256.png") \
+			and not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://scene/Item/0048ElectronicComponent")),
+		"L1: Item Electronic Component (item_0048) tiada dalam projek")
 	var g: Dictionary = {"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 100, "uid": "g1"}
 	_semak(GunRef.kos_lamp().size() == 3 and GunRef.kos_lamp()[0]["id"] == "item_0047" \
 			and int(GunRef.kos_lamp()[0]["kuantiti"]) == 1 \
-			and GunRef.kos_lamp()[1]["id"] == "item_0048" and int(GunRef.kos_lamp()[1]["kuantiti"]) == 1 \
+			and GunRef.kos_lamp()[1]["id"] == "item_0003" and int(GunRef.kos_lamp()[1]["kuantiti"]) == 1 \
 			and GunRef.kos_lamp()[2]["id"] == "item_0009" and int(GunRef.kos_lamp()[2]["kuantiti"]) == 2,
-		"L2: Kos lampu = 1 Flashlight + 1 Electronic Component + 2 Steel")
+		"L2: Kos lampu = 1 Flashlight + 1 Raw Silica + 2 Steel")
 	_semak(GunRef.kos_dura().size() == 2 and GunRef.kos_dura()[0]["id"] == "item_0009" \
-			and int(GunRef.kos_dura()[1]["kuantiti"]) == 1 and GunRef.kos_dura()[1]["id"] == "item_0048",
-		"L3: Kos durability = 1 Steel + 1 Electronic Component per level")
-	var bahan: Array = [_item("item_0047", "Flashlight", 1), _item("item_0048", "Electronic Component", 1), _item("item_0009", "Steel", 2)]
+			and int(GunRef.kos_dura()[0]["kuantiti"]) == 1 \
+			and GunRef.kos_dura()[1]["id"] == "item_0003" and int(GunRef.kos_dura()[1]["kuantiti"]) == 1,
+		"L3: Kos durability = 1 Steel + 1 Raw Silica per level")
+	var bahan: Array = [_item("item_0047", "Flashlight", 1), _item("item_0003", "Raw Silica", 1), _item("item_0009", "Steel", 2)]
 	var kurang: Array = [_item("item_0047", "Flashlight", 1), _item("item_0009", "Steel", 2)]
 	_semak(not bool(GunRef.cuba_aksi(g, kurang, "lamp").get("ok", true)) and not bool(g.get("lamp", false)),
-		"L4: Gagal pasang lampu bila Electronic Component tiada (data tak berubah)")
+		"L4: Gagal pasang lampu bila Raw Silica tiada (data tak berubah)")
 	var r: Dictionary = GunRef.cuba_aksi(g, bahan, "lamp")
 	_semak(bool(r.get("ok", false)) and GunRef.lamp_terpasang(g) and bahan.is_empty(),
 		"L5: Lampu terpasang dan semua bahan ditolak")
@@ -162,7 +165,7 @@ func _uji_logik() -> void:
 	var stok: Array = []
 	for i in 10:
 		stok.append(_item("item_0009", "Steel", 1))
-		stok.append(_item("item_0048", "Electronic Component", 1))
+		stok.append(_item("item_0003", "Raw Silica", 1))
 	var semua_ok: bool = true
 	for i in 5:
 		var rr: Dictionary = GunRef.cuba_aksi(g2, stok, "dura")
@@ -187,10 +190,15 @@ func _uji_logik() -> void:
 
 func _uji_resipi() -> void:
 	var resipi: Array = ServerResipiRef.FABRICATOR_RESIPI
-	_semak(resipi.size() == 14 and str(resipi[13].get("nama", "")) == "Electronic Component" \
-			and str(resipi[13].get("keluaran", [])[0].get("id", "")) == "item_0048" \
-			and ResourceLoader.exists(str(resipi[13].get("keluaran", [])[0].get("ikon", ""))),
-		"L11: Resipi Fabricator MP indeks 13 = Electronic Component (item_0048)")
+	var ada_ec: bool = false
+	for r in resipi:
+		if str(r.get("nama", "")) == "Electronic Component":
+			ada_ec = true
+		for k in r.get("keluaran", []):
+			if typeof(k) == TYPE_DICTIONARY and str(k.get("id", "")) == "item_0048":
+				ada_ec = true
+	_semak(resipi.size() == 13 and str(resipi[12].get("nama", "")) == "Flashlight" and not ada_ec,
+		"L11: Resipi Fabricator MP 13 entri, tiada Electronic Component (item_0048)")
 
 
 func _uji_stesen_sp() -> void:
@@ -212,7 +220,7 @@ func _uji_stesen_sp() -> void:
 	_set_inv([
 		_item("item_0043", "Basic EVA Blaster", 1, 100, "spg"),
 		_item("item_0047", "Flashlight", 1),
-		_item("item_0048", "Electronic Component", 4),
+		_item("item_0003", "Raw Silica", 4),
 		_item("item_0009", "Steel", 8),
 	])
 	stesen.call("_kemas_kini_ui")
@@ -220,9 +228,9 @@ func _uji_stesen_sp() -> void:
 	stesen.call("_jalankan_aksi", "lamp")
 	var g: Dictionary = _ada_gun(get_node("/root/InventoryManager").senarai_barang, "spg")
 	_semak(GunRef.lamp_terpasang(g) and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0047") == 0 \
-			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0048") == 3 \
+			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0003") == 3 \
 			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 6,
-		"SP5: Lampu dipasang pada Gun dalam beg; 1 Flashlight + 1 Electronic + 2 Steel ditolak")
+		"SP5: Lampu dipasang pada Gun dalam beg; 1 Flashlight + 1 Raw Silica + 2 Steel ditolak")
 	stesen.call("_kemas_kini_ui")
 	var ikon: TextureRect = stesen.get("_ikon_gun")
 	_semak(ikon.texture != null and ikon.texture.resource_path == IKON_GUN_LAMP,
@@ -231,8 +239,8 @@ func _uji_stesen_sp() -> void:
 	g = _ada_gun(get_node("/root/InventoryManager").senarai_barang, "spg")
 	_semak(GunRef.level_dura(g) == 1 and int(g.get("durability", 0)) == 110 \
 			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0009") == 5 \
-			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0048") == 2,
-		"SP7: Durability Gun naik ke Lv1 (110) dan tolak 1 Steel + 1 Electronic")
+			and _jumlah(get_node("/root/InventoryManager").senarai_barang, "item_0003") == 2,
+		"SP7: Durability Gun naik ke Lv1 (110) dan tolak 1 Steel + 1 Raw Silica")
 	# Gun equipped.
 	var pemain := Node2D.new()
 	pemain.add_to_group("Player")
@@ -240,7 +248,7 @@ func _uji_stesen_sp() -> void:
 	add_child(pemain)
 	EquipRef.set_slot(pemain, "right_hand", "item_0043",
 		{"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 110, "lamp": true, "upgrade_dura": 2, "uid": "eq1"})
-	_set_inv([_item("item_0009", "Steel", 3), _item("item_0048", "Electronic Component", 3)])
+	_set_inv([_item("item_0009", "Steel", 3), _item("item_0003", "Raw Silica", 3)])
 	stesen.call("_kemaskini_pilihan_semasa")
 	stesen.call("_kemas_kini_ui")
 	var senarai: Array = stesen.get("_senarai")
@@ -300,7 +308,7 @@ func _uji_server_mp() -> void:
 		_srv_item("item_0043", "Basic EVA Blaster", 1, 100, "mpg1"),
 		_srv_item("item_0043", "Basic EVA Blaster", 1, 100, "mpg2"),
 		_srv_item("item_0047", "Flashlight", 1),
-		_srv_item("item_0048", "Electronic Component", 8),
+		_srv_item("item_0003", "Raw Silica", 8),
 		_srv_item("item_0009", "Steel", 12),
 		_srv_item("item_0001", "Basic Iron Ore", 6),
 	]})
@@ -324,7 +332,7 @@ func _uji_server_mp() -> void:
 	var peta_upg: Dictionary = srv.get("_klien")[1].get("tool_weapon_upgrade", {})
 	inv = srv.call("_konteks_inventori_email", email)
 	_semak(bool((peta_upg.get("right_hand", {}) as Dictionary).get("lamp", false)) \
-			and _jumlah(inv, "item_0047") == 0 and _jumlah(inv, "item_0048") == 7 \
+			and _jumlah(inv, "item_0047") == 0 and _jumlah(inv, "item_0003") == 7 \
 			and _jumlah(inv, "item_0009") == 8,
 		"MP4: Aksi lamp (equip) guna GunUpgrade yang sama: lamp=true dan bahan ditolak")
 	var eq_msg: Dictionary = _mesej_equip_dura(ws)
@@ -337,7 +345,7 @@ func _uji_server_mp() -> void:
 	inv = srv.call("_konteks_inventori_email", email)
 	_semak(int((peta_upg.get("right_hand", {}) as Dictionary).get("upgrade_dura", 0)) == 5 \
 			and int((srv.get("_klien")[1].get("tool_weapon_dura", {}) as Dictionary).get("right_hand", 0)) == 150 \
-			and _jumlah(inv, "item_0009") == 3 and _jumlah(inv, "item_0048") == 2,
+			and _jumlah(inv, "item_0009") == 3 and _jumlah(inv, "item_0003") == 2,
 		"MP6: 5 level durability di server -> upgrade_dura=5, durability=150, bahan ditolak tepat")
 	ws.mesej.clear()
 	srv.call("_upgrade_station_aksi", 1, {"aksi": "dura", "sumber": "equip", "slot": "right_hand", "x": 10.0, "y": 20.0})
@@ -370,7 +378,7 @@ func _uji_server_mp() -> void:
 	var g2: Dictionary = _ada_gun(inv, "mpg2")
 	_semak(GunRef.level_dura(g2) == 1 and int(g2.get("durability", 0)) == 110 \
 			and not GunRef.lamp_terpasang(g2) and _jumlah(inv, "item_0009") == 2 \
-			and _jumlah(inv, "item_0048") == 1,
+			and _jumlah(inv, "item_0003") == 1,
 		"MP10: Aksi durability pada Gun dalam beg (uid mpg2) guna logik SP yang sama")
 	# Ikon Gun berlampu untuk slot inventori MP (GunUpgrade.ikon).
 	_semak(GunRef.ikon(g_pulang).resource_path == IKON_GUN_LAMP and GunRef.ikon(g2).resource_path == IKON_GUN,

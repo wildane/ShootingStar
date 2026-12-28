@@ -588,8 +588,8 @@ func _uji_fabricator_sp() -> void:
 	await get_tree().process_frame
 	fab.call("set_power_status", true)
 	var resipi: Array = fab.get("senarai_resipi")
-	_semak(resipi.size() == 14 and str(resipi[12].get("nama", "")) == "Flashlight",
-		"SP14: Fabricator SP ada 14 resipi; indeks 12 Flashlight")
+	_semak(resipi.size() == 13 and str(resipi[12].get("nama", "")) == "Flashlight",
+		"SP14: Fabricator SP ada 13 resipi; indeks 12 Flashlight")
 	var b: Array = resipi[12].get("bahan", [])
 	var k: Array = resipi[12].get("keluaran", [])
 	_semak(b.size() == 1 and str(b[0].get("id", "")) == STEEL \
@@ -823,8 +823,8 @@ func _uji_kawasan_mp() -> void:
 func _uji_server_mp() -> void:
 	var email := "flashlight.mp@shootingstar.test"
 	var resipi: Array = SERVER_RESIPI.FABRICATOR_RESIPI
-	_semak(resipi.size() == 14 and str(resipi[12].get("nama", "")) == "Flashlight",
-		"MP5: Server MP ada 14 resipi; indeks 12 Flashlight")
+	_semak(resipi.size() == 13 and str(resipi[12].get("nama", "")) == "Flashlight",
+		"MP5: Server MP ada 13 resipi; indeks 12 Flashlight")
 	var b: Array = resipi[12].get("bahan", [])
 	var k: Array = resipi[12].get("keluaran", [])
 	_semak(b.size() == 1 and str(b[0].get("id", "")) == STEEL \
