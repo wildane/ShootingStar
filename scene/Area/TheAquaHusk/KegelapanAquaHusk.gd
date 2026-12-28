@@ -11,7 +11,7 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
-const TOPENG_LALAI: Texture2D = preload("res://scene/Area/TheAquaHusk/theaquahusk_roof_810x1440-3.png")
+const TOPENG_LALAI: Texture2D = preload("res://scene/Area/TheAquaHusk/theaquahusk_roof_raster.png")
 
 const ID_FLASHLIGHT: String = "item_0047"
 const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
