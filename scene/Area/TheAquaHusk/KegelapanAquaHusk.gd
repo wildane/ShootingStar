@@ -26,9 +26,9 @@ const BILANGAN_RAY: int = 21
 const MASK_SOLID: int = 2 | 8 | 16
 const WARNA_GELAP: Color = Color(0.13, 0.16, 0.22, 1.0)
 const WARNA_BULATAN: Color = Color(1.0, 0.95, 0.82, 1.0)
-## Dikompensasi untuk CanvasModulate gelap (0.13, 0.16, 0.22) supaya kon
-## kekal putih-kuning terang tanpa menutup pandangan (blend tambah).
-const WARNA_KON: Color = Color(8.5, 6.3, 3.2, 0.78)
+## Warna cahaya hangat lembut, alpha rendah, blend biasa (bukan additive/HDR)
+## supaya kon sama lembut dengan bulatan cahaya keliling pemain.
+const WARNA_KON: Color = Color(1.0, 0.95, 0.82, 0.30)
 const WARNA_PENUTUP: Color = Color(0.015, 0.02, 0.035, 1.0)
 const SKALA_BULATAN: float = 0.55
 const PENUTUP_MARGIN: float = 1600.0
@@ -72,11 +72,7 @@ func _sediakan_visual() -> void:
 	if kon_cahaya == null:
 		kon_cahaya = Polygon2D.new()
 		kon_cahaya.name = "KonFlashlight"
-		var bahan := CanvasItemMaterial.new()
-		bahan.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		kon_cahaya.material = bahan
-		kon_cahaya.color = Color.WHITE
-		kon_cahaya.self_modulate = WARNA_KON
+		kon_cahaya.color = WARNA_KON
 		kon_cahaya.z_index = 71
 		kon_cahaya.visible = false
 		add_child(kon_cahaya)

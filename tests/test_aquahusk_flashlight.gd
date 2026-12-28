@@ -394,15 +394,18 @@ func _uji_kawasan_sp() -> void:
 	var poly_awal_kanan := luas.to_global(poly_kanan[0]) if poly_kanan.size() > 0 else Vector2.ZERO
 	var arah_kanan := GunAutoRef.arah_hadap(pemain)
 	var kon_kanan := luas.get("kon_cahaya") as Polygon2D
-	var warna_kon := kon_kanan.self_modulate
+	var warna_kon := kon_kanan.color
 	_semak(bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
 			and str(luas.get("tangan_flashlight")) == "right_hand" \
 			and bulatan != null and bulatan.visible \
 			and bulatan.texture_scale <= 0.6 and bulatan.energy <= 0.85 \
-			and warna_kon.r >= 8.0 and warna_kon.g >= 6.0 and warna_kon.b >= 3.0 \
-			and warna_kon.a >= 0.7 and warna_kon.a <= 0.9 \
-			and kon_kanan.color == Color.WHITE \
-			and (kon_kanan.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD \
+			and warna_kon.r >= 0.9 and warna_kon.r <= 1.0 \
+			and warna_kon.g >= 0.85 and warna_kon.g <= 1.0 \
+			and warna_kon.b >= 0.7 and warna_kon.b <= 1.0 \
+			and warna_kon.a >= 0.25 and warna_kon.a <= 0.35 \
+			and warna_kon.b < warna_kon.r \
+			and kon_kanan.self_modulate == Color.WHITE \
+			and kon_kanan.material == null \
 			and float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
 			and asal_kanan.distance_to(m_kanan) < 0.05 \
 			and poly_awal_kanan.distance_to(m_kanan) < 0.05 \
@@ -410,7 +413,7 @@ func _uji_kawasan_sp() -> void:
 			and (m_kanan - pemain.global_position).dot(arah_kanan) > 0.0 \
 			and _penutup_ok(luas, bumbung, true) \
 			and DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
-		"SP6: Dalam gelap + pegang Flashlight: lampu hidup, kon 300 px terang dari muncung kanan, bulatan kecil redup")
+		"SP6: Dalam gelap + pegang Flashlight: lampu hidup, kon 300 px hangat lembut (alpha 0.25-0.35, tiada additive), bulatan kecil redup")
 
 	# Durability ikut standard Suit/Helmet: 2 setiap 60 s lampu menyala.
 	luas.call("_kemas_kini", 59.0)
@@ -652,20 +655,23 @@ func _uji_kawasan_mp() -> void:
 	var poly_mp: PackedVector2Array = luas.get("kon_cahaya").polygon
 	var poly_awal_mp := luas.to_global(poly_mp[0]) if poly_mp.size() > 0 else Vector2.ZERO
 	var kon_mp := luas.get("kon_cahaya") as Polygon2D
-	var warna_kon_mp := kon_mp.self_modulate
+	var warna_kon_mp := kon_mp.color
 	_semak(not bumbung.visible and luas.get("kanvas_gelap").visible \
 			and bulatan_mp != null and bulatan_mp.visible \
 			and bulatan_mp.texture_scale <= 0.6 and bulatan_mp.energy <= 0.85 \
-			and warna_kon_mp.r >= 8.0 and warna_kon_mp.g >= 6.0 and warna_kon_mp.b >= 3.0 \
-			and warna_kon_mp.a >= 0.7 and warna_kon_mp.a <= 0.9 \
-			and kon_mp.color == Color.WHITE \
-			and (kon_mp.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD \
+			and warna_kon_mp.r >= 0.9 and warna_kon_mp.r <= 1.0 \
+			and warna_kon_mp.g >= 0.85 and warna_kon_mp.g <= 1.0 \
+			and warna_kon_mp.b >= 0.7 and warna_kon_mp.b <= 1.0 \
+			and warna_kon_mp.a >= 0.25 and warna_kon_mp.a <= 0.35 \
+			and warna_kon_mp.b < warna_kon_mp.r \
+			and kon_mp.self_modulate == Color.WHITE \
+			and kon_mp.material == null \
 			and bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
 			and float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
 			and asal_mp.distance_to(m_mp) < 0.05 and poly_awal_mp.distance_to(m_mp) < 0.05 \
 			and m_mp.distance_to(pemain.global_position) > 3.0 \
 			and _penutup_ok(luas, bumbung, true) and _topeng_siluet_ok(luas),
-		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 300 px terang dari muncung, bulatan kecil redup, penutup luar aktif")
+		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 300 px hangat lembut (alpha 0.25-0.35, tiada additive), bulatan kecil redup, penutup luar aktif")
 	# Kes bocor MP: dekat bukaan bawah dengan kamera zoom jauh.
 	var kamera_mp := pemain.get_node_or_null("Camera2D") as Camera2D
 	kamera_mp.zoom = Vector2(0.1, 0.1)
