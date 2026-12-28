@@ -746,7 +746,13 @@ func pakai_data_player(pemain: Node2D) -> void:
 		_pakai_alat_permulaan(pemain)
 		return
 	if data_player.has("pos_x") and data_player.has("pos_y"):
-		pemain.global_position = Vector2(float(data_player["pos_x"]), float(data_player["pos_y"]))
+		var pos_simpan := Vector2(float(data_player["pos_x"]), float(data_player["pos_y"]))
+		var platform := get_tree().get_first_node_in_group("PlatformSpawn") as Node2D
+		var pos_selamat := platform.global_position if is_instance_valid(platform) else PlatformSpawn.POSISI_SPAWN
+		if pemain.has_method("letak_pada_posisi_pulih"):
+			pemain.call("letak_pada_posisi_pulih", pos_simpan, pos_selamat)
+		else:
+			pemain.global_position = pos_simpan
 	var hp_komp := pemain.get_node_or_null("HealthComponent")
 	if hp_komp != null and data_player.has("hp"):
 		var hp_maks := int(hp_komp.get("max_hp"))

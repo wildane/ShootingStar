@@ -692,8 +692,10 @@ func _pakai_pos_tersimpan() -> void:
 		# profil karakter pilihan tetap dipakai (logik visual sama SP).
 		_pos_tersimpan_dipaka = true
 		var pemain_spawn := _pemain_tempatan()
-		if pemain_spawn != null and not profil.is_empty():
-			_pakai_equipment_tersimpan(pemain_spawn, profil)
+		if pemain_spawn != null:
+			_letak_pemain_bebas(pemain_spawn, pemain_spawn.global_position)
+			if not profil.is_empty():
+				_pakai_equipment_tersimpan(pemain_spawn, profil)
 		return
 	var pemain := _pemain_tempatan()
 	if pemain == null:
@@ -718,10 +720,8 @@ func _pakai_pos_tersimpan() -> void:
 	for k_profil in profil.keys():
 		data_pakai[k_profil] = profil[k_profil]
 	_pakai_equipment_tersimpan(pemain, data_pakai)
-	pemain.global_position = pos
-	if pemain is CharacterBody2D:
-		(pemain as CharacterBody2D).velocity = Vector2.ZERO
 	_samakan_sprite_state(pemain, nama_state)
+	_letak_pemain_bebas(pemain, pos)
 	# Animasi spawn hanya pada join pertama akaun; rejoin tanpa animasi.
 	if bool(NetworkManager.get("pos_spawn_pertama")):
 		_cetus_platform_spawn()
@@ -740,6 +740,20 @@ func _minta_grid_awal() -> void:
 		return
 	_grid_awal_diminta = true
 	NetworkManager.send({"type": "minta_grid_awal"})
+
+## Letak pemain tempatan di posisi pulih dan pastikan kapsul tidak bertindih
+## dinding/perabot/kapal. Pembetulan berlaku di klien (server abaikan dinding).
+func _letak_pemain_bebas(pemain: Node2D, pos: Vector2) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var platform := get_tree().get_first_node_in_group("PlatformSpawn") as Node2D
+	var pos_selamat := platform.global_position if is_instance_valid(platform) else PlatformSpawn.POSISI_SPAWN
+	if pemain.has_method("letak_pada_posisi_pulih"):
+		pemain.call("letak_pada_posisi_pulih", pos, pos_selamat)
+	else:
+		pemain.global_position = pos
+	if pemain is CharacterBody2D:
+		(pemain as CharacterBody2D).velocity = Vector2.ZERO
 
 ## Animasi platform spawn/respawn (logik sama untuk SP dan MP).
 func _cetus_platform_spawn() -> void:
@@ -4829,10 +4843,8 @@ func _main_kesan_respawn(data: Dictionary) -> void:
 	if rc_respawn != null and rc_respawn.has_method("keluarkan_pemain_dari_kapal"):
 		rc_respawn.call("keluarkan_pemain_dari_kapal")
 	_tukar_pemain_ke_base(pemain)
-	pemain.global_position = PlatformSpawn.POSISI_SPAWN
-	if pemain is CharacterBody2D:
-		(pemain as CharacterBody2D).velocity = Vector2.ZERO
 	_samakan_sprite_state(pemain, "base")
+	_letak_pemain_bebas(pemain, PlatformSpawn.POSISI_SPAWN)
 
 ## Popup visual "HP -1 due to hunger/thirsty" daripada server untuk pemain
 ## sendiri. Paparan sahaja: HP rasmi tidak diubah di sini.

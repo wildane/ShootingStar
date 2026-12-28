@@ -27,7 +27,96 @@ func _ready() -> void:
 ## Selaraskan collider dengan siluet kepala cut-out yang sedang dipaparkan.
 ## Hanya geometri collider yang dikemas kini; gerakan dan kelajuan kekal.
 func _physics_process(_delta: float) -> void:
+	if _pos_pulih_menunggu_semak:
+		_pos_pulih_menunggu_semak = false
+		_pastikan_pos_pulih_bebas(_pos_platform_pulih)
 	_kemas_kini_kolider()
+
+# ==========================================================
+# POSISI PULIH SELAMAT (SP & MP)
+# ==========================================================
+## Lapisan pejal yang menghalang pemain: dinding/bangunan (2), batu/alam (8)
+## dan perabot/penghalang (16). Lapisan pemain lain (1) dan mob (128)
+## diabaikan kerana server/exception mengurusnya.
+const MASK_PEPEJAL_PULIH: int = 2 | 8 | 16
+## Gelung carian titik bebas terdekat dari titik simpanan (jejari px).
+const JEJARI_CARIAN_BEBAS: Array = [0.0, 3.0, 6.0, 9.0, 12.0, 16.0, 20.0, 24.0,
+	28.0, 32.0, 36.0, 40.0, 46.0, 52.0, 60.0, 68.0, 80.0]
+const BILANGAN_ARAH_CARIAN: int = 16
+
+var _pos_pulih_menunggu_semak: bool = false
+var _pos_platform_pulih: Vector2 = PlatformSpawn.POSISI_SPAWN
+
+## Letak pemain di posisi pulih dan pastikan kapsul tidak bertindih collider
+## pejal. Posisi dikekalkan jika sudah bebas. Jika bertindih, cari titik bebas
+## terdekat; jika tiada, guna platform spawn selamat. Visual dan collider
+## diselaraskan serta-merta supaya bingkai fizik pertama guna posisi betul.
+func letak_pada_posisi_pulih(pos: Vector2, pos_platform: Vector2 = PlatformSpawn.POSISI_SPAWN) -> Vector2:
+	_pos_platform_pulih = pos_platform
+	global_position = pos
+	_selaraskan_visual_dan_kolider()
+	if collision != null and collision.shape != null and is_inside_tree():
+		var ruang := get_world_2d().direct_space_state
+		if ruang != null:
+			var pos_bebas := _cari_titik_bebas(ruang, pos, pos_platform)
+			if not pos_bebas.is_equal_approx(pos):
+				global_position = pos_bebas
+				_selaraskan_visual_dan_kolider()
+	if self is CharacterBody2D:
+		(self as CharacterBody2D).velocity = Vector2.ZERO
+	# Semak sekali lagi pada bingkai fizik pertama (collider yang baru
+	# ditambah semasa load mungkin belum berdaftar dalam ruang fizik).
+	_pos_pulih_menunggu_semak = true
+	return global_position
+
+func _selaraskan_visual_dan_kolider() -> void:
+	var visual := get_node_or_null("AuroraVisual")
+	if visual != null and visual.has_method("_kemas_kini_lapisan"):
+		visual.call("_kemas_kini_lapisan")
+	_kemas_kini_kolider()
+
+func _pastikan_pos_pulih_bebas(pos_platform: Vector2) -> void:
+	if collision == null or collision.shape == null or not is_inside_tree():
+		return
+	var ruang := get_world_2d().direct_space_state
+	if ruang == null:
+		return
+	var pos_kini := global_position
+	_selaraskan_visual_dan_kolider()
+	var pos_bebas := _cari_titik_bebas(ruang, pos_kini, pos_platform)
+	if not pos_bebas.is_equal_approx(pos_kini):
+		global_position = pos_bebas
+		_selaraskan_visual_dan_kolider()
+		if self is CharacterBody2D:
+			(self as CharacterBody2D).velocity = Vector2.ZERO
+
+## Cari titik terdekat yang kapsul pemain tidak bertindih collider pejal.
+## Posisi asal dipulangkan tanpa perubahan jika sudah bebas.
+func _cari_titik_bebas(ruang: PhysicsDirectSpaceState2D, pos: Vector2, pos_platform: Vector2) -> Vector2:
+	# Transform relatif kolider (pusat kepala) ikut posisi root pemain.
+	var tf_rel: Transform2D = global_transform.affine_inverse() * collision.global_transform
+	var topeng: int = collision_mask & ~1 & ~128
+	if topeng == 0:
+		topeng = MASK_PEPEJAL_PULIH
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = collision.shape
+	q.collision_mask = topeng
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	var kecuali: Array[RID] = [get_rid()]
+	q.exclude = kecuali
+	for r in JEJARI_CARIAN_BEBAS:
+		var jejari: float = float(r)
+		var bilangan: int = 1 if jejari <= 0.0 else BILANGAN_ARAH_CARIAN
+		for i in bilangan:
+			var calon: Vector2 = pos
+			if jejari > 0.0:
+				var sudut: float = TAU * float(i) / float(BILANGAN_ARAH_CARIAN)
+				calon = pos + Vector2.RIGHT.rotated(sudut) * jejari
+			q.transform = Transform2D(global_rotation, calon) * tf_rel
+			if ruang.intersect_shape(q, 1).is_empty():
+				return calon
+	return pos_platform
 
 func _kemas_kini_kolider() -> void:
 	if collision == null:
