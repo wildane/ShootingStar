@@ -11,7 +11,8 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
-const TOPENG_LALAI: Texture2D = preload("res://scene/Area/TheAquaHusk/theaquahusk_roof_raster.png")
+const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/Image_140.png")
+const PENUTUP_INSET_PX: float = 3.0
 
 const ID_FLASHLIGHT: String = "item_0047"
 ## Topeng alpha penutup luar guna PNG penuh 810x1440.
@@ -87,16 +88,20 @@ func _sediakan_visual() -> void:
 		penutup_luar.size = KAWASAN_LOKAL.size + Vector2(PENUTUP_MARGIN * 2.0, PENUTUP_MARGIN * 2.0)
 		penutup_luar.color = Color.WHITE
 		penutup_luar.z_index = 200
+		var isi_peta := get_node_or_null("Sprite2D") as Sprite2D
+		var topeng_peta: Texture2D = isi_peta.texture \
+			if isi_peta != null and isi_peta.texture != null else TOPENG_PETA
 		var bahan_penutup := ShaderMaterial.new()
 		bahan_penutup.shader = PENUTUP_SHADER
-		bahan_penutup.set_shader_parameter("topeng",
-			bumbung.texture if bumbung != null and bumbung.texture != null else TOPENG_LALAI)
+		bahan_penutup.set_shader_parameter("topeng", topeng_peta)
 		bahan_penutup.set_shader_parameter("warna_luar", WARNA_PENUTUP)
 		bahan_penutup.set_shader_parameter("asal_tutup", penutup_luar.position)
 		bahan_penutup.set_shader_parameter("ukuran_tutup", penutup_luar.size)
 		bahan_penutup.set_shader_parameter("kawasan_lokal", Vector4(
 			KAWASAN_LOKAL.position.x, KAWASAN_LOKAL.position.y,
 			KAWASAN_LOKAL.size.x, KAWASAN_LOKAL.size.y))
+		bahan_penutup.set_shader_parameter("saiz_topeng", topeng_peta.get_size())
+		bahan_penutup.set_shader_parameter("inset_px", PENUTUP_INSET_PX)
 		penutup_luar.material = bahan_penutup
 		penutup_luar.visible = false
 		add_child(penutup_luar)

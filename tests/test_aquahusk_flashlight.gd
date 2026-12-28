@@ -25,6 +25,7 @@ const IKON := "res://scene/Item/0047Flashlight/flashlight_256.png"
 const PEGANG := "res://scene/Item/0047Flashlight/flashlight_pegang_256-1.png"
 const SCENE_ITEM := "res://scene/Item/0047Flashlight/0047Flashlight.tscn"
 const BUMBUNG := "res://scene/Area/TheAquaHusk/theaquahusk_roof_raster.png"
+const TOPENG_PETA := "res://scene/Area/TheAquaHusk/Image_140.png"
 const POS_AREA := Vector2(-312.0, -992.0)
 const POS_LUAR := Vector2(900.0, 900.0)
 const FAIL_SERVER := [
@@ -192,8 +193,41 @@ func _no_biji_visual_ok(pemain: Node) -> bool:
 		and kiri.texture != null and kiri.texture.resource_path == PEGANG
 
 
+## Topeng penutup mesti guna siluet peta sebenar (Image_140.png), bukan alpha
+## bumbung; jalur yang bumbung legap tetapi peta lutsinar mesti ditutup.
+func _topeng_siluet_ok(luas: Node) -> bool:
+	var p := luas.get("penutup_luar") as ColorRect
+	if p == null:
+		return false
+	var m := p.material as ShaderMaterial
+	if m == null:
+		return false
+	var topeng = m.get_shader_parameter("topeng") as Texture2D
+	if topeng == null or topeng.resource_path != TOPENG_PETA:
+		return false
+	var img: Image = topeng.get_image()
+	if img == null:
+		return false
+	if img.is_compressed():
+		img.decompress()
+	if img.get_size() != Vector2i(810, 1440):
+		return false
+	# Titik luaran yang alpha bumbung legap tetapi peta lutsinar (tepi kiri/kanan
+	# dan dekat bukaan bawah): mesti lutsinar pada topeng -> penutup legap.
+	for titik_luar in [Vector2i(115, 550), Vector2i(695, 550),
+			Vector2i(300, 1311), Vector2i(278, 1309)]:
+		if img.get_pixelv(titik_luar).a >= 0.5:
+			return false
+	# Bahagian dalam sebenar (termasuk dekat bukaan bawah) kekal lutsinar.
+	for titik_dalam in [Vector2i(405, 1270), Vector2i(405, 1300),
+			Vector2i(360, 1340), Vector2i(228, 612)]:
+		if img.get_pixelv(titik_dalam).a < 0.5:
+			return false
+	return true
+
+
 ## Penutup luar mesti aktif di dalam kawasan, legap pejal di luar topeng alpha
-## roof, tiada tepi lembut, dan meliputi seluruh skrin hingga melepasi tepinya.
+## siluet peta, tiada tepi lembut, dan meliputi seluruh skrin hingga melepasi tepinya.
 func _penutup_ok(luas: Node, bumbung: Sprite2D, dijangka_visible: bool) -> bool:
 	var p := luas.get("penutup_luar") as ColorRect
 	if p == null or p.visible != dijangka_visible:
@@ -204,13 +238,20 @@ func _penutup_ok(luas: Node, bumbung: Sprite2D, dijangka_visible: bool) -> bool:
 	if m == null or m.shader == null:
 		return false
 	var topeng = m.get_shader_parameter("topeng")
-	if not (topeng is Texture2D) or (topeng as Texture2D).resource_path != BUMBUNG:
+	if not (topeng is Texture2D) or (topeng as Texture2D).resource_path != TOPENG_PETA:
+		return false
+	var saiz_topeng = m.get_shader_parameter("saiz_topeng")
+	if not (saiz_topeng is Vector2) or (saiz_topeng as Vector2).distance_to(Vector2(810.0, 1440.0)) > 0.01:
+		return false
+	var inset = m.get_shader_parameter("inset_px")
+	if not (inset is float) or float(inset) < 2.0 or float(inset) > 6.0:
 		return false
 	var warna = m.get_shader_parameter("warna_luar")
 	if not (warna is Color) or (warna as Color).a < 0.999:
 		return false
 	var kod: String = m.shader.code
-	if not kod.contains("discard") or kod.contains("smoothstep"):
+	if not kod.contains("discard") or not kod.contains("inset_px") \
+			or kod.contains("smoothstep"):
 		return false
 	var kon := luas.get("kon_cahaya") as Polygon2D
 	if kon != null and p.z_index <= kon.z_index:
@@ -298,7 +339,7 @@ func _uji_kawasan_sp() -> void:
 			and bulatan != null and not bulatan.visible \
 			and not bool(luas.get("lampu_menyala")) \
 			and not luas.get("kon_cahaya").visible \
-			and _penutup_ok(luas, bumbung, true),
+			and _penutup_ok(luas, bumbung, true) and _topeng_siluet_ok(luas),
 		"SP5: Masuk kawasan: bumbung sorok, gelap tanpa bulatan/kon, penutup luar tutup pandangan luar")
 
 	# Kes bocor: pemain dekat bukaan bawah, kamera zoom jauh -> penutup sampai tepi skrin.
@@ -623,7 +664,7 @@ func _uji_kawasan_mp() -> void:
 			and float(luas.get("jarak_kon")) >= 299.0 and float(luas.get("jarak_kon")) <= 300.01 \
 			and asal_mp.distance_to(m_mp) < 0.05 and poly_awal_mp.distance_to(m_mp) < 0.05 \
 			and m_mp.distance_to(pemain.global_position) > 3.0 \
-			and _penutup_ok(luas, bumbung, true),
+			and _penutup_ok(luas, bumbung, true) and _topeng_siluet_ok(luas),
 		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 300 px terang dari muncung, bulatan kecil redup, penutup luar aktif")
 	# Kes bocor MP: dekat bukaan bawah dengan kamera zoom jauh.
 	var kamera_mp := pemain.get_node_or_null("Camera2D") as Camera2D
