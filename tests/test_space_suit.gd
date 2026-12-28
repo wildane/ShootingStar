@@ -556,7 +556,7 @@ func _uji_sp() -> void:
 	hc.set("hp", 10)
 	hc.set("is_dead", false)
 
-	# Basic EVA Jetpack: terbang susut 1 durability setiap 3 s; 0 hentikan jet.
+	# Basic EVA Jetpack: terbang susut 1 durability setiap 18 s; 0 hentikan jet.
 	_set_inv([])
 	EquipAuroraRef.set_slot_items(pemain, {"backpack": ID_BACKPACK})
 	EquipAuroraRef.set_dura(pemain, "backpack", 100)
@@ -567,23 +567,23 @@ func _uji_sp() -> void:
 	var jet_uji = pemain.get_node_or_null("SpriteAngkasa/JetThruster") as CPUParticles2D
 	if jet_uji != null:
 		jet_uji.emitting = false
-		state_jet.call("_kemas_kini_dura", 2.9)
+		state_jet.call("_kemas_kini_dura", 17.9)
 		jet_uji.emitting = true
-		state_jet.call("_kemas_kini_dura", 2.9)
+		state_jet.call("_kemas_kini_dura", 17.9)
 		var dura_terbang1: int = EquipAuroraRef.dura_slot(pemain, "backpack")
 		state_jet.call("_kemas_kini_dura", 0.1)
 		var dura_terbang2: int = EquipAuroraRef.dura_slot(pemain, "backpack")
 		_semak(dura_terbang1 == 100 and dura_terbang2 == 99,
-			"SP4k: jetpack terbang susut 1 setiap 3 s (100 -> %d -> %d)" % [dura_terbang1, dura_terbang2])
+			"SP4k: jetpack terbang susut 1 setiap 18 s (100 -> %d -> %d)" % [dura_terbang1, dura_terbang2])
 		jet_uji.emitting = false
 		state_jet.call("_kemas_kini_dura", 2.0)
 		jet_uji.emitting = true
-		state_jet.call("_kemas_kini_dura", 2.9)
+		state_jet.call("_kemas_kini_dura", 17.9)
 		_semak(EquipAuroraRef.dura_slot(pemain, "backpack") == 99,
 			"SP5k: timer jetpack ditetapkan semula bila tidak terbang (kekal 99)")
 		EquipAuroraRef.set_dura(pemain, "backpack", 1)
 		jet_uji.emitting = true
-		state_jet.call("_kemas_kini_dura", 3.0)
+		state_jet.call("_kemas_kini_dura", 18.0)
 		_semak(EquipAuroraRef.item_slot(pemain, "backpack") == "" and not jet_uji.emitting,
 			"SP6k: jetpack durability 0 tertanggal dan jet berhenti")
 	else:

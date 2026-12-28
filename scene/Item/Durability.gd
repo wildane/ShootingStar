@@ -29,8 +29,9 @@ const SUSUT_SUIT_KEROSAKAN: int = 5
 const MASA_SUSUT_HELMET: float = 60.0
 const SUSUT_HELMET_DIPAKAI: int = 2
 const SUSUT_HELMET_KEROSAKAN: int = 5
-## Basic EVA Jetpack: susut 1 durability setiap 3 s terbang; tolak 5 setiap 1 damage.
-const MASA_SUSUT_JETPACK: float = 3.0
+## Basic EVA Jetpack: susut 1 durability setiap 18 s terbang; tolak 5 setiap 1 damage.
+## 100 durability = 1800 s = 30 minit terbang berterusan.
+const MASA_SUSUT_JETPACK: float = 18.0
 const SUSUT_JETPACK_DIPAKAI: int = 1
 const SUSUT_JETPACK_KEROSAKAN: int = 5
 ## Flashlight: susut 2 durability setiap 60 s lampu menyala (maks 100 = 50 minit).
@@ -240,7 +241,7 @@ static func susut_kerosakan_jetpack(jumlah: float) -> int:
 		return 0
 	return maxi(1, int(round(jumlah * float(SUSUT_JETPACK_KEROSAKAN))))
 
-## Kira timer terbang Basic EVA Jetpack (1 durability setiap 3 s).
+## Kira timer terbang Basic EVA Jetpack (1 durability setiap 18 s).
 ## Pulangkan {masa, susut}; timer ditetapkan semula bila jet tidak aktif.
 static func langkah_masa_jetpack(masa: float, delta: float, terbang: bool) -> Dictionary:
 	if not terbang:

@@ -2,7 +2,7 @@ extends AstroAntaramuka
 class_name AstroAngkasaState
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
-const MASA_JET_DURA: float = 3.0
+const MASA_JET_DURA: float = 18.0
 var _masa_jet_dura: float = 0.0
 
 ## Gerak bila tekan tanah (click to move): DIMATIKAN. Tukar kepada true untuk
@@ -164,7 +164,8 @@ func _skrin_ke_dunia(pos_skrin: Vector2) -> Vector2:
 	# Tukar posisi skrin (klik) kepada posisi dunia (ikut kamera)
 	return astro.get_viewport().get_canvas_transform().affine_inverse() * pos_skrin
 
-## Durability: jetpack -1 setiap 3 saat terbang. Hanya pemain tempatan;
+## Durability: jetpack -1 setiap 18 saat terbang (100 = 1800 s = 30 minit).
+## Hanya pemain tempatan;
 ## SP dan MP guna logik yang sama. Space Helmet pula susut 2 setiap 60 s
 ## dipakai melalui StatusPemain (SP) / server_vital (MP).
 var _masa_skill_jetpack: float = 0.0
