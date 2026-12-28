@@ -161,6 +161,11 @@ func _buat_pemain() -> Node2D:
 	var sprite := Node2D.new()
 	sprite.name = "SpriteBase"
 	pemain.add_child(sprite)
+	var kamera := Camera2D.new()
+	kamera.name = "Camera2D"
+	kamera.zoom = Vector2(0.4, 0.4)
+	pemain.add_child(kamera)
+	kamera.make_current()
 	add_child(pemain)
 	return pemain
 
@@ -187,8 +192,8 @@ func _no_biji_visual_ok(pemain: Node) -> bool:
 		and kiri.texture != null and kiri.texture.resource_path == PEGANG
 
 
-## Penutup luar mesti aktif di dalam kawasan, legap di luar topeng alpha roof
-## dan menutup seluruh pandangan (ada margin di sekeliling KAWASAN_LOKAL).
+## Penutup luar mesti aktif di dalam kawasan, legap pejal di luar topeng alpha
+## roof, tiada tepi lembut, dan meliputi seluruh skrin hingga melepasi tepinya.
 func _penutup_ok(luas: Node, bumbung: Sprite2D, dijangka_visible: bool) -> bool:
 	var p := luas.get("penutup_luar") as ColorRect
 	if p == null or p.visible != dijangka_visible:
@@ -201,14 +206,16 @@ func _penutup_ok(luas: Node, bumbung: Sprite2D, dijangka_visible: bool) -> bool:
 	var topeng = m.get_shader_parameter("topeng")
 	if not (topeng is Texture2D) or (topeng as Texture2D).resource_path != BUMBUNG:
 		return false
+	var warna = m.get_shader_parameter("warna_luar")
+	if not (warna is Color) or (warna as Color).a < 0.999:
+		return false
+	var kod: String = m.shader.code
+	if not kod.contains("discard") or kod.contains("smoothstep"):
+		return false
 	var kon := luas.get("kon_cahaya") as Polygon2D
 	if kon != null and p.z_index <= kon.z_index:
 		return false
 	if bumbung != null and p.z_index <= bumbung.z_index:
-		return false
-	if p.position.x > -128.0 - 1000.0 or p.position.y > -512.0 - 1000.0:
-		return false
-	if p.position.x + p.size.x < 682.0 + 1000.0 or p.position.y + p.size.y < 928.0 + 1000.0:
 		return false
 	var asal = m.get_shader_parameter("asal_tutup")
 	var ukuran = m.get_shader_parameter("ukuran_tutup")
@@ -219,8 +226,21 @@ func _penutup_ok(luas: Node, bumbung: Sprite2D, dijangka_visible: bool) -> bool:
 			or (ukuran as Vector2).distance_to(p.size) > 0.01:
 		return false
 	var k := kawasan as Vector4
-	return absf(k.x + 128.0) <= 0.01 and absf(k.y + 512.0) <= 0.01 \
-		and absf(k.z - 810.0) <= 0.01 and absf(k.w - 1440.0) <= 0.01
+	if absf(k.x + 128.0) > 0.01 or absf(k.y + 512.0) > 0.01 \
+			or absf(k.z - 810.0) > 0.01 or absf(k.w - 1440.0) > 0.01:
+		return false
+	# Semua sudut skrin mesti berada dalam penutup dengan margin sekurang-kurangnya 64 px.
+	var vp: Viewport = luas.get_viewport()
+	var saiz_vp: Vector2 = vp.get_visible_rect().size
+	if saiz_vp.x <= 0.0 or saiz_vp.y <= 0.0:
+		return false
+	var songsang: Transform2D = vp.get_canvas_transform().affine_inverse()
+	var dalam_penutup := Rect2(p.position, p.size).grow(-64.0)
+	for sudut in [Vector2.ZERO, Vector2(saiz_vp.x, 0.0), saiz_vp, Vector2(0.0, saiz_vp.y)]:
+		var lokal: Vector2 = luas.to_local(songsang * sudut)
+		if not dalam_penutup.has_point(lokal):
+			return false
+	return true
 
 
 # ==========================================================
@@ -270,6 +290,8 @@ func _uji_kawasan_sp() -> void:
 	# Dalam kawasan tanpa Flashlight dulu: gelap, tiada bulatan/kon; luar disembunyikan.
 	EquipRef.set_slot(pemain, "right_hand", "", {})
 	pemain.position = POS_AREA + Vector2(100.0, 100.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
 	var bulatan := luas.get("lampu_bulat") as PointLight2D
 	_semak(not bumbung.visible and luas.get("kanvas_gelap").visible \
@@ -278,6 +300,21 @@ func _uji_kawasan_sp() -> void:
 			and not luas.get("kon_cahaya").visible \
 			and _penutup_ok(luas, bumbung, true),
 		"SP5: Masuk kawasan: bumbung sorok, gelap tanpa bulatan/kon, penutup luar tutup pandangan luar")
+
+	# Kes bocor: pemain dekat bukaan bawah, kamera zoom jauh -> penutup sampai tepi skrin.
+	var kamera := pemain.get_node_or_null("Camera2D") as Camera2D
+	kamera.zoom = Vector2(0.1, 0.1)
+	pemain.position = POS_AREA + Vector2(277.0, 758.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	_semak(_penutup_ok(luas, bumbung, true),
+		"SP5b: Dekat bukaan bawah (zoom 0.1) -> penutup luar tutup pejal hingga tepi skrin")
+	kamera.zoom = Vector2(0.4, 0.4)
+	pemain.position = POS_AREA + Vector2(100.0, 100.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
 
 	# Pegang Flashlight dalam gelap: lampu hidup automatik, kon 300 px dari muncung.
 	EquipRef.set_slot(pemain, "right_hand", ID, EquipRef.data_lalai(ID))
@@ -516,6 +553,8 @@ func _uji_kawasan_mp() -> void:
 		"MP1: Klien MP di luar nampak bumbung, tiada lampu dan tiada penutup luar")
 	EquipRef.set_slot(pemain, "right_hand", ID, EquipRef.data_lalai(ID))
 	pemain.position = POS_AREA + Vector2(100.0, 100.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
 	var bulatan_mp := luas.get("lampu_bulat") as PointLight2D
 	var m_mp := FlashVisualRef.muncung_dunia(pemain, "right_hand")
@@ -531,6 +570,20 @@ func _uji_kawasan_mp() -> void:
 			and m_mp.distance_to(pemain.global_position) > 3.0 \
 			and _penutup_ok(luas, bumbung, true),
 		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 300 px dari muncung, bulatan kecil redup, penutup luar aktif")
+	# Kes bocor MP: dekat bukaan bawah dengan kamera zoom jauh.
+	var kamera_mp := pemain.get_node_or_null("Camera2D") as Camera2D
+	kamera_mp.zoom = Vector2(0.1, 0.1)
+	pemain.position = POS_AREA + Vector2(277.0, 758.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	_semak(_penutup_ok(luas, bumbung, true) and bool(luas.get("lampu_menyala")) \
+			and luas.get("kon_cahaya").visible,
+		"MP2b: Klien MP dekat bukaan bawah (zoom 0.1) -> penutup luar tutup pejal hingga tepi skrin")
+	kamera_mp.zoom = Vector2(0.4, 0.4)
+	pemain.position = POS_AREA + Vector2(100.0, 100.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	luas.call("_kemas_kini", 1.05)
 	_semak(DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
 		"MP3: Klien MP tidak ubah durability sendiri; server yang autoritatif")

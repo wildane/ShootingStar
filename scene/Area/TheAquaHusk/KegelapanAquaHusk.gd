@@ -26,6 +26,7 @@ const WARNA_KON: Color = Color(1.3, 1.12, 0.78, 0.42)
 const WARNA_PENUTUP: Color = Color(0.015, 0.02, 0.035, 1.0)
 const SKALA_BULATAN: float = 0.55
 const PENUTUP_MARGIN: float = 1600.0
+const PENUTUP_LEBIH_SKRIN: float = 512.0
 
 var bumbung: Sprite2D = null
 var kanvas_gelap: CanvasModulate = null
@@ -149,6 +150,8 @@ func _kemas_kini(delta: float = 0.0) -> void:
 		kanvas_gelap.visible = dalam
 	if penutup_luar != null and is_instance_valid(penutup_luar):
 		penutup_luar.visible = dalam
+	if dalam:
+		_kemas_penutup()
 	if not dalam:
 		_mati_lampu()
 		return
@@ -164,6 +167,42 @@ func _kemas_kini(delta: float = 0.0) -> void:
 	_susut_durability(pemain, tangan, delta)
 	if not _durability_ok(pemain, tangan):
 		_mati_lampu()
+
+
+## Saiz penutup ikut skrin semasa (kamera/zoom/aspek) + margin, jadi luar
+## siluet sentiasa ditutup pejal hingga ke tepi skrin tanpa jurang.
+func _kemas_penutup() -> void:
+	if penutup_luar == null or not is_instance_valid(penutup_luar) or not is_inside_tree():
+		return
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return
+	var saiz_vp: Vector2 = vp.get_visible_rect().size
+	if saiz_vp.x <= 0.0 or saiz_vp.y <= 0.0:
+		return
+	var songsang: Transform2D = vp.get_canvas_transform().affine_inverse()
+	var kiri_atas := Vector2(INF, INF)
+	var kanan_bawah := Vector2(-INF, -INF)
+	for sudut in [Vector2.ZERO, Vector2(saiz_vp.x, 0.0), saiz_vp, Vector2(0.0, saiz_vp.y)]:
+		var lokal: Vector2 = to_local(songsang * sudut)
+		kiri_atas.x = minf(kiri_atas.x, lokal.x)
+		kiri_atas.y = minf(kiri_atas.y, lokal.y)
+		kanan_bawah.x = maxf(kanan_bawah.x, lokal.x)
+		kanan_bawah.y = maxf(kanan_bawah.y, lokal.y)
+	var lebih := Vector2(PENUTUP_LEBIH_SKRIN, PENUTUP_LEBIH_SKRIN)
+	kiri_atas -= lebih
+	kanan_bawah += lebih
+	var saiz: Vector2 = kanan_bawah - kiri_atas
+	if penutup_luar.position.distance_to(kiri_atas) > 0.01:
+		penutup_luar.position = kiri_atas
+	if penutup_luar.size.distance_to(saiz) > 0.01:
+		penutup_luar.size = saiz
+	var bahan := penutup_luar.material as ShaderMaterial
+	if bahan != null:
+		if bahan.get_shader_parameter("asal_tutup") != kiri_atas:
+			bahan.set_shader_parameter("asal_tutup", kiri_atas)
+		if bahan.get_shader_parameter("ukuran_tutup") != saiz:
+			bahan.set_shader_parameter("ukuran_tutup", saiz)
 
 
 func _tangan_pegang(pemain: Node) -> String:
