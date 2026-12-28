@@ -112,10 +112,11 @@ func _ready() -> void:
 	_susun_baris_bawah()
 
 
-## Susun baris aksi baharu (Scrap | < 1/2 > | Repair) di atas grid output,
-## dengan Scrap di kiri, pager di tengah dan Repair di kanan. Baris bawah
-## kekal Close (kiri) dan Back/Demolish (kanan) sahaja. Saiz butang, panel
-## dan senarai tidak berubah; senarai item mengisi ruang menegak sedia ada.
+## Susun baris aksi baharu (Scrap | < 1/2 > | Repair) di atas grid output.
+## Scrap dan Repair mengisi kiri/kanan panel dengan gap kecil kepada pager;
+## pager kekal di tengah dengan saiz asal. Baris bawah kekal dua butang
+## Close/Demolish (atau Back) yang mengisi penuh lebar seperti panel Kitchen.
+## Saiz panel dan senarai tidak berubah; senarai item mengisi ruang menegak.
 func _susun_baris_bawah() -> void:
 	if menu_ui == null:
 		return
@@ -124,7 +125,8 @@ func _susun_baris_bawah() -> void:
 	var halaman := menu_ui.get_node_or_null("VBoxContainer/HalamanResipi") as HBoxContainer
 	if vbox == null or baris == null or halaman == null:
 		return
-	# Baris aksi: Scrap | jarak | pager | jarak | Repair.
+	# Baris aksi: Scrap | pager | Repair. Scrap/Repair expand sama lebar,
+	# jadi pager kekal berpusat dan gap hanya separation baris (4 px).
 	vbox.remove_child(halaman)
 	var baris_aksi := HBoxContainer.new()
 	baris_aksi.name = "BarisRepairScrap"
@@ -132,39 +134,20 @@ func _susun_baris_bawah() -> void:
 	baris_aksi.add_theme_constant_override("separation", 4)
 	if _butang_scrap != null:
 		halaman.remove_child(_butang_scrap)
+		_butang_scrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		baris_aksi.add_child(_butang_scrap)
-	var jarak_kiri := Control.new()
-	jarak_kiri.name = "JarakKiri"
-	jarak_kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	jarak_kiri.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	baris_aksi.add_child(jarak_kiri)
 	halaman.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	baris_aksi.add_child(halaman)
-	var jarak_kanan := Control.new()
-	jarak_kanan.name = "JarakKanan"
-	jarak_kanan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	jarak_kanan.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	baris_aksi.add_child(jarak_kanan)
 	if _butang_repair != null:
 		halaman.remove_child(_butang_repair)
+		_butang_repair.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		baris_aksi.add_child(_butang_repair)
 	vbox.add_child(baris_aksi)
 	var output := vbox.get_node_or_null("BekasKotakOutput") as Control
 	if output != null:
 		vbox.move_child(baris_aksi, output.get_index())
-	# Baris bawah: Close di kiri, Demolish/Back di kanan, saiz asal dikekalkan.
-	baris.add_theme_constant_override("separation", 2)
-	if butang_tutup is Control:
-		(butang_tutup as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	if butang_demolish is Control:
-		(butang_demolish as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
-	var jarak_bawah := Control.new()
-	jarak_bawah.name = "JarakBawah"
-	jarak_bawah.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	jarak_bawah.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	baris.add_child(jarak_bawah)
-	if butang_demolish is Control:
-		baris.move_child(jarak_bawah, butang_demolish.get_index())
+	# Baris bawah kekal guna tetapan scene: Close dan Demolish/Back kedua-duanya
+	# SIZE_EXPAND_FILL dengan separation 3, sama seperti panel Kitchen.
 	var senarai := vbox.get_node_or_null("SenaraiResipi") as Control
 	if senarai != null:
 		senarai.size_flags_vertical = Control.SIZE_EXPAND_FILL

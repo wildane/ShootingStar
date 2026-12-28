@@ -226,10 +226,14 @@ func _uji_susun_baris_bawah(fab: Node) -> void:
 		"L1b: baris baharu ada Scrap dan Repair dengan pager di tengah")
 	_semak(absf(r_menu.size.x - 264.0) <= 0.6 and absf(r_menu.size.y - 472.0) <= 0.6,
 		"L2: saiz panel Fabricator kekal 264x472 (%s)" % str(r_menu.size))
+	var gap_bawah: float = r_kembali.position.x - r_tutup.end.x
 	_semak(r_tutup.position.x <= r_menu.position.x + 5.0
 			and r_kembali.end.x >= r_menu.end.x - 5.0
-			and r_tutup.end.x <= r_kembali.position.x + 0.6,
-		"L3: Close di kiri dan Back/Demolish di kanan dalam baris bawah")
+			and absf(r_tutup.size.x - r_kembali.size.x) <= 1.1
+			and r_tutup.size.x >= 105.0
+			and gap_bawah >= 1.0 and gap_bawah <= 5.0,
+		"L3: Close dan Demolish/Back lebar penuh bertemu di tengah (lebar %.1f/%.1f, gap %.2f)"
+		% [r_tutup.size.x, r_kembali.size.x, gap_bawah])
 	_semak(absf(r_pager.get_center().x - r_menu.get_center().x) <= 1.0,
 		"L4: pager < halaman > berpusat mendatar dalam baris baharu (%.2f vs %.2f)"
 		% [r_pager.get_center().x, r_menu.get_center().x])
@@ -242,21 +246,28 @@ func _uji_susun_baris_bawah(fab: Node) -> void:
 	_semak(r_aksi.end.y <= r_baris.position.y + 0.6
 			and absf(r_tutup.get_center().y - r_kembali.get_center().y) <= 0.6,
 		"L5b: baris aksi berada di atas baris bawah Close/Back")
-	_semak(r_scrap.end.x <= r_sebelum.position.x + 0.6
+	var gap_kiri: float = r_sebelum.position.x - r_scrap.end.x
+	var gap_kanan: float = r_repair.position.x - r_seterusnya.end.x
+	_semak(gap_kiri >= 0.0 and gap_kiri <= 5.0
+			and gap_kanan >= 0.0 and gap_kanan <= 5.0
 			and r_sebelum.end.x <= r_label.position.x + 0.6
 			and r_label.end.x <= r_seterusnya.position.x + 0.6
-			and r_seterusnya.end.x <= r_repair.position.x + 0.6
 			and r_scrap.position.x <= r_menu.position.x + 5.0
-			and r_repair.end.x >= r_menu.end.x - 5.0,
-		"L6: susunan kiri ke kanan Scrap, <, page count, >, Repair dengan Scrap di kiri")
+			and r_repair.end.x >= r_menu.end.x - 5.0
+			and absf(r_scrap.size.x - r_repair.size.x) <= 1.1
+			and r_scrap.size.x > 60.0,
+		"L6: Scrap/Repair lebar ke tepi panel, gap kecil ke pager (kiri %.2f, kanan %.2f, lebar %.1f/%.1f)"
+		% [gap_kiri, gap_kanan, r_scrap.size.x, r_repair.size.x])
 	_semak(absf(r_tutup.size.y - 30.0) <= 0.6 and absf(r_kembali.size.y - 30.0) <= 0.6
-			and absf(r_scrap.size.x - 44.0) <= 0.6 and absf(r_scrap.size.y - 20.0) <= 0.6
-			and absf(r_repair.size.x - 44.0) <= 0.6 and absf(r_repair.size.y - 20.0) <= 0.6
+			and absf(r_scrap.size.y - 20.0) <= 0.6 and absf(r_repair.size.y - 20.0) <= 0.6
 			and absf(r_sebelum.size.x - 20.0) <= 0.6 and absf(r_seterusnya.size.x - 20.0) <= 0.6
 			and absf(r_sebelum.size.y - 20.0) <= 0.6 and absf(r_seterusnya.size.y - 20.0) <= 0.6
 			and absf(float(scrap.get_theme_font_size("font_size")) - 8.0) <= 0.1
+			and absf(float(repair.get_theme_font_size("font_size")) - 8.0) <= 0.1
+			and absf(float(tutup.get_theme_font_size("font_size")) - 11.0) <= 0.1
+			and absf(float(kembali.get_theme_font_size("font_size")) - 11.0) <= 0.1
 			and absf(float(label.get_theme_font_size("font_size")) - 7.0) <= 0.1,
-		"L7: saiz butang dan teks Scrap/Repair, anak panah, page count, Close dan Back kekal")
+		"L7: tinggi butang, saiz pager, teks dan gaya Scrap/Repair, anak panah, page count, Close dan Back kekal")
 	_semak(panel.is_visible_in_tree() and panel.get_global_rect().position.y <= r_header.end.y + 4.0
 			and panel.size.y > 380.0 and panel.get_global_rect().end.y <= r_aksi.position.y + 0.6,
 		"L8: panel Repair naik ke bawah tajuk dan berhenti atas baris aksi (%.1f px)" % panel.size.y)
