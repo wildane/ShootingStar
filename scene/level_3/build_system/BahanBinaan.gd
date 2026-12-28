@@ -44,15 +44,18 @@ static func bahan_binaan(bangunan: Node) -> Array:
 ## 4-jiran) yang sama dengan bangunan/stesen yang menggunakan bahan. Tiada
 ## had jarak: peti di hujung pangkalan tetap boleh dipakai asalkan lantainya
 ## bercantum dengan lantai stesen itu.
-static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF) -> Array:
+static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF, untuk_simpanan: bool = false) -> Array:
 	var hasil: Array = []
 	if not is_instance_valid(sumber) or not (sumber is Node2D):
 		return hasil
 	# Multiplayer: Storage tidak boleh menjadi sumber bahan untuk craft, bina
 	# atau baiki. Pemain mesti keluarkan barang ke beg sendiri dahulu.
-	var nm = sumber.get_node_or_null("/root/NetworkManager")
-	if nm != null and (bool(nm.get("aktif")) or bool(nm.get("mod_server"))):
-		return hasil
+	# Senarai simpanan Repair/Scrap (untuk_simpanan = true) masih perlu Storage
+	# dan kapal di zon sama, dan guna cache yang sama.
+	if not untuk_simpanan:
+		var nm = sumber.get_node_or_null("/root/NetworkManager")
+		if nm != null and (bool(nm.get("aktif")) or bool(nm.get("mod_server"))):
+			return hasil
 	var pokok := sumber.get_tree()
 	if pokok == null:
 		return hasil
@@ -64,16 +67,24 @@ static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF) -
 		pos = (sumber as Node2D).global_position
 	var calon: Array = []
 	var sidik: String = ""
-	for nod in pokok.get_nodes_in_group("Furniture"):
-		if not is_instance_valid(nod) or nod == sumber or not (nod is Node2D):
-			continue
-		if not nod.has_method("bilangan_storan") or not nod.has_method("ambil_storan"):
-			continue
-		calon.append(nod)
-		var np: Vector2 = (nod as Node2D).global_position
-		sidik += "%d:%d:%d;" % [nod.get_instance_id(), roundi(np.x * 100.0), roundi(np.y * 100.0)]
+	var kumpulan: Array = ["Furniture", "Spaceship"] if untuk_simpanan else ["Furniture"]
+	for grp in kumpulan:
+		for nod in pokok.get_nodes_in_group(grp):
+			if not is_instance_valid(nod) or nod == sumber or not (nod is Node2D):
+				continue
+			if untuk_simpanan:
+				if typeof(nod.get("simpanan")) != TYPE_ARRAY:
+					continue
+			elif not nod.has_method("bilangan_storan") or not nod.has_method("ambil_storan"):
+				continue
+			if calon.has(nod):
+				continue
+			calon.append(nod)
+			var np: Vector2 = (nod as Node2D).global_position
+			sidik += "%d:%d:%d;" % [nod.get_instance_id(), roundi(np.x * 100.0), roundi(np.y * 100.0)]
 	var versi_zon = grid.get("versi_zon")
-	var kunci: String = "%d|%d|%d|%d|%d|%s" % [sumber.get_instance_id(), grid.get_instance_id(),
+	var kunci: String = "%s|%d|%d|%d|%d|%d|%s" % ["u" if untuk_simpanan else "c",
+		sumber.get_instance_id(), grid.get_instance_id(),
 		int(versi_zon) if versi_zon != null else 0, roundi(pos.x * 100.0), roundi(pos.y * 100.0), sidik]
 	if _cache_zona.has(kunci):
 		return (_cache_zona[kunci] as Array).duplicate()

@@ -52,6 +52,10 @@ class PetiPalsu extends Node2D:
 		return ambil
 
 
+class SimpananPalsu extends Node2D:
+	var simpanan: Array = []
+
+
 func _ready() -> void:
 	NetworkManager.aktif = false
 	NetworkManager.mod_server = false
@@ -66,6 +70,9 @@ func _semak(syarat: bool, mesej: String) -> void:
 
 func _item(id: String, q: int) -> Dictionary:
 	return {"id": id, "nama": id, "ikon_path": "", "scene_path": "", "kuantiti": q}
+
+func _item_dura(id: String, nama: String, dur: int, uid: String) -> Dictionary:
+	return {"id": id, "nama": nama, "ikon_path": "", "scene_path": "", "kuantiti": 1, "durability": dur, "uid": uid}
 
 
 func _event_tekan() -> InputEventScreenTouch:
@@ -96,6 +103,143 @@ func _buat_peti(pos: Vector2, isi: Dictionary) -> PetiPalsu:
 	peti.global_position = pos
 	peti.add_to_group("Furniture")
 	return peti
+
+
+func _senarai_ada_uid(senarai: Array, uid_cari: String) -> bool:
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str((e.get("data", {}) as Dictionary).get("uid", "")) == uid_cari:
+			return true
+	return false
+
+
+func _uji_mp() -> void:
+	# MP klien: trigger Fabricator tidak mengulang BFS zon; tab Repair guna cache
+	# yang sama dan tidak memanggil grid.zon_sama untuk setiap Storage.
+	var inv := get_node("/root/InventoryManager")
+	var inv_asal: Array = inv.senarai_barang.duplicate(true)
+	var aktif_asal: bool = bool(NetworkManager.aktif)
+	var ready_asal: bool = bool(NetworkManager.is_ready)
+	var server_asal: bool = bool(NetworkManager.mod_server)
+	var user_asal: String = str(NetworkManager.user_id)
+	NetworkManager.aktif = true
+	NetworkManager.is_ready = true
+	NetworkManager.mod_server = false
+	NetworkManager.user_id = "1"
+	inv.senarai_barang.clear()
+	inv.senarai_barang.append(_item_dura("item_0044", "Pickaxe", 55, "mp_beg_1"))
+
+	var peti_mp: Array = []
+	for i in 8:
+		var p := SimpananPalsu.new()
+		p.simpanan = [_item_dura("item_0044", "Pickaxe", 50 - i, "mp_peti_%d" % i)]
+		p.add_to_group("Furniture")
+		_dunia.add_child(p)
+		p.global_position = Vector2(160.0 + i * 16.0, 16.0)
+		peti_mp.append(p)
+	var kapal_mp := SimpananPalsu.new()
+	kapal_mp.simpanan = [_item_dura("item_0044", "Pickaxe", 44, "mp_kapal_1")]
+	kapal_mp.add_to_group("Spaceship")
+	_dunia.add_child(kapal_mp)
+	kapal_mp.global_position = Vector2(192.0, 32.0)
+
+	var fab_mp: Node2D = FABRICATOR.instantiate()
+	_dunia.add_child(fab_mp)
+	fab_mp.set_meta("server_spawned", true)
+	fab_mp.global_position = Vector2(80.0, 80.0)
+	await get_tree().process_frame
+
+	var k0: int = _grid.kira_komponen
+	var z0: int = _grid.kira_zon_sama
+	_tekan(fab_mp)
+	var menu_mp := _menu_ui(fab_mp)
+	_semak(menu_mp != null and menu_mp.visible, "MP1: trigger Fabricator MP membuka menu")
+	_semak(_grid.kira_komponen == k0 and _grid.kira_zon_sama == z0,
+		"MP2: trigger Fabricator MP tiada BFS/zon_sama (komponen += %d, zon_sama += %d)"
+		% [_grid.kira_komponen - k0, _grid.kira_zon_sama - z0])
+	fab_mp.call("_pakai_keadaan", {
+		"resipi": 9, "kuantiti": 1, "sedang": false, "berhenti": false,
+		"baki": 0, "jumlah": 0, "unit_selesai": 0, "progres": 0.0, "hasil": [], "has_power": true,
+	})
+	_semak(_grid.kira_komponen == k0 and _grid.kira_zon_sama == z0,
+		"MP3: state sync Fabricator MP (mod Craft) tiada BFS/zon_sama")
+	var k1: int = _grid.kira_komponen
+	var z1: int = _grid.kira_zon_sama
+	fab_mp.call("_tukar_mod_perabot", "repair")
+	var senarai_mp: Array = fab_mp.get("_senarai_dur") as Array
+	_semak(_grid.kira_komponen - k1 <= 1 and _grid.kira_zon_sama == z1,
+		"MP4: buka Repair MP guna satu BFS cache, tiada zon_sama berulang (komponen += %d, zon_sama += %d)"
+		% [_grid.kira_komponen - k1, _grid.kira_zon_sama - z1])
+	_semak(_senarai_ada_uid(senarai_mp, "mp_beg_1") and _senarai_ada_uid(senarai_mp, "mp_peti_0")
+			and _senarai_ada_uid(senarai_mp, "mp_kapal_1"),
+		"MP5: senarai Repair MP masih ada item beg, Storage dan kapal (jumlah %d)" % senarai_mp.size())
+	var k2: int = _grid.kira_komponen
+	var z2: int = _grid.kira_zon_sama
+	for _i in 10:
+		fab_mp.call("_kemas_kini_ui")
+	for _i in 5:
+		inv.emit_signal("inventory_dikemaskini")
+	_semak(_grid.kira_komponen == k2 and _grid.kira_zon_sama == z2,
+		"MP6: kemas kini UI/inventori berulang dalam Repair MP guna cache (komponen += %d, zon_sama += %d)"
+		% [_grid.kira_komponen - k2, _grid.kira_zon_sama - z2])
+	# Storage baharu dalam zon yang sama dikesan selepas cache lama.
+	var peti_baru := SimpananPalsu.new()
+	peti_baru.simpanan = [_item_dura("item_0044", "Pickaxe", 33, "mp_peti_baru")]
+	peti_baru.add_to_group("Furniture")
+	_dunia.add_child(peti_baru)
+	peti_baru.global_position = Vector2(208.0, 64.0)
+	var k3: int = _grid.kira_komponen
+	var z3: int = _grid.kira_zon_sama
+	fab_mp.call("_kemas_kini_ui")
+	var senarai_baru: Array = fab_mp.get("_senarai_dur") as Array
+	_semak(_senarai_ada_uid(senarai_baru, "mp_peti_baru")
+			and _grid.kira_komponen == k3 + 1 and _grid.kira_zon_sama == z3,
+		"MP7: Storage baharu dikesan dengan satu BFS cache sahaja (komponen += %d, zon_sama += %d)"
+		% [_grid.kira_komponen - k3, _grid.kira_zon_sama - z3])
+	# Pelayan MP: laluan bahan craft kekal tiada BFS (Storage bukan sumber).
+	NetworkManager.mod_server = true
+	NetworkManager.aktif = false
+	var k4: int = _grid.kira_komponen
+	var z4: int = _grid.kira_zon_sama
+	var ada_pelayan: int = BahanBinaan.bilangan_tersedia(fab_mp, "uji_bahan_ore")
+	var senarai_pelayan: Array = BahanBinaan.storan_zona_sama(fab_mp)
+	_semak(ada_pelayan == 0 and senarai_pelayan.is_empty()
+			and _grid.kira_komponen == k4 and _grid.kira_zon_sama == z4,
+		"MP8: pelayan MP tiada BFS bahan craft walau Furniture banyak")
+
+	# Snapshot progres Smelter MP setiap 0.1 s hanya kemas kini progres,
+	# bukan bina semula semua label/UI.
+	NetworkManager.mod_server = false
+	NetworkManager.aktif = true
+	NetworkManager.is_ready = true
+	var smelter_mp: Node2D = SMELTER.instantiate()
+	_dunia.add_child(smelter_mp)
+	smelter_mp.global_position = Vector2(48.0, 48.0)
+	await get_tree().process_frame
+	var keadaan_progres := {
+		"resipi": 0, "kuantiti": 1, "sedang": true, "berhenti": false,
+		"baki": 1, "jumlah": 1, "unit_selesai": 0, "progres": 0.1, "hasil": [], "has_power": true,
+	}
+	smelter_mp.call("_pakai_keadaan", keadaan_progres)
+	var kad0: Dictionary = (smelter_mp.get("kad_ui") as Array)[0] as Dictionary
+	var label_nama: Label = kad0["nama"] as Label
+	var bar_kad: ProgressBar = kad0["bar_kemajuan"] as ProgressBar
+	label_nama.text = "SENTINEL"
+	keadaan_progres["progres"] = 0.2
+	smelter_mp.call("_pakai_keadaan", keadaan_progres)
+	_semak(label_nama.text == "SENTINEL" and bar_kad != null and absf(bar_kad.value - 20.0) <= 0.1,
+		"MP9: snapshot progres Smelter MP tidak bina semula UI (bar=%.1f, label=%s)" % [bar_kad.value if bar_kad != null else -1.0, label_nama.text])
+	keadaan_progres["kuantiti"] = 2
+	smelter_mp.call("_pakai_keadaan", keadaan_progres)
+	_semak(label_nama.text != "SENTINEL",
+		"MP10: perubahan bukan progres tetap kemas kini penuh UI Smelter MP")
+	keadaan_progres["sedang"] = false
+	smelter_mp.call("_pakai_keadaan", keadaan_progres)
+
+	NetworkManager.aktif = aktif_asal
+	NetworkManager.is_ready = ready_asal
+	NetworkManager.mod_server = server_asal
+	NetworkManager.user_id = user_asal
+	inv.senarai_barang = inv_asal
 
 
 func _jalan() -> void:
@@ -255,6 +399,8 @@ func _jalan() -> void:
 	stor.call("_on_area_input_event", get_viewport(), _event_tekan(), 0)
 	_semak(menu_s != null and menu_s.visible and grid_s.get_child(0).get_instance_id() == slot_id,
 		"S6: dua event ketukan dalam bingkai sama hanya buka Storage sekali")
+
+	await _uji_mp()
 
 	print("LULUS=%s" % lulus)
 	get_tree().quit(0 if lulus else 1)

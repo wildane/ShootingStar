@@ -785,25 +785,9 @@ func _pemain_dur() -> Node:
 
 func _senarai_simpanan_berdekatan() -> Array:
 	var hasil: Array = []
-	for peti in BahanBinaan.storan_zona_sama(self):
+	for peti in BahanBinaan.storan_zona_sama(self, Vector2.INF, true):
 		if is_instance_valid(peti) and typeof(peti.get("simpanan")) == TYPE_ARRAY:
 			hasil.append(peti)
-	if not is_inside_tree():
-		return hasil
-	var grid := get_tree().get_first_node_in_group("BuildGrid")
-	if grid == null or not grid.has_method("zon_sama"):
-		return hasil
-	var pos: Vector2 = global_position
-	for grp in ["Furniture", "Spaceship"]:
-		for nod in get_tree().get_nodes_in_group(grp):
-			if not is_instance_valid(nod) or nod == self or not (nod is Node2D):
-				continue
-			if hasil.has(nod):
-				continue
-			if typeof(nod.get("simpanan")) != TYPE_ARRAY:
-				continue
-			if grid.zon_sama(pos, (nod as Node2D).global_position):
-				hasil.append(nod)
 	return hasil
 
 ## Senarai resipi untuk Repair/Scrap. Fabricator neutral boleh guna senarai
@@ -1845,6 +1829,12 @@ func _on_smelter_update(data: Dictionary) -> void:
 		return
 	_pakai_keadaan(keadaan)
 
+func _tanda_keadaan_server(k: Dictionary) -> Dictionary:
+	var tanda: Dictionary = k.duplicate(false)
+	tanda.erase("progres")
+	tanda.erase("masa")
+	return tanda
+
 func _pakai_keadaan(keadaan: Dictionary) -> void:
 	# Normalise: state snapshot boleh bawa "masa" tanpa "progres".
 	var k: Dictionary = keadaan.duplicate(true)
@@ -1852,9 +1842,13 @@ func _pakai_keadaan(keadaan: Dictionary) -> void:
 		k["progres"] = clampf(float(k.get("masa", 0.0)) / MASA_LEBUR, 0.0, 1.0)
 	if not k.has("has_power"):
 		k["has_power"] = true
+	# Snapshot berkala (0.1 s) selalunya hanya tukar progres semasa craft.
+	# Jangan bina semula seluruh UI; cukup kemas kini bar/cincin kemajuan.
+	var hanya_progres: bool = bool(k.get("sedang", false)) and not _keadaan_server.is_empty() \
+		and _tanda_keadaan_server(_keadaan_server) == _tanda_keadaan_server(k)
 	_keadaan_server = k
 	_rangkaian_tersedia = true
-	_pakai_keadaan_server()
+	_pakai_keadaan_server(hanya_progres)
 
 func _niat_tempahan() -> Dictionary:
 	if _niat_server.is_empty():
@@ -1961,7 +1955,7 @@ func _klien_ambil_hasil(indeks: int) -> void:
 func _kosongkan_keadaan() -> void:
 	_keadaan_server = {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "progres": 0.0, "hasil": []}
 
-func _pakai_keadaan_server() -> void:
+func _pakai_keadaan_server(hanya_progres: bool = false) -> void:
 	var k: Dictionary = _keadaan_server
 	var resipi: int = clampi(int(k.get("resipi", 0)), 0, senarai_resipi.size() - 1)
 	var sedang: bool = bool(k.get("sedang", false))
@@ -1982,6 +1976,11 @@ func _pakai_keadaan_server() -> void:
 	_rangkaian_tersedia = true
 	resipi_semasa = resipi
 	kuantiti_pilihan = _kuantiti_server
+	if hanya_progres and sedang:
+		sedang_lebur = true
+		masa_berlalu = progres * MASA_LEBUR
+		_kemas_progres(progres)
+		return
 	var hasil: Array = k.get("hasil", [])
 	inventori_perabot.clear()
 	if typeof(hasil) == TYPE_ARRAY:
