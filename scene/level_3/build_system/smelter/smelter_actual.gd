@@ -195,6 +195,7 @@ var _bekas_output: VBoxContainer = null
 var _baris_output: Array = []
 const BARIS_DUR_PER_HALAMAN_REPAIR: int = 4
 const BARIS_DUR_PER_HALAMAN_SCRAP: int = 3
+const MAKS_BAHAN_DUR: int = 3
 # Kawalan halaman kad resipi (kiri/kanan + penanda halaman).
 var _butang_sebelum: Button = null
 var _butang_seterusnya: Button = null
@@ -739,6 +740,23 @@ func _bina_panel_durasi() -> void:
 		lbl_bahan.add_theme_color_override("font_color", Color(0.95, 0.82, 0.45, 1.0))
 		lbl_bahan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tengah.add_child(lbl_bahan)
+		var bahan_repair := VBoxContainer.new()
+		bahan_repair.name = "BahanRepair"
+		bahan_repair.add_theme_constant_override("separation", 2)
+		bahan_repair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bahan_repair.visible = false
+		tengah.add_child(bahan_repair)
+		var slot_bahan: Array[Dictionary] = []
+		for j in MAKS_BAHAN_DUR:
+			var sb: Dictionary = _bina_baris_bahan_ui()
+			var baris_bahan: HBoxContainer = sb["baris"] as HBoxContainer
+			baris_bahan.name = "Bahan%d" % (j + 1)
+			var ikon_bahan: TextureRect = sb["ikon"] as TextureRect
+			ikon_bahan.name = "IkonBahan%d" % (j + 1)
+			var label_bahan: Label = sb["label"] as Label
+			label_bahan.name = "BilBahan%d" % (j + 1)
+			bahan_repair.add_child(baris_bahan)
+			slot_bahan.append(sb)
 		var kanan := VBoxContainer.new()
 		kanan.custom_minimum_size = Vector2(62, 0)
 		kanan.add_theme_constant_override("separation", 2)
@@ -759,7 +777,7 @@ func _bina_panel_durasi() -> void:
 		bar.value = 0.0
 		bar.visible = false
 		kanan.add_child(bar)
-		_baris_durasi.append({"baris": baris, "ikon": ikon, "nama": lbl_nama, "dura": lbl_dur, "bahan": lbl_bahan, "butang": butang, "bar": bar})
+		_baris_durasi.append({"baris": baris, "ikon": ikon, "nama": lbl_nama, "dura": lbl_dur, "bahan": lbl_bahan, "bahan_repair": bahan_repair, "slot_bahan": slot_bahan, "butang": butang, "bar": bar})
 
 func _kemas_mod_perabot() -> void:
 	var senarai := menu_ui.get_node_or_null("VBoxContainer/SenaraiResipi") as Control if menu_ui != null else null
@@ -914,16 +932,23 @@ func _tekstur_dur(data: Dictionary) -> Texture2D:
 		return ikon
 	return _tekstur_ikon_barang(data)
 
-func _boleh_bayar_dur(kos: Array) -> bool:
+func _bilangan_sedia_dur(id_item: String) -> int:
+	if id_item == "":
+		return 0
 	if _rangkaian_klien():
 		var inv = get_node_or_null("/root/InventoryManager")
-		if inv == null:
+		return int(inv.bilangan_item(id_item)) if inv != null else 0
+	return BahanBinaan.bilangan_tersedia(self, id_item)
+
+func _boleh_bayar_dur(kos: Array) -> bool:
+	if _rangkaian_klien() and get_node_or_null("/root/InventoryManager") == null:
+		return false
+	for b in kos:
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		if _bilangan_sedia_dur(str(b.get("id", ""))) < int(b.get("kuantiti", 1)):
 			return false
-		for b in kos:
-			if int(inv.bilangan_item(str(b.get("id", "")))) < int(b.get("kuantiti", 1)):
-				return false
-		return true
-	return BahanBinaan.cukup_bahan(self, kos)
+	return true
 
 func _baris_dur_sehalaman() -> int:
 	return BARIS_DUR_PER_HALAMAN_REPAIR if _mod_perabot == "repair" else BARIS_DUR_PER_HALAMAN_SCRAP
@@ -957,6 +982,8 @@ func _kemas_kini_durasi() -> void:
 		var lbl_nama: Label = r["nama"]
 		var lbl_dur: Label = r["dura"]
 		var lbl_bahan: Label = r["bahan"]
+		var bahan_repair: VBoxContainer = r["bahan_repair"]
+		var slot_bahan: Array = r["slot_bahan"]
 		var butang: Button = r["butang"]
 		var bar: ProgressBar = r["bar"]
 		if i >= per_halaman or mula + i >= _senarai_dur.size():
@@ -969,10 +996,26 @@ func _kemas_kini_durasi() -> void:
 		lbl_nama.text = str(e.get("nama", "Item"))
 		lbl_dur.text = "Durability %d/%d" % [int(e.get("durability", 100)), DurabilityRef.MAX]
 		if _mod_perabot == "repair":
-			lbl_bahan.text = "Need: " + _teks_bahan_dur(e.get("kos", []))
+			lbl_bahan.visible = false
+			bahan_repair.visible = true
+			var kos: Array = e.get("kos", [])
+			for j in slot_bahan.size():
+				var sb: Dictionary = slot_bahan[j]
+				var baris_bahan: HBoxContainer = sb["baris"] as HBoxContainer
+				if j >= kos.size() or typeof(kos[j]) != TYPE_DICTIONARY:
+					baris_bahan.visible = false
+					continue
+				baris_bahan.visible = true
+				baris_bahan.alignment = BoxContainer.ALIGNMENT_CENTER if kos.size() == 1 else BoxContainer.ALIGNMENT_BEGIN
+				var data_bahan: Dictionary = kos[j]
+				var ada_bahan: int = _bilangan_sedia_dur(str(data_bahan.get("id", "")))
+				var perlu_bahan: int = int(data_bahan.get("kuantiti", 1))
+				_pasang_bahan_ui(sb["ikon"] as TextureRect, sb["label"] as Label, data_bahan, ada_bahan, perlu_bahan)
 			butang.text = "Repair"
-			butang.disabled = not _dur_proses.is_empty() or not _boleh_bayar_dur(e.get("kos", []))
+			butang.disabled = not _dur_proses.is_empty() or not _boleh_bayar_dur(kos)
 		else:
+			bahan_repair.visible = false
+			lbl_bahan.visible = true
 			lbl_bahan.text = "Yield: " + _teks_bahan_dur(e.get("hasil", []))
 			butang.text = "Scrap"
 			butang.disabled = not _dur_proses.is_empty() or not _ada_ruang_untuk(e.get("hasil", []))
@@ -2209,12 +2252,10 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 			continue
 		wadah_bahan.visible = true
 		var data_bahan: Dictionary = bahan[i]
-		var ikon: Texture2D = _muat_ikon(str(data_bahan["ikon"]))
-		if ikon and kad["ikon_bahan"][i]:
-			kad["ikon_bahan"][i].texture = ikon
 		var ada_bahan: int = _bilangan_sedia(str(data_bahan["id"]))
 		var perlu_bahan: int = int(data_bahan["kuantiti"]) * unit_paparan
-		_tulis_bilangan(kad["label_bahan"][i], ada_bahan, perlu_bahan)
+		_pasang_bahan_ui(kad["ikon_bahan"][i] as TextureRect, kad["label_bahan"][i] as Label,
+			data_bahan, ada_bahan, perlu_bahan)
 
 	if kad["ikon_keluaran"] and not keluaran.is_empty():
 		var ikon_keluar: Texture2D = _muat_ikon(str(keluaran[0]["ikon"]))
@@ -2222,6 +2263,44 @@ func _kemas_kini_kad(indeks: int, unit_paparan: int) -> void:
 			kad["ikon_keluaran"].texture = ikon_keluar
 	if kad["nama"]:
 		kad["nama"].text = str(resipi["nama"])
+
+# Bina satu baris bahan (ikon + kiraan) dengan saiz dan susunan sama seperti
+# nod Bahan1..Bahan3 dalam kad Craft.
+func _bina_baris_bahan_ui() -> Dictionary:
+	var baris := HBoxContainer.new()
+	baris.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_theme_constant_override("separation", 2)
+	var ikon := TextureRect.new()
+	ikon.custom_minimum_size = Vector2(18, 18)
+	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ikon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ikon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ikon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(ikon)
+	var label := Label.new()
+	label.custom_minimum_size = Vector2(14, 0)
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	label.add_theme_font_size_override("font_size", 8)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	baris.add_child(label)
+	return {"baris": baris, "ikon": ikon, "label": label}
+
+# Satu sumber paparan bahan untuk Craft dan Repair: ikon + kiraan perlu/ada,
+# merah hanya bila bahan tidak cukup.
+func _pasang_bahan_ui(ikon: TextureRect, label: Label, data_bahan: Dictionary,
+		ada_bahan: int, perlu_bahan: int) -> void:
+	if ikon != null:
+		var ikon_data = data_bahan.get("ikon", "")
+		var tekstur: Texture2D = null
+		if ikon_data is Texture2D:
+			tekstur = ikon_data
+		elif str(ikon_data) != "":
+			tekstur = _muat_ikon(str(ikon_data))
+		if tekstur != null:
+			ikon.texture = tekstur
+	_tulis_bilangan(label, ada_bahan, perlu_bahan)
 
 # Teks bahan tanpa kotak: "perlu/tersedia", cth. "2/1088". Merah bila kurang.
 func _tulis_bilangan(label: Label, ada: int, perlu: int) -> void:

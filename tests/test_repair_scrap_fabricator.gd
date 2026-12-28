@@ -15,6 +15,10 @@ const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabrica
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
 const KITCHEN := preload("res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn")
 const IKON_BESI := "res://scene/Item/0001BasicIronOre/Image_959.png"
+const IKON_STEEL := "res://scene/Item/0009Steel/Image_steel.png"
+const IKON_OKSIGEN := "res://scene/Item/0011OxygenCan/Image_oxygen_can.png"
+const WARNA_NORMAL := Color(0.72, 0.86, 0.95, 1.0)
+const WARNA_MERAH := Color(1.0, 0.44, 0.44, 1.0)
 const FAIL_INVENTORI := "user://pemain_inventori.json"
 
 class WsPalsu extends RefCounted:
@@ -362,6 +366,221 @@ func _uji_repair_page_dan_baris(fab: Node) -> void:
 		"P10: anak panah < kembali ke halaman repair 1/2")
 
 
+func _bahan_kad(fab: Node, nama_kad: String, no: int) -> Dictionary:
+	var isi: String = "CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/%s/Baris/Kiri/Bawah/Bahan" % nama_kad
+	return {
+		"baris": fab.get_node_or_null(isi + "/Bahan%d" % no) as HBoxContainer,
+		"ikon": fab.get_node_or_null(isi + "/Bahan%d/IkonBahan%d" % [no, no]) as TextureRect,
+		"label": fab.get_node_or_null(isi + "/Bahan%d/BilBahan%d" % [no, no]) as Label,
+	}
+
+
+func _bahan_repair(fab: Node, no: int) -> Dictionary:
+	var senarai: Array = fab.get("_baris_durasi")
+	if senarai.is_empty():
+		return {}
+	var wadah: VBoxContainer = (senarai[0] as Dictionary).get("bahan_repair") as VBoxContainer
+	if wadah == null:
+		return {}
+	return {
+		"baris": wadah.get_node_or_null("Bahan%d" % no) as HBoxContainer,
+		"ikon": wadah.get_node_or_null("Bahan%d/IkonBahan%d" % [no, no]) as TextureRect,
+		"label": wadah.get_node_or_null("Bahan%d/BilBahan%d" % [no, no]) as Label,
+	}
+
+
+func _sama_gaya_bahan(craft: Dictionary, repair: Dictionary) -> bool:
+	var cb: HBoxContainer = craft.get("baris") as HBoxContainer
+	var rb: HBoxContainer = repair.get("baris") as HBoxContainer
+	var ci: TextureRect = craft.get("ikon") as TextureRect
+	var ri: TextureRect = repair.get("ikon") as TextureRect
+	var cl: Label = craft.get("label") as Label
+	var rl: Label = repair.get("label") as Label
+	if cb == null or rb == null or ci == null or ri == null or cl == null or rl == null:
+		return false
+	return cb.get_theme_constant("separation") == rb.get_theme_constant("separation") \
+		and cb.alignment == rb.alignment \
+		and ci.custom_minimum_size == ri.custom_minimum_size \
+		and ci.expand_mode == ri.expand_mode \
+		and ci.stretch_mode == ri.stretch_mode \
+		and ci.texture_filter == ri.texture_filter \
+		and ci.size_flags_vertical == ri.size_flags_vertical \
+		and ci.mouse_filter == ri.mouse_filter \
+		and cl.custom_minimum_size == rl.custom_minimum_size \
+		and cl.size_flags_vertical == rl.size_flags_vertical \
+		and cl.get_theme_font_size("font_size") == rl.get_theme_font_size("font_size") \
+		and cl.horizontal_alignment == rl.horizontal_alignment \
+		and cl.mouse_filter == rl.mouse_filter
+
+
+func _uji_bahan_repair_sama_craft_sp(fab: Node) -> void:
+	var out: Array = fab.get("inventori_perabot")
+	out.clear()
+	fab.call("_kemas_kini_hasil")
+	_set_inv([_item("item_0038", "Basic EVA Suit", 1, 50), _item("item_0009", "Steel", 10)])
+	fab.set("kuantiti_pilihan", 1)
+	fab.call("_tukar_mod_perabot", "craft")
+	fab.call("_kemas_kini_ui")
+	var c1 := _bahan_kad(fab, "KadAuroraBody", 1)
+	var c2 := _bahan_kad(fab, "KadAuroraBody", 2)
+	_semak(c1["label"] != null and c1["label"].text == "1/10"
+			and c1["label"].get_theme_color("font_color") == WARNA_NORMAL,
+		"R1: Craft Steel cukup kekal warna biasa, format perlu/ada 1/10")
+	_semak(c2["label"] != null and c2["label"].text == "1/0"
+			and c2["label"].get_theme_color("font_color") == WARNA_MERAH,
+		"R2: Craft Oxygen tak cukup merah, format perlu/ada 1/0")
+	_semak(c1["ikon"] != null and c1["ikon"].texture != null
+			and c1["ikon"].texture.resource_path == IKON_STEEL
+			and c2["ikon"] != null and c2["ikon"].texture != null
+			and c2["ikon"].texture.resource_path == IKON_OKSIGEN,
+		"R3: Craft papar ikon Steel dan Oxygen")
+
+	fab.call("_tukar_mod_perabot", "repair")
+	var r1 := _bahan_repair(fab, 1)
+	var r2 := _bahan_repair(fab, 2)
+	var r3 := _bahan_repair(fab, 3)
+	var baris0: Dictionary = (fab.get("_baris_durasi") as Array)[0]
+	var lbl_bahan: Label = baris0["bahan"] as Label
+	var wadah: VBoxContainer = baris0["bahan_repair"] as VBoxContainer
+	var btn: Button = baris0["butang"] as Button
+	_semak(wadah != null and wadah.visible and not lbl_bahan.visible
+			and r1["baris"].visible and r2["baris"].visible and not r3["baris"].visible,
+		"R4: Repair papar baris bahan ikon+kiraan, bukan label Need lama")
+	_semak(r1["label"] != null and r1["label"].text == "1/10"
+			and r1["label"].get_theme_color("font_color") == WARNA_NORMAL,
+		"R5: Repair Steel cukup tidak merah, format 1/10")
+	_semak(r2["label"] != null and r2["label"].text == "1/0"
+			and r2["label"].get_theme_color("font_color") == WARNA_MERAH,
+		"R6: Repair Oxygen tak cukup merah, format 1/0")
+	_semak(r1["ikon"] != null and r1["ikon"].texture != null
+			and r1["ikon"].texture == c1["ikon"].texture
+			and r2["ikon"] != null and r2["ikon"].texture != null
+			and r2["ikon"].texture == c2["ikon"].texture,
+		"R7: Repair guna ikon bahan sama dengan Craft")
+	_semak(r1["label"].text == c1["label"].text
+			and r1["label"].get_theme_color("font_color") == c1["label"].get_theme_color("font_color")
+			and r2["label"].text == c2["label"].text
+			and r2["label"].get_theme_color("font_color") == c2["label"].get_theme_color("font_color"),
+		"R8: teks dan warna bahan Repair sama dengan Craft")
+	_semak(_sama_gaya_bahan(c1, r1) and _sama_gaya_bahan(c2, r2),
+		"R9: saiz, font, ikon, jarak dan susunan bahan Repair sama dengan Craft")
+	_semak(btn.text == "Repair" and btn.disabled,
+		"R10: butang Repair kekal disabled bila bahan tak cukup")
+
+	_set_inv([_item("item_0038", "Basic EVA Suit", 1, 50), _item("item_0009", "Steel", 10),
+		_item("item_0011", "Oxygen Can", 2)])
+	fab.call("_kemas_kini_ui")
+	_semak(r1["label"].text == "1/10" and r2["label"].text == "1/2"
+			and r1["label"].get_theme_color("font_color") == WARNA_NORMAL
+			and r2["label"].get_theme_color("font_color") == WARNA_NORMAL
+			and not btn.disabled,
+		"R11: bahan cukup semua tidak merah dan butang Repair aktif")
+	fab.call("_tukar_mod_perabot", "craft")
+	fab.call("_kemas_kini_ui")
+	var c2_cukup := _bahan_kad(fab, "KadAuroraBody", 2)
+	_semak(c2_cukup["label"] != null and c2_cukup["label"].text == r2["label"].text
+			and c2_cukup["label"].get_theme_color("font_color") == r2["label"].get_theme_color("font_color"),
+		"R12: Craft dan Repair sama untuk bahan cukup (1/2 biru biasa)")
+
+	_set_inv([_item("item_0044", "Steel Pickaxe", 1, 50), _item("item_0009", "Steel", 169)])
+	fab.set("kuantiti_pilihan", 1)
+	fab.call("_tukar_mod_perabot", "craft")
+	fab.call("_kemas_kini_ui")
+	var c_pick := _bahan_kad(fab, "KadPickaxe", 1)
+	fab.call("_tukar_mod_perabot", "repair")
+	var r_pick := _bahan_repair(fab, 1)
+	var r_pick2 := _bahan_repair(fab, 2)
+	_semak(c_pick["label"] != null and c_pick["label"].text == "1/169"
+			and r_pick["label"] != null and r_pick["label"].text == "1/169"
+			and r_pick["label"].get_theme_color("font_color") == WARNA_NORMAL
+			and r_pick["label"].get_theme_color("font_color") == c_pick["label"].get_theme_color("font_color")
+			and r_pick["baris"].alignment == c_pick["baris"].alignment
+			and r_pick["baris"].alignment == BoxContainer.ALIGNMENT_CENTER
+			and r_pick2["baris"] != null and not r_pick2["baris"].visible
+			and _sama_gaya_bahan(c_pick, r_pick),
+		"R13: satu bahan Repair format 1/169, tidak merah, tengah dan gaya sama Craft")
+
+	_set_inv([_item("drone_ringan", "Mk I Combat Drone", 1, 100)])
+	fab.call("_tukar_mod_perabot", "scrap")
+	var rs: Dictionary = (fab.get("_baris_durasi") as Array)[0]
+	var lbl_s: Label = rs["bahan"] as Label
+	var wadah_s: VBoxContainer = rs["bahan_repair"] as VBoxContainer
+	_semak(lbl_s.visible and not wadah_s.visible and lbl_s.text.begins_with("Yield: ")
+			and (rs["butang"] as Button).text == "Scrap"
+			and (rs["butang"] as Button).disabled == false,
+		"R14: laluan Scrap kekal label Yield tanpa baris bahan Repair")
+
+
+func _uji_bahan_repair_sama_craft_mp() -> void:
+	var asal_aktif: bool = NetworkManager.aktif
+	var asal_mod: bool = NetworkManager.mod_server
+	var asal_ready: bool = NetworkManager.is_ready
+	NetworkManager.aktif = true
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = true
+	var fab := _buat(FABRICATOR, "FabRepairMP")
+	await get_tree().process_frame
+	fab.call("_pakai_keadaan", {"resipi": 0, "kuantiti": 1, "sedang": false, "hasil": []})
+	var out: Array = fab.get("inventori_perabot")
+	out.clear()
+	fab.call("_kemas_kini_hasil")
+	_set_inv([_item("item_0038", "Basic EVA Suit", 1, 50), _item("item_0009", "Steel", 7)])
+	fab.set("kuantiti_pilihan", 1)
+	fab.call("_tukar_mod_perabot", "craft")
+	fab.call("_kemas_kini_ui")
+	var c1 := _bahan_kad(fab, "KadAuroraBody", 1)
+	var c2 := _bahan_kad(fab, "KadAuroraBody", 2)
+	_semak(c1["label"] != null and c1["label"].text == "1/7"
+			and c1["label"].get_theme_color("font_color") == WARNA_NORMAL
+			and c2["label"] != null and c2["label"].text == "1/0"
+			and c2["label"].get_theme_color("font_color") == WARNA_MERAH,
+		"MPR1: MP klien Craft papar Steel 1/7 biasa, Oxygen 1/0 merah")
+	fab.call("_tukar_mod_perabot", "repair")
+	var r1 := _bahan_repair(fab, 1)
+	var r2 := _bahan_repair(fab, 2)
+	var btn: Button = ((fab.get("_baris_durasi") as Array)[0] as Dictionary)["butang"] as Button
+	_semak(r1["label"] != null and r1["label"].text == c1["label"].text
+			and r1["label"].get_theme_color("font_color") == c1["label"].get_theme_color("font_color")
+			and r2["label"] != null and r2["label"].text == c2["label"].text
+			and r2["label"].get_theme_color("font_color") == c2["label"].get_theme_color("font_color"),
+		"MPR2: MP klien Repair sama dengan Craft: Steel cukup biasa, Oxygen tak cukup merah")
+	_semak(r1["ikon"] != null and r1["ikon"].texture != null
+			and r1["ikon"].texture == c1["ikon"].texture
+			and r2["ikon"] != null and r2["ikon"].texture != null
+			and r2["ikon"].texture == c2["ikon"].texture
+			and _sama_gaya_bahan(c1, r1) and _sama_gaya_bahan(c2, r2),
+		"MPR3: MP klien ikon, saiz dan susunan bahan Repair sama dengan Craft")
+	_semak(btn.disabled, "MPR3b: MP klien butang Repair disabled bila bahan tak cukup")
+
+	_set_inv([_item("item_0038", "Basic EVA Suit", 1, 50), _item("item_0009", "Steel", 7),
+		_item("item_0011", "Oxygen Can", 3)])
+	fab.call("_kemas_kini_ui")
+	_semak(r1["label"].text == "1/7" and r2["label"].text == "1/3"
+			and r1["label"].get_theme_color("font_color") == WARNA_NORMAL
+			and r2["label"].get_theme_color("font_color") == WARNA_NORMAL
+			and not btn.disabled,
+		"MPR4: MP klien bahan cukup semua tidak merah dan Repair aktif")
+
+	_set_inv([_item("item_0044", "Steel Pickaxe", 1, 50), _item("item_0009", "Steel", 169)])
+	fab.set("kuantiti_pilihan", 1)
+	fab.call("_tukar_mod_perabot", "craft")
+	fab.call("_kemas_kini_ui")
+	var c_pick := _bahan_kad(fab, "KadPickaxe", 1)
+	fab.call("_tukar_mod_perabot", "repair")
+	var r_pick := _bahan_repair(fab, 1)
+	_semak(c_pick["label"] != null and c_pick["label"].text == "1/169"
+			and r_pick["label"] != null and r_pick["label"].text == "1/169"
+			and r_pick["label"].get_theme_color("font_color") == WARNA_NORMAL
+			and r_pick["baris"].alignment == c_pick["baris"].alignment
+			and _sama_gaya_bahan(c_pick, r_pick),
+		"MPR5: MP klien satu bahan Repair format 1/169, tidak merah, susunan sama Craft")
+	fab.queue_free()
+	await get_tree().process_frame
+	NetworkManager.aktif = asal_aktif
+	NetworkManager.mod_server = asal_mod
+	NetworkManager.is_ready = asal_ready
+
+
 func _uji_scrap_kongsi_dan_page(fab: Node) -> void:
 	_set_inv([_item("drone_ringan", "Mk I Combat Drone", 1, 100)])
 	var out: Array = fab.get("inventori_perabot")
@@ -565,9 +784,11 @@ func _jalan() -> void:
 	await _uji_susun_baris_bawah(fab)
 	_uji_repair_page_dan_baris(fab)
 	await _uji_scrap_kongsi_dan_page(fab)
+	_uji_bahan_repair_sama_craft_sp(fab)
 	fab.queue_free()
 	await get_tree().process_frame
 
+	await _uji_bahan_repair_sama_craft_mp()
 	_uji_server_mp_scrap_shared()
 	_uji_server_mp_bunyi_siap()
 	_pulih_fail()
