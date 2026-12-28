@@ -847,6 +847,22 @@ func _tamat_sambungan_tenang() -> void:
 	elif sedang_menyambung:
 		sambungan_gagal.emit()
 
+## Pakai data skill daripada mesej server MP. skill_sync menghantar "skill"
+## di aras atas; karakter_dicipta/karakter_dipilih menghantar skill dalam
+## "profil". Guna logik SkillManager yang sama dengan SP.
+func _pakai_skill_data(data: Dictionary) -> bool:
+	if not has_node("/root/SkillManager"):
+		return false
+	var sk = data.get("skill", null)
+	if typeof(sk) != TYPE_DICTIONARY:
+		var profil = data.get("profil", null)
+		if typeof(profil) == TYPE_DICTIONARY:
+			sk = (profil as Dictionary).get("skill", null)
+	if typeof(sk) != TYPE_DICTIONARY:
+		return false
+	SkillManager.pakai(sk)
+	return true
+
 ## Baca paket WS untuk satu bingkai. Pulangkan true bila sambungan terbuka.
 func _proses_ws_klien() -> bool:
 	var ws := socket as WebSocketPeer
@@ -1010,8 +1026,7 @@ func _process(_delta):
 				power_update.emit(data)
 			elif str(data.get("type", "")) == "skill_sync":
 				# Data skill rasmi daripada server MP (sama bentuk dengan save SP).
-				if has_node("/root/SkillManager"):
-					SkillManager.pakai(data.get("skill", {}))
+				_pakai_skill_data(data)
 			elif str(data.get("type", "")) == "vital":
 				# Nilai rasmi HP/tenaga daripada server (hanya ke klien pemilik).
 				var v = data.get("vital", data)
@@ -1039,8 +1054,7 @@ func _process(_delta):
 				karakter_semakan_siap = true
 				karakter_kosong.emit()
 			elif str(data.get("type", "")) == "karakter_dicipta" or str(data.get("type", "")) == "karakter_dipilih":
-				if typeof(data.get("skill", null)) == TYPE_DICTIONARY and has_node("/root/SkillManager"):
-					SkillManager.pakai(data.get("skill", {}))
+				_pakai_skill_data(data)
 				var profil_k := _normalis_profil_karakter(data.get("profil", {}))
 				karakter_tersimpan = profil_k.duplicate(true)
 				karakter_aktif = profil_k.duplicate(true)

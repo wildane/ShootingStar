@@ -221,20 +221,22 @@ func mula_permainan_baru(profil: Dictionary = {}) -> void:
 ## save single player tidak disentuh.
 func mula_sesi_mp() -> void:
 	sesi_mp = true
-	_kosongkan_state_sesi()
+	# Skill MP datang daripada server (skill_sync / profil karakter). Jangan
+	# reset SkillManager di sini supaya data rasmi server tidak dipadam.
+	_kosongkan_state_sesi(false)
 
 ## Bersihkan inventory, slot_aktif dan data_player selepas keluar multiplayer.
 ## Fail save single player tidak disentuh.
 func bersihkan_sesi_mp() -> void:
 	sesi_mp = true
-	_kosongkan_state_sesi()
+	_kosongkan_state_sesi(true)
 
-func _kosongkan_state_sesi() -> void:
+func _kosongkan_state_sesi(reset_skill: bool = true) -> void:
 	slot_aktif = ""
 	data_player = {}
 	profil_penciptaan = {}
 	_alat_permulaan_menunggu = false
-	if has_node("/root/SkillManager"):
+	if reset_skill and has_node("/root/SkillManager"):
 		SkillManager.reset()
 	var inv_manager = get_node_or_null("/root/InventoryManager")
 	if inv_manager:
