@@ -106,21 +106,21 @@ const FABRICATOR_RESIPI: Array = [
 		],
 	},
 	{
-		"nama": "Pickaxe",
+		"nama": "Steel Pickaxe",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0044", "nama": "Pickaxe", "kuantiti": 1, "ikon": "res://scene/Item/0044Pickaxe/Image_pickaxe.png", "scene_path": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn"},
+			{"id": "item_0044", "nama": "Steel Pickaxe", "kuantiti": 1, "ikon": "res://scene/Item/0044Pickaxe/Image_pickaxe.png", "scene_path": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn"},
 		],
 	},
 	{
-		"nama": "Drill",
+		"nama": "Steel Drill",
 		"bahan": [
 			{"id": "item_0009", "nama": "Steel", "kuantiti": 1, "ikon": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn"},
 		],
 		"keluaran": [
-			{"id": "item_0045", "nama": "Drill", "kuantiti": 1, "ikon": "res://scene/Item/0045Drill/Image_drill.png", "scene_path": "res://scene/Item/0045Drill/0045Drill.tscn"},
+			{"id": "item_0045", "nama": "Steel Drill", "kuantiti": 1, "ikon": "res://scene/Item/0045Drill/Image_drill.png", "scene_path": "res://scene/Item/0045Drill/0045Drill.tscn"},
 		],
 	},
 ]

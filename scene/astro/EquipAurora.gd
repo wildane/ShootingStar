@@ -45,6 +45,8 @@ const ITEM: Dictionary = {
 ## Nama paparan rasmi untuk item lain yang telah ditukar nama (bukan slot EVA).
 const NAMA_LAIN: Dictionary = {
 	"item_0043": "Basic EVA Blaster",
+	"item_0044": "Steel Pickaxe",
+	"item_0045": "Steel Drill",
 	"item_0046": "Oxyfuel",
 	"drone_ringan": "Mk I Combat Drone",
 	"drone_sederhana": "Mk II Combat Drone",

@@ -49,12 +49,12 @@ const DATA_ALAT: Dictionary = {
 		"scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
 	},
 	"item_0044": {
-		"nama": "Pickaxe",
+		"nama": "Steel Pickaxe",
 		"ikon_path": "res://scene/Item/0044Pickaxe/Image_pickaxe.png",
 		"scene_path": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn",
 	},
 	"item_0045": {
-		"nama": "Drill",
+		"nama": "Steel Drill",
 		"ikon_path": "res://scene/Item/0045Drill/Image_drill.png",
 		"scene_path": "res://scene/Item/0045Drill/0045Drill.tscn",
 	},

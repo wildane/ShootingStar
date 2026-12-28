@@ -4,11 +4,11 @@ extends "res://scene/level_3/build_system/fabricator/fabricator_actual.gd"
 ##
 ## Bukan perabot pemain: tiada kumpulan "Furniture", tiada SaveComponent,
 ## tiada pendaftaran PowerGrid, sentiasa bertenaga, dan tidak boleh dirobohkan.
-## Craft hanya tiga resipi: Gun, Pickaxe (Axe) dan Drill.
+## Craft hanya tiga resipi: Gun, Steel Pickaxe (Axe) dan Steel Drill.
 ## Repair/Scrap item kekal seperti Fabricator biasa.
 
 const KUMPULAN_NEUTRAL: String = "PerabotNeutral"
-const NAMA_RESIPI_CRAFT: Array = ["Basic EVA Blaster", "Pickaxe", "Drill"]
+const NAMA_RESIPI_CRAFT: Array = ["Basic EVA Blaster", "Steel Pickaxe", "Steel Drill"]
 const NAMA_KAD_CRAFT: Array = ["KadPistol", "KadPickaxe", "KadDrill"]
 # Indeks resipi yang sama dengan FABRICATOR_RESIPI di server MP.
 const RESIPI_SERVER: Array = [9, 10, 11]
@@ -26,7 +26,7 @@ func _ready() -> void:
 
 
 ## Dipanggil fabricator_actual._ready() sebelum menu Craft dibina dalam super().
-## Hadkan resipi Craft kepada Gun/Pickaxe/Drill dan sediakan kadnya.
+## Hadkan resipi Craft kepada Gun/Steel Pickaxe/Steel Drill dan sediakan kadnya.
 func _sediakan_kad_aurora() -> void:
 	_resipi_dur_semua = senarai_resipi.duplicate()
 	var dipilih: Array[Dictionary] = []

@@ -129,11 +129,11 @@ func _jalan() -> void:
 		"SP3: Drill di Right Hand dan Pickaxe di Left Hand (%s)" % str(tw))
 	var d_kanan: Dictionary = EquipSenjataRef.data_slot(p, "right_hand")
 	var d_kiri: Dictionary = EquipSenjataRef.data_slot(p, "left_hand")
-	_semak(str(d_kanan.get("nama", "")) == "Drill" and d_kanan.get("ikon") is Texture2D
+	_semak(str(d_kanan.get("nama", "")) == "Steel Drill" and d_kanan.get("ikon") is Texture2D
 			and str(d_kanan.get("ikon_path", "")) != ""
-			and str(d_kiri.get("nama", "")) == "Pickaxe" and d_kiri.get("ikon") is Texture2D
+			and str(d_kiri.get("nama", "")) == "Steel Pickaxe" and d_kiri.get("ikon") is Texture2D
 			and str(d_kiri.get("ikon_path", "")) != "",
-		"SP4: data slot tangan ada nama, ikon dan ikon_path Drill/Pickaxe")
+		"SP4: data slot tangan ada nama, ikon dan ikon_path Steel Drill/Steel Pickaxe")
 	_semak(_qty(inv, ID_GERUDI) == 0 and _qty(inv, ID_KAPAK) == 0
 			and _bil_entri(inv, ID_GERUDI) == 0 and _bil_entri(inv, ID_KAPAK) == 0
 			and inv.senarai_barang.size() == 5,

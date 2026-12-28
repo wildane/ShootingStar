@@ -1,12 +1,12 @@
 extends Node2D
 
 ## Ujian SP ciri tiga slot tangan:
-## - item Pickaxe (item_0044) dan Drill (item_0045) + ikon 256x256;
+## - item Steel Pickaxe (item_0044) dan Steel Drill (item_0045) + ikon 256x256;
 ## - model EquipSenjata: Left Hand / Right Hand / Drone, auto Right -> Left,
 ##   migrasi data lama, aksi ikut tangan;
 ## - panel Tools / Weapon: tiga slot, label hide bila berisi, ikon penuh;
 ## - visual kapak/gerudi/gun ikut tangan kiri/kanan;
-## - resipi Fabricator Pickaxe/Drill (1 Steel) sepadan server.
+## - resipi Fabricator Steel Pickaxe/Steel Drill (1 Steel) sepadan server.
 
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
@@ -85,11 +85,25 @@ func _jalan() -> void:
 		"S1: ikon kapak dan drill 256x256 lut sinar dimuatkan")
 	var kapak := (load(IKON_KAPAK_ALAT) as PackedScene).instantiate()
 	var gerudi := (load(IKON_GERUDI_ALAT) as PackedScene).instantiate()
-	_semak(str(kapak.get("id_barang")) == ID_KAPAK and str(kapak.get("nama_barang")) == "Pickaxe"
+	_semak(str(kapak.get("id_barang")) == ID_KAPAK and str(kapak.get("nama_barang")) == "Steel Pickaxe"
 			and str(kapak.get("category")) == "Tool" and kapak.get("ikon_barang") == ikon_kapak
-			and str(gerudi.get("id_barang")) == ID_GERUDI and str(gerudi.get("nama_barang")) == "Drill"
+			and str(gerudi.get("id_barang")) == ID_GERUDI and str(gerudi.get("nama_barang")) == "Steel Drill"
 			and str(gerudi.get("category")) == "Tool" and gerudi.get("ikon_barang") == ikon_gerudi,
-		"S2: scene item Pickaxe dan Drill ada id, nama, kategori dan ikon")
+		"S2: scene item Steel Pickaxe dan Steel Drill ada id, nama, kategori dan ikon")
+	var aurora_ref = load("res://scene/astro/EquipAurora.gd")
+	var vital_srv = load("res://server/server_vital.gd").new()
+	var data_kapak: Dictionary = vital_srv.call("_data_tool_weapon_asas", ID_KAPAK)
+	var data_gerudi: Dictionary = vital_srv.call("_data_tool_weapon_asas", ID_GERUDI)
+	_semak(EquipSenjataRef.nama_paparan(ID_KAPAK) == "Steel Pickaxe"
+			and EquipSenjataRef.nama_paparan(ID_GERUDI) == "Steel Drill"
+			and EquipSenjataRef.nama_kanonik(ID_KAPAK, "Pickaxe") == "Steel Pickaxe"
+			and EquipSenjataRef.nama_kanonik(ID_GERUDI, "Drill") == "Steel Drill"
+			and str(aurora_ref.nama_paparan(ID_KAPAK)) == "Steel Pickaxe"
+			and str(aurora_ref.nama_paparan(ID_GERUDI)) == "Steel Drill"
+			and str(data_kapak.get("nama", "")) == "Steel Pickaxe"
+			and str(data_gerudi.get("nama", "")) == "Steel Drill",
+		"S2b: nama paparan kanonik SP/MP item_0044/0045 ialah Steel Pickaxe/Steel Drill")
+	vital_srv.free()
 	kapak.free()
 	gerudi.free()
 
@@ -103,13 +117,13 @@ func _jalan() -> void:
 	var resipi_ok := resipi.size() == resipi_srv.size()
 	var idx_kapak := -1
 	var idx_gerudi := -1
-	for nama in ["Pickaxe", "Drill"]:
+	for nama in ["Steel Pickaxe", "Steel Drill"]:
 		var idx := -1
 		for i in resipi.size():
 			if str((resipi[i] as Dictionary).get("nama", "")) == nama:
 				idx = i
 				break
-		if nama == "Pickaxe":
+		if nama == "Steel Pickaxe":
 			idx_kapak = idx
 		else:
 			idx_gerudi = idx
@@ -119,7 +133,7 @@ func _jalan() -> void:
 		var r: Dictionary = resipi[idx]
 		var bahan: Array = r.get("bahan", [])
 		var keluaran: Array = r.get("keluaran", [])
-		var id_jangka: String = ID_KAPAK if nama == "Pickaxe" else ID_GERUDI
+		var id_jangka: String = ID_KAPAK if nama == "Steel Pickaxe" else ID_GERUDI
 		if bahan.size() != 1 or str(bahan[0].get("id", "")) != "item_0009" \
 				or int(bahan[0].get("kuantiti", 0)) != 1 \
 				or keluaran.size() != 1 or str(keluaran[0].get("id", "")) != id_jangka \
@@ -130,7 +144,7 @@ func _jalan() -> void:
 			resipi_ok = false
 	var akar_fab := fab.get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi")
 	_semak(idx_kapak >= 0 and idx_gerudi > idx_kapak and resipi_ok,
-		"S3: resipi Fabricator Pickaxe (%d) dan Drill (%d) kos 1 Steel, sepadan server" % [idx_kapak, idx_gerudi])
+		"S3: resipi Fabricator Steel Pickaxe (%d) dan Steel Drill (%d) kos 1 Steel, sepadan server" % [idx_kapak, idx_gerudi])
 	_semak(akar_fab != null and akar_fab.get_node_or_null("KadPickaxe") != null
 			and akar_fab.get_node_or_null("KadDrill") != null,
 		"S4: kad KadPickaxe dan KadDrill wujud dalam menu Fabricator")
@@ -178,8 +192,8 @@ func _jalan() -> void:
 
 	# 4. Panel Tools / Weapon + auto equip + label hide + ikon penuh.
 	_set_inv([
-		_entri(ID_GERUDI, "Drill", IKON_GERUDI),
-		_entri(ID_KAPAK, "Pickaxe", IKON_KAPAK),
+		_entri(ID_GERUDI, "Steel Drill", IKON_GERUDI),
+		_entri(ID_KAPAK, "Steel Pickaxe", IKON_KAPAK),
 		_entri(ID_GUN, "Basic EVA Blaster", "res://scene/Item/0043Pistol/Image_pistol.png"),
 		_entri("drone_ringan", "Mk I Combat Drone", "res://scene/WeaponAttachment/Drone/Image_836.png"),
 	])

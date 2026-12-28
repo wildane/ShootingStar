@@ -746,14 +746,14 @@ func _data_tool_weapon_asas(id_item: String) -> Dictionary:
 	if id_item == "item_0044":
 		return {
 			"id": id_item,
-			"nama": "Pickaxe",
+			"nama": "Steel Pickaxe",
 			"ikon_path": "res://scene/Item/0044Pickaxe/Image_pickaxe.png",
 			"scene_path": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn",
 		}
 	if id_item == "item_0045":
 		return {
 			"id": id_item,
-			"nama": "Drill",
+			"nama": "Steel Drill",
 			"ikon_path": "res://scene/Item/0045Drill/Image_drill.png",
 			"scene_path": "res://scene/Item/0045Drill/0045Drill.tscn",
 		}

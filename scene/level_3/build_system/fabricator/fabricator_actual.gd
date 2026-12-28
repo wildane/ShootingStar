@@ -86,23 +86,23 @@ func _ready() -> void:
 			{"id": ID_PISTOL, "nama": "Basic EVA Blaster", "kuantiti": 1, "ikon": IKON_PISTOL, "scene_path": LALUAN_PISTOL},
 		],
 	})
-	# Pickaxe dan Drill: 1 Steel setiap satu, indeks sepadan server MP.
+	# Steel Pickaxe dan Steel Drill: 1 Steel setiap satu, indeks sepadan server MP.
 	senarai_resipi.append({
-		"nama": "Pickaxe",
+		"nama": "Steel Pickaxe",
 		"bahan": [
 			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
 		],
 		"keluaran": [
-			{"id": ID_PICKAXE, "nama": "Pickaxe", "kuantiti": 1, "ikon": IKON_PICKAXE, "scene_path": LALUAN_PICKAXE},
+			{"id": ID_PICKAXE, "nama": "Steel Pickaxe", "kuantiti": 1, "ikon": IKON_PICKAXE, "scene_path": LALUAN_PICKAXE},
 		],
 	})
 	senarai_resipi.append({
-		"nama": "Drill",
+		"nama": "Steel Drill",
 		"bahan": [
 			{"id": ID_STEEL, "nama": "Steel", "kuantiti": 1, "ikon": IKON_STEEL},
 		],
 		"keluaran": [
-			{"id": ID_DRILL, "nama": "Drill", "kuantiti": 1, "ikon": IKON_DRILL, "scene_path": LALUAN_DRILL},
+			{"id": ID_DRILL, "nama": "Steel Drill", "kuantiti": 1, "ikon": IKON_DRILL, "scene_path": LALUAN_DRILL},
 		],
 	})
 	# Fail scene hanya ada 4 kad asas (KadSteel..KadPil). Klon kad untuk
