@@ -306,6 +306,11 @@ var _butang_inventori: Button = null
 ## Panel inventori kapal (gaya Storage) dan latar gelapnya.
 var _panel_inventori: Control = null
 var _latar_inventori: ColorRect = null
+## Cache calon Control untuk semakan _titik_atas_ui. Dikemas semula hanya bila
+## nod ditambah/dibuang dalam pokok, bukan pada setiap tekan skrin.
+var _calon_ui: Array = []
+var _calon_ui_siap: bool = false
+var _pokok_ui: SceneTree = null
 ## Pemilik kapal dalam MP (email); kosong dalam SP.
 var _pemilik_kapal: String = ""
 ## Berat kapal daripada snapshot server (kapal cermin pemain lain).
@@ -1365,6 +1370,30 @@ func _tekan_butang_tepi_kapal(event: InputEvent) -> bool:
 		return false
 	return _titik_atas_ui(pos)
 
+func _bila_node_ui_berubah(_nod: Node) -> void:
+	_calon_ui_siap = false
+
+
+## Senarai calon Control dikongsi untuk instance kapal ini; isyarat pokok
+## membatalkan cache bila node ditambah/dibuang. Keadaan hidup setiap kawalan
+## (keterlihatan, mouse_filter, rect) tetap disemak semasa pertanyaan.
+func _calon_ui_semasa() -> Array:
+	var pokok := get_tree()
+	if pokok == null:
+		return _calon_ui
+	if _pokok_ui != pokok:
+		_pokok_ui = pokok
+		_calon_ui_siap = false
+		if not pokok.node_added.is_connected(_bila_node_ui_berubah):
+			pokok.node_added.connect(_bila_node_ui_berubah)
+		if not pokok.node_removed.is_connected(_bila_node_ui_berubah):
+			pokok.node_removed.connect(_bila_node_ui_berubah)
+	if not _calon_ui_siap:
+		_calon_ui = pokok.root.find_children("*", "Control", true, false)
+		_calon_ui_siap = true
+	return _calon_ui
+
+
 ## Adakah titik skrin berada di atas kawalan UI/HUD yang menerima sentuhan?
 ## Semakan posisi ini penting kerana _input berjalan sebelum fasa GUI dan
 ## sentuhan pada butang HUD tidak boleh mula atau menyekat joystick kapal.
@@ -1377,9 +1406,9 @@ func _titik_atas_ui(pos: Vector2) -> bool:
 	if hovered != null and hovered.mouse_filter != Control.MOUSE_FILTER_IGNORE \
 			and hovered.get_global_rect().has_point(pos):
 		return true
-	for c in get_tree().root.find_children("*", "Control", true, false):
+	for c in _calon_ui_semasa():
 		var kawalan := c as Control
-		if kawalan == null or not kawalan.is_visible_in_tree():
+		if kawalan == null or not is_instance_valid(kawalan) or not kawalan.is_visible_in_tree():
 			continue
 		if kawalan.mouse_filter != Control.MOUSE_FILTER_STOP:
 			continue

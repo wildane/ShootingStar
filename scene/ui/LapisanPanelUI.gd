@@ -27,11 +27,13 @@ const GRUP_PENGHADANG_MATI: StringName = &"KunciInputUIMati"
 const META_UI_MATI: StringName = &"ui_mati_dikunci"
 const GRUP_PANEL: StringName = &"PanelUI_Lapisan"
 const GRUP_POPUP: StringName = &"PopupDunia"
+const GRUP_MENU_UI: StringName = &"MenuUI_LapisanPanelUI"
 const META_PANEL: StringName = &"lapisan_panel_ui"
 const META_POPUP: StringName = &"disembunyi_panel_ui"
 
 static var _bingkai_panel: int = -1
 static var _nilai_panel: bool = false
+static var _pokok_menu: SceneTree = null
 
 
 ## Node kecil pemantau keterlihatan panel. Menjadi anak panel supaya ikut
@@ -72,6 +74,38 @@ static func _pokok_dari(sumber) -> SceneTree:
 	if sumber is Node and is_instance_valid(sumber) and (sumber as Node).is_inside_tree():
 		return (sumber as Node).get_tree()
 	return null
+
+
+static func _daftar_menu_ui(nod: Node) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if not (nod is Control) or str(nod.name) != "MenuUI":
+		return
+	if not nod.is_in_group(GRUP_MENU_UI):
+		nod.add_to_group(GRUP_MENU_UI)
+
+
+static func _bila_node_ditambah(nod: Node) -> void:
+	_daftar_menu_ui(nod)
+
+
+static func _bila_node_dinamakan(nod: Node) -> void:
+	_daftar_menu_ui(nod)
+
+
+## Daftarkan semua MenuUI sedia ada sekali dan ikut node baharu melalui
+## isyarat pokok, supaya semakan panel tidak perlu traverse seluruh pokok.
+static func _pastikan_menu_didaftar(pokok: SceneTree) -> void:
+	if pokok == null or _pokok_menu == pokok:
+		return
+	_pokok_menu = pokok
+	if pokok.root != null:
+		for nod in pokok.root.find_children("MenuUI", "Control", true, false):
+			_daftar_menu_ui(nod)
+	if not pokok.node_added.is_connected(_bila_node_ditambah):
+		pokok.node_added.connect(_bila_node_ditambah)
+	if not pokok.node_renamed.is_connected(_bila_node_dinamakan):
+		pokok.node_renamed.connect(_bila_node_dinamakan)
 
 
 static func _pemilik_kunci(pokok: SceneTree) -> Node:
@@ -211,9 +245,9 @@ static func _kumpul_panel_ui(pokok: SceneTree) -> Array:
 	for kumpulan in [GRUP_PANEL, "UI_Dunia"]:
 		for nod in pokok.get_nodes_in_group(kumpulan):
 			calon.append(nod)
-	if pokok.root != null:
-		for nod in pokok.root.find_children("MenuUI", "Control", true, false):
-			calon.append(nod)
+	_pastikan_menu_didaftar(pokok)
+	for nod in pokok.get_nodes_in_group(GRUP_MENU_UI):
+		calon.append(nod)
 	for nod in calon:
 		if nod == null or not is_instance_valid(nod) or not (nod is CanvasItem):
 			continue
@@ -316,8 +350,9 @@ static func panel_terbuka(pokok: SceneTree, segar: bool = false) -> bool:
 			if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
 				_nilai_panel = true
 				break
-	if not _nilai_panel and pokok.root != null:
-		for nod in pokok.root.find_children("MenuUI", "Control", true, false):
+	if not _nilai_panel:
+		_pastikan_menu_didaftar(pokok)
+		for nod in pokok.get_nodes_in_group(GRUP_MENU_UI):
 			if nod is CanvasItem and is_instance_valid(nod) and (nod as CanvasItem).is_visible_in_tree():
 				_nilai_panel = true
 				break

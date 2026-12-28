@@ -1128,7 +1128,12 @@ func _badan_struktur_statikk(badan: StaticBody2D) -> bool:
 
 
 func _bina_segmen_struktur_statikk() -> void:
-	var semua := get_tree().root.find_children("*", "StaticBody2D", true, false)
+	# Hadkan imbasan kepada adegan semasa (dunia level) dan bukan seluruh root
+	# termasuk autoload; fallback root bila tiada adegan semasa.
+	var akar: Node = get_tree().current_scene
+	if akar == null or not is_instance_valid(akar):
+		akar = get_tree().root
+	var semua := akar.find_children("*", "StaticBody2D", true, false)
 	for n in semua:
 		var badan := n as StaticBody2D
 		if badan == null or not is_instance_valid(badan):
