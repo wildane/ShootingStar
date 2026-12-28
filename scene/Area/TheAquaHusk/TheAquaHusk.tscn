@@ -6,6 +6,13 @@
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/HuskSpawnerTitik.gd" id="5_titik"]
 [ext_resource type="Texture2D" uid="uid://c4kc6y3px0xb5" path="res://scene/Area/TheAquaHusk/roof_q80.webp" id="6_bumbung"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd" id="7_gelap"]
+[ext_resource type="Script" path="res://scene/Area/TheAquaHusk/PanduanKawasanAquaHusk.gd" id="8_panduan"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_penuh"]
+size = Vector2(810, 1440)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_gelap"]
+size = Vector2(810, 1320)
 
 [node name="TheAquaHusk" type="Node2D" unique_id=369141896]
 script = ExtResource("7_gelap")
@@ -23,6 +30,35 @@ z_index = 50
 position = Vector2(-128, -512)
 texture = ExtResource("6_bumbung")
 centered = false
+metadata/_edit_lock_ = true
+
+[node name="KawasanPenuh" type="Area2D" parent="."]
+position = Vector2(-128, -512)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+input_pickable = false
+
+[node name="Bentuk" type="CollisionShape2D" parent="KawasanPenuh"]
+position = Vector2(405, 720)
+shape = SubResource("RectangleShape2D_penuh")
+
+[node name="KawasanGelap" type="Area2D" parent="."]
+position = Vector2(-128, -512)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+input_pickable = false
+
+[node name="Bentuk" type="CollisionShape2D" parent="KawasanGelap"]
+position = Vector2(405, 660)
+shape = SubResource("RectangleShape2D_gelap")
+
+[node name="PanduanKawasan" type="Node2D" parent="." unique_id=2137904581]
+z_index = 300
+script = ExtResource("8_panduan")
 metadata/_edit_lock_ = true
 
 [node name="StaticBody2D2" type="StaticBody2D" parent="." unique_id=984274256]

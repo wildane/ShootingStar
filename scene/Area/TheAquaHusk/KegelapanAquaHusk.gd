@@ -16,10 +16,15 @@ const PENUTUP_INSET_PX: float = 3.0
 
 const ID_FLASHLIGHT: String = "item_0047"
 ## Topeng alpha penutup luar guna WebP penuh 810x1440.
+## Nilai lalai ini sama tepat dengan kawasan asal; kawasan sebenar dibaca
+## daripada nod Area2D KawasanPenuh/KawasanGelap dalam TheAquaHusk.tscn.
 const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
-## Sempadan gelap: sisi kiri/kanan/atas sama, tepi bawah masuk 120 px ke dalam.
-const KEDALAMAN_GELAP_BAWAH: float = 120.0
+## Sempadan gelap asal: sisi kiri/kanan/atas sama, tepi bawah masuk 120 px.
 const KAWASAN_GELAP_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1320.0)
+
+## Node kawasan yang boleh digerak dan diubah saiz terus dalam editor.
+@export var nod_kawasan_penuh: NodePath = ^"KawasanPenuh"
+@export var nod_kawasan_gelap: NodePath = ^"KawasanGelap"
 const JARAK_CAHAYA: float = 300.0
 const SUDUT_SEPARUH: float = 0.4537856 # 26 darjah
 const BILANGAN_RAY: int = 21
@@ -46,11 +51,60 @@ var tangan_flashlight: String = ""
 var muncung_kon: Vector2 = Vector2.ZERO
 var jarak_kon: float = 0.0
 var _masa_susut: float = 0.0
+var kawasan_lokal: Rect2 = KAWASAN_LOKAL
+var kawasan_gelap_lokal: Rect2 = KAWASAN_GELAP_LOKAL
 
 
 func _ready() -> void:
 	bumbung = get_node_or_null("Bumbung") as Sprite2D
+	_kemas_kawasan()
 	_sediakan_visual()
+
+
+## Baca kawasan penuh dan kawasan gelap daripada nod Area2D dalam scene.
+## Jika nod tiada atau bentuk tidak sah, guna nilai lalai asal supaya tingkah
+## laku lama kekal. Dipanggil setiap _kemas_kini supaya perubahan editor/
+## ujian pada nod terus berkesan.
+func _kemas_kawasan() -> void:
+	var penuh := _rect_dari_area(get_node_or_null(nod_kawasan_penuh))
+	if penuh.size.x > 0.0 and penuh.size.y > 0.0:
+		kawasan_lokal = penuh
+	else:
+		kawasan_lokal = KAWASAN_LOKAL
+	var gelap := _rect_dari_area(get_node_or_null(nod_kawasan_gelap))
+	if gelap.size.x > 0.0 and gelap.size.y > 0.0:
+		kawasan_gelap_lokal = gelap
+	else:
+		kawasan_gelap_lokal = KAWASAN_GELAP_LOKAL
+
+
+## Rect2 dalam ruang lokal TheAquaHusk daripada Area2D + CollisionShape2D
+## berbentuk RectangleShape2D. Kedudukan/saiz/putaran nod dihormati.
+func _rect_dari_area(area: Node) -> Rect2:
+	if area == null or not (area is Area2D) or not area.is_inside_tree():
+		return Rect2()
+	var bentuk: CollisionShape2D = null
+	for anak in area.get_children():
+		if anak is CollisionShape2D:
+			bentuk = anak as CollisionShape2D
+			break
+	if bentuk == null or not (bentuk.shape is RectangleShape2D):
+		return Rect2()
+	var segi := bentuk.shape as RectangleShape2D
+	if segi.size.x <= 0.0 or segi.size.y <= 0.0:
+		return Rect2()
+	var xf: Transform2D = global_transform.affine_inverse() * bentuk.global_transform
+	var separuh: Vector2 = segi.size * 0.5
+	var kiri_atas := Vector2(INF, INF)
+	var kanan_bawah := Vector2(-INF, -INF)
+	for titik in [Vector2(-separuh.x, -separuh.y), Vector2(separuh.x, -separuh.y),
+			separuh, Vector2(-separuh.x, separuh.y)]:
+		var lokal: Vector2 = xf * titik
+		kiri_atas.x = minf(kiri_atas.x, lokal.x)
+		kiri_atas.y = minf(kiri_atas.y, lokal.y)
+		kanan_bawah.x = maxf(kanan_bawah.x, lokal.x)
+		kanan_bawah.y = maxf(kanan_bawah.y, lokal.y)
+	return Rect2(kiri_atas, kanan_bawah - kiri_atas)
 
 
 func _sediakan_visual() -> void:
@@ -86,8 +140,8 @@ func _sediakan_visual() -> void:
 		penutup_luar = ColorRect.new()
 		penutup_luar.name = "PenutupLuar"
 		penutup_luar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		penutup_luar.position = KAWASAN_LOKAL.position - Vector2(PENUTUP_MARGIN, PENUTUP_MARGIN)
-		penutup_luar.size = KAWASAN_LOKAL.size + Vector2(PENUTUP_MARGIN * 2.0, PENUTUP_MARGIN * 2.0)
+		penutup_luar.position = kawasan_lokal.position - Vector2(PENUTUP_MARGIN, PENUTUP_MARGIN)
+		penutup_luar.size = kawasan_lokal.size + Vector2(PENUTUP_MARGIN * 2.0, PENUTUP_MARGIN * 2.0)
 		penutup_luar.color = Color.WHITE
 		penutup_luar.z_index = 200
 		var isi_peta := get_node_or_null("Sprite2D") as Sprite2D
@@ -100,8 +154,8 @@ func _sediakan_visual() -> void:
 		bahan_penutup.set_shader_parameter("asal_tutup", penutup_luar.position)
 		bahan_penutup.set_shader_parameter("ukuran_tutup", penutup_luar.size)
 		bahan_penutup.set_shader_parameter("kawasan_lokal", Vector4(
-			KAWASAN_LOKAL.position.x, KAWASAN_LOKAL.position.y,
-			KAWASAN_LOKAL.size.x, KAWASAN_LOKAL.size.y))
+			kawasan_lokal.position.x, kawasan_lokal.position.y,
+			kawasan_lokal.size.x, kawasan_lokal.size.y))
 		bahan_penutup.set_shader_parameter("saiz_topeng", topeng_peta.get_size())
 		bahan_penutup.set_shader_parameter("inset_px", PENUTUP_INSET_PX)
 		penutup_luar.material = bahan_penutup
@@ -172,7 +226,7 @@ func _pemain_tempatan() -> Node2D:
 
 
 func dalam_kawasan(pos_dunia: Vector2) -> bool:
-	return KAWASAN_GELAP_LOKAL.has_point(to_local(pos_dunia))
+	return kawasan_gelap_lokal.has_point(to_local(pos_dunia))
 
 
 func _process(delta: float) -> void:
@@ -182,6 +236,7 @@ func _process(delta: float) -> void:
 ## Kemas kini bumbung, kegelapan, penutup luar, cahaya dan durability. Boleh
 ## dipanggil terus oleh ujian headless dengan delta tertentu.
 func _kemas_kini(delta: float = 0.0) -> void:
+	_kemas_kawasan()
 	_sediakan_visual()
 	var pemain := _pemain_tempatan()
 	if pemain == null:
@@ -249,6 +304,10 @@ func _kemas_penutup() -> void:
 			bahan.set_shader_parameter("asal_tutup", kiri_atas)
 		if bahan.get_shader_parameter("ukuran_tutup") != saiz:
 			bahan.set_shader_parameter("ukuran_tutup", saiz)
+		var kawasan_Shader := Vector4(kawasan_lokal.position.x, kawasan_lokal.position.y,
+			kawasan_lokal.size.x, kawasan_lokal.size.y)
+		if bahan.get_shader_parameter("kawasan_lokal") != kawasan_Shader:
+			bahan.set_shader_parameter("kawasan_lokal", kawasan_Shader)
 
 
 func _tangan_pegang(pemain: Node) -> String:
