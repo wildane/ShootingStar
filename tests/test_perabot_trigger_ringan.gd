@@ -6,9 +6,15 @@ extends Node2D
 ## - Cache dikemas kini bila Storage baharu ditambah atau lantai zon berubah.
 ## - Buka menu Smelter/Fabricator/Kitchen (termasuk neutral) dan perabot lain
 ##   tidak memanggil BFS berulang (zon_sama tidak dipanggil).
-## - Storage tidak membina semula 40 slot bila data tidak berubah, dan dua
-##   event ketukan dalam bingkai sama tidak menutup menu yang baru dibuka.
+## - Storage tidak membina semula 40 slot bila data tidak berubah, teks/berat
+##   tidak dikira semula setiap bingkai, dan dua event ketukan (sama atau lewat
+##   bingkai tanpa lepas jari) tidak menutup menu yang baru dibuka.
+## - Ikon perabot guna PNG siap; IkonWarna.jana tidak dipanggil semasa prompt.
+## - calon_terdekat berkongsi satu imbasan setiap bingkai; MenuUI baharu dikesan
+##   tanpa carian find_children seluruh pokok setiap bingkai.
 
+const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
+const IKON := preload("res://scene/ui/IkonInteraksi.gd")
 const STORAGE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
 const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
@@ -80,6 +86,14 @@ func _event_tekan() -> InputEventScreenTouch:
 	ev.index = 0
 	ev.position = Vector2.ZERO
 	ev.pressed = true
+	return ev
+
+
+func _event_lepas() -> InputEventScreenTouch:
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.position = Vector2.ZERO
+	ev.pressed = false
 	return ev
 
 
@@ -399,6 +413,77 @@ func _jalan() -> void:
 	stor.call("_on_area_input_event", get_viewport(), _event_tekan(), 0)
 	_semak(menu_s != null and menu_s.visible and grid_s.get_child(0).get_instance_id() == slot_id,
 		"S6: dua event ketukan dalam bingkai sama hanya buka Storage sekali")
+
+	# Kerja teks/berat tidak berulang setiap bingkai bila data Storage sama.
+	stor.set("kira_kemas_berat", 0)
+	stor.set("kira_kemas_teks", 0)
+	for _i in 40:
+		stor.call("_process", 0.02)
+	_semak(int(stor.get("kira_kemas_berat")) == 0 and int(stor.get("kira_kemas_teks")) == 0,
+		"S7: 40 bingkai data sama tiada kira semula berat/teks (berat=%d, teks=%d)"
+		% [int(stor.get("kira_kemas_berat")), int(stor.get("kira_kemas_teks"))])
+
+	# Salinan tekan lewat ke bingkai baru (belum lepas jari) tidak menutup menu.
+	if menu_s.visible:
+		stor.call("_on_butang_tutup_pressed")
+	stor.set("player_dekat", true)
+	KetukanDunia.posisi_ketukan(_event_lepas())
+	KetukanDunia.lupakan_tindakan()
+	KetukanDunia.posisi_ketukan(_event_tekan())
+	stor.call("_on_area_input_event", get_viewport(), _event_tekan(), 0)
+	_semak(menu_s.visible, "S8: ketukan baharu membuka Storage")
+	await get_tree().process_frame
+	KetukanDunia.posisi_ketukan(_event_tekan())
+	stor.call("_on_area_input_event", get_viewport(), _event_tekan(), 0)
+	_semak(menu_s.visible, "S9: salinan tekan lewat bingkai tanpa lepas tidak menutup menu")
+	KetukanDunia.posisi_ketukan(_event_lepas())
+	await get_tree().process_frame
+	KetukanDunia.posisi_ketukan(_event_tekan())
+	stor.call("_on_area_input_event", get_viewport(), _event_tekan(), 0)
+	_semak(not menu_s.visible, "S10: ketukan selepas lepas jari menutup menu seperti biasa")
+	KetukanDunia.posisi_ketukan(_event_lepas())
+	KetukanDunia.lupakan_tindakan()
+
+	# Ikon perabot siap: jana() berat tidak dipanggil untuk sebarang prompt.
+	var kunci_perabot: Array = ["smelter", "kitchen", "fabricator", "storage",
+		"charging", "inverter", "solar", "research", "turret", "factory"]
+	var jana_awal: int = int(IkonWarnaRef.jumlah_jana)
+	for kunci in kunci_perabot:
+		var jenis: String = "perabot_" + str(kunci)
+		var laluan: String = str(IkonWarnaRef.SIAP.get(jenis, ""))
+		var sumber: Texture2D = load(str(IkonWarnaRef.SUMBER_LALAI.get(jenis, ""))) as Texture2D
+		var ikon_siap: Texture2D = IkonWarnaRef.ikon(sumber, IkonWarnaRef.BIRU, jenis)
+		_semak(not laluan.is_empty() and ResourceLoader.exists(laluan) and ikon_siap != null,
+			"I1: ikon %s guna PNG siap (%s)" % [jenis, laluan])
+	_semak(int(IkonWarnaRef.jumlah_jana) == jana_awal,
+		"I2: semua ikon perabot dimuat tanpa IkonWarna.jana (jana += %d)"
+		% (int(IkonWarnaRef.jumlah_jana) - jana_awal))
+
+	# calon_terdekat: banyak panggilan dalam bingkai sama kongsi satu imbasan.
+	var pemain_u: Node2D = get_tree().get_first_node_in_group("Player") as Node2D
+	smelter.global_position = pemain_u.global_position + Vector2(8.0, 0.0)
+	smelter.set("player_dekat", true)
+	var imbasan0: int = int(IKON.kira_imbas_calon)
+	var calon_a: Dictionary = IKON.calon_terdekat(pemain_u)
+	var calon_b: Dictionary = IKON.calon_terdekat(pemain_u)
+	_semak(not calon_a.is_empty() and calon_a.get("nod") == smelter and calon_a.get("nod") == calon_b.get("nod")
+			and int(IKON.kira_imbas_calon) == imbasan0 + 1,
+		"I3: calon_terdekat satu imbasan untuk beberapa panggilan dalam bingkai sama (imbas += %d)"
+		% (int(IKON.kira_imbas_calon) - imbasan0))
+	smelter.set("player_dekat", false)
+
+	# MenuUI baharu dikesan melalui kumpulan, bukan find_children setiap bingkai.
+	var menu_uji := Control.new()
+	menu_uji.name = "MenuUI"
+	_dunia.add_child(menu_uji)
+	await get_tree().process_frame
+	menu_uji.visible = true
+	_semak(KetukanDunia.ada_ui_terbuka(_dunia, true),
+		"K1: MenuUI baharu yang kelihatan dikesan sebagai UI terbuka")
+	menu_uji.visible = false
+	_semak(not KetukanDunia.ada_ui_terbuka(_dunia, true),
+		"K2: MenuUI tersembunyi tidak mengunci UI dunia")
+	menu_uji.queue_free()
 
 	await _uji_mp()
 

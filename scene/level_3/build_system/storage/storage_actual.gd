@@ -165,6 +165,13 @@ var _tanda_data: Array = []
 var _grid_perlu_bina: bool = false
 ## Cache ikon slot supaya buka menu berulang tidak memuat semula tekstur/scene item.
 var _cache_ikon: Dictionary = {}
+## Tandatangan terakhir untuk berat; elak kira semula setiap bingkai bila data sama.
+var _tanda_berat: Array = []
+## Selang kemas kini teks timer makanan (saat), bukan setiap bingkai.
+var _timer_keterangan: float = 0.0
+## Pembilang untuk ujian headless: pastikan tiada kerja teks/berat berulang setiap bingkai.
+var kira_kemas_berat: int = 0
+var kira_kemas_teks: int = 0
 
 func _ready() -> void:
 	add_to_group("Furniture")
@@ -514,18 +521,24 @@ func _tanda_semasa() -> Array:
 ## berubah dari mana-mana sumber, grid dan keterangan terus disegarkan.
 ## Bila pemain menaiki kapal, menu ditutup kerana konsol hanya untuk pemain
 ## yang berjalan kaki.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if menu_ui == null or not menu_ui.visible:
 		return
 	if not KetukanDunia.pemain_berjalan_kaki(self):
 		menu_ui.hide()
 		return
 	if not _dalam_pindah:
-		_kemas_kini_timer_keterangan()
-	_kemas_kini_berat()
+		_timer_keterangan -= delta
+		if _timer_keterangan <= 0.0:
+			_timer_keterangan = 0.25
+			_kemas_kini_timer_keterangan()
 	if _dalam_pindah or _seret_aktif or _slot_ditekan != null:
 		return
-	if _tanda_semasa() != _tanda_data:
+	var tanda_sekarang: Array = _tanda_semasa()
+	if tanda_sekarang != _tanda_berat:
+		_tanda_berat = tanda_sekarang
+		_kemas_kini_berat()
+	if tanda_sekarang != _tanda_data:
 		_kemas_kini_senarai()
 
 
@@ -558,6 +571,7 @@ func _kemas_kini_senarai() -> void:
 	_kemas_kini_berat()
 	_susun_butang_belah_storan.call_deferred()
 	_tanda_data = _tanda_semasa()
+	_tanda_berat = _tanda_data
 	_grid_perlu_bina = false
 
 # Saiz slot dikira daripada ruang sebenar panel: 5 kolum x 4 baris mesti muat,
@@ -731,10 +745,15 @@ func _on_carian_berubah(teks: String) -> void:
 
 func _kemas_kini_berat() -> void:
 	if is_instance_valid(label_berat_pemain):
+		kira_kemas_berat += 1
 		var berat_p: float = InventoriSusunRef.berat_pemain(self)
-		label_berat_pemain.text = InventoriSusunRef.teks_berat_pemain(berat_p)
+		var teks: String = InventoriSusunRef.teks_berat_pemain(berat_p)
+		if label_berat_pemain.text != teks:
+			label_berat_pemain.text = teks
 		var kuning: bool = StatusPemainRef.berat_amaran(berat_p, StatusPemainRef.HAD_BERAT_PEMAIN)
-		label_berat_pemain.modulate = StatusPemainRef.WARNA_BERAT_AMARAN if kuning else Color.WHITE
+		var warna: Color = StatusPemainRef.WARNA_BERAT_AMARAN if kuning else Color.WHITE
+		if label_berat_pemain.modulate != warna:
+			label_berat_pemain.modulate = warna
 
 func _tukar_halaman_simpanan(langkah: int) -> void:
 	_halaman_simpanan = _halaman_sah(_halaman_simpanan + langkah,
@@ -1074,15 +1093,25 @@ func _teks_butiran(data: Dictionary) -> String:
 	return teks
 
 func _kemas_kini_teks_keterangan(data: Dictionary) -> void:
+	kira_kemas_teks += 1
 	if is_instance_valid(label_butiran):
-		label_butiran.text = _teks_butiran(data)
+		var teks: String = _teks_butiran(data)
+		if label_butiran.text != teks:
+			label_butiran.text = teks
 	var maklumat := StatusPemainRef.teks_maklumat_item_bbcode(data)
 	if is_instance_valid(label_maklumat):
-		label_maklumat.text = maklumat
-		label_maklumat.visible = maklumat != ""
+		if label_maklumat.text != maklumat:
+			label_maklumat.text = maklumat
+		var tunjuk: bool = maklumat != ""
+		if label_maklumat.visible != tunjuk:
+			label_maklumat.visible = tunjuk
 
 func _kemas_kini_timer_keterangan() -> void:
 	if _id_keterangan.is_empty() or not is_instance_valid(label_butiran):
+		return
+	# Hanya makanan bertimer yang teksnya berubah ikut masa; item lain kekal
+	# sama sehingga data berubah (dikemas kini oleh _segarkan_keterangan).
+	if not StatusPemainRef.adalah_makanan_bertimer(_id_keterangan):
 		return
 	var data = _cari_data_keterangan(_dari_simpanan_keterangan)
 	if data == null:

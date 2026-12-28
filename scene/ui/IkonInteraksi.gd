@@ -581,6 +581,9 @@ func _tekan() -> void:
 		sentuhan.pressed = true
 		KetukanDunia.lupakan_tindakan()
 		nod.call("_on_area_input_event", get_viewport(), sentuhan, 0)
+		# Aksi maya daripada butang HUD bukan sentuhan skrin sebenar; jangan
+		# biarkan kuncinya menahan ketukan seterusnya.
+		KetukanDunia.lupakan_tindakan()
 		return
 	_sembunyi()
 
@@ -1398,11 +1401,25 @@ static func _dalam_kapal(pemain: Node2D) -> bool:
 
 ## Perabot paling dekat yang ikonnya boleh dipaparkan: dalam jarak interaksi
 ## sedia ada (`player_dekat`), menunya belum terbuka, dan pemain berjalan kaki.
+## Hasil diimbas sekali untuk satu pemain dalam satu bingkai: IkonInteraksi,
+## beg dan kapal berkongsi imbasan yang sama supaya tiada pengimbasan berulang.
+static var _calon_bingkai: int = -1
+static var _calon_pemain: int = 0
+static var _calon_posisi: Vector2 = Vector2.INF
+static var _calon_hasil: Dictionary = {}
+static var kira_imbas_calon: int = 0
+
 static func calon_terdekat(pemain: Node2D) -> Dictionary:
 	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
 		return {}
 	if _dalam_kapal(pemain):
 		return {}
+	var bingkai: int = Engine.get_process_frames()
+	var id_pemain: int = pemain.get_instance_id()
+	var posisi: Vector2 = pemain.global_position
+	if bingkai == _calon_bingkai and id_pemain == _calon_pemain and posisi == _calon_posisi:
+		return _calon_hasil
+	kira_imbas_calon += 1
 	var terbaik: Dictionary = {}
 	var jarak_terbaik: float = INF
 	var dilihat: Dictionary = {}
@@ -1422,6 +1439,10 @@ static func calon_terdekat(pemain: Node2D) -> Dictionary:
 				jarak_terbaik = jarak
 				var jenis: String = "konsol" if nod.is_in_group("SpaceFactory") else "menu"
 				terbaik = {"nod": nod, "jarak": jarak, "jenis": jenis}
+	_calon_bingkai = bingkai
+	_calon_pemain = id_pemain
+	_calon_posisi = posisi
+	_calon_hasil = terbaik
 	return terbaik
 
 static func _boleh_ikon(nod: Node) -> bool:

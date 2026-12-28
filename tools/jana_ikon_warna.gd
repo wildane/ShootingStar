@@ -32,6 +32,23 @@ func _jalan() -> void:
 	_simpan(tenaga, IkonWarna.BIRU, "res://assets/ui/ikon_energy_biru.png")
 	_simpan(pemain, IkonWarna.BIRU, "res://scene/ui/ikon_pemain_biru.png")
 	_simpan(inventori, IkonWarna.BIRU, "res://scene/ui/ikon/butang_inventori_biru.png")
+	# Ikon perabot untuk prompt HUD kanan: dijana sekali di sini supaya
+	# permainan tidak terhenti sekejap semasa menjana glow 512x512 di runtime.
+	var perabot: Dictionary = {
+		"smelter": "res://scene/level_3/build_system/smelter/smelter_sprite.png",
+		"kitchen": "res://scene/level_3/build_system/kitchen_table/Image_423.png",
+		"fabricator": "res://scene/level_3/build_system/fabricator/Image_873.png",
+		"storage": "res://scene/level_3/build_system/storage/StorageIcon.svg",
+		"charging": "res://scene/level_3/build_system/ChargingStation/ChargingStation.png",
+		"inverter": "res://scene/level_3/build_system/PowerInverter/Image_127.png",
+		"solar": "res://scene/level_3/build_system/SolarModule/Image_43.png",
+		"research": "res://scene/level_3/build_system/research_table/Image_334.png",
+		"turret": "res://scene/level_3/build_system/turret/TurretIcon.png",
+		"factory": "res://scene/level_3/build_system/SpaceFactory/spac_factory_icon.png",
+	}
+	for kunci in perabot:
+		var sumber_p: Texture2D = load(str(perabot[kunci]))
+		_simpan(sumber_p, IkonWarna.BIRU, "res://scene/ui/ikon/perabot_%s_biru.png" % kunci)
 	quit(0)
 
 

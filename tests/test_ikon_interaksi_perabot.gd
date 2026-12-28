@@ -12,6 +12,7 @@ extends Node2D
 ##   (meta local) dan mengabaikan pemain jauh.
 
 const IKON := preload("res://scene/ui/IkonInteraksi.gd")
+const IkonWarnaRef := preload("res://scene/ui/IkonWarna.gd")
 const STORAGE := preload("res://scene/level_3/build_system/storage/Storage_Actual.tscn")
 const SMELTER := preload("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn")
 const FABRICATOR := preload("res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn")
@@ -163,9 +164,12 @@ func _uji_sp() -> void:
 	# Perabot dekat: ikon muncul di kedudukan dan saiz sama dengan ikon kapal.
 	_storan.global_position = Vector2(0.0, 20.0)
 	_storan.set("player_dekat", true)
+	IkonWarnaRef.jumlah_jana = 0
 	await _tunggu(80)
 	_semak(_butang.visible and _butang.icon != null,
 		"SP2: dekat Storage -> ikon interaksi perabot muncul dengan ikon")
+	_semak(int(IkonWarnaRef.jumlah_jana) == 0,
+		"SP2b: ikon Storage guna PNG siap tanpa jana runtime (jana=%d)" % int(IkonWarnaRef.jumlah_jana))
 	_semak(absf(_butang.get_global_rect().position.x - _rect_kapal.position.x) <= 0.5
 		and _butang.get_global_rect().size.distance_to(_rect_kapal.size) <= 0.5,
 		"SP3: saiz dan tepi kanan ikon perabot sama dengan ikon Board kapal (%s vs %s)"
@@ -190,12 +194,15 @@ func _uji_sp() -> void:
 	_smelter.set("player_dekat", true)
 	_storan.global_position = Vector2(0.0, 30.0)
 	_storan.set("player_dekat", true)
+	IkonWarnaRef.jumlah_jana = 0
 	await _tunggu(80)
 	_semak(_butang.visible and _butang.tooltip_text == "Smelter",
 		"SP6: Smelter lebih dekat daripada Storage -> ikon Smelter dipilih (%s)" % _butang.tooltip_text)
 	_ikon_smelter = _butang.icon
 	_semak(_ikon_smelter != null and _ikon_smelter != _ikon_storan,
 		"SP7: ikon Smelter berbeza daripada ikon Storage")
+	_semak(int(IkonWarnaRef.jumlah_jana) == 0,
+		"SP7b: ikon Smelter guna PNG siap tanpa jana runtime (jana=%d)" % int(IkonWarnaRef.jumlah_jana))
 	_butang.pressed.emit()
 	_semak(_smelter.get("menu_ui").visible and not _storan.get("menu_ui").visible,
 		"SP8: tekan ikon membuka UI Smelter, bukan Storage")
@@ -255,12 +262,15 @@ func _uji_sp() -> void:
 
 	_nfab.global_position = Vector2(0.0, 10.0)
 	_nfab.set("player_dekat", true)
+	IkonWarnaRef.jumlah_jana = 0
 	await _tunggu(80)
 	_semak(_butang.visible and _butang.tooltip_text == "Fabricator",
 		"SP18: Fabricator neutral -> ikon Fabricator (%s)" % _butang.tooltip_text)
 	_ikon_fab = _butang.icon
 	_semak(_ikon_fab != null and _ikon_fab != _ikon_smelter,
 		"SP19: ikon Fabricator berbeza daripada ikon Smelter")
+	_semak(int(IkonWarnaRef.jumlah_jana) == 0,
+		"SP19b: ikon Fabricator guna PNG siap tanpa jana runtime (jana=%d)" % int(IkonWarnaRef.jumlah_jana))
 	_butang.pressed.emit()
 	_semak(_nfab.get("menu_ui").visible, "SP20: tekan ikon membuka UI Fabricator neutral")
 	_tutup_menu(_nfab)
@@ -269,12 +279,15 @@ func _uji_sp() -> void:
 
 	_nkitchen.global_position = Vector2(0.0, 10.0)
 	_nkitchen.set("player_dekat", true)
+	IkonWarnaRef.jumlah_jana = 0
 	await _tunggu(80)
 	_semak(_butang.visible and _butang.tooltip_text == "Kitchen",
 		"SP21: Kitchen neutral -> ikon Kitchen (%s)" % _butang.tooltip_text)
 	_ikon_kitchen = _butang.icon
 	_semak(_ikon_kitchen != null and _ikon_kitchen != _ikon_smelter and _ikon_kitchen != _ikon_fab,
 		"SP22: ikon Kitchen berbeza daripada Smelter/Fabricator")
+	_semak(int(IkonWarnaRef.jumlah_jana) == 0,
+		"SP22b: ikon Kitchen guna PNG siap tanpa jana runtime (jana=%d)" % int(IkonWarnaRef.jumlah_jana))
 	_butang.pressed.emit()
 	_semak(_nkitchen.get("menu_ui").visible, "SP23: tekan ikon membuka UI Kitchen neutral")
 	await _tunggu(40)

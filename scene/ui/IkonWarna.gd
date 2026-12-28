@@ -30,6 +30,16 @@ const SIAP: Dictionary = {
 	"tenaga_biru": "res://assets/ui/ikon_energy_biru.png",
 	"pemain_biru": "res://scene/ui/ikon_pemain_biru.png",
 	"inventori_biru": "res://scene/ui/ikon/butang_inventori_biru.png",
+	"perabot_smelter": "res://scene/ui/ikon/perabot_smelter_biru.png",
+	"perabot_kitchen": "res://scene/ui/ikon/perabot_kitchen_biru.png",
+	"perabot_fabricator": "res://scene/ui/ikon/perabot_fabricator_biru.png",
+	"perabot_storage": "res://scene/ui/ikon/perabot_storage_biru.png",
+	"perabot_charging": "res://scene/ui/ikon/perabot_charging_biru.png",
+	"perabot_inverter": "res://scene/ui/ikon/perabot_inverter_biru.png",
+	"perabot_solar": "res://scene/ui/ikon/perabot_solar_biru.png",
+	"perabot_research": "res://scene/ui/ikon/perabot_research_biru.png",
+	"perabot_turret": "res://scene/ui/ikon/perabot_turret_biru.png",
+	"perabot_factory": "res://scene/ui/ikon/perabot_factory_biru.png",
 }
 
 const SUMBER_LALAI: Dictionary = {
@@ -39,9 +49,22 @@ const SUMBER_LALAI: Dictionary = {
 	"tenaga_biru": "res://assets/ui/ikon_energy.png",
 	"pemain_biru": "res://scene/astro/base_state_player.png",
 	"inventori_biru": "res://scene/Inventory/Image_442.png",
+	"perabot_smelter": "res://scene/level_3/build_system/smelter/smelter_sprite.png",
+	"perabot_kitchen": "res://scene/level_3/build_system/kitchen_table/Image_423.png",
+	"perabot_fabricator": "res://scene/level_3/build_system/fabricator/Image_873.png",
+	"perabot_storage": "res://scene/level_3/build_system/storage/StorageIcon.svg",
+	"perabot_charging": "res://scene/level_3/build_system/ChargingStation/ChargingStation.png",
+	"perabot_inverter": "res://scene/level_3/build_system/PowerInverter/Image_127.png",
+	"perabot_solar": "res://scene/level_3/build_system/SolarModule/Image_43.png",
+	"perabot_research": "res://scene/level_3/build_system/research_table/Image_334.png",
+	"perabot_turret": "res://scene/level_3/build_system/turret/TurretIcon.png",
+	"perabot_factory": "res://scene/level_3/build_system/SpaceFactory/spac_factory_icon.png",
 }
 
 static var _cache: Dictionary = {}
+## Pembilang untuk ujian: pastikan ikon perabot guna PNG siap, bukan jana()
+## yang berat semasa prompt muncul.
+static var jumlah_jana: int = 0
 
 
 ## Ikon berwarna + glow untuk tekstur ini. `jenis` hanya nama pengenalan cache
@@ -69,6 +92,7 @@ static func ikon(sumber: Texture2D, warna: Color, jenis: String = "") -> Texture
 ## Jana tekstur satu warna + glow daripada tekstur sumber. Bentuk ikon kekal
 ## kerana alfa sumber dikekalkan.
 static func jana(sumber: Texture2D, warna: Color) -> Texture2D:
+	jumlah_jana += 1
 	var asal: Image = sumber.get_image()
 	if asal == null:
 		return sumber
