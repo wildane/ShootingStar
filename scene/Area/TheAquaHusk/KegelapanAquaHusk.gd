@@ -8,10 +8,11 @@ const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
+const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 
 const ID_FLASHLIGHT: String = "item_0047"
 const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
-const JARAK_CAHAYA: float = 420.0
+const JARAK_CAHAYA: float = 150.0
 const SUDUT_SEPARUH: float = 0.4537856 # 26 darjah
 const BILANGAN_RAY: int = 21
 const MASA_SUSUT: float = 1.0
@@ -19,7 +20,7 @@ const MASK_SOLID: int = 2 | 8 | 16
 const WARNA_GELAP: Color = Color(0.13, 0.16, 0.22, 1.0)
 const WARNA_BULATAN: Color = Color(1.0, 0.95, 0.82, 1.0)
 const WARNA_KON: Color = Color(1.3, 1.12, 0.78, 0.42)
-const SKALA_BULATAN: float = 1.7
+const SKALA_BULATAN: float = 0.55
 
 var bumbung: Sprite2D = null
 var kanvas_gelap: CanvasModulate = null
@@ -28,6 +29,7 @@ var kon_cahaya: Polygon2D = null
 var dalam_kawasan_semasa: bool = false
 var lampu_menyala: bool = false
 var tangan_flashlight: String = ""
+var muncung_kon: Vector2 = Vector2.ZERO
 var jarak_kon: float = 0.0
 var _masa_susut: float = 0.0
 
@@ -49,7 +51,7 @@ func _sediakan_visual() -> void:
 		lampu_bulat.name = "BulatanCahaya"
 		lampu_bulat.texture = _tekstur_bulatan()
 		lampu_bulat.color = WARNA_BULATAN
-		lampu_bulat.energy = 1.15
+		lampu_bulat.energy = 0.7
 		lampu_bulat.texture_scale = SKALA_BULATAN
 		lampu_bulat.z_index = 70
 		lampu_bulat.visible = false
@@ -131,7 +133,7 @@ func _kemas_kini(delta: float = 0.0) -> void:
 		return
 	tangan_flashlight = tangan
 	lampu_menyala = true
-	_kira_kon(pemain, pos)
+	_kira_kon(pemain, tangan)
 	_susut_durability(pemain, tangan, delta)
 	if not _durability_ok(pemain, tangan):
 		_mati_lampu()
@@ -165,29 +167,31 @@ func _susut_durability(pemain: Node, tangan: String, delta: float) -> void:
 			break
 
 
-func _kira_kon(pemain: Node, pos: Vector2) -> void:
+func _kira_kon(pemain: Node, tangan: String) -> void:
 	var arah: Vector2 = GunAutoFireRef.arah_hadap(pemain)
+	var asal: Vector2 = FlashlightVisualRef.muncung_dunia(pemain, tangan)
+	muncung_kon = asal
 	var ruang: PhysicsDirectSpaceState2D = null
 	if is_inside_tree() and get_world_2d() != null:
 		ruang = get_world_2d().direct_space_state
 	var poly := PackedVector2Array()
-	poly.append(to_local(pos))
+	poly.append(to_local(asal))
 	var maks: float = 0.0
 	for i in BILANGAN_RAY:
 		var t: float = ((float(i) / float(maxi(BILANGAN_RAY - 1, 1))) - 0.5) * 2.0
 		var a: Vector2 = arah.rotated(t * SUDUT_SEPARUH)
-		var hujung: Vector2 = pos + a * JARAK_CAHAYA
+		var hujung: Vector2 = asal + a * JARAK_CAHAYA
 		var jarak: float = JARAK_CAHAYA
 		if ruang != null:
-			var q := PhysicsRayQueryParameters2D.create(pos, hujung)
+			var q := PhysicsRayQueryParameters2D.create(asal, hujung)
 			q.collision_mask = MASK_SOLID
 			q.collide_with_areas = false
 			q.collide_with_bodies = true
 			var kena: Dictionary = ruang.intersect_ray(q)
 			if not kena.is_empty():
 				var titik: Vector2 = kena.get("position", hujung)
-				jarak = clampf(pos.distance_to(titik), 0.0, JARAK_CAHAYA)
-		poly.append(to_local(pos + a * jarak))
+				jarak = clampf(asal.distance_to(titik), 0.0, JARAK_CAHAYA)
+		poly.append(to_local(asal + a * jarak))
 		maks = maxf(maks, jarak)
 	kon_cahaya.polygon = poly
 	kon_cahaya.visible = true
@@ -199,6 +203,7 @@ func _mati_lampu() -> void:
 	tangan_flashlight = ""
 	_masa_susut = 0.0
 	jarak_kon = 0.0
+	muncung_kon = Vector2.ZERO
 	if kon_cahaya != null and is_instance_valid(kon_cahaya):
 		kon_cahaya.visible = false
 		kon_cahaya.polygon = PackedVector2Array()

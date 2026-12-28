@@ -14,12 +14,27 @@ const ANCHOR_BASE_KIRI: Vector2 = Vector2(198.0, -15.0)
 const ANCHOR_ANGKASA_KANAN: Vector2 = Vector2(200.0, -50.0)
 const ANCHOR_ANGKASA_KIRI: Vector2 = Vector2(-200.0, -50.0)
 const SKALA_LALAI: float = 0.037
+## Hujung kanan muncung dalam piksel tekstur (pusat = 128; kandungan alpha 21..223).
+const MUNCUNG_X: float = 95.0
 
 var _kanan: Sprite2D = null
 var _kiri: Sprite2D = null
 var _aktif_kanan: bool = false
 var _aktif_kiri: bool = false
 var _masa: float = 0.0
+
+## Posisi muncung lampu dalam koordinat dunia untuk tangan yang memegang.
+## Dipanggil oleh kawalan kawasan sebagai asalan kon dan raycast.
+static func muncung_dunia(pemain: Node, tangan: String) -> Vector2:
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return Vector2.ZERO
+	var nod := pemain.get_node_or_null("FlashlightVisual")
+	if nod != null and nod.has_method("posisi_muncung"):
+		nod.call("_kemas_kini")
+		var p = nod.call("posisi_muncung", tangan)
+		if p is Vector2:
+			return p
+	return (pemain as Node2D).global_position
 
 ## Tetapkan Flashlight yang dipegang pada tangan kanan/kiri. Node visual
 ## dicipta sekali sahaja dan disembunyikan bila tiada Flashlight di tangan.
@@ -59,6 +74,18 @@ func _sediakan() -> void:
 		_kiri.centered = true
 		_kiri.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		add_child(_kiri)
+
+
+func posisi_muncung(tangan: String) -> Vector2:
+	if tangan != "right_hand" and tangan != "left_hand":
+		return global_position
+	_sediakan()
+	var spr: Sprite2D = _kanan if tangan == "right_hand" else _kiri
+	if spr == null or not is_instance_valid(spr) or not spr.visible:
+		return global_position
+	var hala: Vector2 = Vector2.RIGHT.rotated(spr.global_rotation)
+	var skala_x: float = absf(spr.global_transform.get_scale().x)
+	return spr.global_position + hala * (MUNCUNG_X * skala_x)
 
 
 func _tetapkan(kanan: bool, kiri: bool) -> void:

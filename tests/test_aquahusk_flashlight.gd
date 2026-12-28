@@ -16,6 +16,8 @@ const FABRICATOR_NEUTRAL_SCRIPT := preload("res://scene/level_3/build_system/neu
 const SERVER_RESIPI := preload("res://server/server_resipi.gd")
 const EquipRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurRef := preload("res://scene/Item/Durability.gd")
+const FlashVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
+const GunAutoRef := preload("res://scene/astro/GunAutoFire.gd")
 
 const ID := "item_0047"
 const STEEL := "item_0009"
@@ -228,23 +230,35 @@ func _uji_kawasan_sp() -> void:
 	_semak(bumbung.visible and not bool(luas.get("lampu_menyala")),
 		"SP4: Luar kawasan terang: pegang Flashlight pun lampu tak menyala")
 
-	# Dalam kawasan tanpa Flashlight dulu: gelap + bulatan, tiada kon.
+	# Dalam kawasan tanpa Flashlight dulu: gelap + bulatan kecil redup, tiada kon.
 	EquipRef.set_slot(pemain, "right_hand", "", {})
 	pemain.position = POS_AREA + Vector2(100.0, 100.0)
 	luas.call("_kemas_kini", 0.0)
+	var bulatan := luas.get("lampu_bulat") as PointLight2D
 	_semak(not bumbung.visible and luas.get("kanvas_gelap").visible \
-			and luas.get("lampu_bulat").visible and not bool(luas.get("lampu_menyala")) \
+			and bulatan != null and bulatan.visible \
+			and bulatan.texture_scale <= 0.6 and bulatan.energy <= 0.85 \
+			and not bool(luas.get("lampu_menyala")) \
 			and not luas.get("kon_cahaya").visible,
-		"SP5: Masuk kawasan: bumbung sorok, gelap, bulatan cerah keliling tanpa kon")
+		"SP5: Masuk kawasan: bumbung sorok, gelap, bulatan kecil redup keliling tanpa kon")
 
-	# Pegang Flashlight dalam gelap: lampu hidup automatik, kon 420 px.
+	# Pegang Flashlight dalam gelap: lampu hidup automatik, kon 150 px dari muncung.
 	EquipRef.set_slot(pemain, "right_hand", ID, EquipRef.data_lalai(ID))
 	luas.call("_kemas_kini", 0.0)
+	var m_kanan := FlashVisualRef.muncung_dunia(pemain, "right_hand")
+	var asal_kanan: Vector2 = luas.get("muncung_kon")
+	var poly_kanan: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var poly_awal_kanan := luas.to_global(poly_kanan[0]) if poly_kanan.size() > 0 else Vector2.ZERO
+	var arah_kanan := GunAutoRef.arah_hadap(pemain)
 	_semak(bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
 			and str(luas.get("tangan_flashlight")) == "right_hand" \
-			and float(luas.get("jarak_kon")) >= 410.0
+			and float(luas.get("jarak_kon")) >= 149.0 and float(luas.get("jarak_kon")) <= 150.01 \
+			and asal_kanan.distance_to(m_kanan) < 0.05 \
+			and poly_awal_kanan.distance_to(m_kanan) < 0.05 \
+			and m_kanan.distance_to(pemain.global_position) > 3.0 \
+			and (m_kanan - pemain.global_position).dot(arah_kanan) > 0.0 \
 			and DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
-		"SP6: Dalam gelap + pegang Flashlight: lampu hidup dan kon 420 px")
+		"SP6: Dalam gelap + pegang Flashlight: lampu hidup dan kon 150 px dari muncung kanan")
 
 	# Durability turun hanya semasa lampu menyala.
 	luas.call("_kemas_kini", 1.05)
@@ -271,8 +285,13 @@ func _uji_kawasan_sp() -> void:
 			and not (pemain.get_node("FlashlightVisual/FlashlightKanan") as Sprite2D).visible,
 		"SP9: Flashlight sah di Left Hand/Right Hand dan visual ikut tangan")
 	luas.call("_kemas_kini", 0.0)
-	_semak(bool(luas.get("lampu_menyala")) and str(luas.get("tangan_flashlight")) == "left_hand",
-		"SP10: Pegang Flashlight di Left Hand dalam gelap -> lampu hidup")
+	var m_kiri := FlashVisualRef.muncung_dunia(pemain, "left_hand")
+	var asal_kiri: Vector2 = luas.get("muncung_kon")
+	_semak(bool(luas.get("lampu_menyala")) and str(luas.get("tangan_flashlight")) == "left_hand" \
+			and asal_kiri.distance_to(m_kiri) < 0.05 \
+			and m_kiri.distance_to(pemain.global_position) > 3.0 \
+			and m_kiri.distance_to(m_kanan) > 5.0,
+		"SP10: Pegang Flashlight di Left Hand -> lampu hidup dan kon dari muncung tangan kiri")
 
 	# Kon berhenti pada dinding layer 2 dan perabot layer 3 (tak tembus).
 	# Matikan collider kawasan sementara supaya hanya penghalang ujian diukur.
@@ -285,25 +304,33 @@ func _uji_kawasan_sp() -> void:
 		var kekang := _buat_kekang()
 		kekang.collision_layer = int(lapis)
 		kekang.collision_mask = 0
-		kekang.position = pemain.global_position + Vector2(150.0, 0.0)
+		kekang.position = pemain.global_position + Vector2(100.0, 0.0)
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		luas.call("_kemas_kini", 0.0)
+		var m_aktif: Vector2 = luas.get("muncung_kon")
 		var jarak: float = float(luas.get("jarak_kon"))
-		_semak(jarak > 100.0 and jarak < 200.0,
-			"SP11.%d: Kon Flashlight berhenti pada lapisan %d (jarak %.1f px < 420)" % [lapis, lapis, jarak])
+		_semak(jarak > 70.0 and jarak < 110.0 and jarak < 150.0,
+			"SP11.%d: Kon Flashlight dari muncung berhenti pada lapisan %d (jarak %.1f px < 150)" % [lapis, lapis, jarak])
 		var poly: PackedVector2Array = luas.get("kon_cahaya").polygon
 		var hujung_maks: float = 0.0
+		var asal_poly_ok: bool = poly.size() > 0 and luas.to_global(poly[0]).distance_to(m_aktif) < 0.05
 		for titik in poly:
-			hujung_maks = maxf(hujung_maks, (luas.to_global(titik)).distance_to(pemain.global_position))
-		_semak(hujung_maks < 200.0,
-			"SP11b.%d: Semua bucu kon tidak melepasi penghalang lapisan %d (maks %.1f px)" % [lapis, lapis, hujung_maks])
+			hujung_maks = maxf(hujung_maks, (luas.to_global(titik)).distance_to(m_aktif))
+		_semak(asal_poly_ok and hujung_maks < 110.0 and hujung_maks <= 150.01,
+			"SP11b.%d: Semua bucu kon dari muncung tidak melepasi penghalang lapisan %d (maks %.1f px)" % [lapis, lapis, hujung_maks])
 		kekang.queue_free()
 		await get_tree().process_frame
 		await get_tree().physics_frame
 	luas.call("_kemas_kini", 0.0)
-	_semak(float(luas.get("jarak_kon")) >= 410.0,
-		"SP12: Tanpa penghalang kon kembali mencapai 420 px")
+	var m_bebas: Vector2 = luas.get("muncung_kon")
+	var poly_bebas: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var jauh_maks: float = 0.0
+	for titik in poly_bebas:
+		jauh_maks = maxf(jauh_maks, (luas.to_global(titik)).distance_to(m_bebas))
+	_semak(float(luas.get("jarak_kon")) >= 149.0 and float(luas.get("jarak_kon")) <= 150.01 \
+			and jauh_maks <= 150.01 and m_bebas.distance_to(pemain.global_position) > 3.0,
+		"SP12: Tanpa penghalang kon kembali mencapai 150 px dari muncung")
 
 	# Durability habis -> lampu padam, item keluar ke beg (0), visual hilang.
 	_set_inv([])
@@ -447,11 +474,19 @@ func _uji_kawasan_mp() -> void:
 	EquipRef.set_slot(pemain, "right_hand", ID, EquipRef.data_lalai(ID))
 	pemain.position = POS_AREA + Vector2(100.0, 100.0)
 	luas.call("_kemas_kini", 0.0)
+	var bulatan_mp := luas.get("lampu_bulat") as PointLight2D
+	var m_mp := FlashVisualRef.muncung_dunia(pemain, "right_hand")
+	var asal_mp: Vector2 = luas.get("muncung_kon")
+	var poly_mp: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var poly_awal_mp := luas.to_global(poly_mp[0]) if poly_mp.size() > 0 else Vector2.ZERO
 	_semak(not bumbung.visible and luas.get("kanvas_gelap").visible \
-			and luas.get("lampu_bulat").visible \
+			and bulatan_mp != null and bulatan_mp.visible \
+			and bulatan_mp.texture_scale <= 0.6 and bulatan_mp.energy <= 0.85 \
 			and bool(luas.get("lampu_menyala")) and luas.get("kon_cahaya").visible \
-			and float(luas.get("jarak_kon")) >= 410.0,
-		"MP2: Klien MP dalam gelap + pegang Flashlight -> lampu dan kon hidup")
+			and float(luas.get("jarak_kon")) >= 149.0 and float(luas.get("jarak_kon")) <= 150.01 \
+			and asal_mp.distance_to(m_mp) < 0.05 and poly_awal_mp.distance_to(m_mp) < 0.05 \
+			and m_mp.distance_to(pemain.global_position) > 3.0,
+		"MP2: Klien MP dalam gelap + pegang Flashlight -> kon 150 px dari muncung, bulatan kecil redup")
 	luas.call("_kemas_kini", 1.05)
 	_semak(DurRef.nilai(DurRef.data_alat(pemain, "right_hand")) == 100,
 		"MP3: Klien MP tidak ubah durability sendiri; server yang autoritatif")
@@ -465,13 +500,20 @@ func _uji_kawasan_mp() -> void:
 	var kekang := _buat_kekang()
 	kekang.collision_layer = 2
 	kekang.collision_mask = 0
-	kekang.position = pemain.global_position + Vector2(150.0, 0.0)
+	kekang.position = pemain.global_position + Vector2(100.0, 0.0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	luas.call("_kemas_kini", 0.0)
 	var jarak_mp: float = float(luas.get("jarak_kon"))
-	_semak(jarak_mp > 100.0 and jarak_mp < 200.0,
-		"MP3b: Kon klien MP berhenti pada dinding (jarak %.1f px < 420)" % jarak_mp)
+	var m_mp_wall: Vector2 = luas.get("muncung_kon")
+	var poly_mp_wall: PackedVector2Array = luas.get("kon_cahaya").polygon
+	var hujung_mp: float = 0.0
+	for titik in poly_mp_wall:
+		hujung_mp = maxf(hujung_mp, (luas.to_global(titik)).distance_to(m_mp_wall))
+	_semak(jarak_mp > 70.0 and jarak_mp < 110.0 and jarak_mp < 150.0 \
+			and hujung_mp < 110.0 and hujung_mp <= 150.01 \
+			and m_mp_wall.distance_to(pemain.global_position) > 3.0,
+		"MP3b: Kon klien MP dari muncung berhenti pada dinding (jarak %.1f px < 150)" % jarak_mp)
 	kekang.queue_free()
 	await get_tree().process_frame
 	await get_tree().physics_frame
