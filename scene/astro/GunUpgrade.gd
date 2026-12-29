@@ -74,6 +74,12 @@ static func data_upgrade(data) -> Dictionary:
 		hasil["upgrade_dura"] = lvl
 	return hasil
 
+## Selaraskan ikon Gun dengan keadaan lamp dalam data yang sama.
+static func _selaras_ikon(data: Dictionary) -> void:
+	data["ikon_path"] = laluan_ikon(data)
+	if data.get("ikon", null) is Texture2D:
+		data["ikon"] = ikon(data)
+
 ## Salin medan upgrade daripada `sumber` ke `sasaran`.
 static func tampal_upgrade(sasaran: Dictionary, sumber) -> Dictionary:
 	if sasaran.is_empty() or not adalah_gun(sasaran):
@@ -90,6 +96,7 @@ static func tampal_upgrade(sasaran: Dictionary, sumber) -> Dictionary:
 		sasaran["upgrade_dura"] = lvl
 	else:
 		sasaran.erase("upgrade_dura")
+	_selaras_ikon(sasaran)
 	return sasaran
 
 static func _bahan_kos(senarai_kos: Array) -> Array:
@@ -192,6 +199,7 @@ static func cuba_aksi(data: Dictionary, senarai_bahan: Array, aksi: String) -> D
 		var maks_baru: int = DURA_ASAS + lvl_baru * BONUS_SETIAP_LEVEL
 		var dura_lama: int = clampi(int(data.get("durability", DURA_ASAS)), 0, maks_lama)
 		data["durability"] = clampi(dura_lama + BONUS_SETIAP_LEVEL, 0, maks_baru)
+	_selaras_ikon(data)
 	return {"ok": true, "sebab": "", "data": data, "kos": kos}
 
 ## Cari Gun dalam senarai inventori ikut uid (kosong = Gun pertama) dan upgrade.

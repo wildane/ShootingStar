@@ -23,6 +23,7 @@ const SkripDrone := preload("res://scene/WeaponAttachment/Drone/DroneDeployer.gd
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 const ShipInventoryPanelRef := preload("res://scene/level_3/build_system/Spaceship/ShipInventoryPanel.gd")
 
 ## Ikon HUD kanan. LOLONG: butang slot bawah guna PNG 256 x 256 filled.
@@ -128,6 +129,9 @@ var _butang_attachment: Button = null
 var _id_kanan: String = "__"
 var _id_kiri: String = "__"
 var _id_backpack: String = "__"
+var _tanda_ikon_kanan: String = "__"
+var _tanda_ikon_kiri: String = "__"
+var _tanda_ikon_backpack: String = "__"
 var _tanda_kanan: String = "__"
 var _tanda_kiri: String = "__"
 var _tanda_backpack: String = "__"
@@ -703,7 +707,7 @@ func _ikon_slot_backpack(pemain: Node, id: String, lalai: Texture2D) -> Texture2
 	return lalai
 
 func _tekstur_data(data: Dictionary) -> Texture2D:
-	var ikon = data.get("ikon", null)
+	var ikon = GunUpgradeRef.ikon(data)
 	if ikon is Texture2D:
 		return ikon as Texture2D
 	return _tekstur_laluan(str(data.get("ikon_path", "")))
@@ -730,7 +734,17 @@ func _data_equip_slot(pemain: Node, slot: String) -> Dictionary:
 static func _tanda_data_slot(data: Dictionary) -> String:
 	if data.is_empty():
 		return ""
-	return "%s|%s|%d" % [str(data.get("id", "")), DurabilityRef.uid(data), DurabilityRef.nilai(data)]
+	var lamp: int = 1 if GunUpgradeRef.lamp_terpasang(data) else 0
+	return "%s|%s|%d|%d|%d" % [str(data.get("id", "")), DurabilityRef.uid(data),
+		DurabilityRef.nilai(data), lamp, GunUpgradeRef.level_dura(data)]
+
+## Tandatangan ikon: tukar bila id, uid, lamp atau level upgrade berubah.
+func _tanda_ikon_slot(data: Dictionary) -> String:
+	if data.is_empty():
+		return ""
+	var lamp: int = 1 if GunUpgradeRef.lamp_terpasang(data) else 0
+	return "%s|%s|%d|%d" % [str(data.get("id", "")), DurabilityRef.uid(data),
+		lamp, GunUpgradeRef.level_dura(data)]
 
 ## Pasang bar durability dalam kawasan ikon 22 px di dalam butang HUD.
 func _pasang_bar_hud(butang: Button, data: Dictionary) -> void:
@@ -764,26 +778,32 @@ func _kemas_kini_slot(pemain: Node) -> void:
 	var id_kiri: String = EquipSenjataRef.item_slot(pemain, "left_hand") if pemain != null and is_instance_valid(pemain) else ""
 	var id_backpack: String = EquipAuroraRef.item_slot(pemain, "backpack") if pemain != null and is_instance_valid(pemain) else ""
 	var id_drone: String = EquipSenjataRef.item_slot(pemain, "drone") if pemain != null and is_instance_valid(pemain) else ""
-	if id_kanan != _id_kanan:
-		_id_kanan = id_kanan
-		_butang_tangan_kanan.icon = _ikon_slot_tangan(pemain, "right_hand", id_kanan, IKON_TANGAN_KANAN)
-	if id_kiri != _id_kiri:
-		_id_kiri = id_kiri
-		_butang_tangan_kiri.icon = _ikon_slot_tangan(pemain, "left_hand", id_kiri, IKON_TANGAN_KIRI)
-	if id_backpack != _id_backpack:
-		_id_backpack = id_backpack
-		_butang_backpack.icon = _ikon_slot_backpack(pemain, id_backpack, IKON_BACKPACK_LALAI)
 	var data_kanan: Dictionary = _data_equip_slot(pemain, "right_hand")
+	var data_kiri: Dictionary = _data_equip_slot(pemain, "left_hand")
+	var data_backpack: Dictionary = _data_equip_slot(pemain, "backpack")
+	var tanda_ikon_kanan: String = _tanda_ikon_slot(data_kanan)
+	if id_kanan != _id_kanan or tanda_ikon_kanan != _tanda_ikon_kanan:
+		_id_kanan = id_kanan
+		_tanda_ikon_kanan = tanda_ikon_kanan
+		_butang_tangan_kanan.icon = _ikon_slot_tangan(pemain, "right_hand", id_kanan, IKON_TANGAN_KANAN)
+	var tanda_ikon_kiri: String = _tanda_ikon_slot(data_kiri)
+	if id_kiri != _id_kiri or tanda_ikon_kiri != _tanda_ikon_kiri:
+		_id_kiri = id_kiri
+		_tanda_ikon_kiri = tanda_ikon_kiri
+		_butang_tangan_kiri.icon = _ikon_slot_tangan(pemain, "left_hand", id_kiri, IKON_TANGAN_KIRI)
+	var tanda_ikon_backpack: String = _tanda_ikon_slot(data_backpack)
+	if id_backpack != _id_backpack or tanda_ikon_backpack != _tanda_ikon_backpack:
+		_id_backpack = id_backpack
+		_tanda_ikon_backpack = tanda_ikon_backpack
+		_butang_backpack.icon = _ikon_slot_backpack(pemain, id_backpack, IKON_BACKPACK_LALAI)
 	var tanda_kanan: String = _tanda_data_slot(data_kanan)
 	if tanda_kanan != _tanda_kanan:
 		_tanda_kanan = tanda_kanan
 		_pasang_bar_hud(_butang_tangan_kanan, data_kanan)
-	var data_kiri: Dictionary = _data_equip_slot(pemain, "left_hand")
 	var tanda_kiri: String = _tanda_data_slot(data_kiri)
 	if tanda_kiri != _tanda_kiri:
 		_tanda_kiri = tanda_kiri
 		_pasang_bar_hud(_butang_tangan_kiri, data_kiri)
-	var data_backpack: Dictionary = _data_equip_slot(pemain, "backpack")
 	var tanda_backpack: String = _tanda_data_slot(data_backpack)
 	if tanda_backpack != _tanda_backpack:
 		_tanda_backpack = tanda_backpack
@@ -1251,6 +1271,9 @@ func _pasang_overlay_rosak(butang: Button, saiz: float) -> void:
 	butang.add_child(lapisan)
 
 func _ikon_item_data(id_item: String, data: Dictionary) -> Texture2D:
+	var ikon_gun = GunUpgradeRef.ikon(data)
+	if ikon_gun is Texture2D:
+		return ikon_gun as Texture2D
 	var ikon = data.get("ikon", null)
 	if ikon is Texture2D:
 		return ikon as Texture2D
@@ -1301,8 +1324,15 @@ func _pilih_item_expand(slot: String, data: Dictionary) -> void:
 		if not eq.is_empty() and str(eq.get("id", "")) == str(data.get("id", "")):
 			var u_eq: String = DurabilityRef.uid(eq)
 			var u_sel: String = DurabilityRef.uid(data)
-			if (u_eq != "" and u_eq == u_sel) \
-					or DurabilityRef.nilai(eq) >= DurabilityRef.nilai(data):
+			# Salinan yang sama (uid sama) tidak ditukar. Salinan id sama tetapi
+			# uid berbeza ialah Gun/alat lain dan mesti boleh dipilih walaupun
+			# durability lebih rendah.
+			var salinan_sama: bool = (u_eq != "" and u_eq == u_sel) \
+				or (u_eq == "" and u_sel == "" and is_same(eq, data))
+			if str(data.get("id", "")) != GunUpgradeRef.ID_GUN:
+				salinan_sama = salinan_sama \
+					or DurabilityRef.nilai(eq) >= DurabilityRef.nilai(data)
+			if salinan_sama:
 				if slot == "drone":
 					_dalam_tindakan_expand = true
 					_aktifkan_drone_expand(str(data.get("id", "")))

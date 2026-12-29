@@ -16,6 +16,7 @@ const DurRef := preload("res://scene/Item/Durability.gd")
 const EquipRef := preload("res://scene/astro/EquipSenjata.gd")
 const PenandaRef := preload("res://scene/Item/PenandaDurability.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const IKON_UI := preload("res://scene/ui/IkonInteraksi.gd")
 const ServerResipiRef := preload("res://server/server_resipi.gd")
 const IKON_GUN := "res://scene/Item/0043Pistol/Image_pistol.png"
 const IKON_GUN_LAMP := "res://scene/Item/0043Pistol/Image_pistol_lamp.png"
@@ -115,6 +116,7 @@ func _jalan() -> void:
 	await _uji_logik()
 	_uji_resipi()
 	await _uji_stesen_sp()
+	await _uji_dua_gun()
 	await _uji_server_mp()
 	# Pulihkan inventori.
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -287,6 +289,165 @@ func _uji_stesen_sp() -> void:
 	pemain.queue_free()
 	pemain2.queue_free()
 	stesen.queue_free()
+	await get_tree().process_frame
+
+
+func _uji_dua_gun() -> void:
+	# SP: dua Gun id sama (uid berbeza). Upgrade satu tidak sentuh yang lain.
+	var ga: Dictionary = _item("item_0043", "Basic EVA Blaster", 1, 115, "dgA")
+	ga["lamp"] = true
+	ga["upgrade_dura"] = 2
+	var gb: Dictionary = _item("item_0043", "Basic EVA Blaster", 1, 80, "dgB")
+	_set_inv([
+		ga, gb,
+		_item("item_0047", "Flashlight", 1),
+		_item("item_0003", "Raw Silica", 4),
+		_item("item_0009", "Steel", 6),
+	])
+	var inv = get_node("/root/InventoryManager")
+	var hasil_sp: Dictionary = GunRef.cuba_inventori(inv.senarai_barang, "dgA", "dura")
+	var a_sp: Dictionary = _ada_gun(inv.senarai_barang, "dgA")
+	var b_sp: Dictionary = _ada_gun(inv.senarai_barang, "dgB")
+	_semak(bool(hasil_sp.get("ok", false)) and GunRef.level_dura(a_sp) == 3 \
+			and int(a_sp.get("durability", 0)) == 125 and GunRef.lamp_terpasang(a_sp) \
+			and not bool(b_sp.get("lamp", false)) and GunRef.level_dura(b_sp) == 0 \
+			and int(b_sp.get("durability", 0)) == 80,
+		"DG1: SP upgrade Gun A (dgA) tidak ubah lamp/level/durability Gun B (dgB)")
+	var ui = IKON_UI.new()
+	var ikon_a: Texture2D = ui.call("_ikon_item_data", "item_0043", a_sp)
+	var ikon_b: Texture2D = ui.call("_ikon_item_data", "item_0043", b_sp)
+	_semak(ikon_a != null and ikon_a.resource_path == IKON_GUN_LAMP \
+			and ikon_b != null and ikon_b.resource_path == IKON_GUN \
+			and IKON_UI._tanda_data_slot(a_sp) != IKON_UI._tanda_data_slot(b_sp),
+		"DG2: SP ikon dan tanda status dua Gun ikut instance masing-masing")
+	ui.free()
+	# SP simpan/muat dua Gun dalam dua slot tangan kekal berasingan.
+	var pemain := Node2D.new()
+	pemain.add_to_group("Player")
+	pemain.set_meta("local", true)
+	add_child(pemain)
+	EquipRef.set_slot_items(pemain,
+		{"right_hand": "item_0043", "left_hand": "item_0043"},
+		{"right_hand": a_sp, "left_hand": b_sp})
+	var simpan: Dictionary = EquipRef.data_untuk_simpan(pemain)
+	var kanan_s: Dictionary = simpan.get("right_hand", {})
+	var kiri_s: Dictionary = simpan.get("left_hand", {})
+	_semak(GunRef.lamp_terpasang(kanan_s) and GunRef.level_dura(kanan_s) == 3 \
+			and int(kanan_s.get("durability", 0)) == 125 and DurRef.uid(kanan_s) == "dgA" \
+			and not bool(kiri_s.get("lamp", false)) and GunRef.level_dura(kiri_s) == 0 \
+			and int(kiri_s.get("durability", 0)) == 80 and DurRef.uid(kiri_s) == "dgB",
+		"DG3: SP simpan equipment dua Gun kekal lamp/level/durability berasingan")
+	var pemain2 := Node2D.new()
+	pemain2.add_to_group("Player")
+	pemain2.set_meta("local", true)
+	add_child(pemain2)
+	EquipRef.set_slot_items(pemain2,
+		{"right_hand": "item_0043", "left_hand": "item_0043"}, simpan)
+	var kanan_m: Dictionary = EquipRef.data_slot(pemain2, "right_hand")
+	var kiri_m: Dictionary = EquipRef.data_slot(pemain2, "left_hand")
+	_semak(GunRef.lamp_terpasang(kanan_m) and GunRef.level_dura(kanan_m) == 3 \
+			and int(kanan_m.get("durability", 0)) == 125 and DurRef.uid(kanan_m) == "dgA" \
+			and not bool(kiri_m.get("lamp", false)) and GunRef.level_dura(kiri_m) == 0 \
+			and int(kiri_m.get("durability", 0)) == 80 and DurRef.uid(kiri_m) == "dgB",
+		"DG4: SP muat equipment pulihkan dua Gun tanpa campur upgrade/durability")
+	# Tukar slot dari Gun berupgrade ke Gun asas: sisa upgrade lama mesti hilang.
+	EquipRef.pakai_upgrade_map(pemain2, {"right_hand": {"lamp": true, "upgrade_dura": 3}, "left_hand": {}})
+	EquipRef.set_slot(pemain2, "right_hand", "item_0043", b_sp)
+	EquipRef.pakai_upgrade_map(pemain2, {})
+	var d_asas: Dictionary = EquipRef.data_slot(pemain2, "right_hand")
+	_semak(not bool(d_asas.get("lamp", false)) and GunRef.level_dura(d_asas) == 0 \
+			and int(d_asas.get("durability", 0)) == 80 and DurRef.uid(d_asas) == "dgB" \
+			and GunRef.ikon(d_asas).resource_path == IKON_GUN,
+		"DG5: SP tukar ke Gun asas padam lamp/level lama dan ikon kembali asas")
+	# HUD: tukar data Gun id sama (lampu/level) mesti kemas kini ikon.
+	var hud = IKON_UI.new()
+	hud.name = "HudUjiDuaGun"
+	add_child(hud)
+	await get_tree().process_frame
+	EquipRef.set_slot(pemain, "right_hand", "item_0043", a_sp)
+	EquipRef.pakai_upgrade_map(pemain, {"right_hand": {"lamp": true, "upgrade_dura": 3}, "left_hand": {}})
+	hud.call("_kemas_kini_slot", pemain)
+	var btn_kanan = hud.get("_butang_tangan_kanan") as Button
+	var ikon_hud_a: String = btn_kanan.icon.resource_path if btn_kanan != null and btn_kanan.icon != null else ""
+	EquipRef.set_slot(pemain, "right_hand", "item_0043", b_sp)
+	EquipRef.pakai_upgrade_map(pemain, {"left_hand": {}})
+	hud.call("_kemas_kini_slot", pemain)
+	var ikon_hud_b: String = btn_kanan.icon.resource_path if btn_kanan != null and btn_kanan.icon != null else ""
+	_semak(ikon_hud_a == IKON_GUN_LAMP and ikon_hud_b == IKON_GUN,
+		"DG6: HUD kemas kini ikon slot bila lamp/level Gun bertukar (id sama)")
+	# Server MP: dua Gun uid berbeza, tukar kepada Gun asas dura lebih rendah.
+	var email := "duagun.mp@shootingstar.test"
+	var srv = load("res://server/server.gd").new()
+	var ws := WsPalsu.new()
+	srv.set("_dunia", self)
+	srv.set("_klien", {1: {
+		"email": email, "pos": Vector2(10.0, 20.0), "lokasi": Vector2(10.0, 20.0),
+		"dalam_kapal": false, "siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+		"tool_weapon": {}, "tool_weapon_dura": {}, "tool_weapon_uid": {}, "tool_weapon_upgrade": {},
+		"equip_rev": 0, "pos_dihantar": false, "state": "base",
+	}})
+	srv.set("_inventori_klien", {email: [
+		_srv_item("item_0043", "Basic EVA Blaster", 1, 100, "mpdgA"),
+		_srv_item("item_0043", "Basic EVA Blaster", 1, 80, "mpdgB"),
+		_srv_item("item_0047", "Flashlight", 1),
+		_srv_item("item_0003", "Raw Silica", 4),
+		_srv_item("item_0009", "Steel", 6),
+	]})
+	srv.call("_upgrade_station_aksi", 1, {"aksi": "lamp", "sumber": "inv", "uid": "mpdgA", "x": 10.0, "y": 20.0})
+	srv.call("_upgrade_station_aksi", 1, {"aksi": "dura", "sumber": "inv", "uid": "mpdgA", "x": 10.0, "y": 20.0})
+	srv.call("_upgrade_station_aksi", 1, {"aksi": "dura", "sumber": "inv", "uid": "mpdgA", "x": 10.0, "y": 20.0})
+	var inv_mp: Array = srv.call("_konteks_inventori_email", email)
+	var a_mp: Dictionary = _ada_gun(inv_mp, "mpdgA")
+	var b_mp: Dictionary = _ada_gun(inv_mp, "mpdgB")
+	_semak(GunRef.lamp_terpasang(a_mp) and GunRef.level_dura(a_mp) == 2 \
+			and int(a_mp.get("durability", 0)) == 120 \
+			and not bool(b_mp.get("lamp", false)) and GunRef.level_dura(b_mp) == 0 \
+			and int(b_mp.get("durability", 0)) == 80 \
+			and str(srv.call("_laluan_ikon_item", a_mp)) == IKON_GUN_LAMP \
+			and str(srv.call("_laluan_ikon_item", b_mp)) == IKON_GUN,
+		"DG7: MP upgrade satu Gun (mpdgA) tidak sentuh Gun kedua; ikon ikut lamp")
+	srv.call("_equip_aksi", 1, {"id": "item_0043", "slot": "right_hand", "pakai": true, "durability": 120, "uid": "mpdgA"})
+	srv.call("_equip_aksi", 1, {"id": "item_0043", "slot": "right_hand", "pakai": true, "durability": 80, "uid": "mpdgB"})
+	var klien: Dictionary = srv.get("_klien")[1]
+	var inv_mp2: Array = srv.call("_konteks_inventori_email", email)
+	var a_pulang: Dictionary = _ada_gun(inv_mp2, "mpdgA")
+	_semak(str((klien.get("tool_weapon_uid", {}) as Dictionary).get("right_hand", "")) == "mpdgB" \
+			and int((klien.get("tool_weapon_dura", {}) as Dictionary).get("right_hand", -1)) == 80 \
+			and not (klien.get("tool_weapon_upgrade", {}) as Dictionary).has("right_hand") \
+			and GunRef.lamp_terpasang(a_pulang) and GunRef.level_dura(a_pulang) == 2 \
+			and int(a_pulang.get("durability", 0)) == 120 and _ada_gun(inv_mp2, "mpdgB").is_empty(),
+		"DG8: MP tukar ke Gun asas dura lebih rendah berjaya, upgrade lama dibersihkan dan Gun A pulang kekal")
+	srv.call("_equip_aksi", 1, {"id": "item_0043", "slot": "right_hand", "pakai": false})
+	var inv_mp3: Array = srv.call("_konteks_inventori_email", email)
+	_semak(int(_ada_gun(inv_mp3, "mpdgB").get("durability", 0)) == 80 \
+			and not bool(_ada_gun(inv_mp3, "mpdgB").get("lamp", false)) \
+			and bool(_ada_gun(inv_mp3, "mpdgA").get("lamp", false)) \
+			and int(_ada_gun(inv_mp3, "mpdgA").get("durability", 0)) == 120,
+		"DG9: MP unequip pulangkan Gun B asas 80 dan simpanan Gun A berupgrade kekal")
+	# Relog MP: pulih equipment berupgrade tanpa durability diturunkan ke 100.
+	srv.call("_equip_aksi", 1, {"id": "item_0043", "slot": "right_hand", "pakai": true, "durability": 120, "uid": "mpdgA"})
+	var rekod: Dictionary = srv.call("_rekod_lokasi_dari_klien", srv.get("_klien")[1])
+	var mw = load("res://scene/level_3/MultiplayerWorld.gd").new()
+	add_child(mw)
+	var pemain_relog := Node2D.new()
+	pemain_relog.add_to_group("Player")
+	pemain_relog.set_meta("local", true)
+	add_child(pemain_relog)
+	mw.call("_pakai_equipment_tersimpan", pemain_relog, rekod)
+	var d_relog: Dictionary = EquipRef.data_slot(pemain_relog, "right_hand")
+	_semak(str(rekod.get("tool_weapon", {}).get("right_hand", "")) == "item_0043" \
+			and int(rekod.get("tool_weapon_dura", {}).get("right_hand", 0)) == 120 \
+			and int((rekod.get("tool_weapon_upgrade", {}) as Dictionary).get("right_hand", {}).get("upgrade_dura", 0)) == 2 \
+			and GunRef.lamp_terpasang(d_relog) and GunRef.level_dura(d_relog) == 2 \
+			and int(d_relog.get("durability", 0)) == 120 and DurRef.uid(d_relog) == "mpdgA" \
+			and str(d_relog.get("ikon_path", "")) == IKON_GUN_LAMP,
+		"DG10: relog MP pulihkan Gun A Lv2 lamp durability 120 (bukan 100)")
+	pemain_relog.queue_free()
+	mw.queue_free()
+	srv.free()
+	hud.queue_free()
+	pemain.queue_free()
+	pemain2.queue_free()
 	await get_tree().process_frame
 
 

@@ -8,6 +8,7 @@ const KESAN_RETAK_STRUKTUR := preload("res://scene/level_3/build_system/KesanRet
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
@@ -308,6 +309,8 @@ func _kumpul_data_state() -> Dictionary:
 				ikon_path = (ikon as Texture2D).resource_path
 			elif ikon_path == "" and typeof(ikon) == TYPE_STRING:
 				ikon_path = str(ikon)
+			if GunUpgradeRef.adalah_gun(barang):
+				ikon_path = GunUpgradeRef.laluan_ikon(barang)
 			if ItemDibuangRef.dibuang(str(barang.get("id", ""))):
 				continue
 			var entri_inv := {
@@ -668,6 +671,13 @@ func load_game(scene_aktif: Node = null):
 				var uid_muat := str(item.get("uid", "")).strip_edges()
 				if uid_muat != "" and uid_muat != "<null>":
 					entri_muat["uid"] = uid_muat
+				if id_d == GunUpgradeRef.ID_GUN:
+					var laluan_gun: String = GunUpgradeRef.laluan_ikon(entri_muat)
+					entri_muat["ikon_path"] = laluan_gun
+					if ResourceLoader.exists(laluan_gun):
+						var tex_gun = load(laluan_gun)
+						if tex_gun is Texture2D:
+							entri_muat["ikon"] = tex_gun as Texture2D
 			if item.has("shield_damage"):
 				entri_muat["shield_damage"] = float(item.get("shield_damage", 0.0))
 			var SPR_muat = load("res://scene/astro/StatusPemain.gd")

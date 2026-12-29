@@ -1,5 +1,7 @@
 extends Node
 
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
+
 ## Pengurus sambungan multiplayer ke server: ENet (UDP) atau WebSocket/WSS.
 ## Protokol JSON ringkas yang sama: {"type": ...} (init, world, pos).
 ## Satu klien memilih satu pengangkutan sahaja; OS menentukan lalai.
@@ -706,6 +708,8 @@ const IKON_ITEM_IKUT_ID := {
 
 ## Laluan ikon untuk mesej drop: server hantar ikon_path (PNG/tekstur).
 static func laluan_ikon_item(data_barang: Dictionary) -> String:
+	if GunUpgradeRef.adalah_gun(data_barang):
+		return GunUpgradeRef.laluan_ikon(data_barang)
 	var ikon = data_barang.get("ikon", null)
 	if ikon is Texture2D:
 		var rp: String = (ikon as Texture2D).resource_path

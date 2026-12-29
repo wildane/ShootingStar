@@ -57,6 +57,8 @@ const IKON_ITEM_MENGIKUT_ID := {
 ## Laluan ikon untuk entri inventori/kapal/storage/beg. Utamakan ikon_path,
 ## kemudian medan "ikon" (sumber resipi/smelter), kemudian jadual ikut id.
 func _laluan_ikon_item(item: Dictionary) -> String:
+	if GunUpgradeRef.adalah_gun(item):
+		return GunUpgradeRef.laluan_ikon(item)
 	var ikon_path := str(item.get("ikon_path", "")).strip_edges()
 	if ikon_path != "" and ikon_path != "<null>":
 		return ikon_path

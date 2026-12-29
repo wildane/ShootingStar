@@ -1155,6 +1155,10 @@ func _tanda_semasa() -> Array:
 					if DurabilityRef.ada(id_k):
 						t_k += ":%d" % DurabilityRef.nilai(entri)
 					tanda.append(t_k)
+					if id_k == GunUpgradeRef.ID_GUN:
+						tanda.append("ki:%s:%s:%s:%d" % [DurabilityRef.uid(entri),
+							str(GunUpgradeRef.lamp_terpasang(entri)),
+							str(DurabilityRef.nilai(entri)), GunUpgradeRef.level_dura(entri)])
 		if mod_sumber == "kapal":
 			tanda.append("n:%s" % _nama_kapal_semasa())
 			tanda.append("p:%s" % _nama_pemain_semasa())
@@ -1173,6 +1177,10 @@ func _tanda_semasa() -> Array:
 				if DurabilityRef.ada(id_b):
 					t_b += ":%d" % DurabilityRef.nilai(barang)
 				tanda.append(t_b)
+				if id_b == GunUpgradeRef.ID_GUN:
+					tanda.append("bi:%s:%s:%s:%d" % [DurabilityRef.uid(barang),
+						str(GunUpgradeRef.lamp_terpasang(barang)),
+						str(DurabilityRef.nilai(barang)), GunUpgradeRef.level_dura(barang)])
 	var pemain := _pemain_tempatan()
 	if pemain != null:
 		for pakai in DurabilityRef.senarai_dipakai(pemain):
@@ -1181,6 +1189,10 @@ func _tanda_semasa() -> Array:
 			var d_pakai: Dictionary = pakai.get("data", {})
 			tanda.append("e:%s:%s:%d" % [
 				str(pakai.get("slot", "")), str(d_pakai.get("id", "")), DurabilityRef.nilai(d_pakai)])
+			if str(d_pakai.get("id", "")) == GunUpgradeRef.ID_GUN:
+				tanda.append("ei:%s:%s:%s:%s:%d" % [str(pakai.get("slot", "")),
+					DurabilityRef.uid(d_pakai), str(GunUpgradeRef.lamp_terpasang(d_pakai)),
+					str(DurabilityRef.nilai(d_pakai)), GunUpgradeRef.level_dura(d_pakai)])
 	var sm = get_node_or_null("/root/SkillManager")
 	if sm != null:
 		tanda.append("s:%s" % str(sm.call("tanda")))
@@ -2235,8 +2247,9 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool, slot_asal = null) -> 
 	_uid_keterangan = DurabilityRef.uid(data)
 	_dari_kapal_keterangan = dari_kapal
 	_data_keterangan = data
-	var ikon = data.get("ikon")
+	var ikon = GunUpgradeRef.ikon(data)
 	if is_instance_valid(ikon_keterangan):
+		node_ikon_penuh(ikon_keterangan)
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
 	if is_instance_valid(label_nama):
 		label_nama.text = _nama_paparan_item(data)
@@ -2784,12 +2797,19 @@ func _pasang_tool_weapon(data: Dictionary, slot: String = "") -> void:
 	var lama_data: Dictionary = _data_slot_ganti(slot) if lama_id != "" else {}
 	var uid_baru: String = DurabilityRef.uid(data)
 	if lama_id == id_item:
-		# Id sama: hanya tukar jika salinan baharu lebih tinggi durability
-		# dan bukan salinan yang sama (uid).
+		# Id sama: tolak hanya bila salinan yang sama (uid sama). Dua Gun id
+		# sama dengan uid/level berbeza mesti boleh bertukar walaupun durability
+		# salinan baharu lebih rendah.
 		var uid_lama: String = DurabilityRef.uid(lama_data)
-		if uid_baru != "" and uid_lama != "" and uid_baru == uid_lama:
-			return
-		if not lama_data.is_empty() and DurabilityRef.nilai(lama_data) >= DurabilityRef.nilai(data):
+		if id_item != GunUpgradeRef.ID_GUN:
+			if uid_baru != "" and uid_lama != "" and uid_baru == uid_lama:
+				return
+			if not lama_data.is_empty() and DurabilityRef.nilai(lama_data) >= DurabilityRef.nilai(data):
+				return
+		elif uid_baru != "" and uid_lama != "":
+			if uid_baru == uid_lama:
+				return
+		elif not lama_data.is_empty() and is_same(lama_data, data):
 			return
 	if _mp_klien_aktif():
 		_set_pilihan_tool_weapon(slot, id_item, data)
@@ -3746,6 +3766,12 @@ func _pastikan_ikon_data(data: Dictionary, id_item: String) -> Dictionary:
 	if str(hasil.get("id", "")) == "" and id_item != "":
 		hasil["id"] = id_item
 	hasil["nama"] = _nama_paparan_item(hasil)
+	if str(hasil.get("id", "")) == GunUpgradeRef.ID_GUN:
+		var ikon_gun = GunUpgradeRef.ikon(hasil)
+		if ikon_gun is Texture2D:
+			hasil["ikon"] = ikon_gun
+			hasil["ikon_path"] = GunUpgradeRef.laluan_ikon(hasil)
+		return hasil
 	if hasil.get("ikon") is Texture2D:
 		return hasil
 	var laluan: String = str(hasil.get("ikon_path", ""))

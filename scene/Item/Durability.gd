@@ -736,4 +736,6 @@ static func pakai_equip_dura(pemain: Node, data) -> void:
 			var dt: Dictionary = data_alat(pemain, str(slot))
 			if dt.is_empty():
 				continue
-			EquipSenjataRef.set_dura_slot(pemain, str(slot), clampi(int((peta_tw as Dictionary).get(slot, MAX)), 0, MAX))
+			# Jangan clamp kepada MAX (100) di sini: Gun berupgrade boleh sampai
+			# 150. set_dura_slot clamp ikut had upgrade slot itu sendiri.
+			EquipSenjataRef.set_dura_slot(pemain, str(slot), int((peta_tw as Dictionary).get(slot, MAX)))

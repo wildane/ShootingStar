@@ -562,6 +562,8 @@ static func set_upgrade_slot(pemain: Node, slot: String, data: Dictionary) -> vo
 	_selaraskan_pistol(pemain)
 
 ## Terapkan peta upgrade equipped dari server MP ({slot: {lamp, upgrade_dura}}).
+## Slot yang tiada dalam peta mesti dibersihkan (Gun tanpa upgrade) supaya
+## sisa lamp/level Gun lama tidak melekat pada Gun baharu dalam slot sama.
 static func pakai_upgrade_map(pemain: Node, peta_upg) -> void:
 	if pemain == null or not is_instance_valid(pemain) or typeof(peta_upg) != TYPE_DICTIONARY:
 		return
@@ -570,9 +572,10 @@ static func pakai_upgrade_map(pemain: Node, peta_upg) -> void:
 		if item_slot(pemain, s) == "":
 			continue
 		var upg = (peta_upg as Dictionary).get(s, null)
-		if typeof(upg) != TYPE_DICTIONARY:
-			continue
-		set_upgrade_slot(pemain, s, upg)
+		if typeof(upg) == TYPE_DICTIONARY:
+			set_upgrade_slot(pemain, s, upg)
+		else:
+			set_upgrade_slot(pemain, s, {})
 
 static func _id_tangan_sah(id_item: String) -> bool:
 	return adalah_alat_tangan(id_item)

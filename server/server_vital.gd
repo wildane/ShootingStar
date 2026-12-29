@@ -792,7 +792,22 @@ func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 			return
 		var lama: String = str(tw.get(slot, ""))
 		var dura_lama: int = int(peta.get(slot, DurabilityRef.MAX))
-		if lama == id_item and lama != "" and dura_lama >= DurabilityRef.nilai(diambil):
+		# Hanya salinan yang SAMA (uid sama) tidak perlu ditukar. Dua Gun id
+		# sama tetapi uid/level berbeza mesti boleh bertukar walaupun durability
+		# salinan baharu lebih rendah.
+		var u_slot_lama: String = str(peta_uid.get(slot, ""))
+		var u_item_baru: String = DurabilityRef.uid(diambil)
+		var identiti_sama: bool = lama == id_item and lama != "" \
+			and ((u_slot_lama != "" and u_item_baru != "" and u_slot_lama == u_item_baru) \
+				or (u_slot_lama == "" and u_item_baru == "" and dura_lama == DurabilityRef.nilai(diambil)))
+		if identiti_sama:
+			_inventori_tambah(email, diambil, 1)
+			_hantar_inventori(id)
+			return
+		# Alat bukan Gun kekalkan peraturan lama: jangan tukar kepada salinan
+		# id sama yang durability-nya tidak lebih tinggi. Gun ikut identiti uid.
+		if id_item != GunUpgradeRef.ID_GUN and lama == id_item and lama != "" \
+				and dura_lama >= DurabilityRef.nilai(diambil):
 			_inventori_tambah(email, diambil, 1)
 			_hantar_inventori(id)
 			return
@@ -1385,6 +1400,7 @@ func _kosongkan_equipment_pemain_server(id: int) -> void:
 	_klien[id]["tool_weapon_dura"] = {}
 	_klien[id]["peralatan_uid"] = {}
 	_klien[id]["tool_weapon_uid"] = {}
+	_klien[id]["tool_weapon_upgrade"] = {}
 	_klien[id]["equip_rev"] = int(_klien[id].get("equip_rev", 0)) + 1
 	if bool(_klien[id].get("pos_dihantar", false)):
 		_simpan_lokasi_klien(id)
