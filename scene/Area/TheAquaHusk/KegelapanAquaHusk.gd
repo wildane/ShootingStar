@@ -295,18 +295,35 @@ func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "") -> bool
 	var titik_lokal: Vector2 = to_local(pos_dunia)
 	var arah: Vector2 = GunAutoFireRef.arah_hadap(pemain)
 	# 1) Flashlight (mana-mana Gun).
+	var fl_sah: bool = false
 	var t_fl: String = _tangan_pegang(pemain)
 	if t_fl != "" and _durability_ok(pemain, t_fl):
+		fl_sah = true
 		var poly_fl := _poly_untuk_sumber(pemain, "flashlight", t_fl, arah)
 		if poly_fl.size() >= 3 and Geometry2D.is_point_in_polygon(titik_lokal, poly_fl):
 			return true
 	# 2) Lampu Gun yang sedang menembak (tangan mesti sepadan).
-	if tangan_gun != "left_hand" and tangan_gun != "right_hand":
+	var gun_sah: bool = false
+	if tangan_gun == "left_hand" or tangan_gun == "right_hand":
+		if _gun_lampu_ok(pemain, tangan_gun):
+			gun_sah = true
+			var poly_gun := _poly_untuk_sumber(pemain, "gun", tangan_gun, arah)
+			if poly_gun.size() >= 3 and Geometry2D.is_point_in_polygon(titik_lokal, poly_gun):
+				return true
+	if not fl_sah and not gun_sah:
 		return false
-	if not _gun_lampu_ok(pemain, tangan_gun):
-		return false
-	var poly_gun := _poly_untuk_sumber(pemain, "gun", tangan_gun, arah)
-	return poly_gun.size() >= 3 and Geometry2D.is_point_in_polygon(titik_lokal, poly_gun)
+	# Sasaran terlalu dekat: pusatnya boleh berada di luar kon sempit kerana
+	# muncung Flashlight/Gun berofset dari pusat pemain. Guna kon dari pusat
+	# pemain (arah dan line-of-sight yang sama) supaya jarak dekat tidak kaku.
+	if pos_dunia.distance_to(pemain.global_position) <= SuluhanRef.JARAK_KON_DEKAT:
+		var ruang: PhysicsDirectSpaceState2D = null
+		if is_inside_tree() and get_world_2d() != null:
+			ruang = get_world_2d().direct_space_state
+		var poly_dekat: PackedVector2Array = SuluhanRef.poly_kon_ruang(
+			ruang, pemain.global_position, arah)
+		if poly_dekat.size() >= 3 and Geometry2D.is_point_in_polygon(pos_dunia, poly_dekat):
+			return true
+	return false
 
 
 func _process(delta: float) -> void:

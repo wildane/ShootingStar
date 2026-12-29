@@ -19,6 +19,10 @@ const TEKS_HARVEST: String = "Tidak boleh harvest dalam gelap"
 const TEKS_LOMBONG: String = "Tidak boleh melombong dalam gelap"
 const TEKS_SCRAP: String = "Tidak boleh scrap dalam gelap"
 const JARAK_CAHAYA: float = 300.0
+## Jarak dekat: pusat sasaran boleh jatuh di luar kon sempit kerana muncung
+## Flashlight/Gun berofset dari pusat pemain. Kon dari pusat pemain dipakai
+## sebagai sandaran (SP, klien MP dan server MP) pada jarak ini.
+const JARAK_KON_DEKAT: float = 32.0
 const SUDUT_SEPARUH: float = 0.4537856
 const BILANGAN_RAY: int = 21
 const MASK_SOLID: int = 2 | 8 | 16
@@ -410,14 +414,23 @@ static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Ve
 		if _dalam_kon(server, asal_fl, arah, pos_sasaran):
 			return true
 	# 2) Lampu Gun yang sedang menembak; tangan mesti sepadan.
-	if not server_gun_lampu_slot(klien, tangan_gun):
+	var gun_sah: bool = server_gun_lampu_slot(klien, tangan_gun)
+	if gun_sah:
+		var asal_gun := server_muncung_gun(klien, tangan_gun)
+		if asal_lampu is Vector2:
+			var calon: Vector2 = asal_lampu as Vector2
+			if calon.distance_to(server_pos_pemain(klien)) <= 24.0:
+				asal_gun = calon
+		if _dalam_kon(server, asal_gun, arah, pos_sasaran):
+			return true
+	if tangan_fl == "" and not gun_sah:
 		return false
-	var asal_gun := server_muncung_gun(klien, tangan_gun)
-	if asal_lampu is Vector2:
-		var calon: Vector2 = asal_lampu as Vector2
-		if calon.distance_to(server_pos_pemain(klien)) <= 24.0:
-			asal_gun = calon
-	return _dalam_kon(server, asal_gun, arah, pos_sasaran)
+	# Sasaran terlalu dekat: guna kon dari pusat pemain (sama seperti klien)
+	# supaya ofset muncung tidak menggagalkan suluhan jarak dekat.
+	if pos_sasaran.distance_to(server_pos_pemain(klien)) <= JARAK_KON_DEKAT:
+		if _dalam_kon(server, server_pos_pemain(klien), arah, pos_sasaran):
+			return true
+	return false
 
 ## Server menolak aksi harvest/lombong/scrap dalam gelap dan hantar popup.
 static func server_tolak_aksi_gelap(server: Object, id_klien: int, aksi: String, pos_sasaran: Vector2) -> bool:

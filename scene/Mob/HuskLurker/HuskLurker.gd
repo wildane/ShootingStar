@@ -31,7 +31,8 @@ const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 @export var detection_radius: float = 220.0
 @export var jarak_berhenti: float = 80.0       # Berhenti dekat-dekat player, tak sentuh
 @export var jarak_tembak: float = 150.0        # Lendir jarak dekat, jadi kena dekat dulu
-@export var jarak_min_tembak: float = 50.0     # Jangan tembak terlalu dekat muka player
+## Had minimum pilihan; lalai 0 = tiada zon mati supaya jarak dekat tetap tembak.
+@export var jarak_min_tembak: float = 0.0
 @export var cooldown_tembak: float = 1.6
 @export var kerosakan_lendir: int = 1
 @export var peluru_lendir: PackedScene
@@ -737,12 +738,16 @@ func _tembak_lendir(player: Node2D) -> void:
 		return
 	# Sedikit serakan supaya tak 100% tepat setiap kali
 	hala = hala.rotated(randf_range(-0.12, 0.12))
+	var jarak_player: float = global_position.distance_to(player.global_position)
 	var jarak_min: float = maxf(jarak_min_tembak, 0.0)
-	var posisi_muncul: Vector2 = global_position + hala * 12.0
-	# Lendir dan husk tidak boleh muncul terlalu dekat muka player.
-	if global_position.distance_to(player.global_position) <= jarak_min \
-			or posisi_muncul.distance_to(player.global_position) <= jarak_min:
+	# Lendir dan husk tidak boleh muncul terlalu dekat muka player jika had
+	# minimum ditetapkan; lalai 0 = tiada had (jarak dekat tetap menembak).
+	if jarak_min > 0.0 and (jarak_player <= jarak_min \
+			or (global_position + hala * 12.0).distance_to(player.global_position) <= jarak_min):
 		return
+	# Muncung lendir tidak melepasi pemain pada jarak dekat.
+	var jarak_muncul: float = minf(12.0, maxf(jarak_player * 0.5, 0.0))
+	var posisi_muncul: Vector2 = global_position + hala * jarak_muncul
 
 	var lendir := peluru_lendir.instantiate()
 	if lendir == null:

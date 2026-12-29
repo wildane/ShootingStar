@@ -5,9 +5,10 @@ extends Node2D
 ##   bilik bawah); bukan depan pintu atau luar kawasan.
 ## - Husk spawn banyak tanpa bertindih (jarak minimum) dan tiada spawn bila
 ##   tiada ruang kosong.
-## - Lendir ada collision dengan player dan struktur (tidak tembus), jarak
-##   terbang 170 px, dan tidak muncul dalam 50 px dari player.
-## - Husk tidak tembak lendir terlalu dekat muka player (>50 px).
+## - Lendir ada collision dengan player dan struktur (tidak tembus) dan jarak
+##   terbang 170 px.
+## - Husk tembak lendir pada jarak dekat juga (had minimum lalai 0 px); had
+##   minimum pilihan masih dihormati jika ditetapkan.
 ## - MP (`-- --mod=mp`): server spawn husk guna HuskSpawnerTitik yang sama dan
 ##   klien menerima cermin husk daripada snapshot.
 
@@ -477,7 +478,7 @@ func _uji_sp() -> void:
 	await _tunggu(380)
 	await _buang_lendir()
 
-	# --- 3) Husk tidak tembak terlalu dekat muka player (>50 px) ---
+	# --- 3) Husk tembak lendir pada jarak dekat juga (had minimum lalai 0) ---
 	var husk: CharacterBody2D = HUSK.instantiate()
 	add_child(husk)
 	husk.global_position = Vector2(4000.0, 0.0)
@@ -491,34 +492,29 @@ func _uji_sp() -> void:
 	await get_tree().physics_frame
 	var pemain_dekat := PemainUji.new()
 	add_child(pemain_dekat)
+	var semua_tembak: bool = true
+	for jarak_u in [12.0, 45.0, 55.0, 70.0]:
+		pemain_dekat.global_position = husk.global_position + Vector2(float(jarak_u), 0.0)
+		await get_tree().physics_frame
+		husk.set("cooldown_lendir", 0.0)
+		var n_sebelum: int = _bil_lendir()
+		husk.call("_tembak_lendir", pemain_dekat)
+		if _bil_lendir() != n_sebelum + 1 or float(husk.get("cooldown_lendir")) <= 0.0:
+			semua_tembak = false
+		await _buang_lendir()
+	_semak(semua_tembak,
+		"husk tembak lendir pada jarak dekat dan normal (12/45/55/70 px)")
+	_semak(is_equal_approx(float(husk.get("jarak_min_tembak")), 0.0),
+		"jarak minimum tembak husk lalai 0 px (tiada zon mati jarak dekat)")
+	# Had minimum pilihan masih dihormati jika ditetapkan secara eksplisit.
+	husk.set("jarak_min_tembak", 50.0)
 	pemain_dekat.global_position = husk.global_position + Vector2(45.0, 0.0)
 	await get_tree().physics_frame
-	var n0: int = _bil_lendir()
 	husk.set("cooldown_lendir", 0.0)
+	var n_had: int = _bil_lendir()
 	husk.call("_tembak_lendir", pemain_dekat)
-	_semak(_bil_lendir() == n0 and is_equal_approx(float(husk.get("cooldown_lendir")), 0.0),
-		"husk tidak tembak lendir pada jarak 45 px dari player")
-	pemain_dekat.global_position = husk.global_position + Vector2(55.0, 0.0)
-	await get_tree().physics_frame
-	husk.set("cooldown_lendir", 0.0)
-	husk.call("_tembak_lendir", pemain_dekat)
-	_semak(_bil_lendir() == n0 and is_equal_approx(float(husk.get("cooldown_lendir")), 0.0),
-		"lendir tidak muncul dalam 50 px dari player (jarak husk 55 px)")
-	pemain_dekat.global_position = husk.global_position + Vector2(70.0, 0.0)
-	await get_tree().physics_frame
-	husk.set("cooldown_lendir", 0.0)
-	husk.call("_tembak_lendir", pemain_dekat)
-	var lendir_baharu: Node2D = null
-	for anak in get_children():
-		if _is_lendir(anak):
-			lendir_baharu = anak as Node2D
-			break
-	_semak(_bil_lendir() == n0 + 1 and lendir_baharu != null \
-			and lendir_baharu.global_position.distance_to(pemain_dekat.global_position) > 50.0 \
-			and float(husk.get("cooldown_lendir")) > 0.0,
-		"husk tembak lendir bila jarak selamat (>50 px dari player)")
-	_semak(is_equal_approx(float(husk.get("jarak_min_tembak")), 50.0),
-		"jarak minimum tembak husk 50 px")
+	_semak(_bil_lendir() == n_had and is_equal_approx(float(husk.get("cooldown_lendir")), 0.0),
+		"had minimum pilihan 50 px masih menghalang tembakan 45 px")
 	await _buang_lendir()
 	pemain_dekat.queue_free()
 	husk.queue_free()
@@ -636,10 +632,10 @@ func _uji_mp() -> void:
 		var skrip = nod.get_script()
 		if skrip == null or not str(skrip.resource_path).ends_with("/HuskLurker/HuskLurker.gd"):
 			semua_skrip_mp = false
-		if not is_equal_approx(float(nod.get("jarak_min_tembak")), 50.0):
+		if not is_equal_approx(float(nod.get("jarak_min_tembak")), 0.0):
 			semua_skrip_mp = false
 	_semak(semua_dari_server, "MP3: husk MP ialah cermin dari server (bukan AI tempatan)")
-	_semak(semua_skrip_mp, "MP4: husk MP guna HuskLurker.gd sama dengan SP (jarak min 50 px)")
+	_semak(semua_skrip_mp, "MP4: husk MP guna HuskLurker.gd sama dengan SP (jarak min 0 px)")
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
 	await _tunggu(200)
