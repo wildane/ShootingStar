@@ -4816,7 +4816,7 @@ func _kemas_kini_harvest_konsol() -> void:
 				or not bool(konsol.call("dalam_jidar_harvest", pemain.global_position)):
 			_sentuh_konsol.erase(id)
 			continue
-		if SuluhanRef.aksi_disekat_gelap(pemain, (konsol as Node2D).global_position):
+		if SuluhanRef.konsol_disekat_gelap(pemain, (konsol as Node2D).global_position):
 			SuluhanRef.tunjuk_tolak(pemain, "harvest", (konsol as Node2D).global_position)
 			_sentuh_konsol.erase(id)
 			continue

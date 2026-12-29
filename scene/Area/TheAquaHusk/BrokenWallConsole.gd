@@ -185,7 +185,7 @@ func _kemas_kini_pemain_harvest(delta: float) -> void:
 		_masa = 0.0
 		return
 	var calon := _cari_pemain_sah()
-	if calon != null and SuluhanRef.aksi_disekat_gelap(calon, global_position):
+	if calon != null and SuluhanRef.konsol_disekat_gelap(calon, global_position):
 		SuluhanRef.tunjuk_tolak(calon, "harvest", global_position)
 		calon = null
 	if calon == null:
@@ -237,7 +237,7 @@ func harvest(pemain: Node = null) -> bool:
 	var p: Node = pemain
 	if p == null or not is_instance_valid(p):
 		p = _cari_pemain_tempatan()
-	if p != null and p is Node2D and SuluhanRef.aksi_disekat_gelap(p as Node2D, global_position):
+	if p != null and p is Node2D and SuluhanRef.konsol_disekat_gelap(p as Node2D, global_position):
 		SuluhanRef.tunjuk_tolak(p as Node2D, "harvest", global_position)
 		return false
 	if p != null and not EquipSenjataRef.tangan_kosong(p):

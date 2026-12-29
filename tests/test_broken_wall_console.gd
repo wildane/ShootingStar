@@ -4,6 +4,8 @@ extends Node2D
 ## - Art broken_console_top.webp (600x520) dan shader gelap/kabur -> terang.
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
+## - Dalam kawasan gelap TheAquaHusk, konsol boleh di-harvest bila disuluh
+##   Flashlight + satu tangan kosong (SP & MP); selain itu disekat.
 ## - Ketukan macam meteor: 5 ketukan, 1 item setiap ketukan (jumlah 5),
 ##   ketukan pertama serta-merta kemudian setiap 1 saat; animasi percikan api
 ##   + SFX scrap/logam + chime dapat_item; konsol habis selepas 5 ketukan.
@@ -19,6 +21,8 @@ const DropRef := preload("res://scene/Mob/DropComponent.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const MultiplayerWorldRef := preload("res://scene/level_3/MultiplayerWorld.gd")
 const SPAWNER_KONSOL := preload("res://scene/Area/TheAquaHusk/BrokenWallConsoleSpawner.gd")
+const KAWASAN_SCRIPT := preload("res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 const SLOT_UJI := "uji_konsol_baharu"
 const FAIL_INVENTORI := "user://pemain_inventori.json"
 const POS_AREA := Vector2(-312.0, -992.0)
@@ -519,6 +523,7 @@ func _jalan() -> void:
 
 	# ---- 6. Klien MP: sentuh/kesan/drop melalui MultiplayerWorld -------
 	await _uji_klien_mp(senarai0, id_dibenarkan)
+	await _uji_klien_mp_gelap()
 
 	# ---- 7. Server MP: authoritatif, logik & drop sama ----
 	await _uji_server_mp(senarai0, id_dibenarkan)
@@ -638,6 +643,61 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	NetworkManager.user_id = ""
 
 
+func _uji_klien_mp_gelap() -> void:
+	NetworkManager.aktif = true
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = true
+	NetworkManager.user_id = "1"
+	var kaw := KAWASAN_SCRIPT.new() as Node2D
+	kaw.position = Vector2(700.0, 0.0)
+	add_child(kaw)
+	kaw.set_process(false)
+	var mw := Node2D.new()
+	mw.set_script(MultiplayerWorldRef)
+	add_child(mw)
+	mw.set_physics_process(false)
+	mw.set_process(false)
+	var pk := _buat_pemain()
+	pk.global_position = Vector2(900.0, 500.0)
+	var konsol := KONSOL.instantiate() as Area2D
+	konsol.position = Vector2(900.0, 535.0)
+	add_child(konsol)
+	await get_tree().process_frame
+	konsol.set_process(false)
+	# Flashlight kanan + tangan kiri kosong, menghadap bawah ke konsol.
+	EquipRef.set_slot_items(pk, {"right_hand": ID_FLASHLIGHT})
+	var spr := pk.get_node_or_null("SpriteBase") as Node2D
+	if spr != null:
+		spr.rotation = 0.0
+	await _tunggu(40)
+	kaw.call("_kemas_kini", 0.05)
+	_semak(bool(kaw.call("disuluh_flashlight", konsol.global_position)) \
+			and bool(kaw.call("disuluh_untuk_tembakan", konsol.global_position, "")),
+		"C2b: Kawasan gelap uji: konsol dalam suluhan Flashlight + tangan kosong")
+	var sentuh: Dictionary = mw.get("_sentuh_konsol")
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(sentuh.has(1),
+		"C2c: Klien MP hantar konsol_harvest dalam gelap bila konsol disuluh Flashlight + satu tangan kosong")
+	# Tidak disuluh (pusing ke atas): tidak hantar + popup.
+	sentuh.clear()
+	pk.remove_meta("suluhan_tolak_masa")
+	if spr != null:
+		spr.rotation = PI
+	await _tunggu(40)
+	kaw.call("_kemas_kini", 0.05)
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(not sentuh.has(1) and pk.has_meta("suluhan_tolak_masa"),
+		"C2d: Klien MP tidak hantar konsol_harvest dan papar popup bila konsol tidak disuluh dalam gelap")
+	kaw.queue_free()
+	mw.queue_free()
+	pk.queue_free()
+	konsol.queue_free()
+	await get_tree().process_frame
+	NetworkManager.aktif = false
+	NetworkManager.is_ready = false
+	NetworkManager.user_id = ""
+
+
 func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	NetworkManager.aktif = false
 	NetworkManager.mod_server = true
@@ -671,6 +731,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv._klien = {1: {
 		"email": email, "pos": pos_dekat, "dalam_kapal": false,
 		"siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+		"rot": 0.0, "rot_visual": 0.0, "state": "base",
 		"tool_weapon": {"left_hand": ID_FLASHLIGHT}, "tool_weapon_dura": {},
 		"tool_weapon_uid": {}, "equip_rev": 0, "pos_dihantar": true,
 		"konsol_id": 0, "konsol_masa": 0.0,
@@ -683,8 +744,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv.call("_lombong_konsol", 1, 1)
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5,
 		"M3: Server tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
-	# Baharu: dalam kawasan gelap TheAquaHusk harvest disekat walaupun sasaran
-	# disuluh dan tangan kosong; server hantar status_popup.
+	# Dalam kawasan gelap: tidak disuluh (hadap bawah, konsol di sisi) ditolak.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	ws.mesej.clear()
 	srv.call("_lombong_konsol", 1, 1)
@@ -695,13 +755,18 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 			popup_gelap = true
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5 \
 			and popup_gelap,
-		"M3b: Server tolak harvest konsol dalam gelap + popup (baki kekal 5)")
-	# Uji logik drop konsol lama di luar kawasan gelap (matikan proses kawasan
-	# supaya rect gelap kekal jauh dari konsol sepanjang ujian ini).
-	luas.set_process(false)
-	luas.set("kawasan_gelap_lokal", Rect2(100000.0, 100000.0, 10.0, 10.0))
-	# Satu tangan kosong -> 1 drop + inventori + effect.
-	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+		"M3b: Server tolak harvest konsol dalam gelap bila tidak disuluh Flashlight + popup (baki kekal 5)")
+	# Konsol disuluh Flashlight + satu tangan kosong: boleh harvest dalam gelap.
+	srv._klien[1]["pos"] = pos_dekat
+	srv._klien[1]["rot"] = PI * 0.5
+	srv._klien[1]["rot_visual"] = 0.0
+	srv._klien[1]["state"] = "base"
+	srv._klien[1]["konsol_id"] = 0
+	srv._klien[1]["konsol_masa"] = 0.0
+	_semak(SuluhanRef.server_tembakan_boleh(srv, 1, konsol.global_position),
+		"M3c: Server suluh konsol dengan Flashlight klien (hadap kiri ke konsol)")
+	_semak(not SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
+		"M3d: Server benarkan harvest konsol dalam gelap bila disuluh Flashlight")
 	ws.mesej.clear()
 	srv.call("_lombong_konsol", 1, 1)
 	var inv: Array = srv.call("_konteks_inventori_email", email)
@@ -714,6 +779,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 				semua_dalam = false
 	var drop_msg: Array = []
 	var kesan_msg: Array = []
+	var popup_m4 := false
 	for m in ws.mesej:
 		if typeof(m) != TYPE_DICTIONARY:
 			continue
@@ -721,6 +787,9 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 			drop_msg.append(m)
 		elif str(m.get("type", "")) == "kesan" and str(m.get("kesan", "")) == "konsol_harvest":
 			kesan_msg.append(m)
+		elif str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_m4 = true
 	var ikon_mp_sah: bool = true
 	var nama_mp_sah: bool = true
 	for e in inv:
@@ -736,12 +805,17 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		if not bool(m.get("dari_konsol", false)) or int(m.get("jumlah", 0)) != 1:
 			drop_sah = false
 	_semak(jumlah_inv == 1 and semua_dalam and drop_sah and ikon_mp_sah and nama_mp_sah \
-			and int(konsol.get("baki_ketukan")) == 4 and int(konsol.get("hp")) == 8,
-		"M4: Server bagi tepat 1 item DropComponent bagi ketukan pertama (baki 4, HP 8) + 1 mesej drop dari_konsol dengan ikon dan nama betul")
+			and int(konsol.get("baki_ketukan")) == 4 and int(konsol.get("hp")) == 8 \
+			and not popup_m4,
+		"M4: Server benarkan konsol disuluh Flashlight dalam gelap: tepat 1 item DropComponent (baki 4, HP 8) + 1 mesej drop dari_konsol, tiada popup")
 	_semak(kesan_msg.size() == 1 and int(kesan_msg[0].get("id", 0)) == 1 \
 			and int(kesan_msg[0].get("oleh", 0)) == 1 and int(kesan_msg[0].get("baki", -1)) == 4 \
 			and is_equal_approx(float(kesan_msg[0].get("sela_harvest", 0.0)), 1.0),
 		"M5: Server siar satu kesan konsol_harvest untuk animasi/SFX/chime dengan baki 4")
+	# Uji logik drop konsol lama di luar kawasan gelap (matikan proses kawasan
+	# supaya rect gelap kekal jauh dari konsol sepanjang ujian ini).
+	luas.set_process(false)
+	luas.set("kawasan_gelap_lokal", Rect2(100000.0, 100000.0, 10.0, 10.0))
 	# Sela: panggilan serta-merta ditolak; selepas sela diterima.
 	srv.call("_lombong_konsol", 1, 1)
 	var selepas_sela: int = _jumlah_inv_server(srv, email)

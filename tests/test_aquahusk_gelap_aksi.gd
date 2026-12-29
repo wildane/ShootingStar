@@ -2,7 +2,8 @@ extends Node2D
 
 ## Ujian headless peraturan kawasan gelap TheAquaHusk:
 ## - Tembak mob hanya kena bila mob dalam suluhan Flashlight.
-## - Harvest/scrap/lombong disekat dalam gelap walaupun sasaran disuluh.
+## - Harvest/scrap/lombong disekat dalam gelap walaupun sasaran disuluh,
+##   kecuali Broken Wall Console yang disuluh Flashlight (SP & MP).
 ## - Ambil item/beg dan panel BegBarang/Storage masih boleh dibuka.
 ## - SP dan server MP guna logik sama (server tolak + status_popup).
 ## - Pemain di luar kawasan gelap kekal boleh menembak/melombong seperti biasa.
@@ -199,7 +200,7 @@ func _uji_sp() -> void:
 			"SP8b: _tembak_pistol tolak sasaran luar suluhan")
 		mob_pistol.queue_free()
 
-	# Harvest Broken Wall Console disekat walaupun dalam suluhan.
+	# Broken Wall Console: disuluh Flashlight + satu tangan kosong boleh harvest.
 	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ""})
 	await _tunggu(30)
 	_kemas_kawasan()
@@ -211,12 +212,27 @@ func _uji_sp() -> void:
 	_kemas_kawasan()
 	_semak(bool(_kaw.call("disuluh_flashlight", konsol.global_position)),
 		"SP9: konsol memang berada dalam suluhan")
+	_pemain.remove_meta("suluhan_tolak_masa")
 	var baki_k := int(konsol.get("baki_ketukan"))
-	_semak(not bool(konsol.call("harvest", _pemain)) and int(konsol.get("baki_ketukan")) == baki_k,
-		"SP10: harvest konsol dalam gelap disekat (baki kekal)")
+	var konsol_disuluh_ok: bool = bool(konsol.call("harvest", _pemain))
+	_semak(konsol_disuluh_ok and int(konsol.get("baki_ketukan")) == baki_k - 1,
+		"SP10: harvest konsol dalam gelap dibenarkan bila disuluh Flashlight + satu tangan kosong (baki kekal -1)")
+	await _tunggu(20)
+	_semak(not _ada_popup_gelap() and not _pemain.has_meta("suluhan_tolak_masa"),
+		"SP11: tiada popup tolak gelap untuk konsol yang disuluh")
+	# Konsol di luar suluhan Flashlight: tetap disekat + popup.
+	konsol.global_position = Vector2(120.0, 200.0)
+	await _tunggu(20)
+	_kemas_kawasan()
+	_semak(not bool(_kaw.call("disuluh_flashlight", konsol.global_position)),
+		"SP11b: konsol di luar suluhan memang tidak disuluh")
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var baki_luar := int(konsol.get("baki_ketukan"))
+	_semak(not bool(konsol.call("harvest", _pemain)) and int(konsol.get("baki_ketukan")) == baki_luar,
+		"SP11c: harvest konsol dalam gelap tanpa suluhan disekat (baki kekal)")
 	await _tunggu(20)
 	_semak(_ada_popup_gelap() or _pemain.has_meta("suluhan_tolak_masa"),
-		"SP11: popup tolak gelap dipaparkan")
+		"SP11d: popup tolak gelap dipaparkan untuk konsol tanpa suluhan")
 	konsol.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(30)
@@ -388,27 +404,58 @@ func _uji_server() -> void:
 		"MP5: server tolak suluhan bila durability Flashlight 0")
 	klien["tool_weapon_dura"] = {}
 
-	# Harvest konsol server ditolak + status_popup.
+	# Harvest konsol server: disuluh Flashlight + satu tangan kosong diterima.
 	var konsol := KONSOL.instantiate() as Node2D
 	konsol.name = "KonsolServerUji"
 	dunia.add_child(konsol)
 	konsol.global_position = Vector2(200.0, 235.0)
 	await _tunggu(20)
+	klien["pos"] = Vector2(200.0, 200.0)
+	klien["rot"] = 0.0
+	klien["rot_visual"] = 0.0
+	klien["state"] = "base"
 	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	klien["tool_weapon_dura"] = {}
+	klien["konsol_id"] = 0
+	klien["konsol_masa"] = 0.0
 	ws.mesej.clear()
 	var baki_k := int(konsol.get("baki_ketukan"))
+	_semak(SuluhanRef.server_tembakan_boleh(srv, 1, konsol.global_position),
+		"MP6a: server_tembakan_boleh suluh konsol dengan Flashlight (tangan kosong)")
+	_semak(not SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
+		"MP6b: server_konsol_disekat_gelap benarkan konsol disuluh Flashlight")
 	srv.call("_lombong_konsol", 1, 1)
 	var popup_k := false
+	var drop_k := false
+	for m in ws.mesej:
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		if str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_k = true
+		if str(m.get("type", "")) == "drop":
+			drop_k = true
+	_semak(int(konsol.get("baki_ketukan")) == baki_k - 1 and drop_k and not popup_k,
+		"MP6c: server benarkan harvest konsol disuluh dalam gelap (baki kekal -1, tiada popup)")
+	# Konsol tidak disuluh (pemain hadap atas): ditolak + status_popup.
+	klien["rot_visual"] = PI
+	klien["konsol_masa"] = 0.0
+	ws.mesej.clear()
+	_semak(SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
+		"MP6d: server_konsol_disekat_gelap tolak konsol tidak disuluh")
+	var baki_unlit := int(konsol.get("baki_ketukan"))
+	srv.call("_lombong_konsol", 1, 1)
+	var popup_u := false
 	for m in ws.mesej:
 		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
 				and str(m.get("teks", "")).to_lower().contains("gelap"):
-			popup_k = true
-	_semak(int(konsol.get("baki_ketukan")) == baki_k and popup_k,
-		"MP6: server tolak harvest konsol dalam gelap + hantar status_popup")
-	# Walaupun konsol dalam suluhan (pelayan abaikan suluhan untuk harvest).
+			popup_u = true
+	_semak(int(konsol.get("baki_ketukan")) == baki_unlit and popup_u,
+		"MP6e: server tolak harvest konsol tidak disuluh dalam gelap + status_popup")
+	# Peraturan umum harvest lain kekal sekat walaupun sasaran disuluh.
+	klien["rot_visual"] = 0.0
 	_semak(SuluhanRef.server_aksi_disekat(srv, klien, konsol.global_position),
-		"MP7: harvest tetap disekat walaupun sasaran dalam suluhan")
+		"MP7: server_aksi_disekat umum kekal sekat harvest lain dalam gelap walaupun disuluh")
 
 	# Drill meteorit server ditolak.
 	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL}
