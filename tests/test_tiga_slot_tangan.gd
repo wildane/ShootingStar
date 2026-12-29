@@ -154,7 +154,9 @@ func _jalan() -> void:
 	# 3. Model tiga slot + validasi + auto + migrasi.
 	var dummy := Node2D.new()
 	add_child(dummy)
-	_semak(EquipSenjataRef.SLOTS == ["left_hand", "right_hand", "drone"]
+	_semak(EquipSenjataRef.SLOTS == ["left_hand", "right_hand", "drone", "attachment"]
+			and EquipSenjataRef.slot_sah_untuk_id("item_0014", "attachment")
+			and not EquipSenjataRef.slot_sah_untuk_id("item_0014", "right_hand")
 			and EquipSenjataRef.slot_sah_untuk_id(ID_GERUDI, "right_hand")
 			and EquipSenjataRef.slot_sah_untuk_id(ID_KAPAK, "left_hand")
 			and EquipSenjataRef.slot_sah_untuk_id(ID_GUN, "left_hand")
@@ -162,7 +164,7 @@ func _jalan() -> void:
 			and EquipSenjataRef.slot_sah_untuk_id("drone_ringan", "drone")
 			and not EquipSenjataRef.slot_sah_untuk_id("drone_ringan", "right_hand")
 			and not EquipSenjataRef.slot_sah_untuk_id("item_0009", "right_hand"),
-		"M1: hanya Drill/Pickaxe/Gun untuk tangan, dron untuk slot Drone")
+		"M1: hanya Drill/Pickaxe/Gun untuk tangan, dron untuk slot Drone, Magnetic Shield untuk Attachment")
 	EquipSenjataRef.set_slot(dummy, "right_hand", ID_GERUDI)
 	EquipSenjataRef.set_slot(dummy, "left_hand", ID_KAPAK)
 	EquipSenjataRef.set_slot(dummy, "drone", "drone_ringan")

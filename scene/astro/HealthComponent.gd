@@ -35,11 +35,12 @@ const COOLDOWN_PULIH: float = 5.0
 var _baki_cooldown_pulih: float = 0.0
 
 # ==========================================
-# PERISAI MAGNETIK: SATU ITEM = SATU SERAPAN
+# PERISAI MAGNETIK: ATTACHMENT BERDURABILITY 10
 # ==========================================
-# Setiap Magnetic Shield dalam inventori menyerap satu serangan sepenuhnya,
-# kemudian item itu ditolak dari beg. Resipi Fabricator mengeluarkan 10, jadi
-# 10 serangan boleh ditahan selagi stok masih ada (tiada cooldown).
+# Shield mesti berada dalam slot Attachment. Setiap serangan mob yang disekat
+# tolak 1 durability; <= 5 diserap penuh, > 5 serap 5 sahaja dan baki masuk
+# sebagai serangan mob biasa. Durability 0 tidak berfungsi, item kekal slot.
+const PerisaiMagnetikRef := preload("res://scene/astro/PerisaiMagnetik.gd")
 const ID_MAGNETIC_SHIELD: String = "item_0014"
 const IKON_MAGNETIC_SHIELD: Texture2D = preload("res://scene/Item/0014MagneticShield/Image_shield.png")
 const WARNA_PERISAI := Color(0.6, 1.0, 1.0, 1.0)
@@ -222,7 +223,8 @@ func papar_kesan_kerosakan(jumlah: float, perisai: bool = false,
 			perisai_mp_aktif = baki_perisai > 0
 		_papar_kesan_perisai()
 		_popup_perisai("Shield blocked  x" + str(baki_perisai))
-		return
+		if jumlah <= 0.0:
+			return
 	if not is_instance_valid(player):
 		return
 	if jumlah > 0.0:
@@ -416,21 +418,24 @@ func _cuba_minum_protein() -> void:
 	)
 	print("Protein Drink: dimimum automatik. HP sekarang ", hp, "/", max_hp)
 
-# Perisai sedia digunakan: bukan mob, tidak mati, dan ada sekurang-kurangnya
-# satu Magnetic Shield dalam inventori.
-## Multiplayer pemain jauh: tetapkan stok perisai daripada snapshot server.
+## Multiplayer pemain jauh: tetapkan durability perisai daripada snapshot server.
 func set_perisai_mp(baki: int) -> void:
 	guna_perisai_mp = true
 	perisai_mp_aktif = baki > 0 and not is_dead
 	_kemas_kini_kesan_perisai()
 
-## Entri Magnetic Shield dalam beg yang masih berfungsi (durability > 0).
-func _entri_perisai_aktif() -> Variant:
-	for e in InventoryManager.senarai_barang:
-		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD \
-				and int(e.get("kuantiti", 0)) > 0 and DurabilityRef.nilai(e) > 0:
-			return e
-	return null
+## Data Magnetic Shield dalam slot Attachment yang masih berfungsi (dura > 0).
+func _data_perisai_slot() -> Dictionary:
+	if not is_instance_valid(player):
+		return {}
+	if EquipSenjataRef.item_slot(player, PerisaiMagnetikRef.SLOT) != ID_MAGNETIC_SHIELD:
+		return {}
+	var d: Dictionary = DurabilityRef.data_alat(player, PerisaiMagnetikRef.SLOT)
+	if d.is_empty() or str(d.get("id", "")) != ID_MAGNETIC_SHIELD:
+		return {}
+	if not PerisaiMagnetikRef.aktif(ID_MAGNETIC_SHIELD, DurabilityRef.nilai(d)):
+		return {}
+	return d
 
 func perisai_sedia() -> bool:
 	if is_dead:
@@ -439,36 +444,28 @@ func perisai_sedia() -> bool:
 		return perisai_mp_aktif
 	if not is_instance_valid(player) or not player.is_in_group("Player"):
 		return false
-	return _entri_perisai_aktif() != null
+	return not _data_perisai_slot().is_empty()
 
-## Serap serangan penuh. Shield tidak dimakan: durability -1 setiap 10 damage
-## terkumpul. Shield durability 0 tidak memberi kesan dan kekal di beg.
-func _cuba_serap_dengan_perisai(jumlah: float = 1.0) -> bool:
+## Satu serangan mob melalui logik kongsi PerisaiMagnetik. Pulangkan hasil
+## {diserap, baki, dura, perisai}. Shield kekal dalam slot walaupun dura 0.
+func _serap_dengan_perisai(jumlah: float) -> Dictionary:
 	if not perisai_sedia():
-		return false
-	var e = _entri_perisai_aktif()
-	if e == null:
-		return false
-	var entri: Dictionary = e
-	var prog: float = float(entri.get("shield_damage", 0.0)) + maxf(jumlah, 0.0)
-	var unit: int = int(floor(prog / 10.0))
-	if unit > 0:
-		prog -= float(unit) * 10.0
-		var dur_baru: int = maxi(0, DurabilityRef.nilai(entri) - unit)
-		DurabilityRef.set_nilai(entri, dur_baru)
-		if dur_baru <= 0:
-			prog = 0.0
-	entri["shield_damage"] = prog
-	InventoryManager.kemas_kini_selepas_batch()
-	var baki_perisai: int = 0
-	for el in InventoryManager.senarai_barang:
-		if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD \
-				and int(el.get("kuantiti", 0)) > 0 and DurabilityRef.nilai(el) > 0:
-			baki_perisai += int(el.get("kuantiti", 1))
-	_papar_kesan_perisai()
-	_popup_perisai("Shield blocked  x" + str(baki_perisai))
-	print("Magnetic Shield: serangan diserap. Durability: ", DurabilityRef.nilai(entri), " Baki aktif: ", baki_perisai)
-	return true
+		return PerisaiMagnetikRef.serap(jumlah, 0)
+	var d: Dictionary = _data_perisai_slot()
+	if d.is_empty():
+		return PerisaiMagnetikRef.serap(jumlah, 0)
+	var hasil: Dictionary = PerisaiMagnetikRef.serap(jumlah, DurabilityRef.nilai(d))
+	if bool(hasil.get("perisai", false)):
+		var dura_baru: int = int(hasil.get("dura", 0))
+		EquipSenjataRef.set_dura_slot(player, PerisaiMagnetikRef.SLOT, dura_baru)
+		_papar_kesan_perisai()
+		_popup_perisai("Shield blocked  x" + str(dura_baru))
+		print("Magnetic Shield: diserap ", float(hasil.get("diserap", 0.0)), " baki ", float(hasil.get("baki", 0.0)), " durability: ", dura_baru)
+	return hasil
+
+## Keserasian: cuba serap satu serangan; true bila shield menyekat serangan.
+func _cuba_serap_dengan_perisai(jumlah: float = 1.0) -> bool:
+	return bool(_serap_dengan_perisai(jumlah).get("perisai", false))
 
 func _popup_perisai(teks: String) -> void:
 	if not is_instance_valid(player):
@@ -477,7 +474,7 @@ func _popup_perisai(teks: String) -> void:
 		IKON_MAGNETIC_SHIELD, teks, player.global_position, self, WARNA_PERISAI
 	)
 
-# Glow perisai dipaparkan selagi pemain masih ada shield dalam beg.
+# Glow perisai hanya menyala bila shield dalam slot Attachment dan berfungsi.
 func _kemas_kini_kesan_perisai() -> void:
 	if not perisai_sedia():
 		if is_instance_valid(_kesan_perisai):
@@ -517,36 +514,39 @@ func take_damage(amount: float, dari_mob: bool = false) -> void:
 		_minta_vital({"aksi": "kerosakan", "jumlah": float(amount)})
 		return
 
-	# Perisai magnetik menyerap serangan mob penuh sebelum HP dikurangkan.
-	if dari_mob and _cuba_serap_dengan_perisai(amount):
-		return
+	var baki: float = amount
+	# Perisai magnetik: serap sehingga 5; baki jadi serangan mob biasa.
+	if dari_mob and baki > 0.0:
+		baki = float(_serap_dengan_perisai(baki).get("baki", baki))
+		if baki <= 0.0:
+			return
 	
-	hp = maxi(hp - int(amount), 0)
-	if amount > 0.0:
+	hp = maxi(hp - int(baki), 0)
+	if baki > 0.0:
 		SkillRef.catat_tempatan("damage_taken", 1)
 	# Space Suit: tolak 5 durability setiap 1 damage serangan mob.
-	if dari_mob and amount > 0.0 and is_instance_valid(player) \
+	if dari_mob and baki > 0.0 and is_instance_valid(player) \
 			and EquipAuroraRef.item_slot(player, "body") == DurabilityRef.ID_SUIT:
-		var susut_suit: int = DurabilityRef.susut_kerosakan_suit(amount)
+		var susut_suit: int = DurabilityRef.susut_kerosakan_suit(baki)
 		if susut_suit > 0:
 			DurabilityRef.kurangkan_aurora(player, "body", susut_suit)
 	# Space Helmet: tolak 5 durability setiap 1 damage serangan mob.
-	if dari_mob and amount > 0.0 and is_instance_valid(player) \
+	if dari_mob and baki > 0.0 and is_instance_valid(player) \
 			and EquipAuroraRef.item_slot(player, "head") == DurabilityRef.ID_HELMET:
-		var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(amount)
+		var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(baki)
 		if susut_helm > 0:
 			DurabilityRef.kurangkan_aurora(player, "head", susut_helm)
 	# Basic EVA Jetpack: tolak 5 durability setiap 1 damage serangan mob.
-	if dari_mob and amount > 0.0 and is_instance_valid(player) \
+	if dari_mob and baki > 0.0 and is_instance_valid(player) \
 			and EquipAuroraRef.item_slot(player, "backpack") == DurabilityRef.ID_BACKPACK:
-		var susut_jet: int = DurabilityRef.susut_kerosakan_jetpack(amount)
+		var susut_jet: int = DurabilityRef.susut_kerosakan_jetpack(baki)
 		if susut_jet > 0:
 			DurabilityRef.kurangkan_aurora(player, "backpack", susut_jet)
 	print("PLAYER HP -> Hits left: ", hp, " / ", max_hp)
 
 	# Nombor damage terapung di atas player (HP kekal dipaparkan di HUD skrin)
 	if is_instance_valid(player):
-		DamageNumber.tunjuk(player, player.global_position, amount)
+		DamageNumber.tunjuk(player, player.global_position, baki)
 	
 	if hp <= 0:
 		play_player_death_sequence()

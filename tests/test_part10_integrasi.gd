@@ -193,9 +193,14 @@ func _jalan() -> void:
 	var dapat_world := await _pump_sehingga(4000, func(): return not _pemain_world(id_b).is_empty())
 	_semak(dapat_world, "world snapshot mengandungi pemain B")
 	var wb := _pemain_world(id_b)
-	_semak(int(wb.get("perisai", -1)) == 2,
-		"world snapshot bawa bilangan perisai B (perisai=%s)" % str(wb.get("perisai")))
+	_semak(int(wb.get("perisai", -1)) == 0,
+		"world snapshot tiada perisai aktif sebelum shield dipasang (perisai=%s)" % str(wb.get("perisai")))
 	_semak(wb.has("cas"), "world snapshot bawa medan cas pemain")
+	# B pasang 1 Magnetic Shield ke slot Attachment; baki 1 shield kekal dalam beg.
+	_ws_b.send_text(JSON.stringify({"type": "equip_aksi", "id": "item_0014", "slot": "attachment", "pakai": true}))
+	var perisai_slot := await _pump_sehingga(4000,
+		func(): return int(_pemain_world(id_b).get("perisai", -1)) == 10)
+	_semak(perisai_slot, "world snapshot bawa durability perisai 10 dari slot Attachment (perisai=%s)" % str(_pemain_world(id_b).get("perisai")))
 	var dapat_kapal := await _pump_sehingga(4000, func(): return not _kapal_snapshot(90).is_empty())
 	_semak(dapat_kapal, "kapal ujian id 90 hadir dalam snapshot kapal")
 
@@ -219,20 +224,8 @@ func _jalan() -> void:
 	_semak(cas_b != null and bool(cas_b.get("aktif")) == bool(wb.get("cas", false)),
 		"10.1: keadaan KesanCas B pada A ikut medan cas server (%s)" % str(wb.get("cas")))
 
-	# B diserang: perisai diserap, kemudian HP turun. A mesti nampak kesannya.
-	_ws_b.send_text(JSON.stringify({"type": "vital_gerak", "aksi": "kerosakan", "jumlah": 1}))
-	var shield1 := await _pump_sehingga(3000, func(): return _ada_kesan_b("kerosakan",
-		func(d): return bool(d.get("perisai", false)) and int(d.get("baki_perisai", -1)) == 1))
-	_semak(shield1, "server siar kesan perisai baki 1")
-	_ws_b.send_text(JSON.stringify({"type": "vital_gerak", "aksi": "kerosakan", "jumlah": 1}))
-	var shield0 := await _pump_sehingga(3000, func(): return _ada_kesan_b("kerosakan",
-		func(d): return bool(d.get("perisai", false)) and int(d.get("baki_perisai", -1)) == 0))
-	_semak(shield0, "server siar kesan perisai baki 0")
-	await _tunggu(500)
-	var wb2 := _pemain_world(id_b)
-	var perisai_habis := int(wb2.get("perisai", -1)) == 0
-	_semak(perisai_habis and hc_b != null and not bool(hc_b.perisai_sedia()),
-		"10.1: selepas 2 serangan, perisai B habis dan glow A padam")
+	# B terima kerosakan klien (bukan serangan mob): HP turun, shield kekal.
+	# A mesti nampak kesan luka; glow shield kekal menyala.
 	_ws_b.send_text(JSON.stringify({"type": "vital_gerak", "aksi": "kerosakan", "jumlah": 2}))
 	var luka := await _pump_sehingga(3000, func(): return _ada_kesan_b("kerosakan",
 		func(d): return not bool(d.get("perisai", true)) and float(d.get("jumlah", 0.0)) == 2.0))
@@ -240,6 +233,8 @@ func _jalan() -> void:
 	await _tunggu(250)
 	_semak(hc_b != null and hc_b.get("active_hit_tween") != null,
 		"10.1: klien A main kilat luka + DamageNumber pemain jauh B")
+	_semak(hc_b != null and bool(hc_b.perisai_sedia()),
+		"10.1: shield B kekal aktif dalam slot Attachment selepas damage bukan mob")
 
 	# B naik kapal kecil id 90, uji bunyi railgun dan snapshot menara.
 	_ws_b.send_text(JSON.stringify({"type": "kapal_naik", "id": 90}))

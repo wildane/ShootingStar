@@ -656,7 +656,7 @@ func load_game(scene_aktif: Node = null):
 				"scene_path": path, "kuantiti": item.get("kuantiti", 1),
 			}
 			if DurabilityRef.ada(str(id_d)):
-				var maks_muat: int = 100
+				var maks_muat: int = DurabilityRef.maks({"id": id_d})
 				if id_d == "item_0043":
 					if bool(item.get("lamp", false)):
 						entri_muat["lamp"] = true

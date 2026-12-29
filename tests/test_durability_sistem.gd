@@ -81,19 +81,33 @@ func _jalan() -> void:
 	EquipSenjataRef.set_slot(pemain, "right_hand", "item_0045", {"id": "item_0045", "durability": 0})
 	_semak(not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"), "Tool 0 tak boleh mining")
 
-	# Shield: -1 durability setiap 10 damage terkumpul; tidak consume.
+	# Shield: slot Attachment, durability 10, -1 setiap serangan disekat.
 	_tolak_semua_inv()
-	inv.tambah_item({"id": "item_0014", "nama": "Magnetic Shield", "ikon": null, "durability": 100}, true)
+	inv.tambah_item({"id": "item_0014", "nama": "Magnetic Shield", "ikon": null}, true)
+	_semak(inv.senarai_barang.size() == 1 and int(inv.senarai_barang[0]["durability"]) == 10
+			and DurRef.maks({"id": "item_0014"}) == 10,
+		"Shield durability maks 10")
 	var hc_skrip = load("res://scene/astro/HealthComponent.gd")
 	var hc = hc_skrip.new()
 	pemain.add_child(hc)
 	await get_tree().process_frame
-	for i in 6:
-		hc._cuba_serap_dengan_perisai(2.0)
-	_semak(inv.senarai_barang.size() == 1 and int(inv.senarai_barang[0]["durability"]) == 99, "Shield -1 setiap 10 damage dan tidak hilang")
-	inv.senarai_barang[0]["durability"] = 0
-	_semak(not hc.perisai_sedia(), "Shield 0 tiada effect")
+	_semak(not hc.perisai_sedia() and not hc._cuba_serap_dengan_perisai(2.0),
+		"Shield dalam beg tidak memberi kesan")
+	EquipSenjataRef.set_slot(pemain, "attachment", "item_0014",
+		{"id": "item_0014", "nama": "Magnetic Shield", "durability": 10})
+	_semak(hc.perisai_sedia(), "Shield dalam slot Attachment aktif")
+	for i in 3:
+		_semak(hc._cuba_serap_dengan_perisai(2.0), "Shield sekat serangan %d" % i)
+	var data_sh: Dictionary = EquipSenjataRef.data_slot(pemain, "attachment")
+	_semak(int(data_sh.get("durability", -1)) == 7
+			and EquipSenjataRef.item_slot(pemain, "attachment") == "item_0014",
+		"Shield -1 durability setiap serangan disekat (10 -> %d)" % int(data_sh.get("durability", -1)))
+	EquipSenjataRef.set_dura_slot(pemain, "attachment", 0)
+	_semak(not hc.perisai_sedia()
+			and EquipSenjataRef.item_slot(pemain, "attachment") == "item_0014",
+		"Shield durability 0 tidak berfungsi dan kekal dalam slot")
 	hc.queue_free()
+	EquipSenjataRef.set_slot(pemain, "attachment", "", {})
 
 	# Equip Aurora simpan durability.
 	_tolak_semua_inv()

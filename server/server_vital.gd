@@ -1,6 +1,7 @@
 extends "res://server/server_beg.gd"
 
 const PlatformSpawnRef := preload("res://scene/level_3/PlatformSpawn.gd")
+const PerisaiMagnetikRef := preload("res://scene/astro/PerisaiMagnetik.gd")
 
 ## Modul HP dan tenaga pemain/bot (nilai rasmi server, ikut email).
 ## Titik respawn sama dengan RespawnComponent dan platform spawn (SP/MP).
@@ -167,15 +168,26 @@ func _kadar_cas_untuk(id: int) -> float:
 				kadar = kadar_stesen
 	return kadar
 
-## Bilangan Magnetic Shield dalam inventori rasmi pemilik email.
+## Durability Magnetic Shield dalam slot Attachment pemilik email (0 jika tiada,
+## dalam beg, atau durability 0). Snapshot "perisai" bawa nilai ini untuk glow
+## pemain jauh; shield dalam beg tidak memberi kesan.
 func _bilang_perisai(email: String) -> int:
 	if email == "":
 		return 0
-	var bil := 0
-	for e in _konteks_inventori_email(email):
-		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0:
-			bil += int(e.get("kuantiti", 0))
-	return bil
+	for id_k in _klien.keys():
+		if _email_klien(int(id_k)) != email:
+			continue
+		var klien: Dictionary = _klien[int(id_k)]
+		var tw = klien.get("tool_weapon", {})
+		if typeof(tw) != TYPE_DICTIONARY \
+				or str((tw as Dictionary).get(PerisaiMagnetikRef.SLOT, "")) != ID_MAGNETIC_SHIELD:
+			return 0
+		var peta = klien.get("tool_weapon_dura", {})
+		if typeof(peta) != TYPE_DICTIONARY:
+			return PerisaiMagnetikRef.DURA_MAKS
+		return clampi(int((peta as Dictionary).get(PerisaiMagnetikRef.SLOT,
+			PerisaiMagnetikRef.DURA_MAKS)), 0, PerisaiMagnetikRef.DURA_MAKS)
+	return 0
 
 ## Pemain ini sedang berada dalam radius Charging Station berkuasa?
 func _sedang_dicas(id: int) -> bool:
@@ -483,37 +495,45 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 	if jumlah <= 0.0 or bool(v.get("mati", false)):
 		return {}
 	var dari_mob: bool = bool(data.get("dari_mob", false))
+	var perisai: bool = false
+	var baki_perisai: int = 0
+	var jumlah_hp: float = jumlah
 	if dari_mob:
-		# Perisai magnetik: durability -1 setiap 10 damage mob terkumpul; tiada consume.
-		var senarai: Array = _konteks_inventori_email(email)
-		var aktif_perisai := false
-		for i in senarai.size():
-			var e = senarai[i]
-			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == ID_MAGNETIC_SHIELD and int(e.get("kuantiti", 0)) > 0 and DurabilityRef.nilai(e) > 0:
-				aktif_perisai = true
-				var kumpul: float = float(e.get("shield_damage", 0.0)) + jumlah
-				var turun: int = int(floor(kumpul / 10.0))
-				e["shield_damage"] = kumpul - float(turun) * 10.0
-				if turun > 0:
-					DurabilityRef.kurangkan(e, turun)
-				break
-		if aktif_perisai:
-			_inventori_klien[email] = senarai
-			_inventori_kotor = true
-			_simpan_inventori()
-			_hantar_inventori(id)
-			_vital_kirim_bila_berubah(id, v)
-			var baki := 0
-			for el in senarai:
-				if typeof(el) == TYPE_DICTIONARY and str(el.get("id", "")) == ID_MAGNETIC_SHIELD and DurabilityRef.nilai(el) > 0:
-					baki += int(el.get("kuantiti", 0))
-			return {"perisai": true, "baki_perisai": baki}
+		# Perisai magnetik dalam slot Attachment: logik kongsi PerisaiMagnetik.
+		# Setiap serangan yang disekat tolak 1 durability; baki masuk sebagai
+		# serangan mob biasa (HP + durability suit/helmet/jetpack).
+		if _klien.has(id):
+			var klien_p: Dictionary = _klien[id]
+			var tw_p = klien_p.get("tool_weapon", {})
+			if typeof(tw_p) == TYPE_DICTIONARY \
+					and str((tw_p as Dictionary).get(PerisaiMagnetikRef.SLOT, "")) == ID_MAGNETIC_SHIELD:
+				var peta_p = klien_p.get("tool_weapon_dura", {})
+				var dura_p: int = PerisaiMagnetikRef.DURA_MAKS
+				if typeof(peta_p) == TYPE_DICTIONARY:
+					dura_p = clampi(int((peta_p as Dictionary).get(PerisaiMagnetikRef.SLOT,
+						PerisaiMagnetikRef.DURA_MAKS)), 0, PerisaiMagnetikRef.DURA_MAKS)
+				else:
+					peta_p = {}
+				var hasil_p: Dictionary = PerisaiMagnetikRef.serap(jumlah, dura_p)
+				if bool(hasil_p.get("perisai", false)):
+					perisai = true
+					baki_perisai = int(hasil_p.get("dura", 0))
+					jumlah_hp = float(hasil_p.get("baki", 0.0))
+					(peta_p as Dictionary)[PerisaiMagnetikRef.SLOT] = baki_perisai
+					klien_p["tool_weapon_dura"] = peta_p
+					klien_p["equip_rev"] = int(klien_p.get("equip_rev", 0)) + 1
+					_klien[id] = klien_p
+					_kotor = true
+					if bool(klien_p.get("pos_dihantar", false)):
+						_simpan_lokasi_klien(id)
+					_hantar_equip_dura(id)
+	if dari_mob and jumlah_hp > 0.0:
 		# Space Suit: tolak 5 durability setiap 1 damage serangan mob (server autoritatif).
 		if _klien.has(id):
 			var per_suit = _klien[id].get("peralatan", {})
 			if typeof(per_suit) == TYPE_DICTIONARY \
 					and str((per_suit as Dictionary).get("body", "")) == DurabilityRef.ID_SUIT:
-				var susut_suit: int = DurabilityRef.susut_kerosakan_suit(jumlah)
+				var susut_suit: int = DurabilityRef.susut_kerosakan_suit(jumlah_hp)
 				if susut_suit > 0:
 					_dur_turun_aurora_klien(id, "body", susut_suit)
 		# Space Helmet: tolak 5 durability setiap 1 damage serangan mob (server autoritatif).
@@ -521,7 +541,7 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 			var per_helm = _klien[id].get("peralatan", {})
 			if typeof(per_helm) == TYPE_DICTIONARY \
 					and str((per_helm as Dictionary).get("head", "")) == DurabilityRef.ID_HELMET:
-				var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(jumlah)
+				var susut_helm: int = DurabilityRef.susut_kerosakan_helmet(jumlah_hp)
 				if susut_helm > 0:
 					_dur_turun_aurora_klien(id, "head", susut_helm)
 		# Basic EVA Jetpack: tolak 5 durability setiap 1 damage serangan mob (server autoritatif).
@@ -529,12 +549,12 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 			var per_jet = _klien[id].get("peralatan", {})
 			if typeof(per_jet) == TYPE_DICTIONARY \
 					and str((per_jet as Dictionary).get("backpack", "")) == DurabilityRef.ID_BACKPACK:
-				var susut_jet: int = DurabilityRef.susut_kerosakan_jetpack(jumlah)
+				var susut_jet: int = DurabilityRef.susut_kerosakan_jetpack(jumlah_hp)
 				if susut_jet > 0:
 					_dur_turun_aurora_klien(id, "backpack", susut_jet)
 	var mati_sebelum := bool(v.get("mati", false))
-	v["hp"] = maxi(int(v["hp"]) - int(jumlah), 0)
-	if jumlah > 0.0:
+	v["hp"] = maxi(int(v["hp"]) - int(jumlah_hp), 0)
+	if jumlah_hp > 0.0:
 		_skill_catat_klien(id, "damage_taken", 1)
 		_hantar_vital(id)
 	v["mati"] = int(v["hp"]) <= 0
@@ -560,8 +580,8 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 		pulih = _vital_cuba_pulih(email, id, v)
 	_vital_kirim_bila_berubah(id, v)
 	return {
-		"perisai": false, "jumlah": jumlah, "hp": int(v["hp"]),
-		"mati": bool(v["mati"]), "pulih": pulih,
+		"perisai": perisai, "baki_perisai": baki_perisai, "jumlah": jumlah_hp,
+		"hp": int(v["hp"]), "mati": bool(v["mati"]), "pulih": pulih,
 	}
 
 ## Siar kesan "kerosakan" kepada semua klien (kilat luka, nombor damage,
@@ -714,6 +734,8 @@ func _slot_sah_tw(id_item: String, slot: String) -> bool:
 		return slot == "drone"
 	if _adalah_alat_tangan_tw(id_item):
 		return slot == "left_hand" or slot == "right_hand"
+	if id_item == ID_MAGNETIC_SHIELD:
+		return slot == PerisaiMagnetikRef.SLOT
 	return false
 
 func _adalah_weapon_tw(id_item: String) -> bool:
@@ -728,6 +750,13 @@ func _data_tool_weapon_server(id_item: String, upgrade = null) -> Dictionary:
 	return hasil_tw
 
 func _data_tool_weapon_asas(id_item: String) -> Dictionary:
+	if id_item == ID_MAGNETIC_SHIELD:
+		return {
+			"id": id_item,
+			"nama": PerisaiMagnetikRef.NAMA,
+			"ikon_path": PerisaiMagnetikRef.IKON_PATH,
+			"scene_path": PerisaiMagnetikRef.SCENE_PATH,
+		}
 	if id_item.begins_with("drone_"):
 		var nama_dron := {
 			"drone_ringan": "Mk I Combat Drone",
@@ -788,7 +817,8 @@ func _equip_aksi_tw(id: int, email: String, klien: Dictionary,
 func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 		id_item: String, slot: String, pakai: bool, dura_pilih: int = -1,
 		uid_pilih: String = "") -> void:
-	if slot != "left_hand" and slot != "right_hand" and slot != "drone":
+	if slot != "left_hand" and slot != "right_hand" and slot != "drone" \
+			and slot != PerisaiMagnetikRef.SLOT:
 		return
 	var tw = klien.get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
@@ -912,7 +942,8 @@ func _equip_aksi_teras(id: int, data: Dictionary) -> void:
 	var klien: Dictionary = _klien[id]
 	var dura_pilih: int = int(data.get("durability", -1))
 	var uid_pilih: String = str(data.get("uid", ""))
-	if slot == "left_hand" or slot == "right_hand" or slot == "drone":
+	if slot == "left_hand" or slot == "right_hand" or slot == "drone" \
+			or slot == PerisaiMagnetikRef.SLOT:
 		_equip_aksi_tw_teras(id, email, klien, id_item, slot, pakai, dura_pilih, uid_pilih)
 		return
 	if slot == "suit":

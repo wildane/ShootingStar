@@ -250,6 +250,8 @@ func _uji_sp() -> void:
 	})
 	EquipSenjataRef.set_slot(p, "right_hand", "item_0043",
 		{"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 67})
+	EquipSenjataRef.set_slot(p, "attachment", "item_0014",
+		{"id": "item_0014", "nama": "Magnetic Shield", "durability": 7})
 	var inv = get_node_or_null("/root/InventoryManager")
 	_isi_inventori_penuh(inv)
 	SaveManager.hapus_slot(SLOT)
@@ -262,10 +264,13 @@ func _uji_sp() -> void:
 	var dura_simpan: Dictionary = pd.get("peralatan_dura", {}) if typeof(pd.get("peralatan_dura", {})) == TYPE_DICTIONARY else {}
 	var tw_simpan: Dictionary = pd.get("tool_weapon_data", {}) if typeof(pd.get("tool_weapon_data", {})) == TYPE_DICTIONARY else {}
 	var tw_rh: Dictionary = tw_simpan.get("right_hand", {}) if typeof(tw_simpan.get("right_hand", {})) == TYPE_DICTIONARY else {}
+	var tw_att: Dictionary = tw_simpan.get("attachment", {}) if typeof(tw_simpan.get("attachment", {})) == TYPE_DICTIONARY else {}
 	_semak(typeof(eq_simpan) == TYPE_DICTIONARY and (eq_simpan as Dictionary) == EQ
 			and int(dura_simpan.get("backpack", -1)) == 79 and int(dura_simpan.get("head", -1)) == 55
 			and int(dura_simpan.get("body", -1)) == 42
 			and int(tw_rh.get("durability", -1)) == 67
+			and str(tw_att.get("id", "")) == "item_0014"
+			and int(tw_att.get("durability", -1)) == 7
 			and typeof(pd.get("gaya_rambut")) != TYPE_STRING and int(pd.get("gaya_rambut", -1)) == 88
 			and int(pd.get("warna_kulit", -1)) == 3 and int(pd.get("warna_rambut", -1)) == 2
 			and not pd.has("suit_dipasang") and not pd.has("suit_dura"),
@@ -295,6 +300,7 @@ func _uji_sp() -> void:
 	SaveManager.pakai_data_player(p2)
 	var eq_pulih: Dictionary = EquipAuroraRef.slot_items(p2)
 	var gun_pulih: Dictionary = EquipSenjataRef.data_slot(p2, "right_hand")
+	var shield_pulih: Dictionary = EquipSenjataRef.data_slot(p2, "attachment")
 	_semak(eq_pulih == EQ
 			and EquipAuroraRef.mask_aktif(p2) == 31
 			and EquipAuroraRef.kepala(p2) == 88
@@ -302,6 +308,8 @@ func _uji_sp() -> void:
 			and EquipAuroraRef.dura_slot(p2, "head") == 55
 			and EquipAuroraRef.dura_slot(p2, "body") == 42
 			and int(gun_pulih.get("durability", -1)) == 67
+			and EquipSenjataRef.item_slot(p2, "attachment") == "item_0014"
+			and int(shield_pulih.get("durability", -1)) == 7
 			and typeof(p2.get_meta("gaya_rambut", null)) == TYPE_INT
 			and int(p2.get_meta("gaya_rambut", -1)) == 88
 			and int(p2.get_meta("warna_kulit", -1)) == 3

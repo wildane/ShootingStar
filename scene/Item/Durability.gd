@@ -51,6 +51,7 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 const PenandaRef := preload("res://scene/Item/PenandaDurability.gd")
 const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
+const PerisaiMagnetikRef := preload("res://scene/astro/PerisaiMagnetik.gd")
 
 static var _uid_kaunter: int = 0
 
@@ -126,9 +127,12 @@ static func cari_indeks_identiti(senarai, data) -> int:
 			return i
 	return -1
 
-## Had durability untuk item ini: 100 asas, Gun berupgrade sehingga 150.
+## Had durability untuk item ini: 100 asas, Gun berupgrade sehingga 150,
+## Magnetic Shield 10.
 static func maks(data) -> int:
 	if typeof(data) == TYPE_DICTIONARY:
+		if str((data as Dictionary).get("id", "")) == ID_SHIELD:
+			return PerisaiMagnetikRef.DURA_MAKS
 		return GunUpgradeRef.maks_dura(data)
 	return MAX
 
@@ -188,7 +192,7 @@ static func pecah_senarai(senarai) -> bool:
 			i += 1
 			continue
 		if not d.has("durability"):
-			d["durability"] = MAX
+			d["durability"] = maks(d)
 			berubah = true
 		var dur: int = nilai(d)
 		pastikan_uid(d)

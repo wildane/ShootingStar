@@ -1100,12 +1100,12 @@ static func _id_untuk_slot(slot: String, id_item: String) -> bool:
 		return EquipSenjataRef.adalah_drone(id_item)
 	if slot == "backpack":
 		return EquipAuroraRef.slot_untuk_id(id_item) == "backpack"
+	if slot == "attachment":
+		return EquipSenjataRef.slot_sah_untuk_id(id_item, "attachment")
 	return false
 
 func _senarai_item_untuk_slot(slot: String) -> Array:
 	var hasil: Array = []
-	if slot == "attachment":
-		return hasil
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return hasil
@@ -1173,7 +1173,7 @@ func _segarkan_expand() -> void:
 		anak.queue_free()
 	var saiz: float = _saiz_petak_expand
 	_butang_unequip.visible = true
-	_butang_unequip.disabled = not ada_equip or _slot_expand == "attachment"
+	_butang_unequip.disabled = not ada_equip
 	# Bila tiada item dan tiada equip: Unequip pudar/kelabu (blur/disabled).
 	_butang_unequip.modulate = Color(0.62, 0.68, 0.74, 0.5) if _butang_unequip.disabled else Color.WHITE
 	_pasang_gaya_petak_expand(_butang_unequip)
@@ -1290,7 +1290,7 @@ func _panel_bantuan(mod: String) -> Control:
 func _pilih_item_expand(slot: String, data: Dictionary) -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
-	if slot == "attachment" or slot == "" or data.is_empty():
+	if slot == "" or data.is_empty():
 		return
 	# Jangan tukar jika salinan dalam slot ialah salinan yang sama atau lebih
 	# tinggi durability daripada salinan yang ditekan. Untuk slot Drone, tekan
@@ -1349,7 +1349,7 @@ func _tekan_unequip() -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
 	var slot: String = _slot_expand
-	if slot == "" or slot == "attachment":
+	if slot == "":
 		return
 	if _id_equipped(slot) == "":
 		return

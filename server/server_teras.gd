@@ -622,6 +622,9 @@ func _normalis_tool_weapon_mp(mentah) -> Dictionary:
 			hasil["left_hand"] = lama_weapon
 	if dron_sah.has(id_drone):
 		hasil["drone"] = id_drone
+	# Magnetic Shield dalam slot Attachment.
+	if str(d.get("attachment", "")).strip_edges().substr(0, 40) == "item_0014":
+		hasil["attachment"] = "item_0014"
 	return hasil
 
 ## Rekod kekal (lokasi + equipment dipakai) untuk satu klien ikut email.

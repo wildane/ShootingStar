@@ -1,14 +1,15 @@
 class_name EquipSenjata
 extends RefCounted
 
-## Logik kongsi SP & MP untuk tiga slot peralatan pemain:
+## Logik kongsi SP & MP untuk slot peralatan pemain:
 ## - left_hand / right_hand: Drill, Pickaxe, Flashlight atau Gun
 ## - drone: Mk I/II/III Combat Drone
+## - attachment: Magnetic Shield
 ## Satu item satu slot. Item yang sedang dipakai tidak lagi berada dalam beg;
 ## unequip mengembalikannya ke beg. Tool/Gun auto masuk Right Hand dahulu,
 ## kemudian Left Hand jika Right Hand sudah berisi.
 
-const SLOTS: Array = ["left_hand", "right_hand", "drone"]
+const SLOTS: Array = ["left_hand", "right_hand", "drone", "attachment"]
 const SLOTS_TANGAN: Array = ["left_hand", "right_hand"]
 const META_SLOT: String = "pilihan_tool_weapon"
 const META_DATA: String = "tool_weapon_data"
@@ -17,6 +18,7 @@ const ID_PISTOL: String = "item_0043"
 const ID_KAPAK: String = "item_0044"
 const ID_GERUDI: String = "item_0045"
 const ID_FLASHLIGHT: String = "item_0047"
+const ID_SHIELD: String = "item_0014"
 const DRONE_IDS: Array = ["drone_ringan", "drone_sederhana", "drone_berat"]
 const IKON_DRON: Texture2D = preload("res://scene/WeaponAttachment/Drone/Image_836.png")
 const IKON_PISTOL: Texture2D = preload("res://scene/Item/0043Pistol/Image_pistol.png")
@@ -27,6 +29,7 @@ const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
+const PerisaiMagnetikRef := preload("res://scene/astro/PerisaiMagnetik.gd")
 
 const DATA_DRONE: Dictionary = {
 	"drone_ringan": {
@@ -43,6 +46,14 @@ const DATA_DRONE: Dictionary = {
 		"nama": "Mk III Combat Drone",
 		"ikon_path": "res://scene/WeaponAttachment/Drone/Image_836.png",
 		"scene_path": "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn",
+	},
+}
+
+const DATA_LAMPIRAN: Dictionary = {
+	"item_0014": {
+		"nama": "Magnetic Shield",
+		"ikon_path": "res://scene/Item/0014MagneticShield/Image_shield.png",
+		"scene_path": "res://scene/Item/0014MagneticShield/MagneticShield.tscn",
 	},
 }
 
@@ -75,6 +86,8 @@ static func nama_paparan(id_item: String) -> String:
 		return str((DATA_DRONE[id_item] as Dictionary).get("nama", ""))
 	if DATA_ALAT.has(id_item):
 		return str((DATA_ALAT[id_item] as Dictionary).get("nama", ""))
+	if DATA_LAMPIRAN.has(id_item):
+		return str((DATA_LAMPIRAN[id_item] as Dictionary).get("nama", ""))
 	return EquipAuroraRef.nama_paparan(id_item)
 
 static func nama_kanonik(id_item: String, nama_lama: String = "Item") -> String:
@@ -95,6 +108,10 @@ static func adalah_drone(id_item: String) -> bool:
 ## Tool/Gun yang sah untuk Left Hand / Right Hand.
 static func adalah_alat_tangan(id_item: String) -> bool:
 	return id_item == ID_PISTOL or id_item == ID_KAPAK or id_item == ID_GERUDI or id_item == ID_FLASHLIGHT
+
+## Magnetic Shield yang sah untuk slot Attachment.
+static func adalah_lampiran(id_item: String) -> bool:
+	return id_item == ID_SHIELD
 
 ## Keserasian lama: dron dan Gun dikira Weapon.
 static func adalah_weapon(id_item: String) -> bool:
@@ -122,6 +139,8 @@ static func slot_untuk_id(id_item: String) -> String:
 		return "drone"
 	if adalah_alat_tangan(id_item):
 		return "right_hand"
+	if adalah_lampiran(id_item):
+		return "attachment"
 	return ""
 
 ## Benar bila `slot` sah untuk id item tersebut (Drone khusus, tool/Gun dua tangan).
@@ -133,6 +152,8 @@ static func slot_sah_untuk_id(id_item: String, slot: String) -> bool:
 		return s == "drone"
 	if adalah_alat_tangan(id_item):
 		return SLOTS_TANGAN.has(s)
+	if adalah_lampiran(id_item):
+		return s == "attachment"
 	return false
 
 ## Auto pilih slot tangan: Right Hand dahulu, kemudian Left Hand.
@@ -157,6 +178,8 @@ static func _normalis_slot(slot: String) -> String:
 			return "right_hand"
 		"drone", "weapon":
 			return "drone"
+		"attachment", "lampiran":
+			return "attachment"
 	return ""
 
 static func _item_meta(pemain: Node) -> Dictionary:
@@ -175,7 +198,7 @@ static func _item_meta(pemain: Node) -> Dictionary:
 
 ## {slot: id_item} yang sedang di-equip pada pemain.
 static func slot_items(pemain: Node) -> Dictionary:
-	var hasil: Dictionary = {"left_hand": "", "right_hand": "", "drone": ""}
+	var hasil: Dictionary = {"left_hand": "", "right_hand": "", "drone": "", "attachment": ""}
 	var ada: Dictionary = _item_meta(pemain)
 	for slot in SLOTS:
 		hasil[slot] = str(ada.get(slot, ""))
@@ -344,10 +367,33 @@ static func pakai_uid_map(pemain: Node, peta) -> void:
 		var u: String = str((peta as Dictionary).get(s, "")) if (peta as Dictionary).has(s) else ""
 		set_uid_slot(pemain, s, u)
 
+## Had durability slot: Magnetic Shield 10, item lain ikut GunUpgrade (100/150).
+static func _maks_dura_data(data) -> int:
+	if typeof(data) == TYPE_DICTIONARY and str((data as Dictionary).get("id", "")) == ID_SHIELD:
+		return PerisaiMagnetikRef.DURA_MAKS
+	return GunUpgradeRef.maks_dura(data)
+
 ## Data item lalai jika snapshot penuh tiada (cth. selepas relog MP).
 static func data_lalai(id_item: String) -> Dictionary:
 	if id_item.is_empty():
 		return {}
+	if DATA_LAMPIRAN.has(id_item):
+		var l: Dictionary = DATA_LAMPIRAN[id_item]
+		var ikon_l: Texture2D = null
+		var laluan_l: String = str(l.get("ikon_path", ""))
+		if laluan_l != "" and ResourceLoader.exists(laluan_l):
+			var tex_l = load(laluan_l)
+			if tex_l is Texture2D:
+				ikon_l = tex_l as Texture2D
+		return {
+			"id": id_item,
+			"nama": str(l.get("nama", id_item)),
+			"ikon": ikon_l,
+			"ikon_path": laluan_l,
+			"scene_path": str(l.get("scene_path", "")),
+			"kuantiti": 1,
+			"durability": PerisaiMagnetikRef.DURA_MAKS,
+		}
 	if DATA_DRONE.has(id_item):
 		var d: Dictionary = DATA_DRONE[id_item]
 		return {
@@ -407,7 +453,7 @@ static func _data_bersih(data: Dictionary, id_item: String) -> Dictionary:
 		"durability": maxi(0, int(data.get("durability", lalai.get("durability", 100)))),
 	}
 	GunUpgradeRef.tampal_upgrade(hasil, data)
-	hasil["durability"] = clampi(int(hasil.get("durability", 100)), 0, GunUpgradeRef.maks_dura(hasil))
+	hasil["durability"] = clampi(int(hasil.get("durability", 100)), 0, _maks_dura_data(hasil))
 	var u_data: String = str(data.get("uid", ""))
 	if u_data != "" and u_data != "<null>":
 		hasil["uid"] = u_data
@@ -472,8 +518,7 @@ static func set_dura_slot(pemain: Node, slot: String, dura: int) -> void:
 	var d: Dictionary = peta.get(s, {})
 	if d.is_empty():
 		return
-	var maks_d: int = 100 + GunUpgradeRef.level_dura(d) * GunUpgradeRef.BONUS_SETIAP_LEVEL if str(d.get("id", "")) == GunUpgradeRef.ID_GUN else 100
-	d["durability"] = clampi(dura, 0, maks_d)
+	d["durability"] = clampi(dura, 0, _maks_dura_data(d))
 	peta[s] = d
 	pemain.set_meta(META_DATA, peta)
 
@@ -613,7 +658,7 @@ static func data_untuk_simpan(pemain: Node) -> Dictionary:
 			"nama": nama_kanonik(id_slot, str(d.get("nama", ""))),
 			"ikon_path": str(d.get("ikon_path", "")),
 			"scene_path": str(d.get("scene_path", "")),
-			"durability": clampi(int(d.get("durability", 100)), 0, GunUpgradeRef.maks_dura(d)),
+			"durability": clampi(int(d.get("durability", 100)), 0, _maks_dura_data(d)),
 		}
 		if id_slot == GunUpgradeRef.ID_GUN:
 			GunUpgradeRef.tampal_upgrade(entri_simpan, d)

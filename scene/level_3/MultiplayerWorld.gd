@@ -1158,7 +1158,7 @@ func _on_world_update(players: Dictionary) -> void:
 		if data.has("tool_weapon") and typeof(data.get("tool_weapon")) == TYPE_DICTIONARY:
 			var tw_baru: Dictionary = {}
 			var tw_mentah: Dictionary = data.get("tool_weapon", {})
-			for slot in ["left_hand", "right_hand", "drone"]:
+			for slot in ["left_hand", "right_hand", "drone", "attachment"]:
 				var id_tw: String = str(tw_mentah.get(slot, ""))
 				if id_tw != "":
 					tw_baru[slot] = id_tw
@@ -3611,7 +3611,7 @@ func _main_kesan_upgrade_station_hapus(data: Dictionary) -> void:
 					var ikon = null
 					var ipath := str(d.get("ikon_path", ""))
 					if ipath != "":
-						icon = load(ipath)
+						ikon = load(ipath)
 					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
 				if kos.size() > 0:
 					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
@@ -5064,7 +5064,8 @@ func _main_kesan_kerosakan(data: Dictionary) -> void:
 		hc.call("set_ikon_mati_aktif", true)
 	var perisai := bool(data.get("perisai", false))
 	if perisai:
-		hc.call("papar_kesan_kerosakan", 0.0, true, int(data.get("baki_perisai", 0)), "", true)
+		hc.call("papar_kesan_kerosakan", float(data.get("jumlah", 0.0)), true,
+			int(data.get("baki_perisai", 0)), str(data.get("pulih", "")), bool(data.get("mati", false)))
 	else:
 		hc.call("papar_kesan_kerosakan", float(data.get("jumlah", 0.0)), false, 0,
 			str(data.get("pulih", "")), bool(data.get("mati", false)))

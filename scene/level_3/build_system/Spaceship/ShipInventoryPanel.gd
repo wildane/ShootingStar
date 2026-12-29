@@ -160,7 +160,7 @@ var _sedang_tukar_paparan: bool = false
 var _kotak_slot_ganti: GridContainer = null
 var _slot_ganti: Dictionary = {}
 ## Item dalam beg yang dipilih untuk slot Tool / Weapon (id item, "" = kosong).
-var _pilihan_tool_weapon: Dictionary = {"left_hand": "", "right_hand": "", "drone": ""}
+var _pilihan_tool_weapon: Dictionary = {"left_hand": "", "right_hand": "", "drone": "", "attachment": ""}
 var tab_aktif: String = "inventori"
 var lapisan_rename: Control = null
 var input_nama_kapal: LineEdit = null
@@ -247,7 +247,7 @@ var _teks_butiran_semasa: String = ""
 func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
 	mod_sumber = mod
-	_pilihan_tool_weapon = {"left_hand": "", "right_hand": "", "drone": ""}
+	_pilihan_tool_weapon = {"left_hand": "", "right_hand": "", "drone": "", "attachment": ""}
 	if mod_sumber == MOD_TOOLS_WEAPON or adalah_mod_pemain(mod_sumber):
 		_muat_pilihan_weapon()
 	if adalah_mod_pemain(mod_sumber):
@@ -2702,6 +2702,8 @@ func _hantar_pindah_mp(id: String, jumlah: int, arah: String, drag: bool = false
 func _slot_auto_untuk_id(id_item: String) -> String:
 	if EquipSenjataRef.adalah_drone(id_item):
 		return "drone"
+	if EquipSenjataRef.adalah_lampiran(id_item):
+		return EquipSenjataRef.slot_untuk_id(id_item)
 	if EquipSenjataRef.adalah_alat_tangan(id_item):
 		return EquipSenjataRef.slot_tangan_auto(_pemain_tempatan(), id_item)
 	return ""
@@ -2709,12 +2711,12 @@ func _slot_auto_untuk_id(id_item: String) -> String:
 func _slot_dipakai_untuk_id(id_item: String) -> String:
 	if id_item.is_empty():
 		return ""
-	for s in ["right_hand", "left_hand", "drone"]:
+	for s in ["attachment", "right_hand", "left_hand", "drone"]:
 		if str(_pilihan_tool_weapon.get(s, "")) == id_item:
 			return str(s)
 	var pemain := _pemain_tempatan()
 	if pemain != null:
-		for s in ["right_hand", "left_hand", "drone"]:
+		for s in ["attachment", "right_hand", "left_hand", "drone"]:
 			if EquipSenjataRef.item_slot(pemain, str(s)) == id_item:
 				return str(s)
 	return ""
@@ -2746,7 +2748,8 @@ func _pilih_untuk_slot_tool_weapon(data: Dictionary) -> void:
 func _boleh_equip_tw_dari_pemain(id_item: String) -> bool:
 	if id_item.is_empty():
 		return false
-	if EquipSenjataRef.adalah_drone(id_item) or EquipSenjataRef.adalah_alat_tangan(id_item):
+	if EquipSenjataRef.adalah_drone(id_item) or EquipSenjataRef.adalah_alat_tangan(id_item) \
+			or EquipSenjataRef.adalah_lampiran(id_item):
 		return true
 	var pemain := _pemain_tempatan()
 	if pemain != null and EquipSenjataRef.ada_di_slot(pemain, id_item):
