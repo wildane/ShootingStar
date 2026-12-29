@@ -1,7 +1,8 @@
 extends Node2D
 
 ## Ujian headless Broken Wall Console TheAquaHusk:
-## - Art broken_console_top.webp (600x520) dan shader gelap/kabur -> terang.
+## - Art broken_console_top.webp top-view nipis (640x240, paparan 16x6 px) dengan
+##   latar lut sinar; shader gelap/kabur -> terang + Glow cyan hanya bila disuluh.
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
 ## - Dalam kawasan gelap TheAquaHusk, konsol boleh di-harvest bila disuluh
@@ -199,20 +200,29 @@ func _jalan() -> void:
 	var tex := load("res://scene/Area/TheAquaHusk/broken_console_top.webp") as Texture2D
 	var tex_img: Image = tex.get_image() if tex != null else null
 	var lut_sinar: bool = tex_img != null and tex_img.detect_alpha() \
-			and tex_img.get_pixel(0, 0).a < 0.05 and tex_img.get_pixel(599, 519).a < 0.05 \
-			and tex_img.get_pixel(300, 260).a > 0.9
-	_semak(tex != null and tex.get_size() == Vector2(600.0, 520.0) and lut_sinar,
-		"K1: Art broken_console_top.webp 600x520 dengan latar lut sinar (tiada kotak hitam keliling)")
+			and tex_img.get_pixel(0, 0).a < 0.05 and tex_img.get_pixel(639, 239).a < 0.05 \
+			and tex_img.get_pixel(320, 120).a > 0.9
+	var nisbah_panel: float = 0.0
+	if tex != null and tex.get_size().y > 0.0:
+		nisbah_panel = tex.get_size().x / tex.get_size().y
+	_semak(tex != null and tex.get_size() == Vector2(640.0, 240.0) and lut_sinar \
+			and nisbah_panel > 2.5,
+		"K1: Art broken_console_top.webp top-view nipis 640x240 (nisbah 2.67) dengan latar lut sinar")
 	var k0 := KONSOL.instantiate() as Area2D
 	add_child(k0)
 	await get_tree().process_frame
 	var spr0 := k0.get_node_or_null("Sprite2D") as Sprite2D
 	var mat0 := _material(k0)
 	var saiz_spr0: Vector2 = spr0.texture.get_size() * spr0.scale if spr0 != null and spr0.texture != null else Vector2.ZERO
+	var glow0 := k0.get_node_or_null("Glow") as ColorRect
+	var mat_glow0 := glow0.material as ShaderMaterial if glow0 != null else null
 	_semak(spr0 != null and spr0.texture == tex \
-			and spr0.scale.is_equal_approx(Vector2(0.2, 0.2)) \
-			and saiz_spr0.is_equal_approx(Vector2(120.0, 104.0)),
-		"K2: Nod BrokenWallConsole scale 0.2 pada tekstur 600x520 = saiz 120x104")
+			and spr0.scale.is_equal_approx(Vector2(0.025, 0.025)) \
+			and saiz_spr0.is_equal_approx(Vector2(16.0, 6.0)),
+		"K2: Nod BrokenWallConsole scale 0.025 pada tekstur 640x240 = saiz 16x6 px (lebih kecil daripada player)")
+	_semak(glow0 != null and mat_glow0 != null \
+			and not glow0.visible and float(mat_glow0.get_shader_parameter("keamatan")) < 0.05,
+		"K2b: Lapisan Glow cyan ada tetapi tersembunyi dalam keadaan gelap")
 	var drop0 := k0.get_node_or_null("DropComponent")
 	var senarai0: Array = drop0.get("drop_scenes") if drop0 != null else []
 	var pct0: Array = drop0.get("drop_percentages") if drop0 != null else []
@@ -366,13 +376,13 @@ func _jalan() -> void:
 			if absf(angle_difference((k as Node2D).global_rotation, marker.global_rotation)) > 0.001:
 				saiz_rot_sah = false
 		var spr_k := (k as Node).get_node_or_null("Sprite2D") as Sprite2D
-		if spr_k == null or not spr_k.scale.is_equal_approx(Vector2(0.2, 0.2)) \
-				or not (spr_k.texture.get_size() * spr_k.scale).is_equal_approx(Vector2(120.0, 104.0)):
+		if spr_k == null or not spr_k.scale.is_equal_approx(Vector2(0.025, 0.025)) \
+				or not (spr_k.texture.get_size() * spr_k.scale).is_equal_approx(Vector2(16.0, 6.0)):
 			saiz_rot_sah = false
 		if not bool(luas.call("dalam_kawasan", (k as Node2D).global_position)):
 			semua_dalam_kawasan = false
 	_semak(aktif_sah and setiap_titik_sah and saiz_rot_sah,
-		"K13b: 3-5 konsol aktif rawak, tersebar satu titik setiap satu, saiz 120x104, rotasi ikut dinding")
+		"K13b: 3-5 konsol aktif rawak, tersebar satu titik setiap satu, saiz 16x6, rotasi ikut dinding")
 	_semak(semua_dalam_kawasan,
 		"K13c: Semua konsol spawn dalam kawasan gelap TheAquaHusk")
 	var konsol := aktif_k[0] as Area2D if not aktif_k.is_empty() else null
@@ -382,10 +392,14 @@ func _jalan() -> void:
 		konsol.set_process(false)
 		konsol.call("_kemas_kini_cahaya")
 	var bahan := _material(konsol) if konsol != null else null
+	var glow_k := konsol.get_node_or_null("Glow") as ColorRect if konsol != null else null
+	var mat_glow_k := glow_k.material as ShaderMaterial if glow_k != null else null
 	_semak(bahan != null and not bool(konsol.get("disuluh")) \
 			and float(bahan.get_shader_parameter("kabur")) > 0.9 \
-			and float(bahan.get_shader_parameter("kecerahan")) <= 0.9,
-		"K14: Tanpa suluhan konsol kekal gelap + kabur")
+			and float(bahan.get_shader_parameter("kecerahan")) <= 0.9 \
+			and glow_k != null and not glow_k.visible \
+			and mat_glow_k != null and float(mat_glow_k.get_shader_parameter("keamatan")) < 0.05,
+		"K14: Tanpa suluhan konsol kekal gelap + kabur, Glow cyan padam")
 	var p_fl := _buat_pemain()
 	p_fl.global_position = konsol.global_position + Vector2(30.0, 0.0) if konsol != null else Vector2.ZERO
 	var spr_base := p_fl.get_node("SpriteBase") as Node2D
@@ -400,8 +414,11 @@ func _jalan() -> void:
 		konsol.call("_kemas_kini_cahaya")
 	_semak(kena_suluh and konsol != null and bool(konsol.get("disuluh")) \
 			and bahan != null and float(bahan.get_shader_parameter("kabur")) < 0.05 \
-			and float(bahan.get_shader_parameter("kecerahan")) > 1.0,
-			"K15: Disuluh kon Flashlight -> konsol terang + tajam (kabur 0)")
+			and float(bahan.get_shader_parameter("kecerahan")) > 1.0 \
+			and glow_k != null and glow_k.visible \
+			and mat_glow_k != null and float(mat_glow_k.get_shader_parameter("keamatan")) > 0.9 \
+			and glow_k.size.is_equal_approx(Vector2(64.0, 18.0)),
+			"K15: Disuluh kon Flashlight -> konsol terang + tajam (kabur 0) dan Glow cyan menyala (64x18)")
 	# Keluar cahaya: pusing belakang -> gelap semula.
 	EquipRef.set_slot(p_fl, "right_hand", "", {})
 	await get_tree().process_frame
@@ -410,8 +427,10 @@ func _jalan() -> void:
 	if konsol != null:
 		konsol.call("_kemas_kini_cahaya")
 	_semak(konsol != null and not bool(konsol.get("disuluh")) \
-			and float(bahan.get_shader_parameter("kabur")) > 0.9,
-		"K16: Flashlight ditanggalkan -> konsol gelap + kabur semula")
+			and float(bahan.get_shader_parameter("kabur")) > 0.9 \
+			and glow_k != null and not glow_k.visible \
+			and mat_glow_k != null and float(mat_glow_k.get_shader_parameter("keamatan")) < 0.05,
+		"K16: Flashlight ditanggalkan -> konsol gelap + kabur semula dan Glow padam")
 	p_fl.queue_free()
 	luas.queue_free()
 	await get_tree().process_frame
@@ -622,7 +641,7 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		cermin_sah = n202.global_position.distance_to(Vector2(500.0, 420.0)) < 0.1 \
 			and absf(angle_difference(n202.global_rotation, PI * 0.5)) < 0.001 \
 			and int(n202.get("baki_ketukan")) == 4 \
-			and spr202 != null and spr202.scale.is_equal_approx(Vector2(0.2, 0.2))
+			and spr202 != null and spr202.scale.is_equal_approx(Vector2(0.025, 0.025))
 	data_konsol[1]["baki"] = 2
 	data_konsol.remove_at(2)
 	mw.call("_on_dunia_update", {"type": "dunia", "meteorit": [], "konsol": data_konsol})

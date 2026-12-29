@@ -4,6 +4,7 @@ extends Area2D
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
 const ShaderRef := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.gdshader")
+const GlowShaderRef := preload("res://scene/Area/TheAquaHusk/BrokenWallConsoleGlow.gdshader")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 ## Konsol dinding rosak TheAquaHusk.
@@ -18,8 +19,10 @@ const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 ## - Bila habis, BrokenWallConsoleSpawner membuang konsol selepas animasi dan
 ##   spawn semula di titik dinding rawak selepas respawn_time (SP & server MP
 ##   guna spawner yang sama; klien MP ikut state server).
-## - Gelap/kabur dalam kawasan gelap TheAquaHusk; terang/tajam bila disuluh
-##   kon Flashlight melalui KegelapanAquaHusk.disuluh_flashlight().
+## - Art top-view nipis (16x6 px, lebih kecil daripada player); panel hampir
+##   tak nampak dalam gelap. Bila disuluh kon Flashlight melalui
+##   KegelapanAquaHusk.disuluh_flashlight(): terang/tajam, skrin cyan menyala
+##   dan lapisan Glow memancar cyan ke kiri/kanan dari celah skrin.
 ## - SP dan MP berkongsi logik ketukan/roll DropComponent yang sama (lihat
 ##   DropComponent.gulung_scene dan BrokenWallConsole.gulung_drop_server).
 
@@ -45,7 +48,7 @@ const JEJARI_BADAN_PEMAIN: float = 6.0
 @export var bunyi_item: String = BUNYI_ITEM
 @export var masa_animasi: float = 0.45
 @export var kecerahan_gelap: float = 0.85
-@export var kecerahan_terang: float = 1.25
+@export var kecerahan_terang: float = 3.2
 
 ## Keadaan semasa untuk ujian/UI: true bila konsol sedang disuluh Flashlight.
 var disuluh: bool = false
@@ -67,6 +70,7 @@ var _rotasi_asal: float = 0.0
 var _tween_anim: Tween = null
 
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
+@onready var _glow: ColorRect = get_node_or_null("Glow") as ColorRect
 
 
 func _ready() -> void:
@@ -75,6 +79,7 @@ func _ready() -> void:
 		_skala_asal = _sprite.scale
 		_rotasi_asal = _sprite.rotation
 		_sediakan_material()
+	_kemas_kini_glow(false)
 	if NetworkManager.aktif or NetworkManager.mod_server:
 		# Klien MP & server: sentuhan tidak diurus oleh collision tempatan.
 		# Klien MP menghantar `konsol_harvest` melalui MultiplayerWorld.
@@ -94,6 +99,28 @@ func _sediakan_material() -> void:
 	bahan.set_shader_parameter("kabur", 1.0)
 	bahan.set_shader_parameter("kecerahan", kecerahan_gelap)
 	_sprite.material = bahan
+
+
+func _sediakan_glow() -> void:
+	if _glow == null:
+		return
+	if _glow.material is ShaderMaterial:
+		return
+	var bahan := ShaderMaterial.new()
+	bahan.shader = GlowShaderRef
+	bahan.set_shader_parameter("keamatan", 0.0)
+	_glow.material = bahan
+
+
+## Lapisan glow cyan hanya menyala bila konsol disuluh Flashlight/lampu Gun.
+func _kemas_kini_glow(nilai: bool) -> void:
+	if _glow == null:
+		return
+	_sediakan_glow()
+	_glow.visible = nilai
+	var bahan := _glow.material as ShaderMaterial
+	if bahan != null:
+		bahan.set_shader_parameter("keamatan", 1.0 if nilai else 0.0)
 
 
 ## Benar hanya dalam singleplayer; klien MP guna mesej konsol_harvest ke
@@ -139,6 +166,7 @@ func _kemas_kini_cahaya() -> void:
 ## Tetapkan keadaan gelap/kabur atau terang/tajam pada shader konsol.
 func set_disuluh_flashlight(nilai: bool) -> void:
 	disuluh = nilai
+	_kemas_kini_glow(nilai)
 	if _sprite == null:
 		return
 	_sediakan_material()
@@ -325,11 +353,11 @@ func _buat_percikan() -> void:
 	p.initial_velocity_min = 30.0
 	p.initial_velocity_max = 95.0
 	p.gravity = Vector2(0, 60)
-	p.scale_amount_min = 3.0
-	p.scale_amount_max = 6.0
+	p.scale_amount_min = 1.2
+	p.scale_amount_max = 2.4
 	p.color = Color(1.0, 0.78, 0.25, 1.0)
-	# Titik luka/wayar tercabut pada art: sebelah kanan bawah panel.
-	p.position = Vector2(28.0, 18.0)
+	# Titik luka/wayar tercabut pada art top-view: sudut kanan bawah panel kecil.
+	p.position = Vector2(4.0, 1.5)
 	p.z_index = 2
 	add_child(p)
 	p.emitting = true

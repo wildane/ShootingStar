@@ -8,13 +8,19 @@
 [ext_resource type="PackedScene" path="res://scene/Item/0050Fuse/Fuse.tscn" id="6_fuse"]
 [ext_resource type="PackedScene" path="res://scene/Item/0051Battery/Battery.tscn" id="7_battery"]
 [ext_resource type="PackedScene" path="res://scene/Item/0048ElectronicComponent/ElectronicComponent.tscn" id="8_electronic"]
+[ext_resource type="Shader" path="res://scene/Area/TheAquaHusk/BrokenWallConsoleGlow.gdshader" id="9_glow_shader"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_konsol"]
 shader = ExtResource("3_shader")
 shader_parameter/kabur = 1.0
 shader_parameter/kecerahan = 0.85
 shader_parameter/saiz_kabur = 3.0
-shader_parameter/warna_gelap = Color(0.72, 0.78, 0.9, 1)
+shader_parameter/warna_gelap = Color(0.72, 0.82, 0.95, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glow"]
+shader = ExtResource("9_glow_shader")
+shader_parameter/keamatan = 0.0
+shader_parameter/warna = Color(0.16, 0.9, 1, 1)
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_sentuk"]
 radius = 44.0
@@ -29,9 +35,18 @@ script = ExtResource("1_konsol")
 sela_harvest = 1.0
 jumlah_roll_drop = 1
 
+[node name="Glow" type="ColorRect" parent="."]
+show_behind_parent = true
+material = SubResource("ShaderMaterial_glow")
+offset_left = -32.0
+offset_top = -9.0
+offset_right = 32.0
+offset_bottom = 9.0
+mouse_filter = 2
+
 [node name="Sprite2D" type="Sprite2D" parent="."]
 material = SubResource("ShaderMaterial_konsol")
-scale = Vector2(0.2, 0.2)
+scale = Vector2(0.025, 0.025)
 texture = ExtResource("2_art")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
