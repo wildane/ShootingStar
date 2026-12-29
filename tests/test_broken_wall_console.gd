@@ -5,7 +5,7 @@ extends Node2D
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
 ## - Dalam kawasan gelap TheAquaHusk, konsol boleh di-harvest bila disuluh
-##   Flashlight + satu tangan kosong (SP & MP); selain itu disekat.
+##   Flashlight atau lampu Gun + satu tangan kosong (SP & MP); selain itu disekat.
 ## - Ketukan macam meteor: 5 ketukan, 1 item setiap ketukan (jumlah 5),
 ##   ketukan pertama serta-merta kemudian setiap 1 saat; animasi percikan api
 ##   + SFX scrap/logam + chime dapat_item; konsol habis selepas 5 ketukan.
@@ -28,6 +28,7 @@ const FAIL_INVENTORI := "user://pemain_inventori.json"
 const POS_AREA := Vector2(-312.0, -992.0)
 const POS_KONSOL_LOKAL := Vector2(174.0, 150.0)
 const ID_FLASHLIGHT := "item_0047"
+const ID_GUN := "item_0043"
 const ID_KAPAK := "item_0044"
 
 
@@ -688,6 +689,42 @@ func _uji_klien_mp_gelap() -> void:
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(not sentuh.has(1) and pk.has_meta("suluhan_tolak_masa"),
 		"C2d: Klien MP tidak hantar konsol_harvest dan papar popup bila konsol tidak disuluh dalam gelap")
+	# Lampu Gun kanan + tangan kiri kosong: klien MP hantar konsol_harvest.
+	if spr != null:
+		spr.rotation = 0.0
+	EquipRef.set_slot_items(pk, {"right_hand": ID_GUN},
+		{"right_hand": {"id": ID_GUN, "durability": 100, "lamp": true}})
+	await _tunggu(50)
+	kaw.call("_kemas_kini", 0.05)
+	_semak(str(kaw.get("_sumber_jenis")) == "gun" \
+			and bool(kaw.call("disuluh_flashlight", konsol.global_position)),
+		"C2e: Lampu Gun kanan menyuluh konsol dalam kawasan gelap")
+	sentuh.clear()
+	pk.remove_meta("suluhan_tolak_masa")
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(sentuh.has(1),
+		"C2f: Klien MP hantar konsol_harvest bila konsol disuluh lampu Gun kanan + tangan kiri kosong")
+	# Lampu Gun kiri + tangan kanan kosong.
+	sentuh.clear()
+	EquipRef.set_slot_items(pk, {"left_hand": ID_GUN},
+		{"left_hand": {"id": ID_GUN, "durability": 100, "lamp": true}})
+	await _tunggu(50)
+	kaw.call("_kemas_kini", 0.05)
+	_semak(bool(kaw.call("disuluh_flashlight", konsol.global_position)),
+		"C2g: Lampu Gun kiri menyuluh konsol dalam kawasan gelap")
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(sentuh.has(1),
+		"C2h: Klien MP hantar konsol_harvest bila konsol disuluh lampu Gun kiri + tangan kanan kosong")
+	# Gun tanpa lampu: tidak hantar + popup.
+	sentuh.clear()
+	EquipRef.set_slot_items(pk, {"left_hand": ID_GUN},
+		{"left_hand": {"id": ID_GUN, "durability": 100}})
+	await _tunggu(50)
+	kaw.call("_kemas_kini", 0.05)
+	pk.remove_meta("suluhan_tolak_masa")
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(not sentuh.has(1) and pk.has_meta("suluhan_tolak_masa"),
+		"C2i: Klien MP tidak hantar konsol_harvest dan papar popup bila Gun tanpa lampu")
 	kaw.queue_free()
 	mw.queue_free()
 	pk.queue_free()
@@ -767,6 +804,16 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		"M3c: Server suluh konsol dengan Flashlight klien (hadap kiri ke konsol)")
 	_semak(not SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
 		"M3d: Server benarkan harvest konsol dalam gelap bila disuluh Flashlight")
+	# Lampu Gun kanan + tangan kiri kosong juga menyuluh konsol.
+	srv._klien[1]["tool_weapon"] = {"right_hand": ID_GUN}
+	srv._klien[1]["tool_weapon_upgrade"] = {"right_hand": {"lamp": true}}
+	srv._klien[1]["tool_weapon_dura"] = {"right_hand": 100}
+	_semak(SuluhanRef.server_tembakan_boleh(srv, 1, konsol.global_position, "right_hand") \
+			and not SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
+		"M3e: Server benarkan konsol disuluh lampu Gun kanan + tangan kiri kosong")
+	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	srv._klien[1]["tool_weapon_upgrade"] = {}
+	srv._klien[1]["tool_weapon_dura"] = {}
 	ws.mesej.clear()
 	srv.call("_lombong_konsol", 1, 1)
 	var inv: Array = srv.call("_konteks_inventori_email", email)

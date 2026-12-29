@@ -6,8 +6,8 @@ extends RefCounted
 ##   sedang menembak itu sendiri bila pemain atau sasaran berada dalam gelap.
 ## - Harvest/scrap dan lombong/gali batu disekat sepenuhnya dalam kawasan
 ##   gelap, walaupun sasaran berada dalam suluhan. Pengecualian: Broken Wall
-##   Console boleh di-harvest bila disuluh Flashlight (tangan kosong disemak
-##   berasingan).
+##   Console boleh di-harvest bila disuluh Flashlight atau lampu Gun (mana-mana
+##   tangan yang memegangnya; tangan kosong disemak berasingan).
 ## - Server MP menggunakan peraturan yang sama melalui state klien.
 
 const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
@@ -116,14 +116,20 @@ static func aksi_disekat_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
 	return ada_dalam_gelap(pemain, pos_sasaran)
 
 ## Broken Wall Console dalam gelap: boleh di-harvest bila konsol disuluh
-## Flashlight yang berfungsi (logik suluhan tembakan yang sama). Tangan kosong
+## Flashlight atau lampu Gun yang berfungsi (logik suluhan tembakan yang sama).
+## Lampu Gun diterima dari mana-mana tangan yang memegangnya. Tangan kosong
 ## disemak berasingan oleh pemanggil. Pulang true bila masih perlu disekat.
 static func konsol_disekat_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
 	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
 		return false
 	if not ada_dalam_gelap(pemain, pos_sasaran):
 		return false
-	return not tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "")
+	# Cuba kedua-dua tangan: Flashlight diterima tanpa ikut tangan, lampu Gun
+	# pula hanya untuk tangan yang benar-benar memegang Gun berlampu itu.
+	if tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "left_hand") \
+			or tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "right_hand"):
+		return false
+	return true
 
 static func pemain_tempatan_dari(nod: Node) -> Node2D:
 	if nod == null or not is_instance_valid(nod) or not nod.is_inside_tree():
@@ -427,7 +433,8 @@ static func server_tolak_aksi_gelap(server: Object, id_klien: int, aksi: String,
 	return true
 
 ## Padanan server untuk Broken Wall Console: dalam gelap hanya disekat bila
-## konsol tidak disuluh Flashlight klien (logik sama server_tembakan_boleh).
+## konsol tidak disuluh Flashlight atau lampu Gun klien (logik sama
+## server_tembakan_boleh; lampu Gun diterima dari mana-mana tangan).
 static func server_konsol_disekat_gelap(server: Object, id_klien: int,
 		pos_sasaran: Vector2) -> bool:
 	if server == null:
@@ -438,4 +445,7 @@ static func server_konsol_disekat_gelap(server: Object, id_klien: int,
 	var klien: Dictionary = (semua as Dictionary)[id_klien]
 	if not server_ada_dalam_gelap(server, klien, pos_sasaran):
 		return false
-	return not server_tembakan_boleh(server, id_klien, pos_sasaran, "")
+	if server_tembakan_boleh(server, id_klien, pos_sasaran, "left_hand") \
+			or server_tembakan_boleh(server, id_klien, pos_sasaran, "right_hand"):
+		return false
+	return true

@@ -3,7 +3,7 @@ extends Node2D
 ## Ujian headless peraturan kawasan gelap TheAquaHusk:
 ## - Tembak mob hanya kena bila mob dalam suluhan Flashlight.
 ## - Harvest/scrap/lombong disekat dalam gelap walaupun sasaran disuluh,
-##   kecuali Broken Wall Console yang disuluh Flashlight (SP & MP).
+##   kecuali Broken Wall Console yang disuluh Flashlight atau lampu Gun (SP & MP).
 ## - Ambil item/beg dan panel BegBarang/Storage masih boleh dibuka.
 ## - SP dan server MP guna logik sama (server tolak + status_popup).
 ## - Pemain di luar kawasan gelap kekal boleh menembak/melombong seperti biasa.
@@ -125,6 +125,10 @@ func _kemas_kawasan() -> void:
 		_kaw.call("_kemas_kini", 0.05)
 
 
+func _data_gun_lampu() -> Dictionary:
+	return {"id": ID_GUN, "durability": 100, "lamp": true, "uid": "gun-lampu-aqua"}
+
+
 func _buat_mob(pos: Vector2, hp: int = 10) -> MobUji:
 	var m := MobUji.new()
 	m.hp = hp
@@ -234,6 +238,56 @@ func _uji_sp() -> void:
 	_semak(_ada_popup_gelap() or _pemain.has_meta("suluhan_tolak_masa"),
 		"SP11d: popup tolak gelap dipaparkan untuk konsol tanpa suluhan")
 	konsol.queue_free()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	await _tunggu(30)
+
+	# Broken Wall Console disuluh lampu Gun (mana-mana tangan) + satu tangan kosong.
+	var konsol_gun := KONSOL.instantiate() as Node2D
+	add_child(konsol_gun)
+	konsol_gun.global_position = Vector2(200.0, 235.0)
+	konsol_gun.set_process(false)
+	var spr_sp := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if spr_sp != null:
+		spr_sp.rotation = 0.0
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_GUN}, {"right_hand": _data_gun_lampu()})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_semak(bool(_kaw.get("lampu_menyala")) and str(_kaw.get("_sumber_jenis")) == "gun" \
+			and str(_kaw.get("_tangan_lampu_gun")) == "right_hand" \
+			and bool(_kaw.call("disuluh_flashlight", konsol_gun.global_position)),
+		"SP11e: lampu Gun kanan menyuluh konsol dalam gelap")
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var baki_gun_kanan := int(konsol_gun.get("baki_ketukan"))
+	_semak(bool(konsol_gun.call("harvest", _pemain)) \
+			and int(konsol_gun.get("baki_ketukan")) == baki_gun_kanan - 1 \
+			and not _pemain.has_meta("suluhan_tolak_masa"),
+		"SP11f: harvest konsol dengan Gun berlampu kanan + tangan kiri kosong dibenarkan")
+	await _tunggu(20)
+	# Tangan kiri pegang Gun berlampu, tangan kanan kosong.
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_GUN}, {"left_hand": _data_gun_lampu()})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_semak(bool(_kaw.get("lampu_menyala")) and str(_kaw.get("_tangan_lampu_gun")) == "left_hand" \
+			and bool(_kaw.call("disuluh_flashlight", konsol_gun.global_position)),
+		"SP11g: lampu Gun kiri menyuluh konsol dalam gelap")
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var baki_gun_kiri := int(konsol_gun.get("baki_ketukan"))
+	_semak(bool(konsol_gun.call("harvest", _pemain)) \
+			and int(konsol_gun.get("baki_ketukan")) == baki_gun_kiri - 1,
+		"SP11h: harvest konsol dengan Gun berlampu kiri + tangan kanan kosong dibenarkan")
+	await _tunggu(20)
+	# Gun tanpa lampu: tetap disekat + popup.
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_GUN},
+		{"left_hand": {"id": ID_GUN, "durability": 100}})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var baki_gun_tanpa := int(konsol_gun.get("baki_ketukan"))
+	_semak(not bool(konsol_gun.call("harvest", _pemain)) \
+			and int(konsol_gun.get("baki_ketukan")) == baki_gun_tanpa \
+			and _pemain.has_meta("suluhan_tolak_masa"),
+		"SP11i: Gun tanpa lampu tidak menyuluh konsol -> harvest disekat + popup")
+	konsol_gun.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(30)
 
@@ -456,6 +510,60 @@ func _uji_server() -> void:
 	klien["rot_visual"] = 0.0
 	_semak(SuluhanRef.server_aksi_disekat(srv, klien, konsol.global_position),
 		"MP7: server_aksi_disekat umum kekal sekat harvest lain dalam gelap walaupun disuluh")
+
+	# Konsol disuluh lampu Gun: mana-mana tangan yang memegang Gun berlampu.
+	klien["tool_weapon"] = {"left_hand": ID_GUN}
+	klien["tool_weapon_upgrade"] = {"left_hand": {"lamp": true}}
+	klien["tool_weapon_dura"] = {"left_hand": 100}
+	klien["konsol_id"] = 0
+	klien["konsol_masa"] = 0.0
+	_semak(SuluhanRef.server_tembakan_boleh(srv, 1, konsol.global_position, "left_hand") \
+			and not SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
+		"MP7a: server benarkan konsol disuluh lampu Gun kiri + tangan kanan kosong")
+	ws.mesej.clear()
+	var baki_gl := int(konsol.get("baki_ketukan"))
+	srv.call("_lombong_konsol", 1, 1)
+	var popup_gl := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_gl = true
+	_semak(int(konsol.get("baki_ketukan")) == baki_gl - 1 and not popup_gl,
+		"MP7b: server benarkan harvest konsol disuluh lampu Gun kiri (baki kekal -1)")
+	# Tangan kanan pegang Gun berlampu, tangan kiri kosong.
+	klien["tool_weapon"] = {"right_hand": ID_GUN}
+	klien["tool_weapon_upgrade"] = {"right_hand": {"lamp": true}}
+	klien["tool_weapon_dura"] = {"right_hand": 100}
+	klien["konsol_masa"] = 0.0
+	_semak(not SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
+		"MP7c: server benarkan konsol disuluh lampu Gun kanan + tangan kiri kosong")
+	ws.mesej.clear()
+	var baki_gr := int(konsol.get("baki_ketukan"))
+	srv.call("_lombong_konsol", 1, 1)
+	_semak(int(konsol.get("baki_ketukan")) == baki_gr - 1,
+		"MP7d: server benarkan harvest konsol disuluh lampu Gun kanan (baki kekal -1)")
+	# Gun tanpa lampu / lampu durability 0: tetap disekat + popup.
+	klien["tool_weapon"] = {"right_hand": ID_GUN}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {"right_hand": 100}
+	klien["konsol_masa"] = 0.0
+	ws.mesej.clear()
+	var baki_tl := int(konsol.get("baki_ketukan"))
+	srv.call("_lombong_konsol", 1, 1)
+	var popup_tl := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_tl = true
+	_semak(int(konsol.get("baki_ketukan")) == baki_tl and popup_tl,
+		"MP7e: Gun tanpa lampu tidak menyuluh konsol -> server tolak + status_popup")
+	klien["tool_weapon_upgrade"] = {"right_hand": {"lamp": true}}
+	klien["tool_weapon_dura"] = {"right_hand": 0}
+	_semak(SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
+		"MP7f: lampu Gun durability 0 tidak menyuluh konsol")
+	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {}
 
 	# Drill meteorit server ditolak.
 	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL}
