@@ -14,12 +14,17 @@ const ShaderRef := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.gdsha
 ## - Setiap ketukan: satu roll DropComponent (1 item), jumlah 5 item; konsol
 ##   habis selepas ketukan ke-5 + animasi percikan api + SFX scrap/logam +
 ##   chime `dapat_item`.
+## - Bila habis, BrokenWallConsoleSpawner membuang konsol selepas animasi dan
+##   spawn semula di titik dinding rawak selepas respawn_time (SP & server MP
+##   guna spawner yang sama; klien MP ikut state server).
 ## - Gelap/kabur dalam kawasan gelap TheAquaHusk; terang/tajam bila disuluh
 ##   kon Flashlight melalui KegelapanAquaHusk.disuluh_flashlight().
 ## - SP dan MP berkongsi logik ketukan/roll DropComponent yang sama (lihat
 ##   DropComponent.gulung_scene dan BrokenWallConsole.gulung_drop_server).
 
 signal diharvest(jumlah_item: int)
+## Isyarat untuk spawner: konsol baru habis selepas ketukan ke-5.
+signal konsol_habis()
 
 const BUNYI_SCRAP: String = "retak"
 const BUNYI_ITEM: String = "dapat_item"
@@ -205,6 +210,8 @@ func ambil_ketukan() -> bool:
 	hp = baki_ketukan * HP_SETIAP_KETUKAN
 	jumlah_ketukan = KETUKAN_MAKS - baki_ketukan
 	habis = baki_ketukan <= 0
+	if habis:
+		emit_signal("konsol_habis")
 	return true
 
 

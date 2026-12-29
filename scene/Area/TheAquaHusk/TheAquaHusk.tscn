@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd" id="7_gelap"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/PanduanKawasanAquaHusk.gd" id="8_panduan"]
 [ext_resource type="PackedScene" path="res://scene/Area/TheAquaHusk/BrokenWallConsole.tscn" id="9_konsol"]
+[ext_resource type="Script" path="res://scene/Area/TheAquaHusk/BrokenWallConsoleSpawner.gd" id="10_konsol_spawner"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_penuh"]
 size = Vector2(810, 1440)
@@ -66,8 +67,43 @@ metadata/_edit_lock_ = true
 collision_layer = 2
 collision_mask = 65665
 
-[node name="BrokenWallConsole" parent="." instance=ExtResource("9_konsol")]
+[node name="BrokenWallConsoleSpawner" type="Node2D" parent="." groups=["BrokenWallConsoleSpawner"]]
+script = ExtResource("10_konsol_spawner")
+konsol_scene = ExtResource("9_konsol")
+respawn_time = 30.0
+min_konsol = 3
+max_konsol = 5
+
+[node name="Container" type="Node2D" parent="BrokenWallConsoleSpawner"]
+
+[node name="Timer" type="Timer" parent="BrokenWallConsoleSpawner"]
+wait_time = 30.0
+one_shot = true
+
+[node name="TitikSpawn_1" type="Marker2D" parent="BrokenWallConsoleSpawner"]
 position = Vector2(174, 150)
+rotation = 1.5707964
+
+[node name="TitikSpawn_2" type="Marker2D" parent="BrokenWallConsoleSpawner"]
+position = Vector2(400, 196)
+rotation = 1.5707964
+
+[node name="TitikSpawn_3" type="Marker2D" parent="BrokenWallConsoleSpawner"]
+position = Vector2(292, -307)
+
+[node name="TitikSpawn_4" type="Marker2D" parent="BrokenWallConsoleSpawner"]
+position = Vector2(72, 456)
+
+[node name="TitikSpawn_5" type="Marker2D" parent="BrokenWallConsoleSpawner"]
+position = Vector2(562, -152)
+rotation = 1.5707964
+
+[node name="TitikSpawn_6" type="Marker2D" parent="BrokenWallConsoleSpawner"]
+position = Vector2(432, 456)
+
+[node name="TitikSpawn_7" type="Marker2D" parent="BrokenWallConsoleSpawner"]
+position = Vector2(-10, -152)
+rotation = 1.5707964
 
 [node name="HuskLurkerSpawner1" type="Area2D" parent="." unique_id=1281094012]
 position = Vector2(312, -315.5)

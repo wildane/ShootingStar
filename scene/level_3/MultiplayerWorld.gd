@@ -13,6 +13,7 @@ const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanT
 const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const RAIDER_SCENE := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
 const BOSS_SCENE := preload("res://scene/Mob/AquaHuskMiniBoss/AquaHuskMiniBoss.tscn")
+const KONSOL_SCENE := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.tscn")
 const LEBAH_SCENE := preload("res://scene/Mob/Lebah/LebahPekerja.tscn")
 const SENGAT_RATU_SCENE := preload("res://scene/Mob/Lebah/SengatRatu.tscn")
 const FISH_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
@@ -131,6 +132,8 @@ var _bekas_musuh: Node2D = null
 var _meteorit: Dictionary = {} # id_server -> Node2D
 var _meteorit_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _bekas_meteorit: Node2D = null
+var _konsol_server: Dictionary = {} # id_konsol -> Node2D cermin konsol server
+var _bekas_konsol: Node2D = null
 var _masa_hantar := 0.0
 var _senjata_aktif_dihantar: String = ""
 var _tool_weapon_dihantar: Dictionary = {}
@@ -4642,6 +4645,78 @@ func _kemas_kini_sarang_server(senarai: Array) -> void:
 			sarang.call("pakai_state_server", item)
 		_sarang_server[id] = sarang
 
+## Bekas cermin konsol server: guna Container spawner TheAquaHusk supaya
+## konsol mewarisi kawasan gelap/cahaya. Fallback Node2D di bawah level.
+func _dapat_bekas_konsol() -> Node2D:
+	if _bekas_konsol != null and is_instance_valid(_bekas_konsol):
+		return _bekas_konsol
+	for sp in get_tree().get_nodes_in_group("BrokenWallConsoleSpawner"):
+		if sp == null or not is_instance_valid(sp):
+			continue
+		var c = sp.get_node_or_null("Container")
+		if c is Node2D:
+			_bekas_konsol = c as Node2D
+			return _bekas_konsol
+	var nod := Node2D.new()
+	nod.name = "KonsolServer"
+	get_parent().add_child(nod)
+	_bekas_konsol = nod
+	return nod
+
+func _spawn_konsol_server(id_konsol: int, pos: Vector2, rot: float, baki: int) -> void:
+	if _konsol_server.has(id_konsol) and is_instance_valid(_konsol_server[id_konsol]):
+		return
+	var konsol := KONSOL_SCENE.instantiate() as Node2D
+	if konsol == null:
+		return
+	konsol.name = "KonsolServer_%d" % id_konsol
+	konsol.set_meta("dari_server", true)
+	konsol.set_meta("id_server", str(id_konsol))
+	if konsol.get("id_konsol") != null:
+		konsol.set("id_konsol", id_konsol)
+	if konsol.has_method("pakai_baki_server"):
+		konsol.call("pakai_baki_server", baki)
+	_dapat_bekas_konsol().add_child(konsol)
+	konsol.global_position = pos
+	konsol.global_rotation = rot
+	if konsol.has_method("_kemas_kini_cahaya"):
+		konsol.call("_kemas_kini_cahaya")
+	_konsol_server[id_konsol] = konsol
+
+func _buang_konsol_server(id_konsol: int) -> void:
+	var konsol = _konsol_server.get(id_konsol, null)
+	if konsol != null and is_instance_valid(konsol):
+		konsol.queue_free()
+	_konsol_server.erase(id_konsol)
+	_sentuh_konsol.erase(id_konsol)
+
+## Klien ikut state konsol server: spawn/buang dan baki ketukan ikut snapshot.
+func _kemas_kini_konsol_server(senarai: Array) -> void:
+	var wujud := {}
+	for item in senarai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var id_konsol := int(item.get("id", 0))
+		if id_konsol <= 0 or wujud.has(id_konsol):
+			continue
+		wujud[id_konsol] = true
+		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
+		var rot := float(item.get("rot", 0.0))
+		var baki := int(item.get("baki", 5))
+		var lama = _konsol_server.get(id_konsol, null)
+		if lama == null or not is_instance_valid(lama) or lama.is_queued_for_deletion():
+			_spawn_konsol_server(id_konsol, pos, rot, baki)
+		else:
+			if lama is Node2D:
+				(lama as Node2D).global_position = pos
+				(lama as Node2D).global_rotation = rot
+			if lama.has_method("pakai_baki_server"):
+				if lama.get("baki_ketukan") == null or int(lama.get("baki_ketukan")) != baki:
+					lama.call("pakai_baki_server", baki)
+	for id_k in _konsol_server.keys().duplicate():
+		if not wujud.has(int(id_k)):
+			_buang_konsol_server(int(id_k))
+
 ## Nod BrokenWallConsole tempatan ikut id_konsol (0 = mana-mana).
 func _konsol_tempatan(id_konsol: int = 0) -> Node2D:
 	for nod in get_tree().get_nodes_in_group("BrokenWallConsole"):
@@ -5459,6 +5534,8 @@ func _on_dunia_update(data: Dictionary) -> void:
 	_catat_snapshot()
 	if data.has("mayat") and typeof(data["mayat"]) == TYPE_ARRAY:
 		_segerakkan_mayat(data["mayat"])
+	if data.has("konsol") and typeof(data["konsol"]) == TYPE_ARRAY:
+		_kemas_kini_konsol_server(data["konsol"])
 	var senarai = data.get("meteorit", [])
 	if typeof(senarai) != TYPE_ARRAY:
 		return
@@ -5968,6 +6045,10 @@ func _bersihkan_entiti_server_klien() -> void:
 		_buang_meteorit(str(id))
 	_meteorit.clear()
 	_meteorit_sasaran.clear()
+	for id_k in _konsol_server.keys().duplicate():
+		_buang_konsol_server(int(id_k))
+	_konsol_server.clear()
+	_sentuh_konsol.clear()
 	for id in _musuh.keys():
 		_buang_musuh(str(id))
 	_musuh.clear()

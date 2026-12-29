@@ -178,6 +178,27 @@ func _hantar_kesan_gate(id: int, data: Dictionary) -> void:
 		if _klien[id_lain]["siap"]:
 			_hantar(id_lain, kesan)
 
+## Senarai konsol dinding daripada spawner TheAquaHusk yang dimiliki server.
+## Klien cermin senarai ini; server yang urus spawn/respawn dan pengambilan.
+func _senarai_konsol_server() -> Array:
+	var hasil: Array = []
+	if _dunia == null or not is_instance_valid(_dunia) or not _dunia.is_inside_tree():
+		return hasil
+	var pokok := _dunia.get_tree()
+	if pokok == null:
+		return hasil
+	for sp in pokok.get_nodes_in_group("BrokenWallConsoleSpawner"):
+		if sp == null or not is_instance_valid(sp) or not sp.is_inside_tree():
+			continue
+		if sp != _dunia and not _dunia.is_ancestor_of(sp):
+			continue
+		if not sp.has_method("dapatkan_state_server"):
+			continue
+		var data = sp.call("dapatkan_state_server")
+		if typeof(data) == TYPE_ARRAY:
+			hasil.append_array(data)
+	return hasil
+
 ## Snapshot objek dunia yang dimiliki server. Meteorit diberi id stabil
 ## supaya klien boleh spawn/buang mengikut keadaan server.
 func _data_dunia() -> Dictionary:
@@ -205,7 +226,13 @@ func _data_dunia() -> Dictionary:
 						"rot": (m as Node2D).global_rotation,
 						"hp": int(hp_nilai) if hp_nilai != null else 10,
 					})
-	return {"type": "dunia", "seed": _seed_dunia, "meteorit": meteorit, "mayat": _senarai_mayat_server()}
+	return {
+		"type": "dunia",
+		"seed": _seed_dunia,
+		"meteorit": meteorit,
+		"konsol": _senarai_konsol_server(),
+		"mayat": _senarai_mayat_server(),
+	}
 
 func _hantar_dunia() -> void:
 	_hantar_snapshot_semua(_data_dunia())

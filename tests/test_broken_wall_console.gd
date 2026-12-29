@@ -18,6 +18,7 @@ const EquipRef := preload("res://scene/astro/EquipSenjata.gd")
 const DropRef := preload("res://scene/Mob/DropComponent.gd")
 const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const MultiplayerWorldRef := preload("res://scene/level_3/MultiplayerWorld.gd")
+const SPAWNER_KONSOL := preload("res://scene/Area/TheAquaHusk/BrokenWallConsoleSpawner.gd")
 const SLOT_UJI := "uji_konsol_baharu"
 const FAIL_INVENTORI := "user://pemain_inventori.json"
 const POS_AREA := Vector2(-312.0, -992.0)
@@ -43,6 +44,7 @@ class KesihatanMatiPalsu extends Node:
 
 var lulus: bool = true
 var _simpan_inv: Array = []
+var _kaunter_spawner_uji: int = 0
 
 
 func _ready() -> void:
@@ -129,20 +131,83 @@ func _material(konsol: Node) -> ShaderMaterial:
 	return spr.material as ShaderMaterial
 
 
+func _titik_spawner(sp: Node) -> Array:
+	var hasil: Array = []
+	if sp == null:
+		return hasil
+	for anak in sp.get_children():
+		if anak is Marker2D:
+			hasil.append(anak)
+	return hasil
+
+
+func _konsol_aktif(luas: Node) -> Array:
+	if luas == null:
+		return []
+	if luas.has_method("senarai_konsol_aktif"):
+		return luas.call("senarai_konsol_aktif")
+	var sp := luas.get_node_or_null("BrokenWallConsoleSpawner")
+	if sp != null and sp.has_method("senarai_konsol_aktif"):
+		return sp.call("senarai_konsol_aktif")
+	return []
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	var bingkai := 0
+	# Pastikan sekurang-kurangnya beberapa bingkai supaya Timer sempat memproses
+	# walaupun bingkai pertama ujian berat.
+	while Time.get_ticks_msec() < akhir or bingkai < 4:
+		await get_tree().process_frame
+		bingkai += 1
+
+
+func _buat_spawner_uji(titik_pos: Array, rotasi: Array, minv: int, maxv: int, respawn: float) -> Node2D:
+	var sp := Node2D.new()
+	_kaunter_spawner_uji += 1
+	sp.name = "SpawnerKonsolUji%d" % _kaunter_spawner_uji
+	sp.set_script(SPAWNER_KONSOL)
+	sp.set("konsol_scene", KONSOL)
+	sp.set("min_konsol", minv)
+	sp.set("max_konsol", maxv)
+	sp.set("respawn_time", respawn)
+	var c := Node2D.new()
+	c.name = "Container"
+	sp.add_child(c)
+	var t := Timer.new()
+	t.name = "Timer"
+	sp.add_child(t)
+	for i in titik_pos.size():
+		var m := Marker2D.new()
+		m.name = "TitikSpawn_%d" % (i + 1)
+		m.position = titik_pos[i]
+		if i < rotasi.size():
+			m.rotation = float(rotasi[i])
+		sp.add_child(m)
+	return sp
+
+
 func _jalan() -> void:
 	await get_tree().process_frame
 
 	# ---- 1. Art, scene, DropComponent ----
 	var tex := load("res://scene/Area/TheAquaHusk/broken_console_top.webp") as Texture2D
-	_semak(tex != null and tex.get_size() == Vector2(600.0, 520.0),
-		"K1: Art broken_console_top.webp wujud dan bersaiz 600x520")
+	var tex_img: Image = tex.get_image() if tex != null else null
+	var lut_sinar: bool = tex_img != null and tex_img.detect_alpha() \
+			and tex_img.get_pixel(0, 0).a < 0.05 and tex_img.get_pixel(599, 519).a < 0.05 \
+			and tex_img.get_pixel(300, 260).a > 0.9
+	_semak(tex != null and tex.get_size() == Vector2(600.0, 520.0) and lut_sinar,
+		"K1: Art broken_console_top.webp 600x520 dengan latar lut sinar (tiada kotak hitam keliling)")
 	var k0 := KONSOL.instantiate() as Area2D
 	add_child(k0)
 	await get_tree().process_frame
 	var spr0 := k0.get_node_or_null("Sprite2D") as Sprite2D
 	var mat0 := _material(k0)
-	_semak(spr0 != null and spr0.texture == tex and spr0.scale.x < 0.3,
-		"K2: Nod BrokenWallConsole guna art broken_console_top.webp dan diskalakan sesuai")
+	var saiz_spr0: Vector2 = spr0.texture.get_size() * spr0.scale if spr0 != null and spr0.texture != null else Vector2.ZERO
+	_semak(spr0 != null and spr0.texture == tex \
+			and spr0.scale.is_equal_approx(Vector2(0.2, 0.2)) \
+			and saiz_spr0.is_equal_approx(Vector2(120.0, 104.0)),
+		"K2: Nod BrokenWallConsole scale 0.2 pada tekstur 600x520 = saiz 120x104")
 	var drop0 := k0.get_node_or_null("DropComponent")
 	var senarai0: Array = drop0.get("drop_scenes") if drop0 != null else []
 	var pct0: Array = drop0.get("drop_percentages") if drop0 != null else []
@@ -257,13 +322,57 @@ func _jalan() -> void:
 	add_child(luas)
 	await get_tree().process_frame
 	luas.set_process(false)
-	var konsol := luas.get_node_or_null("BrokenWallConsole") as Area2D
-	var konsol_dalam_dark: bool = false
-	if konsol != null:
-		konsol_dalam_dark = bool(luas.call("dalam_kawasan", konsol.global_position)) \
-			and konsol.global_position.distance_to(POS_AREA + POS_KONSOL_LOKAL) < 0.1
-	_semak(konsol != null and konsol_dalam_dark,
-		"K13: BrokenWallConsole dipasang dalam kawasan gelap TheAquaHusk")
+	var sp_k := luas.get_node_or_null("BrokenWallConsoleSpawner")
+	var titik_k := _titik_spawner(sp_k)
+	var aktif_k := _konsol_aktif(luas)
+	var ada_mendatar := false
+	var ada_menegak := false
+	for mk in titik_k:
+		if is_equal_approx(absf((mk as Node2D).rotation), 0.0):
+			ada_mendatar = true
+		elif is_equal_approx(absf((mk as Node2D).rotation), PI * 0.5):
+			ada_menegak = true
+	_semak(sp_k != null and sp_k.get_script() == SPAWNER_KONSOL \
+			and sp_k.get_node_or_null("Container") != null and sp_k.get_node_or_null("Timer") != null \
+			and titik_k.size() >= 5 and ada_mendatar and ada_menegak \
+			and int(sp_k.get("min_konsol")) == 3 and int(sp_k.get("max_konsol")) == 5 \
+			and float(sp_k.get("respawn_time")) > 0.0,
+		"K13a: Spawner konsol ada titik dinding (mendatar 0°, menegak 90°), min 3, max 5, respawn_time dan Timer")
+	var aktif_sah: bool = false
+	if sp_k != null:
+		aktif_sah = aktif_k.size() >= 3 and aktif_k.size() <= 5 \
+			and aktif_k.size() == int(sp_k.get("target_count"))
+	var indeks_unik := {}
+	var setiap_titik_sah := true
+	var semua_dalam_kawasan := true
+	var saiz_rot_sah := true
+	for k in aktif_k:
+		if not (k is Node2D) or not is_instance_valid(k):
+			setiap_titik_sah = false
+			continue
+		var idx := int((k as Node).get_meta("titik_spawn", -1))
+		if idx < 0 or idx >= titik_k.size() or indeks_unik.has(idx):
+			setiap_titik_sah = false
+		else:
+			indeks_unik[idx] = true
+			var marker := titik_k[idx] as Marker2D
+			if (k as Node2D).global_position.distance_to(marker.global_position) > 0.1:
+				setiap_titik_sah = false
+			if absf(angle_difference((k as Node2D).global_rotation, marker.global_rotation)) > 0.001:
+				saiz_rot_sah = false
+		var spr_k := (k as Node).get_node_or_null("Sprite2D") as Sprite2D
+		if spr_k == null or not spr_k.scale.is_equal_approx(Vector2(0.2, 0.2)) \
+				or not (spr_k.texture.get_size() * spr_k.scale).is_equal_approx(Vector2(120.0, 104.0)):
+			saiz_rot_sah = false
+		if not bool(luas.call("dalam_kawasan", (k as Node2D).global_position)):
+			semua_dalam_kawasan = false
+	_semak(aktif_sah and setiap_titik_sah and saiz_rot_sah,
+		"K13b: 3-5 konsol aktif rawak, tersebar satu titik setiap satu, saiz 120x104, rotasi ikut dinding")
+	_semak(semua_dalam_kawasan,
+		"K13c: Semua konsol spawn dalam kawasan gelap TheAquaHusk")
+	var konsol := aktif_k[0] as Area2D if not aktif_k.is_empty() else null
+	_semak(konsol != null,
+		"K13: BrokenWallConsole aktif wujud dalam kawasan gelap TheAquaHusk")
 	if konsol != null:
 		konsol.set_process(false)
 		konsol.call("_kemas_kini_cahaya")
@@ -417,6 +526,9 @@ func _jalan() -> void:
 	# ---- 8. Item konsol dalam inventori SP: simpan dan muat semula ----
 	await _uji_simpan_muat_baharu(senarai0, id_dibenarkan)
 
+	# ---- 9. Spawner: undian 3-5 rawak dan respawn SP ----
+	await _uji_spawner_respawn(senarai0)
+
 	# ---- Bersihkan ----
 	_set_inv(_simpan_inv)
 	NetworkManager.aktif = false
@@ -488,6 +600,35 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(not (mw.get("_sentuh_konsol") as Dictionary).has(1),
 		"C7: Klien MP berhenti hantar ketukan bila baki 0")
+	# Cermin state konsol server: spawn/kemas kini/buang ikut snapshot dunia.
+	var data_konsol := [
+		{"id": 201, "x": 300.0, "y": 400.0, "rot": 0.0, "baki": 5},
+		{"id": 202, "x": 500.0, "y": 420.0, "rot": PI * 0.5, "baki": 4},
+		{"id": 203, "x": 700.0, "y": 440.0, "rot": 0.0, "baki": 3},
+	]
+	mw.call("_on_dunia_update", {"type": "dunia", "meteorit": [], "konsol": data_konsol})
+	var c80: Dictionary = mw.get("_konsol_server")
+	var c202 = c80.get(202, null)
+	var cermin_sah: bool = c80.size() == 3 and c202 is Node2D and c80.has(201) and c80.has(203)
+	if cermin_sah:
+		var n202 := c202 as Node2D
+		var spr202 := n202.get_node_or_null("Sprite2D") as Sprite2D
+		cermin_sah = n202.global_position.distance_to(Vector2(500.0, 420.0)) < 0.1 \
+			and absf(angle_difference(n202.global_rotation, PI * 0.5)) < 0.001 \
+			and int(n202.get("baki_ketukan")) == 4 \
+			and spr202 != null and spr202.scale.is_equal_approx(Vector2(0.2, 0.2))
+	data_konsol[1]["baki"] = 2
+	data_konsol.remove_at(2)
+	mw.call("_on_dunia_update", {"type": "dunia", "meteorit": [], "konsol": data_konsol})
+	if cermin_sah:
+		cermin_sah = c80.size() == 2 and c80.get(202, null) == c202 \
+			and int(c202.get("baki_ketukan")) == 2 and not c80.has(203)
+	mw.call("_on_dunia_update", {"type": "dunia", "meteorit": [], "konsol": []})
+	var bekas_cermin = mw.get("_bekas_konsol")
+	_semak(cermin_sah and c80.is_empty(),
+		"C8: Klien MP cermin spawn/baki/buang konsol ikut state server tanpa respawn tempatan")
+	if bekas_cermin != null and is_instance_valid(bekas_cermin) and str(bekas_cermin.name) == "KonsolServer":
+		bekas_cermin.queue_free()
 	mw.queue_free()
 	pk.queue_free()
 	konsol.queue_free()
@@ -505,8 +646,20 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	luas.position = POS_AREA
 	add_child(luas)
 	await get_tree().process_frame
-	var konsol := luas.get_node_or_null("BrokenWallConsole") as Area2D
-	_semak(konsol != null, "M1: Konsol wujud dalam dunia server (TheAquaHusk)")
+	var sp_m := luas.get_node_or_null("BrokenWallConsoleSpawner")
+	var aktif_m := _konsol_aktif(luas)
+	var konsol: Area2D = null
+	for k in aktif_m:
+		if k is Area2D and int((k as Node).get("id_konsol")) == 1:
+			konsol = k as Area2D
+			break
+	if konsol == null and not aktif_m.is_empty():
+		konsol = aktif_m[0] as Area2D
+	var id_awal_m := {}
+	for k in aktif_m:
+		id_awal_m[int((k as Node).get("id_konsol"))] = true
+	_semak(konsol != null and sp_m != null and aktif_m.size() >= 3 and aktif_m.size() <= 5,
+		"M1: Konsol dan spawner wujud dalam dunia server (TheAquaHusk), 3-5 konsol aktif")
 	if konsol == null:
 		luas.queue_free()
 		return
@@ -598,6 +751,48 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv.call("_lombong_konsol", 1, 1)
 	_semak(_jumlah_inv_server(srv, email) == 5,
 		"M8b: Server tolak ketukan ke-6 (kekal 5 item)")
+	# Server respawn guna spawner yang sama dengan SP; snapshot dunia bawa state.
+	var id_lama := int(konsol.get("id_konsol"))
+	var idx_lama := int(konsol.get_meta("titik_spawn", -1))
+	var target_m := int(sp_m.get("target_count"))
+	sp_m.set("respawn_time", 0.06)
+	var timer_m := sp_m.get_node_or_null("Timer") as Timer
+	if timer_m != null:
+		timer_m.start(0.06)
+	var akhir_respawn := Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < akhir_respawn:
+		await get_tree().process_frame
+		var aktif_cek := _konsol_aktif(luas)
+		var ada_baru_cek := false
+		for k in aktif_cek:
+			if not id_awal_m.has(int((k as Node).get("id_konsol"))):
+				ada_baru_cek = true
+		if aktif_cek.size() == target_m and ada_baru_cek:
+			break
+	var aktif_semula := _konsol_aktif(luas)
+	var id_baru_ada := false
+	var titik_sah := true
+	var titik_m := _titik_spawner(sp_m)
+	for k in aktif_semula:
+		var idx := int((k as Node).get_meta("titik_spawn", -1))
+		if not id_awal_m.has(int((k as Node).get("id_konsol"))):
+			id_baru_ada = idx != idx_lama
+		if idx < 0 or idx >= titik_m.size() \
+				or (k as Node2D).global_position.distance_to((titik_m[idx] as Marker2D).global_position) > 0.1:
+			titik_sah = false
+	_semak(aktif_semula.size() == target_m and id_baru_ada and titik_sah,
+		"M8c: Server spawner respawn konsol baharu di titik dinding lain secara rawak selepas respawn_time")
+	var senarai_k = srv.call("_senarai_konsol_server")
+	var snapshot_sah: bool = typeof(senarai_k) == TYPE_ARRAY
+	if snapshot_sah:
+		var jumpa: bool = false
+		for e in senarai_k:
+			if typeof(e) == TYPE_DICTIONARY and not id_awal_m.has(int(e.get("id", 0))) \
+					and int(e.get("baki", 0)) == 5 and e.has("x") and e.has("y") and e.has("rot"):
+				jumpa = true
+		snapshot_sah = jumpa
+	_semak(snapshot_sah,
+		"M8d: Snapshot dunia server sertakan konsol baharu (id, posisi, rotasi, baki) untuk klien")
 	# Simpan dan muat semula inventori MP guna fail JSON server.
 	var fail_ada: bool = FileAccess.file_exists(FAIL_INVENTORI)
 	var fail_bytes: Variant = FileAccess.get_file_as_bytes(FAIL_INVENTORI) if fail_ada else null
@@ -630,6 +825,79 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	luas.queue_free()
 	await get_tree().process_frame
 	NetworkManager.mod_server = false
+
+
+func _uji_spawner_respawn(_senarai0: Array) -> void:
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = false
+	var pos_uji: Array = [
+		Vector2(1500.0, 400.0), Vector2(1700.0, 400.0), Vector2(1900.0, 400.0),
+		Vector2(2100.0, 400.0), Vector2(2300.0, 400.0),
+	]
+	var rot_uji: Array = [0.0, PI * 0.5, 0.0, PI * 0.5, 0.0]
+	# 1) Undian inicial 3..5 rawak.
+	seed(20261229)
+	var nilai := {}
+	var semua_dalam: bool = true
+	for i in 40:
+		var sp := _buat_spawner_uji(pos_uji, rot_uji, 3, 5, 30.0)
+		add_child(sp)
+		var n := _konsol_aktif(sp).size()
+		nilai[n] = true
+		if n < 3 or n > 5 or n != int(sp.get("target_count")):
+			semua_dalam = false
+		sp.queue_free()
+		await get_tree().process_frame
+	_semak(semua_dalam and nilai.has(3) and nilai.has(4) and nilai.has(5),
+		"R1: Undian inicial 3-5 konsol aktif rawak (nilai 3, 4 dan 5 muncul)")
+	# 2) Konsol habis dibuang dan respawn di titik rawak selepas respawn_time.
+	seed(777)
+	var sp2 := _buat_spawner_uji(pos_uji, rot_uji, 1, 1, 0.06)
+	sp2.position = Vector2(0.0, 2000.0)
+	add_child(sp2)
+	await get_tree().process_frame
+	var r_sah: bool = _konsol_aktif(sp2).size() == 1
+	var id_semua := {}
+	var indeks_bertukar := {}
+	for kitar in 10:
+		var aktif := _konsol_aktif(sp2)
+		if aktif.size() != 1:
+			r_sah = false
+			break
+		var lama := aktif[0] as Node
+		var id_lama := int(lama.get("id_konsol"))
+		id_semua[id_lama] = true
+		var idx := int(lama.get_meta("titik_spawn", -1))
+		if idx < 0 or idx >= pos_uji.size():
+			r_sah = false
+		else:
+			indeks_bertukar[idx] = true
+			if (lama as Node2D).global_position.distance_to(sp2.global_position + (pos_uji[idx] as Vector2)) > 0.1:
+				r_sah = false
+			if absf(angle_difference((lama as Node2D).global_rotation, float(rot_uji[idx]))) > 0.001:
+				r_sah = false
+		for i in 5:
+			if not bool(lama.call("ambil_ketukan")):
+				r_sah = false
+		if not bool(lama.get("habis")):
+			r_sah = false
+		var dapat_baru: bool = false
+		var akhir := Time.get_ticks_msec() + 800
+		while Time.get_ticks_msec() < akhir:
+			await get_tree().process_frame
+			var aktif_kini := _konsol_aktif(sp2)
+			if aktif_kini.size() == 1 and int(aktif_kini[0].get("id_konsol")) != id_lama:
+				id_semua[int(aktif_kini[0].get("id_konsol"))] = true
+				dapat_baru = true
+				break
+		if not dapat_baru:
+			r_sah = false
+			break
+	_semak(r_sah and id_semua.size() >= 2 and indeks_bertukar.size() >= 2,
+		"R2: Konsol habis 5 ketukan dibuang dan respawn di titik dinding rawak dengan id baharu (SP)")
+	sp2.queue_free()
+	await get_tree().process_frame
 
 
 func _jumlah_inv_server(srv, email: String) -> int:

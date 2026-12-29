@@ -31,7 +31,7 @@ jumlah_roll_drop = 1
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 material = SubResource("ShaderMaterial_konsol")
-scale = Vector2(0.18, 0.18)
+scale = Vector2(0.2, 0.2)
 texture = ExtResource("2_art")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
