@@ -337,6 +337,11 @@ func _uji_sp() -> void:
 			and dura_bp_inv == 64 and dura_gun_inv == 81,
 		"SP7: inventori SP selepas load pulih item Aurora/pistol, ikon dan durability")
 	await _semak_panel_equipment(p2, "SP8")
+	# Kekal selepas beberapa saat dan kemas kini inventori (HUD/panel).
+	await _tunggu(1200)
+	inv2.inventory_dikemaskini.emit()
+	await _tunggu(150)
+	await _semak_panel_equipment(p2, "SP8b")
 	p2.queue_free()
 	await _tunggu(120)
 	SaveManager.hapus_slot(SLOT)
@@ -426,6 +431,10 @@ func _uji_mp() -> void:
 			and _ada_ikon(inv2, "item_0043"),
 		"MP5b: inventori Aurora/pistol kekal dengan ikon selepas relog MP")
 	await _semak_panel_equipment(p2, "MP6")
+	await _tunggu(1200)
+	inv2.inventory_dikemaskini.emit()
+	await _tunggu(150)
+	await _semak_panel_equipment(p2, "MP6b")
 	NetworkManager.putuskan()
 	NetworkManager.aktif = false
 	await _tunggu(250)

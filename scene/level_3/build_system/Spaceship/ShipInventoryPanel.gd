@@ -161,6 +161,9 @@ var _kotak_slot_ganti: GridContainer = null
 var _slot_ganti: Dictionary = {}
 ## Item dalam beg yang dipilih untuk slot Tool / Weapon (id item, "" = kosong).
 var _pilihan_tool_weapon: Dictionary = {"left_hand": "", "right_hand": "", "drone": "", "attachment": ""}
+## Snapshot data terakhir setiap slot Tool / Weapon supaya ikon dan keterangan
+## kekal bila pemain tiada (ujian/UI) atau unit sudah keluar dari beg.
+var _pilihan_data_tool_weapon: Dictionary = {}
 var tab_aktif: String = "inventori"
 var lapisan_rename: Control = null
 var input_nama_kapal: LineEdit = null
@@ -248,6 +251,7 @@ func sediakan(kapal_pemilik: Node, mod: String = "kapal") -> void:
 	kapal = kapal_pemilik
 	mod_sumber = mod
 	_pilihan_tool_weapon = {"left_hand": "", "right_hand": "", "drone": "", "attachment": ""}
+	_pilihan_data_tool_weapon.clear()
 	if mod_sumber == MOD_TOOLS_WEAPON or adalah_mod_pemain(mod_sumber):
 		_muat_pilihan_weapon()
 	if adalah_mod_pemain(mod_sumber):
@@ -1463,16 +1467,21 @@ func _saiz_fon_slot() -> int:
 func _slot_sama(data_slot: Dictionary, data_pilihan: Dictionary) -> bool:
 	if data_slot.is_empty() or data_pilihan.is_empty():
 		return false
+	if is_same(data_slot, data_pilihan):
+		return true
 	var id: String = str(data_pilihan.get("id", ""))
 	if id.is_empty() or str(data_slot.get("id", "")) != id:
 		return false
+	# Item non-stack ikut uid; item stack hanya sama jika rujukan data sama.
+	# Jangan padankan ikut id sahaja kerana dua slot jenis sama mesti kekal
+	# berasingan (satu klik/drag tidak boleh menanda atau memindah kedua-duanya).
 	if InventoriSusunRef.boleh_stack(id):
-		return true
+		return false
 	var u1: String = DurabilityRef.uid(data_slot)
 	var u2: String = DurabilityRef.uid(data_pilihan)
 	if u1 != "" or u2 != "":
 		return u1 != "" and u1 == u2
-	return is_same(data_slot, data_pilihan)
+	return false
 
 func _bina_slot(data: Dictionary, dari_kapal: bool) -> SlotGrid:
 	var slot := SlotGrid.new()
@@ -1594,8 +1603,9 @@ func _lepas_seret_slot(slot, pos: Vector2, seret: bool) -> void:
 			return
 		if _slot_ganti_aktif():
 			# Slot Equipment / Tool / Weapon: lepas item dari beg ke slot
-			# yang sepadan = pasang.
-			var id_sasaran: String = _slot_ganti_di_pos(pos)
+			# yang sepadan dengan item = pasang. Guna semakan ikut jenis item
+			# supaya slot jiran yang bertindih toleransi tidak menang secara salah.
+			var id_sasaran: String = _slot_ganti_sasaran_di_pos(slot.data, pos)
 			if not id_sasaran.is_empty():
 				_pasang_ke_slot_equipment(slot.data, id_sasaran)
 			return
@@ -1831,9 +1841,10 @@ func _kawasan_sasaran_seret(slot, pos: Vector2) -> Rect2:
 	if _slot_ganti_aktif():
 		# Slot Equipment / Tool / Weapon di bawah jari (atau ikon terapung)
 		# mengikut peraturan highlight yang sama seperti grid Storage/Ship.
-		# Jika jari tiada di atas slot sah, slot sasaran auto kekal bercahaya.
+		# Equipment hanya menyerlahkan slot yang betul di bawah kursor. Tool /
+		# Weapon mengekalkan fallback slot auto apabila jari di slot tidak sah.
 		var id_sasaran: String = _slot_ganti_sasaran_di_pos(slot.data, pos)
-		if id_sasaran.is_empty():
+		if id_sasaran.is_empty() and mod_sumber == MOD_TOOLS_WEAPON:
 			id_sasaran = _slot_ganti_sasaran_untuk(slot.data)
 		if id_sasaran.is_empty():
 			return Rect2()
@@ -1892,7 +1903,11 @@ func _slot_ganti_sasaran_di_pos(data, pos: Vector2) -> String:
 					return id_slot
 				return ""
 	# 2) Toleransi sasaran di sekeliling slot sah (ikon terapung di atas jari).
+	#    Pilih slot sah yang pusatnya paling dekat supaya dua tangan yang
+	#    kotaknya bertindih tolerance tidak memilih slot salah ikut susunan.
 	for titik in titik_semak:
+		var terbaik: String = ""
+		var jarak_terbaik: float = INF
 		for id in _slot_ganti.keys():
 			var id_slot: String = str(id)
 			if not _slot_ganti_sah_untuk(id_slot, id_item, id_tetap):
@@ -1901,7 +1916,12 @@ func _slot_ganti_sasaran_di_pos(data, pos: Vector2) -> String:
 			if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
 				continue
 			if kotak.grow(JARAK_SASAR_EQUIP).has_point(titik):
-				return id_slot
+				var jarak: float = kotak.get_center().distance_squared_to(titik)
+				if jarak < jarak_terbaik:
+					jarak_terbaik = jarak
+					terbaik = id_slot
+		if terbaik != "":
+			return terbaik
 	return ""
 
 ## Benar bila satu slot Equipment / Tool / Weapon sah untuk item tersebut.
@@ -1920,14 +1940,30 @@ func _slot_ganti_rect(id_slot: String) -> Rect2:
 
 ## Slot Equipment yang berada dekat titik jari/ikon terapung. Titik jari terus
 ## diutamakan; titik ikon terapung (20 px di atas jari) dipakai jika tiada.
+## Kotak tepat disemak dahulu, kemudian tolerance ikut slot terdekat supaya
+## tetapan grid 2 kolum yang rapat tidak memulangkan slot jiran.
 func _slot_ganti_di_pos(pos: Vector2) -> String:
 	for titik in [pos, pos - Vector2(0.0, JARAK_IKON_SERET)]:
 		for id in _slot_ganti.keys():
 			var kotak: Rect2 = _slot_ganti_rect(str(id))
 			if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
 				continue
-			if kotak.grow(JARAK_SASAR_EQUIP).has_point(titik):
+			if kotak.has_point(titik):
 				return str(id)
+	for titik in [pos, pos - Vector2(0.0, JARAK_IKON_SERET)]:
+		var terbaik: String = ""
+		var jarak_terbaik: float = INF
+		for id in _slot_ganti.keys():
+			var kotak: Rect2 = _slot_ganti_rect(str(id))
+			if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+				continue
+			if kotak.grow(JARAK_SASAR_EQUIP).has_point(titik):
+				var jarak: float = kotak.get_center().distance_squared_to(titik)
+				if jarak < jarak_terbaik:
+					jarak_terbaik = jarak
+					terbaik = str(id)
+		if terbaik != "":
+			return terbaik
 	return ""
 
 ## Lepas item peralatan ke slot Equipment yang sepadan (drag dari beg).
@@ -2277,8 +2313,7 @@ func _cari_slot_untuk_data(data: Dictionary, dari_kapal: bool, slot_asal = null)
 					kekal = true
 					break
 		var data_lama: Dictionary = _slot_terpilih.data
-		if kekal and not data_lama.is_empty() and (is_same(data_lama, data) \
-				or (not id.is_empty() and str(data_lama.get("id", "")) == id)):
+		if kekal and not data_lama.is_empty() and _slot_sama(data_lama, data):
 			return _slot_terpilih
 	if not dari_kapal:
 		var calon_ganti: Array = []
@@ -3741,9 +3776,24 @@ func _data_slot_ganti(id: String) -> Dictionary:
 			if int(data_eq.get("kuantiti", 0)) <= 0:
 				data_eq["kuantiti"] = 1
 			return _pastikan_ikon_data(data_eq, id_item)
+		if pemain == null:
+			var snap = _pilihan_data_tool_weapon.get(id, {})
+			if typeof(snap) == TYPE_DICTIONARY and str((snap as Dictionary).get("id", "")) == id_item:
+				var data_snap: Dictionary = (snap as Dictionary).duplicate(true)
+				DurabilityRef.siapkan(data_snap)
+				if int(data_snap.get("kuantiti", 0)) <= 0:
+					data_snap["kuantiti"] = 1
+				return _pastikan_ikon_data(data_snap, id_item)
+			var data_lalai: Dictionary = EquipSenjataRef.data_lalai(id_item)
+			if not data_lalai.is_empty():
+				DurabilityRef.siapkan(data_lalai)
+				return _pastikan_ikon_data(data_lalai, id_item)
 		for barang in _senarai_inventori_pemain():
 			if typeof(barang) == TYPE_DICTIONARY and str(barang.get("id", "")) == id_item:
 				return barang
+		var snap_akhir = _pilihan_data_tool_weapon.get(id, {})
+		if typeof(snap_akhir) == TYPE_DICTIONARY and str((snap_akhir as Dictionary).get("id", "")) == id_item:
+			return _pastikan_ikon_data((snap_akhir as Dictionary).duplicate(true), id_item)
 		return {}
 	return {}
 
@@ -3880,6 +3930,8 @@ static func _slot_ui_normalis(slot: String) -> String:
 			return "right_hand"
 		"drone", "weapon":
 			return "drone"
+		"attachment", "lampiran":
+			return "attachment"
 	return ""
 
 func _pemain_tempatan() -> Node:
@@ -3907,21 +3959,25 @@ static func id_dilindungi_pemain(pemain: Node, id_item: String) -> bool:
 ## melindungi item tersebut). Pistol aktif menjadi sandaran slot Weapon.
 func _muat_pilihan_weapon() -> void:
 	var pemain: Node = _pemain_tempatan()
-	var pilihan: Dictionary = {"left_hand": "", "right_hand": "", "drone": ""}
+	var pilihan: Dictionary = {"left_hand": "", "right_hand": "", "drone": "", "attachment": ""}
 	if pemain != null:
 		var semasa: Dictionary = EquipSenjataRef.slot_items(pemain)
 		for s in EquipSenjataRef.SLOTS:
 			pilihan[str(s)] = str(semasa.get(str(s), ""))
 	_pilihan_tool_weapon = pilihan
 
-## Tetapkan satu slot Left Hand / Right Hand / Drone (dan snapshot datanya)
-## pada pemain. Pilihan disimpan pada meta pemain supaya kekal antara paparan
-## dan MP (SP dan MP guna logik yang sama).
+## Tetapkan satu slot Left Hand / Right Hand / Drone / Attachment (dan snapshot
+## datanya) pada pemain. Pilihan disimpan pada meta pemain supaya kekal antara
+## paparan dan MP (SP dan MP guna logik yang sama).
 func _set_pilihan_tool_weapon(slot: String, id_item: String, data: Dictionary = {}) -> void:
 	var s: String = _slot_ui_normalis(slot)
 	if not _pilihan_tool_weapon.has(s):
 		return
 	_pilihan_tool_weapon[s] = id_item
+	if id_item == "":
+		_pilihan_data_tool_weapon.erase(s)
+	elif not data.is_empty():
+		_pilihan_data_tool_weapon[s] = data.duplicate(true)
 	var pemain: Node = _pemain_tempatan()
 	if pemain != null:
 		EquipSenjataRef.set_slot(pemain, s, id_item, data)
@@ -3940,6 +3996,8 @@ func _on_slot_ganti_gui_input(event: InputEvent, slot: SlotGrid) -> void:
 	if not tekan:
 		return
 	get_viewport().set_input_as_handled()
+	# Laluan sama seperti _on_slot_gui_input: mula drag dan tanda hanya slot ini.
+	_seret.tekan(slot, event.position)
 	var id: String = _slot_ganti_untuk(slot)
 	if id.is_empty():
 		return

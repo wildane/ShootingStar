@@ -767,6 +767,10 @@ func posisi_awal_player(nilai_lalai: Vector2) -> Vector2:
 func pakai_data_player(pemain: Node2D) -> void:
 	if not is_instance_valid(pemain):
 		return
+	# Tanda model inventori baharu SEBELUM sebarang equip/migrasi: isyarat
+	# inventory_dikemaskini (HUD/panel) tidak boleh memadam equipment yang baru
+	# dipulihkan atau dipasang sebagai slot hantu.
+	pemain.set_meta("equip_dipindah", true)
 	if data_player.is_empty():
 		pakai_profil_penciptaan(pemain)
 		_pakai_alat_permulaan(pemain)
@@ -960,6 +964,10 @@ func _pakai_alat_permulaan(pemain: Node2D) -> void:
 
 ## Buang satu unit bagi setiap equipment aktif daripada inventori lama (SP).
 func _migrasi_equip_lama(pemain: Node2D) -> void:
+	if pemain != null and is_instance_valid(pemain):
+		# Pendengar inventory_dikemaskini (HUD) tidak boleh padam equipment
+		# semasa migrasi lama membersihkan salinan equipped dalam beg.
+		pemain.set_meta("equip_dipindah", true)
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv == null:
 		return

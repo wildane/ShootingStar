@@ -634,6 +634,10 @@ func _kemas_kini_mask_pemain_tempatan() -> void:
 
 ## Pulihkan equipment yang dipakai daripada rekod server (relog MP).
 func _pakai_equipment_tersimpan(pemain: Node, data: Dictionary) -> void:
+	if pemain != null and is_instance_valid(pemain):
+		# Tanda model inventori baharu sebelum pulihkan slot supaya pembersihan
+		# hantu (HUD/panel) tidak memadam equipment yang baru dipulihkan.
+		pemain.set_meta("equip_dipindah", true)
 	var data_profil: Dictionary = {}
 	for k_profil in ["jantina", "nama_pemain", "gaya_rambut", "warna_kulit", "warna_rambut"]:
 		if data.has(k_profil):
@@ -2583,6 +2587,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "equip_dura":
 		var pemain_ed := _pemain_tempatan()
 		if pemain_ed != null:
+			# Snapshot equipment server mengesahkan model inventori baharu;
+			# inventory_dikemaskini di bawah tidak boleh padam slot yang dipulihkan.
+			pemain_ed.set_meta("equip_dipindah", true)
 			if data.has("equip_rev"):
 				_equip_rev = int(data.get("equip_rev", _equip_rev))
 			# Kemas kini slot hanya bila berubah (item patah/tukar). Drain

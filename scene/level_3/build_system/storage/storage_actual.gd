@@ -800,16 +800,20 @@ func tukar_halaman_pintasan(langkah: int) -> bool:
 func _slot_sama(data_slot: Dictionary, data_pilihan: Dictionary) -> bool:
 	if data_slot.is_empty() or data_pilihan.is_empty():
 		return false
+	if is_same(data_slot, data_pilihan):
+		return true
 	var id: String = str(data_pilihan.get("id", ""))
 	if id.is_empty() or str(data_slot.get("id", "")) != id:
 		return false
+	# Item non-stack ikut uid; item stack hanya sama jika rujukan data sama.
+	# Dua slot jenis sama mesti kekal berasingan semasa klik/drag.
 	if InventoriSusunRef.boleh_stack(id):
-		return true
+		return false
 	var u1: String = DurabilityRef.uid(data_slot)
 	var u2: String = DurabilityRef.uid(data_pilihan)
 	if u1 != "" or u2 != "":
 		return u1 != "" and u1 == u2
-	return is_same(data_slot, data_pilihan)
+	return false
 
 # Satu slot grid: ikon kecil di tengah dan jumlah di penjuru bawah kanan.
 func _bina_slot(data: Dictionary, dari_simpanan: bool) -> SlotGrid:
@@ -1138,6 +1142,12 @@ func _cari_slot_untuk_data(data: Dictionary, dari_simpanan: bool, slot_asal = nu
 		return slot_asal as SlotGrid
 	if data.is_empty():
 		return null
+	# Kekalkan slot tepat yang masih wujud dalam grid selepas segar semula.
+	if is_instance_valid(_slot_terpilih) and _slot_terpilih.is_inside_tree() \
+			and _slot_terpilih.get_parent() != null \
+			and _slot_terpilih.dari_simpanan == dari_simpanan \
+			and _slot_sama(_slot_terpilih.data, data):
+		return _slot_terpilih
 	for grid in [grid_simpanan, grid_beg]:
 		if not is_instance_valid(grid):
 			continue
