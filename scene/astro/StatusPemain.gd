@@ -44,11 +44,15 @@ const AMBANG_AUTO: float = 30.0
 ## "timer" = makanan rosak selepas "masa" saat (Bottle of Water tiada).
 ## Space Fish Fillet ialah bahan mentah: tiada Food/Thirsty, Use disabled,
 ## tetapi timer spoil 5 minitnya kekal.
+const ID_HP_PILL: String = "item_0013"
+const ID_PROTEIN_DRINK: String = "item_0012"
 const ITEM_MAKANAN: Dictionary = {
 	"item_0005": {"nama": "Space Fish Fillet", "hunger": 0.0, "thirsty": 0.0, "timer": true, "masa": 300.0},
 	"item_0034": {"nama": "Cooked Fish", "hunger": 50.0, "thirsty": 0.0, "timer": true, "masa": 600.0},
 	"item_0010": {"nama": "Bottle of Water", "hunger": 0.0, "thirsty": 45.0, "timer": false},
 	"item_0035": {"nama": "Fish Soup", "hunger": 70.0, "thirsty": 15.0, "timer": true, "masa": 600.0},
+	"item_0012": {"nama": "Protein Drink", "hunger": 0.0, "thirsty": 0.0, "hp": 1, "timer": false},
+	"item_0013": {"nama": "HP Pill", "hunger": 0.0, "thirsty": 0.0, "hp": 3, "timer": false},
 }
 ## Makanan bertimer lalai rosak selepas 10 minit dan bertukar jadi Spoiled Food.
 const MASA_TAMAT_MAKANAN: float = 600.0
@@ -63,6 +67,7 @@ const KADAR_HUNGER_KE_HP: float = 6.0
 ## Warna dan saiz baris stat Item Info (kongsi SP & MP).
 const SAIZ_FON_MAKLUMAT: int = 7
 const WARNA_MAKLUMAT_FOOD: Color = Color(1.0, 0.62, 0.22, 1.0)
+const WARNA_MAKLUMAT_HP: Color = Color(0.45, 1.0, 0.55, 1.0)
 const WARNA_MAKLUMAT_THIRSTY: Color = Color(0.42, 0.72, 1.0, 1.0)
 const WARNA_MAKLUMAT_WEIGHT: Color = Color(1.0, 1.0, 1.0, 1.0)
 ## --- Berat dan kelajuan berkesan (kongsi SP & server MP) ---
@@ -196,7 +201,25 @@ static func boleh_dimakan(id_item: String) -> bool:
 	if kesan.is_empty():
 		return false
 	return float(kesan.get("hunger", 0.0)) > 0.0 \
-		or float(kesan.get("thirsty", 0.0)) > 0.0
+		or float(kesan.get("thirsty", 0.0)) > 0.0 \
+		or float(kesan.get("hp", 0.0)) > 0.0
+
+## HP Pill dan Protein Drink hanya boleh di-Use dari inventori Player.
+static func hanya_dari_inventori_pemain(id_item: String) -> bool:
+	return id_item == ID_HP_PILL or id_item == ID_PROTEIN_DRINK
+
+## Jumlah HP yang dipulihkan oleh satu item (kongsi SP & MP).
+static func hp_pulih_item(id_item: String) -> int:
+	var mentah = ITEM_MAKANAN.get(id_item, {})
+	if typeof(mentah) != TYPE_DICTIONARY:
+		return 0
+	return maxi(roundi(float((mentah as Dictionary).get("hp", 0.0))), 0)
+
+## HP selepas makan satu item, dihadkan kepada max_hp. Pemain mati kekal mati.
+static func hp_selepas_makan(hp_semasa: int, max_hp: int, id_item: String) -> int:
+	if hp_semasa <= 0:
+		return hp_semasa
+	return mini(hp_semasa + hp_pulih_item(id_item), maxi(max_hp, 1))
 
 static func adalah_makanan_bertimer(id_item: String) -> bool:
 	return bool(ITEM_MAKANAN.get(id_item, {}).get("timer", false))
@@ -1089,6 +1112,8 @@ func guna_item_dari_bekas(bekas: Node, id_item: String) -> bool:
 		return false
 	if not boleh_dimakan(id_item):
 		return false
+	if hanya_dari_inventori_pemain(id_item):
+		return false
 	if bekas == null or not is_instance_valid(bekas):
 		return false
 	if not bekas.has_method("tolak_simpanan") or not bekas.has_method("bilangan_simpanan"):
@@ -1104,6 +1129,14 @@ func _kenakan_pemulihan_item(id_item: String) -> void:
 	var baharu: Dictionary = tambah_pemulihan_status(_pulih_hunger, _pulih_thirsty, id_item)
 	_pulih_hunger = float(baharu["pulih_hunger"])
 	_pulih_thirsty = float(baharu["pulih_thirsty"])
+	var tambah_hp: int = hp_pulih_item(id_item)
+	if tambah_hp > 0:
+		var hc := get_parent().get_node_or_null("HealthComponent") if get_parent() != null else null
+		if hc != null and not bool(hc.get("is_dead")):
+			var hp_lama: int = int(hc.get("hp"))
+			var hp_baru: int = hp_selepas_makan(hp_lama, int(hc.get("max_hp")), id_item)
+			if hp_baru != hp_lama:
+				hc.set("hp", hp_baru)
 
 ## Terima nilai rasmi hunger/thirsty (dan pilihan pemulihan) dari server (MP).
 func pakai_nilai_server(h: float, t: float,
@@ -1150,9 +1183,12 @@ static func baris_maklumat_item(data: Dictionary) -> Array:
 	var kesan: Dictionary = kesan_makanan(id_item)
 	var baris: Array = []
 	var food: float = float(kesan.get("hunger", 0.0))
+	var hp: float = float(kesan.get("hp", 0.0))
 	var thirsty: float = float(kesan.get("thirsty", 0.0))
 	if food > 0.0:
 		baris.append({"kunci": "food", "teks": "Food +%d" % roundi(food)})
+	if hp > 0.0:
+		baris.append({"kunci": "hp", "teks": "HP +%d" % roundi(hp)})
 	if thirsty > 0.0:
 		baris.append({"kunci": "thirsty", "teks": "Thirsty +%d" % roundi(thirsty)})
 	var berat: float = berat_item(id_item) * float(qty)
@@ -1188,6 +1224,8 @@ static func teks_maklumat_item_bbcode(data: Dictionary) -> String:
 		match str(b.get("kunci", "")):
 			"food":
 				warna = WARNA_MAKLUMAT_FOOD
+			"hp":
+				warna = WARNA_MAKLUMAT_HP
 			"thirsty":
 				warna = WARNA_MAKLUMAT_THIRSTY
 		bahagian.append("[color=#%s]%s[/color]" % [warna.to_html(false), teks])

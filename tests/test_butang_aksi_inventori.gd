@@ -11,6 +11,8 @@ const STORAGE_SCENE := preload("res://scene/level_3/build_system/storage/Storage
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const STEEL := {"id": "item_0009", "nama": "Steel", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 2}
 const WATER := {"id": "item_0010", "nama": "Bottle of Water", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 2}
+const PILL := {"id": "item_0013", "nama": "HP Pill", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 1}
+const PROTEIN := {"id": "item_0012", "nama": "Protein Drink", "ikon": null, "ikon_path": "", "scene_path": "", "kuantiti": 1}
 class KapalPalsu extends Node2D:
 	var simpanan: Array[Dictionary] = []
 	func boleh_simpan(_id: String) -> bool: return true
@@ -183,6 +185,32 @@ func _uji_sp() -> void:
 	_semak(_qty_inv("item_0010") == 1 \
 		and absf(float(status.get("_pulih_thirsty")) - 45.0) <= 0.01,
 		"SP Player: Use Bottle of Water -> stok Player -1, Thirsty +45")
+	# HP Pill dan Protein Drink: Use aktif di grid Player, disabled di grid lain.
+	_set_inv([PILL.duplicate(true), PROTEIN.duplicate(true)])
+	player_panel.call("segarkan")
+	await get_tree().process_frame
+	await _pilihan(player_panel, _item_inv("item_0013"), false)
+	_semak(player_panel.butang_use.visible and not player_panel.butang_use.disabled \
+		and player_panel.butang_use.text == "Use",
+		"SP Player: HP Pill dipilih -> Use aktif")
+	await _pilihan(player_panel, _item_inv("item_0012"), false)
+	_semak(player_panel.butang_use.visible and not player_panel.butang_use.disabled \
+		and player_panel.butang_use.text == "Use",
+		"SP Player: Protein Drink dipilih -> Use aktif")
+	player_panel.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(_qty_inv("item_0012") == 0 and _qty_inv("item_0013") == 1,
+		"SP Player: Use Protein Drink -> stok Player -1")
+	kapal.simpanan = _typed([PILL.duplicate(true)])
+	ship.call("segarkan")
+	await get_tree().process_frame
+	await _pilihan(ship, kapal.simpanan[0], true)
+	_semak(ship.butang_use.visible and ship.butang_use.disabled,
+		"SP Ship: HP Pill dari grid Ship -> Use disabled")
+	ship.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(kapal.bilangan_simpanan("item_0013") == 1,
+		"SP Ship: Use HP Pill dari grid Ship ditolak; stok kapal kekal")
 	# --- BAG: butang sentiasa ada; Use disabled untuk grid BAG ---
 	var beg = BEG_SCRIPT.spawn(self, Vector2(1200.0, 1000.0), [WATER.duplicate(true), STEEL.duplicate(true)])
 	await get_tree().process_frame
@@ -223,7 +251,7 @@ func _uji_sp() -> void:
 	storage.global_position = Vector2(1400.0, 1000.0)
 	await get_tree().process_frame
 	storage.menu_ui.show()
-	_set_inv([WATER.duplicate(true), STEEL.duplicate(true)])
+	_set_inv([WATER.duplicate(true), STEEL.duplicate(true), PILL.duplicate(true)])
 	storage.call("_kemas_kini_senarai")
 	await get_tree().process_frame
 	await _pilihan(storage, _item_inv("item_0010"), false)
@@ -238,17 +266,28 @@ func _uji_sp() -> void:
 	_semak(_qty_inv("item_0010") == 1 \
 		and absf(float(status.get("_pulih_thirsty")) - 45.0) <= 0.01,
 		"SP Storage: Use Bottle of Water -> stok -1, Thirsty +45")
+	await _pilihan(storage, _item_inv("item_0013"), false)
+	_semak(storage.butang_use.visible and not storage.butang_use.disabled \
+		and storage.butang_use.text == "Use",
+		"SP Storage: HP Pill grid Player -> Use aktif")
+	storage.butang_use.pressed.emit()
+	await get_tree().process_frame
+	_semak(_qty_inv("item_0013") == 0,
+		"SP Storage: Use HP Pill dari grid Player -> stok -1")
 	await _pilihan(storage, _item_inv("item_0009"), false)
 	_semak(storage.butang_use.visible and storage.butang_use.disabled \
 		and storage.butang_use.text == "Use",
 		"SP Storage: Steel grid Player -> Use disabled")
-	storage.set("simpanan", _typed([WATER.duplicate(true)]))
+	storage.set("simpanan", _typed([WATER.duplicate(true), PILL.duplicate(true)]))
 	storage.call("_kemas_kini_senarai")
 	await get_tree().process_frame
 	await _pilihan(storage, (storage.get("simpanan") as Array)[0], true)
 	_semak(storage.butang_use.visible and storage.butang_use.disabled \
 		and storage.butang_drop.visible and not storage.butang_drop.disabled,
 		"SP Storage: Bottle of Water grid Storage -> Use disabled, Drop aktif")
+	await _pilihan(storage, (storage.get("simpanan") as Array)[1], true)
+	_semak(storage.butang_use.visible and storage.butang_use.disabled,
+		"SP Storage: HP Pill grid Storage -> Use disabled")
 	# Equipment yang sedang dipakai kekal dalam inventori tetapi tidak
 	# disenaraikan dalam grid Player Storage dan tidak dipindah oleh Up.
 	_set_inv([STEEL.duplicate(true),

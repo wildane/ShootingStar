@@ -10,8 +10,9 @@ const MASA_MATI_SEBELUM_RESPAWN: float = 1.5
 const POS_RESPAWN := PlatformSpawnRef.POSISI_SPAWN
 ## Formula sama dengan single player:
 ## - EnergyComponent.guna_gerak/guna_tembakan/langkah_regenerasi.
-## - HealthComponent: HP Pill (+3), Protein Drink (+1), cooldown 5 s,
-##   serap serangan dengan Magnetic Shield dahulu sebelum HP dikurangkan.
+## - HP Pill (+3) dan Protein Drink (+1) ialah item biasa yang di-Use manual
+##   melalui inventori Player (laluan item_guna yang sama seperti makanan).
+## - Serap serangan dengan Magnetic Shield dahulu sebelum HP dikurangkan.
 ## Semua klien (pemain dan bot) hanya minta; server yang ubah dan simpan.
 
 func _vital_lalai() -> Dictionary:
@@ -23,7 +24,7 @@ func _vital_lalai() -> Dictionary:
 		"baki_lapar": 0.0, "baki_dahaga": 0.0,
 		"pulih_hunger": 0.0, "pulih_thirsty": 0.0,
 		"progres_hp": 0.0,
-		"masa": 0, "baki_rehat": 0.0, "cooldown_pulih": 0.0,
+		"masa": 0, "baki_rehat": 0.0,
 		"gerak_tertunda": 0.0, "tembakan": 0, "mati": false, "masa_mati": 0,
 	}
 
@@ -289,9 +290,6 @@ func _tick_vital(delta: float) -> void:
 			else:
 				var kadar := _kadar_cas_untuk(id)
 				v["tenaga"] = minf(float(v["max_energy"]), float(v["tenaga"]) + kadar * dt)
-		# Cooldown HP Pill / Protein Drink (5 s single player).
-		if float(v.get("cooldown_pulih", 0.0)) > 0.0:
-			v["cooldown_pulih"] = maxf(float(v["cooldown_pulih"]) - dt, 0.0)
 		# Hunger/Thirsty: logik sama seperti komponen SP (StatusPemain.gd).
 		if not bool(v.get("mati", false)):
 			var regen_aktif: bool = StatusPemainRef.regen_hp_aktif(
@@ -401,10 +399,6 @@ func _vital_aksi(id: int, data: Dictionary, dari_mob: bool = false) -> Dictionar
 			if not hasil.is_empty():
 				_hantar_kesan_kerosakan(id, hasil)
 			return hasil
-		"makan_pil":
-			_vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL)
-		"minum_protein":
-			_vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN)
 		"respawn":
 			_vital_respawn(id, data)
 	return {}
@@ -448,11 +442,17 @@ func _vital_auto_makan_minum(id: int, email: String, v: Dictionary) -> void:
 		_vital_beri_pemulihan(id, email, v, str(id_item))
 
 ## Tambah kesan pemulihan beransur satu item dan hantar vital/inventori baharu.
+## HP Pill/Protein Drink pulihkan HP serta-merta melalui formula kongsi
+## StatusPemain.hp_selepas_makan (sama seperti SP).
 func _vital_beri_pemulihan(id: int, email: String, v: Dictionary, id_item: String) -> void:
 	var baharu: Dictionary = StatusPemainRef.tambah_pemulihan_status(
 		float(v.get("pulih_hunger", 0.0)), float(v.get("pulih_thirsty", 0.0)), id_item)
 	v["pulih_hunger"] = float(baharu["pulih_hunger"])
 	v["pulih_thirsty"] = float(baharu["pulih_thirsty"])
+	var hp_lama: int = int(v.get("hp", 0))
+	var hp_baru: int = StatusPemainRef.hp_selepas_makan(hp_lama, int(v.get("max_hp", HP_MAKS_LALAI)), id_item)
+	if hp_baru != hp_lama:
+		v["hp"] = hp_baru
 	v["masa"] = Time.get_ticks_msec()
 	_vital_kotor = true
 	_hantar_inventori(id)
@@ -487,8 +487,7 @@ func _vital_tolak_item(email: String, id_item: String, jumlah: int) -> bool:
 	return false
 
 ## Kerosakan masuk: perisai magnetik menyerap satu serangan mob penuh, kemudian
-## HP dikurangkan dan auto-pulih dijalankan (logik HealthComponent single
-## player). Hanya serangan mob (`dari_mob`) menolak durability peralatan.
+## HP dikurangkan. Hanya serangan mob (`dari_mob`) menolak durability peralatan.
 ## Pulangkan hasil untuk kesan "kerosakan" klien pemilik.
 func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dictionary) -> Dictionary:
 	var jumlah: float = clampf(float(data.get("jumlah", 0.0)), 0.0, 100.0)
@@ -558,7 +557,6 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 		_skill_catat_klien(id, "damage_taken", 1)
 		_hantar_vital(id)
 	v["mati"] = int(v["hp"]) <= 0
-	var pulih := ""
 	# Part 14: pemain mati menjatuhkan semua barang inventori ke beg di posisinya,
 	# termasuk equipment yang sedang dipakai. Equipment dikosongkan serta-merta.
 	if bool(v["mati"]) and not mati_sebelum:
@@ -576,16 +574,14 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 			call("_kapal_keluar_untuk_respawn", id)
 		if has_method("_hantar_kapal"):
 			call("_hantar_kapal")
-	if not bool(v["mati"]):
-		pulih = _vital_cuba_pulih(email, id, v)
 	_vital_kirim_bila_berubah(id, v)
 	return {
 		"perisai": perisai, "baki_perisai": baki_perisai, "jumlah": jumlah_hp,
-		"hp": int(v["hp"]), "mati": bool(v["mati"]), "pulih": pulih,
+		"hp": int(v["hp"]), "mati": bool(v["mati"]), "pulih": "",
 	}
 
 ## Siar kesan "kerosakan" kepada semua klien (kilat luka, nombor damage,
-## popup/kilau perisai, popup auto-pulih). Klien pemilik guna pemain tempatan;
+## popup/kilau perisai). Klien pemilik guna pemain tempatan;
 ## klien lain guna cermin pemain jauh yang sama.
 func _hantar_kesan_kerosakan(id: int, hasil: Dictionary) -> void:
 	if not _klien.has(id):
@@ -596,55 +592,6 @@ func _hantar_kesan_kerosakan(id: int, hasil: Dictionary) -> void:
 	for id_lain in _klien.keys():
 		if _klien[id_lain]["siap"]:
 			_hantar(int(id_lain), mesej)
-
-## Makan HP Pill (+3) atau Protein Drink (+1), cooldown 5 s, tolak 1 item.
-func _vital_cuba_pulih_paksa(email: String, id: int, v: Dictionary, id_item: String, pulih: int) -> bool:
-	if bool(v.get("mati", false)):
-		return false
-	if int(v["hp"]) <= 0 or int(v["hp"]) >= int(v["max_hp"]):
-		return false
-	if float(v.get("cooldown_pulih", 0.0)) > 0.0:
-		return false
-	if id_item == ID_HP_PILL and int(v["max_hp"]) - int(v["hp"]) < PEMULIHAN_PIL:
-		return false
-	var senarai: Array = _konteks_inventori_email(email)
-	var ada := false
-	for i in senarai.size():
-		var e = senarai[i]
-		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id_item and int(e.get("kuantiti", 0)) > 0:
-			e["kuantiti"] = int(e["kuantiti"]) - 1
-			StatusPemainRef.potong_tamat(e, 1)
-			if int(e["kuantiti"]) <= 0:
-				senarai.remove_at(i)
-			_inventori_klien[email] = senarai
-			_inventori_kotor = true
-			_simpan_inventori()
-			_hantar_inventori(id)
-			ada = true
-			break
-	if not ada:
-		return false
-	v["hp"] = mini(int(v["hp"]) + pulih, int(v["max_hp"]))
-	v["cooldown_pulih"] = COOLDOWN_PULIH
-	_vital_kirim_bila_berubah(id, v)
-	return true
-
-## Auto-pulih selepas kerosakan: HP Pill untuk luka >= 3, Protein Drink untuk
-## luka kecil (single player: _cuba_makan_pil -> _cuba_minum_protein).
-## Pulangkan "pil", "protein" atau "" untuk popup klien.
-func _vital_cuba_pulih(email: String, id: int, v: Dictionary) -> String:
-	if int(v["max_hp"]) - int(v["hp"]) >= PEMULIHAN_PIL:
-		if _vital_mempunyai_item(email, ID_HP_PILL):
-			if _vital_cuba_pulih_paksa(email, id, v, ID_HP_PILL, PEMULIHAN_PIL):
-				return "pil"
-			return ""
-	if _vital_mempunyai_item(email, ID_PROTEIN_DRINK):
-		if _vital_cuba_pulih_paksa(email, id, v, ID_PROTEIN_DRINK, PEMULIHAN_PROTEIN):
-			return "protein"
-	return ""
-
-func _vital_mempunyai_item(email: String, id_item: String) -> bool:
-	return _indeks_item_vital(email, id_item) >= 0
 
 ## Indeks item dalam susunan inventori (1 hingga akhir) untuk peraturan seri.
 func _indeks_item_vital(email: String, id_item: String) -> int:
@@ -1459,7 +1406,6 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 	v["hp"] = int(v["max_hp"])
 	v["mati"] = false
 	v["masa_mati"] = 0
-	v["cooldown_pulih"] = 0.0
 	v["baki_rehat"] = 0.0
 	v["hunger"] = 100.0
 	v["thirsty"] = 100.0
@@ -1547,7 +1493,6 @@ func _vital_untuk_header(v: Dictionary) -> Dictionary:
 		"progres_hp": float(v.get("progres_hp", 0.0)),
 		"masa": int(v.get("masa", 0)),
 		"baki_rehat": float(v.get("baki_rehat", 0.0)),
-		"cooldown_pulih": float(v.get("cooldown_pulih", 0.0)),
 	}
 
 func _muat_vital() -> void:
@@ -1583,7 +1528,6 @@ func _muat_vital() -> void:
 		rekod["progres_hp"] = clampf(float(v.get("progres_hp", 0.0)), 0.0, StatusPemainRef.HUNGER_PER_HP)
 		rekod["mati"] = int(rekod["hp"]) <= 0
 		rekod["baki_rehat"] = float(v.get("baki_rehat", 0.0))
-		rekod["cooldown_pulih"] = float(v.get("cooldown_pulih", 0.0))
 		rekod["masa"] = int(v.get("masa", 0))
 		_vital_klien[email] = rekod
 	print("[Server] %d vital pemain dimuatkan" % _vital_klien.size())

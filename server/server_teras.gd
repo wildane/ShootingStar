@@ -80,11 +80,6 @@ const KOS_GERAK_SESAAT := 0.5
 const PULIH_SESAAT := 0.1
 const MASA_REHAT := 1.0
 const KOS_TEMBAKAN := 6.0
-const PEMULIHAN_PIL := 3
-const PEMULIHAN_PROTEIN := 1
-const COOLDOWN_PULIH := 5.0
-const ID_HP_PILL := "item_0013"
-const ID_PROTEIN_DRINK := "item_0012"
 const ID_MAGNETIC_SHIELD := "item_0014"
 const JARAK_VITAL := 0.25
 const SELANG_SIMPAN_VITAL := 2.0
@@ -166,8 +161,8 @@ var _mayat_diumumkan: Dictionary = {}
 # Smelter base dikongsi: keadaan milik server. _smelter = {ada, resipi, kuantiti,
 # sedang, berhenti, baki, jumlah, unit_selesai, masa, hasil: Array}
 var _masa_simpan_craft := 0.0
-## HP dan tenaga ikut email: {hp, max_hp, tenaga, max_energy, hantu, baki_rehat,
-## cooldown_pulih} - nilai rasmi server, dimuat dari FAIL_VITAL.
+## HP dan tenaga ikut email: {hp, max_hp, tenaga, max_energy, hantu, baki_rehat}
+## - nilai rasmi server, dimuat dari FAIL_VITAL.
 var _vital_klien: Dictionary = {}
 var _vital_kotor := false
 var _masa_simpan_vital := 0.0

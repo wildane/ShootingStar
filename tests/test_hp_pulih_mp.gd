@@ -1,13 +1,29 @@
 extends Node2D
 
 ## Ujian regresi HP: HP mesti turun bila diserang dan tidak pulih sendiri
-## tanpa syarat. Auto-pulih ikut peraturan sama SP/MP:
+## tanpa syarat. Peraturan sama SP/MP:
 ## - Toughness Rest Regen level 1 = 0 HP/s (nilai, bukan darab 1.0).
 ## - 30 Hunger -> 1 HP dalam 5 saat; Hunger < 30 tanpa progres berhenti.
-## - Tiada HP Pill/Protein Drink dalam beg = tiada auto-pulih segera.
+## - HP Pill dan Protein Drink tiada auto-use; hanya di-Use manual dari
+##   inventori Player melalui laluan item_guna yang sama seperti makanan.
 
 const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
 const SkillRef := preload("res://scene/Skill/Skill.gd")
+
+class BekasUji extends Node:
+	var simpanan: Array = []
+	func bilangan_simpanan(id: String) -> int:
+		for e in simpanan:
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+				return int(e.get("kuantiti", 0))
+		return 0
+	func tolak_simpanan(id: String, n: int) -> int:
+		for e in simpanan:
+			if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+				var ambil: int = mini(int(e.get("kuantiti", 0)), n)
+				e["kuantiti"] = int(e.get("kuantiti", 0)) - ambil
+				return ambil
+		return 0
 
 class WsUji extends RefCounted:
 	var mesej: Array = []
@@ -39,6 +55,19 @@ func _tunggu(ms: int) -> void:
 		await get_tree().process_frame
 
 
+func _entri(id: String, qty: int) -> Dictionary:
+	return {"id": id, "nama": id, "ikon": null, "ikon_path": "",
+		"scene_path": "", "kuantiti": qty}
+
+
+func _qty_senarai(senarai: Array, id: String) -> int:
+	var n := 0
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+			n += int(e.get("kuantiti", 0))
+	return n
+
+
 func _uji_sp() -> void:
 	SkillManager.reset()
 	var inv = get_node_or_null("/root/InventoryManager")
@@ -61,7 +90,6 @@ func _uji_sp() -> void:
 	sp.set("thirsty", 80.0)
 	sp.set("_progres_hp", 0.0)
 	sp.set("_progres_regen_skill", 0.0)
-	hc.set("_baki_cooldown_pulih", 0.0)
 	await _tunggu(60)
 	hc.call("take_damage", 2.0, true)
 	_semak(int(hc.get("hp")) == 6, "SP1: serangan tolak HP 8->6")
@@ -84,6 +112,44 @@ func _uji_sp() -> void:
 	await _tunggu(1200)
 	_semak(int(hc.get("hp")) == 8,
 		"SP4: Hunger 29 tidak memulihkan HP (hp=%d)" % int(hc.get("hp")))
+	_semak(StatusPemainRef.boleh_dimakan("item_0013")
+		and StatusPemainRef.boleh_dimakan("item_0012"),
+		"SP5: HP Pill dan Protein Drink ialah item makanan biasa (Use aktif)")
+	if inv != null:
+		inv.senarai_barang = [_entri("item_0013", 1), _entri("item_0012", 1)]
+	hc.set("hp", 10)
+	sp.set("hunger", 20.0)
+	sp.set("thirsty", 80.0)
+	sp.set("_progres_hp", 0.0)
+	sp.set("_progres_regen_skill", 0.0)
+	await _tunggu(80)
+	hc.call("take_damage", 2.0, true)
+	await _tunggu(1200)
+	_semak(int(hc.get("hp")) == 8 \
+		and _qty_senarai(inv.senarai_barang, "item_0013") == 1 \
+		and _qty_senarai(inv.senarai_barang, "item_0012") == 1,
+		"SP6: tiada auto-use HP Pill/Protein Drink bila HP rendah (hp=%d)" % int(hc.get("hp")))
+	hc.set("hp", 5)
+	var guna_pil: bool = bool(sp.call("guna_item", "item_0013"))
+	_semak(guna_pil and int(hc.get("hp")) == 8 \
+		and _qty_senarai(inv.senarai_barang, "item_0013") == 0 \
+		and _qty_senarai(inv.senarai_barang, "item_0012") == 1,
+		"SP7: Use HP Pill manual -> HP 5->8, stok -1")
+	hc.set("hp", 8)
+	var guna_protein: bool = bool(sp.call("guna_item", "item_0012"))
+	_semak(guna_protein and int(hc.get("hp")) == 9 \
+		and _qty_senarai(inv.senarai_barang, "item_0012") == 0,
+		"SP8: Use Protein Drink manual -> HP 8->9, stok -1")
+	if inv != null:
+		inv.senarai_barang = [_entri("item_0013", 1)]
+	var bekas := BekasUji.new()
+	bekas.simpanan = [_entri("item_0013", 1)]
+	var dari_bekas: bool = bool(sp.call("guna_item_dari_bekas", bekas, "item_0013"))
+	_semak(not dari_bekas \
+		and _qty_senarai(inv.senarai_barang, "item_0013") == 1 \
+		and _qty_senarai(bekas.simpanan, "item_0013") == 1,
+		"SP9: HP Pill ditolak dari bekas (hanya inventori Player)")
+	bekas.free()
 	if inv != null:
 		inv.senarai_barang = simpan_inv
 	pemain.queue_free()
@@ -136,6 +202,30 @@ func _uji_mp() -> void:
 	srv.call("_tick_vital", 1.2)
 	_semak(int(v.get("hp", -1)) == 8,
 		"MP4: Hunger 29 tidak memulihkan HP (hp=%d)" % int(v.get("hp", -1)))
+	# HP Pill/Protein Drink tiada auto-use; Use manual ikut laluan item_guna.
+	srv._inventori_klien[email] = [_entri("item_0013", 1), _entri("item_0012", 1)]
+	v["hp"] = 10
+	v["hunger"] = 20.0
+	v["thirsty"] = 80.0
+	v["progres_hp"] = 0.0
+	v["progres_regen_skill"] = 0.0
+	srv.call("_on_proksi_kerosakan", 2.0, 1)
+	srv.call("_tick_vital", 1.2)
+	var inv_srv: Array = srv._inventori_klien[email]
+	_semak(int(v.get("hp", -1)) == 8 and _qty_senarai(inv_srv, "item_0013") == 1 \
+		and _qty_senarai(inv_srv, "item_0012") == 1,
+		"MP4a: tiada auto-use HP Pill/Protein Drink dalam MP (hp=%d)" % int(v.get("hp", -1)))
+	v["hp"] = 5
+	srv.call("_item_guna", 1, {"id": "item_0013"})
+	inv_srv = srv._inventori_klien[email]
+	_semak(int(v.get("hp", -1)) == 8 and _qty_senarai(inv_srv, "item_0013") == 0 \
+		and _qty_senarai(inv_srv, "item_0012") == 1,
+		"MP4b: item_guna HP Pill -> HP 5->8, stok -1")
+	v["hp"] = 8
+	srv.call("_item_guna", 1, {"id": "item_0012"})
+	inv_srv = srv._inventori_klien[email]
+	_semak(int(v.get("hp", -1)) == 9 and _qty_senarai(inv_srv, "item_0012") == 0,
+		"MP4c: item_guna Protein Drink -> HP 8->9, stok -1")
 	# Skill Rest Regen level 2 = 0.05 HP/s, bukan 1.05 HP/s.
 	var skill2: Dictionary = SkillRef.lalai()
 	(skill2["skills"]["toughness"] as Dictionary)["level"] = 2

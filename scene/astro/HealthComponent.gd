@@ -16,25 +16,6 @@ var active_hit_tween: Tween = null
 @onready var player = get_parent()
 
 # ==========================================
-# AUTO-PULIH HP: HP PILL (3 HP) / PROTEIN DRINK (1 HP)
-# ==========================================
-# Disimpan di komponen HP sendiri (bukan autoload) supaya ia tetap berjalan
-# walau di mana projek dibuka. Pil dimakan untuk luka >= 3 HP, protein drink
-# untuk luka kecil; kedua-duanya berkongsi cooldown 5 saat.
-const ID_PROTEIN_DRINK: String = "item_0012"
-const NAMA_PROTEIN_DRINK: String = "Protein Drink"
-const IKON_PROTEIN_DRINK: Texture2D = preload("res://scene/Item/0012ProteinDrink/Image_protein_drink.png")
-const PEMULIHAN_PROTEIN: int = 1
-
-const ID_HP_PILL: String = "item_0013"
-const NAMA_HP_PILL: String = "HP Pill"
-const IKON_HP_PILL: Texture2D = preload("res://scene/Item/0013HPPill/Image_hp_pill.png")
-const PEMULIHAN_PIL: int = 3
-
-const COOLDOWN_PULIH: float = 5.0
-var _baki_cooldown_pulih: float = 0.0
-
-# ==========================================
 # PERISAI MAGNETIK: ATTACHMENT BERDURABILITY 10
 # ==========================================
 # Shield mesti berada dalam slot Attachment. Setiap serangan mob yang disekat
@@ -97,10 +78,6 @@ func _kemas_kini_skill_hp(awal: bool = false) -> void:
 		hp = clampi(hp + maxi(beza, 0), 0, max_hp)
 
 func _process(delta: float) -> void:
-	if _baki_cooldown_pulih > 0.0:
-		_baki_cooldown_pulih = maxf(_baki_cooldown_pulih - delta, 0.0)
-	if not rangkaian:
-		_cuba_pulih_hp()
 	_kemas_kini_kesan_perisai()
 	if is_instance_valid(_ikon_mati) and _ikon_mati.visible:
 		_masa_ikon_mati += delta
@@ -231,14 +208,6 @@ func papar_kesan_kerosakan(jumlah: float, perisai: bool = false,
 		DamageNumber.tunjuk(player, player.global_position, jumlah)
 	if is_dead or mati:
 		return
-	if pulih == "pil":
-		DropComponent.tunjuk_popup_bahan(
-			IKON_HP_PILL, -1, NAMA_HP_PILL, player.global_position, player
-		)
-	elif pulih == "protein":
-		DropComponent.tunjuk_popup_bahan(
-			IKON_PROTEIN_DRINK, -1, NAMA_PROTEIN_DRINK, player.global_position, player
-		)
 	var target_sprite = _find_player_sprite()
 	if is_instance_valid(target_sprite):
 		_trigger_hit_flash_effect(target_sprite)
@@ -342,81 +311,11 @@ func selesaikan_state_mati() -> void:
 	if _pemain_ui_tempatan():
 		LapisanPanelUI.buka_kunci_ui_mati(self)
 
-func _cuba_pulih_hp() -> void:
-	# Multiplayer: server yang tentukan makan HP Pill / Protein Drink.
-	if rangkaian:
-		_cuba_pulih_rangkaian()
-		return
-	# Pil diutamakan untuk luka besar supaya 3 HP tidak membazir.
-	if _cuba_makan_pil():
-		return
-	_cuba_minum_protein()
-
-# Multiplayer: minta server makan item (server semak stok dan cooldown).
-func _cuba_pulih_rangkaian() -> void:
-	if not _boleh_pulih():
-		return
-	if max_hp - hp >= PEMULIHAN_PIL:
-		if InventoryManager.bilangan_item(ID_HP_PILL) <= 0:
-			return
-		if _minta_vital({"aksi": "makan_pil"}):
-			_baki_cooldown_pulih = COOLDOWN_PULIH
-			DropComponent.tunjuk_popup_bahan(IKON_HP_PILL, -1, NAMA_HP_PILL, player.global_position, player)
-		return
-	if InventoryManager.bilangan_item(ID_PROTEIN_DRINK) <= 0:
-		return
-	if _minta_vital({"aksi": "minum_protein"}):
-		_baki_cooldown_pulih = COOLDOWN_PULIH
-		DropComponent.tunjuk_popup_bahan(IKON_PROTEIN_DRINK, -1, NAMA_PROTEIN_DRINK, player.global_position, player)
-
 func _minta_vital(data: Dictionary) -> bool:
 	var penghantar := get_tree().get_first_node_in_group("MultiplayerWorld")
 	if penghantar == null or not penghantar.has_method("hantar_vital"):
 		return false
 	return bool(penghantar.call("hantar_vital", data))
-
-func _boleh_pulih() -> bool:
-	if not is_inside_tree() or is_dead or hp <= 0 or hp >= max_hp:
-		return false
-	if _baki_cooldown_pulih > 0.0:
-		return false
-	# Hanya pemain (bukan mob) yang makan/minum.
-	if not is_instance_valid(player) or not player.is_in_group("Player"):
-		return false
-	return true
-
-# Makan satu HP Pill kalau luka sekurang-kurangnya 3 HP dan stok ada.
-func _cuba_makan_pil() -> bool:
-	if not _boleh_pulih():
-		return false
-	if max_hp - hp < PEMULIHAN_PIL:
-		return false
-	if InventoryManager.bilangan_item(ID_HP_PILL) <= 0:
-		return false
-	if not InventoryManager.tolak_item(ID_HP_PILL, 1):
-		return false
-
-	hp = mini(hp + PEMULIHAN_PIL, max_hp)
-	_baki_cooldown_pulih = COOLDOWN_PULIH
-	DropComponent.tunjuk_popup_bahan(
-		IKON_HP_PILL, -1, NAMA_HP_PILL, player.global_position, player
-	)
-	print("HP Pill: dimakan automatik. HP sekarang ", hp, "/", max_hp)
-	return true
-
-# Minum satu Protein Drink kalau HP di bawah maksimum dan stok ada.
-func _cuba_minum_protein() -> void:
-	if not _boleh_pulih():
-		return
-	if not InventoryManager.tolak_item(ID_PROTEIN_DRINK, 1):
-		return
-
-	hp = mini(hp + PEMULIHAN_PROTEIN, max_hp)
-	_baki_cooldown_pulih = COOLDOWN_PULIH
-	DropComponent.tunjuk_popup_bahan(
-		IKON_PROTEIN_DRINK, -1, NAMA_PROTEIN_DRINK, player.global_position, player
-	)
-	print("Protein Drink: dimimum automatik. HP sekarang ", hp, "/", max_hp)
 
 ## Multiplayer pemain jauh: tetapkan durability perisai daripada snapshot server.
 func set_perisai_mp(baki: int) -> void:
@@ -551,7 +450,6 @@ func take_damage(amount: float, dari_mob: bool = false) -> void:
 	if hp <= 0:
 		play_player_death_sequence()
 	else:
-		_cuba_pulih_hp()
 		var target_sprite = _find_player_sprite()
 		if is_instance_valid(target_sprite):
 			_trigger_hit_flash_effect(target_sprite)
