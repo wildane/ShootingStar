@@ -7,6 +7,7 @@
 [ext_resource type="Texture2D" uid="uid://c4kc6y3px0xb5" path="res://scene/Area/TheAquaHusk/roof_q80.webp" id="6_bumbung"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd" id="7_gelap"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/PanduanKawasanAquaHusk.gd" id="8_panduan"]
+[ext_resource type="PackedScene" path="res://scene/Area/TheAquaHusk/BrokenWallConsole.tscn" id="9_konsol"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_penuh"]
 size = Vector2(810, 1440)
@@ -64,6 +65,9 @@ metadata/_edit_lock_ = true
 [node name="StaticBody2D2" type="StaticBody2D" parent="." unique_id=984274256]
 collision_layer = 2
 collision_mask = 65665
+
+[node name="BrokenWallConsole" parent="." instance=ExtResource("9_konsol")]
+position = Vector2(174, 150)
 
 [node name="HuskLurkerSpawner1" type="Area2D" parent="." unique_id=1281094012]
 position = Vector2(312, -315.5)

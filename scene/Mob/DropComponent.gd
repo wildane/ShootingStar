@@ -30,6 +30,53 @@ func _cari_scene_rare() -> PackedScene:
 			return sc
 	return null
 
+## Pilih satu scene drop ikut berat `drop_percentages` (logik kongsi SP & MP).
+## `roll` >= 0.0 ialah pecahan 0..1 untuk ujian deterministik; < 0.0 guna randf().
+static func gulung_scene(drop_scenes: Array, drop_percentages: Array, roll: float = -1.0) -> PackedScene:
+	if drop_scenes.is_empty():
+		return null
+	var total_weight: float = 0.0
+	for i in range(drop_scenes.size()):
+		total_weight += float(drop_percentages[i]) if i < drop_percentages.size() else 10.0
+	if total_weight <= 0.0:
+		return drop_scenes[0] as PackedScene
+	var baling: float = randf() * total_weight if roll < 0.0 else clampf(roll, 0.0, 1.0) * total_weight
+	var current_weight: float = 0.0
+	for i in range(drop_scenes.size()):
+		current_weight += float(drop_percentages[i]) if i < drop_percentages.size() else 10.0
+		if baling <= current_weight:
+			return drop_scenes[i] as PackedScene
+	return drop_scenes[0] as PackedScene
+
+## Data drop JSON-safe (tanpa objek Texture2D) daripada scene terpilih.
+## Dipakai laluan server MP yang berkongsi logik roll dengan singleplayer.
+static func data_drop_scene(selected_scene: PackedScene) -> Dictionary:
+	if selected_scene == null:
+		return {}
+	var barang = selected_scene.instantiate()
+	if barang == null:
+		return {}
+	var id_b = barang.get("id_barang")
+	var nama_b = barang.get("nama_barang")
+	var ikon_b = barang.get("ikon_barang")
+	var nama_ikon_path := ""
+	if ikon_b is Texture2D:
+		var rp: String = (ikon_b as Texture2D).resource_path
+		if rp.begins_with("res://") and ResourceLoader.exists(rp):
+			nama_ikon_path = rp
+	if id_b == null:
+		id_b = "item_unknown"
+	if nama_b == null:
+		nama_b = "Unnamed Item"
+	var data := {
+		"id": str(id_b),
+		"nama": str(nama_b),
+		"ikon_path": nama_ikon_path,
+		"scene_path": selected_scene.resource_path,
+	}
+	barang.free()
+	return data
+
 func trigger_drop(banyak: int = 1, peluang_rare: float = -1.0, roll_rare: float = -1.0) -> void:
 	banyak = maxi(banyak, 1)
 	if drop_scenes.is_empty():
@@ -43,21 +90,8 @@ func trigger_drop(banyak: int = 1, peluang_rare: float = -1.0, roll_rare: float 
 		for i in range(drop_percentages.size(), drop_scenes.size()):
 			drop_percentages.append(10.0)
 
-	var total_weight: float = 0.0
-	for i in range(drop_scenes.size()):
-		total_weight += drop_percentages[i]
-		
-	var roll: float = randf() * total_weight
-	var current_weight: float = 0.0
-	var selected_scene: PackedScene = null
-	
-	for i in range(drop_scenes.size()):
-		current_weight += drop_percentages[i]
-		if roll <= current_weight:
-			selected_scene = drop_scenes[i]
-			break
-			
-	if selected_scene == null: 
+	var selected_scene: PackedScene = gulung_scene(drop_scenes, drop_percentages)
+	if selected_scene == null:
 		selected_scene = drop_scenes[0]
 	if meteorit and peluang_rare > 0.0:
 		var rr: float = randf() if roll_rare < 0.0 else clampf(roll_rare, 0.0, 1.0)

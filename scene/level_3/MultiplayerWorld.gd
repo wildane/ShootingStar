@@ -115,6 +115,7 @@ var _peluru_ship: Dictionary = {} # pid -> Node2D (peluru rail gun kapal dari se
 var _peluru_turret: Dictionary = {} # pid -> Node2D (peluru visual turret dari server)
 var _sarang_server: Dictionary = {} # id_sarang_server -> SarangLebah tempatan (visual + state)
 var _sentuh_sarang: Dictionary = {} # id_sarang_server -> masa seterusnya boleh minta (saat)
+var _sentuh_konsol: Dictionary = {} # id_konsol -> masa seterusnya boleh minta (saat)
 var _musuh_sasaran: Dictionary = {} # id_server -> {pos, rot, hp}
 var _musuh_aktif: Dictionary = {} # id_server -> true (ada dalam snapshot terkini)
 var _musuh_mati: Dictionary = {} # id_server -> {selesai: bool} (ikan main animasi mati)
@@ -292,6 +293,7 @@ func _physics_process(delta: float) -> void:
 	_hantar_posisi_sendiri(delta)
 	_kemas_kini_harvest_mayat()
 	_kemas_kini_harvest_sarang()
+	_kemas_kini_harvest_konsol()
 	_gerakkan_pemain_jauh(delta)
 	_gerakkan_meteorit(delta)
 	_proses_spawn_musuh_tertunda()
@@ -2684,6 +2686,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "sarang_harvest":
 		_main_kesan_sarang_harvest(data)
 		return
+	if jenis == "konsol_harvest":
+		_main_kesan_konsol_harvest(data)
+		return
 	if jenis == "gate":
 		_on_kesan_gate(data)
 		return
@@ -4636,6 +4641,69 @@ func _kemas_kini_sarang_server(senarai: Array) -> void:
 			sarang.call("pakai_state_server", item)
 		_sarang_server[id] = sarang
 
+## Nod BrokenWallConsole tempatan ikut id_konsol (0 = mana-mana).
+func _konsol_tempatan(id_konsol: int = 0) -> Node2D:
+	for nod in get_tree().get_nodes_in_group("BrokenWallConsole"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if id_konsol <= 0 or int(nod.get("id_konsol")) == id_konsol:
+			return nod as Node2D
+	return null
+
+## Hantar permintaan harvest konsol dinding bila pemain tempatan menyentuh
+## konsol dengan sekurang-kurangnya satu tangan kosong. Sentuhan pertama
+## serta-merta, kemudian setiap sela_harvest; server yang sahkan & beri drop.
+func _kemas_kini_harvest_konsol() -> void:
+	if not NetworkManager.aktif or not NetworkManager.is_ready:
+		return
+	var pemain := _pemain_tempatan()
+	if pemain == null or _dalam_kapal(pemain):
+		_sentuh_konsol.clear()
+		return
+	var vital: Dictionary = NetworkManager.vital_tersimpan
+	if bool(vital.get("mati", false)):
+		_sentuh_konsol.clear()
+		return
+	if not EquipSenjataRef.tangan_kosong(pemain):
+		_sentuh_konsol.clear()
+		return
+	var sekarang := Time.get_ticks_msec() / 1000.0
+	for konsol in get_tree().get_nodes_in_group("BrokenWallConsole"):
+		if not (konsol is Node2D) or not is_instance_valid(konsol) or konsol.is_queued_for_deletion():
+			continue
+		var id := int(konsol.get("id_konsol"))
+		if not konsol.has_method("dalam_jidar_harvest") \
+				or not bool(konsol.call("dalam_jidar_harvest", pemain.global_position)):
+			_sentuh_konsol.erase(id)
+			continue
+		var sela := 1.0
+		if konsol.get("sela_harvest") != null:
+			sela = maxf(float(konsol.get("sela_harvest")), 0.1)
+		var bila := float(_sentuh_konsol.get(id, -1.0))
+		if bila < 0.0:
+			_sentuh_konsol[id] = sekarang + sela + 0.05
+			NetworkManager.send({"type": "konsol_harvest", "id": id})
+		elif sekarang >= bila:
+			_sentuh_konsol[id] = sekarang + sela + 0.05
+			NetworkManager.send({"type": "konsol_harvest", "id": id})
+
+## Kesan harvest BrokenWallConsole daripada server: semua klien main animasi
+## dan SFX scrap; pengharvest tempatan dapat chime `dapat_item` sekali.
+func _main_kesan_konsol_harvest(data: Dictionary) -> void:
+	var id := int(data.get("id", 0))
+	var konsol := _konsol_tempatan(id)
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var tempatan: bool = str(int(data.get("oleh", 0))) == str(NetworkManager.user_id)
+	if konsol != null and konsol.has_method("kesan_harvest_server"):
+		konsol.call("kesan_harvest_server", tempatan)
+	else:
+		Sfx.mainkan_di("retak", pos, -4.0)
+		if tempatan:
+			Sfx.mainkan_di("dapat_item", pos, -4.0)
+	if tempatan:
+		var sela := maxf(float(data.get("sela_harvest", 1.0)), 0.1)
+		_sentuh_konsol[id] = Time.get_ticks_msec() / 1000.0 + sela + 0.05
+
 func _main_kesan_sarang_harvest(data: Dictionary) -> void:
 	var id := str(int(data.get("id", 0)))
 	if id == "0":
@@ -5290,7 +5358,8 @@ func _on_drop_update(data: Dictionary) -> void:
 	if ikon_tex == null:
 		return
 	var kapal := _kapal_lombong_dipandu()
-	if kapal != null and not bool(data.get("dari_mob", false)):
+	if kapal != null and not bool(data.get("dari_mob", false)) \
+			and not bool(data.get("dari_konsol", false)):
 		# Mining Ship authoritatif server: item sudah disimpan dalam inventori
 		# kapal di server dan snapshot "kapal" yang mengemas kini simpanan.
 		# Jangan tambah dua kali di klien; popup "+N" tetap dipaparkan.
@@ -5316,7 +5385,8 @@ func _on_drop_update(data: Dictionary) -> void:
 	DropComponent.tunjuk_popup_terapung(ikon_tex, "+%d %s" % [jumlah, nama], pos_dunia, self)
 	# Chime +1 mining/harvest. Drop mayat sudah berbunyi melalui
 	# kesan mayat_harvest (kesan_ketuk_server) supaya tiada chime berganda.
-	if bool(data.get("dari_lombong", false)) and not bool(data.get("dari_mayat", false)):
+	if bool(data.get("dari_lombong", false)) and not bool(data.get("dari_mayat", false)) \
+			and not bool(data.get("dari_konsol", false)):
 		Sfx.mainkan_di("dapat_item", pos_dunia, -4.0)
 
 ## Mining Ship tempatan yang sedang dipandu pemain (tool lombong hidup),

@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scene/Area/TheAquaHusk/BrokenWallConsole.gd" id="1_konsol"]
+[ext_resource type="Texture2D" path="res://scene/Area/TheAquaHusk/broken_console_top.webp" id="2_art"]
+[ext_resource type="Shader" path="res://scene/Area/TheAquaHusk/BrokenWallConsole.gdshader" id="3_shader"]
+[ext_resource type="Script" path="res://scene/Mob/DropComponent.gd" id="4_drop"]
+[ext_resource type="PackedScene" path="res://scene/Item/0009Steel/Steel.tscn" id="5_steel"]
+[ext_resource type="PackedScene" path="res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn" id="6_iron"]
+[ext_resource type="PackedScene" path="res://scene/Item/0003RawSilica/0003RawSilica.tscn" id="7_silica"]
+[ext_resource type="PackedScene" path="res://scene/Item/0007CosmicScale/0007CosmicScale.tscn" id="8_scale"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_konsol"]
+shader = ExtResource("3_shader")
+shader_parameter/kabur = 1.0
+shader_parameter/kecerahan = 0.85
+shader_parameter/saiz_kabur = 3.0
+shader_parameter/warna_gelap = Color(0.72, 0.78, 0.9, 1)
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_sentuk"]
+radius = 44.0
+
+[node name="BrokenWallConsole" type="Area2D" groups=["BrokenWallConsole"]]
+z_index = 5
+collision_layer = 0
+collision_mask = 1
+monitoring = true
+monitorable = false
+script = ExtResource("1_konsol")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_konsol")
+scale = Vector2(0.18, 0.18)
+texture = ExtResource("2_art")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_sentuk")
+
+[node name="DropComponent" type="Node2D" parent="."]
+script = ExtResource("4_drop")
+drop_scenes = Array[PackedScene]([ExtResource("5_steel"), ExtResource("6_iron"), ExtResource("7_silica"), ExtResource("8_scale")])
+drop_percentages = Array[float]([40.0, 30.0, 20.0, 10.0])

@@ -235,6 +235,19 @@ func dalam_kawasan(pos_dunia: Vector2) -> bool:
 	return kawasan_gelap_lokal.has_point(to_local(pos_dunia))
 
 
+## Benar bila titik dunia `pos_dunia` sedang disuluh kon Flashlight pemain
+## tempatan dalam kawasan gelap. Dipakai konsol/objek lain untuk bertukar
+## dari gelap+kabur kepada terang+tajam tanpa logik cahaya berasingan.
+func disuluh_flashlight(pos_dunia: Vector2) -> bool:
+	if not dalam_kawasan(pos_dunia):
+		return false
+	if not lampu_menyala or tangan_flashlight == "":
+		return false
+	if poly_kon.size() < 3 or jarak_kon <= 0.0:
+		return false
+	return Geometry2D.is_point_in_polygon(to_local(pos_dunia), poly_kon)
+
+
 func _process(delta: float) -> void:
 	_kemas_kini(delta)
 

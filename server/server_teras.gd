@@ -6,6 +6,7 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
 const SkillRef := preload("res://scene/Skill/Skill.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 ## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.
 func boleh_stack_item(id_item: String) -> bool:
@@ -573,6 +574,24 @@ func _klien_ada_alat_untuk_aksi(id_klien: int, aksi: String) -> bool:
 		if int((peta as Dictionary).get(slot_tangan, 100)) <= 0:
 			return false
 	return true
+
+## Benar bila klien berjalan kaki (bukan dalam kapal) dan sekurang-kurangnya
+## satu tangan kosong mengikut rekod server. Logik sama dengan
+## EquipSenjata.tangan_kosong untuk konsol dinding SP.
+func _klien_ada_tangan_kosong(id_klien: int) -> bool:
+	if not _klien.has(id_klien):
+		return false
+	var rekod = _klien[id_klien]
+	if typeof(rekod) != TYPE_DICTIONARY:
+		return false
+	if bool((rekod as Dictionary).get("dalam_kapal", false)):
+		return false
+	if has_method("_kapal_klien_dalam_kapal") and bool(call("_kapal_klien_dalam_kapal", id_klien)):
+		return false
+	var tw = (rekod as Dictionary).get("tool_weapon", {})
+	if typeof(tw) != TYPE_DICTIONARY:
+		return false
+	return EquipSenjataRef.tangan_kosong_dari_map(tw as Dictionary)
 
 ## Bersihkan peta equipment {slot: id_item} daripada data klien/fail.
 func _normalis_peralatan_mp(mentah) -> Dictionary:

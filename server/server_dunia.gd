@@ -348,3 +348,80 @@ func _data_drop_server(barang: Node, laluan_scene: String) -> Dictionary:
 		"ikon_path": ikon_path,
 		"scene_path": laluan_scene,
 	}
+
+## Cari nod BrokenWallConsole dalam dunia server ikut id_konsol (0 = mana-mana).
+func _cari_konsol_server(id_konsol: int) -> Node2D:
+	if _dunia == null or not is_instance_valid(_dunia) or not _dunia.is_inside_tree():
+		return null
+	for nod in _dunia.get_tree().get_nodes_in_group("BrokenWallConsole"):
+		if not (nod is Node2D) or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+			continue
+		if nod != _dunia and not _dunia.is_ancestor_of(nod):
+			continue
+		if id_konsol <= 0 or int(nod.get("id_konsol")) == id_konsol:
+			return nod as Node2D
+	return null
+
+## Klien minta harvest BrokenWallConsole. Server semak tangan kosong, jarak,
+## sela dan status pemain; dua roll bebas guna logik DropComponent yang sama
+## dengan SP (konsol.gulung_drop_server). Setiap roll +1 item ke inventori.
+func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
+	if not _klien.has(id_klien):
+		return
+	if not _klien_ada_tangan_kosong(id_klien):
+		return
+	var klien: Dictionary = _klien[id_klien]
+	if not bool(klien.get("siap", false)):
+		return
+	var email := _email_klien(id_klien)
+	if email == "":
+		return
+	if not bool(klien.get("pos_dihantar", false)):
+		return
+	if bool(klien.get("dalam_kapal", false)):
+		return
+	var vital: Dictionary = _vital_email(email)
+	if bool(vital.get("mati", false)):
+		return
+	var konsol := _cari_konsol_server(id_konsol)
+	if konsol == null or not konsol.has_method("gulung_drop_server"):
+		return
+	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+	if konsol.has_method("dalam_jidar_harvest") and not bool(konsol.call("dalam_jidar_harvest", pos)):
+		return
+	var sekarang := Time.get_ticks_msec() / 1000.0
+	var sela := 1.0
+	if konsol.get("sela_harvest") != null:
+		sela = maxf(float(konsol.get("sela_harvest")), 0.1)
+	var id_kesan: int = int(konsol.get("id_konsol"))
+	if int(klien.get("konsol_id", 0)) == id_kesan:
+		if sekarang - float(klien.get("konsol_masa", 0.0)) < sela:
+			return
+	var drops = konsol.call("gulung_drop_server")
+	if typeof(drops) != TYPE_ARRAY or (drops as Array).is_empty():
+		return
+	klien["konsol_id"] = id_kesan
+	klien["konsol_masa"] = sekarang
+	var pos_k: Vector2 = konsol.global_position
+	var ada_item := false
+	for drop in drops:
+		if typeof(drop) != TYPE_DICTIONARY or (drop as Dictionary).is_empty():
+			continue
+		var data_drop: Dictionary = drop
+		if str(data_drop.get("id", "")) == "" or str(data_drop.get("id", "")) == "<null>":
+			continue
+		ada_item = true
+		_inventori_tambah(email, data_drop, 1)
+		_hantar(id_klien, {
+			"type": "drop", "item": data_drop, "jumlah": 1,
+			"id": id_kesan, "x": pos_k.x, "y": pos_k.y,
+			"dari_konsol": true,
+		})
+	if not ada_item:
+		return
+	_hantar_inventori(id_klien)
+	_siar_kesan({
+		"type": "kesan", "kesan": "konsol_harvest",
+		"id": id_kesan, "x": pos_k.x, "y": pos_k.y,
+		"oleh": id_klien, "sela_harvest": sela,
+	})

@@ -294,6 +294,24 @@ static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
 static func ada_alat_untuk_aksi(pemain: Node, aksi: String) -> bool:
 	return tangan_untuk_aksi(pemain, aksi) != ""
 
+## Benar bila sekurang-kurangnya satu tangan kosong (Left Hand atau Right
+## Hand). Tangan lagi satu bebas memegang Flashlight/alat lain.
+static func tangan_kosong_dari_map(items: Dictionary) -> bool:
+	return str(items.get("left_hand", "")) == "" or str(items.get("right_hand", "")) == ""
+
+## Syarat harvest konsol/kongsi SP & MP: pemain mesti berjalan kaki, hidup,
+## dan sekurang-kurangnya satu tangan kosong.
+static func tangan_kosong(pemain: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	if dalam_kapal(pemain) or _pemain_mati(pemain):
+		return false
+	return tangan_kosong_dari_map(slot_items(pemain))
+
+## Alias nama untuk pemanggil lama/ujian.
+static func ada_tangan_kosong(pemain: Node) -> bool:
+	return tangan_kosong(pemain)
+
 static func _data_meta(pemain: Node) -> Dictionary:
 	if pemain == null or not is_instance_valid(pemain):
 		return {}

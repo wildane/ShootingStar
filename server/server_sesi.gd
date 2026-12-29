@@ -206,6 +206,8 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"mayat_masa": 0.0,
 		"sarang_id": 0,
 		"sarang_masa": 0.0,
+		"konsol_id": 0,
+		"konsol_masa": 0.0,
 		"ship_cooldown": 0.0,
 		"kapal_id": 0,
 	}
@@ -958,6 +960,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_hantar_skill(id)
 		"sarang_harvest":
 			_lombong_sarang(id, int(data.get("id", 0)))
+		"konsol_harvest":
+			_lombong_konsol(id, int(data.get("id", 0)))
 		"ship_shot":
 			_ship_shot(id, data)
 		"serangan_ready":
