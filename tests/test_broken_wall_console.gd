@@ -1,6 +1,8 @@
 extends Node2D
 
 ## Ujian headless Broken Wall Console TheAquaHusk:
+## - Tiga spawner section (BrokenWallConsoleSpawner1/2/3), spawner_id unik,
+##   masing-masing 3-5 konsol aktif daripada titik dinding section sendiri.
 ## - Art broken_console_top.webp top-view nipis (640x240, paparan 16x6 px) dengan
 ##   latar lut sinar; shader gelap/kabur -> terang + Glow cyan hanya bila disuluh.
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
@@ -147,15 +149,26 @@ func _titik_spawner(sp: Node) -> Array:
 	return hasil
 
 
+func _senarai_spawner_konsol(luas: Node) -> Array:
+	var hasil: Array = []
+	if luas == null:
+		return hasil
+	for anak in luas.get_children():
+		if anak is Node2D and anak.is_in_group("BrokenWallConsoleSpawner"):
+			hasil.append(anak)
+	return hasil
+
+
 func _konsol_aktif(luas: Node) -> Array:
 	if luas == null:
 		return []
 	if luas.has_method("senarai_konsol_aktif"):
 		return luas.call("senarai_konsol_aktif")
-	var sp := luas.get_node_or_null("BrokenWallConsoleSpawner")
-	if sp != null and sp.has_method("senarai_konsol_aktif"):
-		return sp.call("senarai_konsol_aktif")
-	return []
+	var hasil: Array = []
+	for sp in _senarai_spawner_konsol(luas):
+		if sp.has_method("senarai_konsol_aktif"):
+			hasil.append_array(sp.call("senarai_konsol_aktif"))
+	return hasil
 
 
 func _tunggu(ms: int) -> void:
@@ -337,40 +350,72 @@ func _jalan() -> void:
 	add_child(luas)
 	await get_tree().process_frame
 	luas.set_process(false)
-	var sp_k := luas.get_node_or_null("BrokenWallConsoleSpawner")
-	var titik_k := _titik_spawner(sp_k)
+	var sp_k_list := _senarai_spawner_konsol(luas)
 	var aktif_k := _konsol_aktif(luas)
 	var ada_mendatar := false
 	var ada_menegak := false
-	for mk in titik_k:
-		if is_equal_approx(absf((mk as Node2D).rotation), 0.0):
-			ada_mendatar = true
-		elif is_equal_approx(absf((mk as Node2D).rotation), PI * 0.5):
-			ada_menegak = true
-	_semak(sp_k != null and sp_k.get_script() == SPAWNER_KONSOL \
-			and sp_k.get_node_or_null("Container") != null and sp_k.get_node_or_null("Timer") != null \
-			and titik_k.size() >= 5 and ada_mendatar and ada_menegak \
-			and int(sp_k.get("min_konsol")) == 3 and int(sp_k.get("max_konsol")) == 5 \
-			and float(sp_k.get("respawn_time")) > 0.0,
-		"K13a: Spawner konsol ada titik dinding (mendatar 0°, menegak 90°), min 3, max 5, respawn_time dan Timer")
+	var sp_id_unik := {}
+	var sp_k_sah: bool = sp_k_list.size() == 3
+	for sp in sp_k_list:
+		if sp.get_script() != SPAWNER_KONSOL \
+				or sp.get_node_or_null("Container") == null \
+				or sp.get_node_or_null("Timer") == null:
+			sp_k_sah = false
+		var sid := str(sp.get("spawner_id"))
+		if sid == "" or sp_id_unik.has(sid):
+			sp_k_sah = false
+		sp_id_unik[sid] = true
+		var tk := _titik_spawner(sp)
+		if tk.size() < 5:
+			sp_k_sah = false
+		for mk in tk:
+			if is_equal_approx(absf((mk as Node2D).rotation), 0.0):
+				ada_mendatar = true
+			elif is_equal_approx(absf((mk as Node2D).rotation), PI * 0.5):
+				ada_menegak = true
+		if int(sp.get("min_konsol")) != 3 or int(sp.get("max_konsol")) != 5 \
+				or float(sp.get("respawn_time")) <= 0.0:
+			sp_k_sah = false
+	_semak(sp_k_sah and ada_mendatar and ada_menegak,
+		"K13a: Tiga spawner konsol dengan spawner_id unik, titik dinding (mendatar 0°, menegak 90°), min 3, max 5, respawn_time dan Timer")
 	var aktif_sah: bool = false
-	if sp_k != null:
-		aktif_sah = aktif_k.size() >= 3 and aktif_k.size() <= 5 \
-			and aktif_k.size() == int(sp_k.get("target_count"))
+	var jumlah_target: int = 0
+	if sp_k_list.size() == 3:
+		aktif_sah = true
+		for sp in sp_k_list:
+			var akt_sp: Array = sp.call("senarai_konsol_aktif")
+			var tc := int(sp.get("target_count"))
+			jumlah_target += tc
+			if tc < 3 or tc > 5 or akt_sp.size() != tc:
+				aktif_sah = false
+		if aktif_k.size() != jumlah_target:
+			aktif_sah = false
 	var indeks_unik := {}
 	var setiap_titik_sah := true
 	var semua_dalam_kawasan := true
 	var saiz_rot_sah := true
+	var id_konsol_unik := {}
 	for k in aktif_k:
 		if not (k is Node2D) or not is_instance_valid(k):
 			setiap_titik_sah = false
 			continue
+		var id_k := int((k as Node).get("id_konsol"))
+		if id_k <= 0 or id_konsol_unik.has(id_k):
+			setiap_titik_sah = false
+		id_konsol_unik[id_k] = true
+		var ibu_k := (k as Node).get_parent()
+		var sp_induk: Node = ibu_k.get_parent() if ibu_k != null else null
+		if sp_induk == null or not sp_k_list.has(sp_induk):
+			setiap_titik_sah = false
+			continue
+		var tk_induk := _titik_spawner(sp_induk)
 		var idx := int((k as Node).get_meta("titik_spawn", -1))
-		if idx < 0 or idx >= titik_k.size() or indeks_unik.has(idx):
+		var kunci := "%s:%d" % [str(sp_induk.name), idx]
+		if idx < 0 or idx >= tk_induk.size() or indeks_unik.has(kunci):
 			setiap_titik_sah = false
 		else:
-			indeks_unik[idx] = true
-			var marker := titik_k[idx] as Marker2D
+			indeks_unik[kunci] = true
+			var marker := tk_induk[idx] as Marker2D
 			if (k as Node2D).global_position.distance_to(marker.global_position) > 0.1:
 				setiap_titik_sah = false
 			if absf(angle_difference((k as Node2D).global_rotation, marker.global_rotation)) > 0.001:
@@ -382,7 +427,7 @@ func _jalan() -> void:
 		if not bool(luas.call("dalam_kawasan", (k as Node2D).global_position)):
 			semua_dalam_kawasan = false
 	_semak(aktif_sah and setiap_titik_sah and saiz_rot_sah,
-		"K13b: 3-5 konsol aktif rawak, tersebar satu titik setiap satu, saiz 16x6, rotasi ikut dinding")
+		"K13b: Setiap spawner 3-5 konsol aktif rawak pada titik sendiri, id_konsol unik, saiz 16x6, rotasi ikut dinding")
 	_semak(semua_dalam_kawasan,
 		"K13c: Semua konsol spawn dalam kawasan gelap TheAquaHusk")
 	var konsol := aktif_k[0] as Area2D if not aktif_k.is_empty() else null
@@ -762,23 +807,26 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	luas.position = POS_AREA
 	add_child(luas)
 	await get_tree().process_frame
-	var sp_m := luas.get_node_or_null("BrokenWallConsoleSpawner")
+	var sp_m_list := _senarai_spawner_konsol(luas)
 	var aktif_m := _konsol_aktif(luas)
 	var konsol: Area2D = null
-	for k in aktif_m:
-		if k is Area2D and int((k as Node).get("id_konsol")) == 1:
-			konsol = k as Area2D
-			break
-	if konsol == null and not aktif_m.is_empty():
+	if not aktif_m.is_empty():
 		konsol = aktif_m[0] as Area2D
 	var id_awal_m := {}
 	for k in aktif_m:
 		id_awal_m[int((k as Node).get("id_konsol"))] = true
-	_semak(konsol != null and sp_m != null and aktif_m.size() >= 3 and aktif_m.size() <= 5,
-		"M1: Konsol dan spawner wujud dalam dunia server (TheAquaHusk), 3-5 konsol aktif")
+	var m1_sah: bool = konsol != null and sp_m_list.size() == 3 and id_awal_m.size() == aktif_m.size()
+	if m1_sah:
+		for sp in sp_m_list:
+			var akt_sp: Array = sp.call("senarai_konsol_aktif")
+			if akt_sp.size() < 3 or akt_sp.size() > 5:
+				m1_sah = false
+	_semak(m1_sah,
+		"M1: Tiga spawner dan konsol wujud dalam dunia server (TheAquaHusk), setiap section 3-5 konsol aktif")
 	if konsol == null:
 		luas.queue_free()
 		return
+	var id_k := int(konsol.get("id_konsol"))
 	var email := "konsol.mp@shootingstar.test"
 	var srv = load("res://server/server.gd").new()
 	var ws := WsPalsu.new()
@@ -797,13 +845,13 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		"M2: Server cari konsol dunia dan benarkan satu tangan kosong + Flashlight")
 	# Kedua-dua tangan berisi -> ditolak.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_KAPAK}
-	srv.call("_lombong_konsol", 1, 1)
+	srv.call("_lombong_konsol", 1, id_k)
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5,
 		"M3: Server tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
 	# Dalam kawasan gelap: tidak disuluh (hadap bawah, konsol di sisi) ditolak.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	ws.mesej.clear()
-	srv.call("_lombong_konsol", 1, 1)
+	srv.call("_lombong_konsol", 1, id_k)
 	var popup_gelap := false
 	for m in ws.mesej:
 		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
@@ -834,7 +882,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv._klien[1]["tool_weapon_upgrade"] = {}
 	srv._klien[1]["tool_weapon_dura"] = {}
 	ws.mesej.clear()
-	srv.call("_lombong_konsol", 1, 1)
+	srv.call("_lombong_konsol", 1, id_k)
 	var inv: Array = srv.call("_konteks_inventori_email", email)
 	var jumlah_inv: int = 0
 	var semua_dalam: bool = true
@@ -874,7 +922,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 			and int(konsol.get("baki_ketukan")) == 4 and int(konsol.get("hp")) == 8 \
 			and not popup_m4,
 		"M4: Server benarkan konsol disuluh Flashlight dalam gelap: tepat 1 item DropComponent (baki 4, HP 8) + 1 mesej drop dari_konsol, tiada popup")
-	_semak(kesan_msg.size() == 1 and int(kesan_msg[0].get("id", 0)) == 1 \
+	_semak(kesan_msg.size() == 1 and int(kesan_msg[0].get("id", 0)) == id_k \
 			and int(kesan_msg[0].get("oleh", 0)) == 1 and int(kesan_msg[0].get("baki", -1)) == 4 \
 			and is_equal_approx(float(kesan_msg[0].get("sela_harvest", 0.0)), 1.0),
 		"M5: Server siar satu kesan konsol_harvest untuk animasi/SFX/chime dengan baki 4")
@@ -883,37 +931,39 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	luas.set_process(false)
 	luas.set("kawasan_gelap_lokal", Rect2(100000.0, 100000.0, 10.0, 10.0))
 	# Sela: panggilan serta-merta ditolak; selepas sela diterima.
-	srv.call("_lombong_konsol", 1, 1)
+	srv.call("_lombong_konsol", 1, id_k)
 	var selepas_sela: int = _jumlah_inv_server(srv, email)
 	srv._klien[1]["konsol_masa"] = 0.0
-	srv.call("_lombong_konsol", 1, 1)
+	srv.call("_lombong_konsol", 1, id_k)
 	var selepas_ulang: int = _jumlah_inv_server(srv, email)
 	_semak(selepas_sela == 1 and selepas_ulang == 2 and int(konsol.get("baki_ketukan")) == 3,
 		"M6: Server hadkan sela kemudian benarkan ketukan berulang (1 -> 2 item, baki 3)")
 	# Jauh dari konsol ditolak (baki tidak berkurang).
 	srv._klien[1]["pos"] = pos_dekat + Vector2(500.0, 0.0)
 	srv._klien[1]["konsol_masa"] = 0.0
-	srv.call("_lombong_konsol", 1, 1)
+	srv.call("_lombong_konsol", 1, id_k)
 	_semak(_jumlah_inv_server(srv, email) == 2 and int(konsol.get("baki_ketukan")) == 3,
 		"M7: Server tolak ketukan bila pemain jauh dari konsol")
 	# Dekat semula: habiskan baki 3 ketukan -> jumlah 5; ketukan ke-6 ditolak.
 	srv._klien[1]["pos"] = pos_dekat
 	for i in 3:
 		srv._klien[1]["konsol_masa"] = 0.0
-		srv.call("_lombong_konsol", 1, 1)
+		srv.call("_lombong_konsol", 1, id_k)
 	_semak(_jumlah_inv_server(srv, email) == 5 and int(konsol.get("baki_ketukan")) == 0 \
 			and int(konsol.get("hp")) == 0 and bool(konsol.get("habis")),
 		"M8: Server bagi 5 ketukan = 5 item (1 item setiap ketukan), konsol habis")
 	srv._klien[1]["konsol_masa"] = 0.0
-	srv.call("_lombong_konsol", 1, 1)
+	srv.call("_lombong_konsol", 1, id_k)
 	_semak(_jumlah_inv_server(srv, email) == 5,
 		"M8b: Server tolak ketukan ke-6 (kekal 5 item)")
-	# Server respawn guna spawner yang sama dengan SP; snapshot dunia bawa state.
+	# Server respawn guna spawner section yang sama dengan SP; snapshot dunia bawa state.
 	var id_lama := int(konsol.get("id_konsol"))
 	var idx_lama := int(konsol.get_meta("titik_spawn", -1))
-	var target_m := int(sp_m.get("target_count"))
-	sp_m.set("respawn_time", 0.06)
-	var timer_m := sp_m.get_node_or_null("Timer") as Timer
+	var sp_induk_m: Node = konsol.get_parent().get_parent()
+	var target_m := int(sp_induk_m.get("target_count"))
+	var jumlah_awal_m := aktif_m.size()
+	sp_induk_m.set("respawn_time", 0.06)
+	var timer_m := sp_induk_m.get_node_or_null("Timer") as Timer
 	if timer_m != null:
 		timer_m.start(0.06)
 	var akhir_respawn := Time.get_ticks_msec() + 2000
@@ -924,21 +974,25 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		for k in aktif_cek:
 			if not id_awal_m.has(int((k as Node).get("id_konsol"))):
 				ada_baru_cek = true
-		if aktif_cek.size() == target_m and ada_baru_cek:
+		if aktif_cek.size() == jumlah_awal_m and ada_baru_cek:
 			break
 	var aktif_semula := _konsol_aktif(luas)
 	var id_baru_ada := false
 	var titik_sah := true
-	var titik_m := _titik_spawner(sp_m)
+	var jumlah_induk := 0
 	for k in aktif_semula:
 		var idx := int((k as Node).get_meta("titik_spawn", -1))
-		if not id_awal_m.has(int((k as Node).get("id_konsol"))):
-			id_baru_ada = idx != idx_lama
+		var sp_k_induk: Node = (k as Node).get_parent().get_parent()
+		var titik_m := _titik_spawner(sp_k_induk)
+		if sp_k_induk == sp_induk_m:
+			jumlah_induk += 1
+			if not id_awal_m.has(int((k as Node).get("id_konsol"))):
+				id_baru_ada = idx != idx_lama
 		if idx < 0 or idx >= titik_m.size() \
 				or (k as Node2D).global_position.distance_to((titik_m[idx] as Marker2D).global_position) > 0.1:
 			titik_sah = false
-	_semak(aktif_semula.size() == target_m and id_baru_ada and titik_sah,
-		"M8c: Server spawner respawn konsol baharu di titik dinding lain secara rawak selepas respawn_time")
+	_semak(aktif_semula.size() == jumlah_awal_m and jumlah_induk == target_m and id_baru_ada and titik_sah,
+		"M8c: Server spawner section respawn konsol baharu di titik dinding lain secara rawak selepas respawn_time")
 	var senarai_k = srv.call("_senarai_konsol_server")
 	var snapshot_sah: bool = typeof(senarai_k) == TYPE_ARRAY
 	if snapshot_sah:
@@ -949,7 +1003,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 				jumpa = true
 		snapshot_sah = jumpa
 	_semak(snapshot_sah,
-		"M8d: Snapshot dunia server sertakan konsol baharu (id, posisi, rotasi, baki) untuk klien")
+		"M8d: Snapshot dunia server sertakan konsol baharu daripada tiga spawner (id, posisi, rotasi, baki) untuk klien")
 	# Simpan dan muat semula inventori MP guna fail JSON server.
 	var fail_ada: bool = FileAccess.file_exists(FAIL_INVENTORI)
 	var fail_bytes: Variant = FileAccess.get_file_as_bytes(FAIL_INVENTORI) if fail_ada else null

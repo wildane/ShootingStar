@@ -2,6 +2,9 @@
 extends Node2D
 
 ## Spawner BrokenWallConsole TheAquaHusk berasaskan titik dinding Marker2D.
+## Tiga spawner (section 1/2/3) berkongsi skrip ini; setiap satu ada
+## spawner_id unik (untuk save/state MP) dan had 3-5 konsol aktif sendiri.
+## id_konsol diambil daripada kaunter kongsi supaya unik merentas spawner.
 ##
 ## Satu sistem yang sama untuk SP dan server MP:
 ## - SP: spawner tempatan spawn/respawn konsol dan konsol guna harvest tempatan.
@@ -20,7 +23,7 @@ signal konsol_dibuang(konsol: Node)
 		respawn_time = maxf(value, 0.01)
 		if is_node_ready() and respawn_timer != null:
 			respawn_timer.wait_time = respawn_time
-@export var spawner_id: String = "BrokenWallConsoleSpawner"
+@export var spawner_id: String = ""
 
 @export_group("Bilangan Konsol")
 @export_range(1, 100, 1) var min_konsol: int = 3:
@@ -37,7 +40,9 @@ signal konsol_dibuang(konsol: Node)
 
 var target_count: int = 0
 var is_loaded_from_save: bool = false
-var _id_seterusnya: int = 1
+## Kaunter id_konsol global (proses yang sama) supaya id unik merentas semua
+## spawner section; klien MP cermin konsol ikut id ini.
+static var _id_global_seterusnya: int = 1
 ## Titik yang baru ditinggalkan konsol habis: dielak semasa respawn jika ada
 ## titik bebas lain supaya konsol muncul semula di dinding lain.
 var _titik_habis: Dictionary = {}
@@ -54,8 +59,8 @@ func _ready() -> void:
 	max_konsol = clampi(max_konsol, min_konsol, 100)
 	if Engine.is_editor_hint():
 		return
-	if spawner_id == "":
-		spawner_id = name
+	if spawner_id == "" or spawner_id == "BrokenWallConsoleSpawner":
+		spawner_id = str(name)
 	if respawn_timer != null:
 		respawn_timer.one_shot = true
 		respawn_timer.wait_time = respawn_time
@@ -173,8 +178,8 @@ func spawn_konsol() -> Node:
 	if konsol == null:
 		return null
 	if konsol.get("id_konsol") != null:
-		konsol.set("id_konsol", _id_seterusnya)
-	_id_seterusnya += 1
+		konsol.set("id_konsol", _id_global_seterusnya)
+		_id_global_seterusnya += 1
 	konsol.set_meta("titik_spawn", indeks)
 	container.add_child(konsol)
 	if konsol is Node2D:
