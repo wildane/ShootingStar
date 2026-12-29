@@ -23,6 +23,9 @@ const SHIP := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActua
 const INSET_IPHONE: float = 33.75
 const JIDAR_ATAS_HUD: float = 6.0
 const LEBAR_HUD: float = 34.0 * 3.0 + 4.0 * 2.0
+## Jarak rapat butang tanpa nilai HUD kapal, sama seperti HUD pemain.
+const SELA_BUTANG_KAPAL: int = -8
+const SELA_STAT_KAPAL: int = 4
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -46,6 +49,14 @@ func _tunggu(ms: int) -> void:
 	var akhir := Time.get_ticks_msec() + ms
 	while Time.get_ticks_msec() < akhir:
 		await get_tree().process_frame
+
+## Tunjukkan semua kawalan dalam lajur HUD kapal (termasuk butang dalam bekas
+## butang tanpa nilai) seperti set kapal penuh semasa memandu.
+func _tunjuk_semua(nod: Node) -> void:
+	if nod is CanvasItem:
+		(nod as CanvasItem).visible = true
+	for anak in nod.get_children():
+		_tunjuk_semua(anak)
 
 func _jalan() -> void:
 	await _uji_skrin("IPHONE", Vector2i(280, 606), INSET_IPHONE)
@@ -116,10 +127,7 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 	_semak(ada_kapal, "%s: lajur HUD kanan kapal wujud" % tag)
 	if ada_kapal:
 		# Tunjukkan set kapal penuh seperti semasa memandu.
-		kol_kapal.visible = true
-		for anak in kol_kapal.get_children():
-			if anak is Control:
-				(anak as Control).visible = true
+		_tunjuk_semua(kol_kapal)
 		await get_tree().process_frame
 		kapal.call("_letak_kolum_sisi_tengah")
 		await get_tree().process_frame
@@ -137,6 +145,54 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 				and rk_kapal.end.y <= skrin.y - SafeArea.inset_bawah() + 0.6,
 			"%s: blok HUD kanan kapal tidak masuk notch atau safe area bawah (%.2f..%.2f, skrin %.1f)"
 			% [tag, rk_kapal.position.y, rk_kapal.end.y, skrin.y])
+		# Butang tanpa nilai dirapatkan macam HUD pemain; baris stat kekal.
+		var b_board: Button = kapal.get("_butang_board") as Button
+		var b_scrap: Button = kapal.get("_butang_scrap") as Button
+		var b_inv: Button = kapal.get("_butang_inventori") as Button
+		var b_rail: Button = kapal.get("_butang_railgun") as Button
+		var baris_hp := kapal.get("_baris_hp") as Control
+		var baris_tenaga := kapal.get("_baris_tenaga") as Control
+		var baris_berat := kapal.get("_baris_berat") as Control
+		var bekas_butang := kol_kapal.get_node_or_null("ButangTanpaNilai") as VBoxContainer
+		var sela_butang: int = bekas_butang.get_theme_constant("separation") if bekas_butang != null else 0
+		var sela_kolum: int = kol_kapal.get_theme_constant("separation")
+		var r_board: Rect2 = b_board.get_global_rect() if b_board != null else Rect2()
+		var r_scrap: Rect2 = b_scrap.get_global_rect() if b_scrap != null else Rect2()
+		var r_inv: Rect2 = b_inv.get_global_rect() if b_inv != null else Rect2()
+		var r_rail: Rect2 = b_rail.get_global_rect() if b_rail != null else Rect2()
+		var r_hp: Rect2 = baris_hp.get_global_rect() if baris_hp != null else Rect2()
+		var r_tenaga: Rect2 = baris_tenaga.get_global_rect() if baris_tenaga != null else Rect2()
+		var r_berat: Rect2 = baris_berat.get_global_rect() if baris_berat != null else Rect2()
+		var saiz_ikon_kekal: bool = b_board != null and b_scrap != null and b_inv != null \
+			and b_rail != null and b_board.custom_minimum_size == Vector2(46.0, 46.0) \
+			and b_scrap.custom_minimum_size == Vector2(46.0, 46.0) \
+			and b_inv.custom_minimum_size == Vector2(46.0, 46.0) \
+			and b_rail.custom_minimum_size == Vector2(46.0, 46.0)
+		var pitch_rapat: bool = bekas_butang != null and sela_butang == SELA_BUTANG_KAPAL
+		if pitch_rapat:
+			var sebelum: Control = null
+			for anak in bekas_butang.get_children():
+				if not (anak is Control) or not (anak as Control).visible:
+					continue
+				if sebelum != null:
+					var jarak: float = (anak as Control).get_global_rect().position.y \
+						- sebelum.get_global_rect().end.y
+					if absf(jarak - float(SELA_BUTANG_KAPAL)) > 0.6:
+						pitch_rapat = false
+				sebelum = anak as Control
+			if sebelum == null or sebelum != b_rail:
+				pitch_rapat = false
+		_semak(pitch_rapat and saiz_ikon_kekal,
+			"%s: butang tanpa nilai kapal rapat, pitch 38 px (sela %d), saiz ikon 46 px kekal"
+			% [tag, sela_butang])
+		var stat_kekal: bool = baris_hp != null and baris_tenaga != null and baris_berat != null \
+			and sela_kolum == SELA_STAT_KAPAL \
+			and _dekat(r_hp.position.y - r_rail.end.y, float(SELA_STAT_KAPAL)) \
+			and _dekat(r_tenaga.position.y - r_hp.end.y, float(SELA_STAT_KAPAL)) \
+			and _dekat(r_berat.position.y - r_tenaga.end.y, float(SELA_STAT_KAPAL))
+		_semak(stat_kekal,
+			"%s: baris hull, tenaga dan berat kekal jarak %.0f px dan susunan asal"
+			% [tag, float(SELA_STAT_KAPAL)])
 	kapal.queue_free()
 	await _tunggu(40)
 

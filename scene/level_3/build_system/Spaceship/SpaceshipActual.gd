@@ -396,8 +396,12 @@ const SAIZ_IKON_STATUS: float = 30.0
 ## kekal SAIZ_IKON_STATUS; tekstur Weight dipotong padding lutsinarnya.
 const SAIZ_IKON_BERAT: float = 22.0
 const BERAT_REGION: Rect2 = Rect2(72.0, 72.0, 112.0, 112.0)
-## Jarak menegak yang sama antara butang dan stat dalam lajur HUD kanan kapal.
+## Jarak menegak antara kumpulan butang tanpa nilai dan baris stat (HP, tenaga,
+## berat), serta antara baris stat. Kekal seperti asal.
 const SELA_BUTANG_SISI: int = 4
+## Jarak rapat antara butang tanpa nilai (Board/Scrap, Ship Inventory, senjata),
+## sama seperti HUD kanan pemain: 46 + (-8) = pitch 38 px, jarak visual ikon 8 px.
+const SELA_BUTANG_TANPA_NILAI: int = -8
 ## Margin bingkai untuk setiap ikon butang: 46 - 2 x 8 = kotak ikon 30 px.
 const JIDAR_IKON_BUTANG: float = 8.0
 ## Bug 002-1: ikon butang inventori kapal dikecilkan sedikit (46 - 2*11 = 24 px).
@@ -652,10 +656,18 @@ func _bina_butang_sisi() -> void:
 	kolum.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lapis.add_child(kolum)
 
+	# Butang tanpa nilai (Board/Scrap, Ship Inventory, senjata) dalam bekas
+	# sendiri yang rapat, macam HUD kanan pemain sebelum naik kapal.
+	var butang := VBoxContainer.new()
+	butang.name = "ButangTanpaNilai"
+	butang.add_theme_constant_override("separation", SELA_BUTANG_TANPA_NILAI)
+	butang.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	kolum.add_child(butang)
+
 	_butang_board = _buat_butang("ButangBoard", _tekstur_board())
 	_butang_board.tooltip_text = "Board"
 	_butang_board.pressed.connect(_togol_board)
-	kolum.add_child(_butang_board)
+	butang.add_child(_butang_board)
 
 	# Butang Scrap: kedudukan sama seperti butang Board (atas lajur kanan),
 	# hanya kelihatan untuk kapal musnah di luar Space Factory.
@@ -664,16 +676,16 @@ func _bina_butang_sisi() -> void:
 	_butang_scrap.visible = false
 	_butang_scrap.disabled = true
 	_butang_scrap.pressed.connect(_on_scrap)
-	kolum.add_child(_butang_scrap)
+	butang.add_child(_butang_scrap)
 
 	# Inventori kapal: betul-betul DI BAWAH butang Exit semasa memandu.
 	_butang_inventori = _buat_butang("ButangInventori", IKON_INVENTORI)
 	_butang_inventori.tooltip_text = "Ship Inventory"
 	_butang_inventori.visible = false
 	_butang_inventori.pressed.connect(_togol_panel_inventori)
-	kolum.add_child(_butang_inventori)
+	butang.add_child(_butang_inventori)
 
-	_buat_butang_senjata(kolum)
+	_buat_butang_senjata(butang)
 
 	# Status kapal: ikon HP + nombor di bawah ikon toggle senjata, kemudian
 	# ikon tenaga + nombor di bawah HP. Susunan menegak, jarak kecil.

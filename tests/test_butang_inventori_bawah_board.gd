@@ -41,8 +41,8 @@ func _butang_sah(kapal: Node2D, label: String) -> void:
 	var br := board.get_global_rect()
 	var ir := inv.get_global_rect()
 	_semak(absf(ir.position.x - br.position.x) <= 0.5 and ir.position.y > br.position.y \
-		and absf(ir.position.y - br.end.y) <= 6.0,
-		label + ": Ship Inventory terus di bawah Board (board y=%.1f..%.1f inv y=%.1f..%.1f)" % [br.position.y, br.end.y, ir.position.y, ir.end.y])
+		and absf(ir.position.y - (br.end.y - 8.0)) <= 0.6,
+		label + ": Ship Inventory rapat di bawah Board, pitch 38 px macam HUD pemain (board y=%.1f..%.1f inv y=%.1f..%.1f)" % [br.position.y, br.end.y, ir.position.y, ir.end.y])
 	_semak(inv.tooltip_text == "Ship Inventory" and inv.icon != null \
 		and inv.custom_minimum_size == Vector2(46.0, 46.0),
 		label + ": ikon dan gaya Ship Inventory sedia ada dikekalkan")
