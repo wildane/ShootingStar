@@ -576,10 +576,18 @@ static func pakai_upgrade_map(pemain: Node, peta_upg) -> void:
 		if item_slot(pemain, s) == "":
 			continue
 		var upg = (peta_upg as Dictionary).get(s, null)
-		if typeof(upg) == TYPE_DICTIONARY:
-			set_upgrade_slot(pemain, s, upg)
-		else:
-			set_upgrade_slot(pemain, s, {})
+		var data_baru: Dictionary = upg if typeof(upg) == TYPE_DICTIONARY else {}
+		# Drain durability biasa menghantar peta upgrade sama; jangan reset
+		# pistol/auto-fire bila tiada perubahan upgrade sebenar.
+		var d_lama: Dictionary = data_slot(pemain, s)
+		var lamp_lama: bool = GunUpgradeRef.lamp_terpasang(d_lama)
+		var lvl_lama: int = GunUpgradeRef.level_dura(d_lama)
+		var gun_sem: bool = item_slot(pemain, s) == ID_PISTOL
+		var lamp_baru: bool = gun_sem and bool(data_baru.get("lamp", false))
+		var lvl_baru: int = clampi(int(data_baru.get("upgrade_dura", 0)), 0, GunUpgradeRef.MAX_LEVEL) if gun_sem else 0
+		if lamp_lama == lamp_baru and lvl_lama == lvl_baru:
+			continue
+		set_upgrade_slot(pemain, s, data_baru)
 
 static func _id_tangan_sah(id_item: String) -> bool:
 	return adalah_alat_tangan(id_item)

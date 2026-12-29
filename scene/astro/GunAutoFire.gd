@@ -118,7 +118,7 @@ static func ada_garis_pandang(pemain: Node2D, calon: Node2D, asal_tembak: Varian
 ## Mob terdekat dalam julat dan sudut hadapan player yang sah untuk ditembak.
 static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
 		separuh_sudut_deg: float = SUDUT_HADAPAN_DEG, asal_tembak: Variant = null,
-		kecuali: Array = []) -> Node2D:
+		kecuali: Array = [], tangan_gun: String = "") -> Node2D:
 	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
 		return null
 	var pemain2d := pemain as Node2D
@@ -144,7 +144,7 @@ static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
 			sudah[id_inst] = true
 			if not _calon_sah(calon, pemain2d):
 				continue
-			if not SuluhanRef.tembakan_boleh_mengenai(pemain2d, calon):
+			if not SuluhanRef.tembakan_boleh_mengenai(pemain2d, calon, tangan_gun):
 				continue
 			if kecuali.has(calon):
 				continue
@@ -186,7 +186,12 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) ->
 		return null
 	if sasaran == null or not is_instance_valid(sasaran):
 		return null
-	if not SuluhanRef.tembakan_boleh_mengenai(pemain, sasaran):
+	var tangan_gun: String = ""
+	if pistol != null and is_instance_valid(pistol):
+		var t_p: String = str(pistol.get("_tangan_tetap"))
+		if t_p == "left_hand" or t_p == "right_hand":
+			tangan_gun = t_p
+	if not SuluhanRef.tembakan_boleh_mengenai(pemain, sasaran, tangan_gun):
 		return null
 	if SCENE_PELURU == null:
 		return null
@@ -204,6 +209,7 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) ->
 		peluru.set("max_range", JARAK_PELURU * darab_julat)
 	peluru.set_meta("dari_pemain", true)
 	peluru.set_meta("pemain_penembak", pemain)
+	peluru.set_meta("tangan_gun", tangan_gun)
 	var asal: Vector2 = posisi_tembak(pemain)
 	if pistol != null and is_instance_valid(pistol):
 		asal = pistol.global_position

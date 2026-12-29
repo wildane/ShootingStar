@@ -2,8 +2,8 @@ extends RefCounted
 
 ## Peraturan aksi dalam kawasan gelap TheAquaHusk (SP & MP).
 ## - Tembakan hanya boleh mengenai sasaran yang berada dalam suluhan
-##   Flashlight (KegelapanAquaHusk.disuluh_flashlight) bila pemain atau
-##   sasaran berada dalam kawasan gelap.
+##   Flashlight (KegelapanAquaHusk.disuluh_flashlight) atau lampu Gun yang
+##   sedang menembak itu sendiri bila pemain atau sasaran berada dalam gelap.
 ## - Harvest/scrap dan lombong/gali batu disekat sepenuhnya dalam kawasan
 ##   gelap, walaupun sasaran berada dalam suluhan.
 ## - Server MP menggunakan peraturan yang sama melalui state klien.
@@ -12,6 +12,7 @@ const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
 
 const GROUP_KAWASAN: String = "KegelapanAquaHusk"
 const ID_FLASHLIGHT: String = "item_0047"
+const ID_GUN: String = "item_0043"
 const TEKS_HARVEST: String = "Tidak boleh harvest dalam gelap"
 const TEKS_LOMBONG: String = "Tidak boleh melombong dalam gelap"
 const TEKS_SCRAP: String = "Tidak boleh scrap dalam gelap"
@@ -86,20 +87,23 @@ static func ada_dalam_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
 
 ## Tembakan pemain tempatan boleh mengenai sasaran (SP & klien MP).
 ## Di luar kawasan gelap tiada sekatan.
-static func tembakan_boleh_mengenai(pemain: Node2D, sasaran: Node2D) -> bool:
+static func tembakan_boleh_mengenai(pemain: Node2D, sasaran: Node2D, tangan_gun: String = "") -> bool:
 	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
 		return true
 	if sasaran == null or not is_instance_valid(sasaran) or not (sasaran is Node2D):
 		return true
-	return tembakan_boleh_mengenai_posisi(pemain, (sasaran as Node2D).global_position)
+	return tembakan_boleh_mengenai_posisi(pemain, (sasaran as Node2D).global_position, tangan_gun)
 
-static func tembakan_boleh_mengenai_posisi(pemain: Node2D, pos_sasaran: Vector2) -> bool:
+static func tembakan_boleh_mengenai_posisi(pemain: Node2D, pos_sasaran: Vector2,
+		tangan_gun: String = "") -> bool:
 	var kawasan := kawasan_dari(pemain)
 	if kawasan == null:
 		return true
 	if not dalam_kawasan_di(kawasan, pemain.global_position) \
 			and not dalam_kawasan_di(kawasan, pos_sasaran):
 		return true
+	if kawasan.has_method("disuluh_untuk_tembakan"):
+		return bool(kawasan.call("disuluh_untuk_tembakan", pos_sasaran, tangan_gun))
 	return bool(kawasan.call("disuluh_flashlight", pos_sasaran))
 
 ## Harvest/scrap/lombong tempatan: disekat bila pemain atau sasaran dalam gelap,
@@ -205,6 +209,27 @@ static func server_tangan_flashlight(klien: Dictionary) -> String:
 		return slot
 	return ""
 
+## Tangan yang memegang Gun berlampu (upgrade lamp) dengan durability > 0.
+static func server_tangan_lampu_gun(klien: Dictionary) -> String:
+	var tw = klien.get("tool_weapon", {})
+	if typeof(tw) != TYPE_DICTIONARY:
+		return ""
+	var dura = klien.get("tool_weapon_dura", {})
+	if typeof(dura) != TYPE_DICTIONARY:
+		dura = {}
+	var upg = klien.get("tool_weapon_upgrade", {})
+	if typeof(upg) != TYPE_DICTIONARY:
+		upg = {}
+	for slot in ["left_hand", "right_hand"]:
+		if str((tw as Dictionary).get(slot, "")) != ID_GUN:
+			continue
+		if int((dura as Dictionary).get(slot, 100)) <= 0:
+			continue
+		var u = (upg as Dictionary).get(slot, {})
+		if typeof(u) == TYPE_DICTIONARY and bool((u as Dictionary).get("lamp", false)):
+			return slot
+	return ""
+
 static func server_muncung_flashlight(klien: Dictionary, tangan: String) -> Vector2:
 	var angkasa: bool = str(klien.get("state", "base")) == "angkasa"
 	var rot_visual: float = float(klien.get("rot_visual", 0.0))
@@ -221,6 +246,23 @@ static func server_muncung_flashlight(klien: Dictionary, tangan: String) -> Vect
 	var arah: Vector2 = server_arah_hadap(klien)
 	var skala_muncung: float = SKALA_FLASHLIGHT * SKALA_VISUAL_FLASHLIGHT
 	return pos_pegang + arah * (MUNCUNG_X * skala_muncung)
+
+## Muncung lampu pada pistol (padanan PistolVisual.posisi_muncung).
+static func server_muncung_gun(klien: Dictionary, tangan: String) -> Vector2:
+	var angkasa: bool = str(klien.get("state", "base")) == "angkasa"
+	var rot_visual: float = float(klien.get("rot_visual", 0.0))
+	var rot: float = float(klien.get("rot", 0.0))
+	var anchor: Vector2
+	if angkasa:
+		anchor = ANCHOR_ANGKASA_KIRI if tangan == "left_hand" else ANCHOR_ANGKASA_KANAN
+	else:
+		anchor = ANCHOR_BASE_KIRI if tangan == "left_hand" else ANCHOR_BASE_KANAN
+	var ofset: Vector2 = OFFSET_ANGKASA if angkasa else OFFSET_BASE
+	var pos_pistol: Vector2 = (anchor + ofset).rotated(rot_visual) * SKALA_FLASHLIGHT
+	var arah: Vector2 = server_arah_hadap(klien)
+	var lampu_lokal: Vector2 = Vector2(82.0 + 28.0 * 0.62, 26.0)
+	var hujung: Vector2 = lampu_lokal.rotated(arah.angle() - rot) * SKALA_FLASHLIGHT
+	return server_pos_pemain(klien) + (pos_pistol + hujung).rotated(rot)
 
 static func server_poly_kon(server: Object, asal: Vector2, arah: Vector2) -> PackedVector2Array:
 	var poly := PackedVector2Array()
@@ -250,7 +292,8 @@ static func server_poly_kon(server: Object, asal: Vector2, arah: Vector2) -> Pac
 
 ## Server mengesahkan tembakan boleh mengenai sasaran (peluru pistol/dron).
 ## Di luar kawasan gelap, semua tembakan dibenarkan seperti biasa.
-static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Vector2) -> bool:
+static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Vector2,
+		tangan_gun: String = "", asal_lampu: Variant = null) -> bool:
 	if server == null:
 		return true
 	var semua = server.get("_klien")
@@ -264,10 +307,20 @@ static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Ve
 		return true
 	if not dalam_kawasan_di(kawasan, pos_sasaran):
 		return false
-	var tangan := server_tangan_flashlight(klien)
+	var tangan_fl := server_tangan_flashlight(klien)
+	var tangan := tangan_fl
 	if tangan == "":
-		return false
-	var asal := server_muncung_flashlight(klien, tangan)
+		tangan = server_tangan_lampu_gun(klien)
+		if tangan == "":
+			return false
+		if tangan_gun == "" or tangan_gun != tangan:
+			return false
+	var asal := server_muncung_flashlight(klien, tangan) if tangan_fl != "" \
+		else server_muncung_gun(klien, tangan)
+	if tangan_fl == "" and asal_lampu is Vector2:
+		var calon: Vector2 = asal_lampu as Vector2
+		if calon.distance_to(server_pos_pemain(klien)) <= 24.0:
+			asal = calon
 	var arah := server_arah_hadap(klien)
 	var ke: Vector2 = pos_sasaran - asal
 	var jarak := ke.length()

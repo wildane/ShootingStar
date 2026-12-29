@@ -242,11 +242,23 @@ func dalam_kawasan(pos_dunia: Vector2) -> bool:
 func disuluh_flashlight(pos_dunia: Vector2) -> bool:
 	if not dalam_kawasan(pos_dunia):
 		return false
-	if not lampu_menyala or tangan_flashlight == "":
+	if not lampu_menyala or _sumber_jenis == "":
 		return false
 	if poly_kon.size() < 3 or jarak_kon <= 0.0:
 		return false
 	return Geometry2D.is_point_in_polygon(to_local(pos_dunia), poly_kon)
+
+
+## Suluhan sah untuk tembakan: Flashlight menyuluh semua senjata; lampu Gun
+## hanya untuk tembakan dari Gun yang sama (tangan_gun mesti sepadan).
+func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "") -> bool:
+	if not disuluh_flashlight(pos_dunia):
+		return false
+	if _sumber_jenis == "flashlight":
+		return tangan_flashlight != ""
+	if _sumber_jenis == "gun":
+		return tangan_gun != "" and tangan_gun == _tangan_lampu_gun
+	return false
 
 
 func _process(delta: float) -> void:
@@ -285,14 +297,15 @@ func _kemas_kini(delta: float = 0.0) -> void:
 	if jenis == "flashlight" and not _durability_ok(pemain, tangan):
 		_mati_lampu()
 		return
-	_sumber_jenis = jenis
 	if jenis == "flashlight":
 		_padam_visual_gun()
+		_sumber_jenis = "flashlight"
 		tangan_flashlight = tangan
 	else:
 		tangan_flashlight = ""
 		_pemain_lampu_gun = pemain
 		_tangan_lampu_gun = tangan
+		_sumber_jenis = "gun"
 		PistolVisualRef.set_lampu_menyala(pemain, tangan, true)
 	lampu_menyala = true
 	lampu_bulat.global_position = pos

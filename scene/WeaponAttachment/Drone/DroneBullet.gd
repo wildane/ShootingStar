@@ -57,7 +57,8 @@ func _on_body_entered(object):
 		if pemain_tembak == null or not is_instance_valid(pemain_tembak):
 			pemain_tembak = SuluhanRef.pemain_tempatan_dari(self)
 		if pemain_tembak != null and pemain_tembak is Node2D:
-			if not SuluhanRef.tembakan_boleh_mengenai(pemain_tembak as Node2D, actual_enemy as Node2D):
+			var tangan_gun: String = str(get_meta("tangan_gun", ""))
+			if not SuluhanRef.tembakan_boleh_mengenai(pemain_tembak as Node2D, actual_enemy as Node2D, tangan_gun):
 				return
 		# Mencarikan komponen nyawa yang telah diasingkan
 		var sumber_hp: Node = actual_enemy

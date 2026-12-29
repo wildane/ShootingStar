@@ -339,7 +339,7 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 		pos_tembak = pos_pemain
 	if not _gun_ada_garis_pandang(pos_tembak, musuh2d):
 		return
-	if not SuluhanRef.server_tembakan_boleh(self, id, musuh2d.global_position):
+	if not SuluhanRef.server_tembakan_boleh(self, id, musuh2d.global_position, tangan, pos_tembak):
 		return
 	var arah := musuh2d.global_position - pos_tembak
 	if arah.length() <= 0.001:
@@ -377,6 +377,7 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 		"jenis": "gun", "pos": pos_tembak, "mula": pos_tembak,
 		"speed": GUN_SPEED, "max_range": jarak_gun, "jarak": 0.0,
 		"damage": damage_gun, "arah": arah, "arah_lurus": arah,
+		"tangan": tangan,
 	})
 	var tembak := {
 		"type": "kesan", "kesan": "gun_shot",
@@ -496,7 +497,9 @@ func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
 	# suluhan ketika peluru tiba).
 	var id_pemilik_suluh := int(str(p.get("owner", "0")))
 	if id_pemilik_suluh > 0 and musuh != null and is_instance_valid(musuh):
-		if not SuluhanRef.server_tembakan_boleh(self, id_pemilik_suluh, musuh.global_position):
+		var asal_gun: Variant = p.get("mula", null) if str(p.get("jenis", "")) == "gun" else null
+		if not SuluhanRef.server_tembakan_boleh(self, id_pemilik_suluh, musuh.global_position,
+				str(p.get("tangan", "")), asal_gun):
 			_hantar_drone_luput(p)
 			return
 	var damage := float(p["damage"])

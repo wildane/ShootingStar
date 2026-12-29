@@ -864,6 +864,9 @@ func _equip_aksi_tw_teras(id: int, email: String, klien: Dictionary,
 		if has_method("_hantar_drone_state"):
 			call("_hantar_drone_state", id, -1)
 	klien["tool_weapon"] = tw
+	# Naikkan rev supaya mesej pos lama dalam perjalanan tidak menimpa
+	# pertukaran equip ini di server.
+	klien["equip_rev"] = int(klien.get("equip_rev", 0)) + 1
 	_klien[id] = klien
 	_kotor = true
 	if bool(klien.get("pos_dihantar", false)):
@@ -975,6 +978,7 @@ func _equip_aksi_teras(id: int, data: Dictionary) -> void:
 	klien["peralatan"] = peralatan
 	klien["peralatan_dura"] = peta_a
 	klien["peralatan_uid"] = peta_uid_a
+	klien["equip_rev"] = int(klien.get("equip_rev", 0)) + 1
 	_klien[id] = klien
 	_kotor = true
 	if bool(klien.get("pos_dihantar", false)):
