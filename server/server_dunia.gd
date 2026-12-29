@@ -146,6 +146,7 @@ func _hantar_world() -> void:
 			"peralatan": klien.get("peralatan", {}),
 			"tool_weapon": klien.get("tool_weapon", {}),
 			"equip_dura": {"tool_weapon": klien.get("tool_weapon_dura", {}), "peralatan": klien.get("peralatan_dura", {})},
+			"tool_weapon_upgrade": klien.get("tool_weapon_upgrade", {}),
 			"senjata_aktif": str(klien.get("senjata_aktif", "")),
 			"hunger": float(vp.get("hunger", 100.0)),
 			"thirsty": float(vp.get("thirsty", 100.0)),

@@ -152,6 +152,11 @@ static func set_nilai(data: Dictionary, nilai_baru: int) -> void:
 ## Pastikan item durable ada medan durability (item lama = 100).
 static func siapkan(data: Dictionary, sumber: Dictionary = {}) -> Dictionary:
 	if not data.is_empty() and ada(str(data.get("id", ""))):
+		# Salin upgrade Gun dahulu supaya had durability (100..150) dan ikon
+		# lamp dikira sebelum clamp. Tanpa ini, rebuild entri memotong 110..150
+		# kepada 100 dan memadam lamp/upgrade_dura.
+		if GunUpgradeRef.adalah_gun(data):
+			GunUpgradeRef.tampal_upgrade(data, sumber if not sumber.is_empty() else data)
 		if not data.has("durability"):
 			if not sumber.is_empty() and sumber.has("durability"):
 				data["durability"] = int(sumber.get("durability", MAX))
@@ -167,6 +172,7 @@ static func siapkan(data: Dictionary, sumber: Dictionary = {}) -> Dictionary:
 static func salin_dura(sumber: Dictionary, sasaran: Dictionary) -> Dictionary:
 	var id_item: String = str(sumber.get("id", ""))
 	if ada(id_item):
+		GunUpgradeRef.tampal_upgrade(sasaran, sumber)
 		sasaran["durability"] = nilai(sumber)
 		var u: String = uid(sumber)
 		if u != "" and uid(sasaran) == "":

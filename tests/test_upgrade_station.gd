@@ -118,6 +118,7 @@ func _jalan() -> void:
 	await _uji_stesen_sp()
 	await _uji_dua_gun()
 	await _uji_server_mp()
+	await _uji_mp_blaster()
 	# Pulihkan inventori.
 	var inv = get_node_or_null("/root/InventoryManager")
 	if inv != null:
@@ -553,6 +554,200 @@ func _uji_server_mp() -> void:
 	for st in get_tree().get_nodes_in_group("UpgradeStation"):
 		if bool(st.get_meta("server_spawned", false)):
 			st.queue_free()
+	bekas.queue_free()
+	srv.free()
+	await get_tree().process_frame
+
+
+## Ujian regresi MP Blaster berupgrade: drain tembakan, repair, ikon lamp,
+## inventori klien, normalizer server storage/beg/kapal dan sync pemain jauh.
+func _uji_mp_blaster() -> void:
+	var email := "mpblaster@shootingstar.test"
+	var srv = load("res://server/server.gd").new()
+	var ws := WsPalsu.new()
+	var bekas := Node2D.new()
+	bekas.name = "Y_Sort_Container"
+	add_child(bekas)
+	srv.set("_dunia", self)
+	srv.set("_klien", {1: {
+		"email": email, "nama": "Tester", "pos": Vector2(10.0, 20.0), "lokasi": Vector2(10.0, 20.0),
+		"rot": 0.0, "rot_visual": 0.0, "bergerak": false,
+		"dalam_kapal": false, "siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+		"tool_weapon": {"right_hand": "item_0043"},
+		"tool_weapon_dura": {"right_hand": 130},
+		"tool_weapon_uid": {"right_hand": "mb1"},
+		"tool_weapon_upgrade": {"right_hand": {"lamp": true, "upgrade_dura": 3}},
+		"equip_rev": 0, "pos_dihantar": false, "state": "base",
+		"peralatan": {}, "peralatan_dura": {}, "peralatan_uid": {},
+		"aurora": 0, "drone": -1, "jantina": "lelaki", "kepala": 87,
+	}})
+	srv.set("_inventori_klien", {email: []})
+	# MP13: tembakan MP (gun_shot -> _dur_turun_alat_klien) susut 130->129,
+	# had ikut upgrade Lv3 dan hantar peta upgrade bersama equip_dura.
+	ws.mesej.clear()
+	var dur_baru = srv.call("_dur_turun_alat_klien", 1, "right_hand", 1)
+	var msg := _mesej_equip_dura(ws)
+	var ed: Dictionary = msg.get("equip_dura", {}) if typeof(msg.get("equip_dura", {})) == TYPE_DICTIONARY else {}
+	var ed_tw: Dictionary = ed.get("tool_weapon", {}) if typeof(ed.get("tool_weapon", {})) == TYPE_DICTIONARY else {}
+	var upg_msg: Dictionary = (msg.get("tool_weapon_upgrade", {}) as Dictionary).get("right_hand", {}) if typeof(msg.get("tool_weapon_upgrade", {})) == TYPE_DICTIONARY else {}
+	_semak(dur_baru == 129 \
+			and int((srv.get("_klien")[1].get("tool_weapon_dura", {}) as Dictionary).get("right_hand", -1)) == 129 \
+			and int(ed_tw.get("right_hand", -1)) == 129 \
+			and bool(upg_msg.get("lamp", false)) and int(upg_msg.get("upgrade_dura", 0)) == 3,
+		"MP13: Blaster MP susut 130->129 ikut upgrade Lv3; equip_dura bawa lamp + upgrade_dura")
+	# MP14: klien terima equip_dura kekalkan durability 129, lamp dan ikon lamp.
+	var mw = load("res://scene/level_3/MultiplayerWorld.gd").new()
+	add_child(mw)
+	var pemain := Node2D.new()
+	pemain.add_to_group("Player")
+	pemain.set_meta("local", true)
+	add_child(pemain)
+	EquipRef.set_slot(pemain, "right_hand", "item_0043", {
+		"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 130,
+		"lamp": true, "upgrade_dura": 3, "uid": "mb1",
+	})
+	mw.call("_on_kesan_update", msg)
+	var d_eq: Dictionary = EquipRef.data_slot(pemain, "right_hand")
+	_semak(int(d_eq.get("durability", -1)) == 129 and GunRef.lamp_terpasang(d_eq) \
+			and GunRef.level_dura(d_eq) == 3 \
+			and str(d_eq.get("ikon_path", "")) == IKON_GUN_LAMP \
+			and GunRef.ikon(d_eq).resource_path == IKON_GUN_LAMP,
+		"MP14: klien kemas kini durability 129, lamp dan ikon kuning di slot equip")
+	# MP15: repair equipped di server pulihkan ke had upgrade 130 dan kekalkan upgrade.
+	srv.set("_fabricator_pemain", [{
+		"x": 10.0, "y": 20.0, "hp": 2, "resipi": 0, "kuantiti": 1, "sedang": false,
+		"berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0,
+		"has_power": true, "hasil": [],
+	}])
+	srv.set("_inventori_klien", {email: [
+		{"id": "item_0009", "nama": "Steel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
+		{"id": "item_0046", "nama": "Oxyfuel", "ikon_path": "", "scene_path": "", "kuantiti": 20},
+	]})
+	ws.mesej.clear()
+	srv.call("_dur_repair_scrap", 1, {"id": "item_0043", "durability": 129,
+		"sumber": "dipakai", "jenis": "senjata", "slot": "right_hand",
+		"x": 10.0, "y": 20.0}, "repair")
+	var msg_rep := _mesej_equip_dura(ws)
+	var ed_rep: Dictionary = (msg_rep.get("equip_dura", {}) as Dictionary).get("tool_weapon", {}) if typeof(msg_rep.get("equip_dura", {})) == TYPE_DICTIONARY else {}
+	var upg_rep: Dictionary = (msg_rep.get("tool_weapon_upgrade", {}) as Dictionary).get("right_hand", {}) if typeof(msg_rep.get("tool_weapon_upgrade", {})) == TYPE_DICTIONARY else {}
+	_semak(int((srv.get("_klien")[1].get("tool_weapon_dura", {}) as Dictionary).get("right_hand", -1)) == 130 \
+			and int(ed_rep.get("right_hand", -1)) == 130 \
+			and bool(upg_rep.get("lamp", false)) and int(upg_rep.get("upgrade_dura", 0)) == 3,
+		"MP15: repair equipped Blaster Lv3 pulihkan ke 130 dan hantar upgrade kekal")
+	mw.call("_on_kesan_update", msg_rep)
+	var d_rep: Dictionary = EquipRef.data_slot(pemain, "right_hand")
+	_semak(int(d_rep.get("durability", -1)) == 130 and GunRef.lamp_terpasang(d_rep) and GunRef.level_dura(d_rep) == 3,
+		"MP15b: klien nampak durability 130 selepas repair dan ikon/lamp kekal")
+	# MP16: entri inventori klien daripada server kekal lamp/upgrade/durability 130.
+	var src := {
+		"id": "item_0043", "nama": "Basic EVA Blaster",
+		"ikon_path": IKON_GUN, "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn",
+		"kuantiti": 1, "durability": 130, "uid": "mb1", "lamp": true, "upgrade_dura": 3,
+	}
+	var inv_entri: Dictionary = mw.call("_entri_inventori_server", src)
+	_semak(int(inv_entri.get("durability", -1)) == 130 and GunRef.lamp_terpasang(inv_entri) \
+			and GunRef.level_dura(inv_entri) == 3 \
+			and str(inv_entri.get("ikon_path", "")) == IKON_GUN_LAMP \
+			and inv_entri.get("ikon") is Texture2D \
+			and (inv_entri.get("ikon") as Texture2D).resource_path == IKON_GUN_LAMP,
+		"MP16: _entri_inventori_server kekal lamp/upgrade/dura 130 dan ikon lamp (tidak clamp 100)")
+	# MP17: normalizer server storage/beg/kapal kekal upgrade dan ikon lamp.
+	var st_bersih: Array = srv.call("_storage_bersih_simpanan", [src])
+	var beg_norm: Dictionary = srv.call("_beg_norm", {"x": 0.0, "y": 0.0, "simpanan": [src]}, 1)
+	var kapal_norm: Dictionary = srv.call("_kapal_norm", {"jenis": "kapal_kecil", "pemilik": email,
+		"x": 10.0, "y": 20.0, "simpanan": [src]}, 7)
+	var semua_norm_ok: bool = true
+	for e_n in [st_bersih[0], (beg_norm.get("simpanan", []) as Array)[0], (kapal_norm.get("simpanan", []) as Array)[0]]:
+		if int((e_n as Dictionary).get("durability", -1)) != 130 \
+				or not GunRef.lamp_terpasang(e_n) or GunRef.level_dura(e_n) != 3 \
+				or str((e_n as Dictionary).get("ikon_path", "")) != IKON_GUN_LAMP:
+			semua_norm_ok = false
+	_semak(semua_norm_ok, "MP17: normalizer server storage/beg/kapal kekal lamp, upgrade Lv3, durability 130")
+	# MP18: salin_dura + beg server simpan/ambil kekal upgrade dan ikon lamp.
+	var s_drop: Dictionary = DurRef.salin_dura(src, {"id": "item_0043", "nama": "Basic EVA Blaster",
+		"ikon_path": IKON_GUN, "scene_path": "res://scene/Item/0043Pistol/0043Pistol.tscn", "kuantiti": 1})
+	srv.set("_beg", {})
+	srv.set("_beg_id_seterusnya", 1)
+	srv.set("_inventori_klien", {email: []})
+	var id_beg: int = int(srv.call("_beg_spawn", Vector2(10.0, 20.0), [s_drop], 600.0))
+	var beg_srv: Dictionary = (srv.get("_beg") as Dictionary).get(str(id_beg), {})
+	var e_beg_s: Dictionary = (beg_srv.get("simpanan", []) as Array)[0] if not (beg_srv.get("simpanan", []) as Array).is_empty() else {}
+	ws.mesej.clear()
+	srv.call("_beg_ambil", 1, {"beg": id_beg, "id": "item_0043", "jumlah": 1, "uid": "mb1"})
+	var inv_beg: Array = srv.call("_konteks_inventori_email", email)
+	var e_beg_inv: Dictionary = _ada_gun(inv_beg, "mb1")
+	_semak(GunRef.lamp_terpasang(s_drop) and GunRef.level_dura(s_drop) == 3 \
+			and int(s_drop.get("durability", -1)) == 130 \
+			and GunRef.lamp_terpasang(e_beg_s) and int(e_beg_s.get("durability", -1)) == 130 \
+			and str(e_beg_s.get("ikon_path", "")) == IKON_GUN_LAMP \
+			and GunRef.lamp_terpasang(e_beg_inv) and GunRef.level_dura(e_beg_inv) == 3 \
+			and int(e_beg_inv.get("durability", -1)) == 130 \
+			and str(e_beg_inv.get("ikon_path", "")) == IKON_GUN_LAMP,
+		"MP18: salin_dura dan beg server simpan/ambil kekal lamp/upgrade/130")
+	# MP19: kapal server ke_kapal/ke_beg kekal upgrade dan ikon lamp.
+	var kapal_mp: Dictionary = srv.call("_kapal_norm", {"jenis": "kapal_kecil", "pemilik": email,
+		"x": 10.0, "y": 20.0, "penunggang": 1, "simpanan": []}, 7)
+	srv.set("_kapal", {7: kapal_mp})
+	srv.set("_inventori_klien", {email: [src.duplicate(true)]})
+	srv.call("_kapal_pindah", 1, {"kapal": 7, "id": "item_0043", "jumlah": 1,
+		"arah": "ke_kapal", "durability": 130, "uid": "mb1"})
+	var e_kapal: Dictionary = (kapal_mp.get("simpanan", []) as Array)[0] if not (kapal_mp.get("simpanan", []) as Array).is_empty() else {}
+	srv.call("_kapal_pindah", 1, {"kapal": 7, "id": "item_0043", "jumlah": 1,
+		"arah": "ke_beg", "durability": 130, "uid": "mb1"})
+	var inv_kapal: Array = srv.call("_konteks_inventori_email", email)
+	var e_kapal_inv: Dictionary = _ada_gun(inv_kapal, "mb1")
+	_semak(GunRef.lamp_terpasang(e_kapal) and GunRef.level_dura(e_kapal) == 3 \
+			and int(e_kapal.get("durability", -1)) == 130 \
+			and str(e_kapal.get("ikon_path", "")) == IKON_GUN_LAMP \
+			and GunRef.lamp_terpasang(e_kapal_inv) and GunRef.level_dura(e_kapal_inv) == 3 \
+			and int(e_kapal_inv.get("durability", -1)) == 130 \
+			and str(e_kapal_inv.get("ikon_path", "")) == IKON_GUN_LAMP,
+		"MP19: kapal MP ke_kapal/ke_beg kekal lamp/upgrade/130")
+	# MP20: pemain jauh nampak lamp/upgrade Gun daripada snapshot world.
+	var nm_aktif_lama: bool = NetworkManager.aktif
+	var nm_user_lama: String = NetworkManager.user_id
+	NetworkManager.aktif = true
+	NetworkManager.mod_server = false
+	NetworkManager.user_id = "1"
+	var mw_jauh = load("res://scene/level_3/MultiplayerWorld.gd").new()
+	add_child(mw_jauh)
+	var data_jauh := {
+		"7": {
+			"x": 40.0, "y": 50.0, "state": "base", "rot": 0.0, "rot_visual": 0.0,
+			"nama": "Rakan", "dalam_kapal": false, "bergerak": false,
+			"lombong": {"hidup": false}, "perisai": 0, "cas": false,
+			"aurora": 0, "peralatan": {},
+			"tool_weapon": {"right_hand": "item_0043"},
+			"tool_weapon_upgrade": {"right_hand": {"lamp": true, "upgrade_dura": 3}},
+			"equip_dura": {"tool_weapon": {"right_hand": 129}, "peralatan": {}},
+			"senjata_aktif": "item_0043",
+		},
+	}
+	mw_jauh.call("_on_world_update", data_jauh)
+	var nod_jauh = (mw_jauh.get("_pemain_jauh") as Dictionary).get("7")
+	var d_jauh: Dictionary = EquipRef.data_slot(nod_jauh, "right_hand") if nod_jauh != null else {}
+	var pistol_jauh = nod_jauh.get_node_or_null("Pistol") if nod_jauh != null else null
+	var lampu_jauh = pistol_jauh.get_node_or_null("LampuGun") if pistol_jauh != null else null
+	_semak(nod_jauh != null and GunRef.lamp_terpasang(d_jauh) and GunRef.level_dura(d_jauh) == 3 \
+			and int(d_jauh.get("durability", -1)) == 129 \
+			and str(d_jauh.get("ikon_path", "")) == IKON_GUN_LAMP \
+			and lampu_jauh != null and bool(lampu_jauh.visible),
+		"MP20: pemain jauh nampak lamp/upgrade Lv3 dan durability 129 (synced dari world)")
+	# MP21: normalisasi beg klien (snapshot server) kekal ikon lamp/upgrade.
+	var BegRef = load("res://scene/level_3/build_system/beg/BegBarang.gd")
+	var beg_klien: Array = BegRef.normalisasi_senarai([src], false)
+	_semak(not beg_klien.is_empty() and int(beg_klien[0].get("durability", -1)) == 130 \
+			and GunRef.lamp_terpasang(beg_klien[0]) and GunRef.level_dura(beg_klien[0]) == 3 \
+			and str(beg_klien[0].get("ikon_path", "")) == IKON_GUN_LAMP \
+			and beg_klien[0].get("ikon") is Texture2D \
+			and (beg_klien[0].get("ikon") as Texture2D).resource_path == IKON_GUN_LAMP,
+		"MP21: normalisasi_beg klien kekal lamp/upgrade/130 dan ikon lamp")
+	mw_jauh.call("_bersihkan_entiti_server_klien")
+	mw_jauh.queue_free()
+	NetworkManager.aktif = nm_aktif_lama
+	NetworkManager.user_id = nm_user_lama
+	pemain.queue_free()
+	mw.queue_free()
 	bekas.queue_free()
 	srv.free()
 	await get_tree().process_frame

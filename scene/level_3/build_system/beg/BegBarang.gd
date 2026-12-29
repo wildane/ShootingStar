@@ -477,6 +477,7 @@ static func senarai_untuk_data(senarai: Array) -> Array:
 		var uid_e: String = DurabilityRef.uid(e)
 		if uid_e != "":
 			entri["uid"] = uid_e
+		DurabilityRef.siapkan(entri, e)
 		hasil.append(entri)
 	return hasil
 

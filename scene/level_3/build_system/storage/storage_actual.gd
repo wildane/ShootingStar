@@ -2062,6 +2062,7 @@ func get_data_simpanan_tambahan() -> Dictionary:
 		var uid_s: String = DurabilityRef.uid(entri)
 		if uid_s != "":
 			e_simpan["uid"] = uid_s
+		DurabilityRef.siapkan(e_simpan, entri)
 		senarai.append(e_simpan)
 	return {"simpanan_storan": senarai}
 

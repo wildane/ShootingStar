@@ -48,6 +48,7 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 ## Panggil fungsi static NetworkManager melalui skrip (elak panggil static pada
 ## instance autoload).
 const SkripNetwork := preload("res://NetworkManager.gd")
@@ -95,6 +96,8 @@ var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
 var _aurora_jauh: Dictionary = {} # id -> int (topeng Aurora dipakai pemain jauh)
 var _peralatan_jauh: Dictionary = {} # id -> {slot: id_item} equipment pemain jauh
 var _tool_weapon_jauh: Dictionary = {} # id -> {left_hand/right_hand/drone: id_item} pemain jauh
+var _tool_weapon_upgrade_jauh: Dictionary = {} # id -> {slot: {lamp, upgrade_dura}} pemain jauh
+var _tool_weapon_dura_jauh: Dictionary = {} # id -> {slot: durability} pemain jauh
 var _senjata_aktif_jauh: Dictionary = {} # id -> id senjata aktif di tangan ("" = tiada)
 var _mati_jauh: Dictionary = {} # id -> bool (pemain jauh dalam state mati)
 var _jantina_jauh: Dictionary = {} # id -> "lelaki"/"perempuan" (lalai lelaki)
@@ -1199,6 +1202,36 @@ func _on_world_update(players: Dictionary) -> void:
 				var nod_tw = _pemain_jauh.get(id)
 				if nod_tw != null and is_instance_valid(nod_tw):
 					EquipSenjataRef.set_slot_items(nod_tw, tw_baru.duplicate())
+		var tool_upgrade_berubah: bool = false
+		var upg_mentah = data.get("tool_weapon_upgrade", null)
+		if typeof(upg_mentah) == TYPE_DICTIONARY:
+			var upg_baru: Dictionary = {}
+			var upg_src: Dictionary = upg_mentah
+			for slot_u in ["left_hand", "right_hand", "drone"]:
+				var u_slot = upg_src.get(slot_u, null)
+				if typeof(u_slot) != TYPE_DICTIONARY:
+					continue
+				var u_bersih: Dictionary = {}
+				if bool((u_slot as Dictionary).get("lamp", false)):
+					u_bersih["lamp"] = true
+				var lvl_u: int = clampi(int((u_slot as Dictionary).get("upgrade_dura", 0)), 0, GunUpgradeRef.MAX_LEVEL)
+				if lvl_u > 0:
+					u_bersih["upgrade_dura"] = lvl_u
+				if not u_bersih.is_empty():
+					upg_baru[str(slot_u)] = u_bersih
+			tool_upgrade_berubah = not _tool_weapon_upgrade_jauh.has(id) \
+				or _tool_weapon_upgrade_jauh.get(id, {}) != upg_baru
+			if tool_upgrade_berubah:
+				_tool_weapon_upgrade_jauh[id] = upg_baru
+		var tool_dura_berubah: bool = false
+		var ed_mentah = data.get("equip_dura", null)
+		if typeof(ed_mentah) == TYPE_DICTIONARY:
+			var tw_dura_mentah = (ed_mentah as Dictionary).get("tool_weapon", {})
+			var tw_dura_baru: Dictionary = (tw_dura_mentah as Dictionary).duplicate(true) if typeof(tw_dura_mentah) == TYPE_DICTIONARY else {}
+			tool_dura_berubah = not _tool_weapon_dura_jauh.has(id) \
+				or _tool_weapon_dura_jauh.get(id, {}) != tw_dura_baru
+			if tool_dura_berubah:
+				_tool_weapon_dura_jauh[id] = tw_dura_baru
 		var senjata_baru := str(data.get("senjata_aktif", ""))
 		if senjata_baru != EquipSenjataRef.ID_PISTOL:
 			senjata_baru = ""
@@ -1315,7 +1348,7 @@ func _on_world_update(players: Dictionary) -> void:
 			var hc_jauh = nod_jauh.get_node_or_null("HealthComponent")
 			if hc_jauh != null and hc_jauh.has_method("set_ikon_mati_aktif"):
 				hc_jauh.call("set_ikon_mati_aktif", mati_baru)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah or mati_berubah or profil_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or tool_upgrade_berubah or tool_dura_berubah or senjata_berubah or mati_berubah or profil_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -1334,7 +1367,7 @@ func _on_world_update(players: Dictionary) -> void:
 				(nod_jauh as CanvasItem).visible = not dalam_baru
 			if not dalam_baru:
 				_pastikan_alpha_penuh_jauh(nod_jauh)
-		if perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or senjata_berubah:
+		if perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or tool_upgrade_berubah or tool_dura_berubah or senjata_berubah:
 			_kemas_kini_kesan_pemain_jauh(id, nod_jauh)
 		if nama_berubah:
 			_kemas_kini_label_jauh(id)
@@ -1425,6 +1458,10 @@ func _kemas_kini_kesan_pemain_jauh(id: String, nod: Node2D) -> void:
 		EquipAuroraRef.set_mask(nod, int(_aurora_jauh.get(id, 0)))
 	if _tool_weapon_jauh.has(id):
 		EquipSenjataRef.set_slot_items(nod, _tool_weapon_jauh.get(id, {}))
+	if _tool_weapon_upgrade_jauh.has(id):
+		EquipSenjataRef.pakai_upgrade_map(nod, _tool_weapon_upgrade_jauh.get(id, {}))
+	if _tool_weapon_dura_jauh.has(id):
+		DurabilityRef.pakai_equip_dura(nod, {"tool_weapon": _tool_weapon_dura_jauh.get(id, {})})
 	EquipSenjataRef.set_senjata_aktif(nod, str(_senjata_aktif_jauh.get(id, "")))
 
 ## Kecualikan badan pemain (tempatan atau jauh) daripada badan cermin musuh
@@ -5544,6 +5581,8 @@ func _buang_pemain_jauh(id: String) -> void:
 	_aurora_jauh.erase(id)
 	_peralatan_jauh.erase(id)
 	_tool_weapon_jauh.erase(id)
+	_tool_weapon_upgrade_jauh.erase(id)
+	_tool_weapon_dura_jauh.erase(id)
 	_senjata_aktif_jauh.erase(id)
 	_status_jauh.erase(id)
 	_mati_jauh.erase(id)
@@ -5712,12 +5751,14 @@ func _entri_inventori_server(item: Dictionary) -> Dictionary:
 	if typeof(item.get("masa_tamat", null)) == TYPE_ARRAY:
 		hasil["masa_tamat"] = (item.get("masa_tamat") as Array).duplicate()
 	if item.has("durability"):
-		hasil["durability"] = clampi(int(item.get("durability", 100)), 0, 100)
+		hasil["durability"] = int(item.get("durability", 100))
 	var uid_item := str(item.get("uid", ""))
 	if uid_item != "" and uid_item != "<null>":
 		hasil["uid"] = uid_item
 	if item.has("shield_damage"):
 		hasil["shield_damage"] = float(item.get("shield_damage", 0.0))
+	# Logik sama seperti SP: kekalkan lamp/upgrade_dura dan clamp ikut had Gun.
+	DurabilityRef.siapkan(hasil, item)
 	return hasil
 
 ## Isi beg pemain daripada inventori tersimpan server (email ini), sekali saja.
@@ -6061,6 +6102,8 @@ func _bersihkan_entiti_server_klien() -> void:
 	_aurora_jauh.clear()
 	_peralatan_jauh.clear()
 	_tool_weapon_jauh.clear()
+	_tool_weapon_upgrade_jauh.clear()
+	_tool_weapon_dura_jauh.clear()
 	_senjata_aktif_jauh.clear()
 	_jantina_jauh.clear()
 	_kepala_jauh.clear()
