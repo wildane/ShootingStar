@@ -7,25 +7,32 @@ const ShaderRef := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.gdsha
 
 ## Konsol dinding rosak TheAquaHusk.
 ##
-## - Melekat pada dinding; harvest sentuh berulang setiap `sela_harvest` saat.
+## - Melekat pada dinding; ketukan sentuh macam meteor: ketukan pertama
+##   serta-merta, kemudian setiap `sela_harvest` saat sehingga 5 ketukan.
 ## - Syarat: sekurang-kurangnya satu tangan kosong (kiri/kanan/both); tangan
 ##   lagi satu boleh memegang Flashlight atau alat lain.
-## - Setiap harvest: satu roll DropComponent (1 item) + animasi percikan
-##   api + SFX scrap/logam + chime `dapat_item`.
+## - Setiap ketukan: satu roll DropComponent (1 item), jumlah 5 item; konsol
+##   habis selepas ketukan ke-5 + animasi percikan api + SFX scrap/logam +
+##   chime `dapat_item`.
 ## - Gelap/kabur dalam kawasan gelap TheAquaHusk; terang/tajam bila disuluh
 ##   kon Flashlight melalui KegelapanAquaHusk.disuluh_flashlight().
-## - SP dan MP berkongsi logik roll DropComponent yang sama (lihat
+## - SP dan MP berkongsi logik ketukan/roll DropComponent yang sama (lihat
 ##   DropComponent.gulung_scene dan BrokenWallConsole.gulung_drop_server).
 
 signal diharvest(jumlah_item: int)
 
 const BUNYI_SCRAP: String = "retak"
 const BUNYI_ITEM: String = "dapat_item"
+## Logik ketukan macam meteor: 5 ketukan (2 HP setiap ketukan), 1 drop setiap
+## ketukan, jumlah 5 item. SP dan server MP guna kaunter yang sama.
+const KETUKAN_MAKS: int = 5
+const HP_SETIAP_KETUKAN: int = 2
+const HP_MAKS: int = KETUKAN_MAKS * HP_SETIAP_KETUKAN
 const BILANGAN_DROP: int = 1
 const JEJARI_BADAN_PEMAIN: float = 6.0
 
 @export var id_konsol: int = 1
-@export var sela_harvest: float = 2.0
+@export var sela_harvest: float = 1.0
 @export var jarak_harvest: float = 44.0
 @export var jumlah_roll_drop: int = BILANGAN_DROP
 @export var bunyi_scrap: String = BUNYI_SCRAP
@@ -38,6 +45,12 @@ const JEJARI_BADAN_PEMAIN: float = 6.0
 var disuluh: bool = false
 var jumlah_harvest: int = 0
 var animasi_aktif: bool = false
+## Kaunter ketukan macam meteor (hp 10, tolak 2 setiap ketukan = 5 ketukan).
+var hp: int = HP_MAKS
+var hp_maks: int = HP_MAKS
+var baki_ketukan: int = KETUKAN_MAKS
+var jumlah_ketukan: int = 0
+var habis: bool = false
 
 var _pemain_di_dalam: bool = false
 var _pemain_harvest: Node2D = null
@@ -160,6 +173,11 @@ func dalam_jidar_harvest(pos_dunia: Vector2) -> bool:
 
 
 func _kemas_kini_pemain_harvest(delta: float) -> void:
+	if habis:
+		_pemain_di_dalam = false
+		_pemain_harvest = null
+		_masa = 0.0
+		return
 	var calon := _cari_pemain_sah()
 	if calon == null:
 		_pemain_di_dalam = false
@@ -179,10 +197,31 @@ func _kemas_kini_pemain_harvest(delta: float) -> void:
 		harvest(calon)
 
 
-## Satu harvest tempatan SP: satu roll DropComponent (1 item), animasi,
-## SFX scrap + chime item. Pulangkan true bila harvest berlaku.
+## Guna satu ketukan (SP dan server MP). Pulangkan false bila konsol habis.
+func ambil_ketukan() -> bool:
+	if habis or baki_ketukan <= 0:
+		return false
+	baki_ketukan = maxi(baki_ketukan - 1, 0)
+	hp = baki_ketukan * HP_SETIAP_KETUKAN
+	jumlah_ketukan = KETUKAN_MAKS - baki_ketukan
+	habis = baki_ketukan <= 0
+	return true
+
+
+## Kemas kini kaunter daripada state server MP (tanpa menambah ketukan).
+func pakai_baki_server(baki: int) -> void:
+	baki_ketukan = clampi(baki, 0, KETUKAN_MAKS)
+	hp = baki_ketukan * HP_SETIAP_KETUKAN
+	jumlah_ketukan = KETUKAN_MAKS - baki_ketukan
+	habis = baki_ketukan <= 0
+
+
+## Satu ketukan tempatan SP: satu roll DropComponent (1 item), animasi,
+## SFX scrap + chime item. Pulangkan true bila ketukan berlaku.
 func harvest(pemain: Node = null) -> bool:
 	if not _boleh_harvest_tempatan():
+		return false
+	if habis or baki_ketukan <= 0:
 		return false
 	var p: Node = pemain
 	if p == null or not is_instance_valid(p):
@@ -195,19 +234,19 @@ func harvest(pemain: Node = null) -> bool:
 	var senarai = drop.get("drop_scenes")
 	if typeof(senarai) != TYPE_ARRAY or (senarai as Array).is_empty():
 		return false
-	var bilangan: int = maxi(int(jumlah_roll_drop), 1)
-	for _i in bilangan:
-		drop.call("trigger_drop", 1)
+	if not ambil_ketukan():
+		return false
+	drop.call("trigger_drop", 1)
 	_masa = 0.0
-	jumlah_harvest += bilangan
+	jumlah_harvest += 1
 	main_animasi_harvest()
 	_main_bunyi(true)
-	emit_signal("diharvest", bilangan)
+	emit_signal("diharvest", 1)
 	return true
 
 
-## Satu roll menggunakan logik DropComponent yang sama; pulangkan data
-## drop JSON-safe untuk server MP. Tidak menyentuh InventoryManager.
+## Satu roll DropComponent (tepat 1 item) untuk server MP; pulangkan data
+## drop JSON-safe. Tidak menyentuh InventoryManager atau kaunter ketukan.
 func gulung_drop_server() -> Array:
 	var hasil: Array = []
 	var drop := get_node_or_null("DropComponent")
@@ -217,11 +256,10 @@ func gulung_drop_server() -> Array:
 	if typeof(senarai) != TYPE_ARRAY or (senarai as Array).is_empty():
 		return hasil
 	var peratus = drop.get("drop_percentages")
-	for _i in maxi(int(jumlah_roll_drop), 1):
-		var pilih: PackedScene = DropComponentRef.gulung_scene(senarai, peratus)
-		var data: Dictionary = DropComponentRef.data_drop_scene(pilih)
-		if not data.is_empty():
-			hasil.append(data)
+	var pilih: PackedScene = DropComponentRef.gulung_scene(senarai, peratus)
+	var data: Dictionary = DropComponentRef.data_drop_scene(pilih)
+	if not data.is_empty():
+		hasil.append(data)
 	return hasil
 
 

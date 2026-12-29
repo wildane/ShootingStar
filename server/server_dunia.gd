@@ -362,9 +362,9 @@ func _cari_konsol_server(id_konsol: int) -> Node2D:
 			return nod as Node2D
 	return null
 
-## Klien minta harvest BrokenWallConsole. Server semak tangan kosong, jarak,
-## sela dan status pemain; dua roll bebas guna logik DropComponent yang sama
-## dengan SP (konsol.gulung_drop_server). Setiap roll +1 item ke inventori.
+## Klien minta satu ketukan BrokenWallConsole. Server semak tangan kosong,
+## jarak, sela ketukan, baki 5 ketukan dan status pemain; setiap ketukan
+## memberi tepat satu item guna logik DropComponent yang sama dengan SP.
 func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 	if not _klien.has(id_klien):
 		return
@@ -386,6 +386,8 @@ func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 	var konsol := _cari_konsol_server(id_konsol)
 	if konsol == null or not konsol.has_method("gulung_drop_server"):
 		return
+	if konsol.get("baki_ketukan") != null and int(konsol.get("baki_ketukan")) <= 0:
+		return
 	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
 	if konsol.has_method("dalam_jidar_harvest") and not bool(konsol.call("dalam_jidar_harvest", pos)):
 		return
@@ -400,28 +402,27 @@ func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 	var drops = konsol.call("gulung_drop_server")
 	if typeof(drops) != TYPE_ARRAY or (drops as Array).is_empty():
 		return
+	var drop_mentah = (drops as Array)[0]
+	if typeof(drop_mentah) != TYPE_DICTIONARY or (drop_mentah as Dictionary).is_empty():
+		return
+	if konsol.has_method("ambil_ketukan") and not bool(konsol.call("ambil_ketukan")):
+		return
+	var data_drop: Dictionary = drop_mentah
+	if str(data_drop.get("id", "")) == "" or str(data_drop.get("id", "")) == "<null>":
+		return
 	klien["konsol_id"] = id_kesan
 	klien["konsol_masa"] = sekarang
 	var pos_k: Vector2 = konsol.global_position
-	var ada_item := false
-	for drop in drops:
-		if typeof(drop) != TYPE_DICTIONARY or (drop as Dictionary).is_empty():
-			continue
-		var data_drop: Dictionary = drop
-		if str(data_drop.get("id", "")) == "" or str(data_drop.get("id", "")) == "<null>":
-			continue
-		ada_item = true
-		_inventori_tambah(email, data_drop, 1)
-		_hantar(id_klien, {
-			"type": "drop", "item": data_drop, "jumlah": 1,
-			"id": id_kesan, "x": pos_k.x, "y": pos_k.y,
-			"dari_konsol": true,
-		})
-	if not ada_item:
-		return
+	var baki := int(konsol.get("baki_ketukan")) if konsol.get("baki_ketukan") != null else -1
+	_inventori_tambah(email, data_drop, 1)
+	_hantar(id_klien, {
+		"type": "drop", "item": data_drop, "jumlah": 1,
+		"id": id_kesan, "x": pos_k.x, "y": pos_k.y,
+		"dari_konsol": true,
+	})
 	_hantar_inventori(id_klien)
 	_siar_kesan({
 		"type": "kesan", "kesan": "konsol_harvest",
 		"id": id_kesan, "x": pos_k.x, "y": pos_k.y,
-		"oleh": id_klien, "sela_harvest": sela,
+		"oleh": id_klien, "sela_harvest": sela, "baki": baki,
 	})

@@ -5,9 +5,9 @@
 [ext_resource type="Shader" path="res://scene/Area/TheAquaHusk/BrokenWallConsole.gdshader" id="3_shader"]
 [ext_resource type="Script" path="res://scene/Mob/DropComponent.gd" id="4_drop"]
 [ext_resource type="PackedScene" path="res://scene/Item/0049Cable/Cable.tscn" id="5_cable"]
-[ext_resource type="PackedScene" path="res://scene/Item/0048ElectronicComponent/ElectronicComponent.tscn" id="6_electronic"]
-[ext_resource type="PackedScene" path="res://scene/Item/0050Fuse/Fuse.tscn" id="7_fuse"]
-[ext_resource type="PackedScene" path="res://scene/Item/0051Battery/Battery.tscn" id="8_battery"]
+[ext_resource type="PackedScene" path="res://scene/Item/0050Fuse/Fuse.tscn" id="6_fuse"]
+[ext_resource type="PackedScene" path="res://scene/Item/0051Battery/Battery.tscn" id="7_battery"]
+[ext_resource type="PackedScene" path="res://scene/Item/0048ElectronicComponent/ElectronicComponent.tscn" id="8_electronic"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_konsol"]
 shader = ExtResource("3_shader")
@@ -26,7 +26,7 @@ collision_mask = 1
 monitoring = true
 monitorable = false
 script = ExtResource("1_konsol")
-sela_harvest = 2.0
+sela_harvest = 1.0
 jumlah_roll_drop = 1
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
@@ -39,5 +39,5 @@ shape = SubResource("CircleShape2D_sentuk")
 
 [node name="DropComponent" type="Node2D" parent="."]
 script = ExtResource("4_drop")
-drop_scenes = Array[PackedScene]([ExtResource("5_cable"), ExtResource("6_electronic"), ExtResource("7_fuse"), ExtResource("8_battery")])
-drop_percentages = Array[float]([45.0, 30.0, 15.0, 10.0])
+drop_scenes = Array[PackedScene]([ExtResource("5_cable"), ExtResource("6_fuse"), ExtResource("7_battery"), ExtResource("8_electronic")])
+drop_percentages = Array[float]([50.0, 20.0, 20.0, 10.0])

@@ -4,11 +4,13 @@ extends Node2D
 ## - Art broken_console_top.webp (600x520) dan shader gelap/kabur -> terang.
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
-## - Satu roll DropComponent (1 item) setiap sela 2 saat, berulang kali;
-##   animasi percikan api + SFX scrap/logam + chime dapat_item.
-## - Jadual drop konsol: Cable 45%, Electronic Component 30%, Fuse 15%,
-##   Battery 10%.
-## - Server MP guna logik DropComponent yang sama: 1 drop + kesan konsol_harvest.
+## - Ketukan macam meteor: 5 ketukan, 1 item setiap ketukan (jumlah 5),
+##   ketukan pertama serta-merta kemudian setiap 1 saat; animasi percikan api
+##   + SFX scrap/logam + chime dapat_item; konsol habis selepas 5 ketukan.
+## - Jadual drop konsol: Cable 50%, Fuse 20%, Battery 20%,
+##   Electronic Component 10%.
+## - Server MP guna logik ketukan DropComponent yang sama: 1 drop setiap
+##   ketukan, maks 5 + kesan konsol_harvest.
 
 const AQUA := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
 const KONSOL := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.tscn")
@@ -175,21 +177,23 @@ func _jalan() -> void:
 		if InventoriSusunRef.kategori_item(id_x) != "Refined" or not InventoriSusunRef.boleh_stack(id_x):
 			stack_4_sah = false
 	var jadual_tepat: bool = senarai0.size() == 4 \
-			and str(id_jadual[0]) == "item_0049" and str(id_jadual[1]) == "item_0048" \
-			and str(id_jadual[2]) == "item_0050" and str(id_jadual[3]) == "item_0051" \
-			and str(nama_jadual[0]) == "Cable" and str(nama_jadual[1]) == "Electronic Component" \
-			and str(nama_jadual[2]) == "Fuse" and str(nama_jadual[3]) == "Battery" \
-			and pct0.size() == 4 and is_equal_approx(float(pct0[0]), 45.0) \
-			and is_equal_approx(float(pct0[1]), 30.0) \
-			and is_equal_approx(float(pct0[2]), 15.0) \
+			and str(id_jadual[0]) == "item_0049" and str(id_jadual[1]) == "item_0050" \
+			and str(id_jadual[2]) == "item_0051" and str(id_jadual[3]) == "item_0048" \
+			and str(nama_jadual[0]) == "Cable" and str(nama_jadual[1]) == "Fuse" \
+			and str(nama_jadual[2]) == "Battery" and str(nama_jadual[3]) == "Electronic Component" \
+			and pct0.size() == 4 and is_equal_approx(float(pct0[0]), 50.0) \
+			and is_equal_approx(float(pct0[1]), 20.0) \
+			and is_equal_approx(float(pct0[2]), 20.0) \
 			and is_equal_approx(float(pct0[3]), 10.0)
 	_semak(jadual_tepat,
-		"K3b: Jadual drop konsol = Cable 45%, Electronic Component 30%, Fuse 15%, Battery 10% (Steel/Iron/Silica/Cosmic Scale dibuang)")
+		"K3b: Jadual drop konsol = Cable 50%, Fuse 20%, Battery 20%, Electronic Component 10% (Steel/Iron/Silica/Cosmic Scale dibuang)")
 	_semak(ikon_256 and data_4_sah and stack_4_sah,
 		"K3c: Empat item ada nama tepat, ikon 256x256, data_drop_scene lengkap, Refined dan boleh stack")
-	_semak(k0.get("sela_harvest") != null and is_equal_approx(float(k0.get("sela_harvest")), 2.0) \
-			and int(k0.get("jumlah_roll_drop")) == 1,
-		"K3d: Kadar harvest konsol = 1 roll setiap 2 saat (sela_harvest 2.0, jumlah_roll_drop 1)")
+	_semak(k0.get("sela_harvest") != null and is_equal_approx(float(k0.get("sela_harvest")), 1.0) \
+			and int(k0.get("jumlah_roll_drop")) == 1 and int(k0.get("baki_ketukan")) == 5 \
+			and int(k0.get("hp")) == 10 and int(k0.get("hp_maks")) == 10 \
+			and not bool(k0.get("habis")),
+		"K3d: Konsol mula dengan 5 ketukan (HP 10), sela ketukan 1 saat, satu roll 1 item")
 	_semak(mat0 != null and str(mat0.get_shader_parameter("kabur")) != "<null>" \
 			and float(mat0.get_shader_parameter("kabur")) > 0.9 \
 			and float(mat0.get_shader_parameter("kecerahan")) < 1.0,
@@ -206,7 +210,15 @@ func _jalan() -> void:
 			and str(data_awal.get("id", "")) != "" and str(data_akhir.get("id", "")) != "" \
 			and str(data_awal.get("nama", "")) != "" \
 			and str(data_awal.get("scene_path", "")) == sc_awal.resource_path,
-		"K5: gulung_scene pilih ikut berat (0.0 Cable, 0.999 Battery); data_drop_scene lengkap")
+		"K5: gulung_scene pilih ikut berat (0.0 Cable, 0.999 Electronic Component); data_drop_scene lengkap")
+	var peta_roll: Array = [[0.25, "item_0049", "Cable"], [0.55, "item_0050", "Fuse"], [0.75, "item_0051", "Battery"], [0.95, "item_0048", "Electronic Component"]]
+	var peta_sah: bool = true
+	for p in peta_roll:
+		var sc_p = DropRef.gulung_scene(senarai0, pct0, float(p[0]))
+		var dd_p: Dictionary = DropRef.data_drop_scene(sc_p)
+		if sc_p == null or str(dd_p.get("id", "")) != str(p[1]) or str(dd_p.get("nama", "")) != str(p[2]):
+			peta_sah = false
+	_semak(peta_sah, "K5b: Peta roll Cable 50%, Fuse 20%, Battery 20%, Electronic Component 10% betul")
 
 	# ---- 3. Syarat tangan kosong (SP) ----
 	var p := _buat_pemain()
@@ -290,7 +302,7 @@ func _jalan() -> void:
 	luas.queue_free()
 	await get_tree().process_frame
 
-	# ---- 5. Harvest SP: syarat tangan, 2 roll, animasi, SFX, berulang ----
+	# ---- 5. Ketukan SP: syarat tangan, 5 ketukan/5 item, animasi, SFX ----
 	_set_inv([])
 	var pk := _buat_pemain()
 	var konsol2 := KONSOL.instantiate() as Area2D
@@ -305,8 +317,9 @@ func _jalan() -> void:
 	var audio_awal: int = int(Sfx.metrik_audio().get("diputar", 0))
 	EquipRef.set_slot_items(pk, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_KAPAK})
 	var berjaya_penuh: bool = bool(konsol2.call("harvest", pk))
-	_semak(not berjaya_penuh and _jumlah_semua() == 0 and int(konsol2.get("jumlah_harvest")) == 0,
-		"K17: SP tolak harvest bila kedua-dua tangan berisi")
+	_semak(not berjaya_penuh and _jumlah_semua() == 0 and int(konsol2.get("jumlah_harvest")) == 0 \
+			and int(konsol2.get("baki_ketukan")) == 5,
+		"K17: SP tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
 	EquipRef.set_slot_items(pk, {"right_hand": ID_FLASHLIGHT})
 	var berjaya_1: bool = bool(konsol2.call("harvest", pk))
 	var id_1 := _id_dalam_inv()
@@ -330,30 +343,56 @@ func _jalan() -> void:
 			if nama_e != "Electronic Component" and nama_e != "Cable" \
 					and nama_e != "Fuse" and nama_e != "Battery":
 				nama_sp_sah = false
-	_semak(berjaya_1 and _jumlah_semua() == 1 and semua_sah and ikon_sp_sah and nama_sp_sah,
-		"K18: Harvest pertama bagi tepat 1 item DropComponent dengan id, nama dan ikon betul")
+	_semak(berjaya_1 and _jumlah_semua() == 1 and semua_sah and ikon_sp_sah and nama_sp_sah \
+			and int(konsol2.get("baki_ketukan")) == 4 and int(konsol2.get("hp")) == 8,
+		"K18: Ketukan pertama bagi tepat 1 item DropComponent (baki 4, HP 8) dengan id, nama dan ikon betul")
 	_semak(bool(konsol2.get("animasi_aktif")) and percikan != null and percikan is CPUParticles2D \
-			and int(konsol2.get("jumlah_harvest")) == 1,
-		"K19: Harvest main animasi pergangan/percikan api dan kira 1 item")
+			and int(konsol2.get("jumlah_harvest")) == 1 and int(konsol2.get("jumlah_ketukan")) == 1,
+		"K19: Ketukan main animasi pergangan/percikan api dan kira 1 item")
 	_semak(Sfx._aliran.has("retak") and Sfx._aliran.has("dapat_item") \
 			and audio_lepas1 - audio_awal >= 2,
-		"K20: Harvest main SFX scrap logam/elektrik dan chime dapat_item")
-	# Harvest berulang; kali ini dua-dua tangan kosong.
+		"K20: Ketukan main SFX scrap logam/elektrik dan chime dapat_item")
+	# Dua-dua tangan kosong: habiskan baki 4 ketukan -> jumlah 5 item.
 	EquipRef.set_slot_items(pk, {})
-	var berjaya_2: bool = bool(konsol2.call("harvest", pk))
-	_semak(berjaya_2 and _jumlah_semua() == 2 and int(konsol2.get("jumlah_harvest")) == 2,
-		"K21: Harvest berulang (dua-dua tangan kosong) tambah 1 item lagi (jumlah 2)")
-	# Sentuhan berterusan: ketuk pertama serta-merta, kemudian ikut sela.
+	var semua_ketuk_ok: bool = true
+	for i in 4:
+		var sebelum: int = _jumlah_semua()
+		var ok_x: bool = bool(konsol2.call("harvest", pk))
+		if not ok_x or _jumlah_semua() != sebelum + 1:
+			semua_ketuk_ok = false
+	_semak(semua_ketuk_ok and _jumlah_semua() == 5 and int(konsol2.get("jumlah_harvest")) == 5 \
+			and int(konsol2.get("baki_ketukan")) == 0 and int(konsol2.get("hp")) == 0 \
+			and bool(konsol2.get("habis")),
+		"K21: 5 ketukan = 5 item (1 item setiap ketukan), konsol habis selepas ketukan ke-5")
+	var berjaya_lebat: bool = bool(konsol2.call("harvest", pk))
+	_semak(not berjaya_lebat and _jumlah_semua() == 5 and int(konsol2.get("jumlah_harvest")) == 5,
+		"K21b: Ketukan ke-6 ditolak, konsol kekal 5 item")
+	# Sentuhan berterusan macam meteor: pertama serta-merta, kemudian setiap ~1 saat.
 	_set_inv([])
-	konsol2.call("_kemas_kini_pemain_harvest", 0.0)
+	var konsol_auto := KONSOL.instantiate() as Area2D
+	konsol_auto.position = Vector2(900.0, 500.0)
+	add_child(konsol_auto)
+	await get_tree().process_frame
+	konsol_auto.set_process(false)
+	var pk_auto := _buat_pemain()
+	pk_auto.global_position = konsol_auto.global_position + Vector2(25.0, 0.0)
+	EquipRef.set_slot_items(pk_auto, {})
+	konsol_auto.call("_kemas_kini_pemain_harvest", 0.0)
 	var selepas_sentuh: int = _jumlah_semua()
-	konsol2.call("_kemas_kini_pemain_harvest", 1.9)
+	konsol_auto.call("_kemas_kini_pemain_harvest", 0.9)
 	var selepas_belum_sela: int = _jumlah_semua()
-	konsol2.call("_kemas_kini_pemain_harvest", 0.2)
+	konsol_auto.call("_kemas_kini_pemain_harvest", 0.2)
 	var selepas_sela: int = _jumlah_semua()
-	_semak(selepas_sentuh == 1 and selepas_belum_sela == 1 and selepas_sela == 2,
-		"K22: Sentuh berterusan harvest serta-merta kemudian setiap sela_harvest (2 s)")
-	# Dua roll bebas: server helper pulangkan tepat 2 data drop yang sah.
+	for i in 3:
+		konsol_auto.call("_kemas_kini_pemain_harvest", 1.0)
+	var selepas_lima: int = _jumlah_semua()
+	konsol_auto.call("_kemas_kini_pemain_harvest", 1.0)
+	konsol_auto.call("_kemas_kini_pemain_harvest", 1.0)
+	_semak(selepas_sentuh == 1 and selepas_belum_sela == 1 and selepas_sela == 2 \
+			and selepas_lima == 5 and _jumlah_semua() == 5 \
+			and bool(konsol_auto.get("habis")) and int(konsol_auto.get("baki_ketukan")) == 0,
+		"K22: Sentuh berterusan ketuk serta-merta kemudian setiap 1 saat; berhenti selepas 5 item")
+	# Helper server: satu roll = tepat 1 data drop, bukan 2.
 	var drops_srv: Array = konsol2.call("gulung_drop_server")
 	var drops_sah: bool = drops_srv.size() == 1
 	for d in drops_srv:
@@ -363,6 +402,8 @@ func _jalan() -> void:
 			drops_sah = false
 	_semak(drops_sah,
 		"K23: gulung_drop_server pulangkan tepat 1 data drop DropComponent (satu roll)")
+	pk_auto.queue_free()
+	konsol_auto.queue_free()
 	pk.queue_free()
 	konsol2.queue_free()
 	await get_tree().process_frame
@@ -413,13 +454,14 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	_semak(sentuh.has(1),
 		"C2: Klien MP hantar konsol_harvest bila tangan kosong + Flashlight dan menyentuh konsol")
 	var audio_awal: int = int(Sfx.metrik_audio().get("diputar", 0))
-	var data_kesan := {"id": 1, "x": konsol.global_position.x, "y": konsol.global_position.y, "oleh": 1, "sela_harvest": 2.0}
+	var data_kesan := {"id": 1, "x": konsol.global_position.x, "y": konsol.global_position.y, "oleh": 1, "sela_harvest": 1.0, "baki": 4}
 	mw.call("_main_kesan_konsol_harvest", data_kesan)
 	var audio_lokal: int = int(Sfx.metrik_audio().get("diputar", 0))
 	var percikan := konsol.get_node_or_null("PercikanApi")
 	_semak(bool(konsol.get("animasi_aktif")) and percikan != null and percikan is CPUParticles2D \
-			and audio_lokal - audio_awal >= 2 and sentuh.has(1),
-		"C3: Kesan konsol_harvest (pengharvest) main animasi + SFX scrap + chime dapat_item sekali")
+			and audio_lokal - audio_awal >= 2 and sentuh.has(1) \
+			and int(konsol.get("baki_ketukan")) == 4,
+		"C3: Kesan konsol_harvest (pengharvest) main animasi + SFX scrap + chime dapat_item sekali dan baki 4")
 	var audio_sebelum_jauh: int = int(Sfx.metrik_audio().get("diputar", 0))
 	var data_jauh: Dictionary = data_kesan.duplicate()
 	data_jauh["oleh"] = 99
@@ -438,6 +480,14 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	var audio_selepas_drop: int = int(Sfx.metrik_audio().get("diputar", 0))
 	_semak(audio_selepas_drop == audio_sebelum_drop,
 		"C5: Mesej drop dari_konsol tidak cipta chime berganda (chime ikut kesan)")
+	var data_habis: Dictionary = data_kesan.duplicate()
+	data_habis["baki"] = 0
+	mw.call("_main_kesan_konsol_harvest", data_habis)
+	_semak(int(konsol.get("baki_ketukan")) == 0 and bool(konsol.get("habis")),
+		"C6: Kesan baki 0 daripada server menandakan konsol habis di klien")
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(not (mw.get("_sentuh_konsol") as Dictionary).has(1),
+		"C7: Klien MP berhenti hantar ketukan bila baki 0")
 	mw.queue_free()
 	pk.queue_free()
 	konsol.queue_free()
@@ -478,8 +528,8 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	# Kedua-dua tangan berisi -> ditolak.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_KAPAK}
 	srv.call("_lombong_konsol", 1, 1)
-	_semak(_jumlah_inv_server(srv, email) == 0,
-		"M3: Server tolak harvest bila kedua-dua tangan berisi")
+	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5,
+		"M3: Server tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
 	# Satu tangan kosong -> 1 drop + inventori + effect.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	ws.mesej.clear()
@@ -515,25 +565,39 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	for m in drop_msg:
 		if not bool(m.get("dari_konsol", false)) or int(m.get("jumlah", 0)) != 1:
 			drop_sah = false
-	_semak(jumlah_inv == 1 and semua_dalam and drop_sah and ikon_mp_sah and nama_mp_sah,
-		"M4: Server bagi tepat 1 item DropComponent (satu rol) + 1 mesej drop dari_konsol dengan ikon dan nama betul")
+	_semak(jumlah_inv == 1 and semua_dalam and drop_sah and ikon_mp_sah and nama_mp_sah \
+			and int(konsol.get("baki_ketukan")) == 4 and int(konsol.get("hp")) == 8,
+		"M4: Server bagi tepat 1 item DropComponent bagi ketukan pertama (baki 4, HP 8) + 1 mesej drop dari_konsol dengan ikon dan nama betul")
 	_semak(kesan_msg.size() == 1 and int(kesan_msg[0].get("id", 0)) == 1 \
-			and int(kesan_msg[0].get("oleh", 0)) == 1,
-		"M5: Server siar satu kesan konsol_harvest untuk animasi/SFX/chime")
-	# Sela: panggilan serta-merta ditolak; selepas sela diterima (berulang).
+			and int(kesan_msg[0].get("oleh", 0)) == 1 and int(kesan_msg[0].get("baki", -1)) == 4 \
+			and is_equal_approx(float(kesan_msg[0].get("sela_harvest", 0.0)), 1.0),
+		"M5: Server siar satu kesan konsol_harvest untuk animasi/SFX/chime dengan baki 4")
+	# Sela: panggilan serta-merta ditolak; selepas sela diterima.
 	srv.call("_lombong_konsol", 1, 1)
 	var selepas_sela: int = _jumlah_inv_server(srv, email)
 	srv._klien[1]["konsol_masa"] = 0.0
 	srv.call("_lombong_konsol", 1, 1)
 	var selepas_ulang: int = _jumlah_inv_server(srv, email)
-	_semak(selepas_sela == 1 and selepas_ulang == 2,
-		"M6: Server hadkan sela kemudian benarkan harvest berulang (1 -> 2 item)")
-	# Jauh dari konsol ditolak.
+	_semak(selepas_sela == 1 and selepas_ulang == 2 and int(konsol.get("baki_ketukan")) == 3,
+		"M6: Server hadkan sela kemudian benarkan ketukan berulang (1 -> 2 item, baki 3)")
+	# Jauh dari konsol ditolak (baki tidak berkurang).
 	srv._klien[1]["pos"] = pos_dekat + Vector2(500.0, 0.0)
 	srv._klien[1]["konsol_masa"] = 0.0
 	srv.call("_lombong_konsol", 1, 1)
-	_semak(_jumlah_inv_server(srv, email) == 2,
-		"M7: Server tolak harvest bila pemain jauh dari konsol")
+	_semak(_jumlah_inv_server(srv, email) == 2 and int(konsol.get("baki_ketukan")) == 3,
+		"M7: Server tolak ketukan bila pemain jauh dari konsol")
+	# Dekat semula: habiskan baki 3 ketukan -> jumlah 5; ketukan ke-6 ditolak.
+	srv._klien[1]["pos"] = pos_dekat
+	for i in 3:
+		srv._klien[1]["konsol_masa"] = 0.0
+		srv.call("_lombong_konsol", 1, 1)
+	_semak(_jumlah_inv_server(srv, email) == 5 and int(konsol.get("baki_ketukan")) == 0 \
+			and int(konsol.get("hp")) == 0 and bool(konsol.get("habis")),
+		"M8: Server bagi 5 ketukan = 5 item (1 item setiap ketukan), konsol habis")
+	srv._klien[1]["konsol_masa"] = 0.0
+	srv.call("_lombong_konsol", 1, 1)
+	_semak(_jumlah_inv_server(srv, email) == 5,
+		"M8b: Server tolak ketukan ke-6 (kekal 5 item)")
 	# Simpan dan muat semula inventori MP guna fail JSON server.
 	var fail_ada: bool = FileAccess.file_exists(FAIL_INVENTORI)
 	var fail_bytes: Variant = FileAccess.get_file_as_bytes(FAIL_INVENTORI) if fail_ada else null
@@ -553,8 +617,8 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 			var nm_m := str(e.get("nama", ""))
 			if nm_m != "Electronic Component" and nm_m != "Cable" and nm_m != "Fuse" and nm_m != "Battery":
 				ikon_muat_sah = false
-	_semak(jumlah_muat == 2 and ikon_muat_sah,
-		"M8: Inventori MP disimpan dan dimuat semula dengan id, nama, ikon_path dan kuantiti")
+	_semak(jumlah_muat == 5 and ikon_muat_sah,
+		"M9: Inventori MP disimpan dan dimuat semula dengan id, nama, ikon_path dan kuantiti")
 	if fail_bytes != null:
 		var f_pulih := FileAccess.open(FAIL_INVENTORI, FileAccess.WRITE)
 		if f_pulih != null:

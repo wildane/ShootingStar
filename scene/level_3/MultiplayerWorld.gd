@@ -4651,9 +4651,10 @@ func _konsol_tempatan(id_konsol: int = 0) -> Node2D:
 			return nod as Node2D
 	return null
 
-## Hantar permintaan harvest konsol dinding bila pemain tempatan menyentuh
-## konsol dengan sekurang-kurangnya satu tangan kosong. Sentuhan pertama
-## serta-merta, kemudian setiap sela_harvest; server yang sahkan & beri drop.
+## Hantar permintaan ketukan konsol dinding bila pemain tempatan menyentuh
+## konsol dengan sekurang-kurangnya satu tangan kosong. Macam meteor: ketukan
+## pertama serta-merta, kemudian setiap sela_harvest (1 saat) sehingga baki
+## ketukan habis; server yang sahkan & beri drop (maks 5 item).
 func _kemas_kini_harvest_konsol() -> void:
 	if not NetworkManager.aktif or not NetworkManager.is_ready:
 		return
@@ -4673,6 +4674,9 @@ func _kemas_kini_harvest_konsol() -> void:
 		if not (konsol is Node2D) or not is_instance_valid(konsol) or konsol.is_queued_for_deletion():
 			continue
 		var id := int(konsol.get("id_konsol"))
+		if konsol.get("baki_ketukan") != null and int(konsol.get("baki_ketukan")) <= 0:
+			_sentuh_konsol.erase(id)
+			continue
 		if not konsol.has_method("dalam_jidar_harvest") \
 				or not bool(konsol.call("dalam_jidar_harvest", pemain.global_position)):
 			_sentuh_konsol.erase(id)
@@ -4688,13 +4692,16 @@ func _kemas_kini_harvest_konsol() -> void:
 			_sentuh_konsol[id] = sekarang + sela + 0.05
 			NetworkManager.send({"type": "konsol_harvest", "id": id})
 
-## Kesan harvest BrokenWallConsole daripada server: semua klien main animasi
-## dan SFX scrap; pengharvest tempatan dapat chime `dapat_item` sekali.
+## Kesan satu ketukan BrokenWallConsole daripada server: semua klien main
+## animasi dan SFX scrap; pengharvest tempatan dapat chime `dapat_item` sekali
+## dan baki ketukan tempatan dikemas kini ikut nilai server.
 func _main_kesan_konsol_harvest(data: Dictionary) -> void:
 	var id := int(data.get("id", 0))
 	var konsol := _konsol_tempatan(id)
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var tempatan: bool = str(int(data.get("oleh", 0))) == str(NetworkManager.user_id)
+	if konsol != null and konsol.has_method("pakai_baki_server") and data.has("baki"):
+		konsol.call("pakai_baki_server", int(data.get("baki", -1)))
 	if konsol != null and konsol.has_method("kesan_harvest_server"):
 		konsol.call("kesan_harvest_server", tempatan)
 	else:
@@ -4702,8 +4709,11 @@ func _main_kesan_konsol_harvest(data: Dictionary) -> void:
 		if tempatan:
 			Sfx.mainkan_di("dapat_item", pos, -4.0)
 	if tempatan:
-		var sela := maxf(float(data.get("sela_harvest", 1.0)), 0.1)
-		_sentuh_konsol[id] = Time.get_ticks_msec() / 1000.0 + sela + 0.05
+		if konsol != null and konsol.get("baki_ketukan") != null and int(konsol.get("baki_ketukan")) <= 0:
+			_sentuh_konsol.erase(id)
+		else:
+			var sela := maxf(float(data.get("sela_harvest", 1.0)), 0.1)
+			_sentuh_konsol[id] = Time.get_ticks_msec() / 1000.0 + sela + 0.05
 
 func _main_kesan_sarang_harvest(data: Dictionary) -> void:
 	var id := str(int(data.get("id", 0)))
