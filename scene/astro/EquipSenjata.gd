@@ -100,6 +100,10 @@ const IKON_MENGIKUT_ID: Dictionary = {
 	"item_0003": "res://scene/Item/0003RawSilica/Image_495.png",
 	"item_0004": "res://scene/Item/0004Geode/Image_129.png",
 	"item_0009": "res://scene/Item/0009Steel/Image_steel.png",
+	"item_0048": "res://scene/Item/0048ElectronicComponent/electronic_component_256.png",
+	"item_0049": "res://scene/Item/0049Cable/cable_256.png",
+	"item_0050": "res://scene/Item/0050Fuse/fuse_256.png",
+	"item_0051": "res://scene/Item/0051Battery/battery_256.png",
 }
 
 static func adalah_drone(id_item: String) -> bool:

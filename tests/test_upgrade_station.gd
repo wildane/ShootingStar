@@ -3,7 +3,7 @@ extends Node2D
 ## Ujian headless Upgrade Station (SP + logik server MP):
 ## - Kos lampu 1 Flashlight + 1 Raw Silica + 2 Steel.
 ## - Durability +10 setiap level (1 Steel + 1 Raw Silica), maks 5 level (+50).
-## - Item Electronic Component (item_0048) tiada dalam projek.
+## - Item Electronic Component (item_0048) wujud semula untuk drop Broken Wall Console.
 ## - Ikon Gun bertukar kepada Image_pistol_lamp.png bila lampu terpasang.
 ## - Gun dalam beg dan Gun equipped boleh diupgrade guna logik GunUpgrade sama.
 ## - Panel UI 264x472, English, kos bina 6 Basic Iron Ore + 2 Steel.
@@ -138,9 +138,10 @@ func _jalan() -> void:
 
 
 func _uji_logik() -> void:
-	_semak(not ResourceLoader.exists("res://scene/Item/0048ElectronicComponent/electronic_component_256.png") \
-			and not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://scene/Item/0048ElectronicComponent")),
-		"L1: Item Electronic Component (item_0048) tiada dalam projek")
+	_semak(ResourceLoader.exists("res://scene/Item/0048ElectronicComponent/electronic_component_256.png") \
+			and ResourceLoader.exists("res://scene/Item/0048ElectronicComponent/ElectronicComponent.tscn") \
+			and DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://scene/Item/0048ElectronicComponent")),
+		"L1: Item Electronic Component (item_0048) wujud semula dalam projek")
 	var g: Dictionary = {"id": "item_0043", "nama": "Basic EVA Blaster", "durability": 100, "uid": "g1"}
 	_semak(GunRef.kos_lamp().size() == 3 and GunRef.kos_lamp()[0]["id"] == "item_0047" \
 			and int(GunRef.kos_lamp()[0]["kuantiti"]) == 1 \

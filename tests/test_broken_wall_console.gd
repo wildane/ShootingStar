@@ -4,15 +4,20 @@ extends Node2D
 ## - Art broken_console_top.webp (600x520) dan shader gelap/kabur -> terang.
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
-## - Dua roll bebas DropComponent setiap harvest, berulang kali; animasi
-##   percikan api + SFX scrap/logam + chime dapat_item.
-## - Server MP guna logik DropComponent yang sama: 2 drop + kesan konsol_harvest.
+## - Satu roll DropComponent (1 item) setiap sela 2 saat, berulang kali;
+##   animasi percikan api + SFX scrap/logam + chime dapat_item.
+## - Jadual drop konsol: Cable 45%, Electronic Component 30%, Fuse 15%,
+##   Battery 10%.
+## - Server MP guna logik DropComponent yang sama: 1 drop + kesan konsol_harvest.
 
 const AQUA := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
 const KONSOL := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.tscn")
 const EquipRef := preload("res://scene/astro/EquipSenjata.gd")
 const DropRef := preload("res://scene/Mob/DropComponent.gd")
+const InventoriSusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const MultiplayerWorldRef := preload("res://scene/level_3/MultiplayerWorld.gd")
+const SLOT_UJI := "uji_konsol_baharu"
+const FAIL_INVENTORI := "user://pemain_inventori.json"
 const POS_AREA := Vector2(-312.0, -992.0)
 const POS_KONSOL_LOKAL := Vector2(174.0, 150.0)
 const ID_FLASHLIGHT := "item_0047"
@@ -142,9 +147,49 @@ func _jalan() -> void:
 	var jumlah_pct: float = 0.0
 	for v in pct0:
 		jumlah_pct += float(v)
-	_semak(drop0 != null and senarai0.size() >= 2 and pct0.size() == senarai0.size() \
+	_semak(drop0 != null and senarai0.size() == 4 and pct0.size() == senarai0.size() \
 			and absf(jumlah_pct - 100.0) < 0.01,
-		"K3: Konsol ada DropComponent dengan drop_scenes + drop_percentages sepadan")
+		"K3: Konsol ada DropComponent dengan 4 drop_scenes + drop_percentages sepadan")
+	var id_jadual: Array = []
+	var nama_jadual: Array = []
+	var ikon_256: bool = true
+	var data_4_sah: bool = true
+	var stack_4_sah: bool = true
+	for sc in senarai0:
+		var item0 = sc.instantiate()
+		if item0 == null:
+			continue
+		var id_x := str(item0.get("id_barang"))
+		var nama_x := str(item0.get("nama_barang"))
+		var ikon_x = item0.get("ikon_barang")
+		id_jadual.append(id_x)
+		nama_jadual.append(nama_x)
+		if not (ikon_x is Texture2D) or (ikon_x as Texture2D).get_size() != Vector2(256.0, 256.0):
+			ikon_256 = false
+		item0.free()
+		var dd := DropRef.data_drop_scene(sc)
+		if str(dd.get("id", "")) != id_x or str(dd.get("nama", "")) != nama_x \
+				or not ResourceLoader.exists(str(dd.get("ikon_path", ""))) \
+				or not ResourceLoader.exists(str(dd.get("scene_path", ""))):
+			data_4_sah = false
+		if InventoriSusunRef.kategori_item(id_x) != "Refined" or not InventoriSusunRef.boleh_stack(id_x):
+			stack_4_sah = false
+	var jadual_tepat: bool = senarai0.size() == 4 \
+			and str(id_jadual[0]) == "item_0049" and str(id_jadual[1]) == "item_0048" \
+			and str(id_jadual[2]) == "item_0050" and str(id_jadual[3]) == "item_0051" \
+			and str(nama_jadual[0]) == "Cable" and str(nama_jadual[1]) == "Electronic Component" \
+			and str(nama_jadual[2]) == "Fuse" and str(nama_jadual[3]) == "Battery" \
+			and pct0.size() == 4 and is_equal_approx(float(pct0[0]), 45.0) \
+			and is_equal_approx(float(pct0[1]), 30.0) \
+			and is_equal_approx(float(pct0[2]), 15.0) \
+			and is_equal_approx(float(pct0[3]), 10.0)
+	_semak(jadual_tepat,
+		"K3b: Jadual drop konsol = Cable 45%, Electronic Component 30%, Fuse 15%, Battery 10% (Steel/Iron/Silica/Cosmic Scale dibuang)")
+	_semak(ikon_256 and data_4_sah and stack_4_sah,
+		"K3c: Empat item ada nama tepat, ikon 256x256, data_drop_scene lengkap, Refined dan boleh stack")
+	_semak(k0.get("sela_harvest") != null and is_equal_approx(float(k0.get("sela_harvest")), 2.0) \
+			and int(k0.get("jumlah_roll_drop")) == 1,
+		"K3d: Kadar harvest konsol = 1 roll setiap 2 saat (sela_harvest 2.0, jumlah_roll_drop 1)")
 	_semak(mat0 != null and str(mat0.get_shader_parameter("kabur")) != "<null>" \
 			and float(mat0.get_shader_parameter("kabur")) > 0.9 \
 			and float(mat0.get_shader_parameter("kecerahan")) < 1.0,
@@ -161,7 +206,7 @@ func _jalan() -> void:
 			and str(data_awal.get("id", "")) != "" and str(data_akhir.get("id", "")) != "" \
 			and str(data_awal.get("nama", "")) != "" \
 			and str(data_awal.get("scene_path", "")) == sc_awal.resource_path,
-		"K5: gulung_scene pilih ikut berat; dua roll boleh berbeza; data_drop_scene lengkap")
+		"K5: gulung_scene pilih ikut berat (0.0 Cable, 0.999 Battery); data_drop_scene lengkap")
 
 	# ---- 3. Syarat tangan kosong (SP) ----
 	var p := _buat_pemain()
@@ -271,38 +316,53 @@ func _jalan() -> void:
 			semua_sah = false
 	var percikan := konsol2.get_node_or_null("PercikanApi")
 	var audio_lepas1: int = int(Sfx.metrik_audio().get("diputar", 0))
-	_semak(berjaya_1 and _jumlah_semua() == 2 and semua_sah,
-		"K18: Harvest pertama (kiri kosong + kanan Flashlight) bagi tepat 2 item daripada DropComponent")
+	var ikon_sp_sah: bool = true
+	var nama_sp_sah: bool = true
+	var inv_sp = get_node_or_null("/root/InventoryManager")
+	if inv_sp != null:
+		for e in inv_sp.senarai_barang:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var ikon_e = e.get("ikon", null)
+			if not (ikon_e is Texture2D) or not ResourceLoader.exists((ikon_e as Texture2D).resource_path):
+				ikon_sp_sah = false
+			var nama_e := str(e.get("nama", ""))
+			if nama_e != "Electronic Component" and nama_e != "Cable" \
+					and nama_e != "Fuse" and nama_e != "Battery":
+				nama_sp_sah = false
+	_semak(berjaya_1 and _jumlah_semua() == 1 and semua_sah and ikon_sp_sah and nama_sp_sah,
+		"K18: Harvest pertama bagi tepat 1 item DropComponent dengan id, nama dan ikon betul")
 	_semak(bool(konsol2.get("animasi_aktif")) and percikan != null and percikan is CPUParticles2D \
-			and int(konsol2.get("jumlah_harvest")) == 2,
-		"K19: Harvest main animasi pergangan/percikan api dan kira jumlah item")
+			and int(konsol2.get("jumlah_harvest")) == 1,
+		"K19: Harvest main animasi pergangan/percikan api dan kira 1 item")
 	_semak(Sfx._aliran.has("retak") and Sfx._aliran.has("dapat_item") \
 			and audio_lepas1 - audio_awal >= 2,
 		"K20: Harvest main SFX scrap logam/elektrik dan chime dapat_item")
 	# Harvest berulang; kali ini dua-dua tangan kosong.
 	EquipRef.set_slot_items(pk, {})
 	var berjaya_2: bool = bool(konsol2.call("harvest", pk))
-	_semak(berjaya_2 and _jumlah_semua() == 4 and int(konsol2.get("jumlah_harvest")) == 4,
-		"K21: Harvest berulang (dua-dua tangan kosong) tambah 2 item lagi (jumlah 4)")
+	_semak(berjaya_2 and _jumlah_semua() == 2 and int(konsol2.get("jumlah_harvest")) == 2,
+		"K21: Harvest berulang (dua-dua tangan kosong) tambah 1 item lagi (jumlah 2)")
 	# Sentuhan berterusan: ketuk pertama serta-merta, kemudian ikut sela.
 	_set_inv([])
 	konsol2.call("_kemas_kini_pemain_harvest", 0.0)
 	var selepas_sentuh: int = _jumlah_semua()
-	konsol2.call("_kemas_kini_pemain_harvest", 0.4)
-	var selepas_separuh: int = _jumlah_semua()
-	konsol2.call("_kemas_kini_pemain_harvest", 0.7)
+	konsol2.call("_kemas_kini_pemain_harvest", 1.9)
+	var selepas_belum_sela: int = _jumlah_semua()
+	konsol2.call("_kemas_kini_pemain_harvest", 0.2)
 	var selepas_sela: int = _jumlah_semua()
-	_semak(selepas_sentuh == 2 and selepas_separuh == 2 and selepas_sela == 4,
-		"K22: Sentuh berterusan harvest serta-merta kemudian setiap sela_harvest (~1 s)")
+	_semak(selepas_sentuh == 1 and selepas_belum_sela == 1 and selepas_sela == 2,
+		"K22: Sentuh berterusan harvest serta-merta kemudian setiap sela_harvest (2 s)")
 	# Dua roll bebas: server helper pulangkan tepat 2 data drop yang sah.
 	var drops_srv: Array = konsol2.call("gulung_drop_server")
-	var drops_sah: bool = drops_srv.size() == 2
+	var drops_sah: bool = drops_srv.size() == 1
 	for d in drops_srv:
 		if typeof(d) != TYPE_DICTIONARY or not id_dibenarkan.has(str(d.get("id", ""))) \
-				or str(d.get("nama", "")) == "" or str(d.get("scene_path", "")) == "":
+				or str(d.get("nama", "")) == "" or str(d.get("scene_path", "")) == "" \
+				or not ResourceLoader.exists(str(d.get("ikon_path", ""))):
 			drops_sah = false
 	_semak(drops_sah,
-		"K23: gulung_drop_server pulangkan tepat 2 data drop DropComponent (dua roll bebas)")
+		"K23: gulung_drop_server pulangkan tepat 1 data drop DropComponent (satu roll)")
 	pk.queue_free()
 	konsol2.queue_free()
 	await get_tree().process_frame
@@ -312,6 +372,9 @@ func _jalan() -> void:
 
 	# ---- 7. Server MP: authoritatif, logik & drop sama ----
 	await _uji_server_mp(senarai0, id_dibenarkan)
+
+	# ---- 8. Item konsol dalam inventori SP: simpan dan muat semula ----
+	await _uji_simpan_muat_baharu(senarai0, id_dibenarkan)
 
 	# ---- Bersihkan ----
 	_set_inv(_simpan_inv)
@@ -350,7 +413,7 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	_semak(sentuh.has(1),
 		"C2: Klien MP hantar konsol_harvest bila tangan kosong + Flashlight dan menyentuh konsol")
 	var audio_awal: int = int(Sfx.metrik_audio().get("diputar", 0))
-	var data_kesan := {"id": 1, "x": konsol.global_position.x, "y": konsol.global_position.y, "oleh": 1, "sela_harvest": 1.0}
+	var data_kesan := {"id": 1, "x": konsol.global_position.x, "y": konsol.global_position.y, "oleh": 1, "sela_harvest": 2.0}
 	mw.call("_main_kesan_konsol_harvest", data_kesan)
 	var audio_lokal: int = int(Sfx.metrik_audio().get("diputar", 0))
 	var percikan := konsol.get_node_or_null("PercikanApi")
@@ -417,7 +480,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv.call("_lombong_konsol", 1, 1)
 	_semak(_jumlah_inv_server(srv, email) == 0,
 		"M3: Server tolak harvest bila kedua-dua tangan berisi")
-	# Satu tangan kosong -> 2 drop + inventori + effect.
+	# Satu tangan kosong -> 1 drop + inventori + effect.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	ws.mesej.clear()
 	srv.call("_lombong_konsol", 1, 1)
@@ -438,12 +501,22 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 			drop_msg.append(m)
 		elif str(m.get("type", "")) == "kesan" and str(m.get("kesan", "")) == "konsol_harvest":
 			kesan_msg.append(m)
-	var drop_sah: bool = drop_msg.size() == 2
+	var ikon_mp_sah: bool = true
+	var nama_mp_sah: bool = true
+	for e in inv:
+		if typeof(e) == TYPE_DICTIONARY:
+			var ip := str(e.get("ikon_path", ""))
+			if ip == "" or not ResourceLoader.exists(ip):
+				ikon_mp_sah = false
+			var nm := str(e.get("nama", ""))
+			if nm != "Electronic Component" and nm != "Cable" and nm != "Fuse" and nm != "Battery":
+				nama_mp_sah = false
+	var drop_sah: bool = drop_msg.size() == 1
 	for m in drop_msg:
 		if not bool(m.get("dari_konsol", false)) or int(m.get("jumlah", 0)) != 1:
 			drop_sah = false
-	_semak(jumlah_inv == 2 and semua_dalam and drop_sah,
-		"M4: Server bagi tepat 2 item DropComponent (dua rol) + 2 mesej drop dari_konsol")
+	_semak(jumlah_inv == 1 and semua_dalam and drop_sah and ikon_mp_sah and nama_mp_sah,
+		"M4: Server bagi tepat 1 item DropComponent (satu rol) + 1 mesej drop dari_konsol dengan ikon dan nama betul")
 	_semak(kesan_msg.size() == 1 and int(kesan_msg[0].get("id", 0)) == 1 \
 			and int(kesan_msg[0].get("oleh", 0)) == 1,
 		"M5: Server siar satu kesan konsol_harvest untuk animasi/SFX/chime")
@@ -453,14 +526,42 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv._klien[1]["konsol_masa"] = 0.0
 	srv.call("_lombong_konsol", 1, 1)
 	var selepas_ulang: int = _jumlah_inv_server(srv, email)
-	_semak(selepas_sela == 2 and selepas_ulang == 4,
-		"M6: Server hadkan sela kemudian benarkan harvest berulang (2 -> 4 item)")
+	_semak(selepas_sela == 1 and selepas_ulang == 2,
+		"M6: Server hadkan sela kemudian benarkan harvest berulang (1 -> 2 item)")
 	# Jauh dari konsol ditolak.
 	srv._klien[1]["pos"] = pos_dekat + Vector2(500.0, 0.0)
 	srv._klien[1]["konsol_masa"] = 0.0
 	srv.call("_lombong_konsol", 1, 1)
-	_semak(_jumlah_inv_server(srv, email) == 4,
+	_semak(_jumlah_inv_server(srv, email) == 2,
 		"M7: Server tolak harvest bila pemain jauh dari konsol")
+	# Simpan dan muat semula inventori MP guna fail JSON server.
+	var fail_ada: bool = FileAccess.file_exists(FAIL_INVENTORI)
+	var fail_bytes: Variant = FileAccess.get_file_as_bytes(FAIL_INVENTORI) if fail_ada else null
+	srv.call("_simpan_inventori")
+	srv.set("_inventori_klien", {email: []})
+	srv.call("_muat_inventori")
+	var inv_muat: Array = srv.call("_konteks_inventori_email", email)
+	var jumlah_muat: int = 0
+	var ikon_muat_sah: bool = true
+	for e in inv_muat:
+		if typeof(e) == TYPE_DICTIONARY:
+			jumlah_muat += int(e.get("kuantiti", 0))
+			if not id_dibenarkan.has(str(e.get("id", ""))):
+				ikon_muat_sah = false
+			if not ResourceLoader.exists(str(e.get("ikon_path", ""))):
+				ikon_muat_sah = false
+			var nm_m := str(e.get("nama", ""))
+			if nm_m != "Electronic Component" and nm_m != "Cable" and nm_m != "Fuse" and nm_m != "Battery":
+				ikon_muat_sah = false
+	_semak(jumlah_muat == 2 and ikon_muat_sah,
+		"M8: Inventori MP disimpan dan dimuat semula dengan id, nama, ikon_path dan kuantiti")
+	if fail_bytes != null:
+		var f_pulih := FileAccess.open(FAIL_INVENTORI, FileAccess.WRITE)
+		if f_pulih != null:
+			f_pulih.store_buffer(fail_bytes)
+			f_pulih.close()
+	elif FileAccess.file_exists(FAIL_INVENTORI):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(FAIL_INVENTORI))
 	srv.free()
 	luas.queue_free()
 	await get_tree().process_frame
@@ -474,3 +575,83 @@ func _jumlah_inv_server(srv, email: String) -> int:
 		if typeof(e) == TYPE_DICTIONARY:
 			n += int(e.get("kuantiti", 0))
 	return n
+
+
+func _uji_simpan_muat_baharu(senarai0: Array, id_dibenarkan: Array) -> void:
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = false
+	SaveManager.sesi_mp = false
+	SaveManager.hapus_slot(SLOT_UJI)
+	_set_inv([])
+	var inv = get_node_or_null("/root/InventoryManager")
+	if inv == null:
+		_semak(false, "S1: InventoryManager wujud untuk ujian simpan/muat item konsol")
+		return
+	for sc in senarai0:
+		var dd: Dictionary = DropRef.data_drop_scene(sc)
+		var ikon_tex = null
+		if ResourceLoader.exists(str(dd.get("ikon_path", ""))):
+			ikon_tex = load(str(dd.get("ikon_path", "")))
+		inv.tambah_item({
+			"id": str(dd.get("id", "")),
+			"nama": str(dd.get("nama", "")),
+			"ikon": ikon_tex,
+			"scene_path": str(dd.get("scene_path", "")),
+		}, true)
+	inv.kemas_kini_selepas_batch()
+	var ikon_inv_sah: bool = true
+	var nama_inv_sah: bool = true
+	for e in inv.senarai_barang:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		if str(e.get("id", "")) == "":
+			ikon_inv_sah = false
+		var ik = e.get("ikon", null)
+		if not (ik is Texture2D) or not ResourceLoader.exists((ik as Texture2D).resource_path):
+			ikon_inv_sah = false
+		var nm := str(e.get("nama", ""))
+		if nm != "Electronic Component" and nm != "Cable" and nm != "Fuse" and nm != "Battery":
+			nama_inv_sah = false
+	_semak(inv.senarai_barang.size() == 4 and ikon_inv_sah and nama_inv_sah,
+		"S1: Empat item konsol masuk inventori SP dengan nama dan ikon betul")
+	var simpan_ok: bool = SaveManager.simpan_ke_slot(SLOT_UJI)
+	var fail: Dictionary = SaveManager._baca_fail_slot(SaveManager._laluan_slot(SLOT_UJI))
+	var inv_disk: Array = fail.get("inventory_items", [])
+	var disk_sah: bool = simpan_ok and inv_disk.size() == 4
+	if disk_sah:
+		for e in inv_disk:
+			if typeof(e) != TYPE_DICTIONARY:
+				disk_sah = false
+				continue
+			var id_e := str(e.get("id", ""))
+			var ip := str(e.get("ikon_path", ""))
+			if not id_dibenarkan.has(id_e) or not ResourceLoader.exists(ip) \
+					or not ResourceLoader.exists(str(e.get("scene_path", ""))) \
+					or int(e.get("kuantiti", 0)) != 1:
+				disk_sah = false
+	_semak(disk_sah,
+		"S2: Save SP simpan id, nama, ikon_path, scene_path dan kuantiti empat item konsol")
+	SaveManager.tetapkan_slot(SLOT_UJI)
+	SaveManager.load_game(get_tree().current_scene)
+	var inv2 = get_node_or_null("/root/InventoryManager")
+	var muat_sah: bool = inv2 != null and inv2.senarai_barang.size() == 4
+	if muat_sah:
+		for e in inv2.senarai_barang:
+			if typeof(e) != TYPE_DICTIONARY:
+				muat_sah = false
+				continue
+			var id_m := str(e.get("id", ""))
+			var ik_m = e.get("ikon", null)
+			var nm_m := str(e.get("nama", ""))
+			if not id_dibenarkan.has(id_m) or not (ik_m is Texture2D) \
+					or not ResourceLoader.exists((ik_m as Texture2D).resource_path) \
+					or str(e.get("ikon_path", "")) == "" \
+					or (nm_m != "Electronic Component" and nm_m != "Cable" \
+						and nm_m != "Fuse" and nm_m != "Battery"):
+				muat_sah = false
+	_semak(muat_sah, "S3: Load SP pulihkan empat item konsol dengan ikon dan nama")
+	SaveManager.hapus_slot(SLOT_UJI)
+	SaveManager.slot_aktif = ""
+	SaveManager.data_player = {}
+	SaveManager.sesi_mp = false

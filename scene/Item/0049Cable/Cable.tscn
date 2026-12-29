@@ -1,0 +1,21 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scene/Item/0049Cable/Cable.gd" id="1_cable"]
+[ext_resource type="Texture2D" path="res://scene/Item/0049Cable/cable_256.png" id="2_cable"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_cable"]
+size = Vector2(140, 110)
+
+[node name="Barang" type="Area2D"]
+scale = Vector2(0.05, 0.05)
+script = ExtResource("1_cable")
+ikon_barang = ExtResource("2_cable")
+
+[node name="Sprite2D" type="Sprite2D" parent="."]
+texture = ExtResource("2_cable")
+metadata/_edit_group_ = true
+metadata/_edit_lock_ = true
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_cable")
+metadata/_edit_lock_ = true

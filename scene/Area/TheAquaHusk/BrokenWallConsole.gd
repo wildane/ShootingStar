@@ -10,7 +10,7 @@ const ShaderRef := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.gdsha
 ## - Melekat pada dinding; harvest sentuh berulang setiap `sela_harvest` saat.
 ## - Syarat: sekurang-kurangnya satu tangan kosong (kiri/kanan/both); tangan
 ##   lagi satu boleh memegang Flashlight atau alat lain.
-## - Setiap harvest: dua roll bebas DropComponent (2 item) + animasi percikan
+## - Setiap harvest: satu roll DropComponent (1 item) + animasi percikan
 ##   api + SFX scrap/logam + chime `dapat_item`.
 ## - Gelap/kabur dalam kawasan gelap TheAquaHusk; terang/tajam bila disuluh
 ##   kon Flashlight melalui KegelapanAquaHusk.disuluh_flashlight().
@@ -21,11 +21,11 @@ signal diharvest(jumlah_item: int)
 
 const BUNYI_SCRAP: String = "retak"
 const BUNYI_ITEM: String = "dapat_item"
-const BILANGAN_DROP: int = 2
+const BILANGAN_DROP: int = 1
 const JEJARI_BADAN_PEMAIN: float = 6.0
 
 @export var id_konsol: int = 1
-@export var sela_harvest: float = 1.0
+@export var sela_harvest: float = 2.0
 @export var jarak_harvest: float = 44.0
 @export var jumlah_roll_drop: int = BILANGAN_DROP
 @export var bunyi_scrap: String = BUNYI_SCRAP
@@ -179,7 +179,7 @@ func _kemas_kini_pemain_harvest(delta: float) -> void:
 		harvest(calon)
 
 
-## Satu harvest tempatan SP: dua roll DropComponent bebas (2 item), animasi,
+## Satu harvest tempatan SP: satu roll DropComponent (1 item), animasi,
 ## SFX scrap + chime item. Pulangkan true bila harvest berlaku.
 func harvest(pemain: Node = null) -> bool:
 	if not _boleh_harvest_tempatan():
@@ -206,7 +206,7 @@ func harvest(pemain: Node = null) -> bool:
 	return true
 
 
-## Dua roll bebas menggunakan logik DropComponent yang sama; pulangkan data
+## Satu roll menggunakan logik DropComponent yang sama; pulangkan data
 ## drop JSON-safe untuk server MP. Tidak menyentuh InventoryManager.
 func gulung_drop_server() -> Array:
 	var hasil: Array = []
