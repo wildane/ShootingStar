@@ -12,6 +12,7 @@ const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 const ID_GUN: String = "item_0043"
 const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
 const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/floor_q80.webp")
@@ -59,6 +60,8 @@ var jarak_kon: float = 0.0
 var _masa_susut: float = 0.0
 var kawasan_lokal: Rect2 = KAWASAN_LOKAL
 var kawasan_gelap_lokal: Rect2 = KAWASAN_GELAP_LOKAL
+var _cache_kon: Dictionary = {}
+var _cache_bingkai: int = -1
 
 
 func _ready() -> void:
@@ -249,16 +252,61 @@ func disuluh_flashlight(pos_dunia: Vector2) -> bool:
 	return Geometry2D.is_point_in_polygon(to_local(pos_dunia), poly_kon)
 
 
-## Suluhan sah untuk tembakan: Flashlight menyuluh semua senjata; lampu Gun
-## hanya untuk tembakan dari Gun yang sama (tangan_gun mesti sepadan).
+## Poligon kon untuk satu sumber ("flashlight" atau "gun") pada bingkai ini.
+## Poly utama (_kira_kon) digunakan bila sumber itu sama dengan sumber visual.
+func _poly_untuk_sumber(pemain: Node, jenis: String, tangan: String,
+		arah: Vector2) -> PackedVector2Array:
+	if jenis == _sumber_jenis and lampu_menyala:
+		var tangan_utama: String = tangan_flashlight if jenis == "flashlight" else _tangan_lampu_gun
+		if tangan == tangan_utama and poly_kon.size() >= 3:
+			return poly_kon
+	var bingkai: int = Engine.get_physics_frames()
+	if bingkai != _cache_bingkai:
+		_cache_bingkai = bingkai
+		_cache_kon.clear()
+	var kunci: String = "%s|%s|%.3f|%.3f|%.2f|%.2f" % [
+		jenis, tangan, arah.x, arah.y,
+		(float(pemain.global_position.x) if pemain is Node2D else 0.0),
+		(float(pemain.global_position.y) if pemain is Node2D else 0.0)]
+	if _cache_kon.has(kunci):
+		return _cache_kon[kunci] as PackedVector2Array
+	var asal: Vector2 = PistolVisualRef.muncung_dunia(pemain, tangan) if jenis == "gun" \
+		else FlashlightVisualRef.muncung_dunia(pemain, tangan)
+	var ruang: PhysicsDirectSpaceState2D = null
+	if is_inside_tree() and get_world_2d() != null:
+		ruang = get_world_2d().direct_space_state
+	var dunia_poly: PackedVector2Array = SuluhanRef.poly_kon_ruang(ruang, asal, arah)
+	var lokal := PackedVector2Array()
+	for p in dunia_poly:
+		lokal.append(to_local(p))
+	_cache_kon[kunci] = lokal
+	return lokal
+
+
+## Suluhan sah untuk tembakan: Flashlight yang berfungsi menyuluh semua senjata;
+## lampu Gun hanya untuk tembakan dari Gun yang sama (tangan_gun mesti sepadan).
+## Jika kedua-dua ada, sasaran boleh berada dalam mana-mana kon yang sah.
 func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "") -> bool:
-	if not disuluh_flashlight(pos_dunia):
+	if not dalam_kawasan(pos_dunia):
 		return false
-	if _sumber_jenis == "flashlight":
-		return tangan_flashlight != ""
-	if _sumber_jenis == "gun":
-		return tangan_gun != "" and tangan_gun == _tangan_lampu_gun
-	return false
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return false
+	var titik_lokal: Vector2 = to_local(pos_dunia)
+	var arah: Vector2 = GunAutoFireRef.arah_hadap(pemain)
+	# 1) Flashlight (mana-mana Gun).
+	var t_fl: String = _tangan_pegang(pemain)
+	if t_fl != "" and _durability_ok(pemain, t_fl):
+		var poly_fl := _poly_untuk_sumber(pemain, "flashlight", t_fl, arah)
+		if poly_fl.size() >= 3 and Geometry2D.is_point_in_polygon(titik_lokal, poly_fl):
+			return true
+	# 2) Lampu Gun yang sedang menembak (tangan mesti sepadan).
+	if tangan_gun != "left_hand" and tangan_gun != "right_hand":
+		return false
+	if not _gun_lampu_ok(pemain, tangan_gun):
+		return false
+	var poly_gun := _poly_untuk_sumber(pemain, "gun", tangan_gun, arah)
+	return poly_gun.size() >= 3 and Geometry2D.is_point_in_polygon(titik_lokal, poly_gun)
 
 
 func _process(delta: float) -> void:
@@ -269,6 +317,8 @@ func _process(delta: float) -> void:
 ## dipanggil terus oleh ujian headless dengan delta tertentu.
 func _kemas_kini(delta: float = 0.0) -> void:
 	_kemas_kawasan()
+	_cache_kon.clear()
+	_cache_bingkai = Engine.get_physics_frames()
 	_sediakan_visual()
 	var pemain := _pemain_tempatan()
 	if pemain == null:
@@ -364,17 +414,24 @@ func _tangan_pegang(pemain: Node) -> String:
 			return str(slot)
 	return ""
 
-## Sumber cahaya: Flashlight dahulu (logik asal), kemudian Gun berlampu.
+func _gun_lampu_ok(pemain: Node, slot: String) -> bool:
+	if slot != "left_hand" and slot != "right_hand":
+		return false
+	var items: Dictionary = EquipSenjataRef.slot_items(pemain)
+	if str(items.get(slot, "")) != ID_GUN:
+		return false
+	var d: Dictionary = DurabilityRef.data_alat(pemain, slot)
+	return GunUpgradeRef.lamp_terpasang(d) and DurabilityRef.nilai(d) > 0
+
+
+## Sumber cahaya visual: Flashlight berfungsi dahulu, kemudian Gun berlampu.
 func _sumber_cahaya(pemain: Node) -> Dictionary:
 	var t_fl: String = _tangan_pegang(pemain)
-	if t_fl != "":
+	if t_fl != "" and _durability_ok(pemain, t_fl):
 		return {"jenis": "flashlight", "tangan": t_fl}
 	var items: Dictionary = EquipSenjataRef.slot_items(pemain)
 	for slot in EquipSenjataRef.SLOTS_TANGAN:
-		if str(items.get(slot, "")) != ID_GUN:
-			continue
-		var d: Dictionary = DurabilityRef.data_alat(pemain, str(slot))
-		if GunUpgradeRef.lamp_terpasang(d) and DurabilityRef.nilai(d) > 0:
+		if _gun_lampu_ok(pemain, str(slot)):
 			return {"jenis": "gun", "tangan": str(slot)}
 	return {}
 
@@ -416,25 +473,12 @@ func _kira_kon(pemain: Node, tangan: String) -> void:
 	var ruang: PhysicsDirectSpaceState2D = null
 	if is_inside_tree() and get_world_2d() != null:
 		ruang = get_world_2d().direct_space_state
+	var dunia_poly: PackedVector2Array = SuluhanRef.poly_kon_ruang(ruang, asal, arah)
 	var poly := PackedVector2Array()
-	poly.append(to_local(asal))
 	var maks: float = 0.0
-	for i in BILANGAN_RAY:
-		var t: float = ((float(i) / float(maxi(BILANGAN_RAY - 1, 1))) - 0.5) * 2.0
-		var a: Vector2 = arah.rotated(t * SUDUT_SEPARUH)
-		var hujung: Vector2 = asal + a * JARAK_CAHAYA
-		var jarak: float = JARAK_CAHAYA
-		if ruang != null:
-			var q := PhysicsRayQueryParameters2D.create(asal, hujung)
-			q.collision_mask = MASK_SOLID
-			q.collide_with_areas = false
-			q.collide_with_bodies = true
-			var kena: Dictionary = ruang.intersect_ray(q)
-			if not kena.is_empty():
-				var titik: Vector2 = kena.get("position", hujung)
-				jarak = clampf(asal.distance_to(titik), 0.0, JARAK_CAHAYA)
-		poly.append(to_local(asal + a * jarak))
-		maks = maxf(maks, jarak)
+	for p in dunia_poly:
+		poly.append(to_local(p))
+		maks = maxf(maks, asal.distance_to(p))
 	poly_kon = poly
 	kon_cahaya.global_position = asal
 	kon_cahaya.global_rotation = arah.angle()

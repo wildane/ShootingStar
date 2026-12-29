@@ -34,6 +34,7 @@ class WsPalsu extends RefCounted:
 		return 0
 
 class MobUji extends CharacterBody2D:
+	var jenis: int = JenisMob.Jenis.AGGRESSIVE
 	var hp: int = 10
 	var max_hp: int = 10
 	var is_dying: bool = false
@@ -105,13 +106,39 @@ func _buat_pemain(pos: Vector2) -> Node2D:
 	return p
 
 
-func _buat_mob(pos: Vector2, hp: int = 10) -> MobUji:
+func _tambah_penghalang(m: Node2D) -> void:
+	# Tiru Penghalang pejal husk sebenar: StaticBody2D layer 16, anak kepada
+	# mob. Kon cahaya mesti tidak dipotong oleh collider mob sendiri.
+	var p := StaticBody2D.new()
+	p.name = "Penghalang"
+	p.collision_layer = 16
+	p.collision_mask = 0
+	var cs := CollisionShape2D.new()
+	var bulat := CircleShape2D.new()
+	bulat.radius = 9.0
+	cs.shape = bulat
+	p.add_child(cs)
+	m.add_child(p)
+
+
+func _buat_mob(pos: Vector2, hp: int = 10, dgn_penghalang: bool = false) -> MobUji:
 	var m := MobUji.new()
 	m.hp = hp
 	m.max_hp = hp
 	add_child(m)
 	m.global_position = pos
+	if dgn_penghalang:
+		_tambah_penghalang(m)
 	return m
+
+
+func _kira_damage_number_root() -> int:
+	var n := 0
+	for anak in get_children():
+		var skrip = anak.get_script()
+		if skrip != null and str(skrip.resource_path).ends_with("DamageNumber.gd"):
+			n += 1
+	return n
 
 
 func _kemas_kawasan(delta: float = 0.05) -> void:
@@ -360,11 +387,138 @@ func _bersih_gun(klien: Dictionary) -> void:
 	klien.erase("gun_reload_tertunda")
 
 
-func _tick_sampai_kesan(srv, mob: MobUji, hp_awal: int) -> void:
+func _tick_sampai_kesan(srv, mob, hp_awal: int) -> void:
 	for i in 40:
 		srv.call("_tick_drone_peluru", 0.02)
 		if mob.hp < hp_awal or (srv.get("_drone_peluru") as Array).is_empty():
 			break
+
+
+func _uji_sp_regresi_gelap_penghalang() -> void:
+	# Regresi sebenar: husk mempunyai anak Penghalang layer 16; sebelum ini
+	# raycast kon memotong kon pada badan husk sendiri dan tembakan gelap gagal.
+	_kaw = _buat_kawasan()
+	_pemain = _buat_pemain(Vector2(200.0, 200.0))
+	await _tunggu(100)
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN})
+	var spr := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if spr != null:
+		spr.rotation = 0.0
+	await _tunggu(80)
+	_kemas_kawasan()
+	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
+	if pistol != null:
+		pistol.set_process(false)
+	var mob := _buat_mob(Vector2(200.0, 270.0), 10, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_kemas_kawasan()
+	_semak(bool(_kaw.call("disuluh_untuk_tembakan", mob.global_position, "left_hand")),
+		"SP17: Flashlight + Gun kiri mengesan mob ber-Penghalang dalam kon")
+	for anak_lama in get_children():
+		var skrip_lama = anak_lama.get_script()
+		if skrip_lama != null and str(skrip_lama.resource_path).ends_with("DamageNumber.gd"):
+			anak_lama.queue_free()
+	await get_tree().process_frame
+	var n_dmg_awal := _kira_damage_number_root()
+	var ok_tembak: bool = false
+	if pistol != null:
+		ok_tembak = bool(pistol.call("_tembak_pistol", _pemain, pistol, mob))
+	var kena: bool = await _tunggu_syarat(900, func(): return mob.hp < 10)
+	_semak(ok_tembak and kena and mob.hp == 9,
+		"SP18: SP tembakan gelap pada husk ber-Penghalang kurangkan HP (10 -> %d)" % mob.hp)
+	var label_hp := mob.get_node_or_null("DamageHpLabel")
+	var ada_bar_hp: bool = label_hp != null and label_hp.get_node_or_null("BarHp") != null
+	var ada_angka: bool = _kira_damage_number_root() > n_dmg_awal
+	_semak(ada_bar_hp and ada_angka,
+		"SP19: SP papar angka damage dan bar HP di klien")
+	mob.queue_free()
+	await _tunggu(50)
+
+	# Gun berlampu kanan sahaja, sasaran ber-Penghalang: kon dari muncung pistol.
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_GUN},
+		{"right_hand": _data_gun_lampu()})
+	if spr != null:
+		spr.rotation = 0.0
+	await _tunggu(80)
+	_kemas_kawasan()
+	pistol = _pemain.get_node_or_null("Pistol") as Node2D
+	if pistol != null:
+		pistol.set_process(false)
+	var mob2 := _buat_mob(Vector2(200.0, 270.0), 10, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_kemas_kawasan()
+	var ok_lampu: bool = false
+	if pistol != null:
+		ok_lampu = bool(pistol.call("_tembak_pistol", _pemain, pistol, mob2))
+	var kena2: bool = await _tunggu_syarat(900, func(): return mob2.hp < 10)
+	_semak(ok_lampu and kena2 and mob2.hp == 9,
+		"SP20: SP lampu Gun sendiri pada husk ber-Penghalang kurangkan HP (10 -> %d)" % mob2.hp)
+	mob2.queue_free()
+	await _tunggu(50)
+
+	# Flashlight kanan + Gun berlampu kiri: sasaran dalam kon lampu Gun kiri
+	# (di luar kon Flashlight kanan) masih sah; tanpa lampu ia ditolak.
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN},
+		{"left_hand": _data_gun_lampu()})
+	if spr != null:
+		spr.rotation = 0.0
+	await _tunggu(80)
+	_kemas_kawasan()
+	pistol = _pemain.get_node_or_null("Pistol") as Node2D
+	if pistol != null:
+		pistol.set_process(false)
+	var mob3 := _buat_mob(Vector2(255.0, 320.0), 10, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_kemas_kawasan()
+	var tangan_kiri_ok: bool = bool(_kaw.call("disuluh_untuk_tembakan", mob3.global_position, "left_hand"))
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN},
+		{"left_hand": {"id": ID_GUN, "nama": "Basic EVA Blaster", "ikon_path": IKON_GUN,
+			"scene_path": SCENE_GUN, "kuantiti": 1, "durability": 100}})
+	await _tunggu(60)
+	_kemas_kawasan()
+	var tangan_kiri_tanpa_lampu: bool = bool(_kaw.call("disuluh_untuk_tembakan", mob3.global_position, "left_hand"))
+	_semak(tangan_kiri_ok and not tangan_kiri_tanpa_lampu,
+		"SP21: kon lampu Gun kiri dari muncung pistol meliputi sasaran di luar kon Flashlight kanan")
+	mob3.queue_free()
+	await _tunggu(50)
+
+	# Klien MP: pistol guna posisi muncung sebenar (bukan posisi node pistol)
+	# dan laluan MP tidak cipta peluru lokal.
+	NetworkManager.aktif = true
+	NetworkManager.is_ready = false
+	NetworkManager.socket = null
+	var mob4 := _buat_mob(Vector2(200.0, 270.0), 10, true)
+	mob4.set_meta("id_net", 42)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_kemas_kawasan()
+	var muncung4: Vector2 = Vector2.ZERO
+	var pos_nod4: Vector2 = Vector2.ZERO
+	var tangan_pistol: String = ""
+	if pistol != null:
+		var mv = pistol.call("posisi_muncung")
+		if mv is Vector2:
+			muncung4 = mv as Vector2
+		pos_nod4 = pistol.global_position
+		tangan_pistol = str(pistol.get("_tangan_tetap"))
+	var n_peluru_awal := _bil_peluru()
+	var dikirim: bool = false
+	if pistol != null:
+		dikirim = bool(pistol.call("_tembak_pistol", _pemain, pistol, mob4))
+	_semak(dikirim and tangan_pistol == "left_hand"
+			and muncung4.distance_to(pos_nod4) > 0.1
+			and _bil_peluru() == n_peluru_awal,
+		"SP22: klien MP tembak tangan kiri guna muncung pistol sebenar tanpa peluru lokal")
+	NetworkManager.aktif = false
+	NetworkManager.is_ready = false
+	NetworkManager.socket = null
+	mob4.queue_free()
+	_kaw.queue_free()
+	_pemain.queue_free()
+	await _tunggu(60)
 
 
 func _uji_server() -> void:
@@ -397,6 +551,7 @@ func _uji_server() -> void:
 	mob.set_meta("id_net", 1)
 	dunia.add_child(mob)
 	mob.global_position = Vector2(200.0, 270.0)
+	_tambah_penghalang(mob)
 	await _tunggu(40)
 
 	# Flashlight kanan + Gun kiri: gun_shot tangan kiri mesti diterima.
@@ -404,10 +559,20 @@ func _uji_server() -> void:
 	srv.set("_drone_peluru", [])
 	srv.call("_gun_shot", 1, {"id_musuh": 1, "dx": 193.0, "dy": 200.0, "tangan": "left_hand"})
 	_semak(_ada_gun_shot(ws) and not (srv.get("_drone_peluru") as Array).is_empty(),
-		"MP1: Flashlight kanan + Gun kiri -> server terima gun_shot tangan kiri")
+		"MP1: Flashlight kanan + Gun kiri -> server terima gun_shot tangan kiri (mob ber-Penghalang)")
+	# Putar pemain menjauhi sasaran semasa peluru terbang: tembakan yang sah
+	# pada masa tembakan tetap mesti memberi damage (tiada semakan semula kon).
+	klien["rot_visual"] = PI
 	_tick_sampai_kesan(srv, mob, 10)
-	_semak(mob.hp == 9,
-		"MP2: peluru Gun kiri beri damage dalam gelap (HP 10 -> %d)" % mob.hp)
+	klien["rot_visual"] = 0.0
+	var mp2_ok: bool = mob.hp == 9
+	var ada_hit_hp: bool = false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "gun_hit" \
+				and int(m.get("hp", -1)) == 9 and int(m.get("max_hp", 0)) == 10:
+			ada_hit_hp = true
+	_semak(mp2_ok and ada_hit_hp,
+		"MP2: peluru Gun kiri beri damage pada husk ber-Penghalang walaupun pemain berpusing (HP 10 -> %d), gun_hit bawa hp/max_hp" % mob.hp)
 
 	# Mob dekat tepi kon kanan (hanya kon Flashlight kanan meliputi, bukan kiri).
 	mob.hp = 10
@@ -511,6 +676,21 @@ func _uji_server() -> void:
 	_semak(_ada_gun_shot(ws) and not (srv.get("_drone_peluru") as Array).is_empty(),
 		"MP12: Gun berlampu kanan sendiri masih diterima")
 
+	# Flashlight kanan + Gun berlampu kiri: kon lampu Gun kiri sendiri (dari
+	# muncung pistol) sah walaupun sasaran di luar kon Flashlight kanan.
+	klien["pos"] = Vector2(200.0, 200.0)
+	klien["rot"] = 0.0
+	klien["rot_visual"] = 0.0
+	klien["tool_weapon"] = {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN}
+	klien["tool_weapon_upgrade"] = {"left_hand": {"lamp": true}}
+	klien["tool_weapon_dura"] = {"right_hand": 100, "left_hand": 100}
+	_semak(SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(255.0, 320.0), "left_hand")
+			and not SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(255.0, 320.0), "right_hand"),
+		"MP12b: server guna kon lampu Gun kiri dari muncung pistol untuk tembakan kiri")
+	klien["tool_weapon_upgrade"] = {}
+	_semak(not SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(255.0, 320.0), "left_hand"),
+		"MP12c: tanpa lampu, sasaran di luar kon Flashlight kanan ditolak")
+
 	# Flashlight rosak (durability 0) tidak menyuluh.
 	klien["tool_weapon"] = {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN}
 	klien["tool_weapon_upgrade"] = {}
@@ -554,6 +734,87 @@ func _uji_server() -> void:
 	srv.call("_gun_shot", 1, {"id_musuh": 1, "dx": 193.0, "dy": 200.0, "tangan": "left_hand"})
 	_semak(_ada_gun_shot(ws) and not (srv.get("_drone_peluru") as Array).is_empty(),
 		"MP15: selepas equip sebenar, Gun kiri masih diterima server")
+	mob.queue_free()
+	await _tunggu(50)
+
+	# Mob neutral tidak ditembak auto (peraturan sedia ada) walaupun dalam
+	# suluhan; selepas bertukar aggressive server terima tembakan.
+	var mob_neutral := MobUji.new()
+	mob_neutral.hp = 10
+	mob_neutral.max_hp = 10
+	mob_neutral.jenis = JenisMob.Jenis.NEUTRAL
+	mob_neutral.set_meta("id_net", 3)
+	dunia.add_child(mob_neutral)
+	mob_neutral.global_position = Vector2(200.0, 270.0)
+	_tambah_penghalang(mob_neutral)
+	await _tunggu(40)
+	klien["pos"] = Vector2(200.0, 200.0)
+	klien["rot"] = 0.0
+	klien["rot_visual"] = 0.0
+	klien["tool_weapon"] = {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {"right_hand": 100, "left_hand": 100}
+	_bersih_gun(klien)
+	ws.mesej.clear()
+	srv.set("_drone_peluru", [])
+	await _tunggu(20)
+	srv.call("_gun_shot", 1, {"id_musuh": 3, "dx": 193.0, "dy": 200.0, "tangan": "left_hand"})
+	_semak(not _ada_gun_shot(ws) and mob_neutral.hp == 10,
+		"MP16: mob neutral dalam gelap tidak ditembak auto")
+	mob_neutral.jenis = JenisMob.Jenis.AGGRESSIVE
+	_bersih_gun(klien)
+	ws.mesej.clear()
+	srv.set("_drone_peluru", [])
+	await _tunggu(20)
+	srv.call("_gun_shot", 1, {"id_musuh": 3, "dx": 193.0, "dy": 200.0, "tangan": "left_hand"})
+	var neutral_jadi_agresif: bool = _ada_gun_shot(ws)
+	if neutral_jadi_agresif:
+		_tick_sampai_kesan(srv, mob_neutral, 10)
+	_semak(neutral_jadi_agresif and mob_neutral.hp == 9,
+		"MP17: mob neutral yang jadi aggressive boleh ditembak dalam suluhan (HP 10 -> %d)" % mob_neutral.hp)
+	mob_neutral.queue_free()
+	await _tunggu(30)
+
+	# Husk sebenar (ada Penghalang layer 16): tembakan gelap kurangkan HP,
+	# mati bila HP habis, dan server siar musuh_mati + gun_hit hp 0.
+	var husk = load("res://scene/Mob/HuskLurker/HuskLurker.tscn").instantiate()
+	if husk != null:
+		husk.set_meta("id_net", 9)
+		dunia.add_child(husk)
+		husk.set_process(false)
+		husk.set_physics_process(false)
+		husk.global_position = Vector2(200.0, 270.0)
+		husk.set("hp", 1)
+		husk.set("max_hp", 1)
+		await _tunggu(60)
+		klien["pos"] = Vector2(200.0, 200.0)
+		klien["rot"] = 0.0
+		klien["rot_visual"] = 0.0
+		klien["tool_weapon"] = {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN}
+		klien["tool_weapon_upgrade"] = {}
+		klien["tool_weapon_dura"] = {"right_hand": 100, "left_hand": 100}
+		_bersih_gun(klien)
+		ws.mesej.clear()
+		srv.set("_drone_peluru", [])
+		await _tunggu(20)
+		srv.call("_gun_shot", 1, {"id_musuh": 9, "dx": 193.0, "dy": 200.0, "tangan": "left_hand"})
+		var ditembak: bool = _ada_gun_shot(ws)
+		if ditembak:
+			_tick_sampai_kesan(srv, husk, 1)
+		srv.call("_kemas_kini_musuh_mati")
+		var ada_mati: bool = false
+		var ada_hit_0: bool = false
+		for m in ws.mesej:
+			if typeof(m) != TYPE_DICTIONARY:
+				continue
+			if str(m.get("kesan", "")) == "musuh_mati" and int(m.get("id", 0)) == 9:
+				ada_mati = true
+			if str(m.get("kesan", "")) == "gun_hit" and int(m.get("hp", -1)) == 0:
+				ada_hit_0 = true
+		_semak(ditembak and bool(husk.get("sedang_mati")) and ada_mati and ada_hit_0,
+			"MP18: Husk sebenar dalam gelap mati bila HP habis; siar gun_hit HP 0 + musuh_mati")
+		husk.queue_free()
+		await _tunggu(30)
 
 	srv.queue_free()
 	dunia.queue_free()
@@ -563,6 +824,7 @@ func _uji_server() -> void:
 func _jalan() -> void:
 	await _uji_sp_dua_tangan()
 	await _uji_sp_gun_lampu()
+	await _uji_sp_regresi_gelap_penghalang()
 	await _uji_server()
 	print("HASIL_GUN_FLASHLIGHT_TANGAN=%s" % ("LULUS" if lulus else "GAGAL"))
 	get_tree().quit(0 if lulus else 1)

@@ -589,7 +589,12 @@ func _uji_reload_dua_dan_kiri() -> void:
 		sprite_base3.rotation = 0.0
 	var sasaran3 := _buat_mob(Vector2(1700.0, 1800.0), 10)
 	# Dinding kecil hanya menghalang garis pandang muncung pistol kiri.
-	var dinding3 := _buat_dinding(kiri3.global_position + Vector2(0.0, 5.0), Vector2(4.0, 4.0))
+	var muncung_kiri3: Vector2 = kiri3.global_position
+	if kiri3.has_method("posisi_muncung"):
+		var mk = kiri3.call("posisi_muncung")
+		if mk is Vector2:
+			muncung_kiri3 = mk as Vector2
+	var dinding3 := _buat_dinding(muncung_kiri3 + Vector2(0.0, 5.0), Vector2(4.0, 4.0))
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	kanan3.set_process(true)

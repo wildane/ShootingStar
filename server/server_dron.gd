@@ -492,14 +492,14 @@ func _tick_drone_peluru(delta: float) -> void:
 		i += 1
 
 func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
-	# Semak semula suluhan Flashlight semasa peluru sampai (elak server
-	# terima tembakan yang sah ketika ditembak tetapi sasaran sudah di luar
-	# suluhan ketika peluru tiba).
+	# Peluru dron: semak semula suluhan Flashlight semasa peluru sampai.
+	# Peluru Gun sudah disahkan suluhan pada masa tembakan (_gun_shot); jangan
+	# semak semula dengan posisi/putaran pemain yang berubah semasa peluru
+	# terbang kerana itu menggugurkan tembakan sah dalam gelap.
 	var id_pemilik_suluh := int(str(p.get("owner", "0")))
-	if id_pemilik_suluh > 0 and musuh != null and is_instance_valid(musuh):
-		var asal_gun: Variant = p.get("mula", null) if str(p.get("jenis", "")) == "gun" else null
-		if not SuluhanRef.server_tembakan_boleh(self, id_pemilik_suluh, musuh.global_position,
-				str(p.get("tangan", "")), asal_gun):
+	if str(p.get("jenis", "")) != "gun" and id_pemilik_suluh > 0 \
+			and musuh != null and is_instance_valid(musuh):
+		if not SuluhanRef.server_tembakan_boleh(self, id_pemilik_suluh, musuh.global_position, ""):
 			_hantar_drone_luput(p)
 			return
 	var damage := float(p["damage"])

@@ -366,20 +366,25 @@ func _proses_auto_tembak(delta: float) -> void:
 				continue
 			var calon: Node2D = null
 			var tangan_nod: String = str(nod.get("_tangan_tetap"))
+			var asal_nod: Vector2 = nod.global_position
+			if nod.has_method("posisi_muncung"):
+				var pm = nod.call("posisi_muncung")
+				if pm is Vector2:
+					asal_nod = pm as Vector2
 			if i > 0 and sasaran_utama != null and is_instance_valid(sasaran_utama):
 				# Tangan kedua utamakan sasaran lain supaya dua pistol boleh
 				# menembak dua musuh berbeza; jika tiada, boleh sasaran sama.
 				calon = GunAutoFireRef.cari_sasaran(pemain2d,
 					GunAutoFireRef.JARAK_SASARAN, GunAutoFireRef.SUDUT_HADAPAN_DEG,
-					nod.global_position, [sasaran_utama], tangan_nod)
+					asal_nod, [sasaran_utama], tangan_nod)
 				if calon == null:
 					calon = GunAutoFireRef.cari_sasaran(pemain2d,
 						GunAutoFireRef.JARAK_SASARAN, GunAutoFireRef.SUDUT_HADAPAN_DEG,
-						nod.global_position, [], tangan_nod)
+						asal_nod, [], tangan_nod)
 			else:
 				calon = GunAutoFireRef.cari_sasaran(pemain2d,
 					GunAutoFireRef.JARAK_SASARAN, GunAutoFireRef.SUDUT_HADAPAN_DEG,
-					nod.global_position, [], tangan_nod)
+					asal_nod, [], tangan_nod)
 			nod.set("_sasaran", calon)
 			if i == 0:
 				sasaran_utama = calon
@@ -503,6 +508,10 @@ func _tembak_pistol(pemain: Node2D, nod: Node2D, sasaran: Node2D) -> bool:
 	if nod == null or not is_instance_valid(nod):
 		return false
 	var asal: Vector2 = nod.global_position
+	if nod.has_method("posisi_muncung"):
+		var pm = nod.call("posisi_muncung")
+		if pm is Vector2:
+			asal = pm as Vector2
 	var tangan: String = str(nod.get("_tangan_tetap"))
 	if tangan != "left_hand" and tangan != "right_hand":
 		tangan = _tangan_tetap if _tangan_tetap != "" else "right_hand"

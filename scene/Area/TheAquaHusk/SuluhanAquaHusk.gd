@@ -194,6 +194,65 @@ static func server_arah_hadap(klien: Dictionary) -> Vector2:
 		return Vector2.DOWN
 	return arah.normalized()
 
+## Collider kepunyaan mob (badan atau anak seperti Penghalang husk).
+## Kon cahaya tidak boleh dipotong oleh collide mob sendiri/hUSK lain.
+static func _collider_mob(collider: Variant) -> bool:
+	if collider == null or not (collider is Node) or not is_instance_valid(collider):
+		return false
+	var n: Node = collider as Node
+	while n != null:
+		if n.is_in_group("enemy") or n.is_in_group("enemy_mp"):
+			return true
+		n = n.get_parent()
+	return false
+
+
+static func _raycast_tanpa_mob(ruang: PhysicsDirectSpaceState2D, asal: Vector2,
+		hujung: Vector2) -> Dictionary:
+	if ruang == null:
+		return {}
+	var q := PhysicsRayQueryParameters2D.create(asal, hujung)
+	q.collision_mask = MASK_SOLID
+	q.collide_with_areas = false
+	q.collide_with_bodies = true
+	var kena: Dictionary = ruang.intersect_ray(q)
+	var dikecualikan: Array[RID] = []
+	var cubaan := 0
+	while not kena.is_empty() and cubaan < 8:
+		var col = kena.get("collider", null)
+		if not _collider_mob(col) or not (col is CollisionObject2D):
+			break
+		var rid: RID = (col as CollisionObject2D).get_rid()
+		if dikecualikan.has(rid):
+			break
+		dikecualikan.append(rid)
+		q.exclude = dikecualikan
+		kena = ruang.intersect_ray(q)
+		cubaan += 1
+	return kena
+
+
+## Poligon kon cahaya dalam koordinat dunia. Raycast mengabaikan collider mob
+## (termasuk Penghalang husk pada layer 16) supaya sasaran dalam kon tidak
+## memotong konnya sendiri.
+static func poly_kon_ruang(ruang: PhysicsDirectSpaceState2D, asal: Vector2,
+		arah: Vector2) -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	poly.append(asal)
+	for i in BILANGAN_RAY:
+		var t: float = ((float(i) / float(maxi(BILANGAN_RAY - 1, 1))) - 0.5) * 2.0
+		var a: Vector2 = arah.rotated(t * SUDUT_SEPARUH)
+		var hujung: Vector2 = asal + a * JARAK_CAHAYA
+		var jarak: float = JARAK_CAHAYA
+		if ruang != null:
+			var kena: Dictionary = _raycast_tanpa_mob(ruang, asal, hujung)
+			if not kena.is_empty():
+				var titik: Vector2 = kena.get("position", hujung)
+				jarak = clampf(asal.distance_to(titik), 0.0, JARAK_CAHAYA)
+		poly.append(asal + a * jarak)
+	return poly
+
+
 static func server_tangan_flashlight(klien: Dictionary) -> String:
 	var tw = klien.get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
@@ -210,6 +269,23 @@ static func server_tangan_flashlight(klien: Dictionary) -> String:
 	return ""
 
 ## Tangan yang memegang Gun berlampu (upgrade lamp) dengan durability > 0.
+## Benar bila slot tangan itu memegang Gun berlampu yang masih berfungsi.
+static func server_gun_lampu_slot(klien: Dictionary, slot: String) -> bool:
+	if slot != "left_hand" and slot != "right_hand":
+		return false
+	var tw = klien.get("tool_weapon", {})
+	if typeof(tw) != TYPE_DICTIONARY or str((tw as Dictionary).get(slot, "")) != ID_GUN:
+		return false
+	var dura = klien.get("tool_weapon_dura", {})
+	if typeof(dura) == TYPE_DICTIONARY and int((dura as Dictionary).get(slot, 100)) <= 0:
+		return false
+	var upg = klien.get("tool_weapon_upgrade", {})
+	if typeof(upg) != TYPE_DICTIONARY:
+		return false
+	var u = (upg as Dictionary).get(slot, {})
+	return typeof(u) == TYPE_DICTIONARY and bool((u as Dictionary).get("lamp", false))
+
+
 static func server_tangan_lampu_gun(klien: Dictionary) -> String:
 	var tw = klien.get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
@@ -265,33 +341,34 @@ static func server_muncung_gun(klien: Dictionary, tangan: String) -> Vector2:
 	return server_pos_pemain(klien) + (pos_pistol + hujung).rotated(rot)
 
 static func server_poly_kon(server: Object, asal: Vector2, arah: Vector2) -> PackedVector2Array:
-	var poly := PackedVector2Array()
-	poly.append(asal)
 	var ruang: PhysicsDirectSpaceState2D = null
 	var dunia = server.get("_dunia") if server != null else null
 	if dunia != null and is_instance_valid(dunia) and dunia is Node and (dunia as Node).is_inside_tree():
 		var w2d: World2D = (dunia as Node).get_world_2d()
 		if w2d != null:
 			ruang = w2d.direct_space_state
-	for i in BILANGAN_RAY:
-		var t: float = ((float(i) / float(maxi(BILANGAN_RAY - 1, 1))) - 0.5) * 2.0
-		var a: Vector2 = arah.rotated(t * SUDUT_SEPARUH)
-		var hujung: Vector2 = asal + a * JARAK_CAHAYA
-		var jarak: float = JARAK_CAHAYA
-		if ruang != null:
-			var q := PhysicsRayQueryParameters2D.create(asal, hujung)
-			q.collision_mask = MASK_SOLID
-			q.collide_with_areas = false
-			q.collide_with_bodies = true
-			var kena: Dictionary = ruang.intersect_ray(q)
-			if not kena.is_empty():
-				var titik: Vector2 = kena.get("position", hujung)
-				jarak = clampf(asal.distance_to(titik), 0.0, JARAK_CAHAYA)
-		poly.append(asal + a * jarak)
-	return poly
+	return poly_kon_ruang(ruang, asal, arah)
+
+static func _dalam_kon(server: Object, asal: Vector2, arah: Vector2, pos_sasaran: Vector2) -> bool:
+	var ke: Vector2 = pos_sasaran - asal
+	var jarak := ke.length()
+	if jarak <= 0.01:
+		return true
+	if jarak > JARAK_CAHAYA:
+		return false
+	if arah.dot(ke / jarak) < cos(SUDUT_SEPARUH) - 0.001:
+		return false
+	var poly := server_poly_kon(server, asal, arah)
+	if poly.size() < 3:
+		return false
+	return Geometry2D.is_point_in_polygon(pos_sasaran, poly)
+
 
 ## Server mengesahkan tembakan boleh mengenai sasaran (peluru pistol/dron).
 ## Di luar kawasan gelap, semua tembakan dibenarkan seperti biasa.
+## - Flashlight yang berfungsi menyuluh mana-mana senjata (tangan_gun bebas).
+## - Lampu Gun hanya menyuluh tembakan daripada Gun yang sama (tangan sepadan);
+##   jika Flashlight juga dipegang, sasaran boleh berada dalam mana-mana kon.
 static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Vector2,
 		tangan_gun: String = "", asal_lampu: Variant = null) -> bool:
 	if server == null:
@@ -307,33 +384,22 @@ static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Ve
 		return true
 	if not dalam_kawasan_di(kawasan, pos_sasaran):
 		return false
+	var arah := server_arah_hadap(klien)
+	# 1) Flashlight (mana-mana Gun).
 	var tangan_fl := server_tangan_flashlight(klien)
-	var tangan := tangan_fl
-	if tangan == "":
-		tangan = server_tangan_lampu_gun(klien)
-		if tangan == "":
-			return false
-		if tangan_gun == "" or tangan_gun != tangan:
-			return false
-	var asal := server_muncung_flashlight(klien, tangan) if tangan_fl != "" \
-		else server_muncung_gun(klien, tangan)
-	if tangan_fl == "" and asal_lampu is Vector2:
+	if tangan_fl != "":
+		var asal_fl := server_muncung_flashlight(klien, tangan_fl)
+		if _dalam_kon(server, asal_fl, arah, pos_sasaran):
+			return true
+	# 2) Lampu Gun yang sedang menembak; tangan mesti sepadan.
+	if not server_gun_lampu_slot(klien, tangan_gun):
+		return false
+	var asal_gun := server_muncung_gun(klien, tangan_gun)
+	if asal_lampu is Vector2:
 		var calon: Vector2 = asal_lampu as Vector2
 		if calon.distance_to(server_pos_pemain(klien)) <= 24.0:
-			asal = calon
-	var arah := server_arah_hadap(klien)
-	var ke: Vector2 = pos_sasaran - asal
-	var jarak := ke.length()
-	if jarak <= 0.01:
-		return true
-	if jarak > JARAK_CAHAYA:
-		return false
-	if arah.dot(ke / jarak) < cos(SUDUT_SEPARUH) - 0.001:
-		return false
-	var poly := server_poly_kon(server, asal, arah)
-	if poly.size() < 3:
-		return false
-	return Geometry2D.is_point_in_polygon(pos_sasaran, poly)
+			asal_gun = calon
+	return _dalam_kon(server, asal_gun, arah, pos_sasaran)
 
 ## Server menolak aksi harvest/lombong/scrap dalam gelap dan hantar popup.
 static func server_tolak_aksi_gelap(server: Object, id_klien: int, aksi: String, pos_sasaran: Vector2) -> bool:
