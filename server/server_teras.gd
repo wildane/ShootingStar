@@ -7,6 +7,7 @@ const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const ProfilPemainRef := preload("res://scene/ui/ProfilPemain.gd")
 const SkillRef := preload("res://scene/Skill/Skill.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 ## Equipment/Aurora/dron/weapon/tool tidak boleh stack: satu item satu slot.
 func boleh_stack_item(id_item: String) -> bool:

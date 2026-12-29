@@ -5,6 +5,7 @@ const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 ## Sarang lebah: sumber madu yang dijaga. Pemain boleh mengetuk sarang
 ## (sentuh = harvest segera, kemudian setiap `sela_harvest` saat) untuk
@@ -110,6 +111,10 @@ func _process(delta: float) -> void:
 		elif not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_harvest, "harvest"):
 			_alat_sedia = false
 			_masa = 0.0
+		elif SuluhanRef.aksi_disekat_gelap(_pemain_harvest, global_position):
+			_alat_sedia = false
+			_masa = 0.0
+			SuluhanRef.tunjuk_tolak(_pemain_harvest, "harvest", global_position)
 		elif not habis:
 			if not _alat_sedia:
 				_alat_sedia = true
@@ -140,6 +145,11 @@ func harvest() -> void:
 				pemain_kapak = p
 				break
 	if pemain_kapak != null and is_instance_valid(pemain_kapak):
+		if pemain_kapak is Node2D and SuluhanRef.aksi_disekat_gelap(pemain_kapak as Node2D, global_position):
+			SuluhanRef.tunjuk_tolak(pemain_kapak as Node2D, "harvest", global_position)
+			_alat_sedia = false
+			_masa = 0.0
+			return
 		var tangan: String = EquipSenjataRef.tangan_untuk_aksi(pemain_kapak, "harvest")
 		if tangan != "":
 			DurabilityRef.kurangkan_alat(pemain_kapak, tangan, 1)

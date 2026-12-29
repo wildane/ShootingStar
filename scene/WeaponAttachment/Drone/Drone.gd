@@ -1,6 +1,7 @@
 extends Node2D
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 @export var rotation_speed: float = 3.0    # Kelajuan dron pusing keliling player
 @export var orbit_radius: float = 20.0     # Jarak rapat dron dengan Player
@@ -106,6 +107,8 @@ func _find_closest_enemy():
 			# pemain menekan ikon tembak (jenis bertukar AGGRESSIVE).
 			if not JenisMob.boleh_tembak_auto(enemy):
 				continue
+			if not SuluhanRef.tembakan_boleh_mengenai(target_player, enemy):
+				continue
 			var distance = target_player.global_position.distance_to(enemy.global_position)
 			if distance < shortest_distance:
 				# Semak laluan lurus bebas dinding dari pusat Player
@@ -165,6 +168,8 @@ func boleh_sasar(mob: Node2D) -> bool:
 		return false
 	if target_player.global_position.distance_to(mob.global_position) > detection_range:
 		return false
+	if not SuluhanRef.tembakan_boleh_mengenai(target_player, mob):
+		return false
 	# Ray dron sendiri: dinding, pintu dan meteorit menyekat pandangan.
 	return _is_line_of_sight_clear(mob)
 
@@ -189,6 +194,9 @@ func shoot_bullet() -> void:
 func _lepas_peluru(sasaran: Node2D) -> bool:
 	if bullet_scene == null:
 		return false
+	if is_instance_valid(sasaran) and is_instance_valid(target_player):
+		if not SuluhanRef.tembakan_boleh_mengenai(target_player, sasaran):
+			return false
 	# Tembakan memakai tenaga player
 	if is_instance_valid(target_player):
 		var tenaga = target_player.get_node_or_null("EnergyComponent")
@@ -222,6 +230,7 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 		if sm_skill != null and "damage" in bullet:
 			bullet.damage = float(bullet.damage) * float(sm_skill.call("darab", "drone_damage"))
 		bullet.set_meta("dari_drone", true)
+		bullet.set_meta("pemain_penembak", target_player)
 		bullet.global_position = global_position
 		# Hala peluru terus ke musuh supaya tembakan tepat walaupun dron
 		# masih berpusing/bergerak ke posisi orbit terdekat.

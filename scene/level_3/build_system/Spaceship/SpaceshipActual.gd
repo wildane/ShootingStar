@@ -4,6 +4,7 @@ const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const SusunRef := preload("res://scene/Inventory/InventoriSusun.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 ## Kapal angkasa kecil (2x2 tile).
 ##
@@ -1651,6 +1652,10 @@ func _on_scrap() -> void:
 	if not _rosak or _sedang_scrap:
 		return
 	if not _dekat_scrap_pemain() or _pemain_dalam_kapal_lain():
+		return
+	var pemain_scrap := get_tree().get_first_node_in_group("Player") as Node2D
+	if pemain_scrap != null and is_instance_valid(pemain_scrap) \
+			and SuluhanRef.tolak_jika_gelap(pemain_scrap, "scrap", global_position):
 		return
 	if _dalam_kilang():
 		_segarkan_butang()

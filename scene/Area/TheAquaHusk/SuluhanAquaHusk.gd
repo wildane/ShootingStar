@@ -1,0 +1,296 @@
+extends RefCounted
+
+## Peraturan aksi dalam kawasan gelap TheAquaHusk (SP & MP).
+## - Tembakan hanya boleh mengenai sasaran yang berada dalam suluhan
+##   Flashlight (KegelapanAquaHusk.disuluh_flashlight) bila pemain atau
+##   sasaran berada dalam kawasan gelap.
+## - Harvest/scrap dan lombong/gali batu disekat sepenuhnya dalam kawasan
+##   gelap, walaupun sasaran berada dalam suluhan.
+## - Server MP menggunakan peraturan yang sama melalui state klien.
+
+const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
+
+const GROUP_KAWASAN: String = "KegelapanAquaHusk"
+const ID_FLASHLIGHT: String = "item_0047"
+const TEKS_HARVEST: String = "Tidak boleh harvest dalam gelap"
+const TEKS_LOMBONG: String = "Tidak boleh melombong dalam gelap"
+const TEKS_SCRAP: String = "Tidak boleh scrap dalam gelap"
+const JARAK_CAHAYA: float = 300.0
+const SUDUT_SEPARUH: float = 0.4537856
+const BILANGAN_RAY: int = 21
+const MASK_SOLID: int = 2 | 8 | 16
+const SKALA_FLASHLIGHT: float = 0.037
+const SKALA_VISUAL_FLASHLIGHT: float = 1.45
+const MUNCUNG_X: float = 95.0
+const OFFSET_BASE: Vector2 = Vector2(-0.8, -14.9)
+const OFFSET_ANGKASA: Vector2 = Vector2(-0.8, 1.1)
+const ANCHOR_BASE_KANAN: Vector2 = Vector2(-198.0, -15.0)
+const ANCHOR_BASE_KIRI: Vector2 = Vector2(198.0, -15.0)
+const ANCHOR_ANGKASA_KANAN: Vector2 = Vector2(200.0, -50.0)
+const ANCHOR_ANGKASA_KIRI: Vector2 = Vector2(-200.0, -50.0)
+
+static func _kawasan_sah(nod: Variant) -> bool:
+	return nod != null and is_instance_valid(nod) and nod is Node \
+		and (nod as Node).has_method("dalam_kawasan") \
+		and (nod as Node).has_method("disuluh_flashlight")
+
+static func kawasan_di_tree(pokok: SceneTree) -> Node:
+	if pokok == null:
+		return null
+	for nod in pokok.get_nodes_in_group(GROUP_KAWASAN):
+		if _kawasan_sah(nod):
+			return nod as Node
+	if pokok.root != null:
+		var jumpa := _cari_kawasan_rekursif(pokok.root)
+		if jumpa != null:
+			return jumpa
+	return null
+
+static func _cari_kawasan_rekursif(nod: Node) -> Node:
+	if nod == null or not is_instance_valid(nod):
+		return null
+	if _kawasan_sah(nod):
+		return nod
+	for anak in nod.get_children():
+		var jumpa := _cari_kawasan_rekursif(anak)
+		if jumpa != null:
+			return jumpa
+	return null
+
+static func kawasan_dari(nod: Node) -> Node:
+	if nod == null or not is_instance_valid(nod) or not nod.is_inside_tree():
+		return null
+	return kawasan_di_tree(nod.get_tree())
+
+static func kawasan_dari_dunia(dunia: Node) -> Node:
+	if dunia == null or not is_instance_valid(dunia):
+		return null
+	if dunia.is_inside_tree():
+		var k := kawasan_di_tree(dunia.get_tree())
+		if k != null:
+			return k
+	return _cari_kawasan_rekursif(dunia)
+
+static func dalam_kawasan_di(kawasan: Node, pos: Vector2) -> bool:
+	if not _kawasan_sah(kawasan):
+		return false
+	return bool(kawasan.call("dalam_kawasan", pos))
+
+## Benar bila pemain atau titik sasaran berada dalam kawasan gelap.
+static func ada_dalam_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
+	var kawasan := kawasan_dari(pemain)
+	if kawasan == null:
+		return false
+	return dalam_kawasan_di(kawasan, pemain.global_position) \
+		or dalam_kawasan_di(kawasan, pos_sasaran)
+
+## Tembakan pemain tempatan boleh mengenai sasaran (SP & klien MP).
+## Di luar kawasan gelap tiada sekatan.
+static func tembakan_boleh_mengenai(pemain: Node2D, sasaran: Node2D) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return true
+	if sasaran == null or not is_instance_valid(sasaran) or not (sasaran is Node2D):
+		return true
+	return tembakan_boleh_mengenai_posisi(pemain, (sasaran as Node2D).global_position)
+
+static func tembakan_boleh_mengenai_posisi(pemain: Node2D, pos_sasaran: Vector2) -> bool:
+	var kawasan := kawasan_dari(pemain)
+	if kawasan == null:
+		return true
+	if not dalam_kawasan_di(kawasan, pemain.global_position) \
+			and not dalam_kawasan_di(kawasan, pos_sasaran):
+		return true
+	return bool(kawasan.call("disuluh_flashlight", pos_sasaran))
+
+## Harvest/scrap/lombong tempatan: disekat bila pemain atau sasaran dalam gelap,
+## walaupun sasaran disuluh Flashlight.
+static func aksi_disekat_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return false
+	return ada_dalam_gelap(pemain, pos_sasaran)
+
+static func pemain_tempatan_dari(nod: Node) -> Node2D:
+	if nod == null or not is_instance_valid(nod) or not nod.is_inside_tree():
+		return null
+	for p in nod.get_tree().get_nodes_in_group("Player"):
+		if p is Node2D and is_instance_valid(p) and bool(p.get_meta("local", true)):
+			return p as Node2D
+	return null
+
+static func _teks_aksi(aksi: String) -> String:
+	if aksi == "lombong":
+		return TEKS_LOMBONG
+	if aksi == "scrap":
+		return TEKS_SCRAP
+	return TEKS_HARVEST
+
+## Popup tolak yang sama untuk semua aksi yang disekat kegelapan. Dihadkan
+## supaya cubaan berulang setiap frame tidak membanjiri skrin.
+static func tunjuk_tolak(pemain: Node2D, aksi: String, pos: Vector2) -> void:
+	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
+		return
+	var kini := Time.get_ticks_msec()
+	var akhir := int(pemain.get_meta("suluhan_tolak_masa", -100000))
+	if kini - akhir < 700:
+		return
+	pemain.set_meta("suluhan_tolak_masa", kini)
+	DropComponentRef.tunjuk_popup_terapung(null, _teks_aksi(aksi), pos, pemain,
+		DropComponentRef.WARNA_POPUP_TOLAK)
+
+## Tolak aksi tempatan: papar popup dan pulang true bila aksi disekat.
+static func tolak_jika_gelap(pemain: Node2D, aksi: String, pos_sasaran: Vector2) -> bool:
+	if not aksi_disekat_gelap(pemain, pos_sasaran):
+		return false
+	tunjuk_tolak(pemain, aksi, pos_sasaran)
+	return true
+
+# ==========================================================
+# Server MP: sahkan menggunakan state klien (logik sama)
+# ==========================================================
+
+static func server_kawasan(server: Object) -> Node:
+	if server == null:
+		return null
+	var dunia = server.get("_dunia")
+	if dunia == null or not is_instance_valid(dunia) or not (dunia is Node):
+		return null
+	return kawasan_dari_dunia(dunia as Node)
+
+static func server_tolak(server: Object, id_klien: int, aksi: String) -> void:
+	if server == null:
+		return
+	if not server.has_method("_hantar"):
+		return
+	server.call("_hantar", id_klien, {
+		"type": "kesan", "kesan": "status_popup",
+		"id": str(id_klien), "teks": _teks_aksi(aksi),
+	})
+
+static func server_pos_pemain(klien: Dictionary) -> Vector2:
+	return klien.get("pos", Vector2.ZERO)
+
+## Benar bila pemain atau sasaran berada dalam kawasan gelap di dunia server.
+static func server_ada_dalam_gelap(server: Object, klien: Dictionary, pos_sasaran: Vector2) -> bool:
+	var kawasan := server_kawasan(server)
+	if kawasan == null:
+		return false
+	var pos_pemain: Vector2 = server_pos_pemain(klien)
+	return dalam_kawasan_di(kawasan, pos_pemain) or dalam_kawasan_di(kawasan, pos_sasaran)
+
+## Harvest/scrap/lombong server: disekat bila pemain atau sasaran dalam gelap.
+static func server_aksi_disekat(server: Object, klien: Dictionary, pos_sasaran: Vector2) -> bool:
+	return server_ada_dalam_gelap(server, klien, pos_sasaran)
+
+static func server_arah_hadap(klien: Dictionary) -> Vector2:
+	var angkasa: bool = str(klien.get("state", "base")) == "angkasa"
+	var rotasi: float = float(klien.get("rot", 0.0)) + float(klien.get("rot_visual", 0.0))
+	var offset: float = PI * 0.5 if angkasa else -PI * 0.5
+	var arah: Vector2 = Vector2.RIGHT.rotated(rotasi - offset)
+	if arah.length() <= 0.001:
+		return Vector2.DOWN
+	return arah.normalized()
+
+static func server_tangan_flashlight(klien: Dictionary) -> String:
+	var tw = klien.get("tool_weapon", {})
+	if typeof(tw) != TYPE_DICTIONARY:
+		return ""
+	var dura = klien.get("tool_weapon_dura", {})
+	if typeof(dura) != TYPE_DICTIONARY:
+		dura = {}
+	for slot in ["left_hand", "right_hand"]:
+		if str((tw as Dictionary).get(slot, "")) != ID_FLASHLIGHT:
+			continue
+		if int((dura as Dictionary).get(slot, 100)) <= 0:
+			continue
+		return slot
+	return ""
+
+static func server_muncung_flashlight(klien: Dictionary, tangan: String) -> Vector2:
+	var angkasa: bool = str(klien.get("state", "base")) == "angkasa"
+	var rot_visual: float = float(klien.get("rot_visual", 0.0))
+	var rot: float = float(klien.get("rot", 0.0))
+	var anchor: Vector2
+	if angkasa:
+		anchor = ANCHOR_ANGKASA_KIRI if tangan == "left_hand" else ANCHOR_ANGKASA_KANAN
+	else:
+		anchor = ANCHOR_BASE_KIRI if tangan == "left_hand" else ANCHOR_BASE_KANAN
+	var ofset: Vector2 = OFFSET_ANGKASA if angkasa else OFFSET_BASE
+	var pos_lokal: Vector2 = (anchor + ofset).rotated(rot_visual) * SKALA_FLASHLIGHT
+	var pos_pemain: Vector2 = server_pos_pemain(klien)
+	var pos_pegang: Vector2 = pos_pemain + pos_lokal.rotated(rot)
+	var arah: Vector2 = server_arah_hadap(klien)
+	var skala_muncung: float = SKALA_FLASHLIGHT * SKALA_VISUAL_FLASHLIGHT
+	return pos_pegang + arah * (MUNCUNG_X * skala_muncung)
+
+static func server_poly_kon(server: Object, asal: Vector2, arah: Vector2) -> PackedVector2Array:
+	var poly := PackedVector2Array()
+	poly.append(asal)
+	var ruang: PhysicsDirectSpaceState2D = null
+	var dunia = server.get("_dunia") if server != null else null
+	if dunia != null and is_instance_valid(dunia) and dunia is Node and (dunia as Node).is_inside_tree():
+		var w2d: World2D = (dunia as Node).get_world_2d()
+		if w2d != null:
+			ruang = w2d.direct_space_state
+	for i in BILANGAN_RAY:
+		var t: float = ((float(i) / float(maxi(BILANGAN_RAY - 1, 1))) - 0.5) * 2.0
+		var a: Vector2 = arah.rotated(t * SUDUT_SEPARUH)
+		var hujung: Vector2 = asal + a * JARAK_CAHAYA
+		var jarak: float = JARAK_CAHAYA
+		if ruang != null:
+			var q := PhysicsRayQueryParameters2D.create(asal, hujung)
+			q.collision_mask = MASK_SOLID
+			q.collide_with_areas = false
+			q.collide_with_bodies = true
+			var kena: Dictionary = ruang.intersect_ray(q)
+			if not kena.is_empty():
+				var titik: Vector2 = kena.get("position", hujung)
+				jarak = clampf(asal.distance_to(titik), 0.0, JARAK_CAHAYA)
+		poly.append(asal + a * jarak)
+	return poly
+
+## Server mengesahkan tembakan boleh mengenai sasaran (peluru pistol/dron).
+## Di luar kawasan gelap, semua tembakan dibenarkan seperti biasa.
+static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Vector2) -> bool:
+	if server == null:
+		return true
+	var semua = server.get("_klien")
+	if typeof(semua) != TYPE_DICTIONARY or not (semua as Dictionary).has(id_klien):
+		return true
+	var klien: Dictionary = (semua as Dictionary)[id_klien]
+	if not server_ada_dalam_gelap(server, klien, pos_sasaran):
+		return true
+	var kawasan := server_kawasan(server)
+	if kawasan == null:
+		return true
+	if not dalam_kawasan_di(kawasan, pos_sasaran):
+		return false
+	var tangan := server_tangan_flashlight(klien)
+	if tangan == "":
+		return false
+	var asal := server_muncung_flashlight(klien, tangan)
+	var arah := server_arah_hadap(klien)
+	var ke: Vector2 = pos_sasaran - asal
+	var jarak := ke.length()
+	if jarak <= 0.01:
+		return true
+	if jarak > JARAK_CAHAYA:
+		return false
+	if arah.dot(ke / jarak) < cos(SUDUT_SEPARUH) - 0.001:
+		return false
+	var poly := server_poly_kon(server, asal, arah)
+	if poly.size() < 3:
+		return false
+	return Geometry2D.is_point_in_polygon(pos_sasaran, poly)
+
+## Server menolak aksi harvest/lombong/scrap dalam gelap dan hantar popup.
+static func server_tolak_aksi_gelap(server: Object, id_klien: int, aksi: String, pos_sasaran: Vector2) -> bool:
+	if server == null:
+		return false
+	var semua = server.get("_klien")
+	if typeof(semua) != TYPE_DICTIONARY or not (semua as Dictionary).has(id_klien):
+		return false
+	var klien: Dictionary = (semua as Dictionary)[id_klien]
+	if not server_aksi_disekat(server, klien, pos_sasaran):
+		return false
+	server_tolak(server, id_klien, aksi)
+	return true

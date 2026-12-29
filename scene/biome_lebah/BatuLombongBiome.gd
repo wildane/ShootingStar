@@ -3,6 +3,7 @@ extends Area2D
 
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 
 ## Batu yang boleh dilombong di sekitar sarang lebah.
@@ -132,6 +133,13 @@ func _kemas_kini_lombong_pemain() -> void:
 		return
 	if BentukLombongRef.pemain_mengadap_lombong(pemain, self) \
 			and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+		if SuluhanRef.aksi_disekat_gelap(pemain, global_position):
+			if is_being_mined:
+				_henti_melombong(pemain)
+			if pemain.has_meta("batu_lombong_aktif") and pemain.get_meta("batu_lombong_aktif") == self:
+				pemain.remove_meta("batu_lombong_aktif")
+			SuluhanRef.tunjuk_tolak(pemain, "lombong", global_position)
+			return
 		if is_being_mined:
 			return
 		if pemain.has_meta("batu_lombong_aktif"):
@@ -179,6 +187,11 @@ func _bina_percikan() -> void:
 
 
 func take_damage() -> void:
+	if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh) \
+			and SuluhanRef.aksi_disekat_gelap(_pemain_sentuh, global_position):
+		SuluhanRef.tunjuk_tolak(_pemain_sentuh, "lombong", global_position)
+		_henti_melombong(_pemain_sentuh)
+		return
 	set_process(true)
 	hp -= 1
 	jumlah_dilombong += 1

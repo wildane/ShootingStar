@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SkillRef := preload("res://scene/Skill/Skill.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 ## Logik bersama tembakan auto Gun (SP & MP).
 ## Stat, carian sasaran dan penciptaan peluru dikongsi oleh pemain tempatan
@@ -143,6 +144,8 @@ static func cari_sasaran(pemain: Node, jarak: float = JARAK_SASARAN,
 			sudah[id_inst] = true
 			if not _calon_sah(calon, pemain2d):
 				continue
+			if not SuluhanRef.tembakan_boleh_mengenai(pemain2d, calon):
+				continue
 			if kecuali.has(calon):
 				continue
 			var ke: Vector2 = calon.global_position - pemain2d.global_position
@@ -183,6 +186,8 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) ->
 		return null
 	if sasaran == null or not is_instance_valid(sasaran):
 		return null
+	if not SuluhanRef.tembakan_boleh_mengenai(pemain, sasaran):
+		return null
 	if SCENE_PELURU == null:
 		return null
 	var peluru := SCENE_PELURU.instantiate() as Node2D
@@ -198,6 +203,7 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) ->
 	if "max_range" in peluru:
 		peluru.set("max_range", JARAK_PELURU * darab_julat)
 	peluru.set_meta("dari_pemain", true)
+	peluru.set_meta("pemain_penembak", pemain)
 	var asal: Vector2 = posisi_tembak(pemain)
 	if pistol != null and is_instance_valid(pistol):
 		asal = pistol.global_position

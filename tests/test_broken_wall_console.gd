@@ -683,6 +683,23 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv.call("_lombong_konsol", 1, 1)
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5,
 		"M3: Server tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
+	# Baharu: dalam kawasan gelap TheAquaHusk harvest disekat walaupun sasaran
+	# disuluh dan tangan kosong; server hantar status_popup.
+	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	ws.mesej.clear()
+	srv.call("_lombong_konsol", 1, 1)
+	var popup_gelap := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_gelap = true
+	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5 \
+			and popup_gelap,
+		"M3b: Server tolak harvest konsol dalam gelap + popup (baki kekal 5)")
+	# Uji logik drop konsol lama di luar kawasan gelap (matikan proses kawasan
+	# supaya rect gelap kekal jauh dari konsol sepanjang ujian ini).
+	luas.set_process(false)
+	luas.set("kawasan_gelap_lokal", Rect2(100000.0, 100000.0, 10.0, 10.0))
 	# Satu tangan kosong -> 1 drop + inventori + effect.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	ws.mesej.clear()

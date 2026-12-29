@@ -314,6 +314,8 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0,
 			continue
 		if int(nod.get_meta("id_net", 0)) != id_musuh:
 			continue
+		if not dari_kapal and SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "lombong", (nod as Node2D).global_position):
+			return
 		var bunyi_senyap: Array = []
 		if _jenis_mati_sama(_jenis_musuh(nod)):
 			bunyi_senyap = ["letupan"]

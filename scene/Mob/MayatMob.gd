@@ -5,6 +5,7 @@ const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const SkillRef := preload("res://scene/Skill/Skill.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 ## Mayat mob yang boleh di-harvest pemain.
 ##
@@ -168,6 +169,9 @@ func _kemas_kini_pemain_harvest() -> void:
 			continue
 		if BentukLombongRef.pemain_boleh_lombong(pemain, self) \
 				and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
+			if SuluhanRef.aksi_disekat_gelap(pemain, global_position):
+				SuluhanRef.tunjuk_tolak(pemain, "harvest", global_position)
+				continue
 			calon = pemain
 			break
 	if calon == _pemain_harvest:
@@ -225,6 +229,14 @@ func harvest() -> void:
 		return
 	if _pemain_harvest != null and is_instance_valid(_pemain_harvest) \
 			and not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_harvest, "harvest"):
+		_lepas_meta_pemain(_pemain_harvest)
+		_pemain_harvest = null
+		_pemain_di_dalam = false
+		_masa = 0.0
+		return
+	if _pemain_harvest != null and is_instance_valid(_pemain_harvest) \
+			and SuluhanRef.aksi_disekat_gelap(_pemain_harvest, global_position):
+		SuluhanRef.tunjuk_tolak(_pemain_harvest, "harvest", global_position)
 		_lepas_meta_pemain(_pemain_harvest)
 		_pemain_harvest = null
 		_pemain_di_dalam = false

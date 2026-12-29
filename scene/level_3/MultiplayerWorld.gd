@@ -8,6 +8,7 @@ extends Node
 const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
 const METEOR_SCENE := preload("res://scene/meteorite/meteoritecluster.tscn")
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
 const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
@@ -876,6 +877,10 @@ func _kemas_kini_harvest_mayat() -> void:
 		if not BentukLombongRef.pemain_boleh_lombong(pemain, mayat as Node2D):
 			_sentuh_mayat.erase(id)
 			continue
+		if SuluhanRef.aksi_disekat_gelap(pemain, (mayat as Node2D).global_position):
+			SuluhanRef.tunjuk_tolak(pemain, "harvest", (mayat as Node2D).global_position)
+			_sentuh_mayat.erase(id)
+			continue
 		if mayat_aktif == null:
 			mayat_aktif = mayat as Node2D
 		var baki := 1
@@ -950,6 +955,9 @@ func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	var met = _meteorit.get(id_met)
 	if met == null or not is_instance_valid(met):
 		return
+	if SuluhanRef.aksi_disekat_gelap(pemain, (met as Node2D).global_position):
+		SuluhanRef.tunjuk_tolak(pemain, "lombong", (met as Node2D).global_position)
+		return
 	var masa: float = Time.get_ticks_msec() / 1000.0
 	var akhir: float = float(pemain.get_meta("masa_ketuk_meteorit", 0.0))
 	if masa - akhir < 1.0:
@@ -982,6 +990,9 @@ func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
 	# Syarat sama tepat dengan SP dan harvest: Drill di tangan + bentuk +
 	# margin detection + arah hadap +/- 60 darjah.
 	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+		return false
+	if SuluhanRef.aksi_disekat_gelap(pemain, met.global_position):
+		SuluhanRef.tunjuk_tolak(pemain, "lombong", met.global_position)
 		return false
 	return BentukLombongRef.pemain_boleh_lombong(pemain, met)
 
@@ -4756,6 +4767,10 @@ func _kemas_kini_harvest_konsol() -> void:
 				or not bool(konsol.call("dalam_jidar_harvest", pemain.global_position)):
 			_sentuh_konsol.erase(id)
 			continue
+		if SuluhanRef.aksi_disekat_gelap(pemain, (konsol as Node2D).global_position):
+			SuluhanRef.tunjuk_tolak(pemain, "harvest", (konsol as Node2D).global_position)
+			_sentuh_konsol.erase(id)
+			continue
 		var sela := 1.0
 		if konsol.get("sela_harvest") != null:
 			sela = maxf(float(konsol.get("sela_harvest")), 0.1)
@@ -4835,6 +4850,10 @@ func _kemas_kini_harvest_sarang() -> void:
 			_sentuh_sarang.erase(id)
 			continue
 		if bool(sarang.get("habis")):
+			_sentuh_sarang.erase(id)
+			continue
+		if SuluhanRef.aksi_disekat_gelap(pemain, (sarang as Node2D).global_position):
+			SuluhanRef.tunjuk_tolak(pemain, "harvest", (sarang as Node2D).global_position)
 			_sentuh_sarang.erase(id)
 			continue
 		var sela := 1.0

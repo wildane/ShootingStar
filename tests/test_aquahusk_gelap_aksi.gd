@@ -1,0 +1,478 @@
+extends Node2D
+
+## Ujian headless peraturan kawasan gelap TheAquaHusk:
+## - Tembak mob hanya kena bila mob dalam suluhan Flashlight.
+## - Harvest/scrap/lombong disekat dalam gelap walaupun sasaran disuluh.
+## - Ambil item/beg dan panel BegBarang/Storage masih boleh dibuka.
+## - SP dan server MP guna logik sama (server tolak + status_popup).
+## - Pemain di luar kawasan gelap kekal boleh menembak/melombong seperti biasa.
+
+const KAWASAN_SCRIPT := preload("res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
+const EquipRef := preload("res://scene/astro/EquipSenjata.gd")
+const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
+const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
+const DRONE_BULLET := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
+const KONSOL := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.tscn")
+const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+const SARANG_SCRIPT := preload("res://scene/biome_lebah/SarangLebah.gd")
+const METEOR := preload("res://scene/meteorite/meteoritecluster.tscn")
+const BATU_SCRIPT := preload("res://scene/biome_lebah/BatuLombongBiome.gd")
+const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
+const ID_GUN := "item_0043"
+const ID_PICKAXE := "item_0044"
+const ID_DRILL := "item_0045"
+const ID_FLASHLIGHT := "item_0047"
+
+class WsPalsu extends RefCounted:
+	var mesej: Array = []
+	func get_ready_state() -> int:
+		return WebSocketPeer.STATE_OPEN
+	func send_text(teks: String) -> int:
+		var data = JSON.parse_string(teks)
+		if typeof(data) == TYPE_DICTIONARY:
+			mesej.append(data)
+		return OK
+	func close(_kod: int = 1000, _sebab: String = "") -> void:
+		pass
+	func poll() -> void:
+		pass
+	func get_available_packet_count() -> int:
+		return 0
+
+class MobUji extends CharacterBody2D:
+	var hp: int = 10
+	var max_hp: int = 10
+	var is_dying: bool = false
+	var sedang_mati: bool = false
+	func _ready() -> void:
+		collision_layer = 128
+		collision_mask = 0
+		add_to_group("enemy")
+		var cs := CollisionShape2D.new()
+		var bulat := CircleShape2D.new()
+		bulat.radius = 10.0
+		cs.shape = bulat
+		add_child(cs)
+	func take_damage(jumlah: float) -> void:
+		hp = maxi(0, hp - int(round(jumlah)))
+
+class MeteorPalsu extends Node2D:
+	var hp: int = 10
+	func take_damage(_jatuhkan: bool = true) -> void:
+		hp -= 2
+
+var lulus: bool = true
+var _kaw: Node2D = null
+var _pemain: Node2D = null
+
+
+func _ready() -> void:
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = false
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+
+func _ada_popup_gelap() -> bool:
+	var akar := get_tree().current_scene
+	if akar == null:
+		akar = self
+	for n in akar.find_children("*", "Label", true, false):
+		if n is Label and str((n as Label).text).to_lower().contains("gelap"):
+			return true
+	return false
+
+
+func _buat_kawasan() -> Node2D:
+	var kaw := KAWASAN_SCRIPT.new() as Node2D
+	add_child(kaw)
+	kaw.set_process(false)
+	return kaw
+
+
+func _buat_pemain(pos: Vector2) -> Node2D:
+	var p := ASTRO_SCENE.instantiate() as Node2D
+	p.set_meta("local", true)
+	add_child(p)
+	p.global_position = pos
+	p.rotation = 0.0
+	var sm = p.get_node_or_null("StateMachine")
+	if sm != null:
+		sm.set_physics_process(false)
+	var spr := p.get_node_or_null("SpriteBase") as Node2D
+	if spr != null:
+		spr.rotation = 0.0
+	return p
+
+
+func _kemas_kawasan() -> void:
+	if _kaw != null:
+		_kaw.call("_kemas_kini", 0.05)
+
+
+func _buat_mob(pos: Vector2, hp: int = 10) -> MobUji:
+	var m := MobUji.new()
+	m.hp = hp
+	m.max_hp = hp
+	add_child(m)
+	m.global_position = pos
+	return m
+
+
+func _macam_dalam_gelap() -> bool:
+	return _kaw.call("dalam_kawasan", _pemain.global_position)
+
+
+func _uji_sp() -> void:
+	_kaw = _buat_kawasan()
+	_pemain = _buat_pemain(Vector2(200.0, 200.0))
+	await _tunggu(100)
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_GUN, "left_hand": ID_FLASHLIGHT})
+	var spr := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if spr != null:
+		spr.rotation = 0.0
+	await _tunggu(60)
+	_kemas_kawasan()
+	await _tunggu(30)
+	_semak(_macam_dalam_gelap(), "SP0: pemain berada dalam kawasan gelap")
+	_semak(bool(_kaw.get("lampu_menyala")) and bool(_kaw.call("disuluh_flashlight", Vector2(200.0, 280.0))),
+		"SP1: Flashlight menyala dan sasaran bawah dalam suluhan")
+	_semak(not bool(_kaw.call("disuluh_flashlight", Vector2(120.0, 200.0))),
+		"SP1b: sasaran sisi kiri di luar suluhan")
+
+	# Tembakan: mob luar suluhan tiada sasaran; dalam suluhan boleh dikunci.
+	var mob_luar := _buat_mob(Vector2(120.0, 200.0), 10)
+	var mob_dalam := _buat_mob(Vector2(200.0, 120.0), 10)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_semak(GunAutoFireRef.cari_sasaran(_pemain, 150.0, 90.0) == null,
+		"SP2: auto-aim tiada sasaran bila mob luar suluhan")
+	_semak(GunAutoFireRef.tembak_sp(_pemain, mob_luar) == null,
+		"SP3: tembakan SP ke mob luar suluhan miss (tiada peluru)")
+	mob_dalam.global_position = Vector2(200.0, 282.0)
+	# daripada mob luar ke dalam suluhan: auto-aim pilih mob dalam.
+	_semak(GunAutoFireRef.cari_sasaran(_pemain, 150.0, 90.0) == mob_dalam,
+		"SP4: auto-aim pilih mob dalam suluhan")
+	var peluru_sah := GunAutoFireRef.tembak_sp(_pemain, mob_dalam)
+	_semak(peluru_sah != null, "SP5: tembakan SP ke mob dalam suluhan berjaya")
+	if peluru_sah != null:
+		peluru_sah.queue_free()
+	# Peluru luar suluhan masih tidak merosakkan walaupun collide.
+	var peluru_miss := DRONE_BULLET.instantiate() as Area2D
+	add_child(peluru_miss)
+	peluru_miss.set("damage", 1.0)
+	peluru_miss.set_meta("pemain_penembak", _pemain)
+	peluru_miss.global_position = Vector2(120.0, 200.0)
+	peluru_miss.call("_on_body_entered", mob_luar)
+	_semak(mob_luar.hp == 10, "SP6: peluru ke mob luar suluhan tidak kurangkan HP")
+	var peluru_kena := DRONE_BULLET.instantiate() as Area2D
+	add_child(peluru_kena)
+	peluru_kena.set("damage", 1.0)
+	peluru_kena.set_meta("pemain_penembak", _pemain)
+	peluru_kena.call("_on_body_entered", mob_dalam)
+	_semak(mob_dalam.hp == 9, "SP7: peluru ke mob dalam suluhan kurangkan HP (10->9)")
+	mob_luar.queue_free()
+	mob_dalam.queue_free()
+	await _tunggu(30)
+
+	# Pistol auto juga tolak sasaran luar suluhan.
+	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
+	_semak(pistol != null, "SP8: nod Pistol wujud")
+	if pistol != null:
+		var mob_pistol := _buat_mob(Vector2(120.0, 200.0), 10)
+		await get_tree().physics_frame
+		_semak(not bool(pistol.call("_tembak_pistol", _pemain, pistol, mob_pistol)),
+			"SP8b: _tembak_pistol tolak sasaran luar suluhan")
+		mob_pistol.queue_free()
+
+	# Harvest Broken Wall Console disekat walaupun dalam suluhan.
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ""})
+	await _tunggu(30)
+	_kemas_kawasan()
+	var konsol := KONSOL.instantiate() as Node2D
+	add_child(konsol)
+	konsol.global_position = Vector2(200.0, 235.0)
+	konsol.set_process(false)
+	await _tunggu(30)
+	_kemas_kawasan()
+	_semak(bool(_kaw.call("disuluh_flashlight", konsol.global_position)),
+		"SP9: konsol memang berada dalam suluhan")
+	var baki_k := int(konsol.get("baki_ketukan"))
+	_semak(not bool(konsol.call("harvest", _pemain)) and int(konsol.get("baki_ketukan")) == baki_k,
+		"SP10: harvest konsol dalam gelap disekat (baki kekal)")
+	await _tunggu(20)
+	_semak(_ada_popup_gelap() or _pemain.has_meta("suluhan_tolak_masa"),
+		"SP11: popup tolak gelap dipaparkan")
+	konsol.queue_free()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	await _tunggu(30)
+
+	# Harvest mayat disekat.
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_PICKAXE})
+	await _tunggu(30)
+	var mayat := MAYAT_HUSK.instantiate() as Node2D
+	mayat.set("jumlah_harvest", 2)
+	mayat.set("masa_muncul", 0.0)
+	add_child(mayat)
+	mayat.global_position = Vector2(200.0, 240.0)
+	mayat.set_process(false)
+	mayat.set("_pemain_harvest", _pemain)
+	await _tunggu(20)
+	var baki_m := int(mayat.call("baki_harvest"))
+	mayat.call("harvest")
+	_semak(int(mayat.call("baki_harvest")) == baki_m,
+		"SP12: harvest mayat dalam gelap disekat")
+	mayat.queue_free()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	await _tunggu(20)
+
+	# Harvest sarang lebah disekat.
+	var sarang := SARANG_SCRIPT.new() as Node2D
+	add_child(sarang)
+	sarang.global_position = Vector2(200.0, 240.0)
+	sarang.set("_pemain_harvest", _pemain)
+	await _tunggu(20)
+	var madu_awal := int(sarang.get("madu"))
+	sarang.call("harvest")
+	_semak(int(sarang.get("madu")) == madu_awal,
+		"SP13: harvest sarang lebah dalam gelap disekat")
+	sarang.queue_free()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	await _tunggu(20)
+
+	# Drill meteorit dan batu disekat.
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL})
+	await _tunggu(30)
+	var meteor := METEOR.instantiate() as Node2D
+	add_child(meteor)
+	meteor.global_position = Vector2(200.0, 260.0)
+	meteor.set_physics_process(false)
+	meteor.set("_pemain_sentuh", _pemain)
+	await _tunggu(20)
+	var hp_m_awal := int(meteor.get("hp"))
+	meteor.call("take_damage")
+	_semak(int(meteor.get("hp")) == hp_m_awal,
+		"SP14: drill meteorit dalam gelap disekat")
+	meteor.queue_free()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	await _tunggu(20)
+	var batu := BATU_SCRIPT.new() as Node2D
+	add_child(batu)
+	batu.global_position = Vector2(200.0, 260.0)
+	batu.set("_pemain_sentuh", _pemain)
+	await _tunggu(20)
+	var hp_b_awal := int(batu.get("hp"))
+	batu.call("take_damage")
+	_semak(int(batu.get("hp")) == hp_b_awal,
+		"SP15: gali batu dalam gelap disekat")
+	batu.queue_free()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	await _tunggu(20)
+
+	# Masih boleh: beg/drop dan panel BegBarang dalam gelap.
+	_pemain.global_position = Vector2(200.0, 220.0)
+	await _tunggu(20)
+	var item := {
+		"id": "item_0009", "nama": "Steel",
+		"ikon": load("res://scene/Item/0009Steel/Image_steel.png"),
+		"ikon_path": "res://scene/Item/0009Steel/Image_steel.png",
+		"scene_path": "res://scene/Item/0009Steel/Steel.tscn", "kuantiti": 2,
+	}
+	var beg = BEG_SCRIPT.spawn(self, Vector2(200.0, 205.0), [item])
+	await _tunggu(60)
+	var butang: Button = beg.get("_butang") if beg != null else null
+	_semak(beg != null and butang != null and butang.visible,
+		"SP16: beg/drop masih boleh didekati dalam gelap")
+	if beg != null:
+		beg.call("_togol_panel")
+		var panel = beg.get("_panel")
+		_semak(panel != null and panel.visible,
+			"SP17: panel BegBarang masih boleh dibuka dalam gelap")
+		beg.queue_free()
+	await _tunggu(30)
+
+	# Pemain di luar kawasan gelap: peraturan lama kekal.
+	_pemain.global_position = Vector2(1000.0, 1000.0)
+	_kemas_kawasan()
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_GUN, "left_hand": ID_FLASHLIGHT})
+	await _tunggu(30)
+	var mob_luar_kawasan := _buat_mob(Vector2(1000.0, 1090.0), 10)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_semak(GunAutoFireRef.cari_sasaran(_pemain, 150.0, 90.0) == mob_luar_kawasan,
+		"SP18: luar kawasan gelap tiada sekatan suluhan")
+	mob_luar_kawasan.queue_free()
+	await _tunggu(20)
+	_semak(not SuluhanRef.aksi_disekat_gelap(_pemain, Vector2(1000.0, 1030.0)),
+		"SP19: harvest/lombong luar kawasan gelap tidak disekat")
+
+
+func _uji_server() -> void:
+	var email := "aqua.gelap@shootingstar.test"
+	var dunia := Node2D.new()
+	dunia.name = "DuniaUji"
+	add_child(dunia)
+	# Guna kawasan yang sama; server cari melalui group KegelapanAquaHusk.
+	_kaw.reparent(dunia)
+	_kaw.position = Vector2.ZERO
+	var srv = load("res://tests/server_uji_aqua.gd").new()
+	add_child(srv)
+	srv.set("_dunia", dunia)
+	var ws := WsPalsu.new()
+	var klien := {
+		"email": email, "dalam_kapal": false,
+		"siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+		"pos": Vector2(200.0, 200.0), "pos_dihantar": true,
+		"rot": 0.0, "rot_visual": 0.0, "state": "base",
+		"tool_weapon": {"left_hand": ID_FLASHLIGHT, "right_hand": ID_GUN},
+		"tool_weapon_dura": {}, "tool_weapon_uid": {}, "equip_rev": 0,
+		"konsol_id": 0, "konsol_masa": 0.0,
+	}
+	srv.set("_klien", {1: klien})
+	srv.set("_inventori_klien", {email: []})
+	var mob := MobUji.new()
+	mob.name = "MobServerUji"
+	mob.hp = 10
+	mob.max_hp = 10
+	mob.set_meta("id_net", 1)
+	dunia.add_child(mob)
+	mob.global_position = Vector2(200.0, 280.0)
+	await _tunggu(40)
+
+	# Server terima tembakan hanya bila mob dalam suluhan Flashlight.
+	srv.call("_gun_shot", 1, {"id_musuh": 1, "dx": 200.0, "dy": 230.0, "tangan": "right_hand"})
+	var ada_shot := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "gun_shot":
+			ada_shot = true
+	_semak(ada_shot, "MP1: server terima gun_shot ke mob dalam suluhan")
+	# Mob di luar suluhan: ditolak.
+	mob.global_position = Vector2(120.0, 200.0)
+	srv.set("_drone_peluru", [])
+	if klien.has("gun_tangan"):
+		(klien["gun_tangan"] as Dictionary).clear()
+	klien.erase("gun_reload_sampai")
+	ws.mesej.clear()
+	srv.call("_gun_shot", 1, {"id_musuh": 1, "dx": 200.0, "dy": 230.0, "tangan": "right_hand"})
+	_semak((srv.get("_drone_peluru") as Array).is_empty() and ws.mesej.is_empty(),
+		"MP2: server tolak gun_shot ke mob luar suluhan")
+	# Tanpa Flashlight dalam gelap: ditolak.
+	mob.global_position = Vector2(200.0, 280.0)
+	klien["tool_weapon"] = {"left_hand": "", "right_hand": ID_GUN}
+	klien.erase("gun_tangan")
+	klien.erase("gun_reload_sampai")
+	ws.mesej.clear()
+	srv.call("_gun_shot", 1, {"id_musuh": 1, "dx": 200.0, "dy": 230.0, "tangan": "right_hand"})
+	_semak((srv.get("_drone_peluru") as Array).is_empty() and ws.mesej.is_empty(),
+		"MP3: server tolak tembakan dalam gelap tanpa Flashlight")
+	_semak(not SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(200.0, 280.0)),
+		"MP4: server_tembakan_boleh ikut state klien (tiada suluhan)")
+	# Flashlight rosak/durability 0: ditolak.
+	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_GUN}
+	klien["tool_weapon_dura"] = {"left_hand": 0}
+	_semak(not SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(200.0, 280.0)),
+		"MP5: server tolak suluhan bila durability Flashlight 0")
+	klien["tool_weapon_dura"] = {}
+
+	# Harvest konsol server ditolak + status_popup.
+	var konsol := KONSOL.instantiate() as Node2D
+	konsol.name = "KonsolServerUji"
+	dunia.add_child(konsol)
+	konsol.global_position = Vector2(200.0, 235.0)
+	await _tunggu(20)
+	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	klien["tool_weapon_dura"] = {}
+	ws.mesej.clear()
+	var baki_k := int(konsol.get("baki_ketukan"))
+	srv.call("_lombong_konsol", 1, 1)
+	var popup_k := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_k = true
+	_semak(int(konsol.get("baki_ketukan")) == baki_k and popup_k,
+		"MP6: server tolak harvest konsol dalam gelap + hantar status_popup")
+	# Walaupun konsol dalam suluhan (pelayan abaikan suluhan untuk harvest).
+	_semak(SuluhanRef.server_aksi_disekat(srv, klien, konsol.global_position),
+		"MP7: harvest tetap disekat walaupun sasaran dalam suluhan")
+
+	# Drill meteorit server ditolak.
+	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL}
+	var bekas := Node2D.new()
+	bekas.name = "MeteoriteSpawnerContainer"
+	dunia.add_child(bekas)
+	var spawner := Node2D.new()
+	spawner.name = "SpawnerUji"
+	bekas.add_child(spawner)
+	var container := Node2D.new()
+	container.name = "Container"
+	spawner.add_child(container)
+	var met := MeteorPalsu.new()
+	met.name = "MeteorUji"
+	met.set_meta("id_net", 7)
+	container.add_child(met)
+	met.global_position = Vector2(200.0, 255.0)
+	await _tunggu(20)
+	ws.mesej.clear()
+	srv.call("_lombong_meteorit", 1, 7)
+	var popup_m := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_m = true
+	_semak(met.hp == 10 and popup_m,
+		"MP8: server tolak drill meteorit dalam gelap + status_popup (HP kekal 10)")
+
+	# Serangan kapak/drill ke mob server juga ditolak.
+	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL}
+	ws.mesej.clear()
+	srv.call("_lombong_musuh", 1, 1, 1.0, false)
+	_semak(mob.hp == 10,
+		"MP9: server tolak aksi lombong ke mob dalam gelap (HP kekal)")
+
+	# Server tolak scrap kapal dalam gelap.
+	var kid := 55
+	srv.set("_kapal", {kid: {
+		"id": kid, "jenis": "kapal_kecil", "x": 200.0, "y": 220.0,
+		"hp": 0.0, "hp_maks": 50.0, "rosak": true, "scrap": false,
+		"penunggang": 0, "upgrade": {}, "simpanan": [],
+	}})
+	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	ws.mesej.clear()
+	srv.call("_kapal_scrap", 1, {"kapal": kid})
+	var kapal_k: Dictionary = (srv.get("_kapal") as Dictionary).get(kid, {})
+	var popup_s := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("scrap"):
+			popup_s = true
+	_semak(not bool(kapal_k.get("scrap", false)) and popup_s,
+		"MP10: server tolak scrap kapal dalam gelap + status_popup")
+
+	# Luar kawasan gelap: server benarkan semula.
+	klien["pos"] = Vector2(1000.0, 1000.0)
+	_semak(SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(1000.0, 1090.0)),
+		"MP11: server benarkan tembakan luar kawasan gelap")
+	_semak(not SuluhanRef.server_aksi_disekat(srv, klien, Vector2(1000.0, 1030.0)),
+		"MP12: server tidak sekat harvest/lombong luar kawasan gelap")
+
+
+func _jalan() -> void:
+	await _uji_sp()
+	await _uji_server()
+	print("HASIL_AQUAHUSK_GELAP=%s" % ("LULUS" if lulus else "GAGAL"))
+	get_tree().quit(0 if lulus else 1)

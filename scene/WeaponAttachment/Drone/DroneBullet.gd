@@ -1,5 +1,7 @@
 extends Area2D
 
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+
 @export var speed: float = 600.0  
 @export var damage: float = 10.0  
 
@@ -49,6 +51,14 @@ func _on_body_entered(object):
 		return
 
 	if actual_enemy.is_in_group("enemy"):
+		# Dalam kawasan gelap TheAquaHusk, mob hanya boleh kena bila berada
+		# dalam suluhan Flashlight. Jika tidak, peluru miss (tiada kerosakan).
+		var pemain_tembak = get_meta("pemain_penembak", null)
+		if pemain_tembak == null or not is_instance_valid(pemain_tembak):
+			pemain_tembak = SuluhanRef.pemain_tempatan_dari(self)
+		if pemain_tembak != null and pemain_tembak is Node2D:
+			if not SuluhanRef.tembakan_boleh_mengenai(pemain_tembak as Node2D, actual_enemy as Node2D):
+				return
 		# Mencarikan komponen nyawa yang telah diasingkan
 		var sumber_hp: Node = actual_enemy
 		if actual_enemy.has_node("HealthComponent"):

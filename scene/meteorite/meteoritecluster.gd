@@ -7,6 +7,7 @@ const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 
 # Kelajuan perlahan mengikut kod base asal anda
 var speed: float = 0.03
@@ -201,6 +202,11 @@ func _kilat() -> void:
 func take_damage(jatuhkan_item: bool = true) -> void:
 	if AnimasiMasukRef.sedang_masuk(self):
 		return
+	if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh) \
+			and SuluhanRef.aksi_disekat_gelap(_pemain_sentuh, global_position):
+		SuluhanRef.tunjuk_tolak(_pemain_sentuh, "lombong", global_position)
+		_henti_melombong(_pemain_sentuh)
+		return
 	set_physics_process(true)
 	hp = maxi(hp - HP_SETIAP_KETUKAN_PEMAIN, 0)
 	jumlah_dilombong += 1
@@ -240,6 +246,16 @@ func _kemas_kini_lombong_pemain() -> void:
 		return
 	var mengadap: bool = BentukLombongRef.pemain_mengadap_lombong(pemain, self) \
 			and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong")
+	if mengadap and SuluhanRef.aksi_disekat_gelap(pemain, global_position):
+		if is_being_mined:
+			_henti_melombong(pemain)
+		if pemain.has_meta("batu_lombong_aktif") and pemain.get_meta("batu_lombong_aktif") == self:
+			pemain.remove_meta("batu_lombong_aktif")
+		if bool(get_meta("dari_server", false)) and pemain.has_meta("sentuh_meteorit") \
+				and str(pemain.get_meta("sentuh_meteorit")) == str(get_meta("id_server", "")):
+			pemain.remove_meta("sentuh_meteorit")
+		SuluhanRef.tunjuk_tolak(pemain, "lombong", global_position)
+		return
 	if bool(get_meta("dari_server", false)):
 		# Meteorit cermin (dari_server): sentuhan hanya tanda aktif dan mula
 		# ketuk (MultiplayerWorld hantar mesej "lombong"). HP dan drop datang

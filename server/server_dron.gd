@@ -199,6 +199,8 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		return
 	if not _drone_line_of_sight(pos_pemain, musuh2d):
 		return
+	if not SuluhanRef.server_tembakan_boleh(self, id, musuh2d.global_position):
+		return
 	# Lulus: set cooldown dan mula peluru yang disimulasikan server.
 	# HP TIDAK diturunkan sekarang; ia diturunkan bila peluru sampai ke ikan.
 	var f_drone_dmg: float = _skill_darab_email(email, "drone_damage")
@@ -336,6 +338,8 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	if pos_tembak.distance_to(pos_pemain) > GUN_JEJARI_POSISI:
 		pos_tembak = pos_pemain
 	if not _gun_ada_garis_pandang(pos_tembak, musuh2d):
+		return
+	if not SuluhanRef.server_tembakan_boleh(self, id, musuh2d.global_position):
 		return
 	var arah := musuh2d.global_position - pos_tembak
 	if arah.length() <= 0.001:
@@ -487,6 +491,14 @@ func _tick_drone_peluru(delta: float) -> void:
 		i += 1
 
 func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
+	# Semak semula suluhan Flashlight semasa peluru sampai (elak server
+	# terima tembakan yang sah ketika ditembak tetapi sasaran sudah di luar
+	# suluhan ketika peluru tiba).
+	var id_pemilik_suluh := int(str(p.get("owner", "0")))
+	if id_pemilik_suluh > 0 and musuh != null and is_instance_valid(musuh):
+		if not SuluhanRef.server_tembakan_boleh(self, id_pemilik_suluh, musuh.global_position):
+			_hantar_drone_luput(p)
+			return
 	var damage := float(p["damage"])
 	# Ikan Galaxy sudah main "letupan" klien melalui kesan ikan_mati_mula.
 	var bunyi_senyap: Array = ["letupan"] if _jenis_mati_sama(_jenis_musuh(musuh)) else []

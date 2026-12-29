@@ -258,6 +258,8 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 				continue
 			if int(m.get_meta("id_net", 0)) != id_met:
 				continue
+			if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "lombong", (m as Node2D).global_position):
+				return
 			var hp_sebelum := int(m.get("hp"))
 			if hp_sebelum <= 0:
 				return
@@ -412,6 +414,8 @@ func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 		return
 	var konsol := _cari_konsol_server(id_konsol)
 	if konsol == null or not konsol.has_method("gulung_drop_server"):
+		return
+	if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "harvest", konsol.global_position):
 		return
 	if konsol.get("baki_ketukan") != null and int(konsol.get("baki_ketukan")) <= 0:
 		return

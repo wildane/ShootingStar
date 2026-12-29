@@ -62,6 +62,7 @@ var kawasan_gelap_lokal: Rect2 = KAWASAN_GELAP_LOKAL
 
 
 func _ready() -> void:
+	add_to_group("KegelapanAquaHusk")
 	bumbung = get_node_or_null("Bumbung") as Sprite2D
 	_kemas_kawasan()
 	_sediakan_visual()

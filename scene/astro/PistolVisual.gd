@@ -12,6 +12,7 @@ const TEKSTUR_PISTOL: Texture2D = preload("res://scene/astro/pistol_topdown.png"
 const SKALA_LALAI: float = 0.037
 const DefinisiRef := preload("res://scene/astro/DefinisiPeralatan.gd")
 const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 const TEKSTUR_LAMPU_OFF: Texture2D = preload("res://scene/astro/gun_lamp_unlit.png")
@@ -499,6 +500,8 @@ func _tembak_pistol(pemain: Node2D, nod: Node2D, sasaran: Node2D) -> bool:
 	if sasaran == null or not is_instance_valid(sasaran):
 		return false
 	if nod == null or not is_instance_valid(nod):
+		return false
+	if not SuluhanRef.tembakan_boleh_mengenai(pemain, sasaran):
 		return false
 	var asal: Vector2 = nod.global_position
 	var tangan: String = str(nod.get("_tangan_tetap"))

@@ -1594,6 +1594,8 @@ func _kapal_scrap(id: int, data: Dictionary) -> void:
 		return
 	if has_method("_kapal_dalam_kilang_server") and bool(call("_kapal_dalam_kilang_server", pos_kapal)):
 		return
+	if SuluhanRef.server_tolak_aksi_gelap(self, id, "scrap", pos_kapal):
+		return
 	k["scrap"] = true
 	k["scrap_masa"] = MASA_SCRAP_KAPAL
 	k["scrap_email"] = email
@@ -2099,6 +2101,10 @@ func _kapal_cari_lombong(k: Dictionary):
 			elif not ("hp" in calon):
 				continue
 			var objek := calon as Node2D
+			var kawasan_lombong := SuluhanRef.server_kawasan(self)
+			if kawasan_lombong != null and (SuluhanRef.dalam_kawasan_di(kawasan_lombong, pos) \
+					or SuluhanRef.dalam_kawasan_di(kawasan_lombong, objek.global_position)):
+				continue
 			if pos.distance_to(objek.global_position) > JARAK_LOMBONG + 48.0:
 				continue
 			# Syarat arah hadap yang sama seperti klien (SP/MP/bot).
@@ -2121,6 +2127,17 @@ func _tick_lombong_kapal(k: Dictionary, delta: float, peng: int) -> void:
 		k["masa_lombong"] = 0.0
 		if dulu_menyentuh:
 			_hantar_kapal()
+		return
+	var kawasan_tick := SuluhanRef.server_kawasan(self)
+	if kawasan_tick != null and SuluhanRef.dalam_kawasan_di(kawasan_tick, Vector2(float(k["x"]), float(k["y"]))):
+		k["alat_menyentuh"] = false
+		k["masa_lombong"] = 0.0
+		if dulu_menyentuh:
+			_hantar_kapal()
+		var kini_pop := Time.get_ticks_msec()
+		if kini_pop - int(k.get("_popup_gelap_ms", -100000)) >= 1000:
+			k["_popup_gelap_ms"] = kini_pop
+			SuluhanRef.server_tolak(self, peng, "lombong")
 		return
 	var sasaran = _kapal_cari_lombong(k)
 	if sasaran == null:
@@ -2162,6 +2179,12 @@ func _kapal_hp_mob(mob: Node) -> Vector2i:
 	return Vector2i(hp, hp_maks)
 
 func _kapal_ketuk_lombong(k: Dictionary, sasaran: Node2D, peng: int) -> void:
+	var kawasan_ketuk := SuluhanRef.server_kawasan(self)
+	if kawasan_ketuk != null and (SuluhanRef.dalam_kawasan_di(kawasan_ketuk, Vector2(float(k["x"]), float(k["y"]))) \
+			or SuluhanRef.dalam_kawasan_di(kawasan_ketuk, sasaran.global_position)):
+		k["masa_lombong"] = 0.0
+		SuluhanRef.server_tolak(self, peng, "lombong")
+		return
 	if sasaran.is_in_group("Mayat"):
 		if int((k["upgrade"] as Dictionary).get("gerudi", 0)) <= 0:
 			return
