@@ -1036,13 +1036,18 @@ func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 ## Rotasi sprite yang sedang kelihatan (SpriteBase di pangkalan, SpriteAngkasa
 ## di angkasa) supaya pemain lain nampak arah hadapan yang sama.
 func _rotasi_visual(pemain: Node2D) -> float:
-	if _state_pemain(pemain) == "angkasa":
-		var angkasa := pemain.get_node_or_null("SpriteAngkasa") as Node2D
-		if angkasa != null and angkasa.visible:
-			return angkasa.rotation
+	# Jangan bergantung pada `visible`: visual cut-out (mod lalai) menyorok
+	# SpriteBase/SpriteAngkasa, tetapi rotation sprite masih menyimpan arah
+	# hadap sebenar. Dalam state angkasa, SpriteBase ialah rotation basi dari
+	# sebelum tukar state, jadi mesti guna SpriteAngkasa walaupun tersorok.
+	var angkasa := pemain.get_node_or_null("SpriteAngkasa") as Node2D
+	if _state_pemain(pemain) == "angkasa" and angkasa != null:
+		return angkasa.rotation
 	var base := pemain.get_node_or_null("SpriteBase") as Node2D
 	if base != null:
 		return base.rotation
+	if angkasa != null:
+		return angkasa.rotation
 	return pemain.rotation
 
 func _state_pemain(pemain: Node2D) -> String:

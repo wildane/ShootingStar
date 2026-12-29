@@ -521,6 +521,111 @@ func _uji_sp_regresi_gelap_penghalang() -> void:
 	await _tunggu(60)
 
 
+## Regresi sebenar: pemain dalam state angkasa memakai visual cut-out yang
+## menyorok SpriteAngkasa/SpriteBase. Klien mesti hantar rotation SpriteAngkasa
+## (bukan SpriteBase basi) supaya kon server tidak menghala arah salah dan
+## menolak gun_shot (tiada peluru/HP turun walaupun bunyi, kunci dan reload).
+func _uji_mp_angkasa_cutout() -> void:
+	var email := "gun.angkasa@shootingstar.test"
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = false
+	var dunia := Node2D.new()
+	dunia.name = "DuniaAngkasaUji"
+	add_child(dunia)
+	_kaw = _buat_kawasan()
+	_kaw.reparent(dunia)
+	_kaw.position = Vector2.ZERO
+	var srv = load("res://tests/server_uji_aqua.gd").new()
+	add_child(srv)
+	srv.set("_dunia", dunia)
+	var ws := WsPalsu.new()
+	var klien := {
+		"email": email, "dalam_kapal": false,
+		"siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+		"pos": Vector2(200.0, 200.0), "pos_dihantar": true,
+		"rot": 0.0, "rot_visual": 0.0, "state": "base",
+		"tool_weapon": {"left_hand": ID_GUN, "right_hand": ID_FLASHLIGHT},
+		"tool_weapon_dura": {}, "tool_weapon_uid": {}, "tool_weapon_upgrade": {},
+		"equip_rev": 0,
+	}
+	srv.set("_klien", {1: klien})
+	srv.set("_inventori_klien", {email: []})
+	_pemain = _buat_pemain(Vector2(200.0, 200.0))
+	var sm = _pemain.get_node_or_null("StateMachine")
+	var state_angkasa = sm.get_node_or_null("AngkasaState") if sm != null else null
+	var spr_base := _pemain.get_node_or_null("SpriteBase") as Sprite2D
+	var spr_ang := _pemain.get_node_or_null("SpriteAngkasa") as Sprite2D
+	var angkasa_sedia: bool = sm != null and state_angkasa != null \
+			and spr_base != null and spr_ang != null
+	if angkasa_sedia:
+		spr_base.rotation = 0.0
+		sm.call("tukar_state", state_angkasa)
+		# Menghadap bawah dalam angkasa: UP.rotated(PI) = DOWN.
+		spr_ang.rotation = PI
+		# Tiru visual cut-out lalai: kedua-dua sprite sumber tersorok.
+		spr_ang.visible = false
+		spr_base.visible = false
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN})
+	await _tunggu(80)
+	_kemas_kawasan()
+	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
+	if pistol != null:
+		pistol.set_process(false)
+	var mob := MobUji.new()
+	mob.hp = 10
+	mob.max_hp = 10
+	mob.set_meta("id_net", 11)
+	dunia.add_child(mob)
+	mob.global_position = Vector2(200.0, 270.0)
+	_tambah_penghalang(mob)
+	await _tunggu(60)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_kemas_kawasan()
+	var mw = load("res://scene/level_3/MultiplayerWorld.gd").new()
+	var rot_kirim: float = float(mw.call("_rotasi_visual", _pemain))
+	mw.free()
+	var arah_klien: Vector2 = GunAutoFireRef.arah_hadap(_pemain)
+	var klien_boleh: bool = angkasa_sedia \
+			and bool(_kaw.call("disuluh_untuk_tembakan", mob.global_position, "left_hand"))
+	var muncung: Vector2 = Vector2(200.0, 200.0)
+	if pistol != null:
+		var pm = pistol.call("posisi_muncung")
+		if pm is Vector2:
+			muncung = pm as Vector2
+	klien["pos"] = Vector2(200.0, 200.0)
+	klien["rot"] = 0.0
+	klien["state"] = "angkasa"
+	klien["tool_weapon"] = {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN}
+	klien["tool_weapon_dura"] = {"right_hand": 100, "left_hand": 100}
+	klien["tool_weapon_upgrade"] = {}
+	_bersih_gun(klien)
+	# Nilai lama yang salah (SpriteBase basi = 0) menghala atas: ditolak.
+	klien["rot_visual"] = spr_base.rotation if spr_base != null else 0.0
+	var basi_ditolak: bool = not SuluhanRef.server_tembakan_boleh(srv, 1,
+			mob.global_position, "left_hand", muncung)
+	klien["rot_visual"] = rot_kirim
+	var betul_diterima: bool = SuluhanRef.server_tembakan_boleh(srv, 1,
+			mob.global_position, "left_hand", muncung)
+	ws.mesej.clear()
+	srv.set("_drone_peluru", [])
+	await _tunggu(20)
+	srv.call("_gun_shot", 1, {"id_musuh": 11, "dx": muncung.x, "dy": muncung.y,
+		"tangan": "left_hand"})
+	var ditembak: bool = _ada_gun_shot(ws) and not (srv.get("_drone_peluru") as Array).is_empty()
+	_tick_sampai_kesan(srv, mob, 10)
+	_semak(angkasa_sedia and absf(angle_difference(rot_kirim, PI)) < 0.001
+			and arah_klien.dot(Vector2.DOWN) > 0.99 and klien_boleh,
+		"MP19: klien angkasa + cutout hantar rot_visual SpriteAngkasa, bukan SpriteBase basi; kunci sasaran berjaya")
+	_semak(basi_ditolak and betul_diterima and ditembak and mob.hp == 9,
+		"MP20: server terima gun_shot angkasa dengan rot_visual betul -> peluru + HP 10 -> %d" % mob.hp)
+	srv.queue_free()
+	dunia.queue_free()
+	_pemain.queue_free()
+	await _tunggu(40)
+
+
 func _uji_server() -> void:
 	var email := "gun.tangan@shootingstar.test"
 	var dunia := Node2D.new()
@@ -825,6 +930,7 @@ func _jalan() -> void:
 	await _uji_sp_dua_tangan()
 	await _uji_sp_gun_lampu()
 	await _uji_sp_regresi_gelap_penghalang()
+	await _uji_mp_angkasa_cutout()
 	await _uji_server()
 	print("HASIL_GUN_FLASHLIGHT_TANGAN=%s" % ("LULUS" if lulus else "GAGAL"))
 	get_tree().quit(0 if lulus else 1)
