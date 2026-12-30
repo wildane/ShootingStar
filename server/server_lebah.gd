@@ -254,7 +254,7 @@ func _reset_sarang_jika_jauh(id: int) -> void:
 func _lombong_sarang(id_klien: int, id_sarang: int) -> void:
 	if not _klien.has(id_klien) or id_sarang <= 0:
 		return
-	if not _klien_ada_alat_untuk_aksi(id_klien, "harvest"):
+	if not _klien_boleh_aksi_tangan(id_klien, "harvest"):
 		return
 	var klien: Dictionary = _klien[id_klien]
 	if not bool(klien.get("siap", false)):
@@ -278,16 +278,19 @@ func _lombong_sarang(id_klien: int, id_sarang: int) -> void:
 	if pos.distance_to(sarang.global_position) > _jarak_sarang_server(sarang):
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
+	var guna_alat: bool = _klien_slot_alat_untuk_aksi(id_klien, "harvest") != ""
 	var sela := 1.0
 	if sarang.get("sela_harvest") != null:
 		sela = maxf(float(sarang.get("sela_harvest")), 0.1)
+	sela = EquipSenjataRef.sela_aksi(sela, guna_alat)
 	if int(klien.get("sarang_id", 0)) == id_sarang:
 		if sekarang - float(klien.get("sarang_masa", 0.0)) < sela:
 			return
 	var habis_sebelum := bool(sarang.get("habis"))
 	if not sarang.has_method("harvest"):
 		return
-	_dur_turun_alat_tangan(id_klien, "item_0044", 1)
+	if guna_alat:
+		_dur_turun_alat_tangan(id_klien, "item_0044", 1)
 	sarang.call("harvest")
 	if not is_instance_valid(sarang):
 		return
@@ -308,10 +311,12 @@ func _lombong_sarang(id_klien: int, id_sarang: int) -> void:
 		"habis_baru": habis_baru,
 		"oleh": id_klien,
 		"sela_harvest": sela,
+		"alat": guna_alat,
 	})
 	if habis_baru:
 		var ada_drop := false
-		for i in 3:
+		var jumlah_drop: int = EquipSenjataRef.jumlah_drop_untuk_aksi(3, guna_alat)
+		for i in jumlah_drop:
 			var drop: Dictionary = call("_pilih_drop_server", sarang)
 			if drop.is_empty():
 				continue

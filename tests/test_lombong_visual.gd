@@ -14,6 +14,7 @@ extends Node2D
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const SHEET := preload("res://assets/astronout/mining/td_sheet_atas_alat.png")
 const SKRIP_LOMBONG := preload("res://scene/astro/LombongVisual.gd")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -95,6 +96,7 @@ func _jalan() -> void:
 	_semak(not _lombong.visible, "L3: animasi lombong tersorok pada mulanya")
 
 	_pemain.set_meta("local", true)
+	EquipSenjataRef.set_slot_items(_pemain, {"left_hand": "item_0045"})
 	await _ke_angkasa()
 	_semak(_angkasa_asal.visible and not _lombong.visible,
 		"L4: Angkasa tanpa mining kekal guna sprite asal")

@@ -127,13 +127,16 @@ func _physics_process(delta: float) -> void:
 		mine_timer += delta
 		var sm_min := get_node_or_null("/root/SkillManager")
 		var faktor_min: float = clampf(float(sm_min.call("darab", "mining_speed")), 0.2, 2.0) if sm_min != null else 1.0
-		if mine_timer >= 1.0 / faktor_min:
+		var tangan_tool: String = ""
+		if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
+			tangan_tool = EquipSenjataRef.tangan_untuk_aksi(_pemain_sentuh, "lombong")
+		var sela: float = EquipSenjataRef.sela_aksi(1.0 / faktor_min, tangan_tool != "")
+		if mine_timer >= sela:
 			mine_timer = 0.0
 			if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
-				var tangan_g: String = EquipSenjataRef.tangan_untuk_aksi(_pemain_sentuh, "lombong")
-				if tangan_g != "":
-					DurabilityRef.kurangkan_alat(_pemain_sentuh, tangan_g, 1)
-					if not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_sentuh, "lombong"):
+				if tangan_tool != "":
+					DurabilityRef.kurangkan_alat(_pemain_sentuh, tangan_tool, 1)
+					if not EquipSenjataRef.boleh_aksi_tangan(_pemain_sentuh, "lombong"):
 						_henti_melombong(_pemain_sentuh)
 						return
 			take_damage()
@@ -228,7 +231,11 @@ func take_damage(jatuhkan_item: bool = true) -> void:
 func _jatuhkan_item() -> void:
 	var drop_comp = find_child("DropComponent", true, false)
 	if drop_comp != null and drop_comp.has_method("trigger_drop"):
-		drop_comp.trigger_drop()
+		var guna_alat: bool = true
+		if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
+			guna_alat = EquipSenjataRef.tangan_untuk_aksi(_pemain_sentuh, "lombong") != ""
+		var banyak: int = EquipSenjataRef.jumlah_drop_untuk_aksi(1, guna_alat)
+		drop_comp.trigger_drop(banyak)
 		Sfx.mainkan_di("dapat_item", global_position, -4.0)
 	else:
 		print("Sistem Meteor: AMARAN! Tiada DropComponent diletakkan sebagai anak di Inspector!")
@@ -245,7 +252,7 @@ func _kemas_kini_lombong_pemain() -> void:
 			_henti_melombong(null)
 		return
 	var mengadap: bool = BentukLombongRef.pemain_mengadap_lombong(pemain, self) \
-			and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong")
+			and EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong")
 	if mengadap and SuluhanRef.aksi_disekat_gelap(pemain, global_position, self):
 		if is_being_mined:
 			_henti_melombong(pemain)

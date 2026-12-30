@@ -102,6 +102,8 @@ func _sedang_lombong(astro: Node) -> bool:
 	if astro.is_in_group("DalamKapal") or bool(astro.get_meta("dalam_kapal", false)):
 		return false
 	if bool(astro.get_meta("local", false)):
+		if EquipSenjataRef.tangan_untuk_aksi(astro, "lombong") == "":
+			return false
 		if bool(astro.get_meta("lombong_aktif", false)):
 			return true
 		if astro.has_meta("batu_lombong_aktif"):

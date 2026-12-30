@@ -185,6 +185,11 @@ func _sedang_aksi(astro: Node) -> bool:
 	if astro.is_in_group("DalamKapal") or bool(astro.get_meta("dalam_kapal", false)):
 		return false
 	var lokal: bool = bool(astro.get_meta("local", false))
+	# Pemain tempatan tanpa alat yang betul (aksi tangan kosong) tidak boleh
+	# memaparkan animasi alat. Pemain jauh ikut meta yang hanya dipasang bila
+	# server/klien mengesahkan alat digunakan.
+	if lokal and EquipSenjataRef.tangan_untuk_aksi(astro, mod_aksi) == "":
+		return false
 	if mod_aksi == "lombong":
 		if lokal:
 			if bool(astro.get_meta("lombong_aktif", false)):

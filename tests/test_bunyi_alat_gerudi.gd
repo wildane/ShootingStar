@@ -19,6 +19,7 @@ extends Node2D
 const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
 const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 
 var lulus: bool = true
 var mp_mode: bool = false
@@ -118,6 +119,7 @@ func _jalan() -> void:
 	add_child(astro)
 	await _tunggu(100)
 	astro.set_meta("local", true)
+	EquipSenjataRef.set_slot_items(astro, {"left_hand": "item_0045", "right_hand": "item_0044"})
 	var sm = astro.get_node("StateMachine")
 	sm.call("tukar_state", sm.get_node("AngkasaState"))
 	await _tunggu(80)

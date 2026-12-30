@@ -1446,7 +1446,7 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 		_klien[id]["kapal_id"] = 0
 		_klien[id]["lokasi"] = POS_RESPAWN
 		_klien[id]["state"] = "base"
-		_klien[id]["lombong"] = {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""}
+		_klien[id]["lombong"] = {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "alat": false}
 		_kotor = true
 		if has_method("_reset_mayat_jika_jauh"):
 			call("_reset_mayat_jika_jauh", id)

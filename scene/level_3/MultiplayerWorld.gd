@@ -865,7 +865,7 @@ func _kemas_kini_harvest_mayat() -> void:
 	if bool(vital.get("mati", false)):
 		_set_meta_harvest_tempatan(pemain, null)
 		return
-	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
+	if not EquipSenjataRef.boleh_aksi_tangan(pemain, "harvest"):
 		_sentuh_mayat.clear()
 		_set_meta_harvest_tempatan(pemain, null)
 		return
@@ -899,6 +899,8 @@ func _kemas_kini_harvest_mayat() -> void:
 		var sela := 1.0
 		if mayat.get("sela_harvest") != null:
 			sela = maxf(float(mayat.get("sela_harvest")), 0.1)
+		var guna_alat: bool = EquipSenjataRef.tangan_untuk_aksi(pemain, "harvest") != ""
+		sela = EquipSenjataRef.sela_aksi(sela, guna_alat)
 		var bila := float(_sentuh_mayat.get(id, -1.0))
 		if bila < 0.0:
 			# Sentuhan pertama: hantar serta-merta.
@@ -914,7 +916,7 @@ func _kemas_kini_harvest_mayat() -> void:
 ## dan meteorit yang sedang disentuhnya. Pemain lain memakai nilai ini untuk
 ## memainkan kesan meteorit (bercahaya api, retak, bergegar).
 func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
-	var kosong := {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "meteorit": 0, "x": 0.0, "y": 0.0}
+	var kosong := {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "meteorit": 0, "x": 0.0, "y": 0.0, "alat": false}
 	if _dalam_kapal(pemain):
 		for kapal in get_tree().get_nodes_in_group("Spaceship"):
 			if not is_instance_valid(kapal) or kapal.get_meta("dari_server", false):
@@ -933,7 +935,7 @@ func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
 	# Pemain berjalan kaki di angkasa: melombong meteorit yang bersentuhan.
 	if _state_pemain(pemain) != "angkasa":
 		return kosong
-	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+	if not EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong"):
 		return kosong
 	var met := _meteorit_disentuh_pemain(pemain)
 	if met == "":
@@ -946,6 +948,7 @@ func _keadaan_lombong_sendiri(pemain: Node2D) -> Dictionary:
 		"hidup": true, "menyentuh": true, "warna": "", "warna_alur": "",
 		"meteorit": int(met),
 		"x": pemain.global_position.x, "y": pemain.global_position.y,
+		"alat": EquipSenjataRef.tangan_untuk_aksi(pemain, "lombong") != "",
 	}
 
 ## Bot/pemain headless menanda dirinya sedang melombong (bukan sentuhan fizik).
@@ -957,7 +960,7 @@ func _ada_penanda_bot(pemain: Node2D) -> bool:
 ## server sahaja (mesej "dunia" dan "drop").
 func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 	if pemain == null or not is_instance_valid(pemain) \
-			or not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+			or not EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong"):
 		return
 	var met = _meteorit.get(id_met)
 	if met == null or not is_instance_valid(met):
@@ -967,7 +970,9 @@ func _ketuk_meteorit_tempatan(pemain: Node2D, id_met: String) -> void:
 		return
 	var masa: float = Time.get_ticks_msec() / 1000.0
 	var akhir: float = float(pemain.get_meta("masa_ketuk_meteorit", 0.0))
-	if masa - akhir < 1.0:
+	var guna_alat: bool = EquipSenjataRef.tangan_untuk_aksi(pemain, "lombong") != ""
+	var sela: float = EquipSenjataRef.sela_aksi(1.0, guna_alat)
+	if masa - akhir < sela:
 		return
 	pemain.set_meta("masa_ketuk_meteorit", masa)
 	var hp_semasa := int(met.get("hp")) if met.get("hp") != null else 10
@@ -994,9 +999,9 @@ func _jejari_badan_pemain(pemain: Node2D) -> float:
 	return 6.0
 
 func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
-	# Syarat sama tepat dengan SP dan harvest: Drill di tangan + bentuk +
-	# margin detection + arah hadap +/- 60 darjah.
-	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+	# Syarat sama tepat dengan SP dan harvest: Drill di tangan atau tangan
+	# kosong + bentuk + margin detection + arah hadap +/- 60 darjah.
+	if not EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong"):
 		return false
 	if SuluhanRef.aksi_disekat_gelap(pemain, met.global_position, met):
 		SuluhanRef.tunjuk_tolak(pemain, "lombong", met.global_position)
@@ -1074,7 +1079,7 @@ func _kemas_kini_lapisan_pemain_jauh(nod, dalam_kapal: bool) -> void:
 func _lombong_sama(a, b) -> bool:
 	if typeof(a) != TYPE_DICTIONARY or typeof(b) != TYPE_DICTIONARY:
 		return false
-	for k in ["hidup", "menyentuh", "warna", "warna_alur", "meteorit"]:
+	for k in ["hidup", "menyentuh", "warna", "warna_alur", "meteorit", "alat"]:
 		if a.get(k, null) != b.get(k, null):
 			return false
 	return true
@@ -2231,7 +2236,8 @@ func _main_kesan_mayat_harvest(data: Dictionary) -> void:
 	var oleh := str(int(data.get("oleh", 0)))
 	# Kapal lombong menuai mayat: tiada animasi atau bunyi kapak pemain.
 	var oleh_kapal: bool = int(data.get("kapal", 0)) > 0
-	if not oleh_kapal:
+	var guna_alat: bool = bool(data.get("alat", true))
+	if not oleh_kapal and guna_alat:
 		# Pemain jauh MP: papar animasi pickaxe yang sama untuk tempoh ketukan.
 		if oleh != "" and oleh != "0" and oleh != str(NetworkManager.user_id):
 			var jauh = _pemain_jauh.get(oleh)
@@ -2377,6 +2383,8 @@ func _lombong_berjalan_kaki(l: Dictionary) -> bool:
 	if not bool(l.get("hidup", false)) or not bool(l.get("menyentuh", false)):
 		return false
 	if str(l.get("warna", "")) != "" or str(l.get("warna_alur", "")) != "":
+		return false
+	if not bool(l.get("alat", true)):
 		return false
 	return int(l.get("meteorit", 0)) != 0
 
@@ -4888,7 +4896,7 @@ func _kemas_kini_harvest_sarang() -> void:
 	var vital: Dictionary = NetworkManager.vital_tersimpan
 	if bool(vital.get("mati", false)):
 		return
-	if not EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
+	if not EquipSenjataRef.boleh_aksi_tangan(pemain, "harvest"):
 		_sentuh_sarang.clear()
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
@@ -4910,6 +4918,8 @@ func _kemas_kini_harvest_sarang() -> void:
 		var sela := 1.0
 		if sarang.get("sela_harvest") != null:
 			sela = maxf(float(sarang.get("sela_harvest")), 0.1)
+		var guna_alat: bool = EquipSenjataRef.tangan_untuk_aksi(pemain, "harvest") != ""
+		sela = EquipSenjataRef.sela_aksi(sela, guna_alat)
 		var bila := float(_sentuh_sarang.get(id, -1.0))
 		if bila < 0.0:
 			_sentuh_sarang[id] = sekarang + sela + 0.05

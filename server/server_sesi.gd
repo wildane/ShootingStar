@@ -188,7 +188,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"putus": false, "putus_masa": 0,
 		"email": "", "masa_mula": Time.get_ticks_msec(),
 		"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
-		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
+		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "alat": false},
 		"vital_masa": 0.0,
 		"drone": -1,
 		"drone_cooldown": 0.0,
@@ -943,6 +943,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						"meteorit": int(l.get("meteorit", 0)),
 						"x": float(l.get("x", 0.0)),
 						"y": float(l.get("y", 0.0)),
+						"alat": bool(l.get("alat", true)),
 					}
 		"nama":
 			if _klien.has(id):

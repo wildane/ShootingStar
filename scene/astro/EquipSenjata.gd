@@ -294,9 +294,39 @@ static func tangan_untuk_aksi(pemain: Node, aksi: String) -> String:
 	return ""
 
 ## Benar bila pemain ada alat yang diwajibkan untuk aksi ini di salah satu
-## tangan. Dipakai oleh semua laluan trigger berkongsi SP/MP/bot/kapal.
+## tangan. Dipakai untuk semakan alat khusus (kapak tidak boleh lombong dan
+## Drill tidak boleh harvest).
 static func ada_alat_untuk_aksi(pemain: Node, aksi: String) -> bool:
 	return tangan_untuk_aksi(pemain, aksi) != ""
+
+## Benar bila pemain boleh buat aksi tangan: ada alat yang betul, ATAU ada
+## sekurang-kurangnya satu tangan kosong. Kapak + Gun (tangan penuh tanpa
+## Drill) kekal tidak boleh lombong; Drill + Gun tidak boleh harvest.
+static func boleh_aksi_tangan(pemain: Node, aksi: String) -> bool:
+	if dalam_kapal(pemain) or _pemain_mati(pemain):
+		return false
+	if _id_untuk_aksi(aksi) == "":
+		return false
+	if tangan_untuk_aksi(pemain, aksi) != "":
+		return true
+	return tangan_kosong_dari_map(slot_items(pemain))
+
+## Selang ketukan: tangan kosong 2x lebih lama daripada alat.
+static func sela_aksi(sela_alat: float, guna_alat: bool) -> float:
+	var sela: float = maxf(sela_alat, 0.0)
+	return sela if guna_alat else sela * 2.0
+
+## Jumlah drop untuk satu ketukan: alat dapat penuh (termasuk bonus modul),
+## tangan kosong dapat separuh dibundar bawah, minimum 1.
+static func jumlah_drop_untuk_aksi(banyak_drop_alat: int, guna_alat: bool) -> int:
+	var asas: int = maxi(banyak_drop_alat, 1)
+	if guna_alat:
+		return asas
+	return maxi(1, int(floor(float(asas) / 2.0)))
+
+## Alias khusus untuk tangan kosong: 1->1, 3->1, 4->2.
+static func jumlah_drop_tangan_kosong(banyak_drop_alat: int) -> int:
+	return jumlah_drop_untuk_aksi(banyak_drop_alat, false)
 
 ## Benar bila sekurang-kurangnya satu tangan kosong (Left Hand atau Right
 ## Hand). Tangan lagi satu bebas memegang Flashlight/alat lain.

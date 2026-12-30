@@ -108,7 +108,7 @@ func _process(delta: float) -> void:
 			_pemain_harvest = null
 			_alat_sedia = false
 			_masa = 0.0
-		elif not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_harvest, "harvest"):
+		elif not EquipSenjataRef.boleh_aksi_tangan(_pemain_harvest, "harvest"):
 			_alat_sedia = false
 			_masa = 0.0
 		elif SuluhanRef.aksi_disekat_gelap(_pemain_harvest, global_position, self):
@@ -122,7 +122,9 @@ func _process(delta: float) -> void:
 				harvest()
 			else:
 				_masa += delta
-				if _masa >= sela_harvest:
+				var guna_alat: bool = EquipSenjataRef.tangan_untuk_aksi(_pemain_harvest, "harvest") != ""
+				var sela: float = EquipSenjataRef.sela_aksi(sela_harvest, guna_alat)
+				if _masa >= sela:
 					_masa = 0.0
 					harvest()
 
@@ -271,7 +273,17 @@ func _habis() -> void:
 	# Server beri 3 drop kepada pemain yang menghabiskan madu (lihat
 	# server_lebah._lombong_sarang); DropComponent tempatan hanya singleplayer.
 	if drop != null and drop.has_method("trigger_drop") and not _mod_server():
-		for i in 3:
+		var guna_alat: bool = true
+		var p: Node = _pemain_harvest
+		if p == null or not is_instance_valid(p):
+			for calon in get_tree().get_nodes_in_group("Player"):
+				if is_instance_valid(calon) and bool(calon.get_meta("local", true)):
+					p = calon
+					break
+		if p != null and is_instance_valid(p):
+			guna_alat = EquipSenjataRef.tangan_untuk_aksi(p, "harvest") != ""
+		var jumlah_drop: int = EquipSenjataRef.jumlah_drop_untuk_aksi(3, guna_alat)
+		for i in jumlah_drop:
 			drop.trigger_drop()
 	_semak_ratu()
 	emit_signal("madu_habis")
@@ -354,8 +366,9 @@ func _on_masuk(target: Node2D) -> void:
 	_pemain_di_dalam = true
 	_pemain_harvest = target
 	_masa = 0.0
-	_alat_sedia = EquipSenjataRef.ada_alat_untuk_aksi(target, "harvest")
-	# Ketukan pertama serta-merta bila ada Pickaxe, sama macam meteorit.
+	_alat_sedia = EquipSenjataRef.boleh_aksi_tangan(target, "harvest")
+	# Ketukan pertama serta-merta bila ada Pickaxe atau tangan kosong, sama
+	# macam meteorit.
 	if _alat_sedia:
 		harvest()
 

@@ -541,40 +541,56 @@ func _sedut_radar() -> void:
 		if int(h["indeks"]) >= bahagian.size():
 			_radar_hantar.erase(id)
 
-## Benar bila klien ada alat wajib untuk aksi ("lombong" = Drill,
-## "harvest" = Pickaxe) dalam Left Hand atau Right Hand mengikut rekod server.
-func _klien_ada_alat_untuk_aksi(id_klien: int, aksi: String) -> bool:
+## Slot tangan yang memegang alat sah untuk aksi ("lombong" = Drill,
+## "harvest" = Pickaxe) mengikut rekod server, atau "" bila tiada.
+func _klien_slot_alat_untuk_aksi(id_klien: int, aksi: String) -> String:
 	if not _klien.has(id_klien):
-		return false
+		return ""
 	var rekod = _klien[id_klien]
 	if typeof(rekod) != TYPE_DICTIONARY:
-		return false
+		return ""
 	if bool((rekod as Dictionary).get("dalam_kapal", false)):
-		return false
+		return ""
 	if has_method("_kapal_klien_dalam_kapal") and bool(call("_kapal_klien_dalam_kapal", id_klien)):
-		return false
+		return ""
 	var tw = (rekod as Dictionary).get("tool_weapon", {})
 	if typeof(tw) != TYPE_DICTIONARY:
-		return false
+		return ""
 	var id_alat := ""
 	if aksi == "lombong":
 		id_alat = "item_0045"
 	elif aksi == "harvest":
 		id_alat = "item_0044"
 	else:
-		return false
+		return ""
 	var slot_tangan := ""
 	if str((tw as Dictionary).get("left_hand", "")) == id_alat:
 		slot_tangan = "left_hand"
 	elif str((tw as Dictionary).get("right_hand", "")) == id_alat:
 		slot_tangan = "right_hand"
 	if slot_tangan == "":
-		return false
+		return ""
 	var peta = (rekod as Dictionary).get("tool_weapon_dura", {})
 	if typeof(peta) == TYPE_DICTIONARY and DurabilityRef.ada(id_alat):
 		if int((peta as Dictionary).get(slot_tangan, 100)) <= 0:
-			return false
-	return true
+			return ""
+	return slot_tangan
+
+## Benar bila klien ada alat khusus untuk aksi dalam Left Hand atau Right Hand.
+## Kekal alat-sahaja: digunakan untuk semakan yang tidak membenarkan tangan
+## kosong (contoh ketukan gerudi ke mob); kapak tidak boleh lombong dan Drill
+## tidak boleh harvest.
+func _klien_ada_alat_untuk_aksi(id_klien: int, aksi: String) -> bool:
+	return _klien_slot_alat_untuk_aksi(id_klien, aksi) != ""
+
+## Benar bila klien boleh buat aksi tangan: ada alat betul ATAU satu tangan
+## kosong. Dalam kapal sentiasa false. Sama dengan EquipSenjata.boleh_aksi_tangan.
+func _klien_boleh_aksi_tangan(id_klien: int, aksi: String) -> bool:
+	if aksi != "lombong" and aksi != "harvest":
+		return false
+	if _klien_slot_alat_untuk_aksi(id_klien, aksi) != "":
+		return true
+	return _klien_ada_tangan_kosong(id_klien)
 
 ## Benar bila klien berjalan kaki (bukan dalam kapal) dan sekurang-kurangnya
 ## satu tangan kosong mengikut rekod server. Logik sama dengan

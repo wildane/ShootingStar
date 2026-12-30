@@ -92,13 +92,16 @@ func _process(delta: float) -> void:
 	if is_being_mined:
 		_gegar_kuat = maxf(_gegar_kuat, GEGAR_LOMBONG)
 		mine_timer += delta
-		if mine_timer >= SELANG_KETUKAN:
+		var tangan_tool: String = ""
+		if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
+			tangan_tool = EquipSenjataRef.tangan_untuk_aksi(_pemain_sentuh, "lombong")
+		var sela: float = EquipSenjataRef.sela_aksi(SELANG_KETUKAN, tangan_tool != "")
+		if mine_timer >= sela:
 			mine_timer = 0.0
 			if _pemain_sentuh != null and is_instance_valid(_pemain_sentuh):
-				var tangan_g: String = EquipSenjataRef.tangan_untuk_aksi(_pemain_sentuh, "lombong")
-				if tangan_g != "":
-					DurabilityRef.kurangkan_alat(_pemain_sentuh, tangan_g, 1)
-					if not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_sentuh, "lombong"):
+				if tangan_tool != "":
+					DurabilityRef.kurangkan_alat(_pemain_sentuh, tangan_tool, 1)
+					if not EquipSenjataRef.boleh_aksi_tangan(_pemain_sentuh, "lombong"):
 						_henti_melombong(_pemain_sentuh)
 						return
 			take_damage()
@@ -132,7 +135,7 @@ func _kemas_kini_lombong_pemain() -> void:
 			_henti_melombong(null)
 		return
 	if BentukLombongRef.pemain_mengadap_lombong(pemain, self) \
-			and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "lombong"):
+			and EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong"):
 		if SuluhanRef.aksi_disekat_gelap(pemain, global_position, self):
 			if is_being_mined:
 				_henti_melombong(pemain)

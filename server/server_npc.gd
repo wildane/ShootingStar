@@ -37,7 +37,7 @@ func _mula_npc_dunia() -> void:
 		"putus": false, "putus_masa": 0,
 		"email": EMAIL_NPC, "masa_mula": Time.get_ticks_msec(),
 		"masa_aktiviti": Time.get_ticks_msec(), "menunggu_pong": false,
-		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": ""},
+		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "alat": false},
 		"vital_masa": 0.0, "drone": -1, "drone_cooldown": 0.0,
 		"dalam_kapal": false, "aurora": 0, "peralatan": {},
 		"mayat_id": 0, "mayat_masa": 0.0, "sarang_id": 0, "sarang_masa": 0.0,

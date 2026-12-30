@@ -145,7 +145,9 @@ func _process(delta: float) -> void:
 		return
 	_masa += delta
 	var faktor_speed: float = clampf(SkillRef.darab_tempatan("harvest_speed"), 0.2, 2.0)
-	if _masa >= sela_harvest / faktor_speed:
+	var guna_alat: bool = EquipSenjataRef.tangan_untuk_aksi(_pemain_harvest, "harvest") != ""
+	var sela: float = EquipSenjataRef.sela_aksi(sela_harvest / faktor_speed, guna_alat)
+	if _masa >= sela:
 		_masa = 0.0
 		harvest()
 
@@ -176,7 +178,7 @@ func _kemas_kini_pemain_harvest() -> void:
 		if not _ialah_pemain(pemain):
 			continue
 		if BentukLombongRef.pemain_boleh_lombong(pemain, self) \
-				and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
+				and EquipSenjataRef.boleh_aksi_tangan(pemain, "harvest"):
 			if SuluhanRef.aksi_disekat_gelap(pemain, global_position, self):
 				SuluhanRef.tunjuk_tolak(pemain, "harvest", global_position)
 				continue
@@ -223,6 +225,8 @@ func _mula_apung() -> void:
 func _tanda_ketukan_alat_pemain(pemain: Node) -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		return
+	if EquipSenjataRef.tangan_untuk_aksi(pemain, "harvest") == "":
+		return
 	var alat = pemain.get_node_or_null("SpriteAlat")
 	if alat != null and alat.has_method("tanda_ketukan"):
 		alat.call("tanda_ketukan")
@@ -236,7 +240,7 @@ func harvest() -> void:
 	if get_meta("dari_server", false) or NetworkManager.mod_server:
 		return
 	if _pemain_harvest != null and is_instance_valid(_pemain_harvest) \
-			and not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_harvest, "harvest"):
+			and not EquipSenjataRef.boleh_aksi_tangan(_pemain_harvest, "harvest"):
 		_lepas_meta_pemain(_pemain_harvest)
 		_pemain_harvest = null
 		_pemain_di_dalam = false
@@ -268,9 +272,13 @@ func harvest() -> void:
 	_sesi_baru = false
 	var drop := get_node_or_null("DropComponent")
 	if drop != null and drop.has_method("trigger_drop"):
+		var guna_alat: bool = true
+		if _pemain_harvest != null and is_instance_valid(_pemain_harvest):
+			guna_alat = EquipSenjataRef.tangan_untuk_aksi(_pemain_harvest, "harvest") != ""
 		var banyak_drop: int = 1
 		banyak_drop += SkillRef.bilangan_drop_bonus(SkillRef.nilai_tempatan("hunting_drop"), randf()) - 1
 		banyak_drop += SkillRef.bilangan_drop_bonus(SkillRef.nilai_tempatan("harvest_yield"), randf()) - 1
+		banyak_drop = EquipSenjataRef.jumlah_drop_untuk_aksi(banyak_drop, guna_alat)
 		drop.trigger_drop(banyak_drop)
 	var sm_skill = get_node_or_null("/root/SkillManager")
 	if sm_skill != null:

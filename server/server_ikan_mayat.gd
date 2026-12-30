@@ -58,7 +58,7 @@ func _reset_mayat_jika_jauh(id: int) -> void:
 func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	if not _klien.has(id_klien) or id_mayat <= 0:
 		return
-	if not _klien_ada_alat_untuk_aksi(id_klien, "harvest"):
+	if not _klien_boleh_aksi_tangan(id_klien, "harvest"):
 		return
 	var klien: Dictionary = _klien[id_klien]
 	if not bool(klien.get("siap", false)):
@@ -82,10 +82,12 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	if not _dalam_jidar_harvest_server(pos, mayat):
 		return
 	var sekarang := Time.get_ticks_msec() / 1000.0
+	var guna_alat: bool = _klien_slot_alat_untuk_aksi(id_klien, "harvest") != ""
 	var sela := 1.0
 	if mayat.get("sela_harvest") != null:
 		sela = maxf(float(mayat.get("sela_harvest")), 0.1)
-	sela = sela / clampf(_skill_darab_email(email, "harvest_speed"), 0.2, 2.0)
+	sela = EquipSenjataRef.sela_aksi(
+		sela / clampf(_skill_darab_email(email, "harvest_speed"), 0.2, 2.0), guna_alat)
 	if int(klien.get("mayat_id", 0)) == id_mayat:
 		var masa_lepas := sekarang - float(klien.get("mayat_masa", 0.0))
 		if masa_lepas < sela:
@@ -103,7 +105,8 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 		racun = maxi(int(mayat.get("racun_ketuk")), 0)
 	if not mayat.has_method("harvest_server"):
 		return
-	_dur_turun_alat_tangan(id_klien, "item_0044", 1)
+	if guna_alat:
+		_dur_turun_alat_tangan(id_klien, "item_0044", 1)
 	# Bunyi "lombong" dan "pecah" sudah dimainkan klien melalui kesan mayat_harvest.
 	_dengan_bunyi_senyap(["lombong", "pecah"], func(): mayat.call("harvest_server"))
 	klien["mayat_id"] = id_mayat
@@ -117,12 +120,13 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 		"type": "kesan", "kesan": "mayat_harvest",
 		"id": id_mayat, "baki": baki_baru,
 		"x": pos_mayat.x, "y": pos_mayat.y,
-		"oleh": id_klien, "sela_harvest": sela,
+		"oleh": id_klien, "sela_harvest": sela, "alat": guna_alat,
 	})
 	if not drop.is_empty():
 		var jumlah_h: int = 1
 		jumlah_h += SkillRef.bilangan_drop_bonus(_skill_nilai_email(email, "hunting_drop"), randf()) - 1
 		jumlah_h += SkillRef.bilangan_drop_bonus(_skill_nilai_email(email, "harvest_yield"), randf()) - 1
+		jumlah_h = EquipSenjataRef.jumlah_drop_untuk_aksi(jumlah_h, guna_alat)
 		_inventori_tambah(email, drop, jumlah_h)
 		_hantar_inventori(id_klien)
 		_hantar(id_klien, {

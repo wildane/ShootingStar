@@ -4,5 +4,5 @@ extends Area2D
 @export var id_barang : String = "item_0044"
 @export var nama_barang : String = "Steel Pickaxe"
 @export var category : String = "Tool"
-@export_multiline var description : String = "A hand tool crafted at the Fabricator from steel. Equip it in Left Hand or Right Hand to harvest."
+@export_multiline var description : String = "Harvests corpses."
 @export var ikon_barang : Texture2D

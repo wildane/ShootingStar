@@ -243,8 +243,9 @@ func _hantar_dunia() -> void:
 ## dapat satu drop ikut komponen drop meteorit itu (atau tiada bila HP 0 /
 ## meteorit tiada / meteorit tiada drop).
 func _lombong_meteorit(id_klien: int, id_met: int) -> void:
-	if not _klien_ada_alat_untuk_aksi(id_klien, "lombong"):
+	if not _klien_boleh_aksi_tangan(id_klien, "lombong"):
 		return
+	var guna_alat: bool = _klien_slot_alat_untuk_aksi(id_klien, "lombong") != ""
 	if _dunia == null or not is_instance_valid(_dunia) or id_met <= 0:
 		return
 	var bekas := _dunia.get_node_or_null("MeteoriteSpawnerContainer")
@@ -264,7 +265,8 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			var hp_sebelum := int(m.get("hp"))
 			if hp_sebelum <= 0:
 				return
-			_dur_turun_alat_tangan(id_klien, "item_0045", 1)
+			if guna_alat:
+				_dur_turun_alat_tangan(id_klien, "item_0045", 1)
 			# Posisi dunia objek diambil sebelum destroy() membuang nod; klien
 			# perlukan x/y ini untuk meletakkan popup "+N" pada objek sebenar.
 			var pos_met: Vector2 = (m as Node2D).global_position
@@ -292,7 +294,7 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 			elif id_drop_skill == "item_0002":
 				kunci_mine = "meteorite_ice"
 			_skill_catat_klien(id_klien, "mine_ore", 1, kunci_mine)
-			var jumlah_drop := 1
+			var jumlah_drop: int = EquipSenjataRef.jumlah_drop_untuk_aksi(1, guna_alat)
 			# Server pemilik inventori: sebagai tambahan kpd drop, item juga
 			# disimpan dalam inventori pemilik email (ikut join), kemudian
 			# inventori baharu dihantar supaya paparan klien segerak.

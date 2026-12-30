@@ -170,6 +170,7 @@ func _jalan() -> void:
 
 	# Modul sama boleh tukar kepada aksi lombong (tanpa logik baharu).
 	alat.set("mod_aksi", "lombong")
+	EquipSenjataRef.set_slot_items(astro, {"right_hand": "item_0045"})
 	var batu_tanda := Node2D.new()
 	add_child(batu_tanda)
 	astro.set_meta("batu_lombong_aktif", batu_tanda)
@@ -181,6 +182,7 @@ func _jalan() -> void:
 	_semak(not alat.visible and spr_angkasa.visible,
 		"H9b: mod_aksi lombong pulihkan sprite asal bila berhenti")
 	alat.set("mod_aksi", "harvest")
+	EquipSenjataRef.set_slot_items(astro, {"right_hand": "item_0044"})
 	mayat_tanda.queue_free()
 	batu_tanda.queue_free()
 
