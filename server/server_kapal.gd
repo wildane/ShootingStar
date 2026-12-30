@@ -1594,7 +1594,11 @@ func _kapal_scrap(id: int, data: Dictionary) -> void:
 		return
 	if has_method("_kapal_dalam_kilang_server") and bool(call("_kapal_dalam_kilang_server", pos_kapal)):
 		return
-	if SuluhanRef.server_tolak_aksi_gelap(self, id, "scrap", pos_kapal):
+	var nod_sasaran: Node = null
+	var nod_kapal = _kapal_nod.get(kid)
+	if nod_kapal is Node and is_instance_valid(nod_kapal):
+		nod_sasaran = nod_kapal as Node
+	if SuluhanRef.server_tolak_aksi_gelap(self, id, "scrap", pos_kapal, nod_sasaran):
 		return
 	k["scrap"] = true
 	k["scrap_masa"] = MASA_SCRAP_KAPAL

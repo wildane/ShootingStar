@@ -603,7 +603,7 @@ func _senjata_dilepas() -> void:
 
 
 func _togol_alat_lombong() -> void:
-	if not _alat_aktif and SuluhanRef.aksi_disekat_gelap(self, global_position):
+	if not _alat_aktif and SuluhanRef.aksi_disekat_gelap(self, global_position, self):
 		var pemandu := get_tree().get_first_node_in_group("Player") as Node2D
 		if pemandu != null and is_instance_valid(pemandu):
 			SuluhanRef.tunjuk_tolak(pemandu, "lombong", global_position)
@@ -656,7 +656,7 @@ func _kemas_kini_senjata(delta: float) -> void:
 		_set_gerudi_aktif(false)
 		return
 	# Kawasan gelap TheAquaHusk: drill/gali batu disekat sepenuhnya.
-	if SuluhanRef.aksi_disekat_gelap(self, global_position):
+	if SuluhanRef.aksi_disekat_gelap(self, global_position, self):
 		if _sasaran_lombong != null:
 			_hentikan_gegar_sasaran()
 		_sasaran_lombong = null
@@ -991,7 +991,7 @@ func _cari_bahan_lombong() -> Node2D:
 			elif not ("hp" in calon):
 				continue
 			var objek := calon as Node2D
-			if SuluhanRef.aksi_disekat_gelap(self, objek.global_position):
+			if SuluhanRef.aksi_disekat_gelap(self, objek.global_position, objek):
 				continue
 			if global_position.distance_to(objek.global_position) > _jarak_semak():
 				continue

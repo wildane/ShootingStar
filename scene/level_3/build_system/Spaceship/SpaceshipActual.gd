@@ -1655,7 +1655,7 @@ func _on_scrap() -> void:
 		return
 	var pemain_scrap := get_tree().get_first_node_in_group("Player") as Node2D
 	if pemain_scrap != null and is_instance_valid(pemain_scrap) \
-			and SuluhanRef.tolak_jika_gelap(pemain_scrap, "scrap", global_position):
+			and SuluhanRef.tolak_jika_gelap(pemain_scrap, "scrap", global_position, self):
 		return
 	if _dalam_kilang():
 		_segarkan_butang()

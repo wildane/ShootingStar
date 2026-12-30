@@ -76,7 +76,7 @@ func _lombong_mayat(id_klien: int, id_mayat: int) -> void:
 	var mayat := _cari_mayat_server(id_mayat)
 	if mayat == null:
 		return
-	if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "harvest", mayat.global_position):
+	if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "harvest", mayat.global_position, mayat as Node):
 		return
 	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
 	if not _dalam_jidar_harvest_server(pos, mayat):

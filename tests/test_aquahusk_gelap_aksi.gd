@@ -2,8 +2,11 @@ extends Node2D
 
 ## Ujian headless peraturan kawasan gelap TheAquaHusk:
 ## - Tembak mob hanya kena bila mob dalam suluhan Flashlight.
-## - Harvest/scrap/lombong disekat dalam gelap walaupun sasaran disuluh,
-##   kecuali Broken Wall Console yang disuluh Flashlight atau lampu Gun (SP & MP).
+## - Harvest/scrap/lombong disekat bila benar-benar gelap (tiada lampu atau
+##   sasaran di luar suluhan), tetapi dibenarkan bila disuluh Flashlight atau
+##   lampu Gun (mana-mana tangan, walaupun tangan lagi satu pegang Pickaxe/Drill;
+##   tiada syarat tangan kosong untuk aksi umum). Broken Wall Console pula
+##   disuluh Flashlight/lampu Gun atau bulatan cahaya 35.2 px keliling pemain.
 ## - Ambil item/beg dan panel BegBarang/Storage masih boleh dibuka.
 ## - SP dan server MP guna logik sama (server tolak + status_popup).
 ## - Pemain di luar kawasan gelap kekal boleh menembak/melombong seperti biasa.
@@ -94,6 +97,14 @@ func _ada_popup_gelap() -> bool:
 		akar = self
 	for n in akar.find_children("*", "Label", true, false):
 		if n is Label and str((n as Label).text).to_lower().contains("gelap"):
+			return true
+	return false
+
+
+func _ada_popup_dalam_mesej(ws: WsPalsu, kata: String) -> bool:
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains(kata):
 			return true
 	return false
 
@@ -291,64 +302,141 @@ func _uji_sp() -> void:
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(30)
 
-	# Harvest mayat disekat.
-	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_PICKAXE})
+	# Harvest mayat: tanpa lampu disekat + popup.
+	EquipRef.set_slot_items(_pemain, {"left_hand": "", "right_hand": ID_PICKAXE})
 	await _tunggu(30)
+	_kemas_kawasan()
 	var mayat := MAYAT_HUSK.instantiate() as Node2D
-	mayat.set("jumlah_harvest", 2)
+	mayat.set("had_harvest", 0)
+	mayat.set("jumlah_harvest", 5)
 	mayat.set("masa_muncul", 0.0)
 	add_child(mayat)
 	mayat.global_position = Vector2(200.0, 240.0)
 	mayat.set_process(false)
 	mayat.set("_pemain_harvest", _pemain)
 	await _tunggu(20)
+	_pemain.remove_meta("suluhan_tolak_masa")
 	var baki_m := int(mayat.call("baki_harvest"))
 	mayat.call("harvest")
-	_semak(int(mayat.call("baki_harvest")) == baki_m,
-		"SP12: harvest mayat dalam gelap disekat")
+	_semak(int(mayat.call("baki_harvest")) == baki_m \
+			and _pemain.has_meta("suluhan_tolak_masa") and _ada_popup_gelap(),
+		"SP12: harvest mayat tanpa lampu disekat + popup merah gelap")
+
+	# Flashlight + Pickaxe (dua tangan penuh, tiada tangan kosong): dibenarkan.
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_PICKAXE})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var baki_fl := int(mayat.call("baki_harvest"))
+	mayat.call("harvest")
+	_semak(int(mayat.call("baki_harvest")) == baki_fl - 1 \
+			and not _pemain.has_meta("suluhan_tolak_masa"),
+		"SP12b: harvest mayat dengan Flashlight + Pickaxe dibenarkan (baki -1, tiada popup)")
+
+	# Lampu Gun kanan + Pickaxe kiri (lampu di tangan lain, dua tangan penuh).
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_PICKAXE, "right_hand": ID_GUN},
+		{"right_hand": _data_gun_lampu()})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var baki_gl := int(mayat.call("baki_harvest"))
+	mayat.call("harvest")
+	_semak(bool(_kaw.get("lampu_menyala")) and str(_kaw.get("_sumber_jenis")) == "gun" \
+			and int(mayat.call("baki_harvest")) == baki_gl - 1 \
+			and not _pemain.has_meta("suluhan_tolak_masa"),
+		"SP12c: harvest mayat dengan lampu Gun kanan + Pickaxe kiri dibenarkan (baki -1)")
 	mayat.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(20)
 
-	# Harvest sarang lebah disekat.
+	# Harvest sarang lebah: tanpa lampu disekat; disuluh Flashlight dibenarkan.
+	EquipRef.set_slot_items(_pemain, {"left_hand": "", "right_hand": ID_PICKAXE})
+	await _tunggu(30)
+	_kemas_kawasan()
 	var sarang := SARANG_SCRIPT.new() as Node2D
 	add_child(sarang)
 	sarang.global_position = Vector2(200.0, 240.0)
+	sarang.set_process(false)
+	sarang.set_deferred("monitoring", false)
 	sarang.set("_pemain_harvest", _pemain)
 	await _tunggu(20)
+	_pemain.remove_meta("suluhan_tolak_masa")
 	var madu_awal := int(sarang.get("madu"))
 	sarang.call("harvest")
-	_semak(int(sarang.get("madu")) == madu_awal,
-		"SP13: harvest sarang lebah dalam gelap disekat")
+	_semak(int(sarang.get("madu")) == madu_awal and _pemain.has_meta("suluhan_tolak_masa"),
+		"SP13: harvest sarang lebah tanpa lampu disekat + popup")
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_PICKAXE})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var madu_fl := int(sarang.get("madu"))
+	sarang.call("harvest")
+	_semak(int(sarang.get("madu")) == madu_fl - 1 and not _pemain.has_meta("suluhan_tolak_masa"),
+		"SP13b: harvest sarang lebah dengan Flashlight + Pickaxe dibenarkan (madu -1)")
 	sarang.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(20)
 
-	# Drill meteorit dan batu disekat.
-	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL})
+	# Drill meteorit: tanpa lampu disekat; disuluh Flashlight/lampu Gun dibenarkan.
+	EquipRef.set_slot_items(_pemain, {"left_hand": "", "right_hand": ID_DRILL})
 	await _tunggu(30)
+	_kemas_kawasan()
 	var meteor := METEOR.instantiate() as Node2D
 	add_child(meteor)
 	meteor.global_position = Vector2(200.0, 260.0)
 	meteor.set_physics_process(false)
 	meteor.set("_pemain_sentuh", _pemain)
 	await _tunggu(20)
+	_pemain.remove_meta("suluhan_tolak_masa")
 	var hp_m_awal := int(meteor.get("hp"))
 	meteor.call("take_damage")
-	_semak(int(meteor.get("hp")) == hp_m_awal,
-		"SP14: drill meteorit dalam gelap disekat")
+	_semak(int(meteor.get("hp")) == hp_m_awal and _pemain.has_meta("suluhan_tolak_masa"),
+		"SP14: drill meteorit tanpa lampu disekat + popup")
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var hp_m_sebelum := int(meteor.get("hp"))
+	meteor.call("take_damage")
+	_semak(int(meteor.get("hp")) < hp_m_sebelum and not _pemain.has_meta("suluhan_tolak_masa"),
+		"SP14b: drill meteorit dengan Flashlight + Drill dibenarkan (HP turun)")
+	# Disuluh tetapi sasaran di luar kon: masih gelap -> disekat + popup.
+	meteor.global_position = Vector2(120.0, 200.0)
+	await _tunggu(20)
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var hp_m_luar := int(meteor.get("hp"))
+	meteor.call("take_damage")
+	_semak(int(meteor.get("hp")) == hp_m_luar and _pemain.has_meta("suluhan_tolak_masa"),
+		"SP14c: sasaran di luar suluhan masih disekat + popup")
 	meteor.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(20)
+
+	# Gali batu: tanpa lampu disekat; lampu Gun + Drill (dua tangan penuh) dibenarkan.
+	EquipRef.set_slot_items(_pemain, {"left_hand": "", "right_hand": ID_DRILL})
+	await _tunggu(30)
+	_kemas_kawasan()
 	var batu := BATU_SCRIPT.new() as Node2D
 	add_child(batu)
 	batu.global_position = Vector2(200.0, 260.0)
 	batu.set("_pemain_sentuh", _pemain)
 	await _tunggu(20)
+	_pemain.remove_meta("suluhan_tolak_masa")
 	var hp_b_awal := int(batu.get("hp"))
 	batu.call("take_damage")
-	_semak(int(batu.get("hp")) == hp_b_awal,
-		"SP15: gali batu dalam gelap disekat")
+	_semak(int(batu.get("hp")) == hp_b_awal and _pemain.has_meta("suluhan_tolak_masa"),
+		"SP15: gali batu tanpa lampu disekat + popup")
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_DRILL, "right_hand": ID_GUN},
+		{"right_hand": _data_gun_lampu()})
+	await _tunggu(60)
+	_kemas_kawasan()
+	_pemain.remove_meta("suluhan_tolak_masa")
+	var hp_b_sebelum := int(batu.get("hp"))
+	batu.call("take_damage")
+	_semak(bool(_kaw.get("lampu_menyala")) and str(_kaw.get("_sumber_jenis")) == "gun" \
+			and int(batu.get("hp")) == hp_b_sebelum - 1 \
+			and not _pemain.has_meta("suluhan_tolak_masa"),
+		"SP15b: gali batu dengan lampu Gun kanan + Drill kiri dibenarkan (HP -1)")
 	batu.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(20)
@@ -510,10 +598,32 @@ func _uji_server() -> void:
 		"MP6e: server tolak harvest konsol di luar kon (dan di luar bulatan) tanpa popup merah gelap")
 	# Kembalikan jarak dekat (masih > jejari bulatan 35.2 px) untuk ujian lampu Gun.
 	klien["pos"] = Vector2(200.0, 200.0)
-	# Peraturan umum harvest lain kekal sekat walaupun sasaran disuluh.
+	# Peraturan umum harvest/scrap/lombong: disuluh Flashlight atau lampu Gun
+	# (mana-mana tangan, termasuk bila tangan lagi satu pegang Pickaxe/Drill)
+	# dibenarkan; hanya benar-benar gelap disekat + popup.
 	klien["rot_visual"] = 0.0
-	_semak(SuluhanRef.server_aksi_disekat(srv, klien, konsol.global_position),
-		"MP7: server_aksi_disekat umum kekal sekat harvest lain dalam gelap walaupun disuluh")
+	_semak(not SuluhanRef.server_aksi_disekat(srv, klien, konsol.global_position),
+		"MP7: server_aksi_disekat benarkan harvest disuluh Flashlight")
+	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_PICKAXE}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {}
+	_semak(not SuluhanRef.server_aksi_disekat(srv, klien, Vector2(200.0, 280.0)),
+		"MP7g: Flashlight + Pickaxe (dua tangan penuh) tetap disuluh")
+	klien["tool_weapon"] = {"left_hand": ID_PICKAXE, "right_hand": ID_GUN}
+	klien["tool_weapon_upgrade"] = {"right_hand": {"lamp": true}}
+	klien["tool_weapon_dura"] = {"right_hand": 100}
+	_semak(not SuluhanRef.server_aksi_disekat(srv, klien, Vector2(200.0, 280.0)),
+		"MP7h: lampu Gun kanan + Pickaxe kiri (dua tangan penuh) disuluh")
+	klien["tool_weapon"] = {"left_hand": ID_GUN, "right_hand": ID_DRILL}
+	klien["tool_weapon_upgrade"] = {"left_hand": {"lamp": true}}
+	klien["tool_weapon_dura"] = {"left_hand": 100}
+	_semak(not SuluhanRef.server_aksi_disekat(srv, klien, Vector2(200.0, 280.0)),
+		"MP7h2: lampu Gun kiri + Drill kanan (dua tangan penuh) disuluh")
+	klien["tool_weapon"] = {"left_hand": "", "right_hand": ID_PICKAXE}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {}
+	_semak(SuluhanRef.server_aksi_disekat(srv, klien, Vector2(200.0, 280.0)),
+		"MP7i: tanpa lampu harvest masih disekat")
 
 	# Konsol disuluh lampu Gun: mana-mana tangan yang memegang Gun berlampu.
 	klien["tool_weapon"] = {"left_hand": ID_GUN}
@@ -569,8 +679,12 @@ func _uji_server() -> void:
 	klien["tool_weapon_upgrade"] = {}
 	klien["tool_weapon_dura"] = {}
 
-	# Drill meteorit server ditolak.
+	# Drill meteorit server: disuluh dibenarkan; tanpa lampu ditolak + popup.
+	klien["pos"] = Vector2(200.0, 200.0)
+	klien["rot_visual"] = 0.0
 	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {}
 	var bekas := Node2D.new()
 	bekas.name = "MeteoriteSpawnerContainer"
 	dunia.add_child(bekas)
@@ -588,39 +702,68 @@ func _uji_server() -> void:
 	await _tunggu(20)
 	ws.mesej.clear()
 	srv.call("_lombong_meteorit", 1, 7)
-	var popup_m := false
-	for m in ws.mesej:
-		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
-			popup_m = true
-	_semak(met.hp == 10 and popup_m,
-		"MP8: server tolak drill meteorit dalam gelap + status_popup (HP kekal 10)")
+	var popup_m := _ada_popup_dalam_mesej(ws, "gelap")
+	_semak(met.hp == 8 and not popup_m,
+		"MP8: server benarkan drill meteorit dalam gelap bila disuluh Flashlight (HP 10 -> 8)")
+	# Tanpa lampu: tetap disekat + popup.
+	met.hp = 10
+	klien["tool_weapon"] = {"left_hand": "", "right_hand": ID_DRILL}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {}
+	ws.mesej.clear()
+	srv.call("_lombong_meteorit", 1, 7)
+	_semak(met.hp == 10 and _ada_popup_dalam_mesej(ws, "gelap"),
+		"MP8b: server tolak drill meteorit tanpa lampu + status_popup (HP kekal 10)")
 
-	# Serangan kapak/drill ke mob server juga ditolak.
+	# Serangan kapak/drill ke mob server: disuluh dibenarkan; tanpa lampu ditolak.
+	klien["pos"] = Vector2(200.0, 200.0)
+	klien["rot_visual"] = 0.0
 	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_DRILL}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {}
 	ws.mesej.clear()
 	srv.call("_lombong_musuh", 1, 1, 1.0, false)
-	_semak(mob.hp == 10,
-		"MP9: server tolak aksi lombong ke mob dalam gelap (HP kekal)")
+	_semak(mob.hp < 10 and not _ada_popup_dalam_mesej(ws, "gelap"),
+		"MP9: server benarkan aksi lombong ke mob bila disuluh Flashlight (HP 10 -> %d)" % mob.hp)
+	mob.hp = 10
+	klien["tool_weapon"] = {"left_hand": "", "right_hand": ID_DRILL}
+	klien["tool_weapon_dura"] = {}
+	ws.mesej.clear()
+	srv.call("_lombong_musuh", 1, 1, 1.0, false)
+	_semak(mob.hp == 10 and _ada_popup_dalam_mesej(ws, "gelap"),
+		"MP9b: server tolak aksi lombong ke mob tanpa lampu + status_popup")
 
-	# Server tolak scrap kapal dalam gelap.
+	# Scrap kapal: disuluh Flashlight dibenarkan; tanpa lampu ditolak + popup.
 	var kid := 55
-	srv.set("_kapal", {kid: {
-		"id": kid, "jenis": "kapal_kecil", "x": 200.0, "y": 220.0,
-		"hp": 0.0, "hp_maks": 50.0, "rosak": true, "scrap": false,
+	var kapal_asal := {
+		"id": kid, "jenis": "kapal_kecil", "nama": "KapalUji",
+		"pemilik": email, "x": 200.0, "y": 220.0, "rot": 0.0,
+		"hp": 0.0, "hp_maks": 50.0, "tenaga": 100.0, "tenaga_maks": 100.0,
+		"rosak": true, "rosak_masa": 0.0, "railgun_aktif": false,
+		"alat_aktif": false, "scrap": false,
 		"penunggang": 0, "upgrade": {}, "simpanan": [],
-	}})
+	}
+	var kid2 := 56
+	var kapal_gelap := kapal_asal.duplicate(true)
+	kapal_gelap["id"] = kid2
+	kapal_gelap["nama"] = "KapalUjiGelap"
+	srv.set("_kapal", {kid: kapal_asal, kid2: kapal_gelap})
+	klien["pos"] = Vector2(200.0, 200.0)
+	klien["rot_visual"] = 0.0
 	klien["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	klien["tool_weapon_upgrade"] = {}
+	klien["tool_weapon_dura"] = {}
 	ws.mesej.clear()
 	srv.call("_kapal_scrap", 1, {"kapal": kid})
 	var kapal_k: Dictionary = (srv.get("_kapal") as Dictionary).get(kid, {})
-	var popup_s := false
-	for m in ws.mesej:
-		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("scrap"):
-			popup_s = true
-	_semak(not bool(kapal_k.get("scrap", false)) and popup_s,
-		"MP10: server tolak scrap kapal dalam gelap + status_popup")
+	_semak(bool(kapal_k.get("scrap", false)) and not _ada_popup_dalam_mesej(ws, "scrap"),
+		"MP10: server benarkan scrap kapal disuluh Flashlight")
+	klien["tool_weapon"] = {"left_hand": ID_PICKAXE}
+	ws.mesej.clear()
+	srv.call("_kapal_scrap", 1, {"kapal": kid2})
+	var kapal_g: Dictionary = (srv.get("_kapal") as Dictionary).get(kid2, {})
+	_semak(not bool(kapal_g.get("scrap", false)) and _ada_popup_dalam_mesej(ws, "scrap"),
+		"MP10b: server tolak scrap kapal tanpa lampu + status_popup")
 
 	# Luar kawasan gelap: server benarkan semula.
 	klien["pos"] = Vector2(1000.0, 1000.0)

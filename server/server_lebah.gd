@@ -272,7 +272,7 @@ func _lombong_sarang(id_klien: int, id_sarang: int) -> void:
 	var sarang := _cari_sarang_server(id_sarang)
 	if sarang == null or bool(sarang.get("habis")):
 		return
-	if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "harvest", sarang.global_position):
+	if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "harvest", sarang.global_position, sarang as Node):
 		return
 	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
 	if pos.distance_to(sarang.global_position) > _jarak_sarang_server(sarang):

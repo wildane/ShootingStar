@@ -4,7 +4,8 @@ extends Node2D
 ## - Gun berlampu boleh menembak husk dalam suluhan lampunya sendiri.
 ## - Flashlight di satu tangan + Gun biasa di tangan lain masih menembak.
 ## - Dua Gun, dan tanpa lampu/luar suluhan tetap ditolak.
-## - Harvest/lombong dalam gelap tetap disekat.
+## - Harvest/lombong dalam gelap disekat bila tiada lampu; lampu Gun yang
+##   menyuluh sasaran juga membenarkannya.
 
 const KAWASAN_SCRIPT := preload("res://scene/Area/TheAquaHusk/KegelapanAquaHusk.gd")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
@@ -327,9 +328,9 @@ func _uji_sp_gun_lampu() -> void:
 	var kena: bool = await _tunggu_syarat(900, func(): return mob.hp < hp_awal)
 	_semak(kena and mob.hp < hp_awal,
 		"SP13: peluru lampu Gun beri damage (HP %d -> %d)" % [hp_awal, mob.hp])
-	# Harvest/lombong tetap disekat walaupun lampu Gun menghidupkan kon.
-	_semak(SuluhanRef.aksi_disekat_gelap(_pemain, mob.global_position),
-		"SP14: harvest/lombong kekal disekat dalam gelap walaupun lampu Gun menyala")
+	# Harvest/lombong dibenarkan bila lampu Gun menyuluh sasaran.
+	_semak(not SuluhanRef.aksi_disekat_gelap(_pemain, mob.global_position),
+		"SP14: harvest/lombong dibenarkan bila lampu Gun menyuluh sasaran")
 	if pistol != null:
 		pistol.set_process(false)
 	for p in _senarai_peluru():

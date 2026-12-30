@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 		elif not EquipSenjataRef.ada_alat_untuk_aksi(_pemain_harvest, "harvest"):
 			_alat_sedia = false
 			_masa = 0.0
-		elif SuluhanRef.aksi_disekat_gelap(_pemain_harvest, global_position):
+		elif SuluhanRef.aksi_disekat_gelap(_pemain_harvest, global_position, self):
 			_alat_sedia = false
 			_masa = 0.0
 			SuluhanRef.tunjuk_tolak(_pemain_harvest, "harvest", global_position)
@@ -145,7 +145,7 @@ func harvest() -> void:
 				pemain_kapak = p
 				break
 	if pemain_kapak != null and is_instance_valid(pemain_kapak):
-		if pemain_kapak is Node2D and SuluhanRef.aksi_disekat_gelap(pemain_kapak as Node2D, global_position):
+		if pemain_kapak is Node2D and SuluhanRef.aksi_disekat_gelap(pemain_kapak as Node2D, global_position, self):
 			SuluhanRef.tunjuk_tolak(pemain_kapak as Node2D, "harvest", global_position)
 			_alat_sedia = false
 			_masa = 0.0

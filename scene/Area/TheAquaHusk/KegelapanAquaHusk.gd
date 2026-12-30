@@ -283,8 +283,8 @@ func disuluh_konsol(pos_dunia: Vector2) -> bool:
 ## Poligon kon untuk satu sumber ("flashlight" atau "gun") pada bingkai ini.
 ## Poly utama (_kira_kon) digunakan bila sumber itu sama dengan sumber visual.
 func _poly_untuk_sumber(pemain: Node, jenis: String, tangan: String,
-		arah: Vector2) -> PackedVector2Array:
-	if jenis == _sumber_jenis and lampu_menyala:
+		arah: Vector2, sasaran: Node = null) -> PackedVector2Array:
+	if jenis == _sumber_jenis and lampu_menyala and sasaran == null:
 		var tangan_utama: String = tangan_flashlight if jenis == "flashlight" else _tangan_lampu_gun
 		if tangan == tangan_utama and poly_kon.size() >= 3:
 			return poly_kon
@@ -292,10 +292,13 @@ func _poly_untuk_sumber(pemain: Node, jenis: String, tangan: String,
 	if bingkai != _cache_bingkai:
 		_cache_bingkai = bingkai
 		_cache_kon.clear()
-	var kunci: String = "%s|%s|%.3f|%.3f|%.2f|%.2f" % [
+	var id_sasaran: int = 0
+	if sasaran != null and is_instance_valid(sasaran):
+		id_sasaran = sasaran.get_instance_id()
+	var kunci: String = "%s|%s|%.3f|%.3f|%.2f|%.2f|%d" % [
 		jenis, tangan, arah.x, arah.y,
 		(float(pemain.global_position.x) if pemain is Node2D else 0.0),
-		(float(pemain.global_position.y) if pemain is Node2D else 0.0)]
+		(float(pemain.global_position.y) if pemain is Node2D else 0.0), id_sasaran]
 	if _cache_kon.has(kunci):
 		return _cache_kon[kunci] as PackedVector2Array
 	var asal: Vector2 = PistolVisualRef.muncung_dunia(pemain, tangan) if jenis == "gun" \
@@ -303,7 +306,7 @@ func _poly_untuk_sumber(pemain: Node, jenis: String, tangan: String,
 	var ruang: PhysicsDirectSpaceState2D = null
 	if is_inside_tree() and get_world_2d() != null:
 		ruang = get_world_2d().direct_space_state
-	var dunia_poly: PackedVector2Array = SuluhanRef.poly_kon_ruang(ruang, asal, arah)
+	var dunia_poly: PackedVector2Array = SuluhanRef.poly_kon_ruang(ruang, asal, arah, sasaran)
 	var lokal := PackedVector2Array()
 	for p in dunia_poly:
 		lokal.append(to_local(p))
@@ -314,7 +317,8 @@ func _poly_untuk_sumber(pemain: Node, jenis: String, tangan: String,
 ## Suluhan sah untuk tembakan: Flashlight yang berfungsi menyuluh semua senjata;
 ## lampu Gun hanya untuk tembakan dari Gun yang sama (tangan_gun mesti sepadan).
 ## Jika kedua-dua ada, sasaran boleh berada dalam mana-mana kon yang sah.
-func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "") -> bool:
+func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "",
+		sasaran: Node = null) -> bool:
 	if not dalam_kawasan(pos_dunia):
 		return false
 	var pemain := _pemain_tempatan()
@@ -327,7 +331,7 @@ func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "") -> bool
 	var t_fl: String = _tangan_pegang(pemain)
 	if t_fl != "" and _durability_ok(pemain, t_fl):
 		fl_sah = true
-		var poly_fl := _poly_untuk_sumber(pemain, "flashlight", t_fl, arah)
+		var poly_fl := _poly_untuk_sumber(pemain, "flashlight", t_fl, arah, sasaran)
 		if poly_fl.size() >= 3 and Geometry2D.is_point_in_polygon(titik_lokal, poly_fl):
 			return true
 	# 2) Lampu Gun yang sedang menembak (tangan mesti sepadan).
@@ -335,7 +339,7 @@ func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "") -> bool
 	if tangan_gun == "left_hand" or tangan_gun == "right_hand":
 		if _gun_lampu_ok(pemain, tangan_gun):
 			gun_sah = true
-			var poly_gun := _poly_untuk_sumber(pemain, "gun", tangan_gun, arah)
+			var poly_gun := _poly_untuk_sumber(pemain, "gun", tangan_gun, arah, sasaran)
 			if poly_gun.size() >= 3 and Geometry2D.is_point_in_polygon(titik_lokal, poly_gun):
 				return true
 	if not fl_sah and not gun_sah:
@@ -348,7 +352,7 @@ func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "") -> bool
 		if is_inside_tree() and get_world_2d() != null:
 			ruang = get_world_2d().direct_space_state
 		var poly_dekat: PackedVector2Array = SuluhanRef.poly_kon_ruang(
-			ruang, pemain.global_position, arah)
+			ruang, pemain.global_position, arah, sasaran)
 		if poly_dekat.size() >= 3 and Geometry2D.is_point_in_polygon(pos_dunia, poly_dekat):
 			return true
 	return false

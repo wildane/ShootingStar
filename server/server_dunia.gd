@@ -259,7 +259,7 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 				continue
 			if int(m.get_meta("id_net", 0)) != id_met:
 				continue
-			if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "lombong", (m as Node2D).global_position):
+			if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "lombong", (m as Node2D).global_position, m as Node):
 				return
 			var hp_sebelum := int(m.get("hp"))
 			if hp_sebelum <= 0:

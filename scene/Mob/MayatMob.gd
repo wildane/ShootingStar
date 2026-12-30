@@ -169,7 +169,7 @@ func _kemas_kini_pemain_harvest() -> void:
 			continue
 		if BentukLombongRef.pemain_boleh_lombong(pemain, self) \
 				and EquipSenjataRef.ada_alat_untuk_aksi(pemain, "harvest"):
-			if SuluhanRef.aksi_disekat_gelap(pemain, global_position):
+			if SuluhanRef.aksi_disekat_gelap(pemain, global_position, self):
 				SuluhanRef.tunjuk_tolak(pemain, "harvest", global_position)
 				continue
 			calon = pemain
