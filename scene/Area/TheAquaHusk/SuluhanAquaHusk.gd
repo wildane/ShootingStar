@@ -6,10 +6,11 @@ extends RefCounted
 ##   sedang menembak itu sendiri bila pemain atau sasaran berada dalam gelap.
 ## - Harvest/scrap dan lombong/gali batu disekat dalam gelap, tetapi boleh
 ##   bila sasaran disuluh Flashlight atau lampu Gun (mana-mana tangan yang
-##   memegang lampu). Alat aksi (Pickaxe/Drill) di tangan lagi satu tidak
-##   memerlukan tangan kosong; syarat tangan kosong hanya untuk Broken Wall
-##   Console. Broken Wall Console juga dikira disuluh oleh bulatan cahaya
-##   kecil keliling pemain yang menyala.
+##   memegang lampu), ATAU berada dalam bulatan cahaya kecil keliling pemain
+##   yang menyala (jarak pusat pemain ke sasaran <= 35.2 px). Alat aksi
+##   (Pickaxe/Drill) di tangan lagi satu tidak memerlukan tangan kosong;
+##   syarat tangan kosong hanya untuk Broken Wall Console. Broken Wall Console
+##   juga dikira disuluh oleh bulatan cahaya kecil keliling pemain.
 ## - Server MP menggunakan peraturan yang sama melalui state klien.
 
 const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
@@ -17,9 +18,10 @@ const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
 const GROUP_KAWASAN: String = "KegelapanAquaHusk"
 const ID_FLASHLIGHT: String = "item_0047"
 const ID_GUN: String = "item_0043"
-const TEKS_HARVEST: String = "Tidak boleh harvest dalam gelap"
-const TEKS_LOMBONG: String = "Tidak boleh melombong dalam gelap"
-const TEKS_SCRAP: String = "Tidak boleh scrap dalam gelap"
+const TEKS_HARVEST: String = "Can't harvest in the dark"
+const TEKS_LOMBONG: String = "Can't mine in the dark"
+const TEKS_SCRAP: String = "Can't scrap in the dark"
+const TEKS_TANGAN: String = "Needs one free hand"
 const JARAK_CAHAYA: float = 300.0
 ## Jejari lalai bulatan cahaya kecil keliling pemain (sama dengan PointLight2D
 ## `lampu_bulat`: separuh tekstur 128 px x SKALA_BULATAN 0.55 = 35.2 px).
@@ -126,8 +128,14 @@ static func disuluh_untuk_aksi(pemain: Node2D, pos_sasaran: Vector2,
 		sasaran: Node = null) -> bool:
 	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
 		return false
-	return tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "left_hand", sasaran) \
-		or tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "right_hand", sasaran)
+	if tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "left_hand", sasaran) \
+			or tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "right_hand", sasaran):
+		return true
+	var kawasan := kawasan_dari(pemain)
+	if kawasan != null and kawasan.has_method("disuluh_bulatan") \
+			and bool(kawasan.call("disuluh_bulatan", pos_sasaran)):
+		return true
+	return false
 
 ## Harvest/scrap/lombong tempatan: disekat hanya bila pemain atau sasaran
 ## dalam gelap dan sasaran tidak disuluh Flashlight/lampu Gun.
@@ -175,6 +183,8 @@ static func _teks_aksi(aksi: String) -> String:
 		return TEKS_LOMBONG
 	if aksi == "scrap":
 		return TEKS_SCRAP
+	if aksi == "tangan":
+		return TEKS_TANGAN
 	return TEKS_HARVEST
 
 ## Popup tolak yang sama untuk semua aksi yang disekat kegelapan. Dihadkan
@@ -232,13 +242,16 @@ static func server_ada_dalam_gelap(server: Object, klien: Dictionary, pos_sasara
 	return dalam_kawasan_di(kawasan, pos_pemain) or dalam_kawasan_di(kawasan, pos_sasaran)
 
 ## Benar bila klien menyuluh sasaran untuk harvest/scrap/lombong dengan
-## Flashlight atau lampu Gun (mana-mana tangan; tiada syarat tangan kosong).
+## Flashlight atau lampu Gun (mana-mana tangan; tiada syarat tangan kosong),
+## atau sasaran berada dalam bulatan cahaya kecil keliling pemain.
 static func server_disuluh_untuk_aksi(server: Object, klien: Dictionary,
 		pos_sasaran: Vector2, sasaran: Node = null) -> bool:
 	if typeof(klien) != TYPE_DICTIONARY:
 		return false
-	return server_tembakan_klien_boleh(server, klien, pos_sasaran, "left_hand", null, sasaran) \
-		or server_tembakan_klien_boleh(server, klien, pos_sasaran, "right_hand", null, sasaran)
+	if server_tembakan_klien_boleh(server, klien, pos_sasaran, "left_hand", null, sasaran) \
+			or server_tembakan_klien_boleh(server, klien, pos_sasaran, "right_hand", null, sasaran):
+		return true
+	return server_klien_dalam_bulatan(server, klien, pos_sasaran)
 
 ## Harvest/scrap/lombong server: disekat hanya bila pemain atau sasaran dalam
 ## gelap dan sasaran tidak disuluh Flashlight/lampu Gun.
@@ -542,6 +555,22 @@ static func server_jejari_bulatan(server: Object) -> float:
 
 
 ## Benar bila klien membawa lampu yang menyala (Flashlight atau lampu Gun
+## dengan durability > 0) dan sasaran berada dalam bulatan cahaya kecil
+## keliling pemain di dunia server. Logik sama dengan disuluh_bulatan().
+static func server_klien_dalam_bulatan(server: Object, klien: Dictionary,
+		pos_sasaran: Vector2) -> bool:
+	if server == null or typeof(klien) != TYPE_DICTIONARY:
+		return false
+	var kawasan := server_kawasan(server)
+	if kawasan == null:
+		return false
+	if not dalam_kawasan_di(kawasan, pos_sasaran):
+		return false
+	if server_tangan_flashlight(klien) == "" and server_tangan_lampu_gun(klien) == "":
+		return false
+	return server_pos_pemain(klien).distance_to(pos_sasaran) <= server_jejari_bulatan(server)
+
+## Benar bila klien membawa lampu yang menyala (Flashlight atau lampu Gun
 ## dengan durability > 0) dan konsol berada dalam bulatan cahaya kecil
 ## keliling pemain di dunia server. Logik sama dengan disuluh_bulatan().
 static func server_konsol_dalam_bulatan(server: Object, id_klien: int,
@@ -552,14 +581,7 @@ static func server_konsol_dalam_bulatan(server: Object, id_klien: int,
 	if typeof(semua) != TYPE_DICTIONARY or not (semua as Dictionary).has(id_klien):
 		return false
 	var klien: Dictionary = (semua as Dictionary)[id_klien]
-	var kawasan := server_kawasan(server)
-	if kawasan == null:
-		return false
-	if not dalam_kawasan_di(kawasan, pos_sasaran):
-		return false
-	if server_tangan_flashlight(klien) == "" and server_tangan_lampu_gun(klien) == "":
-		return false
-	return server_pos_pemain(klien).distance_to(pos_sasaran) <= server_jejari_bulatan(server)
+	return server_klien_dalam_bulatan(server, klien, pos_sasaran)
 
 
 static func server_konsol_disekat_gelap(server: Object, id_klien: int,

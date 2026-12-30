@@ -398,8 +398,6 @@ func _cari_konsol_server(id_konsol: int) -> Node2D:
 func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 	if not _klien.has(id_klien):
 		return
-	if not _klien_ada_tangan_kosong(id_klien):
-		return
 	var klien: Dictionary = _klien[id_klien]
 	if not bool(klien.get("siap", false)):
 		return
@@ -410,6 +408,8 @@ func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 		return
 	if bool(klien.get("dalam_kapal", false)):
 		return
+	if has_method("_kapal_klien_dalam_kapal") and bool(call("_kapal_klien_dalam_kapal", id_klien)):
+		return
 	var vital: Dictionary = _vital_email(email)
 	if bool(vital.get("mati", false)):
 		return
@@ -417,7 +417,13 @@ func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 	if konsol == null or not konsol.has_method("gulung_drop_server"):
 		return
 	if SuluhanRef.server_konsol_disekat_gelap(self, id_klien, konsol.global_position):
-		# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
+		SuluhanRef.server_tolak(self, id_klien, "harvest")
+		return
+	if not _klien_ada_tangan_kosong(id_klien):
+		var kini := Time.get_ticks_msec()
+		if kini - int(klien.get("konsol_tangan_tolak_ms", -100000)) >= 700:
+			klien["konsol_tangan_tolak_ms"] = kini
+			SuluhanRef.server_tolak(self, id_klien, "tangan")
 		return
 	if konsol.get("baki_ketukan") != null and int(konsol.get("baki_ketukan")) <= 0:
 		return

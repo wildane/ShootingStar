@@ -32,8 +32,9 @@ const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 ## - Ada badan pejal StaticBody2D (16x6, layer 2 sama macam dinding) yang duduk
 ##   dalam ruang dinding supaya player tak boleh lintas/tembus konsol tanpa
 ##   menyekat ruang, bucu atau peluru.
-## - Tiada popup merah gelap untuk konsol; konsol di luar semua cahaya hanya
-##   disekat tanpa popup.
+## - Konsol yang disekat kegelapan tunjuk popup merah gelap
+##   "Can't harvest in the dark". Konsol dengan dua tangan penuh tunjuk popup
+##   merah "Needs one free hand" (had 700 ms).
 ## - SP dan MP berkongsi logik ketukan/roll DropComponent yang sama (lihat
 ##   DropComponent.gulung_scene dan BrokenWallConsole.gulung_drop_server).
 
@@ -202,15 +203,14 @@ func _cari_pemain_tempatan() -> Node2D:
 	return null
 
 
-func _cari_pemain_sah() -> Node2D:
+## Pemain tempatan dalam jarak sentuh konsol (tanpa semak tangan kosong).
+func _cari_pemain_dalam_jidar() -> Node2D:
 	if not is_inside_tree():
 		return null
 	for p in get_tree().get_nodes_in_group("Player"):
 		if not (p is Node2D) or not is_instance_valid(p):
 			continue
 		if not bool(p.get_meta("local", true)):
-			continue
-		if not EquipSenjataRef.tangan_kosong(p):
 			continue
 		if dalam_jidar_harvest((p as Node2D).global_position):
 			return p as Node2D
@@ -249,11 +249,20 @@ func _kemas_kini_pemain_harvest(delta: float) -> void:
 		_pemain_harvest = null
 		_masa = 0.0
 		return
-	var calon := _cari_pemain_sah()
-	if calon != null and SuluhanRef.konsol_disekat_gelap(calon, global_position):
-		# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
-		calon = null
+	var calon := _cari_pemain_dalam_jidar()
 	if calon == null:
+		_pemain_di_dalam = false
+		_pemain_harvest = null
+		_masa = 0.0
+		return
+	if SuluhanRef.konsol_disekat_gelap(calon, global_position):
+		SuluhanRef.tunjuk_tolak(calon, "harvest", global_position)
+		_pemain_di_dalam = false
+		_pemain_harvest = null
+		_masa = 0.0
+		return
+	if not EquipSenjataRef.tangan_kosong(calon):
+		SuluhanRef.tunjuk_tolak(calon, "tangan", global_position)
 		_pemain_di_dalam = false
 		_pemain_harvest = null
 		_masa = 0.0
@@ -305,9 +314,10 @@ func harvest(pemain: Node = null) -> bool:
 	if not (p is Node2D) or not dalam_jidar_harvest((p as Node2D).global_position):
 		return false
 	if SuluhanRef.konsol_disekat_gelap(p as Node2D, global_position):
-		# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
+		SuluhanRef.tunjuk_tolak(p as Node2D, "harvest", global_position)
 		return false
 	if p != null and not EquipSenjataRef.tangan_kosong(p):
+		SuluhanRef.tunjuk_tolak(p as Node2D, "tangan", global_position)
 		return false
 	var drop := get_node_or_null("DropComponent")
 	if drop == null:

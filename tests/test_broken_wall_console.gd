@@ -15,7 +15,9 @@ extends Node2D
 ## - Konsol terang dan boleh di-harvest bila dalam kon Flashlight/lampu Gun
 ##   ATAU bulatan cahaya kecil keliling pemain (jejari sebenar lampu_bulat
 ##   128/2 x 0.55 = 35.2 px) yang menyala; SP dan server MP kongsi peraturan.
-## - Tiada popup merah gelap untuk konsol; sekatan kekal tanpa popup.
+## - Konsol yang disekat kegelapan tunjuk popup merah gelap
+##   "Can't harvest in the dark"; dua tangan penuh tunjuk popup
+##   "Needs one free hand" (had 700 ms).
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
 ## - Dalam kawasan gelap TheAquaHusk, konsol boleh di-harvest bila disuluh
@@ -80,6 +82,16 @@ func _semak(syarat: bool, mesej: String) -> void:
 	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
 	if not syarat:
 		lulus = false
+
+
+func _ada_popup_teks(teks: String) -> bool:
+	var akar := get_tree().current_scene
+	if akar == null:
+		akar = self
+	for n in akar.find_children("*", "Label", true, false):
+		if n is Label and str((n as Label).text) == teks:
+			return true
+	return false
 
 
 func _set_inv(senarai: Array) -> void:
@@ -615,7 +627,7 @@ func _jalan() -> void:
 	var harvest_bulatan: bool = bool(konsol_b.call("harvest", p_fl))
 	_semak(harvest_bulatan and int(konsol_b.get("baki_ketukan")) == 4,
 		"K16c: Harvest konsol dibenarkan melalui bulatan cahaya kecil + satu tangan kosong (baki 5->4)")
-	# Di luar bulatan (40 px) dan di luar kon: disekat tanpa popup merah gelap.
+	# Di luar bulatan (40 px), di luar kon dan di luar jidar sentuh: disekat tanpa popup.
 	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -40.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -630,7 +642,7 @@ func _jalan() -> void:
 	_semak(di_luar_semua and not harvest_luar \
 			and int(konsol_b.get("baki_ketukan")) == baki_luar_b \
 			and not p_fl.has_meta("suluhan_tolak_masa"),
-		"K16d: Luar kon dan luar bulatan (40 px) -> konsol gelap + disekat tanpa popup merah gelap")
+		"K16d: Luar kon, luar bulatan dan luar jidar sentuh (40 px) -> konsol gelap + disekat tanpa popup")
 	# Lampu habis (durability 0): bulatan tak dikira, konsol kekal gelap.
 	var data_fl_mati: Dictionary = EquipRef.data_lalai(ID_FLASHLIGHT)
 	data_fl_mati["durability"] = 0
@@ -642,8 +654,9 @@ func _jalan() -> void:
 	p_fl.remove_meta("suluhan_tolak_masa")
 	_semak(not bool(luas.call("disuluh_bulatan", konsol_b.global_position)) \
 			and not bool(konsol_b.call("harvest", p_fl)) \
-			and not p_fl.has_meta("suluhan_tolak_masa"),
-		"K16e: Lampu habis (durability 0) -> bulatan tak dikira, konsol disekat tanpa popup")
+			and p_fl.has_meta("suluhan_tolak_masa") \
+			and _ada_popup_teks("Can't harvest in the dark"),
+		"K16e: Lampu habis (durability 0) -> bulatan tak dikira, konsol disekat + popup merah gelap")
 	# Lampu Gun berlampu (mana-mana tangan): bulatan aktif; Gun tanpa lampu tak aktif.
 	EquipRef.set_slot_items(p_fl, {"right_hand": ID_GUN},
 		{"right_hand": {"id": ID_GUN, "durability": 100, "lamp": true}})
@@ -678,10 +691,13 @@ func _jalan() -> void:
 		id_dibenarkan.append(_id_daripada_scene(sc))
 	var audio_awal: int = int(Sfx.metrik_audio().get("diputar", 0))
 	EquipRef.set_slot_items(pk, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_KAPAK})
+	pk.remove_meta("suluhan_tolak_masa")
 	var berjaya_penuh: bool = bool(konsol2.call("harvest", pk))
 	_semak(not berjaya_penuh and _jumlah_semua() == 0 and int(konsol2.get("jumlah_harvest")) == 0 \
-			and int(konsol2.get("baki_ketukan")) == 5,
-		"K17: SP tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
+			and int(konsol2.get("baki_ketukan")) == 5 \
+			and pk.has_meta("suluhan_tolak_masa") \
+			and _ada_popup_teks("Needs one free hand"),
+		"K17: SP tolak ketukan bila kedua-dua tangan berisi + popup Needs one free hand (baki kekal 5)")
 	EquipRef.set_slot_items(pk, {"right_hand": ID_FLASHLIGHT})
 	var berjaya_1: bool = bool(konsol2.call("harvest", pk))
 	var id_1 := _id_dalam_inv()
@@ -837,9 +853,11 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	pk.global_position = konsol.global_position + Vector2(20.0, 0.0)
 	var sentuh: Dictionary = mw.get("_sentuh_konsol")
 	EquipRef.set_slot_items(pk, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_KAPAK})
+	pk.remove_meta("suluhan_tolak_masa")
 	mw.call("_kemas_kini_harvest_konsol")
-	_semak(sentuh.is_empty(),
-		"C1: Klien MP tidak hantar konsol_harvest bila kedua-dua tangan berisi")
+	_semak(sentuh.is_empty() and pk.has_meta("suluhan_tolak_masa") \
+			and _ada_popup_teks("Needs one free hand"),
+		"C1: Klien MP tidak hantar konsol_harvest bila kedua-dua tangan berisi + popup Needs one free hand")
 	EquipRef.set_slot_items(pk, {"right_hand": ID_FLASHLIGHT})
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(sentuh.has(1),
@@ -960,7 +978,7 @@ func _uji_klien_mp_gelap() -> void:
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(sentuh.has(1),
 		"C2c: Klien MP hantar konsol_harvest dalam gelap bila konsol disuluh Flashlight + satu tangan kosong")
-	# Tidak disuluh (pusing ke atas, 40 px > bulatan 35.2 px): tidak hantar + popup.
+	# Tidak disuluh dan di luar jidar (pusing ke atas, 40 px > bulatan 35.2 px): tidak hantar, tiada popup.
 	sentuh.clear()
 	pk.global_position = Vector2(900.0, 495.0)
 	pk.remove_meta("suluhan_tolak_masa")
@@ -970,7 +988,7 @@ func _uji_klien_mp_gelap() -> void:
 	kaw.call("_kemas_kini", 0.05)
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(not sentuh.has(1) and not pk.has_meta("suluhan_tolak_masa"),
-		"C2d: Klien MP tidak hantar konsol_harvest dan tiada popup merah gelap bila konsol di luar kon/bulatan")
+		"C2d: Klien MP tidak hantar konsol_harvest dan tiada popup bila konsol di luar jidar/kon/bulatan")
 	# Bulatan cahaya kecil keliling pemain (klien MP): 15 px dari konsol, hadap atas.
 	pk.global_position = Vector2(900.0, 520.0)
 	if spr != null:
@@ -1018,8 +1036,9 @@ func _uji_klien_mp_gelap() -> void:
 	kaw.call("_kemas_kini", 0.05)
 	pk.remove_meta("suluhan_tolak_masa")
 	mw.call("_kemas_kini_harvest_konsol")
-	_semak(not sentuh.has(1) and not pk.has_meta("suluhan_tolak_masa"),
-		"C2i: Klien MP tidak hantar konsol_harvest dan tiada popup merah gelap bila Gun tanpa lampu")
+	_semak(not sentuh.has(1) and pk.has_meta("suluhan_tolak_masa") \
+			and _ada_popup_teks("Can't harvest in the dark"),
+		"C2i: Klien MP tidak hantar konsol_harvest + popup merah gelap bila Gun tanpa lampu")
 	kaw.queue_free()
 	mw.queue_free()
 	pk.queue_free()
@@ -1091,11 +1110,11 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	var popup_gelap := false
 	for m in ws.mesej:
 		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_gelap = true
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5 \
-			and not popup_gelap,
-		"M3b: Server tolak harvest konsol di luar kon dan bulatan tanpa popup merah gelap (baki kekal 5)")
+			and popup_gelap,
+		"M3b: Server tolak harvest konsol di luar kon dan bulatan + popup merah gelap (baki kekal 5)")
 	# Konsol disuluh Flashlight + satu tangan kosong: boleh harvest dalam gelap.
 	srv._klien[1]["pos"] = pos_dekat
 	srv._klien[1]["rot"] = rot_hadap_konsol
@@ -1138,7 +1157,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		elif str(m.get("type", "")) == "kesan" and str(m.get("kesan", "")) == "konsol_harvest":
 			kesan_msg.append(m)
 		elif str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_m4 = true
 	var ikon_mp_sah: bool = true
 	var nama_mp_sah: bool = true
@@ -1318,7 +1337,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		if str(m.get("type", "")) == "drop":
 			drop_b = true
 		elif str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_b = true
 	_semak(int(konsol_b.get("baki_ketukan")) == baki_b - 1 and drop_b and not popup_b,
 		"M10b: Server terima harvest konsol sah melalui bulatan cahaya kecil (baki 5->4, tiada popup)")
@@ -1332,11 +1351,11 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	var popup_luar_b := false
 	for m in ws.mesej:
 		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_luar_b = true
 	_semak(SuluhanRef.server_konsol_disekat_gelap(srv, 1, pos_b) \
-			and int(konsol_b.get("baki_ketukan")) == baki_luar_b and not popup_luar_b,
-		"M10c: Server tolak harvest konsol di luar kon dan bulatan tanpa popup merah gelap")
+			and int(konsol_b.get("baki_ketukan")) == baki_luar_b and popup_luar_b,
+		"M10c: Server tolak harvest konsol di luar kon dan bulatan + popup merah gelap")
 	# Lampu habis (durability 0): bulatan tak dikira.
 	srv._klien[1]["pos"] = pos_dalam_b
 	srv._klien[1]["tool_weapon_dura"] = {"left_hand": 0}

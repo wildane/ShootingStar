@@ -4801,9 +4801,7 @@ func _kemas_kini_harvest_konsol() -> void:
 	if bool(vital.get("mati", false)):
 		_sentuh_konsol.clear()
 		return
-	if not EquipSenjataRef.tangan_kosong(pemain):
-		_sentuh_konsol.clear()
-		return
+	var tangan_kosong: bool = EquipSenjataRef.tangan_kosong(pemain)
 	var sekarang := Time.get_ticks_msec() / 1000.0
 	for konsol in get_tree().get_nodes_in_group("BrokenWallConsole"):
 		if not (konsol is Node2D) or not is_instance_valid(konsol) or konsol.is_queued_for_deletion():
@@ -4817,7 +4815,11 @@ func _kemas_kini_harvest_konsol() -> void:
 			_sentuh_konsol.erase(id)
 			continue
 		if SuluhanRef.konsol_disekat_gelap(pemain, (konsol as Node2D).global_position):
-			# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
+			SuluhanRef.tunjuk_tolak(pemain, "harvest", (konsol as Node2D).global_position)
+			_sentuh_konsol.erase(id)
+			continue
+		if not tangan_kosong:
+			SuluhanRef.tunjuk_tolak(pemain, "tangan", (konsol as Node2D).global_position)
 			_sentuh_konsol.erase(id)
 			continue
 		var sela := 1.0

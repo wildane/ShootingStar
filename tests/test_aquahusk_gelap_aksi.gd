@@ -96,7 +96,7 @@ func _ada_popup_gelap() -> bool:
 	if akar == null:
 		akar = self
 	for n in akar.find_children("*", "Label", true, false):
-		if n is Label and str((n as Label).text).to_lower().contains("gelap"):
+		if n is Label and str((n as Label).text).to_lower().contains("dark"):
 			return true
 	return false
 
@@ -247,7 +247,7 @@ func _uji_sp() -> void:
 		"SP11c: harvest konsol dalam gelap tanpa suluhan disekat (baki kekal)")
 	await _tunggu(20)
 	_semak(not _ada_popup_gelap() and not _pemain.has_meta("suluhan_tolak_masa"),
-		"SP11d: tiada popup merah gelap untuk konsol tanpa suluhan (sekatan kekal)")
+		"SP11d: konsol 80 px di luar jidar sentuh tidak buat popup (sekatan kekal)")
 	konsol.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(30)
@@ -296,8 +296,8 @@ func _uji_sp() -> void:
 	var baki_gun_tanpa := int(konsol_gun.get("baki_ketukan"))
 	_semak(not bool(konsol_gun.call("harvest", _pemain)) \
 			and int(konsol_gun.get("baki_ketukan")) == baki_gun_tanpa \
-			and not _pemain.has_meta("suluhan_tolak_masa"),
-		"SP11i: Gun tanpa lampu tidak menyuluh konsol -> harvest disekat tanpa popup merah gelap")
+			and _pemain.has_meta("suluhan_tolak_masa"),
+		"SP11i: Gun tanpa lampu tidak menyuluh konsol -> harvest disekat + popup merah gelap")
 	konsol_gun.queue_free()
 	_pemain.remove_meta("suluhan_tolak_masa")
 	await _tunggu(30)
@@ -573,7 +573,7 @@ func _uji_server() -> void:
 		if typeof(m) != TYPE_DICTIONARY:
 			continue
 		if str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_k = true
 		if str(m.get("type", "")) == "drop":
 			drop_k = true
@@ -592,10 +592,10 @@ func _uji_server() -> void:
 	var popup_u := false
 	for m in ws.mesej:
 		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_u = true
-	_semak(int(konsol.get("baki_ketukan")) == baki_unlit and not popup_u,
-		"MP6e: server tolak harvest konsol di luar kon (dan di luar bulatan) tanpa popup merah gelap")
+	_semak(int(konsol.get("baki_ketukan")) == baki_unlit and popup_u,
+		"MP6e: server tolak harvest konsol di luar kon (dan di luar bulatan) + popup merah gelap")
 	# Kembalikan jarak dekat (masih > jejari bulatan 35.2 px) untuk ujian lampu Gun.
 	klien["pos"] = Vector2(200.0, 200.0)
 	# Peraturan umum harvest/scrap/lombong: disuluh Flashlight atau lampu Gun
@@ -640,7 +640,7 @@ func _uji_server() -> void:
 	var popup_gl := false
 	for m in ws.mesej:
 		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_gl = true
 	_semak(int(konsol.get("baki_ketukan")) == baki_gl - 1 and not popup_gl,
 		"MP7b: server benarkan harvest konsol disuluh lampu Gun kiri (baki kekal -1)")
@@ -667,10 +667,10 @@ func _uji_server() -> void:
 	var popup_tl := false
 	for m in ws.mesej:
 		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
-				and str(m.get("teks", "")).to_lower().contains("gelap"):
+				and str(m.get("teks", "")).to_lower().contains("dark"):
 			popup_tl = true
-	_semak(int(konsol.get("baki_ketukan")) == baki_tl and not popup_tl,
-		"MP7e: Gun tanpa lampu tidak menyuluh konsol -> server tolak tanpa popup merah gelap")
+	_semak(int(konsol.get("baki_ketukan")) == baki_tl and popup_tl,
+		"MP7e: Gun tanpa lampu tidak menyuluh konsol -> server tolak + popup merah gelap")
 	klien["tool_weapon_upgrade"] = {"right_hand": {"lamp": true}}
 	klien["tool_weapon_dura"] = {"right_hand": 0}
 	_semak(SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
@@ -702,7 +702,7 @@ func _uji_server() -> void:
 	await _tunggu(20)
 	ws.mesej.clear()
 	srv.call("_lombong_meteorit", 1, 7)
-	var popup_m := _ada_popup_dalam_mesej(ws, "gelap")
+	var popup_m := _ada_popup_dalam_mesej(ws, "dark")
 	_semak(met.hp == 8 and not popup_m,
 		"MP8: server benarkan drill meteorit dalam gelap bila disuluh Flashlight (HP 10 -> 8)")
 	# Tanpa lampu: tetap disekat + popup.
@@ -712,7 +712,7 @@ func _uji_server() -> void:
 	klien["tool_weapon_dura"] = {}
 	ws.mesej.clear()
 	srv.call("_lombong_meteorit", 1, 7)
-	_semak(met.hp == 10 and _ada_popup_dalam_mesej(ws, "gelap"),
+	_semak(met.hp == 10 and _ada_popup_dalam_mesej(ws, "dark"),
 		"MP8b: server tolak drill meteorit tanpa lampu + status_popup (HP kekal 10)")
 
 	# Serangan kapak/drill ke mob server: disuluh dibenarkan; tanpa lampu ditolak.
@@ -723,14 +723,14 @@ func _uji_server() -> void:
 	klien["tool_weapon_dura"] = {}
 	ws.mesej.clear()
 	srv.call("_lombong_musuh", 1, 1, 1.0, false)
-	_semak(mob.hp < 10 and not _ada_popup_dalam_mesej(ws, "gelap"),
+	_semak(mob.hp < 10 and not _ada_popup_dalam_mesej(ws, "dark"),
 		"MP9: server benarkan aksi lombong ke mob bila disuluh Flashlight (HP 10 -> %d)" % mob.hp)
 	mob.hp = 10
 	klien["tool_weapon"] = {"left_hand": "", "right_hand": ID_DRILL}
 	klien["tool_weapon_dura"] = {}
 	ws.mesej.clear()
 	srv.call("_lombong_musuh", 1, 1, 1.0, false)
-	_semak(mob.hp == 10 and _ada_popup_dalam_mesej(ws, "gelap"),
+	_semak(mob.hp == 10 and _ada_popup_dalam_mesej(ws, "dark"),
 		"MP9b: server tolak aksi lombong ke mob tanpa lampu + status_popup")
 
 	# Scrap kapal: disuluh Flashlight dibenarkan; tanpa lampu ditolak + popup.
