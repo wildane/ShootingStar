@@ -29,6 +29,8 @@ const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 @export var racun_ketuk: int = 0
 ## Masa mayat muncul secara pudar selepas ikan mati.
 @export var masa_muncul: float = 0.3
+## Masa sebelum mayat hilang sendiri (saat). 0 = tiada despawn.
+@export var masa_despawn: float = 0.0
 
 @export_group("Animasi Mati")
 ## Lembaran PNG bingkai-demi-bingkai untuk mayat ini. Kosong = rupa statik.
@@ -41,6 +43,7 @@ var _baki: int = 0
 var _pemain_di_dalam: bool = false
 var _pemain_harvest: Node2D = null
 var _masa: float = 0.0
+var _umur: float = 0.0
 var _skala_asal: Vector2 = Vector2.ONE
 var _main_anim: bool = false
 var _masa_bingkai: float = 0.0
@@ -129,6 +132,11 @@ func _langkah_animasi(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if masa_despawn > 0.0 and _boleh_harvest_tempatan():
+		_umur += delta
+		if _umur >= masa_despawn:
+			_luput_tenang()
+			return
 	if _main_anim and _sprite:
 		_langkah_animasi(delta)
 	_kemas_kini_pemain_harvest()
@@ -418,6 +426,15 @@ func _ialah_pemain(target: Node2D) -> bool:
 	if target.is_in_group("DalamKapal"):
 		return false
 	return target.is_in_group("Player") or target.name == "Player"
+
+
+# Mayat hilang sendiri selepas masa_despawn tanpa bunyi atau serpihan.
+func _luput_tenang() -> void:
+	_lepas_meta_pemain(_pemain_harvest)
+	_pemain_harvest = null
+	_pemain_di_dalam = false
+	_masa = 0.0
+	queue_free()
 
 
 # Mayat habis di-harvest: bunyi pecah, serpihan kecil, kemudian dibuang.

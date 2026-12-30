@@ -12,6 +12,7 @@ radius = 14.0
 collision_layer = 0
 collision_mask = 1
 script = ExtResource("1_mayat")
+masa_despawn = 300.0
 jumlah_harvest = 3
 had_harvest = 3
 racun_ketuk = 1

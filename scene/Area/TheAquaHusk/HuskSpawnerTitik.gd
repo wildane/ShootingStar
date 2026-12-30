@@ -27,11 +27,13 @@ const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 
 const JARAK_SELAMAT_PEMAIN: float = 120.0
 const JARAK_MIN_HUSK_PEMAIN: float = 50.0
+const MASA_COOLDOWN_TITIK: float = 60.0
 
 var target_count: int = 0
 var is_loaded_from_save: bool = false
 var jejari_kolider_mob: float = 0.0
 var _scene_jejari: PackedScene = null
+var _cooldown_titik: Dictionary = {}
 
 @onready var container: Node = $Container
 
@@ -43,11 +45,13 @@ func _ready() -> void:
 	_kemas_jejari_kolider()
 	if Engine.is_editor_hint():
 		return
+	if container != null and not container.child_exiting_tree.is_connected(_on_anak_keluar):
+		container.child_exiting_tree.connect(_on_anak_keluar)
 	if spawner_id == "" or spawner_id == "spawner_1":
 		spawner_id = name
 	await get_tree().process_frame
 	# Klien multiplayer: musuh diurus oleh server, bukan spawner tempatan.
-	if NetworkManager.aktif and not NetworkManager.mod_server:
+	if _klien_mp():
 		return
 	if not is_loaded_from_save:
 		target_count = randi_range(min_mobs, max_mobs)
@@ -57,6 +61,11 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if Engine.is_editor_hint():
 		queue_redraw()
+		return
+	_semak_mob_mati_cooldown()
+
+func _klien_mp() -> bool:
+	return NetworkManager.aktif and not NetworkManager.mod_server
 
 func _draw() -> void:
 	if not Engine.is_editor_hint():
@@ -72,10 +81,78 @@ func _titik_spawn() -> Array[Marker2D]:
 			hasil.append(anak as Marker2D)
 	return hasil
 
+func _ialah_mayat(nod: Node) -> bool:
+	return nod is MayatMob or nod.is_in_group("Mayat")
+
+func _ialah_mob(nod: Node) -> bool:
+	if nod == null or not is_instance_valid(nod):
+		return false
+	return nod.is_in_group("enemy") or nod.is_in_group("enemies") \
+		or nod.is_in_group("mob") \
+		or (mob_scene != null and nod.scene_file_path == mob_scene.resource_path)
+
+func _mob_hidup(nod: Node) -> bool:
+	if nod == null or not is_instance_valid(nod) or nod.is_queued_for_deletion():
+		return false
+	if _ialah_mayat(nod) or not _ialah_mob(nod):
+		return false
+	var mati = nod.get("sedang_mati")
+	if mati != null and bool(mati):
+		return false
+	return true
+
+func _bil_mob_hidup() -> int:
+	if container == null:
+		return 0
+	var jumlah: int = 0
+	for anak in container.get_children():
+		if _mob_hidup(anak):
+			jumlah += 1
+	return jumlah
+
+func _masa_sekarang() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+func _rekod_cooldown_titik(nod: Node) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if not nod.has_meta("titik_spawn"):
+		return
+	var indeks := int(nod.get_meta("titik_spawn"))
+	if indeks < 0:
+		return
+	_cooldown_titik[indeks] = _masa_sekarang() + MASA_COOLDOWN_TITIK
+
+func _dalam_cooldown(indeks: int) -> bool:
+	var sekarang := _masa_sekarang()
+	for k in _cooldown_titik.keys():
+		if float(_cooldown_titik[k]) <= sekarang:
+			_cooldown_titik.erase(k)
+	return _cooldown_titik.has(indeks) and float(_cooldown_titik[indeks]) > sekarang
+
+func _semak_mob_mati_cooldown() -> void:
+	if _klien_mp() or container == null or not is_inside_tree():
+		return
+	for anak in container.get_children():
+		if not is_instance_valid(anak) or anak.is_queued_for_deletion():
+			continue
+		if not _ialah_mob(anak) or _ialah_mayat(anak):
+			continue
+		if anak.has_meta("cooldown_titik_direkod"):
+			continue
+		var mati = anak.get("sedang_mati")
+		if mati == null or not bool(mati):
+			continue
+		anak.set_meta("cooldown_titik_direkod", true)
+		_rekod_cooldown_titik(anak)
+		if not anak.has_meta("respawn_dijadual"):
+			anak.set_meta("respawn_dijadual", true)
+			_jadualkan_respawn()
+
 func _indeks_dipakai() -> Dictionary:
 	var dipakai: Dictionary = {}
 	for mob in container.get_children():
-		if not is_instance_valid(mob) or mob.is_queued_for_deletion():
+		if not _mob_hidup(mob):
 			continue
 		if mob.has_meta("titik_spawn"):
 			dipakai[int(mob.get_meta("titik_spawn"))] = true
@@ -130,7 +207,7 @@ func cari_posisi_spawn() -> Vector2:
 	var dipakai: Dictionary = _indeks_dipakai()
 	var calon: Array = []
 	for i in titik.size():
-		if not dipakai.has(i):
+		if not dipakai.has(i) and not _dalam_cooldown(i):
 			calon.append(i)
 	# Kocok supaya pilihan rawak tanpa ulang.
 	for i in range(calon.size() - 1, 0, -1):
@@ -166,37 +243,64 @@ func spawn_mob() -> void:
 	var indeks: int = _pilih_indeks_titik(spawn_pos)
 	if indeks >= 0:
 		mob.set_meta("titik_spawn", indeks)
-	if not mob.tree_exiting.is_connected(_on_mob_destroyed):
-		mob.tree_exiting.connect(_on_mob_destroyed)
+
+func _on_anak_keluar(nod: Node) -> void:
+	if Engine.is_editor_hint() or _klien_mp():
+		return
+	if nod == null or not is_instance_valid(nod):
+		return
+	if nod.has_meta("spawner_abaikan"):
+		return
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if _ialah_mayat(nod):
+		call_deferred("_semak_dan_spawn_sekarang")
+		return
+	if not _ialah_mob(nod):
+		return
+	if not nod.has_meta("cooldown_titik_direkod"):
+		nod.set_meta("cooldown_titik_direkod", true)
+		_rekod_cooldown_titik(nod)
+	if not nod.has_meta("respawn_dijadual"):
+		nod.set_meta("respawn_dijadual", true)
+		_jadualkan_respawn()
+
+func _jadualkan_respawn() -> void:
+	if Engine.is_editor_hint() or _klien_mp():
+		return
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	var tunggu := maxf(respawn_time, 0.01)
+	await get_tree().create_timer(tunggu).timeout
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	if _bil_mob_hidup() < target_count:
+		spawn_mob()
+
+func _semak_dan_spawn_sekarang() -> void:
+	if Engine.is_editor_hint() or _klien_mp():
+		return
+	if container == null or not is_inside_tree() or is_queued_for_deletion():
+		return
+	while _bil_mob_hidup() < target_count:
+		var sebelum := _bil_mob_hidup()
+		spawn_mob()
+		if _bil_mob_hidup() <= sebelum:
+			break
 
 func _cuba_spawn_semula() -> void:
 	if not is_inside_tree():
 		return
 	await get_tree().create_timer(2.0).timeout
-	if is_inside_tree() and container.get_child_count() < target_count:
+	if is_inside_tree() and _bil_mob_hidup() < target_count:
 		spawn_mob()
-
-func _on_mob_destroyed() -> void:
-	if Engine.is_editor_hint():
-		return
-	var current_count = max(0, container.get_child_count() - 1)
-	if current_count > 0:
-		await get_tree().create_timer(respawn_time).timeout
-		if is_inside_tree() and container.get_child_count() < target_count:
-			spawn_mob()
-	else:
-		target_count = randi_range(min_mobs, max_mobs)
-		for i in range(target_count):
-			await get_tree().create_timer(respawn_time).timeout
-			if is_inside_tree() and container.get_child_count() < target_count:
-				spawn_mob()
 
 # --- SAVE/LOAD + KIRAAN MASA OFFLINE MOB ---
 
 func dapatkan_data_save() -> Dictionary:
 	var positions: Array = []
 	for mob in container.get_children():
-		if is_instance_valid(mob) and not mob.is_queued_for_deletion() and mob.is_inside_tree():
+		if _mob_hidup(mob) and mob.is_inside_tree():
 			positions.append({"x": mob.global_position.x, "y": mob.global_position.y})
 	return {
 		"target_count": target_count,
@@ -207,7 +311,10 @@ func dapatkan_data_save() -> Dictionary:
 func muat_data_save(data: Dictionary) -> void:
 	is_loaded_from_save = true
 	for child in container.get_children():
-		child.queue_free()
+		if child is Node:
+			child.set_meta("spawner_abaikan", true)
+			child.queue_free()
+	_cooldown_titik.clear()
 	var positions = data.get("mob_positions", [])
 	if positions.size() > max_mobs:
 		print("Spawner [", spawner_id, "]: Mob tersimpan (", positions.size(), ") melebihi had max (", max_mobs, "). Memotong mob lebihan...")
@@ -226,13 +333,14 @@ func muat_data_save(data: Dictionary) -> void:
 		var mob = mob_scene.instantiate()
 		container.add_child(mob)
 		mob.global_position = global_pos
-		if not mob.tree_exiting.is_connected(_on_mob_destroyed):
-			mob.tree_exiting.connect(_on_mob_destroyed)
+		var indeks: int = _pilih_indeks_titik(global_pos)
+		if indeks >= 0:
+			mob.set_meta("titik_spawn", indeks)
 	if data.has("waktu_simpanan") and jumlah_hidup < target_count:
 		var waktu_sekarang = Time.get_unix_time_from_system()
 		var waktu_lepas = data.get("waktu_simpanan", waktu_sekarang)
 		var beza_masa_saat = waktu_sekarang - waktu_lepas
 		var kuota_respawn = int(beza_masa_saat / max(1.0, respawn_time))
-		while container.get_child_count() < target_count and kuota_respawn > 0:
+		while _bil_mob_hidup() < target_count and kuota_respawn > 0:
 			spawn_mob()
 			kuota_respawn -= 1

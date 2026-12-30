@@ -196,9 +196,16 @@ func _pastikan_id_mayat(nod: Node2D) -> int:
 		nod.set_meta("masa_mula_server", Time.get_ticks_msec() / 1000.0)
 	return int(nod.get_meta("id_mayat"))
 
+func _masa_luput_mayat(nod: Node2D) -> float:
+	if nod.get("masa_despawn") != null:
+		var masa := float(nod.get("masa_despawn"))
+		if masa > 0.0:
+			return masa
+	return MASA_LUPA_MAYAT
+
 func _mayat_telah_luput(nod: Node2D) -> bool:
 	var mula := float(nod.get_meta("masa_mula_server", Time.get_ticks_msec() / 1000.0))
-	return Time.get_ticks_msec() / 1000.0 - mula >= MASA_LUPA_MAYAT
+	return Time.get_ticks_msec() / 1000.0 - mula >= _masa_luput_mayat(nod)
 
 ## Data rupa sprite mayat untuk klien: tekstur, bingkai, flip, offset, putaran
 ## dan skala. Mayat beranimasi (Lebah) hanya perlukan offset/putaran/skala
@@ -289,8 +296,9 @@ func _kemas_kini_mayat_server() -> void:
 		data["kesan"] = "mayat_muncul"
 		_siar_kesan(data)
 
-## Buang mayat yang sudah 5 minit muncul. Timer dikira daripada
-## `masa_mula_server` dan tidak reset bila mayat di-harvest atau disentuh.
+## Buang mayat yang sudah tamat masa_despawn (Husk 60 saat, mayat lain 300
+## saat; lalai 300 saat jika 0). Timer dikira daripada `masa_mula_server` dan
+## tidak reset bila mayat di-harvest atau disentuh.
 func _kemas_kini_luput_mayat() -> void:
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
