@@ -91,48 +91,16 @@ func _kosongkan_equipment_pemain() -> void:
 	EquipSenjataRef.set_slot_items(player, {})
 	EquipSenjataRef.set_senjata_aktif(player, "")
 
-## Tambah entri equipment yang sedang dipakai ke senarai barang jatuh jika
-## entri itu tiada dalam inventori (biasanya item kekal dalam inventori).
-func _tambah_equip_jatuh(barang: Array, baki_inv: Dictionary, id_eq: String, data_eq: Dictionary) -> void:
-	if id_eq.is_empty():
-		return
-	if int(baki_inv.get(id_eq, 0)) > 0:
-		baki_inv[id_eq] = int(baki_inv[id_eq]) - 1
-		return
-	var salinan: Dictionary = data_eq.duplicate(true) if not data_eq.is_empty() else EquipSenjataRef.data_lalai(id_eq)
-	salinan["id"] = id_eq
-	if int(salinan.get("kuantiti", 0)) <= 0:
-		salinan["kuantiti"] = 1
-	barang.append(salinan)
-
+## Tambah semua equipment yang sedang dipakai ke senarai barang jatuh.
+## Setiap salinan dibawa bersama uid, durability dan upgrade; tiada salinan
+## dilangkau walaupun id jenis yang sama sudah ada dalam inventori. Uid
+## bertindih diselesaikan oleh pastikan_uid_senarai tanpa membuang entri.
+## Data lama tanpa `equip_dipindah` guna fallback legasi dalam helper kongsi.
 func _tambah_equipment_ke_senarai_jatuh(barang: Array) -> void:
 	if not is_instance_valid(player):
 		return
-	var baki_inv: Dictionary = {}
-	for e in barang:
-		if typeof(e) == TYPE_DICTIONARY:
-			var id_e := str(e.get("id", ""))
-			if id_e != "":
-				baki_inv[id_e] = int(baki_inv.get(id_e, 0)) + maxi(1, int(e.get("kuantiti", 1)))
-	var items: Dictionary = EquipAuroraRef.slot_items(player)
-	for slot in items.keys():
-		var id_eq := str(items.get(slot, ""))
-		if id_eq.is_empty():
-			continue
-		var data_eq: Dictionary = EquipAuroraRef.data_item(str(slot))
-		if data_eq.is_empty() or str(data_eq.get("id", "")) != id_eq:
-			data_eq = {"id": id_eq, "nama": id_eq, "ikon": null, "ikon_path": "",
-				"scene_path": "", "kuantiti": 1}
-		_tambah_equip_jatuh(barang, baki_inv, id_eq, data_eq)
-	var tw: Dictionary = EquipSenjataRef.slot_items(player)
-	for slot_tw in EquipSenjataRef.SLOTS:
-		var id_tw := str(tw.get(str(slot_tw), ""))
-		if id_tw.is_empty():
-			continue
-		var data_tw: Dictionary = EquipSenjataRef.data_slot(player, str(slot_tw))
-		if data_tw.is_empty() or str(data_tw.get("id", "")) != id_tw:
-			data_tw = EquipSenjataRef.data_lalai(id_tw)
-		_tambah_equip_jatuh(barang, baki_inv, id_tw, data_tw)
+	var legasi: bool = not bool(player.get_meta("equip_dipindah", false))
+	DurabilityRef.gabung_item_jatuh(barang, DurabilityRef.senarai_dipakai(player), legasi)
 
 ## Tetapkan HP rasmi dari server (multiplayer). baki_mati = baki saat
 ## sebelum skrin respawn keluar (dikira oleh server).

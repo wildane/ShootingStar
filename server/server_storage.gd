@@ -60,6 +60,7 @@ func _storage_bersih_simpanan(mentah) -> Array:
 		if StatusPemainRef.adalah_makanan_bertimer(id):
 			StatusPemainRef.muat_tamat_berhenti(entri_st, e)
 		hasil.append(entri_st)
+	DurabilityRef.pastikan_uid_senarai(hasil)
 	return hasil
 
 func _storage_cari(pos: Vector2) -> Dictionary:
@@ -698,6 +699,7 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 				if StatusPemainRef.adalah_makanan_bertimer(id_item):
 					StatusPemainRef.tambah_tamat(entri_st_simpan, pindah, masa_simpan_st, -1.0, true)
 				simpanan.append(entri_st_simpan)
+		DurabilityRef.pastikan_uid_senarai(simpanan)
 		state["simpanan"] = simpanan
 		_skill_catat_klien(id, "carry", maxi(pindah, 1))
 		_simpan_storage()

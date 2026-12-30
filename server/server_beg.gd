@@ -50,6 +50,7 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 				if StatusPemainRef.adalah_makanan_bertimer(id_item):
 					StatusPemainRef.tambah_tamat(entri_beg, jumlah, e.get("masa_tamat", []))
 				simpanan.append(entri_beg)
+	DurabilityRef.pastikan_uid_senarai(simpanan)
 	return {
 		"id": id,
 		"x": float(d.get("x", 0.0)),
@@ -195,6 +196,7 @@ func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> in
 					break
 			if not ketemu:
 				simpanan.append(e)
+		DurabilityRef.pastikan_uid_senarai(simpanan)
 		beg["simpanan"] = simpanan
 		_beg_kotor = true
 		_simpan_beg()
@@ -498,6 +500,7 @@ func _beg_simpan(id: int, data: Dictionary) -> void:
 				var satu: Dictionary = salinan.duplicate(true)
 				satu["kuantiti"] = 1
 				simpanan.append(satu)
+	DurabilityRef.pastikan_uid_senarai(simpanan)
 	beg["simpanan"] = simpanan
 	_beg[id_beg] = beg
 	_beg_kotor = true

@@ -1675,6 +1675,7 @@ func _simpan(data, sebagai_seret: bool = true) -> void:
 			simpanan.append(entri)
 		entri.set("kuantiti", int(entri.get("kuantiti", 0)) + pindah)
 		StatusPemainRef.tambah_tamat(entri, pindah, masa_masuk2, -1.0, true)
+	DurabilityRef.pastikan_uid_senarai(simpanan)
 	_dalam_pindah = false
 	SkillRef.catat_tempatan("carry", maxi(pindah, 1))
 	Sfx.mainkan("klik", -8.0)

@@ -78,20 +78,84 @@ static func pastikan_uid(data: Dictionary) -> String:
 		data["uid"] = u
 	return u
 
-## Pastikan semua item durable dalam senarai ada uid. Pulangkan true jika ubah.
+## Pastikan semua item durable dalam senarai ada uid unik. Uid kosong atau
+## bertindih diganti uid baharu; salinan pertama dengan uid asal dikekalkan dan
+## tiada entri dibuang. Pulangkan true jika ada perubahan.
 static func pastikan_uid_senarai(senarai) -> bool:
 	if typeof(senarai) != TYPE_ARRAY:
 		return false
 	var berubah: bool = false
+	var dilihat: Dictionary = {}
 	for e in (senarai as Array):
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
 		var d: Dictionary = e
 		if not ada(str(d.get("id", ""))):
 			continue
-		if uid(d) == "":
-			pastikan_uid(d)
+		var u: String = uid(d)
+		if u == "" or dilihat.has(u):
+			var baru: String = uid_baru()
+			while dilihat.has(baru):
+				baru = uid_baru()
+			d["uid"] = baru
+			u = baru
 			berubah = true
+		dilihat[u] = true
+	return berubah
+
+## Tambah satu item ke senarai barang jatuh tanpa menyentuh identiti item.
+## Uid, durability dan upgrade dibawa bersama; item durable tanpa uid dapat uid.
+static func tambah_item_jatuh(senarai: Array, data: Dictionary) -> bool:
+	if data.is_empty():
+		return false
+	var id_item: String = str(data.get("id", ""))
+	if id_item == "" or id_item == "<null>":
+		return false
+	var salinan: Dictionary = data.duplicate(true)
+	salinan["id"] = id_item
+	salinan["kuantiti"] = 1
+	if ada(id_item):
+		siapkan(salinan, data)
+		pastikan_uid(salinan)
+	senarai.append(salinan)
+	return true
+
+## Gabungkan item equipment yang dipakai ke senarai barang jatuh.
+## Logik kongsi SP & MP. Data moden (`legasi=false`) menambah semua item
+## mengikut uid walaupun id jenis sama ada dalam inventori. Untuk data lama
+## (`legasi=true`) yang masih menyimpan salinan equipped dalam inventori,
+## satu salinan id sama dalam inventori dianggap item yang sama supaya tidak
+## berganda; ini hanya fallback data lama dan tidak menjejaskan item ber-uid.
+static func gabung_item_jatuh(senarai_jatuh: Array, item_dipakai: Array,
+		legasi: bool = false) -> bool:
+	if typeof(senarai_jatuh) != TYPE_ARRAY or typeof(item_dipakai) != TYPE_ARRAY:
+		return false
+	var berubah: bool = false
+	var baki: Dictionary = {}
+	if legasi:
+		for e in senarai_jatuh:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var id_e: String = str((e as Dictionary).get("id", ""))
+			if ada(id_e):
+				baki[id_e] = int(baki.get(id_e, 0)) + maxi(1, int((e as Dictionary).get("kuantiti", 1)))
+	for item in item_dipakai:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var data = (item as Dictionary).get("data", item)
+		if typeof(data) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = data
+		var id_item: String = str(d.get("id", ""))
+		if legasi and ada(id_item):
+			var n: int = int(baki.get(id_item, 0))
+			if n > 0:
+				baki[id_item] = n - 1
+				continue
+		if tambah_item_jatuh(senarai_jatuh, d):
+			berubah = true
+	if pastikan_uid_senarai(senarai_jatuh):
+		berubah = true
 	return berubah
 
 static func cari_indeks_uid(senarai, uid_item: String) -> int:
@@ -214,6 +278,8 @@ static func pecah_senarai(senarai) -> bool:
 				arr.insert(i + n, satu)
 			berubah = true
 		i += banyak
+	if pastikan_uid_senarai(arr):
+		berubah = true
 	return berubah
 
 ## Durability Space Suit yang ditolak untuk jumlah damage diterima.

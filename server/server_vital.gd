@@ -610,46 +610,44 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 	if not _klien.has(id):
 		return
 	var klien: Dictionary = _klien[id]
-	# Bilangan item yang sudah ada dalam inventori sebelum drop (stok lama).
-	var baki_inv: Dictionary = {}
-	for e in _konteks_inventori_email(email):
-		if typeof(e) == TYPE_DICTIONARY:
-			var id_e := str(e.get("id", ""))
-			if id_e != "":
-				baki_inv[id_e] = int(baki_inv.get(id_e, 0)) + maxi(1, int(e.get("kuantiti", 1)))
+	# Semua equipment dipakai mesti masuk senarai jatuh; jangan langkau ikut id
+	# jenis kerana dua salinan id sama boleh ada uid/durability/upgrade berbeza.
+	var item_dipakai: Array = []
 	var tambah := func(id_eq: String, data_eq: Dictionary) -> void:
 		if id_eq.is_empty():
 			return
-		if int(baki_inv.get(id_eq, 0)) > 0:
-			baki_inv[id_eq] = int(baki_inv[id_eq]) - 1
-			return
-		_inventori_tambah(email, data_eq, 1)
-	var peralatan = klien.get("peralatan", {})
+		var salinan: Dictionary = data_eq.duplicate(true)
+		if DurabilityRef.ada(id_eq):
+			DurabilityRef.siapkan(salinan, data_eq)
+			DurabilityRef.pastikan_uid(salinan)
+		item_dipakai.append({"data": salinan})
 	var peta_dura_a = klien.get("peralatan_dura", {})
+	var peta_uid_a = klien.get("peralatan_uid", {})
+	var bangun_aurora := func(slot_a: String, id_eq: String) -> void:
+		if id_eq.is_empty():
+			return
+		var data_eq: Dictionary = EquipAuroraRef.data_item(slot_a)
+		if data_eq.is_empty() or str(data_eq.get("id", "")) != id_eq:
+			data_eq = {"id": id_eq, "nama": id_eq,
+				"ikon_path": _laluan_ikon_item({"id": id_eq}), "scene_path": ""}
+		var dura_a: int = int((peta_dura_a as Dictionary).get(slot_a, DurabilityRef.MAX)) if typeof(peta_dura_a) == TYPE_DICTIONARY else DurabilityRef.MAX
+		DurabilityRef.set_nilai(data_eq, dura_a)
+		if typeof(peta_uid_a) == TYPE_DICTIONARY:
+			var u_ad: String = str((peta_uid_a as Dictionary).get(slot_a, ""))
+			if u_ad != "":
+				data_eq["uid"] = u_ad
+		tambah.call(id_eq, data_eq)
+	var peralatan = klien.get("peralatan", {})
 	if typeof(peralatan) == TYPE_DICTIONARY and not (peralatan as Dictionary).is_empty():
 		for slot in (peralatan as Dictionary).keys():
-			var id_eq := str((peralatan as Dictionary).get(slot, ""))
-			if id_eq.is_empty():
-				continue
-			var data_eq: Dictionary = EquipAuroraRef.data_item(str(slot))
-			if data_eq.is_empty() or str(data_eq.get("id", "")) != id_eq:
-				data_eq = {"id": id_eq, "nama": id_eq,
-					"ikon_path": _laluan_ikon_item({"id": id_eq}), "scene_path": ""}
-			var dura_a: int = int((peta_dura_a as Dictionary).get(str(slot), DurabilityRef.MAX)) if typeof(peta_dura_a) == TYPE_DICTIONARY else DurabilityRef.MAX
-			DurabilityRef.set_nilai(data_eq, dura_a)
-			var peta_uid_ad = klien.get("peralatan_uid", {})
-			if typeof(peta_uid_ad) == TYPE_DICTIONARY:
-				var u_ad: String = str((peta_uid_ad as Dictionary).get(str(slot), ""))
-				if u_ad != "":
-					data_eq["uid"] = u_ad
-			tambah.call(id_eq, data_eq)
+			bangun_aurora.call(str(slot), str((peralatan as Dictionary).get(slot, "")))
 	else:
 		var mask := int(klien.get("aurora", 0))
 		if mask != 0:
 			for slot in EquipAuroraRef.SLOTS:
 				if (mask & EquipAuroraRef.bit_slot(str(slot))) == 0:
 					continue
-				tambah.call(EquipAuroraRef.id_untuk_slot(str(slot)), EquipAuroraRef.data_item(str(slot)))
+				bangun_aurora.call(str(slot), EquipAuroraRef.id_untuk_slot(str(slot)))
 	var tw_drop = klien.get("tool_weapon", {})
 	var peta_dura_tw = klien.get("tool_weapon_dura", {})
 	if typeof(tw_drop) == TYPE_DICTIONARY and not (tw_drop as Dictionary).is_empty():
@@ -668,6 +666,12 @@ func _tambah_equipment_pemain_untuk_drop(id: int, email: String) -> void:
 				if u_twd != "":
 					data_tw_drop["uid"] = u_twd
 			tambah.call(id_tw, data_tw_drop)
+	var legasi: bool = not bool(klien.get("equip_dipindah", true))
+	var senarai: Array = _konteks_inventori_email(email)
+	if DurabilityRef.gabung_item_jatuh(senarai, item_dipakai, legasi):
+		_inventori_klien[email] = senarai
+		_inventori_kotor = true
+		_simpan_inventori()
 
 ## Slot sah: left_hand / right_hand untuk Gun, Pickaxe, Drill; drone untuk dron.
 func _adalah_drone_tw(id_item: String) -> bool:

@@ -131,6 +131,8 @@ func _inventori_tambah(email: String, item: Dictionary, jumlah: int = 1) -> void
 			if item.has("shield_damage"):
 				satu_inv["shield_damage"] = float(item.get("shield_damage", 0.0))
 			senarai.append(satu_inv)
+		if DurabilityRef.ada(id_item):
+			DurabilityRef.pastikan_uid_senarai(senarai)
 		_inventori_klien[email] = senarai
 		_inventori_kotor = true
 		_simpan_inventori()
@@ -474,6 +476,8 @@ func _muat_inventori() -> void:
 					DurabilityRef.pastikan_uid(entri_muat)
 					ada_uid_baru = true
 				senarai.append(entri_muat)
+		if DurabilityRef.pastikan_uid_senarai(senarai):
+			ada_uid_baru = true
 		_inventori_klien[email] = senarai
 	if ada_ikon_dibaiki or ada_dibuang or ada_uid_baru:
 		_inventori_kotor = true

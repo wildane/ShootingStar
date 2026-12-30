@@ -457,6 +457,7 @@ static func normalisasi_senarai(mentah, cantum: bool = true) -> Array[Dictionary
 				if SPR.adalah_makanan_bertimer(id):
 					SPR.tambah_tamat(baru, jumlah, e.get("masa_tamat", []))
 				hasil.append(baru)
+	DurabilityRef.pastikan_uid_senarai(hasil)
 	return hasil
 
 ## Senarai JSON-safe untuk fail simpanan/server.
@@ -529,6 +530,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 			var SPR_unit = load("res://scene/astro/StatusPemain.gd")
 			SPR_unit.tambah_tamat(satu, 1, data.get("masa_tamat", []))
 			simpanan.append(satu)
+		DurabilityRef.pastikan_uid_senarai(simpanan)
 		simpanan_dikemaskini.emit()
 		_segarkan_panel_jika_buka()
 		return banyak

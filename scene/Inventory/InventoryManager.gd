@@ -91,6 +91,8 @@ func tambah_item(data_barang: Dictionary, senyap: bool = false) -> bool:
 				else:
 					satu["uid"] = DurabilityRef.uid_baru()
 			senarai_barang.append(satu)
+		if DurabilityRef.ada(id_masuk):
+			DurabilityRef.pastikan_uid_senarai(senarai_barang)
 		if not senyap:
 			inventory_dikemaskini.emit()
 			if not _memulihkan and has_node("/root/NetworkManager") and NetworkManager.aktif and NetworkManager.is_ready and not NetworkManager.mod_server:

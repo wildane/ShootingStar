@@ -200,6 +200,7 @@ func _kapal_norm(d: Dictionary, id: int) -> Dictionary:
 	var mentah_pemilik = d.get("pemilik", "")
 	if typeof(mentah_pemilik) == TYPE_STRING:
 		pemilik = mentah_pemilik
+	DurabilityRef.pastikan_uid_senarai(simpanan)
 	return {
 		"id": id,
 		"jenis": jenis,
@@ -445,6 +446,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 			(k["simpanan"] as Array).append(satu_s)
 			masuk += 1
 		if masuk > 0:
+			DurabilityRef.pastikan_uid_senarai(k["simpanan"])
 			_kapal_kotor = true
 		return masuk
 	var entri = _kapal_entri_simpanan(k, id_item)
@@ -464,6 +466,7 @@ func _kapal_simpan_tambah(k: Dictionary, item: Dictionary, jumlah: int) -> int:
 		(k["simpanan"] as Array).append(entri)
 	entri["kuantiti"] = int(entri.get("kuantiti", 0)) + jumlah
 	StatusPemainRef.tambah_tamat(entri, jumlah, item.get("masa_tamat", []), -1.0, true)
+	DurabilityRef.pastikan_uid_senarai(k["simpanan"])
 	_kapal_kotor = true
 	return jumlah
 

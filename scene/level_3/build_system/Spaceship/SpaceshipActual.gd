@@ -1187,6 +1187,7 @@ func tambah_simpanan(data: Dictionary, banyak: int = 1) -> int:
 			simpanan.append(entri_baru)
 			masuk += 1
 		if masuk > 0:
+			DurabilityRef.pastikan_uid_senarai(simpanan)
 			simpanan_dikemaskini.emit()
 		return masuk
 	var entri = _cari_entri_simpanan(id)
@@ -1281,8 +1282,11 @@ func get_data_simpanan_tambahan() -> Dictionary:
 				"kuantiti": int(entri.get("kuantiti", 0)),
 			}
 			DurabilityRef.siapkan(e_simpan, entri)
-			if DurabilityRef.ada(str(entri.get("id", ""))) and DurabilityRef.uid(e_simpan) == "":
-				DurabilityRef.pastikan_uid(e_simpan)
+			if DurabilityRef.ada(str(entri.get("id", ""))):
+				if DurabilityRef.uid(entri) == "":
+					DurabilityRef.pastikan_uid(entri)
+				if DurabilityRef.uid(e_simpan) == "":
+					DurabilityRef.pastikan_uid(e_simpan)
 			if entri.has("masa_tamat"):
 				e_simpan["masa_tamat"] = entri.get("masa_tamat")
 			if entri.has("timer_pause_mula"):
@@ -1319,9 +1323,13 @@ func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 		DurabilityRef.siapkan(e_baru, entri)
 		if DurabilityRef.ada(str(entri.get("id", ""))) and DurabilityRef.uid(e_baru) == "":
 			DurabilityRef.pastikan_uid(e_baru)
+		if DurabilityRef.ada(str(entri.get("id", ""))) and DurabilityRef.uid(e_baru) == "":
+			DurabilityRef.pastikan_uid(e_baru)
 		if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
 			StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
 		simpanan.append(e_baru)
+	DurabilityRef.pecah_senarai(simpanan)
+	DurabilityRef.pastikan_uid_senarai(simpanan)
 	simpanan_dikemaskini.emit()
 	if _panel_inventori != null and is_instance_valid(_panel_inventori) \
 			and _panel_inventori.visible:
@@ -2430,9 +2438,13 @@ func _pakai_simpanan_server(senarai: Array) -> void:
 		}
 		# Snapshot server mesti kekalkan durability dan uid sebenar salinan.
 		DurabilityRef.siapkan(e_baru, entri)
+		if DurabilityRef.ada(str(entri.get("id", ""))) and DurabilityRef.uid(e_baru) == "":
+			DurabilityRef.pastikan_uid(e_baru)
 		if StatusPemainRef.adalah_makanan_bertimer(str(entri.get("id", ""))):
 			StatusPemainRef.muat_tamat_berhenti(e_baru, entri)
 		simpanan.append(e_baru)
+	DurabilityRef.pecah_senarai(simpanan)
+	DurabilityRef.pastikan_uid_senarai(simpanan)
 	simpanan_dikemaskini.emit()
 	if _panel_inventori != null and is_instance_valid(_panel_inventori) and _panel_inventori.visible:
 		_panel_inventori.call("segarkan")
