@@ -322,8 +322,8 @@ func _jalan() -> void:
 	_semak(badan0 != null and badan0.collision_layer == 2 and badan0.collision_mask == 65665 \
 			and badan0.position.is_equal_approx(Vector2(0.0, -3.0)) \
 			and segi_badan0 != null and segi_badan0.size.is_equal_approx(Vector2(16.0, 6.0)) \
-			and is_equal_approx(float(k0.get("jarak_harvest")), 44.0),
-		"K2d: Badan pejal StaticBody2D 16x6 di (0,-3), layer 2 / mask 65665 sama macam dinding, jarak_harvest kekal 44")
+			and is_equal_approx(float(k0.get("jarak_harvest")), 8.0),
+		"K2d: Badan pejal StaticBody2D 16x6 di (0,-3), layer 2 / mask 65665 sama macam dinding, jarak_harvest 8 (margin BentukLombong)")
 	var drop0 := k0.get_node_or_null("DropComponent")
 	var senarai0: Array = drop0.get("drop_scenes") if drop0 != null else []
 	var pct0: Array = drop0.get("drop_percentages") if drop0 != null else []
@@ -566,7 +566,7 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
-	var kena_suluh: bool = bool(luas.call("disuluh_flashlight", konsol.global_position)) \
+	var kena_suluh: bool = bool(luas.call("disuluh_untuk_tembakan", konsol.global_position, "")) \
 		if konsol != null else false
 	if konsol != null:
 		konsol.call("_kemas_kini_cahaya")
@@ -599,7 +599,7 @@ func _jalan() -> void:
 	var radius_b: float = float(luas.call("jejari_bulatan"))
 	var glow_b := konsol_b.get_node_or_null("Glow") as ColorRect
 	EquipRef.set_slot(p_fl, "right_hand", ID_FLASHLIGHT, EquipRef.data_lalai(ID_FLASHLIGHT))
-	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -28.0)
+	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -18.0)
 	spr_base.rotation = PI # hadap atas, membelakangi konsol di bawah
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -635,7 +635,7 @@ func _jalan() -> void:
 	var data_fl_mati: Dictionary = EquipRef.data_lalai(ID_FLASHLIGHT)
 	data_fl_mati["durability"] = 0
 	EquipRef.set_slot(p_fl, "right_hand", ID_FLASHLIGHT, data_fl_mati)
-	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -28.0)
+	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -18.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
@@ -672,7 +672,7 @@ func _jalan() -> void:
 	add_child(konsol2)
 	await get_tree().process_frame
 	konsol2.set_process(false)
-	pk.global_position = konsol2.global_position + Vector2(25.0, 0.0)
+	pk.global_position = konsol2.global_position + Vector2(20.0, 0.0)
 	var id_dibenarkan: Array = []
 	for sc in senarai0:
 		id_dibenarkan.append(_id_daripada_scene(sc))
@@ -737,7 +737,7 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	konsol_auto.set_process(false)
 	var pk_auto := _buat_pemain()
-	pk_auto.global_position = konsol_auto.global_position + Vector2(25.0, 0.0)
+	pk_auto.global_position = konsol_auto.global_position + Vector2(20.0, 0.0)
 	EquipRef.set_slot_items(pk_auto, {})
 	konsol_auto.call("_kemas_kini_pemain_harvest", 0.0)
 	var selepas_sentuh: int = _jumlah_semua()
@@ -764,6 +764,31 @@ func _jalan() -> void:
 			drops_sah = false
 	_semak(drops_sah,
 		"K23: gulung_drop_server pulangkan tepat 1 data drop DropComponent (satu roll)")
+	# Jarak sentuh dekat: 25 px (dulu dalam 50 px) ditolak; 10 px diterima (SP).
+	var konsol_j := KONSOL.instantiate() as Area2D
+	konsol_j.position = Vector2(1700.0, 1700.0)
+	add_child(konsol_j)
+	await get_tree().process_frame
+	konsol_j.set_process(false)
+	var pk_j := _buat_pemain()
+	EquipRef.set_slot_items(pk_j, {})
+	pk_j.global_position = konsol_j.global_position + Vector2(25.0, 0.0)
+	var jauh_dalam: bool = bool(konsol_j.call("dalam_jidar_harvest", pk_j.global_position))
+	var jauh_harvest: bool = bool(konsol_j.call("harvest", pk_j))
+	konsol_j.call("_kemas_kini_pemain_harvest", 0.0)
+	var jauh_baki: int = int(konsol_j.get("baki_ketukan"))
+	pk_j.global_position = konsol_j.global_position + Vector2(10.0, 0.0)
+	var dekat_dalam: bool = bool(konsol_j.call("dalam_jidar_harvest", pk_j.global_position))
+	var dekat_harvest: bool = bool(konsol_j.call("harvest", pk_j))
+	var dekat_baki: int = int(konsol_j.get("baki_ketukan"))
+	konsol_j.call("_kemas_kini_pemain_harvest", 0.0)
+	var auto_baki: int = int(konsol_j.get("baki_ketukan"))
+	_semak(not jauh_dalam and not jauh_harvest and jauh_baki == 5 \
+			and dekat_dalam and dekat_harvest and dekat_baki == 4 and auto_baki == 3,
+		"K24: SP tolak harvest konsol dari jauh (25 px) dan benarkan dekat (10 px) melalui semakan jarak badan pejal")
+	pk_j.queue_free()
+	konsol_j.queue_free()
+	await get_tree().process_frame
 	pk_auto.queue_free()
 	konsol_auto.queue_free()
 	pk.queue_free()
@@ -809,7 +834,7 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	add_child(konsol)
 	await get_tree().process_frame
 	konsol.set_process(false)
-	pk.global_position = konsol.global_position + Vector2(25.0, 0.0)
+	pk.global_position = konsol.global_position + Vector2(20.0, 0.0)
 	var sentuh: Dictionary = mw.get("_sentuh_konsol")
 	EquipRef.set_slot_items(pk, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_KAPAK})
 	mw.call("_kemas_kini_harvest_konsol")
@@ -819,6 +844,13 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(sentuh.has(1),
 		"C2: Klien MP hantar konsol_harvest bila tangan kosong + Flashlight dan menyentuh konsol")
+	# Jauh 25 px (dulu dalam 50 px) tetapi dekat lampu: tidak hantar.
+	sentuh.clear()
+	pk.global_position = konsol.global_position + Vector2(25.0, 0.0)
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(not sentuh.has(1),
+		"C2j: Klien MP tolak konsol_harvest bila jauh (25 px > jidar sentuh dekat)")
+	pk.global_position = konsol.global_position + Vector2(20.0, 0.0)
 	var audio_awal: int = int(Sfx.metrik_audio().get("diputar", 0))
 	var data_kesan := {"id": 1, "x": konsol.global_position.x, "y": konsol.global_position.y, "oleh": 1, "sela_harvest": 1.0, "baki": 4}
 	mw.call("_main_kesan_konsol_harvest", data_kesan)
@@ -907,8 +939,8 @@ func _uji_klien_mp_gelap() -> void:
 	mw.set_physics_process(false)
 	mw.set_process(false)
 	var pk := _buat_pemain()
-	# 40 px dari konsol: di luar bulatan cahaya kecil (35.2 px), dalam jidar harvest (50 px).
-	pk.global_position = Vector2(900.0, 495.0)
+	# 18 px dari konsol: dekat dalam jidar sentuh dan dalam kon Flashlight.
+	pk.global_position = Vector2(900.0, 517.0)
 	var konsol := KONSOL.instantiate() as Area2D
 	konsol.position = Vector2(900.0, 535.0)
 	add_child(konsol)
@@ -921,15 +953,16 @@ func _uji_klien_mp_gelap() -> void:
 		spr.rotation = 0.0
 	await _tunggu(40)
 	kaw.call("_kemas_kini", 0.05)
-	_semak(bool(kaw.call("disuluh_flashlight", konsol.global_position)) \
-			and bool(kaw.call("disuluh_untuk_tembakan", konsol.global_position, "")),
+	_semak(bool(kaw.call("disuluh_untuk_tembakan", konsol.global_position, "")) \
+			and not SuluhanRef.konsol_disekat_gelap(pk, konsol.global_position),
 		"C2b: Kawasan gelap uji: konsol dalam suluhan Flashlight + tangan kosong")
 	var sentuh: Dictionary = mw.get("_sentuh_konsol")
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(sentuh.has(1),
 		"C2c: Klien MP hantar konsol_harvest dalam gelap bila konsol disuluh Flashlight + satu tangan kosong")
-	# Tidak disuluh (pusing ke atas): tidak hantar + popup.
+	# Tidak disuluh (pusing ke atas, 40 px > bulatan 35.2 px): tidak hantar + popup.
 	sentuh.clear()
+	pk.global_position = Vector2(900.0, 495.0)
 	pk.remove_meta("suluhan_tolak_masa")
 	if spr != null:
 		spr.rotation = PI
@@ -938,8 +971,8 @@ func _uji_klien_mp_gelap() -> void:
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(not sentuh.has(1) and not pk.has_meta("suluhan_tolak_masa"),
 		"C2d: Klien MP tidak hantar konsol_harvest dan tiada popup merah gelap bila konsol di luar kon/bulatan")
-	# Bulatan cahaya kecil keliling pemain (klien MP): 30 px dari konsol, hadap atas.
-	pk.global_position = Vector2(900.0, 505.0)
+	# Bulatan cahaya kecil keliling pemain (klien MP): 15 px dari konsol, hadap atas.
+	pk.global_position = Vector2(900.0, 520.0)
 	if spr != null:
 		spr.rotation = PI
 	await _tunggu(40)
@@ -959,7 +992,7 @@ func _uji_klien_mp_gelap() -> void:
 	await _tunggu(50)
 	kaw.call("_kemas_kini", 0.05)
 	_semak(str(kaw.get("_sumber_jenis")) == "gun" \
-			and bool(kaw.call("disuluh_flashlight", konsol.global_position)),
+			and bool(kaw.call("disuluh_untuk_tembakan", konsol.global_position, "right_hand")),
 		"C2e: Lampu Gun kanan menyuluh konsol dalam kawasan gelap")
 	sentuh.clear()
 	pk.remove_meta("suluhan_tolak_masa")
@@ -972,7 +1005,7 @@ func _uji_klien_mp_gelap() -> void:
 		{"left_hand": {"id": ID_GUN, "durability": 100, "lamp": true}})
 	await _tunggu(50)
 	kaw.call("_kemas_kini", 0.05)
-	_semak(bool(kaw.call("disuluh_flashlight", konsol.global_position)),
+	_semak(bool(kaw.call("disuluh_untuk_tembakan", konsol.global_position, "left_hand")),
 		"C2g: Lampu Gun kiri menyuluh konsol dalam kawasan gelap")
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(sentuh.has(1),
@@ -1030,7 +1063,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	var ws := WsPalsu.new()
 	var arah_ruang_m: Vector2 = _arah_ruang(konsol)
 	var rot_hadap_konsol: float = (-arah_ruang_m).angle() - PI * 0.5
-	var pos_dekat: Vector2 = konsol.global_position + arah_ruang_m * 30.0
+	var pos_dekat: Vector2 = konsol.global_position + arah_ruang_m * 12.0
 	srv._dunia = luas
 	srv._klien = {1: {
 		"email": email, "pos": pos_dekat, "dalam_kapal": false,
@@ -1129,6 +1162,25 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 			and int(kesan_msg[0].get("oleh", 0)) == 1 and int(kesan_msg[0].get("baki", -1)) == 4 \
 			and is_equal_approx(float(kesan_msg[0].get("sela_harvest", 0.0)), 1.0),
 		"M5: Server siar satu kesan konsol_harvest untuk animasi/SFX/chime dengan baki 4")
+	# Jauh 25 px tetapi masih disuluh Flashlight: semakan jarak dekat mesti tolak.
+	var pos_jauh_disuluh: Vector2 = konsol.global_position + arah_ruang_m * 25.0
+	srv._klien[1]["pos"] = pos_jauh_disuluh
+	srv._klien[1]["rot"] = rot_hadap_konsol
+	srv._klien[1]["rot_visual"] = 0.0
+	srv._klien[1]["state"] = "base"
+	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	srv._klien[1]["tool_weapon_upgrade"] = {}
+	srv._klien[1]["tool_weapon_dura"] = {}
+	var inv_sblm_jauh: int = _jumlah_inv_server(srv, email)
+	var baki_sblm_jauh: int = int(konsol.get("baki_ketukan"))
+	var disuluh_jauh: bool = not SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position)
+	var dalam_jauh: bool = bool(konsol.call("dalam_jidar_harvest", pos_jauh_disuluh))
+	srv.call("_lombong_konsol", 1, id_k)
+	_semak(disuluh_jauh and not dalam_jauh \
+			and _jumlah_inv_server(srv, email) == inv_sblm_jauh \
+			and int(konsol.get("baki_ketukan")) == baki_sblm_jauh,
+		"M5b: Server tolak konsol dari 25 px walaupun disuluh Flashlight (di luar jidar sentuh dekat)")
+	srv._klien[1]["pos"] = pos_dekat
 	# Uji logik drop konsol lama di luar kawasan gelap (matikan proses kawasan
 	# supaya rect gelap kekal jauh dari konsol sepanjang ujian ini).
 	luas.set_process(false)
@@ -1240,7 +1292,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	await get_tree().process_frame
 	var pos_b: Vector2 = konsol_b.global_position
 	var jejari_b: float = float(luas.call("jejari_bulatan"))
-	var pos_dalam_b: Vector2 = pos_b + Vector2(0.0, -28.0)
+	var pos_dalam_b: Vector2 = pos_b + Vector2(0.0, -18.0)
 	var pos_luar_b: Vector2 = pos_b + Vector2(0.0, -40.0)
 	srv._klien[1]["pos"] = pos_dalam_b
 	srv._klien[1]["rot"] = -PI # hadap atas, membelakangi konsol di bawah

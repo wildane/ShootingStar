@@ -11,6 +11,8 @@ const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 ##
 ## - Melekat pada dinding; ketukan sentuh macam meteor: ketukan pertama
 ##   serta-merta, kemudian setiap `sela_harvest` saat sehingga 5 ketukan.
+##   Hanya bila pemain berada dalam jarak sentuh dekat badan pejal konsol
+##   (16x6 + margin 8 px macam BentukLombong.JIDAR_DETEKSI + jejari badan).
 ## - Syarat: sekurang-kurangnya satu tangan kosong (kiri/kanan/both); tangan
 ##   lagi satu boleh memegang Flashlight atau alat lain.
 ## - Setiap ketukan: satu roll DropComponent (1 item), jumlah 5 item; konsol
@@ -51,7 +53,7 @@ const JEJARI_BADAN_PEMAIN: float = 6.0
 
 @export var id_konsol: int = 1
 @export var sela_harvest: float = 1.0
-@export var jarak_harvest: float = 44.0
+@export var jarak_harvest: float = 8.0 # Margin luar badan pejal, sama BentukLombong.JIDAR_DETEKSI
 @export var jumlah_roll_drop: int = BILANGAN_DROP
 @export var bunyi_scrap: String = BUNYI_SCRAP
 @export var bunyi_item: String = BUNYI_ITEM
@@ -215,9 +217,30 @@ func _cari_pemain_sah() -> Node2D:
 	return null
 
 
-## Jarak sentuh kongsi SP/MP: pusat konsol <= jarak_harvest + jejari badan.
+## Jarak bertanda dari titik dunia ke segi empat badan pejal konsol (16x6 di
+## (0,-3)), dalam ruang tempatan konsol supaya ikut rotasi dinding.
+func _jarak_ke_badan_konsol(pos_dunia: Vector2) -> float:
+	var lokal := to_local(pos_dunia)
+	var pusat := Vector2.ZERO
+	var separuh := Vector2(8.0, 3.0)
+	var badan := get_node_or_null("BadanPejal") as Node2D
+	if badan != null:
+		pusat = badan.position
+		var cs := badan.get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if cs != null:
+			pusat += cs.position
+			if cs.shape is RectangleShape2D:
+				separuh = (cs.shape as RectangleShape2D).size * 0.5
+	var terdekat := Vector2(
+		clampf(lokal.x, pusat.x - separuh.x, pusat.x + separuh.x),
+		clampf(lokal.y, pusat.y - separuh.y, pusat.y + separuh.y))
+	return lokal.distance_to(terdekat)
+
+
+## Jarak sentuh kongsi SP/MP: badan pejal konsol <= margin jarak_harvest
+## (8 px, sama BentukLombong.JIDAR_DETEKSI) + jejari badan pemain.
 func dalam_jidar_harvest(pos_dunia: Vector2) -> bool:
-	return global_position.distance_to(pos_dunia) <= maxf(jarak_harvest, 1.0) + JEJARI_BADAN_PEMAIN
+	return _jarak_ke_badan_konsol(pos_dunia) <= maxf(jarak_harvest, 0.0) + JEJARI_BADAN_PEMAIN
 
 
 func _kemas_kini_pemain_harvest(delta: float) -> void:
@@ -279,7 +302,9 @@ func harvest(pemain: Node = null) -> bool:
 	var p: Node = pemain
 	if p == null or not is_instance_valid(p):
 		p = _cari_pemain_tempatan()
-	if p != null and p is Node2D and SuluhanRef.konsol_disekat_gelap(p as Node2D, global_position):
+	if not (p is Node2D) or not dalam_jidar_harvest((p as Node2D).global_position):
+		return false
+	if SuluhanRef.konsol_disekat_gelap(p as Node2D, global_position):
 		# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
 		return false
 	if p != null and not EquipSenjataRef.tangan_kosong(p):

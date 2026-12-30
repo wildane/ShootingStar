@@ -221,11 +221,11 @@ func _uji_sp() -> void:
 	_kemas_kawasan()
 	var konsol := KONSOL.instantiate() as Node2D
 	add_child(konsol)
-	konsol.global_position = Vector2(200.0, 235.0)
+	konsol.global_position = Vector2(200.0, 218.0)
 	konsol.set_process(false)
 	await _tunggu(30)
 	_kemas_kawasan()
-	_semak(bool(_kaw.call("disuluh_flashlight", konsol.global_position)),
+	_semak(bool(_kaw.call("disuluh_untuk_tembakan", konsol.global_position, "")),
 		"SP9: konsol memang berada dalam suluhan")
 	_pemain.remove_meta("suluhan_tolak_masa")
 	var baki_k := int(konsol.get("baki_ketukan"))
@@ -255,7 +255,7 @@ func _uji_sp() -> void:
 	# Broken Wall Console disuluh lampu Gun (mana-mana tangan) + satu tangan kosong.
 	var konsol_gun := KONSOL.instantiate() as Node2D
 	add_child(konsol_gun)
-	konsol_gun.global_position = Vector2(200.0, 235.0)
+	konsol_gun.global_position = Vector2(200.0, 218.0)
 	konsol_gun.set_process(false)
 	var spr_sp := _pemain.get_node_or_null("SpriteBase") as Node2D
 	if spr_sp != null:
@@ -265,7 +265,7 @@ func _uji_sp() -> void:
 	_kemas_kawasan()
 	_semak(bool(_kaw.get("lampu_menyala")) and str(_kaw.get("_sumber_jenis")) == "gun" \
 			and str(_kaw.get("_tangan_lampu_gun")) == "right_hand" \
-			and bool(_kaw.call("disuluh_flashlight", konsol_gun.global_position)),
+			and bool(_kaw.call("disuluh_untuk_tembakan", konsol_gun.global_position, "right_hand")),
 		"SP11e: lampu Gun kanan menyuluh konsol dalam gelap")
 	_pemain.remove_meta("suluhan_tolak_masa")
 	var baki_gun_kanan := int(konsol_gun.get("baki_ketukan"))
@@ -279,7 +279,7 @@ func _uji_sp() -> void:
 	await _tunggu(60)
 	_kemas_kawasan()
 	_semak(bool(_kaw.get("lampu_menyala")) and str(_kaw.get("_tangan_lampu_gun")) == "left_hand" \
-			and bool(_kaw.call("disuluh_flashlight", konsol_gun.global_position)),
+			and bool(_kaw.call("disuluh_untuk_tembakan", konsol_gun.global_position, "left_hand")),
 		"SP11g: lampu Gun kiri menyuluh konsol dalam gelap")
 	_pemain.remove_meta("suluhan_tolak_masa")
 	var baki_gun_kiri := int(konsol_gun.get("baki_ketukan"))
@@ -550,7 +550,7 @@ func _uji_server() -> void:
 	var konsol := KONSOL.instantiate() as Node2D
 	konsol.name = "KonsolServerUji"
 	dunia.add_child(konsol)
-	konsol.global_position = Vector2(200.0, 235.0)
+	konsol.global_position = Vector2(200.0, 218.0)
 	await _tunggu(20)
 	klien["pos"] = Vector2(200.0, 200.0)
 	klien["rot"] = 0.0
@@ -579,10 +579,10 @@ func _uji_server() -> void:
 			drop_k = true
 	_semak(int(konsol.get("baki_ketukan")) == baki_k - 1 and drop_k and not popup_k,
 		"MP6c: server benarkan harvest konsol disuluh dalam gelap (baki kekal -1, tiada popup)")
-	# Konsol tidak disuluh (pemain hadap atas, 40 px dari konsol di luar bulatan
+	# Konsol tidak disuluh (pemain hadap atas, 48 px dari konsol di luar bulatan
 	# 35.2 px): ditolak tanpa popup merah gelap.
 	klien["rot_visual"] = PI
-	klien["pos"] = Vector2(200.0, 190.0)
+	klien["pos"] = Vector2(200.0, 170.0)
 	klien["konsol_masa"] = 0.0
 	ws.mesej.clear()
 	_semak(SuluhanRef.server_konsol_disekat_gelap(srv, 1, konsol.global_position),
