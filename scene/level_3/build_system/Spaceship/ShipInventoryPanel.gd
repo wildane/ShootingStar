@@ -2193,17 +2193,47 @@ func _selesai_seret() -> void:
 # KETERANGAN BARANG
 # ==========================================================
 func _teks_butiran(data: Dictionary) -> String:
+	var id_item := str(data.get("id", ""))
+	var kuantiti: int = int(data.get("kuantiti", 0))
+	var ada_baki: bool = false
+	var baki := ""
+	if StatusPemainRef.adalah_makanan_bertimer(id_item):
+		baki = StatusPemainRef.teks_baki_masa(data)
+		ada_baki = baki != ""
+	# Info Player: item durable satu unit papar penerangan tool di bawah nama,
+	# tanpa "1 units"; baris durability + weight diurus di _maklumat_item_bbcode.
+	if adalah_mod_pemain(mod_sumber):
+		if DurabilityRef.ada(id_item):
+			return StatusPemainRef.penerangan_item(data)
+		# Item satu unit tanpa timer tidak perlu "1 units"; baris Weight di bawah nama.
+		if kuantiti <= 1 and not ada_baki:
+			return ""
 	var teks := ""
 	if mod_sumber == "beg":
-		teks = "%d units - double-tap to take 1" % int(data.get("kuantiti", 0))
+		teks = "%d units - double-tap to take 1" % kuantiti
 	else:
-		teks = "%d units" % int(data.get("kuantiti", 0))
-	if StatusPemainRef.adalah_makanan_bertimer(str(data.get("id", ""))):
-		var baki: String = StatusPemainRef.teks_baki_masa(data)
-		if baki != "":
-			teks += " - Expires in %s" % baki
-	teks += DurabilityRef.teks_butiran(data)
+		teks = "%d units" % kuantiti
+	if ada_baki:
+		teks += " - Expires in %s" % baki
+	if not adalah_mod_pemain(mod_sumber):
+		teks += DurabilityRef.teks_butiran(data)
 	return teks
+
+## Baris maklumat RichTextLabel. Mod Player: durability dahulu, kemudian
+## weight (cth "Durability 25/100   Weight 2"). Mod lain kekal seperti sedia ada.
+func _maklumat_item_bbcode(data: Dictionary) -> String:
+	var maklumat := StatusPemainRef.teks_maklumat_item_bbcode(data)
+	if not adalah_mod_pemain(mod_sumber):
+		return maklumat
+	var id_item := str(data.get("id", ""))
+	if not DurabilityRef.ada(id_item):
+		return maklumat
+	var teks_dura := "Durability %d/%d" % [DurabilityRef.nilai(data), DurabilityRef.maks(data)]
+	var dura := "[color=#%s]%s[/color]" % [
+		StatusPemainRef.WARNA_MAKLUMAT_WEIGHT.to_html(false), teks_dura]
+	if maklumat == "":
+		return dura
+	return dura + "   " + maklumat
 
 func _bina_teks_keterangan(kotak: HBoxContainer) -> void:
 	# Pembalut tetap 50 px: kandungan banyak/sedikit stat tidak mengubah saiz,
@@ -2259,8 +2289,10 @@ func _cipta_label_maklumat() -> RichTextLabel:
 
 func _kemas_kini_teks_keterangan(data: Dictionary) -> void:
 	if is_instance_valid(label_butiran):
-		label_butiran.text = _teks_butiran(data)
-	var maklumat := StatusPemainRef.teks_maklumat_item_bbcode(data)
+		var teks := _teks_butiran(data)
+		label_butiran.text = teks
+		label_butiran.visible = teks != ""
+	var maklumat := _maklumat_item_bbcode(data)
 	if is_instance_valid(label_maklumat):
 		label_maklumat.text = maklumat
 		label_maklumat.visible = maklumat != ""
@@ -2274,7 +2306,11 @@ func _kemas_kini_timer_keterangan() -> void:
 	if data == null:
 		return
 	var teks := _teks_butiran(data)
-	if teks != _teks_butiran_semasa:
+	var maklumat := _maklumat_item_bbcode(data)
+	var berubah: bool = teks != _teks_butiran_semasa \
+		or (is_instance_valid(label_butiran) and label_butiran.text != teks) \
+		or (is_instance_valid(label_maklumat) and label_maklumat.text != maklumat)
+	if berubah:
 		_teks_butiran_semasa = teks
 		_kemas_kini_teks_keterangan(data)
 
@@ -2475,6 +2511,7 @@ func _kosongkan_keterangan() -> void:
 		label_nama.text = TEKS_KETERANGAN_KOSONG
 	if is_instance_valid(label_butiran):
 		label_butiran.text = ""
+		label_butiran.visible = false
 	if is_instance_valid(label_maklumat):
 		label_maklumat.text = ""
 		label_maklumat.visible = false

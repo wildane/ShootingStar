@@ -1234,3 +1234,47 @@ static func teks_maklumat_item_bbcode(data: Dictionary) -> String:
 				warna = WARNA_MAKLUMAT_THIRSTY
 		bahagian.append("[color=#%s]%s[/color]" % [warna.to_html(false), teks])
 	return "   ".join(bahagian)
+
+## Laluan scene item untuk membaca teks penerangan (medan description) bila
+## data inventori tiada scene_path. Hanya item yang berkaitan info Player.
+const SCENE_PENERANGAN_ITEM: Dictionary = {
+	"item_0014": "res://scene/Item/0014MagneticShield/MagneticShield.tscn",
+	"item_0043": "res://scene/Item/0043Pistol/0043Pistol.tscn",
+	"item_0044": "res://scene/Item/0044Pickaxe/0044Pickaxe.tscn",
+	"item_0045": "res://scene/Item/0045Drill/0045Drill.tscn",
+	"item_0047": "res://scene/Item/0047Flashlight/0047Flashlight.tscn",
+	"drone_ringan": "res://scene/WeaponAttachment/Drone/item/DroneRinganItem.tscn",
+	"drone_sederhana": "res://scene/WeaponAttachment/Drone/item/DroneSederhanaItem.tscn",
+	"drone_berat": "res://scene/WeaponAttachment/Drone/item/DroneBeratItem.tscn",
+}
+static var _cache_penerangan_item: Dictionary = {}
+
+## Teks penerangan item dari data item (medan description pada scene item).
+## Pulang "" jika item tiada penerangan. Hanya membaca data, tidak mengubah item.
+static func penerangan_item(data: Dictionary) -> String:
+	if data.is_empty():
+		return ""
+	var terus := str(data.get("description", "")).strip_edges()
+	if terus != "":
+		return terus
+	var id_item := str(data.get("id", ""))
+	if id_item == "":
+		return ""
+	var laluan := str(data.get("scene_path", ""))
+	if laluan == "" or not ResourceLoader.exists(laluan):
+		laluan = str(SCENE_PENERANGAN_ITEM.get(id_item, ""))
+	if laluan == "" or not ResourceLoader.exists(laluan):
+		return ""
+	if _cache_penerangan_item.has(laluan):
+		return str(_cache_penerangan_item[laluan])
+	var teks := ""
+	var sumber = load(laluan)
+	if sumber is PackedScene:
+		var nod = (sumber as PackedScene).instantiate()
+		if nod != null:
+			var mentah = nod.get("description")
+			if mentah != null:
+				teks = str(mentah).strip_edges()
+			nod.free()
+	_cache_penerangan_item[laluan] = teks
+	return teks

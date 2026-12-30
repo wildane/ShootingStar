@@ -141,8 +141,10 @@ func _uji_ui() -> void:
 	panel.set("_data_keterangan", {})
 	panel.call("_kemas_kini_timer_keterangan")
 	var lbl := panel.find_child("LabelButiran", true, false) as Label
-	_semak(lbl != null and lbl.text.contains("Durability 79/100"),
-		"U2: LabelButiran Equipment papar Backpack 79/100 (%s)" % (lbl.text if lbl != null else "tiada"))
+	var lbl_mak := panel.find_child("LabelMaklumat", true, false) as RichTextLabel
+	_semak(lbl != null and lbl_mak != null and lbl.text == ""
+			and lbl_mak.visible and lbl_mak.text.contains("Durability 79/100"),
+		"U2: LabelMaklumat Equipment papar Backpack 79/100 tanpa 'units' (%s)" % (lbl_mak.text if lbl_mak != null else "tiada"))
 	var tanda: Array = panel.call("_tanda_semasa")
 	_semak(tanda.has("e:backpack:%s:79" % ID_BACKPACK)
 			and tanda.has("e:right_hand:%s:81" % ID_DRILL),
@@ -171,8 +173,11 @@ func _uji_ui() -> void:
 	tpanel.set("_data_keterangan", {})
 	tpanel.call("_kemas_kini_timer_keterangan")
 	var lbl_t := tpanel.find_child("LabelButiran", true, false) as Label
-	_semak(lbl_t != null and lbl_t.text.contains("Durability 81/100"),
-		"U6b: LabelButiran Tools/Weapon papar Drill 81/100 (%s)" % (lbl_t.text if lbl_t != null else "tiada"))
+	var lbl_tm := tpanel.find_child("LabelMaklumat", true, false) as RichTextLabel
+	_semak(lbl_t != null and lbl_tm != null and lbl_t.text == "Mines rock."
+			and lbl_tm.visible and lbl_tm.text.contains("Durability 81/100"),
+		"U6b: Info Tools/Weapon papar Drill 81/100 + 'Mines rock.' (%s | %s)" % [
+			lbl_t.text if lbl_t != null else "tiada", lbl_tm.text if lbl_tm != null else "tiada"])
 
 	# Fabricator mod Repair mesti papar nilai equipment yang sama.
 	var fab: Node2D = FABRICATOR.instantiate()
