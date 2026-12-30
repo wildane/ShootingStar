@@ -34,7 +34,12 @@ const KAWASAN_GELAP_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1320.0)
 @export var nod_kawasan_gelap: NodePath = ^"KawasanGelap"
 const JARAK_CAHAYA: float = 300.0
 const SUDUT_SEPARUH: float = 0.4537856 # 26 darjah
-const BILANGAN_RAY: int = 21
+const BILANGAN_RAY: int = 11
+## Kon tidak dikira semula setiap frame: setiap 2 frame fizik atau bila
+## pemain bergerak/berpusing melebihi ambang kecil.
+const SELANG_FRAME_KON: int = 2
+const AMBANG_GERAK_KON: float = 4.0
+const AMBANG_PUTAR_KON: float = 0.04
 const MASK_SOLID: int = 2 | 8 | 16
 const WARNA_GELAP: Color = Color(0.13, 0.16, 0.22, 1.0)
 const WARNA_BULATAN: Color = Color(1.0, 0.95, 0.82, 1.0)
@@ -62,6 +67,13 @@ var kawasan_lokal: Rect2 = KAWASAN_LOKAL
 var kawasan_gelap_lokal: Rect2 = KAWASAN_GELAP_LOKAL
 var _cache_kon: Dictionary = {}
 var _cache_bingkai: int = -1
+var bilangan_kira_kon: int = 0
+var _bingkai_kon: int = -1
+var _pos_kon: Vector2 = Vector2.ZERO
+var _arah_kon: Vector2 = Vector2.ZERO
+var _muncung_dikira: Vector2 = Vector2.ZERO
+var _kunci_kon: String = ""
+var _visual_sedia: bool = false
 
 
 func _ready() -> void:
@@ -69,13 +81,16 @@ func _ready() -> void:
 	bumbung = get_node_or_null("Bumbung") as Sprite2D
 	_kemas_kawasan()
 	_sediakan_visual()
+	_visual_sedia = true
 
 
 ## Baca kawasan penuh dan kawasan gelap daripada nod Area2D dalam scene.
 ## Jika nod tiada atau bentuk tidak sah, guna nilai lalai asal supaya tingkah
-## laku lama kekal. Dipanggil setiap _kemas_kini supaya perubahan editor/
-## ujian pada nod terus berkesan.
+## laku lama kekal. Dipanggil sekali semasa _ready; editor/ujian boleh panggil
+## terus bila nod kawasan diubah.
 func _kemas_kawasan() -> void:
+	_cache_kon.clear()
+	_cache_bingkai = -1
 	var penuh := _rect_dari_area(get_node_or_null(nod_kawasan_penuh))
 	if penuh.size.x > 0.0 and penuh.size.y > 0.0:
 		kawasan_lokal = penuh
@@ -118,6 +133,11 @@ func _rect_dari_area(area: Node) -> Rect2:
 
 
 func _sediakan_visual() -> void:
+	if _visual_sedia and kanvas_gelap != null and is_instance_valid(kanvas_gelap) \
+			and lampu_bulat != null and is_instance_valid(lampu_bulat) \
+			and kon_cahaya != null and is_instance_valid(kon_cahaya) \
+			and penutup_luar != null and is_instance_valid(penutup_luar):
+		return
 	if kanvas_gelap == null:
 		kanvas_gelap = CanvasModulate.new()
 		kanvas_gelap.name = "KanvasGelap"
@@ -365,10 +385,9 @@ func _process(delta: float) -> void:
 ## Kemas kini bumbung, kegelapan, penutup luar, cahaya dan durability. Boleh
 ## dipanggil terus oleh ujian headless dengan delta tertentu.
 func _kemas_kini(delta: float = 0.0) -> void:
-	_kemas_kawasan()
-	_cache_kon.clear()
-	_cache_bingkai = Engine.get_physics_frames()
-	_sediakan_visual()
+	if not _visual_sedia:
+		_sediakan_visual()
+		_visual_sedia = true
 	var pemain := _pemain_tempatan()
 	if pemain == null:
 		_tidak_aktif()
@@ -409,7 +428,8 @@ func _kemas_kini(delta: float = 0.0) -> void:
 	lampu_menyala = true
 	lampu_bulat.global_position = pos
 	lampu_bulat.visible = true
-	_kira_kon(pemain, tangan)
+	# delta <= 0.0 bermaksud kemas kini paksa (ujian/panggilan manual).
+	_kira_kon(pemain, tangan, delta <= 0.0)
 	if jenis == "flashlight":
 		_susut_durability(pemain, tangan, delta)
 		if not _durability_ok(pemain, tangan):
@@ -515,9 +535,24 @@ func _susut_durability(pemain: Node, tangan: String, delta: float) -> void:
 			break
 
 
-func _kira_kon(pemain: Node, tangan: String) -> void:
+func _kira_kon(pemain: Node, tangan: String, paksa: bool = false) -> void:
 	var arah: Vector2 = GunAutoFireRef.arah_hadap(pemain)
 	var asal: Vector2 = PistolVisualRef.muncung_dunia(pemain, tangan) if _sumber_jenis == "gun" else FlashlightVisualRef.muncung_dunia(pemain, tangan)
+	var bingkai: int = Engine.get_physics_frames()
+	var kunci: String = "%s|%s" % [_sumber_jenis, tangan]
+	var pos: Vector2 = (pemain as Node2D).global_position if pemain is Node2D else Vector2.ZERO
+	# Guna semula poligon dan jarak yang sama untuk visual dan semakan.
+	if not paksa and poly_kon.size() >= 3 and kunci == _kunci_kon \
+			and bingkai - _bingkai_kon >= 0 and bingkai - _bingkai_kon < SELANG_FRAME_KON \
+			and pos.distance_to(_pos_kon) <= AMBANG_GERAK_KON \
+			and asal.distance_to(_muncung_dikira) <= AMBANG_GERAK_KON \
+			and absf(_arah_kon.angle_to(arah)) <= AMBANG_PUTAR_KON:
+		return
+	_kira_kon_baru(arah, asal, pos, bingkai, kunci)
+
+
+func _kira_kon_baru(arah: Vector2, asal: Vector2, pos: Vector2, bingkai: int,
+		kunci: String) -> void:
 	muncung_kon = asal
 	var ruang: PhysicsDirectSpaceState2D = null
 	if is_inside_tree() and get_world_2d() != null:
@@ -537,6 +572,12 @@ func _kira_kon(pemain: Node, tangan: String) -> void:
 	kon_cahaya.texture_scale = 2.0 * batas / float(TEKSTUR_CAHAYA_SAIZ)
 	kon_cahaya.visible = true
 	jarak_kon = maks
+	_bingkai_kon = bingkai
+	_pos_kon = pos
+	_arah_kon = arah
+	_muncung_dikira = asal
+	_kunci_kon = kunci
+	bilangan_kira_kon += 1
 
 
 func _mati_lampu() -> void:
@@ -546,6 +587,11 @@ func _mati_lampu() -> void:
 	_masa_susut = 0.0
 	jarak_kon = 0.0
 	muncung_kon = Vector2.ZERO
+	_bingkai_kon = -1
+	_kunci_kon = ""
+	_pos_kon = Vector2.ZERO
+	_arah_kon = Vector2.ZERO
+	_muncung_dikira = Vector2.ZERO
 	if lampu_bulat != null and is_instance_valid(lampu_bulat):
 		lampu_bulat.visible = false
 	if kon_cahaya != null and is_instance_valid(kon_cahaya):

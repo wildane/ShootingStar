@@ -32,7 +32,7 @@ const JEJARI_BULATAN_LALAI: float = 128.0 * 0.5 * 0.55
 ## sebagai sandaran (SP, klien MP dan server MP) pada jarak ini.
 const JARAK_KON_DEKAT: float = 32.0
 const SUDUT_SEPARUH: float = 0.4537856
-const BILANGAN_RAY: int = 21
+const BILANGAN_RAY: int = 11
 const MASK_SOLID: int = 2 | 8 | 16
 const SKALA_FLASHLIGHT: float = 0.037
 const SKALA_VISUAL_FLASHLIGHT: float = 1.45
