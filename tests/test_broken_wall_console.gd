@@ -1301,7 +1301,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		"M9: Inventori MP disimpan dan dimuat semula dengan id, nama, ikon_path dan kuantiti")
 	# ---- Bulatan cahaya kecil: server MP terima harvest dalam bulatan ----
 	# Pulihkan kawasan gelap sebenar (M5 tadi besarkan rect gelap untuk ujian luar kawasan).
-	luas.set("kawasan_gelap_lokal", Rect2(-128.0, -512.0, 810.0, 1320.0))
+	luas.set("kawasan_gelap_lokal", Rect2(-48.0, -330.0, 648.0, 1086.0))
 	var konsol_b := KONSOL.instantiate() as Area2D
 	konsol_b.name = "KonsolBulatanServer"
 	konsol_b.set("id_konsol", 9001)

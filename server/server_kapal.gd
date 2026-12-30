@@ -1281,6 +1281,9 @@ func _kapal_pos(id: int, data: Dictionary) -> void:
 		k["input"] = Vector2.ZERO
 		return
 	var pos := Vector2(float(data.get("x", k["x"])), float(data.get("y", k["y"])))
+	# Sempadan TheAquaHusk: server tolak pergerakan kapal yang cuba masuk.
+	if not SuluhanRef.server_kapal_boleh(self, pos):
+		return
 	# Server juga menghalang kapal kedua masuk kilang: tolak posisi baharu
 	# bila kapal belum di dalam kilang itu dan sudah ada kapal lain di sana.
 	if has_method("_factory_pusat_untuk_titik") and has_method("_factory_bil_kapal"):

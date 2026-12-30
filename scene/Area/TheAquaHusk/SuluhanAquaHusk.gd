@@ -91,6 +91,27 @@ static func dalam_kawasan_di(kawasan: Node, pos: Vector2) -> bool:
 		return false
 	return bool(kawasan.call("dalam_kawasan", pos))
 
+## Sempadan kapal TheAquaHusk: kapal tidak boleh berada di dalam kawasan
+## gelap (sempadan yang sama dengan pemain berjalan kaki). Pemain berjalan
+## kaki tidak menggunakan semakan ini dan masih boleh masuk seperti biasa.
+## Dipakai SP, klien MP dan server MP.
+static func kapal_boleh_di(kawasan: Node, pos: Vector2) -> bool:
+	if not _kawasan_sah(kawasan):
+		return true
+	return not dalam_kawasan_di(kawasan, pos)
+
+static func kapal_boleh_ke(nod: Node, pos: Vector2) -> bool:
+	var kawasan := kawasan_dari(nod)
+	if kawasan == null:
+		return true
+	return kapal_boleh_di(kawasan, pos)
+
+static func server_kapal_boleh(server: Object, pos: Vector2) -> bool:
+	var kawasan := server_kawasan(server)
+	if kawasan == null:
+		return true
+	return kapal_boleh_di(kawasan, pos)
+
 ## Benar bila pemain atau titik sasaran berada dalam kawasan gelap.
 static func ada_dalam_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
 	var kawasan := kawasan_dari(pemain)

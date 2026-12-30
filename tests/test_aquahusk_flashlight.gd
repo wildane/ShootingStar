@@ -417,7 +417,7 @@ func _uji_kawasan_sp() -> void:
 	# Kes bocor: pemain dekat bukaan bawah, kamera zoom jauh -> penutup sampai tepi skrin.
 	var kamera := pemain.get_node_or_null("Camera2D") as Camera2D
 	kamera.zoom = Vector2(0.1, 0.1)
-	pemain.position = POS_AREA + Vector2(277.0, 758.0)
+	pemain.position = POS_AREA + Vector2(277.0, 750.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
@@ -429,8 +429,9 @@ func _uji_kawasan_sp() -> void:
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
 
-	# Sempadan gelap bawah: 120 px masuk dari tepi bawah; sisi lain kekal.
-	pemain.position = POS_AREA + Vector2(277.0, 809.0)
+	# Sempadan gelap: mula tepat di mulut pintu masuk (bawah 756) dan tepi
+	# kiri/kanan ikut lantai bawah bumbung, bukan dinding luar.
+	pemain.position = POS_AREA + Vector2(277.0, 757.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
@@ -438,20 +439,23 @@ func _uji_kawasan_sp() -> void:
 			and bumbung.visible and not luas.get("kanvas_gelap").visible \
 			and not luas.get("penutup_luar").visible \
 			and not bool(luas.get("lampu_menyala")),
-		"SP5c: 119 px dari tepi bawah masih luar -> bumbung, penutup dan kegelapan belum aktif")
-	pemain.position = POS_AREA + Vector2(277.0, 807.0)
+		"SP5c: 1 px di luar mulut pintu masuk -> bumbung, penutup dan kegelapan belum aktif")
+	pemain.position = POS_AREA + Vector2(277.0, 755.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
 	_semak(bool(luas.call("dalam_kawasan", pemain.global_position)) \
 			and not bumbung.visible and luas.get("kanvas_gelap").visible \
 			and luas.get("penutup_luar").visible,
-		"SP5d: 121 px dari tepi bawah -> bumbung, penutup dan kegelapan aktif serentak")
-	_semak(bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-127.0, 100.0))) \
-			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(681.0, 100.0))) \
-			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(100.0, -511.0))) \
-			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-129.0, 100.0))),
-		"SP5e: Sempadan kiri/kanan/atas kawasan gelap kekal sama")
+		"SP5d: Lepas mulut pintu masuk -> bumbung, penutup dan kegelapan aktif serentak")
+	_semak(bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-47.0, 100.0))) \
+			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(599.0, 100.0))) \
+			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(100.0, -329.0))) \
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-49.0, 100.0))) \
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(601.0, 100.0))) \
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-70.0, 700.0))) \
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(610.0, 700.0))),
+		"SP5e: Tepi kiri/kanan/atas kawasan gelap ikut lantai bawah bumbung; luar dinding tidak gelap")
 	pemain.position = POS_AREA + Vector2(100.0, 100.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -736,7 +740,7 @@ func _uji_kawasan_mp() -> void:
 	# Kes bocor MP: dekat bukaan bawah dengan kamera zoom jauh.
 	var kamera_mp := pemain.get_node_or_null("Camera2D") as Camera2D
 	kamera_mp.zoom = Vector2(0.1, 0.1)
-	pemain.position = POS_AREA + Vector2(277.0, 758.0)
+	pemain.position = POS_AREA + Vector2(277.0, 750.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
@@ -748,8 +752,8 @@ func _uji_kawasan_mp() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
-	# Sempadan gelap bawah sama di klien MP.
-	pemain.position = POS_AREA + Vector2(277.0, 809.0)
+	# Sempadan gelap baharu sama di klien MP.
+	pemain.position = POS_AREA + Vector2(277.0, 757.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
@@ -757,15 +761,15 @@ func _uji_kawasan_mp() -> void:
 			and bumbung.visible and not luas.get("kanvas_gelap").visible \
 			and not luas.get("penutup_luar").visible \
 			and not bool(luas.get("lampu_menyala")),
-		"MP2c: Klien MP 119 px dari tepi bawah masih luar -> bumbung, penutup dan kegelapan belum aktif")
-	pemain.position = POS_AREA + Vector2(277.0, 807.0)
+		"MP2c: Klien MP 1 px di luar mulut pintu masuk -> bumbung, penutup dan kegelapan belum aktif")
+	pemain.position = POS_AREA + Vector2(277.0, 755.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	luas.call("_kemas_kini", 0.0)
 	_semak(bool(luas.call("dalam_kawasan", pemain.global_position)) \
 			and not bumbung.visible and luas.get("kanvas_gelap").visible \
 			and luas.get("penutup_luar").visible and bool(luas.get("lampu_menyala")),
-		"MP2d: Klien MP 121 px dari tepi bawah -> bumbung, penutup dan kegelapan aktif serentak")
+		"MP2d: Klien MP lepas mulut pintu masuk -> bumbung, penutup dan kegelapan aktif serentak")
 	pemain.position = POS_AREA + Vector2(100.0, 100.0)
 	await get_tree().process_frame
 	await get_tree().process_frame

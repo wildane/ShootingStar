@@ -14,7 +14,7 @@
 size = Vector2(810, 1440)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_gelap"]
-size = Vector2(810, 1320)
+size = Vector2(648, 1086)
 
 [node name="TheAquaHusk" type="Node2D" unique_id=369141896]
 script = ExtResource("7_gelap")
@@ -47,7 +47,7 @@ position = Vector2(405, 720)
 shape = SubResource("RectangleShape2D_penuh")
 
 [node name="KawasanGelap" type="Area2D" parent="."]
-position = Vector2(-128, -512)
+position = Vector2(-48, -330)
 collision_layer = 0
 collision_mask = 0
 monitoring = false
@@ -55,7 +55,7 @@ monitorable = false
 input_pickable = false
 
 [node name="Bentuk" type="CollisionShape2D" parent="KawasanGelap"]
-position = Vector2(405, 660)
+position = Vector2(324, 543)
 shape = SubResource("RectangleShape2D_gelap")
 
 [node name="PanduanKawasan" type="Node2D" parent="." unique_id=2137904581]

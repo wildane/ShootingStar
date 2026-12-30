@@ -2,7 +2,7 @@ extends Node2D
 
 ## Ujian headless kawasan editor TheAquaHusk:
 ## - TheAquaHusk.tscn ada nod Area2D KawasanPenuh (810x1440 di -128,-512) dan
-##   KawasanGelap (810x1320 di -128,-512), masing-masing dengan CollisionShape2D
+##   KawasanGelap (648x1086 di -48,-330), masing-masing dengan CollisionShape2D
 ##   RectangleShape2D dan tidak aktif sebagai sensor fizik.
 ## - Skrip membaca kawasan daripada nod ini; nilai lalai sama tepat seperti asal.
 ## - Menggerak/ubah saiz nod dalam editor mengubah trigger gelap dan topeng
@@ -13,7 +13,7 @@ extends Node2D
 const AQUA := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
 const POS_AREA := Vector2(250.0, -300.0)
 const KAWASAN_PENUH := Rect2(-128.0, -512.0, 810.0, 1440.0)
-const KAWASAN_GELAP := Rect2(-128.0, -512.0, 810.0, 1320.0)
+const KAWASAN_GELAP := Rect2(-48.0, -330.0, 648.0, 1086.0)
 
 var lulus: bool = true
 
@@ -55,16 +55,16 @@ func _jalan() -> void:
 		print("LULUS=%s" % lulus)
 		get_tree().quit(1)
 		return
-	_semak(penuh.position == Vector2(-128.0, -512.0) and gelap.position == Vector2(-128.0, -512.0)
+	_semak(penuh.position == Vector2(-128.0, -512.0) and gelap.position == Vector2(-48.0, -330.0)
 			and bentuk_penuh.position == Vector2(405.0, 720.0)
-			and bentuk_gelap.position == Vector2(405.0, 660.0),
-		"K2: Kedudukan nod kawasan sama dengan nilai asal (-128,-512), pusat (405,720)/(405,660)")
+			and bentuk_gelap.position == Vector2(324.0, 543.0),
+		"K2: Kedudukan nod kawasan penuh (-128,-512) dan gelap (-48,-330), pusat (405,720)/(324,543)")
 	var segi_penuh = bentuk_penuh.shape
 	var segi_gelap = bentuk_gelap.shape
 	_semak(segi_penuh is RectangleShape2D and segi_gelap is RectangleShape2D
 			and (segi_penuh as RectangleShape2D).size == Vector2(810.0, 1440.0)
-			and (segi_gelap as RectangleShape2D).size == Vector2(810.0, 1320.0),
-		"K3: Bentuk RectangleShape2D penuh 810x1440 dan gelap 810x1320")
+			and (segi_gelap as RectangleShape2D).size == Vector2(648.0, 1086.0),
+		"K3: Bentuk RectangleShape2D penuh 810x1440 dan gelap 648x1086")
 	_semak(penuh.collision_layer == 0 and penuh.collision_mask == 0
 			and gelap.collision_layer == 0 and gelap.collision_mask == 0
 			and not penuh.monitoring and not penuh.monitorable
@@ -76,17 +76,23 @@ func _jalan() -> void:
 	var kawasan_gelap_skrip = luas.get("kawasan_gelap_lokal")
 	_semak(kawasan_penuh_skrip is Rect2 and (kawasan_penuh_skrip as Rect2).is_equal_approx(KAWASAN_PENUH)
 			and kawasan_gelap_skrip is Rect2 and (kawasan_gelap_skrip as Rect2).is_equal_approx(KAWASAN_GELAP),
-		"K5: Skrip baca kawasan penuh 810x1440 dan gelap 810x1320 di (-128,-512) daripada nod")
+		"K5: Skrip baca kawasan penuh 810x1440 dan gelap 648x1086 di (-48,-330) daripada nod")
 	var m := (luas.get("penutup_luar") as ColorRect).material as ShaderMaterial
 	var shader_k = m.get_shader_parameter("kawasan_lokal") if m != null else null
 	_semak(shader_k is Vector4 and (shader_k as Vector4).is_equal_approx(Vector4(-128.0, -512.0, 810.0, 1440.0)),
 		"K6: Parameter shader kawasan_lokal sama dengan kawasan penuh asal")
 
-	# Trigger gelap ikut sempadan nod KawasanGelap (bawah 120 px masuk).
-	_semak(bool(luas.call("dalam_kawasan", POS_AREA + Vector2(277.0, 807.0)))
-			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(277.0, 808.0)))
-			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-129.0, 100.0))),
-		"K7: Trigger gelap kekal sama pada sempadan asal (bawah 808, kiri -129)")
+	# Trigger gelap ikut sempadan baharu: mula di mulut pintu masuk (bawah 756),
+	# tepi kiri/kanan ikut lantai bawah bumbung (-48..600), atas -330.
+	_semak(bool(luas.call("dalam_kawasan", POS_AREA + Vector2(277.0, 755.0)))
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(277.0, 757.0)))
+			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-47.0, 100.0)))
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(-49.0, 100.0)))
+			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(599.0, 100.0)))
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(601.0, 100.0)))
+			and bool(luas.call("dalam_kawasan", POS_AREA + Vector2(276.0, -329.0)))
+			and not bool(luas.call("dalam_kawasan", POS_AREA + Vector2(276.0, -331.0))),
+		"K7: Trigger gelap mula di mulut pintu masuk (bawah 756) dan tepi ikut lantai bawah bumbung")
 
 	# Ubah saiz/kedudukan KawasanGelap seperti dalam editor.
 	var pos_gelap_asal := gelap.position

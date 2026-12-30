@@ -26,8 +26,10 @@ var _tangan_lampu_gun: String = ""
 ## Nilai lalai ini sama tepat dengan kawasan asal; kawasan sebenar dibaca
 ## daripada nod Area2D KawasanPenuh/KawasanGelap dalam TheAquaHusk.tscn.
 const KAWASAN_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1440.0)
-## Sempadan gelap asal: sisi kiri/kanan/atas sama, tepi bawah masuk 120 px.
-const KAWASAN_GELAP_LOKAL: Rect2 = Rect2(-128.0, -512.0, 810.0, 1320.0)
+## Sempadan gelap: mula tepat di mulut pintu masuk (bawah 756) dan tepi
+## kiri/kanan ikut lantai bawah bumbung (kiri -48, kanan 600, atas -330),
+## bukan dinding luar. Sempadan ini sama untuk sorok bumbung dan gelap.
+const KAWASAN_GELAP_LOKAL: Rect2 = Rect2(-48.0, -330.0, 648.0, 1086.0)
 
 ## Node kawasan yang boleh digerak dan diubah saiz terus dalam editor.
 @export var nod_kawasan_penuh: NodePath = ^"KawasanPenuh"

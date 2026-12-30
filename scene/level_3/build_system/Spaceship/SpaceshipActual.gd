@@ -3073,8 +3073,14 @@ func _gerak_kapal(jarak_gerak: Vector2) -> void:
 	# Kapal bergerak sebagai CharacterBody2D sebenar. move_and_slide() yang
 	# menyekat kapal pada dinding kilang, meteorit, perabot dan mob, dan ia
 	# menggelongsor ikut permukaan. Tiada lagi tulisan global_position terus.
+	var pos_lama: Vector2 = global_position
 	velocity = jarak_gerak / delta
 	move_and_slide()
+	# Sempadan TheAquaHusk: kapal tidak boleh menyeberang masuk kawasan gelap.
+	# Logik sama untuk SP dan klien MP (prediksi guna fungsi ini).
+	if not SuluhanRef.kapal_boleh_ke(self, global_position):
+		global_position = pos_lama
+		velocity = Vector2.ZERO
 
 func _kemas_kini_ekzos(arah: Vector2, delta: float) -> void:
 	_kemas_kini_api_ekzos(arah, delta)
