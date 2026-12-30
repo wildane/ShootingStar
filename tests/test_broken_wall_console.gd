@@ -9,6 +9,13 @@ extends Node2D
 ## - Konsol duduk rata pada muka dinding: titik pada tepi poligon dinding,
 ##   rotasi menghadap masuk dinding, Sprite2D beralih (0,-3) ke dinding dan
 ##   z_index 5 (di bawah player 10, di atas lantai 0).
+## - Badan pejal StaticBody2D (16x6, layer/mask sama dinding TheAquaHusk)
+##   duduk dalam ruang dinding supaya player tak boleh lintas/tembus konsol
+##   tanpa menyekat ruang, bucu atau peluru.
+## - Konsol terang dan boleh di-harvest bila dalam kon Flashlight/lampu Gun
+##   ATAU bulatan cahaya kecil keliling pemain (jejari sebenar lampu_bulat
+##   128/2 x 0.55 = 35.2 px) yang menyala; SP dan server MP kongsi peraturan.
+## - Tiada popup merah gelap untuk konsol; sekatan kekal tanpa popup.
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
 ## - Dalam kawasan gelap TheAquaHusk, konsol boleh di-harvest bila disuluh
@@ -195,6 +202,32 @@ func _jarak_tepi_poligon(poly: PackedVector2Array, p: Vector2) -> float:
 	return best
 
 
+## Benar bila badan pejal konsol 16x6 di (0,-3) duduk sepenuhnya dalam ruang
+## dinding pejal (poligon dinding), jadi ia tak menambah penghalang ke ruang,
+## tak menyangkut bucu player dan tak menyekat peluru/aksi lain.
+func _badan_pejal_ok(luas: Node, konsol: Node2D, poly: PackedVector2Array) -> bool:
+	if poly.size() < 3:
+		return false
+	var badan := konsol.get_node_or_null("BadanPejal") as StaticBody2D
+	if badan == null or not badan.position.is_equal_approx(Vector2(0.0, -3.0)):
+		return false
+	var cs := badan.get_node_or_null("CollisionShape2D") as CollisionShape2D
+	if cs == null or not (cs.shape is RectangleShape2D):
+		return false
+	var segi := cs.shape as RectangleShape2D
+	if not segi.size.is_equal_approx(Vector2(16.0, 6.0)):
+		return false
+	if not cs.position.is_equal_approx(Vector2.ZERO):
+		return false
+	# Semua sudut segi empat 16x6 (dalam ruang tempatan badan; dikecilkan 0.2 px)
+	# mesti jatuh dalam poligon dinding pejal.
+	for sudut in [Vector2(-7.8, -2.8), Vector2(7.8, -2.8), Vector2(7.8, 2.8), Vector2(-7.8, 2.8)]:
+		var dunia: Vector2 = badan.to_global(sudut)
+		if not Geometry2D.is_point_in_polygon(luas.to_local(dunia), poly):
+			return false
+	return true
+
+
 ## Benar bila titik marker betul-betul di muka dinding: kurang 0.75 px dari
 ## tepi poligon dinding, arah local -Y masuk ke pejal dinding dan local +Y
 ## menghadap ruang kosong.
@@ -283,6 +316,14 @@ func _jalan() -> void:
 			and k0.z_index == 5
 	_semak(rapat_dinding_sah,
 		"K2c: Sprite2D beralih (0,-3) rata pada muka dinding, Glow kecil 26x10 sepusat panel, z_index 5 di bawah player 10")
+	var badan0 := k0.get_node_or_null("BadanPejal") as StaticBody2D
+	var cs_badan0 := badan0.get_node_or_null("CollisionShape2D") as CollisionShape2D if badan0 != null else null
+	var segi_badan0 := cs_badan0.shape as RectangleShape2D if cs_badan0 != null else null
+	_semak(badan0 != null and badan0.collision_layer == 2 and badan0.collision_mask == 65665 \
+			and badan0.position.is_equal_approx(Vector2(0.0, -3.0)) \
+			and segi_badan0 != null and segi_badan0.size.is_equal_approx(Vector2(16.0, 6.0)) \
+			and is_equal_approx(float(k0.get("jarak_harvest")), 44.0),
+		"K2d: Badan pejal StaticBody2D 16x6 di (0,-3), layer 2 / mask 65665 sama macam dinding, jarak_harvest kekal 44")
 	var drop0 := k0.get_node_or_null("DropComponent")
 	var senarai0: Array = drop0.get("drop_scenes") if drop0 != null else []
 	var pct0: Array = drop0.get("drop_percentages") if drop0 != null else []
@@ -442,7 +483,11 @@ func _jalan() -> void:
 	var semua_dalam_kawasan := true
 	var saiz_rot_sah := true
 	var dinding_sah := true
+	var badan_sah := true
 	var id_konsol_unik := {}
+	var dinding_fizik := luas.get_node_or_null("StaticBody2D2") as StaticBody2D
+	if dinding_fizik == null:
+		badan_sah = false
 	var pol_node_k := luas.get_node_or_null("StaticBody2D2/CollisionPolygon2D") as CollisionPolygon2D
 	var pol_wall := PackedVector2Array()
 	if pol_node_k != null:
@@ -483,10 +528,18 @@ func _jalan() -> void:
 			saiz_rot_sah = false
 		if not bool(luas.call("dalam_kawasan", (k as Node2D).global_position)):
 			semua_dalam_kawasan = false
+		var badan_k := (k as Node).get_node_or_null("BadanPejal") as StaticBody2D
+		if badan_k == null or dinding_fizik == null \
+				or badan_k.collision_layer != dinding_fizik.collision_layer \
+				or badan_k.collision_mask != dinding_fizik.collision_mask \
+				or not _badan_pejal_ok(luas, k as Node2D, pol_wall):
+			badan_sah = false
 	_semak(aktif_sah and setiap_titik_sah and saiz_rot_sah,
 		"K13b: Setiap spawner 3-5 konsol aktif rawak pada titik sendiri, id_konsol unik, saiz 16x6, rotasi ikut dinding")
 	_semak(dinding_sah,
 		"K13d: Semua konsol aktif duduk di muka dinding (titik pada tepi poligon dinding, arah masuk dinding, Sprite2D offset -3 px ke dinding)")
+	_semak(badan_sah,
+		"K13e: Badan pejal konsol layer/mask sama dinding TheAquaHusk dan bentuk 16x6 duduk dalam ruang dinding (tak sekat ruang/bucu/peluru)")
 	_semak(semua_dalam_kawasan,
 		"K13c: Semua konsol spawn dalam kawasan gelap TheAquaHusk")
 	var konsol := aktif_k[0] as Area2D if not aktif_k.is_empty() else null
@@ -536,6 +589,77 @@ func _jalan() -> void:
 			and glow_k != null and not glow_k.visible \
 			and mat_glow_k != null and float(mat_glow_k.get_shader_parameter("keamatan")) < 0.05,
 		"K16: Flashlight ditanggalkan -> konsol gelap + kabur semula dan Glow padam")
+	# Bulatan cahaya kecil keliling pemain (SP): jarak sebenar lampu_bulat
+	# 128/2 x 0.55 = 35.2 px; aktif hanya bila lampu menyala, bukan kon sahaja.
+	var konsol_b := KONSOL.instantiate() as Area2D
+	luas.add_child(konsol_b)
+	konsol_b.set_process(false)
+	konsol_b.global_position = luas.to_global(Vector2(300.0, 200.0))
+	await get_tree().process_frame
+	var radius_b: float = float(luas.call("jejari_bulatan"))
+	var glow_b := konsol_b.get_node_or_null("Glow") as ColorRect
+	EquipRef.set_slot(p_fl, "right_hand", ID_FLASHLIGHT, EquipRef.data_lalai(ID_FLASHLIGHT))
+	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -28.0)
+	spr_base.rotation = PI # hadap atas, membelakangi konsol di bawah
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	var dalam_bulatan: bool = bool(luas.call("disuluh_bulatan", konsol_b.global_position))
+	var luar_kon: bool = not bool(luas.call("disuluh_flashlight", konsol_b.global_position))
+	konsol_b.call("_kemas_kini_cahaya")
+	_semak(is_equal_approx(radius_b, 35.2) and dalam_bulatan and luar_kon \
+			and bool(luas.call("disuluh_konsol", konsol_b.global_position)) \
+			and bool(konsol_b.get("disuluh")) \
+			and glow_b != null and glow_b.visible,
+		"K16b: Bulatan cahaya kecil (jejari 35.2 px) terangkan konsol di luar kon bila lampu menyala")
+	var harvest_bulatan: bool = bool(konsol_b.call("harvest", p_fl))
+	_semak(harvest_bulatan and int(konsol_b.get("baki_ketukan")) == 4,
+		"K16c: Harvest konsol dibenarkan melalui bulatan cahaya kecil + satu tangan kosong (baki 5->4)")
+	# Di luar bulatan (40 px) dan di luar kon: disekat tanpa popup merah gelap.
+	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -40.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	p_fl.remove_meta("suluhan_tolak_masa")
+	konsol_b.call("_kemas_kini_cahaya")
+	var di_luar_semua: bool = not bool(luas.call("disuluh_konsol", konsol_b.global_position)) \
+			and not bool(konsol_b.get("disuluh"))
+	var baki_luar_b := int(konsol_b.get("baki_ketukan"))
+	var harvest_luar: bool = bool(konsol_b.call("harvest", p_fl))
+	konsol_b.call("_kemas_kini_pemain_harvest", 0.0)
+	_semak(di_luar_semua and not harvest_luar \
+			and int(konsol_b.get("baki_ketukan")) == baki_luar_b \
+			and not p_fl.has_meta("suluhan_tolak_masa"),
+		"K16d: Luar kon dan luar bulatan (40 px) -> konsol gelap + disekat tanpa popup merah gelap")
+	# Lampu habis (durability 0): bulatan tak dikira, konsol kekal gelap.
+	var data_fl_mati: Dictionary = EquipRef.data_lalai(ID_FLASHLIGHT)
+	data_fl_mati["durability"] = 0
+	EquipRef.set_slot(p_fl, "right_hand", ID_FLASHLIGHT, data_fl_mati)
+	p_fl.global_position = konsol_b.global_position + Vector2(0.0, -28.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	p_fl.remove_meta("suluhan_tolak_masa")
+	_semak(not bool(luas.call("disuluh_bulatan", konsol_b.global_position)) \
+			and not bool(konsol_b.call("harvest", p_fl)) \
+			and not p_fl.has_meta("suluhan_tolak_masa"),
+		"K16e: Lampu habis (durability 0) -> bulatan tak dikira, konsol disekat tanpa popup")
+	# Lampu Gun berlampu (mana-mana tangan): bulatan aktif; Gun tanpa lampu tak aktif.
+	EquipRef.set_slot_items(p_fl, {"right_hand": ID_GUN},
+		{"right_hand": {"id": ID_GUN, "durability": 100, "lamp": true}})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	var bulatan_gun: bool = bool(luas.call("disuluh_bulatan", konsol_b.global_position))
+	EquipRef.set_slot_items(p_fl, {"right_hand": ID_GUN},
+		{"right_hand": {"id": ID_GUN, "durability": 100}})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	luas.call("_kemas_kini", 0.0)
+	var bulatan_gun_tanpa: bool = bool(luas.call("disuluh_bulatan", konsol_b.global_position))
+	_semak(bulatan_gun and not bulatan_gun_tanpa,
+		"K16f: Bulatan cahaya aktif dengan lampu Gun berlampu dan padam bila Gun tanpa lampu")
+	konsol_b.queue_free()
 	p_fl.queue_free()
 	luas.queue_free()
 	await get_tree().process_frame
@@ -783,7 +907,8 @@ func _uji_klien_mp_gelap() -> void:
 	mw.set_physics_process(false)
 	mw.set_process(false)
 	var pk := _buat_pemain()
-	pk.global_position = Vector2(900.0, 500.0)
+	# 40 px dari konsol: di luar bulatan cahaya kecil (35.2 px), dalam jidar harvest (50 px).
+	pk.global_position = Vector2(900.0, 495.0)
 	var konsol := KONSOL.instantiate() as Area2D
 	konsol.position = Vector2(900.0, 535.0)
 	add_child(konsol)
@@ -811,8 +936,21 @@ func _uji_klien_mp_gelap() -> void:
 	await _tunggu(40)
 	kaw.call("_kemas_kini", 0.05)
 	mw.call("_kemas_kini_harvest_konsol")
-	_semak(not sentuh.has(1) and pk.has_meta("suluhan_tolak_masa"),
-		"C2d: Klien MP tidak hantar konsol_harvest dan papar popup bila konsol tidak disuluh dalam gelap")
+	_semak(not sentuh.has(1) and not pk.has_meta("suluhan_tolak_masa"),
+		"C2d: Klien MP tidak hantar konsol_harvest dan tiada popup merah gelap bila konsol di luar kon/bulatan")
+	# Bulatan cahaya kecil keliling pemain (klien MP): 30 px dari konsol, hadap atas.
+	pk.global_position = Vector2(900.0, 505.0)
+	if spr != null:
+		spr.rotation = PI
+	await _tunggu(40)
+	kaw.call("_kemas_kini", 0.05)
+	sentuh.clear()
+	_semak(bool(kaw.call("disuluh_bulatan", konsol.global_position)) \
+			and not bool(kaw.call("disuluh_flashlight", konsol.global_position)),
+		"C2d2: Konsol dalam bulatan cahaya kecil keliling pemain sahaja (di luar kon)")
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(sentuh.has(1),
+		"C2d3: Klien MP hantar konsol_harvest bila konsol dalam bulatan cahaya kecil + satu tangan kosong")
 	# Lampu Gun kanan + tangan kiri kosong: klien MP hantar konsol_harvest.
 	if spr != null:
 		spr.rotation = 0.0
@@ -847,8 +985,8 @@ func _uji_klien_mp_gelap() -> void:
 	kaw.call("_kemas_kini", 0.05)
 	pk.remove_meta("suluhan_tolak_masa")
 	mw.call("_kemas_kini_harvest_konsol")
-	_semak(not sentuh.has(1) and pk.has_meta("suluhan_tolak_masa"),
-		"C2i: Klien MP tidak hantar konsol_harvest dan papar popup bila Gun tanpa lampu")
+	_semak(not sentuh.has(1) and not pk.has_meta("suluhan_tolak_masa"),
+		"C2i: Klien MP tidak hantar konsol_harvest dan tiada popup merah gelap bila Gun tanpa lampu")
 	kaw.queue_free()
 	mw.queue_free()
 	pk.queue_free()
@@ -910,7 +1048,10 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv.call("_lombong_konsol", 1, id_k)
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5,
 		"M3: Server tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
-	# Dalam kawasan gelap: tidak disuluh (hadap 90 darjah dari konsol) ditolak.
+	# Dalam kawasan gelap: di luar kon (hadap 90 darjah) dan di luar bulatan
+	# (40 px > 35.2 px) -> ditolak tanpa popup merah gelap.
+	var pos_luar_bulat: Vector2 = konsol.global_position + arah_ruang_m * 40.0
+	srv._klien[1]["pos"] = pos_luar_bulat
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	ws.mesej.clear()
 	srv.call("_lombong_konsol", 1, id_k)
@@ -920,8 +1061,8 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 				and str(m.get("teks", "")).to_lower().contains("gelap"):
 			popup_gelap = true
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5 \
-			and popup_gelap,
-		"M3b: Server tolak harvest konsol dalam gelap bila tidak disuluh Flashlight + popup (baki kekal 5)")
+			and not popup_gelap,
+		"M3b: Server tolak harvest konsol di luar kon dan bulatan tanpa popup merah gelap (baki kekal 5)")
 	# Konsol disuluh Flashlight + satu tangan kosong: boleh harvest dalam gelap.
 	srv._klien[1]["pos"] = pos_dekat
 	srv._klien[1]["rot"] = rot_hadap_konsol
@@ -1087,6 +1228,81 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 				ikon_muat_sah = false
 	_semak(jumlah_muat == 5 and ikon_muat_sah,
 		"M9: Inventori MP disimpan dan dimuat semula dengan id, nama, ikon_path dan kuantiti")
+	# ---- Bulatan cahaya kecil: server MP terima harvest dalam bulatan ----
+	# Pulihkan kawasan gelap sebenar (M5 tadi besarkan rect gelap untuk ujian luar kawasan).
+	luas.set("kawasan_gelap_lokal", Rect2(-128.0, -512.0, 810.0, 1320.0))
+	var konsol_b := KONSOL.instantiate() as Area2D
+	konsol_b.name = "KonsolBulatanServer"
+	konsol_b.set("id_konsol", 9001)
+	luas.add_child(konsol_b)
+	konsol_b.global_position = luas.to_global(Vector2(300.0, 500.0))
+	konsol_b.set_process(false)
+	await get_tree().process_frame
+	var pos_b: Vector2 = konsol_b.global_position
+	var jejari_b: float = float(luas.call("jejari_bulatan"))
+	var pos_dalam_b: Vector2 = pos_b + Vector2(0.0, -28.0)
+	var pos_luar_b: Vector2 = pos_b + Vector2(0.0, -40.0)
+	srv._klien[1]["pos"] = pos_dalam_b
+	srv._klien[1]["rot"] = -PI # hadap atas, membelakangi konsol di bawah
+	srv._klien[1]["rot_visual"] = 0.0
+	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
+	srv._klien[1]["tool_weapon_upgrade"] = {}
+	srv._klien[1]["tool_weapon_dura"] = {}
+	srv._klien[1]["konsol_id"] = 0
+	srv._klien[1]["konsol_masa"] = 0.0
+	var bukan_kon_b: bool = not SuluhanRef.server_tembakan_boleh(srv, 1, pos_b, "left_hand") \
+			and not SuluhanRef.server_tembakan_boleh(srv, 1, pos_b, "right_hand")
+	_semak(is_equal_approx(jejari_b, 35.2) and bukan_kon_b \
+			and not SuluhanRef.server_konsol_disekat_gelap(srv, 1, pos_b),
+		"M10a: Server benarkan konsol dalam bulatan cahaya kecil (jejari 35.2 px) walaupun di luar kon")
+	ws.mesej.clear()
+	var baki_b := int(konsol_b.get("baki_ketukan"))
+	srv.call("_lombong_konsol", 1, 9001)
+	var drop_b := false
+	var popup_b := false
+	for m in ws.mesej:
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		if str(m.get("type", "")) == "drop":
+			drop_b = true
+		elif str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_b = true
+	_semak(int(konsol_b.get("baki_ketukan")) == baki_b - 1 and drop_b and not popup_b,
+		"M10b: Server terima harvest konsol sah melalui bulatan cahaya kecil (baki 5->4, tiada popup)")
+	# Luar bulatan (40 px) dan di luar kon: disekat tanpa popup.
+	srv._klien[1]["pos"] = pos_luar_b
+	srv._klien[1]["konsol_id"] = 0
+	srv._klien[1]["konsol_masa"] = 0.0
+	ws.mesej.clear()
+	var baki_luar_b := int(konsol_b.get("baki_ketukan"))
+	srv.call("_lombong_konsol", 1, 9001)
+	var popup_luar_b := false
+	for m in ws.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "status_popup" \
+				and str(m.get("teks", "")).to_lower().contains("gelap"):
+			popup_luar_b = true
+	_semak(SuluhanRef.server_konsol_disekat_gelap(srv, 1, pos_b) \
+			and int(konsol_b.get("baki_ketukan")) == baki_luar_b and not popup_luar_b,
+		"M10c: Server tolak harvest konsol di luar kon dan bulatan tanpa popup merah gelap")
+	# Lampu habis (durability 0): bulatan tak dikira.
+	srv._klien[1]["pos"] = pos_dalam_b
+	srv._klien[1]["tool_weapon_dura"] = {"left_hand": 0}
+	_semak(SuluhanRef.server_konsol_disekat_gelap(srv, 1, pos_b),
+		"M10d: Flashlight durability 0 -> bulatan tak dikira, konsol kekal disekat")
+	# Lampu Gun berlampu: bulatan aktif; Gun tanpa lampu: tak aktif.
+	srv._klien[1]["tool_weapon"] = {"left_hand": ID_GUN}
+	srv._klien[1]["tool_weapon_upgrade"] = {"left_hand": {"lamp": true}}
+	srv._klien[1]["tool_weapon_dura"] = {"left_hand": 100}
+	srv._klien[1]["konsol_id"] = 0
+	srv._klien[1]["konsol_masa"] = 0.0
+	var gun_lampu_bulat: bool = not SuluhanRef.server_tembakan_boleh(srv, 1, pos_b, "left_hand") \
+			and not SuluhanRef.server_konsol_disekat_gelap(srv, 1, pos_b)
+	srv._klien[1]["tool_weapon_upgrade"] = {}
+	_semak(gun_lampu_bulat and SuluhanRef.server_konsol_disekat_gelap(srv, 1, pos_b),
+		"M10e: Bulatan cahaya Gun berlampu diterima server dan padam bila Gun tanpa lampu")
+	konsol_b.queue_free()
+	await get_tree().process_frame
 	if fail_bytes != null:
 		var f_pulih := FileAccess.open(FAIL_INVENTORI, FileAccess.WRITE)
 		if f_pulih != null:

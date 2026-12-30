@@ -252,6 +252,34 @@ func disuluh_flashlight(pos_dunia: Vector2) -> bool:
 	return Geometry2D.is_point_in_polygon(to_local(pos_dunia), poly_kon)
 
 
+## Jejari sebenar bulatan cahaya kecil `lampu_bulat` dalam piksel dunia:
+## separuh saiz tekstur radial (128 / 2) x SKALA_BULATAN 0.55 = 35.2 px.
+func jejari_bulatan() -> float:
+	return float(TEKSTUR_CAHAYA_SAIZ) * 0.5 * SKALA_BULATAN
+
+
+## Benar bila titik dunia `pos_dunia` berada dalam bulatan cahaya kecil
+## (`lampu_bulat`) yang mengelilingi pemain. Bulatan hanya aktif bila lampu
+## menyala (Flashlight atau lampu Gun berfungsi); lampu habis/tiada tak dikira.
+func disuluh_bulatan(pos_dunia: Vector2) -> bool:
+	if not dalam_kawasan(pos_dunia):
+		return false
+	if not lampu_menyala or _sumber_jenis == "":
+		return false
+	if lampu_bulat == null or not is_instance_valid(lampu_bulat) or not lampu_bulat.visible:
+		return false
+	var pemain := _pemain_tempatan()
+	if pemain == null:
+		return false
+	return pemain.global_position.distance_to(pos_dunia) <= jejari_bulatan()
+
+
+## Cahaya untuk Broken Wall Console: kon Flashlight/lampu Gun ATAU bulatan
+## cahaya kecil keliling pemain.
+func disuluh_konsol(pos_dunia: Vector2) -> bool:
+	return disuluh_flashlight(pos_dunia) or disuluh_bulatan(pos_dunia)
+
+
 ## Poligon kon untuk satu sumber ("flashlight" atau "gun") pada bingkai ini.
 ## Poly utama (_kira_kon) digunakan bila sumber itu sama dengan sumber visual.
 func _poly_untuk_sumber(pemain: Node, jenis: String, tangan: String,

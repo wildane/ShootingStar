@@ -417,7 +417,7 @@ func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 	if konsol == null or not konsol.has_method("gulung_drop_server"):
 		return
 	if SuluhanRef.server_konsol_disekat_gelap(self, id_klien, konsol.global_position):
-		SuluhanRef.server_tolak(self, id_klien, "harvest")
+		# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
 		return
 	if konsol.get("baki_ketukan") != null and int(konsol.get("baki_ketukan")) <= 0:
 		return

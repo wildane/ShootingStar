@@ -7,7 +7,8 @@ extends RefCounted
 ## - Harvest/scrap dan lombong/gali batu disekat sepenuhnya dalam kawasan
 ##   gelap, walaupun sasaran berada dalam suluhan. Pengecualian: Broken Wall
 ##   Console boleh di-harvest bila disuluh Flashlight atau lampu Gun (mana-mana
-##   tangan yang memegangnya; tangan kosong disemak berasingan).
+##   tangan yang memegangnya; tangan kosong disemak berasingan) ATAU berada
+##   dalam bulatan cahaya kecil keliling pemain yang menyala.
 ## - Server MP menggunakan peraturan yang sama melalui state klien.
 
 const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
@@ -19,6 +20,10 @@ const TEKS_HARVEST: String = "Tidak boleh harvest dalam gelap"
 const TEKS_LOMBONG: String = "Tidak boleh melombong dalam gelap"
 const TEKS_SCRAP: String = "Tidak boleh scrap dalam gelap"
 const JARAK_CAHAYA: float = 300.0
+## Jejari lalai bulatan cahaya kecil keliling pemain (sama dengan PointLight2D
+## `lampu_bulat`: separuh tekstur 128 px x SKALA_BULATAN 0.55 = 35.2 px).
+## Nilai sebenar diambil daripada kawasan (jejari_bulatan()) bila ada.
+const JEJARI_BULATAN_LALAI: float = 128.0 * 0.5 * 0.55
 ## Jarak dekat: pusat sasaran boleh jatuh di luar kon sempit kerana muncung
 ## Flashlight/Gun berofset dari pusat pemain. Kon dari pusat pemain dipakai
 ## sebagai sandaran (SP, klien MP dan server MP) pada jarak ini.
@@ -119,10 +124,11 @@ static func aksi_disekat_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
 		return false
 	return ada_dalam_gelap(pemain, pos_sasaran)
 
-## Broken Wall Console dalam gelap: boleh di-harvest bila konsol disuluh
-## Flashlight atau lampu Gun yang berfungsi (logik suluhan tembakan yang sama).
-## Lampu Gun diterima dari mana-mana tangan yang memegangnya. Tangan kosong
-## disemak berasingan oleh pemanggil. Pulang true bila masih perlu disekat.
+## Broken Wall Console dalam gelap: boleh di-harvest bila konsol disuluh kon
+## Flashlight atau lampu Gun yang berfungsi, ATAU berada dalam bulatan cahaya
+## kecil keliling pemain (`lampu_bulat`) yang menyala. Lampu Gun diterima dari
+## mana-mana tangan yang memegangnya. Tangan kosong disemak berasingan oleh
+## pemanggil. Pulang true bila masih perlu disekat.
 static func konsol_disekat_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
 	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
 		return false
@@ -132,6 +138,12 @@ static func konsol_disekat_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
 	# pula hanya untuk tangan yang benar-benar memegang Gun berlampu itu.
 	if tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "left_hand") \
 			or tembakan_boleh_mengenai_posisi(pemain, pos_sasaran, "right_hand"):
+		return false
+	# Bulatan cahaya kecil keliling pemain (SP & klien MP): hanya aktif bila
+	# lampu menyala, ikut jarak sebenar lampu_bulat dalam kawasan.
+	var kawasan := kawasan_dari(pemain)
+	if kawasan != null and kawasan.has_method("disuluh_bulatan") \
+			and bool(kawasan.call("disuluh_bulatan", pos_sasaran)):
 		return false
 	return true
 
@@ -228,6 +240,19 @@ static func _collider_mob(collider: Variant) -> bool:
 		n = n.get_parent()
 	return false
 
+## Collider badan pejal Broken Wall Console (BadanPejal di bawah nod konsol).
+## Kon cahaya tidak boleh dipotong oleh badan konsol itu sendiri, sama macam
+## peluru tidak tersekat olehnya semasa menyuluh konsol.
+static func _collider_konsol(collider: Variant) -> bool:
+	if collider == null or not (collider is Node) or not is_instance_valid(collider):
+		return false
+	var n: Node = collider as Node
+	while n != null:
+		if n.is_in_group("BrokenWallConsole"):
+			return true
+		n = n.get_parent()
+	return false
+
 
 static func _raycast_tanpa_mob(ruang: PhysicsDirectSpaceState2D, asal: Vector2,
 		hujung: Vector2) -> Dictionary:
@@ -242,7 +267,8 @@ static func _raycast_tanpa_mob(ruang: PhysicsDirectSpaceState2D, asal: Vector2,
 	var cubaan := 0
 	while not kena.is_empty() and cubaan < 8:
 		var col = kena.get("collider", null)
-		if not _collider_mob(col) or not (col is CollisionObject2D):
+		if (not _collider_mob(col) and not _collider_konsol(col)) \
+				or not (col is CollisionObject2D):
 			break
 		var rid: RID = (col as CollisionObject2D).get_rid()
 		if dikecualikan.has(rid):
@@ -448,6 +474,36 @@ static func server_tolak_aksi_gelap(server: Object, id_klien: int, aksi: String,
 ## Padanan server untuk Broken Wall Console: dalam gelap hanya disekat bila
 ## konsol tidak disuluh Flashlight atau lampu Gun klien (logik sama
 ## server_tembakan_boleh; lampu Gun diterima dari mana-mana tangan).
+## Jejari bulatan cahaya kecil daripada kawasan dunia, sama dengan
+## KegelapanAquaHusk.jejari_bulatan() (fallback 35.2 px).
+static func server_jejari_bulatan(server: Object) -> float:
+	var kawasan := server_kawasan(server)
+	if kawasan != null and kawasan.has_method("jejari_bulatan"):
+		return float(kawasan.call("jejari_bulatan"))
+	return JEJARI_BULATAN_LALAI
+
+
+## Benar bila klien membawa lampu yang menyala (Flashlight atau lampu Gun
+## dengan durability > 0) dan konsol berada dalam bulatan cahaya kecil
+## keliling pemain di dunia server. Logik sama dengan disuluh_bulatan().
+static func server_konsol_dalam_bulatan(server: Object, id_klien: int,
+		pos_sasaran: Vector2) -> bool:
+	if server == null:
+		return false
+	var semua = server.get("_klien")
+	if typeof(semua) != TYPE_DICTIONARY or not (semua as Dictionary).has(id_klien):
+		return false
+	var klien: Dictionary = (semua as Dictionary)[id_klien]
+	var kawasan := server_kawasan(server)
+	if kawasan == null:
+		return false
+	if not dalam_kawasan_di(kawasan, pos_sasaran):
+		return false
+	if server_tangan_flashlight(klien) == "" and server_tangan_lampu_gun(klien) == "":
+		return false
+	return server_pos_pemain(klien).distance_to(pos_sasaran) <= server_jejari_bulatan(server)
+
+
 static func server_konsol_disekat_gelap(server: Object, id_klien: int,
 		pos_sasaran: Vector2) -> bool:
 	if server == null:
@@ -460,5 +516,7 @@ static func server_konsol_disekat_gelap(server: Object, id_klien: int,
 		return false
 	if server_tembakan_boleh(server, id_klien, pos_sasaran, "left_hand") \
 			or server_tembakan_boleh(server, id_klien, pos_sasaran, "right_hand"):
+		return false
+	if server_konsol_dalam_bulatan(server, id_klien, pos_sasaran):
 		return false
 	return true

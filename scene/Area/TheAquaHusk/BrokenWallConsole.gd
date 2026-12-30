@@ -23,9 +23,15 @@ const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 ##   pada muka dinding: titik spawn ada di muka dinding dan Sprite2D beralih
 ##   3 px ke arah dinding (offset -Y lokal, ikut rotasi titik) supaya panel
 ##   melekat pada dinding, bukan tergantung di ruang. Panel hampir tak nampak
-##   dalam gelap. Bila disuluh kon Flashlight melalui
-##   KegelapanAquaHusk.disuluh_flashlight(): terang/tajam, skrin cyan menyala
-##   dan lapisan Glow (26x10) hanya membocorkan sedikit cyan dari tepi skrin.
+##   dalam gelap. Bila disuluh kon Flashlight/lampu Gun atau bulatan cahaya
+##   kecil keliling pemain (KegelapanAquaHusk.disuluh_konsol()): terang/tajam,
+##   skrin cyan menyala dan lapisan Glow (26x10) hanya membocorkan sedikit
+##   cyan dari tepi skrin.
+## - Ada badan pejal StaticBody2D (16x6, layer 2 sama macam dinding) yang duduk
+##   dalam ruang dinding supaya player tak boleh lintas/tembus konsol tanpa
+##   menyekat ruang, bucu atau peluru.
+## - Tiada popup merah gelap untuk konsol; konsol di luar semua cahaya hanya
+##   disekat tanpa popup.
 ## - SP dan MP berkongsi logik ketukan/roll DropComponent yang sama (lihat
 ##   DropComponent.gulung_scene dan BrokenWallConsole.gulung_drop_server).
 
@@ -115,7 +121,8 @@ func _sediakan_glow() -> void:
 	_glow.material = bahan
 
 
-## Lapisan glow cyan hanya menyala bila konsol disuluh Flashlight/lampu Gun.
+## Lapisan glow cyan hanya menyala bila konsol disuluh kon Flashlight/lampu
+## Gun atau bulatan cahaya kecil keliling pemain.
 func _kemas_kini_glow(nilai: bool) -> void:
 	if _glow == null:
 		return
@@ -162,7 +169,11 @@ func _kemas_kini_cahaya() -> void:
 	var kawasan := _cari_kawasan()
 	if kawasan == null:
 		return
-	var lit: bool = bool(kawasan.call("disuluh_flashlight", global_position))
+	var lit: bool = false
+	if kawasan.has_method("disuluh_konsol"):
+		lit = bool(kawasan.call("disuluh_konsol", global_position))
+	else:
+		lit = bool(kawasan.call("disuluh_flashlight", global_position))
 	set_disuluh_flashlight(lit)
 
 
@@ -217,7 +228,7 @@ func _kemas_kini_pemain_harvest(delta: float) -> void:
 		return
 	var calon := _cari_pemain_sah()
 	if calon != null and SuluhanRef.konsol_disekat_gelap(calon, global_position):
-		SuluhanRef.tunjuk_tolak(calon, "harvest", global_position)
+		# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
 		calon = null
 	if calon == null:
 		_pemain_di_dalam = false
@@ -269,7 +280,7 @@ func harvest(pemain: Node = null) -> bool:
 	if p == null or not is_instance_valid(p):
 		p = _cari_pemain_tempatan()
 	if p != null and p is Node2D and SuluhanRef.konsol_disekat_gelap(p as Node2D, global_position):
-		SuluhanRef.tunjuk_tolak(p as Node2D, "harvest", global_position)
+		# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
 		return false
 	if p != null and not EquipSenjataRef.tangan_kosong(p):
 		return false

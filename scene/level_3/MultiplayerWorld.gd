@@ -4817,7 +4817,7 @@ func _kemas_kini_harvest_konsol() -> void:
 			_sentuh_konsol.erase(id)
 			continue
 		if SuluhanRef.konsol_disekat_gelap(pemain, (konsol as Node2D).global_position):
-			SuluhanRef.tunjuk_tolak(pemain, "harvest", (konsol as Node2D).global_position)
+			# Konsol tiada popup merah gelap; sekatan kekal tanpa popup.
 			_sentuh_konsol.erase(id)
 			continue
 		var sela := 1.0

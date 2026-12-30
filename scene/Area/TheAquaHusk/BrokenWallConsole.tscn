@@ -25,6 +25,9 @@ shader_parameter/warna = Color(0.16, 0.9, 1, 1)
 [sub_resource type="CircleShape2D" id="CircleShape2D_sentuk"]
 radius = 44.0
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_badan"]
+size = Vector2(16, 6)
+
 [node name="BrokenWallConsole" type="Area2D" groups=["BrokenWallConsole"]]
 z_index = 5
 collision_layer = 0
@@ -34,6 +37,14 @@ monitorable = false
 script = ExtResource("1_konsol")
 sela_harvest = 1.0
 jumlah_roll_drop = 1
+
+[node name="BadanPejal" type="StaticBody2D" parent="."]
+position = Vector2(0, -3)
+collision_layer = 2
+collision_mask = 65665
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BadanPejal"]
+shape = SubResource("RectangleShape2D_badan")
 
 [node name="Glow" type="ColorRect" parent="."]
 show_behind_parent = true
