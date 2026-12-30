@@ -82,24 +82,25 @@ wait_time = 30.0
 one_shot = true
 
 [node name="TitikSpawn_1" type="Marker2D" parent="BrokenWallConsoleSpawner1"]
-position = Vector2(292, -307)
+position = Vector2(292, -328)
 
 [node name="TitikSpawn_2" type="Marker2D" parent="BrokenWallConsoleSpawner1"]
-position = Vector2(110, -307)
+position = Vector2(110, -328)
 
 [node name="TitikSpawn_3" type="Marker2D" parent="BrokenWallConsoleSpawner1"]
-position = Vector2(470, -307)
+position = Vector2(470, -328)
 
 [node name="TitikSpawn_4" type="Marker2D" parent="BrokenWallConsoleSpawner1"]
-position = Vector2(562, -152)
-rotation = 1.5707964
+position = Vector2(592, -152)
+rotation = 1.5707963
 
 [node name="TitikSpawn_5" type="Marker2D" parent="BrokenWallConsoleSpawner1"]
-position = Vector2(-10, -152)
-rotation = 1.5707964
+position = Vector2(-46.97, -148.64)
+rotation = -1.6614562
 
 [node name="TitikSpawn_6" type="Marker2D" parent="BrokenWallConsoleSpawner1"]
-position = Vector2(486, -80)
+position = Vector2(486, -72)
+rotation = 3.1415927
 
 [node name="BrokenWallConsoleSpawner2" type="Node2D" parent="." groups=["BrokenWallConsoleSpawner"]]
 script = ExtResource("10_konsol_spawner")
@@ -116,28 +117,28 @@ wait_time = 30.0
 one_shot = true
 
 [node name="TitikSpawn_1" type="Marker2D" parent="BrokenWallConsoleSpawner2"]
-position = Vector2(174, 150)
-rotation = 1.5707964
+position = Vector2(136, 150)
+rotation = -1.5707963
 
 [node name="TitikSpawn_2" type="Marker2D" parent="BrokenWallConsoleSpawner2"]
-position = Vector2(400, 196)
-rotation = 1.5707964
+position = Vector2(414.62, 196.38)
+rotation = 1.597106
 
 [node name="TitikSpawn_3" type="Marker2D" parent="BrokenWallConsoleSpawner2"]
-position = Vector2(166, 40)
-rotation = 1.5707964
+position = Vector2(136, 40)
+rotation = -1.5707963
 
 [node name="TitikSpawn_4" type="Marker2D" parent="BrokenWallConsoleSpawner2"]
-position = Vector2(396, 40)
-rotation = 1.5707964
+position = Vector2(416, 40)
+rotation = 1.5707963
 
 [node name="TitikSpawn_5" type="Marker2D" parent="BrokenWallConsoleSpawner2"]
-position = Vector2(166, 340)
-rotation = 1.5707964
+position = Vector2(136, 340)
+rotation = -1.5707963
 
 [node name="TitikSpawn_6" type="Marker2D" parent="BrokenWallConsoleSpawner2"]
-position = Vector2(396, 330)
-rotation = 1.5707964
+position = Vector2(411.09, 330.4)
+rotation = 1.597106
 
 [node name="BrokenWallConsoleSpawner3" type="Node2D" parent="." groups=["BrokenWallConsoleSpawner"]]
 script = ExtResource("10_konsol_spawner")
@@ -154,24 +155,27 @@ wait_time = 30.0
 one_shot = true
 
 [node name="TitikSpawn_1" type="Marker2D" parent="BrokenWallConsoleSpawner3"]
-position = Vector2(72, 456)
+position = Vector2(73.38, 471.15)
+rotation = -0.0906599
 
 [node name="TitikSpawn_2" type="Marker2D" parent="BrokenWallConsoleSpawner3"]
-position = Vector2(432, 456)
+position = Vector2(432, 448)
 
 [node name="TitikSpawn_3" type="Marker2D" parent="BrokenWallConsoleSpawner3"]
-position = Vector2(-10, 575)
-rotation = 1.5707964
+position = Vector2(-32, 575)
+rotation = -1.5707963
 
 [node name="TitikSpawn_4" type="Marker2D" parent="BrokenWallConsoleSpawner3"]
-position = Vector2(562, 575)
-rotation = 1.5707964
+position = Vector2(580.63, 574.36)
+rotation = 1.5363272
 
 [node name="TitikSpawn_5" type="Marker2D" parent="BrokenWallConsoleSpawner3"]
-position = Vector2(100, 700)
+position = Vector2(99.05, 717.06)
+rotation = -3.0860941
 
 [node name="TitikSpawn_6" type="Marker2D" parent="BrokenWallConsoleSpawner3"]
-position = Vector2(500, 700)
+position = Vector2(500, 720)
+rotation = 3.1415927
 
 [node name="HuskLurkerSpawner1" type="Area2D" parent="." unique_id=1281094012]
 position = Vector2(312, -315.5)

@@ -38,13 +38,14 @@ jumlah_roll_drop = 1
 [node name="Glow" type="ColorRect" parent="."]
 show_behind_parent = true
 material = SubResource("ShaderMaterial_glow")
-offset_left = -32.0
-offset_top = -9.0
-offset_right = 32.0
-offset_bottom = 9.0
+offset_left = -13.0
+offset_top = -8.0
+offset_right = 13.0
+offset_bottom = 2.0
 mouse_filter = 2
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
+position = Vector2(0, -3)
 material = SubResource("ShaderMaterial_konsol")
 scale = Vector2(0.025, 0.025)
 texture = ExtResource("2_art")

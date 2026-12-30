@@ -3,7 +3,9 @@ extends Node2D
 ## Ujian tiga spawner Broken Wall Console TheAquaHusk (section 1/2/3):
 ## - Ada tiga spawner BrokenWallConsoleSpawner1/2/3, spawner_id unik, min 3
 ##   max 5, respawn 30 s, Container/Timer sendiri dan >= 5 titik dinding.
-## - Tujuh titik konsol asal masih ada dan diagihkan ke section mengikut kedudukan.
+## - Tujuh titik konsol asal dikekalkan pada muka dinding (digerak ke tepi
+##   dinding terdekat) dan diagihkan ke section mengikut kedudukan.
+## - Semua 18 titik duduk tepat di muka dinding pejal, rotasi ikut dinding.
 ## - Setiap section spawn 3-5 konsol aktif pada titik sendiri; id_konsol unik
 ##   merentas ketiga-tiga spawner.
 ## - Respawn satu section tidak mengganggu section lain; snapshot state MP
@@ -17,11 +19,14 @@ const NAMA_SPAWNER := [
 	"BrokenWallConsoleSpawner2",
 	"BrokenWallConsoleSpawner3",
 ]
-## Tujuh titik asal sebelum dipecahkan kepada tiga section.
+## Tujuh titik asal (dah dipecahkan kepada tiga section) selepas digerak ke
+## muka dinding terdekat: (174,150)->(136,150), (400,196)->(414.62,196.38),
+## (292,-307)->(292,-328), (72,456)->(73.38,471.15), (562,-152)->(592,-152),
+## (432,456)->(432,448), (-10,-152)->(-46.97,-148.64).
 const TITIK_ASAL := [
-	Vector2(174.0, 150.0), Vector2(400.0, 196.0), Vector2(292.0, -307.0),
-	Vector2(72.0, 456.0), Vector2(562.0, -152.0), Vector2(432.0, 456.0),
-	Vector2(-10.0, -152.0),
+	Vector2(136.0, 150.0), Vector2(414.62, 196.38), Vector2(292.0, -328.0),
+	Vector2(73.38, 471.15), Vector2(592.0, -152.0), Vector2(432.0, 448.0),
+	Vector2(-46.97, -148.64),
 ]
 ## Julat y lokal section (mengikut susunan HuskLurkerSpawner1/2/3).
 const JULAT_Y := [
@@ -75,6 +80,35 @@ func _spawner(luas: Node) -> Array:
 		if anak is Node2D and anak.is_in_group("BrokenWallConsoleSpawner"):
 			hasil.append(anak)
 	return hasil
+
+
+func _jarak_tepi_poligon(poly: PackedVector2Array, p: Vector2) -> float:
+	var best: float = INF
+	for i in poly.size():
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % poly.size()]
+		var ab: Vector2 = b - a
+		var l2: float = ab.length_squared()
+		if l2 <= 0.0001:
+			continue
+		var t: float = clampf((p - a).dot(ab) / l2, 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+## Titik betul-betul di muka dinding: kurang 0.75 px dari tepi poligon pejal,
+## arah local -Y masuk dinding dan local +Y menghadap ruang kosong.
+func _di_muka_dinding(luas: Node, marker: Node2D, poly: PackedVector2Array) -> bool:
+	if poly.size() < 3:
+		return false
+	var p_lokal: Vector2 = luas.to_local(marker.global_position)
+	if _jarak_tepi_poligon(poly, p_lokal) > 0.75:
+		return false
+	var masuk: Vector2 = Vector2(0.0, -1.0).rotated(marker.global_rotation)
+	var dlm: Vector2 = luas.to_local(marker.global_position + masuk * 1.5) - p_lokal
+	var luar: Vector2 = luas.to_local(marker.global_position - masuk * 1.5) - p_lokal
+	return Geometry2D.is_point_in_polygon(p_lokal + dlm, poly) \
+		and not Geometry2D.is_point_in_polygon(p_lokal + luar, poly)
 
 
 func _dalam_julat_lokal(luas: Node, pos_dunia: Vector2, idx: int) -> bool:
@@ -146,6 +180,17 @@ func _jalan() -> void:
 					agihan_ok = false
 	_semak(agihan_ok,
 		"T4: Titik setiap spawner berada dalam section sendiri (1: atas, 2: tengah, 3: bawah), 5+ setiap satu")
+	var dinding_ok: bool = semua_titik.size() == 18
+	var pol_node := luas.get_node_or_null("StaticBody2D2/CollisionPolygon2D") as CollisionPolygon2D
+	var pol_wall := pol_node.polygon if pol_node != null else PackedVector2Array()
+	if pol_wall.size() < 3:
+		dinding_ok = false
+	for sp in semua_sp:
+		for mk in _titik(sp):
+			if not _di_muka_dinding(luas, mk as Node2D, pol_wall):
+				dinding_ok = false
+	_semak(dinding_ok,
+		"T4b: Semua %d titik konsol duduk tepat di muka dinding pejal (bukan ruang kosong) dengan rotasi masuk dinding" % semua_titik.size())
 
 	# ---- 3. Bilangan aktif setiap section dan id_konsol unik ----
 	var jumlah_aktif: int = 0

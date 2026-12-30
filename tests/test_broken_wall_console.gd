@@ -4,7 +4,11 @@ extends Node2D
 ## - Tiga spawner section (BrokenWallConsoleSpawner1/2/3), spawner_id unik,
 ##   masing-masing 3-5 konsol aktif daripada titik dinding section sendiri.
 ## - Art broken_console_top.webp top-view nipis (640x240, paparan 16x6 px) dengan
-##   latar lut sinar; shader gelap/kabur -> terang + Glow cyan hanya bila disuluh.
+##   latar lut sinar; shader gelap/kabur -> terang + Glow kecil 26x10 hanya
+##   bila disuluh.
+## - Konsol duduk rata pada muka dinding: titik pada tepi poligon dinding,
+##   rotasi menghadap masuk dinding, Sprite2D beralih (0,-3) ke dinding dan
+##   z_index 5 (di bawah player 10, di atas lantai 0).
 ## - Syarat sekurang-kurangnya satu tangan kosong (Flashlight di tangan lain
 ##   dibenarkan), pemain dalam kapal/mati tidak boleh harvest.
 ## - Dalam kawasan gelap TheAquaHusk, konsol boleh di-harvest bila disuluh
@@ -29,7 +33,7 @@ const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 const SLOT_UJI := "uji_konsol_baharu"
 const FAIL_INVENTORI := "user://pemain_inventori.json"
 const POS_AREA := Vector2(-312.0, -992.0)
-const POS_KONSOL_LOKAL := Vector2(174.0, 150.0)
+const POS_KONSOL_LOKAL := Vector2(136.0, 150.0)
 const ID_FLASHLIGHT := "item_0047"
 const ID_GUN := "item_0043"
 const ID_KAPAK := "item_0044"
@@ -171,6 +175,42 @@ func _konsol_aktif(luas: Node) -> Array:
 	return hasil
 
 
+## Arah dari konsol ke ruang (bertentangan dinding), ikut rotasi konsol.
+## local +Y konsol menghadap ruang; local -Y masuk dinding.
+func _arah_ruang(konsol: Node2D) -> Vector2:
+	return Vector2(0.0, 1.0).rotated(konsol.global_rotation)
+
+
+func _jarak_tepi_poligon(poly: PackedVector2Array, p: Vector2) -> float:
+	var best: float = INF
+	for i in poly.size():
+		var a: Vector2 = poly[i]
+		var b: Vector2 = poly[(i + 1) % poly.size()]
+		var ab: Vector2 = b - a
+		var l2: float = ab.length_squared()
+		if l2 <= 0.0001:
+			continue
+		var t: float = clampf((p - a).dot(ab) / l2, 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
+## Benar bila titik marker betul-betul di muka dinding: kurang 0.75 px dari
+## tepi poligon dinding, arah local -Y masuk ke pejal dinding dan local +Y
+## menghadap ruang kosong.
+func _di_muka_dinding(luas: Node, marker: Node2D, poly: PackedVector2Array) -> bool:
+	if poly.size() < 3:
+		return false
+	var p_lokal: Vector2 = luas.to_local(marker.global_position)
+	if _jarak_tepi_poligon(poly, p_lokal) > 0.75:
+		return false
+	var masuk: Vector2 = Vector2(0.0, -1.0).rotated(marker.global_rotation)
+	var dlm: Vector2 = luas.to_local(marker.global_position + masuk * 1.5) - p_lokal
+	var luar: Vector2 = luas.to_local(marker.global_position - masuk * 1.5) - p_lokal
+	return Geometry2D.is_point_in_polygon(p_lokal + dlm, poly) \
+		and not Geometry2D.is_point_in_polygon(p_lokal + luar, poly)
+
+
 func _tunggu(ms: int) -> void:
 	var akhir := Time.get_ticks_msec() + ms
 	var bingkai := 0
@@ -236,6 +276,13 @@ func _jalan() -> void:
 	_semak(glow0 != null and mat_glow0 != null \
 			and not glow0.visible and float(mat_glow0.get_shader_parameter("keamatan")) < 0.05,
 		"K2b: Lapisan Glow cyan ada tetapi tersembunyi dalam keadaan gelap")
+	var rapat_dinding_sah: bool = spr0 != null \
+			and spr0.position.is_equal_approx(Vector2(0.0, -3.0)) \
+			and glow0 != null and glow0.size.is_equal_approx(Vector2(26.0, 10.0)) \
+			and (glow0.position + glow0.size * 0.5).is_equal_approx(Vector2(0.0, -3.0)) \
+			and k0.z_index == 5
+	_semak(rapat_dinding_sah,
+		"K2c: Sprite2D beralih (0,-3) rata pada muka dinding, Glow kecil 26x10 sepusat panel, z_index 5 di bawah player 10")
 	var drop0 := k0.get_node_or_null("DropComponent")
 	var senarai0: Array = drop0.get("drop_scenes") if drop0 != null else []
 	var pct0: Array = drop0.get("drop_percentages") if drop0 != null else []
@@ -394,7 +441,14 @@ func _jalan() -> void:
 	var setiap_titik_sah := true
 	var semua_dalam_kawasan := true
 	var saiz_rot_sah := true
+	var dinding_sah := true
 	var id_konsol_unik := {}
+	var pol_node_k := luas.get_node_or_null("StaticBody2D2/CollisionPolygon2D") as CollisionPolygon2D
+	var pol_wall := PackedVector2Array()
+	if pol_node_k != null:
+		pol_wall = pol_node_k.polygon
+	if pol_wall.size() < 3:
+		dinding_sah = false
 	for k in aktif_k:
 		if not (k is Node2D) or not is_instance_valid(k):
 			setiap_titik_sah = false
@@ -420,14 +474,19 @@ func _jalan() -> void:
 				setiap_titik_sah = false
 			if absf(angle_difference((k as Node2D).global_rotation, marker.global_rotation)) > 0.001:
 				saiz_rot_sah = false
+			if not _di_muka_dinding(luas, marker, pol_wall):
+				dinding_sah = false
 		var spr_k := (k as Node).get_node_or_null("Sprite2D") as Sprite2D
 		if spr_k == null or not spr_k.scale.is_equal_approx(Vector2(0.025, 0.025)) \
-				or not (spr_k.texture.get_size() * spr_k.scale).is_equal_approx(Vector2(16.0, 6.0)):
+				or not (spr_k.texture.get_size() * spr_k.scale).is_equal_approx(Vector2(16.0, 6.0)) \
+				or not spr_k.position.is_equal_approx(Vector2(0.0, -3.0)):
 			saiz_rot_sah = false
 		if not bool(luas.call("dalam_kawasan", (k as Node2D).global_position)):
 			semua_dalam_kawasan = false
 	_semak(aktif_sah and setiap_titik_sah and saiz_rot_sah,
 		"K13b: Setiap spawner 3-5 konsol aktif rawak pada titik sendiri, id_konsol unik, saiz 16x6, rotasi ikut dinding")
+	_semak(dinding_sah,
+		"K13d: Semua konsol aktif duduk di muka dinding (titik pada tepi poligon dinding, arah masuk dinding, Sprite2D offset -3 px ke dinding)")
 	_semak(semua_dalam_kawasan,
 		"K13c: Semua konsol spawn dalam kawasan gelap TheAquaHusk")
 	var konsol := aktif_k[0] as Area2D if not aktif_k.is_empty() else null
@@ -446,9 +505,10 @@ func _jalan() -> void:
 			and mat_glow_k != null and float(mat_glow_k.get_shader_parameter("keamatan")) < 0.05,
 		"K14: Tanpa suluhan konsol kekal gelap + kabur, Glow cyan padam")
 	var p_fl := _buat_pemain()
-	p_fl.global_position = konsol.global_position + Vector2(30.0, 0.0) if konsol != null else Vector2.ZERO
+	var arah_ruang_k: Vector2 = _arah_ruang(konsol) if konsol != null else Vector2.RIGHT
+	p_fl.global_position = konsol.global_position + arah_ruang_k * 30.0 if konsol != null else Vector2.ZERO
 	var spr_base := p_fl.get_node("SpriteBase") as Node2D
-	spr_base.rotation = PI * 0.5 # arah hadap kiri ke konsol
+	spr_base.rotation = (-arah_ruang_k).angle() - PI * 0.5 # hadap ke konsol dari ruang
 	EquipRef.set_slot(p_fl, "right_hand", ID_FLASHLIGHT, EquipRef.data_lalai(ID_FLASHLIGHT))
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -462,8 +522,8 @@ func _jalan() -> void:
 			and float(bahan.get_shader_parameter("kecerahan")) > 1.0 \
 			and glow_k != null and glow_k.visible \
 			and mat_glow_k != null and float(mat_glow_k.get_shader_parameter("keamatan")) > 0.9 \
-			and glow_k.size.is_equal_approx(Vector2(64.0, 18.0)),
-			"K15: Disuluh kon Flashlight -> konsol terang + tajam (kabur 0) dan Glow cyan menyala (64x18)")
+			and glow_k.size.is_equal_approx(Vector2(26.0, 10.0)),
+			"K15: Disuluh kon Flashlight -> konsol terang + tajam (kabur 0) dan Glow kecil cyan menyala (26x10)")
 	# Keluar cahaya: pusing belakang -> gelap semula.
 	EquipRef.set_slot(p_fl, "right_hand", "", {})
 	await get_tree().process_frame
@@ -830,12 +890,14 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	var email := "konsol.mp@shootingstar.test"
 	var srv = load("res://server/server.gd").new()
 	var ws := WsPalsu.new()
-	var pos_dekat: Vector2 = konsol.global_position + Vector2(30.0, 0.0)
+	var arah_ruang_m: Vector2 = _arah_ruang(konsol)
+	var rot_hadap_konsol: float = (-arah_ruang_m).angle() - PI * 0.5
+	var pos_dekat: Vector2 = konsol.global_position + arah_ruang_m * 30.0
 	srv._dunia = luas
 	srv._klien = {1: {
 		"email": email, "pos": pos_dekat, "dalam_kapal": false,
 		"siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
-		"rot": 0.0, "rot_visual": 0.0, "state": "base",
+		"rot": rot_hadap_konsol + PI * 0.5, "rot_visual": 0.0, "state": "base",
 		"tool_weapon": {"left_hand": ID_FLASHLIGHT}, "tool_weapon_dura": {},
 		"tool_weapon_uid": {}, "equip_rev": 0, "pos_dihantar": true,
 		"konsol_id": 0, "konsol_masa": 0.0,
@@ -848,7 +910,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv.call("_lombong_konsol", 1, id_k)
 	_semak(_jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5,
 		"M3: Server tolak ketukan bila kedua-dua tangan berisi (baki kekal 5)")
-	# Dalam kawasan gelap: tidak disuluh (hadap bawah, konsol di sisi) ditolak.
+	# Dalam kawasan gelap: tidak disuluh (hadap 90 darjah dari konsol) ditolak.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT}
 	ws.mesej.clear()
 	srv.call("_lombong_konsol", 1, id_k)
@@ -862,7 +924,7 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		"M3b: Server tolak harvest konsol dalam gelap bila tidak disuluh Flashlight + popup (baki kekal 5)")
 	# Konsol disuluh Flashlight + satu tangan kosong: boleh harvest dalam gelap.
 	srv._klien[1]["pos"] = pos_dekat
-	srv._klien[1]["rot"] = PI * 0.5
+	srv._klien[1]["rot"] = rot_hadap_konsol
 	srv._klien[1]["rot_visual"] = 0.0
 	srv._klien[1]["state"] = "base"
 	srv._klien[1]["konsol_id"] = 0

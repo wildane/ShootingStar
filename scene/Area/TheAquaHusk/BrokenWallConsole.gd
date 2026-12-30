@@ -19,10 +19,13 @@ const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 ## - Bila habis, BrokenWallConsoleSpawner membuang konsol selepas animasi dan
 ##   spawn semula di titik dinding rawak selepas respawn_time (SP & server MP
 ##   guna spawner yang sama; klien MP ikut state server).
-## - Art top-view nipis (16x6 px, lebih kecil daripada player); panel hampir
-##   tak nampak dalam gelap. Bila disuluh kon Flashlight melalui
+## - Art top-view nipis (16x6 px, lebih kecil daripada player), diletak rata
+##   pada muka dinding: titik spawn ada di muka dinding dan Sprite2D beralih
+##   3 px ke arah dinding (offset -Y lokal, ikut rotasi titik) supaya panel
+##   melekat pada dinding, bukan tergantung di ruang. Panel hampir tak nampak
+##   dalam gelap. Bila disuluh kon Flashlight melalui
 ##   KegelapanAquaHusk.disuluh_flashlight(): terang/tajam, skrin cyan menyala
-##   dan lapisan Glow memancar cyan ke kiri/kanan dari celah skrin.
+##   dan lapisan Glow (26x10) hanya membocorkan sedikit cyan dari tepi skrin.
 ## - SP dan MP berkongsi logik ketukan/roll DropComponent yang sama (lihat
 ##   DropComponent.gulung_scene dan BrokenWallConsole.gulung_drop_server).
 
@@ -356,8 +359,9 @@ func _buat_percikan() -> void:
 	p.scale_amount_min = 1.2
 	p.scale_amount_max = 2.4
 	p.color = Color(1.0, 0.78, 0.25, 1.0)
-	# Titik luka/wayar tercabut pada art top-view: sudut kanan bawah panel kecil.
-	p.position = Vector2(4.0, 1.5)
+	# Titik luka/wayar tercabut pada art top-view: sudut kanan bawah panel kecil
+	# (Sprite2D beralih -3 px ke arah dinding).
+	p.position = Vector2(4.0, -1.5)
 	p.z_index = 2
 	add_child(p)
 	p.emitting = true
