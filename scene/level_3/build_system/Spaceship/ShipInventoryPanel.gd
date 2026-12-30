@@ -2285,7 +2285,9 @@ func _papar_keterangan(data: Dictionary, dari_kapal: bool, slot_asal = null) -> 
 	_data_keterangan = data
 	var ikon = GunUpgradeRef.ikon(data)
 	if is_instance_valid(ikon_keterangan):
-		node_ikon_penuh(ikon_keterangan)
+		# Sama seperti info item Storage: ikon kekal kecil 40x40 di kiri teks,
+		# jangan regangkan penuh (node_ikon_penuh) supaya tidak bertindih teks.
+		node_ikon_kecil(ikon_keterangan)
 		ikon_keterangan.texture = ikon if ikon is Texture2D else null
 	if is_instance_valid(label_nama):
 		label_nama.text = _nama_paparan_item(data)
@@ -3804,6 +3806,19 @@ func node_ikon_penuh(ikon: TextureRect) -> void:
 	ikon.offset_top = 0.0
 	ikon.offset_right = 0.0
 	ikon.offset_bottom = 0.0
+
+## Ikon info item kekal 40x40 di kiri teks, sama seperti Storage_Actual.tscn
+## (IkonKeterangan): saiz tetap, tidak meregang penuh ruang Keterangan.
+func node_ikon_kecil(ikon: TextureRect) -> void:
+	ikon.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	ikon.custom_minimum_size = Vector2(40.0, 40.0)
+	ikon.size = Vector2(40.0, 40.0)
+	ikon.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	ikon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ikon.offset_left = 0.0
+	ikon.offset_top = 0.0
+	ikon.offset_right = 40.0
+	ikon.offset_bottom = 40.0
 
 func _nama_paparan_item(data: Dictionary) -> String:
 	return EquipAuroraRef.nama_kanonik(str(data.get("id", "")), str(data.get("nama", "Item")))

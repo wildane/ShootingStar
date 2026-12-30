@@ -289,6 +289,36 @@ func _semak_info_penuh(panel: Control, awalan: String) -> void:
 	_semak(kr.encloses(nama.get_global_rect()) and kr.encloses(butiran.get_global_rect())
 		and kr.encloses(mr) and mr.end.y <= tutup.get_global_rect().position.y + 0.5,
 		"%s28: teks info penuh dalam ruang info dan tidak dipotong Close" % awalan)
+	var ikon := panel.find_child("IkonKeterangan", true, false) as TextureRect
+	if ikon == null:
+		_semak(false, "%s26b: nod IkonKeterangan wujud" % awalan)
+	else:
+		var ir: Rect2 = ikon.get_global_rect()
+		var tr: Rect2 = bungkus.get_global_rect()
+		_semak(absf(ir.size.x - 40.0) <= 0.5 and absf(ir.size.y - 40.0) <= 0.5 \
+				and not ir.intersects(tr) and ir.end.x <= tr.position.x + 0.5 \
+				and kr.encloses(ir) and absf(ir.get_center().y - kr.get_center().y) <= 1.0,
+			"%s26b: ikon info kecil 40x40 di kiri teks, sejajar dan tanpa bertindih (susun atur Storage)" % awalan)
+		# Steel 98 units (Weight 294): ikon dan teks tidak bertindih.
+		var steel := {
+			"id": "item_0009", "nama": "Steel", "kuantiti": 98,
+			"ikon": load("res://scene/Item/0009Steel/Image_steel.png"),
+			"ikon_path": "res://scene/Item/0009Steel/Image_steel.png",
+		}
+		panel.call("_papar_keterangan", steel, false)
+		await _tunggu(80)
+		var ir2: Rect2 = ikon.get_global_rect()
+		var tr2: Rect2 = bungkus.get_global_rect()
+		var nr2: Rect2 = nama.get_global_rect()
+		var br2: Rect2 = butiran.get_global_rect()
+		var mr2: Rect2 = maklumat.get_global_rect()
+		_semak(nama.text == "Steel" and butiran.text.begins_with("98 units") \
+				and absf(ir2.size.x - 40.0) <= 0.5 and absf(ir2.size.y - 40.0) <= 0.5 \
+				and not ir2.intersects(tr2) and ir2.end.x <= tr2.position.x + 0.5 \
+				and not ir2.intersects(nr2) and not ir2.intersects(br2) \
+				and tr2.encloses(nr2) and tr2.encloses(br2) \
+				and (not maklumat.visible or tr2.encloses(mr2)),
+			"%s26c: Steel 98 units ikon kecil di kiri; nama/unit/weight di kanan tanpa bertindih" % awalan)
 	panel.call("_kosongkan_keterangan")
 
 func _semak_buka_tutup(ui: Control, panel: Control, awalan: String) -> void:
