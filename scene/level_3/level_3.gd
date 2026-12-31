@@ -2,6 +2,7 @@ extends Node2D
 
 const SafeArea := preload("res://scene/ui/SafeArea.gd")
 const NPC_PESA := preload("res://npc/NpcPesa.gd")
+const BotPathOverlayScript := preload("res://scene/level_3/BotPathOverlay.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const PintasanPapanKekunciRef := preload("res://scene/ui/PintasanPapanKekunci.gd")
 const IkonInteraksiRef := preload("res://scene/ui/IkonInteraksi.gd")
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_bina_hud_hp_pemain()
 	_terapkan_safe_area_atas()
 	_bina_peta()
+	_bina_bot_path_overlay()
 	_bina_baris_bawah()
 	_bina_pintasan_papan_kekunci()
 	if not NetworkManager.aktif:
@@ -70,6 +72,13 @@ func _ready() -> void:
 
 ## Satu pengurus ikon tembak dalam level. Ikon hanya muncul untuk mob NEUTRAL
 ## yang berada dalam jarak tembakan.
+func _bina_bot_path_overlay() -> void:
+	if has_node("BotPathOverlay"):
+		return
+	var nod := BotPathOverlayScript.new()
+	nod.name = "BotPathOverlay"
+	add_child(nod)
+
 func _bina_pintasan_papan_kekunci() -> void:
 	if has_node("PintasanPapanKekunci"):
 		return

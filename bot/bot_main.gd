@@ -137,6 +137,77 @@ var _storage_aktif := true
 var _guard_pos_sebelum := Vector2.ZERO
 var _guard_jarak_laluan := 0.0
 var _guard_masa_tetingkap := 0
+## Mod debug bot (kekal collision dinding, tiada kerosakan/kelaparan/tenaga).
+var debug_bot := false
+## Debug Bot Path: hantar data laluan ke server untuk paparan klien.
+var debug_path_on := true
+var _debug_path_kotor := false
+var _debug_path_masa_akhir := 0
+
+func set_debug_bot(aktif: bool) -> void:
+	debug_bot = aktif
+	if aktif:
+		_guard_sekat.clear()
+		var q := _pilih_state()
+		if _state_bot != q:
+			_state_bot = q
+	_log("Debug bot: %s" % ("ON" if aktif else "OFF"))
+
+func set_debug_path_on(aktif: bool) -> void:
+	debug_path_on = aktif
+	_debug_path_kotor = true
+	if not aktif and bot_nav_storage != null and bot_nav_storage.has_method("debug_bersih"):
+		bot_nav_storage.call("debug_bersih")
+	_log("Debug Bot Path: %s" % ("ON" if aktif else "OFF"))
+
+func lapor_debug_path() -> void:
+	_debug_path_kotor = true
+
+func debug_reset_teleport() -> void:
+	_hentikan_semua_wasd()
+	_guard_state = ""
+	_guard_pos = Vector2.ZERO
+	_guard_pos_awal = Vector2.ZERO
+	_guard_pos_sebelum = Vector2.ZERO
+	_guard_gagal_state = ""
+	_guard_gagal_hasil = ""
+	_guard_gagal_kali = 0
+	_guard_paksa_pulih = false
+	_batal_state = false
+	_state_bot = "pilih"
+	if bot_nav_storage != null and bot_nav_storage.has_method("debug_bersih"):
+		bot_nav_storage.call("debug_bersih")
+	if bot_pulih != null and bot_pulih.has_method("reset_fasa"):
+		bot_pulih.call("reset_fasa")
+
+func _hantar_debug_path_jika_perlu() -> void:
+	if not debug_path_on:
+		return
+	if not mod_npc and not NetworkManager.bot_path_aktif:
+		return
+	var kini := Time.get_ticks_msec()
+	if kini - _debug_path_masa_akhir < 120:
+		return
+	if not _debug_path_kotor and kini - _debug_path_masa_akhir < 500:
+		return
+	var data := {}
+	if bot_nav_storage != null and bot_nav_storage.has_method("debug_snapshot"):
+		data = bot_nav_storage.call("debug_snapshot")
+	if data.is_empty():
+		return
+	var wp = data.get("waypoint", [])
+	var pintu = data.get("pintu", {})
+	if (wp is Array and (wp as Array).is_empty()) and (pintu is Dictionary and (pintu as Dictionary).is_empty()):
+		return
+	data["fasa_bot"] = _state_bot
+	_debug_path_masa_akhir = kini
+	_debug_path_kotor = false
+	if mod_npc and npc_host != null:
+		if npc_host.has_method("hantar_debug_path"):
+			npc_host.call("hantar_debug_path", data)
+		return
+	if NetworkManager.is_ready and NetworkManager.socket != null:
+		NetworkManager.send({"type": "bot_path", "data": data})
 
 func _ready() -> void:
 	add_to_group("BotPemain")
@@ -285,6 +356,7 @@ func _kitaran() -> void:
 		if not is_instance_valid(_gate):
 			bot_gate.cari_gate()
 		await _tick_bot()
+		_hantar_debug_path_jika_perlu()
 		await get_tree().physics_frame
 
 func _hentikan_semua_wasd() -> void:
@@ -480,6 +552,11 @@ func _tick_bot() -> void:
 		_state_bot = _pilih_state()
 		_reset_fasa_state(_state_bot)
 	# 4. Jalankan satu langkah state.
+	if debug_bot:
+		if _state_bot == "energi" or _state_bot == "pulih" or _state_bot == "respawn":
+			_state_bot = "pilih"
+		if _state_bot == "pilih":
+			_state_bot = "mine"
 	match _state_bot:
 		"energi":
 			var r: String = await bot_energy.tick()
@@ -523,6 +600,10 @@ func _tick_bot() -> void:
 				_state_bot = "pilih"
 
 func _pilih_state() -> String:
+	if debug_bot and mod_npc:
+		if not _guard_state_disekat("mine"):
+			return "mine"
+		return "menunggu"
 	if mod_npc:
 		if tenaga() <= 0.0:
 			return "energi"

@@ -8,6 +8,7 @@ signal ditutup
 
 const SkripKeluar := preload("res://scene/ui/ButangKeluar.gd")
 const SettingsPanelRef := preload("res://scene/ui/SettingsPanel.gd")
+const DebugPanelRef := preload("res://scene/ui/DebugPanel.gd")
 const PlayerCreationRef := preload("res://scene/ui/PlayerCreation.gd")
 
 const MOD_SIMPAN := 0
@@ -36,6 +37,7 @@ var _butang_tutup: Button
 var _status: Label
 var _panel: NinePatchRect
 var _tetapan: VBoxContainer
+var _debug: VBoxContainer
 
 # Dialog dalam panel: nama simpanan baharu / pengesahan timpa.
 var _lapis_dialog: Control
@@ -177,6 +179,7 @@ func _bina_ui() -> void:
 	_bina_hub(panel)
 	_bina_info(panel)
 	_bina_tetapan(panel)
+	_bina_debug(panel)
 
 # Menu kecil dalam game: SAVE, LOAD, NEW GAME, Resume dan Main Menu.
 func _bina_hub(panel: Control) -> void:
@@ -204,6 +207,7 @@ func _bina_hub(panel: Control) -> void:
 
 	var butang_tetapan := _butang_hub("Settings", _tunjuk_tetapan)
 	butang_tetapan.name = "ButangTetapan"
+	_hub.add_child(_butang_hub("Debug", _tunjuk_debug))
 	if _multiplayer:
 		# Dalam multiplayer, pemain boleh sambung main, lihat info server atau
 		# keluar ke menu utama selepas pengesahan. Tiada simpan/muat dalam talian.
@@ -254,6 +258,18 @@ func _bina_info(panel: Control) -> void:
 	_info.add_child(_info_label)
 
 	_info.add_child(_butang_hub("Back", _tunjuk_hub))
+
+func _bina_debug(panel: Control) -> void:
+	_debug = DebugPanelRef.new()
+	_debug.name = "PanelDebug"
+	_debug.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_debug.offset_left = 48.0
+	_debug.offset_top = 48.0
+	_debug.offset_right = -48.0
+	_debug.offset_bottom = -48.0
+	_debug.visible = false
+	panel.add_child(_debug)
+	_debug.kembali.connect(_tunjuk_hub)
 
 func _bina_tetapan(panel: Control) -> void:
 	_tetapan = SettingsPanelRef.new()
@@ -306,6 +322,8 @@ func _tunjuk_info() -> void:
 	_hub.visible = false
 	if _tetapan != null:
 		_tetapan.visible = false
+	if _debug != null:
+		_debug.visible = false
 	_tetapkan_saiz_panel(_saiz_panel_bawaan())
 	_info_label.text = _teks_info_server()
 	_info.visible = true
@@ -328,6 +346,8 @@ func _tunjuk_hub() -> void:
 		_info.visible = false
 	if _tetapan != null:
 		_tetapan.visible = false
+	if _debug != null:
+		_debug.visible = false
 	_tetapkan_saiz_panel(215.0)
 	_hub.visible = true
 
@@ -341,9 +361,33 @@ func _tunjuk_tetapan() -> void:
 		_info.visible = false
 	_hub.visible = false
 	_tetapkan_saiz_panel(_saiz_panel_bawaan())
+	if _debug != null:
+		_debug.visible = false
 	if _tetapan != null:
 		_tetapan.visible = true
 		_tetapan.sync_dari_sfx()
+
+func _tunjuk_debug() -> void:
+	Sfx.mainkan("menu_buka", -7.0)
+	mod_semasa = MOD_MENU
+	_dari_hub = false
+	_lapis_dialog.visible = false
+	_isi.visible = false
+	if _info != null:
+		_info.visible = false
+	if _tetapan != null:
+		_tetapan.visible = false
+	_hub.visible = false
+	_tetapkan_saiz_panel(_saiz_panel_bawaan())
+	if _debug != null:
+		_debug.visible = true
+		_debug.sync_dari_network()
+
+func kembali_dari_debug() -> bool:
+	if _debug != null and _debug.visible:
+		_tunjuk_hub()
+		return true
+	return false
 
 func kembali_dari_tetapan() -> bool:
 	if _tetapan != null and _tetapan.visible:
@@ -360,6 +404,8 @@ func _buka_senarai(mod: int) -> void:
 		_info.visible = false
 	if _tetapan != null:
 		_tetapan.visible = false
+	if _debug != null:
+		_debug.visible = false
 	_tetapkan_saiz_panel(_saiz_panel_bawaan())
 	_isi.visible = true
 	segarkan_senarai()

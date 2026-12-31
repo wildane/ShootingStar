@@ -31,6 +31,13 @@ signal karakter_dipilih(data)
 signal karakter_ralat(mesej)
 signal drone_state_update(data)
 signal radar_update(sel)
+signal bot_path_update(data)
+signal debug_state_update(state)
+
+## Debug Bot Path (paparan klien, default on) dan mod debug bot (default off).
+var bot_path_aktif: bool = true
+var bot_debug_aktif: bool = false
+var bot_path_terakhir: Dictionary = {}
 
 ## Jenis mesej snapshot state dunia. Klien simpan yang terakhir dipakai dan
 ## buang snapshot lebih lama (latest-wins ikut seq).
@@ -456,6 +463,31 @@ func _putus_paksa(sebab: String) -> void:
 	if pernah_bersambung:
 		print("[Network] Terputus (%s)" % sebab)
 		terputus.emit()
+
+## Togol paparan Bot Path. Bila off, tiada data dihantar dan garisan dilukis.
+func set_bot_path(aktif: bool) -> void:
+	bot_path_aktif = aktif
+	if not aktif:
+		bot_path_terakhir = {}
+		bot_path_update.emit({})
+	if is_ready:
+		send({"type": "debug_set", "bot_path": aktif})
+
+## Togol mod debug bot NPC di server (kebal, tiada lapar/tenaga/dura turun).
+func set_bot_debug(aktif: bool) -> void:
+	bot_debug_aktif = aktif
+	if is_ready:
+		send({"type": "debug_set", "bot_debug": aktif})
+	debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif})
+
+## Minta server teleport bot NPC ke titik ujian (state "auto"/"base"/"angkasa").
+func hantar_teleport_bot(pos: Vector2, state: String = "auto") -> void:
+	if is_ready:
+		send({"type": "debug_teleport_bot", "x": pos.x, "y": pos.y, "state": state})
+
+func minta_debug_state() -> void:
+	if is_ready:
+		send({"type": "debug_minta"})
 
 func send(data: Dictionary) -> void:
 	if not is_ready or socket == null:
@@ -1041,6 +1073,22 @@ func _process(_delta):
 				if typeof(v) == TYPE_DICTIONARY:
 					vital_tersimpan = v
 					vital_update.emit(v)
+			elif str(data.get("type", "")) == "bot_path":
+				if bool(bot_path_aktif):
+					var data_path = data.get("data", {})
+					if typeof(data_path) == TYPE_DICTIONARY:
+						bot_path_terakhir = data_path
+						bot_path_update.emit(data_path)
+			elif str(data.get("type", "")) == "debug_state":
+				if data.has("bot_path"):
+					var bp_on := bool(data.get("bot_path", true))
+					if not bp_on:
+						bot_path_terakhir = {}
+						bot_path_update.emit({})
+					bot_path_aktif = bp_on
+				if data.has("bot_debug"):
+					bot_debug_aktif = bool(data.get("bot_debug", false))
+				debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif})
 			elif str(data.get("type", "")) == "ping":
 				send({"type": "pong"})
 			elif str(data.get("type", "")) == "pong":

@@ -253,6 +253,24 @@ func _oxygen_mengisi_klien(klien: Dictionary) -> bool:
 		peta["body"] = StatusPemainRef.ID_BADAN_AURORA
 	return StatusPemainRef.perlindungan_oxygen_peta(peta, klien.get("peralatan_dura", {}))
 
+## Mod debug bot: vital penuh dan stabil, tiada lapar/dahaga/oksigen/tenaga terganggu.
+func _debug_vital_kekalkan(v: Dictionary) -> void:
+	var hp_maks := int(v.get("max_hp", 100))
+	v["hp"] = hp_maks
+	v["mati"] = false
+	v["masa_mati"] = 0
+	v["hunger"] = 100.0
+	v["thirsty"] = 100.0
+	v["oxygen"] = 100.0
+	v["baki_oxygen"] = 0.0
+	v["baki_lapar"] = 0.0
+	v["baki_dahaga"] = 0.0
+	v["pulih_hunger"] = 0.0
+	v["pulih_thirsty"] = 0.0
+	v["progres_hp"] = 0.0
+	v["tenaga"] = float(v.get("max_energy", 100.0))
+	v["baki_rehat"] = 0.0
+
 func _tick_vital(delta: float) -> void:
 	_masa_vital += delta
 	if _masa_vital < 0.05:
@@ -270,6 +288,10 @@ func _tick_vital(delta: float) -> void:
 		if email == "" or not _klien[id].get("siap", false):
 			continue
 		var v: Dictionary = _vital_email(email)
+		if _klien_debug_bot(int(id)):
+			_debug_vital_kekalkan(v)
+			_vital_kirim_bila_berubah(id, v)
+			continue
 		_tick_suit_dura_klien(id, dt)
 		_tick_helmet_dura_klien(id, dt)
 		# Kumpul permintaan gerak tertunda (0.1 s di klien).
@@ -490,6 +512,8 @@ func _vital_tolak_item(email: String, id_item: String, jumlah: int) -> bool:
 ## HP dikurangkan. Hanya serangan mob (`dari_mob`) menolak durability peralatan.
 ## Pulangkan hasil untuk kesan "kerosakan" klien pemilik.
 func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dictionary) -> Dictionary:
+	if _klien_debug_bot(id):
+		return {}
 	var jumlah: float = clampf(float(data.get("jumlah", 0.0)), 0.0, 100.0)
 	if jumlah <= 0.0 or bool(v.get("mati", false)):
 		return {}
@@ -1060,6 +1084,9 @@ func _dur_auto_slot_aurora(email: String, klien: Dictionary, peralatan, peta,
 func _dur_turun_alat_klien(id: int, slot: String, n: int = 1) -> int:
 	if not _klien.has(id) or n <= 0:
 		return -1
+	if _klien_debug_bot(id):
+		var peta_d = _klien[id].get("tool_weapon_dura", {})
+		return int((peta_d as Dictionary).get(slot, DurabilityRef.MAX)) if typeof(peta_d) == TYPE_DICTIONARY else -1
 	var email_w := _email_klien(id)
 	if email_w != "" and n < DurabilityRef.MAX:
 		n = SkillRef.susut_berkesan(n, _skill_darab_email(email_w, "mechanic_wear"), randf())
@@ -1206,6 +1233,9 @@ func _tick_helmet_dura_klien(id: int, delta: float) -> void:
 func _dur_turun_aurora_klien(id: int, slot: String, n: int = 1) -> int:
 	if not _klien.has(id) or n <= 0:
 		return -1
+	if _klien_debug_bot(id):
+		var peta_d = _klien[id].get("peralatan_dura", {})
+		return int((peta_d as Dictionary).get(slot, DurabilityRef.MAX)) if typeof(peta_d) == TYPE_DICTIONARY else -1
 	var email_w := _email_klien(id)
 	if email_w != "" and n < DurabilityRef.MAX:
 		n = SkillRef.susut_berkesan(n, _skill_darab_email(email_w, "mechanic_wear"), randf())

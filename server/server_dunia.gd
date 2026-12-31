@@ -242,6 +242,20 @@ func _hantar_dunia() -> void:
 ## Setiap ketukan sah tolak 2 HP pada meteorit server. Klien pengirim
 ## dapat satu drop ikut komponen drop meteorit itu (atau tiada bila HP 0 /
 ## meteorit tiada / meteorit tiada drop).
+## Klien NPC mesti berada dalam jarak sentuh meteorit di server. Pemain biasa
+## sentiasa lulus (logik asal tidak berubah).
+func _bot_dalam_jidar_lombong(id_klien: int, m: Node) -> bool:
+	if not _klien_ialah_bot(id_klien):
+		return true
+	var pos_bot: Vector2 = _klien[id_klien].get("pos", Vector2.ZERO) if _klien.has(id_klien) else Vector2.ZERO
+	var jejari: float = 6.0
+	var npc_h = get("_npc_host")
+	if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("pemain_npc"):
+		var pn = npc_h.call("pemain_npc")
+		if pn != null:
+			jejari = BentukLombongRef.jejari_badan_pemain(pn)
+	return BentukLombongRef.dalam_jidar_lombong_dari(pos_bot, jejari, m)
+
 func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 	if not _klien_boleh_aksi_tangan(id_klien, "lombong"):
 		return
@@ -260,6 +274,10 @@ func _lombong_meteorit(id_klien: int, id_met: int) -> void:
 				continue
 			if int(m.get_meta("id_net", 0)) != id_met:
 				continue
+			# Klien NPC: server sahkan jarak sentuh sebenar sebelum melombong
+			# supaya tiada ghost mine. Pemain biasa tidak berubah.
+			if not _bot_dalam_jidar_lombong(id_klien, m as Node):
+				return
 			if SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "lombong", (m as Node2D).global_position, m as Node):
 				return
 			var hp_sebelum := int(m.get("hp"))

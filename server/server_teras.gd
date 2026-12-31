@@ -1172,3 +1172,207 @@ func _simpan_karakter_kotor(delta: float) -> void:
 	_masa_simpan_karakter += delta
 	if _masa_simpan_karakter >= 2.0:
 		_simpan_karakter()
+
+# ---- DEBUG BOT: mod debug NPC, paparan Bot Path, teleport ----
+var _debug_bot_aktif: bool = false
+var _debug_bot_path_global: bool = true
+var _debug_bot_path_masa: Dictionary = {}
+
+func _klien_ialah_bot(id: int) -> bool:
+	if not _klien.has(id):
+		return false
+	var k = _klien[id]
+	if str(k.get("jenis_sambungan", "")) == "npc":
+		return true
+	return str(k.get("email", "")).strip_edges().to_lower() == "npc.pesa@shootingstar.test"
+
+func _klien_boleh_hantar_debug_path(id: int) -> bool:
+	if not _klien.has(id):
+		return false
+	if _klien_ialah_bot(id):
+		return true
+	return str(_klien[id].get("email", "")).strip_edges().to_lower() == "bot@shootingstar.test"
+
+func _klien_debug_bot(id: int) -> bool:
+	if not _klien_ialah_bot(id):
+		return false
+	return bool(_klien[id].get("debug_bot", false)) or _debug_bot_aktif
+
+func _debug_id_bot() -> int:
+	var npc_h = get("_npc_host")
+	var npc_id: int = int(get("_npc_id")) if get("_npc_id") != null else 0
+	if npc_h != null and is_instance_valid(npc_h) and npc_id > 0 and _klien.has(npc_id):
+		return npc_id
+	for id in _klien.keys():
+		if _klien_ialah_bot(int(id)):
+			return int(id)
+	return 0
+
+func _debug_set_bot_path_aktif(aktif: bool) -> void:
+	_debug_bot_path_global = aktif
+	var npc_h = get("_npc_host")
+	if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("set_debug_path_on"):
+		npc_h.call("set_debug_path_on", aktif)
+	for id in _klien.keys():
+		if _klien_ialah_bot(int(id)) and str(_klien[id].get("jenis_sambungan", "")) != "npc":
+			_hantar(int(id), {"type": "debug_state", "bot_path": aktif, "bot_debug": _debug_bot_aktif})
+
+func _debug_kemas_path_aktif() -> void:
+	var ada := false
+	for id in _klien.keys():
+		if _klien_ialah_bot(int(id)):
+			continue
+		var k = _klien[id]
+		if not bool(k.get("siap", false)) or bool(k.get("putus", false)):
+			continue
+		if bool(k.get("bot_path", true)):
+			ada = true
+			break
+	if ada != _debug_bot_path_global:
+		_debug_set_bot_path_aktif(ada)
+
+func _debug_set_bot_aktif(aktif: bool) -> void:
+	_debug_bot_aktif = aktif
+	for id in _klien.keys():
+		if _klien_ialah_bot(int(id)):
+			_klien[id]["debug_bot"] = aktif
+	var npc_h = get("_npc_host")
+	if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("set_debug_bot"):
+		npc_h.call("set_debug_bot", aktif)
+	var id_bot := _debug_id_bot()
+	if id_bot > 0:
+		var email_b := _email_klien(id_bot)
+		if email_b != "":
+			var v: Dictionary = call("_vital_email", email_b)
+			if aktif:
+				v["hp"] = int(v.get("max_hp", 100))
+				v["mati"] = false
+				v["masa_mati"] = 0
+				v["hunger"] = 100.0
+				v["thirsty"] = 100.0
+				v["oxygen"] = 100.0
+				v["baki_oxygen"] = 0.0
+				v["baki_lapar"] = 0.0
+				v["baki_dahaga"] = 0.0
+				v["tenaga"] = float(v.get("max_energy", 100.0))
+				_vital_kotor = true
+				vital_update_bot_server(id_bot, v)
+	for id in _klien.keys():
+		if not _klien_ialah_bot(int(id)) and bool(_klien[id].get("siap", false)):
+			_hantar(int(id), {"type": "debug_state", "bot_debug": aktif, "bot_path": bool(_klien[id].get("bot_path", true))})
+
+func vital_update_bot_server(id_bot: int, v: Dictionary) -> void:
+	if not _klien.has(id_bot) or not bool(_klien[id_bot].get("siap", false)):
+		return
+	_klien[id_bot]["vital_masa"] = Time.get_ticks_msec()
+	_klien[id_bot]["vital_tenaga"] = float(v.get("tenaga", 0.0))
+	_klien[id_bot]["vital_hp"] = int(v.get("hp", 0))
+	_klien[id_bot]["vital_oxygen"] = float(v.get("oxygen", 0.0))
+	_hantar(id_bot, {"type": "vital", "vital": call("_vital_untuk", _email_klien(id_bot))})
+
+func _debug_teleport_bot(pos: Vector2, state: String = "auto") -> bool:
+	var id_bot := _debug_id_bot()
+	if id_bot <= 0:
+		return false
+	var pos_dalam := false
+	if _dunia != null and is_instance_valid(_dunia):
+		var ast := _dunia.get_node_or_null("Asteroid")
+		if ast != null and ast.has_method("dalam_asteroid"):
+			pos_dalam = bool(ast.call("dalam_asteroid", pos))
+	var state_baru := state
+	if state_baru != "base" and state_baru != "angkasa":
+		state_baru = "base" if pos_dalam else "angkasa"
+	var npc_h = get("_npc_host")
+	if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("debug_teleport"):
+		npc_h.call("debug_teleport", pos, state_baru)
+	_klien[id_bot]["pos"] = pos
+	_klien[id_bot]["lokasi"] = pos
+	_klien[id_bot]["state"] = state_baru
+	_klien[id_bot]["pos_dihantar"] = true
+	_kotor = true
+	print("[Server] Teleport bot id=%d ke (%.1f, %.1f) state=%s" % [id_bot, pos.x, pos.y, state_baru])
+	if has_method("_hantar_world"):
+		call("_hantar_world")
+	return true
+
+func _debug_sanit_titik(raw) -> Variant:
+	if typeof(raw) != TYPE_ARRAY:
+		return null
+	var arr: Array = raw
+	if arr.size() < 2:
+		return null
+	var x = arr[0]
+	var y = arr[1]
+	if typeof(x) != TYPE_FLOAT and typeof(x) != TYPE_INT:
+		return null
+	if typeof(y) != TYPE_FLOAT and typeof(y) != TYPE_INT:
+		return null
+	var fx := float(x)
+	var fy := float(y)
+	if not is_finite(fx) or not is_finite(fy):
+		return null
+	return [clampf(fx, -1000000.0, 1000000.0), clampf(fy, -1000000.0, 1000000.0)]
+
+func _debug_sanit_bot_path(raw) -> Dictionary:
+	if typeof(raw) != TYPE_DICTIONARY:
+		return {}
+	var d: Dictionary = raw
+	var keluaran := {}
+	keluaran["fasa"] = str(d.get("fasa", "")).substr(0, 32)
+	keluaran["fasa_bot"] = str(d.get("fasa_bot", "")).substr(0, 32)
+	var wp: Array = []
+	var wp_mentah = d.get("waypoint", [])
+	if typeof(wp_mentah) == TYPE_ARRAY:
+		for p in wp_mentah:
+			if wp.size() >= 96:
+				break
+			var t = _debug_sanit_titik(p)
+			if t != null:
+				wp.append(t)
+	keluaran["waypoint"] = wp
+	var sel: Array = []
+	var sel_mentah = d.get("sel", [])
+	if typeof(sel_mentah) == TYPE_ARRAY:
+		for p in sel_mentah:
+			if sel.size() >= 96:
+				break
+			var t = _debug_sanit_titik(p)
+			if t != null:
+				sel.append(t)
+	keluaran["sel"] = sel
+	var pintu := {}
+	if typeof(d.get("pintu", null)) == TYPE_DICTIONARY:
+		var pm: Dictionary = d["pintu"]
+		for k in ["luar", "tengah", "dalam"]:
+			if pm.has(k):
+				var t = _debug_sanit_titik(pm[k])
+				if t != null:
+					pintu[k] = t
+	keluaran["pintu"] = pintu
+	return keluaran
+
+func _debug_terima_bot_path(id: int, raw) -> void:
+	if not _klien_boleh_hantar_debug_path(id):
+		return
+	if not _debug_bot_path_global:
+		return
+	var kini := Time.get_ticks_msec()
+	if kini - int(_debug_bot_path_masa.get(id, 0)) < 100:
+		return
+	_debug_bot_path_masa[id] = kini
+	var bersih := _debug_sanit_bot_path(raw)
+	if bersih.is_empty():
+		return
+	var mesej := {"type": "bot_path", "data": bersih}
+	for id_lain in _klien.keys():
+		if int(id_lain) == id:
+			continue
+		var k = _klien[id_lain]
+		if _klien_ialah_bot(int(id_lain)) or not bool(k.get("siap", false)) or bool(k.get("putus", false)):
+			continue
+		if not bool(k.get("bot_path", true)):
+			continue
+		_hantar(int(id_lain), mesej)
+
+func terima_bot_path_npc(id_npc: int, data: Dictionary) -> void:
+	_debug_terima_bot_path(id_npc, data)

@@ -182,6 +182,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 	_id_seterusnya += 1
 	_klien[id] = {
 		"jenis_sambungan": jenis, "ws": ws, "enet_id": enet_id,
+		"bot_path": true, "debug_bot": false,
 		"pos": Vector2.ZERO, "pos_dihantar": false,
 		"lokasi": Vector2.ZERO, "nama": "", "state": "base",
 		"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
@@ -267,6 +268,8 @@ func _putus_dengan_grace(id: int, sebab: String, tutup_soket: bool = true) -> vo
 	_snap_masa_akhir.erase(id)
 	_radar_hantar.erase(id)
 	_grid_hantar.erase(id)
+	if not _klien_ialah_bot(id):
+		_debug_kemas_path_aktif()
 
 ## Tutup soket satu klien (WS atau ENet) dengan kod/sebab yang sesuai.
 func _tutup_soket_klien(id: int, kod: int, sebab: String) -> void:
@@ -387,6 +390,7 @@ func _process(delta: float) -> void:
 		if not klien["siap"]:
 			if str(klien.get("email", "")) != "":
 				klien["siap"] = true
+				_debug_kemas_path_aktif()
 				# Init hanya medan kecil supaya klien cepat masuk game. Data besar
 				# dihantar dalam mesej berasingan sejurus selepas init.
 				var init := {"type": "init", "id": str(id), "seed": _seed_dunia, "masa_grace": _masa_grace_putus, "nama_server": _nama_server}
@@ -641,6 +645,30 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			and bool(call("_mesej_bina_disekat_kapal", jenis_mesej)):
 		return
 	match jenis_mesej:
+		"debug_set":
+			if _klien.has(id) and bool(_klien[id].get("siap", false)):
+				if data.has("bot_path"):
+					_klien[id]["bot_path"] = bool(data.get("bot_path", true))
+					if not _klien_ialah_bot(id):
+						_debug_kemas_path_aktif()
+				if data.has("bot_debug"):
+					_debug_set_bot_aktif(bool(data.get("bot_debug", false)))
+		"debug_minta":
+			if _klien.has(id):
+				_hantar(id, {"type": "debug_state",
+					"bot_path": bool(_klien[id].get("bot_path", true)),
+					"bot_debug": _debug_bot_aktif})
+		"bot_path":
+			_debug_terima_bot_path(id, data.get("data", data))
+		"debug_teleport_bot":
+			if _klien.has(id) and bool(_klien[id].get("siap", false)):
+				var tx = data.get("x", null)
+				var ty = data.get("y", null)
+				if (typeof(tx) == TYPE_FLOAT or typeof(tx) == TYPE_INT) and (typeof(ty) == TYPE_FLOAT or typeof(ty) == TYPE_INT):
+					var fx := float(tx)
+					var fy := float(ty)
+					if is_finite(fx) and is_finite(fy):
+						_debug_teleport_bot(Vector2(clampf(fx, -100000.0, 100000.0), clampf(fy, -100000.0, 100000.0)), str(data.get("state", "auto")))
 		"identiti_minta":
 			if _klien.has(id):
 				var email_sedia := str(_klien[id].get("email", ""))

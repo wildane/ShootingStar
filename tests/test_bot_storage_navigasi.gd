@@ -197,6 +197,16 @@ func _moved_layout() -> Dictionary:
 		walls.append(c)
 	return {"floor": floor_cells, "walls": walls, "doors": [Vector2i(3, 0)]}
 
+func _gap_tanpa_pintu_layout() -> Dictionary:
+	var floor_cells := _ruang_floor()
+	floor_cells.append(Vector2i(0, -4))
+	var walls := _ruang_dinding()
+	# Celah kosong 1 tile: tiada tile floor, tiada tile Door, tiada wall.
+	walls.erase(Vector2i(0, -3))
+	for c in [Vector2i(-1, -4), Vector2i(1, -4), Vector2i(-1, -5), Vector2i(1, -5)]:
+		walls.append(c)
+	return {"floor": floor_cells, "walls": walls, "doors": []}
+
 func _tiles_dari(layout: Dictionary) -> Dictionary:
 	var tiles: Array = []
 	for c in layout.get("floor", []):
@@ -420,6 +430,81 @@ func _uji_storage_simpan(tag: String) -> void:
 	NetworkManager.inventori_tersimpan = inv_simpan
 	await _tutup_fixture(fx)
 
+func _uji_batu(tag: String) -> void:
+	var fx := await _bina_fixture(_straight_layout(), Vector2(-24.0, -72.0))
+	var bot = fx["bot"]
+	var nav = bot.bot_nav_storage
+	var grid: Node = fx["grid"]
+	var pemain: PemainUjian = fx["pemain"]
+	await _tunggu(40)
+	var sel_batu := Vector2i(9999, 9999)
+	for x in range(0, 160):
+		for y in range(0, 160, 4):
+			var sem = grid.semak_sel(Vector2i(x, y))
+			if str(sem.get("sebab", "")) == "batu_asteroid":
+				sel_batu = Vector2i(x, y)
+				break
+		if sel_batu.x != 9999:
+			break
+	_semak(sel_batu.x != 9999, "%s1: jumpa sel batu asteroid sebenar dalam grid" % tag)
+	if sel_batu.x != 9999:
+		_semak(not nav._sel_boleh_lalu(grid, sel_batu, false),
+			"%s2: _sel_boleh_lalu tolak batu_asteroid (sel %s)" % [tag, str(sel_batu)])
+		_semak(not nav.walkable(grid.sel_untuk(grid.tengah_sel(sel_batu)), 16, false),
+			"%s3: walkable tolak batu_asteroid" % tag)
+	# Laluan dari luar ke storage tidak boleh mengandungi sel batu asteroid.
+	var tiba: bool = await nav.jalan_grid(POS_STORAGE, JARAK_GUNA_UJIAN, 20.0, "storage batu")
+	_semak(tiba, "%s4: bot masih boleh cari laluan sah tanpa potong batu (%s)" % [tag, nav.fasa_semasa()])
+	var snap: Dictionary = nav.debug_snapshot()
+	var bilangan_batu := 0
+	for raw in snap.get("sel", []):
+		var p := Vector2(float(raw[0]), float(raw[1]))
+		var sem_p = grid.semak_sel(grid.sel_untuk(p))
+		if str(sem_p.get("sebab", "")) == "batu_asteroid":
+			bilangan_batu += 1
+	_semak(bilangan_batu == 0, "%s5: waypoint laluan tiada sel batu asteroid" % tag)
+	_semak(pemain.kira_diagonal == 0, "%s6: tiada pepenjuru melalui batu" % tag)
+	await _tutup_fixture(fx)
+
+func _uji_celah_tanpa_pintu(tag: String) -> void:
+	var layout := _gap_tanpa_pintu_layout()
+	var fx := await _bina_fixture(layout, Vector2(-24.0, -72.0))
+	var bot = fx["bot"]
+	var nav = bot.bot_nav_storage
+	var bg = fx["bg"]
+	var grid: Node = fx["grid"]
+	var pemain: PemainUjian = fx["pemain"]
+	await _tunggu(40)
+	var ada_pintu := false
+	var tiles = bg.get("_tile")
+	if tiles is Dictionary:
+		for gk in (tiles as Dictionary).keys():
+			if int((tiles as Dictionary)[gk]) == 2:
+				ada_pintu = true
+	_semak(not ada_pintu and get_tree().get_nodes_in_group("Pintu").is_empty(),
+		"%s1: tiada tile Door dan tiada node group Pintu" % tag)
+	var sem_celah: Dictionary = grid.semak_sel(Vector2i(0, -3))
+	_semak(str(sem_celah.get("sebab", "")) == "tiada_floor" and not bool(sem_celah.get("ada_floor", true)),
+		"%s2: sel (0,-3) ialah celah kosong tiada floor (sebab=%s)" % [tag, str(sem_celah.get("sebab", ""))])
+	_semak(nav._sel_boleh_lalu(grid, Vector2i(0, -3), false),
+		"%s3: celah kosong 1 tile boleh dilalui tanpa Door" % tag)
+	var tiba: bool = await nav.jalan_grid(POS_STORAGE, JARAK_GUNA_UJIAN, 20.0, "storage celah")
+	_semak(tiba and nav.fasa_semasa() == "SELESAI",
+		"%s4: jalan_grid berjaya ikut celah tanpa fasa pintu (fasa=%s)" % [tag, nav.fasa_semasa()])
+	_semak(not nav.perlu_pintu_untuk(POS_STORAGE),
+		"%s5: guna_door=false dan tiada keperluan pintu" % tag)
+	_semak(nav.dalam_base_fizikal(pemain.global_position)
+		and pemain.global_position.distance_to(POS_STORAGE) <= JARAK_GUNA_UJIAN,
+		"%s6: bot sampai storage melalui celah 1 tile" % tag)
+	var dekat_celah := _jarak_terdekat_jejak(pemain, Vector2(8.0, -40.0))
+	_semak(dekat_celah <= 2.0,
+		"%s7: laluan ikut pusat sel celah (sisihan %.2f px)" % [tag, dekat_celah])
+	_semak(pemain.kira_diagonal == 0, "%s8: 4 arah tanpa pepenjuru" % tag)
+	var snap: Dictionary = nav.debug_snapshot()
+	_semak((snap.get("pintu", {}) as Dictionary).is_empty(),
+		"%s9: data debug tiada titik pintu untuk laluan celah" % tag)
+	await _tutup_fixture(fx)
+
 func _jalan() -> void:
 	get_window().size = Vector2i(1280, 720)
 	await _tunggu(40)
@@ -431,6 +516,8 @@ func _jalan() -> void:
 	await _uji_pintu_dipindah(tag)
 	await _uji_keluar(tag)
 	await _uji_storage_simpan(tag)
+	await _uji_batu(tag)
+	await _uji_celah_tanpa_pintu(tag)
 	if MODE == "mp":
 		NetworkManager.aktif = false
 		NetworkManager.inventori_tersimpan = []

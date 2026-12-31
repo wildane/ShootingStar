@@ -31,6 +31,7 @@ func _mula_npc_dunia() -> void:
 	_npc_id = id
 	_klien[id] = {
 		"jenis_sambungan": "npc", "ws": null, "enet_id": 0,
+		"bot_path": _debug_bot_path_global, "debug_bot": _debug_bot_aktif,
 		"pos": POS_AWAL_NPC, "pos_dihantar": true,
 		"lokasi": POS_AWAL_NPC, "nama": NAMA_NPC, "state": "angkasa",
 		"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": true,
@@ -48,6 +49,10 @@ func _mula_npc_dunia() -> void:
 	host.set("id_klien", id)
 	_dunia.add_child(host)
 	_npc_host = host
+	if _npc_host != null and _npc_host.has_method("set_debug_path_on"):
+		_npc_host.call("set_debug_path_on", _debug_bot_path_global)
+	if _debug_bot_aktif and _npc_host != null and _npc_host.has_method("set_debug_bot"):
+		_npc_host.call("set_debug_bot", true)
 	print("[Server] NPC %s dihidupkan (id=%d)" % [NAMA_NPC, id])
 
 ## Salin keadaan NPC dunia ke rekod klien dalaman sebelum snapshot "world".

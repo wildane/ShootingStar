@@ -37,6 +37,70 @@ var _lombong_aktif := false
 var _met_lombong: Node2D = null
 var _masa_ketuk := 0.0
 var _cas_aktif := false
+var _debug_bot := false
+
+func hantar_debug_path(data: Dictionary) -> void:
+	var server := get_tree().get_first_node_in_group("ServerUtama") if is_inside_tree() else null
+	if server != null and server.has_method("terima_bot_path_npc"):
+		server.call("terima_bot_path_npc", id_klien, data)
+
+func set_debug_path_on(aktif: bool) -> void:
+	if bot != null and is_instance_valid(bot) and bot.has_method("set_debug_path_on"):
+		bot.call("set_debug_path_on", aktif)
+
+func set_debug_bot(aktif: bool) -> void:
+	_debug_bot = aktif
+	if bot != null and is_instance_valid(bot) and bot.has_method("set_debug_bot"):
+		bot.call("set_debug_bot", aktif)
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var hc := pemain.get_node_or_null("HealthComponent")
+	if hc != null:
+		hc.set("kebal", aktif)
+		if aktif and hc.get("max_hp") != null:
+			hc.set("hp", int(hc.get("max_hp")))
+		if aktif and hc.get("is_dead") != null:
+			hc.set("is_dead", false)
+	var ec := pemain.get_node_or_null("EnergyComponent")
+	if ec != null:
+		ec.set("tenaga_beku", aktif)
+		if aktif and ec.get("max_energy") != null:
+			ec.set("tenaga", float(ec.get("max_energy")))
+	var sp := pemain.get_node_or_null("StatusPemain")
+	if sp != null:
+		if aktif:
+			if sp.has_method("reset_penuh"):
+				sp.call("reset_penuh")
+			sp.set_process(false)
+			sp.set_physics_process(false)
+		else:
+			sp.set_process(true)
+			sp.set_physics_process(true)
+
+## Teleport bot ke titik ujian; state "auto" pilih ikut kedudukan asteroid.
+func debug_teleport(pos: Vector2, state: String = "auto") -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	_kunci_wasd.clear()
+	_arah = Vector2.ZERO
+	_lombong_aktif = false
+	_met_lombong = null
+	_bergerak = false
+	pemain.velocity = Vector2.ZERO
+	pemain.global_position = pos
+	var state_baru := state
+	if state_baru != "base" and state_baru != "angkasa":
+		var dalam := false
+		if _level != null:
+			var ast := _level.get_node_or_null("Asteroid")
+			if ast != null and ast.has_method("dalam_asteroid"):
+				dalam = bool(ast.call("dalam_asteroid", pos))
+		state_baru = "base" if dalam else "angkasa"
+	_pakai_state(state_baru)
+	_pos_sebelum = pemain.global_position
+	if bot != null and is_instance_valid(bot) and bot.has_method("debug_reset_teleport"):
+		bot.call("debug_reset_teleport")
+	return true
 
 func _ready() -> void:
 	add_to_group("NpcPemain")

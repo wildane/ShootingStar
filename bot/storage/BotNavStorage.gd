@@ -28,6 +28,13 @@ var _perlu_pintu: Dictionary = {}
 var _pintu_semasa: Dictionary = {}
 var _cache_aktor: Dictionary = {}
 var _cache_aktor_frame: int = -1
+var _cache_semak: Dictionary = {}
+var _cache_semak_grid_id: int = 0
+var _cache_semak_frame: int = -1
+var _cache_semak_versi: int = -1
+var _debug_waypoint: Array = []
+var _debug_sel: Array = []
+var _debug_pintu: Dictionary = {}
 
 func _init(b: Node) -> void:
 	bot = b
@@ -71,7 +78,37 @@ func grid_ready() -> void:
 		bot._log("Nav storage: grid=%s" % ("ada" if g != null else "tiada"))
 
 func _set_fasa(f: String) -> void:
+	if _fasa == f:
+		return
 	_fasa = f
+	_lapor_debug()
+
+func _lapor_debug() -> void:
+	if bot != null and is_instance_valid(bot) and bot.has_method("lapor_debug_path"):
+		bot.call("lapor_debug_path")
+
+func debug_snapshot() -> Dictionary:
+	var wp: Array = []
+	for p in _debug_waypoint:
+		if p is Vector2:
+			wp.append([float((p as Vector2).x), float((p as Vector2).y)])
+	var sel_pts: Array = []
+	for c in _debug_sel:
+		if c is Vector2:
+			sel_pts.append([float((c as Vector2).x), float((c as Vector2).y)])
+	var pintu := {}
+	if bool(_debug_pintu.get("ok", false)):
+		for k in ["luar", "tengah", "dalam"]:
+			var v = _debug_pintu.get(k, null)
+			if v is Vector2:
+				pintu[k] = [float((v as Vector2).x), float((v as Vector2).y)]
+	return {"fasa": _fasa, "waypoint": wp, "sel": sel_pts, "pintu": pintu}
+
+func debug_bersih() -> void:
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_lapor_debug()
 
 func _kunci_titik(pos: Vector2) -> String:
 	return "%d,%d" % [int(round(pos.x)), int(round(pos.y))]
@@ -177,7 +214,27 @@ func _ada_aktor_dinamik(pos: Vector2) -> bool:
 	return not ruang.intersect_shape(query, 1).is_empty()
 
 func _semak_sel_grid(g: Node, sel: Vector2i) -> Dictionary:
-	return g.call("semak_sel", sel) as Dictionary
+	# Cache ikut grid + versi + bingkai fizik. Kemas grid (berat) hanya dipanggil
+	# sekali setiap bingkai/versi, bukan untuk setiap sel dalam carian A*.
+	var gid: int = g.get_instance_id()
+	var frame: int = Engine.get_physics_frames()
+	if gid != _cache_semak_grid_id:
+		_cache_semak.clear()
+		_cache_semak_grid_id = gid
+		_cache_semak_versi = -1
+		_cache_semak_frame = -1
+	if frame != _cache_semak_frame:
+		_cache_semak_frame = frame
+		var versi: int = int(g.call("versi_dinamik")) if g.has_method("versi_dinamik") else 0
+		if versi != _cache_semak_versi:
+			_cache_semak.clear()
+			_cache_semak_versi = versi
+	if not _cache_semak.has(sel):
+		var sem = g.call("semak_sel", sel)
+		if typeof(sem) != TYPE_DICTIONARY:
+			return {}
+		_cache_semak[sel] = sem
+	return _cache_semak.get(sel, {}) as Dictionary
 
 func _sel_ada_floor(g: Node, sel: Vector2i) -> bool:
 	var sem := _semak_sel_grid(g, sel)
@@ -190,9 +247,20 @@ func _sel_boleh_lalu(g: Node, sel: Vector2i, guna_door: bool = false) -> bool:
 		return true
 	if sebab == "pintu":
 		return guna_door
-	if sebab == "tiada_floor" or sebab == "batu_asteroid" or sebab == "luar_asteroid":
-		# Lantai kosong asteroid / ruang di luar asteroid boleh dilalui secara fizik.
+	if sebab == "batu_asteroid" or sebab == "dinding" or sebab == "perabot" or sebab == "halangan":
+		# Batu asteroid pejal dan penghalang statik tidak boleh dilalui A*.
+		return false
+	if sebab == "luar_asteroid":
+		# Ruang luar asteroid dibenarkan untuk bergerak di luar; batu asteroid
+		# kekal dihalang oleh cabang "batu_asteroid" di atas.
 		return true
+	if sebab == "tiada_floor":
+		# Tanpa tile lantai tetapi tiada collider pejal sebenar di pusat sel
+		# (contoh celah kosong 1 tile tanpa Door) boleh dilalui secara fizik.
+		if not bool(sem.get("dalam_asteroid", false)):
+			return true
+		var pusat: Vector2 = g.call("tengah_sel", sel)
+		return not ada_halangan_di(pusat, bot.MASK_HALANGAN, 2.0)
 	if sebab == "dinamik":
 		# Grid menandakan sel lantai berhampiran dinding statik sebagai "dinamik"
 		# kerana ruang lega JEJARI_AGEN. Sel itu tetap boleh dilalui jika tiada
@@ -280,7 +348,7 @@ func _cari_sel_bebas(g: Node, sel: Vector2i, maks: int = 8, guna_door: bool = fa
 					terbaik = nb
 	return terbaik
 
-func _cari_laluan_sel_grid(g: Node, mula_w: Vector2, tuju_w: Vector2, guna_door: bool = false) -> Array:
+func _cari_laluan_sel_grid(g: Node, mula_w: Vector2, tuju_w: Vector2, guna_door: bool = false, rekam_debug: bool = true) -> Array:
 	var s0: Vector2i = g.call("sel_untuk", mula_w)
 	var t0: Vector2i = g.call("sel_untuk", tuju_w)
 	var mula = _cari_sel_bebas(g, s0, 8, guna_door)
@@ -291,6 +359,10 @@ func _cari_laluan_sel_grid(g: Node, mula_w: Vector2, tuju_w: Vector2, guna_door:
 	var goal: Vector2i = tuju
 	if start == goal:
 		var satu: Array = [g.call("tengah_sel", start)]
+		if rekam_debug:
+			_debug_waypoint = satu.duplicate()
+			_debug_sel = satu.duplicate()
+			_lapor_debug()
 		return satu
 	var margin := 28
 	var xs: int = mini(start.x, goal.x) - margin
@@ -336,12 +408,19 @@ func _cari_laluan_sel_grid(g: Node, mula_w: Vector2, tuju_w: Vector2, guna_door:
 	sel_balik.push_front(start)
 	# Laluan sentiasa ikut pusat sel satu-satu, 4 arah bersebelahan.
 	var laluan: Array = []
+	var pusat_sel: Array = []
 	for c2 in sel_balik:
-		laluan.append(g.call("tengah_sel", c2))
+		var cp: Vector2 = g.call("tengah_sel", c2)
+		laluan.append(cp)
+		pusat_sel.append(cp)
+	if rekam_debug:
+		_debug_waypoint = laluan.duplicate()
+		_debug_sel = pusat_sel.duplicate()
+		_lapor_debug()
 	return laluan
 
-func _cari_laluan_grid(g: Node, mula_w: Vector2, tuju_w: Vector2, guna_door: bool = false) -> Array:
-	return _cari_laluan_sel_grid(g, mula_w, tuju_w, guna_door)
+func _cari_laluan_grid(g: Node, mula_w: Vector2, tuju_w: Vector2, guna_door: bool = false, rekam_debug: bool = true) -> Array:
+	return _cari_laluan_sel_grid(g, mula_w, tuju_w, guna_door, rekam_debug)
 
 # ---- PINTU: CARI & ANALISIS PAKSI SEBENAR ----
 func _cari_build_grid() -> Node:
@@ -432,13 +511,13 @@ func _skor_pintu(g: Node, calon: Dictionary, sasaran: Vector2, ke_dalam: bool) -
 			if not _sel_ada_floor(g, sel_dalam):
 				continue
 			var normal: Vector2 = Vector2(d) if orient == 0 else -Vector2(d)
-			var bot_ke_luar: bool = not _cari_laluan_sel_grid(g, pos_bot, titik_luar, false).is_empty()
-			var bot_ke_dalam: bool = not _cari_laluan_sel_grid(g, pos_bot, titik_dalam, false).is_empty()
+			var bot_ke_luar: bool = not _cari_laluan_sel_grid(g, pos_bot, titik_luar, false, false).is_empty()
+			var bot_ke_dalam: bool = not _cari_laluan_sel_grid(g, pos_bot, titik_dalam, false, false).is_empty()
 			var dalam_ke_sasaran: bool = false
 			var luar_ke_sasaran: bool = false
 			if sasaran_sah:
-				dalam_ke_sasaran = not _cari_laluan_sel_grid(g, titik_dalam, sasaran, false).is_empty()
-				luar_ke_sasaran = not _cari_laluan_sel_grid(g, titik_luar, sasaran, false).is_empty()
+				dalam_ke_sasaran = not _cari_laluan_sel_grid(g, titik_dalam, sasaran, false, false).is_empty()
+				luar_ke_sasaran = not _cari_laluan_sel_grid(g, titik_luar, sasaran, false, false).is_empty()
 			if ke_dalam:
 				if not bot_ke_luar:
 					continue
@@ -497,6 +576,8 @@ func cari_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true) -> Dictio
 			terbaik = info
 	if bool(terbaik.get("ok", false)):
 		_pintu_semasa = terbaik
+		_debug_pintu = terbaik
+		_lapor_debug()
 	return terbaik
 
 func dua_sisi_pintu(pusat: Vector2, sasaran: Vector2 = Vector2.INF) -> Dictionary:
@@ -997,6 +1078,8 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 	var path_langsung := _cari_laluan_grid(g, pos, sasaran, false)
 	if not path_langsung.is_empty():
 		_perlu_pintu[kunci] = false
+		_debug_pintu = {}
+		_lapor_debug()
 		if pos.distance_to(sasaran) <= julat:
 			_lepas_semua()
 			_set_fasa("SELESAI")
@@ -1062,7 +1145,7 @@ func boleh_capai(sasaran: Vector2) -> bool:
 	if g == null:
 		return true
 	var pos: Vector2 = bot._pemain.global_position
-	if not _cari_laluan_grid(g, pos, sasaran, false).is_empty():
+	if not _cari_laluan_grid(g, pos, sasaran, false, false).is_empty():
 		return true
 	var s_dalam := dalam_base_fizikal(sasaran)
 	var bot_dalam := dalam_base_fizikal(pos)
@@ -1070,12 +1153,12 @@ func boleh_capai(sasaran: Vector2) -> bool:
 		var info := cari_pintu(sasaran, true)
 		if not bool(info.get("ok", false)):
 			return false
-		return not _cari_laluan_grid(g, info.get("dalam", pos), sasaran, false).is_empty()
+		return not _cari_laluan_grid(g, info.get("dalam", pos), sasaran, false, false).is_empty()
 	if bot_dalam and (not s_dalam):
 		var info2 := cari_pintu(sasaran, false)
 		if not bool(info2.get("ok", false)):
 			return false
-		return not _cari_laluan_grid(g, info2.get("luar", pos), sasaran, false).is_empty()
+		return not _cari_laluan_grid(g, info2.get("luar", pos), sasaran, false, false).is_empty()
 	return false
 
 # ---- KESERASIAN API LAMA ----
