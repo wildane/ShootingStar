@@ -54,6 +54,8 @@ const NAV_CUBAAN_MAKS := 2
 const NAV_BLOK_MS := 20000
 ## Radius fizikal untuk semak halangan grid (lebih kurang radius badan bot).
 const JEJARI_FIZIK_GRID := 6.0
+## Radius semakan waypoint terbang (lebih kurang radius badan bot).
+const JEJARI_WAYPOINT := 6.0
 var _blok_sasaran: Dictionary = {}
 var _cubaan_sasaran: Dictionary = {}
 var _adaptor_debug: Array = []
@@ -544,9 +546,9 @@ func _dekat_kotak_base_utama(c: Vector2) -> bool:
 		and c.y >= bot.KOTAK_BASE_MIN.y - 80.0 and c.y <= bot.KOTAK_BASE_MAKS.y + 80.0
 
 ## Pilih titik masuk di dalam asteroid yang bebas halangan fizikal dan ada
-## laluan grid ke sasaran. Asteroid tiada kolider batu, jadi bot boleh terbang
-## terus menembusi batu dari angkasa untuk masuk ke kawasan dalamnya.
-func _calon_titik_asteroid(sasaran: Vector2) -> Vector2:
+## laluan grid ke sasaran. Jika `dari` diberi, utamakan calon yang ada LOS
+## (garis pandang) dengan radius badan dari posisi itu.
+func _calon_titik_asteroid(sasaran: Vector2, dari: Vector2 = Vector2.INF) -> Vector2:
 	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return Vector2.INF
 	var g := _cari_grid()
@@ -565,7 +567,7 @@ func _calon_titik_asteroid(sasaran: Vector2) -> Vector2:
 			var c: Vector2 = pusat + Vector2.RIGHT.rotated(sudut_asas + float(off)) * jejari * float(frac)
 			if not bool(g.call("_dalam_asteroid", c)):
 				continue
-			if ada_halangan_di(c, bot.MASK_HALANGAN, 10.0):
+			if not _titik_terbang_bebas(c):
 				continue
 			var sel = g.call("sel_untuk", c)
 			if not _sel_boleh_lalu(g, sel, false):
@@ -573,30 +575,221 @@ func _calon_titik_asteroid(sasaran: Vector2) -> Vector2:
 			calon.append(c)
 	if calon.is_empty():
 		return Vector2.INF
-	# Utamakan calon yang ada laluan grid terus ke sasaran.
+	# Hanya calon yang ada laluan grid ke sasaran.
+	var calon_laluan: Array = []
 	for c in calon:
-		if sasaran != Vector2.INF and not _cari_laluan_grid(g, c, sasaran, false, false).is_empty():
-			return c
-	# Jika tiada laluan terus (perlu pintu), pilih yang paling dekat dengan bot.
-	var terbaik: Vector2 = calon[0]
+		if sasaran == Vector2.INF or not _cari_laluan_grid(g, c, sasaran, false, false).is_empty():
+			calon_laluan.append(c)
+	if calon_laluan.is_empty():
+		return Vector2.INF
+	if dari != Vector2.INF:
+		for c in calon_laluan:
+			if _los_terbang_bebas(dari, c):
+				return c
+	var terbaik: Vector2 = calon_laluan[0]
 	var jarak_terbaik := pos_bot.distance_to(terbaik)
-	for c in calon:
+	for c in calon_laluan:
 		var d: float = pos_bot.distance_to(c)
 		if d < jarak_terbaik:
 			jarak_terbaik = d
 			terbaik = c
 	return terbaik
 
+## Semakan titik waypoint: bukan dalam collider wall/base/asteroid.
+func _titik_terbang_bebas(c: Vector2, radius: float = JEJARI_WAYPOINT) -> bool:
+	if bot == null or not is_instance_valid(bot):
+		return false
+	return not ada_halangan_di(c, bot.MASK_HALANGAN, radius)
+
+## Semakan LOS dengan bentuk bulat (radius badan), bukan hanya garis nipis.
+func _los_terbang_bebas(dari: Vector2, ke: Vector2, radius: float = JEJARI_WAYPOINT) -> bool:
+	if not _titik_terbang_bebas(ke, radius):
+		return false
+	if dari.distance_to(ke) <= 0.5:
+		return true
+	var ruang := ruang_fizik()
+	if ruang == null:
+		return false
+	var bentuk := CircleShape2D.new()
+	bentuk.radius = radius
+	var q := PhysicsShapeQueryParameters2D.new()
+	q.shape = bentuk
+	q.collision_mask = bot.MASK_HALANGAN
+	q.collide_with_bodies = true
+	q.collide_with_areas = false
+	if bot._pemain is CollisionObject2D:
+		q.exclude = [(bot._pemain as CollisionObject2D).get_rid()]
+	q.transform = Transform2D(0.0, dari)
+	q.motion = ke - dari
+	var hasil := ruang.cast_motion(q)
+	return hasil.size() >= 1 and float(hasil[0]) >= 0.999
+
+## Cari waypoint yang selamat dan ada LOS. Pulangkan Vector2.INF jika tiada.
+func _cari_titik_ganti_terbang(dari: Vector2, titik: Vector2, radius: float = JEJARI_WAYPOINT) -> Vector2:
+	if _titik_terbang_bebas(titik, radius) and _los_terbang_bebas(dari, titik, radius):
+		return titik
+	var g := _cari_grid()
+	if g != null and g.has_method("sel_untuk") and g.has_method("tengah_sel"):
+		var sel: Vector2i = g.call("sel_untuk", titik)
+		for r in range(1, 12):
+			for dy in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					if maxi(absi(dx), absi(dy)) != r:
+						continue
+					var calon: Vector2 = g.call("tengah_sel", Vector2i(sel.x + dx, sel.y + dy))
+					if _titik_terbang_bebas(calon, radius) and _los_terbang_bebas(dari, calon, radius):
+						return calon
+	for ring in [8.0, 16.0, 24.0, 32.0, 48.0, 64.0, 88.0, 112.0, 144.0]:
+		for i in 16:
+			var c: Vector2 = titik + Vector2.RIGHT.rotated(TAU * float(i) / 16.0) * float(ring)
+			if _titik_terbang_bebas(c, radius) and _los_terbang_bebas(dari, c, radius):
+				return c
+	return Vector2.INF
+
+## Cari titik dalam kawasan asteroid yang selamat dan boleh dilihat dari `dari`.
+## Digunakan sebagai titik masuk apabila sasaran asal terlindung dinding.
+func _titik_terlihat_dalam_asteroid(g: Node, dari: Vector2, dekat: Vector2, radius: float = JEJARI_WAYPOINT) -> Vector2:
+	if g == null or not g.has_method("_dalam_asteroid") or not g.has_method("tengah_sel"):
+		return Vector2.INF
+	# Pastikan poligon dan grid sudah dimuatkan sebelum membaca data dalaman.
+	if g.has_method("versi_dinamik"):
+		g.call("versi_dinamik")
+	var pol = g.get("_poligon_dalam_dunia")
+	if not (pol is PackedVector2Array) or (pol as PackedVector2Array).size() < 3:
+		return Vector2.INF
+	var min_p := Vector2(INF, INF)
+	var max_p := Vector2(-INF, -INF)
+	for p in (pol as PackedVector2Array):
+		min_p.x = minf(min_p.x, p.x)
+		min_p.y = minf(min_p.y, p.y)
+		max_p.x = maxf(max_p.x, p.x)
+		max_p.y = maxf(max_p.y, p.y)
+	var saiz := 16.0
+	var x0 := int(floor(min_p.x / saiz))
+	var x1 := int(floor(max_p.x / saiz))
+	var y0 := int(floor(min_p.y / saiz))
+	var y1 := int(floor(max_p.y / saiz))
+	var terbaik := Vector2.INF
+	var skor := INF
+	for gy in range(y0, y1 + 1):
+		for gx in range(x0, x1 + 1):
+			var sel := Vector2i(gx, gy)
+			var c: Vector2 = g.call("tengah_sel", sel)
+			if not bool(g.call("_dalam_asteroid", c)):
+				continue
+			if not _titik_terbang_bebas(c, radius):
+				continue
+			if not _los_terbang_bebas(dari, c, radius):
+				continue
+			var d: float = c.distance_to(dekat)
+			if g.has_method("semak_sel"):
+				var sem = g.call("semak_sel", sel)
+				if typeof(sem) == TYPE_DICTIONARY:
+					var sebab := str(sem.get("sebab", ""))
+					if sebab == "dinding" or sebab == "perabot" or sebab == "pintu" or sebab == "batu_asteroid":
+						continue
+					if not bool(sem.get("ada_floor", false)):
+						d += 32.0
+			if d < skor:
+				skor = d
+				terbaik = c
+	return terbaik
+
+## Laluan terbang melalui pintu asteroid: pendekatan di luar pintu, dekat
+## luar pintu (pintu auto buka <22px), kemudian titik dalam yang ada laluan
+## grid ke sasaran. Pulangkan [] jika tiada pintu sesuai.
+func _cari_laluan_pintu_asteroid(sasaran: Vector2, dari: Vector2) -> Array:
+	var g := _cari_grid()
+	if g == null or not g.has_method("_dalam_asteroid"):
+		return []
+	for calon in _calon_pintu(g):
+		var pusat: Vector2 = calon.get("pusat", Vector2.ZERO)
+		if not bool(g.call("_dalam_asteroid", pusat)):
+			continue
+		var sel: Vector2i = g.call("sel_untuk", pusat)
+		for d in ARAH4:
+			var sel_dalam: Vector2i = sel + d
+			var titik_dalam: Vector2 = g.call("tengah_sel", sel_dalam)
+			if not bool(g.call("_dalam_asteroid", titik_dalam)):
+				continue
+			if _cari_laluan_grid(g, titik_dalam, sasaran, true, false).is_empty():
+				continue
+			var arah_keluar := -Vector2(d)
+			var dekat_luar: Vector2 = pusat + arah_keluar * 20.0
+			var approach: Vector2 = pusat + arah_keluar * 44.0
+			var dalam: Vector2 = pusat + Vector2(d) * 20.0
+			if not (_titik_terbang_bebas(approach) and _titik_terbang_bebas(dekat_luar) and _titik_terbang_bebas(dalam)):
+				continue
+			if not _los_terbang_bebas(dari, approach):
+				continue
+			if not _los_terbang_bebas(approach, dekat_luar):
+				continue
+			return [approach, dekat_luar, dalam]
+	return []
+
+## Bina laluan terbang ke asteroid. Waypoint disahkan bebas collider dan
+## mempunyai LOS. Jika sasaran terlindung dinding, cari titik masuk yang
+## selamat dahulu, kemudian ikut laluan A* grid asteroid ke sasaran.
+func _laluan_terbang_asteroid(sasaran: Vector2, dari: Vector2) -> Array:
+	var g := _cari_grid()
+	if g == null:
+		return []
+	var titik := _calon_titik_asteroid(sasaran, dari)
+	if titik == Vector2.INF or not _titik_terbang_bebas(titik):
+		titik = _titik_terlihat_dalam_asteroid(g, dari, _pusat_asteroid())
+	if titik == Vector2.INF:
+		return []
+	if _titik_terbang_bebas(titik) and _los_terbang_bebas(dari, titik):
+		return [titik]
+	var masuk := _titik_terlihat_dalam_asteroid(g, dari, titik)
+	if masuk == Vector2.INF:
+		return []
+	var hasil: Array = [masuk]
+	var semasa := masuk
+	if masuk.distance_to(titik) <= 8.0:
+		return hasil
+	var path_grid: Array = _cari_laluan_grid(g, masuk, titik, false, false)
+	if path_grid.is_empty():
+		return hasil
+	var i := 0
+	while i < path_grid.size():
+		var jump := -1
+		for j in range(path_grid.size() - 1, i, -1):
+			var pj: Vector2 = path_grid[j]
+			if _titik_terbang_bebas(pj) and _los_terbang_bebas(semasa, pj):
+				jump = j
+				break
+		if jump >= 0:
+			var pt: Vector2 = path_grid[jump]
+			if pt.distance_to(semasa) > 1.0:
+				hasil.append(pt)
+				semasa = pt
+			i = jump + 1
+		else:
+			var pnext: Vector2 = path_grid[i]
+			if _titik_terbang_bebas(pnext) and _los_terbang_bebas(semasa, pnext) and pnext.distance_to(semasa) > 1.0:
+				hasil.append(pnext)
+				semasa = pnext
+			i += 1
+	return hasil
+
 ## Terbang dalam angkasa (8 arah WASD) ke satu titik. Kelajuan jet lebih
 ## perlahan daripada jalan base, jadi masa diberi longgar oleh pemanggil.
 func _terbang_ke(titik: Vector2, julat: float, maks_saat: float) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain) or _inp() == null:
 		return false
+	var pos_awal: Vector2 = bot._pemain.global_position
+	if not _titik_terbang_bebas(titik) or not _los_terbang_bebas(pos_awal, titik):
+		var ganti := _cari_titik_ganti_terbang(pos_awal, titik)
+		if ganti == Vector2.INF:
+			bot._log("Nav storage: waypoint (%.0f, %.0f) dalam halangan/LOS gagal; tidak terbang lurus." % [titik.x, titik.y])
+			return false
+		bot._log("Nav storage: waypoint (%.0f, %.0f) tidak selamat; ganti (%.0f, %.0f)." % [titik.x, titik.y, ganti.x, ganti.y])
+		titik = ganti
 	var gen := _gen_bot()
 	var akhir := Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	var pos_semak: Vector2 = bot._pemain.global_position
 	var masa_semak := Time.get_ticks_msec()
-	var sisi := 1
 	while Time.get_ticks_msec() < akhir:
 		if _dibatalkan(gen):
 			_lepas_semua()
@@ -610,53 +803,100 @@ func _terbang_ke(titik: Vector2, julat: float, maks_saat: float) -> bool:
 		var arah: Vector2 = (titik - pos).normalized()
 		if arah.length() < 0.01:
 			break
-		var gerak: Vector2 = arah
-		if raycast_halangan(pos, arah, 22.0):
-			# Dinding base asteroid: gelongsor ikut sisi yang paling hampir
-			# dengan arah sasaran tetapi bebas halangan.
-			var dot_terbaik := -2.0
-			for step in [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57, 2.0, -2.0]:
-				var calon: Vector2 = arah.rotated(float(step))
-				if raycast_halangan(pos, calon, 22.0):
-					continue
-				var d: float = calon.dot(arah)
-				if d > dot_terbaik:
-					dot_terbaik = d
-					gerak = calon
-		_inp().tekan_wasd(_inp().kunci_untuk_arah(gerak))
+		# Jangan langgar dinding: semak LOS tepat ke sasaran dengan radius badan.
+		if not _los_terbang_bebas(pos, titik):
+			bot._log("Nav storage: LOS gagal semasa terbang di (%.0f, %.0f) ke (%.0f, %.0f)." % [pos.x, pos.y, titik.x, titik.y])
+			_lepas_semua()
+			return false
+		var n_arah := arah.normalized()
+		var kunci_terbang: Array = []
+		if n_arah.x > 0.04:
+			kunci_terbang.append(KEY_D)
+		elif n_arah.x < -0.04:
+			kunci_terbang.append(KEY_A)
+		if n_arah.y > 0.04:
+			kunci_terbang.append(KEY_S)
+		elif n_arah.y < -0.04:
+			kunci_terbang.append(KEY_W)
+		_inp().tekan_wasd(kunci_terbang)
 		await bot.get_tree().physics_frame
 		if Time.get_ticks_msec() - masa_semak >= 320:
 			var pos2: Vector2 = bot._pemain.global_position
 			if pos2.distance_to(pos_semak) < 1.2:
-				# Tersekat (cth dinding base utama): cuba arah pusing siku.
+				bot._log("Nav storage: tersekat di (%.0f, %.0f) arah (%.0f, %.0f) ke (%.0f, %.0f)." % [pos2.x, pos2.y, arah.x, arah.y, titik.x, titik.y])
 				_lepas_semua()
-				var sudut := arah.angle()
-				var jumpa := false
-				for s in [sisi, -sisi]:
-					for step in [0.6, 1.1, 1.57]:
-						var a: Vector2 = Vector2.RIGHT.rotated(sudut + float(step) * float(s))
-						_inp().tekan_wasd(_inp().kunci_untuk_arah(a))
-						var p_awal: Vector2 = bot._pemain.global_position
-						for f in 14:
-							await bot.get_tree().physics_frame
-							if _dibatalkan(gen) or not _boleh_terus(akhir):
-								_lepas_semua()
-								return false
-						_lepas_semua()
-						if bot._pemain.global_position.distance_to(p_awal) >= 2.0:
-							jumpa = true
-							break
-					if jumpa:
-						break
-				if not jumpa:
-					sisi = -sisi
-				pos_semak = bot._pemain.global_position
-				masa_semak = Time.get_ticks_msec()
-			else:
-				pos_semak = pos2
-				masa_semak = Time.get_ticks_msec()
+				return false
+			pos_semak = pos2
+			masa_semak = Time.get_ticks_msec()
 	_lepas_semua()
 	return bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(titik) <= julat + 6.0
+
+## Cari laluan terbang sah dari `dari` ke asteroid: laluan terus, laluan
+## melalui pintu asteroid, atau staging di keliling asteroid. Pulangkan
+## {laluan: Array waypoint, pintu: bool}.
+func _cari_laluan_ke_asteroid(sasaran: Vector2, dari: Vector2) -> Dictionary:
+	var g := _cari_grid()
+	if g == null:
+		return {"laluan": [], "pintu": false}
+	var pusat := _pusat_asteroid()
+	var laluan_ast := _laluan_terbang_asteroid(sasaran, dari)
+	var guna_pintu := false
+	if not laluan_ast.is_empty() and sasaran != Vector2.INF:
+		if _cari_laluan_grid(g, laluan_ast.back(), sasaran, true, false).is_empty():
+			laluan_ast = []
+	if laluan_ast.is_empty():
+		var lp := _cari_laluan_pintu_asteroid(sasaran, dari)
+		if not lp.is_empty():
+			laluan_ast = lp
+			guna_pintu = true
+	if laluan_ast.is_empty():
+		var jejari_ast := _jejari_asteroid()
+		var arah_tuju := (sasaran - pusat).angle() if sasaran != Vector2.INF and sasaran.distance_to(pusat) > 1.0 else 0.0
+		var arah_bot := (dari - pusat).angle() if dari.distance_to(pusat) > 1.0 else 0.0
+		var sudut_calon: Array = []
+		for asas in [arah_tuju, arah_bot]:
+			for off in [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.0, -2.0, 2.4, -2.4, PI]:
+				sudut_calon.append(asas + float(off))
+		for jarak_tambah in [30.0, 70.0, 130.0, 220.0]:
+			for ang in sudut_calon:
+				var staging: Vector2 = pusat + Vector2.RIGHT.rotated(float(ang)) * (jejari_ast + float(jarak_tambah))
+				if staging.distance_to(dari) <= 4.0:
+					continue
+				if not (_titik_terbang_bebas(staging) and _los_terbang_bebas(dari, staging)):
+					continue
+				var sub := _laluan_terbang_asteroid(sasaran, staging)
+				if not sub.is_empty() and sasaran != Vector2.INF:
+					if _cari_laluan_grid(g, sub.back(), sasaran, true, false).is_empty():
+						sub = []
+				if sub.is_empty():
+					var lp_stg := _cari_laluan_pintu_asteroid(sasaran, staging)
+					if lp_stg.is_empty():
+						continue
+					laluan_ast = [staging]
+					laluan_ast.append_array(lp_stg)
+					guna_pintu = true
+					break
+				laluan_ast = [staging]
+				for ps in sub:
+					if _titik_terbang_bebas(ps) and _los_terbang_bebas(staging, ps):
+						laluan_ast.append(ps)
+				break
+			if not laluan_ast.is_empty():
+				break
+	var hasil: Array = []
+	var semasa := dari
+	for p in laluan_ast:
+		var w: Vector2 = p
+		if w.distance_to(semasa) <= 4.0:
+			continue
+		if not _titik_terbang_bebas(w):
+			continue
+		if not _los_terbang_bebas(semasa, w):
+			if not (guna_pintu and w == laluan_ast.back()):
+				continue
+		hasil.append(w)
+		semasa = w
+	return {"laluan": hasil, "pintu": guna_pintu}
 
 ## Laluan dari angkasa/base utama ke base asteroid: keluar ke ruang lapang,
 ## terbang ke titik masuk asteroid, kemudian masuk kawasan asteroid. State
@@ -670,29 +910,51 @@ func jalan_masuk_asteroid(sasaran: Vector2 = Vector2.INF, maks_saat: float = 45.
 		return false
 	if sasaran == Vector2.INF:
 		sasaran = sasaran_storage_dalam()
-	var titik := _calon_titik_asteroid(sasaran)
-	if titik == Vector2.INF:
-		bot._log("Nav storage: tiada titik masuk asteroid ditemui.")
-		return false
 	var pusat := _pusat_asteroid()
 	var pos0: Vector2 = bot._pemain.global_position
-	var laluan: Array = [pos0]
-	# Jika bot berdekatan dinding base utama, naik ke atas dinding dahulu.
-	if _dekat_kotak_base_utama(pos0):
+	var laluan_semasa: Array = []
+	var pos_anggar := pos0
+	var cuba_naik := _dekat_kotak_base_utama(pos0)
+	if not cuba_naik:
+		var res_terus := _cari_laluan_ke_asteroid(sasaran, pos_anggar)
+		var arr_terus: Array = res_terus.get("laluan", [])
+		if not arr_terus.is_empty():
+			laluan_semasa.append_array(arr_terus)
+		else:
+			cuba_naik = true
+	if cuba_naik:
 		var atas := Vector2(clampf(pos0.x, bot.KOTAK_BASE_MIN.x, bot.KOTAK_BASE_MAKS.x), bot.KOTAK_BASE_MIN.y - 36.0)
-		laluan.append(atas)
-		if atas.distance_to(titik) > 40.0:
-			var atas_ast := Vector2(pusat.x, atas.y)
-			if atas_ast.distance_to(titik) > 24.0:
-				laluan.append(atas_ast)
-	laluan.append(titik)
+		var w_atas := _cari_titik_ganti_terbang(pos_anggar, atas)
+		if w_atas != Vector2.INF and w_atas.distance_to(pos_anggar) > 4.0:
+			laluan_semasa.append(w_atas)
+			pos_anggar = w_atas
+		var atas_ast := Vector2(pusat.x, atas.y)
+		if atas_ast.distance_to(pos_anggar) > 4.0:
+			var w_ast := _cari_titik_ganti_terbang(pos_anggar, atas_ast)
+			if w_ast != Vector2.INF and w_ast.distance_to(pos_anggar) > 4.0:
+				laluan_semasa.append(w_ast)
+				pos_anggar = w_ast
+		var res_naik := _cari_laluan_ke_asteroid(sasaran, pos_anggar)
+		var arr_naik: Array = res_naik.get("laluan", [])
+		if arr_naik.is_empty():
+			laluan_semasa.clear()
+		else:
+			laluan_semasa.append_array(arr_naik)
+	if laluan_semasa.is_empty():
+		bot._log("Nav storage: tiada waypoint selamat untuk masuk asteroid (pos0=%.0f,%.0f pos_anggar=%.0f,%.0f)." % [pos0.x, pos0.y, pos_anggar.x, pos_anggar.y])
+		_fasa = "IDLE"
+		_lapor_debug()
+		return false
+	var laluan: Array = [pos0]
+	for p in laluan_semasa:
+		laluan.append(p)
 	_debug_waypoint = laluan.duplicate()
 	_debug_sel = []
 	_debug_pintu = {}
 	_debug_pintu_arah = ""
 	_fasa = "MASUK_ASTEROID"
 	_lapor_debug()
-	bot._log("Nav storage: terbang ke asteroid laluan %d titik ke (%.0f, %.0f)." % [laluan.size(), titik.x, titik.y])
+	bot._log("Nav storage: terbang ke asteroid laluan %d titik ke (%.0f, %.0f)." % [laluan.size() - 1, (laluan.back() as Vector2).x, (laluan.back() as Vector2).y])
 	var akhir := Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	for i in range(1, laluan.size()):
 		if _dibatalkan(_gen_bot()):
@@ -703,15 +965,17 @@ func jalan_masuk_asteroid(sasaran: Vector2 = Vector2.INF, maks_saat: float = 45.
 		var jarak: float = bot._pemain.global_position.distance_to(t)
 		# Kelajuan jet ~50 px/s di angkasa; beri masa longgar.
 		var masa := minf(sisa, jarak / 30.0 + 6.0)
-		var ok := await _terbang_ke(t, 8.0, masa)
+		var toleransi := 2.0
+		var ok := await _terbang_ke(t, toleransi, masa)
 		if not ok and i == laluan.size() - 1:
 			var baki := maxf(2.0, float(akhir - Time.get_ticks_msec()) / 1000.0)
-			ok = await _terbang_ke(t, 12.0, minf(baki, 10.0))
+			ok = await _terbang_ke(t, 2.0, minf(baki, 10.0))
 		if not ok:
 			bot._log("Nav storage: gagal terbang ke titik %d (%.0f, %.0f) dari (%.0f, %.0f)." % [
 				i, t.x, t.y, bot._pemain.global_position.x, bot._pemain.global_position.y])
 			_lepas_semua()
 			_fasa = "IDLE"
+			_lapor_debug()
 			return false
 		await bot.get_tree().physics_frame
 	await bot.get_tree().physics_frame

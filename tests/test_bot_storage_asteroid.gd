@@ -221,6 +221,73 @@ func _uji_terbang_asteroid() -> void:
 	await _tunggu(80)
 	await _fizik(2)
 
+func _uji_waypoint_dinding() -> void:
+	var akar := Node2D.new()
+	akar.name = "LevelUjiDinding"
+	add_child(akar)
+	var ast := ASTEROID_SCENE.instantiate() as Node2D
+	ast.name = "Asteroid"
+	akar.add_child(ast)
+	ast.global_position = Vector2.ZERO
+	var storage := StorageUjian.new()
+	storage.name = "Storage"
+	akar.add_child(storage)
+	storage.global_position = Vector2(8.0, 8.0)
+	var pemain := PemainUjian.new()
+	pemain.name = "Pemain"
+	akar.add_child(pemain)
+	pemain.global_position = Vector2(260.0, 0.0)
+	# Dinding pejal di antara pemerhati dan sasaran dalam asteroid.
+	var dinding := StaticBody2D.new()
+	dinding.name = "DindingUji"
+	dinding.collision_layer = 2
+	dinding.collision_mask = 0
+	var cs := CollisionShape2D.new()
+	var rect := RectangleShape2D.new()
+	rect.size = Vector2(16.0, 120.0)
+	cs.shape = rect
+	dinding.add_child(cs)
+	akar.add_child(dinding)
+	dinding.global_position = Vector2(120.0, 0.0)
+	await _tunggu(60)
+	await _fizik(3)
+	var bot := BotUjian.new()
+	bot.name = "BotUjiDinding"
+	akar.add_child(bot)
+	bot._level = akar
+	bot._asteroid = ast
+	bot._pemain = pemain
+	bot.bot_input_storage = INPUT_SCRIPT.new(bot)
+	bot.bot_nav_storage = NAV_SCRIPT.new(bot)
+	bot.bot_gate_storage = GATE_SCRIPT.new(bot)
+	var nav = bot.bot_nav_storage
+	await _tunggu(40)
+	var e = nav._e()
+	var titik_dalam: Vector2 = Vector2(120.0, 0.0)
+	_semak(not e._titik_terbang_bebas(titik_dalam),
+		"D1: waypoint dalam collider dinding ditolak")
+	var dari: Vector2 = Vector2(220.0, 0.0)
+	var ganti: Vector2 = e._cari_titik_ganti_terbang(dari, titik_dalam)
+	_semak(ganti != Vector2.INF and e._titik_terbang_bebas(ganti) and e._los_terbang_bebas(dari, ganti),
+		"D2: waypoint dalam dinding diganti dengan titik selamat + LOS (%.0f,%.0f)" % [ganti.x, ganti.y])
+	var laluan: Array = e._laluan_terbang_asteroid(Vector2(8.0, 8.0), Vector2(260.0, 0.0))
+	var semasa := Vector2(260.0, 0.0)
+	var semua_selamat := not laluan.is_empty()
+	var potong := false
+	for p in laluan:
+		var w: Vector2 = p
+		if not e._titik_terbang_bebas(w):
+			semua_selamat = false
+		if not e._los_terbang_bebas(semasa, w):
+			potong = true
+		semasa = w
+	_semak(semua_selamat and not potong,
+		"D3: laluan masuk asteroid bebas collider dan tidak potong dinding (%d waypoint)" % laluan.size())
+	bot.bot_input_storage.lepas_semua_wasd()
+	akar.queue_free()
+	await _tunggu(80)
+	await _fizik(2)
+
 func _uji_storage_penuh() -> void:
 	var akar := Node2D.new()
 	akar.name = "LevelUjiPenuh"
@@ -315,6 +382,7 @@ func _jalan() -> void:
 	get_window().size = Vector2i(1280, 720)
 	await _tunggu(40)
 	await _uji_terbang_asteroid()
+	await _uji_waypoint_dinding()
 	await _uji_gate_asteroid()
 	await _uji_storage_penuh()
 	print("LULUS=", lulus)
