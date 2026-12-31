@@ -51,7 +51,9 @@ var _versi_grid_berkongsi: int = -1
 var _path_cache: Dictionary = {}
 var _versi_grid_cache: int = -1
 const NAV_CUBAAN_MAKS := 2
-const NAV_BLOK_MS := 20000
+const NAV_BLOK_MS := 60000
+## Anggaran kelajuan minimum bot untuk beri masa cukup pada satu cubaan A*.
+const KELAJUAN_LALUAN_MIN := 10.0
 ## Radius fizikal untuk semak halangan grid (lebih kurang radius badan bot).
 const JEJARI_FIZIK_GRID := 6.0
 ## Radius semakan waypoint terbang (lebih kurang radius badan bot).
@@ -1280,6 +1282,11 @@ func _skor_pintu_permanen(g: Node, calon: Dictionary, sasaran: Vector2, ke_dalam
 	if not _pintu_permanen(node):
 		return {"ok": false}
 	var pusat: Vector2 = (node as Node2D).global_position
+	var pos_bot_p: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else Vector2.ZERO
+	# Doorway permanen hanya untuk base utama: jangan pilih doorway di luar
+	# asteroid semasa bot berada dalam base asteroid.
+	if dalam_asteroid_fizik(pos_bot_p) and not dalam_asteroid_fizik(pusat):
+		return {"ok": false}
 	var zon := Rect2(pusat + Vector2(-24.0, -82.0), Vector2(48.0, 118.0))
 	var axis := Vector2.DOWN
 	if node is Node2D:
@@ -1418,7 +1425,7 @@ func _skor_pintu(g: Node, calon: Dictionary, sasaran: Vector2, ke_dalam: bool) -
 				}
 	return terbaik
 
-func cari_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true) -> Dictionary:
+func cari_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, pilihan: Vector2 = Vector2.INF) -> Dictionary:
 	var g := _cari_grid()
 	if g == null:
 		return {"ok": false}
@@ -1430,6 +1437,8 @@ func cari_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true) -> Dictio
 		if not bool(info.get("ok", false)):
 			continue
 		var s: float = float(info.get("skor", 0.0))
+		if pilihan != Vector2.INF and (info.get("pusat", Vector2.ZERO) as Vector2).distance_to(pilihan) <= 8.0:
+			s += 100000.0
 		if s > skor:
 			skor = s
 			terbaik = info
@@ -2032,7 +2041,7 @@ func _lalui_pintu_penuh(info_awal: Dictionary, ke_dalam: bool, sasaran: Vector2,
 	_lepas_semua()
 	return false
 
-func lintas_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, maks_saat: float = 16.0) -> bool:
+func lintas_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, maks_saat: float = 16.0, pilihan: Vector2 = Vector2.INF) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
 	var g := _cari_grid()
@@ -2041,7 +2050,7 @@ func lintas_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, maks_sa
 	var akhir_ms: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	_set_fasa("DISCOVER")
 	discover_storage()
-	var info := cari_pintu(sasaran, ke_dalam)
+	var info := cari_pintu(sasaran, ke_dalam, pilihan)
 	if not bool(info.get("ok", false)):
 		bot._log("Pintu base: tiada pintu sah ditemui.")
 		_set_fasa("IDLE")
@@ -2684,6 +2693,16 @@ func _ikuti_laluan_fizik(path: Array, sasaran: Vector2, julat: float, akhir_ms: 
 	var pos_akhir: Vector2 = bot._pemain.global_position
 	return {"ok": pos_akhir.distance_to(sasaran) <= julat + 0.5, "sekat": false, "arah": arah_akhir}
 
+func _masa_untuk_laluan(path: Array) -> float:
+	var jumlah := 0.0
+	var semasa: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else Vector2.ZERO
+	for p in path:
+		if p is Vector2:
+			var w: Vector2 = p
+			jumlah += semasa.distance_to(w)
+			semasa = w
+	return clampf(jumlah / KELAJUAN_LALUAN_MIN + 8.0, 14.0, 240.0)
+
 func _jalan_fizik_ke_titik(sasaran: Vector2, julat: float, akhir_ms: int, nama: String, berhenti_gate: bool = false) -> Dictionary:
 	var cuba := 0
 	var gen := _gen_bot()
@@ -2708,6 +2727,9 @@ func _jalan_fizik_ke_titik(sasaran: Vector2, julat: float, akhir_ms: int, nama: 
 		if _debug_grid and bot.has_method("_log"):
 			bot._log("Grid %dpx %s: %d tile" % [int(cari.get("size", 0)), nama, path.size()])
 		_debug_set(path, path, "GRID")
+		# Satu cubaan A* mesti ada masa cukup untuk ikut laluan penuh, bukan
+		# berhenti awal bila pemanggil beri had pendek (contoh 2 saat).
+		akhir_ms = maxi(akhir_ms, Time.get_ticks_msec() + int(_masa_untuk_laluan(path) * 1000.0))
 		var res: Dictionary = await _ikuti_laluan_fizik(path, sasaran, julat, akhir_ms, nama, berhenti_gate)
 		if bool(res.get("ok", false)):
 			return {"ok": true}

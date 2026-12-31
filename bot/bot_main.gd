@@ -158,9 +158,6 @@ var _debug_ada_data := false
 var _debug_state_berlalu := ""
 ## Generasi navigasi: dinaikkan bila teleport supaya loop lama berhenti serta-merta.
 var _generasi_teleport := 0
-## Mod debug bot: fasa keluar base fizikal ikut pintu sedia ada.
-var _debug_keluar_aktif := false
-var _debug_keluar_tunggu_hingga := 0
 var _modul_paksa := "auto"
 var _log_modul_akhir := ""
 var _log_modul_masa := 0
@@ -305,8 +302,6 @@ func _debug_target_teks() -> String:
 			return "Air / Storage"
 		"overweight":
 			return "Storage"
-		"keluar_base":
-			return "Pintu Keluar"
 	return "-"
 
 func _debug_kod_sel(sebab: String) -> String:
@@ -453,8 +448,6 @@ func debug_reset_teleport() -> void:
 		var paksa_tp: String = _modul_paksa_aktif()
 		_state_bot = paksa_tp if paksa_tp != "" else "mine"
 	_reset_fasa_state(_state_bot)
-	_debug_keluar_aktif = false
-	_debug_keluar_tunggu_hingga = 0
 	_oksigen_gagal_hingga = 0
 	_debug_state_berlalu = ""
 	_debug_path_kotor = true
@@ -613,90 +606,6 @@ func _debug_tetapkan_state(state: String) -> void:
 		var sas = sm.get_node_or_null("BaseState" if state == "base" else "AngkasaState")
 		if sas != null and sm.get("state_sekarang") != sas:
 			sm.call("tukar_state", sas)
-
-func _debug_dalam_base_fizikal() -> bool:
-	if _pemain == null or not is_instance_valid(_pemain):
-		return false
-	if bot_nav_storage == null:
-		return false
-	var pos: Vector2 = _pemain.global_position
-	if bot_nav_storage.has_method("dalam_base_fizikal") and bool(bot_nav_storage.dalam_base_fizikal(pos)):
-		return true
-	if bot_nav_storage.has_method("dalam_base_tertutup") and bool(bot_nav_storage.dalam_base_tertutup(pos)):
-		return true
-	return false
-
-func _debug_selesai_keluar_base(pos: Vector2) -> void:
-	_debug_keluar_aktif = false
-	_debug_keluar_tunggu_hingga = 0
-	# Clear data debug fasa pintu serta-merta (sebelum laluan mine baharu).
-	_debug_bersih_semua()
-	if bot_nav_storage != null and bot_nav_storage.has_method("debug_selesai_pintu"):
-		bot_nav_storage.debug_selesai_pintu()
-	_debug_path_kotor = true
-	# Penyelarasan debug ikut posisi fizikal, bukan jenis state.
-	if not _debug_dalam_base_fizikal():
-		_debug_tetapkan_state("angkasa")
-	var semula: String = _modul_paksa_aktif()
-	_state_bot = semula if semula != "" else "mine"
-	_hantar_debug_path_jika_perlu(true)
-	_log("Debug bot: keluar base selesai di (%.0f, %.0f); sambung modul %s." % [pos.x, pos.y, _state_bot])
-
-func _debug_keluar_base_tick(gen_tick: int) -> bool:
-	# Mod debug bot: bila bot fizikal dalam base dan sasaran mine di luar, guna
-	# logik pintu sedia ada (BotNavStorage lintas_pintu/cari_pintu) untuk keluar.
-	# Bot biasa (bukan debug) tidak melalui fungsi ini.
-	if not debug_bot or _pemain == null or not is_instance_valid(_pemain):
-		return false
-	# Base utama (botbase) kekalkan gate sedia ada.
-	if _di_base() and bot_gate != null and bot_gate.has_method("_bot_di_botbase") and bool(bot_gate.call("_bot_di_botbase")):
-		return false
-	var pos: Vector2 = _pemain.global_position
-	var di_dalam: bool = _debug_dalam_base_fizikal()
-	if not di_dalam:
-		if _state_bot == "keluar_base" or _debug_keluar_aktif:
-			_debug_selesai_keluar_base(pos)
-		return false
-	if _state_bot != "keluar_base":
-		_state_bot = "keluar_base"
-		_log("Debug bot: bot dalam base fizikal di (%.0f, %.0f); cuba keluar ikut pintu." % [pos.x, pos.y])
-	_debug_keluar_aktif = true
-	if Time.get_ticks_msec() < _debug_keluar_tunggu_hingga:
-		return true
-	var nav = bot_nav_storage
-	var ok := false
-	var ada_pintu := false
-	if nav != null:
-		var info: Dictionary = nav.cari_pintu(Vector2.INF, false)
-		ada_pintu = bool(info.get("ok", false))
-		if ada_pintu:
-			ok = await nav.lintas_pintu(Vector2.INF, false, 12.0)
-			if _nav_dibatalkan(gen_tick):
-				_hentikan_semua_wasd()
-				return true
-	if not ok and not _nav_dibatalkan(gen_tick):
-		if ada_pintu:
-			_log("Debug bot: lintas pintu gagal; cuba laluan lain keluar base.")
-		else:
-			_log("Debug bot: tiada pintu sah untuk keluar base di (%.0f, %.0f); cuba laluan lain." % [pos.x, pos.y])
-		if nav != null and nav.has_method("laluan_keluar_alt"):
-			ok = await nav.laluan_keluar_alt(KUNCI_AWAL, 8.0)
-			if _nav_dibatalkan(gen_tick):
-				_hentikan_semua_wasd()
-				return true
-	pos = _pemain.global_position if _pemain != null and is_instance_valid(_pemain) else pos
-	di_dalam = _debug_dalam_base_fizikal()
-	if not di_dalam:
-		_debug_selesai_keluar_base(pos)
-		return false
-	# Tiada pintu/celah sah atau gagal: jangan tersangkut senyap. Log jelas,
-	# kekal di posisi dan cuba semula selepas jeda (tiada crash/loop rapat).
-	_hentikan_semua_wasd()
-	if nav != null and nav.has_method("debug_selesai_pintu"):
-		nav.debug_selesai_pintu()
-	_debug_keluar_tunggu_hingga = Time.get_ticks_msec() + 1000
-	_log("Debug bot: gagal keluar base di (%.0f, %.0f) (tiada pintu/celah sah); bot kekal di posisi, cuba lagi." % [pos.x, pos.y])
-	return true
 
 func _log(teks: String) -> void:
 	print("[Bot %s] %s" % [Time.get_time_string_from_system(), teks])
@@ -1091,7 +1000,7 @@ func _tick_bot() -> void:
 		_reset_fasa_state(_state_bot)
 	if debug_bot:
 		var paksa: String = _modul_paksa_aktif()
-		if paksa != "" and _state_bot != paksa and _state_bot != "keluar_base":
+		if paksa != "" and _state_bot != paksa:
 			_state_bot = paksa
 			_reset_fasa_state(paksa)
 	# 2b. Pemulihan keselamatan: bot dalam kapal -> keluar kapal, modul pilihan kekal.
@@ -1119,14 +1028,6 @@ func _tick_bot() -> void:
 		_log("Pemulihan keselamatan: pulih oksigen %s; kembali modul %s." % ["selesai" if ok_o2 else "belum selesai", modul_o2])
 		_state_bot = modul_o2
 		return
-	# 3. Mod debug: jika bot fizikal dalam base, keluar ikut pintu (modul mine sahaja).
-	if debug_bot and (_state_bot == "mine" or _state_bot == "keluar_base"):
-		var dikendali: bool = await _debug_keluar_base_tick(gen_tick)
-		if _nav_dibatalkan(gen_tick):
-			_hentikan_semua_wasd()
-			return
-		if dikendali:
-			return
 	# Bersihkan laluan debug state lama bila modul bertukar.
 	if _state_bot != _debug_state_berlalu:
 		_debug_state_berlalu = _state_bot

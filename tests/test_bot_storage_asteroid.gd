@@ -369,6 +369,10 @@ func _uji_gate_asteroid() -> void:
 		"B1: gate masuk dari angkasa pilih laluan asteroid, bukan gate utama (ok=%s dipanggil=%s)" % [str(ok), str(fake_nav.dipanggil)])
 	_semak(pemain.global_position.distance_to(Vector2(-256.0, 368.0)) <= 1.0,
 		"B2: bot sampai dalam asteroid (pos %.0f,%.0f)" % [pemain.global_position.x, pemain.global_position.y])
+	var terakhir: Dictionary = bot.bot_gate_storage.pintu_terakhir()
+	_semak(str(terakhir.get("jenis", "")) == "asteroid"
+			and (terakhir.get("pos", Vector2.INF) as Vector2).distance_to(Vector2(-256.0, 368.0)) <= 1.0,
+		"B4: titik/gate masuk asteroid disimpan untuk guna semula (%s)" % str(terakhir.get("pos", Vector2.INF)))
 	var dipanggil_sebelum: bool = fake_nav.dipanggil
 	fake_nav.dipanggil = false
 	var ok2: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)

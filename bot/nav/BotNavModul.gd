@@ -153,3 +153,12 @@ func fasa_semasa() -> String:
 
 func pintu_semasa() -> Dictionary:
 	return _e().pintu_semasa()
+
+func pusat_asteroid() -> Vector2:
+	return _e()._pusat_asteroid()
+
+func cari_pintu_pilihan(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, pilihan: Vector2 = Vector2.INF) -> Dictionary:
+	return _e().cari_pintu(sasaran, ke_dalam, pilihan)
+
+func lintas_pintu_pilihan(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, maks_saat: float = 16.0, pilihan: Vector2 = Vector2.INF) -> bool:
+	return await _e().lintas_pintu(sasaran, ke_dalam, maks_saat, pilihan)

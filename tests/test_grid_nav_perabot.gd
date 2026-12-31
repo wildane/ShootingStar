@@ -143,3 +143,5 @@ func _jalan() -> void:
 
 	print("LULUS=%s" % str(lulus))
 	b["bot"].queue_free()
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)

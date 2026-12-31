@@ -2,8 +2,10 @@ extends RefCounted
 
 var bot: Node
 
+const METEOR_BLOK_SAAT := 60.0
+const METEOR_KELAJUAN_MIN := 10.0
+
 var _sasaran_kunci_id := ""
-var _sasaran_kunci_hingga := 0.0
 var _sasaran_gagal_kali := 0
 var _sasaran_tukar_gagal_masa := 0.0
 var _meteor_blok: Dictionary = {}
@@ -58,6 +60,32 @@ func meteorit(id_met: String) -> Node2D:
 		return m
 	return null
 
+func masa_laluan(jarak: float) -> float:
+	return clampf(jarak / METEOR_KELAJUAN_MIN + 12.0, 20.0, 180.0)
+
+func _dalam_base_bot() -> bool:
+	if bot._di_base():
+		return true
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var nav = bot.get("bot_nav_storage")
+	if nav != null and is_instance_valid(nav) and nav.has_method("dalam_base_tertutup"):
+		return bool(nav.dalam_base_tertutup(bot._pemain.global_position))
+	return false
+
+func _bahan_steel_cukup() -> bool:
+	var output2m: int = bot.kira_output_steel() + bot._steel_diminta
+	var need2m := maxi(0, bot.SASARAN_STEEL - output2m)
+	if need2m <= 0:
+		return false
+	var besi2m: int = bot.kira_inventori(bot.ID_BESI)
+	var ais2m: int = bot.kira_inventori(bot.ID_AIS)
+	var boleh2m := mini(int(floor(float(besi2m) / float(bot.BESI_PER_STEEL))), int(floor(float(ais2m) / float(bot.AIS_PER_STEEL))))
+	if boleh2m >= need2m:
+		bot._log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, bot.SASARAN_STEEL])
+		return true
+	return false
+
 func cari_meteorit(julat_jauh: bool = false) -> String:
 	if bot._pemain == null:
 		return ""
@@ -67,46 +95,40 @@ func cari_meteorit(julat_jauh: bool = false) -> String:
 		else:
 			_meteor_blok.erase(_sasaran_kunci_id)
 	if _sasaran_kunci_id != "":
-		var masa_kini := Time.get_ticks_msec() / 1000.0
-		if masa_kini - _sasaran_kunci_hingga > 15.0:
-			bot._log("Kunci sasaran %s tamat 15s; pilih semula" % _sasaran_kunci_id)
+		var mk = meteorit(_sasaran_kunci_id)
+		if mk == null or (mk.get("hp") != null and int(mk.get("hp")) <= 0):
+			bot._log("Kunci sasaran %s hilang/pecah; pilih semula" % _sasaran_kunci_id)
 			_sasaran_kunci_id = ""
 		else:
-			var mk = meteorit(_sasaran_kunci_id)
-			if mk == null or (mk.get("hp") != null and int(mk.get("hp")) <= 0):
-				bot._log("Kunci sasaran %s hilang/pecah; pilih semula" % _sasaran_kunci_id)
-				_sasaran_kunci_id = ""
-			else:
-				return _sasaran_kunci_id
+			# Kunci kekal sampai meteorit pecah atau hilang (tiada had 15s).
+			return _sasaran_kunci_id
 	var pusat: Vector2 = bot._pemain.global_position
 	var gagal_id := str(bot._pemain.get_meta("meteorit_gagal", ""))
 	var gagal_masa := float(bot._pemain.get_meta("meteorit_gagal_masa", 0.0))
-	for abaikan_sekatan in [false, true]:
-		var calon: Array = []
-		for id_k in kamus_meteorit().keys():
-			var m = kamus_meteorit()[id_k]
-			if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
-				continue
-			var id_str := str(id_k)
-			if not abaikan_sekatan and _meteor_blok.has(id_str):
-				if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[id_str]):
-					continue
-				else:
-					_meteor_blok.erase(id_str)
-			if not abaikan_sekatan and id_str == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < 8.0:
-				continue
-			var hp = m.get("hp")
-			if hp != null and int(hp) <= 0:
-				continue
-			var pos: Vector2 = (m as Node2D).global_position
-			if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
-				continue
-			if not bot.bot_nav_lombong.di_base() and bot.bot_nav_lombong.dalam_kotak_base(pos) and not bot.bot_nav_lombong.dalam_lubang_gate_maya(pos):
-				continue
-			var d: float = pusat.distance_to(pos)
-			calon.append({"id": id_str, "pos": pos, "d": d})
-		if calon.is_empty():
+	var calon: Array = []
+	for id_k in kamus_meteorit().keys():
+		var m = kamus_meteorit()[id_k]
+		if not (m is Node2D) or not is_instance_valid(m) or m.is_queued_for_deletion():
 			continue
+		var id_str := str(id_k)
+		if _meteor_blok.has(id_str):
+			if Time.get_ticks_msec() / 1000.0 < float(_meteor_blok[id_str]):
+				continue
+			else:
+				_meteor_blok.erase(id_str)
+		if id_str == gagal_id and Time.get_ticks_msec() / 1000.0 - gagal_masa < METEOR_BLOK_SAAT:
+			continue
+		var hp = m.get("hp")
+		if hp != null and int(hp) <= 0:
+			continue
+		var pos: Vector2 = (m as Node2D).global_position
+		if pos.y > 285.0 and pos.x > 78.0 and pos.x < 202.0:
+			continue
+		if not bot.bot_nav_lombong.di_base() and bot.bot_nav_lombong.dalam_kotak_base(pos) and not bot.bot_nav_lombong.dalam_lubang_gate_maya(pos):
+			continue
+		var d: float = pusat.distance_to(pos)
+		calon.append({"id": id_str, "pos": pos, "d": d})
+	if not calon.is_empty():
 		calon.sort_custom(func(a, b): return a["d"] < b["d"])
 		var terpilih := ""
 		for c in calon:
@@ -126,7 +148,6 @@ func cari_meteorit(julat_jauh: bool = false) -> String:
 				"Meteorit jauh sasaran" if julat_jauh else "Meteorit sasaran",
 				terpilih, m2.global_position.x, m2.global_position.y, jarak_terpilih])
 			_sasaran_kunci_id = terpilih
-			_sasaran_kunci_hingga = Time.get_ticks_msec() / 1000.0
 			_sasaran_gagal_kali = 0
 			return terpilih
 	return ""
@@ -166,7 +187,8 @@ func mine_di_angkasa() -> String:
 				var sas_ronda: Vector2 = titik_ronda[ronda_i % titik_ronda.size()]
 				ronda_i += 1
 				bot._log("Tiada meteorit; bergerak ronda cari meteorit (%.0f, %.0f)" % [sas_ronda.x, sas_ronda.y])
-				await bot.bot_nav_lombong.pergi_ke(sas_ronda, {"julat": 18.0, "maks": 4.0, "label": "ronda meteorit"})
+				var jarak_ronda: float = bot._pemain.global_position.distance_to(sas_ronda)
+				await bot.bot_nav_lombong.pergi_ke(sas_ronda, {"julat": 18.0, "maks": masa_laluan(jarak_ronda), "label": "ronda meteorit"})
 				await bot.get_tree().physics_frame
 				continue
 		else:
@@ -182,7 +204,8 @@ func pergi_dan_lombong(id_met: String) -> bool:
 	if met == null:
 		return false
 	var titik_mine := met.global_position
-	var tiba: bool = await bot.bot_nav_lombong.pergi_ke(titik_mine, {"julat": bot.JARAK_SENTUH, "maks": 14.0, "label": "meteorit %s" % id_met})
+	var jarak_mine: float = bot._pemain.global_position.distance_to(titik_mine)
+	var tiba: bool = await bot.bot_nav_lombong.pergi_ke(titik_mine, {"julat": bot.JARAK_SENTUH, "maks": masa_laluan(jarak_mine), "label": "meteorit %s" % id_met})
 	if not tiba:
 		met = meteorit(id_met)
 		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
@@ -197,7 +220,7 @@ func pergi_dan_lombong(id_met: String) -> bool:
 		_sasaran_gagal_kali += 1
 		if _sasaran_gagal_kali >= 2:
 			bot._log("Laluan ke %s gagal %d kali; tukar sasaran sekali" % [id_met, _sasaran_gagal_kali])
-			_meteor_blok[id_met] = Time.get_ticks_msec() / 1000.0 + 30.0
+			_meteor_blok[id_met] = Time.get_ticks_msec() / 1000.0 + METEOR_BLOK_SAAT
 			_sasaran_kunci_id = ""
 		return false
 	bot.bot_input_lombong.lepas_semua_wasd()
@@ -256,18 +279,23 @@ func tick() -> String:
 		return "tiada_pemain"
 	var gen := int(bot.get("_generasi_teleport")) if "_generasi_teleport" in bot else 0
 	# Jika dalam base, keluar gate dulu.
-	if bot._di_base():
+	if _dalam_base_bot():
 		if bot.tenaga() <= 0.0:
 			return "tenaga_habis"
 		if bot.tenaga() <= bot.TENAGA_KE_CHARGER:
 			return "tenaga_rendah"
+		# Sudah dalam base dan bahan cukup: tidak perlu keluar gate lagi.
+		if _bahan_steel_cukup():
+			_fasa = "idle"
+			_hasil_mine = ""
+			return "bahan_cukup"
 		if _fasa != "keluar_gate":
 			_fasa = "keluar_gate"
 		await bot.gate_ke(true)
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			bot.bot_input_lombong.lepas_semua_wasd()
 			return "dibatalkan"
-		if bot._di_base():
+		if _dalam_base_bot():
 			_fasa = "idle"
 			return "gagal_keluar_gate"
 		_fasa = "mine_loop"
@@ -300,17 +328,10 @@ func tick() -> String:
 			_hasil_mine = "tenaga_rendah"
 			_fasa = "balik_gate"
 			return "jalan"
-		var output2m: int = bot.kira_output_steel() + bot._steel_diminta
-		var need2m := maxi(0, bot.SASARAN_STEEL - output2m)
-		if need2m > 0:
-			var besi2m: int = bot.kira_inventori(bot.ID_BESI)
-			var ais2m: int = bot.kira_inventori(bot.ID_AIS)
-			var boleh2m := mini(int(floor(float(besi2m) / float(bot.BESI_PER_STEEL))), int(floor(float(ais2m) / float(bot.AIS_PER_STEEL))))
-			if boleh2m >= need2m:
-				bot._log("Cukup bahan %d Steel (besi=%d ais=%d, output %d/%d); balik ke base untuk top-up" % [need2m, besi2m, ais2m, output2m, bot.SASARAN_STEEL])
-				_hasil_mine = "bahan_cukup"
-				_fasa = "balik_gate"
-				return "jalan"
+		if _bahan_steel_cukup():
+			_hasil_mine = "bahan_cukup"
+			_fasa = "balik_gate"
+			return "jalan"
 	# Fasa navigasi ke meteorit.
 	if _fasa == "mine_loop":
 		var id_met := cari_meteorit(false)
@@ -336,7 +357,8 @@ func tick() -> String:
 			_fasa = "mine_loop"
 			_sasaran_met = ""
 			return "jalan"
-		var tiba: bool = await bot.bot_nav_lombong.pergi_ke(met.global_position, {"julat": bot.JARAK_SENTUH, "maks": 2.0, "label": "meteorit %s" % _sasaran_met})
+		var jarak_met: float = bot._pemain.global_position.distance_to(met.global_position)
+		var tiba: bool = await bot.bot_nav_lombong.pergi_ke(met.global_position, {"julat": bot.JARAK_SENTUH, "maks": masa_laluan(jarak_met), "label": "meteorit %s" % _sasaran_met})
 		bot.bot_input_lombong.lepas_semua_wasd()
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			return "dibatalkan"
@@ -384,7 +406,7 @@ func tick() -> String:
 			_sasaran_gagal_kali += 1
 			if _sasaran_gagal_kali >= 2:
 				bot._log("Laluan ke %s gagal %d kali; tukar sasaran sekali" % [_sasaran_met, _sasaran_gagal_kali])
-				_meteor_blok[_sasaran_met] = Time.get_ticks_msec() / 1000.0 + 30.0
+				_meteor_blok[_sasaran_met] = Time.get_ticks_msec() / 1000.0 + METEOR_BLOK_SAAT
 				_sasaran_kunci_id = ""
 				_fasa = "mine_loop"
 				_sasaran_met = ""
@@ -435,7 +457,8 @@ func tick() -> String:
 			return "jalan"
 		return "jalan"
 	if _fasa == "ronda":
-		var tiba2: bool = await bot.bot_nav_lombong.pergi_ke(_ronda_sasaran, {"julat": 18.0, "maks": 2.0, "label": "ronda meteorit"})
+		var jarak_ronda2: float = bot._pemain.global_position.distance_to(_ronda_sasaran)
+		var tiba2: bool = await bot.bot_nav_lombong.pergi_ke(_ronda_sasaran, {"julat": 18.0, "maks": masa_laluan(jarak_ronda2), "label": "ronda meteorit"})
 		bot.bot_input_lombong.lepas_semua_wasd()
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			return "dibatalkan"
@@ -443,12 +466,12 @@ func tick() -> String:
 			_fasa = "mine_loop"
 		return "jalan"
 	if _fasa == "balik_gate":
-		if not bot._di_base():
+		if not _dalam_base_bot():
 			await bot.gate_ke(false)
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			bot.bot_input_lombong.lepas_semua_wasd()
 			return "dibatalkan"
-		if not bot._di_base():
+		if not _dalam_base_bot():
 			return "belum_base"
 		_fasa = "selesai"
 		var hasil := _hasil_mine if _hasil_mine != "" else "mine_selesai"

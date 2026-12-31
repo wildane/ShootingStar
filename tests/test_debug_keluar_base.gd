@@ -1,11 +1,11 @@
 extends Node2D
 
-## Ujian headless mod debug bot: bot berada dalam base tertutup dengan satu
-## pintu. Bot mesti keluar ikut pintu sedia ada (BotNavStorage), kemudian
-## bergerak di luar; data debug path mesti ada waypoint + titik pintu
-## luar/tengah/dalam semasa fasa pintu dan clear bila tamat.
-## Senario kedua: base tertutup tanpa pintu/celah -> bot tidak crash/loop,
-## kekal di posisi dengan state jelas "keluar_base".
+## Ujian aliran keluar base bot tanpa laluan debug lama:
+## - Bot dalam base berpintu keluar ikut pintu binaan melalui BotGateStorage
+##   (enjin nav kongsi), bukan state debug "keluar_base".
+## - Bot dalam base tanpa pintu tidak crash/tersangkut; modul mine kekal.
+## - Bot dalam base asteroid keluar semula ikut titik/gate masuk yang disimpan
+##   dan sampai ke meteorit; sasaran dipegang sampai meteorit hilang/pecah.
 
 const ASTEROID_SCENE := preload("res://scene/asteroid/Asteroid.tscn")
 const BUILD_GRID_SCRIPT := preload("res://scene/level_3/build_system/BuildGrid.gd")
@@ -46,11 +46,15 @@ class PemainUjian extends CharacterBody2D:
 		velocity = arah * LAJU
 		move_and_slide()
 
+class MeteorUji extends Node2D:
+	var hp := 10
+
 class HostUji extends Node:
 	var _level: Node = null
 	var _pemain: PemainUjian = null
 	var _state := "base"
 	var _debug_path: Array = []
+	var meteor_kamus: Dictionary = {}
 
 	func level() -> Node:
 		return _level
@@ -78,7 +82,7 @@ class HostUji extends Node:
 		await get_tree().process_frame
 
 	func npc_kamus_meteorit() -> Dictionary:
-		return {}
+		return meteor_kamus
 
 	func hantar_debug_path(data: Dictionary) -> void:
 		_debug_path.append(data.duplicate(true))
@@ -143,6 +147,9 @@ func _tertutup_layout() -> Dictionary:
 	var floor_cells := _ruang_floor()
 	return {"floor": floor_cells, "walls": _ruang_dinding(), "doors": []}
 
+func _buka_layout() -> Dictionary:
+	return {"floor": _ruang_floor(), "walls": [], "doors": []}
+
 func _tiles_dari(layout: Dictionary) -> Dictionary:
 	var tiles: Array = []
 	for c in layout.get("floor", []):
@@ -156,7 +163,7 @@ func _tiles_dari(layout: Dictionary) -> Dictionary:
 		tiles.append({"x": v3.x, "y": v3.y, "jenis": 2, "hp": 3})
 	return {"tiles": tiles, "rancang": [], "padam_tanda": [], "baiki_tanda": []}
 
-func _bina_fixture(layout: Dictionary, mula_pemain: Vector2, _bot_debug: bool) -> Dictionary:
+func _bina_fixture(layout: Dictionary, mula_pemain: Vector2, bot_debug: bool, pintu_awal: Dictionary = {}, meteor: Node2D = null) -> Dictionary:
 	var akar := Node2D.new()
 	akar.name = "LevelUji"
 	add_child(akar)
@@ -183,14 +190,19 @@ func _bina_fixture(layout: Dictionary, mula_pemain: Vector2, _bot_debug: bool) -
 	host._level = akar
 	host._pemain = pemain
 	host._state = "base"
+	if meteor != null:
+		host.meteor_kamus = {"1": meteor}
 	add_child(host)
 	var bot = BOT_MAIN_SCRIPT.new()
 	bot.name = "BotDebugUji"
 	bot.set("mod_npc", true)
 	bot.set("npc_host", host)
-	bot.set("debug_bot", true)
+	bot.set("debug_bot", bot_debug)
 	bot.set("debug_path_on", true)
 	add_child(bot)
+	# Simpan gate/pintu terakhir sebelum kitara mula tick modul.
+	if not pintu_awal.is_empty() and bot.bot_gate_storage != null:
+		bot.bot_gate_storage.simpan_pintu(pintu_awal)
 	await _tunggu(80)
 	await _fizik(2)
 	return {"akar": akar, "bg": bg, "ast": ast, "grid": grid, "pemain": pemain, "host": host, "bot": bot}
@@ -214,64 +226,36 @@ func _uji_keluar_pintu() -> void:
 	var mula := Vector2(-24.0, -8.0)
 	var fx := await _bina_fixture(_straight_layout(), mula, true)
 	var bot = fx["bot"]
-	var host: HostUji = fx["host"]
 	var nav = bot.bot_nav_storage
 	var pemain: PemainUjian = fx["pemain"]
 	_semak(nav != null and nav.dalam_base_fizikal(pemain.global_position),
 		"K1: bot mula dalam base fizikal tertutup")
-	# Tunggu bot keluar base ikut pintu (maks 12 saat).
+	# Tunggu bot keluar base ikut pintu melalui modul mine (maks 12 saat).
 	var t0 := Time.get_ticks_msec()
 	var keluar := false
 	while Time.get_ticks_msec() - t0 < 12000:
-		if host._state == "angkasa" and not nav.dalam_base_fizikal(pemain.global_position) \
-				and pemain.global_position.y <= -75.0:
+		if not nav.dalam_base_fizikal(pemain.global_position) and pemain.global_position.y <= -75.0:
 			keluar = true
 			break
 		await get_tree().physics_frame
-	_semak(keluar, "K2: bot debug keluar dari base tertutup ikut satu pintu")
+	_semak(keluar, "K2: bot keluar dari base tertutup ikut satu pintu binaan")
 	_semak(pemain.global_position.distance_to(mula) >= 50.0,
 		"K3: bot bergerak keluar dari posisi asal (gerak %.1f px)" % pemain.global_position.distance_to(mula))
 	_semak(pemain.global_position.y <= -75.0,
 		"K4: bot berada di luar pintu base (%.1f, %.1f)" % [pemain.global_position.x, pemain.global_position.y])
-	_semak(host._state == "angkasa",
-		"K5: state bot diselaraskan ke angkasa selepas keluar base (%s)" % host._state)
-	# Data debug path mesti pernah ada waypoint + titik pintu luar/tengah/dalam.
-	var ada_pintu := false
-	var indeks_pintu := -1
-	for i in range(host._debug_path.size()):
-		var d: Dictionary = host._debug_path[i]
-		var pintu = d.get("pintu", {})
-		var wp = d.get("waypoint", [])
-		if pintu is Dictionary and (pintu as Dictionary).has("luar") \
-				and (pintu as Dictionary).has("tengah") \
-				and (pintu as Dictionary).has("dalam") \
-				and wp is Array and not (wp as Array).is_empty():
-			ada_pintu = true
-			indeks_pintu = i
+	_semak(str(bot.get("_state_bot")) == "mine",
+		"K5: modul mine kekal selepas keluar base (%s)" % str(bot.get("_state_bot")))
+	var t_tunggu := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t_tunggu < 2000:
+		if str(bot.bot_gate_storage.pintu_terakhir().get("jenis", "")) == "pintu":
 			break
-	_semak(ada_pintu, "K6: data debug path ada waypoint dan titik pintu luar/tengah/dalam semasa fasa pintu")
-	# Selepas tamat, data debug path dikosongkan (clear).
-	var ada_clear := false
-	for i in range(indeks_pintu + 1, host._debug_path.size()):
-		var d2: Dictionary = host._debug_path[i]
-		var wp2 = d2.get("waypoint", [])
-		var pintu2 = d2.get("pintu", {})
-		if wp2 is Array and (wp2 as Array).is_empty() and pintu2 is Dictionary and (pintu2 as Dictionary).is_empty():
-			ada_clear = true
-			break
-	if not ada_clear:
-		# Beri masa satu kitar hantar untuk data clear.
-		var t1 := Time.get_ticks_msec()
-		while Time.get_ticks_msec() - t1 < 1500 and not ada_clear:
-			await get_tree().process_frame
-			for i in range(indeks_pintu + 1, host._debug_path.size()):
-				var d3: Dictionary = host._debug_path[i]
-				var wp3 = d3.get("waypoint", [])
-				var pintu3 = d3.get("pintu", {})
-				if wp3 is Array and (wp3 as Array).is_empty() and pintu3 is Dictionary and (pintu3 as Dictionary).is_empty():
-					ada_clear = true
-					break
-	_semak(ada_clear, "K7: data debug path clear selepas fasa pintu tamat")
+		await get_tree().physics_frame
+	var terakhir: Dictionary = bot.bot_gate_storage.pintu_terakhir()
+	_semak(str(terakhir.get("jenis", "")) == "pintu"
+			and (terakhir.get("pusat", Vector2.ZERO) as Vector2).distance_to(Vector2(8.0, -72.0)) <= 8.0,
+		"K6: pintu binaan terakhir yang berjaya disimpan untuk guna semula (%s)" % str(terakhir.get("pusat", Vector2.ZERO)))
+	_semak(not bot.has_method("_debug_keluar_base_tick") and not bot.has_method("_debug_selesai_keluar_base"),
+		"K7: laluan debug keluar_base dibuang sepenuhnya")
 	await _tutup_fixture(fx)
 
 func _uji_tiada_pintu() -> void:
@@ -283,12 +267,55 @@ func _uji_tiada_pintu() -> void:
 	_semak(is_instance_valid(bot), "K8: bot tidak crash dalam base tanpa pintu/celah")
 	_semak(pemain.global_position.distance_to(mula) <= 3.0,
 		"K9: bot kekal di posisi (gerak %.1f px)" % pemain.global_position.distance_to(mula))
-	_semak(str(bot.get("_state_bot")) == "keluar_base",
-		"K10: state bot jelas semasa menunggu (%s)" % str(bot.get("_state_bot")))
+	_semak(str(bot.get("_state_bot")) == "mine",
+		"K10: state modul kekal mine, bukan keluar_base (%s)" % str(bot.get("_state_bot")))
 	var snap: Dictionary = bot.bot_nav_storage.debug_snapshot()
 	_semak((snap.get("waypoint", []) as Array).is_empty()
 		and (snap.get("pintu", {}) as Dictionary).is_empty(),
 		"K11: tiada data debug path basi bila tiada laluan")
+	await _tutup_fixture(fx)
+
+func _uji_asteroid_ke_meteor() -> void:
+	var meteor := MeteorUji.new()
+	meteor.name = "MeteorUji"
+	add_child(meteor)
+	meteor.global_position = Vector2(240.0, 80.0)
+	var entry := Vector2(96.0, 0.0)
+	var fx := await _bina_fixture(_buka_layout(), Vector2(0.0, 0.0), true,
+		{"jenis": "asteroid", "pos": entry, "pusat": entry}, meteor)
+	var bot = fx["bot"]
+	var host: HostUji = fx["host"]
+	var nav = bot.bot_nav_storage
+	var pemain: PemainUjian = fx["pemain"]
+	_semak(nav.dalam_asteroid_fizik(pemain.global_position)
+			and nav.dalam_base_fizikal(pemain.global_position),
+		"A1: bot mula dalam base asteroid")
+	var t0 := Time.get_ticks_msec()
+	var keluar := false
+	while Time.get_ticks_msec() - t0 < 15000:
+		if not nav.dalam_asteroid_fizik(pemain.global_position):
+			keluar = true
+			break
+		await get_tree().physics_frame
+	_semak(keluar, "A2: bot keluar base asteroid ikut titik/gate masuk (%.0f, %.0f) (pos %.0f, %.0f)" % [
+		entry.x, entry.y, pemain.global_position.x, pemain.global_position.y])
+	var t1 := Time.get_ticks_msec()
+	var sampai := false
+	while Time.get_ticks_msec() - t1 < 25000:
+		if str(bot.bot_mine.get("_sasaran_kunci_id")) == "1" \
+				and pemain.global_position.distance_to(meteor.global_position) <= bot.JARAK_SENTUH + 2.0:
+			sampai = true
+			break
+		await get_tree().physics_frame
+	_semak(sampai, "A3: bot sampai ke meteorit selepas keluar base asteroid (jarak %.0f, fasa=%s)" % [
+		pemain.global_position.distance_to(meteor.global_position), str(bot.bot_mine.get("_fasa"))])
+	_semak(str(bot.bot_mine.get("_sasaran_kunci_id")) == "1",
+		"A4: sasaran meteorit dipegang semasa dilombong")
+	host.meteor_kamus = {}
+	await _tunggu(400)
+	_semak(str(bot.bot_mine.get("_sasaran_kunci_id")) == "",
+		"A5: kunci sasaran dilepas selepas meteorit hilang/pecah")
+	meteor.queue_free()
 	await _tutup_fixture(fx)
 
 func _jalan() -> void:
@@ -296,6 +323,7 @@ func _jalan() -> void:
 	await _tunggu(40)
 	await _uji_keluar_pintu()
 	await _uji_tiada_pintu()
+	await _uji_asteroid_ke_meteor()
 	print("LULUS=", lulus)
 	await get_tree().process_frame
 	get_tree().quit(0 if lulus else 1)

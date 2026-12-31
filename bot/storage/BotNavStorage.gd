@@ -44,8 +44,8 @@ func ada_asteroid() -> bool:
 func calon_pintu_semua() -> Array:
 	return _e().calon_pintu_semua()
 
-func cari_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true) -> Dictionary:
-	return _e().cari_pintu(sasaran, ke_dalam)
+func cari_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, pilihan: Vector2 = Vector2.INF) -> Dictionary:
+	return _e().cari_pintu(sasaran, ke_dalam, pilihan)
 
 func dua_sisi_pintu(pusat: Vector2, sasaran: Vector2 = Vector2.INF) -> Dictionary:
 	return _e().dua_sisi_pintu(pusat, sasaran)
@@ -83,8 +83,8 @@ func boleh_capai(sasaran: Vector2) -> bool:
 func jalan_lurus_4arah(sasaran: Vector2, julat: float = 6.0, maks_saat: float = 4.0, label: String = "") -> bool:
 	return await _e().jalan_lurus_4arah(sasaran, julat, maks_saat, label)
 
-func lintas_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, maks_saat: float = 16.0) -> bool:
-	return await _e().lintas_pintu(sasaran, ke_dalam, maks_saat)
+func lintas_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, maks_saat: float = 16.0, pilihan: Vector2 = Vector2.INF) -> bool:
+	return await _e().lintas_pintu(sasaran, ke_dalam, maks_saat, pilihan)
 
 func laluan_keluar_alt(sasaran: Vector2, maks_saat: float = 8.0) -> bool:
 	return await _e().laluan_keluar_alt(sasaran, maks_saat)
