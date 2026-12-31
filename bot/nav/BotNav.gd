@@ -193,7 +193,11 @@ func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 		fasa_perjalanan = "gagal"
 		if _sebab_gagal == "":
 			_sebab_gagal = "tidak_sampai"
-		_catat_gagal_sasaran(sasaran, label)
+		# Pintu yang belum selesai bukan destinasi gagal: jangan blacklist.
+		if _sebab_gagal.begins_with("pintu"):
+			_nav_log("sasaran %s (%s) tidak di-blacklist kerana pintu belum selesai (%s)" % [label, str(sasaran), _sebab_gagal])
+		else:
+			_catat_gagal_sasaran(sasaran, label)
 	var pos_akhir: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else pos
 	_nav_log("perjalanan dari (%.0f, %.0f) ke %s (%.0f, %.0f) waypoint=%d fasa=%s pos_akhir=(%.0f, %.0f) sebab=%s" % [pos.x, pos.y, label, sasaran.x, sasaran.y, _wp_terakhir, fasa_perjalanan, pos_akhir.x, pos_akhir.y, "-" if ok else _sebab_gagal])
 	return ok
@@ -596,10 +600,39 @@ func _calon_titik_asteroid(sasaran: Vector2, dari: Vector2 = Vector2.INF) -> Vec
 	return terbaik
 
 ## Semakan titik waypoint: bukan dalam collider wall/base/asteroid.
+func _dekat_pintu_bina(c: Vector2, radius: float = 64.0) -> bool:
+	var bg := _cari_build_grid()
+	if bg == null:
+		return false
+	var tiles = bg.get("_tile")
+	if not (tiles is Dictionary):
+		return false
+	for gk in (tiles as Dictionary).keys():
+		if not (gk is Vector2i) or int((tiles as Dictionary)[gk]) != JENIS_PINTU:
+			continue
+		var p: Vector2
+		if bg.has_method("_tengah_sel"):
+			p = bg.to_global(bg.call("_tengah_sel", gk))
+		else:
+			p = Vector2(float(gk.x) * SEL + SEL * 0.5, float(gk.y) * SEL + SEL * 0.5)
+		if p.distance_to(c) <= radius:
+			return true
+	return false
+
 func _titik_terbang_bebas(c: Vector2, radius: float = JEJARI_WAYPOINT) -> bool:
 	if bot == null or not is_instance_valid(bot):
 		return false
-	return not ada_halangan_di(c, bot.MASK_HALANGAN, radius)
+	if ada_halangan_di(c, bot.MASK_HALANGAN, radius):
+		return false
+	var gn := _grid_berkongsi()
+	if gn != null and gn.has_method("semak_sel") and gn.has_method("sel_untuk"):
+		var sem = gn.call("semak_sel", gn.call("sel_untuk", c))
+		if typeof(sem) == TYPE_DICTIONARY and str((sem as Dictionary).get("sebab", "")) == "batu_asteroid":
+			# Batu asteroid pejal ditolak sebagai waypoint terbang, kecuali
+			# titik pendekatan pintu binaan yang memang duduk di mulut pintu.
+			if not _dekat_pintu_bina(c):
+				return false
+	return true
 
 ## Semakan LOS dengan bentuk bulat (radius badan), bukan hanya garis nipis.
 func _los_terbang_bebas(dari: Vector2, ke: Vector2, radius: float = JEJARI_WAYPOINT) -> bool:
@@ -648,6 +681,35 @@ func _cari_titik_ganti_terbang(dari: Vector2, titik: Vector2, radius: float = JE
 
 ## Cari titik dalam kawasan asteroid yang selamat dan boleh dilihat dari `dari`.
 ## Digunakan sebagai titik masuk apabila sasaran asal terlindung dinding.
+## Cari titik lencong di sisi halangan dengan LOS dua hala (dari -> calon -> ke).
+## Digunakan sekali bila garis terbang tersentuh collider dinamik (meteorit).
+func _cari_titik_lencong_terbang(dari: Vector2, ke: Vector2, radius: float = JEJARI_WAYPOINT) -> Vector2:
+	var v := ke - dari
+	var panjang := v.length()
+	if panjang < 4.0:
+		return Vector2.INF
+	var perp := (v / panjang).orthogonal()
+	var terbaik := Vector2.INF
+	var skor := INF
+	for frac in [0.8, 0.65, 0.5, 0.35, 0.2]:
+		var asas := dari + v * float(frac)
+		for side in [1.0, -1.0]:
+			for off in [12.0, 20.0, 28.0, 40.0, 52.0, 68.0, 88.0, 112.0, 144.0, 180.0]:
+				var c: Vector2 = asas + perp * float(side) * float(off)
+				if c.distance_to(dari) <= 3.0 or c.distance_to(ke) <= 3.0:
+					continue
+				if not _titik_terbang_bebas(c, radius):
+					continue
+				if not _los_terbang_bebas(dari, c, radius):
+					continue
+				if not _los_terbang_bebas(c, ke, radius):
+					continue
+				var s: float = dari.distance_to(c) + c.distance_to(ke)
+				if s < skor:
+					skor = s
+					terbaik = c
+	return terbaik
+
 func _titik_terlihat_dalam_asteroid(g: Node, dari: Vector2, dekat: Vector2, radius: float = JEJARI_WAYPOINT) -> Vector2:
 	if g == null or not g.has_method("_dalam_asteroid") or not g.has_method("tengah_sel"):
 		return Vector2.INF
@@ -706,18 +768,21 @@ func _cari_laluan_pintu_asteroid(sasaran: Vector2, dari: Vector2) -> Array:
 		var pusat: Vector2 = calon.get("pusat", Vector2.ZERO)
 		if not bool(g.call("_dalam_asteroid", pusat)):
 			continue
-		var sel: Vector2i = g.call("sel_untuk", pusat)
 		for d in ARAH4:
-			var sel_dalam: Vector2i = sel + d
-			var titik_dalam: Vector2 = g.call("tengah_sel", sel_dalam)
+			var titik_dalam: Vector2 = pusat + Vector2(d) * 20.0
 			if not bool(g.call("_dalam_asteroid", titik_dalam)):
 				continue
-			if _cari_laluan_grid(g, titik_dalam, sasaran, true, false).is_empty():
+			var path_dalam: Array = _cari_laluan_grid(g, titik_dalam, sasaran, true, false)
+			if path_dalam.is_empty():
+				continue
+			# Mendarat dekat sel boleh lalu terdekat pada laluan; pergerakan darat
+			# selepas ini akan bawa bot ke sel lantai/storage sebenar.
+			var dalam: Vector2 = path_dalam[0]
+			if not bool(g.call("_dalam_asteroid", dalam)):
 				continue
 			var arah_keluar := -Vector2(d)
 			var dekat_luar: Vector2 = pusat + arah_keluar * 20.0
 			var approach: Vector2 = pusat + arah_keluar * 44.0
-			var dalam: Vector2 = pusat + Vector2(d) * 20.0
 			if not (_titik_terbang_bebas(approach) and _titik_terbang_bebas(dekat_luar) and _titik_terbang_bebas(dalam)):
 				continue
 			if not _los_terbang_bebas(dari, approach):
@@ -775,7 +840,7 @@ func _laluan_terbang_asteroid(sasaran: Vector2, dari: Vector2) -> Array:
 
 ## Terbang dalam angkasa (8 arah WASD) ke satu titik. Kelajuan jet lebih
 ## perlahan daripada jalan base, jadi masa diberi longgar oleh pemanggil.
-func _terbang_ke(titik: Vector2, julat: float, maks_saat: float) -> bool:
+func _terbang_ke(titik: Vector2, julat: float, maks_saat: float, cuba_lencong: int = 1) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain) or _inp() == null:
 		return false
 	var pos_awal: Vector2 = bot._pemain.global_position
@@ -805,6 +870,16 @@ func _terbang_ke(titik: Vector2, julat: float, maks_saat: float) -> bool:
 			break
 		# Jangan langgar dinding: semak LOS tepat ke sasaran dengan radius badan.
 		if not _los_terbang_bebas(pos, titik):
+			if cuba_lencong > 0:
+				var lencong := _cari_titik_lencong_terbang(pos, titik)
+				if lencong == Vector2.INF:
+					lencong = _cari_titik_ganti_terbang(pos, titik)
+				if lencong != Vector2.INF and lencong.distance_to(pos) > 2.0:
+					_lepas_semua()
+					var baki := maxf(1.0, float(akhir - Time.get_ticks_msec()) / 1000.0)
+					if await _terbang_ke(lencong, 2.0, baki, cuba_lencong - 1):
+						cuba_lencong -= 1
+						continue
 			bot._log("Nav storage: LOS gagal semasa terbang di (%.0f, %.0f) ke (%.0f, %.0f)." % [pos.x, pos.y, titik.x, titik.y])
 			_lepas_semua()
 			return false
@@ -823,6 +898,18 @@ func _terbang_ke(titik: Vector2, julat: float, maks_saat: float) -> bool:
 		if Time.get_ticks_msec() - masa_semak >= 320:
 			var pos2: Vector2 = bot._pemain.global_position
 			if pos2.distance_to(pos_semak) < 1.2:
+				if cuba_lencong > 0:
+					var lencong_sk := _cari_titik_lencong_terbang(pos2, titik)
+					if lencong_sk == Vector2.INF:
+						lencong_sk = _cari_titik_ganti_terbang(pos2, titik)
+					if lencong_sk != Vector2.INF and lencong_sk.distance_to(pos2) > 2.0:
+						_lepas_semua()
+						var baki_sk := maxf(1.0, float(akhir - Time.get_ticks_msec()) / 1000.0)
+						if await _terbang_ke(lencong_sk, 2.0, baki_sk, cuba_lencong - 1):
+							cuba_lencong -= 1
+							pos_semak = bot._pemain.global_position
+							masa_semak = Time.get_ticks_msec()
+							continue
 				bot._log("Nav storage: tersekat di (%.0f, %.0f) arah (%.0f, %.0f) ke (%.0f, %.0f)." % [pos2.x, pos2.y, arah.x, arah.y, titik.x, titik.y])
 				_lepas_semua()
 				return false
@@ -982,6 +1069,12 @@ func jalan_masuk_asteroid(sasaran: Vector2 = Vector2.INF, maks_saat: float = 45.
 	await bot.get_tree().physics_frame
 	var pos_akhir: Vector2 = bot._pemain.global_position
 	var berjaya := dalam_asteroid_fizik(pos_akhir)
+	if berjaya and not dalam_base_fizikal(pos_akhir) and sasaran != Vector2.INF:
+		# Titik masuk mungkin ambang pintu tanpa lantai; jalan ikut grid kongsi
+		# ke lantai/storage sebenar supaya _di_base dan modul pelapor benar.
+		await jalan_grid_storage(sasaran, 16.0, 14.0, "masuk asteroid", false)
+		pos_akhir = bot._pemain.global_position
+		berjaya = dalam_asteroid_fizik(pos_akhir)
 	if berjaya:
 		_fasa = "ASTEROID"
 	else:
@@ -1186,7 +1279,76 @@ func calon_pintu_semua() -> Array:
 		return []
 	return _calon_pintu(g)
 
+func _pintu_permanen(node) -> bool:
+	return node != null and is_instance_valid(node) and ("player_in_range" in node) and ("jumlah_digunakan" in node)
+
+func _skor_pintu_permanen(g: Node, calon: Dictionary, sasaran: Vector2, ke_dalam: bool) -> Dictionary:
+	var node = calon.get("node", null)
+	if not _pintu_permanen(node):
+		return {"ok": false}
+	var pusat: Vector2 = (node as Node2D).global_position
+	var zon := Rect2(pusat + Vector2(-24.0, -82.0), Vector2(48.0, 118.0))
+	var axis := Vector2.DOWN
+	if node is Node2D:
+		var ay: Vector2 = (node as Node2D).global_transform.y
+		if ay.length() > 0.001:
+			axis = ay.normalized()
+	var perp := Vector2(-axis.y, axis.x)
+	var pos_bot: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else Vector2.ZERO
+	var titik_sisi: Dictionary = {}
+	# Cari satu titik interaksi bebas collider pada setiap sisi pintu.
+	for s in [-1.0, 1.0]:
+		var jumpa := false
+		for jarak in [26.0, 22.0, 30.0, 18.0, 34.0, 40.0, 48.0, 56.0, 64.0, 72.0, 78.0]:
+			for pinggir in [0.0, 3.0, -3.0, 6.0, -6.0]:
+				var c: Vector2 = pusat + axis * (float(s) * float(jarak)) + perp * float(pinggir)
+				if not zon.has_point(c):
+					continue
+				if ada_halangan_di(c, bot.MASK_HALANGAN, JEJARI_FIZIK_GRID):
+					continue
+				if _pintu_bina_boleh(c):
+					continue
+				var gn := _grid_berkongsi()
+				if gn != null and gn.has_method("tersekat_titik") and bool(gn.call("tersekat_titik", c)) and not _pintu_permanen_boleh(c):
+					continue
+				titik_sisi[s] = c
+				jumpa = true
+				break
+			if jumpa:
+				break
+	if not titik_sisi.has(-1.0) or not titik_sisi.has(1.0):
+		return {"ok": false}
+	var p_neg: Vector2 = titik_sisi[-1.0]
+	var p_pos: Vector2 = titik_sisi[1.0]
+	# Sisi bot semasa menjadi titik mula; klik akan teleport ke sisi lain.
+	var bot_dot: float = (pos_bot - pusat).dot(axis)
+	var mula_sisi := p_pos
+	var sisi_lain := p_neg
+	if bot_dot < 0.0:
+		mula_sisi = p_neg
+		sisi_lain = p_pos
+	if absf(bot_dot) < 4.0 and pos_bot.distance_to(p_neg) < pos_bot.distance_to(p_pos):
+		mula_sisi = p_neg
+		sisi_lain = p_pos
+	var dalam := mula_sisi
+	var luar := sisi_lain
+	if ke_dalam:
+		luar = mula_sisi
+		dalam = sisi_lain
+	var skor := 100.0 - pos_bot.distance_to(mula_sisi) * 0.05
+	return {
+		"ok": true, "pusat": pusat, "dalam": dalam, "luar": luar,
+		"tengah": pusat, "normal": axis,
+		"sel": g.call("sel_untuk", pusat),
+		"sel_dalam": g.call("sel_untuk", dalam), "sel_luar": g.call("sel_untuk", luar),
+		"node": node, "jenis": "node", "permanen": true,
+		"klik": pusat + Vector2(0.0, -8.0), "skor": skor,
+	}
+
 func _skor_pintu(g: Node, calon: Dictionary, sasaran: Vector2, ke_dalam: bool) -> Dictionary:
+	var node_calon = calon.get("node", null)
+	if _pintu_permanen(node_calon):
+		return _skor_pintu_permanen(g, calon, sasaran, ke_dalam)
 	var guna_sel: bool = str(calon.get("jenis", "")) == "tile"
 	var pusat: Vector2 = calon.get("pusat", Vector2.ZERO)
 	var sel_pusat: Vector2i = calon.get("sel", g.call("sel_untuk", pusat))
@@ -1622,6 +1784,9 @@ func _ikuti_laluan_grid(g: Node, laluan: Array, sasaran: Vector2, julat: float, 
 			_lepas_semua()
 			return {"ok": true, "sekat": false, "arah": Vector2.ZERO}
 		var center: Vector2 = laluan[i]
+		if _pintu_bina_boleh(center):
+			if not await _tunggu_pintu_bina_terbuka(center, akhir_ms, nama):
+				return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
 		var res: Dictionary
 		if i == 0:
 			if pos.distance_to(center) <= TOL_PUSAT:
@@ -1672,27 +1837,127 @@ func _pergi_laluan_grid(g: Node, sasaran: Vector2, julat: float, akhir_ms: int, 
 	_lepas_semua()
 	return false
 
-func _buka_atau_tunggu_pintu(info: Dictionary, _mula: Vector2, akhir: Vector2) -> void:
+func _buka_atau_tunggu_pintu(info: Dictionary, _mula: Vector2, akhir: Vector2, akhir_ms: int = 0) -> bool:
 	_lepas_semua()
 	# Pintu binaan BuildGrid terbuka automatik bila pemain menghampiri pusat.
+	# Tunggu sehingga collider pintu terbuka; jangan tolak destinasi.
+	var pusat: Vector2 = info.get("pusat", Vector2.ZERO)
+	if _pintu_bina_boleh(pusat):
+		var had: int = akhir_ms if akhir_ms > 0 else Time.get_ticks_msec() + 3000
+		if not await _tunggu_pintu_bina_terbuka(pusat, had):
+			return false
 	# Pintu group Pintu yang ada kaedah buka juga dipanggil di sini.
 	var node = info.get("node", null)
 	if node != null and is_instance_valid(node) and node.has_method("buka"):
 		node.call("buka")
 	await bot.get_tree().physics_frame
 	await bot.get_tree().physics_frame
-	# Jika Doorway teleport digunakan (ada player_in_range), klik hanya apabila
-	# pintu itu memang berada di antara titik mula dan akhir.
-	if node != null and is_instance_valid(node) and node.get("player_in_range") != null:
-		if bool(node.get("player_in_range")) and "jumlah_digunakan" in node:
-			var pos0: Vector2 = bot._pemain.global_position
-			if pos0.distance_to(akhir) > 4.0:
-				await _inp().klik_dunia((node as Node2D).global_position + Vector2(0.0, -8.0))
+	return true
+
+func _lalui_pintu_permanen(info_awal: Dictionary, ke_dalam: bool, akhir_ms: int, nama: String) -> bool:
+	var info := info_awal
+	var node = info.get("node", null)
+	if not _pintu_permanen(node):
+		return false
+	var mula: Vector2 = info.get("luar", Vector2.ZERO) if ke_dalam else info.get("dalam", Vector2.ZERO)
+	_set_fasa("APPROACH")
+	var pos_mula: Vector2 = bot._pemain.global_position
+	if pos_mula.distance_to(mula) > 8.0:
+		# A* hujung sel grid boleh tersasar sedikit dari titik interaksi;
+		# align tepat dilakukan selepas ini.
+		var res_jalan: Dictionary = await _jalan_fizik_ke_titik(mula, 8.0, akhir_ms, nama + " pendekatan")
+		if not bool(res_jalan.get("ok", false)):
+			_lepas_semua()
+			var pos_j: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else pos_mula
+			var gp_j: Vector2 = (node as Node2D).global_position if is_instance_valid(node) else Vector2.ZERO
+			_sebab_gagal = "pintu_permanen_gagal_approach"
+			_nav_log("Pintu permanen (%.0f, %.0f): gagal hampiri titik interaksi (%.0f, %.0f) dari (%.0f, %.0f); kekal modul semasa." % [
+				gp_j.x, gp_j.y, mula.x, mula.y, pos_j.x, pos_j.y])
+			return false
+	_set_fasa("ALIGN")
+	var had_align: int = mini(1500, maxi(200, akhir_ms - Time.get_ticks_msec()))
+	var res_align := await _gerak_ke_titik_4arah(mula, TOL_PUSAT, had_align, nama + " align")
+	if not bool(res_align.get("ok", false)):
+		_lepas_semua()
+		var pos_a: Vector2 = bot._pemain.global_position
+		_sebab_gagal = "pintu_permanen_gagal_align"
+		_nav_log("Pintu permanen (%.0f, %.0f): gagal align ke titik interaksi (%.0f, %.0f) dari (%.0f, %.0f); kekal modul semasa." % [
+			(node as Node2D).global_position.x, (node as Node2D).global_position.y, mula.x, mula.y, pos_a.x, pos_a.y])
+		return false
+	_set_fasa("CROSS")
+	var gen := _gen_bot()
+	var tamat_zon: int = mini(akhir_ms, Time.get_ticks_msec() + 800)
+	while Time.get_ticks_msec() < tamat_zon:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return false
+		if not is_instance_valid(node):
+			break
+		if bool(node.get("player_in_range")):
+			break
+		await bot.get_tree().physics_frame
+	var dalam_zon: bool = is_instance_valid(node) and bool(node.get("player_in_range"))
+	var objek_klik: Vector2 = info.get("klik", (node as Node2D).global_position + Vector2(0.0, -8.0)) if is_instance_valid(node) else Vector2.ZERO
+	var cuba_klik := 0
+	var berjaya := false
+	while cuba_klik < 2 and not berjaya:
+		cuba_klik += 1
+		if cuba_klik > 1:
+			# Cubaan kedua "kemudian": beri jeda pendek dahulu.
+			var jeda: int = Time.get_ticks_msec() + 350
+			while Time.get_ticks_msec() < jeda:
 				await bot.get_tree().physics_frame
+		if Time.get_ticks_msec() >= akhir_ms or bot._pemain == null or not is_instance_valid(bot._pemain):
+			break
+		if not is_instance_valid(node):
+			break
+		if not bool(node.get("player_in_range")):
+			var pos_nudge: Vector2 = bot._pemain.global_position
+			if pos_nudge.distance_to(mula) > TOL_PUSAT:
+				await _gerak_ke_titik_4arah(mula, TOL_PUSAT, mini(600, maxi(100, akhir_ms - Time.get_ticks_msec())), nama + " zon")
+		var pos0: Vector2 = bot._pemain.global_position
+		var jumlah0: int = int(node.get("jumlah_digunakan"))
+		await _inp().klik_dunia(objek_klik)
+		var tamat_tunggu: int = Time.get_ticks_msec() + 1200
+		while Time.get_ticks_msec() < tamat_tunggu:
+			if _dibatalkan(gen):
+				_lepas_semua()
+				return false
+			if bot._pemain == null or not is_instance_valid(bot._pemain):
+				break
+			var pos1: Vector2 = bot._pemain.global_position
+			if pos1.distance_to(pos0) > 8.0:
+				berjaya = true
+				break
+			if is_instance_valid(node) and int(node.get("jumlah_digunakan")) != jumlah0:
 				await bot.get_tree().physics_frame
+				pos1 = bot._pemain.global_position
+				if pos1.distance_to(pos0) > 8.0:
+					berjaya = true
+				break
+			await bot.get_tree().physics_frame
+		if not berjaya:
+			var gp: Vector2 = (node as Node2D).global_position if is_instance_valid(node) else Vector2.ZERO
+			_nav_log("Pintu permanen (%.0f, %.0f) klik %d: posisi tidak berubah dalam zon=%s." % [gp.x, gp.y, cuba_klik, str(dalam_zon)])
+	if berjaya:
+		_lepas_semua()
+		var pos_akhir: Vector2 = bot._pemain.global_position
+		var gp2: Vector2 = (node as Node2D).global_position if is_instance_valid(node) else Vector2.ZERO
+		_nav_log("Pintu permanen (%.0f, %.0f) klik %d: posisi berubah ke (%.0f, %.0f)." % [gp2.x, gp2.y, cuba_klik, pos_akhir.x, pos_akhir.y])
+		_set_fasa("INSIDE" if ke_dalam else "OUTSIDE")
+		return true
+	_sebab_gagal = "pintu_permanen_tidak_berubah"
+	var pos_g: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else Vector2.ZERO
+	var gp3: Vector2 = (node as Node2D).global_position if is_instance_valid(node) else Vector2.ZERO
+	_nav_log("Pintu permanen (%.0f, %.0f) gagal: posisi tidak berubah selepas %d klik (dalam_zon=%s, pos=(%.0f, %.0f)); kekal modul semasa." % [
+		gp3.x, gp3.y, cuba_klik, str(dalam_zon), pos_g.x, pos_g.y])
+	_lepas_semua()
+	return false
 
 func _lalui_pintu_penuh(info_awal: Dictionary, ke_dalam: bool, sasaran: Vector2, akhir_ms: int, nama: String) -> bool:
 	var info := info_awal
+	if _pintu_permanen(info.get("node", null)):
+		return await _lalui_pintu_permanen(info, ke_dalam, akhir_ms, nama)
 	var cuba := 0
 	var gen := _gen_bot()
 	while cuba <= BIL_CUBA_MAKS:
@@ -1743,7 +2008,9 @@ func _lalui_pintu_penuh(info_awal: Dictionary, ke_dalam: bool, sasaran: Vector2,
 				return false
 			continue
 		_set_fasa("CROSS")
-		await _buka_atau_tunggu_pintu(info, mula, akhir)
+		if not await _buka_atau_tunggu_pintu(info, mula, akhir, akhir_ms):
+			_lepas_semua()
+			return false
 		# Jika Doorway teleport sudah memindahkan bot melepasi pintu.
 		var pos_selepas_buka: Vector2 = bot._pemain.global_position
 		if pos_selepas_buka.distance_to(mula) > 24.0:
@@ -1821,7 +2088,7 @@ func jalan_grid_storage(sasaran: Vector2, julat: float = 4.0, maks_saat: float =
 	_debug_pintu_arah = ""
 	var g := _cari_grid()
 	if g == null:
-		return await jalan_ke(sasaran, julat, maks_saat, label)
+		return await jalan_grid_fizik(sasaran, julat, maks_saat, label, berhenti_gate)
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var akhir_ms: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	_set_fasa("DISCOVER")
@@ -1972,6 +2239,37 @@ func _pintu_bina_boleh(c: Vector2) -> bool:
 	var sel := Vector2i(int(floor(c.x / 16.0)), int(floor(c.y / 16.0)))
 	return int((tile as Dictionary).get(sel, -1)) == 2
 
+func _pintu_bina_terbuka(c: Vector2) -> bool:
+	if bot == null or not is_instance_valid(bot):
+		return false
+	return not ada_halangan_di(c, bot.MASK_HALANGAN, 1.0)
+
+func _tunggu_pintu_bina_terbuka(c: Vector2, akhir_ms: int, nama: String = "") -> bool:
+	if not _pintu_bina_boleh(c):
+		return true
+	if _pintu_bina_terbuka(c):
+		return true
+	var gen := _gen_bot()
+	# Tunggu sehingga pintu auto buka (pemain menghampiri <=22px). Jangan
+	# tolak destinasi hanya kerana pintu belum terbuka.
+	var tamat: int = maxi(akhir_ms, Time.get_ticks_msec() + 3000)
+	while Time.get_ticks_msec() < tamat:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return false
+		if bot == null or not is_instance_valid(bot) or bot._pemain == null or not is_instance_valid(bot._pemain):
+			return false
+		if not _pintu_bina_boleh(c):
+			return true
+		if _pintu_bina_terbuka(c):
+			_lepas_semua()
+			return true
+		await bot.get_tree().physics_frame
+	_sebab_gagal = "pintu_bina_tidak_terbuka"
+	_lepas_semua()
+	_nav_log("Pintu binaan di (%.0f, %.0f) belum terbuka selepas menunggu; sasaran tidak ditolak (%s)." % [c.x, c.y, nama])
+	return false
+
 func _grid_berkongsi() -> Node:
 	if bot == null or not is_instance_valid(bot) or not bot.is_inside_tree():
 		return null
@@ -1989,8 +2287,8 @@ func _pintu_permanen_boleh(c: Vector2) -> bool:
 		if not ("player_in_range" in g):
 			continue
 		var pusat: Vector2 = (g as Node2D).global_position
-		# Zon interaksi klik doorway_actual: (-11,-41) saiz 22x77, beri ruang 2px.
-		var zon := Rect2(pusat + Vector2(-11.0, -41.0), Vector2(22.0, 77.0)).grow(2.0)
+		# Zon interaksi pemain Doorway_Actual (Area2D 48x118 di (-24,-82)).
+		var zon := Rect2(pusat + Vector2(-24.0, -82.0), Vector2(48.0, 118.0)).grow(2.0)
 		if zon.has_point(c):
 			return true
 	return false
@@ -2008,12 +2306,18 @@ func _walkable_fizik(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 	if not d.has(t):
 		var c := grid_to_world(t, size)
 		var blocked := ada_halangan_di(c, bot.MASK_HALANGAN, JEJARI_FIZIK_GRID)
+		var pintu_bina := _pintu_bina_boleh(c)
+		# Sel interaksi gate permanen dikecualikan daripada grid perabot lama
+		# (ujian P5), tetapi A* guna semakan ketat di bawah untuk menolak titik
+		# yang benar-benar berada dalam collider.
 		if blocked and _pintu_permanen_boleh(c):
 			blocked = false
-		if blocked and di_base() and _pintu_bina_boleh(c):
+		# Pintu binaan dirancang boleh lalu, tetapi pergerakan mesti tunggu
+		# collider pintu benar-benar terbuka (auto-buka) sebelum masuk.
+		if blocked and pintu_bina:
 			blocked = false
 		if not blocked and gn != null and gn.has_method("tersekat_titik") and not di_base():
-			if bool(gn.call("tersekat_titik", c)):
+			if bool(gn.call("tersekat_titik", c)) and not pintu_bina and not _pintu_permanen_boleh(c):
 				blocked = true
 		d[t] = blocked
 	if d[t]:
@@ -2026,8 +2330,20 @@ func _walkable_fizik(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 			return false
 	return true
 
+func _walkable_fizik_ketat(t: Vector2i, size: int, use_dynamic: bool) -> bool:
+	if not _walkable_fizik(t, size, use_dynamic):
+		return false
+	var c := grid_to_world(t, size)
+	if _pintu_bina_boleh(c):
+		return true
+	# Titik yang jatuh dalam collider (termasuk dalam zon gate permanen)
+	# mesti ditolak sebagai waypoint A*, walaupun zon gate dikecualikan grid.
+	if _pintu_permanen_boleh(c) and ada_halangan_di(c, bot.MASK_HALANGAN, JEJARI_FIZIK_GRID):
+		return false
+	return true
+
 func nearest_walkable_fizik(t: Vector2i, size: int, use_dynamic: bool) -> Variant:
-	if _walkable_fizik(t, size, use_dynamic):
+	if _walkable_fizik_ketat(t, size, use_dynamic):
 		return t
 	for r in range(1, 10):
 		for dx in range(-r, r + 1):
@@ -2035,7 +2351,7 @@ func nearest_walkable_fizik(t: Vector2i, size: int, use_dynamic: bool) -> Varian
 				if absi(dx) != r and absi(dy) != r:
 					continue
 				var nb := Vector2i(t.x + dx * size, t.y + dy * size)
-				if _walkable_fizik(nb, size, use_dynamic):
+				if _walkable_fizik_ketat(nb, size, use_dynamic):
 					return nb
 	return null
 
@@ -2079,7 +2395,7 @@ func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool,
 			var nb: Vector2i = cur + (d as Vector2i)
 			if closed.has(nb):
 				continue
-			if not _walkable_fizik(nb, size, use_dynamic):
+			if not _walkable_fizik_ketat(nb, size, use_dynamic):
 				continue
 			var tentative: int = int(gscore[cur]) + 1
 			if tentative < int(gscore.get(nb, 1000000)):
@@ -2269,6 +2585,149 @@ func boleh_capai_fizik(sasaran: Vector2) -> bool:
 			return true
 	return false
 
+func _cari_astar_fizik(sasaran: Vector2) -> Dictionary:
+	var dist: float = bot._pemain.global_position.distance_to(sasaran)
+	var size := cell_size_for_distance(dist)
+	var senarai: Array = [size]
+	for sz in [16, 8, 4]:
+		if not senarai.has(sz):
+			senarai.append(sz)
+	for sz in senarai:
+		var path: Array = astar_path(bot._pemain.global_position, sasaran, int(sz), true, false)
+		if not path.is_empty():
+			return {"ok": true, "path": path, "size": int(sz)}
+	return {"ok": false, "path": [], "size": 0}
+
+func _slide_fizik(arah_halang: Vector2, had_ms: int = 180) -> bool:
+	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var pos0: Vector2 = bot._pemain.global_position
+	var calon: Array = []
+	if arah_halang.length() >= 0.01:
+		var n := arah_halang.normalized()
+		calon = [Vector2(-n.y, n.x), Vector2(n.y, -n.x)]
+	else:
+		calon = [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]
+	for arah in calon:
+		var a: Vector2 = arah as Vector2
+		if ada_halangan_di(pos0 + a * 9.0, bot.MASK_HALANGAN, 5.0):
+			continue
+		if ada_halangan_di(pos0 + a * 3.0, bot.MASK_HALANGAN, 5.0):
+			continue
+		var tamat: int = Time.get_ticks_msec() + had_ms
+		var gen := _gen_bot()
+		while Time.get_ticks_msec() < tamat:
+			if _dibatalkan(gen):
+				_lepas_semua()
+				return false
+			if bot._pemain == null or not is_instance_valid(bot._pemain):
+				return false
+			_inp().tekan_wasd(_kunci_kardinal(a))
+			await bot.get_tree().physics_frame
+		_lepas_semua()
+		if bot._pemain.global_position.distance_to(pos0) >= 1.0:
+			return true
+	return false
+
+func _ikuti_laluan_fizik(path: Array, sasaran: Vector2, julat: float, akhir_ms: int, nama: String, berhenti_gate: bool = false) -> Dictionary:
+	if path.is_empty():
+		return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
+	var gen := _gen_bot()
+	var gate = bot.get("_gate")
+	var arah_akhir := Vector2.ZERO
+	var dicuba_slide: Dictionary = {}
+	for i in range(path.size()):
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
+		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
+		if not _boleh_terus(akhir_ms):
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
+		if berhenti_gate and gate != null and is_instance_valid(gate) and bool(gate.get("player_in_range")):
+			_lepas_semua()
+			return {"ok": true, "sekat": false, "arah": Vector2.ZERO}
+		var pos: Vector2 = bot._pemain.global_position
+		if pos.distance_to(sasaran) <= julat:
+			_lepas_semua()
+			return {"ok": true, "sekat": false, "arah": Vector2.ZERO}
+		var center: Vector2 = path[i]
+		if _pintu_bina_boleh(center):
+			if not await _tunggu_pintu_bina_terbuka(center, akhir_ms, nama):
+				return {"ok": false, "sekat": false, "arah": arah_akhir}
+		var percubaan_titik := 0
+		while true:
+			var res: Dictionary
+			if i == 0:
+				if bot._pemain.global_position.distance_to(center) <= TOL_PUSAT:
+					break
+				var had0: int = mini(5000, maxi(150, akhir_ms - Time.get_ticks_msec()))
+				res = await _gerak_ke_titik_4arah(center, TOL_PUSAT, had0, nama)
+			else:
+				var prev: Vector2 = path[i - 1]
+				var had1: int = mini(5000, maxi(150, akhir_ms - Time.get_ticks_msec()))
+				res = await _gerak_segmen_grid(prev, center, had1)
+			if bool(res.get("ok", false)):
+				arah_akhir = res.get("arah", arah_akhir)
+				break
+			if not bool(res.get("sekat", false)):
+				return res
+			arah_akhir = res.get("arah", arah_akhir)
+			# Tersekat: cuba slide ke sisi bebas halangan sekali sahaja bagi titik ini.
+			if percubaan_titik >= 1 or bool(dicuba_slide.get(i, false)):
+				return {"ok": false, "sekat": true, "arah": arah_akhir}
+			percubaan_titik += 1
+			dicuba_slide[i] = true
+			var slaid: bool = await _slide_fizik(arah_akhir)
+			if not slaid:
+				return {"ok": false, "sekat": true, "arah": arah_akhir}
+		if berhenti_gate and gate != null and is_instance_valid(gate) and bool(gate.get("player_in_range")):
+			_lepas_semua()
+			return {"ok": true, "sekat": false, "arah": Vector2.ZERO}
+		if bot._pemain.global_position.distance_to(sasaran) <= julat:
+			_lepas_semua()
+			return {"ok": true, "sekat": false, "arah": Vector2.ZERO}
+	_lepas_semua()
+	var pos_akhir: Vector2 = bot._pemain.global_position
+	return {"ok": pos_akhir.distance_to(sasaran) <= julat + 0.5, "sekat": false, "arah": arah_akhir}
+
+func _jalan_fizik_ke_titik(sasaran: Vector2, julat: float, akhir_ms: int, nama: String, berhenti_gate: bool = false) -> Dictionary:
+	var cuba := 0
+	var gen := _gen_bot()
+	while cuba <= 1:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false}
+		if bot._pemain == null or not is_instance_valid(bot._pemain) or not _boleh_terus(akhir_ms):
+			_lepas_semua()
+			return {"ok": false}
+		if bot._pemain.global_position.distance_to(sasaran) <= julat:
+			_lepas_semua()
+			return {"ok": true}
+		var cari := _cari_astar_fizik(sasaran)
+		if not bool(cari.get("ok", false)):
+			_sebab_gagal = "tiada_laluan"
+			_lepas_semua()
+			_nav_log("A* fizikal tiada laluan ke %s dari (%.0f, %.0f); tidak terbang lurus." % [
+				nama, bot._pemain.global_position.x, bot._pemain.global_position.y])
+			return {"ok": false}
+		var path: Array = cari.get("path", [])
+		if _debug_grid and bot.has_method("_log"):
+			bot._log("Grid %dpx %s: %d tile" % [int(cari.get("size", 0)), nama, path.size()])
+		_debug_set(path, path, "GRID")
+		var res: Dictionary = await _ikuti_laluan_fizik(path, sasaran, julat, akhir_ms, nama, berhenti_gate)
+		if bool(res.get("ok", false)):
+			return {"ok": true}
+		if not bool(res.get("sekat", false)):
+			return {"ok": false}
+		if cuba >= 1:
+			break
+		cuba += 1
+		_nav_log("Sekat di laluan fizik %s; slide sisi bebas dan repath sekali (%d/1)." % [nama, cuba])
+		await _slide_fizik(res.get("arah", Vector2.ZERO))
+	_lepas_semua()
+	return {"ok": false}
+
 func jalan_grid_fizik(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
 	if bot._pemain == null:
 		return false
@@ -2276,80 +2735,21 @@ func jalan_grid_fizik(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 2
 	if inp == null:
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
-	var dist: float = bot._pemain.global_position.distance_to(sasaran)
-	var size := cell_size_for_distance(dist)
-	var path: Array = []
-	var size_guna := size
-	for sz in [size, 16, 8, 4]:
-		if sz < size:
-			continue
-		path = astar_path(bot._pemain.global_position, sasaran, sz, true, false)
-		if not path.is_empty():
-			size_guna = sz
-			break
-	if path.is_empty():
-		for sz in [8, 4]:
-			if sz == size_guna:
-				continue
-			path = astar_path(bot._pemain.global_position, sasaran, sz, true, false)
-			if not path.is_empty():
-				size_guna = sz
-				break
-	if path.is_empty():
-		if _debug_grid and bot.has_method("_log"):
-			bot._log("Grid tiada laluan ke %s; cuba terus." % nama)
-		_nav_log("pergi_ke dari (%.0f, %.0f) ke %s waypoint=0 (terus) fasa=cari_laluan" % [bot._pemain.global_position.x, bot._pemain.global_position.y, nama])
-		return await jalan_ke_fizik(sasaran, julat, maks_saat, nama)
-	if _debug_grid and bot.has_method("_log"):
-		bot._log("Grid %dpx %s: %d tile" % [size_guna, nama, path.size()])
-	_nav_log("pergi_ke dari (%.0f, %.0f) ke %s waypoint=%d fasa=cari_laluan" % [bot._pemain.global_position.x, bot._pemain.global_position.y, nama, path.size()])
-	var langkah: Array = []
-	var step_langkah := 1 if path.size() < 40 else maxi(1, 16 / maxi(size_guna, 1))
-	if step_langkah > 1 and not di_base():
-		for pt in path:
-			if dekat_kotak_base(pt):
-				step_langkah = 1
-				break
-	var i := 0
-	while i < path.size():
-		langkah.append(path[i])
-		i += step_langkah
-	if langkah.is_empty() or langkah.back() != path.back():
-		langkah.append(path.back())
-	_debug_set(langkah, path, "GRID")
-	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
-	var gen := _gen_bot()
-	var gate = bot.get("_gate")
-	_debug_dalam_laluan = true
-	for pt in langkah:
-		if _dibatalkan(gen):
-			_debug_dalam_laluan = false
-			inp.lepas_semua_wasd()
-			_debug_selesai()
-			return false
-		if bot._pemain == null or not is_instance_valid(bot._pemain):
-			_debug_dalam_laluan = false
-			_debug_selesai()
-			return false
-		if Time.get_ticks_msec() >= akhir:
-			break
-		if berhenti_gate and gate != null and is_instance_valid(gate) and bool(gate.get("player_in_range")):
-			break
-		if bot._pemain.global_position.distance_to(sasaran) <= julat:
-			break
-		var sebelum: Vector2 = bot._pemain.global_position
-		await jalan_ke_simple(pt, 4.0, 2.2, berhenti_gate)
-		inp.lepas_semua_wasd()
-		await bot.get_tree().physics_frame
-		if berhenti_gate and gate != null and is_instance_valid(gate) and bool(gate.get("player_in_range")):
-			break
-		if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sebelum) < 1.0:
-			await jalan_ke_simple(pt, 4.0, 1.0, berhenti_gate)
-			inp.lepas_semua_wasd()
-	_debug_dalam_laluan = false
+	var akhir_ms: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var pos0: Vector2 = bot._pemain.global_position
+	if pos0.distance_to(sasaran) <= julat:
+		_lepas_semua()
+		_debug_selesai()
+		return true
+	_nav_log("pergi_ke dari (%.0f, %.0f) ke %s mod=fizik fasa=cari_laluan A* grid" % [pos0.x, pos0.y, nama])
+	var res: Dictionary = await _jalan_fizik_ke_titik(sasaran, julat, akhir_ms, nama, berhenti_gate)
 	inp.lepas_semua_wasd()
 	_debug_selesai()
-	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
+	if bool(res.get("ok", false)):
+		return true
+	if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 1.0:
+		return true
+	return false
 
 # ---- GRID ASTEROID (GridNavigasi cari_laluan + cache) ----
 func _versi_grid() -> int:
@@ -2401,8 +2801,8 @@ func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float 
 				_path_cache[key] = path
 			if path.size() == 0:
 				if _debug_grid and bot.has_method("_log"):
-					bot._log("Grid asteroid tiada laluan ke %s; cuba terus." % nama)
-				return await jalan_ke_fizik(sasaran, julat, minf(8.0, float(akhir - Time.get_ticks_msec()) / 1000.0), nama)
+					bot._log("Grid asteroid tiada laluan ke %s; guna A* fizik." % nama)
+				return await jalan_grid_fizik(sasaran, julat, minf(8.0, float(akhir - Time.get_ticks_msec()) / 1000.0), nama)
 			if _debug_grid and cuba_reroute == 0 and bot.has_method("_log"):
 				bot._log("Grid asteroid %s: %d titik" % [nama, path.size()])
 			var wp_asteroid: Array = []
@@ -2450,8 +2850,8 @@ func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float 
 		_debug_selesai()
 		return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
 	if _debug_grid and bot.has_method("_log"):
-		bot._log("Grid asteroid tiada; cuba terus ke %s." % nama)
-	return await jalan_ke_fizik(sasaran, julat, maks_saat, nama)
+		bot._log("Grid asteroid tiada; guna A* fizik ke %s." % nama)
+	return await jalan_grid_fizik(sasaran, julat, maks_saat, nama)
 
 func boleh_capai_asteroid(sasaran: Vector2) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):

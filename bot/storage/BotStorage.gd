@@ -19,6 +19,15 @@ func _init(b: Node) -> void:
 func reset_fasa() -> void:
 	_fasa = "idle"
 
+func _bot_dalam_asteroid() -> bool:
+	if bot == null or bot.bot_nav_storage == null:
+		return false
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	if not bot.bot_nav_storage.has_method("dalam_asteroid_fizik"):
+		return false
+	return bool(bot.bot_nav_storage.dalam_asteroid_fizik(bot._pemain.global_position))
+
 func perlu_storage() -> bool:
 	if Time.get_ticks_msec() / 1000.0 < _cooldown_hingga:
 		return false
@@ -79,7 +88,7 @@ func jalankan_state() -> String:
 	# Jika storage dalam base fizikal (termasuk base asteroid pemain) dan bot di luar, masuk dulu.
 	# Jika bot dalam base asteroid tetapi storage di luar, keluar dulu.
 	var s_dalam_fiz: bool = bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(pos)
-	var bot_dalam_fiz: bool = bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)
+	var bot_dalam_fiz: bool = (bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)) or _bot_dalam_asteroid()
 	if bot_dalam_fiz and not s_dalam_fiz and bot._di_base():
 		var di_botbase2: bool = bot.bot_gate != null and bot.bot_gate.has_method("_bot_di_botbase") and bool(bot.bot_gate.call("_bot_di_botbase"))
 		if not di_botbase2:
@@ -96,10 +105,10 @@ func jalankan_state() -> String:
 		var masuk0: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)
 		bot.bot_input_storage.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
-		if not bot._di_base() and not (bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)):
+		if not bot._di_base() and not _bot_dalam_asteroid() and not (bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)):
 			bot._log("Storage: gagal masuk base asteroid untuk %s" % nama)
 			return "gagal_jalan"
-		bot_dalam_fiz = bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)
+		bot_dalam_fiz = bot._di_base() or _bot_dalam_asteroid() or (bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position))
 	var tiba: bool = await bot.bot_nav_storage.pergi_ke(pos, {"julat": JARAK_DEKAT_STORAGE, "maks": 18.0, "label": "storage %s" % nama})
 	if not tiba:
 		# Offset adaptif (bukan posisi tetap): cuba pelbagai arah/jarak sehingga jumpa laluan sah.
@@ -137,10 +146,10 @@ func jalankan_state() -> String:
 		_cooldown_hingga = Time.get_ticks_msec() / 1000.0 + 15.0
 		bot._log("Storage: tiada perubahan pada %s; tandakan selesai." % nama)
 	# Semak sama ada masih ada storage asteroid perlu top-up.
-	if not bot._di_base():
+	if not bot._di_base() and not _bot_dalam_asteroid():
 		bot._log("Storage: balik gate")
 		var masuk: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)
-		if not masuk and not bot._di_base():
+		if not masuk and not bot._di_base() and not _bot_dalam_asteroid():
 			bot._log("Storage: gagal masuk gate")
 			return "gagal_jalan"
 	for s2 in _cari_storage_asteroid():

@@ -168,6 +168,21 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 	if not ke_angkasa and _dalam_bilik_gate(gate):
 		bot._log("Gate %s: bot sudah dalam base." % label)
 		return true
+	# Laluan kongsi BotNav: A* grid penuh ke zon interaksi pintu permanen,
+	# klik sekali, tunggu posisi berubah, cuba sekali lagi jika perlu.
+	var nav_k = bot.bot_nav_storage
+	if nav_k != null and nav_k.has_method("lintas_pintu") and nav_k.has_method("cari_pintu") and nav_k.has_method("ada_grid") and bool(nav_k.ada_grid()):
+		var info_k: Dictionary = nav_k.cari_pintu(Vector2.INF, not ke_angkasa)
+		if bool(info_k.get("ok", false)):
+			bot._log("Gate %s: guna laluan A* kongsi ke pintu permanen di (%.0f, %.0f)." % [label, gate.global_position.x, gate.global_position.y])
+			var ok_k: bool = await nav_k.lintas_pintu(Vector2.INF, not ke_angkasa, 20.0)
+			var pos_k: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else gate.global_position
+			if ok_k and _keadaan_gate_ok(ke_angkasa, gate):
+				bot._log("Gate %s: berjaya pos=(%.0f, %.0f)." % [label, pos_k.x, pos_k.y])
+				return true
+			bot._log("Gate %s: GAGAL lalu pintu permanen kongsi; pos=(%.0f, %.0f); modul kekal." % [label, pos_k.x, pos_k.y])
+			_lepas_input()
+			return false
 	bot._log("Gate %s: mula (gate utama %.0f, %.0f)." % [label, gate.global_position.x, gate.global_position.y])
 	var calon := _calon_titik_gate(ke_angkasa, gate)
 	var jarak_mula: float = bot._pemain.global_position.distance_to(gate.global_position)
