@@ -20,4 +20,11 @@
 - Jangan ubah logik singleplayer. Pengecualian: Storage multiplayer tak link ke perabot, pemain kena ambil manual ke bag dulu untuk craft.
 - Bot guna input pemain sebenar (WASD, klik), jangan set posisi atau teleport. Jangan ubah logik game, gate atau singleplayer. Logik bot yang dah berfungsi jangan dikacau. Ikut 3 meteor setiap lawatan, energy 50 ke bawah pergi charger hingga 100, energy 0 duduk sampai 30.
 - Kerja bot (chat bot) hanya boleh edit fail dalam kawasan bot: `bot/` (termasuk subfolder `lombong/` dan `smelter/`), `bot/bot_main.gd`, `bot/bot_main.tscn`. Jangan edit fail lain dalam repo, termasuk kod game, `server/`, `AGENTS.md` (kecuali diarahkan khas) atau fail chat server. Kalau nampak perubahan di luar kawasan bot, jangan sentuh dan laporkan kepada Wildan.
+
+## Elak regresi (bug baru pada feature lama)
+- Sebelum ubah, cari semua kod/fail yang dikongsi atau dipakai bersama. Contoh: panel inventory Player/Ship/Storage/Bag guna skrip yang sama; SaveManager; sistem shortcut; laluan multiplayer (MP). Ubah minimum sahaja. Jangan refactor dan jangan ubah logik yang tidak berkaitan.
+- Senaraikan feature lain yang guna kod atau fail yang sama sebelum buat perubahan. Semak kesan sampingan pada setiap feature itu.
+- Wajib jalankan ujian regresi untuk SEMUA sistem yang berkaitan dengan kod atau fail yang diubah — bukan feature baru sahaja. Contoh senarai di atas cuma contoh yang sering dikongsi; jangan terhad kepada senarai pendek. Contohnya: combat/Gun/peluru, mob/AI/Husk, craft dan build, mining/harvest, audio, UI/panel, save/load, shortcut, equipment, bot, SP dan MP. Jika feature yang terkesan belum ada ujian, tambah ujian headless untuknya.
+- Semak singleplayer (SP) dan multiplayer (MP) kekal sama. Multiplayer mesti guna logik singleplayer yang sama.
+- Dalam laporan akhir, senaraikan: fail yang diubah, ujian yang dijalankan dan lulus, serta risiko regresi yang tidak dapat diuji.
 - Jangan tukar model chat kecuali Wildan minta.
