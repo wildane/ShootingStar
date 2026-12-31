@@ -103,6 +103,9 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(overlay.hud_panel != null and overlay.hud_panel.visible,
 		"H1: panel HUD debug muncul bila Bot Path ON")
+	_semak(overlay.hud_panel.saiz_panel() == Vector2(292.0, 210.0)
+			and overlay.hud_panel.saiz_legend() == Vector2(204.0, 196.0),
+		"H1b: saiz tetap panel HUD 292x210 dan legend 204x196")
 	_semak(overlay.hud_panel != null and int(overlay.hud_panel.mouse_filter) == Control.MOUSE_FILTER_IGNORE
 		and overlay.hud_panel.get_child_count() == 0,
 		"H2: panel HUD tidak telan sentuhan (mouse_filter IGNORE)")

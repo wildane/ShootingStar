@@ -33,6 +33,10 @@ const LABEL_GRID: Array = [
 ]
 
 class HudDebug extends Control:
+	## Saiz tetap mengikut mockup HUD dan legend navigasi.
+	const PANEL_SIZE := Vector2(292.0, 210.0)
+	const LEGEND_SIZE := Vector2(204.0, 196.0)
+	const MARGIN := 24.0
 	const WARNA_GRID_HUD := {
 		"0": Color(0.20, 0.85, 0.80, 0.16),
 		"1": Color(0.38, 0.42, 0.48, 0.55),
@@ -57,15 +61,19 @@ class HudDebug extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	func saiz_panel() -> Vector2:
+		return PANEL_SIZE
+
+	func saiz_legend() -> Vector2:
+		return LEGEND_SIZE
+
 	func _draw() -> void:
 		if not bot_path_on:
 			return
-		var lebar: float = minf(size.x - 12.0, 420.0)
-		if lebar < 240.0:
-			lebar = maxf(size.x - 8.0, 200.0)
-		var x0: float = 6.0
-		var y0: float = 6.0
-		var tinggi: float = 236.0
+		var x0: float = MARGIN
+		var y0: float = MARGIN
+		var lebar: float = PANEL_SIZE.x
+		var tinggi: float = PANEL_SIZE.y
 		var latar := Color(0.03, 0.12, 0.14, 0.86)
 		var garis := Color(0.30, 0.85, 0.85, 0.85)
 		draw_rect(Rect2(x0, y0, lebar, tinggi), latar, true)
@@ -74,8 +82,11 @@ class HudDebug extends Control:
 		var bot := str(data.get("bot", "-"))
 		if bot == "":
 			bot = "-"
-		draw_string(f, Vector2(x0 + 10, y0 + 18), "BOT DEBUG", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.65, 0.93, 0.95))
-		draw_string(f, Vector2(x0 + 10, y0 + 36), bot, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1))
+		# Tajuk satu baris: BOT DEBUG  PesaTheBot
+		var tajuk := "BOT DEBUG"
+		draw_string(f, Vector2(x0 + 10, y0 + 20), tajuk, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.65, 0.93, 0.95))
+		var x_nama: float = x0 + 10.0 + f.get_string_size(tajuk, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 12.0
+		draw_string(f, Vector2(x_nama, y0 + 20), bot, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1))
 		var modul := str(data.get("modul", data.get("fasa_bot", "-"))).to_lower()
 		if modul == "":
 			modul = "-"
@@ -85,22 +96,31 @@ class HudDebug extends Control:
 		var modul_teks := modul.to_upper()
 		if fasa != "" and fasa != "-":
 			modul_teks += " > " + fasa.to_upper()
-		draw_string(f, Vector2(x0 + 10, y0 + 58), "MODULE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.6, 0.8, 0.82))
-		draw_string(f, Vector2(x0 + 10, y0 + 76), modul_teks, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.9, 0.3))
-		draw_string(f, Vector2(x0 + lebar - 110, y0 + 58), "STATE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.6, 0.8, 0.82))
-		draw_string(f, Vector2(x0 + lebar - 110, y0 + 76), modul, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.98, 0.98))
+		var y_label: float = y0 + 47.0
+		var y_nilai: float = y0 + 62.0
+		draw_string(f, Vector2(x0 + 10, y_label), "MODULE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.6, 0.8, 0.82))
+		draw_string(f, Vector2(x0 + 10, y_nilai), modul_teks, HORIZONTAL_ALIGNMENT_LEFT, lebar - 130, 15, Color(1.0, 0.9, 0.3))
+		var x_state: float = x0 + lebar - 120.0
+		draw_string(f, Vector2(x_state, y_label), "STATE", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.6, 0.8, 0.82))
+		draw_string(f, Vector2(x_state, y_nilai), modul, HORIZONTAL_ALIGNMENT_LEFT, lebar - 130, 13, Color(0.85, 0.98, 0.98))
 		var target := str(data.get("target", "-"))
 		var pos_t = data.get("pos", [])
 		var pos_teks := "-"
 		if typeof(pos_t) == TYPE_ARRAY and (pos_t as Array).size() >= 2:
 			pos_teks = "%d, %d" % [int(float(pos_t[0])), int(float(pos_t[1]))]
-		draw_string(f, Vector2(x0 + 10, y0 + 96), "Target: %s" % target, HORIZONTAL_ALIGNMENT_LEFT, lebar - 20, 10, Color(0.92, 0.98, 0.98))
-		draw_string(f, Vector2(x0 + 10, y0 + 110), "Pos: %s" % pos_teks, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.92, 0.98, 0.98))
+		draw_string(f, Vector2(x0 + 10, y0 + 84), "Target: %s" % target, HORIZONTAL_ALIGNMENT_LEFT, lebar - 20, 10, Color(0.92, 0.98, 0.98))
 		var pintu_arah := str(data.get("pintu_arah", ""))
 		if pintu_arah == "":
 			pintu_arah = "-"
-		draw_string(f, Vector2(x0 + 10, y0 + 124), "Fasa: %s   Pintu: %s" % [fasa if fasa != "" else "-", pintu_arah], HORIZONTAL_ALIGNMENT_LEFT, lebar - 20, 9, Color(0.82, 0.94, 0.94))
-		# Bar vital
+		var fasa_teks: String = fasa if fasa != "" else "-"
+		var y_pos: float = y0 + 102.0
+		draw_string(f, Vector2(x0 + 10, y_pos), "Pos", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.92, 0.98, 0.98))
+		draw_string(f, Vector2(x0 + 50, y_pos), pos_teks, HORIZONTAL_ALIGNMENT_LEFT, 90, 9, Color(0.92, 0.98, 0.98))
+		draw_string(f, Vector2(x0 + 149, y_pos), "Fasa", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.92, 0.98, 0.98))
+		draw_string(f, Vector2(x0 + 178, y_pos), fasa_teks, HORIZONTAL_ALIGNMENT_LEFT, 10, 9, Color(0.92, 0.98, 0.98))
+		draw_string(f, Vector2(x0 + 189, y_pos), "Pintu", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.92, 0.98, 0.98))
+		draw_string(f, Vector2(x0 + 220, y_pos), pintu_arah, HORIZONTAL_ALIGNMENT_LEFT, lebar - 230, 9, Color(0.92, 0.98, 0.98))
+		# Lima bar vital nipis, baris 14 px; TOOL di bawah tanpa bar.
 		var vital: Dictionary = data.get("vital", {}) if typeof(data.get("vital", {})) == TYPE_DICTIONARY else {}
 		var baris := [
 			["HP", float(vital.get("hp", 0)), float(vital.get("max_hp", 100)), Color(1.0, 0.30, 0.30)],
@@ -108,51 +128,59 @@ class HudDebug extends Control:
 			["HUNGER", float(vital.get("hunger", 0)), float(vital.get("max_hunger", 100)), Color(1.0, 0.55, 0.15)],
 			["THIRSTY", float(vital.get("thirsty", 0)), float(vital.get("max_thirsty", 100)), Color(0.25, 0.65, 1.0)],
 			["OXYGEN", float(vital.get("oxygen", 0)), float(vital.get("max_oxygen", 100)), Color(0.2, 0.95, 0.95)],
-			["TOOL", float(vital.get("tool", 0)), float(vital.get("tool_max", 0)), Color(0.35, 0.95, 0.45)],
 		]
-		var y: float = y0 + 140.0
+		var y: float = y0 + 112.0
+		var bx: float = x0 + 72.0
+		var bw: float = lebar - 151.0
 		for b in baris:
 			var nama := str(b[0])
 			var nilai := float(b[1])
 			var maks := float(b[2])
 			var warna: Color = b[3]
-			draw_string(f, Vector2(x0 + 10, y + 10), nama, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.78, 0.9, 0.9))
-			var bx: float = x0 + 62.0
-			var bw: float = maxf(lebar - 140.0, 80.0)
-			draw_rect(Rect2(bx, y, bw, 10), Color(0.12, 0.16, 0.18, 0.9), true)
+			draw_string(f, Vector2(x0 + 10, y + 8), nama, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.78, 0.9, 0.9))
+			draw_rect(Rect2(bx, y, bw, 8), Color(0.12, 0.16, 0.18, 0.9), true)
 			var nisbah: float = 0.0 if maks <= 0.0 else clampf(nilai / maks, 0.0, 1.0)
 			if nisbah > 0.0:
-				draw_rect(Rect2(bx, y, bw * nisbah, 10), warna, true)
+				draw_rect(Rect2(bx, y, bw * nisbah, 8), warna, true)
 			var teks_nilai := ("%d/%d" % [int(nilai), int(maks)]) if maks > 0.0 else "-"
-			draw_string(f, Vector2(bx + bw + 6.0, y + 10), teks_nilai, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.95, 0.98, 0.98))
-			y += 15.0
-		# Legend kecil bawah kiri (grid + path)
-		var ly: float = maxf(size.y - 232.0, y + 16.0)
-		var lx: float = 6.0
-		draw_rect(Rect2(lx, ly, 168.0, 222.0), Color(0.03, 0.10, 0.12, 0.82), true)
-		draw_rect(Rect2(lx, ly, 168.0, 222.0), Color(0.25, 0.65, 0.65, 0.8), false, 1.0)
-		draw_string(f, Vector2(lx + 6, ly + 14), "LEGEND NAVIGASI", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.7, 0.95, 0.95))
-		var ly2: float = ly + 26.0
+			draw_string(f, Vector2(bx + bw + 7.0, y + 8), teks_nilai, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.95, 0.98, 0.98))
+			y += 14.0
+		var tool := float(vital.get("tool", 0))
+		var tool_maks := float(vital.get("tool_max", 0))
+		var teks_tool := ("%d/%d" % [int(tool), int(tool_maks)]) if tool_maks > 0.0 else "-"
+		draw_string(f, Vector2(x0 + 10, y0 + 193), "TOOL", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.78, 0.9, 0.9))
+		draw_string(f, Vector2(bx, y0 + 193), teks_tool, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.95, 0.98, 0.98))
+		# Legend navigasi tetap 204 x 196 di bawah kiri.
+		var lx: float = MARGIN
+		var ly: float = size.y - LEGEND_SIZE.y - MARGIN
+		draw_rect(Rect2(lx, ly, LEGEND_SIZE.x, LEGEND_SIZE.y), Color(0.03, 0.10, 0.12, 0.82), true)
+		draw_rect(Rect2(lx, ly, LEGEND_SIZE.x, LEGEND_SIZE.y), Color(0.25, 0.65, 0.65, 0.8), false, 1.0)
+		draw_string(f, Vector2(lx + 10, ly + 19), "LEGEND NAVIGASI", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.7, 0.95, 0.95))
+		var row_y: float = ly + 30.0
 		for item in LABEL_GRID_HUD:
 			var kod := str(item[0])
 			var w: Color = WARNA_GRID_HUD.get(kod, Color(0.5, 0.5, 0.5, 0.5))
-			draw_rect(Rect2(lx + 8.0, ly2 - 8.0, 10.0, 10.0), w, true)
-			draw_rect(Rect2(lx + 8.0, ly2 - 8.0, 10.0, 10.0), Color(1, 1, 1, 0.35), false, 1.0)
-			draw_string(f, Vector2(lx + 24.0, ly2), str(item[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
-			ly2 += 15.0
-		draw_line(Vector2(lx + 8.0, ly2 - 2.0), Vector2(lx + 34.0, ly2 - 2.0), WARNA_LALUAN_HUD, 2.0, true)
-		draw_string(f, Vector2(lx + 40.0, ly2 + 1.0), "Laluan waypoint", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
-		ly2 += 15.0
-		draw_line(Vector2(lx + 16.0, ly2 - 8.0), Vector2(lx + 26.0, ly2 - 8.0), WARNA_SEL_HUD, 2.0, true)
-		draw_line(Vector2(lx + 26.0, ly2 - 8.0), Vector2(lx + 26.0, ly2 + 1.0), WARNA_SEL_HUD, 2.0, true)
-		draw_line(Vector2(lx + 26.0, ly2 + 1.0), Vector2(lx + 16.0, ly2 + 1.0), WARNA_SEL_HUD, 2.0, true)
-		draw_line(Vector2(lx + 16.0, ly2 + 1.0), Vector2(lx + 16.0, ly2 - 8.0), WARNA_SEL_HUD, 2.0, true)
-		draw_string(f, Vector2(lx + 40.0, ly2 + 1.0), "Pusat sel", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
-		ly2 += 14.0
-		draw_circle(Vector2(lx + 14.0, ly2 - 4.0), 3.0, WARNA_PINTU_LUAR_HUD)
-		draw_circle(Vector2(lx + 28.0, ly2 - 4.0), 3.0, WARNA_PINTU_TENGAH_HUD)
-		draw_circle(Vector2(lx + 42.0, ly2 - 4.0), 3.0, WARNA_PINTU_DALAM_HUD)
-		draw_string(f, Vector2(lx + 54.0, ly2 + 1.0), "Pintu L/T/D", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
+			draw_rect(Rect2(lx + 10.0, row_y, 11.0, 11.0), w, true)
+			draw_rect(Rect2(lx + 10.0, row_y, 11.0, 11.0), Color(1, 1, 1, 0.35), false, 1.0)
+			draw_string(f, Vector2(lx + 29.0, row_y + 9.0), str(item[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
+			row_y += 15.0
+		draw_line(Vector2(lx + 10.0, row_y + 5.5), Vector2(lx + 21.0, row_y + 5.5), WARNA_LALUAN_HUD, 2.0, true)
+		draw_string(f, Vector2(lx + 29.0, row_y + 9.0), "Laluan waypoint", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
+		row_y += 15.0
+		var px0: float = lx + 11.0
+		var py0: float = row_y + 1.0
+		var px1: float = lx + 20.0
+		var py1: float = row_y + 10.0
+		draw_line(Vector2(px0, py0), Vector2(px1, py0), WARNA_SEL_HUD, 1.5, true)
+		draw_line(Vector2(px1, py0), Vector2(px1, py1), WARNA_SEL_HUD, 1.5, true)
+		draw_line(Vector2(px1, py1), Vector2(px0, py1), WARNA_SEL_HUD, 1.5, true)
+		draw_line(Vector2(px0, py1), Vector2(px0, py0), WARNA_SEL_HUD, 1.5, true)
+		draw_string(f, Vector2(lx + 29.0, row_y + 9.0), "Pusat sel", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
+		row_y += 15.0
+		draw_circle(Vector2(lx + 13.5, row_y + 5.5), 2.2, WARNA_PINTU_LUAR_HUD)
+		draw_circle(Vector2(lx + 19.5, row_y + 5.5), 2.2, WARNA_PINTU_TENGAH_HUD)
+		draw_circle(Vector2(lx + 25.5, row_y + 5.5), 2.2, WARNA_PINTU_DALAM_HUD)
+		draw_string(f, Vector2(lx + 29.0, row_y + 9.0), "Pintu L/T/D", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.9, 0.96, 0.96))
 
 var _data: Dictionary = {}
 var hud_panel: HudDebug = null
@@ -210,6 +238,8 @@ func teks_panel() -> Dictionary:
 		"pos": _data.get("pos", []),
 		"vital": vital,
 		"grid": _data.get("grid", {}),
+		"saiz_panel": hud_panel.saiz_panel() if hud_panel != null and is_instance_valid(hud_panel) else HudDebug.PANEL_SIZE,
+		"saiz_legend": hud_panel.saiz_legend() if hud_panel != null and is_instance_valid(hud_panel) else HudDebug.LEGEND_SIZE,
 		"mouse_filter": int(hud_panel.mouse_filter) if hud_panel != null and is_instance_valid(hud_panel) else -1,
 	}
 
