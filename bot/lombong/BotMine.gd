@@ -166,7 +166,7 @@ func mine_di_angkasa() -> String:
 				var sas_ronda: Vector2 = titik_ronda[ronda_i % titik_ronda.size()]
 				ronda_i += 1
 				bot._log("Tiada meteorit; bergerak ronda cari meteorit (%.0f, %.0f)" % [sas_ronda.x, sas_ronda.y])
-				await bot.bot_nav_lombong.jalan_grid(sas_ronda, 18.0, 4.0, "ronda meteorit")
+				await bot.bot_nav_lombong.pergi_ke(sas_ronda, {"julat": 18.0, "maks": 4.0, "label": "ronda meteorit"})
 				await bot.get_tree().physics_frame
 				continue
 		else:
@@ -182,7 +182,7 @@ func pergi_dan_lombong(id_met: String) -> bool:
 	if met == null:
 		return false
 	var titik_mine := met.global_position
-	var tiba: bool = await bot.bot_nav_lombong.jalan_grid(titik_mine, bot.JARAK_SENTUH, 14.0, "meteorit %s" % id_met)
+	var tiba: bool = await bot.bot_nav_lombong.pergi_ke(titik_mine, {"julat": bot.JARAK_SENTUH, "maks": 14.0, "label": "meteorit %s" % id_met})
 	if not tiba:
 		met = meteorit(id_met)
 		if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
@@ -336,7 +336,7 @@ func tick() -> String:
 			_fasa = "mine_loop"
 			_sasaran_met = ""
 			return "jalan"
-		var tiba: bool = await bot.bot_nav_lombong.jalan_grid(met.global_position, bot.JARAK_SENTUH, 2.0, "meteorit %s" % _sasaran_met)
+		var tiba: bool = await bot.bot_nav_lombong.pergi_ke(met.global_position, {"julat": bot.JARAK_SENTUH, "maks": 2.0, "label": "meteorit %s" % _sasaran_met})
 		bot.bot_input_lombong.lepas_semua_wasd()
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			return "dibatalkan"
@@ -435,7 +435,7 @@ func tick() -> String:
 			return "jalan"
 		return "jalan"
 	if _fasa == "ronda":
-		var tiba2: bool = await bot.bot_nav_lombong.jalan_grid(_ronda_sasaran, 18.0, 2.0, "ronda meteorit")
+		var tiba2: bool = await bot.bot_nav_lombong.pergi_ke(_ronda_sasaran, {"julat": 18.0, "maks": 2.0, "label": "ronda meteorit"})
 		bot.bot_input_lombong.lepas_semua_wasd()
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			return "dibatalkan"

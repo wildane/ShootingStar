@@ -19,6 +19,7 @@ const BotNavPulihScript := preload("res://bot/pulih/BotNavPulih.gd")
 const BotPulihScript := preload("res://bot/pulih/BotPulih.gd")
 const BotInputAsteroidScript := preload("res://bot/asteroid/BotInputAsteroid.gd")
 const BotNavAsteroidScript := preload("res://bot/asteroid/BotNavAsteroid.gd")
+const BotNavEngineScript := preload("res://bot/nav/BotNav.gd")
 const BotNavPilihScript := preload("res://bot/asteroid/BotNavPilih.gd")
 const BotInputStorageScript := preload("res://bot/storage/BotInputStorage.gd")
 const BotNavStorageScript := preload("res://bot/storage/BotNavStorage.gd")
@@ -120,6 +121,7 @@ var bot_nav_pulih
 var bot_pulih
 var bot_input_asteroid
 var bot_nav_asteroid
+var bot_nav_engine
 var bot_input_storage
 var bot_nav_storage
 var bot_nav_lombong_asal
@@ -512,25 +514,26 @@ func _ready() -> void:
 	if not NetworkManager.debug_modul_server_update.is_connected(_on_debug_modul_server_update):
 		NetworkManager.debug_modul_server_update.connect(_on_debug_modul_server_update)
 	bot_input_lombong = BotInputLombongScript.new(self)
-	bot_nav_lombong = BotNavLombongScript.new(self)
+	bot_nav_engine = BotNavEngineScript.new(self)
+	bot_nav_lombong = BotNavLombongScript.new(self, bot_nav_engine)
 	bot_mine = BotMineScript.new(self)
 	bot_gate = BotGateScript.new(self)
 	bot_input_energi = BotInputEnergiScript.new(self)
-	bot_nav_energi = BotNavEnergiScript.new(self)
+	bot_nav_energi = BotNavEnergiScript.new(self, bot_nav_engine)
 	bot_energy = BotEnergyScript.new(self)
 	bot_input_smelter = BotInputSmelterScript.new(self)
-	bot_nav_smelter = BotNavSmelterScript.new(self)
+	bot_nav_smelter = BotNavSmelterScript.new(self, bot_nav_engine)
 	bot_craft = BotCraftScript.new(self)
 	bot_input_pulih = BotInputPulihScript.new(self)
-	bot_nav_pulih = BotNavPulihScript.new(self)
+	bot_nav_pulih = BotNavPulihScript.new(self, bot_nav_engine)
 	bot_pulih = BotPulihScript.new(self)
 	bot_input_asteroid = BotInputAsteroidScript.new(self)
-	bot_nav_asteroid = BotNavAsteroidScript.new(self)
+	bot_nav_asteroid = BotNavAsteroidScript.new(self, bot_nav_engine)
 	# Guna pemilih nav: asteroid bila grid ada, jika tidak kekalkan lombong.
 	bot_nav_lombong_asal = bot_nav_lombong
 	bot_nav_lombong = BotNavPilihScript.new(self, bot_nav_lombong_asal, bot_nav_asteroid)
 	bot_input_storage = BotInputStorageScript.new(self)
-	bot_nav_storage = BotNavStorageScript.new(self)
+	bot_nav_storage = BotNavStorageScript.new(self, bot_nav_engine)
 	_debug_nav = {
 		"lombong": bot_nav_lombong_asal,
 		"asteroid": bot_nav_asteroid,
@@ -1243,15 +1246,10 @@ func _tick_bot() -> void:
 			if rt == "siap" or rt == "tiada_air" or rt == "gagal_jalan" or rt == "gagal_keluar_gate" or rt == "gagal_ambil" or rt == "storage_hilang":
 				_state_bot = "pilih"
 		"menunggu":
-			await _tunggu(0.25)
-			if _nav_dibatalkan(gen_tick):
-				_hentikan_semua_wasd()
-				_state_bot = "pilih"
-				return
-			if not mod_npc:
-				_state_bot = "pilih"
-				_guard_state = ""
-				_log("Anti-loop: keluar dari menunggu; cuba semula state relevan.")
+			# Anti-loop ringkas: jangan tunggu; pilih state/target lain terus.
+			_state_bot = "pilih"
+			_guard_state = ""
+			_log("Anti-loop: lompat state menunggu; cuba state/target lain.")
 		_:
 			var r3: String = await bot_mine.tick()
 			if _nav_dibatalkan(gen_tick):
@@ -1281,7 +1279,7 @@ func _pilih_state() -> String:
 			_log("NPC pilih mine: tenaga=%.0f pos=(%.0f,%.0f)" % [
 				tenaga(), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
 			return "mine"
-		return "menunggu"
+		return _pilih_semula_anti_loop()
 	if tenaga() <= 0.0:
 		return "energi"
 	if tenaga() <= TENAGA_KE_CHARGER and not _guard_state_disekat("energi"):
@@ -1312,9 +1310,9 @@ func _pilih_state() -> String:
 		_log("Pilih mine: di_base=%s tenaga=%.0f output=%d/%d pos=(%.0f,%.0f)" % [_di_base(), tenaga(), kira_output_steel(), SASARAN_STEEL, _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
 		return "mine"
 	# Semua state sebenar disekat sementara oleh anti-loop: jangan duduk diam,
-	# cuba semula state yang relevan (pulih/energi/mine).
+	# cuba semula state yang relevan (pulih/energi/mine). Tiada state "menunggu".
 	if _guard_sekat.is_empty():
-		return "menunggu"
+		return "mine"
 	return _pilih_semula_anti_loop()
 
 func gate_ke(ke_angkasa: bool) -> void:

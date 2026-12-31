@@ -82,7 +82,7 @@ func cas_di_stesen(sasaran: float, sebab: String) -> void:
 		tenaga(), tenaga_maks(), sebab, pos.x, pos.y, sasaran])
 	var gagal_jalan := 0
 	if bot._pemain != null and bot._pemain.global_position.distance_to(pos) > bot.JARAK_CAS:
-		var tiba: bool = await bot.bot_nav_energi.jalan_ke(sasaran_jalan, 4.0, 20.0, "stesen cas")
+		var tiba: bool = await bot.bot_nav_energi.pergi_ke(sasaran_jalan, {"julat": 4.0, "maks": 20.0, "label": "stesen cas"})
 		if not tiba:
 			gagal_jalan += 1
 			bot._log("Belum sampai stesen cas (jarak %.0f); cuba tunggu di sini (%d)." % [
@@ -96,7 +96,7 @@ func cas_di_stesen(sasaran: float, sebab: String) -> void:
 			if jarak > bot.JARAK_CAS + 6.0:
 				gelung_tunggu += 1
 				bot._log("Belum dalam radius cas (jarak %.0f); cuba jalan semula (%d)." % [jarak, gelung_tunggu])
-				var tiba2: bool = await bot.bot_nav_energi.jalan_ke(sasaran_jalan, 4.0, 8.0, "stesen cas")
+				var tiba2: bool = await bot.bot_nav_energi.pergi_ke(sasaran_jalan, {"julat": 4.0, "maks": 8.0, "label": "stesen cas"})
 				bot.bot_input_energi.lepas_semua_wasd()
 				if not tiba2:
 					gagal_jalan += 1

@@ -188,7 +188,7 @@ func _klik_gate() -> bool:
 	return bot._pemain != null and bot._pemain.global_position.distance_to(pos_sebelum) > 40.0
 
 func _jalan_ke_titik(sasaran: Vector2, julat: float, maks_saat: float, label: String) -> bool:
-	return await bot.bot_nav_pulih.jalan_grid(sasaran, julat, maks_saat, label, true)
+	return await bot.bot_nav_pulih.pergi_ke(sasaran, {"julat": julat, "maks": maks_saat, "label": label, "berhenti_gate": true})
 
 func _pastikan_di_julat_gate(sasaran: Vector2, label: String) -> bool:
 	var gate := _cari_gate()
@@ -241,7 +241,7 @@ func pulih_state_base() -> bool:
 			var sasaran_jauh := Vector2(141.0, 160.0)
 			# Guna navigasi terus (bukan grid tile-by-tile) supaya pemulihan
 			# jauh tidak tersekat berpuluh minit. Ulang setiap tick sehingga dekat.
-			var tiba: bool = await bot.bot_nav_pulih.jalan_ke(sasaran_jauh, 8.0, 15.0, "pulih jauh")
+			var tiba: bool = await bot.bot_nav_pulih.pergi_ke(sasaran_jauh, {"julat": 8.0, "maks": 15.0, "label": "pulih jauh"})
 			bot.bot_input_pulih.lepas_semua_wasd()
 			await bot.get_tree().physics_frame
 			return false

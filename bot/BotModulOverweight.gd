@@ -141,9 +141,7 @@ func jalankan() -> String:
 		return "tiada_storage"
 	if not await _pergi_ke_storage(s):
 		return "gagal_keluar_gate"
-	var tiba: bool = await bot.bot_nav_storage.jalan_grid(s.global_position, 72.0, 20.0, "storage overweight", false)
-	if not tiba:
-		tiba = await bot.bot_nav_storage.jalan_ke(s.global_position, 72.0, 8.0, "storage overweight")
+	var tiba: bool = await bot.bot_nav_storage.pergi_ke(s.global_position, {"julat": 72.0, "maks": 20.0, "label": "storage overweight"})
 	if not tiba:
 		bot._log("Overweight: gagal sampai storage.")
 		return "gagal_jalan"

@@ -297,15 +297,7 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
 	# Botbase utama: laluan ke gate Doorway sebenar (bukan pintu BuildGrid).
 	if _ada_gate_utama():
 		return await _guna_gate_utama(ke_angkasa)
-	# Botbase tanpa gate utama sah: kekalkan laluan gate modul lombong jika ada.
-	var di_botbase: bool = false
-	if bot.bot_gate != null and bot.bot_gate.has_method("_bot_di_botbase"):
-		di_botbase = bool(bot.bot_gate.call("_bot_di_botbase"))
-	elif bot.bot_gate != null and bot.bot_gate.has_method("adalah_botbase"):
-		di_botbase = bool(bot.bot_gate.call("adalah_botbase"))
-	if bot.bot_gate != null and di_botbase:
-		await bot.bot_gate.pergi_dan_guna_gate(ke_angkasa)
-		return bot._di_base() != ke_angkasa
+	# Tiada gate utama sah: guna lintas pintu 4 arah enjin nav.
 	cari_gate()
 	var nav = bot.bot_nav_storage
 	if nav == null:

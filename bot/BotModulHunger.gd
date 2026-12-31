@@ -106,9 +106,7 @@ func jalankan() -> String:
 		return "tiada_fillet"
 	if not await _pergi_ke_storage(s):
 		return "gagal_keluar_gate"
-	var tiba: bool = await bot.bot_nav_storage.jalan_grid(s.global_position, 72.0, 20.0, "storage hunger", false)
-	if not tiba:
-		tiba = await bot.bot_nav_storage.jalan_ke(s.global_position, 72.0, 8.0, "storage hunger")
+	var tiba: bool = await bot.bot_nav_storage.pergi_ke(s.global_position, {"julat": 72.0, "maks": 20.0, "label": "storage hunger"})
 	if not tiba:
 		return "gagal_jalan"
 	bot.bot_input_storage.lepas_semua_wasd()
@@ -145,9 +143,7 @@ func jalankan() -> String:
 		if not bot._di_base():
 			return "gagal_masuk_gate"
 	var titik: Vector2 = k.global_position + Vector2(0.0, 18.0)
-	var tiba2: bool = await bot.bot_nav_storage.jalan_grid(titik, 10.0, 20.0, "kitchen", false)
-	if not tiba2:
-		tiba2 = await bot.bot_nav_storage.jalan_ke(titik, 10.0, 8.0, "kitchen")
+	var tiba2: bool = await bot.bot_nav_storage.pergi_ke(titik, {"julat": 10.0, "maks": 20.0, "label": "kitchen"})
 	if not tiba2:
 		return "gagal_jalan"
 	bot.bot_input_storage.lepas_semua_wasd()

@@ -54,6 +54,16 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 func jalan_ke(sasaran: Vector2, julat: float = 3.0, maks_saat: float = 12.0, label: String = "") -> bool:
 	return await _nav().jalan_ke(sasaran, julat, maks_saat, label)
 
+func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
+	var n = _nav()
+	var o: Dictionary = opsyen.duplicate()
+	if _asal != null and not o.has("mod"):
+		if n == _asteroid and not _sasaran_dalam_asteroid(sasaran):
+			o["mod"] = "fizik"
+		elif n == _asteroid:
+			o["mod"] = "asteroid"
+	return await n.pergi_ke(sasaran, o)
+
 func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:
 	return await _nav().jalan_ke_simple(sasaran, julat, maks_saat, berhenti_gate)
 

@@ -100,9 +100,7 @@ func jalankan_state() -> String:
 			bot._log("Storage: gagal masuk base asteroid untuk %s" % nama)
 			return "gagal_jalan"
 		bot_dalam_fiz = bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)
-	var tiba: bool = await bot.bot_nav_storage.jalan_grid(pos, JARAK_DEKAT_STORAGE, 18.0, "storage %s" % nama, false)
-	if not tiba:
-		tiba = await bot.bot_nav_storage.jalan_ke(pos, JARAK_DEKAT_STORAGE, 8.0, "storage %s" % nama)
+	var tiba: bool = await bot.bot_nav_storage.pergi_ke(pos, {"julat": JARAK_DEKAT_STORAGE, "maks": 18.0, "label": "storage %s" % nama})
 	if not tiba:
 		# Offset adaptif (bukan posisi tetap): cuba pelbagai arah/jarak sehingga jumpa laluan sah.
 		for radius in [24.0, 48.0, 72.0]:
@@ -113,7 +111,7 @@ func jalankan_state() -> String:
 				var calon: Vector2 = pos + off
 				if not bot.bot_nav_storage.boleh_capai(calon):
 					continue
-				tiba = await bot.bot_nav_storage.jalan_grid(calon, 10.0, 10.0, "storage %s offset" % nama, false)
+				tiba = await bot.bot_nav_storage.pergi_ke(calon, {"julat": 10.0, "maks": 10.0, "label": "storage %s offset" % nama})
 				if tiba:
 					jumpa = true
 					break

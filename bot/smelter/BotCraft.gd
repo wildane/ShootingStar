@@ -99,7 +99,7 @@ func craft_steel_di_base() -> void:
 	bot._log("Top-up Steel: output=%d/%d, craft %d (besi=%d ais=%d)" % [output, bot.SASARAN_STEEL, minta, besi, ais])
 	var titik: Vector2 = bot._smelter.global_position + Vector2(0.0, 18.0)
 	bot._log("Jalan ke smelter (%.0f, %.0f) untuk craft %d Steel" % [titik.x, titik.y, minta])
-	await bot.bot_nav_smelter.jalan_ke(titik, 10.0, 12.0, "smelter")
+	await bot.bot_nav_smelter.pergi_ke(titik, {"julat": 10.0, "maks": 12.0, "label": "smelter"})
 	bot.bot_input_smelter.lepas_semua_wasd()
 	NetworkManager.smelter_aksi({"aksi": "pilih_resipi", "resipi": bot.RESIPI_STEEL, "kuantiti": minta})
 	await bot.get_tree().physics_frame

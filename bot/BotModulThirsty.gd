@@ -90,9 +90,7 @@ func jalankan() -> String:
 		return "tiada_air"
 	if not await _pergi_ke_storage(s):
 		return "gagal_keluar_gate"
-	var tiba: bool = await bot.bot_nav_storage.jalan_grid(s.global_position, 72.0, 20.0, "storage thirsty", false)
-	if not tiba:
-		tiba = await bot.bot_nav_storage.jalan_ke(s.global_position, 72.0, 8.0, "storage thirsty")
+	var tiba: bool = await bot.bot_nav_storage.pergi_ke(s.global_position, {"julat": 72.0, "maks": 20.0, "label": "storage thirsty"})
 	if not tiba:
 		return "gagal_jalan"
 	bot.bot_input_storage.lepas_semua_wasd()

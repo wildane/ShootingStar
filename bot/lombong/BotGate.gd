@@ -484,6 +484,13 @@ func _masuk_via_pintu_doorway() -> void:
 func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return
+	# Satu aliran gate: BotGateStorage urus gate utama (klik Doorway + tunggu
+	# state bertukar) dan base asteroid. Tiada lagi dua pelaksanaan berasingan.
+	if bot.bot_gate_storage != null and bot.bot_gate_storage.has_method("pergi_dan_guna_gate"):
+		await bot.bot_gate_storage.pergi_dan_guna_gate(ke_angkasa)
+		bot.bot_input_lombong.lepas_semua_wasd()
+		await bot.get_tree().physics_frame
+		return
 	if not ke_angkasa and bot._di_base():
 		bot._log("Bot sudah dalam base; tidak perlu masuk.")
 		return
