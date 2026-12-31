@@ -353,16 +353,16 @@ func _masuk_via_pintu_doorway() -> void:
 	else:
 		bot._log("Klik gate tiada kesan (masuk); posisi masih (%.0f, %.0f)" % [bot._pemain.global_position.x, bot._pemain.global_position.y])
 
-func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
+func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
-		return
+		return false
 	# Satu aliran gate: BotGateStorage urus gate utama (klik Doorway + tunggu
 	# state bertukar) dan base asteroid. Tiada lagi dua pelaksanaan berasingan.
 	if bot.bot_gate_storage != null and bot.bot_gate_storage.has_method("pergi_dan_guna_gate"):
-		await bot.bot_gate_storage.pergi_dan_guna_gate(ke_angkasa)
+		var ok: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(ke_angkasa)
 		bot.bot_input_lombong.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
-		return
+		return ok
 	# Semakan sudah melintas ikut posisi gate, bukan BaseState/AngkasaState.
 	var pos_now: Vector2 = bot._pemain.global_position
 	var gate_y := 186.0
@@ -370,10 +370,10 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		gate_y = (bot._gate as Node2D).global_position.y
 	if not ke_angkasa and pos_now.y > gate_y + 4.0:
 		bot._log("Bot sudah di sisi base; tidak perlu masuk.")
-		return
+		return true
 	if ke_angkasa and pos_now.y < gate_y - 4.0:
 		bot._log("Bot sudah di sisi angkasa; tidak perlu keluar.")
-		return
+		return true
 	var label := "keluar base" if ke_angkasa else "masuk base"
 	bot._log("Gate %s: mula" % label)
 	if ke_angkasa:
@@ -382,5 +382,4 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		await _masuk_via_pintu_doorway()
 	bot.bot_input_lombong.lepas_semua_wasd()
 	await bot.get_tree().physics_frame
-
-
+	return true

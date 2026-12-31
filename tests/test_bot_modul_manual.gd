@@ -56,6 +56,11 @@ class FakeCraft extends RefCounted:
 	func reset_fasa() -> void:
 		pass
 
+class FakeNavBlok extends RefCounted:
+	var dibersihkan := 0
+	func kosongkan_blacklist() -> void:
+		dibersihkan += 1
+
 var lulus := true
 
 func _semak(syarat: bool, mesej: String) -> void:
@@ -132,6 +137,15 @@ func _jalan() -> void:
 	await bm4._tick_bot()
 	_semak(not bool(pulih4.dalam_kapal) and str(bm4._state_bot) == "mine" and int(bm4.bot_mine.panggilan) == 1 and int(bm4.bot_craft.panggilan) == 0,
 		"4b: selepas keluar kapal bot kembali modul Mine (state=%s mine=%d craft=%d)" % [str(bm4._state_bot), int(bm4.bot_mine.panggilan), int(bm4.bot_craft.panggilan)])
+
+	# 5. Modul ditukar -> semua blacklist nav dibersihkan.
+	var bm5 = _bina_bot()
+	var navblok = FakeNavBlok.new()
+	bm5.bot_nav_lombong = navblok
+	bm5._debug_nav = {"lombong": navblok}
+	bm5._reset_fasa_state("energi")
+	_semak(int(navblok.dibersihkan) >= 1,
+		"5: tukar modul kosongkan semua blacklist nav (dipanggil=%d)" % int(navblok.dibersihkan))
 
 	print("LULUS=", lulus)
 	await get_tree().process_frame

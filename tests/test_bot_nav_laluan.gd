@@ -69,6 +69,45 @@ class InputUji extends RefCounted:
 	func lepas_semua_wasd() -> void:
 		tekan_wasd([])
 
+	func kunci_untuk_arah(arah: Vector2) -> Array:
+		if arah.length() < 0.01:
+			return []
+		var n := arah.normalized()
+		var k: Array = []
+		if n.x > 0.35:
+			k.append(KEY_D)
+		elif n.x < -0.35:
+			k.append(KEY_A)
+		if n.y > 0.35:
+			k.append(KEY_S)
+		elif n.y < -0.35:
+			k.append(KEY_W)
+		return k
+
+	func kunci_arah_lapan(arah: Vector2) -> Array:
+		if arah.length() < 0.01:
+			return []
+		var terbaik: Array = []
+		var dot_terbaik := -2.0
+		for i in 8:
+			var sudut := float(i) * PI / 4.0
+			var calon := Vector2.RIGHT.rotated(sudut)
+			var d := arah.normalized().dot(calon)
+			if d > dot_terbaik + 0.0001:
+				dot_terbaik = d
+				var k: Array = []
+				var c: Vector2 = calon
+				if c.x > 0.35:
+					k.append(KEY_D)
+				elif c.x < -0.35:
+					k.append(KEY_A)
+				if c.y > 0.35:
+					k.append(KEY_S)
+				elif c.y < -0.35:
+					k.append(KEY_W)
+				terbaik = k
+		return terbaik
+
 	func klik_dunia(pos_dunia: Vector2) -> void:
 		klik_bil += 1
 		klik_akhir = pos_dunia
@@ -131,6 +170,13 @@ class GridStubUji extends Node:
 
 	func tersekat_titik(_p: Vector2) -> bool:
 		return false
+
+class GridAsteroidUji extends Node:
+	var laluan: PackedVector2Array = PackedVector2Array()
+	func cari_laluan(_mula: Vector2, _sasaran: Vector2) -> PackedVector2Array:
+		return laluan
+	func versi_dinamik() -> int:
+		return 0
 
 class PintuPermanenUji extends StaticBody2D:
 	var player_in_range := false
@@ -343,6 +389,75 @@ func _uji_pintu_bina_auto() -> void:
 	_semak(inp.klik_bil == 0, "D5: pintu binaan dibuka automatik, tiada klik bot")
 	await _tutup_fx({"bot": bot, "akar": akar})
 
+func _jalan_asteroid_belakang(e, sasaran: Vector2, out: Dictionary) -> void:
+	out["hasil"] = await e.jalan_grid_asteroid(sasaran, 4.0, 5.0, "ringkas asteroid")
+	out["selesai"] = true
+
+func _uji_los_ringkas() -> void:
+	var akar := Node2D.new()
+	akar.name = "FxLos"
+	add_child(akar)
+	var fx := await _sedia_bot(akar, Vector2(0.0, 8.0))
+	var bot = fx["bot"]
+	var pemain: PlayerUji = fx["pemain"]
+	var nav = fx["nav"]
+	var e = nav._e()
+	await _tunggu(80)
+	# L1: laluan terbuka diringkaskan terus ke sasaran.
+	var raw := [Vector2(20.0, 8.0), Vector2(40.0, 8.0), Vector2(60.0, 8.0), Vector2(80.0, 8.0)]
+	var ringkas: Array = e._ringkaskan_laluan(raw, Vector2(120.0, 8.0))
+	_semak(ringkas.size() == 1 and (ringkas.back() as Vector2).distance_to(Vector2(120.0, 8.0)) <= 0.5,
+		"L1: laluan lurus terbuka diringkaskan terus ke sasaran (%d titik)" % ringkas.size())
+	# L2: beberapa ray pada jejari bot mengesan halangan luar garisan tengah.
+	var rintik := _badan(akar, Vector2(60.0, 14.0), Vector2(10.0, 8.0))
+	await _fizik(2)
+	_semak(not e._ada_los_lurus(Vector2(0.0, 8.0), Vector2(120.0, 8.0)),
+		"L2: beberapa ray pada jejari bot mengesan halangan luar garisan tengah")
+	rintik.queue_free()
+	await _fizik(2)
+	# L3: halangan mengekalkan bahagian A* yang memutar, ringkasan ikut LOS.
+	var dinding := _badan(akar, Vector2(60.0, 0.0), Vector2(16.0, 160.0))
+	await _fizik(2)
+	var raw2 := [Vector2(20.0, 8.0), Vector2(40.0, 8.0), Vector2(40.0, -100.0), Vector2(80.0, -100.0), Vector2(120.0, 8.0)]
+	var ringkas2: Array = e._ringkaskan_laluan(raw2, Vector2(120.0, 8.0))
+	var semua_los := true
+	var sebelum := Vector2(0.0, 8.0)
+	for p in ringkas2:
+		if not e._ada_los_lurus(sebelum, p as Vector2):
+			semua_los = false
+		sebelum = p as Vector2
+	_semak(ringkas2.size() < raw2.size() and ringkas2.size() >= 2
+			and (ringkas2.back() as Vector2).distance_to(Vector2(120.0, 8.0)) <= 0.5 and semua_los,
+		"L3: halangan mengekalkan A* sebahagian dan ringkasan ikut LOS (%d -> %d titik)" % [raw2.size(), ringkas2.size()])
+	dinding.queue_free()
+	await _fizik(2)
+	# L4: jalan_grid_asteroid guna laluan ringkas LOS.
+	var ibu := Node2D.new()
+	ibu.name = "AsteroidUji"
+	ibu.add_to_group("Asteroid")
+	akar.add_child(ibu)
+	var grid := GridAsteroidUji.new()
+	grid.name = "GridNavigasi"
+	grid.add_to_group("GridNavigasi")
+	ibu.add_child(grid)
+	grid.laluan = PackedVector2Array([Vector2(20.0, 8.0), Vector2(40.0, 8.0), Vector2(60.0, 8.0), Vector2(80.0, 8.0), Vector2(100.0, 8.0)])
+	await _fizik(2)
+	pemain.global_position = Vector2(0.0, 8.0)
+	var out := {"selesai": false, "hasil": false, "wp_maks": 0}
+	_jalan_asteroid_belakang(e, Vector2(100.0, 8.0), out)
+	while not bool(out.get("selesai", false)):
+		var snap: Dictionary = e.debug_snapshot()
+		var wp_ast = snap.get("waypoint", [])
+		if wp_ast is Array and (wp_ast as Array).size() > 0:
+			out["wp_maks"] = maxi(int(out.get("wp_maks", 0)), (wp_ast as Array).size())
+		await get_tree().physics_frame
+	_semak(bool(out.get("hasil", false)) and int(out.get("wp_maks", 0)) >= 1
+			and int(out.get("wp_maks", 0)) <= 2,
+		"L4: jalan_grid_asteroid guna laluan ringkas LOS (maks %d waypoint)" % int(out.get("wp_maks", 0)))
+	grid.queue_free()
+	ibu.queue_free()
+	await _tutup_fx(fx)
+
 func _bina_fx_pintu(nama: String, gagal_klik: int) -> Dictionary:
 	var akar := Node2D.new()
 	akar.name = nama
@@ -422,6 +537,7 @@ func _jalan() -> void:
 	get_window().size = Vector2i(1280, 720)
 	await _tunggu(40)
 	await _uji_dinding_tanpa_los()
+	await _uji_los_ringkas()
 	await _uji_pintu_bina_auto()
 	await _uji_pintu_permanen()
 	print("LULUS=%s" % str(lulus))

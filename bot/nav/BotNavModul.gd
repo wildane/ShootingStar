@@ -73,6 +73,12 @@ func reset_selepas_teleport() -> void:
 	debug_bersih()
 	_e().reset_selepas_teleport()
 
+func kosongkan_blacklist() -> void:
+	_e().kosongkan_blacklist()
+
+func keluarkan_blok_sasaran(sasaran: Vector2) -> void:
+	_e().keluarkan_blok_sasaran(sasaran)
+
 func grid_ready() -> void:
 	_e().grid_ready()
 

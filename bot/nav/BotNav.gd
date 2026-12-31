@@ -52,6 +52,7 @@ var _path_cache: Dictionary = {}
 var _versi_grid_cache: int = -1
 const NAV_CUBAAN_MAKS := 2
 const NAV_BLOK_MS := 60000
+const NAV_BLOK_MAKS := 3
 ## Anggaran kelajuan minimum bot untuk beri masa cukup pada satu cubaan A*.
 const KELAJUAN_LALUAN_MIN := 10.0
 ## Radius fizikal untuk semak halangan grid (lebih kurang radius badan bot).
@@ -145,13 +146,36 @@ func sasaran_diblok(sasaran: Vector2) -> bool:
 		return false
 	return true
 
+func kosongkan_blacklist() -> void:
+	_blok_sasaran.clear()
+	_cubaan_sasaran.clear()
+
+func keluarkan_blok_sasaran(sasaran: Vector2) -> void:
+	if sasaran == Vector2.INF:
+		return
+	var k := _kunci_sasaran(sasaran)
+	_blok_sasaran.erase(k)
+	_cubaan_sasaran.erase(k)
+
 func _catat_gagal_sasaran(sasaran: Vector2, label: String) -> void:
 	var k := _kunci_sasaran(sasaran)
 	var n := int(_cubaan_sasaran.get(k, 0)) + 1
 	_cubaan_sasaran[k] = n
 	_nav_log("gagal ke %s (%.0f, %.0f) cubaan=%d/%d" % [label, sasaran.x, sasaran.y, n, NAV_CUBAAN_MAKS])
 	if n >= NAV_CUBAAN_MAKS:
-		_blok_sasaran[k] = Time.get_ticks_msec() + NAV_BLOK_MS
+		var kini := Time.get_ticks_msec()
+		for k_l in _blok_sasaran.keys():
+			if kini >= int(_blok_sasaran[k_l]):
+				_blok_sasaran.erase(k_l)
+				_cubaan_sasaran.erase(k_l)
+		if not _blok_sasaran.has(k):
+			while _blok_sasaran.size() >= NAV_BLOK_MAKS:
+				var k_lama = _blok_sasaran.keys()[0]
+				_blok_sasaran.erase(k_lama)
+				_cubaan_sasaran.erase(k_lama)
+			_blok_sasaran[k] = kini + NAV_BLOK_MS
+		else:
+			_blok_sasaran[k] = kini + NAV_BLOK_MS
 		_nav_log("blacklist sasaran %s (%.0f, %.0f) %.0fs" % [label, sasaran.x, sasaran.y, float(NAV_BLOK_MS) / 1000.0])
 
 func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
@@ -2631,6 +2655,104 @@ func _slide_fizik(arah_halang: Vector2, had_ms: int = 180) -> bool:
 			return true
 	return false
 
+## Semak garis lurus bebas halangan dengan beberapa ray pada jejari bot.
+func _ada_los_lurus(mula: Vector2, akhir: Vector2, radius: float = -1.0) -> bool:
+	var seg := akhir - mula
+	if seg.length() <= 0.5:
+		return true
+	var ruang := ruang_fizik()
+	if ruang == null:
+		return false
+	var r: float = JEJARI_FIZIK_GRID if radius < 0.0 else radius
+	var n := seg.normalized()
+	var perp := Vector2(-n.y, n.x)
+	var exclude: Array = []
+	if bot._pemain is CollisionObject2D:
+		exclude.append((bot._pemain as CollisionObject2D).get_rid())
+	for off in [-r, -r * 0.5, 0.0, r * 0.5, r]:
+		var o: Vector2 = perp * float(off)
+		var q := PhysicsRayQueryParameters2D.create(mula + o, akhir + o, bot.MASK_HALANGAN)
+		q.collide_with_areas = false
+		q.collide_with_bodies = true
+		q.exclude = exclude
+		if not ruang.intersect_ray(q).is_empty():
+			return false
+	return true
+
+## Ringkaskan laluan A*: dari posisi semasa, ambil waypoint paling jauh yang
+## ada garis lurus bebas halangan, langkau titik tengah, ulang sampai sasaran.
+func _ringkaskan_laluan(path: Array, sasaran: Vector2, radius: float = -1.0) -> Array:
+	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain) or path.is_empty():
+		return path.duplicate()
+	var r: float = JEJARI_FIZIK_GRID if radius < 0.0 else radius
+	var pos: Vector2 = bot._pemain.global_position
+	var calon: Array = []
+	for p in path:
+		if p is Vector2:
+			var v: Vector2 = p
+			if v.distance_to(pos) <= 1.0:
+				continue
+			if calon.is_empty() or (calon.back() as Vector2).distance_to(v) > 0.5:
+				calon.append(v)
+	if calon.is_empty():
+		return []
+	var akhir: Vector2 = calon.back()
+	if akhir.distance_to(sasaran) > 1.0 and _ada_los_lurus(akhir, sasaran, r):
+		calon.append(sasaran)
+	var hasil: Array = []
+	var idx := 0
+	var semasa := pos
+	while idx < calon.size():
+		var pilih := idx
+		for j in range(calon.size() - 1, idx, -1):
+			if _ada_los_lurus(semasa, calon[j], r):
+				pilih = j
+				break
+		hasil.append(calon[pilih])
+		semasa = calon[pilih]
+		idx = pilih + 1
+	return hasil
+
+func _gerak_lurus_los(titik: Vector2, toleransi: float, had_ms: int, sasaran: Vector2 = Vector2.INF, julat_sasaran: float = 0.0) -> Dictionary:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
+	var inp = _inp()
+	if inp == null:
+		return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
+	var tamat: int = Time.get_ticks_msec() + had_ms
+	var pos_semak: Vector2 = bot._pemain.global_position
+	var masa_semak: int = Time.get_ticks_msec()
+	var arah_akhir := Vector2.ZERO
+	var gen := _gen_bot()
+	while Time.get_ticks_msec() < tamat:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
+		if not _boleh_terus(tamat):
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
+		var pos: Vector2 = bot._pemain.global_position
+		if sasaran != Vector2.INF and pos.distance_to(sasaran) <= julat_sasaran:
+			_lepas_semua()
+			return {"ok": true, "sekat": false, "arah": arah_akhir}
+		var d: Vector2 = titik - pos
+		if d.length() <= maxf(1.5, toleransi):
+			_lepas_semua()
+			return {"ok": true, "sekat": false, "arah": arah_akhir}
+		var arah := d.normalized()
+		arah_akhir = arah
+		inp.tekan_wasd(inp.kunci_arah_lapan(arah))
+		await bot.get_tree().physics_frame
+		var pos2: Vector2 = bot._pemain.global_position
+		if pos2.distance_to(pos_semak) >= 0.35:
+			pos_semak = pos2
+			masa_semak = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - masa_semak >= MASA_SEKAT_MS:
+			_lepas_semua()
+			return {"ok": false, "sekat": true, "arah": arah_akhir}
+	_lepas_semua()
+	var pos_akhir: Vector2 = bot._pemain.global_position
+	return {"ok": pos_akhir.distance_to(titik) <= maxf(1.5, toleransi) + 0.5, "sekat": false, "arah": arah_akhir}
+
 func _ikuti_laluan_fizik(path: Array, sasaran: Vector2, julat: float, akhir_ms: int, nama: String, berhenti_gate: bool = false) -> Dictionary:
 	if path.is_empty():
 		return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
@@ -2664,11 +2786,19 @@ func _ikuti_laluan_fizik(path: Array, sasaran: Vector2, julat: float, akhir_ms: 
 				if bot._pemain.global_position.distance_to(center) <= TOL_PUSAT:
 					break
 				var had0: int = mini(5000, maxi(150, akhir_ms - Time.get_ticks_msec()))
-				res = await _gerak_ke_titik_4arah(center, TOL_PUSAT, had0, nama)
+				var d0: Vector2 = center - bot._pemain.global_position
+				if absf(d0.x) > TOL_PUSAT and absf(d0.y) > TOL_PUSAT:
+					res = await _gerak_lurus_los(center, TOL_PUSAT, had0, sasaran, julat)
+				else:
+					res = await _gerak_ke_titik_4arah(center, TOL_PUSAT, had0, nama)
 			else:
 				var prev: Vector2 = path[i - 1]
 				var had1: int = mini(5000, maxi(150, akhir_ms - Time.get_ticks_msec()))
-				res = await _gerak_segmen_grid(prev, center, had1)
+				var seg: Vector2 = center - prev
+				if absf(seg.x) > TOL_PUSAT and absf(seg.y) > TOL_PUSAT:
+					res = await _gerak_lurus_los(center, TOL_PUSAT, had1, sasaran, julat)
+				else:
+					res = await _gerak_segmen_grid(prev, center, had1)
 			if bool(res.get("ok", false)):
 				arah_akhir = res.get("arah", arah_akhir)
 				break
@@ -2723,10 +2853,13 @@ func _jalan_fizik_ke_titik(sasaran: Vector2, julat: float, akhir_ms: int, nama: 
 			_nav_log("A* fizikal tiada laluan ke %s dari (%.0f, %.0f); tidak terbang lurus." % [
 				nama, bot._pemain.global_position.x, bot._pemain.global_position.y])
 			return {"ok": false}
-		var path: Array = cari.get("path", [])
+		var path_asal: Array = cari.get("path", [])
+		var path: Array = _ringkaskan_laluan(path_asal, sasaran)
+		if path.is_empty():
+			path = path_asal
 		if _debug_grid and bot.has_method("_log"):
-			bot._log("Grid %dpx %s: %d tile" % [int(cari.get("size", 0)), nama, path.size()])
-		_debug_set(path, path, "GRID")
+			bot._log("Grid %dpx %s: %d tile -> %d titik ringkas" % [int(cari.get("size", 0)), nama, path_asal.size(), path.size()])
+		_debug_set(path_asal, path_asal, "GRID")
 		# Satu cubaan A* mesti ada masa cukup untuk ikut laluan penuh, bukan
 		# berhenti awal bila pemanggil beri had pendek (contoh 2 saat).
 		akhir_ms = maxi(akhir_ms, Time.get_ticks_msec() + int(_masa_untuk_laluan(path) * 1000.0))
@@ -2820,6 +2953,9 @@ func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float 
 				return await jalan_grid_fizik(sasaran, julat, minf(8.0, float(akhir - Time.get_ticks_msec()) / 1000.0), nama)
 			if _debug_grid and cuba_reroute == 0 and bot.has_method("_log"):
 				bot._log("Grid asteroid %s: %d titik" % [nama, path.size()])
+			var path_ringkas: Array = _ringkaskan_laluan(Array(path), sasaran)
+			if not path_ringkas.is_empty():
+				path = PackedVector2Array(path_ringkas)
 			var wp_asteroid: Array = []
 			for pt in path:
 				wp_asteroid.append(pt)

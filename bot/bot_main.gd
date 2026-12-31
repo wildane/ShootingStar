@@ -38,10 +38,6 @@ const OXYGEN_JEDA_GAGAL_MS := 5000
 ## Hunger yang tidak maju (masak/ambil gagal) direhatkan sebelum cuba lagi.
 const HUNGER_SEKAT_MS := 60000
 
-## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
-const MET_MINE_PERLAWATAN := 3
-## Tempoh melombong satu meteorit (saat).
-const TEMPOH_MINE := 10.0
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
 const KUNCI_AWAL := Vector2(144.0, 20.0)
 ## Titik berdiri di gate dari sisi base...
@@ -55,9 +51,7 @@ const CALON_GATE_ANGKASA := [
 	Vector2(133.0, 170.0), Vector2(141.0, 197.0),
 ]
 const JARAK_SENTUH := 36.0
-const JARAK_LAWATAN := 140.0
 const JARAK_SAMPAI := 3.0
-const SELA_KLIK_MINE := 1.0
 const JALAN_BASE_A := Vector2(120.0, 270.0)
 const JALAN_BASE_B := Vector2(160.0, 270.0)
 const TITIK_SMELTER := Vector2(165.0, 250.0)
@@ -829,6 +823,18 @@ func _guard_cetus(state: String, hasil: String, sebab: String) -> void:
 	_batal_state = false
 
 func _reset_fasa_state(state: String) -> void:
+	# Modul ditukar: kosongkan semua blacklist nav supaya sasaran lama tidak
+	# dibawa ke modul baharu.
+	if bot_nav_engine != null and is_instance_valid(bot_nav_engine) and bot_nav_engine.has_method("kosongkan_blacklist"):
+		bot_nav_engine.call("kosongkan_blacklist")
+	for nav_key in _debug_nav.keys():
+		var nav_b = _debug_nav[nav_key]
+		if nav_b != null and is_instance_valid(nav_b) and nav_b.has_method("kosongkan_blacklist"):
+			nav_b.call("kosongkan_blacklist")
+	if bot_nav_lombong != null and is_instance_valid(bot_nav_lombong) and bot_nav_lombong.has_method("kosongkan_blacklist"):
+		bot_nav_lombong.call("kosongkan_blacklist")
+	if bot_nav_storage != null and is_instance_valid(bot_nav_storage) and bot_nav_storage.has_method("kosongkan_blacklist"):
+		bot_nav_storage.call("kosongkan_blacklist")
 	match state:
 		"mine":
 			if bot_mine != null:
@@ -1128,8 +1134,8 @@ func _pilih_state() -> String:
 		return paksa
 	return "mine"
 
-func gate_ke(ke_angkasa: bool) -> void:
-	await bot_gate.pergi_dan_guna_gate(ke_angkasa)
+func gate_ke(ke_angkasa: bool) -> bool:
+	return await bot_gate.pergi_dan_guna_gate(ke_angkasa)
 
 func di_base() -> bool:
 	return _di_base()

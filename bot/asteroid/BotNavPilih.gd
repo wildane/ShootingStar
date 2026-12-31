@@ -104,3 +104,15 @@ func reset_selepas_teleport() -> void:
 		_asal.call("reset_selepas_teleport")
 	if _asteroid != null and _asteroid.has_method("reset_selepas_teleport"):
 		_asteroid.call("reset_selepas_teleport")
+
+func kosongkan_blacklist() -> void:
+	if _asal != null and _asal.has_method("kosongkan_blacklist"):
+		_asal.call("kosongkan_blacklist")
+	if _asteroid != null and _asteroid.has_method("kosongkan_blacklist"):
+		_asteroid.call("kosongkan_blacklist")
+
+func keluarkan_blok_sasaran(sasaran: Vector2) -> void:
+	if _asal != null and _asal.has_method("keluarkan_blok_sasaran"):
+		_asal.call("keluarkan_blok_sasaran", sasaran)
+	if _asteroid != null and _asteroid.has_method("keluarkan_blok_sasaran"):
+		_asteroid.call("keluarkan_blok_sasaran", sasaran)
