@@ -2,7 +2,10 @@ extends Node2D
 
 ## Ujian headless panel ikon perabot BuildSystem (HUD kiri atas):
 ## - 11 ikon disusun 2 kolum, ikut urutan asal (2 setiap baris).
-## - Panel turun di bawah HUD atas (Weight/HP/tenaga) dan tidak bertindih.
+## - Butang HUD kiri (tukul, threat, rumah) turun bawah HUD atas
+##   (Weight/HP/tenaga).
+## - Panel keluar di kanan ikon tukul, sebaris dengannya, dan tidak bertindih
+##   dengan HUD atas.
 ## - Saiz ikon 32x32, label nama, warna dan gaya asal dikekalkan.
 ## - Butang bina masih membuka dan menutup panel.
 ## Diuji pada iPhone portrait (280 x 606, inset 33.75) dan PC (1280 x 720).
@@ -150,14 +153,25 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 		_semak(not rp.intersects(rh),
 			"%s: panel ikon tidak bertindih dengan HUD atas (panel %.1f..%.1f, HUD %.1f..%.1f)"
 			% [tag, rp.position.y, rp.end.y, rh.position.y, rh.end.y])
-		_semak(rp.position.y >= rh.end.y + 4.0,
-			"%s: panel ikon turun bawah HUD atas dengan jarak (%.1f vs %.1f)"
-			% [tag, rp.position.y, rh.end.y])
-	_semak(rp.position.y > rb.position.y + 10.0,
-		"%s: panel ikon turun berbanding butang bina (%.1f vs %.1f)"
-		% [tag, rp.position.y, rb.position.y])
-	_semak(_dekat(rp.position.x, rb.position.x + rb.size.x),
-		"%s: panel ikon kekal di kanan butang bina (x %.1f)" % [tag, rp.position.x])
+		# Semua butang HUD kiri (tukul, threat, rumah) di bawah HUD atas.
+		var kolum: Node = lvl.get_node_or_null("CanvasLayer/MarginContainer/VBoxContainer")
+		var kolum_ok: bool = kolum != null
+		var kolum_bawah: float = 0.0
+		if kolum != null:
+			for anak in kolum.get_children():
+				if not (anak is Control) or not (anak as Control).visible:
+					continue
+				var r: Rect2 = (anak as Control).get_global_rect()
+				kolum_bawah = r.position.y if kolum_bawah == 0.0 else minf(kolum_bawah, r.position.y)
+				if r.intersects(rh) or r.position.y < rh.end.y + 4.0:
+					kolum_ok = false
+		_semak(kolum_ok,
+			"%s: butang HUD kiri (tukul, threat, rumah) turun bawah HUD atas (%.1f vs %.1f)"
+			% [tag, kolum_bawah, rh.end.y])
+	_semak(_dekat(rp.position.x, rb.position.x + rb.size.x)
+			and _dekat(rp.position.y, rb.position.y),
+		"%s: panel keluar di kanan ikon tukul, sebaris dengannya (x %.1f, y %.1f)"
+		% [tag, rp.position.x, rp.position.y])
 	_semak(rp.size.x <= 66.0 and rp.end.y <= skrin.y + 0.6,
 		"%s: panel 2 kolum muat dalam skrin (lebar %.1f, bawah %.1f, skrin %.1f)"
 		% [tag, rp.size.x, rp.end.y, skrin.y])

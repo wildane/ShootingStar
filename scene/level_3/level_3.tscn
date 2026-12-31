@@ -179,7 +179,7 @@ metadata/_edit_lock_ = true
 custom_minimum_size = Vector2(32, 32)
 offset_right = 52.0
 offset_bottom = 88.0
-theme_override_constants/margin_top = 20
+theme_override_constants/margin_top = 82
 theme_override_constants/margin_right = 20
 metadata/_edit_lock_ = true
 
