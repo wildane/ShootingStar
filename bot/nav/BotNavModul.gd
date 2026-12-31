@@ -142,9 +142,6 @@ func di_base() -> bool:
 func walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 	return _e()._walkable_fizik(t, size, use_dynamic)
 
-func nearest_walkable(t: Vector2i, size: int, use_dynamic: bool) -> Variant:
-	return _e().nearest_walkable_fizik(t, size, use_dynamic)
-
 func heur(a: Vector2i, b: Vector2i, size: int) -> int:
 	return _e().heur(a, b, size)
 

@@ -37,9 +37,6 @@ func kira_inventori(id_item: String) -> int:
 			return int(e.get("kuantiti", 0))
 	return 0
 
-func cukup_bahan_10() -> bool:
-	return kira_inventori(bot.ID_BESI) >= bot.BESI_PER_STEEL * bot.SASARAN_STEEL and kira_inventori(bot.ID_AIS) >= bot.AIS_PER_STEEL * bot.SASARAN_STEEL
-
 func kira_output_steel() -> int:
 	var k = NetworkManager.smelter_tersimpan
 	if typeof(k) != TYPE_DICTIONARY:
@@ -53,17 +50,6 @@ func kira_output_steel() -> int:
 func smelter_sedang() -> bool:
 	var k = NetworkManager.smelter_tersimpan
 	return typeof(k) == TYPE_DICTIONARY and bool(k.get("sedang", false))
-
-func tunggu_smelter_siap(minta: int) -> void:
-	var akhir := Time.get_ticks_msec() + int((maxi(minta, 1) * 8 + 20) * 1000)
-	while Time.get_ticks_msec() < akhir:
-		if NetworkManager.socket == null:
-			return
-		var k = NetworkManager.smelter_tersimpan
-		if typeof(k) == TYPE_DICTIONARY and not bool(k.get("sedang", false)):
-			return
-		await bot._tunggu(0.5)
-	bot._log("Amaran: tunggu smelter tamat masa")
 
 func sahkan_craft_siap() -> void:
 	if bot._steel_diminta <= 0:

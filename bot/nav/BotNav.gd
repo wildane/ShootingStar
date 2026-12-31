@@ -96,10 +96,6 @@ func _init(b: Node) -> void:
 	bot = b
 	_bentuk_grid.radius = bot.JEJARI_LALUAN
 
-func set_sumber(s: String) -> void:
-	if s != "":
-		sumber = s
-
 func _inp():
 	var peta := {"lombong": "bot_input_lombong", "asteroid": "bot_input_asteroid", "storage": "bot_input_storage", "energi": "bot_input_energi", "smelter": "bot_input_smelter", "pulih": "bot_input_pulih"}
 	var nama: String = str(peta.get(sumber, ""))
@@ -146,9 +142,6 @@ func sasaran_diblok(sasaran: Vector2) -> bool:
 		_cubaan_sasaran.erase(k)
 		return false
 	return true
-
-func lapor_blok(sasaran: Vector2, saat: float = 20.0) -> void:
-	_blok_sasaran[_kunci_sasaran(sasaran)] = Time.get_ticks_msec() + int(saat * 1000.0)
 
 func _catat_gagal_sasaran(sasaran: Vector2, label: String) -> void:
 	var k := _kunci_sasaran(sasaran)

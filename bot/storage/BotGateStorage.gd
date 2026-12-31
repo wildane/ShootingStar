@@ -42,35 +42,6 @@ func _calon_pintu() -> Array:
 		return bot.bot_nav_storage.calon_pintu_semua()
 	return []
 
-func _dua_sisi(pusat: Vector2) -> Dictionary:
-	if bot.bot_nav_storage != null:
-		return bot.bot_nav_storage.dua_sisi_pintu(pusat, bot.bot_nav_storage.sasaran_storage_dalam())
-	return {"ok": false, "pusat": pusat, "dalam": pusat, "luar": pusat, "tengah": pusat, "normal": Vector2.UP}
-
-func _pilih_pintu(ke_angkasa: bool) -> Dictionary:
-	if bot.bot_nav_storage == null:
-		return {"ok": false}
-	var sasaran: Vector2 = bot.bot_nav_storage.sasaran_storage_dalam()
-	var info: Dictionary = bot.bot_nav_storage.cari_pintu(sasaran, not ke_angkasa)
-	return info
-
-func _jalan_lurus_ke(sasaran: Vector2, julat: float = 6.0, maks_saat: float = 4.0, label: String = "") -> bool:
-	# Kekalkan nama API lama, tetapi kini 4 arah satu paksi dan ikut tengah.
-	if bot.bot_nav_storage == null:
-		return false
-	return await bot.bot_nav_storage.jalan_lurus_4arah(sasaran, julat, maks_saat, label)
-
-func _lalu_pintu_adaptif(ke_angkasa: bool) -> bool:
-	if bot.bot_nav_storage == null or bot._pemain == null or not is_instance_valid(bot._pemain):
-		return false
-	var sasaran: Vector2 = bot.bot_nav_storage.sasaran_storage_dalam()
-	var ke_dalam: bool = not ke_angkasa
-	var ok: bool = await bot.bot_nav_storage.lintas_pintu(sasaran, ke_dalam, 16.0)
-	if not ok:
-		return false
-	var pos: Vector2 = bot._pemain.global_position
-	return bot.bot_nav_storage.dalam_base_fizikal(pos) == ke_dalam
-
 func _gen_bot() -> int:
 	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
 		return int(bot.get("_generasi_teleport"))

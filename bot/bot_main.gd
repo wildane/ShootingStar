@@ -45,13 +45,11 @@ const TEMPOH_MINE := 10.0
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
 const KUNCI_AWAL := Vector2(144.0, 20.0)
 ## Titik berdiri di gate dari sisi base...
-const TITIK_GATE_BASE := Vector2(129.0, 186.0)
 const CALON_GATE_BASE := [
 	Vector2(129.0, 186.0), Vector2(133.0, 186.0), Vector2(137.0, 188.0),
 	Vector2(141.0, 197.0), Vector2(137.0, 195.0), Vector2(133.0, 160.0),
 	Vector2(141.0, 158.0),
 ]
-const TITIK_GATE_ANGKASA := Vector2(137.0, 162.0)
 const CALON_GATE_ANGKASA := [
 	Vector2(137.0, 162.0), Vector2(129.0, 166.0), Vector2(141.0, 158.0),
 	Vector2(133.0, 170.0), Vector2(141.0, 197.0),
@@ -130,7 +128,7 @@ var bot_storage
 var bot_modul_overweight
 var bot_modul_hunger
 var bot_modul_thirsty
-var _state_bot := "pilih"
+var _state_bot := "mine"
 var _batal_state := false
 var _guard_state := ""
 var _guard_pos := Vector2.ZERO
@@ -141,7 +139,6 @@ var _guard_gagal_state := ""
 var _guard_gagal_hasil := ""
 var _guard_gagal_kali := 0
 var _guard_sekat: Dictionary = {}
-var _guard_paksa_pulih := false
 ## Pemboleh ubah anti-loop kemajuan bersih (generik).
 var _guard_pos_awal := Vector2.ZERO
 ## Modul storage dimatikan sementara untuk ujian (fail modul kekal).
@@ -448,7 +445,6 @@ func debug_reset_teleport() -> void:
 	_guard_gagal_state = ""
 	_guard_gagal_hasil = ""
 	_guard_gagal_kali = 0
-	_guard_paksa_pulih = false
 	_guard_sekat.clear()
 	_guard_jarak_laluan = 0.0
 	_guard_masa_tetingkap = 0
@@ -921,7 +917,6 @@ func _guard_cetus(state: String, hasil: String, sebab: String) -> void:
 	_guard_masa_tetingkap = 0
 	_guard_state = ""
 	_reset_fasa_state(state)
-	_guard_paksa_pulih = false
 	_batal_state = false
 
 func _reset_fasa_state(state: String) -> void:
