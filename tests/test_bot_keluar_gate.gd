@@ -34,6 +34,16 @@ class FakeNav extends RefCounted:
 class FakeGate extends Node2D:
 	var player_in_range := false
 	var jumlah_digunakan := 0
+	var boleh_dicapai := true
+
+class FakeNavKawasan extends RefCounted:
+	var asteroid_pusat := Vector2.ZERO
+	var asteroid_jejari := 0.0
+	var main_rect := Rect2()
+	func dalam_asteroid_fizik(c: Vector2) -> bool:
+		return asteroid_jejari > 0.0 and c.distance_to(asteroid_pusat) <= asteroid_jejari
+	func dalam_base_fizikal(c: Vector2) -> bool:
+		return main_rect.has_point(c)
 
 class FakeNavStorageKongsi extends RefCounted:
 	var lintas_panggilan := 0
@@ -231,6 +241,75 @@ func _uji_gate_dekat_pintu() -> void:
 	bot.queue_free()
 	await get_tree().process_frame
 
+func _bina_bot_resolver() -> Dictionary:
+	var bot := BotUji.new()
+	bot.name = "BotResolver"
+	add_child(bot)
+	var pemain := Node2D.new()
+	pemain.name = "Pemain"
+	bot.add_child(pemain)
+	bot._pemain = pemain
+	bot._gate = null
+	bot.bot_nav_lombong.bot = bot
+	bot.bot_input_lombong.bot = bot
+	bot.bot_input_storage.bot = bot
+	bot.bot_gate_storage = BOT_GATE_STORAGE.new(bot)
+	return {"bot": bot, "pemain": pemain}
+
+func _tambah_gate_resolver(bot: BotUji, pos: Vector2, nama: String) -> FakeGate:
+	var g := FakeGate.new()
+	g.name = nama
+	bot.add_child(g)
+	g.add_to_group("Pintu")
+	g.global_position = pos
+	return g
+
+func _uji_resolver_gate() -> void:
+	var f := _bina_bot_resolver()
+	var bot: BotUji = f["bot"]
+	var pemain: Node2D = f["pemain"]
+	# Tambah gate utama dahulu supaya ujian benar-benar tidak ambil node pertama.
+	var gate_utama := _tambah_gate_resolver(bot, Vector2(141.0, 186.0), "GateUtama")
+	var gate_ast := _tambah_gate_resolver(bot, Vector2(-248.0, 392.0), "GateAsteroid")
+	var nav := FakeNavKawasan.new()
+	nav.asteroid_pusat = Vector2(-248.0, 392.0)
+	nav.asteroid_jejari = 110.0
+	nav.main_rect = Rect2(36.0, 116.0, 216.0, 216.0)
+	bot.bot_nav_storage = nav
+	pemain.global_position = Vector2(-248.0, 392.0)
+	bot._state = "base"
+	var terpilih: Node2D = bot.bot_gate_storage.cari_gate()
+	_semak(terpilih == gate_ast and bot._gate == gate_ast,
+		"R1: bot dalam base asteroid pilih gate asteroid, bukan gate utama")
+	pemain.global_position = Vector2(141.0, 210.0)
+	bot._state = "base"
+	terpilih = bot.bot_gate_storage.cari_gate()
+	_semak(terpilih == gate_utama and bot._gate == gate_utama,
+		"R2: bot dalam base utama pilih gate utama")
+	pemain.global_position = Vector2(0.0, 0.0)
+	bot._state = "angkasa"
+	terpilih = bot.bot_gate_storage.cari_gate(Vector2(-248.0, 392.0))
+	_semak(terpilih == gate_ast,
+		"R3: bot di angkasa pilih gate yang membawa ke destinasi asteroid")
+	terpilih = bot.bot_gate_storage.cari_gate(Vector2(141.0, 210.0))
+	_semak(terpilih == gate_utama,
+		"R4: bot di angkasa pilih gate yang membawa ke destinasi base utama")
+	# Gate asteroid terdekat tidak boleh dicapai -> cuba gate asteroid seterusnya.
+	var gate_dekat := _tambah_gate_resolver(bot, Vector2(-244.0, 392.0), "GateAsteroidDekat")
+	gate_dekat.boleh_dicapai = false
+	gate_ast.global_position = Vector2(-230.0, 392.0)
+	bot._gate = null
+	gate_dekat.jumlah_digunakan = 0
+	gate_ast.jumlah_digunakan = 0
+	pemain.global_position = Vector2(-248.0, 392.0)
+	bot._state = "base"
+	var ok: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
+	_semak(ok and bot._gate == gate_ast and gate_ast.jumlah_digunakan >= 1 and gate_dekat.jumlah_digunakan == 0,
+		"R5: gate terdekat tak dapat dicapai -> cuba gate sah seterusnya dalam kawasan sama (ok=%s gate=%s klik_dekat=%d klik_ast=%d)" % [
+			str(ok), str(bot._gate), gate_dekat.jumlah_digunakan, gate_ast.jumlah_digunakan])
+	bot.queue_free()
+	await get_tree().process_frame
+
 func _bina_bot_main() -> Node:
 	var bm = BOT_MAIN.new()
 	bm.mod_npc = false
@@ -290,6 +369,7 @@ func _uji_antiloop() -> void:
 func _jalan() -> void:
 	await _uji_gate()
 	await _uji_gate_dekat_pintu()
+	await _uji_resolver_gate()
 	await _uji_antiloop()
 	print("LULUS=", lulus)
 	await get_tree().process_frame

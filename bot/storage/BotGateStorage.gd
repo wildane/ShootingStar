@@ -1,9 +1,10 @@
 extends RefCounted
 
-## Pengendali pintu modul storage. Semua pengiraan titik luar/tengah/dalam
-## dibuat oleh BotNavStorage menggunakan paksi bukaan sebenar GridNavigasi
-## asteroid dan data BuildGrid/group Pintu. Tiada koordinat tetap atau kotak
-## buta; pintu dipindah/dibina semula akan dicari semula setiap kali.
+## Resolver gate kongsi untuk semua modul bot.
+## Satu tempat memilih gate sah (kumpulan "Pintu") mengikut kawasan semasa,
+## jarak, dan destinasi; kemudian mengurus laluan masuk/keluar (klik Doorway,
+## pintu binaan BuildGrid, atau posisi masuk asteroid). Tiada koordinat gate
+## tetap; semua titik dikira daripada node/posisi sebenar.
 
 var bot: Node
 ## Pintu/gate terakhir yang berjaya digunakan (contoh titik masuk asteroid).
@@ -12,16 +13,166 @@ var _pintu_terakhir: Dictionary = {}
 func _init(b: Node) -> void:
 	bot = b
 
-func cari_gate() -> void:
-	bot._gate = null
-	for g in bot.get_tree().get_nodes_in_group("Pintu"):
-		if g is Node2D and is_instance_valid(g):
-			bot._gate = g
-			break
-	if bot._gate == null and bot._level != null:
-		bot._gate = bot._level.get_node_or_null("Y_Sort_Container/Doorway") as Node2D
-	if bot._gate != null:
-		bot._log("Gate dijumpai di (%.0f, %.0f)" % [bot._gate.global_position.x, bot._gate.global_position.y])
+# ---- RESOLVER GATE KONGSI ----
+
+func _pos_bot() -> Vector2:
+	if bot != null and is_instance_valid(bot) and bot._pemain != null and is_instance_valid(bot._pemain):
+		return bot._pemain.global_position
+	return Vector2.INF
+
+## Kawasan fizikal bagi satu titik: "asteroid", "base" (base utama), atau "angkasa".
+func kawasan_titik(c: Vector2) -> String:
+	if c == Vector2.INF:
+		return "angkasa"
+	var nav = bot.get("bot_nav_storage") if bot != null else null
+	if nav != null and is_instance_valid(nav):
+		if nav.has_method("dalam_asteroid_fizik") and bool(nav.dalam_asteroid_fizik(c)):
+			return "asteroid"
+		if nav.has_method("dalam_base_fizikal") and bool(nav.dalam_base_fizikal(c)):
+			return "base"
+	if bot != null and is_instance_valid(bot) and bot.has_method("_di_base"):
+		var ada_nav_base: bool = nav != null and is_instance_valid(nav) and nav.has_method("dalam_base_fizikal")
+		if not ada_nav_base and bool(bot.call("_di_base")):
+			return "base"
+	return "angkasa"
+
+func _kawasan_gate(g: Node2D) -> String:
+	if g == null or not is_instance_valid(g):
+		return ""
+	if "kawasan" in g:
+		var k := str(g.get("kawasan"))
+		if k != "":
+			return k
+	return kawasan_titik(g.global_position)
+
+func _gate_sah(g) -> bool:
+	return g != null and is_instance_valid(g) and g is Node2D and not (g as Node).is_queued_for_deletion()
+
+## Semua gate sah daripada kumpulan "Pintu", ditambah gate semasa/fallback
+## Doorway level jika ada dan belum disenaraikan. Tiada pengambilan node pertama.
+func calon_gate_sah() -> Array:
+	var hasil: Array = []
+	var dilihat: Dictionary = {}
+	if bot != null and is_instance_valid(bot) and bot.is_inside_tree():
+		for g in bot.get_tree().get_nodes_in_group("Pintu"):
+			if _gate_sah(g):
+				var id := (g as Node).get_instance_id()
+				if not dilihat.has(id):
+					dilihat[id] = true
+					hasil.append(g)
+	if bot != null and is_instance_valid(bot):
+		var semasa = bot.get("_gate")
+		if _gate_sah(semasa):
+			var id2 := (semasa as Node).get_instance_id()
+			if not dilihat.has(id2):
+				dilihat[id2] = true
+				hasil.append(semasa)
+		var lvl = bot.get("_level")
+		if lvl != null and is_instance_valid(lvl):
+			var doorway: Node = lvl.get_node_or_null("Y_Sort_Container/Doorway")
+			if _gate_sah(doorway):
+				var id3 := (doorway as Node).get_instance_id()
+				if not dilihat.has(id3):
+					dilihat[id3] = true
+					hasil.append(doorway)
+	return hasil
+
+func _keutamaan_gate(area_bot: String, area_gate: String, area_dest: String) -> int:
+	# Kawasan semasa dahulu (cth base asteroid), kemudian kawasan destinasi,
+	# kemudian base utama. Dalam kawasan sama, susunan dibuat ikut jarak.
+	if area_bot == "asteroid":
+		if area_gate == "asteroid":
+			return 0
+		if area_dest != "" and area_gate == area_dest:
+			return 5
+		if area_gate == "base":
+			return 10
+		return 20
+	if area_bot == "base":
+		if area_gate == "base":
+			return 0
+		if area_dest != "" and area_gate == area_dest:
+			return 5
+		if area_gate == "asteroid":
+			return 10
+		return 20
+	# Bot di angkasa: utamakan gate yang membawa ke kawasan destinasi.
+	if area_dest != "" and area_gate == area_dest:
+		return 0
+	if area_gate == "base":
+		return 10
+	if area_gate == "asteroid":
+		return 20
+	return 30
+
+## Susunan gate sah mengikut kawasan semasa -> destinasi -> jarak terdekat.
+func senarai_gate_terpilih(destinasi: Vector2 = Vector2.INF) -> Array:
+	var pos := _pos_bot()
+	if pos == Vector2.INF:
+		return []
+	var area_bot := kawasan_titik(pos)
+	var area_dest := "" if destinasi == Vector2.INF else kawasan_titik(destinasi)
+	var calon: Array = []
+	for g in calon_gate_sah():
+		var node2d := g as Node2D
+		var gp := node2d.global_position
+		var area_g := _kawasan_gate(node2d)
+		var keutamaan := _keutamaan_gate(area_bot, area_g, area_dest)
+		calon.append({
+			"node": node2d,
+			"kawasan": area_g,
+			"keutamaan": keutamaan,
+			"jarak": pos.distance_to(gp),
+		})
+	calon.sort_custom(func(a, b):
+		if int(a["keutamaan"]) != int(b["keutamaan"]):
+			return int(a["keutamaan"]) < int(b["keutamaan"])
+		return float(a["jarak"]) < float(b["jarak"]))
+	return calon
+
+## Resolver awam: pilih gate sah terdekat dalam kawasan semasa dahulu,
+## kemudian kawasan destinasi/base utama. Kemas kini bot._gate.
+func pilih_gate(destinasi: Vector2 = Vector2.INF) -> Node2D:
+	var senarai := senarai_gate_terpilih(destinasi)
+	if senarai.is_empty():
+		return null
+	var terbaik: Node2D = senarai[0]["node"]
+	return terbaik
+
+func _log_gate_terpilih(senarai: Array) -> void:
+	if senarai.is_empty():
+		return
+	var g: Node2D = senarai[0]["node"]
+	bot._log("Gate dipilih di (%.0f, %.0f) kawasan=%s calon=%d" % [
+		g.global_position.x, g.global_position.y, str(senarai[0].get("kawasan", "")), senarai.size()])
+
+func cari_gate(destinasi: Vector2 = Vector2.INF) -> Node2D:
+	var senarai := senarai_gate_terpilih(destinasi)
+	if senarai.is_empty():
+		return null
+	bot._gate = senarai[0]["node"]
+	_log_gate_terpilih(senarai)
+	return bot._gate
+
+func cari_gate_terdekat(destinasi: Vector2 = Vector2.INF) -> Node2D:
+	return pilih_gate(destinasi)
+
+func _gate_boleh_dicapai(gate: Node2D, ke_angkasa: bool) -> bool:
+	if gate == null or not is_instance_valid(gate):
+		return false
+	if "boleh_dicapai" in gate and not bool(gate.get("boleh_dicapai")):
+		return false
+	var nav = bot.get("bot_nav_storage")
+	if nav == null or not is_instance_valid(nav) or not nav.has_method("boleh_capai"):
+		return true
+	if bool(nav.boleh_capai(gate.global_position)):
+		return true
+	for ct in _calon_titik_gate(ke_angkasa, gate):
+		if bool(nav.boleh_capai(ct)):
+			return true
+	return false
+
+# ---- UTILITI ----
 
 func _ruang_fizik() -> PhysicsDirectSpaceState2D:
 	if bot.bot_nav_storage != null:
@@ -55,7 +206,7 @@ func _dibatalkan(gen: int) -> bool:
 	return false
 
 func _lepas_input() -> void:
-	for nama in ["bot_input_lombong", "bot_input_asteroid", "bot_input_storage", "bot_input_energi", "bot_input_pulih"]:
+	for nama in ["bot_input_lombong", "bot_input_asteroid", "bot_input_storage", "bot_input_energi", "bot_input_pulih", "bot_input_smelter"]:
 		var inp = bot.get(nama)
 		if inp != null and is_instance_valid(inp) and inp.has_method("lepas_semua_wasd"):
 			inp.call("lepas_semua_wasd")
@@ -91,88 +242,73 @@ func _simpan_gate_utama(gate: Node2D) -> void:
 		return
 	simpan_pintu({"jenis": "utama", "pusat": gate.global_position, "node": gate})
 
-func _di_botbase_fiz() -> bool:
-	if bot == null or not is_instance_valid(bot):
-		return false
-	if bot.bot_gate != null and is_instance_valid(bot.bot_gate) and bot.bot_gate.has_method("_bot_di_botbase"):
-		return bool(bot.bot_gate.call("_bot_di_botbase"))
-	return true
+func titik_dalam_gate(gate: Node2D) -> Vector2:
+	if gate == null or not is_instance_valid(gate):
+		return _pos_bot()
+	return gate.global_position + Vector2(0.0, 37.0)
 
-## Botbase utama ada gate Doorway + stesen cas/smelter neutral. Gate ini satu-
-## satunya jalan antara dalam asteroid (BaseState) dan angkasa (AngkasaState),
-## jadi ia mesti diguna walaupun bot jauh dari kotak base utama.
-func _ada_gate_utama() -> bool:
-	if bot == null or not is_instance_valid(bot):
+func titik_dalam_gate_terpilih() -> Vector2:
+	var g := cari_gate()
+	if g != null and is_instance_valid(g):
+		return titik_dalam_gate(g)
+	return _pos_bot()
+
+## Semua modul beri destinasi; resolver yang tentukan sisi dan gate.
+func pastikan_sisi(tujuan: Vector2, label: String = "") -> bool:
+	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
-	if bot.bot_gate == null or not is_instance_valid(bot.bot_gate):
-		return false
-	if not bot.bot_gate.has_method("adalah_botbase"):
-		return false
-	if not bool(bot.bot_gate.call("adalah_botbase")):
-		return false
-	if bot._gate == null or not is_instance_valid(bot._gate):
-		if bot.bot_gate.has_method("cari_gate"):
-			bot.bot_gate.call("cari_gate")
-	return _di_botbase_fiz() and bot._gate != null and is_instance_valid(bot._gate) and bot._gate is Node2D
+	for i in range(4):
+		var pos: Vector2 = bot._pemain.global_position
+		var area_bot := kawasan_titik(pos)
+		var area_tuju := kawasan_titik(tujuan)
+		if area_bot == area_tuju:
+			return true
+		var ke_angkasa: bool = area_bot == "base" or area_bot == "asteroid"
+		if label != "":
+			bot._log("%s: %s gate (base)" % [label, "keluar" if ke_angkasa else "masuk"])
+		var ok: bool = await pergi_dan_guna_gate(ke_angkasa, tujuan)
+		if not ok:
+			return false
+		var pos2: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else pos
+		if pos2.distance_to(pos) < 0.5:
+			return kawasan_titik(pos2) == area_tuju
+	return kawasan_titik(_pos_bot()) == kawasan_titik(tujuan)
 
 func _keadaan_gate_ok(ke_angkasa: bool, gate: Node2D) -> bool:
-	if bot._pemain == null or not is_instance_valid(bot._pemain) or gate == null:
+	if bot._pemain == null or not is_instance_valid(bot._pemain) or gate == null or not is_instance_valid(gate):
 		return false
 	var pos: Vector2 = bot._pemain.global_position
 	if ke_angkasa:
-		# Berjaya ikut posisi fizikal sahaja: sudah di sisi angkasa gate.
 		return pos.y < gate.global_position.y - 4.0
-	# Masuk: sudah di sisi base gate.
 	return pos.y > gate.global_position.y + 4.0
 
 func _gate_dalam_julat(gate: Node2D) -> bool:
 	if gate == null or not is_instance_valid(gate) or bot._pemain == null:
 		return false
-	if bot._gate != gate:
-		if bot._gate != null and is_instance_valid(bot._gate):
-			return bool(bot._gate.get("player_in_range"))
-		return bool(gate.get("player_in_range"))
 	return bool(gate.get("player_in_range"))
 
 func _dalam_bilik_gate(gate: Node2D) -> bool:
 	if gate == null or not is_instance_valid(gate) or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
-	var pusat: Vector2 = gate.global_position + Vector2(0.0, 37.0)
-	var lvl = bot.get("_level")
-	if lvl != null and is_instance_valid(lvl):
-		var gw = lvl.get_node_or_null("Y_Sort_Container/GateWalls")
-		if gw is Node2D:
-			pusat = (gw as Node2D).global_position
-	return bot._pemain.global_position.distance_to(pusat) <= 90.0
+	return bot._pemain.global_position.distance_to(titik_dalam_gate(gate)) <= 90.0
 
 func _calon_titik_gate(_ke_angkasa: bool, gate: Node2D) -> Array:
 	var gp: Vector2 = gate.global_position
 	var hasil: Array = []
 	if _dalam_bilik_gate(gate):
-		# Dalam bilik base: titik di bawah gate (sisi dalam, y lebih besar).
 		for off in [Vector2(0.0, 10.0), Vector2(-12.0, 4.0), Vector2(12.0, 4.0), Vector2(-8.0, 14.0), Vector2(8.0, 14.0)]:
 			hasil.append(gp + (off as Vector2))
 	else:
-		# Di luar bilik base (asteroid/angkasa): berdiri di atas dinding base,
-		# masih dalam kawasan Area2D gate. Klik dari sini akan teleport ke
-		# (144,200) BaseState dalam base; klik kedua membawa ke angkasa.
 		for off in [Vector2(0.0, -68.0), Vector2(-12.0, -68.0), Vector2(12.0, -68.0), Vector2(-6.0, -66.0), Vector2(6.0, -66.0)]:
 			hasil.append(gp + (off as Vector2))
 	return hasil
 
-func _guna_gate_utama(ke_angkasa: bool) -> bool:
-	if bot._pemain == null or not is_instance_valid(bot._pemain):
+func _guna_satu_gate(ke_angkasa: bool, gate: Node2D, destinasi: Vector2 = Vector2.INF) -> bool:
+	if bot._pemain == null or not is_instance_valid(bot._pemain) or gate == null or not is_instance_valid(gate):
 		return false
+	bot._gate = gate
 	var label := "keluar base" if ke_angkasa else "masuk base"
 	var gen := _gen_bot()
-	if bot._gate == null or not is_instance_valid(bot._gate):
-		if bot.bot_gate != null and bot.bot_gate.has_method("cari_gate"):
-			bot.bot_gate.call("cari_gate")
-	if bot._gate == null or not is_instance_valid(bot._gate) or not (bot._gate is Node2D):
-		bot._log("Gate %s: gate utama tiada." % label)
-		return false
-	var gate: Node2D = bot._gate as Node2D
-	# Semakan sudah melintas ikut posisi fizikal, bukan BaseState/AngkasaState.
 	if _keadaan_gate_ok(ke_angkasa, gate):
 		bot._log("Gate %s: bot sudah di sisi %s (posisi)." % [label, "angkasa" if ke_angkasa else "base"])
 		_simpan_gate_utama(gate)
@@ -181,14 +317,18 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 		bot._log("Gate %s: bot sudah dalam base." % label)
 		_simpan_gate_utama(gate)
 		return true
-	# Laluan kongsi BotNav: A* grid penuh ke zon interaksi pintu permanen,
-	# klik sekali, tunggu posisi berubah, cuba sekali lagi jika perlu.
+	if not _gate_boleh_dicapai(gate, ke_angkasa):
+		bot._log("Gate %s: gate di (%.0f, %.0f) tidak boleh dicapai; cuba gate sah seterusnya." % [
+			label, gate.global_position.x, gate.global_position.y])
+		return false
+	# Laluan A* kongsi ke pintu permanen terpilih.
 	var nav_k = bot.bot_nav_storage
 	if nav_k != null and nav_k.has_method("lintas_pintu") and nav_k.has_method("cari_pintu") and nav_k.has_method("ada_grid") and bool(nav_k.ada_grid()):
-		var info_k: Dictionary = nav_k.cari_pintu(Vector2.INF, not ke_angkasa)
+		var sas_k: Vector2 = destinasi if destinasi != Vector2.INF else Vector2.INF
+		var info_k: Dictionary = nav_k.cari_pintu(sas_k, not ke_angkasa, gate.global_position)
 		if bool(info_k.get("ok", false)):
 			bot._log("Gate %s: guna laluan A* kongsi ke pintu permanen di (%.0f, %.0f)." % [label, gate.global_position.x, gate.global_position.y])
-			var ok_k: bool = await nav_k.lintas_pintu(Vector2.INF, not ke_angkasa, 20.0)
+			var ok_k: bool = await nav_k.lintas_pintu(sas_k, not ke_angkasa, 20.0, gate.global_position)
 			var pos_k: Vector2 = bot._pemain.global_position if bot._pemain != null and is_instance_valid(bot._pemain) else gate.global_position
 			if ok_k and _keadaan_gate_ok(ke_angkasa, gate):
 				bot._log("Gate %s: berjaya pos=(%.0f, %.0f)." % [label, pos_k.x, pos_k.y])
@@ -197,11 +337,11 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 			bot._log("Gate %s: GAGAL lalu pintu permanen kongsi; pos=(%.0f, %.0f); cuba laluan gate alternatif." % [label, pos_k.x, pos_k.y])
 			_lepas_input()
 			await bot.get_tree().physics_frame
-		# Jangan berhenti di sini: teruskan ke laluan klik gate di bawah.
-	bot._log("Gate %s: mula (gate utama %.0f, %.0f)." % [label, gate.global_position.x, gate.global_position.y])
+	# Laluan manual berasaskan titik interaksi gate sebenar (klik).
+	bot._log("Gate %s: mula (gate %.0f, %.0f)." % [label, gate.global_position.x, gate.global_position.y])
 	var calon := _calon_titik_gate(ke_angkasa, gate)
 	var jarak_mula: float = bot._pemain.global_position.distance_to(gate.global_position)
-	var akhir_total := Time.get_ticks_msec() + int(maxf(40000.0, jarak_mula * 80.0 + 30000.0))
+	var akhir_total := Time.get_ticks_msec() + int(minf(40000.0, maxf(12000.0, jarak_mula * 80.0 + 12000.0)))
 	var percubaan := 0
 	var gate_digunakan := false
 	while Time.get_ticks_msec() < akhir_total and not _keadaan_gate_ok(ke_angkasa, gate):
@@ -232,7 +372,6 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 		await bot.get_tree().physics_frame
 		if _keadaan_gate_ok(ke_angkasa, gate) or _gate_dalam_julat(gate):
 			break
-		# Laluan alternatif: lalu celah/pintu BuildGrid dengan A* (guna pintu).
 		if ke_angkasa and percubaan == 1 and bot.bot_nav_storage != null and bot.bot_nav_storage.has_method("laluan_keluar_alt"):
 			await bot.bot_nav_storage.laluan_keluar_alt(ct, 8.0)
 			_lepas_input()
@@ -248,11 +387,9 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 				break
 			if percubaan >= calon.size() + 2:
 				break
-	# Gate mesti diklik untuk melintas. Jika sudah sampai depan gate tetapi
-	# belum pernah klik, klik dahulu; pengesahan berjaya tetap ikut posisi sahaja.
 	if _gate_dalam_julat(gate) and (not _keadaan_gate_ok(ke_angkasa, gate) or not gate_digunakan):
 		var pusat_klik: Vector2 = gate.global_position + Vector2(0.0, -8.0)
-		var akhir_klik := Time.get_ticks_msec() + 6000
+		var akhir_klik := Time.get_ticks_msec() + 2000
 		while Time.get_ticks_msec() < akhir_klik:
 			if _dibatalkan(gen) or bot._pemain == null or not is_instance_valid(bot._pemain):
 				break
@@ -277,19 +414,21 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 		_simpan_gate_utama(gate)
 	else:
 		if not _gate_dalam_julat(gate):
-			bot._log("Gate %s: GAGAL capai kawasan gate utama (pos=(%.0f, %.0f) jarak=%.0f)." % [
+			bot._log("Gate %s: GAGAL capai kawasan gate (pos=(%.0f, %.0f) jarak=%.0f)." % [
 				label, pos_akhir.x, pos_akhir.y, pos_akhir.distance_to(gate.global_position)])
 		else:
-			bot._log("Gate %s: GAGAL melintas gate utama; masih di pos=(%.0f, %.0f) state=%s." % [label, pos_akhir.x, pos_akhir.y, state_akhir])
+			bot._log("Gate %s: GAGAL melintas gate; masih di pos=(%.0f, %.0f) state=%s." % [label, pos_akhir.x, pos_akhir.y, state_akhir])
 	return berjaya
 
-## Gate utama botbase secara khusus (untuk oksigen/base utama). Tidak
-## mengelirukan base asteroid pemain sebagai base utama.
-func pergi_ke_base_utama(ke_angkasa: bool) -> bool:
-	if bot._pemain == null or not is_instance_valid(bot._pemain):
+## Keserasian awam: gate utama dipilih melalui resolver yang sama.
+func _guna_gate_utama(ke_angkasa: bool) -> bool:
+	var gate := cari_gate()
+	if gate == null:
+		bot._log("Gate %s: tiada gate sah." % ("keluar base" if ke_angkasa else "masuk base"))
 		return false
-	if _ada_gate_utama():
-		return await _guna_gate_utama(ke_angkasa)
+	return await _guna_satu_gate(ke_angkasa, gate)
+
+func pergi_ke_base_utama(ke_angkasa: bool) -> bool:
 	return await pergi_dan_guna_gate(ke_angkasa)
 
 ## Sasaran storage yang berada di dalam asteroid (jika ada).
@@ -313,7 +452,6 @@ func _masuk_asteroid(nav, sasaran: Vector2, pos_mula: Vector2) -> bool:
 	var pos_akhir: Vector2 = bot._pemain.global_position
 	var berjaya: bool = ok and bool(nav.dalam_asteroid_fizik(pos_akhir))
 	if berjaya:
-		# Simpan titik/gate masuk asteroid supaya modul lain guna semula untuk keluar.
 		simpan_pintu({"jenis": "asteroid", "pos": pos_akhir, "pusat": pos_akhir})
 	var nama_state: String = bot._nama_state() if bot.has_method("_nama_state") else "?"
 	bot._log("Gate masuk base asteroid: %s pos=(%.0f, %.0f) state=%s." % [
@@ -364,40 +502,52 @@ func _keluar_via_asteroid(nav, pos_mula: Vector2, guna_semasa: bool = false) -> 
 		"berjaya" if keluar else "GAGAL", pos_akhir.x, pos_akhir.y])
 	return keluar
 
-func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
+func pergi_dan_guna_gate(ke_angkasa: bool, destinasi: Vector2 = Vector2.INF) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
-	# Base asteroid pemain: masuk dari angkasa dengan terbang ke asteroid, bukan
-	# melalui gate utama botbase (yang membawa ke dalam base utama).
-	if not ke_angkasa and bot.bot_nav_storage != null:
-		var nav = bot.bot_nav_storage
-		if nav.has_method("dalam_asteroid_fizik"):
-			var pos0: Vector2 = bot._pemain.global_position
-			if bool(nav.dalam_asteroid_fizik(pos0)):
+	var label := "keluar base" if ke_angkasa else "masuk base"
+	var nav = bot.get("bot_nav_storage")
+	# 1. Masuk base asteroid dari angkasa: terbang masuk asteroid jika tiada
+	# gate sah di asteroid destinasi; jika ada gate asteroid, resolver cuba dahulu.
+	if not ke_angkasa and nav != null and is_instance_valid(nav) and nav.has_method("dalam_asteroid_fizik"):
+		var pos0: Vector2 = bot._pemain.global_position
+		if bool(nav.dalam_asteroid_fizik(pos0)):
+			return true
+		var sasaran_ast := _sasaran_asteroid(nav)
+		if sasaran_ast == Vector2.INF and destinasi != Vector2.INF and bool(nav.dalam_asteroid_fizik(destinasi)):
+			sasaran_ast = destinasi
+		if sasaran_ast != Vector2.INF:
+			var ada_gate_ast := false
+			for g in calon_gate_sah():
+				var gn := g as Node2D
+				if _kawasan_gate(gn) == "asteroid" and bool(nav.dalam_asteroid_fizik(gn.global_position)):
+					ada_gate_ast = true
+					break
+			if not ada_gate_ast:
+				return await _masuk_asteroid(nav, sasaran_ast, pos0)
+	# 2. Resolver gate sah: kawasan semasa -> destinasi -> jarak; cuba satu-satu
+	# sehingga berjaya. Gate seterusnya dalam kawasan sama dicuba dahulu.
+	var calon_gate := senarai_gate_terpilih(destinasi)
+	if not calon_gate.is_empty():
+		bot._gate = calon_gate[0]["node"]
+		_log_gate_terpilih(calon_gate)
+		for entri in calon_gate:
+			var gate: Node2D = entri["node"]
+			var berjaya_gate: bool = await _guna_satu_gate(ke_angkasa, gate, destinasi)
+			if berjaya_gate:
 				return true
-			# Jika sudah dalam bilik base utama (posisi), tidak perlu masuk asteroid.
-			if _ada_gate_utama() and _dalam_bilik_gate(bot._gate):
-				return true
-			var sasaran := _sasaran_asteroid(nav)
-			if sasaran != Vector2.INF:
-				return await _masuk_asteroid(nav, sasaran, pos0)
-	# Botbase utama: laluan ke gate Doorway sebenar (bukan pintu BuildGrid).
-	if _ada_gate_utama():
-		return await _guna_gate_utama(ke_angkasa)
-	# Tiada gate utama sah: guna lintas pintu 4 arah enjin nav.
-	cari_gate()
-	var nav = bot.bot_nav_storage
-	if nav == null:
+			bot._log("Gate %s: gate di (%.0f, %.0f) gagal; cuba gate sah seterusnya." % [
+				label, gate.global_position.x, gate.global_position.y])
+	# 3. Laluan pintu binaan pemain / posisi masuk asteroid (enjin nav kongsi).
+	if nav == null or not is_instance_valid(nav):
 		return false
 	var pos_mula: Vector2 = bot._pemain.global_position
-	var di_dalam_fiz: bool = nav.dalam_base_fizikal(pos_mula)
+	var di_dalam_fiz: bool = bool(nav.dalam_base_fizikal(pos_mula)) if nav.has_method("dalam_base_fizikal") else false
 	var di_asteroid: bool = nav.has_method("dalam_asteroid_fizik") and bool(nav.dalam_asteroid_fizik(pos_mula))
-	var label := "keluar base" if ke_angkasa else "masuk base"
 	if ke_angkasa:
 		if not di_dalam_fiz and not di_asteroid:
 			bot._log("Gate %s: bot sudah di luar base fizikal." % label)
 			return true
-		# Base asteroid: guna semula titik/gate masuk yang terakhir berjaya.
 		if di_asteroid and _info_pintu_sah(_pintu_terakhir) and str(_pintu_terakhir.get("jenis", "")) == "asteroid":
 			if await _keluar_via_asteroid(nav, pos_mula):
 				return true
@@ -416,7 +566,6 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
 	var ok: bool = await nav.lintas_pintu(sasaran, not ke_angkasa, 16.0, pilihan)
 	var guna_fallback_asteroid := false
 	if not ok and bot._pemain != null and is_instance_valid(bot._pemain):
-		# Cuba laluan alternatif melalui pintu/celah sebelum menyerah.
 		bot._log("Gate %s: cuba laluan alternatif." % label)
 		if ke_angkasa and nav.has_method("laluan_keluar_alt"):
 			var sasaran_alt: Vector2 = sasaran if sasaran != Vector2.INF else pos_mula
@@ -429,8 +578,6 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
 			ok = await nav.lintas_pintu(sasaran, not ke_angkasa, 12.0, pilihan)
 	var cuba_fallback_asteroid := false
 	if not ok and ke_angkasa and di_asteroid and bot._pemain != null and is_instance_valid(bot._pemain):
-		# Tiada pintu binaan/laluan grid dari titik masuk asteroid: keluar
-		# ikut arah keluar asteroid dari posisi semasa.
 		bot._log("Gate %s: tiada pintu binaan; cuba keluar ikut arah asteroid." % label)
 		cuba_fallback_asteroid = true
 		ok = await _keluar_via_asteroid(nav, pos_mula, true)

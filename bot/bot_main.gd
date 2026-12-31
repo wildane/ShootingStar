@@ -40,16 +40,6 @@ const HUNGER_SEKAT_MS := 60000
 
 ## Titik dekat tengah kawasan MeteoriteSpawner6 (144, -16) yang padat meteorit.
 const KUNCI_AWAL := Vector2(144.0, 20.0)
-## Titik berdiri di gate dari sisi base...
-const CALON_GATE_BASE := [
-	Vector2(129.0, 186.0), Vector2(133.0, 186.0), Vector2(137.0, 188.0),
-	Vector2(141.0, 197.0), Vector2(137.0, 195.0), Vector2(133.0, 160.0),
-	Vector2(141.0, 158.0),
-]
-const CALON_GATE_ANGKASA := [
-	Vector2(137.0, 162.0), Vector2(129.0, 166.0), Vector2(141.0, 158.0),
-	Vector2(133.0, 170.0), Vector2(141.0, 197.0),
-]
 const JARAK_SENTUH := 36.0
 const JARAK_SAMPAI := 3.0
 const JALAN_BASE_A := Vector2(120.0, 270.0)
@@ -66,7 +56,6 @@ const KUNCI_WASD := [KEY_W, KEY_A, KEY_S, KEY_D]
 const MASK_HALANGAN := 2 | 4 | 8 | 16 | 128
 const MASK_GRID := 2 | 4 | 16
 const JEJARI_LALUAN := 18.0
-const GATE_POS := Vector2(141.0, 186.0)
 const SEL_GRID := 20.0
 const HAD_GRID := 1600
 const TENAGA_KE_CHARGER := 50.0
@@ -924,7 +913,9 @@ func _titik_oksigen_base() -> Vector2:
 				if st is Node2D and is_instance_valid(st) and (st as Node2D).global_position.distance_to(pusat) <= 140.0:
 					return (st as Node2D).global_position
 			return pusat + Vector2(0.0, 20.0)
-	return Vector2(141.0, 223.0)
+	if bot_gate_storage != null and is_instance_valid(bot_gate_storage) and bot_gate_storage.has_method("titik_dalam_gate_terpilih"):
+		return bot_gate_storage.titik_dalam_gate_terpilih()
+	return _pemain.global_position if _pemain != null and is_instance_valid(_pemain) else Vector2.ZERO
 
 func _tick_oksigen(gen_tick: int) -> bool:
 	if _pemain == null or not is_instance_valid(_pemain):
@@ -941,10 +932,9 @@ func _tick_oksigen(gen_tick: int) -> bool:
 			_hentikan_semua_wasd()
 			return false
 		masuk += 1
-		if bot_gate_storage != null and bot_gate_storage.has_method("pergi_ke_base_utama"):
-			await bot_gate_storage.pergi_ke_base_utama(false)
-		elif bot_gate_storage != null:
-			await bot_gate_storage.pergi_dan_guna_gate(false)
+		var titik_oksigen := _titik_oksigen_base()
+		if bot_gate_storage != null:
+			await bot_gate_storage.pergi_dan_guna_gate(false, titik_oksigen)
 		else:
 			await gate_ke(false)
 		_hentikan_semua_wasd()

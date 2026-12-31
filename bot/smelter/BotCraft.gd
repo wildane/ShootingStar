@@ -136,7 +136,12 @@ func _pastikan_sisi_base(titik: Vector2) -> void:
 	if bot == null:
 		return
 	var gate = bot.get("bot_gate_storage")
-	if gate == null or not is_instance_valid(gate) or not gate.has_method("pergi_dan_guna_gate"):
+	if gate == null or not is_instance_valid(gate):
+		return
+	if gate.has_method("pastikan_sisi"):
+		await gate.pastikan_sisi(titik, "Craft")
+		return
+	if not gate.has_method("pergi_dan_guna_gate"):
 		return
 	var bot_dalam := _dalam_base_fizik(_pos_bot())
 	var s_dalam := _dalam_base_fizik(titik)

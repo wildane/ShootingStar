@@ -62,27 +62,6 @@ func jalankan_state() -> String:
 		if bot.bot_input_storage != null:
 			bot.bot_input_storage.lepas_semua_wasd()
 		return "tiada_storage"
-	# Jika dalam base (state BaseState), keluar gate dahulu.
-	# Jangan guna kotak kasar: titik angkasa dekat gate boleh masuk kotak tetapi
-	# bot sebenarnya di luar base (state angkasa) dan tidak perlu keluar gate.
-	if bot._di_base():
-		var di_botbase: bool = bot.bot_gate != null and bot.bot_gate.has_method("_bot_di_botbase") and bool(bot.bot_gate.call("_bot_di_botbase"))
-		if di_botbase:
-			bot._log("Storage: keluar gate")
-			var keluar: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
-			if bot._di_base():
-				bot._log("Storage: gagal keluar gate")
-				return "gagal_keluar_gate"
-			if not keluar:
-				bot._log("Storage: gate lapor gagal tetapi state sudah angkasa; teruskan")
-			bot.bot_input_storage.lepas_semua_wasd()
-			await bot.get_tree().physics_frame
-			if bot._pemain == null or not is_instance_valid(bot._pemain):
-				return "gagal_jalan"
-		else:
-			# Bot dalam base pemain/asteroid (bukan botbase). Jangan paksa keluar;
-			# storage sasaran mungkin dalam base sama atau perlu keluar ikut pintu base itu.
-			bot._log("Storage: bot dalam base asteroid; cuba cari storage tanpa keluar botbase.")
 	# Sudah di angkasa: pergi terus ke storage asteroid (laluan grid/collision).
 	# Bot tanpa item yang sudah tiba di storage: duduk diam dalam modul ini.
 	if not _bot_ada_item() and _dekat_storage_semasa():
@@ -96,30 +75,10 @@ func jalankan_state() -> String:
 	var pos: Vector2 = sasaran.global_position
 	var nama := _nama_storage(sasaran)
 	bot._log("Storage: pilih %s di (%.0f, %.0f)" % [nama, pos.x, pos.y])
-	# Jika storage dalam base fizikal (termasuk base asteroid pemain) dan bot di luar, masuk dulu.
-	# Jika bot dalam base asteroid tetapi storage di luar, keluar dulu.
-	var s_dalam_fiz: bool = bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(pos)
-	var bot_dalam_fiz: bool = (bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)) or _bot_dalam_asteroid()
-	if bot_dalam_fiz and not s_dalam_fiz and bot._di_base():
-		var di_botbase2: bool = bot.bot_gate != null and bot.bot_gate.has_method("_bot_di_botbase") and bool(bot.bot_gate.call("_bot_di_botbase"))
-		if not di_botbase2:
-			bot._log("Storage: keluar base asteroid untuk capai %s" % nama)
-			var keluar2: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
-			if bot._di_base():
-				bot._log("Storage: gagal keluar base asteroid")
-				return "gagal_keluar_gate"
-			bot.bot_input_storage.lepas_semua_wasd()
-			await bot.get_tree().physics_frame
-			bot_dalam_fiz = bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)
-	if (not bot_dalam_fiz) and s_dalam_fiz and not bot._di_base():
-		bot._log("Storage: masuk base asteroid untuk capai %s" % nama)
-		var masuk0: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)
-		bot.bot_input_storage.lepas_semua_wasd()
-		await bot.get_tree().physics_frame
-		if not bot._di_base() and not _bot_dalam_asteroid() and not (bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)):
-			bot._log("Storage: gagal masuk base asteroid untuk %s" % nama)
-			return "gagal_jalan"
-		bot_dalam_fiz = bot._di_base() or _bot_dalam_asteroid() or (bot.bot_nav_storage != null and bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position))
+	# Resolver gate kongsi urus masuk/keluar ikut destinasi storage.
+	if not await _pastikan_sisi(pos, "Storage"):
+		bot._log("Storage: gagal pastikan sisi gate untuk %s" % nama)
+		return "gagal_jalan"
 	var tiba: bool = await bot.bot_nav_storage.pergi_ke(pos, {"julat": JARAK_DEKAT_STORAGE, "maks": 18.0, "label": "storage %s" % nama})
 	if not tiba:
 		# Offset adaptif (bukan posisi tetap): cuba pelbagai arah/jarak sehingga jumpa laluan sah.
@@ -177,6 +136,32 @@ func jalankan_state() -> String:
 	_storage_selesai.clear()
 	bot._log("Storage: semua storage dekat asteroid selesai disemak.")
 	return "siap"
+
+func _dalam_base_titik(c: Vector2) -> bool:
+	var nav = bot.get("bot_nav_storage")
+	if nav != null and is_instance_valid(nav) and nav.has_method("dalam_base_fizikal"):
+		return bool(nav.dalam_base_fizikal(c))
+	if bot.has_method("_di_base") and bot._pemain != null and is_instance_valid(bot._pemain) \
+			and bot._pemain.global_position.distance_to(c) <= 0.5:
+		return bool(bot._di_base())
+	return false
+
+func _pastikan_sisi(tujuan: Vector2, label: String) -> bool:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var gate = bot.get("bot_gate_storage")
+	if gate == null or not is_instance_valid(gate):
+		return true
+	if gate.has_method("pastikan_sisi"):
+		return bool(await gate.pastikan_sisi(tujuan, label))
+	if not gate.has_method("pergi_dan_guna_gate"):
+		return true
+	var pos: Vector2 = bot._pemain.global_position
+	var bot_dalam := _dalam_base_titik(pos)
+	var tujuan_dalam := _dalam_base_titik(tujuan)
+	if bot_dalam == tujuan_dalam:
+		return true
+	return bool(await gate.pergi_dan_guna_gate(bot_dalam))
 
 func _nama_storage(s: Node2D) -> String:
 	return "storage@%.0f,%.0f" % [s.global_position.x, s.global_position.y]

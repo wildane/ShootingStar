@@ -25,23 +25,26 @@ func _dalam_base_titik(c: Vector2) -> bool:
 		return bool(bot._di_base())
 	return false
 
-func _pastikan_sisi(tujuan: Vector2, label: String) -> void:
+func _pastikan_sisi(tujuan: Vector2, label: String) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
-		return
+		return false
+	var gate = bot.get("bot_gate_storage")
+	if gate == null or not is_instance_valid(gate):
+		return true
+	if gate.has_method("pastikan_sisi"):
+		return bool(await gate.pastikan_sisi(tujuan, label))
+	if not gate.has_method("pergi_dan_guna_gate"):
+		return true
 	var pos: Vector2 = bot._pemain.global_position
 	var bot_dalam := _dalam_base_titik(pos)
 	var tujuan_dalam := _dalam_base_titik(tujuan)
 	if bot_dalam == tujuan_dalam:
-		return
-	var gate = bot.get("bot_gate_storage")
-	if gate == null or not is_instance_valid(gate) or not gate.has_method("pergi_dan_guna_gate"):
-		return
+		return true
 	if bot_dalam:
 		bot._log("%s: keluar gate (base)" % label)
-		await gate.pergi_dan_guna_gate(true)
-	else:
-		bot._log("%s: masuk gate (base)" % label)
-		await gate.pergi_dan_guna_gate(false)
+		return bool(await gate.pergi_dan_guna_gate(true))
+	bot._log("%s: masuk gate (base)" % label)
+	return bool(await gate.pergi_dan_guna_gate(false))
 
 func tenaga() -> float:
 	if bool(bot.get("mod_npc")) and bot.get("npc_host") != null:
