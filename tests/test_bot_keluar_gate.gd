@@ -35,6 +35,17 @@ class FakeGate extends Node2D:
 	var player_in_range := false
 	var jumlah_digunakan := 0
 
+class FakeNavStorageKongsi extends RefCounted:
+	var lintas_panggilan := 0
+	func ada_grid() -> bool:
+		return true
+	func cari_pintu(_sasaran: Vector2 = Vector2.INF, _ke_dalam: bool = true, _pilihan: Vector2 = Vector2.INF) -> Dictionary:
+		return {"ok": true, "pusat": Vector2(141.0, 186.0), "dalam": Vector2(141.0, 208.0),
+			"luar": Vector2(141.0, 130.0), "normal": Vector2.UP}
+	func lintas_pintu(_sasaran: Vector2 = Vector2.INF, _ke_dalam: bool = true, _maks: float = 16.0, _pilihan: Vector2 = Vector2.INF) -> bool:
+		lintas_panggilan += 1
+		return false
+
 class FakeBotGate extends RefCounted:
 	func adalah_botbase() -> bool:
 		return true
@@ -192,6 +203,34 @@ func _uji_gate() -> void:
 	bot.queue_free()
 	await get_tree().process_frame
 
+func _uji_gate_dekat_pintu() -> void:
+	var f := _bina_bot_gate()
+	var bot: BotUji = f["bot"]
+	var pemain: Node2D = f["pemain"]
+	var gate: FakeGate = f["gate"]
+	var nav_k := FakeNavStorageKongsi.new()
+	bot.bot_nav_storage = nav_k
+	pemain.global_position = Vector2(140.0, 209.0)
+	bot._state = "base"
+	gate.jumlah_digunakan = 0
+	gate.player_in_range = false
+	bot.klik_berkesan = true
+	var ok: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
+	_semak(ok and bot._state == "angkasa" and pemain.global_position.y < gate.global_position.y - 4.0,
+		"G5: bot dalam base dekat pintu (140,209) berjaya keluar gate (pos %.0f,%.0f state=%s)" % [
+			pemain.global_position.x, pemain.global_position.y, bot._state])
+	_semak(nav_k.lintas_panggilan >= 1 and gate.jumlah_digunakan >= 1,
+		"G6: laluan A* kongsi dicuba dahulu, kemudian laluan klik gate alternatif berjaya (lintas=%d klik=%d)" % [
+			nav_k.lintas_panggilan, gate.jumlah_digunakan])
+	var ada_alt := false
+	for l in bot.log:
+		if str(l).find("cuba laluan gate alternatif") >= 0:
+			ada_alt = true
+			break
+	_semak(ada_alt, "G7: log mencatat peralihan ke laluan gate alternatif")
+	bot.queue_free()
+	await get_tree().process_frame
+
 func _bina_bot_main() -> Node:
 	var bm = BOT_MAIN.new()
 	bm.mod_npc = false
@@ -250,6 +289,7 @@ func _uji_antiloop() -> void:
 
 func _jalan() -> void:
 	await _uji_gate()
+	await _uji_gate_dekat_pintu()
 	await _uji_antiloop()
 	print("LULUS=", lulus)
 	await get_tree().process_frame

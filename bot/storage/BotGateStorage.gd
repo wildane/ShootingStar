@@ -194,9 +194,10 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 				bot._log("Gate %s: berjaya pos=(%.0f, %.0f)." % [label, pos_k.x, pos_k.y])
 				_simpan_gate_utama(gate)
 				return true
-			bot._log("Gate %s: GAGAL lalu pintu permanen kongsi; pos=(%.0f, %.0f); modul kekal." % [label, pos_k.x, pos_k.y])
+			bot._log("Gate %s: GAGAL lalu pintu permanen kongsi; pos=(%.0f, %.0f); cuba laluan gate alternatif." % [label, pos_k.x, pos_k.y])
 			_lepas_input()
-			return false
+			await bot.get_tree().physics_frame
+		# Jangan berhenti di sini: teruskan ke laluan klik gate di bawah.
 	bot._log("Gate %s: mula (gate utama %.0f, %.0f)." % [label, gate.global_position.x, gate.global_position.y])
 	var calon := _calon_titik_gate(ke_angkasa, gate)
 	var jarak_mula: float = bot._pemain.global_position.distance_to(gate.global_position)

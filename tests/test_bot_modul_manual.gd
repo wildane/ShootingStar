@@ -141,6 +141,41 @@ class BotEnergiModulUji extends BotModulUji:
 	func tenaga_maks() -> float:
 		return 100.0
 
+class FakeInputStop extends RefCounted:
+	var lepas := 0
+	func lepas_semua_wasd() -> void:
+		lepas += 1
+
+class FakeNavMine extends RefCounted:
+	var bot: Node
+	var panggilan := 0
+	var dibatalkan := false
+	func tick() -> String:
+		panggilan += 1
+		var gen := int(bot.get("_generasi_teleport"))
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 4000:
+			if gen != int(bot.get("_generasi_teleport")):
+				dibatalkan = true
+				return "dibatalkan"
+			await (Engine.get_main_loop() as SceneTree).physics_frame
+		return "jalan"
+	func reset_fasa() -> void:
+		pass
+
+class FakeCraftJalan extends RefCounted:
+	var panggilan := 0
+	func tick() -> String:
+		panggilan += 1
+		return "jalan"
+	func reset_fasa() -> void:
+		pass
+
+class BotLogUji extends "res://bot/bot_main.gd":
+	var log_uji: Array = []
+	func _log(teks: String) -> void:
+		log_uji.append(teks)
+
 var lulus := true
 
 func _semak(syarat: bool, mesej: String) -> void:
@@ -229,6 +264,10 @@ func _jalan() -> void:
 
 	# 6. Hunger, Thirsty, Overweight mula dari angkasa, asteroid dan base.
 	await _uji_modul_dari_posisi()
+	# 7. Tukar modul semasa navigasi berjalan -> batal serta-merta.
+	await _uji_tukar_modul_semasa_nav()
+	# 8. Modul ditolak bila Debug Bot OFF -> log jelas.
+	_uji_tolak_modul_debug_off()
 
 	print("LULUS=", lulus)
 	await get_tree().process_frame
@@ -376,3 +415,56 @@ func _uji_modul_dari_posisi() -> void:
 	# 8. Pulih tidak mencetus sendiri hanya kerana bot jauh di angkasa/base.
 	NetworkManager.vital_tersimpan = asal_vital
 	NetworkManager.inventori_tersimpan = asal_inv
+
+func _tick_di_belakang(bm: Node, out: Dictionary) -> void:
+	await bm._tick_bot()
+	out["selesai"] = true
+
+func _uji_tukar_modul_semasa_nav() -> void:
+	var bm = _bina_bot()
+	bm.bot_craft = FakeCraftJalan.new()
+	var long_mine := FakeNavMine.new()
+	long_mine.bot = bm
+	bm.bot_mine = long_mine
+	var inp := FakeInputStop.new()
+	bm.bot_input_lombong = inp
+	bm.set_modul_paksa("mine")
+	bm._state_bot = "mine"
+	var gen0 := int(bm.get("_generasi_teleport"))
+	var out := {"selesai": false}
+	_tick_di_belakang(bm, out)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_semak(long_mine.panggilan == 1 and not bool(out.get("selesai", false)),
+		"7a: modul mine sedang berjalan dalam navigasi sebelum tukar (panggilan=%d selesai=%s)" % [
+			long_mine.panggilan, str(out.get("selesai", false))])
+	bm.set_modul_paksa("craft")
+	var gen1 := int(bm.get("_generasi_teleport"))
+	for i in 8:
+		await get_tree().physics_frame
+	_semak(gen1 == gen0 + 1 and long_mine.dibatalkan and bool(out.get("selesai", false)) and inp.lepas >= 1,
+		"7b: tukar modul naikkan generasi, hentikan WASD dan batalkan navigasi lama serta-merta (gen %d->%d batal=%s selesai=%s lepas=%d)" % [
+			gen0, gen1, str(long_mine.dibatalkan), str(out.get("selesai", false)), inp.lepas])
+	_semak(str(bm.get("_state_bot")) == "craft",
+		"7c: modul baharu dipilih (state=%s)" % str(bm.get("_state_bot")))
+	await bm._tick_bot()
+	_semak(int(bm.bot_craft.panggilan) == 1 and long_mine.panggilan == 1,
+		"7d: tick seterusnya mula modul baharu tanpa ulang modul lama (craft=%d mine=%d)" % [
+			int(bm.bot_craft.panggilan), long_mine.panggilan])
+	bm.free()
+
+func _uji_tolak_modul_debug_off() -> void:
+	var bm := BotLogUji.new()
+	bm.debug_bot = false
+	bm._state_bot = "mine"
+	bm._modul_paksa = "auto"
+	bm.set_modul_paksa("energi")
+	var ada_log := false
+	for l in bm.log_uji:
+		if str(l).find("Modul energi ditolak: Debug bot OFF") >= 0:
+			ada_log = true
+			break
+	_semak(ada_log and str(bm.get("_state_bot")) == "mine" and str(bm.get("_modul_paksa")) == "auto",
+		"8a: modul ditolak bila Debug Bot OFF dengan log jelas (log=%s state=%s paksa=%s)" % [
+			str(ada_log), str(bm.get("_state_bot")), str(bm.get("_modul_paksa"))])
+	bm.free()

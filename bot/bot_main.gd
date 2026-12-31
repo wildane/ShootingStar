@@ -189,7 +189,9 @@ func set_modul_paksa(modul: String) -> void:
 		m = "auto"
 	if not debug_bot:
 		_modul_paksa = "auto"
+		_log("Modul %s ditolak: Debug bot OFF; hidupkan Debug Bot dahulu" % (m if m != "auto" else str(modul)))
 		return
+	var modul_berubah := m != "auto" and (_modul_paksa != m or _state_bot != m)
 	_modul_paksa = m
 	if m != "auto":
 		_state_bot = m
@@ -197,6 +199,12 @@ func set_modul_paksa(modul: String) -> void:
 	elif not _modul_sah(_state_bot):
 		_state_bot = "mine"
 		_reset_fasa_state("mine")
+	if modul_berubah:
+		_generasi_teleport += 1
+		_hentikan_semua_wasd()
+		if _pemain != null and is_instance_valid(_pemain) and _pemain is CharacterBody2D:
+			(_pemain as CharacterBody2D).velocity = Vector2.ZERO
+		_batal_state = false
 	_debug_path_kotor = true
 	_log("Modul dipilih: %s (kekal sampai ditukar)" % (_modul_paksa if _modul_paksa != "auto" else _state_bot))
 

@@ -1914,7 +1914,11 @@ func _lalui_pintu_permanen(info_awal: Dictionary, ke_dalam: bool, akhir_ms: int,
 			return false
 	_set_fasa("ALIGN")
 	var had_align: int = mini(1500, maxi(200, akhir_ms - Time.get_ticks_msec()))
-	var res_align := await _gerak_ke_titik_4arah(mula, TOL_PUSAT, had_align, nama + " align")
+	# Toleransi align pintu permanen lebih longgar sedikit: titik interaksi
+	# berada dalam zon gate yang luas, dan 1 px terlalu ketat untuk langkah
+	# WASD satu frame (boleh berayun di sekitar titik).
+	var tol_align: float = maxf(TOL_PUSAT, 6.0)
+	var res_align := await _gerak_ke_titik_4arah(mula, tol_align, had_align, nama + " align")
 	if not bool(res_align.get("ok", false)):
 		_lepas_semua()
 		var pos_a: Vector2 = bot._pemain.global_position
