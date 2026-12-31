@@ -5,6 +5,16 @@ var bot: Node
 func _init(b: Node) -> void:
 	bot = b
 
+func _gen_bot() -> int:
+	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
+		return int(bot.get("_generasi_teleport"))
+	return 0
+
+func _dibatalkan(gen: int) -> bool:
+	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
+		return gen != int(bot.get("_generasi_teleport"))
+	return false
+
 func cari_gate() -> void:
 	bot._gate = null
 	for g in bot.get_tree().get_nodes_in_group("Pintu"):
@@ -76,7 +86,11 @@ func jalan_ke_waypoint(sasaran: Vector2, julat: float = 5.0, maks_saat: float = 
 	var sisi: int = 1
 	var jejak: Vector2 = bot._pemain.global_position
 	var masa_jejak: int = Time.get_ticks_msec()
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < akhir:
+		if _dibatalkan(gen):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return false
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return false
 		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
@@ -213,7 +227,11 @@ func jalan_lurus_ke(sasaran: Vector2, julat: float = 6.0, maks_saat: float = 4.0
 			return true
 		var arah: Vector2 = (sasaran - pos).normalized()
 		var kunci: Array = bot.bot_input_lombong.kunci_arah_lapan(arah)
+	var gen := _gen_bot()
 		bot.bot_input_lombong.tekan_wasd(kunci)
+		if _dibatalkan(gen):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return false
 		await bot.get_tree().physics_frame
 	bot.bot_input_lombong.lepas_semua_wasd()
 	return bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 4.0
@@ -236,6 +254,7 @@ func _lalu_pintu_base(ke_angkasa: bool) -> bool:
 			# Jika sudah lebih dekat ke waypoint 2, teruskan.
 			if wp.size() > 1 and bot._pemain.global_position.distance_to(wp[1]) < d0:
 				continue
+	var gen := _gen_bot()
 		bot._log("Pintu base %s: pergi ke %s (%.0f, %.0f) dari (%.0f, %.0f)" % [
 			label, nama, sasaran.x, sasaran.y, bot._pemain.global_position.x, bot._pemain.global_position.y])
 		var ok := false
@@ -243,6 +262,9 @@ func _lalu_pintu_base(ke_angkasa: bool) -> bool:
 		# Untuk depan pintu dan dalam base, guna jalan lurus (tanpa A*/wall-following).
 		if nama == "luar pintu":
 			ok = await bot.bot_nav_lombong.jalan_grid(sasaran, 10.0, 18.0, "pintu %s %s" % [nama, label], false)
+		if _dibatalkan(gen):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return false
 			if not ok:
 				ok = await jalan_lurus_ke(sasaran, 10.0, 4.0, "pintu %s %s" % [nama, label])
 		else:
@@ -320,7 +342,11 @@ func _keluar_via_doorway() -> void:
 		bot._log("Gate keluar: cuba #%d ke (141,196) dari (%.0f,%.0f) jarak=%.0f" % [percubaan, bot._pemain.global_position.x, bot._pemain.global_position.y, jarak_gate])
 		await bot.bot_nav_lombong.jalan_grid(ct, 4.0, julat_masa, "gate keluar", true)
 		bot.bot_input_lombong.lepas_semua_wasd()
+	var gen := _gen_bot()
 		await bot.get_tree().physics_frame
+		if _dibatalkan(gen):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
 		await bot.get_tree().physics_frame
 	if not bool(bot._gate.get("player_in_range")):
 		for ct2 in bot.CALON_GATE_BASE:
@@ -358,6 +384,9 @@ func _keluar_via_doorway() -> void:
 func _masuk_via_pintu_doorway() -> void:
 	# Base player: masuk melalui pintu BuildGrid (tiada gate Doorway).
 	if not adalah_botbase():
+		if _dibatalkan(gen):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
 		await _lalu_pintu_base(false)
 		bot.bot_input_lombong.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
@@ -392,7 +421,11 @@ func _masuk_via_pintu_doorway() -> void:
 		await bot.get_tree().physics_frame
 		await bot.get_tree().physics_frame
 	if not bool(bot._gate.get("player_in_range")):
+	var gen := _gen_bot()
 		for ct2 in bot.CALON_GATE_ANGKASA:
+		if _dibatalkan(gen):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
 			if bool(bot._gate.get("player_in_range")):
 				break
 			if bot._pemain == null or not is_instance_valid(bot._pemain):
@@ -430,6 +463,9 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 	if not ke_angkasa and bot._di_base():
 		bot._log("Bot sudah dalam base; tidak perlu masuk.")
 		return
+		if _dibatalkan(gen):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return
 	if ke_angkasa and not bot._di_base():
 		bot._log("Bot sudah di luar base; tidak perlu keluar.")
 		return

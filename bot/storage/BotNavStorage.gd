@@ -36,6 +36,29 @@ var _debug_waypoint: Array = []
 var _debug_sel: Array = []
 var _debug_pintu: Dictionary = {}
 
+func _gen_bot() -> int:
+	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
+		return int(bot.get("_generasi_teleport"))
+	return 0
+
+func _dibatalkan(gen: int) -> bool:
+	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
+		return gen != int(bot.get("_generasi_teleport"))
+	return false
+
+func reset_selepas_teleport() -> void:
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_fasa = "IDLE"
+	_pintu_semasa = {}
+	_perlu_pintu.clear()
+	_cache_aktor.clear()
+	_cache_semak.clear()
+	_cache_semak_grid_id = 0
+	_cache_semak_frame = -1
+	_cache_semak_versi = -1
+
 func _init(b: Node) -> void:
 	bot = b
 	_bentuk_grid.radius = bot.JEJARI_LALUAN
@@ -664,7 +687,11 @@ func gerak_arah(arah: Vector2, saat: float) -> float:
 	var mula: Vector2 = bot._pemain.global_position
 	var akhir_t: int = Time.get_ticks_msec() + int(saat * 1000.0)
 	var kunci: Array = _kunci_kardinal(arah.normalized())
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < akhir_t:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return 0.0
 		if bot.bot_pulih != null and bot.bot_pulih.has_method("_perlu_respawn") and bool(bot.bot_pulih.call("_perlu_respawn")):
 			_lepas_semua()
 			return 0.0
@@ -681,7 +708,11 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < akhir:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return false
 		if not _boleh_terus(akhir):
 			return false
 		var pos: Vector2 = bot._pemain.global_position
@@ -704,7 +735,11 @@ func _gerak_arah_sekejap(arah: Vector2, saat: float, akhir_ms: int) -> Dictionar
 	if kunci.is_empty():
 		return {"ok": true, "sekat": false}
 	var tamat: int = mini(akhir_ms, Time.get_ticks_msec() + int(saat * 1000.0))
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < tamat:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false, "sekat": false, "arah": arah}
 		if not _boleh_terus(akhir_ms):
 			return {"ok": false, "sekat": false, "arah": arah}
 		bot.bot_input_storage.tekan_wasd(kunci)
@@ -719,7 +754,11 @@ func _gerak_ke_titik_4arah(titik: Vector2, toleransi: float, had_ms: int, label:
 	var pos_semak: Vector2 = bot._pemain.global_position
 	var masa_semak: int = Time.get_ticks_msec()
 	var arah_akhir := Vector2.ZERO
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < tamat:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
 		if not _boleh_terus(tamat):
 			return {"ok": false, "sekat": false, "arah": arah_akhir}
 		var pos: Vector2 = bot._pemain.global_position
@@ -767,7 +806,11 @@ func _gerak_segmen_grid(mula_center: Vector2, akhir_center: Vector2, had_ms: int
 	var pos_semak: Vector2 = bot._pemain.global_position
 	var masa_semak: int = Time.get_ticks_msec()
 	var arah_akhir := Vector2.ZERO
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < tamat:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
 		if not _boleh_terus(tamat):
 			return {"ok": false, "sekat": false, "arah": arah_akhir}
 		var pos: Vector2 = bot._pemain.global_position
@@ -809,7 +852,11 @@ func _gerak_lurus_paksi(info: Dictionary, ke_dalam: bool, akhir: Vector2, akhir_
 	var pos_semak: Vector2 = bot._pemain.global_position
 	var masa_semak: int = Time.get_ticks_msec()
 	var arah_akhir := Vector2.ZERO
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < tamat:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false, "sekat": false, "arah": arah_akhir}
 		if not _boleh_terus(tamat):
 			return {"ok": false, "sekat": false, "arah": arah_akhir}
 		var pos: Vector2 = bot._pemain.global_position
@@ -856,7 +903,10 @@ func _undur_sikit(arah_gerak: Vector2) -> void:
 		return
 	var pos0: Vector2 = bot._pemain.global_position
 	var tamat: int = Time.get_ticks_msec() + int(MASA_UNDUR * 1000.0)
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < tamat:
+		if _dibatalkan(gen):
+			break
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			break
 		bot.bot_input_storage.tekan_wasd(kunci)
@@ -869,7 +919,11 @@ func _undur_sikit(arah_gerak: Vector2) -> void:
 func _ikuti_laluan_grid(g: Node, laluan: Array, sasaran: Vector2, julat: float, akhir_ms: int, nama: String, guna_jarak_sasaran: bool = true, berhenti_gate: bool = false) -> Dictionary:
 	if laluan.is_empty():
 		return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
+	var gen := _gen_bot()
 	for i in range(laluan.size()):
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return {"ok": false, "sekat": false, "arah": Vector2.ZERO}
 		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
@@ -900,7 +954,11 @@ func _ikuti_laluan_grid(g: Node, laluan: Array, sasaran: Vector2, julat: float, 
 
 func _pergi_laluan_grid(g: Node, sasaran: Vector2, julat: float, akhir_ms: int, nama: String, guna_jarak_sasaran: bool = true, berhenti_gate: bool = false) -> bool:
 	var cuba := 0
+	var gen := _gen_bot()
 	while cuba <= BIL_CUBA_MAKS:
+		if _dibatalkan(gen):
+			_lepas_semua()
+			return false
 		if not _boleh_terus(akhir_ms):
 			return false
 		var path := _cari_laluan_grid(g, bot._pemain.global_position, sasaran, false)
@@ -948,8 +1006,10 @@ func _buka_atau_tunggu_pintu(info: Dictionary, _mula: Vector2, akhir: Vector2) -
 func _lalui_pintu_penuh(info_awal: Dictionary, ke_dalam: bool, sasaran: Vector2, akhir_ms: int, nama: String) -> bool:
 	var info := info_awal
 	var cuba := 0
+	var gen := _gen_bot()
 	while cuba <= BIL_CUBA_MAKS:
-		if not _boleh_terus(akhir_ms):
+		if _dibatalkan(gen) or not _boleh_terus(akhir_ms):
+			_lepas_semua()
 			return false
 		var g := _cari_grid()
 		if g == null:

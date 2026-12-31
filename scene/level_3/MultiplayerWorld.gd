@@ -1137,6 +1137,7 @@ func _on_world_update(players: Dictionary) -> void:
 		if mati_berubah:
 			_mati_jauh[id] = mati_baru
 		var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+		var paksa_snap := bool(data.get("snap", false))
 		var state_baru := "angkasa" if str(data.get("state", "base")) == "angkasa" else "base"
 		var state_berubah: bool = not _state_jauh.has(id) or str(_state_jauh.get(id, "")) != state_baru
 		if state_berubah:
@@ -1259,7 +1260,14 @@ func _on_world_update(players: Dictionary) -> void:
 				_bergerak_jauh[id] = bergerak_net
 		var pos_lama: Vector2 = _posisi_sasaran.get(id, pos)
 		var pos_berubah: bool = not _posisi_sasaran.has(id) or pos_lama.distance_squared_to(pos) > 0.000001
-		if pos_berubah:
+		if paksa_snap:
+			_posisi_sasaran[id] = pos
+			_pos_terakhir_jauh[id] = pos
+			var nod_snap = _pemain_jauh.get(id)
+			if nod_snap != null and is_instance_valid(nod_snap):
+				nod_snap.global_position = pos
+			pos_berubah = true
+		elif pos_berubah:
 			_posisi_sasaran[id] = pos
 		var met_baru = _meteorit_dari_lombong(l_baru)
 		var met_lama := str(_sasaran_meteorit_jauh.get(id, ""))

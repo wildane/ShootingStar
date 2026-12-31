@@ -254,6 +254,7 @@ func reset_fasa() -> void:
 func tick() -> String:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return "tiada_pemain"
+	var gen := int(bot.get("_generasi_teleport")) if "_generasi_teleport" in bot else 0
 	# Jika dalam base, keluar gate dulu.
 	if bot._di_base():
 		if bot.tenaga() <= 0.0:
@@ -263,6 +264,9 @@ func tick() -> String:
 		if _fasa != "keluar_gate":
 			_fasa = "keluar_gate"
 		await bot.gate_ke(true)
+		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return "dibatalkan"
 		if bot._di_base():
 			_fasa = "idle"
 			return "gagal_keluar_gate"
@@ -334,6 +338,8 @@ func tick() -> String:
 			return "jalan"
 		var tiba: bool = await bot.bot_nav_lombong.jalan_grid(met.global_position, bot.JARAK_SENTUH, 2.0, "meteorit %s" % _sasaran_met)
 		bot.bot_input_lombong.lepas_semua_wasd()
+		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
+			return "dibatalkan"
 		if tiba:
 			met = meteorit(_sasaran_met)
 			if met == null or not is_instance_valid(met) or met.is_queued_for_deletion():
@@ -355,6 +361,9 @@ func tick() -> String:
 				_sasaran_met, met.global_position.x, met.global_position.y,
 				bot._pemain.global_position.x, bot._pemain.global_position.y])
 			await bot.bot_input_lombong.klik_dunia(met.global_position)
+			if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
+				bot.bot_input_lombong.lepas_semua_wasd()
+				return "dibatalkan"
 			_fasa = "mine_wait"
 			_masa_mula_mine = Time.get_ticks_msec()
 			_klik_seterusnya = Time.get_ticks_msec() + int(bot.SELA_KLIK_MINE * 1000.0)
@@ -409,6 +418,9 @@ func tick() -> String:
 			_klik_seterusnya += int(bot.SELA_KLIK_MINE * 1000.0)
 			if met2 != null and is_instance_valid(met2) and not met2.is_queued_for_deletion():
 				await bot.bot_input_lombong.klik_dunia(met2.global_position)
+				if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
+					bot.bot_input_lombong.lepas_semua_wasd()
+					return "dibatalkan"
 		if Time.get_ticks_msec() >= _masa_mula_mine + int(bot.TEMPOH_MINE * 1000.0):
 			bot.bot_input_lombong.lepas_semua_wasd()
 			bot._log("Mine tamat tanpa pecah; teruskan")
@@ -425,12 +437,17 @@ func tick() -> String:
 	if _fasa == "ronda":
 		var tiba2: bool = await bot.bot_nav_lombong.jalan_grid(_ronda_sasaran, 18.0, 2.0, "ronda meteorit")
 		bot.bot_input_lombong.lepas_semua_wasd()
+		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
+			return "dibatalkan"
 		if tiba2:
 			_fasa = "mine_loop"
 		return "jalan"
 	if _fasa == "balik_gate":
 		if not bot._di_base():
 			await bot.gate_ke(false)
+		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return "dibatalkan"
 		if not bot._di_base():
 			return "belum_base"
 		_fasa = "selesai"

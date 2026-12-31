@@ -130,6 +130,7 @@ func _hantar_world() -> void:
 		if not klien["pos_dihantar"]:
 			continue
 		var p: Vector2 = klien["pos"]
+		var paksa_snap: bool = Time.get_ticks_msec() <= int(klien.get("paksa_snap_hingga", 0))
 		var email := _email_klien(id)
 		var vp: Dictionary = _vital_email(email) if email != "" else {}
 		var data_pemain: Dictionary = {
@@ -159,6 +160,10 @@ func _hantar_world() -> void:
 			data_pemain["warna_kulit"] = int(klien.get("warna_kulit", 0))
 		if klien.has("warna_rambut"):
 			data_pemain["warna_rambut"] = int(klien.get("warna_rambut", 0))
+		if paksa_snap:
+			data_pemain["snap"] = true
+		elif klien.has("paksa_snap_hingga"):
+			_klien[id].erase("paksa_snap_hingga")
 		players[str(id)] = data_pemain
 	var data := {"type": "world", "players": players}
 	_hantar_snapshot_semua(data)

@@ -148,6 +148,11 @@ var _debug_nav: Dictionary = {}
 var _debug_sumber := ""
 var _debug_ada_data := false
 var _debug_state_berlalu := ""
+## Generasi navigasi: dinaikkan bila teleport supaya loop lama berhenti serta-merta.
+var _generasi_teleport := 0
+
+func _nav_dibatalkan(gen: int) -> bool:
+	return gen != _generasi_teleport
 
 func set_debug_bot(aktif: bool) -> void:
 	debug_bot = aktif
@@ -189,21 +194,42 @@ func debug_snapshot_semasa() -> Dictionary:
 	return d if d is Dictionary else {}
 
 func debug_reset_teleport() -> void:
+	_generasi_teleport += 1
 	_hentikan_semua_wasd()
+	if _pemain != null and is_instance_valid(_pemain) and _pemain is CharacterBody2D:
+		(_pemain as CharacterBody2D).velocity = Vector2.ZERO
 	_guard_state = ""
+	_guard_state_pemain = ""
 	_guard_pos = Vector2.ZERO
 	_guard_pos_awal = Vector2.ZERO
 	_guard_pos_sebelum = Vector2.ZERO
+	_guard_masa_mula = 0
+	_guard_masa_kemajuan = 0
 	_guard_gagal_state = ""
 	_guard_gagal_hasil = ""
 	_guard_gagal_kali = 0
 	_guard_paksa_pulih = false
+	_guard_sekat.clear()
+	_guard_jarak_laluan = 0.0
+	_guard_masa_tetingkap = 0
 	_batal_state = false
 	_state_bot = "pilih"
 	_debug_state_berlalu = ""
+	_debug_path_kotor = true
+	for nav_key in _debug_nav.keys():
+		var nav = _debug_nav[nav_key]
+		if nav != null and is_instance_valid(nav) and nav.has_method("reset_selepas_teleport"):
+			nav.call("reset_selepas_teleport")
+	if bot_nav_lombong != null and is_instance_valid(bot_nav_lombong) and bot_nav_lombong.has_method("reset_selepas_teleport"):
+		bot_nav_lombong.call("reset_selepas_teleport")
 	_debug_bersih_semua()
-	if bot_pulih != null and bot_pulih.has_method("reset_fasa"):
-		bot_pulih.call("reset_fasa")
+	for modul in [bot_mine, bot_energy, bot_craft, bot_pulih, bot_storage, bot_modul_overweight, bot_modul_hunger, bot_modul_thirsty, bot_gate_storage]:
+		if modul != null and is_instance_valid(modul) and modul.has_method("reset_fasa"):
+			modul.call("reset_fasa")
+	_log("Teleport reset: pos=(%.0f, %.0f) gen=%d" % [
+		_pemain.global_position.x if _pemain != null and is_instance_valid(_pemain) else 0.0,
+		_pemain.global_position.y if _pemain != null and is_instance_valid(_pemain) else 0.0,
+		_generasi_teleport])
 
 func _hantar_debug_path_jika_perlu() -> void:
 	if not debug_path_on:
@@ -241,6 +267,12 @@ func _hantar_debug_path_jika_perlu() -> void:
 
 func _ready() -> void:
 	add_to_group("BotPemain")
+	if not NetworkManager.debug_teleport_diterima.is_connected(_on_debug_teleport_diterima):
+		NetworkManager.debug_teleport_diterima.connect(_on_debug_teleport_diterima)
+	if not NetworkManager.debug_bot_server_update.is_connected(_on_debug_bot_server_update):
+		NetworkManager.debug_bot_server_update.connect(_on_debug_bot_server_update)
+	if not NetworkManager.debug_path_server_update.is_connected(_on_debug_path_server_update):
+		NetworkManager.debug_path_server_update.connect(_on_debug_path_server_update)
 	bot_input_lombong = BotInputLombongScript.new(self)
 	bot_nav_lombong = BotNavLombongScript.new(self)
 	bot_mine = BotMineScript.new(self)
@@ -295,6 +327,27 @@ func _jalan_npc() -> void:
 	bot_nav_asteroid.grid_ready()
 	bot_nav_storage.grid_ready()
 	await _kitaran()
+
+func _on_debug_teleport_diterima(pos: Vector2, state: String) -> void:
+	if _pemain == null or not is_instance_valid(_pemain):
+		return
+	_pemain.global_position = pos
+	if _pemain is CharacterBody2D:
+		(_pemain as CharacterBody2D).velocity = Vector2.ZERO
+	if state == "base" or state == "angkasa":
+		var sm = _pemain.get_node_or_null("StateMachine")
+		if sm != null and sm.has_method("tukar_state"):
+			var sas = sm.get_node_or_null("BaseState" if state == "base" else "AngkasaState")
+			if sas != null and sm.get("state_sekarang") != sas:
+				sm.call("tukar_state", sas)
+	debug_reset_teleport()
+	_log("Teleport debug diterima ke (%.0f, %.0f) state=%s" % [pos.x, pos.y, state])
+
+func _on_debug_bot_server_update(aktif: bool) -> void:
+	set_debug_bot(aktif)
+
+func _on_debug_path_server_update(aktif: bool) -> void:
+	set_debug_path_on(aktif)
 
 func _log(teks: String) -> void:
 	print("[Bot %s] %s" % [Time.get_time_string_from_system(), teks])
@@ -547,12 +600,17 @@ func _reset_fasa_state(state: String) -> void:
 				bot_modul_thirsty.reset_fasa()
 
 func _tick_bot() -> void:
+	var gen_tick := _generasi_teleport
 	# 1. Respawn/death sentiasa didahulukan.
 	if not mod_npc and bot_pulih != null and bot_pulih._perlu_respawn():
 		_state_bot = "respawn"
 		_hentikan_semua_wasd()
 		_batal_state = true
 		var done: bool = await bot_pulih.tick_respawn()
+		if _nav_dibatalkan(gen_tick):
+			_hentikan_semua_wasd()
+			_state_bot = "pilih"
+			return
 		if done:
 			_state_bot = "pilih"
 			_batal_state = false
@@ -575,6 +633,10 @@ func _tick_bot() -> void:
 			done2 = await bot_pulih.tick_pulih()
 		else:
 			_log("Anti-loop: pulih paksa tiada isu state; tukar langkah")
+		if _nav_dibatalkan(gen_tick):
+			_hentikan_semua_wasd()
+			_state_bot = "pilih"
+			return
 		_guard_lapor("pulih", "selesai" if (done2 or not perlu) else "gagal_pulih")
 		if done2 or paksa or not perlu:
 			_state_bot = "pilih"
@@ -600,38 +662,70 @@ func _tick_bot() -> void:
 	match _state_bot:
 		"energi":
 			var r: String = await bot_energy.tick()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 			_guard_lapor("energi", r)
 			if r == "siap" or r == "perlu_mine" or r == "belum_base" or r == "tenaga_cukup":
 				_state_bot = "pilih"
 		"craft":
 			var r2: String = await bot_craft.tick()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 			_guard_lapor("craft", r2)
 			if r2 == "siap" or r2 == "cukup" or r2 == "bahan_tak_cukup" or r2 == "bukan_base":
 				_state_bot = "pilih"
 		"storage":
 			var r4: String = await bot_storage.tick()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 			_guard_lapor("storage", r4)
 			if r4 == "siap" or r4 == "cukup" or r4 == "tak_cukup" or r4 == "gagal_jalan" or r4 == "gagal_keluar_gate" or r4 == "tiada_storage" or r4 == "storage_hilang" or r4 == "perlu_lagi":
 				_state_bot = "pilih"
 		"overweight":
 			var ro: String = await bot_modul_overweight.tick()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 			_guard_lapor("overweight", ro)
 			if ro == "siap" or ro == "perlu_lagi" or ro == "gagal_jalan" or ro == "gagal_keluar_gate" or ro == "tiada_storage" or ro == "storage_hilang":
 				_state_bot = "pilih"
 		"hunger":
 			var rh: String = await bot_modul_hunger.tick()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 			_guard_lapor("hunger", rh)
 			if rh == "siap" or rh == "tiada_fillet" or rh == "gagal_jalan" or rh == "gagal_keluar_gate" or rh == "gagal_ambil" or rh == "tiada_kitchen" or rh == "gagal_masuk_gate" or rh == "storage_hilang":
 				_state_bot = "pilih"
 		"thirsty":
 			var rt: String = await bot_modul_thirsty.tick()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 			_guard_lapor("thirsty", rt)
 			if rt == "siap" or rt == "tiada_air" or rt == "gagal_jalan" or rt == "gagal_keluar_gate" or rt == "gagal_ambil" or rt == "storage_hilang":
 				_state_bot = "pilih"
 		"menunggu":
 			await _tunggu(0.25)
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 		_:
 			var r3: String = await bot_mine.tick()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				_state_bot = "pilih"
+				return
 			_guard_lapor("mine", r3)
 			if _storage_aktif and r3 == "jalan" and not _di_base() and bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
 				_state_bot = "storage"
@@ -640,10 +734,9 @@ func _tick_bot() -> void:
 				_state_bot = "pilih"
 
 func _pilih_state() -> String:
-	if debug_bot and mod_npc:
-		if not _guard_state_disekat("mine"):
-			return "mine"
-		return "menunggu"
+	if debug_bot:
+		_guard_sekat.erase("mine")
+		return "mine"
 	if mod_npc:
 		if tenaga() <= 0.0:
 			return "energi"

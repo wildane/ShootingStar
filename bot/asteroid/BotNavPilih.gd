@@ -74,3 +74,9 @@ func debug_bersih() -> void:
 		_asal.call("debug_bersih")
 	if _asteroid != null and _asteroid.has_method("debug_bersih"):
 		_asteroid.call("debug_bersih")
+
+func reset_selepas_teleport() -> void:
+	if _asal != null and _asal.has_method("reset_selepas_teleport"):
+		_asal.call("reset_selepas_teleport")
+	if _asteroid != null and _asteroid.has_method("reset_selepas_teleport"):
+		_asteroid.call("reset_selepas_teleport")

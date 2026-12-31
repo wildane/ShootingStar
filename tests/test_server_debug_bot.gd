@@ -204,5 +204,52 @@ func _jalan() -> void:
 		and str(_klien[900001].get("state", "")) == "base",
 		"S23: teleport bot kemas kini posisi ujian di server")
 
+	# Bot WS sebenar (email bot@shootingstar.test): dikenal pasti, menerima teleport.
+	_klien.erase(900001)
+	_npc_id = 0
+	var ws_bot := WS_Palsu.new()
+	_klien[555] = {
+		"jenis_sambungan": "ws", "ws": ws_bot, "enet_id": 0,
+		"siap": true, "putus": false, "pos_dihantar": true,
+		"email": "bot@shootingstar.test", "nama": "PesaTheBot",
+		"bot_path": true, "debug_bot": false, "pos": Vector2.ZERO,
+		"dalam_kapal": false, "state": "angkasa", "lokasi": Vector2.ZERO,
+	}
+	_semak(_klien_ialah_bot(555) and _debug_id_bot() == 555,
+		"S24: bot WS PesaTheBot dikenal pasti walaupun tiada NPC host")
+	ws_bot.dihantar.clear()
+	var tp_ok: bool = _debug_teleport_bot(Vector2(77.0, 88.0), "angkasa")
+	var mesej_tp := {}
+	for i in range(ws_bot.dihantar.size() - 1, -1, -1):
+		var md = JSON.parse_string(str(ws_bot.dihantar[i]))
+		if typeof(md) == TYPE_DICTIONARY and str((md as Dictionary).get("type", "")) == "debug_teleport_bot":
+			mesej_tp = md as Dictionary
+			break
+	_semak(tp_ok and (_klien[555]["pos"] as Vector2).distance_to(Vector2(77.0, 88.0)) <= 0.01
+		and not mesej_tp.is_empty()
+		and absf(float(mesej_tp.get("x", 0.0)) - 77.0) <= 0.01
+		and absf(float(mesej_tp.get("y", 0.0)) - 88.0) <= 0.01,
+		"S25: bot WS dapat mesej teleport dan rekod klien dikemas kini")
+	# NPC dengan id bukan 900001 dan dihidupkan kemudian tetap dijumpai.
+	_klien.erase(555)
+	var npc_lambat := WS_Palsu.new()
+	_klien[777] = {
+		"jenis_sambungan": "ws", "ws": null, "enet_id": 0,
+		"siap": true, "putus": false, "pos_dihantar": true,
+		"email": "pemain2@shootingstar.test", "nama": "Pemain2",
+		"bot_path": true, "debug_bot": false, "pos": Vector2.ZERO,
+		"dalam_kapal": false, "state": "angkasa",
+	}
+	_klien[31002] = {
+		"jenis_sambungan": "npc", "ws": null, "enet_id": 0,
+		"siap": true, "putus": false, "pos_dihantar": true,
+		"email": "npc.pesa@shootingstar.test", "nama": "PesaTheBot",
+		"bot_path": true, "debug_bot": false, "pos": Vector2.ZERO,
+		"dalam_kapal": false, "state": "angkasa",
+	}
+	_semak(_debug_id_bot() == 31002,
+		"S26: _debug_id_bot jumpa NPC id 31002 (bukan 900001) yang dihidupkan kemudian")
+	_klien.erase(777)
+	_klien.erase(31002)
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)

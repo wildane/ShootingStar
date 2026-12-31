@@ -33,6 +33,9 @@ signal drone_state_update(data)
 signal radar_update(sel)
 signal bot_path_update(data)
 signal debug_state_update(state)
+signal debug_teleport_diterima(pos, state)
+signal debug_bot_server_update(aktif)
+signal debug_path_server_update(aktif)
 
 ## Debug Bot Path (paparan klien, default on) dan mod debug bot (default off).
 var bot_path_aktif: bool = true
@@ -1079,6 +1082,22 @@ func _process(_delta):
 					if typeof(data_path) == TYPE_DICTIONARY:
 						bot_path_terakhir = data_path
 						bot_path_update.emit(data_path)
+			elif str(data.get("type", "")) == "debug_teleport_bot":
+				var tx = data.get("x", null)
+				var ty = data.get("y", null)
+				if (typeof(tx) == TYPE_FLOAT or typeof(tx) == TYPE_INT) and (typeof(ty) == TYPE_FLOAT or typeof(ty) == TYPE_INT):
+					var fx := float(tx)
+					var fy := float(ty)
+					if is_finite(fx) and is_finite(fy):
+						debug_teleport_diterima.emit(Vector2(fx, fy), str(data.get("state", "auto")))
+			elif str(data.get("type", "")) == "debug_bot_set":
+				var aktif_bot := bool(data.get("aktif", false))
+				bot_debug_aktif = aktif_bot
+				debug_bot_server_update.emit(aktif_bot)
+			elif str(data.get("type", "")) == "debug_path_set":
+				var aktif_path := bool(data.get("aktif", true))
+				bot_path_aktif = aktif_path
+				debug_path_server_update.emit(aktif_path)
 			elif str(data.get("type", "")) == "debug_state":
 				if data.has("bot_path"):
 					var bp_on := bool(data.get("bot_path", true))

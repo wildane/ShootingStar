@@ -21,6 +21,25 @@ var _debug_pintu: Dictionary = {}
 var _debug_fasa := ""
 var _debug_dalam_laluan := false
 
+func _gen_bot() -> int:
+	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
+		return int(bot.get("_generasi_teleport"))
+	return 0
+
+func _dibatalkan(gen: int) -> bool:
+	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
+		return gen != int(bot.get("_generasi_teleport"))
+	return false
+
+func reset_selepas_teleport() -> void:
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_debug_fasa = ""
+	_debug_dalam_laluan = false
+	_path_cache.clear()
+	_versi_grid_cache = -1
+
 func _init(b: Node) -> void:
 	bot = b
 	_bentuk_grid.radius = bot.JEJARI_LALUAN
@@ -99,7 +118,11 @@ func gerak_arah(arah: Vector2, saat: float) -> float:
 	var mula: Vector2 = bot._pemain.global_position
 	var akhir_t: int = Time.get_ticks_msec() + int(saat * 1000.0)
 	var kunci: Array = bot.bot_input_asteroid.kunci_arah_lapan(arah.normalized())
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < akhir_t:
+		if _dibatalkan(gen):
+			bot.bot_input_asteroid.lepas_semua_wasd()
+			return 0.0
 		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
 			bot.bot_input_asteroid.lepas_semua_wasd()
 			return 0.0
@@ -163,7 +186,11 @@ func _jalan_ke_simple_dalam(sasaran: Vector2, julat: float = 2.0, maks_saat: flo
 	if bot._pemain == null:
 		return false
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < akhir:
+		if _dibatalkan(gen):
+			bot.bot_input_asteroid.lepas_semua_wasd()
+			return false
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return false
 		if berhenti_gate and bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
@@ -194,7 +221,11 @@ func _jalan_ke_dalam(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saa
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	var jejak: Vector2 = bot._pemain.global_position
 	var masa_jejak: int = Time.get_ticks_msec()
+	var gen := _gen_bot()
 	while Time.get_ticks_msec() < akhir:
+		if _dibatalkan(gen):
+			bot.bot_input_asteroid.lepas_semua_wasd()
+			return false
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
 			return false
 		if bot.bot_pulih != null and bot.bot_pulih._perlu_respawn():
@@ -313,8 +344,14 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 				wp_asteroid.append(pt)
 			_debug_set(wp_asteroid, wp_asteroid, "GRID")
 			var maju := false
+			var gen := _gen_bot()
 			_debug_dalam_laluan = true
 			for pt in path:
+				if _dibatalkan(gen):
+					_debug_dalam_laluan = false
+					bot.bot_input_asteroid.lepas_semua_wasd()
+					_debug_selesai()
+					return false
 				if bot._pemain == null or not is_instance_valid(bot._pemain):
 					_debug_dalam_laluan = false
 					_debug_selesai()

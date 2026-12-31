@@ -1184,7 +1184,8 @@ func _klien_ialah_bot(id: int) -> bool:
 	var k = _klien[id]
 	if str(k.get("jenis_sambungan", "")) == "npc":
 		return true
-	return str(k.get("email", "")).strip_edges().to_lower() == "npc.pesa@shootingstar.test"
+	var em := str(k.get("email", "")).strip_edges().to_lower()
+	return em == "npc.pesa@shootingstar.test" or em == "bot@shootingstar.test"
 
 func _klien_boleh_hantar_debug_path(id: int) -> bool:
 	if not _klien.has(id):
@@ -1201,10 +1202,23 @@ func _klien_debug_bot(id: int) -> bool:
 func _debug_id_bot() -> int:
 	var npc_h = get("_npc_host")
 	var npc_id: int = int(get("_npc_id")) if get("_npc_id") != null else 0
-	if npc_h != null and is_instance_valid(npc_h) and npc_id > 0 and _klien.has(npc_id):
-		return npc_id
+	# Utamakan NPC dunia yang hidup walaupun id bukan 900001 atau dihidupkan kemudian.
+	if npc_id > 0 and _klien.has(npc_id):
+		if (npc_h != null and is_instance_valid(npc_h)) or str(_klien[npc_id].get("jenis_sambungan", "")) == "npc":
+			return npc_id
+	# NPC dalam rekod klien (hidup atau belum siap).
+	for id in _klien.keys():
+		if str(_klien[id].get("jenis_sambungan", "")) == "npc" and not bool(_klien[id].get("putus", false)):
+			return int(id)
+	# Bot rangkaian (ws/enet) termasuk bot@shootingstar.test.
 	for id in _klien.keys():
 		if _klien_ialah_bot(int(id)):
+			return int(id)
+	for id in _klien.keys():
+		var k = _klien[id]
+		if bool(k.get("putus", false)):
+			continue
+		if str(k.get("nama", "")) == "PesaTheBot":
 			return int(id)
 	return 0
 
@@ -1236,6 +1250,8 @@ func _debug_set_bot_aktif(aktif: bool) -> void:
 	for id in _klien.keys():
 		if _klien_ialah_bot(int(id)):
 			_klien[id]["debug_bot"] = aktif
+			if str(_klien[id].get("jenis_sambungan", "")) != "npc":
+				_hantar(int(id), {"type": "debug_bot_set", "aktif": aktif})
 	var npc_h = get("_npc_host")
 	if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("set_debug_bot"):
 		npc_h.call("set_debug_bot", aktif)
@@ -1282,13 +1298,21 @@ func _debug_teleport_bot(pos: Vector2, state: String = "auto") -> bool:
 	var state_baru := state
 	if state_baru != "base" and state_baru != "angkasa":
 		state_baru = "base" if pos_dalam else "angkasa"
-	var npc_h = get("_npc_host")
-	if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("debug_teleport"):
-		npc_h.call("debug_teleport", pos, state_baru)
-	_klien[id_bot]["pos"] = pos
-	_klien[id_bot]["lokasi"] = pos
-	_klien[id_bot]["state"] = state_baru
-	_klien[id_bot]["pos_dihantar"] = true
+	var k: Dictionary = _klien[id_bot]
+	var ialah_npc := str(k.get("jenis_sambungan", "")) == "npc"
+	if ialah_npc:
+		var npc_h = get("_npc_host")
+		if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("debug_teleport"):
+			npc_h.call("debug_teleport", pos, state_baru)
+	else:
+		# Bot rangkaian (ws/enet): suruh klien bot pindah serta-merta dan reset nav.
+		_hantar(id_bot, {"type": "debug_teleport_bot", "x": pos.x, "y": pos.y, "state": state_baru})
+	k["pos"] = pos
+	k["lokasi"] = pos
+	k["state"] = state_baru
+	k["pos_dihantar"] = true
+	k["bergerak"] = false
+	k["paksa_snap_hingga"] = Time.get_ticks_msec() + 500
 	_kotor = true
 	print("[Server] Teleport bot id=%d ke (%.1f, %.1f) state=%s" % [id_bot, pos.x, pos.y, state_baru])
 	if has_method("_hantar_world"):
