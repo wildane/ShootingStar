@@ -229,7 +229,7 @@ layout_mode = 2
 
 [node name="HBoxContainer" type="GridContainer" parent="CanvasLayer/MarginContainer/VBoxContainer/BuildSystem/HBoxContainer/ItemsPanel/MarginContainer" unique_id=93839309]
 layout_mode = 2
-columns = 3
+columns = 2
 theme_override_constants/h_separation = 0
 theme_override_constants/v_separation = 0
 

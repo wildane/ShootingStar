@@ -14,6 +14,9 @@ extends Control # 💡 KAWALAN PANEL MENU UI SAHAJA!
 # ==========================================================
 var menu_terbuka: bool = false
 
+## Jarak bawah panel ikon dari HUD atas (Weight/HP/tenaga).
+const JARAK_BAWAH_HUD_ATAS: float = 8.0
+
 # ==========================================================
 # 🚀 PROSES AWALAN (READY FUNCTION)
 # ==========================================================
@@ -110,15 +113,39 @@ func _on_build_button_pressed():
 	
 	if menu_terbuka:
 		_tutup_menu_lain()
-		var saiz: Vector2 = items_panel.get_combined_minimum_size()
-		items_panel.size = saiz if saiz != Vector2.ZERO else Vector2(96, 84)
-		items_panel.global_position = build_button.global_position + Vector2(build_button.size.x, 0.0)
+		_posisi_panel()
 		items_panel.visible = true
 		tween.tween_property(items_panel, "scale:x", 1.0, 0.2).set_trans(Tween.TRANS_CUBIC)
 		tween.tween_property(items_panel, "modulate:a", 1.0, 0.2)
 		build_button.text = ""
 	else:
 		tutup_menu_cepat()
+
+## Letak panel ikon di kanan butang bina, di bawah HUD atas supaya tidak
+## bertindih dengan ikon Weight/HP/tenaga.
+func _posisi_panel() -> void:
+	var saiz: Vector2 = items_panel.get_combined_minimum_size()
+	items_panel.size = saiz if saiz != Vector2.ZERO else Vector2(64, 240)
+	var pos: Vector2 = build_button.global_position + Vector2(build_button.size.x, 0.0)
+	var bawah_hud: float = _bawah_hud_atas()
+	if bawah_hud > 0.0:
+		pos.y = maxf(pos.y, bawah_hud + JARAK_BAWAH_HUD_ATAS)
+	items_panel.global_position = pos
+
+## Bawah HUD atas (baris Weight/HP/tenaga) dalam unit kanvas, atau 0 jika tiada.
+func _bawah_hud_atas() -> float:
+	var akar: Node = owner
+	if akar == null or not is_instance_valid(akar):
+		return 0.0
+	var hud: Node = akar.get_node_or_null("CanvasLayer/PlayerHpHud")
+	if hud == null:
+		return 0.0
+	for anak in hud.get_children():
+		if anak is HBoxContainer:
+			var r: Rect2 = (anak as Control).get_global_rect()
+			if r.size.y > 0.0:
+				return r.end.y
+	return 0.0
 
 func tutup_menu_cepat():
 	menu_terbuka = false
