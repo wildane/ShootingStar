@@ -133,6 +133,14 @@ func debug_bersih() -> void:
 	_debug_pintu = {}
 	_lapor_debug()
 
+func debug_selesai_pintu() -> void:
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_pintu_semasa = {}
+	_fasa = "IDLE"
+	_lapor_debug()
+
 func _kunci_titik(pos: Vector2) -> String:
 	return "%d,%d" % [int(round(pos.x)), int(round(pos.y))]
 
@@ -299,7 +307,7 @@ func _sel_boleh_lalu(g: Node, sel: Vector2i, guna_door: bool = false) -> bool:
 		return false
 	return false
 
-func _dalam_base_raycast(c: Vector2) -> bool:
+func _dalam_base_raycast(c: Vector2, jarak: float = 300.0) -> bool:
 	# Sandaran untuk base utama yang tiada lantai BuildGrid di atas asteroid.
 	var ruang := ruang_fizik()
 	if ruang == null:
@@ -314,7 +322,7 @@ func _dalam_base_raycast(c: Vector2) -> bool:
 		Vector2.DOWN, Vector2(-1, 1).normalized(), Vector2.LEFT, Vector2(-1, -1).normalized(),
 	]
 	for arah in arah8:
-		var q := PhysicsRayQueryParameters2D.create(c, c + (arah as Vector2) * 300.0, 2)
+		var q := PhysicsRayQueryParameters2D.create(c, c + (arah as Vector2) * jarak, 2)
 		q.collide_with_areas = false
 		q.collide_with_bodies = true
 		q.exclude = exclude
@@ -331,6 +339,29 @@ func dalam_base_fizikal(c: Vector2) -> bool:
 			# kasar atau lubang pintu. Sel perabot yang berlantai dikira dalam.
 			return bool(sem.get("ada_floor", false))
 	return _dalam_base_raycast(c)
+
+## Bot berada dalam ruang tertutup (dinding/struktur pejal di keliling).
+func dalam_base_tertutup(c: Vector2) -> bool:
+	return _dalam_base_raycast(c, 600.0)
+
+## Laluan alternatif keluar base: benarkan sel pintu dilalui A* (pintu auto
+## buka bila pemain hampir) atau celah kosong tanpa Door.
+func laluan_keluar_alt(sasaran: Vector2, maks_saat: float = 8.0) -> bool:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var g := _cari_grid()
+	if g == null:
+		return false
+	var akhir_ms: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var path := _cari_laluan_grid(g, bot._pemain.global_position, sasaran, true)
+	if path.is_empty():
+		_lepas_semua()
+		return false
+	var res: Dictionary = await _ikuti_laluan_grid(g, path, sasaran, 24.0, akhir_ms, "keluar base alt", true, false)
+	_lepas_semua()
+	if not bool(res.get("ok", false)):
+		return false
+	return not dalam_base_fizikal(bot._pemain.global_position)
 
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	var g := _cari_grid()

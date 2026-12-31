@@ -152,6 +152,14 @@ func npc_tenaga_maks() -> float:
 	var ec := pemain.get_node_or_null("EnergyComponent") if pemain != null else null
 	return float(ec.get("max_energy")) if ec != null else 100.0
 
+## Mod debug: tukar state base/angkasa tanpa perlu klik gate.
+func debug_set_state(state: String) -> void:
+	if state != "base" and state != "angkasa":
+		return
+	_pakai_state(state)
+	if pemain != null and is_instance_valid(pemain):
+		_pos_sebelum = pemain.global_position
+
 func _pakai_state(state: String) -> void:
 	_state = state
 	if pemain == null:
