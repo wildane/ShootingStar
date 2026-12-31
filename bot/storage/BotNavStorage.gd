@@ -85,7 +85,7 @@ func _set_fasa(f: String) -> void:
 
 func _lapor_debug() -> void:
 	if bot != null and is_instance_valid(bot) and bot.has_method("lapor_debug_path"):
-		bot.call("lapor_debug_path")
+		bot.call("lapor_debug_path", "storage")
 
 func debug_snapshot() -> Dictionary:
 	var wp: Array = []

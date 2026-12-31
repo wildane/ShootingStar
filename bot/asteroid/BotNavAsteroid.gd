@@ -15,6 +15,11 @@ var _debug_grid := false
 ## versi_dinamik() grid berubah (halangan dinamik/statik berubah).
 var _path_cache: Dictionary = {}
 var _versi_grid_cache: int = -1
+var _debug_waypoint: Array = []
+var _debug_sel: Array = []
+var _debug_pintu: Dictionary = {}
+var _debug_fasa := ""
+var _debug_dalam_laluan := false
 
 func _init(b: Node) -> void:
 	bot = b
@@ -105,7 +110,56 @@ func gerak_arah(arah: Vector2, saat: float) -> float:
 		return 0.0
 	return bot._pemain.global_position.distance_to(mula)
 
+func _lapor_debug() -> void:
+	if bot != null and is_instance_valid(bot) and bot.has_method("lapor_debug_path"):
+		bot.call("lapor_debug_path", "asteroid")
+
+func _debug_set(waypoint: Array, sel: Array, fasa: String) -> void:
+	_debug_waypoint = waypoint.duplicate()
+	_debug_sel = sel.duplicate()
+	_debug_pintu = {}
+	_debug_fasa = fasa
+	_lapor_debug()
+
+func _debug_selesai() -> void:
+	if _debug_waypoint.is_empty() and _debug_sel.is_empty() and _debug_pintu.is_empty():
+		return
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_debug_fasa = ""
+	_lapor_debug()
+
+func debug_snapshot() -> Dictionary:
+	var wp: Array = []
+	for p in _debug_waypoint:
+		if p is Vector2:
+			wp.append([float((p as Vector2).x), float((p as Vector2).y)])
+	var sel_pts: Array = []
+	for c in _debug_sel:
+		if c is Vector2:
+			sel_pts.append([float((c as Vector2).x), float((c as Vector2).y)])
+	return {"fasa": _debug_fasa, "waypoint": wp, "sel": sel_pts, "pintu": {}}
+
+func debug_bersih() -> void:
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_debug_fasa = ""
+	_lapor_debug()
+
 func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:
+	if bot._pemain == null:
+		return false
+	if _debug_dalam_laluan:
+		return await _jalan_ke_simple_dalam(sasaran, julat, maks_saat, berhenti_gate)
+	var mula: Vector2 = bot._pemain.global_position
+	_debug_set([mula, sasaran], [], "TERUS")
+	var ok: bool = await _jalan_ke_simple_dalam(sasaran, julat, maks_saat, berhenti_gate)
+	_debug_selesai()
+	return ok
+
+func _jalan_ke_simple_dalam(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:
 	if bot._pemain == null:
 		return false
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
@@ -125,6 +179,15 @@ func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 2.0
 
 func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: float = 12.0, label: String = "") -> bool:
+	if bot._pemain == null:
+		return false
+	var mula: Vector2 = bot._pemain.global_position
+	_debug_set([mula, sasaran], [], "TERUS")
+	var ok: bool = await _jalan_ke_dalam(sasaran, julat, maks_saat, label)
+	_debug_selesai()
+	return ok
+
+func _jalan_ke_dalam(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: float = 12.0, label: String = "") -> bool:
 	if bot._pemain == null:
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
@@ -245,9 +308,16 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 				return await jalan_ke(sasaran, julat, minf(8.0, float(akhir - Time.get_ticks_msec()) / 1000.0), nama)
 			if _debug_grid and cuba_reroute == 0:
 				bot._log("Grid asteroid %s: %d titik" % [nama, path.size()])
+			var wp_asteroid: Array = []
+			for pt in path:
+				wp_asteroid.append(pt)
+			_debug_set(wp_asteroid, wp_asteroid, "GRID")
 			var maju := false
+			_debug_dalam_laluan = true
 			for pt in path:
 				if bot._pemain == null or not is_instance_valid(bot._pemain):
+					_debug_dalam_laluan = false
+					_debug_selesai()
 					return false
 				if Time.get_ticks_msec() >= akhir:
 					break
@@ -263,8 +333,10 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 					break
 				if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sebelum) >= 1.0:
 					maju = true
+			_debug_dalam_laluan = false
 			bot.bot_input_asteroid.lepas_semua_wasd()
 			if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0:
+				_debug_selesai()
 				return true
 			if not maju:
 				cuba_reroute += 1
@@ -273,7 +345,9 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 			if cuba_reroute >= 6:
 				break
 			await bot.get_tree().physics_frame
+		_debug_dalam_laluan = false
 		bot.bot_input_asteroid.lepas_semua_wasd()
+		_debug_selesai()
 		return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
 	# Tiada grid: kekalkan cara lama (gerakan terus).
 	if _debug_grid:

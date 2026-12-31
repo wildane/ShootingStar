@@ -9,6 +9,11 @@ var _grid_meteors: Array = []
 var _laluan_raycast: Dictionary = {}
 var _debug_grid := false
 var _versi_grid_berkongsi: int = -1
+var _debug_waypoint: Array = []
+var _debug_sel: Array = []
+var _debug_pintu: Dictionary = {}
+var _debug_fasa := ""
+var _debug_dalam_laluan := false
 
 func _init(b: Node) -> void:
 	bot = b
@@ -76,7 +81,54 @@ func gerak_arah(arah: Vector2, saat: float) -> float:
 		return 0.0
 	return bot._pemain.global_position.distance_to(mula)
 
+func _lapor_debug() -> void:
+	if bot != null and is_instance_valid(bot) and bot.has_method("lapor_debug_path"):
+		bot.call("lapor_debug_path", "lombong")
+
+func _debug_set(waypoint: Array, sel: Array, fasa: String) -> void:
+	_debug_waypoint = waypoint.duplicate()
+	_debug_sel = sel.duplicate()
+	_debug_pintu = {}
+	_debug_fasa = fasa
+	_lapor_debug()
+
+func _debug_selesai() -> void:
+	if _debug_waypoint.is_empty() and _debug_sel.is_empty() and _debug_pintu.is_empty():
+		return
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_debug_fasa = ""
+	_lapor_debug()
+
+func debug_snapshot() -> Dictionary:
+	var wp: Array = []
+	for p in _debug_waypoint:
+		if p is Vector2:
+			wp.append([float((p as Vector2).x), float((p as Vector2).y)])
+	var sel_pts: Array = []
+	for c in _debug_sel:
+		if c is Vector2:
+			sel_pts.append([float((c as Vector2).x), float((c as Vector2).y)])
+	return {"fasa": _debug_fasa, "waypoint": wp, "sel": sel_pts, "pintu": {}}
+
+func debug_bersih() -> void:
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_debug_fasa = ""
+	_lapor_debug()
+
 func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: float = 12.0, label: String = "") -> bool:
+	if bot._pemain == null:
+		return false
+	var mula: Vector2 = bot._pemain.global_position
+	_debug_set([mula, sasaran], [], "TERUS")
+	var ok: bool = await _jalan_ke_dalam(sasaran, julat, maks_saat, label)
+	_debug_selesai()
+	return ok
+
+func _jalan_ke_dalam(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: float = 12.0, label: String = "") -> bool:
 	if bot._pemain == null:
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
@@ -258,7 +310,7 @@ func nearest_walkable(t: Vector2i, size: int, use_dynamic: bool) -> Variant:
 func heur(a: Vector2i, b: Vector2i, size: int) -> int:
 	return (absi(a.x - b.x) + absi(a.y - b.y)) / size
 
-func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool) -> Array:
+func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool, rekam_debug: bool = true) -> Array:
 	refresh_meteor_tiles()
 	var start = nearest_walkable(world_to_grid(start_w, size), size, use_dynamic)
 	var goal = nearest_walkable(world_to_grid(goal_w, size), size, use_dynamic)
@@ -284,6 +336,8 @@ func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool)
 			var out: Array = []
 			for t in path:
 				out.append(grid_to_world(t, size))
+			if rekam_debug:
+				_debug_set(out, out, "ASTAR")
 			return out
 		open.remove_at(cur_i)
 		closed[cur] = true
@@ -305,6 +359,17 @@ func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool)
 	return []
 
 func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:
+	if bot._pemain == null:
+		return false
+	if _debug_dalam_laluan:
+		return await _jalan_ke_simple_dalam(sasaran, julat, maks_saat, berhenti_gate)
+	var mula: Vector2 = bot._pemain.global_position
+	_debug_set([mula, sasaran], [], "TERUS")
+	var ok: bool = await _jalan_ke_simple_dalam(sasaran, julat, maks_saat, berhenti_gate)
+	_debug_selesai()
+	return ok
+
+func _jalan_ke_simple_dalam(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:
 	if bot._pemain == null:
 		return false
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
@@ -334,7 +399,7 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 	for sz in [size, 16, 8, 4]:
 		if sz < size:
 			continue
-		path = astar_path(bot._pemain.global_position, sasaran, sz, true)
+		path = astar_path(bot._pemain.global_position, sasaran, sz, true, false)
 		if not path.is_empty():
 			size_guna = sz
 			break
@@ -342,7 +407,7 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 		for sz in [8, 4]:
 			if sz == size_guna:
 				continue
-			path = astar_path(bot._pemain.global_position, sasaran, sz, true)
+			path = astar_path(bot._pemain.global_position, sasaran, sz, true, false)
 			if not path.is_empty():
 				size_guna = sz
 				break
@@ -365,9 +430,13 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 		i += step_langkah
 	if langkah.is_empty() or langkah.back() != path.back():
 		langkah.append(path.back())
+	_debug_set(langkah, path, "GRID")
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	_debug_dalam_laluan = true
 	for pt in langkah:
 		if bot._pemain == null or not is_instance_valid(bot._pemain):
+			_debug_dalam_laluan = false
+			_debug_selesai()
 			return false
 		if Time.get_ticks_msec() >= akhir:
 			break
@@ -384,7 +453,9 @@ func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, l
 		if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sebelum) < 1.0:
 			await jalan_ke_simple(pt, 4.0, 1.0, berhenti_gate)
 			bot.bot_input_lombong.lepas_semua_wasd()
+	_debug_dalam_laluan = false
 	bot.bot_input_lombong.lepas_semua_wasd()
+	_debug_selesai()
 	return bot._pemain != null and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0
 
 func boleh_capai(sasaran: Vector2) -> bool:
@@ -399,6 +470,6 @@ func boleh_capai(sasaran: Vector2) -> bool:
 		if not senarai_saiz.has(sz):
 			senarai_saiz.append(sz)
 	for sz in senarai_saiz:
-		if not astar_path(bot._pemain.global_position, sasaran, int(sz), true).is_empty():
+		if not astar_path(bot._pemain.global_position, sasaran, int(sz), true, false).is_empty():
 			return true
 	return false

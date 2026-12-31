@@ -60,3 +60,17 @@ func dalam_kotak_base(c: Vector2) -> bool:
 
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	return _nav().dalam_lubang_gate_maya(c)
+
+func debug_snapshot() -> Dictionary:
+	var n = _nav()
+	if n != null and n.has_method("debug_snapshot"):
+		var d = n.call("debug_snapshot")
+		if d is Dictionary:
+			return d
+	return {}
+
+func debug_bersih() -> void:
+	if _asal != null and _asal.has_method("debug_bersih"):
+		_asal.call("debug_bersih")
+	if _asteroid != null and _asteroid.has_method("debug_bersih"):
+		_asteroid.call("debug_bersih")

@@ -113,6 +113,7 @@ var bot_input_asteroid
 var bot_nav_asteroid
 var bot_input_storage
 var bot_nav_storage
+var bot_nav_lombong_asal
 var bot_gate_storage
 var bot_storage
 var bot_modul_overweight
@@ -143,6 +144,10 @@ var debug_bot := false
 var debug_path_on := true
 var _debug_path_kotor := false
 var _debug_path_masa_akhir := 0
+var _debug_nav: Dictionary = {}
+var _debug_sumber := ""
+var _debug_ada_data := false
+var _debug_state_berlalu := ""
 
 func set_debug_bot(aktif: bool) -> void:
 	debug_bot = aktif
@@ -156,12 +161,32 @@ func set_debug_bot(aktif: bool) -> void:
 func set_debug_path_on(aktif: bool) -> void:
 	debug_path_on = aktif
 	_debug_path_kotor = true
-	if not aktif and bot_nav_storage != null and bot_nav_storage.has_method("debug_bersih"):
-		bot_nav_storage.call("debug_bersih")
+	if not aktif:
+		_debug_bersih_semua()
 	_log("Debug Bot Path: %s" % ("ON" if aktif else "OFF"))
 
-func lapor_debug_path() -> void:
+func lapor_debug_path(sumber: String = "") -> void:
+	if sumber != "":
+		_debug_sumber = sumber
 	_debug_path_kotor = true
+
+func _debug_bersih_semua() -> void:
+	for k in _debug_nav.keys():
+		var nav = _debug_nav[k]
+		if nav != null and is_instance_valid(nav) and nav.has_method("debug_bersih"):
+			nav.call("debug_bersih")
+
+func debug_snapshot_semasa() -> Dictionary:
+	var sumber := _debug_sumber
+	if sumber == "" or not _debug_nav.has(sumber):
+		sumber = "storage" if _debug_nav.has("storage") else ""
+	if sumber == "":
+		return {}
+	var nav = _debug_nav.get(sumber, null)
+	if nav == null or not is_instance_valid(nav) or not nav.has_method("debug_snapshot"):
+		return {}
+	var d = nav.call("debug_snapshot")
+	return d if d is Dictionary else {}
 
 func debug_reset_teleport() -> void:
 	_hentikan_semua_wasd()
@@ -175,8 +200,8 @@ func debug_reset_teleport() -> void:
 	_guard_paksa_pulih = false
 	_batal_state = false
 	_state_bot = "pilih"
-	if bot_nav_storage != null and bot_nav_storage.has_method("debug_bersih"):
-		bot_nav_storage.call("debug_bersih")
+	_debug_state_berlalu = ""
+	_debug_bersih_semua()
 	if bot_pulih != null and bot_pulih.has_method("reset_fasa"):
 		bot_pulih.call("reset_fasa")
 
@@ -190,18 +215,23 @@ func _hantar_debug_path_jika_perlu() -> void:
 		return
 	if not _debug_path_kotor and kini - _debug_path_masa_akhir < 500:
 		return
-	var data := {}
-	if bot_nav_storage != null and bot_nav_storage.has_method("debug_snapshot"):
-		data = bot_nav_storage.call("debug_snapshot")
+	var data := debug_snapshot_semasa()
 	if data.is_empty():
 		return
 	var wp = data.get("waypoint", [])
 	var pintu = data.get("pintu", {})
-	if (wp is Array and (wp as Array).is_empty()) and (pintu is Dictionary and (pintu as Dictionary).is_empty()):
+	var kosong: bool = (wp is Array and (wp as Array).is_empty()) and (pintu is Dictionary and (pintu as Dictionary).is_empty())
+	if kosong and not _debug_ada_data:
+		_debug_path_kotor = false
 		return
+	if kosong:
+		data["waypoint"] = []
+		data["sel"] = []
+		data["pintu"] = {}
 	data["fasa_bot"] = _state_bot
 	_debug_path_masa_akhir = kini
 	_debug_path_kotor = false
+	_debug_ada_data = not kosong
 	if mod_npc and npc_host != null:
 		if npc_host.has_method("hantar_debug_path"):
 			npc_host.call("hantar_debug_path", data)
@@ -227,10 +257,15 @@ func _ready() -> void:
 	bot_input_asteroid = BotInputAsteroidScript.new(self)
 	bot_nav_asteroid = BotNavAsteroidScript.new(self)
 	# Guna pemilih nav: asteroid bila grid ada, jika tidak kekalkan lombong.
-	var _nav_lombong_asal = bot_nav_lombong
-	bot_nav_lombong = BotNavPilihScript.new(self, _nav_lombong_asal, bot_nav_asteroid)
+	bot_nav_lombong_asal = bot_nav_lombong
+	bot_nav_lombong = BotNavPilihScript.new(self, bot_nav_lombong_asal, bot_nav_asteroid)
 	bot_input_storage = BotInputStorageScript.new(self)
 	bot_nav_storage = BotNavStorageScript.new(self)
+	_debug_nav = {
+		"lombong": bot_nav_lombong_asal,
+		"asteroid": bot_nav_asteroid,
+		"storage": bot_nav_storage,
+	}
 	bot_gate_storage = BotGateStorageScript.new(self)
 	bot_storage = BotStorageScript.new(self)
 	bot_modul_overweight = BotModulOverweightScript.new(self)
@@ -258,6 +293,7 @@ func _jalan_npc() -> void:
 	bot_craft.cari_smelter()
 	bot_nav_lombong.grid_ready()
 	bot_nav_asteroid.grid_ready()
+	bot_nav_storage.grid_ready()
 	await _kitaran()
 
 func _log(teks: String) -> void:
@@ -557,6 +593,10 @@ func _tick_bot() -> void:
 			_state_bot = "pilih"
 		if _state_bot == "pilih":
 			_state_bot = "mine"
+	# Tukar state: bersihkan laluan debug state lama supaya overlay tiada garis lama.
+	if _state_bot != _debug_state_berlalu:
+		_debug_state_berlalu = _state_bot
+		_debug_bersih_semua()
 	match _state_bot:
 		"energi":
 			var r: String = await bot_energy.tick()
