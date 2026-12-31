@@ -61,6 +61,12 @@ const NAV_BLOK_MS := 60000
 const NAV_BLOK_MAKS := 3
 ## Anggaran kelajuan minimum bot untuk beri masa cukup pada satu cubaan A*.
 const KELAJUAN_LALUAN_MIN := 10.0
+## Had sel A* fizikal yang selamat untuk kawasan luas; tidak lagi terhad 1600.
+const HAD_GRID_FIZIK := 20000
+## Had masa carian A* fizikal supaya CPU kekal terkawal pada peta besar.
+const MASA_ASTAR_FIZIK_MS := 3000
+## Radius carian sel terdekat (dalam sel grid) untuk snap titik mula/tujuan.
+const CARI_SEL_FIZIK_MAKS := 32
 ## Radius fizikal untuk semak halangan grid (lebih kurang radius badan bot).
 const JEJARI_FIZIK_GRID := 6.0
 ## Radius semakan waypoint terbang (lebih kurang radius badan bot).
@@ -68,6 +74,7 @@ const JEJARI_WAYPOINT := 6.0
 var _blok_sasaran: Dictionary = {}
 var _cubaan_sasaran: Dictionary = {}
 var _adaptor_debug: Array = []
+var _sebab_astar: String = ""
 
 func _gen_bot() -> int:
 	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
@@ -198,6 +205,10 @@ func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 		label = "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var berhenti_gate: bool = bool(opsyen.get("berhenti_gate", false))
 	var pos: Vector2 = bot.get("_pemain").global_position
+	# Bot dalam mana-mana asteroid base mesti guna grid asteroid 16 px, termasuk
+	# untuk sasaran di luar asteroid (kemudian fallback fizik jika perlu).
+	if dalam_asteroid_fizik(pos) and mod != "asteroid" and (mod == "fizik" or not dalam_asteroid_fizik(sasaran)):
+		mod = "asteroid"
 	if sasaran_diblok(sasaran):
 		_nav_log("lompat ke %s: sasaran dalam blacklist" % label)
 		return false
@@ -209,7 +220,7 @@ func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 	if mod == "storage":
 		ok = await jalan_grid_storage(sasaran, julat, maks, label, berhenti_gate)
 	elif mod == "asteroid":
-		ok = await jalan_grid_asteroid(sasaran, julat, maks, label, berhenti_gate)
+		ok = await jalan_grid_asteroid(sasaran, julat, maks, label, berhenti_gate, tanpa_had)
 	else:
 		ok = await jalan_grid_fizik(sasaran, julat, maks, label, berhenti_gate, tanpa_had)
 	if ok:
@@ -229,23 +240,46 @@ func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 	return ok
 
 # ---- GRID ASTEROID SEDIA ADA ----
-func _cari_grid() -> Node:
-	if _grid != null and is_instance_valid(_grid) and _grid.is_inside_tree():
-		return _grid
-	_grid = null
+func _semua_grid_asteroid() -> Array:
+	var hasil: Array = []
 	if bot == null or not is_instance_valid(bot) or not bot.is_inside_tree():
-		return null
-	var calon: Node = null
+		return hasil
 	for g in bot.get_tree().get_nodes_in_group("GridNavigasi"):
 		if not is_instance_valid(g) or (not g.has_method("semak_sel") and not g.has_method("cari_laluan")):
 			continue
 		var ibu := g.get_parent()
 		if ibu != null and ibu.is_in_group("Asteroid"):
-			_grid = g
+			hasil.append(g)
+	return hasil
+
+func _cari_grid() -> Node:
+	if bot == null or not is_instance_valid(bot) or not bot.is_inside_tree():
+		return null
+	var pos := Vector2.INF
+	if bot.get("_pemain") != null and is_instance_valid(bot._pemain):
+		pos = (bot._pemain as Node2D).global_position
+	if _grid != null and is_instance_valid(_grid) and _grid.is_inside_tree():
+		var ibu_s := _grid.get_parent()
+		if ibu_s == null or not ibu_s.is_in_group("Asteroid"):
 			return _grid
-		if calon == null:
+		if pos == Vector2.INF or not _grid.has_method("_dalam_asteroid") or bool(_grid.call("_dalam_asteroid", pos)):
+			return _grid
+	_grid = null
+	var calon: Node = null
+	var calon_asteroid: Node = null
+	for g in bot.get_tree().get_nodes_in_group("GridNavigasi"):
+		if not is_instance_valid(g) or (not g.has_method("semak_sel") and not g.has_method("cari_laluan")):
+			continue
+		var ibu := g.get_parent()
+		if ibu != null and ibu.is_in_group("Asteroid"):
+			if pos != Vector2.INF and g.has_method("_dalam_asteroid") and bool(g.call("_dalam_asteroid", pos)):
+				_grid = g
+				return _grid
+			if calon_asteroid == null:
+				calon_asteroid = g
+		elif calon == null:
 			calon = g
-	_grid = calon
+	_grid = calon_asteroid if calon_asteroid != null else calon
 	return _grid
 
 func grid() -> Node:
@@ -692,22 +726,34 @@ func dalam_base_fizikal(c: Vector2) -> bool:
 	return dalam_base_utama(c)
 
 ## Adakah titik ini di dalam kawasan asteroid (poligon dalam batu)?
+## Semak semua grid asteroid dan semua nod Asteroid, bukan grid pertama sahaja.
 func dalam_asteroid_fizik(c: Vector2) -> bool:
-	var g := _cari_grid()
-	if g != null:
-		if g.has_method("_dalam_asteroid") and bool(g.call("_dalam_asteroid", c)):
+	if bot != null and is_instance_valid(bot) and bot.is_inside_tree():
+		for g in _semua_grid_asteroid():
+			if g.has_method("_dalam_asteroid") and bool(g.call("_dalam_asteroid", c)):
+				return true
+		for g in bot.get_tree().get_nodes_in_group("GridNavigasi"):
+			if is_instance_valid(g) and g.has_method("_dalam_asteroid") and bool(g.call("_dalam_asteroid", c)):
+				return true
+		for a in bot.get_tree().get_nodes_in_group("Asteroid"):
+			if is_instance_valid(a) and a.has_method("dalam_asteroid") and bool(a.call("dalam_asteroid", c)):
+				return true
+	var g2 := _cari_grid()
+	if g2 != null:
+		if g2.has_method("_dalam_asteroid") and bool(g2.call("_dalam_asteroid", c)):
 			return true
-		# Fallback poligon Asteroid.gd (logik state game) jika grid berbeza.
-		var ibu = g.get_parent()
+		var ibu = g2.get_parent()
 		if ibu != null and ibu.has_method("dalam_asteroid") and bool(ibu.call("dalam_asteroid", c)):
 			return true
-		if bot != null and is_instance_valid(bot) and bot.is_inside_tree():
-			for a in bot.get_tree().get_nodes_in_group("Asteroid"):
-				if a.has_method("dalam_asteroid") and bool(a.call("dalam_asteroid", c)):
-					return true
 	return false
 
 func ada_asteroid() -> bool:
+	if not _semua_grid_asteroid().is_empty():
+		return true
+	if bot != null and is_instance_valid(bot) and bot.is_inside_tree():
+		for a in bot.get_tree().get_nodes_in_group("Asteroid"):
+			if is_instance_valid(a):
+				return true
 	var g := _cari_grid()
 	return g != null and g.has_method("_dalam_asteroid")
 
@@ -2568,10 +2614,18 @@ func _walkable_fizik_ketat(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 		return false
 	return true
 
+func _had_grid_fizik() -> int:
+	var had: int = HAD_GRID_FIZIK
+	if bot != null and is_instance_valid(bot):
+		var h = bot.get("HAD_GRID")
+		if h != null:
+			had = maxi(int(h), HAD_GRID_FIZIK)
+	return had
+
 func nearest_walkable_fizik(t: Vector2i, size: int, use_dynamic: bool) -> Variant:
 	if _walkable_fizik_ketat(t, size, use_dynamic):
 		return t
-	for r in range(1, 10):
+	for r in range(1, CARI_SEL_FIZIK_MAKS + 1):
 		for dx in range(-r, r + 1):
 			for dy in range(-r, r + 1):
 				if absi(dx) != r and absi(dy) != r:
@@ -2586,16 +2640,26 @@ func heur(a: Vector2i, b: Vector2i, size: int) -> int:
 
 func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool, rekam_debug: bool = true) -> Array:
 	refresh_meteor_tiles()
+	_sebab_astar = ""
 	var start = nearest_walkable_fizik(world_to_grid(start_w, size), size, use_dynamic)
+	if start == null:
+		_sebab_astar = "tiada_titik_mula"
+		return []
 	var goal = nearest_walkable_fizik(world_to_grid(goal_w, size), size, use_dynamic)
-	if start == null or goal == null:
+	if goal == null:
+		_sebab_astar = "tiada_titik_tujuan"
 		return []
 	var open: Array = [start]
 	var came: Dictionary = {}
 	var gscore: Dictionary = {start: 0}
 	var fscore: Dictionary = {start: heur(start, goal, size)}
 	var closed: Dictionary = {}
+	var had_grid: int = _had_grid_fizik()
+	var mula_ms: int = Time.get_ticks_msec()
 	while open.size() > 0:
+		if closed.size() > 0 and closed.size() % 256 == 0 and Time.get_ticks_msec() - mula_ms > MASA_ASTAR_FIZIK_MS:
+			_sebab_astar = "had_masa"
+			return []
 		var cur = open[0]
 		var cur_i := 0
 		for i in range(1, open.size()):
@@ -2615,7 +2679,8 @@ func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool,
 			return out
 		open.remove_at(cur_i)
 		closed[cur] = true
-		if closed.size() > bot.HAD_GRID:
+		if closed.size() >= had_grid:
+			_sebab_astar = "had_petak"
 			return []
 		for d in [Vector2i(size, 0), Vector2i(-size, 0), Vector2i(0, size), Vector2i(0, -size)]:
 			var nb: Vector2i = cur + (d as Vector2i)
@@ -2630,6 +2695,7 @@ func astar_path(start_w: Vector2, goal_w: Vector2, size: int, use_dynamic: bool,
 				fscore[nb] = tentative + heur(nb, goal, size)
 				if not open.has(nb):
 					open.append(nb)
+	_sebab_astar = "tiada_laluan"
 	return []
 
 func gerak_arah_fizik(arah: Vector2, saat: float) -> float:
@@ -2798,16 +2864,21 @@ func _jalan_ke_simple_dalam(sasaran: Vector2, julat: float = 2.0, maks_saat: flo
 func boleh_capai_fizik(sasaran: Vector2) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return true
-	if not di_base() and dalam_kotak_base(sasaran) and not dalam_lubang_gate_maya(sasaran):
+	var pos_bot: Vector2 = bot._pemain.global_position
+	var bot_di_asteroid: bool = dalam_asteroid_fizik(pos_bot)
+	if bot_di_asteroid and not dalam_asteroid_fizik(sasaran):
+		# Gate resolver mengurus pintu/base utama; bot boleh keluar asteroid.
+		return true
+	if not di_base() and not bot_di_asteroid and dalam_kotak_base(sasaran) and not dalam_lubang_gate_maya(sasaran):
 		return false
-	var dist: float = bot._pemain.global_position.distance_to(sasaran)
+	var dist: float = pos_bot.distance_to(sasaran)
 	var size := cell_size_for_distance(dist)
 	var senarai_saiz: Array = [size]
 	for sz in bot.GRID_SIZES:
 		if not senarai_saiz.has(sz):
 			senarai_saiz.append(sz)
 	for sz in senarai_saiz:
-		if not astar_path(bot._pemain.global_position, sasaran, int(sz), true, false).is_empty():
+		if not astar_path(pos_bot, sasaran, int(sz), true, false).is_empty():
 			return true
 	return false
 
@@ -2818,11 +2889,14 @@ func _cari_astar_fizik(sasaran: Vector2) -> Dictionary:
 	for sz in [16, 8, 4]:
 		if not senarai.has(sz):
 			senarai.append(sz)
+	var terakhir := "tiada_laluan"
 	for sz in senarai:
 		var path: Array = astar_path(bot._pemain.global_position, sasaran, int(sz), true, false)
 		if not path.is_empty():
 			return {"ok": true, "path": path, "size": int(sz)}
-	return {"ok": false, "path": [], "size": 0}
+		if _sebab_astar != "":
+			terakhir = _sebab_astar
+	return {"ok": false, "path": [], "size": 0, "sebab": terakhir}
 
 func _slide_fizik(arah_halang: Vector2, had_ms: int = 180) -> bool:
 	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
@@ -3052,9 +3126,10 @@ func _jalan_fizik_ke_titik(sasaran: Vector2, julat: float, akhir_ms: int, nama: 
 		if not bool(cari.get("ok", false)):
 			_sebab_gagal = "tiada_laluan"
 			_lepas_semua()
-			_nav_log("A* fizikal tiada laluan ke %s dari (%.0f, %.0f); tidak terbang lurus." % [
-				nama, bot._pemain.global_position.x, bot._pemain.global_position.y])
-			return {"ok": false}
+			_nav_log("A* fizikal tiada laluan ke %s dari (%.0f, %.0f) sebab=tiada_laluan detail=%s had_petak=%d; tidak terbang lurus." % [
+				nama, bot._pemain.global_position.x, bot._pemain.global_position.y,
+				str(cari.get("sebab", "tiada_laluan")), _had_grid_fizik()])
+			return {"ok": false, "sebab": "tiada_laluan"}
 		var path_asal: Array = cari.get("path", [])
 		var path: Array = _ringkaskan_laluan(path_asal, sasaran)
 		if path.is_empty():
@@ -3119,7 +3194,40 @@ func _path_cache_key(mula: Vector2, sasaran: Vector2) -> String:
 	var ss := Vector2i(int(floor(sasaran.x / 16.0)), int(floor(sasaran.y / 16.0)))
 	return "%d,%d->%d,%d@%d" % [sm.x, sm.y, ss.x, ss.y, _versi_grid_cache]
 
-func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
+func _laluan_hujung_dekat_sempadan(path: PackedVector2Array) -> bool:
+	if path.is_empty():
+		return false
+	var hujung: Vector2 = path[path.size() - 1]
+	if not dalam_asteroid_fizik(hujung):
+		return true
+	var pusat := _pusat_asteroid()
+	var jejari := _jejari_asteroid()
+	if jejari <= 0.0:
+		return true
+	return pusat.distance_to(hujung) >= jejari * 0.55
+
+func _cari_laluan_keluar_grid(g: Node, pos: Vector2, sasaran: Vector2) -> PackedVector2Array:
+	if g == null or not g.has_method("cari_laluan"):
+		return PackedVector2Array()
+	var pusat := _pusat_asteroid()
+	var arah := sasaran - pusat
+	if arah.length() < 1.0:
+		arah = Vector2.RIGHT
+	arah = arah.normalized()
+	var jejari := _jejari_asteroid()
+	for frac in [0.98, 0.9, 0.8, 0.65, 0.5, 0.35]:
+		for off in [0.0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, PI]:
+			var calon: Vector2 = pusat + arah.rotated(float(off)) * jejari * float(frac)
+			if not dalam_asteroid_fizik(calon):
+				continue
+			var p = g.call("cari_laluan", pos, calon)
+			if p is PackedVector2Array and (p as PackedVector2Array).size() > 0:
+				return p
+			if p is Array and (p as Array).size() > 0:
+				return PackedVector2Array(p)
+	return PackedVector2Array()
+
+func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false, tanpa_had: bool = false) -> bool:
 	if bot._pemain == null:
 		return false
 	var inp = _inp()
@@ -3128,7 +3236,13 @@ func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float 
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var g := _cari_grid()
 	if g != null and g.has_method("cari_laluan"):
-		var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+		var ada_polis := false
+		for gg in _semua_grid_asteroid():
+			if gg.has_method("_dalam_asteroid"):
+				ada_polis = true
+				break
+		var sasaran_luar: bool = ada_polis and not dalam_asteroid_fizik(sasaran)
+		var akhir: int = Time.get_ticks_msec() + (MASA_TANPA_HAD_MS if tanpa_had else int(maks_saat * 1000.0))
 		var cuba_reroute := 0
 		while Time.get_ticks_msec() < akhir:
 			if bot._pemain == null or not is_instance_valid(bot._pemain):
@@ -3148,11 +3262,17 @@ func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float 
 				path = _path_cache[key]
 			else:
 				path = g.call("cari_laluan", pos, sasaran)
+				if sasaran_luar and not _laluan_hujung_dekat_sempadan(path):
+					var p_keluar := _cari_laluan_keluar_grid(g, pos, sasaran)
+					if p_keluar.size() > 0 and _laluan_hujung_dekat_sempadan(p_keluar):
+						path = p_keluar
+					else:
+						path = PackedVector2Array()
 				_path_cache[key] = path
 			if path.size() == 0:
-				if _debug_grid and bot.has_method("_log"):
-					bot._log("Grid asteroid tiada laluan ke %s; guna A* fizik." % nama)
-				return await jalan_grid_fizik(sasaran, julat, minf(8.0, float(akhir - Time.get_ticks_msec()) / 1000.0), nama)
+				var baki: float = maxf(1.0, float(akhir - Time.get_ticks_msec()) / 1000.0)
+				_nav_log("Grid asteroid tiada laluan ke %s dari (%.0f, %.0f); cuba A* fizik (tanpa_had=%s)." % [nama, pos.x, pos.y, str(tanpa_had)])
+				return await jalan_grid_fizik(sasaran, julat, baki, nama, berhenti_gate, tanpa_had)
 			if _debug_grid and cuba_reroute == 0 and bot.has_method("_log"):
 				bot._log("Grid asteroid %s: %d titik" % [nama, path.size()])
 			var path_ringkas: Array = _ringkaskan_laluan(Array(path), sasaran)
@@ -3194,6 +3314,9 @@ func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float 
 			if bot._pemain != null and is_instance_valid(bot._pemain) and bot._pemain.global_position.distance_to(sasaran) <= julat + 6.0:
 				_debug_selesai()
 				return true
+			if sasaran_luar and bot._pemain != null and is_instance_valid(bot._pemain):
+				var baki_fizik: float = maxf(1.0, float(akhir - Time.get_ticks_msec()) / 1000.0)
+				return await jalan_grid_fizik(sasaran, julat, baki_fizik, nama, berhenti_gate, tanpa_had)
 			cuba_reroute += 1
 			if cuba_reroute >= 6:
 				break
@@ -3209,21 +3332,23 @@ func jalan_grid_asteroid(sasaran: Vector2, julat: float = 4.0, maks_saat: float 
 func boleh_capai_asteroid(sasaran: Vector2) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return true
+	var pos: Vector2 = bot._pemain.global_position
 	var g := _cari_grid()
 	if g != null and g.has_method("cari_laluan"):
-		var path: PackedVector2Array = g.call("cari_laluan", bot._pemain.global_position, sasaran)
-		return path.size() > 0
-	return true
+		var path: PackedVector2Array = g.call("cari_laluan", pos, sasaran)
+		if path.size() > 0:
+			return true
+	if dalam_asteroid_fizik(pos) and not dalam_asteroid_fizik(sasaran):
+		return boleh_capai_fizik(sasaran)
+	return g == null and not dalam_asteroid_fizik(pos)
 
 func di_asteroid() -> bool:
-	var g := _cari_grid()
-	if g == null:
-		return false
-	if bot._pemain == null or not is_instance_valid(bot._pemain):
+	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
 	var pos: Vector2 = bot._pemain.global_position
-	if g.has_method("_dalam_asteroid"):
-		return bool(g.call("_dalam_asteroid", pos))
-	if g.has_method("boleh_dilalui"):
+	if dalam_asteroid_fizik(pos):
+		return true
+	var g := _cari_grid()
+	if g != null and g.has_method("boleh_dilalui"):
 		return bool(g.call("boleh_dilalui", pos))
 	return false

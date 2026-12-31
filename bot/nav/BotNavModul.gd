@@ -139,6 +139,12 @@ func dalam_kotak_base(c: Vector2) -> bool:
 func dalam_base_utama(c: Vector2) -> bool:
 	return _e().dalam_base_utama(c)
 
+func dalam_asteroid_fizik(c: Vector2) -> bool:
+	return _e().dalam_asteroid_fizik(c)
+
+func ada_asteroid() -> bool:
+	return _e().ada_asteroid()
+
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	return _e().dalam_lubang_gate_maya(c)
 

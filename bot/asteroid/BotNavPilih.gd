@@ -35,7 +35,11 @@ func grid_ready() -> void:
 		_asteroid.grid_ready()
 
 func _sasaran_dalam_asteroid(sasaran: Vector2) -> bool:
-	if _asteroid == null or not _asteroid.has_method("grid"):
+	if _asteroid == null:
+		return false
+	if _asteroid.has_method("dalam_asteroid_fizik"):
+		return bool(_asteroid.call("dalam_asteroid_fizik", sasaran))
+	if not _asteroid.has_method("grid"):
 		return false
 	var g = _asteroid.call("grid")
 	if g == null or not g.has_method("_dalam_asteroid"):
@@ -44,11 +48,8 @@ func _sasaran_dalam_asteroid(sasaran: Vector2) -> bool:
 
 func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
 	var n = _nav()
-	# Nav asteroid hanya untuk sasaran di dalam asteroid. Sasaran luar (cth gate
-	# base atau stesen) mesti guna nav fizikal asal supaya laluan merentas base
-	# tidak tersekat pada sel asteroid tanpa floor.
-	if n == _asteroid and _asal != null and not _sasaran_dalam_asteroid(sasaran):
-		return await _asal.jalan_grid(sasaran, julat, maks_saat, label, berhenti_gate)
+	# Bila bot dalam asteroid, sentiasa guna laluan grid asteroid 16 px.
+	# Enjin akan fallback ke A* fizik jika sasaran di luar liputan grid.
 	return await n.jalan_grid(sasaran, julat, maks_saat, label, berhenti_gate)
 
 func jalan_ke(sasaran: Vector2, julat: float = 3.0, maks_saat: float = 12.0, label: String = "") -> bool:
@@ -57,11 +58,8 @@ func jalan_ke(sasaran: Vector2, julat: float = 3.0, maks_saat: float = 12.0, lab
 func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 	var n = _nav()
 	var o: Dictionary = opsyen.duplicate()
-	if _asal != null and not o.has("mod"):
-		if n == _asteroid and not _sasaran_dalam_asteroid(sasaran):
-			o["mod"] = "fizik"
-		elif n == _asteroid:
-			o["mod"] = "asteroid"
+	if n == _asteroid:
+		o["mod"] = "asteroid"
 	return await n.pergi_ke(sasaran, o)
 
 func jalan_ke_simple(sasaran: Vector2, julat: float = 2.0, maks_saat: float = 2.0, berhenti_gate: bool = false) -> bool:

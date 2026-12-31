@@ -20,6 +20,9 @@ func di_asteroid() -> bool:
 func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
 	return await _e().jalan_grid_asteroid(sasaran, julat, maks_saat, label, berhenti_gate)
 
+func jalan_grid_tanpa_had(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
+	return await _e().jalan_grid_asteroid(sasaran, julat, maks_saat, label, berhenti_gate, true)
+
 func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 	var o: Dictionary = opsyen.duplicate()
 	if not o.has("mod"):
