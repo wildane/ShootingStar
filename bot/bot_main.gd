@@ -165,6 +165,8 @@ var _generasi_teleport := 0
 var _debug_keluar_aktif := false
 var _debug_keluar_tunggu_hingga := 0
 var _modul_paksa := "auto"
+var _log_modul_akhir := ""
+var _log_modul_masa := 0
 var _oksigen_gagal_hingga := 0
 var _debug_grid_cache: Dictionary = {}
 var _debug_grid_masa := 0
@@ -178,12 +180,12 @@ func set_debug_bot(aktif: bool) -> void:
 	debug_bot = aktif
 	if aktif:
 		_guard_sekat.clear()
-		var q := _pilih_state()
-		if _state_bot != q:
-			_state_bot = q
 	else:
 		_modul_paksa = "auto"
 	_log("Debug bot: %s" % ("ON" if aktif else "OFF"))
+
+func _modul_sah(s: String) -> bool:
+	return s == "mine" or s == "energi" or s == "craft" or s == "storage" or s == "pulih" or s == "hunger" or s == "thirsty" or s == "overweight"
 
 func _modul_paksa_aktif() -> String:
 	if not debug_bot:
@@ -204,8 +206,11 @@ func set_modul_paksa(modul: String) -> void:
 	if m != "auto":
 		_state_bot = m
 		_reset_fasa_state(m)
+	elif not _modul_sah(_state_bot):
+		_state_bot = "mine"
+		_reset_fasa_state("mine")
 	_debug_path_kotor = true
-	_log("Modul paksa: %s" % _modul_paksa)
+	_log("Modul dipilih: %s (kekal sampai ditukar)" % (_modul_paksa if _modul_paksa != "auto" else _state_bot))
 
 func _debug_nama_bot() -> String:
 	if npc_host != null and is_instance_valid(npc_host):
@@ -448,7 +453,10 @@ func debug_reset_teleport() -> void:
 	_guard_jarak_laluan = 0.0
 	_guard_masa_tetingkap = 0
 	_batal_state = false
-	_state_bot = "pilih"
+	if not _modul_sah(_state_bot):
+		var paksa_tp: String = _modul_paksa_aktif()
+		_state_bot = paksa_tp if paksa_tp != "" else "mine"
+	_reset_fasa_state(_state_bot)
 	_debug_keluar_aktif = false
 	_debug_keluar_tunggu_hingga = 0
 	_oksigen_gagal_hingga = 0
@@ -630,12 +638,13 @@ func _debug_selesai_keluar_base(pos: Vector2) -> void:
 	if bot_nav_storage != null and bot_nav_storage.has_method("debug_selesai_pintu"):
 		bot_nav_storage.debug_selesai_pintu()
 	_debug_path_kotor = true
-	# State game mungkin masih BaseState walaupun fizikal sudah di luar base pemain.
-	if _di_base():
+	# Penyelarasan debug ikut posisi fizikal, bukan jenis state.
+	if not _debug_dalam_base_fizikal():
 		_debug_tetapkan_state("angkasa")
-	_state_bot = "mine"
+	var semula: String = _modul_paksa_aktif()
+	_state_bot = semula if semula != "" else "mine"
 	_hantar_debug_path_jika_perlu(true)
-	_log("Debug bot: keluar base selesai di (%.0f, %.0f); sambung mine." % [pos.x, pos.y])
+	_log("Debug bot: keluar base selesai di (%.0f, %.0f); sambung modul %s." % [pos.x, pos.y, _state_bot])
 
 func _debug_keluar_base_tick(gen_tick: int) -> bool:
 	# Mod debug bot: bila bot fizikal dalam base dan sasaran mine di luar, guna
@@ -697,11 +706,20 @@ func _log(teks: String) -> void:
 	print("[Bot %s] %s" % [Time.get_time_string_from_system(), teks])
 
 func _tunggu(saat: float) -> void:
+	if not is_inside_tree():
+		return
 	await get_tree().create_timer(saat).timeout
 
 func _di_base() -> bool:
-	var n := _nama_state()
-	return n == "BaseState" or n == "AstroBaseState"
+	# Posisi fizikal sahaja: bukan jenis state BaseState/AngkasaState.
+	if _pemain == null or not is_instance_valid(_pemain):
+		return false
+	var pos: Vector2 = _pemain.global_position
+	if bot_nav_storage != null and is_instance_valid(bot_nav_storage) and bot_nav_storage.has_method("dalam_base_fizikal"):
+		return bool(bot_nav_storage.dalam_base_fizikal(pos))
+	if bot_nav_lombong != null and is_instance_valid(bot_nav_lombong) and bot_nav_lombong.has_method("dalam_base_fizikal"):
+		return bool(bot_nav_lombong.dalam_base_fizikal(pos))
+	return false
 
 func _state_pemain() -> Node:
 	if _pemain == null:
@@ -823,7 +841,6 @@ func _guard_lapor(state: String, hasil: String) -> void:
 	var pos := Vector2.ZERO
 	if _pemain != null and is_instance_valid(_pemain):
 		pos = _pemain.global_position
-	var state_pemain := _nama_state()
 	var maju := false
 	if _guard_state == "":
 		_guard_state = state
@@ -832,7 +849,6 @@ func _guard_lapor(state: String, hasil: String) -> void:
 		_guard_pos_sebelum = pos
 		_guard_jarak_laluan = 0.0
 		_guard_masa_tetingkap = now
-		_guard_state_pemain = state_pemain
 		_guard_masa_mula = now
 		_guard_masa_kemajuan = now
 	if state != _guard_state:
@@ -851,9 +867,6 @@ func _guard_lapor(state: String, hasil: String) -> void:
 		if gerak_tick > 0.5:
 			_guard_jarak_laluan += gerak_tick
 		_guard_pos_sebelum = pos
-	if state_pemain != _guard_state_pemain:
-		_guard_state_pemain = state_pemain
-		maju = true
 	if _pemain != null and is_instance_valid(_pemain) and pos.distance_to(_guard_pos) >= ANTI_LOOP_JARAK_KEMAJUAN:
 		_guard_pos = pos
 		maju = true
@@ -894,7 +907,7 @@ func _guard_cetus(state: String, hasil: String, sebab: String) -> void:
 	var pos_teks := "(0, 0)"
 	if _pemain != null and is_instance_valid(_pemain):
 		pos_teks = "(%.0f, %.0f)" % [_pemain.global_position.x, _pemain.global_position.y]
-	_log("Anti-loop: state=%s hasil=%s sebab=%s pos=%s; tukar langkah" % [state, hasil, sebab, pos_teks])
+	_log("Anti-loop: modul=%s hasil=%s sebab=%s pos=%s; kekal modul, tunggu diam" % [state, hasil, sebab, pos_teks])
 	_hentikan_semua_wasd()
 	_guard_sekat[state] = now + int(ANTI_LOOP_SAAT_SEKAT * 1000.0)
 	_guard_gagal_state = ""
@@ -909,9 +922,7 @@ func _guard_cetus(state: String, hasil: String, sebab: String) -> void:
 	_guard_state = ""
 	_reset_fasa_state(state)
 	_guard_paksa_pulih = false
-	# Jangan paksa pulih jika tiada isu; pilih semula state relevan terus.
-	_state_bot = "pilih"
-	_batal_state = true
+	_batal_state = false
 
 func _reset_fasa_state(state: String) -> void:
 	match state:
@@ -1064,120 +1075,39 @@ func _tick_oksigen(gen_tick: int) -> bool:
 		_oksigen_gagal_hingga = Time.get_ticks_msec() + OXYGEN_JEDA_GAGAL_MS
 	return ok
 
-func _pilih_semula_anti_loop() -> String:
-	var now := Time.get_ticks_msec()
-	var pilihan := ""
-	if tenaga() <= TENAGA_KE_CHARGER and _guard_sekat.has("energi"):
-		pilihan = "energi"
-	elif bot_pulih != null and bot_pulih.perlu_pulih() and _guard_sekat.has("pulih"):
-		pilihan = "pulih"
-	elif _guard_sekat.has("mine"):
-		pilihan = "mine"
-	if pilihan == "":
-		var terbaik := now + 999999
-		for s in ["pulih", "energi", "mine", "storage", "craft", "hunger", "thirsty", "overweight"]:
-			if _guard_sekat.has(s) and int(_guard_sekat[s]) < terbaik:
-				terbaik = int(_guard_sekat[s])
-				pilihan = str(s)
-	if pilihan == "":
-		pilihan = "mine"
-	_guard_sekat.erase(pilihan)
-	_guard_state = ""
-	_guard_gagal_state = ""
-	_guard_gagal_hasil = ""
-	_guard_gagal_kali = 0
-	_guard_masa_kemajuan = now
-	_guard_masa_mula = now
-	var pos := Vector2.ZERO
-	if _pemain != null and is_instance_valid(_pemain):
-		pos = _pemain.global_position
-	_log("Anti-loop: semua state disekat; cuba semula state=%s pos=(%.0f, %.0f)" % [pilihan, pos.x, pos.y])
-	return pilihan
-
 func _tick_bot() -> void:
 	var gen_tick := _generasi_teleport
-	# 1. Respawn/death sentiasa didahulukan.
+	# 1. Respawn/death sentiasa didahulukan (modul dipilih kekal).
 	if not mod_npc and bot_pulih != null and bot_pulih._perlu_respawn():
-		_state_bot = "respawn"
 		_hentikan_semua_wasd()
 		_batal_state = true
 		var done: bool = await bot_pulih.tick_respawn()
 		if _nav_dibatalkan(gen_tick):
 			_hentikan_semua_wasd()
-			_state_bot = "pilih"
 			return
 		if done:
-			_state_bot = "pilih"
 			_batal_state = false
 		return
-	# 1b. Jika bot dikesan dalam kapal, masuk state pulih untuk keluar kapal.
-	if not mod_npc and bot_pulih != null and bot_pulih.bot_dalam_kapal() and not _guard_state_disekat("pulih"):
-		_state_bot = "pulih"
-		_hentikan_semua_wasd()
-		_batal_state = true
-	# 2. Pulih state jika perlu/paksa anti-loop, tetapi bukan bila tenaga kosong,
-	# state pulih sedang disekat anti-loop, atau mod debug bot.
-	if not mod_npc and not debug_bot and bot_pulih != null and tenaga() > 0.0 and not _guard_state_disekat("pulih") and (bot_pulih.perlu_pulih() or _guard_paksa_pulih):
-		_state_bot = "pulih"
-		_hentikan_semua_wasd()
-		var paksa := _guard_paksa_pulih
-		_guard_paksa_pulih = false
-		var perlu: bool = bot_pulih.perlu_pulih()
-		var done2 := false
-		if perlu:
-			done2 = await bot_pulih.tick_pulih()
-		else:
-			_log("Anti-loop: pulih paksa tiada isu state; tukar langkah")
-		if _nav_dibatalkan(gen_tick):
-			_hentikan_semua_wasd()
-			_state_bot = "pilih"
-			return
-		_guard_lapor("pulih", "selesai" if (done2 or not perlu) else "gagal_pulih")
-		if done2 or paksa or not perlu:
-			_state_bot = "pilih"
-		return
-	# Jika state masih pulih tetapi tenaga kosong, tukar ke pilih supaya energi diutamakan.
-	if _state_bot == "pulih" and tenaga() <= 0.0:
-		_state_bot = "pilih"
-	# 2b. Oksigen rendah: kembali ke base/zon oksigen sebelum state lain.
-	if _perlu_oksigen_base():
-		_state_bot = "oksigen"
-		_hentikan_semua_wasd()
-		var ok_o2: bool = await _tick_oksigen(gen_tick)
-		if _nav_dibatalkan(gen_tick):
-			_hentikan_semua_wasd()
-			_state_bot = "pilih"
-			return
-		if ok_o2:
-			_state_bot = "pilih"
-		return
 	_batal_state = false
-	# 3. Pilih state baru jika perlu.
-	if _state_bot == "pilih" or _state_bot == "siap" or _state_bot == "respawn" or _state_bot == "menunggu":
-		_state_bot = _pilih_state()
+	# 2. Modul manual: kekal dengan modul dipilih/default mine sampai ditukar Wildan.
+	if not _modul_sah(_state_bot):
+		var paksa_awal: String = _modul_paksa_aktif()
+		_state_bot = paksa_awal if paksa_awal != "" else "mine"
 		_reset_fasa_state(_state_bot)
-	# 4. Jalankan satu langkah state.
 	if debug_bot:
 		var paksa: String = _modul_paksa_aktif()
-		if paksa != "":
-			if _state_bot != paksa and _state_bot != "keluar_base":
-				_state_bot = paksa
-				_reset_fasa_state(paksa)
-		else:
-			if _state_bot == "energi" or _state_bot == "pulih" or _state_bot == "respawn":
-				_state_bot = "pilih"
-			if _state_bot == "pilih":
-				_state_bot = "mine"
-	# 4b. Mod debug: keluar base fizikal ikut pintu sebelum sambung mining.
+		if paksa != "" and _state_bot != paksa and _state_bot != "keluar_base":
+			_state_bot = paksa
+			_reset_fasa_state(paksa)
+	# 3. Mod debug: jika bot fizikal dalam base, keluar ikut pintu (modul mine sahaja).
 	if debug_bot and (_state_bot == "mine" or _state_bot == "keluar_base"):
 		var dikendali: bool = await _debug_keluar_base_tick(gen_tick)
 		if _nav_dibatalkan(gen_tick):
 			_hentikan_semua_wasd()
-			_state_bot = "pilih"
 			return
 		if dikendali:
 			return
-	# Tukar state: bersihkan laluan debug state lama supaya overlay tiada garis lama.
+	# Bersihkan laluan debug state lama bila modul bertukar.
 	if _state_bot != _debug_state_berlalu:
 		_debug_state_berlalu = _state_bot
 		_debug_bersih_semua()
@@ -1186,45 +1116,36 @@ func _tick_bot() -> void:
 			var r: String = await bot_energy.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
-				_state_bot = "pilih"
 				return
 			_guard_lapor("energi", r)
-			if r == "siap" or r == "perlu_mine" or r == "belum_base" or r == "tenaga_cukup":
-				_state_bot = "pilih"
+			await _modul_lepaskan("energi", r)
 		"craft":
 			var r2: String = await bot_craft.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
-				_state_bot = "pilih"
 				return
 			_guard_lapor("craft", r2)
-			if r2 == "siap" or r2 == "cukup" or r2 == "bahan_tak_cukup" or r2 == "bukan_base":
-				_state_bot = "pilih"
+			await _modul_lepaskan("craft", r2)
 		"storage":
 			var r4: String = await bot_storage.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
-				_state_bot = "pilih"
 				return
 			_guard_lapor("storage", r4)
-			if r4 == "siap" or r4 == "cukup" or r4 == "tak_cukup" or r4 == "gagal_jalan" or r4 == "gagal_keluar_gate" or r4 == "tiada_storage" or r4 == "storage_hilang" or r4 == "perlu_lagi":
-				_state_bot = "pilih"
+			await _modul_lepaskan("storage", r4)
 		"overweight":
 			var ro: String = await bot_modul_overweight.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
-				_state_bot = "pilih"
 				return
 			_guard_lapor("overweight", ro)
-			if ro == "siap" or ro == "perlu_lagi" or ro == "gagal_jalan" or ro == "gagal_keluar_gate" or ro == "tiada_storage" or ro == "storage_hilang":
-				_state_bot = "pilih"
+			await _modul_lepaskan("overweight", ro)
 		"hunger":
 			var hunger_awal := _nilai_vital_semasa("hunger")
 			var makanan_awal := _kira_makanan_bot()
 			var rh: String = await bot_modul_hunger.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
-				_state_bot = "pilih"
 				return
 			_guard_lapor("hunger", rh)
 			var hunger_akhir := _nilai_vital_semasa("hunger")
@@ -1232,88 +1153,59 @@ func _tick_bot() -> void:
 			var hunger_maju: bool = makanan_akhir > makanan_awal or hunger_akhir > hunger_awal + 0.5 or not _perlu_hunger_bot()
 			if rh == "siap" and not hunger_maju:
 				_guard_sekat["hunger"] = Time.get_ticks_msec() + HUNGER_SEKAT_MS
-				_log("Hunger: tiada kemajuan (hunger %.0f->%.0f, makanan %d->%d); sekat hunger %ds" % [
-					hunger_awal, hunger_akhir, makanan_awal, makanan_akhir, int(HUNGER_SEKAT_MS / 1000)])
-			if rh == "siap" or rh == "tiada_fillet" or rh == "gagal_jalan" or rh == "gagal_keluar_gate" or rh == "gagal_ambil" or rh == "tiada_kitchen" or rh == "gagal_masuk_gate" or rh == "storage_hilang":
-				_state_bot = "pilih"
+				_log("Hunger: tiada kemajuan (hunger %.0f->%.0f, makanan %d->%d); kekal hunger, tunggu." % [
+					hunger_awal, hunger_akhir, makanan_awal, makanan_akhir])
+			await _modul_lepaskan("hunger", rh)
 		"thirsty":
 			var rt: String = await bot_modul_thirsty.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
-				_state_bot = "pilih"
 				return
 			_guard_lapor("thirsty", rt)
-			if rt == "siap" or rt == "tiada_air" or rt == "gagal_jalan" or rt == "gagal_keluar_gate" or rt == "gagal_ambil" or rt == "storage_hilang":
-				_state_bot = "pilih"
-		"menunggu":
-			# Anti-loop ringkas: jangan tunggu; pilih state/target lain terus.
-			_state_bot = "pilih"
-			_guard_state = ""
-			_log("Anti-loop: lompat state menunggu; cuba state/target lain.")
-		_:
+			await _modul_lepaskan("thirsty", rt)
+		"pulih":
+			var rp: bool = await bot_pulih.tick_pulih()
+			if _nav_dibatalkan(gen_tick):
+				_hentikan_semua_wasd()
+				return
+			var hasil_pulih := "selesai" if rp else "gagal_pulih"
+			_guard_lapor("pulih", hasil_pulih)
+			await _modul_lepaskan("pulih", hasil_pulih)
+		"mine":
 			var r3: String = await bot_mine.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
-				_state_bot = "pilih"
 				return
 			_guard_lapor("mine", r3)
-			if _storage_aktif and r3 == "jalan" and not _di_base() and bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
-				_state_bot = "storage"
-				_reset_fasa_state("storage")
-			elif r3 == "siap" or r3 == "perlu_energi" or r3 == "tenaga_habis" or r3 == "tenaga_rendah" or r3 == "bahan_cukup" or r3 == "mine_selesai" or r3 == "gagal_keluar_gate":
-				_state_bot = "pilih"
+			await _modul_lepaskan("mine", r3)
+		_:
+			var paksa_lagi: String = _modul_paksa_aktif()
+			_state_bot = paksa_lagi if paksa_lagi != "" else "mine"
+			_reset_fasa_state(_state_bot)
+			_guard_lapor(_state_bot, "modul_tidak_dikenali")
+			await _modul_lepaskan(_state_bot, "menunggu_modul")
+
+func _modul_lepaskan(modul: String, hasil: String) -> void:
+	# Kekal modul selepas kerja siap/penuh/gagal. Jeda dan log sebab tunggu.
+	if hasil == "jalan":
+		await _tunggu(0.1)
+		return
+	var kunci := modul + ":" + hasil
+	var kini := Time.get_ticks_msec()
+	if _log_modul_akhir != kunci or _log_modul_masa == 0 or kini - _log_modul_masa >= 5000:
+		_log("Modul %s: hasil=%s; kekal modul, tunggu diam." % [modul, hasil])
+		_log_modul_akhir = kunci
+		_log_modul_masa = kini
+	_hentikan_semua_wasd()
+	if is_inside_tree():
+		await _tunggu(1.0)
 
 func _pilih_state() -> String:
-	if debug_bot:
-		var paksa: String = _modul_paksa_aktif()
-		if paksa != "":
-			return paksa
-		_guard_sekat.erase("mine")
-		return "mine"
-	if mod_npc:
-		if tenaga() <= 0.0:
-			return "energi"
-		if tenaga() <= TENAGA_KE_CHARGER and not _guard_state_disekat("energi"):
-			return "energi"
-		if not _guard_state_disekat("mine"):
-			_log("NPC pilih mine: tenaga=%.0f pos=(%.0f,%.0f)" % [
-				tenaga(), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
-			return "mine"
-		return _pilih_semula_anti_loop()
-	if tenaga() <= 0.0:
-		return "energi"
-	if tenaga() <= TENAGA_KE_CHARGER and not _guard_state_disekat("energi"):
-		return "energi"
-	if bot_modul_overweight != null and bot_modul_overweight.perlu_overweight() and not _guard_state_disekat("overweight"):
-		_log("Pilih overweight: berat bot melebihi had")
-		return "overweight"
-	if _perlu_hunger_bot() and not _guard_state_disekat("hunger"):
-		_log("Pilih hunger: bot lapar")
-		return "hunger"
-	if bot_modul_thirsty != null and bot_modul_thirsty.perlu_thirsty() and not _guard_state_disekat("thirsty"):
-		_log("Pilih thirsty: bot dahaga")
-		return "thirsty"
-	if _di_base():
-		var output := kira_output_steel()
-		var need := SASARAN_STEEL - output
-		if need > 0 and not _guard_state_disekat("craft"):
-			var besi := kira_inventori(ID_BESI)
-			var ais := kira_inventori(ID_AIS)
-			var boleh := mini(int(floor(float(besi) / float(BESI_PER_STEEL))), int(floor(float(ais) / float(AIS_PER_STEEL))))
-			if boleh > 0 and not smelter_sedang():
-				_log("Pilih craft: output=%d/%d besi=%d ais=%d boleh=%d smelter_sedang=%s pos=(%.0f,%.0f)" % [output, SASARAN_STEEL, besi, ais, boleh, str(smelter_sedang()), _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
-				return "craft"
-	if _storage_aktif and bot_storage != null and bot_storage.perlu_storage() and not _guard_state_disekat("storage"):
-		_log("Pilih storage: storage asteroid perlu top-up")
-		return "storage"
-	if not _guard_state_disekat("mine"):
-		_log("Pilih mine: di_base=%s tenaga=%.0f output=%d/%d pos=(%.0f,%.0f)" % [_di_base(), tenaga(), kira_output_steel(), SASARAN_STEEL, _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
-		return "mine"
-	# Semua state sebenar disekat sementara oleh anti-loop: jangan duduk diam,
-	# cuba semula state yang relevan (pulih/energi/mine). Tiada state "menunggu".
-	if _guard_sekat.is_empty():
-		return "mine"
-	return _pilih_semula_anti_loop()
+	# Tiada auto pilih/tukar modul: pulangkan modul manual atau default mine.
+	var paksa: String = _modul_paksa_aktif()
+	if paksa != "":
+		return paksa
+	return "mine"
 
 func gate_ke(ke_angkasa: bool) -> void:
 	await bot_gate.pergi_dan_guna_gate(ke_angkasa)

@@ -3,8 +3,7 @@ extends Node
 ## Ujian headless pembaikan bot:
 ## G1-G4: Bot dalam botbase (ada gate utama) mesti jalan ke gate (141,186) dan
 ## melintas ke angkasa; masuk semula melalui gate; gagal tidak dilapor selesai.
-## A1-A3: Anti-loop tidak mengunci bot dalam "menunggu"; cuba semula state
-## relevan (mine/pulih/energi).
+## A1-A3: Modul manual kekal; tiada auto pilih/tukar ke energi/pulih.
 ## H1: Hunger basi (StatusPemain 94) tidak dipilih semula.
 
 const BOT_GATE_STORAGE := preload("res://bot/storage/BotGateStorage.gd")
@@ -219,25 +218,24 @@ func _bina_bot_main() -> Node:
 func _uji_antiloop() -> void:
 	var bm = _bina_bot_main()
 	var now := Time.get_ticks_msec()
-	# A1: Semua state disekat -> tidak menunggu, cuba semula state relevan.
+	# A1: Semua state disekat -> tidak menunggu, modul default kekal.
 	bm._guard_sekat = {"mine": now + 20000, "hunger": now + 5000}
 	bm._guard_sekat["energi"] = now + 15000
 	bm._guard_sekat["pulih"] = now + 18000
 	var pilih: String = bm._pilih_state()
-	_semak(pilih != "menunggu", "A1: semua state disekat tidak pulangkan menunggu (pilih=%s)" % pilih)
-	# A2: Tenaga rendah + energi disekat -> cuba semula energi.
+	_semak(pilih != "menunggu" and pilih == "mine", "A1: semua state disekat pulangkan modul default mine (pilih=%s)" % pilih)
+	# A2: Tenaga rendah tidak auto tukar ke energi; modul mine kekal.
+	bm._state_bot = "mine"
 	bm.bot_energy.nilai = 20.0
 	bm._guard_sekat = {"mine": now + 20000, "energi": now + 15000}
 	pilih = bm._pilih_state()
-	_semak(pilih == "energi" and not bm._guard_sekat.has("energi"),
-		"A2: tenaga rendah cuba semula state energi (pilih=%s)" % pilih)
-	# A3: Perlu pulih + pulih disekat -> cuba semula pulih.
+	_semak(pilih == "mine", "A2: tenaga rendah tidak lompat ke energi, modul mine kekal (pilih=%s)" % pilih)
+	# A3: Perlu pulih tidak auto tukar ke pulih; modul mine kekal.
 	bm.bot_energy.nilai = 100.0
 	bm.bot_pulih.perlu = true
 	bm._guard_sekat = {"mine": now + 20000, "pulih": now + 15000}
 	pilih = bm._pilih_state()
-	_semak(pilih == "pulih" and not bm._guard_sekat.has("pulih"),
-		"A3: perlu pulih cuba semula pulih (pilih=%s)" % pilih)
+	_semak(pilih == "mine", "A3: perlu pulih tidak lompat ke pulih, modul mine kekal (pilih=%s)" % pilih)
 	# H1: Hunger basi (StatusPemain 94) tidak dipilih walaupun modul kata lapar.
 	bm.bot_pulih.perlu = false
 	bm.bot_modul_hunger.perlu = true

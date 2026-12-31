@@ -22,14 +22,7 @@ func perlu_pulih() -> bool:
 	# Pulih collision layer pemain jika hilang (contoh selepas mati/respawn)
 	# tetapi HP masih ada. Tanpa layer 1, Area2D gate tidak kesan pemain.
 	_pulih_collision_pemain()
-	var nama: String = bot._nama_state()
-	var dalam_base := _dalam_kotak_base(bot._pemain.global_position)
-	# Kes salah: posisi dalam base tetapi state bukan BaseState/AstroBaseState.
-	# Jika tenaga kosong, jangan paksa pulih gate (tak boleh jalan). Serah ke energi.
-	if dalam_base and nama != "BaseState" and nama != "AstroBaseState":
-		if bot.tenaga() > 0.0:
-			return true
-		return false
+	# Semakan mula kerja ikut posisi fizikal (_di_base), bukan nama BaseState/AngkasaState.
 	# Kes bot terlalu jauh dari gate di angkasa: perlu pemulihan navigasi.
 	# Jika tenaga kosong, biar state energi yang urus tunggu pulih dulu.
 	var gate := _cari_gate()
@@ -245,7 +238,7 @@ func pulih_state_base() -> bool:
 			bot.bot_input_pulih.lepas_semua_wasd()
 			await bot.get_tree().physics_frame
 			return false
-	bot._log("Pulih: kesan state salah (state=%s pos=(%.0f, %.0f) dalam base). Mula keluar-masuk gate." % [bot._nama_state(), pos.x, pos.y])
+	bot._log("Pulih: mula keluar-masuk gate (state=%s pos=(%.0f, %.0f))." % [bot._nama_state(), pos.x, pos.y])
 
 	# Jika posisi sebenar sudah di luar base, langkau Fasa 1 (keluar); terus masuk base.
 	# Guna posisi fizikal, bukan state (state boleh salah selepas respawn).
