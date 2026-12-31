@@ -496,8 +496,12 @@ func dalam_asteroid_fizik(c: Vector2) -> bool:
 			return true
 		# Fallback poligon Asteroid.gd (logik state game) jika grid berbeza.
 		var ibu = g.get_parent()
-		if ibu != null and ibu.has_method("dalam_asteroid"):
-			return bool(ibu.call("dalam_asteroid", c))
+		if ibu != null and ibu.has_method("dalam_asteroid") and bool(ibu.call("dalam_asteroid", c)):
+			return true
+		if bot != null and is_instance_valid(bot) and bot.is_inside_tree():
+			for a in bot.get_tree().get_nodes_in_group("Asteroid"):
+				if a.has_method("dalam_asteroid") and bool(a.call("dalam_asteroid", c)):
+					return true
 	return false
 
 func ada_asteroid() -> bool:
