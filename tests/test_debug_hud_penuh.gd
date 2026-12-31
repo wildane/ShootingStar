@@ -103,9 +103,32 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(overlay.hud_panel != null and overlay.hud_panel.visible,
 		"H1: panel HUD debug muncul bila Bot Path ON")
-	_semak(overlay.hud_panel.saiz_panel() == Vector2(292.0, 210.0)
-			and overlay.hud_panel.saiz_legend() == Vector2(204.0, 196.0),
-		"H1b: saiz tetap panel HUD 292x210 dan legend 204x196")
+	var hp = overlay.hud_panel
+	hp.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	var nisbah_ok := true
+	for saiz_uji in [Vector2(280.0, 480.0), Vector2(720.0, 480.0)]:
+		hp.size = saiz_uji
+		hp.queue_redraw()
+		await get_tree().process_frame
+		var s_uji: float = saiz_uji.x / 720.0
+		var panel_uji: Vector2 = hp.saiz_panel()
+		var legend_uji: Vector2 = hp.saiz_legend()
+		var ok_lebar: bool = absf(panel_uji.x / saiz_uji.x - 292.0 / 720.0) <= 0.0001 \
+			and absf(panel_uji.y / saiz_uji.x - 210.0 / 720.0) <= 0.0001 \
+			and absf(legend_uji.x / saiz_uji.x - 204.0 / 720.0) <= 0.0001 \
+			and absf(legend_uji.y / saiz_uji.x - 196.0 / 720.0) <= 0.0001 \
+			and absf(hp.margin_skala() / saiz_uji.x - 24.0 / 720.0) <= 0.0001
+		var panel_bawah: float = hp.margin_skala() + panel_uji.y
+		var legend_atas: float = saiz_uji.y - legend_uji.y - 6.0 * s_uji
+		var ok_legend: bool = hp.bilangan_item_legend() == 11 \
+			and hp.tinggi_kandungan_legend() <= legend_uji.y \
+			and legend_atas > panel_bawah
+		if not (ok_lebar and ok_legend):
+			nisbah_ok = false
+			print("  gagal nisbah ", saiz_uji, " panel=", panel_uji, " legend=", legend_uji)
+	_semak(nisbah_ok,
+		"H1b: nisbah panel 292/720 x 210/720, legend 204/720 x 196/720 dan margin 24/720 pada 280 dan 720 unit (11 item muat)")
+	hp.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_semak(overlay.hud_panel != null and int(overlay.hud_panel.mouse_filter) == Control.MOUSE_FILTER_IGNORE
 		and overlay.hud_panel.get_child_count() == 0,
 		"H2: panel HUD tidak telan sentuhan (mouse_filter IGNORE)")
