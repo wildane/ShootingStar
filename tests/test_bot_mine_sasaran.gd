@@ -42,7 +42,9 @@ class FakeNav extends RefCounted:
 	var blok_dikeluarkan: Array = []
 	var blacklist_dikosongkan := 0
 	func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
-		panggilan.append({"sasaran": sasaran, "maks": float(opsyen.get("maks", 0.0)), "label": str(opsyen.get("label", ""))})
+		panggilan.append({"sasaran": sasaran, "maks": float(opsyen.get("maks", 0.0)),
+			"ada_maks": opsyen.has("maks"), "tanpa_had": bool(opsyen.get("tanpa_had", false)),
+			"label": str(opsyen.get("label", ""))})
 		return not gagal
 	func di_base() -> bool:
 		return false
@@ -188,9 +190,11 @@ func _uji_cubaan_penuh_blok() -> void:
 			str(mine.get("_sasaran_kunci_id")), str(mine.get("_fasa"))])
 	# Cubaan pertama gagal penuh.
 	await mine.tick()
-	_semak(nav.panggilan.size() == 1 and float(nav.panggilan[0]["maks"]) >= 20.0,
-		"M2: cubaan pertama guna A* penuh dengan masa cukup (maks=%.1fs)" % (
-			float(nav.panggilan[0]["maks"]) if nav.panggilan.size() > 0 else 0.0))
+	_semak(nav.panggilan.size() == 1 and bool(nav.panggilan[0].get("tanpa_had", false))
+			and not bool(nav.panggilan[0].get("ada_maks", true)),
+		"M2: cubaan pertama guna A* tanpa had masa (tanpa_had=%s ada_maks=%s)" % [
+			str(nav.panggilan[0].get("tanpa_had", false)) if nav.panggilan.size() > 0 else "?",
+			str(nav.panggilan[0].get("ada_maks", true)) if nav.panggilan.size() > 0 else "?"])
 	_semak(str(mine.get("_sasaran_kunci_id")) == "2" and int(mine.get("_sasaran_gagal_kali")) == 1,
 		"M3: belum tukar sasaran selepas satu cubaan gagal (id=%s gagal=%s)" % [
 			str(mine.get("_sasaran_kunci_id")), str(mine.get("_sasaran_gagal_kali"))])

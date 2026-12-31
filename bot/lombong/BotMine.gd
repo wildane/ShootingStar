@@ -4,7 +4,6 @@ var bot: Node
 
 const METEOR_BLOK_SAAT := 60.0
 const METEOR_BLOK_MAKS := 3
-const METEOR_KELAJUAN_MIN := 10.0
 ## Titik ronda semua di angkasa, jauh di luar kotak base utama dan asteroid.
 const TITIK_RONDA: Array[Vector2] = [
 	Vector2(-260.0, -180.0),
@@ -40,9 +39,6 @@ func meteorit(id_met: String) -> Node2D:
 	if m is Node2D and is_instance_valid(m) and not m.is_queued_for_deletion():
 		return m
 	return null
-
-func masa_laluan(jarak: float) -> float:
-	return clampf(jarak / METEOR_KELAJUAN_MIN + 12.0, 20.0, 180.0)
 
 func _dalam_base_bot() -> bool:
 	if bot._di_base():
@@ -227,8 +223,7 @@ func tick() -> String:
 			_sasaran_met = ""
 			return "jalan"
 		_sasaran_pos = met.global_position
-		var jarak_met: float = bot._pemain.global_position.distance_to(met.global_position)
-		var tiba: bool = await bot.bot_nav_lombong.pergi_ke(met.global_position, {"julat": bot.JARAK_SENTUH, "maks": masa_laluan(jarak_met), "label": "meteorit %s" % _sasaran_met})
+		var tiba: bool = await bot.bot_nav_lombong.pergi_ke(met.global_position, {"julat": bot.JARAK_SENTUH, "tanpa_had": true, "label": "meteorit %s" % _sasaran_met})
 		bot.bot_input_lombong.lepas_semua_wasd()
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			return "dibatalkan"
@@ -301,8 +296,7 @@ func tick() -> String:
 			bot.bot_input_lombong.lepas_semua_wasd()
 		return "jalan"
 	if _fasa == "ronda":
-		var jarak_ronda: float = bot._pemain.global_position.distance_to(_ronda_sasaran)
-		var tiba2: bool = await bot.bot_nav_lombong.pergi_ke(_ronda_sasaran, {"julat": 18.0, "maks": masa_laluan(jarak_ronda), "label": "ronda meteorit"})
+		var tiba2: bool = await bot.bot_nav_lombong.pergi_ke(_ronda_sasaran, {"julat": 18.0, "tanpa_had": true, "label": "ronda meteorit"})
 		bot.bot_input_lombong.lepas_semua_wasd()
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			return "dibatalkan"

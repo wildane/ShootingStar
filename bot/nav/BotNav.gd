@@ -11,6 +11,12 @@ const ARAH4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1),
 const TOL_PUSAT := 1.0
 const TOL_KUNCI := 1.2
 const MASA_SEKAT_MS := 300
+## Bot fizikal gagal hanya bila tersekat betul: pos tidak berubah > 2 px
+## selama beberapa saat berturut-turut.
+const MASA_SEKAT_BOT_MS := 2500
+const TOL_SEKAT_BOT := 2.0
+## Had masa praktikal untuk perjalanan tanpa had masa (contoh navigasi Mine).
+const MASA_TANPA_HAD_MS := 365 * 24 * 60 * 60 * 1000
 const BIL_CUBA_MAKS := 2
 const MASA_UNDUR := 0.14
 const JEJARI_AKTOR := 8.0
@@ -186,6 +192,7 @@ func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 		mod = "storage" if sumber == "storage" else "fizik"
 	var julat: float = float(opsyen.get("julat", 4.0))
 	var maks: float = float(opsyen.get("maks", 20.0))
+	var tanpa_had: bool = bool(opsyen.get("tanpa_had", false))
 	var label: String = str(opsyen.get("label", ""))
 	if label == "":
 		label = "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
@@ -204,7 +211,7 @@ func pergi_ke(sasaran: Vector2, opsyen: Dictionary = {}) -> bool:
 	elif mod == "asteroid":
 		ok = await jalan_grid_asteroid(sasaran, julat, maks, label, berhenti_gate)
 	else:
-		ok = await jalan_grid_fizik(sasaran, julat, maks, label, berhenti_gate)
+		ok = await jalan_grid_fizik(sasaran, julat, maks, label, berhenti_gate, tanpa_had)
 	if ok:
 		fasa_perjalanan = "sampai"
 		_cubaan_sasaran.erase(_kunci_sasaran(sasaran))
@@ -1654,11 +1661,14 @@ func _gerak_ke_titik_4arah(titik: Vector2, toleransi: float, had_ms: int, label:
 		_tekan_kardinal(arah)
 		await bot.get_tree().physics_frame
 		var pos2: Vector2 = bot._pemain.global_position
-		if pos2.distance_to(pos_semak) >= 0.35:
+		if pos2.distance_to(pos_semak) >= TOL_SEKAT_BOT:
 			pos_semak = pos2
 			masa_semak = Time.get_ticks_msec()
-		elif Time.get_ticks_msec() - masa_semak >= MASA_SEKAT_MS:
+		elif Time.get_ticks_msec() - masa_semak >= MASA_SEKAT_BOT_MS:
 			_lepas_semua()
+			_nav_log("Tersekat di (%.0f, %.0f) ke %s: pos tidak berubah >%.0fpx selama %.1fs." % [
+				pos2.x, pos2.y, label if label != "" else "(%.0f, %.0f)" % [titik.x, titik.y],
+				TOL_SEKAT_BOT, float(MASA_SEKAT_BOT_MS) / 1000.0])
 			return {"ok": false, "sekat": true, "arah": arah_akhir}
 	_lepas_semua()
 	var pos_akhir: Vector2 = bot._pemain.global_position
@@ -1709,11 +1719,13 @@ func _gerak_segmen_grid(mula_center: Vector2, akhir_center: Vector2, had_ms: int
 		_tekan_kardinal(arah)
 		await bot.get_tree().physics_frame
 		var pos2: Vector2 = bot._pemain.global_position
-		if pos2.distance_to(pos_semak) >= 0.35:
+		if pos2.distance_to(pos_semak) >= TOL_SEKAT_BOT:
 			pos_semak = pos2
 			masa_semak = Time.get_ticks_msec()
-		elif Time.get_ticks_msec() - masa_semak >= MASA_SEKAT_MS:
+		elif Time.get_ticks_msec() - masa_semak >= MASA_SEKAT_BOT_MS:
 			_lepas_semua()
+			_nav_log("Tersekat di segmen grid (%.0f, %.0f): pos tidak berubah >%.0fpx selama %.1fs." % [
+				pos2.x, pos2.y, TOL_SEKAT_BOT, float(MASA_SEKAT_BOT_MS) / 1000.0])
 			return {"ok": false, "sekat": true, "arah": arah_akhir}
 	_lepas_semua()
 	var pos_akhir: Vector2 = bot._pemain.global_position
@@ -2743,11 +2755,13 @@ func _gerak_lurus_los(titik: Vector2, toleransi: float, had_ms: int, sasaran: Ve
 		inp.tekan_wasd(inp.kunci_arah_lapan(arah))
 		await bot.get_tree().physics_frame
 		var pos2: Vector2 = bot._pemain.global_position
-		if pos2.distance_to(pos_semak) >= 0.35:
+		if pos2.distance_to(pos_semak) >= TOL_SEKAT_BOT:
 			pos_semak = pos2
 			masa_semak = Time.get_ticks_msec()
-		elif Time.get_ticks_msec() - masa_semak >= MASA_SEKAT_MS:
+		elif Time.get_ticks_msec() - masa_semak >= MASA_SEKAT_BOT_MS:
 			_lepas_semua()
+			_nav_log("Tersekat di (%.0f, %.0f) ke (%.0f, %.0f): pos tidak berubah >%.0fpx selama %.1fs." % [
+				pos2.x, pos2.y, titik.x, titik.y, TOL_SEKAT_BOT, float(MASA_SEKAT_BOT_MS) / 1000.0])
 			return {"ok": false, "sekat": true, "arah": arah_akhir}
 	_lepas_semua()
 	var pos_akhir: Vector2 = bot._pemain.global_position
@@ -2785,7 +2799,7 @@ func _ikuti_laluan_fizik(path: Array, sasaran: Vector2, julat: float, akhir_ms: 
 			if i == 0:
 				if bot._pemain.global_position.distance_to(center) <= TOL_PUSAT:
 					break
-				var had0: int = mini(5000, maxi(150, akhir_ms - Time.get_ticks_msec()))
+				var had0: int = maxi(150, akhir_ms - Time.get_ticks_msec())
 				var d0: Vector2 = center - bot._pemain.global_position
 				if absf(d0.x) > TOL_PUSAT and absf(d0.y) > TOL_PUSAT:
 					res = await _gerak_lurus_los(center, TOL_PUSAT, had0, sasaran, julat)
@@ -2793,7 +2807,7 @@ func _ikuti_laluan_fizik(path: Array, sasaran: Vector2, julat: float, akhir_ms: 
 					res = await _gerak_ke_titik_4arah(center, TOL_PUSAT, had0, nama)
 			else:
 				var prev: Vector2 = path[i - 1]
-				var had1: int = mini(5000, maxi(150, akhir_ms - Time.get_ticks_msec()))
+				var had1: int = maxi(150, akhir_ms - Time.get_ticks_msec())
 				var seg: Vector2 = center - prev
 				if absf(seg.x) > TOL_PUSAT and absf(seg.y) > TOL_PUSAT:
 					res = await _gerak_lurus_los(center, TOL_PUSAT, had1, sasaran, julat)
@@ -2859,7 +2873,7 @@ func _jalan_fizik_ke_titik(sasaran: Vector2, julat: float, akhir_ms: int, nama: 
 			path = path_asal
 		if _debug_grid and bot.has_method("_log"):
 			bot._log("Grid %dpx %s: %d tile -> %d titik ringkas" % [int(cari.get("size", 0)), nama, path_asal.size(), path.size()])
-		_debug_set(path_asal, path_asal, "GRID")
+		_debug_set(path, path, "GRID")
 		# Satu cubaan A* mesti ada masa cukup untuk ikut laluan penuh, bukan
 		# berhenti awal bila pemanggil beri had pendek (contoh 2 saat).
 		akhir_ms = maxi(akhir_ms, Time.get_ticks_msec() + int(_masa_untuk_laluan(path) * 1000.0))
@@ -2876,14 +2890,14 @@ func _jalan_fizik_ke_titik(sasaran: Vector2, julat: float, akhir_ms: int, nama: 
 	_lepas_semua()
 	return {"ok": false}
 
-func jalan_grid_fizik(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
+func jalan_grid_fizik(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false, tanpa_had: bool = false) -> bool:
 	if bot._pemain == null:
 		return false
 	var inp = _inp()
 	if inp == null:
 		return false
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
-	var akhir_ms: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
+	var akhir_ms: int = Time.get_ticks_msec() + (MASA_TANPA_HAD_MS if tanpa_had else int(maks_saat * 1000.0))
 	var pos0: Vector2 = bot._pemain.global_position
 	if pos0.distance_to(sasaran) <= julat:
 		_lepas_semua()

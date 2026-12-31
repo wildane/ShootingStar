@@ -14,6 +14,7 @@ const NAV_SCRIPT := preload("res://bot/lombong/BotNavLombong.gd")
 class PlayerUji extends CharacterBody2D:
 	const LAJU := 90.0
 	var jejak: Array = []
+	var beku := false
 
 	func _ready() -> void:
 		add_to_group("Player")
@@ -29,6 +30,11 @@ class PlayerUji extends CharacterBody2D:
 		add_child(cs)
 
 	func _physics_process(_delta: float) -> void:
+		if beku:
+			velocity = Vector2.ZERO
+			move_and_slide()
+			jejak.append(global_position)
+			return
 		var arah := Vector2.ZERO
 		if Input.is_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_W):
 			arah.y -= 1.0
@@ -393,6 +399,66 @@ func _jalan_asteroid_belakang(e, sasaran: Vector2, out: Dictionary) -> void:
 	out["hasil"] = await e.jalan_grid_asteroid(sasaran, 4.0, 5.0, "ringkas asteroid")
 	out["selesai"] = true
 
+func _jalan_fizik_belakang(nav, sasaran: Vector2, label: String, out: Dictionary) -> void:
+	out["hasil"] = await nav.pergi_ke(sasaran, {"mod": "fizik", "julat": 4.0, "tanpa_had": true, "label": label})
+	out["selesai"] = true
+
+func _uji_jauh_tanpa_had() -> void:
+	var akar := Node2D.new()
+	akar.name = "FxJauh"
+	add_child(akar)
+	var fx := await _sedia_bot(akar, Vector2(0.0, 8.0))
+	var pemain: PlayerUji = fx["pemain"]
+	var nav = fx["nav"]
+	var e = nav._e()
+	var bot = fx["bot"]
+	await _tunggu(80)
+	var sasaran := Vector2(600.0, 200.0)
+	var out := {"selesai": false, "hasil": false, "wp_maks": 0}
+	var t0 := Time.get_ticks_msec()
+	_jalan_fizik_belakang(nav, sasaran, "jauh 600", out)
+	while not bool(out.get("selesai", false)):
+		var snap: Dictionary = e.debug_snapshot()
+		var wp = snap.get("waypoint", [])
+		if wp is Array and (wp as Array).size() > 0:
+			out["wp_maks"] = maxi(int(out.get("wp_maks", 0)), (wp as Array).size())
+		await get_tree().physics_frame
+	var masa := float(Time.get_ticks_msec() - t0) / 1000.0
+	_semak(bool(out.get("hasil", false)) and pemain.global_position.distance_to(sasaran) <= 4.5,
+		"J1: perjalanan 600 px berjaya tanpa had masa (masa=%.1fs pos=%.0f,%.0f)" % [
+			masa, pemain.global_position.x, pemain.global_position.y])
+	_semak(masa >= 5.5,
+		"J2: perjalanan jauh melangkaui had lama 5 saat (masa=%.1fs)" % masa)
+	_semak(int(out.get("wp_maks", 0)) >= 1 and int(out.get("wp_maks", 0)) <= 2,
+		"J3: debug path guna laluan ringkas, bukan A* penuh (maks %d waypoint)" % int(out.get("wp_maks", 0)))
+	await _tutup_fx(fx)
+
+func _uji_tersekat_fizik() -> void:
+	var akar := Node2D.new()
+	akar.name = "FxTersekat"
+	add_child(akar)
+	var fx := await _sedia_bot(akar, Vector2(0.0, 8.0))
+	var pemain: PlayerUji = fx["pemain"]
+	var nav = fx["nav"]
+	var bot = fx["bot"]
+	pemain.beku = true
+	await _fizik(2)
+	var pos0: Vector2 = pemain.global_position
+	var t0 := Time.get_ticks_msec()
+	var ok: bool = await nav.pergi_ke(Vector2(600.0, 8.0), {
+		"mod": "fizik", "julat": 4.0, "tanpa_had": true, "label": "tersekat 600"})
+	var masa := float(Time.get_ticks_msec() - t0) / 1000.0
+	var ada_log := false
+	for l in bot.log:
+		if str(l).find("Tersekat") >= 0:
+			ada_log = true
+			break
+	_semak(not ok and masa >= 2.0 and masa <= 12.0
+			and pemain.global_position.distance_to(pos0) <= 2.0 and ada_log,
+		"S1: bot tersekat betul gagal selepas tempoh stuck (masa=%.1fs ok=%s pos=%.1f,%.1f log=%s)" % [
+			masa, str(ok), pemain.global_position.x, pemain.global_position.y, str(ada_log)])
+	await _tutup_fx(fx)
+
 func _uji_los_ringkas() -> void:
 	var akar := Node2D.new()
 	akar.name = "FxLos"
@@ -538,6 +604,8 @@ func _jalan() -> void:
 	await _tunggu(40)
 	await _uji_dinding_tanpa_los()
 	await _uji_los_ringkas()
+	await _uji_jauh_tanpa_had()
+	await _uji_tersekat_fizik()
 	await _uji_pintu_bina_auto()
 	await _uji_pintu_permanen()
 	print("LULUS=%s" % str(lulus))
