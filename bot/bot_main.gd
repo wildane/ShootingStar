@@ -985,7 +985,7 @@ func _dalam_zon_oksigen() -> bool:
 	return bool(StatusPemainRef.kawasan_beroksigen((_pemain as Node2D).global_position, _level))
 
 func _perlu_oksigen_base() -> bool:
-	if mod_npc or debug_bot or _pemain == null or not is_instance_valid(_pemain):
+	if mod_npc or _pemain == null or not is_instance_valid(_pemain):
 		return false
 	if Time.get_ticks_msec() < _oksigen_gagal_hingga:
 		return false
@@ -1099,6 +1099,31 @@ func _tick_bot() -> void:
 		if paksa != "" and _state_bot != paksa and _state_bot != "keluar_base":
 			_state_bot = paksa
 			_reset_fasa_state(paksa)
+	# 2b. Pemulihan keselamatan: bot dalam kapal -> keluar kapal, modul pilihan kekal.
+	if not mod_npc and bot_pulih != null and bot_pulih.bot_dalam_kapal():
+		var modul_kapal: String = _state_bot
+		_hentikan_semua_wasd()
+		_log("Pemulihan keselamatan: bot dalam kapal; keluar kapal dahulu. Modul pilihan %s kekal." % modul_kapal)
+		var keluar_ok: bool = await bot_pulih.keluar_kapal()
+		if _nav_dibatalkan(gen_tick):
+			_hentikan_semua_wasd()
+			return
+		_log("Pemulihan keselamatan: keluar kapal %s; kembali modul %s." % ["selesai" if keluar_ok else "belum selesai", modul_kapal])
+		_state_bot = modul_kapal
+		return
+	# 2c. Pemulihan keselamatan: oksigen rendah -> kembali ke zon oksigen, modul pilihan kekal.
+	if _perlu_oksigen_base():
+		var modul_o2: String = _state_bot
+		var o2_awal := _nilai_vital_semasa("oxygen")
+		_hentikan_semua_wasd()
+		_log("Pemulihan keselamatan: oksigen rendah (%.0f/100); kembali ke zon oksigen dahulu. Modul pilihan %s kekal." % [o2_awal, modul_o2])
+		var ok_o2: bool = await _tick_oksigen(gen_tick)
+		if _nav_dibatalkan(gen_tick):
+			_hentikan_semua_wasd()
+			return
+		_log("Pemulihan keselamatan: pulih oksigen %s; kembali modul %s." % ["selesai" if ok_o2 else "belum selesai", modul_o2])
+		_state_bot = modul_o2
+		return
 	# 3. Mod debug: jika bot fizikal dalam base, keluar ikut pintu (modul mine sahaja).
 	if debug_bot and (_state_bot == "mine" or _state_bot == "keluar_base"):
 		var dikendali: bool = await _debug_keluar_base_tick(gen_tick)
