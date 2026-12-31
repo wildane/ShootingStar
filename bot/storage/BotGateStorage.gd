@@ -245,9 +245,55 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 			bot._log("Gate %s: GAGAL melintas gate utama; masih di pos=(%.0f, %.0f) state=%s." % [label, pos_akhir.x, pos_akhir.y, state_akhir])
 	return berjaya
 
+## Gate utama botbase secara khusus (untuk oksigen/base utama). Tidak
+## mengelirukan base asteroid pemain sebagai base utama.
+func pergi_ke_base_utama(ke_angkasa: bool) -> bool:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	if _ada_gate_utama():
+		return await _guna_gate_utama(ke_angkasa)
+	return await pergi_dan_guna_gate(ke_angkasa)
+
+## Sasaran storage yang berada di dalam asteroid (jika ada).
+func _sasaran_asteroid(nav) -> Vector2:
+	if nav == null or not nav.has_method("dalam_asteroid_fizik"):
+		return Vector2.INF
+	var sasaran: Vector2 = Vector2.INF
+	if nav.has_method("sasaran_storage_dalam"):
+		sasaran = nav.sasaran_storage_dalam()
+	if sasaran != Vector2.INF and bool(nav.dalam_asteroid_fizik(sasaran)):
+		return sasaran
+	return Vector2.INF
+
+func _masuk_asteroid(nav, sasaran: Vector2, pos_mula: Vector2) -> bool:
+	bot._log("Gate masuk base asteroid: mula dari (%.0f, %.0f)." % [pos_mula.x, pos_mula.y])
+	var ok := false
+	if nav.has_method("jalan_masuk_asteroid"):
+		ok = await nav.jalan_masuk_asteroid(sasaran, 45.0)
+	await bot.get_tree().physics_frame
+	await bot.get_tree().physics_frame
+	var pos_akhir: Vector2 = bot._pemain.global_position
+	var berjaya: bool = ok and bool(nav.dalam_asteroid_fizik(pos_akhir))
+	var nama_state: String = bot._nama_state() if bot.has_method("_nama_state") else "?"
+	bot._log("Gate masuk base asteroid: %s pos=(%.0f, %.0f) state=%s." % [
+		"berjaya" if berjaya else "GAGAL", pos_akhir.x, pos_akhir.y, nama_state])
+	return berjaya
+
 func pergi_dan_guna_gate(ke_angkasa: bool) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
+	# Base asteroid pemain: masuk dari angkasa dengan terbang ke asteroid, bukan
+	# melalui gate utama botbase (yang membawa ke dalam base utama).
+	if not ke_angkasa and bot.bot_nav_storage != null:
+		var nav = bot.bot_nav_storage
+		if nav.has_method("dalam_asteroid_fizik"):
+			var pos0: Vector2 = bot._pemain.global_position
+			if bool(nav.dalam_asteroid_fizik(pos0)):
+				return true
+			if not bot._di_base():
+				var sasaran := _sasaran_asteroid(nav)
+				if sasaran != Vector2.INF:
+					return await _masuk_asteroid(nav, sasaran, pos0)
 	# Botbase utama: laluan ke gate Doorway sebenar (bukan pintu BuildGrid).
 	if _ada_gate_utama():
 		return await _guna_gate_utama(ke_angkasa)

@@ -1009,7 +1009,9 @@ func _tick_oksigen(gen_tick: int) -> bool:
 			_hentikan_semua_wasd()
 			return false
 		masuk += 1
-		if bot_gate_storage != null:
+		if bot_gate_storage != null and bot_gate_storage.has_method("pergi_ke_base_utama"):
+			await bot_gate_storage.pergi_ke_base_utama(false)
+		elif bot_gate_storage != null:
 			await bot_gate_storage.pergi_dan_guna_gate(false)
 		else:
 			await gate_ke(false)
