@@ -484,13 +484,20 @@ func dalam_base_fizikal(c: Vector2) -> bool:
 			# Dalam base asteroid = berada di sel lantai sebenar, bukan kotak
 			# kasar atau lubang pintu. Sel perabot yang berlantai dikira dalam.
 			return bool(sem.get("ada_floor", false))
+	if dalam_asteroid_fizik(c):
+		return true
 	return _dalam_base_raycast(c)
 
 ## Adakah titik ini di dalam kawasan asteroid (poligon dalam batu)?
 func dalam_asteroid_fizik(c: Vector2) -> bool:
 	var g := _cari_grid()
-	if g != null and g.has_method("_dalam_asteroid"):
-		return bool(g.call("_dalam_asteroid", c))
+	if g != null:
+		if g.has_method("_dalam_asteroid") and bool(g.call("_dalam_asteroid", c)):
+			return true
+		# Fallback poligon Asteroid.gd (logik state game) jika grid berbeza.
+		var ibu = g.get_parent()
+		if ibu != null and ibu.has_method("dalam_asteroid"):
+			return bool(ibu.call("dalam_asteroid", c))
 	return false
 
 func ada_asteroid() -> bool:
@@ -597,7 +604,20 @@ func _terbang_ke(titik: Vector2, julat: float, maks_saat: float) -> bool:
 		var arah: Vector2 = (titik - pos).normalized()
 		if arah.length() < 0.01:
 			break
-		_inp().tekan_wasd(_inp().kunci_untuk_arah(arah))
+		var gerak: Vector2 = arah
+		if raycast_halangan(pos, arah, 22.0):
+			# Dinding base asteroid: gelongsor ikut sisi yang paling hampir
+			# dengan arah sasaran tetapi bebas halangan.
+			var dot_terbaik := -2.0
+			for step in [0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.57, -1.57, 2.0, -2.0]:
+				var calon: Vector2 = arah.rotated(float(step))
+				if raycast_halangan(pos, calon, 22.0):
+					continue
+				var d: float = calon.dot(arah)
+				if d > dot_terbaik:
+					dot_terbaik = d
+					gerak = calon
+		_inp().tekan_wasd(_inp().kunci_untuk_arah(gerak))
 		await bot.get_tree().physics_frame
 		if Time.get_ticks_msec() - masa_semak >= 320:
 			var pos2: Vector2 = bot._pemain.global_position
