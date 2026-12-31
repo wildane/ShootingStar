@@ -29,6 +29,13 @@ const BotModulHungerScript := preload("res://bot/BotModulHunger.gd")
 const BotModulThirstyScript := preload("res://bot/BotModulThirsty.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const MODUL_PAKSA_SAH: Array = ["auto", "mine", "energi", "craft", "storage", "pulih", "hunger", "thirsty", "overweight"]
+const StatusPemainRef := preload("res://scene/astro/StatusPemain.gd")
+## Bot kembali ke zon oksigen base bila oxygen rendah.
+const OXYGEN_CARI_BATAS := 45.0
+const OXYGEN_SASAR := 80.0
+const OXYGEN_JEDA_GAGAL_MS := 5000
+## Hunger yang tidak maju (masak/ambil gagal) direhatkan sebelum cuba lagi.
+const HUNGER_SEKAT_MS := 60000
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
@@ -156,6 +163,7 @@ var _generasi_teleport := 0
 var _debug_keluar_aktif := false
 var _debug_keluar_tunggu_hingga := 0
 var _modul_paksa := "auto"
+var _oksigen_gagal_hingga := 0
 var _debug_grid_cache: Dictionary = {}
 var _debug_grid_masa := 0
 var _debug_grid_pos := Vector2.INF
@@ -441,6 +449,7 @@ func debug_reset_teleport() -> void:
 	_state_bot = "pilih"
 	_debug_keluar_aktif = false
 	_debug_keluar_tunggu_hingga = 0
+	_oksigen_gagal_hingga = 0
 	_debug_state_berlalu = ""
 	_debug_path_kotor = true
 	for nav_key in _debug_nav.keys():
@@ -896,13 +905,10 @@ func _guard_cetus(state: String, hasil: String, sebab: String) -> void:
 	_guard_masa_tetingkap = 0
 	_guard_state = ""
 	_reset_fasa_state(state)
-	if state == "pulih" or state == "respawn" or tenaga() <= 0.0:
-		_state_bot = "pilih"
-		_guard_paksa_pulih = false
-	else:
-		_guard_paksa_pulih = true
-		_state_bot = "pulih"
-		_batal_state = true
+	_guard_paksa_pulih = false
+	# Jangan paksa pulih jika tiada isu; pilih semula state relevan terus.
+	_state_bot = "pilih"
+	_batal_state = true
 
 func _reset_fasa_state(state: String) -> void:
 	match state:
@@ -930,6 +936,158 @@ func _reset_fasa_state(state: String) -> void:
 		"thirsty":
 			if bot_modul_thirsty != null:
 				bot_modul_thirsty.reset_fasa()
+
+func _nilai_vital_semasa(kunci: String) -> float:
+	if _pemain != null and is_instance_valid(_pemain):
+		var sp = _pemain.get_node_or_null("StatusPemain")
+		if sp != null and sp.get(kunci) != null:
+			return float(sp.get(kunci))
+	var v = NetworkManager.vital_tersimpan
+	if typeof(v) == TYPE_DICTIONARY and (v as Dictionary).has(kunci):
+		return float((v as Dictionary).get(kunci, -1.0))
+	return -1.0
+
+func _perlu_hunger_bot() -> bool:
+	if bot_modul_hunger == null or not bot_modul_hunger.perlu_hunger():
+		return false
+	# Guna nilai StatusPemain semasa jika ada; vital tersimpan boleh lapuk.
+	var h := _nilai_vital_semasa("hunger")
+	if h >= 0.0 and h > 30.0:
+		return false
+	return true
+
+func _kira_makanan_bot() -> int:
+	var jumlah := 0
+	for e in NetworkManager.inventori_tersimpan:
+		if typeof(e) == TYPE_DICTIONARY:
+			var id := str((e as Dictionary).get("id", ""))
+			if id == "item_0034" or id == "item_0035" or id == "item_0012":
+				jumlah += int((e as Dictionary).get("kuantiti", 0))
+	return jumlah
+
+func _dalam_zon_oksigen() -> bool:
+	if _pemain == null or not is_instance_valid(_pemain) or _level == null or not is_instance_valid(_level):
+		return true
+	return bool(StatusPemainRef.kawasan_beroksigen((_pemain as Node2D).global_position, _level))
+
+func _perlu_oksigen_base() -> bool:
+	if mod_npc or debug_bot or _pemain == null or not is_instance_valid(_pemain):
+		return false
+	if Time.get_ticks_msec() < _oksigen_gagal_hingga:
+		return false
+	if _dalam_zon_oksigen():
+		return false
+	var o2 := _nilai_vital_semasa("oxygen")
+	return o2 >= 0.0 and o2 <= OXYGEN_CARI_BATAS
+
+func _titik_oksigen_base() -> Vector2:
+	if _level != null and is_instance_valid(_level):
+		var gw = _level.get_node_or_null("Y_Sort_Container/GateWalls")
+		if gw == null:
+			gw = _level.find_child("GateWalls", true, false)
+		if gw is Node2D:
+			var pusat: Vector2 = (gw as Node2D).global_position
+			if bot_energy != null and bot_energy.has_method("cari_stesen_cas"):
+				var st = bot_energy.cari_stesen_cas()
+				if st is Node2D and is_instance_valid(st) and (st as Node2D).global_position.distance_to(pusat) <= 140.0:
+					return (st as Node2D).global_position
+			return pusat + Vector2(0.0, 20.0)
+	return Vector2(141.0, 223.0)
+
+func _tick_oksigen(gen_tick: int) -> bool:
+	if _pemain == null or not is_instance_valid(_pemain):
+		return false
+	var o2_awal := _nilai_vital_semasa("oxygen")
+	if o2_awal > OXYGEN_SASAR or _dalam_zon_oksigen():
+		return true
+	_log("Oksigen %.0f/100 rendah; kembali ke base untuk oksigen (pos=(%.0f, %.0f))." % [
+		o2_awal, _pemain.global_position.x, _pemain.global_position.y])
+	_hentikan_semua_wasd()
+	var masuk := 0
+	while not _di_base() and not _dalam_zon_oksigen() and masuk < 3:
+		if _nav_dibatalkan(gen_tick):
+			_hentikan_semua_wasd()
+			return false
+		masuk += 1
+		if bot_gate_storage != null:
+			await bot_gate_storage.pergi_dan_guna_gate(false)
+		else:
+			await gate_ke(false)
+		_hentikan_semua_wasd()
+		if _nav_dibatalkan(gen_tick):
+			return false
+		if _di_base():
+			break
+	if _nav_dibatalkan(gen_tick):
+		return false
+	var titik := _titik_oksigen_base()
+	var cuba := 0
+	while cuba < 3 and not _dalam_zon_oksigen():
+		if _nav_dibatalkan(gen_tick):
+			_hentikan_semua_wasd()
+			return false
+		cuba += 1
+		if cuba == 1:
+			await bot_nav_lombong.jalan_grid(titik, 18.0, 18.0, "balik oksigen")
+		else:
+			await bot_nav_lombong.jalan_ke(titik, 18.0, 12.0, "balik oksigen")
+		_hentikan_semua_wasd()
+		await get_tree().physics_frame
+	if _nav_dibatalkan(gen_tick):
+		return false
+	if not _dalam_zon_oksigen():
+		_log("Oksigen: gagal capai zon oksigen base (pos=(%.0f, %.0f))." % [
+			_pemain.global_position.x if _pemain != null and is_instance_valid(_pemain) else 0.0,
+			_pemain.global_position.y if _pemain != null and is_instance_valid(_pemain) else 0.0])
+		_oksigen_gagal_hingga = Time.get_ticks_msec() + OXYGEN_JEDA_GAGAL_MS
+		return false
+	var akhir := Time.get_ticks_msec() + 12000
+	while Time.get_ticks_msec() < akhir and not _nav_dibatalkan(gen_tick):
+		var o2 := _nilai_vital_semasa("oxygen")
+		if o2 >= OXYGEN_SASAR or o2 < 0.0:
+			break
+		if not _dalam_zon_oksigen():
+			await bot_nav_lombong.jalan_ke(titik, 16.0, 4.0, "kekal oksigen")
+			_hentikan_semua_wasd()
+		await _tunggu(0.5)
+	var o2_akhir := _nilai_vital_semasa("oxygen")
+	var ok := _dalam_zon_oksigen() and (o2_akhir >= OXYGEN_SASAR or o2_akhir >= o2_awal)
+	if ok:
+		_log("Oksigen: selamat di zon oksigen base (%.0f -> %.0f)." % [o2_awal, o2_akhir])
+	else:
+		_log("Oksigen: masih rendah (%.0f/100) selepas kembali ke base." % o2_akhir)
+		_oksigen_gagal_hingga = Time.get_ticks_msec() + OXYGEN_JEDA_GAGAL_MS
+	return ok
+
+func _pilih_semula_anti_loop() -> String:
+	var now := Time.get_ticks_msec()
+	var pilihan := ""
+	if tenaga() <= TENAGA_KE_CHARGER and _guard_sekat.has("energi"):
+		pilihan = "energi"
+	elif bot_pulih != null and bot_pulih.perlu_pulih() and _guard_sekat.has("pulih"):
+		pilihan = "pulih"
+	elif _guard_sekat.has("mine"):
+		pilihan = "mine"
+	if pilihan == "":
+		var terbaik := now + 999999
+		for s in ["pulih", "energi", "mine", "storage", "craft", "hunger", "thirsty", "overweight"]:
+			if _guard_sekat.has(s) and int(_guard_sekat[s]) < terbaik:
+				terbaik = int(_guard_sekat[s])
+				pilihan = str(s)
+	if pilihan == "":
+		pilihan = "mine"
+	_guard_sekat.erase(pilihan)
+	_guard_state = ""
+	_guard_gagal_state = ""
+	_guard_gagal_hasil = ""
+	_guard_gagal_kali = 0
+	_guard_masa_kemajuan = now
+	_guard_masa_mula = now
+	var pos := Vector2.ZERO
+	if _pemain != null and is_instance_valid(_pemain):
+		pos = _pemain.global_position
+	_log("Anti-loop: semua state disekat; cuba semula state=%s pos=(%.0f, %.0f)" % [pilihan, pos.x, pos.y])
+	return pilihan
 
 func _tick_bot() -> void:
 	var gen_tick := _generasi_teleport
@@ -976,6 +1134,18 @@ func _tick_bot() -> void:
 	# Jika state masih pulih tetapi tenaga kosong, tukar ke pilih supaya energi diutamakan.
 	if _state_bot == "pulih" and tenaga() <= 0.0:
 		_state_bot = "pilih"
+	# 2b. Oksigen rendah: kembali ke base/zon oksigen sebelum state lain.
+	if _perlu_oksigen_base():
+		_state_bot = "oksigen"
+		_hentikan_semua_wasd()
+		var ok_o2: bool = await _tick_oksigen(gen_tick)
+		if _nav_dibatalkan(gen_tick):
+			_hentikan_semua_wasd()
+			_state_bot = "pilih"
+			return
+		if ok_o2:
+			_state_bot = "pilih"
+		return
 	_batal_state = false
 	# 3. Pilih state baru jika perlu.
 	if _state_bot == "pilih" or _state_bot == "siap" or _state_bot == "respawn" or _state_bot == "menunggu":
@@ -1044,12 +1214,21 @@ func _tick_bot() -> void:
 			if ro == "siap" or ro == "perlu_lagi" or ro == "gagal_jalan" or ro == "gagal_keluar_gate" or ro == "tiada_storage" or ro == "storage_hilang":
 				_state_bot = "pilih"
 		"hunger":
+			var hunger_awal := _nilai_vital_semasa("hunger")
+			var makanan_awal := _kira_makanan_bot()
 			var rh: String = await bot_modul_hunger.tick()
 			if _nav_dibatalkan(gen_tick):
 				_hentikan_semua_wasd()
 				_state_bot = "pilih"
 				return
 			_guard_lapor("hunger", rh)
+			var hunger_akhir := _nilai_vital_semasa("hunger")
+			var makanan_akhir := _kira_makanan_bot()
+			var hunger_maju: bool = makanan_akhir > makanan_awal or hunger_akhir > hunger_awal + 0.5 or not _perlu_hunger_bot()
+			if rh == "siap" and not hunger_maju:
+				_guard_sekat["hunger"] = Time.get_ticks_msec() + HUNGER_SEKAT_MS
+				_log("Hunger: tiada kemajuan (hunger %.0f->%.0f, makanan %d->%d); sekat hunger %ds" % [
+					hunger_awal, hunger_akhir, makanan_awal, makanan_akhir, int(HUNGER_SEKAT_MS / 1000)])
 			if rh == "siap" or rh == "tiada_fillet" or rh == "gagal_jalan" or rh == "gagal_keluar_gate" or rh == "gagal_ambil" or rh == "tiada_kitchen" or rh == "gagal_masuk_gate" or rh == "storage_hilang":
 				_state_bot = "pilih"
 		"thirsty":
@@ -1067,6 +1246,10 @@ func _tick_bot() -> void:
 				_hentikan_semua_wasd()
 				_state_bot = "pilih"
 				return
+			if not mod_npc:
+				_state_bot = "pilih"
+				_guard_state = ""
+				_log("Anti-loop: keluar dari menunggu; cuba semula state relevan.")
 		_:
 			var r3: String = await bot_mine.tick()
 			if _nav_dibatalkan(gen_tick):
@@ -1104,7 +1287,7 @@ func _pilih_state() -> String:
 	if bot_modul_overweight != null and bot_modul_overweight.perlu_overweight() and not _guard_state_disekat("overweight"):
 		_log("Pilih overweight: berat bot melebihi had")
 		return "overweight"
-	if bot_modul_hunger != null and bot_modul_hunger.perlu_hunger() and not _guard_state_disekat("hunger"):
+	if _perlu_hunger_bot() and not _guard_state_disekat("hunger"):
 		_log("Pilih hunger: bot lapar")
 		return "hunger"
 	if bot_modul_thirsty != null and bot_modul_thirsty.perlu_thirsty() and not _guard_state_disekat("thirsty"):
@@ -1126,8 +1309,11 @@ func _pilih_state() -> String:
 	if not _guard_state_disekat("mine"):
 		_log("Pilih mine: di_base=%s tenaga=%.0f output=%d/%d pos=(%.0f,%.0f)" % [_di_base(), tenaga(), kira_output_steel(), SASARAN_STEEL, _pemain.global_position.x if _pemain != null else 0.0, _pemain.global_position.y if _pemain != null else 0.0])
 		return "mine"
-	# Semua state sebenar disekat sementara oleh anti-loop: tunggu sekat tamat.
-	return "menunggu"
+	# Semua state sebenar disekat sementara oleh anti-loop: jangan duduk diam,
+	# cuba semula state yang relevan (pulih/energi/mine).
+	if _guard_sekat.is_empty():
+		return "menunggu"
+	return _pilih_semula_anti_loop()
 
 func gate_ke(ke_angkasa: bool) -> void:
 	await bot_gate.pergi_dan_guna_gate(ke_angkasa)

@@ -1,0 +1,252 @@
+extends Node
+
+## Ujian headless pembaikan bot:
+## G1-G4: Bot dalam botbase (ada gate utama) mesti jalan ke gate (141,186) dan
+## melintas ke angkasa; masuk semula melalui gate; gagal tidak dilapor selesai.
+## A1-A3: Anti-loop tidak mengunci bot dalam "menunggu"; cuba semula state
+## relevan (mine/pulih/energi).
+## H1: Hunger basi (StatusPemain 94) tidak dipilih semula.
+
+const BOT_GATE_STORAGE := preload("res://bot/storage/BotGateStorage.gd")
+const BOT_MAIN := preload("res://bot/bot_main.gd")
+
+class FakeInput extends RefCounted:
+	var bot = null
+	func tekan_wasd(_k: Array) -> void:
+		pass
+	func lepas_semua_wasd() -> void:
+		pass
+	func klik_dunia(pos: Vector2) -> void:
+		if bot != null:
+			await bot.klik_gate(pos)
+
+class FakeNav extends RefCounted:
+	var bot = null
+	var lawatan: Array = []
+	func jalan_grid(sasaran: Vector2, _julat: float = 4.0, _maks: float = 20.0, _label: String = "", _berhenti_gate: bool = false) -> bool:
+		lawatan.append(sasaran)
+		if bot != null and bot._pemain != null:
+			bot._pemain.global_position = sasaran
+			bot.semak_gate_dalam_julat()
+		return true
+	func jalan_ke(sasaran: Vector2, _julat: float = 6.0, _maks: float = 8.0, _label: String = "") -> bool:
+		return await jalan_grid(sasaran)
+
+class FakeGate extends Node2D:
+	var player_in_range := false
+	var jumlah_digunakan := 0
+
+class FakeBotGate extends RefCounted:
+	func adalah_botbase() -> bool:
+		return true
+	func cari_gate() -> void:
+		pass
+
+class BotUji extends Node:
+	var _pemain: Node2D = null
+	var _gate: Node2D = null
+	var _level: Node = null
+	var _state := "base"
+	var bot_gate = FakeBotGate.new()
+	var bot_gate_storage = null
+	var bot_nav_lombong = FakeNav.new()
+	var bot_nav_storage = null
+	var bot_input_lombong = FakeInput.new()
+	var bot_input_storage = FakeInput.new()
+	var bot_input_asteroid = FakeInput.new()
+	var bot_pulih = null
+	var klik_berkesan := true
+	var log: Array = []
+
+	func _di_base() -> bool:
+		return _state == "base"
+
+	func _nama_state() -> String:
+		return "BaseState" if _state == "base" else "AngkasaState"
+
+	func tenaga() -> float:
+		return 100.0
+
+	func _log(teks: String) -> void:
+		log.append(teks)
+
+	func _tunggu(saat: float) -> void:
+		await get_tree().create_timer(saat).timeout
+
+	func semak_gate_dalam_julat() -> void:
+		if _pemain != null and _gate != null and _pemain.global_position.distance_to(_gate.global_position) <= 40.0:
+			_gate.set("player_in_range", true)
+
+	func klik_gate(pos: Vector2) -> void:
+		if _gate == null or _pemain == null or not bool(_gate.get("player_in_range")):
+			return
+		if pos.distance_to(_gate.global_position + Vector2(0.0, -8.0)) > 20.0:
+			return
+		if not klik_berkesan:
+			return
+		_gate.set("jumlah_digunakan", int(_gate.get("jumlah_digunakan")) + 1)
+		var gp: Vector2 = _gate.global_position
+		if _pemain.global_position.y > gp.y:
+			# Keluar base: teleport ke sisi angkasa (atas gate), state AngkasaState.
+			_pemain.global_position = gp + Vector2(3.0, -58.0)
+			_state = "angkasa"
+		else:
+			# Masuk base: teleport ke sisi dalam base (bawah gate), state BaseState.
+			_pemain.global_position = gp + Vector2(3.0, 14.0)
+			_state = "base"
+		_gate.set("player_in_range", false)
+
+class FakeStatus extends Node:
+	var hunger := 94.0
+	var oxygen := 100.0
+
+class FakeEnergy extends RefCounted:
+	var nilai := 100.0
+	func tenaga() -> float:
+		return nilai
+
+class FakePulih extends RefCounted:
+	var perlu := false
+	func perlu_pulih() -> bool:
+		return perlu
+
+class FakeModul extends RefCounted:
+	var perlu := false
+	func perlu_hunger() -> bool:
+		return perlu
+	func perlu_thirsty() -> bool:
+		return false
+	func perlu_overweight() -> bool:
+		return false
+
+var lulus := true
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _ready() -> void:
+	call_deferred("_jalan")
+
+func _bina_bot_gate() -> Dictionary:
+	var bot = BotUji.new()
+	bot.name = "BotUji"
+	add_child(bot)
+	var pemain := Node2D.new()
+	pemain.name = "Pemain"
+	bot.add_child(pemain)
+	var gate := FakeGate.new()
+	gate.name = "Doorway"
+	bot.add_child(gate)
+	gate.global_position = Vector2(141.0, 186.0)
+	bot._pemain = pemain
+	bot._gate = gate
+	bot.bot_nav_lombong.bot = bot
+	bot.bot_input_lombong.bot = bot
+	bot.bot_input_storage.bot = bot
+	bot.bot_gate_storage = BOT_GATE_STORAGE.new(bot)
+	return {"bot": bot, "pemain": pemain, "gate": gate}
+
+func _uji_gate() -> void:
+	var f := _bina_bot_gate()
+	var bot: BotUji = f["bot"]
+	var pemain: Node2D = f["pemain"]
+	var gate: FakeGate = f["gate"]
+	# G1-G2: Bot jauh di (-248,312) BaseState mesti pergi ke gate dan keluar.
+	pemain.global_position = Vector2(-248.0, 312.0)
+	bot._state = "base"
+	var ok: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
+	_semak(ok and bot._state == "angkasa" and pemain.global_position.y < gate.global_position.y,
+		"G1: bot keluar gate utama dan state jadi angkasa (pos %.0f,%.0f state=%s)" % [pemain.global_position.x, pemain.global_position.y, bot._state])
+	var sampai_gate := false
+	for p in bot.bot_nav_lombong.lawatan:
+		if (p as Vector2).distance_to(Vector2(141.0, 196.0)) <= 3.0:
+			sampai_gate = true
+	_semak(sampai_gate and gate.jumlah_digunakan >= 1,
+		"G2: bot berjalan ke titik depan gate (141,196) dan klik gate (%d klik)" % gate.jumlah_digunakan)
+	# G3: Bot di angkasa masuk semula ikut gate utama.
+	pemain.global_position = Vector2(70.0, 80.0)
+	bot._state = "angkasa"
+	var masuk: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(false)
+	_semak(masuk and bot._state == "base" and pemain.global_position.y > gate.global_position.y,
+		"G3: bot masuk base ikut gate utama (pos %.0f,%.0f state=%s)" % [pemain.global_position.x, pemain.global_position.y, bot._state])
+	# G4: Klik gate gagal tidak boleh dilapor selesai walaupun sampai kawasan gate.
+	pemain.global_position = Vector2(-248.0, 312.0)
+	bot._state = "base"
+	bot.klik_berkesan = false
+	gate.jumlah_digunakan = 0
+	var gagal: bool = await bot.bot_gate_storage.pergi_dan_guna_gate(true)
+	var log_gagal := false
+	for l in bot.log:
+		var s := str(l)
+		if s.find("GAGAL") >= 0 and s.find("keluar base") >= 0:
+			log_gagal = true
+	_semak(not gagal and bot._state == "base" and log_gagal,
+		"G4: gate gagal pulangkan false, state kekal base, log GAGAL (%s)" % str(bot.log[bot.log.size() - 1] if not bot.log.is_empty() else ""))
+	bot.queue_free()
+	await get_tree().process_frame
+
+func _bina_bot_main() -> Node:
+	var bm = BOT_MAIN.new()
+	bm.mod_npc = false
+	bm.debug_bot = false
+	var pemain := Node2D.new()
+	pemain.name = "PemainUji"
+	var st := FakeStatus.new()
+	st.name = "StatusPemain"
+	pemain.add_child(st)
+	add_child(pemain)
+	bm._pemain = pemain
+	var en = FakeEnergy.new()
+	en.nilai = 100.0
+	bm.bot_energy = en
+	var pl = FakePulih.new()
+	bm.bot_pulih = pl
+	var hm = FakeModul.new()
+	hm.perlu = true
+	bm.bot_modul_hunger = hm
+	bm.bot_storage = null
+	bm._storage_aktif = false
+	return bm
+
+func _uji_antiloop() -> void:
+	var bm = _bina_bot_main()
+	var now := Time.get_ticks_msec()
+	# A1: Semua state disekat -> tidak menunggu, cuba semula state relevan.
+	bm._guard_sekat = {"mine": now + 20000, "hunger": now + 5000}
+	bm._guard_sekat["energi"] = now + 15000
+	bm._guard_sekat["pulih"] = now + 18000
+	var pilih: String = bm._pilih_state()
+	_semak(pilih != "menunggu", "A1: semua state disekat tidak pulangkan menunggu (pilih=%s)" % pilih)
+	# A2: Tenaga rendah + energi disekat -> cuba semula energi.
+	bm.bot_energy.nilai = 20.0
+	bm._guard_sekat = {"mine": now + 20000, "energi": now + 15000}
+	pilih = bm._pilih_state()
+	_semak(pilih == "energi" and not bm._guard_sekat.has("energi"),
+		"A2: tenaga rendah cuba semula state energi (pilih=%s)" % pilih)
+	# A3: Perlu pulih + pulih disekat -> cuba semula pulih.
+	bm.bot_energy.nilai = 100.0
+	bm.bot_pulih.perlu = true
+	bm._guard_sekat = {"mine": now + 20000, "pulih": now + 15000}
+	pilih = bm._pilih_state()
+	_semak(pilih == "pulih" and not bm._guard_sekat.has("pulih"),
+		"A3: perlu pulih cuba semula pulih (pilih=%s)" % pilih)
+	# H1: Hunger basi (StatusPemain 94) tidak dipilih walaupun modul kata lapar.
+	bm.bot_pulih.perlu = false
+	bm.bot_modul_hunger.perlu = true
+	bm._guard_sekat = {"mine": now + 20000}
+	var perlu_h: bool = bm._perlu_hunger_bot()
+	_semak(not perlu_h,
+		"H1: hunger StatusPemain 94 tidak dianggap lapar (perlu_hunger_bot=%s)" % str(perlu_h))
+	bm.queue_free()
+	for c in bm.get_children():
+		c.queue_free()
+	await get_tree().process_frame
+
+func _jalan() -> void:
+	await _uji_gate()
+	await _uji_antiloop()
+	print("LULUS=", lulus)
+	await get_tree().process_frame
+	get_tree().quit(0 if lulus else 1)
