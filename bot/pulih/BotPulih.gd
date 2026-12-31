@@ -279,7 +279,8 @@ func pulih_state_base() -> bool:
 	var klik2 := await _klik_gate()
 	await _tunggu(0.3)
 	var nama2: String = bot._nama_state()
-	var ok: bool = bot._di_base()
+	# Pengesahan lintasan gate ikut posisi fizikal (sisi base), bukan state.
+	var ok: bool = bot._pemain.global_position.y > gate.global_position.y + 4.0
 	bot._log("Pulih: selepas klik masuk klik=%s state=%s pos=(%.0f, %.0f) ok=%s." % [str(klik2), nama2, bot._pemain.global_position.x, bot._pemain.global_position.y, str(ok)])
 	return ok
 

@@ -313,19 +313,10 @@ func _lalu_pintu_base(ke_angkasa: bool) -> bool:
 		sisi_betul = pos_akhir.y < pusat.y - 8.0
 	else:
 		sisi_betul = pos_akhir.y > pusat.y + 8.0
-	# Jika sudah di sisi betul tetapi state game belum tukar, guna Doorway teleport
-	# yang sedia ada (game logic) supaya state konsisten.
-	if sisi_betul and (bot._di_base() == ke_angkasa):
-		if bot._gate != null and is_instance_valid(bot._gate) and bool(bot._gate.get("player_in_range")):
-			var pos_sebelum: Vector2 = bot._pemain.global_position
-			var pusat_klik: Vector2 = bot._gate.global_position + Vector2(0.0, -8.0)
-			await bot.bot_input_lombong.klik_dunia(pusat_klik)
-			await bot._tunggu(0.2)
-			if bot._pemain != null and bot._pemain.global_position.distance_to(pos_sebelum) > 20.0:
-				bot._log("Pintu base %s: state diselaraskan melalui Doorway." % label)
-	var berjaya: bool = (bot._di_base() != ke_angkasa) or sisi_betul
-	bot._log("Pintu base %s: selesai pos=(%.0f, %.0f) state=%s base=%s sisi_betul=%s" % [
-		label, pos_akhir.x, pos_akhir.y, bot._nama_state(), str(bot._di_base()), str(sisi_betul)])
+	# Berjaya ikut posisi fizikal sahaja: sudah melintas sisi pintu.
+	var berjaya: bool = sisi_betul
+	bot._log("Pintu base %s: selesai pos=(%.0f, %.0f) sisi_betul=%s" % [
+		label, pos_akhir.x, pos_akhir.y, str(sisi_betul)])
 	return berjaya
 
 func _keluar_via_doorway() -> void:
@@ -491,11 +482,16 @@ func pergi_dan_guna_gate(ke_angkasa: bool) -> void:
 		bot.bot_input_lombong.lepas_semua_wasd()
 		await bot.get_tree().physics_frame
 		return
-	if not ke_angkasa and bot._di_base():
-		bot._log("Bot sudah dalam base; tidak perlu masuk.")
+	# Semakan sudah melintas ikut posisi gate, bukan BaseState/AngkasaState.
+	var pos_now: Vector2 = bot._pemain.global_position
+	var gate_y := 186.0
+	if bot._gate != null and is_instance_valid(bot._gate):
+		gate_y = (bot._gate as Node2D).global_position.y
+	if not ke_angkasa and pos_now.y > gate_y + 4.0:
+		bot._log("Bot sudah di sisi base; tidak perlu masuk.")
 		return
-	if ke_angkasa and not bot._di_base():
-		bot._log("Bot sudah di luar base; tidak perlu keluar.")
+	if ke_angkasa and pos_now.y < gate_y - 4.0:
+		bot._log("Bot sudah di sisi angkasa; tidak perlu keluar.")
 		return
 	var label := "keluar base" if ke_angkasa else "masuk base"
 	bot._log("Gate %s: mula" % label)
