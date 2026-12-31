@@ -52,6 +52,8 @@ var _path_cache: Dictionary = {}
 var _versi_grid_cache: int = -1
 const NAV_CUBAAN_MAKS := 2
 const NAV_BLOK_MS := 20000
+## Radius fizikal untuk semak halangan grid (lebih kurang radius badan bot).
+const JEJARI_FIZIK_GRID := 6.0
 var _blok_sasaran: Dictionary = {}
 var _cubaan_sasaran: Dictionary = {}
 var _adaptor_debug: Array = []
@@ -1711,6 +1713,24 @@ func _grid_berkongsi() -> Node:
 		return null
 	return bot.get_tree().get_first_node_in_group("GridNavigasi")
 
+## Sel interaksi gate permanen (Doorway_Actual) sahaja yang dikecualikan
+## daripada halangan fizikal. Kotak diambil daripada node Pintu sebenar,
+## bukan kotak buta yang meliputi seluruh kawasan base.
+func _pintu_permanen_boleh(c: Vector2) -> bool:
+	if bot == null or not is_instance_valid(bot) or not bot.is_inside_tree():
+		return false
+	for g in bot.get_tree().get_nodes_in_group("Pintu"):
+		if not (g is Node2D) or not is_instance_valid(g):
+			continue
+		if not ("player_in_range" in g):
+			continue
+		var pusat: Vector2 = (g as Node2D).global_position
+		# Zon interaksi klik doorway_actual: (-11,-41) saiz 22x77, beri ruang 2px.
+		var zon := Rect2(pusat + Vector2(-11.0, -41.0), Vector2(22.0, 77.0)).grow(2.0)
+		if zon.has_point(c):
+			return true
+	return false
+
 func _walkable_fizik(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 	var gn := _grid_berkongsi()
 	if gn != null:
@@ -1723,8 +1743,8 @@ func _walkable_fizik(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 	var d: Dictionary = _grid_static[size]
 	if not d.has(t):
 		var c := grid_to_world(t, size)
-		var blocked := ada_halangan_di(c, bot.MASK_HALANGAN, 2.0)
-		if c.x >= 128 and c.x <= 156 and c.y >= 148 and c.y <= 200:
+		var blocked := ada_halangan_di(c, bot.MASK_HALANGAN, JEJARI_FIZIK_GRID)
+		if blocked and _pintu_permanen_boleh(c):
 			blocked = false
 		if blocked and di_base() and _pintu_bina_boleh(c):
 			blocked = false
