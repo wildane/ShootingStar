@@ -77,6 +77,13 @@ class StorageUjian extends StaticBody2D:
 				return int(e.get("kuantiti", 0))
 		return 0
 
+class StorageRakam extends "res://bot/storage/BotStorage.gd":
+	var hantar: Array = []
+	func _hantar_storage_aksi(data: Dictionary) -> void:
+		hantar.append(data.duplicate(true))
+	func _tunggu_kemas_kini_storage(_s: Node2D, _id_item: String, _sebelum: int, _pindah: int) -> void:
+		await bot.get_tree().physics_frame
+
 class BotUjian extends Node:
 	const JEJARI_LALUAN := 18.0
 	const MASK_HALANGAN := 2 | 4 | 8 | 16 | 128
@@ -505,6 +512,103 @@ func _uji_celah_tanpa_pintu(tag: String) -> void:
 		"%s9: data debug tiada titik pintu untuk laluan celah" % tag)
 	await _tutup_fixture(fx)
 
+func _uji_topup_tanpa_had(tag: String) -> void:
+	var fx := await _bina_fixture(_straight_layout(), Vector2(8.0, -24.0))
+	var bot = fx["bot"]
+	var pemain: PemainUjian = fx["pemain"]
+	var stor = fx["storage"]
+	await _tunggu(40)
+	var inv_simpan := NetworkManager.inventori_tersimpan.duplicate(true)
+	NetworkManager.inventori_tersimpan = [
+		{"id": "item_0001", "nama": "Iron", "kuantiti": 7},
+		{"id": "item_0002", "nama": "Ice", "kuantiti": 3},
+		{"id": "item_0003", "nama": "Silica", "kuantiti": 4},
+	]
+	stor.simpanan = [
+		{"id": "item_0001", "nama": "Iron", "kuantiti": 150},
+		{"id": "item_0002", "nama": "Ice", "kuantiti": 120},
+		{"id": "item_0003", "nama": "Silica", "kuantiti": 100},
+	]
+	var st = StorageRakam.new(bot)
+	bot.bot_storage = st
+	await _tunggu(10)
+	_semak(st.perlu_storage(),
+		"%s1: storage >=100 masih perlu top-up bila bot ada item" % tag)
+	var hasil: String = await st.jalankan_state()
+	var jumlah_hantar := {}
+	for m in st.hantar:
+		if str(m.get("aksi", "")) == "simpan":
+			jumlah_hantar[str(m.get("id", ""))] = int(m.get("jumlah", 0))
+	_semak(st.hantar.size() == 3
+			and int(jumlah_hantar.get("item_0001", 0)) == 7
+			and int(jumlah_hantar.get("item_0002", 0)) == 3
+			and int(jumlah_hantar.get("item_0003", 0)) == 4,
+		"%s2: semua item bot dihantar penuh tanpa had 100 (hasil=%s hantar=%d %s)" % [
+			tag, hasil, st.hantar.size(), str(jumlah_hantar)])
+	_semak(hasil != "gagal_jalan" and hasil != "tiada_storage" and hasil != "storage_hilang",
+		"%s3: aliran top-up tanpa had tidak gagal (hasil=%s)" % [tag, hasil])
+	NetworkManager.inventori_tersimpan = inv_simpan
+	await _tutup_fixture(fx)
+
+func _uji_tiada_item_diam(tag: String) -> void:
+	var fx := await _bina_fixture(_straight_layout(), Vector2(-24.0, -72.0))
+	var bot = fx["bot"]
+	var nav = bot.bot_nav_storage
+	var pemain: PemainUjian = fx["pemain"]
+	await _tunggu(40)
+	var inv_simpan := NetworkManager.inventori_tersimpan.duplicate(true)
+	NetworkManager.inventori_tersimpan = []
+	var st = StorageRakam.new(bot)
+	bot.bot_storage = st
+	await _tunggu(10)
+	var hasil: String = await st.jalankan_state()
+	_semak(pemain.global_position.distance_to(POS_STORAGE) <= 74.0
+			and pemain.global_position.distance_to(Vector2(-24.0, -72.0)) >= 25.0,
+		"%s1: bot tanpa item tetap pergi sampai storage (pos=%.0f,%.0f gerak=%.0f)" % [
+			tag, pemain.global_position.x, pemain.global_position.y,
+			pemain.global_position.distance_to(Vector2(-24.0, -72.0))])
+	_semak(st.hantar.is_empty() and hasil != "gagal_jalan" and hasil != "tiada_storage" and hasil != "storage_hilang",
+		"%s2: tiada storage_aksi dihantar dan bukan gagal (hasil=%s hantar=%d)" % [
+			tag, hasil, st.hantar.size()])
+	var pos_1: Vector2 = pemain.global_position
+	var hasil2: String = await st.jalankan_state()
+	await _fizik(2)
+	_semak(pemain.global_position.distance_to(pos_1) <= 1.0
+			and st.hantar.is_empty() and hasil2 != "gagal_jalan" and hasil2 != "tiada_storage",
+		"%s3: bot kekal diam dalam modul Storage (gerak=%.2f hasil=%s)" % [
+			tag, pemain.global_position.distance_to(pos_1), hasil2])
+	NetworkManager.inventori_tersimpan = inv_simpan
+	await _tutup_fixture(fx)
+
+func _uji_had_260(tag: String) -> void:
+	var fx := await _bina_fixture(_straight_layout(), Vector2(8.0, -24.0))
+	var bot = fx["bot"]
+	var stor_dekat = fx["storage"]
+	var stor_jauh := StorageUjian.new()
+	stor_jauh.name = "StorageJauh"
+	fx["akar"].add_child(stor_jauh)
+	stor_jauh.global_position = Vector2(144.0 + 276.0, 20.0)
+	await _tunggu(30)
+	var st = StorageRakam.new(bot)
+	bot.bot_storage = st
+	var kunci: Vector2 = bot.KUNCI_AWAL
+	_semak(st._dekat_asteroid(kunci + Vector2(260.0, 0.0), []),
+		"%s1: had asteroid 260 px masih diterima di sempadan" % tag)
+	_semak(not st._dekat_asteroid(kunci + Vector2(261.0, 0.0), []),
+		"%s2: storage 261 px dari asteroid ditolak" % tag)
+	var senarai: Array = st._cari_storage_asteroid()
+	var ada_dekat := false
+	var ada_jauh := false
+	for s in senarai:
+		if s == stor_dekat:
+			ada_dekat = true
+		if s == stor_jauh:
+			ada_jauh = true
+	_semak(ada_dekat and not ada_jauh,
+		"%s3: senarai storage hanya ambil yang dalam 260 px (dekat=%s jauh=%s)" % [
+			tag, str(ada_dekat), str(ada_jauh)])
+	await _tutup_fixture(fx)
+
 func _jalan() -> void:
 	get_window().size = Vector2i(1280, 720)
 	await _tunggu(40)
@@ -516,6 +620,9 @@ func _jalan() -> void:
 	await _uji_pintu_dipindah(tag)
 	await _uji_keluar(tag)
 	await _uji_storage_simpan(tag)
+	await _uji_topup_tanpa_had(tag + "-TOP")
+	await _uji_tiada_item_diam(tag + "-DIAM")
+	await _uji_had_260(tag + "-J260")
 	await _uji_batu(tag)
 	await _uji_celah_tanpa_pintu(tag)
 	if MODE == "mp":

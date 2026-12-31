@@ -3,7 +3,6 @@ extends RefCounted
 const ID_AIS := "item_0002"
 const ID_SILIKA := "item_0003"
 const ID_BESI := "item_0001"
-const SASARAN := 100
 const ITEM_SASARAN := [ID_AIS, ID_SILIKA, ID_BESI]
 const JARAK_DEKAT_ASTEROID := 260.0
 const JARAK_DEKAT_STORAGE := 72.0
@@ -28,16 +27,27 @@ func _bot_dalam_asteroid() -> bool:
 		return false
 	return bool(bot.bot_nav_storage.dalam_asteroid_fizik(bot._pemain.global_position))
 
+func _bot_ada_item() -> bool:
+	for id_item in ITEM_SASARAN:
+		if _inventori_bot(id_item) > 0:
+			return true
+	return false
+
+func _dekat_storage_semasa() -> bool:
+	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	var pos: Vector2 = bot._pemain.global_position
+	for st in _cari_storage_asteroid():
+		if pos.distance_to((st as Node2D).global_position) <= JARAK_DEKAT_STORAGE + 2.0:
+			return true
+	return false
+
 func perlu_storage() -> bool:
 	if Time.get_ticks_msec() / 1000.0 < _cooldown_hingga:
 		return false
-	for st in _cari_storage_asteroid():
-		if not _storage_perlu_topup(st):
-			continue
-		for id_item in ITEM_SASARAN:
-			if _jumlah_dalam_storage(st, id_item) < SASARAN and _inventori_bot(id_item) > 0:
-				return true
-	return false
+	# Tiada had minimum 100: mana-mana storage dekat asteroid sah dihantar
+	# semua item bot, dan bot tanpa item pun tetap pergi ke storage.
+	return not _cari_storage_asteroid().is_empty()
 
 func tick() -> String:
 	return await jalankan_state()
@@ -71,17 +81,15 @@ func jalankan_state() -> String:
 	if senarai.is_empty():
 		bot._log("Storage: tiada storage dekat asteroid.")
 		return "tiada_storage"
-	# Pilih storage asteroid yang masih perlu top-up.
-	var sasaran: Node2D = null
-	for s in senarai:
-		if not _storage_perlu_topup(s):
-			continue
-		sasaran = s
-		break
-	if sasaran == null:
-		bot._log("Storage: semua storage dekat asteroid sudah cukup (>= %d)." % SASARAN)
-		_storage_selesai.clear()
-		return "cukup"
+	# Bot tanpa item yang sudah tiba di storage: duduk diam dalam modul ini.
+	if not _bot_ada_item() and _dekat_storage_semasa():
+		bot.bot_input_storage.lepas_semua_wasd()
+		if _fasa != "diam":
+			bot._log("Storage: bot tiada item; duduk diam di storage.")
+		_fasa = "diam"
+		return "diam"
+	# Pilih storage asteroid terdekat tanpa had minimum item.
+	var sasaran: Node2D = senarai[0]
 	var pos: Vector2 = sasaran.global_position
 	var nama := _nama_storage(sasaran)
 	bot._log("Storage: pilih %s di (%.0f, %.0f)" % [nama, pos.x, pos.y])
@@ -134,6 +142,14 @@ func jalankan_state() -> String:
 	await bot.get_tree().physics_frame
 	if not is_instance_valid(sasaran) or sasaran.is_queued_for_deletion():
 		return "storage_hilang"
+	# Bot tiada item: tetap datang ke storage, kemudian diam tanpa storage_aksi.
+	if not _bot_ada_item():
+		bot.bot_input_storage.lepas_semua_wasd()
+		await bot.get_tree().physics_frame
+		if _fasa != "diam":
+			bot._log("Storage: tiba di %s tetapi tiada item; duduk diam." % nama)
+		_fasa = "diam"
+		return "diam"
 	# Tunggu sebentar supaya state inventori/storage stabil.
 	await bot._tunggu(0.3)
 	_log_ringkas_storage(sasaran, "sebelum")
@@ -155,6 +171,7 @@ func jalankan_state() -> String:
 	for s2 in _cari_storage_asteroid():
 		if _storage_perlu_topup(s2):
 			return "perlu_lagi"
+	_storage_selesai.clear()
 	bot._log("Storage: semua storage dekat asteroid selesai disemak.")
 	return "siap"
 
@@ -224,11 +241,9 @@ func _jumlah_dari_data(s: Node2D, id_item: String) -> int:
 			return int(e.get("kuantiti", 0))
 	return 0
 
-func _storage_perlu_topup(s: Node2D) -> bool:
-	for id_item in ITEM_SASARAN:
-		if _jumlah_dalam_storage(s, id_item) < SASARAN:
-			return true
-	return false
+func _storage_perlu_topup(_s: Node2D) -> bool:
+	# Tiada had 100: storage perlu diisi selagi bot masih ada item.
+	return _bot_ada_item()
 
 func _log_ringkas_storage(s: Node2D, label: String) -> void:
 	var ais := _jumlah_dalam_storage(s, ID_AIS)
@@ -244,24 +259,24 @@ func _inventori_bot(id_item: String) -> int:
 			return int(e.get("kuantiti", 0))
 	return 0
 
+func _hantar_storage_aksi(data: Dictionary) -> void:
+	NetworkManager.send(data)
+
 func _topup_storage(s: Node2D) -> bool:
 	var berubah := false
 	for id_item in ITEM_SASARAN:
 		if not is_instance_valid(s) or s.is_queued_for_deletion():
 			return berubah
-		var ada_storage := _jumlah_dalam_storage(s, id_item)
-		if ada_storage >= SASARAN:
-			continue
-		var perlu := SASARAN - ada_storage
 		var ada_bot := _inventori_bot(id_item)
 		if ada_bot <= 0:
 			bot._log("Storage %s: bot tiada %s, skip." % [_nama_storage(s), id_item])
 			continue
-		var pindah := mini(perlu, ada_bot)
-		if pindah <= 0:
-			continue
-		bot._log("Storage %s: simpan %s sebanyak %d (storage=%d bot=%d sasaran=%d)" % [_nama_storage(s), id_item, pindah, ada_storage, ada_bot, SASARAN])
-		NetworkManager.send({
+		var ada_storage := _jumlah_dalam_storage(s, id_item)
+		# Hantar semua item yang bot ada; tiada syarat bawah 100.
+		var pindah := ada_bot
+		bot._log("Storage %s: simpan %s sebanyak %d (storage=%d bot=%d)" % [
+			_nama_storage(s), id_item, pindah, ada_storage, ada_bot])
+		_hantar_storage_aksi({
 			"type": "storage_aksi",
 			"x": s.global_position.x,
 			"y": s.global_position.y,
@@ -276,7 +291,7 @@ func _topup_storage(s: Node2D) -> bool:
 
 func _tunggu_kemas_kini_storage(s: Node2D, id_item: String, sebelum: int, pindah: int) -> void:
 	var akhir := Time.get_ticks_msec() + 2500
-	var sasaran_jangka := mini(SASARAN, sebelum + pindah)
+	var sasaran_jangka := sebelum + pindah
 	while Time.get_ticks_msec() < akhir:
 		await bot.get_tree().physics_frame
 		if not is_instance_valid(s) or s.is_queued_for_deletion():
