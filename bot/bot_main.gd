@@ -1004,7 +1004,7 @@ func _tick_oksigen(gen_tick: int) -> bool:
 		o2_awal, _pemain.global_position.x, _pemain.global_position.y])
 	_hentikan_semua_wasd()
 	var masuk := 0
-	while not _di_base() and not _dalam_zon_oksigen() and masuk < 3:
+	while not _dalam_zon_oksigen() and masuk < 3:
 		if _nav_dibatalkan(gen_tick):
 			_hentikan_semua_wasd()
 			return false
@@ -1016,7 +1016,7 @@ func _tick_oksigen(gen_tick: int) -> bool:
 		_hentikan_semua_wasd()
 		if _nav_dibatalkan(gen_tick):
 			return false
-		if _di_base():
+		if _dalam_zon_oksigen():
 			break
 	if _nav_dibatalkan(gen_tick):
 		return false

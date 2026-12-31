@@ -74,7 +74,11 @@ class BotUji extends Node:
 		await get_tree().create_timer(saat).timeout
 
 	func semak_gate_dalam_julat() -> void:
-		if _pemain != null and _gate != null and _pemain.global_position.distance_to(_gate.global_position) <= 40.0:
+		if _pemain == null or _gate == null:
+			return
+		var gp: Vector2 = _gate.global_position
+		var p: Vector2 = _pemain.global_position
+		if absf(p.x - gp.x) <= 24.0 and p.y >= gp.y - 82.0 and p.y <= gp.y + 36.0:
 			_gate.set("player_in_range", true)
 
 	func klik_gate(pos: Vector2) -> void:
@@ -95,6 +99,7 @@ class BotUji extends Node:
 			_pemain.global_position = gp + Vector2(3.0, 14.0)
 			_state = "base"
 		_gate.set("player_in_range", false)
+		semak_gate_dalam_julat()
 
 class FakeStatus extends Node:
 	var hunger := 94.0
@@ -161,10 +166,11 @@ func _uji_gate() -> void:
 		"G1: bot keluar gate utama dan state jadi angkasa (pos %.0f,%.0f state=%s)" % [pemain.global_position.x, pemain.global_position.y, bot._state])
 	var sampai_gate := false
 	for p in bot.bot_nav_lombong.lawatan:
-		if (p as Vector2).distance_to(Vector2(141.0, 196.0)) <= 3.0:
+		var q: Vector2 = p
+		if absf(q.x - 141.0) <= 20.0 and q.y >= 108.0 and q.y <= 130.0:
 			sampai_gate = true
-	_semak(sampai_gate and gate.jumlah_digunakan >= 1,
-		"G2: bot berjalan ke titik depan gate (141,196) dan klik gate (%d klik)" % gate.jumlah_digunakan)
+	_semak(sampai_gate and gate.jumlah_digunakan >= 2,
+		"G2: bot berjalan ke titik luar gate (141,~118) dan klik gate 2x (%d klik)" % gate.jumlah_digunakan)
 	# G3: Bot di angkasa masuk semula ikut gate utama.
 	pemain.global_position = Vector2(70.0, 80.0)
 	bot._state = "angkasa"

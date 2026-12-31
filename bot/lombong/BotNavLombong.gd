@@ -271,6 +271,21 @@ func tile_blocked_dynamic(t: Vector2i, size: int) -> bool:
 			return true
 	return false
 
+## Pintu binaan pemain (BuildGrid JENIS_PINTU) membuka automatik bila pemain
+## hampir; untuk pathfinding sel pintu mesti dianggap boleh dilalui supaya
+## bot dalam base boleh merancang laluan keluar ke gate utama.
+func _pintu_bina_boleh(c: Vector2) -> bool:
+	if bot == null or not is_instance_valid(bot) or not bot.is_inside_tree():
+		return false
+	var bg = bot.get_tree().get_first_node_in_group("BuildGrid")
+	if bg == null:
+		return false
+	var tile = bg.get("_tile")
+	if typeof(tile) != TYPE_DICTIONARY:
+		return false
+	var sel := Vector2i(int(floor(c.x / 16.0)), int(floor(c.y / 16.0)))
+	return int((tile as Dictionary).get(sel, -1)) == 2
+
 func dalam_kotak_base(c: Vector2) -> bool:
 	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.KOTAK_BASE_MIN.y and c.y <= bot.KOTAK_BASE_MAKS.y
 
@@ -302,14 +317,21 @@ func walkable(t: Vector2i, size: int, use_dynamic: bool) -> bool:
 		var blocked := ada_halangan_di(c, bot.MASK_HALANGAN, 2.0)
 		if c.x >= 128 and c.x <= 156 and c.y >= 148 and c.y <= 200:
 			blocked = false
-		if not blocked and gn != null and gn.has_method("tersekat_titik"):
+		if blocked and di_base() and _pintu_bina_boleh(c):
+			blocked = false
+		# GridNavigasi asteroid hanya untuk lantai asteroid. Di base/asteroid
+		# (BaseState) sel tanpa tile floor masih boleh dilalui secara fizikal,
+		# jadi jangan sekat laluan ke gate dengan semakan grid asteroid.
+		if not blocked and gn != null and gn.has_method("tersekat_titik") and not di_base():
 			if bool(gn.call("tersekat_titik", c)):
 				blocked = true
 		d[t] = blocked
 	if d[t]:
 		return false
 	if use_dynamic:
-		if tile_blocked_dynamic(t, size):
+		# Meteorit terapung hanya halangan di angkasa; di base ia tidak
+		# sepatutnya menyekat laluan pejalan kaki ke gate.
+		if not di_base() and tile_blocked_dynamic(t, size):
 			return false
 		var c2 := grid_to_world(t, size)
 		if not di_base() and dalam_kotak_base(c2) and not dalam_lubang_gate_maya(c2):

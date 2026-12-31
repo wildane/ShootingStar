@@ -34,8 +34,22 @@ func grid_ready() -> void:
 	if _asteroid != null and _asteroid.has_method("grid_ready"):
 		_asteroid.grid_ready()
 
+func _sasaran_dalam_asteroid(sasaran: Vector2) -> bool:
+	if _asteroid == null or not _asteroid.has_method("grid"):
+		return false
+	var g = _asteroid.call("grid")
+	if g == null or not g.has_method("_dalam_asteroid"):
+		return false
+	return bool(g.call("_dalam_asteroid", sasaran))
+
 func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
-	return await _nav().jalan_grid(sasaran, julat, maks_saat, label, berhenti_gate)
+	var n = _nav()
+	# Nav asteroid hanya untuk sasaran di dalam asteroid. Sasaran luar (cth gate
+	# base atau stesen) mesti guna nav fizikal asal supaya laluan merentas base
+	# tidak tersekat pada sel asteroid tanpa floor.
+	if n == _asteroid and _asal != null and not _sasaran_dalam_asteroid(sasaran):
+		return await _asal.jalan_grid(sasaran, julat, maks_saat, label, berhenti_gate)
+	return await n.jalan_grid(sasaran, julat, maks_saat, label, berhenti_gate)
 
 func jalan_ke(sasaran: Vector2, julat: float = 3.0, maks_saat: float = 12.0, label: String = "") -> bool:
 	return await _nav().jalan_ke(sasaran, julat, maks_saat, label)

@@ -122,16 +122,30 @@ func _gate_dalam_julat(gate: Node2D) -> bool:
 		return bool(gate.get("player_in_range"))
 	return bool(gate.get("player_in_range"))
 
-func _calon_titik_gate(ke_angkasa: bool, gate: Node2D) -> Array:
+func _dalam_bilik_gate(gate: Node2D) -> bool:
+	if gate == null or not is_instance_valid(gate) or bot._pemain == null or not is_instance_valid(bot._pemain):
+		return false
+	if not bot._di_base():
+		return false
+	var pusat: Vector2 = gate.global_position + Vector2(0.0, 37.0)
+	if bot._level != null and is_instance_valid(bot._level):
+		var gw = bot._level.get_node_or_null("Y_Sort_Container/GateWalls")
+		if gw is Node2D:
+			pusat = (gw as Node2D).global_position
+	return bot._pemain.global_position.distance_to(pusat) <= 90.0
+
+func _calon_titik_gate(_ke_angkasa: bool, gate: Node2D) -> Array:
 	var gp: Vector2 = gate.global_position
 	var hasil: Array = []
-	if ke_angkasa:
-		# Sisi dalam base: di bawah gate (y lebih besar).
+	if _dalam_bilik_gate(gate):
+		# Dalam bilik base: titik di bawah gate (sisi dalam, y lebih besar).
 		for off in [Vector2(0.0, 10.0), Vector2(-12.0, 4.0), Vector2(12.0, 4.0), Vector2(-8.0, 14.0), Vector2(8.0, 14.0)]:
 			hasil.append(gp + (off as Vector2))
 	else:
-		# Sisi angkasa: di atas gate (y lebih kecil).
-		for off in [Vector2(0.0, -26.0), Vector2(-12.0, -20.0), Vector2(12.0, -20.0), Vector2(-4.0, -10.0), Vector2(4.0, -10.0)]:
+		# Di luar bilik base (asteroid/angkasa): berdiri di atas dinding base,
+		# masih dalam kawasan Area2D gate. Klik dari sini akan teleport ke
+		# (144,200) BaseState dalam base; klik kedua membawa ke angkasa.
+		for off in [Vector2(0.0, -68.0), Vector2(-12.0, -68.0), Vector2(12.0, -68.0), Vector2(-6.0, -66.0), Vector2(6.0, -66.0)]:
 			hasil.append(gp + (off as Vector2))
 	return hasil
 
@@ -143,9 +157,6 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 	if ke_angkasa and not bot._di_base():
 		bot._log("Gate %s: bot sudah di luar base." % label)
 		return true
-	if not ke_angkasa and bot._di_base():
-		bot._log("Gate %s: bot sudah dalam base." % label)
-		return true
 	if bot._gate == null or not is_instance_valid(bot._gate):
 		if bot.bot_gate != null and bot.bot_gate.has_method("cari_gate"):
 			bot.bot_gate.call("cari_gate")
@@ -153,9 +164,13 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 		bot._log("Gate %s: gate utama tiada." % label)
 		return false
 	var gate: Node2D = bot._gate as Node2D
+	if not ke_angkasa and _dalam_bilik_gate(gate):
+		bot._log("Gate %s: bot sudah dalam base." % label)
+		return true
 	bot._log("Gate %s: mula (gate utama %.0f, %.0f)." % [label, gate.global_position.x, gate.global_position.y])
 	var calon := _calon_titik_gate(ke_angkasa, gate)
-	var akhir_total := Time.get_ticks_msec() + 30000
+	var jarak_mula: float = bot._pemain.global_position.distance_to(gate.global_position)
+	var akhir_total := Time.get_ticks_msec() + int(maxf(40000.0, jarak_mula * 80.0 + 30000.0))
 	var percubaan := 0
 	while Time.get_ticks_msec() < akhir_total and not _keadaan_gate_ok(ke_angkasa, gate):
 		if _dibatalkan(gen):
@@ -179,7 +194,8 @@ func _guna_gate_utama(ke_angkasa: bool) -> bool:
 		bot._log("Gate %s: cuba #%d ke (%.0f, %.0f) dari (%.0f, %.0f) jarak=%.0f" % [
 			label, percubaan, ct.x, ct.y, pos.x, pos.y, pos.distance_to(gate.global_position)])
 		if bot.bot_nav_lombong != null:
-			await bot.bot_nav_lombong.jalan_grid(ct, 4.0, 14.0, "gate %s" % label, true)
+			var maks_jalan: float = clampf(pos.distance_to(ct) * 0.06 + 10.0, 14.0, 50.0)
+			await bot.bot_nav_lombong.jalan_grid(ct, 4.0, maks_jalan, "gate %s" % label, true)
 		_lepas_input()
 		await bot.get_tree().physics_frame
 		if _keadaan_gate_ok(ke_angkasa, gate) or _gate_dalam_julat(gate):
