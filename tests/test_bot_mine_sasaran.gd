@@ -65,8 +65,6 @@ class BotUji extends Node:
 	const MASK_HALANGAN := 2 | 4 | 8 | 16 | 128
 	const MASK_GRID := 2 | 4 | 16
 	const HAD_GRID := 1600
-	const KOTAK_BASE_MIN := Vector2(36.0, 116.0)
-	const KOTAK_BASE_MAKS := Vector2(252.0, 332.0)
 	const SASARAN_STEEL := 10
 	const ID_BESI := "item_0001"
 	const ID_AIS := "item_0002"

@@ -242,10 +242,120 @@ func _simpan_gate_utama(gate: Node2D) -> void:
 		return
 	simpan_pintu({"jenis": "utama", "pusat": gate.global_position, "node": gate})
 
+func _jejari_bot() -> float:
+	var r = bot.get("JEJARI_LALUAN") if bot != null and is_instance_valid(bot) else null
+	if r != null and float(r) > 0.0:
+		return float(r)
+	return 18.0
+
+func _rect_bentuk_setempat(shape: Shape2D) -> Rect2:
+	if shape is RectangleShape2D:
+		var s: Vector2 = (shape as RectangleShape2D).size
+		return Rect2(-s * 0.5, s)
+	if shape is CircleShape2D:
+		var r: float = (shape as CircleShape2D).radius
+		return Rect2(-r, -r, r * 2.0, r * 2.0)
+	if shape is CapsuleShape2D:
+		var cap := shape as CapsuleShape2D
+		return Rect2(-cap.radius, -cap.height * 0.5, cap.radius * 2.0, cap.height)
+	if shape is SegmentShape2D:
+		var seg := shape as SegmentShape2D
+		var mn := Vector2(minf(seg.a.x, seg.b.x), minf(seg.a.y, seg.b.y))
+		var mx := Vector2(maxf(seg.a.x, seg.b.x), maxf(seg.a.y, seg.b.y))
+		return Rect2(mn, mx - mn)
+	if shape is ConvexPolygonShape2D:
+		var pts: PackedVector2Array = (shape as ConvexPolygonShape2D).points
+		if pts.is_empty():
+			return Rect2()
+		var r2 := Rect2(pts[0], Vector2.ZERO)
+		for pt in pts:
+			r2 = r2.expand(pt)
+		return r2
+	if shape is ConcavePolygonShape2D:
+		var segs: PackedVector2Array = (shape as ConcavePolygonShape2D).segments
+		if segs.is_empty():
+			return Rect2()
+		var r3 := Rect2(segs[0], Vector2.ZERO)
+		for pt2 in segs:
+			r3 = r3.expand(pt2)
+		return r3
+	return Rect2()
+
+func _rect_transform(rect: Rect2, xf: Transform2D) -> Rect2:
+	var p0: Vector2 = xf * rect.position
+	var p1: Vector2 = xf * Vector2(rect.end.x, rect.position.y)
+	var p2: Vector2 = xf * rect.end
+	var p3: Vector2 = xf * Vector2(rect.position.x, rect.end.y)
+	var hasil := Rect2(p0, Vector2.ZERO)
+	hasil = hasil.expand(p1)
+	hasil = hasil.expand(p2)
+	hasil = hasil.expand(p3)
+	return hasil
+
+func _kumpul_bounds_gate(node: Node, hanya_area: bool = false) -> Rect2:
+	if node == null or not is_instance_valid(node):
+		return Rect2()
+	var hasil := Rect2()
+	var ada := false
+	var tindanan: Array = []
+	if hanya_area:
+		if node is Area2D:
+			tindanan.append(node)
+		for anak in node.get_children():
+			if anak is Area2D:
+				tindanan.append(anak)
+	else:
+		tindanan.append(node)
+	while not tindanan.is_empty():
+		var n = tindanan.pop_back()
+		if n is CollisionPolygon2D:
+			var cp := n as CollisionPolygon2D
+			for pt in cp.polygon:
+				var wp: Vector2 = cp.to_global(pt)
+				if not ada:
+					hasil = Rect2(wp, Vector2.ZERO)
+					ada = true
+				else:
+					hasil = hasil.expand(wp)
+		elif n is CollisionShape2D:
+			var cs := n as CollisionShape2D
+			if cs.shape != null:
+				var tempatan := _rect_bentuk_setempat(cs.shape)
+				if tempatan.size != Vector2.ZERO:
+					var kotak_g := _rect_transform(tempatan, cs.global_transform)
+					if not ada:
+						hasil = kotak_g
+						ada = true
+					else:
+						hasil = hasil.merge(kotak_g)
+		for anak in n.get_children():
+			if anak is Node:
+				tindanan.append(anak)
+	return hasil if ada else Rect2()
+
+## Zon interaksi pintu diambil daripada saiz Area2D/CollisionShape2D sebenar
+## node gate. Sandaran nisbah radius bot hanya untuk gate palsu tanpa bentuk.
+func _zon_gate(gate: Node2D) -> Rect2:
+	if gate == null or not is_instance_valid(gate):
+		return Rect2()
+	var zon := _kumpul_bounds_gate(gate, true)
+	if zon.size.x > 0.0 and zon.size.y > 0.0:
+		return zon
+	var r := _jejari_bot()
+	var pusat: Vector2 = gate.global_position
+	var lalai := Rect2(pusat + Vector2(-r * 1.3333, -r * 4.5556), Vector2(r * 2.6667, r * 6.5556))
+	var badan := _kumpul_bounds_gate(gate, false)
+	if badan.size.x > 0.0 and badan.size.y > 0.0:
+		return badan.merge(lalai)
+	return lalai
+
 func titik_dalam_gate(gate: Node2D) -> Vector2:
 	if gate == null or not is_instance_valid(gate):
 		return _pos_bot()
-	return gate.global_position + Vector2(0.0, 37.0)
+	var zon := _zon_gate(gate)
+	if zon.size.x > 0.0 and zon.size.y > 0.0:
+		return Vector2(zon.position.x + zon.size.x * 0.5, zon.end.y)
+	return gate.global_position
 
 func titik_dalam_gate_terpilih() -> Vector2:
 	var g := cari_gate()
@@ -278,9 +388,13 @@ func _keadaan_gate_ok(ke_angkasa: bool, gate: Node2D) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain) or gate == null or not is_instance_valid(gate):
 		return false
 	var pos: Vector2 = bot._pemain.global_position
+	var tol: float = 2.0
+	var zon := _zon_gate(gate)
+	if zon.size.x > 0.0:
+		tol = maxf(tol, zon.size.x * 0.08)
 	if ke_angkasa:
-		return pos.y < gate.global_position.y - 4.0
-	return pos.y > gate.global_position.y + 4.0
+		return pos.y < gate.global_position.y - tol
+	return pos.y > gate.global_position.y + tol
 
 func _gate_dalam_julat(gate: Node2D) -> bool:
 	if gate == null or not is_instance_valid(gate) or bot._pemain == null:
@@ -290,17 +404,40 @@ func _gate_dalam_julat(gate: Node2D) -> bool:
 func _dalam_bilik_gate(gate: Node2D) -> bool:
 	if gate == null or not is_instance_valid(gate) or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
-	return bot._pemain.global_position.distance_to(titik_dalam_gate(gate)) <= 90.0
+	var zon := _zon_gate(gate)
+	var jejari: float = 0.0
+	if zon.size.x > 0.0 and zon.size.y > 0.0:
+		jejari = maxf(zon.size.x, zon.size.y) * 0.75
+	else:
+		jejari = _jejari_bot() * 5.0
+	return bot._pemain.global_position.distance_to(titik_dalam_gate(gate)) <= jejari
 
 func _calon_titik_gate(_ke_angkasa: bool, gate: Node2D) -> Array:
-	var gp: Vector2 = gate.global_position
 	var hasil: Array = []
-	if _dalam_bilik_gate(gate):
-		for off in [Vector2(0.0, 10.0), Vector2(-12.0, 4.0), Vector2(12.0, 4.0), Vector2(-8.0, 14.0), Vector2(8.0, 14.0)]:
-			hasil.append(gp + (off as Vector2))
+	if gate == null or not is_instance_valid(gate):
+		return hasil
+	if not (gate is Node2D):
+		return hasil
+	var zon := _zon_gate(gate as Node2D)
+	var cx: float = zon.position.x + zon.size.x * 0.5
+	var dx1: float = zon.size.x * 0.25
+	var dx2: float = zon.size.x * 0.125
+	if _dalam_bilik_gate(gate as Node2D):
+		var y_dalam: float = zon.end.y - zon.size.y * 0.22
+		var dy: float = zon.size.y * 0.03
+		hasil.append(Vector2(cx, y_dalam))
+		hasil.append(Vector2(cx - dx1, y_dalam - dy))
+		hasil.append(Vector2(cx + dx1, y_dalam - dy))
+		hasil.append(Vector2(cx - dx1 * 0.67, y_dalam + dy))
+		hasil.append(Vector2(cx + dx1 * 0.67, y_dalam + dy))
 	else:
-		for off in [Vector2(0.0, -68.0), Vector2(-12.0, -68.0), Vector2(12.0, -68.0), Vector2(-6.0, -66.0), Vector2(6.0, -66.0)]:
-			hasil.append(gp + (off as Vector2))
+		var y_luar: float = zon.position.y + zon.size.y * 0.12
+		var dy2: float = zon.size.y * 0.02
+		hasil.append(Vector2(cx, y_luar))
+		hasil.append(Vector2(cx - dx1, y_luar))
+		hasil.append(Vector2(cx + dx1, y_luar))
+		hasil.append(Vector2(cx - dx2, y_luar + dy2))
+		hasil.append(Vector2(cx + dx2, y_luar + dy2))
 	return hasil
 
 func _guna_satu_gate(ke_angkasa: bool, gate: Node2D, destinasi: Vector2 = Vector2.INF) -> bool:

@@ -136,6 +136,9 @@ func tile_blocked_dynamic(t: Vector2i, size: int) -> bool:
 func dalam_kotak_base(c: Vector2) -> bool:
 	return _e().dalam_kotak_base(c)
 
+func dalam_base_utama(c: Vector2) -> bool:
+	return _e().dalam_base_utama(c)
+
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	return _e().dalam_lubang_gate_maya(c)
 

@@ -27,8 +27,6 @@ class BotNavUji extends Node:
 	const MASK_HALANGAN := 2 | 4 | 8 | 16 | 128
 	const HAD_GRID := 1600
 	const JARAK_SAMPAI := 3.0
-	const KOTAK_BASE_MIN := Vector2(36.0, 116.0)
-	const KOTAK_BASE_MAKS := Vector2(252.0, 332.0)
 	var _pemain: Node2D = null
 	var _level: Node = null
 	var _gate = null

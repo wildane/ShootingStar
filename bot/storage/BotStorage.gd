@@ -182,10 +182,21 @@ func _cari_storage_asteroid() -> Array:
 		# Hanya storage dekat asteroid (bukan storage dalam base utama/botbase).
 		# Jangan guna dalam_base_fizikal sahaja: itu juga menapis storage di dalam base pemain di asteroid.
 		var pos_s := n.global_position
-		var dalam_base_utama: bool = pos_s.x >=  bot.KOTAK_BASE_MIN.x and pos_s.x <= bot.KOTAK_BASE_MAKS.x and pos_s.y >= bot.KOTAK_BASE_MIN.y and pos_s.y <= bot.KOTAK_BASE_MAKS.y
+		var nav = bot.get("bot_nav_storage")
+		var dalam_base_utama := false
+		if nav != null and is_instance_valid(nav):
+			if nav.has_method("dalam_base_utama"):
+				dalam_base_utama = bool(nav.dalam_base_utama(pos_s))
+			elif nav.has_method("dalam_base_fizikal"):
+				var dalam_fiz: bool = bool(nav.dalam_base_fizikal(pos_s))
+				var dalam_ast: bool = nav.has_method("dalam_asteroid_fizik") and bool(nav.dalam_asteroid_fizik(pos_s))
+				dalam_base_utama = dalam_fiz and not dalam_ast
 		if dalam_base_utama:
 			continue
-		if not _dekat_asteroid(n.global_position, meteor_pos):
+		var dekat_ast := _dekat_asteroid(pos_s, meteor_pos)
+		if not dekat_ast and nav != null and is_instance_valid(nav) and nav.has_method("dalam_asteroid_fizik"):
+			dekat_ast = bool(nav.dalam_asteroid_fizik(pos_s))
+		if not dekat_ast:
 			continue
 		hasil.append(n)
 	# Susun ikut jarak pemain supaya perjalanan masuk akal.
@@ -196,7 +207,7 @@ func _cari_storage_asteroid() -> Array:
 
 func _pos_meteorit() -> Array:
 	var out: Array = []
-	if bot == null:
+	if bot == null or not bot.has_method("kamus_meteorit"):
 		return out
 	var kamus: Dictionary = bot.kamus_meteorit()
 	for k in kamus.keys():
@@ -207,7 +218,8 @@ func _pos_meteorit() -> Array:
 
 func _dekat_asteroid(pos: Vector2, meteor_pos: Array) -> bool:
 	# Storage dikira dekat asteroid jika berdekatan kawasan spawn meteorit (pusat asteroid).
-	if pos.distance_to(bot.KUNCI_AWAL) <= JARAK_DEKAT_ASTEROID:
+	var kunci = bot.get("KUNCI_AWAL") if bot != null and is_instance_valid(bot) else null
+	if kunci is Vector2 and pos.distance_to(kunci as Vector2) <= JARAK_DEKAT_ASTEROID:
 		return true
 	for p in meteor_pos:
 		if pos.distance_to(p) <= JARAK_DEKAT_ASTEROID:

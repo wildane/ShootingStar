@@ -107,8 +107,6 @@ class FakeInputModul extends RefCounted:
 
 class BotModulUji extends Node:
 	const KUNCI_WASD := [KEY_W, KEY_A, KEY_S, KEY_D]
-	const KOTAK_BASE_MIN := Vector2(0.0, 0.0)
-	const KOTAK_BASE_MAKS := Vector2(100.0, 100.0)
 	const TENAGA_KE_CHARGER := 50.0
 	const TENAGA_PULIH_MIN := 30.0
 	const TENAGA_PENUH := 100.0

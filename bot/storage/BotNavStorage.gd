@@ -32,6 +32,9 @@ func debug_selesai_pintu() -> void:
 func dalam_base_fizikal(c: Vector2) -> bool:
 	return _e().dalam_base_fizikal(c)
 
+func dalam_base_utama(c: Vector2) -> bool:
+	return _e().dalam_base_utama(c)
+
 func dalam_base_tertutup(c: Vector2) -> bool:
 	return _e().dalam_base_tertutup(c)
 

@@ -7,6 +7,8 @@ extends Node
 ## H1: Hunger basi (StatusPemain 94) tidak dipilih semula.
 
 const BOT_GATE_STORAGE := preload("res://bot/storage/BotGateStorage.gd")
+const BOT_NAV_STORAGE := preload("res://bot/storage/BotNavStorage.gd")
+const BOT_STORAGE := preload("res://bot/storage/BotStorage.gd")
 const BOT_MAIN := preload("res://bot/bot_main.gd")
 
 class FakeInput extends RefCounted:
@@ -62,13 +64,46 @@ class FakeBotGate extends RefCounted:
 	func cari_gate() -> void:
 		pass
 
+class GateZonUji extends StaticBody2D:
+	var player_in_range := false
+	func _init() -> void:
+		var area := Area2D.new()
+		area.name = "Area2D"
+		add_child(area)
+		var cs := CollisionShape2D.new()
+		var rs := RectangleShape2D.new()
+		rs.size = Vector2(80.0, 140.0)
+		cs.shape = rs
+		cs.position = Vector2(0.0, -20.0)
+		area.add_child(cs)
+
+class FakeGridKawasan extends Node:
+	var pusat_ast := Vector2.ZERO
+	var jejari_ast := 70.0
+	func sel_untuk(p: Vector2) -> Vector2i:
+		return Vector2i(int(floor(p.x / 16.0)), int(floor(p.y / 16.0)))
+	func tengah_sel(sel: Vector2i) -> Vector2:
+		return Vector2(float(sel.x) * 16.0 + 8.0, float(sel.y) * 16.0 + 8.0)
+	func semak_sel(sel: Vector2i) -> Dictionary:
+		var d: bool = tengah_sel(sel).distance_to(pusat_ast) <= jejari_ast
+		return {"sebab": "" if d else "luar_asteroid", "dalam_asteroid": d,
+			"ada_floor": d, "boleh_dilalui": true, "tersekat": false}
+	func versi_dinamik() -> int:
+		return 0
+	func tersekat_titik(_p: Vector2) -> bool:
+		return false
+	func _dalam_asteroid(p: Vector2) -> bool:
+		return p.distance_to(pusat_ast) <= jejari_ast
+
 class BotUji extends Node:
+	const JEJARI_LALUAN := 18.0
 	var _pemain: Node2D = null
 	var _gate: Node2D = null
 	var _level: Node = null
 	var _state := "base"
 	var bot_gate = FakeBotGate.new()
 	var bot_gate_storage = null
+	var bot_storage = null
 	var bot_nav_lombong = FakeNav.new()
 	var bot_nav_storage = null
 	var bot_input_lombong = FakeInput.new()
@@ -310,6 +345,106 @@ func _uji_resolver_gate() -> void:
 	bot.queue_free()
 	await get_tree().process_frame
 
+func _bina_bot_kawasan() -> Dictionary:
+	var akar := Node2D.new()
+	akar.name = "LevelKawasan"
+	add_child(akar)
+	var dinding := StaticBody2D.new()
+	dinding.name = "GateWalls"
+	akar.add_child(dinding)
+	dinding.global_position = Vector2(320.0, 280.0)
+	var saiz := Vector2(160.0, 110.0)
+	var tebal := 16.0
+	for spec in [
+		[Vector2(0.0, -saiz.y * 0.5), Vector2(saiz.x, tebal)],
+		[Vector2(0.0, saiz.y * 0.5), Vector2(saiz.x, tebal)],
+		[Vector2(-saiz.x * 0.5, 0.0), Vector2(tebal, saiz.y)],
+		[Vector2(saiz.x * 0.5, 0.0), Vector2(tebal, saiz.y)],
+	]:
+		var cs := CollisionShape2D.new()
+		var rs := RectangleShape2D.new()
+		rs.size = spec[1]
+		cs.shape = rs
+		cs.position = spec[0]
+		dinding.add_child(cs)
+	var pintu := GateZonUji.new()
+	pintu.name = "Doorway"
+	akar.add_child(pintu)
+	pintu.add_to_group("Pintu")
+	pintu.global_position = Vector2(320.0, 225.0)
+	var ast := Node2D.new()
+	ast.name = "Asteroid"
+	ast.add_to_group("Asteroid")
+	akar.add_child(ast)
+	ast.global_position = Vector2(640.0, 280.0)
+	var grid := FakeGridKawasan.new()
+	grid.name = "GridNavigasi"
+	grid.add_to_group("GridNavigasi")
+	ast.add_child(grid)
+	grid.pusat_ast = ast.global_position
+	grid.jejari_ast = 70.0
+	var st_main := Node2D.new()
+	st_main.name = "StorageBaseUtama"
+	st_main.add_to_group("Storage")
+	akar.add_child(st_main)
+	st_main.global_position = Vector2(320.0, 280.0)
+	var st_ast := Node2D.new()
+	st_ast.name = "StorageAsteroid"
+	st_ast.add_to_group("Storage")
+	akar.add_child(st_ast)
+	st_ast.global_position = Vector2(640.0, 280.0)
+	var bot := BotUji.new()
+	bot.name = "BotKawasan"
+	akar.add_child(bot)
+	var pemain := Node2D.new()
+	pemain.name = "Pemain"
+	bot.add_child(pemain)
+	bot._pemain = pemain
+	bot._level = akar
+	bot._gate = pintu
+	bot.bot_nav_storage = BOT_NAV_STORAGE.new(bot)
+	bot.bot_storage = BOT_STORAGE.new(bot)
+	return {"akar": akar, "bot": bot, "dinding": dinding, "pintu": pintu,
+		"st_main": st_main, "st_ast": st_ast, "nav": bot.bot_nav_storage}
+
+func _uji_kawasan_base_storage() -> void:
+	var f := _bina_bot_kawasan()
+	var bot: BotUji = f["bot"]
+	var nav = f["nav"]
+	var dinding: Node2D = f["dinding"]
+	var pintu: Node2D = f["pintu"]
+	var st_main: Node2D = f["st_main"]
+	var pos_main := Vector2(320.0, 280.0)
+	var pos_ast := Vector2(640.0, 280.0)
+	_semak(nav.dalam_base_utama(pos_main) and nav.dalam_base_fizikal(pos_main),
+		"K1: bot dalam base utama dikenali daripada nod dinding sebenar")
+	_semak(nav.dalam_asteroid_fizik(pos_ast) and nav.dalam_base_fizikal(pos_ast)
+			and not nav.dalam_base_utama(pos_ast),
+		"K2: bot dalam base asteroid tidak dianggap dalam base utama")
+	_semak(not nav.dalam_base_utama(Vector2(0.0, 0.0)) and not nav.dalam_base_fizikal(Vector2(0.0, 0.0)),
+		"K3: ruang angkasa bukan kawasan base")
+	var e = nav._e()
+	_semak(e._pintu_permanen_boleh(pintu.global_position + Vector2(35.0, 40.0))
+			and not e._pintu_permanen_boleh(pintu.global_position + Vector2(45.0, 0.0)),
+		"K4: zon gate guna saiz Area2D sebenar node doorway (80x140), bukan pemalar 48x118")
+	_semak(nav.dalam_base_utama(st_main.global_position) and nav.dalam_base_fizikal(st_main.global_position),
+		"K5: storage dalam base utama dikesan dalam kawasan base utama")
+	var senarai: Array = bot.bot_storage._cari_storage_asteroid()
+	var ada_ast := false
+	var ada_main := false
+	for s in senarai:
+		if (s as Node).name == "StorageAsteroid":
+			ada_ast = true
+		if (s as Node).name == "StorageBaseUtama":
+			ada_main = true
+	_semak(ada_ast and not ada_main,
+		"K6: storage dalam base asteroid dikesan, storage base utama ditapis ikut kawasan sebenar")
+	dinding.global_position = Vector2(500.0, 500.0)
+	_semak(nav.dalam_base_utama(Vector2(500.0, 500.0)) and not nav.dalam_base_utama(pos_main),
+		"K7: kawasan base ikut kedudukan nod dinding semasa, bukan koordinat tetap")
+	f["akar"].queue_free()
+	await get_tree().process_frame
+
 func _bina_bot_main() -> Node:
 	var bm = BOT_MAIN.new()
 	bm.mod_npc = false
@@ -370,6 +505,7 @@ func _jalan() -> void:
 	await _uji_gate()
 	await _uji_gate_dekat_pintu()
 	await _uji_resolver_gate()
+	await _uji_kawasan_base_storage()
 	await _uji_antiloop()
 	print("LULUS=", lulus)
 	await get_tree().process_frame

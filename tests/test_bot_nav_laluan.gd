@@ -128,8 +128,6 @@ class BotUji extends Node:
 	const HAD_GRID := 1600
 	const GRID_SIZES := [16, 8, 4]
 	const JARAK_SAMPAI := 3.0
-	const KOTAK_BASE_MIN := Vector2(36.0, 116.0)
-	const KOTAK_BASE_MAKS := Vector2(252.0, 332.0)
 	const KUNCI_WASD := [KEY_W, KEY_A, KEY_S, KEY_D]
 
 	var mod_npc := false

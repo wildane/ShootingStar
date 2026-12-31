@@ -487,11 +487,165 @@ func _sel_boleh_lalu(g: Node, sel: Vector2i, guna_door: bool = false) -> bool:
 		return false
 	return false
 
+func _jejari_bot() -> float:
+	var r = bot.get("JEJARI_LALUAN") if bot != null and is_instance_valid(bot) else null
+	if r != null and float(r) > 0.0:
+		return float(r)
+	return 18.0
+
+func _cari_nod_dinding_base() -> Node2D:
+	if bot == null or not is_instance_valid(bot):
+		return null
+	var lvl = bot.get("_level")
+	if lvl != null and is_instance_valid(lvl):
+		var n: Node = lvl.get_node_or_null("Y_Sort_Container/GateWalls")
+		if n == null:
+			n = lvl.find_child("GateWalls", true, false)
+		if n is Node2D and not (n as Node).is_queued_for_deletion():
+			return n as Node2D
+	if bot.is_inside_tree():
+		for n2 in bot.get_tree().get_nodes_in_group("DindingBase"):
+			if n2 is Node2D and is_instance_valid(n2) and not (n2 as Node).is_queued_for_deletion():
+				return n2 as Node2D
+	return null
+
+func _nod_gate_base_utama() -> Node2D:
+	if bot == null or not is_instance_valid(bot):
+		return null
+	var lvl = bot.get("_level")
+	if lvl != null and is_instance_valid(lvl):
+		var n: Node = lvl.get_node_or_null("Y_Sort_Container/Doorway")
+		if n == null:
+			n = lvl.find_child("Doorway", true, false)
+		if n is Node2D and not (n as Node).is_queued_for_deletion():
+			return n as Node2D
+	var semasa = bot.get("_gate")
+	if semasa is Node2D and is_instance_valid(semasa) and not (semasa as Node).is_queued_for_deletion():
+		return semasa as Node2D
+	if bot.is_inside_tree():
+		for n2 in bot.get_tree().get_nodes_in_group("Pintu"):
+			if n2 is Node2D and is_instance_valid(n2) and not (n2 as Node).is_queued_for_deletion():
+				return n2 as Node2D
+	return null
+
+func _rect_bentuk_setempat(shape: Shape2D) -> Rect2:
+	if shape is RectangleShape2D:
+		var s: Vector2 = (shape as RectangleShape2D).size
+		return Rect2(-s * 0.5, s)
+	if shape is CircleShape2D:
+		var r: float = (shape as CircleShape2D).radius
+		return Rect2(-r, -r, r * 2.0, r * 2.0)
+	if shape is CapsuleShape2D:
+		var cap := shape as CapsuleShape2D
+		return Rect2(-cap.radius, -cap.height * 0.5, cap.radius * 2.0, cap.height)
+	if shape is SegmentShape2D:
+		var seg := shape as SegmentShape2D
+		var mn := Vector2(minf(seg.a.x, seg.b.x), minf(seg.a.y, seg.b.y))
+		var mx := Vector2(maxf(seg.a.x, seg.b.x), maxf(seg.a.y, seg.b.y))
+		return Rect2(mn, mx - mn)
+	if shape is ConvexPolygonShape2D:
+		var pts: PackedVector2Array = (shape as ConvexPolygonShape2D).points
+		if pts.is_empty():
+			return Rect2()
+		var r2 := Rect2(pts[0], Vector2.ZERO)
+		for pt in pts:
+			r2 = r2.expand(pt)
+		return r2
+	if shape is ConcavePolygonShape2D:
+		var segs: PackedVector2Array = (shape as ConcavePolygonShape2D).segments
+		if segs.is_empty():
+			return Rect2()
+		var r3 := Rect2(segs[0], Vector2.ZERO)
+		for pt2 in segs:
+			r3 = r3.expand(pt2)
+		return r3
+	return Rect2()
+
+func _rect_transform(rect: Rect2, xf: Transform2D) -> Rect2:
+	var p0: Vector2 = xf * rect.position
+	var p1: Vector2 = xf * Vector2(rect.end.x, rect.position.y)
+	var p2: Vector2 = xf * rect.end
+	var p3: Vector2 = xf * Vector2(rect.position.x, rect.end.y)
+	var hasil := Rect2(p0, Vector2.ZERO)
+	hasil = hasil.expand(p3)
+	hasil = hasil.expand(p1)
+	hasil = hasil.expand(p2)
+	return hasil
+
+## Baca saiz sebenar daripada CollisionPolygon2D/CollisionShape2D.
+## hanya_area=true mengambil bentuk Area2D (zon interaksi doorway);
+## hanya_area=false mengambil bentuk badan/dinding (GateWalls).
+func _kumpul_bounds_fizik(node: Node, hanya_area: bool = false) -> Rect2:
+	if node == null or not is_instance_valid(node):
+		return Rect2()
+	var hasil := Rect2()
+	var ada := false
+	var tindanan: Array = []
+	if hanya_area:
+		if node is Area2D:
+			tindanan.append(node)
+		for anak in node.get_children():
+			if anak is Area2D:
+				tindanan.append(anak)
+	else:
+		tindanan.append(node)
+	while not tindanan.is_empty():
+		var n = tindanan.pop_back()
+		if n is CollisionPolygon2D:
+			var cp := n as CollisionPolygon2D
+			for pt in cp.polygon:
+				var wp: Vector2 = cp.to_global(pt)
+				if not ada:
+					hasil = Rect2(wp, Vector2.ZERO)
+					ada = true
+				else:
+					hasil = hasil.expand(wp)
+		elif n is CollisionShape2D:
+			var cs := n as CollisionShape2D
+			if cs.shape != null:
+				var tempatan := _rect_bentuk_setempat(cs.shape)
+				if tempatan.size != Vector2.ZERO:
+					var kotak_g := _rect_transform(tempatan, cs.global_transform)
+					if not ada:
+						hasil = kotak_g
+						ada = true
+					else:
+						hasil = hasil.merge(kotak_g)
+		for anak in n.get_children():
+			if anak is Node:
+				tindanan.append(anak)
+	return hasil if ada else Rect2()
+
+func _zon_pintu_node(node: Node) -> Rect2:
+	if node == null or not is_instance_valid(node) or not (node is Node2D):
+		return Rect2()
+	var zon := _kumpul_bounds_fizik(node, true)
+	if zon.size.x > 0.0 and zon.size.y > 0.0:
+		return zon
+	# Gate tanpa Area2D (contoh pintu ujian): guna bentuk badan jika ada,
+	# digabung dengan zon interaksi nisbah radius bot.
+	var r := _jejari_bot()
+	var pusat: Vector2 = (node as Node2D).global_position
+	var lalai := Rect2(pusat + Vector2(-r * 1.3333, -r * 4.5556), Vector2(r * 2.6667, r * 6.5556))
+	var badan := _kumpul_bounds_fizik(node, false)
+	if badan.size.x > 0.0 and badan.size.y > 0.0:
+		return badan.merge(lalai)
+	return lalai
+
+func kotak_base_utama() -> Rect2:
+	var nod := _cari_nod_dinding_base()
+	if nod == null:
+		return Rect2()
+	var kotak := _kumpul_bounds_fizik(nod, false)
+	if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+		return Rect2()
+	return kotak
+
 func _dalam_base_raycast(c: Vector2, jarak: float = 300.0) -> bool:
-	# Sandaran untuk base utama yang tiada lantai BuildGrid di atas asteroid.
+	# Sandaran untuk base utama yang tiada nod dinding bernama tetapi berpagar fizik.
 	var ruang := ruang_fizik()
 	if ruang == null:
-		return di_base()
+		return false
 	var exclude: Array = []
 	if bot._pemain is CollisionObject2D:
 		exclude.append((bot._pemain as CollisionObject2D).get_rid())
@@ -510,6 +664,21 @@ func _dalam_base_raycast(c: Vector2, jarak: float = 300.0) -> bool:
 			return false
 	return true
 
+## Base utama sahaja: bukan asteroid, dan berada dalam kawasan dinding/doorway
+## sebenar atau ruang tertutup fizik.
+func dalam_base_utama(c: Vector2) -> bool:
+	if dalam_asteroid_fizik(c):
+		return false
+	var g := _cari_grid()
+	if g != null:
+		var sem := _semak_sel_grid(g, g.call("sel_untuk", c))
+		if bool(sem.get("dalam_asteroid", false)):
+			return false
+	var kotak := kotak_base_utama()
+	if kotak.size.x > 0.0 and kotak.size.y > 0.0:
+		return kotak.has_point(c)
+	return _dalam_base_raycast(c)
+
 func dalam_base_fizikal(c: Vector2) -> bool:
 	var g := _cari_grid()
 	if g != null:
@@ -520,7 +689,7 @@ func dalam_base_fizikal(c: Vector2) -> bool:
 			return bool(sem.get("ada_floor", false))
 	if dalam_asteroid_fizik(c):
 		return true
-	return _dalam_base_raycast(c)
+	return dalam_base_utama(c)
 
 ## Adakah titik ini di dalam kawasan asteroid (poligon dalam batu)?
 func dalam_asteroid_fizik(c: Vector2) -> bool:
@@ -572,8 +741,7 @@ func _jejari_asteroid() -> float:
 	return 120.0
 
 func _dekat_kotak_base_utama(c: Vector2) -> bool:
-	return c.x >= bot.KOTAK_BASE_MIN.x - 60.0 and c.x <= bot.KOTAK_BASE_MAKS.x + 60.0 \
-		and c.y >= bot.KOTAK_BASE_MIN.y - 80.0 and c.y <= bot.KOTAK_BASE_MAKS.y + 80.0
+	return dekat_kotak_base(c)
 
 ## Pilih titik masuk di dalam asteroid yang bebas halangan fizikal dan ada
 ## laluan grid ke sasaran. Jika `dari` diberi, utamakan calon yang ada LOS
@@ -1036,7 +1204,19 @@ func jalan_masuk_asteroid(sasaran: Vector2 = Vector2.INF, maks_saat: float = 45.
 		else:
 			cuba_naik = true
 	if cuba_naik:
-		var atas := Vector2(clampf(pos0.x, bot.KOTAK_BASE_MIN.x, bot.KOTAK_BASE_MAKS.x), bot.KOTAK_BASE_MIN.y - 36.0)
+		var kotak := kotak_base_utama()
+		var gate_b := _nod_gate_base_utama()
+		var zon_b := _zon_pintu_node(gate_b) if gate_b != null else Rect2()
+		var atas: Vector2
+		if kotak.size.x > 0.0 and kotak.size.y > 0.0:
+			var atas_y: float = kotak.position.y
+			if zon_b.size.y > 0.0:
+				atas_y = minf(atas_y, zon_b.position.y)
+			atas = Vector2(clampf(pos0.x, kotak.position.x, kotak.end.x), atas_y)
+		elif zon_b.size.y > 0.0:
+			atas = Vector2(clampf(pos0.x, zon_b.position.x, zon_b.end.x), zon_b.position.y)
+		else:
+			atas = Vector2(pos0.x, pos0.y - _jejari_bot() * 2.0)
 		var w_atas := _cari_titik_ganti_terbang(pos_anggar, atas)
 		if w_atas != Vector2.INF and w_atas.distance_to(pos_anggar) > 4.0:
 			laluan_semasa.append(w_atas)
@@ -1140,11 +1320,17 @@ func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	return str(sem.get("sebab", "")) == "pintu"
 
 func dekat_kotak_base(c: Vector2) -> bool:
-	var ruang := 32.0
-	return c.x >= bot.KOTAK_BASE_MIN.x - ruang and c.x <= bot.KOTAK_BASE_MAKS.x + ruang and c.y >= bot.KOTAK_BASE_MIN.y - ruang and c.y <= bot.KOTAK_BASE_MAKS.y + ruang
+	var kotak := kotak_base_utama()
+	if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+		return dalam_base_utama(c)
+	var gate_b := _nod_gate_base_utama()
+	var zon := _zon_pintu_node(gate_b) if gate_b != null else Rect2()
+	var ruang_x: float = zon.size.x * 0.5 if zon.size.x > 0.0 else kotak.size.x * 0.15
+	var ruang_y: float = zon.size.y * 0.5 if zon.size.y > 0.0 else kotak.size.y * 0.15
+	return kotak.grow_individual(ruang_x, ruang_y, ruang_x, ruang_y).has_point(c)
 
 func dalam_kotak_base(c: Vector2) -> bool:
-	return c.x >= bot.KOTAK_BASE_MIN.x and c.x <= bot.KOTAK_BASE_MAKS.x and c.y >= bot.KOTAK_BASE_MIN.y and c.y <= bot.KOTAK_BASE_MAKS.y
+	return dalam_base_utama(c)
 
 func di_base() -> bool:
 	return bot._di_base()
@@ -1318,7 +1504,7 @@ func _skor_pintu_permanen(g: Node, calon: Dictionary, sasaran: Vector2, ke_dalam
 	# asteroid semasa bot berada dalam base asteroid.
 	if dalam_asteroid_fizik(pos_bot_p) and not dalam_asteroid_fizik(pusat):
 		return {"ok": false}
-	var zon := Rect2(pusat + Vector2(-24.0, -82.0), Vector2(48.0, 118.0))
+	var zon := _zon_pintu_node(node)
 	var axis := Vector2.DOWN
 	if node is Node2D:
 		var ay: Vector2 = (node as Node2D).global_transform.y
@@ -2328,9 +2514,7 @@ func _pintu_permanen_boleh(c: Vector2) -> bool:
 			continue
 		if not ("player_in_range" in g):
 			continue
-		var pusat: Vector2 = (g as Node2D).global_position
-		# Zon interaksi pemain Doorway_Actual (Area2D 48x118 di (-24,-82)).
-		var zon := Rect2(pusat + Vector2(-24.0, -82.0), Vector2(48.0, 118.0)).grow(2.0)
+		var zon := _zon_pintu_node(g).grow(2.0)
 		if zon.has_point(c):
 			return true
 	return false

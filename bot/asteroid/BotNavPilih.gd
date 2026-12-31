@@ -82,6 +82,12 @@ func di_base() -> bool:
 func dalam_kotak_base(c: Vector2) -> bool:
 	return _nav().dalam_kotak_base(c)
 
+func dalam_base_utama(c: Vector2) -> bool:
+	return _nav().dalam_base_utama(c)
+
+func dalam_base_fizikal(c: Vector2) -> bool:
+	return _nav().dalam_base_fizikal(c)
+
 func dalam_lubang_gate_maya(c: Vector2) -> bool:
 	return _nav().dalam_lubang_gate_maya(c)
 
