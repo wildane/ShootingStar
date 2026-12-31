@@ -54,23 +54,37 @@ func _cari_storage_air() -> Node2D:
 		kandidat.sort_custom(func(a, b): return pos.distance_to(a.global_position) < pos.distance_to(b.global_position))
 	return kandidat[0] as Node2D
 
+func _dalam_base_titik(c: Vector2) -> bool:
+	var nav = bot.bot_nav_storage
+	if nav != null and is_instance_valid(nav) and nav.has_method("dalam_base_fizikal"):
+		return bool(nav.dalam_base_fizikal(c))
+	if bot.has_method("_di_base") and bot._pemain != null and is_instance_valid(bot._pemain) \
+			and bot._pemain.global_position.distance_to(c) <= 0.5:
+		return bool(bot._di_base())
+	return false
+
+func _pastikan_sisi(tujuan: Vector2, label: String) -> void:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return
+	var pos: Vector2 = bot._pemain.global_position
+	var bot_dalam := _dalam_base_titik(pos)
+	var tujuan_dalam := _dalam_base_titik(tujuan)
+	if bot_dalam == tujuan_dalam:
+		return
+	var gate = bot.get("bot_gate_storage")
+	if gate == null or not is_instance_valid(gate) or not gate.has_method("pergi_dan_guna_gate"):
+		return
+	if bot_dalam:
+		bot._log("%s: keluar gate (base)" % label)
+		await gate.pergi_dan_guna_gate(true)
+	else:
+		bot._log("%s: masuk gate (base)" % label)
+		await gate.pergi_dan_guna_gate(false)
+
 func _pergi_ke_storage(s: Node2D) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
-	var bot_dalam_base: bool = bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)
-	var s_dalam_base: bool = bot.bot_nav_storage.dalam_base_fizikal(s.global_position)
-	if not s_dalam_base:
-		s_dalam_base = s.global_position.x >= bot.KOTAK_BASE_MIN.x and s.global_position.x <= bot.KOTAK_BASE_MAKS.x and s.global_position.y >= bot.KOTAK_BASE_MIN.y and s.global_position.y <= bot.KOTAK_BASE_MAKS.y
-	if bot_dalam_base and not s_dalam_base:
-		bot._log("Thirsty: keluar gate (base)")
-		await bot.bot_gate_storage.pergi_dan_guna_gate(true)
-		if bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position):
-			return false
-	elif (not bot_dalam_base) and s_dalam_base:
-		bot._log("Thirsty: masuk gate (base)")
-		await bot.bot_gate_storage.pergi_dan_guna_gate(false)
-		if not (bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)):
-			return false
+	await _pastikan_sisi(s.global_position, "Thirsty")
 	return true
 
 func tick() -> String:

@@ -38,23 +38,37 @@ func _cari_storage_terdekat() -> Node2D:
 		hasil.sort_custom(func(a, b): return pos.distance_to(a.global_position) < pos.distance_to(b.global_position))
 	return hasil[0] as Node2D
 
+func _dalam_base_titik(c: Vector2) -> bool:
+	var nav = bot.bot_nav_storage
+	if nav != null and is_instance_valid(nav) and nav.has_method("dalam_base_fizikal"):
+		return bool(nav.dalam_base_fizikal(c))
+	if bot.has_method("_di_base") and bot._pemain != null and is_instance_valid(bot._pemain) \
+			and bot._pemain.global_position.distance_to(c) <= 0.5:
+		return bool(bot._di_base())
+	return false
+
+func _pastikan_sisi(tujuan: Vector2, label: String) -> void:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return
+	var pos: Vector2 = bot._pemain.global_position
+	var bot_dalam := _dalam_base_titik(pos)
+	var tujuan_dalam := _dalam_base_titik(tujuan)
+	if bot_dalam == tujuan_dalam:
+		return
+	var gate = bot.get("bot_gate_storage")
+	if gate == null or not is_instance_valid(gate) or not gate.has_method("pergi_dan_guna_gate"):
+		return
+	if bot_dalam:
+		bot._log("%s: keluar gate (base)" % label)
+		await gate.pergi_dan_guna_gate(true)
+	else:
+		bot._log("%s: masuk gate (base)" % label)
+		await gate.pergi_dan_guna_gate(false)
+
 func _pergi_ke_storage(s: Node2D) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
-	var bot_dalam_base: bool = bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)
-	var s_dalam_base: bool = bot.bot_nav_storage.dalam_base_fizikal(s.global_position)
-	if not s_dalam_base:
-		s_dalam_base = s.global_position.x >= bot.KOTAK_BASE_MIN.x and s.global_position.x <= bot.KOTAK_BASE_MAKS.x and s.global_position.y >= bot.KOTAK_BASE_MIN.y and s.global_position.y <= bot.KOTAK_BASE_MAKS.y
-	if bot_dalam_base and not s_dalam_base:
-		bot._log("Overweight: keluar gate (base)")
-		await bot.bot_gate_storage.pergi_dan_guna_gate(true)
-		if bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position):
-			return false
-	elif (not bot_dalam_base) and s_dalam_base:
-		bot._log("Overweight: masuk gate (base)")
-		await bot.bot_gate_storage.pergi_dan_guna_gate(false)
-		if not (bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)):
-			return false
+	await _pastikan_sisi(s.global_position, "Overweight")
 	return true
 
 func _pilih_item_drop() -> String:
@@ -100,6 +114,12 @@ func jalankan() -> String:
 		return "tiada_pemain"
 	if not perlu_overweight():
 		return "siap"
+	# Cari destinasi dahulu; jika tiada Storage, log dan kekal diam.
+	var s: Node2D = _cari_storage_terdekat()
+	if s == null:
+		bot._log("Overweight: tiada Storage dijumpai.")
+		bot.bot_input_storage.lepas_semua_wasd()
+		return "tiada_storage"
 
 	# Fasa 1: drop barang sikit demi sikit sehingga berat <= had pemain.
 	var berubah := false
@@ -135,9 +155,11 @@ func jalankan() -> String:
 		return "siap" if berubah else "siap"
 
 	# Fasa 2: jika masih overweight, simpan lebihan ke storage terdekat.
-	var s: Node2D = _cari_storage_terdekat()
+	if s == null or not is_instance_valid(s) or s.is_queued_for_deletion():
+		s = _cari_storage_terdekat()
 	if s == null:
 		bot._log("Overweight: tiada Storage dijumpai.")
+		bot.bot_input_storage.lepas_semua_wasd()
 		return "tiada_storage"
 	if not await _pergi_ke_storage(s):
 		return "gagal_keluar_gate"
@@ -198,11 +220,4 @@ func jalankan() -> String:
 			bot._log("Overweight: tiada perubahan berat; berhenti.")
 			break
 		berubah = true
-	# Balik ke base jika storage di asteroid.
-	var s_dalam_base2: bool = bot.bot_nav_storage.dalam_base_fizikal(s.global_position)
-	if not s_dalam_base2:
-		s_dalam_base2 = s.global_position.x >= bot.KOTAK_BASE_MIN.x and s.global_position.x <= bot.KOTAK_BASE_MAKS.x and s.global_position.y >= bot.KOTAK_BASE_MIN.y and s.global_position.y <= bot.KOTAK_BASE_MAKS.y
-	if not (bot._di_base() or bot.bot_nav_storage.dalam_base_fizikal(bot._pemain.global_position)) and not s_dalam_base2:
-		bot._log("Overweight: balik gate (base)")
-		await bot.bot_gate_storage.pergi_dan_guna_gate(false)
 	return "siap" if berubah else "perlu_lagi"

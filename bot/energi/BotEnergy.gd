@@ -12,13 +12,36 @@ func jalankan_state() -> String:
 		await urus_tenaga(true)
 		return "tenaga_pulih_30"
 	if e <= bot.TENAGA_KE_CHARGER:
-		if not bot._di_base():
-			await bot.gate_ke(false)
-			if not bot._di_base():
-				return "belum_base"
 		await urus_tenaga(false)
 		return "cas_selesai"
 	return "tenaga_cukup"
+
+func _dalam_base_titik(c: Vector2) -> bool:
+	var nav = bot.get("bot_nav_storage")
+	if nav != null and is_instance_valid(nav) and nav.has_method("dalam_base_fizikal"):
+		return bool(nav.dalam_base_fizikal(c))
+	if bot.has_method("_di_base") and bot._pemain != null and is_instance_valid(bot._pemain) \
+			and bot._pemain.global_position.distance_to(c) <= 0.5:
+		return bool(bot._di_base())
+	return false
+
+func _pastikan_sisi(tujuan: Vector2, label: String) -> void:
+	if bot._pemain == null or not is_instance_valid(bot._pemain):
+		return
+	var pos: Vector2 = bot._pemain.global_position
+	var bot_dalam := _dalam_base_titik(pos)
+	var tujuan_dalam := _dalam_base_titik(tujuan)
+	if bot_dalam == tujuan_dalam:
+		return
+	var gate = bot.get("bot_gate_storage")
+	if gate == null or not is_instance_valid(gate) or not gate.has_method("pergi_dan_guna_gate"):
+		return
+	if bot_dalam:
+		bot._log("%s: keluar gate (base)" % label)
+		await gate.pergi_dan_guna_gate(true)
+	else:
+		bot._log("%s: masuk gate (base)" % label)
+		await gate.pergi_dan_guna_gate(false)
 
 func tenaga() -> float:
 	if bool(bot.get("mod_npc")) and bot.get("npc_host") != null:
@@ -65,10 +88,11 @@ func cas_di_stesen(sasaran: float, sebab: String) -> void:
 		return
 	var stesen := cari_stesen_cas()
 	if stesen == null:
-		bot._log("Stesen cas tidak dijumpai (%s/%s): %s. Tunggu diam." % [bot.NAMA_KUMPULAN_CAS, bot.NAMA_NOD_CAS, sebab])
-		await tunggu_tenaga_pulih(sasaran, sebab)
+		bot._log("Stesen cas tidak dijumpai (%s/%s): %s. Kekal diam." % [bot.NAMA_KUMPULAN_CAS, bot.NAMA_NOD_CAS, sebab])
+		bot.bot_input_energi.lepas_semua_wasd()
 		return
 	var pos := stesen.global_position
+	await _pastikan_sisi(pos, "Energi")
 	var sasaran_jalan := pos
 	if bot._pemain != null:
 		var jarak_bot: float = bot._pemain.global_position.distance_to(pos)
@@ -96,6 +120,7 @@ func cas_di_stesen(sasaran: float, sebab: String) -> void:
 			if jarak > bot.JARAK_CAS + 6.0:
 				gelung_tunggu += 1
 				bot._log("Belum dalam radius cas (jarak %.0f); cuba jalan semula (%d)." % [jarak, gelung_tunggu])
+				await _pastikan_sisi(pos, "Energi")
 				var tiba2: bool = await bot.bot_nav_energi.pergi_ke(sasaran_jalan, {"julat": 4.0, "maks": 8.0, "label": "stesen cas"})
 				bot.bot_input_energi.lepas_semua_wasd()
 				if not tiba2:
@@ -112,16 +137,10 @@ func urus_tenaga(selepas_kosong: bool = false) -> bool:
 	var e := tenaga()
 	if e <= 0.0 or selepas_kosong:
 		await tunggu_tenaga_pulih(bot.TENAGA_PULIH_MIN, "tenaga kosong")
-		if bot._di_base():
-			await cas_di_stesen(bot.TENAGA_PENUH, "sudah 30; cas sampai penuh")
-		else:
-			bot._log("Tenaga pulih ke 30 di luar base; balik ke base untuk cas.")
+		await cas_di_stesen(bot.TENAGA_PENUH, "sudah 30; cas sampai penuh")
 		return true
 	if e <= bot.TENAGA_KE_CHARGER:
-		if bot._di_base():
-			await cas_di_stesen(bot.TENAGA_PENUH, "tenaga <= 50; perlu cas sampai 100")
-		else:
-			bot._log("Tenaga <= 50 di luar base; perlu balik ke base untuk cas.")
+		await cas_di_stesen(bot.TENAGA_PENUH, "tenaga <= 50; perlu cas sampai 100")
 		return true
 	return true
 func reset_fasa() -> void:

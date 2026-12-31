@@ -4,13 +4,6 @@ var bot: Node
 
 const METEOR_BLOK_SAAT := 60.0
 const METEOR_BLOK_MAKS := 3
-## Titik ronda semua di angkasa, jauh di luar kotak base utama dan asteroid.
-const TITIK_RONDA: Array[Vector2] = [
-	Vector2(-260.0, -180.0),
-	Vector2(40.0, -300.0),
-	Vector2(380.0, -200.0),
-	Vector2(420.0, 60.0),
-]
 
 var _sasaran_kunci_id := ""
 var _sasaran_gagal_kali := 0
@@ -19,8 +12,6 @@ var _fasa := "idle"
 var _mine_dikira := 0
 var _sasaran_met := ""
 var _sasaran_pos := Vector2.INF
-var _ronda_i := 0
-var _ronda_sasaran := Vector2.ZERO
 
 func _init(b: Node) -> void:
 	bot = b
@@ -46,8 +37,8 @@ func _dalam_base_bot() -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
 	var nav = bot.get("bot_nav_storage")
-	if nav != null and is_instance_valid(nav) and nav.has_method("dalam_asteroid_fizik"):
-		return bool(nav.dalam_asteroid_fizik(bot._pemain.global_position))
+	if nav != null and is_instance_valid(nav) and nav.has_method("dalam_base_fizikal"):
+		return bool(nav.dalam_base_fizikal(bot._pemain.global_position))
 	return false
 
 func _kosongkan_blacklist_nav_lombong() -> void:
@@ -155,7 +146,6 @@ func reset_fasa() -> void:
 	_sasaran_kunci_id = ""
 	_sasaran_gagal_kali = 0
 	_meteor_blok.clear()
-	_ronda_i = 0
 	_kosongkan_blacklist_nav_lombong()
 
 func tick() -> String:
@@ -174,7 +164,12 @@ func tick() -> String:
 	if _dalam_base_bot():
 		if _fasa != "keluar_gate":
 			_fasa = "keluar_gate"
-		var keluar: bool = await bot.gate_ke(true)
+		var gate_st = bot.get("bot_gate_storage")
+		var keluar := false
+		if gate_st != null and is_instance_valid(gate_st) and gate_st.has_method("pergi_dan_guna_gate"):
+			keluar = await gate_st.pergi_dan_guna_gate(true)
+		else:
+			keluar = await bot.gate_ke(true)
 		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
 			bot.bot_input_lombong.lepas_semua_wasd()
 			return "dibatalkan"
@@ -185,7 +180,6 @@ func tick() -> String:
 		_mine_dikira = 0
 		_sasaran_met = ""
 		_sasaran_pos = Vector2.INF
-		_ronda_i = 0
 		_meteor_blok.clear()
 		_sasaran_kunci_id = ""
 		_sasaran_gagal_kali = 0
@@ -195,21 +189,27 @@ func tick() -> String:
 		_mine_dikira = 0
 		_sasaran_met = ""
 		_sasaran_pos = Vector2.INF
-		_ronda_i = 0
 		_meteor_blok.clear()
 		_sasaran_kunci_id = ""
 		_sasaran_gagal_kali = 0
 	# Fasa navigasi ke meteorit.
+	if _fasa == "tiada_sasaran":
+		var id_ulang := cari_meteorit(false)
+		if id_ulang == "":
+			id_ulang = cari_meteorit(true)
+		if id_ulang == "":
+			bot.bot_input_lombong.lepas_semua_wasd()
+			return "tiada_meteorit"
+		_fasa = "mine_loop"
 	if _fasa == "mine_loop":
 		var id_met := cari_meteorit(false)
 		if id_met == "":
 			id_met = cari_meteorit(true)
-			if id_met == "":
-				_ronda_sasaran = TITIK_RONDA[_ronda_i % TITIK_RONDA.size()]
-				_ronda_i += 1
-				bot._log("Tiada meteorit; bergerak ronda cari meteorit (%.0f, %.0f)" % [_ronda_sasaran.x, _ronda_sasaran.y])
-				_fasa = "ronda"
-				return "jalan"
+		if id_met == "":
+			bot.bot_input_lombong.lepas_semua_wasd()
+			bot._log("Tiada meteorit; kekal diam.")
+			_fasa = "tiada_sasaran"
+			return "tiada_meteorit"
 		_sasaran_met = id_met
 		_fasa = "navigate"
 		return "jalan"
@@ -294,13 +294,5 @@ func tick() -> String:
 			bot.bot_input_lombong.tekan_wasd(bot.bot_input_lombong.kunci_untuk_arah(ke))
 		else:
 			bot.bot_input_lombong.lepas_semua_wasd()
-		return "jalan"
-	if _fasa == "ronda":
-		var tiba2: bool = await bot.bot_nav_lombong.pergi_ke(_ronda_sasaran, {"julat": 18.0, "tanpa_had": true, "label": "ronda meteorit"})
-		bot.bot_input_lombong.lepas_semua_wasd()
-		if "_generasi_teleport" in bot and gen != int(bot.get("_generasi_teleport")):
-			return "dibatalkan"
-		if tiba2:
-			_fasa = "mine_loop"
 		return "jalan"
 	return "jalan"

@@ -9,7 +9,7 @@ extends Node
 ## - B1-B3: Tiada balik base (bahan cukup/tenaga rendah/kiraan); tenaga habis
 ##   berhenti dan lapor.
 ## - K1-K4: Blacklist meteorit dan nav maksimum 3 entri; clear entri pecah.
-## - R1: Semua titik ronda di luar kotak base dan kawasan asteroid.
+## - R1: Tiada meteorit -> log dan bot kekal diam tanpa ronda.
 
 const BOT_MINE_SCRIPT := preload("res://bot/lombong/BotMine.gd")
 const BOT_NAV_SCRIPT := preload("res://bot/nav/BotNav.gd")
@@ -344,16 +344,27 @@ func _uji_blacklist_maks() -> void:
 		"K6: kosongkan_blacklist clear semua blacklist nav")
 	await _lepas_fixture(f)
 
-func _uji_titik_ronda() -> void:
-	var titik: Array = BOT_MINE_SCRIPT.TITIK_RONDA
-	var semua_luar := titik.size() >= 3
-	for p in titik:
-		var v: Vector2 = p
-		if v.x >= 36.0 and v.x <= 252.0 and v.y >= 116.0 and v.y <= 332.0:
-			semua_luar = false
-		if v.distance_to(Vector2.ZERO) <= 300.0 or v.distance_to(Vector2(-152.0, 392.0)) <= 300.0:
-			semua_luar = false
-	_semak(semua_luar, "R1: semua %d titik ronda jauh di luar kotak base dan kawasan asteroid" % titik.size())
+func _uji_tiada_meteor_diam() -> void:
+	var f := _sedia_bot()
+	var bot: BotUji = f["bot"]
+	var host: HostMeteor = f["host"]
+	var nav: FakeNav = f["nav"]
+	var inp: FakeInput = f["inp"]
+	var mine = f["mine"]
+	host.kamus = {}
+	var hasil: String = await mine.tick()
+	var ada_log := false
+	for l in bot.log:
+		if str(l).find("Tiada meteorit") >= 0:
+			ada_log = true
+			break
+	_semak(hasil == "tiada_meteorit" and nav.panggilan.is_empty() and ada_log,
+		"R1: tiada meteorit -> log dan kekal diam, tiada ronda (hasil=%s nav=%d log=%s)" % [hasil, nav.panggilan.size(), str(ada_log)])
+	var tekan_awal := inp.bil_tekan
+	await mine.tick()
+	_semak(nav.panggilan.is_empty() and inp.bil_tekan == tekan_awal,
+		"R2: tick seterusnya tanpa meteorit kekal diam tanpa perjalanan (nav=%d tekan=%d)" % [nav.panggilan.size(), inp.bil_tekan - tekan_awal])
+	await _lepas_fixture(f)
 
 func _jalan() -> void:
 	await _uji_kunci_sasaran()
@@ -361,7 +372,7 @@ func _jalan() -> void:
 	await _uji_tiada_had_masa_dan_klik()
 	await _uji_tiada_balik_base()
 	await _uji_blacklist_maks()
-	await _uji_titik_ronda()
+	await _uji_tiada_meteor_diam()
 	print("LULUS=", lulus)
 	await get_tree().process_frame
 	get_tree().quit(0 if lulus else 1)

@@ -55,6 +55,13 @@ func tick() -> String:
 func jalankan_state() -> String:
 	if bot == null or bot._pemain == null or not is_instance_valid(bot._pemain):
 		return "tiada_pemain"
+	# Cari destinasi dahulu; jika tiada storage, log dan kekal diam tanpa gerak gate.
+	var senarai := _cari_storage_asteroid()
+	if senarai.is_empty():
+		bot._log("Storage: tiada storage dekat asteroid.")
+		if bot.bot_input_storage != null:
+			bot.bot_input_storage.lepas_semua_wasd()
+		return "tiada_storage"
 	# Jika dalam base (state BaseState), keluar gate dahulu.
 	# Jangan guna kotak kasar: titik angkasa dekat gate boleh masuk kotak tetapi
 	# bot sebenarnya di luar base (state angkasa) dan tidak perlu keluar gate.
@@ -77,10 +84,6 @@ func jalankan_state() -> String:
 			# storage sasaran mungkin dalam base sama atau perlu keluar ikut pintu base itu.
 			bot._log("Storage: bot dalam base asteroid; cuba cari storage tanpa keluar botbase.")
 	# Sudah di angkasa: pergi terus ke storage asteroid (laluan grid/collision).
-	var senarai := _cari_storage_asteroid()
-	if senarai.is_empty():
-		bot._log("Storage: tiada storage dekat asteroid.")
-		return "tiada_storage"
 	# Bot tanpa item yang sudah tiba di storage: duduk diam dalam modul ini.
 	if not _bot_ada_item() and _dekat_storage_semasa():
 		bot.bot_input_storage.lepas_semua_wasd()

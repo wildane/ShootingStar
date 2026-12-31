@@ -22,14 +22,6 @@ func perlu_pulih() -> bool:
 	# Pulih collision layer pemain jika hilang (contoh selepas mati/respawn)
 	# tetapi HP masih ada. Tanpa layer 1, Area2D gate tidak kesan pemain.
 	_pulih_collision_pemain()
-	# Semakan mula kerja ikut posisi fizikal (_di_base), bukan nama BaseState/AngkasaState.
-	# Kes bot terlalu jauh dari gate di angkasa: perlu pemulihan navigasi.
-	# Jika tenaga kosong, biar state energi yang urus tunggu pulih dulu.
-	var gate := _cari_gate()
-	if gate != null and not bot._di_base() and bot.tenaga() > 0.0:
-		var jarak_gate: float = bot._pemain.global_position.distance_to(gate.global_position)
-		if jarak_gate > 600.0:
-			return true
 	return false
 
 func _perlu_respawn() -> bool:
