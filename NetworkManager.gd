@@ -33,6 +33,7 @@ signal drone_state_update(data)
 signal radar_update(sel)
 signal bot_path_update(data)
 signal debug_state_update(state)
+signal debug_modul_server_update(modul)
 signal debug_teleport_diterima(pos, state)
 signal debug_bot_server_update(aktif)
 signal debug_path_server_update(aktif)
@@ -40,6 +41,8 @@ signal debug_path_server_update(aktif)
 ## Debug Bot Path (paparan klien, default on) dan mod debug bot (default off).
 var bot_path_aktif: bool = true
 var bot_debug_aktif: bool = false
+var bot_modul_aktif: String = "auto"
+const MODUL_DEBUG_SAH: Array = ["auto", "mine", "energi", "craft", "storage", "pulih", "hunger", "thirsty", "overweight"]
 var bot_path_terakhir: Dictionary = {}
 
 ## Jenis mesej snapshot state dunia. Klien simpan yang terakhir dipakai dan
@@ -479,9 +482,23 @@ func set_bot_path(aktif: bool) -> void:
 ## Togol mod debug bot NPC di server (kebal, tiada lapar/tenaga/dura turun).
 func set_bot_debug(aktif: bool) -> void:
 	bot_debug_aktif = aktif
+	if not aktif:
+		bot_modul_aktif = "auto"
+	var mesej := {"type": "debug_set", "bot_debug": aktif}
+	if not aktif:
+		mesej["bot_modul"] = "auto"
 	if is_ready:
-		send({"type": "debug_set", "bot_debug": aktif})
-	debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif})
+		send(mesej)
+	debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif, "bot_modul": bot_modul_aktif})
+
+func set_bot_modul(modul: String) -> void:
+	var m := str(modul).strip_edges().to_lower()
+	if not MODUL_DEBUG_SAH.has(m) or not bot_debug_aktif:
+		m = "auto"
+	bot_modul_aktif = m
+	if is_ready:
+		send({"type": "debug_set", "bot_modul": m})
+	debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif, "bot_modul": bot_modul_aktif})
 
 ## Minta server teleport bot NPC ke titik ujian (state "auto"/"base"/"angkasa").
 func hantar_teleport_bot(pos: Vector2, state: String = "auto") -> void:
@@ -1098,6 +1115,13 @@ func _process(_delta):
 				var aktif_path := bool(data.get("aktif", true))
 				bot_path_aktif = aktif_path
 				debug_path_server_update.emit(aktif_path)
+			elif str(data.get("type", "")) == "debug_modul_set":
+				var mm := str(data.get("modul", "auto")).strip_edges().to_lower()
+				if not MODUL_DEBUG_SAH.has(mm):
+					mm = "auto"
+				bot_modul_aktif = mm
+				debug_modul_server_update.emit(bot_modul_aktif)
+				debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif, "bot_modul": bot_modul_aktif})
 			elif str(data.get("type", "")) == "debug_state":
 				if data.has("bot_path"):
 					var bp_on := bool(data.get("bot_path", true))
@@ -1107,7 +1131,11 @@ func _process(_delta):
 					bot_path_aktif = bp_on
 				if data.has("bot_debug"):
 					bot_debug_aktif = bool(data.get("bot_debug", false))
-				debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif})
+				if data.has("bot_modul"):
+					var mb := str(data.get("bot_modul", "auto")).strip_edges().to_lower()
+					bot_modul_aktif = mb if MODUL_DEBUG_SAH.has(mb) else "auto"
+					debug_modul_server_update.emit(bot_modul_aktif)
+				debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif, "bot_modul": bot_modul_aktif})
 			elif str(data.get("type", "")) == "ping":
 				send({"type": "pong"})
 			elif str(data.get("type", "")) == "pong":

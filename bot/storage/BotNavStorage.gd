@@ -35,6 +35,7 @@ var _cache_semak_versi: int = -1
 var _debug_waypoint: Array = []
 var _debug_sel: Array = []
 var _debug_pintu: Dictionary = {}
+var _debug_pintu_arah := ""
 
 func _gen_bot() -> int:
 	if bot != null and is_instance_valid(bot) and "_generasi_teleport" in bot:
@@ -50,6 +51,7 @@ func reset_selepas_teleport() -> void:
 	_debug_waypoint.clear()
 	_debug_sel.clear()
 	_debug_pintu = {}
+	_debug_pintu_arah = ""
 	_fasa = "IDLE"
 	_pintu_semasa = {}
 	_perlu_pintu.clear()
@@ -125,18 +127,21 @@ func debug_snapshot() -> Dictionary:
 			var v = _debug_pintu.get(k, null)
 			if v is Vector2:
 				pintu[k] = [float((v as Vector2).x), float((v as Vector2).y)]
-	return {"fasa": _fasa, "waypoint": wp, "sel": sel_pts, "pintu": pintu}
+	return {"fasa": _fasa, "waypoint": wp, "sel": sel_pts, "pintu": pintu, "pintu_arah": _debug_pintu_arah}
 
 func debug_bersih() -> void:
 	_debug_waypoint.clear()
 	_debug_sel.clear()
 	_debug_pintu = {}
+	_debug_pintu_arah = ""
+	_fasa = "IDLE"
 	_lapor_debug()
 
 func debug_selesai_pintu() -> void:
 	_debug_waypoint.clear()
 	_debug_sel.clear()
 	_debug_pintu = {}
+	_debug_pintu_arah = ""
 	_pintu_semasa = {}
 	_fasa = "IDLE"
 	_lapor_debug()
@@ -737,6 +742,13 @@ func jalan_ke(sasaran: Vector2, julat: float = bot.JARAK_SAMPAI, maks_saat: floa
 	# Sandaran ruang tanpa grid: masih 4 arah satu paksi, tiada pepenjuru.
 	if bot._pemain == null:
 		return false
+	var mula_debug: Vector2 = bot._pemain.global_position
+	_debug_waypoint = [mula_debug, sasaran]
+	_debug_sel = []
+	_debug_pintu = {}
+	_debug_pintu_arah = ""
+	_fasa = "TERUS"
+	_lapor_debug()
 	var nama: String = label if label != "" else "(%.0f, %.0f)" % [sasaran.x, sasaran.y]
 	var akhir: int = Time.get_ticks_msec() + int(maks_saat * 1000.0)
 	var gen := _gen_bot()
@@ -1129,6 +1141,7 @@ func lintas_pintu(sasaran: Vector2 = Vector2.INF, ke_dalam: bool = true, maks_sa
 		bot._log("Pintu base: tiada pintu sah ditemui.")
 		_set_fasa("IDLE")
 		return false
+	_debug_pintu_arah = "LUAR > TENGAH > DALAM" if ke_dalam else "DALAM > TENGAH > LUAR"
 	var label := "masuk base" if ke_dalam else "keluar base"
 	bot._log("Pintu %s: pusat=(%.0f,%.0f) luar=(%.0f,%.0f) dalam=(%.0f,%.0f) paksi=%s" % [
 		label, (info.get("pusat", Vector2.ZERO) as Vector2).x, (info.get("pusat", Vector2.ZERO) as Vector2).y,
@@ -1157,6 +1170,10 @@ func jalan_lurus_4arah(sasaran: Vector2, julat: float = 6.0, maks_saat: float = 
 func jalan_grid(sasaran: Vector2, julat: float = 4.0, maks_saat: float = 20.0, label: String = "", berhenti_gate: bool = false) -> bool:
 	if bot._pemain == null or not is_instance_valid(bot._pemain):
 		return false
+	_debug_waypoint.clear()
+	_debug_sel.clear()
+	_debug_pintu = {}
+	_debug_pintu_arah = ""
 	var g := _cari_grid()
 	if g == null:
 		return await jalan_ke(sasaran, julat, maks_saat, label)

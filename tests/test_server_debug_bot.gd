@@ -251,5 +251,73 @@ func _jalan() -> void:
 		"S26: _debug_id_bot jumpa NPC id 31002 (bukan 900001) yang dihidupkan kemudian")
 	_klien.erase(777)
 	_klien.erase(31002)
+
+	# S27-S29: modul paksa debug + sanitasi lanjutan panel/grid.
+	var kotor2 := {
+		"fasa": "GRID",
+		"fasa_bot": "mine",
+		"modul": "mine",
+		"modul_paksa": "auto",
+		"target": "Meteorit #12",
+		"bot": "PesaTheBot",
+		"pintu_arah": "DALAM > TENGAH > LUAR",
+		"pos": [12.5, 34.5],
+		"vital": {"hp": 80, "max_hp": 100, "energy": 50.0, "max_energy": 100.0, "hunger": 70.0, "max_hunger": 100.0, "thirsty": 60.0, "max_thirsty": 100.0, "oxygen": 90.0, "max_oxygen": 100.0, "tool": 40, "tool_max": 100, "tool_nama": "item_0045"},
+		"grid": {"cx": 10, "cy": -20, "r": 99, "tile": 999.0, "rows": ["0123456.!x" + "0".repeat(100)]},
+		"waypoint": [[1.0, 2.0]],
+	}
+	var bersih2: Dictionary = _debug_sanit_bot_path(kotor2)
+	var g2: Dictionary = bersih2.get("grid", {})
+	var rows2: Array = g2.get("rows", [])
+	var saiz_row_ok := rows2.size() <= 49
+	for rw in rows2:
+		if str(rw).length() > 49:
+			saiz_row_ok = false
+		for ch in str(rw):
+			if not "0123456.".contains(ch):
+				saiz_row_ok = false
+	_semak(int(g2.get("r", -1)) <= 24 and saiz_row_ok
+		and str(bersih2.get("modul", "")) == "mine"
+		and str(bersih2.get("target", "")) == "Meteorit #12"
+		and (bersih2.get("vital", {}) as Dictionary).get("hp", -1) == 80
+		and float(g2.get("tile", 999.0)) <= 64.0,
+		"S27: sanitasi panel, vital dan grid saiz terhad (r<=24, baris<=49)")
+	var ws_bot2 := WS_Palsu.new()
+	_klien[556] = {
+		"jenis_sambungan": "ws", "ws": ws_bot2, "enet_id": 0,
+		"siap": true, "putus": false, "pos_dihantar": true,
+		"email": "bot@shootingstar.test", "nama": "PesaTheBot",
+		"bot_path": true, "debug_bot": false, "pos": Vector2.ZERO,
+		"dalam_kapal": false, "state": "angkasa", "lokasi": Vector2.ZERO,
+	}
+	_ws_player.dihantar.clear()
+	ws_bot2.dihantar.clear()
+	_mesej_masuk(1, JSON.stringify({"type": "debug_set", "bot_debug": true}))
+	_mesej_masuk(1, JSON.stringify({"type": "debug_set", "bot_modul": "energi"}))
+	var st_m := _mesej_terakhir("debug_state")
+	var modul_bot := {}
+	for i in range(ws_bot2.dihantar.size() - 1, -1, -1):
+		var md = JSON.parse_string(str(ws_bot2.dihantar[i]))
+		if typeof(md) == TYPE_DICTIONARY and str((md as Dictionary).get("type", "")) == "debug_modul_set":
+			modul_bot = md
+			break
+	_mesej_masuk(1, JSON.stringify({"type": "debug_minta"}))
+	var st_minta := _mesej_terakhir("debug_state")
+	_semak(str(modul_bot.get("modul", "")) == "energi"
+		and str(st_minta.get("bot_modul", "")) == "energi",
+		"S28: pilihan modul debug dihantar ke bot WS dan debug_minta")
+	ws_bot2.dihantar.clear()
+	_ws_player.dihantar.clear()
+	_mesej_masuk(1, JSON.stringify({"type": "debug_set", "bot_debug": false}))
+	var auto_bot := false
+	for i in range(ws_bot2.dihantar.size() - 1, -1, -1):
+		var md2 = JSON.parse_string(str(ws_bot2.dihantar[i]))
+		if typeof(md2) == TYPE_DICTIONARY and str((md2 as Dictionary).get("type", "")) == "debug_modul_set" and str((md2 as Dictionary).get("modul", "")) == "auto":
+			auto_bot = true
+			break
+	var st_off := _mesej_terakhir("debug_state")
+	_semak(auto_bot and _debug_modul_aktif == "auto" and str(st_off.get("bot_modul", "")) == "auto",
+		"S29: Bot Debug OFF pulihkan modul Auto")
+	_klien.erase(556)
 	print("LULUS=", lulus)
 	get_tree().quit(0 if lulus else 1)

@@ -15,6 +15,8 @@ var input_x: LineEdit
 var input_y: LineEdit
 var pilihan_state: OptionButton
 var label_teleport: Label
+var pilihan_modul: OptionButton
+const MODUL_DEBUG: Array = [["auto", "Auto"], ["mine", "Mine"], ["energi", "Energi"], ["craft", "Craft"], ["storage", "Storage"], ["pulih", "Pulih"], ["hunger", "Hunger"], ["thirsty", "Thirsty"], ["overweight", "Overweight"]]
 
 func _ready() -> void:
 	theme = TemaPerabotRef.bina_tema()
@@ -32,6 +34,25 @@ func _ready() -> void:
 
 	butang_path = _baris_togol("Bot Path", "ButangBotPath", _tekan_bot_path)
 	butang_debug_bot = _baris_togol("Bot Debug", "ButangBotDebug", _tekan_bot_debug)
+
+	var baris_modul := HBoxContainer.new()
+	baris_modul.name = "BarisModulBot"
+	baris_modul.add_theme_constant_override("separation", 4)
+	add_child(baris_modul)
+	var label_modul := Label.new()
+	label_modul.name = "LabelModulBot"
+	label_modul.text = "Modul Bot"
+	label_modul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label_modul.add_theme_font_size_override("font_size", 9)
+	baris_modul.add_child(label_modul)
+	pilihan_modul = OptionButton.new()
+	pilihan_modul.name = "PilihanModul"
+	pilihan_modul.custom_minimum_size = Vector2(110, 23)
+	pilihan_modul.add_theme_font_size_override("font_size", 9)
+	for i in range(MODUL_DEBUG.size()):
+		pilihan_modul.add_item(str(MODUL_DEBUG[i][1]), i)
+	pilihan_modul.item_selected.connect(_pilih_modul)
+	baris_modul.add_child(pilihan_modul)
 
 	var tajuk_tp := Label.new()
 	tajuk_tp.name = "TajukTeleport"
@@ -145,6 +166,12 @@ func sync_dari_network() -> void:
 		butang_path.text = "On" if NetworkManager.bot_path_aktif else "Off"
 	if butang_debug_bot != null:
 		butang_debug_bot.text = "On" if NetworkManager.bot_debug_aktif else "Off"
+	if pilihan_modul != null:
+		var modul_aktif := NetworkManager.bot_modul_aktif if NetworkManager.bot_debug_aktif else "auto"
+		for i in range(MODUL_DEBUG.size()):
+			if str(MODUL_DEBUG[i][0]) == modul_aktif:
+				pilihan_modul.select(i)
+				break
 	if label_status != null:
 		var sambung := "Connected" if (NetworkManager.is_ready and NetworkManager.socket != null) else "Offline"
 		label_status.text = "Bot Path: %s  |  Bot Debug: %s\nServer: %s" % [
@@ -160,6 +187,21 @@ func _tekan_bot_path() -> void:
 func _tekan_bot_debug() -> void:
 	NetworkManager.set_bot_debug(not NetworkManager.bot_debug_aktif)
 	sync_dari_network()
+
+func _pilih_modul(index: int) -> void:
+	var modul := "auto"
+	if index >= 0 and index < MODUL_DEBUG.size():
+		modul = str(MODUL_DEBUG[index][0])
+	NetworkManager.set_bot_modul(modul)
+	sync_dari_network()
+
+func _modul_terpilih() -> String:
+	if pilihan_modul == null:
+		return "auto"
+	var idx := pilihan_modul.selected
+	if idx >= 0 and idx < MODUL_DEBUG.size():
+		return str(MODUL_DEBUG[idx][0])
+	return "auto"
 
 func _state_terpilih() -> String:
 	if pilihan_state == null:

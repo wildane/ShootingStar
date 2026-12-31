@@ -48,6 +48,10 @@ func set_debug_path_on(aktif: bool) -> void:
 	if bot != null and is_instance_valid(bot) and bot.has_method("set_debug_path_on"):
 		bot.call("set_debug_path_on", aktif)
 
+func set_modul_paksa(modul: String) -> void:
+	if bot != null and is_instance_valid(bot) and bot.has_method("set_modul_paksa"):
+		bot.call("set_modul_paksa", modul)
+
 func set_debug_bot(aktif: bool) -> void:
 	_debug_bot = aktif
 	if bot != null and is_instance_valid(bot) and bot.has_method("set_debug_bot"):

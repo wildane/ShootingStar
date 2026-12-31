@@ -653,11 +653,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						_debug_kemas_path_aktif()
 				if data.has("bot_debug"):
 					_debug_set_bot_aktif(bool(data.get("bot_debug", false)))
+				if data.has("bot_modul"):
+					_debug_set_modul_aktif(str(data.get("bot_modul", "auto")))
 		"debug_minta":
 			if _klien.has(id):
 				_hantar(id, {"type": "debug_state",
 					"bot_path": bool(_klien[id].get("bot_path", true)),
-					"bot_debug": _debug_bot_aktif})
+					"bot_debug": _debug_bot_aktif,
+					"bot_modul": _debug_modul_aktif})
 		"bot_path":
 			_debug_terima_bot_path(id, data.get("data", data))
 		"debug_teleport_bot":

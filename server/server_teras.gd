@@ -1177,6 +1177,8 @@ func _simpan_karakter_kotor(delta: float) -> void:
 var _debug_bot_aktif: bool = false
 var _debug_bot_path_global: bool = true
 var _debug_bot_path_masa: Dictionary = {}
+var _debug_modul_aktif: String = "auto"
+const DEBUG_MODUL_SAH: Array = ["auto", "mine", "energi", "craft", "storage", "pulih", "hunger", "thirsty", "overweight"]
 
 func _klien_ialah_bot(id: int) -> bool:
 	if not _klien.has(id):
@@ -1229,7 +1231,7 @@ func _debug_set_bot_path_aktif(aktif: bool) -> void:
 		npc_h.call("set_debug_path_on", aktif)
 	for id in _klien.keys():
 		if _klien_ialah_bot(int(id)) and str(_klien[id].get("jenis_sambungan", "")) != "npc":
-			_hantar(int(id), {"type": "debug_state", "bot_path": aktif, "bot_debug": _debug_bot_aktif})
+			_hantar(int(id), {"type": "debug_state", "bot_path": aktif, "bot_debug": _debug_bot_aktif, "bot_modul": _debug_modul_aktif})
 
 func _debug_kemas_path_aktif() -> void:
 	var ada := false
@@ -1245,8 +1247,33 @@ func _debug_kemas_path_aktif() -> void:
 	if ada != _debug_bot_path_global:
 		_debug_set_bot_path_aktif(ada)
 
+func _debug_sanit_modul(raw) -> String:
+	var m := str(raw).strip_edges().to_lower()
+	return m if DEBUG_MODUL_SAH.has(m) else "auto"
+
+func _debug_hantar_modul_ke_bot(modul: String) -> void:
+	var npc_h = get("_npc_host")
+	if npc_h != null and is_instance_valid(npc_h) and npc_h.has_method("set_modul_paksa"):
+		npc_h.call("set_modul_paksa", modul)
+	for id in _klien.keys():
+		if _klien_ialah_bot(int(id)) and str(_klien[int(id)].get("jenis_sambungan", "")) != "npc":
+			_hantar(int(id), {"type": "debug_modul_set", "modul": modul})
+
+func _debug_set_modul_aktif(modul: String) -> void:
+	var m := _debug_sanit_modul(modul)
+	if not _debug_bot_aktif:
+		m = "auto"
+	_debug_modul_aktif = m
+	_debug_hantar_modul_ke_bot(m)
+	for id in _klien.keys():
+		if not _klien_ialah_bot(int(id)) and bool(_klien[int(id)].get("siap", false)):
+			_hantar(int(id), {"type": "debug_state", "bot_debug": _debug_bot_aktif, "bot_modul": _debug_modul_aktif, "bot_path": bool(_klien[int(id)].get("bot_path", true))})
+
 func _debug_set_bot_aktif(aktif: bool) -> void:
 	_debug_bot_aktif = aktif
+	if not aktif:
+		_debug_modul_aktif = "auto"
+		_debug_hantar_modul_ke_bot("auto")
 	for id in _klien.keys():
 		if _klien_ialah_bot(int(id)):
 			_klien[id]["debug_bot"] = aktif
@@ -1275,7 +1302,7 @@ func _debug_set_bot_aktif(aktif: bool) -> void:
 				vital_update_bot_server(id_bot, v)
 	for id in _klien.keys():
 		if not _klien_ialah_bot(int(id)) and bool(_klien[id].get("siap", false)):
-			_hantar(int(id), {"type": "debug_state", "bot_debug": aktif, "bot_path": bool(_klien[id].get("bot_path", true))})
+			_hantar(int(id), {"type": "debug_state", "bot_debug": aktif, "bot_modul": _debug_modul_aktif, "bot_path": bool(_klien[id].get("bot_path", true))})
 
 func vital_update_bot_server(id_bot: int, v: Dictionary) -> void:
 	if not _klien.has(id_bot) or not bool(_klien[id_bot].get("siap", false)):
@@ -1373,6 +1400,50 @@ func _debug_sanit_bot_path(raw) -> Dictionary:
 				if t != null:
 					pintu[k] = t
 	keluaran["pintu"] = pintu
+	for k in ["modul", "fasa_bot", "modul_paksa", "target", "pintu_arah", "bot"]:
+		keluaran[k] = str(d.get(k, "")).substr(0, 48)
+	var pos = _debug_sanit_titik(d.get("pos", null))
+	if pos != null:
+		keluaran["pos"] = pos
+	var v := {}
+	if typeof(d.get("vital", null)) == TYPE_DICTIONARY:
+		var vm: Dictionary = d["vital"]
+		for k in ["hp", "max_hp", "tool", "tool_max"]:
+			v[k] = int(clampf(float(vm.get(k, 0)), 0.0, 1000000.0))
+		for k in ["energy", "max_energy", "hunger", "max_hunger", "thirsty", "max_thirsty", "oxygen", "max_oxygen"]:
+			v[k] = clampf(float(vm.get(k, 0.0)), 0.0, 1000000.0)
+		v["tool_nama"] = str(vm.get("tool_nama", "")).substr(0, 32)
+	keluaran["vital"] = v
+	var grid_k := {}
+	if typeof(d.get("grid", null)) == TYPE_DICTIONARY:
+		var gm: Dictionary = d["grid"]
+		var r := clampi(int(gm.get("r", 20)), 0, 24)
+		var rows: Array = []
+		var rm = gm.get("rows", [])
+		var had := 2 * r + 1
+		if typeof(rm) == TYPE_ARRAY:
+			for baris in rm:
+				if rows.size() >= had:
+					break
+				var teks := ""
+				for ch in str(baris):
+					if teks.length() >= had:
+						break
+					if "0123456.".contains(ch):
+						teks += ch
+				while teks.length() < had:
+					teks += "."
+				rows.append(teks)
+		while rows.size() < had:
+			rows.append(".".repeat(had))
+		grid_k = {
+			"cx": clampi(int(gm.get("cx", 0)), -100000, 100000),
+			"cy": clampi(int(gm.get("cy", 0)), -100000, 100000),
+			"r": r,
+			"tile": clampf(float(gm.get("tile", 16.0)), 4.0, 64.0),
+			"rows": rows,
+		}
+	keluaran["grid"] = grid_k
 	return keluaran
 
 func _debug_terima_bot_path(id: int, raw) -> void:

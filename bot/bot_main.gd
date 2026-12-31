@@ -27,6 +27,8 @@ const BotStorageScript := preload("res://bot/storage/BotStorage.gd")
 const BotModulOverweightScript := preload("res://bot/BotModulOverweight.gd")
 const BotModulHungerScript := preload("res://bot/BotModulHunger.gd")
 const BotModulThirstyScript := preload("res://bot/BotModulThirsty.gd")
+const DurabilityRef := preload("res://scene/Item/Durability.gd")
+const MODUL_PAKSA_SAH: Array = ["auto", "mine", "energi", "craft", "storage", "pulih", "hunger", "thirsty", "overweight"]
 
 ## Berapa meteorit dilombong dalam satu lawatan ke angkasa.
 const MET_MINE_PERLAWATAN := 3
@@ -153,6 +155,11 @@ var _generasi_teleport := 0
 ## Mod debug bot: fasa keluar base fizikal ikut pintu sedia ada.
 var _debug_keluar_aktif := false
 var _debug_keluar_tunggu_hingga := 0
+var _modul_paksa := "auto"
+var _debug_grid_cache: Dictionary = {}
+var _debug_grid_masa := 0
+var _debug_grid_pos := Vector2.INF
+var _debug_grid_ujian = null
 
 func _nav_dibatalkan(gen: int) -> bool:
 	return gen != _generasi_teleport
@@ -164,7 +171,222 @@ func set_debug_bot(aktif: bool) -> void:
 		var q := _pilih_state()
 		if _state_bot != q:
 			_state_bot = q
+	else:
+		_modul_paksa = "auto"
 	_log("Debug bot: %s" % ("ON" if aktif else "OFF"))
+
+func _modul_paksa_aktif() -> String:
+	if not debug_bot:
+		return ""
+	var m := str(_modul_paksa).to_lower()
+	if m == "" or m == "auto" or not MODUL_PAKSA_SAH.has(m):
+		return ""
+	return m
+
+func set_modul_paksa(modul: String) -> void:
+	var m := str(modul).strip_edges().to_lower()
+	if not MODUL_PAKSA_SAH.has(m):
+		m = "auto"
+	if not debug_bot:
+		_modul_paksa = "auto"
+		return
+	_modul_paksa = m
+	if m != "auto":
+		_state_bot = m
+		_reset_fasa_state(m)
+	_debug_path_kotor = true
+	_log("Modul paksa: %s" % _modul_paksa)
+
+func _debug_nama_bot() -> String:
+	if npc_host != null and is_instance_valid(npc_host):
+		var n = npc_host.get("NAMA_NPC")
+		if n != null and str(n) != "":
+			return str(n)
+	return "PesaTheBot"
+
+func _debug_vital() -> Dictionary:
+	var hasil := {
+		"hp": 0, "max_hp": 100,
+		"energy": 0.0, "max_energy": 100.0,
+		"hunger": 0.0, "max_hunger": 100.0,
+		"thirsty": 0.0, "max_thirsty": 100.0,
+		"oxygen": 0.0, "max_oxygen": 100.0,
+		"tool": 0, "tool_max": 0, "tool_nama": "",
+	}
+	var hc: Node = null
+	var ec: Node = null
+	var sp: Node = null
+	if _pemain != null and is_instance_valid(_pemain):
+		hc = _pemain.get_node_or_null("HealthComponent")
+		ec = _pemain.get_node_or_null("EnergyComponent")
+		sp = _pemain.get_node_or_null("StatusPemain")
+	if hc != null:
+		if hc.get("hp") != null:
+			hasil["hp"] = int(hc.get("hp"))
+		if hc.get("max_hp") != null:
+			hasil["max_hp"] = int(hc.get("max_hp"))
+	if ec != null:
+		if ec.get("tenaga") != null:
+			hasil["energy"] = float(ec.get("tenaga"))
+		if ec.get("max_energy") != null:
+			hasil["max_energy"] = float(ec.get("max_energy"))
+	if sp != null:
+		for pasangan in [["hunger", "hunger"], ["max_hunger", "max_hunger"], ["thirsty", "thirsty"], ["max_thirsty", "max_thirsty"], ["oxygen", "oxygen"], ["max_oxygen", "max_oxygen"]]:
+			if sp.get(pasangan[0]) != null:
+				hasil[pasangan[1]] = float(sp.get(pasangan[0]))
+	var v = NetworkManager.vital_tersimpan
+	if typeof(v) == TYPE_DICTIONARY and not (v as Dictionary).is_empty():
+		var vd: Dictionary = v
+		if hc == null and vd.has("hp"):
+			hasil["hp"] = int(vd.get("hp", 0))
+		if hc == null and vd.has("max_hp"):
+			hasil["max_hp"] = int(vd.get("max_hp", 100))
+		if ec == null and vd.has("tenaga"):
+			hasil["energy"] = float(vd.get("tenaga", 0.0))
+		if ec == null and vd.has("max_energy"):
+			hasil["max_energy"] = float(vd.get("max_energy", 100.0))
+		if sp == null:
+			for pasangan in [["hunger", "hunger"], ["max_hunger", "max_hunger"], ["thirsty", "thirsty"], ["max_thirsty", "max_thirsty"], ["oxygen", "oxygen"], ["max_oxygen", "max_oxygen"]]:
+				if vd.has(pasangan[0]):
+					hasil[pasangan[1]] = float(vd.get(pasangan[0]))
+	if mod_npc and npc_host != null and is_instance_valid(npc_host):
+		var hp_n = int(npc_host.get("_hp_maks") if npc_host.get("_hp_maks") != null else 0)
+		if hp_n > 0 and hc == null:
+			hasil["max_hp"] = hp_n
+	if _pemain != null and is_instance_valid(_pemain):
+		for slot in ["right_hand", "left_hand"]:
+			var d: Dictionary = DurabilityRef.data_alat(_pemain, slot)
+			if not d.is_empty() and DurabilityRef.ada(str(d.get("id", ""))):
+				hasil["tool"] = int(DurabilityRef.nilai(d))
+				hasil["tool_max"] = int(DurabilityRef.maks(d))
+				hasil["tool_nama"] = str(d.get("id", ""))
+				break
+	return hasil
+
+func _debug_target_teks() -> String:
+	match _state_bot:
+		"mine":
+			if bot_mine != null:
+				var met = bot_mine.get("_sasaran_met")
+				if met != null:
+					var id := ""
+					if typeof(met) == TYPE_DICTIONARY:
+						id = str((met as Dictionary).get("id", ""))
+					elif typeof(met) == TYPE_STRING or typeof(met) == TYPE_STRING_NAME:
+						id = str(met)
+					elif met is Object and met.get("id") != null:
+						id = str(met.get("id"))
+					if id != "":
+						return "Meteorit #%s" % id
+			return "Ronda Asteroid"
+		"energi":
+			return "Stesen Cas"
+		"craft":
+			return "Smelter"
+		"storage":
+			return "Storage"
+		"pulih":
+			return "Gate / Pulih"
+		"hunger":
+			return "Kitchen / Storage"
+		"thirsty":
+			return "Air / Storage"
+		"overweight":
+			return "Storage"
+		"keluar_base":
+			return "Pintu Keluar"
+	return "-"
+
+func _debug_kod_sel(sebab: String) -> String:
+	match sebab:
+		"":
+			return "0"
+		"batu_asteroid":
+			return "1"
+		"dinding":
+			return "2"
+		"pintu":
+			return "3"
+		"tiada_floor":
+			return "4"
+		"dinamik":
+			return "5"
+		"luar_asteroid":
+			return "."
+	return "6"
+
+func _debug_grid_aktif():
+	if _debug_grid_ujian != null and is_instance_valid(_debug_grid_ujian):
+		return _debug_grid_ujian
+	if is_inside_tree():
+		var g = get_tree().get_first_node_in_group("GridNavigasi")
+		if g != null and g.has_method("semak_sel"):
+			return g
+	return null
+
+func _debug_snapshot_grid(radius: int = 20) -> Dictionary:
+	var r := clampi(radius, 1, 24)
+	var g = _debug_grid_aktif()
+	if g == null or not g.has_method("semak_sel") or not g.has_method("sel_untuk"):
+		return {}
+	var pos := Vector2.ZERO
+	if _pemain != null and is_instance_valid(_pemain):
+		pos = (_pemain as Node2D).global_position
+	var kini := Time.get_ticks_msec()
+	if not _debug_grid_cache.is_empty() and int(_debug_grid_cache.get("r", 0)) == r and pos.distance_to(_debug_grid_pos) < 12.0 and kini - _debug_grid_masa < 250:
+		return _debug_grid_cache.duplicate(true)
+	var pusat: Vector2i = g.call("sel_untuk", pos)
+	var rows: Array = []
+	for dy in range(-r, r + 1):
+		var baris := ""
+		for dx in range(-r, r + 1):
+			var hasil = g.call("semak_sel", Vector2i(pusat.x + dx, pusat.y + dy))
+			var sebab := ""
+			if hasil is Dictionary:
+				sebab = str((hasil as Dictionary).get("sebab", ""))
+			baris += _debug_kod_sel(sebab)
+		rows.append(baris)
+	var keluar := {"cx": pusat.x, "cy": pusat.y, "r": r, "tile": 16.0, "rows": rows}
+	_debug_grid_cache = keluar
+	_debug_grid_masa = kini
+	_debug_grid_pos = pos
+	return keluar.duplicate(true)
+
+func _debug_bina_data(snap: Dictionary, kosong: bool) -> Dictionary:
+	var data: Dictionary = {}
+	if not snap.is_empty():
+		data = snap.duplicate(true)
+	if kosong:
+		data["waypoint"] = []
+		data["sel"] = []
+		data["pintu"] = {}
+		data["fasa"] = ""
+		data["pintu_arah"] = ""
+	elif not data.has("waypoint"):
+		data["waypoint"] = []
+		data["sel"] = data.get("sel", [])
+		data["pintu"] = data.get("pintu", {})
+		data["fasa"] = str(data.get("fasa", ""))
+		data["pintu_arah"] = str(data.get("pintu_arah", ""))
+	data["fasa_bot"] = _state_bot
+	data["modul"] = _state_bot
+	data["modul_paksa"] = _modul_paksa if _modul_paksa != "" else "auto"
+	data["target"] = _debug_target_teks()
+	var pos := Vector2.ZERO
+	if _pemain != null and is_instance_valid(_pemain):
+		pos = (_pemain as Node2D).global_position
+	data["pos"] = [float(pos.x), float(pos.y)]
+	data["bot"] = _debug_nama_bot()
+	data["vital"] = _debug_vital()
+	data["grid"] = _debug_snapshot_grid()
+	return data
+
+func debug_data_lengkap() -> Dictionary:
+	var snap := debug_snapshot_semasa()
+	var wp = snap.get("waypoint", [])
+	var pintu = snap.get("pintu", {})
+	var kosong: bool = (wp is Array and (wp as Array).is_empty()) and (pintu is Dictionary and (pintu as Dictionary).is_empty())
+	return _debug_bina_data(snap, kosong)
 
 func set_debug_path_on(aktif: bool) -> void:
 	debug_path_on = aktif
@@ -246,20 +468,15 @@ func _hantar_debug_path_jika_perlu(paksa: bool = false) -> void:
 		return
 	if not paksa and not _debug_path_kotor and kini - _debug_path_masa_akhir < 500:
 		return
-	var data := debug_snapshot_semasa()
-	if data.is_empty():
-		return
-	var wp = data.get("waypoint", [])
-	var pintu = data.get("pintu", {})
+	var snap := debug_snapshot_semasa()
+	var wp = snap.get("waypoint", [])
+	var pintu = snap.get("pintu", {})
 	var kosong: bool = (wp is Array and (wp as Array).is_empty()) and (pintu is Dictionary and (pintu as Dictionary).is_empty())
-	if kosong and not _debug_ada_data:
+	var ada_panel: bool = _pemain != null and is_instance_valid(_pemain)
+	if kosong and not _debug_ada_data and not ada_panel:
 		_debug_path_kotor = false
 		return
-	if kosong:
-		data["waypoint"] = []
-		data["sel"] = []
-		data["pintu"] = {}
-	data["fasa_bot"] = _state_bot
+	var data := _debug_bina_data(snap, kosong)
 	_debug_path_masa_akhir = kini
 	_debug_path_kotor = false
 	_debug_ada_data = not kosong
@@ -283,6 +500,8 @@ func _ready() -> void:
 		NetworkManager.debug_bot_server_update.connect(_on_debug_bot_server_update)
 	if not NetworkManager.debug_path_server_update.is_connected(_on_debug_path_server_update):
 		NetworkManager.debug_path_server_update.connect(_on_debug_path_server_update)
+	if not NetworkManager.debug_modul_server_update.is_connected(_on_debug_modul_server_update):
+		NetworkManager.debug_modul_server_update.connect(_on_debug_modul_server_update)
 	bot_input_lombong = BotInputLombongScript.new(self)
 	bot_nav_lombong = BotNavLombongScript.new(self)
 	bot_mine = BotMineScript.new(self)
@@ -307,6 +526,9 @@ func _ready() -> void:
 		"lombong": bot_nav_lombong_asal,
 		"asteroid": bot_nav_asteroid,
 		"storage": bot_nav_storage,
+		"energi": bot_nav_energi,
+		"smelter": bot_nav_smelter,
+		"pulih": bot_nav_pulih,
 	}
 	bot_gate_storage = BotGateStorageScript.new(self)
 	bot_storage = BotStorageScript.new(self)
@@ -355,6 +577,9 @@ func _on_debug_teleport_diterima(pos: Vector2, state: String) -> void:
 
 func _on_debug_bot_server_update(aktif: bool) -> void:
 	set_debug_bot(aktif)
+
+func _on_debug_modul_server_update(modul: String) -> void:
+	set_modul_paksa(modul)
 
 func _on_debug_path_server_update(aktif: bool) -> void:
 	set_debug_path_on(aktif)
@@ -758,10 +983,16 @@ func _tick_bot() -> void:
 		_reset_fasa_state(_state_bot)
 	# 4. Jalankan satu langkah state.
 	if debug_bot:
-		if _state_bot == "energi" or _state_bot == "pulih" or _state_bot == "respawn":
-			_state_bot = "pilih"
-		if _state_bot == "pilih":
-			_state_bot = "mine"
+		var paksa: String = _modul_paksa_aktif()
+		if paksa != "":
+			if _state_bot != paksa and _state_bot != "keluar_base":
+				_state_bot = paksa
+				_reset_fasa_state(paksa)
+		else:
+			if _state_bot == "energi" or _state_bot == "pulih" or _state_bot == "respawn":
+				_state_bot = "pilih"
+			if _state_bot == "pilih":
+				_state_bot = "mine"
 	# 4b. Mod debug: keluar base fizikal ikut pintu sebelum sambung mining.
 	if debug_bot and (_state_bot == "mine" or _state_bot == "keluar_base"):
 		var dikendali: bool = await _debug_keluar_base_tick(gen_tick)
@@ -851,6 +1082,9 @@ func _tick_bot() -> void:
 
 func _pilih_state() -> String:
 	if debug_bot:
+		var paksa: String = _modul_paksa_aktif()
+		if paksa != "":
+			return paksa
 		_guard_sekat.erase("mine")
 		return "mine"
 	if mod_npc:
